@@ -5,6 +5,7 @@ import episode from "./data/mc-pescadores.json";
 import teachingData from './data/mc-ensino.json';
 import {beginTeaching,restoreTeaching,stepTeaching,teachingLines,teachingView,recordTeaching,TEACHING_ID,type TeachingStep} from './teaching-journey.ts';
 import {WorldStateStore,savedStage} from './world-state.ts';
+import {householdTargets} from './household.ts';
 import {townLife} from './town-life-layout.ts';
 import {teachingReading} from './teaching-bible.ts';
 import {findCastNetWaterPlacement} from './cast-net-water-placement.ts';
@@ -204,20 +205,16 @@ async function main() {
   const movementMargin = 60;
   const pt = (p: [number, number]): Vec2 => ({ x: p[0], z: p[1] });
   const keep=missionRoutes(terrain);
-  const ground=groundMesh(terrain, quality === "low" ? 192 : 256,keep,groundTextures);
+  const ground=groundMesh(terrain,terrain.n-1,keep,groundTextures);
   scene.add(ground);
   const fm = farMesh(far, meta.far.size, meta.far.n); fm.position.y = -0.3; scene.add(fm);
   const lake = await startup.track(Promise.resolve(water(meta.far.size,terrain,{mobile:startupProfile.mobile || quality==='low',
     reflection:!startupProfile.mobile && quality!=='low'})),value=>{value.mesh.geometry.dispose();value.mesh.material.dispose();}); scene.add(lake.mesh);
   const cap = meta.places.find((p) => p.id === "Capernaum") ?? { x: 0, z: 0 };
-  const town = houses(terrain, cap.x, cap.z, keep, assets, {
-    map:groundTextures.albedo,normalMap:groundTextures.normal,roughnessMap:groundTextures.roughness,
-    groundSegments:quality === 'low' ? 192 : 256,
-    facadeWood:houseMaps.wood,
-  });
+  const town = houses(terrain,cap.x,cap.z,keep,assets,houseMaps);
   scene.add(town.group);
   const life=townLife({terrain,start:pt(P.start),beach:pt(P.beach),routes:keep,plans:town.plans,boxes:town.boxes,margin:movementMargin});
-  const vegetation=props(terrain,[...keep,...life?.keepClear??[]],q,assets,town.boxes); scene.add(vegetation);
+  const vegetation=props(terrain,[...keep,...life?.keepClear??[]],q,assets,[...town.boxes,...town.thresholds]); scene.add(vegetation);
 
   // Attach ambience to actual tree positions and the mapped shore, not a global sound bed.
   // props()' first three pools are oliveira-a, oliveira-b and arvore-espinhosa. Read before LOD compaction.
@@ -621,17 +618,12 @@ async function main() {
   ($("roam") as HTMLButtonElement).addEventListener("click", beginRoam);
 
   // ---- movement
-  const blocked = (x: number, z: number,withNpc=true) => {
-    if (!terrain.inside(x, z, movementMargin)) return true;
-    if (terrain.heightAt(x, z) < -0.55) return true;                       // no swimming: wading only
-    for (const b of town.boxes) {
-      const c = Math.cos(b.rot), s = Math.sin(b.rot), dx = x - b.x, dz = z - b.z;
-      const lx = dx * c - dz * s, lz = dx * s + dz * c;
-      if (Math.abs(lx) < b.hx + 0.3 && Math.abs(lz) < b.hz + 0.3) return true;
-    }
+  const outsideWalkable = (x:number,z:number,withNpc=true) => {
+    if(!terrain.inside(x,z,movementMargin)||terrain.heightAt(x,z)<-.55)return true;
     const nav=withNpc?actualNpc():null;
     return Boolean(nav&&Math.hypot(x-nav.pos.x,z-nav.pos.z)<NPC_MOTION.radius+.3);
   };
+  const blocked=(x:number,z:number,withNpc=true)=>outsideWalkable(x,z,withNpc)||town.physics.blocked(x,z);
 
   // Static buckets keep bounded follower searches independent of the full village object count.
   const npcCells=new Map<string,Obstacle[]>(),npcCellSize=24;
@@ -683,8 +675,7 @@ async function main() {
   const cineSubjects = () => [player.pos, ...cine.ids.flatMap((id) => { const p=id==='simao'&&actualNpc()?actualNpc()!.pos:cinePlace.get(id);return p?[p]:[]; })];
   const REDUCED_MOTION = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const hudEl = $("hud");
-  const cameraSolid = (x: number, y: number, z: number) =>
-    town.boxes.some((b) => y > (b.bottom ?? -Infinity) && y < (b.top ?? Infinity) + 0.15 && insideObstacle(x, z, b, 0.25));
+  const cameraSolid = (x:number,y:number,z:number)=>town.physics.cameraSolid(x,y,z,.2);
   let last = performance.now(), fpsFrames = 0, fpsT = 0;
   const fpsLog: number[] = [];
   const fpsEl = $("fps");
@@ -722,6 +713,8 @@ async function main() {
     }
     if (look.dx || look.dy) cam.idle = 0; else cam.idle += dt;
 
+    if(playing&&!frozen&&!shot)town.physics.step(dt,player.pos);
+    town.sync();
     // walk relative to the camera
     let mv = 0;
     const previousX = player.pos.x, previousZ = player.pos.z;
@@ -735,10 +728,8 @@ async function main() {
         player.heading += d * Math.min(1, dt * 10);
         const sp = (input.run ? 5.2 : 2.5) * Math.min(1, l);
         const wade = terrain.heightAt(player.pos.x, player.pos.z) < 0 ? 0.55 : 1;
-        const nx = player.pos.x + (dx / l) * sp * wade * dt, nz = player.pos.z + (dz / l) * sp * wade * dt;
-        if (!blocked(nx, nz)) { player.pos.x = nx; player.pos.z = nz; }
-        else if (!blocked(nx, player.pos.z)) player.pos.x = nx;
-        else if (!blocked(player.pos.x, nz)) player.pos.z = nz;
+        const next=town.physics.move(player.pos,dx/l*sp*wade*dt,dz/l*sp*wade*dt,outsideWalkable);
+        player.pos.x=next.x;player.pos.z=next.z;
         mv = sp * wade;
         // the camera drifts back behind him while he walks, as in the reels
         // Recentring while S/the stick points backwards turns the reference frame
@@ -754,7 +745,7 @@ async function main() {
       const dx=target.x-player.pos.x,dz=target.z-player.pos.z;
       if(Math.hypot(dx,dz)>.1){const delta=Math.atan2(dx,-dz)-player.heading;player.heading+=Math.atan2(Math.sin(delta),Math.cos(delta))*Math.min(1,dt*7);}
     }
-    const gy = terrain.heightAt(player.pos.x, player.pos.z);
+    const gy = town.physics.heightAt(player.pos.x,player.pos.z);
     hero.root.position.set(player.pos.x, Math.max(gy, -0.6), player.pos.z);
     hero.root.rotation.y = -player.heading;
     actor.update(mv,dt,state.phase==='line' && state.line?.ref==='Marcos 1:17'||roam.phase==='free'&&teaching.phase==='line'&&teaching.index===0);
@@ -778,8 +769,9 @@ async function main() {
       const nav=actualNpc();
       const targets:Target[]=nav&&simao?.root.visible?[{id:'talk:simao',kind:'talk',label:'Conversar com Simão',
         anchor:{...nav.pos},height:terrain.heightAt(nav.pos.x,nav.pos.z),available:true}]:[];
+      if(actionAllowed)targets.push(...householdTargets(town.physics,player.pos));
       nearActions=actionAllowed?candidates(targets,{pos:player.pos,heading:player.heading,height:gy},{
-        clearLine:(a,b)=>!npcGround.segmentBlocked!(a,b,.04),deepWater:p=>terrain.heightAt(p.x,p.z)<0,
+        clearLine:(a,b)=>town.physics.clearLine(a,b),deepWater:p=>terrain.heightAt(p.x,p.z)<0,
       }):[];
       if(activeTalk && !paused && !frozen && (!nav || !simao?.root.visible || state.phase==='line'||roam.phase==='line'||teaching.phase==='line'||Math.hypot(nav.pos.x-player.pos.x,nav.pos.z-player.pos.z)>3.2
         ||gy<0||Math.abs(gy-terrain.heightAt(nav.pos.x,nav.pos.z))>.5||npcGround.segmentBlocked!(player.pos,nav.pos,.04)))activeTalk=null;
@@ -799,6 +791,10 @@ async function main() {
     }
     const selected=contextAction.take(actionPressed,actionReceiver);
     if(selected.to==='target'&&selected.id==='talk:simao')activeTalk=beginConversation(state.followers.includes('simao'));
+    else if(selected.to==='target'&&selected.id.startsWith('door:')){
+      const response=town.physics.toggle(Number(selected.id.slice(5)),player.pos);
+      if(response==='swing')sfx.thump(.23);
+    }
     else if(selected.to==='ongoing'&&activeTalk)activeTalk=advanceConversation(activeTalk);
     if (!paused && !frozen && state.phase !== "intro") handle(step(state, ep, goals, { pos: player.pos, groundHeight: gy, action:selected.to==='mission' }, dt));
     actionReceiver=chooseAction();
@@ -834,7 +830,8 @@ async function main() {
     lake.update(t);
 
     // camera behind and above his shoulders, kept above the ground
-    const cd = cam.dist, cp = cam.pitch;
+    const indoors=town.physics.at(player.pos.x,player.pos.z);
+    const cd=indoors?Math.min(2.48,cam.dist):cam.dist,cp=indoors?Math.min(.39,cam.pitch):cam.pitch;
     const head = new THREE.Vector3(player.pos.x, hero.root.position.y + 1.55, player.pos.z);
     const springy = camMode === "mola" && state.phase !== "intro" && !shot;
     if (springy) {
@@ -848,8 +845,14 @@ async function main() {
       if (dt > 0) { headWas[0] = now3[0]; headWas[1] = now3[1]; headWas[2] = now3[2]; }
       head.set(pivot.x.x, pivot.y.x, pivot.z.x);
     } else { snap3(pivot, head.x, head.y, head.z); headWas[0] = head.x; headWas[1] = head.y; headWas[2] = head.z; }
+    // A trailing camera pivot can cross a wall at a corner. Reset to the
+    // player's head instead of starting the boom inside solid geometry.
+    if(town.physics.cameraSolid(head.x,head.y,head.z,.13)){
+      head.set(player.pos.x,hero.root.position.y+1.55,player.pos.z);
+      snap3(pivot,head.x,head.y,head.z);
+    }
     tmp.set(head.x - Math.sin(cam.yaw) * Math.cos(cp) * cd, head.y + Math.sin(cp) * cd, head.z + Math.cos(cam.yaw) * Math.cos(cp) * cd);
-    const floor = Math.max(terrain.heightAt(tmp.x, tmp.z), 0) + 0.4;
+    const floor = Math.max(town.physics.heightAt(tmp.x,tmp.z),0)+.4;
     if (tmp.y < floor) tmp.y = floor;
     if (state.phase === "intro") {
       // the start card: a slow turn around him
@@ -858,12 +861,8 @@ async function main() {
     }
     // Narrow lanes need camera obstruction, otherwise orbiting places the viewer inside a wall.
     const cameraDistance=head.distanceTo(tmp);
-    for(let d=.25;d<cameraDistance;d+=.18){
-      const f=d/cameraDistance,x=head.x+(tmp.x-head.x)*f,y=head.y+(tmp.y-head.y)*f,z=head.z+(tmp.z-head.z)*f;
-      if(town.boxes.some(b=>y>(b.bottom??-Infinity)&&y<(b.top??Infinity)+.15&&insideObstacle(x,z,b,.18))){
-        tmp.lerpVectors(head,tmp,Math.max(.12,d-.23)/cameraDistance);break;
-      }
-    }
+    const impact=town.physics.ray(head,tmp,.16);
+    if(impact<1)tmp.lerpVectors(head,tmp,Math.max(.095,impact*cameraDistance-.055)/cameraDistance);
     if (springy) {
       // in at once when a wall cuts the view, back out on the spring (reduced motion: no ease, straight to the test)
       const allowed = head.distanceTo(tmp);
@@ -903,8 +902,9 @@ async function main() {
       camera.lookAt(head.x + (l.x - head.x) * k, head.y + 0.15 + (l.y - head.y - 0.15) * k, head.z + (l.z - head.z) * k);
     } else {
       camera.position.copy(tmp);
-      camera.lookAt(head.x, head.y + 0.15, head.z);
+      camera.lookAt(head.x,head.y+Math.min(.15,head.distanceTo(tmp)*.056),head.z);
     }
+    hero.root.visible=!!shot||camera.position.distanceToSquared(head)>.78**2;
     hudEl.classList.toggle("cine", k > 0.5);
     // Animal downloads do not gate Go. Empty/pending catalogues never generate a population.
     // Muting audio does not freeze animals; menus/visibility use the same independent pause gate.
@@ -1020,6 +1020,8 @@ async function main() {
       worldQuality:()=>({houses:town.diagnostics,ground:(ground.material as THREE.Material).userData.groundSurface,
         lake:lake.mesh.userData.lakeSurface,castNet:{visible:net.visible,waterPlacement:net.userData.waterPlacement,contact:net.userData.castNetContact}}),
       routes:keep,
+      village:()=>({homes:town.homes,open:town.physics.openDoors(),location:town.physics.at(player.pos.x,player.pos.z)?.id??null,
+        floor:town.physics.heightAt(player.pos.x,player.pos.z),...town.physics.diagnostics}),
       blocked,
       quality,
       loading:()=>({...loading.diagnostics(),assetProfiles:Object.entries(assets).map(([id,asset])=>({id,...asset?.userData?.loadingProfile})),maxTextureDimension:Math.max(0,...Object.values(assets).flatMap(asset=>(asset?.userData?.loadingProfile?.images??[]).flatMap((i:{width:number;height:number})=>[i.width,i.height])))}),
@@ -1052,7 +1054,7 @@ async function main() {
       narrativeLocations: () => specs.map(spec=>({id:spec.id,pos:{...spec.pos},inBoat:spec.inBoat})),
       // the camera this frame and whether it is inside a building's footprint (no margin), for tools/check_camera.mjs
       camera: () => { const c = camera.position;
-        return { pos: c.toArray(), mode: camMode, inside: town.boxes.some((b) => c.y > (b.bottom ?? -Infinity) && c.y < (b.top ?? Infinity) && insideObstacle(c.x, c.z, b, 0)) }; },
+        return { pos: c.toArray(), mode: camMode, inside:town.physics.cameraSolid(c.x,c.y,c.z,0) }; },
       info: () => ({ calls: renderer.info.render.drawCalls, triangles: renderer.info.render.triangles, textureBytes: renderer.info.memory.texturesSize }),
     };
   }

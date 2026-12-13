@@ -26,7 +26,7 @@ export const SECTIONS: { h: string; p: string[]; quote?: string }[] = [
     "AWS Terrain Tiles (Mapzen): SRTM e GMTED2010 (USGS), ETOPO1 (NOAA). O chão e o horizonte vêm desses dados; o fundo do lago é nosso (os dados só têm a superfície da água).",
   ] },
   { h: "Modelos 3D", p: [
-    "Herói com esqueleto e caminhada do Tripo. Casas, barco, vegetação, pedras e redes: malhas geradas por Alex no Tripo Pro. Os outros personagens ainda não aparecem: aguardam rig, animação e revisão no jogo.",
+    "Herói, barco, vegetação, pedras e redes usam malhas geradas por Alex no Tripo Pro. As casas e seus interiores são construídos pelo jogo a partir de plantas modulares.",
     "As malhas e texturas têm licença separada do código MIT. A pose parada é derivada da caminhada; corrida e gesto de chamar ainda não possuem animações próprias.",
   ] },
   { h: "Cenário e materiais", p: [

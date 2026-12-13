@@ -296,7 +296,7 @@ export function props(t: Terrain, keepClear: Segment[], q: number, assets: Asset
   const rockScale = (r: () => number): [number,number,number] => { const k=0.22+r()*r()*1.05; return [k,k*.85,k]; };
   const realRock = sceneryMesh(assets['pedras-basalto']);
   if (realRock) settleRockIslands(realRock.geometry);
-  const rockGround = { terrain: t, segments: q < 1 ? 192 : 256 };
+  const rockGround = { terrain: t, segments: t.n-1 };
   const rockPool = realRock ? sceneryInstances(realRock,rock,vc,rocks,42,rockScale,110,rockGround)
     : instanced(rock,vc,rocks,42,rockScale,true,rockGround);
   g.add(rockPool);
