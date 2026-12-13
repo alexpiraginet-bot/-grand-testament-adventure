@@ -320,5 +320,82 @@ export function planRoutines(plan:StreetPlan,models:readonly Wardrobe[],space:St
       }
     }
   }
+  // Additional errands are appended after the original cast. A new stall
+  // visit must not change an established vendor, neighbour or saved greeting.
+  if(plan.towns?.length){
+    // Stay beside the counter. StreetSpace reserves the merchant, exchange
+    // approach, doorway, and the path of the reverse angle camera.
+    function visit(s:Station){
+      for(const side of [-1,1]){
+        for(let i=0;i<7;i++){
+          const p=buildingPoint(s,side*(1.82+random()*.76),.91+random()*1.47);
+          if(!free(p,1.27))continue;
+          let end:Vec2|undefined;
+          for(let j=0;j<8;j++){
+            const q=buildingPoint(s,side*(1.14+random()*4.58),4.9+random()*5.8);
+            if(squared(p,q)>3**2&&space.clear(p,q)){end=q;break;}
+          }
+          if(!end)continue;
+          add(p,headingTo(p,s),{purpose:'shopper',watch:s,route:[place(p),end],
+            occupation:s.kind==='bakery'?3:s.kind==='fruit'?0:Math.floor(random()*8),wait:1.2+random()*6});
+          break;
+        }
+      }
+    }
+    function gathering(center:Vec2,groups:number,arrivals:number){
+      const turn=random()*tau;
+      for(let i=0;i<groups;i++){
+        const a=turn+i*2.4;
+        for(let j=0;j<9;j++){
+          const bearing=a+j*.24;
+          const p=move(center,4.1+random()*(j>4?8.1:5.5),bearing);
+          const q=move(p,1.29+random()*.32,bearing+1.29);
+          if(pair(p,q,bearing,undefined,i%3===1))break;
+        }
+      }
+      for(let i=0;i<arrivals;i++){
+        const angle=turn+i*2.4;
+        for(let j=0;j<9;j++){
+          const a=angle+(random()-.5)*1.86;
+          const p=move(center,3.3+random()*(i%3?10:15),a);
+          if(!free(p,1.54))continue;
+          const q=move(p,3.58+random()*7.6,a+(random()<.5?1:-1)*(1.13+random()*1.59));
+          // Keep a gap at the arrival point. The other walkers can cross
+          // the open edges of the square in both directions.
+          if(segmentDistance2(center,p,q)<2**2||!space.clear(p,q))continue;
+          const stall=market.find(s=>s.merchant&&squared(s,p)<4**2&&!space.blocked(p,s.approach,true));
+          add(p,stall?headingTo(p,stall):headingTo(p,q),stall?
+            {purpose:'shopper',watch:stall,route:[place(p),q],wait:random()*5.2}:
+            {purpose:'traveller',route:[place(p),q],wait:0});
+          break;
+        }
+      }
+    }
+    if(bakery?.kind==='bakery'){
+      visit(bakery);
+      gathering(buildingPoint(bakery,0,4.12),4,11);
+      for(const court of yards)gathering(court,2,6);
+    }
+    for(const {center,streets} of plan.towns){
+      for(const station of market)if(station.kind!=='seat'&&squared(station,center)<11**2)visit(station);
+      gathering(center,6,22);
+      // Walk along the axis of the inhabited part of a lane. The worn
+      // centre remains free for the hero and the doors stay available.
+      for(const {points} of streets){
+        const first=random()<.5?0:1;
+        for(let i=first;i<points.length-1;i+=2){
+          const a=points[i],b=points[i+1],d=Math.sqrt(squared(a,b));
+          if(d<6)continue;
+          const same=random()<.5;
+          const u=same?a:b,v=same?b:a,bearing=headingTo(u,v);
+          const offset=.92+random()*.32;
+          const p=move(move(u,1.5,bearing),offset,bearing+Math.PI/2);
+          const q=move(move(v,-1.5,bearing),offset,bearing+Math.PI/2);
+          if(free(p,1.72)&&space.clear(p,q))
+            add(p,bearing,{purpose:'traveller',route:[place(p),q],wait:random()<.2?random()*3:0});
+        }
+      }
+    }
+  }
   return people;
 }

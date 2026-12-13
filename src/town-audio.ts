@@ -62,6 +62,7 @@ export function actionCues(id:string,service?:string,coins=0):Cue[]{
   const cues:Cue[]=[];
   const add=(kind:Foley,gain:number,after=0,rate=1)=>cues.push({kind,gain,after,rate});
   switch(kind){
+    case 'journey':
     case 'station':
       add(merchant(service),service==='well'?.089:.105,service==='well'?.26:0);
       if(service==='well')add('wood',.092);

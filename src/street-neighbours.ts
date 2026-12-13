@@ -14,13 +14,16 @@ export class StreetNeighbours {
     const id=cell(r),list=this.bins.get(id);
     if(list)list.push(r);else this.bins.set(id,[r]);
   }
+  remove(r:Resident){
+    const k=cell(r),list=this.bins.get(k);
+    if(!list)return;
+    const at=list.indexOf(r);
+    if(at>=0)list.splice(at,1);
+    if(!list.length)this.bins.delete(k);
+  }
   move(r:Resident,to:Vec2){
     const k=cell(r),other=cell(to);
-    if(k!==other){
-      const prev=this.bins.get(k)!;
-      prev.splice(prev.indexOf(r),1);
-      if(!prev.length)this.bins.delete(k);
-    }
+    if(k!==other)this.remove(r);
     r.x=to.x;r.z=to.z;
     if(k!==other)this.add(r);
   }

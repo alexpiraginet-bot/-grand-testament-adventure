@@ -1115,3 +1115,15 @@ alheias nem publicação de credenciais.
 Plano, evidências, rejeições e próximos critérios: `ENTREGA-INTERACOES-R15.md`.
 Os horários dos arquivos e relatórios delimitam atividade observada; não
 foram convertidos em horas humanas de desenvolvimento contínuo.
+
+## 13/12/2026 · Cafarnaum R16 e Galileia R17
+
+Na [vila](CAFARNAUM-VIVA-R16.md), aproximamos a câmera de quem trabalha. A padeira atende na feira, os vizinhos param para conversar e o jogador pode seguir de uma casa ao cais. Os pátios têm plantas, porta com dobradiça e utensílios. A mão acompanha o moinho. A cerâmica pode cair e se quebrar. Os moradores usam malhas articuladas com detalhe variável. As rotinas e as identidades foram distribuídas para o jogo.
+
+O passo seguinte foi atravessar a antiga borda da vila. A [Galileia](GALILEIA-R17.md) acrescenta cinco povoados, estradas, plantações e portos no mesmo terreno. O recorte de 30,72 km de lado inclui terra e água. No Guia, a área e o comprimento dos caminhos são calculados a partir dos dados do nível. A mesma página separa o elenco regional das pessoas que estão sendo simuladas perto do jogador.
+
+A primeira entrega testada no Windows foi o pão de Cafarnaum para Corazim. O trajeto guiado mede cerca de 3,71 km. Em outra viagem, a saída de Corazim ficou bloqueada por pedestres. O seguidor de estrada passou a verificar o espaço lateral, reduzir o ritmo e esperar quando não há passagem segura. Na repetição, a encomenda de água percorreu 6,46 km e chegou à oficina de Betsaida. A câmera próxima do comerciante foi ajustada porque a ânfora central de uma banca podia cobrir seu rosto.
+
+O [ensaio de portas](PORTAS-DA-GALILEIA.md) percorre a entrada e a saída de cada casa sem moradores em volta. O [teste de viagem](VIAGEM-ACELERADA.md) mantém a circulação. No [teste da interface](VALIDACAO-REGIAO.md), a retomada preservou a posição, a reserva de pão, o destino e o saldo após o recarregamento. A [validação gráfica](DLSS5-STATUS.md) registra a diferença entre a execução WebGL no navegador e o módulo local experimental da edição instalada.
+
+As capturas dos Reels foram montadas em dois vídeos verticais. O primeiro apresenta o mapa, a população e as atividades. O segundo acompanha a entrega de pão. A montagem foi editada para duração, com narração sintética e legendas em português do Brasil. Os vídeos, as gravações brutas, o módulo neural e os registros particulares do Windows ficam fora do repositório.

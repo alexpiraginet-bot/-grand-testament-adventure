@@ -13,7 +13,8 @@ import {
 } from './cartography.ts';
 import {drawMap,type MapTarget} from './cartography-ink.ts';
 import {relief} from './cartography-terrain.ts';
-import {WalkingGuide} from './cartography-route.ts';
+import {RegionalGuide} from './galilee-roads-guide.ts';
+import {regionMeasures,type GalileeAtlas} from './galilee-atlas.ts';
 
 export type {MapPin};
 export type MapView = { width:number; height:number; size:number; zoom:number; center:Vec2; village?:boolean };
@@ -53,7 +54,30 @@ export function mapScaleBar(pixelsPerMetre:number,maxPixels=110) {
   return {metres,pixels:metres*pixelsPerMetre};
 }
 
+/** Fit the full polyline, including bends hidden behind the straight line
+ * between its endpoints. The aspect ratio matters on a horizontal phone.
+ * Near points stay at street scale. Screen gestures remain authoritative. */
+export function itineraryView(view:MapView,origin:Vec2,goal:Vec2,line:readonly Vec2[]):MapView{
+  const x0=Math.min(origin.x,goal.x),z0=Math.min(origin.z,goal.z);
+  let left=x0,right=Math.max(origin.x,goal.x),top=z0,bottom=Math.max(origin.z,goal.z);
+  for(const p of line){
+    left=Math.min(left,p.x);right=Math.max(right,p.x);top=Math.min(top,p.z);bottom=Math.max(bottom,p.z);
+  }
+  const w=Math.max(1,view.width-2*PADDING),h=Math.max(1,view.height-2*PADDING);
+  const span=Math.min(w,h);
+  const fraction=Math.min(.84,Math.max(.58,1-88/span));
+  const zoom=Math.min(view.size/STREET_SPAN,
+    fraction*view.size/span*Math.min(w/Math.max(right-left,1),h/Math.max(bottom-top,1)));
+  return constrainMap({...view,zoom,center:{x:(left+right)/2,z:(top+bottom)/2}});
+}
+
 export type MapOptions={
+  atlas?:GalileeAtlas|null;
+  ports?:()=>readonly MapPin[];
+  census?:()=>{locals:number;travellers:number;active:number;limit:number}|null;
+  expedition?:()=>{pin:MapPin;title:string;objective:string}|null;
+  canWalk?:()=>boolean;
+  walk?:(points:readonly Vec2[])=>boolean;
   activities?:()=>readonly MapPin[];
   clearLine?:(a:Vec2,b:Vec2)=>boolean;
   heightAt?:(x:number,z:number)=>number;gateOpen?:(id:number)=>boolean;
@@ -129,12 +153,13 @@ function instructions(meta:Terrain['meta'],episode:EpisodeData){
 }
 
 export function setupWorldMap(o:MapOptions){
-  const meta=o.terrain.meta,homes=o.homes??[],stations=o.stations??[];
+  const homeMeta=o.terrain.meta,homes=o.homes??[],stations=o.stations??[];
+  const meta=o.atlas?{...homeMeta,size:o.terrain.extent,center:{...homeMeta.center,nome:'Galileia'}}:homeMeta;
   const dialog=element('dialog','worldmap-dialog');dialog.id='worldmap';
   dialog.setAttribute('aria-labelledby','worldmap-heading');dialog.setAttribute('aria-describedby','worldmap-intro');
   const header=element('header','worldmap-header'),block=element('div','map-title');
   const h=element('h2',undefined,meta.center.nome);h.id='worldmap-heading';h.tabIndex=-1;
-  const title=element('div');title.append(element('p',undefined,'Mapa · Galileia'),h);
+  const title=element('div');title.append(element('p',undefined,o.atlas?'Mapa da região':'Mapa · Galileia'),h);
   block.append(glyph('helm'),title);
   const toolbar=element('nav','worldmap-toolbar');
   toolbar.setAttribute('aria-label','Escala do mapa');
@@ -164,7 +189,9 @@ export function setupWorldMap(o:MapOptions){
   const description=element('span'),primary=element('b'),secondary=element('small');
   description.append(primary,secondary);highlight.append(description);
   const clear=button('Remover','clear','Remover marca','x');
-  strip.append(status,highlight,clear);
+  const walk=button('Seguir','walk','Seguir o percurso a pé','steps');
+  walk.hidden=true;
+  strip.append(status,highlight,walk,clear);
   column.append(stage,strip);
 
   const aside=element('aside','worldmap-sidebar');aside.setAttribute('aria-label','Lugares e missões no mapa');
@@ -175,6 +202,34 @@ export function setupWorldMap(o:MapOptions){
   const building=element('div','map-building');
   let selectedHouse:Dwelling|undefined;
   const guide=instructions(meta,o.episode);
+  if(o.atlas)guide.append(element('p',undefined,'Na exploração livre, escolha uma praça, banca ou porto. Quando a rota estiver pronta, use Seguir ou R3 no controle. Em trajetos longos, toque em 4× para acelerar ou use T no teclado e L3 no controle. Para parar, assuma a direção ou remova a marca.'));
+  const metrics=element('section','map-figures');
+  if(o.atlas){
+    guide.querySelector('h3')!.textContent='Galileia no jogo';
+    guide.querySelector('#worldmap-intro')!.after(metrics);
+  }
+  const numbers=o.atlas?regionMeasures(meta.size,o.atlas.network):null;
+  function updateFigures(){
+    if(!numbers||!o.atlas)return;
+    const decimal=new Intl.NumberFormat('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+    const group=element('dl');
+    const item=(title:string,value:string)=>{
+      const row=element('div');
+      row.append(element('dt',undefined,title),element('dd',undefined,value));group.append(row);
+    };
+    item('Com o lago',decimal.format(numbers.km2)+' km²');
+    item('Caminhos',decimal.format(numbers.metres/1000)+' km');
+    item('Cidades',tally.format(o.atlas.squares.length));
+    item('Portos',tally.format(o.ports?.().length??0));
+    item('Casas',tally.format(homes.length));
+    const count=o.census?.();
+    if(count)item('Personagens',tally.format(count.locals+count.travellers));
+    metrics.replaceChildren(group);
+    if(count)metrics.append(element('p','map-headcount',tally.format(count.locals)+' moradores e '+
+      tally.format(count.travellers)+' viajantes. A simulação perto de você inclui '+
+      tally.format(count.active)+' de até '+tally.format(count.limit)+' pessoas.'));
+    metrics.append(element('h4',undefined,'Como usar o mapa'));
+  }
   const sectionButtons={
     journey:button('Missões','journey'),
     nearby:button('Arredores','nearby'),
@@ -182,6 +237,7 @@ export function setupWorldMap(o:MapOptions){
   };
   const pages={journey,nearby:local,guide};
   function show(key:Section){
+    if(key==='guide')updateFigures();
     for(const k of Object.keys(pages) as Section[]){
       pages[k].hidden=key!==k;
       sectionButtons[k].setAttribute('aria-pressed',String(key===k));
@@ -198,7 +254,7 @@ export function setupWorldMap(o:MapOptions){
   const entries=o.goals.map((goal,i)=>{
     const title=o.episode.missoes[i]?.objetivo??'Ponto da missão';
     const item=element('li'),b=button(title,'mission-'+i),status=element('span','worldmap-mission-status');
-    b.dataset.mapMission=String(i);b.onclick=()=>focus(goal.at,Math.max(4,Math.min(8,view.zoom)));
+    b.dataset.mapMission=String(i);b.onclick=()=>focus(goal.at,o.atlas?view.size/550:Math.max(4,Math.min(8,view.zoom)));
     b.append(status);item.append(b);story.append(item);
     return {b,status,item,goal};
   });
@@ -206,7 +262,7 @@ export function setupWorldMap(o:MapOptions){
   for(const p of meta.places){
     if(!o.terrain.inside(p.x,p.z))continue;
     const li=element('li'),b=button(p.nome,'place-'+p.id,undefined,'compass');
-    b.onclick=()=>focus(p,4);li.append(b);places.append(li);
+    b.onclick=()=>focus(p,o.atlas?view.size/730:4);li.append(b);places.append(li);
   }
   journey.append(element('h3',undefined,o.episode.titulo),element('p','worldmap-reference',o.episode.ref_pt),story,
     element('h4',undefined,'Lugares da passagem'),places);
@@ -216,8 +272,17 @@ export function setupWorldMap(o:MapOptions){
   let view:MapView={width:1,height:1,size:meta.size,zoom:1,center:{x:0,z:0},village:homes.length>0};
   let opener:HTMLElement|null=null,paused=false,raf=0,keyboard=false;
   let targets:MapTarget[]=[],pin:MapPin|null=null,warningTimer:ReturnType<typeof setTimeout>|undefined;
-  const navigation=o.blocked?new WalkingGuide({homes,blocked:o.blocked,heightAt:o.heightAt,gateOpen:o.gateOpen,clearLine:o.clearLine}):null;
-  let routing=0;
+  const navigation=o.blocked?new RegionalGuide({homes,blocked:o.blocked,heightAt:o.heightAt,gateOpen:o.gateOpen,clearLine:o.clearLine},o.atlas?.network??[]):null;
+  const allowWalk=()=>!!o.walk&&!!o.canWalk?.()&&!!navigation?.usable;
+  function walkingButton(){
+    walk.hidden=!(pin&&o.atlas&&allowWalk()&&status.hidden&&distance(o.player().pos,pin)>2);
+  }
+  let routing=0,fitAwait:MapPin|null=null;
+  function showJourney(end:MapPin){
+    view=itineraryView({...view,width:stage.clientWidth,height:stage.clientHeight},o.player().pos,end,navigation?.points??[]);
+    fitAwait=navigation?.pending?end:null;
+    hover.hidden=true;
+  }
   function syncRoute(){
     navigation?.sync(o.player().pos,dialog.open?pin:o.waypoint?.()??null,performance.now());
   }
@@ -226,7 +291,9 @@ export function setupWorldMap(o:MapOptions){
     if(!navigation)return;
     syncRoute();
     if(navigation.advance()&&dialog.open){
+      if(pin&&fitAwait===pin)showJourney(pin);
       if(pin)secondary.textContent=routeText(pin);
+      walkingButton();
       schedule();
     }
     if(navigation.pending)routing=requestAnimationFrame(routeFrame);
@@ -236,14 +303,15 @@ export function setupWorldMap(o:MapOptions){
     if(!routing&&navigation?.pending)routing=requestAnimationFrame(routeFrame);
     return navigation?.points??[];
   }
-  const toPlayer=(p:Vec2)=>tally.format(distance(o.player().pos,p))+' m';
+  const metres=(d:number)=>d>=1000?zoomFormat.format(d*.001)+' km':tally.format(d)+' m';
+  const toPlayer=(p:Vec2)=>metres(distance(o.player().pos,p));
   function routeText(p:MapPin){
-    if(navigation?.hint)return navigation.hint+' · '+toPlayer(p);
+    if(navigation?.hint)return navigation.hint+' · '+toPlayer(navigation.points.at(-1)??p);
     if(!navigation||navigation.pending||distance(o.player().pos,p)<1.7)return toPlayer(p)+' em linha reta';
     const line=navigation.points;
     if(!line.length)return 'Sem rota local · '+toPlayer(p)+' em linha reta';
     const length=line.reduce((m,q,i)=>i?m+distance(line[i-1],q):m,0);
-    return tally.format(length)+' m '+(navigation.gate===null?'a pé':'até a porta');
+    return metres(length)+' '+(navigation.gate===null?'a pé':'até a porta');
   }
   const scaleFor=(span:number)=>{
     if(!view.village)return 4;
@@ -283,6 +351,7 @@ export function setupWorldMap(o:MapOptions){
     canvas.dataset.zoom=String(view.zoom);canvas.dataset.centerX=String(view.center.x);canvas.dataset.centerZ=String(view.center.z);
   }
   function update(next:MapView){
+    fitAwait=null;
     view=constrainMap(next);hover.hidden=true;schedule();
   }
   function focus(p:Vec2,zoom:number){
@@ -295,6 +364,7 @@ export function setupWorldMap(o:MapOptions){
     highlight.hidden=clear.hidden=!pin||!!warning;
     status.hidden=!highlight.hidden;
     status.classList.toggle('map-warning',!!warning);
+    walkingButton();
     if(warning){
       status.textContent=warning;
       warningTimer=setTimeout(()=>display(),3000);
@@ -307,9 +377,15 @@ export function setupWorldMap(o:MapOptions){
     }
   }
   function mark(value:MapPin|null,center=false){
+    fitAwait=null;
     pin=value?{x:value.x,z:value.z,label:value.label}:null;
     o.pin?.(pin);getPath();display();schedule();
-    if(value&&center)focus(value,scaleFor(STREET_SPAN));
+    if(value&&center){
+      const p=o.player().pos,d=distance(value,p);
+      if(o.atlas&&d>STREET_SPAN/3&&pin){
+        showJourney(pin);keyboard=false;canvas.focus({preventScroll:true});
+      }else focus(value,scaleFor(STREET_SPAN));
+    }
     if(!value&&document.activeElement===clear)canvas.focus({preventScroll:true});
   }
   function pick(p:ScreenPoint){
@@ -372,12 +448,28 @@ export function setupWorldMap(o:MapOptions){
     const add=(anchor:MapPin,icon:string,note?:string)=>{
       const b=button('','poi-'+local.childElementCount,undefined,icon);
       const pair=element('span',undefined,anchor.label);if(note)pair.append(element('small',undefined,note));
-      b.append(pair,element('b',undefined,toPlayer(anchor)));b.onclick=()=>mark(anchor,true);
+      const direct=element('b',undefined,toPlayer(anchor));
+      if(distance(p,anchor)>100||note)direct.append(' ',element('small',undefined,'em linha reta'));
+      b.append(pair,direct);b.onclick=()=>mark(anchor,true);
       local.append(b);
     };
+    const trip=o.expedition?.();
+    if(trip){
+      local.append(element('h4',undefined,trip.title));
+      add(trip.pin,'compass',trip.objective);
+    }
     const delivery=o.delivery?.();
     if(delivery){
       local.append(element('h4',undefined,'Jarro em trânsito'));add(stationPin(delivery,true),'jar',delivery.district);
+    }
+    if(o.atlas){
+      local.append(element('h4',undefined,'Praças da Galileia'));
+      for(const square of o.atlas.squares)add(square,'map');
+      const ports=o.ports?.()??[];
+      if(free&&ports.length){
+        local.append(element('h4',undefined,'Portos do lago'));
+        for(const port of ports)add(port,'helm');
+      }
     }
     const activities=nearestByKind((o.activities?.()??[]).map(a=>({...a,kind:a.label})),p);
     if(activities.length){
@@ -414,9 +506,12 @@ export function setupWorldMap(o:MapOptions){
     opener=document.activeElement instanceof HTMLElement?document.activeElement:o.button;
     document.exitPointerLock?.();dialog.showModal();paused=true;o.onOpenChange(true);
     pin=o.waypoint?.()??null;keyboard=false;
-    sidebar();display();
+    sidebar();getPath();display();
     show(local||view.zoom>MAX_ZOOM?'nearby':defaultTab());
-    if(local){
+    fitAwait=null;
+    if(o.atlas&&pin&&(at||!local)&&distance(pin,o.player().pos)>STREET_SPAN/3){
+      showJourney(pin);
+    }else if(local){
       const p=at??o.player().pos;
       view={...view,zoom:scaleFor(STREET_SPAN),center:{x:p.x,z:p.z}};
     }
@@ -424,11 +519,16 @@ export function setupWorldMap(o:MapOptions){
   }
   function resume(){
     if(!paused||dialog.open)return;
-    paused=false;stopGesture();clearTimeout(warningTimer);o.onOpenChange(false);
+    paused=false;fitAwait=null;stopGesture();clearTimeout(warningTimer);o.onOpenChange(false);
     if(opener?.isConnected)opener.focus({preventScroll:true});
   }
   const close=()=>{dialog.close();resume();};
   back.onclick=close;
+  walk.onclick=()=>{
+    const points=getPath();
+    if(pin&&allowWalk()&&o.walk?.(points))close();
+    else display('Não foi possível seguir esta rota a pé.');
+  };
   dialog.addEventListener('cancel',e=>{e.preventDefault();close();});
   dialog.addEventListener('close',resume);
   o.button.addEventListener('click',()=>open());o.button.setAttribute('aria-haspopup','dialog');o.button.setAttribute('aria-controls',dialog.id);
@@ -440,7 +540,7 @@ export function setupWorldMap(o:MapOptions){
   plan.onclick=()=>{
     focus(pin??(view.zoom>MAX_ZOOM?view.center:o.player().pos),scaleFor(PLAN_SPAN));show('nearby');
   };
-  locate.onclick=()=>focus(o.player().pos,Math.max(4,view.zoom));
+  locate.onclick=()=>focus(o.player().pos,Math.max(o.atlas?view.size/640:4,view.zoom));
   const point=(e:MouseEvent)=>{
     const r=canvas.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top};
   };
@@ -449,6 +549,7 @@ export function setupWorldMap(o:MapOptions){
   },{passive:false});
   canvas.addEventListener('pointerdown',e=>{
     if(e.button!==0||pointers.size>=2)return;
+    fitAwait=null;
     canvas.focus({preventScroll:true});keyboard=false;hover.hidden=true;
     const start=point(e);
     tapped=pointers.size?null:start;
@@ -511,6 +612,7 @@ export function setupWorldMap(o:MapOptions){
     if(!dialog.open)return;
     const scale=projectMap(view).pixelsPerMetre;
     keyboard=true;canvas.focus({preventScroll:true});
+    if(!x&&!y){schedule();return;}
     update({...view,center:{x:view.center.x+x/scale,z:view.center.z+y/scale}});
   };
   const selectCentre=()=>{if(dialog.open)pick({x:view.width/2,y:view.height/2});};

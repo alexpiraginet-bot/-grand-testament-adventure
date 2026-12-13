@@ -2,11 +2,12 @@ import {parseDensity,type Density} from './simulation-settings.ts';
 
 export const QUALITY=['auto','low','high','ultra'] as const;
 export const SCALE=['auto','75','100','125','150','200'] as const;
+export const WORLD_MODE=['auto','town','galilee'] as const;
 export const WINDOWS_HEIGHT=['720','1080','1440'] as const;
 const POST=['off','alto','master'] as const;
-export type Preferences={windowHeight:typeof WINDOWS_HEIGHT[number];density:Density;clayContacts:boolean;quality:typeof QUALITY[number];scale:typeof SCALE[number];fx:typeof POST[number];
+export type Preferences={region:typeof WORLD_MODE[number];windowHeight:typeof WINDOWS_HEIGHT[number];density:Density;clayContacts:boolean;quality:typeof QUALITY[number];scale:typeof SCALE[number];fx:typeof POST[number];
   sensitivity:number;compact:boolean;fps:boolean;autoCamera:boolean;shake:boolean;subtitles:number};
-export const defaults:Preferences={windowHeight:'1440',density:'auto',clayContacts:true,quality:'auto',scale:'auto',fx:'off',sensitivity:100,compact:false,fps:false,autoCamera:true,shake:true,subtitles:100};
+export const defaults:Preferences={region:'auto',windowHeight:'1440',density:'auto',clayContacts:true,quality:'auto',scale:'auto',fx:'off',sensitivity:100,compact:false,fps:false,autoCamera:true,shake:true,subtitles:100};
 const KEY='gta:preferences-v1';
 
 function bound(n:unknown,lo:number,hi:number){
@@ -16,6 +17,7 @@ export function sanitisePreferences(input:unknown):Preferences{
   if(!input||typeof input!=='object')return {...defaults};
   const v=input as Preferences;
   return {
+    region:WORLD_MODE.includes(v.region)?v.region:'auto',
     windowHeight:WINDOWS_HEIGHT.includes(v.windowHeight)?v.windowHeight:defaults.windowHeight,
     density:parseDensity(v.density),clayContacts:v.clayContacts!==false,
     quality:QUALITY.includes(v.quality)?v.quality:'auto',

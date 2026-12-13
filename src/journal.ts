@@ -1,3 +1,4 @@
+import type {JourneyView} from './galilee-journey.ts';
 import {PERIOD_LABEL,type Household} from './household.ts';
 import {defaults,storePreferences,WINDOWS_HEIGHT,type Preferences} from './preferences.ts';
 import type {localDisplay} from './neural-display.ts';
@@ -10,8 +11,9 @@ import './journal.css';
 export type Section='journey'|'bag'|'tasks'|'controls'|'settings';
 type Hooks={
   prefs:Preferences;tasks:VillageTasks;home:Household;touch:boolean;quality:string;fx:string;backend:string;desktop:boolean;
-  variableResolution:boolean;neural:ReturnType<typeof localDisplay>|null;fullScreen:(()=>void)|null;
-  village:()=>{total:number;near:number;limit:number;range:number;houses:number;pieces:number;tables:number};
+  regional:boolean;regionalDefault:boolean;variableResolution:boolean;neural:ReturnType<typeof localDisplay>|null;fullScreen:(()=>void)|null;
+  expedition:()=>JourneyView|null;travel:(mode:'start'|'pause')=>boolean;aboard:()=>boolean;visitSaved:()=>boolean;
+  village:()=>{total:number;travellers:number;near:number;limit:number;range:number;houses:number;pieces:number;tables:number};
   playing:()=>boolean;free:()=>boolean;discoveries:()=>[number,number];paused:(on:boolean)=>void;
   screen:()=>string;save:()=>void;photo:()=>void;apply:()=>void;canOpen:()=>boolean;
   route:(kind:string)=>void;guide:()=>string;
@@ -51,13 +53,32 @@ function backpack(h:Hooks){
     '</p></div><button type="button" class="pin" data-place="'+(deliver?'delivery':'potter')+'">'+icon('map')+'Traçar rota</button></div>'+
     (job?'<p class="pending-job">Preparo em andamento no '+(job.kind==='mill'?'moinho':'forno')+' · '+Math.ceil(job.remaining)+' s de jogo</p>':'');
 }
+function roadCard(h:Hooks){
+  const v=h.expedition?.();
+  if(!v)return '';
+  const progress=Array.from({length:v.total},(_,i)=>'<i class="'+(i+1<v.leg?'past':i+1===v.leg?'now':'')+'"></i>').join('');
+  const name=v.goods==='figos'?'figs':v.goods==='água'?'water':v.goods==='grãos'?'wheat':'bread';
+  const extra=!h.visitSaved()?'Progresso disponível só nesta sessão.':h.aboard()?'O jogo guarda a sua posição no último cais.':'O jogo salva a sua posição em terra neste aparelho.';
+  return '<section class="road-card" aria-labelledby="road-title">'+
+    '<div class="road-title"><div class="road-portrait"><img width="120" height="120" draggable="false" alt="" src="'+import.meta.env.BASE_URL+'inventory/'+name+'.webp"></div><div>'+
+    '<div class="road-meta">Volta '+v.cycle+' · Etapa '+v.leg+' de '+v.total+'</div>'+
+    '<h3 id="road-title">'+v.title+'</h3><div class="road-dest">'+v.from+icon('next')+v.to+'</div></div>'+
+    '<div class="road-fee">'+icon('coin')+'<span>+'+v.reward+' '+(v.reward===1?'moeda':'moedas')+'</span></div></div>'+
+    '<div class="road-progress" aria-hidden="true">'+progress+'</div>'+
+    '<p class="road-story"><strong>Narrativa do jogo</strong> '+v.story+'</p>'+
+    (v.active&&h.aboard()?'<p class="road-order"><strong>Em terra</strong> '+v.detail+'</p>':'')+
+    '<div class="road-choices">'+button('travel','compass',v.active?'Ver rota':v.started?'Retomar rota':'Começar rota')+
+    (v.active?button('pause-trip','back','Pausar rota'):'')+
+    '<small>'+(v.active&&h.visitSaved()&&!h.aboard()?'No mapa, toque em “Seguir” para ir a pé. Mova o personagem para parar.':extra)+'</small></div></section>';
+}
 function guide(h:Hooks){
   const [found,total]=h.discoveries(),deliveries=h.home.trade.delivered;
-  return '<section class="mission-summary"><div class="eyeline" id="journal-step"></div><h2 id="journal-title"></h2><p class="guide-copy" id="guide-copy"></p>'+
-    '<div class="journey-actions">'+button('map','map','Abrir mapa')+button('bible','book','Bíblia Livre')+button('photo','photo','Modo foto')+'</div></section>'+
+  const trip=roadCard(h);
+  return '<section class="mission-summary'+(trip?' with-road':'')+'"><div class="eyeline" id="journal-step"></div><h2 id="journal-title"></h2><p class="guide-copy" id="guide-copy"></p>'+
+    '<div class="journey-actions">'+button('map','map','Abrir mapa')+button('bible','book','Bíblia Livre')+button('photo','photo','Modo foto')+'</div></section>'+trip+
     '<div class="overview"><section>'+icon('compass')+'<div><strong>'+found+' de '+total+'</strong><small>Lugares descobertos</small></div></section>'+
     '<section>'+icon('jar')+'<div><strong>'+deliveries+'</strong><small>'+(deliveries===1?'Jarro entregue':'Jarros entregues')+'</small></div></section>'+
-    '<section>'+icon('sun')+'<div><strong>'+PERIOD_LABEL[h.home.period]+'</strong><small>Cafarnaum</small></div></section></div>'+
+    '<section>'+icon('sun')+'<div><strong>'+PERIOD_LABEL[h.home.period]+'</strong><small>'+(h.regional?'Galileia':'Cafarnaum')+'</small></div></section></div>'+
     '<div class="foot-menu">'+button('community','people','Colabore')+button('credits','helm','Créditos')+button('exit','back','Voltar ao início')+'</div>';
 }
 function controls(h:Hooks){
@@ -67,18 +88,20 @@ function controls(h:Hooks){
     ['Trocar de ação','Q','Trocar ação'],['Atalhos','R  /  setas e Enter','Toque no círculo dividido'],['Inventário','I','Ícone de bolsa'],['Mapa','M','Ícone de mapa ou radar'],
     ['Ler a passagem','B','Toque no objetivo'],['Modo foto','P','Pausa › Modo foto'],['Pausar e retornar','Esc','Menu e Voltar'],
   ];
+  if(h.regional)rows.push(['Rota de entregas','Esc › Jornada','Menu › Jornada'],['Ir a pé','Mapa › Seguir','Mapa › Seguir'],
+    ['Acelerar viagem a pé','T durante o percurso','Toque em 4×'],['Parar percurso','Qualquer tecla de movimento','Mova o analógico'],['Escolher porto','Q perto do barco','Trocar ação perto do barco']);
   if(h.neural)rows.push(['Alternar DLSS 5','F8','Ajustes'],['Comparar imagens','F9','Comparar na tela']);
   if(h.fullScreen)rows.push(['Tela cheia','F11','Ajustes']);
   return '<h2 id="journal-title">Como jogar</h2><p>Chegue perto de um morador, animal ou objeto e vire-se para ele. A ação disponível aparece na tela.</p><div class="key-list">'+
     rows.map(([title,k,m])=>'<div><span>'+title+'</span><b>'+(h.touch?m:k)+'</b></div>').join('')+'</div>'+
-    '<p>'+(h.touch?'Para andar e olhar ao redor ao mesmo tempo, use os dois polegares.':'Um clique duplo na cena prende o cursor. Pressione Esc para soltá-lo.')+'</p>'+gamepadHelp();
+    '<p>'+(h.touch?'Para andar e olhar ao redor ao mesmo tempo, use os dois polegares.':'Um clique duplo na cena prende o cursor. Pressione Esc para soltá-lo.')+'</p>'+gamepadHelp(h.regional);
 }
 function rendererCard(h:Hooks){
   if(!h.desktop)return '';
   return '<div class="rtx-panel" data-state="pending">'+
     '<label class="line-setting"><span class="rtx-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor">'+
     '<path stroke-linejoin="round" d="m12 2 10 5-10 5L2 7l10-5Z M2 12l10 5 10-5 M2 17l10 5 10-5"/></svg></span>'+
-    '<span>DLSS 5<small id="rtx-render" role="status"></small></span>'+
+    '<span>DLSS 5 Generic · experimental<small id="rtx-render" role="status"></small></span>'+
     '<input id="rtx-switch" type="checkbox" role="switch" aria-label="Ativar DLSS 5"></label>'+
     '<div class="rtx-commands">'+button('compare','switch','Comparar na tela <kbd>F9</kbd>')+
     (h.fullScreen?button('fullscreen','photo','Tela cheia <kbd>F11</kbd>'):'')+'</div>'+
@@ -105,7 +128,10 @@ function renderStatus(h:Hooks){
   const city=h.village();
   const level=activityProfile(h.prefs.density,true,h.quality);
   const target=ACTIVITY[level==='auto'?(h.quality==='low'?'light':'high'):level];
-  $('city-scale').textContent=(city.total?city.total.toLocaleString('pt-BR')+' moradores · ':'')+city.houses+' casas';
+  const fmt=(n:number)=>n.toLocaleString('pt-BR');
+  const population=city.travellers?fmt(city.total-city.travellers)+' moradores · '+fmt(city.travellers)+' viajantes':
+    city.total?fmt(city.total)+' moradores':'';
+  $('city-scale').textContent=(population?population+' · ':'')+fmt(city.houses)+' casas';
   $('people-range').textContent='Até '+target.limit+' ativos num raio de '+target.range+' m';
   $('clay-mode').textContent=debrisHz(h.prefs.clayContacts)+' Hz · '+
     (h.prefs.clayContacts?'Colisão entre cacos e com o cenário':'Colisão com o cenário');
@@ -113,7 +139,7 @@ function renderStatus(h:Hooks){
 function simulation(h:Hooks){
   const city=h.village(),p=h.prefs;
   return '<div class="line-setting town-stats">'+icon('people')+
-    '<span>Vida da cidade<small id="city-scale"></small></span>'+
+    '<span>'+(h.regional?'População da Galileia':'Vida da cidade')+'<small id="city-scale"></small></span>'+
     '<span>'+city.pieces+' peças · '+city.tables+' mesas</span></div>'+
     select('Circulação de moradores','density',p.density,[['auto','Automática'],
       ...activityKeys.map(k=>[k,ACTIVITY[k].label])],'<span id="people-range"></span>')+
@@ -129,6 +155,8 @@ function settings(h:Hooks){
     (h.variableResolution?select('Resolução 3D','windowHeight',p.windowHeight,
       WINDOWS_HEIGHT.map(v=>[v,Number(v)*16/9+' × '+v]),'Imagem nativa e neural. Em 1080p, o jogo fica mais fluido.'):
     select('Resolução','scale',h.desktop?'100':p.scale,[['auto','Automática'],...['75','100','125','150','200'].map(v=>[v,v+'%'])],h.desktop?'Fixa para o módulo local':'Escala da imagem, limitada pelo dispositivo',h.desktop))+
+    select('Área de exploração','region',p.region,[['auto','Automática'],['galilee','Galileia'],['town','Cafarnaum']],
+      h.regional?'Galileia · seis localidades no mesmo mapa':'Cafarnaum e arredores. A opção Galileia exige mais memória.')+
     select('Pós-processamento','fx',h.desktop?'master':p.fx,[['off','Desativado'],['alto','Alto'],['master','Cinema']],h.desktop?'Cinema com vetores de movimento':'Oclusão e brilho. Cinema inclui filtro temporal.',h.desktop)+
     '<div class="graphics-reload" hidden><span>Reabra o jogo para aplicar as mudanças gráficas.</span>'+button('reload','next','Salvar e reabrir')+'</div>'+
     slider('Sensibilidade da câmera','sensitivity',p.sensitivity,35,200)+slider('Tamanho das legendas','subtitles',p.subtitles,85,150)+
@@ -140,7 +168,7 @@ function settings(h:Hooks){
 
 export function setupJournal(h:Hooks){
   const journal=$('journal') as HTMLDialogElement;
-  const initial={quality:h.prefs.quality,fx:h.prefs.fx,windowHeight:h.prefs.windowHeight};
+  const initial={region:h.prefs.region,quality:h.prefs.quality,fx:h.prefs.fx,windowHeight:h.prefs.windowHeight};
   let page:Section='journey';
   function close(){
     if(!journal.open)return;
@@ -151,7 +179,7 @@ export function setupJournal(h:Hooks){
     page=key;journal.dataset.section=key;
     const playing=h.playing();
     const menu=(Object.keys(pages) as Section[]).filter(v=>playing||v==='settings'||v==='controls');
-    journal.innerHTML='<div class="journal-top"><div class="logotype">'+icon('helm')+'<span>'+(playing?'Em pausa':'Cafarnaum')+'</span></div>'+
+    journal.innerHTML='<div class="journal-top"><div class="logotype">'+icon('helm')+'<span>'+(playing?'Em pausa':h.regional?'Galileia':'Cafarnaum')+'</span></div>'+
       '<nav aria-label="Opções do jogo">'+menu.map(v=>'<button type="button" data-page="'+v+'" aria-pressed="'+(key===v)+'">'+icon(pages[v][0])+pages[v][1]+'</button>').join('')+'</nav>'+
       '<button type="button" data-do="close" class="circle-btn" aria-label="'+(playing?'Voltar ao jogo':'Voltar ao início')+'">'+icon('x')+'</button></div>'+
       '<div tabindex="-1" class="folio">'+(key==='settings'?settings(h):key==='controls'?controls(h):key==='bag'?backpack(h):key==='tasks'?h.tasks.render(icon):guide(h))+'</div>'+
@@ -159,7 +187,9 @@ export function setupJournal(h:Hooks){
     if(key==='journey'){
       $('journal-title').textContent=$('objt').textContent||'Cafarnaum';
       $('journal-step').textContent=h.free()?'Exploração livre':$('mk').textContent||'Pescadores de gente';
-      $('guide-copy').textContent=h.guide();
+      const road=h.expedition?.();
+      $('guide-copy').textContent=road?.active&&!h.aboard()?road.detail:h.guide();
+      if(road)$('journal-step').textContent=road.active?'Rota da Galileia · Etapa '+road.leg+' de '+road.total:'Exploração livre';
     }
     if(key==='settings')report();
   }
@@ -167,7 +197,8 @@ export function setupJournal(h:Hooks){
     $('render-view').textContent=h.backend+'  ·  '+h.screen();
     renderStatus(h);
     const quality=(v:string)=>h.desktop&&v==='auto'?'ultra':v;
-    const pending=quality(h.prefs.quality)!==quality(initial.quality)||(!h.desktop&&h.prefs.fx!==initial.fx)||
+    const expand=(value:string)=>value==='auto'?h.regionalDefault:value==='galilee';
+    const pending=expand(h.prefs.region)!==h.regional||quality(h.prefs.quality)!==quality(initial.quality)||(!h.desktop&&h.prefs.fx!==initial.fx)||
       (h.variableResolution&&h.prefs.windowHeight!==initial.windowHeight);
     journal.querySelector<HTMLElement>('.graphics-reload')!.hidden=!pending;
   }
@@ -193,6 +224,13 @@ export function setupJournal(h:Hooks){
       return;
     }
     if(next){content(next as Section);journal.querySelector<HTMLElement>('[data-page="'+next+'"]')?.focus();return;}
+    if(action==='travel'||action==='pause-trip'){
+      if(h.travel(action==='travel'?'start':'pause')){
+        close();
+        if(action==='travel')h.route('expedition');
+      }else close();
+      return;
+    }
     if(action==='fullscreen'){h.fullScreen?.();return;}
     if(action==='compare'){if(h.neural?.verified){h.neural.compare();close();}return;}
     if(action==='reset'){
@@ -212,7 +250,8 @@ export function setupJournal(h:Hooks){
       h.save();
       if(action==='reload'){
         const u=new URL(location.href);
-        for(const key of ['q','fx','compat'])u.searchParams.delete(key);
+        if(u.searchParams.get('compat')==='1')u.searchParams.delete('gl');
+        for(const key of ['q','fx','compat','region'])u.searchParams.delete(key);
         history.replaceState(null,'',u);
       }
       location.reload();

@@ -9,7 +9,12 @@ export function localDisplay(canvas:HTMLCanvasElement,format:LocalFrame,velocity
   const host=installedHost(window);
   const direct=endpoint==='shared'&&host?directFrames(host,format):null;
   const preference='gta:dlss5-v1';
-  const encode=velocityEncoder(width,height,DataUtils);
+  // CPU readback validates the GPU path on its first frame and is also a
+  // fallback. Avoid retaining a second full-size surface and motion buffer
+  // for the rest of a verified GPU session.
+  let encode:ReturnType<typeof velocityEncoder>|undefined;
+  let src:OffscreenCanvasRenderingContext2D|undefined;
+  const releaseFallback=()=>{src=undefined;encode=undefined;};
   const surface=document.createElement('canvas');
   surface.width=width;surface.height=height;
   surface.id='neural-image';surface.hidden=true;
@@ -28,7 +33,6 @@ export function localDisplay(canvas:HTMLCanvasElement,format:LocalFrame,velocity
     left.putImageData(paired,0,0);
   }
   canvas.after(native,surface);
-  const src=new OffscreenCanvas(width,height).getContext('2d',{willReadFrequently:true,alpha:false})!;
   const out=surface.getContext('2d',{alpha:false})!;
   const badge=document.createElement('button');
   badge.type='button';badge.id='neural-badge';badge.hidden=true;
@@ -100,7 +104,8 @@ export function localDisplay(canvas:HTMLCanvasElement,format:LocalFrame,velocity
     if(useGpu){
       try{
         reader??=makeReader!();
-        accelerated=reader.read(paired?.data).catch(e=>{console.warn('Leitura pela CPU.',e);retire();return null;});
+        const slot=gpuChecked&&verified?direct?.nextMotion():undefined;
+        accelerated=reader.read(paired?.data,slot).catch(e=>{console.warn('Leitura pela CPU.',e);retire();return null;});
       }catch(e){console.warn('Leitura pela CPU.',e);retire();}
     }
     if(accelerated&&gpuChecked){
@@ -111,11 +116,15 @@ export function localDisplay(canvas:HTMLCanvasElement,format:LocalFrame,velocity
       }
       return null; // try a fresh render next tick
     }
+    src??=new OffscreenCanvas(width,height).getContext('2d',{willReadFrequently:true,alpha:false})!;
+    encode??=velocityEncoder(width,height,DataUtils);
     const flow=velocity();
     src.drawImage(canvas,0,0,width,height);
     const raw=src.getImageData(0,0,width,height);
     const readback=performance.now();
     const result=await flow,received=performance.now();
+    // A prior read can outlive shutdown. No new request will use its result.
+    if(!encode)return null;
     const vectors=encode(result);
     if(accelerated){
       const gpu=await accelerated;
@@ -129,7 +138,7 @@ export function localDisplay(canvas:HTMLCanvasElement,format:LocalFrame,velocity
           maxError=Math.max(maxError,diff);
         }
         audit={colors,motion,maxError};
-        if(colors||motion)retire();else gpuChecked=true;
+        if(colors||motion)retire();else{gpuChecked=true;releaseFallback();}
       }
     }
     return {raw,vectors,readback,received};
@@ -182,13 +191,14 @@ export function localDisplay(canvas:HTMLCanvasElement,format:LocalFrame,velocity
       const ready=performance.now();
       stages={draw:readback-now,velocity:received-readback,encode:prepared-received,
         wait:startTransfer-prepared,send:head-startTransfer,read:answer-head,present:ready-answer,total:ready-now,
-        serverBody:bodyMs,pipe:pipeMs,service,dual:dual?1:0,preloaded:ticket?1:0,prefill:ticket?.ms??0};
+        serverBody:bodyMs,pipe:pipeMs,service,dual:dual?1:0,preloaded:ticket?1:0,prefill:ticket?.ms??0,
+        directMotion:dual&&vectors.buffer===data&&vectors.byteOffset===offset+16+width*height*4?1:0};
       if(!verified){verified=true;paint();interval=ready;displayed=0;}
       if(ready-interval>=1000){rate=1000*displayed/(ready-interval);interval=ready;displayed=0;}
       displayed++;presented++;return true;
     }catch(error){fail(error);return false;}finally{backlog--;finished();}
   };
-  return {send,toggle,compare,dispose:()=>{epoch++;retire();window.removeEventListener('resize',move);},subscribe:(cb:()=>void)=>{listener=cb;},reset:()=>{reset=true;epoch++;},get busy(){return full()&&enabled&&verified;},
+  return {send,toggle,compare,dispose:()=>{epoch++;retire();releaseFallback();window.removeEventListener('resize',move);},subscribe:(cb:()=>void)=>{listener=cb;},reset:()=>{reset=true;epoch++;},get busy(){return full()&&enabled&&verified;},
     get image(){return enabled&&verified?surface:canvas;},get verified(){return verified;},get presented(){return presented;},
-    stats:()=>({transport:direct?'shared':'loopback',index,enabled,verified,busy:!!backlog,backlog,capture:useGpu&&gpuChecked?'gpu':'cpu',presented,audit,failed,split,width,height,serviceMs:service,rate,stages})};
+    stats:()=>({transport:direct?'shared':'loopback',index,enabled,verified,busy:!!backlog,backlog,capture:useGpu&&gpuChecked?'gpu':'cpu',presented,audit,cpuBuffers:!!src||!!encode,failed,split,width,height,serviceMs:service,rate,stages})};
 }

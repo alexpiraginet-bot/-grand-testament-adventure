@@ -1,5 +1,7 @@
-import {BOATS,BOAT_METRES,SKIFF} from './harbor-fleet.ts';
+import {BOATS,SKIFF} from './harbor-fleet.ts';
 import type {Vec2} from './missions.ts';
+import {type LakeChart,fleetLanes,clearLanes,clearance,type Margin,type Leg} from './lake-voyage-water.ts';
+import type {Port} from './lake-voyage-ports.ts';
 
 /** The working skiff is the bare hull alongside the *second* quay. Never
  * borrow the story boat, alter the layout, or write to a shared fleet plan. */
@@ -9,7 +11,6 @@ export const GATE={x:BERTH.x,z:369.4};
 // Only the launch pilot enters the narrow channel between the second pier
 // and the moored vessels. The open patch allows a complete turn everywhere.
 export const ROWING_PATCH={west:-132,east:147,north:366,south:546};
-const {west,east,north,south}=ROWING_PATCH;
 const clamp=(x:number,a:number,b:number)=>Math.min(b,Math.max(a,x));
 const angle=(a:number)=>Math.atan2(Math.sin(a),Math.cos(a));
 const distance=(a:Vec2,b:Vec2)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -18,58 +19,12 @@ const blend=(x:number)=>x*x*(3-2*x);
 const near=(x:number,y:number,k:number,dt:number)=>y+(x-y)*Math.exp(-k*dt);
 const maxStep=(x:number,y:number,n:number)=>x+clamp(y-x,-n,n);
 
-type Lane={a:Vec2;b:Vec2;radius:number};
-const skiffRadius=BOAT_METRES.length*.5*BERTH.scale+.27;
-/** Reserve the swept length, beam and yaw of an entire drift cycle. Even
- * a stationary player can be left unattended next to a moving fishing boat. */
-const lanes:Lane[]=BOATS.flatMap((plan,id)=>{
-  if(id===SKIFF)return [];
-  const along=(plan.drift??0)+3.08*plan.scale;
-  const r=skiffRadius+1.58*plan.scale;
-  if(plan.z+along+r<north||plan.z-along-r>south||plan.x+along+r<west||plan.x-along-r>east)return [];
-  const tip=(d:number)=>({x:plan.x+Math.cos(plan.rot)*d,z:plan.z-Math.sin(plan.rot)*d});
-  return [{a:tip(-along),b:tip(along),radius:r}];
-});
-const tOnSegment=(x:number,z:number,a:Vec2,b:Vec2)=>{
-  const dx=b.x-a.x,dz=b.z-a.z;
-  return clamp(((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz||1),0,1);
-};
-function dist2(p:Vec2,a:Vec2,b:Vec2){
-  const t=tOnSegment(p.x,p.z,a,b);
-  return (p.x-a.x-(b.x-a.x)*t)**2+(p.z-a.z-(b.z-a.z)*t)**2;
-}
-const cross=(a:Vec2,b:Vec2,c:Vec2)=>(b.x-a.x)*(c.z-a.z)-(b.z-a.z)*(c.x-a.x);
-function clear(a:Vec2,b:Vec2){
-  for(const {a:u,b:v,radius} of lanes){
-    // A segment intersects a 2D capsule iff it crosses the axis or one of
-    // the four endpoint projections is within the radius.
-    const r2=radius*radius;
-    if(dist2(a,u,v)<r2||dist2(b,u,v)<r2||dist2(u,a,b)<r2||dist2(v,a,b)<r2||
-      cross(a,b,u)*cross(a,b,v)<0&&cross(u,v,a)*cross(u,v,b)<0)return false;
-  }
-  return true;
-}
-type Margin={margin:number;nx:number;nz:number;traffic:boolean};
-function clearance(x:number,z:number,nearby?:Margin[]){
-  let margin=Infinity,nx=0,nz=0,traffic=false;
-  const inspect=(room:number,u:number,v:number,lane:boolean)=>{
-    if(nearby&&room<3.8)nearby.push({margin:room,nx:u,nz:v,traffic:lane});
-    if(room<margin){margin=room;nx=u;nz=v;traffic=lane;}
-  };
-  inspect(x-west,1,0,false);inspect(east-x,-1,0,false);
-  inspect(z-north,0,1,false);inspect(south-z,0,-1,false);
-  for(const {a,b,radius} of lanes){
-    const t=tOnSegment(x,z,a,b);
-    const dx=x-a.x-(b.x-a.x)*t,dz=z-a.z-(b.z-a.z)*t;
-    const d=Math.hypot(dx,dz);
-    inspect(d-radius,dx/(d||1),dz/(d||1),true);
-  }
-  return {margin,nx,nz,traffic};
-}
-export function waterMargin(x:number,z:number){return clearance(x,z);}
+const lanes=fleetLanes(ROWING_PATCH);
+export function waterMargin(x:number,z:number){return clearance(ROWING_PATCH,lanes,x,z);}
 
 export type PilotInput={move:{x:number;y:number};run:boolean};
-type Phase='tied'|'board'|'launch'|'free'|'brake'|'return'|'dock'|'moored'|'land';
+type Phase='tied'|'board'|'launch'|'free'|'brake'|'return'|'dock'|'moored'|'land'|
+  'voyage'|'anchor'|'quay'|'ashore'|'reboard'|'depart';
 const legSeconds=2.25;
 const WARP=BERTH.z+6.4;
 export class SkiffPilot {
@@ -81,21 +36,47 @@ export class SkiffPilot {
   elapsed=0;time=0;
   distance=0;excursions=0;
   alert:'fleet'|'edge'|null=null;
-  private path:Vec2[]=[GATE];
+  chart:LakeChart|null=null;
+  port:Port|null=null;
+  landings=0;
+  canvas=false;hoist=0;pace=1;windHeel=0;
+  private course:Leg[]=[];
+  private path:Leg[]=[GATE];
   private contacts:Margin[]=[];
+  private checked:Vec2|null=null;
   private crossingSeconds=legSeconds;
   private dockedAt=0;
   private change(phase:Phase){
     this.phase=phase;this.elapsed=0;this.alert=null;
+    if(phase!=='brake')this.checked=null;
   }
-  get active(){return this.phase!=='tied';}
+  get active(){return this.phase!=='tied'&&this.phase!=='ashore';}
+  get boardingAway(){return this.phase==='quay'||this.phase==='reboard';}
+  get deckLoad(){
+    if(this.phase==='ashore')return 0;
+    if(!this.boardingAway)return 1;
+    const away=this.phase==='quay'?this.elapsed:this.crossingSeconds-this.elapsed;
+    return 1-blend(clamp(away/.92,0,1));
+  }
+  get onPier(){return this.phase==='ashore'||this.boardingAway;}
+  get flying(){return this.hoist>.12;}
+  get rowing(){return this.active&&!this.secured&&!this.boardingAway&&!this.flying;}
+  get auto(){return this.phase==='voyage'||this.phase==='return';}
+  get canHoist(){
+    return !!this.chart&&this.phase==='free'&&distance(this,GATE)>114&&
+      this.chart.field.heightAt(this.x,this.z)<-2.2&&this.chart.margin(this.x,this.z).margin>6;
+  }
   get secured(){return this.phase==='board'||this.phase==='land'||this.phase==='moored'||this.phase==='tied';}
-  get crossing(){return this.phase==='board'||this.phase==='land';}
+  get crossing(){return this.phase==='board'||this.phase==='land'||this.boardingAway;}
   get progress(){
     const k=clamp(this.elapsed/this.crossingSeconds,0,1);
-    return this.phase==='land'?1-k:this.phase==='board'?k:this.active?1:0;
+    return this.phase==='land'||this.phase==='quay'?1-k:this.crossing?k:this.active?1:0;
   }
-  get reach(){return this.secured?0:blend(clamp((this.z-WARP)/1.85,0,1));}
+  get reach(){
+    if(this.secured||this.onPier)return 0;
+    if(this.phase==='anchor'||this.phase==='depart')return blend(clamp((distance(this,this.port!.berth)-4)/2,0,1));
+    return this.phase==='launch'||this.phase==='dock'?blend(clamp((this.z-WARP)/1.85,0,1)):1;
+  }
   get rampFold(){
     if(this.phase==='launch')return blend(clamp(this.elapsed/.82,0,1));
     // Disembarking may start the instant the warp is secured. The board
@@ -103,21 +84,50 @@ export class SkiffPilot {
     if(this.phase==='moored'||this.phase==='land')return 1-blend(clamp((this.time-this.dockedAt)/.57,0,1));
     return this.secured?0:1;
   }
-  get waypoints():readonly Vec2[]{return this.path;}
-  get rolling(){return this.phase==='free'||this.phase==='return'||this.phase==='brake';}
+  get waypoints():readonly Vec2[]{return this.phase==='voyage'?this.course:this.path;}
+  get rolling(){return this.phase==='free'||this.auto||this.phase==='brake';}
 
   board(approach=0){
-    if(this.active)return false;
+    if(this.phase!=='tied')return false;
     this.crossingSeconds=legSeconds+clamp(approach,0,4)*.52;
     this.change('board');this.time=0;this.distance=0;this.path=[GATE];
     return true;
   }
+  /** Reconstitute a mooring only for an unplayed visitor session. Take
+   * every coordinate from the validated chart, never from save data. */
+  restorePort(id:string){
+    if(this.phase!=='tied'||this.time!==0||!this.chart)return false;
+    const port=this.chart.ports.find(p=>p.site.id===id);
+    if(!port)return false;
+    this.port=port;this.x=port.berth.x;this.z=port.berth.z;this.heading=port.heading;
+    this.speed=this.turn=this.sway=this.effort=this.hoist=this.windHeel=0;
+    this.canvas=false;this.pace=1;
+    this.path=[GATE,...this.chart.course(GATE,port,[GATE]).map(({x,z})=>({x,z}))];
+    this.change('ashore');return true;
+  }
+  reboard(approach:number){
+    if(this.phase!=='ashore'||!this.port)return false;
+    this.crossingSeconds=legSeconds+approach/2.24;
+    this.change('reboard');return true;
+  }
+  toggleSail(){
+    if(this.phase!=='free'||!this.canvas&&!this.canHoist)return false;
+    this.canvas=!this.canvas;
+    return true;
+  }
+  headTo(port:Port){
+    if((this.phase!=='free'&&!this.auto)||!this.chart?.ports.includes(port)||port===this.port)return false;
+    this.port=port;this.canvas=false;
+    this.change('brake');return true;
+  }
   returnNow(){
-    if(this.phase!=='free')return false;
+    if(this.phase!=='free'&&this.phase!=='voyage')return false;
+    this.port=null;this.canvas=false;
     this.change('brake');return true;
   }
   resume(){
-    if(this.phase!=='return')return false;
+    if(!this.auto)return false;
+    this.canvas=false;this.port=null;
     this.change('free');return true;
   }
   land(){
@@ -130,8 +140,28 @@ export class SkiffPilot {
   // even the previous sample is a guaranteed safe waypoint. No reset,
   // hidden teleport, or late pathfinding failure at the edge of the lake.
   private trail(before:Vec2){
+    if(this.chart){
+      const last=this.path.at(-1)!;
+      const probe=this.checked??=before;
+      // Outside the contact envelope there is at least 3.8 m of room.
+      // Inside it, sample at 12 cm, less than the 39 cm manual reserve.
+      // A final check on braking covers a partially travelled interval.
+      if(this.phase==='free'&&distance(probe,this)<(this.contacts.length?.12:1.25))return;
+      if((distance(this,last)>=96||!this.chart.clear(last,this))&&distance(probe,last)>1e-5){
+        const prev=this.path.at(-2);
+        if(prev){
+          // An exactly straight run can last 15 km. Merge collinear
+          // forward links without a distant raycast or 150 HUD markers.
+          const ax=last.x-prev.x,az=last.z-prev.z,bx=probe.x-last.x,bz=probe.z-last.z;
+          if(ax*bx+az*bz>0&&Math.abs(ax*bz-az*bx)<1e-9*Math.hypot(ax,az))this.path.pop();
+        }
+        this.path.push(probe);
+      }
+      this.checked={x:this.x,z:this.z};
+      return;
+    }
     for(let i=0;i<this.path.length;i++){
-      if(clear(this,this.path[i])){this.path.length=i+1;return;}
+      if(clearLanes(lanes,this,this.path[i])){this.path.length=i+1;return;}
     }
     this.path.push(before);
   }
@@ -140,21 +170,24 @@ export class SkiffPilot {
     const thrust=this.phase==='free'?clamp(input.move.y,-1,1):0;
     const power=Math.abs(thrust)>.075?thrust:0;
     const rudder=Math.abs(steering)>.075?steering:0;
-    const rate=(1.17-.138*Math.min(3.7,Math.abs(this.speed)))*rudder;
+    if(this.canvas&&(power<0||distance(this,GATE)<82||this.chart!.atLimit(this.x,this.z)||this.chart!.field.heightAt(this.x,this.z)>-1.7))this.canvas=false;
+    const rate=(1.17-.138*Math.min(5.8,Math.abs(this.speed)))*rudder;
     this.turn=near(this.turn,rate,3.85,dt);
     this.heading=angle(this.heading+this.turn*dt);
     // Stroke impulses, linear skin drag, and quadratic wave drag. Pulling
     // against the motion brakes before the shaft drives the hull astern.
-    const force=power*(power>0?(input.run?3.55:2.3):1.46);
+    const force=power*(power>0?(input.run?3.55:2.3):1.46)*(1-this.hoist);
     const stroke=1+.53*Math.sin(this.stroke);
     const brake=(force*this.speed<0||this.phase==='brake')?1.65:0;
-    this.speed+=(force*stroke-this.speed*(.277+.179*Math.abs(this.speed)+brake))*dt;
+    const wind=this.trimSpeed();
+    const pull=this.canvas?this.hoist*wind*(.277+.179*wind):0;
+    this.speed+=(force*stroke+pull-this.speed*(.277+.179*Math.abs(this.speed)+brake))*dt;
     this.sway=near(this.sway,-.26*this.speed*this.turn,3.2,dt);
     const sx=Math.sin(this.heading),cz=Math.cos(this.heading);
     let dx=(sx*this.speed+cz*this.sway)*dt,dz=(-cz*this.speed+sx*this.sway)*dt;
     const before={x:this.x,z:this.z};
     this.contacts.length=0;this.alert=null;
-    const edge=clearance(this.x,this.z,this.contacts);
+    const edge=this.chart?.margin(this.x,this.z,this.contacts)??clearance(ROWING_PATCH,lanes,this.x,this.z,this.contacts);
     // The side of a traffic lane can meet the boundary of the bay. Resolve
     // both in one step so a boat moving parallel to one can leave the other.
     for(const {margin,nx,nz,traffic} of this.contacts){
@@ -173,7 +206,7 @@ export class SkiffPilot {
         this.speed+=impulse*along;this.sway+=impulse*across;
       }
     }
-    const room=waterMargin(this.x+dx,this.z+dz).margin;
+    const room=(this.chart?.margin(this.x+dx,this.z+dz)??waterMargin(this.x+dx,this.z+dz)).margin;
     // A player who retakes the oars on an automatic shortcut can start
     // inside the extra manual buffer. Always allow motion away from it.
     if(room>.39||room>edge.margin){
@@ -185,11 +218,33 @@ export class SkiffPilot {
       this.speed=0;this.sway=0;
     }
     if(this.phase==='brake'&&Math.hypot(this.speed,this.sway)<.11){
-      this.speed=0;this.sway=0;this.change('return');
+      this.speed=0;this.sway=0;
+      if(this.chart){
+        this.trail(before);
+        const route=this.chart.course(this,this.port,this.path).reverse();
+        if(this.port){
+          this.course=route;
+          if(distance(this,this.path.at(-1)!)>1e-6)this.path.push({x:this.x,z:this.z});
+        }else this.path=route;
+      }
+      this.change(this.port?'voyage':'return');
     }
     return Math.max(Math.abs(power),Math.abs(rudder)*.76);
   }
 
+  // Local westerly breeze and gusts are an artistic assumption. The
+  // helmsman trims the yard to the bearing. An effective upwind speed
+  // folds in the lost distance of tacking, rather than simulating sails
+  // and sheets at cloth resolution.
+  private trimSpeed(){
+    if(!this.canvas&&!this.hoist){this.windHeel=0;return 0;}
+    const relative=Math.PI*.5+.23*Math.sin(.053*this.time)-this.heading;
+    const gust=.94+.06*Math.sin(this.time*.27);
+    // Positive local Z is starboard. A positive roll about the bow
+    // lowers that rail, so downwind heel follows the transverse wind.
+    this.windHeel=.038*this.hoist*gust*Math.sin(relative);
+    return (5.95+1.18*Math.cos(relative)+.64*Math.sin(relative)**2)*gust;
+  }
   private point(angleGoal:number,dt:number){
     const delta=angle(angleGoal-this.heading);
     const old=this.heading;
@@ -198,19 +253,30 @@ export class SkiffPilot {
     return Math.abs(angle(angleGoal-this.heading));
   }
   private home(dt:number){
-    const next=this.path[this.path.length-1];
+    const route=this.phase==='voyage'?this.course:this.path;
+    const next=route[route.length-1];
     const d=distance(this,next);
-    const error=d>.03?this.point(Math.atan2(next.x-this.x,this.z-next.z),dt):0;
-    const aim=error>.71?0:Math.min(3.55,Math.sqrt(2*1.6*d));
+    let bearing=Math.atan2(next.x-this.x,this.z-next.z);
+    // Interpolate the curve tangents instead of snapping the bow to
+    // each short chord, particularly visible in accelerated travel.
+    if(next.arc){
+      const {start,end,length}=next.arc;
+      bearing=start+angle(end-start)*clamp(1-d/length,0,1);
+    }
+    const error=d>.03?this.point(bearing,dt):0;
+    if(this.chart)this.canvas=(next.through||d>45)&&distance(this,GATE)>114&&error<.22&&this.chart.field.heightAt(this.x,this.z)<-2;
+    const cruise=3.55+this.hoist*(this.trimSpeed()-3.55);
+    const aim=error>.71?0:next.through?cruise:Math.min(cruise,Math.sqrt(2*1.6*d));
     this.speed=maxStep(this.speed,aim,dt*(this.speed>aim?1.75:1.28));
     const step=Math.min(this.speed*dt,d);
     const k=d<1e-8?1:step/d;
     this.x+=(next.x-this.x)*k;
     this.z+=(next.z-this.z)*k;
     if(step>=d){
-      this.speed=0;
-      if(this.path.length>1)this.path.pop();
-      else this.change('dock');
+      if(!next.through)this.speed=0;
+      if(this.phase==='voyage')this.path.push({x:next.x,z:next.z});
+      if(route.length>1)route.pop();
+      else this.change(this.port?'anchor':'dock');
     }
     return Math.min(1,.39+this.speed*.18);
   }
@@ -232,21 +298,55 @@ export class SkiffPilot {
     }
     return .63;
   }
+  private approach(outward:boolean,dt:number){
+    const p=this.port!,dest=outward?p.approach:p.berth;
+    const d=distance(this,dest),error=this.point(p.heading,dt);
+    const aim=error>.04?0:Math.min(1.78,Math.sqrt(2*1.16*d));
+    this.speed=maxStep(this.speed,outward?aim:-aim,1.27*dt);
+    const step=Math.min(Math.abs(this.speed)*dt,d);
+    const k=d<1e-8?1:step/d;
+    this.x+=(dest.x-this.x)*k;this.z+=(dest.z-this.z)*k;
+    if(step>=d){
+      this.heading=p.heading;this.turn=this.speed=this.sway=0;
+      if(outward){
+        // Once back in the marked channel only the preflighted trip
+        // home matters. Previous visits must not grow the HUD forever.
+        this.path=this.chart!.course(this,null,this.path).reverse();
+        this.port=null;this.change('free');
+      }else{
+        this.crossingSeconds=legSeconds+distance(p.site,p.gate)/2.24;
+        this.change('quay');
+      }
+    }
+    return .57;
+  }
   tick(input:PilotInput,delta:number){
     if(!this.active||!Number.isFinite(delta)||delta<=0)return;
     // The game already caps real time. Keep motion stable when frames are
     // expensive and in debug builds that allow half-second deltas.
-    const steps=Math.ceil(Math.min(.5,delta)*120),dt=Math.min(.5,delta)/steps;
+    const frame=Math.min(.5,delta);
+    // Optional travel compression affects the clock, never the spatial
+    // step. Helm input or shallow water restores normal steering time.
+    const fast=this.canvas&&(this.auto||input.run&&input.move.y>=0&&Math.abs(input.move.x)<.08)&&
+      this.chart!.field.heightAt(this.x,this.z)<-3.1;
+    const goal=1+(fast?3*blend(this.hoist):0);
+    this.pace=this.auto?maxStep(this.pace,goal,frame*3.8):goal;
+    const steps=Math.ceil(frame*this.pace*120),dt=frame*this.pace/steps;
     for(let i=0;i<steps;i++){
       if(!this.active)break;
       this.elapsed+=dt;this.time+=dt;
+      this.hoist=maxStep(this.hoist,this.canvas?1:0,(this.canvas?.53:.81)*dt);
       const x=this.x,z=this.z;
       let desired=0;
       switch(this.phase){
         case 'board': if(this.elapsed>=this.crossingSeconds)this.change('launch');break;
         case 'launch': desired=this.channel(true,dt);break;
         case 'free':case 'brake':desired=this.manual(input,dt);break;
-        case 'return': desired=this.home(dt);break;
+        case 'return':case 'voyage':desired=this.home(dt);break;
+        case 'anchor':desired=this.approach(false,dt);break;
+        case 'quay':if(this.elapsed>=this.crossingSeconds){this.landings++;this.change('ashore');}break;
+        case 'reboard':if(this.elapsed>=this.crossingSeconds)this.change('depart');break;
+        case 'depart':desired=this.approach(true,dt);break;
         case 'dock': desired=this.channel(false,dt);break;
         case 'land': if(this.elapsed>=this.crossingSeconds)this.change('tied');break;
       }

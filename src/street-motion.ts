@@ -32,6 +32,10 @@ function arrive(r:Resident){
     if(!r.speed||r.wait>0||r.route.length===1)r.wait=Math.max(r.wait,1.35);
     return;
   }
+  if(r.loop){
+    r.next=(r.next+r.direction+r.route.length)%r.route.length;
+    return;
+  }
   r.wait=pause(r,r.next);
   if(r.route.length===1){r.wait=0;return;}
   if(r.next===0)r.direction=1;
@@ -129,14 +133,19 @@ export class StreetMotion {
       if(segmentDistance2(p,r,f)>=radius*radius)return;
       closest=dist;blocker=p;room=radius;
     };
-    check(this.player,.98);
+    // The inner lane lies 97 cm from the centreline. Keep a 7 cm
+    // avoidance margin without steering away from every centreline crossing.
+    check(this.player,r.loop ? .86 : .98);
     for(const p of this.near)check(p,.85);
     for(const p of this.others)check(p,(p.radius??.35)+.48);
     return blocker?{at:blocker as Vec2,room}:null;
   }
 
   private safeSide(r:Resident,q:Vec2){
-    if(this.collision(r,q)||!this.space.clear(r,q)||!this.space.clear(q,r.route[r.next]))return false;
+    if(this.collision(r,q))return false;
+    if(r.loop){
+      if(!this.space.roadClear(r,q)||!this.space.roadClear(q,r.route[r.next]))return false;
+    }else if(!this.space.clear(r,q)||!this.space.clear(q,r.route[r.next]))return false;
     if(segmentDistance2(this.player,r,q)<Math.min(HERO_GAP**2,squared(this.player,r)))return false;
     if(this.ahead&&segmentDistance2(q,this.player,this.ahead)<.91**2)return false;
     if(this.eye&&segmentDistance2(q,this.player,this.eye)<.59**2)return false;
@@ -160,7 +169,11 @@ export class StreetMotion {
     let axis:Vec2|null=null;
     if(front&&segmentDistance2(r,hero,front)<.93**2&&squared(r,front)<squared(r,hero)+squared(hero,front)){
       axis=front;
-    }else if(eye&&segmentDistance2(r,hero,eye)<VIEW_GAP**2)axis=eye;
+    }else if(eye&&(!r.loop||r.wait>0)&&segmentDistance2(r,hero,eye)<VIEW_GAP**2){
+      // A moving traveller can cross the shot. A camera cut should never
+      // send a single member of a travelling pair back along the highway.
+      axis=eye;
+    }
     if(!axis)return;
     const d=range(hero,axis);
     if(!d)return;
@@ -221,6 +234,13 @@ export class StreetMotion {
     return null;
   }
   private turnBack(r:Resident){
+    if(r.loop){
+      // Turning a single member of a travelling pair back onto the previous
+      // leg would split the party. Yield, check the shoulder and retry.
+      if(r.detour&&this.space.roadClear(r,r.route[r.next]))r.detour=null;
+      r.stuck=0;r.wait=.17+r.phase*.062;r.retry=.21;
+      return;
+    }
     const idx=r.next-r.direction;
     const previous=r.route[idx],direct=previous&&(r.deck||this.space.clear(r,previous));
     const link=previous&&!direct?this.rejoin(r,previous):null;
@@ -262,22 +282,29 @@ export class StreetMotion {
       // Waiting at a distant occupied stop could freeze an entire short
       // errand. Approach first and queue only in the final metre. Someone
       // who made way for the camera should still stay beside their post.
+      // A waypoint on a through road is not a destination. If the hero is
+      // standing on it, aim at the next visible leg and let normal steering
+      // walk around the hero. Never cut across a blocked corner.
+      if(r.loop&&!r.detour&&d2<3**2&&squared(this.player,r.route[r.next])<.96**2){
+        const next=(r.next+r.direction+r.route.length)%r.route.length;
+        if(this.space.roadClear(r,r.route[next]))r.next=next;
+      }
       const arriving=squared(r,r.route[r.next])<(r.route.length===1?2.55:1.09)**2;
-      const viewRisk=this.eye&&r.speed>0&&d2<9**2&&segmentDistance2(r,this.player,this.eye)<VIEW_GAP**2;
+      const viewRisk=!r.loop&&this.eye&&r.speed>0&&d2<9**2&&segmentDistance2(r,this.player,this.eye)<VIEW_GAP**2;
       const plan=!r.retry||!!viewRisk;
       this.proximity(r,!r.detour&&(plan||arriving));
       if(!r.deck&&!r.detour&&plan&&d2<9**2)this.giveWay(r);
       if(!r.detour&&walker&&!r.wait){
         const target=r.route[r.next];
-        if(arriving&&this.stopBusy(target)){
+        if(arriving&&!r.loop&&this.stopBusy(target)){
           yielding=true;
           if(r.route.length>1){
             r.stuck+=dt;
             if(r.stuck>1.1+r.phase*.16)this.turnBack(r);
           }
-        }else if(!arriving&&!r.deck&&!r.retry){
+        }else if((!arriving||r.loop)&&!r.deck&&!r.retry){
           const other=this.nearest(r,target);
-          if(other&&squared(other.at,target)>=.8**2)this.pass(r,target,other.at,other.room);
+          if(other&&(r.loop||squared(other.at,target)>=.8**2))this.pass(r,target,other.at,other.room);
           // Stagger decisions by distance. Motion and collision detection
           // still run every step, including at the far limit of Ultra.
           r.retry=(d2<18**2?.21:d2<43**2?.33:.49)+(r.id%6)*.013;
@@ -299,7 +326,7 @@ export class StreetMotion {
     if(walking){
       const d=range(r,target);
       const pace=r.detour&&this.pace>1&&d2<1.9**2?1.57:r.pace;
-      const desired=Math.min(pace,Math.sqrt(5.6*d))*Math.max(0,Math.cos(yaw-r.heading));
+      const desired=(r.loop&&!r.detour?pace:Math.min(pace,Math.sqrt(5.6*d)))*Math.max(0,Math.cos(yaw-r.heading));
       r.speed+=clamp(desired-r.speed,-dt*6,dt*3.55);
       const distance=Math.min(d,r.speed*dt);
       if(d<.0001){r.speed=0;arrive(r);}

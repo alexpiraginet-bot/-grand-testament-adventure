@@ -4,13 +4,14 @@ import {sceneryMesh,type AssetLibrary} from './tripo-assets.ts';
 import {settlementLayout,buildingPoint,type Segment,type Obstacle} from './world-layout.ts';
 import {marketLayout} from './market-layout.ts';
 import {districts} from './districts.ts';
+import {galileeTowns,type TownRoad} from './galilee-towns.ts';
 import {settlementDetails} from './settlement-details.ts';
 import {planDwelling,STEP_RUN,STEP_WIDTH} from './dwelling-plan.ts';
 import {VillagePhysics} from './village-physics.ts';
 import {dwellingShell} from './dwelling-shell.ts';
 import type {HouseMaps} from './facade-materials.ts';
 
-export function houses(t:Terrain,cx:number,cz:number,keepClear:Segment[],assets:AssetLibrary,maps:HouseMaps,mobile:boolean){
+export function houses(t:Terrain,cx:number,cz:number,keepClear:Segment[],assets:AssetLibrary,maps:HouseMaps,mobile:boolean,roads:readonly TownRoad[]=[]){
   const group=new THREE.Group();group.name='Cafarnaum';
   const groundSegments=t.n-1;
   const original=settlementLayout(t,keepClear,cx,cz);
@@ -26,7 +27,13 @@ export function houses(t:Terrain,cx:number,cz:number,keepClear:Segment[],assets:
     return {...buildingPoint(b,h.gate.x,b.d/2+d/2),rot:b.rot,hx:STEP_WIDTH/2,hz:d/2};
   });
   const details=settlementDetails(t,plans,keepClear,[...boxes,...thresholds],sceneryMesh(assets['muro-pedra']),maps);
-  const market=marketLayout(t,homes,keepClear,[...boxes,...thresholds,...details.boxes]);
+  const coreCount=homes.length;
+  const towns=t.region?galileeTowns(t,roads,coreCount):[];
+  const market=marketLayout(t,homes,keepClear,[...boxes,...thresholds,...details.boxes],towns,roads);
+  for(const town of towns){
+    homes.push(...town.homes);plans.push(...town.homes.map(h=>h.plan));
+    boxes.push(...town.boxes);thresholds.push(...town.thresholds);
+  }
   const exterior=[...details.boxes,...market.flatMap(s=>s.colliders)];
   boxes.push(...exterior);
   const physics=new VillagePhysics(t,homes,exterior,groundSegments);
@@ -45,5 +52,5 @@ export function houses(t:Terrain,cx:number,cz:number,keepClear:Segment[],assets:
   group.userData.quality=diagnostics;
   const sync=(p:{x:number;z:number})=>{shell.sync(p);details.sync(p,mobile);};
   sync({x:t.meta.points.start[0],z:t.meta.points.start[1]});
-  return {group,boxes,plans,homes,thresholds,diagnostics,physics,sync,market};
+  return {group,boxes,plans,homes,thresholds,diagnostics,physics,sync,market,towns,coreCount};
 }

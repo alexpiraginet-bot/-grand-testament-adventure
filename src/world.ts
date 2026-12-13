@@ -8,6 +8,7 @@ import {distantHills,terrainHills} from './far-surface.ts';
 import {villageFloor} from './ground-village.ts';
 import {loadGroundMaterialsR13} from './ground-materials.ts';
 import {grove} from './grove.ts';
+import {trailIndex,type Trail} from './galilee-grove-trails.ts';
 import {shoreDetails} from './shore-detail-r13.ts';
 import {supportGroundProp} from './prop-grounding.ts';
 import {settleRockIslands} from './rock-grounding.ts';
@@ -39,8 +40,11 @@ export async function loadGroundTextures(mobile=false,signal?:AbortSignal): Prom
   let cancelled=false;
   const clear=()=>{cancelled=true;for(const key of Object.keys(result) as (keyof GroundTextures)[]){result[key]?.dispose();delete result[key];}};
   signal?.addEventListener('abort',clear,{once:true});
+  // Select before decoding. A runtime resize would still allocate all three
+  // 2048² originals during startup. Keep the desktop material at full size.
+  const gravelBase=import.meta.env.BASE_URL+'textures/ground/'+(mobile?'mobile/':'');
   const jobs=(['albedo','normal','roughness'] as const).map(async role=>{
-    const tex=await loader.loadAsync(`${import.meta.env.BASE_URL}textures/ground/rocky-gravel-${role}.webp`);
+    const tex=await loader.loadAsync(`${gravelBase}rocky-gravel-${role}.webp`);
     if(cancelled||signal?.aborted){tex.dispose();throw signal?.reason??Error('Ground loading cancelled');}
     tex.wrapS=tex.wrapT=THREE.RepeatWrapping; tex.anisotropy=mobile?2:8;
     if(role==='albedo') tex.colorSpace=THREE.SRGBColorSpace;
@@ -159,14 +163,14 @@ function scatter(t: Terrain, count: number, seed: number, ok: (x: number, z: num
   return out;
 }
 
-type PropGround = { terrain: Terrain; segments: number };
+type PropGround = { terrain: Terrain; segments: number; paths?: ReturnType<typeof trailIndex> };
 function groundMatrix(matrix: THREE.Matrix4, geometry: THREE.BufferGeometry, ground: PropGround): boolean {
   if (!geometry.boundingBox) geometry.computeBoundingBox();
   const bounds = geometry.boundingBox!, e = matrix.elements;
   const scale = new THREE.Vector3().setFromMatrixScale(matrix);
   const support = supportGroundProp(ground.terrain, { min: bounds.min.toArray(), max: bounds.max.toArray() },
     { x: e[12], z: e[14], rot: Math.atan2(e[8], e[10]), sx: scale.x, sy: scale.y, sz: scale.z }, ground.segments);
-  if (!support) return false;
+  if (!support || ground.paths && !ground.paths.clear(support.x,support.z,Math.hypot(support.hx,support.hz))) return false;
   e[13] = support.y; return true;
 }
 
@@ -264,11 +268,11 @@ function alongRoutes(t:Terrain, routes:Segment[], count:number, seed:number, ban
   return out;
 }
 
-export function props(t: Terrain, keepClear: Segment[], q: number, assets: AssetLibrary = {}, buildings:Obstacle[] = []) {
+export function props(t: Terrain, keepClear: Segment[], q: number, assets: AssetLibrary = {}, buildings:Obstacle[] = [], lanes?:readonly Trail[]) {
   const g = new THREE.Group();
   const vc = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 });
 
-  const vegetation=grove(t,keepClear,buildings,q<1);
+  const vegetation=grove(t,keepClear,buildings,q<1,lanes);
   g.add(...vegetation.pools);
   g.userData.treeSpots=vegetation.treeSpots;
   g.userData.trunks=vegetation.trunks;
@@ -286,7 +290,7 @@ export function props(t: Terrain, keepClear: Segment[], q: number, assets: Asset
   const rockScale = (r: () => number): [number,number,number] => { const k=0.22+r()*r()*1.05; return [k,k*.85,k]; };
   const realRock = sceneryMesh(assets['pedras-basalto']);
   if (realRock) settleRockIslands(realRock.geometry,{orient:true});
-  const rockGround = { terrain: t, segments: t.n-1 };
+  const rockGround = { terrain: t, segments: t.n-1, paths:lanes?.length?trailIndex(lanes):undefined };
   const rockPool = realRock ? sceneryInstances(realRock,rock,vc,rocks,42,rockScale,110,rockGround)
     : instanced(rock,vc,rocks,42,rockScale,true,rockGround);
   g.add(rockPool);

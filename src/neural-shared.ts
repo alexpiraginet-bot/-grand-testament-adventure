@@ -60,8 +60,10 @@ export function directFrames(view:Bridge,format:LocalFrame){
   }
   function copy(data:ArrayBuffer,offset:number,pixels:Uint8ClampedArray,vectors:Uint16Array){
     if(pixels.byteLength!==size||vectors.byteLength!==size)throw Error('Imagem ou vetores incompatíveis.');
+    const motionOffset=offset+16+size;
+    if(vectors.buffer===data&&vectors.byteOffset!==motionOffset)throw Error('Movimento em outro quadro.');
     new Uint8ClampedArray(data,offset+16,size).set(pixels);
-    new Uint16Array(data,offset+16+size,size/2).set(vectors);
+    if(vectors.buffer!==data)new Uint16Array(data,motionOffset,size/2).set(vectors);
   }
   // A reservation is an object identity, never just a buffer identity.
   // The next frame can reuse a pool slot after F8 or a camera cut.
@@ -95,7 +97,12 @@ export function directFrames(view:Bridge,format:LocalFrame){
       return {data,offset,head:performance.now(),bodyMs,pipeMs};
     }finally{reserved=false;done=undefined;problem=undefined;}
   };
-  return Object.assign(submit,{preload});
+  // One capture at a time. With two slots the next one is never the
+  // slot under evaluation. Only lend the motion channel: the host writes
+  // its result over color and F9 needs that original input independently.
+  const nextMotion=()=>memory?.byteLength===2*capacity&&(!reserved||!!done)
+    ?new Uint16Array(memory,next+16+size,size/2):undefined;
+  return Object.assign(submit,{preload,nextMotion});
 }
 
 export async function httpFrame(endpoint:string,clear:boolean,first:boolean,pixels:Uint8ClampedArray<ArrayBuffer>,vectors:Uint16Array<ArrayBuffer>):Promise<FrameResult>{

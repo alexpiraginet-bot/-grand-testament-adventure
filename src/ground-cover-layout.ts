@@ -1,12 +1,13 @@
 import type {Terrain} from './terrain.ts';
 import {districtStreets,yards} from './districts.ts';
 import {buildingPoint,distanceToSegment,rng,type Obstacle,type Segment} from './world-layout.ts';
+import {trailIndex,type Trail} from './galilee-grove-trails.ts';
 import {renderedGroundHeight} from './village-house-placement.ts';
 
 export type CoverOptions={
   obstacles:readonly Obstacle[];doors:readonly Obstacle[];
   trees:readonly {x:number;z:number;r:number}[];routes:readonly Segment[];
-  low:boolean;ultra:boolean;
+  lanes?:readonly Trail[];low:boolean;ultra:boolean;
 };
 export const coverKinds=['stone','straw','leaf','grass','herb'] as const;
 export type CoverKind=typeof coverKinds[number];
@@ -37,7 +38,13 @@ const fades=(a:number,b:number,t:number)=>1-smooth(a,b,t);
 function floorAt(t:Terrain,x:number,z:number):Floor{
   const u=(x+t.size/2)/t.step,v=(z+t.size/2)/t.step;
   const i=Math.floor(u),j=Math.floor(v),fx=u-i,fz=v-j;
-  const k=j*t.n+i,a=t.h[k],b=t.h[k+1],c=t.h[k+t.n],d=t.h[k+t.n+1];
+  const k=j*t.n+i;
+  let a=t.h[k],b=t.h[k+1],c=t.h[k+t.n],d=t.h[k+t.n+1];
+  if(t.region&&(i<0||j<0||i>=t.n-1||j>=t.n-1)){
+    const x0=i*t.step-t.size/2,z0=j*t.step-t.size/2;
+    a=t.heightAt(x0,z0);b=t.heightAt(x0+t.step,z0);
+    c=t.heightAt(x0,z0+t.step);d=t.heightAt(x0+t.step,z0+t.step);
+  }
   const lower=fx+fz<=1;
   const dx=lower?b-a:d-c,dz=lower?c-a:d-b;
   const y=lower?a+fx*dx+fz*dz:d-(1-fx)*dx-(1-fz)*dz;
@@ -86,6 +93,7 @@ const herb=[0x787c45,0x5e683a,0x70783e,0x696e3b,0x5d6537,0x7d7c42];
  */
 export function createCoverField(terrain:Terrain,options:CoverOptions){
   const buckets=new Map<number,Bin>();
+  const lanes=options.lanes?.length?trailIndex(options.lanes):null;
   function insert(x:number,z:number,rx:number,rz:number,add:(b:Bin)=>void){
     const left=Math.floor((x-rx)/BIN),top=Math.floor((z-rz)/BIN);
     const right=Math.floor((x+rx)/BIN),bottom=Math.floor((z+rz)/BIN);
@@ -125,7 +133,21 @@ export function createCoverField(terrain:Terrain,options:CoverOptions){
     const seed=Math.imul(ix,73856093)^Math.imul(iz,19349663)^0x5a7de6;
     const noise=rng(seed);
     // A tile belongs entirely to one bin, including negative world coordinates.
-    const b=buckets.get(hash(Math.floor(ix*COVER_TILE/BIN),Math.floor(iz*COVER_TILE/BIN)));
+    let b=buckets.get(hash(Math.floor(ix*COVER_TILE/BIN),Math.floor(iz*COVER_TILE/BIN)));
+    if(lanes){
+      const x=(ix+.5)*COVER_TILE,z=(iz+.5)*COVER_TILE,near=lanes.at(x,z);
+      // A four-metre footprint plus the full verge and its seed dispersal.
+      // Copy paths only when needed. Several tiles share the same local bin.
+      if(near){
+        let local:Bin|undefined;
+        for(const s of near){
+          if(distanceToSegment(x,z,s)>s.r+7)continue;
+          local??={walls:b?.walls??[],roots:b?.roots??[],paths:b?b.paths.slice():[]};
+          local.paths.push(s);
+        }
+        if(local)b=local;
+      }
+    }
     for(let j=0;j<8;j++)for(let i=0;i<8;i++){
       const x=(ix+(i+noise())/8)*COVER_TILE,z=(iz+(j+noise())/8)*COVER_TILE;
       const chance=noise(),choice=noise(),size=noise(),yaw=noise(),aspect=noise(),tint=noise(),light=noise();

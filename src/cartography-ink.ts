@@ -68,7 +68,7 @@ function badge(ctx:Ink,p:ScreenPoint,k:string){
  * mission. Return the exact marker positions drawn for direct hit testing. */
 export function drawMap(ctx:Ink,o:MapOptions,view:MapView,screen:Screen,ppm:number,
   paint:ReturnType<typeof relief>,bar:{metres:number;pixels:number},pinned:MapPin|null,keyboard:boolean,route:Vec2[]){
-  const {width,height}=view,meta=o.terrain.meta,size=meta.size,player=o.player(),state=o.state();
+  const {width,height}=view,meta=o.terrain.meta,size=view.size,player=o.player(),state=o.state();
   const local=!!view.village&&view.zoom>8,homes=o.homes??[],stations=o.stations??[],free=!!o.visiting?.();
   const nw=screen({x:-size/2,z:-size/2}),side=ppm*size;
   const targets:MapTarget[]=[];
@@ -106,7 +106,11 @@ export function drawMap(ctx:Ink,o:MapOptions,view:MapView,screen:Screen,ppm:numb
   ctx.stroke();
   ctx.strokeStyle='#e2c792b3';ctx.lineWidth=1;ctx.strokeRect(nw.x-4,nw.y-4,side+8,side+8);
   ctx.save();ctx.beginPath();ctx.rect(nw.x,nw.y,side,side);ctx.clip();
-  paint(ctx,screen,ppm,width,height);
+  const region=o.atlas;
+  const core=(Math.abs(view.center.x)+width*.5/ppm<meta.size/2&&Math.abs(view.center.z)+height*.5/ppm<meta.size/2);
+  if(region&&!core)region.relief(ctx,screen,ppm,width,height);
+  else paint(ctx,screen,ppm,width,height);
+  region?.paths(ctx,screen,ppm,width,height);
   const margin=o.movementMargin*ppm;
   ctx.fillStyle='rgba(30,31,20,.17)';
   ctx.fillRect(nw.x,nw.y,side,margin);ctx.fillRect(nw.x,nw.y+side-margin,side,margin);
@@ -131,7 +135,7 @@ export function drawMap(ctx:Ink,o:MapOptions,view:MapView,screen:Screen,ppm:numb
       ctx.closePath();ctx.fill();
     }
   }
-  if(!free){
+  if(!free&&(!region||ppm>.13)){
     for(const s of o.routes){
       const line=[{x:s.ax,z:s.az},{x:s.bx,z:s.bz}];
       path(line,'#f7e2af',3.6);path(line,'#815a33',1.7);
@@ -161,7 +165,7 @@ export function drawMap(ctx:Ink,o:MapOptions,view:MapView,screen:Screen,ppm:numb
       }
     }
   }
-  if(!free)o.goals.forEach(({at},i)=>{
+  if(!free&&(!region||ppm>.13))o.goals.forEach(({at},i)=>{
     const q=screen(at);if(!visible(q,-10))return;
     const r=Math.min(11,Math.max(7,ppm*91));
     reserve.push(near(q,r+2));
@@ -191,7 +195,24 @@ export function drawMap(ctx:Ink,o:MapOptions,view:MapView,screen:Screen,ppm:numb
   }
   const delivery=o.delivery?.();
   if(delivery)mark(delivery,stationPin(delivery,true),'delivery',true);
-  if(local||view.zoom>=3){
+  if(region&&ppm<.55){
+    for(const s of region.squares){
+      const p=screen(s);
+      if(!visible(p,2))continue;
+      const same=pinned&&distance(pinned,s)<2;
+      if(!same){
+        if(!visible(pos)||Math.hypot(pos.x-p.x,pos.y-p.y)>14){
+          circle(ctx,p.x,p.y,6.5,dark,sand,1.6);
+          circle(ctx,p.x,p.y,2.7,'#f2bb79');
+        }
+        reserve.push(near(p,8));
+        caption(s.label,p,ppm<.014?'note':'name',16);
+      }
+      targets.push({point:p,pin:s,radius:13});
+    }
+  }
+  if(region&&free&&ppm>.045)for(const port of o.ports?.()??[])mark(port,port,'activity',ppm>.12);
+  if((local||view.zoom>=3)&&(!region||ppm>.28)){
     for(const p of o.activities?.()??[])mark(p,p,'activity',ppm>6);
     for(const a of o.animals?.()??[])if(a.kind!=='fish')mark(a,animalPin(a),'animal',ppm>6);
     if(ppm>=1.5){
@@ -211,7 +232,7 @@ export function drawMap(ctx:Ink,o:MapOptions,view:MapView,screen:Screen,ppm:numb
     }
   }
   for(const n of notes)caption(n.text,n.point);
-  if(view.zoom<4.8){
+  if(!region&&view.zoom<4.8){
     for(const place of meta.places){
       const q=screen(place);if(!visible(q))continue;
       caption(place.nome,q,'name',21);
@@ -246,7 +267,7 @@ export function drawMap(ctx:Ink,o:MapOptions,view:MapView,screen:Screen,ppm:numb
   const bx=width-23-bar.pixels,by=height-24;
   ctx.fillStyle='#092320df';ctx.beginPath();ctx.roundRect(bx-10,by-17,bar.pixels+21,30,15);ctx.fill();
   ctx.fillStyle=sand;ctx.textBaseline='middle';ctx.textAlign='center';ctx.font='600 11px "Space Grotesk",sans-serif';
-  ctx.fillText(format.format(bar.metres)+' m',bx+bar.pixels/2,by-6);
+  ctx.fillText(bar.metres>=1000?format.format(bar.metres/1000)+' km':format.format(bar.metres)+' m',bx+bar.pixels/2,by-6);
   ctx.strokeStyle=sand;ctx.lineWidth=1.25;ctx.beginPath();
   ctx.moveTo(bx,by+1);ctx.lineTo(bx,by+5);ctx.lineTo(bx+bar.pixels,by+5);ctx.lineTo(bx+bar.pixels,by+1);
   ctx.moveTo(bx+bar.pixels/2,by+2);ctx.lineTo(bx+bar.pixels/2,by+5);ctx.stroke();

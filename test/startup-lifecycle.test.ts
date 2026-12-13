@@ -25,3 +25,27 @@ test('a context loss between compile and render stops the next stage',async()=>{
   assert.throws(()=>{startup.check();stages.push('render');},/device lost/);
   assert.deepEqual(stages,['compile']);
 });
+
+test('an optional region times out and closes its transfer without closing the town',async()=>{
+  const owner=new StartupLifecycle();
+  let stopped=0;
+  await assert.rejects(owner.optional(signal=>{
+    signal.addEventListener('abort',()=>stopped++);
+    return new Promise<never>(()=>{});
+  },8,'map timeout'),/map timeout/);
+  assert.equal(stopped,1);
+  assert.doesNotThrow(()=>owner.check());
+  assert.equal(await owner.optional(async()=>37,50,'too late'),37);
+  owner.cancel('done');
+  assert.equal(stopped,1);
+});
+
+test('loss of the renderer cancels an optional region immediately',async()=>{
+  const owner=new StartupLifecycle(),reason=new Error('lost');
+  let linked:AbortSignal|undefined;
+  const pending=owner.optional(signal=>{linked=signal;return new Promise<never>(()=>{});},25000,'timeout');
+  owner.cancel(reason);
+  await assert.rejects(pending,/lost/);
+  assert.equal(linked!.reason,reason);
+  await assert.rejects(owner.optional(async()=>0,25000,'timeout'),/lost/);
+});

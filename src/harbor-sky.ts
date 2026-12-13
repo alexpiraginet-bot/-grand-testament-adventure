@@ -30,7 +30,9 @@ export async function skyPhotos(loader:THREE.TextureLoader,base:string,mobile:bo
     map.userData.galileeSky=profile;map.needsUpdate=true;
     return map;
   }catch{
-    return loader.loadAsync(base+'textures/sky/clouds-background.webp');
+    // Reuse the 1K panorama already requested for environmental lighting
+    // on phones, avoiding a late 4K decode in a partial installation.
+    return loader.loadAsync(base+'textures/sky/'+(mobile?'clouds-environment':'clouds-background')+'.webp');
   }
 }
 

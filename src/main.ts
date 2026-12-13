@@ -8,6 +8,8 @@ import {WorldStateStore,savedStage} from './world-state.ts';
 import {MarketPlay} from './market-play.ts';
 import {marketScene} from './market-scene.ts';
 import {MarketCamera} from './market-camera.ts';
+import {DomesticPose} from './domestic-pose.ts';
+import {DomesticCamera} from './domestic-camera.ts';
 import {CrowdScene} from './crowd-scene.ts';
 import {Household} from './household.ts';
 import {furnishings} from './village-furnishings.ts';
@@ -18,6 +20,19 @@ import {townLife} from './town-life-layout.ts';
 import {teachingReading} from './teaching-bible.ts';
 import {findCastNetWaterPlacement} from './cast-net-water-placement.ts';
 import {CAST_NET_ROOT_Y} from './cast-net-placement.ts';
+import {loadGalilee} from './galilee-field.ts';
+import {galileeRoads} from './galilee-roads.ts';
+import {accessTrails} from './galilee-access.ts';
+import {galileeAtlas,regionMeasures,trailPrefix} from './galilee-atlas.ts';
+import {GalileeJourney} from './galilee-journey.ts';
+import {VisitCheckpoint} from './visit-checkpoint.ts';
+import {GALILEE_SITES} from './galilee-sites.ts';
+import {RoadCruise} from './galilee-cruise.ts';
+import {BOAT_SPOT} from './harbor-ride.ts';
+import {connectCoreRoads} from './galilee-roads-core.ts';
+import {galileeGrove} from './galilee-grove.ts';
+import {galileeLand} from './galilee-land.ts';
+import {roofLife} from './roof-life.ts';
 import { decodeHeights, Terrain, type HeightsFile, type WorldMeta } from "./terrain.ts";
 import { boat as makeBoat, castNet, farMesh, groundMesh, loadGroundTextures, loadSkyTextures, houses, props, sky, water } from "./world.ts";
 import { missionRoutes, insideObstacle, distanceToSegment, type Obstacle } from './world-layout.ts';
@@ -26,7 +41,7 @@ import { goals as makeGoals, npcs as makeNpcs, shoreDir } from "./episode.ts";
 import { distanceToGoal, initialState, restoreState, start as startEpisode, step, readingTime, type EpisodeData, type Event, type Vec2 } from "./missions.ts";
 import { EPILOGUE_RADIUS_M, epilogueLine, finishedState, initialRoam, roamDistance, startFree, startRoam, stepRoam } from "./freeroam.ts";
 import { discover, distanceToEdge, EDGE_NOTICE_M, nearestUnfound, parseFound, PLACES_KEY, regionPlaces, serializeFound, windName } from "./places.ts";
-import { episodeProgress, LocalSaveStore, SAVE_KEY, mergeSaves, recordMission, restartEpisode } from "./save.ts";
+import { episodeProgress, LocalSaveStore, mergeSaves, recordMission, restartEpisode } from "./save.ts";
 import { Cloud, NICK_MESSAGE, newCode, syncOnce, type CloudConfig } from "./cloud.ts";
 import { setupCloudPanel } from "./cloudui.ts";
 import { setupFeedbackPanel } from "./feedbackui.ts";
@@ -120,7 +135,7 @@ const fetchJSON=async <T>(url:string):Promise<T>=>{
   return withDeadline(abortable(request,startup.signal),20000,'Um recurso do mundo demorou a responder.');
 };
 
-async function load() {
+async function load(regional:boolean) {
   const base = import.meta.env.BASE_URL;
   const [meta, near, far, img] = await Promise.all([
     fetchJSON<WorldMeta & {far:{size:number;n:number}}>(`${base}world/cafarnaum.json`),
@@ -134,7 +149,17 @@ async function load() {
       if(startup.signal.aborted)abort();else i.src=`${base}world/radar.png`;
     }),image=>{image.src='';}),20000,'O mapa demorou a responder.'),
   ]);
-  return { meta, terrain: new Terrain(meta, decodeHeights(near)), far: decodeHeights(far), img };
+  const terrain=new Terrain(meta,decodeHeights(near));
+  if(regional){
+    try{
+      const field=await startup.optional(signal=>loadGalilee(terrain,signal),25000,'A região demorou a responder.');
+      terrain.extend(field);
+    }catch(error){
+      startup.check();
+      console.warn('A região não carregou. Cafarnaum continua disponível.',error);
+    }
+  }
+  return { meta, terrain, far: decodeHeights(far), img };
 }
 
 async function main() {
@@ -206,8 +231,11 @@ async function main() {
     lost();
   });
 
+  const regionalDefault=!!nativeHost||(!startupProfile.mobile&&quality==='ultra');
+  const territory=params.get('region')??prefs.region;
+  const wantRegion=territory==='galilee'||(territory==='auto'&&regionalDefault);
   const [{ meta, terrain, far, img }, assets, groundTextures, skyTextures,houseMaps] = await Promise.all([
-    load().then(value=>{loading.complete('world','Mapa da Galileia preparado');return value;}),
+    load(wantRegion).then(value=>{loading.complete('world',value.terrain.region?'Mapa da Galileia preparado':'Mapa de Cafarnaum preparado');return value;}),
     startup.track(loadTripoAssets({mobile:startupProfile.mobile,onProgress:p=>loading.updateAssets(p),signal:startup.signal}),disposeTripoAssets),
     withDeadline(startup.track(loadGroundTextures(startupProfile.mobile,startup.signal),maps=>Object.values(maps).forEach(disposeTexture)),25000,'As texturas do terreno demoraram a responder.').then(value=>{loading.complete('ground','Terreno preparado');return value;}),
     withDeadline(startup.track(loadSkyTextures(startupProfile.mobile||quality==='low'),maps=>Object.values(maps).forEach(disposeTexture)),25000,'O céu demorou a responder.').then(value=>{loading.complete('sky','Iluminação preparada');return value;}),
@@ -246,38 +274,57 @@ async function main() {
   const keep=missionRoutes(terrain);
   const ground=groundMesh(terrain,terrain.n-1,keep,groundTextures);
   scene.add(ground);
-  const fm = farMesh(far, meta.far.size, meta.far.n); fm.position.y = -0.3; scene.add(fm);
-  const lake = await startup.track(Promise.resolve(water(meta.far.size,terrain,{mobile:startupProfile.mobile || quality==='low',
+  const roads=galileeRoads(terrain);
+  const highlands=terrain.region?galileeLand(scene,terrain,groundTextures,startupProfile.mobile||quality==='low'):null;
+  if(highlands)startup.signal.addEventListener('abort',highlands.dispose,{once:true});
+  const fm = highlands?undefined:farMesh(far, meta.far.size, meta.far.n);
+  if(fm){fm.position.y = -.3;scene.add(fm);}
+  const lake = await startup.track(Promise.resolve(water(highlands?36864:meta.far.size,terrain,{mobile:startupProfile.mobile || quality==='low',
     reflection:!startupProfile.mobile && quality!=='low'})),value=>{value.mesh.geometry.dispose();value.mesh.material.dispose();}); scene.add(lake.mesh);
   const cap = meta.places.find((p) => p.id === "Capernaum") ?? { x: 0, z: 0 };
-  const town = houses(terrain,cap.x,cap.z,keep,assets,houseMaps,startupProfile.mobile||quality==="low");
+  const town = houses(terrain,cap.x,cap.z,keep,assets,houseMaps,startupProfile.mobile||quality==="low",roads);
+  const network=highlands?[...roads,...accessTrails()]:roads;
+  const lanes=[...network,...town.towns.flatMap(t=>t.streets)];
+  connectCoreRoads(ground,groundTextures,highlands?.setRoads(lanes)??undefined);
+  const localArea=<T extends Vec2>(items:T[])=>terrain.region?items.filter(p=>Math.max(Math.abs(p.x),Math.abs(p.z))<terrain.size/2):items;
+  const localPlans=town.plans.slice(0,town.coreCount);
+  const localBoxes=localArea(town.boxes);
   scene.add(town.group);
   const harbor=setupHarbor(scene,terrain,houseMaps,startupProfile.mobile||quality==='low',fm);
   const ride=harbor.ride;
-  actor.setGround((x,z)=>Math.max(-.6,ride.floor(x,z)??harbor.deckHeight(x,z)??town.physics.heightAt(x,z)));
+  const deck=(x:number,z:number)=>ride.deckHeight(x,z)??harbor.deckHeight(x,z);
+  actor.setGround((x,z)=>Math.max(-.6,ride.floor(x,z)??deck(x,z)??town.physics.heightAt(x,z)));
   const household=new Household(town.physics);
   const contents=furnishings(town.homes,household,houseMaps,startupProfile.mobile);
   scene.add(contents.group);
   const commerce=new MarketPlay(town.market,household);
+  const journey=new GalileeJourney(town.market,household,commerce);
   const markets=marketScene(town.market,houseMaps,startupProfile.mobile);
   const residents=new CrowdScene();
   harbor.useCrew(residents,startup.signal);
   const greetingCamera=new MarketCamera();
+  const domesticCamera=new DomesticCamera();
+  const domesticPose=new DomesticPose(actor.root,household);
   let shoulder=0;
   const neighborhood=quarter(terrain,town.homes,town.market,houseMaps,startupProfile.mobile||quality==='low',town.boxes);
-  scene.add(markets.group,residents.root,neighborhood.group);
-  const life=townLife({terrain,start:pt(P.start),beach:pt(P.beach),routes:keep,plans:town.plans,boxes:town.boxes,margin:movementMargin});
+  const roofs=roofLife(town.homes,houseMaps,startupProfile.mobile||quality==='low');
+  scene.add(markets.group,residents.root,neighborhood.group,roofs.group);
+  startup.signal.addEventListener('abort',roofs.dispose,{once:true});
+  const life=townLife({terrain,start:pt(P.start),beach:pt(P.beach),routes:keep,plans:localPlans,boxes:localBoxes,margin:movementMargin});
   const work=handwork(town,actor.root,household,commerce,houseMaps,startupProfile.mobile||quality==='low',[...keep,...life?.keepClear??[]]);
   const tasks=new VillageTasks(household,()=>work.carrying);
   scene.add(work.group);town.boxes.push(...work.boxes);
-  const vegetation=props(terrain,[...keep,...life?.keepClear??[]],q,assets,[...town.boxes,...town.thresholds,...harbor.obstacles]); scene.add(vegetation);
-  ground.userData.bindVillage?.(town.boxes,town.thresholds,vegetation.userData.treeSpots);
-  const margins=groundCover(terrain,{routes:[...keep,...life?.keepClear??[]],obstacles:[...town.boxes,...harbor.obstacles],
+  const vegetation=props(terrain,[...keep,...life?.keepClear??[]],q,assets,[...localArea(town.boxes),...localArea(town.thresholds),...harbor.obstacles],lanes); scene.add(vegetation);
+  const grove=highlands?galileeGrove(scene,terrain,lanes,[...town.boxes,...town.thresholds],startupProfile.mobile||quality==='low'):null;
+  if(grove)startup.signal.addEventListener('abort',grove.dispose,{once:true});
+  const treeBlocked=(x:number,z:number,r:number)=>!!vegetation.userData.treeBlocked?.(x,z,r)||!!grove?.blocked(x,z,r);
+  ground.userData.bindVillage?.(localArea(town.boxes),localArea(town.thresholds),vegetation.userData.treeSpots);
+  const margins=groundCover(terrain,{lanes,routes:[...keep,...life?.keepClear??[]],obstacles:[...town.boxes,...harbor.obstacles],
     doors:town.thresholds,trees:vegetation.userData.treeSpots,low:startupProfile.mobile||quality==='low',ultra:quality==='ultra'});
   scene.add(margins.group);
   startup.signal.addEventListener('abort',margins.dispose,{once:true});
 
-  work.setBlocker((x,z,r)=>!!vegetation.userData.treeBlocked?.(x,z,r)||harbor.blocked(x,z));
+  work.setBlocker((x,z,r)=>treeBlocked(x,z,r)||harbor.blocked(x,z));
   // Attach ambience to actual tree positions and the mapped shore, not a global sound bed.
   const treeSpots:{x:number;y:number;z:number}[]=vegetation.userData.treeSpots.map(
     ({x,y,z}:{x:number;y:number;z:number})=>({x,y:y+2,z}));
@@ -385,8 +432,12 @@ async function main() {
   // the lane and the shore walked the other way, for the radar's dots on the way back
   const wayBack = keep.slice().reverse().map((r) => ({ ...r, ax: r.bx, az: r.bz, bx: r.ax, bz: r.az }));
   // the region's places (places.ts) and the ones this browser has already found
-  const regionList = regionPlaces(meta, ep, (x, z) => terrain.heightAt(x, z), movementMargin);
-  const foundPlaces = parseFound((() => { try { return localStorage.getItem(PLACES_KEY); } catch { return null; } })(), regionList);
+  const catalogue = {...meta,places:[...meta.places,...GALILEE_SITES.map(s=>({id:s.id,nome:s.name,x:s.x,z:s.z,square:s.square}))]};
+  // Keep finds across quality switches, including the places outside the small map.
+  const allPlaces = regionPlaces(catalogue, ep, (x, z) => terrain.heightAt(x, z), movementMargin);
+  const regionList = allPlaces.filter(p=>terrain.inside(p.x,p.z,movementMargin));
+  const storedPlaces = parseFound((() => { try { return localStorage.getItem(PLACES_KEY); } catch { return null; } })(), allPlaces);
+  const foundPlaces = new Set(regionList.filter(p=>storedPlaces.has(p.id)).map(p=>p.id));
   const homeName = regionList.find((p) => p.origem === "fonte")?.nome ?? null;
   hud.setFoundPlaces(regionList.filter((p) => foundPlaces.has(p.id)));
   // the Bible (bible.ts, bibleui.ts): the passage verse by verse, in its place in the chronological reading. Opening it
@@ -483,22 +534,59 @@ async function main() {
       const loaded=new Set(optional.diagnostics().loadedKinds),approved=manifest.filter(asset=>loaded.has(asset.kind));
       if(!approved.length){faunaStatus='unavailable';return;}
       // Static obstacle buckets keep each nearby animal query independent of the full town size.
-      faunaBlocked=faunaObstacles([...town.boxes,...town.thresholds,...harbor.obstacles],vegetation.userData.treeBlocked);
+      faunaBlocked=faunaObstacles([...town.boxes,...town.thresholds,...harbor.obstacles],treeBlocked);
       // Use the fitted visual footprints, never an older plan or prop collider as a house.
       faunaPopulation=createFaunaPopulation({courtyards:animalYards(P.start),
-        occupied:(x,z,r)=>companions.occupied(x,z,r)||!!residents.crowd?.occupied(x,z,r),terrain:{size:terrain.size,meta:terrain.meta,inside:terrain.inside.bind(terrain),
+        occupied:(x,z,r)=>companions.occupied(x,z,r)||!!residents.crowd?.occupied(x,z,r),terrain:{size:terrain.extent,meta:terrain.meta,inside:terrain.inside.bind(terrain),
         heightAt:(x,z)=>town.physics.ground(x,z)},routes:keep,buildings:town.plans,
         blocked:faunaBlocked,playableMargin:movementMargin,species:approved.map(asset=>asset.kind),
         bodies:Object.fromEntries(approved.map(asset=>[asset.kind,asset.body])),maxAgents});
       faunaStatus='ready';
     }catch(error){failFauna(error);}
   };
-  const compass=navigation(household,town.homes,town.market);
-  hud.setVillage(town.homes,town.market,compass.waypointAt);
-  const map=setupWorldMap({terrain,image:img,homes:town.homes,stations:town.market,
+  const cruise=new RoadCruise();
+  const changePace=()=>{
+    if(!cruise.eligible||panelPauses.size||overlayIsOpen()||hudEl.hidden)return;
+    const accelerated=cruise.togglePace();
+    household.say(accelerated?'Viagem acelerada. O passo volta ao normal perto do destino.':'Velocidade normal.');
+  };
+  const compass=navigation(household,town.homes,town.market,cruise,changePace);
+  window.addEventListener('keydown',e=>{
+    if(e.code!=='KeyT'||e.repeat||e.ctrlKey||e.altKey||e.metaKey||
+      e.target instanceof Element&&e.target.closest('input,select,textarea,[contenteditable]'))return;
+    changePace();
+  },{signal:startup.signal});
+  const expedition=()=>visiting&&highlands?journey.view():null;
+  const activeTrip=()=>{const v=expedition();return v?.active?v:null;};
+  const matchesPin=(p:Vec2|null,b:Vec2|null)=>!!p&&!!b&&Math.hypot(p.x-b.x,p.z-b.z)<.01;
+  let previousStop:Vec2|null=null;
+  const pinTask=()=>{
+    const stop=activeTrip()?.pin??null;
+    previousStop=stop;compass.pin(stop);
+  };
+  let portMark:Vec2|null=null;
+  const atlas=galileeAtlas(terrain,network,lanes);
+  let walkingTo:Vec2|null=null;
+  hud.setVillage(town.homes,town.market,compass.waypointAt,atlas);
+  const map=setupWorldMap({terrain,image:img,homes:town.homes,stations:town.market,atlas,
+    expedition:activeTrip,
+    census:()=>{
+      const crowd=residents.crowd;
+      if(!crowd)return null;
+      const travellers=crowd.caravans?.travelling??0;
+      return {locals:crowd.people.length-travellers,travellers,active:crowd.near.length,limit:crowd.limit};
+    },
+    ports:()=>[{...BOAT_SPOT,label:'Porto de Cafarnaum'},...ride.ports()],
+    canWalk:()=>visiting&&!ride.active&&!work.carrying&&!activeTalk&&animals.walkSpeed===null,
+    walk:points=>{
+      walkingTo=compass.waypointAt();
+      if(!walkingTo||!cruise.start(points))return false;
+      household.say(cruise.eligible?(touch?'Toque em 4× para acelerar. Mova o analógico para parar.':'T para acelerar a viagem. Mova o personagem para assumir o controle.'):'Mova o personagem para assumir o controle.');
+      return true;
+    },
     animals:()=>animals.markers(),waypoint:compass.waypointAt,pin:compass.pin,
     clearLine:(a,b)=>town.physics.clearLine(a,b),
-    heightAt:(x,z)=>harbor.deckHeight(x,z)??town.physics.heightAt(x,z),
+    heightAt:(x,z)=>deck(x,z)??town.physics.heightAt(x,z),
     gateOpen:id=>{
       const door=town.physics.doors.get(id);return !!door&&(door.moving?!door.open:door.open);
     },
@@ -522,8 +610,12 @@ async function main() {
   // ---- saved progress (save.ts): this browser's copy, autosaved
   const store = new LocalSaveStore();
   let save = store.load(Date.now());
+  const visit=new VisitCheckpoint(terrain.extent,movementMargin);
+  let visitLocal=false;
   const binding=()=>{
-    household.bind(save.id,(()=>{try{return localStorage;}catch{return null;}})());
+    const slot=(()=>{try{return localStorage;}catch{return null;}})();
+    household.bind(save.id,slot);
+    journey.bind(save.id,slot);visit.bind(save.id,slot);
     tasks.bind();
   };
   binding();
@@ -531,7 +623,15 @@ async function main() {
   const persist = (show: boolean) => {
     if (state.phase === "intro") return;
     household.persist();work.persist();
-    if(visiting){sinceSave=0;savedAt={...player.pos};playedSince=0;return;}
+    if(visiting){
+      const dock=ride.voyage;
+      const saved=visit.save({pos:player.pos,heading:player.heading,yaw:cam.yaw,pitch:cam.pitch,
+        port:dock.ashore?dock.portId:null,mark:compass.waypointAt()},ride.active);
+      if(!ride.active)visitLocal=visitLocal&&saved;
+      if(show&&saved&&visitLocal)hud.flashSaved();
+      if(show&&ride.active)household.say('No lago, o ponto de retorno fica no último cais.');
+      sinceSave=0;savedAt={...player.pos};playedSince=0;return;
+    }
     const now = Date.now();
     save = { ...save, updatedAt: now, playSeconds: save.playSeconds + playedSince,
       current: state.phase === "done" ? null : { episode: ep.id, mission: state.mission, pos: { ...player.pos }, heading: player.heading } };
@@ -641,6 +741,9 @@ async function main() {
     syncAudio();persist(false);void startOptionalActors();
   };
   const showStartCard = () => {
+    if(household.saveId!==save.id)binding();
+    $('visit-label').textContent=visit.current?'Retomar exploração':highlands?'Explorar a Galileia':'Explorar Cafarnaum';
+    $('visit-market').hidden=!visit.current;
     prog = episodeProgress(save, ep.id);
     resumable = canContinue();
     const where = cloudState === "synced" ? "neste aparelho e na nuvem" : "neste aparelho";
@@ -702,11 +805,12 @@ async function main() {
   });
   const go = $("go") as HTMLButtonElement, novo = $("novo") as HTMLButtonElement;
   go.addEventListener("click", () => beginPlay(resumable));
-  $("visit").addEventListener("click",()=>{
+  const beginVisit=(resume:boolean)=>{
     if(state.phase!=='intro'||go.disabled)return;
     // Preserve this visitor's village profile on a first visit. Never
     // replace a saved campaign with a free-exploration position.
-    if(store.status==='ok')try{if(localStorage.getItem(SAVE_KEY)===null)store.write(save);}catch{/* best effort */}
+    visitLocal=store.ensureProfile(save);
+    if(!visitLocal)visit.bind(save.id,null);
     visiting=true;
     openGame();
     Object.assign(state,initialState(),{phase:'play'});
@@ -715,10 +819,24 @@ async function main() {
     const {x,z}=first.approach;
     const back={x:x-2.9*Math.sin(facing),z:z+2.9*Math.cos(facing)};
     const origin=blocked(back.x,back.z)||!town.physics.clearLine(first.approach,back)?first.approach:back;
-    Object.assign(player.pos,origin);player.heading=cam.yaw=facing;cam.pitch=.15;
+    const last=resume?visit.current:null;
+    const restored=last&&visit.resolve(p=>!blocked(p.x,p.z,false),(a,b)=>town.physics.clearLine(a,b));
+    if(restored){
+      if(restored.port)ride.restorePort(restored.port);
+      Object.assign(player.pos,restored.pos);
+      player.heading=restored.heading;cam.yaw=restored.yaw;cam.pitch=restored.pitch;
+    }else{
+      Object.assign(player.pos,origin);player.heading=cam.yaw=facing;cam.pitch=.15;
+      if(last)household.say('O caminho mudou. Você voltou à praça de Cafarnaum.');
+    }
+    if(restored)compass.pin(restored.mark);
+    else if(journey.view()?.active)compass.pin(journey.view()!.pin);
     hudEl.classList.add("visiting");
-    syncAudio();void startOptionalActors();
-  });
+    syncAudio();void startOptionalActors();persist(false);
+    if(!visitLocal)household.say('A posição desta visita não pôde ser salva neste aparelho.',5);
+  };
+  $("visit").addEventListener("click",()=>beginVisit(true));
+  $("visit-market").addEventListener("click",()=>beginVisit(false));
   // starting over erases a run in progress: the button asks once more, in place
   let armed: ReturnType<typeof setTimeout> | undefined;
   novo.addEventListener("click", () => {
@@ -743,8 +861,8 @@ async function main() {
 
   // ---- movement
   const outsideWalkable = (x:number,z:number,withNpc=true) => {
-    if(!terrain.inside(x,z,movementMargin)||vegetation.userData.treeBlocked?.(x,z,.26)||harbor.blocked(x,z)||work.blocked(x,z)||
-      (harbor.deckHeight(x,z)===null&&terrain.heightAt(x,z)<-.55))return true;
+    if(!terrain.inside(x,z,movementMargin)||treeBlocked(x,z,.26)||harbor.blocked(x,z)||ride.blocked(x,z)||work.blocked(x,z)||
+      (deck(x,z)===null&&terrain.heightAt(x,z)<-.55))return true;
     const nav=withNpc?actualNpc():null;
     if(withNpc&&(companions.occupied(x,z)||residents.crowd?.blocks(x,z,player.pos)))return true;
     const beach=landed();
@@ -752,6 +870,7 @@ async function main() {
     return Boolean(nav&&Math.hypot(x-nav.pos.x,z-nav.pos.z)<NPC_MOTION.radius+.3);
   };
   const blocked=(x:number,z:number,withNpc=true)=>outsideWalkable(x,z,withNpc)||town.physics.blocked(x,z);
+  if(highlands)ride.useLake(terrain,(x,z)=>blocked(x,z,false),{maps:houseMaps,lanes,residents,signal:startup.signal});
 
   // Static buckets keep bounded follower searches independent of the full village object count.
   const npcCells=new Map<string,Obstacle[]>(),npcCellSize=24;
@@ -799,7 +918,7 @@ async function main() {
   const startCrowd=()=>crowdReady??=residents.load({
     terrain,homes:town.homes,market:town.market,
     obstacles:[...town.boxes,...town.thresholds,...vegetation.userData.trunks??[],...harbor.obstacles],
-    routes:keep,work:work.tables,story:life?.keepClear,harbor,
+    routes:keep,work:work.tables,story:life?.keepClear,harbor,roads,towns:town.towns,
   },startupProfile.mobile,startupProfile.mobile||quality==='low',startup.signal,quality==='ultra');
   const startOptionalActors=async()=>{
     if(optionalActorsStarted)return;optionalActorsStarted=true;
@@ -825,7 +944,7 @@ async function main() {
    })];
   const REDUCED_MOTION = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const tracks=!startupProfile.mobile&&quality!=='low'?footprints({
-    root:actor.root,ground:town.physics,field:ground.userData.soilField,deck:(x,z)=>harbor.deckHeight(x,z),
+    root:actor.root,ground:town.physics,field:ground.userData.soilField,deck:(x,z)=>deck(x,z),
     sun,sunDir,ultra:quality==='ultra',reduced:REDUCED_MOTION
   }):null;
   if(tracks){scene.add(tracks.group);startup.signal.addEventListener('abort',tracks.dispose,{once:true});}
@@ -835,7 +954,7 @@ async function main() {
   sunlight(household.period,0);
   contents.update(player.pos,0);markets.update(player.pos,null,0);neighborhood.update(player.pos,0,household.period);
   harbor.update(0,player.pos);
-  const cameraSolid = (x:number,y:number,z:number)=>town.physics.cameraSolid(x,y,z,.2)||!!landed()?.solid(x,y,z,.2);
+  const cameraSolid = (x:number,y:number,z:number)=>town.physics.cameraSolid(x,y,z,.2)||ride.quaySolid(x,y,z,.2)||!!landed()?.solid(x,y,z,.2);
   let last = performance.now(), fpsFrames = 0, fpsT = 0;
   let measuredNR=false,lastPresent=0;
   const fpsLog: number[] = [];
@@ -853,6 +972,7 @@ async function main() {
   };
   applyOptions();
   const routeTarget=(k:string)=>{
+    if(k==='expedition')return activeTrip()?.pin??null;
     if(k==='delivery'&&commerce.destination)return stationPin(commerce.destination);
     if(k==='pier')return {...harbor.fishingSpot,label:'Pesca no cais'};
     if(k==='worktable')return nearestPoint(player.pos,work.tables.map(t=>({...t.approach,label:'Mesa de artesanato'})));
@@ -864,8 +984,23 @@ async function main() {
   };
   const journal=setupJournal({prefs,tasks,home:household,touch:input.touch,quality,fx:fxLevel,backend,desktop:!!desktop,neural,
     fullScreen:nativeHost?()=>nativeHost.postMessage('ui:fullscreen'):null,
+    regional:!!highlands,regionalDefault,expedition,aboard:()=>ride.active,visitSaved:()=>visitLocal&&journey.local&&household.local,
+    travel:mode=>{
+      if(!expedition())return false;
+      if(mode==='start'){
+        if(!journey.start())return false;
+        pinTask();
+      }else{
+        const task=activeTrip();
+        if(!task||!journey.pause())return false;
+        if(matchesPin(task.pin,compass.waypointAt()))compass.pin(null);
+        previousStop=null;
+        household.say('Rota em pausa. Retome em Jornada quando quiser.');
+      }
+      persist(false);return true;
+    },
     variableResolution:!!nativeHost&&desktop?.endpoint==='shared'&&location.hash==='#nr=auto.shared',
-    village:()=>({total:residents.crowd?.people.length??0,near:residents.crowd?.near.length??0,
+    village:()=>({total:residents.crowd?.people.length??0,travellers:residents.crowd?.caravans?.travelling??0,near:residents.crowd?.near.length??0,
       limit:residents.crowd?.limit??0,range:residents.crowd?.range??0,houses:town.homes.length,
       pieces:work.pieces,tables:work.tables.length}),
     playing:()=>!hudEl.hidden,free:()=>visiting||roam.phase==='free',discoveries:()=>[foundPlaces.size,regionList.length],
@@ -943,22 +1078,67 @@ async function main() {
     if(playing&&!frozen&&!shot){
       household.tick(dt,player.pos);tasks.tick();commerce.tick(dt);
     }
-    town.sync(shot?{x:shot.eye[0],z:shot.eye[2]}:player.pos);
+    const viewpoint=shot?{x:shot.eye[0],z:shot.eye[2]}:player.pos;
+    town.sync(viewpoint);roofs.update(viewpoint,t);
+    highlands?.update(viewpoint);
+    grove?.update(viewpoint,t);
+    const trip=activeTrip();
+    if(trip&&!matchesPin(trip.pin,previousStop)){
+      // A normal purchase can change which stall is needed. Never replace
+      // an unrelated pin, in particular a chosen destination on the lake.
+      if(matchesPin(previousStop,compass.waypointAt()))compass.pin(trip.pin);
+      previousStop=trip.pin;
+    }
+    if(highlands&&portMark!==compass.waypointAt()){
+      portMark=compass.waypointAt();ride.setDestination(portMark);
+    }
+    if(cruise.active){
+      const manual=Math.hypot(input.move.x,input.move.y)>.08;
+      if(compass.waypointAt()!==walkingTo||ride.active||!visiting||activeTalk||work.carrying||
+        animals.walkSpeed!==null||manual){
+        cruise.cancel();
+        if(manual&&visiting&&!ride.active&&!activeTalk&&!work.carrying&&animals.walkSpeed===null)
+          household.say('Caminhada manual. O destino continua no mapa.',1.8);
+      }
+    }
     // walk relative to the camera
     let mv = 0;
     const previousX = player.pos.x, previousZ = player.pos.z;
     if(ride.active){
-      if(playing&&!frozen&&!shot)ride.tick(player,cam,input,prefs.autoCamera,dt,t);
+      if(playing&&!frozen&&!shot){
+        ride.tick(player,cam,input,prefs.autoCamera,dt,t);
+        if(!ride.active&&visiting)persist(false);
+      }
     }else if (playing && (!ended || roaming)) {
       const fx = Math.sin(cam.yaw), fz = -Math.cos(cam.yaw);
       const dx = fx * input.move.y + Math.cos(cam.yaw) * input.move.x, dz = fz * input.move.y + Math.sin(cam.yaw) * input.move.x;
       const l = Math.hypot(dx, dz);
-      if (l > 0.08) {
+      if(cruise.active&&!frozen&&!shot){
+        const next=cruise.step(player.pos,dt,5.2,(p,x,z)=>town.physics.move(p,x,z,outsideWalkable),residents.crowd?.near);
+        const vx=next.x-player.pos.x,vz=next.z-player.pos.z;
+        if(Math.hypot(vx,vz)>.0001){
+          const turn=Math.atan2(vx,-vz);
+          const align=(a:number,k:number)=>a+Math.atan2(Math.sin(turn-a),Math.cos(turn-a))*Math.min(1,k*dt);
+          player.heading=align(player.heading,12);
+          if(prefs.autoCamera&&cam.idle>.85)cam.yaw=align(cam.yaw,3);
+          Object.assign(player.pos,next);
+        }
+        if(cruise.status==='blocked')household.say('Passagem ocupada. Contorne o obstáculo ou atualize a rota no mapa.');
+        else if(cruise.status==='arrived'){
+          if(trip&&matchesPin(walkingTo,trip.pin)){
+            const s=trip.station;
+            player.heading=Math.atan2(s.x-player.pos.x,player.pos.z-s.z);
+            if(prefs.autoCamera)cam.yaw=player.heading;
+            household.say(trip.detail);
+          }else household.say('Fim do percurso.');
+          persist(false);
+        }
+      }else if (l > 0.08) {
         const target = Math.atan2(dx, -dz);
         let d = target - player.heading; d = Math.atan2(Math.sin(d), Math.cos(d));
         player.heading += d * Math.min(1, dt * 10);
         const sp = (input.run ? 5.2 : animals.walkSpeed??2.5) * Math.min(1, l);
-        const wade = (harbor.deckHeight(player.pos.x,player.pos.z)??terrain.heightAt(player.pos.x, player.pos.z)) < 0 ? 0.55 : 1;
+        const wade = (deck(player.pos.x,player.pos.z)??terrain.heightAt(player.pos.x, player.pos.z)) < 0 ? 0.55 : 1;
         const next=town.physics.move(player.pos,dx/l*sp*wade*dt,dz/l*sp*wade*dt,outsideWalkable);
         player.pos.x=next.x;player.pos.z=next.z;
         mv = sp * wade;
@@ -976,10 +1156,13 @@ async function main() {
       const dx=target.x-player.pos.x,dz=target.z-player.pos.z;
       if(Math.hypot(dx,dz)>.1){const delta=Math.atan2(dx,-dz)-player.heading;player.heading+=Math.atan2(Math.sin(delta),Math.cos(delta))*Math.min(1,dt*7);}
     }
-    const gy = ride.floor(player.pos.x,player.pos.z)??harbor.deckHeight(player.pos.x,player.pos.z)??town.physics.heightAt(player.pos.x,player.pos.z);
+    const gy = ride.floor(player.pos.x,player.pos.z)??deck(player.pos.x,player.pos.z)??town.physics.heightAt(player.pos.x,player.pos.z);
     hero.root.position.set(player.pos.x, Math.max(gy, -0.6), player.pos.z);
     hero.root.rotation.y = -player.heading;
-    actor.update(mv,dt,animals.gesture||state.phase==='line' && state.line?.ref==='Marcos 1:17'||roam.phase==='free'&&teaching.phase==='line'&&teaching.index===0);
+    domesticPose.restore();
+    // Play the actual number of strides while traversing in fast-forward.
+    const strideRate=cruise.active?Math.max(1,mv/5.2):1;
+    actor.update(mv/strideRate,dt*strideRate,animals.gesture||state.phase==='line' && state.line?.ref==='Marcos 1:17'||roam.phase==='free'&&teaching.phase==='line'&&teaching.index===0);
 
     if(simao&&simNav){
       const allowed=audioAllowed()&&!frozen&&!shot;
@@ -1006,10 +1189,11 @@ async function main() {
         ...residents.crowd?.targets(player.pos,household.trade.figs>0)??[]);
       if(visiting&&actionAllowed){
         if(ride.active)targets.length=0;
+        else if(trip)targets.push(...journey.targets(player.pos));
         targets.push(...ride.targets(player.pos));
       }
       nearActions=actionAllowed?candidates(targets,{pos:player.pos,heading:player.heading,height:gy},{
-        clearLine:(a,b)=>town.physics.clearLine(a,b),deepWater:p=>!ride.active&&(harbor.deckHeight(p.x,p.z)??terrain.heightAt(p.x,p.z))<0,
+        clearLine:(a,b)=>town.physics.clearLine(a,b),deepWater:p=>!ride.active&&(deck(p.x,p.z)??terrain.heightAt(p.x,p.z))<0,
       }):[];
       if(activeTalk && !paused && !frozen && (!nav || !simao?.root.visible || state.phase==='line'||roam.phase==='line'||teaching.phase==='line'||Math.hypot(nav.pos.x-player.pos.x,nav.pos.z-player.pos.z)>3.2
         ||gy<0||Math.abs(gy-terrain.heightAt(nav.pos.x,nav.pos.z))>.5||npcGround.segmentBlocked!(player.pos,nav.pos,.04)))activeTalk=null;
@@ -1039,10 +1223,13 @@ async function main() {
           else commerce.converse(r,residents.crowd);
           if(prefs.shake&&residents.hasPortrait(r.id))greetingCamera.start(r,false);
         }
-      }else if(kind==='station'){
+      }else if(kind==='station'||(kind==='journey'&&visiting&&!ride.active)){
         const coinsBefore=household.trade.coins;
-        if(work.canTrade(Number(code))&&commerce.use(Number(code)))
+        const ok=work.canTrade(Number(code))&&(kind==='journey'?journey.use(selected.id,player.pos):commerce.use(Number(code)));
+        if(ok){
           feedback(selected.id,town.market[Number(code)]?.kind,household.trade.coins-coinsBefore);
+          if(kind==='journey'){pinTask();persist(false);}
+        }
         const vendor=residents.crowd?.near.find(r=>r.station?.id===Number(code));
         if(vendor){
           vendor.attention=2.3;
@@ -1051,6 +1238,7 @@ async function main() {
       }else if(kind==='animal'){
         if(animals.use(selected.id,player.pos))feedback(selected.id);
       }else if(kind==='ride'&&visiting){
+        if(!ride.active)persist(false);
         household.say(ride.use(selected.id,player,cam,work.carrying,animals.walkSpeed!==null));
         feedback(selected.id);
       }else if(kind==='harbor'){
@@ -1062,7 +1250,9 @@ async function main() {
         if(!work.carrying)feedback(selected.id,undefined,catchResult.coins);
       }else if(kind==='work'){
         if(work.use(selected.id,player))feedback(selected.id);
-      }else if(household.use(selected.id,player.pos))feedback(selected.id);
+      }else if(household.use(selected.id,player.pos)){
+        feedback(selected.id);domesticCamera.start(selected.id);domesticPose.start(selected.id);
+      }
     }
     else if(selected.to==='ongoing'&&activeTalk)activeTalk=advanceConversation(activeTalk);
     if (!visiting && !paused && !frozen && state.phase !== "intro") handle(step(state, ep, goals, { pos: player.pos, groundHeight: gy, action:selected.to==='mission' }, dt));
@@ -1081,15 +1271,16 @@ async function main() {
     if (!paused && !shot && state.phase !== "intro") {
       const fresh = discover(regionList, foundPlaces, player.pos);
       if (fresh.length) {
-        try { localStorage.setItem(PLACES_KEY, serializeFound(foundPlaces, regionList)); } catch { /* found for this visit only */ }
+        try { localStorage.setItem(PLACES_KEY, serializeFound(new Set([...storedPlaces,...foundPlaces]),allPlaces)); } catch { /* found for this visit only */ }
         hud.placeFound(fresh[fresh.length - 1], foundPlaces.size, regionList.length);
         hud.setFoundPlaces(regionList.filter((p) => foundPlaces.has(p.id)));
       }
     }
-    // autosave every 15 s of play when he has moved (silent; ticked missions save at once, with the pill)
+    // The walk can last many kilometres. Local visits checkpoint more often
+    // than the campaign, which still commits immediately at mission steps.
     if (!paused && (state.phase === "play" || state.phase === "line")) {
       playedSince += real; sinceSave += dt;
-      if (sinceSave > 15 && Math.hypot(player.pos.x - savedAt.x, player.pos.z - savedAt.z) > 3) persist(false);
+      if (!ride.active&&sinceSave > (visiting?4:15) && Math.hypot(player.pos.x - savedAt.x, player.pos.z - savedAt.z) > (visiting ? .4 : 3)) persist(false);
     }
 
     // In the optional scene the keel rests on shore, so the vessel cannot bob.
@@ -1145,7 +1336,7 @@ async function main() {
     shoulder=photo.active||shot?0:THREE.MathUtils.damp(shoulder,storeFacing,6.8,dt);
     if(shoulder<.001)shoulder=0;
     tmp.x+=rightX*shoulder;tmp.z+=rightZ*shoulder;
-    const floor = Math.max(harbor.deckHeight(tmp.x,tmp.z)??town.physics.heightAt(tmp.x,tmp.z),0)+.4;
+    const floor = Math.max(deck(tmp.x,tmp.z)??town.physics.heightAt(tmp.x,tmp.z),0)+.4;
     if (tmp.y < floor) tmp.y = floor;
     if (state.phase === "intro") {
       // the start card: a slow turn around him
@@ -1154,7 +1345,7 @@ async function main() {
     }
     // Narrow lanes need camera obstruction, otherwise orbiting places the viewer inside a wall.
     const cameraDistance=head.distanceTo(tmp);
-    const impact=Math.min(town.physics.ray(head,tmp,.16),harbor.ray(head,tmp,.16),work.ray(head,tmp,.16),landed()?.ray(head,tmp,.16)??1);
+    const impact=Math.min(town.physics.ray(head,tmp,.16),harbor.ray(head,tmp,.16),ride.quayRay(head,tmp,.16),work.ray(head,tmp,.16),landed()?.ray(head,tmp,.16)??1);
     if(impact<1)tmp.lerpVectors(head,tmp,Math.max(.095,impact*cameraDistance-.055)/cameraDistance);
     if (springy) {
       // in at once when a wall cuts the view, back out on the spring (reduced motion: no ease, straight to the test)
@@ -1201,11 +1392,16 @@ async function main() {
       const side=shoulder*.24*THREE.MathUtils.smoothstep(head.distanceTo(tmp),.6,2.6);
       camera.lookAt(head.x+rightX*side,head.y+Math.min(.15,head.distanceTo(tmp)*.056)-side*.38,head.z+rightZ*side);
     }
-    const greeting=photo.active?0:greetingCamera.update(camera,town.physics,player.pos,dt,!!shot||!!activeTalk||lineOn||REDUCED_MOTION||
+    const greeting=photo.active?0:greetingCamera.update(camera,town.physics,player.pos,paused?0:dt,!!shot||!!activeTalk||lineOn||REDUCED_MOTION||
+      cruise.active||ride.active||mv>.06||!prefs.shake||
       !!look.dx||!!look.dy||Math.hypot(input.move.x,input.move.y)>.12||!playing&&!paused);
+    domesticCamera.update(camera,town.physics,player.pos,paused?0:dt,
+      !!shot||frozen||photo.active||!!activeTalk||lineOn||greeting>0||REDUCED_MOTION||!prefs.shake||ride.active||!playing&&!paused,
+      !!look.dx||!!look.dy||Math.hypot(input.move.x,input.move.y)>.12||mv>.06||changeFocus);
     hudEl.classList.toggle('greeting',greeting>.47);
     hero.root.visible=!!shot||!photo.noHero&&greeting<.73&&camera.position.distanceToSquared(head)>.78**2;
     work.update(player,shot||frozen?0:dt,harbor.gesture);
+    domesticPose.update(paused||frozen?0:dt,mv,!!shot||!!activeTalk||lineOn||ride.active||work.carrying||!!harbor.gesture||animals.gesture);
     if(ride.active)ride.hands(hero.root);
     hudEl.classList.toggle("cine", k > 0.5);
     // Animal downloads do not gate Go. Empty/pending catalogues never generate a population.
@@ -1221,14 +1417,14 @@ async function main() {
       }catch(error){failFauna(error);}
     }
     if(playing&&!shot&&!frozen)sfx.world(dt,{...player.pos,yaw:cam.yaw,speed:mv,height:gy,walkTime:actor.walkTime,
-      fishing:harbor.diagnostics.fishing,deck:harbor.deckHeight(player.pos.x,player.pos.z)!=null,inside:town.physics.at(player.pos.x,player.pos.z),
+      fishing:harbor.diagnostics.fishing,deck:deck(player.pos.x,player.pos.z)!=null,inside:town.physics.at(player.pos.x,player.pos.z),
       night:household.period==='night',people:residents.crowd?.near,animals:faunaScene?.visibleApprovedAgents(),
       dialogue:!!activeTalk||state.phase==='line'});
     if(natureRunning)natureAudio?.update(dt,{x:player.pos.x,y:hero.root.position.y+1.55,z:player.pos.z,yaw:cam.yaw},faunaScene?.visibleApprovedAgents()??[]);
     sunlight(photo.light,photo.active?2.5:dt);
     tracks?.update(playing&&!shot&&!frozen?dt:0,actor.walkTime,mv,ride.active,camera);
     neighborhood.update(shot?{x:shot.eye[0],z:shot.eye[2]}:player.pos,t,photo.light);
-    contents.update(player.pos,t);
+    contents.update(player.pos,t,domesticPose.lever);
     markets.update(player.pos,commerce.bucket,commerce.pull,t);
     if((!paused||photo.active)&&residents.crowd){
       const nav=actualNpc();
@@ -1243,23 +1439,27 @@ async function main() {
       // The counter records the passage; radar marks require actual approved scene actors (R9).
       const followers = npcFollowers();
       // the audit of R6 found an invisible wall at the region's limit: say where it is before he reaches it
-      const edge = distanceToEdge(meta.size, movementMargin, player.pos.x, player.pos.z);
+      const edge = distanceToEdge(terrain.extent, movementMargin, player.pos.x, player.pos.z);
       const notice = edge <= EDGE_NOTICE_M ? `Aqui termina a região desta versão.${homeName ? ` Volte em direção a ${homeName}.` : ""}` : null;
       const closed = sealedStep();                                 // the step still unread in the Bible, if any
       const lesson=currentTeaching();
       if(ride.active){
-        hud.roam(ride.view(input.touch),state,player.pos,player.heading,ride.spot,followers,notice,dt,input.touch);
+        hud.roam(ride.view(input.touch),state,player.pos,player.heading,ride.goal,followers,notice,dt,input.touch);
       }else if(visiting){
-        const dest=commerce.destination;
-        const d=dest?Math.hypot(dest.approach.x-player.pos.x,dest.approach.z-player.pos.z):null;
-        hud.roam({kind:"free",objective:dest?"Entregue o jarro":"Explore Cafarnaum",dist:d,line:null,
-          narrative:"Você está livre para explorar a vila. Aproxime-se de uma banca para negociar.",
-          guidance:dest?"Siga a marca de entrega no mapa.":"Visite uma casa ou converse com um morador.",routes:[]},
-          state,player.pos,player.heading,dest?.approach??null,followers,notice,dt,input.touch);
+        const dest=commerce.destination,task=activeTrip();
+        const endpoint=task?.pin??dest?.approach??null;
+        const d=cruise.active&&matchesPin(walkingTo,endpoint)?cruise.remaining:
+          endpoint?Math.hypot(endpoint.x-player.pos.x,endpoint.z-player.pos.z):null;
+        const free=highlands?'Explore a Galileia':'Explore Cafarnaum';
+        const activity=task?'ROTA · ETAPA '+task.leg+' DE '+task.total:undefined;
+        hud.roam({kind:'free',activity,objective:task?.objective??(dest?'Entregue o jarro':free),dist:d,line:null,
+          narrative:task?.story??(highlands?'As bancas de Cafarnaum recebem viajantes de toda a região.':'Aproxime-se de uma banca para negociar.'),
+          guidance:task?.detail??(dest?'Siga a marca de entrega no mapa.':highlands?'Abra Jornada no menu para começar uma rota.':'Visite uma casa ou converse com um morador.'),routes:[]},
+          state,player.pos,player.heading,endpoint,followers,notice,dt,input.touch);
       } else if(lesson&&(lesson.phase==='line'||lesson.phase==='ready'||teachingAnnounceLeft>0||
         (lesson.dist!==null&&lesson.dist<185))){
         const next=nearestUnfound(regionList,foundPlaces,player.pos);
-        const progress=next?`Lugares encontrados: ${foundPlaces.size} de ${regionList.length}. O mais próximo por encontrar fica a ${windName(next.place.x-player.pos.x,next.place.z-player.pos.z)}.`
+        const progress=next?`Lugares encontrados: ${foundPlaces.size} de ${regionList.length}. O mais próximo por encontrar fica a ${windName(next.target.x-player.pos.x,next.target.z-player.pos.z)}.`
           :`Todos os ${regionList.length} lugares desta região foram encontrados.`;
         hud.teaching(lesson,state,player.pos,player.heading,followers,dt,input.touch,teachingAnnounceLeft>0,
           worldStore.status==='ok'?'':'O progresso deste encontro vale só nesta visita.',notice,
@@ -1277,10 +1477,10 @@ async function main() {
           narrative: back ? "Os que foram chamados agora caminham com ele. A trilha sobe de volta à vila."
             : "O episódio termina aqui. A região continua aberta para caminhar.",
           guidance: back ? "Suba pela trilha até as casas."
-            : next ? `${count} O mais próximo por encontrar fica a ${windName(next.place.x - player.pos.x, next.place.z - player.pos.z)}.`
+            : next ? `${count} O mais próximo por encontrar fica a ${windName(next.target.x - player.pos.x, next.target.z - player.pos.z)}.`
             : `Todos os ${regionList.length} lugares desta região foram encontrados.`,
           routes: back ? wayBack : [],
-        }, state, player.pos, player.heading, back ? (closed ? null : roamGoal.at) : next ? { x: next.place.x, z: next.place.z } : null, followers, notice, dt,
+        }, state, player.pos, player.heading, back ? (closed ? null : roamGoal.at) : next ? { x: next.target.x, z: next.target.z } : null, followers, notice, dt,
           input.touch, closed ? { ref: closed.ref } : null, followers.length===4);
       } else hud.update(state, player.pos, player.heading, closed ? null : g, distanceToGoal(state, goals, player.pos), followers, input.touch, dt, notice,
         closed ? { ref: closed.ref } : null, castMode&&(state.mission===1?
@@ -1291,8 +1491,8 @@ async function main() {
       hud.conversation(!paused && activeTalk && !state.line && !roam.line&&teaching.phase!=='line'?activeTalk.lines[activeTalk.index]:null);
       homeHud(player.pos,dt,actionAllowed&&!activeTalk,actionReceiver.to==='target'&&actionReceiver.id!=='talk:simao',
         visiting&&actionReceiver.to==='none'&&!ride.active);
-      hud.route=map.getPath();
-      compass.update(dt,player.pos,cam.yaw,hud.route,map.getHint());
+      hud.route=ride.active?[]:trailPrefix(map.getPath(),player.pos,140);
+      compass.update(dt,player.pos,cam.yaw,hud.route,ride.active?null:map.getHint());
       contextAction.present(actionReceiver);
     }
     if(skipDisplay)return;
@@ -1356,7 +1556,14 @@ async function main() {
   if (DEBUG) {
     (window as unknown as Record<string, unknown>).__gta = {
       backend, state, player, meta, goals, fpsLog, cam, heroSource, visiting:()=>visiting,
-      actor: () => actor.diagnostics(),
+      visitPoint:()=>visit.current,journey:()=>journey.view(),
+      galilee:()=>({extent:terrain.extent,land:highlands?.diagnostics(),grove:grove?.diagnostics(),ports:ride.ports(),voyage:ride.voyage,roads:roads.length,
+        streets:town.towns.reduce((sum,t)=>sum+t.streets.length,0),network:network.length,
+        distance:regionMeasures(terrain.extent,network).metres,
+        locals:residents.crowd?.caravans?.first??residents.crowd?.people.length,local:town.coreCount,
+        towns:town.towns.map(({id,name,center,homes})=>({id,name,center,houses:homes.length,firstId:homes[0]?.id,
+          market:town.market.filter(s=>s.district===name||s.district==='Praça de '+name).length}))}),
+      actor: () => actor.diagnostics(),domesticPose:()=>domesticPose.diagnostics(),
       characters:()=>({...characterDiagnostics(scene),npcVisuals:npcStatus,npcColliders:[
         ...(actualNpc()?[{id:'simao',pos:{...actualNpc()!.pos},radius:NPC_MOTION.radius}]:[]),...companions.bodies()],
         radarFollowers:npcFollowers().map(f=>({id:f.id,pos:{...f.pos}}))}),
@@ -1373,9 +1580,10 @@ async function main() {
       markets:()=>({stations:town.market,delivery:commerce.destination,bucket:commerce.bucket}),
       neural:()=>neural?.stats()??null,
       groundCover:()=>margins.stats,fishingShore:()=>strand.stats,tracks:()=>tracks?.diagnostics()??null,
-      work:()=>work.snapshot(),harbor:()=>harbor.diagnostics,quarter:()=>neighborhood.stats,
+      work:()=>work.snapshot(),harbor:()=>harbor.diagnostics,quarter:()=>neighborhood.stats,roofs:()=>roofs.stats,
       tasks:()=>tasks.snapshot(),gamepad:gamepad.state,
-      route:()=>({mark:compass.waypointAt(),points:hud.route,hint:map.getHint()}),
+      route:()=>({mark:compass.waypointAt(),points:hud.route,hint:map.getHint(),length:map.getPath().length,
+        cruise:cruise.status,remaining:cruise.remaining,pace:cruise.pace,fast:cruise.accelerated,eta:cruise.etaSeconds,passes:cruise.passes,waiting:cruise.waiting}),
       navigation:()=>compass.waypointAt(),
       world: {...town.group.userData.counts,...vegetation.userData.counts},
       worldQuality:()=>({houses:town.diagnostics,ground:(ground.material as THREE.Material).userData.groundSurface,
@@ -1394,7 +1602,7 @@ async function main() {
       freeze: (on: boolean) => { frozen = on; },
       // exploring after the episode (freeroam.ts) and the region's places (places.ts)
       roam: () => ({ phase: roam.phase, line: roam.line, goal: roamGoal, places: regionList, found: [...foundPlaces],
-        edge: distanceToEdge(meta.size, movementMargin, player.pos.x, player.pos.z) }),
+        edge: distanceToEdge(terrain.extent, movementMargin, player.pos.x, player.pos.z) }),
       beginRoam, beginExplore,
       // the Bible (bible.ts): the step being played, the furthest one read, and the panel
       bible: () => ({ step: stepNow(), read: bibleRead, sealed: sealedStep() !== null, steps: bibleSteps, open: bible.isOpen() }),

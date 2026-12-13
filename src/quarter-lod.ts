@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
-import {Faces,block,tint} from './village-geometry.ts';
-import {GATE_HEIGHT,GATE_WIDTH,WALL,type Dwelling} from './dwelling-plan.ts';
+import {Faces,tint} from './village-geometry.ts';
+import {WALL,type Dwelling} from './dwelling-plan.ts';
 import {buildCourts,housePalette,type CourtMesh} from './quarter-house.ts';
 import type {Vec2} from './missions.ts';
 
@@ -54,34 +54,102 @@ function cellsOf(homes:Dwelling[]){
   return cells;
 }
 
-// From down the lane a proxy keeps the same street-facing plane, plaster,
-// basalt, window openings, doorway and stepped roof as the detailed house.
+// Keep the court genuinely open at street-to-hill scale. The distant shell
+// contributes only the exposed planes, with a dark return behind each coping.
+// Reuse the sector's earth pass for roof clay, paving and wall plaster.
 function silhouette(stone:Faces,earth:Faces,h:Dwelling){
-  const b=h.plan,d=b.d/2,height=h.walls.find(w=>w.z===h.gate.z)!.top;
-  const {r,rock,plaster}=housePalette(h);
+  const b=h.plan,d=b.d/2,w=b.w/2,side=w-WALL;
+  const front=h.walls.find(p=>p.z===h.gate.z)!.top+.099;
+  const roof=h.roofs[0],edge=roof.z+roof.d/2,top=roof.top,lip=top+.235;
+  const {r,rock,plaster,uniform}=housePalette(h);
   stone.setFrame(b,r());r();earth.setFrame(b,r());
-  stone.box({x:0,z:0,w:b.w,d:b.d,bottom:-b.foundation,top:height+.09},rock,.38,1);
-  const roof=h.roofs[0];
-  stone.box({...roof,bottom:height,top:b.h+.4},rock,.81,.96);
-  if([0,1,3].includes(h.id%5)){
-    const low=.376+.101*(h.id%4),x=b.w/2,z=d+.009;
-    earth.quad([-x,low,z],[x,low,z],[x,height,z],[-x,height,z],plaster,b.w,height-low,-x,low,[.8,.8,.93,.93]);
-  }
-  const arch=(x:number,y:number,w:number,h:number,frame:boolean)=>{
-    const left=x-w/2,right=x+w/2,z=d+.023;
-    const col=tint(frame?0x543d2c:0x342a22);
-    stone.quad([left,y,z],[right,y,z],[right,y+h,z],[left,y+h,z],col,w,h,left,y);
-    stone.quad([left-.12,y+h,z],[right+.12,y+h,z],[right+.12,y+h+.139,z],[left-.12,y+h+.139,z],
-      tint(0x392e27),w+.24,.139,left-.12,y+h);
+  const clay=tint(0xe0c098,uniform),base=-b.foundation;
+  const wall=(x:number,z:number,X:number,Z:number,lo:number,hi:number,inside=false)=>{
+    const dx=X-x,dist=Math.abs(dx)+Math.abs(Z-z);
+    stone.quad([x,lo,z],[X,lo,Z],[X,hi,Z],[x,hi,z],rock,dist,hi-lo,
+      dx?x*Math.sign(dx):z*Math.sign(Z-z),lo,inside?[.34,.34,.74,.74]:[.42,.42,1,1]);
   };
-  arch(h.gate.x,0,GATE_WIDTH,GATE_HEIGHT,true);
-  for(const o of h.openings)if(o.kind==='window'&&Math.abs(o.z-d+WALL/2)<.01)
-    arch(o.x,o.bottom,o.width,o.top-o.bottom,false);
+  const slab=(f:Faces,x:number,X:number,z:number,Z:number,y:number,col:THREE.Color,light?:number[])=>{
+    f.quad([x,y,Z],[X,y,Z],[X,y,z],[x,y,z],col,X-x,Z-z,x,-Z,light);
+  };
+  // Fit surviving plaster between the lower stone course and the roof.
+  // Adjacent strips avoid coplanar faces flickering in long shots.
+  const outside=(s:number,hi:number,stop:number,rendered:boolean)=>{
+    const a=-w*s,b=w*s,z=d*s;
+    if(!rendered){wall(a,z,b,z,base,hi);return;}
+    const low=.376+.101*(h.id%4);
+    wall(a,z,b,z,base,low);
+    wall(a,z,b,z,stop,hi);
+    earth.quad([a,low,z],[b,low,z],[b,stop,z],[a,stop,z],plaster,2*w,stop-low,-w,low,[.8,.8,.93,.93]);
+  };
+  const dressed=h.id%5===0||h.id%5===3;
+  outside(1,front,front-.099,dressed||h.id%5===1);
+  wall(side,d-WALL,-side,d-WALL,0,front,true);
+  slab(stone,-w,w,d-WALL,d,front,rock);
+  outside(-1,lip,b.h,dressed);
+  wall(-side,edge,side,edge,0,top,true);
+  wall(-w+.236,-d+.236,w-.236,-d+.236,top,lip,true);
+  slab(stone,-w,w,-d,-d+.236,lip,rock);
+  for(const s of [-1,1]){
+    const outer=w*s,inner=side*s,cap=(w-.236)*s;
+    const vertical=(x:number,z:number,Z:number,y:number,Y:number,inside=false)=>{
+      const [a,c]=(s===1)!==inside?[Z,z]:[z,Z];
+      wall(x,a,x,c,y,Y,inside);
+    };
+    vertical(outer,-d,edge,base,lip);
+    vertical(outer,edge,d,base,front);
+    vertical(cap,-d+.236,edge,top,lip,true);
+    vertical(inner,edge,d-WALL,0,front,true);
+    wall(s<0?outer:inner,edge,s<0?inner:outer,edge,front,top);
+    wall(s<0?outer:cap,edge,s<0?cap:outer,edge,top,lip);
+    slab(stone,Math.min(cap,outer),Math.max(cap,outer),-d+.236,edge,lip,rock);
+    slab(stone,Math.min(inner,outer),Math.max(inner,outer),edge,d-WALL,front,rock);
+  }
+  slab(earth,-w+.236,w-.236,-d+.236,edge,top,clay,[.95,.95,.72,.72]);
+  slab(earth,-side,side,edge,d-WALL,0,tint(0xb89b7b),[.78,.78,.51,.51]);
+  if(h.roofs[1]){
+    const porch=h.roofs[1],x=porch.x-porch.w/2,X=porch.x+porch.w/2,Z=porch.z+porch.d/2;
+    slab(earth,x,X,edge,Z,porch.top,clay,[1,1,.73,.73]);
+    const ix=porch.x<0?X:x;
+    wall(ix,porch.x<0?Z:edge,ix,porch.x<0?edge:Z,porch.bottom,porch.top,true);
+    wall(x,Z,X,Z,porch.bottom,porch.top);
+    const p=h.posts[0];
+    wall(p.x-.071,p.z,p.x+.071,p.z,0,p.top,true);
+    wall(p.x,p.z-.071,p.x,p.z+.071,0,p.top,true);
+  }
+  for(const o of h.openings){
+    if(o.kind==='passage')continue;
+    const s=Math.sign(o.z),a=o.x-s*o.width/2,c=o.x+s*o.width/2,z=s*(d+.043);
+    const col=tint(o.kind==='gate'?0x543d2c:0x342a22);
+    stone.quad([a,o.bottom,z],[c,o.bottom,z],[c,o.top,z],[a,o.top,z],col,o.width,o.top-o.bottom,a*s,o.bottom);
+    if(s<0)continue;
+    stone.quad([a-.12,o.top,z],[c+.12,o.top,z],[c+.12,o.top+.139,z],[a-.12,o.top+.139,z],
+      tint(0x392e27),o.width+.24,.139,a-.12,o.top);
+  }
   const step=h.steps[0];
   if(step){
-    const length=h.steps.length*step.d;
-    stone.box(block(h.gate.x,-.282,d+length*.5,step.w,.528,length),rock,.36,.8);
+    const length=h.steps.length*step.d,x=h.gate.x-step.w/2,X=x+step.w,Z=d+length;
+    // Follow the slope from the sill to the lowest tread at a distance.
+    // The detailed mesh still models every riser.
+    const toe=h.steps[h.steps.length-1].top,base=step.bottom;
+    stone.quad([x,toe,Z],[X,toe,Z],[X,0,d],[x,0,d],rock,step.w,length);
+    wall(x,Z,X,Z,base,toe);
+    stone.quad([x,base,d],[x,base,Z],[x,toe,Z],[x,0,d],rock,length,-base);
+    stone.quad([X,base,Z],[X,base,d],[X,0,d],[X,toe,Z],rock,length,-base);
   }
+}
+
+// A whole district shares these static buffers. Distant wall normals and
+// basalt tints fit in normalized bytes. Plaster can be brighter than white
+// in linear space so its colour stays float, as do metric UVs and positions.
+function packSurface(g:THREE.BufferGeometry,stone:boolean){
+  const normal=g.getAttribute('normal').array,n=new Int8Array(normal.length);
+  for(let i=0;i<n.length;i++)n[i]=Math.round(normal[i]*127);
+  g.setAttribute('normal',new THREE.BufferAttribute(n,3,true));
+  if(!stone)return;
+  const color=g.getAttribute('color').array,rgb=new Uint8Array(color.length);
+  for(let i=0;i<rgb.length;i++)rgb[i]=Math.round(Math.min(1,color[i])*255);
+  g.setAttribute('color',new THREE.BufferAttribute(rgb,3,true));
 }
 
 function distant(cells:Cell[],parent:THREE.Group,rock:THREE.Material,plaster:THREE.Material){
@@ -103,6 +171,7 @@ function distant(cells:Cell[],parent:THREE.Group,rock:THREE.Material,plaster:THR
       triangles+=f.triangles;
       const mesh=f.add(parent,m,'Quarteirões distantes / '+key,false);
       const geometry=mesh.geometry,index=geometry.getIndex()!;
+      packSurface(geometry,key==='stone');
       const original=index.array.slice();
       bytes+=original.byteLength+bufferBytes(mesh);
       index.setUsage(THREE.DynamicDrawUsage);

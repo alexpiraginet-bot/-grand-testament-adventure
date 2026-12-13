@@ -33,7 +33,7 @@ Feche a janela do jogo antes de recompilar.
 
 ## Imagem neural opcional
 
-O jogador pode executar a edição nativa sem o módulo experimental. O modo de
+A imagem nativa funciona mesmo sem o módulo experimental. O modo de
 processamento neural requer que o próprio usuário já disponha de uma instalação
 autorizada do módulo compatível, da GPU e do driver. O código deste repositório
 não inclui esses artefatos nem os obtém pela rede.
@@ -48,8 +48,12 @@ Neural\Producao\Entrada\VE3.zip
 Preserve os outros arquivos necessários ao módulo na pasta `Neural`. Os dois
 arquivos indicados têm o SHA-256 conferido antes de iniciar o processo. F8
 alterna a imagem. Após a primeira confirmação no cabeçalho da resposta, F9
-permite comparar a entrada com a saída do mesmo quadro. A ponte usa 1920×1080
-em ambos os lados. O tempo reportado pelo módulo cobre uma parte da duração
+permite comparar a entrada com a saída do mesmo quadro. Em **Pausa → Ajustes → Resolução 3D**, escolha 1280×720, 1920×1080 ou
+2560×1440 e use **Salvar e reabrir**. A resolução de entrada é igual à de
+saída. A posição do barco é temporária, então desembarque antes de reabrir.
+Uma sessão nova no aplicativo escolhe 2560×1440. O perfil de usuário
+conserva a escolha seguinte. A janela adapta o quadro à tela e pode manter
+barras nas bordas. O tempo reportado pelo módulo cobre uma parte da duração
 do quadro. A taxa exibida precisa ser medida de ponta a ponta.
 Veja [o ensaio da R16](../../docs/DLSS5-STATUS.md) para a distinção entre a
 integração experimental instalada e os efeitos do jogo de navegador.
@@ -68,8 +72,17 @@ do Windows. A janela bloqueia requisições web externas. Links HTTPS de crédit
 e da comunidade podem abrir no navegador do sistema por iniciativa do
 jogador. O modo foto pode salvar PNGs pelo WebView2.
 
-A mensagem `nr:open` reserva dois espaços de 16 + 2 × 8.294.400 bytes
-numa só área mapeada. Cada espaço começa com 16 bytes de cabeçalho, seguidos
+O endereço virtual usa o fragmento `#nr=auto.shared`. O aplicativo reconhece
+apenas três mensagens de abertura. Uma nova navegação encerra a conexão
+anterior e libera sua memória.
+
+| Mensagem | Imagem | Bytes RGBA8 por imagem | Duas áreas com vetores e cabeçalhos |
+|---|---:|---:|---:|
+| `nr:open:720` | 1280 × 720 | 3.686.400 | 14.745.632 |
+| `nr:open` | 1920 × 1080 | 8.294.400 | 33.177.632 |
+| `nr:open:1440` | 2560 × 1440 | 14.745.600 | 58.982.432 |
+
+O tamanho de cada espaço é 16 + 2 × largura × altura × 4 bytes. Cada espaço começa com 16 bytes de cabeçalho, seguidos
 pela imagem de entrada RGBA8 e pelos vetores de movimento RG16F. O script
 alterna os espaços ao enviar um pedido, nunca enquanto espera a abertura.
 O pedido `nr:3` reinicia o histórico e `nr:2` dá sequência.
@@ -111,8 +124,10 @@ comandos de ensaio somente em `--probe`.
 
 Use nomes com até 64 letras ASCII, dígitos, hífen ou sublinhado. Aguarde cada
 confirmação pelo evento `message` antes da nova captura. O par bruto é da
-próxima avaliação confirmada solicitada depois do comando. Cada imagem tem
-8.294.400 bytes, em linhas de cima para baixo, antes de compor a interface.
+próxima avaliação confirmada solicitada depois do comando. Cada pixel ocupa
+quatro bytes. As linhas vêm de cima para baixo, antes de compor a interface.
+O tamanho das capturas da janela de diagnóstico continua em 1920×1080
+independentemente da resolução configurada para o par.
 O cabeçalho de 16 bytes pertence àquela mesma saída. O log registra o índice,
 o estado e a duração. Descarte as amostras com gravação de arquivos ao medir
 desempenho.
@@ -126,12 +141,12 @@ marcador ao iniciar. Remova o arquivo após o ensaio para voltar ao padrão.
 As duas configurações mantêm o mesmo formato de quadro, a resolução, o
 processo neural e a ordem estrita das avaliações.
 
-Na configuração padrão, a área contém dois blocos consecutivos de 16.588.816 bytes.
+Na configuração padrão, a área contém dois blocos consecutivos de mesmo tamanho.
 A submissão alterna os blocos. A mensagem `nr:preload` apenas reserva o próximo
 pacote, sem avaliar a imagem. O comando seguinte `nr:2p` ou `nr:3p` consome
 a reserva. Um comando comum substitui a reserva quando a imagem foi descartada.
 A memória adicional dos dois blocos em conjunto no host e na janela totaliza
-cerca de 32 MiB, fora os recursos do renderizador.
+cerca de 32 MiB em Full HD ou 56,25 MiB em 1440p, fora os recursos do renderizador.
 
 Confira `stages.dual` (1 em dois blocos), `stages.preloaded` (1 se a cópia
 foi adiantada) e `stages.prefill` (ms de cópia antecipada no JS, já incluídos

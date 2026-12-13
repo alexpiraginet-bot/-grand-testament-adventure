@@ -78,16 +78,16 @@ export function skiffBuoyancy(){
   return (p:SkiffPilot,dt:number,y:number,tilt:number,bank:number,open:number)=>{
     const reset=!started||open===0||(p.phase==='launch'&&p.elapsed<=dt);
     started=true;
-    const accel=reset?0:Math.max(-3,Math.min(3,(p.speed-previousSpeed)/dt));
+    const accel=reset||dt<=0?0:Math.max(-3,Math.min(3,(p.speed-previousSpeed)/dt));
     previousSpeed=p.speed;
     // Thrust and the transverse reaction below the mass centre create
     // trim and heel. A starboard turn initially lowers the port side.
     const drive=.24*b.volume*accel/(g*b.pitchMoment);
     const heel=-.064*b.volume*p.turn*p.speed/(g*b.rollMoment);
-    const rocker=.003*Math.sin(p.stroke)*p.effort;
-    const deck=heave(y+b.centre*tilt-b.sink,dt,reset);
-    const trim=pitch(tilt+b.trim+drive+rocker,dt,reset);
-    const list=roll(bank+heel,dt,reset);
+    const rocker=.003*Math.sin(p.stroke)*p.effort*(1-p.hoist);
+    const deck=heave(y+b.centre*tilt-b.sink*p.deckLoad,dt,reset);
+    const trim=pitch(tilt+b.trim*p.deckLoad+drive+rocker,dt,reset);
+    const list=roll(bank+heel+p.windHeel,dt,reset);
     // Blend to the tied pose inside the channel. The same water plane
     // must meet the physical boarding plank and the eyes of the mooring.
     return {

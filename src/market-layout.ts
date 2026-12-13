@@ -4,6 +4,7 @@ import {footprintHeightRange} from './village-house-placement.ts';
 import {districtStreets,yards} from './districts.ts';
 import type {Dwelling} from './dwelling-plan.ts';
 import type {Vec2} from './missions.ts';
+import type {GalileeTown,TownRoad} from './galilee-towns.ts';
 
 export const SERVICES=['bakery','grains','potter','fruit','fish'] as const;
 export type Service=typeof SERVICES[number]|'well'|'seat';
@@ -24,7 +25,8 @@ export function collide(a:Obstacle,b:Obstacle,pad=0){
     Math.abs(dx*d-dz*t)<b.hx+p*a.hx+q*a.hz+pad&&Math.abs(dx*t+dz*d)<b.hz+p*a.hz+q*a.hx+pad;
 }
 
-export function marketLayout(t:Terrain,homes:Dwelling[],routes:Segment[],staticBoxes:Obstacle[]){
+export function marketLayout(t:Terrain,homes:Dwelling[],routes:Segment[],staticBoxes:Obstacle[],
+  districts:readonly GalileeTown[]=[],roads:readonly TownRoad[]=[]){
   const random=rng(3507);
   const stations:Station[]=[],clear=[...staticBoxes];
   const inside=(x:number,z:number,d:number)=>Math.hypot(x-t.meta.points.start[0],z-t.meta.points.start[1])<d;
@@ -84,6 +86,47 @@ export function marketLayout(t:Terrain,homes:Dwelling[],routes:Segment[],staticB
     const kind=h.id%14===0?'well':h.id%4===0?'seat':SERVICES[(h.id+1)%5];
     const point=buildingPoint(b,(h.id%3===0?-1:1)*(b.w/2+1.83),b.d*.1);
     place(kind,point.x,point.z,b.rot,'Viela de Cafarnaum',h.id%10!==0);
+  }
+  // Append one trading district at a time, after the original IDs. The
+  // separate clearances keep long inter-town roads out of the hot loop.
+  for(const town of districts){
+    const {x,z}=town.center;
+    clear.length=0;clear.push(...town.boxes,...town.thresholds);
+    reserved.length=0;
+    const keep=(p:Vec2)=>reserved.push({ax:p.x,az:p.z,bx:p.x,bz:p.z,r:3.42});
+    keep(town.center);
+    for(const road of roads){
+      for(let i=1;i<road.points.length;i++){
+        const a=road.points[i-1],b=road.points[i];
+        if(Math.min(a.x,b.x)>x+340||Math.max(a.x,b.x)<x-340||
+          Math.min(a.z,b.z)>z+340||Math.max(a.z,b.z)<z-340)continue;
+        reserved.push({ax:a.x,az:a.z,bx:b.x,bz:b.z,r:(road.width??4)/2+.48});
+      }
+    }
+    const market='Praça de '+town.name;
+    const seed=stations.length;
+    const ensure=(kind:Service,index:number)=>{
+      for(const d of [7.32,8.24,6.29,10.2,12.64,15.12,19.2,23.6]){
+        for(let a=0;a<32;a++){
+          const v=.16+Math.PI*2*((a*5+index*9)%32)/32;
+          if(place(kind,x+d*Math.sin(v),z+d*Math.cos(v),v+Math.PI,market,index%3!==1))return;
+        }
+      }
+    };
+    ensure('well',0);
+    SERVICES.forEach((k,i)=>ensure(k,i+1));
+    ensure('seat',8);
+    // Small clusters at the sides of roads also furnish outlying wards.
+    const count=7+Math.ceil(town.homes.length*.084);
+    for(const house of town.homes){
+      const rank=stations.length-seed;
+      if(rank>=count)break;
+      const b=house.plan,kind=rank%9===7?'well':rank%3===0?'seat':SERVICES[rank%SERVICES.length];
+      for(const side of [-1,1]){
+        const p=buildingPoint(b,side*(b.w/2+1.98),b.d*.24);
+        if(place(kind,p.x,p.z,b.rot,town.name,rank%4!==2))break;
+      }
+    }
   }
   return stations;
 }

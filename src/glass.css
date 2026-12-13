@@ -245,3 +245,62 @@ body:has(#quick-wheel[open]) :is(#c,#neural-image,#neural-native){
 
 
 #hud:not(.greeting,.cine) .journey.boundary:not([hidden]){display:block;color:#ffe8ba;max-width:min(32ch,68vw)}
+
+/* Free exploration has its own local checkpoint. Both entry points stay
+   together so neither replaces the primary campaign button. */
+#start .visit-options{display:flex;align-items:stretch;gap:8px;width:100%}
+#start .visit-options #visit{flex:1 1 auto;min-width:0}
+#start .visit-options #visit-market{
+  flex:0 0 54px;min-width:0;padding:0;min-height:46px;box-shadow:var(--glint);
+  background:var(--frost);border:none;backdrop-filter:var(--glass-blur);
+}
+#start .visit-options #visit-market:hover{background:#35475a}
+#start .visit-options #visit-market svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+@media (max-width:440px),(max-height:430px){
+  #start .visit-options #visit{padding-inline:10px;gap:8px;font-size:14px}
+  #start .visit-options #visit-market{flex-basis:46px}
+}
+
+/* Keep destination, route distance and travel time in a single glance,
+   even on the compact display beside the compass. */
+#hud #waypoint.auto-walk{
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto auto auto;grid-template-rows:20px 18px;
+  align-items:center;row-gap:0;column-gap:10px;padding:7px 6px 7px 13px;
+  width:max-content;border-radius:28px;max-width:min(32vw,450px);
+  font-variant-numeric:tabular-nums;
+}
+#hud #waypoint.auto-walk>svg{grid-area:1/1/3/2}
+#hud #waypoint.auto-walk>span{grid-area:1/2/2/4;min-width:0;font-weight:650}
+#hud #waypoint.auto-walk>b{grid-area:2/2/3/3;min-width:0;font-size:12px}
+#hud #waypoint.auto-walk>small{grid-area:2/3/3/4;font:500 12px/1 var(--ui);color:#edf5fa;white-space:nowrap}
+#hud #waypoint #road-pace{
+  grid-area:1/4/3/5;width:44px;height:43px;padding:0;
+  font:700 16px/1 var(--ui);color:var(--champagne);background:#fff1;transition:scale .15s;
+  border:1px solid #ffdda073;
+}
+#hud #waypoint #road-pace[aria-pressed=true]{color:#122b2b;background:#a1f1d6;border-color:#bafbe8}
+#hud #waypoint.auto-walk #road-clear{grid-area:1/5/3/6;height:44px;width:42px}
+#hud #waypoint button:focus-visible{outline:2px solid #ffe4ab;outline-offset:2px}
+@media(max-width:1060px){
+  #hud #waypoint.auto-walk{column-gap:5px;padding-left:9px;max-width:min(36vw,330px)}
+}
+@media(max-width:820px) and (min-height:521px){
+  #hud #waypoint.auto-walk{max-width:calc(100vw - 2 * var(--pad) - var(--radius) - 8px)}
+}
+@media(max-width:375px),(max-height:520px){
+  #hud #waypoint.auto-walk>svg{display:none}
+  #hud #waypoint.auto-walk{padding:6px 3px 6px 7px;column-gap:4px}
+  #hud #waypoint.auto-walk>b,#hud #waypoint.auto-walk>small{font-size:11px}
+}
+@media(max-height:520px){
+  #hud #waypoint.auto-walk{max-width:32vw;left:54%}
+}
+
+
+@media(max-height:520px) and (max-width:675px) and (min-width:551px){
+  #hud:has(#waypoint.auto-walk:not([hidden])) .mission{max-width:calc(100vw - 2 * var(--pad) - 363px)}
+  #hud #waypoint.auto-walk{left:auto;right:calc(var(--pad) + 149px);transform:none;max-width:206px}
+}
+@media(max-height:520px) and (max-width:550px){
+  #hud #waypoint.auto-walk{left:var(--pad);top:calc(var(--north) + 95px);max-width:calc(100vw - 2 * var(--pad) - var(--radius) - 7px);transform:none}
+}

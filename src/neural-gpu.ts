@@ -20,11 +20,15 @@ export type ChannelPair={pixels:Uint8ClampedArray<ArrayBuffer>;vectors:Uint16Arr
 export function readbackPool(bytes:number){
   const colors:Uint8ClampedArray<ArrayBuffer>[]=[],motion:Uint16Array<ArrayBuffer>[]=[];
   let previous:ChannelPair|undefined;
-  return (mapped:ArrayBuffer,displayed?:Uint8ClampedArray):ChannelPair=>{
+  return (mapped:ArrayBuffer,displayed?:Uint8ClampedArray,slot?:Uint16Array<ArrayBuffer>):ChannelPair=>{
     if(mapped.byteLength!==2*bytes)throw Error('Leitura de imagem incompleta.');
     let pixels=colors.find(p=>p!==previous?.pixels&&p.buffer!==displayed?.buffer);
     if(!pixels){pixels=new Uint8ClampedArray(bytes);colors.push(pixels);}
-    let vectors=motion.find(v=>v!==previous?.vectors);
+    if(slot){
+      if(slot.byteLength!==bytes||slot.buffer===mapped)throw Error('Área de movimento incompatível.');
+      motion.length=0;
+    }
+    let vectors=slot??motion.find(v=>v!==previous?.vectors);
     if(!vectors){vectors=new Uint16Array(bytes/2);motion.push(vectors);}
     pixels.set(new Uint8ClampedArray(mapped,0,bytes));
     vectors.set(new Uint16Array(mapped,bytes,bytes/2));
@@ -70,7 +74,7 @@ export function gpuReader(renderer:WebGPURenderer,getMotion:()=>Texture,width:nu
     disposed=true;fields.destroy();staging.destroy();color?.destroy();
   };
   const copy=readbackPool(bytes);
-  const read=async(displayed?:Uint8ClampedArray):Promise<ChannelPair>=>{
+  const read=async(displayed?:Uint8ClampedArray,slot?:Uint16Array<ArrayBuffer>):Promise<ChannelPair>=>{
     if(disposed||staging.mapState!=='unmapped')throw Error('Leitura de imagem indisponível.');
     const src=backend.context.getCurrentTexture();
     const flow=backend.get(getMotion()).texture;
@@ -95,7 +99,7 @@ export function gpuReader(renderer:WebGPURenderer,getMotion:()=>Texture,width:nu
     device.queue.submit([cmd.finish()]);
     await staging.mapAsync(GPUMapMode.READ);
     try{
-      return copy(staging.getMappedRange(),displayed);
+      return copy(staging.getMappedRange(),displayed,slot);
     }finally{staging.unmap();}
   };
   return {read,dispose};

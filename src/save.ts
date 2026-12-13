@@ -124,6 +124,7 @@ export class LocalSaveStore {
   status: "ok" | "unavailable" | "newer" = "ok";
   private kv: KV | null;
   private persisted = false;
+  private preservedText: string | null = null;
 
   constructor(kv?: KV | null) {
     try { this.kv = kv ?? globalThis.localStorage ?? null; } catch { this.kv = null; }
@@ -139,11 +140,29 @@ export class LocalSaveStore {
     if (r.kind === "ok") return r.save;
     if (r.kind === "newer") { this.status = "newer"; return newSave(now); }
     if (r.kind === "corrupt") {
-      try { this.kv.setItem(`${SAVE_KEY}:corrupt:${now}`, text ?? ""); } catch { /* nothing more to do */ }
+      try { this.kv.setItem(`${SAVE_KEY}:corrupt:${now}`, text ?? ""); this.preservedText = text; } catch { /* nothing more to do */ }
       // the previous good copy, if there is one
       try { const prev = parseSave(this.kv.getItem(PREV_KEY)); if (prev.kind === "ok") return prev.save; } catch { /* ignore */ }
     }
     return newSave(now);
+  }
+
+  /** Free play needs a stable profile, even if load() had to recover a
+   * broken campaign from its backup. Do not advance play time, write over a
+   * newer schema or replace a healthy save from another tab. */
+  ensureProfile(s: Save): boolean {
+    if (!this.kv || this.status !== "ok") return false;
+    try {
+      const raw = this.kv.getItem(SAVE_KEY), parsed = parseSave(raw);
+      if (parsed.kind === "ok") return parsed.save.id === s.id;
+      if (parsed.kind === "newer") { this.status = "newer"; return false; }
+      if (parsed.kind === "corrupt" && this.preservedText !== raw) {
+        // Never discard the old text if a previous backup failed for quota.
+        const key = `${SAVE_KEY}:corrupt:${Date.now()}`;
+        this.kv.setItem(key, raw ?? "");
+      }
+      return this.write(s);
+    } catch { this.status = "unavailable"; return false; }
   }
 
   /** Writes the save, keeping the last good copy aside. False when it could not be written. */

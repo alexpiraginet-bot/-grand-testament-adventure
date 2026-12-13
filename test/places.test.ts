@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { decodeHeights, Terrain, type HeightsFile, type WorldMeta } from "../src/terrain.ts";
+import { GALILEE_SITES } from "../src/galilee-sites.ts";
 import { discover, distanceToEdge, EDGE_NOTICE_M, highestNear, LOOKOUT_SEARCH_M, nearestUnfound, ORIGIN_LABEL, parseFound, PLACE_RADIUS_M,
   PLACE_NOTICE, placeNoticeOpacity, PLACES_VERSION, regionPlaces, serializeFound, windName } from "../src/places.ts";
 
@@ -133,4 +134,24 @@ test("the place notice comes in, stays and goes out in game time", () => {
   assert.equal(placeNoticeOpacity(0, true), 0);
   // never outside 0..1, whatever the time left
   for (let left = -1; left <= 7; left += 0.05) { const o = placeNoticeOpacity(left); assert.ok(o >= 0 && o <= 1); }
+});
+
+test("arriving at either the atlas point or its market square finds one town, including Tiberias", () => {
+  const towns = GALILEE_SITES.map(s => ({...s, nome:s.name}));
+  const sites = regionPlaces({...meta, places:[...meta.places,...towns]},ep,heightAt,MARGIN);
+  const found = new Set<string>();
+  for (const town of towns) {
+    assert.deepEqual(discover(sites,found,town.square).map(p=>p.id),[town.id]);
+    assert.equal(discover(sites,found,town).length,0);
+    const sourced = discover(sites,new Set(),town);
+    assert.deepEqual(sourced.map(p=>[p.x,p.z]),[[town.x,town.z]]);
+  }
+  const t = towns.find(s=>s.id==="tiberias")!;
+  const point = {x:t.square.x+77,z:t.square.z};
+  const next = nearestUnfound(sites,new Set(),point)!;
+  assert.equal(next.place.x,t.x);
+  assert.deepEqual(next.target,t.square);
+  assert.equal(next.dist,77);
+  assert.deepEqual(discover(sites,new Set(),{x:(t.x+t.square.x)/2,z:t.z}),[]);
+  assert.equal(found.size,towns.length);
 });

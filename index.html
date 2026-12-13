@@ -102,7 +102,10 @@
   </section>
   <div class="startbtns">
     <button id="go" type="button" disabled>Carregando…</button>
-    <button id="visit" type="button"><svg><use href="#i-compass"/></svg>Explorar Cafarnaum</button>
+    <div class="visit-options">
+      <button id="visit" type="button"><svg><use href="#i-compass"/></svg><span id="visit-label">Explorar Cafarnaum</span></button>
+      <button id="visit-market" type="button" hidden aria-label="Começar na praça de Cafarnaum" title="Começar na praça de Cafarnaum"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 11 12 3l10 8m-18-1v10h6v-7h4v7h6V10"/></svg></button>
+    </div>
     <button id="novo" class="sec" type="button" hidden>Começar do zero</button>
   </div>
   <p class="savenote" id="savenote" hidden></p>

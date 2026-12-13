@@ -1,4 +1,5 @@
 import type {Terrain} from './terrain.ts';
+import {trailIndex,type Trail} from './galilee-grove-trails.ts';
 import type {TreeKind,Understory} from './grove-shapes.ts';
 import {districtStreets,yards} from './districts.ts';
 import {buildingPoint,insideObstacle,distanceToSegment,rng,type Obstacle,type Segment} from './world-layout.ts';
@@ -6,7 +7,7 @@ import {renderedGroundHeight} from './village-house-placement.ts';
 
 export type Plant={x:number;y:number;z:number;size:number;height:number;angle:number};
 export type Trunk=Plant&{r:number;kind:TreeKind};
-type Stand=Record<TreeKind|Understory,Plant[]>;
+type Stand=Record<Understory,Plant[]>&Record<TreeKind,Trunk[]>;
 
 const tau=2*Math.PI;
 const cell=(x:number)=>Math.floor(x/8);
@@ -27,7 +28,7 @@ class Index<T>{
 
 /** Keep trunk locations the same across quality levels. Their collision
  * footprints and bird habitats should not move with a graphics setting. */
-export function plantVillage(terrain:Terrain,routes:Segment[],obstacles:Obstacle[],low:boolean){
+export function plantVillage(terrain:Terrain,routes:Segment[],obstacles:Obstacle[],low:boolean,lanes?:readonly Trail[]){
   const groups:Stand={olive:[],wild:[],palm:[],bush:[],reed:[],grass:[],herb:[]};
   const treeSpots:Trunk[]=[],trunks:Obstacle[]=[];
   const wood=new Index<Trunk>(),shrubs=new Index<Plant>(),lots=new Index<Obstacle>();
@@ -163,6 +164,31 @@ export function plantVillage(terrain:Terrain,routes:Segment[],obstacles:Obstacle
   patch(-6.46,35.05,-1.48,2.4,14);
   patch(-11.37,35.95,1.75,2.3,13);
   patch(-5.7,44.5,-1.45,2.4,11);
-  const rockSite=(x:number,z:number)=>!occupied(x,z,2)&&!treeBlocked(x,z,.86);
+  // Apply new regional streets *after* all seeded draws. Removing a tree
+  // earlier would move every subsequent plant and change the original town.
+  const omitted=new Set<Trunk>();
+  if(lanes?.length){
+    const paths=trailIndex(lanes);
+    for(let i=treeSpots.length-1;i>=0;i--){
+      const p=treeSpots[i];
+      if(paths.clear(p.x,p.z,p.r))continue;
+      omitted.add(p);treeSpots.splice(i,1);trunks.splice(i,1);
+    }
+    if(omitted.size){
+      wood.bins.clear();
+      for(const p of treeSpots)wood.put(p.x,p.z,5+p.r,p);
+      for(const kind of ['olive','wild','palm'] as const)
+        groups[kind]=groups[kind].filter(p=>!omitted.has(p));
+    }
+    for(const kind of ['bush','reed','grass','herb'] as const){
+      const pad=kind==='bush'?1.13:kind==='reed'?.42:.34;
+      groups[kind]=groups[kind].filter(p=>paths.clear(p.x,p.z,Math.max(.4,p.size*pad)));
+    }
+  }
+  const rockSite=(x:number,z:number)=>{
+    // Preserve rock placement order too, including any newly empty hole.
+    for(const p of omitted)if((p.x-x)**2+(p.z-z)**2<(p.r+.86)**2)return false;
+    return !occupied(x,z,2)&&!treeBlocked(x,z,.86);
+  };
   return {groups,treeSpots,treeBlocked,trunks,rockSite};
 }

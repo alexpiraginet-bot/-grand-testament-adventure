@@ -33,7 +33,8 @@ export function handwork(town:ReturnType<typeof houses>,root:THREE.Group,life:Ho
     if(hit.broken)life.say(hit.kind==='jar'?'O jarro quebrou. Recolha os cacos.':'A tigela quebrou. Recolha os cacos.',3.1);
   };
   let transfer:Transfer|null=null;
-  const key=()=> 'gta.workshop.r16.'+saveId;
+  const regional=!!town.physics.terrain.region;
+  const key=()=> (regional?'gta.workshop.r17.':'gta.workshop.r16.')+saveId;
   const reset=sim.encode();
   function bind(){
     if(!life.saveId||saveId===life.saveId)return;
@@ -41,6 +42,13 @@ export function handwork(town:ReturnType<typeof houses>,root:THREE.Group,life:Ho
     try{
       const raw=localStorage.getItem(key());
       writable=local=raw===null||sim.restore(raw,!!trade.destination);
+      if(raw===null&&regional){
+        // Import at most once. A legacy arrangement with incompatible
+        // shelves must not disable saving on the independent regional map.
+        const legacy=localStorage.getItem('gta.workshop.r16.'+saveId);
+        if(legacy!==null)sim.restore(legacy,!!trade.destination);
+        localStorage.setItem(key(),sim.encode());
+      }
     }catch{writable=local=false;}
   }
   function persist(){

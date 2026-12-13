@@ -12,7 +12,7 @@ type Hooks={
   playing:()=>boolean;paused:()=>boolean;
 };
 
-export function gamepadHelp(){
+export function gamepadHelp(regional=false){
   const mode=typeof document!=='undefined'&&document.documentElement.dataset.pad;
   const f=faces[mode==='playstation'||mode==='switch'?mode:'xbox'];
   const rows=[
@@ -21,9 +21,10 @@ export function gamepadHelp(){
     ['Atalhos','Segure '+f.lb+' e aponte'],['Bíblia e modo foto','↑ e ↓'],
     ['Pausa e voltar',f.menu+' e '+f.b],['Percorrer abas',f.lb+' e '+f.rb],
     ['Marcar e remover no mapa',f.a+' e '+f.x],['Zoom do mapa',f.lt+' e '+f.rt],
-    ['Ver a vila no mapa',f.y],['Centralizar marca ou jogador','L3 no mapa'],['Alterar valores em Ajustes','← e →'],
+    ['Ver a vila no mapa',f.y],['Centralizar marca ou jogador','L3 no mapa'],['Seguir rota disponível','R3 no mapa'],['Alterar valores em Ajustes','← e →'],
     ['Obter ou usar na bolsa',f.x],['Luz e personagem na foto',f.x+' e '+f.y],
   ];
+  if(regional)rows.push(['Acelerar ou desacelerar a pé','L3 durante o percurso']);
   if(typeof document!=='undefined'&&document.getElementById('neural-split')){
     rows.push(['Comparar com DLSS 5 ativo','R3'],['Mover a divisão',f.lt+' e '+f.rt]);
   }
@@ -144,6 +145,7 @@ export function setupGamepad(h:Hooks){
     else if(press&PAD.down)h.photo.open();
     else if(press&(PAD.left|PAD.right|PAD.west))h.input.queueFocus();
     else if(press&PAD.south)h.input.queueAction();
+    else if(press&PAD.l3&&!p.x&&!p.y)click('#waypoint:not([hidden]) #road-pace:not([hidden])');
     else if(press&PAD.r3&&h.neural){
       if(h.neural.verified)h.neural.compare();
       else notify('Comparação indisponível. Confira o estado do DLSS 5 em Ajustes.');
@@ -185,6 +187,7 @@ export function setupGamepad(h:Hooks){
   function atlas(panel:HTMLElement,p:PadSample,dir:number,dt:number){
     const press=p.pressed;
     if(press&(PAD.east|PAD.menu|PAD.view)){click('#worldmap-close');return;}
+    if(press&PAD.r3){click('#worldmap-walk:not([hidden]):not(:disabled)');return;}
     if(press&PAD.west){click('#worldmap-clear');h.map.pan(0,0);return;}
     if(press&PAD.north){click('#worldmap-village');h.map.pan(0,0);return;}
     if(press&PAD.l3){click($('worldmap-mark')?.hidden?'#worldmap-locate':'#worldmap-mark');h.map.pan(0,0);return;}

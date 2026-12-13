@@ -1,0 +1,41 @@
+{
+  "asset": "Rocky Gravel",
+  "source": "https://polyhaven.com/a/rocky_gravel",
+  "license": "CC0-1.0",
+  "licenseUrl": "https://polyhaven.com/license",
+  "authors": [
+    "Dimitrios Savva",
+    "Dario Barresi"
+  ],
+  "derivedFrom": "../LICENSE.json",
+  "generator": "tools/prepare_mobile_gravel.mjs",
+  "maps": {
+    "albedo": {
+      "path": "rocky-gravel-albedo.webp",
+      "width": 1024,
+      "height": 1024,
+      "bytes": 544376,
+      "colorSpace": "srgb",
+      "sourceSha256": "aa4c975210229d1d0874750af7904c35197cc912f0b604955e5bc14f2343d212",
+      "sha256": "7acaebc351bb1331abb1d112388ab2bc7e0c1cb58dbaa06ac3c8f39efafe262e"
+    },
+    "normal": {
+      "path": "rocky-gravel-normal.webp",
+      "width": 1024,
+      "height": 1024,
+      "bytes": 2554862,
+      "colorSpace": "linear",
+      "sourceSha256": "a27cbe3ab88659cab6a98e60b0d34c4bf4705f5a58ebc15e95c6b21919c3bc46",
+      "sha256": "fc78aebcdc708f220fbc2161eda5939a79ad26d8f010e116ee6db0f7a5b94fec"
+    },
+    "roughness": {
+      "path": "rocky-gravel-roughness.webp",
+      "width": 512,
+      "height": 512,
+      "bytes": 109386,
+      "colorSpace": "linear",
+      "sourceSha256": "104bcb21a577cf3999d51c87e2a1dc850f3dcbc05ade13a1df1bc33c130b128a",
+      "sha256": "c2dfdbaff7b3f8d059e9574da81499823cee524aff60fd34c8107cb4d56f678a"
+    }
+  }
+}

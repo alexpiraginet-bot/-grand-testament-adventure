@@ -198,6 +198,7 @@ export function rowingRig(group:THREE.Group,mats:HarborMaterials,mobile:boolean,
     return {sign,oar,wet:false,palm:new THREE.Vector3(),tip:new THREE.Vector3(),
       hand:null as THREE.Object3D|null,finger:null as THREE.Object3D|null};
   });
+  const palms=grips.map(g=>g.palm);
   const pin=new THREE.Vector3(),dir=new THREE.Vector3(),finger=new THREE.Vector3(),turn=new THREE.Quaternion(),rot=new THREE.Euler();
   let rider:THREE.Group|undefined,splashes=0;
   function hands(hero:THREE.Group,pilot:SkiffPilot,p:Pose,t:number){
@@ -216,11 +217,12 @@ export function rowingRig(group:THREE.Group,mats:HarborMaterials,mobile:boolean,
       // While entering the channel the quay side is too narrow to sweep.
       // Feather and stow that oar until the stern is well clear of the piles.
       const away=pilot.phase!=='launch'||pilot.elapsed>.225;
-      oar.visible=!!hand&&!pilot.secured&&away&&hero.visible&&(sign===1||pilot.reach>.34);
-      if(!hand||!oar.visible){if(hero.visible)g.wet=false;continue;}
+      oar.visible=!!hand&&pilot.rowing&&away&&hero.visible&&(sign===1||pilot.reach>.34);
+      if(!hand||!oar.visible&&!pilot.flying){if(hero.visible)g.wet=false;continue;}
       hand.getWorldPosition(palm);
       if(g.finger)palm.lerp(g.finger.getWorldPosition(finger),.81);
       palm.y-=.031;
+      if(pilot.flying){g.wet=false;continue;}
       pin.set(.97,1.332,.97*sign).multiplyScalar(BERTH.scale).applyEuler(rot);
       pin.x+=p.x;pin.y+=p.y;pin.z+=p.z;
       dir.copy(pin).sub(palm).normalize();
@@ -239,11 +241,11 @@ export function rowingRig(group:THREE.Group,mats:HarborMaterials,mobile:boolean,
   function update(p:Vec2,light:number,pilot:SkiffPilot,pose:Pose,t:number){
     board.visible=Math.hypot(p.x-BERTH.x,p.z-BERTH.z)<(mobile?36:62);
     board.rotation.z=-.118-1.425*pilot.rampFold;
-    rig.visible=pilot.active;
+    rig.visible=pilot.rowing;
     trail(pilot,pose,t,light);
     rings.step(t,light);
   }
-  return {hands,update,snapshot:()=>({
+  return {hands,update,palms:()=>grips.every(g=>g.hand)?palms:null,snapshot:()=>({
     splashes,oars:grips.map(g=>({visible:rig.visible&&g.oar.visible,hand:g.palm.toArray(),tip:g.tip.toArray(),wet:g.wet})),
   })};
 }

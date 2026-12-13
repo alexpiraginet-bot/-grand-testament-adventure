@@ -22,15 +22,16 @@ test('photographic sky packs match the CC0 manifest and a phone receives a quart
   assert.equal(record.maps.mobile.width*2,record.maps.desktop.width);
 });
 
-test('a cached site missing the new pack keeps its legacy sky',async()=>{
+for(const mobile of [true,false])test('missing sky pack uses a bounded panorama, mobile='+mobile,async()=>{
+  const name=mobile?'clouds-environment.webp':'clouds-background.webp';
   const urls:string[]=[],old=new THREE.Texture();
   const mock={async loadAsync(url:string){
     urls.push(url);
-    if(!url.endsWith('clouds-background.webp'))throw Error('offline');
+    if(!url.endsWith(name))throw Error('offline');
     return old;
   }} as THREE.TextureLoader;
-  assert.equal(await skyPhotos(mock,'/test/',true),old);
-  assert.deepEqual(urls,['/test/harbor/sky/galilee-mobile.webp','/test/textures/sky/clouds-background.webp']);
+  assert.equal(await skyPhotos(mock,'/test/',mobile),old);
+  assert.deepEqual(urls,['/test/harbor/sky/galilee-'+(mobile?'mobile':'desktop')+'.webp','/test/textures/sky/'+name]);
 });
 
 test('sun and moon azimuths match the highlights, blend continuously, and respect reduced motion',()=>{

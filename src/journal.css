@@ -282,3 +282,56 @@
   #journal .rtx-commands button{flex:auto}
 }
 @media(max-width:600px){#journal .rtx-commands kbd{display:none}}
+
+/* A single optional itinerary stays with the existing journal controls.
+   Guide copy belongs to the live activity when the boat is in motion. */
+#journal[data-section=journey]:has(.road-card){height:min(814px,95dvh)}
+#journal .mission-summary.with-road{padding:20px 25px;flex:none}
+#journal .mission-summary.with-road .guide-copy{margin:7px 0 16px;max-width:53ch;font-size:14px}
+#journal .with-road h2{font-size:clamp(26px,3vw,34px)}
+#journal .with-road .eyeline{margin-bottom:6px}
+.road-card{padding:18px 22px;flex:none;background:radial-gradient(ellipse at top left,#af743f26,transparent 67%),var(--row);box-shadow:var(--ring);border-radius:24px}
+.road-title,.road-dest,.road-fee,.road-choices{display:flex;align-items:center;gap:10px}
+.road-title{gap:16px}
+.road-title h3{font:650 23px/1.18 var(--ui);color:white;letter-spacing:-.04em;margin:4px 0 3px}
+.road-portrait{width:80px;height:80px;flex:none;border-radius:20px;box-shadow:var(--ring);background:#17202840}
+.road-portrait img{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 3px 12px #24120744)}
+.road-meta{font:650 11px/1.1 var(--ui);letter-spacing:.1em;text-transform:uppercase;color:var(--champagne)}
+.road-dest,.road-fee{font-size:14px;color:#e7edf3}
+.road-fee{margin-left:auto;flex-shrink:0;gap:6px;color:var(--champagne)}
+.road-progress{display:flex;gap:5px;margin:13px 0}
+.road-progress i{height:4px;flex:1;border-radius:4px;background:#dae6f024}
+.road-progress .past{background:#a7dabc}
+.road-progress .now{background:var(--champagne)}
+#journal .road-card p{margin:6px 0;font-size:14px;line-height:1.4}
+#journal .road-card p strong{color:#fff;font-weight:600;margin-right:7px}
+.road-choices{margin-top:15px}
+.road-choices small{margin-left:auto;max-width:35ch;text-wrap:pretty;font-size:12px;line-height:1.35;color:var(--faded)}
+#journal .road-choices button{flex:none;padding:9px 16px;font-size:14px}
+#journal .road-choices button:first-child{background:var(--champagne);color:var(--night)}
+#journal .road-choices button:first-child:hover{background:#ffedc7}
+@media(max-width:745px){
+  #journal .mission-summary.with-road{padding:17px}
+  #journal .mission-summary.with-road .guide-copy{margin-bottom:10px}
+  #journal .with-road .journey-actions{gap:6px}
+  #journal .with-road .journey-actions button{font-size:13px;padding:6px 12px}
+  .road-card{padding:15px}
+  .road-dest{font-size:13px;gap:5px}
+  .road-choices{flex-wrap:wrap;gap:7px}
+  .road-choices small{margin:0;max-width:100%;width:100%}
+  #journal .road-choices button{padding:9px 11px}
+  .road-portrait{width:52px;height:58px;border-radius:16px}
+  .road-title{gap:10px}
+  .road-title h3{font-size:19px}
+}
+@media(max-width:540px){
+  #journal[data-section=journey]:has(.road-card){height:100dvh}
+  .road-title{display:grid;grid-template-columns:52px 1fr;gap:6px 11px}
+  .road-portrait{grid-row:1/3}
+  .road-fee{margin:0;gap:3px;line-height:1;font-size:12px}
+  #journal .road-fee svg{width:16px;height:16px}
+  .road-meta{font-size:10px}
+  .road-progress{margin:10px 0}
+  #journal .road-card p{font-size:13px}
+  .road-choices{margin-top:11px}
+}

@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import {attribute,diffuseColor,normalWorld,positionLocal,uniform,vec3} from 'three/tsl';
 import {textures} from './grove-textures.ts';
 import type {Terrain} from './terrain.ts';
+import type {Trail} from './galilee-grove-trails.ts';
 import type {Obstacle,Segment} from './world-layout.ts';
 import {plantVillage,type Plant} from './grove-layout.ts';
 import {smallPlant,treeMeshes,type Understory} from './grove-shapes.ts';
@@ -163,8 +164,8 @@ function layers(name:string,plants:Plant[],bands:Band[]){
   return pool;
 }
 
-export function grove(t:Terrain,streets:Segment[],obstacles:Obstacle[],low:boolean){
-  const {groups,treeSpots,treeBlocked,trunks,rockSite}=plantVillage(t,streets,obstacles,low);
+export function grove(t:Terrain,streets:Segment[],obstacles:Obstacle[],low:boolean,lanes?:readonly Trail[]){
+  const {groups,treeSpots,treeBlocked,trunks,rockSite}=plantVillage(t,streets,obstacles,low,lanes);
   const maps=materials(low),pools:THREE.Group[]=[];
   for(const kind of ['olive','wild','palm'] as const){
     const plants=groups[kind],trunk=kind==='palm'?maps.palm:maps.olive;

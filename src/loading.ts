@@ -22,7 +22,8 @@ export class LoadingScreen {
     this.profile=profile;
     document.getElementById('loading-retry')!.addEventListener('click',()=>location.reload());
     document.getElementById('loading-safe')!.addEventListener('click',()=>{
-      const url=new URL(location.href);url.searchParams.set('compat','1');url.searchParams.set('gl','1');location.assign(url);
+      const url=new URL(location.href);url.searchParams.set('compat','1');url.searchParams.set('gl','1');
+      url.searchParams.set('q','low');url.searchParams.set('region','town');location.assign(url);
     });
     this.render('Preparando sua jornada');
   }
@@ -36,11 +37,20 @@ export class LoadingScreen {
   fail(message:string){
     if(this.state==='error')return;
     this.state='error';
+    // A modal in the browser's top layer would block both recovery buttons.
+    document.querySelectorAll<HTMLDialogElement>('dialog[open]').forEach(dialog=>dialog.close());
+    if(document.pointerLockElement)document.exitPointerLock();
+    for(const id of ['photo-mode','credits','nuvem','end']){
+      const overlay=document.getElementById(id);
+      if(overlay)overlay.hidden=true;
+    }
+    document.body.classList.remove('photographing');
     document.getElementById('start')!.hidden=false;
     document.getElementById('hud')!.hidden=true;
     const go=document.getElementById('go') as HTMLButtonElement;go.disabled=true;go.textContent='Não foi possível iniciar';
     document.getElementById('loading-actions')!.hidden=false;
     this.render(message);
+    document.getElementById('loading-retry')!.focus();
   }
   diagnostics(){return {profile:this.profile,...this.assets,state:this.state,stepsCompleted:this.done.size+this.assets.completed,stepsTotal:assetTotal+6};}
   private render(text:string){

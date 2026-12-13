@@ -104,6 +104,21 @@ export class StreetSpace {
     }
     return false;
   }
+  // A trail can cross a steep hillside on a gentle contour. Test the
+  // longitudinal grade, water and the full swept body. Use the same rule
+  // when yielding to a pedestrian and when planning the initial route.
+  roadClear(a:Vec2,b:Vec2){
+    if(this.blocked(a,b))return false;
+    const d=Math.sqrt(squared(a,b)),n=Math.max(1,Math.ceil(d/8));
+    let y=this.height(a);
+    if(!(y>.22))return false;
+    for(let i=1;i<=n;i++){
+      const v=this.height(i===n?b:{x:a.x+(b.x-a.x)*i/n,z:a.z+(b.z-a.z)*i/n});
+      if(!(v>.22)||Math.abs(v-y)>.32*d/n+.025)return false;
+      y=v;
+    }
+    return true;
+  }
   // The rendering terrain interpolates two triangles per height cell, so
   // a walk should follow their actual surface instead of a bilinear sample.
   clear(a:Vec2,b:Vec2,vendor=false){

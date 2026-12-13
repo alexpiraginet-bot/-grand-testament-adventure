@@ -4,8 +4,11 @@ import type {Vec2} from './missions.ts';
 import type {Station,Service} from './market-layout.ts';
 import type {Target} from './interactions.ts';
 import type {Terrain} from './terrain.ts';
+import type {GalileeRoad} from './galilee-roads.ts';
+import type {GalileeTown} from './galilee-towns.ts';
 import type {ResidentPose} from './resident-actor.ts';
 import {ACTIVITY,type Density} from './simulation-settings.ts';
+import {GalileeCaravans} from './galilee-caravans.ts';
 import {StreetNeighbours} from './street-neighbours.ts';
 import {PEDESTRIAN_RADIUS as RADIUS,StreetSpace,squared as dist2} from './street-space.ts';
 import {planRoutines} from './street-routines.ts';
@@ -14,6 +17,7 @@ import {StreetMotion,type Other} from './street-motion.ts';
 export const RESIDENT_RADIUS=RADIUS;
 export type Occupant=Vec2&{radius:number};
 export type Resident=ResidentPose&{
+  loop?:boolean;travellingWith?:number;
   partner:number|null;purpose:'vendor'|'shopper'|'traveller'|'neighbour'|'conversation'|'shore';
   watch:Vec2|null;deck:boolean;direction:number;detour:Vec2|null;retry:number;
   id:number;model:number;palette:number;route:Vec2[];next:number;wait:number;pace:number;
@@ -21,6 +25,7 @@ export type Resident=ResidentPose&{
 };
 export type StreetPlan={
   homes:Dwelling[];market:Station[];obstacles:Obstacle[];routes:Segment[];terrain:Terrain;
+  roads?:readonly GalileeRoad[];towns?:readonly Pick<GalileeTown,'center'|'streets'>[];
   work?:readonly {approach:Vec2}[];story?:readonly Segment[];
   harbor?:{
     piers:readonly (Vec2&{length:number;half:number})[];
@@ -40,8 +45,14 @@ export function residentLabel(r:Resident,spec:Wardrobe){
   return (r.station?jobs[r.station.kind]:trades[r.occupation])[spec.female?1:0];
 }
 
+function cast(plan:StreetPlan,models:readonly Wardrobe[],bodies:StreetNeighbours){
+  const space=new StreetSpace(plan),people=planRoutines(plan,models,space,bodies);
+  const caravans=plan.roads?.length?new GalileeCaravans(plan.roads,space,bodies,models,people):undefined;
+  return {space,people,caravans};
+}
+
 export function residentPlan(plan:StreetPlan,models:readonly Wardrobe[]){
-  return planRoutines(plan,models,new StreetSpace(plan),new StreetNeighbours());
+  return cast(plan,models,new StreetNeighbours()).people;
 }
 
 export class StreetCrowd {
@@ -53,6 +64,7 @@ export class StreetCrowd {
   get limit():number{return this.budget.limit;}
   private bodies=new StreetNeighbours();
   private motion:StreetMotion;
+  readonly caravans?:GalileeCaravans;
   private models:Map<number,Wardrobe>;
   private last:Vec2={x:Infinity,z:Infinity};
   private neighbours:Resident[]=[];
@@ -62,8 +74,8 @@ export class StreetCrowd {
 
   constructor(plan:StreetPlan,models:readonly Wardrobe[],compatible:boolean,ultra=false){
     this.models=new Map(models.map(m=>[m.id,m]));
-    const space=new StreetSpace(plan);
-    this.people=planRoutines(plan,models,space,this.bodies);
+    const {space,people,caravans}=cast(plan,models,this.bodies);
+    this.people=people;this.caravans=caravans;
     this.motion=new StreetMotion(space,this.bodies,this.people,plan.harbor);
     this.tier=compatible?'light':ultra?'ultra':'high';
     this.budget=ACTIVITY[this.tier];
@@ -84,7 +96,9 @@ export class StreetCrowd {
   update(player:Vec2,dt:number,companions:readonly Other[]=[],eye?:Vec2){
     if(dist2(this.last,player)>2.8**2){
       this.last={x:player.x,z:player.z};
-      this.neighbours=this.people.filter(r=>dist2(player,r)<(this.range+14)**2);
+      this.neighbours.length=0;
+      const n=this.caravans?.first??this.people.length;
+      for(let i=0;i<n;i++)if(dist2(player,this.people[i])<(this.range+14)**2)this.neighbours.push(this.people[i]);
     }
     // Prefer the previous occupant at the edge of a full budget. Two
     // distant passers-by should not swap visible meshes every other frame.
@@ -95,10 +109,15 @@ export class StreetCrowd {
       if(d>=this.range**2)continue;
       distance[r.id]=d;ranked.push(r);
     }
+    const step=Number.isFinite(dt)?Math.max(0,Math.min(dt,.105)):0;
+    this.caravans?.update(player,this.range,step,companions);
+    if(this.caravans)for(const r of this.caravans.active){
+      const d=dist2(player,r);distance[r.id]=d;
+      if(d<this.range**2)ranked.push(r);
+    }
     ranked.sort((a,b)=>distance[a.id]*(selected[a.id]?.95:1)-distance[b.id]*(selected[b.id]?.95:1)||a.id-b.id);
     for(const r of this.near)selected[r.id]=0;
     this.near.length=0;
-    const step=Number.isFinite(dt)?Math.max(0,Math.min(dt,.105)):0;
     this.motion.frame(player,step,companions,eye);
     for(let i=0;i<Math.min(this.limit,ranked.length);i++){
       const r=ranked[i],d2=distance[r.id];
@@ -106,6 +125,9 @@ export class StreetCrowd {
       r.lod=d2<10**2&&i<12?0:d2<23**2&&i<40?1:2;
       if(step>0)this.motion.update(r,step,d2);
     }
+    // Advance the small, prewarmed ring just outside visible range too.
+    if(this.caravans&&step>0)for(const r of this.caravans.active)
+      if(!selected[r.id])this.motion.update(r,step,distance[r.id]);
   }
   occupied(x:number,z:number,radius:number){return this.bodies.blocked(x,z,radius);}
   blocks(x:number,z:number,from:Vec2){

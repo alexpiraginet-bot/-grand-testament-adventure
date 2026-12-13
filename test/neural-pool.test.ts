@@ -36,6 +36,24 @@ test('GPU staging preserves the visible input through discarded captures and nev
   assert.throws(()=>copy(new ArrayBuffer(16),displayed),/incompleta/);
 });
 
+test('direct motion uses the exact destination and is immune to staging unmap',()=>{
+  const bytes=128,source=new ArrayBuffer(bytes*2),seed=new Uint32Array(source);
+  for(let k=0;k<seed.length;k++)seed[k]=Math.imul(k,104729);
+  const memory=new ArrayBuffer(2*(bytes*2+16)),dest=new Uint16Array(memory,bytes*3+32,bytes/2);
+  const expected=new Uint16Array(source,bytes,bytes/2).slice();
+  const copy=readbackPool(bytes);
+  const old=copy(source);
+  const pair=copy(source,old.pixels,dest);
+  assert.equal(pair.vectors,dest);
+  seed.fill(0);
+  assert.deepEqual(dest,expected);
+  assert.deepEqual(old.vectors,expected);
+  assert.notEqual(pair.pixels.buffer,memory);
+  assert.notEqual(pair.pixels.buffer,old.pixels.buffer);
+  assert.throws(()=>copy(source,undefined,dest.subarray(1)),/incompatível/);
+  assert.throws(()=>copy(source,undefined,new Uint16Array(source,bytes,bytes/2)),/incompatível/);
+});
+
 test('both channels are byte-identical for a full 1080p mapping including arbitrary binary16 values',()=>{
   const bytes=1920*1080*4;
   const copy=readbackPool(bytes);

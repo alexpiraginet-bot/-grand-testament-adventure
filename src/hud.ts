@@ -1,6 +1,7 @@
 // The HUD in the DOM: mission line, counter, key prompt, subtitle, radar, progress bar, place plate, cards.
 import type {Dwelling} from './dwelling-plan.ts';
 import type {Station} from './market-layout.ts';
+import {trailPrefix,type GalileeAtlas} from './galilee-atlas.ts';
 import {drawVillage} from './cartography.ts';
 import {drawRadarMarks} from './radar.ts';
 import type { EpisodeData, Fala, State, Vec2 } from "./missions.ts";
@@ -26,6 +27,7 @@ const sealedGuidance = (touch: boolean) => touch
 /** What the HUD shows while the player explores after the episode (freeroam.ts). */
 export type RoamView = {
   kind: "return" | "line" | "free";
+  activity?: string;
   objective: string;              // the mission line's text
   dist: number | null;            // metres to the way back's end, when there is one
   line: Fala | null;              // the clause on screen
@@ -62,7 +64,9 @@ export class Hud {
   private stalls:readonly Station[]=[];
   route:readonly Vec2[]=[];
   private pin:()=>Vec2|null=()=>null;
-  setVillage(homes:readonly Dwelling[],stalls:readonly Station[],pin:()=>Vec2|null){
+  private atlas?:GalileeAtlas|null;
+  setVillage(homes:readonly Dwelling[],stalls:readonly Station[],pin:()=>Vec2|null,atlas?:GalileeAtlas|null){
+    this.atlas=atlas;
     this.homes=homes;this.stalls=stalls;this.pin=pin;
   }
 
@@ -224,13 +228,14 @@ export class Hud {
   roam(v: RoamView, s: State, pos: Vec2, heading: number, goal: Vec2 | null, followers: RadarMark[], notice: string | null, dt: number,
     touch = false, sealed: Sealed | null = null, castComplete=false) {
     this.tickPlace(dt);
-    const mk = v.kind === "free" ? "EXPLORAÇÃO LIVRE" : "EPÍLOGO";
+    const mk = v.activity??(v.kind === "free" ? "EXPLORAÇÃO LIVRE" : "EPÍLOGO");
     if ($("mk").textContent !== mk) $("mk").textContent = mk;
     const closed = sealed && v.kind === "return";
     this.setObjective(closed ? SEALED_OBJECTIVE : v.objective, !!closed);
     $("obj").classList.remove("done");
     this.lastMission = -2;                                          // update() rewrites these if it ever runs again
-    $("dist").textContent = closed ? sealed.ref : v.dist !== null ? `${Math.round(v.dist)} m` : "";
+    $("dist").textContent = closed ? sealed.ref : v.dist===null ? "" : v.dist>=1000 ?
+      (Math.round(v.dist/100)/10).toFixed(1).replace('.',',')+' km' : `${Math.round(v.dist)} m`;
     this.drawCounter(s.filled);                                     // built here too: exploring may start without a mission
     if (v.kind !== this.roamKind) { this.roamKind = v.kind; this.narrativeLeft = 7; }
     this.narrativeLeft = Math.max(0, this.narrativeLeft - dt);
@@ -334,9 +339,12 @@ export class Hud {
     const sw = (2 * this.radiusM) * k;
     const sx = (pos.x + meta.size / 2) * k - sw / 2, sy = (pos.z + meta.size / 2) * k - sw / 2;
     ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(this.map, sx, sy, sw, sw, 0, 0, S, S);
     const toR = (p: Vec2) => ({ x: c + (p.x - pos.x) * ppm, y: c + (p.z - pos.z) * ppm });
 
+    if(this.atlas&&Math.max(Math.abs(pos.x),Math.abs(pos.z))+this.radiusM>=meta.size/2)
+      this.atlas.relief(ctx,toR,ppm,S,S);
+    else ctx.drawImage(this.map,sx,sy,sw,sw,0,0,S,S);
+    this.atlas?.paths(ctx,toR,ppm,S,S);
     drawVillage(ctx,toR,ppm,S,S,this.homes,this.stalls);
     const mark=this.pin();
     if(mark){goal=mark;routes=[];}
@@ -345,7 +353,7 @@ export class Hud {
       ...meta.places.map(p=>({...toR(p),name:p.nome,source:true})),
       ...this.foundOnRadar.map(p=>({...toR(p),name:p.nome,source:false})),
     ];
-    drawRadarMarks(ctx,places,followers.map(f=>toR(f.pos)),path.map(toR),goal?toR(goal):null,!!mark,
+    drawRadarMarks(ctx,places,followers.map(f=>toR(f.pos)),trailPrefix(path,pos,this.radiusM*1.5).map(toR),goal?toR(goal):null,!!mark,
       this.reducedMotion?0:(Math.sin(t*4)+1)/2);
     // the player's arrow
     ctx.translate(c, c); ctx.rotate(heading);

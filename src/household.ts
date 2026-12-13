@@ -84,10 +84,13 @@ export class Household {
   bind(saveId:string,slot:SaveSlot|null){
     this.reset();
     this.slot=slot;this.saveId=saveId;
-    this.key='gta.village.r16.'+saveId;
+    const regional=!!this.physics.terrain.region;
+    this.key=(regional?'gta.village.r17.':'gta.village.r16.')+saveId;
     this.writable=this.local=!!slot;
     try{
-      const raw=slot?.getItem(this.key);
+      // Import an earlier village once. The original save stays available
+      // if the player selects the smaller map on a lower-end device.
+      const raw=slot?.getItem(this.key)??(regional?slot?.getItem('gta.village.r16.'+saveId):null);
       if(raw!=null){
         const data=decode(raw,this.physics);
         if(data){
@@ -110,7 +113,7 @@ export class Household {
     this.notice=text;this.noticeLeft=seconds;
   }
   setPeriod(value:SunPeriod){
-    this.period=value;this.say(PERIOD_LABEL[value]+' em Cafarnaum');this.persist();
+    this.period=value;this.say(PERIOD_LABEL[value]+(this.physics.terrain.region?' na Galileia':' em Cafarnaum'));this.persist();
   }
   tick(dt:number,p:Vec2){
     if(dt<=0)return;
@@ -198,7 +201,7 @@ export class Household {
         this.period=nextPeriod(this.period);
         const meal=bag.bread>0;
         if(meal)bag.bread--;
-        this.say((meal?'Refeição e descanso. ':'Depois do descanso. ')+PERIOD_LABEL[this.period]+' em Cafarnaum.');
+        this.say((meal?'Refeição e descanso. ':'Depois do descanso. ')+PERIOD_LABEL[this.period]+'.');
         break;
       }
       default:return false;

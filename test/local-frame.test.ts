@@ -128,10 +128,42 @@ test('early copying never overwrites the current slot or replays a discarded inp
   assert.equal((await prefetched).offset,0);
 });
 
+test('the second mapping can accept the next motion directly without overwriting the current pair',async()=>{
+  const {send,buffer,commands,message}=fake(64);
+  assert.equal(send.nextMotion(),undefined);
+  const first=send(true,true,pixels,flow);
+  await Promise.resolve();
+  const target=send.nextMotion()!;
+  assert.equal(target.byteOffset,56);
+  assert.equal(target.buffer,buffer);
+  const future=flow.slice().reverse();
+  target.set(future);
+  const ticket=send.preload(pixels,target);
+  assert.ok(ticket);
+  assert.deepEqual(new Uint16Array(buffer,24,4),flow);
+  assert.deepEqual(new Uint16Array(buffer,56,4),future);
+  message('nr:done:1');
+  assert.equal((await first).offset,0);
+  const second=send(false,false,pixels,target,ticket);
+  assert.equal(commands.at(-1),'nr:2p');
+  assert.equal(send.nextMotion()!.byteOffset,24);
+  message('nr:done:2');
+  assert.equal((await second).offset,32);
+  // A caller must never accidentally reuse the previous frame's motion.
+  await assert.rejects(send(false,false,pixels,target),/outro quadro/);
+  const replacement=send.nextMotion()!;
+  replacement.set(flow);
+  const request=send(false,false,pixels,replacement);
+  message('nr:done:3');
+  assert.equal((await request).offset,0);
+  assert.deepEqual(new Uint16Array(buffer,24,4),flow);
+});
+
 test('legacy single-slot hosts never receive a preload',async()=>{
   const {send,buffer,commands,message}=fake();
   const pending=send(true,true,pixels,flow);
   await Promise.resolve();
+  assert.equal(send.nextMotion(),undefined);
   assert.equal(send.preload(pixels.slice().reverse(),flow),undefined);
   assert.deepEqual(commands,['nr:open','nr:3']);
   assert.deepEqual(new Uint8ClampedArray(buffer,16,8),pixels);
