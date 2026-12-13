@@ -1,5 +1,5 @@
 import {PERIOD_LABEL,type Household} from './household.ts';
-import {defaults,storePreferences,type Preferences} from './preferences.ts';
+import {defaults,storePreferences,WINDOWS_HEIGHT,type Preferences} from './preferences.ts';
 import type {localDisplay} from './neural-display.ts';
 import type {VillageTasks} from './oficios.ts';
 import {ACTIVITY,activityKeys,activityProfile} from './simulation-settings.ts';
@@ -10,7 +10,7 @@ import './journal.css';
 export type Section='journey'|'bag'|'tasks'|'controls'|'settings';
 type Hooks={
   prefs:Preferences;tasks:VillageTasks;home:Household;touch:boolean;quality:string;fx:string;backend:string;desktop:boolean;
-  neural:ReturnType<typeof localDisplay>|null;fullScreen:(()=>void)|null;
+  variableResolution:boolean;neural:ReturnType<typeof localDisplay>|null;fullScreen:(()=>void)|null;
   village:()=>{total:number;near:number;limit:number;range:number;houses:number;pieces:number;tables:number};
   playing:()=>boolean;free:()=>boolean;discoveries:()=>[number,number];paused:(on:boolean)=>void;
   screen:()=>string;save:()=>void;photo:()=>void;apply:()=>void;canOpen:()=>boolean;
@@ -126,9 +126,11 @@ function settings(h:Hooks){
     rendererCard(h)+'<div class="settings-group">'+
     select('Qualidade','quality',h.desktop&&p.quality==='auto'?'ultra':p.quality,[...(h.desktop?[]:[['auto','Automática']]),['low','Leve'],['high','Alta'],['ultra','Ultra']],'Sombras, reflexos e detalhe dos personagens')+
     (h.desktop?simulation(h):'')+
-    select('Resolução','scale',h.desktop?'100':p.scale,[['auto','Automática'],...['75','100','125','150','200'].map(v=>[v,v+'%'])],h.desktop?'Fixa para o módulo local':'Escala da imagem, limitada pelo dispositivo',h.desktop)+
+    (h.variableResolution?select('Resolução 3D','windowHeight',p.windowHeight,
+      WINDOWS_HEIGHT.map(v=>[v,Number(v)*16/9+' × '+v]),'Imagem nativa e neural. Em 1080p, o jogo fica mais fluido.'):
+    select('Resolução','scale',h.desktop?'100':p.scale,[['auto','Automática'],...['75','100','125','150','200'].map(v=>[v,v+'%'])],h.desktop?'Fixa para o módulo local':'Escala da imagem, limitada pelo dispositivo',h.desktop))+
     select('Pós-processamento','fx',h.desktop?'master':p.fx,[['off','Desativado'],['alto','Alto'],['master','Cinema']],h.desktop?'Cinema com vetores de movimento':'Oclusão e brilho. Cinema inclui filtro temporal.',h.desktop)+
-    '<div class="graphics-reload" hidden><span>Para mudar a qualidade ou os efeitos, reabra o jogo.</span>'+button('reload','next','Salvar e reabrir')+'</div>'+
+    '<div class="graphics-reload" hidden><span>Reabra o jogo para aplicar as mudanças gráficas.</span>'+button('reload','next','Salvar e reabrir')+'</div>'+
     slider('Sensibilidade da câmera','sensitivity',p.sensitivity,35,200)+slider('Tamanho das legendas','subtitles',p.subtitles,85,150)+
     check(sound.disabled?'Som indisponível':'Som do jogo','sound',sound.ariaPressed==='true',sound.disabled)+
     check('Câmera acompanha a caminhada','autoCamera',p.autoCamera)+check('Enquadramentos de conversa','shake',p.shake)+
@@ -138,7 +140,7 @@ function settings(h:Hooks){
 
 export function setupJournal(h:Hooks){
   const journal=$('journal') as HTMLDialogElement;
-  const initial={quality:h.prefs.quality,fx:h.prefs.fx};
+  const initial={quality:h.prefs.quality,fx:h.prefs.fx,windowHeight:h.prefs.windowHeight};
   let page:Section='journey';
   function close(){
     if(!journal.open)return;
@@ -165,7 +167,8 @@ export function setupJournal(h:Hooks){
     $('render-view').textContent=h.backend+'  ·  '+h.screen();
     renderStatus(h);
     const quality=(v:string)=>h.desktop&&v==='auto'?'ultra':v;
-    const pending=quality(h.prefs.quality)!==quality(initial.quality)||(!h.desktop&&h.prefs.fx!==initial.fx);
+    const pending=quality(h.prefs.quality)!==quality(initial.quality)||(!h.desktop&&h.prefs.fx!==initial.fx)||
+      (h.variableResolution&&h.prefs.windowHeight!==initial.windowHeight);
     journal.querySelector<HTMLElement>('.graphics-reload')!.hidden=!pending;
   }
   function open(key:Section){

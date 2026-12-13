@@ -1,6 +1,10 @@
 export type LocalFrame={width:number;height:number;endpoint:string};
 // A fragment on the public site cannot activate either private renderer.
-export function parseDesktopFrame(host:string,hash:string,inApp=false):LocalFrame|null{
+export function parseDesktopFrame(host:string,hash:string,inApp=false,resolution:unknown='1080'):LocalFrame|null{
+  if(inApp&&host==='cafarnaum.example'&&hash==='#nr=auto.shared'){
+    const height=resolution==='1440'?1440:resolution==='720'?720:1080;
+    return {width:height*16/9,height,endpoint:'shared'};
+  }
   if(inApp&&host==='cafarnaum.example'&&hash==='#nr=1080.shared')return {width:1920,height:1080,endpoint:'shared'};
   if(host!=='127.0.0.1')return null;
   const m=/^#nr=(720|1080|1440)\.([0-9a-f]{48})$/.exec(hash);

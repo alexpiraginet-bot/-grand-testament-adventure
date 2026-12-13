@@ -138,3 +138,44 @@ test('legacy single-slot hosts never receive a preload',async()=>{
   message('nr:done:40');
   await pending;
 });
+
+test('only the new installed window can negotiate an explicit render size',()=>{
+  const tag='#nr=auto.shared';
+  assert.equal(parseDesktopFrame('cafarnaum.example',tag,false,'1440'),null);
+  assert.equal(parseDesktopFrame('127.0.0.1',tag,true,'720'),null);
+  assert.equal(parseDesktopFrame('example.org',tag,true,'1080'),null);
+  for(const [height,width] of [[720,1280],[1080,1920],[1440,2560]]){
+    const native=parseDesktopFrame('cafarnaum.example',tag,true,String(height));
+    assert.deepEqual(native,{width,height,endpoint:'shared'});
+  }
+  const expected={width:1920,height:1080,endpoint:'shared'};
+  assert.deepEqual(parseDesktopFrame('cafarnaum.example','#nr=1080.shared',true,'1440'),expected);
+  for(const value of [null,undefined,Number.NaN,1,2160,'1440p','0','--1440',{},'720 ']){
+    assert.deepEqual(parseDesktopFrame('cafarnaum.example',tag,true,value),expected);
+  }
+});
+
+test('mapped image size is negotiated with a fixed command from an allowlist',async()=>{
+  for(const height of [720,1080,1440]){
+    const b=new ArrayBuffer(16+height*widthBytes()*2);
+    function widthBytes(){return height*16/9*4;}
+    const commands:string[]=[];
+    const events=new Map<string,(e:unknown)=>void>();
+    const transport=directFrames({
+      addEventListener(name:string,fn:(e:unknown)=>void){events.set(name,fn);},
+      postMessage(cmd:string){
+        commands.push(cmd);
+        if(cmd.startsWith('nr:open'))events.get('sharedbufferreceived')!({getBuffer:()=>b});
+        if(cmd==='nr:3')events.get('message')!({data:'nr:done:34'});
+      }
+    } as unknown as TestBridge,{width:height*16/9,height,endpoint:'shared'});
+    const bytes=height*widthBytes();
+    const rgba=new Uint8ClampedArray(bytes),vec=new Uint16Array(bytes/2);
+    rgba[bytes-1]=144;vec[bytes/2-1]=701;
+    const frame=await transport(true,true,rgba,vec);
+    assert.deepEqual(commands,[height===1080?'nr:open':'nr:open:'+height,'nr:3']);
+    assert.equal(frame.pipeMs,34);
+    assert.equal(new Uint8Array(b)[16+bytes-1],144);
+    assert.equal(new DataView(b).getUint16(b.byteLength-2,true),701);
+  }
+});

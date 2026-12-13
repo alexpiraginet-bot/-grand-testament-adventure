@@ -147,7 +147,7 @@ async function main() {
   const hash = location.hash.slice(1);
   const prefs=readPreferences();
   const nativeHost=installedHost(window);
-  const desktop=parseDesktopFrame(location.hostname,location.hash,!!nativeHost);
+  const desktop=parseDesktopFrame(location.hostname,location.hash,!!nativeHost,prefs.windowHeight);
   const quality = params.get("q") ?? (desktop&&prefs.quality==="auto"?"ultra":null) ?? (hash === "baixa" || startupProfile.compat ? "low" : prefs.quality==="auto"?"high":prefs.quality);
   const q = quality === "low" ? 0.55 : 1;
   // ?fx=alto|master: post-processing under measurement (postfx.ts); without it the game renders exactly as before
@@ -864,6 +864,7 @@ async function main() {
   };
   const journal=setupJournal({prefs,tasks,home:household,touch:input.touch,quality,fx:fxLevel,backend,desktop:!!desktop,neural,
     fullScreen:nativeHost?()=>nativeHost.postMessage('ui:fullscreen'):null,
+    variableResolution:!!nativeHost&&desktop?.endpoint==='shared'&&location.hash==='#nr=auto.shared',
     village:()=>({total:residents.crowd?.people.length??0,near:residents.crowd?.near.length??0,
       limit:residents.crowd?.limit??0,range:residents.crowd?.range??0,houses:town.homes.length,
       pieces:work.pieces,tables:work.tables.length}),

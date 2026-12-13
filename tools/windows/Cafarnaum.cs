@@ -85,7 +85,8 @@ namespace Cafarnaum
                 FormBorderStyle = FormBorderStyle.None;
                 ShowInTaskbar = false;
                 StartPosition = FormStartPosition.Manual;
-                Size = new Size(LocalFrames.Width, LocalFrames.Height);
+                // Keep a constant 16:9 viewport for comparable interface captures.
+                Size = new Size(1920, 1080);
                 Location = new Point(SystemInformation.VirtualScreen.Left - Width - 100, 0);
             }
             else
@@ -182,7 +183,7 @@ namespace Cafarnaum
                         "addEventListener('keydown',e=>{if(e.key==='F11'&&!e.repeat&&!e.altKey&&!e.ctrlKey){" +
                         "e.preventDefault();chrome.webview.postMessage('ui:fullscreen')}},true);");
                 }
-                if (!closing) web.Navigate(Page + (probe ? "?debug&probe" : "") + "#nr=1080.shared");
+                if (!closing) web.Navigate(Page + (probe ? "?debug&probe" : "") + "#nr=auto.shared");
             }
             catch (Exception ex) { Fail(ex.ToString()); }
         }
@@ -303,15 +304,17 @@ namespace Cafarnaum
             LocalFrames active = frames;
             try
             {
-                if (command == "nr:open" && active == null)
+                if (active == null && (command == "nr:open" || command == "nr:open:720" || command == "nr:open:1440"))
                 {
+                    // No free-form process arguments or dimensions from the renderer.
+                    int height = command == "nr:open:1440" ? 1440 : command == "nr:open:720" ? 720 : 1080;
+                    active = frames = new LocalFrames(Path.Combine(Root, "Neural"), probe ? (Action<string>)WriteLog : null, height);
                     nextOffset = 0;
-                    ulong bytes = (ulong)LocalFrames.Capacity * (prefetch ? 2UL : 1UL);
+                    ulong bytes = (ulong)active.Capacity * (prefetch ? 2UL : 1UL);
                     mapping = web.Environment.CreateSharedBuffer(bytes);
                     memory = mapping.Buffer;
                     if (memory == IntPtr.Zero || mapping.Size != bytes)
                         throw new InvalidDataException("Memória da janela incompatível.");
-                    active = frames = new LocalFrames(Path.Combine(Root, "Neural"), probe ? (Action<string>)WriteLog : null);
                     web.PostSharedBufferToScript(mapping, CoreWebView2SharedBufferAccess.ReadWrite, null);
                     if (probe) WriteLog("Buffer " + mapping.Size);
                 }
@@ -324,9 +327,9 @@ namespace Cafarnaum
                 else if (active != null && (command == "nr:2" || command == "nr:3" ||
                     (prefetch && (command == "nr:2p" || command == "nr:3p"))))
                 {
-                    byte[] evidence = probe && pair != null ? new byte[LocalFrames.Channel] : null;
+                    byte[] evidence = probe && pair != null ? new byte[active.Channel] : null;
                     IntPtr slot = IntPtr.Add(memory, nextOffset);
-                    if (prefetch) nextOffset = LocalFrames.Capacity - nextOffset;
+                    if (prefetch) nextOffset = active.Capacity - nextOffset;
                     double ms = await active.RenderAsync(slot, command[3] == '3' ? (byte)3 : (byte)2,
                         evidence, command.Length == 5);
                     if (closing || active != frames) return;
@@ -349,7 +352,7 @@ namespace Cafarnaum
             string prefix = Path.Combine(Checks, pair);
             File.WriteAllBytes(prefix + "-A.rgba", source);
             using (var target = File.Create(prefix + "-B.rgba"))
-                target.Write(reply, 16, LocalFrames.Channel);
+                target.Write(reply, 16, source.Length);
             using (var header = File.Create(prefix + "-header.bin")) header.Write(reply, 0, 16);
             WriteLog(String.Format(CultureInfo.InvariantCulture,
                 "PAIR {0} magic=0x{1:x8} index={2} status={3} serviceUs={4}", pair,

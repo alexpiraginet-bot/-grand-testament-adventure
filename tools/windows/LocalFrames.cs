@@ -12,15 +12,14 @@ namespace Cafarnaum
 {
     internal sealed class LocalFrames : IDisposable
     {
-        internal const int Width = 1920, Height = 1080;
-        internal const int Channel = Width * Height * 4;
-        internal const int Capacity = 16 + 2 * Channel;
+        private readonly int Width, Height;
+        internal readonly int Channel, Capacity;
         private const string WorkerDigest = "a18116a1115aaf902ae5f2bf2449b4d427f9e52bd6c1db0759acd38da993003b";
         private const string PackageDigest = "6f0590d81677484f4ecdfaa5c44fc2a0e1a3835d33eefc59d656e6c3bcf35f6a";
         private readonly string root;
         private readonly Action<string> log;
         private readonly object lifetime = new object();
-        private byte[] packet = new byte[Capacity];
+        private byte[] packet;
         private byte[] staged;
         private IntPtr stagedSlot;
         private Process child;
@@ -29,8 +28,15 @@ namespace Cafarnaum
         private uint sequence;
         private bool busy;
 
-        internal LocalFrames(string directory, Action<string> diagnostic)
+        internal LocalFrames(string directory, Action<string> diagnostic, int height)
         {
+            if (height != 720 && height != 1080 && height != 1440)
+                throw new ArgumentOutOfRangeException("height");
+            Height = height;
+            Width = Height * 16 / 9;
+            Channel = Width * Height * 4;
+            Capacity = 16 + 2 * Channel;
+            packet = new byte[Capacity];
             root = directory;
             log = diagnostic;
         }
@@ -69,7 +75,7 @@ namespace Cafarnaum
                 lock (lifetime)
                 {
                     if (closed) throw new ObjectDisposedException("LocalFrames");
-                    child = Process.Start(new ProcessStartInfo(exe, "--1080") {
+                    child = Process.Start(new ProcessStartInfo(exe, Height == 1440 ? "--1440" : Height == 1080 ? "--1080" : "") {
                         WorkingDirectory = root, CreateNoWindow = true, UseShellExecute = false,
                         RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true
                     });

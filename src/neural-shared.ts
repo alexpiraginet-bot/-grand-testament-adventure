@@ -54,7 +54,7 @@ export function directFrames(view:Bridge,format:LocalFrame){
       const timer=setTimeout(()=>reject(Error('A janela não compartilhou a memória.')),8000);
       accept=buffer=>{clearTimeout(timer);resolve(buffer);};
       problem=error=>{clearTimeout(timer);reject(error);};
-      view.postMessage('nr:open');
+      view.postMessage(format.height===1440?'nr:open:1440':format.height===720?'nr:open:720':'nr:open');
     });
     return init;
   }
