@@ -1,0 +1,402 @@
+[
+  {
+    "id": 0,
+    "female": false,
+    "senior": false,
+    "cut": "band",
+    "model": {
+      "url": "residents-r16/resident-0-917a792156a9.mesh",
+      "sha256": "917a792156a906324fbe8331e6efb25486b753f8c0b0f4cdeee1e5e7a5340834",
+      "bytes": 191968,
+      "decodedBytes": 307722
+    },
+    "textures": {
+      "mobile": {
+        "url": "residents-r16/fabric-0-512-58bce42f84d1.webp",
+        "sha256": "58bce42f84d1776d5a46217e819714a8905a9c0cc9bfbe247d5e09eec43eebe6",
+        "bytes": 42324,
+        "size": 512
+      },
+      "desktop": {
+        "url": "residents-r16/fabric-0-1024-cebb2e39b89f.webp",
+        "sha256": "cebb2e39b89f6c25352fbcc3d5b109afd8a8580bd7d197916ff8e70cbed1a935",
+        "bytes": 204630,
+        "size": 1024
+      }
+    },
+    "levels": [
+      {
+        "vertices": 8017,
+        "triangles": 13200
+      },
+      {
+        "vertices": 2346,
+        "triangles": 3450
+      },
+      {
+        "vertices": 835,
+        "triangles": 1039
+      }
+    ]
+  },
+  {
+    "id": 1,
+    "female": true,
+    "senior": false,
+    "cut": "veil",
+    "model": {
+      "url": "residents-r16/resident-1-1ac1f4c60e3a.mesh",
+      "sha256": "1ac1f4c60e3a272415e3ba60860a713eeb1d99a18d13a21ef8614f9ade857c3d",
+      "bytes": 190713,
+      "decodedBytes": 308934
+    },
+    "textures": {
+      "mobile": {
+        "url": "residents-r16/fabric-1-512-b0610d2a192e.webp",
+        "sha256": "b0610d2a192eb22b348b100cca55e6050f0b2b7b2a0479891abd8e5a7d6dc3da",
+        "bytes": 41060,
+        "size": 512
+      },
+      "desktop": {
+        "url": "residents-r16/fabric-1-1024-b6155ea480a5.webp",
+        "sha256": "b6155ea480a58a97266f458f06f28e04c4f540705dbf666ac6d683eb50f18069",
+        "bytes": 207754,
+        "size": 1024
+      }
+    },
+    "levels": [
+      {
+        "vertices": 8061,
+        "triangles": 13200
+      },
+      {
+        "vertices": 2368,
+        "triangles": 3450
+      },
+      {
+        "vertices": 837,
+        "triangles": 1037
+      }
+    ]
+  },
+  {
+    "id": 2,
+    "female": false,
+    "senior": true,
+    "cut": "wrap",
+    "model": {
+      "url": "residents-r16/resident-2-f47c1e18900d.mesh",
+      "sha256": "f47c1e18900d1faa1e3309a2345ec8f68fa50fb76cc6076d950167eb9ce7340c",
+      "bytes": 193162,
+      "decodedBytes": 309450
+    },
+    "textures": {
+      "mobile": {
+        "url": "residents-r16/fabric-2-512-558f768d53bd.webp",
+        "sha256": "558f768d53bdc9958c6142d004ae6def6fda1d02092d36465350f7a8e3eec0f8",
+        "bytes": 52326,
+        "size": 512
+      },
+      "desktop": {
+        "url": "residents-r16/fabric-2-1024-e4481c1ec3b9.webp",
+        "sha256": "e4481c1ec3b91778866a915d354397bf80751ce9c65fb24d22a27997d9c123ce",
+        "bytes": 245046,
+        "size": 1024
+      }
+    },
+    "levels": [
+      {
+        "vertices": 8064,
+        "triangles": 13200
+      },
+      {
+        "vertices": 2384,
+        "triangles": 3449
+      },
+      {
+        "vertices": 846,
+        "triangles": 1040
+      }
+    ]
+  },
+  {
+    "id": 3,
+    "female": true,
+    "senior": true,
+    "cut": "veil",
+    "model": {
+      "url": "residents-r16/resident-3-54088d76e6b3.mesh",
+      "sha256": "54088d76e6b3851541a8d6fd70209cd4b8e2167813c718a6dd028589262573d1",
+      "bytes": 190278,
+      "decodedBytes": 308826
+    },
+    "textures": {
+      "mobile": {
+        "url": "residents-r16/fabric-3-512-86d128b47ff3.webp",
+        "sha256": "86d128b47ff385815656e6197a10ddf7a0e0524f0f500073fce08f1490262044",
+        "bytes": 47180,
+        "size": 512
+      },
+      "desktop": {
+        "url": "residents-r16/fabric-3-1024-c53917c446e4.webp",
+        "sha256": "c53917c446e467e19db7d86cb9ad2c166d69b4dc6fb7dec1af9aa6762df57715",
+        "bytes": 229066,
+        "size": 1024
+      }
+    },
+    "levels": [
+      {
+        "vertices": 8079,
+        "triangles": 13199
+      },
+      {
+        "vertices": 2355,
+        "triangles": 3449
+      },
+      {
+        "vertices": 826,
+        "triangles": 1039
+      }
+    ]
+  },
+  {
+    "id": 4,
+    "female": false,
+    "senior": false,
+    "cut": "short",
+    "model": {
+      "url": "residents-r16/resident-4-a0d1b63b3c81.mesh",
+      "sha256": "a0d1b63b3c8124aeb71696d7b88da4476a8143c3b911da5ef17d9974f3730365",
+      "bytes": 189514,
+      "decodedBytes": 306324
+    },
+    "textures": {
+      "mobile": {
+        "url": "residents-r16/fabric-4-512-0426b65097ff.webp",
+        "sha256": "0426b65097ffd66c332f0f5355ea7a804a52d685ee841b68c7e7ef84eacfbaf1",
+        "bytes": 41034,
+        "size": 512
+      },
+      "desktop": {
+        "url": "residents-r16/fabric-4-1024-dee3054268b6.webp",
+        "sha256": "dee3054268b66d1f12832fb17654d69747fdd63c7dfe7ad9078b63f11c1856f0",
+        "bytes": 199412,
+        "size": 1024
+      }
+    },
+    "levels": [
+      {
+        "vertices": 7976,
+        "triangles": 13200
+      },
+      {
+        "vertices": 2328,
+        "triangles": 3449
+      },
+      {
+        "vertices": 817,
+        "triangles": 1038
+      }
+    ]
+  },
+  {
+    "id": 5,
+    "female": true,
+    "senior": false,
+    "cut": "shawl",
+    "model": {
+      "url": "residents-r16/resident-5-83dd9848661d.mesh",
+      "sha256": "83dd9848661d20414048d01fde1e53aa4945fe8a4ed3b7b5be20efd99d2be5a2",
+      "bytes": 190934,
+      "decodedBytes": 308910
+    },
+    "textures": {
+      "mobile": {
+        "url": "residents-r16/fabric-5-512-006239128fed.webp",
+        "sha256": "006239128fedafe0eaa471c4fbf4db356e7dc92b3a8ba2703391398479edae64",
+        "bytes": 43594,
+        "size": 512
+      },
+      "desktop": {
+        "url": "residents-r16/fabric-5-1024-1821ee522fa0.webp",
+        "sha256": "1821ee522fa04da4a19e109d82fa29322f5e1e4d9a5c1261394a0eb6c2c9e1d5",
+        "bytes": 213524,
+        "size": 1024
+      }
+    },
+    "levels": [
+      {
+        "vertices": 8067,
+        "triangles": 13199
+      },
+      {
+        "vertices": 2363,
+        "triangles": 3449
+      },
+      {
+        "vertices": 836,
+        "triangles": 1035
+      }
+    ]
+  },
+  {
+    "id": 6,
+    "female": false,
+    "senior": false,
+    "cut": "hood",
+    "model": {
+      "url": "residents-r16/resident-6-d83186db525a.mesh",
+      "sha256": "d83186db525a34c2581a38c60d4d5083feb30daf9a7662d10520eca8dc0c6353",
+      "bytes": 192597,
+      "decodedBytes": 308688
+    },
+    "textures": {
+      "mobile": {
+        "url": "residents-r16/fabric-0-512-58bce42f84d1.webp",
+        "sha256": "58bce42f84d1776d5a46217e819714a8905a9c0cc9bfbe247d5e09eec43eebe6",
+        "bytes": 42324,
+        "size": 512
+      },
+      "desktop": {
+        "url": "residents-r16/fabric-0-1024-cebb2e39b89f.webp",
+        "sha256": "cebb2e39b89f6c25352fbcc3d5b109afd8a8580bd7d197916ff8e70cbed1a935",
+        "bytes": 204630,
+        "size": 1024
+      }
+    },
+    "levels": [
+      {
+        "vertices": 8071,
+        "triangles": 13199
+      },
+      {
+        "vertices": 2358,
+        "triangles": 3449
+      },
+      {
+        "vertices": 826,
+        "triangles": 1031
+      }
+    ]
+  },
+  {
+    "id": 7,
+    "female": false,
+    "senior": false,
+    "cut": "wrap",
+    "model": {
+      "url": "residents-r16/resident-7-becce6cdd34c.mesh",
+      "sha256": "becce6cdd34c55cde03a9881c4c112bb26a20ea95c221a62cc5efb7fd3191638",
+      "bytes": 191426,
+      "decodedBytes": 309570
+    },
+    "textures": {
+      "mobile": {
+        "url": "residents-r16/fabric-4-512-0426b65097ff.webp",
+        "sha256": "0426b65097ffd66c332f0f5355ea7a804a52d685ee841b68c7e7ef84eacfbaf1",
+        "bytes": 41034,
+        "size": 512
+      },
+      "desktop": {
+        "url": "residents-r16/fabric-4-1024-dee3054268b6.webp",
+        "sha256": "dee3054268b66d1f12832fb17654d69747fdd63c7dfe7ad9078b63f11c1856f0",
+        "bytes": 199412,
+        "size": 1024
+      }
+    },
+    "levels": [
+      {
+        "vertices": 8081,
+        "triangles": 13200
+      },
+      {
+        "vertices": 2373,
+        "triangles": 3450
+      },
+      {
+        "vertices": 847,
+        "triangles": 1038
+      }
+    ]
+  },
+  {
+    "id": 8,
+    "female": true,
+    "senior": false,
+    "cut": "band",
+    "model": {
+      "url": "residents-r16/resident-8-0f8e6a701122.mesh",
+      "sha256": "0f8e6a701122b7a6c7d81c27189982712f8b39ebd7450c31e90e453a4e9685e5",
+      "bytes": 189005,
+      "decodedBytes": 307110
+    },
+    "textures": {
+      "mobile": {
+        "url": "residents-r16/fabric-1-512-b0610d2a192e.webp",
+        "sha256": "b0610d2a192eb22b348b100cca55e6050f0b2b7b2a0479891abd8e5a7d6dc3da",
+        "bytes": 41060,
+        "size": 512
+      },
+      "desktop": {
+        "url": "residents-r16/fabric-1-1024-b6155ea480a5.webp",
+        "sha256": "b6155ea480a58a97266f458f06f28e04c4f540705dbf666ac6d683eb50f18069",
+        "bytes": 207754,
+        "size": 1024
+      }
+    },
+    "levels": [
+      {
+        "vertices": 8000,
+        "triangles": 13199
+      },
+      {
+        "vertices": 2344,
+        "triangles": 3450
+      },
+      {
+        "vertices": 823,
+        "triangles": 1031
+      }
+    ]
+  },
+  {
+    "id": 9,
+    "female": false,
+    "senior": true,
+    "cut": "band",
+    "model": {
+      "url": "residents-r16/resident-9-bb8eb2757938.mesh",
+      "sha256": "bb8eb2757938eb993e446d3352a3d8418a91e5e4221c0e44e43146c7b25daafc",
+      "bytes": 191140,
+      "decodedBytes": 307812
+    },
+    "textures": {
+      "mobile": {
+        "url": "residents-r16/fabric-2-512-558f768d53bd.webp",
+        "sha256": "558f768d53bdc9958c6142d004ae6def6fda1d02092d36465350f7a8e3eec0f8",
+        "bytes": 52326,
+        "size": 512
+      },
+      "desktop": {
+        "url": "residents-r16/fabric-2-1024-e4481c1ec3b9.webp",
+        "sha256": "e4481c1ec3b91778866a915d354397bf80751ce9c65fb24d22a27997d9c123ce",
+        "bytes": 245046,
+        "size": 1024
+      }
+    },
+    "levels": [
+      {
+        "vertices": 8018,
+        "triangles": 13200
+      },
+      {
+        "vertices": 2352,
+        "triangles": 3450
+      },
+      {
+        "vertices": 834,
+        "triangles": 1036
+      }
+    ]
+  }
+]
