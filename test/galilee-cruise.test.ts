@@ -1,13 +1,25 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import type {Vec2} from '../src/missions.ts';
-import {RoadCruise,type CruiseMove} from '../src/galilee-cruise.ts';
+import {RoadCruise,walkingRestriction,type CruiseMove} from '../src/galilee-cruise.ts';
 import {galileeRoads,shortestRoadPath} from '../src/galilee-roads.ts';
 import {GALILEE_SITES} from '../src/galilee-sites.ts';
 import {Terrain,decodeHeights} from '../src/terrain.ts';
 import {VillagePhysics} from '../src/village-physics.ts';
 import {GALILEE,GalileeField} from '../src/galilee-field.ts';
 import {readFileSync} from 'node:fs';
+
+test('an outstanding jar explains why the guided route is unavailable until handoff',()=>{
+  const free={visiting:true,aboard:false,carrying:false,delivery:false,talking:false,leading:false};
+  const message=(patch:Partial<typeof free>)=>walkingRestriction({...free,...patch});
+  assert.equal(message({carrying:true,delivery:true}),'Entregue o jarro para seguir');
+  assert.match(message({carrying:true})!,/objeto/);
+  assert.match(message({aboard:true})!,/Desembarque/);
+  assert.match(message({talking:true})!,/conversa/);
+  assert.match(message({leading:true})!,/animal/);
+  assert.match(message({visiting:false})!,/exploração livre/);
+  assert.equal(message({}),null);
+});
 
 const start={x:0,z:0},end={x:4,z:0};
 const free:CruiseMove=(p,x,z)=>({x:p.x+x,z:p.z+z});

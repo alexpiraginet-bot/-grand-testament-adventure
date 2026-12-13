@@ -27,7 +27,7 @@ import {galileeAtlas,regionMeasures,trailPrefix} from './galilee-atlas.ts';
 import {GalileeJourney} from './galilee-journey.ts';
 import {VisitCheckpoint} from './visit-checkpoint.ts';
 import {GALILEE_SITES} from './galilee-sites.ts';
-import {RoadCruise} from './galilee-cruise.ts';
+import {RoadCruise,walkingRestriction} from './galilee-cruise.ts';
 import {BOAT_SPOT} from './harbor-ride.ts';
 import {connectCoreRoads} from './galilee-roads-core.ts';
 import {galileeGrove} from './galilee-grove.ts';
@@ -567,17 +567,21 @@ async function main() {
   let portMark:Vec2|null=null;
   const atlas=galileeAtlas(terrain,network,lanes);
   let walkingTo:Vec2|null=null;
+  const walkBlock=()=>walkingRestriction({
+    visiting,aboard:ride.active,carrying:work.carrying,delivery:!!commerce.destination,
+    talking:!!activeTalk,leading:animals.walkSpeed!==null,
+  });
   hud.setVillage(town.homes,town.market,compass.waypointAt,atlas);
   const map=setupWorldMap({terrain,image:img,homes:town.homes,stations:town.market,atlas,
     expedition:activeTrip,
     census:()=>{
       const crowd=residents.crowd;
-      if(!crowd)return null;
+      if(!crowd)return residents.status==='unavailable'?'unavailable':'pending';
       const travellers=crowd.caravans?.travelling??0;
       return {locals:crowd.people.length-travellers,travellers,active:crowd.near.length,limit:crowd.limit};
     },
     ports:()=>[{...BOAT_SPOT,label:'Porto de Cafarnaum'},...ride.ports()],
-    canWalk:()=>visiting&&!ride.active&&!work.carrying&&!activeTalk&&animals.walkSpeed===null,
+    walkBlock,
     walk:points=>{
       walkingTo=compass.waypointAt();
       if(!walkingTo||!cruise.start(points))return false;
@@ -919,7 +923,12 @@ async function main() {
     terrain,homes:town.homes,market:town.market,
     obstacles:[...town.boxes,...town.thresholds,...vegetation.userData.trunks??[],...harbor.obstacles],
     routes:keep,work:work.tables,story:life?.keepClear,harbor,roads,towns:town.towns,
-  },startupProfile.mobile,startupProfile.mobile||quality==='low',startup.signal,quality==='ultra');
+  },startupProfile.mobile,startupProfile.mobile||quality==='low',startup.signal,quality==='ultra',()=>{
+    // If the map paused play during loading, compute the local roster once
+    // without ticking the simulation or waiting for the first movement.
+    if(map.isOpen())residents.crowd?.update(player.pos,0,[],camera.position);
+    map.refreshCensus();
+  });
   const startOptionalActors=async()=>{
     if(optionalActorsStarted)return;optionalActorsStarted=true;
     const residentsReady=startCrowd();
@@ -1094,10 +1103,10 @@ async function main() {
     }
     if(cruise.active){
       const manual=Math.hypot(input.move.x,input.move.y)>.08;
-      if(compass.waypointAt()!==walkingTo||ride.active||!visiting||activeTalk||work.carrying||
-        animals.walkSpeed!==null||manual){
+      const block=walkBlock();
+      if(compass.waypointAt()!==walkingTo||block||manual){
         cruise.cancel();
-        if(manual&&visiting&&!ride.active&&!activeTalk&&!work.carrying&&animals.walkSpeed===null)
+        if(manual&&!block)
           household.say('Caminhada manual. O destino continua no mapa.',1.8);
       }
     }

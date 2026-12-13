@@ -74,9 +74,9 @@ export function itineraryView(view:MapView,origin:Vec2,goal:Vec2,line:readonly V
 export type MapOptions={
   atlas?:GalileeAtlas|null;
   ports?:()=>readonly MapPin[];
-  census?:()=>{locals:number;travellers:number;active:number;limit:number}|null;
+  census?:()=>{locals:number;travellers:number;active:number;limit:number}|'pending'|'unavailable'|null;
   expedition?:()=>{pin:MapPin;title:string;objective:string}|null;
-  canWalk?:()=>boolean;
+  walkBlock?:()=>string|null;
   walk?:(points:readonly Vec2[])=>boolean;
   activities?:()=>readonly MapPin[];
   clearLine?:(a:Vec2,b:Vec2)=>boolean;
@@ -223,11 +223,17 @@ export function setupWorldMap(o:MapOptions){
     item('Portos',tally.format(o.ports?.().length??0));
     item('Casas',tally.format(homes.length));
     const count=o.census?.();
-    if(count)item('Personagens',tally.format(count.locals+count.travellers));
+    const data=count&&typeof count==='object'?count:null;
+    if(data)item('Personagens',tally.format(data.locals+data.travellers));
     metrics.replaceChildren(group);
-    if(count)metrics.append(element('p','map-headcount',tally.format(count.locals)+' moradores e '+
-      tally.format(count.travellers)+' viajantes. A simulação perto de você inclui '+
-      tally.format(count.active)+' de até '+tally.format(count.limit)+' pessoas.'));
+    if(count==='pending'||count==='unavailable'){
+      const state=element('p','map-census-status',count==='pending'?
+        'Carregando moradores e viajantes…':'Os personagens da região não carregaram.');
+      state.setAttribute('role','status');metrics.append(state);
+    }
+    if(data)metrics.append(element('p','map-headcount',tally.format(data.locals)+' moradores e '+
+      tally.format(data.travellers)+' viajantes. A simulação perto de você inclui '+
+      tally.format(data.active)+' de até '+tally.format(data.limit)+' pessoas.'));
     metrics.append(element('h4',undefined,'Como usar o mapa'));
   }
   const sectionButtons={
@@ -273,9 +279,16 @@ export function setupWorldMap(o:MapOptions){
   let opener:HTMLElement|null=null,paused=false,raf=0,keyboard=false;
   let targets:MapTarget[]=[],pin:MapPin|null=null,warningTimer:ReturnType<typeof setTimeout>|undefined;
   const navigation=o.blocked?new RegionalGuide({homes,blocked:o.blocked,heightAt:o.heightAt,gateOpen:o.gateOpen,clearLine:o.clearLine},o.atlas?.network??[]):null;
-  const allowWalk=()=>!!o.walk&&!!o.canWalk?.()&&!!navigation?.usable;
+  const allowWalk=()=>!!o.walk&&!o.walkBlock?.()&&!!navigation?.usable;
   function walkingButton(){
-    walk.hidden=!(pin&&o.atlas&&allowWalk()&&status.hidden&&distance(o.player().pos,pin)>2);
+    const farEnough=!!pin&&!!o.atlas&&status.hidden&&distance(o.player().pos,pin)>2;
+    const block=farEnough&&o.walk?o.walkBlock?.():null;
+    walk.hidden=!(farEnough&&allowWalk());
+    if(pin&&status.hidden){
+      secondary.classList.toggle('map-restriction',!!block);
+      secondary.textContent=block||routeText(pin);
+      highlight.setAttribute('aria-label','Centralizar em '+pin.label+'. '+secondary.textContent);
+    }
   }
   let routing=0,fitAwait:MapPin|null=null;
   function showJourney(end:MapPin){
@@ -292,7 +305,6 @@ export function setupWorldMap(o:MapOptions){
     syncRoute();
     if(navigation.advance()&&dialog.open){
       if(pin&&fitAwait===pin)showJourney(pin);
-      if(pin)secondary.textContent=routeText(pin);
       walkingButton();
       schedule();
     }
@@ -370,7 +382,6 @@ export function setupWorldMap(o:MapOptions){
       warningTimer=setTimeout(()=>display(),3000);
     }else if(pin){
       primary.textContent=pin.label;
-      secondary.textContent=routeText(pin);
     }else{
       status.replaceChildren(glyph('note'),element('span',undefined,
         matchMedia('(pointer:coarse)').matches?'Toque no mapa para marcar um destino.':'Clique no mapa para marcar um destino.'));
@@ -616,6 +627,7 @@ export function setupWorldMap(o:MapOptions){
     update({...view,center:{x:view.center.x+x/scale,z:view.center.z+y/scale}});
   };
   const selectCentre=()=>{if(dialog.open)pick({x:view.width/2,y:view.height/2});};
-  return {isOpen:()=>dialog.open,getPath,getHint:()=>{getPath();return navigation?.hint??null;},
+  const refreshCensus=()=>{if(dialog.open&&!guide.hidden)updateFigures();};
+  return {isOpen:()=>dialog.open,refreshCensus,getPath,getHint:()=>{getPath();return navigation?.hint??null;},
     openLocal:(center?:Vec2)=>open(true,center),pan,selectCentre};
 }

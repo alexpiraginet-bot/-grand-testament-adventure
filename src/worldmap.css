@@ -65,6 +65,7 @@ body:has(> #worldmap[open]) #hud{visibility:hidden}
 #worldmap-mark b,#worldmap-mark small{display:block;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
 #worldmap-mark b{font-size:15px;font-weight:500}
 #worldmap-mark small{font-size:13px;color:var(--quiet);font-weight:400;margin-top:3px}
+#worldmap-mark .map-restriction,.map-census-status{color:#ffdb99}
 #worldmap #worldmap-clear{flex-shrink:0;font-size:14px;color:var(--brass)}
 #worldmap #worldmap-clear svg{width:16px;height:16px}
 .worldmap-sidebar{display:flex;flex-direction:column;min-height:0;min-width:0;border-left:var(--rule)}

@@ -36,6 +36,7 @@ O próprio jogo move o personagem, registra a compra e salva o progresso.
 
 | Passo | Critério de aprovação |
 | --- | --- |
+| Abertura com rede lenta | O teste atrasa as malhas dos moradores. Ao liberá-las, a contagem de pessoas ativas aparece sem fechar e reabrir o guia. |
 | Mapa → Região → Guia | Os seis valores do painel coincidem com a região carregada. A soma das casas por cidade corresponde ao total. O texto distingue moradores, viajantes e pessoas simuladas por perto. |
 | Bolsa e Jornada | Seis itens de inventário disponíveis para consulta. O primeiro trajeto leva à banca de pão em Cafarnaum. |
 | Levar pão | A compra desconta uma moeda e altera o objetivo para **Leve pão a Corazim**. A encomenda viaja separada das provisões. |

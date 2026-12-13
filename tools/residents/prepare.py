@@ -371,4 +371,3 @@ def build(i):
 if __name__=='__main__':
     entries=[build(i) for i in range(len(DESIGNS))]
     (DEST/'entries.json').write_text(json.dumps(entries))
-

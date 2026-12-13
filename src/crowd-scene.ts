@@ -37,7 +37,7 @@ export class CrowdScene {
   }
   constructor(){this.root.add(this.portage.root);}
 
-  async load(plan:StreetPlan,mobile:boolean,compatible:boolean,signal:AbortSignal,ultra=false){
+  async load(plan:StreetPlan,mobile:boolean,compatible:boolean,signal:AbortSignal,ultra=false,onRoster?:()=>void){
     const group=AbortSignal.any([this.controller.signal,signal]);
     try{
       const detail=this.portraits.load(compatible?'light':ultra?'ultra':'high',group);
@@ -47,9 +47,13 @@ export class CrowdScene {
       const specs=[...this.library.models.values()].map(m=>m.spec).sort((a,b)=>a.id-b.id);
       if(specs.length)this.crowd=new StreetCrowd(plan,specs,compatible,ultra);
       this.crowd?.setDensity(this.activity);
+      onRoster?.();
       await detail;
     }catch(error){
-      if(!group.aborted){this.status='unavailable';console.warn('Moradores indisponíveis',error);}
+      if(!group.aborted){
+        if(!this.crowd){this.status='unavailable';onRoster?.();}
+        console.warn('Moradores indisponíveis',error);
+      }
     }
   }
   update(p:Vec2,eye:THREE.Vector3,world:VillagePhysics,dt:number,companions:readonly (Vec2&{radius?:number})[]){

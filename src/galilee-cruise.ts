@@ -1,6 +1,21 @@
 import {passingPath} from './galilee-passing.ts';
 import type {Vec2} from './missions.ts';
 
+type WalkingContext={
+  visiting:boolean;aboard:boolean;carrying:boolean;delivery:boolean;talking:boolean;leading:boolean;
+};
+
+/** Both the map and a running route must respect the same movement constraints. */
+export function walkingRestriction(state:WalkingContext):string|null{
+  if(!state.visiting)return 'Disponível na exploração livre';
+  if(state.aboard)return 'Desembarque para seguir';
+  if(state.delivery)return 'Entregue o jarro para seguir';
+  if(state.carrying)return 'Apoie o objeto para seguir';
+  if(state.talking)return 'Conclua a conversa para seguir';
+  if(state.leading)return 'Solte o animal para seguir';
+  return null;
+}
+
 export type CruiseStatus='idle'|'moving'|'arrived'|'blocked'|'invalid';
 export type CruiseMove=(from:Vec2,dx:number,dz:number)=>Vec2;
 

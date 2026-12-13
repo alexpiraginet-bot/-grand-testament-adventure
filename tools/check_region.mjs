@@ -72,8 +72,12 @@ async function run(browser,viewport){
   const mobile=viewport.width===390,tag=viewport.width+'x'+viewport.height,out=join(root,tag);
   await mkdir(out,{recursive:true});
   const context=await browser.newContext({viewport,deviceScaleFactor:1,locale:'pt-BR',hasTouch:mobile,isMobile:mobile});
-  await context.route('**/*',route=>{
+  // Open the guide first on a cold connection. Keep only the resident
+  // meshes back, then release them while the map still pauses the world.
+  const roster=Promise.withResolvers();
+  await context.route('**/*',async route=>{
     const url=new URL(route.request().url());
+    if(url.origin===server.origin&&url.pathname.includes('/residents-r16/')&&url.pathname.endsWith('.mesh'))await roster.promise;
     return url.origin===server.origin||!/^https?:$/.test(url.protocol)?route.continue():route.abort();
   });
   const page=await context.newPage(),errors=[],report={viewport,mobile,chromium:browser.version(),shots:[]};
@@ -111,11 +115,14 @@ async function run(browser,viewport){
     assert.deepEqual(report.render,{backend:'WebGL2',quality:'low'});
     await capture('inicio');
     await press('#visit');
-    await wait(()=>window.__gta.visiting()&&window.__gta.journey()?.stage==='pickup'&&
-      window.__gta.residents().status==='ready'&&window.__gta.residents().active>0);
-    await capture('hud');
+    await wait(()=>window.__gta.visiting()&&window.__gta.journey()?.stage==='pickup');
     await press('#mapbtn');await press('#worldmap-reset');await press('#worldmap-guide');
-    await page.locator('.map-figures dl').waitFor();
+    const loading=page.locator('#worldmap .map-census-status');
+    assert.match(await loading.textContent(),/Carregando moradores/);
+    roster.resolve();
+    await page.locator('#worldmap .map-headcount').waitFor({state:'attached'});
+    assert.equal(await loading.count(),0,'Population status should update in the open guide');
+    await wait(()=>window.__gta.residents().status==='ready'&&window.__gta.residents().active>0);
     await capture('guia');
     report.guide=await checkGuide(page);
     console.log(tag,report.guide);
@@ -127,6 +134,7 @@ async function run(browser,viewport){
       await capture('populacao');
     }
     await press('#worldmap-close');
+    await capture('hud');
     await press('#hud [data-tool=bag]');
     await page.locator('#journal .items button[data-origin]').first().waitFor();
     assert.equal(await page.locator('#journal .items button[data-origin]').count(),6);
@@ -229,6 +237,7 @@ async function run(browser,viewport){
     await page.screenshot({path:join(out,'erro.jpg'),quality:93,timeout:30000}).catch(()=>{});
     throw error;
   }finally{
+    roster.resolve();
     await writeFile(join(out,'report.json'),JSON.stringify({...report,errors},null,2)+'\n');
     await context.close();
   }

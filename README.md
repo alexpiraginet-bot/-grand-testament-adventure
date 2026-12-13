@@ -17,11 +17,11 @@ Abra **Jornada → Começar rota** para buscar o pão na feira e fazer a entrega
 **Código aberto, feito em conjunto.** Qualquer pessoa pode rodar, propor mudanças e abrir PR: veja
 [CONTRIBUTING.md](CONTRIBUTING.md). O código é MIT. Os dados e recursos visuais têm condições próprias. As malhas do Tripo ficam fora do Git.
 
-**Jogar:** https://grand-testament-adventure-lexprojects.vercel.app/
-Publicação conectada à branch `main` deste repositório. Estado e limitações em
-[docs/PUBLICACAO.md](docs/PUBLICACAO.md).
+**[Jogar a Galileia](https://grand-testament-adventure-lexprojects.vercel.app/?region=galilee)** · [Abrir no celular em modo leve](https://grand-testament-adventure-lexprojects.vercel.app/?region=galilee&q=low&gl=1&fx=off) · [Início e ajustes automáticos](https://grand-testament-adventure-lexprojects.vercel.app/)
 
-O endereço acima segue a versão da `main`. As mudanças desta branch precisam passar pela revisão do projeto. Os componentes opcionais da edição instalada permanecem locais.
+A [publicação R17 na Vercel](docs/PUBLICACAO.md) usa o domínio do projeto.
+A integração com a branch `main` continua configurada. A edição instalada
+tem recursos de renderização específicos do PC.
 
 Diário do processo e material para os Reels: [DIARIO-DESENVOLVIMENTO](docs/DIARIO-DESENVOLVIMENTO.md).
 A distinção entre citações e narrativa autoral está em [NARRATIVA](docs/NARRATIVA.md).

@@ -43,7 +43,28 @@ desse percurso. O registro privado completo tem SHA-256
 
 ### Galileia R17
 
-Na janela de captura em 1920 × 1080, o jogo registrou 3.483 moradores,
+A revisão `7f431fa` percorreu as três resoluções na mesma janela de 1920 × 1080
+com WebGPU, simulação Ultra e 5.824 pessoas cadastradas. O teste controlado
+usou rua, vila, praça de Tibérias e porto. Para cada modo e resolução, são
+480 intervalos com a câmera parada (120 em cada cena) e duas caminhadas no
+cais. Usamos a contagem dividida pelo tempo total, como no ensaio R16.
+
+| Imagem 3D | Cena fixa, nativo | Cena fixa, neural | Caminhada, nativo | Caminhada, neural |
+|---|---:|---:|---:|---:|
+| 2560 × 1440 | 62,95 FPS | 14,34 FPS | 43,46 FPS | 13,02 FPS |
+| 1920 × 1080 | 58,30 FPS | 23,05 FPS | 44,25 FPS | 20,90 FPS |
+| 1280 × 720 | 58,93 FPS | 33,04 FPS | 46,57 FPS | 25,65 FPS |
+
+Os 12 pares de imagem tiveram estado 1. Em todos eles, as dimensões de
+entrada e saída coincidem. O verificador do transporte encontrou zero
+diferenças na amostra de cores e vetores de movimento nas três resoluções.
+Na praça de Tibérias em 1440p, foram 59,72 FPS em nativo e 14,65 FPS em
+neural. O jogo tinha 240 pessoas em simulação, 99 no enquadramento e 43
+a até 15 metros. Os grupos podem se sobrepor. O modo leve do navegador
+tem limite local de 40 com a densidade automática.
+
+O ensaio anterior, com a câmera em movimento pelo terreno, mede outro
+percurso. Na janela de captura em 1920 × 1080, o jogo registrou 3.483 moradores,
 2.341 viajantes e limite de 240 pessoas ativas. Em uma corrida de 41,04 m
 pela antiga borda norte de Cafarnaum, foram 180 quadros confirmados em 7,89 s
 (22,81 FPS). O clipe central contém 133 pares de entrada e saída. Em outro
