@@ -173,7 +173,7 @@ export function furnishings(homes:Dwelling[],life:Household,maps:HouseMaps,mobil
       const flicker=.96+.055*Math.sin(time*13+a.x)+.063*Math.sin(time*24.63+a.z);
       if(a.kind==='mill')put('rotor',a,0,0,a.rot+(active?time*5.1:0));
       if(a.kind==='lamp'&&life.lamps.has(a.house)||a.kind==='oven'&&active){
-        const wick=a.kind==='lamp',y=wick?.797:.21,z=wick?0:.48;
+        const wick=a.kind==='lamp',y=wick ? .797:.21,z=wick?0:.48;
         if(wick)put('flame',a,y,0,a.rot,flicker);
         else put('embers',a,y,z);
         const dist=Math.hypot(p.x-a.x,p.z-a.z);

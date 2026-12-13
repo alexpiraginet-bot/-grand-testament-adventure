@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import type { HouseMaps } from './facade-materials.ts';
 import { GATE_HEIGHT, GATE_WIDTH, LEAF_DEPTH, LEAF_WIDTH, WALL, type Block, type Dwelling } from './dwelling-plan.ts';
 import type { Door, VillagePhysics } from './village-physics.ts';
+import type {Vec2} from './missions.ts';
 import { rng } from './world-layout.ts';
 import { block,Faces,material,tint } from './village-geometry.ts';
 
@@ -49,8 +50,13 @@ function renderPlaster(faces:Faces,p:Block,side:number,color:THREE.Color,seed:nu
   }
 }
 
-export function dwellingShell(homes:Dwelling[],physics:VillagePhysics,maps:HouseMaps){
-  const group=new THREE.Group();group.name='Cafarnaum / casas e pátios';
+function surfaces(maps:HouseMaps){
+  return {stone:material(maps.stone,.9),wood:material(maps.wood,.64),earth:material(maps.earth,.45),
+    reed:material(maps.reed,.69),paving:material(maps.paving,.83)};
+}
+
+function nearSector(homes:Dwelling[],m:ReturnType<typeof surfaces>){
+  const group=new THREE.Group();group.name='Pátios próximos';
   const stone=new Faces(2.16),wood=new Faces(.96),earth=new Faces(2.05),reed=new Faces(1.6),paving=new Faces(2.42);
   const beams=[0xbf9871,0xc39a72,0x957456,0xad8867].map(c=>tint(c));
   for(const h of homes){
@@ -134,30 +140,83 @@ export function dwellingShell(homes:Dwelling[],physics:VillagePhysics,maps:House
       left+=length;
     }
   }
-  const stoneMat=material(maps.stone,.9),woodMat=material(maps.wood,.64);
   const triangles=stone.triangles+wood.triangles+earth.triangles+reed.triangles+paving.triangles;
-  stone.add(group,stoneMat,'Basalto / alvenaria e soleiras');
-  earth.add(group,material(maps.earth,.45),'Terra batida e reboco');
-  wood.add(group,woodMat,'Vigas, vergas e ombreiras');
-  reed.add(group,material(maps.reed,.69),'Ramos e palha');
-  paving.add(group,material(maps.paving,.83),'Lajes dos pátios',false);
+  stone.add(group,m.stone,'Basalto / alvenaria e soleiras');
+  earth.add(group,m.earth,'Terra batida e reboco');
+  wood.add(group,m.wood,'Vigas, vergas e ombreiras');
+  reed.add(group,m.reed,'Ramos e palha');
+  paving.add(group,m.paving,'Lajes dos pátios',false);
 
-  const leafGeo=doorGeometry(),doors=new THREE.InstancedMesh(leafGeo,woodMat,homes.length);
-  doors.name='Folhas móveis';doors.castShadow=doors.receiveShadow=true;
-  const pose=new THREE.Object3D();
-  const drawDoor=({home,leaf}:Door)=>{
-    pose.position.set(leaf.x,leaf.bottom!,leaf.z);pose.rotation.set(0,leaf.rot,0);
-    pose.updateMatrix();doors.setMatrixAt(home.id,pose.matrix);doors.instanceMatrix.needsUpdate=true;
-  };
-  for(const door of physics.doors.values()){
-    drawDoor(door);
-    const color=[0xe4dfcd,0xb3b1ab,0xe0c6ab,0xbac0bb,0xffefd4][door.home.id%5];
-    doors.setColorAt(door.home.id,tint(color));
+  return {group,triangles};
+}
+
+function distantSector(homes:Dwelling[],m:ReturnType<typeof surfaces>){
+  const group=new THREE.Group(),faces=new Faces(2.16);
+  group.name='Silhuetas distantes';
+  for(const h of homes){
+    const b=h.plan;
+    faces.setFrame(b,h.id*.29);
+    const height=h.walls.find(w=>w.z===h.gate.z)!.top;
+    faces.box({x:0,z:0,w:b.w,d:b.d,bottom:-b.foundation,top:height+.11},
+      tint(h.id%5<2?0x968779:0x808590),.43,1);
+    const roof=h.roofs[0];
+    faces.box({...roof,bottom:height,top:b.h+.4},tint(0x908981));
+    faces.box(block(h.gate.x,GATE_HEIGHT/2,b.d/2,GATE_WIDTH,GATE_HEIGHT,.035),tint(0x372d23));
   }
+  faces.add(group,m.stone,'Casas ao longe',false);
+  return group;
+}
+
+export function dwellingShell(homes:Dwelling[],physics:VillagePhysics,maps:HouseMaps,mobile:boolean){
+  const group=new THREE.Group();group.name='Cafarnaum / casas e pátios';
+  const m=surfaces(maps),span=37,bins=new Map<string,Dwelling[]>();
+  for(const h of homes){
+    const key=Math.floor(h.plan.x/span)+','+Math.floor(h.plan.z/span);
+    const bin=bins.get(key)??[];bin.push(h);bins.set(key,bin);
+  }
+  const sectors=[...bins.values()].map(list=>{
+    const full=nearSector(list,m),far=distantSector(list,m);
+    group.add(full.group,far);
+    const minX=Math.min(...list.map(h=>h.plan.x)),maxX=Math.max(...list.map(h=>h.plan.x));
+    const minZ=Math.min(...list.map(h=>h.plan.z)),maxZ=Math.max(...list.map(h=>h.plan.z));
+    return {list,full,far,minX,maxX,minZ,maxZ};
+  });
+  const leafGeo=doorGeometry(),doors=new THREE.InstancedMesh(leafGeo,m.wood,homes.length);
+  doors.name='Folhas móveis';doors.castShadow=doors.receiveShadow=true;
   doors.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  doors.computeBoundingSphere();
-  if(doors.boundingSphere)doors.boundingSphere.radius+=GATE_WIDTH;
+  doors.frustumCulled=false;
+  const pose=new THREE.Object3D(),slots=new Map<number,number>();
+  const drawDoor=({home,leaf}:Door)=>{
+    const index=slots.get(home.id);if(index===undefined)return;
+    pose.position.set(leaf.x,leaf.bottom!,leaf.z);pose.rotation.set(0,leaf.rot,0);
+    pose.updateMatrix();doors.setMatrixAt(index,pose.matrix);doors.instanceMatrix.needsUpdate=true;
+  };
   group.add(doors);
-  return {group,triangles:triangles+(leafGeo.index!.count/3)*homes.length,
-    sync:()=>physics.forChangedDoor(drawDoor)};
+  let lastX=Infinity,lastZ=Infinity;
+  const stats={sectors:sectors.length,near:0,distant:0,highDetail:0};
+  function sync(p:Vec2){
+    if((lastX-p.x)**2+(lastZ-p.z)**2>3**2){
+      lastX=p.x;lastZ=p.z;slots.clear();stats.near=0;stats.distant=0;
+      for(const {minX,maxX,minZ,maxZ,full,far,list} of sectors){
+        const dx=Math.max(minX-p.x,0,p.x-maxX),dz=Math.max(minZ-p.z,0,p.z-maxZ);
+        const distance=Math.hypot(dx,dz);
+        full.group.visible=distance<(mobile?32:54);
+        far.visible=!full.group.visible&&distance<(mobile?320:670);
+        if(far.visible)stats.distant++;
+        if(!full.group.visible)continue;
+        stats.near++;
+        for(const home of list){
+          const slot=slots.size;slots.set(home.id,slot);
+          drawDoor(physics.doors.get(home.id)!);
+          const color=[0xe4dfcd,0xb3b1ab,0xe0c6ab,0xbac0bb,0xffefd4][home.id%5];
+          doors.setColorAt(slot,tint(color));
+        }
+      }
+      if(doors.instanceColor)doors.instanceColor.needsUpdate=true;
+      doors.count=stats.highDetail=slots.size;
+      doors.visible=doors.count>0;
+    }
+    physics.forChangedDoor(drawDoor);
+  }
+  return {group,stats,sync,triangles:sectors.reduce((n,s)=>n+s.full.triangles,0)+(leafGeo.index!.count/3)*homes.length};
 }

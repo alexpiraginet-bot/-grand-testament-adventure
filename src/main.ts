@@ -215,7 +215,7 @@ async function main() {
   const lake = await startup.track(Promise.resolve(water(meta.far.size,terrain,{mobile:startupProfile.mobile || quality==='low',
     reflection:!startupProfile.mobile && quality!=='low'})),value=>{value.mesh.geometry.dispose();value.mesh.material.dispose();}); scene.add(lake.mesh);
   const cap = meta.places.find((p) => p.id === "Capernaum") ?? { x: 0, z: 0 };
-  const town = houses(terrain,cap.x,cap.z,keep,assets,houseMaps);
+  const town = houses(terrain,cap.x,cap.z,keep,assets,houseMaps,startupProfile.mobile||quality==="low");
   scene.add(town.group);
   const household=new Household(town.physics);
   const contents=furnishings(town.homes,household,houseMaps,startupProfile.mobile);
@@ -729,7 +729,7 @@ async function main() {
 
     if(household.saveId!==save.id)binding();
     if(playing&&!frozen&&!shot)household.tick(dt,player.pos);
-    town.sync();
+    town.sync(shot?{x:shot.eye[0],z:shot.eye[2]}:player.pos);
     // walk relative to the camera
     let mv = 0;
     const previousX = player.pos.x, previousZ = player.pos.z;

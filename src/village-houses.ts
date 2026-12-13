@@ -2,16 +2,18 @@ import * as THREE from 'three/webgpu';
 import type {Terrain} from './terrain.ts';
 import {sceneryMesh,type AssetLibrary} from './tripo-assets.ts';
 import {settlementLayout,buildingPoint,type Segment,type Obstacle} from './world-layout.ts';
+import {districts} from './districts.ts';
 import {settlementDetails} from './settlement-details.ts';
 import {planDwelling,STEP_RUN,STEP_WIDTH} from './dwelling-plan.ts';
 import {VillagePhysics} from './village-physics.ts';
 import {dwellingShell} from './dwelling-shell.ts';
 import type {HouseMaps} from './facade-materials.ts';
 
-export function houses(t:Terrain,cx:number,cz:number,keepClear:Segment[],assets:AssetLibrary,maps:HouseMaps){
+export function houses(t:Terrain,cx:number,cz:number,keepClear:Segment[],assets:AssetLibrary,maps:HouseMaps,mobile:boolean){
   const group=new THREE.Group();group.name='Cafarnaum';
   const groundSegments=t.n-1;
-  const lots=settlementLayout(t,keepClear,cx,cz);
+  const original=settlementLayout(t,keepClear,cx,cz);
+  const lots=districts(t,original,keepClear);
   const homes=lots.map((b,id)=>planDwelling(t,b,id,groundSegments));
   const plans=homes.map(h=>h.plan);
   // A conservative footprint keeps vegetation, ambient animals and NPCs on
@@ -25,10 +27,10 @@ export function houses(t:Terrain,cx:number,cz:number,keepClear:Segment[],assets:
   const details=settlementDetails(t,plans,keepClear,[...boxes,...thresholds],sceneryMesh(assets['muro-pedra']),maps);
   boxes.push(...details.boxes);
   const physics=new VillagePhysics(t,homes,details.boxes,groundSegments);
-  const shell=dwellingShell(homes,physics,maps);
+  const shell=dwellingShell(homes,physics,maps,mobile);
   group.add(shell.group,details.group);
   const diagnostics={
-    revision:'courtyard-r16',houses:homes.length,originalLots:lots.length,groundSegments,
+    revision:'courtyard-r16',houses:homes.length,originalLots:original.length,sectors:shell.stats,groundSegments,
     buildingTriangles:shell.triangles,houseBatches:shell.group.children.length,
     doors:homes.length,rooms:homes.reduce((n,h)=>n+(h.style==='twin'?2:1),0),
     windows:homes.reduce((n,h)=>n+h.openings.filter(o=>o.kind==='window').length,0),
@@ -37,5 +39,7 @@ export function houses(t:Terrain,cx:number,cz:number,keepClear:Segment[],assets:
   group.userData.counts={...details.counts,houses:homes.length,courtyards:homes.length,doors:homes.length,
     rooms:diagnostics.rooms,windows:diagnostics.windows};
   group.userData.quality=diagnostics;
-  return {group,boxes,plans,homes,thresholds,diagnostics,physics,sync:shell.sync};
+  const sync=(p:{x:number;z:number})=>{shell.sync(p);details.sync(p,mobile);};
+  sync({x:t.meta.points.start[0],z:t.meta.points.start[1]});
+  return {group,boxes,plans,homes,thresholds,diagnostics,physics,sync};
 }
