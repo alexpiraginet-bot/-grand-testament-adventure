@@ -46,6 +46,9 @@ test('unrendered encounters are labelled nearby and during scripture without int
   const state={phase:'play' as const,mission:1,promptVisible:false};
   assert.equal(sceneDevelopmentNotice(state,200),'');
   assert.match(sceneDevelopmentNotice(state,20),/Cena em desenvolvimento/);
+  assert.equal(sceneDevelopmentNotice(state,20,true),'');
+  assert.equal(sceneDevelopmentNotice({...state,phase:'line'},0,true),'');
+  assert.match(sceneDevelopmentNotice({...state,mission:2},2,false),/personagens em preparação/);
   assert.match(sceneDevelopmentNotice({...state,phase:'line'},200),/personagens em preparação/);
   assert.match(sceneDevelopmentNotice({...state,promptVisible:true},null),/Cena em desenvolvimento/);
   assert.equal(sceneDevelopmentNotice({...state,mission:0},0),'');

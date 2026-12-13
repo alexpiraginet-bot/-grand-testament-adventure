@@ -1,0 +1,73 @@
+{
+  "license": "CC0-1.0",
+  "licenseUrl": "https://polyhaven.com/license",
+  "description": "Three upper hemispheres, north pole at the top of each row. LDR reference panoramas, not photographs of ancient Capernaum.",
+  "sources": [
+    {
+      "asset": "Kloofendal 48d Partly Cloudy (Pure Sky)",
+      "url": "https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky",
+      "authors": {
+        "Greg Zaal": "Original",
+        "Jarod Guest": "Sky edits"
+      },
+      "original": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/extra/Tonemapped%20JPG/kloofendal_48d_partly_cloudy_puresky.jpg",
+        "bytes": 22162150,
+        "width": 8192,
+        "height": 4096,
+        "md5": "3f2b19fa9c14943b34e5d4f480ba13ba",
+        "sha256": "2bdd7abe32f1d2f7a626e0a6e45bb808313f29bd41d758eacbdba91560e93f04"
+      }
+    },
+    {
+      "asset": "Evening Road 01 (Pure Sky)",
+      "url": "https://polyhaven.com/a/evening_road_01_puresky",
+      "authors": {
+        "Jarod Guest": "Sky Edits",
+        "Sergej Majboroda": "Original"
+      },
+      "original": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/extra/Tonemapped%20JPG/evening_road_01_puresky.jpg",
+        "bytes": 19627533,
+        "width": 8192,
+        "height": 4096,
+        "md5": "180ae3ba5b13f58c3d3d20a059191c37",
+        "sha256": "9a81468ebeb93d812c3aa5047edc1c246ac140b8143c64477859c4b9287eaac1"
+      }
+    },
+    {
+      "asset": "Qwantani Moonrise (Pure Sky)",
+      "url": "https://polyhaven.com/a/qwantani_moonrise_puresky",
+      "authors": {
+        "Greg Zaal": "Photography",
+        "Jarod Guest": "Processing"
+      },
+      "original": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/extra/Tonemapped%20JPG/qwantani_moonrise_puresky.jpg",
+        "bytes": 23443425,
+        "width": 8192,
+        "height": 4096,
+        "md5": "e4c224450bc69510254f9024fb46ab65",
+        "sha256": "9ecc27697726c9cbdf4989af117830546be296153e8f90e27e54ee960ee1f863"
+      }
+    }
+  ],
+  "maps": {
+    "desktop": {
+      "path": "public/harbor/sky/galilee-desktop.webp",
+      "width": 4096,
+      "height": 3072,
+      "quality": 94,
+      "bytes": 1271134,
+      "sha256": "5e6d140c456589ec1cf4cb99f1f809be4c96516ec945688296e3fa4b0f763391"
+    },
+    "mobile": {
+      "path": "public/harbor/sky/galilee-mobile.webp",
+      "width": 2048,
+      "height": 1536,
+      "quality": 94,
+      "bytes": 383674,
+      "sha256": "d1c8c81c75d5fd17442adcc0a86520ec2169683e8664620a1bb8b59e32bb30d7"
+    }
+  }
+}

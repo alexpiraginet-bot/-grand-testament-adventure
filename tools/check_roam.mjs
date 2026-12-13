@@ -6,6 +6,7 @@
 import { createRequire } from "node:module";
 import { mkdirSync, writeFileSync } from "node:fs";
 import assert from "node:assert/strict";
+import { checkGuide } from "./check_ui_helpers.mjs";
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || "playwright");
 
 const URL_ = process.argv[2] ?? "http://localhost:4173/";
@@ -24,11 +25,16 @@ async function run(name, ctxOpts) {
   page.on("response", (r) => { if (r.status() >= 400) errors.push(`HTTP ${r.status()} ${r.url()}`); });
   const touch = !!ctxOpts.hasTouch;
   const g = (fn, arg) => page.evaluate(fn, arg);
+  // Reading pixels can take more than Playwright's 30 s default on a shared software renderer.
+  const shot = (stage) => page.screenshot({ path: `${OUT}/${name}-${stage}.png`, timeout: 180000 });
   const text = (sel) => page.evaluate((s) => document.querySelector(s)?.textContent ?? null, sel);
   const shown = (sel) => page.evaluate((s) => { const e = document.querySelector(s); return !!e && !e.hidden && getComputedStyle(e).display !== "none"; }, sel);
   const press = async (sel) => { if (touch) await page.tap(sel, { timeout: 300000 }); else await page.click(sel, { timeout: 300000 }); };
   const load = async (dtmax = 0.5) => {
-    await page.goto(`${URL_}?debug=1&dtmax=${dtmax}`, { waitUntil: "load" });
+    const url = new URL(URL_);
+    url.searchParams.set("debug", "1");
+    url.searchParams.set("dtmax", String(dtmax));
+    await page.goto(url.href, { waitUntil: "load" });
     await page.waitForFunction(() => window.__gta?.roam && !document.getElementById("go").disabled, null, LONG);
   };
   const r = {};
@@ -61,7 +67,7 @@ async function run(name, ctxOpts) {
       && { inView: b.width > 0 && b.height > 0 && b.left >= 0 && b.right <= innerWidth && b.top >= 0 && b.bottom <= innerHeight, visible }; };
   const seen = await (await page.waitForFunction(opaque, null, LONG)).jsonValue();
   assert.deepEqual(seen, { inView: true, visible: true }, "the notice is drawn opaque inside the screen");
-  await page.screenshot({ path: `${OUT}/${name}-0-lugar.png` });
+  await shot("0-lugar");
   assert.deepEqual(await g(opaque), { inView: true, visible: true }, "the notice was still fully there when the picture was taken");
   // Second load, on the fast clock, for the rest: the walk resumes where it was and the place stays found
   await load();
@@ -93,21 +99,22 @@ async function run(name, ctxOpts) {
   assert.equal(await text("#roam"), "Continuar explorando");
   assert.equal(await text("#again"), "Jogar de novo");
   assert.equal(await g(() => window.__gta.roam().phase), "off");
-  await page.screenshot({ path: `${OUT}/${name}-1-fim.png` });
+  await shot("1-fim");
   await press("#roam");
   await page.waitForFunction(() => window.__gta.roam().phase === "return" && document.getElementById("end").hidden, null, LONG);
   // The way back opens with its narrative, shown for 7 s of game time, and its line is the next verse, still unread,
-  // so it asks for the Bible (tools/check_bible.mjs checks the panel). No one is drawn beside him, and the HUD says the
-  // scene is in development (R9). All read in one page task: separate reads outlast the narrative on a software
+  // so it asks for the Bible (tools/check_bible.mjs checks the panel).
+  // Read the notice in the same page task: separate reads outlast the narrative on a software
   // renderer (they did on b1959be, where the label was read after the Bible had been opened and closed).
   const NARRATIVE = "Os que foram chamados agora caminham com ele. A trilha sobe de volta à vila.";
   const opening = await (await page.waitForFunction(() => {
     const t = (s) => document.querySelector(s)?.textContent ?? null, scene = document.getElementById("scene-development");
     return t("#mk") === "EPÍLOGO" && { objective: t("#objt"), dist: t("#dist"), label: t(".journey-label"), body: t(".journey-body"),
-      scene: scene && !scene.hidden ? scene.textContent : null };
+      allPresent: window.__gta.followers().length === 4, scene: scene && !scene.hidden ? scene.textContent : null };
   }, null, LONG)).jsonValue();
-  assert.deepEqual(opening, { objective: "Abra a Bíblia", dist: "Marcos 1:21", label: "Narrativa do jogo", body: NARRATIVE,
-    scene: "Cena em desenvolvimento · personagens em preparação." });
+  const { allPresent, ...intro } = opening;
+  assert.deepEqual(intro, { objective: "Abra a Bíblia", dist: "Marcos 1:21", label: "Narrativa do jogo", body: NARRATIVE,
+    scene: allPresent ? null : "Cena em desenvolvimento · personagens em preparação." });
   await g(() => window.__gta.openBible());
   await page.waitForFunction(() => document.getElementById("biblia")?.open === true, null, LONG);
   await page.keyboard.press("Escape");
@@ -119,14 +126,39 @@ async function run(name, ctxOpts) {
   assert.ok((journey.label === "Narrativa do jogo" && journey.body === NARRATIVE) || (journey.label === "Orientação" && journey.body === "Suba pela trilha até as casas."),
     `after the Bible the journey line is the narrative or the guidance: ${JSON.stringify(journey)}`);
   assert.equal(await shown("#sub"), false, "no line on screen yet");
-  assert.deepEqual(await g(() => window.__gta.narrativeFollowers().length), 4, "the four follow him in the story");
-  // Of the four, only Simão has an approved actor (R12), and he is optional: he is on the radar when his model has
-  // loaded, and nobody else ever is. On a slow renderer he may still be loading here.
-  const drawn = await g(() => ({ followers: window.__gta.followers().length, npc: window.__gta.npc().status, radar: window.__gta.characters().radarFollowers.map((f) => f.id) }));
-  assert.ok(drawn.followers <= 1 && drawn.radar.every((id) => id === "simao"), `only Simão may be drawn following: ${JSON.stringify(drawn)}`);
-  assert.equal(drawn.followers, drawn.npc === "ready" ? 1 : 0, `Simão follows exactly when his actor is ready: ${JSON.stringify(drawn)}`);
-  r.simao = drawn.npc;
-  await page.screenshot({ path: `${OUT}/${name}-2-epilogo.png` });
+  assert.deepEqual(await g(() => window.__gta.narrativeFollowers().sort()), ["andre", "joao", "simao", "tiago"], "the four follow him in the story");
+  // The debug jump from the nets to the boat can leave Simão more than 100 m behind.
+  // A loaded rig outside the visibility radius must not produce a phantom radar dot.
+  const checkFollowers = async () => {
+    const drawn = await g(() => {
+      const game = window.__gta, hero = game.player.pos, npc = game.npc(), cast = game.cast(), scene = game.characters();
+      const actors = [{ id: "simao", ...npc }, ...cast.slots].map(a => {
+        const p = a.navigation?.pos;
+        return { id: a.id, status: a.status, pos: p, distance: p && Math.hypot(hero.x - p.x, hero.z - p.z) };
+      });
+      return { cast: cast.enabled, actors, drawn: scene.rendered.filter(a => a.role === "npc" && a.skinnedMeshes > 0).map(a => a.id).sort(),
+        followers: game.followers().map(f => f.id).sort(), radar: scene.radarFollowers.map(f => f.id).sort() };
+    });
+    const allowed = drawn.cast ? ["andre", "joao", "simao", "tiago"] : ["simao"];
+    assert.ok(drawn.actors.every(a => allowed.includes(a.id)), "only approved actors can join the group");
+    const ready = drawn.actors.filter(a => a.status === "ready");
+    assert.ok(ready.every(a => Number.isFinite(a.distance)), "every ready companion has a position");
+    const expected = ready.filter(a => a.distance <= 100).map(a => a.id).sort();
+    assert.deepEqual(drawn.drawn, expected, "every nearby ready companion is drawn with a rig");
+    assert.deepEqual(drawn.followers, expected, "every visible companion follows");
+    assert.deepEqual(drawn.radar, expected, "the radar matches the visible companions");
+    return drawn;
+  };
+  r.boat = await checkFollowers();
+  r.simao = r.boat.actors[0].status;
+  await shot("2-epilogo");
+  if (r.simao === "ready" && !r.boat.followers.includes("simao")) {
+    const p = r.boat.actors[0].pos;
+    await tp(p.x + 2, p.z, 0);
+    await page.waitForFunction(() => window.__gta.npc().actor?.visible, null, LONG);
+    r.regrouped = await checkFollowers();
+    assert.ok(r.regrouped.radar.includes("simao"), "Simão returns to the group when the player gets close again");
+  }
 
   // he can walk again (the episode's end had stopped him): a few game seconds forward change his position
   if (!touch) {
@@ -142,21 +174,57 @@ async function run(name, ctxOpts) {
 
   // back in the village: the clause of Mark 1:21, literal, with its reference
   await tp(P.start[0], P.start[1] + 10, head(P.beach, P.start));
-  await page.waitForFunction(() => window.__gta.roam().phase === "line", null, LONG);
-  await page.waitForFunction(() => !document.getElementById("sub").hidden, null, LONG);
-  assert.equal(await text("#subt"), "“Eles entraram em Cafarnaum”");
-  assert.equal(await text("#subr"), "BÍBLIA LIVRE · MARCOS 1:21");
-  assert.equal(await shown("#journey"), false, "the game's own words yield to Scripture");
-  r.cine = await g(() => { const c = window.__gta.cine(); return { why: c.why, shot: !!c.shot }; });
-  await page.screenshot({ path: `${OUT}/${name}-3-fala.png` });
+  // Capture the text and visibility in the same frame, before the short line expires.
+  const verse = await (await page.waitForFunction(() => {
+    const game = window.__gta;
+    if (game.roam().phase !== "line" || document.getElementById("sub").hidden) return false;
+    const c = game.cine(), journey = document.getElementById("journey");
+    return { text: document.getElementById("subt").textContent, ref: document.getElementById("subr").textContent,
+      journey: !journey.hidden && getComputedStyle(journey).display !== "none", cine: { why: c.why, shot: !!c.shot } };
+  }, null, LONG)).jsonValue();
+  assert.equal(verse.text, "“Eles entraram em Cafarnaum”");
+  assert.equal(verse.ref, "BÍBLIA LIVRE · MARCOS 1:21");
+  assert.equal(verse.journey, false, "the game's own words yield to Scripture");
+  r.cine = verse.cine;
+  await shot("3-fala");
   await page.waitForFunction(() => window.__gta.roam().phase === "free", null, LONG);
-  await page.waitForFunction(() => document.getElementById("mk").textContent === "EXPLORAÇÃO LIVRE" && document.getElementById("sub").hidden, null, LONG);
-  // free: one place is still to be found, so the panel and the radar point to it
-  assert.equal(await text("#objt"), "Encontre os lugares da região");
-  assert.match(await text("#dist"), /^\d+ m$/);
+  // Near Cafarnaum the next teaching scene takes precedence. Verify its
+  // destination and the action at the computed courtyard without starting it.
+  const court = await g(() => window.__gta.teaching().layout.teaching.court);
+  const checkTeaching = async () => {
+    await page.waitForFunction(() => window.__gta.teaching().state.phase === "walk"
+      && document.getElementById("mk").textContent === "CAFARNAUM · ENSINAMENTOS" && document.getElementById("sub").hidden
+      && document.getElementById("dist").textContent === Math.round(window.__gta.teaching().view.dist) + " m", null, LONG);
+    assert.deepEqual(await g(() => window.__gta.teaching().view.goal), court);
+    assert.equal(await text("#objt"), "Vá ao lugar onde a cidade se reúne");
+    const p = await g(() => ({ ...window.__gta.player.pos }));
+    assert.equal(await text("#dist"), `${Math.round(Math.hypot(p.x - court.x, p.z - court.z))} m`);
+  };
+  await tp(...P.start, head(P.start, P.beach));
+  await checkTeaching();
+  await tp(court.x, court.z, 0);
+  await page.waitForFunction(() => window.__gta.teaching().state.phase === "ready" && window.__gta.actions().receiver.to === "mission", null, LONG);
+  assert.equal(await text("#objt"), "Comece a ensinar");
+  assert.equal(await text(touch ? "#actt" : "#promptt"), "Ensinar");
+  assert.ok(await shown(touch ? "#act" : "#prompt"), "teaching action is visible at the courtyard");
+  await shot("3-patio");
+  // The courtyard is at most 60 m from the start. One third of the way
+  // to the beach is in the overlap between the local and regional guides.
+  const corridor = P.start.map((v, i) => v + (P.beach[i] - v) / 3);
+  await tp(...corridor, head(P.start, P.beach));
+  await checkTeaching();
   await page.waitForFunction(() => document.querySelector(".journey-label").textContent === "Orientação", null, LONG);
-  assert.equal(await text(".journey-body"), "Lugares encontrados: 4 de 5. O mais próximo por encontrar fica a noroeste.");
-  await page.screenshot({ path: `${OUT}/${name}-4-livre.png` });
+  await checkGuide(page, "Lugares encontrados: 4 de 5. O mais próximo por encontrar fica a noroeste.", touch ? "touch" : "mouse");
+  // Outside town, the remaining discovery is once again the main objective.
+  await tp(...P.beach, head(P.beach, P.start));
+  await page.waitForFunction(() => document.getElementById("mk").textContent === "EXPLORAÇÃO LIVRE" && document.getElementById("sub").hidden, null, LONG);
+  assert.equal(await text("#objt"), "Encontre os lugares da região");
+  // From the shore (-12, 335) the lookout (-264, -300) is 683 m away,
+  // 21.6 degrees west of north, inside the compass's north sector.
+  assert.equal(await text("#dist"), "683 m");
+  await page.waitForFunction(() => document.querySelector(".journey-label").textContent === "Orientação", null, LONG);
+  assert.equal(await text(".journey-body"), "Lugares encontrados: 4 de 5. O mais próximo por encontrar fica a norte.");
+  await shot("4-livre");
 
   // the lookout: a place only the relief gives, named by the game and labelled as such
   const top = places.find((p) => p.id === "mirante");
@@ -169,7 +237,7 @@ async function run(name, ctxOpts) {
   assert.equal(await text(".journey-label"), "Orientação");
   assert.equal(await text("#objt"), "Explore a região");
   assert.equal(await text("#dist"), "");
-  await page.screenshot({ path: `${OUT}/${name}-5-mirante.png` });
+  await shot("5-mirante");
 
   // the edge of the region: said before the invisible limit stops him
   const edgeAt = await g(() => { const G = window.__gta; return G.meta.size / 2 - 60 - 20; });
@@ -177,9 +245,14 @@ async function run(name, ctxOpts) {
   await page.waitForFunction(() => document.querySelector(".journey-body").textContent.startsWith("Aqui termina"), null, LONG);
   assert.equal(await text(".journey-body"), "Aqui termina a região desta versão. Volte em direção a Cafarnaum.");
   assert.equal(await text(".journey-label"), "Orientação");
+  const warning = page.locator("#hud .journey-body");
+  assert.ok(await warning.isVisible(), "the map-edge warning remains visible on small screens");
+  const box = await warning.boundingBox(), viewport = page.viewportSize();
+  assert.ok(box.x >= -1 && box.y >= -1 && box.x + box.width <= viewport.width + 1
+    && box.y + box.height <= viewport.height + 1, "the warning fits inside the viewport");
   r.edgeM = +(await g(() => window.__gta.roam().edge)).toFixed(1);
   assert.ok(r.edgeM > 0 && r.edgeM <= 40, `inside the region, within the notice distance (${r.edgeM} m)`);
-  await page.screenshot({ path: `${OUT}/${name}-6-limite.png` });
+  await shot("6-limite");
 
   // the map opens while exploring too (it used to need a mission in play)
   await press("#mapbtn");
@@ -194,14 +267,21 @@ async function run(name, ctxOpts) {
   assert.equal(await text("#novo"), "Explorar a região");
   await press("#novo");
   await page.waitForFunction(() => window.__gta.roam().phase === "free" && window.__gta.state.phase === "done", null, LONG);
-  await page.waitForFunction(() => document.getElementById("mk").textContent === "EXPLORAÇÃO LIVRE", null, LONG);
+  await checkTeaching();
   assert.equal(await g(() => window.__gta.narrativeFollowers().length), 4, "the four are with him in the story");
   assert.equal(await g(() => document.querySelectorAll("#counter i.on").length), 4, "the counter is drawn full without a mission having run");
-  assert.equal(await text("#objt"), "Explore a região");
   assert.equal(await shown("#sub"), false, "no line is replayed for a player who only came to explore");
+  await tp(...corridor, head(P.start, P.beach));
+  await checkTeaching();
+  await page.waitForFunction(() => document.querySelector(".journey-label").textContent === "Orientação", null, LONG);
+  await checkGuide(page, "Todos os 5 lugares desta região foram encontrados.", touch ? "touch" : "mouse");
+  await tp(...P.beach, head(P.beach, P.start));
+  await page.waitForFunction(() => document.getElementById("mk").textContent === "EXPLORAÇÃO LIVRE", null, LONG);
+  assert.equal(await text("#objt"), "Explore a região");
+  assert.equal(await text("#dist"), "");
   const save = await g(() => { const s = window.__gta.save(); return { current: s.current, completions: Object.values(s.episodes)[0]?.completions }; });
   assert.deepEqual(save, { current: null, completions: 1 }, "exploring leaves the saved record as it was");
-  await page.screenshot({ path: `${OUT}/${name}-7-explorar.png` });
+  await shot("7-explorar");
 
   // The optional fauna (fauna-renderer.ts) gives each asset 30 s of real time. On a software renderer that expires,
   // its texture loads are aborted and GLTFLoader logs "Couldn't load texture blob:". Only when the game itself
@@ -216,7 +296,10 @@ async function run(name, ctxOpts) {
   await browser.close();
 }
 
-await run("celular", { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
-await run("pc", { viewport: { width: 1280, height: 800 } });
+// As in check_touch, a slow software renderer can run the two viewports in separate processes.
+const only = process.env.ONLY?.split(",");
+assert.ok(!only || only.every(name => ["celular", "pc"].includes(name)), "unknown ONLY viewport");
+if (!only || only.includes("celular")) await run("celular", { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
+if (!only || only.includes("pc")) await run("pc", { viewport: { width: 1280, height: 800 } });
 writeFileSync(`${OUT}/report.json`, JSON.stringify(report, null, 1));
 console.log(JSON.stringify({ ok: true, runs: Object.keys(report.runs) }));

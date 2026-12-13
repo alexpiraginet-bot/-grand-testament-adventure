@@ -1,0 +1,133 @@
+{
+  "scanLicense": "CC0-1.0",
+  "licenseVerified": "https://polyhaven.com/license",
+  "generated": "tools/grove/pack.mjs",
+  "foliage": "Original botanical pattern generated from seeded branches, leaves, pinnae and seed heads.",
+  "scans": [
+    {
+      "id": "bark_willow_02",
+      "authors": [
+        "Charlotte Baglioni"
+      ],
+      "url": "https://polyhaven.com/a/bark_willow_02",
+      "source": [
+        {
+          "layer": "Diffuse",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/bark_willow_02/bark_willow_02_diff_1k.jpg",
+          "sha256": "95e1380566834aab220bd8ea9a5287f3bfff46910c18017fcb46ebbbe832024f",
+          "bytes": 998966
+        },
+        {
+          "layer": "nor_gl",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/bark_willow_02/bark_willow_02_nor_gl_1k.jpg",
+          "sha256": "7d6f905fe7225d96741d191f6ee61c0681603570d28f14e7678df6a3019bc48d",
+          "bytes": 1358916
+        }
+      ]
+    },
+    {
+      "id": "palm_tree_bark",
+      "authors": [
+        "Dimitrios Savva",
+        "Rico Cilliers"
+      ],
+      "url": "https://polyhaven.com/a/palm_tree_bark",
+      "source": [
+        {
+          "layer": "Diffuse",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/palm_tree_bark/palm_tree_bark_diff_1k.jpg",
+          "sha256": "38da1d987ea88af120cedd66ad7d2f26ea3351d23c061e7d22bebc37ed22d9ef",
+          "bytes": 1974940
+        },
+        {
+          "layer": "nor_gl",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/palm_tree_bark/palm_tree_bark_nor_gl_1k.jpg",
+          "sha256": "37fb300d7db0b3c6de701d533c6fdf0ec7a1028f244813eee63c9a63a867257d",
+          "bytes": 1514646
+        }
+      ]
+    }
+  ],
+  "artifacts": [
+    {
+      "key": "leaf",
+      "width": 1024,
+      "height": 1024,
+      "file": "leaf-1024-5b5f6aedf5.webp",
+      "sha256": "5b5f6aedf54c8f3533a4eec7c35c912d400777e8f988d65cd8f638a5be2b3c79",
+      "bytes": 353274
+    },
+    {
+      "key": "leaf",
+      "width": 2048,
+      "height": 2048,
+      "file": "leaf-2048-11ccb1eb99.webp",
+      "sha256": "11ccb1eb99500cfcf404db3fce3a30e9771ffaeef37f819cbaf2ea526acc8d1c",
+      "bytes": 746156
+    },
+    {
+      "key": "olive-colour",
+      "width": 512,
+      "height": 512,
+      "file": "olive-colour-512-37302c348c.webp",
+      "sha256": "37302c348c33f349e2e0d34ce507afe7b0b060f2ec7073dd409371104c1e8fc6",
+      "bytes": 86354
+    },
+    {
+      "key": "olive-colour",
+      "width": 1024,
+      "height": 1024,
+      "file": "olive-colour-1024-5fb37e8b3d.webp",
+      "sha256": "5fb37e8b3d894ee630f41808eb4365c6f060e4b94243d12b4af0f847e6e725d5",
+      "bytes": 332148
+    },
+    {
+      "key": "olive-normal",
+      "width": 512,
+      "height": 512,
+      "file": "olive-normal-512-21216b8278.webp",
+      "sha256": "21216b8278ff3f18516c101676fc2c808f92f1af84ec120899867e7dcc86293f",
+      "bytes": 112452
+    },
+    {
+      "key": "olive-normal",
+      "width": 1024,
+      "height": 1024,
+      "file": "olive-normal-1024-82ea50fc50.webp",
+      "sha256": "82ea50fc5081abcb35c36920a7f0a918068900e6ccb7f628669bc18537bfe48e",
+      "bytes": 440012
+    },
+    {
+      "key": "palm-colour",
+      "width": 256,
+      "height": 512,
+      "file": "palm-colour-256-94f82261d9.webp",
+      "sha256": "94f82261d9b1678e1473515e1c1de50b9421b386d95f8964bd6dc7e108b4413c",
+      "bytes": 46760
+    },
+    {
+      "key": "palm-colour",
+      "width": 512,
+      "height": 1024,
+      "file": "palm-colour-512-a4364782cb.webp",
+      "sha256": "a4364782cb8dc3f3e99b93a1fc74e925a41a607827ed8f0ef61ed2cf3375e159",
+      "bytes": 185906
+    },
+    {
+      "key": "palm-normal",
+      "width": 256,
+      "height": 512,
+      "file": "palm-normal-256-ccc2ed6f15.webp",
+      "sha256": "ccc2ed6f15bd1a9348bc871f5f633a1f406e9c8ecf6bf762b4a0f82cc1784716",
+      "bytes": 5840
+    },
+    {
+      "key": "palm-normal",
+      "width": 512,
+      "height": 1024,
+      "file": "palm-normal-512-a3b39363aa.webp",
+      "sha256": "a3b39363aa616eca275c9dddfe647938064f1b644aef7fc2e7834bcd498ab4b3",
+      "bytes": 26374
+    }
+  ]
+}

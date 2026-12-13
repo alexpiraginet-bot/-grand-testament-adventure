@@ -1,15 +1,15 @@
 // Loading/recovery browser QA. This file does not install browsers or alter the application.
 // node tools/check_loading.mjs [url] [outdir] [--webkit] [--case=slow-mobile]
 import {createRequire} from 'node:module';
-import {existsSync,mkdirSync,readFileSync,writeFileSync} from 'node:fs';
+import {existsSync,mkdirSync,writeFileSync} from 'node:fs';
+import {STARTUP_MODELS} from '../src/runtime-models.ts';
 import assert from 'node:assert/strict';
 const playwright=createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH||'playwright');
 const args=process.argv.slice(2),positionals=args.filter(x=>!x.startsWith('--'));
 const webkit=args.includes('--webkit'),caseFilter=args.find(x=>x.startsWith('--case='))?.slice(7);
 const base=new URL(positionals[0]||'http://127.0.0.1:4187/');base.searchParams.set('debug','1');
 const out=positionals[1]||`shots/r7-loading-${webkit?'webkit':'chrome'}`;mkdirSync(out,{recursive:true});
-const roster=JSON.parse(readFileSync(new URL('../src/data/tripo-assets.json',import.meta.url),'utf8'));
-const runtimeCount=Object.values(roster.assets).filter(a=>a.status==='runtime').length;
+const runtimeCount=STARTUP_MODELS.length;
 const type=webkit?playwright.webkit:playwright.chromium;
 const cases=[
  {name:'slow-desktop',width:1280,height:800,slow:true},
@@ -22,7 +22,7 @@ const cases=[
 ].filter(c=>!caseFilter||c.name===caseFilter);
 assert.ok(cases.length,'Unknown --case filter');
 if(webkit&&!existsSync(type.executablePath()))throw Error(`WebKit not installed: ${type.executablePath()}. No automatic download is allowed by this harness.`);
-const report={startedAt:new Date().toISOString(),url:base.href,engine:webkit?'Playwright WebKit on Windows':'Chrome on Windows',runtimeCount,tests:[],notes:[
+const report={startedAt:new Date().toISOString(),url:base.href,engine:(webkit?'Playwright WebKit':'Chromium')+' · '+process.platform,runtimeCount,tests:[],notes:[
  '390×844 uses the iPhone user-agent/touch emulation. This is not Safari on an actual iPhone and does not reproduce iOS memory/process-kill limits.',
  'WebKit availability and functional execution are separate. Browser binaries are never installed automatically.',
  'Network fixtures hold a real GLB response or return one explicit HTTP 500; successful retries use the actual local server and models.',
@@ -106,7 +106,7 @@ async function run(config){
   assert.equal(diagnostics.total,runtimeCount);assert.equal(diagnostics.completed,runtimeCount);
   const failures=Array.isArray(diagnostics.failed)?diagnostics.failed.length:Number(diagnostics.failed);
   assert.equal(failures,0,'all selected models loaded, no silent fallback success');
-  assert.equal(await page.evaluate(()=>window.__gta.assets.length),runtimeCount);
+  assert.deepEqual(await page.evaluate(()=>[...window.__gta.assets].sort()),[...STARTUP_MODELS].sort(),'every startup model is available');
   assert.ok(await page.locator('#go').isVisible(),'real start CTA becomes available');
   assert.equal(ui.stageRole,'status');assert.ok(ui.stage?.length>0);
   assert.ok(diagnostics.profile&&Number.isFinite(diagnostics.profile.textureLimit)&&Number.isFinite(diagnostics.profile.concurrency));
@@ -199,7 +199,7 @@ async function run(config){
    await page.waitForTimeout(450);const a=await snapshot();
    assert.equal(a.state,'loading');assert.equal(a.role,'progressbar');assert.equal(a.goDisabled,true);assert.ok(a.value>=0&&a.value<100);
    assert.equal(await page.locator('#loading-cross').count(),1);assert.ok(await page.locator('#loading-cross').isVisible());
-   assert.ok(await page.locator('.loading-art-label').isVisible(),'concept illustration is identified visibly');
+   assert.ok(await page.locator('#start .start-foot span').filter({hasText:/Arte conceitual/i}).isVisible(),'concept illustration is identified visibly');
    await page.waitForFunction(()=>{const image=document.querySelector('.loading-art img');return image?.complete&&image.naturalWidth>0;},null,{timeout:15000});
    const art=await page.locator('.loading-art img').evaluate(image=>({loaded:image.complete&&image.naturalWidth>0,width:image.getBoundingClientRect().width,height:image.getBoundingClientRect().height}));
    assert.ok(art.loaded&&art.width>=200&&art.height>=200,'concept artwork has real visible dimensions');

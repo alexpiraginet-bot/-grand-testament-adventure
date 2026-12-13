@@ -2,7 +2,10 @@
 // a tick for the key prompt and the subtitle, a two-note chime when a mission is ticked, a D major chord at the end.
 // Wildlife/shore recordings share this graph, but are optional and managed separately.
 
+import {TownAudio,type TownMix} from './town-audio.ts';
+
 export class Sfx {
+  private town: TownAudio|null = null;
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private muted = false;
@@ -38,9 +41,28 @@ export class Sfx {
     catch (error) { this.resumeError = String(error); }
   }
 
-  setMuted(muted: boolean) { if(this.muted===muted)return;this.muted = muted; this.applyGain(); }
-  setPaused(paused: boolean) { if(this.paused===paused)return;this.paused = paused; this.applyGain(); }
-  get stats() { return { available: this.available, contextState: this.ctx?.state ?? 'not-created', muted: this.muted, paused: this.paused, resumeError: this.resumeError, syntheticWaves: false }; }
+  private hidden(){return typeof document!=='undefined'&&document.hidden;}
+  private townMix(panel=false){
+    if(!this.ctx||!this.master||this.ctx.state!=='running'||this.muted||(!panel&&this.paused)||this.hidden())return null;
+    return this.town??=new TownAudio(this.ctx,this.master);
+  }
+  world(dt:number,scene:TownMix){this.townMix()?.world(dt,scene);}
+  action(id:string,service?:string,coins=0){this.townMix()?.action(id,service,coins);}
+  panel(id:string,open:boolean){this.townMix(true)?.panel(id,open);}
+  setMuted(muted: boolean) {
+    if(this.muted===muted)return;
+    this.muted = muted;
+    if(muted)this.town?.stop();
+    this.applyGain();
+  }
+  setPaused(paused: boolean) {
+    if(this.hidden())this.town?.stop();
+    if(this.paused===paused)return;
+    this.paused = paused;
+    if(paused)this.town?.stop(true);
+    this.applyGain();
+  }
+  get stats() { return { available: this.available, contextState: this.ctx?.state ?? 'not-created', muted: this.muted, paused: this.paused, resumeError: this.resumeError, syntheticWaves: false, town:this.town?.stats??null }; }
   private applyGain() {
     if (!this.ctx || !this.master) return;
     const gain=this.master.gain,time=this.ctx.currentTime;

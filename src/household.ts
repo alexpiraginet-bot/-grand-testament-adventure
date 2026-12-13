@@ -16,10 +16,11 @@ type Job={kind:'mill'|'oven';house:number;remaining:number};
 export type Satchel={grain:number;water:number;flour:number;bread:number};
 const fresh=():Satchel=>({grain:2,water:1,flour:0,bread:0});
 const units=['grain','water','flour','bread'] as const;
-const LIMIT=6;
+export const LIMIT=6;
 const distance=(a:Vec2,b:Vec2)=>Math.hypot(a.x-b.x,a.z-b.z);
 type SaveSlot=Pick<Storage,'getItem'|'setItem'>;
-type HouseholdState={v:1;open:number[];lamps:number[];bag:Satchel;period:SunPeriod;job:Job|null};
+const newTrade=()=>({coins:1,delivered:0,destination:-1,figs:0});
+type HouseholdState={v:1;trade:ReturnType<typeof newTrade>;open:number[];lamps:number[];bag:Satchel;period:SunPeriod;job:Job|null};
 
 // The household is scoped to this browser and this save, independent of
 // scripture progress and the cloud schema. Reject partial or future records.
@@ -36,7 +37,9 @@ function decode(raw:string,physics:VillagePhysics):HouseholdState|null{
   if(job!==null&&(!job||(job.kind!=='mill'&&job.kind!=='oven')||!known(job.house)||
     !physics.doors.get(job.house)!.home.fixtures.some(f=>f.kind===job.kind)||
     !Number.isFinite(job.remaining)||job.remaining<=0||job.remaining>WORK_SECONDS[job.kind]))return null;
-  return {v:1,bag:{grain:state.bag.grain,water:state.bag.water,flour:state.bag.flour,bread:state.bag.bread},
+  const trade=state.trade??newTrade();
+  if(!Object.keys(newTrade()).every(k=>Number.isSafeInteger(trade[k])&&trade[k]>=(k==='destination'?-1:0)&&trade[k]<1e7))return null;
+  return {v:1,trade:{coins:trade.coins,delivered:trade.delivered,destination:trade.destination,figs:trade.figs},bag:{grain:state.bag.grain,water:state.bag.water,flour:state.bag.flour,bread:state.bag.bread},
     open:state.open,lamps:state.lamps,period:state.period,job:job&&{house:job.house,kind:job.kind,remaining:job.remaining}};
 }
 
@@ -56,6 +59,7 @@ export function fixtureLabel(kind:FixtureKind,on=false,period:SunPeriod='morning
 export class Household {
   physics:VillagePhysics;
   saveId='';
+  trade=newTrade();
   period:SunPeriod='morning';
   bag:Satchel=fresh();
   lamps=new Set<number>();
@@ -72,7 +76,7 @@ export class Household {
     this.reset();
   }
   private reset(){
-    this.bag=fresh();this.job=null;this.period='morning';
+    this.bag=fresh();this.trade=newTrade();this.job=null;this.period='morning';
     this.notice='';this.noticeLeft=0;this.lamps.clear();
     for(const id of this.physics.doors.keys())if(id%3===1)this.lamps.add(id);
     this.physics.restore();
@@ -88,14 +92,14 @@ export class Household {
         const data=decode(raw,this.physics);
         if(data){
           this.physics.restore(data.open);
-          this.bag=data.bag;this.period=data.period;this.job=data.job;this.lamps=new Set(data.lamps);
+          this.trade=data.trade;this.bag=data.bag;this.period=data.period;this.job=data.job;this.lamps=new Set(data.lamps);
         }else this.writable=this.local=false;
       }
     }catch{this.writable=this.local=false;}
     this.knownOpen=this.physics.openDoors().join(',');
   }
   snapshot():HouseholdState{
-    return {v:1,open:this.physics.openDoors(),lamps:[...this.lamps],bag:{...this.bag},period:this.period,job:this.job&&{...this.job}};
+    return {v:1,trade:{...this.trade},open:this.physics.openDoors(),lamps:[...this.lamps],bag:{...this.bag},period:this.period,job:this.job&&{...this.job}};
   }
   persist(){
     if(!this.writable||!this.slot)return;
@@ -170,7 +174,7 @@ export class Household {
         bag.grain=Math.min(LIMIT,bag.grain+3);this.say('Grãos guardados. Use o moinho ou alimente as galinhas.');break;
       case 'water':
         if(bag.water>=LIMIT){this.say('O cantil está cheio.');return false;}
-        bag.water=LIMIT;this.say('Cantil cheio. Você pode dar água ao burro.');break;
+        bag.water=LIMIT;this.say('Cantil cheio. Você pode dar água ao jumento.');break;
       case 'mill':
       case 'oven':{
         if(this.job){this.say('Espere o preparo terminar.');return false;}

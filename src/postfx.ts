@@ -43,6 +43,8 @@ export type PostFx = {
   ao: AoMode;
   antialiasing: "msaa4" | "traa";
   temporal: boolean;
+  motionTexture(): THREE.Texture;
+  motion(): Promise<Uint16Array>;
   render(): void;
   dispose(): void;
 };
@@ -79,6 +81,15 @@ function finishPipeline(renderer: THREE.WebGPURenderer, level: FxLevel, aoMode: 
   pipeline.outputNode = outputNode;
   return {
     level, ao: aoMode, antialiasing: level === "master" ? "traa" : "msaa4", temporal: level === "master",
+    motionTexture:()=>scenePass.getTexture('velocity'),
+    async motion(){
+      if(level!=='master')throw Error('Passagem de velocidade inativa.');
+      const target=scenePass.renderTarget;
+      const i=target.textures.indexOf(scenePass.getTexture('velocity'));
+      const v=await renderer.readRenderTargetPixelsAsync(target,0,0,target.width,target.height,i);
+      // The WebGPU backend returns raw binary16 data, regardless of its typed view.
+      return new Uint16Array(v.buffer,v.byteOffset,v.byteLength/2);
+    },
     render: () => { pipeline?.render(); },
     dispose: () => {
       const active = pipeline;

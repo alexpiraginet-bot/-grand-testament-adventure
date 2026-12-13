@@ -1,0 +1,240 @@
+import {PERIOD_LABEL,type Household} from './household.ts';
+import {defaults,storePreferences,type Preferences} from './preferences.ts';
+import type {localDisplay} from './neural-display.ts';
+import type {VillageTasks} from './oficios.ts';
+import {ACTIVITY,activityKeys,activityProfile} from './simulation-settings.ts';
+import {debrisHz} from './handwork-fracture.ts';
+import {gamepadHelp} from './gamepad.ts';
+import './journal.css';
+
+export type Section='journey'|'bag'|'tasks'|'controls'|'settings';
+type Hooks={
+  prefs:Preferences;tasks:VillageTasks;home:Household;touch:boolean;quality:string;fx:string;backend:string;desktop:boolean;
+  neural:ReturnType<typeof localDisplay>|null;fullScreen:(()=>void)|null;
+  village:()=>{total:number;near:number;limit:number;range:number;houses:number;pieces:number;tables:number};
+  playing:()=>boolean;free:()=>boolean;discoveries:()=>[number,number];paused:(on:boolean)=>void;
+  screen:()=>string;save:()=>void;photo:()=>void;apply:()=>void;canOpen:()=>boolean;
+  route:(kind:string)=>void;guide:()=>string;
+};
+export const icon=(id:string)=>'<svg aria-hidden="true"><use href="#i-'+id+'"/></svg>';
+const $=(id:string)=>document.getElementById(id)!;
+const button=(id:string,glyph:string,title:string,extra='')=>'<button type="button" data-do="'+id+'" '+extra+'>'+icon(glyph)+title+'</button>';
+const select=(title:string,k:string,v:string,values:string[][],help:string,disabled=false)=>
+  '<label class="line-setting"><span>'+title+'<small>'+help+'</small></span><select data-pref="'+k+'" '+(disabled?'disabled':'')+'>'+
+    values.map(([a,b])=>'<option value="'+a+'" '+(a===v?'selected':'')+'>'+b+'</option>').join('')+'</select></label>';
+const check=(title:string,k:string,on:boolean,disabled=false)=>'<label class="line-setting"><span>'+title+'</span><input data-pref="'+k+'" type="checkbox" role="switch" '+(on?'checked':'')+' '+(disabled?'disabled':'')+'></label>';
+const slider=(title:string,k:string,n:number,lo:number,hi:number)=>'<label class="line-setting"><span>'+title+'</span><div><input data-pref="'+k+'" type="range" min="'+lo+'" max="'+hi+'" step="5" value="'+n+'"><output>'+n+'%</output></div></label>';
+const pages:Record<Section,[string,string]>={journey:['note','Jornada'],bag:['bag','Bolsa'],tasks:['craft','Ofícios'],controls:['pad','Controles'],settings:['settings','Ajustes']};
+
+// Identical route ids in rows and in the map. Quantities come from the
+// active save each time, including deliveries and jobs in progress.
+function backpack(h:Hooks){
+  const {bag,trade,job}=h.home;
+  const list=[
+    ['wheat','Grãos',bag.grain,'Banca de grãos','grains','Moer no moinho','mill','#e9b05b'],
+    ['water','Água',bag.water,'Poço da vila','well','Assar no forno','oven','#77cbf9'],
+    ['flour','Farinha',bag.flour,'Moinho','mill','Assar no forno','oven','#e7ddc8'],
+    ['bread','Pão',bag.bread,'Forno a lenha','oven','Comer na esteira','mat','#f5965f'],
+    ['figs','Figos',trade.figs,'Banca de frutas','fruit','Dar à padeira','bakery','#e095d4'],
+    ['coin','Moedas',trade.coins,'Oficina de cerâmica','potter','Comprar figos','fruit','#f4ce6b']
+  ] as const;
+  const deliver=trade.destination>=0;
+  return '<div class="folio-heading inventory-heading"><div><h2 id="journal-title">Inventário</h2><p>Escolha um item para traçar a rota.</p></div>'+
+    '<div class="segmented" role="group" aria-label="Tipo de destino"><button data-usage="find" aria-pressed="true">Obter</button><button data-usage="use" aria-pressed="false">Usar</button></div></div>'+
+    '<div class="items">'+list.map(([file,title,count,source,to,usage,where,tint])=>
+      '<button type="button" style="--tint:'+tint+'" data-place="'+to+'" data-origin="'+to+'" data-use="'+where+'">'+
+        '<img draggable="false" width="160" height="160" alt="" src="'+import.meta.env.BASE_URL+'inventory/'+file+'.webp"/>'+
+        '<b class="quantity" aria-label="Quantidade '+count+'"><i>×</i>'+count+'</b>'+
+        '<span>'+title+'</span><small data-find="'+source+'" data-use="'+usage+'">'+source+'</small>'+icon('pin')+'</button>').join('')+
+    '</div><div class="ledger work-card">'+icon('jar')+'<div><strong>'+(deliver?'Entrega em andamento':'Encomenda do oleiro')+'</strong><p>'+
+    (deliver?'Leve o jarro à banca marcada para receber duas moedas.':'Entregue um jarro e ganhe duas moedas.')+
+    '</p></div><button type="button" class="pin" data-place="'+(deliver?'delivery':'potter')+'">'+icon('map')+'Traçar rota</button></div>'+
+    (job?'<p class="pending-job">Preparo em andamento no '+(job.kind==='mill'?'moinho':'forno')+' · '+Math.ceil(job.remaining)+' s de jogo</p>':'');
+}
+function guide(h:Hooks){
+  const [found,total]=h.discoveries(),deliveries=h.home.trade.delivered;
+  return '<section class="mission-summary"><div class="eyeline" id="journal-step"></div><h2 id="journal-title"></h2><p class="guide-copy" id="guide-copy"></p>'+
+    '<div class="journey-actions">'+button('map','map','Abrir mapa')+button('bible','book','Bíblia Livre')+button('photo','photo','Modo foto')+'</div></section>'+
+    '<div class="overview"><section>'+icon('compass')+'<div><strong>'+found+' de '+total+'</strong><small>Lugares descobertos</small></div></section>'+
+    '<section>'+icon('jar')+'<div><strong>'+deliveries+'</strong><small>'+(deliveries===1?'Jarro entregue':'Jarros entregues')+'</small></div></section>'+
+    '<section>'+icon('sun')+'<div><strong>'+PERIOD_LABEL[h.home.period]+'</strong><small>Cafarnaum</small></div></section></div>'+
+    '<div class="foot-menu">'+button('community','people','Colabore')+button('credits','helm','Créditos')+button('exit','back','Voltar ao início')+'</div>';
+}
+function controls(h:Hooks){
+  const rows=[
+    ['Caminhar','W A S D  /  setas','Analógico à esquerda'],['Correr','Segure Shift','Leve o analógico até a borda'],
+    ['Olhar ao redor','Arraste o mouse','Arraste à direita'],['Interagir','E  /  Enter','Botão de ação'],
+    ['Trocar de ação','Q','Trocar ação'],['Atalhos','R  /  setas e Enter','Toque no círculo dividido'],['Inventário','I','Ícone de bolsa'],['Mapa','M','Ícone de mapa ou radar'],
+    ['Ler a passagem','B','Toque no objetivo'],['Modo foto','P','Pausa › Modo foto'],['Pausar e retornar','Esc','Menu e Voltar'],
+  ];
+  if(h.neural)rows.push(['Alternar DLSS 5','F8','Ajustes'],['Comparar imagens','F9','Comparar na tela']);
+  if(h.fullScreen)rows.push(['Tela cheia','F11','Ajustes']);
+  return '<h2 id="journal-title">Como jogar</h2><p>Chegue perto de um morador, animal ou objeto e vire-se para ele. A ação disponível aparece na tela.</p><div class="key-list">'+
+    rows.map(([title,k,m])=>'<div><span>'+title+'</span><b>'+(h.touch?m:k)+'</b></div>').join('')+'</div>'+
+    '<p>'+(h.touch?'Para andar e olhar ao redor ao mesmo tempo, use os dois polegares.':'Um clique duplo na cena prende o cursor. Pressione Esc para soltá-lo.')+'</p>'+gamepadHelp();
+}
+function rendererCard(h:Hooks){
+  if(!h.desktop)return '';
+  return '<div class="rtx-panel" data-state="pending">'+
+    '<label class="line-setting"><span class="rtx-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor">'+
+    '<path stroke-linejoin="round" d="m12 2 10 5-10 5L2 7l10-5Z M2 12l10 5 10-5 M2 17l10 5 10-5"/></svg></span>'+
+    '<span>DLSS 5<small id="rtx-render" role="status"></small></span>'+
+    '<input id="rtx-switch" type="checkbox" role="switch" aria-label="Ativar DLSS 5"></label>'+
+    '<div class="rtx-commands">'+button('compare','switch','Comparar na tela <kbd>F9</kbd>')+
+    (h.fullScreen?button('fullscreen','photo','Tela cheia <kbd>F11</kbd>'):'')+'</div>'+
+    '<p id="rtx-help"></p></div>';
+}
+function renderStatus(h:Hooks){
+  if(!h.desktop)return;
+  const info=h.neural?.stats(),ready=!!info?.verified&&info.enabled;
+  const panel=$('rtx-switch') as HTMLInputElement;
+  panel.disabled=!h.neural||!!info?.failed;
+  panel.checked=!!info?.enabled;
+  const compare=document.querySelector<HTMLButtonElement>('#journal [data-do=compare]')!;
+  compare.disabled=!ready||!h.playing();
+  compare.innerHTML=icon('switch')+(info?.split?'Sair da comparação':'Comparar na tela')+' <kbd>F9</kbd>';
+  const parent=panel.closest<HTMLElement>('.rtx-panel')!;
+  parent.dataset.state=ready?'active':panel.disabled?'unavailable':info?.enabled?'pending':'off';
+  $('rtx-render').textContent=ready?'Ativo · NR confirmado · '+info.height+'p':
+    panel.disabled?'Indisponível · imagem nativa':info?.enabled?h.playing()?'Aguardando o próximo quadro':'Ativar ao entrar no jogo':'Desativado · imagem nativa';
+  const where=info?.transport==='shared'?'Memória compartilhada':'Conexão local';
+  $('rtx-help').textContent=ready?where+' · '+info!.serviceMs.toLocaleString('pt-BR',{maximumFractionDigits:1})+
+    ' ms no último quadro neural. Use F8 para voltar ao nativo.':!h.neural?'O modo neural precisa do WebGPU e dos efeitos Cinema.':
+    info?.failed?'O módulo local não confirmou a imagem. Reinicie o jogo para tentar novamente.':
+    info?.enabled?'A comparação fica disponível após o primeiro quadro confirmado pela RTX.':'Ative e volte ao jogo para processar a imagem na RTX.';
+  const city=h.village();
+  const level=activityProfile(h.prefs.density,true,h.quality);
+  const target=ACTIVITY[level==='auto'?(h.quality==='low'?'light':'high'):level];
+  $('city-scale').textContent=(city.total?city.total.toLocaleString('pt-BR')+' moradores · ':'')+city.houses+' casas';
+  $('people-range').textContent='Até '+target.limit+' ativos num raio de '+target.range+' m';
+  $('clay-mode').textContent=debrisHz(h.prefs.clayContacts)+' Hz · '+
+    (h.prefs.clayContacts?'Colisão entre cacos e com o cenário':'Colisão com o cenário');
+}
+function simulation(h:Hooks){
+  const city=h.village(),p=h.prefs;
+  return '<div class="line-setting town-stats">'+icon('people')+
+    '<span>Vida da cidade<small id="city-scale"></small></span>'+
+    '<span>'+city.pieces+' peças · '+city.tables+' mesas</span></div>'+
+    select('Circulação de moradores','density',p.density,[['auto','Automática'],
+      ...activityKeys.map(k=>[k,ACTIVITY[k].label])],'<span id="people-range"></span>')+
+    '<label class="line-setting"><span>Física avançada da cerâmica<small id="clay-mode"></small></span>'+
+    '<input data-pref="clayContacts" aria-label="Física avançada da cerâmica" type="checkbox" role="switch" '+(p.clayContacts?'checked':'')+'></label>';
+}
+function settings(h:Hooks){
+  const p=h.prefs,sound=$('soundbtn') as HTMLButtonElement;
+  return '<div class="folio-heading"><h2 id="journal-title">Ajustes</h2><span id="render-view"></span></div>'+
+    rendererCard(h)+'<div class="settings-group">'+
+    select('Qualidade','quality',h.desktop&&p.quality==='auto'?'ultra':p.quality,[...(h.desktop?[]:[['auto','Automática']]),['low','Leve'],['high','Alta'],['ultra','Ultra']],'Sombras, reflexos e detalhe dos personagens')+
+    (h.desktop?simulation(h):'')+
+    select('Resolução','scale',h.desktop?'100':p.scale,[['auto','Automática'],...['75','100','125','150','200'].map(v=>[v,v+'%'])],h.desktop?'Fixa para o módulo local':'Escala da imagem, limitada pelo dispositivo',h.desktop)+
+    select('Pós-processamento','fx',h.desktop?'master':p.fx,[['off','Desativado'],['alto','Alto'],['master','Cinema']],h.desktop?'Cinema com vetores de movimento':'Oclusão e brilho. Cinema inclui filtro temporal.',h.desktop)+
+    '<div class="graphics-reload" hidden><span>Para mudar a qualidade ou os efeitos, reabra o jogo.</span>'+button('reload','next','Salvar e reabrir')+'</div>'+
+    slider('Sensibilidade da câmera','sensitivity',p.sensitivity,35,200)+slider('Tamanho das legendas','subtitles',p.subtitles,85,150)+
+    check(sound.disabled?'Som indisponível':'Som do jogo','sound',sound.ariaPressed==='true',sound.disabled)+
+    check('Câmera acompanha a caminhada','autoCamera',p.autoCamera)+check('Enquadramentos de conversa','shake',p.shake)+
+    check('Interface compacta','compact',p.compact)+check('Exibir quadros por segundo','fps',p.fps)+'</div>'+
+    '<div class="foot-menu">'+button('reset','back','Restaurar ajustes')+'<span role="status" id="pref-info"></span></div>';
+}
+
+export function setupJournal(h:Hooks){
+  const journal=$('journal') as HTMLDialogElement;
+  const initial={quality:h.prefs.quality,fx:h.prefs.fx};
+  let page:Section='journey';
+  function close(){
+    if(!journal.open)return;
+    journal.close();h.paused(false);
+    if(document.activeElement instanceof HTMLElement)document.activeElement.blur();
+  }
+  function content(key:Section){
+    page=key;journal.dataset.section=key;
+    const playing=h.playing();
+    const menu=(Object.keys(pages) as Section[]).filter(v=>playing||v==='settings'||v==='controls');
+    journal.innerHTML='<div class="journal-top"><div class="logotype">'+icon('helm')+'<span>'+(playing?'Em pausa':'Cafarnaum')+'</span></div>'+
+      '<nav aria-label="Opções do jogo">'+menu.map(v=>'<button type="button" data-page="'+v+'" aria-pressed="'+(key===v)+'">'+icon(pages[v][0])+pages[v][1]+'</button>').join('')+'</nav>'+
+      '<button type="button" data-do="close" class="circle-btn" aria-label="'+(playing?'Voltar ao jogo':'Voltar ao início')+'">'+icon('x')+'</button></div>'+
+      '<div tabindex="-1" class="folio">'+(key==='settings'?settings(h):key==='controls'?controls(h):key==='bag'?backpack(h):key==='tasks'?h.tasks.render(icon):guide(h))+'</div>'+
+      '<div class="journal-bottom">'+button('close','back',playing?'Voltar ao jogo':'Voltar ao início')+'<span>'+ (h.touch?'Cafarnaum · Galileia':'<kbd>Esc</kbd> Voltar')+'</span></div>';
+    if(key==='journey'){
+      $('journal-title').textContent=$('objt').textContent||'Cafarnaum';
+      $('journal-step').textContent=h.free()?'Exploração livre':$('mk').textContent||'Pescadores de gente';
+      $('guide-copy').textContent=h.guide();
+    }
+    if(key==='settings')report();
+  }
+  function report(){
+    $('render-view').textContent=h.backend+'  ·  '+h.screen();
+    renderStatus(h);
+    const quality=(v:string)=>h.desktop&&v==='auto'?'ultra':v;
+    const pending=quality(h.prefs.quality)!==quality(initial.quality)||(!h.desktop&&h.prefs.fx!==initial.fx);
+    journal.querySelector<HTMLElement>('.graphics-reload')!.hidden=!pending;
+  }
+  function open(key:Section){
+    if(!h.canOpen()||document.querySelector('dialog[open]'))return;
+    if(document.pointerLockElement)document.exitPointerLock();
+    h.paused(true);content(key);
+    journal.showModal();journal.querySelector<HTMLElement>('.folio')?.focus({preventScroll:true});
+  }
+  h.neural?.subscribe(()=>{if(journal.open&&page==='settings')renderStatus(h);});
+  journal.addEventListener('cancel',e=>{e.preventDefault();close();});
+  journal.addEventListener('click',e=>{
+    const el=(e.target as Element).closest('button');if(!el)return;
+    const {do:action,page:next,place}=el.dataset;
+    if(el.dataset.usage){
+      const use=el.dataset.usage==='use';
+      journal.querySelectorAll<HTMLElement>('[data-usage]').forEach(t=>t.setAttribute('aria-pressed',String(t===el)));
+      for(const item of journal.querySelectorAll<HTMLElement>('[data-origin]')){
+        item.dataset.place=use?item.dataset.use:item.dataset.origin;
+        const sub=item.querySelector<HTMLElement>('small')!;
+        sub.textContent=(use?sub.dataset.use:sub.dataset.find)??'';
+      }
+      return;
+    }
+    if(next){content(next as Section);journal.querySelector<HTMLElement>('[data-page="'+next+'"]')?.focus();return;}
+    if(action==='fullscreen'){h.fullScreen?.();return;}
+    if(action==='compare'){if(h.neural?.verified){h.neural.compare();close();}return;}
+    if(action==='reset'){
+      if(h.neural&&!h.neural.stats().enabled)h.neural.toggle();
+      Object.assign(h.prefs,defaults);storePreferences(h.prefs);h.apply();
+      const sound=$('soundbtn');if(sound.ariaPressed==='false')sound.click();
+      content('settings');return;
+    }
+    close();
+    if(place){h.route(place);return;}
+    if(action==='photo')h.photo();
+    if(action==='bible')$('obj').click();
+    if(action==='map')$('mapbtn').click();
+    if(action==='credits')$('credbtn').click();
+    if(action==='community')document.querySelector<HTMLButtonElement>('#start [data-feedback-open]')?.click();
+    if(action==='exit'||action==='reload'){
+      h.save();
+      if(action==='reload'){
+        const u=new URL(location.href);
+        for(const key of ['q','fx','compat'])u.searchParams.delete(key);
+        history.replaceState(null,'',u);
+      }
+      location.reload();
+    }
+  });
+  journal.addEventListener('input',e=>{
+    const target=e.target as HTMLSelectElement|HTMLInputElement;
+    const key=target.dataset.pref;
+    if(target.id==='rtx-switch'){h.neural?.toggle();renderStatus(h);return;}
+    if(key==='sound'){$('soundbtn').click();return;}
+    if(!key||!Object.hasOwn(defaults,key))return;
+    const v=target instanceof HTMLInputElement?target.type==='checkbox'?target.checked:Number(target.value):target.value;
+    if(target.type==='range')target.nextElementSibling!.textContent=v+'%';
+    Object.assign(h.prefs,{[key]:v});h.apply();report();
+    $('pref-info').textContent=storePreferences(h.prefs)?'Preferências salvas':'Ajustes válidos apenas até fechar esta página.';
+  });
+  $('pausebtn').onclick=()=>open('journey');
+  for(const el of document.querySelectorAll<HTMLButtonElement>('button[data-tool]'))el.onclick=()=>open(el.dataset.tool as Section);
+  addEventListener('keydown',e=>{
+    if(e.altKey||e.metaKey||e.ctrlKey||e.repeat||e.defaultPrevented||!h.playing())return;
+    if(journal.open&&e.code==='KeyI'&&page==='bag'){close();return;}
+    if(e.target instanceof Element&&e.target.closest('textarea,select,input,[contenteditable]')||document.querySelector('dialog[open]')||!h.canOpen())return;
+    if(e.key==='Escape'){e.preventDefault();open('journey');}
+    if(e.code==='KeyI')open('bag');
+    if(e.code==='KeyP')h.photo();
+  });
+  return {open,close};
+}

@@ -5,6 +5,7 @@ import type { HouseMaps } from './facade-materials.ts';
 import { fixturePoint, type Household } from './household.ts';
 import { rng } from './world-layout.ts';
 import type { Vec2 } from './missions.ts';
+import {interiors} from './interiores.ts';
 
 const clay=tint(0xf3b889,2.45), ochre=tint(0x7c3920,1.96), linen=tint(0xffe0ba,3.2);
 const basalt=tint(0x969eac,1.05),dark=tint(0x583925,1.21);
@@ -127,6 +128,9 @@ export function furnishings(homes:Dwelling[],life:Household,maps:HouseMaps,mobil
   const glow=new THREE.MeshBasicMaterial({color:new THREE.Color(3.1,1.4,.35),toneMapped:false});
   const ember=new THREE.MeshBasicMaterial({color:0xff832f,toneMapped:false});
   const shade=new THREE.MeshBasicMaterial({map:softTexture(),transparent:true,opacity:.64,color:0x1c110a,depthWrite:false});
+  const rooms=interiors(homes,maps,mobile,shade.map!);
+  group.add(rooms.group);
+  const open=(id:number)=>life.physics.doors.get(id)?.open===true;
   const pools=new Map<Part,THREE.InstancedMesh>();
   const add=(key:Part,geo:THREE.BufferGeometry,mat:THREE.Material,shadow=true)=>{
     const im=new THREE.InstancedMesh(geo,mat,homes.length*(key==='shade'?4:1));
@@ -163,10 +167,12 @@ export function furnishings(homes:Dwelling[],life:Household,maps:HouseMaps,mobil
       local=fixtures.filter(a=>(a.x-p.x)**2+(a.z-p.z)**2<range*range);
     }
     const here=life.physics.at(p.x,p.z)?.id;
+    rooms.update(p,here,open);
     let nearest=Infinity;
     light.intensity=0;halo.visible=false;
     for(const im of pools.values())im.count=0;
     for(const a of local){
+      if(a.kind==='mat'&&rooms.active.has(a.house))continue;
       put(a.kind,a);
       if(a.size)put('shade',a,.008,0,a.rot,a.size*4.7);
       const active=life.job?.house===a.house&&life.job.kind===a.kind;

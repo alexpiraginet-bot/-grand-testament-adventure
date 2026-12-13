@@ -137,3 +137,41 @@ test('invalid configuration is rejected before sector generation and an invalid 
   const population=createFaunaPopulation(plain),before=population.diagnostics();
   assert.deepEqual(population.update({x:NaN,z:0}).agents,[]);assert.deepEqual(population.diagnostics(),before);
 });
+
+test('pedestrian checks apply when a land animal enters or re-enters a sector, preserving active pets and identities',()=>{
+  const a={x:64,z:64},away={x:192,z:64};
+  const local:FaunaPopulationOptions={...plain,maxLoadedSectors:1,maxCachedSectors:2,species:['chicken','donkey']};
+  const initial=generateFaunaSector(local,{x:0,z:0});
+  assert.ok(initial.length>1);
+  const first=initial[0];
+  let all=false,checks=0;
+  const population=createFaunaPopulation({...local,occupied:(x,z,radius)=>{
+    checks++;
+    if(all)return true;
+    if(first.x!==x||first.z!==z)return false;
+    assert.equal(radius,first.radius);
+    return true;
+  }});
+  const here=population.update(a);
+  assert.ok(here.agents.length>0&&checks>0);
+  assert.ok(!here.agents.some(g=>g.id===first.id));
+  checks=0;all=true;
+  assert.equal(population.update(a).agents,here.agents);
+  assert.equal(checks,0);
+  assert.deepEqual(population.update({x:51,z:64}).agents.map(g=>g.id).sort(),here.agents.map(g=>g.id).sort());
+  population.update(away);
+  assert.equal(population.update(a).agents.length,0);
+  all=false;
+  population.update(away);
+  const back=population.update(a);
+  assert.deepEqual(back.agents.map(g=>g.id),here.agents.map(g=>g.id));
+  assert.equal(back.agents[0],here.agents[0]);
+});
+
+test('fish below the water ignore pedestrian occupancy on the deck above',()=>{
+  let checks=0;
+  const population=createFaunaPopulation({...plain,terrain:{...flat,heightAt:()=>-2},species:['fish'],
+    occupied:()=>{checks++;return true;}});
+  assert.ok(population.update({x:64,z:64}).agents.length>0);
+  assert.equal(checks,0);
+});

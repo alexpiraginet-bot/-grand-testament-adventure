@@ -1,5 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { createHeroPosture } from './hero-posture.ts';
+import {restoreHandling} from './handwork-pose.ts';
+import {footPlacement,type SupportHeight} from './foot-placement.ts';
 
 /** A held neutral pose derived from the complete supplied walk cycle.
  * This is explicitly not a separately authored idle animation. */
@@ -54,18 +56,27 @@ export function animatedActor(scene: THREE.Group, clips: THREE.AnimationClip[]) 
   const standingOffset=-new THREE.Box3().setFromObject(root,true).min.y;
   visual.position.y=standingOffset;
   const posture=createHeroPosture(root,scene);
+  let feet:ReturnType<typeof footPlacement>=null;
   return {
     root,
+    get walkTime(){return walkAction.time;},
+    // Calibrate once against the neutral, skinned pose before the first update.
+    setGround(heightAt:SupportHeight){
+      if(!feet)feet=footPlacement(root,visual,scene,heightAt);
+    },
     update(speed: number, dt: number, inviting=false) {
       if (dt <= 0) return;
       weight = THREE.MathUtils.damp(weight, speed > 0.06 ? 1 : 0, 12, dt);
       walkAction.setEffectiveWeight(weight);
       idleAction.setEffectiveWeight(1 - weight);
       visual.position.y=standingOffset*(1-weight);
-      walkAction.setEffectiveTimeScale(THREE.MathUtils.clamp(speed / 2.5, 0.55, 2.1));
+      walkAction.setEffectiveTimeScale(feet?feet.cadence(speed):THREE.MathUtils.clamp(speed / 2.5, 0.55, 2.1));
+      restoreHandling(root);
       posture.restore();
+      feet?.restore();
       mixer.update(dt);
-      posture.apply(speed,dt,1-weight,inviting);
+      posture.apply(speed,dt,1-weight,inviting,feet?walkAction.time:null);
+      feet?.apply(speed,dt,weight,walkAction.time);
     },
     diagnostics() {
       const box = new THREE.Box3().setFromObject(root, true);
@@ -74,7 +85,7 @@ export function animatedActor(scene: THREE.Group, clips: THREE.AnimationClip[]) 
       const pose=posture.diagnostics();
       return { bones, skinnedMeshes, clips: clips.map(c => c.name), walkTime: walkAction.time,
         walkWeight: weight, idle: 'derived-standing-pose', gestureWeight:pose.weight, gestureBones:pose.bones,
-        posture:pose, bounds: { min: box.min.toArray(), max: box.max.toArray() }, skeleton };
+        posture:pose, feet:feet?.diagnostics()??null, bounds: { min: box.min.toArray(), max: box.max.toArray() }, skeleton };
     },
   };
 }

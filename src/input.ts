@@ -32,10 +32,10 @@ export class Input {
       this.lookId = null; this.look = { dx: 0, dy: 0 }; releaseStick();
     };
     addEventListener("keydown", (e) => {
-      if (this.suspended || e.repeat || (e.target instanceof Element && e.target.closest("input, textarea, select, [contenteditable]"))) return;
+      if (this.suspended || e.repeat || e.altKey || e.ctrlKey || e.metaKey || (e.target instanceof Element && e.target.closest("input, textarea, select, [contenteditable]"))) return;
       this.keys.add(e.code);
-      if(e.code==='KeyQ' && !(e.target instanceof Element && e.target.closest('button, a')))this.focusQueued=true;
-      if ((e.code === "KeyE" || e.code === "Enter") && !(e.target instanceof Element && e.target.closest("button, a"))) this.actionQueued = true;
+      if(e.code==='KeyQ')this.focusQueued=true;
+      if (e.code === "KeyE" || (e.code === "Enter" && !(e.target instanceof Element && e.target.closest("button, a")))) this.actionQueued = true;
     });
     addEventListener("keyup", (e) => this.keys.delete(e.code));
     addEventListener("blur", () => this.resetControls());
@@ -102,14 +102,17 @@ export class Input {
   }
 
   /** Reads the keyboard into move/run (the joystick writes them directly). */
-  poll() {
-    if (this.suspended || this.joyId !== null) return;
+  poll(pad?:{x:number;y:number;dx:number;dy:number;run:boolean}) {
+    if (this.suspended) return;
+    if(pad){this.look.dx+=pad.dx;this.look.dy+=pad.dy;}
+    if(this.joyId!==null)return;
     const k = this.keys;
     const x = (k.has("KeyD") || k.has("ArrowRight") ? 1 : 0) - (k.has("KeyA") || k.has("ArrowLeft") ? 1 : 0);
     const y = (k.has("KeyW") || k.has("ArrowUp") ? 1 : 0) - (k.has("KeyS") || k.has("ArrowDown") ? 1 : 0);
     const l = Math.hypot(x, y) || 1;
     this.move = { x: x / l, y: y / l };
     this.run = k.has("ShiftLeft") || k.has("ShiftRight");
+    if(!x&&!y&&pad){this.move={x:pad.x,y:pad.y};this.run ||= pad.run;}
   }
 
   takeAction(): boolean {

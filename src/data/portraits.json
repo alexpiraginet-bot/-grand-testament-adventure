@@ -1,0 +1,3826 @@
+[
+  {
+    "id": "padeira",
+    "rig": {
+      "height": 1.647,
+      "joints": [
+        {
+          "name": "Hips",
+          "parent": -1,
+          "pivot": [
+            0,
+            0.864675,
+            0
+          ]
+        },
+        {
+          "name": "Spine",
+          "parent": 0,
+          "pivot": [
+            0,
+            0.981612,
+            0.004941
+          ]
+        },
+        {
+          "name": "Spine1",
+          "parent": 1,
+          "pivot": [
+            0,
+            1.144665,
+            0.003294
+          ]
+        },
+        {
+          "name": "Spine2",
+          "parent": 2,
+          "pivot": [
+            0,
+            1.238544,
+            0.001647
+          ]
+        },
+        {
+          "name": "Neck",
+          "parent": 3,
+          "pivot": [
+            0,
+            1.35054,
+            0.009882
+          ]
+        },
+        {
+          "name": "Head",
+          "parent": 4,
+          "pivot": [
+            0,
+            1.419714,
+            0.029646
+          ]
+        },
+        {
+          "name": "Jaw",
+          "parent": 5,
+          "pivot": [
+            0,
+            1.483947,
+            0.039528
+          ]
+        },
+        {
+          "name": "LeftUpLeg",
+          "parent": 0,
+          "pivot": [
+            0.085644,
+            0.851499,
+            0.003294
+          ]
+        },
+        {
+          "name": "LeftLeg",
+          "parent": 7,
+          "pivot": [
+            0.08235,
+            0.462807,
+            0.013176
+          ]
+        },
+        {
+          "name": "LeftFoot",
+          "parent": 8,
+          "pivot": [
+            0.085644,
+            0.075762,
+            0
+          ]
+        },
+        {
+          "name": "LeftToeBase",
+          "parent": 9,
+          "pivot": [
+            0.09882,
+            0.029646,
+            0.105408
+          ]
+        },
+        {
+          "name": "LeftShoulder",
+          "parent": 3,
+          "pivot": [
+            0.04941,
+            1.291248,
+            0.003294
+          ]
+        },
+        {
+          "name": "LeftArm",
+          "parent": 11,
+          "pivot": [
+            0.149877,
+            1.297836,
+            0.018117
+          ]
+        },
+        {
+          "name": "LeftForeArm",
+          "parent": 12,
+          "pivot": [
+            0.248697,
+            1.040904,
+            0.01647
+          ]
+        },
+        {
+          "name": "LeftHand",
+          "parent": 13,
+          "pivot": [
+            0.317871,
+            0.835029,
+            0.037881
+          ]
+        },
+        {
+          "name": "LeftHandIndex1",
+          "parent": 14,
+          "pivot": [
+            0.332694,
+            0.759267,
+            0.057645
+          ]
+        },
+        {
+          "name": "LeftHandThumb1",
+          "parent": 14,
+          "pivot": [
+            0.317871,
+            0.79056,
+            0.075762
+          ]
+        },
+        {
+          "name": "LeftHemFront",
+          "parent": 7,
+          "pivot": [
+            0.06588,
+            0.820206,
+            0.019764
+          ]
+        },
+        {
+          "name": "LeftHemBack",
+          "parent": 7,
+          "pivot": [
+            0.06588,
+            0.820206,
+            -0.019764
+          ]
+        },
+        {
+          "name": "RightUpLeg",
+          "parent": 0,
+          "pivot": [
+            -0.085644,
+            0.851499,
+            0.003294
+          ]
+        },
+        {
+          "name": "RightLeg",
+          "parent": 19,
+          "pivot": [
+            -0.08235,
+            0.462807,
+            0.013176
+          ]
+        },
+        {
+          "name": "RightFoot",
+          "parent": 20,
+          "pivot": [
+            -0.085644,
+            0.075762,
+            0
+          ]
+        },
+        {
+          "name": "RightToeBase",
+          "parent": 21,
+          "pivot": [
+            -0.09882,
+            0.029646,
+            0.105408
+          ]
+        },
+        {
+          "name": "RightShoulder",
+          "parent": 3,
+          "pivot": [
+            -0.04941,
+            1.291248,
+            0.003294
+          ]
+        },
+        {
+          "name": "RightArm",
+          "parent": 23,
+          "pivot": [
+            -0.149877,
+            1.297836,
+            0.018117
+          ]
+        },
+        {
+          "name": "RightForeArm",
+          "parent": 24,
+          "pivot": [
+            -0.248697,
+            1.040904,
+            0.01647
+          ]
+        },
+        {
+          "name": "RightHand",
+          "parent": 25,
+          "pivot": [
+            -0.317871,
+            0.835029,
+            0.037881
+          ]
+        },
+        {
+          "name": "RightHandIndex1",
+          "parent": 26,
+          "pivot": [
+            -0.332694,
+            0.759267,
+            0.057645
+          ]
+        },
+        {
+          "name": "RightHandThumb1",
+          "parent": 26,
+          "pivot": [
+            -0.317871,
+            0.79056,
+            0.075762
+          ]
+        },
+        {
+          "name": "RightHemFront",
+          "parent": 19,
+          "pivot": [
+            -0.06588,
+            0.820206,
+            0.019764
+          ]
+        },
+        {
+          "name": "RightHemBack",
+          "parent": 19,
+          "pivot": [
+            -0.06588,
+            0.820206,
+            -0.019764
+          ]
+        }
+      ],
+      "male": false,
+      "lean": 0.023
+    },
+    "full": {
+      "url": "residents-hd/padeira-portrait-f14edf5064f7.mesh",
+      "bytes": 1659862,
+      "sha256": "f14edf5064f7efb5c92b64e8ff56513b0ed65166f8fbcfb939594f26b8d1ffc0",
+      "decodedBytes": 2924292,
+      "surfaces": [
+        {
+          "vertices": 67990,
+          "faces": 93732
+        },
+        {
+          "vertices": 8950,
+          "faces": 17802
+        }
+      ]
+    },
+    "street": {
+      "url": "residents-hd/padeira-street-1e25d78e67e2.mesh",
+      "bytes": 763130,
+      "sha256": "1e25d78e67e20edd4c82798fa77f820516e1c899663e21464d439af730a3d5ba",
+      "decodedBytes": 1230406,
+      "surfaces": [
+        {
+          "vertices": 25234,
+          "faces": 26489
+        },
+        {
+          "vertices": 2596,
+          "faces": 5099
+        },
+        {
+          "vertices": 11964,
+          "faces": 6977
+        },
+        {
+          "vertices": 651,
+          "faces": 1229
+        },
+        {
+          "vertices": 3884,
+          "faces": 1619
+        },
+        {
+          "vertices": 204,
+          "faces": 359
+        }
+      ]
+    },
+    "maps": {
+      "face": {
+        "url": "residents-hd/padeira-face-1024-a46f50d6d302.webp",
+        "bytes": 350310,
+        "sha256": "a46f50d6d3020f4681e24c65437179c186daf47520ab79ce195376dfabf6acab",
+        "size": 1024
+      },
+      "smallFace": {
+        "url": "residents-hd/padeira-face-512-254ec6144dcd.webp",
+        "bytes": 76844,
+        "sha256": "254ec6144dcd332b871ccabf04296995a760fe90b74f9a519300cd7d70c5373e",
+        "size": 512
+      },
+      "light": {
+        "url": "residents-hd/padeira-body-1024-ce8e15937ff1.webp",
+        "bytes": 162070,
+        "sha256": "ce8e15937ff1eb34e565cfec62333b8ee31a5c362719495012e7e20626fdecfb",
+        "size": 1024
+      },
+      "high": {
+        "url": "residents-hd/padeira-body-2048-cdf7ee13457c.webp",
+        "bytes": 651412,
+        "sha256": "cdf7ee13457c3452d14d2b0fb207b65b5a6d6dc4875cca2c6d86014e2dfed2ee",
+        "size": 2048
+      },
+      "ultra": {
+        "url": "residents-hd/padeira-body-4096-dc3c1232fd54.webp",
+        "bytes": 2028776,
+        "sha256": "dc3c1232fd54dd8f446a305ef00883c2dbf1a81d32ebabf93554ea71298f1351",
+        "size": 4096
+      },
+      "normal": {
+        "url": "residents-hd/padeira-normal-2048-2044a86e87c0.webp",
+        "bytes": 772520,
+        "sha256": "2044a86e87c0ae8d4d907aafd91be22921d8a87cb61bcb6b35f5a7656619312f",
+        "size": 2048
+      },
+      "orm": {
+        "url": "residents-hd/padeira-orm-1024-0f40b3991ad7.webp",
+        "bytes": 151712,
+        "sha256": "0f40b3991ad7b580147a1a67543a2c8df8100143d5d95dca67bd1c637779b44b",
+        "size": 1024
+      }
+    },
+    "sourceSha256": "e6b217475e5e7922110a546264d54dc44470c573adac25bcbbd55a967fd86494"
+  },
+  {
+    "id": "pescador",
+    "rig": {
+      "height": 1.764,
+      "joints": [
+        {
+          "name": "Hips",
+          "parent": -1,
+          "pivot": [
+            0,
+            0.9261,
+            0
+          ]
+        },
+        {
+          "name": "Spine",
+          "parent": 0,
+          "pivot": [
+            0,
+            1.051344,
+            0.005292
+          ]
+        },
+        {
+          "name": "Spine1",
+          "parent": 1,
+          "pivot": [
+            0,
+            1.22598,
+            0.003528
+          ]
+        },
+        {
+          "name": "Spine2",
+          "parent": 2,
+          "pivot": [
+            0,
+            1.326528,
+            0.001764
+          ]
+        },
+        {
+          "name": "Neck",
+          "parent": 3,
+          "pivot": [
+            0,
+            1.44648,
+            0.010584
+          ]
+        },
+        {
+          "name": "Head",
+          "parent": 4,
+          "pivot": [
+            0,
+            1.520568,
+            0.028224
+          ]
+        },
+        {
+          "name": "Jaw",
+          "parent": 5,
+          "pivot": [
+            0,
+            1.589364,
+            0.042336
+          ]
+        },
+        {
+          "name": "LeftUpLeg",
+          "parent": 0,
+          "pivot": [
+            0.091728,
+            0.911988,
+            0.003528
+          ]
+        },
+        {
+          "name": "LeftLeg",
+          "parent": 7,
+          "pivot": [
+            0.091728,
+            0.495684,
+            0.014112
+          ]
+        },
+        {
+          "name": "LeftFoot",
+          "parent": 8,
+          "pivot": [
+            0.104076,
+            0.081144,
+            0
+          ]
+        },
+        {
+          "name": "LeftToeBase",
+          "parent": 9,
+          "pivot": [
+            0.119952,
+            0.031752,
+            0.112896
+          ]
+        },
+        {
+          "name": "LeftShoulder",
+          "parent": 3,
+          "pivot": [
+            0.05292,
+            1.382976,
+            0.003528
+          ]
+        },
+        {
+          "name": "LeftArm",
+          "parent": 11,
+          "pivot": [
+            0.181692,
+            1.390032,
+            0.001764
+          ]
+        },
+        {
+          "name": "LeftForeArm",
+          "parent": 12,
+          "pivot": [
+            0.289296,
+            1.167768,
+            0.007056
+          ]
+        },
+        {
+          "name": "LeftHand",
+          "parent": 13,
+          "pivot": [
+            0.41454,
+            0.933156,
+            0.075852
+          ]
+        },
+        {
+          "name": "LeftHandIndex1",
+          "parent": 14,
+          "pivot": [
+            0.455112,
+            0.85554,
+            0.098784
+          ]
+        },
+        {
+          "name": "LeftHandThumb1",
+          "parent": 14,
+          "pivot": [
+            0.41454,
+            0.883764,
+            0.1323
+          ]
+        },
+        {
+          "name": "LeftHemFront",
+          "parent": 7,
+          "pivot": [
+            0.07056,
+            0.878472,
+            0.021168
+          ]
+        },
+        {
+          "name": "LeftHemBack",
+          "parent": 7,
+          "pivot": [
+            0.07056,
+            0.878472,
+            -0.021168
+          ]
+        },
+        {
+          "name": "RightUpLeg",
+          "parent": 0,
+          "pivot": [
+            -0.091728,
+            0.911988,
+            0.003528
+          ]
+        },
+        {
+          "name": "RightLeg",
+          "parent": 19,
+          "pivot": [
+            -0.091728,
+            0.495684,
+            0.014112
+          ]
+        },
+        {
+          "name": "RightFoot",
+          "parent": 20,
+          "pivot": [
+            -0.104076,
+            0.081144,
+            0
+          ]
+        },
+        {
+          "name": "RightToeBase",
+          "parent": 21,
+          "pivot": [
+            -0.119952,
+            0.031752,
+            0.112896
+          ]
+        },
+        {
+          "name": "RightShoulder",
+          "parent": 3,
+          "pivot": [
+            -0.05292,
+            1.382976,
+            0.003528
+          ]
+        },
+        {
+          "name": "RightArm",
+          "parent": 23,
+          "pivot": [
+            -0.181692,
+            1.390032,
+            0.001764
+          ]
+        },
+        {
+          "name": "RightForeArm",
+          "parent": 24,
+          "pivot": [
+            -0.289296,
+            1.167768,
+            0.007056
+          ]
+        },
+        {
+          "name": "RightHand",
+          "parent": 25,
+          "pivot": [
+            -0.41454,
+            0.933156,
+            0.075852
+          ]
+        },
+        {
+          "name": "RightHandIndex1",
+          "parent": 26,
+          "pivot": [
+            -0.455112,
+            0.85554,
+            0.098784
+          ]
+        },
+        {
+          "name": "RightHandThumb1",
+          "parent": 26,
+          "pivot": [
+            -0.41454,
+            0.883764,
+            0.1323
+          ]
+        },
+        {
+          "name": "RightHemFront",
+          "parent": 19,
+          "pivot": [
+            -0.07056,
+            0.878472,
+            0.021168
+          ]
+        },
+        {
+          "name": "RightHemBack",
+          "parent": 19,
+          "pivot": [
+            -0.07056,
+            0.878472,
+            -0.021168
+          ]
+        }
+      ],
+      "male": true,
+      "lean": 0.128
+    },
+    "full": {
+      "url": "residents-hd/pescador-portrait-e36bb5951bd7.mesh",
+      "bytes": 1635299,
+      "sha256": "e36bb5951bd7416e284da0b712178a9f254c13decc1c7f631ece11c9e80ed20c",
+      "decodedBytes": 2882252,
+      "surfaces": [
+        {
+          "vertices": 66219,
+          "faces": 92894
+        },
+        {
+          "vertices": 9163,
+          "faces": 18184
+        }
+      ]
+    },
+    "street": {
+      "url": "residents-hd/pescador-street-be29e4e91eac.mesh",
+      "bytes": 768270,
+      "sha256": "be29e4e91eac38d504815bb3b7131bfd73cd49bac2ee4b87d3edd61c30f0447b",
+      "decodedBytes": 1225730,
+      "surfaces": [
+        {
+          "vertices": 24770,
+          "faces": 26496
+        },
+        {
+          "vertices": 2615,
+          "faces": 5100
+        },
+        {
+          "vertices": 11885,
+          "faces": 7057
+        },
+        {
+          "vertices": 664,
+          "faces": 1229
+        },
+        {
+          "vertices": 4148,
+          "faces": 1640
+        },
+        {
+          "vertices": 209,
+          "faces": 358
+        }
+      ]
+    },
+    "maps": {
+      "face": {
+        "url": "residents-hd/pescador-face-1024-10e489f40339.webp",
+        "bytes": 320178,
+        "sha256": "10e489f40339eb542a0376725bcfc6b5c1320370ec02a009f3051b9b541712ba",
+        "size": 1024
+      },
+      "smallFace": {
+        "url": "residents-hd/pescador-face-512-883aaa890ad0.webp",
+        "bytes": 69138,
+        "sha256": "883aaa890ad05a85ee86570ccbf90ca9154eae94f894d915305c740cf73be3d9",
+        "size": 512
+      },
+      "light": {
+        "url": "residents-hd/pescador-body-1024-a3076a668914.webp",
+        "bytes": 246134,
+        "sha256": "a3076a66891459f16ac4a3fa05beaac2bbf24a049937a46a9696d7be956f9eee",
+        "size": 1024
+      },
+      "high": {
+        "url": "residents-hd/pescador-body-2048-8f69a809965c.webp",
+        "bytes": 970880,
+        "sha256": "8f69a809965c843eed0455d7e5f60098716038ddc2a96e3ae25ffc0cd76f7b4b",
+        "size": 2048
+      },
+      "ultra": {
+        "url": "residents-hd/pescador-body-4096-007580c478ab.webp",
+        "bytes": 2921632,
+        "sha256": "007580c478abb9c048f2ee4a4f7a51186e6d8a8e530cae2c5d24eae8d33f5534",
+        "size": 4096
+      },
+      "normal": {
+        "url": "residents-hd/pescador-normal-2048-4454f4629ca2.webp",
+        "bytes": 688336,
+        "sha256": "4454f4629ca26905a0f5b9a54174238578ab394531926b56bd3bfcbf53fa639e",
+        "size": 2048
+      },
+      "orm": {
+        "url": "residents-hd/pescador-orm-1024-78e86b29fbf7.webp",
+        "bytes": 135486,
+        "sha256": "78e86b29fbf7a53476e6f5eb1b8bb9ab1f2f8352228c281d50461f162b314bc1",
+        "size": 1024
+      }
+    },
+    "sourceSha256": "2e2aa973c05630fd4413f42a476410ef7064538d2ad2a4e7ef05f0305ae66b99"
+  },
+  {
+    "id": "oleiro",
+    "rig": {
+      "height": 1.722,
+      "joints": [
+        {
+          "name": "Hips",
+          "parent": -1,
+          "pivot": [
+            0,
+            0.90405,
+            0
+          ]
+        },
+        {
+          "name": "Spine",
+          "parent": 0,
+          "pivot": [
+            0,
+            1.026312,
+            0.005166
+          ]
+        },
+        {
+          "name": "Spine1",
+          "parent": 1,
+          "pivot": [
+            0,
+            1.19679,
+            0.003444
+          ]
+        },
+        {
+          "name": "Spine2",
+          "parent": 2,
+          "pivot": [
+            0,
+            1.294944,
+            0.001722
+          ]
+        },
+        {
+          "name": "Neck",
+          "parent": 3,
+          "pivot": [
+            0,
+            1.41204,
+            0.010332
+          ]
+        },
+        {
+          "name": "Head",
+          "parent": 4,
+          "pivot": [
+            0,
+            1.484364,
+            0.027552
+          ]
+        },
+        {
+          "name": "Jaw",
+          "parent": 5,
+          "pivot": [
+            0,
+            1.551522,
+            0.041328
+          ]
+        },
+        {
+          "name": "LeftUpLeg",
+          "parent": 0,
+          "pivot": [
+            0.089544,
+            0.890274,
+            0.003444
+          ]
+        },
+        {
+          "name": "LeftLeg",
+          "parent": 7,
+          "pivot": [
+            0.089544,
+            0.483882,
+            0.013776
+          ]
+        },
+        {
+          "name": "LeftFoot",
+          "parent": 8,
+          "pivot": [
+            0.101598,
+            0.079212,
+            0
+          ]
+        },
+        {
+          "name": "LeftToeBase",
+          "parent": 9,
+          "pivot": [
+            0.117096,
+            0.030996,
+            0.110208
+          ]
+        },
+        {
+          "name": "LeftShoulder",
+          "parent": 3,
+          "pivot": [
+            0.05166,
+            1.350048,
+            0.003444
+          ]
+        },
+        {
+          "name": "LeftArm",
+          "parent": 11,
+          "pivot": [
+            0.177366,
+            1.356936,
+            0.001722
+          ]
+        },
+        {
+          "name": "LeftForeArm",
+          "parent": 12,
+          "pivot": [
+            0.282408,
+            1.139964,
+            0.006888
+          ]
+        },
+        {
+          "name": "LeftHand",
+          "parent": 13,
+          "pivot": [
+            0.349566,
+            0.888552,
+            0.04305
+          ]
+        },
+        {
+          "name": "LeftHandIndex1",
+          "parent": 14,
+          "pivot": [
+            0.377118,
+            0.795564,
+            0.05166
+          ]
+        },
+        {
+          "name": "LeftHandThumb1",
+          "parent": 14,
+          "pivot": [
+            0.349566,
+            0.862722,
+            0.082656
+          ]
+        },
+        {
+          "name": "LeftHemFront",
+          "parent": 7,
+          "pivot": [
+            0.06888,
+            0.857556,
+            0.020664
+          ]
+        },
+        {
+          "name": "LeftHemBack",
+          "parent": 7,
+          "pivot": [
+            0.06888,
+            0.857556,
+            -0.020664
+          ]
+        },
+        {
+          "name": "RightUpLeg",
+          "parent": 0,
+          "pivot": [
+            -0.089544,
+            0.890274,
+            0.003444
+          ]
+        },
+        {
+          "name": "RightLeg",
+          "parent": 19,
+          "pivot": [
+            -0.089544,
+            0.483882,
+            0.013776
+          ]
+        },
+        {
+          "name": "RightFoot",
+          "parent": 20,
+          "pivot": [
+            -0.101598,
+            0.079212,
+            0
+          ]
+        },
+        {
+          "name": "RightToeBase",
+          "parent": 21,
+          "pivot": [
+            -0.117096,
+            0.030996,
+            0.110208
+          ]
+        },
+        {
+          "name": "RightShoulder",
+          "parent": 3,
+          "pivot": [
+            -0.05166,
+            1.350048,
+            0.003444
+          ]
+        },
+        {
+          "name": "RightArm",
+          "parent": 23,
+          "pivot": [
+            -0.177366,
+            1.356936,
+            0.001722
+          ]
+        },
+        {
+          "name": "RightForeArm",
+          "parent": 24,
+          "pivot": [
+            -0.282408,
+            1.139964,
+            0.006888
+          ]
+        },
+        {
+          "name": "RightHand",
+          "parent": 25,
+          "pivot": [
+            -0.349566,
+            0.888552,
+            0.04305
+          ]
+        },
+        {
+          "name": "RightHandIndex1",
+          "parent": 26,
+          "pivot": [
+            -0.377118,
+            0.795564,
+            0.05166
+          ]
+        },
+        {
+          "name": "RightHandThumb1",
+          "parent": 26,
+          "pivot": [
+            -0.349566,
+            0.862722,
+            0.082656
+          ]
+        },
+        {
+          "name": "RightHemFront",
+          "parent": 19,
+          "pivot": [
+            -0.06888,
+            0.857556,
+            0.020664
+          ]
+        },
+        {
+          "name": "RightHemBack",
+          "parent": 19,
+          "pivot": [
+            -0.06888,
+            0.857556,
+            -0.020664
+          ]
+        }
+      ],
+      "male": true,
+      "lean": 0.064
+    },
+    "full": {
+      "url": "residents-hd/oleiro-portrait-4ed4e5e69e1b.mesh",
+      "bytes": 1669940,
+      "sha256": "4ed4e5e69e1bdbb454ee6e66ea16efb92772d88c8f64c2e5dbbfff606b801f5b",
+      "decodedBytes": 2966184,
+      "surfaces": [
+        {
+          "vertices": 68630,
+          "faces": 93274
+        },
+        {
+          "vertices": 9927,
+          "faces": 19771
+        }
+      ]
+    },
+    "street": {
+      "url": "residents-hd/oleiro-street-ff2d0e7d9bfb.mesh",
+      "bytes": 741824,
+      "sha256": "ff2d0e7d9bfb2a30ad0770a444b7fc3a29eeb2ab5412d482c2c40df8ae469dc5",
+      "decodedBytes": 1208448,
+      "surfaces": [
+        {
+          "vertices": 25235,
+          "faces": 26479
+        },
+        {
+          "vertices": 2591,
+          "faces": 5099
+        },
+        {
+          "vertices": 11143,
+          "faces": 6925
+        },
+        {
+          "vertices": 651,
+          "faces": 1229
+        },
+        {
+          "vertices": 3725,
+          "faces": 1634
+        },
+        {
+          "vertices": 203,
+          "faces": 358
+        }
+      ]
+    },
+    "maps": {
+      "face": {
+        "url": "residents-hd/oleiro-face-1024-b5c19a39046c.webp",
+        "bytes": 315354,
+        "sha256": "b5c19a39046c3ef4ba8433f4b5c81b3d675261582284837b7dae2d978aecf9f4",
+        "size": 1024
+      },
+      "smallFace": {
+        "url": "residents-hd/oleiro-face-512-ff2ea8990986.webp",
+        "bytes": 66932,
+        "sha256": "ff2ea899098684998b3a1555f9a9381dee9ec83502ee9dbe8d12efa4b9cd8c5b",
+        "size": 512
+      },
+      "light": {
+        "url": "residents-hd/oleiro-body-1024-7049d9ffa1f8.webp",
+        "bytes": 189444,
+        "sha256": "7049d9ffa1f87c8b8d71f345c8a22f6768c16f08196ca887e8fcda1e18849ef1",
+        "size": 1024
+      },
+      "high": {
+        "url": "residents-hd/oleiro-body-2048-8fe9f92ebd92.webp",
+        "bytes": 707714,
+        "sha256": "8fe9f92ebd92b23ae3ecfb9a3a3dec52763b0bce96e337f09e0b89f10478d6c8",
+        "size": 2048
+      },
+      "ultra": {
+        "url": "residents-hd/oleiro-body-4096-c38e3312b769.webp",
+        "bytes": 2097256,
+        "sha256": "c38e3312b769337149bff5db8fa61fe4e2f90aacf494451e0c75028ace5d0770",
+        "size": 4096
+      },
+      "normal": {
+        "url": "residents-hd/oleiro-normal-2048-9e90414cbc4d.webp",
+        "bytes": 884690,
+        "sha256": "9e90414cbc4d23ddd8995313c137b0ea852893557e737035a535a3f03af41579",
+        "size": 2048
+      },
+      "orm": {
+        "url": "residents-hd/oleiro-orm-1024-acae72ab5770.webp",
+        "bytes": 149484,
+        "sha256": "acae72ab577092fd47a8da9310dd166bc6312d00fc2599cc3d622a14f4c8ccaa",
+        "size": 1024
+      }
+    },
+    "sourceSha256": "596a3423496a3fa4a8cc6d9a0d97a307c7574b2984a33ae148d2fd8a75e94607"
+  },
+  {
+    "id": "feirante",
+    "rig": {
+      "height": 1.594,
+      "joints": [
+        {
+          "name": "Hips",
+          "parent": -1,
+          "pivot": [
+            0,
+            0.83685,
+            0
+          ]
+        },
+        {
+          "name": "Spine",
+          "parent": 0,
+          "pivot": [
+            0,
+            0.950024,
+            0.004782
+          ]
+        },
+        {
+          "name": "Spine1",
+          "parent": 1,
+          "pivot": [
+            0,
+            1.10783,
+            0.003188
+          ]
+        },
+        {
+          "name": "Spine2",
+          "parent": 2,
+          "pivot": [
+            0,
+            1.198688,
+            0.001594
+          ]
+        },
+        {
+          "name": "Neck",
+          "parent": 3,
+          "pivot": [
+            0,
+            1.30708,
+            0.009564
+          ]
+        },
+        {
+          "name": "Head",
+          "parent": 4,
+          "pivot": [
+            0,
+            1.374028,
+            0.028692
+          ]
+        },
+        {
+          "name": "Jaw",
+          "parent": 5,
+          "pivot": [
+            0,
+            1.436194,
+            0.038256
+          ]
+        },
+        {
+          "name": "LeftUpLeg",
+          "parent": 0,
+          "pivot": [
+            0.082888,
+            0.824098,
+            0.003188
+          ]
+        },
+        {
+          "name": "LeftLeg",
+          "parent": 7,
+          "pivot": [
+            0.0797,
+            0.447914,
+            0.012752
+          ]
+        },
+        {
+          "name": "LeftFoot",
+          "parent": 8,
+          "pivot": [
+            0.082888,
+            0.073324,
+            0
+          ]
+        },
+        {
+          "name": "LeftToeBase",
+          "parent": 9,
+          "pivot": [
+            0.09564,
+            0.028692,
+            0.102016
+          ]
+        },
+        {
+          "name": "LeftShoulder",
+          "parent": 3,
+          "pivot": [
+            0.04782,
+            1.249696,
+            0.003188
+          ]
+        },
+        {
+          "name": "LeftArm",
+          "parent": 11,
+          "pivot": [
+            0.145054,
+            1.256072,
+            0.017534
+          ]
+        },
+        {
+          "name": "LeftForeArm",
+          "parent": 12,
+          "pivot": [
+            0.240694,
+            1.02016,
+            -0.022316
+          ]
+        },
+        {
+          "name": "LeftHand",
+          "parent": 13,
+          "pivot": [
+            0.31083,
+            0.801782,
+            0.036662
+          ]
+        },
+        {
+          "name": "LeftHandIndex1",
+          "parent": 14,
+          "pivot": [
+            0.336334,
+            0.704548,
+            0.049414
+          ]
+        },
+        {
+          "name": "LeftHandThumb1",
+          "parent": 14,
+          "pivot": [
+            0.28692,
+            0.745992,
+            0.0797
+          ]
+        },
+        {
+          "name": "LeftHemFront",
+          "parent": 7,
+          "pivot": [
+            0.06376,
+            0.793812,
+            0.019128
+          ]
+        },
+        {
+          "name": "LeftHemBack",
+          "parent": 7,
+          "pivot": [
+            0.06376,
+            0.793812,
+            -0.019128
+          ]
+        },
+        {
+          "name": "RightUpLeg",
+          "parent": 0,
+          "pivot": [
+            -0.082888,
+            0.824098,
+            0.003188
+          ]
+        },
+        {
+          "name": "RightLeg",
+          "parent": 19,
+          "pivot": [
+            -0.0797,
+            0.447914,
+            0.012752
+          ]
+        },
+        {
+          "name": "RightFoot",
+          "parent": 20,
+          "pivot": [
+            -0.082888,
+            0.073324,
+            0
+          ]
+        },
+        {
+          "name": "RightToeBase",
+          "parent": 21,
+          "pivot": [
+            -0.09564,
+            0.028692,
+            0.102016
+          ]
+        },
+        {
+          "name": "RightShoulder",
+          "parent": 3,
+          "pivot": [
+            -0.04782,
+            1.249696,
+            0.003188
+          ]
+        },
+        {
+          "name": "RightArm",
+          "parent": 23,
+          "pivot": [
+            -0.145054,
+            1.256072,
+            0.017534
+          ]
+        },
+        {
+          "name": "RightForeArm",
+          "parent": 24,
+          "pivot": [
+            -0.240694,
+            1.02016,
+            -0.022316
+          ]
+        },
+        {
+          "name": "RightHand",
+          "parent": 25,
+          "pivot": [
+            -0.31083,
+            0.801782,
+            0.036662
+          ]
+        },
+        {
+          "name": "RightHandIndex1",
+          "parent": 26,
+          "pivot": [
+            -0.336334,
+            0.704548,
+            0.049414
+          ]
+        },
+        {
+          "name": "RightHandThumb1",
+          "parent": 26,
+          "pivot": [
+            -0.28692,
+            0.745992,
+            0.0797
+          ]
+        },
+        {
+          "name": "RightHemFront",
+          "parent": 19,
+          "pivot": [
+            -0.06376,
+            0.793812,
+            0.019128
+          ]
+        },
+        {
+          "name": "RightHemBack",
+          "parent": 19,
+          "pivot": [
+            -0.06376,
+            0.793812,
+            -0.019128
+          ]
+        }
+      ],
+      "male": false,
+      "lean": 0.054
+    },
+    "full": {
+      "url": "residents-hd/feirante-portrait-0026aea10d86.mesh",
+      "bytes": 1617406,
+      "sha256": "0026aea10d86ae72025e133d4805f0fe7c95e6e0e56243b986945296e24def88",
+      "decodedBytes": 2862654,
+      "surfaces": [
+        {
+          "vertices": 65940,
+          "faces": 93840
+        },
+        {
+          "vertices": 8423,
+          "faces": 16762
+        }
+      ]
+    },
+    "street": {
+      "url": "residents-hd/feirante-street-08b575247a8a.mesh",
+      "bytes": 748786,
+      "sha256": "08b575247a8a54e125d79e53f19ccf14b985045afcf6ecd30ea1a6dd64e09541",
+      "decodedBytes": 1197968,
+      "surfaces": [
+        {
+          "vertices": 24315,
+          "faces": 26491
+        },
+        {
+          "vertices": 2590,
+          "faces": 5100
+        },
+        {
+          "vertices": 11370,
+          "faces": 7001
+        },
+        {
+          "vertices": 650,
+          "faces": 1229
+        },
+        {
+          "vertices": 3919,
+          "faces": 1627
+        },
+        {
+          "vertices": 205,
+          "faces": 359
+        }
+      ]
+    },
+    "maps": {
+      "face": {
+        "url": "residents-hd/feirante-face-1024-ba51faa0063f.webp",
+        "bytes": 257080,
+        "sha256": "ba51faa0063febe37f174fae0fce17a594709e42947cf7fafd88dfda2c027026",
+        "size": 1024
+      },
+      "smallFace": {
+        "url": "residents-hd/feirante-face-512-48a437d5a663.webp",
+        "bytes": 54358,
+        "sha256": "48a437d5a663d0772d42edc30f6c03e350ead0cc5a391b2edf7f43366877de87",
+        "size": 512
+      },
+      "light": {
+        "url": "residents-hd/feirante-body-1024-8524f8a6d351.webp",
+        "bytes": 203364,
+        "sha256": "8524f8a6d3510692a02b867a0ccdf9fe67a0e3b6759535517800de97c8753a59",
+        "size": 1024
+      },
+      "high": {
+        "url": "residents-hd/feirante-body-2048-3c69695d64b0.webp",
+        "bytes": 784540,
+        "sha256": "3c69695d64b09d5f67f059b8dd951feae63a1cc25120fec4368d7eeecaefb4cc",
+        "size": 2048
+      },
+      "ultra": {
+        "url": "residents-hd/feirante-body-4096-e93820703b62.webp",
+        "bytes": 2371454,
+        "sha256": "e93820703b62935d615dffa7dd76927b8bd36e3d9566939609f483ca32f60d6a",
+        "size": 4096
+      },
+      "normal": {
+        "url": "residents-hd/feirante-normal-2048-ee28c2bd96e5.webp",
+        "bytes": 643364,
+        "sha256": "ee28c2bd96e518baa28b7af18557d5aec0a79770b0030791e90e229da589c185",
+        "size": 2048
+      },
+      "orm": {
+        "url": "residents-hd/feirante-orm-1024-94674f15b138.webp",
+        "bytes": 148664,
+        "sha256": "94674f15b138550078fdfc666e70f968264cf292ff32c11e84087f29884e8662",
+        "size": 1024
+      }
+    },
+    "sourceSha256": "52325b997a2bced605b490e2a14e7fd5515a9b74848098486edcb56a4846cd26"
+  },
+  {
+    "id": "cordoeiro",
+    "rig": {
+      "height": 1.735,
+      "joints": [
+        {
+          "name": "Hips",
+          "parent": -1,
+          "pivot": [
+            0,
+            0.910875,
+            0
+          ]
+        },
+        {
+          "name": "Spine",
+          "parent": 0,
+          "pivot": [
+            0,
+            1.03406,
+            0.005205
+          ]
+        },
+        {
+          "name": "Spine1",
+          "parent": 1,
+          "pivot": [
+            0,
+            1.205825,
+            0.00347
+          ]
+        },
+        {
+          "name": "Spine2",
+          "parent": 2,
+          "pivot": [
+            0,
+            1.30472,
+            0.001735
+          ]
+        },
+        {
+          "name": "Neck",
+          "parent": 3,
+          "pivot": [
+            0,
+            1.4227,
+            0.01041
+          ]
+        },
+        {
+          "name": "Head",
+          "parent": 4,
+          "pivot": [
+            0,
+            1.49557,
+            0.02776
+          ]
+        },
+        {
+          "name": "Jaw",
+          "parent": 5,
+          "pivot": [
+            0,
+            1.563235,
+            0.04164
+          ]
+        },
+        {
+          "name": "LeftUpLeg",
+          "parent": 0,
+          "pivot": [
+            0.09022,
+            0.896995,
+            0.00347
+          ]
+        },
+        {
+          "name": "LeftLeg",
+          "parent": 7,
+          "pivot": [
+            0.09022,
+            0.487535,
+            0.01388
+          ]
+        },
+        {
+          "name": "LeftFoot",
+          "parent": 8,
+          "pivot": [
+            0.102365,
+            0.07981,
+            0
+          ]
+        },
+        {
+          "name": "LeftToeBase",
+          "parent": 9,
+          "pivot": [
+            0.11798,
+            0.03123,
+            0.11104
+          ]
+        },
+        {
+          "name": "LeftShoulder",
+          "parent": 3,
+          "pivot": [
+            0.05205,
+            1.36024,
+            0.00347
+          ]
+        },
+        {
+          "name": "LeftArm",
+          "parent": 11,
+          "pivot": [
+            0.178705,
+            1.36718,
+            0.001735
+          ]
+        },
+        {
+          "name": "LeftForeArm",
+          "parent": 12,
+          "pivot": [
+            0.258515,
+            1.12428,
+            -0.022555
+          ]
+        },
+        {
+          "name": "LeftHand",
+          "parent": 13,
+          "pivot": [
+            0.327915,
+            0.88832,
+            0.05552
+          ]
+        },
+        {
+          "name": "LeftHandIndex1",
+          "parent": 14,
+          "pivot": [
+            0.345265,
+            0.79463,
+            0.06593
+          ]
+        },
+        {
+          "name": "LeftHandThumb1",
+          "parent": 14,
+          "pivot": [
+            0.30536,
+            0.81545,
+            0.09369
+          ]
+        },
+        {
+          "name": "LeftHemFront",
+          "parent": 7,
+          "pivot": [
+            0.0694,
+            0.86403,
+            0.02082
+          ]
+        },
+        {
+          "name": "LeftHemBack",
+          "parent": 7,
+          "pivot": [
+            0.0694,
+            0.86403,
+            -0.02082
+          ]
+        },
+        {
+          "name": "RightUpLeg",
+          "parent": 0,
+          "pivot": [
+            -0.09022,
+            0.896995,
+            0.00347
+          ]
+        },
+        {
+          "name": "RightLeg",
+          "parent": 19,
+          "pivot": [
+            -0.09022,
+            0.487535,
+            0.01388
+          ]
+        },
+        {
+          "name": "RightFoot",
+          "parent": 20,
+          "pivot": [
+            -0.102365,
+            0.07981,
+            0
+          ]
+        },
+        {
+          "name": "RightToeBase",
+          "parent": 21,
+          "pivot": [
+            -0.11798,
+            0.03123,
+            0.11104
+          ]
+        },
+        {
+          "name": "RightShoulder",
+          "parent": 3,
+          "pivot": [
+            -0.05205,
+            1.36024,
+            0.00347
+          ]
+        },
+        {
+          "name": "RightArm",
+          "parent": 23,
+          "pivot": [
+            -0.178705,
+            1.36718,
+            0.001735
+          ]
+        },
+        {
+          "name": "RightForeArm",
+          "parent": 24,
+          "pivot": [
+            -0.258515,
+            1.12428,
+            -0.022555
+          ]
+        },
+        {
+          "name": "RightHand",
+          "parent": 25,
+          "pivot": [
+            -0.327915,
+            0.88832,
+            0.05552
+          ]
+        },
+        {
+          "name": "RightHandIndex1",
+          "parent": 26,
+          "pivot": [
+            -0.345265,
+            0.79463,
+            0.06593
+          ]
+        },
+        {
+          "name": "RightHandThumb1",
+          "parent": 26,
+          "pivot": [
+            -0.30536,
+            0.81545,
+            0.09369
+          ]
+        },
+        {
+          "name": "RightHemFront",
+          "parent": 19,
+          "pivot": [
+            -0.0694,
+            0.86403,
+            0.02082
+          ]
+        },
+        {
+          "name": "RightHemBack",
+          "parent": 19,
+          "pivot": [
+            -0.0694,
+            0.86403,
+            -0.02082
+          ]
+        }
+      ],
+      "male": true,
+      "lean": 0.044
+    },
+    "full": {
+      "url": "residents-hd/cordoeiro-portrait-14a9bc579001.mesh",
+      "bytes": 1667026,
+      "sha256": "14a9bc57900187738f0dcc09bc9daa8c963e3716fa1fd5f78ae352bf77ec9681",
+      "decodedBytes": 3016924,
+      "surfaces": [
+        {
+          "vertices": 72668,
+          "faces": 93384
+        },
+        {
+          "vertices": 8770,
+          "faces": 17444
+        }
+      ]
+    },
+    "street": {
+      "url": "residents-hd/cordoeiro-street-e83def4542ee.mesh",
+      "bytes": 659495,
+      "sha256": "e83def4542ee236c9ab818915b5f0e1f27f8b7ccc413628646ca3fa03d95dbc6",
+      "decodedBytes": 1202970,
+      "surfaces": [
+        {
+          "vertices": 25850,
+          "faces": 18725
+        },
+        {
+          "vertices": 2596,
+          "faces": 5099
+        },
+        {
+          "vertices": 12402,
+          "faces": 7045
+        },
+        {
+          "vertices": 653,
+          "faces": 1230
+        },
+        {
+          "vertices": 3695,
+          "faces": 1555
+        },
+        {
+          "vertices": 206,
+          "faces": 359
+        }
+      ]
+    },
+    "maps": {
+      "face": {
+        "url": "residents-hd/cordoeiro-face-1024-0b9a839c6dbd.webp",
+        "bytes": 283628,
+        "sha256": "0b9a839c6dbdfb8fee3970ebdc8e13556a4f29f0fa232833a56ba015ff69b2c8",
+        "size": 1024
+      },
+      "smallFace": {
+        "url": "residents-hd/cordoeiro-face-512-76e5b197bbd5.webp",
+        "bytes": 61624,
+        "sha256": "76e5b197bbd5d84076bb4e7ac485aac8a2a9885241157aa0029269368a6e1b78",
+        "size": 512
+      },
+      "light": {
+        "url": "residents-hd/cordoeiro-body-1024-e24eaa667c38.webp",
+        "bytes": 200642,
+        "sha256": "e24eaa667c383394559a123f7e65c78f9c911a9dbef6433865297c79b9fab92c",
+        "size": 1024
+      },
+      "high": {
+        "url": "residents-hd/cordoeiro-body-2048-dccf19499661.webp",
+        "bytes": 811260,
+        "sha256": "dccf194996613af94b4dbcf06bcee757fba7955ac638d118e8ca7611000152e2",
+        "size": 2048
+      },
+      "ultra": {
+        "url": "residents-hd/cordoeiro-body-4096-26b8531972d6.webp",
+        "bytes": 2496534,
+        "sha256": "26b8531972d61eda9ea473f7cfb50aed65d77acb418c66a2e4d593ca3adabffe",
+        "size": 4096
+      },
+      "normal": {
+        "url": "residents-hd/cordoeiro-normal-2048-96272a33e33d.webp",
+        "bytes": 1136710,
+        "sha256": "96272a33e33d155bc615ce818926ec54cb7858f7dff3d3930fe27db9a0ff8b7e",
+        "size": 2048
+      },
+      "orm": {
+        "url": "residents-hd/cordoeiro-orm-1024-386831cc0dc4.webp",
+        "bytes": 196654,
+        "sha256": "386831cc0dc4a82b69a4f3485a1563420ed4e70a78513b1efb056bc9e50c8cf0",
+        "size": 1024
+      }
+    },
+    "sourceSha256": "6652441e03d9e0aef40aae3caf8f50a72ce110d0f77e2813c522ea96d1eac258"
+  },
+  {
+    "id": "tecela",
+    "rig": {
+      "height": 1.631,
+      "joints": [
+        {
+          "name": "Hips",
+          "parent": -1,
+          "pivot": [
+            0,
+            0.856275,
+            0
+          ]
+        },
+        {
+          "name": "Spine",
+          "parent": 0,
+          "pivot": [
+            0,
+            0.972076,
+            0.004893
+          ]
+        },
+        {
+          "name": "Spine1",
+          "parent": 1,
+          "pivot": [
+            0,
+            1.133545,
+            0.003262
+          ]
+        },
+        {
+          "name": "Spine2",
+          "parent": 2,
+          "pivot": [
+            0,
+            1.226512,
+            0.001631
+          ]
+        },
+        {
+          "name": "Neck",
+          "parent": 3,
+          "pivot": [
+            0,
+            1.33742,
+            0.009786
+          ]
+        },
+        {
+          "name": "Head",
+          "parent": 4,
+          "pivot": [
+            0,
+            1.405922,
+            0.029358
+          ]
+        },
+        {
+          "name": "Jaw",
+          "parent": 5,
+          "pivot": [
+            0,
+            1.469531,
+            0.039144
+          ]
+        },
+        {
+          "name": "LeftUpLeg",
+          "parent": 0,
+          "pivot": [
+            0.084812,
+            0.843227,
+            0.003262
+          ]
+        },
+        {
+          "name": "LeftLeg",
+          "parent": 7,
+          "pivot": [
+            0.08155,
+            0.458311,
+            0.013048
+          ]
+        },
+        {
+          "name": "LeftFoot",
+          "parent": 8,
+          "pivot": [
+            0.084812,
+            0.075026,
+            0
+          ]
+        },
+        {
+          "name": "LeftToeBase",
+          "parent": 9,
+          "pivot": [
+            0.09786,
+            0.029358,
+            0.104384
+          ]
+        },
+        {
+          "name": "LeftShoulder",
+          "parent": 3,
+          "pivot": [
+            0.04893,
+            1.278704,
+            0.003262
+          ]
+        },
+        {
+          "name": "LeftArm",
+          "parent": 11,
+          "pivot": [
+            0.1631,
+            1.280335,
+            0
+          ]
+        },
+        {
+          "name": "LeftForeArm",
+          "parent": 12,
+          "pivot": [
+            0.251174,
+            1.02753,
+            -0.008155
+          ]
+        },
+        {
+          "name": "LeftHand",
+          "parent": 13,
+          "pivot": [
+            0.334355,
+            0.820393,
+            0.071764
+          ]
+        },
+        {
+          "name": "LeftHandIndex1",
+          "parent": 14,
+          "pivot": [
+            0.349034,
+            0.719271,
+            0.088074
+          ]
+        },
+        {
+          "name": "LeftHandThumb1",
+          "parent": 14,
+          "pivot": [
+            0.318045,
+            0.746998,
+            0.115801
+          ]
+        },
+        {
+          "name": "LeftHemFront",
+          "parent": 7,
+          "pivot": [
+            0.06524,
+            0.812238,
+            0.019572
+          ]
+        },
+        {
+          "name": "LeftHemBack",
+          "parent": 7,
+          "pivot": [
+            0.06524,
+            0.812238,
+            -0.019572
+          ]
+        },
+        {
+          "name": "RightUpLeg",
+          "parent": 0,
+          "pivot": [
+            -0.084812,
+            0.843227,
+            0.003262
+          ]
+        },
+        {
+          "name": "RightLeg",
+          "parent": 19,
+          "pivot": [
+            -0.08155,
+            0.458311,
+            0.013048
+          ]
+        },
+        {
+          "name": "RightFoot",
+          "parent": 20,
+          "pivot": [
+            -0.084812,
+            0.075026,
+            0
+          ]
+        },
+        {
+          "name": "RightToeBase",
+          "parent": 21,
+          "pivot": [
+            -0.09786,
+            0.029358,
+            0.104384
+          ]
+        },
+        {
+          "name": "RightShoulder",
+          "parent": 3,
+          "pivot": [
+            -0.04893,
+            1.278704,
+            0.003262
+          ]
+        },
+        {
+          "name": "RightArm",
+          "parent": 23,
+          "pivot": [
+            -0.1631,
+            1.280335,
+            0
+          ]
+        },
+        {
+          "name": "RightForeArm",
+          "parent": 24,
+          "pivot": [
+            -0.251174,
+            1.02753,
+            -0.008155
+          ]
+        },
+        {
+          "name": "RightHand",
+          "parent": 25,
+          "pivot": [
+            -0.334355,
+            0.820393,
+            0.071764
+          ]
+        },
+        {
+          "name": "RightHandIndex1",
+          "parent": 26,
+          "pivot": [
+            -0.349034,
+            0.719271,
+            0.088074
+          ]
+        },
+        {
+          "name": "RightHandThumb1",
+          "parent": 26,
+          "pivot": [
+            -0.318045,
+            0.746998,
+            0.115801
+          ]
+        },
+        {
+          "name": "RightHemFront",
+          "parent": 19,
+          "pivot": [
+            -0.06524,
+            0.812238,
+            0.019572
+          ]
+        },
+        {
+          "name": "RightHemBack",
+          "parent": 19,
+          "pivot": [
+            -0.06524,
+            0.812238,
+            -0.019572
+          ]
+        }
+      ],
+      "male": false,
+      "lean": 0.042
+    },
+    "full": {
+      "url": "residents-hd/tecela-portrait-1f9b13792947.mesh",
+      "bytes": 1597622,
+      "sha256": "1f9b1379294761ab04f2f4354723d0a4dcc88c5e216e7bf5f2e253005fab72e2",
+      "decodedBytes": 2255634,
+      "surfaces": [
+        {
+          "vertices": 63314,
+          "faces": 93285
+        },
+        {
+          "vertices": 8931,
+          "faces": 17753
+        }
+      ]
+    },
+    "street": {
+      "url": "residents-hd/tecela-street-1e80ce70519a.mesh",
+      "bytes": 743265,
+      "sha256": "1e80ce70519aaf8d4c3af27278d4b0ca143551bd68614eefed24fae49012f34d",
+      "decodedBytes": 1159626,
+      "surfaces": [
+        {
+          "vertices": 23311,
+          "faces": 26497
+        },
+        {
+          "vertices": 2601,
+          "faces": 5100
+        },
+        {
+          "vertices": 10752,
+          "faces": 7055
+        },
+        {
+          "vertices": 658,
+          "faces": 1230
+        },
+        {
+          "vertices": 3756,
+          "faces": 1640
+        },
+        {
+          "vertices": 208,
+          "faces": 359
+        }
+      ]
+    },
+    "maps": {
+      "face": {
+        "url": "residents-hd/tecela-face-1024-9308e2612eba.webp",
+        "bytes": 304610,
+        "sha256": "9308e2612ebac4ce5e09d9238bb838874a240ef90cb485da7a9485aede020e52",
+        "size": 1024
+      },
+      "smallFace": {
+        "url": "residents-hd/tecela-face-512-31aedac7a783.webp",
+        "bytes": 65140,
+        "sha256": "31aedac7a783fd3372d3d349748c57ae3998110c2b760584379215a12998d129",
+        "size": 512
+      },
+      "light": {
+        "url": "residents-hd/tecela-body-1024-b9bf03d8c586.webp",
+        "bytes": 175120,
+        "sha256": "b9bf03d8c586e8750906e2bfd9c513261c4513a44ea079118b2856c310f7d541",
+        "size": 1024
+      },
+      "high": {
+        "url": "residents-hd/tecela-body-2048-8d6dd6d3724d.webp",
+        "bytes": 760394,
+        "sha256": "8d6dd6d3724d2814d336a02b6341bccf8031114e3b57a141a4f7ee6da80914c6",
+        "size": 2048
+      },
+      "ultra": {
+        "url": "residents-hd/tecela-body-4096-c10476cff742.webp",
+        "bytes": 2325484,
+        "sha256": "c10476cff742f2da5d50a5818c5525d9c9b4d9de0b43d1e7b01bfd551b945d93",
+        "size": 4096
+      },
+      "normal": {
+        "url": "residents-hd/tecela-normal-2048-c9ddf823e458.webp",
+        "bytes": 577680,
+        "sha256": "c9ddf823e458c8c20bf8fe897e3d28485dc6486eec728fdb4f0c1e651a75f3b4",
+        "size": 2048
+      },
+      "orm": {
+        "url": "residents-hd/tecela-orm-1024-0583420f7623.webp",
+        "bytes": 127654,
+        "sha256": "0583420f76234dd3b0c1b32ff026358c6a4acd6ca88993630620f6674519d884",
+        "size": 1024
+      }
+    },
+    "sourceSha256": "e21495203291385ed40e754fe76d880479090850ec3db6cb1d29ffe8ed4f3277"
+  },
+  {
+    "id": "escriba",
+    "rig": {
+      "height": 1.718,
+      "joints": [
+        {
+          "name": "Hips",
+          "parent": -1,
+          "pivot": [
+            0,
+            0.90195,
+            0
+          ]
+        },
+        {
+          "name": "Spine",
+          "parent": 0,
+          "pivot": [
+            0,
+            1.023928,
+            0.005154
+          ]
+        },
+        {
+          "name": "Spine1",
+          "parent": 1,
+          "pivot": [
+            0,
+            1.19401,
+            0.003436
+          ]
+        },
+        {
+          "name": "Spine2",
+          "parent": 2,
+          "pivot": [
+            0,
+            1.291936,
+            0.001718
+          ]
+        },
+        {
+          "name": "Neck",
+          "parent": 3,
+          "pivot": [
+            0,
+            1.40876,
+            0.010308
+          ]
+        },
+        {
+          "name": "Head",
+          "parent": 4,
+          "pivot": [
+            0,
+            1.480916,
+            0.027488
+          ]
+        },
+        {
+          "name": "Jaw",
+          "parent": 5,
+          "pivot": [
+            0,
+            1.547918,
+            0.041232
+          ]
+        },
+        {
+          "name": "LeftUpLeg",
+          "parent": 0,
+          "pivot": [
+            0.089336,
+            0.888206,
+            0.003436
+          ]
+        },
+        {
+          "name": "LeftLeg",
+          "parent": 7,
+          "pivot": [
+            0.089336,
+            0.482758,
+            0.013744
+          ]
+        },
+        {
+          "name": "LeftFoot",
+          "parent": 8,
+          "pivot": [
+            0.101362,
+            0.079028,
+            0
+          ]
+        },
+        {
+          "name": "LeftToeBase",
+          "parent": 9,
+          "pivot": [
+            0.116824,
+            0.030924,
+            0.109952
+          ]
+        },
+        {
+          "name": "LeftShoulder",
+          "parent": 3,
+          "pivot": [
+            0.05154,
+            1.346912,
+            0.003436
+          ]
+        },
+        {
+          "name": "LeftArm",
+          "parent": 11,
+          "pivot": [
+            0.166646,
+            1.346912,
+            0.00859
+          ]
+        },
+        {
+          "name": "LeftForeArm",
+          "parent": 12,
+          "pivot": [
+            0.235366,
+            1.10811,
+            0.006872
+          ]
+        },
+        {
+          "name": "LeftHand",
+          "parent": 13,
+          "pivot": [
+            0.278316,
+            0.864154,
+            0.06872
+          ]
+        },
+        {
+          "name": "LeftHandIndex1",
+          "parent": 14,
+          "pivot": [
+            0.281752,
+            0.774818,
+            0.09449
+          ]
+        },
+        {
+          "name": "LeftHandThumb1",
+          "parent": 14,
+          "pivot": [
+            0.252546,
+            0.800588,
+            0.118542
+          ]
+        },
+        {
+          "name": "LeftHemFront",
+          "parent": 7,
+          "pivot": [
+            0.06872,
+            0.855564,
+            0.020616
+          ]
+        },
+        {
+          "name": "LeftHemBack",
+          "parent": 7,
+          "pivot": [
+            0.06872,
+            0.855564,
+            -0.020616
+          ]
+        },
+        {
+          "name": "RightUpLeg",
+          "parent": 0,
+          "pivot": [
+            -0.089336,
+            0.888206,
+            0.003436
+          ]
+        },
+        {
+          "name": "RightLeg",
+          "parent": 19,
+          "pivot": [
+            -0.089336,
+            0.482758,
+            0.013744
+          ]
+        },
+        {
+          "name": "RightFoot",
+          "parent": 20,
+          "pivot": [
+            -0.101362,
+            0.079028,
+            0
+          ]
+        },
+        {
+          "name": "RightToeBase",
+          "parent": 21,
+          "pivot": [
+            -0.116824,
+            0.030924,
+            0.109952
+          ]
+        },
+        {
+          "name": "RightShoulder",
+          "parent": 3,
+          "pivot": [
+            -0.05154,
+            1.346912,
+            0.003436
+          ]
+        },
+        {
+          "name": "RightArm",
+          "parent": 23,
+          "pivot": [
+            -0.166646,
+            1.346912,
+            0.00859
+          ]
+        },
+        {
+          "name": "RightForeArm",
+          "parent": 24,
+          "pivot": [
+            -0.235366,
+            1.10811,
+            0.006872
+          ]
+        },
+        {
+          "name": "RightHand",
+          "parent": 25,
+          "pivot": [
+            -0.278316,
+            0.864154,
+            0.06872
+          ]
+        },
+        {
+          "name": "RightHandIndex1",
+          "parent": 26,
+          "pivot": [
+            -0.281752,
+            0.774818,
+            0.09449
+          ]
+        },
+        {
+          "name": "RightHandThumb1",
+          "parent": 26,
+          "pivot": [
+            -0.252546,
+            0.800588,
+            0.118542
+          ]
+        },
+        {
+          "name": "RightHemFront",
+          "parent": 19,
+          "pivot": [
+            -0.06872,
+            0.855564,
+            0.020616
+          ]
+        },
+        {
+          "name": "RightHemBack",
+          "parent": 19,
+          "pivot": [
+            -0.06872,
+            0.855564,
+            -0.020616
+          ]
+        }
+      ],
+      "male": true,
+      "lean": 0.056,
+      "armEase": 0.118
+    },
+    "full": {
+      "url": "residents-hd/escriba-portrait-cc15ea4baaae.mesh",
+      "bytes": 1619135,
+      "sha256": "cc15ea4baaaeed377d7cbe0b000a8fc93272bce3f73346b906fbbd0ef7bd4178",
+      "decodedBytes": 2837168,
+      "surfaces": [
+        {
+          "vertices": 65971,
+          "faces": 93346
+        },
+        {
+          "vertices": 7827,
+          "faces": 15574
+        }
+      ]
+    },
+    "street": {
+      "url": "residents-hd/escriba-street-db4965096acd.mesh",
+      "bytes": 762610,
+      "sha256": "db4965096acdbf8de4f3511031d80bd234121904034156ffa0c75932331d1a12",
+      "decodedBytes": 1205000,
+      "surfaces": [
+        {
+          "vertices": 24609,
+          "faces": 26499
+        },
+        {
+          "vertices": 2589,
+          "faces": 5099
+        },
+        {
+          "vertices": 11380,
+          "faces": 7057
+        },
+        {
+          "vertices": 648,
+          "faces": 1229
+        },
+        {
+          "vertices": 3918,
+          "faces": 1636
+        },
+        {
+          "vertices": 205,
+          "faces": 359
+        }
+      ]
+    },
+    "maps": {
+      "face": {
+        "url": "residents-hd/escriba-face-1024-e92f6f3e159b.webp",
+        "bytes": 245642,
+        "sha256": "e92f6f3e159b22d81603c23ea0258886063f863773050be84a474980aaadde60",
+        "size": 1024
+      },
+      "smallFace": {
+        "url": "residents-hd/escriba-face-512-73f640708cf9.webp",
+        "bytes": 67164,
+        "sha256": "73f640708cf9e13d3518a10de3172a047276e764a4d338ec7f8b8cfd3fc2f5eb",
+        "size": 512
+      },
+      "light": {
+        "url": "residents-hd/escriba-body-1024-78395fd146be.webp",
+        "bytes": 262236,
+        "sha256": "78395fd146be744909225ac854ef6c66b297a6d9ed8f9d07edacbf915aa2bf17",
+        "size": 1024
+      },
+      "high": {
+        "url": "residents-hd/escriba-body-2048-d6d5a43113bb.webp",
+        "bytes": 954938,
+        "sha256": "d6d5a43113bb05ccfecdf44db1812c61d28e3dd43f0ed44564c74f315d633436",
+        "size": 2048
+      },
+      "ultra": {
+        "url": "residents-hd/escriba-body-4096-08f49fb8e55e.webp",
+        "bytes": 2932322,
+        "sha256": "08f49fb8e55e3dda51212094d95ec258b0cac2914ce660817d101af198b37f1c",
+        "size": 4096
+      },
+      "normal": {
+        "url": "residents-hd/escriba-normal-2048-5d1733469b83.webp",
+        "bytes": 691664,
+        "sha256": "5d1733469b8385857b99a3fb4fb725a88496b4a9695283f66f87c2b4725a78f9",
+        "size": 2048
+      },
+      "orm": {
+        "url": "residents-hd/escriba-orm-1024-749dd65cb1d2.webp",
+        "bytes": 141248,
+        "sha256": "749dd65cb1d29799eb43348ac99ec4eba18159cb89d40162edc5db10b5d15df2",
+        "size": 1024
+      }
+    },
+    "sourceSha256": "57bdd8e859747ff7ebeceb84cae4f361a8212231a8ef93521b1d90e3cc8b1436"
+  },
+  {
+    "id": "viajante",
+    "rig": {
+      "height": 1.793,
+      "joints": [
+        {
+          "name": "Hips",
+          "parent": -1,
+          "pivot": [
+            0,
+            0.941325,
+            0
+          ]
+        },
+        {
+          "name": "Spine",
+          "parent": 0,
+          "pivot": [
+            0,
+            1.068628,
+            0.005379
+          ]
+        },
+        {
+          "name": "Spine1",
+          "parent": 1,
+          "pivot": [
+            0,
+            1.246135,
+            0.003586
+          ]
+        },
+        {
+          "name": "Spine2",
+          "parent": 2,
+          "pivot": [
+            0,
+            1.348336,
+            0.001793
+          ]
+        },
+        {
+          "name": "Neck",
+          "parent": 3,
+          "pivot": [
+            0,
+            1.47026,
+            0.010758
+          ]
+        },
+        {
+          "name": "Head",
+          "parent": 4,
+          "pivot": [
+            0,
+            1.545566,
+            0.028688
+          ]
+        },
+        {
+          "name": "Jaw",
+          "parent": 5,
+          "pivot": [
+            0,
+            1.615493,
+            0.043032
+          ]
+        },
+        {
+          "name": "LeftUpLeg",
+          "parent": 0,
+          "pivot": [
+            0.093236,
+            0.926981,
+            0.003586
+          ]
+        },
+        {
+          "name": "LeftLeg",
+          "parent": 7,
+          "pivot": [
+            0.093236,
+            0.503833,
+            0.014344
+          ]
+        },
+        {
+          "name": "LeftFoot",
+          "parent": 8,
+          "pivot": [
+            0.105787,
+            0.082478,
+            0
+          ]
+        },
+        {
+          "name": "LeftToeBase",
+          "parent": 9,
+          "pivot": [
+            0.121924,
+            0.032274,
+            0.114752
+          ]
+        },
+        {
+          "name": "LeftShoulder",
+          "parent": 3,
+          "pivot": [
+            0.05379,
+            1.405712,
+            0.003586
+          ]
+        },
+        {
+          "name": "LeftArm",
+          "parent": 11,
+          "pivot": [
+            0.204402,
+            1.412884,
+            0.007172
+          ]
+        },
+        {
+          "name": "LeftForeArm",
+          "parent": 12,
+          "pivot": [
+            0.292259,
+            1.14752,
+            -0.003586
+          ]
+        },
+        {
+          "name": "LeftHand",
+          "parent": 13,
+          "pivot": [
+            0.344256,
+            0.901879,
+            0.050204
+          ]
+        },
+        {
+          "name": "LeftHandIndex1",
+          "parent": 14,
+          "pivot": [
+            0.347842,
+            0.797885,
+            0.060962
+          ]
+        },
+        {
+          "name": "LeftHandThumb1",
+          "parent": 14,
+          "pivot": [
+            0.315568,
+            0.830159,
+            0.100408
+          ]
+        },
+        {
+          "name": "LeftHemFront",
+          "parent": 7,
+          "pivot": [
+            0.07172,
+            0.892914,
+            0.021516
+          ]
+        },
+        {
+          "name": "LeftHemBack",
+          "parent": 7,
+          "pivot": [
+            0.07172,
+            0.892914,
+            -0.021516
+          ]
+        },
+        {
+          "name": "RightUpLeg",
+          "parent": 0,
+          "pivot": [
+            -0.093236,
+            0.926981,
+            0.003586
+          ]
+        },
+        {
+          "name": "RightLeg",
+          "parent": 19,
+          "pivot": [
+            -0.093236,
+            0.503833,
+            0.014344
+          ]
+        },
+        {
+          "name": "RightFoot",
+          "parent": 20,
+          "pivot": [
+            -0.105787,
+            0.082478,
+            0
+          ]
+        },
+        {
+          "name": "RightToeBase",
+          "parent": 21,
+          "pivot": [
+            -0.121924,
+            0.032274,
+            0.114752
+          ]
+        },
+        {
+          "name": "RightShoulder",
+          "parent": 3,
+          "pivot": [
+            -0.05379,
+            1.405712,
+            0.003586
+          ]
+        },
+        {
+          "name": "RightArm",
+          "parent": 23,
+          "pivot": [
+            -0.204402,
+            1.412884,
+            0.007172
+          ]
+        },
+        {
+          "name": "RightForeArm",
+          "parent": 24,
+          "pivot": [
+            -0.292259,
+            1.14752,
+            -0.003586
+          ]
+        },
+        {
+          "name": "RightHand",
+          "parent": 25,
+          "pivot": [
+            -0.344256,
+            0.901879,
+            0.050204
+          ]
+        },
+        {
+          "name": "RightHandIndex1",
+          "parent": 26,
+          "pivot": [
+            -0.347842,
+            0.797885,
+            0.060962
+          ]
+        },
+        {
+          "name": "RightHandThumb1",
+          "parent": 26,
+          "pivot": [
+            -0.315568,
+            0.830159,
+            0.100408
+          ]
+        },
+        {
+          "name": "RightHemFront",
+          "parent": 19,
+          "pivot": [
+            -0.07172,
+            0.892914,
+            0.021516
+          ]
+        },
+        {
+          "name": "RightHemBack",
+          "parent": 19,
+          "pivot": [
+            -0.07172,
+            0.892914,
+            -0.021516
+          ]
+        }
+      ],
+      "male": true,
+      "lean": 0.034,
+      "armEase": 0.174
+    },
+    "full": {
+      "url": "residents-hd/viajante-portrait-02e1b39ef3a3.mesh",
+      "bytes": 1573734,
+      "sha256": "02e1b39ef3a374d11cc693bac05181ebe44ceaff12ec62c9de5189ad099c1d93",
+      "decodedBytes": 2235888,
+      "surfaces": [
+        {
+          "vertices": 64129,
+          "faces": 93186
+        },
+        {
+          "vertices": 7837,
+          "faces": 15584
+        }
+      ]
+    },
+    "street": {
+      "url": "residents-hd/viajante-street-81a9424a30e9.mesh",
+      "bytes": 746143,
+      "sha256": "81a9424a30e974b0a0fa5a92bf94ce796ea3bc7c697a60a55c404e5e48213b7d",
+      "decodedBytes": 1176672,
+      "surfaces": [
+        {
+          "vertices": 23759,
+          "faces": 26500
+        },
+        {
+          "vertices": 2594,
+          "faces": 5099
+        },
+        {
+          "vertices": 11075,
+          "faces": 7058
+        },
+        {
+          "vertices": 653,
+          "faces": 1229
+        },
+        {
+          "vertices": 3772,
+          "faces": 1639
+        },
+        {
+          "vertices": 207,
+          "faces": 359
+        }
+      ]
+    },
+    "maps": {
+      "face": {
+        "url": "residents-hd/viajante-face-1024-6679de06c6a0.webp",
+        "bytes": 190492,
+        "sha256": "6679de06c6a03c52057ec76d20c7ce07fe1c0fad55366719cf27b49f346708e7",
+        "size": 1024
+      },
+      "smallFace": {
+        "url": "residents-hd/viajante-face-512-5dff2fed8f15.webp",
+        "bytes": 47294,
+        "sha256": "5dff2fed8f15966063dc071a243621719cbd6dbc18e35643a1cc912b2f891a40",
+        "size": 512
+      },
+      "light": {
+        "url": "residents-hd/viajante-body-1024-121b006295ac.webp",
+        "bytes": 194418,
+        "sha256": "121b006295ace590f47a8ee5a0d73cb9ca96aa6393cf33b286116bcc534168b4",
+        "size": 1024
+      },
+      "high": {
+        "url": "residents-hd/viajante-body-2048-b3576db623a3.webp",
+        "bytes": 753390,
+        "sha256": "b3576db623a39000c5550f8605de5bf31007394241792defa686e29d086da018",
+        "size": 2048
+      },
+      "ultra": {
+        "url": "residents-hd/viajante-body-4096-6a2939d738aa.webp",
+        "bytes": 2210900,
+        "sha256": "6a2939d738aa505e0d5744f860090ed0b402ae0e29e82970e33ab527622d2a27",
+        "size": 4096
+      },
+      "normal": {
+        "url": "residents-hd/viajante-normal-2048-fcfefa6f106c.webp",
+        "bytes": 651300,
+        "sha256": "fcfefa6f106c10bac6b0409a4f3b2cf8f15bec334748f2cfc0d5c50b5cbfeb91",
+        "size": 2048
+      },
+      "orm": {
+        "url": "residents-hd/viajante-orm-1024-657c17e31865.webp",
+        "bytes": 125024,
+        "sha256": "657c17e31865fc54dcc5406b479604f4227f745daf322c0d02f66071c06df2ee",
+        "size": 1024
+      }
+    },
+    "sourceSha256": "666f9a3b90c1e7ef0a08a07105290adfae073182075fe662a43c57a815bf36e9"
+  },
+  {
+    "id": "hortela",
+    "rig": {
+      "height": 1.59,
+      "joints": [
+        {
+          "name": "Hips",
+          "parent": -1,
+          "pivot": [
+            0,
+            0.83475,
+            0
+          ]
+        },
+        {
+          "name": "Spine",
+          "parent": 0,
+          "pivot": [
+            0,
+            0.94764,
+            0.00477
+          ]
+        },
+        {
+          "name": "Spine1",
+          "parent": 1,
+          "pivot": [
+            0,
+            1.10505,
+            0.00318
+          ]
+        },
+        {
+          "name": "Spine2",
+          "parent": 2,
+          "pivot": [
+            0,
+            1.19568,
+            0.00159
+          ]
+        },
+        {
+          "name": "Neck",
+          "parent": 3,
+          "pivot": [
+            0,
+            1.3038,
+            0.00954
+          ]
+        },
+        {
+          "name": "Head",
+          "parent": 4,
+          "pivot": [
+            0,
+            1.37058,
+            0.02862
+          ]
+        },
+        {
+          "name": "Jaw",
+          "parent": 5,
+          "pivot": [
+            0,
+            1.43259,
+            0.03816
+          ]
+        },
+        {
+          "name": "LeftUpLeg",
+          "parent": 0,
+          "pivot": [
+            0.08268,
+            0.82203,
+            0.00318
+          ]
+        },
+        {
+          "name": "LeftLeg",
+          "parent": 7,
+          "pivot": [
+            0.0795,
+            0.44679,
+            0.01272
+          ]
+        },
+        {
+          "name": "LeftFoot",
+          "parent": 8,
+          "pivot": [
+            0.08268,
+            0.07314,
+            0
+          ]
+        },
+        {
+          "name": "LeftToeBase",
+          "parent": 9,
+          "pivot": [
+            0.0954,
+            0.02862,
+            0.10176
+          ]
+        },
+        {
+          "name": "LeftShoulder",
+          "parent": 3,
+          "pivot": [
+            0.0477,
+            1.24656,
+            0.00318
+          ]
+        },
+        {
+          "name": "LeftArm",
+          "parent": 11,
+          "pivot": [
+            0.14628,
+            1.24815,
+            0.00159
+          ]
+        },
+        {
+          "name": "LeftForeArm",
+          "parent": 12,
+          "pivot": [
+            0.20511,
+            1.01601,
+            0.00636
+          ]
+        },
+        {
+          "name": "LeftHand",
+          "parent": 13,
+          "pivot": [
+            0.25281,
+            0.80136,
+            0.0636
+          ]
+        },
+        {
+          "name": "LeftHandIndex1",
+          "parent": 14,
+          "pivot": [
+            0.26871,
+            0.7155,
+            0.09063
+          ]
+        },
+        {
+          "name": "LeftHandThumb1",
+          "parent": 14,
+          "pivot": [
+            0.24327,
+            0.74412,
+            0.11448
+          ]
+        },
+        {
+          "name": "LeftHemFront",
+          "parent": 7,
+          "pivot": [
+            0.0636,
+            0.79182,
+            0.01908
+          ]
+        },
+        {
+          "name": "LeftHemBack",
+          "parent": 7,
+          "pivot": [
+            0.0636,
+            0.79182,
+            -0.01908
+          ]
+        },
+        {
+          "name": "RightUpLeg",
+          "parent": 0,
+          "pivot": [
+            -0.08268,
+            0.82203,
+            0.00318
+          ]
+        },
+        {
+          "name": "RightLeg",
+          "parent": 19,
+          "pivot": [
+            -0.0795,
+            0.44679,
+            0.01272
+          ]
+        },
+        {
+          "name": "RightFoot",
+          "parent": 20,
+          "pivot": [
+            -0.08268,
+            0.07314,
+            0
+          ]
+        },
+        {
+          "name": "RightToeBase",
+          "parent": 21,
+          "pivot": [
+            -0.0954,
+            0.02862,
+            0.10176
+          ]
+        },
+        {
+          "name": "RightShoulder",
+          "parent": 3,
+          "pivot": [
+            -0.0477,
+            1.24656,
+            0.00318
+          ]
+        },
+        {
+          "name": "RightArm",
+          "parent": 23,
+          "pivot": [
+            -0.14628,
+            1.24815,
+            0.00159
+          ]
+        },
+        {
+          "name": "RightForeArm",
+          "parent": 24,
+          "pivot": [
+            -0.20511,
+            1.01601,
+            0.00636
+          ]
+        },
+        {
+          "name": "RightHand",
+          "parent": 25,
+          "pivot": [
+            -0.25281,
+            0.80136,
+            0.0636
+          ]
+        },
+        {
+          "name": "RightHandIndex1",
+          "parent": 26,
+          "pivot": [
+            -0.26871,
+            0.7155,
+            0.09063
+          ]
+        },
+        {
+          "name": "RightHandThumb1",
+          "parent": 26,
+          "pivot": [
+            -0.24327,
+            0.74412,
+            0.11448
+          ]
+        },
+        {
+          "name": "RightHemFront",
+          "parent": 19,
+          "pivot": [
+            -0.0636,
+            0.79182,
+            0.01908
+          ]
+        },
+        {
+          "name": "RightHemBack",
+          "parent": 19,
+          "pivot": [
+            -0.0636,
+            0.79182,
+            -0.01908
+          ]
+        }
+      ],
+      "male": false,
+      "lean": 0.066,
+      "armEase": 0.131
+    },
+    "full": {
+      "url": "residents-hd/hortela-portrait-eed6f9903e14.mesh",
+      "bytes": 1602419,
+      "sha256": "eed6f9903e14a8f93f483a4b41a08a5f711b9187bd0f8962d507ff57e048f785",
+      "decodedBytes": 2828258,
+      "surfaces": [
+        {
+          "vertices": 65978,
+          "faces": 93800
+        },
+        {
+          "vertices": 7397,
+          "faces": 14732
+        }
+      ]
+    },
+    "street": {
+      "url": "residents-hd/hortela-street-4af1e77f727d.mesh",
+      "bytes": 757395,
+      "sha256": "4af1e77f727db05071fcb397b6ab0066d66c5fca79c7cc65566bbff5ac2ec26e",
+      "decodedBytes": 1196158,
+      "surfaces": [
+        {
+          "vertices": 24264,
+          "faces": 26500
+        },
+        {
+          "vertices": 2581,
+          "faces": 5100
+        },
+        {
+          "vertices": 11377,
+          "faces": 7057
+        },
+        {
+          "vertices": 644,
+          "faces": 1229
+        },
+        {
+          "vertices": 3878,
+          "faces": 1638
+        },
+        {
+          "vertices": 202,
+          "faces": 359
+        }
+      ]
+    },
+    "maps": {
+      "face": {
+        "url": "residents-hd/hortela-face-1024-a43ba0329fa4.webp",
+        "bytes": 294432,
+        "sha256": "a43ba0329fa41e94a8fb28410b808a9fc25ec84b3eb657c8a275338e445505b6",
+        "size": 1024
+      },
+      "smallFace": {
+        "url": "residents-hd/hortela-face-512-fd7883ca4d85.webp",
+        "bytes": 76570,
+        "sha256": "fd7883ca4d85c4e763192bfecad470ac53fe37db40181fb89ca4dfdf1d32de8f",
+        "size": 512
+      },
+      "light": {
+        "url": "residents-hd/hortela-body-1024-4a006944a526.webp",
+        "bytes": 207192,
+        "sha256": "4a006944a526ad37027a731f693ac93188f796fc61a6b48f0a2f861b9a1929d6",
+        "size": 1024
+      },
+      "high": {
+        "url": "residents-hd/hortela-body-2048-b54ee9df89c1.webp",
+        "bytes": 797066,
+        "sha256": "b54ee9df89c18098714b0606a95518ffb54cb01f812ba7414de8e7a61ae76715",
+        "size": 2048
+      },
+      "ultra": {
+        "url": "residents-hd/hortela-body-4096-2045e7725a02.webp",
+        "bytes": 2482248,
+        "sha256": "2045e7725a02b22f940fd8c2fdf5dbf8a1b6971165133c29fa1f9d851e94126b",
+        "size": 4096
+      },
+      "normal": {
+        "url": "residents-hd/hortela-normal-2048-dec27740aec5.webp",
+        "bytes": 638886,
+        "sha256": "dec27740aec537a1cf1b999c4b2cd832d89ecb6b8c3493f1e8b916ed38c27ce2",
+        "size": 2048
+      },
+      "orm": {
+        "url": "residents-hd/hortela-orm-1024-e86de600c06c.webp",
+        "bytes": 140858,
+        "sha256": "e86de600c06c88fcc6aa3699a745853db1419484976cc195afa574d92c81933d",
+        "size": 1024
+      }
+    },
+    "sourceSha256": "9e44b14dcfe945ff998bc359dc23bee0b8fbc183a750218c9946db6bd928b2e1"
+  },
+  {
+    "id": "anciao",
+    "rig": {
+      "height": 1.698,
+      "joints": [
+        {
+          "name": "Hips",
+          "parent": -1,
+          "pivot": [
+            0,
+            0.89145,
+            0
+          ]
+        },
+        {
+          "name": "Spine",
+          "parent": 0,
+          "pivot": [
+            0,
+            1.012008,
+            0.005094
+          ]
+        },
+        {
+          "name": "Spine1",
+          "parent": 1,
+          "pivot": [
+            0,
+            1.18011,
+            0.003396
+          ]
+        },
+        {
+          "name": "Spine2",
+          "parent": 2,
+          "pivot": [
+            0,
+            1.276896,
+            0.001698
+          ]
+        },
+        {
+          "name": "Neck",
+          "parent": 3,
+          "pivot": [
+            0,
+            1.39236,
+            0.010188
+          ]
+        },
+        {
+          "name": "Head",
+          "parent": 4,
+          "pivot": [
+            0,
+            1.463676,
+            0.027168
+          ]
+        },
+        {
+          "name": "Jaw",
+          "parent": 5,
+          "pivot": [
+            0,
+            1.529898,
+            0.040752
+          ]
+        },
+        {
+          "name": "LeftUpLeg",
+          "parent": 0,
+          "pivot": [
+            0.088296,
+            0.877866,
+            0.003396
+          ]
+        },
+        {
+          "name": "LeftLeg",
+          "parent": 7,
+          "pivot": [
+            0.088296,
+            0.477138,
+            0.013584
+          ]
+        },
+        {
+          "name": "LeftFoot",
+          "parent": 8,
+          "pivot": [
+            0.100182,
+            0.078108,
+            0
+          ]
+        },
+        {
+          "name": "LeftToeBase",
+          "parent": 9,
+          "pivot": [
+            0.115464,
+            0.030564,
+            0.108672
+          ]
+        },
+        {
+          "name": "LeftShoulder",
+          "parent": 3,
+          "pivot": [
+            0.05094,
+            1.331232,
+            0.003396
+          ]
+        },
+        {
+          "name": "LeftArm",
+          "parent": 11,
+          "pivot": [
+            0.18678,
+            1.339722,
+            0.003396
+          ]
+        },
+        {
+          "name": "LeftForeArm",
+          "parent": 12,
+          "pivot": [
+            0.244512,
+            1.06974,
+            -0.00849
+          ]
+        },
+        {
+          "name": "LeftHand",
+          "parent": 13,
+          "pivot": [
+            0.298848,
+            0.854094,
+            0.04245
+          ]
+        },
+        {
+          "name": "LeftHandIndex1",
+          "parent": 14,
+          "pivot": [
+            0.303942,
+            0.753912,
+            0.073014
+          ]
+        },
+        {
+          "name": "LeftHandThumb1",
+          "parent": 14,
+          "pivot": [
+            0.266586,
+            0.796362,
+            0.105276
+          ]
+        },
+        {
+          "name": "LeftHemFront",
+          "parent": 7,
+          "pivot": [
+            0.06792,
+            0.845604,
+            0.020376
+          ]
+        },
+        {
+          "name": "LeftHemBack",
+          "parent": 7,
+          "pivot": [
+            0.06792,
+            0.845604,
+            -0.020376
+          ]
+        },
+        {
+          "name": "RightUpLeg",
+          "parent": 0,
+          "pivot": [
+            -0.088296,
+            0.877866,
+            0.003396
+          ]
+        },
+        {
+          "name": "RightLeg",
+          "parent": 19,
+          "pivot": [
+            -0.088296,
+            0.477138,
+            0.013584
+          ]
+        },
+        {
+          "name": "RightFoot",
+          "parent": 20,
+          "pivot": [
+            -0.100182,
+            0.078108,
+            0
+          ]
+        },
+        {
+          "name": "RightToeBase",
+          "parent": 21,
+          "pivot": [
+            -0.115464,
+            0.030564,
+            0.108672
+          ]
+        },
+        {
+          "name": "RightShoulder",
+          "parent": 3,
+          "pivot": [
+            -0.05094,
+            1.331232,
+            0.003396
+          ]
+        },
+        {
+          "name": "RightArm",
+          "parent": 23,
+          "pivot": [
+            -0.18678,
+            1.339722,
+            0.003396
+          ]
+        },
+        {
+          "name": "RightForeArm",
+          "parent": 24,
+          "pivot": [
+            -0.244512,
+            1.06974,
+            -0.00849
+          ]
+        },
+        {
+          "name": "RightHand",
+          "parent": 25,
+          "pivot": [
+            -0.298848,
+            0.854094,
+            0.04245
+          ]
+        },
+        {
+          "name": "RightHandIndex1",
+          "parent": 26,
+          "pivot": [
+            -0.303942,
+            0.753912,
+            0.073014
+          ]
+        },
+        {
+          "name": "RightHandThumb1",
+          "parent": 26,
+          "pivot": [
+            -0.266586,
+            0.796362,
+            0.105276
+          ]
+        },
+        {
+          "name": "RightHemFront",
+          "parent": 19,
+          "pivot": [
+            -0.06792,
+            0.845604,
+            0.020376
+          ]
+        },
+        {
+          "name": "RightHemBack",
+          "parent": 19,
+          "pivot": [
+            -0.06792,
+            0.845604,
+            -0.020376
+          ]
+        }
+      ],
+      "male": true,
+      "lean": 0.052,
+      "armEase": 0.142
+    },
+    "full": {
+      "url": "residents-hd/anciao-portrait-35c7467d6ac2.mesh",
+      "bytes": 1621664,
+      "sha256": "35c7467d6ac2b1cebd8024903f6132ea6bcfa293550827e35b2512223af70a6a",
+      "decodedBytes": 2313008,
+      "surfaces": [
+        {
+          "vertices": 65155,
+          "faces": 92952
+        },
+        {
+          "vertices": 9486,
+          "faces": 18863
+        }
+      ]
+    },
+    "street": {
+      "url": "residents-hd/anciao-street-89d22dd8e9c1.mesh",
+      "bytes": 754308,
+      "sha256": "89d22dd8e9c13cd7b9500e1538477f9d3f3aae64f2daead53dac9474c083c235",
+      "decodedBytes": 1192962,
+      "surfaces": [
+        {
+          "vertices": 24315,
+          "faces": 26500
+        },
+        {
+          "vertices": 2604,
+          "faces": 5100
+        },
+        {
+          "vertices": 11143,
+          "faces": 7060
+        },
+        {
+          "vertices": 663,
+          "faces": 1230
+        },
+        {
+          "vertices": 3863,
+          "faces": 1634
+        },
+        {
+          "vertices": 213,
+          "faces": 358
+        }
+      ]
+    },
+    "maps": {
+      "face": {
+        "url": "residents-hd/anciao-face-1024-fa2d725da88e.webp",
+        "bytes": 310528,
+        "sha256": "fa2d725da88e3fb64114374fc1b0f14136bf5912b58e3a3429b648c0024272e4",
+        "size": 1024
+      },
+      "smallFace": {
+        "url": "residents-hd/anciao-face-512-1fccb6af2965.webp",
+        "bytes": 80946,
+        "sha256": "1fccb6af29659115f2471ef87ee9f3c3ba4ec440dcc583d5d7f6a267139a2fd1",
+        "size": 512
+      },
+      "light": {
+        "url": "residents-hd/anciao-body-1024-4d0fc582c0d9.webp",
+        "bytes": 199648,
+        "sha256": "4d0fc582c0d91597c215d09d047264fbe5fd333228286445e9a7d1b997ac17ed",
+        "size": 1024
+      },
+      "high": {
+        "url": "residents-hd/anciao-body-2048-e1eb2c418989.webp",
+        "bytes": 920028,
+        "sha256": "e1eb2c418989fde72468320c4228ac35d38378ebe83d3eb4e2605a061e858840",
+        "size": 2048
+      },
+      "ultra": {
+        "url": "residents-hd/anciao-body-4096-b1231967f659.webp",
+        "bytes": 2704974,
+        "sha256": "b1231967f659b2cb4720e489a0db3102859cc489b9655d41632b3215efa5a9df",
+        "size": 4096
+      },
+      "normal": {
+        "url": "residents-hd/anciao-normal-2048-2eac48fe1d28.webp",
+        "bytes": 680244,
+        "sha256": "2eac48fe1d284704312743b88ab34c99620722ae44a3d6866984999a18ef4157",
+        "size": 2048
+      },
+      "orm": {
+        "url": "residents-hd/anciao-orm-1024-46d29018126a.webp",
+        "bytes": 138470,
+        "sha256": "46d29018126a2f4492dd1447f6fd4a5d82c58fda2fe0ad1e9cb73c1c7aed054b",
+        "size": 1024
+      }
+    },
+    "sourceSha256": "2db269efaa9e2adb7623c0e4c75a987c7ef71b6e0c4430436d8e441274a06cee"
+  }
+]

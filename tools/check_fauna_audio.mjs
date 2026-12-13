@@ -1,4 +1,6 @@
 // Serial, real-browser QA. Never posts feedback, changes accounts, or publishes.
+import {gamePanels,checkSoundControl} from './check_ui_helpers.mjs';
+import {STARTUP_MODELS} from '../src/runtime-models.ts';
 import {createRequire} from 'node:module';
 import {mkdirSync,writeFileSync,existsSync,readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
@@ -8,7 +10,7 @@ const filter=process.argv.find(a=>a.startsWith('--case='))?.slice(7);
 const recordings=JSON.parse(readFileSync(new URL('../public/audio/fauna/SOURCES.json',import.meta.url),'utf8')).assets.map(a=>({id:a.id,sha256:a.sha256}));
 mkdirSync(out,{recursive:true});
 const report={startedAt:new Date().toISOString(),url:base.href,tests:[],limits:[
- 'Chrome and Playwright WebKit run on Windows. Mobile uses viewport, touch and iPhone UA; not a physical iPhone/Safari memory test.',
+ `Platform: ${process.platform}. Mobile uses viewport, touch and iPhone UA; not a physical iPhone/Safari memory test.`,
  'Debug teleport stages acoustic habitats; no claim of a continuous walking route or mission completion.',
  'Visibility is simulated with document.hidden/visibilityState plus visibilitychange, explicitly not an OS background/process-kill test.',
  'Audio evidence is real AudioContext state, decoded buffer/cache and scheduled source counters. No perceptual listening/mix approval.',
@@ -71,7 +73,7 @@ for(const config of cases){
   const initialAt=Date.now();await page.goto(base.href,{waitUntil:'domcontentloaded',timeout:90000});
   await page.waitForFunction(()=>window.__gta?.loading().state==='ready'&&!document.getElementById('go').disabled,null,{timeout:120000});
   r.readyMs=Date.now()-initialAt;r.loading=await page.evaluate(()=>window.__gta.loading());r.backend=await page.evaluate(()=>window.__gta.backend);
-  check(r.loading.completed===14&&r.loading.total===14&&r.loading.failed===0,'initial loading complete: 14/14 real assets');
+  check(r.loading.completed===STARTUP_MODELS.length&&r.loading.total===STARTUP_MODELS.length&&r.loading.failed===0,'all startup models ready');
   check((await snap('intro')).contextState==='not-created','no AudioContext before Go');
   check(!r.requests.some(q=>isAudio(q.url)),'no MP3 request before Go');
   check(await page.locator('#loading-screen').getAttribute('data-state')==='ready','premium opening remains ready');
@@ -82,17 +84,16 @@ for(const config of cases){
   if(available)await waitAudio(()=>window.__gta.audio().contextState==='running');
   const emitters=await page.evaluate(()=>({count:window.__gta.audio().visibleAnimalEmitters,visible:window.__gta.fauna?.().visible??[]}));
   check(emitters.count===emitters.visible.filter(a=>a.kind!=='fish').length,'animal emitters correspond to approved scene-visible animals');
-  const layout=await page.locator('.hud-links').evaluate(el=>{const b=el.getBoundingClientRect();return{x:b.x,y:b.y,width:b.width,height:b.height,viewportWidth:innerWidth,scrollWidth:document.documentElement.scrollWidth,buttons:[...el.querySelectorAll('button')].map(e=>({id:e.id,text:e.textContent,rect:{x:e.getBoundingClientRect().x,width:e.getBoundingClientRect().width,height:e.getBoundingClientRect().height}}))};});
-  r.observations.push({label:'HUD-layout',layout});check(layout.x>=-1&&layout.x+layout.width<=config.width+1&&layout.scrollWidth<=config.width+1,'HUD controls fit viewport');
+  const layout=await page.locator('#hud .game-buttons').evaluate(el=>{const b=el.getBoundingClientRect();return{x:b.x,y:b.y,width:b.width,height:b.height,viewportWidth:innerWidth,scrollWidth:document.documentElement.scrollWidth,buttons:[...el.querySelectorAll('button')].map(e=>({id:e.id,text:e.textContent,rect:{x:e.getBoundingClientRect().x,width:e.getBoundingClientRect().width,height:e.getBoundingClientRect().height}}))};});
+  r.observations.push({label:'HUD-layout',layout});check(layout.buttons.length===3&&layout.buttons.every(b=>b.rect.width>0&&b.rect.height>0)&&layout.x>=-1&&layout.x+layout.width<=config.width+1&&layout.scrollWidth<=config.width+1,'HUD controls fit viewport');
   if(!available){
    check(config.webkit&&!config.failAudio,'only the known Windows WebKit capability case may omit Web Audio');
-   check(await page.locator('#soundbtn').isDisabled(),'unavailable audio control is disabled');
-   check((await page.locator('#soundbtn').innerText()).includes('Som indisponível'),'unavailable audio is honestly labelled');
+   await checkSoundControl(page,{input:config.mobile?'touch':'mouse',enabled:false});
    check(!r.requests.some(q=>isAudio(q.url)),'unavailable Web Audio downloads no MP3');
    const before=await page.evaluate(()=>window.__gta.state.time);await page.waitForTimeout(1000);
    check(await page.evaluate(t=>window.__gta.state.time>t,before),'gameplay continues without Web Audio');
-   for(const panel of [{open:'#credbtn',close:'#credclose',dialog:'#credits'},{open:'#mapbtn',close:'#worldmap-close',dialog:'#worldmap'},{open:'#hud [data-feedback-open]',close:'#feedback-close',dialog:'#feedback'}]){
-    await page.locator(panel.open).click();await page.locator(panel.dialog).waitFor({state:'visible'});
+   for(const panel of gamePanels){
+    await panel.open(page,config.mobile?'touch':'mouse');await page.locator(panel.dialog).waitFor({state:'visible'});
     const pausedAt=await page.evaluate(()=>window.__gta.state.time);await page.waitForTimeout(200);
     if(panel.dialog!=='#credits')check(await page.evaluate(t=>window.__gta.state.time===t,pausedAt),`${panel.dialog} pauses gameplay without Web Audio`);
     await page.locator(panel.close).click();await page.locator(panel.dialog).waitFor({state:'hidden'});
@@ -100,7 +101,7 @@ for(const config of cases){
    r.observations.push({label:'capability-limit',note:'AudioContext/webkitAudioContext unavailable in this Windows WebKit runtime. No audio playback/mute/restore claims; physical Safari not tested.'});
    await snap('audio-unavailable');await shot('audio-unavailable');
   }else{
-  check(await page.locator('#soundbtn').getAttribute('aria-pressed')==='true','sound starts enabled and accessible');
+  check(await checkSoundControl(page,{input:config.mobile?'touch':'mouse'}),'sound starts enabled and accessible');
   if(!config.failAudio){
    await page.waitForFunction(()=>!['not-started','loading'].includes(window.__gta.fauna?.().status),null,{timeout:75000});
    await page.waitForTimeout(200);
@@ -136,15 +137,14 @@ for(const config of cases){
     await shot(`recording-${kind}`);
    }
    r.performance=await page.evaluate(async()=>{const g=window.__gta,first=g.fpsLog.length,start=performance.now();let frames=0;await new Promise(resolve=>{const frame=now=>{frames++;if(now-start>=5000)resolve();else requestAnimationFrame(frame);};requestAnimationFrame(frame);});const elapsed=(performance.now()-start)/1000;return{windowSeconds:elapsed,rafFrames:frames,rafFPS:frames/elapsed,rendererFPSSamples:g.fpsLog.slice(first),renderer:g.info(),audio:g.audio()};});
-   await page.locator('#soundbtn').click();let muted=await snap('muted');const mutedStarted=muted.nature.startedVoices;
+   await checkSoundControl(page,{input:config.mobile?'touch':'mouse',toggle:true});let muted=await snap('muted');const mutedStarted=muted.nature.startedVoices;
    check(muted.muted&&muted.nature.voices===0&&!muted.nature.enabled,'mute stops active voices');
    check(await page.locator('#soundbtn').getAttribute('aria-pressed')==='false','mute changes aria-pressed');
    check(await page.evaluate(()=>localStorage.getItem('gta:audio-muted'))==='1','mute preference persisted locally');
    await page.waitForTimeout(800);check((await snap('still-muted')).nature.startedVoices===mutedStarted,'mute schedules no new sounds');await shot('muted');
-   await page.locator('#soundbtn').click();check(!(await snap('unmuted')).muted,'unmute applies');
-   const panels=[{name:'credits',open:'#credbtn',close:'#credclose',dialog:'#credits'},{name:'map',open:'#mapbtn',close:'#worldmap-close',dialog:'#worldmap'},{name:'feedback',open:'#hud [data-feedback-open]',close:'#feedback-close',dialog:'#feedback'}];
-   for(const panel of panels){
-    await page.locator(panel.open).click();await page.locator(panel.dialog).waitFor({state:'visible'});
+   await checkSoundControl(page,{input:config.mobile?'touch':'mouse',toggle:true});check(!(await snap('unmuted')).muted,'unmute applies');
+   for(const panel of gamePanels){
+    await panel.open(page,config.mobile?'touch':'mouse');await page.locator(panel.dialog).waitFor({state:'visible'});
     const paused=await snap(`${panel.name}-open`);check(paused.paused&&!paused.nature.enabled&&paused.nature.voices===0,`${panel.name} pauses and silences voices`);
     if(panel.name==='credits'){check(await page.locator('#credbody a[href*="freesound.org/people/"]').count()===5,'credits retain five primary recording sources');await shot('credits');await page.getByRole('heading',{name:'Gravações de natureza'}).scrollIntoViewIfNeeded();await shot('credits-audio');}
     await page.locator(panel.close).click();await page.locator(panel.dialog).waitFor({state:'hidden'});

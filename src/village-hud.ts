@@ -12,20 +12,20 @@ export function villageHud(root:HTMLElement,life:Household,touch:boolean){
   message.append(note,progress);message.hidden=true;
   root.append(status,message);root.classList.toggle('on-touch',touch);
   let time=0;
-  return (p:Vec2,dt:number,active:boolean,context:boolean)=>{
+  return (p:Vec2,dt:number,active:boolean,context:boolean,allowDoorTip=false)=>{
     if(active)time+=dt;
     const h=life.physics.at(p.x,p.z);
     const occupied=!!h&&active;
     root.classList.toggle('in-home',occupied);
     root.classList.toggle('using-object',context&&active);
-    const working=!!life.job,show=occupied||working||context&&!!life.notice;
+    const working=!!life.job,show=occupied||working||context||life.trade.destination>=0;
     status.hidden=!active||!show;
     if(!status.hidden){
       const held=life.bag;
-      text(title,(h?'Casa '+(h.id+1):'Cafarnaum')+'  ·  '+PERIOD_LABEL[life.period]);
-      text(bag,'Grãos '+held.grain+'   Água '+held.water+'   Farinha '+held.flour+'   Pão '+held.bread);
+      text(title,(h?'Casa '+(h.id+1):'Cafarnaum')+'  ·  '+PERIOD_LABEL[life.period]+'  ·  '+life.trade.coins+(life.trade.coins===1?' moeda':' moedas'));
+      text(bag,'Grãos '+held.grain+'   Água '+held.water+'   Farinha '+held.flour+'   Pão '+held.bread+(life.trade.figs?'   Figos '+life.trade.figs:''));
     }
-    const guidance=time>=7&&time<=14&&!context&&!occupied
+    const guidance=allowDoorTip&&time>=7&&time<=14&&!context&&!occupied&&!working
       ?touch?'Aproxime-se de uma porta e toque na mão.':'Aproxime-se de uma porta e pressione E.':'';
     const feedback=life.notice||guidance;
     message.hidden=!active||!feedback&&!working;

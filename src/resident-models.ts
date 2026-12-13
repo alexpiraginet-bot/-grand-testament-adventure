@@ -82,7 +82,7 @@ export function dressed(model:ResidentModel,lod:number,palette:number){
   return geo;
 }
 
-async function verified(entry:Asset,signal:AbortSignal){
+export async function verified(entry:Asset,signal:AbortSignal){
   signal.throwIfAborted();
   const response=await fetch(import.meta.env.BASE_URL+entry.url,{signal,credentials:'same-origin'});
   const buffer=await readAssetBody(response,entry.bytes,()=>{},signal);
@@ -92,7 +92,7 @@ async function verified(entry:Asset,signal:AbortSignal){
   return new Uint8Array(buffer);
 }
 
-async function texture(entry:Asset&{size:number},signal:AbortSignal){
+export async function texture(entry:Asset&{size:number},signal:AbortSignal){
   const bytes=await verified(entry,signal);
   const dim=encodedImageSize(bytes);
   if(dim?.width!==entry.size||dim.height!==entry.size)throw Error('Resident texture dimensions');

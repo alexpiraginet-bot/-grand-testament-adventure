@@ -14,8 +14,8 @@ npm run dev        # http://localhost:5173
 npm run build      # typecheck + testes + build: tem de passar antes de abrir PR
 ```
 
-Os binários têm licença separada: não os inclua em commits nem os trate como MIT. O build exige os 14 recursos
-revisados; o navegador mantém formas simples como recuperação de falha. Detalhes no [README](README.md).
+Os binários têm licença separada: não os inclua em commits nem os trate como MIT. O build verifica os três catálogos do cenário,
+da fauna e de Simão. O navegador mantém formas simples para parte do cenário em caso de falha. Detalhes no [README](README.md).
 
 ## Fluxo
 

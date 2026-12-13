@@ -2,6 +2,7 @@
 // node tools/check_rtx_r11.mjs URL NEW_OUTDIR [--profile=desktop|mobile] [--fx=off|alto|master]
 //   [--warmup=300] [--frames=600] [--expected-sha=SHA256] [--features-only] [--no-water-video]
 import assert from 'node:assert/strict';
+import {STARTUP_MODELS} from '../src/runtime-models.ts';
 import {createRequire} from 'node:module';
 import {mkdirSync,existsSync,readFileSync,writeFileSync,readdirSync,statSync} from 'node:fs';
 import {createHash} from 'node:crypto';
@@ -71,7 +72,7 @@ async function features(page,r,shot){
  await page.waitForFunction(()=>window.__gta?.loading().state==='ready'&&!document.getElementById('go').disabled,null,{timeout:120000});
  const check=(ok,s)=>{assert.ok(ok,s);r.checks.push(s);};
  r.intro=await page.evaluate(()=>({loading:__gta.loading(),characters:__gta.characters(),bible:__gta.bible(),fauna:__gta.fauna()}));
- check(r.intro.loading.completed===14&&r.intro.loading.failed===0,'14 core assets ready');check(r.intro.characters.npcs===0&&r.intro.characters.primitiveHumanMeshes===0&&r.intro.characters.humans===1,'only approved native hero');
+ check(r.intro.loading.completed===STARTUP_MODELS.length&&r.intro.loading.failed===0,'all startup assets ready');check(r.intro.characters.npcs===0&&r.intro.characters.primitiveHumanMeshes===0&&r.intro.characters.humans===1,'only approved native hero');
  await page.locator('#go').click();await page.waitForFunction(()=>__gta.fauna().status==='ready',null,{timeout:75000});
  r.afterGo=await page.evaluate(()=>({fauna:__gta.fauna(),bible:__gta.bible(),roam:__gta.roam()}));check(r.afterGo.fauna.renderer.loadedKinds.length===2,'two approved fauna species after Go');
  await page.locator('#obj').click();await page.waitForFunction(()=>document.getElementById('biblia').open);
@@ -110,8 +111,9 @@ for(const profile of profiles)for(const fx of(featuresOnly?(flag('fx','')?varian
    if(captureWater)for(const i of[3,4]){await page.evaluate(i=>__gtaBench.hold(i),i);await page.waitForTimeout(1000);const stream=await captureStream(page,cdp,path.join(dir,'water'),r.bench.shots[i].name);r.streams.push(stream);assert.ok(stream.frameCount>20&&stream.timestampSpanMs>4000,'Continuous water capture must span >4 seconds and >20 real frames');}
   }
   r.runtime=await page.evaluate(()=>({gpu:window.__r11Gpu,loading:__gta.loading(),characters:__gta.characters(),fauna:__gta.fauna(),camera:__gta.camera(),canvas:{width:document.getElementById('c').width,height:document.getElementById('c').height,devicePixelRatio,css:[innerWidth,innerHeight]},resources:performance.getEntriesByType('resource').map(e=>({name:e.name,transferSize:e.transferSize,encodedBodySize:e.encodedBodySize,decodedBodySize:e.decodedBodySize,duration:e.duration}))}));
-  assert.equal(r.runtime.loading.completed,14);assert.equal(r.runtime.loading.total,14);assert.equal(r.runtime.loading.failed,0);assert.equal(r.runtime.loading.state,'ready');
-  if(!featuresOnly)assert.equal(r.bench.models.loaded,14);assert.deepEqual(r.requestFailures,[]);r.checks.push('all 14 core models present, ready, no failed asset or request');
+  assert.equal(r.runtime.loading.completed,STARTUP_MODELS.length);assert.equal(r.runtime.loading.total,STARTUP_MODELS.length);assert.equal(r.runtime.loading.failed,0);assert.equal(r.runtime.loading.state,'ready');
+  assert.deepEqual(r.runtime.loading.assetProfiles.map(a=>a.id).sort(),[...STARTUP_MODELS].sort());
+  if(!featuresOnly)assert.equal(r.bench.models.loaded,STARTUP_MODELS.length);assert.deepEqual(r.requestFailures,[]);r.checks.push('all startup models present, ready, no failed asset or request');
   assert.ok(r.runtime.gpu.devices.length>0,'WebGPU device adapter was captured');assert.ok(r.runtime.gpu.devices.some(d=>/nvidia/i.test(`${d.info?.vendor} ${d.info?.description}`)),'Actual requestDevice adapter is NVIDIA');
   assert.ok(r.systemInfo.gpu.devices.some(d=>/RTX 5060 Ti/i.test(d.deviceString)),'Chrome system GPU is RTX5060Ti');r.checks.push('actual WebGPU NVIDIA adapter and Chrome RTX5060Ti system GPU');
   await Promise.all(tasks);if(report.expectedSha)assert.ok(r.bundles.length>0&&r.bundles.every(b=>b.sha256===report.expectedSha),'Every served primary JS matches frozen build SHA256');r.checks.push('frozen bundle hash captured');

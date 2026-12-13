@@ -3,11 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<meta name="theme-color" content="#f7f0e5">
-<link rel="icon" href="data:,">
+<meta name="theme-color" content="#101b1b">
+<link rel="icon" href="/images/lago.svg">
 <title>Grand Testament Adventure</title>
-<meta name="description" content="Fatia jogável: Pescadores de gente (Marcos 1:16–20), na margem do mar da Galileia em Cafarnaum. Recriação.">
+<meta name="description" content="Explore Cafarnaum em 3D, conheça os moradores e acompanhe Pescadores de gente, uma recriação de Marcos 1:16–20.">
 <link rel="preload" href="./fonts/SpaceGrotesk-VF.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="./fonts/Marcellus-Regular.ttf" as="font" type="font/ttf" crossorigin>
 <link rel="preload" href="./fonts/SpaceMono-Bold.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/src/hud.css">
 <link rel="stylesheet" href="/src/ui-theme.css">
@@ -16,10 +17,43 @@
 <body>
 <canvas id="c" aria-label="Margem do mar da Galileia em Cafarnaum"></canvas>
 
+<svg width="0" height="0" class="art-library" aria-hidden="true" focusable="false"><defs>
+  <symbol id="i-helm" viewBox="0 0 56 56"><path d="M28 1 51.5 15v26L28 55 4.5 41V15Z M28 6.5 47 18M47 38 28 49.5 9 38M9 18 28 6.5" stroke-width="1.2"/><path d="M28 12v23m-5-16h10 M23 22l-6 9h6zM32 23v8h8Z M13 34q14 3 30 0l-6 6H19Z" stroke-width="1.6"/><path d="m28 3 2 3-2 3-2-3Z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M3 5h18M3 12h18M3 19h18"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="m13 5-7 7 7 7m-7-7h15"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></symbol>
+  <symbol id="i-bag" viewBox="0 0 24 24"><path d="M8 6V4l2-2h4l2 2v2M7 6h10q2.5 0 3 4l1 10q0 2-2 2H5q-2 0-2-2l1-10q.5-4 3-4Z"/><path d="M4 10q3 4 6 4m4 0q3 0 6-4m-10 2h4v5h-4z"/></symbol>
+  <symbol id="i-map" viewBox="0 0 24 24"><path d="m2 5 7-3 6 3 7-3v17l-7 3-6-3-7 3Z M9 2v17m6-14v17"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M2 5h4m4 0h12M2 12h12m4 0h4M2 19h5m4 0h11"/><circle cx="8" cy="5" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="9" cy="19" r="2"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6Q6 3 2 4v15q4-1 10 2 6-3 10-2V4q-4-1-10 2v15M5 8l4 1m-4 3 4 1m6-4 4-1m-4 5 4-1"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2m0-16-2 2M6 18l-2 2"/></symbol>
+  <symbol id="i-compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.7"/><path d="m16.8 7.2-3.2 6.4-6.4 3.2 3.2-6.4ZM10.4 10.4l3.2 3.2"/></symbol>
+  <symbol id="i-photo" viewBox="0 0 24 24"><path d="M3 6h4l2-3h6l2 3h4l1 2v11l-1 1H3l-1-1V8Z"/><circle cx="12" cy="13" r="4.5"/></symbol>
+  <symbol id="i-volume" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3ZM16 8q4 4 0 8m3-11q7 7 0 14"/></symbol>
+  <symbol id="i-quiet" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3Zm13 0 6 6m0-6-6 6"/></symbol>
+  <symbol id="i-note" viewBox="0 0 24 24"><path d="M5 2h14v20l-7-5-7 5zM9 7h6M9 11h4"/></symbol>
+  <symbol id="i-steps" viewBox="0 0 24 24"><path d="M2 20h20m-17-4c-2-3-1-7 2-8s4 2 3 6-3 4-5 2Zm12-5c2-2 2-6-1-8s-5 1-4 5 3 5 5 3Z"/><path d="m14 15 3 1"/></symbol>
+  <symbol id="i-coin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m12 6 4 6-4 6-4-6Z"/></symbol>
+  <symbol id="i-water" viewBox="0 0 24 24"><path d="M12 2Q5 11 5 15a7 7 0 0 0 14 0q0-4-7-13ZM8 15q0 3 3 3"/></symbol>
+  <symbol id="i-grain" viewBox="0 0 24 24"><path d="m7 22 8-15m0 0q-2-4 3-6 1 5-3 6ZM10 16Q4 15 5 10q5 2 5 6Zm2-5Q7 9 9 5q4 2 3 6Zm0 1q6-6 8-2-3 4-8 2Zm-3 5q4-5 8-2-3 5-8 2Z"/></symbol>
+  <symbol id="i-bread" viewBox="0 0 24 24"><path d="M2 15c0-12 20-12 20 0 0 3-1 4-3 4H5q-3 0-3-4ZM6 8l2 4m2-6 2 4m3-3 2 4"/></symbol>
+  <symbol id="i-jar" viewBox="0 0 24 24"><path d="M8 2h8l-1 4c0 3 4 3 4 8s-4 6-4 8H9c0-2-4-3-4-8s4-5 4-8Zm0 4q-6-2-6 1t3 7M16 6q6-2 6 1t-3 7m-13-2h12m-12 5h12"/></symbol>
+  <symbol id="i-fruit" viewBox="0 0 24 24"><path d="M12 3c-2 6-8 7-8 12s4 7 8 7 8-2 8-7-6-6-8-12Zm0 2q2-4 8-3-2 5-8 3ZM7 15q0 3 3 4"/></symbol>
+  <symbol id="i-switch" viewBox="0 0 24 24"><path d="M3 8h17m-4-4 4 4-4 4M21 16H4l4-4M4 16l4 4"/></symbol>
+  <symbol id="i-pad" viewBox="0 0 24 24"><path d="M7 6h10c3 0 4 4 5 12q0 4-5-1l-2-2H9l-2 2q-5 5-5 1C3 10 4 6 7 6Zm-2 5h5M7.5 8.5v5M15 11h.5M18 9h.5"/></symbol>
+  <symbol id="i-craft" viewBox="0 0 24 24"><path d="M8 4H5q-2 0-2 2v13q0 2 2 2h14q2 0 2-2V6q0-2-2-2h-3M8 3q0-1 1-1h6q1 0 1 1v3H8V3ZM7 12l1.8 1.8 3.1-3.6M15 12h2M7 17h10"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 22s7-7.7 7-13A7 7 0 1 0 5 9c0 5.3 7 13 7 13Z"/><circle cx="12" cy="9" r="2.5"/></symbol>
+  <symbol id="i-people" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21q0-7 7-7t7 7m-1-17q4 1 4 4t-4 4m2 2q5 2 5 7"/></symbol>
+</defs></svg>
 <div id="hud" hidden>
   <header class="top">
-    <span>GRAND TESTAMENT ADVENTURE</span>
-    <span>RECRIAÇÃO</span>
+    <div class="district-name" aria-live="polite"><span id="district"></span><small id="district-period"></small></div>
+    <nav aria-label="Atalhos da jornada" class="game-buttons">
+      <button data-tool="bag" title="Bolsa (I)" aria-label="Bolsa" type="button"><svg><use href="#i-bag"/></svg></button>
+      <button id="mapbtn" type="button" title="Mapa (M)" aria-label="Mapa"><svg><use href="#i-map"/></svg></button>
+      <button id="pausebtn" type="button" title="Pausar (Esc)" aria-label="Pausar"><svg><use href="#i-menu"/></svg></button>
+    </nav>
   </header>
   <section class="mission" aria-live="polite">
     <div class="mk" id="mk"></div>
@@ -28,44 +62,35 @@
     <div class="saved" id="saved" role="status" hidden>Progresso salvo</div>
     <div class="placefound" id="placefound" role="status" hidden><span class="pk" id="placecount"></span><b id="placename"></b><span id="placenote"></span></div>
   </section>
-  <div class="prompt" id="prompt" hidden><kbd id="key">E</kbd><span id="promptt"></span></div>
+  <button class="prompt" id="prompt" type="button" hidden><kbd id="key">E</kbd><span id="promptt"></span></button>
   <div class="sub" id="sub" hidden><p id="subt"></p><cite id="subr"></cite></div>
   <div class="radarbox">
-    <div class="radar"><canvas id="radar" width="300" height="300"></canvas><span class="n">N</span></div>
+    <button id="radarbtn" type="button" class="radar" title="Abrir mapa local" aria-label="Abrir mapa local"><canvas id="radar" width="300" height="300"></canvas><span class="n">N</span></button>
     <div class="bar" id="bar"></div>
     <div class="plate" id="plate"></div>
   </div>
-  <nav class="hud-links" aria-label="Comunidade e créditos">
-    <button class="credbtn" id="mapbtn" type="button" title="Mapa da região · M">Mapa</button>
-    <button class="credbtn community-btn" data-feedback-open type="button">Colabore</button>
-    <button class="credbtn" id="credbtn" type="button">Créditos</button>
-  </nav>
+  <div id="waypoint" hidden></div>
+  <button type="button" class="hud-sound" id="sound-anchor" hidden></button>
+  <div class="hud-links" hidden><button class="credbtn" id="credbtn" type="button">Créditos</button></div>
   <div class="joy" id="joy" aria-hidden="true"><div class="knob" id="knob"></div></div>
   <button class="act" id="act" type="button" hidden>
-    <!-- PROVISÓRIO (Claude): a mão abaixo é só um marcador em SVG. Pedido de arte ao Codex (gerador de imagem dele) ou
-         Higgsfield: ícone de mão chamando, próprio, sem emoji, traço #18120c sobre fundo transparente, legível a 40 px.
-         Especificação completa em ASSETS.md → "Pedidos de arte". Ao trocar, manter aria-hidden e o texto #actt. -->
-    <svg class="hand" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
-      <g transform="rotate(-14 24 30)" fill="currentColor" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M16.5 26V11.5M23 25V7.5M29.5 25.5V9.5M35.5 28V15" fill="none" stroke-width="5.2"/>
-        <path d="M14 33.5 8 25.5" fill="none" stroke-width="5.2"/>
-        <path d="M13.5 26.5c0-1.6 1.3-2.9 2.9-2.9h19.2c1.6 0 2.9 1.3 2.9 2.9v6.2c0 6.6-5.3 11.8-11.8 11.8h-1.3c-4.8 0-8.5-2.7-10.3-6.9l-1.6-4z" stroke-width="1"/>
-      </g>
-    </svg>
+    <svg class="hand" viewBox="0 0 32 32" aria-hidden="true"><path d="M10 17V7c0-2.5 3.3-2.5 3.3 0v7-10c0-2.8 3.6-2.8 3.6 0v10-9c0-2.6 3.5-2.6 3.5 0v10-6.5C20.4 6 24 6 24 8.5v10.8Q24 24 21 27v2h-9v-2C8 24 5 19 4 16q0-3 3-2l3 4Z"/></svg>
     <span id="actt">E</span>
   </button>
 </div>
 
 <div class="card start-screen" id="start" data-state="loading">
-  <div class="loading-art">
-    <img src="/images/loading-concept.webp" alt="Conceito artístico: Jesus e pescadores à margem do mar da Galileia" width="900" height="1439" fetchpriority="high">
-    <div class="loading-art-brand">GRAND TESTAMENT<br>ADVENTURE</div>
-    <div class="loading-art-caption"><span class="loading-art-label">Conceito visual · nossa direção artística</span><strong>A história ganha<br>um novo caminho.</strong><p>Um mundo em construção. Uma jornada para explorar, descobrir e viver no navegador.</p></div>
-  </div>
+  <div class="loading-art"><img src="/images/aurora.webp" alt="Arte conceitual de um viajante contemplando Cafarnaum e o mar da Galileia ao amanhecer" width="1672" height="941" fetchpriority="high"></div>
+  <header class="start-top">
+    <div class="wordmark"><svg aria-hidden="true"><use href="#i-helm"/></svg><div>Grand Testament<span>Adventure</span></div></div>
+    <nav class="game-buttons" aria-label="Opções">
+      <button data-tool="controls" type="button" title="Como jogar" aria-label="Como jogar"><svg><use href="#i-pad"/></svg></button>
+      <button data-tool="settings" type="button" title="Configurações" aria-label="Configurações"><svg><use href="#i-settings"/></svg></button>
+    </nav>
+  </header>
   <div class="loading-panel">
-  <p class="start-identity">GRAND TESTAMENT ADVENTURE</p>
-  <p class="hook">UMA JORNADA PELOS EVANGELHOS</p>
-  <h1 id="title">Pescadores<br>de gente</h1>
+  <p class="hook">Cafarnaum <i></i> Galileia</p>
+  <h1 id="title">Pescadores de gente</h1>
   <p class="ref" id="ref"></p>
   <section id="loading-screen" data-state="loading" aria-busy="true" aria-label="Preparação do jogo">
     <div class="loading-status-row">
@@ -77,16 +102,22 @@
   </section>
   <div class="startbtns">
     <button id="go" type="button" disabled>Carregando…</button>
+    <button id="visit" type="button"><svg><use href="#i-compass"/></svg>Explorar Cafarnaum</button>
     <button id="novo" class="sec" type="button" hidden>Começar do zero</button>
   </div>
   <p class="savenote" id="savenote" hidden></p>
-  <button id="outro" class="link" type="button" hidden>Apelido e outro aparelho</button>
-  <button class="link community-link" data-feedback-open type="button">Colabore</button>
-  <p class="how" id="how"></p>
-  <p class="foot">Recriação em desenvolvimento. <a href="#" id="credlink">Créditos</a></p>
+  <p class="how" id="how" hidden></p>
   </div>
+  <footer class="start-foot">
+    <nav><button id="outro" class="link" type="button" hidden>Perfil</button>
+    <button class="link community-link" data-feedback-open type="button">Colabore</button>
+    <button type="button" id="credlink" class="link">Créditos</button></nav>
+    <span>Recriação histórica <i></i> Arte conceitual</span>
+  </footer>
 </div>
 
+<dialog id="journal" aria-labelledby="journal-title"></dialog>
+<div id="photo-mode" hidden></div>
 <div class="card end" id="end" hidden>
   <svg viewBox="0 0 120 120" width="108" height="108" aria-hidden="true"><circle cx="60" cy="60" r="54" fill="none" stroke="#ffcf73" stroke-width="6"/><path d="M36 62 L54 80 L86 42" fill="none" stroke="#ffcf73" stroke-width="9" stroke-linejoin="round" stroke-linecap="round"/></svg>
   <h2>MISSÃO CONCLUÍDA</h2>
@@ -120,10 +151,11 @@
   <button id="nclose" type="button" class="sec">Fechar</button>
 </div>
 
-<div class="card credits" id="credits" hidden role="dialog" aria-labelledby="credh">
-  <h2 id="credh">Créditos</h2>
-  <div id="credbody"></div>
-  <button id="credclose" type="button">Fechar</button>
+<div class="card credits" id="credits" hidden role="dialog" aria-modal="true" aria-labelledby="credh">
+  <header><h2 id="credh">Créditos</h2>
+    <button id="credclose" type="button" aria-label="Fechar créditos"><svg aria-hidden="true"><use href="#i-x"/></svg></button>
+  </header>
+  <div id="credbody" tabindex="0"></div>
 </div>
 
 <div class="fps" id="fps" hidden></div>

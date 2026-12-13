@@ -3,9 +3,10 @@ import * as THREE from 'three/webgpu';
 import type {Terrain} from './terrain.ts';
 import {buildingPoint,distanceToSegment,insideObstacle,rng,type Building,type Segment,type Obstacle} from './world-layout.ts';
 
+import {loom,porchCanopy} from './quarter-cloth.ts';
 import {waterJar} from './village-furnishings.ts';
 import type {HouseMaps} from './facade-materials.ts';
-import {material} from './village-geometry.ts';
+import {Faces,material,tint} from './village-geometry.ts';
 import {renderedGroundHeight} from './village-house-placement.ts';
 
 export function settlementDetails(t:Terrain,plans:Building[],routes:Segment[],buildingBoxes:Obstacle[],wallModel?:THREE.Mesh|null,maps?:HouseMaps){
@@ -51,43 +52,68 @@ export function settlementDetails(t:Terrain,plans:Building[],routes:Segment[],bu
    boxes.push({...at,rot,hx:size.x*.65/2,hz:size.z*.8/2,bottom:y+Math.min(0,bounds.min.y*.55),top:y+bounds.max.y*.55});
   }
  }
- let lastX=Infinity,lastZ=Infinity;
+ let lastX=Infinity,lastZ=Infinity,lastMobile:boolean|undefined;
  const cull:((p:{x:number;z:number},mobile:boolean)=>void)[]=[];
  function sync(p:{x:number;z:number},mobile:boolean){
-  if((lastX-p.x)**2+(lastZ-p.z)**2<4)return;
-  lastX=p.x;lastZ=p.z;
+  if(lastMobile===mobile&&(lastX-p.x)**2+(lastZ-p.z)**2<4)return;
+  lastX=p.x;lastZ=p.z;lastMobile=mobile;
   for(const update of cull)update(p,mobile);
  }
- const batch=(geo:THREE.BufferGeometry,material:THREE.Material|THREE.Material[],list:Placement[],vary=false)=>{
+ const batch=(geo:THREE.BufferGeometry,material:THREE.Material|THREE.Material[],list:Placement[],
+  vary=false,proxy?:THREE.BufferGeometry)=>{
   if(!list.length)return;
-  const im=new THREE.InstancedMesh(geo,material,list.length);
-  list.forEach((p,i)=>{o.position.set(p.x,p.y,p.z);o.rotation.set(0,p.rot,0);o.scale.set(p.sx,p.sy,p.sz);o.updateMatrix();im.setMatrixAt(i,o.matrix);if(vary)im.setColorAt(i,new THREE.Color().setHSL(.07+r()*.04,.12+r()*.14,.72+r()*.15));});
-  im.castShadow=im.receiveShadow=true;group.add(im);
+  const make=(geometry:THREE.BufferGeometry)=>{
+   const mesh=new THREE.InstancedMesh(geometry,material,list.length);
+   mesh.castShadow=mesh.receiveShadow=true;
+   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+   if(vary){mesh.setColorAt(0,new THREE.Color());mesh.instanceColor!.setUsage(THREE.DynamicDrawUsage);}
+   group.add(mesh);
+   return mesh;
+  };
+  const im=make(geo),far=proxy?make(proxy):null;
+  const meshes=far?[im,far]:[im];
+  list.forEach((p,i)=>{
+   o.position.set(p.x,p.y,p.z);o.rotation.set(0,p.rot,0);o.scale.set(p.sx,p.sy,p.sz);o.updateMatrix();
+   im.setMatrixAt(i,o.matrix);
+   if(vary)im.setColorAt(i,new THREE.Color().setHSL(.07+r()*.04,.12+r()*.14,.72+r()*.15));
+  });
   const matrices=im.instanceMatrix.array.slice(),colors=im.instanceColor?.array.slice();
-  im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);im.frustumCulled=false;
+  const detailed=new Uint8Array(list.length);
   cull.push((p,mobile)=>{
-    let count=0;
-    const range=(list===walls?115:list===jars?46:82)*(mobile ? .64:1);
-    for(let i=0;i<list.length;i++){
-      const a=list[i];
-      if((p.x-a.x)**2+(p.z-a.z)**2>range**2)continue;
-      im.instanceMatrix.array.set(matrices.subarray(i*16,i*16+16),count*16);
-      if(im.instanceColor&&colors)im.instanceColor.array.set(colors.subarray(i*3,i*3+3),count*3);
-      count++;
+   const range=(list===walls?115:list===jars?46:82)*(mobile ? .64 : 1);
+   const detail=(list===jars?19:26)*(mobile ? .67 : 1);
+   for(const mesh of meshes)mesh.count=0;
+   for(let i=0;i<list.length;i++){
+    const a=list[i],d2=(p.x-a.x)**2+(p.z-a.z)**2;
+    if(d2>range*range){detailed[i]=0;continue;}
+    // A transition band avoids swapping the model each time a player
+    // turns back at a corner. Both tiers use the same matrix and dye.
+    const fine=!far||d2<(detail+detailed[i]*3)**2;
+    detailed[i]=Number(fine);
+    const dst=fine?im:far!,k=dst.count++;
+    dst.instanceMatrix.array.set(matrices.subarray(i*16,i*16+16),k*16);
+    if(dst.instanceColor&&colors)dst.instanceColor.array.set(colors.subarray(i*3,i*3+3),k*3);
+   }
+   for(const mesh of meshes){
+    mesh.visible=mesh.count>0;
+    if(!mesh.visible)continue;
+    mesh.computeBoundingSphere();
+    for(const a of [mesh.instanceMatrix,mesh.instanceColor]){
+     if(!a)continue;
+     a.clearUpdateRanges();a.addUpdateRange(0,mesh.count*a.itemSize);a.needsUpdate=true;
     }
-    im.count=count;im.visible=count>0;im.instanceMatrix.needsUpdate=true;
-    if(im.instanceColor)im.instanceColor.needsUpdate=true;
+   }
   });
  };
- const clay=material(maps?.earth,.26);
- batch(waterJar(),clay,jars,true);
+ const clay=material(maps?.earth,.31);clay.color.setRGB(.61,.648,.69);
+ const proxy=new Faces(.75);
+ proxy.lathe(0,0,0,[[.113,0,.56],[.237,.224],[.27,.422],[.231,.558],[.102,.66],
+  [.123,.755],[.061,.746,.34],[.002,.692,.17]],tint(0xf3b889,2.45),10);
+ proxy.lathe(0,0,0,[[.255,.51],[.24,.551]],tint(0x7c3920,1.96),10);
+ batch(waterJar(),clay,jars,true,proxy.geometry());
  const wood=new THREE.MeshStandardMaterial({color:0xd6b38e,roughness:.92,...maps?.wood});
  batch(new THREE.BoxGeometry(1,1,1),wood,beams);
- const canopy=new THREE.PlaneGeometry(1,1,12,6);canopy.rotateX(-Math.PI/2);
- const pos=canopy.attributes.position as THREE.BufferAttribute;
- for(let i=0;i<pos.count;i++)pos.setY(i,-.11*Math.cos(pos.getX(i)*Math.PI)*Math.cos(pos.getZ(i)*Math.PI)-pos.getZ(i)*.12);
- canopy.computeVertexNormals();
- batch(canopy,new THREE.MeshStandardMaterial({color:0xdac298,roughness:1,side:THREE.DoubleSide,...maps?.earth}),shades,true);
+ batch(porchCanopy(),loom(true),shades,true,porchCanopy(true));
  if(wallModel)batch(wallModel.geometry,wallModel.material,walls);
  return {group,boxes,sync,counts:{courtyards:walls.length,jars:jars.length,awnings:shades.length}};
 }

@@ -1,6 +1,8 @@
 // Artistic ambient wildlife, not a claim about animal counts at historical Capernaum.
-// Reserved simulation only: no runtime models until Alex approves original animal meshes.
+// Ambient agents are non-blocking. Cared-for animals remain in this same simulation.
 // No rendering or physics-engine dependency: the game keeps fauna non-blocking to the player.
+import {landClear,leadPoint,supportIncline} from './fauna-steering.ts';
+import type {AnimalBehavior} from './animal-care.ts';
 import {rng,distanceToSegment,type Segment} from './world-layout.ts';
 
 export type FaunaKind='chicken'|'donkey'|'goat'|'sheep'|'fish';
@@ -9,12 +11,18 @@ export interface FaunaTerrain {
   inside(x:number,z:number,margin?:number):boolean;
   meta?:{points?:{beach?:readonly [number,number]}};
 }
-export type FaunaBlocker=(x:number,z:number)=>boolean;
+export type FaunaBlocker=((x:number,z:number)=>boolean)&{
+  /** Optional exact overlap query, in metres. Existing sampled callers also work. */
+  disc?:(x:number,z:number,r:number)=>boolean;
+};
 export interface FaunaAgent {
   /** Heading 0 faces -Z; fish y is body centre, terrestrial y is the foot support height. */
   id:string;kind:FaunaKind;x:number;y:number;z:number;heading:number;
   homeX:number;homeZ:number;phase:number;scale:number;radius:number;halfHeight:number;seed:number;time:number;
   moving:boolean;speed:number;
+  care?:AnimalBehavior;
+  /** Forward/right slopes for the renderer's ground-relative support. */
+  incline?:{pitch:number;roll:number};
 }
 export interface FaunaBodyBounds {radius:number;halfHeight:number}
 export interface FaunaOptions {
@@ -25,6 +33,8 @@ export interface FaunaOptions {
 export interface FaunaStepOptions {
   /** XZ metres around the player; defaults to Infinity. Far agents retain their exact state. */
   activeRadius?:number;
+  /** Current pedestrians only. Static geometry belongs to FaunaBlocker. */
+  occupied?:(x:number,z:number,r:number)=>boolean;
 }
 export const DEFAULT_FAUNA_COUNTS:Readonly<Record<FaunaKind,number>>={chicken:30,donkey:6,goat:0,sheep:12,fish:60};
 const TAU=Math.PI*2;
@@ -159,17 +169,41 @@ export function stepFauna(agents:FaunaAgent[],t:FaunaTerrain,blocked:FaunaBlocke
     let dx=targetX-a.x,dz=targetZ-a.z,len=Math.hypot(dx,dz),speed=pace[a.kind];
     let wantsToMove=fish||Math.sin(clock*.41)>.12;
     const awayX=a.x-player.x,awayZ=a.z-player.z,near=Math.hypot(awayX,awayZ);
-    if(!fish&&near<1.5){
+    const cue=fish?undefined:a.care;
+    const attentive=!!cue?.attentive;
+    let following=false;
+    if(attentive&&(cue.offeredFrom||near>=a.radius+.17)){
+      // Keep an interaction still. Outside the small avoidance core, an
+      // interested animal turns to watch rather than fleeing beyond E range.
+      wantsToMove=false;
+      dx=-awayX;dz=-awayZ;len=near;
+      const spacing=a.radius+(cue.leading?.68:.62);
+      if((cue.approach||cue.leading)&&near>spacing+.08){
+        const p=cue.leading?leadPoint(a,player,t,blocked,dt,spacing,nearby,options.occupied):player;
+        following=cue.leading;
+        if(p){
+          dx=p.x-a.x;dz=p.z-a.z;
+          len=cue.leading?Math.hypot(dx,dz):near-spacing;
+          speed*=cue.leading?2.95*a.scale:1.4;
+          wantsToMove=len>.08;
+        }
+      }else if(cue.leading){cue.path.length=0;cue.planIn=0;}
+      if(!wantsToMove&&(cue.offeredFrom||near>.001)){
+        const focus=cue.offeredFrom??player;
+        const delta=angle(Math.atan2(focus.x-a.x,a.z-focus.z)-a.heading);
+        a.heading=angle(a.heading+clamp(delta,-dt*2.65,dt*2.65));
+      }
+    }else if(!fish&&near<1.5){
       dx=near>.001?awayX/near:Math.sin(a.seed);dz=near>.001?awayZ/near:Math.cos(a.seed);
       len=1;wantsToMove=true;speed*=1.65;
     }
     a.moving=false;a.speed=0;
-    if(wantsToMove&&len>.12){
+    if(wantsToMove&&len>(attentive?.08:.12)){
       const desired=Math.atan2(dx,-dz);
       const oldHeading=a.heading,turnLimit=dt*3.5,turn=clamp(angle(desired-oldHeading),-turnLimit,turnLimit);
       a.heading=angle(oldHeading+turn);
-      const valid=(x:number,z:number)=>Math.hypot(x-a.homeX,z-a.homeZ)<range*2+4
-        &&occupancy.free(a,x,z)&&(fish?waterValid(t,x,z,a.radius,a.halfHeight):landValid(t,blocked,x,z,a.radius));
+      const valid=(x:number,z:number)=>(cue?.leading||Math.hypot(x-a.homeX,z-a.homeZ)<range*2+4)
+        &&occupancy.free(a,x,z)&&(fish||!options.occupied?.(x,z,a.radius))&&(fish?waterValid(t,x,z,a.radius,a.halfHeight):landClear(t,blocked,x,z,a.radius));
       // Check midpoints too; do not tunnel across a narrow barrier or dry shoreline.
       // Turn first, then move along the accepted heading. Axis-sliding used to make animals walk sideways.
       for(const correction of [0,turnLimit*.6,-turnLimit*.6]){
@@ -183,6 +217,8 @@ export function stepFauna(agents:FaunaAgent[],t:FaunaTerrain,blocked:FaunaBlocke
         }
       }
     }
+    if(cue?.leading)cue.halted=following&&!a.moving?cue.halted+dt:0;
+    if((a.kind==='donkey'||a.kind==='chicken')&&near<24)supportIncline(a,t);
     a.phase=(a.phase+dt*(fish?4:a.moving?7:1.4))%TAU;
     a.y=fish?fishHeight(t,a.x,a.z,clock,a.radius,a.halfHeight):t.heightAt(a.x,a.z);
   }

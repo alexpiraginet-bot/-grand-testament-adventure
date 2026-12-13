@@ -1,7 +1,7 @@
-import {RUNTIME_MODELS} from './runtime-models.ts';
+import {STARTUP_MODELS} from './runtime-models.ts';
 
 export type LoadProgress = {completed:number;total:number;loaded:number;failed:number;receivedBytes:number;totalBytes:number;current:string|null;phase:string};
-const assetTotal=RUNTIME_MODELS.length;
+const assetTotal=STARTUP_MODELS.length;
 export function loadingProfile(touch:boolean,ua:string,maxTouchPoints:number,query:URLSearchParams){
   const ios=/iPhone|iPad|iPod/.test(ua)||(/Macintosh/.test(ua)&&maxTouchPoints>1);
   const compat=query.get('compat')==='1'||ios;

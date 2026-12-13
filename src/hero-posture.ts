@@ -1,28 +1,32 @@
 import * as THREE from 'three/webgpu';
+import {STRIDE_SECONDS} from './foot-gait.ts';
 
 // Reviewed against heroi-2fe504810710.glb. GLTFLoader removes ':' from these Mixamo names.
 // Each arm segment points down its local +Y. Gameplay forward is root-local -Z.
 const NAMES=['Spine2','Neck','Head','LeftShoulder','RightShoulder','RightArm','RightForeArm','RightHand'] as const;
-type Joint=typeof NAMES[number];
+const JOINTS=[...NAMES,'Spine','LeftArm','LeftForeArm'] as const;
+type Joint=typeof JOINTS[number];
 
 /** A procedural acting layer on the delivered skeleton, not a new Tripo animation clip.
- * Only rotations change. Skin weights, bind matrices, translations and the left arm remain intact.
+ * Only rotations change. Skin weights, bind matrices and translations remain intact.
  */
 export function createHeroPosture(root:THREE.Group,scene:THREE.Group) {
   const bones=new Map<Joint,THREE.Bone>();
-  for(const name of NAMES){
+  for(const name of JOINTS){
     const node=scene.getObjectByName(`mixamorig${name}`)??scene.getObjectByName(`mixamorig:${name}`);
     if((node as THREE.Bone|undefined)?.isBone)bones.set(name,node as THREE.Bone);
   }
-  const valid=bones.size===NAMES.length && bones.get('RightForeArm')!.parent===bones.get('RightArm')
+  const valid=NAMES.every(name=>bones.has(name)) && bones.get('RightForeArm')!.parent===bones.get('RightArm')
     && bones.get('RightHand')!.parent===bones.get('RightForeArm') && bones.get('Head')!.parent===bones.get('Neck');
   if(!valid)return {restore(){},apply(_speed:number,_dt:number,_idle:number,_invite:boolean){},diagnostics:()=>({available:false,kind:'procedural-invitation',weight:0,bones:[] as string[]})};
-  const originals=new Map(NAMES.map(name=>[name,bones.get(name)!.quaternion.clone()]));
-  const mixerBase=new Map(NAMES.map(name=>[name,originals.get(name)!.clone()]));
+  const sprint=bones.size===JOINTS.length&&bones.get('LeftForeArm')!.parent===bones.get('LeftArm');
+  const active=sprint?JOINTS:NAMES;
+  const originals=new Map(active.map(name=>[name,bones.get(name)!.quaternion.clone()] as const));
+  const mixerBase=new Map(active.map(name=>[name,originals.get(name)!.clone()] as const));
   const identity=new THREE.Quaternion(),rootRotation=root.getWorldQuaternion(new THREE.Quaternion());
   const parentRotation=new THREE.Quaternion(),rotation=new THREE.Quaternion(),axis=new THREE.Vector3();
   function rotate(name:Joint,rootAxis:THREE.Vector3,degrees:number){
-    const bone=bones.get(name)!;root.updateMatrixWorld(true);
+    const bone=bones.get(name)!;
     bone.parent!.getWorldQuaternion(parentRotation).invert();
     axis.copy(rootAxis).applyQuaternion(rootRotation).applyQuaternion(parentRotation).normalize();
     bone.quaternion.premultiply(rotation.setFromAxisAngle(axis,THREE.MathUtils.degToRad(degrees))).normalize();
@@ -54,21 +58,40 @@ export function createHeroPosture(root:THREE.Group,scene:THREE.Group) {
   aim('RightForeArm',new THREE.Vector3(.12,.15,-.98),64);
   aim('RightHand',new THREE.Vector3(.08,.20,-.976),16);
   const inviting=capture();reset();
-  let weight=0,appliedWeight=0;
+  const across=new THREE.Vector3(1,0,0);
+  let weight=0,appliedWeight=0,drive=0;
   return {
     // AnimationMixer can skip unchanged values. Restore its last base before evaluating it,
     // otherwise a procedural rotation would accumulate across held idle frames.
-    restore(){for(const name of NAMES)bones.get(name)!.quaternion.copy(mixerBase.get(name)!);},
-    apply(speed:number,dt:number,idle:number,invite:boolean){
+    restore(){for(const name of active)bones.get(name)!.quaternion.copy(mixerBase.get(name)!);},
+    apply(speed:number,dt:number,idle:number,invite:boolean,gaitClock:number|null=null){
       weight=THREE.MathUtils.damp(weight,invite&&speed<=.06?1:0,invite?7:10,dt);
       const standingWeight=THREE.MathUtils.clamp(idle,0,1);
       // Blend out rapidly with locomotion; never start a speaking gesture while walking.
       const gestureWeight=weight*standingWeight*standingWeight;
       appliedWeight=gestureWeight;
-      for(const name of NAMES){
+      for(const name of active){
         const bone=bones.get(name)!;mixerBase.get(name)!.copy(bone.quaternion);
+        if(name==='Spine'||name==='LeftArm'||name==='LeftForeArm')continue;
         bone.quaternion.slerp(standing.get(name)!,standingWeight);
         bone.quaternion.slerp(inviting.get(name)!,gestureWeight);
+      }
+      // Shift the chest ahead of the hips at a run while keeping the gaze
+      // close to horizontal. No wrist, finger, face or camera rotations.
+      drive=THREE.MathUtils.damp(drive,gaitClock!==null?THREE.MathUtils.smoothstep(speed,2.5,5.2):0,10,dt);
+      const lean=drive*(1-standingWeight);
+      if(sprint&&gaitClock!==null&&lean>.0001){
+        root.getWorldQuaternion(rootRotation);
+        rotate('Spine',across,-10*lean);
+        rotate('Spine2',across,-4*lean);
+        rotate('Neck',across,8*lean);
+        // Elbows oppose the loaded leg. Hand orientation relative to the
+        // forearm, grip, finger curl and speaking pose all stay native.
+        const swing=lean*Math.cos(2*Math.PI*(gaitClock-.84)/STRIDE_SECONDS);
+        rotate('RightArm',across,4*lean+12*swing);
+        rotate('LeftArm',across,4*lean-12*swing);
+        rotate('RightForeArm',across,42*lean-6*swing);
+        rotate('LeftForeArm',across,42*lean+6*swing);
       }
     },
     diagnostics:()=>({available:true,kind:'procedural-invitation',weight:appliedWeight,bones:NAMES.map(name=>bones.get(name)!.name)}),

@@ -1,12 +1,24 @@
-// Overview of the existing terrain; it does not add regions or change movement/save state.
-import type { EpisodeData, Goal, State, Vec2 } from './missions.ts';
-import type { Terrain } from './terrain.ts';
-import type { Obstacle, Segment } from './world-layout.ts';
-import { buildingPoint } from './world-layout.ts';
-import { journeyRoute } from './journey.ts';
+// The regional map and the street plans use the same metre projection.
+// All consultations pause play. Only an explicit mark affects the compass.
+import type {EpisodeData,Goal,State,Vec2} from './missions.ts';
+import type {Terrain} from './terrain.ts';
+import type {Obstacle,Segment} from './world-layout.ts';
+import type {Dwelling} from './dwelling-plan.ts';
+import type {Station} from './market-layout.ts';
+import {yards} from './districts.ts';
+import {FIXTURE_NAMES} from './household.ts';
+import {
+  animalPin,distance,doorPin,fixturePin,floorAt,nearestByKind,selectGround,stationPin,
+  type MapAnimal,type MapPin,type ScreenPoint,
+} from './cartography.ts';
+import {drawMap,type MapTarget} from './cartography-ink.ts';
+import {relief} from './cartography-terrain.ts';
+import {WalkingGuide} from './cartography-route.ts';
 
-export type MapView = { width:number; height:number; size:number; zoom:number; center:Vec2 };
-const PADDING=24, MAX_ZOOM=8;
+export type {MapPin};
+export type MapView = { width:number; height:number; size:number; zoom:number; center:Vec2; village?:boolean };
+const PADDING=24,MAX_ZOOM=8,STREET_SPAN=117,PLAN_SPAN=26;
+const maxZoom=(v:MapView)=>v.village?Math.max(MAX_ZOOM,v.size/12):MAX_ZOOM;
 const clamp=(n:number,lo:number,hi:number)=>Math.max(lo,Math.min(hi,n));
 
 /** Same north-up projection as radar.png: x east, z south, distances in metres. */
@@ -21,7 +33,7 @@ export function projectMap(view:MapView) {
 
 /** At fit, show the complete terrain. At zoom, keep the viewport over that terrain. */
 export function constrainMap(view:MapView):MapView {
-  const zoom=clamp(view.zoom,1,MAX_ZOOM),next={...view,zoom},ppm=projectMap(next).pixelsPerMetre;
+  const zoom=clamp(view.zoom,1,maxZoom(view)),next={...view,zoom},ppm=projectMap(next).pixelsPerMetre;
   const rx=Math.max(0,view.size/2-(view.width-PADDING*2)/(2*ppm));
   const rz=Math.max(0,view.size/2-(view.height-PADDING*2)/(2*ppm));
   return {...next,center:{x:clamp(view.center.x,-rx,rx),z:clamp(view.center.z,-rz,rz)}};
@@ -29,7 +41,7 @@ export function constrainMap(view:MapView):MapView {
 
 /** Zoom around a screen point, so a wheel gesture does not drift away from its target. */
 export function zoomMap(view:MapView,zoom:number,anchor={x:view.width/2,y:view.height/2}):MapView {
-  const before=projectMap(view).world(anchor),next={...view,zoom:clamp(zoom,1,MAX_ZOOM)};
+  const before=projectMap(view).world(anchor),next={...view,zoom:clamp(zoom,1,maxZoom(view))};
   const after=projectMap(next).world(anchor);
   return constrainMap({...next,center:{x:view.center.x+before.x-after.x,z:view.center.z+before.z-after.z}});
 }
@@ -41,7 +53,15 @@ export function mapScaleBar(pixelsPerMetre:number,maxPixels=110) {
   return {metres,pixels:metres*pixelsPerMetre};
 }
 
-type MapOptions={
+export type MapOptions={
+  activities?:()=>readonly MapPin[];
+  clearLine?:(a:Vec2,b:Vec2)=>boolean;
+  heightAt?:(x:number,z:number)=>number;gateOpen?:(id:number)=>boolean;
+  blocked?:(x:number,z:number)=>boolean;
+  homes?:readonly Dwelling[];stations?:readonly Station[];
+  animals?:()=>readonly MapAnimal[];
+  waypoint?:()=>MapPin|null;pin?:(target:MapPin|null)=>void;
+  visiting?:()=>boolean;delivery?:()=>Station|null;
   terrain:Terrain; image:HTMLImageElement; episode:EpisodeData; routes:readonly Segment[];
   goals:readonly Goal[]; buildings:readonly Obstacle[]; movementMargin:number;
   player:()=>{pos:Vec2;heading:number}; state:()=>State; canOpen:()=>boolean;
@@ -51,162 +71,449 @@ const element=<K extends keyof HTMLElementTagNameMap>(tag:K,cls?:string,text?:st
   const el=document.createElement(tag);if(cls)el.className=cls;if(text!==undefined)el.textContent=text;return el;
 };
 
-export function setupWorldMap(o:MapOptions) {
-  const meta=o.terrain.meta,format=new Intl.NumberFormat('pt-BR',{maximumFractionDigits:0});
+const glyph=(name:string)=>{
+  const ns='http://www.w3.org/2000/svg';
+  const svg=document.createElementNS(ns,'svg'),symbol=document.createElementNS(ns,'use');
+  svg.setAttribute('aria-hidden','true');
+  if(name==='plan'){
+    svg.setAttribute('viewBox','0 0 24 24');
+    const path=document.createElementNS(ns,'path');
+    path.setAttribute('d','M10 21H3V3H21V21H16 M3 12H7 M12 12H21 M14 12V3 M10 21V15Q16 15 16 21');
+    svg.append(path);
+  }else{symbol.setAttribute('href','#i-'+name);svg.append(symbol);}
+  return svg;
+};
+const button=(text:string,id:string,label?:string,icon?:string)=>{
+  const b=element('button');b.type='button';b.id='worldmap-'+id;
+  if(icon)b.append(glyph(icon));
+  if(text)b.append(element('span',undefined,text));
+  if(label){b.setAttribute('aria-label',label);b.title=label;}
+  return b;
+};
+const tally=new Intl.NumberFormat('pt-BR',{maximumFractionDigits:0});
+const zoomFormat=new Intl.NumberFormat('pt-BR',{maximumFractionDigits:1});
+const gap=(p:ScreenPoint,q:ScreenPoint)=>Math.hypot(q.x-p.x,q.y-p.y);
+const centre=(a:ScreenPoint,b:ScreenPoint)=>({x:(a.x+b.x)*.5,y:(a.y+b.y)*.5});
+type Section='journey'|'nearby'|'guide';
+
+export function mapTargetAt(point:ScreenPoint,targets:readonly MapTarget[]){
+  let best:MapTarget|null=null,dist=Infinity;
+  for(const t of targets){
+    const d=gap(point,t.point);
+    if(d<=t.radius&&d<=dist){best=t;dist=d;}
+  }
+  return best;
+}
+
+function instructions(meta:Terrain['meta'],episode:EpisodeData){
+  const guide=element('section','worldmap-guide');
+  const intro=element('p','worldmap-intro',tally.format(meta.size)+' × '+tally.format(meta.size)+' m · '+episode.lugar);
+  intro.id='worldmap-intro';
+  const actions=element('p',undefined,'Toque para marcar um destino. Arraste para mover o mapa ou use dois dedos para ampliar.');
+  const keyboard=element('p',undefined,'Com o mapa em foco, use as setas para mover, + ou − para ampliar e Enter para marcar no centro. Delete remove a marca, Home mostra a região e M ou Esc fecha.');
+  keyboard.id='worldmap-instructions';
+  const legend=element('ul','worldmap-legend');legend.setAttribute('aria-label','Legenda');
+  for(const [kind,text] of [['player','Sua posição'],['route','Caminhos das missões'],['steps','Caminho até sua marca'],['water','Água · sem travessia a nado'],
+    ['limit','Limite atual de movimentação'],['market','Bancas e oficinas'],['well','Poços'],['animals','Animais por perto'],['activity','Atividades']]){
+    const li=element('li'),swatch=element('span','worldmap-swatch '+kind);
+    swatch.setAttribute('aria-hidden','true');li.append(swatch,document.createTextNode(text));legend.append(li);
+  }
+  const boundary=element('p','worldmap-note','O horizonte distante é cenário. Na vila, toque numa casa para marcar a entrada. Na planta, selecione um objeto para traçar o caminho até ele. Se houver uma porta fechada, a rota para na soleira e continua quando você a abre.');
+  const sources=element('details','worldmap-sources');
+  sources.append(element('summary',undefined,'Fontes do mapa'),
+    element('p',undefined,'O relevo é moderno. As construções e as trilhas recriam o ambiente do século I para o jogo.'),
+    element('p',undefined,'Relevo de '+String(meta.sources.relief)+'.'),
+    element('p',undefined,'Lugares de '+String(meta.sources.places)+'. Texto da '+String(meta.sources.text)+'.'));
+  guide.append(element('h3',undefined,'Orientação'),intro,actions,keyboard,legend,boundary,sources);
+  return guide;
+}
+
+export function setupWorldMap(o:MapOptions){
+  const meta=o.terrain.meta,homes=o.homes??[],stations=o.stations??[];
   const dialog=element('dialog','worldmap-dialog');dialog.id='worldmap';
   dialog.setAttribute('aria-labelledby','worldmap-heading');dialog.setAttribute('aria-describedby','worldmap-intro');
-  const header=element('header','worldmap-header'),headingBlock=element('div');
-  const heading=element('h2',undefined,'Mapa da região');heading.id='worldmap-heading';heading.tabIndex=-1;
-  headingBlock.append(element('p','worldmap-eyebrow',o.episode.lugar),heading);
-  const button=(text:string,label?:string)=>{const b=element('button',undefined,text);b.type='button';if(label)b.setAttribute('aria-label',label);return b;};
-  const closeButton=button('Voltar ao jogo');closeButton.id='worldmap-close';
-  header.append(headingBlock,closeButton);
-  const intro=element('p','worldmap-intro',`Terreno atual: ${format.format(meta.size)} × ${format.format(meta.size)} m. Esta visão geral mostra a região já existente; novas regiões continuam em desenvolvimento.`);
-  intro.id='worldmap-intro';
-  const toolbar=element('div','worldmap-toolbar');toolbar.setAttribute('role','group');toolbar.setAttribute('aria-label','Controles do mapa');
-  const less=button('−','Diminuir zoom'),more=button('+','Aumentar zoom'),reset=button('Ver região'),locate=button('Minha posição');
-  less.id='worldmap-zoom-out';more.id='worldmap-zoom-in';reset.id='worldmap-reset';locate.id='worldmap-locate';
-  const zoomLabel=element('output','worldmap-zoom');zoomLabel.id='worldmap-zoom';zoomLabel.setAttribute('aria-live','polite');
-  toolbar.append(less,more,zoomLabel,reset,locate);
-  const layout=element('div','worldmap-layout'),stage=element('div','worldmap-stage'),canvas=element('canvas');
+  const header=element('header','worldmap-header'),block=element('div','map-title');
+  const h=element('h2',undefined,meta.center.nome);h.id='worldmap-heading';h.tabIndex=-1;
+  const title=element('div');title.append(element('p',undefined,'Mapa · Galileia'),h);
+  block.append(glyph('helm'),title);
+  const toolbar=element('nav','worldmap-toolbar');
+  toolbar.setAttribute('aria-label','Escala do mapa');
+  const reset=button('Região','reset','Ver região','map');
+  const village=button('Vila','village','Ver perto de mim','compass');
+  const plan=button('Planta','plan','Ampliar para ver as plantas das casas','plan');
+  toolbar.append(reset,village,plan);
+  plan.hidden=village.hidden=!homes.length;
+  const back=button('Voltar','close','Voltar ao jogo','x');
+  header.append(block,toolbar,back);
+
+  const layout=element('div','worldmap-layout'),column=element('div','map-column');
+  const stage=element('div','worldmap-stage'),canvas=element('canvas');
   canvas.id='worldmap-canvas';canvas.tabIndex=0;canvas.setAttribute('role','img');
-  canvas.setAttribute('aria-label',`Mapa de ${meta.center.nome}, com relevo, água, sua posição e as missões disponíveis.`);
+  canvas.setAttribute('aria-label','Mapa de '+meta.center.nome+' com relevo, água e sua posição.');
   canvas.setAttribute('aria-describedby','worldmap-instructions');
-  canvas.textContent='As missões e os lugares também estão listados ao lado do mapa.';
-  stage.append(canvas);
+  canvas.textContent='A lista ao lado reúne os lugares disponíveis e os controles do mapa.';
+  const zoomLabel=element('output','worldmap-zoom');zoomLabel.id='worldmap-zoom';zoomLabel.setAttribute('aria-label','Ampliação');
+  const tools=element('div','map-tools');tools.setAttribute('role','group');tools.setAttribute('aria-label','Mover e ampliar');
+  const more=button('+','zoom-in','Aumentar zoom'),less=button('−','zoom-out','Diminuir zoom');
+  const locate=button('','locate','Minha posição','compass');
+  const hover=element('div','map-tooltip');hover.hidden=true;hover.setAttribute('aria-hidden','true');
+  tools.append(more,less,locate);stage.append(canvas,zoomLabel,tools,hover);
+  const strip=element('div','map-pinbar');strip.setAttribute('aria-live','polite');
+  const status=element('div','map-message');
+  const highlight=button('','mark','Centralizar no destino','note');
+  const description=element('span'),primary=element('b'),secondary=element('small');
+  description.append(primary,secondary);highlight.append(description);
+  const clear=button('Remover','clear','Remover marca','x');
+  strip.append(status,highlight,clear);
+  column.append(stage,strip);
+
   const aside=element('aside','worldmap-sidebar');aside.setAttribute('aria-label','Lugares e missões no mapa');
-  const missionTitle=element('h3',undefined,o.episode.titulo),reference=element('p','worldmap-reference',o.episode.ref_pt),missionList=element('ol','worldmap-missions');
+  const sections=element('nav','map-sections');
+  sections.setAttribute('aria-label','Explorar o mapa');
+  const scroll=element('div','worldmap-scroll');
+  const journey=element('section','map-journey'),local=element('section','map-nearby');
+  const building=element('div','map-building');
+  let selectedHouse:Dwelling|undefined;
+  const guide=instructions(meta,o.episode);
+  const sectionButtons={
+    journey:button('Missões','journey'),
+    nearby:button('Arredores','nearby'),
+    guide:button('Guia','guide'),
+  };
+  const pages={journey,nearby:local,guide};
+  function show(key:Section){
+    for(const k of Object.keys(pages) as Section[]){
+      pages[k].hidden=key!==k;
+      sectionButtons[k].setAttribute('aria-pressed',String(key===k));
+    }
+    scroll.scrollTop=0;
+  }
+  for(const key of Object.keys(pages) as Section[]){
+    const b=sectionButtons[key];
+    b.onclick=()=>show(key);sections.append(b);scroll.append(pages[key]);
+  }
+  aside.append(sections,scroll);layout.append(column,aside);dialog.append(header,layout);document.body.append(dialog);
+
+  const story=element('ol','worldmap-missions');
   const entries=o.goals.map((goal,i)=>{
-    const item=element('li'),b=button(o.episode.missoes[i]?.objetivo??'Ponto da missão'),status=element('span','worldmap-mission-status');
-    b.dataset.mapMission=String(i);b.addEventListener('click',()=>focusAt(goal.at));
-    item.append(b,status);missionList.append(item);return {item,b,status,goal};
+    const title=o.episode.missoes[i]?.objetivo??'Ponto da missão';
+    const item=element('li'),b=button(title,'mission-'+i),status=element('span','worldmap-mission-status');
+    b.dataset.mapMission=String(i);b.onclick=()=>focus(goal.at,Math.max(4,Math.min(8,view.zoom)));
+    b.append(status);item.append(b);story.append(item);
+    return {b,status,item,goal};
   });
   const places=element('ul','worldmap-places');
-  for(const place of meta.places){
-    if(!o.terrain.inside(place.x,place.z))continue;
-    const li=element('li'),b=button(place.nome);b.addEventListener('click',()=>focusAt(place));li.append(b);places.append(li);
+  for(const p of meta.places){
+    if(!o.terrain.inside(p.x,p.z))continue;
+    const li=element('li'),b=button(p.nome,'place-'+p.id,undefined,'compass');
+    b.onclick=()=>focus(p,4);li.append(b);places.append(li);
   }
-  const legend=element('ul','worldmap-legend');legend.setAttribute('aria-label','Legenda');
-  for(const [kind,text] of [['player','Sua posição'],['route','Caminhos das missões'],['water','Água · sem travessia a nado'],['limit','Limite atual de movimentação']]){
-    const item=element('li'),swatch=element('span',`worldmap-swatch ${kind}`);swatch.setAttribute('aria-hidden','true');item.append(swatch,document.createTextNode(text));legend.append(item);
-  }
-  const boundary=element('p','worldmap-note','Dentro do limite, água profunda e construções também impedem a passagem. O horizonte distante é cenário, não uma nova região explorável.');
-  aside.append(missionTitle,reference,missionList,element('h3',undefined,'Lugares'),places,legend,boundary);layout.append(stage,aside);
-  const footer=element('footer','worldmap-footer'),instructions=element('p',undefined,'Arraste para explorar o mapa. Com o mapa em foco: setas movem, + e − ajustam o zoom, Home mostra a região. M ou Esc fecha.');
-  instructions.id='worldmap-instructions';
-  const sources=element('details','worldmap-sources');sources.append(element('summary',undefined,'Fontes e limites desta representação'));
-  sources.append(element('p',undefined,`Relevo: ${String(meta.sources.relief)}.`),element('p',undefined,`Lugares: ${String(meta.sources.places)}. Texto: ${String(meta.sources.text)}.`),element('p',undefined,'O relevo é moderno. As edificações e os trajetos das missões são uma recriação do jogo, não um levantamento arqueológico do século I.'));
-  footer.append(instructions,sources);dialog.append(header,intro,toolbar,layout,footer);document.body.append(dialog);
+  journey.append(element('h3',undefined,o.episode.titulo),element('p','worldmap-reference',o.episode.ref_pt),story,
+    element('h4',undefined,'Lugares da passagem'),places);
+
   const ctx=canvas.getContext('2d');
-  let view:MapView={width:1,height:1,size:meta.size,zoom:1,center:{x:0,z:0}},opener:HTMLElement|null=null,suspended=false,raf=0;
-  let drag:{id:number;x:number;y:number;center:Vec2}|null=null;
-  const waterMask=element('canvas');waterMask.width=waterMask.height=meta.n;
-  const waterCtx=waterMask.getContext('2d');
-  if(waterCtx){
-    const pixels=waterCtx.createImageData(meta.n,meta.n);
-    for(let i=0;i<o.terrain.h.length;i++)if(o.terrain.h[i]<0){const k=i*4;pixels.data[k]=37;pixels.data[k+1]=116;pixels.data[k+2]=183;pixels.data[k+3]=o.terrain.h[i]<-.55?102:56;}
-    waterCtx.putImageData(pixels,0,0);
+  let base:ReturnType<typeof relief>|undefined;
+  let view:MapView={width:1,height:1,size:meta.size,zoom:1,center:{x:0,z:0},village:homes.length>0};
+  let opener:HTMLElement|null=null,paused=false,raf=0,keyboard=false;
+  let targets:MapTarget[]=[],pin:MapPin|null=null,warningTimer:ReturnType<typeof setTimeout>|undefined;
+  const navigation=o.blocked?new WalkingGuide({homes,blocked:o.blocked,heightAt:o.heightAt,gateOpen:o.gateOpen,clearLine:o.clearLine}):null;
+  let routing=0;
+  function syncRoute(){
+    navigation?.sync(o.player().pos,dialog.open?pin:o.waypoint?.()??null,performance.now());
   }
-  function scheduleDraw(){if(!dialog.open||raf)return;raf=requestAnimationFrame(()=>{raf=0;draw();});}
-  function refreshView(next:MapView){view=constrainMap(next);scheduleDraw();}
-  function focusAt(pos:Vec2){
-    refreshView({...view,zoom:Math.max(view.zoom,4),center:{x:pos.x,z:pos.z}});
-    stage.scrollIntoView({block:'nearest',inline:'nearest'});
-    canvas.focus({preventScroll:true});
+  function routeFrame(){
+    routing=0;
+    if(!navigation)return;
+    syncRoute();
+    if(navigation.advance()&&dialog.open){
+      if(pin)secondary.textContent=routeText(pin);
+      schedule();
+    }
+    if(navigation.pending)routing=requestAnimationFrame(routeFrame);
+  }
+  function getPath():Vec2[]{
+    syncRoute();
+    if(!routing&&navigation?.pending)routing=requestAnimationFrame(routeFrame);
+    return navigation?.points??[];
+  }
+  const toPlayer=(p:Vec2)=>tally.format(distance(o.player().pos,p))+' m';
+  function routeText(p:MapPin){
+    if(navigation?.hint)return navigation.hint+' · '+toPlayer(p);
+    if(!navigation||navigation.pending||distance(o.player().pos,p)<1.7)return toPlayer(p)+' em linha reta';
+    const line=navigation.points;
+    if(!line.length)return 'Sem rota local · '+toPlayer(p)+' em linha reta';
+    const length=line.reduce((m,q,i)=>i?m+distance(line[i-1],q):m,0);
+    return tally.format(length)+' m '+(navigation.gate===null?'a pé':'até a porta');
+  }
+  const scaleFor=(span:number)=>{
+    if(!view.village)return 4;
+    const base=view.size/span;
+    // In landscape on small phones the canvas may be only 210 px high.
+    // Keep the Plan preset detailed enough to target furniture there too.
+    if(span!==PLAN_SPAN)return base;
+    const min=12.25/projectMap({...view,zoom:1}).pixelsPerMetre;
+    return Math.min(maxZoom(view),Math.max(base,min));
+  };
+  const defaultTab=()=>o.visiting?.()?'nearby':'journey';
+
+  function schedule(){
+    if(!dialog.open||raf)return;
+    raf=requestAnimationFrame(()=>{raf=0;draw();});
   }
   function draw(){
     if(!ctx||!dialog.open)return;
-    const width=stage.clientWidth,height=stage.clientHeight;if(width<1||height<1)return;
-    const dpr=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);
-    view=constrainMap({...view,width,height});const projection=projectMap(view),screen=projection.screen,ppm=projection.pixelsPerMetre;
-    ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle='#edf1f5';ctx.fillRect(0,0,width,height);
-    const nw=screen({x:-meta.size/2,z:-meta.size/2}),side=meta.size*ppm;
-    ctx.imageSmoothingEnabled=true;ctx.drawImage(o.image,nw.x,nw.y,side,side);
-    if(waterCtx)ctx.drawImage(waterMask,nw.x,nw.y,side,side);
-    ctx.save();ctx.beginPath();ctx.rect(nw.x,nw.y,side,side);ctx.clip();
-    // The mask marks the same edge margin used by the movement collision check.
-    const margin=o.movementMargin*ppm;ctx.fillStyle='rgba(231,236,242,.64)';
-    ctx.fillRect(nw.x,nw.y,side,margin);ctx.fillRect(nw.x,nw.y+side-margin,side,margin);
-    ctx.fillRect(nw.x,nw.y+margin,margin,side-margin*2);ctx.fillRect(nw.x+side-margin,nw.y+margin,margin,side-margin*2);
-    ctx.strokeStyle='#334976';ctx.lineWidth=1.5;ctx.setLineDash([7,5]);ctx.strokeRect(nw.x+margin,nw.y+margin,side-margin*2,side-margin*2);ctx.setLineDash([]);
-    ctx.strokeStyle='rgba(28,88,127,.65)';ctx.lineWidth=1.2;ctx.beginPath();
-    meta.shoreline.forEach(([x,z],i)=>{const p=screen({x,z});if(i)ctx.lineTo(p.x,p.y);else ctx.moveTo(p.x,p.y);});ctx.stroke();
-    if(view.zoom>=2){
-      ctx.fillStyle='rgba(61,62,62,.52)';ctx.strokeStyle='rgba(255,255,255,.75)';ctx.lineWidth=.7;
-      for(const b of o.buildings){
-        ctx.beginPath();[[-b.hx,-b.hz],[b.hx,-b.hz],[b.hx,b.hz],[-b.hx,b.hz]].forEach(([x,z],i)=>{const p=screen(buildingPoint(b,x,z));if(i)ctx.lineTo(p.x,p.y);else ctx.moveTo(p.x,p.y);});ctx.closePath();ctx.fill();ctx.stroke();
+    const width=stage.clientWidth,height=stage.clientHeight;
+    if(width<1||height<1)return;
+    const dpr=Math.min(devicePixelRatio||1,2);
+    const cols=Math.round(width*dpr),rows=Math.round(height*dpr);
+    if(canvas.width!==cols)canvas.width=cols;
+    if(canvas.height!==rows)canvas.height=rows;
+    view=constrainMap({...view,width,height});
+    const {screen,pixelsPerMetre:ppm}=projectMap(view);
+    updateBuilding(ppm>=9?floorAt(view.center,homes):undefined);
+    ctx.setTransform(cols/width,0,0,rows/height,0,0);
+    const bar=mapScaleBar(ppm,Math.min(110,width*.24));
+    base??=relief(o.terrain,o.image);
+    targets=drawMap(ctx,o,view,screen,ppm,base,bar,pin,keyboard,getPath());
+    const zoomText=zoomFormat.format(view.zoom)+'×';
+    if(zoomLabel.value!==zoomText)zoomLabel.value=zoomText;
+    less.disabled=view.zoom<=1;more.disabled=view.zoom>=maxZoom(view);
+    const active=view.zoom<=MAX_ZOOM?reset:view.zoom<scaleFor(48)?village:plan;
+    for(const b of [reset,village,plan])b.setAttribute('aria-pressed',String(active===b));
+    canvas.dataset.zoom=String(view.zoom);canvas.dataset.centerX=String(view.center.x);canvas.dataset.centerZ=String(view.center.z);
+  }
+  function update(next:MapView){
+    view=constrainMap(next);hover.hidden=true;schedule();
+  }
+  function focus(p:Vec2,zoom:number){
+    keyboard=false;
+    update({...view,zoom,center:{x:p.x,z:p.z}});
+    canvas.focus({preventScroll:true});
+  }
+  function display(warning?:string){
+    clearTimeout(warningTimer);
+    highlight.hidden=clear.hidden=!pin||!!warning;
+    status.hidden=!highlight.hidden;
+    status.classList.toggle('map-warning',!!warning);
+    if(warning){
+      status.textContent=warning;
+      warningTimer=setTimeout(()=>display(),3000);
+    }else if(pin){
+      primary.textContent=pin.label;
+      secondary.textContent=routeText(pin);
+    }else{
+      status.replaceChildren(glyph('note'),element('span',undefined,
+        matchMedia('(pointer:coarse)').matches?'Toque no mapa para marcar um destino.':'Clique no mapa para marcar um destino.'));
+    }
+  }
+  function mark(value:MapPin|null,center=false){
+    pin=value?{x:value.x,z:value.z,label:value.label}:null;
+    o.pin?.(pin);getPath();display();schedule();
+    if(value&&center)focus(value,scaleFor(STREET_SPAN));
+    if(!value&&document.activeElement===clear)canvas.focus({preventScroll:true});
+  }
+  function pick(p:ScreenPoint){
+    if(raf)draw();
+    const projection=projectMap(view),world=projection.world(p);
+    const chosen=mapTargetAt(p,targets);
+    if(pin&&((chosen&&distance(chosen.pin,pin)<.01)||(!chosen&&gap(projection.screen(pin),p)<9))){mark(null);return;}
+    if(chosen){
+      mark(chosen.pin);
+      const house=floorAt(chosen.pin,homes);
+      if(house&&projection.pixelsPerMetre>=9){
+        focus(house.plan,view.zoom);show('nearby');
+      }
+      return;
+    }
+    const item=selectGround(world,{
+      inside:(x,z)=>o.terrain.inside(x,z,o.movementMargin),
+      blocked:o.blocked??((x,z)=>o.terrain.heightAt(x,z)<-.55),
+      buildings:o.buildings,homes,stations,ppm:projection.pixelsPerMetre,
+    });
+    if('reason' in item){display(item.reason);return;}
+    mark(item.pin);
+    const home=floorAt(world,homes);
+    if(home&&item.pin.label.startsWith('Casa ')){
+      focus(home.plan,Math.max(view.zoom,scaleFor(PLAN_SPAN)));show('nearby');
+    }
+  }
+  clear.onclick=()=>mark(null);
+  highlight.onclick=()=>{if(pin)focus(pin,Math.max(scaleFor(STREET_SPAN),view.zoom));};
+
+  function updateBuilding(home:Dwelling|undefined){
+    if(selectedHouse===home)return;
+    selectedHouse=home;
+    building.replaceChildren();building.hidden=!home;
+    if(!home)return;
+    const entrance=doorPin(home),open=o.gateOpen?.(home.id);
+    building.append(element('h4',undefined,entrance.label+' · Planta'));
+    const add=(name:string,icon:string,value:MapPin)=>{
+      const b=button('','fixture-'+building.childElementCount,undefined,icon);
+      b.append(element('span',undefined,name),element('b',undefined,toPlayer(value)));
+      b.onclick=()=>{mark(value);focus(home.plan,view.zoom);};
+      building.append(b);
+    };
+    add(open===undefined?'Entrada':open?'Porta aberta':'Porta fechada','plan',entrance);
+    const symbols={grain:'grain',water:'jar',mill:'grain',lamp:'sun',mat:'steps',oven:'bread'};
+    for(const f of home.fixtures)add(FIXTURE_NAMES[f.kind],symbols[f.kind],fixturePin(home,f));
+  }
+  function sidebar(){
+    const p=o.player().pos,state=o.state(),free=!!o.visiting?.();
+    sectionButtons.journey.hidden=free;
+    for(const [i,{b,item,status,goal}] of entries.entries()){
+      const completed=i<state.completedAt.length;
+      const current=!free&&i===state.mission&&state.phase!=='done';
+      item.classList.toggle('current',current);item.classList.toggle('completed',completed);
+      if(current)b.setAttribute('aria-current','step');else b.removeAttribute('aria-current');
+      const text=completed?'Concluída':current?'Missão atual':free?'Campanha':'Próxima etapa';
+      status.textContent=text+' · '+toPlayer(goal.at)+' em linha reta';
+    }
+    selectedHouse=undefined;building.hidden=true;building.replaceChildren();local.replaceChildren(building);
+    const add=(anchor:MapPin,icon:string,note?:string)=>{
+      const b=button('','poi-'+local.childElementCount,undefined,icon);
+      const pair=element('span',undefined,anchor.label);if(note)pair.append(element('small',undefined,note));
+      b.append(pair,element('b',undefined,toPlayer(anchor)));b.onclick=()=>mark(anchor,true);
+      local.append(b);
+    };
+    const delivery=o.delivery?.();
+    if(delivery){
+      local.append(element('h4',undefined,'Jarro em trânsito'));add(stationPin(delivery,true),'jar',delivery.district);
+    }
+    const activities=nearestByKind((o.activities?.()??[]).map(a=>({...a,kind:a.label})),p);
+    if(activities.length){
+      local.append(element('h4',undefined,'Atividades'));
+      for(const a of activities)add(a,'steps');
+    }
+    const animals=nearestByKind((o.animals?.()??[]).filter(a=>a.kind!=='fish'),p);
+    if(animals.length){
+      local.append(element('h4',undefined,'Animais por perto'));
+      for(const a of animals)add(animalPin(a),'compass');
+    }
+    if(stations.length){
+      local.append(element('h4',undefined,'Serviços mais próximos'));
+      const symbols={well:'water',seat:'sun',potter:'jar',fish:'helm',bakery:'bread',grains:'grain',fruit:'fruit'};
+      for(const s of nearestByKind(stations,p))add(stationPin(s),symbols[s.kind],s.district);
+      local.append(element('h4',undefined,'Praças e feiras'));
+      for(const yard of yards){
+        const stall=stations.find(s=>s.district===yard.name&&s.kind==='well')??stations.find(s=>s.district===yard.name);
+        if(stall)add({...stall.approach,label:yard.name},'map');
       }
     }
-    const stroke=(points:Vec2[],color:string,lineWidth:number)=>{
-      if(points.length<2)return;ctx.beginPath();points.forEach((p,i)=>{const q=screen(p);if(i)ctx.lineTo(q.x,q.y);else ctx.moveTo(q.x,q.y);});ctx.strokeStyle=color;ctx.lineWidth=lineWidth;ctx.lineCap='round';ctx.lineJoin='round';ctx.stroke();
-    };
-    for(const s of o.routes){const route=[{x:s.ax,z:s.az},{x:s.bx,z:s.bz}];stroke(route,'rgba(255,255,255,.9)',5);stroke(route,'#6386bb',2);}
-    const player=o.player(),state=o.state(),goal=state.phase==='done'?undefined:o.goals[state.mission];
-    if(goal){const active=journeyRoute(o.routes,player.pos,goal.at);stroke(active,'#fff',7);stroke(active,'#244fc8',3.5);}
-    const label=(text:string,x:number,y:number)=>{
-      ctx.font='600 13px "Space Grotesk",sans-serif';const w=ctx.measureText(text).width;
-      const tx=clamp(x,8,Math.max(8,width-w-8)),ty=clamp(y,19,height-12);
-      ctx.fillStyle='rgba(255,255,255,.92)';ctx.fillRect(tx-4,ty-14,w+8,19);ctx.fillStyle='#183154';ctx.fillText(text,tx,ty);
-    };
-    for(const place of meta.places){
-      const p=screen(place);if(p.x<0||p.x>width||p.y<0||p.y>height)continue;
-      ctx.fillStyle='#253e66';ctx.fillRect(p.x-3,p.y-3,6,6);label(place.nome,p.x+10,p.y-12);
-    }
-    entries.forEach(({goal},i)=>{
-      const p=screen(goal.at);ctx.beginPath();ctx.arc(p.x,p.y,11,0,Math.PI*2);
-      ctx.fillStyle=i<state.completedAt.length?'#277659':i===state.mission&&state.phase!=='done'?'#244fc8':'#f7faff';ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.stroke();
-      ctx.fillStyle=i<=state.mission?'#fff':'#183154';ctx.font='700 12px "Space Grotesk",sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(String(i+1),p.x,p.y);ctx.textAlign='left';ctx.textBaseline='alphabetic';
-    });
-    const p=screen(player.pos);ctx.save();ctx.translate(p.x,p.y);ctx.rotate(player.heading);ctx.beginPath();ctx.moveTo(0,-13);ctx.lineTo(9,10);ctx.lineTo(0,5);ctx.lineTo(-9,10);ctx.closePath();ctx.fillStyle='#fff';ctx.strokeStyle='#122b50';ctx.lineWidth=2.5;ctx.fill();ctx.stroke();ctx.restore();
-    if(p.x>=0&&p.x<=width&&p.y>=0&&p.y<=height)label('Você',p.x+15,p.y+23);
-    ctx.restore();
-    const scale=mapScaleBar(ppm,Math.min(110,width*.24));ctx.fillStyle='rgba(255,255,255,.94)';ctx.fillRect(12,height-53,scale.pixels+20,41);
-    ctx.strokeStyle='#183154';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(22,height-27);ctx.lineTo(22,height-20);ctx.lineTo(22+scale.pixels,height-20);ctx.lineTo(22+scale.pixels,height-27);ctx.stroke();ctx.fillStyle='#183154';ctx.font='600 12px "Space Grotesk",sans-serif';ctx.fillText(`${format.format(scale.metres)} m`,22,height-33);
-    ctx.fillStyle='rgba(255,255,255,.94)';ctx.beginPath();ctx.arc(width-30,30,19,0,Math.PI*2);ctx.fill();ctx.fillStyle='#183154';ctx.textAlign='center';ctx.font='700 13px "Space Grotesk",sans-serif';ctx.fillText('N',width-30,27);ctx.beginPath();ctx.moveTo(width-30,31);ctx.lineTo(width-34,39);ctx.lineTo(width-26,39);ctx.fill();ctx.textAlign='left';
-    const zoomText=`${format.format(view.zoom*100)}%`;if(zoomLabel.value!==zoomText)zoomLabel.value=zoomText;
-    less.disabled=view.zoom<=1;more.disabled=view.zoom>=MAX_ZOOM;
-    canvas.dataset.zoom=String(view.zoom);canvas.dataset.centerX=String(view.center.x);canvas.dataset.centerZ=String(view.center.z);
-    entries.forEach(({item,b,status,goal},i)=>{
-      const completed=i<state.completedAt.length,current=i===state.mission&&state.phase!=='done';
-      item.classList.toggle('current',current);if(current)b.setAttribute('aria-current','step');else b.removeAttribute('aria-current');
-      status.textContent=`${completed?'Concluída':current?'Missão atual':'Próxima etapa'} · ${format.format(Math.hypot(goal.at.x-player.pos.x,goal.at.z-player.pos.z))} m em linha reta`;
-    });
+    local.append(element('p','map-hint','Toque em um lugar para marcar no mapa. As distâncias são em linha reta. Os animais podem se mover ao retomar a partida.'));
   }
-  const anotherOverlay=()=>Array.from(document.querySelectorAll<HTMLElement>('dialog[open], [role="dialog"]:not([hidden]), [role="menu"]:not([hidden])')).some(el=>el!==dialog&&el.getClientRects().length>0);
-  function open(){
+
+  const pointers=new Map<number,ScreenPoint>();
+  let tapped:ScreenPoint|null=null;
+  function stopGesture(){
+    pointers.clear();tapped=null;canvas.classList.remove('dragging');hover.hidden=true;
+  }
+  const anotherOverlay=()=>Array.from(document.querySelectorAll<HTMLElement>('dialog[open], [role="dialog"]:not([hidden]), [role="menu"]:not([hidden])'))
+    .some(el=>el!==dialog&&el.getClientRects().length>0);
+  function open(local=false,at?:Vec2){
     if(dialog.open||!ctx||!o.canOpen()||anotherOverlay())return;
     opener=document.activeElement instanceof HTMLElement?document.activeElement:o.button;
-    document.exitPointerLock?.();dialog.showModal();suspended=true;o.onOpenChange(true);
-    heading.focus();scheduleDraw();
+    document.exitPointerLock?.();dialog.showModal();paused=true;o.onOpenChange(true);
+    pin=o.waypoint?.()??null;keyboard=false;
+    sidebar();display();
+    show(local||view.zoom>MAX_ZOOM?'nearby':defaultTab());
+    if(local){
+      const p=at??o.player().pos;
+      view={...view,zoom:scaleFor(STREET_SPAN),center:{x:p.x,z:p.z}};
+    }
+    h.focus({preventScroll:true});draw();
   }
   function resume(){
-    if(!suspended)return;suspended=false;drag=null;o.onOpenChange(false);
+    if(!paused||dialog.open)return;
+    paused=false;stopGesture();clearTimeout(warningTimer);o.onOpenChange(false);
     if(opener?.isConnected)opener.focus({preventScroll:true});
   }
   const close=()=>{dialog.close();resume();};
-  closeButton.addEventListener('click',close);dialog.addEventListener('cancel',event=>{event.preventDefault();close();});dialog.addEventListener('close',resume);
-  o.button.addEventListener('click',open);o.button.setAttribute('aria-haspopup','dialog');o.button.setAttribute('aria-controls',dialog.id);
-  const zoom=(factor:number,anchor?:{x:number;y:number})=>refreshView(zoomMap(view,view.zoom*factor,anchor));
-  less.addEventListener('click',()=>zoom(1/1.5));more.addEventListener('click',()=>zoom(1.5));
-  reset.addEventListener('click',()=>refreshView({...view,zoom:1,center:{x:0,z:0}}));locate.addEventListener('click',()=>focusAt(o.player().pos));
-  canvas.addEventListener('wheel',event=>{event.preventDefault();const r=canvas.getBoundingClientRect();zoom(event.deltaY<0?1.2:1/1.2,{x:event.clientX-r.left,y:event.clientY-r.top});},{passive:false});
-  canvas.addEventListener('pointerdown',event=>{
-    if(event.button!==0||drag)return;canvas.focus({preventScroll:true});drag={id:event.pointerId,x:event.clientX,y:event.clientY,center:{...view.center}};canvas.setPointerCapture(event.pointerId);canvas.classList.add('dragging');
+  back.onclick=close;
+  dialog.addEventListener('cancel',e=>{e.preventDefault();close();});
+  dialog.addEventListener('close',resume);
+  o.button.addEventListener('click',()=>open());o.button.setAttribute('aria-haspopup','dialog');o.button.setAttribute('aria-controls',dialog.id);
+
+  function zoom(factor:number,at?:ScreenPoint){update(zoomMap(view,view.zoom*factor,at));}
+  function region(){focus({x:0,z:0},1);show(defaultTab());}
+  reset.onclick=region;more.onclick=()=>zoom(1.5);less.onclick=()=>zoom(1/1.5);
+  village.onclick=()=>{focus(o.player().pos,scaleFor(STREET_SPAN));show('nearby');};
+  plan.onclick=()=>{
+    focus(pin??(view.zoom>MAX_ZOOM?view.center:o.player().pos),scaleFor(PLAN_SPAN));show('nearby');
+  };
+  locate.onclick=()=>focus(o.player().pos,Math.max(4,view.zoom));
+  const point=(e:MouseEvent)=>{
+    const r=canvas.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top};
+  };
+  canvas.addEventListener('wheel',e=>{
+    e.preventDefault();keyboard=false;zoom(e.deltaY<0?1.2:1/1.2,point(e));
+  },{passive:false});
+  canvas.addEventListener('pointerdown',e=>{
+    if(e.button!==0||pointers.size>=2)return;
+    canvas.focus({preventScroll:true});keyboard=false;hover.hidden=true;
+    const start=point(e);
+    tapped=pointers.size?null:start;
+    pointers.set(e.pointerId,start);canvas.setPointerCapture(e.pointerId);canvas.classList.add('dragging');schedule();
   });
-  canvas.addEventListener('pointermove',event=>{if(!drag||event.pointerId!==drag.id)return;const ppm=projectMap(view).pixelsPerMetre;refreshView({...view,center:{x:drag.center.x-(event.clientX-drag.x)/ppm,z:drag.center.z-(event.clientY-drag.y)/ppm}});});
-  const endDrag=()=>{drag=null;canvas.classList.remove('dragging');};canvas.addEventListener('pointerup',endDrag);canvas.addEventListener('pointercancel',endDrag);canvas.addEventListener('lostpointercapture',endDrag);
-  canvas.addEventListener('keydown',event=>{
-    const metres=64/projectMap(view).pixelsPerMetre,directions:Record<string,Vec2>={ArrowLeft:{x:-metres,z:0},ArrowRight:{x:metres,z:0},ArrowUp:{x:0,z:-metres},ArrowDown:{x:0,z:metres}};
-    const d=directions[event.key];
-    if(d){event.preventDefault();refreshView({...view,center:{x:view.center.x+d.x,z:view.center.z+d.z}});}
-    else if(event.key==='+'||event.key==='='){event.preventDefault();zoom(1.5);}
-    else if(event.key==='-'){event.preventDefault();zoom(1/1.5);}
-    else if(event.key==='Home'){event.preventDefault();refreshView({...view,zoom:1,center:{x:0,z:0}});}
+  canvas.addEventListener('pointermove',e=>{
+    const position=point(e),last=pointers.get(e.pointerId);
+    if(!last){
+      if(e.pointerType!=='mouse'||pointers.size)return;
+      const target=mapTargetAt(position,targets);
+      hover.hidden=!target;
+      if(target){
+        hover.textContent=target.pin.label;
+        hover.style.left=clamp(position.x+14,4,view.width-hover.offsetWidth-4)+'px';
+        hover.style.top=clamp(position.y-24,4,view.height-hover.offsetHeight-4)+'px';
+      }
+      return;
+    }
+    if(tapped&&gap(position,tapped)<=6)return;
+    tapped=null;
+    pointers.set(e.pointerId,position);
+    const second=[...pointers].find(([id])=>id!==e.pointerId)?.[1];
+    const from=second?centre(last,second):last,to=second?centre(position,second):position;
+    if(second&&gap(last,second)>1&&gap(position,second)>1){
+      view=zoomMap(view,view.zoom*gap(position,second)/gap(last,second),from);
+    }
+    const ppm=projectMap(view).pixelsPerMetre;
+    update({...view,center:{x:view.center.x+(from.x-to.x)/ppm,z:view.center.z+(from.y-to.y)/ppm}});
   });
-  addEventListener('keydown',event=>{
-    if(event.code!=='KeyM'||event.repeat||event.ctrlKey||event.metaKey||event.altKey||event.target instanceof Element&&event.target.closest('input,textarea,select,[contenteditable]'))return;
-    if(dialog.open){event.preventDefault();close();}else if(o.canOpen()&&!anotherOverlay()){event.preventDefault();open();}
+  function finish(e:PointerEvent){
+    if(!pointers.delete(e.pointerId))return;
+    if(e.type==='pointerup'&&tapped&&gap(point(e),tapped)<=6)pick(point(e));
+    tapped=null;
+    if(!pointers.size)stopGesture();
+  }
+  canvas.addEventListener('pointerup',finish);
+  canvas.addEventListener('pointercancel',finish);
+  canvas.addEventListener('lostpointercapture',finish);
+  canvas.addEventListener('pointerleave',()=>{hover.hidden=true;});
+  canvas.addEventListener('keydown',e=>{
+    if(e.ctrlKey||e.metaKey||e.altKey)return;
+    const metres=(e.shiftKey?8:64)/projectMap(view).pixelsPerMetre;
+    const directions:Record<string,Vec2>={ArrowLeft:{x:-metres,z:0},ArrowRight:{x:metres,z:0},ArrowUp:{x:0,z:-metres},ArrowDown:{x:0,z:metres}};
+    const d=directions[e.key];
+    if(d){e.preventDefault();keyboard=true;update({...view,center:{x:view.center.x+d.x,z:view.center.z+d.z}});}
+    else if(e.key==='+'||e.key==='='){e.preventDefault();zoom(1.5);}
+    else if(e.key==='-'){e.preventDefault();zoom(1/1.5);}
+    else if(e.key==='Home'){e.preventDefault();region();}
+    else if(e.key==='Enter'&&!e.repeat){e.preventDefault();pick({x:view.width/2,y:view.height/2});}
   });
-  new ResizeObserver(scheduleDraw).observe(stage);
-  return {isOpen:()=>dialog.open};
+  addEventListener('keydown',e=>{
+    if(e.repeat||e.ctrlKey||e.metaKey||e.altKey||e.target instanceof Element&&e.target.closest('input,textarea,select,[contenteditable]'))return;
+    if(dialog.open&&e.key==='Delete'){e.preventDefault();mark(null);}
+    if(e.code!=='KeyM')return;
+    if(dialog.open){e.preventDefault();close();}
+    else if(o.canOpen()&&!anotherOverlay()){e.preventDefault();open();}
+  });
+  new ResizeObserver(schedule).observe(stage);
+  const pan=(x:number,y:number)=>{
+    if(!dialog.open)return;
+    const scale=projectMap(view).pixelsPerMetre;
+    keyboard=true;canvas.focus({preventScroll:true});
+    update({...view,center:{x:view.center.x+x/scale,z:view.center.z+y/scale}});
+  };
+  const selectCentre=()=>{if(dialog.open)pick({x:view.width/2,y:view.height/2});};
+  return {isOpen:()=>dialog.open,getPath,getHint:()=>{getPath();return navigation?.hint??null;},
+    openLocal:(center?:Vec2)=>open(true,center),pan,selectCentre};
 }

@@ -1,10 +1,14 @@
-// Artistic wildlife distribution, not historical population estimates. No assets or runtime activation.
+// Artistic wildlife distribution. A supplied catalogue filters this field to approved models.
 // World-sector identities survive eviction; ambient motion resets only after a sector leaves the bounded cache.
 import {buildingPoint,distanceToSegment,insideObstacle,rng,type Building,type Segment} from './world-layout.ts';
 import type {FaunaAgent,FaunaBodyBounds,FaunaKind,FaunaTerrain,FaunaBlocker} from './fauna-simulation.ts';
 
 export interface FaunaSector {x:number;z:number}
-export interface FaunaCourtyard {id:string;x:number;z:number;radius:number}
+export interface FaunaCourtyard {
+  id:string;x:number;z:number;radius:number;
+  /** Optional candidate for the first group on a visible public apron. */
+  preferred?:'chicken'|'donkey';facing?:number;
+}
 export interface FaunaPopulationOptions {
   terrain:FaunaTerrain&{readonly size:number};
   routes:readonly Segment[];
@@ -13,9 +17,11 @@ export interface FaunaPopulationOptions {
   courtyards?:readonly FaunaCourtyard[];
   /** Static terrestrial props/walls; do not include moving NPCs or fauna. */
   blocked:FaunaBlocker;
+  /** Live pedestrian footprint check for newly admitted land animals. */
+  occupied?:(x:number,z:number,radius:number)=>boolean;
   waterBlocked?:FaunaBlocker;
   bodies?:Partial<Record<FaunaKind,FaunaBodyBounds>>;
-  /** Future integration must restrict this list to visually approved, loaded animal assets. */
+  /** The runtime supplies the successfully loaded and approved species. */
   species?:readonly FaunaKind[];
   seed?:number;sectorSize?:number;loadRadius?:number;playableMargin?:number;
   maxAgents?:number;maxLoadedSectors?:number;maxCachedSectors?:number;loadsPerUpdate?:number;
@@ -76,7 +82,7 @@ function prepare(options:FaunaPopulationOptions){
     index(houseCells,b,b.x-reach,b.z-reach,b.x+reach,b.z+reach);
   }
   for(const y of options.courtyards??[]){
-    if(![y.x,y.z,y.radius].every(Number.isFinite)||y.radius<=0||y.radius>40)throw Error('Invalid fauna courtyard');
+    if(![y.x,y.z,y.radius,y.facing??0].every(Number.isFinite)||y.radius<=0||y.radius>40)throw Error('Invalid fauna courtyard');
     index(yardCells,y,y.x-y.radius,y.z-y.radius,y.x+y.radius,y.z+y.radius);
   }
   for(const r of options.routes)index(routeCells,r,Math.min(r.ax,r.bx)-25,Math.min(r.az,r.bz)-25,Math.max(r.ax,r.bx)+25,Math.max(r.az,r.bz)+25);
@@ -100,7 +106,7 @@ function prepare(options:FaunaPopulationOptions){
       // Avoid steep terrain beyond the tiny footprint too; no grazing on abrupt escarpments.
       if(Math.hypot(t.heightAt(x+2,z)-t.heightAt(x-2,z),t.heightAt(x,z+2)-t.heightAt(x,z-2))/4>.45)return false;
       if(routes.some(s=>distanceToSegment(x,z,s)<s.r+r+.5)||houseBlocked(x,z,r))return false;
-      return !points.some(p=>options.blocked(p.x,p.z));
+      return !options.blocked.disc?.(x,z,r)&&!points.some(p=>options.blocked(p.x,p.z));
     };
     const create=(kind:FaunaKind,slot:number,x:number,z:number,homeX:number,homeZ:number)=>{
       const id=`fauna:${seed}:${sectorId}:${kind}:${slot}`,random=rng(hash(id)),body=bodies[kind];
@@ -116,15 +122,27 @@ function prepare(options:FaunaPopulationOptions){
       const random=rng(hash(`${seed}:${sectorId}:${kind}:homes`));
       const domestic=kind==='chicken'||kind==='donkey',fish=kind==='fish';
       // Household activity is denser around known yards/frontages; inland groups remain sparse.
-      const anchors=[...yards.map(y=>({x:y.x,z:y.z,r:Math.min(y.radius,5)})),...houses.map(b=>({...buildingPoint(b,0,b.d/2+4),r:3.5}))]
+      const anchors=[...yards.filter(y=>!y.preferred).map(y=>({x:y.x,z:y.z,r:Math.min(y.radius,5)})),...houses.map(b=>({...buildingPoint(b,0,b.d/2+4),r:3.5}))]
         .filter(p=>inSector(p.x,p.z,2)).sort((a,b)=>a.x-b.x||a.z-b.z);
-      if(domestic&&!anchors.length)continue;
+      const preferred=yards.filter(y=>y.preferred===kind&&inSector(y.x,y.z,1));
+      if(domestic&&!anchors.length&&!preferred.length)continue;
       if(!domestic&&!fish&&random()>.58)continue;
-      const groups=fish?2:domestic?Math.min(kind==='chicken'?4:2,anchors.length):1;
+      const groups=fish?2:domestic?Math.min(kind==='chicken'?4:2,anchors.length+preferred.length):1;
       for(let group=0;group<groups;group++){
         const count=fish?6:kind==='chicken'?3:kind==='donkey'?1:3;
         let home:{x:number;z:number}|null=null;
         for(let attempt=0;attempt<48&&!home;attempt++){
+          const yard=preferred[group];
+          if(yard&&attempt<24){
+            // Prefer the planned anchor. Search nearby if another fixture has
+            // taken that spot, keeping all body, slope and route constraints.
+            const radius=yard.radius*Math.sqrt(attempt/23),yaw=attempt*2.39996323;
+            const x=yard.x+Math.sin(yaw)*radius,z=yard.z+Math.cos(yaw)*radius;
+            const body=bodies[kind],r=body.radius*1.15;
+            if(valid(kind,x,z,r,body.halfHeight*1.15)&&agents.every(a=>Math.hypot(a.x-x,a.z-z)>r+a.radius+.18))home={x,z};
+            continue;
+          }
+          if(domestic&&!anchors.length)break;
           const anchor=domestic?anchors[Math.floor(random()*anchors.length)]:null;
           const x=anchor?anchor.x+(random()-.5)*anchor.r*2:x0+6+random()*(size-12);
           const z=anchor?anchor.z+(random()-.5)*anchor.r*2:z0+6+random()*(size-12);
@@ -136,7 +154,11 @@ function prepare(options:FaunaPopulationOptions){
           const theta=random()*TAU,spread=member===0?0:Math.sqrt(random())*(fish?3:domestic?2.5:4);
           const x=home.x+Math.sin(theta)*spread,z=home.z+Math.cos(theta)*spread;
           // Ground individuals wander around their own starting point; a school shares one home.
-          if(create(kind,group*count+member,x,z,fish?home.x:x,fish?home.z:z))break;
+          if(create(kind,group*count+member,x,z,fish?home.x:x,fish?home.z:z)){
+            const facing=preferred[group]?.facing;
+            if(facing!==undefined)agents[agents.length-1].heading=facing+(member-1)*.32;
+            break;
+          }
         }
       }
     }
@@ -194,14 +216,22 @@ export function createFaunaPopulation(options:FaunaPopulationOptions):FaunaPopul
     const candidates=desired.flatMap(s=>cache.get(key(s))??[])
       .filter(a=>square(a.x-center.x,a.z-center.z)<=loadRadius*loadRadius)
       .sort((a,b)=>square(a.x-center.x,a.z-center.z)-square(b.x-center.x,b.z-center.z)||(a.id<b.id?-1:a.id>b.id?1:0));
-    const next:FaunaAgent[]=[];
-    for(const a of candidates){
+    // A guided animal may have left its birth sector. Keep the same object
+    // in a normal slot while still nearby, including after release. If its
+    // original sector has been regenerated, never admit a second copy.
+    const reserved=agents.filter(a=>a.care?.accompanied&&square(a.x-player.x,a.z-player.z)<=loadRadius*loadRadius)
+      .sort((a,b)=>Number(b.care?.leading)-Number(a.care?.leading));
+    const next:FaunaAgent[]=[],previous=new Set(agents.map(a=>a.id));
+    for(const a of [...reserved,...candidates]){
       if(next.length>=maxAgents)break;
+      // Check the live street on entry and re-entry, leaving the canonical
+      // sector intact. A pet already in play stays with its handler.
+      if(a.kind!=='fish'&&!previous.has(a.id)&&options.occupied?.(a.x,a.z,a.radius))continue;
       // Moving cached animals may cross sector edges. Re-admit only if their body space is free.
-      if(next.some(b=>(a.kind==='fish')===(b.kind==='fish')&&Math.hypot(a.x-b.x,a.z-b.z)<a.radius+b.radius+.03))continue;
+      if(next.some(b=>a.id===b.id||((a.kind==='fish')===(b.kind==='fish')&&Math.hypot(a.x-b.x,a.z-b.z)<a.radius+b.radius+.03)))continue;
       next.push(a);
     }
-    const previous=new Set(agents.map(a=>a.id)),nextIds=new Set(next.map(a=>a.id));
+    const nextIds=new Set(next.map(a=>a.id));
     const added=next.filter(a=>!previous.has(a.id)),removed=agents.filter(a=>!nextIds.has(a.id)).map(a=>a.id);
     agents=next;return result(added,removed);
   }

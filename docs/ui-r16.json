@@ -1,0 +1,121 @@
+{
+  "schema": 1,
+  "notice": "Artwork is identified separately from the source code license. The source files of font software and their license texts are preserved unmodified.",
+  "fonts": [
+    {
+      "family": "Inter",
+      "version": "4.001",
+      "style": "Variable Latin, regular 100–900",
+      "author": "The Inter Project Authors",
+      "url": "https://fonts.gstatic.com/s/inter/v18/UcC73FwrK3iLTeHuS_nVMrMxCp50SjIa1ZL7.woff2",
+      "copyright": [
+        "Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)",
+        "Copyright 2020 The Inter Project Authors (https://github.com/rsms/inter)"
+      ],
+      "license": "OFL-1.1",
+      "licenseUrl": "https://raw.githubusercontent.com/google/fonts/main/ofl/inter/OFL.txt",
+      "licenseFile": {
+        "file": "public/fonts/Inter-OFL.txt",
+        "bytes": 4377,
+        "sha256": "5b9321a4298cfeb6b34354164a1c3afc3db114569984c502b9b35d988fd58c57"
+      },
+      "file": "public/fonts/Inter-latin.woff2",
+      "bytes": 48444,
+      "sha256": "f052ee44c3728dfd23aba8a4567150bc314d23903026fbb6ad089422c2df56af"
+    },
+    {
+      "family": "Marcellus",
+      "version": "1.000",
+      "style": "Regular 400",
+      "author": "Brian J. Bonislawsky DBA Astigmatic (AOETI)",
+      "url": "https://raw.githubusercontent.com/google/fonts/main/ofl/marcellus/Marcellus-Regular.ttf",
+      "reservedName": "Marcellus",
+      "license": "OFL-1.1",
+      "licenseUrl": "https://raw.githubusercontent.com/google/fonts/main/ofl/marcellus/OFL.txt",
+      "licenseFile": {
+        "file": "public/fonts/Marcellus-OFL.txt",
+        "bytes": 4430,
+        "sha256": "715ba72697e14daa9b29a333545f69bde7c497b9f77d0a2a4c4a5a752d961801"
+      },
+      "file": "public/fonts/Marcellus-Regular.ttf",
+      "bytes": 46004,
+      "sha256": "1cf0cd10b17d35e852729962cc1ffaffed94514895972458345e2df34abb2f81"
+    }
+  ],
+  "cover": {
+    "source": "OpenAI image generation for Grand Testament Adventure",
+    "termsUrl": "https://openai.com/policies/terms-of-use/",
+    "sourceSha256": "e95fa35dcb5c8539fa8d83442bac0bf86cfd98bf07a28b706a0ab39d5e103430",
+    "sourceFormat": "PNG",
+    "sourceBytes": 2494724,
+    "description": "Concept art for the opening screen. Not an in-game frame or a benchmark.",
+    "file": "public/images/aurora.webp",
+    "bytes": 395350,
+    "sha256": "c9572375aba97c7b6da448a8f5d795773735a26c249233886b9d909984366ed3",
+    "width": 1672,
+    "height": 941
+  },
+  "mark": {
+    "source": "Grand Testament Adventure",
+    "description": "Original inline vector drawing of a Galilean boat, also used as the Windows icon.",
+    "file": "public/images/lago.svg",
+    "bytes": 344,
+    "sha256": "ed761f1afec0e71c1777466be5d4b6a3a28c4a68919ff207ec37c1e92e50c606"
+  },
+  "inventory": {
+    "source": "Grand Testament Adventure",
+    "generator": "tools/atelier/still_life.py",
+    "render": "Blender Cycles, AgX, transparent PNG. Converted to WebP for the interface.",
+    "seed": 186,
+    "assets": [
+      {
+        "file": "public/inventory/bread.webp",
+        "bytes": 37232,
+        "sha256": "25801701eeb6cabedca7f899075058cd2c40d630a75848fcfe376dc6b52972bb",
+        "width": 512,
+        "height": 512,
+        "sourceSha256": "0a11d42f3ae06c554af99fa65be61bc13edae375d63abfa63275534459dd4c65"
+      },
+      {
+        "file": "public/inventory/coin.webp",
+        "bytes": 53844,
+        "sha256": "5b396edc8f9e1b8d5cfef3b4a01741ca3c1b204c61cdc88f45c2a19ccb613caa",
+        "width": 512,
+        "height": 512,
+        "sourceSha256": "aa9135592aab99f5e22b27f8d314c47b4ba1ee6b80008932bb86f5e609ce2de8"
+      },
+      {
+        "file": "public/inventory/figs.webp",
+        "bytes": 42062,
+        "sha256": "b050d0844e7c75a66edbdc1cb33a0b0cf587d22d5002f35dd18e767c96acc6e9",
+        "width": 512,
+        "height": 512,
+        "sourceSha256": "96d8a31acdeefc9573971f262d1eaefd111e25c010fdb622ce6eae8093b1777c"
+      },
+      {
+        "file": "public/inventory/flour.webp",
+        "bytes": 32160,
+        "sha256": "65f23196474aee61dca95a01b795eb6f23a6f7272b945327ef00fe444567cbc3",
+        "width": 512,
+        "height": 512,
+        "sourceSha256": "b83c53daa5a02c465148338afa3b29fe235eef26c252eb05fcc8aec17ea95bcf"
+      },
+      {
+        "file": "public/inventory/water.webp",
+        "bytes": 40866,
+        "sha256": "02cdaa55de5f7a497475a9583192e3d657f11002273c207f4f2e42ac4a8bd313",
+        "width": 512,
+        "height": 512,
+        "sourceSha256": "ff5c4e2e3484cd2bca452de4abc4a82fe106cea931bf2bc772ed1a2bdd75f5f4"
+      },
+      {
+        "file": "public/inventory/wheat.webp",
+        "bytes": 47258,
+        "sha256": "1e9dfd0edc0350f3d8ace7cd6f78c47ca6f491aed2a8509fef217d2b11ce6484",
+        "width": 512,
+        "height": 512,
+        "sourceSha256": "be2118844f50c94517e938922719c0440d7fcfb5570dc021604d7b69aab3884d"
+      }
+    ]
+  }
+}

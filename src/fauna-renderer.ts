@@ -1,10 +1,11 @@
-// Optional original fauna only. No catalogue, placeholder, main-loop activation or approval is supplied here.
+// Optional original fauna only. No placeholder may receive a care action.
 import * as THREE from 'three/webgpu';
 import {GLTFLoader,type GLTF} from 'three/addons/loaders/GLTFLoader.js';
 import {clone as cloneSkeleton} from 'three/addons/utils/SkeletonUtils.js';
 import {LimitedTextureLoader} from './limited-textures.ts';
 import {abortable,readAssetBody} from './asset-loading.ts';
 import type {FaunaAgent,FaunaKind} from './fauna-simulation.ts';
+import {careRig,presentFood} from './fauna-gestures.ts';
 
 export interface FaunaAssetSpec {
   kind:FaunaKind;status:'approved'|'pending';url:string;expectedBytes:number;sha256?:string;
@@ -27,7 +28,8 @@ export interface FaunaSceneOptions {
 }
 type Asset={spec:FaunaAssetSpec;gltf:GLTF;locomotion:THREE.AnimationClip;idle:THREE.AnimationClip};
 type Actor={agent:FaunaAgent;root:THREE.Group;scene:THREE.Object3D;mixer:THREE.AnimationMixer;
-  move:THREE.AnimationAction;idle:THREE.AnimationAction;weight:number;rate:number;animated:boolean};
+  move:THREE.AnimationAction;idle:THREE.AnimationAction;weight:number;rate:number;animated:boolean;
+  gesture:ReturnType<typeof careRig>;food?:ReturnType<typeof presentFood>};
 const knownKinds:readonly FaunaKind[]=['chicken','donkey','goat','sheep','fish'];
 const bounded=(value:number,min:number,max:number,name:string)=>{
   if(!Number.isFinite(value)||value<min||value>max)throw Error(`Invalid fauna ${name}`);return value;
@@ -169,7 +171,8 @@ export class FaunaScene {
       const mixer=new THREE.AnimationMixer(scene),move=mixer.clipAction(asset.locomotion).play(),idle=mixer.clipAction(asset.idle).play();
       move.setEffectiveWeight(0);idle.setEffectiveWeight(1);mixer.update(0);
       root.position.set(agent.x,agent.y,agent.z);root.rotation.y=-agent.heading;root.scale.setScalar(agent.scale);root.visible=false;
-      this.root.add(root);this.actors.set(id,{agent,root,scene,mixer,move,idle,weight:0,rate:0,animated:false});
+      const gesture=careRig(root,scene,agent);
+      this.root.add(root);this.actors.set(id,{agent,root,scene,mixer,move,idle,weight:0,rate:0,animated:false,gesture});
     }
   }
   update(dt:number,player:{x:number;z:number},options:{paused?:boolean}={}):void {
@@ -179,21 +182,33 @@ export class FaunaScene {
       const a=actor.agent;if(!validAgent(a)){actor.root.visible=false;actor.animated=false;continue;}
       const distance=Math.hypot(a.x-player.x,a.z-player.z);
       actor.root.visible=distance<=this.visibleRadius;actor.animated=distance<=this.animateRadius;
-      actor.root.position.set(a.x,a.y,a.z);actor.root.rotation.y=-a.heading;actor.root.scale.setScalar(a.scale);
-      if(!actor.animated)continue;
+      actor.root.position.set(a.x,a.y,a.z);
+      actor.root.rotation.set(a.incline?.pitch??0,-a.heading,a.incline?.roll??0,'YXZ');
+      actor.root.scale.setScalar(a.scale);
+      if(!actor.animated){
+        actor.gesture?.restore();
+        if(actor.food){actor.food.dispose();actor.food=undefined;}
+        continue;
+      }
       actor.weight=THREE.MathUtils.damp(actor.weight,a.moving&&a.speed>.02?1:0,12,dt);
       actor.rate=THREE.MathUtils.clamp(a.speed/(this.assets.get(a.kind)!.spec.locomotion.speedMetersPerSecond*a.scale),0,3);
       actor.move.setEffectiveTimeScale(actor.rate);actor.move.setEffectiveWeight(actor.weight);actor.idle.setEffectiveWeight(1-actor.weight);
-      actor.mixer.update(dt);
+      actor.gesture?.restore();actor.mixer.update(dt);
+      if(distance<18&&actor.gesture){
+        actor.gesture.apply(a,player,dt);
+        if(a.care?.offeredFrom)actor.food??=presentFood(actor.root,a);
+      }
+      actor.food?.update(a);
     }
   }
   /** Scene-visible by distance, with approved loaded meshes; this is not an occlusion/readback claim. */
   visibleApprovedAgents():FaunaAgent[]{return this.root.visible?[...this.actors.values()].filter(a=>a.root.visible).map(a=>a.agent):[];}
   diagnostics(){return{textureLimit:this.textureLimit,receivedBytes:this.receivedBytes,loadedKinds:[...this.assets.keys()],failedKinds:[...this.failed.keys()],
     errors:Object.fromEntries(this.failed),pending:this.pending.size,instances:this.actors.size,
-    actors:[...this.actors].map(([id,a])=>({id,visible:a.root.visible,animated:a.animated,weight:a.weight,rate:a.rate,clipTime:a.move.time}))};}
+    actors:[...this.actors].map(([id,a])=>({id,visible:a.root.visible,animated:a.animated,weight:a.weight,rate:a.rate,clipTime:a.move.time,
+      gesture:a.agent.care?.response??'quiet',bend:a.gesture?.bend()??0}))};}
   private retire(actor:Actor){
-    actor.mixer.stopAllAction();actor.mixer.uncacheRoot(actor.scene);actor.root.removeFromParent();
+    actor.food?.dispose();actor.mixer.stopAllAction();actor.mixer.uncacheRoot(actor.scene);actor.root.removeFromParent();
     const skeletons=new Set<THREE.Skeleton>();actor.scene.traverse(o=>{if((o as THREE.SkinnedMesh).isSkinnedMesh)skeletons.add((o as THREE.SkinnedMesh).skeleton);});
     for(const skeleton of skeletons)skeleton.dispose();
     // Clone geometry/material/texture belong to the species cache, not to this actor.

@@ -1,5 +1,6 @@
 // Built-game regression: no Pix transfer, real clipboard write or public GitHub post.
 // Run after build/preview; the browser is deliberately sequential with other GPU checks.
+import {openCommunity} from "./check_ui_helpers.mjs";
 import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -102,8 +103,7 @@ try {
     assert.equal(metricRequests.length,0,'the closed dialog must not poll telemetry');
     await page.click('#go');await page.waitForTimeout(600);
     const snapshot=()=>page.evaluate(()=>({time:window.__gta.state.time,pos:{...window.__gta.player.pos},phase:window.__gta.state.phase}));
-    assert.equal((await page.locator('#hud [data-feedback-open]').textContent()).trim(),'Colabore');
-    await page.click('#hud [data-feedback-open]');
+    await openCommunity(page);
     assert.equal(await page.evaluate(()=>document.activeElement.id),'feedback-heading');
     assert.equal(await page.locator('#community-ideas-tab').getAttribute('aria-selected'),'true');
     const frozen=await snapshot();
@@ -160,14 +160,14 @@ try {
     assert.equal(await page.locator('#feedback').evaluate(dialog=>dialog.open),false);
     await page.evaluate(()=>window.__supportRejectCopy());
     await page.waitForFunction(()=>!document.getElementById('support-copy').disabled);
-    assert.equal(await page.evaluate(()=>document.activeElement.matches('[data-feedback-open]')),true,'late clipboard rejection does not steal focus after Escape');
-    await page.click('#hud [data-feedback-open]');
+    assert.equal(await page.evaluate(()=>document.activeElement.matches('#pausebtn:focus')),true,'late clipboard rejection does not steal focus after Escape');
+    await openCommunity(page);
     assert.equal(await page.locator('#community-ideas-tab').getAttribute('aria-selected'),'true');
     assert.equal(await page.inputValue('#feedback-description'),draft);
     assert.equal(await page.locator('#feedback-public').isChecked(),true);
     await page.click('#community-support-tab');await page.click('#feedback-close');
     assert.equal(await page.locator('#feedback').evaluate(dialog=>dialog.open),false,'close button works from support tab');
-    assert.equal(await page.evaluate(()=>document.activeElement.matches('[data-feedback-open]')),true);
+    assert.equal(await page.evaluate(()=>document.activeElement.matches('#pausebtn:focus')),true);
     assert.deepEqual(errors,[]);
     assert.ok(metricRequests.every(r=>r.method==='GET'),'telemetry only reads public records');
     report.tests.push({viewport,passed:true,layout,key,successMessage,manualSelection:selection,accountability,effort,
