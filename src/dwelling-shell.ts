@@ -11,7 +11,7 @@ function doorGeometry(){
   const cuts=[0,.154,.306,.422,.573,.693,.839,1];
   for(let i=1;i<cuts.length;i++){
     const width=w*(cuts[i]-cuts[i-1]),x=w*cuts[i-1]+width/2-w/2;
-    const col=tint(i%3?0xc09573:0xba845e,.87+.14*Math.cos(i*5.4));
+    const col=tint(i%3?0xecbe95:0xcea782,1.24+.21*Math.cos(i*5.4));
     wood.box(block(x,h/2,0,width-.006,h,d-.002*(i%3)),col,.46,.73,true);
   }
   // The outside face shows pegs and an iron pull, the inside face has rails.
@@ -56,7 +56,7 @@ export function dwellingShell(homes:Dwelling[],physics:VillagePhysics,maps:House
   for(const h of homes){
     const b=h.plan,r=rng(h.id*24571+477),w=b.w/2,d=b.d/2;
     const hue=[0x89929d,0x949696,0x7c8894,0x838c95,0xa5a6a4][h.id%5];
-    const rock=tint(hue,.92+r()*.22),plaster=tint(h.id%2?0xe4d9ca:0xfff4e0,1.17+r()*.33);
+    const rock=tint(hue,1.03+r()*.27),plaster=tint(h.id%2?0xe4d9ca:0xfff4e0,1.42+r()*.45);
     const beam=beams[h.id%beams.length],uniform=.71+r()*.52;
     for(const f of [stone,wood,earth,reed,paving])f.setFrame(b,r());
     // Plinth sunk past both ends of the cross-slope. Top is a separate paved
@@ -66,7 +66,7 @@ export function dwellingShell(homes:Dwelling[],physics:VillagePhysics,maps:House
     for(const part of h.steps)stone.box(part,tint(0xacb1af,1.17),.4,.77);
     for(const wall of h.walls){
       const rear=wall.z<h.partition+.02;
-      stone.box(wall,rock.clone().multiplyScalar(rear?.86:1),wall.bottom>0?.52:.35,rear?.56:.91,true);
+      stone.box(wall,rock.clone().multiplyScalar(rear ? .86 : 1),wall.bottom>0 ? .52 : .35,rear ? .56 : .91,true);
       if(wall.d!==WALL)continue;
       // Light surviving plaster alternates with dark exposed basalt. Openings
       // are cut before plaster, so the material cannot seal a window.
@@ -80,7 +80,7 @@ export function dwellingShell(homes:Dwelling[],physics:VillagePhysics,maps:House
     for(const o of h.openings){
       const sill=o.kind==='window',gate=o.kind==='gate';
       const tone=sill?tint(0x93958d):beam,hdr=sill?stone:wood;
-      hdr.box(block(o.x,o.top+.073,o.z,o.width+(gate?.49:.35),.154,WALL+.105),tone,.69,.94);
+      hdr.box(block(o.x,o.top+.073,o.z,o.width+(gate ? .49 : .35),.154,WALL+.105),tone,.69,.94);
       if(sill){
         stone.box(block(o.x,o.bottom-.056,o.z,o.width+.25,.114,WALL+.14),tint(0xb3b4a8));
         // Recess the shutter and leave the centre open to daylight.
@@ -134,10 +134,10 @@ export function dwellingShell(homes:Dwelling[],physics:VillagePhysics,maps:House
       left+=length;
     }
   }
-  const stoneMat=material(maps.stone,1.02),woodMat=material(maps.wood,.64);
+  const stoneMat=material(maps.stone,.9),woodMat=material(maps.wood,.64);
   const triangles=stone.triangles+wood.triangles+earth.triangles+reed.triangles+paving.triangles;
   stone.add(group,stoneMat,'Basalto / alvenaria e soleiras');
-  earth.add(group,material(maps.earth,.84),'Terra batida e reboco');
+  earth.add(group,material(maps.earth,.45),'Terra batida e reboco');
   wood.add(group,woodMat,'Vigas, vergas e ombreiras');
   reed.add(group,material(maps.reed,.69),'Ramos e palha');
   paving.add(group,material(maps.paving,.83),'Lajes dos pátios',false);

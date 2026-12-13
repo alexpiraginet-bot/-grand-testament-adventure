@@ -5,7 +5,11 @@ import episode from "./data/mc-pescadores.json";
 import teachingData from './data/mc-ensino.json';
 import {beginTeaching,restoreTeaching,stepTeaching,teachingLines,teachingView,recordTeaching,TEACHING_ID,type TeachingStep} from './teaching-journey.ts';
 import {WorldStateStore,savedStage} from './world-state.ts';
-import {householdTargets} from './household.ts';
+import {Household} from './household.ts';
+import {furnishings} from './village-furnishings.ts';
+import {lighting} from './village-light.ts';
+import {villageHud} from './village-hud.ts';
+import './village-hud.css';
 import {townLife} from './town-life-layout.ts';
 import {teachingReading} from './teaching-bible.ts';
 import {findCastNetWaterPlacement} from './cast-net-water-placement.ts';
@@ -181,14 +185,14 @@ async function main() {
 
   const scene = new THREE.Scene();
   const sunDir = new THREE.Vector3(0.45, 0.92, 0.7).normalize();
-  scene.add(sky(sunDir,skyTextures.background));
+  const backdrop=sky(sunDir,skyTextures.background);scene.add(backdrop);
   if (visual.atmo) scene.fogNode = atmosphereFog(sunDir);    // replaces the linear fog below (NodeManager reads fogNode first)
   else scene.fog = new THREE.Fog(0x9daab9, 400, 16000);
   // Smaller panorama for reflections; avoid generating an environment from the 4K background.
   scene.environment = skyTextures.environment;
   scene.environmentRotation.y=-.38;
   scene.environmentIntensity = 0.55;
-  scene.add(new THREE.HemisphereLight(0xcfe0f5, 0x7d6c4f, 1.25));
+  const hemi=new THREE.HemisphereLight(0xcfe0f5,0x7d6c4f,1.25);scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xfff0d4, 2.7);
   sun.castShadow = true;
   // three cascades each clone this shadow, so ?shadow=csm keeps their total under the single map's:
@@ -213,6 +217,9 @@ async function main() {
   const cap = meta.places.find((p) => p.id === "Capernaum") ?? { x: 0, z: 0 };
   const town = houses(terrain,cap.x,cap.z,keep,assets,houseMaps);
   scene.add(town.group);
+  const household=new Household(town.physics);
+  const contents=furnishings(town.homes,household,houseMaps,startupProfile.mobile);
+  scene.add(contents.group);
   const life=townLife({terrain,start:pt(P.start),beach:pt(P.beach),routes:keep,plans:town.plans,boxes:town.boxes,margin:movementMargin});
   const vegetation=props(terrain,[...keep,...life?.keepClear??[]],q,assets,[...town.boxes,...town.thresholds]); scene.add(vegetation);
 
@@ -427,9 +434,12 @@ async function main() {
   // ---- saved progress (save.ts): this browser's copy, autosaved
   const store = new LocalSaveStore();
   let save = store.load(Date.now());
+  const binding=()=>household.bind(save.id,(()=>{try{return localStorage;}catch{return null;}})());
+  binding();
   let savedAt = { x: player.pos.x, z: player.pos.z }, sinceSave = 0, playedSince = 0;
   const persist = (show: boolean) => {
     if (state.phase === "intro") return;
+    household.persist();
     const now = Date.now();
     save = { ...save, updatedAt: now, playSeconds: save.playSeconds + playedSince,
       current: state.phase === "done" ? null : { episode: ep.id, mission: state.mission, pos: { ...player.pos }, heading: player.heading } };
@@ -675,6 +685,10 @@ async function main() {
   const cineSubjects = () => [player.pos, ...cine.ids.flatMap((id) => { const p=id==='simao'&&actualNpc()?actualNpc()!.pos:cinePlace.get(id);return p?[p]:[]; })];
   const REDUCED_MOTION = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const hudEl = $("hud");
+  const sunlight=lighting(scene,sun,sunDir,hemi,backdrop,REDUCED_MOTION);
+  const homeHud=villageHud(hudEl,household,input.touch);
+  sunlight(household.period,0);
+  contents.update(player.pos,0);
   const cameraSolid = (x:number,y:number,z:number)=>town.physics.cameraSolid(x,y,z,.2);
   let last = performance.now(), fpsFrames = 0, fpsT = 0;
   const fpsLog: number[] = [];
@@ -713,7 +727,8 @@ async function main() {
     }
     if (look.dx || look.dy) cam.idle = 0; else cam.idle += dt;
 
-    if(playing&&!frozen&&!shot)town.physics.step(dt,player.pos);
+    if(household.saveId!==save.id)binding();
+    if(playing&&!frozen&&!shot)household.tick(dt,player.pos);
     town.sync();
     // walk relative to the camera
     let mv = 0;
@@ -769,7 +784,7 @@ async function main() {
       const nav=actualNpc();
       const targets:Target[]=nav&&simao?.root.visible?[{id:'talk:simao',kind:'talk',label:'Conversar com Simão',
         anchor:{...nav.pos},height:terrain.heightAt(nav.pos.x,nav.pos.z),available:true}]:[];
-      if(actionAllowed)targets.push(...householdTargets(town.physics,player.pos));
+      if(actionAllowed)targets.push(...household.targets(player.pos));
       nearActions=actionAllowed?candidates(targets,{pos:player.pos,heading:player.heading,height:gy},{
         clearLine:(a,b)=>town.physics.clearLine(a,b),deepWater:p=>terrain.heightAt(p.x,p.z)<0,
       }):[];
@@ -791,9 +806,8 @@ async function main() {
     }
     const selected=contextAction.take(actionPressed,actionReceiver);
     if(selected.to==='target'&&selected.id==='talk:simao')activeTalk=beginConversation(state.followers.includes('simao'));
-    else if(selected.to==='target'&&selected.id.startsWith('door:')){
-      const response=town.physics.toggle(Number(selected.id.slice(5)),player.pos);
-      if(response==='swing')sfx.thump(.23);
+    else if(selected.to==='target'){
+      if(household.use(selected.id,player.pos))sfx.thump(.23);
     }
     else if(selected.to==='ongoing'&&activeTalk)activeTalk=advanceConversation(activeTalk);
     if (!paused && !frozen && state.phase !== "intro") handle(step(state, ep, goals, { pos: player.pos, groundHeight: gy, action:selected.to==='mission' }, dt));
@@ -917,6 +931,8 @@ async function main() {
       }catch(error){failFauna(error);}
     }
     if(natureRunning)natureAudio?.update(dt,{x:player.pos.x,y:hero.root.position.y+1.55,z:player.pos.z,yaw:cam.yaw},faunaScene?.visibleApprovedAgents()??[]);
+    sunlight(household.period,dt);
+    contents.update(player.pos,t);
     sun.position.set(player.pos.x + sunDir.x * 120, hero.root.position.y + sunDir.y * 120, player.pos.z + sunDir.z * 120);
     sun.target.position.set(player.pos.x, hero.root.position.y, player.pos.z);
 
@@ -954,6 +970,7 @@ async function main() {
       hud.contextAction(actionLabel,input.touch);
       focusButton.hidden=!actionAllowed||!!activeTalk||nearActions.length+(hasMissionAction?1:0)<2||actionReceiver.to==='none';
       hud.conversation(!paused && activeTalk && !state.line && !roam.line&&teaching.phase!=='line'?activeTalk.lines[activeTalk.index]:null);
+      homeHud(player.pos,dt,actionAllowed&&!activeTalk,actionReceiver.to==='target'&&actionReceiver.id!=='talk:simao');
       contextAction.present(actionReceiver);
     }
     vegetation.userData.update(player.pos.x,player.pos.z);
@@ -1020,7 +1037,7 @@ async function main() {
       worldQuality:()=>({houses:town.diagnostics,ground:(ground.material as THREE.Material).userData.groundSurface,
         lake:lake.mesh.userData.lakeSurface,castNet:{visible:net.visible,waterPlacement:net.userData.waterPlacement,contact:net.userData.castNetContact}}),
       routes:keep,
-      village:()=>({homes:town.homes,open:town.physics.openDoors(),location:town.physics.at(player.pos.x,player.pos.z)?.id??null,
+      village:()=>({homes:town.homes,...household.snapshot(),notice:household.notice,location:town.physics.at(player.pos.x,player.pos.z)?.id??null,
         floor:town.physics.heightAt(player.pos.x,player.pos.z),...town.physics.diagnostics}),
       blocked,
       quality,

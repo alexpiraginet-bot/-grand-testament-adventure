@@ -22,7 +22,7 @@ export function houses(t:Terrain,cx:number,cz:number,keepClear:Segment[],assets:
     const b=h.plan,d=STEP_RUN*h.steps.length+.52;
     return {...buildingPoint(b,h.gate.x,b.d/2+d/2),rot:b.rot,hx:STEP_WIDTH/2,hz:d/2};
   });
-  const details=settlementDetails(t,plans,keepClear,[...boxes,...thresholds],sceneryMesh(assets['muro-pedra']));
+  const details=settlementDetails(t,plans,keepClear,[...boxes,...thresholds],sceneryMesh(assets['muro-pedra']),maps);
   boxes.push(...details.boxes);
   const physics=new VillagePhysics(t,homes,details.boxes,groundSegments);
   const shell=dwellingShell(homes,physics,maps);

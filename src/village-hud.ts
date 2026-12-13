@@ -1,0 +1,39 @@
+import type { Vec2 } from './missions.ts';
+import { PERIOD_LABEL,WORK_SECONDS,type Household } from './household.ts';
+
+function text(el:HTMLElement,value:string){if(el.textContent!==value)el.textContent=value;}
+
+export function villageHud(root:HTMLElement,life:Household,touch:boolean){
+  const status=document.createElement('aside'),title=document.createElement('strong'),bag=document.createElement('span');
+  status.className='home-status';status.hidden=true;status.append(title,bag);
+  const message=document.createElement('div');message.className='home-message';
+  const note=document.createElement('span');note.setAttribute('role','status');
+  const progress=document.createElement('progress');progress.setAttribute('aria-label','Progresso do preparo');
+  message.append(note,progress);message.hidden=true;
+  root.append(status,message);root.classList.toggle('on-touch',touch);
+  let time=0;
+  return (p:Vec2,dt:number,active:boolean,context:boolean)=>{
+    if(active)time+=dt;
+    const h=life.physics.at(p.x,p.z);
+    const occupied=!!h&&active;
+    root.classList.toggle('in-home',occupied);
+    root.classList.toggle('using-object',context&&active);
+    const working=!!life.job,show=occupied||working||context&&!!life.notice;
+    status.hidden=!active||!show;
+    if(!status.hidden){
+      const held=life.bag;
+      text(title,(h?'Casa '+(h.id+1):'Cafarnaum')+'  ·  '+PERIOD_LABEL[life.period]);
+      text(bag,'Grãos '+held.grain+'   Água '+held.water+'   Farinha '+held.flour+'   Pão '+held.bread);
+    }
+    const guidance=time>=7&&time<=14&&!context&&!occupied
+      ?touch?'Aproxime-se de uma porta e toque na mão.':'Aproxime-se de uma porta e pressione E.':'';
+    const feedback=life.notice||guidance;
+    message.hidden=!active||!feedback&&!working;
+    progress.hidden=!working;
+    if(life.job){
+      const {kind,remaining}=life.job;
+      progress.max=WORK_SECONDS[kind];progress.value=progress.max-remaining;
+      text(note,kind==='mill'?'Moendo os grãos':'Assando o pão');
+    }else text(note,feedback);
+  };
+}

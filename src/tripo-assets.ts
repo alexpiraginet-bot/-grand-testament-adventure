@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import roster from './data/tripo-assets.json';
+import {RUNTIME_MODELS} from './runtime-models.ts';
 import {assetLoadPolicy,abortable,readAssetBody,type AssetLoadProgress} from './asset-loading.ts';
 import {LimitedTextureLoader} from './limited-textures.ts';
 export type {AssetLoadProgress} from './asset-loading.ts';
@@ -11,7 +12,7 @@ export type AssetLoadOptions={mobile?:boolean;onProgress?:(progress:AssetLoadPro
 export async function loadTripoAssets({mobile=false,onProgress,signal}:AssetLoadOptions={}): Promise<AssetLibrary> {
   const assets: AssetLibrary = {};
   // Only selected runtime assets load; six A-pose NPCs are intentionally deferred until rigging.
-  const ids = (Object.keys(roster.assets) as AssetId[]).filter(id => roster.assets[id].status === 'runtime' && !id.startsWith('casa-basalto-'));
+  const ids = RUNTIME_MODELS;
   const policy=assetLoadPolicy(mobile),progress:AssetLoadProgress={completed:0,total:ids.length,loaded:0,failed:0,receivedBytes:0,totalBytes:ids.reduce((sum,id)=>sum+roster.assets[id].bytes,0),current:null,phase:'fetch'};
   const report=()=>{try{onProgress?.({...progress});}catch(error){console.warn('Asset progress callback failed',error);}};
   const batch=new AbortController(),batchTimer=setTimeout(()=>batch.abort(new DOMException('Asset loading timed out','TimeoutError')),120000);

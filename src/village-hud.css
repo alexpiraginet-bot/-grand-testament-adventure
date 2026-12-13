@@ -1,0 +1,69 @@
+/* The objective remains a keyboard- and touch-accessible Bible button. */
+#hud { --edge: 0 1px 3px #10100b, 0 1px 8px #14120e, 0 0 2px #10100b; }
+#hud .top { opacity: .86; font-size: 10px; letter-spacing: 1.8px; }
+#hud .mission { top: calc(max(12px, env(safe-area-inset-top)) + 23px); }
+#hud .mk, #hud .counter { font-size: 10px; letter-spacing: 1.35px; }
+#hud .obj { min-height: 44px; padding: 8px 14px 8px 9px; font-size: 15px; text-transform: none; letter-spacing: .28px;
+  background: linear-gradient(110deg,rgba(24,22,18,.88),rgba(24,22,18,.63)); border-width: 1px; border-radius: 6px; animation: none; }
+#hud .obj b { font-size: 11px; padding-left: 5px; }
+#hud .obj .ic { width: 9px; height: 9px; }
+#hud .obj::before { width: 2px; }
+#hud .counter { gap: 6px; margin-top: 7px; }
+#hud .counter i { width: 10px; height: 10px; border-width: 1px; }
+#hud .journey { max-width: min(37ch,32vw); font-size: 13px; border: none; border-radius: 5px;
+  background: rgba(20,19,15,.57); color: #fff6e5; line-height: 1.34; }
+#hud .journey-label { letter-spacing: 1.35px; }
+#hud .radarbox { column-gap: 12px; }
+#hud .radar { border-radius: 50%; border: 2px solid #f0d9a9b0; outline: 1px solid #16140dc9; }
+#hud .radar .n { left: 50%; transform: translateX(-50%); top: 4px; font-size: 9px; width: 14px; height: 14px; background: #25170cbb; }
+#hud .bar { margin-top: 7px; gap: 3px; padding-inline: 12px; }
+#hud .bar i { height: 5px; }
+#hud .plate { padding-bottom: 14px; }
+#hud .plate .l { font-size: 14px; }
+#hud .plate .c, #hud .plate .r { font-size: 10px; }
+#hud .prompt { font-size: 16px; text-transform: none; letter-spacing: .02em; border-radius: 7px; padding: 5px 14px 5px 5px;
+  gap: 10px; bottom: 17%; background: #17150fda; border: 1px solid #f6cf865e; }
+#hud .prompt kbd { width: 32px; height: 32px; font-size: 17px; border-radius: 5px; }
+#hud:not(.on-touch) .act { display: none; }
+#hud:is(.in-home,.using-object) :is(.plate,.journey,.placefound) { display: none; }
+#hud .home-status,#hud .home-message { position: absolute; background: #14120ee3; color: #fff8e9;
+  border: 1px solid #ffe1a635; padding: 9px 13px; border-radius: 6px; font-size: 14px; font-weight: 500; }
+#hud .home-status { top: calc(max(12px, env(safe-area-inset-top)) + 23px); right: var(--pad); text-align: right; }
+#hud .home-status strong { display: block; margin-bottom: 4px; font: 700 10px 'Space Mono',monospace;
+  color: #f9d18b; letter-spacing: 1.4px; text-transform: uppercase; }
+#hud .home-status span { white-space: pre; }
+#hud .home-message { left: 50%; bottom: 26%; transform: translateX(-50%); width: max-content; max-width: min(50vw,420px); text-align: center; }
+.home-message progress { display: block; margin-top: 6px; height: 5px; width: 140px; accent-color: #f7c878; }
+#hud .home-message progress[hidden] { display: none; }
+@media(min-width: 761px) and (min-height: 501px){
+  #hud .radar, #hud .bar { width: clamp(106px,11.5vw,150px); }
+  #hud .radar { height: clamp(106px,11.5vw,150px); }
+}
+@media(max-width: 960px){
+  #hud .plate { display: none; }
+  #hud .home-status { font-size: 12px; }
+}
+@media(max-width: 760px),(max-height: 500px){
+  #hud .top { font-size: 8px; letter-spacing: 1.2px; }
+  #hud .mission { max-width: calc(100vw - 2 * var(--pad) - 106px); }
+  #hud .radarbox { top: calc(max(12px, env(safe-area-inset-top)) + 23px); right: var(--pad); left: auto; bottom: auto; }
+  #hud .radar, #hud .bar { width: 92px; }
+  #hud .radar { height: 92px; }
+  #hud .obj { padding-inline: 6px 9px; gap: 7px; font-size: 13px; flex-wrap: wrap; }
+  #hud .obj b { font-size: 9px; padding-left: 0; }
+  #hud .journey { max-width: 100%; font-size: 12px; }
+  #hud .home-status { left: var(--pad); right: auto; top: calc(max(12px, env(safe-area-inset-top)) + 132px);
+    padding: 7px 10px; text-align: left; font-size: 12px; }
+  #hud .home-message { max-width: calc(100vw - 2 * var(--pad)); bottom: max(32%,192px); font-size: 13px; }
+  #hud .act { width: 92px; height: 92px; }
+  #hud .act .hand { height: 33px; }
+}
+@media(max-height: 500px){
+  #hud .mission { max-width: 45vw; }
+  #hud .home-status { right: calc(var(--pad) + 102px); top: calc(max(12px, env(safe-area-inset-top)) + 23px); left: auto; }
+  #hud .home-message { bottom: 22%; max-width: min(52vw,360px); }
+  #hud .obj { font-size: 12px; }
+}
+@media(max-height: 500px) and (max-width: 670px){
+  #hud .home-status { top: 119px; left: var(--pad); right: auto; }
+}
