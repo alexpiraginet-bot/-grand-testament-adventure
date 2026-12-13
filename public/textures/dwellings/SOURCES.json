@@ -1,0 +1,341 @@
+{
+  "license": "CC0-1.0",
+  "licenseUrl": "https://polyhaven.com/license",
+  "derivation": "1k JPG to WebP. Base color sRGB, OpenGL normals and roughness linear. Mobile 512, desktop 1024. Roughness at half resolution. Color grading in the scene.",
+  "assets": [
+    {
+      "key": "stone",
+      "id": "stone_wall",
+      "name": "Stone Wall",
+      "authors": {
+        "Dario Barresi": "Processing",
+        "Charlotte Baglioni": "Photography"
+      },
+      "url": "https://polyhaven.com/a/stone_wall"
+    },
+    {
+      "key": "earth",
+      "id": "rough_plaster_broken",
+      "name": "Rough Plaster Broken",
+      "authors": {
+        "Rob Tuytel": "All"
+      },
+      "url": "https://polyhaven.com/a/rough_plaster_broken"
+    },
+    {
+      "key": "paving",
+      "id": "cobblestone_floor_02",
+      "name": "Cobblestone Floor 02",
+      "authors": {
+        "Rob Tuytel": "All"
+      },
+      "url": "https://polyhaven.com/a/cobblestone_floor_02"
+    },
+    {
+      "key": "reed",
+      "id": "thatch_roof_angled",
+      "name": "Thatch Roof Angled",
+      "authors": {
+        "Rob Tuytel": "Processing",
+        "Dimitrios Savva": "Photography"
+      },
+      "url": "https://polyhaven.com/a/thatch_roof_angled"
+    }
+  ],
+  "originals": [
+    {
+      "id": "stone_wall",
+      "channel": "Diffuse",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/stone_wall/stone_wall_diff_1k.jpg",
+      "md5": "451e4c5e2309af341fcdc1f1d637b1d6",
+      "sha256": "390969aead48d9a10ac731a5e0af8761cc4ed89faa02ba775b913930b4398d87",
+      "bytes": 836975
+    },
+    {
+      "id": "stone_wall",
+      "channel": "nor_gl",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/stone_wall/stone_wall_nor_gl_1k.jpg",
+      "md5": "5c686c6c907ae2a1bb5c438ad96da055",
+      "sha256": "801d7ff8bc472e5ad95872546c19a4c63cc776060b4ced629fece2d08591964e",
+      "bytes": 1172420
+    },
+    {
+      "id": "stone_wall",
+      "channel": "Rough",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/stone_wall/stone_wall_rough_1k.jpg",
+      "md5": "ddc708ee3b0730ec9c5e79c52990aff1",
+      "sha256": "8c06e7c67d0d9701966732cc90c4e356b5bd5656aa35bf82650576e78322cbdd",
+      "bytes": 301003
+    },
+    {
+      "id": "rough_plaster_broken",
+      "channel": "Diffuse",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rough_plaster_broken/rough_plaster_broken_diff_1k.jpg",
+      "md5": "11b6e87b563107494d240649cdb04d1a",
+      "sha256": "ef13cbf8529f8b4b6a5b9628111a96f262f30c68d265964277b1976336885db1",
+      "bytes": 624815
+    },
+    {
+      "id": "rough_plaster_broken",
+      "channel": "nor_gl",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rough_plaster_broken/rough_plaster_broken_nor_gl_1k.jpg",
+      "md5": "96ded53e7da9852a2db46eeb52912cb2",
+      "sha256": "f0534b35c0304a0c7f969095a014bea616bcb4b4eb0646a669e9062692ae16f6",
+      "bytes": 348380
+    },
+    {
+      "id": "rough_plaster_broken",
+      "channel": "Rough",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rough_plaster_broken/rough_plaster_broken_rough_1k.jpg",
+      "md5": "2a0d225d7342180811a682ba95ed5910",
+      "sha256": "8f7e33101489424eb2979b3367d0f22ff2dbc804d054f19102d324731ae8239c",
+      "bytes": 524447
+    },
+    {
+      "id": "cobblestone_floor_02",
+      "channel": "Diffuse",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/cobblestone_floor_02/cobblestone_floor_02_diff_1k.jpg",
+      "md5": "59e545f5aefa797ae8bf69fcee7c97c7",
+      "sha256": "b1be7866d908135276ae6bdb566cf81789caf3092d12ad1c1915131fc747fd53",
+      "bytes": 221882
+    },
+    {
+      "id": "cobblestone_floor_02",
+      "channel": "nor_gl",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/cobblestone_floor_02/cobblestone_floor_02_nor_gl_1k.jpg",
+      "md5": "f77017e6de48e5e9d98a7bc08284126d",
+      "sha256": "838f9f169956fceac4996967ff14dfcbc47b658bbedf1e60c0cd4536977aa064",
+      "bytes": 208641
+    },
+    {
+      "id": "cobblestone_floor_02",
+      "channel": "Rough",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/cobblestone_floor_02/cobblestone_floor_02_rough_1k.jpg",
+      "md5": "4acdc1ec3e095c2c45831fa640ba7e2e",
+      "sha256": "39d802084263449216d7467c7d8a2134939a165eb8581f033048bfb1344ba2a1",
+      "bytes": 163268
+    },
+    {
+      "id": "thatch_roof_angled",
+      "channel": "Diffuse",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/thatch_roof_angled/thatch_roof_angled_diff_1k.jpg",
+      "md5": "645a32cd470a4b14aa033793d0e7aa83",
+      "sha256": "ad84b9bf0a826c6e573f4bac09a0b96f33aec673a7e31cdd360667dc355f3599",
+      "bytes": 860319
+    },
+    {
+      "id": "thatch_roof_angled",
+      "channel": "nor_gl",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/thatch_roof_angled/thatch_roof_angled_nor_gl_1k.jpg",
+      "md5": "eaa0da45ad5ce3fdb664be4202943fdf",
+      "sha256": "073e2b374f2477605e23a1054e605de5268a012d2701865040d4551816b70d06",
+      "bytes": 1278796
+    },
+    {
+      "id": "thatch_roof_angled",
+      "channel": "Rough",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/thatch_roof_angled/thatch_roof_angled_rough_1k.jpg",
+      "md5": "6368f0014bf7411f38950d5dc23bd2e2",
+      "sha256": "81891e8df23ad0019c467095f5eb9631fef44e558a66ed2a472842349a7449ba",
+      "bytes": 588100
+    }
+  ],
+  "profiles": {
+    "mobile": [
+      {
+        "key": "stone",
+        "role": "map",
+        "url": "textures/dwellings/stone-map-512-205cdc866051.webp",
+        "width": 512,
+        "bytes": 63756,
+        "sha256": "205cdc866051e79206d6b48c0fd42d9f1d98a8829c4822a4166eb736f4d72ca7"
+      },
+      {
+        "key": "stone",
+        "role": "normalMap",
+        "url": "textures/dwellings/stone-normalMap-512-4a76b66c32f9.webp",
+        "width": 512,
+        "bytes": 139690,
+        "sha256": "4a76b66c32f9a4c7384faecee4cce6a4bdc4c1b7102ec194e35c826f596ab3de"
+      },
+      {
+        "key": "stone",
+        "role": "roughnessMap",
+        "url": "textures/dwellings/stone-roughnessMap-256-4801b1348667.webp",
+        "width": 256,
+        "bytes": 2050,
+        "sha256": "4801b1348667fcfa9e7f4fc10b46f38bf28f552bcfe03e4c44498dcd0e674462"
+      },
+      {
+        "key": "earth",
+        "role": "map",
+        "url": "textures/dwellings/earth-map-512-675defbf7da9.webp",
+        "width": 512,
+        "bytes": 61548,
+        "sha256": "675defbf7da98143abf6b8097db08e623159ac1848a99cf9c45bada92386e072"
+      },
+      {
+        "key": "earth",
+        "role": "normalMap",
+        "url": "textures/dwellings/earth-normalMap-512-3489b2cef5e4.webp",
+        "width": 512,
+        "bytes": 25280,
+        "sha256": "3489b2cef5e4759be797a04632db952d5806ab24b6bea0bdd2e0d689d17ef42d"
+      },
+      {
+        "key": "earth",
+        "role": "roughnessMap",
+        "url": "textures/dwellings/earth-roughnessMap-256-f8c7c3bbf51b.webp",
+        "width": 256,
+        "bytes": 16826,
+        "sha256": "f8c7c3bbf51bf2181ca957e6ec54ec4193f769d943d39714b04f40da98fbabc3"
+      },
+      {
+        "key": "paving",
+        "role": "map",
+        "url": "textures/dwellings/paving-map-512-ca9ccd730f30.webp",
+        "width": 512,
+        "bytes": 45964,
+        "sha256": "ca9ccd730f306837f462de04e282a43605cd617a39a7926d473d6e059926e0fe"
+      },
+      {
+        "key": "paving",
+        "role": "normalMap",
+        "url": "textures/dwellings/paving-normalMap-512-bee47dde83d4.webp",
+        "width": 512,
+        "bytes": 78154,
+        "sha256": "bee47dde83d4ccf02da93be8e6d69d0c47d0644821e970e1b66e8a2c4a092b51"
+      },
+      {
+        "key": "paving",
+        "role": "roughnessMap",
+        "url": "textures/dwellings/paving-roughnessMap-256-ae34d2d8983f.webp",
+        "width": 256,
+        "bytes": 8334,
+        "sha256": "ae34d2d8983f5d54f9ab5175ec63257ea723d63ddf2f990ba9bb761f6edb46d9"
+      },
+      {
+        "key": "reed",
+        "role": "map",
+        "url": "textures/dwellings/reed-map-512-6481e57b0495.webp",
+        "width": 512,
+        "bytes": 65714,
+        "sha256": "6481e57b049592378fdec117c205253db306c866fd81b93b1d92fe27754afc4c"
+      },
+      {
+        "key": "reed",
+        "role": "normalMap",
+        "url": "textures/dwellings/reed-normalMap-512-8c3eff670612.webp",
+        "width": 512,
+        "bytes": 136564,
+        "sha256": "8c3eff670612829b4956801bd93f042017f1869806044cc813576cf702b5920e"
+      },
+      {
+        "key": "reed",
+        "role": "roughnessMap",
+        "url": "textures/dwellings/reed-roughnessMap-256-3be82e9e2dda.webp",
+        "width": 256,
+        "bytes": 10300,
+        "sha256": "3be82e9e2ddad92f87498af71e0820e073bcb5a0139face60d556f9f26ed4b52"
+      }
+    ],
+    "desktop": [
+      {
+        "key": "stone",
+        "role": "map",
+        "url": "textures/dwellings/stone-map-1024-9b161ac92fc6.webp",
+        "width": 1024,
+        "bytes": 225066,
+        "sha256": "9b161ac92fc69a3dda059a468ae25c241366b3a30523fbd7be8a0fe6f087762e"
+      },
+      {
+        "key": "stone",
+        "role": "normalMap",
+        "url": "textures/dwellings/stone-normalMap-1024-23255091ba72.webp",
+        "width": 1024,
+        "bytes": 466434,
+        "sha256": "23255091ba720fe58ffaadadb4b27771592582b903bec0f5712880b5fcc63b96"
+      },
+      {
+        "key": "stone",
+        "role": "roughnessMap",
+        "url": "textures/dwellings/stone-roughnessMap-512-2ed21efea0b4.webp",
+        "width": 512,
+        "bytes": 5602,
+        "sha256": "2ed21efea0b41342fb3a71eba0268510e257e312af5874d8707f885d6352d42c"
+      },
+      {
+        "key": "earth",
+        "role": "map",
+        "url": "textures/dwellings/earth-map-1024-39281fbb1ccc.webp",
+        "width": 1024,
+        "bytes": 319650,
+        "sha256": "39281fbb1ccc486e05b83003139e56b0ab264731adfd7e320f26ba9cb1e01dad"
+      },
+      {
+        "key": "earth",
+        "role": "normalMap",
+        "url": "textures/dwellings/earth-normalMap-1024-38373e595ff5.webp",
+        "width": 1024,
+        "bytes": 130618,
+        "sha256": "38373e595ff5c11fb7f34d53f465df3e5878c22ea902e64012c8f00bd31de488"
+      },
+      {
+        "key": "earth",
+        "role": "roughnessMap",
+        "url": "textures/dwellings/earth-roughnessMap-512-708416a0e7b9.webp",
+        "width": 512,
+        "bytes": 75814,
+        "sha256": "708416a0e7b9e3b7cfd203d259cf680ce9261d2e270dbcdbfc121eb1fd540c52"
+      },
+      {
+        "key": "paving",
+        "role": "map",
+        "url": "textures/dwellings/paving-map-1024-ee9e7f65738b.webp",
+        "width": 1024,
+        "bytes": 178628,
+        "sha256": "ee9e7f65738b082ea64f42785d39249a199e4342c6fb5635799056f7bf399dd8"
+      },
+      {
+        "key": "paving",
+        "role": "normalMap",
+        "url": "textures/dwellings/paving-normalMap-1024-1c2491242b37.webp",
+        "width": 1024,
+        "bytes": 217932,
+        "sha256": "1c2491242b371452db6eb9612798c170cf738f700f40cccfb968df6187bbdd5d"
+      },
+      {
+        "key": "paving",
+        "role": "roughnessMap",
+        "url": "textures/dwellings/paving-roughnessMap-512-ccae8c8e05dc.webp",
+        "width": 512,
+        "bytes": 29290,
+        "sha256": "ccae8c8e05dc09ec65fa4213662669e4a35869c886aa404339733d6f2e7b0ecf"
+      },
+      {
+        "key": "reed",
+        "role": "map",
+        "url": "textures/dwellings/reed-map-1024-e038c0b55131.webp",
+        "width": 1024,
+        "bytes": 235220,
+        "sha256": "e038c0b55131a2ad2b5478b27f76f618b7fa98c94ecb164c7ac0bf01a34d766e"
+      },
+      {
+        "key": "reed",
+        "role": "normalMap",
+        "url": "textures/dwellings/reed-normalMap-1024-67f6f6400fbc.webp",
+        "width": 1024,
+        "bytes": 536338,
+        "sha256": "67f6f6400fbc4b91583c5e9827b09de9290901bb243585a1642759e4acc60117"
+      },
+      {
+        "key": "reed",
+        "role": "roughnessMap",
+        "url": "textures/dwellings/reed-roughnessMap-512-76ae7dbb6fe0.webp",
+        "width": 512,
+        "bytes": 39062,
+        "sha256": "76ae7dbb6fe000b44aaeeb2e55b94b9d23d51003817343f6288e9aed3ecfabb7"
+      }
+    ]
+  }
+}

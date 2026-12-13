@@ -166,12 +166,12 @@ async function main() {
     lost();
   });
 
-  const [{ meta, terrain, far, img }, assets, groundTextures, skyTextures,facadeWood] = await Promise.all([
+  const [{ meta, terrain, far, img }, assets, groundTextures, skyTextures,houseMaps] = await Promise.all([
     load().then(value=>{loading.complete('world','Mapa da Galileia preparado');return value;}),
     startup.track(loadTripoAssets({mobile:startupProfile.mobile,onProgress:p=>loading.updateAssets(p),signal:startup.signal}),disposeTripoAssets),
     withDeadline(startup.track(loadGroundTextures(startupProfile.mobile,startup.signal),maps=>Object.values(maps).forEach(disposeTexture)),25000,'As texturas do terreno demoraram a responder.').then(value=>{loading.complete('ground','Terreno preparado');return value;}),
     withDeadline(startup.track(loadSkyTextures(),maps=>Object.values(maps).forEach(disposeTexture)),25000,'O céu demorou a responder.').then(value=>{loading.complete('sky','Iluminação preparada');return value;}),
-    withDeadline(startup.track(loadFacadeMaterials(startupProfile.mobile,startup.signal),maps=>Object.values(maps).forEach(disposeTexture)),25000,'As texturas da vila demoraram a responder.'),
+    withDeadline(startup.track(loadFacadeMaterials(startupProfile.mobile,startup.signal),sets=>Object.values(sets).forEach(maps=>Object.values(maps).forEach(disposeTexture))),25000,'As texturas da vila demoraram a responder.'),
   ]);
   startup.check();
   const actor=requireHero(assets.heroi);
@@ -213,7 +213,7 @@ async function main() {
   const town = houses(terrain, cap.x, cap.z, keep, assets, {
     map:groundTextures.albedo,normalMap:groundTextures.normal,roughnessMap:groundTextures.roughness,
     groundSegments:quality === 'low' ? 192 : 256,
-    facadeWood,
+    facadeWood:houseMaps.wood,
   });
   scene.add(town.group);
   const life=townLife({terrain,start:pt(P.start),beach:pt(P.beach),routes:keep,plans:town.plans,boxes:town.boxes,margin:movementMargin});
