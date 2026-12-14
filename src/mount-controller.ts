@@ -17,7 +17,11 @@ export interface MountBodyQuery {
   /** For an oriented sweep. Heading zero faces -Z. Without these, use a disc. */
   fromHeading?:number;toHeading?:number;halfLength?:number;
 }
+/** Outward unit normal and free distance to nearby fixed scenery.
+ * Used for steering only. Never a replacement for the complete sweep. */
+export type MountBarrier={x:number;z:number;gap:number};
 export interface MountWorld {
+  barrier?(pose:MountedState):MountBarrier|null;
   heightAt(x:number,z:number):number;
   inside(x:number,z:number):boolean;
   /** Required swept volume + occupancy gate, including ceilings and other actors.

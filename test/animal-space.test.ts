@@ -11,6 +11,8 @@ import type {FaunaAgent} from '../src/fauna-simulation.ts';
 import type {Terrain} from '../src/terrain.ts';
 import {Traversal,type Drive,type TravelSpace} from '../src/traversal.ts';
 import {VillagePhysics} from '../src/village-physics.ts';
+import {RoadCruise,type CruiseMove} from '../src/galilee-cruise.ts';
+import type {YardBlock} from '../src/galilee-passing.ts';
 
 function agent(kind:'donkey'|'chicken',scale=1,heading=0):FaunaAgent{
   return {id:'yard-'+kind,kind,scale,heading,x:0,y:2,z:0,incline:{pitch:0,roll:0},time:0,homeX:0,homeZ:0,
@@ -198,3 +200,61 @@ for(const mobile of [false,true])for(const profile of faunaAssetsManifest(mobile
       assert.ok(samples>3000);pad?.dispose();
     });
 }
+
+function mapWalk(a:FaunaAgent,hz:number,sealed=false){
+  const walls=(sealed?[-.84,.84]:[.88]).map(z=>({x:0,hx:10,z,hz:.1,rot:0,bottom:2,top:4}));
+  const village=new VillagePhysics({n:3} as Terrain,[],walls);village.ground=()=>2;
+  const yard=new AnimalSpace(),road=new RoadCruise();
+  const end={x:6.1,z:0},start={x:-3.9,z:0},dt=1/hz;
+  let p=start,maxCalls=0,attempts=0,traces=0;
+  const move:CruiseMove=(from,dx,dz)=>{
+    attempts++;
+    return village.move(from,dx,dz,(x,z)=>yard.blocks(x,z,from,2));
+  };
+  const blocked:YardBlock=(u,v,margin)=>{traces++;return yard.routeBlocked(u,v,2,margin);};
+  yard.sync([a]);assert.ok(road.start([p,{x:1.6,z:0},end]));
+  const step=()=>{
+    const prev=p;attempts=0;
+    p=road.step(p,dt,5.2,move,[],blocked);
+    maxCalls=Math.max(maxCalls,attempts);
+    assert.ok(a.y+animalTop(a)<2||animalClear(a,prev,p),'must not cut through an animal');
+    assert.ok(!village.blocked(p.x,p.z));
+    assert.ok(Math.hypot(p.x-prev.x,p.z-prev.z)<=5.2*dt+1e-6);
+  };
+  return {road,step,here:()=>p,max:()=>maxCalls,count:()=>traces,end};
+}
+test('map travel passes a hen or angled donkey by the wall, including an empty street',()=>{
+  for(const hz of [10,15,30,60,120])for(const kind of ['chicken','donkey'] as const)for(const angle of [0,1.1,-.5]){
+    const a=agent(kind,1,angle);
+    const before=structuredClone(a);
+    const {road,step,here,end,max,count}=mapWalk(a,hz);
+    for(let i=0;i<9*hz&&road.active;i++)step();
+    assert.equal(road.status,'arrived',kind+' '+angle+' at '+hz+' Hz');
+    assert.ok(road.passes>0&&road.passes<=3&&count()>0);
+    assert.deepEqual(a,before);
+    assert.ok(max()<=182);
+    assert.ok(Math.hypot(here().x-end.x,here().z-end.z)<1e-7);
+  }
+});
+
+test('an impassable alley waits for the bird without moving it or forcing a way through the walls',()=>{
+  for(const clears of [true,false]){
+    const a=agent('chicken',1.15);
+    const {road,step,here,end}=mapWalk(a,30,true);
+    for(let i=0;i<75;i++)step();
+    assert.ok(road.waiting&&here().x<-.30);assert.equal(road.passes,0);
+    if(clears)a.z=3;
+    for(let i=0;i<240&&road.active;i++)step();
+    assert.equal(road.status,clears?'arrived':'blocked');
+    assert.ok(!road.waiting);
+    if(clears)assert.ok(Math.hypot(here().x-end.x,here().z-end.z)<1e-7);
+    else assert.ok(here().x<-.3);
+  }
+});
+
+test('a hen beneath the path cannot trigger a detour or any yard search on an unobstructed route',()=>{
+  const a=agent('chicken');a.y=0;
+  const {road,step,here,end,count}=mapWalk(a,30);
+  for(let i=0;i<120&&road.active;i++)step();
+  assert.equal(road.status,'arrived');assert.equal(count(),0);assert.ok(Math.hypot(here().x-end.x,here().z-end.z)<1e-7);
+});

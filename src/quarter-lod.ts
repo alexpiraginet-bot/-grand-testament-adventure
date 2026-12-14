@@ -174,7 +174,8 @@ function distant(cells:Cell[],parent:THREE.Group,rock:THREE.Material,plaster:THR
       packSurface(geometry,key==='stone');
       const original=index.array.slice();
       bytes+=original.byteLength+bufferBytes(mesh);
-      index.setUsage(THREE.DynamicDrawUsage);
+      // A dynamic hint would resend the full index on every full refresh.
+      // Only sector changes below require an upload.
       mesh.visible=false;geometry.setDrawRange(0,0);
       return [{key,mesh,index,original}];
     });

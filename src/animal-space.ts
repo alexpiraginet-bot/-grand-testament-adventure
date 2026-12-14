@@ -176,6 +176,17 @@ export class AnimalSpace {
     return false;
   }
 
+  /** Map walks use the same oriented bodies as a manual step. The extra
+   * margin is only for choosing a side. It never makes a real step legal. */
+  routeBlocked(p:Vec2,q:Vec2,y:number,margin:number){
+    const reach=Math.hypot(q.x-p.x,q.z-p.z)+margin;
+    for(const a of this.visible){
+      if(contactBand(a,p,reach)&&!this.above(a,p,q.x-p.x,q.z-p.z,y,true,0,0)&&
+        !animalClear(a,p,q,.30+margin))return true;
+    }
+    return false;
+  }
+
   private ray(a:FaunaAgent,p:Vec2,x:number,z:number,d:number,turn:number){
     const c=Math.cos(turn),s=Math.sin(turn);
     this.probe.x=p.x+(x*c-z*s)*d;this.probe.z=p.z+(z*c+x*s)*d;

@@ -7,17 +7,19 @@ const distance=(a:Vec2,b:Vec2)=>Math.hypot(a.x-b.x,a.z-b.z);
 const sq=(a:Vec2,b:Vec2)=>(a.x-b.x)**2+(a.z-b.z)**2;
 type Node={point:Vec2;column:number;row:number;score:number;from?:Node};
 
-/** Search only when blocked by people. Try the pedestrian's left and right
+export type YardBlock=(from:Vec2,to:Vec2,margin:number)=>boolean;
+
+/** Search only when blocked by people or animals. Try left and right
  * before a wider turn. Rejoin the same road a few metres ahead, preserving
  * all remote waypoints. All candidates and the actual walk go through move().
  * The search does not mutate the player, move anyone aside or open doors. */
-export function passingPath(start:Vec2,path:readonly Vec2[],next:number,near:readonly Vec2[],move:CruiseMove,wide=false){
+export function passingPath(start:Vec2,path:readonly Vec2[],next:number,near:readonly Vec2[],move:CruiseMove,wide=false,yard?:YardBlock){
   const people=near.filter(p=>sq(p,start)<7**2);
-  if(!people.some(p=>sq(p,start)<1.08**2))return;
+  if(!people.some(p=>sq(p,start)<1.08**2)&&!yard?.(start,start,.58))return;
   // Rejoin the original polyline a short walk beyond the neighbour.
   // Another person standing exactly at 4.6 m must not block every possible
   // passing place. Never turn an occupied final goal into a nearer arrival.
-  const occupied=(p:Vec2)=>people.some(q=>sq(p,q)<(separation+.045)**2);
+  const occupied=(p:Vec2)=>people.some(q=>sq(p,q)<(separation+.045)**2)||yard?.(p,p,.055);
   const ahead=(limit:number)=>{
     let end=start,join=next,along=0;
     for(let i=next;i<path.length&&along<limit&&i<next+20;i++){
@@ -48,7 +50,7 @@ export function passingPath(start:Vec2,path:readonly Vec2[],next:number,near:rea
       const k=Math.max(0,Math.min(1,(x*vx+z*vz)/dd));
       if((x-vx*k)**2+(z-vz*k)**2+1e-7<Math.min(x*x+z*z,(separation+.045)**2))return false;
     }
-    if(++samples>180)return false;
+    if(++samples>180||yard?.(a,b,.055))return false;
     if(!(sq(move(a,vx,vz),b)<1e-9))return false;
     // Long shortcuts round corners at a different cadence in a live
     // walk. Leave a few centimetres of room for the shorter last step.

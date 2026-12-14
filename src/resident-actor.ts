@@ -18,7 +18,7 @@ export type ResidentPose={
 };
 
 export class ResidentActor {
-  root=new THREE.Group();
+  root:THREE.Group;
   mesh:THREE.SkinnedMesh;
   bones:THREE.Bone[]=[];
   model:ResidentModel;
@@ -29,7 +29,8 @@ export class ResidentActor {
   private greet=0;
   private reach=0;
   private carry=0;
-  constructor(model:ResidentModel,palette:number){
+  constructor(model:ResidentModel,palette:number,root=new THREE.Group()){
+    this.root=root;
     this.model=model;this.palette=palette;
     this.mesh=new THREE.SkinnedMesh(dressed(model,1,palette),model.surface);
     this.mesh.name='Morador / '+model.spec.id;

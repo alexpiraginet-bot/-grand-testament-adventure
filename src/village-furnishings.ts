@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import {nearbyCapacity} from './nearby-capacity.ts';
 import { type Dwelling,type FixtureKind } from './dwelling-plan.ts';
 import { Faces,block,material,tint,type V } from './village-geometry.ts';
 import type { HouseMaps } from './facade-materials.ts';
@@ -171,12 +172,22 @@ export function furnishings(homes:Dwelling[],life:Household,maps:HouseMaps,mobil
   const rooms=interiors(homes,maps,mobile,shade.map!);
   group.add(rooms.group);
   const open=(id:number)=>life.physics.doors.get(id)?.open===true;
+  const fixtures:Mount[]=homes.flatMap(h=>h.fixtures.map(f=>({
+    house:h.id,kind:f.kind,...fixturePoint(h,f),y:h.plan.y,
+    rot:h.plan.rot+(f.kind==='mat'?0:Math.atan2(-f.x,-f.z)),size:f.radius,
+  })));
+  const range=mobile?23:39;
+  const capacity=(key:Part)=>{
+    if(key==='embers'||key==='kernels')return 1; // One active preparation.
+    const source=key==='lever'||key==='rotor'?'mill':key==='flame'?'lamp':key;
+    const all=fixtures.filter(f=>source==='shade'?f.size:f.kind===source);
+    return Math.max(1,nearbyCapacity(all,range));
+  };
   const pools=new Map<Part,THREE.InstancedMesh>();
   const add=(key:Part,geo:THREE.BufferGeometry,mat:THREE.Material,shadow=true)=>{
-    const single=key==='embers'||key==='kernels'; // At most one active preparation.
-    const im=new THREE.InstancedMesh(geo,mat,single?1:homes.length*(key==='shade'?4:1));
+    const im=new THREE.InstancedMesh(geo,mat,capacity(key));
     im.name='Casa / '+key;im.castShadow=im.receiveShadow=shadow;
-    im.count=0;im.frustumCulled=false;im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    im.count=0;im.frustumCulled=false;
     group.add(im);pools.set(key,im);
   };
   add('water',waterJar(),glaze);add('grain',grain(),glaze);add('oven',oven(),glaze);
@@ -186,23 +197,35 @@ export function furnishings(homes:Dwelling[],life:Household,maps:HouseMaps,mobil
   add('embers',hearth(),ember,false);
   add('kernels',kernels(),material(),false);
   add('shade',new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2),shade,false);
-  const fixtures:Mount[]=homes.flatMap(h=>h.fixtures.map(f=>({
-    house:h.id,kind:f.kind,...fixturePoint(h,f),y:h.plan.y,
-    rot:h.plan.rot+(f.kind==='mat'?0:Math.atan2(-f.x,-f.z)),size:f.radius,
-  })));
   const light=new THREE.PointLight(0xffa451,0,4.6,1.83);
   light.name='Luz do pátio';group.add(light);
   const halo=new THREE.Sprite(new THREE.SpriteMaterial({map:shade.map,color:0xffb658,opacity:.6,
     transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,toneMapped:false}));
   halo.scale.setScalar(.56);group.add(halo);
   const o=new THREE.Object3D();
+  const changed=new Set<THREE.InstancedMesh>();
+  function place(im:THREE.InstancedMesh){
+    const n=im.count++,a=im.instanceMatrix.array;
+    // Compare the stored Float32 representation, not the Float64 pose.
+    // A flickering wick should not invalidate the jar, mat and mill pools.
+    for(let k=0;k<16;k++){
+      if(Object.is(a[n*16+k],Math.fround(o.matrix.elements[k])))continue;
+      im.setMatrixAt(n,o.matrix);changed.add(im);break;
+    }
+  }
+  // A mount is immutable. Fixed parts need no transform work until
+  // another fixture takes their slot (including a mat entering a room).
+  const fixed:Partial<Record<Part,Mount[]>>={water:[],grain:[],oven:[],mill:[],lamp:[],mat:[],shade:[]};
   const put=(key:Part,p:Mount,y=0,z=0,rot=p.rot,scale=1)=>{
-    const im=pools.get(key)!;
+    const im=pools.get(key)!,slots=fixed[key];
+    if(slots){
+      if(slots[im.count]===p){im.count++;return;}
+      slots[im.count]=p;
+    }
     o.position.set(p.x+Math.sin(p.rot)*z,p.y+y,p.z+Math.cos(p.rot)*z);
     o.rotation.set(0,rot,0);
-    o.scale.setScalar(scale);o.updateMatrix();im.setMatrixAt(im.count++,o.matrix);
+    o.scale.setScalar(scale);o.updateMatrix();place(im);
   };
-  const range=mobile?23:39;
   let local:Mount[]=[],lastX=Infinity,lastZ=Infinity;
   const up=new THREE.Vector3(0,1,0),rest=new THREE.Vector3(),handles=pools.get('lever')!;
   function update(p:Vec2,time:number,lever?:MillLever|null){
@@ -214,6 +237,7 @@ export function furnishings(homes:Dwelling[],life:Household,maps:HouseMaps,mobil
     rooms.update(p,here,open);
     let nearest=Infinity;
     light.intensity=0;halo.visible=false;
+    changed.clear();
     for(const im of pools.values())im.count=0;
     for(const a of local){
       if(a.kind==='mat'&&rooms.active.has(a.house))continue;
@@ -229,7 +253,7 @@ export function furnishings(homes:Dwelling[],life:Household,maps:HouseMaps,mobil
         put('rotor',a,0,0,angle);
         millJoint(a,angle,o.position);
         o.quaternion.setFromUnitVectors(up,lever?.house===a.house?lever.axis:restingLever(a.rot,rest));
-        o.scale.setScalar(1);o.updateMatrix();handles.setMatrixAt(handles.count++,o.matrix);
+        o.scale.setScalar(1);o.updateMatrix();place(handles);
         if(active)put('kernels',a,.436-.053*progress,0,a.rot,1-.39*progress);
       }
       if(a.kind==='lamp'&&life.lamps.has(a.house)||a.kind==='oven'&&active){
@@ -255,7 +279,12 @@ export function furnishings(homes:Dwelling[],life:Household,maps:HouseMaps,mobil
     }
     for(const im of pools.values()){
       im.visible=im.count>0;
-      if(im.visible)im.instanceMatrix.needsUpdate=true;
+      if(changed.has(im)){
+        const a=im.instanceMatrix;
+        // Retain any wider pending prefix until it reaches the renderer.
+        const end=Math.max(im.count*16,a.updateRanges[0]?.count??0);
+        a.clearUpdateRanges();a.addUpdateRange(0,end);a.needsUpdate=true;
+      }
     }
   }
   return {group,update};

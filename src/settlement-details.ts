@@ -1,5 +1,6 @@
 // Authored household dressing, not an archaeological inventory. All fittings follow the facade.
 import * as THREE from 'three/webgpu';
+import {nearbyCapacity} from './nearby-capacity.ts';
 import type {Terrain} from './terrain.ts';
 import {buildingPoint,distanceToSegment,insideObstacle,rng,type Building,type Segment,type Obstacle} from './world-layout.ts';
 
@@ -63,26 +64,29 @@ export function settlementDetails(t:Terrain,plans:Building[],routes:Segment[],bu
  const batch=(geo:THREE.BufferGeometry,material:THREE.Material|THREE.Material[],list:Placement[],
   vary=false,proxy?:THREE.BufferGeometry)=>{
   if(!list.length)return;
-  const make=(geometry:THREE.BufferGeometry)=>{
-   const mesh=new THREE.InstancedMesh(geometry,material,list.length);
+  const reach=list===walls?115:list===jars?46:82;
+  const threshold=list===jars?19:26;
+  const make=(geometry:THREE.BufferGeometry,limit:number)=>{
+   const mesh=new THREE.InstancedMesh(geometry,material,limit);
    mesh.castShadow=mesh.receiveShadow=true;
-   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-   if(vary){mesh.setColorAt(0,new THREE.Color());mesh.instanceColor!.setUsage(THREE.DynamicDrawUsage);}
+   mesh.visible=false;mesh.count=0;
+   if(vary)mesh.setColorAt(0,new THREE.Color());
    group.add(mesh);
    return mesh;
   };
-  const im=make(geo),far=proxy?make(proxy):null;
+  // Both draw tiers can run at desktop range after a change of profile.
+  const im=make(geo,proxy?nearbyCapacity(list,threshold+3):list.length);
+  const far=proxy?make(proxy,nearbyCapacity(list,reach)):null;
   const meshes=far?[im,far]:[im];
+  const matrices=new Float32Array(list.length*16),colors=vary?new Float32Array(list.length*3):null;
   list.forEach((p,i)=>{
    o.position.set(p.x,p.y,p.z);o.rotation.set(0,p.rot,0);o.scale.set(p.sx,p.sy,p.sz);o.updateMatrix();
-   im.setMatrixAt(i,o.matrix);
-   if(vary)im.setColorAt(i,new THREE.Color().setHSL(.07+r()*.04,.12+r()*.14,.72+r()*.15));
+   o.matrix.toArray(matrices,i*16);
+   if(colors)new THREE.Color().setHSL(.07+r()*.04,.12+r()*.14,.72+r()*.15).toArray(colors,i*3);
   });
-  const matrices=im.instanceMatrix.array.slice(),colors=im.instanceColor?.array.slice();
   const detailed=new Uint8Array(list.length);
   cull.push((p,mobile)=>{
-   const range=(list===walls?115:list===jars?46:82)*(mobile ? .64 : 1);
-   const detail=(list===jars?19:26)*(mobile ? .67 : 1);
+   const range=reach*(mobile ? .64 : 1),detail=threshold*(mobile ? .67 : 1);
    for(const mesh of meshes)mesh.count=0;
    for(let i=0;i<list.length;i++){
     const a=list[i],d2=(p.x-a.x)**2+(p.z-a.z)**2;

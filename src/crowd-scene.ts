@@ -17,6 +17,19 @@ export const STREET_PORTRAITS=['pescador','padeira','oleiro','feirante','cordoei
 type Actor=ResidentActor|PortraitActor;
 type Entry={actor:Actor;visible:boolean;next:number};
 
+// Three updates descendants' world matrices even under invisible groups.
+// Only street actors have an independent line-of-sight test before rendering.
+// Leave the harbour crew, cargo and any visible actor on Three's normal path.
+class StreetRoot extends THREE.Group {
+  override updateMatrixWorld(force?:boolean){
+    if(!this.visible){
+      this.matrixWorldNeedsUpdate=true;
+      return;
+    }
+    super.updateMatrixWorld(force);
+  }
+}
+
 export class CrowdScene {
   root=new THREE.Group();
   library=new ResidentLibrary();
@@ -82,8 +95,8 @@ export class CrowdScene {
       if(!e){
         const palette=r.station?.id===0?0:r.palette;
         const i=this.pool.findIndex(actor=>actor.model===model&&actor.palette===palette);
-        const actor=i>=0?this.pool.splice(i,1)[0]:hd?new PortraitActor(hd,palette):
-          new ResidentActor(this.library.models.get(r.model)!,palette);
+        const actor=i>=0?this.pool.splice(i,1)[0]:hd?new PortraitActor(hd,palette,new StreetRoot()):
+          new ResidentActor(this.library.models.get(r.model)!,palette,new StreetRoot());
         this.root.add(actor.root);
         e={actor,visible:true,next:0};this.active.set(r.id,e);
       }

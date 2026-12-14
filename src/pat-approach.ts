@@ -6,12 +6,20 @@ import {animalGap,animalSweep} from './animal-space.ts';
 type Clear=(p:Vec2,q:Vec2)=>boolean;
 type Side=1|-1;
 type Target=Pick<FaunaAgent,'x'|'z'|'heading'|'scale'|'incline'>;
-export type PatPlan={
-  path:Vec2[];side:Side;heading:number;
+export type Approach={
+  path:Vec2[];heading:number;
   phase:'walking'|'turning'|'arrived'|'blocked';
-  animal:FaunaAgent;index:number;last:Vec2;pace:number;dt:number;
+  index:number;last:Vec2;pace:number;dt:number;
   braking:boolean;elapsed:number;stalled:number;
 };
+
+export type PatPlan=Approach&{animal:FaunaAgent;side:Side};
+type Sweep=(p:Vec2,q:Vec2,tracking?:boolean)=>boolean;
+
+export function startApproach(path:Vec2[],heading:number):Approach{
+  return {path,heading,phase:'walking',index:1,last:{...path[0]},pace:0,
+    dt:0,braking:true,elapsed:0,stalled:0};
+}
 
 const stop:Drive=Object.freeze({x:0,z:0,run:false,jump:false});
 const distance=(a:Vec2,b:Vec2)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -112,58 +120,67 @@ export function patApproach(hero:Vec2,a:FaunaAgent,clear:Clear):PatPlan|null{
     around(start,a,goals,clear)??around(start,a,goals,clear,true);
   if(!path)return null;
   const side=path.at(-1)===left?-1:1;
-  return {path,side,heading:(side===1?right:left).heading,phase:'walking',animal:a,
-    index:1,last:{...start},pace:0,dt:0,braking:true,elapsed:0,stalled:0};
+  return {...startApproach(path,(side===1?right:left).heading),side,animal:a};
 }
 
 // Look ahead into the next segment, shaving a corner only when the whole
 // chord is passable from the actual feet. Keep the original path for QA.
-function aim(plan:PatPlan,p:Vec2,clear:Clear){
-  const {path,animal}=plan;
+function aim(plan:Approach,p:Vec2,free:Sweep){
+  const {path}=plan;
   while(plan.index+1<path.length){
     const b=path[plan.index],c=path[plan.index+1],d=distance(p,b);
     const dx=c.x-b.x,dz=c.z-b.z,span=distance(b,c)||1;
     const along=Math.max(0,((p.x-b.x)*dx+(p.z-b.z)*dz)/span);
     if(d>.36&&along<=0)break;
-    if((d<.095||along>0)&&open(animal,p,c,clear)){
+    if((d<.095||along>0)&&free(p,c)){
       plan.index++;continue;
     }
     const cross=Math.sqrt(Math.max(0,d*d-along*along));
     const t=Math.min(1,(Math.max(0,.36-cross)+along)/span);
     const q={x:b.x+dx*t,z:b.z+dz*t};
-    if(open(animal,p,q,clear))return q;
+    if(free(p,q))return q;
     // A sharp corner near the muzzle may hide the full look-ahead.
     // Shorten just the visible arc, avoiding a repeated turn back to b.
-    if(!open(animal,p,b,clear,true))return null;
+    if(!free(p,b,true))return null;
     let lo=0,hi=t;
     for(let j=0;j<5;j++){
       const mid=(lo+hi)/2;
-      if(open(animal,p,{x:b.x+dx*mid,z:b.z+dz*mid},clear))lo=mid;
+      if(free(p,{x:b.x+dx*mid,z:b.z+dz*mid}))lo=mid;
       else hi=mid;
     }
     const lead={x:b.x+dx*lo,z:b.z+dz*lo};
-    if(distance(p,lead)<.005&&open(animal,p,c,clear,true)){
+    if(distance(p,lead)<.005&&free(p,c,true)){
       plan.index++;return c;
     }
     return lead;
   }
   const q=path[plan.index];
-  return open(animal,p,q,clear,true)?q:null;
+  return free(p,q,true)?q:null;
 }
 
 /** Feed this into Traversal once per frame. Zero walkSpeed with an explicit
  * direction asks Traversal to turn in place without setting position, heading
  * or velocity here. A null drive is terminal: inspect plan.phase. */
 export function patStep(plan:PatPlan,hero:Walker,dt:number,clear:Clear):Drive|null{
+  const a=plan.animal;
+  return approachStep(plan,hero,dt,(p,q,tracking)=>open(a,p,q,clear,tracking),
+    ()=>patApproach(hero.pos,a,clear),()=>{
+      const anchor=patAnchor(a,plan.side);
+      return reach(a,hero.pos)&&distance(anchor,plan.path.at(-1)!)<=TOLERANCE&&
+        Math.abs(angle(anchor.heading-plan.heading))<=TURN;
+    });
+}
+
+/** Shared dry-foot controller. Each interaction supplies its own swept
+ * clearance, replanning after braking, and check for a stale destination. */
+export function approachStep<T extends Approach>(plan:T,hero:Walker,dt:number,free:Sweep,
+    replan:()=>T|null,valid:()=>boolean):Drive|null{
   if(plan.phase==='arrived'||plan.phase==='blocked')return null;
   if(!(dt>0)||!Number.isFinite(dt))return stop;
-  const p=hero.pos,a=plan.animal,goal=plan.path.at(-1)!;
-  const anchor=patAnchor(a,plan.side),h=Math.min(dt,.25);
+  const p=hero.pos,goal=plan.path.at(-1)!,h=Math.min(dt,.25);
   const blocked=()=>{plan.phase='blocked';return null;};
   plan.elapsed+=h;
-  if(plan.elapsed>8||!reach(a,p)||!Number.isFinite(hero.heading)||
-      distance(anchor,goal)>TOLERANCE||Math.abs(angle(anchor.heading-plan.heading))>TURN||
-      !open(a,goal,goal,clear))return blocked();
+  if(plan.elapsed>8||!Number.isFinite(hero.heading)||!valid()||!free(goal,goal))return blocked();
   const moved=distance(p,plan.last);
   plan.last.x=p.x;plan.last.z=p.z;
   if(plan.braking){
@@ -171,7 +188,7 @@ export function patStep(plan:PatPlan,hero:Walker,dt:number,clear:Clear):Drive|nu
     // finish braking and re-evaluate from its actual resting location.
     if(plan.dt===0||moved>.0001){plan.dt=h;return stop;}
     if(distance(p,plan.path[0])>TOLERANCE){
-      const next=patApproach(p,a,clear);
+      const next=replan();
       if(!next)return blocked();
       Object.assign(plan,next,{elapsed:plan.elapsed});
     }
@@ -182,13 +199,13 @@ export function patStep(plan:PatPlan,hero:Walker,dt:number,clear:Clear):Drive|nu
   const speed=Math.max(plan.pace,plan.dt?moved/plan.dt:0);
   plan.dt=h;
   const finish=distance(p,plan.path.at(-1)!)<=TOLERANCE;
-  const target=finish?p:aim(plan,p,clear);
+  const target=finish?p:aim(plan,p,free);
   if(!target||(!finish&&distance(p,target)<TOLERANCE))return blocked();
   plan.phase=finish?'turning':'walking';
   const yaw=finish?plan.heading:Math.atan2(target.x-p.x,p.z-target.z);
   const turn=angle(yaw-hero.heading);
   if(finish&&Math.abs(turn)<=TURN&&plan.pace===0&&moved<.0001){
-    if(!open(a,p,plan.path.at(-1)!,clear))return blocked();
+    if(!free(p,plan.path.at(-1)!))return blocked();
     plan.phase='arrived';return null;
   }
   // Invert the dry-ground exponential steering gain and cap the visible
@@ -206,7 +223,7 @@ export function patStep(plan:PatPlan,hero:Walker,dt:number,clear:Clear):Drive|nu
     // Stand still to turn around, or to pivot into a tight final position.
     pace=plan.pace&&d>.08&&Math.abs(turn)<1.25?Math.min(pace,Math.max(.36,speed-h*4.5)):0;
     const ahead=pace*h+reserve;
-    if(pace&&!open(a,p,{x:p.x+x*ahead,z:p.z+z*ahead},clear))pace=0;
+    if(pace&&!free(p,{x:p.x+x*ahead,z:p.z+z*ahead}))pace=0;
   }
   plan.pace=finish?0:Math.min(pace,Math.max(0,(d-reserve)*.99/h));
   return {x,z,walkSpeed:plan.pace,run:false,jump:false};

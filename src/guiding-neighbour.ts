@@ -82,6 +82,12 @@ export class GuidingNeighbour {
   private waiting:Wait|null=null;
   private heroAhead=false;
   private time=0;
+  private stayUntil=10;
+  /** Do not restart the pointing animation while waiting for the guest. */
+  stayForWater(id:number){
+    if(this.state==='there'&&this.plan?.well.id===id)
+      this.stayUntil=Math.max(this.stayUntil,this.time+7);
+  }
   private stuck=0;
   private retry=0;
   private reroutes=0;
@@ -111,7 +117,7 @@ export class GuidingNeighbour {
     return false;
   }
   private set(phase:GuidePhase,waiting:Wait|null=null){
-    this.state=phase;this.waiting=waiting;this.time=0;this.retry=0;
+    this.state=phase;this.waiting=waiting;this.time=0;this.retry=0;this.stayUntil=10;
   }
   private clear(a:Vec2,b:Vec2){
     return this.space.clear(a,b,true)&&this.space.clear(b,a,true);
@@ -199,7 +205,7 @@ export class GuidingNeighbour {
       const there=this.state==='there';
       const person=headingTo(r,hero),well=headingTo(r,this.plan!.well);
       this.turn(r,there?well+clamp(.48*angle(person-well),-.85,.85):person,h);
-      if(there&&this.time>=10)this.leave('arrived');
+      if(there&&this.time>=this.stayUntil)this.leave('arrived');
       else if(!there&&this.time>=2.13)this.set('out');
       return;
     }
@@ -234,6 +240,22 @@ export class GuidingNeighbour {
       if(!back){
         if(this.waiting!=='path')this.set('wait','path');
         this.turn(r,headingTo(r,hero),h);
+        // A customer can take the final standing place after the route
+        // was planned. If we are already beside the well, leave the
+        // interaction point free and indicate it from the current spot.
+        // Never shorten an approach turn or move the customer.
+        if(this.stuck>=.55&&this.goals.length===1&&d<=1.1&&!this.heroAhead&&
+          squared(q,this.plan!.path.at(-1)!)<1e-10&&!free(q,q)){
+          const stop=this.plan!.path.at(-2)!,rim=this.plan!.well.approach;
+          // Shorten the last step, retaining its swept collision test and
+          // the walk back. A zero-length choice simply waits in place.
+          for(let j=7;j>=0;j--){
+            const near=at(d*j/8);
+            if(squared(near,stop)<1.1**2||squared(near,rim)<1.1**2||!free(r,near)||
+              !free(near,near)||!this.space.clear(near,near)||!this.clear(stop,near)||!this.clear(rim,near))continue;
+            this.goals[0]=near;this.stuck=0;this.set('out');return;
+          }
+        }
         if(this.stuck>=7||this.reroutes>28)return this.leave('blocked');
       }
       if(this.stuck>=.52&&!this.retry){

@@ -7,6 +7,10 @@ import {pantryMaterial} from './quarter-pantry.ts';
 import {provisions} from './quarter-goods.ts';
 import type {HouseMaps} from './facade-materials.ts';
 import type {Vec2} from './missions.ts';
+import {wellIdle,wellLift,wellPool,wellStone} from './well-lift.ts';
+import {WELL_DRAW,wellFrame,type WellFrame,type WellSide} from './well-winch.ts';
+
+export type WellAction={station:Station;side:WellSide;frame:WellFrame};
 
 const light=tint(0xefcf9c,1.14),dark=tint(0xad8363);
 function bench(table:boolean){
@@ -51,14 +55,6 @@ function frame(){
     f.pole([-1.359,2.293-side*.113,side*.94],[1.359,2.293-side*.113,side*.94],.069,light);
     f.pole([side*1.236,2.416,-1.115],[side*1.236,2.177,1.15],.046,dark);
   }
-  return f.geometry();
-}
-
-function well(){
-  const f=new Faces(1.38);
-  const tone=tint(0x858d93,1.08);
-  f.lathe(0,0,0,[[.817,-.31,.31],[.814,.068,.46],[.852,.14,.85],[.818,.22],[.796,.757],
-    [.86,.796],[.858,.92],[.579,.918],[.565,.766,.46],[.586,.264,.17]],tone,20);
   return f.geometry();
 }
 
@@ -136,7 +132,7 @@ export function marketScene(stations:Station[],maps:HouseMaps,mobile:boolean){
   const wood=material(maps.wood,.62),stone=material(maps.stone,.79);
   const canvas=loom(mobile),roof=marketShade(mobile);
   const stock=pantryMaterial(mobile);
-  const water=new THREE.MeshStandardMaterial({color:0x233f40,roughness:.12,metalness:.16});
+  const water=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.12,metalness:.16});
   const pools=new Map<string,THREE.InstancedMesh>();
   const add=(key:string,geometry:THREE.BufferGeometry,mat:THREE.Material,casts=true)=>{
     const mesh=new THREE.InstancedMesh(geometry,mat,stations.length);
@@ -145,9 +141,11 @@ export function marketScene(stations:Station[],maps:HouseMaps,mobile:boolean){
     group.add(mesh);pools.set(key,mesh);
   };
   add('table',bench(true),wood);add('seat',bench(false),wood);
-  add('canopy',roof.geometry,canvas);add('frame',frame(),wood);add('well',well(),stone);
+  add('canopy',roof.geometry,canvas);add('frame',frame(),wood);add('well',wellStone(false),stone);
+  add('waiting',wellIdle(),wood);
   add('stand',wellStand(),wood);add('rope',hoist(),wood);add('bucket',bucket(),wood);
-  add('water',new THREE.CircleGeometry(.59,18).rotateX(-Math.PI/2),water,false);
+  add('water',wellPool(),water,false);
+  pools.get('water')!.receiveShadow=true;
   add('cloth',tableRunner(mobile),canvas);add('trays',farCounter(),canvas);add('shade',farPitch(),canvas);
   for(const k of ['fruit','bakery','potter','fish','grains'] as Service[])add(k,provisions(k,mobile),stock);
   const colors=[0xfbe7bc,0xc5c3b1,0xe7c293,0xd39872,0xb8c69d,0xfff7dd];
@@ -162,10 +160,45 @@ export function marketScene(stations:Station[],maps:HouseMaps,mobile:boolean){
   const high=new Set<number>();
   const nearby:Station[]=[];
   let lastX=Infinity,lastZ=Infinity,lastDraw:number|null=null,lastPull=-1;
-  function update(p:Vec2,draw:number|null,pull:number,time=0){
-    const changed=(lastX-p.x)**2+(lastZ-p.z)**2>2.1**2;
-    if(changed){
+  let visiting=false,selected:Station|null=null,drawing=false;
+  let lift:ReturnType<typeof wellLift>|undefined,side:WellSide=1;
+  const rest=wellFrame(0);
+  // Only one close well gets moving parts. Use the same equipment at
+  // rest on either side of a draw, including the first frame of release.
+  function closest(p:Vec2){
+    let best:Station|null=null,limit=6.4**2;
+    for(const s of stations)if(s.kind==='well'){
+      const d=(p.x-s.x)**2+(p.z-s.z)**2;
+      if(s===selected&&d<8**2)return s;
+      if(d<limit){best=s;limit=d;}
+    }
+    return best;
+  }
+  // Omitting the fifth argument preserves the short campaign gesture.
+  // In exploration a null action still shows the winch at rest.
+  function update(p:Vec2,draw:number|null,pull:number,time=0,action?:WellAction|null){
+    // Starting or ending a draw at the same well never invalidates
+    // the rest of the town's instance buffers.
+    const moved=(lastX-p.x)**2+(lastZ-p.z)**2>2.1**2;
+    const changed=moved||visiting!==(action!==undefined);
+    visiting=action!==undefined;
+    const choice=visiting?(action?.station??(changed||drawing?closest(p):selected)):null;
+    const switched=choice?.id!==selected?.id;
+    if(choice&&(switched||drawing!==!!action||action&&side!==action.side)){
+      if(!lift){lift=wellLift(wood,stone,mobile,maps);group.add(lift.group);}
+      if(switched){
+        const z=(p.x-choice.x)*Math.sin(choice.rot)+(p.z-choice.z)*Math.cos(choice.rot);
+        side=z<0?-1:1;
+      }
+      side=action?.side??side;
+      lift.group.position.set(choice.x,choice.y,choice.z);
+      lift.group.rotation.y=choice.rot+(side<0?Math.PI:0);
+      if(!action)lift.update(rest,side);
+    }
+    selected=choice;drawing=!!action;
+    if(changed||switched){
       lastX=p.x;lastZ=p.z;
+      if(lift)lift.group.visible=!!selected;
       for(const im of pools.values())im.count=0;
       nearby.length=0;
       for(const s of stations){
@@ -173,8 +206,12 @@ export function marketScene(stations:Station[],maps:HouseMaps,mobile:boolean){
         if(distance2>range*range){high.delete(s.id);continue;}
 
         if(s.kind==='well'){
-          put('well',s);put('stand',s);put('water',s,0,.473);
-          nearby.push(s);
+          put('water',s,0,WELL_DRAW.water);
+          if(s.id!==selected?.id){
+            put('well',s);
+            if(visiting)put('waiting',s);
+            else{put('stand',s);nearby.push(s);}
+          }
         }else if(s.kind==='seat')put('seat',s);
         else{
           if(distance2<(close+(high.has(s.id)?3:0))**2){
@@ -190,6 +227,10 @@ export function marketScene(stations:Station[],maps:HouseMaps,mobile:boolean){
       for(const im of pools.values())flush(im);
     }
     if(pools.get('canopy')!.visible)roof.breeze(time);
+    if(visiting){
+      if(action&&lift)lift.update(action.frame,action.side);
+      return;
+    }
     if(!changed&&lastDraw===draw&&(draw===null||lastPull===pull))return;
     lastDraw=draw;lastPull=pull;
     const buckets=pools.get('bucket')!,ropes=pools.get('rope')!;
@@ -201,5 +242,17 @@ export function marketScene(stations:Station[],maps:HouseMaps,mobile:boolean){
     }
     flush(buckets);flush(ropes);
   }
-  return {group,update};
+  let disposed=false;
+  function dispose(){
+    if(disposed)return;
+    disposed=true;
+    lift?.dispose();
+    for(const mesh of pools.values()){mesh.geometry.dispose();mesh.dispose();}
+    // House maps are owned by the town. Only the two small procedural
+    // atlases and the market's own materials belong to this renderer.
+    for(const mat of [canvas,stock]){mat.map?.dispose();mat.normalMap?.dispose();}
+    for(const mat of [wood,stone,water,canvas,stock])mat.dispose();
+    group.clear();group.removeFromParent();
+  }
+  return {group,update,dispose};
 }

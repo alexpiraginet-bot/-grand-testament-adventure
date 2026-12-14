@@ -57,12 +57,16 @@ Neural\Producao\Entrada\VE3.zip
 Preserve os outros arquivos necessários ao módulo na pasta `Neural`. Os dois
 arquivos indicados têm o SHA-256 conferido antes de iniciar o processo. F8
 alterna a imagem. Após a primeira confirmação no cabeçalho da resposta, F9
-permite comparar a entrada com a saída do mesmo quadro. Em **Pausa → Ajustes → Resolução 3D**, escolha 1280×720, 1920×1080 ou
-2560×1440 e use **Salvar e reabrir**. A resolução de entrada é igual à de
-saída. A posição do barco é temporária, então desembarque antes de reabrir.
-Uma sessão nova no aplicativo escolhe 2560×1440. O perfil de usuário
-conserva a escolha seguinte. A janela adapta o quadro à tela e pode manter
-barras nas bordas. O tempo reportado pelo módulo cobre uma parte da duração
+permite comparar a entrada com a saída do mesmo quadro. Em **Pausa → Ajustes → Resolução 3D**,
+escolha a altura de 720p, 1080p ou 1440p e use **Salvar e reabrir**.
+A posição do barco é temporária, então desembarque antes de reabrir.
+Uma sessão nova escolhe 1440p. A câmera usa a proporção real da janela.
+Em 3440 × 1440 a 1440p o modo nativo renderiza 3440 × 1440. No modo NR,
+o módulo recebe e devolve 2560 × 1440, cobrindo o mesmo campo visual
+com menos amostras na horizontal. A apresentação, a divisória e as fotos
+recompõem a largura do monitor. Use F11 para a tela inteira.
+
+O tempo reportado pelo módulo cobre uma parte da duração
 do quadro. A taxa exibida precisa ser medida de ponta a ponta.
 Veja [o ensaio da R16](../../docs/DLSS5-STATUS.md) para a distinção entre a
 integração experimental instalada e os efeitos do jogo de navegador.
@@ -135,8 +139,9 @@ Use nomes com até 64 letras ASCII, dígitos, hífen ou sublinhado. Aguarde cada
 confirmação pelo evento `message` antes da nova captura. O par bruto é da
 próxima avaliação confirmada solicitada depois do comando. Cada pixel ocupa
 quatro bytes. As linhas vêm de cima para baixo, antes de compor a interface.
-O tamanho das capturas da janela de diagnóstico continua em 1920×1080
-independentemente da resolução configurada para o par.
+A janela de diagnóstico em `--probe` mantém 1920 × 1080. A opção
+`--probe-wide` reproduz uma janela de 3440 × 1369. Ambas usam um
+perfil isolado. Os pares gravam os pixels do módulo antes da apresentação.
 O cabeçalho de 16 bytes pertence àquela mesma saída. O log registra o índice,
 o estado e a duração. Descarte as amostras com gravação de arquivos ao medir
 desempenho.

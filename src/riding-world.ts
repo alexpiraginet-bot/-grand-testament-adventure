@@ -1,4 +1,4 @@
-import {MOUNT_RULES,type MountBodyQuery,type MountWorld,type MountedState} from './mount-controller.ts';
+import {MOUNT_RULES,type MountBarrier,type MountBodyQuery,type MountWorld,type MountedState} from './mount-controller.ts';
 import {BODY_HEIGHT,contact,type VillagePhysics} from './village-physics.ts';
 import type {FaunaAgent} from './fauna-simulation.ts';
 import type {Obstacle} from './world-layout.ts';
@@ -56,7 +56,7 @@ export function ridingSpace(state:MountedState,world?:Ground){
 }
 
 // R8 at scale 1.15 on a 42% cross slope still fits this bin halo.
-const CELL=8,REACH=1.2;
+const CELL=8,REACH=1.65;
 const cell=(v:number)=>Math.floor(v/CELL);
 const key=(x:number,z:number)=>x+65536*z;
 const empty:readonly Obstacle[]=[];
@@ -75,14 +75,15 @@ function scenery(boxes:readonly Obstacle[]){
       }
     }
   }
-  return (x:number,z:number,r:number,low:number,high:number)=>{
-    const local=r>REACH?boxes:grid.get(key(cell(x),cell(z)))??empty;
-    for(const b of local){
+  const local=(x:number,z:number,r:number)=>r>REACH?boxes:grid.get(key(cell(x),cell(z)))??empty;
+  const blocked=(x:number,z:number,r:number,low:number,high:number)=>{
+    for(const b of local(x,z,r)){
       if((b.top??Infinity)<=low||(b.bottom??-Infinity)>=high)continue;
       if(contact(x,z,b,r))return true;
     }
     return false;
   };
+  return {local,blocked};
 }
 
 const diagonal=Math.SQRT1_2;
@@ -101,13 +102,38 @@ export function ridingWorld(options:RidingWorldOptions):MountWorld{
   const ground={heightAt};
   const inside=(x:number,z:number)=>Number.isFinite(x+z)&&physics.terrain.inside(x,z,margin)&&!shore(x,z);
 
+  // Use the very same sections as a stationary sweep, but add a short
+  // sensing distance. Only fixed boxes steer the mount. People, moving
+  // objects and water are still checked by bodyClear on every attempt.
+  function barrier(s:MountedState):MountBarrier|null{
+    const {x,z,y,radius,heading,height}=s,arm=(s.halfLength??radius)-radius;
+    const size=arm>0?tilted(ground,x,z,heading,radius,arm):{radius,arm};
+    const sections=Math.ceil(2*size.arm/.22),n=Math.sin(heading),c=Math.cos(heading);
+    const reach=.16+.06*s.speed,probe=Math.hypot(size.radius,sections?size.arm/sections:0)+reach;
+    let overlap=0,best:MountBarrier|null=null;
+    for(let j=0;j<=sections;j++){
+      const v=sections?size.arm*(2*j/sections-1):0,px=x+n*v,pz=z-c*v;
+      for(const b of fixed.local(px,pz,probe)){
+        if((b.top??Infinity)<=y||(b.bottom??-Infinity)>=y+height)continue;
+        const push=contact(px,pz,b,probe);
+        if(!push)continue;
+        const d=Math.hypot(push.x,push.z);
+        if(d>overlap){
+          overlap=d;
+          best={x:push.x/d,z:push.z/d,gap:reach-d};
+        }
+      }
+    }
+    return best;
+  }
+
   function clear(x:number,z:number,r:number,root:number,along:number,height:number,
       animals:readonly Animal[],id:string){
     if(!physics.terrain.inside(x,z,margin+r)||shore(x,z)||blocked(x,z,r)||occupied(x,z,r))return false;
     const y=heightAt(x,z);
     if(!Number.isFinite(y)||y<dryHeight||Math.abs(y-root)>along*maxSlope+groundTolerance)return false;
     const low=Math.min(root,y),high=Math.max(root,y)+Math.max(BODY_HEIGHT,height);
-    if(fixed(x,z,r,low,high)||physics.at(x,z)||physics.ceilingAt(x,z,low)<high)return false;
+    if(fixed.blocked(x,z,r,low,high)||physics.at(x,z)||physics.ceilingAt(x,z,low)<high)return false;
     // The sight grid includes swinging doors, market beams, the stone
     // foundation and the timber ladder. Query a continuous height range.
     const layers=Math.max(1,Math.ceil((high-low)/(2*r)));
@@ -172,5 +198,5 @@ export function ridingWorld(options:RidingWorldOptions):MountWorld{
     }
     return true;
   }
-  return {heightAt,inside,bodyClear};
+  return {heightAt,inside,bodyClear,barrier};
 }

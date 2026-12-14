@@ -1,4 +1,4 @@
-import {passingPath} from './galilee-passing.ts';
+import {passingPath,type YardBlock} from './galilee-passing.ts';
 import type {Vec2} from './missions.ts';
 
 type WalkingContext={
@@ -162,7 +162,7 @@ export class RoadCruise {
 
   /** A frame may finish one segment and continue around the next corner.
    * All displacement, even the final centimetre, must come from move(). */
-  step(pos:Vec2,dt:number,speed:number,move:CruiseMove,people?:readonly Vec2[]):Vec2{
+  step(pos:Vec2,dt:number,speed:number,move:CruiseMove,people?:readonly Vec2[],yard?:YardBlock):Vec2{
     let p={x:pos.x,z:pos.z};
     if(!this.active)return p;
     if(!finite(pos)){this.phase='invalid';return p;}
@@ -214,12 +214,14 @@ export class RoadCruise {
       this.best=this.metres;this.stalled=this.pending=0;this.wide=false;
     }else{
       this.stalled+=seconds;
-      if(this.stalled>=.21&&people?.length&&this.retry<=0){
-        const close=people.some(r=>(r.x-p.x)**2+(r.z-p.z)**2<1.08**2);
+      if(this.stalled>=.21&&(people?.length||yard)&&this.retry<=0){
+        // A map path is computed before the farmyard is simulated. Check
+        // live bodies only on a stall, without steering around static walls.
+        const close=people?.some(r=>(r.x-p.x)**2+(r.z-p.z)**2<1.08**2)||yard?.(p,p,.58);
         this.pending=close?this.stalled:0;
         this.retry=.34;
         if(close){
-          const detour=passingPath(p,this.path,this.target,people,move,this.wide);
+          const detour=passingPath(p,this.path,this.target,people??[],move,this.wide,yard);
           this.wide=!detour&&!this.wide;
           if(detour){
             const fast=this.accelerated;

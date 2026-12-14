@@ -104,6 +104,7 @@ import {quarter} from './quarter.ts';
 import {handwork} from './handwork.ts';
 import {readPreferences,renderRatio} from './preferences.ts';
 import {parseDesktopFrame} from './neural-format.ts';
+import {viewAspect,desktopBuffer,displayPhoto} from './desktop-view.ts';
 import {installedHost} from './neural-shared.ts';
 import {gpuReader} from './neural-gpu.ts';
 import {localDisplay} from './neural-display.ts';
@@ -118,6 +119,10 @@ import {ridingWorld} from './riding-world.ts';
 import {createPolitePose} from './polite-pose.ts';
 import {companionCamera} from './companion-camera.ts';
 import {WellVisit} from './well-visit.ts';
+import {WellDraw} from './well-draw.ts';
+import {WellSound} from './well-sound.ts';
+import {wellCamera} from './well-camera.ts';
+import {createWellPose} from './well-pose.ts';
 import {NEIGHBOUR,faceNeighbour,neighbourPin} from './neighbour-map.ts';
 import {LocalTalk} from './local-talk.ts';
 import {DonkeyBond} from './donkey-bond.ts';
@@ -140,7 +145,7 @@ import {companionShot} from './companions-camera.ts';
 import {companionLanding,companionNets} from './companions-landing.ts';
 import {loadNpcActor,type NpcActor} from './npc-actor.ts';
 import {NpcNavigation,npcSpawn,npcCrossesBox,NPC_MOTION,type NpcGround} from './npc-navigation.ts';
-import {candidates,preferResponder,receiver,switchFocus,type Target,type Receiver} from './interactions.ts';
+import {REACH,candidates,preferResponder,receiver,switchFocus,type Target,type Receiver} from './interactions.ts';
 import {ContextAction,WaterActionBuffer,beginConversation,advanceConversation,conversationLabel,type Conversation} from './context-action.ts';
 import { loadTripoAssets, disposeTripoAssets, sceneryMesh } from './tripo-assets.ts';
 import { LoadingScreen, loadingProfile, prepareShaders, withDeadline } from './loading.ts';
@@ -248,8 +253,13 @@ async function main() {
   const renderer = new THREE.WebGPURenderer({ canvas, antialias: quality !== "low" && fxLevel === "off", forceWebGL, logarithmicDepthBuffer: true,
     trackTimestamp: params.has("bench") });
   const syncResolution=()=>renderer.setPixelRatio(desktop?1:renderRatio(prefs.scale,startupProfile.mobile,quality,devicePixelRatio,innerWidth,innerHeight));
-  syncResolution();
-  renderer.setSize(desktop?.width??innerWidth,desktop?.height??innerHeight,false);
+  let transport=!!desktop&&desktop.endpoint!=='native';
+  const sizeView=()=>{
+    const {width,height}=desktop?desktopBuffer(desktop,viewAspect(innerWidth,innerHeight),transport)
+      :{width:innerWidth,height:innerHeight};
+    renderer.setSize(width,height,false);
+  };
+  syncResolution();sizeView();
   renderer.toneMapping = TONE_MAPPING[visual.tone];
   renderer.toneMappingExposure = visual.exposure;
   renderer.shadowMap.enabled = true;
@@ -300,6 +310,7 @@ async function main() {
   const traversalPose=createTraversalPose(actor.root);
   const politePose=createPolitePose(actor.root);
   const patPose=createPatPose(actor.root);
+  const wellPose=createWellPose(actor.root);
   const wetCloth=createWetCloth(actor.root);
   startup.signal.addEventListener('abort',wetCloth.dispose,{once:true});
   if(loading.diagnostics().failed>0)throw new Error('Alguns modelos não chegaram. Confira a conexão e tente novamente.');
@@ -471,7 +482,7 @@ async function main() {
       ...companions.followers()];
   };
 
-  const camera = new THREE.PerspectiveCamera(touch && innerHeight > innerWidth ? 62 : 52, desktop?16/9:innerWidth / innerHeight, 0.1, 60000);
+  const camera = new THREE.PerspectiveCamera(touch && innerHeight > innerWidth ? 62 : 52, viewAspect(innerWidth,innerHeight), 0.1, 60000);
   const cam = { yaw: player.heading, pitch: 0.2, dist: touch && innerHeight > innerWidth ? 5.2 : 4.4, idle: 0 };
   // ?cam=mola: the head the camera looks at trails him on a spring, and the camera eases back out after a wall (camera.ts)
   const camMode = parseCam(params.get("cam"));
@@ -550,7 +561,7 @@ async function main() {
   work.setBystander(bystander);
   ride.setPierOccupancy((x,z)=>bystander(x,z,.30));
   const animals=new AnimalCare(household,()=>faunaScene?.visibleApprovedAgents()??[]);
-  const yardSound=new YardSound();
+  const yardSound=new YardSound(),wellSound=new WellSound();
   const yardSpace=new AnimalSpace((x,z,r)=>town.physics.blocked(x,z,r)||treeBlocked(x,z,r)||
     work.blocked(x,z,r)||pedestrians(x,z,r));
   const mountTrip=new RidingTrip({
@@ -574,7 +585,7 @@ async function main() {
     const allowed=audioAllowed();sfx.setPaused(!allowed);
     const running=allowed&&!audioMuted;
     streetTalk.sync(running&&visiting,prefs.voices);
-    if(!running||!visiting)yardSound.stop();
+    if(!running||!visiting){yardSound.stop();wellSound.stop();}
     if(natureAudio&&running!==natureRunning){if(running)natureAudio.resume();else natureAudio.stop();natureRunning=running;}
   };
   const soundButton=document.createElement('button');soundButton.id='soundbtn';soundButton.type='button';soundButton.className='credbtn';
@@ -594,13 +605,14 @@ async function main() {
   addEventListener('pointerdown',resumeAudioFromGesture,{capture:true,passive:true});
   addEventListener('keydown',resumeAudioFromGesture,{capture:true});
   document.addEventListener('visibilitychange',syncAudio);
-  addEventListener('pagehide',()=>{streetTalk.sync(false,0);yardSound.stop();natureAudio?.stop();natureRunning=false;sfx.setPaused(true);});
+  addEventListener('pagehide',()=>{streetTalk.sync(false,0);yardSound.stop();wellSound.stop();natureAudio?.stop();natureRunning=false;sfx.setPaused(true);});
   const overlayIsOpen=()=>!$('credits').hidden||!$('nuvem').hidden||!$('end').hidden;
   const syncOverlay=()=>setPanelPaused('overlay',overlayIsOpen());
   const audioPanels=new MutationObserver(syncOverlay);
   for(const id of ['credits','nuvem','end'])audioPanels.observe($(id),{attributes:true,attributeFilter:['hidden']});
   startup.signal.addEventListener('abort',()=>{
-    yardSound.dispose();streetTalk.dispose();mountTrip.reset();patPose.dispose();rider.dispose();residents.dispose();
+    wellSound.dispose();yardSound.dispose();streetTalk.dispose();mountTrip.reset();wellPose.dispose();patPose.dispose();rider.dispose();residents.dispose();
+    markets.dispose();
     natureAudio?.dispose();natureRunning=false;sfx.setPaused(true);audioPanels.disconnect();
     faunaScene?.dispose();faunaPopulation?.clear();faunaPopulation=null;faunaAgents=[];faunaBlocked=()=>false;faunaStatus='disposed';
     simao?.dispose();simao=null;simNav=null;npcStatus='disposed';
@@ -647,6 +659,8 @@ async function main() {
     }catch(error){failFauna(error);}
   };
   const cruise=new RoadCruise();
+  const yardAlongRoute=(p:Vec2,q:Vec2,margin:number)=>
+    yardSpace.routeBlocked(p,q,town.physics.heightAt(p.x,p.z),margin);
   const changePace=()=>{
     if(!cruise.eligible||panelPauses.size||overlayIsOpen()||hudEl.hidden)return;
     const accelerated=cruise.togglePace();
@@ -669,7 +683,7 @@ async function main() {
   let portMark:Vec2|null=null;
   const atlas=galileeAtlas(terrain,network,lanes);
   let walkingTo:Vec2|null=null,doorHeading:number|null=null,doorOrbit:number|null=null,doorSettle=0;
-  const walkBlock=()=>bond.active?'Termine o carinho para seguir a pé':mountTrip.active?'Desça do jumento para seguir a pé':ascent.active||motion.inMotion||motion.depth>.5||!ride.active&&motion.y-footSurface(player.pos.x,player.pos.z)>.17?'Volte a pisar em terra firme para seguir':walkingRestriction({
+  const walkBlock=()=>drawing.active?'Solte a corda antes de seguir a pé':bond.active?'Termine o carinho para seguir a pé':mountTrip.active?'Desça do jumento para seguir a pé':ascent.active||motion.inMotion||motion.depth>.5||!ride.active&&motion.y-footSurface(player.pos.x,player.pos.z)>.17?'Volte a pisar em terra firme para seguir':walkingRestriction({
     visiting,aboard:ride.active,carrying:work.carrying,delivery:!!commerce.destination,
     talking:!!activeTalk,leading:animals.walkSpeed!==null,
   });
@@ -717,11 +731,12 @@ async function main() {
     onOpenChange:open=>setPanelPaused('worldmap',open),button:$("mapbtn") as HTMLButtonElement});
 
   $('radarbtn').onclick=()=>map.openLocal();
+  let refreshFrames:(()=>void)|undefined;
   let resizeTimer:ReturnType<typeof setTimeout>;
   addEventListener("resize", () => { clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>{
     syncResolution();
-    renderer.setSize(desktop?.width??innerWidth,desktop?.height??innerHeight,false);
-    camera.aspect = desktop?16/9:innerWidth / innerHeight;
+    sizeView();refreshFrames?.();
+    camera.aspect = viewAspect(innerWidth,innerHeight);
     camera.fov = touch && innerHeight > innerWidth ? 62 : 52;
     camera.updateProjectionMatrix();
     if (csm?.camera) csm.updateFrustums();          // cascades follow the new fov/aspect (no-op before their first build)
@@ -838,7 +853,7 @@ async function main() {
     const graph=sfx.start();
     if(graph){
       streetTalk.connect(graph.context,graph.output);
-      yardSound.connect(graph.context,graph.output);
+      yardSound.connect(graph.context,graph.output);wellSound.connect(graph.context,graph.output);
     }
     if(graph&&!natureAudio)natureAudio=new FaunaAudio(graph.context,graph.output,faunaAudioManifest(import.meta.env.BASE_URL),{habitats,maxVoices:3,onError:(id,error)=>console.warn(`Som opcional indisponível: ${id}`,error)});
     hud.show();
@@ -907,7 +922,14 @@ async function main() {
   const neural=desktop&&desktop.endpoint!=='native'&&backend==='WebGPU'&&fx?localDisplay(canvas,desktop,()=>fx.motion(),
     ()=>gpuReader(renderer,fx.motionTexture,desktop.width,desktop.height)):null;
   if(neural)startup.signal.addEventListener('abort',neural.dispose,{once:true});
-  if(desktop)canvas.style.objectFit='contain';
+  if(desktop)canvas.style.objectFit='fill';
+  refreshFrames=neural?.reset;
+  const syncTransport=()=>{
+    if(transport===!!neural?.enabled)return;
+    transport=!!neural?.enabled;
+    sizeView();
+  };
+  syncTransport();
   // Enable the start button only after the first scene has actually rendered.
   if (cloud.enabled) setupCloudPanel({
     ensureCode: async () => {
@@ -1069,7 +1091,7 @@ async function main() {
     cue:k=>{if(k==='stop')yardSound.stop();else if(!audioMuted&&audioAllowed())yardSound.start(k);},
   });
   const explorer=exploration({mayBoard,physics:town.physics,stones:town.stoneWalls,harbor,deck,wave:lakeY,crowd:()=>residents.crowd,
-    animals:()=>visiting&&faunaScene?yardSpace:null,precise:()=>bond.active,
+    animals:()=>visiting&&faunaScene?yardSpace:null,precise:()=>bond.active||drawing.active,
     boat:()=>landed()?undefined:storyHull,other:bodyBlocked,say:(line,seconds)=>household.say(line,seconds)});
   const {motion,path:swimPath,submersion}=explorer;
   const wellVisit=new WellVisit({hero:player,crowd:()=>residents.crowd,talk:streetTalk,
@@ -1077,6 +1099,29 @@ async function main() {
     free:p=>!blocked(p.x,p.z,false)&&!town.physics.at(p.x,p.z)&&deck(p.x,p.z)===null&&
       !faunaAgents.some(a=>a.kind!=='fish'&&(a.x-p.x)**2+(a.z-p.z)**2<(a.radius+.34)**2),
     notice:(s,t)=>household.say(s,t)});
+  const drawing=new WellDraw({
+    clear:(s,p,q)=>{
+      const length=Math.hypot(q.x-p.x,q.z-p.z),n=Math.max(1,Math.ceil(length/.085));
+      let last=town.physics.heightAt(p.x,p.z);
+      for(let i=0;i<=n;i++){
+        const x=p.x+(q.x-p.x)*i/n,z=p.z+(q.z-p.z)*i/n;
+        const y=town.physics.heightAt(x,z);
+        if(y<.25||Math.abs(y-last)>.032||Math.abs(y-s.y)>REACH.rise||terrain.slopeAt(x,z)>.26||
+          blocked(x,z,false)||town.physics.at(x,z)||deck(x,z)!==null||
+          pedestrians(x,z,.306)||ride.quayBlocked(x,z))return false;
+        last=y;
+      }
+      for(const b of faunaAgents)if(b.kind!=='fish'&&(b.x-s.x)**2+(b.z-s.z)**2<25&&!animalClear(b,p,q))return false;
+      return true;
+    },
+    notice:(s,t)=>household.say(s,t),
+    hold:id=>wellVisit.drawing(id),
+    fill:s=>{
+      if(!work.canTrade(s.id)||!commerce.use(s.id,true))return false;
+      wellVisit.filled(s.id);tasks.action('station:'+s.id,s.kind,0);gamepad.feedback();
+      return true;
+    },
+  });
   const bedHeight=(x:number,z:number)=>town.physics.ground(x,z);
   const lakeView=underwaterScene(scene,camera,lake.mesh,bedHeight,houseMaps,softWater,actor.root,lightAtlas);
   startup.signal.addEventListener('abort',lakeView.dispose,{once:true});
@@ -1113,7 +1158,7 @@ async function main() {
       household.say('O ponto de volta está ocupado. Espere a passagem liberar e tente de novo.');
       return;
     }
-    wellVisit.cancel();streetTalk.rewind();bond.reset();yardSound.stop();
+    drawing.reset();wellSound.stop();wellView.reset();wellVisit.cancel();streetTalk.rewind();bond.reset();yardSound.stop();
     cruise.cancel();roofRun.cancel();anil.clear();activeTalk=null;actionFocus=null;contextAction.clear();
     mountTrip.reset();
     if(ride.active||ride.anchored||ride.voyage.ashore)ride.secure(stop.port);
@@ -1177,6 +1222,7 @@ async function main() {
   const trees=groveCamera(scene,treeBlocked,laneRay,laneFloor,laneInside);
   const together=companionCamera(laneRay,laneFloor,laneInside,treeBlocked);
   const patView=patCamera(laneRay,laneFloor,laneInside,treeBlocked);
+  const wellView=wellCamera(laneRay,laneFloor,laneInside,treeBlocked);
   let framing='off';
   // the story's two-shots (cinematic.ts): chosen when a line starts, blended in and out; cameraSolid matches the
   // obstruction test the follow camera already uses for houses and walls
@@ -1207,7 +1253,7 @@ async function main() {
   const fpsLog: number[] = [];
   const fpsEl = $("fps");
   const photo=setupPhoto({cam,period:()=>household.period,paused:on=>setPanelPaused('photo',on),refresh:()=>neural?.reset(),
-    frame:()=>neural?.image??canvas});
+    frame:()=>displayPhoto(neural?.image??canvas,desktop,camera.aspect)});
   const applyOptions=()=>{
     residents.setDensity(activityProfile(prefs.density,!!desktop,quality));
     work.setClayContacts(!!desktop&&prefs.clayContacts);
@@ -1293,6 +1339,7 @@ async function main() {
     if(!bench)gamepad.poll(performance.now());
     if(document.hidden || waitingToStart()){last=performance.now();return;}
     // Keep player control and collision ticks independent from the neural display latency.
+    if(desktop)syncTransport();
     const skipDisplay=!!neural?.busy&&!bench;
     const now = performance.now();
     const real = (now - last) / 1000; last = now;
@@ -1369,7 +1416,8 @@ async function main() {
       streetTalk.tick(activeDt,cam.yaw,!visiting||!freeHands||ride.active||mountTrip.active||motion.wet||streetAbove());
       const manual=jump||Math.hypot(input.move.x,input.move.y)>.08;
       if(look.dx||look.dy)bond.dismiss();
-      bond.prepare(activeDt,localStreet&&motion.standing&&!wellVisit.active,manual);
+      drawing.prepare(activeDt,localStreet&&motion.standing,manual,jump);
+      bond.prepare(activeDt,localStreet&&motion.standing&&!wellVisit.active&&!drawing.busy,manual);
       wellVisit.prepare(activeDt,localStreet&&!bond.active,manual);
     }
     if(roofRun.active&&live&&(jump||Math.hypot(input.move.x,input.move.y)>.08||!canRest))
@@ -1405,10 +1453,8 @@ async function main() {
         });
         explorer.carry(player.pos,mountTrip.y);
         if(jump&&mountTrip.seated)gamepad.feedback();
-        if(prefs.autoCamera&&!REDUCED_MOTION&&cam.idle>1.1&&input.move.y>.22&&mountTrip.seated&&mountTrip.speed>.25){
-          const delta=mountTrip.heading-cam.yaw;
-          if(Math.cos(delta)>0)cam.yaw+=Math.atan2(Math.sin(delta),Math.cos(delta))*(1-Math.exp(-1.8*dt));
-        }
+        // Steering is relative to the camera. Rotating it towards the mount
+        // here would continuously bend a held diagonal and defeat backing up.
         if(!mountTrip.active){markStop();persist(false);}
       }
     }else if(ride.active){
@@ -1425,6 +1471,8 @@ async function main() {
       player.pos.x=pose.x;player.pos.z=pose.z;player.heading=pose.heading;
       explorer.carry(player.pos,pose.y);
       if(prefs.autoCamera&&!REDUCED_MOTION&&!photo.active)followLadder(cam,pose,activeDt);
+    }else if(drawing.active){
+      if(live)explorer.manual(player,activeDt,drawing.advance(player,motion.y,activeDt));
     }else if(bond.active){
       if(live)explorer.manual(player,activeDt,bond.advance(player,activeDt));
     }else if(anil.visit.steering&&submersion.active){
@@ -1443,7 +1491,8 @@ async function main() {
       if(cruise.active&&!frozen&&!shot){
         const before=cruise.remaining;
         const next=cruise.step(player.pos,dt,5.2,(p,x,z)=>town.physics.move(p,x,z,(u,v)=>
-          outsideWalkable(u,v)||visiting&&yardSpace.blocks(u,v,p,town.physics.heightAt(p.x,p.z))),residents.crowd?.near);
+          outsideWalkable(u,v)||visiting&&yardSpace.blocks(u,v,p,town.physics.heightAt(p.x,p.z))),residents.crowd?.near,
+          visiting&&faunaScene?yardAlongRoute:undefined);
         const vx=next.x-player.pos.x,vz=next.z-player.pos.z;
         if(Math.hypot(vx,vz)>.0001){
           const turn=Math.atan2(vx,-vz);
@@ -1498,12 +1547,11 @@ async function main() {
         const lastHeading=player.heading;
         explorer.manual(player,dt,resting.guide(player,motion,drive,dt));
         bond.releaseTurn(player,lastHeading,activeDt);
-        // the camera drifts back behind him while he walks, as in the reels
-        // Recentring while S/the stick points backwards turns the reference frame
-        // into a feedback loop: backing away starts orbiting the NPC instead.
-        if (prefs.autoCamera && cam.idle > 1.2 && input.move.y > .08) { let e = player.heading - cam.yaw; e = Math.atan2(Math.sin(e), Math.cos(e)); cam.yaw += e * Math.min(1, dt * 1.6); }
+        drawing.releaseTurn(player,lastHeading,activeDt);
+        // Keep the manual look direction. Guided routes handle framing above.
       }
     }
+    if(live)drawing.afterMove(motion.y,player.pos);
     input.setJumpMode(!freeHands||motion.climbing||ascent.active?'hidden':
       mountTrip.active?mountTrip.seated?'brake':'hidden':ride.active?
       !ride.canHop?'hidden':overSide&&ride.clearSide(overSide)&&!motion.airborne?'dive':'jump':motion.edgeStone!==null?'vault':motion.button);
@@ -1544,7 +1592,7 @@ async function main() {
     lastRoof=terrace;
     if(live&&!mountTrip.active&&!overhead&&motion.standing&&!motion.wet&&!ride.active&&
       Math.abs(gy-footSurface(player.pos.x,player.pos.z))<.15)markStop();
-    patPose.restore();rider.restore();
+    wellPose.restore();patPose.restore();rider.restore();
     hero.root.position.set(player.pos.x,gy,player.pos.z);
     hero.root.rotation.y = -player.heading;
     skipping.restore();
@@ -1656,6 +1704,12 @@ async function main() {
         if(actionFocus&&!nearActions.some(o=>o.id===actionFocus))actionFocus=null;
         return receiver({ongoing:null,candidates:nearActions,chosen:actionFocus,mission:null});
       }
+      if(drawing.active||drawing.touch){
+        nearActions=actionAllowed?drawing.controls(player.pos,gy):[];
+        if(actionFocus&&!nearActions.some(t=>t.id===actionFocus))actionFocus=null;
+        hasMissionAction=false;activeTalk=null;
+        return receiver({ongoing:null,candidates:nearActions,chosen:actionFocus,mission:null});
+      }
       if(bond.active||bond.touch){
         nearActions=actionAllowed&&bond.active?bond.options([],player.pos,gy,true):[];
         hasMissionAction=false;activeTalk=null;actionFocus=null;
@@ -1742,6 +1796,10 @@ async function main() {
       }
       if(activeTalk && !paused && !frozen && (!nav || !simao?.root.visible || state.phase==='line'||roam.phase==='line'||teaching.phase==='line'||Math.hypot(nav.pos.x-player.pos.x,nav.pos.z-player.pos.z)>3.2
         ||gy<0||Math.abs(gy-terrain.heightAt(nav.pos.x,nav.pos.z))>.5||npcGround.segmentBlocked!(player.pos,nav.pos,.04)))activeTalk=null;
+      if(drawing.busy){
+        const busyId='station:'+drawing.action?.station.id;
+        nearActions=nearActions.filter(t=>t.id!==busyId);
+      }
       if(actionFocus&&!nearActions.some(target=>target.id===actionFocus))actionFocus=null;
       const goal=goals[state.mission];
       const allowMission=actionAllowed&&!visiting;
@@ -1771,7 +1829,10 @@ async function main() {
     else if(selected.to==='target'&&selected.id==='talk:simao')activeTalk=beginConversation(state.followers.includes('simao'));
     else if(selected.to==='target'){
       const [kind,code]=selected.id.split(':');
-      if(kind==='bond'&&visiting){
+      if(kind==='rope'&&visiting){
+        if(drawing.use(code))gamepad.feedback();
+        actionFocus=null;contextAction.clear();
+      }else if(kind==='bond'&&visiting){
         if(bond.use(selected.id,player.pos)){
           gamepad.feedback();cruise.cancel();swimPath.cancel();doorSettle=0;streetTalk.rewind();
           if(bond.active)household.say('',0);
@@ -1868,6 +1929,14 @@ async function main() {
           }
           if(prefs.shake&&residents.hasPortrait(r.id))greetingCamera.start(r,false);
         }
+      }else if(kind==='station'&&visiting&&town.market[Number(code)]?.kind==='well'){
+        if(work.canTrade(Number(code))){
+          if(!localStreet||!motion.standing||bond.calling)household.say('Pare junto à borda com as mãos livres.',2.6);
+          else if(drawing.begin(player.pos,town.market[Number(code)])){
+            gamepad.feedback();swimPath.cancel();doorSettle=0;
+          }
+        }
+        actionFocus=null;contextAction.clear();
       }else if(kind==='station'||(kind==='journey'&&visiting&&!ride.active)){
         const coinsBefore=household.trade.coins;
         const ok=work.canTrade(Number(code))&&(kind==='journey'?journey.use(selected.id,player.pos):commerce.use(Number(code)));
@@ -2113,13 +2182,17 @@ async function main() {
       else patView.update(head,camera.position,laneAim,activeDt,camera.aspect,
         (bond.active?cam.idle>.62?bond.reserved:null:bond.waiting),bond.cameraSide,bond.seconds,camera.fov,
         faunaScene?.touchPoint?.point??null);
+      if(!exterior||overhead||mountTrip.active||motion.inMotion||ascent.active||roomAdjusted||cruise.active||
+        resting.active||photo.active||REDUCED_MOTION||!prefs.shake||!prefs.autoCamera)wellView.reset();
+      else wellView.update(head,camera.position,laneAim,activeDt,camera.aspect,
+        cam.idle>.62?drawing.station:null,drawing.side,drawing.active?drawing.action?.frame??null:null,camera.fov,wellVisit.framed);
       camera.lookAt(laneAim);
     }
-    const greeting=photo.active?0:greetingCamera.update(camera,town.physics,player.pos,paused?0:dt,mountTrip.active||!!shot||overhead||!!activeTalk||lineOn||REDUCED_MOTION||
+    const greeting=photo.active?0:greetingCamera.update(camera,town.physics,player.pos,paused?0:dt,drawing.busy||mountTrip.active||!!shot||overhead||!!activeTalk||lineOn||REDUCED_MOTION||
       cruise.active||ride.active||mv>.06||!prefs.shake||
       !!look.dx||!!look.dy||Math.hypot(input.move.x,input.move.y)>.12||!playing&&!paused);
     domesticCamera.update(camera,town.physics,player.pos,paused?0:dt,
-      mountTrip.active||!!shot||frozen||photo.active||overhead||!!activeTalk||lineOn||greeting>0||REDUCED_MOTION||!prefs.shake||ride.active||!playing&&!paused,
+      drawing.busy||mountTrip.active||!!shot||frozen||photo.active||overhead||!!activeTalk||lineOn||greeting>0||REDUCED_MOTION||!prefs.shake||ride.active||!playing&&!paused,
       !!look.dx||!!look.dy||Math.hypot(input.move.x,input.move.y)>.12||mv>.06||changeFocus);
     hudEl.classList.toggle('greeting',greeting>.47);
     const inspecting=submersion.active&&!photo.active&&!shot&&anil.lens(camera,anil.visit,REDUCED_MOTION);
@@ -2136,7 +2209,7 @@ async function main() {
     if(visiting&&freeHands&&!ride.active&&!mountTrip.active&&!motion.wet)
       streetTalk.aside(explorer.aside,explorer.replying);
     if(!photo.active&&!overhead&&!shot&&!mountTrip.active&&!resting.active&&!motion.inMotion&&!motion.wet&&!ride.active)
-      politePose.apply(activeDt,streetTalk.pose,work.carrying||!!handGesture||!!animals.gesture||!!bond.touch);
+      politePose.apply(activeDt,streetTalk.pose,work.carrying||!!handGesture||!!animals.gesture||!!bond.touch||!!drawing.touch);
     harbor.carrier.update(t,activeDt,player.pos,fishingStage(),hero.root,ride.crossing?null:ride.helm,ride.helmPose,motion.swimming?clearTow:undefined);
     skipping.update(activeDt,player.pos,cam.yaw,ride.active||motion.inMotion||work.carrying||mv>.25||!!activeTalk||!!handGesture);
     const waterY=motion.wet&&!ride.active?lakeY(player.pos.x,player.pos.z,t):undefined;
@@ -2164,6 +2237,14 @@ async function main() {
       }catch(error){failFauna(error);}
     }
     const hooves=rider.apply(activeDt,mountTrip,faunaScene);
+    if(drawing.touch&&!shot&&!mountTrip.active&&!ride.active){
+      const {station,side,frame,scale}=drawing.touch;
+      wellPose.apply(station,side,frame,scale,drawing.walkingGuard);
+    }
+    if(drawing.guard&&!shot&&!mountTrip.active&&!ride.active){
+      const {station,side,frame}=drawing.guard;
+      if(Math.hypot(player.pos.x-station.x,player.pos.z-station.z)<1.65)wellPose.brace(station,side,frame.floor,drawing.walkingGuard);
+    }
     if(bond.touch&&!shot&&!work.carrying&&!mountTrip.active&&!ride.active&&!motion.inMotion&&faunaScene?.touchPoint)
       patPose.apply(bond.touch.side,bond.touch.t,faunaScene.touchPoint,bond.touch.scale);
     const rung=woodSteps.update(ascent.pose);
@@ -2180,7 +2261,8 @@ async function main() {
       motion.climbing||motion.airborne?undefined:waterY);
     neighborhood.update(shot?{x:shot.eye[0],z:shot.eye[2]}:player.pos,t,photo.light);
     contents.update(player.pos,t,domesticPose.lever);
-    markets.update(player.pos,commerce.bucket,commerce.pull,t);
+    markets.update(player.pos,commerce.bucket,commerce.pull,t,visiting?drawing.action:undefined);
+    wellSound.update(drawing.action?.frame??null,visiting&&live&&!audioMuted&&audioAllowed(),drawing.boostedPull);
     if((!paused||photo.active)&&residents.crowd){
       const nav=actualNpc();
       residents.update(player.pos,camera.position,town.physics,frozen||shot?0:dt,
@@ -2232,6 +2314,10 @@ async function main() {
             'Z sobe, X desce e C alterna entre profundidade fixa e automática.');
         hud.roam({kind:'free',activity:(submersion.manual?'MANUAL · ':'MERGULHO · ')+depth+' m',objective,dist:null,
           line:null,narrative:detail,guidance:detail,routes:[]},state,player.pos,player.heading,null,followers,notice,dt,input.touch);
+      }else if(drawing.active&&!lineOn){
+        const detail=input.touch?'Mova o analógico para soltar.':'Ande ou pule para soltar a corda.';
+        hud.roam({kind:'free',activity:'Poço',objective:drawing.objective,dist:null,line:null,
+          narrative:detail,guidance:detail,routes:[]},state,player.pos,player.heading,null,followers,notice,dt,input.touch);
       }else if(bond.active&&!lineOn){
         const detail='Para parar, mova-se ou escolha Cancelar carinho.';
         hud.roam({kind:'free',activity:'Jumento',objective:bond.approaching?'Chegue pela lateral':'Carinho no pescoço',
@@ -2415,6 +2501,7 @@ async function main() {
   if (DEBUG) {
     (window as unknown as Record<string, unknown>).__gta = {
       backend,build:BUILD_SHA,gpu:gpuName,display:()=>({width:canvas.width,height:canvas.height,quality,fx:fxLevel}),
+      viewport:()=>({width:canvas.clientWidth,height:canvas.clientHeight,aspect:camera.aspect,vertical:camera.fov,transport}),
       state, player, meta, goals, fpsLog, cam, heroSource, visiting:()=>visiting,
       visitPoint:()=>visit.current,journey:()=>journey.view(),
       galilee:()=>({extent:terrain.extent,land:highlands?.diagnostics(),grove:grove?.diagnostics(),ports:ride.ports(),voyage:ride.voyage,roads:roads.length,
@@ -2450,6 +2537,7 @@ async function main() {
       npc:()=>({status:npcStatus,error:npcError,profile:startupProfile.mobile?'mobile':'desktop',actor:simao?.diagnostics()??null,navigation:simNav?.diagnostics()??null,
         y:simao?.root.position.y??null,groundHeight:simNav?terrain.heightAt(simNav.pos.x,simNav.pos.z):null,constants:NPC_MOTION}),
       audio:()=>({...sfx.stats,nature:natureAudio?.stats??null,habitats,visibleAnimalEmitters:faunaScene?.visibleApprovedAgents().filter(a=>a.kind!=='fish').length??0}),
+      well:()=>({...drawing.diagnostics(),pose:wellPose.diagnostics(),camera:wellView.diagnostics(),sound:wellSound.diagnostics(),waterCount:household.bag.water}),
       bond:()=>({...bond.diagnostics(),camera:patView.diagnostics(),pose:patPose.diagnostics(),sound:yardSound.diagnostics()}),
       fauna:()=>({care:animals.diagnostics(),status:faunaStatus,error:faunaError,profile:startupProfile.mobile?'mobile':'desktop',
         renderer:faunaScene?.diagnostics()??null,population:faunaPopulation?.diagnostics()??null,

@@ -50,7 +50,8 @@ export function setupPhoto(h:Hooks){
   pane.onpointerdown=e=>{pane.setPointerCapture(e.pointerId);drag={id:e.pointerId,x:e.clientX,y:e.clientY};};
   pane.onpointermove=e=>{
     if(drag?.id!==e.pointerId)return;
-    angle(e.clientX-drag.x,e.clientY-drag.y);drag.x=e.clientX;drag.y=e.clientY;
+    const gain=e.pointerType==='mouse'?.5:1;
+    angle((e.clientX-drag.x)*gain,(e.clientY-drag.y)*gain);drag.x=e.clientX;drag.y=e.clientY;
   };
   pane.onlostpointercapture=e=>{if(drag?.id===e.pointerId)drag=null;};
   pane.onwheel=e=>{e.preventDefault();distance.value=String(+distance.value+Math.sign(e.deltaY)*4);h.cam.dist=+distance.value/10;};

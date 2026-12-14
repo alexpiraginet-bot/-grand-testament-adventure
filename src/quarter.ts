@@ -25,6 +25,7 @@ export function quarter(terrain:Terrain,homes:Dwelling[],stations:Station[],maps
   const arbors=vines(kit,terrain,homes,maps,mobile);
   const nets=fishingNets(kit,homes,maps,mobile);
   const lines=dryingLines(kit,terrain,homes,stations,maps,mobile,boxes);
+  kit.fit();
   const stats=Object.assign(kit.stats,{nets,dryingLines:lines.spans.length,vines:arbors.length,lamps:lamps.total,contactTriangles:0});
   function update(p:Vec2,t:number,period:SunPeriod='morning'){
     lamps.update(t,period);

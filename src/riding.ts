@@ -4,7 +4,7 @@ import type {FaunaAgent} from './fauna-simulation.ts';
 import {ridingBody} from './riding-world.ts';
 import {
   MOUNT_RULES as RULE,MountReservations,mountSupport,mountTraverse,prepareMount,
-  type MountedState,type MountDismountPreview,type MountFailure,type MountPosition,type MountTarget,type MountWorld,
+  type MountBarrier,type MountedState,type MountDismountPreview,type MountFailure,type MountPosition,type MountTarget,type MountWorld,
 } from './mount-controller.ts';
 
 export type RideSide=1|-1;
@@ -187,6 +187,9 @@ export class Riding {
   private yaw=0;
   private reversing=false;
   private obstruction:Block=null;
+  private contactBearing:number|null=null;
+  private backingOut:{bearing:number;remaining:number}|null=null;
+  private turnAssist:{bearing:number;remaining:number}|null=null;
 
   constructor(options:{walkSpeed:number;reservations?:MountReservations;maxSpeed?:number}){
     const {walkSpeed,maxSpeed=RIDING.top}=options;
@@ -256,23 +259,63 @@ export class Riding {
     if(this.mounted)this.reservations.release(this.mounted.animalId,this.owner);
     this.mounted=null;
     this.velocity=this.yaw=0;
-    this.reversing=false;this.obstruction=null;
+    this.clearSteering();
   }
   reset(){this.release();}
 
+  private clearSteering(){
+    this.contactBearing=null;
+    this.backingOut=this.turnAssist=null;
+    this.reversing=false;this.obstruction=null;
+  }
+
   // Try a small physical arc. The world sweeps the whole oriented capsule,
   // including pure turns, from the last accepted pose to this candidate.
-  private arc(s:MountedState,turn:number,travel:number,world:MountWorld):Block{
+  private arc(s:MountedState,turn:number,travel:number,world:MountWorld,gap?:number):Block{
     const a=s.heading+turn*.5,x=s.x+Math.sin(a)*travel,z=s.z-Math.cos(a)*travel;
     const y=world.heightAt(x,z);
     const next={...s,x,y,z,heading:s.heading+turn};
     if(Math.abs(y-s.y)>Math.abs(travel)*RULE.maxSlope+RULE.groundTolerance||!footing(next,world))return 'terrain';
+    // Keep two centimetres to start the next turn without the extra
+    // swept radius pinning the animal. Already closer? Always allow a
+    // separating step, subject to the unchanged full sweep and side exit.
+    if(travel>=0&&gap!==undefined&&gap<.14&&(world.barrier?.({...next})?.gap??Infinity)<Math.min(.02,gap)-1e-7)return 'body';
     if(!body(world,s,next))return 'body';
     // Keep an exit along the route. If both flanks were already obstructed
     // by a moving crowd, retain the option to back out along a clear path.
     if(!transfer(next,world)&&(travel>0||transfer(s,world)))return 'exit';
     s.x=x;s.z=z;s.y=y;s.heading=next.heading;
     return null;
+  }
+
+  // A turn in a notch may need the forefeet to step back first. Look
+  // only for enough room to begin the requested turn. This does not move
+  // the animal or authorise a future step. Each step still uses arc().
+  private turnRoom(s:MountedState,delta:number,world:MountWorld){
+    const turn=clamp(delta,-.62,.62),n=Math.sin(s.heading),c=Math.cos(s.heading);
+    let prior=s,partial=0,opening=0;
+    for(const d of [.22,.46,.78,1.10,1.42,1.74]){
+      const x=s.x-n*d,z=s.z+c*d,y=world.heightAt(x,z);
+      const at={...s,x,y,z,speed:0};
+      if(!footing(at,world)||!body(world,prior,at))break;
+      prior=at;
+      const next={...at};
+      if(!this.arc(next,turn,0,world)&&(world.barrier?.({...next})?.gap??1)>=.035)return d;
+      if(!partial&&d>=.46&&!this.arc({...at},turn*.45,0,world))partial=d;
+      if(!opening&&d>=.46&&!this.arc({...at},-turn,0,world))opening=d;
+    }
+    return partial||opening;
+  }
+
+  // Keep the spine aligned with a wall on a glancing approach. Never
+  // steer into a wall more sharply than requested. A square impact has
+  // no preferred side. This changes the desired yaw, not the position.
+  private tangent(bearing:number,wall:MountBarrier){
+    const dx=Math.sin(bearing),dz=-Math.cos(bearing);
+    const into=-(dx*wall.x+dz*wall.z),along=dz*wall.x-dx*wall.z;
+    if(into<=0||Math.abs(along)<=.30)return bearing;
+    const k=clamp(.07-wall.gap,-Math.min(.12,into/Math.abs(along)),.10),sign=Math.sign(along);
+    return Math.atan2(-sign*wall.z+k*wall.x,-sign*wall.x-k*wall.z);
   }
 
   private step(s:MountedState,h:number,input:Direction,world:MountWorld,reverse?:boolean){
@@ -283,10 +326,30 @@ export class Riding {
     }
     const m=Math.hypot(input.x,input.z),engaged=m>RIDING.dead;
     const power=engaged?clamp((m-RIDING.dead)/(1-RIDING.dead)):reverse?1:0;
-    const desired=engaged?Math.atan2(input.x,-input.z):s.heading;
-    const behind=Math.abs(angle(desired-s.heading-Math.PI));
-    const backing=reverse??(engaged&&behind<(this.reversing?RIDING.reverseLeave:RIDING.reverseEnter));
+    const bearing=engaged?Math.atan2(input.x,-input.z):s.heading;
+    const steer=angle(bearing-s.heading),wall=world.barrier?.({...s});
+    if(!engaged||!wall)this.contactBearing=null;
+    else if(this.contactBearing===null&&this.velocity>.10)this.contactBearing=bearing;
+
+    // One manoeuvre per directional press. Release or steer elsewhere
+    // to cancel it. The last few centimetres are covered under braking.
+    if(!engaged||this.turnAssist&&Math.abs(angle(this.turnAssist.bearing-bearing))>.46)this.turnAssist=null;
+    const assist=this.turnAssist,stop=Math.max(0,-this.velocity)**2/(2*RIDING.brake);
+    if(assist&&assist.remaining<=stop+.001)assist.remaining=0;
+    const turningBack=!!assist&&assist.remaining>0;
+
+    // S is camera-relative. Next to a wall, pulling towards the rear
+    // should not ask for a U-turn. Back straight for the first half metre:
+    // the obstacle nearest the nose can swap with one near the haunches.
+    const behind=Math.PI-Math.abs(steer);
+    if(!engaged||reverse===false||behind>=1.44)this.backingOut=null;
+    else if(!this.backingOut&&(wall||this.obstruction))this.backingOut={bearing,remaining:.56};
+    const exit=this.backingOut;
+    if(exit&&Math.abs(angle(exit.bearing-bearing))>.46)exit.remaining=0;
+    const backing=turningBack||(reverse??(!!exit||engaged&&behind<(this.reversing?RIDING.reverseLeave:RIDING.reverseEnter)));
     this.reversing=backing&&this.velocity<=.4;
+    const straight=turningBack||exit&&exit.remaining>0;
+    const desired=straight?s.heading+Math.PI:engaged&&wall?this.tangent(bearing,wall):bearing;
     const delta=engaged?angle(desired-s.heading+(backing?Math.PI:0)):0;
     const rate=RIDING.turn-(RIDING.turn-RIDING.fastTurn)*clamp(s.speed/RIDING.top);
     const goal=Math.sign(delta)*Math.min(rate,Math.sqrt(2*RIDING.yawAccel*Math.abs(delta)));
@@ -302,7 +365,8 @@ export class Riding {
     const error=Math.abs(delta)*1.32;
     const curve=error>=Math.PI/2?0:Math.min(Math.cos(error),1-.50*Math.abs(yaw)/rate);
     const limit=backing?-Math.min(RIDING.reverse,this.speed):this.speed;
-    const requested=limit*power*curve*slope;
+    const throttle=turningBack||exit?clamp(power/.4):power;
+    const requested=limit*throttle*curve*slope;
     const target=requested*this.velocity<0?0:requested;
     const accel=Math.abs(target)<s.speed?RIDING.brake:backing?1.65:RIDING.accel;
     const dv=clamp(target-this.velocity,-accel*h,accel*h),velocity=this.velocity+dv;
@@ -310,17 +374,25 @@ export class Riding {
     const travel=velocity*h-.5*dv*Math.abs(dv)/accel;
     this.obstruction=null;
     if(Math.abs(travel)+Math.abs(turn)>1e-12){
-      const blocked=this.arc(s,turn,travel,world);
+      const blocked=this.arc(s,turn,travel,world,wall?.gap);
+      if(turningBack)assist.remaining=blocked?0:assist.remaining+travel;
+      if(exit&&travel<0)exit.remaining=Math.max(0,exit.remaining+travel);
       if(blocked){
         // A glance along a wall can still turn on the spot. If the nose
         // cannot swing out, try a slow straight step, never a lateral slide.
-        const pivot=Math.abs(turn)>1e-8&&Math.abs(travel)>1e-8&&!this.arc(s,turn,0,world);
+        const pivot=Math.abs(turn)>1e-8&&Math.abs(travel)>1e-8&&!this.arc(s,turn,0,world,wall?.gap);
         const creep=clamp(travel,-.65*h,.65*h);
-        const along=!pivot&&Math.abs(turn)>1e-8&&Math.abs(creep)>1e-8&&Math.abs(delta)<.7&&
-          !this.arc(s,0,creep,world);
+        const along=!pivot&&Math.abs(turn)>1e-8&&Math.abs(creep)>1e-8&&(Math.abs(delta)<.7||backing&&this.backingOut)&&
+          !this.arc(s,0,creep,world,wall?.gap);
         this.obstruction=blocked;
         this.yaw=pivot?yaw:0;this.velocity=along?creep/h:0;
         s.speed=Math.abs(this.velocity);
+        // A rider changing direction may need room to pivot. Merely
+        // holding forward as the tangent curves must never trigger this.
+        if(!this.turnAssist&&wall&&this.stopped&&!backing&&Math.abs(steer)>.55&&
+          (this.contactBearing===null||Math.abs(angle(bearing-this.contactBearing))>.5)){
+          this.turnAssist={bearing,remaining:this.turnRoom(s,steer,world)};
+        }
         return;
       }
     }
@@ -336,7 +408,7 @@ export class Riding {
     if(!s)return null;
     if(options.paused||!(dt>0)||dt>RIDING.maxFrame||!Number.isFinite(input.x+input.z))return this.state;
     if(this.stopped&&!options.reverse&&Math.hypot(input.x,input.z)<=RIDING.dead){
-      this.reversing=false;this.obstruction=null;
+      this.clearSteering();
       return this.state;
     }
     const maxStep=Math.min(RIDING.step,RULE.sample/(this.speed+RIDING.turn*extent(s)));

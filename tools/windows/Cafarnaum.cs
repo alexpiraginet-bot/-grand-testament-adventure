@@ -56,7 +56,8 @@ namespace Cafarnaum
         [STAThread]
         private static int Main(string[] args)
         {
-            bool probe = args.Length == 1 && args[0] == "--probe";
+            bool wide = args.Length == 1 && args[0] == "--probe-wide";
+            bool probe = wide || (args.Length == 1 && args[0] == "--probe");
             if (args.Length > 0 && !probe) return 2;
             try
             {
@@ -68,7 +69,7 @@ namespace Cafarnaum
                 SetProcessDpiAwarenessContext(new IntPtr(-4)); // Per-monitor DPI awareness v2.
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
-                using (var window = new GameWindow(probe)) Application.Run(window);
+                using (var window = new GameWindow(probe, wide)) Application.Run(window);
                 return Environment.ExitCode;
             }
             catch (Exception ex)
@@ -80,7 +81,7 @@ namespace Cafarnaum
             }
         }
 
-        private GameWindow(bool diagnostic)
+        private GameWindow(bool diagnostic, bool wide)
         {
             probe = diagnostic;
             // The normal window pipelines copies across two slots. Only a
@@ -95,8 +96,9 @@ namespace Cafarnaum
                 FormBorderStyle = FormBorderStyle.None;
                 ShowInTaskbar = false;
                 StartPosition = FormStartPosition.Manual;
-                // Keep a constant 16:9 viewport for comparable interface captures.
-                Size = new Size(1920, 1080);
+                // Keep the 16:9 benchmark repeatable and exercise the user's
+                // maximized ultrawide window separately, without taking focus.
+                Size = wide ? new Size(3440, 1369) : new Size(1920, 1080);
                 Location = new Point(SystemInformation.VirtualScreen.Left - Width - 100, 0);
             }
             else
