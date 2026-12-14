@@ -2,7 +2,7 @@ import type {Vec2} from './missions.ts';
 import type {StreetBump} from './street-contact.ts';
 import {npcCanTraverse,type NpcGround} from './npc-navigation.ts';
 
-export type Guest={pos:Vec2;heading:number;speed:number;reason:string};
+export type Guest={pos:Vec2;heading:number;speed:number;reason:string;canStep?:(a:Vec2,b:Vec2)=>boolean};
 type Step={nav:Guest;elapsed:number;from:Vec2;to:Vec2};
 type Reserved=(nav:Guest,x:number,z:number)=>boolean;
 const distance=(a:Vec2,b:Vec2)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -23,6 +23,11 @@ export class StoryContact {
     this.quiet=Math.max(0,this.quiet-dt);
     if(this.last&&distance(hero,this.last.pos)>1.48)this.last=undefined;
   }
+  // Each actor must check the same ground that admitted its start point.
+  // At the waterline the DEM and its tessellated mesh can differ by mm.
+  private valid(nav:Guest,from:Vec2,to:Vec2){
+    return nav.canStep?.(from,to)??npcCanTraverse(this.world,from,to);
+  }
   brush(nav:Guest,name:string,p:Vec2,feet:number,vx:number,vz:number,radius:number):StreetBump|null{
     if(this.quiet||this.step||this.last===nav)return null;
     const x=nav.pos.x-p.x,z=nav.pos.z-p.z,d=Math.hypot(x,z);
@@ -38,7 +43,7 @@ export class StoryContact {
     for(const [lateral,back] of [[.82,.28],[.69,.05],[.41,.38],[.28,.13],[.09,.24]]){
       for(const sign of [side,-side] as const){
         const to={x:from.x+ux*back+uz*lateral*sign,z:from.z+uz*back-ux*lateral*sign};
-        if(distance(to,p)<d||!npcCanTraverse(this.world,from,to))continue;
+        if(distance(to,p)<d||!this.valid(nav,from,to))continue;
         if([.25,.5,.75,1].some(t=>this.reserved(nav,from.x+(to.x-from.x)*t,from.z+(to.z-from.z)*t)))continue;
         this.step={nav,elapsed:0,from,to};chosen=sign===1?1:-1;break;
       }
@@ -56,7 +61,7 @@ export class StoryContact {
     const a=step.from,b=step.to;
     const q={x:a.x+(b.x-a.x)*u,z:a.z+(b.z-a.z)*u};
     if((distance(hero,q)<.68&&distance(hero,q)<distance(hero,nav.pos))||
-      this.reserved(nav,q.x,q.z)||!npcCanTraverse(this.world,nav.pos,q)){
+      this.reserved(nav,q.x,q.z)||!this.valid(nav,nav.pos,q)){
       this.step=undefined;nav.speed=0;return true;
     }
     const desired=Math.atan2(b.x-a.x,a.z-b.z),da=desired-nav.heading;

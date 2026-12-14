@@ -5,6 +5,7 @@ import * as THREE from 'three/webgpu';
 import {NodeIO} from '@gltf-transform/core';
 import {ALL_EXTENSIONS} from '@gltf-transform/extensions';
 import roster from '../src/data/tripo-assets.json' with {type:'json'};
+import {renderedGroundHeight} from '../src/village-house-placement.ts';
 import {Terrain,decodeHeights} from '../src/terrain.ts';
 import {npcs,goals,heading} from '../src/episode.ts';
 import {initialState,type Vec2} from '../src/missions.ts';
@@ -287,12 +288,15 @@ test('three distinct silhouettes fit at the two real calls across portrait, land
 });
 
 test('5 · the actual called Simão takes a dry, bounded step when approached for six seconds',()=>{
-  const at={x:-205.9,z:435.2},player={x:at.x,z:at.z-.76};
+  const at=npcSpawn(land,specs[0].pos)!,player={x:at.x,z:at.z-1.18};
+  const surface={...land,heightAt:(x:number,z:number)=>renderedGroundHeight(terrain,x,z,terrain.n-1)};
+  assert.ok(distance(at,{x:-205.9,z:435.2})<.05);
+  assert.ok(!npcStandable(surface,at),'reproduces the installed render vs navigation mismatch');
   assert.ok(npcStandable(land,at));
   const nav=new NpcNavigation(land,at,0),state=initialState();
   state.phase='play';state.mission=2;state.followers.push('simao');
   const mates=new Companions({scene:new THREE.Scene(),hero:{pos:player,heading:Math.PI},state,
-    specs,world:land,landing:null,net:null,mobile:false,simao:()=>nav,visiting:()=>false});
+    specs,world:surface,landing:null,net:null,mobile:false,simao:()=>nav,visiting:()=>false});
   let spoken=0,peak=0;
   for(let i=0;i<360;i++){
     const hit=mates.brush(nav,player,land.heightAt(player.x,player.z),0,1.6);
