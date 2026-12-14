@@ -1,6 +1,7 @@
 import {Group,Vector3} from 'three/webgpu';
 import {Surface,ThreadMesh,along,type HarborMaterials} from './harbor-mesh.ts';
 import type {FirstPierAccess} from './first-pier-access.ts';
+import type {Vec2} from './missions.ts';
 import type {PierOpening} from './first-pier-gates.ts';
 
 // Reuse the pier timber and its real knot locations. The cord is lowered
@@ -17,7 +18,9 @@ export function firstPierBridges(group:Group,mats:HarborMaterials,access:FirstPi
   deck.add(...boards);deck.visible=false;
   group.add(cords.obj,deck);
   let lastId=-1,lastOpen=-1;
-  function update(){
+  function update(viewer?:Vec2){
+    // Don't leave hanging lines over a pier outside its visibility range.
+    cords.obj.visible=!viewer||openings.some(({a})=>Math.hypot(a[0]-viewer.x,a[2]-viewer.z)<140);
     const moving=access?.bridge(),id=moving?.id??-1,open=moving?.open??0;
     if(lastId!==id||lastOpen!==open){
       cords.reset();

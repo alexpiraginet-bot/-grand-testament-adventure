@@ -55,7 +55,7 @@ export function setupHarbor(scene:THREE.Scene,terrain:Terrain,houseMaps:HouseMap
     blocked:layout.blocked,deckHeight:layout.deckHeight,ray:layout.ray,
     update:(t:number,p:Vec2)=>{
       const light=scene.environmentIntensity;
-      ride.update(t,p,light);piers.update(p,t,light,!ride.secured,ride.mooring);bridges();shore(p);net.animate(t,p);
+      ride.update(t,p,light);piers.update(p,t,light,!ride.secured,ride.mooring);bridges(p);shore(p);net.animate(t,p);
       Object.assign(diagnostics,sail(t,p,light,ride.pose,ride.moved));crew.update(t,p);
     },
   };
