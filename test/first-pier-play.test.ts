@@ -95,7 +95,10 @@ test('a loaded first-pier location is not a swim target while still tied',()=>{
     assert.equal(m.launch(id),false);assert.equal(ride.takeHelm(SKIFF),false);
     assert.ok(m.cancel());assert.equal(m.state(id),'landing');assert.ok(m.complete(id));
   }
-  for(const id of [5,7,8,9,11,14,15,41,-1]){
+  for(const id of [41,42,43,44]){
+    assert.equal(m.state(id),'tied');assert.equal(m.swimmable(id),false);assert.equal(ride.takeHelm(id),false);
+  }
+  for(const id of [5,7,8,9,11,14,15,-1]){
     assert.equal(m.state(id),'protected');assert.equal(ride.takeHelm(id),false);
   }
 });

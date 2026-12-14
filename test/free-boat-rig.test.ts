@@ -1,3 +1,6 @@
+import {GALILEE,GalileeField} from '../src/galilee-field.ts';
+import {pierPlans} from '../src/lake-voyage-ports.ts';
+import {regionalBoatId} from '../src/regional-boat.ts';
 import {FirstPierChannel} from '../src/first-pier-channel.ts';
 import {PIER_SITES} from '../src/harbor-pier.ts';
 import {test} from 'node:test';
@@ -281,4 +284,77 @@ test('first-pier tools stay within the quay, hold both real palms and stow in re
   assert.equal(rig.snapshot().pier,null);
   assert.equal(staff.visible,false);
   rig.dispose();
+});
+
+test('the freight boats brace at their own pier and move the tiller clear of the stowed pole',real,async()=>{
+  const terrain=new Terrain(read('cafarnaum'),decodeHeights(read('cafarnaum-heights')));
+  terrain.extend(new GalileeField(readFileSync(new URL('../public/'+GALILEE.url,import.meta.url)),terrain));
+  const ports=pierPlans(terrain,(x,z)=>terrain.heightAt(x,z)<-.55,.475*.93);
+  assert.equal(ports.length,4);
+  const captain=new FreeBoatWater(terrain,[],ports),rider=await hero();
+  const dt=1/18;
+  for(const [i,port] of ports.entries()){
+    const mobile=i%2===1,id=regionalBoatId(port),p=new FreeBoatPilot(id,captain);
+    const lake=water(terrain.extent,terrain,{mobile}),sample=lakeSampler(terrain,mobile);
+    lake.update(0,p);
+    const group=new THREE.Group(),mats=harborMaterials({} as HouseMaps,mobile);
+    const rig=createFreeBoatRig(group,mats,mobile,sample);
+    const tiller=group.getObjectByName('Cana do leme')!;
+    const pole=group.getObjectByName('Varejão de manobra')!;
+    let t=0;
+    const frame=(channel:FirstPierChannel|null)=>{
+      channel?.sync(p,t);
+      const pose=p.pose(t,sample);
+      rig.update(p,pose,t,.8,channel);rider.animate(rig,p,pose,dt);
+      const tool=rig.snapshot().pier!;
+      assert.equal(tool.side,1);
+      close(at(tool.tip).distanceTo(at(tool.handle)),3.37*.79/.91);
+      if(channel&&channel.stowed===0){
+        const rod=new THREE.Line3(at(tool.tip),at(tool.handle));
+        for(const side of ['Left','Right']){
+          const palm=rider.palm(side);
+          close(rod.closestPointToPoint(palm,true,view()).distanceTo(palm),0);
+        }
+        if(channel.push<=.56)close(at(tool.tip).distanceTo(view().copy(channel.brace!)),0);
+      }else if(tool.stow===1){
+        const point=tiller.worldToLocal(rider.palm('Right'));
+        close(Math.hypot(point.x,point.y),0);
+        assert.ok(point.z>1.61&&point.z<1.87);
+        // Compare the actual bound grip against the vertical shaft in the
+        // moving hull frame. The two pieces of wood have finite radii.
+        const shaft=new THREE.Line3(at(tool.tip),at(tool.handle));
+        for(const grip of [1.63,1.73,1.83,1.90]){
+          const g=tiller.localToWorld(view().set(0,0,grip));
+          assert.ok(shaft.closestPointToPoint(g,true,view()).distanceTo(g)>.058);
+        }
+      }
+      return tool;
+    };
+    const out=FirstPierChannel.launch(port,t);
+    const step=(q:FirstPierChannel)=>{
+      let depth=0;
+      for(let i=0;i<320;i++){
+        const a=frame(q);
+        if(a.stow===0)depth=Math.max(depth,sample(a.tip[0],a.tip[2],t)-a.tip[1]);
+        if(q.finished){assert.ok(depth>.09);return;}
+        q.tick({move:{x:0,y:q.inputSign},run:true},dt,t,()=>null);t+=dt;
+      }
+      assert.fail('regional channel did not finish');
+    };
+    // Let the handwork layer blend in at the berth before measuring its hold.
+    for(let j=0;j<6;j++){
+      out.sync(p,t);
+      const m=p.pose(t,sample);
+      rig.update(p,m,t,.8,out);rider.animate(rig,p,m,dt);
+    }
+    step(out);assert.ok(pole.visible);
+    for(const turn of [-1,1]){
+      p.turn=turn;p.windHeel=.068;
+      t+=dt;frame(null);
+    }
+    p.turn=p.windHeel=0;
+    const back=FirstPierChannel.dock(port,p,t);
+    assert.ok(back);step(back);
+    rig.dispose();lake.mesh.geometry.dispose();lake.mesh.material.dispose();
+  }
 });

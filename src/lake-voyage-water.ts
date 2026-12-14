@@ -1,5 +1,6 @@
 import {BOATS,BOAT_METRES,SKIFF} from './harbor-fleet.ts';
 import {PIER_SITES} from './harbor-pier.ts';
+import {regionalBoatId} from './regional-boat.ts';
 import {CHANNEL,mooring,deckHeight,pierCoords,pierPlans,pierPoint,PIER_END,type LakeField,type Port,type ShoreBlocker} from './lake-voyage-ports.ts';
 import type {Vec2} from './missions.ts';
 
@@ -81,6 +82,7 @@ export class LakeChart {
   readonly gate:Vec2;
   private readonly lanes=fleetLanes();
   private vacated?:Vacated;
+  private occupied?:(a:Vec2,b:Vec2)=>boolean;
   private readonly bounds:Bounds;
   private readonly direct=new Set<Port>();
   private readonly viaTurn=new Map<Port,boolean>();
@@ -105,7 +107,7 @@ export class LakeChart {
     for(const p of plans){
       this.lanes.push({a:p.site,b:pierPoint(p,p.length+PIER_END),radius:radius+1});
       const {u,v,scale}=mooring(p),half=3.08*scale;
-      this.lanes.push({a:pierPoint(p,u-half,v),b:pierPoint(p,u+half,v),radius:radius+1.58*scale});
+      this.lanes.push({a:pierPoint(p,u-half,v),b:pierPoint(p,u+half,v),radius:radius+1.58*scale,boat:regionalBoatId(p)});
     }
     const exit=plans.length>0&&this.clear(gate,EXIT);
     this.spine=exit&&this.clear(EXIT,TURN);
@@ -118,7 +120,9 @@ export class LakeChart {
   /** Omit only original berths whose actual hulls the moving collision
    * guard now owns. Evaluate at query time, even on a cached shore tile.
    * Removed lanes cannot invalidate preflighted crossing corridors. */
-  observeFleet(vacated:Vacated){this.vacated=vacated;}
+  observeFleet(vacated:Vacated,occupied?:(a:Vec2,b:Vec2)=>boolean){
+    this.vacated=vacated;this.occupied=occupied;
+  }
   // Validate the second route to a reachable port only if a later
   // cross-lake passage needs it. Avoid duplicate scans during startup.
   private turnPassage(p:Port){
@@ -198,13 +202,16 @@ export class LakeChart {
     const goal=port?.approach??this.gate;
     if(distance(pos,goal)>240)return null;
     let best:Vec2[]|null=null,budget=600;
+    let fallback:Vec2[]|null=null,fallbackCost=600;
     if(port){
       const side=pierCoords(port,pos.x,pos.z).v<0?-1:1;
-      for(const lateral of [8,12,24,46]){
+      for(const lateral of [8,12,24,32,46]){
         const corner=pierPoint(port,port.length+CHANNEL,side*lateral);
         const cost=distance(pos,corner)+distance(corner,goal);
         if(cost<budget&&this.clear(pos,corner)&&this.clear(corner,goal)){
-          best=[corner,goal];budget=cost;
+          if(this.occupied?.(pos,corner)||this.occupied?.(corner,goal)){
+            if(cost<fallbackCost){fallback=[corner,goal];fallbackCost=cost;}
+          }else{best=[corner,goal];budget=cost;}
         }
       }
     }
@@ -212,16 +219,16 @@ export class LakeChart {
     for(let i=trail.length-1;i>=Math.max(0,trail.length-32);i--){
       const mark=trail[i];
       dist+=distance(last,mark);
-      if(dist>=budget||!this.clear(last,mark))break;
+      if(dist>=budget||!this.clear(last,mark)||this.occupied?.(last,mark))break;
       const toGoal=distance(mark,goal);
-      if(dist+toGoal<budget&&this.clear(mark,goal)){
+      if(dist+toGoal<budget&&this.clear(mark,goal)&&!this.occupied?.(mark,goal)){
         best=trail.slice(i).reverse();
         if(toGoal>1e-6)best.push(goal);
         budget=dist+toGoal;
       }
       last=mark;
     }
-    return best;
+    return best??fallback;
   }
   /** Path in sailing order. Uncharted coves retain a breadcrumb chain
    * exactly to the last known safe leg. The home channel is never skipped. */
@@ -233,9 +240,11 @@ export class LakeChart {
       const from=this.ports.find(p=>distance(pos,p.approach)<1e-6);
       if(from)return this.direct.has(from)?[EXIT,route]:[TURN,EXIT,route];
     }
-    if(this.clear(pos,route))return [route];
+    const direct=this.clear(pos,route);
+    if(direct&&(!port||distance(pos,route)>240||!this.occupied?.(pos,route)))return [route];
     const local=this.nearDock(pos,port,trail);
     if(local)return local;
+    if(direct)return [route];
     const via=port&&this.turnPassage(port);
     if(via&&distance(pos,TURN)<distance(pos,EXIT)&&this.clear(pos,TURN))return [TURN,route];
     if(this.clear(pos,EXIT))return [EXIT,...suffix];

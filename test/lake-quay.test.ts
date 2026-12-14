@@ -12,6 +12,10 @@ import {GATE,BERTH} from '../src/harbor-ride-pilot.ts';
 import {ROWER} from '../src/harbor-ride-buoyancy.ts';
 import {lakeSampler} from '../src/lake-surface.ts';
 import {mooring,pierPoint,pierBlocked} from '../src/lake-voyage-ports.ts';
+import {regionalBoatId,regionalBoatPlan,regionalGate,type RegionalBoat} from '../src/regional-boat.ts';
+import {boatPose} from '../src/harbor-fleet.ts';
+import {FirstPierChannel} from '../src/first-pier-channel.ts';
+import {ShoreAccess} from '../src/traversal-shore.ts';
 import {LakeChart,type Margin} from '../src/lake-voyage-water.ts';
 import {quayLayout,quaySight,intersects,pointAt,where,type Quay} from '../src/lake-quay-layout.ts';
 import {quayYards,windlass} from '../src/lake-quay-yard.ts';
@@ -266,4 +270,54 @@ test('LOD handover, portrait lifetimes and moving mooring lines respect the shar
   assert.deepEqual(yards.snapshot(),[]);
   for(const m of models.values())m.dispose();
   assert.ok(originalsDisposed>0);
+});
+
+test('a regional hull, both lines, the boarding edge and avatar camera share a single live transform after leaving its port',()=>{
+  for(const mobile of [true,false])for(const port of chart.ports){
+    const id=regionalBoatId(port),home=regionalBoatPlan(port),group=new THREE.Group();
+    const sample=lakeSampler(field,mobile),abort=new AbortController();
+    // Use just this port. A filtered chart must leave vessel IDs unchanged.
+    const yards=quayYards(group,materials(mobile),mobile,sample,field,[port],blocked,{signal:abort.signal});
+    let pos=boatPose(home,0,id,sample),phase='tied',time=0;
+    const live={channel:FirstPierChannel.launch(port,0) as FirstPierChannel|null,
+      state:()=>phase,pose:(which:RegionalBoat)=>{assert.equal(which,id);return pos;}};
+    const eye=new ShoreAccess([port],{
+      moved:i=>i===id&&phase!=='tied'?pos:undefined,mooring:{swimmable:i=>i===id&&phase==='anchored'},
+      berth:i=>i===id?{x:pos.x,y:pos.y+.2,z:pos.z}:null,seat:{x:0,y:0,z:0},anchored:false,
+    },()=>null,()=>false);
+    function update(p:Vec2,expected:boolean,lines:boolean){
+      time+=.1;yards.update(time,p,live);eye.update(p,time);
+      const status=yards.snapshot()[0];
+      assert.equal(status.vessel,id);assert.equal(status.boatVisible,expected);
+      const hulls=group.getObjectsByProperty('name','Barca de carga · '+port.site.label);
+      assert.equal(hulls.length,expected?1:0);
+      if(!expected)return;
+      const hull=hulls[0].children[0];
+      close(hull.position.x,pos.x);close(hull.position.z,pos.z);close(hull.rotation.y,pos.yaw);
+      assert.equal(hulls[0].getObjectByName('Amarras da barca auxiliar')?.visible,lines);
+      assert.equal(eye.closest(pos,true)?.id,id);
+      assert.equal(eye.canFloat(pos.x,pos.z),false);
+    }
+    update(home,true,true);
+    const at=regionalGate(port);
+    pos={...pos,x:at.x,z:at.z,yaw:Math.PI/2-at.heading};
+    phase='free';live.channel=null;
+    update(pos,true,false);
+    assert.equal(eye.canFloat(home.x,home.z),true);
+    pos.x+=940;pos.z+=850;
+    update(pos,true,false);assert.equal(yards.snapshot()[0].lod,0);
+    phase='anchored';update(home,false,false);
+    assert.equal(eye.closest(home,true),null);
+    assert.equal(eye.canFloat(home.x,home.z),true);
+    update(pos,true,false);
+    const s=Math.sin(pos.yaw),c=Math.cos(pos.yaw);
+    const side={x:pos.x+s*1.59,z:pos.z+c*1.59};
+    assert.equal(eye.ledge(side,0,Math.atan2(-s,c))?.vessel,id);
+    const from={...side,y:.28},to={x:pos.x-s*2,z:pos.z-c*2,y:.28};
+    assert.ok(eye.ray(from,to)<1);assert.equal(eye.ray(from,to,id),1);
+    phase='landing';pos=boatPose(home,time,id,sample);
+    update(home,true,true);
+    phase='tied';update(home,true,true);
+    abort.abort();assert.equal(group.children.length,0);
+  }
 });

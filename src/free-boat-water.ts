@@ -1,12 +1,13 @@
 import type {Vec2} from './missions.ts';
 import type {Terrain} from './terrain.ts';
 import type {Obstacle} from './world-layout.ts';
-import {BOATS,BOAT_METRES,SKIFF,boatPose,hull} from './harbor-fleet.ts';
+import {BOATS,BOAT_METRES,SKIFF,boatPose,hull,type BoatPlan} from './harbor-fleet.ts';
 import type {FreeBoatPilot} from './free-boat-pilot.ts';
 import {PIER_SITES} from './harbor-pier.ts';
-import {mooring,pierPoint,PIER_END,PIER_WIDTH,PORT_SITES,type Port} from './lake-voyage-ports.ts';
+import {pierPoint,PIER_END,PIER_WIDTH,pierCoords,BERTH_OFFSET,CHANNEL,type Port} from './lake-voyage-ports.ts';
 import {renderedGroundHeight} from './village-house-placement.ts';
-import {PIER_BOATS,isPierBoat,type PierBoat} from './first-pier-channel.ts';
+import {isRegionalBoat,regionalBoatPlan,regionalBoatId,type RegionalBoat,type MooringBoat} from './regional-boat.ts';
+import {PIER_BOATS,isPierBoat} from './first-pier-channel.ts';
 
 /** The original eight can be boarded from the water at any time.
  * A first-pier boat joins the same pilot pool only once untied. */
@@ -14,8 +15,10 @@ export const FREE_BOATS=[3,6,10,12,13,16,17,18] as const;
 export type FreeBoat=typeof FREE_BOATS[number];
 export function isFreeBoat(id:number):id is FreeBoat{return (FREE_BOATS as readonly number[]).includes(id);}
 export const PILOT_BOATS=[...FREE_BOATS,...PIER_BOATS] as const;
-export type PilotBoat=FreeBoat|PierBoat;
-export function isPilotBoat(id:number):id is PilotBoat{return isFreeBoat(id)||isPierBoat(id);}
+// PILOT_BOATS remains the fixed local list. Instantiate regional vessels
+// only from the ports available in this world's chart.
+export type PilotBoat=FreeBoat|MooringBoat;
+export function isPilotBoat(id:number):id is PilotBoat{return isFreeBoat(id)||isPierBoat(id)||isRegionalBoat(id);}
 export type Helm=Vec2&{heading:number};
 export type FloatPose=Vec2&{yaw:number};
 export type PoseReader=(id:number)=>FloatPose|null|undefined;
@@ -41,6 +44,10 @@ const keel=Array.from({length:13},(_,i)=>{
     return {x,z,need:Math.max(0,-y)};
   });
 }).flat();
+// The regional boats carry a fixed starboard steering sweep and a
+// hinged blade. The tip is deeper and further aft than the planking.
+const cargoKeel=[...keel,{x:-4.36,z:1.06,need:.395},{x:-4.68,z:1.06,need:.44}];
+const bladeAngle=Math.atan2(.40,3),bladeCos=Math.cos(bladeAngle),bladeSin=Math.sin(bladeAngle);
 const box=(hx:number,hz:number)=>[{x:-hx,z:hz},{x:hx,z:hz},{x:hx,z:-hz}];
 
 class Shape{
@@ -49,7 +56,9 @@ class Shape{
   kind:Contact['kind'];
   id?:number;
   private points:{x:number;z:number;nx:number;nz:number;r:number;u:number;v:number;a:number;b:number}[];
-  constructor(line:Vec2[],kind:Contact['kind'],id?:number){
+  private blade?:Shape;
+  constructor(line:Vec2[],kind:Contact['kind'],id?:number,steering=false){
+    if(steering)this.blade=new Shape(box(1.56,.16),kind,id);
     this.kind=kind;this.id=id;
     this.points=line.slice(0,-1).map(({x,z},i)=>{
       const dx=line[i+1].x-x,dz=line[i+1].z-z,d=Math.hypot(dx,dz);
@@ -65,9 +74,18 @@ class Shape{
       this.radius=Math.max(this.radius,p.x*p.x+p.z*p.z);
     }
     this.radius=Math.sqrt(this.radius);
+    if(this.blade){
+      const dx=(-3.18*c+.86*s)*scale,dz=(.86*c+3.18*s)*scale;
+      this.blade.set(x+dx,z+dz,c*bladeCos-s*bladeSin,s*bladeCos+c*bladeSin,scale);
+      this.radius=Math.hypot(dx,dz)+this.blade.radius;
+    }
     return this;
   }
   extent(nx:number,nz:number){
+    const r=this.section(nx,nz),b=this.blade;
+    return b?Math.max(r,Math.abs((b.x-this.x)*nx+(b.z-this.z)*nz)+b.section(nx,nz)):r;
+  }
+  private section(nx:number,nz:number){
     let r=0;
     for(const p of this.points)r=Math.max(r,Math.abs(p.x*nx+p.z*nz));
     return r;
@@ -75,11 +93,26 @@ class Shape{
   touch(other:Shape,pad:number):Contact|null{
     const x=this.x-other.x,z=this.z-other.z;
     if(x*x+z*z>(this.radius+other.radius+pad)**2)return null;
+    // Only the side with the sweep gets this extra contact. A larger
+    // symmetric radius would snag the opposite gunwale and the bow.
+    const a=this.blade,b=other.blade;
+    let hit=this.core(other,pad,x,z);
+    if(!a&&!b)return hit;
+    const deeper=(p:Shape,q:Shape)=>{
+      const c=p.core(q,pad,p.x-q.x,p.z-q.z);
+      if(c&&(!hit||c.depth>hit.depth))hit=c;
+    };
+    if(a)deeper(a,other);
+    if(b)deeper(this,b);
+    if(a&&b)deeper(a,b);
+    return hit;
+  }
+  private core(other:Shape,pad:number,x:number,z:number):Contact|null{
     let depth=Infinity,nx=0,nz=0;
     for(let side=0;side<2;side++){
       const test=side?other.points:this.points,shape=side?this:other;
       for(const axis of test){
-        const r=shape.extent(axis.nx,axis.nz);
+        const r=shape.section(axis.nx,axis.nz);
         const q=x*axis.nx+z*axis.nz;
         const d=axis.r+r+pad-Math.abs(q);
         if(d<=0)return null;
@@ -103,8 +136,20 @@ export class FreeBoatWater{
   private ships=BOATS.map((_,i)=>new Shape(rim,'fleet',i));
   private all:Shape[];
   private body=new Shape(rim,'fleet');
+  private cargoBody=new Shape(rim,'fleet',undefined,true);
   private person=new Shape(box(.31,.31),'fleet');
-  private cargo:{plan:ReturnType<typeof mooring>;id:number;ship:Shape}[]=[];
+  readonly ids:readonly PilotBoat[];
+  private cargo=new Map<RegionalBoat,{plan:BoatPlan;port:Port;ship:Shape}>();
+  port(id:RegionalBoat){return this.cargo.get(id)?.port;}
+  plan(id:PilotBoat|typeof SKIFF):BoatPlan{
+    if(!isRegionalBoat(id))return BOATS[id];
+    const vessel=this.cargo.get(id);
+    if(!vessel)throw new RangeError('No harbour for regional boat '+id);
+    return vessel.plan;
+  }
+  private ship(id:PilotBoat|typeof SKIFF){
+    return isRegionalBoat(id)?this.cargo.get(id)!.ship:this.ships[id];
+  }
   constructor(field:Terrain,solids:readonly Obstacle[]=[],ports:readonly Port[]=[],story?:FloatPose){
     this.field=field;this.bounds=field.extent*.5-60;
     const add=(p:Vec2,rot:number,hx:number,hz:number,kind:Contact['kind'])=>
@@ -118,12 +163,12 @@ export class FreeBoatWater{
     for(const p of ports){
       const len=p.length+PIER_END;
       add(pierPoint(p,len/2),-Math.atan2(p.forward.z,p.forward.x),len/2,PIER_WIDTH/2+.135,'pier');
-      const id=41+PORT_SITES.findIndex(q=>q.id===p.site.id);
-      const plan=mooring(p),ship=new Shape(rim,'fleet',id);
-      this.cargo.push({plan,id,ship});
+      const id=regionalBoatId(p),ship=new Shape(rim,'fleet',id,true);
+      this.cargo.set(id,{plan:regionalBoatPlan(p),port:p,ship});
       this.barriers.push(ship);
     }
     if(story)this.barriers.push(new Shape(rim,'fleet',-1).set(story.x,story.z,Math.cos(story.yaw),Math.sin(story.yaw)));
+    this.ids=[...PILOT_BOATS,...this.cargo.keys()];
     this.all=this.ships.concat(this.barriers);
     this.beginFrame(0);
   }
@@ -133,13 +178,13 @@ export class FreeBoatWater{
       const b=BOATS[id],p=read?.(id)??boatPose(b,t,id,flat);
       this.ships[id].set(p.x,p.z,Math.cos(p.yaw),Math.sin(p.yaw),b.scale);
     }
-    for(const {plan,id,ship} of this.cargo){
-      const yaw=plan.rot+.016*Math.sin(t*.47+id*2.09);
-      ship.set(plan.x,plan.z,Math.cos(yaw),Math.sin(yaw),plan.scale);
+    for(const [id,{plan,ship}] of this.cargo){
+      const p=read?.(id)??boatPose(plan,t,id,flat);
+      ship.set(p.x,p.z,Math.cos(p.yaw),Math.sin(p.yaw),plan.scale);
     }
   }
   track(id:PilotBoat|typeof SKIFF,p:Helm){
-    this.ships[id].set(p.x,p.z,Math.sin(p.heading),Math.cos(p.heading),BOATS[id].scale);
+    this.ship(id).set(p.x,p.z,Math.sin(p.heading),Math.cos(p.heading),this.plan(id).scale);
   }
   /** The regional chart still protects every original fishing route.
    * This additional narrow phase covers only hulls the visitor relocated.
@@ -153,7 +198,7 @@ export class FreeBoatWater{
         if(!isPilotBoat(boat.id))continue;
         if(Math.abs(shape.x-boat.x)>9||Math.abs(shape.z-boat.z)>9)continue;
         this.track(boat.id,boat);
-        const h=shape.touch(this.ships[boat.id],hullPad);
+        const h=shape.touch(this.ship(boat.id),hullPad);
         if(h)return h;
       }
       return null;
@@ -187,16 +232,23 @@ export class FreeBoatWater{
     // the outer hull first. Bound each displacement once per substep and
     // never transmit it to a boat outside the borrowed fleet.
     const spent=new Map<number,number>();
-    const shift=(boat:FreeBoatPilot,mx:number,mz:number,limit:number,chain=0):boolean=>{
-      const bit=1<<boat.id,used=spent.get(boat.id)??0;
-      if(chain&bit||used>=limit-1e-8)return false;
+    // IDs 10 and 42 share the low five bits. A bit mask would silently
+    // truncate valid pressure chains between the village and port fleets.
+    const chain=new Set<number>();
+    const shift=(boat:FreeBoatPilot,mx:number,mz:number,limit:number):boolean=>{
+      const used=spent.get(boat.id)??0;
+      if(chain.has(boat.id)||used>=limit-1e-8)return false;
       const k=Math.min(1,(limit-used)/(Math.hypot(mx,mz)||1));
       const goal={x:boat.x+mx*k,z:boat.z+mz*k,heading:boat.heading};
       let q=this.sweep(boat.id,boat,goal);
       const hit=q.hit;
       if(hit?.kind==='fleet'&&hit.id!==undefined&&isPilotBoat(hit.id)){
         const other=boats.get(hit.id);
-        if(other?.anchored&&shift(other,mx,mz,limit,chain|bit))q=this.sweep(boat.id,boat,goal);
+        if(other?.anchored){
+          chain.add(boat.id);
+          if(shift(other,mx,mz,limit))q=this.sweep(boat.id,boat,goal);
+          chain.delete(boat.id);
+        }
       }
       const moved=Math.hypot(q.x-boat.x,q.z-boat.z);
       if(moved<1e-8)return false;
@@ -220,10 +272,14 @@ export class FreeBoatWater{
         const x=boat.x-p.x,z=boat.z-p.z;
         if(x*x+z*z>reach*reach){chosen.delete(boat);continue;}
         this.track(boat.id,boat);
-        const hull=this.ships[boat.id],along=x*ux+z*uz,across=x*nx+z*nz;
+        const hull=this.ship(boat.id),along=x*ux+z*uz,across=x*nx+z*nz;
         const collision=proposed.touch(hull,hullPad);
         const clear=hull.extent(nx,nz)+proposed.extent(nx,nz)+.16;
         if(!collision&&(along<0||Math.abs(across)>=clear)){chosen.delete(boat);continue;}
+        // A stationary pivot can touch a loan aft of the skiff. Move
+        // it radially, not back through the rotating bow on every step.
+        const limit=2.16*dt;
+        if(collision&&along<0&&shift(boat,-collision.nx*limit,-collision.nz*limit,limit))continue;
         let side=across<0?-1:1;
         const last=chosen.get(boat);
         if(last&&Math.abs(nx*last.x+nz*last.z)>.75)side=Math.sign(nx*last.x+nz*last.z);
@@ -234,10 +290,23 @@ export class FreeBoatWater{
             const gap=sign*clear-across;
             return this.sweep(boat.id,boat,{x:boat.x+nx*gap,z:boat.z+nz*gap,heading:boat.heading});
           };
-          if(trial(side).hit&&!trial(-side).hit)side=-side;
+          // In the last berth keep the narrow pocket between the
+          // skiff and the piles clear, even if another loan is rafted
+          // outside. Pressure travels outward through the whole raft.
+          let outward=false;
+          for(const {port} of this.cargo.values()){
+            if(Math.abs(port.site.x-boat.x)>84||Math.abs(port.site.z-boat.z)>84)continue;
+            const {u,v}=pierCoords(port,boat.x,boat.z);
+            const align=nx*port.right.x+nz*port.right.z;
+            if(u>port.length-6&&u<port.length+CHANNEL+7&&v>BERTH_OFFSET-.75&&v<9&&Math.abs(align)>.86){
+              side=Math.sign(align);outward=true;break;
+            }
+          }
+          const h=trial(side).hit;
+          if(h&&!(outward&&h.id!==undefined&&boats.get(h.id)?.anchored)&&!trial(-side).hit)side=-side;
           chosen.set(boat,{x:nx*side,z:nz*side});
         }
-        const limit=2.16*dt,step=Math.min(limit,Math.max(0,clear-side*across));
+        const step=Math.min(limit,Math.max(0,clear-side*across));
         if(!shift(boat,nx*side*step,nz*side*step,limit)&&collision){
           if(!shift(boat,-collision.nx*step,-collision.nz*step,limit))chosen.set(boat,{x:-nx*side,z:-nz*side});
         }
@@ -256,7 +325,7 @@ export class FreeBoatWater{
         if(h?.id===undefined)break;
         const boat=boats.get(h.id);
         if(!boat?.anchored)break;
-        const hull=this.ships[boat.id];
+        const hull=this.ship(boat.id);
         const ways=[[-h.nx,-h.nz],[h.nx,h.nz],[s,-c],[-s,c],[c,s],[-c,-s],
           ...Array.from({length:16},(_,i)=>[Math.sin(i*Math.PI/8),Math.cos(i*Math.PI/8)])]
           .map(([nx,nz])=>{
@@ -273,7 +342,21 @@ export class FreeBoatWater{
       }
       this.track(SKIFF,p);
     };
-    return {clearSide,slide,pass,reserve,vacated:(id:number)=>isPilotBoat(id)&&boats.has(id)};
+    // A short approach from an arbitrary bearing may cross an unattended
+    // loan outside the final channel. Prefer another charted corner before
+    // letting the pressure guard yield it. Manual rowing stays unrestricted.
+    const occupied=(a:Vec2,b:Vec2)=>{
+      const dx=b.x-a.x,dz=b.z-a.z,den=dx*dx+dz*dz||1;
+      for(const p of boats.values()){
+        if(!p.anchored||!isRegionalBoat(p.id))continue;
+        const x=p.x-a.x,z=p.z-a.z;
+        const t=Math.max(0,Math.min(1,(x*dx+z*dz)/den));
+        // 3.58 m stern sweep + 3.96 m skiff + 0.18 m of working room.
+        if((x-dx*t)**2+(z-dz*t)**2<7.72**2)return true;
+      }
+      return false;
+    };
+    return {clearSide,slide,pass,reserve,occupied,vacated:(id:number)=>isPilotBoat(id)&&boats.has(id)};
   }
   private obstacle(id:number,shape:Shape,pad:number){
     let hit:Contact|null=null;
@@ -299,8 +382,9 @@ export class FreeBoatWater{
     return true;
   }
   inspect(id:PilotBoat,p:Helm):Contact|null{
-    const scale=BOATS[id].scale,c=Math.sin(p.heading),s=Math.cos(p.heading);
-    const v=this.body.set(p.x,p.z,c,s,scale);
+    const scale=this.plan(id).scale,c=Math.sin(p.heading),s=Math.cos(p.heading);
+    const cargo=isRegionalBoat(id);
+    const v=(cargo?this.cargoBody:this.body).set(p.x,p.z,c,s,scale);
     const dx=Math.abs(p.x)+v.radius-this.bounds,dz=Math.abs(p.z)+v.radius-this.bounds;
     if(Math.max(dx,dz)>0)return dx>dz?{kind:'edge',depth:dx,nx:-Math.sign(p.x),nz:0}:
       {kind:'edge',depth:dz,nx:0,nz:-Math.sign(p.z)};
@@ -309,7 +393,7 @@ export class FreeBoatWater{
     // A slope under the bow is allowed until the *submerged* part of the
     // shell approaches it. Leave 10 cm for crest/trough motion and ballast.
     let depth=0,ax=0,az=0;
-    for(const k of keel){
+    for(const k of cargo?cargoKeel:keel){
       const x=p.x+(c*k.x+s*k.z)*scale,z=p.z+(c*k.z-s*k.x)*scale;
       const d=this.ground(x,z)+k.need*scale+.10;
       if(d>depth){depth=d;ax=x;az=z;}
@@ -329,7 +413,7 @@ export class FreeBoatWater{
    * frame still samples at most 9 cm of combined translation and tip arc. */
   sweep(id:PilotBoat,from:Helm,to:Helm):Sweep{
     const dx=to.x-from.x,dz=to.z-from.z,a=norm(to.heading-from.heading);
-    const count=Math.max(1,Math.ceil((Math.hypot(dx,dz)+Math.abs(a)*half*BOATS[id].scale)/.09));
+    const count=Math.max(1,Math.ceil((Math.hypot(dx,dz)+Math.abs(a)*(isRegionalBoat(id)?4.92:half)*this.plan(id).scale)/.09));
     const result:Sweep={x:from.x,z:from.z,heading:from.heading,hit:null};
     const place=(u:number)=>{
       result.x=from.x+u*dx;result.z=from.z+u*dz;result.heading=norm(from.heading+u*a);
@@ -365,8 +449,8 @@ export class FreeBoatWater{
       const vx=u*4.25+v.x,vz=w*4.25+v.z;
       // The swimmer's own collision reactivates .47 s after pushing off.
       // A sideways skid must not leave them inside this hull at that time.
-      if((vx*u+vz*w)*.47<BOAT_METRES.beam*.5*BOATS[id].scale+.36)continue;
-      const y=seat.y??.18*BOATS[id].scale;
+      if((vx*u+vz*w)*.47<BOAT_METRES.beam*.5*this.plan(id).scale+.36)continue;
+      const y=seat.y??.18*this.plan(id).scale;
       let landing:Landing|null=null;
       // Resolve a projected landing only for selecting a safe side. The
       // actor still follows its own flight, wave and shallow-water response.

@@ -22,7 +22,8 @@ import type {FishingGesture} from './handwork-pose.ts';
 import {createShoreSkipping} from './shore-skipping.ts';
 import {createSwimWake} from './swim-wake.ts';
 import {lakeSampler} from './lake-surface.ts';
-import {BOATS,SKIFF} from './harbor-fleet.ts';
+import {vesselScale} from './regional-boat.ts';
+import {SKIFF} from './harbor-fleet.ts';
 import {FISHING_SPOT} from './harbor-pier.ts';
 import {furnishings} from './village-furnishings.ts';
 import {lighting} from './village-light.ts';
@@ -315,7 +316,7 @@ async function main() {
   const deck=(x:number,z:number)=>ride.deckHeight(x,z)??harbor.deckHeight(x,z);
   const footSurface=(x:number,z:number)=>ride.floor(x,z)??deck(x,z)??town.physics.heightAt(x,z);
   let support=footSurface;
-  actor.setGround((x,z)=>support(x,z));
+  actor.setGround((x,z)=>support(x,z),()=>ride.access?.tread);
   const household=new Household(town.physics);
   const contents=furnishings(town.homes,household,houseMaps,startupProfile.mobile);
   scene.add(contents.group);
@@ -608,7 +609,7 @@ async function main() {
       return {locals:crowd.people.length-travellers,travellers,active:crowd.near.length,limit:crowd.limit};
     },
     ports:()=>[{...BOAT_SPOT,label:'Porto de Cafarnaum'},...ride.ports()],
-    vessels:()=>visiting?ride.markers():[],pierTasks:()=>visiting?ride.pierTasks():[],aboard:()=>ride.active,
+    vessels:()=>visiting?ride.markers():[],pierTasks:()=>visiting?ride.pierTasks():[],pierPlans:()=>ride.piers,aboard:()=>ride.active,
     walkBlock,
     walk:points=>{
       walkingTo=compass.waypointAt();
@@ -1322,7 +1323,7 @@ async function main() {
       const pos=ride.active?ride.seat:player.pos;
       const helm=ride.helm;
       return {pos,aboard:ride.active,basket:stage==='accepted'?harbor.basket.point:null,
-        deck:stage==='accepted'&&helm!==null?{...ride.helmPose,scale:BOATS[helm].scale}:undefined,
+        deck:stage==='accepted'&&helm!==null?{...ride.helmPose,scale:vesselScale(helm)}:undefined,
         owner:stage==='accepted'?null:harbor.crew.target(pos,t,BASKET_OWNER)};
     };
     let basketOffer:ReturnType<typeof basketTarget>=null;

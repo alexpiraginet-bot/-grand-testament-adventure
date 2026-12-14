@@ -3,9 +3,10 @@ import type {Obstacle} from './world-layout.ts';
 import type {VillagePhysics} from './village-physics.ts';
 import type {Grip} from './traversal.ts';
 import {BOATS,BOAT_METRES,SKIFF,boatPose} from './harbor-fleet.ts';
+import {regionalBoatId,regionalBoatPlan} from './regional-boat.ts';
 import {isFreeBoat} from './free-boat-water.ts';
 import {PIER_SITES} from './harbor-pier.ts';
-import {mooring,pierPoint,pierTop,PIER_END,PIER_WIDTH,type Port} from './lake-voyage-ports.ts';
+import {pierPoint,pierTop,PIER_END,PIER_WIDTH,type Port} from './lake-voyage-ports.ts';
 
 type Frame=Vec2&{yaw:number;scale:number;id?:number;y?:number};
 type Mooring={
@@ -21,7 +22,7 @@ export function describeVessel(id:number,range:number,mayBoard:boolean,afloat=fa
     return {id,range,label:id===SKIFF?'Barco de pesca':'Embarcação livre',message:'Aproxime-se do meio da lateral e use Subir para assumir o leme.'};
   }
   if(id<0)return {id,range,label:'Barco de Zebedeu',message:'Esta embarcação acompanha a história dos pescadores.'};
-  if(id<3||id>=41)return {id,range,label:id<3?'Barco amarrado':'Barca de carga',message:id<3?'Embarque pelo primeiro cais para soltar as amarras.':'Esta barca está amarrada para a descarga no porto.'};
+  if(id<3||id>=41)return {id,range,label:id<3?'Barco amarrado':'Barca de carga',message:id<3?'Embarque pelo primeiro cais para soltar as amarras.':'Suba no cais e embarque pela passarela da barca.'};
   return {id,range,label:'Pescadores a bordo',message:'A tripulação está trabalhando. Dê passagem à embarcação.'};
 }
 const clamp=(x:number,a:number,b:number)=>Math.max(a,Math.min(b,x));
@@ -71,7 +72,7 @@ const wharfs:Dock[]=PIER_SITES.map(p=>({origin:p,forward:{x:0,z:1},right:{x:1,z:
  * given only when the final body disc is on a clear, occupied-safe plank. */
 export class ShoreAccess {
   private docks:Dock[];
-  private regional:Frame[];
+  private regional:{id:number;plan:ReturnType<typeof regionalBoatPlan>;frame:Frame}[];
   private ships:Frame[]=[];
   private busy:(x:number,z:number)=>boolean;
   private deck:(x:number,z:number)=>number|null;
@@ -81,12 +82,21 @@ export class ShoreAccess {
 
   constructor(ports:readonly Port[],ride:Mooring,deck:(x:number,z:number)=>number|null,busy:(x:number,z:number)=>boolean){
     this.docks=[...wharfs,...ports.map(p=>({origin:p.site,forward:p.forward,right:p.right,end:p.length+PIER_END-.14,half:PIER_WIDTH/2,lip:.118,rail:.56}))];
-    this.regional=ports.map((p,i)=>{const b=mooring(p);return {id:41+i,x:b.x,z:b.z,yaw:b.rot,scale:b.scale};});
+    this.regional=ports.map(p=>{
+      const plan=regionalBoatPlan(p),id=regionalBoatId(p);
+      return {id,plan,frame:{id,x:plan.x,z:plan.z,yaw:plan.rot,scale:plan.scale}};
+    });
     this.ride=ride;this.deck=deck;this.busy=busy;
   }
   update(p:Vec2,t:number,storyBoat?:Frame){
     this.ships.length=0;this.extra=storyBoat??null;
-    for(const boat of this.regional)if(near(p.x,p.z,boat,24.5))this.ships.push(boat);
+    for(const {frame,id,plan} of this.regional){
+      const pose=this.ride.moved?.(id);
+      if(!near(p.x,p.z,pose??plan,24.5))continue;
+      const data=pose??boatPose(plan,t,id,flat);
+      frame.x=data.x;frame.z=data.z;frame.yaw=data.yaw;frame.y=data.y;
+      this.ships.push(frame);
+    }
     for(let i=0;i<BOATS.length;i++){
       const plan=BOATS[i],pose=i===SKIFF?this.ride.pose:this.ride.moved?.(i);
       if(!near(p.x,p.z,pose??plan,24.5+(plan.drift??0)))continue;

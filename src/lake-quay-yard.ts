@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
-import {crankPose} from './lake-quay-rig.ts';
+import {regionalBoatId} from './regional-boat.ts';
+import {crankPose,fishingBerth,type CargoMooring} from './lake-quay-rig.ts';
 import {quayScene,quayMaterials} from './lake-quay-scene.ts';
 import type {PortraitLibrary} from './portrait-geometry.ts';
 import type {HouseMaps} from './facade-materials.ts';
@@ -7,7 +8,7 @@ import type {HarborMaterials} from './harbor-mesh.ts';
 import type {WaveSample} from './lake-surface.ts';
 import type {Vec2} from './missions.ts';
 import type {Target} from './interactions.ts';
-import type {LakeField,Port,ShoreBlocker} from './lake-voyage-ports.ts';
+import {mooring,type LakeField,type Port,type ShoreBlocker} from './lake-voyage-ports.ts';
 import {intersects,quayLayout,quaySight,surface,type Lane,type Quay} from './lake-quay-layout.ts';
 
 export type QuayOptions={
@@ -58,10 +59,11 @@ export function quayYards(group:THREE.Group,mats:HarborMaterials,mobile:boolean,
   const materials=quayMaterials(mats,mobile,options.maps);
   const yards=ports.map(port=>({
     scene:undefined as ReturnType<typeof quayScene>|undefined,
+    boat:undefined as ReturnType<typeof fishingBerth>|undefined,idNumber:regionalBoatId(port),berth:mooring(port),
     q:quayLayout(field,port,options.lanes??[],blocked),lift:windlass(),id:'ride:hoist-'+port.site.id,
   }));
   function dispose(){
-    for(const yard of yards)yard.scene?.dispose();
+    for(const yard of yards){yard.boat?.dispose();yard.scene?.dispose();}
     yards.length=0;hand=undefined;
     materials.dispose();
   }
@@ -87,17 +89,28 @@ export function quayYards(group:THREE.Group,mats:HarborMaterials,mobile:boolean,
     hand={q:yard.q,lift:yard.lift,player};
     return yard.lift.raised?'A carga sobe pela roldana.':'Baixando a carga até o estrado.';
   }
-  function update(t:number,p:Vec2){
+  function update(t:number,p:Vec2,live?:CargoMooring){
     const dt=Math.min(.5,Math.max(0,t-lastTime));lastTime=t;
     if(hand&&(!hand.lift.moving()||!nearby(hand.q,p)))hand=undefined;
     for(const yard of yards){
       const {q,lift}=yard,d=range(q,p);
+      // A borrowed boat can be kilometres from home. Give the one original
+      // hull its own lifetime and LOD, independently of the shore buildings.
+      const afloat=live&&live.state(yard.idNumber)!=='tied';
+      const vesselDistance=afloat?range(live.pose(yard.idNumber),p):range(yard.berth,p);
+      if(vesselDistance<(mobile?195:318)){
+        yard.boat??=fishingBerth(group,q,mats,mobile,sample);
+        yard.boat.update(t,vesselDistance,live);
+      }else if(yard.boat){
+        if(vesselDistance>(mobile?244:390)){yard.boat.dispose();yard.boat=undefined;}
+        else yard.boat.update(t,vesselDistance,live);
+      }
       if(d<84||lift.moving())lift.advance(dt);
       if(d>(mobile?349:592)){
         if(yard.scene){yard.scene.dispose();yard.scene=undefined;}
         continue;
       }
-      yard.scene??=quayScene(group,q,lift,mats,materials.skin,mobile,sample,options);
+      yard.scene??=quayScene(group,q,lift,mats,materials.skin,mobile,options);
       yard.scene.update(t,p,d);
     }
   }
@@ -106,7 +119,7 @@ export function quayYards(group:THREE.Group,mats:HarborMaterials,mobile:boolean,
     blocked:(x:number,z:number)=>yards.some(y=>intersects(y.q,x,z,.30)||!!y.scene?.blocks(x,z)),
     solid:(x:number,y:number,z:number,r=.16)=>yards.some(o=>intersects(o.q,x,z,r,y)),
     ray:(a:Eye,b:Eye,r=.16)=>yards.reduce((t,y)=>Math.min(t,quaySight(y.q,a,b,r)),1),
-    snapshot:()=>yards.map(({q,lift,scene})=>({...scene?.snapshot()??{lod:0,crew:0},port:q.port.site.id,anchor:q.anchor,lift:lift.lift,
+    snapshot:()=>yards.map(({q,lift,scene,boat,idNumber})=>({vessel:idNumber,boatVisible:boat?.visible()??false,...scene?.snapshot()??{lod:0,crew:0},port:q.port.site.id,anchor:q.anchor,lift:lift.lift,
       tilt:lift.tilt,moving:lift.moving(),pieces:q.pieces.length})),
   };
 }

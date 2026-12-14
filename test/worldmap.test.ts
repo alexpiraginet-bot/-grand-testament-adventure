@@ -1,9 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {constrainMap,mapScaleBar,projectMap,vesselView,zoomMap,type MapView,type PierMapTask} from '../src/worldmap.ts';
+import {constrainMap,mapScaleBar,matchesFleet,pierView,projectMap,vesselView,zoomMap,type MapView,type PierMapTask} from '../src/worldmap.ts';
 import {fishingLead} from '../src/lake-basket.ts';
-import {PORT_SITES} from '../src/lake-voyage-ports.ts';
-import {fishingAt,pierAt,vesselAt} from '../src/cartography-ink.ts';
+import {pierPlans,pierPoint,PORT_SITES} from '../src/lake-voyage-ports.ts';
+import {fishingAt,pierAt,pierPlanAt,vesselAt} from '../src/cartography-ink.ts';
 
 const view:MapView={width:800,height:600,size:3072,zoom:1,center:{x:0,z:0}};
 const close=(a:number,b:number)=>assert.ok(Math.abs(a-b)<1e-8,`${a} != ${b}`);
@@ -72,14 +72,46 @@ test('a first-pier waypoint identifies the correct fixed berth or channel after 
   assert.equal(pierAt(null,posts),null);
 });
 
-test('future pier IDs above 40 can share a location with a regional port without claiming it',()=>{
+test('boarding and docking marks do not claim regional port destinations with the same name',()=>{
   for(const [i,port] of PORT_SITES.entries()){
     const name=port.label.slice('Porto de '.length);
-    const board:PierMapTask={id:41+i,x:port.x,z:port.z,label:'Embarque · '+name,kind:'board'};
+    const board:PierMapTask={id:41+i,x:port.x,z:port.z,label:'Embarque · '+name,kind:'board',port:name,vessel:'Barca de carga'};
     const dock:PierMapTask={...board,label:'Canal · '+name,kind:'dock'};
     assert.equal(pierAt(port,[board,dock]),null);
     assert.equal(pierAt(board,[dock,board]),board);
     assert.equal(pierAt(dock,[board,dock]),dock);
+  }
+});
+
+test('fleet search accepts accents, different word order and partial vessel names',()=>{
+  assert.ok(matchesFleet('carga tiber','Embarque · Tibérias · Barca de carga'));
+  assert.ok(matchesFleet('  CANAL   genesare ','Canal · Genesaré'));
+  assert.ok(matchesFleet('GARCA','Veleiro Garça'));
+  assert.ok(matchesFleet('zéfi','Veleiro de pesca Zéfiro'));
+  assert.ok(matchesFleet('','Barco a remo Enseada'));
+  assert.equal(matchesFleet('canal Magdala','Embarque · Magdala'),false);
+  assert.equal(matchesFleet('carga Betsaida','Barca de carga · Magdala'),false);
+});
+
+test('regional pier view contains the dry entrance and chosen gate on compact and desktop maps',()=>{
+  const ports=pierPlans({heightAt:(x,z)=>PORT_SITES.some(p=>p.x===x&&p.z===z)?0.3:-4},()=>false,.44);
+  assert.equal(ports.length,4);
+  for(const [i,plan] of ports.entries()){
+    const port=plan.site.label.slice('Porto de '.length);
+    for(const kind of ['board','dock'] as const){
+      const at=kind==='board'?pierPoint(plan,plan.length-10.45,-.42):pierPoint(plan,plan.length+1.5,-9.5);
+      const stop:PierMapTask={...at,id:41+i,kind,port,label:(kind==='board'?'Embarque · ':'Canal · ')+port};
+      assert.equal(pierPlanAt(stop,ports),plan);
+      assert.equal(pierPlanAt(stop,[]),undefined);
+      for(const [width,height] of [[320,257],[318,208],[390,380],[650,562],[1040,735]]){
+        const fitted=pierView({...view,village:true,size:30720,width,height},stop,plan);
+        const {screen}=projectMap(fitted);
+        for(const p of [plan.site,stop,pierPoint(plan,plan.length)]){
+          const {x,y}=screen(p);
+          assert.ok(x>=76&&x<=width-76&&y>=65&&y<=height-65,port+' '+kind+' '+width);
+        }
+      }
+    }
   }
 });
 

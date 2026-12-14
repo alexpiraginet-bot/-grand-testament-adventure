@@ -3,7 +3,8 @@ import {Surface,tau,type HarborMaterials,type Point3} from './harbor-mesh.ts';
 import {PIER_SITES} from './harbor-pier.ts';
 import type {FreeBoatPilot} from './free-boat-pilot.ts';
 import type {WaveSample} from './lake-surface.ts';
-import type {FirstPierChannel} from './first-pier-channel.ts';
+import {isPierBoat,type FirstPierChannel} from './first-pier-channel.ts';
+import {isRegionalBoat} from './regional-boat.ts';
 
 const {clamp,smoothstep:s,lerp}=THREE.MathUtils;
 const pier=PIER_SITES[0],length=3.37;
@@ -80,22 +81,25 @@ export function createPierTools(frame:THREE.Group,mats:HarborMaterials,mobile:bo
   }
   function start(p:FreeBoatPilot,pose:Pose,q:FirstPierChannel|null|undefined,t:number,reset:boolean){
     id=p.id;scale=p.plan.scale;
-    const enabled=id>=0&&id<3;
+    const regional=isRegionalBoat(id),enabled=isPierBoat(id)||regional;
     // Keep the tiller outside the stowed shaft on the starboard side.
     // A heeling hull moves the socket under the upright helmsman.
-    guardGrip=id===2?scale*.282+Math.max(0,Math.sin(pose.roll))*1.18:0;
+    guardGrip=id===2||regional?scale*.282+Math.max(0,Math.sin(pose.roll))*1.18:0;
     pole.visible=enabled;rest.visible=rests.visible=id===1;rack.visible=enabled&&id!==1;
     pulse=false;
     if(reset){last=-Infinity;wet=false;}
     if(!enabled){open=k=1;return;}
     const route=q?.id===id?q:null,gear=route?.tackle;
-    side=gear?.poleSide??(id===2?1:-1);
+    side=gear?.poleSide??(id===2||regional?1:-1);
     const phase=route?route.fraction*route.stageLength:Infinity;
     // Same phase on return or after braking, including partial reversals.
     k=route?.stowed??1;
     open=id===1?(gear?.oars??1):1;
     rest.scale.z=rack.scale.z=side;
-    pole.scale.setScalar(1/scale);
+    // The cargo hull has less headroom below the furled yard. Size its
+    // implement and sweep together, keeping the same sockets on the mast.
+    const size=regional?scale/.91:1;
+    pole.scale.setScalar(size/scale);
     if(k<1||open<1){
       inverse.copy(frame.matrixWorld).invert();
       stationWorld.copy(station).applyMatrix4(frame.matrixWorld);
@@ -112,25 +116,34 @@ export function createPierTools(frame:THREE.Group,mats:HarborMaterials,mobile:bo
       }
       wet=false;return;
     }
-    const beat=gear?.stroke??p.stroke,cos=Math.cos(beat),sin=Math.sin(beat),contact=1-s(phase,.31,1.08),wall=id===0?-1:1;
+    const beat=gear?.stroke??p.stroke,cos=Math.cos(beat),sin=Math.sin(beat);
+    const brace=route?.brace;
+    const contact=brace?1-s(route.push,.56,.965):1-s(phase,.31,1.08);
     const reach=id===1?.445-.034*cos*p.effort:.464*scale;
-    const height=1.571+.026*sin*p.effort;
+    const height=1.571+.026*sin*p.effort-(regional?.081*contact:0);
     const offset=side*(-.078+.126*(1-contact));
     far.set(offset,height,reach);
     world(arm,offset,height,reach);
     const pull=clamp(p.speed/.87,-1,1);
-    world(tip,side*2.617,0,id===1?.43+.546*cos*pull:.283*scale+.214*cos*pull);
+    world(tip,side*(regional?2.045:2.617),0,id===1?.43+.546*cos*pull:.283*scale+.214*cos*pull);
     // Keep the returning blade outside the timbers even when the course
     // is reversed. Constrain the tip before lifting it to the fixed beam.
-    const limit=pier.x+wall*(pier.half+.256);
-    tip.x+=wall*Math.max(0,(limit-tip.x)*wall)*(1-s(tip.z,pier.z+pier.length+.26,pier.z+pier.length+1.17));
+    if(brace){
+      dock.copy(brace);
+      const gap=(tip.x-brace.x)*brace.nx+(tip.z-brace.z)*brace.nz;
+      const back=Math.max(0,.218-gap);
+      tip.x+=brace.nx*back;tip.z+=brace.nz*back;
+    }else{
+      const wall=id===0?-1:1,limit=pier.x+wall*(pier.half+.256);
+      tip.x+=wall*Math.max(0,(limit-tip.x)*wall)*(1-s(tip.z,pier.z+pier.length+.26,pier.z+pier.length+1.17));
+      dock.set(pier.x+wall*(pier.half+.028),pier.top+.061,push[id]);
+    }
     const water=sample(tip.x,tip.z,t);
     const lateral=Math.abs(shift.subVectors(tip,arm).dot(right));
     const cap=pose.y+scale*.957;
     const clearance=arm.y-(arm.y-cap)*lateral/(scale*1.16-offset*side);
     const depth=Math.max((bed?.(tip.x,tip.z)??-Infinity)+.025,clearance);
     tip.y=Math.max(depth,water+(id===2?.111-(.131+.144*sin)*p.effort:.194-(.143+.218*sin)*p.effort));
-    dock.set(pier.x+wall*(pier.half+.028),pier.top+.061,push[id]);
     tip.lerp(dock,contact);
     const slide=(.371-side*offset)/Math.abs(shift.subVectors(tip,arm).dot(right));
     arm.applyMatrix4(inverse);tip.applyMatrix4(inverse);
@@ -138,7 +151,7 @@ export function createPierTools(frame:THREE.Group,mats:HarborMaterials,mobile:bo
       // Fit the shaft through the space between two shrouds opposite the
       // open boarding side while retaining the fixed shore contact.
       const w=(.746+side*arm.z)/(.746+side*tip.z);
-      if(tip.x>.079)tip.x=lerp(tip.x,.079,s(phase,.39,.71));
+      if(!regional&&tip.x>.079)tip.x=lerp(tip.x,.079,s(phase,.39,.71));
       arm.x=clamp(lerp(.155,tip.x,w),-.05,.085);
       actor(far,arm);
     }
@@ -150,10 +163,14 @@ export function createPierTools(frame:THREE.Group,mats:HarborMaterials,mobile:bo
       // Thread the blade back through the shrouds before tipping the
       // staff upright, then drop its shoe into the socket at the mast.
       const gather=s(k,0,.264),feed=s(k,.162,.649),stand=s(k,.478,.92);
-      lift.set(.058,1.618,.344*side).lerp(u.set(.044,1.561,.108*side),stand);
+      // On the narrower freight hull lift over the cleat first, then
+      // roll the handle ahead of the stay running to the furled yard.
+      const gripHeight=regional?2.061-.135*s(k,.471,.64):1.618;
+      const forward=regional?-.065-.036*Math.sin(Math.PI*stand):-.096+.031*s(stand,.84,.955);
+      lift.set(.058,gripHeight,.344*side).lerp(u.set(.044,1.561,.108*side),stand);
       pivot.lerp(lift,gather);
-      axis.lerp(u.set(-.057,-.584,.807*side),gather).normalize();
-      axis.lerp(u.set(-.096+.031*s(stand,.84,.955),-1,0),stand).normalize();
+      axis.lerp(u.set(regional?-.021:-.057,regional?-.764:-.584,(regional?.645:.807)*side),gather).normalize();
+      axis.lerp(u.set(forward,-1,0),stand).normalize();
       tip.copy(pivot).addScaledVector(axis,lerp(span,.818,feed));
       pole.position.copy(tip);aim(pole,axis.negate(),0);
     }else{
@@ -183,6 +200,7 @@ export function createPierTools(frame:THREE.Group,mats:HarborMaterials,mobile:bo
   function wrist(sign:number,w:Point3){
     if(sign>0&&guardGrip){
       w[0]+=clamp((.368-w[0])/.186,0,1)*Math.max(0,guardGrip-.182);
+      if(isRegionalBoat(id))w[2]+=.022;
     }
     if(k===1&&open===1)return;
     const close=sign===side;
@@ -221,7 +239,7 @@ export function createPierTools(frame:THREE.Group,mats:HarborMaterials,mobile:bo
   function snapshot(){
     if(!pole.visible)return null;
     const mat=frame.matrixWorld;
-    handle.set(0,0,length/scale).applyQuaternion(pole.quaternion).add(pole.position);
+    handle.set(0,0,length*pole.scale.z).applyQuaternion(pole.quaternion).add(pole.position);
     return {stow:k,open,side,wet,tip:u.copy(pole.position).applyMatrix4(mat).toArray(),handle:handle.applyMatrix4(mat).toArray()};
   }
   return {start,wrist,helm,fold,splash,snapshot,opening:()=>open};

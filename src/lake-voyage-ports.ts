@@ -21,6 +21,7 @@ export type Port={
   gate:Vec2;berth:Vec2;approach:Vec2;
 };
 
+export const CARGO_SCALE=.79;
 export const PIER_WIDTH=1.86;
 export const PIER_END=1.28;
 export const BERTH_OFFSET=2.35;
@@ -33,7 +34,7 @@ export function pierPoint(p:Axes,u:number,v=0):Vec2 {
  * Both navigation and the mooring lines are derived from this one plan. */
 export function mooring(p:Port){
   const u=p.length-9,v=-2.58;
-  return {...pierPoint(p,u,v),scale:.79,rot:Math.PI/2-p.heading,u,v};
+  return {...pierPoint(p,u,v),scale:CARGO_SCALE,rot:Math.PI/2-p.heading,u,v};
 }
 export function pierCoords(p:Axes,x:number,z:number){
   const dx=x-p.site.x,dz=z-p.site.z;

@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
-import {BOAT_METRES,BOATS,SKIFF} from './harbor-fleet.ts';
+import {REGIONAL_BOATS,vesselScale} from './regional-boat.ts';
+import {BOAT_METRES,SKIFF} from './harbor-fleet.ts';
 import {PILOT_BOATS,type PoseReader} from './free-boat-water.ts';
 import {Surface,tau,type HarborMaterials} from './harbor-mesh.ts';
 import {creel} from './harbor-pier.ts';
@@ -23,7 +24,7 @@ const axes=Array.from({length:17},(_,i)=>{
   return {x,z,r:Math.hypot((BOAT_METRES.length*.5+.082)*x,(BOAT_METRES.beam*.5+.075)*z)};
 });
 function collider(id:number){
-  return {id,scale:BOATS[id].scale,seen:false,x:0,z:0,yaw:0,dx:0,dz:0,da:0,
+  return {id,scale:vesselScale(id),seen:false,x:0,z:0,yaw:0,dx:0,dz:0,da:0,
     c:1,s:0,ax:0,az:0,vx:0,vz:0,turn:0,side:0,tip:0,nx:0,nz:0,gap:0,bearing:0};
 }
 type Vessel=ReturnType<typeof collider>;
@@ -31,7 +32,7 @@ type Vessel=ReturnType<typeof collider>;
  * ordinary drift is analytic so a far-away basket needs no integration. */
 export class FisherBasketDrift {
   readonly point:Vec2={...anchor};
-  private vessels=[SKIFF,...PILOT_BOATS].map(collider);
+  private vessels=[SKIFF,...PILOT_BOATS,...REGIONAL_BOATS].map(collider);
   private nearby:Vessel[]=[];
   private vx=0;
   private vz=0;

@@ -1,6 +1,8 @@
 import * as THREE from 'three/webgpu';
 import {Surface,ThreadMesh,along,tau,type HarborMaterials,type Point3} from './harbor-mesh.ts';
-import {boatGeometry,boatPose,hull,type BoatPlan} from './harbor-fleet.ts';
+import {boatGeometry,boatPose,hull} from './harbor-fleet.ts';
+import {regionalBoatPlan,regionalBoatId,type RegionalBoat} from './regional-boat.ts';
+import type {FirstPierChannel} from './first-pier-channel.ts';
 import {mooring,PIER_END,PIER_WIDTH,pierPoint,pierTop} from './lake-voyage-ports.ts';
 import {Faces,block,tint} from './village-geometry.ts';
 import {creel} from './lake-quay-props.ts';
@@ -99,13 +101,19 @@ export function movingGantry(parent:THREE.Group,q:Quay,lift:Windlass,mats:Harbor
   };
 }
 
+export type CargoMooring={
+  state:(id:RegionalBoat)=>string;
+  pose:(id:RegionalBoat)=>ReturnType<typeof boatPose>;
+  channel:FirstPierChannel|null;
+};
+
 /** The boat heaves independently. Two catenary approximations join points
  * on its actual gunwale to the nearest two piles of the stationary jetty. */
 export function fishingBerth(parent:THREE.Group,q:Quay,mats:HarborMaterials,mobile:boolean,sample:WaveSample){
-  const port=q.port,plan:BoatPlan={...mooring(port),sail:'reefed',ink:q.ink};
+  const port=q.port,plan=regionalBoatPlan(port),id=regionalBoatId(port);
   const {u}=mooring(port),length=port.length+PIER_END;
   const step=(length-.42)/Math.round(length/3.36);
-  const low=boatGeometry(plan,mats,false,379+q.index),frame=new THREE.Group(),boat=new THREE.Group();
+  const low=boatGeometry(plan,mats,false,379+id-41),frame=new THREE.Group(),boat=new THREE.Group();
   frame.name='Barca de carga · '+port.site.label;
   frame.add(boat);boat.add(low);parent.add(frame);
   boat.scale.setScalar(plan.scale);
@@ -115,34 +123,42 @@ export function fishingBerth(parent:THREE.Group,q:Quay,mats:HarborMaterials,mobi
   const ends=[-1,1].map(side=>{
     const x=.28+step*Math.round((u+side*2.39-.28)/step);
     const pt=pierPoint(port,x,-PIER_WIDTH/2-.03);
-    return {pile:[pt.x,pierTop(port,x)+.523,pt.z] as Point3,rail:new THREE.Vector3(...hull(.764*side,1,1))};
+    return {section:.764*side,pile:[pt.x,pierTop(port,x)+.523,pt.z] as Point3,rail:new THREE.Vector3(...hull(.764*side,1,1))};
   });
   const v=new THREE.Vector3();
-  function update(t:number,d:number){
+  function update(t:number,d:number,live?:CargoMooring){
     frame.visible=d<(mobile?195:318);
     if(!frame.visible)return;
     const close=d<(mobile?46:68);
-    if(close&&!high){high=boatGeometry(plan,mats,true,379+q.index);boat.add(high);}
+    if(close&&!high){high=boatGeometry(plan,mats,true,379+id-41);boat.add(high);}
     if(high)high.visible=close;
     low.visible=!close;
-    const pose=boatPose(plan,t,q.index+41,sample);
+    const pose=live?.pose(id)??boatPose(plan,t,id,sample);
     boat.position.set(pose.x,pose.y,pose.z);
     boat.rotation.set(pose.roll,pose.yaw,pose.pitch,'YXZ');
-    ropes.obj.visible=d<126;
+    const state=live?.state(id)??'tied',line=live?.channel?.id===id?live.channel.tackle:null;
+    const secured=state==='tied'||state==='landing'||line?.attached;
+    ropes.obj.visible=d<126&&!!(secured||line&&line.hold>.01);
     if(!ropes.obj.visible)return;
     boat.updateMatrix();
     ropes.reset();
-    for(const {pile,rail} of ends){
+    for(const {pile,rail,section} of ends){
+      const hold=secured?1:line?.spring===section?line.hold:0;
+      if(hold<=.01)continue;
       const at:Point3=v.copy(rail).applyMatrix4(boat.matrix).toArray();
       let last=pile;
       for(let j=1;j<=7;j++){
-        const u=j/7,next=along(pile,at,u);
-        next[1]-=.62*u*(1-u);
+        const u=j/7,next=along(pile,at,u*hold);
+        next[1]-=(.62+1.15*(1-hold))*hold*u*(1-u);
         ropes.draw(last,next,.023);
         last=next;
       }
     }
     ropes.upload();
   }
-  return {update,dispose:()=>{(ropes.obj.material as THREE.Material).dispose();}};
+  return {update,visible:()=>frame.visible,dispose:()=>{
+    frame.traverse(node=>{if(node instanceof THREE.Mesh)node.geometry.dispose();});
+    (ropes.obj.material as THREE.Material).dispose();
+    frame.removeFromParent();
+  }};
 }

@@ -4,6 +4,7 @@ import {journeyRoute} from './journey.ts';
 import {districtStreets,yards} from './districts.ts';
 import {PIER_SITES} from './harbor-pier.ts';
 import {BOATS,hull} from './harbor-fleet.ts';
+import {mooring,pierPoint,PIER_END,PIER_WIDTH,type Port} from './lake-voyage-ports.ts';
 import {buildingPoint} from './world-layout.ts';
 import {animalPin,distance,drawVillage,fixturePin,stationPin,type MapPin,type Screen,type ScreenPoint} from './cartography.ts';
 import type {relief} from './cartography-terrain.ts';
@@ -18,6 +19,9 @@ export function pierAt(pin:(Vec2&{label?:string})|null,piers:readonly PierMapTas
   // The compass persists a plain point and a label. Never turn another
   // mark with the same name elsewhere on the lake into a channel.
   return pin?.label?piers.find(p=>p.label===pin.label&&distance(pin,p)<.1)??null:null;
+}
+export function pierPlanAt(stop:PierMapTask,plans:readonly Port[]){
+  return stop.port?plans.find(p=>p.site.label==='Porto de '+stop.port):undefined;
 }
 export function fishingAt(pin:(Vec2&{label?:string})|null,task:FishingMapTask|null){
   if(!task||task.label!==pin?.label)return null;
@@ -41,11 +45,11 @@ const circle=(ctx:Ink,x:number,y:number,r:number,fill:string,stroke='',weight=1)
 
 /** The terrain ends at the beach. Draw the actual decks under the paths
  * and only show a tied hull if its boarding point is still available. */
-function landings(ctx:Ink,screen:Screen,ppm:number,piers:readonly PierMapTask[]){
+function landings(ctx:Ink,screen:Screen,ppm:number,piers:readonly PierMapTask[],plans:readonly Port[]){
   ctx.save();
-  for(const site of PIER_SITES){
-    const {x,y}=screen({x:site.x-site.half,z:site.z});
-    const width=2*site.half*ppm,height=site.length*ppm,stone=site.masonry*ppm;
+  function deck(at:Vec2,width:number,height:number,stone:number,rotation=0){
+    const start=screen(at),x=-width/2,y=0;
+    ctx.save();ctx.translate(start.x,start.y);ctx.rotate(rotation);
     ctx.fillStyle='#af794c';ctx.fillRect(x,y,width,height);
     ctx.fillStyle='#d1af80';ctx.fillRect(x,y,width,stone);
     if(ppm>=4){
@@ -57,9 +61,15 @@ function landings(ctx:Ink,screen:Screen,ppm:number,piers:readonly PierMapTask[])
     }
     ctx.strokeStyle='#543526';ctx.lineWidth=1.6;ctx.strokeRect(x,y,width,height);
     ctx.strokeStyle='#f8dda3';ctx.lineWidth=.75;ctx.strokeRect(x,y,width,height);
+    ctx.restore();
   }
-  if(ppm>=3)for(const stop of piers){
-    const boat=BOATS[stop.id];
+  for(const site of PIER_SITES)deck(site,2*site.half*ppm,site.length*ppm,site.masonry*ppm);
+  for(const port of plans)deck(port.site,PIER_WIDTH*ppm,(port.length+PIER_END)*ppm,0,
+    Math.atan2(port.forward.z,port.forward.x)-Math.PI/2);
+  for(const stop of piers){
+    const port=pierPlanAt(stop,plans);
+    if(!port&&ppm<3)continue;
+    const boat=port?mooring(port):BOATS[stop.id];
     if(stop.kind!=='board'||!boat)continue;
     const at=screen(boat);
     ctx.save();ctx.translate(at.x,at.y);ctx.rotate(-boat.rot);
@@ -150,6 +160,7 @@ export function drawMap(ctx:Ink,o:MapOptions,view:MapView,screen:Screen,ppm:numb
   const format=new Intl.NumberFormat('pt-BR',{maximumFractionDigits:1});
   const reserve:Rect[]=[{x:0,y:0,w:91,h:51},{x:width-73,y:0,w:73,h:77},{x:0,y:height-171,w:65,h:171},{x:width-144,y:height-61,w:144,h:61}];
   const visible=(p:ScreenPoint,margin=0)=>p.x>=margin&&p.y>=margin&&p.x<=width-margin&&p.y<=height-margin;
+  const plans=free&&ppm>=1?o.pierPlans?.().filter(p=>visible(screen(p.site),-(p.length+14)*ppm))??[]:[];
   const available=(r:Rect)=>r.x>5&&r.y>5&&r.x+r.w<width-5&&r.y+r.h<height-5&&
     !reserve.some(q=>r.x<q.x+q.w+2&&r.x+r.w+2>q.x&&r.y<q.y+q.h+2&&r.y+r.h+2>q.y);
   const near=(p:ScreenPoint,r:number)=>({x:p.x-r,y:p.y-r,w:2*r,h:2*r});
@@ -221,7 +232,7 @@ export function drawMap(ctx:Ink,o:MapOptions,view:MapView,screen:Screen,ppm:numb
       path(active,'#fff2cb',5.4);ctx.setLineDash([5,4]);path(active,vermillion,2.9);ctx.setLineDash([]);
     }
   }
-  if(free&&o.pierTasks&&ppm>=1)landings(ctx,screen,ppm,piers);
+  if(free&&o.pierTasks&&ppm>=1)landings(ctx,screen,ppm,piers,plans);
   if(water){
     // A compass bearing, never a walkable path or an autopilot itinerary.
     const bearing=[player.pos,water];
@@ -312,12 +323,15 @@ export function drawMap(ctx:Ink,o:MapOptions,view:MapView,screen:Screen,ppm:numb
       if(ppm>=.43)caption(y.name,p,'note',16);
     }
   }
-  const localPier=piers.length>0&&ppm>=1.5;
+  // A long jetty and a player at the channel can occupy 55 m together.
+  // The 568 × 320 landscape map fits that span below street scale.
+  const detailed=(stop:PierMapTask)=>ppm>=(stop.port?1:1.5);
+  const localPier=piers.some(stop=>detailed(stop)&&visible(screen(stop),-100));
   if(!localPier)for(const n of notes)caption(n.text,n.point);
   // Ports, their labels and fixed tools own their space first. At street
   // scale nearby hulls get a short leader when their true points coincide.
   const names:{text:string;point:ScreenPoint;selected:boolean}[]=[];
-  function waterMark(pin:MapPin,selected:boolean,kind:keyof typeof lakeColors='vessel'){
+  function waterMark(pin:MapPin,selected:boolean,kind:keyof typeof lakeColors='vessel',plan?:Port){
     const at=screen(pin);
     if(!visible(at))return;
     const radius=kind==='board'?21:14;
@@ -330,6 +344,11 @@ export function drawMap(ctx:Ink,o:MapOptions,view:MapView,screen:Screen,ppm:numb
       const offsets=kind==='board'?
         [[dx,0],[dx,30],[dx,-30],[dx*1.5,0],[dx,-52],[dx,52],[0,0],[-dx,0],[-dx,-44],[-dx,44]]:
         [[0,36],[36,0],[-36,0],[0,-36],[32,32],[-32,32],[32,-32],[-32,-32]];
+      if(plan){
+        // Keep the badge beyond the gunwale at close zoom.
+        const arm=kind==='board'?Math.max(44,3.3*ppm+18):44;
+        offsets.unshift([-arm*plan.right.x,-arm*plan.right.z]);
+      }
       // Never shift a hull onto a house, beach or field to fit a small phone.
       const offset=offsets.find(([dx,dy])=>{
         if(!available(near({x:at.x+dx,y:at.y+dy},radius)))return false;
@@ -352,18 +371,23 @@ export function drawMap(ctx:Ink,o:MapOptions,view:MapView,screen:Screen,ppm:numb
     reserve.push(near(point,radius));
     badge(ctx,point,kind,selected);
     targets.push({point,pin,radius:22});
-    if(selected||ppm>=3.5){
+    if(selected||plan||ppm>=3.5){
       const text=kind==='board'?pin.label.split(' · ').at(-1)!:pin.label;
       names.push({text,point,selected});
     }
   }
-  if(selectedPier)waterMark(selectedPier,true,selectedPier.kind);
+  if(selectedPier)waterMark(selectedPier,true,selectedPier.kind,pierPlanAt(selectedPier,plans));
   if(selectedBoat)waterMark(selectedBoat,true);
   if(task&&(selectedTask||ppm>=.55))waterMark(task,!!selectedTask,'basket');
-  if(ppm>=1.5)for(const pier of piers)if(pier!==selectedPier)waterMark(pier,false,pier.kind);
+  for(const pier of piers)if(pier!==selectedPier&&detailed(pier))waterMark(pier,false,pier.kind,pierPlanAt(pier,plans));
   if(ppm>=.55)for(const boat of vessels)if(boat!==selectedBoat)waterMark(boat,false);
   // A caption must not consume another boat's only touch target.
   if(localPier){
+    // Leave the actual walkway visible, including diagonal decks.
+    for(const plan of plans)for(let u=0;u<=plan.length+PIER_END;u+=PIER_WIDTH){
+      const at=screen(pierPoint(plan,u)),radius=PIER_WIDTH*ppm*.8;
+      if(visible(at,-radius))reserve.push(near(at,radius));
+    }
     for(const site of PIER_SITES){
       const {x,y}=screen({x:site.x-site.half,z:site.z});
       reserve.push({x,y,w:site.half*2*ppm,h:site.length*ppm});

@@ -1,12 +1,11 @@
 import * as THREE from 'three/webgpu';
 import {material} from './village-geometry.ts';
 import type {HarborMaterials} from './harbor-mesh.ts';
-import type {WaveSample} from './lake-surface.ts';
 import type {Vec2} from './missions.ts';
 import {PortraitActor} from './portrait-actor.ts';
 import type {Panels,Detail} from './lake-quay-buildings.ts';
 import {architecture,jobFor,type Panel} from './lake-quay-batches.ts';
-import {movingGantry,fishingBerth} from './lake-quay-rig.ts';
+import {movingGantry} from './lake-quay-rig.ts';
 import {localAt,type Quay} from './lake-quay-layout.ts';
 import type {QuayOptions,Windlass} from './lake-quay-yard.ts';
 
@@ -157,7 +156,7 @@ function staff(frame:THREE.Group,q:Quay,mobile:boolean,options:QuayOptions){
 }
 
 export function quayScene(parent:THREE.Group,q:Quay,lift:Windlass,mats:HarborMaterials,skin:Skin,
-  mobile:boolean,sample:WaveSample,options:QuayOptions){
+  mobile:boolean,options:QuayOptions){
   const frame=new THREE.Group(),world=new THREE.Group();
   frame.name='Pátio · '+q.port.site.label;world.name='Ancoradouro · '+q.port.site.label;
   frame.position.set(q.x,0,q.z);frame.rotation.y=q.rot;
@@ -165,7 +164,6 @@ export function quayScene(parent:THREE.Group,q:Quay,lift:Windlass,mats:HarborMat
   const far=layer(frame,q,skin,{near:false,mobile});
   const near=layer(frame,q,skin,{near:true,mobile});
   const keepers=staff(frame,q,mobile,options);
-  let boat:ReturnType<typeof fishingBerth>|undefined;
   let hoist:ReturnType<typeof movingGantry>;
   let lod=0;
   function update(t:number,p:Vec2,d:number){
@@ -174,8 +172,6 @@ export function quayScene(parent:THREE.Group,q:Quay,lift:Windlass,mats:HarborMat
     if(!far.built)far.prepare(world.visible?64:1);
     if(d<(mobile?207:316)&&!near.built)near.prepare(d<78?3:1);
     if(!world.visible){lod=0;return;}
-    if(!boat)boat=fishingBerth(world,q,mats,mobile,sample);
-    boat.update(t,d);
     const fine=near.built&&d<(mobile?87:148)+(lod===2?14:0);
     lod=fine?2:1;
     near.show(fine,t);far.show(!fine,t);
@@ -188,7 +184,7 @@ export function quayScene(parent:THREE.Group,q:Quay,lift:Windlass,mats:HarborMat
   function dispose(){
     // Staff share the resident-library geometry and must detach before
     // the traversal that retires the quay's own transient buffers.
-    keepers.dispose();boat?.dispose();far.dispose();near.dispose();release(world);
+    keepers.dispose();far.dispose();near.dispose();release(world);
   }
   return {update,dispose,blocks:keepers.blocks,
     snapshot:()=>({lod,crew:lod?keepers.count():0}),

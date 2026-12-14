@@ -9,7 +9,7 @@ import {lakeElevation,type WaveSample} from './lake-surface.ts';
  * The rig, spar height, repairs and paint are conjectural. Local +X is bow. */
 export const BOAT_METRES={length:8.3,beam:2.3,draft:.365} as const;
 const {length:L,beam:W,draft}=BOAT_METRES;
-export type BoatPlan={x:number;z:number;rot:number;scale:number;sail:'full'|'reefed'|'bare';ink:number;drift?:number};
+export type BoatPlan={x:number;z:number;rot:number;scale:number;sail:'full'|'reefed'|'bare';ink:number;drift?:number;cargo?:true};
 const blue=0x415e67,red=0x984329,brown=0x88512d,ochre=0xc49a55;
 export const SKIFF=4;
 export const BOATS:BoatPlan[]=[
@@ -167,14 +167,18 @@ function rigging(b:Surface,f:Surface,plan:BoatPlan,detail:boolean){
     cord(mast,hull(.91*side,1,0),.023);
     // Keep the gangway and the helmsman's shoulders clear. Both
     // springs stay belayed until the crossing is complete.
-    const access=plan===BOATS[0]&&side<0||plan===BOATS[2]&&side>0;
-    cord(mast,hull(access?-.4:-.2,1,side),.017,.022);
-    const lead=access&&furled?.19:end;
+    const access=plan===BOATS[0]&&side<0||(plan===BOATS[2]||plan.cargo)&&side>0;
+    cord(mast,hull(plan.cargo&&side>0?-.64:access?-.4:-.2,1,side),.017,.022);
+    const lead=access&&furled?(side>0?.81:.19):end;
     cord(cloth(lead,1),hull(access?.48:-.39,1,side),.016,access?.075:.095);
     if(detail){
       cord(yard(lead),hull(access?(furled?.74:-.82):-.64,1,side),.013,access?.19:.42);
       cord(hull(.85,1,side),yard(end),.014,.23);
-      for(let i=0;i<3;i++)cord([mast[0],mast[1]-.1,0],hull(access?.038+.09*i:-.05+.112*i,1,side),.009,.043);
+      for(let i=0;i<3;i++){
+        // The short freight hull needs room for both the plank and pole.
+        const rail=plan.cargo?.089+.084*i:access?.038+.09*i:-.05+.112*i;
+        cord([mast[0],mast[1]-.1,0],hull(rail,1,side),.009,.043);
+      }
     }
   }
   if(detail){

@@ -1,3 +1,4 @@
+import type {BoardingPath} from './boarding-feet.ts';
 import * as THREE from 'three/webgpu';
 import { createHeroPosture } from './hero-posture.ts';
 import {restoreHandling} from './handwork-pose.ts';
@@ -61,8 +62,8 @@ export function animatedActor(scene: THREE.Group, clips: THREE.AnimationClip[]) 
     root,
     get walkTime(){return walkAction.time;},
     // Calibrate once against the neutral, skinned pose before the first update.
-    setGround(heightAt:SupportHeight){
-      if(!feet)feet=footPlacement(root,visual,scene,heightAt);
+    setGround(heightAt:SupportHeight,boarding?:()=>BoardingPath|undefined){
+      if(!feet)feet=footPlacement(root,visual,scene,heightAt,boarding);
     },
     update(speed: number, dt: number, inviting=false, loaded=false) {
       if (dt <= 0) return;

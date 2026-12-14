@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import {vesselScale} from './regional-boat.ts';
 import {BOATS,boatPose} from './harbor-fleet.ts';
 import type {PoseReader} from './free-boat-water.ts';
 import type {WaveSample} from './lake-surface.ts';
@@ -103,7 +104,7 @@ export function createCreelCarrier(group:THREE.Group,object:MeshOwner,sample:Wav
     orientation.setFromEuler(euler.set(pose.roll,pose.yaw,pose.pitch,'YXZ'));
     // Forward duckboards between the mast and the front rowing bench.
     // At home the aft bench keeps the parcel beside the fisherman.
-    const size=BOATS[id].scale;
+    const size=vesselScale(id);
     point.set(home?-2.5*size:1.305*size,(home?.472:.176)*size+.068,0)
       .applyQuaternion(orientation);
     point.x+=pose.x;point.y+=pose.y;point.z+=pose.z;

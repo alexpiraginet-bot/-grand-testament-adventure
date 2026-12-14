@@ -1,3 +1,5 @@
+import type {Port} from './lake-voyage-ports.ts';
+import {REGIONAL_SECONDS,regionalBoatId,regionalBrace,regionalGate,regionalPassage,regionalPush,type MooringBoat} from './regional-boat.ts';
 import {BOATS} from './harbor-fleet.ts';
 import type {Contact,Helm} from './free-boat-water.ts';
 import type {Vec2} from './missions.ts';
@@ -37,13 +39,17 @@ export function firstPierGate(id:PierBoat):Helm{
 }
 /** Translate first, then turn on the spot before entering the shared
  * channel in reverse. A reversed approach retraces both operations. */
-export function firstPierCapture(id:PierBoat,p:Motion){
-  const gate=firstPierGate(id),range=distance(gate,p),yaw=angle(p.heading-gate.heading);
+export const firstPierCapture=(id:PierBoat,p:Motion)=>capture(firstPierGate(id),p);
+export const regionalCapture=(port:Port,p:Motion)=>capture(regionalGate(port),p);
+function capture(gate:Helm,p:Motion){
+  const range=distance(gate,p),yaw=angle(p.heading-gate.heading);
   const slow=Math.hypot(p.speed,p.sway)<=.52&&Math.abs(p.turn)<=.28;
   return {gate,range,yaw,slow,ready:range<=2&&slow&&Number.isFinite(yaw)};
 }
 export class FirstPierChannel {
-  readonly id:PierBoat;
+  readonly id:MooringBoat;
+  readonly port?:Port;
+  readonly brace?:ReturnType<typeof regionalBrace>;
   readonly outward:1|-1;
   readonly stageLength:number;
   readonly gate:Helm;
@@ -65,10 +71,15 @@ export class FirstPierChannel {
   turn=0;
   distance=0;
   stroke=0;
-  private constructor(id:PierBoat,t:number,p?:Motion){
-    this.id=id;this.gate=firstPierGate(id);
-    this.outward=id===1?-1:1;
-    this.stageLength=last(id)[0];this.fromLake=!!p;
+  private constructor(home:PierBoat|Port,t:number,p?:Motion){
+    if(typeof home==='number'){
+      this.id=home;this.gate=firstPierGate(home);this.stageLength=last(home)[0];
+    }else{
+      this.port=home;this.id=regionalBoatId(home);this.gate=regionalGate(home);
+      this.brace=regionalBrace(home);this.stageLength=REGIONAL_SECONDS;
+    }
+    this.outward=this.id===1?-1:1;
+    this.fromLake=!!p;
     this.approach=p?{x:p.x,z:p.z,heading:p.heading}:this.gate;
     this.turnBy=angle(this.approach.heading-this.gate.heading);
     this.align=Math.abs(this.turnBy)*1.78;
@@ -76,9 +87,10 @@ export class FirstPierChannel {
     this.progress=p?this.length:0;
     this.pose=this.at(this.progress,t);
   }
-  static launch(id:PierBoat,t:number){return new FirstPierChannel(id,t);}
-  static dock(id:PierBoat,p:Motion,t:number){
-    return firstPierCapture(id,p).ready?new FirstPierChannel(id,t,p):null;
+  static launch(home:PierBoat|Port,t:number){return new FirstPierChannel(home,t);}
+  static dock(home:PierBoat|Port,p:Motion,t:number){
+    const q=typeof home==='number'?firstPierCapture(home,p):regionalCapture(home,p);
+    return q.ready?new FirstPierChannel(home,t,p):null;
   }
   /** A channel can be dismissed before motion. Once the hull has
    * moved, reversing the controls takes the same physical path back. */
@@ -91,6 +103,7 @@ export class FirstPierChannel {
   get fraction(){return bound(this.progress/this.stageLength);}
   // Same contact point for the support stroke, its sound and the stow.
   get stowed(){return bound(1+(this.progress-(this.id===1?11.55:this.stageLength)+.32)/(this.id===1?1.64:2.04));}
+  get push(){return this.port?regionalPush(this.progress):0;}
   get progressRatio(){return bound(this.progress/this.length);}
   get atStart(){return !this.finished&&this.progress===(this.fromLake?this.length:0);}
   get inputSign(){return this.fromLake?-this.outward:this.outward;}
@@ -99,7 +112,7 @@ export class FirstPierChannel {
    * once the vessel is secure. Never pull a crew boat off its buoy. */
   get tackle(){
     const s=this.progress,attached=s<.0001;
-    const spring=this.id===1?.366:-.366;
+    const spring=this.port?-.764:this.id===1?.366:-.366;
     return {attached,spring,hold:1-ease((s-.72)/.78),longOars:this.id===1&&s>11.55,
       poleSide:this.id===0||this.id===1?-1:1,hoist:0,
       oars:this.id===1?ease((s-11.55)/1.28):0,stroke:this.stroke};
@@ -110,6 +123,8 @@ export class FirstPierChannel {
       return {x:mix(this.gate.x,this.approach.x,portion),z:mix(this.gate.z,this.approach.z,portion),
         heading:this.gate.heading+this.turnBy*ease(k/Math.max(.001,this.align))};
     }
+    const bob=.016*Math.sin(clock*.47+this.id*2.09)*(1-ease(q/1.75));
+    if(!isPierBoat(this.id))return regionalPassage(this.port!,q,bob);
     const data=paths[this.id];let i=1;
     while(i<data.length-1&&q>data[i][0])i++;
     const a=data[i-1],b=data[i],dt=b[0]-a[0],u=bound((q-a[0])/dt);
@@ -117,7 +132,6 @@ export class FirstPierChannel {
       const slope=(j:number)=>!j||j>=data.length-1?0:(data[j+1][k]-data[j-1][k])/(data[j+1][0]-data[j-1][0]);
       return mix(a[k],b[k],ease(u))+u*(1-u)*dt*((1-u)*slope(i-1)-u*slope(i));
     };
-    const bob=.016*Math.sin(clock*.47+this.id*2.09)*(1-ease(q/1.75));
     return {x:sample(1),z:sample(2),heading:Math.PI/2-sample(3)-bob};
   }
   /** Full swept preflight before the lines are released. The movement
@@ -182,3 +196,6 @@ export class FirstPierChannel {
     p.distance+=this.distance-this.last;this.last=this.distance;
   }
 }
+
+// The same reversible driver, cancellation and assist contract serves both shores.
+export {FirstPierChannel as RegionalChannel};

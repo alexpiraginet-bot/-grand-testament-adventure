@@ -1,3 +1,4 @@
+import {regionalGap} from './regional-pier-access.ts';
 import * as THREE from 'three/webgpu';
 import {Surface,ThreadMesh,tau,type HarborMaterials,type Point3} from './harbor-mesh.ts';
 import {BERTH,type SkiffPilot} from './harbor-ride-pilot.ts';
@@ -46,7 +47,7 @@ function* buildJetty(mats:HarborMaterials,port:Port,mobile:boolean){
       b.tint(0xc0865d,1.5).beam([last,old-.134,v],[x,h-.134,v],.093,.095,6);
       b.tint(0xc78e69,1.32).beam([last,-.55,z],[x,h-.18,z],.062,.069,6);
       if(i<n&&(side<0||i<n-1)){
-        b.tint(0xfcc88e,1.65).line([last,old+.61,z],[x,h+.61,z],.022,.113,mobile?4:9);
+        if(!regionalGap(port,side,last,x))b.tint(0xfcc88e,1.65).line([last,old+.61,z],[x,h+.61,z],.022,.113,mobile?4:9);
         if(!mobile)b.tint(0xffc99b,1.73).pipe(t=>[x+.099*Math.cos(t*tau*3),
           h+.565+t*.067,z+.099*Math.sin(t*tau*3)],20,.012,.012,4);
       }

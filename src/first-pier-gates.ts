@@ -1,7 +1,8 @@
+import type {MooringBoat} from './regional-boat.ts';
 import type {PierBoat} from './first-pier-channel.ts';
 import type {Point3} from './harbor-mesh.ts';
 
-export type PierOpening={id:PierBoat;a:Point3;b:Point3};
+export type PierOpening<I extends MooringBoat=PierBoat>={id:I;a:Point3;b:Point3;down?:number};
 // The index belongs to the far post. The eastern sailing boat is reached
 // forward of its spring, not through the line from the stern to the pier.
 export const gates=[

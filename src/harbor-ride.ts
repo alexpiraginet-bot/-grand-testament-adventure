@@ -451,7 +451,7 @@ export function harborRide(group:THREE.Group,mats:HarborMaterials,mobile:boolean
         if(pilot.phase==='floating')pilot.drift(dt);
         if(pilot.phase!=='ashore'||dt>0)updatePose(dt);
       }
-      quays?.update(t,p);
+      quays?.update(t,p,others?.mooring);
       sails?.update(p,pilot,pose,time);
       if(!rig){
         if(!pilot.active&&range(p,BERTH)>(mobile?38:64))return;

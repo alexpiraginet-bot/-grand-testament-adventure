@@ -1,5 +1,6 @@
-import {firstPierAccess,firstPierSpot,pierNames} from './first-pier-access.ts';
+import {firstPierAccess,pierNames} from './first-pier-access.ts';
 import {PIER_BOATS,isPierBoat,type FirstPierChannel} from './first-pier-channel.ts';
+import {isRegionalBoat,regionalBoatId,regionalSite,type MooringBoat} from './regional-boat.ts';
 import {boatName,type freeBoatPlay} from './free-boat-play.ts';
 import type {PilotInput} from './harbor-ride-pilot.ts';
 import type {RoamView} from './hud.ts';
@@ -22,16 +23,18 @@ export function firstPierHelm(fleet:Fleet){
   const automatic=()=>!!assist&&assist===m.channel;
   const landing=()=>m.channel?.stage==='tied';
   const active=()=>access.active||!!m.channel;
+  const name=(id:MooringBoat)=>isPierBoat(id)?pierNames[id]:regionalSite(id).label.slice('Porto de '.length);
+  const mapTags=(id:MooringBoat)=>isRegionalBoat(id)?{port:name(id),vessel:'Barca de carga'}:{vessel:boatName(id)};
   function tasks(){
     const p=fleet.active;
     if(access.active||m.channel)return [];
-    if(p&&isPierBoat(p.id)){
+    if(p&&(isPierBoat(p.id)||isRegionalBoat(p.id))){
       const {x,z}=m.gate(p.id);
-      return [{id:p.id,kind:'dock' as const,x,z,label:'Canal · '+pierNames[p.id]}];
+      return [{id:p.id,kind:'dock' as const,x,z,label:'Canal · '+name(p.id),...mapTags(p.id)}];
     }
-    return PIER_BOATS.filter(id=>m.canBoard(id)).map(id=>{
-      const {x,z}=firstPierSpot(id);
-      return {id,kind:'board' as const,x,z,label:'Embarque · '+pierNames[id]};
+    return [...PIER_BOATS,...m.ports.map(regionalBoatId)].filter(id=>m.canBoard(id)).flatMap(id=>{
+      const pos=access.spot(id);
+      return pos?[{id,kind:'board' as const,x:pos.x,z:pos.z,label:'Embarque · '+name(id),...mapTags(id)}]:[];
     });
   }
   function targets(pos:Vec2):Target[]{
@@ -95,7 +98,7 @@ export function firstPierHelm(fleet:Fleet){
       const help=ch.stage==='blocked'?(ch.atStart?'Aguarde ou cancele a manobra.':'Inverta o movimento para voltar pelo canal.'):
         automatic()?'Use o movimento para assumir ou pare a manobra.':
         'Segure '+direction+(ch.inputSign<0?' para dar ré.':' para avançar.')+' Solte para parar.';
-      return describe(pierNames[ch.id]+' · '+pct+'%',ch.stage==='blocked'?'Canal ocupado':
+      return describe(name(ch.id)+' · '+pct+'%',ch.stage==='blocked'?'Canal ocupado':
         ch.fromLake?'Atracando':'Saindo do cais',help);
     }
     const station=m.capture();

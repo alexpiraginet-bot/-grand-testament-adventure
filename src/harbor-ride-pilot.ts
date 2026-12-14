@@ -59,7 +59,7 @@ export class SkiffPilot {
     // The surveyed 3 km map supports the same depth and pier checks,
     // without introducing regional destinations or the voyage sail.
     if(!this.chart)this.local=new LakeChart(water.field,GATE,0,()=>true);
-    this.navigation!.observeFleet(this.fleet.vacated);
+    this.navigation!.observeFleet(this.fleet.vacated,this.fleet.occupied);
   }
   private change(phase:Phase){
     this.phase=phase;this.elapsed=0;this.alert=null;

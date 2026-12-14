@@ -1,3 +1,8 @@
+import {PORT_SITES,pierPlans} from '../src/lake-voyage-ports.ts';
+import {regionalBoatId,regionalBoatPlan} from '../src/regional-boat.ts';
+import {firstPierAccess} from '../src/first-pier-access.ts';
+import {regionalPierSteps,regionalPierSpot} from '../src/regional-pier-access.ts';
+import {boatPose} from '../src/harbor-fleet.ts';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
@@ -283,5 +288,47 @@ test('a short interruption resumes from the current foot pose',real,async()=>{
     const stopped=feet();
     step(speed);
     for(const [i,p] of feet().entries())assert.ok(p.distanceTo(stopped[i])<.044,'foot snapped to an older stride');
+  }
+});
+
+test('the boarding foot plants on a heaving cargo tread in both directions',real,async()=>{
+  const ports=pierPlans({heightAt:(x,z)=>PORT_SITES.some(p=>p.x===x&&p.z===z)?.25:-2},()=>false,.42);
+  const port=ports[1],plan=regionalBoatPlan(port),id=regionalBoatId(port),dt=1/30;
+  for(const back of [false,true]){
+    const {actor,root,gap,pos}=await hero();
+    let pose=boatPose(plan,0,id),state=back?'landing':'tied';
+    const access=firstPierAccess({ports,port:()=>port,state:i=>i===id?state:'other',canBoard:i=>i===id,pose:()=>pose,
+      launch:()=>{state='channel';return true;},complete:()=>{state='tied';return true;}});
+    const start=back?regionalPierSteps(port,pose).at(-1)!:regionalPierSpot(port);
+    const body={pos:{x:start.x,z:start.z},heading:back?port.heading:port.heading-Math.PI/2};
+    actor.setGround((x,z)=>access.floor(x,z)??start.y,()=>access.tread);
+    root.position.set(start.x,start.y,start.z);root.rotation.y=-body.heading;
+    for(let i=0;i<20;i++)actor.update(0,dt);
+    if(!back)access.use('ride:pier-'+id,body);
+    const leg=back?0:1,foot=sides[leg]+'Foot';
+    let frames=0,settled=false,previous:number|undefined;
+    for(let i=0;i<180;i++){
+      pose=boatPose(plan,i*dt,id);access.tick(body,dt);
+      const path=access.tread;
+      if(!path)break;
+      root.position.fromArray(access.diagnostics()!.position);root.rotation.y=-body.heading;
+      actor.update(access.speed,dt);
+      const h=pos('Head').y;
+      if(path.phase>=3.4&&path.phase<=6.42&&previous!==undefined)assert.ok(Math.abs(h-previous)<dt*1.55);
+      previous=h;
+      if(path.settle>.21)settled=true;
+      if(path.phase<4.94||path.phase>5.8)continue;
+      const step=path.steps[5],rot=new THREE.Euler(pose.roll,pose.yaw,pose.pitch,'YXZ');
+      const up=vec().set(0,1,0).applyEuler(rot);
+      const plane=(x:number,z:number)=>step.y-((x-step.x)*up.x+(z-step.z)*up.z)/up.y;
+      const separation=gap(leg,plane);
+      assert.ok(separation>-.002&&separation<.012,String(separation));
+      const p=pos(foot).sub(step).applyQuaternion(new THREE.Quaternion().setFromEuler(rot).invert());
+      assert.ok(Math.abs(p.x)<.17&&Math.abs(p.z)<.15);
+      frames++;
+    }
+    assert.ok(frames>=7&&settled);
+    assert.equal(state,back?'tied':'channel');
+    assert.equal(access.tread,undefined);
   }
 });

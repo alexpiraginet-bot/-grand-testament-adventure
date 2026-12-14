@@ -5,7 +5,8 @@ import {createCreelCarrier} from '../src/creel-carrier.ts';
 import {BASKET_MOORING,createFisherBasket} from '../src/fisher-basket.ts';
 import {boatPose,BOATS,SKIFF} from '../src/harbor-fleet.ts';
 import {BASKET_OWNER,type BasketStage} from '../src/lake-basket.ts';
-import {FREE_BOATS} from '../src/free-boat-water.ts';
+import {PILOT_BOATS} from '../src/free-boat-water.ts';
+import {REGIONAL_BOATS,vesselScale,isRegionalBoat} from '../src/regional-boat.ts';
 import {harborMaterials} from '../src/harbor-mesh.ts';
 import type {HouseMaps} from '../src/facade-materials.ts';
 
@@ -24,7 +25,9 @@ function fixture(){
   const p:{x:number;z:number}={...BASKET_MOORING};
   const step=(stage:BasketStage,dt=1/60,helm:number|null=null,clear?:((x:number,z:number)=>boolean))=>{
     t+=dt;hero.position.set(p.x,-1.1,p.z);
-    const id=helm??SKIFF,pose=boatPose(BOATS[id],t,id,sample);
+    const id=helm??SKIFF;
+    const plan=isRegionalBoat(id)?{...BOATS[0],scale:vesselScale(id)}:BOATS[id];
+    const pose=boatPose(plan,t,id,sample);
     carrier.update(t,dt,p,stage,hero,helm,pose,clear);
     assert.ok(group.children.filter(o=>o.visible&&o.name.startsWith('Cesto de junco')).length<=1);
     return {t,pose,state:carrier.diagnose(),item:shape.afloat};
@@ -54,8 +57,8 @@ test('one creel floats clear of the swimmer, yields before a pier and returns to
   assert.ok(now.item);close(Math.hypot(p.x-now.item.x,p.z-now.item.z),.435);
   now=step('returned',.5,null,free);assert.ok(now.state.tether);
 });
-test('the creel uses the live deck on all nine boats, then sits next to the fisherman after the handoff',()=>{
-  for(const id of [SKIFF,...FREE_BOATS]){
+test('the creel uses the live deck on all sixteen boats, then sits next to the fisherman after the handoff',()=>{
+  for(const id of [SKIFF,...PILOT_BOATS,...REGIONAL_BOATS]){
     const {p,step}=fixture();
     const turn=new THREE.Quaternion(),angles=new THREE.Euler();
     for(let j=0;j<30;j++){
@@ -63,7 +66,7 @@ test('the creel uses the live deck on all nine boats, then sits next to the fish
       assert.equal(state.location,'deck');assert.ok(item);
       turn.setFromEuler(angles.set(pose.roll,pose.yaw,pose.pitch,'YXZ')).invert();
       const local=item.clone().sub(new THREE.Vector3(pose.x,pose.y,pose.z)).applyQuaternion(turn);
-      close(local.x,BOATS[id].scale*1.305);close(local.y,.176*BOATS[id].scale+.068);close(local.z,0);
+      close(local.x,vesselScale(id)*1.305);close(local.y,.176*vesselScale(id)+.068);close(local.z,0);
     }
     const plan=BOATS[BASKET_OWNER];p.x=plan.x;p.z=plan.z+3;
     const {t,state,item}=step('completed',1.5);

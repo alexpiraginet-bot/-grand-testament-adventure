@@ -1,4 +1,4 @@
-import {BOATS,type BoatPlan} from './harbor-fleet.ts';
+import type {BoatPlan} from './harbor-fleet.ts';
 import {hullAcceleration,hullResponse,hullTurnRate,type HullResponse} from './hull-response.ts';
 import {SKIFF_FLOATATION as reference} from './harbor-ride-buoyancy.ts';
 import type {WaveSample} from './lake-surface.ts';
@@ -32,7 +32,7 @@ export class FreeBoatPilot implements Helm{
   hit:Contact|null=null;
   anchored=false;
   constructor(id:PilotBoat,water:FreeBoatWater,start?:FloatPose,t=0){
-    this.id=id;this.water=water;this.plan=BOATS[id];
+    this.id=id;this.water=water;this.plan=water.plan(id);
     this.response=hullResponse(this.plan);
     this.x=start?.x??this.plan.x;this.z=start?.z??this.plan.z;
     this.heading=angle(Math.PI*.5-(start?.yaw??this.plan.rot));

@@ -11,7 +11,8 @@ import {
   animalPin,distance,doorPin,fixturePin,floorAt,nearestByKind,selectGround,stationPin,
   type MapAnimal,type MapPin,type ScreenPoint,
 } from './cartography.ts';
-import {basketGlyph,boardGlyph,dockGlyph,drawMap,fishingAt,hullGlyph,pierAt,vesselAt,type MapTarget} from './cartography-ink.ts';
+import {basketGlyph,boardGlyph,dockGlyph,drawMap,fishingAt,hullGlyph,pierAt,pierPlanAt,vesselAt,type MapTarget} from './cartography-ink.ts';
+import {PIER_END,pierPoint,type Port} from './lake-voyage-ports.ts';
 import {relief} from './cartography-terrain.ts';
 import {RegionalGuide} from './galilee-roads-guide.ts';
 import {regionMeasures,type GalileeAtlas} from './galilee-atlas.ts';
@@ -80,12 +81,33 @@ export function vesselView(view:MapView,origin:Vec2,goal:Vec2):MapView{
 }
 
 export type FishingMapTask=MapPin&{stage:'offered'|'accepted'|'returned';objective:string;guidance:string};
-export type PierMapTask=MapPin&{id:number;kind:'board'|'dock'};
+export type PierMapTask=MapPin&{id:number;kind:'board'|'dock';port?:string;vessel?:string};
+
+/** Keep both the dry entrance and the mooring visible, even on a short
+ * landscape screen. At sea, longer bearings still use vesselView. */
+export function pierView(view:MapView,stop:PierMapTask,port:Port,origin?:Vec2){
+  const points=[port.site,pierPoint(port,port.length+PIER_END),stop];
+  if(origin&&distance(origin,stop)<STREET_SPAN/3)points.push(origin);
+  const xs=points.map(p=>p.x),zs=points.map(p=>p.z);
+  const x0=Math.min(...xs),x1=Math.max(...xs),z0=Math.min(...zs),z1=Math.max(...zs);
+  const span=Math.max(1,Math.min(view.width,view.height)-2*PADDING);
+  const ppm=Math.min(span/PIER_SPAN,Math.max(86,view.width-182)/Math.max(1,x1-x0),
+    Math.max(76,view.height-144)/Math.max(1,z1-z0));
+  return constrainMap({...view,center:{x:(x0+x1)/2,z:(z0+z1)/2},zoom:view.size*ppm/span});
+}
+
+const words=(s:string)=>s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+export function matchesFleet(query:string,description:string){
+  const source=words(description);
+  return words(query).split(' ').every(part=>source.includes(part));
+}
+
 export type MapOptions={
   atlas?:GalileeAtlas|null;
   ports?:()=>readonly MapPin[];
   vessels?:()=>readonly MapPin[];
   pierTasks?:()=>PierMapTask[];
+  pierPlans?:()=>readonly Port[];
   fishingTask?:()=>FishingMapTask|null;
   aboard?:()=>boolean;
   census?:()=>{locals:number;travellers:number;active:number;limit:number}|'pending'|'unavailable'|null;
@@ -113,10 +135,11 @@ const glyph=(name:string)=>{
   const ns='http://www.w3.org/2000/svg';
   const svg=document.createElementNS(ns,'svg'),symbol=document.createElementNS(ns,'use');
   svg.setAttribute('aria-hidden','true');
-  if(name==='plan'||name==='vessel'||name==='basket'||name==='board'||name==='dock'){
+  if(name==='plan'||name==='vessel'||name==='basket'||name==='board'||name==='dock'||name==='search'){
     svg.setAttribute('viewBox',name==='plan'?'0 0 24 24':'-10 -10 20 20');
     const path=document.createElementNS(ns,'path');
-    path.setAttribute('d',name==='board'?boardGlyph:name==='dock'?dockGlyph:name==='basket'?basketGlyph:name==='vessel'?hullGlyph:'M10 21H3V3H21V21H16 M3 12H7 M12 12H21 M14 12V3 M10 21V15Q16 15 16 21');
+    path.setAttribute('d',name==='search'?'M4 -2A6 6 0 1 1 -8 -2A6 6 0 1 1 4 -2 M2.4 2.4L8 8':
+      name==='board'?boardGlyph:name==='dock'?dockGlyph:name==='basket'?basketGlyph:name==='vessel'?hullGlyph:'M10 21H3V3H21V21H16 M3 12H7 M12 12H21 M14 12V3 M10 21V15Q16 15 16 21');
     svg.append(path);
   }else{symbol.setAttribute('href','#i-'+name);svg.append(symbol);}
   return svg;
@@ -128,6 +151,51 @@ const button=(text:string,id:string,label?:string,icon?:string)=>{
   if(label){b.setAttribute('aria-label',label);b.title=label;}
   return b;
 };
+
+/** Filtering the paused list never commits a destination. Enter moves
+ * focus to a result so a second, explicit action sets the compass. */
+function fleetSearch(parent:HTMLElement,scroll:HTMLElement){
+  const top=element('div','map-fleet-top'),box=element('div','map-search');
+  const input=element('input'),reset=button('','search-clear','Limpar busca','x');
+  input.id='worldmap-boat-search';input.type='search';input.placeholder='Buscar';
+  input.setAttribute('aria-label','Buscar barco, porto ou canal');input.setAttribute('aria-keyshortcuts','/');
+  input.autocomplete='off';input.spellcheck=false;input.enterKeyHint='search';
+  const status=element('p','map-search-status');status.setAttribute('role','status');
+  box.append(glyph('search'),input,reset);top.append(box);parent.append(top,status);
+  const items:{row:HTMLButtonElement;root:HTMLElement;terms:string;group:string}[]=[];
+  const headings=new Map<string,HTMLElement[]>();
+  function add(row:HTMLButtonElement,group:string,terms:string,root:HTMLElement=row){
+    items.push({row,root,terms,group});
+  }
+  function group(name:string,...nodes:HTMLElement[]){headings.set(name,nodes);parent.append(...nodes);}
+  function filter(){
+    const q=input.value.trim(),groups=new Set<string>();
+    let count=0;
+    for(const {root,group,terms} of items){
+      root.hidden=q?!matchesFleet(q,terms):group==='ports';
+      if(!root.hidden){groups.add(group);count++;}
+    }
+    for(const [group,nodes] of headings)for(const node of nodes)node.hidden=!groups.has(group);
+    reset.hidden=!input.value;
+    status.hidden=!q;
+    status.textContent=!q?'':count?count+(count===1?' resultado':' resultados'):
+      'Nenhum resultado. Tente o nome do barco ou do porto. O canal de retorno aparece quando você pilota um barco do cais.';
+    scroll.scrollTop=0;
+  }
+  function clear(){input.value='';filter();}
+  reset.onclick=()=>{clear();input.focus({preventScroll:true});};
+  input.oninput=filter;
+  input.onkeydown=e=>{
+    if(e.isComposing)return;
+    if(e.key==='Escape'&&input.value){e.preventDefault();clear();return;}
+    if(e.key!=='Enter'&&e.key!=='ArrowDown')return;
+    e.preventDefault();
+    const first=items.find(item=>!item.root.hidden);
+    if(first){first.row.focus({preventScroll:true});first.row.scrollIntoView({block:'nearest'});}
+  };
+  return {top,input,add,group,clear};
+}
+
 const tally=new Intl.NumberFormat('pt-BR',{maximumFractionDigits:0});
 const zoomFormat=new Intl.NumberFormat('pt-BR',{maximumFractionDigits:1});
 const gap=(p:ScreenPoint,q:ScreenPoint)=>Math.hypot(q.x-p.x,q.y-p.y);
@@ -152,7 +220,7 @@ function instructions(meta:Terrain['meta'],episode:EpisodeData){
   keyboard.id='worldmap-instructions';
   const legend=element('ul','worldmap-legend');legend.setAttribute('aria-label','Legenda');
   for(const [kind,text] of [['player','Sua posição'],['route','Caminhos das missões'],['steps','Caminho a pé'],['water','Água · nado em trechos fundos'],
-    ['board','Embarque a pé pelo primeiro cais'],['dock','Canal de retorno ao primeiro cais'],
+    ['board','Embarque a pé pelo cais'],['dock','Canal de retorno ao porto de origem'],
     ['vessel','Barco acessível a nado'],['basket','Pedido do pescador'],['bearing','Rumo em linha reta, sem viagem automática'],
     ['limit','Limite atual de movimentação'],['market','Bancas e oficinas'],['well','Poços'],['animals','Animais por perto'],['activity','Atividades']]){
     const li=element('li'),swatch=element('span','worldmap-swatch '+kind);
@@ -217,14 +285,20 @@ export function setupWorldMap(o:MapOptions){
   const scroll=element('div','worldmap-scroll');
   const journey=element('section','map-journey'),local=element('section','map-nearby');
   const fleet=element('section','map-fleet'),fleetRows=new Map<HTMLButtonElement,MapPin>();
+  let search:ReturnType<typeof fleetSearch>|undefined;
   const pierRows=new Map<HTMLButtonElement,PierMapTask>();
+  const portRows=new Map<HTMLButtonElement,MapPin>();
+  const atPort=(place:MapPin)=>!!pin&&pin.label===place.label&&distance(pin,place)<.01;
   const fishingRows=new Map<HTMLButtonElement,HTMLElement>();
   let vessels:readonly MapPin[]=[],piers:PierMapTask[]=[],task:FishingMapTask|null=null;
-  const ink={...o,vessels:()=>vessels,pierTasks:()=>piers,fishingTask:()=>task};
+  let plans:readonly Port[]=[];
+  const ink={...o,vessels:()=>vessels,pierTasks:()=>piers,pierPlans:()=>plans,fishingTask:()=>task};
   const hasBoats=()=>!!(vessels.length||piers.length);
   const building=element('div','map-building');
   let selectedHouse:Dwelling|undefined;
   const guide=instructions(meta,o.episode);
+  const fleetHelp=element('p',undefined,'Em Barcos, busque o nome do casco ou do porto. A tecla / abre a busca. Toque no destino abaixo do mapa para ver o cais de perto. Ao pilotar, marque o canal de origem para voltar.');
+  guide.querySelector('.worldmap-legend')!.after(fleetHelp);
   if(o.atlas)guide.append(element('p',undefined,'Na exploração livre, escolha uma praça, banca ou porto. Quando a rota estiver pronta, use Seguir ou R3 no controle. Em trajetos longos, toque em 4× para acelerar ou use T no teclado e L3 no controle. Para parar, assuma a direção ou remova a marca.'));
   const metrics=element('section','map-figures');
   if(o.atlas){
@@ -397,15 +471,25 @@ export function setupWorldMap(o:MapOptions){
     return Math.min(maxZoom(view),Math.max(base,min));
   };
   const defaultTab=()=>o.visiting?.()?'nearby':'journey';
+  function framePier(stop:PierMapTask|null,keepZoom=false){
+    const plan=stop&&pierPlanAt(stop,plans);
+    if(!plan)return false;
+    const frame={...view,width:stage.clientWidth,height:stage.clientHeight};
+    const next=pierView(frame,stop,plan,o.player().pos);
+    if(keepZoom&&next.zoom<view.zoom)return false;
+    keyboard=false;update(next);
+    return true;
+  }
   function fleetView(opening=false){
     const p=o.player().pos;
-    const nearby=piers.find(stop=>distance(stop,p)<PIER_SPAN/3);
+    const nearby=piers.find(stop=>distance(stop,p)<(stop.port?STREET_SPAN:PIER_SPAN)/3);
     const target=pier??water??nearby??vessels[0]??piers[0];
     if(!target)return;
     keyboard=false;
     if((water||pier)&&distance(p,target)>STREET_SPAN/3){
       showJourney(target);schedule();return;
     }
+    if(framePier(pier??(water?null:nearby??null)))return;
     // On opening at sea keep the current vessel in view, even when every
     // other boat is far away. Tapping Barcos can then reveal the nearest.
     const center=!water&&!pier&&o.aboard?.()&&(opening||distance(p,target)<65)?p:target;
@@ -469,10 +553,17 @@ export function setupWorldMap(o:MapOptions){
       row.setAttribute('aria-label',task.objective+'. '+action+'. '+toPlayer(task)+' em linha reta.');
     }
     for(const [row,v] of fleetRows)row.setAttribute('aria-pressed',String(v===water));
+    for(const [row,place] of portRows){
+      const active=atPort(place),action=active?'Soltar rumo':'Marcar rumo';
+      row.setAttribute('aria-pressed',String(active));
+      row.setAttribute('aria-label',place.label+'. '+action+'. '+toPlayer(place)+' em linha reta.');
+      row.title=action+' · '+place.label;
+    }
     for(const [row,stop] of pierRows){
       const action=pier===stop?'Soltar rumo':'Marcar rumo';
       row.setAttribute('aria-pressed',String(pier===stop));
-      row.setAttribute('aria-label',stop.label+'. '+action+'. '+toPlayer(stop)+' em linha reta.');
+      const detail=stop.port?stop.vessel:'Primeiro cais de Cafarnaum';
+      row.setAttribute('aria-label',stop.label+'. '+(detail?detail+'. ':'')+action+'. '+toPlayer(stop)+' em linha reta.');
       row.title=action+' · '+stop.label;
     }
     walkingButton();
@@ -494,7 +585,8 @@ export function setupWorldMap(o:MapOptions){
       const p=o.player().pos,d=distance(value,p);
       if((o.atlas||water)&&d>STREET_SPAN/3&&pin){
         showJourney(pin);keyboard=false;canvas.focus({preventScroll:true});
-      }else focus(value,scaleFor(pier&&d<PIER_SPAN/3?PIER_SPAN:STREET_SPAN));
+      }else if(framePier(pier))canvas.focus({preventScroll:true});
+      else focus(value,scaleFor(pier&&d<PIER_SPAN/3?PIER_SPAN:STREET_SPAN));
     }
     if(!value&&document.activeElement===clear)canvas.focus({preventScroll:true});
   }
@@ -505,7 +597,7 @@ export function setupWorldMap(o:MapOptions){
     if(pin&&((chosen&&chosen.pin.label===pin.label&&distance(chosen.pin,pin)<.01)||(!chosen&&gap(projection.screen(pin),p)<9))){mark(null);return;}
     if(chosen){
       mark(chosen.pin);
-      if(water||pier){show(hasBoats()?'vessels':'nearby');return;}
+      if(water||pier){search?.clear();show(hasBoats()?'vessels':'nearby');return;}
       const house=floorAt(chosen.pin,homes);
       if(house&&projection.pixelsPerMetre>=9){
         focus(house.plan,view.zoom);show('nearby');
@@ -529,7 +621,10 @@ export function setupWorldMap(o:MapOptions){
     }
   }
   clear.onclick=()=>mark(null);
-  highlight.onclick=()=>{if(pin)focus(pin,Math.max(scaleFor(pier?PIER_SPAN:STREET_SPAN),view.zoom));};
+  highlight.onclick=()=>{
+    if(framePier(pier,true))canvas.focus({preventScroll:true});
+    else if(pin)focus(pin,Math.max(scaleFor(pier?PIER_SPAN:STREET_SPAN),view.zoom));
+  };
 
   function updateBuilding(home:Dwelling|undefined){
     if(selectedHouse===home)return;
@@ -554,9 +649,11 @@ export function setupWorldMap(o:MapOptions){
     // Play is paused for the entire consultation, including pinch and pan.
     vessels=[...availableVessels()].sort((a,b)=>distance(p,a)-distance(p,b));
     piers=availablePiers();pierRows.clear();
+    plans=free?o.pierPlans?.()??[]:[];
     task=availableTask();fishingRows.clear();
     view.village=!!(homes.length||hasBoats()||task);
     sectionButtons.vessels.hidden=!hasBoats();
+    fleetHelp.hidden=!hasBoats();
     const docking=piers.some(stop=>stop.kind==='dock');
     guide.querySelector('.board')!.parentElement!.hidden=!piers.some(stop=>stop.kind==='board');
     guide.querySelector('.dock')!.parentElement!.hidden=!docking;
@@ -586,6 +683,7 @@ export function setupWorldMap(o:MapOptions){
         else mark(goal,true);
         if(!e.detail)row.focus({preventScroll:true});
       };
+      return {box,row};
     };
     fishingRow(local,'fishing');
     const add=(anchor:MapPin,icon:string,note?:string)=>{
@@ -618,36 +716,43 @@ export function setupWorldMap(o:MapOptions){
         firstPort??=row;
       }
     }
-    fleetRows.clear();fleet.replaceChildren();
+    const activityPins=o.activities?.()??[];
+    fleetRows.clear();portRows.clear();fleet.replaceChildren();search=undefined;
     if(hasBoats()){
-      const top=element('div','map-fleet-top');
-      top.append(element('h4',undefined,piers.length?docking?'Volta ao cais':'Primeiro cais':'Acesso a nado'));
+      const lookup=fleetSearch(fleet,scroll);search=lookup;
       if(firstPort){
         const list=button('Portos','ports','Ver portos do lago','helm');
         list.onclick=()=>{
           show('nearby');firstPort!.focus({preventScroll:true});
           firstPort!.scrollIntoView({block:'center'});
         };
-        top.append(list);
+        lookup.top.append(list);
       }
       if(piers.length){
         const hint=element('p',undefined,docking?
-          'Siga até a entrada do canal. Solte o direcional e use Atracar no cais.':
-          'Em Cafarnaum, vá a pé até a passagem indicada e use Embarcar.');
-        hint.id='worldmap-pier-help';fleet.append(top,hint);
-        for(const stop of piers){
+          'Na entrada do canal, solte o direcional e use Atracar no cais.':
+          o.aboard?.()?'Desembarque e vá a pé até a marca.':'Vá a pé até a marca e use Embarcar.');
+        hint.id='worldmap-pier-help';
+        lookup.group('piers',element('h4',undefined,docking?'Porto de origem':'Embarque pelo cais'),hint);
+        for(const stop of [...piers].sort((a,b)=>distance(p,a)-distance(p,b))){
           const row=button('','pier-'+stop.id,undefined,stop.kind);
           row.className='map-pier';row.setAttribute('aria-describedby',hint.id);
-          row.append(element('span',undefined,stop.label),element('b',undefined,toPlayer(stop)));
+          const name=element('span',undefined,stop.label);
+          const detail=stop.port?stop.vessel:'Cafarnaum · 1º cais';
+          if(detail)name.append(element('small',undefined,detail));
+          row.append(name,element('b',undefined,toPlayer(stop)));
           row.onclick=e=>{
             mark(pier===stop?null:stop,true);
             if(!e.detail)row.focus({preventScroll:true});
           };
           pierRows.set(row,stop);fleet.append(row);
+          lookup.add(row,'piers',[stop.label,stop.vessel,'Porto de',stop.port??'Cafarnaum',
+            stop.kind==='board'?'cais embarcar a pé':'origem atracar no cais'].join(' '));
         }
       }
-      fishingRow(fleet,'fishing-lake');
-      if(vessels.length)fleet.append(piers.length?element('h4',undefined,'Acesso a nado'):top,
+      const fishing=fishingRow(fleet,'fishing-lake');
+      if(fishing&&task)lookup.add(fishing.row,'fishing',task.objective+' '+task.label,fishing.box);
+      if(vessels.length)lookup.group('swim',element('h4',undefined,'Acesso a nado'),
         element('p',undefined,'Nade até a lateral e use Subir. O tracejado indica a direção. Sem viagem automática.'));
       vessels.forEach((v,i)=>{
         const row=button('','vessel-'+i,undefined,'vessel');
@@ -655,9 +760,26 @@ export function setupWorldMap(o:MapOptions){
         row.onclick=()=>mark(v,true);
         row.title=v.label+' · '+toPlayer(v)+' em linha reta';
         fleetRows.set(row,v);fleet.append(row);
+        lookup.add(row,'swim',v.label+' nadar a nado');
       });
+      // Include the original fishing boat and the existing port entrances
+      // in search without duplicating the normal list under Arredores.
+      const skiff=activityPins.find(a=>a.label==='Barco de pesca');
+      const places=skiff?[skiff,...ports]:ports;
+      if(places.length)lookup.group('ports',element('h4',undefined,'Portos e acessos'));
+      places.forEach((place,i)=>{
+        const row=button('','port-result-'+i,undefined,'helm');
+        row.append(element('span',undefined,place.label),element('b',undefined,toPlayer(place)));
+        row.onclick=e=>{
+          mark(atPort(place)?null:place,true);
+          if(!e.detail)row.focus({preventScroll:true});
+        };
+        portRows.set(row,place);
+        lookup.add(row,'ports',place.label);fleet.append(row);
+      });
+      lookup.clear();
     }
-    const activities=nearestByKind((o.activities?.()??[]).map(a=>({...a,kind:a.label})),p);
+    const activities=nearestByKind(activityPins.map(a=>({...a,kind:a.label})),p);
     if(activities.length){
       local.append(element('h4',undefined,'Atividades'));
       for(const a of activities)add(a,'steps');
@@ -793,6 +915,9 @@ export function setupWorldMap(o:MapOptions){
   });
   addEventListener('keydown',e=>{
     if(e.repeat||e.ctrlKey||e.metaKey||e.altKey||e.target instanceof Element&&e.target.closest('input,textarea,select,[contenteditable]'))return;
+    if(dialog.open&&search&&e.key==='/'){
+      e.preventDefault();show('vessels');search.input.focus();search.input.select();return;
+    }
     if(dialog.open&&e.key==='Delete'){e.preventDefault();mark(null);}
     if(e.code!=='KeyM')return;
     if(dialog.open){e.preventDefault();close();}

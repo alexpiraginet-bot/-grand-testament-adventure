@@ -1,6 +1,8 @@
 import * as THREE from 'three/webgpu';
 import {PILOT_BOATS,FreeBoatWater,isFreeBoat,isPilotBoat,type PilotBoat,type FloatPose,type PoseReader} from './free-boat-water.ts';
-import {FirstPierChannel,firstPierCapture,firstPierGate,isPierBoat,type PierBoat} from './first-pier-channel.ts';
+import {FirstPierChannel,firstPierCapture,firstPierGate,isPierBoat,regionalCapture} from './first-pier-channel.ts';
+import {regionalBoatId,regionalGate,regionalSite,isRegionalBoat,type MooringBoat,type RegionalBoat} from './regional-boat.ts';
+import type {Port} from './lake-voyage-ports.ts';
 import {FreeBoatPilot} from './free-boat-pilot.ts';
 import {BOATS,SKIFF,boatPose} from './harbor-fleet.ts';
 import {FREE_STATION} from './free-boat-rig.ts';
@@ -15,15 +17,16 @@ import type {RoamView} from './hud.ts';
 type Pose=ReturnType<typeof boatPose>;
 type Camera={yaw:number;idle:number};
 // Names are local game identifiers, not claims about historical vessels.
-const moniker:Record<PilotBoat,string>={
+const moniker:Record<typeof PILOT_BOATS[number],string>={
   0:'Poente',1:'Enseada',2:'Madrugada',
   3:'Garça',6:'Barlavento',10:'Figueira',12:'Oliveira',13:'Andorinha',16:'Amanhecer',17:'Estrela',18:'Zéfiro',
 };
 export function boatName(id:number){
   if(id===SKIFF)return 'Barco de pesca';
+  if(isRegionalBoat(id))return 'Barca de carga · '+regionalSite(id).label;
   const sail=BOATS[id]?.sail;
   const type=sail==='full'?'Veleiro':sail==='reefed'?'Veleiro de pesca':'Barco a remo';
-  return isPilotBoat(id)?type+' '+moniker[id]:type;
+  return isFreeBoat(id)||isPierBoat(id)?type+' '+moniker[id]:type;
 }
 
 /** Boats retain their world positions throughout the visit. Nothing
@@ -44,9 +47,14 @@ export function freeBoatPlay(terrain:Terrain,solids:readonly Obstacle[],sample:W
     }
     return water;
   }
+  const port=(id:RegionalBoat)=>home.chart?.ports.find(p=>regionalBoatId(p)===id);
+  const plan=(id:PilotBoat)=>isRegionalBoat(id)?ensureWater().plan(id):BOATS[id];
+  const source=(id:MooringBoat)=>isPierBoat(id)?id:port(id)!;
+  const gate=(id:MooringBoat)=>isPierBoat(id)?firstPierGate(id):regionalGate(port(id)!);
+  const original=(id:PilotBoat)=>boatPose(plan(id),time,id,sample);
   function sampleSeat(id:PilotBoat,pose:Pose,v:THREE.Vector3){
     tilt.set(pose.roll,pose.yaw,pose.pitch,'YXZ');
-    v.copy(FREE_STATION).multiplyScalar(BOATS[id].scale).applyEuler(tilt);
+    v.copy(FREE_STATION).multiplyScalar(plan(id).scale).applyEuler(tilt);
     v.x+=pose.x;v.y+=pose.y;v.z+=pose.z;
     return v;
   }
@@ -59,7 +67,7 @@ export function freeBoatPlay(terrain:Terrain,solids:readonly Obstacle[],sample:W
     }
     return pose;
   }
-  const point=(id:PilotBoat)=>sampleSeat(id,poses.get(id)??boatPose(BOATS[id],time,id,sample),next);
+  const point=(id:PilotBoat)=>sampleSeat(id,poses.get(id)??original(id),next);
   function prepare(t:number,dt:number,storyBoat:FloatPose|undefined,skiff:Pose|undefined){
     time=t;story=storyBoat;base=skiff;
     if(home.active&&!water)ensureWater();
@@ -73,15 +81,15 @@ export function freeBoatPlay(terrain:Terrain,solids:readonly Obstacle[],sample:W
     }
   }
   function state(id:number){
-    if(!isPilotBoat(id))return 'protected';
+    if(!isPilotBoat(id)||isRegionalBoat(id)&&!port(id))return 'protected';
     const boat=boats.get(id);
-    if(!boat)return isPierBoat(id)?'tied':'free';
+    if(!boat)return isFreeBoat(id)?'free':'tied';
     if(active===boat&&channel)return channel.stage==='tied'?'landing':channel.fromLake?'docking':'channel';
     return boat.anchored?'anchored':'free';
   }
-  const canBoard=(id:number):id is PierBoat=>isPierBoat(id)&&!active&&!home.active&&state(id)==='tied';
+  const canBoard=(id:number):id is MooringBoat=>!active&&!home.active&&state(id)==='tied';
   const swimmable=(id:number):id is PilotBoat=>!active&&!home.active&&
-    (isFreeBoat(id)||isPierBoat(id)&&state(id)==='anchored');
+    (isFreeBoat(id)||state(id)==='anchored');
   function take(id:PilotBoat,fromPier=false){
     if(fromPier?!canBoard(id):!swimmable(id))return false;
     const water=ensureWater();
@@ -89,7 +97,7 @@ export function freeBoatPlay(terrain:Terrain,solids:readonly Obstacle[],sample:W
     if(helm){
       if(!helm.takeHelm(time))return false;
     }else{
-      helm=new FreeBoatPilot(id,water,boatPose(BOATS[id],time,id,sample),time);
+      helm=new FreeBoatPilot(id,water,original(id),time);
       boats.set(id,helm);
     }
     latest=id;active=helm;refresh(helm);return true;
@@ -97,30 +105,33 @@ export function freeBoatPlay(terrain:Terrain,solids:readonly Obstacle[],sample:W
   // Access from the plank and recovery from the water are separate.
   // Only an explicit completed landing releases the boat back to the
   // original, oscillating mooring and restores the skiff's traffic lane.
-  function forget(id:PierBoat){
+  function forget(id:MooringBoat){
     boats.delete(id);poses.delete(id);channel=null;active=null;latest=SKIFF;
-    water?.track(id,{x:BOATS[id].x,z:BOATS[id].z,heading:Math.PI/2-boatPose(BOATS[id],time,id,sample).yaw});
+    const q=original(id);
+    water?.track(id,{x:q.x,z:q.z,heading:Math.PI/2-q.yaw});
   }
   const mooring={
-    state,canBoard,swimmable,gate:firstPierGate,
-    seat:(id:PierBoat)=>point(id),
-    pose:(id:PierBoat)=>poses.get(id)??boatPose(BOATS[id],time,id,sample),
+    state,canBoard,swimmable,gate,port,
+    get ports():readonly Port[]{return home.chart?.ports??[];},
+    seat:(id:MooringBoat)=>point(id),
+    pose:(id:MooringBoat)=>poses.get(id)??original(id),
     get channel(){return channel;},
-    blocker(id:PierBoat){
+    blocker(id:MooringBoat){
       if(!canBoard(id))return null;
       const w=ensureWater();
-      return FirstPierChannel.launch(id,time).probe((a,b)=>w.sweep(id,a,b).hit,time);
+      return FirstPierChannel.launch(source(id),time).probe((a,b)=>w.sweep(id,a,b).hit,time);
     },
-    launch(id:PierBoat){
+    launch(id:MooringBoat){
       if(!take(id,true))return false;
-      channel=FirstPierChannel.launch(id,time);return true;
+      channel=FirstPierChannel.launch(source(id),time);return true;
     },
     capture(){
-      return active&&!channel&&isPierBoat(active.id)?firstPierCapture(active.id,active):null;
+      if(!active||channel||isFreeBoat(active.id))return null;
+      return isPierBoat(active.id)?firstPierCapture(active.id,active):regionalCapture(port(active.id)!,active);
     },
     dock(){
-      if(!active||channel||!isPierBoat(active.id))return false;
-      channel=FirstPierChannel.dock(active.id,active,time);
+      if(!active||channel||isFreeBoat(active.id))return false;
+      channel=FirstPierChannel.dock(source(active.id),active,time);
       if(!channel)return false;
       active.stop();refresh(active);return true;
     },
@@ -130,13 +141,13 @@ export function freeBoatPlay(terrain:Terrain,solids:readonly Obstacle[],sample:W
       if(channel.stage==='free')channel=null;
       return true;
     },
-    complete(id:PierBoat){
+    complete(id:MooringBoat){
       if(state(id)!=='landing')return false;
       forget(id);return true;
     },
   };
   function secure(){
-    if(active&&channel?.tackle.attached&&isPierBoat(active.id)){forget(active.id);return;}
+    if(active&&channel?.tackle.attached&&!isFreeBoat(active.id)){forget(active.id);return;}
     if(active){active.stop();active.anchored=true;active=null;}
     channel=null;latest=SKIFF;
   }
@@ -189,8 +200,8 @@ export function freeBoatPlay(terrain:Terrain,solids:readonly Obstacle[],sample:W
   }
   return {
     mooring,
-    markers:()=>PILOT_BOATS.filter(id=>active?.id!==id&&state(id)!=='tied').map(id=>{
-      const {x,z}=boats.get(id)??BOATS[id];return {x,z,label:boatName(id)};
+    markers:()=>(water?.ids??PILOT_BOATS).filter(id=>active?.id!==id&&state(id)!=='tied').map(id=>{
+      const {x,z}=boats.get(id)??plan(id);return {x,z,label:boatName(id)};
     }),
     get active(){return active;},get latest(){return latest;},get pose(){return active?poses.get(active.id)!:null;},
     get anchored(){return isPilotBoat(latest)?!!boats.get(latest)?.anchored:home.phase==='floating';},

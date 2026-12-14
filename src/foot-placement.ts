@@ -1,3 +1,4 @@
+import {boardingFeet,type BoardingPath} from './boarding-feet.ts';
 import * as THREE from 'three/webgpu';
 import {cadence,footPath,gaitFrame} from './foot-gait.ts';
 
@@ -75,8 +76,9 @@ type Leg=NonNullable<ReturnType<typeof chain>>;
 /** Runtime layer for the approved hero. The physics root, camera, hierarchy,
  * translations, scales and clip tracks remain untouched. The visual group
  * can lower the pelvis so a support leg never stretches past its length. */
-export function footPlacement(root:THREE.Group,visual:THREE.Group,scene:THREE.Group,heightAt:SupportHeight){
+export function footPlacement(root:THREE.Group,visual:THREE.Group,scene:THREE.Group,heightAt:SupportHeight,boarding?:()=>BoardingPath|undefined){
   root.updateMatrixWorld(true);
+  const steps=boardingFeet();
   const yaw=root.getWorldQuaternion(quat());
   const invRoot=new THREE.Matrix4().copy(root.matrixWorld).invert();
   const invYaw=yaw.clone().invert();
@@ -217,6 +219,7 @@ export function footPlacement(root:THREE.Group,visual:THREE.Group,scene:THREE.Gr
       braking+=dt;
     }
     const g=gaitFrame(pace,grade,load);
+    const pathOnDeck=boarding?.(),tread=steps.weight(pathOnDeck);
     for(const leg of legs){
       const {pose,base}=leg;
       const path=footPath(clock,leg.left,g,leg.duty);
@@ -267,6 +270,7 @@ export function footPlacement(root:THREE.Group,visual:THREE.Group,scene:THREE.Gr
       leg.phase=phase;
       leg.goal.copy(origin).addScaledVector(right,pose.x).addScaledVector(rear,pose.z);
       floor(leg);
+      if(tread)steps.fit(pathOnDeck!,leg,rear,right,tilt,tread);
       leg.goal.y=leg.floor+.103+pose.lift+Math.max(pose.pitch*.05,-pose.pitch*.103);
       // Foot and ToeBase have different rest axes. Leave the ball in
       // contact as the heel rises, then flex the toes freely during swing.
@@ -286,6 +290,10 @@ export function footPlacement(root:THREE.Group,visual:THREE.Group,scene:THREE.Gr
       const delta=run*(target-mid);
       visual.position.y+=delta;
       visual.updateMatrixWorld(true);
+    }
+    if(tread){
+      const mid=(at(legs[0].hip,u).y+at(legs[1].hip,v).y)*.5-origin.y;
+      visual.position.y+=tread*(hipHeight-.032-mid);visual.updateMatrixWorld(true);
     }
     const flex=-(.023*(1-run)+.12*Math.abs(grade))*weight*smooth((pace-.55)/1.7);
     const required=clamp(requiredOffset(run),-.16,0);
