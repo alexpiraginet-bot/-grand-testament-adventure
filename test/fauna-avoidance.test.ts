@@ -240,3 +240,39 @@ test('a recall cannot push a confined hen or interrupt her grain handoff',()=>{
   assert.equal(Math.hypot(a.x,a.z),0);
   assert.equal(a.moving,false);
 });
+
+test('5 · a loose donkey takes a forward step clear of a runner, with no sliding or snap',()=>{
+  function crossing(hz:number,scale:number){
+    const {a,animals,care}=fixture('donkey',scale);
+    const dt=1/hz;
+    for(let i=0;i<Math.ceil(.54*hz);i++){
+      const hero=at(-4.2+i*5.2*dt,0,5.2);
+      const {x,z,heading}=a;
+      care.tick(dt,hero);stepFauna(animals,plain,open,hero,dt,{hero});
+      assert.ok(animalGap(a,hero)>=-1e-7);
+      assert.ok(Math.abs(angle(a.heading-heading))<=2.6*dt+1e-7);
+      assert.ok(Math.hypot(a.x-x,a.z-z)<=1.45*scale*dt+1e-7);
+      if(a.moving)assert.ok(Math.abs(angle(Math.atan2(a.x-x,z-a.z)-a.heading))<1e-7);
+    }
+    assert.ok(a.z<-.28&&a.z>-.95,'one short stride, '+a.z);
+    return [a.x,a.z,a.heading];
+  }
+  for(const hz of [12,30,60,120])for(const scale of [.85,1,1.15])
+    assert.deepEqual(crossing(hz,scale),crossing(hz,scale));
+});
+
+test('5 · the saddle remains accessible beside a person, behind a partition and during a recall',()=>{
+  for(const scenario of ['walk','wall','neighbour','recall','held','beside','above','away']){
+    const {a,animals,care}=fixture('donkey');
+    const hero=at(scenario==='beside'?-.92:-2.61,0,scenario==='walk'?2.5:scenario==='away'?-5.2:5.2);
+    if(scenario==='above')hero.y+=3;
+    a.seed=1500;
+    const blocked=(x:number)=>scenario==='wall'&&Math.abs(x+1.3)<.2;
+    const occupied=()=>scenario==='neighbour';
+    const passed={...hero,clearFor:scenario==='recall'?a:undefined,id:scenario==='held'?a.id:undefined};
+    for(let i=0;i<18;i++){
+      care.tick(.05,hero);stepFauna(animals,plain,blocked,hero,.05,{hero:passed,occupied});
+    }
+    assert.equal(Math.hypot(a.x,a.z),0,scenario);
+  }
+});

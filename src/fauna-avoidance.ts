@@ -24,7 +24,8 @@ export function nearWalker(a:FaunaAgent,p?:PassingHero){
 function stepAside(a:FaunaAgent,p:PassingHero,speed:number,clear:Clear,blocked:FaunaBlocker):SideStep|null{
   const ux=p.vx/speed,uz=p.vz/speed,dx=a.x-p.x,dz=a.z-p.z;
   const along=dx*ux+dz*uz,side=dz*ux-dx*uz;
-  if(along<=.03||along>Math.max(2.33,speed*1.08+.52)||Math.abs(side)>.75)return null;
+  const large=a.kind==='donkey';
+  if(along<=.03||along>Math.max(2.33,speed*1.08+.52)||Math.abs(side)>(large?a.radius+.26:.75))return null;
   const end={x:p.x+ux*along,z:p.z+uz*along};
   if(animalSweep(a,p,end)>.11)return null;
   // A fast walker behind a wall cannot startle a hen on this side.
@@ -36,7 +37,7 @@ function stepAside(a:FaunaAgent,p:PassingHero,speed:number,clear:Clear,blocked:F
   for(const preferred of [true,false]){
     if(!preferred&&Math.abs(side)>.1)break;
     const dir=preferred?sign:-sign;
-    const width=Math.min(.78,Math.max(.23,.36+a.radius-side*dir));
+    const width=Math.min(large?1.4:.78,Math.max(.23,.36+a.radius-side*dir));
     const forward=Math.max(-.12,.22*facing)+.17;
     const x=ux*forward-uz*width*dir,z=uz*forward+ux*width*dir;
     // The actual curved walk is checked again by stepFauna on every tick.
@@ -113,9 +114,9 @@ function forSaddle(a:FaunaAgent,p:PassingHero,dt:number,clear:Clear):Intent|null
   return {dx:vx,dz:vz,turn:2.6,speed:Math.min(.535*a.scale,a.speed+1.6*dt,Math.sqrt(2.9*Math.min(left-.03,escape+.008)))};
 }
 
-/** A donkey can simply watch with its head, keeping the flank accessible.
- * A hen takes a few steps for a crossing, then settles. A deliberate slow
- * approach, care or a leading instruction takes precedence. */
+/** Keep the flank available for a person approaching on foot. An unoccupied
+ * donkey yields to a runner seen far enough away to take a natural step.
+ * The same terrain, occupancy, stride and turning tests apply to both rigs. */
 export function courtyardIntent(a:FaunaAgent,p:PassingHero,dt:number,clear:Clear,blocked:FaunaBlocker):Intent|null{
   const cue=a.care;
   if(cue&&(cue.leading||cue.offeredFrom||cue.response!=='quiet')){
@@ -124,6 +125,22 @@ export function courtyardIntent(a:FaunaAgent,p:PassingHero,dt:number,clear:Clear
   }
   const dx=a.x-p.x,dz=a.z-p.z,d=distance(dx,dz);
   if(a.kind==='donkey'){
+    const pace=distance(p.vx,p.vz);
+    if(p.clearFor||cue?.settled||cue?.accompanied){
+      if(a.sideStep)delete a.sideStep;
+    }else if(!a.sideStep&&pace>3.55&&d>1.4+a.radius){
+      const path=stepAside(a,p,pace,clear,blocked);
+      if(path)a.sideStep=path;
+    }
+    const plan=a.sideStep;
+    if(plan){
+      const dx=plan.x-a.x,dz=plan.z-a.z,remaining=distance(dx,dz);
+      if(a.time<plan.until&&remaining>.035&&pace>.65)
+        return {dx,dz,speed:Math.min(1.45*a.scale,a.speed+4.2*dt,Math.sqrt(5*remaining)),turn:2.6};
+      plan.until=Math.min(plan.until,a.time);
+      if(a.time<plan.until+.5)return still;
+      delete a.sideStep;
+    }
     if(!cue?.attentive&&d>a.radius+1.34)return null;
     const speed=a.speed-2.2*dt;
     return speed>.02&&d>a.radius+.55?{dx:Math.sin(a.heading),dz:-Math.cos(a.heading),speed}:still;
