@@ -54,7 +54,7 @@ export class WaterActionBuffer {
     if(action.to!=='target'||focus===action.id)return action;
     if(t<this.dockUntil&&action.id.startsWith('shore:off-'))return {to:'none'};
     if(t>=this.until)return action;
-    return action.id.startsWith('shore:off-')||action.id==='shore:return'||action.id.startsWith('ride:')?
+    return action.id.startsWith('shore:off-')||action.id==='shore:dive'||action.id==='shore:return'||action.id.startsWith('ride:')?
       {to:'none'}:action;
   }
 }

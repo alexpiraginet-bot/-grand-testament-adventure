@@ -31,11 +31,13 @@ export type TownMix=Vec2&{
   yaw:number;heading?:number;speed:number;height:number;walkTime?:number;
   deck:boolean;inside:boolean|Pick<Dwelling,'fixtures'|'plan'>|null;night:boolean;dialogue?:boolean;
   people?:readonly StreetPerson[];animals?:readonly Animal[];fishing?:NetState;
+  /** Free dive, from normal surface swimming (0) to fully immersed (1). */
+  immersion?:number;
   traversal?:TraversalMix;ride?:Ride;creel?:(Vec2&{y:number|null})|null;
 };
 type Voice={
   source:AudioBufferSourceNode;gain:GainNode;pan:StereoPannerNode|null;
-  panel:boolean;end:number;
+  panel:boolean;start:number;end:number;
 };
 type Cue={kind:Foley;gain:number;after?:number;rate?:number};
 type Options={pan?:number;after?:number;rate?:number;panel?:boolean;ambient?:boolean;pier?:boolean};
@@ -173,6 +175,8 @@ export class TownAudio {
   private contactAt=0;
   private splashAt=0;
   private riseAt=0;
+  private water=0;
+  private intake=false;
   private idle:number|null=null;
   private warmIndex=0;
   private warmPier=0;
@@ -196,7 +200,7 @@ export class TownAudio {
   private heard=new Map<string,{time:number;elapsed:number;response:string;next:number}>();
   private failure:string|null=null;
   private counters={steps:0,surface:'dirt' as Footing,actions:0,people:0,market:0,animals:0,panels:0,
-    leaps:0,landings:0,splashes:0,breaths:0,strokes:0,kicks:0,brushes:0,grabs:0,skips:0,
+    leaps:0,landings:0,splashes:0,breaths:0,strokes:0,submergedStrokes:0,kicks:0,brushes:0,grabs:0,skips:0,
     departures:0,moorings:0,sheets:0,washes:0,rattles:0,
     extensions:0,retractions:0,poles:0};
   constructor(ctx:AudioContext,master:GainNode){
@@ -209,7 +213,8 @@ export class TownAudio {
     const key=pier?'pierSeed':'seed';
     return (this[key]=Math.imul(1664525,this[key])+1013904223>>>0)/4294967296;
   }
-  get stats(){return {...this.counters,active:this.voices.size,clips:this.samples.size,
+  get immersion(){return this.water;}
+  get stats(){return {...this.counters,immersion:this.water,active:this.voices.size,clips:this.samples.size,
     bytes:[...this.samples.values()].reduce((n,b)=>n+b.length*4,this.tape.bytes),field:this.tape.stats,error:this.failure};}
   private sample(kind:Foley){
     let b=this.samples.get(kind);
@@ -228,13 +233,13 @@ export class TownAudio {
     const pier=crossing&&this.warmPier<pierSamples.length;
     // The first deep entry leaves ~690 ms to bake the intake before
     // surfacing. Keep its 38 kB out of sessions spent entirely on land.
-    const inhale=!pier&&this.riseAt>0&&!this.samples.has('inhale');
+    const inhale=!pier&&(this.riseAt>0||this.intake)&&!this.samples.has('inhale');
     if(this.idle!==null||!pier&&(this.time<this.warmAt||!inhale&&this.warmIndex>=movementSamples.length)||
       typeof window==='undefined'||typeof window.requestIdleCallback!=='function'||
       typeof window.cancelIdleCallback!=='function')return;
     this.idle=window.requestIdleCallback(deadline=>{
       this.idle=null;
-      if(this.ctx.state!=='running'||this.failure||inhale&&!this.riseAt)return;
+      if(this.ctx.state!=='running'||this.failure||inhale&&!this.riseAt&&!this.intake)return;
       const kind=inhale?'inhale':pier?pierSamples[this.warmPier]:movementSamples[this.warmIndex];
       if(!this.samples.has(kind)&&deadline.timeRemaining()<(kind==='plunge'||inhale?13:pier?10:8)){
         this.warmAt=this.time+(inhale?.12:.5);return;
@@ -255,6 +260,7 @@ export class TownAudio {
     this.residentStride.clear();this.heard.clear();this.tape.pause();
     if(this.idle!==null){window.cancelIdleCallback(this.idle);this.idle=null;}
     this.standingOn=null;this.stroke=null;this.contactAt=this.splashAt=this.riseAt=0;
+    this.water=0;this.intake=false;
     if(this.voyage)this.voyage.last=0;
     this.gangwayId=-1;this.channel=null;
     this.bob=null;
@@ -266,13 +272,17 @@ export class TownAudio {
     if(this.voices.size>=(opts.ambient?4:8))return false;
     let voice:Voice|undefined;
     try{
-      const take=this.tape.next(kind),b=take?.buffer??this.sample(kind);
+      const sweep=this.water>0&&kind==='pull';
+      const take=sweep?null:this.tape.next(kind),b=take?.buffer??this.sample(kind);
       const source=ctx.createBufferSource(),gain=ctx.createGain();
       // A spatial source directly ahead still needs the same equal-power
       // panning law. Bypassing it at zero would jump 3 dB on a tiny turn.
       const pan=opts.pan!==undefined&&ctx.createStereoPanner?ctx.createStereoPanner():null;
       const t=ctx.currentTime+(opts.after??0),rate=(opts.rate??1)*(.969+.062*this.random(opts.pier));
-      voice={source,gain,pan,panel:!!opts.panel,end:t+(take?.duration??b.duration)/rate};
+      // The first 104 ms of the procedural pull are just the hollow swish
+      // of hands. Fade before the surface droplets start at 108 ms.
+      const duration=sweep ? .104 : take?.duration??b.duration;
+      voice={source,gain,pan,panel:!!opts.panel,start:t,end:t+duration/rate};
       this.voices.add(voice);
       source.buffer=b;source.playbackRate.value=rate;
       gain.gain.value=clamp(amp*(opts.panel?1.09:1.48),0,.3)*(.91+.09*this.random(opts.pier));
@@ -281,7 +291,12 @@ export class TownAudio {
       if(pan){pan.pan.value=clamp(opts.pan!, -1,1);gain.connect(pan);pan.connect(output);}
       else gain.connect(output);
       source.onended=()=>this.finish(voice!,false);
-      if(take)source.start(t,take.offset,take.duration);else source.start(t);
+      if(sweep){
+        gain.gain.setValueAtTime(gain.gain.value,t+.064/rate);
+        gain.gain.linearRampToValueAtTime(0,t+duration/rate);
+        source.start(t,0,duration);
+      }else if(take)source.start(t,take.offset,take.duration);
+      else source.start(t);
       return true;
     }catch(error){
       if(voice)this.finish(voice,true);
@@ -289,6 +304,7 @@ export class TownAudio {
     }
   }
   action(id:string,service?:string,coins=0){
+    if(this.water>0)return;
     const oars=id==='ride:splash';
     if(oars)this.bladeAt=this.time;
     let played=false;
@@ -304,7 +320,7 @@ export class TownAudio {
   /** One contact from the actual stone trajectory. The progressively
    * softer bounces displace less water and leave a higher-pitched cavity. */
   skip(strength:number,pan=0){
-    if(!Number.isFinite(strength)||!Number.isFinite(pan)||strength<=0)return;
+    if(this.water>0||!Number.isFinite(strength)||!Number.isFinite(pan)||strength<=0)return;
     const energy=Math.min(1,strength);
     if(this.play('skip',.074*Math.sqrt(energy),{rate:1.28-.42*energy,pan}))this.counters.skips++;
   }
@@ -318,10 +334,24 @@ export class TownAudio {
     if(this.play(paper?'page':'linen',open?.054:.038,{rate,panel:true}))this.counters.panels++;
   }
   world(dt:number,s:TownMix){
-    if(this.ctx.state!=='running'||this.failure||dt<=0||![dt,s.x,s.z,s.yaw,s.height,s.speed].every(Number.isFinite))return;
+    const water=s.immersion??0;
+    if(this.ctx.state!=='running'||this.failure||dt<=0||![dt,s.x,s.z,s.yaw,s.height,s.speed,water].every(Number.isFinite))return;
     this.tape.start();
     dt=Math.min(.1,dt);this.time+=dt;
+    if(water>0&&this.water===0){
+      // Let live sounds fade through the filter, discard delayed splashes.
+      for(const v of this.voices)if(!v.panel&&v.start>this.ctx.currentTime)this.finish(v,true);
+      // Do not replay a skipped footfall or boat contact on the way out.
+      this.residentStride.clear();this.heard.clear();this.stroke=null;
+      this.bob=null;this.voyage=null;this.gangwayId=-1;this.channel=null;
+    }
+    this.water=clamp(water,0,1);
     this.hero(dt,s);
+    if(this.water>0){
+      this.netPhase=s.fishing?.phase??'idle';this.cast=s.fishing?.casts??0;
+      this.warmMovement(false);
+      return;
+    }
     this.fishing(s.fishing);
     this.boat(s);
     this.pier(s);
@@ -460,6 +490,10 @@ export class TownAudio {
     const phase=timed?s.walkTime!%loop:(this.walk+fallback)%loop;
     const delta=timed?Math.min((phase-this.walk+loop)%loop,dt*2.55):fallback;
     this.walk=phase;this.counters.surface=footing(s);
+    if(this.water>0||this.intake){
+      this.dive(dt,s);
+      if(this.water>0)return;
+    }
     // Advance the clock even off the ground. Resuming the walk after a
     // jump or swim cannot emit any footsteps from the skipped frames.
     if(s.traversal){
@@ -481,6 +515,28 @@ export class TownAudio {
         if(s.traversal)this.contactAt=this.time+.076;
       }
     }
+  }
+  private dive(dt:number,s:TownMix){
+    const m=s.traversal;
+    const swimming=m?.wet&&m.swim>.82&&!m.airborne&&!m.grabbed&&!m.climbing;
+    this.standingOn=null;this.riseAt=0;
+    this.contactAt=this.time+.11;this.splashAt=this.time+.18;
+    // Only a completed submersion can earn one breath. A queued entry
+    // from a boat, shallow dips and interrupted swims must not double it.
+    if(!this.water){
+      this.intake=false;this.stroke=null;
+      if(swimming&&!s.dialogue&&this.play('inhale',.046,{ambient:true}))this.counters.breaths++;
+      return;
+    }
+    this.intake=!!swimming&&(this.intake||this.water>=.62);
+    // One quiet low-pitched hand sweep. No surface sheet or kick.
+    const last=this.stroke;
+    this.stroke=swimming&&s.speed>.14&&Number.isFinite(m.stroke)?m.stroke:null;
+    if(last===null||this.stroke===null||this.water<.72||s.dialogue||pulling(last)||!pulling(this.stroke))return;
+    const delta=((this.stroke-last)%tau+tau)%tau;
+    if(delta<=0||delta>dt*20+.001)return;
+    const pace=clamp(s.speed/2.4,0,1);
+    if(this.play('pull',(.033+.022*pace)*this.water,{rate:.58+.085*pace,ambient:true}))this.counters.submergedStrokes++;
   }
   private traversal(dt:number,s:TownMix,m:TraversalMix){
     const surface=this.counters.surface,takeoff=this.standingOn??surface;

@@ -1,0 +1,137 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {existsSync,readFileSync} from 'node:fs';
+import * as THREE from 'three/webgpu';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {animatedActor} from '../src/animated-actor.ts';
+import {createTraversalPose,type TraversalPoseState} from '../src/traversal-pose.ts';
+import {MOTION} from '../src/traversal.ts';
+
+const file=new URL('../public/models/tripo-r1/heroi-2fe504810710.glb',import.meta.url);
+const real={skip:!existsSync(file)?'Requires the original animated hero.':false};
+const base:TraversalPoseState={swim:1,speed:1.7,stroke:0,air:0,vy:0,land:0,bump:0};
+const dive={blend:1,pitch:0};
+
+async function swimmer(){
+  // Load the real skin and inverse binds without decoding browser textures.
+  const bytes=readFileSync(file),length=bytes.readUInt32LE(12);
+  const model=JSON.parse(bytes.toString('utf8',20,20+length));
+  delete model.images;delete model.textures;model.materials=[{}];
+  for(const m of model.meshes)for(const p of m.primitives)p.material=0;
+  const json=JSON.stringify(model);assert.ok(Buffer.byteLength(json)<=length);
+  bytes.fill(32,20,20+length);bytes.write(json,20,'utf8');
+  const buffer=bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength) as ArrayBuffer;
+  const {scene,animations}=await new GLTFLoader().parseAsync(buffer,'');
+  const actor=animatedActor(scene,animations),root=actor.root,pose=createTraversalPose(root);
+  const mesh=root.getObjectByProperty('isSkinnedMesh',true) as THREE.SkinnedMesh;
+  const bones=mesh.skeleton.bones;
+  assert.ok(pose.diagnostics().available);
+  root.position.set(-2083,-MOTION.waterline-.6,11907);root.rotation.y=.97;
+  actor.setGround(()=>root.position.y-.75);
+  function tick(state:Partial<TraversalPoseState>,dt=1/60){
+    pose.restore();actor.update(0,dt);
+    pose.apply(dt,{...base,depth:.75-root.position.y,...state});
+    root.updateMatrixWorld(true);
+  }
+  function settle(speed=1.7){
+    for(let i=0;i<100;i++)tick({speed});
+  }
+  const bone=(name:string)=>root.getObjectByName('mixamorig'+name) as THREE.Bone;
+  const local=(name:string)=>root.worldToLocal(bone(name).getWorldPosition(new THREE.Vector3()));
+  return {root,mesh,bones,pose,bone,local,tick,settle};
+}
+
+test('submerged glide, catch, pull, late frog kick and recovery share the stroke clock',real,async()=>{
+  const {local,tick,settle,bone}=await swimmer();
+  settle();tick({dive});
+  const start=local('RightHand'),heel=local('RightFoot'),head=local('Head');
+  assert.ok(start.z<-.84&&Math.abs(start.x)<.15&&heel.z>.86);
+  assert.ok(head.y>.75&&head.y<.91&&head.z<-.5);
+  const joints=['LeftArm','RightForeArm','LeftHand','RightLeg','LeftFoot'].map(bone);
+  const last=joints.map(b=>b.quaternion.clone());
+  for(let i=1;i<=96;i++){
+    tick({dive,stroke:i*Math.PI/48});
+    for(let j=0;j<joints.length;j++){
+      assert.ok(last[j].angleTo(joints[j].quaternion)<.22,'smooth elbow, wrist and knee rotation');
+      last[j].copy(joints[j].quaternion);
+    }
+    const hand=local('RightHand');
+    assert.ok(hand.x-local('LeftHand').x>.17,'wrists stay apart');
+    if(i===24)assert.ok(hand.x>.49);
+    if(i===48)assert.ok(hand.y<.55&&hand.z>-.35);
+    if(i===60)assert.ok(local('RightFoot').x>heel.x+.12);
+    if(i===84)assert.ok(hand.z<-.8);
+  }
+  assert.ok(local('RightHand').distanceTo(start)<.001);
+});
+
+test('the real skin clears the lake bed through descent, hover, ascent and transition',real,async()=>{
+  const {root,mesh,bones,local,tick,settle}=await swimmer();
+  const p=new THREE.Vector3(),{skinIndex}=mesh.geometry.attributes;
+  const palm=Array.from({length:skinIndex.count},(_,i)=>{
+    const name=bones[skinIndex.getX(i)].name;
+    return name.includes('LeftHand')?-1:name.includes('RightHand')?1:0;
+  });
+  const origin=root.position.clone();
+  for(const speed of [0,.74,1.7]){
+    settle(speed);
+    for(const pitch of [-.65,0,.75])for(const blend of [0,.1,.5,1]){
+      // At the surface and on entry, inspect the two closest passes
+      // of the fingertips between the authored stroke keyframes.
+      const phases=blend<.5?[35,62]:[0,8,16,24,32,40,48,56];
+      for(const i of phases){
+        tick({speed,dive:{blend,pitch},stroke:i*Math.PI/32});
+        let low=Infinity,high=-Infinity,left=-Infinity,right=Infinity;
+        const toRoot=root.matrixWorld.clone().invert().multiply(mesh.matrixWorld);
+        for(let j=0;j<skinIndex.count;j++){
+          mesh.getVertexPosition(j,p).applyMatrix4(toRoot);
+          low=Math.min(low,p.y);high=Math.max(high,p.y);
+          if(palm[j]<0)left=Math.max(left,p.x);
+          if(palm[j]>0)right=Math.min(right,p.x);
+        }
+        assert.ok(low>-.25&&high<1.62,'skin stays above the floor and below the surface');
+        assert.ok(right-left>.015,'fingers recover on their own side');
+        if(blend===1&&pitch>.7)assert.ok(local('Head').y<.55&&local('RightFoot').y>1.05);
+        if(blend===1&&pitch<-.6)assert.ok(local('Head').y>1.1&&local('RightFoot').y<.5);
+        assert.deepEqual(root.position,origin);
+      }
+    }
+  }
+});
+
+test('the swimmer releases the surface head lock smoothly and restores the live pose',real,async()=>{
+  const {root,pose,local,bones,tick,settle}=await swimmer();
+  for(const speed of [0,1.7]){
+    settle(speed);
+    for(const pitch of [.75,-.65]){
+      let previous:THREE.Vector3|undefined;
+      for(let i=0;i<=60;i++){
+        const blend=pitch>0?i/60:1-i/60;
+        root.position.y=-MOTION.waterline-.6*blend;
+        tick({speed,stroke:i*.073,dive:{pitch,blend}});
+        const head=local('Head');
+        if(previous)assert.ok(head.distanceTo(previous)<.04,'no snap at waterline');
+        if(!blend)assert.ok(head.y>MOTION.waterline);
+        previous=head;
+      }
+    }
+  }
+  const snapshot=()=>[root,root.children[0],...bones].map(b=>[...b.position,...b.quaternion,...b.scale]);
+  pose.restore();const initial=snapshot();
+  tick({dive},0);const paused=snapshot();tick({dive},0);
+  assert.deepEqual(snapshot(),paused);
+  for(let i=0;i<bones.length;i++){
+    const b=bones[i];
+    assert.ok(Math.abs(b.quaternion.length()-1)<1e-5);
+    assert.deepEqual([...b.position,...b.scale],[...initial[i+2].slice(0,3),...initial[i+2].slice(7)]);
+  }
+  pose.restore();assert.deepEqual(snapshot(),initial);
+  for(const action of [{},{pier:true},{pier:true,climb:.15,ledgeY:1.24,ledgeZ:.42},{loaded:true},{air:.7}]){
+    tick(action,0);const surface=snapshot();
+    tick({...action,dive:{blend:0,pitch:.75}},0);assert.deepEqual(snapshot(),surface);
+    tick({...action,dive:{blend:1,pitch:NaN}},0);assert.deepEqual(snapshot(),surface);
+    if(Object.keys(action).length){
+      tick({...action,dive},0);assert.deepEqual(snapshot(),surface);
+    }
+  }
+});

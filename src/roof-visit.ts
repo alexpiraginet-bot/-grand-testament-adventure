@@ -7,7 +7,11 @@ import {BODY_HEIGHT,type VillagePhysics} from './village-physics.ts';
 /** The legacy house test uses the footprint. On a terrace or high in the
  * air there must be no door actions, street contacts or indoor cameras. */
 export function aboveStreet(physics:Pick<VillagePhysics,'heightAt'>,p:Vec2,y:number){
-  return y>physics.heightAt(p.x,p.z)+BODY_HEIGHT;
+  // Lake bottoms can be many metres below a swimmer or a deck. Only
+  // positive-height streets count, even while jumping over open water.
+  if(y<=0)return false;
+  const street=physics.heightAt(p.x,p.z);
+  return street>=0&&y>street+BODY_HEIGHT;
 }
 export function stairAction(c:RoofChoice):Target{
   const {ladder:l,up}=c,a=up?l.start:l.end;

@@ -1,4 +1,5 @@
 import type {Vec2} from './missions.ts';
+import type {FreeDive} from './free-dive.ts';
 import {BODY_HEIGHT} from './village-physics.ts';
 import {vaultPose,vaultStep,type RunningVault,type Vault} from './traversal-vault.ts';
 
@@ -36,6 +37,8 @@ const L=MOTION;
  * transitions and all timers. Jump, splash and landing events are impulses
  * accumulated over all substeps of one rendered update. */
 export class Traversal {
+  // Owned by the shoreline. Interior movement and test decks have no dive.
+  dive?:FreeDive;
   y=0;vy=0;vx=0;vz=0;
   ground=0;depth=0;
   wet=false;swimming=false;airborne=false;
@@ -83,11 +86,12 @@ export class Traversal {
   get edgeStone(){return this.grip?.stone??this.climb?.stone??null;}
   get button(){return this.grip?'climb':this.swimming?'swim':'jump';}
   get mode(){return this.climb?'climb':this.airborne?(this.vy>0?'jump':'fall'):
-    this.swimming?'swim':this.wet?'wade':'ground';}
+    this.swimming?(this.dive?.active?'dive':'swim'):this.wet?'wade':'ground';}
   get pose(){
     const c=this.climb;
     if(this.vault)return {vault:vaultPose(this.vault)};
     if(!c){
+      if(this.dive?.active)return {dive:{blend:this.dive.blend,pitch:this.dive.pitch}};
       if(this.grip?.alignment!==undefined)return {pier:true};
       if(this.airborne)return {clearance:Math.max(0,this.y-this.ground)};
       const age=this.clock-this.impactAt;
@@ -114,6 +118,7 @@ export class Traversal {
   /** For an explicit cut, restore or a separately driven pose (boat / guide).
    * The controller must never try to simulate a fall from the previous town. */
   reset(p:Vec2,floor:number,free=true){
+    this.dive?.reset();
     this.impactAt=-Infinity;
     this.events();this.initialized=true;this.aboard=false;this.platformSpeed=0;
     this.buffer=this.grace=this.kickLeft=this.cooldown=this.sinceWet=this.dismount=0;
@@ -191,7 +196,7 @@ export class Traversal {
     if(drive.jump&&!this.climb){
       // Test again on the activation frame. A boat or pedestrian may
       // have moved since the icon was painted.
-      const ledge=!this.airborne&&world.ledge?.(p,this.y,body.heading,drive,Math.hypot(this.vx,this.vz));
+      const ledge=!this.airborne&&!this.dive?.active&&world.ledge?.(p,this.y,body.heading,drive,Math.hypot(this.vx,this.vz));
       if(ledge){
         this.grip=null;
         this.climb={...ledge,start:{x:p.x,z:p.z},fromY:this.y,fromHeading:body.heading,time:-(ledge.alignment??0)};
@@ -200,7 +205,7 @@ export class Traversal {
       }else if(this.swimming){
         if(this.cooldown<=0){
           this.cooldown=1.02;this.kickLeft=L.boostTime;
-          this.kick=true;this.splash=.31;this.total.kicks++;
+          this.kick=true;this.splash=this.dive?.active?0:.31;this.total.kicks++;
         }
       }else this.buffer=L.buffer;
     }
@@ -280,6 +285,9 @@ export class Traversal {
           this.vx=rvx;this.vz=rvz;
         }
       }
+      // Test depth at the new horizontal position on every physics step.
+      // The rise clock must also advance when floating in place.
+      if(this.dive?.active)this.dive.update(p,h);
       this.vertical(world,p,h);
       this.dismount=Math.max(0,this.dismount-h);
       const d=Math.hypot(p.x-x,p.z-z);
@@ -288,7 +296,7 @@ export class Traversal {
       this.swim=towards(this.swim,this.swimming?1:0,h*(this.swimming?3.9:4.6));
       this.air=towards(this.air,this.airborne&&!this.wet?1:0,h*9.5);
     }
-    this.grip=!this.airborne&&!this.climb?world.ledge?.(p,this.y,body.heading,drive,Math.hypot(this.vx,this.vz))??null:null;
+    this.grip=!this.airborne&&!this.climb&&!this.dive?.active?world.ledge?.(p,this.y,body.heading,drive,Math.hypot(this.vx,this.vz))??null:null;
     this.last.x=p.x;this.last.z=p.z;
   }
 
@@ -300,7 +308,7 @@ export class Traversal {
     const bob=.017*Math.cos(this.stroke-.42)+.011*Math.sin(this.clock*2.05);
     // Feather the displaced waterline up to the carrying depth. Switch
     // hysteresis avoids a new entry event on each little crest.
-    const upright=Math.max(floor,-L.waterline+waves+bob);
+    const upright=Math.max(floor,-L.waterline+waves+bob-(this.dive?.offset??0));
     if(!this.airborne&&old-upright>L.snap){
       this.airborne=true;this.fallFrom=old;this.total.falls++;
       if(this.swimming)this.grace=0;

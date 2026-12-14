@@ -10,6 +10,8 @@ import type {VaultPose} from './traversal-vault.ts';
 export type TraversalPoseState={
   swim:number; speed:number; stroke:number;
   air:number; vy:number; land:number; bump:number; depth?:number; loaded?:boolean;
+  // Lean relative to the water plane in radians, positive on descent.
+  dive?:{blend:number;pitch:number};
   oars?:FishingGesture['oars'];
   // Ground clearance in metres, then seconds since contact and normalised load.
   clearance?:number;impactAge?:number;impactPower?:number;
@@ -47,9 +49,24 @@ const strokes=[
   [ .17,-.23,-1,      -.54, .31,-1,      -.20, .06,-1,        71, 89,112],
 ] as const;
 
-function sampleStroke(phase:number,out:Float64Array){
+// Submerged breaststroke in a level swimming frame. Stay long through
+// the glide, open the forearms, draw in the elbows, recover under the
+// chest, then extend the legs as the fingertips shoot forwards.
+const submerged=[
+  // upper arm         forearm            hand               thigh, leg, foot
+  [ .05, .01,-1,      -.35, .02,-1,      -.16,-.03,-1,        87, 92,127],
+  [ .22, .02,-1,       .09,-.02,-1,       .15,-.08,-1,        86, 91,126],
+  [ .86,-.13,-.60,     .56,-.47,-.64,     .32,-.72,-.50,      84, 94,125],
+  [ .93,-.25, .21,     .06,-.86,-.49,    -.36,-.79,-.32,      77,104,120],
+  [ .74,-.55, .68,    -.54,-.58,-.29,    -.33,-.35,-.77,      66,123,104],
+  [ .35,-.66, .74,    -.44,-.10,-.83,    -.15, .08,-.97,      56,131, 93],
+  [ .16,-.81,-.49,    -.34, .50,-.83,    -.19, .31,-.96,      61,117,105],
+  [ .08,-.22,-1,      -.33, .16,-.98,    -.17, .18,-1,        80, 98,124],
+] as const;
+
+function sampleStroke(phase:number,out:Float64Array,keys:readonly (readonly number[])[]=strokes){
   const t=phase*8/cycle,i=Math.floor(t),u=t-i;
-  const a=strokes[(i+7)&7],b=strokes[i&7],c=strokes[(i+1)&7],d=strokes[(i+2)&7];
+  const a=keys[(i+7)&7],b=keys[i&7],c=keys[(i+1)&7],d=keys[(i+2)&7];
   // Periodic cubic interpolation keeps the wrist velocity continuous across
   // the end of the glide and through the quick inward recovery.
   for(let j=0;j<out.length;j++){
@@ -120,8 +137,9 @@ export function createTraversalPose(root:THREE.Group){
     if(yaw)j.goal.premultiply(q.setFromAxisAngle(yAxis,yaw*DEG2RAD));
     if(roll)j.goal.premultiply(q.setFromAxisAngle(zAxis,roll*DEG2RAD));
   }
-  function aim(j:Joint,x:number,y:number,z:number){
+  function aim(j:Joint,x:number,y:number,z:number,roll=0){
     j.goal.setFromUnitVectors(j.axis,a.set(x,y,z).normalize()).multiply(j.neutral);
+    if(roll)j.goal.premultiply(q.setFromAxisAngle(a,roll));
   }
   function blend(weight:number){
     for(const j of joints){
@@ -151,8 +169,57 @@ export function createTraversalPose(root:THREE.Group){
     }
     return gap;
   }
-  function water(depth:number){
+  // Express the stroke in the same actor space as the surface pose. Blend
+  // before pitching the whole swimmer so a steep descent cannot reverse
+  // the bend of a knee or send an arm through the other side of the body.
+  const surface=joints.map(j=>({goal:quat(),arm:sides.some(side=>side.brace.some(b=>b===j))}));
+  function underwater(weight:number,angle:number,pull:number){
+    for(let i=0;i<joints.length;i++)surface[i].goal.copy(joints[i].goal);
+    const t=strokeData;
+    sampleStroke(stroke,t,submerged);
+    // A vertical dive still propels the swimmer at zero horizontal speed.
+    const effort=lerp(drive,1,.65*smoothstep(Math.abs(angle),.08,.7));
+    const reach=1-pull,press=Math.sin(stroke);
+    const tilt=lerp(75,89,effort)-effort*6*pull+1.7*press;
+    torso(tilt,2.5*press);
+    pitch(neck!,-.68*tilt);
+    // Lift the eyes towards the surface during the upward glide.
+    pitch(head!,-.47*tilt+.26*angle*angle/DEG2RAD,0,-2*press);
+    const kick=smoothstep(Math.sin(stroke-2.25),-.15,1);
+    for(const {sign:s,shoulder,arm,fore,hand,thigh,calf,foot,toe} of sides){
+      pitch(shoulder,-tilt+4,s*effort*(4+9*reach),s*effort*(3+10*reach));
+      const scull=s*Math.sin(stroke-.35);
+      aim(arm,s*lerp(.64+.12*press,t[0],effort),lerp(-.44,t[1],effort),lerp(-.52,t[2],effort),-s*(.18+.78*reach)*effort);
+      // Rotate the forearm with the palm so the wrist stays relaxed.
+      const roll=-s*(s>0?1.53:1.08)*(.38+.62*reach);
+      aim(fore,s*lerp(-.25+.35*press,t[3],effort),lerp(.19,t[4],effort),lerp(-.81,t[5],effort),roll*.84);
+      aim(hand,s*lerp(-.18+.38*press,t[6],effort),lerp(.13*scull,t[7],effort),lerp(-.86,t[8],effort),roll);
+      const hip=lerp(65+10*scull,t[9],effort)*DEG2RAD;
+      const knee=lerp(111+12*scull,t[10],effort)*DEG2RAD;
+      aim(thigh,s*lerp(.16,.02+.13*kick,effort),-Math.cos(hip),Math.sin(hip));
+      aim(calf,s*lerp(.13,-.015+.235*kick,effort),-Math.cos(knee),Math.sin(knee));
+      const ankle=lerp(118+13*scull,t[11],effort),turn=s*kick*effort*15;
+      pitch(foot,-ankle,0,turn);pitch(toe,-ankle-8,0,turn);
+    }
+    frame.setFromAxisAngle(xAxis,-angle*weight);
+    for(let i=0;i<joints.length;i++){
+      const target=surface[i],remain=1-weight;
+      // The hands start their deeper sweep just ahead of the trunk.
+      joints[i].goal.slerp(target.goal,target.arm?remain*remain:remain).premultiply(frame);
+    }
+  }
+  function water(depth:number,state:TraversalPoseState){
     sampleStroke(stroke,strokeData);
+    const free=!(state.pier||climb||air||state.loaded);
+    const dive=free?state.dive:undefined;
+    if(free&&!state.oars){
+      // Give the fingers room in the inward pull and at full extension.
+      // Only widen the forearm and hand vectors, away from the wake contact.
+      const gather=smoothstep(-Math.cos(stroke-.33),.76,1);
+      const glide=smoothstep(Math.cos(stroke+.22),.8,1);
+      const spread=.28*gather+.10*glide;
+      strokeData[3]+=spread;strokeData[6]+=spread;
+    }
     const pull=(1-Math.cos(stroke))*.5;
     const shallow=1-smoothstep(depth,.87,1.48);
     const tilt=lerp(lerp(12+4*pull+24*shallow,74-16*pull,drive),13,approaching);
@@ -183,17 +250,25 @@ export function createTraversalPose(root:THREE.Group){
       pitch(foot,-ankle,0,s*kick*drive*13);
       pitch(toe,-ankle+5,0,s*kick*drive*13);
     }
+    const w=dive&&Number.isFinite(dive.blend)&&Number.isFinite(dive.pitch)?clamp(dive.blend,0,1):0;
+    if(dive&&w)underwater(w,clamp(dive.pitch,-.65,.75),pull);
     blend(swim);
     // The physics origin submerges by 1.24 m. Compensate for the actual
     // neck height as the trunk pitches, without scaling or moving a joint.
     root.updateMatrixWorld(true);
     const height=point(head!,a).y;
     let drop=(Math.min(MOTION.waterline,depth)+.05+drive*.034+.044*pull+(.085-.048*drive)*shallow-height)*swim;
+    if(w){
+      // Release the surface head lock as the body tips around the hips.
+      // The controller has already lowered the physics root.
+      const target=.79-.06*pull*drive;
+      drop=lerp(drop,(target-point(hips!,a).y)*swim,w);
+    }
     // As the feet leave the ground, keep a conservative bound on the sole.
     // A shallow-water tread draws the heels up instead of submerging a boot.
     if(depth<1.57)drop=Math.max(drop,-depth-root.position.y-soleClearance());
     visual.position.y+=drop;
-    visual.position.z+=.12*drive*swim;
+    visual.position.z+=lerp(.12*drive,.085,w)*swim;
   }
   function flight(vy:number,speed:number,depth:number,brace:number,low:number,travel:number){
     const run=smoothstep(speed,.2,4.5),rise=smoothstep(vy,-.85,4.5);
@@ -686,7 +761,7 @@ export function createTraversalPose(root:THREE.Group){
       gatherFeet(gather);
       visual.position.z+=.102*gather;
     }
-    if(swim)water(s.depth??Infinity);
+    if(swim)water(s.depth??Infinity,s);
     if(climb>0&&climb<1){
       mantle(s.ledgeY??1.8*(1-climb),s.ledgeZ??.42-climb*climb,s.stone,depth);
       // As the arms lift out of the water, route each hand in front of

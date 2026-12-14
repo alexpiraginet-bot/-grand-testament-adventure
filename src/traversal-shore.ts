@@ -137,8 +137,13 @@ export class ShoreAccess {
   /** A bulky towed parcel needs a larger clearance than the hero.
    * It cannot take the exception used to escape a moving hull. */
   canFloat(x:number,z:number){
-    if(this.deck(x,z)!==null||this.busy(x,z))return false;
-    if(this.extra&&hullInset(this.extra,x,z)>-.16)return false;
+    return !this.busy(x,z)&&this.canSurface(x,z);
+  }
+  /** The body checks barriers at its new position. The outer swim probes
+   * only need an opening in the water, not every pedestrian in the town. */
+  canSurface(x:number,z:number){
+    if(this.deck(x,z)!==null)return false;
+    if(this.extra&&near(x,z,this.extra,7)&&hullInset(this.extra,x,z)>-.16)return false;
     for(const f of this.ships)if(near(x,z,f,5.8)&&hullInset(f,x,z)>-.16)return false;
     return true;
   }

@@ -22,6 +22,9 @@ import {Household,LIMIT} from './household.ts';
 import {SafeFooting} from './safe-footing.ts';
 import {shoeFloor} from './shoe-floor.ts';
 import {exploration} from './traversal-scene.ts';
+import {diveFrame,fitUnderwater} from './dive-camera.ts';
+import {underwaterScene} from './dive-scene.ts';
+import {loadDiveLighting,needsAnalyticBed} from './dive-light-map.ts';
 import {createTraversalPose} from './traversal-pose.ts';
 import {createWetCloth} from './wet-cloth.ts';
 import type {FishingGesture} from './handwork-pose.ts';
@@ -259,12 +262,15 @@ async function main() {
   const regionalDefault=!!nativeHost||(!startupProfile.mobile&&quality==='ultra');
   const territory=params.get('region')??prefs.region;
   const wantRegion=territory==='galilee'||(territory==='auto'&&regionalDefault);
-  const [{ meta, terrain, far, img }, assets, groundTextures, skyTextures,houseMaps] = await Promise.all([
+  const aoMode=parseAo(params.get("ao"));
+  const analyticBed=needsAnalyticBed(wantRegion,visual.shadow,fxLevel,aoMode);
+  const [{ meta, terrain, far, img }, assets, groundTextures, skyTextures,houseMaps,lightAtlas] = await Promise.all([
     load(wantRegion).then(value=>{loading.complete('world',value.terrain.region?'Mapa da Galileia preparado':'Mapa de Cafarnaum preparado');return value;}),
     startup.track(loadTripoAssets({mobile:startupProfile.mobile,onProgress:p=>loading.updateAssets(p),signal:startup.signal}),disposeTripoAssets),
     withDeadline(startup.track(loadGroundTextures(startupProfile.mobile,startup.signal),maps=>Object.values(maps).forEach(disposeTexture)),25000,'As texturas do terreno demoraram a responder.').then(value=>{loading.complete('ground','Terreno preparado');return value;}),
     withDeadline(startup.track(loadSkyTextures(startupProfile.mobile||quality==='low'),maps=>Object.values(maps).forEach(disposeTexture)),25000,'O céu demorou a responder.').then(value=>{loading.complete('sky','Iluminação preparada');return value;}),
     withDeadline(startup.track(loadFacadeMaterials(startupProfile.mobile,startup.signal),sets=>Object.values(sets).forEach(maps=>Object.values(maps).forEach(disposeTexture))),25000,'As texturas da vila demoraram a responder.'),
+    analyticBed?null:startup.track(loadDiveLighting(startup.signal),map=>{if(map)disposeTexture(map);}),
   ]);
   startup.check();
   const actor=requireHero(assets.heroi);
@@ -832,7 +838,7 @@ async function main() {
   let gpuPending = false, gpuLast: number | null = null, lastShotName = "";
   let benchLoadMs = NaN, benchHold = -1;             // after the timed route, hold(i) re-shows a shot for its picture
   if (bench) $("start").hidden = true;
-  const fx = createPostFx(renderer, scene, camera, fxLevel, parseAo(params.get("ao")));
+  const fx = createPostFx(renderer, scene, camera, fxLevel, aoMode);
   const neural=desktop&&desktop.endpoint!=='native'&&backend==='WebGPU'&&fx?localDisplay(canvas,desktop,()=>fx.motion(),
     ()=>gpuReader(renderer,fx.motionTexture,desktop.width,desktop.height)):null;
   if(neural)startup.signal.addEventListener('abort',neural.dispose,{once:true});
@@ -980,7 +986,10 @@ async function main() {
   const mayBoard=()=>visiting&&!work.carrying&&animals.walkSpeed===null;
   const explorer=exploration({mayBoard,physics:town.physics,stones:town.stoneWalls,harbor,deck,wave:lakeY,crowd:()=>residents.crowd,
     boat:()=>landed()?undefined:storyHull,other:bodyBlocked,say:(line,seconds)=>household.say(line,seconds)});
-  const {motion,path:swimPath}=explorer;
+  const {motion,path:swimPath,submersion}=explorer;
+  const bedHeight=(x:number,z:number)=>town.physics.ground(x,z);
+  const lakeView=underwaterScene(scene,camera,lake.mesh,bedHeight,houseMaps,softWater,actor.root,lightAtlas);
+  startup.signal.addEventListener('abort',lakeView.dispose,{once:true});
   const clearTow=(x:number,z:number)=>terrain.heightAt(x,z)<-.28&&explorer.shore.canFloat(x,z);
   explorer.carry(player.pos,footSurface(player.pos.x,player.pos.z));
   const resting=benchRest(town.physics,(x,z)=>bodyBlocked(x,z)||!!residents.crowd?.occupied(x,z,.34));
@@ -1246,6 +1255,7 @@ async function main() {
       !animals.gesture&&!harbor.gesture&&!skipping.busy;
     if(resting.active&&!canRest&&!paused&&!frozen)resting.reset();
     const jump=input.takeJump()&&freeHands&&!motion.climbing&&!ascent.active;
+    const divingBefore=submersion.active;
     explorer.prepare(player,t,cam.yaw,activeDt,freeHands&&!ride.active&&!streetAbove());
     if(roofRun.active&&live&&(jump||Math.hypot(input.move.x,input.move.y)>.08||!canRest))
       roofRun.cancel();
@@ -1341,6 +1351,11 @@ async function main() {
       const d=skipping.heading-player.heading;
       player.heading+=Math.atan2(Math.sin(d),Math.cos(d))*(1-Math.exp(-14*activeDt));
     }
+    if(divingBefore&&!submersion.active&&motion.swimming){
+      // Do not restart a dive with the press that brought us to the surface.
+      actionFocus=swimPath.available?'shore:return':null;
+      contextAction.clear();
+    }
     const gy=motion.y,overhead=streetAbove();
     // Keep the origin on the HUD during a jump. Only grounded feet on the
     // destination can transfer the address or enable an action there.
@@ -1407,7 +1422,16 @@ async function main() {
       if(basketOffer.id==='basket:help')nearActions.push(basketOffer);
       else nearActions.unshift(basketOffer);
     };
+    const canDive=visiting&&canRest&&motion.swimming&&!submersion.active&&!swimPath.active&&
+      motion.depth>=3.1&&motion.button==='swim'&&!crewReply&&!basketReply&&
+      fishingStage()!=='returned'&&submersion.ready(player.pos);
     const currentAction=():Receiver=>{
+      if(submersion.active){
+        nearActions=[];hasMissionAction=false;activeTalk=null;actionFocus=null;
+        if(actionAllowed&&!submersion.rising)
+          nearActions.push({id:'shore:rise',kind:'act',label:'Voltar à superfície',anchor:{...player.pos},height:gy,available:true});
+        return receiver({ongoing:null,candidates:nearActions,chosen:null,mission:null});
+      }
       if(ascent.active||overhead||roofRun.active){
         nearActions=[];hasMissionAction=false;activeTalk=null;
         if(roofRun.active&&freeHands){
@@ -1432,6 +1456,8 @@ async function main() {
         nearActions=hello?[hello]:[];hasMissionAction=false;activeTalk=null;
         if(loanOffer)nearActions.push(loanOffer);
         addBasketOffer();
+        if(actionAllowed&&canDive&&!hello&&!basketOffer&&!loanOffer)
+          nearActions.push({id:'shore:dive',kind:'act',label:'Mergulhar',anchor:{...player.pos},height:gy,available:true});
         if(actionAllowed&&swimPath.available)
           nearActions.push({id:'shore:return',kind:'act',label:swimPath.label,anchor:{...player.pos},height:gy,available:true});
         if(actionFocus&&!nearActions.some(o=>o.id===actionFocus))actionFocus=null;
@@ -1538,6 +1564,9 @@ async function main() {
         if(message){crewReply={...message,until:t+3.1};gamepad.feedback();}
       }else if(kind==='shore'){
         if(code==='return')swimPath.toggle();
+        else if(code==='dive'&&canDive){
+          if(submersion.start(player.pos)){actionFocus=null;waterBuffer.reset();}
+        }else if(code==='rise')submersion.rise();
         else if(code.startsWith('off-')){
           if(!explorer.dive(player,Number(code.slice(4))))household.say('A lateral ficou ocupada. Vire para um trecho livre.');
         }
@@ -1640,15 +1669,16 @@ async function main() {
     const zoom=ride.active?ride.zoom:0;
     vesselZoom=REDUCED_MOTION||shot?zoom:THREE.MathUtils.damp(vesselZoom,zoom,5.7,dt);
     const afloat=photo.active?0:vesselZoom;
-    const swimView=photo.active?0:motion.swim;
+    const swimView=photo.active&&!submersion.active?0:motion.swim;
     const normalRange=indoors?Math.min(2.48,cam.dist):THREE.MathUtils.lerp(cam.dist*(1-.18*swimView),innerHeight>innerWidth?13.6:11.75,afloat);
     towCamera.update(player.pos,motion.swimming&&fishingStage()==='returned'?harbor.carrier.towPoint:undefined,
       cam.yaw,normalRange,camera.fov,camera.aspect,activeDt,
       visiting&&prefs.autoCamera&&!REDUCED_MOTION&&!photo.active&&!shot&&!indoors&&!ride.active);
-    const cd=normalRange+towCamera.back;
-    let cp=indoors?Math.min(.39,cam.pitch):cam.pitch+.075*afloat+.075*swimView;
     const followY=ride.active&&!ride.crossing?ride.seat.y+.36*(gy-ride.seat.y):motion.followY;
-    const eyeY=Math.max(.54,followY+1.55-resting.cameraDrop);
+    const immersion=diveFrame(submersion.offset,Math.max(.54,followY+1.55-resting.cameraDrop),
+      normalRange+towCamera.back,indoors?Math.min(.39,cam.pitch):cam.pitch+.075*afloat+.075*swimView,innerHeight>innerWidth,photo.active);
+    const cd=immersion.dist,eyeY=immersion.y;
+    let cp=immersion.angle;
     const head = new THREE.Vector3(player.pos.x,eyeY,player.pos.z);
     const springy = !photo.active&&camMode === "mola" && state.phase !== "intro" && !shot;
     if (springy) {
@@ -1714,9 +1744,15 @@ async function main() {
     }
     shoulder=photo.active||shot?0:THREE.MathUtils.damp(shoulder,storeFacing,6.8,dt);
     if(Math.abs(shoulder)<.001)shoulder=0;
-    tmp.x+=rightX*shoulder;tmp.z+=rightZ*shoulder;
-    const floor = Math.max(deck(tmp.x,tmp.z)??town.physics.heightAt(tmp.x,tmp.z),0)+.4;
-    if (tmp.y < floor) tmp.y = floor;
+    // Offset the underwater boom so that the hands, profile and stroke
+    // remain readable. Manual and reduced-motion settings keep the axis.
+    const flank=prefs.autoCamera&&!REDUCED_MOTION?immersion.side:0;
+    tmp.x+=rightX*(shoulder+flank);tmp.z+=rightZ*(shoulder+flank);
+    if(immersion.blend>0)fitUnderwater(tmp,head,immersion.blend,bedHeight);
+    else{
+      const floor = Math.max(deck(tmp.x,tmp.z)??town.physics.heightAt(tmp.x,tmp.z),0)+.4;
+      if (tmp.y < floor) tmp.y = floor;
+    }
     if (state.phase === "intro") {
       // the start card: a slow turn around him
       const a = t * 0.12 + player.heading + Math.PI * 0.85;
@@ -1771,11 +1807,11 @@ async function main() {
       camera.lookAt(head.x + (l.x - head.x) * k, head.y + 0.15 + (l.y - head.y - 0.15) * k, head.z + (l.z - head.z) * k);
     } else {
       camera.position.copy(tmp);
-      const side=(shoulder*.24+towCamera.side)*THREE.MathUtils.smoothstep(head.distanceTo(tmp),.6,2.6);
+      const side=(shoulder*.24+towCamera.side+flank*.218)*THREE.MathUtils.smoothstep(head.distanceTo(tmp),.6,2.6);
       // Keep the resting face above the action row. Near a wall the arm
       // shortens, so reduce the downward correction with the orbit.
       const range=head.distanceTo(tmp),drop=resting.cameraTilt*THREE.MathUtils.smoothstep(range,.65,2.82);
-      laneAim.set(head.x+rightX*side,head.y+Math.min(.15,range*.056)-Math.abs(side)*.38-swimView*.27-drop,head.z+rightZ*side);
+      laneAim.set(head.x+rightX*side,head.y+Math.min(.15,range*.056)-Math.abs(side)*.38-swimView*.27-drop+immersion.aim,head.z+rightZ*side);
       const exterior=state.phase!=='intro'&&!shot&&!indoors&&!photo.active&&!lineOn&&!activeTalk&&
         !ride.active&&afloat<.05&&!motion.wet&&swimView<.05&&(!motion.climbing||motion.edgeStone!==null);
       framing=lane.update(head,wish,camera.position,laneAim,cam.yaw,dt,exterior);
@@ -1799,8 +1835,9 @@ async function main() {
     skipping.update(activeDt,player.pos,cam.yaw,ride.active||motion.inMotion||work.carrying||mv>.25||!!activeTalk||!!handGesture);
     const waterY=motion.wet&&!ride.active?lakeY(player.pos.x,player.pos.z,t):undefined;
     wetCloth.update(activeDt,waterY!==undefined,waterY);
-    wake.update(activeDt,{...player.pos,heading:player.heading,speed:mv,wet:motion.wet&&!ride.active,depth:motion.depth,
-      swim:motion.swim,stroke:motion.stroke,splash:motion.splash,kick:motion.kick,walkTime:actor.walkTime});
+    const surfaceSwim=submersion.offset<.24;
+    wake.update(activeDt,{...player.pos,heading:player.heading,speed:surfaceSwim?mv:0,wet:surfaceSwim&&motion.wet&&!ride.active,depth:motion.depth,
+      swim:surfaceSwim?motion.swim:0,stroke:motion.stroke,splash:surfaceSwim?motion.splash:0,kick:surfaceSwim&&motion.kick,walkTime:actor.walkTime});
     hudEl.classList.toggle("cine", k > 0.5);
     // Animal downloads do not gate Go. Empty/pending catalogues never generate a population.
     // Muting audio does not freeze animals; menus/visibility use the same independent pause gate.
@@ -1815,7 +1852,7 @@ async function main() {
       }catch(error){failFauna(error);}
     }
     const rung=woodSteps.update(ascent.pose);
-    if(playing&&!shot&&!frozen)sfx.world(dt,{...player.pos,yaw:cam.yaw,heading:player.heading,speed:mv,height:gy,walkTime:actor.walkTime,
+    if(playing&&!shot&&!frozen)sfx.world(dt,{...player.pos,immersion:submersion.blend,yaw:cam.yaw,heading:player.heading,speed:mv,height:gy,walkTime:actor.walkTime,
       traversal:{wet:motion.wet,airborne:motion.airborne,swim:motion.swim,stroke:motion.stroke,land:motion.landed,
         splash:motion.splash,leap:motion.leap,bump:explorer.sound,depth:motion.depth,climbing:motion.climbing||ascent.active,grabbed:motion.grabbed,stone:motion.edgeStone!==null,rung,terrace:!!terrace},
       ride,creel:fishingStage()==='accepted'?harbor.basket.afloat:null,
@@ -1837,6 +1874,7 @@ async function main() {
     }
     sun.position.set(player.pos.x + sunDir.x * 120, hero.root.position.y + sunDir.y * 120, player.pos.z + sunDir.z * 120);
     sun.target.position.set(player.pos.x, hero.root.position.y, player.pos.z);
+    lakeView.update(activeDt,t,player.pos,gy,submersion.active,submersion.offset,motion.kick);
 
     if (state.phase !== "intro") {
       const g = state.phase === "done" ? null : goals[state.mission].at;
@@ -1856,7 +1894,20 @@ async function main() {
       const extra=favour&&range<130&&!trip&&!commerce.destination&&!cruise.active&&
         !swimPath.active&&(!ride.active||ride.manual)&&!motion.climbing&&motion.button!=='climb'&&
         (!compass.waypointAt()||tracked)?favour:null;
-      if(roofRun.active&&!lineOn){
+      if(submersion.active&&!lineOn){
+        const {overhead:covered,reason}=submersion.diagnostics();
+        const depth=(submersion.offset+.34).toFixed(1).replace('.',',');
+        const objective=covered?'Afaste-se do casco':submersion.rising?'Voltando à superfície':
+          'Subida em '+Math.ceil(submersion.remaining)+' s';
+        const detail=covered?'Nade para o lado até sair de baixo do barco.':
+          reason==='time'?'Hora de respirar. A subida é automática.':
+          reason==='shallow'?'O fundo está mais perto. Você vai voltar à superfície.':
+          reason==='obstacle'?'Há uma embarcação ou cais à frente.':
+          submersion.rising?'Você pode continuar nadando durante a subida.':
+          'Nade e use o impulso. Você pode voltar à superfície quando quiser.';
+        hud.roam({kind:'free',activity:'MERGULHO · '+depth+' m',objective,dist:null,
+          line:null,narrative:detail,guidance:detail,routes:[]},state,player.pos,player.heading,null,followers,notice,dt,input.touch);
+      }else if(roofRun.active&&!lineOn){
         const run=roofRun.diagnostics();
         const detail='Mova-se ou pule para assumir o controle.';
         hud.roam({kind:'free',activity:'TERRAÇOS DE CAFARNAUM',objective:'Rumo à casa '+(run.to!+1),dist:null,
@@ -1889,10 +1940,11 @@ async function main() {
         const climb=motion.button==='climb';
         const nearBoat=explorer.shore.closest(player.pos,mayBoard());
         hud.roam({kind:'free',activity:'MAR DA GALILEIA',objective:swimPath.active?'Nadando de volta':
-          climb?motion.edgeBoat!==null?'Suba a bordo':'Suba pela borda':nearBoat?.label??'A nado',
+          climb?motion.edgeBoat!==null?'Suba a bordo':'Suba pela borda':nearBoat?.label??(canDive?'Águas profundas':'A nado'),
           dist:swimPath.active?Math.round(swimPath.remaining):null,line:null,narrative:offer??invitation??'Você pode nadar até outra margem.',
           guidance:offer??invitation??(climb?'Use o salto para se apoiar e subir.':swimPath.active?'Mova-se para retomar o controle.':
-            nearBoat?.message??'Use o impulso para nadar mais rápido. Perto do cais, olhe para a beirada para subir.'),routes:[]},
+            nearBoat?.message??(canDive?'Mergulhe para explorar o fundo. Em 28 segundos você começa a subir.':
+            'Use o impulso para nadar mais rápido. Perto do cais, olhe para a beirada para subir.')),routes:[]},
           state,player.pos,player.heading,swimPath.active?swimPath.goal:null,followers,notice,dt,input.touch);
       }else if(visiting){
         const dest=commerce.destination,task=activeTrip();
@@ -1941,7 +1993,8 @@ async function main() {
       focusButton.hidden=!actionAllowed||!!activeTalk||nearActions.length+(hasMissionAction?1:0)<2||actionReceiver.to==='none';
       const currentId=actionReceiver.to==='target'?actionReceiver.id:null;
       const focusIndex=!focusButton.hidden&&currentId?nearActions.findIndex(a=>a.id===currentId):-1;
-      previewNextAction(focusButton,focusIndex>=0?nearActions[focusIndex+1]:undefined);
+      const nextAction=focusIndex>=0?nearActions[focusIndex+1]??(!hasMissionAction?nearActions[0]:undefined):undefined;
+      previewNextAction(focusButton,nextAction);
       const passing=freeHands&&!lineOn&&!activeTalk?basketReply??crewReply??explorer.dialogue():null;
       hud.conversation(!paused&&activeTalk&&!state.line&&!roam.line&&teaching.phase!=='line'?activeTalk.lines[activeTalk.index]:passing?.line??null,passing?.speaker);
       homeHud(player.pos,dt,actionAllowed&&!activeTalk&&!overhead,actionReceiver.to==='target'&&actionReceiver.id!=='talk:simao',
@@ -1983,8 +2036,11 @@ async function main() {
   if(vegetation.userData.ready)await withDeadline(abortable(vegetation.userData.ready,startup.signal),18000,'O bosque demorou a carregar.').catch(()=>{});
   loading.complete('scene','Preparando luz e materiais');
   startup.check();
-  await prepareShaders(abortable(renderer.compileAsync(scene,camera),startup.signal),
-    ()=>loading.compiling(wantRegion,startupProfile.compat&&quality==='low'&&fxLevel==='off'));
+  lakeView.prepare(true);
+  try{
+    await prepareShaders(abortable(renderer.compileAsync(scene,camera),startup.signal),
+      ()=>loading.compiling(wantRegion,startupProfile.compat&&quality==='low'&&fxLevel==='off'));
+  }finally{lakeView.prepare(false);}
   startup.check();
   renderer.render(scene,camera); // Already initialised and compiled, synchronous render in r186.
   startup.check();
@@ -2041,6 +2097,8 @@ async function main() {
       neural:()=>neural?.stats()??null,
       groundCover:()=>margins.stats,fishingShore:()=>strand.stats,tracks:()=>tracks.diagnostics(),
       work:()=>work.snapshot(),harbor:()=>harbor.diagnostics,quarter:()=>neighborhood.stats,roofs:()=>roofs.stats,
+      dive:()=>({...submersion.diagnostics(),...lakeView.diagnostics(),camera:camera.position.toArray(),
+        ready:motion.swimming&&motion.depth>=3.1&&submersion.ready(player.pos)}),
       terraces:()=>({ladders,art:ladderArt.stats,climb:ascent.diagnostics(),run:roofRun.diagnostics(),overhead:streetAbove(),rung:woodSteps.side}),
       tasks:()=>tasks.snapshot(),gamepad:gamepad.state,
       route:()=>({mark:compass.waypointAt(),points:hud.route,hint:map.getHint(),length:map.getPath().length,

@@ -6,6 +6,7 @@ import type {Obstacle,Segment} from './world-layout.ts';
 import type {Dwelling} from './dwelling-plan.ts';
 import type {RoofLadder} from './roof-access.ts';
 import {terraceStops} from './worldmap-terraces.ts';
+import {DIVE_GLYPH,DIVE_HINT,DIVE_PIN,DIVE_TERMS,diveAt,diveStop} from './worldmap-dive.ts';
 import type {Station} from './market-layout.ts';
 import {yards} from './districts.ts';
 import {FIXTURE_NAMES} from './household.ts';
@@ -159,10 +160,10 @@ const glyph=(name:string)=>{
   const ns='http://www.w3.org/2000/svg';
   const svg=document.createElementNS(ns,'svg'),symbol=document.createElementNS(ns,'use');
   svg.setAttribute('aria-hidden','true');
-  if(name==='plan'||name==='vessel'||name==='basket'||name==='board'||name==='dock'||name==='search'||name==='fisher'||name==='ladder'){
+  if(name==='plan'||name==='vessel'||name==='basket'||name==='board'||name==='dock'||name==='search'||name==='fisher'||name==='ladder'||name==='dive'){
     svg.setAttribute('viewBox',name==='plan'?'0 0 24 24':'-10 -10 20 20');
     const path=document.createElementNS(ns,'path');
-    path.setAttribute('d',name==='ladder'?'M-5 -8V8 M5 -8V8 M-5 -6H5 M-5 -2H5 M-5 2H5 M-5 6H5':
+    path.setAttribute('d',name==='dive'?DIVE_GLYPH:name==='ladder'?'M-5 -8V8 M5 -8V8 M-5 -6H5 M-5 -2H5 M-5 2H5 M-5 6H5':
       name==='fisher'?fisherGlyph:name==='search'?'M4 -2A6 6 0 1 1 -8 -2A6 6 0 1 1 4 -2 M2.4 2.4L8 8':
       name==='board'?boardGlyph:name==='dock'?dockGlyph:name==='basket'?basketGlyph:name==='vessel'?hullGlyph:'M10 21H3V3H21V21H16 M3 12H7 M12 12H21 M14 12V3 M10 21V15Q16 15 16 21');
     svg.append(path);
@@ -326,6 +327,8 @@ export function setupWorldMap(o:MapOptions){
   const landRows=new Map<HTMLButtonElement,MapPin>();
   const atLand=(place:MapPin)=>!!pin&&pin.label===place.label&&distance(pin,place)<.01;
   const fishingRows=new Map<HTMLButtonElement,HTMLElement>();
+  const diveRows=new Map<HTMLButtonElement,HTMLElement>();
+  let dive:MapPin|null=null;
   let vessels:readonly MapPin[]=[],piers:PierMapTask[]=[],task:FishingMapTask|null=null;
   let fishermen:FisherMark[]=[],syncFisher:(()=>void)|undefined;
   let plans:readonly Port[]=[];
@@ -336,8 +339,9 @@ export function setupWorldMap(o:MapOptions){
   const guide=instructions(meta,o.episode);
   const fleetHelp=element('p',undefined,'Em Barcos, busque o nome do casco ou do porto. A tecla / abre a busca. Toque no destino abaixo do mapa para ver o cais de perto. Ao pilotar, marque o canal de origem para voltar.');
   const terraceHelp=element('p',undefined,'Em Arredores, escolha Terraços ou busque o número de uma casa com escada. A rota termina na rua. Você controla a subida e a descida.');
+  const diveHelp=element('p',undefined,'Em Arredores, busque “mergulho”. '+DIVE_HINT);
   const shoreHelp=element('p');
-  guide.querySelector('.worldmap-legend')!.after(terraceHelp,fleetHelp,shoreHelp);
+  guide.querySelector('.worldmap-legend')!.after(terraceHelp,diveHelp,fleetHelp,shoreHelp);
   if(o.atlas)guide.append(element('p',undefined,'Na exploração livre, escolha uma praça, banca ou porto. Quando a rota estiver pronta, use Seguir ou R3 no controle. Em trajetos longos, toque em 4× para acelerar ou use T no teclado e L3 no controle. Para parar, assuma a direção ou remova a marca.'));
   const metrics=element('section','map-figures');
   if(o.atlas){
@@ -425,12 +429,12 @@ export function setupWorldMap(o:MapOptions){
   const availableTask=()=>o.visiting?.()?o.fishingTask?.()??null:null;
   const fisherFor=(label?:string)=>label?.startsWith('Pescador · ')?
     (dialog.open?fishermen:o.visiting?.()?o.fishermen?.(label):undefined)?.find(f=>f.label===label):undefined;
-  const pierFor=(p:(Vec2&{label?:string})|null)=>p?pierAt(p,dialog.open?piers:availablePiers()):null;
+  const pierFor=(p:(Vec2&{label?:string})|null)=>p&&!diveAt(p)?pierAt(p,dialog.open?piers:availablePiers()):null;
   const waterAt=(p:(Vec2&{label?:string})|null,pier=pierFor(p))=>!p?null:pier?pier.kind==='dock'?pier:null:
-    fisherFor(p.label)??fishingAt(p,dialog.open?task:availableTask())??vesselAt(p,dialog.open?vessels:availableVessels());
+    diveAt(p)??fisherFor(p.label)??fishingAt(p,dialog.open?task:availableTask())??vesselAt(p,dialog.open?vessels:availableVessels());
   const isWaterPin=(p:(Vec2&{label?:string})|null)=>!!waterAt(p);
-  const isFishingPin=(p:(Vec2&{label?:string})|null,goal=dialog.open?task:availableTask())=>!!fishingAt(p,goal);
-  const isVesselPin=(p:(Vec2&{label?:string})|null)=>!!p&&!pierFor(p)&&!!vesselAt(p,dialog.open?vessels:availableVessels());
+  const isFishingPin=(p:(Vec2&{label?:string})|null,goal=dialog.open?task:availableTask())=>!diveAt(p)&&!!fishingAt(p,goal);
+  const isVesselPin=(p:(Vec2&{label?:string})|null)=>!!p&&!diveAt(p)&&!pierFor(p)&&!!vesselAt(p,dialog.open?vessels:availableVessels());
   let checked:MapPin|null=null,water:MapPin|null=null,pier:PierMapTask|null=null,nextDrift=0;
   const isPierPin=(p:(Vec2&{label?:string})|null)=>!!p&&(p===checked?!!pier:!!pierFor(p));
   const allowWalk=()=>!water&&!o.aboard?.()&&!!o.walk&&!o.walkBlock?.()&&!!navigation?.usable;
@@ -441,7 +445,7 @@ export function setupWorldMap(o:MapOptions){
     if(pin&&status.hidden){
       const person=fisherFor(pin.label);
       secondary.classList.toggle('map-restriction',!!block);
-      secondary.textContent=person?toPlayer(pin)+(person.role==='ask'?' · Pedir o leme':' · Devolver o leme'):
+      secondary.textContent=water===DIVE_PIN?toPlayer(pin)+' · A nado':person?toPlayer(pin)+(person.role==='ask'?' · Pedir o leme':' · Devolver o leme'):
         pier?.kind==='dock'?toPlayer(pin)+' · Atracar no cais':
         task&&water===task?toPlayer(pin)+(task.stage==='accepted'?' · Recolher o cesto':task.stage==='offered'?' · Encontrar o pescador':' · Devolver o cesto'):
         water?.label===VISIT_BOAT_LABEL?toPlayer(pin)+' · Suba junto ao banco de trás':
@@ -461,7 +465,7 @@ export function setupWorldMap(o:MapOptions){
     const now=performance.now();
     // A waypoint keeps its identity until the compass changes. Do not
     // enumerate the fleet every frame for ordinary land destinations.
-    const recheck=(water||pier)&&!dialog.open&&now>=nextDrift;
+    const recheck=(pier||water&&water!==DIVE_PIN)&&!dialog.open&&now>=nextDrift;
     if(refresh||target!==checked||recheck){
       const nextPier=pierFor(target),current=waterAt(target,nextPier);
       // Only clear the exact old mark. A different choice, even a point
@@ -582,11 +586,12 @@ export function setupWorldMap(o:MapOptions){
     status.hidden=!highlight.hidden;
     status.classList.toggle('map-warning',!!warning);
     const fishing=!!task&&water===task;
-    const icon=pier?.kind??(fishing?'basket':fisherFor(pin?.label)?'fisher':water?'vessel':
+    const icon=pier?.kind??(water===DIVE_PIN?'dive':fishing?'basket':fisherFor(pin?.label)?'fisher':water?'vessel':
       terraces.some(t=>atLand(t.pin))?'ladder':'note');
     if(highlight.dataset.icon!==icon){
       highlight.dataset.icon=icon;
       highlight.classList.toggle('map-vessel',icon==='vessel');
+      highlight.classList.toggle('map-dive',icon==='dive');
       highlight.classList.toggle('map-pier',!!pier);
       highlight.classList.toggle('map-terrace',icon==='ladder');
       highlight.classList.toggle('map-basket',fishing);
@@ -598,6 +603,12 @@ export function setupWorldMap(o:MapOptions){
       detail.textContent=action+' · '+toPlayer(task);
       row.setAttribute('aria-pressed',String(fishing));
       row.setAttribute('aria-label',task.objective+'. '+action+'. '+toPlayer(task)+' em linha reta.');
+    }
+    for(const [row,hint] of diveRows){
+      const active=water===DIVE_PIN,action=active?'Soltar rumo':'Marcar rumo';
+      row.setAttribute('aria-pressed',String(active));
+      hint.textContent=active?DIVE_HINT:'Da ponta do primeiro cais de Cafarnaum, nade 40 m para o sul.';
+      row.setAttribute('aria-label',DIVE_PIN.label+'. '+action+' a nado. '+toPlayer(DIVE_PIN)+' em linha reta.');
     }
     syncFisher?.();
     for(const [row,v] of fleetRows)row.setAttribute('aria-pressed',String(v===water));
@@ -645,6 +656,7 @@ export function setupWorldMap(o:MapOptions){
     if(pin&&((chosen&&chosen.pin.label===pin.label&&distance(chosen.pin,pin)<.01)||(!chosen&&gap(projection.screen(pin),p)<9))){mark(null);return;}
     if(chosen){
       mark(chosen.pin);
+      if(water===DIVE_PIN){nearbySearch?.query('mergulho');show('nearby');return;}
       if(water||pier){search?.clear();show(hasBoats()?'vessels':'nearby');return;}
       const house=floorAt(chosen.pin,homes);
       if(house&&projection.pixelsPerMetre>=9){
@@ -772,7 +784,8 @@ export function setupWorldMap(o:MapOptions){
     piers=availablePiers();pierRows.clear();
     plans=free?o.pierPlans?.()??[]:[];
     task=availableTask();fishingRows.clear();
-    view.village=!!(homes.length||hasBoats()||task);
+    dive=diveStop(free,o.terrain,o.movementMargin);diveRows.clear();diveHelp.hidden=!dive;
+    view.village=!!(homes.length||hasBoats()||task||dive);
     sectionButtons.vessels.hidden=!hasBoats();
     fleetHelp.hidden=!hasBoats();
     const shore=episodeShore(free,o.episode.id,meta.points.barco_margem);
@@ -812,6 +825,24 @@ export function setupWorldMap(o:MapOptions){
       };
       return {box,row};
     };
+    function diveRow(lookup:ReturnType<typeof mapSearch>,parent:HTMLElement){
+      if(!dive)return;
+      const lake=parent===fleet,id=lake?'dive-lake':'dive';
+      const box=element('div','map-dive'),row=button('',id,undefined,'dive');
+      const title=element('span',undefined,dive.label),detail=element('small',undefined,'Mergulho · A nado · '+toPlayer(dive));
+      const hint=element('p');
+      hint.id=row.id+'-help';row.setAttribute('aria-describedby',hint.id);
+      title.append(detail);row.append(title);box.append(row,hint);parent.append(box);
+      row.onclick=e=>{
+        mark(water===DIVE_PIN?null:DIVE_PIN,true);
+        if(!e.detail)row.focus({preventScroll:true});
+      };
+      diveRows.set(row,hint);
+      // The regular list lives under Arredores. Barcos also finds the
+      // landmark by name without mixing it into boarding instructions.
+      lookup.add(row,'dive',lake?q=>Number(!!q&&matchesPlace(q,DIVE_TERMS)):
+        DIVE_TERMS+' nado nadar Cafarnaum',box);
+    }
     landRows.clear();
     function landRow(place:MapPin,id:string,icon:string,parent:HTMLElement=fleet,note?:string){
       const row=button('',id,undefined,icon),title=element('span',undefined,place.label);
@@ -830,8 +861,12 @@ export function setupWorldMap(o:MapOptions){
       blocked:o.blocked,heightAt:o.heightAt});
     terraceHelp.hidden=!terraces.length;
     nearby.replaceChildren();nearby.classList.remove('map-filtered');
-    nearbySearch=terraces.length?mapSearch(nearby,scroll,true):undefined;
-    if(nearbySearch){
+    nearbySearch=terraces.length||dive?mapSearch(nearby,scroll,true):undefined;
+    if(nearbySearch&&dive){
+      nearbySearch.input.setAttribute('aria-label','Buscar lugar, serviço, terraço ou mergulho');
+      diveRow(nearbySearch,nearby);
+    }
+    if(nearbySearch&&terraces.length){
       const lookup=nearbySearch,shortcut=button('Terraços','terraces','Buscar terraços de Cafarnaum');
       shortcut.onclick=()=>lookup.query('terraços');
       lookup.top.append(shortcut);
@@ -886,6 +921,10 @@ export function setupWorldMap(o:MapOptions){
     fleetRows.clear();fleet.replaceChildren();search=undefined;
     if(hasBoats()){
       const lookup=mapSearch(fleet,scroll);search=lookup;
+      if(dive){
+        lookup.input.setAttribute('aria-label','Buscar barco, pescador, porto, canal, margem ou mergulho');
+        diveRow(lookup,fleet);
+      }
       if(fishermen.length)syncFisher=fisherPanel(lookup,p,owner);
       if(firstPort){
         const list=button('Portos','ports','Ver portos do lago','helm');
@@ -986,7 +1025,7 @@ export function setupWorldMap(o:MapOptions){
     if(water&&pin&&distance(water,pin)>.05)mark(water);
     else display();
     const lake=!!(water||pier||!pin&&!at&&(hasBoats()&&o.aboard?.()||fishermen.some(f=>f.role!=='ask')));
-    show(lake&&hasBoats()?'vessels':local||view.zoom>MAX_ZOOM?'nearby':defaultTab());
+    show(lake&&water!==DIVE_PIN&&hasBoats()?'vessels':local||view.zoom>MAX_ZOOM?'nearby':defaultTab());
     fitAwait=null;
     if((o.atlas||water)&&pin&&(at||!local)&&distance(pin,o.player().pos)>STREET_SPAN/3){
       showJourney(pin);

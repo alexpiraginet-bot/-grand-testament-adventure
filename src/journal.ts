@@ -106,8 +106,12 @@ function controls(h:Hooks){
     ['Saltar pela lateral do barco','A ou D + Espaço','Analógico para o lado + Nadar'],
     ['Subir em mureta de pedra','Pare de frente e aperte Espaço','De frente, toque em Subir'],
     ['Passar por cima correndo','Shift + W e Espaço antes da pedra','Corra de frente e toque em Pular'],
+    ['Escada do terraço','E para subir, voltar ou descer','Toque na ação junto à escada'],
+    ['Cruzar o vão entre casas','Q até Cruzar o vão, depois E','Trocar ação, depois Cruzar o vão'],
     ['Ganhar impulso na água','Espaço','Toque em Impulso'],
-    ['Nadar de volta pela rota','E para iniciar ou parar','Toque em Voltar ou Parar'],
+    ['Mergulhar na exploração livre','E em água profunda','Toque em Mergulhar'],
+    ['Voltar à superfície','E durante o mergulho','Toque em Voltar à superfície'],
+    ['Nadar de volta pela rota','Q para escolher, E para confirmar','Toque em Voltar ou Parar'],
     ['Subir no cais ou no barco','Espaço junto à borda','Toque em Subir'],
     ['Olhar ao redor','Arraste o mouse','Arraste à direita'],['Interagir','E  /  Enter','Botão de ação'],
     ['Trocar de ação','Q','Trocar ação'],
@@ -124,6 +128,8 @@ function controls(h:Hooks){
   return '<h2 id="journal-title">Como jogar</h2><p>Chegue perto de um morador, animal ou objeto e vire-se para ele. A ação disponível aparece na tela.</p>'+
     '<p>Na exploração livre, pare a um ou dois passos de quem está no seu caminho. Se houver espaço, escolha “Pedir passagem” e aguarde a pessoa sair de lado.</p>'+
     '<p>Entre no lago pela margem ou pule do cais. O nado começa quando a água fica funda. Pare de se mover para boiar.</p>'+
+    '<p>Em Mapa › Arredores, marque o Fundo de pedra. Mergulhe com as mãos livres, longe de barcos e em água com mais de 3,1 m. Você começa a subir após 28 segundos ou ao se aproximar do raso.</p>'+
+    '<p>Busque “terraços” no mapa para localizar escadas na vila. A busca “salto” mostra onde dá para cruzar de uma casa para outra.</p>'+
     '<p>No convés, pule sem virar para saltar no lugar. Para sair pela lateral, vire até aparecer “Nadar”. No barco de pesca, recolha a vela e assuma os remos em águas abertas.</p><div class="key-list">'+
     rows.map(([title,k,m])=>'<div><span>'+title+'</span><b>'+(h.touch?m:k)+'</b></div>').join('')+'</div>'+
     '<p>'+(h.touch?'Para andar e olhar ao redor ao mesmo tempo, use os dois polegares.':'Um clique duplo na cena prende o cursor. Pressione Esc para soltá-lo.')+'</p>'+gamepadHelp(h.regional);

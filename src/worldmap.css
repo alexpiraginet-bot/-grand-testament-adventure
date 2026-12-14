@@ -279,7 +279,7 @@ body:has(> #worldmap[open]) #hud{visibility:hidden}
   .worldmap-scroll{padding:10px}
   .map-pinbar{height:52px;padding:4px 9px}
   #worldmap #worldmap-mark{gap:7px}
-  #worldmap #worldmap-mark:is(.map-vessel,.map-basket,.map-pier,.map-terrace) svg{display:none}
+  #worldmap #worldmap-mark:is(.map-vessel,.map-basket,.map-pier,.map-terrace,.map-dive) svg{display:none}
 }
 @media(prefers-reduced-transparency:reduce){#worldmap{background:#0d1f20}#worldmap::backdrop{background:#071211}}
 
@@ -292,9 +292,9 @@ body:has(> #worldmap[open]) #hud{visibility:hidden}
   #worldmap #worldmap-clear{justify-content:center;padding:8px;min-width:40px}
 }
 @media(max-width:370px),(min-width:571px) and (max-width:630px){
-  #worldmap #worldmap-mark:is(.map-pier,.map-terrace) svg,
+  #worldmap #worldmap-mark:is(.map-pier,.map-terrace,.map-dive) svg,
   #worldmap:has(#worldmap-episode-shore[aria-pressed=true]) #worldmap-mark svg{display:none}
-  #worldmap-mark:is(.map-pier,.map-terrace) b{font-size:14px}
+  #worldmap-mark:is(.map-pier,.map-terrace,.map-dive) b{font-size:14px}
 }
 @media(max-width:805px),(max-height:570px){
   #worldmap :is(.map-fleet,.map-nearby)>button{gap:7px;padding:8px 9px}
@@ -366,4 +366,22 @@ html[data-pad] #worldmap #worldmap-walk::after{
   #hud.visiting:not(.on-touch) .sub{
     max-width:min(62vw,100vw - 2 * (var(--pad) + var(--radius) + 14px))
   }
+}
+
+/* Keep the name and swimming distance together on narrow screens. */
+#worldmap .worldmap-scroll .map-dive{margin:0 0 14px}
+#worldmap .worldmap-scroll .map-dive button{
+  width:100%;min-height:54px;justify-content:flex-start;gap:10px;padding:9px 12px;text-align:left;
+  border:1px solid #8cf8e94a;border-radius:17px;background:linear-gradient(145deg,#34878835,#12737012)
+}
+#worldmap .worldmap-scroll .map-dive button:hover{background-color:#62cbb31f}
+#worldmap .worldmap-scroll .map-dive button[aria-pressed=true]{background-color:#20706d70;border-color:#8cf8e9}
+#worldmap .map-dive svg{width:27px;height:27px;padding:3px;border-radius:50%;background:#073748;box-shadow:inset 0 0 0 1px #8cf8e9;color:#fff0cb}
+#worldmap .map-dive span{min-width:0;overflow-wrap:anywhere}
+#worldmap .worldmap-scroll .map-dive small,#worldmap #worldmap-mark.map-dive small{
+  display:block;margin-top:3px;color:#a6ffed;font:480 12px/1.35 var(--ui);font-variant-numeric:tabular-nums
+}
+#worldmap .worldmap-scroll .map-dive p{margin:6px 2px 0;font:440 13px/1.4 var(--ui)}
+@container (max-width:260px){
+  #worldmap .worldmap-scroll .map-dive button{padding:8px;gap:7px}
 }

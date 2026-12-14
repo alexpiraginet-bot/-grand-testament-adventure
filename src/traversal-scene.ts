@@ -1,5 +1,6 @@
 import {Traversal,type TravelSpace,type Drive,type Walker} from './traversal.ts';
 import {ShoreAccess} from './traversal-shore.ts';
+import {FreeDive} from './free-dive.ts';
 import {dockProfiles} from './pier-grip.ts';
 import {stoneAccess} from './traversal-stone.ts';
 import {boatName} from './free-boat-play.ts';
@@ -37,6 +38,8 @@ export function exploration(o:ExploreOptions){
   const docks=dockProfiles(physics,harbor.piers,ride.piers,ride);
   const shore=new ShoreAccess(ride.piers,ride,deck,(x,z)=>
     harbor.blocked(x,z)||ride.blocked(x,z)||physics.blocked(x,z)||o.other(x,z)||!!o.crowd()?.occupied(x,z,.31),docks);
+  const submersion=new FreeDive((x,z)=>physics.ground(x,z),(x,z)=>shore.canSurface(x,z));
+  motion.dive=submersion;
   const stone=stoneAccess(physics,o.stones??[],(x,z)=>
     o.other(x,z)||!!o.crowd()?.occupied(x,z,.33)||harbor.blocked(x,z)||ride.blocked(x,z)||deck(x,z)!==null);
   for(const b of harbor.walkSolids)physics.addBody(b);
@@ -78,6 +81,7 @@ export function exploration(o:ExploreOptions){
       const crowd=high?null:o.crowd();
       const pass=crowd?.pass(p,dx,dz);
       const point=physics.moveBody(p,pass?.x??dx,pass?.z??dz,y,standing,(x,z)=>{
+        if(submersion.active&&!submersion.canMove(x,z,p))return true;
         if(o.other(x,z,!high)||crowd?.blocks(x,z,p))return true;
         if(shore.blocked(x,z,p,motion.clearingBoat))return true;
         // The outlying yards keep their own loading and collision index.
@@ -142,7 +146,7 @@ export function exploration(o:ExploreOptions){
     return {...motion.diagnostics(),back:path.diagnostics(),bump:swerve,exchange:dialogue(),
       vessel:ride.helm===null?null:boatName(ride.helm),nearby:shore.closest(motionPoint,o.mayBoard?.()??true)};
   }
-  return {motion,path,world,prepare,manual,carry,aboard,dive,dialogue,beginAside,endAside,shore,diagnose,
+  return {motion,path,world,prepare,manual,carry,aboard,dive,submersion,dialogue,beginAside,endAside,shore,diagnose,
     get responder(){return !asideDismissed&&exchange?exchange.id:null;},
     get bump(){return swerve;},get sound(){return impulse;}};
 }

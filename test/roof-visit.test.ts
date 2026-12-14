@@ -66,3 +66,11 @@ test('the orbit leaves manual look alone and recenters to the exterior along the
   assert.ok(Math.abs(eye.yaw-p.heading-2*Math.PI)<.0001);
   assert.ok(eye.pitch>.10&&eye.pitch<.13);
 });
+
+test('open water cannot select the rooftop layer or hide the swim-back action',()=>{
+  for(const height of [-12,-4,-3.1,-1.2,-.3]){
+    const depth={heightAt:()=>height},p={x:-3.65,z:400.5};
+    for(const y of [-5.4,-1.24,0,.62,2.15,5])assert.equal(aboveStreet(depth,p,y),false);
+  }
+  assert.ok(aboveStreet({heightAt:()=>4},{x:1,z:2},6.8));
+});
