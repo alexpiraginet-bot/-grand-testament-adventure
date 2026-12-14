@@ -70,8 +70,122 @@ async function hero(){
     for(const i of soles[side]){at(i,v);min=Math.min(min,v.y-height(v.x,v.z));}
     return min;
   }
-  return {actor,root,bone,pos,gap,animations,mesh};
+  function supportTracker(){
+    const samples=soles.map(ids=>ids.map(i=>({i,last:vec().setY(Infinity)}))),v=vec();
+    return (side:number)=>{
+      // Compare the very same piece of leather between frames. Exclude
+      // points lifted by heel roll or we would count rotation as sliding.
+      let y=Infinity,pair=Infinity,drift=0;
+      for(const {i,last} of samples[side]){
+        at(i,v);y=Math.min(y,v.y);
+        const height=Math.max(last.y,v.y);
+        if(height<pair){pair=height;drift=Math.hypot(v.x-last.x,v.z-last.z);}
+        last.copy(v);
+      }
+      return {y,drift:pair<.004?drift:null};
+    };
+  }
+  return {actor,root,bone,pos,gap,animations,mesh,supportTracker};
 }
+
+test('running and carrying keep the mixer contact clock while shortening the loaded step',()=>{
+  const spm=(load:number)=>120*cadence(5.2,0,load)/STRIDE_SECONDS;
+  assert.ok(spm(0)>180&&spm(0)<195&&spm(1)>spm(0)&&spm(1)<205);
+  assert.equal(cadence(2.5,0,1),cadence(2.5));
+  for(const load of [0,.5,1]){
+    const g=gaitFrame(5.2,0,load);
+    for(let i=0;i<4;i++){
+      const left=i%2===1,contact=.256+i*STRIDE_SECONDS*.5;
+      // Splash starts at heel strike. The footprint and sound land in
+      // the first loaded portion of this same stance.
+      assert.ok(!footPath(contact-.0001,left,g).stance);
+      for(const phase of [.0001,.044,.225]){
+        const step=footPath(contact+phase*STRIDE_SECONDS,left,g);
+        assert.ok(step.stance&&step.lift===0);
+      }
+      assert.ok(!footPath(contact+.32*STRIDE_SECONDS,left,g).stance);
+    }
+  }
+});
+
+test('the real running gait opposes arms and legs, loads each sandal and has a flight phase',real,async()=>{
+  const {actor,root,pos,supportTracker}=await hero();
+  actor.setGround(()=>0);
+  const grip=gripLayer(root),dt=1/60;
+  for(const loaded of [false,true]){
+    const support=supportTracker(),gait=gaitFrame(5.2);
+    let flight=0,contacts=0,drift=0,rise=0,peakHand=0,maxFlex=0,minFlex=180;
+    let high=0,low=Infinity;
+    for(let i=0;i<204;i++){
+      root.translateZ(-5.2*dt);
+      actor.update(5.2,dt,false,loaded);grip.update(loaded?'jar':null,dt);
+      root.updateMatrixWorld(true);
+      if(i<54)continue;
+      const feet=sides.map((_,k)=>{
+        const sole=support(k);
+        assert.ok(sole.y>-.004);
+        if(sole.drift!==null){drift+=sole.drift;contacts++;}
+        return sole.y;
+      });
+      if(Math.min(...feet)>.005)flight++;
+      rise=Math.max(rise,...feet);
+      const height=pos('Hips').y;
+      high=Math.max(high,height);low=Math.min(low,height);
+      const hand=pos('RightHand');
+      peakHand=Math.max(peakHand,hand.y);
+      if(loaded){
+        assert.ok(grip.diagnostics().error<.001);
+        assert.ok(Math.abs(hand.z-pos('LeftHand').z)<.001);
+      }else{
+        const elbow=pos('RightForeArm');
+        const flex=180-pos('RightArm').sub(elbow).angleTo(hand.sub(elbow))*THREE.MathUtils.RAD2DEG;
+        maxFlex=Math.max(maxFlex,flex);minFlex=Math.min(minFlex,flex);
+        if(footPath(actor.walkTime,false,gait).phase<.055){
+          assert.ok(pos('RightFoot').z<pos('LeftFoot').z);
+          assert.ok(pos('RightHand').z>pos('LeftHand').z+.22);
+        }
+      }
+    }
+    assert.ok(flight>40&&flight<78&&rise>.21&&rise<.30);
+    assert.ok(high-low>.045&&high-low<.095);
+    assert.ok(contacts>48&&drift/contacts<.002,'mean horizontal sole slide exceeds 2 mm/frame');
+    if(loaded)assert.ok(peakHand<1.1);
+    else assert.ok(peakHand>1.15&&minFlex>65&&minFlex<85&&maxFlex>97&&maxFlex<115);
+  }
+});
+
+test('cadence changes, a quick restart and braking carry the current pose across frame rates',real,async()=>{
+  const {actor,root,pos,gap}=await hero();
+  const height=()=>0;
+  actor.setGround(height);
+  const grip=gripLayer(root);
+  for(const fps of [15,30,120]){
+    const dt=1/fps;
+    const feet=sides.map(side=>pos(side+'Foot').sub(root.position));
+    let speed=0;
+    for(const [target,seconds,carry] of [[2.5,.36,false],[5.2,.72,false],[2.5,.18,false],
+      [5.2,.4,true],[0,.23,true],[5.2,.44,true],[0,.9,false]] as const){
+      for(let i=0;i<Math.ceil(fps*seconds);i++){
+        const limit=(target?24:31)*dt;
+        const next=speed+THREE.MathUtils.clamp(target-speed,-limit,limit);
+        const pace=(speed+next)*.5;speed=next;
+        root.translateZ(-pace*dt);
+        actor.update(pace,dt,false,carry);grip.update(carry?'jar':null,dt);
+        root.updateMatrixWorld(true);
+        for(const [k,side] of sides.entries()){
+          const p=pos(side+'Foot').sub(root.position);
+          assert.ok(p.distanceTo(feet[k])<9*dt,'foot jumped between gaits');
+          feet[k].copy(p);
+          assert.ok(gap(k,height)>-.005);
+        }
+        assert.ok(grip.diagnostics().error<.001);
+      }
+    }
+    const stopped=actor.diagnostics();
+    assert.ok(stopped.load<.001&&stopped.feet&&stopped.feet.running<.001);
+    assert.ok(stopped.feet.legs.every(leg=>leg.stance&&Math.abs(leg.gap)<.004));
+  }
+});
 
 test('real sandals conform to a cross-slope and respect pause, invitation and root position',real,async()=>{
   const {actor,root,pos,gap}=await hero();

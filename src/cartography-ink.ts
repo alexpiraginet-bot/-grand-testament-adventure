@@ -7,6 +7,13 @@ import {animalPin,distance,drawVillage,fixturePin,stationPin,type MapPin,type Sc
 import type {relief} from './cartography-terrain.ts';
 
 export type MapTarget={point:ScreenPoint;pin:MapPin;radius:number};
+/** The same silhouette identifies a boat in the list, key and map. */
+export const hullGlyph='M-7 .5H7L4 4H-4Z M-1 .5V-7L5 -2H-1 M-6 6Q-4 7.2 -2 6Q0 7.2 2 6Q4 7.2 6 6';
+export function vesselAt(pin:(Vec2&{label?:string})|null,boats:readonly MapPin[]){
+  // Boat names are unique game identifiers. The position saved with a
+  // mark can be stale after drift or when reloading a local visit.
+  return pin?.label?boats.find(v=>v.label===pin.label)??null:null;
+}
 type Rect={x:number;y:number;w:number;h:number};
 type Ink=CanvasRenderingContext2D;
 const tau=2*Math.PI;
@@ -44,6 +51,7 @@ function locator(ctx:Ink,p:ScreenPoint,angle:number){
 // Original monoline marks, sized in screen pixels so text and icons remain
 // legible while the scale changes by two orders of magnitude.
 const badges:Record<string,string>={
+  vessel:hullGlyph,
   well:'M0 -7 C-2 -4 -5 -1 -5 2 A5 5 0 0 0 5 2 Q5 0 0 -7Z M-2 2 Q-2 4 0 4',
   grains:'M-4 7 L2 -3 M2 -3 Q0 -6 4 -7 Q5 -4 2 -3 M-2 4 Q-7 3 -6 -1 Q-2 0 -2 4 M0 0 Q-4 -1 -3 -5 Q1 -3 0 0 M1 1 Q1 -2 6 -2 Q5 2 1 1 M-1 5 Q1 1 5 3 Q3 7 -1 5',
   potter:'M-3 -6 L3 -6 L2 -3 Q8 -1 3 6 H-3 Q-8 -1 -2 -3 Z M-4 0 H4 M-4 2 H4',
@@ -56,10 +64,13 @@ const badges:Record<string,string>={
   delivery:'M-6 -3 L0 -6 L6 -3 V4 L0 7 L-6 4Z M-6 -3 L0 0 L6 -3 M0 0 V7',
 };
 const paths=new Map<string,Path2D>();
-function badge(ctx:Ink,p:ScreenPoint,k:string){
+function badge(ctx:Ink,p:ScreenPoint,k:string,selected=false){
   ctx.save();ctx.translate(p.x,p.y);
   const fill=k==='well'?'#15656c':k==='animal'?'#456443':k==='activity'?'#4f3e6c':k==='delivery'?vermillion:'#773d28';
-  circle(ctx,0,0,11,fill,sand,1.3);
+  if(k==='vessel'){
+    if(selected)circle(ctx,0,0,14,vermillion,sand,1.5);
+    circle(ctx,0,0,selected?10.5:12.4,'#0b3549',selected?sand:'#8cf8e9',1.7);
+  }else circle(ctx,0,0,11,fill,sand,1.3);
   if(!paths.has(k))paths.set(k,new Path2D(badges[k]));
   ctx.lineWidth=1.32;ctx.strokeStyle=sand;ctx.lineCap='round';ctx.lineJoin='round';ctx.stroke(paths.get(k)!);ctx.restore();
 }
@@ -70,6 +81,8 @@ export function drawMap(ctx:Ink,o:MapOptions,view:MapView,screen:Screen,ppm:numb
   paint:ReturnType<typeof relief>,bar:{metres:number;pixels:number},pinned:MapPin|null,keyboard:boolean,route:Vec2[]){
   const {width,height}=view,meta=o.terrain.meta,size=view.size,player=o.player(),state=o.state();
   const local=!!view.village&&view.zoom>8,homes=o.homes??[],stations=o.stations??[],free=!!o.visiting?.();
+  const vessels=free?o.vessels?.()??[]:[];
+  const selectedBoat=vesselAt(pinned,vessels);
   const nw=screen({x:-size/2,z:-size/2}),side=ppm*size;
   const targets:MapTarget[]=[];
   const format=new Intl.NumberFormat('pt-BR',{maximumFractionDigits:1});
@@ -146,7 +159,11 @@ export function drawMap(ctx:Ink,o:MapOptions,view:MapView,screen:Screen,ppm:numb
       path(active,'#fff2cb',5.4);ctx.setLineDash([5,4]);path(active,vermillion,2.9);ctx.setLineDash([]);
     }
   }
-  if(route.length>1){
+  if(selectedBoat){
+    // A compass bearing, never a walkable path or an autopilot itinerary.
+    const bearing=[player.pos,selectedBoat];
+    ctx.setLineDash([5,6]);path(bearing,'#043c4bda',4.6);path(bearing,'#a6ffed',2.2);ctx.setLineDash([]);
+  }else if(route.length>1){
     path(route,'#ffffdfd0',6.1);path(route,'#105b58',3.6);
   }
   ctx.restore();
@@ -175,7 +192,7 @@ export function drawMap(ctx:Ink,o:MapOptions,view:MapView,screen:Screen,ppm:numb
     ctx.fillStyle=active||complete?sand:dark;ctx.fillText(String(i+1),q.x,q.y+.8);
     targets.push({point:q,pin:{...at,label:o.episode.missoes[i]?.objetivo??'Missão'},radius:r+3});
   });
-  if(pinned){
+  if(pinned&&!selectedBoat){
     const v=screen(pinned);
     if(visible(v,-10)){
       const p={x:v.x,y:v.y-18};
@@ -211,7 +228,7 @@ export function drawMap(ctx:Ink,o:MapOptions,view:MapView,screen:Screen,ppm:numb
       targets.push({point:p,pin:s,radius:13});
     }
   }
-  if(region&&free&&ppm>.045)for(const port of o.ports?.()??[])mark(port,port,'activity',ppm>.12);
+  if(free&&ppm>.045)for(const port of o.ports?.()??[])mark(port,port,'activity',ppm>.12);
   if((local||view.zoom>=3)&&(!region||ppm>.28)){
     for(const p of o.activities?.()??[])mark(p,p,'activity',ppm>6);
     for(const a of o.animals?.()??[])if(a.kind!=='fish')mark(a,animalPin(a),'animal',ppm>6);
@@ -232,6 +249,41 @@ export function drawMap(ctx:Ink,o:MapOptions,view:MapView,screen:Screen,ppm:numb
     }
   }
   for(const n of notes)caption(n.text,n.point);
+  // Ports, their labels and fixed tools own their space first. At street
+  // scale nearby hulls get a short leader when their true points coincide.
+  function vessel(pin:MapPin,selected:boolean){
+    const at=screen(pin);
+    if(!visible(at))return;
+    const radius=14;
+    let point=at;
+    if(!available(near(at,radius))){
+      if(ppm<.55&&!selected||ppm<.1)return;
+      const offsets=[[0,36],[36,0],[-36,0],[0,-36],[32,32],[-32,32],[32,-32],[-32,-32]];
+      // Never shift a hull onto a house, beach or field to fit a small phone.
+      const offset=offsets.find(([dx,dy])=>{
+        if(!available(near({x:at.x+dx,y:at.y+dy},radius)))return false;
+        const x=pin.x+dx/ppm,z=pin.z+dy/ppm;
+        return o.terrain.inside(x,z)&&o.terrain.heightAt(x,z)<=0;
+      });
+      if(!offset)return;
+      point={x:at.x+offset[0],y:at.y+offset[1]};
+      let begin=point;
+      for(let step=1;step<=12;step++){
+        const next={x:point.x-offset[0]*step/12,y:point.y-offset[1]*step/12};
+        if(!available(near(next,1)))break;
+        begin=next;
+      }
+      ctx.beginPath();ctx.moveTo(begin.x,begin.y);ctx.lineTo(point.x,point.y);
+      ctx.strokeStyle='#0b3549';ctx.lineWidth=3;ctx.stroke();
+      ctx.strokeStyle='#8cf8e9';ctx.lineWidth=1.3;ctx.stroke();
+    }
+    reserve.push(near(point,radius));
+    badge(ctx,point,'vessel',selected);
+    targets.push({point,pin,radius:22});
+    if(selected||ppm>=3.5)caption(pin.label,point,selected?'pin':'note',radius+5);
+  }
+  if(selectedBoat)vessel(selectedBoat,true);
+  if(ppm>=.55)for(const boat of vessels)if(boat!==selectedBoat)vessel(boat,false);
   if(!region&&view.zoom<4.8){
     for(const place of meta.places){
       const q=screen(place);if(!visible(q))continue;

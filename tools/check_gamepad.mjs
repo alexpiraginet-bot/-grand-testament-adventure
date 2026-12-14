@@ -33,7 +33,7 @@ sound.onclick=()=>sound.ariaPressed=String(sound.ariaPressed!=='true');document.
 const pad={id:'Xbox',mapping:'standard',index:0,connected:true,axes:[0,0,0,0],
   buttons:Array.from({length:17},()=>({pressed:false,value:0}))};
 Object.defineProperty(navigator,'getGamepads',{value:()=>[pad]});
-const state={paused:false,actions:0,targets:0,enabled:true,compared:0,toggles:0};
+const state={paused:false,actions:0,jumps:0,targets:0,enabled:true,compared:0,toggles:0};
 const pause=on=>state.paused=on,ready=()=>!state.paused;
 const home={period:'morning',bag:{grain:2,water:1,flour:0,bread:0},
   trade:{coins:1,delivered:0,destination:-1,figs:0},saveId:'test',job:null};
@@ -52,13 +52,14 @@ const neural={subscribe(){},get verified(){return state.enabled},
 const journal=setupJournal({prefs:{...defaults},tasks:new VillageTasks(home),home,touch:false,quality:'ultra',fx:'master',
   backend:'Test',desktop:true,neural,fullScreen(){},village:()=>({total:0,near:0,range:0,limit:0,houses:0,pieces:0,tables:0}),playing,free:()=>true,
   discoveries:()=>[0,2],paused:pause,screen:()=>innerWidth+' × '+innerHeight,save(){},photo:photo.open,apply(){},
-  canOpen:ready,route:k=>{state.route=k;map.openLocal({x:10,z:10})},guide:()=>''});
+  canOpen:ready,route:k=>{state.route=k;map.openLocal({x:10,z:10})},guide:()=>'',
+  aboard:()=>!!state.aboard,recover:()=>{state.recovered=!state.paused&&playing()}});
 const wheel=quickWheel(()=>ready()&&playing(),pause,k=>{
   state.selected=k;
   if(k==='bag'||k==='settings')journal.open(k);
   if(k==='map')map.openLocal();
 });
-const input={queueAction(){state.actions++},queueFocus(){state.targets++}};
+const input={queueAction(){state.actions++},queueFocus(){state.targets++},queueJump(){state.jumps++}};
 const device=setupGamepad({input,map,wheel,photo,cam,neural,signal:new AbortController().signal,playing,paused:()=>!ready()});
 let time=0;
 const poll=(buttons=0,axes=[0,0,0,0],dt=16)=>{
@@ -122,6 +123,17 @@ try{
     const {tap,cam,photo}=ui;tap('down','west','north','rt');
     const shot=[photo.noHero,photo.light,cam.dist];tap('east');return [...shot,cam.dist];
   }),[true,'sunset',4.3,4.4],'photo controls restore the camera');
+  assert.deepEqual(await page.evaluate(()=>{
+    const {tap,poll,pad,PAD,state}=ui;
+    const before=state.jumps;
+    poll(PAD.east);poll(PAD.east);poll(PAD.east);poll();
+    const result=[before,state.jumps,document.querySelector('#jump kbd').textContent];
+    for(const id of ['DualSense','Nintendo Switch Pro','Xbox']){
+      pad.id=id;poll();tap('east');
+      result.push(document.querySelector('#jump kbd').textContent);
+    }
+    return [...result,state.jumps];
+  }),[0,1,'B','○','A','B',4],'east jumps once per press and only outside panels');
   for(const [width,height] of [[1280,800],[960,540],[854,480],[390,844],[844,390],[1920,1080]]){
     await page.setViewportSize({width,height});
     const result=await page.evaluate(()=>{
@@ -154,6 +166,37 @@ try{
     const unchanged=state.toggles;tap('east','lb','south');
     return [restored,unchanged,ui.device.state().mode];
   }),[true,2,'play'],'reveal offscreen targets and ignore held confirm on reconnect');
+  assert.deepEqual(await page.evaluate(()=>{
+    const {tap,poll,pad,state}=ui;
+    state.aboard=true;
+    const results=['DualSense','Nintendo Switch Pro','Xbox'].map(id=>{
+      pad.id=id;poll();tap('menu');
+      const label=document.querySelector('.deck-guide dd')?.textContent;
+      tap('east');return label;
+    });
+    state.aboard=false;
+    return results;
+  }),['○','A','B'].map(key=>'Aperte '+key+' sem virar para saltar no lugar.'),'deck guidance follows the active controller');
+  assert.deepEqual(await page.evaluate(()=>{
+    const {tap,focus,state}=ui;
+    tap('menu','down');
+    const choice=focus();tap('south');
+    return [choice,state.recovered,ui.device.state().mode];
+  }),['recover',true,'play'],'controller recovery closes the journal first');
+  assert.deepEqual(await page.evaluate(()=>{
+    const {tap,poll,focus}=ui;
+    document.querySelector('#hud').hidden=true;
+    document.querySelector('#start').hidden=false;
+    const lake=document.querySelector('#visit-lake'),visits=[];
+    lake.onclick=()=>visits.push(focus());
+    poll();
+    for(const saved of [false,true]){
+      document.querySelector('#visit-market').hidden=!saved;
+      document.querySelector('#go').focus();
+      tap('down','right','right','south');
+    }
+    return visits;
+  }),['visit-lake','visit-lake'],'reach and select the lake with or without a checkpoint');
   assert.deepEqual(errors,[]);
   console.log('Gamepad UI passed in Chromium at 6 sizes. Virtual input and renderer hook only.');
 }finally{await browser.close()}

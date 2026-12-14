@@ -121,4 +121,9 @@ test('the help legend uses controller-specific face labels without exposing raw 
   assert.equal(faces[padStyle('Nintendo Switch Pro')].a,'B');
   assert.equal(faces[padStyle('Standard')].a,'A');
   assert.match(gamepadHelp(),/Controle/);assert.match(gamepadHelp(),/Segure LB/);
+  assert.match(gamepadHelp(),/<span>Pular[^<]*convés<\/span><b>B<\/b>/);
+  assert.match(gamepadHelp(),/Saltar pela lateral do barco<\/span><b>Analógico esquerdo para o lado \+ B<\/b>/);
+  assert.match(gamepadHelp(),/impulso[^<]*<\/span><b>B<\/b>/);
+  assert.equal(faces.playstation.b,'○');
+  assert.equal(faces.switch.b,'A');
 });

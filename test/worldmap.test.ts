@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {constrainMap,mapScaleBar,projectMap,zoomMap,type MapView} from '../src/worldmap.ts';
+import {constrainMap,mapScaleBar,projectMap,vesselView,zoomMap,type MapView} from '../src/worldmap.ts';
+import {vesselAt} from '../src/cartography-ink.ts';
 
 const view:MapView={width:800,height:600,size:3072,zoom:1,center:{x:0,z:0}};
 const close=(a:number,b:number)=>assert.ok(Math.abs(a-b)<1e-8,`${a} != ${b}`);
@@ -36,4 +37,32 @@ test('scale bar derives its metric length from the actual projection at every zo
     close(bar.pixels,bar.metres*ppm);assert.ok(bar.pixels>0&&bar.pixels<=110);assert.ok(bar.metres>0);
   }
   assert.throws(()=>mapScaleBar(0));assert.throws(()=>mapScaleBar(Number.NaN));
+});
+
+test('a saved boat marker follows its moving hull without claiming the port or a nearby activity',()=>{
+  const old={x:12,z:351,label:'Veleiro Garça'};
+  const current={...old,x:17,z:355},anchor={x:8,z:351,label:'Barco de pesca fundeado'};
+  const fleet=[current,anchor];
+  assert.equal(vesselAt(old,fleet),current);
+  assert.equal(vesselAt({...old,label:anchor.label},fleet),anchor);
+  assert.equal(vesselAt({...anchor,label:'Porto de Cafarnaum'},fleet),null);
+  assert.equal(vesselAt({...anchor,label:'Barco de pesca'},fleet),null);
+  assert.equal(vesselAt(old,[]),null);
+  assert.equal(vesselAt(null,fleet),null);
+});
+
+test('a direct swimming bearing fits beside the map tools on phones and desktops',()=>{
+  const origin={x:-3.65,z:354};
+  for(const [width,height] of [[268,204],[308,208],[390,381],[800,520],[1200,730]]){
+    const base={...view,size:30720,width,height,village:true};
+    for(const goal of [{x:13,z:359},{x:-108,z:359},{x:190,z:841},{x:-427,z:670}]){
+      const fit=vesselView(base,origin,goal),screen=projectMap(fit).screen;
+      for(const p of [screen(goal),screen(origin)]){
+        assert.ok(p.x>=87&&p.x<=width-87);
+        assert.ok(p.y>=65&&p.y<=height-65);
+      }
+      close(fit.center.x,(origin.x+goal.x)/2);
+      close(fit.center.z,(origin.z+goal.z)/2);
+    }
+  }
 });

@@ -40,11 +40,11 @@ export function localDisplay(canvas:HTMLCanvasElement,format:LocalFrame,velocity
   document.getElementById('hud')!.append(badge);
   const divider=document.createElement('input');
   divider.type='range';divider.min='0';divider.max='100';divider.value='50';
-  divider.id='neural-split';divider.hidden=true;divider.setAttribute('aria-label','Comparar a imagem nativa à esquerda e DLSS 5 à direita');
+  divider.id='neural-split';divider.hidden=true;divider.setAttribute('aria-label','Comparar a imagem nativa à esquerda e o perfil experimental à direita');
   const seam=document.createElement('div');
   seam.id='neural-seam';seam.hidden=true;
   seam.setAttribute('aria-hidden','true');
-  seam.innerHTML='<span>Nativo</span><span>DLSS 5</span>'+
+  seam.innerHTML='<span>Nativo</span><span>NR · teste</span>'+
     '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m18 17-7 7 7 7m12-14 7 7-7 7"/></svg>';
   badge.after(seam,divider);
   const move=()=>{
@@ -73,7 +73,7 @@ export function localDisplay(canvas:HTMLCanvasElement,format:LocalFrame,velocity
     if(!enabled)paired=null;
     document.body.classList.toggle('comparing',!divider.hidden);
     badge.textContent=failed?'Nativo · NR indisponível':!enabled?'Nativo · F8':!verified?'Verificando NR…':
-      split?'Sair da comparação  ·  F9':'DLSS 5 · NR  '+height+'p · F8';
+      split?'Sair da comparação  ·  F9':'NR · teste  '+height+'p · F8';
     move();listener?.();
   };
   const toggle=()=>{

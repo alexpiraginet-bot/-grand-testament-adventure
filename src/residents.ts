@@ -13,6 +13,7 @@ import {StreetNeighbours} from './street-neighbours.ts';
 import {PEDESTRIAN_RADIUS as RADIUS,StreetSpace,squared as dist2} from './street-space.ts';
 import {planRoutines} from './street-routines.ts';
 import {StreetMotion,type Other} from './street-motion.ts';
+import {HERO_RADIUS,StreetContact} from './street-contact.ts';
 
 export const RESIDENT_RADIUS=RADIUS;
 export type Occupant=Vec2&{radius:number};
@@ -64,6 +65,7 @@ export class StreetCrowd {
   get limit():number{return this.budget.limit;}
   private bodies=new StreetNeighbours();
   private motion:StreetMotion;
+  readonly contact:StreetContact;
   readonly caravans?:GalileeCaravans;
   private models:Map<number,Wardrobe>;
   private last:Vec2={x:Infinity,z:Infinity};
@@ -81,6 +83,13 @@ export class StreetCrowd {
     this.budget=ACTIVITY[this.tier];
     this.distance=new Float64Array(this.people.length);
     this.selected=new Uint8Array(this.people.length);
+    this.contact=new StreetContact(this.bodies,this.selected,r=>this.label(r),(r,side,dx,dz)=>{
+      const x=r.x-dz*side*.63,z=r.z+dx*side*.63;
+      if(this.bodies.blocked(x,z,HERO_RADIUS))return false;
+      if(r.deck)return plan.harbor?.deckHeight(x,z)!=null;
+      // The hero can use reserved dialogue, market and story approaches.
+      return !space.blocked({x:x-.46*dx,z:z-.46*dz},{x:x+.46*dx,z:z+.46*dz},true);
+    });
   }
   setDensity(level:Density){
     const next=ACTIVITY[level==='auto'?this.tier:level];
@@ -110,6 +119,7 @@ export class StreetCrowd {
       distance[r.id]=d;ranked.push(r);
     }
     const step=Number.isFinite(dt)?Math.max(0,Math.min(dt,.105)):0;
+    this.contact.tick(player,step);
     this.caravans?.update(player,this.range,step,companions);
     if(this.caravans)for(const r of this.caravans.active){
       const d=dist2(player,r);distance[r.id]=d;
@@ -130,8 +140,12 @@ export class StreetCrowd {
       if(!selected[r.id])this.motion.update(r,step,distance[r.id]);
   }
   occupied(x:number,z:number,radius:number){return this.bodies.blocked(x,z,radius);}
+  pass(p:Vec2,dx:number,dz:number){return this.contact.pass(p,dx,dz);}
+  brush(p:Vec2,vx:number,vz:number,feetY:number,clearLine?:(a:Vec2,b:Vec2)=>boolean){
+    return this.contact.brush(p,vx,vz,feetY,clearLine);
+  }
   blocks(x:number,z:number,from:Vec2){
-    return this.near.some(r=>(r.x-x)**2+(r.z-z)**2<(RADIUS+.26)**2&&(r.x-x)**2+(r.z-z)**2<dist2(r,from));
+    return this.near.some(r=>(r.x-x)**2+(r.z-z)**2<(RADIUS+HERO_RADIUS)**2&&(r.x-x)**2+(r.z-z)**2<dist2(r,from));
   }
   label(r:Resident){return residentLabel(r,this.models.get(r.model)!);}
   targets(p:Vec2,gift=false):Target[]{
@@ -144,6 +158,6 @@ export class StreetCrowd {
   }
   greet(id:number){
     const r=this.near.find(a=>a.id===id);if(!r)return null;
-    r.attention=4.8;r.greeted=true;return r;
+    r.reaction=undefined;r.attention=4.8;r.greeted=true;return r;
   }
 }

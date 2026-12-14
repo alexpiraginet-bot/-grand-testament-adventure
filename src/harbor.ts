@@ -38,19 +38,19 @@ export function setupHarbor(scene:THREE.Scene,terrain:Terrain,houseMaps:HouseMap
   const piers=pierMeshes(group,terrain,layout,mats,mobile,sample);
   const shore=strand(group,terrain,layout,mats,mobile);
   const sail=fleet(group,mats,mobile,sample),net=fishingNet(group,mobile,sample);
-  const ride=harborRide(group,mats,mobile,sample),crew=fishingCrew(group,mobile,sample);
+  const ride=harborRide(group,mats,mobile,sample,terrain,layout.solids),crew=fishingCrew(group,mobile,sample);
   const diagnostics={get ride(){return ride.snapshot();},get crew(){return crew.snapshot();},boats:BOATS.length,piers:layout.piers.length,visible:0,near:0,fishingSpot:FISHING_SPOT,get fishing(){return net.act.snapshot();}};
   group.name='Porto de Cafarnaum';scene.add(group);
   return {
     piers:layout.piers,barriers:layout.barriers,lamps:piers.lamps,baskets:layout.baskets,
-    obstacles:layout.obstacles,diagnostics,ride,useCrew:crew.attach,
+    obstacles:layout.obstacles,solids:layout.solids,diagnostics,ride,crew,useCrew:crew.attach,
     targets:(p:Vec2)=>net.act.targets(p),use:(p:Vec2)=>net.act.use(p),fishingSpot:FISHING_SPOT,
     get gesture(){return ride.gesture??net.act.gesture;},
     blocked:layout.blocked,deckHeight:layout.deckHeight,ray:layout.ray,
     update:(t:number,p:Vec2)=>{
       const light=scene.environmentIntensity;
       ride.update(t,p,light);piers.update(p,t,light,!ride.secured);shore(p);net.animate(t,p);
-      Object.assign(diagnostics,sail(t,p,light,ride.pose));crew.update(t,p);
+      Object.assign(diagnostics,sail(t,p,light,ride.pose,ride.moved));crew.update(t,p);
     },
   };
 }

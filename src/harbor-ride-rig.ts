@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import {Surface,tau,type HarborMaterials} from './harbor-mesh.ts';
 import {BERTH,type SkiffPilot} from './harbor-ride-pilot.ts';
-import type {WaveSample} from './lake-surface.ts';
+import {wakeSurface,type WaveSample} from './lake-surface.ts';
 import type {boatPose} from './harbor-fleet.ts';
 import type {Vec2} from './missions.ts';
 import {rng} from './world-layout.ts';
@@ -9,10 +9,10 @@ import {rng} from './world-layout.ts';
 type Pose=ReturnType<typeof boatPose>;
 const sat=(x:number)=>Math.min(1,Math.max(0,x));
 const smooth=THREE.MathUtils.smoothstep;
-const shaftLength=3.72;
+export const shaftLength=3.72;
 const forward=new THREE.Vector3(0,0,1);
 
-function sweep(mats:HarborMaterials,mobile:boolean){
+export function sweep(mats:HarborMaterials,mobile:boolean){
   const wood=new Surface();
   // Tapered haft, leather collar at the thole, and a rounded blade.
   wood.tint(0xfcc795,1.74).beam([0,0,-.103],[0,0,3.25],.027,.041,mobile?6:10);
@@ -54,7 +54,7 @@ function gangway(mats:HarborMaterials){
 
 /** One dynamic strip per side, sampled in the lake's world space: an old
  * eddy stays where it formed instead of turning with the player. */
-function wake(group:THREE.Group,mobile:boolean,sample:WaveSample){
+export function wake(group:THREE.Group,mobile:boolean,sample:WaveSample){
   const capacity=mobile?19:37,dt=3.46/capacity;
   const count=capacity*4;
   const g=new THREE.BufferGeometry();
@@ -79,15 +79,15 @@ function wake(group:THREE.Group,mobile:boolean,sample:WaveSample){
   const map=new THREE.DataTexture(pixels,n,n);
   map.colorSpace=THREE.SRGBColorSpace;map.generateMipmaps=true;map.wrapT=THREE.RepeatWrapping;
   map.magFilter=THREE.LinearFilter;map.minFilter=THREE.LinearMipmapLinearFilter;map.needsUpdate=true;
-  const mat=new THREE.MeshBasicMaterial({map,vertexColors:true,transparent:true,depthWrite:false,side:THREE.DoubleSide});
+  const {material:mat,draw}=wakeSurface(g,map);
   mat.addEventListener('dispose',()=>map.dispose());
   const mesh=new THREE.Mesh(g,mat);
   mesh.name='Ondas da esteira';mesh.visible=false;mesh.frustumCulled=false;mesh.renderOrder=4;
-  mesh.material.forceSinglePass=true;group.add(mesh);
+  group.add(mesh);
   const path=Array.from({length:capacity},()=>({x:0,z:0,fx:0,fz:0,t:0,force:0,s:0}));
   const previous={x:0,z:0,yaw:0,speed:0,t:-1,s:0};
   let start=0,length=0,next=0;
-  return (pilot:SkiffPilot,p:Pose,t:number,light:number)=>{
+  return (pilot:Pick<SkiffPilot,'active'|'speed'|'distance'>,p:Pose,t:number,light:number)=>{
     if(!pilot.active){length=0;previous.t=-1;mesh.visible=false;return;}
     if(previous.t<0||t<previous.t||t-previous.t>capacity*dt){
       length=0;next=t;
@@ -134,12 +134,12 @@ function wake(group:THREE.Group,mobile:boolean,sample:WaveSample){
       }
     }
     mesh.visible=strengthSum>.011;
-    g.setDrawRange(0,(length-1)*12);
+    draw((length-1)*12);
     position.needsUpdate=colors.needsUpdate=uv.needsUpdate=true;
   };
 }
 
-function eddies(group:THREE.Group,sample:WaveSample,mobile:boolean){
+export function eddies(group:THREE.Group,sample:WaveSample,mobile:boolean){
   // Broken, oblique crests rather than a closed white contour. A single
   // local alpha texture is shared by all blade contacts on either side.
   const n=mobile?96:160,data=new Uint8Array(n*n*4),random=rng(5581);
@@ -160,8 +160,7 @@ function eddies(group:THREE.Group,sample:WaveSample,mobile:boolean){
   map.minFilter=THREE.LinearMipmapLinearFilter;map.needsUpdate=true;
   const g=new THREE.PlaneGeometry(2,2).rotateX(-Math.PI/2);
   g.addEventListener('dispose',()=>map.dispose());
-  const mat=new THREE.MeshBasicMaterial({map,transparent:true,depthWrite:false,side:THREE.DoubleSide});
-  mat.forceSinglePass=true;
+  const mat=new THREE.MeshBasicMaterial({map,transparent:true,depthWrite:false,alphaTest:1/255});
   const pools=Array.from({length:mobile?4:8},()=>{
     const mesh=new THREE.Mesh(g,mat.clone());mesh.renderOrder=4;mesh.visible=false;mesh.name='Redemoinho do remo';
     group.add(mesh);return {mesh,begin:-20,heading:0};

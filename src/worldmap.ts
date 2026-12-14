@@ -11,7 +11,7 @@ import {
   animalPin,distance,doorPin,fixturePin,floorAt,nearestByKind,selectGround,stationPin,
   type MapAnimal,type MapPin,type ScreenPoint,
 } from './cartography.ts';
-import {drawMap,type MapTarget} from './cartography-ink.ts';
+import {drawMap,hullGlyph,vesselAt,type MapTarget} from './cartography-ink.ts';
 import {relief} from './cartography-terrain.ts';
 import {RegionalGuide} from './galilee-roads-guide.ts';
 import {regionMeasures,type GalileeAtlas} from './galilee-atlas.ts';
@@ -71,9 +71,19 @@ export function itineraryView(view:MapView,origin:Vec2,goal:Vec2,line:readonly V
   return constrainMap({...view,zoom,center:{x:(left+right)/2,z:(top+bottom)/2}});
 }
 
+/** Keep the ends of a direct bearing clear of the zoom tools and compass. */
+export function vesselView(view:MapView,origin:Vec2,goal:Vec2):MapView{
+  const framed=itineraryView(view,origin,goal,[]),ppm=projectMap(framed).pixelsPerMetre;
+  const x=Math.max(72,view.width-176)/Math.max(1,Math.abs(origin.x-goal.x)*ppm);
+  const y=Math.max(72,view.height-144)/Math.max(1,Math.abs(origin.z-goal.z)*ppm);
+  return constrainMap({...framed,zoom:framed.zoom*Math.min(1,x,y)});
+}
+
 export type MapOptions={
   atlas?:GalileeAtlas|null;
   ports?:()=>readonly MapPin[];
+  vessels?:()=>readonly MapPin[];
+  aboard?:()=>boolean;
   census?:()=>{locals:number;travellers:number;active:number;limit:number}|'pending'|'unavailable'|null;
   expedition?:()=>{pin:MapPin;title:string;objective:string}|null;
   walkBlock?:()=>string|null;
@@ -99,10 +109,10 @@ const glyph=(name:string)=>{
   const ns='http://www.w3.org/2000/svg';
   const svg=document.createElementNS(ns,'svg'),symbol=document.createElementNS(ns,'use');
   svg.setAttribute('aria-hidden','true');
-  if(name==='plan'){
-    svg.setAttribute('viewBox','0 0 24 24');
+  if(name==='plan'||name==='vessel'){
+    svg.setAttribute('viewBox',name==='plan'?'0 0 24 24':'-10 -10 20 20');
     const path=document.createElementNS(ns,'path');
-    path.setAttribute('d','M10 21H3V3H21V21H16 M3 12H7 M12 12H21 M14 12V3 M10 21V15Q16 15 16 21');
+    path.setAttribute('d',name==='vessel'?hullGlyph:'M10 21H3V3H21V21H16 M3 12H7 M12 12H21 M14 12V3 M10 21V15Q16 15 16 21');
     svg.append(path);
   }else{symbol.setAttribute('href','#i-'+name);svg.append(symbol);}
   return svg;
@@ -118,7 +128,7 @@ const tally=new Intl.NumberFormat('pt-BR',{maximumFractionDigits:0});
 const zoomFormat=new Intl.NumberFormat('pt-BR',{maximumFractionDigits:1});
 const gap=(p:ScreenPoint,q:ScreenPoint)=>Math.hypot(q.x-p.x,q.y-p.y);
 const centre=(a:ScreenPoint,b:ScreenPoint)=>({x:(a.x+b.x)*.5,y:(a.y+b.y)*.5});
-type Section='journey'|'nearby'|'guide';
+type Section='journey'|'nearby'|'vessels'|'guide';
 
 export function mapTargetAt(point:ScreenPoint,targets:readonly MapTarget[]){
   let best:MapTarget|null=null,dist=Infinity;
@@ -137,9 +147,11 @@ function instructions(meta:Terrain['meta'],episode:EpisodeData){
   const keyboard=element('p',undefined,'Com o mapa em foco, use as setas para mover, + ou − para ampliar e Enter para marcar no centro. Delete remove a marca, Home mostra a região e M ou Esc fecha.');
   keyboard.id='worldmap-instructions';
   const legend=element('ul','worldmap-legend');legend.setAttribute('aria-label','Legenda');
-  for(const [kind,text] of [['player','Sua posição'],['route','Caminhos das missões'],['steps','Caminho até sua marca'],['water','Água · sem travessia a nado'],
+  for(const [kind,text] of [['player','Sua posição'],['route','Caminhos das missões'],['steps','Caminho a pé'],['water','Água · nado em trechos fundos'],
+    ['vessel','Barco acessível a nado'],['bearing','Rumo ao barco em linha reta'],
     ['limit','Limite atual de movimentação'],['market','Bancas e oficinas'],['well','Poços'],['animals','Animais por perto'],['activity','Atividades']]){
     const li=element('li'),swatch=element('span','worldmap-swatch '+kind);
+    if(kind==='vessel')swatch.append(glyph('vessel'));
     swatch.setAttribute('aria-hidden','true');li.append(swatch,document.createTextNode(text));legend.append(li);
   }
   const boundary=element('p','worldmap-note','O horizonte distante é cenário. Na vila, toque numa casa para marcar a entrada. Na planta, selecione um objeto para traçar o caminho até ele. Se houver uma porta fechada, a rota para na soleira e continua quando você a abre.');
@@ -199,6 +211,9 @@ export function setupWorldMap(o:MapOptions){
   sections.setAttribute('aria-label','Explorar o mapa');
   const scroll=element('div','worldmap-scroll');
   const journey=element('section','map-journey'),local=element('section','map-nearby');
+  const fleet=element('section','map-fleet'),fleetRows=new Map<HTMLButtonElement,MapPin>();
+  let vessels:readonly MapPin[]=[];
+  const ink={...o,vessels:()=>vessels};
   const building=element('div','map-building');
   let selectedHouse:Dwelling|undefined;
   const guide=instructions(meta,o.episode);
@@ -239,9 +254,10 @@ export function setupWorldMap(o:MapOptions){
   const sectionButtons={
     journey:button('Missões','journey'),
     nearby:button('Arredores','nearby'),
+    vessels:button('Barcos','vessels'),
     guide:button('Guia','guide'),
   };
-  const pages={journey,nearby:local,guide};
+  const pages={journey,nearby:local,vessels:fleet,guide};
   function show(key:Section){
     if(key==='guide')updateFigures();
     for(const k of Object.keys(pages) as Section[]){
@@ -252,7 +268,11 @@ export function setupWorldMap(o:MapOptions){
   }
   for(const key of Object.keys(pages) as Section[]){
     const b=sectionButtons[key];
-    b.onclick=()=>show(key);sections.append(b);scroll.append(pages[key]);
+    b.onclick=()=>{
+      show(key);
+      if(key==='vessels')fleetView();
+    };
+    sections.append(b);scroll.append(pages[key]);
   }
   aside.append(sections,scroll);layout.append(column,aside);dialog.append(header,layout);document.body.append(dialog);
 
@@ -279,25 +299,49 @@ export function setupWorldMap(o:MapOptions){
   let opener:HTMLElement|null=null,paused=false,raf=0,keyboard=false;
   let targets:MapTarget[]=[],pin:MapPin|null=null,warningTimer:ReturnType<typeof setTimeout>|undefined;
   const navigation=o.blocked?new RegionalGuide({homes,blocked:o.blocked,heightAt:o.heightAt,gateOpen:o.gateOpen,clearLine:o.clearLine},o.atlas?.network??[]):null;
-  const allowWalk=()=>!!o.walk&&!o.walkBlock?.()&&!!navigation?.usable;
+  const availableVessels=()=>o.visiting?.()?o.vessels?.()??[]:[];
+  const isVesselPin=(p:(Vec2&{label?:string})|null)=>!!p&&!!vesselAt(p,dialog.open?vessels:availableVessels());
+  let checked:MapPin|null=null,boat:MapPin|null=null,nextDrift=0;
+  const allowWalk=()=>!boat&&!o.aboard?.()&&!!o.walk&&!o.walkBlock?.()&&!!navigation?.usable;
   function walkingButton(){
-    const farEnough=!!pin&&!!o.atlas&&status.hidden&&distance(o.player().pos,pin)>2;
+    const farEnough=!!pin&&!boat&&!!o.atlas&&status.hidden&&distance(o.player().pos,pin)>2;
     const block=farEnough&&o.walk?o.walkBlock?.():null;
     walk.hidden=!(farEnough&&allowWalk());
     if(pin&&status.hidden){
       secondary.classList.toggle('map-restriction',!!block);
-      secondary.textContent=block||routeText(pin);
+      secondary.textContent=boat?toPlayer(pin)+' · A nado · Subir pela lateral':block||routeText(pin);
       highlight.setAttribute('aria-label','Centralizar em '+pin.label+'. '+secondary.textContent);
     }
   }
   let routing=0,fitAwait:MapPin|null=null;
   function showJourney(end:MapPin){
-    view=itineraryView({...view,width:stage.clientWidth,height:stage.clientHeight},o.player().pos,end,navigation?.points??[]);
+    const frame={...view,width:stage.clientWidth,height:stage.clientHeight},pos=o.player().pos;
+    view=boat?vesselView(frame,pos,end):itineraryView(frame,pos,end,navigation?.points??[]);
     fitAwait=navigation?.pending?end:null;
     hover.hidden=true;
   }
   function syncRoute(){
-    navigation?.sync(o.player().pos,dialog.open?pin:o.waypoint?.()??null,performance.now());
+    let target=dialog.open?pin:o.waypoint?.()??null;
+    const now=performance.now();
+    // A waypoint keeps its identity until the compass changes. Do not
+    // enumerate the fleet every frame for ordinary land destinations.
+    if(target!==checked){
+      const current=target?vesselAt(target,dialog.open?vessels:availableVessels()):null;
+      // The compass copies a mark on close. A boat boarded before the
+      // next frame may already be absent from the list of available hulls.
+      if(!dialog.open&&!current&&target&&target.label===boat?.label){
+        o.pin?.(null);target=null;
+      }
+      checked=target;boat=current;
+      nextDrift=now+350;
+    }
+    if(boat&&target&&!dialog.open&&now>=nextDrift){
+      nextDrift=now+350;
+      const current=vesselAt(target,availableVessels());
+      if(!current){o.pin?.(null);checked=target=boat=null;}
+      else if(distance(target,current)>.25)o.pin?.(current);
+    }
+    navigation?.sync(o.player().pos,boat||o.aboard?.()?null:target,now);
   }
   function routeFrame(){
     routing=0;
@@ -335,6 +379,19 @@ export function setupWorldMap(o:MapOptions){
     return Math.min(maxZoom(view),Math.max(base,min));
   };
   const defaultTab=()=>o.visiting?.()?'nearby':'journey';
+  function fleetView(opening=false){
+    const target=boat??vessels[0];
+    if(!target)return;
+    const p=o.player().pos;
+    keyboard=false;
+    if(boat&&distance(p,target)>STREET_SPAN/3){
+      showJourney(boat);schedule();return;
+    }
+    // On opening at sea keep the current vessel in view, even when every
+    // other boat is far away. Tapping Barcos can then reveal the nearest.
+    const center=!boat&&o.aboard?.()&&(opening||distance(p,target)<65)?p:target;
+    update({...view,zoom:scaleFor(155),center:{x:center.x,z:center.z}});
+  }
 
   function schedule(){
     if(!dialog.open||raf)return;
@@ -354,7 +411,7 @@ export function setupWorldMap(o:MapOptions){
     ctx.setTransform(cols/width,0,0,rows/height,0,0);
     const bar=mapScaleBar(ppm,Math.min(110,width*.24));
     base??=relief(o.terrain,o.image);
-    targets=drawMap(ctx,o,view,screen,ppm,base,bar,pin,keyboard,getPath());
+    targets=drawMap(ctx,ink,view,screen,ppm,base,bar,pin,keyboard,getPath());
     const zoomText=zoomFormat.format(view.zoom)+'×';
     if(zoomLabel.value!==zoomText)zoomLabel.value=zoomText;
     less.disabled=view.zoom<=1;more.disabled=view.zoom>=maxZoom(view);
@@ -376,6 +433,11 @@ export function setupWorldMap(o:MapOptions){
     highlight.hidden=clear.hidden=!pin||!!warning;
     status.hidden=!highlight.hidden;
     status.classList.toggle('map-warning',!!warning);
+    if(highlight.classList.contains('map-vessel')!==!!boat){
+      highlight.classList.toggle('map-vessel',!!boat);
+      highlight.querySelector('svg')!.replaceWith(glyph(boat?'vessel':'note'));
+    }
+    for(const [row,v] of fleetRows)row.setAttribute('aria-pressed',String(v===boat));
     walkingButton();
     if(warning){
       status.textContent=warning;
@@ -393,7 +455,7 @@ export function setupWorldMap(o:MapOptions){
     o.pin?.(pin);getPath();display();schedule();
     if(value&&center){
       const p=o.player().pos,d=distance(value,p);
-      if(o.atlas&&d>STREET_SPAN/3&&pin){
+      if((o.atlas||boat)&&d>STREET_SPAN/3&&pin){
         showJourney(pin);keyboard=false;canvas.focus({preventScroll:true});
       }else focus(value,scaleFor(STREET_SPAN));
     }
@@ -406,6 +468,7 @@ export function setupWorldMap(o:MapOptions){
     if(pin&&((chosen&&distance(chosen.pin,pin)<.01)||(!chosen&&gap(projection.screen(pin),p)<9))){mark(null);return;}
     if(chosen){
       mark(chosen.pin);
+      if(boat){show('vessels');return;}
       const house=floorAt(chosen.pin,homes);
       if(house&&projection.pixelsPerMetre>=9){
         focus(house.plan,view.zoom);show('nearby');
@@ -417,7 +480,11 @@ export function setupWorldMap(o:MapOptions){
       blocked:o.blocked??((x,z)=>o.terrain.heightAt(x,z)<-.55),
       buildings:o.buildings,homes,stations,ppm:projection.pixelsPerMetre,
     });
-    if('reason' in item){display(item.reason);return;}
+    if('reason' in item){
+      const lake=vessels.length&&o.terrain.inside(world.x,world.z,o.movementMargin)&&o.terrain.heightAt(world.x,world.z)<-.55;
+      display(lake?'Aqui você pode nadar. Para marcar um barco, toque no casco ou abra Barcos.':item.reason);
+      return;
+    }
     mark(item.pin);
     const home=floorAt(world,homes);
     if(home&&item.pin.label.startsWith('Casa ')){
@@ -447,6 +514,11 @@ export function setupWorldMap(o:MapOptions){
   function sidebar(){
     const p=o.player().pos,state=o.state(),free=!!o.visiting?.();
     sectionButtons.journey.hidden=free;
+    // Play is paused for the entire consultation, including pinch and pan.
+    vessels=[...availableVessels()].sort((a,b)=>distance(p,a)-distance(p,b));
+    view.village=!!(homes.length||vessels.length);
+    sectionButtons.vessels.hidden=!vessels.length;
+    for(const swatch of guide.querySelectorAll('.vessel,.bearing'))swatch.parentElement!.hidden=!vessels.length;
     for(const [i,{b,item,status,goal}] of entries.entries()){
       const completed=i<state.completedAt.length;
       const current=!free&&i===state.mission&&state.phase!=='done';
@@ -462,7 +534,7 @@ export function setupWorldMap(o:MapOptions){
       const direct=element('b',undefined,toPlayer(anchor));
       if(distance(p,anchor)>100||note)direct.append(' ',element('small',undefined,'em linha reta'));
       b.append(pair,direct);b.onclick=()=>mark(anchor,true);
-      local.append(b);
+      local.append(b);return b;
     };
     const trip=o.expedition?.();
     if(trip){
@@ -476,11 +548,36 @@ export function setupWorldMap(o:MapOptions){
     if(o.atlas){
       local.append(element('h4',undefined,'Praças da Galileia'));
       for(const square of o.atlas.squares)add(square,'map');
-      const ports=o.ports?.()??[];
-      if(free&&ports.length){
-        local.append(element('h4',undefined,'Portos do lago'));
-        for(const port of ports)add(port,'helm');
+    }
+    const ports=free?o.ports?.()??[]:[];
+    let firstPort:HTMLButtonElement|undefined;
+    if(ports.length){
+      local.append(element('h4',undefined,'Portos do lago'));
+      for(const port of ports){
+        const row=add(port,'helm');
+        firstPort??=row;
       }
+    }
+    fleetRows.clear();fleet.replaceChildren();
+    if(vessels.length){
+      const top=element('div','map-fleet-top');
+      top.append(element('h4',undefined,'Acesso a nado'));
+      if(firstPort){
+        const list=button('Portos','ports','Ver portos do lago','helm');
+        list.onclick=()=>{
+          show('nearby');firstPort!.focus({preventScroll:true});
+          firstPort!.scrollIntoView({block:'center'});
+        };
+        top.append(list);
+      }
+      fleet.append(top,element('p',undefined,'Nade até a lateral e use Subir. O tracejado indica a direção. Sem viagem automática.'));
+      vessels.forEach((v,i)=>{
+        const row=button('','vessel-'+i,undefined,'vessel');
+        row.append(element('span',undefined,v.label),element('b',undefined,toPlayer(v)));
+        row.onclick=()=>mark(v,true);
+        row.title=v.label+' · '+toPlayer(v)+' em linha reta';
+        fleetRows.set(row,v);fleet.append(row);
+      });
     }
     const activities=nearestByKind((o.activities?.()??[]).map(a=>({...a,kind:a.label})),p);
     if(activities.length){
@@ -517,12 +614,17 @@ export function setupWorldMap(o:MapOptions){
     opener=document.activeElement instanceof HTMLElement?document.activeElement:o.button;
     document.exitPointerLock?.();dialog.showModal();paused=true;o.onOpenChange(true);
     pin=o.waypoint?.()??null;keyboard=false;
-    sidebar();getPath();display();
-    show(local||view.zoom>MAX_ZOOM?'nearby':defaultTab());
+    sidebar();checked=null;boat=null;getPath();
+    const current=vesselAt(pin,vessels);
+    if(current&&pin&&distance(current,pin)>.05)mark(current);
+    else display();
+    const lake=!!boat||!!(vessels.length&&o.aboard?.()&&!pin&&!at);
+    show(lake?'vessels':local||view.zoom>MAX_ZOOM?'nearby':defaultTab());
     fitAwait=null;
-    if(o.atlas&&pin&&(at||!local)&&distance(pin,o.player().pos)>STREET_SPAN/3){
+    if((o.atlas||boat)&&pin&&(at||!local)&&distance(pin,o.player().pos)>STREET_SPAN/3){
       showJourney(pin);
-    }else if(local){
+    }else if(lake)fleetView(true);
+    else if(local){
       const p=at??o.player().pos;
       view={...view,zoom:scaleFor(STREET_SPAN),center:{x:p.x,z:p.z}};
     }
@@ -547,11 +649,12 @@ export function setupWorldMap(o:MapOptions){
   function zoom(factor:number,at?:ScreenPoint){update(zoomMap(view,view.zoom*factor,at));}
   function region(){focus({x:0,z:0},1);show(defaultTab());}
   reset.onclick=region;more.onclick=()=>zoom(1.5);less.onclick=()=>zoom(1/1.5);
-  village.onclick=()=>{focus(o.player().pos,scaleFor(STREET_SPAN));show('nearby');};
+  const onLake=()=>vessels.length&&o.aboard?.();
+  village.onclick=()=>{focus(o.player().pos,scaleFor(STREET_SPAN));show(onLake()?'vessels':'nearby');};
   plan.onclick=()=>{
     focus(pin??(view.zoom>MAX_ZOOM?view.center:o.player().pos),scaleFor(PLAN_SPAN));show('nearby');
   };
-  locate.onclick=()=>focus(o.player().pos,Math.max(o.atlas?view.size/640:4,view.zoom));
+  locate.onclick=()=>focus(o.player().pos,Math.max(onLake()?scaleFor(155):o.atlas?view.size/640:4,view.zoom));
   const point=(e:MouseEvent)=>{
     const r=canvas.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top};
   };
@@ -628,6 +731,6 @@ export function setupWorldMap(o:MapOptions){
   };
   const selectCentre=()=>{if(dialog.open)pick({x:view.width/2,y:view.height/2});};
   const refreshCensus=()=>{if(dialog.open&&!guide.hidden)updateFigures();};
-  return {isOpen:()=>dialog.open,refreshCensus,getPath,getHint:()=>{getPath();return navigation?.hint??null;},
+  return {isOpen:()=>dialog.open,refreshCensus,getPath,isVesselPin,getHint:()=>{getPath();return navigation?.hint??null;},
     openLocal:(center?:Vec2)=>open(true,center),pan,selectCentre};
 }

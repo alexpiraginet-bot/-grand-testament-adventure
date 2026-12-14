@@ -69,11 +69,12 @@ export function world(){
   const obstacles=[...reserve,...grove.trunks,...harbor.obstacles];
   const city={terrain,homes,market,obstacles,routes,work,story,harbor,roads,towns};
   const workshop=new Workshop(physics,work);
-  const outside=(x:number,z:number)=>!terrain.inside(x,z,60)||trees(x,z,.26)||harbor.blocked(x,z)||
+  const bodyBlocked=(x:number,z:number)=>!terrain.inside(x,z,60)||trees(x,z,.26);
+  const outside=(x:number,z:number)=>bodyBlocked(x,z)||harbor.blocked(x,z)||
     ride.blocked(x,z)||workshop.blocked(x,z)||(deck(x,z)===null&&terrain.heightAt(x,z)<-.55);
   const env={blocked:(x:number,z:number)=>outside(x,z)||physics.blocked(x,z),homes,
     clearLine:(a:Vec2,b:Vec2)=>physics.clearLine(a,b),heightAt:(x:number,z:number)=>deck(x,z)??physics.heightAt(x,z),
     gateOpen:(id:number)=>!!physics.doors.get(id)?.open};
   assert.ok(ride.useLake(terrain,env.blocked,{maps,lanes}));
-  return {terrain,physics,city,env,network,outside,faunaBlocked,region};
+  return {terrain,physics,city,env,network,outside,bodyBlocked,faunaBlocked,region};
 }

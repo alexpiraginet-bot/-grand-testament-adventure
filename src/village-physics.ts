@@ -3,10 +3,15 @@ import type { Terrain } from './terrain.ts';
 import { buildingPoint, type Obstacle } from './world-layout.ts';
 import { doorPose, localPoint, solid, STEP_RUN, STEP_WIDTH, type Dwelling } from './dwelling-plan.ts';
 import { renderedGroundHeight } from './village-house-placement.ts';
+import type { Station } from './market-layout.ts';
 
 export const BODY_RADIUS=.30;
+export const BODY_HEIGHT=1.78;
+export const BODY_STEP=.26;
 export const DOOR_SECONDS=.69;
+const BODY_SLICE=.06,EPS=1e-5;
 const CELL=8;
+const EMPTY:readonly never[]=[];
 const key=(x:number,z:number)=>Math.floor(x/CELL)+Math.floor(z/CELL)*65536;
 const clamp=(x:number,lo:number,hi:number)=>Math.min(hi,Math.max(lo,x));
 const here=(p:Vec2)=>({x:p.x,z:p.z});
@@ -23,7 +28,7 @@ class Grid<T>{
       }
     }
   }
-  at(x:number,z:number):readonly T[]{return this.cells.get(key(x,z))??[];}
+  at(x:number,z:number):readonly T[]{return this.cells.get(key(x,z))??EMPTY;}
 }
 
 /** Circle against an oriented rectangle. Return minimum translation, including
@@ -79,6 +84,9 @@ export class VillagePhysics {
   private nearby=new Grid<Dwelling>();
   private bodies=new Grid<Obstacle>();
   private sight=new Grid<Obstacle>();
+  // The guide and pedestrians keep the original footprint test. Only free
+  // movement needs boxes above eye level and solid, walkable furniture tops.
+  private volumes=new Grid<Obstacle>();
   private moving=new Set<Door>();
   private readonly homes:Dwelling[];
   private dirty=new Set<number>();
@@ -90,6 +98,7 @@ export class VillagePhysics {
     const add=(o:Obstacle,walk=true,extra=0)=>{
       const reach=Math.hypot(o.hx,o.hz)+extra;
       if(walk){this.bodies.put(o,o,reach+1);this.obstacles++;}
+      this.volumes.put(o,o,reach+BODY_RADIUS);
       this.sight.put(o,o,reach+2.5);
     };
     for(const o of extras)add(o);
@@ -101,13 +110,43 @@ export class VillagePhysics {
         if(!f.radius)continue;
         add({...buildingPoint(b,f.x,f.z),rot:b.rot,hx:f.radius,hz:f.radius,bottom:b.y,top:b.y+f.h});
       }
-      // Keep the boom out of the plinth and out from under the stairs.
-      add({...b,hx:b.w/2,hz:b.d/2,bottom:b.y-b.foundation,top:b.y},false);
-      for(const step of h.steps)add(solid(b,step),false);
+      // The boom sees the plinth and every riser. Feet use the continuous
+      // profile in heightAt: the .30 m radius would otherwise straddle two
+      // .29 m treads at once and leave a walker hovering above the stairs.
+      const foundation={...b,hx:b.w/2,hz:b.d/2,bottom:b.y-b.foundation,top:b.y};
+      this.sight.put(foundation,foundation,Math.hypot(b.w,b.d)*.5+2.5);
+      for(const step of h.steps){
+        const box=solid(b,step);
+        this.sight.put(box,box,Math.hypot(box.hx,box.hz)+2.5);
+      }
       const open=this.initialOpen.has(h.id),fraction=Number(open);
       const leaf=doorPose(h,fraction);
       add(leaf,true,1.64);
       this.doors.set(h.id,{home:h,leaf,fraction,open,moving:false});
+    }
+  }
+
+  /** Register a stationary collider for manual movement only. The caller
+   * retains its ordinary camera and pathfinding tests. */
+  addBody(box:Obstacle){
+    this.volumes.put(box,box,Math.hypot(box.hx,box.hz)+BODY_RADIUS);
+  }
+
+  /** Fixed rails under the draped market cloth and the well's crossbeam.
+   * The original layout already registers all upright posts and counters. */
+  addMarketCovers(stations:readonly Pick<Station,'x'|'y'|'z'|'rot'|'kind'|'canopy'>[]){
+    for(const s of stations){
+      const lintel=(z:number,hx:number,hz:number,low:number,high:number)=>{
+        this.addBody({...buildingPoint(s,0,z),rot:s.rot,hx,hz,bottom:s.y+low,top:s.y+high});
+      };
+      if(s.kind==='well')lintel(0,.98,.121,1.959,2.201);
+      else if(s.canopy){
+        // marketShade spans 2.79 × 2.31 m. Its front rail is 22.6 cm
+        // lower than the rear. Loose tassels can brush the player's head.
+        lintel(0,1.395,.86,2.21,2.50);
+        lintel(.94,1.395,.215,2.111,2.36);
+        lintel(-.94,1.395,.215,2.337,2.58);
+      }
     }
   }
 
@@ -155,6 +194,78 @@ export class VillagePhysics {
   }
   clearLine(a:Vec2,b:Vec2){
     return this.ray({...a,y:this.heightAt(a.x,a.z)+1.08},{...b,y:this.heightAt(b.x,b.z)+1.08},.012)===1;
+  }
+
+  /** Use the old sole height when falling so a thin top cannot be skipped
+   * between integration steps. Only a grounded walker can auto-step up. */
+  supportAt(x:number,z:number,feetY:number,grounded:boolean){
+    let floor=this.heightAt(x,z);
+    const limit=feetY+(grounded?BODY_STEP:0)+EPS;
+    for(const o of this.volumes.at(x,z)){
+      if(o.top!==undefined&&o.top>floor&&o.top<=limit&&contact(x,z,o,BODY_RADIUS))floor=o.top;
+    }
+    return floor;
+  }
+
+  /** Absolute underside Y. Unbounded plan-view blockers do not have a lid. */
+  ceilingAt(x:number,z:number,feetY:number){
+    let ceiling=Infinity;
+    for(const o of this.volumes.at(x,z)){
+      if(o.bottom===undefined||o.bottom<=feetY+EPS||o.bottom>=ceiling||
+        o.top===undefined||!Number.isFinite(o.top)||o.top<=o.bottom)continue;
+      if(contact(x,z,o,BODY_RADIUS))ceiling=o.bottom;
+    }
+    return ceiling;
+  }
+
+  /** Resolve horizontal motion of an upright body. The caller integrates
+   * gravity, jumps and buoyancy. The support can fall away arbitrarily far.
+   * Each slice checks both the current head and the head after stepping up. */
+  moveBody(start:Vec2,dx:number,dz:number,feetY:number,grounded:boolean,other:(x:number,z:number)=>boolean=()=>false){
+    const out=here(start);
+    const n=Math.max(1,Math.ceil(Math.hypot(dx,dz)/BODY_SLICE));
+    let feet=feetY,standing=grounded;
+    // A restored position might already overlap a newly loaded prop. Allow
+    // strictly separating movement without ejecting the player or letting
+    // them cross the centre of the collider on the next frame.
+    const leaving=(o:Obstacle,push:Vec2)=>{
+      const before=contact(out.x,out.z,o,BODY_RADIUS);
+      return before&&before.x*push.x+before.z*push.z>=0&&
+        before.x*before.x+before.z*before.z>push.x*push.x+push.z*push.z+1e-12;
+    };
+    const tryStep=(mx:number,mz:number)=>{
+      let x=out.x+mx,z=out.z+mz;
+      const low=feet+(standing?BODY_STEP:0)+EPS,high=feet+BODY_HEIGHT-EPS;
+      for(let i=0;i<4;i++){
+        let changed=false;
+        for(const box of this.volumes.at(x,z)){
+          if((box.top??Infinity)<=low||(box.bottom??-Infinity)>=high)continue;
+          const push=contact(x,z,box,BODY_RADIUS);
+          if(!push||leaving(box,push))continue;
+          x+=push.x;z+=push.z;changed=true;
+        }
+        if(!changed)break;
+      }
+      if(Math.hypot(x-out.x,z-out.z)>BODY_SLICE+4*EPS||other(x,z))return false;
+      const floor=this.supportAt(x,z,feet,standing);
+      if(floor>low)return false;
+      const head=Math.max(feet,floor)+BODY_HEIGHT-EPS;
+      for(const box of this.volumes.at(x,z)){
+        if((box.top??Infinity)<=low||(box.bottom??-Infinity)>=head)continue;
+        const push=contact(x,z,box,BODY_RADIUS);
+        if(push&&!leaving(box,push))return false;
+      }
+      if(standing){
+        if(floor<feet-BODY_STEP-EPS)standing=false;
+        else feet=floor;
+      }
+      out.x=x;out.z=z;
+      return true;
+    };
+    for(let i=0;i<n;i++){
+      if(!tryStep(dx/n,dz/n)&&dx&&dz&&!tryStep(dx/n,0))tryStep(0,dz/n);
+    }
+    return out;
   }
   /** Substeps bound travel between broad-phase queries. Iterative projections
    * slide along oblique walls and stop at the shared corner of two walls. */

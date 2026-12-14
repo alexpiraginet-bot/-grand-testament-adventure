@@ -3,6 +3,7 @@ import type {Vec2} from './missions.ts';
 import type {Resident,StreetPlan} from './residents.ts';
 import {PEDESTRIAN_RADIUS,StreetSpace,squared,segmentDistance2} from './street-space.ts';
 import type {StreetNeighbours} from './street-neighbours.ts';
+import {HERO_RADIUS,type BrushReaction} from './street-contact.ts';
 
 export type Other=Vec2&{radius?:number;kind?:string};
 const angle=(x:number)=>Math.atan2(Math.sin(x),Math.cos(x));
@@ -79,7 +80,7 @@ export class StreetMotion {
     // Optional actors can finish loading in either order. A restored
     // traveller or animal may already occupy an otherwise valid stop.
     if(dt>0){
-      this.separate(p,.26);
+      this.separate(p,HERO_RADIUS);
       for(const other of others)if(other.kind!=='fish')this.separate(other,other.radius??.35);
     }
   }
@@ -141,13 +142,13 @@ export class StreetMotion {
     return blocker?{at:blocker as Vec2,room}:null;
   }
 
-  private safeSide(r:Resident,q:Vec2){
+  private safeSide(r:Resident,q:Vec2,narrow=false){
     if(this.collision(r,q))return false;
     if(r.loop){
       if(!this.space.roadClear(r,q)||!this.space.roadClear(q,r.route[r.next]))return false;
     }else if(!this.space.clear(r,q)||!this.space.clear(q,r.route[r.next]))return false;
     if(segmentDistance2(this.player,r,q)<Math.min(HERO_GAP**2,squared(this.player,r)))return false;
-    if(this.ahead&&segmentDistance2(q,this.player,this.ahead)<.91**2)return false;
+    if(!narrow&&this.ahead&&segmentDistance2(q,this.player,this.ahead)<.91**2)return false;
     if(this.eye&&segmentDistance2(q,this.player,this.eye)<.59**2)return false;
     for(const p of this.near)if(segmentDistance2(p,r,q)<PERSON_GAP**2)return false;
     for(const p of this.others)if(segmentDistance2(p,r,q)<
@@ -200,6 +201,39 @@ export class StreetMotion {
       }
     }
     r.retry=.32;
+  }
+  private makeRoom(r:Resident,contact:BrushReaction){
+    // A counter or a narrow pier gives no room to sidestep. Acknowledge
+    // from there, then resume work. Never displace a resident by impulse.
+    if(r.station||r.deck)return false;
+    if(r.detour&&this.safeSide(r,r.detour))return true;
+    const {dx,dz,side}=contact;
+    const lateral=(r.z-this.player.z)*dx-(r.x-this.player.x)*dz;
+    // Keep the hero's path open on the side where the contact occurred.
+    // Check both the short step and the return to the original waypoint.
+    for(const sign of [-side,side]){
+      for(const ahead of [.17,.52,.03]){
+        const shift=sign*.99-lateral;
+        if(Math.abs(shift)>1.16)continue;
+        const target={x:r.x+dx*ahead-dz*shift,z:r.z+dz*ahead+dx*shift};
+        if(!this.safeSide(r,target))continue;
+        r.detour=target;
+        r.retry=.58;
+        return true;
+      }
+    }
+    // Two travellers sometimes have to share an aisle narrower than two
+    // arm spans. Keep the normal collision checks but, when no wide step
+    // fits, allow the resident to offer just their half of the passage.
+    if(!r.detour)for(const offset of [.63,.42,.30,.22,.16]){
+      const shift=-side*offset;
+      const q={x:r.x+dx*.045-dz*shift,z:r.z+dz*.045+dx*shift};
+      if(Math.abs(lateral+shift)<=Math.abs(lateral)||!this.safeSide(r,q,true))continue;
+      r.detour=q;
+      r.retry=.58;
+      return true;
+    }
+    return false;
   }
   private pass(r:Resident,stop:Vec2,body:Vec2,room:number){
     // Two people approaching head-on both keep to their right. For
@@ -275,10 +309,25 @@ export class StreetMotion {
     const focused=r.attention>0&&d2<4.5**2;
     const anchor=squared(r,r.route[0])<.22**2;
     const guest=r.partner!==null?this.people[r.partner]:null;
-    const talking=!!(guest&&anchor&&squared(guest,guest.route[0])<.25**2&&guest.attention<=0);
+    const talking=!!(guest&&anchor&&squared(guest,guest.route[0])<.25**2&&guest.attention<=0&&!guest.reaction);
+    const exchange=!focused&&d2<3.6**2?r.reaction:undefined;
+    // The actor can finish a reply while walking back to their errand.
+    const reaction=exchange&&exchange.elapsed<1.84?exchange:undefined;
     const walker=r.route.length>1||squared(r,r.route[0])>1e-8;
     let yielding=false;
-    if(!r.station&&!focused&&(r.detour||walker&&!r.wait||d2<9**2)){
+    if(reaction){
+      this.proximity(r,reaction.motion==='pending');
+      if(reaction.motion==='pending')reaction.motion=this.makeRoom(r,reaction)?'step':'wait';
+      // At the end of a narrow sidestep the two shoulders can still be
+      // touching. If the next leg separates them, finish the exchange on
+      // the walk rather than turning back across the hero's camera.
+      if(reaction.motion==='step'&&!r.detour&&!r.wait&&r.route.length>1&&d2<.87**2){
+        const x=this.player.x-r.x,z=this.player.z-r.z,target=r.route[r.next];
+        if(x*reaction.dx+z*reaction.dz>.015&&x*(target.x-r.x)+z*(target.z-r.z)<-.02)
+          reaction.motion='resume';
+      }
+      yielding=reaction.motion==='wait'||reaction.motion==='step'&&!r.detour;
+    }else if(!r.station&&!focused&&(r.detour||walker&&!r.wait||d2<9**2)){
       // Waiting at a distant occupied stop could freeze an entire short
       // errand. Approach first and queue only in the final metre. Someone
       // who made way for the camera should still stay beside their post.
@@ -313,13 +362,14 @@ export class StreetMotion {
     }
     const walking=!focused&&!yielding&&!r.station&&!!(r.detour||walker&&!r.wait);
     const target=r.detour??r.route[r.next];
-    let face=focused?this.player:walking||yielding?target:talking?guest:anchor?r.watch:null;
+    let face=focused||exchange&&!walking?this.player:walking||yielding?target:talking?guest:anchor?r.watch:null;
     if(!face&&r.wait>0&&r.route.length>2&&r.wait<.48)face=target;
     const yaw=face?headingTo(r,face):r.heading;
     r.heading+=clamp(angle(yaw-r.heading),-dt*3.86,dt*3.86);
     const bearing=d2<3.6**2?angle(headingTo(r,this.player)-r.heading):Math.PI;
     let look=0;
-    if(focused||Math.abs(bearing)<1.26&&!talking)look=clamp(bearing,-.76,.76);
+    if(exchange)look=clamp(bearing,-1.06,1.06);
+    else if(focused||Math.abs(bearing)<1.26&&!talking)look=clamp(bearing,-.76,.76);
     else if(r.wait>0||r.station)look=.23*Math.sin(r.phase+r.time*.79);
     r.look+=(look-r.look)*(1-Math.exp(-dt*6));
 
@@ -344,6 +394,7 @@ export class StreetMotion {
       }
     }else r.speed=0;
     if(focused)r.gesture='greet';
+    else if(exchange)r.gesture='pardon';
     else if(r.station)r.gesture=(r.time+r.phase)%6<3.8?'work':'serve';
     else if(talking&&!walking){
       const phase=r.phase+guest!.phase;

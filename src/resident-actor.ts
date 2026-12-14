@@ -1,5 +1,7 @@
 import * as THREE from 'three/webgpu';
 import {dressed,type ResidentModel} from './resident-models.ts';
+import type {BrushReaction} from './street-contact.ts';
+import {acknowledge} from './street-reaction-pose.ts';
 
 // Pivots in the rest frame of tools/residents/prepare.py. Local +Z is forward.
 const joints=[
@@ -7,10 +9,11 @@ const joints=[
   [0,.102,.91,.004],[3,.102,.503,.026],[4,.102,.073,.006],[1,.186,1.38,.009],[6,.229,1.152,.004],
   [0,-.102,.91,.004],[8,-.102,.503,.026],[9,-.102,.073,.006],[1,-.186,1.38,.009],[11,-.229,1.152,.004],
 ];
-export type Gesture='idle'|'greet'|'serve'|'carry'|'work';
+export type Gesture='idle'|'greet'|'serve'|'carry'|'work'|'pardon';
 export type ResidentPose={
   x:number;y:number;z:number;heading:number;height:number;build:number;stride:number;speed:number;
   look:number;gesture:Gesture;time:number;phase:number;lod:number;
+  reaction?:BrushReaction;
 };
 
 export class ResidentActor {
@@ -67,9 +70,9 @@ export class ResidentActor {
     b[0].position.set(.017*Math.cos(p.stride)*this.move,.93+settle-.019*this.move*swing*swing,0);
     b[0].rotation.set(.022,-.098*swing,.022*swing);
     b[1].rotation.set(.013*Math.sin(wave)+.075*this.move+.19*work*this.reach,
-      .19*swing+p.look*.22,.013*Math.cos(wave*.7)-.017*swing);
+      .19*swing-p.look*.22,.013*Math.cos(wave*.7)-.017*swing);
     b[2].rotation.set(-.04-.06*this.move+.04*Math.cos(wave*1.34)+this.reach*.115,
-      p.look*.78-.099*swing+.09*Math.sin(wave*.74),.027*Math.sin(wave+.42));
+      -p.look*.78-.099*swing+.09*Math.sin(wave*.74),.027*Math.sin(wave+.42));
     for(const side of [1,-1]){
       const k=side>0?3:8;
       const lift=Math.max(0,Math.cos(p.stride)*side);
@@ -84,6 +87,7 @@ export class ResidentActor {
       b[k+4].rotation.set(-.123-.77*this.carry-this.reach*(.58-.34*work)-greet*(1.24+.14*Math.sin(time*8)),
         -side*(.14+.26*busy),-side*(.05+.28*busy+.16*greet*Math.cos(time*7)));
     }
+    if(p.reaction)acknowledge(b,p.reaction);
   }
   dispose(){
     this.mesh.skeleton.dispose();this.root.removeFromParent();

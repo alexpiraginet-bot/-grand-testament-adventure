@@ -106,8 +106,9 @@ export class CrowdScene {
     const agents=this.crowd?.near.map(r=>({id:r.id,x:r.x,z:r.z,y:r.y,speed:r.speed,heading:r.heading,model:r.model,
       lod:r.lod,job:this.crowd!.label(r),station:r.station?.id??null,visible:!!this.active.get(r.id)?.visible,
       portrait:this.active.get(r.id)?.actor.root.name||null,gesture:r.gesture,greeted:r.greeted,partner:r.partner,purpose:r.purpose,
+      reaction:r.reaction?{...r.reaction}:null,
       travelling:!!r.loop,travellingWith:r.travellingWith??null}))??[];
-    return {cargo:this.portage.counts(),portraits:[...this.portraits.models.keys()],tier:this.portraits.tier,portraitFailures:this.portraits.failures,status:this.status,models:this.library.models.size,failed:this.library.failures,total:this.crowd?.people.length??0,
+    return {contact:this.crowd?.contact.diagnostics()??null,cargo:this.portage.counts(),portraits:[...this.portraits.models.keys()],tier:this.portraits.tier,portraitFailures:this.portraits.failures,status:this.status,models:this.library.models.size,failed:this.library.failures,total:this.crowd?.people.length??0,
       residents:this.crowd?.caravans?.first??this.crowd?.people.length??0,
       travellers:this.crowd?.caravans?.travelling??0,passing:agents.filter(a=>a.travelling).length,
       radius:this.crowd?.range,limit:this.crowd?.limit,active:agents.length,

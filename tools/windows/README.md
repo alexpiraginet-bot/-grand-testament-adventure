@@ -6,6 +6,15 @@ Depois da instalação, o jogo dispensa Node e servidor HTTP. A tecla F11
 alterna a tela cheia. Os dados do jogador ficam no perfil exclusivo
 `%LOCALAPPDATA%\GrandTestamentAdventure\Cafarnaum`.
 
+## Separar o progresso das prévias
+
+Use uma pasta nova e acrescente `-PlaytestId R18` ao comando de compilação
+para guardar o progresso em `Cafarnaum.Teste-R18` no mesmo diretório de
+dados locais. O ensaio automatizado usa o sufixo adicional `.Probe`.
+O identificador fica no executável, mesmo se a pasta do jogo mudar.
+Uma prévia começa com um perfil vazio. A compilação sem esse parâmetro
+conserva o perfil anterior.
+
 ## Preparar uma instalação
 
 Use Windows 10/11 x64 com .NET Framework 4.8, WebView2 Runtime Evergreen

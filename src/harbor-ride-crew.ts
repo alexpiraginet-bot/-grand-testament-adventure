@@ -3,9 +3,11 @@ import {BOATS,boatPose} from './harbor-fleet.ts';
 import {ThreadMesh,along,type Point3} from './harbor-mesh.ts';
 import type {WaveSample} from './lake-surface.ts';
 import {PortraitActor} from './portrait-actor.ts';
+import {poseBody} from './portrait-pose.ts';
 import type {PortraitLibrary} from './portrait-geometry.ts';
 import type {ResidentPose} from './resident-actor.ts';
 import type {Vec2} from './missions.ts';
+import type {Target} from './interactions.ts';
 
 /** The six vessels under way and one at anchor. The launch channel,
  * the player hull and the narrative boat all stay clear. */
@@ -15,10 +17,54 @@ export const WATCH=[
 ] as const;
 const angle=(v:number)=>Math.atan2(Math.sin(v),Math.cos(v));
 const smooth=THREE.MathUtils.smoothstep;
+const STERN=-1.79,BOARDS=.174,CALL_RANGE=7.5;
+const ANSWER=1.96,SETTLE=2.65;
+const replies=[
+  'Paz pra você! Boa travessia.',
+  'Olá! Cuidado com a linha de pesca.',
+  'Bom te ver por aqui! Vá com calma.',
+  'Que o vento sopre a seu favor!',
+];
 
 type Existing={portraits:Pick<PortraitLibrary,'models'>};
 type Gesture=ResidentPose['gesture'];
 type Sailor=ReturnType<typeof dress>;
+type Response={start:number;work:number;raised:boolean;last:THREE.Quaternion[]};
+
+// Keep the hand on the same skeleton as the spontaneous wave. Tilt the
+// gaze down towards the swimmer and soften the elbow as the hand returns.
+// A close-up mesh swap can reset the library's pose weights mid-gesture.
+// Filter only these upper body joints, then hand them back before settling.
+const upper=[1,2,3,4,5,6,11,12,13,14,15,16,23,24,25,26,27,28];
+function answer(model:PortraitActor,reply:Response,age:number,dt:number,time:number,look:number,bearing:number){
+  const b=model.bones;
+  if(age<ANSWER){
+    // Release the fishing line before raising the hand. If an approaching
+    // swimmer caught the first wave, continue it without lowering the arm.
+    const delay=reply.work>.08?.16:0;
+    const lift=reply.raised?1:smooth(age,delay,delay+.52);
+    poseBody(b,model.model.spec.rig,{time,look:-look,stride:0,move:0,serve:0,carry:0,
+      work:reply.work*(1-smooth(age,0,.29)),talk:reply.raised?1:smooth(age,0,.2),
+      greeting:lift*(1-smooth(age,1.22,1.88))});
+  }
+  const wave=smooth(age,.16,.53)*(1-smooth(age,1.25,1.66));
+  const nod=smooth(age,.04,.36)*(1-smooth(age,.42,.74));
+  const focus=smooth(age,0,.43)*(1-smooth(age,1.68,2.18));
+  const turn=look*focus*smooth(Math.abs(bearing),1.12,2.46);
+  b[1].rotation.y-=.13*turn;
+  b[2].rotation.y-=.16*turn;
+  b[3].rotation.y-=.12*turn;
+  b[4].rotation.y-=.09*turn;
+  b[4].rotation.x+=.104*focus;
+  b[5].rotation.x+=.117*focus+.112*nod;
+  b[25].rotation.z+=.102*Math.sin((age-.32)*7.75)*wave;
+  b[26].rotation.y+=.18*Math.sin((age-.39)*7.75)*wave;
+  const a=dt>0?1-Math.exp(-17*dt)*(1-smooth(age,ANSWER,SETTLE)):0;
+  for(let i=0;i<upper.length;i++){
+    const q=b[upper[i]].quaternion;
+    q.copy(reply.last[i].slerp(q,a));
+  }
+}
 
 /** The material instances own only a distance fade. The village retains
  * the geometry, textures and their lifetimes. Alpha hash preserves opaque
@@ -83,6 +129,7 @@ function dress(model:PortraitActor){
     model.dispose();frame.removeFromParent();
   }
   return {model,frame,line,opacity,dispose,began:0,elapsed:.14,look:0,work:0,greet:0,
+    reply:null as Response|null,ready:0,
     gesture:'idle' as Gesture,near:false,fade:0,range:0};
 }
 
@@ -90,10 +137,45 @@ export function fishingCrew(group:THREE.Group,mobile:boolean,sample:WaveSample){
   let library:Existing['portraits']|null=null;
   const active=new Map<number,Sailor>();
   const horizon=mobile?78:143;
-  let last=0;
+  let last=0,quietUntil=0,spoken=0;
+  const feet=new THREE.Vector3(),rotation=new THREE.Euler();
+  // This is the same YXZ transformation as the deck. The fisherman stands
+  // well aft of the hull centre, which matters when approaching the stern.
+  function atStern(pose:ReturnType<typeof boatPose>,scale:number){
+    feet.set(STERN,BOARDS,0).multiplyScalar(scale)
+      .applyEuler(rotation.set(pose.roll,pose.yaw,pose.pitch,'YXZ'));
+    feet.x+=pose.x;feet.y+=pose.y;feet.z+=pose.z;
+    return feet;
+  }
+  function target(p:Vec2,time:number):Target|null{
+    if(!library||!group.visible||!Number.isFinite(p.x+p.z+time)||time<quietUntil)return null;
+    let nearest=CALL_RANGE,pick:Target|null=null;
+    for(const [id,a] of active){
+      if(a.frame.parent!==group||!a.frame.visible||a.fade<.6||!a.model.root.visible||a.model.lod<0||time<a.ready)continue;
+      if(library.models.get(a.model.model.spec.id)!==a.model.model)continue;
+      const boat=BOATS[id];
+      if(Math.hypot(p.x-boat.x,p.z-boat.z)>CALL_RANGE+2+(boat.drift??0))continue;
+      const {x,y,z}=atStern(boatPose(boat,time,id,sample),boat.scale);
+      const d=Math.hypot(p.x-x,p.z-z);
+      if(d>nearest)continue;
+      nearest=d;
+      pick={id:'crew:'+id,kind:'talk',label:'Cumprimentar',anchor:{x,z},height:y,available:true};
+    }
+    return pick;
+  }
+  function greet(id:number,p:Vec2,time:number){
+    // Revalidate the painted label. A drifting boat or a late asset must
+    // never redirect a button press to a different person.
+    const a=active.get(id);
+    if(!a||target(p,time)?.id!=='crew:'+id)return null;
+    a.reply={start:time,work:a.work,raised:a.greet>0,last:upper.map(i=>a.model.bones[i].quaternion.clone())};
+    a.near=true;a.greet=0;a.ready=time+7;
+    quietUntil=time+SETTLE;
+    return {speaker:'Pescador',line:replies[spoken++%replies.length]};
+  }
   function dispose(){
     for(const actor of active.values())actor.dispose();
-    active.clear();library=null;
+    active.clear();library=null;last=quietUntil=spoken=0;
   }
   function attach(residents:Existing,signal:AbortSignal){
     if(signal.aborted||library)return;
@@ -139,32 +221,44 @@ export function fishingCrew(group:THREE.Group,mobile:boolean,sample:WaveSample){
       const step=actor.elapsed;
       actor.elapsed=0;
       const phase=id*1.986;
+      const age=actor.reply?time-actor.reply.start:Infinity;
+      if(age>=SETTLE||age<0||d>16)actor.reply=null;
+      const replying=!!actor.reply&&age<ANSWER;
       actor.greet=Math.max(0,actor.greet-step);
       if(!actor.near&&d<13.4){actor.near=true;actor.greet=1.38;}
       if(d>19)actor.near=false;
       const working=Math.sin((time+phase*2)*(.47+.022*(id%5)))>-.16;
-      actor.gesture=actor.greet>0?'greet':working?'work':'idle';
-      const toPlayer=angle(Math.atan2(p.x-pose.x,pose.z-p.z)+pose.yaw-Math.PI/2);
-      const focus=actor.near?THREE.MathUtils.clamp(toPlayer,-1,1):.17*Math.sin(phase+time*.78);
+      actor.gesture=replying||actor.greet>0?'greet':working?'work':'idle';
+      let bearing=.17*Math.sin(phase+time*.78);
+      if(actor.near){
+        const at=atStern(pose,b.scale);
+        bearing=angle(Math.atan2(p.x-at.x,at.z-p.z)+pose.yaw-Math.PI/2);
+        // Keep looking over the same shoulder when a swimmer crosses the
+        // stern. A small turn of the hull can span both sides of ±pi.
+        if(Math.abs(bearing)>2.68)bearing=(actor.look<-.23?-1:1)*Math.abs(bearing);
+      }
+      const focus=THREE.MathUtils.clamp(bearing,-1,1);
       actor.look=THREE.MathUtils.damp(actor.look,focus,4.8,step);
       const heading=Math.PI/2+.24*actor.look;
       model.update({
         // The same 176 mm duckboards are present at both hull LODs. The
         // skinned sandal minima differ from zero by at most five millimetres.
-        x:-1.79,y:.174,z:0,height:height/b.scale,build:.945+(id%4)*.035,heading,
+        x:STERN,y:BOARDS,z:0,height:height/b.scale,build:.945+(id%4)*.035,heading,
         speed:0,stride:0,time,phase,look:actor.look,gesture:actor.gesture,
         attention:actor.greet>0?3.4:0,lod:d<(mobile?7.3:10)?0:1,
       },step,d);
+      if(actor.reply)answer(model,actor.reply,age,step,time+phase,actor.look,bearing);
       actor.work=THREE.MathUtils.damp(actor.work,actor.gesture==='work'?1:0,7,step);
-      actor.line(actor.work*(1-smooth(d,14,mobile?19:22)));
+      const holding=replying?1-smooth(age,0,.15):1;
+      actor.line(holding*actor.work*(1-smooth(d,14,mobile?19:22)));
     }
   }
   function snapshot(){
-    return {planned:WATCH.length,
+    return {planned:WATCH.length,spoken,
       onDeck:[...active].filter(([,a])=>a.frame.visible).map(([id,a])=>({
-        id,pose:a.gesture,model:a.model.model.spec.id,fade:a.fade,distance:a.range,lod:a.model.lod,
+        id,pose:a.gesture,reply:!!a.reply&&last-a.reply.start<ANSWER,model:a.model.model.spec.id,fade:a.fade,distance:a.range,lod:a.model.lod,
       })),
     };
   }
-  return {attach,update,snapshot};
+  return {attach,update,snapshot,target,greet};
 }

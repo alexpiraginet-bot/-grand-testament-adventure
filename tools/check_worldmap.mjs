@@ -44,7 +44,7 @@ try{for(const viewport of viewports){
   await page.click('#worldmap-guide');
   assert.ok(await page.locator('#worldmap-intro').isVisible());
   assert.match(await page.locator('#worldmap-intro').innerText(),/3\.072 × 3\.072 m/);
-  for(const expected of ['Sua posição','Caminhos das missões','sem travessia a nado','Limite atual de movimentação'])assert.ok((await page.locator('.worldmap-legend').innerText()).includes(expected));
+  for(const expected of ['Sua posição','Caminhos das missões','nado em trechos fundos','Limite atual de movimentação'])assert.ok((await page.locator('.worldmap-legend').innerText()).includes(expected));
   assert.match(await page.locator('.worldmap-note').innerText(),/horizonte distante é cenário/);
   await page.click('#worldmap-journey');
   assert.ok(await page.locator('.worldmap-missions').isVisible());

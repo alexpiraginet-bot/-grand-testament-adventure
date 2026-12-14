@@ -11,7 +11,17 @@ import {MarketCamera} from './market-camera.ts';
 import {DomesticPose} from './domestic-pose.ts';
 import {DomesticCamera} from './domestic-camera.ts';
 import {CrowdScene} from './crowd-scene.ts';
-import {Household} from './household.ts';
+import {Household,LIMIT} from './household.ts';
+import {SafeFooting} from './safe-footing.ts';
+import {exploration} from './traversal-scene.ts';
+import {createTraversalPose} from './traversal-pose.ts';
+import {createWetCloth} from './wet-cloth.ts';
+import type {FishingGesture} from './handwork-pose.ts';
+import {createShoreSkipping} from './shore-skipping.ts';
+import {createSwimWake} from './swim-wake.ts';
+import {lakeSampler} from './lake-surface.ts';
+import {SKIFF} from './harbor-fleet.ts';
+import {FISHING_SPOT} from './harbor-pier.ts';
 import {furnishings} from './village-furnishings.ts';
 import {lighting} from './village-light.ts';
 import {villageHud} from './village-hud.ts';
@@ -114,7 +124,7 @@ const ep = episode as unknown as EpisodeData & { personagens: { id: string; ref:
 const params = new URLSearchParams(location.search);
 const DEBUG = params.has("debug");
 // tests on a software renderer (1-2 fps) let game time follow real time: ?debug&dtmax=0.5
-const DT_MAX = DEBUG && params.has("dtmax") ? Number(params.get("dtmax")) : 0.05;
+const DT_MAX = DEBUG && params.has("dtmax") ? Number(params.get("dtmax")) : 1/12;
 const $ = (id: string) => document.getElementById(id)!;
 const touchDevice=matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 const startupProfile=loadingProfile(touchDevice,navigator.userAgent,navigator.maxTouchPoints,params);
@@ -243,6 +253,9 @@ async function main() {
   ]);
   startup.check();
   const actor=requireHero(assets.heroi);
+  const traversalPose=createTraversalPose(actor.root);
+  const wetCloth=createWetCloth(actor.root);
+  startup.signal.addEventListener('abort',wetCloth.dispose,{once:true});
   if(loading.diagnostics().failed>0)throw new Error('Alguns modelos não chegaram. Confira a conexão e tente novamente.');
   loading.stage('Montando sua jornada');
 
@@ -281,6 +294,11 @@ async function main() {
   if(fm){fm.position.y = -.3;scene.add(fm);}
   const lake = await startup.track(Promise.resolve(water(highlands?36864:meta.far.size,terrain,{mobile:startupProfile.mobile || quality==='low',
     reflection:!startupProfile.mobile && quality!=='low'})),value=>{value.mesh.geometry.dispose();value.mesh.material.dispose();}); scene.add(lake.mesh);
+  const REDUCED_MOTION = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const softWater=startupProfile.mobile||quality==='low';
+  const lakeY=lakeSampler(terrain,softWater);
+  const wake=createSwimWake(scene,terrain,softWater,REDUCED_MOTION,actor.root);
+  startup.signal.addEventListener('abort',wake.dispose,{once:true});
   const cap = meta.places.find((p) => p.id === "Capernaum") ?? { x: 0, z: 0 };
   const town = houses(terrain,cap.x,cap.z,keep,assets,houseMaps,startupProfile.mobile||quality==="low",roads);
   const network=highlands?[...roads,...accessTrails()]:roads;
@@ -293,7 +311,9 @@ async function main() {
   const harbor=setupHarbor(scene,terrain,houseMaps,startupProfile.mobile||quality==='low',fm);
   const ride=harbor.ride;
   const deck=(x:number,z:number)=>ride.deckHeight(x,z)??harbor.deckHeight(x,z);
-  actor.setGround((x,z)=>Math.max(-.6,ride.floor(x,z)??deck(x,z)??town.physics.heightAt(x,z)));
+  const footSurface=(x:number,z:number)=>ride.floor(x,z)??deck(x,z)??town.physics.heightAt(x,z);
+  let support=footSurface;
+  actor.setGround((x,z)=>support(x,z));
   const household=new Household(town.physics);
   const contents=furnishings(town.homes,household,houseMaps,startupProfile.mobile);
   scene.add(contents.group);
@@ -314,6 +334,8 @@ async function main() {
   const work=handwork(town,actor.root,household,commerce,houseMaps,startupProfile.mobile||quality==='low',[...keep,...life?.keepClear??[]]);
   const tasks=new VillageTasks(household,()=>work.carrying);
   scene.add(work.group);town.boxes.push(...work.boxes);
+  town.physics.addMarketCovers(town.market);
+  for(const box of work.boxes)town.physics.addBody(box);
   const vegetation=props(terrain,[...keep,...life?.keepClear??[]],q,assets,[...localArea(town.boxes),...localArea(town.thresholds),...harbor.obstacles],lanes); scene.add(vegetation);
   const grove=highlands?galileeGrove(scene,terrain,lanes,[...town.boxes,...town.thresholds],startupProfile.mobile||quality==='low'):null;
   if(grove)startup.signal.addEventListener('abort',grove.dispose,{once:true});
@@ -567,7 +589,7 @@ async function main() {
   let portMark:Vec2|null=null;
   const atlas=galileeAtlas(terrain,network,lanes);
   let walkingTo:Vec2|null=null;
-  const walkBlock=()=>walkingRestriction({
+  const walkBlock=()=>motion.inMotion||motion.depth>.5||!ride.active&&motion.y-footSurface(player.pos.x,player.pos.z)>.17?'Volte a pisar em terra firme para seguir':walkingRestriction({
     visiting,aboard:ride.active,carrying:work.carrying,delivery:!!commerce.destination,
     talking:!!activeTalk,leading:animals.walkSpeed!==null,
   });
@@ -581,6 +603,7 @@ async function main() {
       return {locals:crowd.people.length-travellers,travellers,active:crowd.near.length,limit:crowd.limit};
     },
     ports:()=>[{...BOAT_SPOT,label:'Porto de Cafarnaum'},...ride.ports()],
+    vessels:()=>visiting?ride.markers():[],aboard:()=>ride.active,
     walkBlock,
     walk:points=>{
       walkingTo=compass.waypointAt();
@@ -627,19 +650,24 @@ async function main() {
   const persist = (show: boolean) => {
     if (state.phase === "intro") return;
     household.persist();work.persist();
+    // A saved point must be reachable by an ordinary walker. A fall, a table,
+    // open water or a half-completed climb never displaces a safe stop.
+    const hold=!ride.active&&(motion.inMotion||motion.depth>.5||
+      !motion.wet&&motion.y>footSurface(player.pos.x,player.pos.z)+.19);
+    if(hold&&show)household.say('Seu ponto de retorno fica na última posição segura em terra ou no cais.');
     if(visiting){
-      const dock=ride.voyage;
-      const saved=visit.save({pos:player.pos,heading:player.heading,yaw:cam.yaw,pitch:cam.pitch,
-        port:dock.ashore?dock.portId:null,mark:compass.waypointAt()},ride.active);
-      if(!ride.active)visitLocal=visitLocal&&saved;
-      if(show&&saved&&visitLocal)hud.flashSaved();
+      const dock=ride.voyage,back=hold?footing.latest:null;
+      const saved=visit.save({pos:back?.pos??player.pos,heading:back?.heading??player.heading,yaw:cam.yaw,pitch:cam.pitch,
+        port:back?back.port:dock.ashore?dock.portId:null,mark:compass.waypointAt()},ride.active||hold&&!back);
+      if(!ride.active&&(!hold||back))visitLocal=visitLocal&&saved;
+      if(show&&saved&&visitLocal&&!hold)hud.flashSaved();
       if(show&&ride.active)household.say('No lago, o ponto de retorno fica no último cais.');
-      sinceSave=0;savedAt={...player.pos};playedSince=0;return;
+      sinceSave=0;if(!ride.active&&(!hold||back))savedAt={...back?.pos??player.pos};playedSince=0;return;
     }
     const now = Date.now();
     save = { ...save, updatedAt: now, playSeconds: save.playSeconds + playedSince,
-      current: state.phase === "done" ? null : { episode: ep.id, mission: state.mission, pos: { ...player.pos }, heading: player.heading } };
-    playedSince = 0; sinceSave = 0; savedAt = { ...player.pos };
+      current: state.phase === "done" ? null : { episode: ep.id, mission: state.mission, pos: { ...(hold?footing.latest?.pos??savedAt:player.pos) }, heading: player.heading } };
+    playedSince = 0; sinceSave = 0; if(!hold)savedAt = { ...player.pos };
     if (store.write(save) && show) hud.flashSaved();
     if (show || now - cloudPushedAt > 60_000) pushCloud(false);     // a ticked mission at once; walking, once a minute
   };
@@ -724,6 +752,7 @@ async function main() {
     player.heading = Math.atan2(P.beach[0] - P.start[0], -(P.beach[1] - P.start[1]));
     cam.yaw = player.heading;
     startFree(roam);
+    newFooting();
     syncAudio();void startOptionalActors();
   };
   const beginPlay = (resume: boolean) => {
@@ -742,6 +771,7 @@ async function main() {
       save = restartEpisode(save, ep.id, Date.now());
       handle(startEpisode(state));
     }
+    newFooting();
     syncAudio();persist(false);void startOptionalActors();
   };
   const showStartCard = () => {
@@ -770,7 +800,7 @@ async function main() {
   let benchLoadMs = NaN, benchHold = -1;             // after the timed route, hold(i) re-shows a shot for its picture
   if (bench) $("start").hidden = true;
   const fx = createPostFx(renderer, scene, camera, fxLevel, parseAo(params.get("ao")));
-  const neural=desktop&&backend==='WebGPU'&&fx?localDisplay(canvas,desktop,()=>fx.motion(),
+  const neural=desktop&&desktop.endpoint!=='native'&&backend==='WebGPU'&&fx?localDisplay(canvas,desktop,()=>fx.motion(),
     ()=>gpuReader(renderer,fx.motionTexture,desktop.width,desktop.height)):null;
   if(neural)startup.signal.addEventListener('abort',neural.dispose,{once:true});
   if(desktop)canvas.style.objectFit='contain';
@@ -809,7 +839,7 @@ async function main() {
   });
   const go = $("go") as HTMLButtonElement, novo = $("novo") as HTMLButtonElement;
   go.addEventListener("click", () => beginPlay(resumable));
-  const beginVisit=(resume:boolean)=>{
+  const beginVisit=(resume:boolean,lakeStart=false)=>{
     if(state.phase!=='intro'||go.disabled)return;
     // Preserve this visitor's village profile on a first visit. Never
     // replace a saved campaign with a free-exploration position.
@@ -825,7 +855,12 @@ async function main() {
     const origin=blocked(back.x,back.z)||!town.physics.clearLine(first.approach,back)?first.approach:back;
     const last=resume?visit.current:null;
     const restored=last&&visit.resolve(p=>!blocked(p.x,p.z,false),(a,b)=>town.physics.clearLine(a,b));
-    if(restored){
+    if(lakeStart){
+      player.pos.x=FISHING_SPOT.x;player.pos.z=FISHING_SPOT.z-4.15;
+      player.heading=cam.yaw=Math.PI;cam.pitch=.16;
+      household.say(input.touch?'Corra até a ponta do cais e toque em Pular.':
+        'Corra até a ponta do cais e aperte '+($('how-key').textContent||'Espaço')+' para pular.',5);
+    }else if(restored){
       if(restored.port)ride.restorePort(restored.port);
       Object.assign(player.pos,restored.pos);
       player.heading=restored.heading;cam.yaw=restored.yaw;cam.pitch=restored.pitch;
@@ -833,6 +868,7 @@ async function main() {
       Object.assign(player.pos,origin);player.heading=cam.yaw=facing;cam.pitch=.15;
       if(last)household.say('O caminho mudou. Você voltou à praça de Cafarnaum.');
     }
+    newFooting();
     if(restored)compass.pin(restored.mark);
     else if(journey.view()?.active)compass.pin(journey.view()!.pin);
     hudEl.classList.add("visiting");
@@ -841,6 +877,7 @@ async function main() {
   };
   $("visit").addEventListener("click",()=>beginVisit(true));
   $("visit-market").addEventListener("click",()=>beginVisit(false));
+  $("visit-lake").addEventListener("click",()=>beginVisit(false,true));
   // starting over erases a run in progress: the button asks once more, in place
   let armed: ReturnType<typeof setTimeout> | undefined;
   novo.addEventListener("click", () => {
@@ -864,15 +901,18 @@ async function main() {
   ($("roam") as HTMLButtonElement).addEventListener("click", beginRoam);
 
   // ---- movement
-  const outsideWalkable = (x:number,z:number,withNpc=true) => {
-    if(!terrain.inside(x,z,movementMargin)||treeBlocked(x,z,.26)||harbor.blocked(x,z)||ride.blocked(x,z)||work.blocked(x,z)||
-      (deck(x,z)===null&&terrain.heightAt(x,z)<-.55))return true;
+  const bodyBlocked = (x:number,z:number,withNpc=true) => {
+    if(!terrain.inside(x,z,movementMargin)||treeBlocked(x,z,.26))return true;
     const nav=withNpc?actualNpc():null;
-    if(withNpc&&(companions.occupied(x,z)||residents.crowd?.blocks(x,z,player.pos)))return true;
+    if(withNpc&&companions.occupied(x,z))return true;
     const beach=landed();
     if(beach&&insideObstacle(x,z,beach.box,.3)||nets?.stowed&&insideObstacle(x,z,nets.stowed.box,.3))return true;
     return Boolean(nav&&Math.hypot(x-nav.pos.x,z-nav.pos.z)<NPC_MOTION.radius+.3);
   };
+  // A guided walk never plans a swim, and followers stay on dry land.
+  const outsideWalkable=(x:number,z:number,withNpc=true)=>bodyBlocked(x,z,withNpc)||
+    harbor.blocked(x,z)||ride.blocked(x,z)||work.blocked(x,z)||(deck(x,z)===null&&terrain.heightAt(x,z)<-.55)||
+    !!(withNpc&&residents.crowd?.blocks(x,z,player.pos));
   const blocked=(x:number,z:number,withNpc=true)=>outsideWalkable(x,z,withNpc)||town.physics.blocked(x,z);
   if(highlands)ride.useLake(terrain,(x,z)=>blocked(x,z,false),{maps:houseMaps,lanes,residents,signal:startup.signal});
 
@@ -897,6 +937,37 @@ async function main() {
     world:{...npcGround,heightAt:(x,z)=>town.physics.ground(x,z)},mobile:startupProfile.mobile,
     simao:()=>simNav,visiting:()=>visiting,occupied:(x,z,r)=>!!residents.crowd?.occupied(x,z,r),
   });
+  const storyHull={...boatPos,yaw:theBoat.group.rotation.y,scale:1};
+  const mayBoard=()=>visiting&&!work.carrying&&animals.walkSpeed===null;
+  const explorer=exploration({mayBoard,physics:town.physics,stones:town.stoneWalls,harbor,deck,wave:lakeY,crowd:()=>residents.crowd,
+    boat:()=>landed()?undefined:storyHull,other:bodyBlocked,say:(line,seconds)=>household.say(line,seconds)});
+  const {motion,path:swimPath}=explorer;
+  explorer.carry(player.pos,footSurface(player.pos.x,player.pos.z));
+  support=(x,z)=>motion.inMotion?motion.y:ride.active?footSurface(x,z):
+    explorer.world.support(x,z,motion.y,true);
+  const footing=new SafeFooting();
+  const firm=(p:Vec2)=>!blocked(p.x,p.z)&&
+    (deck(p.x,p.z)??town.physics.heightAt(p.x,p.z))>=-.08&&!residents.crowd?.occupied(p.x,p.z,.34);
+  const markStop=()=>footing.remember(player,ride.voyage.ashore?ride.voyage.portId:null,firm);
+  function newFooting(){
+    explorer.carry(player.pos,footSurface(player.pos.x,player.pos.z));
+    footing.reset();markStop();savedAt={...player.pos};
+  }
+  function recover(){
+    if(state.phase==='intro')return;
+    const stop=footing.retreat(player.pos,firm,(a,b)=>town.physics.clearLine(a,b));
+    if(!stop){
+      household.say('O ponto de volta está ocupado. Espere a passagem liberar e tente de novo.');
+      return;
+    }
+    cruise.cancel();activeTalk=null;actionFocus=null;contextAction.clear();
+    if(ride.active||ride.anchored||ride.voyage.ashore)ride.secure(stop.port);
+    Object.assign(player.pos,stop.pos);
+    player.speed=0;cam.yaw=player.heading=stop.heading;cam.pitch=.19;
+    explorer.carry(player.pos,footSurface(player.pos.x,player.pos.z));
+    persist(false);
+    household.say('Você voltou a um ponto seguro. A jornada continua.',2.8);
+  }
   const startNpc=async()=>{
     if(npcStarted||startup.signal.aborted)return;npcStarted=true;npcStatus='loading';
     let loaded:NpcActor|null=null;
@@ -951,7 +1022,6 @@ async function main() {
     const p=actual??((id==='tiago'||id==='joao')&&landed()?landing!.center:cinePlace.get(id));
     return p?[p]:[];
    })];
-  const REDUCED_MOTION = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const tracks=!startupProfile.mobile&&quality!=='low'?footprints({
     root:actor.root,ground:town.physics,field:ground.userData.soilField,deck:(x,z)=>deck(x,z),
     sun,sunDir,ultra:quality==='ultra',reduced:REDUCED_MOTION
@@ -991,7 +1061,7 @@ async function main() {
     }
     return compass.locate(k,player.pos);
   };
-  const journal=setupJournal({prefs,tasks,home:household,touch:input.touch,quality,fx:fxLevel,backend,desktop:!!desktop,neural,
+  const journal=setupJournal({prefs,tasks,home:household,recover,touch:input.touch,quality,fx:fxLevel,backend,desktop:!!desktop,neural,
     fullScreen:nativeHost?()=>nativeHost.postMessage('ui:fullscreen'):null,
     regional:!!highlands,regionalDefault,expedition,aboard:()=>ride.active,visitSaved:()=>visitLocal&&journey.local&&household.local,
     travel:mode=>{
@@ -1008,7 +1078,7 @@ async function main() {
       }
       persist(false);return true;
     },
-    variableResolution:!!nativeHost&&desktop?.endpoint==='shared'&&location.hash==='#nr=auto.shared',
+    variableResolution:!!nativeHost&&!!desktop&&(desktop.endpoint==='native'||location.hash==='#nr=auto.shared'),
     village:()=>({total:residents.crowd?.people.length??0,travellers:residents.crowd?.caravans?.travelling??0,near:residents.crowd?.near.length??0,
       limit:residents.crowd?.limit??0,range:residents.crowd?.range??0,houses:town.homes.length,
       pieces:work.pieces,tables:work.tables.length}),
@@ -1034,7 +1104,16 @@ async function main() {
   const gamepad=setupGamepad({input,map,photo,cam,wheel,neural,signal:startup.signal,playing:()=>!hudEl.hidden,
     paused:()=>panelPauses.size>0||overlayIsOpen()});
   const feedback=(id:string,service?:string,coins=0)=>{tasks.action(id,service,coins);sfx.action(id,service,coins);gamepad.feedback();};
-  let t = 0;
+  let t = 0,waterAngle=0,vesselZoom=0;
+  let crewReply:{line:string;speaker:string;until:number}|null=null;
+  const skipping=createShoreSkipping(scene,actor.root,terrain,{
+    clear:(x,z)=>!bodyBlocked(x,z)&&!town.physics.blocked(x,z,.32)&&deck(x,z)===null&&!ride.quayBlocked(x,z)&&
+      !residents.crowd?.occupied(x,z,.68)&&!explorer.shore.blocked(x,z,player.pos)&&
+      !faunaAgents.some(a=>a.kind!=='fish'&&Math.hypot(a.x-x,a.z-z)<a.radius+.67),
+    skip:(x,z,strength,heading)=>{if(wake.skip(x,z,strength,heading))sfx.skip(strength);},
+    wave:(x,z)=>lakeY(x,z,t),say:note=>household.say(note),
+  });
+  startup.signal.addEventListener('abort',skipping.dispose,{once:true});
   let frozen = false;                                    // ?debug only (__gta.freeze): the story's clock held; camera and controls run
 
   // the bench flies its shots without the start card, so it is never held here
@@ -1071,7 +1150,7 @@ async function main() {
       lastPresent=neural.presented;
     }else if(!skipDisplay)fpsFrames++;
     fpsT += real;                           // the FPS counter uses real time
-    if (fpsT >= 1) { fpsLog.push(fpsFrames / fpsT); if (fpsLog.length > 120) fpsLog.shift(); fpsEl.textContent = `${showingNR?'DLSS 5 · NR':backend}\n${(fpsFrames / fpsT).toFixed(0)} fps`; fpsFrames = 0; fpsT = 0; }
+    if (fpsT >= 1) { fpsLog.push(fpsFrames / fpsT); if (fpsLog.length > 120) fpsLog.shift(); fpsEl.textContent = `${showingNR?'NR · teste':backend}\n${(fpsFrames / fpsT).toFixed(0)} fps`; fpsFrames = 0; fpsT = 0; }
 
     input.poll(gamepad.axes(dt));
     const look = input.takeLook();
@@ -1099,10 +1178,15 @@ async function main() {
       previousStop=trip.pin;
     }
     if(highlands&&portMark!==compass.waypointAt()){
-      portMark=compass.waypointAt();ride.setDestination(portMark);
+      portMark=compass.waypointAt();ride.setDestination(map.isVesselPin(portMark)?null:portMark);
     }
+    const live=playing&&!frozen&&!shot&&(!ended||roaming);
+    const activeDt=live?dt:0;
+    const freeHands=live&&!activeTalk&&state.phase!=='line'&&roam.phase!=='line'&&teaching.phase!=='line'&&teachingAnnounceLeft<=0;
+    const jump=input.takeJump()&&freeHands&&!motion.climbing;
+    explorer.prepare(player,t,cam.yaw,activeDt,freeHands&&!ride.active);
     if(cruise.active){
-      const manual=Math.hypot(input.move.x,input.move.y)>.08;
+      const manual=jump||Math.hypot(input.move.x,input.move.y)>.08;
       const block=walkBlock();
       if(compass.waypointAt()!==walkingTo||block||manual){
         cruise.cancel();
@@ -1113,11 +1197,17 @@ async function main() {
     // walk relative to the camera
     let mv = 0;
     const previousX = player.pos.x, previousZ = player.pos.z;
+    const overSide=ride.active&&Math.abs(input.move.x)>.38?Math.sign(input.move.x):0;
+    const diving=jump&&!motion.airborne&&overSide!==0&&explorer.dive(player,overSide);
     if(ride.active){
-      if(playing&&!frozen&&!shot){
+      if(live){
         ride.tick(player,cam,input,prefs.autoCamera,dt,t);
+        if(ride.active&&!ride.crossing)explorer.aboard(player,dt,jump&&ride.canHop&&!motion.airborne);
+        else explorer.carry(player.pos,footSurface(player.pos.x,player.pos.z));
         if(!ride.active&&visiting)persist(false);
       }
+    }else if(shot){
+      explorer.carry(player.pos,footSurface(player.pos.x,player.pos.z));
     }else if (playing && (!ended || roaming)) {
       const fx = Math.sin(cam.yaw), fz = -Math.cos(cam.yaw);
       const dx = fx * input.move.y + Math.cos(cam.yaw) * input.move.x, dz = fz * input.move.y + Math.sin(cam.yaw) * input.move.x;
@@ -1142,20 +1232,23 @@ async function main() {
           }else household.say('Fim do percurso.');
           persist(false);
         }
-      }else if (l > 0.08) {
-        const target = Math.atan2(dx, -dz);
-        let d = target - player.heading; d = Math.atan2(Math.sin(d), Math.cos(d));
-        player.heading += d * Math.min(1, dt * 10);
-        const sp = (input.run ? 5.2 : animals.walkSpeed??2.5) * Math.min(1, l);
-        const wade = (deck(player.pos.x,player.pos.z)??terrain.heightAt(player.pos.x, player.pos.z)) < 0 ? 0.55 : 1;
-        const next=town.physics.move(player.pos,dx/l*sp*wade*dt,dz/l*sp*wade*dt,outsideWalkable);
-        player.pos.x=next.x;player.pos.z=next.z;
-        mv = sp * wade;
+        explorer.carry(player.pos,footSurface(player.pos.x,player.pos.z));
+      }else if(!frozen||l>.08){
+        explorer.manual(player,dt,{x:dx,z:dz,run:input.run,jump:jump&&!diving,walkSpeed:animals.walkSpeed,loaded:work.carrying});
         // the camera drifts back behind him while he walks, as in the reels
         // Recentring while S/the stick points backwards turns the reference frame
         // into a feedback loop: backing away starts orbiting the NPC instead.
         if (prefs.autoCamera && cam.idle > 1.2 && input.move.y > .08) { let e = player.heading - cam.yaw; e = Math.atan2(Math.sin(e), Math.cos(e)); cam.yaw += e * Math.min(1, dt * 1.6); }
       }
+    }
+    input.setJumpMode(!freeHands||motion.climbing?'hidden':ride.active?
+      !ride.canHop?'hidden':overSide&&ride.clearSide(overSide)&&!motion.airborne?'dive':'jump':motion.edgeStone!==null?'vault':motion.button);
+    if(live&&(motion.leap||motion.kick||motion.grabbed))gamepad.feedback();
+    if((motion.inMotion&&household.notice.startsWith('Corra até a ponta'))||
+      (motion.climbing&&/pela beirada|pela lateral/.test(household.notice)))household.say('',0);
+    if(live&&motion.swimming&&swimPath.active&&prefs.autoCamera&&!REDUCED_MOTION&&cam.idle>.65){
+      const a=player.heading-cam.yaw;
+      cam.yaw+=Math.atan2(Math.sin(a),Math.cos(a))*(1-Math.exp(-2.58*dt));
     }
     // Colliding with a wall must stop the walk cycle instead of walking in place.
     mv = dt>0&&(!ride.active||ride.crossing) ? Math.hypot(player.pos.x-previousX,player.pos.z-previousZ)/dt : 0;
@@ -1165,13 +1258,23 @@ async function main() {
       const dx=target.x-player.pos.x,dz=target.z-player.pos.z;
       if(Math.hypot(dx,dz)>.1){const delta=Math.atan2(dx,-dz)-player.heading;player.heading+=Math.atan2(Math.sin(delta),Math.cos(delta))*Math.min(1,dt*7);}
     }
-    const gy = ride.floor(player.pos.x,player.pos.z)??deck(player.pos.x,player.pos.z)??town.physics.heightAt(player.pos.x,player.pos.z);
-    hero.root.position.set(player.pos.x, Math.max(gy, -0.6), player.pos.z);
+    if(skipping.heading!==null&&mv<.16&&!motion.inMotion){
+      const d=skipping.heading-player.heading;
+      player.heading+=Math.atan2(Math.sin(d),Math.cos(d))*(1-Math.exp(-14*activeDt));
+    }
+    const gy=motion.y;
+    if(live&&motion.standing&&!motion.wet&&!ride.active&&
+      Math.abs(gy-footSurface(player.pos.x,player.pos.z))<.15)markStop();
+    hero.root.position.set(player.pos.x,gy,player.pos.z);
     hero.root.rotation.y = -player.heading;
+    skipping.restore();
+    traversalPose.restore();
     domesticPose.restore();
     // Play the actual number of strides while traversing in fast-forward.
     const strideRate=cruise.active?Math.max(1,mv/5.2):1;
-    actor.update(mv/strideRate,dt*strideRate,animals.gesture||state.phase==='line' && state.line?.ref==='Marcos 1:17'||roam.phase==='free'&&teaching.phase==='line'&&teaching.index===0);
+    actor.update(motion.climbing?0:mv/strideRate*(1-motion.swim)*(1-motion.air),dt*strideRate,
+      animals.gesture||state.phase==='line'&&state.line?.ref==='Marcos 1:17'||
+      roam.phase==='free'&&teaching.phase==='line'&&teaching.index===0,work.carrying);
 
     if(simao&&simNav){
       const allowed=audioAllowed()&&!frozen&&!shot;
@@ -1189,8 +1292,17 @@ async function main() {
     if(worldRecord.saveId!==save.id){worldRecord=worldStore.load(save.id,'cafarnaum-r15',Date.now());teaching=restoreTeaching(savedStage(worldRecord,TEACHING_ID));}
     if(life&&roam.phase==='free'&&!paused&&!frozen&&!shot)applyTeaching(beginTeaching(teaching));
     const actionPressed=input.takeAction(),changeFocus=input.takeFocus();
-    const actionAllowed=!paused&&!frozen&&!shot&&playing&&(!ended||roaming)&&state.phase!=='line'&&roam.phase!=='line'&&teaching.phase!=='line'&&teachingAnnounceLeft<=0;
+    const actionAllowed=live&&!motion.airborne&&!motion.climbing&&state.phase!=='line'&&roam.phase!=='line'&&teaching.phase!=='line'&&teachingAnnounceLeft<=0;
+    if(crewReply&&(crewReply.until<=t||ride.active||!motion.wet))crewReply=null;
     const chooseAction=():Receiver=>{
+      const hello=actionAllowed&&motion.wet&&!ride.active&&!swimPath.active&&!crewReply?harbor.crew.target(player.pos,t):null;
+      if(motion.swimming){
+        nearActions=hello?[hello]:[];hasMissionAction=false;activeTalk=null;
+        if(actionAllowed&&swimPath.available)
+          nearActions.push({id:'shore:return',kind:'act',label:swimPath.label,anchor:{...player.pos},height:gy,available:true});
+        if(actionFocus&&!nearActions.some(o=>o.id===actionFocus))actionFocus=null;
+        return receiver({ongoing:null,candidates:nearActions,chosen:actionFocus,mission:null});
+      }
       const nav=actualNpc();
       const targets:Target[]=nav&&simao?.root.visible?[{id:'talk:simao',kind:'talk',label:'Conversar com Simão',
         anchor:{...nav.pos},height:terrain.heightAt(nav.pos.x,nav.pos.z),available:true}]:[];
@@ -1202,8 +1314,15 @@ async function main() {
         targets.push(...ride.targets(player.pos));
       }
       nearActions=actionAllowed?candidates(targets,{pos:player.pos,heading:player.heading,height:gy},{
-        clearLine:(a,b)=>town.physics.clearLine(a,b),deepWater:p=>!ride.active&&(deck(p.x,p.z)??terrain.heightAt(p.x,p.z))<0,
+        clearLine:(a,b)=>town.physics.clearLine(a,b),deepWater:p=>!ride.active&&(deck(p.x,p.z)??terrain.heightAt(p.x,p.z))<-.52,
       }):[];
+      if(hello)nearActions.push(hello);
+      if(actionAllowed&&!ride.active&&motion.wet&&motion.standing&&motion.depth<=.82&&household.bag.water<LIMIT){
+        nearActions.push({id:'shore:fill',kind:'act',label:'Encher cantil',anchor:{...player.pos},height:gy,available:true});
+      }
+      if(actionAllowed&&!ride.active&&!activeTalk&&motion.standing&&mv<.16&&!cruise.active&&!work.carrying&&
+        !harbor.gesture&&!animals.gesture&&animals.walkSpeed===null&&skipping.canStart(player.pos,gy,cam.yaw))
+        nearActions.push({id:'shore:skip',kind:'act',label:'Quicar pedrinha',anchor:{...player.pos},height:gy,available:true});
       if(activeTalk && !paused && !frozen && (!nav || !simao?.root.visible || state.phase==='line'||roam.phase==='line'||teaching.phase==='line'||Math.hypot(nav.pos.x-player.pos.x,nav.pos.z-player.pos.z)>3.2
         ||gy<0||Math.abs(gy-terrain.heightAt(nav.pos.x,nav.pos.z))>.5||npcGround.segmentBlocked!(player.pos,nav.pos,.04)))activeTalk=null;
       if(actionFocus&&!nearActions.some(target=>target.id===actionFocus))actionFocus=null;
@@ -1225,7 +1344,21 @@ async function main() {
     if(selected.to==='target'&&selected.id==='talk:simao')activeTalk=beginConversation(state.followers.includes('simao'));
     else if(selected.to==='target'){
       const [kind,code]=selected.id.split(':');
-      if((kind==='resident'||kind==='gift')&&residents.crowd){
+      if(kind==='crew'){
+        const message=harbor.crew.greet(Number(code),player.pos,t);
+        if(message){crewReply={...message,until:t+3.1};gamepad.feedback();}
+      }else if(kind==='shore'){
+        if(code==='return')swimPath.toggle();
+        else if(code.startsWith('off-')){
+          if(!explorer.dive(player,Number(code.slice(4))))household.say('A lateral ficou ocupada. Vire para um trecho livre.');
+        }
+        else if(code==='skip')skipping.start(player.pos,gy,cam.yaw,cam.pitch);
+        else if(code==='fill'){
+          household.bag.water=LIMIT;household.persist();
+          household.say('Cantil cheio. Guarde a água para a caminhada.',2.6);
+        }
+        gamepad.feedback();
+      }else if((kind==='resident'||kind==='gift')&&residents.crowd){
         const r=residents.crowd.greet(Number(code));
         if(r){
           if(kind==='gift'){if(commerce.offer(r,residents.crowd))feedback(selected.id);}
@@ -1298,14 +1431,19 @@ async function main() {
       theBoat.group.position.set(boatPos.x,Math.sin(t*1.1)*.05,boatPos.z);
       theBoat.group.rotation.z=Math.sin(t*.9)*.015;
     }
-    lake.update(t,player.pos,gy<0?player.speed:0);harbor.update(t,player.pos);
+    lake.update(t,player.pos);harbor.update(t,player.pos);
 
     // camera behind and above his shoulders, kept above the ground
     const indoors=town.physics.at(player.pos.x,player.pos.z);
-    const afloat=ride.active&&!photo.active?ride.zoom:0;
-    const cd=indoors?Math.min(2.48,cam.dist):THREE.MathUtils.lerp(cam.dist,innerHeight>innerWidth?13.6:11.75,afloat);
-    const cp=indoors?Math.min(.39,cam.pitch):cam.pitch+.075*afloat;
-    const head = new THREE.Vector3(player.pos.x, hero.root.position.y + 1.55, player.pos.z);
+    const zoom=ride.active?ride.zoom:0;
+    vesselZoom=REDUCED_MOTION||shot?zoom:THREE.MathUtils.damp(vesselZoom,zoom,5.7,dt);
+    const afloat=photo.active?0:vesselZoom;
+    const swimView=photo.active?0:motion.swim;
+    const cd=indoors?Math.min(2.48,cam.dist):THREE.MathUtils.lerp(cam.dist*(1-.18*swimView),innerHeight>innerWidth?13.6:11.75,afloat);
+    let cp=indoors?Math.min(.39,cam.pitch):cam.pitch+.075*afloat+.075*swimView;
+    const followY=ride.active&&!ride.crossing?ride.seat.y+.36*(gy-ride.seat.y):gy;
+    const eyeY=Math.max(.54,followY+1.55);
+    const head = new THREE.Vector3(player.pos.x,eyeY,player.pos.z);
     const springy = !photo.active&&camMode === "mola" && state.phase !== "intro" && !shot;
     if (springy) {
       // a teleport or a cut (more than 6 m away) snaps; otherwise the head trails him, critically damped
@@ -1321,10 +1459,27 @@ async function main() {
     // A trailing camera pivot can cross a wall at a corner. Reset to the
     // player's head instead of starting the boom inside solid geometry.
     if(town.physics.cameraSolid(head.x,head.y,head.z,.13)){
-      head.set(player.pos.x,hero.root.position.y+1.55,player.pos.z);
+      head.set(player.pos.x,eyeY,player.pos.z);
       snap3(pivot,head.x,head.y,head.z);
     }
-    tmp.set(head.x - Math.sin(cam.yaw) * Math.cos(cp) * cd, head.y + Math.sin(cp) * cd, head.z + Math.cos(cam.yaw) * Math.cos(cp) * cd);
+    // Against the quay the orbit would collapse all the way into the
+    // swimmer's head. Raise the eye just enough to clear the timber first.
+    const orbit=(angle:number)=>tmp.set(head.x-Math.sin(cam.yaw)*Math.cos(angle)*cd,
+      head.y+Math.sin(angle)*cd,head.z+Math.cos(cam.yaw)*Math.cos(angle)*cd);
+    let lift=0;
+    if(!photo.active&&!shot&&(motion.wet||motion.climbing||swimView>.05)){
+      let angle=cp;
+      for(let i=0;i<7;i++){
+        orbit(angle);
+        const hit=Math.min(explorer.shore.ray(head,tmp,motion.climbing?motion.edgeBoat:null),harbor.ray(head,tmp,.12),ride.quayRay(head,tmp,.12),town.physics.ray(head,tmp,.12));
+        if(hit*cd>=Math.min(2.85,cd)||angle>=1.38)break;
+        angle=Math.min(1.38,angle+.22);
+      }
+      lift=Math.max(0,angle-cp);
+    }
+    waterAngle=REDUCED_MOTION||photo.active||shot?lift:Math.max(lift,waterAngle*Math.exp(-6.4*dt));
+    cp=Math.min(1.38,cp+waterAngle);
+    orbit(cp);
     // Ease out to the right as a counter comes into view. Offset the eye
     // more than the aim, so a shopkeeper remains visible beyond the hero.
     let storeFacing=0;
@@ -1354,7 +1509,8 @@ async function main() {
     }
     // Narrow lanes need camera obstruction, otherwise orbiting places the viewer inside a wall.
     const cameraDistance=head.distanceTo(tmp);
-    const impact=Math.min(town.physics.ray(head,tmp,.16),harbor.ray(head,tmp,.16),ride.quayRay(head,tmp,.16),work.ray(head,tmp,.16),landed()?.ray(head,tmp,.16)??1);
+    const hullHit=explorer.shore.ray(head,tmp,ride.helm??(motion.climbing?motion.edgeBoat:null));
+    const impact=Math.min(hullHit,town.physics.ray(head,tmp,.16),harbor.ray(head,tmp,.16),ride.quayRay(head,tmp,.16),work.ray(head,tmp,.16),landed()?.ray(head,tmp,.16)??1);
     if(impact<1)tmp.lerpVectors(head,tmp,Math.max(.095,impact*cameraDistance-.055)/cameraDistance);
     if (springy) {
       // in at once when a wall cuts the view, back out on the spring (reduced motion: no ease, straight to the test)
@@ -1399,7 +1555,7 @@ async function main() {
     } else {
       camera.position.copy(tmp);
       const side=shoulder*.24*THREE.MathUtils.smoothstep(head.distanceTo(tmp),.6,2.6);
-      camera.lookAt(head.x+rightX*side,head.y+Math.min(.15,head.distanceTo(tmp)*.056)-side*.38,head.z+rightZ*side);
+      camera.lookAt(head.x+rightX*side,head.y+Math.min(.15,head.distanceTo(tmp)*.056)-side*.38-swimView*.27,head.z+rightZ*side);
     }
     const greeting=photo.active?0:greetingCamera.update(camera,town.physics,player.pos,paused?0:dt,!!shot||!!activeTalk||lineOn||REDUCED_MOTION||
       cruise.active||ride.active||mv>.06||!prefs.shake||
@@ -1409,9 +1565,16 @@ async function main() {
       !!look.dx||!!look.dy||Math.hypot(input.move.x,input.move.y)>.12||mv>.06||changeFocus);
     hudEl.classList.toggle('greeting',greeting>.47);
     hero.root.visible=!!shot||!photo.noHero&&greeting<.73&&camera.position.distanceToSquared(head)>.78**2;
-    work.update(player,shot||frozen?0:dt,harbor.gesture);
-    domesticPose.update(paused||frozen?0:dt,mv,!!shot||!!activeTalk||lineOn||ride.active||work.carrying||!!harbor.gesture||animals.gesture);
-    if(ride.active)ride.hands(hero.root);
+    const handGesture:FishingGesture|undefined=motion.inMotion||motion.air>0?undefined:harbor.gesture;
+    work.update(player,shot||frozen?0:dt,handGesture,motion.swim>0||motion.swimming||motion.climbing);
+    domesticPose.update(paused||frozen?0:dt,mv,!!shot||!!activeTalk||lineOn||ride.active||motion.inMotion||work.carrying||!!handGesture||animals.gesture);
+    if(ride.active&&!motion.inMotion&&motion.air===0)ride.hands(hero.root);
+    traversalPose.apply(activeDt,{speed:mv,loaded:work.carrying,oars:handGesture?.oars,swim:motion.swim,air:motion.air,vy:motion.vy,stroke:motion.stroke,
+      land:motion.land,bump:explorer.bump,depth:motion.depth,...motion.pose});
+    skipping.update(activeDt,player.pos,cam.yaw,ride.active||motion.inMotion||work.carrying||mv>.25||!!activeTalk||!!handGesture);
+    wetCloth.update(activeDt,motion.wet&&!ride.active,motion.wet?lakeY(player.pos.x,player.pos.z,t):0);
+    wake.update(activeDt,{...player.pos,heading:player.heading,speed:mv,wet:motion.wet&&!ride.active,depth:motion.depth,
+      swim:motion.swim,stroke:motion.stroke,splash:motion.splash,kick:motion.kick,walkTime:actor.walkTime});
     hudEl.classList.toggle("cine", k > 0.5);
     // Animal downloads do not gate Go. Empty/pending catalogues never generate a population.
     // Muting audio does not freeze animals; menus/visibility use the same independent pause gate.
@@ -1426,12 +1589,14 @@ async function main() {
       }catch(error){failFauna(error);}
     }
     if(playing&&!shot&&!frozen)sfx.world(dt,{...player.pos,yaw:cam.yaw,speed:mv,height:gy,walkTime:actor.walkTime,
-      fishing:harbor.diagnostics.fishing,deck:deck(player.pos.x,player.pos.z)!=null,inside:town.physics.at(player.pos.x,player.pos.z),
+      traversal:{wet:motion.wet,airborne:motion.airborne,swim:motion.swim,stroke:motion.stroke,land:motion.landed,
+        splash:motion.splash,leap:motion.leap,bump:explorer.sound,depth:motion.depth,climbing:motion.climbing,grabbed:motion.grabbed},
+      fishing:harbor.diagnostics.fishing,deck:ride.active||motion.clearingBoat||deck(player.pos.x,player.pos.z)!=null,inside:town.physics.at(player.pos.x,player.pos.z),
       night:household.period==='night',people:residents.crowd?.near,animals:faunaScene?.visibleApprovedAgents(),
       dialogue:!!activeTalk||state.phase==='line'});
     if(natureRunning)natureAudio?.update(dt,{x:player.pos.x,y:hero.root.position.y+1.55,z:player.pos.z,yaw:cam.yaw},faunaScene?.visibleApprovedAgents()??[]);
     sunlight(photo.light,photo.active?2.5:dt);
-    tracks?.update(playing&&!shot&&!frozen?dt:0,actor.walkTime,mv,ride.active,camera);
+    tracks?.update(activeDt,actor.walkTime,motion.inMotion||motion.wet?0:mv,ride.active||motion.inMotion||motion.wet,camera);
     neighborhood.update(shot?{x:shot.eye[0],z:shot.eye[2]}:player.pos,t,photo.light);
     contents.update(player.pos,t,domesticPose.lever);
     markets.update(player.pos,commerce.bucket,commerce.pull,t);
@@ -1453,17 +1618,28 @@ async function main() {
       const closed = sealedStep();                                 // the step still unread in the Bible, if any
       const lesson=currentTeaching();
       if(ride.active){
-        hud.roam(ride.view(input.touch),state,player.pos,player.heading,ride.goal,followers,notice,dt,input.touch);
+        hud.roam(ride.view(input.touch),state,player.pos,player.heading,ride.helm!==null&&ride.helm!==SKIFF?null:ride.goal,followers,notice,dt,input.touch);
+      }else if(visiting&&motion.swimming){
+        const climb=motion.button==='climb';
+        const nearBoat=explorer.shore.closest(player.pos,mayBoard());
+        hud.roam({kind:'free',activity:'MAR DA GALILEIA',objective:swimPath.active?'Nadando de volta':
+          climb?motion.edgeBoat!==null?'Suba a bordo':'Suba pela borda':nearBoat?.label??'A nado',
+          dist:swimPath.active?Math.round(swimPath.remaining):null,line:null,narrative:'Você pode nadar até outra margem.',
+          guidance:climb?'Use o salto para se apoiar e subir.':swimPath.active?'Mova-se para retomar o controle.':
+            nearBoat?.message??'Use o impulso para nadar mais rápido. Perto do cais, olhe para a beirada para subir.',routes:[]},
+          state,player.pos,player.heading,swimPath.active?swimPath.goal:null,followers,notice,dt,input.touch);
       }else if(visiting){
         const dest=commerce.destination,task=activeTrip();
         const endpoint=task?.pin??dest?.approach??null;
         const d=cruise.active&&matchesPin(walkingTo,endpoint)?cruise.remaining:
           endpoint?Math.hypot(endpoint.x-player.pos.x,endpoint.z-player.pos.z):null;
         const free=highlands?'Explore a Galileia':'Explore Cafarnaum';
+        const supportHint=motion.edgeStone!==null&&!motion.climbing?
+          'Use Subir para apoiar as mãos na pedra e passar para o outro lado.':null;
         const activity=task?'ROTA · ETAPA '+task.leg+' DE '+task.total:undefined;
         hud.roam({kind:'free',activity,objective:task?.objective??(dest?'Entregue o jarro':free),dist:d,line:null,
           narrative:task?.story??(highlands?'As bancas de Cafarnaum recebem viajantes de toda a região.':'Aproxime-se de uma banca para negociar.'),
-          guidance:task?.detail??(dest?'Siga a marca de entrega no mapa.':highlands?'Abra Jornada no menu para começar uma rota.':'Visite uma casa ou converse com um morador.'),routes:[]},
+          guidance:supportHint??task?.detail??(dest?'Siga a marca de entrega no mapa.':highlands?'Abra Jornada no menu para começar uma rota.':'Visite uma casa ou converse com um morador.'),routes:[]},
           state,player.pos,player.heading,endpoint,followers,notice,dt,input.touch);
       } else if(lesson&&(lesson.phase==='line'||lesson.phase==='ready'||teachingAnnounceLeft>0||
         (lesson.dist!==null&&lesson.dist<185))){
@@ -1497,9 +1673,10 @@ async function main() {
       const actionLabel=actionReceiver.to==='none'?null:actionReceiver.label;
       hud.contextAction(actionLabel,input.touch);
       focusButton.hidden=!actionAllowed||!!activeTalk||nearActions.length+(hasMissionAction?1:0)<2||actionReceiver.to==='none';
-      hud.conversation(!paused && activeTalk && !state.line && !roam.line&&teaching.phase!=='line'?activeTalk.lines[activeTalk.index]:null);
+      const passing=freeHands&&!lineOn&&!activeTalk?crewReply??explorer.dialogue():null;
+      hud.conversation(!paused&&activeTalk&&!state.line&&!roam.line&&teaching.phase!=='line'?activeTalk.lines[activeTalk.index]:passing?.line??null,passing?.speaker);
       homeHud(player.pos,dt,actionAllowed&&!activeTalk,actionReceiver.to==='target'&&actionReceiver.id!=='talk:simao',
-        visiting&&actionReceiver.to==='none'&&!ride.active);
+        visiting&&actionReceiver.to==='none'&&!ride.active&&!motion.wet&&!motion.inMotion&&deck(player.pos.x,player.pos.z)===null);
       hud.route=ride.active?[]:trailPrefix(map.getPath(),player.pos,140);
       compass.update(dt,player.pos,cam.yaw,hud.route,ride.active?null:map.getHint());
       contextAction.present(actionReceiver);
@@ -1564,7 +1741,8 @@ async function main() {
 
   if (DEBUG) {
     (window as unknown as Record<string, unknown>).__gta = {
-      backend, state, player, meta, goals, fpsLog, cam, heroSource, visiting:()=>visiting,
+      backend,build:BUILD_SHA,gpu:gpuName,display:()=>({width:canvas.width,height:canvas.height,quality,fx:fxLevel}),
+      state, player, meta, goals, fpsLog, cam, heroSource, visiting:()=>visiting,
       visitPoint:()=>visit.current,journey:()=>journey.view(),
       galilee:()=>({extent:terrain.extent,land:highlands?.diagnostics(),grove:grove?.diagnostics(),ports:ride.ports(),voyage:ride.voyage,roads:roads.length,
         streets:town.towns.reduce((sum,t)=>sum+t.streets.length,0),network:network.length,
@@ -1572,6 +1750,7 @@ async function main() {
         locals:residents.crowd?.caravans?.first??residents.crowd?.people.length,local:town.coreCount,
         towns:town.towns.map(({id,name,center,homes})=>({id,name,center,houses:homes.length,firstId:homes[0]?.id,
           market:town.market.filter(s=>s.district===name||s.district==='Praça de '+name).length}))}),
+      traversal:()=>({...explorer.diagnose(),visible:hero.root.visible,time:t,footing:footing.latest,pose:traversalPose.diagnostics(),cloth:wetCloth.diagnostics(),water:wake.diagnostics(),skip:skipping.diagnostics(),anchored:ride.anchored,canDive:ride.canSwim}),
       actor: () => actor.diagnostics(),domesticPose:()=>domesticPose.diagnostics(),
       characters:()=>({...characterDiagnostics(scene),npcVisuals:npcStatus,npcColliders:[
         ...(actualNpc()?[{id:'simao',pos:{...actualNpc()!.pos},radius:NPC_MOTION.radius}]:[]),...companions.bodies()],
@@ -1605,7 +1784,7 @@ async function main() {
       loading:()=>({...loading.diagnostics(),assetProfiles:Object.entries(assets).map(([id,asset])=>({id,...asset?.userData?.loadingProfile})),maxTextureDimension:Math.max(0,...Object.values(assets).flatMap(asset=>(asset?.userData?.loadingProfile?.images??[]).flatMap((i:{width:number;height:number})=>[i.width,i.height])))}),
       start: () => beginPlay(resumable), save: () => save, persist: () => persist(false), cloudState: () => cloudState,
       act: () => input.queueAction(),
-      actions:()=>({receiver:{...actionReceiver},shown:contextAction.snapshot(),focus:actionFocus,candidates:nearActions.map(t=>({...t})),
+      actions:()=>({receiver:{...actionReceiver},shown:contextAction.snapshot(),focus:actionFocus,candidates:nearActions.map(t=>({...t})),crewReply,
         conversation:activeTalk?{actorId:activeTalk.actorId,index:activeTalk.index,text:activeTalk.lines[activeTalk.index],kind:'narrative'}:null}),
       teaching:()=>({state:{...teaching},view:currentTeaching(),layout:life,storage:worldStore.status,record:worldRecord}),
       freeze: (on: boolean) => { frozen = on; },
@@ -1624,6 +1803,7 @@ async function main() {
         camera: camera.position.toArray() }),
       teleport: (x: number, z: number, heading?: number) => {
         player.pos.x = x; player.pos.z = z;
+        newFooting();motion.reset(player.pos,footSurface(x,z));
         if (heading !== undefined) { player.heading = heading; cam.yaw = heading; }
       },
       followers: () => npcFollowers(),

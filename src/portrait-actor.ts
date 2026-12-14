@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import type {Portrait} from './portrait-geometry.ts';
 import type {ResidentPose} from './resident-actor.ts';
 import {poseBody} from './portrait-pose.ts';
+import {acknowledge} from './street-reaction-pose.ts';
 
 export class PortraitActor {
   root=new THREE.Group();
@@ -70,6 +71,7 @@ export class PortraitActor {
     this.hello=damp(this.hello,p.gesture==='greet'&&p.attention>2.65?1:0);
     poseBody(bones,rig,{stride:p.stride,time:p.time+p.phase,look:-p.look,move:this.move,
       work:this.work,serve:this.serve,talk:this.talk,carry:this.carry,greeting:this.hello});
+    if(p.reaction)acknowledge(bones,p.reaction);
     this.elapsed=0;
   }
   dispose(){

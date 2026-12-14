@@ -87,7 +87,7 @@ export function handwork(town:ReturnType<typeof houses>,root:THREE.Group,life:Ho
   }
   const delivery:Piece={id:-1,kind:'jar',mode:'held',table:-1,slot:-1,x:0,y:0,z:0,yaw:0,
     vx:0,vy:0,vz:0,leanX:0,leanZ:0,spinX:0,spinZ:0,roll:0,rollAxis:0,normalX:0,normalZ:0};
-  function update(p:Walker,dt:number,fishing?:FishingGesture){
+  function update(p:Walker,dt:number,fishing?:FishingGesture,stowed=false){
     bind();
     follow=Math.max(0,follow-dt);
     sim.step(dt,p.pos);
@@ -96,14 +96,14 @@ export function handwork(town:ReturnType<typeof houses>,root:THREE.Group,life:Ho
     if(!sim.active&&sim.dirty)persist();
     const carry=trade.destination?delivery:sim.held;
     const release=transfer?.toss?Math.min(1,(transfer.t+dt)/transfer.duration):undefined;
-    heldAt.copy(grip.update(carry?.kind??null,dt,fishing,release));
+    heldAt.copy(grip.update(stowed?null:carry?.kind??null,dt,stowed?undefined:fishing,release));
     art.begin(p.pos);
     if(transfer){
       transfer.t+=dt;
       if(transfer.t>=transfer.duration)transfer=null;
     }
     for(const v of sim.items){
-      if(v.mode==='broken'||v.mode==='held'&&!root.visible)continue;
+      if(v.mode==='broken'||v.mode==='held'&&(!root.visible||stowed))continue;
       let at:Point3=v,yaw=v.yaw;
       if(v.mode==='held'){at=heldAt;yaw=-p.heading;}
       if(transfer?.id===v.id){
@@ -114,7 +114,7 @@ export function handwork(town:ReturnType<typeof houses>,root:THREE.Group,life:Ho
       }
       art.draw(p.pos,v,at,yaw,v.mode==='rest'&&transfer?.id!==v.id);
     }
-    if(carry===delivery&&root.visible)art.draw(p.pos,delivery,heldAt,-p.heading,false);
+    if(carry===delivery&&root.visible&&!stowed)art.draw(p.pos,delivery,heldAt,-p.heading,false);
     art.debris(p.pos,sim.debris.breaks);
     art.end();
   }

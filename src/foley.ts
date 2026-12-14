@@ -5,6 +5,7 @@ const durations={
   dirt:.37,stone:.32,shore:.42,deck:.41,wade:.48,mud:.4,straw:.4,hoof:.36,peck:.10,
   latch:.69,grain:.45,clay:.37,coin:.36,pour:.89,grind:.82,ember:.38,
   linen:.32,page:.29,basket:.37,wood:.28,net:.42,
+  brush:.34,settle:.25,plunge:.79,pull:.49,skip:.128,
 };
 export type Foley=keyof typeof durations;
 export type Footing='dirt'|'stone'|'shore'|'deck'|'wade'|'mud'|'straw';
@@ -154,6 +155,36 @@ export function bakeFoley(kind:Foley,variant=0):Float32Array{
       rub(.145,.029,.69,150,2100);ring(.15,173,.013,.15,-41);break;
     case 'linen':
       rub(0,.073,.61,140,1410,.05);scrape(.019,.206,.143,340,3170);break;
+    case 'brush':
+      // Sleeve folds brushing past each other. No rigid-body impact.
+      rub(0,.055,.39,115,810,.032);scrape(.013,.107,.107,510,3560);
+      rub(.074,.065,.51,260,2350,.064);scrape(.11,.15,.144,315,1810);
+      break;
+    case 'settle':
+      // A short, cushioned heel-to-sole roll under the recorded surface.
+      rub(0,.035,1.24,54,412,.009);rub(.018,.047,.97,38,230,.014);
+      ring(.008,108,.029,.102,-29);rub(.052,.027,.29,130,868,.016);
+      break;
+    case 'plunge':
+      // Water first displaces in a dense sheet, then collapses into a
+      // higher, lighter spray. A few returning drops outlive that sheet.
+      rub(0,.075,1.06,58,526,.013);rub(.013,.093,.42,210,2280,.035);
+      rub(.061,.146,.36,495,5550,.074);scrape(.029,.265,.137,920,4600);
+      drops(.047,.23,48,.113);rub(.218,.114,.43,130,1210,.084);
+      drops(.264,.291,26,.154);drops(.508,.19,6,.094);
+      break;
+    case 'pull':
+      // The hollow swish of submerged hands. Quieter, lower grains
+      // precede the broken surface as the arms fold back in.
+      rub(0,.085,.91,101,648,.025);rub(.056,.097,.48,263,1970,.061);
+      scrape(.09,.22,.104,820,3910);drops(.108,.203,32,.14);
+      rub(.143,.083,.19,822,4950,.05);drops(.295,.101,7,.083);
+      break;
+    case 'skip':
+      // A single air cavity closing behind a pebble at a shallow angle.
+      rub(0,.009,.38,613,3840,.0014);rub(.004,.017,.28,230,1110);
+      ring(.003,712,.011,.145,189);ring(.006,1308,.007,.047,168);
+      drops(.011,.056,6,.079);break;
     case 'basket':
       rub(.006,.08,.24,320,1830,.013);grit(.019,.191,27,.082);
       rub(.096,.028,.37,760,4280);plank(.128,280,.19);break;

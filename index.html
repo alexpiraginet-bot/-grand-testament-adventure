@@ -36,6 +36,11 @@
   <symbol id="i-steps" viewBox="0 0 24 24"><path d="M2 20h20m-17-4c-2-3-1-7 2-8s4 2 3 6-3 4-5 2Zm12-5c2-2 2-6-1-8s-5 1-4 5 3 5 5 3Z"/><path d="m14 15 3 1"/></symbol>
   <symbol id="i-coin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m12 6 4 6-4 6-4-6Z"/></symbol>
   <symbol id="i-water" viewBox="0 0 24 24"><path d="M12 2Q5 11 5 15a7 7 0 0 0 14 0q0-4-7-13ZM8 15q0 3 3 3"/></symbol>
+  <symbol id="i-jump" viewBox="0 0 24 24"><circle cx="15" cy="5.5" r="2"/><path d="m6 8 6 1.5 4.5 1.5L21 6m-9 3.5-3 5.3-4.5 4.4-2-1.2m6.5-3.2 6-.4 2 4.6M2 22h6"/></symbol>
+  <symbol id="i-swim" viewBox="0 0 24 24"><circle cx="16.8" cy="10" r="2.25"/><path d="m4 14 7-5-3-4 6-2m-3 6 3 5M2 16q2.5 2.5 5 0 2.5 2.5 5 0 2.5 2.5 5 0 2.5 2.5 5 0M2 20q2.5 2.5 5 0 2.5 2.5 5 0 2.5 2.5 5 0 2.5 2.5 5 0"/></symbol>
+  <symbol id="i-dive" viewBox="0 0 24 24"><circle cx="15.5" cy="8.5" r="2.1"/><path d="m2 8 6-1 5 4 8 4M4 2l5 2 4 7 4 4M2 19q2.5 2.5 5 0 2.5 2.5 5 0 2.5 2.5 5 0 2.5 2.5 5 0"/></symbol>
+  <symbol id="i-climb" viewBox="0 0 24 24"><path d="M3 20h6v-4h6v-5h6M8 12V3m-4.5 4.5L8 3l4.5 4.5"/></symbol>
+  <symbol id="i-lifebuoy" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/><path d="m3 7 5.2 3.1M7 3l3.1 5.2M17 3l-3.1 5.2M21 7l-5.2 3.1M21 17l-5.2-3.1M17 21l-3.1-5.2M7 21l3.1-5.2M3 17l5.2-3.1"/></symbol>
   <symbol id="i-grain" viewBox="0 0 24 24"><path d="m7 22 8-15m0 0q-2-4 3-6 1 5-3 6ZM10 16Q4 15 5 10q5 2 5 6Zm2-5Q7 9 9 5q4 2 3 6Zm0 1q6-6 8-2-3 4-8 2Zm-3 5q4-5 8-2-3 5-8 2Z"/></symbol>
   <symbol id="i-bread" viewBox="0 0 24 24"><path d="M2 15c0-12 20-12 20 0 0 3-1 4-3 4H5q-3 0-3-4ZM6 8l2 4m2-6 2 4m3-3 2 4"/></symbol>
   <symbol id="i-jar" viewBox="0 0 24 24"><path d="M8 2h8l-1 4c0 3 4 3 4 8s-4 6-4 8H9c0-2-4-3-4-8s4-5 4-8Zm0 4q-6-2-6 1t3 7M16 6q6-2 6 1t-3 7m-13-2h12m-12 5h12"/></symbol>
@@ -73,6 +78,9 @@
   <button type="button" class="hud-sound" id="sound-anchor" hidden></button>
   <div class="hud-links" hidden><button class="credbtn" id="credbtn" type="button">Créditos</button></div>
   <div class="joy" id="joy" aria-hidden="true"><div class="knob" id="knob"></div></div>
+  <button id="jump" type="button" aria-label="Pular" aria-keyshortcuts="Space" hidden>
+    <svg aria-hidden="true"><use href="#i-jump"/></svg><span>Pular</span><kbd aria-hidden="true">Espaço</kbd>
+  </button>
   <button class="act" id="act" type="button" hidden>
     <svg class="hand" viewBox="0 0 32 32" aria-hidden="true"><path d="M10 17V7c0-2.5 3.3-2.5 3.3 0v7-10c0-2.8 3.6-2.8 3.6 0v10-9c0-2.6 3.5-2.6 3.5 0v10-6.5C20.4 6 24 6 24 8.5v10.8Q24 24 21 27v2h-9v-2C8 24 5 19 4 16q0-3 3-2l3 4Z"/></svg>
     <span id="actt">E</span>
@@ -105,11 +113,12 @@
     <div class="visit-options">
       <button id="visit" type="button"><svg><use href="#i-compass"/></svg><span id="visit-label">Explorar Cafarnaum</span></button>
       <button id="visit-market" type="button" hidden aria-label="Começar na praça de Cafarnaum" title="Começar na praça de Cafarnaum"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 11 12 3l10 8m-18-1v10h6v-7h4v7h6V10"/></svg></button>
+      <button id="visit-lake" type="button" aria-label="Começar no cais de Cafarnaum" title="Começar no cais de Cafarnaum"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 7h17M6 4v7m10-7v7M2 14q2.5 2.5 5 0 2.5 2.5 5 0 2.5 2.5 5 0 2.5 2.5 5 0M2 19q2.5 2.5 5 0 2.5 2.5 5 0 2.5 2.5 5 0 2.5 2.5 5 0"/></svg>Lago</button>
     </div>
     <button id="novo" class="sec" type="button" hidden>Começar do zero</button>
   </div>
   <p class="savenote" id="savenote" hidden></p>
-  <p class="how" id="how" hidden></p>
+  <p class="how" id="how"><kbd id="how-key">Espaço</kbd><svg aria-hidden="true"><use href="#i-jump"/></svg>Pule em terra e ganhe impulso na água.</p>
   </div>
   <footer class="start-foot">
     <nav><button id="outro" class="link" type="button" hidden>Perfil</button>

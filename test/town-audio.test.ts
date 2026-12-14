@@ -59,7 +59,7 @@ function install(t:TestContext){
 }
 
 test('original Foley samples are deterministic, finite, bounded and have quiet boundaries',()=>{
-  const sounds:Foley[]=['dirt','stone','shore','deck','wade','mud','straw','hoof','peck','latch','grain','clay','coin','pour','grind','ember','linen','page','basket','wood','net'];
+  const sounds:Foley[]=['dirt','stone','shore','deck','wade','mud','straw','hoof','peck','latch','grain','clay','coin','pour','grind','ember','linen','page','basket','wood','net','brush','settle','plunge','pull','skip'];
   let bytes=0;
   for(const sound of sounds){
     const a=bakeFoley(sound);bytes+=a.byteLength;
@@ -106,6 +106,151 @@ test('live stride correction and a paused mixer cannot duplicate hero contacts',
     for(let i=0;i<fps;i++)step(1/fps,{walkTime,speed:2.5});
     assert.equal(audio.stats.steps,expected);
   }
+});
+
+const grounded={wet:false,airborne:false,swim:0,stroke:0,depth:0,land:0,splash:0,leap:false,bump:0};
+const floating={...grounded,wet:true,swim:1,depth:2};
+test('jump pushes off the last support and a landing on another surface replaces the simultaneous stride',()=>{
+  const {step,audio,ctx}=setup();
+  step(.01,{deck:true,traversal:grounded});
+  step(.01,{speed:4,walkTime:.31,height:1,traversal:{...grounded,airborne:true,leap:true}});
+  assert.equal(audio.stats.leaps,1);assert.equal(audio.stats.steps,0);
+  assert.equal((ctx.sources[0].buffer as AudioBuffer).length,bakeFoley('deck').length);
+  for(let k=1;k<=30;k++)step(.02,{speed:4,walkTime:.31+.036*k,traversal:{...grounded,airborne:true}});
+  assert.equal(audio.stats.steps,0);assert.equal(ctx.sources.length,2);
+  step(.05,{inside:true,speed:3,walkTime:1.46,traversal:{...grounded,land:.96}});
+  assert.equal(audio.stats.landings,1);assert.equal(audio.stats.surface,'stone');
+  assert.equal((ctx.sources[2].buffer as AudioBuffer).length,bakeFoley('stone').length);
+  assert.equal((ctx.sources[3].buffer as AudioBuffer).length,bakeFoley('settle').length);
+  assert.equal(audio.stats.steps,0);
+  for(let k=1;k<=6;k++)step(.05,{speed:2.5,walkTime:1.46+.1*k,traversal:grounded});
+  assert.equal(audio.stats.steps,1);
+});
+
+test('fall height changes the landing strength and water absorbs an entry without a dry impact',()=>{
+  const contact=(land:number,dialogue=false)=>{
+    const {step,ctx}=setup();
+    step(.025,{dialogue,traversal:{...grounded,land}});
+    return (ctx.sources[0].connected as GainNode).gain.value;
+  };
+  assert.ok(contact(.96)>2*contact(.1));
+  assert.ok(contact(.7,true)<contact(.7)*.7);
+  const {step,audio,ctx}=setup();
+  step(.05,{height:-.5,walkTime:.26,speed:4,traversal:{...floating,splash:.8,land:.7}});
+  assert.equal(audio.stats.splashes,1);assert.equal(audio.stats.landings,0);assert.equal(audio.stats.steps,0);
+  assert.equal((ctx.sources[0].buffer as AudioBuffer).length,bakeFoley('plunge').length);
+  step(.1,{traversal:{...floating,swim:0,airborne:true}});
+  step(.1,{traversal:{...floating,splash:.23}});
+  assert.equal(audio.stats.splashes,1);
+  for(let i=0;i<60;i++)step(.05,{speed:0,walkTime:i*.05,traversal:{...floating,stroke:i*.32}});
+  assert.equal(ctx.sources.length,2);
+  step(.05,{speed:2,traversal:{...floating,splash:.28}});
+  assert.equal(audio.stats.splashes,2);
+  assert.equal((ctx.sources[2].buffer as AudioBuffer).length,bakeFoley('pull').length);
+});
+
+test('shallows sound as the sole touches water and do not retrigger immediately after leaving it',()=>{
+  const {step,audio}=setup();
+  const wet={...grounded,wet:true,depth:.24};
+  step(.02,{speed:2,walkTime:.235,traversal:wet});
+  step(.02,{speed:2,walkTime:.262,traversal:wet});
+  assert.equal(audio.stats.steps,1);assert.equal(audio.stats.surface,'wade');
+  step(.04,{speed:2,walkTime:.312,height:.01,traversal:grounded});
+  assert.equal(audio.stats.steps,1);assert.equal(audio.stats.surface,'mud');
+});
+
+test('breaststroke pull and kick follow the actual phase across wrap, stalls and frame rates',()=>{
+  for(const fps of [12,15,24,29,30,60,120]){
+    const {step,audio,ctx}=setup();
+    for(let i=0;i<=fps*8;i++){
+      const phase=i/fps*2*Math.PI;
+      const stroke=fps%4===0?phase:phase%(2*Math.PI);
+      step(1/fps,{speed:1.75,walkTime:i/fps,traversal:{...floating,stroke}});
+    }
+    assert.equal(audio.stats.strokes,8,'pull at '+fps);
+    assert.equal(audio.stats.kicks,8,'kick at '+fps);
+    assert.equal(audio.stats.steps,0);
+    assert.equal(ctx.buffers,2);
+    for(let i=0;i<fps;i++)step(1/fps,{speed:1.75,traversal:floating});
+    assert.equal(audio.stats.strokes,8);assert.equal(audio.stats.kicks,8);
+    step(1/fps,{speed:1.75,traversal:{...floating,stroke:2.4}});
+    assert.equal(audio.stats.strokes,8);
+    audio.stop();
+    step(1/fps,{speed:1.75,traversal:{...floating,stroke:4.78}});
+    assert.equal(audio.stats.kicks,8);assert.equal(audio.stats.active,0);
+  }
+});
+
+test('passing cloth uses a signed stereo field and pause stops its delayed fold',t=>{
+  install(t);const sfx=new Sfx(),ctx=sfx.start()!.context as unknown as Context;
+  for(const bump of [-.85,.88]){
+    sfx.world(.05,{...pos,traversal:{...grounded,bump}});
+    const [brush,fold]=ctx.sources.slice(-2);
+    assert.equal((brush.buffer as AudioBuffer).length,bakeFoley('brush').length);
+    assert.equal((fold.buffer as AudioBuffer).length,bakeFoley('linen').length);
+    assert.ok(ctx.pans.at(-1)!.pan.value*bump>0);assert.ok(fold.started>brush.started);
+  }
+  sfx.setPaused(true);
+  assert.ok(ctx.sources.every(s=>s.stopped&&!s.buffer));
+  sfx.world(.05,{...pos,traversal:{...floating,splash:.9}});
+  sfx.setPaused(false);sfx.setMuted(true);
+  sfx.world(.05,{...pos,traversal:{...grounded,bump:.7}});
+  assert.equal(sfx.stats.town?.brushes,2);assert.equal(sfx.stats.town?.splashes,0);
+});
+
+test('an optional idle slice prepares at most one effect, respects pause and reuses the cache',t=>{
+  install(t);
+  let id=0;
+  const queue=new Map<number,IdleRequestCallback>();
+  Object.assign(window,{
+    requestIdleCallback(fn:IdleRequestCallback){queue.set(++id,fn);return id;},
+    cancelIdleCallback(i:number){queue.delete(i);},
+  });
+  const pump=(ms:number)=>{
+    const fn=queue.get(id)!;
+    queue.delete(id);fn({didTimeout:false,timeRemaining:()=>ms});
+  };
+  const {step,audio,ctx}=setup();
+  const frame=()=>step(.1,{traversal:grounded});
+  frame();frame();assert.equal(queue.size,1);
+  pump(.5);assert.equal(ctx.buffers,0);
+  for(let i=0;i<6;i++)frame();
+  pump(24);assert.equal(ctx.buffers,1);
+  frame();audio.stop();assert.equal(queue.size,0);
+  for(let i=0;i<4;i++){frame();pump(24);}
+  frame();assert.equal(queue.size,0);assert.equal(ctx.sources.length,0);
+  assert.equal(ctx.buffers,5);assert.ok(audio.stats.bytes<192000);
+  step(.05,{traversal:{...floating,splash:.84}});
+  assert.equal(ctx.buffers,6); // Cached plunge and the first field-audio fallback.
+});
+
+test('hands and sleeves sound once on a climb, with footsteps disabled until the body is supported',()=>{
+  const {step,audio,ctx}=setup();
+  for(let i=0;i<20;i++){
+    const state=i<9?floating:grounded;
+    step(.05,{speed:1.3,walkTime:i*.066,deck:i>13,traversal:{...state,grabbed:i===0,climbing:true}});
+  }
+  assert.equal(audio.stats.grabs,1);assert.equal(audio.stats.steps,0);
+  assert.equal(ctx.sources.length,2);
+  assert.ok(ctx.sources[0].started>=.1&&ctx.sources[0].started<.18);
+  assert.ok(ctx.sources[1].started>ctx.sources[0].started);
+  step(.08,{speed:1.8,walkTime:1.47,deck:true,traversal:grounded});
+  assert.equal(audio.stats.steps,1);assert.equal(audio.stats.surface,'deck');
+});
+
+test('each skipping stone contact is gated, spatialized and softer and higher at lower energy',t=>{
+  const doc=install(t),sfx=new Sfx(),ctx=sfx.start()!.context as unknown as Context;
+  sfx.skip(0);sfx.skip(-.8);sfx.skip(Infinity);sfx.skip(1,NaN);
+  assert.equal(ctx.sources.length,0);
+  sfx.skip(1,-.8);sfx.skip(.13,.64);
+  const [a,b]=ctx.sources;
+  assert.ok(a.playbackRate.value<b.playbackRate.value);
+  assert.ok((a.connected as GainNode).gain.value>(b.connected as GainNode).gain.value);
+  assert.ok(ctx.pans[0].pan.value<0&&ctx.pans[1].pan.value>0);
+  assert.equal(ctx.buffers,1);assert.equal(sfx.stats.town?.skips,2);
+  sfx.setPaused(true);sfx.skip(.6);sfx.setPaused(false);
+  sfx.setMuted(true);sfx.skip(.6);sfx.setMuted(false);doc.hidden=true;sfx.skip(.6);
+  assert.equal(sfx.stats.town?.skips,2);
 });
 
 test('the deck covers shallow water, indoor floor covers soil, the exposed shoreline has its own material',()=>{

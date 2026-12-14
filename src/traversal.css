@@ -1,0 +1,158 @@
+/* Keep the thumb target fixed as nearby actions appear or disappear. */
+#hud #jump{
+  position:absolute;right:var(--pad);bottom:calc(var(--south) + 74px);
+  width:66px;height:66px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+  border:0;border-radius:50%;padding:0;color:var(--vellum);font:600 11px/1.1 var(--ui);letter-spacing:-.01em;
+  pointer-events:auto;touch-action:none;user-select:none;-webkit-touch-callout:none;
+  background:var(--frost);box-shadow:var(--glint),0 0 0 2px #aef6ee59;
+  backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);
+}
+#hud #jump svg{width:27px;height:27px;stroke-width:1.85;color:#a3f3df}
+#hud #jump[data-mode=jump]{box-shadow:var(--glint),0 0 0 2px #ffffff3d}
+#hud #jump[data-mode=jump] svg{color:var(--champagne)}
+#hud #jump:active{background:#25445c;color:white}
+#hud #jump kbd,#start #how kbd{
+  padding:5px 7px;border-radius:7px;font:650 11px/1.1 var(--ui);letter-spacing:0;
+  background:#eff1f4;color:#161f29;box-shadow:0 1px 4px #0b121a40
+}
+#hud #jump kbd{position:absolute;right:50%;bottom:-14px;transform:translateX(50%);min-width:24px}
+#hud:not(.on-touch) .joy{display:none}
+#hud:not(.on-touch):has(#jump:not([hidden],[data-mode=jump])) #switch-action{right:calc(var(--pad) + 83px)}
+#hud:not(.on-touch):has(#prompt:not([hidden])) .sub{bottom:max(16%,max(7.4%,var(--south)) + 79px)}
+body #fps{pointer-events:none}
+@media(max-width:520px) and (min-height:521px){
+  body #fps{top:calc(max(15px,env(safe-area-inset-top)) + 165px)}
+}
+@media(max-height:520px){
+  body #fps{top:calc(max(12px,env(safe-area-inset-top)) + 57px);right:calc(max(var(--pad),env(safe-area-inset-right)) + 93px)}
+}
+@media(min-width:821px){
+  #hud:not(.on-touch):has(#switch-action:not([hidden]),#jump:not([hidden],[data-mode=jump])) :is(.home-message,.sub){
+    max-width:min(535px,100vw - 2 * (var(--pad) + 235px))
+  }
+}
+@media(max-width:820px){
+  #hud:not(.on-touch){--shortcuts:230px}
+  #hud:not(.on-touch) :is(.home-message,.sub,.prompt){
+    left:calc((100vw - var(--shortcuts)) / 2);
+    max-width:calc(100vw - 2 * var(--pad) - var(--shortcuts));
+  }
+}
+@media(max-width:520px){
+  #hud:not(.on-touch){--shortcuts:144px}
+  #hud:not(.on-touch):has(#jump:not([hidden],[data-mode=jump])) #switch-action{
+    right:var(--pad);bottom:calc(var(--south) + 157px);max-width:130px
+  }
+}
+@media(max-width:520px) and (max-height:390px){
+  #hud:not(.on-touch) .radarbox{display:none}
+  body:has(#hud:not(.on-touch)) #fps{right:var(--pad);white-space:normal}
+}
+#hud:not(.on-touch) #jump[data-mode=jump],html:not([data-pad]) #hud.on-touch #jump kbd,
+#hud:is(.cine,.greeting) #jump{display:none}
+
+#hud.on-touch{
+  --jump-edge:max(var(--pad),env(safe-area-inset-right));
+  --jump-size:clamp(64px,18vw,76px);
+  --quick-size:52px;
+  --action-size:94px;
+  --button-gap:14px;
+  --buttons-base:calc(var(--south) + 12px);
+  --action-edge:calc(var(--jump-edge) + var(--jump-size) + var(--button-gap));
+}
+#hud.on-touch #jump{bottom:var(--buttons-base);right:var(--jump-edge);width:var(--jump-size);height:var(--jump-size)}
+#hud.on-touch #quick{
+  right:calc(var(--jump-edge) + (var(--jump-size) - var(--quick-size)) / 2);
+  bottom:calc(var(--buttons-base) + var(--jump-size) + var(--button-gap));
+  width:var(--quick-size);height:var(--quick-size)
+}
+#hud.on-touch #act{
+  right:var(--action-edge);bottom:var(--buttons-base);width:var(--action-size);height:var(--action-size);
+}
+#hud.on-touch #act #actt{max-width:calc(var(--action-size) - 8px);overflow-wrap:anywhere}
+#hud.on-touch #switch-action{
+  right:var(--action-edge);bottom:calc(var(--buttons-base) + var(--action-size) + var(--button-gap));
+  width:var(--action-size);padding-inline:5px;font:600 12px/1.15 var(--ui)
+}
+@media(max-width:375px){
+  #hud.on-touch{--action-size:88px;--button-gap:12px;--quick-size:48px}
+}
+@media(max-height:520px) and (orientation:landscape){
+  #hud.on-touch{
+    --buttons-base:calc(var(--south) + 5px);--button-gap:10px;
+    --jump-size:64px;--quick-size:46px;--action-size:84px;
+    --stick-space:calc(var(--pad) + 102px);
+    --thumb-space:calc(var(--action-edge) + var(--action-size))
+  }
+  #hud.on-touch:has(#act[hidden]){--thumb-space:calc(var(--jump-edge) + var(--jump-size))}
+  #hud.on-touch :is(.home-message,.sub):not([hidden]){
+    left:calc((100% + var(--stick-space) - var(--thumb-space)) / 2);
+    max-width:min(456px,100vw - var(--stick-space) - var(--thumb-space) - 20px);
+    bottom:var(--buttons-base);padding:9px 12px
+  }
+}
+@media(max-height:520px) and (orientation:portrait){
+  #hud.on-touch :is(.home-message,.sub):not([hidden]){
+    max-width:calc(100vw - 2 * var(--pad));bottom:calc(var(--south) + 183px)
+  }
+  #hud.on-touch .sub p{font-size:calc(15px * var(--type-scale,1))}
+}
+@media(max-height:520px) and (min-width:821px){
+  #hud:not(.on-touch) .radarbox{top:auto;bottom:var(--south)}
+}
+@media(max-height:305px){
+  #hud .radarbox{display:none}
+  #hud .sub p{font-size:calc(15px * var(--type-scale,1))}
+}
+/* Give dialogue and enlarged captions priority on very small screens. */
+@media(max-width:375px) and (max-height:610px),(max-width:640px) and (max-height:375px){
+  #hud:has(#sub:not([hidden])) :is(.mission,.radarbox,#waypoint),
+  body:has(#hud #sub:not([hidden])) #fps{display:none}
+}
+@media(prefers-reduced-transparency:reduce){
+  #hud #jump{background:#172531;backdrop-filter:none;-webkit-backdrop-filter:none}
+}
+
+/* One input-aware hint beside the entry points, after loading. */
+#start #how{
+  display:flex;align-items:center;gap:9px;margin:14px 0 0;opacity:1;
+  color:#fcf6e9;font:500 13px/1.4 var(--ui);letter-spacing:-.01em;text-shadow:0 2px 5px #030d1a
+}
+#start #how svg{width:22px;height:22px;flex:none;fill:none;stroke:var(--champagne);stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round}
+#start #how kbd{min-width:24px;text-align:center;text-shadow:none;background:var(--champagne)}
+#start:not([data-state=ready]) #how,#start #how:not(.on-touch) svg,
+html[data-pad] #start #how svg,html:not([data-pad]) #start #how.on-touch kbd{display:none}
+@media(max-width:440px),(max-height:610px){
+  #start #how{font-size:12px;gap:5px;margin-top:8px}
+}
+@media(max-width:350px){
+  #start .wordmark{font-size:12px;gap:6px}
+}
+/* In short portraits the title sits across the bright sunset. */
+@media(orientation:portrait) and (max-height:690px){
+  #start[data-state=ready] .loading-art::before{
+    content:'';position:absolute;z-index:1;inset:0;
+    background:radial-gradient(ellipse 110% 41% at 4% 33%,#05131f8c,#07182976 54%,transparent 91%)
+  }
+}
+/* Keep both destinations and any saved journey above the fold in landscape. */
+@media(orientation:landscape) and (min-width:520px) and (max-height:450px){
+  #start.start-screen[data-state=ready]{
+    --bound:max(5vw,env(safe-area-inset-left),env(safe-area-inset-right));
+    --inset:max(3.4vh,env(safe-area-inset-top));padding-bottom:max(4px,env(safe-area-inset-bottom));gap:6px
+  }
+  #start[data-state=ready] .loading-panel{
+    display:grid;max-width:650px;width:100%;grid-template-columns:minmax(190px,1fr) minmax(0,1.52fr);gap:0 8px;align-items:center
+  }
+  #start[data-state=ready] .startbtns{display:contents}
+  #start[data-state=ready] :is(h1,.hook,.ref,.savenote,#how){grid-column:1 / -1}
+  #start[data-state=ready] h1{max-width:none;font-size:min(7vw,11vh)}
+  #start[data-state=ready] .ref{margin-bottom:12px}
+  #start[data-state=ready] #go{padding-inline:9px;min-height:46px}
+  #start[data-state=ready] #how{margin-top:4px}
+  #start[data-state=ready] #novo{min-height:40px}
+  #start[data-state=ready] .savenote{font:500 11px/1.4 var(--ui);color:#fff6e7;text-shadow:0 1px 4px #091017,0 0 9px #091017}
+  #start[data-state=ready]:has(#novo:not([hidden])) #go::after{display:none}
+  #start[data-state=ready]:has(#novo:not([hidden])) .savenote{grid-column:2;margin-top:4px}
+  #start[data-state=ready] .visit-options:has(#visit-market:not([hidden])) #visit svg{display:none}
+}

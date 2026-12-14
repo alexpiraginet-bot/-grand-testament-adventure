@@ -1,13 +1,40 @@
 // Controls. PC: WASD or arrows to walk, Shift to run, mouse to look (drag, or click the scene to lock the pointer),
-// E to act. Phone: a joystick always shown at the lower left (joystick.ts), drag on the right side to look, the
-// round action button with the hand.
+// E to act, Space to jump or push off. Phone: stick on the left, drag on the right to look, thumb buttons to act.
 import { JOY_CAPTURE_RATIO, JOY_RADIUS, stickOrigin, stickVector } from "./joystick.ts";
+
+export type JumpMode = 'jump'|'swim'|'dive'|'climb'|'vault'|'hidden';
+const jumps = {
+  jump: ['Pular', 'Pular'],
+  swim: ['Impulso', 'Impulso na água'],
+  dive: ['Nadar', 'Saltar do barco e nadar'],
+  climb: ['Subir', 'Subir da água'],
+  vault: ['Subir', 'Subir na mureta'],
+} as const;
+
+// A second finger must work while the first is steering. Use pointerdown
+// regardless of isPrimary. Keyboard and assistive technology activate once.
+function press(button:HTMLElement,queue:()=>void) {
+  const activate=(e:KeyboardEvent)=>e.key==='Enter'||e.key===' '||e.code==='Enter'||e.code==='NumpadEnter'||e.code==='Space';
+  button.addEventListener('pointerdown',e=>{
+    if(e.button!==0)return;
+    e.preventDefault();queue();
+  });
+  button.addEventListener('keydown',e=>{
+    if(!activate(e)||e.isComposing||e.ctrlKey||e.altKey||e.metaKey)return;
+    e.preventDefault();if(!e.repeat)queue();
+  });
+  button.addEventListener('keyup',e=>{if(activate(e))e.preventDefault();});
+  button.addEventListener('click',e=>{if(e.detail===0)queue();});
+}
 
 export class Input {
   move = { x: 0, y: 0 };          // x right, y forward, length <= 1
   run = false;
   look = { dx: 0, dy: 0 };        // accumulated pixels since the last read
   private actionQueued = false;
+  private jumpQueued = false;
+  private jumpMode:JumpMode = 'hidden';
+  private readonly jumpButton:HTMLButtonElement|null;
   private focusQueued = false;
   readonly touch: boolean;
   private keys = new Set<string>();
@@ -20,7 +47,9 @@ export class Input {
   private suspended = false;
   private resetControls: () => void;
 
-  constructor(canvas: HTMLCanvasElement, joy: HTMLElement, knob: HTMLElement, actionBtn: HTMLElement) {
+  constructor(canvas: HTMLCanvasElement, joy: HTMLElement, knob: HTMLElement, actionBtn: HTMLElement,
+    jumpBtn=document.querySelector<HTMLButtonElement>('#jump')) {
+    this.jumpButton=jumpBtn;
     this.touch = matchMedia("(pointer: coarse)").matches || "ontouchstart" in window;
     joy.classList.toggle("rest", this.touch);           // on a phone the stick stays in view, waiting for the thumb
     const releaseStick = () => {
@@ -28,11 +57,17 @@ export class Input {
       knob.style.transform = ""; joy.style.transform = ""; joy.classList.remove("on");
     };
     this.resetControls = () => {
-      this.keys.clear(); this.actionQueued = false; this.focusQueued = false; this.dragging = false;
+      this.keys.clear(); this.actionQueued = false; this.focusQueued = false; this.jumpQueued = false; this.dragging = false;
       this.lookId = null; this.look = { dx: 0, dy: 0 }; releaseStick();
     };
     addEventListener("keydown", (e) => {
-      if (this.suspended || e.repeat || e.altKey || e.ctrlKey || e.metaKey || (e.target instanceof Element && e.target.closest("input, textarea, select, [contenteditable]"))) return;
+      if (this.suspended || e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey || (e.target instanceof Element && e.target.closest("input, textarea, select, [contenteditable]"))) return;
+      if (e.code==='Space'||e.key===' ') {
+        if(this.jumpMode==='hidden'||(e.target instanceof Element && e.target.closest('button,a,summary,dialog,[role="button"],[role="dialog"]')))return;
+        e.preventDefault();if(!e.repeat)this.queueJump();
+        return;
+      }
+      if(e.repeat)return;
       this.keys.add(e.code);
       if(e.code==='KeyQ')this.focusQueued=true;
       if (e.code === "KeyE" || (e.code === "Enter" && !(e.target instanceof Element && e.target.closest("button, a")))) this.actionQueued = true;
@@ -80,17 +115,8 @@ export class Input {
       if (e.cancelable) e.preventDefault();
     };
     for (const ev of ["touchstart", "touchmove", "touchend", "touchcancel"] as const) canvas.addEventListener(ev, t, { passive: false });
-    actionBtn.addEventListener("pointerdown", (e) => { e.preventDefault(); this.queueAction(); });
-    const actionKey=(e:KeyboardEvent)=>e.key==='Enter'||e.key===' '||e.code==='Enter'||e.code==='NumpadEnter'||e.code==='Space';
-    // Prevent the button's native click on every repeated Enter keydown (and Space
-    // keyup). One physical key press queues once, even after a frame consumed it.
-    actionBtn.addEventListener('keydown',e=>{
-      if(!actionKey(e))return;e.preventDefault();if(!e.repeat)this.queueAction();
-    });
-    actionBtn.addEventListener('keyup',e=>{if(actionKey(e))e.preventDefault();});
-    // Assistive technology can activate without pointer/keyboard events. Keep that
-    // click path; native pointer clicks already queued on pointerdown are ignored.
-    actionBtn.addEventListener('click',e=>{if(e.detail===0)this.queueAction();});
+    press(actionBtn,()=>this.queueAction());
+    if(jumpBtn)press(jumpBtn,()=>this.queueJump());
   }
 
   /** The joystick writes move/run directly, and draws the knob where the thumb is (clamped to the rim). */
@@ -120,10 +146,30 @@ export class Input {
   }
 
   queueAction() { if (!this.suspended) this.actionQueued = true; }
+  queueJump(){if(!this.suspended&&this.jumpMode!=='hidden')this.jumpQueued=true;}
+  takeJump(){const jump=this.jumpQueued;this.jumpQueued=false;return jump;}
+  setJumpMode(mode:JumpMode){
+    if(this.jumpMode===mode)return;
+    this.jumpMode=mode;
+    if(mode==='hidden')this.jumpQueued=false;
+    const btn=this.jumpButton;
+    if(!btn)return;
+    btn.hidden=this.suspended||mode==='hidden';
+    if(btn.hidden&&btn===document.activeElement)btn.blur();
+    if(mode==='hidden')return;
+    const [word,label]=jumps[mode];
+    btn.dataset.mode=mode;
+    btn.setAttribute('aria-label',label);
+    btn.querySelector('span')!.textContent=word;
+    btn.querySelector('use')!.setAttribute('href','#i-'+(mode==='vault'?'climb':mode));
+  }
   queueFocus(){if(!this.suspended)this.focusQueued=true;}
   takeFocus(){const value=this.focusQueued;this.focusQueued=false;return value;}
 
-  setSuspended(suspended: boolean) { this.suspended = suspended; this.resetControls(); }
+  setSuspended(suspended: boolean) {
+    this.suspended = suspended; this.resetControls();
+    if(this.jumpButton)this.jumpButton.hidden=suspended||this.jumpMode==='hidden';
+  }
 
   takeLook() {
     const l = { ...this.look }; this.look.dx = 0; this.look.dy = 0; return l;

@@ -27,6 +27,16 @@ namespace Cafarnaum
         private static readonly string ProbeLog = Path.Combine(Checks, "probe.log");
         private static readonly object LogLock = new object();
 
+        // A playtest build is portable. Its saved game follows the compiled
+        // identifier even if the player moves or renames the install folder.
+#if PLAYTEST
+        private const string Profile = "Cafarnaum.Teste-" + Playtest.Id;
+        private const string TitleSuffix = "  •  Teste " + Playtest.Id;
+#else
+        private const string Profile = "Cafarnaum";
+        private const string TitleSuffix = "";
+#endif
+
         private readonly bool probe;
         private readonly WebView2 view = new WebView2();
         private CoreWebView2 web;
@@ -76,7 +86,7 @@ namespace Cafarnaum
             // The normal window pipelines copies across two slots. Only a
             // controlled diagnostic run can request the single-slot baseline.
             prefetch = !probe || !File.Exists(Path.Combine(Checks, "prefetch.off"));
-            Text = "Grand Testament Adventure  •  Cafarnaum";
+            Text = "Grand Testament Adventure  •  Cafarnaum" + TitleSuffix;
             Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             BackColor = Color.FromArgb(16, 27, 27);
             AutoScaleMode = AutoScaleMode.None;
@@ -147,7 +157,8 @@ namespace Cafarnaum
                 if (!File.Exists(Path.Combine(dist, "index.html"))) throw new FileNotFoundException("jogo/dist");
                 if (probe) ArmProbeDeadline();
                 string profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "GrandTestamentAdventure", probe ? "Cafarnaum.Probe" : "Cafarnaum");
+                    "GrandTestamentAdventure", probe ? Profile + ".Probe" : Profile);
+                if (probe) WriteLog("Perfil " + Path.GetFileName(profile));
                 var options = new CoreWebView2EnvironmentOptions();
                 if (probe) options.AdditionalBrowserArguments = "--disable-backgrounding-occluded-windows " +
                     "--disable-renderer-backgrounding --disable-background-timer-throttling " +
@@ -183,7 +194,13 @@ namespace Cafarnaum
                         "addEventListener('keydown',e=>{if(e.key==='F11'&&!e.repeat&&!e.altKey&&!e.ctrlKey){" +
                         "e.preventDefault();chrome.webview.postMessage('ui:fullscreen')}},true);");
                 }
-                if (!closing) web.Navigate(Page + (probe ? "?debug&probe" : "") + "#nr=auto.shared");
+                // A portable copy has no local worker. It keeps the desktop
+                // renderer and resolution picker without requesting a frame.
+                // LocalFrames still verifies both file digests before use.
+                bool hasWorker = File.Exists(Path.Combine(Root, "Neural", "Motor", "LimiarNeural.exe")) &&
+                    File.Exists(Path.Combine(Root, "Neural", "Producao", "Entrada", "VE3.zip"));
+                if (!closing) web.Navigate(Page + (probe ? "?debug&probe" : "") +
+                    (hasWorker ? "#nr=auto.shared" : "#view=auto.native"));
             }
             catch (Exception ex) { Fail(ex.ToString()); }
         }

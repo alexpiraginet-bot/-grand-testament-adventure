@@ -7,12 +7,53 @@ import {DEPTH_LIMIT,lakeDepthField,regionalShore} from './lake-ripple-depth.ts';
 import {rng} from './world-layout.ts';
 
 const horizonTints=new WeakMap<THREE.Object3D,THREE.Color>();
+type LakeContacts={
+  readonly time:number;
+  strike:(x:number,z:number,strength:number,age:number,footstep:boolean)=>void;
+  clear:()=>void;
+};
+const contacts=new WeakMap<THREE.Object3D,LakeContacts>();
+
+/** Animated contact points share the lake's existing normal-map impulses.
+ * Keep these handles out of userData, which is part of the QA snapshot. */
+export function lakeContacts(scene:THREE.Scene){
+  for(const child of scene.children){
+    const driver=contacts.get(child);
+    if(driver)return driver;
+  }
+  return null;
+}
+
 export function lakeTint(scene:THREE.Scene){
   for(const child of scene.children){
     const tint=horizonTints.get(child);
     if(tint)return tint;
   }
   return null;
+}
+
+/** The cinema MRT writes a view normal even for transparent fragments.
+ * A double-sided ribbon would flip that normal on the mirrored half of
+ * the wake, darkening the lake in GTAO even where foam is invisible.
+ * Keep a single up-facing surface across turns, reversals and eddies. */
+export function wakeSurface(geo:THREE.BufferGeometry,map:THREE.Texture){
+  const pos=geo.getAttribute('position'),index=geo.getIndex()!;
+  index.setUsage(THREE.DynamicDrawUsage);
+  const up=new Float32Array(pos.count*3);
+  for(let i=1;i<up.length;i+=3)up[i]=1;
+  geo.setAttribute('normal',new THREE.BufferAttribute(up,3));
+  const material=new THREE.MeshBasicMaterial({map,vertexColors:true,transparent:true,depthWrite:false,alphaTest:1/255});
+  function draw(count:number){
+    for(let i=0;i<count;i+=3){
+      const a=index.getX(i),b=index.getX(i+1),c=index.getX(i+2);
+      const x=pos.getX(a),z=pos.getZ(a);
+      const ny=(pos.getZ(b)-z)*(pos.getX(c)-x)-(pos.getX(b)-x)*(pos.getZ(c)-z);
+      if(ny<0){index.setX(i+1,c);index.setX(i+2,b);}
+    }
+    index.needsUpdate=true;
+    geo.setDrawRange(0,count);
+  }
+  return {material,draw};
 }
 
 export type LakeOptions={mobile?:boolean;reflection?:boolean};
@@ -138,6 +179,9 @@ export function water(size:number,terrain:Terrain,options:LakeOptions={}){
   }
   const depth=bathymetry(positionWorld.xz).add(positionWorld.y);
   const wakes=Array.from({length:options.mobile?2:4},()=>uniform(new THREE.Vector4(0,0,-10,0)));
+  // A breaststroke touches both sides at once. Fade each pair before
+  // the next set of hands or feet reuses these two (phone) or four slots.
+  const pulseLife=options.mobile?.59:1.16;
   let latest=-1,lastX=0,lastZ=0,lastTime=-10;
   const m=new THREE.MeshPhysicalNodeMaterial({roughness:.16,metalness:0,ior:1.333,specularIntensity:options.reflection&&!options.mobile?.18:.64,transparent:true,depthWrite:false});
   m.name=LAKE_STYLE.revision;
@@ -149,14 +193,15 @@ export function water(size:number,terrain:Terrain,options:LakeOptions={}){
   const crossNormal=vec2(b.x.mul(.61).sub(b.y.mul(.7924)),b.x.mul(.7924).add(b.y.mul(.61)));
   const eye=cameraPosition.sub(positionWorld),distance=eye.length();
   const angle=clamp(eye.normalize().y,0,1);
+  const chop=a.x.mul(.046).add(b.y.mul(.017));
   let pulse:THREE.Node<'vec2'>=vec2(0,0),froth:THREE.Node<'float'>=float(0);
   for(const packed of wakes){
     const offset=positionWorld.xz.sub(packed.xy);
     const age=clock.sub(packed.z).max(0),radius=age.mul(1.29).add(.06);
     const d=offset.length().max(.001);
-    const edge=d.sub(radius);
+    const edge=d.sub(radius).add(chop);
     const weight=smoothstep(0,.46,edge.abs()).oneMinus()
-      .mul(smoothstep(0,1.82,age).oneMinus()).mul(packed.w);
+      .mul(smoothstep(0,pulseLife,age).oneMinus()).mul(packed.w);
     const slope=edge.mul(19).cos().mul(weight);
     pulse=pulse.add(vec2(offset.x,offset.y.negate()).div(d).mul(slope).mul(.48));
     froth=froth.add(weight.mul(slope.abs()));
@@ -173,7 +218,9 @@ export function water(size:number,terrain:Terrain,options:LakeOptions={}){
   const lace=swash.mul(113).sub(clock.mul(1.53)).add(cloud.mul(3)).sin().smoothstep(-.13,.94);
   const foam=smoothstep(-.006,.012,swash).mul(smoothstep(.019,.087,swash).oneMinus())
     .mul(lace.add(.26)).mul(smoothstep(.26,.66,detail.a.add(noise.y.mul(.37)).add(b.x.mul(.18))));
-  const trail=froth.mul(.56).add(foam.mul(.58)).clamp(0,1);
+  // High-frequency foam sits on a separate, local waterline mesh. Here
+  // the moving crests mostly refract the reflection. Cut them at the shore.
+  const trail=froth.mul(.31).mul(smoothstep(0,.054,depth)).add(foam.mul(.58)).clamp(0,1);
   const lens=a.y.add(b.x).add(noise.y.mul(.33)).abs().smoothstep(.01,.13).oneMinus()
     .mul(smoothstep(.13,1.4,depth).oneMinus()).mul(.28);
   m.colorNode=mix(body.mul(lens.add(1)),color(0xd8e3d7),trail);
@@ -225,9 +272,21 @@ export function water(size:number,terrain:Terrain,options:LakeOptions={}){
   }
   const diagnostics={revision:LAKE_STYLE.revision,triangles:mesh.geometry.index!.count/3,
     maxWaveHeight:LAKE_STYLE.maximumWaveHeight,reflection:!!reflection,mirrorActive:!!reflection,reflectionResolution:reflection?LAKE_STYLE.reflectionResolution:0,
-    textureBytes:256*256*4+pixels.byteLength,clock:0,steps:0,
+    textureBytes:256*256*4+pixels.byteLength,clock:0,steps:0,contacts:0,
     regionalDepth:!!outer,patch:terrain.region?centre.value:null};
   mesh.userData.lakeSurface=diagnostics;
+  function clear(){
+    for(const wake of wakes)wake.value.w=0;
+    latest=-1;lastTime=-10;
+  }
+  function strike(x:number,z:number,strength:number,age:number,footstep:boolean){
+    if(!Number.isFinite(x+z+strength+age)||strength<=0||age<0||age>pulseLife||terrain.heightAt(x,z)>=0)return;
+    latest=(latest+1)%wakes.length;
+    wakes[latest].value.set(x,z,clock.value-age,Math.min(1,strength));
+    diagnostics.contacts++;
+    if(footstep)diagnostics.steps++;
+  }
+  contacts.set(mesh,{get time(){return clock.value;},strike,clear});
   if(reflection){
     // The mirror contribution fades completely at 144 m. When even the
     // nearest coastline sample is farther (including the grid margin), turn
@@ -247,6 +306,7 @@ export function water(size:number,terrain:Terrain,options:LakeOptions={}){
     };
   }
   m.addEventListener('dispose',()=>{
+    contacts.delete(mesh);
     if(patch.get(terrain)===centre.value)patch.delete(terrain);
     nrm.dispose();depthMap.dispose();reflection?.dispose();
   });
@@ -256,18 +316,14 @@ export function water(size:number,terrain:Terrain,options:LakeOptions={}){
       shiftPatch(geometry,centre.value,size,player.x,player.z);
     }
     if(t===diagnostics.clock)return;
-    if(t<diagnostics.clock){
-      for(const wake of wakes)wake.value.w=0;
-      lastTime=-10;
-    }
+    if(t<diagnostics.clock)clear();
     clock.value=t;diagnostics.clock=t;
     if(player&&speed>.13&&t-lastTime>=.16){
       const {x,z}=player,bottom=terrain.heightAt(x,z);
       if(bottom>=0||bottom<-.56)return;
       if(t-lastTime<.72&&Math.hypot(x-lastX,z-lastZ)<.38)return;
-      latest=(latest+1)%wakes.length;
-      wakes[latest].value.set(x,z,t,Math.min(1,.32+speed*.29));
-      lastX=x;lastZ=z;lastTime=t;diagnostics.steps++;
+      strike(x,z,.32+speed*.29,0,true);
+      lastX=x;lastZ=z;lastTime=t;
     }
   }
   return {mesh,update};

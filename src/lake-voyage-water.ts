@@ -4,7 +4,8 @@ import {CHANNEL,mooring,deckHeight,pierCoords,pierPlans,pierPoint,PIER_END,type 
 import type {Vec2} from './missions.ts';
 
 export type Leg=Vec2&{through?:true;arc?:{start:number;end:number;length:number}};
-export type Lane={a:Vec2;b:Vec2;radius:number};
+export type Lane={a:Vec2;b:Vec2;radius:number;boat?:number};
+type Vacated=(id:number)=>boolean;
 export type Margin={margin:number;nx:number;nz:number;traffic:boolean};
 type Bounds={west:number;east:number;north:number;south:number};
 const radius=BOAT_METRES.length*.5*BOATS[SKIFF].scale+.27;
@@ -20,7 +21,7 @@ export function fleetLanes(bounds?:Bounds):Lane[]{
     if(bounds&&(plan.z+along+r<bounds.north||plan.z-along-r>bounds.south||
       plan.x+along+r<bounds.west||plan.x-along-r>bounds.east))return [];
     const tip=(d:number)=>({x:plan.x+Math.cos(plan.rot)*d,z:plan.z-Math.sin(plan.rot)*d});
-    return [{a:tip(-along),b:tip(along),radius:r}];
+    return [{a:tip(-along),b:tip(along),radius:r,boat:id}];
   });
 }
 const tOnSegment=(x:number,z:number,a:Vec2,b:Vec2)=>{
@@ -32,8 +33,9 @@ function dist2(p:Vec2,a:Vec2,b:Vec2){
   return (p.x-a.x-(b.x-a.x)*t)**2+(p.z-a.z-(b.z-a.z)*t)**2;
 }
 const cross=(a:Vec2,b:Vec2,c:Vec2)=>(b.x-a.x)*(c.z-a.z)-(b.z-a.z)*(c.x-a.x);
-export function clearLanes(lanes:readonly Lane[],a:Vec2,b:Vec2){
-  for(const {a:u,b:v,radius} of lanes){
+export function clearLanes(lanes:readonly Lane[],a:Vec2,b:Vec2,vacated?:Vacated){
+  for(const {a:u,b:v,radius,boat} of lanes){
+    if(boat!==undefined&&vacated?.(boat))continue;
     // A segment intersects a 2D capsule iff it crosses the axis or one of
     // the four endpoint projections is within the radius.
     const r2=radius*radius;
@@ -42,7 +44,7 @@ export function clearLanes(lanes:readonly Lane[],a:Vec2,b:Vec2){
   }
   return true;
 }
-export function clearance(bounds:Bounds,lanes:readonly Lane[],x:number,z:number,nearby?:Margin[],shoals?:Vec2[]){
+export function clearance(bounds:Bounds,lanes:readonly Lane[],x:number,z:number,nearby?:Margin[],shoals?:Vec2[],vacated?:Vacated){
   let margin=Infinity,nx=0,nz=0,traffic=false;
   const inspect=(room:number,u:number,v:number,lane:boolean)=>{
     if(nearby&&room<3.8)nearby.push({margin:room,nx:u,nz:v,traffic:lane});
@@ -50,7 +52,8 @@ export function clearance(bounds:Bounds,lanes:readonly Lane[],x:number,z:number,
   };
   inspect(x-bounds.west,1,0,false);inspect(bounds.east-x,-1,0,false);
   inspect(z-bounds.north,0,1,false);inspect(bounds.south-z,0,-1,false);
-  for(const {a,b,radius} of lanes){
+  for(const {a,b,radius,boat} of lanes){
+    if(boat!==undefined&&vacated?.(boat))continue;
     const t=tOnSegment(x,z,a,b);
     const dx=x-a.x-(b.x-a.x)*t,dz=z-a.z-(b.z-a.z)*t;
     const d=Math.hypot(dx,dz);
@@ -77,6 +80,7 @@ export class LakeChart {
   readonly sites;
   readonly gate:Vec2;
   private readonly lanes=fleetLanes();
+  private vacated?:Vacated;
   private readonly bounds:Bounds;
   private readonly direct=new Set<Port>();
   private readonly viaTurn=new Map<Port,boolean>();
@@ -90,7 +94,6 @@ export class LakeChart {
     // five metres so the entire hull and seat stay inside that boundary.
     const b=(field.extent??0)*.5-65;
     this.bounds={west:-b,east:b,north:-b,south:b};
-    this.lanes.push({a:{x:-6,z:359.7},b:{x:64,z:359.7},radius:6.35});
     for(const p of PIER_SITES)
       this.lanes.push({a:{x:p.x,z:p.z},b:{x:p.x,z:p.z+p.length},radius:radius+p.half+.15});
     const story=field.meta?.points?.barco;
@@ -98,7 +101,7 @@ export class LakeChart {
       const [x,z]=story;
       this.lanes.push({a:{x,z},b:{x,z},radius:9.5});
     }
-    const plans=pierPlans(field,blocked,seatOffset);
+    const plans=(field.extent??0)>=30720?pierPlans(field,blocked,seatOffset):[];
     for(const p of plans){
       this.lanes.push({a:p.site,b:pierPoint(p,p.length+PIER_END),radius:radius+1});
       const {u,v,scale}=mooring(p),half=3.08*scale;
@@ -112,6 +115,10 @@ export class LakeChart {
     });
     this.sites=this.ports.map(p=>p.site);
   }
+  /** Omit only original berths whose actual hulls the moving collision
+   * guard now owns. Evaluate at query time, even on a cached shore tile.
+   * Removed lanes cannot invalidate preflighted crossing corridors. */
+  observeFleet(vacated:Vacated){this.vacated=vacated;}
   // Validate the second route to a reachable port only if a later
   // cross-lake passage needs it. Avoid duplicate scans during startup.
   private turnPassage(p:Port){
@@ -136,13 +143,13 @@ export class LakeChart {
       for(let u=i*8-10;u<=i*8+18;u+=2)for(let v=j*8-10;v<=j*8+18;v+=2)
         if(!(this.field.heightAt(u,v)<-depth))this.shoals.push({x:u,z:v});
     }
-    return clearance(this.bounds,this.local,x,z,contacts,this.shoals);
+    return clearance(this.bounds,this.local,x,z,contacts,this.shoals,this.vacated);
   }
   /** Sample a corridor wider than the swept hull. Entire long legs are
    * checked only on course selection, never in the autopilot's inner loop. */
   clear(a:Vec2,b:Vec2){
     const extent=Math.max(Math.abs(a.x),Math.abs(a.z),Math.abs(b.x),Math.abs(b.z));
-    if(!(extent<=this.bounds.east)||!clearLanes(this.lanes,a,b))return false;
+    if(!(extent<=this.bounds.east)||!clearLanes(this.lanes,a,b,this.vacated))return false;
     const dx=b.x-a.x,dz=b.z-a.z,d=Math.hypot(dx,dz),n=Math.max(1,Math.ceil(d/3));
     const px=-dz/(d||1)*5.5,pz=dx/(d||1)*5.5;
     for(let i=0;i<=n;i++){

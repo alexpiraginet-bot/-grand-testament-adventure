@@ -211,3 +211,14 @@ test('mapped image size is negotiated with a fixed command from an allowlist',as
     assert.equal(new DataView(b).getUint16(b.byteLength-2,true),701);
   }
 });
+
+test('a portable Windows build keeps native resolution without a neural connection',()=>{
+  const hash='#view=auto.native';
+  for(const h of ['720','1080','1440']){
+    const height=Number(h);
+    assert.deepEqual(parseDesktopFrame('cafarnaum.example',hash,true,h),{width:height*16/9,height,endpoint:'native'});
+    assert.equal(parseDesktopFrame('cafarnaum.example',hash,false,h),null);
+    assert.equal(parseDesktopFrame('127.0.0.1',hash,true,h),null);
+    assert.equal(parseDesktopFrame('example.org',hash,true,h),null);
+  }
+});

@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import {hullResponse} from './hull-response.ts';
 import {rng} from './world-layout.ts';
 import type {Vec2} from './missions.ts';
 import {Surface,tau,along,type HarborMaterials,type Point3} from './harbor-mesh.ts';
@@ -224,8 +225,9 @@ export function boatPose(plan:BoatPlan,t:number,index:number,sample:WaveSample=l
   const h=(u:number,v:number)=>sample(x+u*Math.cos(yaw)+v*Math.sin(yaw),z-u*Math.sin(yaw)+v*Math.cos(yaw),t);
   const a=2.61*plan.scale,b=.97*plan.scale;
   const stern=h(-a,0),bow=h(a,0),port=h(0,-b),starboard=h(0,b);
-  return {x,z,yaw,y:(stern+bow+port+starboard)*.25,
-    pitch:Math.atan2(bow-stern,2*a),roll:Math.atan2(port-starboard,2*b)};
+  const {wave,sink}=hullResponse(plan);
+  return {x,z,yaw,y:(stern+bow+port+starboard)*.25-sink,
+    pitch:Math.atan2(bow-stern,2*a)*wave,roll:Math.atan2(port-starboard,2*b)*wave};
 }
 /** Two relative gust modes propagate over the canvas, keeping the upper
  * spar and the lower corners tied. Only two uniform weights change in play. */
@@ -307,13 +309,14 @@ export function fleet(group:THREE.Group,mats:HarborMaterials,mobile:boolean,samp
   });
   const nearRange=mobile?17:34;
   const wash=waterlines(group),support=new THREE.Object3D();
-  return (t:number,viewer:Vec2,skyIntensity:number,steered?:ReturnType<typeof boatPose>)=>{
+  return (t:number,viewer:Vec2,skyIntensity:number,steered?:ReturnType<typeof boatPose>,
+    moved?:(id:number)=>ReturnType<typeof boatPose>|undefined)=>{
     wash.count=0;
     let near=0,visible=0;
     for(const low of distant.values())low.count=0;
     ships.forEach((ship,i)=>{
       const {plan,root,low}=ship;
-      const helm=i===SKIFF?steered:undefined;
+      const helm=i===SKIFF?steered:moved?.(i);
       const limit=mobile?185:286;
       const fixed=helm??plan;
       if(Math.hypot(fixed.x-viewer.x,fixed.z-viewer.z)>limit+(plan.drift??0)){

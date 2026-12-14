@@ -86,9 +86,7 @@ export class Hud {
     this.actionAnnouncement.setAttribute('aria-atomic','true');$('hud').append(this.actionAnnouncement);
     $("title").textContent = ep.titulo;
     $("ref").textContent = ep.ref_pt;
-    $("how").innerHTML = touch
-      ? "Controle à esquerda para andar · arraste do lado direito para olhar<br>Botão da mão para agir · toque na linha da missão para abrir a Bíblia"
-      : "WASD ou setas para andar · Shift corre · arraste o mouse para olhar (duplo clique trava o cursor)<br>E para agir · B abre a Bíblia";
+    $("how").classList.toggle('on-touch',touch);
     const bar = $("bar");
     bar.innerHTML = ep.missoes.map(() => "<i><b></b></i>").join("");
     this.bars = Array.from(bar.querySelectorAll("b"));
@@ -135,7 +133,11 @@ export class Hud {
     if (touch) { $("key").hidden = true; }
   }
 
-  show() { this.journeyMission=-1;this.narrativeLeft=0;$("hud").hidden = false; $("start").hidden = true; }
+  show() {
+    const active=document.activeElement;
+    if(active instanceof HTMLElement&&$('start').contains(active))active.blur();
+    this.journeyMission=-1;this.narrativeLeft=0;$("hud").hidden = false; $("start").hidden = true;
+  }
 
   /** Called after the mission/roam draw. The same receiver is used by main's dispatcher. */
   contextAction(label:string|null,touch:boolean){
@@ -146,13 +148,14 @@ export class Hud {
     button.setAttribute('aria-label',label??'Ação');
     $('actt').textContent=label??'';
   }
-  conversation(text:string|null){
-    const spoken=text?`Simão. Narrativa do jogo. ${text}`:'';
+  conversation(text:string|null,speaker?:string){
+    const spoken=text?`${speaker??'Simão'}. Narrativa do jogo. ${text}`:'';
     if(this.actionAnnouncement.textContent!==spoken)this.actionAnnouncement.textContent=spoken;
     if(!text)return;
     $('sub').hidden=false;
     if($('subt').textContent!==text)$('subt').textContent=text;
-    if($('subr').textContent!=='SIMÃO · NARRATIVA DO JOGO')$('subr').textContent='SIMÃO · NARRATIVA DO JOGO';
+    const title=speaker?speaker.toLocaleUpperCase('pt-BR'):'SIMÃO · NARRATIVA DO JOGO';
+    if($('subr').textContent!==title)$('subr').textContent=title;
   }
 
   teaching(v:TeachingView,s:State,pos:Vec2,heading:number,followers:RadarMark[],dt:number,touch:boolean,announce:boolean,storageNotice:string,notice:string|null=null,regional=''){

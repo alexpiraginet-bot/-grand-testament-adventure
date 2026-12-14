@@ -1,0 +1,132 @@
+import {Traversal,type TravelSpace,type Drive,type Walker} from './traversal.ts';
+import {ShoreAccess,registerPiers} from './traversal-shore.ts';
+import {stoneAccess} from './traversal-stone.ts';
+import {boatName} from './free-boat-play.ts';
+import {SKIFF} from './harbor-fleet.ts';
+import {WaterPath} from './water-path.ts';
+import type {VillagePhysics} from './village-physics.ts';
+import type {Obstacle} from './world-layout.ts';
+import type {StreetCrowd} from './residents.ts';
+import {BRUSH_REPLY,BRUSH_END,type StreetBump} from './street-contact.ts';
+import type {Vec2} from './missions.ts';
+import type {setupHarbor} from './harbor.ts';
+
+type ExploreOptions={
+  physics:VillagePhysics;
+  stones?:readonly Obstacle[];
+  harbor:ReturnType<typeof setupHarbor>;
+  deck:(x:number,z:number)=>number|null;
+  wave:(x:number,z:number,time:number)=>number;
+  crowd:()=>StreetCrowd|null;
+  other:(x:number,z:number)=>boolean;
+  boat:()=>{x:number;z:number;yaw:number;scale:number}|undefined;
+  mayBoard?:()=>boolean;
+  say:(text:string,seconds?:number)=>void;
+};
+
+/** The guided route still uses the conservative pedestrian map. Only the
+ * manually controlled body has vertical motion and water access. */
+export function exploration(o:ExploreOptions){
+  const {physics,harbor,deck}=o,ride=harbor.ride;
+  const motion=new Traversal(),path=new WaterPath();
+  let time=0,yaw=0,canChat=false,motionPoint:Vec2={x:0,z:0};
+  let impulse=0,swerve=0;
+  let exchange:StreetBump|null=null,elapsed=0,impactYaw=0;
+  const shore=new ShoreAccess(ride.piers,ride,deck,(x,z)=>
+    harbor.blocked(x,z)||ride.blocked(x,z)||physics.blocked(x,z)||o.other(x,z)||!!o.crowd()?.occupied(x,z,.31));
+  const stone=stoneAccess(physics,o.stones??[],(x,z)=>
+    o.other(x,z)||!!o.crowd()?.occupied(x,z,.33)||harbor.blocked(x,z)||ride.blocked(x,z)||deck(x,z)!==null);
+  registerPiers(physics,ride.piers);
+  for(const b of harbor.solids)physics.addBody(b);
+  const clear=(a:Vec2,b:Vec2)=>physics.clearLine(a,b);
+  const world:TravelSpace={
+    support(x,z,y,standing){
+      const floor=physics.supportAt(x,z,y,standing);
+      const h=deck(x,z);
+      return h===null?floor:Math.max(floor,h);
+    },
+    ceiling:(x,z,y)=>physics.ceilingAt(x,z,y),
+    wave:(x,z)=>o.wave(x,z,time),
+    ledge(p,y,angle,drive,speed){
+      const wet=y<.2?shore.ledge(p,y,angle,o.mayBoard?.()??true):null;
+      return wet??stone.ledge(p,y,angle,drive,speed);
+    },
+    climbEnd:g=>{
+      path.clear();
+      if(g.boat){
+        const id=g.vessel??SKIFF;
+        if((o.mayBoard?.()??true)&&ride.takeHelm(id)){
+          o.say(id===SKIFF?'Você está a bordo.':'Você assumiu o leme. Use o movimento para pilotar.',2.6);
+        }
+      }
+    },
+    move(p,dx,dz,y,standing){
+      const crowd=o.crowd();
+      const pass=crowd?.pass(p,dx,dz);
+      const point=physics.moveBody(p,pass?.x??dx,pass?.z??dz,y,standing,(x,z)=>{
+        if(o.other(x,z)||crowd?.blocks(x,z,p))return true;
+        if(shore.blocked(x,z,p,motion.clearingBoat))return true;
+        // The outlying yards keep their own loading and collision index.
+        // Their side ropes are already registered as finite volumes above.
+        if(ride.quayBlocked(x,z))return true;
+        const h=deck(x,z);
+        return h!==null&&h>y+(standing?.26:.001);
+      });
+      if(canChat&&crowd&&!motion.airborne&&!motion.swimming){
+        const hit=crowd.brush(point,motion.vx,motion.vz,y,clear);
+        if(hit){
+          elapsed=0;exchange=hit;impactYaw=Math.atan2(motion.vx,-motion.vz);
+          swerve=hit.side*hit.strength;
+          impulse=(Math.cos(yaw-impactYaw)<0?1:-1)*swerve;
+        }
+      }
+      return point;
+    },
+  };
+  function prepare(body:Walker,t:number,cameraYaw:number,dt:number,allowChat:boolean){
+    motionPoint=body.pos;time=t;yaw=cameraYaw;canChat=allowChat;impulse=0;
+    if(exchange){
+      elapsed+=dt;swerve=exchange.side*exchange.strength*Math.max(0,1-elapsed/.5);
+      if(elapsed>BRUSH_END||!allowChat){exchange=null;swerve=0;}
+    }
+    const story=o.boat();
+    ride.prepareFleet(t,dt,story);
+    shore.update(body.pos,t,story);
+    if(ride.anchored)path.moveAnchor(ride.anchorPoint);
+  }
+  function manual(body:Walker,dt:number,drive:Drive){
+    if(Math.hypot(drive.x,drive.z)>.08||drive.jump)path.cancel();
+    const direction=path.direction(body.pos);
+    if(direction)drive={...drive,...direction,run:true};
+    const wasWet=motion.swimming;
+    motion.update(dt,body,drive,world);
+    const note=path.track(body.pos,motion,deck(body.pos.x,body.pos.z)!==null,dt);
+    if(note)o.say(note,2.55);
+    else if(!wasWet&&motion.swimming&&drive.loaded)o.say('Carga guardada para a travessia.',2.75);
+  }
+  function carry(p:Vec2,ground:number){
+    motion.reset(p,ground,false);
+    path.clear();swerve=impulse=0;exchange=null;
+  }
+  function aboard(body:Walker,dt:number,jump:boolean){
+    path.clear();swerve=impulse=0;exchange=null;
+    motion.ride(dt,body,ride.seat.y,jump);
+  }
+  function dive(body:Walker,side=1){
+    const pose=ride.helmPose,velocity=ride.velocity,height=ride.seat.y;
+    if(!pose||!ride.dropAnchor(side))return false;
+    path.beginBoat(body.pos);
+    motion.jumpOverboard(body,height,(side>0?Math.PI:0)-pose.yaw,velocity);
+    return true;
+  }
+  function dialogue(){
+    if(!exchange)return null;
+    return elapsed<BRUSH_REPLY?{speaker:'Você',line:exchange.line}:{speaker:exchange.speaker,line:exchange.reply};
+  }
+  function diagnose(){
+    return {...motion.diagnostics(),back:path.diagnostics(),bump:swerve,exchange:dialogue(),
+      vessel:ride.helm===null?null:boatName(ride.helm),nearby:shore.closest(motionPoint,o.mayBoard?.()??true)};
+  }
+  return {motion,path,world,prepare,manual,carry,aboard,dive,dialogue,shore,diagnose,
+    get bump(){return swerve;},get sound(){return impulse;}};
+}

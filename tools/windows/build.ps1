@@ -3,7 +3,8 @@
 param(
     [Parameter(Mandatory=$true)][string]$Sdk,
     [Parameter(Mandatory=$true)][string]$Install,
-    [string]$Icon
+    [string]$Icon,
+    [ValidatePattern('\A[A-Za-z0-9][A-Za-z0-9_-]{0,39}\z')][string]$PlaytestId
 )
 $ErrorActionPreference = 'Stop'
 $sourceDir = $PSScriptRoot
@@ -41,7 +42,14 @@ $compileArgs = @(
 if ($Icon) { $compileArgs += '/win32icon:' + [IO.Path]::GetFullPath([IO.Path]::Combine($PWD.Path, $Icon)) }
 $compileArgs += [IO.Path]::Combine($sourceDir, 'Cafarnaum.cs')
 $compileArgs += [IO.Path]::Combine($sourceDir, 'LocalFrames.cs')
+$profileSource = $stage + '.cs'
 try {
+    if ($PlaytestId) {
+        $definition = 'namespace Cafarnaum { internal static class Playtest { internal const string Id = "' + $PlaytestId + '"; } }'
+        [IO.File]::WriteAllText($profileSource, $definition, [Text.Encoding]::ASCII)
+        $compileArgs += '/define:PLAYTEST'
+        $compileArgs += $profileSource
+    }
     & $compiler @compileArgs
     if ($LASTEXITCODE -ne 0 -or -not [IO.File]::Exists($stage)) { throw 'Falha na compilacao de Cafarnaum.' }
     foreach ($part in $parts) {
@@ -50,5 +58,6 @@ try {
     [IO.File]::Copy($stage, $target, $true)
 } finally {
     if ([IO.File]::Exists($stage)) { [IO.File]::Delete($stage) }
+    if ([IO.File]::Exists($profileSource)) { [IO.File]::Delete($profileSource) }
 }
 $target

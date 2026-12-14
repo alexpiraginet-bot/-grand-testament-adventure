@@ -34,7 +34,12 @@ export function quickWheel(ready:()=>boolean,pause:(p:boolean)=>void,doIt:(actio
   };
   const choose=(j:number)=>{
     if(!panel.open)return;
-    drag=null;panel.close();pause(false);trigger.blur();
+    drag=null;panel.close();
+    // Hidden buttons may retain focus until the next frame. Return Space
+    // to gameplay immediately when the wheel closes.
+    const active=document.activeElement;
+    if(active instanceof HTMLElement&&(active===trigger||panel.contains(active)))active.blur();
+    pause(false);
     if(spokes[j])doIt(spokes[j][2]);
   };
   const open=()=>{

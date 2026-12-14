@@ -21,6 +21,7 @@ import {setupHarbor} from '../src/harbor.ts';
 import {StreetCrowd,type Wardrobe} from '../src/residents.ts';
 import {StreetSpace,squared} from '../src/street-space.ts';
 import {StreetNeighbours} from '../src/street-neighbours.ts';
+import {exploration} from '../src/traversal-scene.ts';
 
 const bytes=(file:string)=>readFileSync(new URL('../'+file,import.meta.url));
 const json=(file:string)=>JSON.parse(bytes(file).toString());
@@ -57,7 +58,7 @@ function region(){
   const harbor=setupHarbor(new THREE.Scene(),t,{} as HouseMaps,true);
   const blocked=[...physical,...work.map(t=>t.box),...harbor.obstacles];
   const grove=plantVillage(t,keep,blocked.filter(local),true);
-  return {terrain:t,routes,homes,work,story,obstacles:[...blocked,...grove.trunks],market,harbor,towns,roads};
+  return {physics,terrain:t,routes,homes,work,story,obstacles:[...blocked,...grove.trunks],market,harbor,towns,roads};
 }
 const city=region(),space=new StreetSpace(city);
 const d=(a:Vec2,b:Vec2)=>Math.sqrt(squared(a,b));
@@ -253,4 +254,77 @@ test('Tiberias market comparison uses the same camera location, elapsed time and
   const baseline=new StreetCrowd({...city,roads:[],towns:[]},models,false,true);
   assert.deepEqual(measure(baseline),[[9,0],[12,5]]);
   assert.deepEqual(measure(cast()),[[43,0],[45,22]]);
+});
+
+test('running into a conversation at each market elicits one exchange and a safe sidestep',()=>{
+  const {physics,harbor}=city;
+  const centers=[buildingPoint(city.market[0],0,4.12),...city.towns.map(t=>t.center)];
+  let crowd:StreetCrowd;
+  const hero=exploration({physics,harbor,deck:harbor.deckHeight,wave:()=>0,crowd:()=>crowd,
+    other:()=>false,boat:()=>undefined,say:()=>{}});
+  function approach(){
+    for(const r of crowd.near){
+      if(r.deck||r.station||r.loop||r.route.length!==1||r.partner===null)continue;
+      for(const heading of [0,Math.PI/2,Math.PI,-Math.PI/2]){
+        const x=Math.sin(heading),z=-Math.cos(heading),pos={x:r.x-1.2*x,z:r.z-1.2*z};
+        if(!physics.blocked(pos.x,pos.z)&&physics.clearLine(pos,r)&&!crowd.occupied(pos.x,pos.z,.4)&&
+          !space.blocked(pos,r,true))return {r,x,z,pos,heading};
+      }
+    }
+    assert.fail('expected room to approach a pair of neighbours');
+  }
+  let time=0;
+  for(const hz of [14,30,60]){
+    crowd=new StreetCrowd(city,models,hz===14,hz!==14);
+    if(hz!==14)crowd.setDensity('max');
+    const dt=1/hz;
+    for(const center of centers){
+      crowd.update(center,0);
+      const {r,x,z,pos,heading}=approach(),body={pos,heading},start={x:r.x,z:r.z};
+      const previous=crowd.contact.diagnostics().spoken;
+      const lines=new Map<string,string>();
+      let offset=0,reacted=false;
+      hero.carry(pos,physics.heightAt(pos.x,pos.z));
+      crowd.update(pos,0);
+      for(let frame=0;frame<5*hz;frame++){
+        const old={x:r.x,z:r.z},run=frame<.41*hz;
+        hero.prepare(body,time,heading,dt,true);
+        hero.manual(body,dt,{x:run?x:0,z:run?z:0,run,jump:false});
+        crowd.update(pos,dt,[],{x:pos.x-4*x,z:pos.z-4*z});
+        time+=dt;
+        const line=hero.dialogue();
+        if(line)lines.set(line.speaker,line.line);
+        assert.ok(d(pos,r)>=.595-1e-8&&d(r,old)<=1.57*dt+1e-8);
+        offset=Math.max(offset,d(r,start));
+        if(r.gesture==='pardon')reacted=true;
+      }
+      const {last,spoken}=crowd.contact.diagnostics();
+      assert.ok(last&&last.id===r.id&&spoken===previous+1);
+      assert.deepEqual([...lines],[['Você',last.line],[crowd.label(r),last.reply]]);
+      assert.ok(reacted&&offset>.1&&hero.dialogue()===null);
+    }
+  }
+});
+
+test('after a brush, both travellers pass the stationary hero together and resume their route',()=>{
+  const c=cast(),road=city.roads.find(r=>r.id==='capernaum--chorazin')!;
+  const mid=road.points[Math.floor(road.points.length/2)];
+  c.setDensity('max');c.update(mid,0);
+  const r=c.near.find(r=>r.travellingWith!==undefined&&r.travellingWith>r.id&&d(r,mid)>5)!;
+  assert.ok(r);
+  const q=c.people[r.travellingWith!],x=Math.sin(r.heading),z=-Math.cos(r.heading);
+  const p={x:r.x+.623*x,z:r.z+.623*z},start={x:r.x,z:r.z};
+  c.update(p,0);
+  assert.equal(c.brush(p,-3*x,-3*z,r.y)?.id,r.id);
+  for(let i=0;i<240;i++){
+    c.update(p,1/30);
+    if(!i)assert.equal(r.gesture,'pardon');
+    assert.ok(d(p,r)>.595&&d(p,q)>.595);
+    assert.ok(d(r,q)>.74&&d(r,q)<4.2);
+    assert.equal(r.direction,q.direction);
+    assert.ok(!space.blocked(r,r)&&!space.blocked(q,q));
+  }
+  assert.ok(d(r,start)>3&&r.speed>.3&&q.speed>.3);
+  assert.equal(r.reaction,undefined);
+  assert.equal(c.contact.diagnostics().spoken,1);
 });

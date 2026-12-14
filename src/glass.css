@@ -1,3 +1,5 @@
+@import "./traversal.css";
+
 /* Common controls on top of live 3D. Contrast and target size do not
    depend on a browser providing backdrop filters. */
 @font-face{font-family:Inter;src:url(/fonts/Inter-latin.woff2) format('woff2');font-display:swap;font-weight:100 900}
@@ -78,7 +80,6 @@
 }
 #hud #quick svg{width:28px;height:28px}
 #hud #quick kbd{position:absolute;left:-9px;bottom:-2px;display:grid;place-items:center;border-radius:7px;background:#eff1f4;color:#161f29;box-shadow:0 1px 4px #0b121a33;width:23px;height:23px;font:660 12px var(--ui)}
-#hud.on-touch #quick{right:calc(var(--pad) + 111px);bottom:calc(var(--south) + 14px);width:51px;height:51px}
 #hud.on-touch #quick kbd,#hud.greeting #quick,#hud.cine #quick{display:none}
 #quick-wheel{
   --width:min(92vw,87dvh,508px);--turn:0deg;
@@ -136,21 +137,18 @@
   #hud #waypoint>svg{width:17px}
   #hud .action-switch{font-size:13px}
   #hud .act{width:94px;height:94px}
-  #hud.on-touch #quick{right:calc(var(--pad) + 105px)}
 }
 @media(max-width:375px){
   #hud{--radius:78px}
   #hud .mission{padding:10px 12px;max-width:calc(100vw - 2 * var(--pad) - 146px)}
   #hud .obj{font-size:15px;line-height:1.12}
   #hud .act{width:88px;height:88px}
-  #hud.on-touch #quick{width:46px;height:46px;right:calc(var(--pad) + 98px)}
   #hud .home-message{font-size:13px}
 }
 @media(max-height:520px){
   #hud{--radius:76px}
   #hud .mission{max-width:36vw;padding:10px 14px}
   #hud .act{width:84px;height:84px}
-  #hud.on-touch #quick{right:calc(var(--pad) + 97px);bottom:calc(var(--south) + 8px)}
   #hud .sub,#hud.on-touch .home-message{max-width:min(46vw,456px)}
 }
 @media(prefers-reduced-motion:reduce){
@@ -177,9 +175,6 @@ body:has(#quick-wheel[open]) :is(#c,#neural-image,#neural-native){
 #hud .placefound .pk{display:block;font:620 10px/1.38 var(--ui);letter-spacing:.09em;color:var(--champagne);margin:0 0 4px}
 #hud .placefound b{display:block;font-size:16px}
 #hud .placefound #placenote{display:block;margin:3px 0 0;font:460 12px var(--ui);letter-spacing:-.015em}
-#hud.on-touch:has(.act[hidden]) #quick{right:var(--pad);bottom:calc(var(--south) + 26px)}
-#hud.on-touch:has(.act[hidden]) #quick svg{height:30px;width:30px}
-#hud.on-touch #quick{transition:right .23s,bottom .23s,background .16s,scale .12s}
 @media(pointer:coarse),(max-width:820px){
   #hud .placefound .pk{font-size:9px;letter-spacing:.05em}
   #hud .placefound b{font-size:14px}
@@ -246,19 +241,27 @@ body:has(#quick-wheel[open]) :is(#c,#neural-image,#neural-native){
 
 #hud:not(.greeting,.cine) .journey.boundary:not([hidden]){display:block;color:#ffe8ba;max-width:min(32ch,68vw)}
 
-/* Free exploration has its own local checkpoint. Both entry points stay
-   together so neither replaces the primary campaign button. */
+/* All free exploration destinations stay below the campaign button. */
 #start .visit-options{display:flex;align-items:stretch;gap:8px;width:100%}
 #start .visit-options #visit{flex:1 1 auto;min-width:0}
-#start .visit-options #visit-market{
+#start .visit-options :is(#visit-market,#visit-lake){
   flex:0 0 54px;min-width:0;padding:0;min-height:46px;box-shadow:var(--glint);
   background:var(--frost);border:none;backdrop-filter:var(--glass-blur);
 }
-#start .visit-options #visit-market:hover{background:#35475a}
-#start .visit-options #visit-market svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#start .visit-options #visit-lake{flex-basis:103px;gap:8px}
+#start .visit-options #visit-lake svg{color:#a3f3df}
+#start .visit-options :is(#visit-market,#visit-lake):hover{background:#35475a}
+#start .visit-options :is(#visit-market,#visit-lake) svg{width:22px;height:22px;stroke-width:1.8}
 @media (max-width:440px),(max-height:430px){
   #start .visit-options #visit{padding-inline:10px;gap:8px;font-size:14px}
   #start .visit-options #visit-market{flex-basis:46px}
+  #start .visit-options #visit-lake{flex-basis:84px;gap:6px;font-size:14px}
+}
+@media (max-width:375px){
+  #start .visit-options{gap:6px}
+  #start .visit-options #visit-lake{flex-basis:75px;gap:4px}
+  #start .visit-options:has(#visit-market:not([hidden])) #visit{padding-inline:4px}
+  #start .visit-options:has(#visit-market:not([hidden])) #visit svg{display:none}
 }
 
 /* Keep destination, route distance and travel time in a single glance,

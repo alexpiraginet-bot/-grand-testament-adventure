@@ -10,7 +10,7 @@ import {Faces,material,tint} from './village-geometry.ts';
 import {renderedGroundHeight} from './village-house-placement.ts';
 
 export function settlementDetails(t:Terrain,plans:Building[],routes:Segment[],buildingBoxes:Obstacle[],wallModel?:THREE.Mesh|null,maps?:HouseMaps){
- const group=new THREE.Group(),boxes:Obstacle[]=[],r=rng(417),o=new THREE.Object3D();
+ const group=new THREE.Group(),boxes:Obstacle[]=[],stoneWalls:Obstacle[]=[],r=rng(417),o=new THREE.Object3D();
  type Placement={x:number;y:number;z:number;rot:number;sx:number;sy:number;sz:number};
  const jars:Placement[]=[],beams:Placement[]=[],shades:Placement[]=[],walls:Placement[]=[];
  const safe=(x:number,z:number,radius:number)=>t.heightAt(x,z)>.06&&routes.every(s=>distanceToSegment(x,z,s)>s.r+radius+.4)&&![...buildingBoxes,...boxes].some(b=>insideObstacle(x,z,b,radius));
@@ -49,7 +49,8 @@ export function settlementDetails(t:Terrain,plans:Building[],routes:Segment[],bu
    const p=plans[i],at=buildingPoint(p,p.w/2+radius+.7,p.d/2),rot=p.rot+Math.PI/2;
    if(!safe(at.x,at.z,radius+.15))continue;
    const y=renderedGroundHeight(t,at.x,at.z);walls.push({...at,y,rot,sx:.65,sy:.55,sz:.8});
-   boxes.push({...at,rot,hx:size.x*.65/2,hz:size.z*.8/2,bottom:y+Math.min(0,bounds.min.y*.55),top:y+bounds.max.y*.55});
+   const wall={...at,rot,hx:size.x*.65/2,hz:size.z*.8/2,bottom:y+Math.min(0,bounds.min.y*.55),top:y+bounds.max.y*.55};
+   boxes.push(wall);stoneWalls.push(wall);
   }
  }
  let lastX=Infinity,lastZ=Infinity,lastMobile:boolean|undefined;
@@ -115,5 +116,5 @@ export function settlementDetails(t:Terrain,plans:Building[],routes:Segment[],bu
  batch(new THREE.BoxGeometry(1,1,1),wood,beams);
  batch(porchCanopy(),loom(true),shades,true,porchCanopy(true));
  if(wallModel)batch(wallModel.geometry,wallModel.material,walls);
- return {group,boxes,sync,counts:{courtyards:walls.length,jars:jars.length,awnings:shades.length}};
+ return {group,boxes,stoneWalls,sync,counts:{courtyards:walls.length,jars:jars.length,awnings:shades.length}};
 }

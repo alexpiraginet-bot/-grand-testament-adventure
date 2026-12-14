@@ -5,7 +5,7 @@ import type {localDisplay} from './neural-display.ts';
 import type {VillageTasks} from './oficios.ts';
 import {ACTIVITY,activityKeys,activityProfile} from './simulation-settings.ts';
 import {debrisHz} from './handwork-fracture.ts';
-import {gamepadHelp} from './gamepad.ts';
+import {activeGamepadFaces,gamepadHelp} from './gamepad.ts';
 import './journal.css';
 
 export type Section='journey'|'bag'|'tasks'|'controls'|'settings';
@@ -16,7 +16,7 @@ type Hooks={
   village:()=>{total:number;travellers:number;near:number;limit:number;range:number;houses:number;pieces:number;tables:number};
   playing:()=>boolean;free:()=>boolean;discoveries:()=>[number,number];paused:(on:boolean)=>void;
   screen:()=>string;save:()=>void;photo:()=>void;apply:()=>void;canOpen:()=>boolean;
-  route:(kind:string)=>void;guide:()=>string;
+  route:(kind:string)=>void;guide:()=>string;recover?:()=>void;
 };
 export const icon=(id:string)=>'<svg aria-hidden="true"><use href="#i-'+id+'"/></svg>';
 const $=(id:string)=>document.getElementById(id)!;
@@ -71,11 +71,29 @@ function roadCard(h:Hooks){
     (v.active?button('pause-trip','back','Pausar rota'):'')+
     '<small>'+(v.active&&h.visitSaved()&&!h.aboard()?'No mapa, toque em “Seguir” para ir a pé. Mova o personagem para parar.':extra)+'</small></div></section>';
 }
+function deckGuide(h:Hooks){
+  if(!h.aboard?.())return '';
+  const pad=activeGamepadFaces(),touch=h.touch&&!pad;
+  const key=pad?.b??'Espaço';
+  const steer=pad?'Incline o analógico esquerdo para o lado':touch?'Incline o analógico para o lado':'Segure A ou D';
+  const tips=[
+    ['jump','Pular',(touch?'Toque em Pular':'Aperte '+key)+' sem virar para saltar no lugar.'],
+    ['dive','Nadar',steer+'. Quando aparecer “Nadar”, '+(touch?'toque no botão.':'aperte '+key+'.')],
+    ['climb','Subir','Aproxime-se da borda do barco ou do cais e '+(touch?'toque em Subir.':'aperte '+key+'.')],
+  ];
+  return '<section class="deck-guide" aria-labelledby="deck-title"><h3 id="deck-title">No convés</h3>'+
+    '<p>Escolha um lado livre. No barco de pesca, recolha a vela e aguarde o fim da manobra.</p><dl>'+
+    tips.map(([glyph,label,text])=>'<div><dt>'+icon(glyph)+label+'</dt><dd>'+text+'</dd></div>').join('')+
+    '</dl></section>';
+}
 function guide(h:Hooks){
   const [found,total]=h.discoveries(),deliveries=h.home.trade.delivered;
   const trip=roadCard(h);
+  const recovery=h.recover&&h.playing()?
+    '<button type="button" data-do="recover" aria-labelledby="recover-title" aria-describedby="recover-info">'+icon('lifebuoy')+
+    '<span><strong id="recover-title">Voltar a lugar seguro</strong><small id="recover-info">Você volta ao último ponto em terra firme sem perder o progresso.</small></span>'+icon('next')+'</button>':'';
   return '<section class="mission-summary'+(trip?' with-road':'')+'"><div class="eyeline" id="journal-step"></div><h2 id="journal-title"></h2><p class="guide-copy" id="guide-copy"></p>'+
-    '<div class="journey-actions">'+button('map','map','Abrir mapa')+button('bible','book','Bíblia Livre')+button('photo','photo','Modo foto')+'</div></section>'+trip+
+    '<div class="journey-actions">'+button('map','map','Abrir mapa')+button('bible','book','Bíblia Livre')+button('photo','photo','Modo foto')+'</div></section>'+deckGuide(h)+recovery+trip+
     '<div class="overview"><section>'+icon('compass')+'<div><strong>'+found+' de '+total+'</strong><small>Lugares descobertos</small></div></section>'+
     '<section>'+icon('jar')+'<div><strong>'+deliveries+'</strong><small>'+(deliveries===1?'Jarro entregue':'Jarros entregues')+'</small></div></section>'+
     '<section>'+icon('sun')+'<div><strong>'+PERIOD_LABEL[h.home.period]+'</strong><small>'+(h.regional?'Galileia':'Cafarnaum')+'</small></div></section></div>'+
@@ -84,34 +102,45 @@ function guide(h:Hooks){
 function controls(h:Hooks){
   const rows=[
     ['Caminhar','W A S D  /  setas','Analógico à esquerda'],['Correr','Segure Shift','Leve o analógico até a borda'],
+    ['Pular em terra ou no convés','Espaço','Toque em Pular'],
+    ['Saltar pela lateral do barco','A ou D + Espaço','Analógico para o lado + Nadar'],
+    ['Subir em mureta de pedra','Pare de frente e aperte Espaço','De frente, toque em Subir'],
+    ['Ganhar impulso na água','Espaço','Toque em Impulso'],
+    ['Nadar de volta pela rota','E para iniciar ou parar','Toque em Voltar ou Parar'],
+    ['Subir no cais ou no barco','Espaço junto à borda','Toque em Subir'],
     ['Olhar ao redor','Arraste o mouse','Arraste à direita'],['Interagir','E  /  Enter','Botão de ação'],
     ['Trocar de ação','Q','Trocar ação'],['Atalhos','R  /  setas e Enter','Toque no círculo dividido'],['Inventário','I','Ícone de bolsa'],['Mapa','M','Ícone de mapa ou radar'],
     ['Ler a passagem','B','Toque no objetivo'],['Modo foto','P','Pausa › Modo foto'],['Pausar e retornar','Esc','Menu e Voltar'],
   ];
+  if(h.recover)rows.push(['Voltar a lugar seguro','Esc › Jornada','Menu › Jornada']);
   if(h.regional)rows.push(['Rota de entregas','Esc › Jornada','Menu › Jornada'],['Ir a pé','Mapa › Seguir','Mapa › Seguir'],
     ['Acelerar viagem a pé','T durante o percurso','Toque em 4×'],['Parar percurso','Qualquer tecla de movimento','Mova o analógico'],['Escolher porto','Q perto do barco','Trocar ação perto do barco']);
-  if(h.neural)rows.push(['Alternar DLSS 5','F8','Ajustes'],['Comparar imagens','F9','Comparar na tela']);
+  if(h.neural)rows.push(['Alternar NR experimental','F8','Ajustes'],['Comparar imagens','F9','Comparar na tela']);
   if(h.fullScreen)rows.push(['Tela cheia','F11','Ajustes']);
-  return '<h2 id="journal-title">Como jogar</h2><p>Chegue perto de um morador, animal ou objeto e vire-se para ele. A ação disponível aparece na tela.</p><div class="key-list">'+
+  return '<h2 id="journal-title">Como jogar</h2><p>Chegue perto de um morador, animal ou objeto e vire-se para ele. A ação disponível aparece na tela.</p>'+
+    '<p>Entre no lago pela margem ou pule do cais. O nado começa quando a água fica funda. Pare de se mover para boiar.</p>'+
+    '<p>No convés, pule sem virar para saltar no lugar. Para sair pela lateral, vire até aparecer “Nadar”. No barco de pesca, recolha a vela e assuma os remos em águas abertas.</p><div class="key-list">'+
     rows.map(([title,k,m])=>'<div><span>'+title+'</span><b>'+(h.touch?m:k)+'</b></div>').join('')+'</div>'+
     '<p>'+(h.touch?'Para andar e olhar ao redor ao mesmo tempo, use os dois polegares.':'Um clique duplo na cena prende o cursor. Pressione Esc para soltá-lo.')+'</p>'+gamepadHelp(h.regional);
 }
 function rendererCard(h:Hooks){
   if(!h.desktop)return '';
+  if(!h.neural)return '<div class="rtx-panel" data-state="off"><strong>Imagem nativa</strong>'+
+    (h.fullScreen?'<div class="rtx-commands">'+button('fullscreen','photo','Tela cheia <kbd>F11</kbd>')+'</div>':'')+'</div>';
   return '<div class="rtx-panel" data-state="pending">'+
     '<label class="line-setting"><span class="rtx-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor">'+
     '<path stroke-linejoin="round" d="m12 2 10 5-10 5L2 7l10-5Z M2 12l10 5 10-5 M2 17l10 5 10-5"/></svg></span>'+
-    '<span>DLSS 5 Generic · experimental<small id="rtx-render" role="status"></small></span>'+
-    '<input id="rtx-switch" type="checkbox" role="switch" aria-label="Ativar DLSS 5"></label>'+
+    '<span>DLSS 5 Generic · teste local não oficial<small id="rtx-render" role="status"></small></span>'+
+    '<input id="rtx-switch" type="checkbox" role="switch" aria-label="Ativar o perfil experimental DLSS 5 Generic"></label>'+
     '<div class="rtx-commands">'+button('compare','switch','Comparar na tela <kbd>F9</kbd>')+
     (h.fullScreen?button('fullscreen','photo','Tela cheia <kbd>F11</kbd>'):'')+'</div>'+
     '<p id="rtx-help"></p></div>';
 }
 function renderStatus(h:Hooks){
-  if(!h.desktop)return;
-  const info=h.neural?.stats(),ready=!!info?.verified&&info.enabled;
+  if(!h.desktop||!h.neural)return;
+  const info=h.neural.stats(),ready=info.verified&&info.enabled;
   const panel=$('rtx-switch') as HTMLInputElement;
-  panel.disabled=!h.neural||!!info?.failed;
+  panel.disabled=!!info.failed;
   panel.checked=!!info?.enabled;
   const compare=document.querySelector<HTMLButtonElement>('#journal [data-do=compare]')!;
   compare.disabled=!ready||!h.playing();
@@ -122,8 +151,7 @@ function renderStatus(h:Hooks){
     panel.disabled?'Indisponível · imagem nativa':info?.enabled?h.playing()?'Aguardando o próximo quadro':'Ativar ao entrar no jogo':'Desativado · imagem nativa';
   const where=info?.transport==='shared'?'Memória compartilhada':'Conexão local';
   $('rtx-help').textContent=ready?where+' · '+info!.serviceMs.toLocaleString('pt-BR',{maximumFractionDigits:1})+
-    ' ms no último quadro neural. Use F8 para voltar ao nativo.':!h.neural?'O modo neural precisa do WebGPU e dos efeitos Cinema.':
-    info?.failed?'O módulo local não confirmou a imagem. Reinicie o jogo para tentar novamente.':
+    ' ms no último quadro neural. Use F8 para voltar ao nativo.':info.failed?'O módulo local não confirmou a imagem. Reinicie o jogo para tentar novamente.':
     info?.enabled?'A comparação fica disponível após o primeiro quadro confirmado pela RTX.':'Ative e volte ao jogo para processar a imagem na RTX.';
   const city=h.village();
   const level=activityProfile(h.prefs.density,true,h.quality);
@@ -224,6 +252,10 @@ export function setupJournal(h:Hooks){
       return;
     }
     if(next){content(next as Section);journal.querySelector<HTMLElement>('[data-page="'+next+'"]')?.focus();return;}
+    if(action==='recover'){
+      if(journal.open&&h.playing()&&h.recover){close();h.recover();}
+      return;
+    }
     if(action==='travel'||action==='pause-trip'){
       if(h.travel(action==='travel'?'start':'pause')){
         close();

@@ -2,7 +2,7 @@ import {PAD,PadReader,Repeat,SliderSteps,direction,faces,gameAxes,hasInput,type 
 import {clearFocus,controls,focusControl,focusJournal,nextTab} from './gamepad-focus.ts';
 
 type Hooks={
-  input:{queueAction:()=>void;queueFocus:()=>void};
+  input:{queueAction:()=>void;queueFocus:()=>void;queueJump:()=>void};
   map:{isOpen:()=>boolean;pan:(x:number,y:number)=>void;selectCentre:()=>void;openLocal:()=>void};
   wheel:{open:()=>void;focus:(n:number)=>void;choose:(n:number)=>void;spokeAt:(x:number,y:number,r:number)=>number};
   photo:{active:boolean;open:()=>void};
@@ -12,11 +12,17 @@ type Hooks={
   playing:()=>boolean;paused:()=>boolean;
 };
 
-export function gamepadHelp(regional=false){
+export function activeGamepadFaces(){
   const mode=typeof document!=='undefined'&&document.documentElement.dataset.pad;
-  const f=faces[mode==='playstation'||mode==='switch'?mode:'xbox'];
+  return mode==='playstation'||mode==='switch'||mode==='xbox'?faces[mode]:null;
+}
+export function gamepadHelp(regional=false){
+  const f=activeGamepadFaces()??faces.xbox;
   const rows=[
     ['Andar e olhar','Analógicos esquerdo e direito'],['Correr','Segure '+f.rb+' ou L3'],
+    ['Pular em terra ou no convés',f.b],
+    ['Saltar pela lateral do barco','Analógico esquerdo para o lado + '+f.b],
+    ['Ganhar impulso ou subir da água',f.b],
     ['Ação e troca de alvo',f.a+' e '+f.x],['Bolsa e mapa',f.y+' e '+f.view],
     ['Atalhos','Segure '+f.lb+' e aponte'],['Bíblia e modo foto','↑ e ↓'],
     ['Pausa e voltar',f.menu+' e '+f.b],['Percorrer abas',f.lb+' e '+f.rb],
@@ -26,7 +32,7 @@ export function gamepadHelp(regional=false){
   ];
   if(regional)rows.push(['Acelerar ou desacelerar a pé','L3 durante o percurso']);
   if(typeof document!=='undefined'&&document.getElementById('neural-split')){
-    rows.push(['Comparar com DLSS 5 ativo','R3'],['Mover a divisão',f.lt+' e '+f.rt]);
+    rows.push(['Comparar com NR ativo','R3'],['Mover a divisão',f.lt+' e '+f.rt]);
   }
   return '<section class="pad-guide"><h3>Controle</h3><p>Conecte um controle USB ou Bluetooth e aperte um botão para ativar. Use o direcional para escolher e '+f.a+' para confirmar.</p>'+
     '<div class="key-list">'+rows.map(([label,key])=>'<div><span>'+label+'</span><b>'+key+'</b></div>').join('')+'</div>'+
@@ -70,6 +76,9 @@ export function setupGamepad(h:Hooks){
     if(key)key.textContent=active?f.a:'E';
     if(swap)swap.textContent=active?'Trocar ação · '+f.x:$('key')?.hidden?'Trocar ação':'Trocar ação · Q';
     if(quick)quick.textContent=active?f.lb:'R';
+    const jump=$('jump')?.querySelector('kbd'),how=$('how-key');
+    if(jump)jump.textContent=active?f.b:'Espaço';
+    if(how)how.textContent=active?f.b:'Espaço';
     if(enabled){
       root.style.setProperty('--pad-map',JSON.stringify(f.a+' Marcar  ·  '+f.x+' Limpar  ·  '+f.lt+' / '+f.rt+' Zoom  ·  '+f.b+' Voltar'));
       root.style.setProperty('--pad-menu',JSON.stringify(f.lb+' / '+f.rb+' Abas  ·  '+f.a+' Confirmar  ·  '+f.b+' Voltar'));
@@ -145,10 +154,11 @@ export function setupGamepad(h:Hooks){
     else if(press&PAD.down)h.photo.open();
     else if(press&(PAD.left|PAD.right|PAD.west))h.input.queueFocus();
     else if(press&PAD.south)h.input.queueAction();
+    else if(press&PAD.east)h.input.queueJump();
     else if(press&PAD.l3&&!p.x&&!p.y)click('#waypoint:not([hidden]) #road-pace:not([hidden])');
     else if(press&PAD.r3&&h.neural){
       if(h.neural.verified)h.neural.compare();
-      else notify('Comparação indisponível. Confira o estado do DLSS 5 em Ajustes.');
+      else notify('Comparação indisponível. Confira o estado do perfil experimental em Ajustes.');
     }
     if(h.neural?.verified&&((p.buttons|p.released)&(PAD.lt|PAD.rt))){
       slider(document.querySelector<HTMLInputElement>('#neural-split'),p.buttons,dt);

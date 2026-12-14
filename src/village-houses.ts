@@ -52,5 +52,5 @@ export function houses(t:Terrain,cx:number,cz:number,keepClear:Segment[],assets:
   group.userData.quality=diagnostics;
   const sync=(p:{x:number;z:number})=>{shell.sync(p);details.sync(p,mobile);};
   sync({x:t.meta.points.start[0],z:t.meta.points.start[1]});
-  return {group,boxes,plans,homes,thresholds,diagnostics,physics,sync,market,towns,coreCount};
+  return {group,boxes,plans,homes,thresholds,stoneWalls:details.stoneWalls,diagnostics,physics,sync,market,towns,coreCount};
 }

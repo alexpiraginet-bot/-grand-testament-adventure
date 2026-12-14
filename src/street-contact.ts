@@ -1,0 +1,174 @@
+import type {Vec2} from './missions.ts';
+import type {Resident} from './residents.ts';
+import type {StreetNeighbours} from './street-neighbours.ts';
+import {PEDESTRIAN_RADIUS,squared} from './street-space.ts';
+
+// The hull preserves the clearance used by StreetCrowd.blocks. The outer
+// range is the cloth/shoulder contact band, not another exclusion zone.
+export const HERO_RADIUS=.26;
+export const BRUSH_REPLY=1.39,BRUSH_END=3.38;
+const HULL=PEDESTRIAN_RADIUS+HERO_RADIUS+.006;
+const SHOULDER=HULL+.066;
+const EXCHANGE_SECONDS=BRUSH_END+.52,RELEASE_RADIUS=1.25;
+type Side=-1|1;
+type HasRoom=(r:Resident,side:Side,dx:number,dz:number)=>boolean;
+
+export type StreetBump={
+  id:number;speaker:string;line:string;reply:string;message:string;
+  /** Hero's recoil in the frame of the incoming velocity. Right is +1. */
+  side:Side;strength:number;
+};
+export type BrushReaction={
+  elapsed:number;strength:number;spoken:boolean;
+  /** Unit direction the hero approached from and their preferred exit. */
+  dx:number;dz:number;side:Side;
+  /** Positive rotation correction leans the shoulders to local +X. */
+  lean:Side;motion:'pending'|'step'|'wait'|'resume';
+};
+
+const lines=[
+  ['Desculpe o esbarrão.', 'Não foi nada. Pode passar.'],
+  ['Perdão, tudo bem?', 'Tudo bem, sim. Vá em paz.'],
+  ['Ah, me desculpe!', 'Não se preocupe.'],
+  ['Perdão, eu me distraí.', 'Acontece. Boa viagem!'],
+] as const;
+
+function exchange(r:Resident,speaker:string,side:Side,strength:number,n:number):StreetBump{
+  const [line,plain]=lines[n%lines.length];
+  // Use the setting sparingly. Leave short replies readable during a run.
+  const reply=n%2?plain:r.deck?'Tudo bem. Cuidado com o cais.':
+    r.station||r.purpose==='shopper'?'Tudo bem. A feira está cheia.':
+    r.loop?'Não foi nada. Boa viagem!':plain;
+  return {id:r.id,speaker,line,reply,message:line+'  ·  '+speaker+' — '+reply,side,strength};
+}
+
+function preferred(r:Resident,cross:number,dx:number,dz:number,room?:HasRoom):Side{
+  if(Math.abs(cross)>.14)return cross>0?-1:1;
+  // A centred approach is ambiguous. Keep the side already chosen by the
+  // walker, or pass to the right if neither body has begun to turn.
+  if(r.reaction&&dx*r.reaction.dx+dz*r.reaction.dz>.97)return r.reaction.side;
+  if(r.detour){
+    if(Math.abs(cross)>.02)return cross>0?-1:1;
+    return (r.detour.z-r.z)*dx-(r.detour.x-r.x)*dz>.04?-1:1;
+  }
+  const side=cross>.02?-1:1;
+  // Avoid wedging the hero between a bystander and a nearby counter, or
+  // automatically guiding a runner off the narrow side of a pier.
+  const other=side===1?-1:1;
+  return room&&!room(r,side,dx,dz)&&room(r,other,dx,dz)?other:side;
+}
+
+/** Resolve a single short step before testing walls. Keep the free part,
+ * project residual motion onto the first tangent, and turn a little of a
+ * frontal approach into a sidestep. A stationary hero is never displaced.
+ * This operation is deliberately silent; only brush() can start dialogue.
+ */
+export function passPeople(p:Vec2,dx:number,dz:number,people:readonly Resident[],room?:HasRoom){
+  const result={x:dx,z:dz};
+  if(!people.length)return result;
+  for(let i=0;i<=3;i++){
+    const d=Math.hypot(result.x,result.z);
+    if(d<1e-7)break;
+    const ux=result.x/d,uz=result.z/d;
+    let first=d,body:Resident|undefined,lateral=0;
+    for(const r of people){
+      const x=r.x-p.x,z=r.z-p.z;
+      const along=x*ux+z*uz,cross=z*ux-x*uz;
+      if(along<=1e-8||Math.abs(cross)>=HULL)continue;
+      const free=Math.max(0,along-Math.sqrt(HULL*HULL-cross*cross));
+      if(free<first){first=free;body=r;lateral=cross;}
+    }
+    if(!body)break;
+    // In a closing gap two tangents can keep pointing back into one
+    // another. Stop on the free approach rather than cross either body.
+    if(i===3)return {x:ux*first,z:uz*first};
+    const side=preferred(body,lateral,ux,uz,room);
+    const x=p.x+ux*first-body.x,z=p.z+uz*first-body.z;
+    const radius=Math.hypot(x,z);
+    if(radius<1e-7)break;
+    const tangent=Math.min(1,Math.abs(lateral)/radius);
+    const slide=(d-first)*side*(.29+.71*tangent);
+    result.x=ux*first+(z/radius)*slide;
+    result.z=uz*first-(x/radius)*slide;
+  }
+  return result;
+}
+
+type ClearLine=(a:Vec2,b:Vec2)=>boolean;
+
+/** Lives on the simulation clock, independently of how many motion probes
+ * happen in one render frame. Encounters only involve selected bodies.
+ */
+export class StreetContact {
+  private bodies:StreetNeighbours;
+  private selected:Uint8Array;
+  private label:(r:Resident)=>string;
+  private room?:HasRoom;
+  private close:Resident[]=[];
+  private recent=new Map<Resident,number>();
+  private now=0;
+  private nextLine=0;
+  private count=0;
+  private spoken=0;
+  private last:StreetBump|null=null;
+  constructor(bodies:StreetNeighbours,selected:Uint8Array,label:(r:Resident)=>string,room?:HasRoom){
+    this.bodies=bodies;this.selected=selected;this.label=label;this.room=room;
+  }
+  private nearby(p:Vec2,radius:number){
+    const list=this.bodies.collect(p,radius,this.close);
+    let n=0;
+    for(const r of list)if(this.selected[r.id])list[n++]=r;
+    list.length=n;
+    return list;
+  }
+  tick(p:Vec2,dt:number){
+    if(dt<=0)return;
+    this.now+=dt;
+    if(!this.recent.size)return;
+    for(const [r,until] of this.recent){
+      const d2=squared(p,r);
+      if(r.reaction){
+        r.reaction.elapsed+=dt;
+        if(r.reaction.elapsed>(r.reaction.spoken?BRUSH_END:1.2)||d2>5.5**2)r.reaction=undefined;
+      }
+      // No repeat while pushing against the same occupied space, however
+      // long the player holds the stick towards a wall or a counter.
+      if(this.now>=until&&d2>RELEASE_RADIUS**2)this.recent.delete(r);
+    }
+  }
+  pass(p:Vec2,dx:number,dz:number){
+    if(!Number.isFinite(dx+dz+p.x+p.z))return {x:0,z:0};
+    return passPeople(p,dx,dz,this.nearby(p,HULL+Math.hypot(dx,dz)),this.room);
+  }
+  brush(p:Vec2,vx:number,vz:number,feetY:number,clearLine?:ClearLine):StreetBump|null{
+    const speed=Math.hypot(vx,vz);
+    if(!Number.isFinite(speed+feetY+p.x+p.z)||speed<.32)return null;
+    const dx=vx/speed,dz=vz/speed;
+    let person:Resident|undefined,closest=SHOULDER**2,closing=0;
+    for(const r of this.nearby(p,SHOULDER)){
+      const d2=squared(p,r);
+      if(d2>=closest||d2<1e-8||Math.abs(r.y-feetY)>.5||this.recent.has(r)||r.attention>0)continue;
+      const d=Math.sqrt(d2),rx=(r.x-p.x)/d,rz=(r.z-p.z)/d;
+      const approach=vx*rx+vz*rz;
+      const relative=approach-r.speed*(Math.sin(r.heading)*rx-Math.cos(r.heading)*rz);
+      if(approach<.18||relative<.12||clearLine&&!clearLine(p,r))continue;
+      closest=d2;person=r;closing=relative;
+    }
+    if(!person)return null;
+    const r=person,side=preferred(r,(r.z-p.z)*dx-(r.x-p.x)*dz,dx,dz,this.room);
+    const strength=Math.min(1,.28+.12*closing+.025*speed);
+    const spoken=this.now>=this.nextLine;
+    const across=(p.x-r.x)*Math.cos(r.heading)+(p.z-r.z)*Math.sin(r.heading);
+    const lean=Math.abs(across)>.08?across:-side*(dz*Math.cos(r.heading)-dx*Math.sin(r.heading));
+    r.reaction={elapsed:0,strength,spoken,dx,dz,side,lean:lean<0?-1:1,motion:'pending'};
+    this.recent.set(r,this.now+6);
+    this.count++;
+    if(!spoken)return null;
+    this.nextLine=this.now+EXCHANGE_SECONDS;
+    this.last=exchange(r,this.label(r),side,strength,this.spoken++);
+    return this.last;
+  }
+  diagnostics(){
+    return {count:this.count,spoken:this.spoken,last:this.last,active:[...this.recent.keys()].filter(r=>r.reaction).map(r=>r.id)};
+  }
+}

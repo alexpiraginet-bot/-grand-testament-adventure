@@ -46,6 +46,9 @@ export function harborLayout(terrain:Terrain){
   const equipment={x:RACK.x,z:RACK.z,hx:RACK.w/2+.07,hz:RACK.d/2+.06,bottom:0,top:2.43,rot:0};
   fence(equipment);
   for(const rock of bankRocks(terrain))fence(rock);
+  // Only static bodies belong in the manual traversal grid. A swimmer uses
+  // the *current* tapered hull positions, including the player's skiff.
+  const solids=barriers.slice();
   // Quay-side hulls are reachable while wading. Use transverse slices so
   // the point of the bow doesn't carry an invisible rectangular corner.
   for(const plan of BOATS){
@@ -53,7 +56,9 @@ export function harborLayout(terrain:Terrain){
     if(terrain.heightAt(x,z)<-1.25)continue;
     for(let i=-3;i<=3;i++){
       const local=i*1.155*scale;
-      fence({x:x+Math.cos(rot)*local,z:z-Math.sin(rot)*local,hx:.614*scale,hz:(1.17-.06*i*i)*scale,
+      // The conservative pathfinder still needs the home mooring. The
+      // camera uses the live tapered hull instead, even in shallow water.
+      barriers.push({x:x+Math.cos(rot)*local,z:z-Math.sin(rot)*local,hx:.614*scale,hz:(1.17-.06*i*i)*scale,
         rot,top:1.06*scale,bottom:-.42});
     }
   }
@@ -84,7 +89,7 @@ export function harborLayout(terrain:Terrain){
     }
     return f;
   };
-  return {piers,baskets,obstacles:[...reserve,...barriers],barriers,deckHeight,blocked,ray};
+  return {piers,baskets,obstacles:[...reserve,...barriers],barriers,solids,deckHeight,blocked,ray};
 }
 export type HarborLayout=ReturnType<typeof harborLayout>;
 

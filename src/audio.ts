@@ -47,6 +47,7 @@ export class Sfx {
     return this.town??=new TownAudio(this.ctx,this.master);
   }
   world(dt:number,scene:TownMix){this.townMix()?.world(dt,scene);}
+  skip(strength:number,pan=0){this.townMix()?.skip(strength,pan);}
   action(id:string,service?:string,coins=0){this.townMix()?.action(id,service,coins);}
   panel(id:string,open:boolean){this.townMix(true)?.panel(id,open);}
   setMuted(muted: boolean) {

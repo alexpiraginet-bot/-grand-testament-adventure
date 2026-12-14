@@ -63,10 +63,11 @@ function chain(scene:THREE.Group,left:boolean,invRoot:THREE.Matrix4,invYaw:THREE
   const base=pos(ankle).applyMatrix4(invRoot);
   const pose:Contact={x:base.x,z:base.z,pitch:0,toe:0,lift:0};
   return {hip,knee,ankle,toe,left,sign:left?-1:1,thigh,shin,probes,base,
-    pose,brake:{...pose},second:false,
+    pose,brake:{...pose},second:false,duty:1,
     shoe:rotation(ankle).premultiply(invYaw),tip:rotation(toe).premultiply(invYaw),
     goal:vec(),pole:vec(),targetAnkle:quat(),targetToe:quat(),
     plant:vec(),locked:false,phase:-1,dx:0,dz:0,
+    sample:probes[0],vertex:-1,anchor:vec(),drift:vec(),retain:0,
     floor:0,gx:0,gz:0,rough:false,stance:false};
 }
 type Leg=NonNullable<ReturnType<typeof chain>>;
@@ -81,13 +82,14 @@ export function footPlacement(root:THREE.Group,visual:THREE.Group,scene:THREE.Gr
   const invYaw=yaw.clone().invert();
   const l=chain(scene,true,invRoot,invYaw),r=chain(scene,false,invRoot,invYaw);
   if(!l||!r)return null;
+  const hipHeight=pos(l.hip).lerp(pos(r.hip),.5).applyMatrix4(invRoot).y;
   const legs=[l,r],originals=new Map<THREE.Bone,THREE.Quaternion>();
   for(const leg of legs)for(const joint of [leg.hip,leg.knee,leg.ankle,leg.toe])originals.set(joint,joint.quaternion.clone());
 
   const u=vec(),v=vec(),w=vec(),a=vec(),b=vec(),dir=vec(),pole=vec(),joint=vec(),origin=vec();
   const right=vec(),rear=vec(),tilt=quat(),q=quat(),parent=quat(),local=quat(),rot=quat();
   const matrix=new THREE.Matrix4();
-  let pace=0,pelvis=0,grade=0,braking=1,restart=1,applied=false;
+  let pace=0,pelvis=0,grade=0,running=0,braking=1,restart=1,applied=false;
   function restore(){
     if(!applied)return;
     for(const [node,basis] of originals)node.quaternion.copy(basis);
@@ -143,26 +145,29 @@ export function footPlacement(root:THREE.Group,visual:THREE.Group,scene:THREE.Gr
   }
   // A second solve closes the residual gap from blended skin weights after
   // ankle roll, instead of shifting the body and both feet indiscriminately.
-  function clearance(leg:Leg){
+  function clearance(leg:Leg,sample=false){
     let gap=Infinity;
     for(const probe of leg.probes){
       for(const i of leg.rough?probe.dense:probe.indices){
         probe.mesh.getVertexPosition(i,u).applyMatrix4(probe.mesh.matrixWorld);
         const ground=leg.rough?height(u.x,u.z,leg.floor,.25):leg.floor+(u.x-leg.goal.x)*leg.gx+(u.z-leg.goal.z)*leg.gz;
-        gap=Math.min(gap,u.y-ground);
+        if(u.y-ground<gap){
+          gap=u.y-ground;
+          if(sample){leg.sample=probe;leg.vertex=i;}
+        }
       }
     }
     return gap;
   }
-  function requiredOffset(){
+  function requiredOffset(run:number){
     let offset=0;
     for(const leg of legs){
       at(leg.hip,b);
       const {x,y,z}=leg.goal;
-      const drop=Math.sqrt(Math.max(0,sq(leg.thigh+leg.shin-.004)-sq(b.x-x)-sq(b.z-z)));
+      const drop=Math.sqrt(Math.max(0,sq(leg.thigh+leg.shin-.004-.007*run)-sq(b.x-x)-sq(b.z-z)));
       // In recovery the knee can flex further. Only a load-bearing leg
       // should pull the whole torso down towards the terrain.
-      offset=Math.min(offset,y+drop-b.y+Math.min(.10,leg.pose.lift*3));
+      offset=Math.min(offset,y+drop-b.y+Math.min(.10,leg.pose.lift*(3-1.9*run)));
     }
     return offset;
   }
@@ -179,7 +184,7 @@ export function footPlacement(root:THREE.Group,visual:THREE.Group,scene:THREE.Gr
     pose.lift=brake.lift*(1-(second?smooth(braking/.065):t))+step;
     leg.locked=false;leg.stance=pose.lift<.002;
   }
-  function apply(speed:number,dt:number,weight:number,clock:number){
+  function apply(speed:number,dt:number,weight:number,clock:number,load=0){
     for(const [node,basis] of originals)basis.copy(node.quaternion);
     applied=true;
     root.updateMatrixWorld(true);
@@ -196,7 +201,7 @@ export function footPlacement(root:THREE.Group,visual:THREE.Group,scene:THREE.Gr
         restart=0;
       }
       restart=Math.min(1,restart+dt/.14);
-      pace=braking>.35?speed:THREE.MathUtils.damp(pace,speed,10,dt);
+      pace=braking>=.317?speed:THREE.MathUtils.damp(pace,speed,13,dt);
       braking=0;
       const h=(d:number)=>height(origin.x+rear.x*d,origin.z+rear.z*d,origin.y,.33);
       const slope=clamp((h(.34)-h(-.34))/.68,-.56,.56);
@@ -211,17 +216,19 @@ export function footPlacement(root:THREE.Group,visual:THREE.Group,scene:THREE.Gr
       }
       braking+=dt;
     }
-    const g=gaitFrame(pace,grade);
+    const g=gaitFrame(pace,grade,load);
     for(const leg of legs){
       const {pose,base}=leg;
-      const path=footPath(clock,leg.left,g);
+      const path=footPath(clock,leg.left,g,leg.duty);
       const {phase,stance,swing}=path;
+      if(!walking||weight<.86||phase>.8)leg.duty=1;
+      else leg.duty=Math.min(leg.duty,g.duty);
       if(walking){
         const lastX=pose.x,lastZ=pose.z;
         pose.x=base.x+(-.018+leg.sign*.078-base.x)*weight;
         pose.z=base.z+(path.back+.01+clamp(grade*.29,-.074,.074)-base.z)*weight;
         leg.goal.copy(origin).addScaledVector(right,pose.x).addScaledVector(rear,pose.z);
-        if(stance&&weight>.91){
+        if(stance&&weight>.48){
           if(!leg.locked||phase<leg.phase)leg.plant.copy(leg.goal);
           const dx=leg.plant.x-leg.goal.x,dz=leg.plant.z-leg.goal.z;
           const drift=Math.hypot(dx,dz);
@@ -231,7 +238,7 @@ export function footPlacement(root:THREE.Group,visual:THREE.Group,scene:THREE.Gr
           leg.plant.set(leg.goal.x+leg.dx,origin.y,leg.goal.z+leg.dz);
           leg.locked=true;
         }else{
-          if(stance||weight<=.91)leg.dx=leg.dz=0;
+          if(stance||weight<=.48)leg.dx=leg.dz=0;
           leg.locked=false;
         }
         const pin=1-smooth(swing);
@@ -255,6 +262,8 @@ export function footPlacement(root:THREE.Group,visual:THREE.Group,scene:THREE.Gr
       }else{
         settle(leg);
       }
+      if(phase<leg.phase||!walking){leg.vertex=-1;leg.drift.set(0,0,0);}
+      leg.retain=1-smooth(swing/.16);
       leg.phase=phase;
       leg.goal.copy(origin).addScaledVector(right,pose.x).addScaledVector(rear,pose.z);
       floor(leg);
@@ -266,22 +275,51 @@ export function footPlacement(root:THREE.Group,visual:THREE.Group,scene:THREE.Gr
       leg.targetToe.copy(local).multiply(rot.setFromAxisAngle(across,.0698+pose.toe)).multiply(leg.tip);
       leg.pole.set(leg.sign*.16,0,-1).applyQuaternion(yaw);
     }
-    const flex=-(.023+.12*Math.abs(grade))*weight*smooth((pace-.55)/1.7);
-    const required=clamp(requiredOffset(),-.16,0);
+    const run=g.run*weight;running=run;
+    // Replace the walk clip's vertical excursion with compression at
+    // mid-stance and a high point between supports. Measure hip height
+    // before solving both feet so the supporting sandal stays planted.
+    if(run>.0001){
+      const mid=(at(legs[0].hip,u).y+at(legs[1].hip,v).y)*.5-origin.y;
+      const wave=Math.cos(4*Math.PI*(legs[1].phase-g.duty*.49));
+      const target=hipHeight-.068-.031*wave-.008*load;
+      const delta=run*(target-mid);
+      visual.position.y+=delta;
+      visual.updateMatrixWorld(true);
+    }
+    const flex=-(.023*(1-run)+.12*Math.abs(grade))*weight*smooth((pace-.55)/1.7);
+    const required=clamp(requiredOffset(run),-.16,0);
     pelvis=Math.min(required,THREE.MathUtils.damp(pelvis,Math.min(required,flex),13,dt));
     visual.position.y+=pelvis;
     visual.updateMatrixWorld(true);
     for(const leg of legs){
       solve(leg);
-      const residual=leg.pose.lift+.001-clearance(leg);
+      // A rotating heel is not stationary at the ankle. Track the actual
+      // lowest point of the skinned sole in world space, switching to the
+      // toe as it loads. Keep this correction off discontinuous treads.
+      const lock=leg.stance&&leg.locked&&run>.001&&!leg.rough;
+      if(lock&&leg.vertex>=0){
+        leg.sample.mesh.getVertexPosition(leg.vertex,u).applyMatrix4(leg.sample.mesh.matrixWorld);
+        leg.drift.subVectors(leg.anchor,u);leg.drift.y=0;
+        if(leg.drift.lengthSq()>.09**2)leg.drift.set(0,0,0);
+        leg.drift.clampLength(0,.053);
+      }
+      leg.vertex=-1;
+      const residual=leg.pose.lift+.001-clearance(leg,lock);
       leg.goal.y=at(leg.ankle,u).y+clamp(residual,-.065,leg.rough?.20:.06);
+      if(leg.retain&&run&&!leg.rough){
+        const dx=leg.drift.x*leg.retain*run,dz=leg.drift.z*leg.retain*run;
+        leg.goal.x+=dx;leg.goal.z+=dz;
+        leg.goal.y+=dx*leg.gx+dz*leg.gz;
+      }
     }
-    const extra=clamp(requiredOffset(),Math.min(0,-.16-pelvis),0);
+    const extra=clamp(requiredOffset(run),Math.min(0,-.16-pelvis),0);
     if(extra<-.0001){
       pelvis+=extra;visual.position.y+=extra;visual.updateMatrixWorld(true);
     }
     for(const leg of legs){
       solve(leg);
+      if(leg.vertex>=0)leg.sample.mesh.getVertexPosition(leg.vertex,leg.anchor).applyMatrix4(leg.sample.mesh.matrixWorld);
       if(leg.rough){
         // A steep edge can move from heel to toe when reach is limited.
         const gap=clearance(leg);
@@ -289,7 +327,7 @@ export function footPlacement(root:THREE.Group,visual:THREE.Group,scene:THREE.Gr
       }
     }
   }
-  return {apply,restore,cadence:(speed:number)=>cadence(speed,grade),diagnostics:()=>({pelvis,legs:legs.map(leg=>({
+  return {apply,restore,cadence:(speed:number,load=0)=>cadence(speed,grade,load),diagnostics:()=>({pelvis,running,legs:legs.map(leg=>({
     side:leg.left?'left':'right',stance:leg.stance,
     lift:leg.pose.lift,gap:clearance(leg),phase:leg.phase,probes:leg.probes.reduce((n,s)=>n+s.indices.length,0)
   }))})};

@@ -1,0 +1,468 @@
+import * as THREE from 'three/webgpu';
+import type {FishingGesture} from './handwork-pose.ts';
+import {MOTION} from './traversal.ts';
+
+/** Pose weights come from the physical controller so pausing or dropping frames
+ * doesn't desynchronise the hands, splashes and return to the floor. */
+export type TraversalPoseState={
+  swim:number; speed:number; stroke:number;
+  air:number; vy:number; land:number; bump:number; depth?:number; loaded?:boolean;
+  oars?:FishingGesture['oars'];
+  // Normalised reach → pull → plant → stand. Ledge offsets are measured
+  // from the current root up and forward, positive on approach.
+  climb?:number; ledgeY?:number; ledgeZ?:number; stone?:number;
+};
+
+const {clamp,lerp,smoothstep,DEG2RAD}=THREE.MathUtils;
+const vec=()=>new THREE.Vector3(),quat=()=>new THREE.Quaternion();
+const xAxis=vec().set(1,0,0),yAxis=vec().set(0,1,0),zAxis=vec().set(0,0,1);
+const cycle=Math.PI*2;
+type Joint={
+  bone:THREE.Bone;parent?:Joint;neutral:THREE.Quaternion;goal:THREE.Quaternion;
+  saved:THREE.Quaternion;axis:THREE.Vector3;
+};
+
+// One head-up breaststroke. Each row is an eighth turn of the continuous
+// stroke clock. Keys describe segment directions in the player's frame
+// (+X right, +Y up, -Z forward), then thigh / calf / foot pitch in degrees.
+// Reach → catch → pull with elbows wide → recover → kick → glide.
+const strokes=[
+  // upper arm         forearm            hand               thigh, leg, foot
+  [ .15, .06,-1,      -.52, .09,-1,      -.28,-.06,-1,        76, 83,115],
+  [ .47, .05,-1,       .13, .03,-1,       .27,-.32,-1,        74, 82,113],
+  [ .96,-.11,-.48,     .84,-.49,-.63,     .72,-.57,-.19,      70, 80,108],
+  [ .98,-.33, .12,    -.08,-.94,-.57,    -.28,-.89, .14,      60, 86, 98],
+  [ .52,-.55, .69,    -.79,-.74,-.08,    -.56,-.38,-.68,      44, 99, 81],
+  [ .18,-.76, .55,    -.56, .04,-.84,    -.22, .46,-.96,      41,116, 76],
+  [ .22,-.82,-.65,    -.52, .55,-.97,    -.17, .31,-.95,      54,108, 92],
+  [ .17,-.23,-1,      -.54, .31,-1,      -.20, .06,-1,        71, 89,112],
+] as const;
+
+function sampleStroke(phase:number,out:Float64Array){
+  const t=phase*8/cycle,i=Math.floor(t),u=t-i;
+  const a=strokes[(i+7)&7],b=strokes[i&7],c=strokes[(i+1)&7],d=strokes[(i+2)&7];
+  // Periodic cubic interpolation keeps the wrist velocity continuous across
+  // the end of the glide and through the quick inward recovery.
+  for(let j=0;j<out.length;j++){
+    const m=(c[j]-a[j])*.5,n=(d[j]-b[j])*.5;
+    out[j]=b[j]+u*(m+u*(3*(c[j]-b[j])-2*m-n+u*(2*(b[j]-c[j])+m+n)));
+  }
+}
+
+/** Calibrate against the supplied neutral pose before the first mixer step.
+ * The root remains the physics origin. All displacements are on its visual
+ * child, so the same solver also works for the scaled, rotated GLB. */
+export function createTraversalPose(root:THREE.Group){
+  const joints:Joint[]=[];
+  const visual=root.children[0];
+  const missing={
+    restore(){},apply(_dt:number,_state:TraversalPoseState){},
+    diagnostics:()=>({available:false,swim:0,air:0,land:0,bump:0,stroke:0,lead:0,climb:0}),
+  };
+  root.updateMatrixWorld(true);
+  const invRoot=root.getWorldQuaternion(quat()).invert();
+  function find(name:string,parent?:Joint){
+    const bone=(root.getObjectByName('mixamorig'+name)??root.getObjectByName('mixamorig:'+name)) as THREE.Bone|undefined;
+    if(!bone?.isBone||!bone.parent||parent&&bone.parent!==parent.bone)return;
+    const neutral=bone.getWorldQuaternion(quat()).premultiply(invRoot).normalize();
+    const joint={bone,parent,neutral,goal:neutral.clone(),saved:bone.quaternion.clone(),axis:vec()};
+    joints.push(joint);
+    return joint;
+  }
+  const hips=find('Hips'),spine=find('Spine',hips),mid=find('Spine1',spine);
+  const chest=find('Spine2',mid),neck=find('Neck',chest),head=find('Head',neck);
+  if(!visual||!hips||!spine||!mid||!chest||!neck||!head||!visual.getObjectById(hips.bone.id))return missing;
+  function side(sign:number){
+    const prefix=sign>0?'Right':'Left';
+    const shoulder=find(prefix+'Shoulder',chest),arm=find(prefix+'Arm',shoulder);
+    const fore=find(prefix+'ForeArm',arm),hand=find(prefix+'Hand',fore);
+    const thigh=find(prefix+'UpLeg',hips),calf=find(prefix+'Leg',thigh),foot=find(prefix+'Foot',calf),toe=find(prefix+'ToeBase',foot);
+    const finger=hand?.bone.children.find(n=>n.name.endsWith('HandMiddle1'));
+    if(!shoulder||!arm||!fore||!hand||!finger||!thigh||!calf||!foot||!toe)return;
+    arm.axis.copy(fore.bone.position);fore.axis.copy(hand.bone.position);hand.axis.copy(finger.position);
+    thigh.axis.copy(calf.bone.position);calf.axis.copy(foot.bone.position);
+    for(const j of [arm,fore,hand,thigh,calf])j.axis.applyQuaternion(j.neutral).normalize();
+    const hold={start:vec(),middle:vec(),end:vec(),upper:quat(),lower:quat(),palm:quat()};
+    return {sign,shoulder,arm,fore,hand,thigh,calf,foot,toe,tip:toe.bone.children[0],brace:[arm,fore,hand],hold};
+  }
+  const left=side(-1),right=side(1);
+  if(!left||!right)return missing;
+  const sides=[left,right];
+  const contactMatrix=new THREE.Matrix4();
+  const pelvisBase=hips.bone.parent!.getWorldQuaternion(quat()).premultiply(invRoot).invert();
+  const origin=vec(),worldToRoot=new THREE.Matrix4(),rotation=new THREE.Matrix4();
+  const local=quat(),q=quat(),frame=quat(),a=vec(),b=vec();
+  const strokeData=new Float64Array(strokes[0].length);
+  let active=false,swim=0,air=0,land=0,bump=0,stroke=0,lead=0,drive=0,climb=0;
+  let descending=false,airSpeed=0,plunging=false,glance=0;
+  function restore(){
+    if(!active)return;
+    visual.position.copy(origin);
+    for(const j of joints)j.bone.quaternion.copy(j.saved);
+    active=false;
+  }
+  // Goals are in player-local space. Convert to joint-local space only
+  // after all parents have been solved, then crossfade with the live pose.
+  function pitch(j:Joint,degrees:number,roll=0,yaw=0){
+    j.goal.setFromAxisAngle(xAxis,degrees*DEG2RAD).multiply(j.neutral);
+    if(yaw)j.goal.premultiply(q.setFromAxisAngle(yAxis,yaw*DEG2RAD));
+    if(roll)j.goal.premultiply(q.setFromAxisAngle(zAxis,roll*DEG2RAD));
+  }
+  function aim(j:Joint,x:number,y:number,z:number){
+    j.goal.setFromUnitVectors(j.axis,a.set(x,y,z).normalize()).multiply(j.neutral);
+  }
+  function blend(weight:number){
+    for(const j of joints){
+      if(j.parent)local.copy(j.parent.goal).invert();
+      else local.copy(pelvisBase);
+      j.bone.quaternion.slerp(local.multiply(j.goal).normalize(),weight).normalize();
+    }
+  }
+  function point(j:Joint,out:THREE.Vector3){
+    return out.setFromMatrixPosition(j.bone.matrixWorld).applyMatrix4(worldToRoot);
+  }
+  function orientation(j:Joint,out:THREE.Quaternion){
+    rotation.extractRotation(contactMatrix.multiplyMatrices(worldToRoot,j.bone.matrixWorld));
+    return out.setFromRotationMatrix(rotation).normalize();
+  }
+  function torso(tilt:number,turn:number){
+    pitch(hips!, -tilt-6,0,turn);
+    pitch(spine!,-tilt-3,0,turn*.6);
+    pitch(mid!, -tilt,0,-turn*.5);
+    pitch(chest!, -tilt+3,0,-turn);
+  }
+  function water(depth:number){
+    sampleStroke(stroke,strokeData);
+    const pull=(1-Math.cos(stroke))*.5;
+    const shallow=1-smoothstep(depth,.87,1.48);
+    const tilt=lerp(12+4*pull+24*shallow,74-16*pull,drive);
+    torso(tilt,.9*Math.sin(stroke));
+    pitch(neck!,15-.475*tilt);
+    pitch(head!,lerp(9,1,drive)+5*pull);
+    // At rest each hand sculls outwards while the opposite leg curls.
+    // In motion both arms drive together and the heels recover late.
+    const out=Math.sin(stroke),press=Math.cos(stroke);
+    const kick=smoothstep(-Math.sin(stroke),0,1);
+    for(const {sign:s,shoulder,arm,fore,hand,thigh,calf,foot,toe} of sides){
+      pitch(shoulder,-tilt+4,s*drive*(8-7*pull),s*drive*(9-7*pull));
+      const k=s*Math.sin(stroke-.52);
+      const p=strokeData;
+      aim(arm,s*lerp(.82+.26*out,p[0],drive),lerp(-.13+.06*press,p[1],drive),lerp(-.57+.24*out,p[2],drive));
+      aim(fore,s*lerp(.13+.85*out,p[3],drive),lerp(.5-.14*press,p[4],drive),lerp(-.78,p[5],drive));
+      aim(hand,s*lerp(.02+.69*out,p[6],drive),lerp(-.07-.23*press,p[7],drive),lerp(-1,p[8],drive));
+      const hip=lerp(lerp(-34+16*k,-56+4*k,shallow),p[9],drive)*DEG2RAD;
+      const bend=lerp(lerp(51+12*k,83+3*k,shallow),p[10],drive);
+      // The recovering leg must flex further as it swings through vertical
+      // in the shallows, otherwise a straight shin lifts the whole head.
+      const knee=lerp(bend,Math.max(bend,103),shallow*4*drive*(1-drive))*DEG2RAD;
+      aim(thigh,s*lerp(.13+.08*k,.05+.17*kick,drive),-Math.cos(hip),Math.sin(hip));
+      aim(calf,s*lerp(.07-.17*k,-.035+.24*kick,drive),-Math.cos(knee),Math.sin(knee));
+      const ankle=lerp(lerp(60+18*k,2+5*k,shallow),p[11],drive);
+      pitch(foot,-ankle,0,s*kick*drive*13);
+      pitch(toe,-ankle+5,0,s*kick*drive*13);
+    }
+    blend(swim);
+    // The physics origin submerges by 1.24 m. Compensate for the actual
+    // neck height as the trunk pitches, without scaling or moving a joint.
+    root.updateMatrixWorld(true);
+    const height=point(head!,a).y;
+    let drop=(Math.min(MOTION.waterline,depth)+.05+drive*.034+.044*pull+(.085-.048*drive)*shallow-height)*swim;
+    // As the feet leave the ground, keep a conservative bound on the sole.
+    // A shallow-water tread draws the heels up instead of submerging a boot.
+    if(depth<1.57){
+      for(const {foot,toe,tip} of sides){
+        const end=tip?a.setFromMatrixPosition(tip.matrixWorld).applyMatrix4(worldToRoot).y:Infinity;
+        const sole=Math.min(point(foot,a).y-.11,point(toe,b).y-.053,end-.05);
+        drop=Math.max(drop,-depth-root.position.y-sole);
+      }
+    }
+    visual.position.y+=drop;
+    visual.position.z+=.12*drive*swim;
+  }
+  function flight(vy:number,speed:number,depth:number){
+    const run=smoothstep(speed,.2,4.5),rise=smoothstep(vy,-.85,4.5);
+    const tuck=1-smoothstep(Math.abs(vy),.4,4.8);
+    const drop=smoothstep(-vy,1.5,7);
+    // Reach out for balance over land. Over the lake point the toes and
+    // sweep the arms down for a feet-first entry as the legs come together.
+    const deep=smoothstep(depth,.78,1.42);
+    const enter=deep*smoothstep(-vy,.26,4.9);
+    const tilt=7+8*tuck+4*rise+run*(5*tuck+7*rise+3*drop);
+    torso(tilt,lead*run*(8*rise+6*tuck+drop));
+    pitch(neck!,8-6*tuck-4*drop-4*run);pitch(head!,3-8*drop-5*deep);
+    for(const {sign:s,shoulder,arm,fore,hand,thigh,calf,foot,toe} of sides){
+      const leadLeg=s===lead?1:-1;
+      const split=leadLeg*(.25+.75*run)*(rise+.72*tuck+.11*drop);
+      const hip=(12+18*tuck+7*rise+split*27-6*enter)*DEG2RAD;
+      const knee=(18+31*tuck+15*rise-split*21-6*enter)*DEG2RAD;
+      aim(thigh,s*(.04+.045*tuck),-Math.cos(hip),-Math.sin(hip));
+      aim(calf,-s*.04,-Math.cos(knee),Math.sin(knee));
+      const ankle=4-13*tuck-16*rise+split*8-15*enter;
+      pitch(foot,ankle);pitch(toe,ankle+3);
+      pitch(shoulder,4-.67*tilt,s*(4+4*drop),-s*split*10);
+      const side=.32+.38*tuck+.74*drop+.15*run-.1*enter;
+      aim(arm,s*side,-.82+.26*Math.max(0,-split),.64*split-.05+.14*drop);
+      aim(fore,s*(.14+.22*tuck+.37*drop),-.32-.66*split-.21*enter,-.71+.54*split);
+      aim(hand,s*(.04+.23*drop),-.53-.61*split-.14*enter,-.73+.57*split);
+    }
+    blend(air);
+  }
+
+  const p=vec(),k=vec(),f=vec(),dir=vec(),pole=vec(),newKnee=vec(),delta=vec();
+  function rotateTo(j:Joint,from:THREE.Vector3,to:THREE.Vector3){
+    j.goal.premultiply(q.setFromUnitVectors(from.normalize(),to.normalize())).normalize();
+  }
+  // Two rigid segments with the bend plane given by a pole vector.
+  // The caller sets p (origin), dir (unit axis), and pole in actor space.
+  function bendJoint(upper:number,lower:number,d:number,out:THREE.Vector3){
+    pole.addScaledVector(dir,-pole.dot(dir)).normalize();
+    const along=(upper*upper-lower*lower+d*d)/(2*d);
+    out.copy(p).addScaledVector(dir,along).addScaledVector(pole,Math.sqrt(Math.max(0,upper*upper-along*along)));
+  }
+  /** Shorten the vertical hip-to-ankle distance under load. Keep the
+   * skinned foot where foot-placement put it, including slope / toe pitch. */
+  function compress(drop:number){
+    delta.set(0,-drop,.35*drop);
+    visual.position.add(delta);
+    for(const j of joints)orientation(j,j.goal);
+    for(const {sign,thigh,calf,foot} of sides){
+      point(thigh,p);point(calf,k);point(foot,f);
+      const upper=k.distanceTo(p),lower=k.distanceTo(f);
+      // Use the existing knee plane to avoid a lateral snap on sloping ground.
+      dir.subVectors(f,p).normalize();
+      pole.subVectors(k,p);pole.addScaledVector(dir,-pole.dot(dir));
+      if(pole.lengthSq()<.00001)pole.set(.14*sign,0,-1);
+      p.add(delta);dir.subVectors(f,p);
+      const d=Math.max(.001,dir.length());dir.normalize();
+      bendJoint(upper,lower,d,newKnee);
+      rotateTo(thigh,a.subVectors(k,p).add(delta),b.subVectors(newKnee,p));
+      rotateTo(calf,a.subVectors(f,k),b.subVectors(f,newKnee));
+    }
+    blend(1);
+  }
+  /** The palms bear the weight during the haul. Solve each arm from
+   * its own measured segment lengths and the moving lip (dock or boat).
+   * Elbows remain outside the tunic, even when flexed against the chest. */
+  const wrist=vec(),elbow=vec(),ahead=vec().set(0,0,-1);
+  // When hauling up to a high rail the forearm can point almost opposite
+  // its neutral direction. Use a forward intermediate axis to avoid the
+  // ambiguous 180° rotation (and sudden sleeve twist) at that pole.
+  function reach(j:Joint,start:THREE.Vector3,end:THREE.Vector3){
+    a.subVectors(end,start).normalize();
+    j.goal.setFromUnitVectors(ahead,a).multiply(q.setFromUnitVectors(j.axis,ahead)).multiply(j.neutral);
+  }
+  function plant(side:typeof sides[number],ledgeY:number,ledgeZ:number,weight:number){
+    const {arm,fore,hand,sign}=side;
+    point(arm,p);point(fore,k);point(hand,f);
+    const upper=p.distanceTo(k),lower=k.distanceTo(f);
+    const gather=1-smoothstep(climb,.115,.185);
+    const lift=.172*smoothstep(climb,.639,.73);
+    wrist.set(sign*.256,ledgeY+.046+.076*gather-.47*(1-smoothstep(climb,.02,.138))+lift,-ledgeZ+.014+.224*gather);
+    dir.subVectors(wrist,p);
+    // Ease into the reach limit. The elbow angle changes extremely fast
+    // near full extension on high rails if the distance is hard-clamped.
+    const range=Math.max(dir.length(),Math.abs(upper-lower)+.073);
+    const limit=upper+lower-.012,slack=.067,start=limit-slack;
+    const length=range<=start?range:limit-slack*Math.exp((start-range)/slack);
+    dir.normalize();wrist.copy(p).addScaledVector(dir,length);
+    pole.set(sign*.86,-.53,.62);
+    bendJoint(upper,lower,length,elbow);
+    b.subVectors(elbow,p);aim(arm,b.x,b.y,b.z);reach(fore,elbow,wrist);
+    aim(hand,sign*.07,-.04,-1);
+    hand.goal.premultiply(q.setFromAxisAngle(zAxis,sign*1.42));
+    setArm(side,weight);
+  }
+  function setArm(side:typeof sides[number],weight:number){
+    for(const joint of side.brace){
+      local.copy(joint.parent!.goal).invert().multiply(joint.goal);
+      joint.bone.quaternion.slerp(local,weight).normalize();
+    }
+  }
+  // Handwork owns the object and fingers. Remember its actual wrist poses
+  // (including the pickup blend), then keep those contacts as the torso
+  // shifts through lift-off, a shoulder brush and the landing crouch.
+  function rememberGrip(){
+    for(const {arm,fore,hand,hold} of sides){
+      point(arm,hold.start);point(fore,hold.middle);point(hand,hold.end);
+      orientation(arm,hold.upper);orientation(fore,hold.lower);orientation(hand,hold.palm);
+    }
+  }
+  function maintainGrip(weight:number){
+    root.updateMatrixWorld(true);
+    for(const side of sides){
+      const {sign,shoulder,arm,fore,hand,hold:h}=side;
+      const upper=h.start.distanceTo(h.middle),lower=h.middle.distanceTo(h.end);
+      point(arm,p);orientation(shoulder,shoulder.goal);
+      dir.subVectors(h.end,p);
+      const d=clamp(dir.length(),Math.abs(upper-lower)+.001,upper+lower-.001);
+      dir.normalize();wrist.copy(p).addScaledVector(dir,d);
+      // Transport the existing elbow plane, including partially released
+      // grips where the arm hasn't reached the full handwork pose yet.
+      a.subVectors(h.end,h.start).normalize();
+      pole.subVectors(h.middle,h.start);pole.addScaledVector(a,-pole.dot(a));
+      if(pole.lengthSq()<.000001)pole.set(.29*sign,-.61,.72);
+      else pole.applyQuaternion(q.setFromUnitVectors(a,dir));
+      bendJoint(upper,lower,d,elbow);
+      arm.goal.copy(h.upper);fore.goal.copy(h.lower);hand.goal.copy(h.palm);
+      rotateTo(arm,a.subVectors(h.middle,h.start),b.subVectors(elbow,p));
+      rotateTo(fore,a.subVectors(h.end,h.middle),b.subVectors(wrist,elbow));
+      setArm(side,weight);
+    }
+  }
+  function mantle(ledgeY:number,ledgeZ:number,stone=0){
+    const t=climb;
+    const pull=smoothstep(t,.13,.46),press=smoothstep(t,.38,.62);
+    const kneeUp=smoothstep(t,.49,.62),transfer=smoothstep(t,.6,.84);
+    const rail=stone?0:smoothstep(root.position.y+ledgeY,.71,1.16);
+    // On land both feet push against the ground. Keep the rear heel down
+    // a little longer before the weight moves onto the leading knee.
+    const dry=stone?1:0;
+    const plantFront=dry*(1-smoothstep(t,.375,.63));
+    const plantRear=dry*(1-smoothstep(t,.46,.67));
+    const stoop=stone?(1-smoothstep(stone,.75,1.37))*(1-smoothstep(t,.395,.68)):0;
+    const weight=smoothstep(t,0,.18+.103*rail)*(1-smoothstep(t,.83,1));
+    const lock=smoothstep(t,0,.142+.04*rail)*(1-smoothstep(t,.641,.792));
+    const rise=smoothstep(t,.8,1);
+    // Leave room for the shin outside the lip until the leading knee has
+    // cleared it. The trailing leg comes aboard as the planted foot loads.
+    const py=Math.max(-.704+.58*pull+.375*press+.375*transfer+.293*rise,Math.min(.23,.81+.008*dry-ledgeY));
+    const pz=lerp(.432-.064*plantFront-.244*smoothstep(t,.558,.735)-.274*smoothstep(t,.68,.85),ledgeZ,rise);
+    const lean=14+24*stoop+17*pull+34*press+7*kneeUp-25*transfer-43*rise;
+    root.updateMatrixWorld(true);
+    point(hips!,a);
+    const lift=ledgeY+py-a.y;
+    const clearKnee=.022*dry*smoothstep(t,.61,.69)*(1-smoothstep(t,.724,.82));
+    visual.position.y+=lift*(stone&&lift<0?weight*weight:weight)+clearKnee;
+    visual.position.z+=(pz-ledgeZ-a.z)*weight;
+    torso(lean,4*press-5*transfer);
+    pitch(neck!,9-.63*lean);
+    pitch(head!,6-.43*lean-12*press+13*transfer);
+    for(const {sign:s,shoulder,arm,fore,hand,thigh,calf,foot,toe} of sides){
+      pitch(shoulder,-lean,s*(17-12*pull),s*8);
+      aim(arm,s*.5,-.82,.25-.55*rise);
+      aim(fore,s*.25,-.75,-.56);
+      aim(hand,s*.11,-.81,-.48);
+      const first=s>0;
+      const push=first?plantFront:plantRear;
+      const hip=first?9+8*push+17*pull+48*kneeUp-22*transfer-41*rise:-8+12*push-15*pull+14*transfer+18*rise;
+      const angle=hip*DEG2RAD;
+      const kneeY=py-.41*Math.cos(angle);
+      const flex=Math.acos(clamp((kneeY-(first?.109+.022*smoothstep(t,.83,.875):.222))/.42,.04,.97));
+      const knee=first?lerp((38+12*push+24*press)*DEG2RAD,flex,smoothstep(t,.5,.68)):
+        lerp((32+16*push+15*press+9*transfer)*DEG2RAD,flex,smoothstep(t,.64,.8));
+      aim(thigh,s*(.07+(first?.23:.08)*press*(1-rise)),-Math.cos(angle),-Math.sin(angle));
+      aim(calf,-s*.07,-Math.cos(knee),Math.sin(knee));
+      const ankle=first?-28+27*push+33*smoothstep(t,.575,.744):-32+29*push+39*smoothstep(t,.72,.86);
+      pitch(foot,ankle);pitch(toe,ankle+3);
+    }
+    blend(weight);
+    if(lock>0){
+      root.updateMatrixWorld(true);
+      for(const side of sides)plant(side,ledgeY,ledgeZ,lock);
+    }
+  }
+
+  // Add a small balance reaction above the hips. Preserve any ongoing
+  // gait and facial orientation rather than replacing them with an idle.
+  function offset(j:Joint,axis:THREE.Vector3,degrees:number){
+    frame.setFromRotationMatrix(rotation.extractRotation(j.bone.parent!.matrixWorld)).invert();
+    a.copy(axis).transformDirection(root.matrixWorld).applyQuaternion(frame);
+    j.bone.quaternion.premultiply(q.setFromAxisAngle(a,degrees*DEG2RAD)).normalize();
+  }
+  function balance(){
+    if(land>0){
+      compress(.134*land);
+      offset(spine!,xAxis,-13*land);offset(chest!,xAxis,-5*land);
+      offset(neck!,xAxis,10*land);
+      for(const {sign,arm,fore} of sides){
+        offset(arm,zAxis,sign*18*land);offset(fore,xAxis,17*land);
+      }
+    }
+    if(bump){
+      offset(spine!,zAxis,-7*bump);offset(chest!,yAxis,-10*bump);
+      offset(bump>0?left!.shoulder:right!.shoulder,zAxis,-bump*8);
+      // The shoulder gives way first. Glance back towards the passer-by
+      // and nod as the torso returns to its previous heading.
+      offset(neck!,zAxis,5*bump);offset(neck!,yAxis,7*glance);
+      offset(head!,yAxis,10*bump+17*glance);offset(head!,xAxis,-8*Math.abs(glance));
+    }
+  }
+  // The deck station is standing. The mean sweep loads the legs and
+  // leans the torso. The difference between the oars turns the shoulders
+  // during a pivot. A separate oscillator here would drift out of phase.
+  let kneeLoad=0,lean=0,twist=0,roll=0;
+  function row(dt:number,oars:TraversalPoseState['oars']){
+    if(!oars&&kneeLoad===0)return;
+    const l=oars?.left,r=oars?.right;
+    const sweep=l&&r?clamp((-.67-l[2]-r[2])/.23,-1,1):0;
+    const pull=l&&r?clamp((l[1]+r[1]-2.188)/.454,0,1):0;
+    const k=1-Math.exp(-16*Math.max(0,dt));
+    kneeLoad=lerp(kneeLoad,oars ? .015+.007*sweep+.008*pull : 0,k);
+    lean=lerp(lean,oars?-2.3-8*sweep:0,k);
+    twist=lerp(twist,l&&r?(l[2]-r[2])*35:0,k);
+    roll=lerp(roll,l&&r?(r[1]-l[1])*16:0,k);
+    if(!oars&&kneeLoad<.00008)kneeLoad=lean=twist=roll=0;
+  }
+  function braceDeck(){
+    compress(kneeLoad*(1-air));
+    offset(spine!,xAxis,lean);offset(chest!,yAxis,twist);
+    offset(chest!,zAxis,roll);offset(neck!,xAxis,-.76*lean);
+    offset(head!,yAxis,-.65*twist);offset(head!,zAxis,-.64*roll);
+  }
+  function apply(dt:number,s:TraversalPoseState){
+    restore();
+    const lastAir=air;
+    swim=clamp(s.swim,0,1);air=clamp(s.air,0,1);
+    climb=clamp(s.climb??0,0,1);
+    land=clamp(s.land,0,1)*(1-swim)*(1-air*.35);
+    bump=clamp(s.bump,-1,1)*(1-swim)*(1-air);
+    if(!bump||glance*bump<0)glance=0;
+    if(bump)glance=clamp(THREE.MathUtils.damp(glance,bump,11.5,Math.max(0,dt)),-1.75*Math.abs(bump),1.75*Math.abs(bump));
+    stroke=s.stroke;
+    // The feet break the surface well before the chest floats. Carry the
+    // airborne pose through that gap so the walk cycle cannot reappear
+    // briefly underwater. The next breaststroke clock starts at phase zero.
+    const depth=s.depth??0;
+    if(s.loaded||climb||depth<MOTION.swimStart||root.position.y>=0||swim===1||s.vy>=0&&!swim)plunging=false;
+    else if(air>0||lastAir>0)plunging=true;
+    if(plunging){
+      if(!swim)stroke=0;
+      air=Math.max(air,Math.min(1-swim,lastAir+Math.max(0,dt)*9.5));
+      swim=lerp(.81*smoothstep(-root.position.y,.13,Math.min(MOTION.waterline,depth)),1,swim);
+    }
+    if(air===0){lead=0;descending=false;}
+    // On contact the controller zeroes vertical velocity before it finishes
+    // fading the airborne pose. Avoid replaying the apex tuck on touchdown.
+    if(air>0&&air<lastAir)descending=true;
+    if(s.vy>0)descending=false;
+    const target=climb?0:smoothstep(s.speed,.1,1.44);
+    drive=swim?THREE.MathUtils.damp(drive,target,5.7,Math.max(0,dt)):target;
+    row(dt,s.oars);
+    const rowing=kneeLoad>0&&!s.loaded&&!swim&&!climb&&!bump&&air<1;
+    if(!(air||swim||land||bump||climb||rowing))return;
+    active=true;
+    origin.copy(visual.position);
+    for(const j of joints)j.saved.copy(j.bone.quaternion);
+    root.updateMatrixWorld(true);worldToRoot.copy(root.matrixWorld).invert();
+    // A deck jump lets go of the oars and eases back into the moving grips.
+    // Carried items instead follow the jumper for the whole airborne arc.
+    const hold=swim||climb ? 0 : s.loaded ? 1 : rowing ? 1-smoothstep(air,0,.62) : 0;
+    if(hold)rememberGrip();
+    if(rowing)braceDeck();
+    if(air){
+      if(dt>0||!lead)airSpeed=s.speed;
+      if(!lead)lead=point(right!.calf,a).z<point(left!.calf,b).z?1:-1;
+      const vy=plunging?Math.min(s.vy,-5*smoothstep(-root.position.y,.015,.52)):descending?-5:s.vy;
+      flight(vy,airSpeed,depth);
+    }
+    if(swim)water(s.depth??Infinity);
+    if(climb>0&&climb<1)mantle(s.ledgeY??1.8*(1-climb),s.ledgeZ??.42-climb*climb,s.stone);
+    else if(land||bump){
+      if(air||swim||rowing)root.updateMatrixWorld(true);
+      balance();
+    }
+    if(hold)maintainGrip(hold);
+    root.updateMatrixWorld(true);
+  }
+  return {restore,apply,diagnostics:()=>({available:true,swim,air,stroke,land,bump,lead,climb})};
+}
