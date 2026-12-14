@@ -153,8 +153,8 @@ function rendererCard(h:Hooks){
   return '<div class="rtx-panel" data-state="pending">'+
     '<label class="line-setting"><span class="rtx-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor">'+
     '<path stroke-linejoin="round" d="m12 2 10 5-10 5L2 7l10-5Z M2 12l10 5 10-5 M2 17l10 5 10-5"/></svg></span>'+
-    '<span>DLSS 5 Generic · teste local não oficial<small id="rtx-render" role="status"></small></span>'+
-    '<input id="rtx-switch" type="checkbox" role="switch" aria-label="Ativar o perfil experimental DLSS 5 Generic"></label>'+
+    '<span>Filtro neural local · experimental<small id="rtx-render" role="status"></small></span>'+
+    '<input id="rtx-switch" type="checkbox" role="switch" aria-label="Ativar o filtro neural local experimental"></label>'+
     '<div class="rtx-commands">'+button('compare','switch','Comparar na tela <kbd>F9</kbd>')+
     (h.fullScreen?button('fullscreen','photo','Tela cheia <kbd>F11</kbd>'):'')+'</div>'+
     '<p id="rtx-help"></p></div>';
@@ -290,7 +290,7 @@ export function setupJournal(h:Hooks){
     if(action==='fullscreen'){h.fullScreen?.();return;}
     if(action==='compare'){if(h.neural?.verified){h.neural.compare();close();}return;}
     if(action==='reset'){
-      if(h.neural&&!h.neural.stats().enabled)h.neural.toggle();
+      if(h.neural?.stats().enabled)h.neural.toggle();
       Object.assign(h.prefs,defaults);storePreferences(h.prefs);h.apply();
       const sound=$('soundbtn');if(sound.ariaPressed==='false')sound.click();
       content('settings');return;

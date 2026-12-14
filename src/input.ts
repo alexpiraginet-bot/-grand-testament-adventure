@@ -3,6 +3,10 @@
 import { JOY_CAPTURE_RATIO, JOY_RADIUS, stickOrigin, stickVector } from "./joystick.ts";
 
 export type JumpMode = 'jump'|'swim'|'dive'|'climb'|'vault'|'brake'|'hidden';
+// A HUD press names the action already shown to the player. The stick can
+// return to centre (or cross to the other side) before the next game tick.
+// Keyboard and gamepad poll their direction together with the jump.
+type JumpRequest = { side?: number };
 const jumps = {
   jump: ['Pular', 'Pular'],
   swim: ['Impulso', 'Impulso na água'],
@@ -35,7 +39,8 @@ export class Input {
   private actionQueued = false;
   private actionFinger:number|null=null;
   get actionHeld(){return this.actionFinger!==null||this.keys.has('KeyE')||this.keys.has('Enter');}
-  private jumpQueued = false;
+  private jumpQueued:JumpRequest|null = null;
+  private displayedSide = 0;
   private jumpMode:JumpMode = 'hidden';
   private readonly jumpButton:HTMLButtonElement|null;
   private focusQueued = false;
@@ -60,7 +65,7 @@ export class Input {
       knob.style.transform = ""; joy.style.transform = ""; joy.classList.remove("on");
     };
     this.resetControls = () => {
-      this.keys.clear(); this.actionFinger=null; this.actionQueued = false; this.focusQueued = false; this.jumpQueued = false; this.dragging = false;
+      this.keys.clear(); this.actionFinger=null; this.actionQueued = false; this.focusQueued = false; this.jumpQueued = null; this.dragging = false;
       this.lookId = null; this.look = { dx: 0, dy: 0 }; releaseStick();
     };
     addEventListener("keydown", (e) => {
@@ -138,7 +143,7 @@ export class Input {
     addEventListener('pointerup',releaseAction);
     addEventListener('pointercancel',releaseAction);
     press(actionBtn,()=>this.queueAction());
-    if(jumpBtn)press(jumpBtn,()=>this.queueJump());
+    if(jumpBtn)press(jumpBtn,()=>this.queueJump(this.displayedSide));
   }
 
   /** The joystick writes move/run directly, and draws the knob where the thumb is (clamped to the rim). */
@@ -168,12 +173,16 @@ export class Input {
   }
 
   queueAction() { if (!this.suspended) this.actionQueued = true; }
-  queueJump(){if(!this.suspended&&this.jumpMode!=='hidden')this.jumpQueued=true;}
-  takeJump(){const jump=this.jumpQueued;this.jumpQueued=false;return jump;}
-  setJumpMode(mode:JumpMode){
+  queueJump(side?:number){
+    if(!this.suspended&&this.jumpMode!=='hidden')this.jumpQueued??={side};
+  }
+  takeJump(){const jump=this.jumpQueued;this.jumpQueued=null;return jump;}
+  setJumpMode(mode:JumpMode,side=0){
+    // The caption can remain “Nadar” when changing sides.
+    this.displayedSide=mode==='dive'?side:0;
     if(this.jumpMode===mode)return;
     this.jumpMode=mode;
-    if(mode==='hidden')this.jumpQueued=false;
+    if(mode==='hidden')this.jumpQueued=null;
     const btn=this.jumpButton;
     if(!btn)return;
     btn.hidden=this.suspended||mode==='hidden';

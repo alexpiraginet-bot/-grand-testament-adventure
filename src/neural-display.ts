@@ -59,8 +59,9 @@ export function localDisplay(canvas:HTMLCanvasElement,format:LocalFrame,velocity
   };
   divider.oninput=move;
   window.addEventListener('resize',move);
-  let index=-1,epoch=0,enabled=true,verified=false,failed=false,reset=true,split=false;
-  try{enabled=localStorage.getItem(preference)!=='off';}catch{/* Optional between sessions. */}
+  let index=-1,epoch=0,enabled=false,verified=false,failed=false,reset=true,split=false;
+  // Keep the existing local key, but only an explicit opt-in enables processing.
+  try{enabled=localStorage.getItem(preference)==='on';}catch{/* Native by default. */}
   let lastTime=0,service=0,displayed=0,rate=0,interval=0,presented=0;
   let stages:Record<string,number>={};
   let listener:(()=>void)|undefined;

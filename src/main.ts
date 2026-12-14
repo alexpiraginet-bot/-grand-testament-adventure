@@ -281,6 +281,10 @@ async function main() {
   const sizeView=()=>{
     const {width,height}=desktop?desktopBuffer(desktop,viewAspect(innerWidth,innerHeight),transport)
       :{width:innerWidth,height:innerHeight};
+    // Desktop uses pixel ratio 1. Three writes both canvas attributes even
+    // for an identical size, discarding the current buffer on an F8 toggle.
+    // On ultrawide the native and processing widths really do differ.
+    if(desktop&&canvas.width===width&&canvas.height===height)return;
     renderer.setSize(width,height,false);
   };
   syncResolution();sizeView();
@@ -1536,7 +1540,8 @@ async function main() {
     const canRest=freeHands&&!mountTrip.active&&!ride.active&&!cruise.active&&!loadedHands()&&animals.walkSpeed===null&&
       !animals.gesture&&!harbor.gesture&&!skipping.busy;
     if(resting.active&&!canRest&&!paused&&!frozen)resting.reset();
-    const jump=input.takeJump()&&freeHands&&!motion.climbing&&!ascent.active;
+    const jumpRequest=input.takeJump();
+    const jump=!!jumpRequest&&freeHands&&!motion.climbing&&!ascent.active;
     if(anil.visit.active&&live&&(!submersion.active||submersion.rising||!canRest||jump||Math.hypot(input.move.x,input.move.y)>.08||
       Math.abs(look.dx)+Math.abs(look.dy)>.02))anil.visit.cancel();
     const divingBefore=submersion.active;
@@ -1577,7 +1582,12 @@ async function main() {
     let mv = 0;
     const previousX = player.pos.x, previousZ = player.pos.z;
     const overSide=ride.active&&Math.abs(input.move.x)>.38?Math.sign(input.move.x):0;
-    const diving=jump&&!motion.airborne&&overSide!==0&&explorer.dive(player,overSide);
+    const side=jumpRequest?.side??overSide;
+    // dropAnchor rechecks the deck, traffic and water at the moment of
+    // release. Never redirect a blocked HUD dive to the opposite rail.
+    const diving=jump&&ride.active&&!motion.airborne&&side!==0&&explorer.dive(player,side);
+    const blockedDive=jump&&!!jumpRequest?.side&&!diving;
+    if(blockedDive&&ride.active&&!motion.airborne)household.say('Passagem bloqueada. Escolha um lado livre.',2);
     if(mountTrip.active){
       if(live){
         const side=Math.cos(cam.yaw),front=Math.sin(cam.yaw);
@@ -1594,7 +1604,7 @@ async function main() {
     }else if(ride.active){
       if(live){
         ride.tick(player,cam,input,prefs.autoCamera,dt,t);
-        if(ride.active&&!ride.crossing)explorer.aboard(player,dt,jump&&ride.canHop&&!motion.airborne);
+        if(ride.active&&!ride.crossing)explorer.aboard(player,dt,jump&&!blockedDive&&ride.canHop&&!motion.airborne);
         else explorer.carry(player.pos,footSurface(player.pos.x,player.pos.z));
         if(!ride.active&&visiting)persist(false);
       }
@@ -1677,7 +1687,7 @@ async function main() {
           cam.pitch+=(.285-cam.pitch)*k*.45;
         }
       }else if(!frozen||l>.08){
-        const drive={x:dx,z:dz,run:input.run,jump:jump&&!diving,walkSpeed:animals.walkSpeed,loaded:loadedHands()};
+        const drive={x:dx,z:dz,run:input.run,jump:jump&&!diving&&!blockedDive,walkSpeed:animals.walkSpeed,loaded:loadedHands()};
         const lastHeading=player.heading;
         explorer.manual(player,dt,resting.guide(player,motion,drive,dt));
         bond.releaseTurn(player,lastHeading,activeDt);
@@ -1694,7 +1704,7 @@ async function main() {
     }
     input.setJumpMode(!freeHands||motion.climbing||ascent.active?'hidden':
       mountTrip.active?mountTrip.seated?'brake':'hidden':ride.active?
-      !ride.canHop?'hidden':overSide&&ride.clearSide(overSide)&&!motion.airborne?'dive':'jump':motion.edgeStone!==null?'vault':motion.button);
+      !ride.canHop?'hidden':overSide&&ride.clearSide(overSide)&&!motion.airborne?'dive':'jump':motion.edgeStone!==null?'vault':motion.button,overSide);
     if(live&&(motion.leap||motion.kick||motion.grabbed))gamepad.feedback();
     if(live&&motion.tripped){
       sfx.action('stride:catch');
