@@ -17,15 +17,18 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 
 /** Compact touch layouts hide the guidance paragraph. Let the player see
  * the next choice before tapping, without turning a greeting into consent. */
-export function previewCrewAction(button:HTMLButtonElement,next?:{id:string;label:string}){
+export function previewNextAction(button:HTMLButtonElement,next?:{id:string;label:string}){
   const id=next?.id;
   const hint=id==='basket:help'?'Ajudar':id?.startsWith('loan:ask-')?'Pedir o leme':
-    id?.startsWith('loan:return-')?'Devolver':undefined;
-  if(hint===button.dataset.preview)return;
+    id?.startsWith('loan:return-')?'Devolver':id?.startsWith('passage:')?'Passagem':
+    id?.startsWith('gift:')?'Dar figos':undefined;
   if(hint&&next){
-    button.dataset.preview=hint;
-    button.setAttribute('aria-label','Trocar ação para '+next.label+'. Confirme no botão de ação.');
-  }else{
+    // Two neighbours can offer the same short action. Update the spoken
+    // name even when the compact hint stays the same.
+    const label='Trocar ação para '+next.label+'. Confirme no botão de ação.';
+    if(hint!==button.dataset.preview)button.dataset.preview=hint;
+    if(button.getAttribute('aria-label')!==label)button.setAttribute('aria-label',label);
+  }else if(button.hasAttribute('data-preview')){
     delete button.dataset.preview;
     button.setAttribute('aria-label','Trocar alvo da ação');
   }
@@ -162,7 +165,7 @@ export class Hud {
     const button=$('act') as HTMLButtonElement;
     button.hidden=!label;button.disabled=!label;
     button.setAttribute('aria-label',label??'Ação');
-    $('actt').textContent=label??'';
+    $('actt').textContent=touch&&label?.startsWith('Pedir passagem · ')?'Pedir passagem':label??'';
   }
   conversation(text:string|null,speaker?:string){
     const spoken=text?`${speaker??'Simão'}. Narrativa do jogo. ${text}`:'';

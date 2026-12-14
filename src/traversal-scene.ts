@@ -40,6 +40,9 @@ export function exploration(o:ExploreOptions){
   for(const b of harbor.walkSolids)physics.addBody(b);
   const shoreHeight=(x:number,z:number)=>Math.max(deck(x,z)??-Infinity,harbor.footing(x,z));
   const clear=(a:Vec2,b:Vec2)=>physics.clearLine(a,b);
+  function beginAside(line:StreetBump){
+    elapsed=0;exchange=line;asideDismissed=false;swerve=0;
+  }
   const world:TravelSpace={
     support(x,z,y,standing){
       const floor=physics.supportAt(x,z,y,standing);
@@ -80,7 +83,7 @@ export function exploration(o:ExploreOptions){
       if(canChat&&crowd&&!motion.airborne&&!motion.swimming){
         const hit=crowd.brush(point,motion.vx,motion.vz,y,clear);
         if(hit){
-          elapsed=0;exchange=hit;asideDismissed=false;impactYaw=Math.atan2(motion.vx,-motion.vz);
+          beginAside(hit);impactYaw=Math.atan2(motion.vx,-motion.vz);
           swerve=hit.side*hit.strength;
           impulse=(Math.cos(yaw-impactYaw)<0?1:-1)*swerve;
         }
@@ -134,7 +137,7 @@ export function exploration(o:ExploreOptions){
     return {...motion.diagnostics(),back:path.diagnostics(),bump:swerve,exchange:dialogue(),
       vessel:ride.helm===null?null:boatName(ride.helm),nearby:shore.closest(motionPoint,o.mayBoard?.()??true)};
   }
-  return {motion,path,world,prepare,manual,carry,aboard,dive,dialogue,endAside,shore,diagnose,
+  return {motion,path,world,prepare,manual,carry,aboard,dive,dialogue,beginAside,endAside,shore,diagnose,
     get responder(){return !asideDismissed&&exchange?exchange.id:null;},
     get bump(){return swerve;},get sound(){return impulse;}};
 }

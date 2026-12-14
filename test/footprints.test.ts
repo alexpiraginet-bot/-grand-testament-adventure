@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';
 import {footprints,printSurface} from '../src/footprints.ts';
+import {imprintMaterial} from '../src/footprints-material.ts';
 import {STRIDE_SECONDS} from '../src/foot-gait.ts';
 import type {Dwelling} from '../src/dwelling-plan.ts';
 
@@ -12,7 +13,7 @@ function wear(red=127,green=0){
 }
 const dt=1/60;
 const stance=(step:number)=>.336+STRIDE_SECONDS*(step%4)/2;
-function rig({base=.205,grade=0,ultra=true,reduced=false,field=wear()}={}){
+function rig({base=.205,grade=0,ultra=true,reduced=false,wetOnly=false,field=wear()}={}){
   const root=new THREE.Group(),camera=new THREE.PerspectiveCamera();
   const sun=new THREE.DirectionalLight(0xffe8c7,3.24),sunDir=new THREE.Vector3(.68,.86,.45).normalize();
   const ground=(x:number,z:number)=>base+grade*(x-.32*z);
@@ -26,7 +27,7 @@ function rig({base=.205,grade=0,ultra=true,reduced=false,field=wear()}={}){
     toe.position.set(d*.101,.038,-.117);
     root.add(foot,toe);
   }
-  const tracks=footprints({root,ground:physics,field,deck:()=>state.deck?.75:null,sun,sunDir,ultra,reduced});
+  const tracks=footprints({root,ground:physics,field,deck:()=>state.deck?.75:null,sun,sunDir,ultra,reduced,wetOnly});
   function tick(clock:number,speed=2.5,time=dt,ride=false){
     root.position.z-=speed*time;root.position.y=ground(root.position.x,root.position.z);
     root.updateMatrixWorld(true);
@@ -151,4 +152,81 @@ test('photo mode can change light and camera without aging the impression or the
   assert.equal(d.emitted,1);assert.equal(d.recent[0].age,first.age);
   assert.ok(d.recent[0].shade&&geo.attributes.impression.getZ(0)<light);
   tracks.dispose();
+});
+
+function soak({root,tracks,camera}:ReturnType<typeof rig>,y=-.08){
+  root.position.y=y;root.updateMatrixWorld(true);
+  for(let i=0;i<24;i++)tracks.update(dt,0,0,true,camera,0);
+}
+
+test('wet-only profile transfers water heel to toe, then dries without an idle draw',()=>{
+  const r=rig({wetOnly:true,base:.063});
+  const {tracks,tick,geo}=r;
+  tick(stance(0));assert.equal(tracks.diagnostics().emitted,0);
+  soak(r);assert.equal(tracks.diagnostics().batches,0);
+  tick(stance(0));
+  const {soleFilm}=geo.attributes;
+  assert.ok(soleFilm.getX(2)>soleFilm.getX(42));
+  for(let i=0;i<12;i++)tick(stance(0)+.02*i);
+  const first=tracks.diagnostics(),peak=soleFilm.getX(17);
+  assert.equal(first.batches,1);assert.equal(first.emitted,1);
+  assert.ok(peak>.85);assert.equal(first.recent[0].depth,0);
+  for(let i=0;i<9;i++)tick(stance(1),5.2,0);
+  assert.deepEqual(tracks.diagnostics(),first);
+  tick(stance(1));tick(stance(2));
+  const steps=tracks.diagnostics().recent;
+  assert.deepEqual(steps.map(p=>p.left),[false,true,false]);
+  assert.ok(steps[2].back<steps[0].back*.65);
+  for(let i=0;i<85;i++)tick(0,0);
+  assert.ok(soleFilm.getX(17)>0&&soleFilm.getX(17)<peak*.6);
+  for(let i=0;i<105;i++)tick(0,0);
+  assert.equal(tracks.diagnostics().batches,0);
+  assert.equal(tracks.diagnostics().kicks,0);
+  tracks.dispose();
+});
+
+test('only submerged sandals collect water and unsupported steps leave no film',()=>{
+  const r=rig({wetOnly:true}),{root,tick,tracks,physics,state}=r;
+  const toe=root.getObjectByName('mixamorig:LeftToeBase')!;
+  toe.position.y+=.15;soak(r,-.03);toe.position.y-=.15;
+  const [right,left]=tracks.diagnostics().soles;
+  assert.ok(left.back>.4&&left.back<.8&&right.front>.4);
+  assert.equal(left.front,0);
+  tick(stance(0),2.5,dt,true);
+  state.deck=true;tick(stance(1));state.deck=false;
+  physics.heightAt=()=>NaN;tick(stance(2));physics.heightAt=physics.ground;
+  physics.cameraSolid=()=>true;tick(stance(3));physics.cameraSolid=()=>false;
+  assert.equal(tracks.diagnostics().emitted,0);
+  tick(stance(4));assert.equal(tracks.diagnostics().batches,1);
+  root.position.x+=4;tick(stance(5));
+  assert.equal(tracks.diagnostics().batches,0);
+  assert.ok(tracks.diagnostics().soles.every(s=>!s.front&&!s.back));
+  soak(r);tracks.clear();tick(stance(0));
+  assert.equal(tracks.diagnostics().emitted,1);
+  tracks.dispose();
+  const wash=rig({wetOnly:true,base:.046});
+  soak(wash);wash.tick(stance(0));assert.equal(wash.tracks.diagnostics().emitted,0);
+  wash.tracks.dispose();
+});
+
+test('damp marks share the dry sand batch without dust or a rectangular border',()=>{
+  const r=rig({base:.78}),{tick,tracks,geo}=r;
+  soak(r);tick(stance(0),5.2);
+  for(let i=0;i<6;i++)tick(stance(0),5.2);
+  assert.equal(tracks.diagnostics().batches,1);
+  assert.equal(tracks.diagnostics().kicks,0);
+  assert.ok(geo.attributes.soleFilm.getX(21)>.8);
+  assert.ok(geo.attributes.impression.getW(21)>0);
+  tracks.dispose();
+  for(const compact of [false,true]){
+    const {map,mat}=imprintMaterial(compact),{width:w,height:h,data}=map.image;
+    assert.ok(data);
+    let beads=0;
+    for(let i=0;i<w*h;i++){
+      const k=4*i;
+      if(data[k+2]&&!data[k+3])beads++;
+      if(i<w||i>=w*(h-1)||i%w===0||i%w===w-1)assert.equal(data[k+2]+data[k+3],0);
+    }
+    assert.ok(beads>8);map.dispose();mat.dispose();
+  }
 });

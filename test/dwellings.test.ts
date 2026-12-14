@@ -96,6 +96,25 @@ test('swept sight line clears an open doorway below the header and clips the roo
   assert.equal(impact({...o,y:y+1},{...o,y:y+1},o),0);
 });
 
+test('sight filtering keeps the exact first hit at padded corners, thin leaves and vertical limits',()=>{
+  for(const rot of [0,Math.PI/4,1.87,-2.33]){
+    const slab={x:-12354.82,z:8945.13,rot,hx:.74,hz:.033,bottom:.6,top:2.54};
+    const back={...slab,...buildingPoint(slab,0,3),rot:rot+.33,hx:2.1,hz:.19};
+    const world=new VillagePhysics(terrain,[],[back,slab]);
+    const p=(x:number,z:number,y=1.6)=>({...buildingPoint(slab,x,z),y});
+    for(const r of [0,.015,.16,.32]){
+      const x=slab.hx+r,z=slab.hz+r;
+      for(const [a,b] of [
+        [p(x,z,0),p(x,z,4)],[p(0,0,4),p(0,0,0)],[p(0,0),p(0,0)],
+        [p(x-1e-8,z-1e-8),p(1,4)],[p(x+1e-8,z+1e-8),p(4,0)],
+        [p(x+24,z-24),p(x-24,z+24)],[p(0,-78),p(0,7)],
+        [p(0,8),p(0,-4)],[p(0,0),p(0,1e-11)],
+        [p(0,-5,.6-r),p(0,.2,.6-r)],[p(0,-5,2.54+r),p(0,.2,2.54+r)],
+      ])assert.equal(world.ray(a,b,r),Math.min(1,impact(a,b,slab,r),impact(a,b,back,r)));
+    }
+  }
+});
+
 test('sliding is rotation independent and a high delta cannot cross a thin wall',()=>{
   for(const rot of [0,Math.PI/3,Math.PI/2,3.45]){
     const o={x:20,z:25,rot,hx:.055,hz:4};

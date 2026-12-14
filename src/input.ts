@@ -69,9 +69,10 @@ export class Input {
       }
       if(e.repeat)return;
       // Closing a panel restores its HUD button for keyboard users. Once
-      // movement resumes, Space belongs to the character again. Leave
-      // native activation alone while tabbing between controls.
-      if(/^(Key[WASD]|Arrow(Up|Down|Left|Right))$/.test(e.code)){
+      // movement or a game action resumes, Space belongs to the character.
+      // Keep native activation while tabbing between controls. E and Q
+      // also work before moving, e.g. to set off from the berth.
+      if(/^(Key[WASDEQ]|Arrow(Up|Down|Left|Right))$/.test(e.code)){
         const focused=document.activeElement;
         if(focused instanceof HTMLButtonElement&&focused.closest('#hud')&&!focused.closest('dialog,[role="dialog"]'))focused.blur();
       }

@@ -1,24 +1,12 @@
 import * as THREE from 'three/webgpu';
 import {PortraitActor} from './portrait-actor.ts';
-import type {Resident,StreetCrowd} from './residents.ts';
+import type {StreetCrowd} from './residents.ts';
 import {cargoGeometry,type Cargo,type CargoDetail} from './portage-art.ts';
 import {MAX_WALKERS} from './simulation-settings.ts';
 import {gripBasket} from './portage-grip.ts';
-
-type Errand=Pick<Resident,'id'|'purpose'|'station'|'route'|'occupation'|'deck'|'partner'>;
+import {cargoFor} from './street-cargo.ts';
+export {cargoFor};
 type ActorEntry={actor:{root:THREE.Group};visible:boolean};
-
-/** An errand lasts the whole walk, including short stops. This keeps the
- * same purchase in the resident's hands while waiting or nodding hello.
- * It has no connection to the hero's usable items or trade inventory. */
-export function cargoFor(r:Errand):Cargo|null{
-  if(r.station||r.partner!==null||r.deck||r.route.length<2)return null;
-  if(r.purpose==='shopper')return r.occupation===3?'bread':r.occupation===0?'figs':null;
-  if(r.purpose!=='traveller'&&r.purpose!=='neighbour')return null;
-  if(r.occupation===1)return 'figs';
-  if(r.occupation===5&&r.id%3!==0)return 'bread';
-  return null;
-}
 
 class CargoBatch {
   readonly mesh:THREE.InstancedMesh;

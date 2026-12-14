@@ -21,13 +21,13 @@ export type StreetBump={
   side:Side;strength:number;
 };
 export type BrushReaction={
-  elapsed:number;strength:number;spoken:boolean;
+  elapsed:number;strength:number;spoken:boolean;requested?:boolean;
   /** Unit direction the hero approached from and their preferred exit. */
   dx:number;dz:number;side:Side;
   /** Positive rotation correction leans the shoulders to local +X. */
   lean:Side;motion:'pending'|'step'|'wait'|'resume';
 };
-export type StreetPass=Pick<BrushReaction,'elapsed'|'dx'|'dz'|'side'|'motion'>;
+export type StreetPass=Pick<BrushReaction,'elapsed'|'dx'|'dz'|'side'|'motion'|'requested'>;
 
 const lines=[
   ['Desculpe o esbarrão.', 'Não foi nada. Pode passar.'],
@@ -113,6 +113,8 @@ export class StreetContact {
   private now=0;
   private nextLine=0;
   private count=0;
+  private called:Resident|null=null;
+  private nextRequest=0;
   private spoken=0;
   private last:StreetBump|null=null;
   constructor(bodies:StreetNeighbours,selected:Uint8Array,label:(r:Resident)=>string,room?:HasRoom){
@@ -128,6 +130,15 @@ export class StreetContact {
   tick(p:Vec2,dt:number){
     if(dt<=0)return;
     this.now+=dt;
+    const r=this.called;
+    if(r){
+      const d=squared(r,p);
+      if(r.reaction?.requested){
+        r.reaction.elapsed+=dt;
+        if(r.reaction.elapsed>BRUSH_END||d>21**2)r.reaction=undefined;
+      }
+      if(this.now>=this.nextRequest&&d>2.35**2)this.called=null;
+    }
     if(!this.recent.size)return;
     for(const [r,until] of this.recent){
       const d2=squared(p,r);
@@ -142,6 +153,19 @@ export class StreetContact {
       // long the player holds the stick towards a wall or a counter.
       if(this.now>=until&&d2>RELEASE_RADIUS**2)this.recent.delete(r);
     }
+  }
+  canAsk(r:Resident){
+    return this.now>=this.nextLine&&this.now>=this.nextRequest&&r!==this.called&&
+      !this.recent.has(r)&&!r.reaction&&!r.passing&&!r.attention;
+  }
+  /** A reply uses the same nod and open hand, without recoil. Do not mark
+   * a collision or consume its cooldown. An actual bump may interrupt. */
+  ask(r:Resident,dx:number,dz:number,side:Side):StreetBump{
+    const speaker=this.label(r),line='Com licença, posso passar?';
+    const reply=['Claro, pode passar.','Pois não. Vá em paz.','Fique à vontade.'][r.id%3];
+    this.called=r;this.nextRequest=this.now+BRUSH_END+.8;
+    r.reaction={elapsed:0,strength:0,spoken:true,requested:true,dx,dz,side,lean:side,motion:'step'};
+    return {id:r.id,speaker,line,reply,message:line+'  ·  '+speaker+' — '+reply,side,strength:0};
   }
   pass(p:Vec2,dx:number,dz:number){
     if(!Number.isFinite(dx+dz+p.x+p.z))return {x:0,z:0};

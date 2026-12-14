@@ -105,11 +105,15 @@ function controls(h:Hooks){
     ['Pular em terra ou no convés','Espaço','Toque em Pular'],
     ['Saltar pela lateral do barco','A ou D + Espaço','Analógico para o lado + Nadar'],
     ['Subir em mureta de pedra','Pare de frente e aperte Espaço','De frente, toque em Subir'],
+    ['Passar por cima correndo','Shift + W e Espaço antes da pedra','Corra de frente e toque em Pular'],
     ['Ganhar impulso na água','Espaço','Toque em Impulso'],
     ['Nadar de volta pela rota','E para iniciar ou parar','Toque em Voltar ou Parar'],
     ['Subir no cais ou no barco','Espaço junto à borda','Toque em Subir'],
     ['Olhar ao redor','Arraste o mouse','Arraste à direita'],['Interagir','E  /  Enter','Botão de ação'],
-    ['Trocar de ação','Q','Trocar ação'],['Atalhos','R  /  setas e Enter','Toque no círculo dividido'],['Inventário','I','Ícone de bolsa'],['Mapa','M','Ícone de mapa ou radar'],
+    ['Trocar de ação','Q','Trocar ação'],
+    ['Pedir passagem na visita','Q até Pedir passagem, depois E','Trocar ação, depois Pedir passagem'],
+    ['Pedir o leme na visita','Q perto do pescador, depois E','Trocar ação, depois Pedir o leme'],
+    ['Atalhos','R  /  setas e Enter','Toque no círculo dividido'],['Inventário','I','Ícone de bolsa'],['Mapa','M','Ícone de mapa ou radar'],
     ['Ler a passagem','B','Toque no objetivo'],['Modo foto','P','Pausa › Modo foto'],['Pausar e retornar','Esc','Menu e Voltar'],
   ];
   if(h.recover)rows.push(['Voltar a lugar seguro','Esc › Jornada','Menu › Jornada']);
@@ -118,6 +122,7 @@ function controls(h:Hooks){
   if(h.neural)rows.push(['Alternar NR experimental','F8','Ajustes'],['Comparar imagens','F9','Comparar na tela']);
   if(h.fullScreen)rows.push(['Tela cheia','F11','Ajustes']);
   return '<h2 id="journal-title">Como jogar</h2><p>Chegue perto de um morador, animal ou objeto e vire-se para ele. A ação disponível aparece na tela.</p>'+
+    '<p>Na exploração livre, pare a um ou dois passos de quem está no seu caminho. Se houver espaço, escolha “Pedir passagem” e aguarde a pessoa sair de lado.</p>'+
     '<p>Entre no lago pela margem ou pule do cais. O nado começa quando a água fica funda. Pare de se mover para boiar.</p>'+
     '<p>No convés, pule sem virar para saltar no lugar. Para sair pela lateral, vire até aparecer “Nadar”. No barco de pesca, recolha a vela e assuma os remos em águas abertas.</p><div class="key-list">'+
     rows.map(([title,k,m])=>'<div><span>'+title+'</span><b>'+(h.touch?m:k)+'</b></div>').join('')+'</div>'+

@@ -12,6 +12,7 @@ import {MarketPlay} from './market-play.ts';
 import {marketScene} from './market-scene.ts';
 import {laneCamera} from './lane-camera.ts';
 import {MarketCamera} from './market-camera.ts';
+import {passageShoulder} from './passage-camera.ts';
 import {DomesticPose} from './domestic-pose.ts';
 import {DomesticCamera} from './domestic-camera.ts';
 import {CrowdScene} from './crowd-scene.ts';
@@ -88,7 +89,7 @@ import {parseDesktopFrame} from './neural-format.ts';
 import {installedHost} from './neural-shared.ts';
 import {gpuReader} from './neural-gpu.ts';
 import {localDisplay} from './neural-display.ts';
-import { Hud, previewCrewAction } from "./hud.ts";
+import { Hud, previewNextAction } from "./hud.ts";
 import { Sfx } from "./audio.ts";
 import {FaunaAudio,type FaunaSoundHabitat} from './fauna-audio.ts';
 import {FAUNA_AUDIO_CREDITS,faunaAudioManifest} from './fauna-audio-manifest.ts';
@@ -332,6 +333,7 @@ async function main() {
   const domesticCamera=new DomesticCamera();
   const domesticPose=new DomesticPose(actor.root,household);
   let shoulder=0;
+  const shoulderProbe=new THREE.Vector3();
   const neighborhood=quarter(terrain,town.homes,town.market,houseMaps,startupProfile.mobile||quality==='low',town.boxes);
   const roofs=roofLife(town.homes,houseMaps,startupProfile.mobile||quality==='low');
   scene.add(markets.group,residents.root,neighborhood.group,roofs.group);
@@ -964,6 +966,7 @@ async function main() {
     (deck(p.x,p.z)??town.physics.heightAt(p.x,p.z))>=-.08&&!residents.crowd?.occupied(p.x,p.z,.34);
   const markStop=()=>footing.remember(player,ride.voyage.ashore?ride.voyage.portId:null,firm);
   function newFooting(){
+    tracks.clear();
     explorer.carry(player.pos,footSurface(player.pos.x,player.pos.z));
     footing.reset();markStop();savedAt={...player.pos};
   }
@@ -976,7 +979,7 @@ async function main() {
     }
     cruise.cancel();activeTalk=null;actionFocus=null;contextAction.clear();
     if(ride.active||ride.anchored||ride.voyage.ashore)ride.secure(stop.port);
-    ride.loan?.reset();
+    ride.loan?.reset();tracks.clear();
     Object.assign(player.pos,stop.pos);
     player.speed=0;cam.yaw=player.heading=stop.heading;cam.pitch=.19;
     explorer.carry(player.pos,footSurface(player.pos.x,player.pos.z));
@@ -1042,11 +1045,11 @@ async function main() {
     const p=actual??((id==='tiago'||id==='joao')&&landed()?landing!.center:cinePlace.get(id));
     return p?[p]:[];
    })];
-  const tracks=!startupProfile.mobile&&quality!=='low'?footprints({
+  const tracks=footprints({
     root:actor.root,ground:town.physics,field:ground.userData.soilField,deck:(x,z)=>deck(x,z),
-    sun,sunDir,ultra:quality==='ultra',reduced:REDUCED_MOTION
-  }):null;
-  if(tracks){scene.add(tracks.group);startup.signal.addEventListener('abort',tracks.dispose,{once:true});}
+    sun,sunDir,ultra:quality==='ultra',reduced:REDUCED_MOTION,wetOnly:startupProfile.mobile||quality==='low'
+  });
+  scene.add(tracks.group);startup.signal.addEventListener('abort',tracks.dispose,{once:true});
   const hudEl = $("hud");
   const sunlight=lighting(scene,sun,sunDir,hemi,backdrop,REDUCED_MOTION);
   const homeHud=villageHud(hudEl,household,input.touch);
@@ -1364,6 +1367,12 @@ async function main() {
       if(actionAllowed)targets.push(...household.targets(player.pos),...commerce.targets(player.pos),...work.targets(player),...harbor.targets(player.pos),...animals.targets(player.pos),
         ...residents.crowd?.targets(player.pos,household.trade.figs>0)??[]);
       if(visiting&&actionAllowed){
+        if(!ride.active&&!activeTalk&&!cruise.active&&motion.standing&&!motion.wet&&deck(player.pos.x,player.pos.z)===null&&
+          !work.carrying&&!commerce.destination&&fishingStage()!=='returned'&&!crewReply&&!basketReply&&
+          !harbor.gesture&&!animals.gesture&&animals.walkSpeed===null){
+          const pass=residents.crowd?.passageTarget({pos:player.pos,heading:player.heading,height:gy});
+          if(pass)targets.push(pass);
+        }
         if(ride.active)targets.length=0;
         else if(trip)targets.push(...journey.targets(player.pos));
         targets.push(...ride.targets(player.pos));
@@ -1385,10 +1394,14 @@ async function main() {
         ||gy<0||Math.abs(gy-terrain.heightAt(nav.pos.x,nav.pos.z))>.5||npcGround.segmentBlocked!(player.pos,nav.pos,.04)))activeTalk=null;
       if(actionFocus&&!nearActions.some(target=>target.id===actionFocus))actionFocus=null;
       const goal=goals[state.mission];
-      const lesson=currentTeaching();
-      const teachingReach=life&&gy>=0&&Math.abs(gy-terrain.heightAt(life.teaching.court.x,life.teaching.court.z))<1.5&&!npcGround.segmentBlocked!(player.pos,life.teaching.court,.3);
-      const mission=!actionAllowed||visiting?null:state.phase==='play'&&goal?.kind==='call'&&Math.hypot(goal.at.x-player.pos.x,goal.at.z-player.pos.z)<=goal.radius
-        ?{label:ep.missoes[state.mission].acao??'Chamar'}:lesson?.action&&teachingReach?{label:lesson.action}:null;
+      const allowMission=actionAllowed&&!visiting;
+      const lessonAction=allowMission?currentTeaching()?.action:null;
+      // A remote walk can cross thousands of grid cells back to the court.
+      // Test that sight line only when teaching is actually on offer.
+      const teachingReach=lessonAction&&life&&gy>=0&&Math.abs(gy-terrain.heightAt(life.teaching.court.x,life.teaching.court.z))<1.5&&
+        !npcGround.segmentBlocked!(player.pos,life.teaching.court,.3);
+      const mission=!allowMission?null:state.phase==='play'&&goal?.kind==='call'&&Math.hypot(goal.at.x-player.pos.x,goal.at.z-player.pos.z)<=goal.radius
+        ?{label:ep.missoes[state.mission].acao??'Chamar'}:teachingReach?{label:lessonAction}:null;
       hasMissionAction=!!mission;
       return actionAllowed&&state.phase!=='line'&&roam.phase!=='line'&&teaching.phase!=='line'?receiver({ongoing:activeTalk?{label:conversationLabel(activeTalk)}:null,candidates:nearActions,chosen:actionFocus,mission}):{to:'none'};
     };
@@ -1436,6 +1449,9 @@ async function main() {
           household.say('Cantil cheio. Guarde a água para a caminhada.',2.6);
         }
         gamepad.feedback();
+      }else if(kind==='passage'&&visiting){
+        const reply=residents.crowd?.askPassage(Number(code),{pos:player.pos,heading:player.heading,height:gy});
+        if(reply){explorer.beginAside(reply);actionFocus=null;gamepad.feedback();}
       }else if((kind==='resident'||kind==='gift')&&residents.crowd){
         const r=residents.crowd.greet(Number(code));
         if(r){
@@ -1579,8 +1595,17 @@ async function main() {
           (1-THREE.MathUtils.smoothstep(across,.53,1.55)));
       }
     }
+    if(!storeFacing&&visiting&&playing&&!indoors&&!activeTalk&&!ride.active&&!cruise.active&&
+      !photo.active&&!shot&&prefs.shake&&prefs.autoCamera&&!REDUCED_MOTION&&
+      motion.standing&&!motion.wet&&mv<.18&&cam.idle>.16&&Math.hypot(input.move.x,input.move.y)<.08){
+      storeFacing=passageShoulder(player.pos,cam.yaw,cd*Math.cos(cp),actionReceiver,nearActions,shoulder,offset=>{
+        shoulderProbe.set(tmp.x+rightX*offset,tmp.y,tmp.z+rightZ*offset);
+        return town.physics.ray(head,shoulderProbe,.19)===1&&town.physics.ray(tmp,shoulderProbe,.19)===1&&
+          work.ray(head,shoulderProbe,.19)===1;
+      });
+    }
     shoulder=photo.active||shot?0:THREE.MathUtils.damp(shoulder,storeFacing,6.8,dt);
-    if(shoulder<.001)shoulder=0;
+    if(Math.abs(shoulder)<.001)shoulder=0;
     tmp.x+=rightX*shoulder;tmp.z+=rightZ*shoulder;
     const floor = Math.max(deck(tmp.x,tmp.z)??town.physics.heightAt(tmp.x,tmp.z),0)+.4;
     if (tmp.y < floor) tmp.y = floor;
@@ -1639,7 +1664,7 @@ async function main() {
     } else {
       camera.position.copy(tmp);
       const side=shoulder*.24*THREE.MathUtils.smoothstep(head.distanceTo(tmp),.6,2.6);
-      laneAim.set(head.x+rightX*side,head.y+Math.min(.15,head.distanceTo(tmp)*.056)-side*.38-swimView*.27,head.z+rightZ*side);
+      laneAim.set(head.x+rightX*side,head.y+Math.min(.15,head.distanceTo(tmp)*.056)-Math.abs(side)*.38-swimView*.27,head.z+rightZ*side);
       const exterior=state.phase!=='intro'&&!shot&&!indoors&&!photo.active&&!lineOn&&!activeTalk&&
         !ride.active&&afloat<.05&&!motion.wet&&swimView<.05&&(!motion.climbing||motion.edgeStone!==null);
       framing=lane.update(head,wish,camera.position,laneAim,cam.yaw,dt,exterior);
@@ -1661,7 +1686,8 @@ async function main() {
       land:motion.land,bump:explorer.bump,depth:motion.depth,...motion.pose});
     harbor.carrier.update(t,activeDt,player.pos,fishingStage(),hero.root,ride.crossing?null:ride.helm,ride.helmPose,motion.swimming?clearTow:undefined);
     skipping.update(activeDt,player.pos,cam.yaw,ride.active||motion.inMotion||work.carrying||mv>.25||!!activeTalk||!!handGesture);
-    wetCloth.update(activeDt,motion.wet&&!ride.active,motion.wet?lakeY(player.pos.x,player.pos.z,t):0);
+    const waterY=motion.wet&&!ride.active?lakeY(player.pos.x,player.pos.z,t):undefined;
+    wetCloth.update(activeDt,waterY!==undefined,waterY);
     wake.update(activeDt,{...player.pos,heading:player.heading,speed:mv,wet:motion.wet&&!ride.active,depth:motion.depth,
       swim:motion.swim,stroke:motion.stroke,splash:motion.splash,kick:motion.kick,walkTime:actor.walkTime});
     hudEl.classList.toggle("cine", k > 0.5);
@@ -1686,7 +1712,8 @@ async function main() {
       dialogue:!!activeTalk||state.phase==='line'});
     if(natureRunning)natureAudio?.update(dt,{x:player.pos.x,y:hero.root.position.y+1.55,z:player.pos.z,yaw:cam.yaw},faunaScene?.visibleApprovedAgents()??[]);
     sunlight(photo.light,photo.active?2.5:dt);
-    tracks?.update(activeDt,actor.walkTime,motion.inMotion||motion.wet?0:mv,ride.active||motion.inMotion||motion.wet,camera);
+    tracks.update(activeDt,actor.walkTime,mv,ride.active||motion.inMotion||motion.wet,camera,
+      motion.climbing||motion.airborne?undefined:waterY);
     neighborhood.update(shot?{x:shot.eye[0],z:shot.eye[2]}:player.pos,t,photo.light);
     contents.update(player.pos,t,domesticPose.lever);
     markets.update(player.pos,commerce.bucket,commerce.pull,t);
@@ -1785,8 +1812,8 @@ async function main() {
       hud.contextAction(actionLabel,input.touch);
       focusButton.hidden=!actionAllowed||!!activeTalk||nearActions.length+(hasMissionAction?1:0)<2||actionReceiver.to==='none';
       const currentId=actionReceiver.to==='target'?actionReceiver.id:null;
-      const crewIndex=!focusButton.hidden&&currentId?.startsWith('crew:')?nearActions.findIndex(a=>a.id===currentId):-1;
-      previewCrewAction(focusButton,crewIndex>=0?nearActions[crewIndex+1]:undefined);
+      const focusIndex=!focusButton.hidden&&currentId?nearActions.findIndex(a=>a.id===currentId):-1;
+      previewNextAction(focusButton,focusIndex>=0?nearActions[focusIndex+1]:undefined);
       const passing=freeHands&&!lineOn&&!activeTalk?basketReply??crewReply??explorer.dialogue():null;
       hud.conversation(!paused&&activeTalk&&!state.line&&!roam.line&&teaching.phase!=='line'?activeTalk.lines[activeTalk.index]:passing?.line??null,passing?.speaker);
       homeHud(player.pos,dt,actionAllowed&&!activeTalk,actionReceiver.to==='target'&&actionReceiver.id!=='talk:simao',
@@ -1884,7 +1911,7 @@ async function main() {
       residents:()=>residents.diagnostics(),
       markets:()=>({stations:town.market,delivery:commerce.destination,bucket:commerce.bucket}),
       neural:()=>neural?.stats()??null,
-      groundCover:()=>margins.stats,fishingShore:()=>strand.stats,tracks:()=>tracks?.diagnostics()??null,
+      groundCover:()=>margins.stats,fishingShore:()=>strand.stats,tracks:()=>tracks.diagnostics(),
       work:()=>work.snapshot(),harbor:()=>harbor.diagnostics,quarter:()=>neighborhood.stats,roofs:()=>roofs.stats,
       tasks:()=>tasks.snapshot(),gamepad:gamepad.state,
       route:()=>({mark:compass.waypointAt(),points:hud.route,hint:map.getHint(),length:map.getPath().length,

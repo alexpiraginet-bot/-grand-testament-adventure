@@ -3,7 +3,7 @@ import type {Vec2} from './missions.ts';
 import type {Resident,StreetPlan} from './residents.ts';
 import {PEDESTRIAN_RADIUS,StreetSpace,squared,segmentDistance2} from './street-space.ts';
 import type {StreetNeighbours} from './street-neighbours.ts';
-import {BRUSH_YIELD,HERO_RADIUS,SHORT_STEP,STEP_AHEAD,type StreetPass} from './street-contact.ts';
+import {BRUSH_END,BRUSH_YIELD,HERO_RADIUS,SHORT_STEP,STEP_AHEAD,type StreetPass} from './street-contact.ts';
 
 export type Other=Vec2&{radius?:number;kind?:string};
 const angle=(x:number)=>Math.atan2(Math.sin(x),Math.cos(x));
@@ -112,9 +112,9 @@ export class StreetMotion {
       if(Math.abs(other.x-r.x)<span&&squared(r,other)<span**2)this.others.push(other);
     }
   }
-  private collision(r:Resident,q:Vec2){
+  private collision(r:Resident,q:Vec2,hero=this.player){
     // A reset/restore may start in contact. Always allow separating motion.
-    if(squared(q,this.player)<HERO_GAP**2&&squared(q,this.player)<squared(r,this.player))return true;
+    if(squared(q,hero)<HERO_GAP**2&&squared(q,hero)<squared(r,hero))return true;
     for(const a of this.near)if(squared(q,a)<PERSON_GAP**2&&squared(q,a)<squared(r,a))return true;
     for(const a of this.others){
       const radius=otherGap(a);
@@ -142,18 +142,40 @@ export class StreetMotion {
     return blocker?{at:blocker as Vec2,room}:null;
   }
 
-  private safeSide(r:Resident,q:Vec2,narrow=false){
-    if(this.collision(r,q))return false;
+  private safeSide(r:Resident,q:Vec2,narrow=false,hero=this.player){
+    if(this.collision(r,q,hero))return false;
     if(r.loop){
       if(!this.space.roadClear(r,q)||!this.space.roadClear(q,r.route[r.next]))return false;
     }else if(!this.space.clear(r,q)||!this.space.clear(q,r.route[r.next]))return false;
-    if(segmentDistance2(this.player,r,q)<Math.min(HERO_GAP**2,squared(this.player,r)))return false;
+    if(segmentDistance2(hero,r,q)<Math.min(HERO_GAP**2,squared(hero,r)))return false;
     if(!narrow&&this.ahead&&segmentDistance2(q,this.player,this.ahead)<.91**2)return false;
     if(this.eye&&segmentDistance2(q,this.player,this.eye)<.59**2)return false;
     for(const p of this.near)if(segmentDistance2(p,r,q)<PERSON_GAP**2)return false;
     for(const p of this.others)if(segmentDistance2(p,r,q)<
       Math.min(squared(p,r),otherGap(p)**2))return false;
     return true;
+  }
+  /** Only offer the request if a sidestep can free a continuous strip
+   * past this walker. The hero may cross reserved stops, the walker may
+   * not. Check companions, animals and the walker's way back as well. */
+  passage(r:Resident,p:Vec2,dx:number,dz:number){
+    const lateral=(r.z-p.z)*dx-(r.x-p.x)*dz;
+    // Leave space for one more stride and braking past the two shoulders.
+    const end={x:r.x+dz*lateral+1.4*dx,z:r.z-dx*lateral+1.4*dz};
+    if(!this.space.clear(p,end,true))return null;
+    this.proximity(r,true);
+    for(const a of this.near)if(segmentDistance2(a,p,end)<.69**2)return null;
+    for(const a of this.others)if(segmentDistance2(a,p,end)<otherGap(a)**2)return null;
+    const side=lateral<0?-1:1;
+    for(const rest of [.98,.83])for(const sign of [side,-side]){
+      const shift=sign*rest-lateral;
+      if(Math.abs(shift)>1.24)continue;
+      for(const advance of [.17,.47,.02]){
+        const q={x:r.x+dx*advance-dz*shift,z:r.z+dz*advance+dx*shift};
+        if(this.safeSide(r,q,true,p))return {q,side:sign>0?-1 as const:1 as const};
+      }
+    }
+    return null;
   }
   private stopBusy(target:Vec2){
     // An occupied destination needs a pause, not a passing manoeuvre.
@@ -315,10 +337,13 @@ export class StreetMotion {
     const exchange=d2<3.6**2?notice:undefined;
     if(r.passing){
       r.passing.elapsed+=dt;
-      if(d2>1.02**2||r.passing.elapsed>BRUSH_YIELD)r.passing=undefined;
+      // Speaking again must not strand the resident halfway through an
+      // agreed sidestep. Keep their safe detour as the greeting begins.
+      const asked=r.passing.requested;
+      if(d2>(asked?3.6:1.02)**2||r.passing.elapsed>(asked?BRUSH_END:BRUSH_YIELD))r.passing=undefined;
     }
     // The actor can finish a reply while walking back to their errand.
-    const reaction=exchange&&exchange.elapsed<BRUSH_YIELD?exchange:r.passing;
+    const reaction=exchange&&(exchange.requested||exchange.elapsed<BRUSH_YIELD)?exchange:r.passing;
     const walker=r.route.length>1||squared(r,r.route[0])>1e-8;
     let yielding=false;
     if(reaction){
@@ -327,7 +352,7 @@ export class StreetMotion {
       // At the end of a narrow sidestep the two shoulders can still be
       // touching. If the next leg separates them, finish the exchange on
       // the walk rather than turning back across the hero's camera.
-      const mayLeave=!r.wait||!r.loop&&r.partner===null;
+      const mayLeave=!reaction.requested&&(!r.wait||!r.loop&&r.partner===null);
       if(reaction.motion==='step'&&!r.detour&&mayLeave&&r.route.length>1&&d2<.87**2){
         const x=this.player.x-r.x,z=this.player.z-r.z,target=r.route[r.next];
         if(x*(target.x-r.x)+z*(target.z-r.z)<-.02){
@@ -378,7 +403,7 @@ export class StreetMotion {
     // A single short step behind a shoulder is easier than turning around
     // twice. Reverse the gait, not the movement or collision checks.
     const backstep=walking&&r.detour&&reaction?.motion==='step'&&
-      squared(r,target)<.27**2&&Math.cos(yaw-r.heading)<-.5;
+      squared(r,target)<(reaction?.requested?1.16:.27)**2&&Math.cos(yaw-r.heading)<-.5;
     if(backstep)yaw+=Math.PI;
     const turn=dt*(notice&&!walking?1.72:3.86);
     r.heading+=clamp(angle(yaw-r.heading),-turn,turn);
@@ -396,7 +421,7 @@ export class StreetMotion {
 
     if(walking){
       const d=range(r,target);
-      const pace=backstep?.79:r.detour&&this.pace>1&&d2<1.9**2?1.57:r.pace;
+      const pace=backstep?.79:reaction?.requested?1.26:r.detour&&this.pace>1&&d2<1.9**2?1.57:r.pace;
       const desired=(r.loop&&!r.detour?pace:Math.min(pace,Math.sqrt(5.6*d)))*Math.max(0,Math.cos(yaw-r.heading));
       r.speed+=clamp(desired-r.speed,-dt*6,dt*3.55);
       const distance=Math.min(d,r.speed*dt);

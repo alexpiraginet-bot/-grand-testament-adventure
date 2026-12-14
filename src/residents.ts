@@ -2,7 +2,8 @@ import type {Obstacle,Segment} from './world-layout.ts';
 import type {Dwelling} from './dwelling-plan.ts';
 import type {Vec2} from './missions.ts';
 import type {Station,Service} from './market-layout.ts';
-import type {Target} from './interactions.ts';
+import type {Hero,Target} from './interactions.ts';
+import {cargoFor} from './street-cargo.ts';
 import type {Terrain} from './terrain.ts';
 import type {GalileeRoad} from './galilee-roads.ts';
 import type {GalileeTown} from './galilee-towns.ts';
@@ -166,6 +167,40 @@ export class StreetCrowd {
       if(gift)list.push({...common,explicit:true,id:'gift:'+r.id,label:'Oferecer figos · '+this.label(r)});
       return list;
     });
+  }
+  private passagePlan({pos:p,heading,height}:Hero){
+    if(!Number.isFinite(p.x+p.z+heading+height)||height<=.06)return null;
+    const dx=Math.sin(heading),dz=-Math.cos(heading);
+    let first=Infinity,r:Resident|undefined;
+    for(const a of this.near){
+      if(dist2(a,p)>1.92**2)continue;
+      const x=a.x-p.x,z=a.z-p.z,along=dx*x+dz*z,cross=dx*z-dz*x;
+      if(along<=0||Math.abs(cross)>.43)continue;
+      const until=along-Math.sqrt((RADIUS+HERO_RADIUS)**2-cross*cross);
+      if(until<first){first=until;r=a;}
+    }
+    if(!r||first<.075||r.station||r.deck||r.loop||r.detour||r.y<=.06||Math.abs(r.y-height)>.31||
+      cargoFor(r)||!this.contact.canAsk(r))return null;
+    // A traveller already clearing the line needs no intervention.
+    if(r.route.length>1&&r.wait<.52){
+      const target=r.route[r.next];
+      if((target.x-r.x)*dx+(target.z-r.z)*dz>=-.18)return null;
+    }
+    const step=this.motion.passage(r,p,dx,dz);
+    return step?{r,dx,dz,...step}:null;
+  }
+  passageTarget(hero:Hero):Target|null{
+    const plan=this.passagePlan(hero);if(!plan)return null;
+    const {r}=plan;
+    return {id:'passage:'+r.id,label:'Pedir passagem · '+this.label(r),kind:'talk',
+      anchor:{x:r.x,z:r.z},height:r.y,available:true,explicit:true};
+  }
+  askPassage(id:number,hero:Hero){
+    const plan=this.passagePlan(hero);
+    if(!plan||plan.r.id!==id)return null;
+    const {r,q,dx,dz,side}=plan;
+    r.detour=q;r.stuck=0;r.retry=.58;
+    return this.contact.ask(r,dx,dz,side);
   }
   greet(id:number){
     const r=this.near.find(a=>a.id===id);if(!r)return null;

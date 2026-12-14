@@ -184,13 +184,25 @@ export class VillagePhysics {
   }
   ray(a:Point3,b:Point3,r=.12){
     let u=1;
-    const n=Math.max(1,Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)/3.5));
+    const dx=b.x-a.x,dz=b.z-a.z,length=Math.hypot(dx,dz);
+    const n=Math.max(1,Math.ceil(length/3.5));
+    const pad=Math.abs(r)+EPS,d2=dx*dx+dz*dz;
+    const low=Math.min(a.y,b.y)-pad,high=Math.max(a.y,b.y)+pad;
     let previous:readonly Obstacle[]|null=null;
     for(let i=0;i<=n&&i/n<u+1/n;i++){
-      const list=this.sight.at(a.x+(b.x-a.x)*i/n,a.z+(b.z-a.z)*i/n);
+      const list=this.sight.at(a.x+dx*i/n,a.z+dz*i/n);
       if(list===previous)continue;
       previous=list;
-      for(const box of list)u=Math.min(u,impact(a,b,box,r));
+      for(const box of list){
+        // Enclose each padded footprint in a disc at any door angle.
+        // Reject it only if the segment up to the closest hit misses it.
+        // Scale distances by length so vertical rays need no division.
+        if((box.top??Infinity)<low||(box.bottom??-Infinity)>high)continue;
+        const x=box.x-a.x,z=box.z-a.z,side=dx*z-dz*x,along=dx*x+dz*z;
+        const beyond=Math.max(0,-along,along-u*d2),hx=box.hx+pad,hz=box.hz+pad;
+        if(side*side+beyond*beyond>d2*(hx*hx+hz*hz))continue;
+        u=Math.min(u,impact(a,b,box,r));
+      }
     }
     return u;
   }

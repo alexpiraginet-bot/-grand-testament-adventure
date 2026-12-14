@@ -13,7 +13,7 @@ if(images)mkdirSync(images,{recursive:true});
 const entry=resolve('virtual-traversal.ts');
 const fixture=`
 import {Input} from './src/input.ts';
-import {Hud,previewCrewAction} from './src/hud.ts';
+import {Hud,previewNextAction} from './src/hud.ts';
 import {villageHud} from './src/village-hud.ts';
 import {setupJournal} from './src/journal.ts';
 import {quickWheel} from './src/quick-wheel.ts';
@@ -37,7 +37,7 @@ const draw=villageHud($('hud'),home,input.touch);
 const render=(mode,action)=>{
   input.setJumpMode(mode);hud.contextAction(action?'Levar pão · 1 moeda':null,input.touch);
   swap.hidden=!action;
-  previewCrewAction(swap,action?{id:'loan:ask-5',label:'Pedir o leme'}:undefined);
+  previewNextAction(swap,action?{id:'loan:ask-5',label:'Pedir o leme'}:undefined);
   home.notice=action?'Mesa do pão em Cafarnaum. Compre para a viagem ou leve da sua bolsa.':'';
   draw({},0,true,action);
 };
@@ -46,7 +46,7 @@ $('loading-screen').dataset.state=$('start').dataset.state='ready';
 hud.startCard({primary:'Iniciar jornada',note:'O progresso fica salvo automaticamente neste aparelho.'});
 $('visit-label').textContent='Explorar a Galileia';
 $('visit').onclick=$('visit-lake').onclick=()=>{hud.show();render('jump',false)};
-window.t={input,render,hud,journal,wheel,hooks,recoveries:[],
+window.t={input,render,hud,journal,wheel,hooks,previewNextAction,recoveries:[],
   recover:()=>t.recoveries.push({paused,open:$('journal').open})};
 `;
 const bundle=await build({configFile:false,publicDir:false,logLevel:'error',
@@ -108,6 +108,7 @@ try{
     }
     await page.locator('[data-tool=controls]').click();
     assert.match(await page.locator('#journal').innerText(),/Impulso/iu);
+    assert.match(await page.locator('#journal').innerText(),touch?/Trocar ação, depois Pedir passagem/:/Q até Pedir passagem, depois E/);
     assert.match(await page.locator('#journal').innerText(),touch?/Analógico para o lado \+ Nadar/:/A ou D \+ Espaço/);
     await shot('help');
     await page.evaluate(()=>t.journal.close());
@@ -120,12 +121,13 @@ try{
     await page.keyboard.up('Space');
     await page.locator('#mapbtn').focus();
     await page.keyboard.press('Space');assert.ok(!await take(),'native button also jumped');
-    for(const direction of ['w','ArrowDown']){
+    for(const key of ['w','ArrowDown','q','e']){
       await page.locator('#mapbtn').focus();
-      await page.keyboard.down(direction);
-      assert.equal(await page.evaluate(()=>document.activeElement.id),'','walking returns focus to the world');
-      await page.keyboard.press('Space');assert.ok(await take(),'jump after leaving map and moving');
-      await page.keyboard.up(direction);
+      await page.keyboard.down(key);
+      assert.equal(await page.evaluate(()=>document.activeElement.id),'','resuming play returns focus to the world');
+      await page.keyboard.press('Space');assert.ok(await take(),'jump after leaving the map and pressing '+key);
+      await page.keyboard.up(key);
+      assert.deepEqual(await page.evaluate(()=>[t.input.takeFocus(),t.input.takeAction()]),[key==='q',key==='e']);
     }
     await page.keyboard.press('Control+Space');assert.ok(!await take());
     await page.keyboard.press('Shift+Space');assert.ok(await take(),'sprint jump');
@@ -215,6 +217,17 @@ try{
             if(action&&(!preview.getAttribute('aria-label')?.includes('Pedir o leme')||
               preview.dataset.preview!=='Pedir o leme'||preview.scrollWidth>preview.clientWidth+1))failures.push('crew preview');
             if(!action&&preview.hasAttribute('data-preview'))failures.push('stale preview');
+            if(action&&mode==='jump'){
+              for(const [id,who] of [[7,'Pescadora'],[8,'Viajante']]){
+                const label='Pedir passagem · '+who;
+                t.previewNextAction(preview,{id:'passage:'+id,label});
+                if(preview.dataset.preview!=='Passagem'||preview.scrollWidth>preview.clientWidth+1||
+                  !preview.getAttribute('aria-label').includes(who))failures.push('passage preview');
+                t.hud.contextAction(label,t.input.touch);
+                if($('act').getAttribute('aria-label')!==label||
+                  t.input.touch&&$('actt').textContent!=='Pedir passagem')failures.push('passage action');
+              }
+            }
             const b=rect('#jump');
             if(!b.width&&(t.input.touch||mode!=='jump'))failures.push('missing');
             if(b.width&&(b.width<44||b.height<44||b.x<0||b.right>innerWidth||b.y<0||b.bottom>innerHeight))failures.push('reach');
