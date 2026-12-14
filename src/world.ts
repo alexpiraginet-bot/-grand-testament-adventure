@@ -10,6 +10,7 @@ import {loadGroundMaterialsR13} from './ground-materials.ts';
 import {grove} from './grove.ts';
 import {trailIndex,type Trail} from './galilee-grove-trails.ts';
 import {shoreDetails} from './shore-detail-r13.ts';
+import {rockBatches} from './rock-batches.ts';
 import {supportGroundProp} from './prop-grounding.ts';
 import {settleRockIslands} from './rock-grounding.ts';
 import {restCastNetOnWater} from './cast-net-placement.ts';
@@ -102,6 +103,9 @@ export function groundMesh(t: Terrain, segments: number, routes: Segment[], maps
   const field=maps.dirtAlbedo&&maps.dirtNormalRoughness?villageFloor(routes,maps.albedo.anisotropy<=2):null;
   const m = createGroundSurface(maps, routes,field?.map);
   const mesh = new THREE.Mesh(geo, m);
+  // Opaque walls, timber and characters populate depth before the layered
+  // ground shader. Preserve the full soil, gravel and normal map samples.
+  mesh.renderOrder=10;
   if(field){
     terrainHills(geo,m,maps.albedo);
     mesh.userData.bindVillage=field.bindVillage;
@@ -119,7 +123,9 @@ export function farMesh(far: Int16Array, size: number, n: number): THREE.Mesh {
   // PlaneGeometry and the decimetre DEM both start at the north-west corner.
   for (let i = 0; i < pos.count; i++) pos.setY(i, far[i] / 10);
   geo.computeVertexNormals();
-  return new THREE.Mesh(geo, distantHills(geo, BED));
+  const mesh=new THREE.Mesh(geo,distantHills(geo,BED));
+  mesh.renderOrder=11;
+  return mesh;
 }
 
 /** Sky dome: CC0 photographic panorama; gradient retained for an explicit fallback. */
@@ -191,7 +197,7 @@ function instanced(geo: THREE.BufferGeometry, m: THREE.Material, spots: Spot[], 
   return im;
 }
 
-/** Two instanced pools per asset: retain detail nearby without hundreds of cell draw calls. */
+/** Preserve both LODs, partitioning only the expensive close geometry. */
 function sceneryInstances(asset: THREE.Mesh, fallback: THREE.BufferGeometry, material: THREE.Material,
   spots: Spot[], seed: number, scale: (r: () => number) => [number, number, number], near = 140, ground?: PropGround) {
   const group = new THREE.Group();
@@ -204,26 +210,25 @@ function sceneryInstances(asset: THREE.Mesh, fallback: THREE.BufferGeometry, mat
     return { high, low, valid };
   });
   group.userData.grounding = { considered: spots.length, accepted: matrices.filter(m=>m.valid).length };
-  group.add(detailed,distant);
+  const close=rockBatches(group,asset,38,'Basalto próximo',true);
+  group.add(distant);
   let lastX=Infinity,lastZ=Infinity;
   group.userData.update=(x:number,z:number)=>{
     if(Math.hypot(x-lastX,z-lastZ)<8)return;
     lastX=x;lastZ=z;
-    let high=0,low=0;
+    let low=0;
     spots.forEach((s,i)=>{
       if (!matrices[i].valid) return;
       const distance=Math.hypot(x-s.x,z-s.z);
-      if(distance<near) detailed.setMatrixAt(high++,matrices[i].high);
+      if(distance<near)close.put(matrices[i].high);
       else if(distance<650) distant.setMatrixAt(low++,matrices[i].low);
     });
-    detailed.count=high;distant.count=low;
-    for(const m of [detailed,distant]){
-      m.visible=m.count>0;
-      if(m.visible){
-        const a=m.instanceMatrix;
-        a.clearUpdateRanges();a.addUpdateRange(0,m.count*a.itemSize);a.needsUpdate=true;
-      }
-      m.computeBoundingSphere();
+    close.flush();
+    distant.count=low;distant.visible=low>0;
+    if(low){
+      const a=distant.instanceMatrix;
+      a.clearUpdateRanges();a.addUpdateRange(0,low*a.itemSize);a.needsUpdate=true;
+      distant.computeBoundingSphere();
     }
   };
   return group;
