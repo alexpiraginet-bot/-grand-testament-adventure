@@ -60,7 +60,7 @@ disponíveis além do limite de exploração.
 [AVISOS.txt](public/AVISOS.txt) acompanha a distribuição e reúne os avisos e as licenças aplicáveis
 a cada edição. Inclui three.js, fflate, o decodificador meshoptimizer, o suporte de pré-carregamento
 do Vite e o componente de análise de visitas do site da Vercel (MIT), earcut (ISC), MaterialX
-(Apache 2.0) e cyrb53, de bryc (domínio público). A fase do Templo (`templo.html`) usa o motor de física
+(Apache 2.0) e cyrb53, de bryc (domínio público). A Galileia e a fase do Templo usam o motor de física
 Rapier, da Dimforge (`@dimforge/rapier3d` 0.21.0, Apache 2.0), com WebAssembly separado.
 Os testes em Node usam a edição `-compat` com o mesmo binário. A preparação da
 [janela para Windows](tools/windows/README.md) descreve os avisos próprios do Microsoft WebView2.

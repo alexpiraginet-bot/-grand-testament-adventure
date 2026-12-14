@@ -28,6 +28,7 @@ import {homeHeading,homeView,approachDoor} from './door-arrival.ts';
 import {SafeFooting} from './safe-footing.ts';
 import {shoeFloor} from './shoe-floor.ts';
 import {exploration} from './traversal-scene.ts';
+import type {GalileePhysics} from './physics/world.ts';
 import {depthControls} from './dive-controls.ts';
 import {diveFrame,fitUnderwater} from './dive-camera.ts';
 import {underwaterScene} from './dive-scene.ts';
@@ -1389,6 +1390,20 @@ async function main() {
     wave:(x,z)=>lakeY(x,z,t),say:note=>household.say(note),
   });
   startup.signal.addEventListener('abort',skipping.dispose,{once:true});
+  // Defer both the bindings and WASM until the first live frame, outside
+  // the loading screen, intro, Bible and the route to the Temple.
+  let physical:GalileePhysics|undefined,physicsState='idle';
+  function startPhysics(){
+    physicsState='loading';
+    void import('./physics/world.ts').then(m=>m.GalileePhysics.create()).then(world=>{
+      if(startup.signal.aborted){world.dispose();return;}
+      physical=world;physicsState='ready';
+      startup.signal.addEventListener('abort',()=>world.dispose(),{once:true});
+    }).catch(error=>{
+      physicsState='failed';
+      console.warn('Física de objetos indisponível',error);
+    });
+  }
   let frozen = false;                                    // ?debug only (__gta.freeze): the story's clock held; camera and controls run
 
   // the bench flies its shots without the start card, so it is never held here
@@ -1611,7 +1626,11 @@ async function main() {
         // Keep the manual look direction. Guided routes handle framing above.
       }
     }
-    if(live)drawing.afterMove(motion.y,player.pos);
+    if(live){
+      if(physicsState==='idle')startPhysics();
+      physical?.advance(activeDt);
+      drawing.afterMove(motion.y,player.pos);
+    }
     input.setJumpMode(!freeHands||motion.climbing||ascent.active?'hidden':
       mountTrip.active?mountTrip.seated?'brake':'hidden':ride.active?
       !ride.canHop?'hidden':overSide&&ride.clearSide(overSide)&&!motion.airborne?'dive':'jump':motion.edgeStone!==null?'vault':motion.button);
@@ -2581,6 +2600,7 @@ async function main() {
   if (DEBUG) {
     (window as unknown as Record<string, unknown>).__gta = {
       backend,build:BUILD_SHA,gpu:gpuName,display:()=>({width:canvas.width,height:canvas.height,quality,fx:fxLevel}),
+      physics:(reset=false)=>({state:physicsState,...physical?.diagnostics(reset)}),
       viewport:()=>({width:canvas.clientWidth,height:canvas.clientHeight,aspect:camera.aspect,vertical:camera.fov,transport}),
       state, player, meta, goals, fpsLog, cam, heroSource, visiting:()=>visiting,
       visitPoint:()=>visit.current,journey:()=>journey.view(),

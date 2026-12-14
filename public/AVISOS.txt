@@ -131,7 +131,7 @@ THIS SOFTWARE.
 
 ========================================================================
 Rapier
-@dimforge/rapier3d 0.21.0 (templo.html, WebAssembly)
+@dimforge/rapier3d 0.21.0 (index.html, templo.html, WebAssembly)
 
 Rapier is a project of Dimforge and its contributors.
 <https://github.com/dimforge/rapier> <https://rapier.rs>
