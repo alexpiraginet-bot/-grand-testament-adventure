@@ -111,7 +111,7 @@ export function createTraversalPose(root:THREE.Group){
     thigh.axis.copy(calf.bone.position);calf.axis.copy(foot.bone.position);
     for(const j of [arm,fore,hand,thigh,calf])j.axis.applyQuaternion(j.neutral).normalize();
     const hold={start:vec(),middle:vec(),end:vec(),upper:quat(),lower:quat(),palm:quat()};
-    return {sign,shoulder,arm,fore,hand,thigh,calf,foot,toe,tip:toe.bone.children[0],brace:[arm,fore,hand],legs:[thigh,calf,foot,toe],hold};
+    return {sign,shoulder,arm,fore,hand,middle:finger,thigh,calf,foot,toe,tip:toe.bone.children[0],brace:[arm,fore,hand],legs:[thigh,calf,foot,toe],hold};
   }
   const left=side(-1),right=side(1);
   if(!left||!right)return missing;
@@ -122,12 +122,35 @@ export function createTraversalPose(root:THREE.Group){
   const local=quat(),q=quat(),frame=quat(),a=vec(),b=vec();
   const strokeData=new Float64Array(strokes[0].length);
   const ladder=createRoofPose(root,{hips,spine,mid,chest,neck,head,sides},worldToRoot);
+  // The resting GLB curls each finger differently. For an open palm,
+  // align the phalanges with the palm's middle ray, retaining their bind
+  // twist. The thumb keeps its natural opposition.
+  const fingers:{bone:THREE.Object3D;open:THREE.Quaternion;saved:THREE.Quaternion}[]=[];
+  for(const {hand,middle} of sides){
+    for(const digit of hand.bone.children){
+      if(!/Hand(Index|Middle|Ring|Pinky)1$/.test(digit.name))continue;
+      let bone=digit;
+      for(let i=0;i<3&&bone.children[0];i++){
+        const tip=bone.children[0];
+        a.copy(tip.position).applyQuaternion(bone.quaternion).normalize();
+        b.copy(i?bone.position:middle.position).normalize();
+        const open=quat().setFromUnitVectors(a,b).multiply(bone.quaternion);
+        fingers.push({bone,open,saved:quat()});
+        bone=tip;
+      }
+    }
+  }
+  let spreading=false;
   let roof=0,approaching=0,bracing=0;
   let active=false,swim=0,air=0,land=0,bump=0,stroke=0,lead=0,drive=0,climb=0,seated=0,restTime=0;
   let catchSide=1,descending=false,airSpeed=0,plunging=false,glance=0;
   function restore(){
     if(!active)return;
     ladder.restore();
+    if(spreading){
+      for(const f of fingers)f.bone.quaternion.copy(f.saved);
+      spreading=false;
+    }
     if(tying){
       for(const f of tieFingers)if(f)f.bone.quaternion.copy(f.saved);
       tying=false;
@@ -296,15 +319,21 @@ export function createTraversalPose(root:THREE.Group){
     // In motion both arms drive together and the heels recover late.
     const out=Math.sin(stroke),press=Math.cos(stroke);
     const kick=smoothstep(-Math.sin(stroke),0,1);
+    // Glide just under the surface. Share pronation across the arm so
+    // the palm presses aft during the pull and turns in for recovery.
+    // The dip ends before the hand wake at 22% of the stroke.
+    const sweep=free&&!state.oars?drive*(1-approaching):0;
+    const dip=sweep*smoothstep(Math.cos(stroke-.04),.34,.95);
+    const turn=sweep*(.21+1.12*smoothstep(Math.cos(stroke-.77),-.95,.42));
     // Near a landing, scull with elbows in and tuck the knees below the
     // hips. A full breaststroke would thread an arm through the piles.
     const strokePart=(i:number,rest:number,tuck:number)=>lerp(lerp(rest,strokeData[i],drive),tuck,approaching);
     for(const {sign:s,shoulder,arm,fore,hand,thigh,calf,foot,toe} of sides){
       pitch(shoulder,-tilt+4,s*drive*(8-7*pull),s*drive*(9-7*pull));
       const k=s*Math.sin(stroke-.52);
-      aim(arm,s*strokePart(0,.82+.26*out,.12),strokePart(1,-.13+.06*press,-.95),strokePart(2,-.57+.24*out,.17));
-      aim(fore,s*strokePart(3,.13+.85*out,-.56),strokePart(4,.5-.14*press,-.78),strokePart(5,-.78,-.61));
-      aim(hand,s*strokePart(6,.02+.69*out,.05),strokePart(7,-.07-.23*press,-.86),strokePart(8,-1,-.34));
+      aim(arm,s*strokePart(0,.82+.26*out,.12),strokePart(1,-.13+.06*press,-.95)-dip*.14,strokePart(2,-.57+.24*out,.17),-s*.63*dip);
+      aim(fore,s*strokePart(3,.13+.85*out,-.56),strokePart(4,.5-.14*press,-.78)-dip*.235,strokePart(5,-.78,-.61),-s*.91*turn);
+      aim(hand,s*strokePart(6,.02+.69*out,.05),strokePart(7,-.07-.23*press,-.86),strokePart(8,-1,-.34),-s*turn);
       const hip=strokePart(9,lerp(-34+16*k,-56+4*k,shallow),-12+5*k)*DEG2RAD;
       const bend=strokePart(10,lerp(51+12*k,83+3*k,shallow),68+6*k);
       // The recovering leg must flex further as it swings through vertical
@@ -328,11 +357,33 @@ export function createTraversalPose(root:THREE.Group){
       const level=1-smoothstep(Math.abs(y+1.12),.16,.36);
       t=clamp(contact.weight,0,1)*smoothstep(w,.9,1)*near*level;
     }
+    // Leave a slight cup in the catch. Release the fingers before the
+    // diver grips the knot, and restore them before the next mixer tick.
+    const extend=sweep*swim*(.91-.24*pull)*(1-smoothstep(t,0,.26));
+    if(extend>0){
+      spreading=true;
+      for(const f of fingers){
+        f.saved.copy(f.bone.quaternion);
+        f.bone.quaternion.slerp(f.open,extend);
+      }
+    }
     const reach=t?tipDown(t):0;
     blend(swim);
     // The physics origin submerges by 1.24 m. Compensate for the actual
     // neck height as the trunk pitches, without scaling or moving a joint.
     root.updateMatrixWorld(true);
+    // As the walk returns in shallow water, the inward pull can
+    // carry the fingers through the tunic. Guide only a wrist passing
+    // its own thigh, then let the live swing take over.
+    if(sweep&&swim<1&&!w){
+      const pass=sweep*smoothstep(swim,0,.24)*(1-smoothstep(swim,.38,.82));
+      for(const {arm,hand,thigh,sign} of sides){
+        const gap=point(hand,a).sub(point(thigh,b));
+        const near=1-smoothstep(Math.abs(gap.z),.16,.33);
+        const angle=clamp((.226-sign*gap.x)*108,0,10);
+        if(near*angle)offset(arm,zAxis,sign*angle*pass*near);
+      }
+    }
     const height=point(head!,a).y;
     let drop=(Math.min(MOTION.waterline,depth)+.05+drive*.034+.044*pull+(.085-.048*drive)*shallow-height)*swim;
     if(w){

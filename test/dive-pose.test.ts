@@ -197,3 +197,65 @@ test('the diver closes the right hand on the knot through swell and returns to t
     if(state!==action){tick({...state,anchor:target},0);assert.deepEqual(snapshot(),original);}
   }
 });
+
+test('the free stroke glides palms down, presses water aft and preserves wake contacts',real,async()=>{
+  const {root,mesh,bones,local,settle,tick}=await swimmer();
+  root.position.y=-MOTION.waterline;
+  settle();
+  const {skinIndex}=mesh.geometry.attributes,p=new THREE.Vector3();
+  const fingers=Array.from({length:skinIndex.count},(_,i)=>i)
+    .filter(i=>bones[skinIndex.getX(i)].name.includes('Hand'));
+  assert.ok(fingers.length);
+  for(let i=0;i<64;i++){
+    const stroke=i*Math.PI/32;
+    tick({stroke},0);
+    // Include the highest possible heave at this phase relative to the
+    // water directly under the swimmer. Sample real skin, not just wrists.
+    const bob=.017*Math.cos(stroke-.42)+.011;
+    for(const j of fingers){
+      mesh.getVertexPosition(j,p).applyMatrix4(mesh.matrixWorld);
+      assert.ok(p.y+bob<0,'fingers drifted above the waterline');
+    }
+  }
+  for(const [side,sign] of [['Left',-1],['Right',1]] as const){
+    const at=(n:string)=>local(side+'Hand'+n);
+    function normal(){
+      const wrist=at('');
+      return at('Index1').sub(wrist).cross(at('Pinky1').sub(wrist)).normalize().multiplyScalar(sign);
+    }
+    for(const blend of [0,.25,.5,1]){
+      tick({stroke:0,dive:{blend,pitch:0}},0);
+      assert.ok(normal().y<-.9,'open palm faces the lake bed');
+      const bend=at('Middle2').sub(at('Middle1')).angleTo(at('Middle3').sub(at('Middle2')));
+      assert.ok(bend<.17,'long fingers on the glide');
+    }
+    tick({stroke:.625*Math.PI},0);
+    assert.ok(normal().z>.85,'palm pushes back on the pull');
+    // Locations used by swim-wake on the original rig.
+    tick({stroke:.44*Math.PI},0);
+    const palm=sign>0?[.656,1.032,-.676]:[-.677,1.051,-.665];
+    assert.ok(at('Middle1').distanceTo(new THREE.Vector3().fromArray(palm))<.003);
+    tick({stroke:1.5*Math.PI},0);
+    const toe=sign>0?[.296,.807,.911]:[-.349,.824,.903];
+    assert.ok(local(side+'ToeBase').distanceTo(new THREE.Vector3().fromArray(toe))<.003);
+  }
+});
+
+test('the recovering hand clears the tunic while the walk takes over',real,async()=>{
+  const {root,mesh,bones,tick,settle}=await swimmer();
+  const {skinIndex}=mesh.geometry.attributes,p=new THREE.Vector3();
+  const fingers:number[]=[],panel:number[]=[];
+  for(let j=0;j<skinIndex.count;j++){
+    const name=bones[skinIndex.getX(j)].name;
+    if(name.includes('LeftHand'))fingers.push(j);
+    if(name.endsWith('LeftUpLeg'))panel.push(j);
+  }
+  assert.ok(fingers.length&&panel.length);
+  settle();
+  for(let i=47;i<=51;i++){
+    tick({swim:.3,stroke:i*Math.PI/48},0);
+    const local=root.matrixWorld.clone().invert().multiply(mesh.matrixWorld);
+    const x=(j:number)=>mesh.getVertexPosition(j,p).applyMatrix4(local).x;
+    assert.ok(Math.max(...fingers.map(x))<Math.min(...panel.map(x)),'palm entered the left thigh');
+  }
+});

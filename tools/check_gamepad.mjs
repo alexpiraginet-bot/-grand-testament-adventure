@@ -120,6 +120,15 @@ try{
     return [off,state.toggles,state.compared,+seam>50,+split.value,split.hidden];
   }),[0,2,2,true,50,true],'comparison requests are gated by renderer verification');
   assert.deepEqual(await page.evaluate(()=>{
+    const {poll,PAD,device,split}=ui;
+    const read=(mask,axes)=>{poll(mask,axes);const s=device.depth();poll();return s?[s.up,s.down,s.change]:null};
+    const out=[read(PAD.lt),read(PAD.rt),read(PAD.l3),read(PAD.l3,[.9,0,0,0])];
+    split.hidden=false;out.push(read(PAD.lt));split.hidden=true;
+    poll(PAD.menu);poll();out.push(read(PAD.rt));poll(PAD.east);poll();
+    return out;
+  }),[[true,false,false],[false,true,false],[false,false,true],[false,false,false],null,null],
+    'dive controls yield to comparison, stick movement and pause');
+  assert.deepEqual(await page.evaluate(()=>{
     const {tap,cam,photo}=ui;tap('down','west','north','rt');
     const shot=[photo.noHero,photo.light,cam.dist];tap('east');return [...shot,cam.dist];
   }),[true,'sunset',4.3,4.4],'photo controls restore the camera');

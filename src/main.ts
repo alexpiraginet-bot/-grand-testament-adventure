@@ -26,6 +26,7 @@ import {homeHeading,homeView,approachDoor} from './door-arrival.ts';
 import {SafeFooting} from './safe-footing.ts';
 import {shoeFloor} from './shoe-floor.ts';
 import {exploration} from './traversal-scene.ts';
+import {depthControls} from './dive-controls.ts';
 import {diveFrame,fitUnderwater} from './dive-camera.ts';
 import {underwaterScene} from './dive-scene.ts';
 import {loadDiveLighting,needsAnalyticBed} from './dive-light-map.ts';
@@ -458,6 +459,7 @@ async function main() {
   const headWas: [number, number, number] = [player.pos.x, 0, player.pos.z];   // the head one frame ago (moving target)
 
   const input = new Input(canvas, $("joy"), $("knob"), $("act"));
+  const depthBar=depthControls($("hud"),startup.signal);
   $("prompt").onclick=()=>{input.queueAction();$("prompt").blur();};
   // Each modal owns its pause reason; closing one must not clear another panel's pause.
   const panelPauses = new Set<'feedback'|'worldmap'|'biblia'|'overlay'|'journal'|'photo'>();
@@ -465,6 +467,7 @@ async function main() {
     const changed=panelPauses.has(panel)!==open;
     if(open)panelPauses.add(panel);else panelPauses.delete(panel);
     input.setSuspended(panelPauses.size>0);
+    if(panelPauses.size)depthBar.hide();
     syncAudio();
     if(changed&&panel!=='overlay')sfx.panel(panel,open);
   };
@@ -1274,6 +1277,9 @@ async function main() {
     if(anil.visit.active&&live&&(!submersion.active||submersion.rising||!canRest||jump||Math.hypot(input.move.x,input.move.y)>.08||
       Math.abs(look.dx)+Math.abs(look.dy)>.02))anil.visit.cancel();
     const divingBefore=submersion.active;
+    if(submersion.active&&anil.visit.active&&submersion.manual)submersion.resumeBed();
+    depthBar.update(submersion,live&&!anil.visit.active&&!photo.active,activeDt,
+      divingBefore?gamepad.depth():null);
     explorer.prepare(player,t,cam.yaw,activeDt,freeHands&&!ride.active&&!streetAbove());
     if(roofRun.active&&live&&(jump||Math.hypot(input.move.x,input.move.y)>.08||!canRest))
       roofRun.cancel();
@@ -1384,6 +1390,7 @@ async function main() {
       const d=skipping.heading-player.heading;
       player.heading+=Math.atan2(Math.sin(d),Math.cos(d))*(1-Math.exp(-14*activeDt));
     }
+    if(divingBefore&&(!submersion.active||submersion.rising))depthBar.hide();
     if(divingBefore&&!submersion.active&&motion.swimming){
       // Do not restart a dive with the press that brought us to the surface.
       actionFocus=swimPath.available?'shore:return':null;
@@ -1764,7 +1771,7 @@ async function main() {
       visiting&&prefs.autoCamera&&!REDUCED_MOTION&&!photo.active&&!shot&&!indoors&&!ride.active);
     const followY=ride.active&&!ride.crossing?ride.seat.y+.36*(gy-ride.seat.y):motion.followY;
     const immersion=diveFrame(submersion.offset,Math.max(.54,followY+1.55-resting.cameraDrop),
-      normalRange+towCamera.back,indoors?Math.min(.39,cam.pitch):cam.pitch+.075*afloat+.075*swimView,innerHeight>innerWidth,photo.active);
+      normalRange+towCamera.back,indoors?Math.min(.39,cam.pitch):cam.pitch+.075*afloat+.075*swimView,innerHeight>innerWidth,photo.active,camera.aspect,camera.fov);
     const cd=immersion.dist,eyeY=immersion.y;
     let cp=immersion.angle;
     const head = new THREE.Vector3(player.pos.x,eyeY,player.pos.z);
@@ -1836,7 +1843,8 @@ async function main() {
     // remain readable. Manual and reduced-motion settings keep the axis.
     const flank=prefs.autoCamera&&!REDUCED_MOTION?immersion.side:0;
     tmp.x+=rightX*(shoulder+flank);tmp.z+=rightZ*(shoulder+flank);
-    if(immersion.blend>0)fitUnderwater(tmp,head,immersion.blend,bedHeight);
+    if(immersion.blend>0)fitUnderwater(tmp,head,immersion.blend,bedHeight,
+      !photo.active&&camera.aspect<1?cd:0);
     else{
       const floor = Math.max(deck(tmp.x,tmp.z)??town.physics.heightAt(tmp.x,tmp.z),0)+.4;
       if (tmp.y < floor) tmp.y = floor;
@@ -2007,8 +2015,9 @@ async function main() {
           reason==='shallow'?'O fundo está mais perto. Você vai voltar à superfície.':
           reason==='obstacle'?'Há uma embarcação ou cais à frente.':
           submersion.rising?'Você pode continuar nadando durante a subida.':
-          sceneHint??'Nade e use o impulso. Você pode voltar à superfície quando quiser.';
-        hud.roam({kind:'free',activity:'MERGULHO · '+depth+' m',objective,dist:null,
+          sceneHint??(input.touch?'Segure as setas para subir ou descer. Auto acompanha o fundo.':
+            'Z sobe, X desce e C alterna entre profundidade fixa e automática.');
+        hud.roam({kind:'free',activity:(submersion.manual?'MANUAL · ':'MERGULHO · ')+depth+' m',objective,dist:null,
           line:null,narrative:detail,guidance:detail,routes:[]},state,player.pos,player.heading,null,followers,notice,dt,input.touch);
       }else if(roofRun.active&&!lineOn){
         const run=roofRun.diagnostics();
@@ -2183,6 +2192,23 @@ async function main() {
           market:town.market.filter(s=>s.district===name||s.district==='Praça de '+name).length}))}),
       traversal:()=>({...explorer.diagnose(),...(ascent.active?{mode:'ladder',grounded:false,climbing:true,button:null}:{}),visible:hero.root.visible,time:t,footing:footing.latest,pose:traversalPose.diagnostics(),cloth:wetCloth.diagnostics(),water:wake.diagnostics(),skip:skipping.diagnostics(),anchored:ride.anchored,canDive:ride.canSwim}),
       actor: () => actor.diagnostics(),domesticPose:()=>domesticPose.diagnostics(),
+      // Explicit debug snapshots only. Measure the deformed mesh, including
+      // the hem and feet, instead of just testing the camera pivot.
+      silhouette:()=>{
+        const p=new THREE.Vector3();
+        let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity,count=0,outside=0;
+        actor.root.traverseVisible(child=>{
+          const mesh=child as THREE.SkinnedMesh;
+          if(!mesh.isSkinnedMesh||!mesh.geometry.attributes.position)return;
+          for(let i=0,n=mesh.geometry.attributes.position.count;i<n;i++){
+            mesh.getVertexPosition(i,p).applyMatrix4(mesh.matrixWorld).project(camera);
+            const x=(1+p.x)*.5,y=(1-p.y)*.5;
+            left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);count++;
+            if(x<0||x>1||y<0||y>1||p.z< -1||p.z>1)outside++;
+          }
+        });
+        return {left,right,top,bottom,count,outside};
+      },
       characters:()=>({...characterDiagnostics(scene),npcVisuals:npcStatus,npcColliders:[
         ...(actualNpc()?[{id:'simao',pos:{...actualNpc()!.pos},radius:NPC_MOTION.radius}]:[]),...companions.bodies()],
         radarFollowers:npcFollowers().map(f=>({id:f.id,pos:{...f.pos}}))}),

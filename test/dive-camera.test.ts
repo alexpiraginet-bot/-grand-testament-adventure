@@ -65,3 +65,27 @@ test('a drifting offer cannot turn the same touch into a dive',()=>{
  assert.equal(buffer.filter(next,6.35,null).to,'none');
  assert.equal(buffer.filter(next,6.35,'shore:dive').to,'target');
 });
+
+test('a tall window keeps sideways reach and restores boom length along the bed',()=>{
+ for(const [aspect,fov] of [[390/690,62],[390/844,62],[414/896,52],[320/568,52]]){
+  for(const angle of [-.35,-.19,.09,.28,.65,1.1]){
+   const v=diveFrame(1.48,.54,3.28,angle,true,false,aspect,fov);
+   const head={x:0,y:v.y,z:0};
+   const eye={x:v.side,y:v.y+Math.sin(v.angle)*v.dist,z:-Math.cos(v.angle)*v.dist};
+   const floor=()=>-3.53;
+   fitUnderwater(eye,head,v.blend,floor,v.dist);
+   const d=Math.hypot(eye.x,eye.y-v.y,eye.z);
+   assert.ok(d>=v.dist-.001&&d<=v.dist+.25);
+   assert.ok(eye.y<=-.399&&eye.y>=floor()+.559);
+   assert.ok(Math.tan(Math.PI*fov/360)*aspect*d>1.075);
+  }
+ }
+});
+test('a restored portrait boom still obeys shallows and never bypasses the bank',()=>{
+ const head={x:0,y:-1.2,z:0};
+ const eye={x:0,y:-3,z:1.85};
+ const bank=(_x:number,z:number)=>z>=2.9?-.52:-2.5;
+ fitUnderwater(eye,head,1,bank,4.35);
+ assert.ok(eye.z<2.9&&eye.z>1.85);
+ assert.ok(eye.y<-.4&&eye.y>bank(0,eye.z)+.47);
+});

@@ -13,6 +13,7 @@ if(images)mkdirSync(images,{recursive:true});
 const entry=resolve('virtual-traversal.ts');
 const fixture=`
 import {Input} from './src/input.ts';
+import {depthControls} from './src/dive-controls.ts';
 import {Hud,previewNextAction} from './src/hud.ts';
 import {villageHud} from './src/village-hud.ts';
 import {setupJournal} from './src/journal.ts';
@@ -23,6 +24,7 @@ import './src/gamepad.css';
 import './src/glass.css';
 const $=id=>document.getElementById(id);
 const input=new Input($('c'),$('joy'),$('knob'),$('act'));
+const diving=depthControls($('hud'),new AbortController().signal);
 const hud=new Hud(ep,{center:{lat:32.87,lon:35.57}},new Image(),input.touch);
 let paused=false;
 const pause=p=>{paused=p;input.setSuspended(p)};
@@ -46,7 +48,7 @@ $('loading-screen').dataset.state=$('start').dataset.state='ready';
 hud.startCard({primary:'Iniciar jornada',note:'O progresso fica salvo automaticamente neste aparelho.'});
 $('visit-label').textContent='Explorar a Galileia';
 $('visit').onclick=$('visit-lake').onclick=()=>{hud.show();render('jump',false)};
-window.t={input,render,hud,journal,wheel,hooks,previewNextAction,recoveries:[],
+window.t={input,render,hud,journal,wheel,hooks,previewNextAction,diving,recoveries:[],
   recover:()=>t.recoveries.push({paused,open:$('journal').open})};
 `;
 const bundle=await build({configFile:false,publicDir:false,logLevel:'error',
@@ -245,6 +247,33 @@ try{
             }
           }
         }
+        // A submerged swimmer has the return and thrust actions throughout.
+        // Measure all three depth buttons with and without an anchor nearby.
+        const dive={active:true,rising:false,manual:false,setTrim(){},resumeBed(){},holdHere(){}};
+        $('sub').hidden=true;t.hud.conversation(null);
+        $('mk').textContent='Mergulho · 2,4 m';$('objt').textContent='Subida em 21 s';
+        t.render('swim',true);
+        t.hud.contextAction('Voltar à superfície',t.input.touch);
+        $('switch-action').hidden=false;
+        t.previewNextAction($('switch-action'),{id:'anchor:tie',label:'Prender a boia'});
+        for(const panel of document.querySelectorAll('.home-message'))panel.hidden=true;
+        const rect=s=>document.querySelector(s).getBoundingClientRect();
+        for(const manual of [false,true]){
+          dive.manual=manual;
+          t.diving.update(dive,true,.04,null);
+          for(const button of ['#depth-up','#depth-down','#depth-mode']){
+            const r=rect(button);
+            if(r.width<44||r.height<44||r.x<0||r.y<0||r.right>innerWidth||r.bottom>innerHeight)failures.push('trim reach '+button);
+            if(!document.elementFromPoint(r.x+r.width*.5,r.y+r.height*.5)?.closest(button))failures.push('trim covered '+button);
+            for(const other of ['#jump','#act','#quick','#switch-action','#joy','#radarbtn','.mission','.game-buttons','#prompt','#fps']){
+              const q=rect(other);
+              if(q.width&&r.left<q.right&&q.left<r.right&&r.top<q.bottom&&q.top<r.bottom)failures.push(button+' '+other);
+            }
+          }
+        }
+        t.diving.hide();
+        if(rect('#depth-up').width)failures.push('trim visible above water');
+        $('mk').textContent='Exploração livre';$('objt').textContent='Explore a Galileia';
         $('fps').hidden=true;
         return Array.from(new Set(failures));
       });

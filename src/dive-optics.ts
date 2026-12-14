@@ -23,6 +23,7 @@ function airFog(scene:THREE.Scene){
  * waterline. At zero immersion the original air branch is unchanged.
  * Only the moving ceiling and the suspended grains add draw calls. */
 export function diveOptics(scene:THREE.Scene,camera:THREE.PerspectiveCamera,mobile:boolean,atlas:THREE.Texture|null=null){
+  const reduced=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
   const group=new THREE.Group();group.name='Sob as águas da Galileia';group.visible=false;
   const hadFogNode=Object.hasOwn(scene,'fogNode'),previous=scene.fogNode,air=airFog(scene);
   const light=scene.children.find((o):o is THREE.DirectionalLight=>o instanceof THREE.DirectionalLight);
@@ -57,7 +58,10 @@ export function diveOptics(scene:THREE.Scene,camera:THREE.PerspectiveCamera,mobi
       const mist=column(ray.div(d));
       const direct=bedLight(atlas,clock,sun,sky.g,depth,d);
       const lit=output.rgb.mul(filtered).mul(direct).mul(sky.g.mul(.58).add(1));
-      result.rgb.assign(mix(result.rgb,mix(mist,lit,transmission),wet));
+      // At the crossing, the dome itself covers dry objects. Do not
+      // tint a sail a second time as if its entire path were under water.
+      const dry=smoothstep(.05,.22,positionWorld.y).mul(smoothstep(-.32,0,cameraPosition.y));
+      result.rgb.assign(mix(result.rgb,mix(mist,lit,transmission),wet.mul(dry.oneMinus())));
     });
     return result;
   })();
@@ -87,7 +91,10 @@ export function diveOptics(scene:THREE.Scene,camera:THREE.PerspectiveCamera,mobi
   const rotated=vec2(plane.x.mul(.61).add(plane.y.mul(.7924)),plane.y.mul(.61).sub(plane.x.mul(.7924)));
   const b=texture(ripple,rotated.div(4.6).add(vec2(-.008,.0031).mul(clock))).xy.mul(2).sub(1);
   const cross=vec2(b.x.mul(.61).sub(b.y.mul(.7924)),b.x.mul(.7924).add(b.y.mul(.61)));
-  const slope=a.mul(.44).add(cross.mul(.26));
+  // Recover the surface's crosswind detail at grazing angles. Keep the
+  // tighter original slopes around Snell's cone to avoid a flashing edge.
+  const detail=reduced ? .74 : mix(1.39,1,smoothstep(.38,.61,view.y));
+  const slope=a.mul(.44).add(cross.mul(.26)).mul(detail);
   const normal=vec3(slope.x,1,slope.y.negate()).normalize();
   const cosine=view.dot(normal).clamp(0,1);
   // Water -> air. Clamp the discriminant before sqrt on both shader
@@ -106,11 +113,19 @@ export function diveOptics(scene:THREE.Scene,camera:THREE.PerspectiveCamera,mobi
   const glow=facing.pow(28).mul(.34).add(facing.pow(440).mul(1.9));
   const daylight=clouds.mul(.78).add(.22).mul(sky).add(source.mul(glow));
   const mirror=view.sub(normal.mul(cosine.mul(2)));
-  const glints=mirror.dot(sun).abs().pow(7).mul(.22).add(a.x.mul(.23)).add(b.y.mul(.15));
-  const reflected=water.mul(glints.add(.84).add(mirror.y.abs().mul(.52)));
+  // Approximate reflected radiance with a bright grazing band, a dim
+  // water column and a warmer bounce at steep angles. Waves steer the
+  // reflection with the same normal that bends the sky.
+  const down=mirror.y.negate(),horizon=smoothstep(-.02,.45,down).oneMinus();
+  const bounce=vec3(1.28,.41,.22).mul(smoothstep(.29,.94,down));
+  const indirect=water.rgb.mul(mix(vec3(.64,.74,.84),vec3(1.43,1.24,1.14),horizon).add(bounce));
+  const scatter=mirror.dot(sun).clamp(0,1).pow(3).mul(.75).add(.25);
+  const reflected=indirect.add(sky.rgb.mul(vec3(.092,.122,.138)).mul(horizon.mul(horizon)).mul(scatter));
   const through=mix(reflected,daylight,window);
   material.colorNode=mix(column(view),through,clarity(distance).mul(smoothstep(-.015,.08,view.y)));
-  material.opacityNode=wet;
+  // Upper rays clear first. Both endpoints stay exact, including when
+  // reduced motion is requested or the time step skips the transition.
+  material.opacityNode=mix(wet,wet.mul(wet),smoothstep(-.1,.42,view.y));
 
   // World-anchored motes in a wrapping cell. Their soft rim, range
   // falloff and waterline fade cost one instanced draw and no textures.

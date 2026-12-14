@@ -1,4 +1,5 @@
 import {PAD,PadReader,Repeat,SliderSteps,direction,faces,gameAxes,hasInput,type PadSample,type PadStyle} from './gamepad-input.ts';
+import type {DivePad} from './dive-controls.ts';
 import {clearFocus,controls,focusControl,focusJournal,nextTab} from './gamepad-focus.ts';
 
 type Hooks={
@@ -24,6 +25,8 @@ export function gamepadHelp(regional=false){
     ['Saltar pela lateral do barco','Analógico esquerdo para o lado + '+f.b],
     ['Ganhar impulso ou subir da água',f.b],
     ['Mergulhar ou voltar à superfície',f.a],
+    ['Subir ou descer durante o mergulho',f.lt+' e '+f.rt],
+    ['Fixar a profundidade ou voltar ao automático','L3 sem mover o analógico'],
     ['Subir ou descer pelo terraço',f.a],
     ['Escolher Cruzar o vão na laje',f.x+' e '+f.a],
     ['Ação e troca de alvo',f.a+' e '+f.x],
@@ -308,6 +311,15 @@ export function setupGamepad(h:Hooks){
   }
   return {
     poll,feedback,
+    depth():DivePad|null{
+      if(!current||!active||!focused||waitNeutral||mode!=='play')return null;
+      // While comparing two pictures the triggers belong to the slider.
+      const slider=h.neural?.verified&&document.getElementById('neural-split');
+      if(slider&&!slider.hidden)return null;
+      const f=faces[current.style];
+      return {up:!!(current.buttons&PAD.lt),down:!!(current.buttons&PAD.rt),
+        change:!!(current.pressed&PAD.l3)&&!current.x&&!current.y,labels:[f.lt,f.rt,'L3']};
+    },
     axes:(dt:number)=>gameAxes(mode==='play'&&!waitNeutral?current:null,dt),
     state:()=>({supported:capable,connected,active,style:current?.style??null,index:current?.index??-1,mode}),
   };

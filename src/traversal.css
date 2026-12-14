@@ -163,3 +163,43 @@ html[data-pad] #start #how svg,html:not([data-pad]) #start #how.on-touch kbd{dis
   #start[data-state=ready]:has(#novo:not([hidden])) .savenote{grid-column:2;margin-top:4px}
   #start[data-state=ready] .visit-options:has(#visit-market:not([hidden])) #visit svg{display:none}
 }
+
+/* Depth, on a separate reach from steering, impulse and return to surface. */
+#hud #depth-trim{
+  position:absolute;left:max(var(--pad),env(safe-area-inset-left));bottom:calc(var(--south) + var(--radius) + 20px);
+  pointer-events:auto;display:flex;align-items:center;gap:2px;
+  border-radius:26px;color:var(--vellum);background:var(--frost);
+  box-shadow:var(--glint),0 0 0 1px #aef6ee43;
+  backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);
+  -webkit-tap-highlight-color:transparent;touch-action:none;user-select:none;-webkit-touch-callout:none;
+}
+#hud #depth-trim[hidden],#hud:is(.cine,.greeting) #depth-trim{display:none}
+#hud #depth-trim button{
+  border:0;display:flex;align-items:center;justify-content:center;flex-direction:column;
+  gap:2px;min-width:44px;height:50px;color:inherit;border-radius:24px;position:relative;
+  background:transparent;font:600 12px/1 var(--ui);padding:0 6px;cursor:pointer;
+  touch-action:none;-webkit-touch-callout:none;pointer-events:auto;
+}
+#hud #depth-trim svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round}
+#hud #depth-trim svg,#hud #depth-trim span,#hud #depth-trim kbd{pointer-events:none}
+#hud #depth-trim kbd{border:0;background:none;font:700 11px/1 var(--ui);color:var(--champagne);padding:0}
+#hud #depth-trim #depth-mode{min-width:50px;color:var(--champagne)}
+#hud #depth-trim.manual #depth-mode{color:#9ef7e1}
+#hud #depth-trim[data-direction=up] #depth-up,#hud #depth-trim[data-direction=down] #depth-down,
+#hud #depth-trim button:active{background:#b2fce22d;color:#9ef7e1;box-shadow:inset 0 0 0 1.5px #a3f3df}
+#hud #depth-trim button:focus-visible{outline:2px solid var(--champagne);outline-offset:-2px}
+#hud.on-touch #depth-trim{bottom:calc(var(--buttons-base) + 139px)}
+html:not([data-pad]) #hud.on-touch #depth-trim kbd{display:none}
+html:not([data-pad]) #hud.on-touch #depth-trim button{height:46px}
+@media(max-width:410px) and (orientation:portrait){
+  #hud.on-touch #depth-trim{bottom:calc(var(--buttons-base) + 153px)}
+}
+@media(max-height:520px) and (orientation:landscape){
+  #hud.on-touch #depth-trim{bottom:calc(var(--buttons-base) + 108px)}
+}
+@media(max-width:820px){
+  #hud:not(.on-touch) #depth-trim{bottom:calc(var(--south) + 124px)}
+}
+@media(prefers-reduced-transparency:reduce){
+  #hud #depth-trim{background:#142736;backdrop-filter:none;-webkit-backdrop-filter:none}
+}

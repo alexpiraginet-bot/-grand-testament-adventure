@@ -10,7 +10,7 @@ import {createWetCloth} from '../src/wet-cloth.ts';
 const file=new URL('../public/models/tripo-r1/heroi-2fe504810710.glb',import.meta.url);
 const real={skip:!existsSync(file)?'Requires the original animated hero.':false};
 
-async function hero(){
+async function hero(rename=false){
   // Preserve the shipped vertices, bone indices and clips. Substitute tiny
   // textures for browser-only image decoding in this private GLB copy.
   const raw=readFileSync(file),length=raw.readUInt32LE(12);
@@ -20,12 +20,15 @@ async function hero(){
   const json=JSON.stringify(model);assert.ok(Buffer.byteLength(json)<=length);
   raw.fill(32,20,20+length);raw.write(json,20,'utf8');
   const glb=await new GLTFLoader().parseAsync(raw.buffer.slice(raw.byteOffset,raw.byteOffset+raw.byteLength) as ArrayBuffer,'');
+  const native=glb.scene.getObjectByProperty('isSkinnedMesh',true) as THREE.SkinnedMesh;
+  const source=native.geometry;
+  if(rename)native.name+='-variant';
   const actor=requireHero(glb),root=actor.root;
   const mesh=root.getObjectByProperty('isSkinnedMesh',true) as THREE.SkinnedMesh;
   const original=mesh.material as THREE.MeshStandardMaterial;
   const pixel=()=>new THREE.DataTexture(new Uint8Array([159,113,85,255]),1,1);
   original.map=pixel();original.normalMap=pixel();original.roughnessMap=original.metalnessMap=pixel();
-  return {root,actor,mesh,original};
+  return {root,actor,mesh,original,source};
 }
 
 test('the actual skin keeps the face, neckline, hands, bare forearms and feet dry',real,async()=>{
@@ -126,4 +129,33 @@ test('unrelated meshes and equipment are ignored',()=>{
   assert.equal(cloth.diagnostics().available,false);
   assert.equal(cloth.amountAt(0),0);
   cloth.dispose();assert.equal(lamp.material,original);
+});
+
+test('opening the left hand no longer drags the tunic off the thigh',real,async()=>{
+  const {root,mesh,source}=await hero(),copy=mesh.geometry;
+  const names=mesh.skeleton.bones.map(b=>b.name);
+  const original=source.attributes.skinIndex,fixed=copy.attributes.skinIndex;
+  assert.notEqual(source,copy,'the shared source is immutable');
+  const panel:number[]=[];
+  for(let i=0;i<original.count;i++){
+    let moved=false;
+    for(let j=0;j<4;j++){
+      const a=original.getComponent(i,j),b=fixed.getComponent(i,j);
+      assert.equal(copy.attributes.skinWeight.getComponent(i,j),source.attributes.skinWeight.getComponent(i,j));
+      if(a===b)continue;
+      assert.ok(names[a].startsWith('mixamorigLeftHand'));
+      assert.equal(names[b],'mixamorigLeftUpLeg');
+      assert.equal(b,original.getX(i));
+      moved=true;
+    }
+    if(moved)panel.push(i);
+  }
+  assert.equal(panel.length,515);
+  const point=(i:number)=>mesh.getVertexPosition(i,new THREE.Vector3());
+  const rest=panel.map(point);
+  root.getObjectByName('mixamorigLeftHand')!.rotateX(1.25);
+  root.updateMatrixWorld(true);
+  for(const [j,i] of panel.entries())assert.ok(point(i).distanceTo(rest[j])<1e-6);
+  const other=await hero(true);
+  assert.equal(other.mesh.geometry,other.source,'unrelated skins pass through');
 });

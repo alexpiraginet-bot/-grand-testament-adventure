@@ -110,6 +110,8 @@ function controls(h:Hooks){
     ['Cruzar o vão entre casas','Q até Cruzar o vão, depois E','Trocar ação, depois Cruzar o vão'],
     ['Ganhar impulso na água','Espaço','Toque em Impulso'],
     ['Mergulhar na exploração livre','E em água profunda','Toque em Mergulhar'],
+    ['Subir ou descer um pouco','Z sobe e X desce','Segure ↑ ou ↓ e solte para parar'],
+    ['Manter a profundidade','C fixa e C volta ao automático','Toque em Fixar ou Auto'],
     ['Examinar a âncora','Q ao ver a pedra, depois E','Trocar ação, depois Examinar âncora'],
     ['Voltar à superfície','E com a ação Voltar à superfície','Toque em Voltar à superfície'],
     ['Nadar de volta pela rota','Q para escolher, E para confirmar','Toque em Voltar ou Parar'],

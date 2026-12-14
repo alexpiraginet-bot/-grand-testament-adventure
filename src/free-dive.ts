@@ -5,6 +5,9 @@ import type {Vec2} from './missions.ts';
 const WATERLINE=1.24,SWELL=.075,CLEARANCE=.95,MAX_OFFSET=6.55;
 const MIN_DEPTH=3,EXPLORE=28,STEP=1/120;
 const DOWN=1.68,UP=1.98,ACCEL=3.45;
+// Offset is measured from the swimming root. A partial ascent stops below
+// the camera's water crossing. The floor always wins in shallower water.
+const TRIM_MIN=.74,TRIM_SPEED=1.26,HOVER=.085;
 const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
 const ease=(t:number)=>{t=clamp(t,0,1);return t*t*(3-2*t);};
 type Floor=(x:number,z:number)=>number;
@@ -67,6 +70,7 @@ function ring(radius:number,count:number){
 const body=[...ring(.79,8),...ring(1.5,16)];
 const fringe=ring(1.82,16),longStep=[...ring(2.28,16),...ring(2.78,16)];
 const limit=(depth:number)=>Math.max(0,Math.min(MAX_OFFSET,depth-WATERLINE-SWELL-CLEARANCE));
+const safeTrim=(ahead:number)=>Math.max(0,limit(ahead)-HOVER);
 type Reason='manual'|'shallow'|'obstacle'|'time';
 
 /** Independent vertical controller. Traversal retains all thrust, steering,
@@ -85,12 +89,42 @@ export class FreeDive{
   private overhead=false;
   private peak=0;
   private dives=0;
+  private held:number|null=null;
+  private trimAxis=0;
+  private trimLimit=0;
+  private lastX=0;
+  private lastZ=0;
   constructor(floor:Floor,open:Open){
     this.bed=new LakeBed(floor);this.open=open;
   }
   get active(){return this.running;}
   get rising(){return this.running&&this.reason!==null;}
   get offset(){return this.distance;}
+  get manual(){return this.held!==null;}
+  /** Positive descends, negative ascends, zero holds. Supplying zero
+   * every frame never opts an automatic swimmer into manual control. */
+  setTrim(axis:number){
+    if(!this.running||this.reason)return false;
+    const a=Number.isFinite(axis)?clamp(axis,-1,1):0;
+    if(this.held===null){
+      if(!a)return false;
+      this.held=clamp(this.distance,Math.min(TRIM_MIN,this.trimLimit),this.trimLimit);
+    }
+    this.trimAxis=a;
+    return true;
+  }
+  /** Brake now without requiring a vertical nudge first. */
+  holdHere(){
+    if(!this.running||this.reason)return false;
+    this.held=clamp(this.distance,Math.min(TRIM_MIN,this.trimLimit),this.trimLimit);
+    this.trimAxis=0;
+    return true;
+  }
+  resumeBed(){
+    const was=this.manual;
+    this.held=null;this.trimAxis=0;
+    return was;
+  }
   get blend(){return ease(this.distance/.63);}
   get pitch(){return this.angle;}
   get remaining(){return this.running&&!this.rising?Math.max(0,EXPLORE-this.age):0;}
@@ -109,17 +143,22 @@ export class FreeDive{
     if(!this.ready(p))return false;
     this.running=true;this.reason=null;this.overhead=false;
     this.distance=this.age=this.rate=this.angle=this.peak=0;
+    this.resumeBed();
+    this.trimLimit=safeTrim(this.bed.at(p.x,p.z).ahead);
+    this.lastX=p.x;this.lastZ=p.z;
     this.nextScan=.07;this.dives++;
     return true;
   }
   rise(){
     if(!this.running||this.reason)return false;
+    this.resumeBed();
     this.reason='manual';return true;
   }
   /** Explicit relocation / world change. Ordinary surfacing never cuts. */
   reset(){
     this.running=this.overhead=false;this.reason=null;
     this.distance=this.age=this.rate=this.angle=this.peak=0;
+    this.resumeBed();this.trimLimit=this.lastX=this.lastZ=0;
     this.bed.reset();
   }
 
@@ -157,10 +196,45 @@ export class FreeDive{
     return true;
   }
 
+  private scanTrim(p:Vec2,dt:number,bed:Patch){
+    this.trimLimit=safeTrim(bed.ahead);
+    if(this.manual&&this.trimLimit>TRIM_MIN){
+      // A kick can carry the body uphill faster than the vertical servo
+      // can brake. Preview another 180 ms and part of the current step in
+      // the direction actually travelled, never a rejected canMove probe.
+      const dx=p.x-this.lastX,dz=p.z-this.lastZ,d=Math.hypot(dx,dz);
+      if(d>1e-6){
+        const scale=Math.min(1.5/d,.18/dt+.6);
+        const ahead=this.bed.at(p.x+dx*scale,p.z+dz*scale).ahead;
+        // Limit early lift to 48 cm. This forecast never ends the dive
+        // and never replaces the strict clearance and hull tests.
+        this.trimLimit=Math.min(this.trimLimit,Math.max(TRIM_MIN,this.trimLimit-.48,safeTrim(ahead)));
+      }
+    }
+    this.lastX=p.x;this.lastZ=p.z;
+  }
+
+  private trimRate(held:number,h:number,hover:number){
+    const hi=this.trimLimit,lo=Math.min(TRIM_MIN,hi);
+    // A shoal temporarily lifts a held depth. An explicit command starts
+    // from that safe level, never from a set point buried in the slope.
+    let target=clamp(held,lo,hi);
+    if(this.trimAxis){
+      target=clamp(target+TRIM_SPEED*this.trimAxis*h,lo,hi);
+      this.held=target;
+    }
+    // Keep a little of the same buoyant excursion at rest. Taper near the
+    // requested depth and reserve the displacement needed to brake.
+    const error=target+.44*(HOVER-hover)-this.distance;
+    const speed=Math.max(0,Math.sqrt(2*ACCEL*Math.abs(error))-.5*ACCEL*h);
+    return clamp(Math.sign(error)*Math.min(4.6*Math.abs(error),speed),-UP,DOWN);
+  }
+
   update(p:Vec2,dt:number){
     if(!this.running||!(dt>0)||!Number.isFinite(dt+p.x+p.z))return;
     const elapsed=Math.min(.25,dt),steps=Math.ceil(elapsed/STEP),h=elapsed/steps;
     const bed=this.bed.at(p.x,p.z);
+    this.scanTrim(p,elapsed,bed);
     for(let i=0;i<steps&&this.running;i++){
       this.age+=h;
       if(!this.open(p.x,p.z))this.overhead=true;
@@ -177,12 +251,13 @@ export class FreeDive{
       }
       // A small buoyant excursion keeps the glide alive, including at rest.
       // The shallower outer ring sets the target before the body reaches it.
-      const hover=.085+.046*Math.sin(1.37*this.age)+.022*Math.cos(.81*this.age);
+      const hover=HOVER+.046*Math.sin(1.37*this.age)+.022*Math.cos(.81*this.age);
       // Never complete an ascent through a drifting hull. Keep steering
       // available until there is a clear column above the swimmer again.
       const ceiling=this.overhead?Math.min(1.5,this.distance):0;
       const target=this.reason?ceiling:Math.max(0,limit(bed.ahead)-hover);
-      const desired=clamp((target-this.distance)*3.4,-UP,DOWN);
+      if(this.reason&&this.manual)this.resumeBed();
+      const desired=this.held===null?clamp((target-this.distance)*3.4,-UP,DOWN):this.trimRate(this.held,h,hover);
       const rate=this.rate+clamp(desired-this.rate,-ACCEL*h,ACCEL*h);
       const y=this.distance+(this.rate+rate)*.5*h;
       this.distance=clamp(y,ceiling,limit(bed.depth));
@@ -198,7 +273,10 @@ export class FreeDive{
   }
 
   diagnostics(){
+    const trimMax=this.running&&!this.reason?this.trimLimit:0,trimMin=Math.min(TRIM_MIN,trimMax);
     return {active:this.active,rising:this.rising,reason:this.reason,overhead:this.overhead,
+      manual:this.manual,trim:this.trimAxis,trimMin,trimMax,trimTarget:clamp(this.held??trimMax,trimMin,trimMax),
+      trimHold:this.held,
       offset:this.offset,blend:this.blend,pitch:this.pitch,rate:this.rate,
       remaining:this.remaining,elapsed:this.age,peak:this.peak,dives:this.dives};
   }

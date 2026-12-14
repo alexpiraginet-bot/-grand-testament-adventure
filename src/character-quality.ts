@@ -3,6 +3,35 @@ import type * as THREE from 'three/webgpu';
 import type {GLTF} from 'three/addons/loaders/GLTFLoader.js';
 import {animatedActor} from './animated-actor.ts';
 
+/** The reviewed hero's left fingers share stray weights with one thigh
+ * panel. Redirect those slots to the dominant thigh, keeping the supplied
+ * weights, neighbouring joints and the rest of the skeleton intact. */
+function freeTunic(scene:THREE.Group){
+  const mesh=scene.getObjectByName('tripo_node_aaad4507-d7a1-4cc6-a20f-1d2d6cb048e6') as THREE.SkinnedMesh|undefined;
+  if(!mesh?.isSkinnedMesh||mesh.skeleton?.bones.length!==65||mesh.geometry.index?.count!==17481*3)return;
+  const {skinIndex,skinWeight}=mesh.geometry.attributes;
+  if(skinIndex?.count!==13003||skinWeight?.count!==13003||skinIndex.itemSize!==4||skinWeight.itemSize!==4)return;
+  const bones=mesh.skeleton.bones,thigh=bones.findIndex(b=>b.name==='mixamorigLeftUpLeg');
+  const hand=bones.map(b=>b.name.startsWith('mixamorigLeftHand'));
+  const panel:number[]=[];
+  for(let i=0;i<skinIndex.count;i++){
+    if(skinIndex.getX(i)!==thigh||skinWeight.getX(i)<.75)continue;
+    for(let j=1;j<4;j++){
+      if(hand[skinIndex.getComponent(i,j)]&&skinWeight.getComponent(i,j)>0){
+        panel.push(i);break;
+      }
+    }
+  }
+  // Revisions with different skinning, and already repaired assets, pass
+  // through. Never edit the source buffers shared by other GLB instances.
+  if(panel.length!==515)return;
+  const copy=mesh.geometry.clone(),joints=copy.attributes.skinIndex;
+  for(const i of panel)for(let j=1;j<4;j++){
+    if(hand[joints.getComponent(i,j)])joints.setComponent(i,j,thigh);
+  }
+  mesh.geometry=copy;
+}
+
 /** Missing/rejected hero uses the existing startup retry, never a procedural fallback. */
 export function requireHero(asset:Pick<GLTF,'scene'|'animations'>|undefined):ReturnType<typeof animatedActor>{
   if(!asset)throw new Error('O personagem principal não chegou. Confira a conexão e tente novamente.');
@@ -10,6 +39,7 @@ export function requireHero(asset:Pick<GLTF,'scene'|'animations'>|undefined):Ret
     const walk=asset.animations.find(clip=>clip.name.toLowerCase()==='walk');
     if(!walk||!Number.isFinite(walk.duration)||walk.duration<=0||!walk.tracks.length)
       throw new Error('Missing or invalid reviewed walk clip');
+    freeTunic(asset.scene);
     const actor=animatedActor(asset.scene,asset.animations);
     actor.root.name='character:hero';
     actor.root.userData.character={id:'heroi',role:'hero',source:'tripo-r1/hero-native-skeleton'};
