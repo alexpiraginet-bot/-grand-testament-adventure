@@ -88,7 +88,7 @@ import nuvem from "./data/nuvem.json";
 import bibleData from "./data/biblia-cronologica.json";
 import { currentStep, type BibleData } from "./bible.ts";
 import { setupEpisodes } from "./episodes.ts";
-import { currentTabTrip, followsHere, returnMode } from "./return-trip.ts";
+import { currentTabTrip, followsHere, returnMode, returnReading } from "./return-trip.ts";
 import { setupBible } from "./bibleui.ts";
 import { BLIVRE_NOTICE } from "./credits.ts";
 import { Input } from "./input.ts";
@@ -842,7 +842,10 @@ async function main() {
     persist(false);
     stopDownloads();
     if (store.status !== "ok" || (visiting ? !visitLocal || !visit.current : save.current?.episode !== ep.id)) return;
-    travel.depart("templo", {profile: save.id, mode: visiting ? "exploration" : "story"});
+    travel.depart("templo", {
+      profile: save.id, mode: visiting ? "exploration" : "story",
+      readStep: !visiting && bibleRead === stepNow() ? bibleRead : undefined,
+    });
   });
   // A page restored from the back-forward cache still has the old in-memory
   // record. Merge a finished trip before the next Galilee autosave.
@@ -2551,7 +2554,10 @@ async function main() {
     const mode = returnMode(returning, save.id, !!visit.current,
       resumable && save.current?.episode === ep.id && save.current.mission === prog.missionsDone);
     if (mode === "exploration") beginVisit(true);
-    if (mode === "story") beginPlay(true);
+    if (mode === "story") {
+      bibleRead = returnReading(returning, prog.missionsDone);
+      beginPlay(true);
+    }
   }
   returning = null;
   if(nativeHost&&!bench)void startCrowd();

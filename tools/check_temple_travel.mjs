@@ -43,6 +43,17 @@ try {
   await click("#episode-templo");await page.waitForURL(/templo\.html/);
   await wait(()=>window.__templo||document.querySelector("#go")?.textContent.includes("Não foi possível"));
   assert.ok(await page.evaluate(()=>!!window.__templo));
+  // On a nested deployment the Galilee can preload a font successfully
+  // while the Temple's own stylesheet still resolves to the host root.
+  const assets = await page.evaluate(async () => {
+    const base = new URL(".", location.href).href;
+    const icon = document.querySelector('link[rel="icon"]').href;
+    const families = ['400 16px "Marcellus"', '700 16px "Space Grotesk"', '700 16px "Space Mono"'];
+    const ready = await Promise.all(families.map(async face => (await document.fonts.load(face)).length > 0));
+    const fonts = performance.getEntriesByType("resource").filter(e => /\.(woff2|ttf)($|\?)/.test(e.name));
+    return { fonts: ready.every(Boolean), local: fonts.every(e => e.name.startsWith(base)), icon: icon.startsWith(base) };
+  });
+  assert.deepEqual(assets, { fonts: true, local: true, icon: true });
   await click("#go");await wait(()=>window.__templo.info().phase==="play");
   await shot("03-entrada");await inBounds("#leave,#heading");
   await page.keyboard.down("s");

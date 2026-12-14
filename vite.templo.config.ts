@@ -5,6 +5,10 @@ import game from "./vite.config.ts";
 // as the devs' panel (vite.painel.config.ts): as a second page of the game's build it would move shared pieces into
 // separate files and change what the game itself downloads.
 export default mergeConfig(game, defineConfig({
-  publicDir: false,                                   // the game's build already copied public/
-  build: { outDir: "dist", emptyOutDir: false, rolldownOptions: { input: "templo.html" } },
+  // Vite still needs to see public/ to resolve fonts and the favicon under a
+  // nested base path. Only skip the copy that the main build already made.
+  build: {
+    outDir: "dist", emptyOutDir: false, copyPublicDir: false,
+    rolldownOptions: { input: "templo.html" },
+  },
 }));

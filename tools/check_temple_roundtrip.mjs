@@ -1,13 +1,14 @@
-// Start a real visit or campaign, enter via Mapa → Guia and follow Voltar à
-// Galileia. No seeded position, save editing or teleportation.
-// node tools/check_temple_roundtrip.mjs [url] [output] [--story] [--webkit] [--touch]
+// Start a real visit or campaign, enter via Mapa → Guia or the Bible and
+// return to Galilee. No seeded position, save editing or teleportation.
+// node tools/check_temple_roundtrip.mjs [url] [output] [--story | --bible] [--webkit] [--touch]
 import {createRequire} from "node:module";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 
 const {webkit,chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || "playwright");
-const wk=process.argv.includes("--webkit"),story=process.argv.includes("--story"),touch=process.argv.includes("--touch");
+const bible=process.argv.includes("--bible");
+const wk=process.argv.includes("--webkit"),story=bible||process.argv.includes("--story"),touch=process.argv.includes("--touch");
 const url=new URL(process.argv[2]||"http://127.0.0.1:4173/");
 const dir=path.resolve(process.argv[3]||"shots/temple-roundtrip");
 fs.mkdirSync(dir,{recursive:true});
@@ -44,10 +45,24 @@ try{
   try{await page.waitForFunction(t=>window.__gta.traversal().time>t+.52,start,{polling:85})}
   finally{await page.keyboard.up("w")}
   console.log("WALKED",await position());
-  await click("#mapbtn");await click("#worldmap-guide");
+  if(bible){
+    await click("#obj");
+    await page.locator("#biblia[open]").waitFor();
+    await click(".bible-entry.is-temple summary");
+    await page.locator("a.bible-temple").scrollIntoViewIfNeeded();
+  }else{
+    await click("#mapbtn");await click("#worldmap-guide");
+  }
   const before=await position();
   assert.equal(before.visit,!story);console.log("BEFORE",before);
-  await snap("01-guia");await click("a.map-temple");
+  const reading=()=>page.evaluate(()=>{
+    const {step,read,sealed}=window.__gta.bible();
+    return {step,read,sealed};
+  });
+  const originalReading=await reading();
+  if(story)assert.equal(originalReading.sealed,!bible);
+  await snap(bible?"01-biblia":"01-guia");
+  await click(bible?"a.bible-temple":"a.map-temple");
   await page.waitForURL(/templo\.html/);
   await wait(()=>!!window.__templo);await click("#go");
   await wait(()=>window.__templo.game.state.phase==="play");await click("#leave");
@@ -61,6 +76,11 @@ try{
   assert.equal(after.visit,before.visit);assert.equal(after.mission,before.mission);
   assert.ok(Math.hypot(after.x-before.x,after.z-before.z)<.1);
   assert.ok(await page.locator("#hud").isVisible());
+  assert.deepEqual(await reading(),originalReading);
+  if(bible){
+    await wait(()=>document.querySelector("#objt")?.textContent==="Desça até a praia");
+    console.log("READING",originalReading);
+  }
   await snap("03-galileia");
   // Reloading a URL must not restore play a second time.
   await page.reload({waitUntil:"domcontentloaded"});await ready();

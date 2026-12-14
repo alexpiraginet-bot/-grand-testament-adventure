@@ -4,6 +4,14 @@ Jogo em terceira pessoa para navegador e Windows. A série de Reels do Bíblia C
 
 **Pescadores de gente · Marcos 1:16–20** é o primeiro episódio. Desça à praia, chame Simão e André, depois Tiago e João. As falas marcadas como Escritura seguem a Bíblia Livre. Também é possível escolher **Explorar Cafarnaum** para visitar a feira, entrar nas casas, cuidar dos animais, transportar objetos e remar no lago.
 
+## Casa de oração · Mateus 21:12–13 · prévia R35T
+
+Abra **Episódios → Casa de oração** para começar no Templo. Em uma partida da Galileia, use **Mapa → Guia → Viajar a Jerusalém**. Na jornada, também é possível abrir a Bíblia com **B**, procurar **Casa de oração** em **A história em ordem** e escolher **Jogar episódio**.
+
+Jerusalém e Cafarnaum ficam em regiões distintas. O passeio junto ao Templo termina no parapeito sul. Aproxime-se e use **Ver Jerusalém** para olhar a cidade. Os terraços ao fundo fazem parte da paisagem. Siga a seta até o pátio. **F** orienta a câmera e **E** interage. No celular, toque na seta e no botão de ação.
+
+Para voltar, procure o **portão leste** ou pressione **Esc**. **Voltar à Galileia** retoma a jornada ou a exploração no último ponto seguro quando você viaja dentro da partida, na mesma aba e com o mesmo perfil. Pela lista inicial, a volta leva ao menu. A conclusão do Templo fica salva separadamente. Se sair antes de concluir, a próxima visita recomeça na entrada do Templo.
+
 ## Travessia de Cafarnaum · prévia R18
 
 Escolha **Lago** para começar no primeiro cais. Ande até a ponta, pule e nade até um veleiro. Aproxime-se do meio da lateral e use **Subir**. O mapa em **Barcos** mostra as oito embarcações livres. O barco de pesca do segundo cais dá acesso às viagens entre portos.
@@ -53,6 +61,10 @@ node tools/compare_bench.mjs a/bench.json b/bench.json   # compara dois relatór
 node tools/check_session.mjs   # prova o diário de sessão: recarga limpa x queda do renderizador (base do teste de 10 min no celular)
 node tools/check_roam.mjs      # depois do episódio: "Continuar explorando", epílogo de Marcos 1:21, lugares e limite da região
 node tools/check_bible.mjs     # a Bíblia do jogo: linha da missão selada até a leitura, versículos literais, ordem da leitura, pausa
+node tools/check_temple_travel.mjs http://localhost:4173/ shots/visita --webkit --touch  # lista, fontes, mirante, portão e regresso
+node tools/check_temple_roundtrip.mjs http://localhost:4173/ shots/mapa   # ida e volta pela exploração
+node tools/check_temple_roundtrip.mjs http://localhost:4173/ shots/biblia --bible   # ida e volta pela Bíblia na jornada
+node tools/check_temple_walk.mjs --chromium  # percurso a pé, nove interações e conclusão salva
 python3 -I tools/build_bible.py ../biblia-conectada           # refaz src/data/biblia-cronologica.json (roteiro + BLIVRE, hash conferido)
 python3 -I tools/build_bible.py ../biblia-conectada --check   # confere se o arquivo versionado ainda bate com as fontes
 node tools/check_painel.mjs    # painel de devs (painel.html) com respostas gravadas do GitHub; --live consulta o GitHub de verdade

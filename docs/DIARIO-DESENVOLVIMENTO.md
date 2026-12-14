@@ -1242,3 +1242,20 @@ O teste `tools/check_temple_roundtrip.mjs` abre a Galileia, anda, viaja pelo map
 regresso e compara as coordenadas sem definir a posição ou editar o progresso. No WebKit,
 algumas filas de personagens ainda pediam texturas ou malhas na saída. A troca interrompe os
 downloads opcionais antes da navegação. O programa não pede confirmação ao fechar uma página.
+
+### 14/12/2026 · Templo servido dentro de uma pasta
+
+Ao abrir a prévia pelo botão de jogar, o pátio carregava, mas a folha de estilos pedia três
+fontes na raiz do servidor e o ícone também retornava 404. O Windows e a hospedagem na raiz
+já encontravam os arquivos. Nas duas compilações secundárias, o Vite agora usa o diretório
+público para resolver os endereços e pula somente a cópia repetida. A Galileia continua
+responsável pela primeira cópia. O teste de viagem carrega as três fontes de fato e verifica
+o caminho do ícone. O teste de retorno ganhou a opção `--bible` para viajar pela própria Bíblia.
+
+### 14/12/2026 · A leitura ao regressar de Jerusalém
+
+Ao testar a viagem pela Bíblia, voltamos à posição certa em Cafarnaum e vimos outra vez
+“Abra a Bíblia” para Marcos 1:16. A viagem na mesma aba agora lembra o passo lido. Só o
+reaproveita ao retomar a mesma missão do mesmo perfil. Viajar pelo mapa antes de ler a
+passagem mantém o pedido de leitura. O dado desaparece na chegada, sem mudar o formato
+dos arquivos de progresso. O teste confere a instrução da missão e as coordenadas.
