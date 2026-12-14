@@ -52,6 +52,11 @@ import {connectCoreRoads} from './galilee-roads-core.ts';
 import {galileeGrove} from './galilee-grove.ts';
 import {galileeLand} from './galilee-land.ts';
 import {roofLife} from './roof-life.ts';
+import {roofLadders,registerRoofAccess,roofFootprint} from './roof-access.ts';
+import {roofLadderArt} from './roof-ladder-art.ts';
+import {RoofAscent} from './roof-ascent.ts';
+import {RoofRun} from './roof-run.ts';
+import {aboveStreet,followLadder,reverseAction,roofHome,RungSound,stairAction} from './roof-visit.ts';
 import { decodeHeights, Terrain, type HeightsFile, type WorldMeta } from "./terrain.ts";
 import { boat as makeBoat, castNet, farMesh, groundMesh, loadGroundTextures, loadSkyTextures, houses, props, sky, water } from "./world.ts";
 import { missionRoutes, insideObstacle, distanceToSegment, type Obstacle } from './world-layout.ts';
@@ -348,6 +353,14 @@ async function main() {
   scene.add(work.group);town.boxes.push(...work.boxes);
   town.physics.addMarketCovers(town.market);
   for(const box of work.boxes)town.physics.addBody(box);
+  // Keep the same world-space anchors for static collision, movement,
+  // wooden rungs, the map and the street planner. Reserve them before props.
+  const ladders=roofLadders(town.homes,town.physics);
+  registerRoofAccess(town.physics,ladders);
+  town.boxes.push(...ladders.map(roofFootprint));
+  const ladderArt=roofLadderArt(ladders,houseMaps,startupProfile.mobile||quality==='low');
+  scene.add(ladderArt.group);
+  startup.signal.addEventListener('abort',ladderArt.dispose,{once:true});
   const vegetation=props(terrain,[...keep,...life?.keepClear??[]],q,assets,[...localArea(town.boxes),...localArea(town.thresholds),...harbor.obstacles],lanes); scene.add(vegetation);
   const grove=highlands?galileeGrove(scene,terrain,lanes,[...town.boxes,...town.thresholds],startupProfile.mobile||quality==='low'):null;
   if(grove)startup.signal.addEventListener('abort',grove.dispose,{once:true});
@@ -603,12 +616,12 @@ async function main() {
   let portMark:Vec2|null=null;
   const atlas=galileeAtlas(terrain,network,lanes);
   let walkingTo:Vec2|null=null;
-  const walkBlock=()=>motion.inMotion||motion.depth>.5||!ride.active&&motion.y-footSurface(player.pos.x,player.pos.z)>.17?'Volte a pisar em terra firme para seguir':walkingRestriction({
+  const walkBlock=()=>ascent.active||motion.inMotion||motion.depth>.5||!ride.active&&motion.y-footSurface(player.pos.x,player.pos.z)>.17?'Volte a pisar em terra firme para seguir':walkingRestriction({
     visiting,aboard:ride.active,carrying:work.carrying,delivery:!!commerce.destination,
     talking:!!activeTalk,leading:animals.walkSpeed!==null,
   });
   hud.setVillage(town.homes,town.market,compass.waypointAt,atlas);
-  const map=setupWorldMap({terrain,image:img,homes:town.homes,stations:town.market,atlas,
+  const map=setupWorldMap({terrain,image:img,homes:town.homes,stations:town.market,ladders,atlas,
     expedition:activeTrip,fishingTask:()=>visiting&&!fishingStage()&&residents.portraits.models.has('pescador')?
       fishingLead():fishingTask(),
     census:()=>{
@@ -668,7 +681,7 @@ async function main() {
     household.persist();work.persist();
     // A saved point must be reachable by an ordinary walker. A fall, a table,
     // open water or a half-completed climb never displaces a safe stop.
-    const hold=!ride.active&&(motion.inMotion||motion.depth>.5||
+    const hold=!ride.active&&(ascent.active||motion.inMotion||motion.depth>.5||
       !motion.wet&&motion.y>footSurface(player.pos.x,player.pos.z)+.19);
     if(hold&&show)household.say('Seu ponto de retorno fica na última posição segura em terra ou no cais.');
     if(visiting){
@@ -971,17 +984,24 @@ async function main() {
   const clearTow=(x:number,z:number)=>terrain.heightAt(x,z)<-.28&&explorer.shore.canFloat(x,z);
   explorer.carry(player.pos,footSurface(player.pos.x,player.pos.z));
   const resting=benchRest(town.physics,(x,z)=>bodyBlocked(x,z)||!!residents.crowd?.occupied(x,z,.34));
+  const ascent=new RoofAscent(ladders,town.physics,p=>aboveStreet(town.physics,p,p.y)||
+    !bodyBlocked(p.x,p.z)&&!residents.crowd?.occupied(p.x,p.z,.30));
+  const roofRun=new RoofRun(ladders,p=>!town.physics.cameraSolid(p.x,p.y+.9,p.z,.28)&&
+    (aboveStreet(town.physics,p,p.y)||!bodyBlocked(p.x,p.z)&&!residents.crowd?.occupied(p.x,p.z,.30)));
+  const woodSteps=new RungSound();
+  let lastRoof:ReturnType<typeof roofHome>;
+  const streetAbove=()=>ascent.active||!ride.active&&aboveStreet(town.physics,player.pos,motion.y);
   const shoes=shoeFloor(town.physics,harbor,deck);
-  support=(x,z)=>motion.inMotion?motion.y:ride.active?shoes.aboard(x,z,footSurface(x,z)):
+  support=(x,z)=>motion.inMotion||ascent.active?motion.y:ride.active?shoes.aboard(x,z,footSurface(x,z)):
     shoes.onLand(x,z,motion.y);
   const footing=new SafeFooting();
   const firm=(p:Vec2)=>!blocked(p.x,p.z)&&
     (deck(p.x,p.z)??town.physics.heightAt(p.x,p.z))>=-.08&&!residents.crowd?.occupied(p.x,p.z,.34);
   const markStop=()=>footing.remember(player,ride.voyage.ashore?ride.voyage.portId:null,firm);
   function newFooting(){
-    tracks.clear();
+    tracks.clear();roofRun.cancel();lastRoof=undefined;
     explorer.carry(player.pos,footSurface(player.pos.x,player.pos.z));
-    resting.reset();
+    resting.reset();ascent.reset();woodSteps.update(null);
     footing.reset();markStop();savedAt={...player.pos};
   }
   function recover(){
@@ -991,11 +1011,11 @@ async function main() {
       household.say('O ponto de volta está ocupado. Espere a passagem liberar e tente de novo.');
       return;
     }
-    cruise.cancel();activeTalk=null;actionFocus=null;contextAction.clear();
+    cruise.cancel();roofRun.cancel();activeTalk=null;actionFocus=null;contextAction.clear();
     if(ride.active||ride.anchored||ride.voyage.ashore)ride.secure(stop.port);
     ride.loan?.reset();tracks.clear();
     Object.assign(player.pos,stop.pos);
-    resting.reset();
+    resting.reset();ascent.reset();woodSteps.update(null);
     player.speed=0;cam.yaw=player.heading=stop.heading;cam.pitch=.19;
     explorer.carry(player.pos,footSurface(player.pos.x,player.pos.z));
     persist(false);
@@ -1206,7 +1226,7 @@ async function main() {
       household.tick(dt,player.pos);tasks.tick();commerce.tick(dt);
     }
     const viewpoint=shot?{x:shot.eye[0],z:shot.eye[2]}:player.pos;
-    town.sync(viewpoint);roofs.update(viewpoint,t);
+    town.sync(viewpoint);roofs.update(viewpoint,t);ladderArt.update(viewpoint);
     highlands?.update(viewpoint);
     grove?.update(viewpoint,t);
     const trip=activeTrip();
@@ -1225,8 +1245,10 @@ async function main() {
     const canRest=freeHands&&!ride.active&&!cruise.active&&!work.carrying&&animals.walkSpeed===null&&
       !animals.gesture&&!harbor.gesture&&!skipping.busy;
     if(resting.active&&!canRest&&!paused&&!frozen)resting.reset();
-    const jump=input.takeJump()&&freeHands&&!motion.climbing;
-    explorer.prepare(player,t,cam.yaw,activeDt,freeHands&&!ride.active);
+    const jump=input.takeJump()&&freeHands&&!motion.climbing&&!ascent.active;
+    explorer.prepare(player,t,cam.yaw,activeDt,freeHands&&!ride.active&&!streetAbove());
+    if(roofRun.active&&live&&(jump||Math.hypot(input.move.x,input.move.y)>.08||!canRest))
+      roofRun.cancel();
     if(cruise.active){
       const manual=jump||Math.hypot(input.move.x,input.move.y)>.08;
       const block=walkBlock();
@@ -1250,6 +1272,18 @@ async function main() {
       }
     }else if(shot){
       explorer.carry(player.pos,footSurface(player.pos.x,player.pos.z));
+    }else if(ascent.active){
+      const pose=ascent.update(activeDt)!;
+      player.pos.x=pose.x;player.pos.z=pose.z;player.heading=pose.heading;
+      explorer.carry(player.pos,pose.y);
+      if(prefs.autoCamera&&!REDUCED_MOTION&&!photo.active)followLadder(cam,pose,activeDt);
+    }else if(roofRun.active){
+      roofRun.update(player.pos,motion,activeDt,(h,d)=>explorer.manual(player,h,d));
+      if(prefs.autoCamera&&!REDUCED_MOTION&&!photo.active&&cam.idle>.42&&activeDt>0){
+        const angle=player.heading-cam.yaw,k=1-Math.exp(-activeDt*3.8);
+        cam.yaw+=THREE.MathUtils.clamp(k*Math.atan2(Math.sin(angle),Math.cos(angle)),-2.45*activeDt,2.45*activeDt);
+        cam.pitch+=(.34-cam.pitch)*k;
+      }
     }else if (playing && (!ended || roaming)) {
       const fx = Math.sin(cam.yaw), fz = -Math.cos(cam.yaw);
       const dx = fx * input.move.y + Math.cos(cam.yaw) * input.move.x, dz = fz * input.move.y + Math.sin(cam.yaw) * input.move.x;
@@ -1284,7 +1318,7 @@ async function main() {
         if (prefs.autoCamera && cam.idle > 1.2 && input.move.y > .08) { let e = player.heading - cam.yaw; e = Math.atan2(Math.sin(e), Math.cos(e)); cam.yaw += e * Math.min(1, dt * 1.6); }
       }
     }
-    input.setJumpMode(!freeHands||motion.climbing?'hidden':ride.active?
+    input.setJumpMode(!freeHands||motion.climbing||ascent.active?'hidden':ride.active?
       !ride.canHop?'hidden':overSide&&ride.clearSide(overSide)&&!motion.airborne?'dive':'jump':motion.edgeStone!==null?'vault':motion.button);
     if(live&&(motion.leap||motion.kick||motion.grabbed))gamepad.feedback();
     if(((motion.inMotion||ride.active)&&household.notice.startsWith('Corra até a ponta'))||
@@ -1295,6 +1329,7 @@ async function main() {
     }
     // Colliding with a wall must stop the walk cycle instead of walking in place.
     mv = dt>0&&(!ride.active||ride.crossing) ? Math.hypot(player.pos.x-previousX,player.pos.z-previousZ)/dt : 0;
+    if(ascent.active&&!ascent.approaching)mv=0;
     if(ride.access?.active)mv=live?ride.access.speed:0;
     player.speed = mv;
     if (playing && state.phase === 'line' && mv < .06) {
@@ -1306,8 +1341,13 @@ async function main() {
       const d=skipping.heading-player.heading;
       player.heading+=Math.atan2(Math.sin(d),Math.cos(d))*(1-Math.exp(-14*activeDt));
     }
-    const gy=motion.y;
-    if(live&&motion.standing&&!motion.wet&&!ride.active&&
+    const gy=motion.y,overhead=streetAbove();
+    // Keep the origin on the HUD during a jump. Only grounded feet on the
+    // destination can transfer the address or enable an action there.
+    const terrace=overhead&&!ascent.active?(motion.airborne?lastRoof:
+      motion.standing?roofHome(ladders,town.physics,player.pos,gy):undefined):undefined;
+    lastRoof=terrace;
+    if(live&&!overhead&&motion.standing&&!motion.wet&&!ride.active&&
       Math.abs(gy-footSurface(player.pos.x,player.pos.z))<.15)markStop();
     hero.root.position.set(player.pos.x,gy,player.pos.z);
     hero.root.rotation.y = -player.heading;
@@ -1317,7 +1357,7 @@ async function main() {
     // Play the actual number of strides while traversing in fast-forward.
     const strideRate=cruise.active?Math.max(1,mv/5.2):1;
     shoes.prepare(player);
-    actor.update(motion.climbing?0:mv/strideRate*(1-motion.swim)*(1-motion.air),dt*strideRate,
+    actor.update(motion.climbing||ascent.active&&!ascent.approaching?0:mv/strideRate*(1-motion.swim)*(1-motion.air),dt*strideRate,
       animals.gesture||state.phase==='line'&&state.line?.ref==='Marcos 1:17'||
       roam.phase==='free'&&teaching.phase==='line'&&teaching.index===0,work.carrying);
 
@@ -1368,6 +1408,23 @@ async function main() {
       else nearActions.unshift(basketOffer);
     };
     const currentAction=():Receiver=>{
+      if(ascent.active||overhead||roofRun.active){
+        nearActions=[];hasMissionAction=false;activeTalk=null;
+        if(roofRun.active&&freeHands){
+          nearActions.push({id:'roof:stop',label:motion.airborne?'Assumir controle':'Parar corrida',kind:'act',
+            height:gy,anchor:{...player.pos},available:true});
+        }else if(actionAllowed&&ascent.active)
+          nearActions.push(reverseAction(player.pos,gy,ascent.up,ascent.approaching));
+        else if(actionAllowed&&motion.standing&&canRest&&terrace){
+          const back=ascent.near({...player.pos,y:gy},terrace.id);
+          if(back)nearActions.push(stairAction(back));
+          const across=roofRun.available(player.pos,motion);
+          if(across)nearActions.push({id:'roof:run:'+across.id,kind:'act',label:'Cruzar o vão',
+            height:gy,anchor:{...player.pos},available:true});
+        }
+        if(actionFocus&&!nearActions.some(target=>target.id===actionFocus))actionFocus=null;
+        return receiver({ongoing:null,candidates:nearActions,chosen:actionFocus,mission:null});
+      }
       basketOffer=basketTarget(fishingStage(),basketContext());
       const hello=actionAllowed&&motion.wet&&!ride.active&&!swimPath.active&&!crewReply&&!basketReply?harbor.crew.target(player.pos,t):null;
       loanOffer=hello?ride.loan?.target(loanContext(hello))??null:null;
@@ -1409,6 +1466,10 @@ async function main() {
       if(actionAllowed&&!ride.active&&!activeTalk&&motion.standing&&mv<.16&&!cruise.active&&!work.carrying&&
         !harbor.gesture&&!animals.gesture&&animals.walkSpeed===null&&skipping.canStart(player.pos,gy,cam.yaw))
         nearActions.push({id:'shore:skip',kind:'act',label:'Quicar pedrinha',anchor:{...player.pos},height:gy,available:true});
+      if(actionAllowed&&canRest&&!resting.active&&motion.standing&&!motion.wet){
+        const stair=ascent.near({...player.pos,y:gy});
+        if(stair?.up)nearActions.unshift(stairAction(stair));
+      }
       if(actionAllowed&&resting.active)resting.actions(nearActions,player.pos,gy);
       if(activeTalk && !paused && !frozen && (!nav || !simao?.root.visible || state.phase==='line'||roam.phase==='line'||teaching.phase==='line'||Math.hypot(nav.pos.x-player.pos.x,nav.pos.z-player.pos.z)>3.2
         ||gy<0||Math.abs(gy-terrain.heightAt(nav.pos.x,nav.pos.z))>.5||npcGround.segmentBlocked!(player.pos,nav.pos,.04)))activeTalk=null;
@@ -1441,7 +1502,20 @@ async function main() {
     else if(selected.to==='target'&&selected.id==='talk:simao')activeTalk=beginConversation(state.followers.includes('simao'));
     else if(selected.to==='target'){
       const [kind,code]=selected.id.split(':');
-      if(kind==='basket'){
+      if(kind==='roof'){
+        if(code==='stop'){
+          roofRun.cancel();gamepad.feedback();
+        }else if(code==='run'){
+          if(canRest&&roofRun.begin(player.pos,motion,Number(selected.id.split(':')[2]))){
+            cruise.cancel();resting.reset();gamepad.feedback();
+          }
+        }else if(code==='turn'){
+          if(ascent.reverse())gamepad.feedback();
+        }else if(canRest&&ascent.start({...player.pos,y:gy},player.heading,Number(selected.id.split(':')[2]))){
+          cruise.cancel();resting.reset();explorer.carry(player.pos,gy);input.setJumpMode('hidden');
+          gamepad.feedback();
+        }
+      }else if(kind==='basket'){
         const ctx=basketContext(),result=useBasket(fishingStage(),selected.id,ctx);
         if(ctx&&result&&(code==='pick'||harbor.crew.acknowledge(BASKET_OWNER,ctx.pos,t))){
           const follow=map.isFishingPin(compass.waypointAt());
@@ -1562,7 +1636,7 @@ async function main() {
     lake.update(t,player.pos);harbor.update(t,player.pos);
 
     // camera behind and above his shoulders, kept above the ground
-    const indoors=town.physics.at(player.pos.x,player.pos.z);
+    const indoors=overhead?null:town.physics.at(player.pos.x,player.pos.z);
     const zoom=ride.active?ride.zoom:0;
     vesselZoom=REDUCED_MOTION||shot?zoom:THREE.MathUtils.damp(vesselZoom,zoom,5.7,dt);
     const afloat=photo.active?0:vesselZoom;
@@ -1616,7 +1690,7 @@ async function main() {
     // more than the aim, so a shopkeeper remains visible beyond the hero.
     let storeFacing=0;
     const rightX=Math.cos(cam.yaw),rightZ=Math.sin(cam.yaw);
-    if(!indoors&&playing&&!photo.active&&!shot&&prefs.shake&&!REDUCED_MOTION){
+    if(!overhead&&!indoors&&playing&&!photo.active&&!shot&&prefs.shake&&!REDUCED_MOTION){
       storeFacing=Math.max(storeFacing,work.framing);
       for(const r of residents.crowd?.near??[]){
         if(!r.station)continue;
@@ -1629,7 +1703,7 @@ async function main() {
           (1-THREE.MathUtils.smoothstep(across,.53,1.55)));
       }
     }
-    if(!storeFacing&&visiting&&playing&&!indoors&&!activeTalk&&!ride.active&&!cruise.active&&
+    if(!storeFacing&&!overhead&&visiting&&playing&&!indoors&&!activeTalk&&!ride.active&&!cruise.active&&
       !photo.active&&!shot&&prefs.shake&&prefs.autoCamera&&!REDUCED_MOTION&&
       motion.standing&&!motion.wet&&mv<.18&&cam.idle>.16&&Math.hypot(input.move.x,input.move.y)<.08){
       storeFacing=passageShoulder(player.pos,cam.yaw,cd*Math.cos(cp),actionReceiver,nearActions,shoulder,offset=>{
@@ -1707,20 +1781,20 @@ async function main() {
       framing=lane.update(head,wish,camera.position,laneAim,cam.yaw,dt,exterior);
       camera.lookAt(laneAim);
     }
-    const greeting=photo.active?0:greetingCamera.update(camera,town.physics,player.pos,paused?0:dt,!!shot||!!activeTalk||lineOn||REDUCED_MOTION||
+    const greeting=photo.active?0:greetingCamera.update(camera,town.physics,player.pos,paused?0:dt,!!shot||overhead||!!activeTalk||lineOn||REDUCED_MOTION||
       cruise.active||ride.active||mv>.06||!prefs.shake||
       !!look.dx||!!look.dy||Math.hypot(input.move.x,input.move.y)>.12||!playing&&!paused);
     domesticCamera.update(camera,town.physics,player.pos,paused?0:dt,
-      !!shot||frozen||photo.active||!!activeTalk||lineOn||greeting>0||REDUCED_MOTION||!prefs.shake||ride.active||!playing&&!paused,
+      !!shot||frozen||photo.active||overhead||!!activeTalk||lineOn||greeting>0||REDUCED_MOTION||!prefs.shake||ride.active||!playing&&!paused,
       !!look.dx||!!look.dy||Math.hypot(input.move.x,input.move.y)>.12||mv>.06||changeFocus);
     hudEl.classList.toggle('greeting',greeting>.47);
     hero.root.visible=!!shot||!photo.noHero&&greeting<.73&&camera.position.distanceToSquared(head)>.78**2;
     const handGesture:FishingGesture|undefined=motion.inMotion||motion.air>0?undefined:harbor.gesture;
     work.update(player,shot||frozen?0:dt,handGesture,motion.swim>0||motion.swimming||motion.climbing);
-    domesticPose.update(paused||frozen?0:dt,mv,!!shot||!!activeTalk||lineOn||ride.active||motion.inMotion||work.carrying||!!handGesture||animals.gesture);
+    domesticPose.update(paused||frozen?0:dt,mv,!!shot||overhead||!!activeTalk||lineOn||ride.active||motion.inMotion||work.carrying||!!handGesture||animals.gesture);
     if(ride.active&&!ride.access?.active&&!motion.inMotion&&motion.air===0)ride.hands(hero.root);
     traversalPose.apply(activeDt,{speed:mv,loaded:work.carrying,oars:handGesture?.oars,swim:motion.swim,air:motion.air,vy:motion.vy,stroke:motion.stroke,
-      land:motion.land,bump:explorer.bump,depth:motion.depth,seat:resting.pose,...motion.pose});
+      land:motion.land,bump:explorer.bump,depth:motion.depth,seat:resting.pose,roof:ascent.pose??undefined,...motion.pose});
     harbor.carrier.update(t,activeDt,player.pos,fishingStage(),hero.root,ride.crossing?null:ride.helm,ride.helmPose,motion.swimming?clearTow:undefined);
     skipping.update(activeDt,player.pos,cam.yaw,ride.active||motion.inMotion||work.carrying||mv>.25||!!activeTalk||!!handGesture);
     const waterY=motion.wet&&!ride.active?lakeY(player.pos.x,player.pos.z,t):undefined;
@@ -1740,16 +1814,17 @@ async function main() {
         faunaScene.update(dt,player.pos);
       }catch(error){failFauna(error);}
     }
+    const rung=woodSteps.update(ascent.pose);
     if(playing&&!shot&&!frozen)sfx.world(dt,{...player.pos,yaw:cam.yaw,heading:player.heading,speed:mv,height:gy,walkTime:actor.walkTime,
       traversal:{wet:motion.wet,airborne:motion.airborne,swim:motion.swim,stroke:motion.stroke,land:motion.landed,
-        splash:motion.splash,leap:motion.leap,bump:explorer.sound,depth:motion.depth,climbing:motion.climbing,grabbed:motion.grabbed,stone:motion.edgeStone!==null},
+        splash:motion.splash,leap:motion.leap,bump:explorer.sound,depth:motion.depth,climbing:motion.climbing||ascent.active,grabbed:motion.grabbed,stone:motion.edgeStone!==null,rung,terrace:!!terrace},
       ride,creel:fishingStage()==='accepted'?harbor.basket.afloat:null,
-      fishing:harbor.diagnostics.fishing,deck:ride.active||motion.clearingBoat||deck(player.pos.x,player.pos.z)!=null,inside:town.physics.at(player.pos.x,player.pos.z),
+      fishing:harbor.diagnostics.fishing,deck:ride.active||motion.clearingBoat||deck(player.pos.x,player.pos.z)!=null,inside:indoors,
       night:household.period==='night',people:residents.crowd?.near,animals:faunaScene?.visibleApprovedAgents(),
       dialogue:!!activeTalk||state.phase==='line'});
     if(natureRunning)natureAudio?.update(dt,{x:player.pos.x,y:hero.root.position.y+1.55,z:player.pos.z,yaw:cam.yaw},faunaScene?.visibleApprovedAgents()??[]);
     sunlight(photo.light,photo.active?2.5:dt);
-    tracks.update(activeDt,actor.walkTime,mv,ride.active||motion.inMotion||motion.wet,camera,
+    tracks.update(activeDt,actor.walkTime,mv,ride.active||motion.inMotion||motion.wet||overhead,camera,
       motion.climbing||motion.airborne?undefined:waterY);
     neighborhood.update(shot?{x:shot.eye[0],z:shot.eye[2]}:player.pos,t,photo.light);
     contents.update(player.pos,t,domesticPose.lever);
@@ -1757,7 +1832,8 @@ async function main() {
     if((!paused||photo.active)&&residents.crowd){
       const nav=actualNpc();
       residents.update(player.pos,camera.position,town.physics,frozen||shot?0:dt,
-        [...faunaAgents,...(nav?[nav.pos]:[]),...companions.bodies().map(b=>({...b.pos,radius:b.radius}))]);
+        [...faunaAgents,...(nav?[nav.pos]:[]),...companions.bodies().map(b=>({...b.pos,radius:b.radius}))],
+        !aboveStreet(town.physics,player.pos,gy));
     }
     sun.position.set(player.pos.x + sunDir.x * 120, hero.root.position.y + sunDir.y * 120, player.pos.z + sunDir.z * 120);
     sun.target.position.set(player.pos.x, hero.root.position.y, player.pos.z);
@@ -1780,7 +1856,22 @@ async function main() {
       const extra=favour&&range<130&&!trip&&!commerce.destination&&!cruise.active&&
         !swimPath.active&&(!ride.active||ride.manual)&&!motion.climbing&&motion.button!=='climb'&&
         (!compass.waypointAt()||tracked)?favour:null;
-      if(extra){
+      if(roofRun.active&&!lineOn){
+        const run=roofRun.diagnostics();
+        const detail='Mova-se ou pule para assumir o controle.';
+        hud.roam({kind:'free',activity:'TERRAÇOS DE CAFARNAUM',objective:'Rumo à casa '+(run.to!+1),dist:null,
+          line:null,narrative:detail,guidance:detail,routes:[]},state,player.pos,player.heading,null,followers,notice,dt,input.touch);
+      }else if((ascent.active||terrace)&&!lineOn){
+        const climbing=ascent.active,up=ascent.up,waiting=ascent.waiting;
+        const activity=climbing?'ESCADA DE MADEIRA':'TERRAÇOS DE CAFARNAUM';
+        const objective=waiting?'Aguarde a passagem':climbing?(up?'Subindo ao terraço':'Voltando à rua'):'Casa '+(terrace!.home+1);
+        const detail=waiting?'Você pode esperar ou voltar pela escada.':climbing?'A subida e a descida são automáticas. Use a ação para voltar.':
+          nearActions.some(a=>a.id.startsWith('roof:run:'))?
+          'Para saltar até a casa em frente, corra e pule da beirada ou escolha Cruzar o vão.':
+          'Aproxime-se do alto da escada para descer. Você também pode pular da borda.';
+        hud.roam({kind:'free',activity,objective,dist:null,line:null,narrative:detail,guidance:detail,routes:[]},
+          state,player.pos,player.heading,null,followers,notice,dt,input.touch);
+      }else if(extra){
         const help=offer??extra.guidance;
         hud.roam({kind:'free',activity:'CESTO DE JUNCO',objective:extra.objective,dist:tracked?null:range,
           narrative:help,guidance:help,line:null,routes:[]},state,player.pos,player.heading,extra,followers,notice,dt,input.touch);
@@ -1853,7 +1944,7 @@ async function main() {
       previewNextAction(focusButton,focusIndex>=0?nearActions[focusIndex+1]:undefined);
       const passing=freeHands&&!lineOn&&!activeTalk?basketReply??crewReply??explorer.dialogue():null;
       hud.conversation(!paused&&activeTalk&&!state.line&&!roam.line&&teaching.phase!=='line'?activeTalk.lines[activeTalk.index]:passing?.line??null,passing?.speaker);
-      homeHud(player.pos,dt,actionAllowed&&!activeTalk,actionReceiver.to==='target'&&actionReceiver.id!=='talk:simao',
+      homeHud(player.pos,dt,actionAllowed&&!activeTalk&&!overhead,actionReceiver.to==='target'&&actionReceiver.id!=='talk:simao',
         visiting&&actionReceiver.to==='none'&&!ride.active&&!motion.wet&&!motion.inMotion&&deck(player.pos.x,player.pos.z)===null);
       // Keep the marked object moving even while land guidance is suspended.
       const landPath=map.getPath();
@@ -1931,7 +2022,7 @@ async function main() {
         locals:residents.crowd?.caravans?.first??residents.crowd?.people.length,local:town.coreCount,
         towns:town.towns.map(({id,name,center,homes})=>({id,name,center,houses:homes.length,firstId:homes[0]?.id,
           market:town.market.filter(s=>s.district===name||s.district==='Praça de '+name).length}))}),
-      traversal:()=>({...explorer.diagnose(),visible:hero.root.visible,time:t,footing:footing.latest,pose:traversalPose.diagnostics(),cloth:wetCloth.diagnostics(),water:wake.diagnostics(),skip:skipping.diagnostics(),anchored:ride.anchored,canDive:ride.canSwim}),
+      traversal:()=>({...explorer.diagnose(),...(ascent.active?{mode:'ladder',grounded:false,climbing:true,button:null}:{}),visible:hero.root.visible,time:t,footing:footing.latest,pose:traversalPose.diagnostics(),cloth:wetCloth.diagnostics(),water:wake.diagnostics(),skip:skipping.diagnostics(),anchored:ride.anchored,canDive:ride.canSwim}),
       actor: () => actor.diagnostics(),domesticPose:()=>domesticPose.diagnostics(),
       characters:()=>({...characterDiagnostics(scene),npcVisuals:npcStatus,npcColliders:[
         ...(actualNpc()?[{id:'simao',pos:{...actualNpc()!.pos},radius:NPC_MOTION.radius}]:[]),...companions.bodies()],
@@ -1950,6 +2041,7 @@ async function main() {
       neural:()=>neural?.stats()??null,
       groundCover:()=>margins.stats,fishingShore:()=>strand.stats,tracks:()=>tracks.diagnostics(),
       work:()=>work.snapshot(),harbor:()=>harbor.diagnostics,quarter:()=>neighborhood.stats,roofs:()=>roofs.stats,
+      terraces:()=>({ladders,art:ladderArt.stats,climb:ascent.diagnostics(),run:roofRun.diagnostics(),overhead:streetAbove(),rung:woodSteps.side}),
       tasks:()=>tasks.snapshot(),gamepad:gamepad.state,
       route:()=>({mark:compass.waypointAt(),points:hud.route,hint:map.getHint(),length:map.getPath().length,
         cruise:cruise.status,remaining:cruise.remaining,pace:cruise.pace,fast:cruise.accelerated,eta:cruise.etaSeconds,passes:cruise.passes,waiting:cruise.waiting}),
@@ -1958,7 +2050,7 @@ async function main() {
       worldQuality:()=>({houses:town.diagnostics,ground:(ground.material as THREE.Material).userData.groundSurface,
         lake:lake.mesh.userData.lakeSurface,castNet:{visible:net.visible,waterPlacement:net.userData.waterPlacement,contact:net.userData.castNetContact}}),
       routes:keep,
-      village:()=>({homes:town.homes,...household.snapshot(),notice:household.notice,location:town.physics.at(player.pos.x,player.pos.z)?.id??null,
+      village:()=>({homes:town.homes,...household.snapshot(),notice:household.notice,location:streetAbove()?null:town.physics.at(player.pos.x,player.pos.z)?.id??null,
         floor:town.physics.heightAt(player.pos.x,player.pos.z),...town.physics.diagnostics}),
       blocked,
       quality,

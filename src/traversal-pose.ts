@@ -1,4 +1,6 @@
 import * as THREE from 'three/webgpu';
+import type {RoofPose} from './roof-ascent.ts';
+import {createRoofPose,roofInfluence} from './roof-pose.ts';
 import type {FishingGesture} from './handwork-pose.ts';
 import {MOTION} from './traversal.ts';
 import type {VaultPose} from './traversal-vault.ts';
@@ -14,6 +16,7 @@ export type TraversalPoseState={
   // Normalised reach → pull → plant → stand. Ledge offsets are measured
   // from the current root up and forward, positive on approach.
   vault?:VaultPose;
+  roof?:RoofPose;
   // Height of the bench above the feet and hip target behind the root, in metres.
   seat?:{weight:number;surface:number;inset:number;padded?:boolean};
   pier?:boolean;climb?:number; ledgeY?:number; ledgeZ?:number; stone?:number;
@@ -63,7 +66,7 @@ export function createTraversalPose(root:THREE.Group){
   const visual=root.children[0];
   const missing={
     restore(){},apply(_dt:number,_state:TraversalPoseState){},
-    diagnostics:()=>({available:false,swim:0,air:0,land:0,bump:0,stroke:0,lead:0,climb:0,seated:0}),
+    diagnostics:()=>({available:false,swim:0,air:0,land:0,bump:0,stroke:0,lead:0,climb:0,seated:0,roof:0}),
   };
   root.updateMatrixWorld(true);
   const invRoot=root.getWorldQuaternion(quat()).invert();
@@ -99,11 +102,13 @@ export function createTraversalPose(root:THREE.Group){
   const origin=vec(),worldToRoot=new THREE.Matrix4(),rotation=new THREE.Matrix4();
   const local=quat(),q=quat(),frame=quat(),a=vec(),b=vec();
   const strokeData=new Float64Array(strokes[0].length);
-  let approaching=0,bracing=0;
+  const ladder=createRoofPose(root,{hips,spine,mid,chest,neck,head,sides},worldToRoot);
+  let roof=0,approaching=0,bracing=0;
   let active=false,swim=0,air=0,land=0,bump=0,stroke=0,lead=0,drive=0,climb=0,seated=0,restTime=0;
   let catchSide=1,descending=false,airSpeed=0,plunging=false,glance=0;
   function restore(){
     if(!active)return;
+    ladder.restore();
     visual.position.copy(origin);
     for(const j of joints)j.bone.quaternion.copy(j.saved);
     active=false;
@@ -649,11 +654,13 @@ export function createTraversalPose(root:THREE.Group){
     // hand's breadth for the forward knee while the feet come together.
     bracing=climb>=.18?0:THREE.MathUtils.damp(bracing,s.pier?1-swim:0,22,Math.max(0,dt));
     const gather=bracing>.001?bracing*(1-smoothstep(climb,.06,.18)):0;
-    if(!(air||swim||land||bump||climb||rowing||seated||gather))return;
+    roof=s.loaded||s.vault||air||swim||climb||rowing||seated?0:roofInfluence(s.roof);
+    if(!(air||swim||land||bump||climb||rowing||seated||gather||roof))return;
     active=true;
     origin.copy(visual.position);
     for(const j of joints)j.saved.copy(j.bone.quaternion);
     root.updateMatrixWorld(true);worldToRoot.copy(root.matrixWorld).invert();
+    if(roof){ladder.apply(s.roof!,roof);return;}
     if(seated){sit(s.seat!,seated);root.updateMatrixWorld(true);return;}
     // A deck jump lets go of the oars and eases back into the moving grips.
     // Carried items instead follow the jumper for the whole airborne arc.
@@ -699,5 +706,5 @@ export function createTraversalPose(root:THREE.Group){
     if(hold)maintainGrip(hold);
     root.updateMatrixWorld(true);
   }
-  return {restore,apply,diagnostics:()=>({available:true,swim,air,stroke,land,bump,lead,climb,seated})};
+  return {restore,apply,diagnostics:()=>({available:true,swim,air,stroke,land,bump,lead,climb,seated,roof})};
 }

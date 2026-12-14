@@ -53,6 +53,7 @@ export class StreetMotion {
   private people:Resident[];
   private harbor:StreetPlan['harbor'];
   private player:Vec2={x:0,z:0};
+  private inLane=true;
   private last:Vec2|null=null;
   private ahead:Vec2|null=null;
   private eye:Vec2|null=null;
@@ -64,11 +65,11 @@ export class StreetMotion {
   constructor(space:StreetSpace,bodies:StreetNeighbours,people:Resident[],harbor:StreetPlan['harbor']){
     this.space=space;this.bodies=bodies;this.people=people;this.harbor=harbor;
   }
-  frame(p:Vec2,dt:number,others:readonly Other[],eye?:Vec2){
-    this.player=p;this.friends=others;
-    this.eye=eye&&squared(eye,p)<9**2&&squared(eye,p)>.65**2?eye:null;
+  frame(p:Vec2,dt:number,others:readonly Other[],eye?:Vec2,inLane=true){
+    this.inLane=inLane;this.player=p;this.friends=others;
+    this.eye=inLane&&eye&&squared(eye,p)<9**2&&squared(eye,p)>.65**2?eye:null;
     this.ahead=null;this.pace=0;
-    if(this.last&&dt>0){
+    if(inLane&&this.last&&dt>0){
       const d=range(this.last,p);
       if(d>.0005&&d<dt*12){
         this.pace=d/dt;
@@ -76,11 +77,11 @@ export class StreetMotion {
         this.ahead={x:p.x+(p.x-this.last.x)*k,z:p.z+(p.z-this.last.z)*k};
       }
     }
-    this.last=copy(p);
+    this.last=inLane?copy(p):null;
     // Optional actors can finish loading in either order. A restored
     // traveller or animal may already occupy an otherwise valid stop.
     if(dt>0){
-      this.separate(p,HERO_RADIUS);
+      if(inLane)this.separate(p,HERO_RADIUS);
       for(const other of others)if(other.kind!=='fish')this.separate(other,other.radius??.35);
     }
   }
@@ -114,7 +115,7 @@ export class StreetMotion {
   }
   private collision(r:Resident,q:Vec2,hero=this.player){
     // A reset/restore may start in contact. Always allow separating motion.
-    if(squared(q,hero)<HERO_GAP**2&&squared(q,hero)<squared(r,hero))return true;
+    if((this.inLane||hero!==this.player)&&squared(q,hero)<HERO_GAP**2&&squared(q,hero)<squared(r,hero))return true;
     for(const a of this.near)if(squared(q,a)<PERSON_GAP**2&&squared(q,a)<squared(r,a))return true;
     for(const a of this.others){
       const radius=otherGap(a);
@@ -136,7 +137,7 @@ export class StreetMotion {
     };
     // The inner lane lies 97 cm from the centreline. Keep a 7 cm
     // avoidance margin without steering away from every centreline crossing.
-    check(this.player,r.loop ? .86 : .98);
+    if(this.inLane)check(this.player,r.loop ? .86 : .98);
     for(const p of this.near)check(p,.85);
     for(const p of this.others)check(p,(p.radius??.35)+.48);
     return blocker?{at:blocker as Vec2,room}:null;
@@ -147,7 +148,7 @@ export class StreetMotion {
     if(r.loop){
       if(!this.space.roadClear(r,q)||!this.space.roadClear(q,r.route[r.next]))return false;
     }else if(!this.space.clear(r,q)||!this.space.clear(q,r.route[r.next]))return false;
-    if(segmentDistance2(hero,r,q)<Math.min(HERO_GAP**2,squared(hero,r)))return false;
+    if((this.inLane||hero!==this.player)&&segmentDistance2(hero,r,q)<Math.min(HERO_GAP**2,squared(hero,r)))return false;
     if(!narrow&&this.ahead&&segmentDistance2(q,this.player,this.ahead)<.91**2)return false;
     if(this.eye&&segmentDistance2(q,this.player,this.eye)<.59**2)return false;
     for(const p of this.near)if(segmentDistance2(p,r,q)<PERSON_GAP**2)return false;
@@ -181,7 +182,7 @@ export class StreetMotion {
     // An occupied destination needs a pause, not a passing manoeuvre.
     // This also lets someone who stepped out of a shot stay off to one
     // side until the camera actually moves away from their usual post.
-    if(squared(target,this.player)<.96**2)return true;
+    if(this.inLane&&squared(target,this.player)<.96**2)return true;
     if(this.eye&&segmentDistance2(target,this.player,this.eye)<VIEW_GAP**2)return true;
     for(const a of this.near)if(squared(target,a)<.8**2)return true;
     for(const a of this.others)if(squared(target,a)<(.44+(a.radius??.35))**2)return true;
@@ -327,6 +328,9 @@ export class StreetMotion {
     r.stuck=0;r.wait=.26+r.phase*.086;r.retry=.57;
   }
   update(r:Resident,dt:number,d2:number){
+    // Keep the same activation range and detail from above. Only the
+    // close interactions, line of sight and avoidance use body height.
+    if(!this.inLane&&d2<10**2)d2=10**2;
     r.time+=dt;r.wait=Math.max(0,r.wait-dt);
     r.attention=Math.max(0,r.attention-dt);r.retry=Math.max(0,r.retry-dt);
     const focused=r.attention>0&&d2<4.5**2;

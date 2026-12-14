@@ -4,6 +4,8 @@ import type {EpisodeData,Goal,State,Vec2} from './missions.ts';
 import type {Terrain} from './terrain.ts';
 import type {Obstacle,Segment} from './world-layout.ts';
 import type {Dwelling} from './dwelling-plan.ts';
+import type {RoofLadder} from './roof-access.ts';
+import {terraceStops} from './worldmap-terraces.ts';
 import type {Station} from './market-layout.ts';
 import {yards} from './districts.ts';
 import {FIXTURE_NAMES} from './household.ts';
@@ -99,6 +101,12 @@ export function pierView(view:MapView,stop:PierMapTask,port:Port,origin?:Vec2){
 }
 
 const words=(s:string)=>s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+export function matchesPlace(query:string,description:string){
+  // "Alto" e "salto" são buscas distintas, assim como as casas 8 e 338.
+  const tokens=words(description).split(' '),parts=words(query).split(' ');
+  const keys=parts.filter(p=>!/^d[aeo]s?$/.test(p));
+  return (keys.length?keys:parts).every(part=>/^\d+$/.test(part)?tokens.includes(part):tokens.some(t=>t.startsWith(part)));
+}
 export function matchesFleet(query:string,description:string){
   const source=words(description);
   return words(query).split(' ').every(part=>source.includes(part));
@@ -134,7 +142,7 @@ export type MapOptions={
   clearLine?:(a:Vec2,b:Vec2)=>boolean;
   heightAt?:(x:number,z:number)=>number;gateOpen?:(id:number)=>boolean;
   blocked?:(x:number,z:number)=>boolean;
-  homes?:readonly Dwelling[];stations?:readonly Station[];
+  homes?:readonly Dwelling[];stations?:readonly Station[];ladders?:readonly RoofLadder[];
   animals?:()=>readonly MapAnimal[];
   waypoint?:()=>MapPin|null;pin?:(target:MapPin|null)=>void;
   visiting?:()=>boolean;delivery?:()=>Station|null;
@@ -151,10 +159,11 @@ const glyph=(name:string)=>{
   const ns='http://www.w3.org/2000/svg';
   const svg=document.createElementNS(ns,'svg'),symbol=document.createElementNS(ns,'use');
   svg.setAttribute('aria-hidden','true');
-  if(name==='plan'||name==='vessel'||name==='basket'||name==='board'||name==='dock'||name==='search'||name==='fisher'){
+  if(name==='plan'||name==='vessel'||name==='basket'||name==='board'||name==='dock'||name==='search'||name==='fisher'||name==='ladder'){
     svg.setAttribute('viewBox',name==='plan'?'0 0 24 24':'-10 -10 20 20');
     const path=document.createElementNS(ns,'path');
-    path.setAttribute('d',name==='fisher'?fisherGlyph:name==='search'?'M4 -2A6 6 0 1 1 -8 -2A6 6 0 1 1 4 -2 M2.4 2.4L8 8':
+    path.setAttribute('d',name==='ladder'?'M-5 -8V8 M5 -8V8 M-5 -6H5 M-5 -2H5 M-5 2H5 M-5 6H5':
+      name==='fisher'?fisherGlyph:name==='search'?'M4 -2A6 6 0 1 1 -8 -2A6 6 0 1 1 4 -2 M2.4 2.4L8 8':
       name==='board'?boardGlyph:name==='dock'?dockGlyph:name==='basket'?basketGlyph:name==='vessel'?hullGlyph:'M10 21H3V3H21V21H16 M3 12H7 M12 12H21 M14 12V3 M10 21V15Q16 15 16 21');
     svg.append(path);
   }else{symbol.setAttribute('href','#i-'+name);svg.append(symbol);}
@@ -170,11 +179,12 @@ const button=(text:string,id:string,label?:string,icon?:string)=>{
 
 /** Filtering the paused list never commits a destination. Enter moves
  * focus to a result so a second, explicit action sets the compass. */
-function fleetSearch(parent:HTMLElement,scroll:HTMLElement){
+function mapSearch(parent:HTMLElement,scroll:HTMLElement,land=false){
   const top=element('div','map-fleet-top'),box=element('div','map-search');
-  const input=element('input'),reset=button('','search-clear','Limpar busca','x');
-  input.id='worldmap-boat-search';input.type='search';input.placeholder='Buscar';
-  input.setAttribute('aria-label','Buscar barco, pescador, porto, canal ou margem');input.setAttribute('aria-keyshortcuts','/');
+  const input=element('input'),reset=button('',land?'nearby-clear':'search-clear','Limpar busca','x');
+  input.id=land?'worldmap-nearby-search':'worldmap-boat-search';input.type='search';input.placeholder='Buscar';
+  input.setAttribute('aria-label',land?'Buscar lugar, serviço ou terraço':'Buscar barco, pescador, porto, canal ou margem');
+  input.setAttribute('aria-keyshortcuts','/');
   input.autocomplete='off';input.spellcheck=false;input.enterKeyHint='search';
   const status=element('p','map-search-status');status.setAttribute('role','status');
   box.append(glyph('search'),input,reset);top.append(box);parent.append(top,status);
@@ -184,20 +194,24 @@ function fleetSearch(parent:HTMLElement,scroll:HTMLElement){
   function add(row:HTMLButtonElement,group:string,terms:Terms,root:HTMLElement=row){
     items.push({row,root,terms,group});
   }
-  function group(name:string,...nodes:HTMLElement[]){headings.set(name,nodes);parent.append(...nodes);}
+  function track(name:string,...nodes:HTMLElement[]){headings.set(name,nodes);}
+  function group(name:string,...nodes:HTMLElement[]){track(name,...nodes);parent.append(...nodes);}
   function filter(){
     const q=input.value.trim(),groups=new Set<string>();
+    const matches=land?matchesPlace:matchesFleet;
     let count=0;
     for(const {root,group,terms} of items){
-      const n=typeof terms==='function'?terms(q):Number(q?matchesFleet(q,terms):group!=='ports'&&group!=='shore');
+      const n=typeof terms==='function'?terms(q):Number(q?matches(q,terms):group!=='ports'&&group!=='shore'&&group!=='terraces');
       root.hidden=!n;
       if(n){groups.add(group);count+=n;}
     }
     for(const [group,nodes] of headings)for(const node of nodes)node.hidden=!groups.has(group);
     parent.classList.toggle('map-episode-pair',count===2&&groups.has('shore')&&groups.has('swim'));
+    if(land)parent.classList.toggle('map-filtered',!!q);
     reset.hidden=!input.value;
     status.hidden=!q||groups.size===1&&groups.has('fishermen');
     status.textContent=!q?'':count?count+(count===1?' resultado':' resultados'):
+      land?'Nenhum resultado. Tente “terraço”, “padaria” ou “praia”.':
       'Nenhum resultado. Tente o nome do barco ou do porto. O canal de retorno aparece quando você pilota um barco do cais.';
     scroll.scrollTop=0;
   }
@@ -213,7 +227,7 @@ function fleetSearch(parent:HTMLElement,scroll:HTMLElement){
     const first=items.find(item=>!item.root.hidden);
     if(first){first.row.focus({preventScroll:true});first.row.scrollIntoView({block:'nearest'});}
   };
-  return {top,input,add,group,clear,query};
+  return {top,input,add,group,track,clear,query};
 }
 
 const tally=new Intl.NumberFormat('pt-BR',{maximumFractionDigits:0});
@@ -304,9 +318,10 @@ export function setupWorldMap(o:MapOptions){
   const sections=element('nav','map-sections');
   sections.setAttribute('aria-label','Explorar o mapa');
   const scroll=element('div','worldmap-scroll');
-  const journey=element('section','map-journey'),local=element('section','map-nearby');
+  const journey=element('section','map-journey'),nearby=element('section','map-nearby'),local=element('div');
   const fleet=element('section','map-fleet'),fleetRows=new Map<HTMLButtonElement,MapPin>();
-  let search:ReturnType<typeof fleetSearch>|undefined;
+  let search:ReturnType<typeof mapSearch>|undefined,nearbySearch:ReturnType<typeof mapSearch>|undefined;
+  let terraces:ReturnType<typeof terraceStops>=[];
   const pierRows=new Map<HTMLButtonElement,PierMapTask>();
   const landRows=new Map<HTMLButtonElement,MapPin>();
   const atLand=(place:MapPin)=>!!pin&&pin.label===place.label&&distance(pin,place)<.01;
@@ -320,8 +335,9 @@ export function setupWorldMap(o:MapOptions){
   let selectedHouse:Dwelling|undefined;
   const guide=instructions(meta,o.episode);
   const fleetHelp=element('p',undefined,'Em Barcos, busque o nome do casco ou do porto. A tecla / abre a busca. Toque no destino abaixo do mapa para ver o cais de perto. Ao pilotar, marque o canal de origem para voltar.');
+  const terraceHelp=element('p',undefined,'Em Arredores, escolha Terraços ou busque o número de uma casa com escada. A rota termina na rua. Você controla a subida e a descida.');
   const shoreHelp=element('p');
-  guide.querySelector('.worldmap-legend')!.after(fleetHelp,shoreHelp);
+  guide.querySelector('.worldmap-legend')!.after(terraceHelp,fleetHelp,shoreHelp);
   if(o.atlas)guide.append(element('p',undefined,'Na exploração livre, escolha uma praça, banca ou porto. Quando a rota estiver pronta, use Seguir ou R3 no controle. Em trajetos longos, toque em 4× para acelerar ou use T no teclado e L3 no controle. Para parar, assuma a direção ou remova a marca.'));
   const metrics=element('section','map-figures');
   if(o.atlas){
@@ -362,7 +378,7 @@ export function setupWorldMap(o:MapOptions){
     vessels:button('Barcos','vessels'),
     guide:button('Guia','guide'),
   };
-  const pages={journey,nearby:local,vessels:fleet,guide};
+  const pages={journey,nearby,vessels:fleet,guide};
   function show(key:Section){
     if(key==='guide')updateFigures();
     for(const k of Object.keys(pages) as Section[]){
@@ -566,11 +582,13 @@ export function setupWorldMap(o:MapOptions){
     status.hidden=!highlight.hidden;
     status.classList.toggle('map-warning',!!warning);
     const fishing=!!task&&water===task;
-    const icon=pier?.kind??(fishing?'basket':fisherFor(pin?.label)?'fisher':water?'vessel':'note');
+    const icon=pier?.kind??(fishing?'basket':fisherFor(pin?.label)?'fisher':water?'vessel':
+      terraces.some(t=>atLand(t.pin))?'ladder':'note');
     if(highlight.dataset.icon!==icon){
       highlight.dataset.icon=icon;
       highlight.classList.toggle('map-vessel',icon==='vessel');
       highlight.classList.toggle('map-pier',!!pier);
+      highlight.classList.toggle('map-terrace',icon==='ladder');
       highlight.classList.toggle('map-basket',fishing);
       highlight.classList.toggle('map-fisher',icon==='fisher');
       highlight.querySelector('svg')!.replaceWith(glyph(icon));
@@ -630,7 +648,7 @@ export function setupWorldMap(o:MapOptions){
       if(water||pier){search?.clear();show(hasBoats()?'vessels':'nearby');return;}
       const house=floorAt(chosen.pin,homes);
       if(house&&projection.pixelsPerMetre>=9){
-        focus(house.plan,view.zoom);show('nearby');
+        nearbySearch?.clear();focus(house.plan,view.zoom);show('nearby');
       }
       return;
     }
@@ -647,7 +665,7 @@ export function setupWorldMap(o:MapOptions){
     mark(item.pin);
     const home=floorAt(world,homes);
     if(home&&item.pin.label.startsWith('Casa ')){
-      focus(home.plan,Math.max(view.zoom,scaleFor(PLAN_SPAN)));show('nearby');
+      nearbySearch?.clear();focus(home.plan,Math.max(view.zoom,scaleFor(PLAN_SPAN)));show('nearby');
     }
   }
   clear.onclick=()=>mark(null);
@@ -670,12 +688,14 @@ export function setupWorldMap(o:MapOptions){
       building.append(b);
     };
     add(open===undefined?'Entrada':open?'Porta aberta':'Porta fechada','plan',entrance);
+    const terrace=terraces.find(t=>t.home===home.id);
+    if(terrace)add('Escada do terraço','ladder',terrace.pin);
     const symbols={grain:'grain',water:'jar',mill:'grain',lamp:'sun',mat:'steps',oven:'bread'};
     for(const f of home.fixtures)add(FIXTURE_NAMES[f.kind],symbols[f.kind],fixturePin(home,f));
   }
   // One chooser for all the moving crew. Cycling and searching only
   // preview a location. The middle button alone changes the compass.
-  function fisherPanel(lookup:ReturnType<typeof fleetSearch>,pos:Vec2,owner?:FisherMark){
+  function fisherPanel(lookup:ReturnType<typeof mapSearch>,pos:Vec2,owner?:FisherMark){
     const shortcut=button('Pescadores','fishers','Encontrar pescadores que emprestam o leme');
     const box=element('div','map-lenders'),controls=element('div','map-lender-controls');
     const before=button('‹','fisher-prev','Pescador anterior'),after=button('›','fisher-next','Próximo pescador');
@@ -792,46 +812,85 @@ export function setupWorldMap(o:MapOptions){
       };
       return {box,row};
     };
-    fishingRow(local,'fishing');
+    landRows.clear();
+    function landRow(place:MapPin,id:string,icon:string,parent:HTMLElement=fleet,note?:string){
+      const row=button('',id,undefined,icon),title=element('span',undefined,place.label);
+      if(note){
+        const detail=element('small',undefined,note);
+        detail.id=row.id+'-detail';title.append(detail);row.setAttribute('aria-describedby',detail.id);
+      }
+      row.append(title,element('b',undefined,toPlayer(place)));
+      row.onclick=e=>{
+        mark(atLand(place)?null:place,true);
+        if(!e.detail)row.focus({preventScroll:true});
+      };
+      landRows.set(row,place);parent.append(row);return row;
+    }
+    terraces=terraceStops(o.ladders,p,{inside:(x,z)=>o.terrain.inside(x,z,o.movementMargin),
+      blocked:o.blocked,heightAt:o.heightAt});
+    terraceHelp.hidden=!terraces.length;
+    nearby.replaceChildren();nearby.classList.remove('map-filtered');
+    nearbySearch=terraces.length?mapSearch(nearby,scroll,true):undefined;
+    if(nearbySearch){
+      const lookup=nearbySearch,shortcut=button('Terraços','terraces','Buscar terraços de Cafarnaum');
+      shortcut.onclick=()=>lookup.query('terraços');
+      lookup.top.append(shortcut);
+      const tip=terraces.some(t=>t.pair)?' Busque “salto” para ver as duplas.':'';
+      lookup.group('terraces',element('p','map-terrace-hint','A rota termina ao pé da escada.'+tip));
+      for(const stop of terraces){
+        const row=landRow(stop.pin,'terrace-'+(stop.home+1),'ladder',nearby,stop.note);
+        lookup.add(row,'terraces',stop.terms);
+      }
+    }
+    nearby.append(local);
+    let section='';
+    function heading(name:string){
+      section=name;
+      const title=element('h4',undefined,name);
+      local.append(title);nearbySearch?.track(name,title);
+    }
+    const here=fishingRow(local,'fishing');
+    if(here&&task)nearbySearch?.add(here.row,'fishing',task.objective+' '+task.label,here.box);
     const add=(anchor:MapPin,icon:string,note?:string)=>{
       const b=button('','poi-'+local.childElementCount,undefined,icon);
       const pair=element('span',undefined,anchor.label);if(note)pair.append(element('small',undefined,note));
       const direct=element('b',undefined,toPlayer(anchor));
       if(distance(p,anchor)>100||note)direct.append(' ',element('small',undefined,'em linha reta'));
       b.append(pair,direct);b.onclick=()=>mark(anchor,true);
+      nearbySearch?.add(b,section,[anchor.label,section,note,icon==='bread'?'padaria':''].join(' '));
       local.append(b);return b;
     };
     const trip=o.expedition?.();
     if(trip){
-      local.append(element('h4',undefined,trip.title));
+      heading(trip.title);
       add(trip.pin,'compass',trip.objective);
     }
     const delivery=o.delivery?.();
     if(delivery){
-      local.append(element('h4',undefined,'Jarro em trânsito'));add(stationPin(delivery,true),'jar',delivery.district);
+      heading('Jarro em trânsito');add(stationPin(delivery,true),'jar',delivery.district);
     }
     if(o.atlas){
-      local.append(element('h4',undefined,'Praças da Galileia'));
+      heading('Praças da Galileia');
       for(const square of o.atlas.squares)add(square,'map');
     }
     const ports=free?o.ports?.()??[]:[];
     let firstPort:HTMLButtonElement|undefined;
     if(ports.length){
-      local.append(element('h4',undefined,'Portos do lago'));
+      heading('Portos do lago');
       for(const port of ports){
         const row=add(port,'helm');
         firstPort??=row;
       }
     }
     const activityPins=o.activities?.()??[];
-    fleetRows.clear();landRows.clear();fleet.replaceChildren();search=undefined;
+    fleetRows.clear();fleet.replaceChildren();search=undefined;
     if(hasBoats()){
-      const lookup=fleetSearch(fleet,scroll);search=lookup;
+      const lookup=mapSearch(fleet,scroll);search=lookup;
       if(fishermen.length)syncFisher=fisherPanel(lookup,p,owner);
       if(firstPort){
         const list=button('Portos','ports','Ver portos do lago','helm');
         list.onclick=()=>{
-          show('nearby');firstPort!.focus({preventScroll:true});
+          nearbySearch?.clear();show('nearby');firstPort!.focus({preventScroll:true});
           firstPort!.scrollIntoView({block:'center'});
         };
         lookup.top.append(list);
@@ -880,15 +939,6 @@ export function setupWorldMap(o:MapOptions){
       const skiff=activityPins.find(a=>a.label==='Barco de pesca');
       const places=skiff?[skiff,...ports]:ports;
       if(places.length)lookup.group('ports',element('h4',undefined,'Portos e acessos'));
-      function landRow(place:MapPin,id:string,icon:string){
-        const row=button('',id,undefined,icon);
-        row.append(element('span',undefined,place.label),element('b',undefined,toPlayer(place)));
-        row.onclick=e=>{
-          mark(atLand(place)?null:place,true);
-          if(!e.detail)row.focus({preventScroll:true});
-        };
-        landRows.set(row,place);fleet.append(row);return row;
-      }
       places.forEach((place,i)=>lookup.add(landRow(place,'port-result-'+i,'helm'),'ports',place.label));
       if(shore){
         lookup.group('shore',element('h4',undefined,'Local do episódio'));
@@ -898,24 +948,25 @@ export function setupWorldMap(o:MapOptions){
     }
     const activities=nearestByKind(activityPins.map(a=>({...a,kind:a.label})),p);
     if(activities.length){
-      local.append(element('h4',undefined,'Atividades'));
+      heading('Atividades');
       for(const a of activities)add(a,'steps');
     }
     const animals=nearestByKind((o.animals?.()??[]).filter(a=>a.kind!=='fish'),p);
     if(animals.length){
-      local.append(element('h4',undefined,'Animais por perto'));
+      heading('Animais por perto');
       for(const a of animals)add(animalPin(a),'compass');
     }
     if(stations.length){
-      local.append(element('h4',undefined,'Serviços mais próximos'));
+      heading('Serviços mais próximos');
       const symbols={well:'water',seat:'sun',potter:'jar',fish:'helm',bakery:'bread',grains:'grain',fruit:'fruit'};
       for(const s of nearestByKind(stations,p))add(stationPin(s),symbols[s.kind],s.district);
-      local.append(element('h4',undefined,'Praças e feiras'));
+      heading('Praças e feiras');
       for(const yard of yards){
         const stall=stations.find(s=>s.district===yard.name&&s.kind==='well')??stations.find(s=>s.district===yard.name);
         if(stall)add({...stall.approach,label:yard.name},'map');
       }
     }
+    nearbySearch?.clear();
     local.append(element('p','map-hint','Toque em um lugar para marcar no mapa. As distâncias são em linha reta. Os animais podem se mover ao retomar a partida.'));
   }
 
@@ -968,6 +1019,7 @@ export function setupWorldMap(o:MapOptions){
   const onLake=()=>hasBoats()&&o.aboard?.();
   village.onclick=()=>{focus(o.player().pos,scaleFor(STREET_SPAN));show(onLake()?'vessels':'nearby');};
   plan.onclick=()=>{
+    nearbySearch?.clear();
     focus(pin??(view.zoom>MAX_ZOOM?view.center:o.player().pos),scaleFor(PLAN_SPAN));show('nearby');
   };
   locate.onclick=()=>focus(o.player().pos,Math.max(onLake()?scaleFor(155):o.atlas?view.size/640:4,view.zoom));
@@ -1032,8 +1084,10 @@ export function setupWorldMap(o:MapOptions){
   });
   addEventListener('keydown',e=>{
     if(e.repeat||e.ctrlKey||e.metaKey||e.altKey||e.target instanceof Element&&e.target.closest('input,textarea,select,[contenteditable]'))return;
-    if(dialog.open&&search&&e.key==='/'){
-      e.preventDefault();show('vessels');search.input.focus();search.input.select();return;
+    if(dialog.open&&e.key==='/'){
+      const lookup=(!nearby.hidden&&nearbySearch)||search||nearbySearch;
+      if(!lookup)return;
+      e.preventDefault();show(lookup===nearbySearch?'nearby':'vessels');lookup.input.focus();lookup.input.select();return;
     }
     if(dialog.open&&e.key==='Delete'){e.preventDefault();mark(null);}
     if(e.code!=='KeyM')return;

@@ -393,3 +393,17 @@ test('a greeting ends a passing reply, the shoulder relaxes and one explicit gif
   }
   assert.equal(crowd.contact.diagnostics().spoken,1);
 });
+
+test('a pedestrian beneath a high player stays visible without separating from the shadow above',()=>{
+  const c=cast();
+  const r=c.people.find(q=>!q.station&&!q.deck&&!q.loop&&!q.detour&&!q.retry&&!q.attention&&
+    q.route.length===1&&Math.hypot(q.x,q.z)<220)!;
+  assert.ok(r);
+  const p={x:r.x,z:r.z},eye={x:r.x,z:r.z+2.8};
+  c.update(p,.06,[],eye,false);
+  assert.ok(c.near.includes(r));assert.equal(r.lod,0);
+  assert.equal(r.detour,null);assert.equal(r.retry,0);
+  assert.equal(d(p,r),0);
+  c.update(p,.06,[],eye,true);
+  assert.ok(r.retry>0,'the same overlap on the street is resolved');
+});

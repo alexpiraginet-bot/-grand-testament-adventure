@@ -21,7 +21,8 @@ export function previewNextAction(button:HTMLButtonElement,next?:{id:string;labe
   const id=next?.id;
   const hint=id==='basket:help'?'Ajudar':id?.startsWith('loan:ask-')?'Pedir o leme':
     id?.startsWith('loan:return-')?'Devolver':id?.startsWith('passage:')?'Passagem':
-    id?.startsWith('gift:')?'Dar figos':undefined;
+    id?.startsWith('gift:')?'Dar figos':id?.startsWith('roof:run:')?'Cruzar o vão':
+    id?.startsWith('roof:up:')?'Subir':undefined;
   if(hint&&next){
     // Two neighbours can offer the same short action. Update the spoken
     // name even when the compact hint stays the same.

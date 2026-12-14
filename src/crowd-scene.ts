@@ -56,7 +56,7 @@ export class CrowdScene {
       }
     }
   }
-  update(p:Vec2,eye:THREE.Vector3,world:VillagePhysics,dt:number,companions:readonly (Vec2&{radius?:number})[]){
+  update(p:Vec2,eye:THREE.Vector3,world:VillagePhysics,dt:number,companions:readonly (Vec2&{radius?:number})[],inLane=true){
     const crowd=this.crowd;
     if(!crowd)return;
     this.time+=dt;
@@ -65,7 +65,7 @@ export class CrowdScene {
     // actors hidden until simulation time advanced again.
     const cut=this.lastEye.distanceToSquared(eye)>(dt===0?.03**2:1);
     this.lastEye.copy(eye);
-    crowd.update(p,dt,companions,eye);
+    crowd.update(p,dt,companions,eye,inLane);
     const wanted=new Set(crowd.near.map(r=>r.id));
     for(const [id,e] of this.active){
       if(wanted.has(id))continue;

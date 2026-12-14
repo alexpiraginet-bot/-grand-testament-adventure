@@ -5,6 +5,7 @@ import {stoneAccess} from './traversal-stone.ts';
 import {boatName} from './free-boat-play.ts';
 import {SKIFF} from './harbor-fleet.ts';
 import {WaterPath} from './water-path.ts';
+import {aboveStreet} from './roof-visit.ts';
 import {BODY_STEP,type VillagePhysics} from './village-physics.ts';
 import type {Obstacle} from './world-layout.ts';
 import type {StreetCrowd} from './residents.ts';
@@ -19,7 +20,7 @@ type ExploreOptions={
   deck:(x:number,z:number)=>number|null;
   wave:(x:number,z:number,time:number)=>number;
   crowd:()=>StreetCrowd|null;
-  other:(x:number,z:number)=>boolean;
+  other:(x:number,z:number,withNpc?:boolean)=>boolean;
   boat:()=>{x:number;z:number;yaw:number;scale:number}|undefined;
   mayBoard?:()=>boolean;
   say:(text:string,seconds?:number)=>void;
@@ -71,10 +72,13 @@ export function exploration(o:ExploreOptions){
       }
     },
     move(p,dx,dz,y,standing){
-      const crowd=o.crowd();
+      // Do not steer around, collide with or greet someone walking under
+      // the terrace. Re-enable their footprint on the way back to street level.
+      const high=y>1.5&&aboveStreet(physics,p,y);
+      const crowd=high?null:o.crowd();
       const pass=crowd?.pass(p,dx,dz);
       const point=physics.moveBody(p,pass?.x??dx,pass?.z??dz,y,standing,(x,z)=>{
-        if(o.other(x,z)||crowd?.blocks(x,z,p))return true;
+        if(o.other(x,z,!high)||crowd?.blocks(x,z,p))return true;
         if(shore.blocked(x,z,p,motion.clearingBoat))return true;
         // The outlying yards keep their own loading and collision index.
         // Their side ropes are already registered as finite volumes above.

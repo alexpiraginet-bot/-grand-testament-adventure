@@ -114,7 +114,7 @@ export class StreetCrowd {
     for(const r of this.near)if(r.speed>.03)count++;
     return count;
   }
-  update(player:Vec2,dt:number,companions:readonly Other[]=[],eye?:Vec2){
+  update(player:Vec2,dt:number,companions:readonly Other[]=[],eye?:Vec2,inLane=true){
     if(dist2(this.last,player)>2.8**2){
       this.last={x:player.x,z:player.z};
       this.neighbours.length=0;
@@ -140,7 +140,7 @@ export class StreetCrowd {
     ranked.sort((a,b)=>distance[a.id]*(selected[a.id]?.95:1)-distance[b.id]*(selected[b.id]?.95:1)||a.id-b.id);
     for(const r of this.near)selected[r.id]=0;
     this.near.length=0;
-    this.motion.frame(player,step,companions,eye);
+    this.motion.frame(player,step,companions,eye,inLane);
     for(let i=0;i<Math.min(this.limit,ranked.length);i++){
       const r=ranked[i],d2=distance[r.id];
       this.near.push(r);selected[r.id]=1;

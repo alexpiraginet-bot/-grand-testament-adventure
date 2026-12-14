@@ -128,6 +128,14 @@ export class VillagePhysics {
     }
   }
 
+  /** Reserve a new static obstacle for walkers, the player and the camera.
+   * Use addBody instead when only the 3D player capsule can reach the object. */
+  addStationary(box:Obstacle){
+    const reach=Math.hypot(box.hx,box.hz);
+    this.bodies.put(box,box,reach+1);this.obstacles++;
+    this.addBody(box);
+    this.sight.put(box,box,reach+2.5);
+  }
   /** Register a stationary collider for manual movement only. The caller
    * retains its ordinary camera and pathfinding tests. */
   addBody(box:Obstacle){

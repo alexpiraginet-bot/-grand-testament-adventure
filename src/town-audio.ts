@@ -25,7 +25,7 @@ type Animal=Pick<FaunaAgent,'id'|'kind'|'x'|'z'|'speed'>&{
 export type TraversalMix={
   wet:boolean;airborne:boolean;swim:number;stroke:number;depth:number;
   land:number;splash:number;leap:boolean;bump:number;
-  grabbed?:boolean;climbing?:boolean;stone?:boolean;
+  grabbed?:boolean;climbing?:boolean;stone?:boolean;rung?:number;terrace?:boolean;
 };
 export type TownMix=Vec2&{
   yaw:number;heading?:number;speed:number;height:number;walkTime?:number;
@@ -57,6 +57,7 @@ function pulling(angle:number){
 }
 export function footing(s:Pick<TownMix,'x'|'z'|'deck'|'inside'|'height'|'traversal'>):Footing{
   if(s.deck)return 'deck';
+  if(s.traversal?.terrace)return 'stone';
   if(s.inside){
     if(typeof s.inside==='object'){
       const mat=s.inside.fixtures.find(f=>f.kind==='mat');
@@ -487,6 +488,10 @@ export class TownAudio {
     if(!m.wet||m.climbing||m.grabbed||this.time>this.riseAt+.55)this.riseAt=0;
     if(m.climbing||m.grabbed){
       this.stroke=null;this.standingOn=null;
+      if(m.rung&&this.time>=this.contactAt&&this.play('wood',.081*level,
+        {rate:m.rung<0?.90:1.02,pan:bodyPan(s,.13*m.rung,.044)})){
+        this.counters.steps++;this.contactAt=this.time+.105;
+      }
       // At 13% of the haul the palms bear weight. The water on the
       // sleeves comes off slightly later as the shoulders rise.
       if(m.grabbed&&this.play(m.stone?'stone':'wood',.066*level,{rate:.91,after:.125-dt})){
