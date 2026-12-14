@@ -33,6 +33,23 @@ test('the offline bridge requires the Windows origin, the correct document and a
   assert.equal(read(),null);
 });
 
+test('the Temple keeps the chosen desktop resolution after local travel, exclusively in the installed window',()=>{
+  const bridge={},win={chrome:{webview:bridge},location:{origin:'https://cafarnaum.example',pathname:'/templo.html'},top:null as object|null};
+  const frame=()=>parseDesktopFrame('cafarnaum.example','#nr=auto.shared',!!installedHost(win as unknown as Window),'1440');
+  assert.equal(frame(),null);
+  win.top=win;
+  assert.deepEqual(frame(),{width:2560,height:1440,endpoint:'shared'});
+  for (const path of ['/painel.html','/templo.html/','/bairro/templo.html','/temploold.html','/']){
+    win.location.pathname=path;
+    assert.equal(frame(),null);
+  }
+  win.location.pathname='/templo.html';
+  for (const origin of ['https://example.org','http://cafarnaum.example','https://cafarnaum.example:444']){
+    win.location.origin=origin;
+    assert.equal(frame(),null);
+  }
+});
+
 test('motion uses previous minus current, positive Y down, with no NaNs or horizon streaks',()=>{
   const half=DataUtils.toHalfFloat;
   const encode=velocityEncoder(4,1,DataUtils);

@@ -1215,3 +1215,10 @@ WebKit ou Chromium. `tools/check_temple_walk.mjs` usa eventos de teclado e mouse
 até a conclusão e o regresso à lista. Os testes de dimensão ou de toque simulados não comprovam desempenho
 em celular físico. Em teste separado, a travessia de barco na Galileia preserva a ação de retorno em água
 profunda quando ela está ativa. Mergulhar continua disponível pela troca de ação.
+
+### 14/12/2026 · Perfil da imagem ao trocar de região
+
+A primeira execução da R35T no PC revelou uma diferença entre o executável e a página. O WebView2 abria o
+Templo em WebGPU com a proporção correta, mas a página não reconhecia a janela instalada e perdia o perfil
+de imagem e a resolução selecionada. A lista das duas páginas locais agora coincide nos dois lados. O teste
+cobre a ida ao Templo, páginas desconhecidas, janela incorporada, protocolos e origens diferentes.
