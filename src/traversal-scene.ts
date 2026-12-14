@@ -58,6 +58,7 @@ export function exploration(o:ExploreOptions){
       const floor=physics.supportAt(x,z,y,standing);
       return Math.max(floor,shoreHeight(x,z));
     },
+    riser:(x,z,y)=>physics.riserAt(x,z,y),
     ceiling:(x,z,y)=>physics.ceilingAt(x,z,y),
     wave:(x,z)=>o.wave(x,z,time),
     ledge(p,y,angle,drive,speed){

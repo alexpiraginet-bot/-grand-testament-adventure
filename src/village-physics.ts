@@ -232,6 +232,19 @@ export class VillagePhysics {
     }
     return y;
   }
+  /** The character follows a smooth tread for camera stability, but
+   * the leading foot can still catch the physical edge during a sprint. */
+  riserAt(x:number,z:number,feetY:number){
+    for(const h of this.nearby.at(x,z)){
+      const b=h.plan,p=localPoint(b,x,z),u=(p.z-b.d/2)/STEP_RUN;
+      if(u<0||u>=h.steps.length||Math.abs(p.x-h.gate.x)>STEP_WIDTH/2)continue;
+      const i=Math.floor(u);
+      if(u-i<.33)continue;
+      const top=b.y+h.steps[i].top,bottom=i+1<h.steps.length?b.y+h.steps[i+1].top:this.ground(x,z);
+      if(feetY<=top+.002&&feetY>=bottom-.002)return top-bottom;
+    }
+    return 0;
+  }
   blocked(x:number,z:number,r=BODY_RADIUS){
     return this.bodies.at(x,z).some(o=>contact(x,z,o,r));
   }

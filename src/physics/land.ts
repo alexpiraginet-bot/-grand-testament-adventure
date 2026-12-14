@@ -8,7 +8,7 @@ import type {Point} from './props.ts';
 import {wallMask} from './materials.ts';
 
 type Wall={shape:RAPIER.Collider;x:number;z:number;rot:number};
-type Land=Pick<VillagePhysics,'ground'|'surfaces'|'replaceObstacle'>;
+type Land=Pick<VillagePhysics,'ground'|'surfaces'|'replaceObstacle'>&Partial<Pick<VillagePhysics,'terrain'|'segments'>>;
 
 /** Bounding prism in the direction of the longest local board, projected
  * onto the street. This also works for an upside-down, tipped basket. */
@@ -46,11 +46,10 @@ export class GroundField {
     }
   }
 
-  private tile(i:number,j:number){
-    // The terrain uses a 12 m lattice. Put vertices in the same order and
-    // on the same diagonal as the visible ground, including below water.
-    const x=i*12,z=j*12,y=(dx:number,dz:number)=>this.land.ground(x+dx,z+dz);
-    const v=new Float32Array([0,y(0,0),0,12,y(12,0),0,0,y(0,12),12,12,y(12,12),12]);
+  private tile(i:number,j:number,d:number){
+    // Use the exact rendered lattice, including its diagonal below water.
+    const x=i*d,z=j*d,y=(dx:number,dz:number)=>this.land.ground(x+dx,z+dz);
+    const v=new Float32Array([0,y(0,0),0,d,y(d,0),0,0,y(0,d),d,d,y(d,d),d]);
     const r=this.kit.engine.ColliderDesc.trimesh(v,new Uint32Array([0,2,1,2,3,1]));
     return this.kit.world.createCollider(r.setTranslation(x,0,z).setFriction(.72)
       .setRestitution(.09).setCollisionGroups(wallMask));
@@ -82,12 +81,21 @@ export class GroundField {
         this.last.push({x:at.x,z:at.z});
         this.land.surfaces(at,5,this.needed);
         for(const o of this.deck)if(Math.abs(o.x-at.x)<o.hx+5&&Math.abs(o.z-at.z)<o.hz+5)this.needed.add(o);
-        for(let j=Math.floor((at.z-5)/12);j<=Math.floor((at.z+5)/12);j++)
-          for(let i=Math.floor((at.x-5)/12);i<=Math.floor((at.x+5)/12);i++){
-            const k=i+j*65536;
-            this.wanted.add(k);
-            if(!this.tiles.has(k))this.tiles.set(k,this.tile(i,j));
-          }
+        // In the village 192 segments means 16 m on mobile, 256 means
+        // 12 m on desktop. Across the border the regional mesh uses 12 m
+        // on both. Cell boundaries on both sides line up at the seam.
+        const {terrain:t,segments}=this.land,local=t&&segments?t.size/segments:12;
+        const regional=t?.step??12;
+        for(const d of local===regional?[local]:[local,regional]){
+          for(let j=Math.floor((at.z-5)/d);j<=Math.floor((at.z+5)/d);j++)
+            for(let i=Math.floor((at.x-5)/d);i<=Math.floor((at.x+5)/d);i++){
+              const outside=t?.region&&Math.max(Math.abs((i+.5)*d),Math.abs((j+.5)*d))>t.size/2;
+              if(d!==(outside?regional:local))continue;
+              const k=i+j*65536+d*4294967296;
+              this.wanted.add(k);
+              if(!this.tiles.has(k))this.tiles.set(k,this.tile(i,j,d));
+            }
+        }
       }
       for(const [k,c] of this.tiles)if(!this.wanted.has(k)){
         this.kit.world.removeCollider(c,false);this.tiles.delete(k);

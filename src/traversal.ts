@@ -17,6 +17,7 @@ export type Drive=Vec2&{run:boolean;jump:boolean;walkSpeed?:number|null;loaded?:
 export type Grip={point:Vec2;edge:Vec2;top:number;floor:number;heading:number;alignment?:number;boat?:boolean;helm?:number;vessel?:number;stone?:number};
 export type TravelSpace={
   support(x:number,z:number,y:number,standing:boolean):number;
+  riser?(x:number,z:number,y:number):number;
   ceiling(x:number,z:number,y:number):number;
   move(p:Vec2,dx:number,dz:number,y:number,standing:boolean):Vec2;
   ledge?(p:Vec2,y:number,heading:number,drive:Drive,speed:number):Grip|null;
@@ -318,7 +319,9 @@ export class Traversal {
       const beforeY=this.y,onFoot=this.running&&this.standing;
       this.vertical(world,p,h);
       const stepUp=this.y-beforeY;
-      if(onFoot&&stepUp>=.067&&stepUp<=BODY_STEP+.001){
+      const edge=onFoot&&stepUp>.001&&stepUp<.067&&this.clock-this.catchAt>=.74
+        ?world.riser?.(p.x,p.z,this.y)??stepUp:stepUp;
+      if(onFoot&&edge>=.067&&edge<=BODY_STEP+.001){
         // A narrow lip before a drop is also a running takeoff (e.g. the
         // terrace parapet). Keep launch speed if the next stride has no floor.
         const speed=Math.hypot(this.vx,this.vz);

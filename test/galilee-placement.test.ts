@@ -54,3 +54,49 @@ test('3 · moving a yard prop updates support, sight and both walking grids acro
   physics.replaceObstacle(o,before);
   assert.ok(physics.blocked(from.x,from.z)&&!physics.blocked(to.x,to.z));
 });
+
+import {Traversal} from '../src/traversal.ts';
+import {buildingPoint} from '../src/world-layout.ts';
+import {STEP_RUN} from '../src/dwelling-plan.ts';
+
+test('8 · Cafarnaum doorsteps catch one stride even though the camera follows a smooth rise',()=>{
+  const land=new VillagePhysics(terrain,homes,[...details.boxes,...stations.flatMap(s=>s.colliders)]);
+  const world={support:land.supportAt.bind(land),ceiling:land.ceilingAt.bind(land),
+    move:land.moveBody.bind(land),riser:land.riserAt.bind(land)};
+  for(const id of [0,2,3,5,7])for(const run of [false,true])for(const hz of [15,60,144]){
+    const h=homes[id],b=h.plan,a=-b.rot;
+    const pos=buildingPoint(b,h.gate.x,b.d*.5+STEP_RUN*h.steps.length+2.81);
+    const player={pos,heading:a},m=new Traversal();
+    m.reset(pos,land.heightAt(pos.x,pos.z),false);
+    for(let i=0;i<2*hz;i++)m.update(1/hz,player,{x:Math.sin(a),z:-Math.cos(a),jump:false,run},world);
+    const d=m.diagnostics();
+    assert.equal(d.stumbles,run?1:0,JSON.stringify({id,run,hz,d}));
+    assert.equal(m.stumble,0);
+    assert.equal(d.falls,0);
+  }
+});
+
+test('3 · every streamed floor triangle coincides with the chosen mobile or desktop mesh',async()=>{
+  for(const segments of [192,256]){
+    const sim=await GalileePhysics.create(segments===192);
+    try{
+      const land=new VillagePhysics(terrain,[],[],segments),s=terrain.size/segments;
+      sim.terrain(land);
+      const center={x:-7,z:41,y:land.ground(-7,41)+1};
+      const jar=sim.props.add({kind:'jar',id:'ground',center,half:{x:.4,y:.41,z:.4}});
+      sim.advance(1/60,center);sim.props.activate(jar);sim.advance(1/60,center);
+      let n=0;
+      sim.world.forEachCollider(c=>{
+        if(c.shapeType()!==sim.engine.ShapeType.TriMesh)return;
+        const pos=c.translation(),v=c.vertices();
+        assert.equal(pos.x%s,0*Math.sign(pos.x));
+        assert.equal(pos.z%s,0*Math.sign(pos.z));
+        assert.equal(v[3],s);assert.equal(v[8],s);
+        for(let i=0;i<12;i+=3)
+          assert.ok(Math.abs(v[i+1]-land.ground(pos.x+v[i],pos.z+v[i+2]))<1e-5);
+        n++;
+      });
+      assert.ok(n>0);
+    }finally{sim.dispose();}
+  }
+});
