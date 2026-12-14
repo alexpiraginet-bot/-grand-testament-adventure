@@ -1427,7 +1427,8 @@ async function main() {
           if(toss)sfx.action('work:toss');
           gamepad.feedback();
         };
-        world.foot.onContact=({prop,speed})=>{
+        world.foot.onContact=({prop,speed,mass})=>{
+          if(mass>=10)motion.catchStep('load',speed);
           if(speed>1.2){
             sfx.action('work:land',prop.kind==='jar'||prop.kind==='amphora'?'jar':prop.kind==='basket'?'basket':'yarn');
             if(speed>3.6)gamepad.feedback();
@@ -1688,6 +1689,10 @@ async function main() {
       mountTrip.active?mountTrip.seated?'brake':'hidden':ride.active?
       !ride.canHop?'hidden':overSide&&ride.clearSide(overSide)&&!motion.airborne?'dive':'jump':motion.edgeStone!==null?'vault':motion.button);
     if(live&&(motion.leap||motion.kick||motion.grabbed))gamepad.feedback();
+    if(live&&motion.tripped){
+      sfx.action('stride:catch');
+      gamepad.feedback();
+    }
     if(((motion.inMotion||ride.active)&&household.notice.startsWith('Corra até a ponta'))||
       (motion.climbing&&/pela beirada|pela lateral/.test(household.notice)))household.say('',0);
     if(live&&motion.swimming&&swimPath.active&&prefs.autoCamera&&!REDUCED_MOTION&&cam.idle>.65){
@@ -2365,7 +2370,7 @@ async function main() {
     domesticPose.update(paused||frozen?0:dt,mv,mountTrip.active||!!shot||overhead||!!activeTalk||lineOn||ride.active||motion.inMotion||loadedHands()||!!handGesture||animals.gesture);
     if(ride.active&&!ride.access?.active&&!motion.inMotion&&motion.air===0)ride.hands(hero.root);
     traversalPose.apply(activeDt,{speed:mv,loaded:loadedHands(),oars:handGesture?.oars,swim:motion.swim,air:motion.air,vy:motion.vy,stroke:motion.stroke,
-      land:motion.land,bump:explorer.bump,depth:motion.depth,seat:resting.pose,roof:ascent.pose??undefined,...motion.pose,...(anil.visit.pose?{anchor:anil.visit.pose}:{})});
+      land:motion.land,stumble:motion.stumble,bump:explorer.bump,depth:motion.depth,seat:resting.pose,roof:ascent.pose??undefined,...motion.pose,...(anil.visit.pose?{anchor:anil.visit.pose}:{})});
     if(visiting&&freeHands&&!ride.active&&!mountTrip.active&&!motion.wet)
       streetTalk.aside(explorer.aside,explorer.replying);
     if(!photo.active&&!overhead&&!shot&&!mountTrip.active&&!resting.active&&!motion.inMotion&&!motion.wet&&!ride.active)

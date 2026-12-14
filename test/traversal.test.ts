@@ -177,3 +177,49 @@ test('boarding ends the shore update on the seat, with no spurious fall for the 
     }
   }
 });
+
+test('8 · one shortened stride at a low riser while running; no input lock, false fall or extra jump',()=>{
+  for(const hz of [15,30,60,120,144]){
+    const stairs={...free,support:(x:number)=>2+(x>1.75?.16:0)+(x>2.04?.16:0)};
+    const {step,m}=pilot(stairs);
+    let lowest=MOTION.runSpeed as number,peak=0,start=-1;
+    for(let i=0;i<hz*2;i++){
+      step(1/hz,run);
+      if(m.tripped)start=i;
+      if(m.stumble){peak=Math.max(peak,m.stumble);lowest=Math.min(lowest,m.vx);}
+      if(start>=0&&i-start>.31*hz)assert.equal(m.stumble,0);
+      assert.equal(m.airborne,false);
+    }
+    const d=m.diagnostics();
+    assert.equal(d.stumbles,1);assert.equal(d.caughtOn,'step');
+    assert.equal(d.falls+d.jumps+d.landings,0);
+    assert.ok(peak>.65&&lowest>1.7&&lowest<4.3);
+    close(m.vx,MOTION.runSpeed,1e-10);
+    const walk=pilot(stairs);
+    for(let i=0;i<hz;i++)walk.step(1/hz,{...run,run:false});
+    assert.equal(walk.m.diagnostics().stumbles,0);
+    const turning=pilot(stairs);
+    for(let i=0;i<hz&&!turning.m.tripped;i++)turning.step(1/hz,run);
+    assert.equal(turning.m.tripped,true);
+    turning.step(1/hz,{...run,x:0,z:1,jump:true});
+    assert.ok(turning.m.leap&&turning.m.vy>0&&turning.m.vz>0);
+    assert.equal(turning.m.stumble,0);
+  }
+});
+
+test('8 · a heavy contact costs less than a third of a second and allows reversing immediately',()=>{
+  const {step,m}=pilot();
+  step(.23,run);
+  assert.ok(m.catchStep('load',m.vx));
+  assert.equal(m.catchStep('load',m.vx),false);
+  const before=m.vx;
+  step(.075,{...run,x:-1});
+  assert.ok(m.vx<before-1&&m.stumble>.8);
+  step(.23,{...run,x:-1});
+  assert.ok(m.vx<0);assert.equal(m.stumble,0);
+  assert.equal(m.diagnostics().stumbles,1);
+  const swimming=pilot({...free,support:()=>-3});
+  swimming.step(.2,run);
+  assert.equal(swimming.m.catchStep('load',5),false);
+  assert.equal(swimming.m.diagnostics().stumbles,0);
+});

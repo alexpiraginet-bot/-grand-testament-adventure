@@ -1,7 +1,7 @@
 import {OVERBOARD_SPEED} from './boat-contact.ts';
 import type {Vec2} from './missions.ts';
 import type {FreeDive} from './free-dive.ts';
-import {BODY_HEIGHT} from './village-physics.ts';
+import {BODY_HEIGHT,BODY_STEP} from './village-physics.ts';
 import {vaultPose,vaultStep,type RunningVault,type Vault} from './traversal-vault.ts';
 
 // All positions are in metres. The lake datum is 0. A character stands on
@@ -69,6 +69,29 @@ export class Traversal {
   /** Brief compression on a long drop. Running jumps on level ground
    * and boarding a moving deck retain their full range. */
   private compression=0;
+  private running=false;
+  private catchAt=-Infinity;
+  private catchPower=0;
+  private stumbleCount=0;
+  private caughtOn:'step'|'load'|null=null;
+  tripped=false;
+  /** Losing one stride never takes control of the feet or consumes a jump.
+   * A flight of stairs gives just one response, not one per tread. */
+  catchStep(reason:'step'|'load',speed:number){
+    if(!this.running||!this.standing||this.aboard||this.wet||this.compression||
+      !(speed>3.04)||this.clock-this.catchAt<.74)return false;
+    this.catchAt=this.clock;this.caughtOn=reason;this.tripped=true;
+    this.catchPower=(.56+.44*clamp((speed-3.04)/2.16))*(reason==='step'?.88:1);
+    this.stumbleCount++;
+    const brake=1-.265*this.catchPower;
+    this.vx*=brake;this.vz*=brake;
+    return true;
+  }
+  get stumble(){
+    if(!this.standing||this.wet||this.aboard)return 0;
+    const elapsed=this.clock-this.catchAt;
+    return elapsed>=.29?0:this.catchPower*ease(elapsed/.064)*(1-ease((elapsed-.064)/.226));
+  }
   get standing(){return !this.airborne&&!this.swimming&&!this.climb;}
   get vaulting(){return this.vault!==null;}
   /** The eye follows the small rise of the torso, not the much faster
@@ -105,6 +128,7 @@ export class Traversal {
     return {mode:this.mode,y:this.y,ground:this.ground,vy:this.vy,vx:this.vx,vz:this.vz,depth:this.depth,
       vaulting:this.vaulting,followY:this.followY,grounded:this.standing,wet:this.wet,airborne:this.airborne,swimming:this.swimming,climbing:this.climbing,
       button:this.button,edgeBoat:this.edgeBoat,edgeStone:this.edgeStone,air:this.air,swim:this.swim,land:this.land,stroke:this.stroke,boost:this.kickLeft,
+      stumble:this.stumble,stumbles:this.stumbleCount,caughtOn:this.caughtOn,
       splash:this.splash,leap:this.leap,landed:this.landed,impact:this.lastFall,recovery:this.compression,...this.pose,...this.total};
   }
   private lastFall=0;
@@ -113,14 +137,14 @@ export class Traversal {
   private impactAt=-Infinity;
   private impactPower=0;
   private events(){
-    this.leap=this.kick=this.grabbed=false;
+    this.tripped=this.leap=this.kick=this.grabbed=false;
     this.landed=this.splash=0;
   }
   /** For an explicit cut, restore or a separately driven pose (boat / guide).
    * The controller must never try to simulate a fall from the previous town. */
   reset(p:Vec2,floor:number,free=true){
     this.dive?.reset();
-    this.impactAt=-Infinity;
+    this.impactAt=this.catchAt=-Infinity;this.caughtOn=null;this.running=false;
     this.events();this.initialized=true;this.aboard=false;this.platformSpeed=0;
     this.buffer=this.grace=this.kickLeft=this.cooldown=this.sinceWet=this.dismount=0;
     this.vx=this.vz=this.vy=this.air=this.land=this.compression=0;
@@ -194,6 +218,7 @@ export class Traversal {
     const mag=Math.hypot(drive.x,drive.z),moving=mag>.08;
     const ux=moving?drive.x/mag:0,uz=moving?drive.z/mag:0;
     const intent=moving?Math.min(1,mag):0;
+    this.running=drive.run&&moving;
     if(drive.jump&&!this.climb){
       // Test again on the activation frame. A boat or pedestrian may
       // have moved since the icon was painted.
@@ -262,7 +287,8 @@ export class Traversal {
       const boost=this.swimming?Math.sin(Math.PI*this.kickLeft/L.boostTime):0;
       this.kickLeft=Math.max(0,this.kickLeft-h);
       const slow=drive.walkSpeed??2.5;
-      const walking=(drive.run?L.runSpeed:slow)*(1-.69*ease(this.compression));
+      const recovery=this.running&&this.vx*ux+this.vz*uz>0?this.stumble:0;
+      const walking=(drive.run?L.runSpeed:slow)*(1-.69*ease(this.compression))*(1-.46*recovery);
       const rate=drive.run?L.swimFast:L.swimSpeed;
       const drag=1-.49*ease(clamp(-this.y,0,1));
       const stride=this.swimming?rate*(1+.095*Math.cos(this.stroke)):walking*drag;
@@ -289,7 +315,11 @@ export class Traversal {
       // Test depth at the new horizontal position on every physics step.
       // The rise clock must also advance when floating in place.
       if(this.dive?.active)this.dive.update(p,h);
+      const beforeY=this.y,onFoot=this.running&&this.standing;
       this.vertical(world,p,h);
+      const stepUp=this.y-beforeY;
+      if(onFoot&&stepUp>=.067&&stepUp<=BODY_STEP+.001)
+        this.catchStep('step',Math.hypot(this.vx,this.vz));
       this.dismount=Math.max(0,this.dismount-h);
       const d=Math.hypot(p.x-x,p.z-z);
       if(this.swimming)this.total.swum+=d;

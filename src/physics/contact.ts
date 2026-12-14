@@ -4,7 +4,7 @@ import {anchored,yaw,type Point,type Prop,type PropPool} from './props.ts';
 import {GOODS} from './materials.ts';
 
 type Sway={x:number;z:number;vx:number;vz:number};
-type Nudge={prop:Prop;speed:number;direction:Vec2};
+type Nudge={prop:Prop;speed:number;direction:Vec2;mass:number};
 const clamp=(v:number,r:number)=>Math.max(-r,Math.min(r,v));
 
 /** Resolve only compressing contact. Travelling parallel to a stall or
@@ -38,7 +38,7 @@ export class FootContact {
       const approach=nx*vx+nz*vz;
       if(approach<.18||approach/speed<.2)continue;
       const amount=Math.min(5.6,approach),u=nx*.72+.28*vx/speed,v=nz*.72+.28*vz/speed;
-      const hit={prop:p,speed:amount,direction:{x:u,z:v}};
+      const hit={prop:p,speed:amount,mass:GOODS[p.kind].mass,direction:{x:u,z:v}};
       this.last=hit;this.hits++;
       this.cooldown.set(p,anchored(p)?.44:.18);
       if(anchored(p)){

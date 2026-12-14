@@ -126,6 +126,9 @@ export function actionCues(id:string,service?:string,coins=0):Cue[]{
       if(code==='0grain'||code==='0water')add('basket',.059);
       else add('linen',.065,0,code==='3release'?.91:1.08);
       break;
+    case 'stride':
+      if(code==='catch'){add('dirt',.121,0,1.14);add('settle',.102,.072,.94);}
+      break;
     case 'ride':
       if(code==='knock'){
         const pier=service==='pier';

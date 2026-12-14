@@ -9,7 +9,7 @@ import type {VaultPose} from './traversal-vault.ts';
  * doesn't desynchronise the hands, splashes and return to the floor. */
 export type TraversalPoseState={
   swim:number; speed:number; stroke:number;
-  air:number; vy:number; land:number; bump:number; depth?:number; loaded?:boolean;
+  air:number; vy:number; land:number; bump:number; stumble?:number; depth?:number; loaded?:boolean;
   // Lean relative to the water plane in radians, positive on descent.
   dive?:{blend:number;pitch:number};
   // World position of the knot and reversible reach from free swimming.
@@ -143,7 +143,7 @@ export function createTraversalPose(root:THREE.Group){
   let spreading=false;
   let roof=0,approaching=0,bracing=0;
   let active=false,swim=0,air=0,land=0,bump=0,stroke=0,lead=0,drive=0,climb=0,seated=0,restTime=0;
-  let catchSide=1,descending=false,airSpeed=0,plunging=false,glance=0;
+  let tripSide=0,catchSide=1,descending=false,airSpeed=0,plunging=false,glance=0;
   function restore(){
     if(!active)return;
     ladder.restore();
@@ -826,6 +826,9 @@ export function createTraversalPose(root:THREE.Group){
       const flex=1-(1-clamp(age/sink,0,1))**2.5;
       land=peak*flex*(1-smoothstep(age,sink,end))*(1-swim)*(1-smoothstep(s.depth??0,.15,.61));
     }
+    const catchFoot=clamp(s.stumble??0,0,1)*(1-swim)*(1-air);
+    if(!catchFoot)tripSide=0;
+    land=Math.max(land,.41*catchFoot);
     bump=clamp(s.bump,-1,1)*(1-swim)*(1-air);
     if(!bump||glance*bump<0)glance=0;
     if(bump)glance=clamp(THREE.MathUtils.damp(glance,bump,11.5,Math.max(0,dt)),-1.75*Math.abs(bump),1.75*Math.abs(bump));
@@ -907,6 +910,15 @@ export function createTraversalPose(root:THREE.Group){
         visual.position.y-=clamp(soleClearance(),0,.05)*(1-smoothstep(power,.22,.3));
       }
       balance(react,age,power);
+      if(catchFoot){
+        // Recover balance over the planted leg. Keep both soles attached
+        // and let the grip solver restore any work in the hands below.
+        if(!tripSide)tripSide=point(right!.calf,a).z<point(left!.calf,b).z?1:-1;
+        offset(spine!,xAxis,-8*catchFoot);
+        offset(chest!,yAxis,tripSide*6*catchFoot);
+        offset(neck!,xAxis,5*catchFoot);
+        if(!hold)for(const side of sides)offset(side.arm,xAxis,(side.sign===tripSide?19:9)*catchFoot);
+      }
     }
     if(hold)maintainGrip(hold);
     root.updateMatrixWorld(true);
