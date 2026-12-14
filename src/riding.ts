@@ -1,3 +1,7 @@
+import {animalSweep} from './animal-space.ts';
+import {supportIncline} from './fauna-steering.ts';
+import type {FaunaAgent} from './fauna-simulation.ts';
+import {ridingBody} from './riding-world.ts';
 import {
   MOUNT_RULES as RULE,MountReservations,mountSupport,mountTraverse,prepareMount,
   type MountedState,type MountDismountPreview,type MountFailure,type MountPosition,type MountTarget,type MountWorld,
@@ -29,6 +33,7 @@ const MAX_WALK=2.9;
 const extent=(s:MountedState)=>(s.halfLength??s.radius)-s.radius;
 const sides:readonly RideSide[]=[1,-1];
 const offsets=[0,-.22,.22] as const;
+const front=[.22,0,-.22] as const,back=[-.22,0,.22] as const;
 
 // A disc at the saddle and at both ends of the longitudinal segment.
 // Sample the exact nose/tail too, between the eight compass directions.
@@ -75,14 +80,69 @@ function approach(s:MountedState,rider:MountPosition,side:RideSide,forward:numbe
   return Math.hypot(x+t*dx,Math.max(0,Math.abs(z+t*dz)-arm))>=Math.min(radius,Math.hypot(x,excess))-1e-7;
 }
 
-function walkTo(s:MountedState,world:MountWorld,rider:MountPosition,p:MountPosition,side:RideSide,u:number,lock?:RideTransfer){
+// Before the rider is on the saddle, use the same measured R8 footprint
+// as walking past this animal. No other mount is assumed to have this rig.
+function unmounted(s:MountedState,world:MountWorld){
+  const scale=s.halfHeight/.70;
+  if(scale<.8||scale>1.2)return null;
+  const b=ridingBody(scale);
+  if(Math.abs(s.radius-b.radius)>1e-6||!s.halfLength||
+     Math.abs(s.halfLength-b.halfLength)>1e-6||Math.abs(s.height-b.mountedHeight)>1e-6)return null;
+  const a:FaunaAgent={...s,id:s.animalId,kind:'donkey',scale,radius:.91*scale,
+    homeX:s.x,homeZ:s.z,phase:0,seed:0,time:0,moving:false};
+  supportIncline(a,world);
+  return a;
+}
+
+const bends=[[Math.PI/4,.10],[Math.PI/5,0],[Math.PI/4,0],
+  [Math.PI/5,.10],[Math.PI/3,.10],[Math.PI/4,.18]] as const;
+
+// A square turn can be blocked by a wall, a person or a hen. Try a few
+// rounded corners around the nose or tail. Every segment is on the ground
+// and must clear the unmounted animal as well as the entire street.
+function roundEnd(s:MountedState,world:MountWorld,rider:MountPosition,p:MountPosition,
+    side:RideSide,z:number,clear:(a:MountPosition,b:MountPosition)=>boolean,lock?:RideTransfer){
+  const arm=extent(s);
+  if(Math.abs(z)<=arm)return null;
+  const a=unmounted(s,world);
+  if(!a)return null;
+  const c=Math.cos(s.heading),n=Math.sin(s.heading);
+  for(const [theta,extra] of bends){
+    const r=s.radius+RULE.riderRadius+extra;
+    const x=side*r*Math.sin(theta),f=Math.sign(z)*(arm+r*Math.cos(theta));
+    const bx=s.x+c*x+n*f,bz=s.z+n*x-c*f;
+    const back=Math.hypot(rider.x-bx,rider.z-bz),next=Math.hypot(p.x-bx,p.z-bz);
+    if(back<.07||next<.07)continue;
+    const trim=Math.min(.22,.35*back,.35*next);
+    const foot=(q:MountPosition,k:number)=>mountSupport(world,bx+(q.x-bx)*k,bz+(q.z-bz)*k,RULE.riderRadius);
+    // Prefer two smaller changes of direction. A single corner may fit
+    // when the straight chord trimmed out of that corner is obstructed.
+    for(const round of [true,false]){
+      if(lock&&lock.path.length!==(round?3:2))continue;
+      const stops=round?[foot(rider,trim/back),foot(p,trim/next),p]:[foot(p,0),p];
+      let from=rider,total=0;
+      const path:MountPosition[]=[];
+      for(const q of stops){
+        if(!q||lock&&!(distance(q,lock.path[path.length])<.001))break;
+        total+=distance(from,q);
+        if(total>MAX_WALK||!(animalSweep(a,from,q,RULE.riderRadius)>=.025)||!clear(from,q))break;
+        path.push(pos(q));from=q;
+      }
+      if(path.length===stops.length)return path;
+    }
+  }
+  return null;
+}
+
+function walkTo(s:MountedState,world:MountWorld,rider:MountPosition,p:MountPosition,side:RideSide,u:number,lock?:RideTransfer,curve=false){
   const clear=(from:MountPosition,to:MountPosition)=>
     mountTraverse(world,from,to,RULE.riderRadius,RULE.riderHeight,s.animalId,'mount');
-  if((!lock||lock.path.length===1)&&distance(rider,p)<=MAX_WALK&&approach(s,rider,side,u)&&clear(rider,p))return [pos(p)];
+  if(!curve&&(!lock||lock.path.length===1)&&distance(rider,p)<=MAX_WALK&&approach(s,rider,side,u)&&clear(rider,p))return [pos(p)];
   // When the animal faces the player, a diagonal shortcut would cross its
   // head. Move out to the flank first, then walk parallel to the spine.
   const x=side*((rider.x-s.x)*Math.cos(s.heading)+(rider.z-s.z)*Math.sin(s.heading));
   const z=(rider.x-s.x)*Math.sin(s.heading)-(rider.z-s.z)*Math.cos(s.heading);
+  if(curve)return roundEnd(s,world,rider,p,side,z,clear,lock);
   if(x< -1e-6&&Math.abs(z)<extent(s)+s.radius+RULE.riderRadius)return null;
   const via=atSide(s,side,z,world);
   if(!via||distance(rider,via)+distance(via,p)>MAX_WALK||!clear(rider,via)||!clear(via,p))return null;
@@ -93,13 +153,18 @@ function transfer(s:MountedState,world:MountWorld,rider?:MountPosition,side?:Rid
   const phase=rider?'mount':'dismount';
   const left=rider&&(rider.x-s.x)*Math.cos(s.heading)+(rider.z-s.z)*Math.sin(s.heading)<0;
   const order=left?[-1,1] as const:sides;
-  for(const sign of order)for(const u of offsets){
+  // Exhaust the established approaches on both sides before a wider
+  // search. Exits never use the approach planner.
+  const curves=rider&&extent(s)>0&&(!lock||lock.path.length>1);
+  const first=rider&&lock&&lock.path.length>2?1:0;
+  const near=curves&&(rider.x-s.x)*Math.sin(s.heading)>(rider.z-s.z)*Math.cos(s.heading)?front:back;
+  for(let pass=first;pass<=(curves?1:0);pass++)for(const sign of order)for(const u of pass?near:offsets){
     if(side!==undefined&&sign!==side)continue;
     const p=atSide(s,sign,u,world);
     if(!p||Math.abs(p.y-s.y)>.35||lock&&!(distance(lock.position,p)<.001))continue;
     // Full rider height while lifting/lowering. Walking only needs standing height.
     if(!mountTraverse(world,rider?p:s,rider?s:p,RULE.riderRadius,s.height,s.animalId,phase))continue;
-    const path=rider?walkTo(s,world,rider,p,sign,u,lock):[];
+    const path=rider?walkTo(s,world,rider,p,sign,u,lock,pass===1):[];
     if(!path)continue;
     if(!rider&&walkOff&&(!lock||lock.path.length)){
       const away=atSide(s,sign,u,world,.45);

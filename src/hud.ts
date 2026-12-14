@@ -22,6 +22,7 @@ export function previewNextAction(button:HTMLButtonElement,next?:{id:string;labe
   const hint=id==='basket:help'?'Ajudar':id?.startsWith('loan:ask-')?'Pedir o leme':
     id?.startsWith('loan:return-')?'Devolver':id?.startsWith('passage:')?'Passagem':
     id==='well:follow'?'Acompanhar':id==='well:stop'?'Dispensar':id==='well:manual'?'Sozinho':
+    id?.startsWith('bond:pat:')?'Carinho':id?.startsWith('bond:call:')?'Assobiar':id==='bond:stop'?'Parar':
     id==='well:thanks'?'Agradecer':id?.startsWith('well:')?'Poço':
     id?.startsWith('gift:')?'Dar figos':id?.startsWith('roof:run:')?'Cruzar o vão':
     id?.startsWith('roof:up:')?'Subir':id==='shore:return'?'Voltar':

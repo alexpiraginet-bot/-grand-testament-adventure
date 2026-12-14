@@ -9,6 +9,7 @@ import {WaterPath} from './water-path.ts';
 import {aboveStreet} from './roof-visit.ts';
 import {BODY_STEP,type VillagePhysics} from './village-physics.ts';
 import type {Obstacle} from './world-layout.ts';
+import type {AnimalSpace} from './animal-space.ts';
 import type {StreetCrowd} from './residents.ts';
 import {BRUSH_REPLY,BRUSH_END,type StreetBump} from './street-contact.ts';
 import type {Vec2} from './missions.ts';
@@ -21,6 +22,8 @@ type ExploreOptions={
   deck:(x:number,z:number)=>number|null;
   wave:(x:number,z:number,time:number)=>number;
   crowd:()=>StreetCrowd|null;
+  animals?:()=>AnimalSpace|null;
+  precise?:()=>boolean;
   other:(x:number,z:number,withNpc?:boolean)=>boolean;
   boat:()=>{x:number;z:number;yaw:number;scale:number}|undefined;
   mayBoard?:()=>boolean;
@@ -79,10 +82,16 @@ export function exploration(o:ExploreOptions){
       // the terrace. Re-enable their footprint on the way back to street level.
       const high=y>1.5&&aboveStreet(physics,p,y);
       const crowd=high?null:o.crowd();
-      const pass=crowd?.pass(p,dx,dz);
-      const point=physics.moveBody(p,pass?.x??dx,pass?.z??dz,y,standing,(x,z)=>{
+      const animals=high?null:o.animals?.();
+      const precise=o.precise?.();
+      const speed=animals?Math.hypot(motion.vx,motion.vz):0;
+      const pass=precise?undefined:crowd?.pass(p,dx,dz);
+      // A prepared approach is already swept on the animal's contour. Keep
+      // all vetoes live, but avoid steering it a second time near the neck.
+      const slide=precise?undefined:animals?.pass(p,pass?.x??dx,pass?.z??dz,y,standing,motion.vy,speed);
+      const point=physics.moveBody(p,slide?.x??pass?.x??dx,slide?.z??pass?.z??dz,y,standing,(x,z)=>{
         if(submersion.active&&!submersion.canMove(x,z,p))return true;
-        if(o.other(x,z,!high)||crowd?.blocks(x,z,p))return true;
+        if(o.other(x,z,!high)||crowd?.blocks(x,z,p)||animals?.blocks(x,z,p,y,standing,motion.vy,speed))return true;
         if(shore.blocked(x,z,p,motion.clearingBoat))return true;
         // The outlying yards keep their own loading and collision index.
         // Their side ropes are already registered as finite volumes above.

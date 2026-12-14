@@ -9,10 +9,12 @@ import {careRig,presentFood} from './fauna-gestures.ts';
 
 import {donkeyPad,prepareDonkeyPad} from './donkey-pad.ts';
 import {donkeyGait} from './donkey-gait.ts';
+import {createNuzzle} from './donkey-nuzzle.ts';
 import {riderRopeLift} from './rider-transfer.ts';
 
 type Gear={engaged?:boolean;anchor:THREE.Group;pad:NonNullable<ReturnType<typeof donkeyPad>>;gait:NonNullable<ReturnType<typeof donkeyGait>>};
 type Update={paused?:boolean;visit?:boolean; riding?:{animal:FaunaAgent;amount:number};
+  pat?:{animal:FaunaAgent;side:1|-1;t:number;scale:number}|null;
   ground?:(x:number,z:number)=>number};
 
 export interface FaunaAssetSpec {
@@ -37,6 +39,7 @@ export interface FaunaSceneOptions {
 type Asset={spec:FaunaAssetSpec;gltf:GLTF;locomotion:THREE.AnimationClip;idle:THREE.AnimationClip};
 type Actor={agent:FaunaAgent;root:THREE.Group;scene:THREE.Object3D;mixer:THREE.AnimationMixer;
   move:THREE.AnimationAction;idle:THREE.AnimationAction;weight:number;rate:number;animated:boolean;
+  nuzzle?:ReturnType<typeof createNuzzle>;
   gear?:Gear|null;gesture:ReturnType<typeof careRig>;food?:ReturnType<typeof presentFood>};
 const knownKinds:readonly FaunaKind[]=['chicken','donkey','goat','sheep','fish'];
 const bounded=(value:number,min:number,max:number,name:string)=>{
@@ -85,6 +88,8 @@ export class FaunaScene {
   private owner=new AbortController();
   private assets=new Map<FaunaKind,Asset>();
   private actors=new Map<string,Actor>();
+  private touching:{point:THREE.Vector3;normal:THREE.Vector3}|null=null;
+  get touchPoint(){return this.touching;}
   private failed=new Map<FaunaKind,string>();
   private pending=new Map<FaunaKind,Promise<void>>();
   private queue:Promise<void>=Promise.resolve();
@@ -165,8 +170,11 @@ export class FaunaScene {
       if(!this.disposed){this.failed.set(spec.kind,String(error));try{this.options.onError?.(spec.kind,error);}catch{/* Optional reporting must not reject load. */}}
     }finally{if(timer!==undefined)clearTimeout(timer);this.owner.signal.removeEventListener('abort',abort);}
   }
+  private shown:readonly FaunaAgent[]|null=null;
+  private readonly none:readonly FaunaAgent[]=[];
   sync(agents:readonly FaunaAgent[]):void {
     if(this.disposed)return;
+    this.shown=null;
     const selected=new Map<string,FaunaAgent>();
     for(const a of agents){if(selected.size>=this.maxAgents)break;if(validAgent(a)&&this.assets.has(a.kind)&&!selected.has(a.id))selected.set(a.id,a);}
     for(const [id,actor] of this.actors)if(!selected.has(id)||selected.get(id)!.kind!==actor.agent.kind){this.retire(actor);this.actors.delete(id);}
@@ -184,6 +192,10 @@ export class FaunaScene {
       this.root.add(root);this.actors.set(id,{agent,root,scene,mixer,move,idle,weight:0,rate:0,animated:false,gesture});
     }
   }
+  canPat(a:FaunaAgent){
+    const actor=this.actors.get(a.id);
+    return !!actor?.nuzzle&&actor.root.visible&&actor.agent===a&&this.root.visible;
+  }
   saddle(a:FaunaAgent){
     const actor=this.actors.get(a.id);
     return actor?.root.visible&&actor.agent===a&&this.root.visible?actor.gear??null:null;
@@ -191,19 +203,28 @@ export class FaunaScene {
   update(dt:number,player:{x:number;z:number},options:Update={}):void {
     if(this.disposed||options.paused||!Number.isFinite(dt)||dt<=0||![player.x,player.z].every(Number.isFinite))return;
     dt=Math.min(dt,.1);
+    this.touching=null;
     for(const actor of this.actors.values()){
-      const a=actor.agent;if(!validAgent(a)){actor.root.visible=false;actor.animated=false;continue;}
+      const a=actor.agent;
+      if(!validAgent(a)){
+        if(actor.root.visible)this.shown=null;
+        actor.root.visible=false;actor.animated=false;continue;
+      }
       const distance=Math.hypot(a.x-player.x,a.z-player.z);
-      actor.root.visible=distance<=this.visibleRadius;actor.animated=distance<=this.animateRadius;
+      const visible=distance<=this.visibleRadius;
+      if(visible!==actor.root.visible)this.shown=null;
+      actor.root.visible=visible;actor.animated=distance<=this.animateRadius;
       actor.root.position.set(a.x,a.y,a.z);
       actor.root.rotation.set(a.incline?.pitch??0,-a.heading,a.incline?.roll??0,'YXZ');
       actor.root.scale.setScalar(a.scale);
+      actor.nuzzle?.restore();
       if(!actor.animated){
         actor.gesture?.restore();
         if(actor.food){actor.food.dispose();actor.food=undefined;}
         continue;
       }
       if(options.visit&&distance<23&&a.kind==='donkey'&&actor.gear===undefined){
+        actor.nuzzle=createNuzzle(actor.root,actor.scene);
         const gait=donkeyGait(actor.root,actor.scene),pad=gait&&donkeyPad(actor.root,actor.scene);
         actor.gear=gait&&pad?{anchor:actor.root,pad,gait}:null;
       }
@@ -229,11 +250,24 @@ export class FaunaScene {
         actor.gesture.apply(a,player,dt);
         if(a.care?.offeredFrom)actor.food??=presentFood(actor.root,a);
       }
+      if(actor.nuzzle&&options.pat?.animal===a&&options.visit&&!riding){
+        this.touching=actor.nuzzle.apply(options.pat.side,options.pat.t,options.pat.scale);
+      }
       actor.food?.update(a);
     }
   }
   /** Scene-visible by distance, with approved loaded meshes; this is not an occlusion/readback claim. */
-  visibleApprovedAgents():FaunaAgent[]{return this.root.visible?[...this.actors.values()].filter(a=>a.root.visible).map(a=>a.agent):[];}
+  visibleApprovedAgents():readonly FaunaAgent[]{
+    if(!this.root.visible||this.disposed)return this.none;
+    // Audio, interaction prompts and collision all consume this membership
+    // list. The actors themselves stay live as they travel around the yard.
+    if(!this.shown){
+      const next:FaunaAgent[]=[];
+      for(const a of this.actors.values())if(a.root.visible)next.push(a.agent);
+      this.shown=next;
+    }
+    return this.shown;
+  }
   diagnostics(){return{textureLimit:this.textureLimit,receivedBytes:this.receivedBytes,loadedKinds:[...this.assets.keys()],failedKinds:[...this.failed.keys()],
     errors:Object.fromEntries(this.failed),pending:this.pending.size,instances:this.actors.size,
     actors:[...this.actors].map(([id,a])=>({id,visible:a.root.visible,animated:a.animated,weight:a.weight,rate:a.rate,clipTime:a.move.time,
@@ -261,6 +295,7 @@ export class FaunaScene {
     this.options.signal?.removeEventListener('abort',this.externalAbort);
     for(const actor of this.actors.values())this.retire(actor);this.actors.clear();
     for(const asset of this.assets.values())this.disposeAsset(asset.gltf,asset.gltf.userData.faunaPendingTextures as Set<THREE.Texture>|undefined);
+    this.shown=null;this.touching=null;
     this.assets.clear();this.root.removeFromParent();this.root.clear();
   }
 }

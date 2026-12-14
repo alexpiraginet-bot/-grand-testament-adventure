@@ -56,6 +56,10 @@ export class AnimalCare {
   private home:Home;
   private visible:()=>readonly FaunaAgent[];
   private companion:Domestic|null=null;
+  private returning:Domestic|null=null;
+  private calledFor=0;
+  private calls=0;
+  private reunions=0;
   private lock=0;
   private gestureTime=0;
   private fed=0;
@@ -65,9 +69,34 @@ export class AnimalCare {
     this.home=home;this.visible=visible;
   }
   get gesture(){return this.gestureTime>0;}
+  get calling(){return this.returning;}
+  get guiding(){return !!this.companion;}
+  /** A whistle brings the actual familiar animal back via the same local
+   * paths used for leading. It never captures or slows down the walker. */
+  canCall(a:FaunaAgent,p:Vec2){
+    if(this.lock>0||this.companion||this.returning||this.gesture||!usable(a)||a.kind!=='donkey'||
+      !this.visible().includes(a)||a.care?.leading||a.care&&a.care.elapsed<a.care.duration)return false;
+    const d=distance(p,a),y=this.home.physics.heightAt(p.x,p.z);
+    return d>=2.55&&d<=CARE.voiceReach&&y>=.25&&Math.abs(a.y-y)<2.5;
+  }
+  call(a:FaunaAgent,p:Vec2){
+    if(!this.canCall(a,p)||!usable(a))return false;
+    this.returning=a;this.calls++;this.calledFor=0;
+    command(a,'lead',.68);
+    const c=state(a);c.leading=true;c.accompanied=true;
+    this.lock=CARE.lock;
+    return true;
+  }
+  stopCall(){
+    const a=this.returning;
+    if(!a)return;
+    this.returning=null;this.calledFor=0;
+    this.release(a);
+    const c=state(a);c.elapsed=c.duration=0;c.response='quiet';c.postRideHold=2.8;
+  }
   get walkSpeed(){return !this.companion?null:this.companion.kind==='chicken'?CARE.chickenPace:CARE.donkeyPace;}
   riders(p:Vec2){
-    if(this.lock>0||this.gesture)return [];
+    if(this.lock>0||this.gesture||this.returning)return [];
     return this.visible().filter(a=>usable(a)&&a.kind==='donkey'&&(!this.companion||this.companion===a)
       &&(!a.care||a.care.elapsed>=a.care.duration)&&this.reachable(a,p));
   }
@@ -75,6 +104,7 @@ export class AnimalCare {
    * keeps its sector alive while crossing a population boundary. */
   riding(a:FaunaAgent,active:boolean){
     if(!usable(a)||a.kind!=='donkey')return;
+    this.stopCall();
     if(a===this.companion)this.companion=null;
     command(a,'quiet',0);
     const c=state(a);
@@ -96,7 +126,7 @@ export class AnimalCare {
       &&physics.ray({...p,y:y+1.05},{x:a.x,y:a.y+a.halfHeight,z:a.z},.018)===1;
   }
   targets(p:Vec2):Target[]{
-    if(this.lock>0)return [];
+    if(this.lock>0||this.returning)return [];
     const targets:Target[]=[];
     for(const a of this.visible()){
       if(!usable(a))continue;
@@ -178,6 +208,15 @@ export class AnimalCare {
     this.lock=Math.max(0,this.lock-dt);this.gestureTime=Math.max(0,this.gestureTime-dt);
     const visible=this.visible();
     if(this.companion&&!visible.includes(this.companion))this.release(this.companion);
+    if(this.returning){
+      const a=this.returning,d=distance(a,p);
+      this.calledFor+=dt;
+      if(!visible.includes(a)||d>CARE.voiceReach+3||(a.care?.halted??0)>6||this.calledFor>24){
+        this.stopCall();this.home.say('O jumento ficou esperando. Tente chegar mais perto pela rua.',3.1);
+      }else if(d<=1.73&&this.reachable(a,p)){
+        this.stopCall();this.lock=0;this.reunions++;this.home.say('O jumento reconheceu o assobio.',2.5);
+      }
+    }
     for(const a of visible){
       if(!usable(a))continue;
       const d=distance(a,p);
@@ -187,7 +226,7 @@ export class AnimalCare {
       c.settled=Math.max(0,c.settled-dt);
       if(c.postRideHold)c.postRideHold=Math.max(0,c.postRideHold-dt);
       if(c.elapsed>=c.duration){c.response='quiet';c.offeredFrom=null;}
-      if(c.leading&&(d>CARE.voiceReach||c.halted>7)){
+      if(c.leading&&a!==this.returning&&(d>CARE.voiceReach||c.halted>7)){
         this.release(a);
         this.home.say(a.kind==='donkey'?'O jumento ficou esperando. Volte pela rua.':'A galinha ficou para trás.',3);
       }
@@ -200,6 +239,7 @@ export class AnimalCare {
   diagnostics(){
     const a=this.companion;
     return {fed:this.fed,watered:this.watered,calmed:this.calmed,leading:a?.id??null,
+      calling:this.returning?.id??null,calledFor:this.calledFor,calls:this.calls,reunions:this.reunions,
       walkSpeed:this.walkSpeed,gesture:this.gesture,
       responding:this.visible().filter(a=>a.care&&a.care.response!=='quiet').map(a=>({id:a.id,
         response:a.care!.response,elapsed:a.care!.elapsed,duration:a.care!.duration}))};

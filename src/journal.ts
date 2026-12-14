@@ -107,6 +107,8 @@ function controls(h:Hooks){
     ['Montar jumento na visita','Ao lado dele, Q para escolher e E para subir','Troque a ação até Montar jumento'],
     ['Trotar, frear e recuar','Shift, Espaço e S com a câmera atrás','Borda, Frear e analógico para trás'],
     ['Descer do jumento','E em uma rua livre','Toque em Descer do jumento'],
+    ['Fazer carinho','Perto do jumento, escolha com Q e confirme com E','Troque a ação até Fazer carinho'],
+    ['Chamar pelo assobio','Depois do carinho, afaste-se de 3 a 15 m e escolha Assobiar','Depois do carinho, afaste-se e escolha Assobiar'],
     ['Pular em terra ou no convés','Espaço','Toque em Pular'],
     ['Saltar pela lateral do barco','A ou D + Espaço','Analógico para o lado + Nadar'],
     ['Subir em mureta de pedra','Pare de frente e aperte Espaço','De frente, toque em Subir'],
