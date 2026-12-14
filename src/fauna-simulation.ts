@@ -31,6 +31,8 @@ export interface FaunaOptions {
   bodies?:Partial<Record<FaunaKind,FaunaBodyBounds>>;
 }
 export interface FaunaStepOptions {
+  /** Externally driven actor. Still present in the neighbour index. */
+  ridden?:string;
   /** XZ metres around the player; defaults to Infinity. Far agents retain their exact state. */
   activeRadius?:number;
   /** Current pedestrians only. Static geometry belongs to FaunaBlocker. */
@@ -160,6 +162,10 @@ export function stepFauna(agents:FaunaAgent[],t:FaunaTerrain,blocked:FaunaBlocke
   const nearby=Number.isFinite(activeRadius)?agents.filter(a=>distanceSquared(a)<=(activeRadius+padding)**2):agents;
   const occupancy=new FaunaSpatialIndex(nearby);
   for(const a of activeAgents){
+    if(options.ridden===a.id)continue;
+    // Pause at the flank for a few seconds. Head tracking remains live
+    // while both feet settle, without turning the whole body into the rider.
+    if(a.care?.postRideHold){a.moving=false;a.speed=0;continue;}
     a.time+=dt;
     const fish=a.kind==='fish',clock=a.time+(a.seed%10000)/137,range=wander[a.kind];
     // School members use the same slow home-centred turn, with a small individual spread.

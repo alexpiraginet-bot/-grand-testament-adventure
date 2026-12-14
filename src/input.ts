@@ -2,12 +2,13 @@
 // E to act, Space to jump or push off. Phone: stick on the left, drag on the right to look, thumb buttons to act.
 import { JOY_CAPTURE_RATIO, JOY_RADIUS, stickOrigin, stickVector } from "./joystick.ts";
 
-export type JumpMode = 'jump'|'swim'|'dive'|'climb'|'vault'|'hidden';
+export type JumpMode = 'jump'|'swim'|'dive'|'climb'|'vault'|'brake'|'hidden';
 const jumps = {
   jump: ['Pular', 'Pular'],
   swim: ['Impulso', 'Impulso na água'],
   dive: ['Nadar', 'Saltar do barco e nadar'],
   climb: ['Subir', 'Subir da água'],
+  brake: ['Frear', 'Frear o jumento'],
   vault: ['Subir', 'Subir na mureta'],
 } as const;
 

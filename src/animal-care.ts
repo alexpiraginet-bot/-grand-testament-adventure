@@ -7,8 +7,9 @@ import {REACH,type Target} from './interactions.ts';
 type Domestic=FaunaAgent&{kind:'donkey'|'chicken'};
 type Response='quiet'|'grain'|'water'|'calm'|'lead'|'release';
 /** A transient instruction for the existing actor. The species cache keeps
- * sole ownership of the mesh; stepFauna still owns all world motion. */
+ * sole ownership of the mesh. Only a reserved donkey can be piloted. */
 export type AnimalBehavior={
+  postRideHold?:number;
   response:Response;elapsed:number;duration:number;settled:number;sated:number;
   leading:boolean;accompanied:boolean;attentive:boolean;approach:boolean;
   path:Vec2[];planIn:number;halted:number;offeredFrom:Vec2|null;
@@ -40,6 +41,7 @@ function state(a:Domestic):AnimalBehavior{
 }
 function command(a:Domestic,response:Response,duration:number){
   const c=state(a);
+  c.postRideHold=0;
   c.response=response;c.elapsed=0;c.duration=duration;c.attentive=true;c.approach=false;
   c.settled=Math.max(c.settled,8);
   c.path.length=0;c.planIn=0;c.halted=0;c.offeredFrom=null;
@@ -64,6 +66,23 @@ export class AnimalCare {
   }
   get gesture(){return this.gestureTime>0;}
   get walkSpeed(){return !this.companion?null:this.companion.kind==='chicken'?CARE.chickenPace:CARE.donkeyPace;}
+  riders(p:Vec2){
+    if(this.lock>0||this.gesture)return [];
+    return this.visible().filter(a=>usable(a)&&a.kind==='donkey'&&(!this.companion||this.companion===a)
+      &&(!a.care||a.care.elapsed>=a.care.duration)&&this.reachable(a,p));
+  }
+  /** Reserve the same agent that was selected on foot. This flag also
+   * keeps its sector alive while crossing a population boundary. */
+  riding(a:FaunaAgent,active:boolean){
+    if(!usable(a)||a.kind!=='donkey')return;
+    if(a===this.companion)this.companion=null;
+    command(a,'quiet',0);
+    const c=state(a);
+    // Keep the travelled animal in the same local slot after dismount,
+    // until it leaves the streaming radius, just like a led animal.
+    c.accompanied=true;c.leading=false;
+    if(!active){c.postRideHold=3.4;this.lock=Math.max(this.lock,.45);}
+  }
   markers():AnimalMarker[]{
     return this.visible().filter(usable).map(a=>({id:a.id,x:a.x,z:a.z,kind:a.kind,name:names[a.kind]}));
   }
@@ -166,6 +185,7 @@ export class AnimalCare {
       const c=state(a);
       c.elapsed=Math.min(c.duration,c.elapsed+dt);c.sated=Math.max(0,c.sated-dt);
       c.settled=Math.max(0,c.settled-dt);
+      if(c.postRideHold)c.postRideHold=Math.max(0,c.postRideHold-dt);
       if(c.elapsed>=c.duration){c.response='quiet';c.offeredFrom=null;}
       if(c.leading&&(d>CARE.voiceReach||c.halted>7)){
         this.release(a);

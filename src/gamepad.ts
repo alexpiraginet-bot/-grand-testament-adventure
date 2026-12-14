@@ -22,6 +22,8 @@ export function gamepadHelp(regional=false){
   const rows=[
     ['Andar e olhar','Analógicos esquerdo e direito'],['Correr','Segure '+f.rb+' ou L3'],
     ['Pular em terra ou no convés',f.b],
+    ['Montar jumento e descer na visita',f.x+' para escolher e '+f.a+' para confirmar'],
+    ['Trotar e frear',f.rb+' e '+f.b],
     ['Saltar pela lateral do barco','Analógico esquerdo para o lado + '+f.b],
     ['Ganhar impulso ou subir da água',f.b],
     ['Mergulhar ou voltar à superfície',f.a],

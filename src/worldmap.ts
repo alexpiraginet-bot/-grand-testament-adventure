@@ -148,6 +148,7 @@ export type MapOptions={
   blocked?:(x:number,z:number)=>boolean;
   homes?:readonly Dwelling[];stations?:readonly Station[];ladders?:readonly RoofLadder[];
   animals?:()=>readonly MapAnimal[];
+  ridingPins?:()=>readonly (MapPin&{note:string})[];
   waypoint?:()=>MapPin|null;pin?:(target:MapPin|null)=>void;
   visiting?:()=>boolean;delivery?:()=>Station|null;
   terrain:Terrain; image:HTMLImageElement; episode:EpisodeData; routes:readonly Segment[];
@@ -1043,7 +1044,13 @@ export function setupWorldMap(o:MapOptions){
       heading('Atividades');
       for(const a of activities)add(a,'steps');
     }
-    const animals=nearestByKind((o.animals?.()??[]).filter(a=>a.kind!=='fish'),p);
+    const mounts=o.ridingPins?.()??[];
+    if(mounts.length){
+      heading('Montaria');
+      for(const pin of mounts)add(pin,'compass',pin.note);
+    }
+    const animals=nearestByKind((o.animals?.()??[]).filter(a=>a.kind!=='fish'&&
+      !(a.kind==='donkey'&&mounts.some(m=>m.label==='Montar jumento'))),p);
     if(animals.length){
       heading('Animais por perto');
       for(const a of animals)add(animalPin(a),'compass');

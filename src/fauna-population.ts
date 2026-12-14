@@ -36,7 +36,7 @@ export interface FaunaPopulation {
   habitatTerrain:FaunaTerrain;
   update(player:{x:number;z:number}):FaunaPopulationView;
   clear():string[];
-  diagnostics():{cachedSectors:number;activeAgents:number;generatedSectors:number;selectionUpdates:number};
+  diagnostics():{cachedSectors:number;activeAgents:number;generatedSectors:number;selectionUpdates:number;relocatedDonkeys:number};
 }
 export const FAUNA_POPULATION_MOBILE={sectorSize:128,loadRadius:96,maxAgents:48,maxLoadedSectors:9,maxCachedSectors:24,loadsPerUpdate:2,playableMargin:60} as const;
 const kinds:readonly FaunaKind[]=['chicken','donkey','goat','sheep','fish'];
@@ -181,6 +181,31 @@ export function createFaunaPopulation(options:FaunaPopulationOptions):FaunaPopul
   const maxCached=Math.floor(finite(options.maxCachedSectors??24,maxLoaded,128,'maxCachedSectors'));
   const loadsPerUpdate=Math.floor(finite(options.loadsPerUpdate??2,1,4,'loadsPerUpdate'));
   const selectionStep=16,cache=new Map<string,FaunaAgent[]>();
+  // A donkey can travel much farther than the cache around its native yard.
+  // Keep its live position in this session, independently of the birth sector.
+  // Weak keys never keep the rest of an evicted sector in memory.
+  const births=new WeakMap<FaunaAgent,FaunaAgent>(),moved=new Map<string,FaunaAgent>();
+  function rememberDonkeys(near:readonly FaunaAgent[]){
+    for(const a of near){
+      if(a.kind!=='donkey'||!a.care?.accompanied&&!moved.has(a.id))continue;
+      moved.delete(a.id);
+      moved.set(a.id,a);
+    }
+    // The current roster fits in maxAgents, so only dormant animals can age
+    // out. Restore their original slot if it is still in the sector cache.
+    while(moved.size>maxAgents){
+      const a=moved.values().next().value!;
+      moved.delete(a.id);
+      const birth=births.get(a);
+      if(!birth)continue;
+      const yard=cache.get(key(faunaSectorAt(birth.x,birth.z,size)));
+      const slot=yard?.indexOf(a)??-1;
+      if(yard&&slot>=0){
+        const original={...birth};
+        yard[slot]=original;births.set(original,birth);
+      }
+    }
+  }
   let agents:FaunaAgent[]=[],selectedCell='',desired:FaunaSector[]=[],generatedSectors=0,selectionUpdates=0;
   const loadedIds=()=>desired.map(key).filter(id=>cache.has(id));
   const result=(added:FaunaAgent[]=[],removed:string[]=[]):FaunaPopulationView=>({agents,added,removed,loadedSectorIds:loadedIds(),pendingSectors:desired.filter(s=>!cache.has(key(s))).length});
@@ -207,13 +232,19 @@ export function createFaunaPopulation(options:FaunaPopulationOptions):FaunaPopul
       const id=key(sector),existing=cache.get(id);
       if(existing){cache.delete(id);cache.set(id,existing);continue;}
       if(loaded>=loadsPerUpdate)continue;
-      cache.set(id,generate(sector));loaded++;generatedSectors++;
+      const local=generate(sector);
+      for(const a of local)if(a.kind==='donkey')births.set(a,{...a});
+      cache.set(id,local);loaded++;generatedSectors++;
     }
     if(!changed&&!loaded)return result();
     const wanted=new Set(desired.map(key));
     for(const id of cache.keys()){if(cache.size<=maxCached)break;if(!wanted.has(id))cache.delete(id);}
-    // At most maxLoaded sectors are scanned, only on cell changes/new sector arrivals.
-    const candidates=desired.flatMap(s=>cache.get(key(s))??[])
+    rememberDonkeys(agents);
+    // Re-evaluate at most maxAgents relocated positions per selection. Exclude
+    // their native IDs even if a fresh copy was generated after cache eviction.
+    const local=desired.flatMap(s=>cache.get(key(s))??[]);
+    const present=moved.size?[...moved.values(),...local.filter(a=>!moved.has(a.id))]:local;
+    const candidates=present
       .filter(a=>square(a.x-center.x,a.z-center.z)<=loadRadius*loadRadius)
       .sort((a,b)=>square(a.x-center.x,a.z-center.z)-square(b.x-center.x,b.z-center.z)||(a.id<b.id?-1:a.id>b.id?1:0));
     // A guided animal may have left its birth sector. Keep the same object
@@ -237,6 +268,6 @@ export function createFaunaPopulation(options:FaunaPopulationOptions):FaunaPopul
   }
   const habitatTerrain:FaunaTerrain={heightAt:(x,z)=>options.terrain.heightAt(x,z),
     inside:(x,z,margin=0)=>options.terrain.inside(x,z,Math.max(margin,prepared.margin)),meta:options.terrain.meta};
-  return{habitatTerrain,update,clear(){const removed=agents.map(a=>a.id);cache.clear();agents=[];desired=[];selectedCell='';return removed;},
-    diagnostics:()=>({cachedSectors:cache.size,activeAgents:agents.length,generatedSectors,selectionUpdates})};
+  return{habitatTerrain,update,clear(){const removed=agents.map(a=>a.id);cache.clear();moved.clear();agents=[];desired=[];selectedCell='';return removed;},
+    diagnostics:()=>({cachedSectors:cache.size,activeAgents:agents.length,generatedSectors,selectionUpdates,relocatedDonkeys:moved.size})};
 }

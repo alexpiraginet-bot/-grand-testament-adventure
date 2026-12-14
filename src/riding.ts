@@ -1,0 +1,285 @@
+import {
+  MOUNT_RULES as RULE,MountReservations,mountSupport,mountTraverse,prepareMount,
+  type MountedState,type MountDismountPreview,type MountFailure,type MountPosition,type MountTarget,type MountWorld,
+} from './mount-controller.ts';
+
+export type RideSide=1|-1;
+export type RideTransfer=MountDismountPreview&{
+  phase:'mount'|'dismount';side:RideSide;heading:number;
+  /** Walking destinations in order. Before mounting, from rider to position.
+   * After dismounting, optionally one step farther out from position. */
+  path:MountPosition[];
+};
+type RideFailure={ok:false;reason:MountFailure};
+type Boarding={ok:true;state:MountedState;approach:RideTransfer}|RideFailure;
+type Leaving=({ok:true}&RideTransfer)|RideFailure;
+type Block='terrain'|'body'|'exit'|null;
+type Direction={x:number;z:number};
+type Options={paused?:boolean;reverse?:boolean};
+
+export const RIDING={
+  top:4,reverse:.85,accel:3.2,brake:4.8,turn:2.7,fastTurn:1.3,yawAccel:9,
+  step:1/60,maxFrame:.25,dead:.08,reverseEnter:23*Math.PI/180,reverseLeave:40*Math.PI/180,
+} as const;
+const clamp=(v:number,lo=0,hi=1)=>Math.max(lo,Math.min(hi,v));
+const angle=(a:number)=>Math.atan2(Math.sin(a),Math.cos(a));
+const pos=(p:MountPosition):MountPosition=>({x:p.x,y:p.y,z:p.z});
+const distance=(a:MountPosition,b:MountPosition)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
+const MAX_WALK=2.9;
+const extent=(s:MountedState)=>(s.halfLength??s.radius)-s.radius;
+const sides:readonly RideSide[]=[1,-1];
+const offsets=[0,-.22,.22] as const;
+
+// A disc at the saddle and at both ends of the longitudinal segment.
+// Sample the exact nose/tail too, between the eight compass directions.
+function footing(s:MountedState,world:MountWorld){
+  const p=mountSupport(world,s.x,s.z,s.radius);
+  if(!p||Math.abs(p.y-s.y)>RULE.maxFootHeightError)return null;
+  const dx=Math.sin(s.heading),dz=-Math.cos(s.heading),arm=extent(s),reach=arm+s.radius;
+  let grade=0;
+  for(const sign of sides){
+    if(arm>0){
+      const end=mountSupport(world,p.x+sign*dx*arm,p.z+sign*dz*arm,s.radius);
+      if(!end||Math.abs(end.y-p.y)>arm*RULE.maxSlope+RULE.groundTolerance)return null;
+    }
+    const x=p.x+sign*dx*reach,z=p.z+sign*dz*reach,y=world.heightAt(x,z);
+    if(!world.inside(x,z)||!Number.isFinite(y)||y<RULE.dryHeight||
+      Math.abs(y-p.y)>reach*RULE.maxSlope+RULE.groundTolerance)return null;
+    grade+=sign*(y-p.y)/(2*reach);
+  }
+  return {grade};
+}
+
+function body(world:MountWorld,a:MountedState,b:MountedState){
+  return world.bodyClear({phase:'ride',animalId:a.animalId,from:pos(a),to:pos(b),
+    height:a.height,radius:a.radius,halfLength:a.halfLength,fromHeading:a.heading,toHeading:b.heading})===true;
+}
+
+function atSide(s:MountedState,side:RideSide,forward:number,world:MountWorld,extra=0){
+  const right=side*(s.radius+RULE.riderRadius+RULE.exitGap+extra),c=Math.cos(s.heading),n=Math.sin(s.heading);
+  return mountSupport(world,s.x+c*right+n*forward,s.z+n*right-c*forward,RULE.riderRadius);
+}
+
+// The animal itself is ignored by the scene sweep. Do not let an avatar
+// walk through its spine to a free patch on the other side. If wildlife
+// already overlaps the player, allow a step out, never a deeper incursion.
+function approach(s:MountedState,rider:MountPosition,side:RideSide,forward:number){
+  const c=Math.cos(s.heading),n=Math.sin(s.heading);
+  const x=((rider.x-s.x)*c+(rider.z-s.z)*n)*side,z=(rider.x-s.x)*n-(rider.z-s.z)*c;
+  if(x<0)return false;
+  const radius=s.radius+RULE.riderRadius;
+  if(x>=radius)return true;
+  const arm=extent(s),dx=radius+RULE.exitGap-x,dz=forward-z;
+  const excess=z-clamp(z,-arm,arm);
+  const t=clamp(-(x*dx+excess*dz)/(dx*dx+dz*dz));
+  return Math.hypot(x+t*dx,Math.max(0,Math.abs(z+t*dz)-arm))>=Math.min(radius,Math.hypot(x,excess))-1e-7;
+}
+
+function walkTo(s:MountedState,world:MountWorld,rider:MountPosition,p:MountPosition,side:RideSide,u:number,lock?:RideTransfer){
+  const clear=(from:MountPosition,to:MountPosition)=>
+    mountTraverse(world,from,to,RULE.riderRadius,RULE.riderHeight,s.animalId,'mount');
+  if((!lock||lock.path.length===1)&&distance(rider,p)<=MAX_WALK&&approach(s,rider,side,u)&&clear(rider,p))return [pos(p)];
+  // When the animal faces the player, a diagonal shortcut would cross its
+  // head. Move out to the flank first, then walk parallel to the spine.
+  const x=side*((rider.x-s.x)*Math.cos(s.heading)+(rider.z-s.z)*Math.sin(s.heading));
+  const z=(rider.x-s.x)*Math.sin(s.heading)-(rider.z-s.z)*Math.cos(s.heading);
+  if(x< -1e-6&&Math.abs(z)<extent(s)+s.radius+RULE.riderRadius)return null;
+  const via=atSide(s,side,z,world);
+  if(!via||distance(rider,via)+distance(via,p)>MAX_WALK||!clear(rider,via)||!clear(via,p))return null;
+  return [via,pos(p)];
+}
+
+function transfer(s:MountedState,world:MountWorld,rider?:MountPosition,side?:RideSide,lock?:RideTransfer,walkOff=false):RideTransfer|null{
+  const phase=rider?'mount':'dismount';
+  const left=rider&&(rider.x-s.x)*Math.cos(s.heading)+(rider.z-s.z)*Math.sin(s.heading)<0;
+  const order=left?[-1,1] as const:sides;
+  for(const sign of order)for(const u of offsets){
+    if(side!==undefined&&sign!==side)continue;
+    const p=atSide(s,sign,u,world);
+    if(!p||Math.abs(p.y-s.y)>.35||lock&&!(distance(lock.position,p)<.001))continue;
+    // Full rider height while lifting/lowering. Walking only needs standing height.
+    if(!mountTraverse(world,rider?p:s,rider?s:p,RULE.riderRadius,s.height,s.animalId,phase))continue;
+    const path=rider?walkTo(s,world,rider,p,sign,u,lock):[];
+    if(!path)continue;
+    if(!rider&&walkOff&&(!lock||lock.path.length)){
+      const away=atSide(s,sign,u,world,.45);
+      if(away&&mountTraverse(world,p,away,RULE.riderRadius,RULE.riderHeight,s.animalId,phase))path.push(away);
+    }
+    if(lock&&(lock.path.length!==path.length||path.some((q,i)=>!(distance(q,lock.path[i])<.001))))continue;
+    return {position:p,from:pos(rider??s),animal:{...s},phase,side:sign,heading:angle(s.heading-sign*Math.PI/2),path};
+  }
+  return null;
+}
+
+/** Real-world XZ input. The owner animates the approach and the transfer,
+ * then feeds update only while riding. Snapshots never alias simulation state. */
+export class Riding {
+  readonly speed:number;
+  private mounted:MountedState|null=null;
+  private reservations:MountReservations;
+  private owner=Symbol('riding');
+  private velocity=0;
+  private yaw=0;
+  private reversing=false;
+  private obstruction:Block=null;
+
+  constructor(options:{walkSpeed:number;reservations?:MountReservations;maxSpeed?:number}){
+    const {walkSpeed,maxSpeed=RIDING.top}=options;
+    if(!Number.isFinite(walkSpeed)||walkSpeed<=0||walkSpeed>10||!Number.isFinite(maxSpeed)||maxSpeed<=0)
+      throw Error('Invalid riding speed');
+    this.speed=Math.min(RIDING.top,walkSpeed*RULE.speedMultiplier,maxSpeed);
+    this.reservations=options.reservations??new MountReservations();
+  }
+  get state():MountedState|null{return this.mounted?{...this.mounted}:null;}
+  isReserved(id:string){return this.reservations.isReserved(id);}
+  private get stopped(){return this.velocity===0&&this.yaw===0;}
+  diagnostics(){
+    return {reverse:this.velocity<0,signedSpeed:this.velocity,turnRate:this.yaw,blocked:!!this.obstruction,
+      reason:this.obstruction,canStop:!!this.mounted&&this.stopped};
+  }
+
+  private check(target:MountTarget,rider:MountPosition,world:MountWorld,side?:RideSide):Boarding{
+    if(this.mounted)return{ok:false,reason:'already-mounted'};
+    const candidate=prepareMount(target,rider,this.reservations);
+    if(!candidate.ok)return candidate;
+    const s=candidate.state;
+    // The simulation stores headings on either side of a full revolution.
+    // Keep the same branch for interpolation, including the first frame.
+    s.heading=target.heading;
+    if(!footing(s,world)||!body(world,s,s))return{ok:false,reason:'unsafe-body'};
+    const spot=transfer(s,world,rider,side);
+    if(!spot)return{ok:false,reason:'unsafe-approach'};
+    if(!transfer(s,world))return{ok:false,reason:'no-safe-exit'};
+    return {ok:true,state:s,approach:spot};
+  }
+  previewMount(target:MountTarget,rider:MountPosition,world:MountWorld,side?:RideSide):RideTransfer|null{
+    const result=this.check(target,rider,world,side);
+    return result.ok?result.approach:null;
+  }
+  tryMount(target:MountTarget,rider:MountPosition,world:MountWorld,side?:RideSide):Boarding{
+    const result=this.check(target,rider,world,side);
+    if(!result.ok)return result;
+    if(!this.reservations.claim(result.state.animalId,this.owner))return{ok:false,reason:'reserved'};
+    this.mounted={...result.state};
+    return result;
+  }
+  previewDismount(world:MountWorld,side?:RideSide):RideTransfer|null{
+    const s=this.mounted;
+    return s&&this.stopped&&footing(s,world)&&body(world,s,s)?transfer(s,world,undefined,side,undefined,true):null;
+  }
+
+  /** During the animation, check the exact same foothold and approach.
+   * A new obstacle must never switch sides or advance to a different offset. */
+  validTransfer(spot:RideTransfer,world:MountWorld){
+    const s=this.mounted;
+    if(!s||!this.stopped||spot.animal.animalId!==s.animalId||!(distance(spot.animal,s)<.001)||
+      !(Math.abs(angle(spot.animal.heading-s.heading))<.001)||!footing(s,world)||!body(world,s,s))return false;
+    const rider=spot.phase==='mount'?spot.from:undefined;
+    if(!rider&&!(distance(spot.from,s)<.001))return false;
+    const route=transfer(s,world,rider,spot.side,spot,true);
+    return !!route&&Math.abs(angle(route.heading-spot.heading))<.001;
+  }
+  tryDismount(world:MountWorld,choice?:RideSide|RideTransfer):Leaving{
+    if(!this.mounted)return{ok:false,reason:'not-mounted'};
+    const spot=typeof choice==='object'?
+      choice.phase==='dismount'&&this.validTransfer(choice,world)?choice:null:this.previewDismount(world,choice);
+    if(!spot)return{ok:false,reason:'no-safe-exit'};
+    this.release();
+    return{ok:true,...spot};
+  }
+  release(){
+    if(this.mounted)this.reservations.release(this.mounted.animalId,this.owner);
+    this.mounted=null;
+    this.velocity=this.yaw=0;
+    this.reversing=false;this.obstruction=null;
+  }
+  reset(){this.release();}
+
+  // Try a small physical arc. The world sweeps the whole oriented capsule,
+  // including pure turns, from the last accepted pose to this candidate.
+  private arc(s:MountedState,turn:number,travel:number,world:MountWorld):Block{
+    const a=s.heading+turn*.5,x=s.x+Math.sin(a)*travel,z=s.z-Math.cos(a)*travel;
+    const y=world.heightAt(x,z);
+    const next={...s,x,y,z,heading:s.heading+turn};
+    if(Math.abs(y-s.y)>Math.abs(travel)*RULE.maxSlope+RULE.groundTolerance||!footing(next,world))return 'terrain';
+    if(!body(world,s,next))return 'body';
+    // Keep an exit along the route. If both flanks were already obstructed
+    // by a moving crowd, retain the option to back out along a clear path.
+    if(!transfer(next,world)&&(travel>0||transfer(s,world)))return 'exit';
+    s.x=x;s.z=z;s.y=y;s.heading=next.heading;
+    return null;
+  }
+
+  private step(s:MountedState,h:number,input:Direction,world:MountWorld,reverse?:boolean){
+    const support=footing(s,world);
+    if(!support){
+      this.obstruction='terrain';this.yaw=this.velocity=s.speed=0;
+      return;
+    }
+    const m=Math.hypot(input.x,input.z),engaged=m>RIDING.dead;
+    const power=engaged?clamp((m-RIDING.dead)/(1-RIDING.dead)):reverse?1:0;
+    const desired=engaged?Math.atan2(input.x,-input.z):s.heading;
+    const behind=Math.abs(angle(desired-s.heading-Math.PI));
+    const backing=reverse??(engaged&&behind<(this.reversing?RIDING.reverseLeave:RIDING.reverseEnter));
+    this.reversing=backing&&this.velocity<=.4;
+    const delta=engaged?angle(desired-s.heading+(backing?Math.PI:0)):0;
+    const rate=RIDING.turn-(RIDING.turn-RIDING.fastTurn)*clamp(s.speed/RIDING.top);
+    const goal=Math.sign(delta)*Math.min(rate,Math.sqrt(2*RIDING.yawAccel*Math.abs(delta)));
+    const change=h*RIDING.yawAccel;
+    let yaw=clamp(this.yaw+clamp(goal-this.yaw,-change,change),-rate,rate);
+    let turn=h*(this.yaw+yaw)/2;
+    if(engaged&&turn*delta>=0&&Math.abs(turn)>=Math.abs(delta)){turn=delta;yaw=0;}
+
+    // Cap pace independently for direction error, actual curve and slope.
+    // Uphill effort is higher, descending also requires shorter steps.
+    const grade=backing?-support.grade:support.grade;
+    const slope=clamp(1-Math.abs(grade)*(grade>0?1.22:.82),.46,1);
+    const error=Math.abs(delta)*1.32;
+    const curve=error>=Math.PI/2?0:Math.min(Math.cos(error),1-.50*Math.abs(yaw)/rate);
+    const limit=backing?-Math.min(RIDING.reverse,this.speed):this.speed;
+    const requested=limit*power*curve*slope;
+    const target=requested*this.velocity<0?0:requested;
+    const accel=Math.abs(target)<s.speed?RIDING.brake:backing?1.65:RIDING.accel;
+    const dv=clamp(target-this.velocity,-accel*h,accel*h),velocity=this.velocity+dv;
+    // Integrate the acceleration triangle, then coast for any time left.
+    const travel=velocity*h-.5*dv*Math.abs(dv)/accel;
+    this.obstruction=null;
+    if(Math.abs(travel)+Math.abs(turn)>1e-12){
+      const blocked=this.arc(s,turn,travel,world);
+      if(blocked){
+        // A glance along a wall can still turn on the spot. If the nose
+        // cannot swing out, try a slow straight step, never a lateral slide.
+        const pivot=Math.abs(turn)>1e-8&&Math.abs(travel)>1e-8&&!this.arc(s,turn,0,world);
+        const creep=clamp(travel,-.65*h,.65*h);
+        const along=!pivot&&Math.abs(turn)>1e-8&&Math.abs(creep)>1e-8&&Math.abs(delta)<.7&&
+          !this.arc(s,0,creep,world);
+        this.obstruction=blocked;
+        this.yaw=pivot?yaw:0;this.velocity=along?creep/h:0;
+        s.speed=Math.abs(this.velocity);
+        return;
+      }
+    }
+    this.velocity=velocity;this.yaw=yaw;
+    s.speed=Math.abs(velocity);
+  }
+
+  /** Supply a direction in world coordinates, after camera conversion.
+   * Reverse is automatic behind the saddle. Pass false to turn around
+   * instead, or true for a dedicated reverse control even without a stick. */
+  update(dt:number,input:Direction,world:MountWorld,options:Options={}):MountedState|null{
+    const s=this.mounted;
+    if(!s)return null;
+    if(options.paused||!(dt>0)||dt>RIDING.maxFrame||!Number.isFinite(input.x+input.z))return this.state;
+    if(this.stopped&&!options.reverse&&Math.hypot(input.x,input.z)<=RIDING.dead){
+      this.reversing=false;this.obstruction=null;
+      return this.state;
+    }
+    const maxStep=Math.min(RIDING.step,RULE.sample/(this.speed+RIDING.turn*extent(s)));
+    const steps=Math.ceil(dt/maxStep);
+    for(let i=0;i<steps;i++){
+      this.step(s,dt/steps,input,world,options.reverse);
+      if(this.obstruction&&this.stopped)break;
+    }
+    return this.state;
+  }
+}

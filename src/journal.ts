@@ -102,6 +102,9 @@ function guide(h:Hooks){
 function controls(h:Hooks){
   const rows=[
     ['Caminhar','W A S D  /  setas','Analógico à esquerda'],['Correr','Segure Shift','Leve o analógico até a borda'],
+    ['Montar jumento na visita','Ao lado dele, Q para escolher e E para subir','Troque a ação até Montar jumento'],
+    ['Trotar, frear e recuar','Shift, Espaço e S com a câmera atrás','Borda, Frear e analógico para trás'],
+    ['Descer do jumento','E em uma rua livre','Toque em Descer do jumento'],
     ['Pular em terra ou no convés','Espaço','Toque em Pular'],
     ['Saltar pela lateral do barco','A ou D + Espaço','Analógico para o lado + Nadar'],
     ['Subir em mureta de pedra','Pare de frente e aperte Espaço','De frente, toque em Subir'],

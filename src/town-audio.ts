@@ -33,6 +33,7 @@ export type TownMix=Vec2&{
   people?:readonly StreetPerson[];animals?:readonly Animal[];fishing?:NetState;
   /** Free dive, from normal surface swimming (0) to fully immersed (1). */
   immersion?:number;
+  mounted?:string;hooves?:{strikes:number;trot:number};
   traversal?:TraversalMix;ride?:Ride;creel?:(Vec2&{y:number|null})|null;
 };
 type Voice={
@@ -670,7 +671,22 @@ export class TownAudio {
     }
   }
   private animals(dt:number,s:TownMix){
+    // The rider hears the four actual contacts, including diagonal pairs
+    // at a trot. Suppress the distant loop on the same animal.
+    if(s.hooves&&s.mounted){
+      const {strikes,trot}=s.hooves;
+      const hard=this.counters.surface==='stone';
+      let after=0;
+      for(let i=0;i<4;i++)if(strikes&(1<<i)){
+        const side=i%2?1:-1,rate=(i<2?1.02:.91)+(hard?.09:0)+.055*this.random();
+        const pan=bodyPan(s,.16*side,.02);
+        if(this.play('hoof',.105+.025*trot,{rate,after,pan}))this.counters.animals++;
+        if(hard)this.play('stone',.037,{rate:1.18,after,pan});
+        after+=.024;
+      }
+    }
     for(const a of s.animals??[]){
+      if(a.id===s.mounted)continue;
       const hen=a.kind==='chicken',dist=Math.sqrt(near(s,a));
       if((!hen&&a.kind!=='donkey')||!(dist<9))continue;
       const c=a.care;

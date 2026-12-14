@@ -14,6 +14,7 @@ import {MarketPlay} from './market-play.ts';
 import {benchRest} from './bench-rest.ts';
 import {marketScene} from './market-scene.ts';
 import {laneCamera} from './lane-camera.ts';
+import {groveCamera} from './grove-camera.ts';
 import {MarketCamera} from './market-camera.ts';
 import {passageShoulder} from './passage-camera.ts';
 import {TowCamera} from './tow-camera.ts';
@@ -111,6 +112,11 @@ import { Sfx } from "./audio.ts";
 import {FaunaAudio,type FaunaSoundHabitat} from './fauna-audio.ts';
 import {FAUNA_AUDIO_CREDITS,faunaAudioManifest} from './fauna-audio-manifest.ts';
 import {FaunaScene} from './fauna-renderer.ts';
+import {supportIncline} from './fauna-steering.ts';
+import {RidingTrip} from './riding-trip.ts';
+import {ridingWorld} from './riding-world.ts';
+import {ridingVisual} from './riding-visual.ts';
+import {ridingPins,mountDestination,offerRideFirst} from './riding-map.ts';
 import {faunaAssetsManifest} from './fauna-assets-manifest.ts';
 import {createFaunaPopulation,type FaunaPopulation} from './fauna-population.ts';
 import {stepFauna,type FaunaAgent} from './fauna-simulation.ts';
@@ -280,6 +286,7 @@ async function main() {
   ]);
   startup.check();
   const actor=requireHero(assets.heroi);
+  const rider=ridingVisual(actor.root);
   const traversalPose=createTraversalPose(actor.root);
   const wetCloth=createWetCloth(actor.root);
   startup.signal.addEventListener('abort',wetCloth.dispose,{once:true});
@@ -520,15 +527,26 @@ async function main() {
   // One graph, created by Go; audio never participates in startup readiness.
   let natureAudio:FaunaAudio|null=null,natureRunning=false;
   let faunaScene:FaunaScene|null=null,faunaPopulation:FaunaPopulation|null=null,faunaAgents:FaunaAgent[]=[];
-  const bystander=(x:number,z:number,r:number)=>{
+  const pedestrians=(x:number,z:number,r:number)=>{
     const nav=actualNpc();
     return companions.occupied(x,z,r)||!!residents.crowd?.occupied(x,z,r)||
-      !!nav&&((x-nav.pos.x)**2+(z-nav.pos.z)**2<(r+NPC_MOTION.radius)**2)||
-      faunaAgents.some(a=>a.kind!=='fish'&&(x-a.x)**2+(z-a.z)**2<(r+a.radius)**2);
+      !!nav&&((x-nav.pos.x)**2+(z-nav.pos.z)**2<(r+NPC_MOTION.radius)**2);
   };
+  const bystander=(x:number,z:number,r:number)=>pedestrians(x,z,r)||
+    faunaAgents.some(a=>a.kind!=='fish'&&(x-a.x)**2+(z-a.z)**2<(r+a.radius)**2);
   work.setBystander(bystander);
   ride.setPierOccupancy((x,z)=>bystander(x,z,.30));
   const animals=new AnimalCare(household,()=>faunaScene?.visibleApprovedAgents()??[]);
+  const mountTrip=new RidingTrip({
+    world:ridingWorld({physics:town.physics,margin:movementMargin,obstacles:[...town.boxes,...town.thresholds,...harbor.obstacles],
+      blocked:(x,z,r)=>treeBlocked(x,z,r)||work.blocked(x,z,r)||!!landed()&&insideObstacle(x,z,landed()!.box,r)||
+        !!nets?.stowed&&insideObstacle(x,z,nets.stowed.box,r),
+      shore:(x,z)=>deck(x,z)!==null||harbor.blocked(x,z)||ride.blocked(x,z),occupied:pedestrians,animals:()=>faunaAgents}),
+    nearby:p=>animals.riders(p),ready:a=>rider.available&&!!faunaScene?.saddle(a),
+    hold:(a,on)=>animals.riding(a,on),tell:(msg,time)=>household.say(msg,time),
+    incline:a=>{if(faunaPopulation)supportIncline(a,faunaPopulation.habitatTerrain)},
+  });
+  const hoofFloor=(x:number,z:number)=>town.physics.heightAt(x,z);
   let faunaStarted=false,faunaStatus='not-started',faunaError:string|null=null;
   let faunaBlocked:(x:number,z:number)=>boolean=()=>false;
   const AUDIO_KEY='gta:audio-muted';
@@ -564,7 +582,7 @@ async function main() {
   const audioPanels=new MutationObserver(syncOverlay);
   for(const id of ['credits','nuvem','end'])audioPanels.observe($(id),{attributes:true,attributeFilter:['hidden']});
   startup.signal.addEventListener('abort',()=>{
-    residents.dispose();
+    mountTrip.reset();rider.dispose();residents.dispose();
     natureAudio?.dispose();natureRunning=false;sfx.setPaused(true);audioPanels.disconnect();
     faunaScene?.dispose();faunaPopulation?.clear();faunaPopulation=null;faunaAgents=[];faunaBlocked=()=>false;faunaStatus='disposed';
     simao?.dispose();simao=null;simNav=null;npcStatus='disposed';
@@ -579,6 +597,7 @@ async function main() {
   foley.textContent='Passos e objetos · fontes CC0';foley.target='_blank';foley.rel='noopener';audioCredit.append(' · ',foley);
   $('credbody').append(audioCreditHeading,audioCredit);
   const failFauna=(error:unknown)=>{
+    if(mountTrip.active){mountTrip.reset();recover();}
     faunaScene?.dispose();faunaPopulation?.clear();faunaPopulation=null;faunaAgents=[];faunaBlocked=()=>false;
     faunaError=String(error);faunaStatus=startup.signal.aborted?'disposed':'unavailable';
     if(!startup.signal.aborted)console.warn('Fauna opcional indisponível; a jornada continua.',error);
@@ -631,7 +650,7 @@ async function main() {
   let portMark:Vec2|null=null;
   const atlas=galileeAtlas(terrain,network,lanes);
   let walkingTo:Vec2|null=null,doorHeading:number|null=null,doorOrbit:number|null=null,doorSettle=0;
-  const walkBlock=()=>ascent.active||motion.inMotion||motion.depth>.5||!ride.active&&motion.y-footSurface(player.pos.x,player.pos.z)>.17?'Volte a pisar em terra firme para seguir':walkingRestriction({
+  const walkBlock=()=>mountTrip.active?'Desça do jumento para seguir a pé':ascent.active||motion.inMotion||motion.depth>.5||!ride.active&&motion.y-footSurface(player.pos.x,player.pos.z)>.17?'Volte a pisar em terra firme para seguir':walkingRestriction({
     visiting,aboard:ride.active,carrying:work.carrying,delivery:!!commerce.destination,
     talking:!!activeTalk,leading:animals.walkSpeed!==null,
   });
@@ -661,6 +680,8 @@ async function main() {
       household.say(cruise.eligible?(touch?'Toque em 4× para acelerar. Mova o analógico para parar.':'T para acelerar a viagem. Mova o personagem para assumir o controle.'):'Mova o personagem para assumir o controle.');
       return true;
     },
+    ridingPins:()=>visiting&&faunaStatus==='ready'&&rider.available?
+      ridingPins(mountTrip,faunaScene?.visibleApprovedAgents()??[],player.pos,!!highlands):[],
     animals:()=>animals.markers(),waypoint:compass.waypointAt,pin:compass.pin,
     clearLine:(a,b)=>town.physics.clearLine(a,b),
     heightAt:(x,z)=>deck(x,z)??town.physics.heightAt(x,z),
@@ -702,7 +723,7 @@ async function main() {
     household.persist();work.persist();
     // A saved point must be reachable by an ordinary walker. A fall, a table,
     // open water or a half-completed climb never displaces a safe stop.
-    const hold=!ride.active&&(ascent.active||motion.inMotion||motion.depth>.5||
+    const hold=!ride.active&&(mountTrip.active||ascent.active||motion.inMotion||motion.depth>.5||
       !motion.wet&&motion.y>footSurface(player.pos.x,player.pos.z)+.19);
     if(hold&&show)household.say('Seu ponto de retorno fica na última posição segura em terra ou no cais.');
     if(visiting){
@@ -1021,13 +1042,14 @@ async function main() {
   let lastRoof:ReturnType<typeof roofHome>;
   const streetAbove=()=>ascent.active||!ride.active&&aboveStreet(town.physics,player.pos,motion.y);
   const shoes=shoeFloor(town.physics,harbor,deck);
-  support=(x,z)=>motion.inMotion||ascent.active?motion.y:ride.active?shoes.aboard(x,z,footSurface(x,z)):
+  support=(x,z)=>mountTrip.active||motion.inMotion||ascent.active?motion.y:ride.active?shoes.aboard(x,z,footSurface(x,z)):
     shoes.onLand(x,z,motion.y);
   const footing=new SafeFooting();
   const firm=(p:Vec2)=>!blocked(p.x,p.z)&&
     (deck(p.x,p.z)??town.physics.heightAt(p.x,p.z))>=-.08&&!residents.crowd?.occupied(p.x,p.z,.34);
   const markStop=()=>footing.remember(player,ride.voyage.ashore?ride.voyage.portId:null,firm);
   function newFooting(){
+    mountTrip.reset();
     tracks.clear();roofRun.cancel();lastRoof=undefined;
     explorer.carry(player.pos,footSurface(player.pos.x,player.pos.z));
     resting.reset();ascent.reset();woodSteps.update(null);
@@ -1041,6 +1063,7 @@ async function main() {
       return;
     }
     cruise.cancel();roofRun.cancel();anil.clear();activeTalk=null;actionFocus=null;contextAction.clear();
+    mountTrip.reset();
     if(ride.active||ride.anchored||ride.voyage.ashore)ride.secure(stop.port);
     ride.loan?.reset();tracks.clear();
     Object.assign(player.pos,stop.pos);
@@ -1093,9 +1116,13 @@ async function main() {
 
   const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
   const wish=new THREE.Vector3(),laneAim=new THREE.Vector3();
-  const lane=laneCamera((a,b,r)=>Math.min(explorer.shore.ray(a,b,null),town.physics.ray(a,b,r),
-    harbor.ray(a,b,r),ride.quayRay(a,b,r),work.ray(a,b,r),landed()?.ray(a,b,r)??1),
-    (x,z)=>Math.max(deck(x,z)??town.physics.heightAt(x,z),0)+.4,(x,z)=>!!town.physics.at(x,z));
+  const laneRay=(a:THREE.Vector3,b:THREE.Vector3,r:number)=>Math.min(
+    explorer.shore.ray(a,b,null),town.physics.ray(a,b,r),harbor.ray(a,b,r),
+    ride.quayRay(a,b,r),work.ray(a,b,r),landed()?.ray(a,b,r)??1);
+  const laneFloor=(x:number,z:number)=>Math.max(deck(x,z)??town.physics.heightAt(x,z),0)+.4;
+  const laneInside=(x:number,z:number)=>!!town.physics.at(x,z);
+  const lane=laneCamera(laneRay,laneFloor,laneInside);
+  const trees=groveCamera(scene,treeBlocked,laneRay,laneFloor,laneInside);
   let framing='off';
   // the story's two-shots (cinematic.ts): chosen when a line starts, blended in and out; cameraSolid matches the
   // obstruction test the follow camera already uses for houses and walls
@@ -1271,7 +1298,7 @@ async function main() {
     const live=playing&&!frozen&&!shot&&(!ended||roaming);
     const activeDt=live?dt:0;
     const freeHands=live&&!activeTalk&&state.phase!=='line'&&roam.phase!=='line'&&teaching.phase!=='line'&&teachingAnnounceLeft<=0;
-    const canRest=freeHands&&!ride.active&&!cruise.active&&!work.carrying&&animals.walkSpeed===null&&
+    const canRest=freeHands&&!mountTrip.active&&!ride.active&&!cruise.active&&!work.carrying&&animals.walkSpeed===null&&
       !animals.gesture&&!harbor.gesture&&!skipping.busy;
     if(resting.active&&!canRest&&!paused&&!frozen)resting.reset();
     const jump=input.takeJump()&&freeHands&&!motion.climbing&&!ascent.active;
@@ -1281,7 +1308,7 @@ async function main() {
     if(submersion.active&&anil.visit.active&&submersion.manual)submersion.resumeBed();
     depthBar.update(submersion,live&&!anil.visit.active&&!photo.active,activeDt,
       divingBefore?gamepad.depth():null);
-    explorer.prepare(player,t,cam.yaw,activeDt,freeHands&&!ride.active&&!streetAbove());
+    explorer.prepare(player,t,cam.yaw,activeDt,freeHands&&!mountTrip.active&&!ride.active&&!streetAbove());
     if(roofRun.active&&live&&(jump||Math.hypot(input.move.x,input.move.y)>.08||!canRest))
       roofRun.cancel();
     if(cruise.active){
@@ -1306,7 +1333,22 @@ async function main() {
     const previousX = player.pos.x, previousZ = player.pos.z;
     const overSide=ride.active&&Math.abs(input.move.x)>.38?Math.sign(input.move.x):0;
     const diving=jump&&!motion.airborne&&overSide!==0&&explorer.dive(player,overSide);
-    if(ride.active){
+    if(mountTrip.active){
+      if(live){
+        const side=Math.cos(cam.yaw),front=Math.sin(cam.yaw);
+        mountTrip.advance(dt,player,{
+          x:front*input.move.y+side*input.move.x,z:-side*input.move.y+front*input.move.x,
+          run:input.run,brake:jump,allowReverse:input.move.y<-.12,
+        });
+        explorer.carry(player.pos,mountTrip.y);
+        if(jump&&mountTrip.seated)gamepad.feedback();
+        if(prefs.autoCamera&&!REDUCED_MOTION&&cam.idle>1.1&&input.move.y>.22&&mountTrip.seated&&mountTrip.speed>.25){
+          const delta=mountTrip.heading-cam.yaw;
+          if(Math.cos(delta)>0)cam.yaw+=Math.atan2(Math.sin(delta),Math.cos(delta))*(1-Math.exp(-1.8*dt));
+        }
+        if(!mountTrip.active){markStop();persist(false);}
+      }
+    }else if(ride.active){
       if(live){
         ride.tick(player,cam,input,prefs.autoCamera,dt,t);
         if(ride.active&&!ride.crossing)explorer.aboard(player,dt,jump&&ride.canHop&&!motion.airborne);
@@ -1350,7 +1392,12 @@ async function main() {
         }
         if(cruise.status==='blocked')household.say('Passagem ocupada. Contorne o obstáculo ou atualize a rota no mapa.');
         else if(cruise.status==='arrived'){
-          if(trip&&matchesPin(walkingTo,trip.pin)){
+          const nearby=mountDestination(walkingTo)?nearestPoint(player.pos,animals.markers().filter(a=>a.kind==='donkey')):null;
+          if(nearby&&Math.hypot(nearby.x-player.pos.x,nearby.z-player.pos.z)<4){
+            player.heading=Math.atan2(nearby.x-player.pos.x,player.pos.z-nearby.z);
+            if(prefs.autoCamera)cam.yaw=player.heading;
+            doorSettle=0;
+          }else if(trip&&matchesPin(walkingTo,trip.pin)){
             const s=trip.station;
             player.heading=Math.atan2(s.x-player.pos.x,player.pos.z-s.z);
             if(prefs.autoCamera)cam.yaw=player.heading;
@@ -1368,7 +1415,8 @@ async function main() {
         if (prefs.autoCamera && cam.idle > 1.2 && input.move.y > .08) { let e = player.heading - cam.yaw; e = Math.atan2(Math.sin(e), Math.cos(e)); cam.yaw += e * Math.min(1, dt * 1.6); }
       }
     }
-    input.setJumpMode(!freeHands||motion.climbing||ascent.active?'hidden':ride.active?
+    input.setJumpMode(!freeHands||motion.climbing||ascent.active?'hidden':
+      mountTrip.active?mountTrip.seated?'brake':'hidden':ride.active?
       !ride.canHop?'hidden':overSide&&ride.clearSide(overSide)&&!motion.airborne?'dive':'jump':motion.edgeStone!==null?'vault':motion.button);
     if(live&&(motion.leap||motion.kick||motion.grabbed))gamepad.feedback();
     if(((motion.inMotion||ride.active)&&household.notice.startsWith('Corra até a ponta'))||
@@ -1379,7 +1427,7 @@ async function main() {
     }
     // Colliding with a wall must stop the walk cycle instead of walking in place.
     mv = dt>0&&(!ride.active||ride.crossing) ? Math.hypot(player.pos.x-previousX,player.pos.z-previousZ)/dt : 0;
-    if(ascent.active&&!ascent.approaching)mv=0;
+    if(mountTrip.mount>0||ascent.active&&!ascent.approaching)mv=0;
     if(ride.access?.active)mv=live?ride.access.speed:0;
     player.speed = mv;
     if (playing && state.phase === 'line' && mv < .06) {
@@ -1403,8 +1451,9 @@ async function main() {
     const terrace=overhead&&!ascent.active?(motion.airborne?lastRoof:
       motion.standing?roofHome(ladders,town.physics,player.pos,gy):undefined):undefined;
     lastRoof=terrace;
-    if(live&&!overhead&&motion.standing&&!motion.wet&&!ride.active&&
+    if(live&&!mountTrip.active&&!overhead&&motion.standing&&!motion.wet&&!ride.active&&
       Math.abs(gy-footSurface(player.pos.x,player.pos.z))<.15)markStop();
+    rider.restore();
     hero.root.position.set(player.pos.x,gy,player.pos.z);
     hero.root.rotation.y = -player.heading;
     skipping.restore();
@@ -1515,6 +1564,11 @@ async function main() {
         if(actionFocus&&!nearActions.some(o=>o.id===actionFocus))actionFocus=null;
         return receiver({ongoing:null,candidates:nearActions,chosen:actionFocus,mission:null});
       }
+      if(mountTrip.active){
+        nearActions=actionAllowed?mountTrip.controls(player.pos,gy):[];
+        hasMissionAction=false;activeTalk=null;actionFocus=null;
+        return receiver({ongoing:null,candidates:nearActions,chosen:null,mission:null});
+      }
       if(ascent.active||overhead||roofRun.active){
         nearActions=[];hasMissionAction=false;activeTalk=null;
         if(roofRun.active&&freeHands){
@@ -1552,6 +1606,9 @@ async function main() {
       if(actionAllowed)targets.push(...household.targets(player.pos),...commerce.targets(player.pos),...work.targets(player),...harbor.targets(player.pos),...animals.targets(player.pos),
         ...residents.crowd?.targets(player.pos,household.trade.figs>0)??[]);
       if(visiting&&actionAllowed){
+        if(freeHands&&!ride.active&&!cruise.active&&!resting.active&&motion.standing&&!motion.wet&&
+          !work.carrying&&!harbor.gesture&&!skipping.busy&&deck(player.pos.x,player.pos.z)===null)
+          targets.push(...mountTrip.offers(player.pos,gy));
         if(!ride.active&&!activeTalk&&!cruise.active&&motion.standing&&!motion.wet&&deck(player.pos.x,player.pos.z)===null&&
           !work.carrying&&!commerce.destination&&fishingStage()!=='returned'&&!crewReply&&!basketReply&&
           !harbor.gesture&&!animals.gesture&&animals.walkSpeed===null){
@@ -1565,6 +1622,7 @@ async function main() {
       nearActions=actionAllowed?candidates(targets,{pos:player.pos,heading:player.heading,height:gy},{
         clearLine:(a,b)=>town.physics.clearLine(a,b),deepWater:p=>!ride.active&&(deck(p.x,p.z)??terrain.heightAt(p.x,p.z))<-.52,
       }):[];
+      offerRideFirst(nearActions);
       nearActions=preferResponder(nearActions,explorer.responder);
       if(hello)nearActions.push(hello);
       if(loanOffer)nearActions.push(loanOffer);
@@ -1611,7 +1669,11 @@ async function main() {
     else if(selected.to==='target'&&selected.id==='talk:simao')activeTalk=beginConversation(state.followers.includes('simao'));
     else if(selected.to==='target'){
       const [kind,code]=selected.id.split(':');
-      if(kind==='roof'){
+      if(kind==='mount'){
+        if(mountTrip.use(selected.id,player,gy)){
+          actionFocus=null;cruise.cancel();resting.reset();contextAction.clear();gamepad.feedback();
+        }
+      }else if(kind==='roof'){
         if(code==='stop'){
           roofRun.cancel();gamepad.feedback();
         }else if(code==='run'){
@@ -1766,12 +1828,12 @@ async function main() {
     vesselZoom=REDUCED_MOTION||shot?zoom:THREE.MathUtils.damp(vesselZoom,zoom,5.7,dt);
     const afloat=photo.active?0:vesselZoom;
     const swimView=photo.active&&!submersion.active?0:motion.swim;
-    const normalRange=indoors?Math.min(2.48,cam.dist):THREE.MathUtils.lerp(cam.dist*(1-.18*swimView),innerHeight>innerWidth?13.6:11.75,afloat);
+    const normalRange=indoors?Math.min(2.48,cam.dist):THREE.MathUtils.lerp(cam.dist*(1-.18*swimView)+1.65*mountTrip.cameraLift,innerHeight>innerWidth?13.6:11.75,afloat);
     towCamera.update(player.pos,motion.swimming&&fishingStage()==='returned'?harbor.carrier.towPoint:undefined,
       cam.yaw,normalRange,camera.fov,camera.aspect,activeDt,
       visiting&&prefs.autoCamera&&!REDUCED_MOTION&&!photo.active&&!shot&&!indoors&&!ride.active);
     const followY=ride.active&&!ride.crossing?ride.seat.y+.36*(gy-ride.seat.y):motion.followY;
-    const immersion=diveFrame(submersion.offset,Math.max(.54,followY+1.55-resting.cameraDrop),
+    const immersion=diveFrame(submersion.offset,Math.max(.54,followY+1.55-resting.cameraDrop+mountTrip.cameraLift),
       normalRange+towCamera.back,indoors?Math.min(.39,cam.pitch):cam.pitch+.075*afloat+.075*swimView,innerHeight>innerWidth,photo.active,camera.aspect,camera.fov);
     const cd=immersion.dist,eyeY=immersion.y;
     let cp=immersion.angle;
@@ -1836,7 +1898,7 @@ async function main() {
         shoulderProbe.set(tmp.x+rightX*offset,tmp.y,tmp.z+rightZ*offset);
         return town.physics.ray(head,shoulderProbe,.19)===1&&town.physics.ray(tmp,shoulderProbe,.19)===1&&
           work.ray(head,shoulderProbe,.19)===1;
-      });
+      },faunaAgents);
     }
     shoulder=photo.active||shot?0:THREE.MathUtils.damp(shoulder,storeFacing,6.8,dt);
     if(Math.abs(shoulder)<.001)shoulder=0;
@@ -1893,7 +1955,7 @@ async function main() {
     cine.k += (want - cine.k) * Math.min(1, dt * 2.6);
     const k = cine.shot&&!photo.active ? ease(cine.k) : 0;
     if (k > 0 && cine.shot) {
-      lane.reset();chamber.reset();framing='off';
+      lane.reset();trees.reset();chamber.reset();framing='off';
       // the eye holds still; the aim follows the centre of what is framed as he moves, eased
       const ps = cineSubjects();
       const cx = ps.reduce((a, p) => a + p.x, 0) / ps.length, cz = ps.reduce((a, p) => a + p.z, 0) / ps.length;
@@ -1906,22 +1968,28 @@ async function main() {
       const roomAdjusted=chamber.update(head,wish,tmp,dt,!!indoors&&state.phase!=='intro'&&!shot&&!photo.active&&
         !lineOn&&!activeTalk&&!motion.wet&&prefs.autoCamera&&!REDUCED_MOTION&&cam.idle>.2);
       camera.position.copy(tmp);
-      const side=(shoulder*.24+towCamera.side+flank*.218)*THREE.MathUtils.smoothstep(head.distanceTo(tmp),.6,2.6);
+      const side=(shoulder*.24+towCamera.side+flank*.218+(photo.active?0:mountTrip.mount*.21))*THREE.MathUtils.smoothstep(head.distanceTo(tmp),.6,2.6);
       // Keep the resting face above the action row. Near a wall the arm
       // shortens, so reduce the downward correction with the orbit.
-      const range=head.distanceTo(tmp),drop=resting.cameraTilt*THREE.MathUtils.smoothstep(range,.65,2.82);
+      const range=head.distanceTo(tmp);
+      // Orbit from above walls, but aim closer to the saddle. Framing the
+      // rider from the eye alone clips the legs and hooves at close range.
+      const ridingTilt=photo.active?0:mountTrip.frameCamera(activeDt);
+      const drop=(resting.cameraTilt+ridingTilt)*THREE.MathUtils.smoothstep(range,.65,2.82);
       laneAim.set(head.x+rightX*side,head.y+Math.min(.15,range*.056)-Math.abs(side)*.38-swimView*.27-drop+immersion.aim,head.z+rightZ*side);
       const exterior=state.phase!=='intro'&&!shot&&!indoors&&!photo.active&&!lineOn&&!activeTalk&&
         !ride.active&&afloat<.05&&!motion.wet&&swimView<.05&&(!motion.climbing||motion.edgeStone!==null);
       framing=lane.update(head,wish,camera.position,laneAim,cam.yaw,dt,exterior);
       if(roomAdjusted)framing='room';
+      trees.update(head,camera.position,dt,exterior&&framing==='free'&&!overhead&&
+        !ascent.active&&!motion.climbing&&!roomAdjusted,laneAim);
       camera.lookAt(laneAim);
     }
-    const greeting=photo.active?0:greetingCamera.update(camera,town.physics,player.pos,paused?0:dt,!!shot||overhead||!!activeTalk||lineOn||REDUCED_MOTION||
+    const greeting=photo.active?0:greetingCamera.update(camera,town.physics,player.pos,paused?0:dt,mountTrip.active||!!shot||overhead||!!activeTalk||lineOn||REDUCED_MOTION||
       cruise.active||ride.active||mv>.06||!prefs.shake||
       !!look.dx||!!look.dy||Math.hypot(input.move.x,input.move.y)>.12||!playing&&!paused);
     domesticCamera.update(camera,town.physics,player.pos,paused?0:dt,
-      !!shot||frozen||photo.active||overhead||!!activeTalk||lineOn||greeting>0||REDUCED_MOTION||!prefs.shake||ride.active||!playing&&!paused,
+      mountTrip.active||!!shot||frozen||photo.active||overhead||!!activeTalk||lineOn||greeting>0||REDUCED_MOTION||!prefs.shake||ride.active||!playing&&!paused,
       !!look.dx||!!look.dy||Math.hypot(input.move.x,input.move.y)>.12||mv>.06||changeFocus);
     hudEl.classList.toggle('greeting',greeting>.47);
     const inspecting=submersion.active&&!photo.active&&!shot&&anil.lens(camera,anil.visit,REDUCED_MOTION);
@@ -1931,7 +1999,7 @@ async function main() {
     hero.root.visible=!!shot||!photo.noHero&&!inspecting&&!post&&greeting<.73&&camera.position.distanceToSquared(head)>.78**2;
     const handGesture:FishingGesture|undefined=motion.inMotion||motion.air>0?undefined:harbor.gesture;
     work.update(player,shot||frozen?0:dt,handGesture,motion.swim>0||motion.swimming||motion.climbing);
-    domesticPose.update(paused||frozen?0:dt,mv,!!shot||overhead||!!activeTalk||lineOn||ride.active||motion.inMotion||work.carrying||!!handGesture||animals.gesture);
+    domesticPose.update(paused||frozen?0:dt,mv,mountTrip.active||!!shot||overhead||!!activeTalk||lineOn||ride.active||motion.inMotion||work.carrying||!!handGesture||animals.gesture);
     if(ride.active&&!ride.access?.active&&!motion.inMotion&&motion.air===0)ride.hands(hero.root);
     traversalPose.apply(activeDt,{speed:mv,loaded:work.carrying,oars:handGesture?.oars,swim:motion.swim,air:motion.air,vy:motion.vy,stroke:motion.stroke,
       land:motion.land,bump:explorer.bump,depth:motion.depth,seat:resting.pose,roof:ascent.pose??undefined,...motion.pose,...(anil.visit.pose?{anchor:anil.visit.pose}:{})});
@@ -1945,18 +2013,21 @@ async function main() {
     hudEl.classList.toggle("cine", k > 0.5);
     // Animal downloads do not gate Go. Empty/pending catalogues never generate a population.
     // Muting audio does not freeze animals; menus/visibility use the same independent pause gate.
+    const mountDiscs=mountTrip.bodies();
     if(faunaPopulation&&faunaScene&&audioAllowed()){
       try{
         const view=faunaPopulation.update(player.pos);
         if(view.agents!==faunaAgents){faunaAgents=view.agents;faunaScene.sync(faunaAgents);}
         animals.tick(dt,player.pos);
-        stepFauna(faunaAgents,faunaPopulation.habitatTerrain,faunaBlocked,player.pos,dt,{activeRadius:45,
-          occupied:(x,z,r)=>companions.occupied(x,z,r)||!!residents.crowd?.occupied(x,z,r)});
-        faunaScene.update(dt,player.pos);
+        const animal=mountTrip.animal;
+        stepFauna(faunaAgents,faunaPopulation.habitatTerrain,faunaBlocked,player.pos,dt,{activeRadius:45,ridden:animal?.id,
+          occupied:(x,z,r)=>pedestrians(x,z,r)||mountDiscs.some(p=>(x-p.x)**2+(z-p.z)**2<(r+p.radius)**2)});
+        faunaScene.update(dt,player.pos,{visit:visiting,ground:hoofFloor,riding:animal?{animal,amount:mountTrip.mount}:undefined});
       }catch(error){failFauna(error);}
     }
+    const hooves=rider.apply(activeDt,mountTrip,faunaScene);
     const rung=woodSteps.update(ascent.pose);
-    if(playing&&!shot&&!frozen)sfx.world(dt,{...player.pos,immersion:submersion.blend,yaw:cam.yaw,heading:player.heading,speed:mv,height:gy,walkTime:actor.walkTime,
+    if(playing&&!shot&&!frozen)sfx.world(dt,{...player.pos,hooves,mounted:mountTrip.animal?.id,immersion:submersion.blend,yaw:cam.yaw,heading:player.heading,speed:mv,height:gy,walkTime:actor.walkTime,
       traversal:{wet:motion.wet,airborne:motion.airborne,swim:motion.swim,stroke:motion.stroke,land:motion.landed,
         splash:motion.splash,leap:motion.leap,bump:explorer.sound,depth:motion.depth,climbing:motion.climbing||ascent.active,grabbed:motion.grabbed,stone:motion.edgeStone!==null,rung,terrace:!!terrace},
       ride,creel:fishingStage()==='accepted'?harbor.basket.afloat:null,
@@ -1965,7 +2036,7 @@ async function main() {
       dialogue:!!activeTalk||state.phase==='line'});
     if(natureRunning)natureAudio?.update(dt,{x:player.pos.x,y:hero.root.position.y+1.55,z:player.pos.z,yaw:cam.yaw},faunaScene?.visibleApprovedAgents()??[]);
     sunlight(photo.light,photo.active?2.5:dt);
-    tracks.update(activeDt,actor.walkTime,mv,ride.active||motion.inMotion||motion.wet||overhead,camera,
+    tracks.update(activeDt,actor.walkTime,mv,mountTrip.mount>0||ride.active||motion.inMotion||motion.wet||overhead,camera,
       motion.climbing||motion.airborne?undefined:waterY);
     neighborhood.update(shot?{x:shot.eye[0],z:shot.eye[2]}:player.pos,t,photo.light);
     contents.update(player.pos,t,domesticPose.lever);
@@ -1973,7 +2044,7 @@ async function main() {
     if((!paused||photo.active)&&residents.crowd){
       const nav=actualNpc();
       residents.update(player.pos,camera.position,town.physics,frozen||shot?0:dt,
-        [...faunaAgents,...(nav?[nav.pos]:[]),...companions.bodies().map(b=>({...b.pos,radius:b.radius}))],
+        [...(mountTrip.active?faunaAgents.filter(a=>a!==mountTrip.animal):faunaAgents),...mountDiscs,...(nav?[nav.pos]:[]),...companions.bodies().map(b=>({...b.pos,radius:b.radius}))],
         !aboveStreet(town.physics,player.pos,gy));
     }
     sun.position.set(player.pos.x + sunDir.x * 120, hero.root.position.y + sunDir.y * 120, player.pos.z + sunDir.z * 120);
@@ -2020,6 +2091,18 @@ async function main() {
             'Z sobe, X desce e C alterna entre profundidade fixa e automática.');
         hud.roam({kind:'free',activity:(submersion.manual?'MANUAL · ':'MERGULHO · ')+depth+' m',objective,dist:null,
           line:null,narrative:detail,guidance:detail,routes:[]},state,player.pos,player.heading,null,followers,notice,dt,input.touch);
+      }else if(mountTrip.active&&!lineOn){
+        const drive=mountTrip.diagnostics();
+        const pace=drive.reverse?'RÉ':mountTrip.speed>2?'TROTE':mountTrip.speed>.04?'PASSO':'PARADO';
+        const objective=drive.phase==='return'?'Voltando ao apoio':drive.phase==='approach'?'Aproximando pela lateral':
+          drive.phase==='mount'?'Subindo na manta':drive.phase==='stopping'?'Procurando apoio':
+          drive.phase==='dismount'||drive.phase==='leave'?'Descendo para a rua':
+          drive.blocked?'Passagem ocupada':drive.phase==='brake'?drive.canStop?'Solte o direcional':'Freando':'Siga pelas ruas largas';
+        const detail=drive.blocked?'Puxe para trás para recuar.':
+          !mountTrip.seated?'Espere o movimento terminar ou cancele.':
+          input.touch?'Arraste até a borda para trotar. Use Frear para parar.':'Shift para trotar, Espaço para frear. Puxe para trás para recuar.';
+        hud.roam({kind:'free',activity:'JUMENTO · '+pace,objective,dist:null,line:null,narrative:detail,guidance:detail,routes:[]},
+          state,player.pos,player.heading,null,followers,notice,dt,input.touch);
       }else if(roofRun.active&&!lineOn){
         const run=roofRun.diagnostics();
         const detail=run.phase==='retreat'?'Espere a passagem ficar livre antes de tentar outra vez.':'Mova-se ou pule para assumir o controle.';
@@ -2230,6 +2313,8 @@ async function main() {
       work:()=>work.snapshot(),harbor:()=>harbor.diagnostics,quarter:()=>neighborhood.stats,roofs:()=>roofs.stats,
       dive:()=>({...submersion.diagnostics(),...lakeView.diagnostics(),camera:camera.position.toArray(),
         ready:motion.swimming&&motion.depth>=3.1&&submersion.ready(player.pos)}),
+      rider:()=>({...mountTrip.diagnostics(),visual:rider.diagnostics(),saddles:faunaScene?.visibleApprovedAgents()
+        .filter(a=>faunaScene?.saddle(a)).map(a=>a.id)??[]}),
       terraces:()=>({ladders,art:ladderArt.stats,climb:ascent.diagnostics(),run:roofRun.diagnostics(),overhead:streetAbove(),rung:woodSteps.side}),
       tasks:()=>tasks.snapshot(),gamepad:gamepad.state,
       route:()=>({mark:compass.waypointAt(),points:hud.route,hint:map.getHint(),length:map.getPath().length,

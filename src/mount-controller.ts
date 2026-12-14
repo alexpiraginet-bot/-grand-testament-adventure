@@ -4,14 +4,18 @@ export interface MountTarget extends MountPosition {
   id:string;kind:string;heading:number;radius:number;halfHeight:number;
   /** Reviewed conservative height of the complete donkey+rider, not only the animal. */
   mountedHeight:number;
+  /** Overall front-to-back half extent, including the two round ends. */
+  halfLength?:number;
   approved:boolean;visualReady:boolean;
 }
 export interface MountedState extends MountPosition {
-  animalId:string;heading:number;radius:number;halfHeight:number;height:number;speed:number;
+  animalId:string;heading:number;radius:number;halfHeight:number;height:number;speed:number;halfLength?:number;
 }
 export interface MountBodyQuery {
   from:MountPosition;to:MountPosition;radius:number;height:number;animalId:string;
   phase:'mount'|'ride'|'dismount';
+  /** For an oriented sweep. Heading zero faces -Z. Without these, use a disc. */
+  fromHeading?:number;toHeading?:number;halfLength?:number;
 }
 export interface MountWorld {
   heightAt(x:number,z:number):number;
@@ -68,6 +72,28 @@ function traverse(world:MountWorld,from:MountPosition,to:MountPosition,radius:nu
   return world.bodyClear({from:copyPosition(from),to:copyPosition(to),radius,height,animalId,phase})===true;
 }
 
+export {support as mountSupport,traverse as mountTraverse};
+
+/** Eligibility and measured geometry shared by the original disc controller and free riding. */
+export function prepareMount(target:MountTarget,rider:MountPosition,reservations:MountReservations):MountResult {
+  if(!target||!finite(target)||!rider||!finite(rider)||target.kind!=='donkey'||target.approved!==true
+    ||typeof target.id!=='string'||!target.id.length||target.id.length>160
+    ||![target.heading,target.radius,target.halfHeight,target.mountedHeight].every(Number.isFinite)
+    ||target.radius<=0||target.radius>3||target.halfHeight<=0||target.halfHeight>3
+    ||target.mountedHeight<Math.max(target.halfHeight*2,MOUNT_RULES.riderHeight)||target.mountedHeight>6)
+    return{ok:false,reason:'invalid-target'};
+  if(target.halfLength!==undefined&&(!Number.isFinite(target.halfLength)||
+    target.halfLength<Math.max(target.radius,MOUNT_RULES.riderRadius)||target.halfLength>3))
+    return{ok:false,reason:'invalid-target'};
+  if(target.visualReady!==true)return{ok:false,reason:'visual-not-ready'};
+  if(reservations.isReserved(target.id))return{ok:false,reason:'reserved'};
+  if(length(target,rider)>MOUNT_RULES.reach||Math.abs(target.y-rider.y)>.35)return{ok:false,reason:'too-far'};
+  const next:MountedState={animalId:target.id,x:target.x,y:target.y,z:target.z,heading:angle(target.heading),
+    radius:Math.max(target.radius,MOUNT_RULES.riderRadius),halfHeight:target.halfHeight,height:target.mountedHeight,speed:0};
+  if(target.halfLength!==undefined)next.halfLength=target.halfLength;
+  return{ok:true,state:next};
+}
+
 export class MountController {
   readonly speed:number;
   private mounted:MountedState|null=null;
@@ -84,17 +110,9 @@ export class MountController {
 
   tryMount(target:MountTarget,rider:MountPosition,world:MountWorld):MountResult {
     if(this.mounted)return{ok:false,reason:'already-mounted'};
-    if(!target||!finite(target)||!finite(rider)||target.kind!=='donkey'||target.approved!==true
-      ||typeof target.id!=='string'||!target.id.length||target.id.length>160
-      ||![target.heading,target.radius,target.halfHeight,target.mountedHeight].every(Number.isFinite)
-      ||target.radius<=0||target.radius>3||target.halfHeight<=0||target.halfHeight>3
-      ||target.mountedHeight<Math.max(target.halfHeight*2,MOUNT_RULES.riderHeight)||target.mountedHeight>6)
-      return{ok:false,reason:'invalid-target'};
-    if(target.visualReady!==true)return{ok:false,reason:'visual-not-ready'};
-    if(this.isReserved(target.id))return{ok:false,reason:'reserved'};
-    if(length(target,rider)>MOUNT_RULES.reach||Math.abs(target.y-rider.y)>.35)return{ok:false,reason:'too-far'};
-    const next:MountedState={animalId:target.id,x:target.x,y:target.y,z:target.z,heading:angle(target.heading),
-      radius:Math.max(target.radius,MOUNT_RULES.riderRadius),halfHeight:target.halfHeight,height:target.mountedHeight,speed:0};
+    const checked=prepareMount(target,rider,this.reservations);
+    if(!checked.ok)return checked;
+    const next=checked.state;
     if(!traverse(world,rider,next,MOUNT_RULES.riderRadius,MOUNT_RULES.riderHeight,target.id,'mount'))return{ok:false,reason:'unsafe-approach'};
     if(!traverse(world,next,next,next.radius,next.height,target.id,'ride'))return{ok:false,reason:'unsafe-body'};
     if(!this.exit(next,world))return{ok:false,reason:'no-safe-exit'};
