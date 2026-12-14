@@ -41,7 +41,7 @@ export function setupHarbor(scene:THREE.Scene,terrain:Terrain,houseMaps:HouseMap
   const piers=pierMeshes(group,terrain,layout,mats,mobile,sample);
   const shore=strand(group,terrain,layout,mats,mobile);
   const sail=fleet(group,mats,mobile,sample),net=fishingNet(group,mobile,sample);
-  const ride=harborRide(group,mats,mobile,sample,terrain,layout.solids),crew=fishingCrew(group,mobile,sample);
+  const ride=harborRide(group,mats,mobile,sample,terrain,layout.solids),crew=fishingCrew(group,mobile,sample,ride.moved);
   const bridges=firstPierBridges(group,mats,ride.access,piers.openings);
   const basket=createFisherBasket(group,mats,mobile,sample);
   const carrier=createCreelCarrier(group,basket,sample,id=>id===SKIFF?ride.pose:ride.moved(id));

@@ -25,10 +25,10 @@ type Animal=Pick<FaunaAgent,'id'|'kind'|'x'|'z'|'speed'>&{
 export type TraversalMix={
   wet:boolean;airborne:boolean;swim:number;stroke:number;depth:number;
   land:number;splash:number;leap:boolean;bump:number;
-  grabbed?:boolean;climbing?:boolean;
+  grabbed?:boolean;climbing?:boolean;stone?:boolean;
 };
 export type TownMix=Vec2&{
-  yaw:number;speed:number;height:number;walkTime?:number;
+  yaw:number;heading?:number;speed:number;height:number;walkTime?:number;
   deck:boolean;inside:boolean|Pick<Dwelling,'fixtures'|'plan'>|null;night:boolean;dialogue?:boolean;
   people?:readonly StreetPerson[];animals?:readonly Animal[];fishing?:NetState;
   traversal?:TraversalMix;ride?:Ride;creel?:(Vec2&{y:number|null})|null;
@@ -72,6 +72,13 @@ export function footing(s:Pick<TownMix,'x'|'z'|'deck'|'inside'|'height'|'travers
 function pan(s:TownMix,q:Vec2){
   const x=q.x-s.x,z=q.z-s.z;
   return clamp((x*Math.cos(s.yaw)+z*Math.sin(s.yaw))/Math.max(1,Math.hypot(x,z)),-.91,.91);
+}
+// Project a body-relative contact onto the camera's right axis. A
+// front-facing camera swaps feet, a side view separates hands and heels.
+function bodyPan(s:TownMix,side:number,front:number){
+  if(!Number.isFinite(s.heading))return side;
+  const a=s.heading!-s.yaw;
+  return side*Math.cos(a)+front*Math.sin(a);
 }
 function merchant(service?:string):Foley{
   switch(service){
@@ -164,6 +171,7 @@ export class TownAudio {
   private stroke:number|null=null;
   private contactAt=0;
   private splashAt=0;
+  private riseAt=0;
   private idle:number|null=null;
   private warmIndex=0;
   private warmPier=0;
@@ -187,7 +195,7 @@ export class TownAudio {
   private heard=new Map<string,{time:number;elapsed:number;response:string;next:number}>();
   private failure:string|null=null;
   private counters={steps:0,surface:'dirt' as Footing,actions:0,people:0,market:0,animals:0,panels:0,
-    leaps:0,landings:0,splashes:0,strokes:0,kicks:0,brushes:0,grabs:0,skips:0,
+    leaps:0,landings:0,splashes:0,breaths:0,strokes:0,kicks:0,brushes:0,grabs:0,skips:0,
     departures:0,moorings:0,sheets:0,washes:0,rattles:0,
     extensions:0,retractions:0,poles:0};
   constructor(ctx:AudioContext,master:GainNode){
@@ -217,17 +225,20 @@ export class TownAudio {
    * works on demand when no idle time is offered. */
   private warmMovement(crossing:boolean){
     const pier=crossing&&this.warmPier<pierSamples.length;
-    if(this.idle!==null||!pier&&(this.time<this.warmAt||this.warmIndex>=movementSamples.length)||
+    // The first deep entry leaves ~690 ms to bake the intake before
+    // surfacing. Keep its 38 kB out of sessions spent entirely on land.
+    const inhale=!pier&&this.riseAt>0&&!this.samples.has('inhale');
+    if(this.idle!==null||!pier&&(this.time<this.warmAt||!inhale&&this.warmIndex>=movementSamples.length)||
       typeof window==='undefined'||typeof window.requestIdleCallback!=='function'||
       typeof window.cancelIdleCallback!=='function')return;
     this.idle=window.requestIdleCallback(deadline=>{
       this.idle=null;
-      if(this.ctx.state!=='running'||this.failure)return;
-      const kind=pier?pierSamples[this.warmPier]:movementSamples[this.warmIndex];
-      if(!this.samples.has(kind)&&deadline.timeRemaining()<(kind==='plunge'?13:pier?10:8)){
-        this.warmAt=this.time+.5;return;
+      if(this.ctx.state!=='running'||this.failure||inhale&&!this.riseAt)return;
+      const kind=inhale?'inhale':pier?pierSamples[this.warmPier]:movementSamples[this.warmIndex];
+      if(!this.samples.has(kind)&&deadline.timeRemaining()<(kind==='plunge'||inhale?13:pier?10:8)){
+        this.warmAt=this.time+(inhale?.12:.5);return;
       }
-      try{this.sample(kind);if(pier)this.warmPier++;else this.warmIndex++;}
+      try{this.sample(kind);if(pier)this.warmPier++;else if(!inhale)this.warmIndex++;}
       catch{this.warmIndex=movementSamples.length;this.warmPier=pierSamples.length;}
     });
   }
@@ -242,7 +253,7 @@ export class TownAudio {
     for(const v of this.voices)if(!worldOnly||!v.panel)this.finish(v,true);
     this.residentStride.clear();this.heard.clear();this.tape.pause();
     if(this.idle!==null){window.cancelIdleCallback(this.idle);this.idle=null;}
-    this.standingOn=null;this.stroke=null;this.contactAt=this.splashAt=0;
+    this.standingOn=null;this.stroke=null;this.contactAt=this.splashAt=this.riseAt=0;
     if(this.voyage)this.voyage.last=0;
     this.gangwayId=-1;this.channel=null;
     this.bob=null;
@@ -256,7 +267,9 @@ export class TownAudio {
     try{
       const take=this.tape.next(kind),b=take?.buffer??this.sample(kind);
       const source=ctx.createBufferSource(),gain=ctx.createGain();
-      const pan=opts.pan&&ctx.createStereoPanner?ctx.createStereoPanner():null;
+      // A spatial source directly ahead still needs the same equal-power
+      // panning law. Bypassing it at zero would jump 3 dB on a tiny turn.
+      const pan=opts.pan!==undefined&&ctx.createStereoPanner?ctx.createStereoPanner():null;
       const t=ctx.currentTime+(opts.after??0),rate=(opts.rate??1)*(.969+.062*this.random(opts.pier));
       voice={source,gain,pan,panel:!!opts.panel,end:t+(take?.duration??b.duration)/rate};
       this.voices.add(voice);
@@ -451,7 +464,7 @@ export class TownAudio {
     if(s.traversal){
       if(this.traversal(dt,s,s.traversal))return;
     }else{
-      this.standingOn=this.counters.surface;this.stroke=null;
+      this.standingOn=this.counters.surface;this.stroke=null;this.riseAt=0;
     }
     if(s.speed<.09||this.time<this.contactAt)return;
     const depth=this.counters.surface==='wade'&&s.traversal?clamp(s.traversal.depth,0,1):0;
@@ -461,7 +474,7 @@ export class TownAudio {
       if(from>=delta)continue;
       const rate=clamp(.93+s.speed*.036,.93,1.12)-depth*.16;
       const level=clamp(.071+s.speed*.021,.073,.182)*(1-.22*depth);
-      if(this.play(this.counters.surface,level*(s.dialogue?.68:1),{rate,pan:i%2?-.135:.135})){
+      if(this.play(this.counters.surface,level*(s.dialogue?.68:1),{rate,pan:bodyPan(s,i%2?-.135:.135,.058)})){
         this.counters.steps++;
         // Do not double a step when the foot crosses the waterline.
         if(s.traversal)this.contactAt=this.time+.076;
@@ -471,11 +484,12 @@ export class TownAudio {
   private traversal(dt:number,s:TownMix,m:TraversalMix){
     const surface=this.counters.surface,takeoff=this.standingOn??surface;
     const swimming=m.wet&&m.swim>.025,level=s.dialogue?.64:1;
+    if(!m.wet||m.climbing||m.grabbed||this.time>this.riseAt+.55)this.riseAt=0;
     if(m.climbing||m.grabbed){
       this.stroke=null;this.standingOn=null;
       // At 13% of the haul the palms bear weight. The water on the
       // sleeves comes off slightly later as the shoulders rise.
-      if(m.grabbed&&this.play('wood',.066*level,{rate:.91,after:.125-dt})){
+      if(m.grabbed&&this.play(m.stone?'stone':'wood',.066*level,{rate:.91,after:.125-dt})){
         this.counters.grabs++;
         this.play(m.wet?'pull':'linen',.052*level,{rate:1.06,after:.24-dt});
       }
@@ -487,10 +501,11 @@ export class TownAudio {
     this.stroke=swimming&&m.swim>.45&&!m.airborne&&s.speed>.14&&Number.isFinite(m.stroke)?m.stroke:null;
     // A fall can touch the water, then transition into buoyancy a few
     // frames later. Keep that one splash, like the visible entry ring.
-    if(splash>0&&this.time>=this.splashAt){
+    if(splash>0&&this.time>=this.splashAt&&!(this.riseAt&&splash<=.25)){
       // Short pushes disturb the surface, while a fall displaces a sheet
       // of water. Layer real lake audio after the leading contact.
       const plunge=splash>.42;
+      if(plunge&&m.wet&&m.depth>=.96&&m.swim<.35)this.riseAt=this.time+.69;
       if(this.play(plunge?'plunge':'pull',(.052+.114*splash)*level,{rate:1.14-.25*splash})){
         this.counters.splashes++;
         this.play(m.depth<.36?'wade':'pour',(.027+.061*splash)*level,{after:.048,rate:1.26-.23*splash});
@@ -503,11 +518,22 @@ export class TownAudio {
       }
       this.contactAt=this.time+.1;
     }else if(land>0&&!swimming&&(!m.wet||this.time>=this.splashAt)){
+      // Knees flex after the first footfall. Only a hard, dry landing
+      // needs a stronger second contact and time to take the next step.
+      const load=m.wet?0:clamp((land-.44)/.48,0,1);
       if(this.play(surface,(.067+.128*land)*level,{rate:1.04-.24*land})){
         this.counters.landings++;
-        if(land>.12)this.play('settle',.095*land*level,{after:.008,rate:1.09-.18*land});
+        if(land>.12)this.play('settle',(.095+.049*load)*land*level,
+          {after:.008+.036*load,rate:1.09-.18*land});
       }
-      this.contactAt=this.time+.115;
+      this.contactAt=this.time+.115+.108*load;
+    }
+    // The buoyancy transition is part of the same dive, often more than
+    // 230 ms after entry from a low gunwale. Breathe once on resurfacing.
+    // No queued source survives a pause, climb or interrupted swim.
+    if(this.riseAt&&this.time>=this.riseAt&&m.swim>.82&&!m.airborne){
+      this.riseAt=0;
+      if(!s.dialogue&&this.play('inhale',.046,{ambient:true}))this.counters.breaths++;
     }
     if(Math.abs(m.bump)>0){
       const side=clamp(m.bump,-1,1);
@@ -524,12 +550,13 @@ export class TownAudio {
       if(delta>0&&delta<=dt*20+.001){
         const pace=clamp(s.speed/2.4,0,1),gain=level*clamp(m.swim,0,1);
         if(pulling(this.stroke)){
-          if(this.play('pull',(.039+.062*pace)*gain,{rate:.91+.22*pace})){
+          const centre=typeof this.ctx.createStereoPanner==='function'?Math.SQRT2:1;
+          if(this.play('pull',(.039+.062*pace)*gain*centre,{rate:.91+.22*pace,pan:bodyPan(s,0,.23)})){
             this.counters.strokes++;
-            this.play('pour',(.019+.021*pace)*gain,{rate:1.34,after:.052,pan:.16});
+            if(!this.riseAt)this.play('pour',(.019+.021*pace)*gain,{rate:1.34,after:.052,pan:bodyPan(s,.16,.18)});
           }
         }else{
-          if(this.play('pull',(.021+.033*pace)*gain,{rate:.72+.12*pace,pan:-.08}))this.counters.kicks++;
+          if(this.play('pull',(.021+.033*pace)*gain,{rate:.72+.12*pace,pan:bodyPan(s,-.08,-.2)}))this.counters.kicks++;
         }
       }
     }

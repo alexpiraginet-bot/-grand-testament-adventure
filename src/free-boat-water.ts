@@ -8,6 +8,7 @@ import {pierPoint,PIER_END,PIER_WIDTH,pierCoords,BERTH_OFFSET,CHANNEL,type Port}
 import {renderedGroundHeight} from './village-house-placement.ts';
 import {isRegionalBoat,regionalBoatPlan,regionalBoatId,type RegionalBoat,type MooringBoat} from './regional-boat.ts';
 import {PIER_BOATS,isPierBoat} from './first-pier-channel.ts';
+import {isFisherBoat,type FisherBoat} from './fisher-loan.ts';
 
 /** The original eight can be boarded from the water at any time.
  * A first-pier boat joins the same pilot pool only once untied. */
@@ -17,8 +18,8 @@ export function isFreeBoat(id:number):id is FreeBoat{return (FREE_BOATS as reado
 export const PILOT_BOATS=[...FREE_BOATS,...PIER_BOATS] as const;
 // PILOT_BOATS remains the fixed local list. Instantiate regional vessels
 // only from the ports available in this world's chart.
-export type PilotBoat=FreeBoat|MooringBoat;
-export function isPilotBoat(id:number):id is PilotBoat{return isFreeBoat(id)||isPierBoat(id)||isRegionalBoat(id);}
+export type PilotBoat=FreeBoat|MooringBoat|FisherBoat;
+export function isPilotBoat(id:number):id is PilotBoat{return isFreeBoat(id)||isPierBoat(id)||isRegionalBoat(id)||isFisherBoat(id);}
 export type Helm=Vec2&{heading:number};
 export type FloatPose=Vec2&{yaw:number};
 export type PoseReader=(id:number)=>FloatPose|null|undefined;
@@ -138,6 +139,7 @@ export class FreeBoatWater{
   private body=new Shape(rim,'fleet');
   private cargoBody=new Shape(rim,'fleet',undefined,true);
   private person=new Shape(box(.31,.31),'fleet');
+  private fisherSlips:Shape[]=[];
   readonly ids:readonly PilotBoat[];
   private cargo=new Map<RegionalBoat,{plan:BoatPlan;port:Port;ship:Shape}>();
   port(id:RegionalBoat){return this.cargo.get(id)?.port;}
@@ -152,6 +154,14 @@ export class FreeBoatWater{
   }
   constructor(field:Terrain,solids:readonly Obstacle[]=[],ports:readonly Port[]=[],story?:FloatPose){
     this.field=field;this.bounds=field.extent*.5-60;
+    // Recovery and the end of a mooring passage may put a vessel straight
+    // into its own slip. Only occupied fishing boats must leave the slip
+    // free, even when its normal occupant is somewhere else on the lake.
+    const home=BOATS[SKIFF];
+    const reserve=(p:Vec2,yaw:number,size:number,blade=false)=>
+      this.fisherSlips.push(new Shape(rim,'pier',undefined,blade).set(p.x,p.z,Math.cos(yaw),Math.sin(yaw),size));
+    reserve(home,home.rot,home.scale);
+    for(const id of PIER_BOATS){const b=BOATS[id];reserve(b,b.rot,b.scale);}
     const add=(p:Vec2,rot:number,hx:number,hz:number,kind:Contact['kind'])=>
       this.barriers.push(new Shape(box(hx,hz),kind).set(p.x,p.z,Math.cos(rot),Math.sin(rot)));
     for(const p of PIER_SITES)add({x:p.x,z:p.z+p.length/2},-Math.PI/2,p.length/2,p.half+.06,'pier');
@@ -164,7 +174,10 @@ export class FreeBoatWater{
       const len=p.length+PIER_END;
       add(pierPoint(p,len/2),-Math.atan2(p.forward.z,p.forward.x),len/2,PIER_WIDTH/2+.135,'pier');
       const id=regionalBoatId(p),ship=new Shape(rim,'fleet',id,true);
-      this.cargo.set(id,{plan:regionalBoatPlan(p),port:p,ship});
+      const plan=regionalBoatPlan(p);
+      this.cargo.set(id,{plan,port:p,ship});
+      reserve(p.berth,Math.PI/2-p.heading,home.scale);
+      reserve(plan,plan.rot,plan.scale,true);
       this.barriers.push(ship);
     }
     if(story)this.barriers.push(new Shape(rim,'fleet',-1).set(story.x,story.z,Math.cos(story.yaw),Math.sin(story.yaw)));
@@ -235,7 +248,8 @@ export class FreeBoatWater{
     // IDs 10 and 42 share the low five bits. A bit mask would silently
     // truncate valid pressure chains between the village and port fleets.
     const chain=new Set<number>();
-    const shift=(boat:FreeBoatPilot,mx:number,mz:number,limit:number):boolean=>{
+    const shift=(boat:FreeBoatPilot,mx:number,mz:number,limit:number,recovery=false):boolean=>{
+      if(recovery&&isFisherBoat(boat.id))return false;
       const used=spent.get(boat.id)??0;
       if(chain.has(boat.id)||used>=limit-1e-8)return false;
       const k=Math.min(1,(limit-used)/(Math.hypot(mx,mz)||1));
@@ -246,7 +260,7 @@ export class FreeBoatWater{
         const other=boats.get(hit.id);
         if(other?.anchored){
           chain.add(boat.id);
-          if(shift(other,mx,mz,limit))q=this.sweep(boat.id,boat,goal);
+          if(shift(other,mx,mz,limit,recovery))q=this.sweep(boat.id,boat,goal);
           chain.delete(boat.id);
         }
       }
@@ -338,7 +352,7 @@ export class FreeBoatWater{
           return id!==undefined&&boats.get(id)?.anchored;
         });
         spent.clear();
-        if(!q||!shift(boat,q.x-boat.x,q.z-boat.z,q.d))break;
+        if(!q||!shift(boat,q.x-boat.x,q.z-boat.z,q.d,true))break;
       }
       this.track(SKIFF,p);
     };
@@ -348,11 +362,11 @@ export class FreeBoatWater{
     const occupied=(a:Vec2,b:Vec2)=>{
       const dx=b.x-a.x,dz=b.z-a.z,den=dx*dx+dz*dz||1;
       for(const p of boats.values()){
-        if(!p.anchored||!isRegionalBoat(p.id))continue;
+        if(!p.anchored||!isRegionalBoat(p.id)&&!isFisherBoat(p.id))continue;
         const x=p.x-a.x,z=p.z-a.z;
         const t=Math.max(0,Math.min(1,(x*dx+z*dz)/den));
         // 3.58 m stern sweep + 3.96 m skiff + 0.18 m of working room.
-        if((x-dx*t)**2+(z-dz*t)**2<7.72**2)return true;
+        if((x-dx*t)**2+(z-dz*t)**2<(isFisherBoat(p.id)?8.5:7.72)**2)return true;
       }
       return false;
     };
@@ -389,6 +403,11 @@ export class FreeBoatWater{
     if(Math.max(dx,dz)>0)return dx>dz?{kind:'edge',depth:dx,nx:-Math.sign(p.x),nz:0}:
       {kind:'edge',depth:dz,nx:0,nz:-Math.sign(p.z)};
     let hit=this.obstacle(id,v,hullPad);
+    if(isFisherBoat(id))for(const berth of this.fisherSlips){
+      // An idle hull swings by 0.016 rad, up to 7 cm at the ends.
+      const h=v.touch(berth,hullPad+.07);
+      if(h&&(!hit||h.depth>hit.depth))hit=h;
+    }
     if(this.deepWater(p.x,p.z,v.radius))return hit;
     // A slope under the bow is allowed until the *submerged* part of the
     // shell approaches it. Leave 10 cm for crest/trough motion and ballast.

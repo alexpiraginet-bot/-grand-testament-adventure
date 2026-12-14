@@ -1,0 +1,42 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {Terrain,decodeHeights} from '../src/terrain.ts';
+import {GalileeField} from '../src/galilee-field.ts';
+import {SKIFF} from '../src/harbor-fleet.ts';
+import {SkiffPilot,BERTH,GATE} from '../src/harbor-ride-pilot.ts';
+import {LakeChart} from '../src/lake-voyage-water.ts';
+import {harborLayout} from '../src/harbor-pier.ts';
+import {pierPlans} from '../src/lake-voyage-ports.ts';
+import {FreeBoatWater} from '../src/free-boat-water.ts';
+import {FreeBoatPilot} from '../src/free-boat-pilot.ts';
+import {FISHER_BOATS} from '../src/fisher-loan.ts';
+const read=(file:string)=>readFileSync(new URL('../public/world/'+file,import.meta.url));
+const json=(name:string)=>JSON.parse(read(name+'.json').toString());
+const world=new Terrain(json('cafarnaum'),decodeHeights(json('cafarnaum-heights')));
+world.extend(new GalileeField(read('galilee-r17.bin'),world));
+const ports=pierPlans(world,(x,z)=>world.heightAt(x,z)<-.55,.475*.93);
+const chart=new LakeChart(world,GATE,BERTH.scale*.475,(x,z)=>world.heightAt(x,z)<-.55);
+const here=harborLayout(world).solids;
+test('recovering the skiff never displaces any crewed boat in a regional or home slip',()=>{
+  const slips=[null,...ports];
+  assert.equal(slips.length,5);
+  for(const id of FISHER_BOATS)for(const port of slips){
+    const water=new FreeBoatWater(world,here,ports);
+    const p=new SkiffPilot(),boats=new Map<number,FreeBoatPilot>();p.chart=chart;p.bindFleet(water,boats);
+    p.phase='floating';p.x=150;p.z=860;
+    const berth=port?.berth??BERTH,yaw=port?Math.PI/2-port.heading:BERTH.rot;
+    const b=new FreeBoatPilot(id,water,{x:berth.x,z:berth.z,yaw});
+    b.anchored=true;boats.set(id,b);
+    water.beginFrame(0,f=>f===SKIFF?{x:p.x,z:p.z,yaw:Math.PI/2-p.heading}:boats.get(f));
+    assert.equal(water.inspect(id,b)?.kind,'pier');
+    const approach={x:berth.x+13*Math.cos(yaw),z:berth.z-13*Math.sin(yaw),heading:b.heading};
+    const q=water.sweep(id,approach,b);
+    assert.ok(q.hit,'unreserved berth '+id);
+    assert.equal(water.inspect(id,q),null);
+    b.x=q.x;b.z=q.z;water.track(id,b);
+    p.secure(port?.site.id);
+    assert.equal(b.distance,0);
+    assert.equal(water.inspect(id,b),null);
+  }
+});

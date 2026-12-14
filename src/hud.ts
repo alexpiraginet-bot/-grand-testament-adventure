@@ -15,6 +15,22 @@ import type {TeachingView} from './teaching-journey.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
+/** Compact touch layouts hide the guidance paragraph. Let the player see
+ * the next choice before tapping, without turning a greeting into consent. */
+export function previewCrewAction(button:HTMLButtonElement,next?:{id:string;label:string}){
+  const id=next?.id;
+  const hint=id==='basket:help'?'Ajudar':id?.startsWith('loan:ask-')?'Pedir o leme':
+    id?.startsWith('loan:return-')?'Devolver':undefined;
+  if(hint===button.dataset.preview)return;
+  if(hint&&next){
+    button.dataset.preview=hint;
+    button.setAttribute('aria-label','Trocar ação para '+next.label+'. Confirme no botão de ação.');
+  }else{
+    delete button.dataset.preview;
+    button.setAttribute('aria-label','Trocar alvo da ação');
+  }
+}
+
 export type RadarMark = { pos: Vec2; kind: "follower" };
 
 /** The next step has not been read in the Bible yet (bible.ts): the mission line asks for it, with the reference. */

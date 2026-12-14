@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import {REGIONAL_BOATS,vesselScale} from './regional-boat.ts';
 import {BOAT_METRES,SKIFF} from './harbor-fleet.ts';
 import {PILOT_BOATS,type PoseReader} from './free-boat-water.ts';
+import {FISHER_BOATS} from './fisher-loan.ts';
 import {Surface,tau,type HarborMaterials} from './harbor-mesh.ts';
 import {creel} from './harbor-pier.ts';
 import type {WaveSample} from './lake-surface.ts';
@@ -32,7 +33,7 @@ type Vessel=ReturnType<typeof collider>;
  * ordinary drift is analytic so a far-away basket needs no integration. */
 export class FisherBasketDrift {
   readonly point:Vec2={...anchor};
-  private vessels=[SKIFF,...PILOT_BOATS,...REGIONAL_BOATS].map(collider);
+  private vessels=[SKIFF,...PILOT_BOATS,...REGIONAL_BOATS,...FISHER_BOATS].map(collider);
   private nearby:Vessel[]=[];
   private vx=0;
   private vz=0;
@@ -280,7 +281,10 @@ export function createFisherBasket(group:THREE.Group,mats:HarborMaterials,mobile
     drift.reset();
   }
   function diagnostics(){
-    return {x:point.x,z:point.z,y:live?.position.y??null,visible:!!live,
+    // The drift target stays in the lake after pickup. Report the actual
+    // carrier attachment while a hand, a tow line or the stern owns it.
+    const pos=live?.position??point;
+    return {x:pos.x,z:pos.z,y:live?.position.y??null,visible:!!live,
       detail:!!live&&live===near,triangles:(live?.geometry.index?.count??0)/3};
   }
   return {point,update,model,diagnostics,dispose,get afloat(){return live?.position??null;}};

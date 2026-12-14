@@ -13,6 +13,7 @@ export type MapTarget={point:ScreenPoint;pin:MapPin;radius:number};
 /** The same silhouette identifies a boat in the list, key and map. */
 export const hullGlyph='M-7 .5H7L4 4H-4Z M-1 .5V-7L5 -2H-1 M-6 6Q-4 7.2 -2 6Q0 7.2 2 6Q4 7.2 6 6';
 export const basketGlyph='M-7 -1H7L5 6H-5Z M-4 -1C-4 -9 4 -9 4 -1 M-2 1L-1.5 4 M2 1L1.5 4 M-6 2.5H6';
+export const fisherGlyph='M-4 -4A2.5 2.5 0 1 1 1 -4A2.5 2.5 0 1 1 -4 -4 M-6 3Q-5 -2 -1 0L3 2 M2 5L7 -6 M-7 6Q-5 4 -3 6T1 6T6 6';
 export const boardGlyph='M-7 3H7 M-5 3V7 M5 3V7 M-5 -2H5 M1 -6L5 -2L1 2';
 export const dockGlyph='M-2 -5A2 2 0 1 1 2 -5A2 2 0 1 1 -2 -5 M0 -3V7 M-3 -1H3 M-7 1Q-6 6 0 7Q6 6 7 1 M-7 1L-4 2 M7 1L4 2';
 export function pierAt(pin:(Vec2&{label?:string})|null,piers:readonly PierMapTask[]){
@@ -114,6 +115,7 @@ function locator(ctx:Ink,p:ScreenPoint,angle:number){
 const badges:Record<string,string>={
   vessel:hullGlyph,
   basket:basketGlyph,
+  fisher:fisherGlyph,
   board:boardGlyph,
   dock:dockGlyph,
   well:'M0 -7 C-2 -4 -5 -1 -5 2 A5 5 0 0 0 5 2 Q5 0 0 -7Z M-2 2 Q-2 4 0 4',
@@ -129,13 +131,14 @@ const badges:Record<string,string>={
 };
 const paths=new Map<string,Path2D>();
 const lakeColors={
+  fisher:['#22451e','#c9f9a3'],
   board:['#47316a','#e4ccff'],dock:['#47316a','#e4ccff'],
   basket:['#693911','#ffdb82'],vessel:['#0b3549','#8cf8e9'],
 };
 function badge(ctx:Ink,p:ScreenPoint,k:string,selected=false){
   ctx.save();ctx.translate(p.x,p.y);
   const fill=k==='well'?'#15656c':k==='animal'?'#456443':k==='activity'?'#4f3e6c':k==='delivery'?vermillion:'#773d28';
-  if(k==='vessel'||k==='basket'||k==='board'||k==='dock'){
+  if(k==='vessel'||k==='basket'||k==='board'||k==='dock'||k==='fisher'){
     if(selected)circle(ctx,0,0,14,vermillion,sand,1.5);
     const [base,edge]=lakeColors[k];
     circle(ctx,0,0,selected?10.5:12.4,base,selected?sand:edge,1.7);
@@ -151,10 +154,12 @@ export function drawMap(ctx:Ink,o:MapOptions,view:MapView,screen:Screen,ppm:numb
   const {width,height}=view,meta=o.terrain.meta,size=view.size,player=o.player(),state=o.state();
   const local=!!view.village&&view.zoom>8,homes=o.homes??[],stations=o.stations??[],free=!!o.visiting?.();
   const vessels=free?o.vessels?.()??[]:[];
+  const fishermen=free?o.fishermen?.()??[]:[];
+  const owner=fishermen.find(f=>f.role!=='ask'),selectedFisher=fishermen.find(f=>f.label===pinned?.label);
   const piers=free?o.pierTasks?.()??[]:[];
   const selectedPier=pierAt(pinned,piers),selectedBoat=selectedPier?null:vesselAt(pinned,vessels);
   const task=free?o.fishingTask?.()??null:null;
-  const selectedTask=fishingAt(pinned,task),water=selectedPier?.kind==='dock'?selectedPier:selectedBoat??selectedTask;
+  const selectedTask=fishingAt(pinned,task),water=selectedPier?.kind==='dock'?selectedPier:selectedBoat??selectedTask??selectedFisher;
   const nw=screen({x:-size/2,z:-size/2}),side=ppm*size;
   const targets:MapTarget[]=[];
   const format=new Intl.NumberFormat('pt-BR',{maximumFractionDigits:1});
@@ -372,15 +377,19 @@ export function drawMap(ctx:Ink,o:MapOptions,view:MapView,screen:Screen,ppm:numb
     badge(ctx,point,kind,selected);
     targets.push({point,pin,radius:22});
     if(selected||plan||ppm>=3.5){
-      const text=kind==='board'?pin.label.split(' · ').at(-1)!:pin.label;
+      const text=kind==='board'||kind==='fisher'?pin.label.split(' · ').at(-1)!:pin.label;
       names.push({text,point,selected});
     }
   }
   if(selectedPier)waterMark(selectedPier,true,selectedPier.kind,pierPlanAt(selectedPier,plans));
   if(selectedBoat)waterMark(selectedBoat,true);
+  if(selectedFisher)waterMark(selectedFisher,true,'fisher');
   if(task&&(selectedTask||ppm>=.55))waterMark(task,!!selectedTask,'basket');
   for(const pier of piers)if(pier!==selectedPier&&detailed(pier))waterMark(pier,false,pier.kind,pierPlanAt(pier,plans));
-  if(ppm>=.55)for(const boat of vessels)if(boat!==selectedBoat)waterMark(boat,false);
+  if(ppm>=.55)for(const boat of vessels)if(boat!==selectedBoat&&boat.label!==owner?.vessel)waterMark(boat,false);
+  // The owner and the borrowed boat occupy the same hull. A single
+  // marker remains useful both before asking and after jumping off.
+  if(ppm>=.85)for(const f of fishermen)if(f!==selectedFisher&&f.vessel!==selectedBoat?.label)waterMark(f,false,'fisher');
   // A caption must not consume another boat's only touch target.
   if(localPier){
     // Leave the actual walkway visible, including diagonal decks.

@@ -61,7 +61,7 @@ function makeStraps(){
 /** One visible creel. Only the durable stage survives a reload. Short
  * transfers follow simulation time, starting from the last rendered pose.
  * A profile change or recovery warp cannot fling a basket across the map. */
-export function createCreelCarrier(group:THREE.Group,object:MeshOwner,sample:WaveSample,read:PoseReader){
+export function createCreelCarrier(group:THREE.Group,object:MeshOwner,sample:WaveSample,read:(id:number)=>Pose|undefined){
   let last:Placement|null=null,transfer=0,span=0,arc=0;
   let straps:THREE.Mesh|undefined,carrier:ReturnType<typeof carrierFrame>|undefined,owner:THREE.Group|undefined;
   const start=new THREE.Vector3(),from=new THREE.Quaternion(),point=new THREE.Vector3(),orientation=new THREE.Quaternion();
@@ -130,11 +130,13 @@ export function createCreelCarrier(group:THREE.Group,object:MeshOwner,sample:Wav
       if(prepared!==t||last!=='lake')prepare(t,dt,viewer);
       prepared=NaN;return;
     }
-    if(!target||target==='stern'&&Math.hypot(viewer.x-BOATS[BASKET_OWNER].x,viewer.z-BOATS[BASKET_OWNER].z)>65){
+    const ownerPose=target==='stern'?read(BASKET_OWNER):undefined,centre=ownerPose??BOATS[BASKET_OWNER];
+    const gap=Math.hypot(viewer.x-centre.x,viewer.z-centre.z);
+    if(!target||target==='stern'&&gap>65){
       reset();return;
     }
     object.update(t,dt,viewer,false);
-    const item=object.model(target!=='stern'||Math.hypot(viewer.x-BOATS[BASKET_OWNER].x,viewer.z-BOATS[BASKET_OWNER].z)<15);
+    const item=object.model(target!=='stern'||gap<15);
     if(target==='back'){
       if(!hero.visible){item.visible=false;reset();return;}
       if(!carrier||owner!==hero){carrier=carrierFrame(hero);owner=hero;}
@@ -144,7 +146,7 @@ export function createCreelCarrier(group:THREE.Group,object:MeshOwner,sample:Wav
         if(tow(t,dt,viewer,hero,clearTow))target='tow';
       }
     }else if(target==='deck'&&helm!==null)putOnBoat(deck,helm,false);
-    else putOnBoat(boatPose(BOATS[BASKET_OWNER],t,BASKET_OWNER,sample),BASKET_OWNER,true);
+    else putOnBoat(ownerPose??boatPose(BOATS[BASKET_OWNER],t,BASKET_OWNER,sample),BASKET_OWNER,true);
 
     if(last!==target){
       const d=item.position.distanceTo(point);

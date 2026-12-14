@@ -391,7 +391,7 @@ export function harborRide(group:THREE.Group,mats:HarborMaterials,mobile:boolean
     splashCount=splashes;
   }
   return {
-    mooring:others?.mooring,access,
+    mooring:others?.mooring,access,loan:others?.loan,handoff:others?.handoff,
     pierTasks:()=>pierHelm?.tasks()??[],
     setPierOccupancy:(busy:(x:number,z:number)=>boolean)=>pierHelm?.setOccupied(busy),
     get piers():readonly Port[]{return pilot.chart?.ports??[];},

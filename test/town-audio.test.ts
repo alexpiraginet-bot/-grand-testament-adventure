@@ -9,6 +9,7 @@ import {FaunaAudio,faunaTake} from '../src/fauna-audio.ts';
 import {faunaAudioManifest} from '../src/fauna-audio-manifest.ts';
 import {bakeFoley,FOLEY_RATE,type Foley} from '../src/foley.ts';
 import {TownAudio,actionCues,footing,type TownMix} from '../src/town-audio.ts';
+import {Traversal,type TravelSpace} from '../src/traversal.ts';
 import {Group} from 'three/webgpu';
 import {BOAT_SPOT,harborRide} from '../src/harbor-ride.ts';
 import type {HarborMaterials} from '../src/harbor-mesh.ts';
@@ -119,6 +120,78 @@ test('live stride correction and a paused mixer cannot duplicate hero contacts',
 
 const grounded={wet:false,airborne:false,swim:0,stroke:0,depth:0,land:0,splash:0,leap:false,bump:0};
 const floating={...grounded,wet:true,swim:1,depth:2};
+test('a real dive crosses the surface once and breathes only after buoyancy takes the load',()=>{
+  const water:TravelSpace={support:()=>-4,ceiling:()=>Infinity,move:(p,x,z)=>({x:p.x+x,z:p.z+z})};
+  for(const hz of [12,15,24,30,60,120])for(const seat of [.17,.438,1.4]){
+    const {step,audio}=setup(),m=new Traversal(),b={pos:{x:0,z:0},heading:0};
+    m.jumpOverboard(b,seat,0);
+    let inputs=0,breaths=0,max=0;
+    for(let i=0;i<3*hz;i++){
+      m.update(1/hz,b,{x:0,z:seat>.2?-1:0,run:true,jump:false},water);
+      if(m.splash>0)inputs++;
+      const {wet,airborne,swim,stroke,depth,landed:land,splash,leap}=m;
+      step(1/hz,{speed:Math.hypot(m.vx,m.vz),height:m.y,heading:0,
+        traversal:{wet,airborne,swim,stroke,depth,land,splash,leap,bump:0}});
+      const a=audio.stats;
+      if(a.breaths>breaths)assert.ok(m.swimming&&m.swim>.82&&!m.airborne);
+      max=Math.max(max,a.active);breaths=a.breaths;
+    }
+    assert.equal(inputs,2);assert.equal(audio.stats.splashes,1);
+    assert.equal(breaths,1);assert.equal(audio.stats.steps,0);assert.ok(max<=4);
+  }
+});
+
+test('a breath is short, nonverbal and cancelled by an interrupted entry',()=>{
+  const a=bakeFoley('inhale');
+  assert.ok(a.byteLength<39000&&a.every(x=>Number.isFinite(x)&&Math.abs(x)<.8));
+  assert.ok(Math.abs(a[0])+Math.abs(a.at(-1)!)<1e-6);
+  for(const reason of ['pause','talk','dry','climb','shallow']){
+    const {step,audio}=setup();
+    step(.05,{traversal:{...floating,airborne:true,swim:0,depth:reason==='shallow'?.57:2,splash:.8}});
+    if(reason==='pause')audio.stop();
+    for(let i=0;i<25;i++)step(.08,{dialogue:reason==='talk'&&i<12,
+      traversal:{...floating,wet:reason!=='dry'||i>1,climbing:reason==='climb'&&i<4}});
+    assert.equal(audio.stats.breaths,0,reason);
+  }
+});
+
+test('foot contacts swap ears from the front, hands and heels separate in a side view',()=>{
+  function contact(yaw:number){
+    const {step,ctx}=setup();
+    step(.02,{speed:2.4,heading:0,yaw,walkTime:.31,traversal:grounded});
+    return ctx.pans[0].pan.value;
+  }
+  assert.ok(contact(0)>0&&contact(Math.PI)<0);
+  for(const yaw of [-Math.PI/2,Math.PI/2]){
+    const {step,ctx}=setup();
+    for(let i=0;i<26;i++)step(1/30,{speed:2.2,heading:0,yaw,traversal:{...floating,stroke:2*Math.PI*i/30}});
+    assert.ok(ctx.pans[0].pan.value*yaw<0);
+    assert.ok(ctx.pans.at(-1)!.pan.value*yaw>0);
+  }
+  const {step,ctx}=setup();
+  step(.05,{traversal:{...grounded,climbing:true,grabbed:true,stone:true}});
+  assert.equal((ctx.sources[0].buffer as AudioBuffer).length,bakeFoley('stone').length);
+});
+
+test('hard dry landings separate the impact and second support without amplifying the wet contact',()=>{
+  const impact=(land:number,wet:boolean)=>{
+    const {step,ctx}=setup();
+    step(.05,{traversal:{...grounded,land,wet}});
+    const [a,b]=ctx.sources;
+    assert.equal(ctx.sources.length,2);
+    return {gain:(b.connected as GainNode).gain.value,delay:b.started-a.started};
+  };
+  const strong=impact(1,false),light=impact(.4,false),wet=impact(1,true);
+  assert.ok(strong.delay>light.delay+.03&&strong.delay<.055);
+  assert.ok(strong.gain>wet.gain*1.45&&strong.gain<.23);
+  assert.equal(wet.delay,light.delay);
+  const {step,audio}=setup();
+  step(.05,{walkTime:.05,traversal:{...grounded,land:.95}});
+  for(let i=1;i<=3;i++)step(.05,{speed:3,walkTime:.05+i*.09,traversal:grounded});
+  assert.equal(audio.stats.steps,0);
+  for(let i=4;i<=10;i++)step(.05,{speed:3,walkTime:.05+i*.09,traversal:grounded});
+  assert.equal(audio.stats.steps,1);
+});
 test('jump pushes off the last support and a landing on another surface replaces the simultaneous stride',()=>{
   const {step,audio,ctx}=setup();
   step(.01,{deck:true,traversal:grounded});
@@ -244,6 +317,14 @@ test('an optional idle slice prepares at most one effect, respects pause and reu
   advance();pump(19);assert.equal(ctx.buffers,8);
   for(let i=0;i<14;i++)advance();
   assert.equal(queue.size,0);assert.equal(ctx.buffers,8);assert.equal(audio.stats.extensions,1);
+  // A deep entry makes the intake eligible. It must not play while
+  // the idle job runs, or allocate a second buffer on surfacing.
+  step(.05,{traversal:{...floating,swim:0,splash:.86}});
+  pump(1);assert.equal(ctx.buffers,8);
+  for(let i=0;i<3;i++)step(.05,{traversal:floating});
+  pump(19);assert.equal(ctx.buffers,9);assert.equal(audio.stats.breaths,0);
+  for(let i=0;i<12;i++)step(.05,{traversal:floating});
+  assert.equal(queue.size,0);assert.equal(ctx.buffers,9);assert.equal(audio.stats.breaths,1);
 });
 
 test('hands and sleeves sound once on a climb, with footsteps disabled until the body is supported',()=>{
@@ -715,6 +796,15 @@ test('field audio is fetched once, only while running, then cycles independent s
   assert.equal(new Set(takes.map(t=>t.offset)).size,4);
   assert.equal(takes[0].offset,takes[4].offset);
   assert.ok(takes.every(t=>t.buffer===takes[0].buffer));
+  for(const kind of ['dirt','stone','shore','mud','wade'] as const){
+    const count=VILLAGE_CUES[kind].length,sets=count*(count-1);
+    const order=Array.from({length:(sets+1)*count},()=>tape.next(kind)!.offset);
+    const groups=Array.from({length:sets},(_,i)=>order.slice(i*count,(i+1)*count));
+    assert.ok(order.every((x,i)=>!i||x!==order[i-1]));
+    assert.ok(groups.every(g=>new Set(g).size===count));
+    assert.equal(new Set(groups.map(g=>g.join())).size,sets);
+    assert.deepEqual(groups[0],order.slice(-count));
+  }
   assert.equal(tape.next('clay'),null);
   assert.ok(tape.bytes<1.6e6);
 });

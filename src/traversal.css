@@ -74,6 +74,13 @@ body #fps{pointer-events:none}
   right:var(--action-edge);bottom:calc(var(--buttons-base) + var(--action-size) + var(--button-gap));
   width:var(--action-size);padding-inline:5px;font:600 12px/1.15 var(--ui)
 }
+#hud #switch-action[data-preview]{
+  padding-block:4px;line-height:1.13;min-height:44px
+}
+#hud #switch-action[data-preview]::after{
+  content:attr(data-preview);display:block;color:var(--gold,#ffdf9d);margin-top:2px;
+  font:650 11.5px/1.14 var(--ui);letter-spacing:-.15px
+}
 @media(max-width:375px){
   #hud.on-touch{--action-size:88px;--button-gap:12px;--quick-size:48px}
 }

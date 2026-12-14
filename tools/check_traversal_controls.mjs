@@ -13,7 +13,7 @@ if(images)mkdirSync(images,{recursive:true});
 const entry=resolve('virtual-traversal.ts');
 const fixture=`
 import {Input} from './src/input.ts';
-import {Hud} from './src/hud.ts';
+import {Hud,previewCrewAction} from './src/hud.ts';
 import {villageHud} from './src/village-hud.ts';
 import {setupJournal} from './src/journal.ts';
 import {quickWheel} from './src/quick-wheel.ts';
@@ -37,6 +37,7 @@ const draw=villageHud($('hud'),home,input.touch);
 const render=(mode,action)=>{
   input.setJumpMode(mode);hud.contextAction(action?'Levar pão · 1 moeda':null,input.touch);
   swap.hidden=!action;
+  previewCrewAction(swap,action?{id:'loan:ask-5',label:'Pedir o leme'}:undefined);
   home.notice=action?'Mesa do pão em Cafarnaum. Compre para a viagem ou leve da sua bolsa.':'';
   draw({},0,true,action);
 };
@@ -204,6 +205,10 @@ try{
             if(dialog)t.hud.conversation('Está tudo bem? Quase esbarramos um no outro. Tenha uma boa viagem até o porto.','Morador');
             t.render(mode,action);
             const rect=s=>document.querySelector(s).getBoundingClientRect();
+            const preview=$('switch-action');
+            if(action&&(!preview.getAttribute('aria-label')?.includes('Pedir o leme')||
+              preview.dataset.preview!=='Pedir o leme'||preview.scrollWidth>preview.clientWidth+1))failures.push('crew preview');
+            if(!action&&preview.hasAttribute('data-preview'))failures.push('stale preview');
             const b=rect('#jump');
             if(!b.width&&(t.input.touch||mode!=='jump'))failures.push('missing');
             if(b.width&&(b.width<44||b.height<44||b.x<0||b.right>innerWidth||b.y<0||b.bottom>innerHeight))failures.push('reach');

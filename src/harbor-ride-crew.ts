@@ -133,7 +133,7 @@ function dress(model:PortraitActor){
     gesture:'idle' as Gesture,near:false,fade:0,range:0};
 }
 
-export function fishingCrew(group:THREE.Group,mobile:boolean,sample:WaveSample){
+export function fishingCrew(group:THREE.Group,mobile:boolean,sample:WaveSample,moved?:(id:number)=>ReturnType<typeof boatPose>|undefined){
   let library:Existing['portraits']|null=null;
   const active=new Map<number,Sailor>();
   const horizon=mobile?78:143;
@@ -147,6 +147,15 @@ export function fishingCrew(group:THREE.Group,mobile:boolean,sample:WaveSample){
     feet.x+=pose.x;feet.y+=pose.y;feet.z+=pose.z;
     return feet;
   }
+  // Resolve the same feet as target(), even outside the drawing horizon.
+  // Reading a chart never instantiates an actor or grants an interaction.
+  function mapPoint(id:number):Vec2|null{
+    const entry=WATCH.find(w=>w[0]===id);
+    if(!entry||!group.visible||!library?.models.has(entry[1]))return null;
+    const hull=BOATS[id];
+    const {x,z}=atStern(moved?.(id)??boatPose(hull,last,id,sample),hull.scale);
+    return {x,z};
+  }
   function target(p:Vec2,time:number,errand?:number):Target|null{
     if(!library||!group.visible||!Number.isFinite(p.x+p.z+time)||errand===undefined&&time<quietUntil)return null;
     let nearest=CALL_RANGE,pick:Target|null=null;
@@ -154,9 +163,9 @@ export function fishingCrew(group:THREE.Group,mobile:boolean,sample:WaveSample){
       if(errand===undefined?time<a.ready:id!==errand)continue;
       if(a.frame.parent!==group||!a.frame.visible||a.fade<.6||!a.model.root.visible||a.model.lod<0)continue;
       if(library.models.get(a.model.model.spec.id)!==a.model.model)continue;
-      const boat=BOATS[id];
-      if(Math.hypot(p.x-boat.x,p.z-boat.z)>CALL_RANGE+2+(boat.drift??0))continue;
-      const {x,y,z}=atStern(boatPose(boat,time,id,sample),boat.scale);
+      const boat=BOATS[id],live=moved?.(id),near=live??boat;
+      if(Math.hypot(p.x-near.x,p.z-near.z)>CALL_RANGE+2+(boat.drift??0))continue;
+      const {x,y,z}=atStern(live??boatPose(boat,time,id,sample),boat.scale);
       const d=Math.hypot(p.x-x,p.z-z);
       if(d>nearest)continue;
       nearest=d;
@@ -191,13 +200,13 @@ export function fishingCrew(group:THREE.Group,mobile:boolean,sample:WaveSample){
     const dt=THREE.MathUtils.clamp(time-last,0,.5);
     last=time;
     for(const [id,name,palette,height] of WATCH){
-      const b=BOATS[id];
+      const b=BOATS[id],live=moved?.(id),near=live??b;
       let actor=active.get(id);
-      if(Math.hypot(p.x-b.x,p.z-b.z)>horizon+(b.drift??0)){
+      if(Math.hypot(p.x-near.x,p.z-near.z)>horizon+(b.drift??0)){
         if(actor){actor.frame.visible=false;actor.near=false;}
         continue;
       }
-      const pose=boatPose(b,time,id,sample);
+      const pose=live??boatPose(b,time,id,sample);
       const d=Math.hypot(p.x-pose.x,p.z-pose.z);
       if(d>=horizon){
         if(actor){actor.frame.visible=false;actor.near=false;}
@@ -264,5 +273,5 @@ export function fishingCrew(group:THREE.Group,mobile:boolean,sample:WaveSample){
       })),
     };
   }
-  return {attach,update,snapshot,target,greet,acknowledge:(id:number,p:Vec2,time:number)=>respond(id,p,time,true)};
+  return {attach,update,snapshot,mapPoint,target,greet,acknowledge:(id:number,p:Vec2,time:number)=>respond(id,p,time,true)};
 }

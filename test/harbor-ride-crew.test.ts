@@ -32,6 +32,7 @@ test('only selected hulls have crew, never the skiff, and missing assets stay in
   crew.update(3,BOATS[5]);crew.update(5,BOATS[5]);
   assert.equal(crew.snapshot().onDeck.length,0);assert.equal(group.children.length,0);
   assert.equal(crew.target(BOATS[5],5),null);
+  assert.equal(crew.mapPoint(5),null);
   assert.equal(crew.greet(5,BOATS[5],5),null);
   controller.abort();
 });
@@ -43,6 +44,10 @@ test('deck crew use real skinned feet, follow the exact six-axis hull pose and s
     const crew=fishingCrew(group,mobile,sample);
     const controller=new AbortController();
     crew.attach(original,controller.signal);
+    crew.update(0,{x:1500,z:1300});
+    for(const [id] of WATCH)assert.ok(crew.mapPoint(id));
+    assert.equal(crew.mapPoint(SKIFF),null);
+    assert.equal(group.children.length,0,'reading distant positions must not build actors');
     let seconds=0,checks=0;
     for(const [id,name] of WATCH){
       const ship=BOATS[id];

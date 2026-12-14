@@ -1,6 +1,6 @@
 // Real game on a loopback build, in an isolated browser context. No warp,
 // injected quest state, automated purchases, accounts or existing saves.
-// node tools/check_fishing_trip.mjs --webkit --chart [--pier] --url=http://127.0.0.1:4173 [--shots=path]
+// node tools/check_fishing_trip.mjs --webkit --chart [--pier] [--loan] --url=http://127.0.0.1:4173 [--shots=path]
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {mkdirSync} from 'node:fs';
@@ -184,6 +184,59 @@ try{
   await p.reload({waitUntil:'domcontentloaded',timeout:160000});await wait(()=>window.__gta?.visiting&&!document.querySelector('#go').disabled);
   await p.locator('#visit-lake').click({timeout:34000});
   await wait(()=>window.__gta.visiting()&&window.__gta.basket().stage==='completed');await steps(7);await mark('12-depois');
+  if(process.argv.includes('--loan')){
+    // The basket persists. The player must earn the prompt by approaching the
+    // owner again on this fresh visit. No injected pose, inventory or consent.
+    if(chart){
+      await click('#mapbtn');await click('#worldmap-vessels');
+      await p.locator('#worldmap-boat-search').fill('leme junco');
+      const row='.map-lender-controls button[aria-describedby="worldmap-fisher-help"]';
+      await click(row);assert.equal(await p.locator(row).getAttribute('aria-pressed'),'true');
+      assert.match(await p.locator('#worldmap-fisher-help').innerText(),/Pedir o leme/);
+      assert.equal(await p.locator('#worldmap-walk').isVisible(),false);
+      await shot('12a-mapa');await click('#worldmap-close');await checkPin('Pescador · Junco');
+    }
+    const offer=async id=>await wait(id=>window.__gta.actions().candidates.some(a=>a.id===id),id,47000);
+    await navigate({x:-3.65,z:365.4,jump:true},.68);
+    await navigate({x:-22.15,z:362.72},.45);
+    await navigate({x:-22.16,z:359.96},.43);
+    await offer('loan:ask-5');await mark('13-pescador');
+    assert.equal(await p.evaluate(()=>window.__gta.actions().receiver.id),'crew:5');
+    assert.equal(await p.locator('#switch-action').getAttribute('data-preview'),'Pedir o leme');
+    await confirm('loan:ask-5');
+    await wait(()=>window.__gta.harbor().ride.fleet.locations.some(a=>a.id===5&&a.anchored));
+    await mark('14-palavra');
+    const yaw=.49,c=Math.cos(yaw),s=Math.sin(yaw),across=1.08*.92+.84;
+    await navigate({x:-22.4-.43*c+s*across,z:356.38+.43*s+c*across},.24);
+    await p.evaluate(y=>{const g=window.__gta;g.cam.yaw=-y;g.cam.idle=0},yaw);
+    await steps(3);await mark('15-lateral');
+    await wait(()=>window.__gta.traversal().button==='climb',null,24000);
+    await tap('#jump','Space');
+    await wait(()=>window.__gta.harbor().ride.helm===5,null,46000);await mark('16-popa');
+    await navigate({x:-16.45,z:357.78},.96,20);
+    await wait(()=>window.__gta.actions().candidates.some(a=>a.id.startsWith('shore:off-')),null,56000);
+    const off=await p.evaluate(()=>window.__gta.actions().candidates.find(a=>a.id.startsWith('shore:off-')).id);
+    await mark('17-assumir');
+    if(chart){
+      await click('#mapbtn');
+      await p.locator('#worldmap-fisher-help').waitFor({state:'visible',timeout:30000});
+      assert.match(await p.locator('#worldmap-fisher-help').innerText(),/Devolver o leme/);
+      await shot('17a-passeio');await click('#worldmap-close');await steps(3);
+    }
+    await confirm(off);
+    await wait(()=>!window.__gta.harbor().ride.active&&window.__gta.traversal().wet);
+    await offer('loan:return-5');await mark('18-devolver');
+    await confirm('loan:return-5');await steps(3);await mark('19-agradecer');
+    await offer('loan:ask-5');
+    const handoff=await p.evaluate(()=>{
+      const g=window.__gta,r=g.harbor().ride,m=g.traversal(),f=r.fleet.locations.filter(b=>b.id===5);
+      return {crew:f.length,metres:f[0]?.distance,anchored:f[0]?.anchored,swam:m.swum,climbed:m.climbs,
+        helm:r.helm,basket:g.basket().location,stage:g.basket().stage,requests:g.actions().candidates.map(a=>a.id)};
+    });
+    assert.ok(handoff.crew===1&&handoff.metres>3&&handoff.swam>20&&handoff.climbed>=1&&handoff.anchored);
+    assert.equal(handoff.helm,null);assert.equal(handoff.stage,'completed');assert.equal(handoff.basket,'stern');
+    assert.ok(!handoff.requests.includes('loan:return-5'));proof.loan=handoff;
+  }
   assert.deepEqual(errors,[]);console.log('VOLTA OK',JSON.stringify(proof));
  }catch(e){await mark('99-erro');throw e}
 }finally{await browser.close()}

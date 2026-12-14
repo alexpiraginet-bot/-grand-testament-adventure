@@ -11,7 +11,8 @@ import {
   animalPin,distance,doorPin,fixturePin,floorAt,nearestByKind,selectGround,stationPin,
   type MapAnimal,type MapPin,type ScreenPoint,
 } from './cartography.ts';
-import {basketGlyph,boardGlyph,dockGlyph,drawMap,fishingAt,hullGlyph,pierAt,pierPlanAt,vesselAt,type MapTarget} from './cartography-ink.ts';
+import {basketGlyph,boardGlyph,dockGlyph,drawMap,fisherGlyph,fishingAt,hullGlyph,pierAt,pierPlanAt,vesselAt,type MapTarget} from './cartography-ink.ts';
+import type {FisherMark} from './fisher-markers.ts';
 import {PIER_END,pierPoint,type Port} from './lake-voyage-ports.ts';
 import {relief} from './cartography-terrain.ts';
 import {RegionalGuide} from './galilee-roads-guide.ts';
@@ -102,10 +103,17 @@ export function matchesFleet(query:string,description:string){
   return words(query).split(' ').every(part=>source.includes(part));
 }
 
+export function fisherBearing(from:Vec2,to:Vec2){
+  if(distance(from,to)<2)return 'Ao lado';
+  const octant=Math.round(Math.atan2(to.x-from.x,from.z-to.z)*4/Math.PI);
+  return ['Norte','Nordeste','Leste','Sudeste','Sul','Sudoeste','Oeste','Noroeste'][(octant+8)%8];
+}
+
 export type MapOptions={
   atlas?:GalileeAtlas|null;
   ports?:()=>readonly MapPin[];
   vessels?:()=>readonly MapPin[];
+  fishermen?:(label?:string)=>readonly FisherMark[];
   pierTasks?:()=>PierMapTask[];
   pierPlans?:()=>readonly Port[];
   fishingTask?:()=>FishingMapTask|null;
@@ -135,10 +143,10 @@ const glyph=(name:string)=>{
   const ns='http://www.w3.org/2000/svg';
   const svg=document.createElementNS(ns,'svg'),symbol=document.createElementNS(ns,'use');
   svg.setAttribute('aria-hidden','true');
-  if(name==='plan'||name==='vessel'||name==='basket'||name==='board'||name==='dock'||name==='search'){
+  if(name==='plan'||name==='vessel'||name==='basket'||name==='board'||name==='dock'||name==='search'||name==='fisher'){
     svg.setAttribute('viewBox',name==='plan'?'0 0 24 24':'-10 -10 20 20');
     const path=document.createElementNS(ns,'path');
-    path.setAttribute('d',name==='search'?'M4 -2A6 6 0 1 1 -8 -2A6 6 0 1 1 4 -2 M2.4 2.4L8 8':
+    path.setAttribute('d',name==='fisher'?fisherGlyph:name==='search'?'M4 -2A6 6 0 1 1 -8 -2A6 6 0 1 1 4 -2 M2.4 2.4L8 8':
       name==='board'?boardGlyph:name==='dock'?dockGlyph:name==='basket'?basketGlyph:name==='vessel'?hullGlyph:'M10 21H3V3H21V21H16 M3 12H7 M12 12H21 M14 12V3 M10 21V15Q16 15 16 21');
     svg.append(path);
   }else{symbol.setAttribute('href','#i-'+name);svg.append(symbol);}
@@ -158,13 +166,14 @@ function fleetSearch(parent:HTMLElement,scroll:HTMLElement){
   const top=element('div','map-fleet-top'),box=element('div','map-search');
   const input=element('input'),reset=button('','search-clear','Limpar busca','x');
   input.id='worldmap-boat-search';input.type='search';input.placeholder='Buscar';
-  input.setAttribute('aria-label','Buscar barco, porto ou canal');input.setAttribute('aria-keyshortcuts','/');
+  input.setAttribute('aria-label','Buscar barco, pescador, porto ou canal');input.setAttribute('aria-keyshortcuts','/');
   input.autocomplete='off';input.spellcheck=false;input.enterKeyHint='search';
   const status=element('p','map-search-status');status.setAttribute('role','status');
   box.append(glyph('search'),input,reset);top.append(box);parent.append(top,status);
-  const items:{row:HTMLButtonElement;root:HTMLElement;terms:string;group:string}[]=[];
+  type Terms=string|((query:string)=>number);
+  const items:{row:HTMLButtonElement;root:HTMLElement;terms:Terms;group:string}[]=[];
   const headings=new Map<string,HTMLElement[]>();
-  function add(row:HTMLButtonElement,group:string,terms:string,root:HTMLElement=row){
+  function add(row:HTMLButtonElement,group:string,terms:Terms,root:HTMLElement=row){
     items.push({row,root,terms,group});
   }
   function group(name:string,...nodes:HTMLElement[]){headings.set(name,nodes);parent.append(...nodes);}
@@ -172,17 +181,19 @@ function fleetSearch(parent:HTMLElement,scroll:HTMLElement){
     const q=input.value.trim(),groups=new Set<string>();
     let count=0;
     for(const {root,group,terms} of items){
-      root.hidden=q?!matchesFleet(q,terms):group==='ports';
-      if(!root.hidden){groups.add(group);count++;}
+      const n=typeof terms==='function'?terms(q):Number(q?matchesFleet(q,terms):group!=='ports');
+      root.hidden=!n;
+      if(n){groups.add(group);count+=n;}
     }
     for(const [group,nodes] of headings)for(const node of nodes)node.hidden=!groups.has(group);
     reset.hidden=!input.value;
-    status.hidden=!q;
+    status.hidden=!q||groups.size===1&&groups.has('fishermen');
     status.textContent=!q?'':count?count+(count===1?' resultado':' resultados'):
       'Nenhum resultado. Tente o nome do barco ou do porto. O canal de retorno aparece quando você pilota um barco do cais.';
     scroll.scrollTop=0;
   }
-  function clear(){input.value='';filter();}
+  function query(value:string){input.value=value;filter();}
+  function clear(){query('');}
   reset.onclick=()=>{clear();input.focus({preventScroll:true});};
   input.oninput=filter;
   input.onkeydown=e=>{
@@ -193,7 +204,7 @@ function fleetSearch(parent:HTMLElement,scroll:HTMLElement){
     const first=items.find(item=>!item.root.hidden);
     if(first){first.row.focus({preventScroll:true});first.row.scrollIntoView({block:'nearest'});}
   };
-  return {top,input,add,group,clear};
+  return {top,input,add,group,clear,query};
 }
 
 const tally=new Intl.NumberFormat('pt-BR',{maximumFractionDigits:0});
@@ -221,10 +232,11 @@ function instructions(meta:Terrain['meta'],episode:EpisodeData){
   const legend=element('ul','worldmap-legend');legend.setAttribute('aria-label','Legenda');
   for(const [kind,text] of [['player','Sua posição'],['route','Caminhos das missões'],['steps','Caminho a pé'],['water','Água · nado em trechos fundos'],
     ['board','Embarque a pé pelo cais'],['dock','Canal de retorno ao porto de origem'],
+    ['fisher','Pescador a quem pedir ou devolver o leme'],
     ['vessel','Barco acessível a nado'],['basket','Pedido do pescador'],['bearing','Rumo em linha reta, sem viagem automática'],
     ['limit','Limite atual de movimentação'],['market','Bancas e oficinas'],['well','Poços'],['animals','Animais por perto'],['activity','Atividades']]){
     const li=element('li'),swatch=element('span','worldmap-swatch '+kind);
-    if(kind==='vessel'||kind==='basket'||kind==='board'||kind==='dock')swatch.append(glyph(kind));
+    if(kind==='vessel'||kind==='basket'||kind==='board'||kind==='dock'||kind==='fisher')swatch.append(glyph(kind));
     swatch.setAttribute('aria-hidden','true');li.append(swatch,document.createTextNode(text));legend.append(li);
   }
   const boundary=element('p','worldmap-note','O horizonte distante é cenário. Na vila, toque numa casa para marcar a entrada. Na planta, selecione um objeto para traçar o caminho até ele. Se houver uma porta fechada, a rota para na soleira e continua quando você a abre.');
@@ -291,9 +303,10 @@ export function setupWorldMap(o:MapOptions){
   const atPort=(place:MapPin)=>!!pin&&pin.label===place.label&&distance(pin,place)<.01;
   const fishingRows=new Map<HTMLButtonElement,HTMLElement>();
   let vessels:readonly MapPin[]=[],piers:PierMapTask[]=[],task:FishingMapTask|null=null;
+  let fishermen:FisherMark[]=[],syncFisher:(()=>void)|undefined;
   let plans:readonly Port[]=[];
-  const ink={...o,vessels:()=>vessels,pierTasks:()=>piers,pierPlans:()=>plans,fishingTask:()=>task};
-  const hasBoats=()=>!!(vessels.length||piers.length);
+  const ink={...o,vessels:()=>vessels,pierTasks:()=>piers,pierPlans:()=>plans,fishingTask:()=>task,fishermen:()=>fishermen};
+  const hasBoats=()=>!!(vessels.length||piers.length||fishermen.length);
   const building=element('div','map-building');
   let selectedHouse:Dwelling|undefined;
   const guide=instructions(meta,o.episode);
@@ -384,9 +397,11 @@ export function setupWorldMap(o:MapOptions){
   const availableVessels=()=>o.visiting?.()?o.vessels?.()??[]:[];
   const availablePiers=()=>o.visiting?.()?o.pierTasks?.()??[]:[];
   const availableTask=()=>o.visiting?.()?o.fishingTask?.()??null:null;
+  const fisherFor=(label?:string)=>label?.startsWith('Pescador · ')?
+    (dialog.open?fishermen:o.visiting?.()?o.fishermen?.(label):undefined)?.find(f=>f.label===label):undefined;
   const pierFor=(p:(Vec2&{label?:string})|null)=>p?pierAt(p,dialog.open?piers:availablePiers()):null;
   const waterAt=(p:(Vec2&{label?:string})|null,pier=pierFor(p))=>!p?null:pier?pier.kind==='dock'?pier:null:
-    fishingAt(p,dialog.open?task:availableTask())??vesselAt(p,dialog.open?vessels:availableVessels());
+    fisherFor(p.label)??fishingAt(p,dialog.open?task:availableTask())??vesselAt(p,dialog.open?vessels:availableVessels());
   const isWaterPin=(p:(Vec2&{label?:string})|null)=>!!waterAt(p);
   const isFishingPin=(p:(Vec2&{label?:string})|null,goal=dialog.open?task:availableTask())=>!!fishingAt(p,goal);
   const isVesselPin=(p:(Vec2&{label?:string})|null)=>!!p&&!pierFor(p)&&!!vesselAt(p,dialog.open?vessels:availableVessels());
@@ -398,8 +413,10 @@ export function setupWorldMap(o:MapOptions){
     const block=farEnough&&o.walk?o.walkBlock?.():null;
     walk.hidden=!(farEnough&&allowWalk());
     if(pin&&status.hidden){
+      const person=fisherFor(pin.label);
       secondary.classList.toggle('map-restriction',!!block);
-      secondary.textContent=pier?.kind==='dock'?toPlayer(pin)+' · Atracar no cais':
+      secondary.textContent=person?toPlayer(pin)+(person.role==='ask'?' · Pedir o leme':' · Devolver o leme'):
+        pier?.kind==='dock'?toPlayer(pin)+' · Atracar no cais':
         task&&water===task?toPlayer(pin)+(task.stage==='accepted'?' · Recolher o cesto':task.stage==='offered'?' · Encontrar o pescador':' · Devolver o cesto'):
         water?toPlayer(pin)+' · A nado · Subir pela lateral':block||routeText(pin);
       highlight.setAttribute('aria-label','Centralizar em '+pin.label+'. '+secondary.textContent);
@@ -483,7 +500,7 @@ export function setupWorldMap(o:MapOptions){
   function fleetView(opening=false){
     const p=o.player().pos;
     const nearby=piers.find(stop=>distance(stop,p)<(stop.port?STREET_SPAN:PIER_SPAN)/3);
-    const target=pier??water??nearby??vessels[0]??piers[0];
+    const target=pier??water??nearby??vessels[0]??piers[0]??fishermen[0];
     if(!target)return;
     keyboard=false;
     if((water||pier)&&distance(p,target)>STREET_SPAN/3){
@@ -538,12 +555,13 @@ export function setupWorldMap(o:MapOptions){
     status.hidden=!highlight.hidden;
     status.classList.toggle('map-warning',!!warning);
     const fishing=!!task&&water===task;
-    const icon=pier?.kind??(fishing?'basket':water?'vessel':'note');
+    const icon=pier?.kind??(fishing?'basket':fisherFor(pin?.label)?'fisher':water?'vessel':'note');
     if(highlight.dataset.icon!==icon){
       highlight.dataset.icon=icon;
       highlight.classList.toggle('map-vessel',icon==='vessel');
       highlight.classList.toggle('map-pier',!!pier);
       highlight.classList.toggle('map-basket',fishing);
+      highlight.classList.toggle('map-fisher',icon==='fisher');
       highlight.querySelector('svg')!.replaceWith(glyph(icon));
     }
     if(task)for(const [row,detail] of fishingRows){
@@ -552,6 +570,7 @@ export function setupWorldMap(o:MapOptions){
       row.setAttribute('aria-pressed',String(fishing));
       row.setAttribute('aria-label',task.objective+'. '+action+'. '+toPlayer(task)+' em linha reta.');
     }
+    syncFisher?.();
     for(const [row,v] of fleetRows)row.setAttribute('aria-pressed',String(v===water));
     for(const [row,place] of portRows){
       const active=atPort(place),action=active?'Soltar rumo':'Marcar rumo';
@@ -643,11 +662,82 @@ export function setupWorldMap(o:MapOptions){
     const symbols={grain:'grain',water:'jar',mill:'grain',lamp:'sun',mat:'steps',oven:'bread'};
     for(const f of home.fixtures)add(FIXTURE_NAMES[f.kind],symbols[f.kind],fixturePin(home,f));
   }
+  // One chooser for all the moving crew. Cycling and searching only
+  // preview a location. The middle button alone changes the compass.
+  function fisherPanel(lookup:ReturnType<typeof fleetSearch>,pos:Vec2,owner?:FisherMark){
+    const shortcut=button('Pescadores','fishers','Encontrar pescadores que emprestam o leme');
+    const box=element('div','map-lenders'),controls=element('div','map-lender-controls');
+    const before=button('‹','fisher-prev','Pescador anterior'),after=button('›','fisher-next','Próximo pescador');
+    const row=button('','fisher',undefined,'fisher'),text=element('span'),name=element('b'),action=element('small');
+    const position=element('span','map-lender-position'),hint=element('p');
+    box.id='worldmap-fishers-list';box.setAttribute('role','group');box.setAttribute('aria-label','Pescadores');
+    shortcut.setAttribute('aria-controls',box.id);
+    hint.id='worldmap-fisher-help';row.setAttribute('aria-describedby',hint.id);
+    text.append(name,action);row.append(text);controls.append(before,row,after);
+    box.append(controls,position,hint);lookup.top.append(shortcut);fleet.append(box);
+    position.setAttribute('role','status');position.setAttribute('aria-atomic','true');
+    let choices=fishermen,index=0;
+    function render(){
+      const f=choices[index];
+      if(!f)return;
+      const selected=f.label===pin?.label,verb=selected?'Soltar rumo':'Marcar rumo';
+      const range=toPlayer(f),direction=fisherBearing(pos,f);
+      const part=choices.length>1?(index+1)+' de '+choices.length+' · ':'';
+      before.hidden=after.hidden=choices.length<2;
+      name.textContent=f.vessel;action.textContent=verb+' · '+range;
+      position.textContent=part+f.label+' · '+direction;
+      hint.textContent=f.role==='ask'?'Nade até a popa. Use Q ou Trocar ação e escolha Pedir o leme.':
+        f.role==='aboard'?'Salte pela lateral. Na água, aproxime-se da popa e escolha Devolver o leme em Trocar ação.':
+        'Na popa, escolha Devolver o leme com Q ou Trocar ação. Para Subir, vá à lateral do barco parado.';
+      row.setAttribute('aria-pressed',String(selected));
+      row.setAttribute('aria-label',part+verb+' até o pescador do '+f.vessel+'. '+range+' em linha reta. '+direction+'.');
+      row.title=verb+' · '+f.label;
+    }
+    const current=()=>choices.findIndex(f=>f.label===pin?.label);
+    lookup.add(row,'fishermen',q=>{
+      choices=q?fishermen.filter(f=>matchesFleet(q,[f.label,f.vessel,'pescadores barco leme',
+        f.role==='ask'?'pedir empréstimo':'devolver emprestado dono'].join(' '))):fishermen;
+      const selected=current();index=Math.max(0,selected);
+      const visible=!!q||!!owner||selected>=0;
+      shortcut.hidden=visible;
+      if(visible)render();
+      return visible?choices.length:0;
+    },box);
+    function preview(step:number){
+      if(!choices.length)return;
+      index=(index+step+choices.length)%choices.length;render();
+      const f=choices[index];
+      keyboard=false;update({...view,zoom:scaleFor(STREET_SPAN),center:{x:f.x,z:f.z}});
+    }
+    before.onclick=()=>preview(-1);after.onclick=()=>preview(1);
+    shortcut.onclick=()=>{
+      lookup.query('leme');preview(0);row.focus({preventScroll:true});
+    };
+    row.onclick=e=>{
+      const f=choices[index];if(!f)return;
+      mark(pin?.label===f.label?null:f,true);
+      if(!e.detail)(box.hidden?shortcut:row).focus({preventScroll:true});
+    };
+    return ()=>{
+      const selected=current();
+      if(!lookup.input.value.trim()){
+        box.hidden=!owner&&selected<0;
+        shortcut.hidden=!box.hidden;
+      }
+      if(selected>=0)index=selected;
+      if(!box.hidden)render();
+    };
+  }
+
   function sidebar(){
     const p=o.player().pos,state=o.state(),free=!!o.visiting?.();
     sectionButtons.journey.hidden=free;
     // Play is paused for the entire consultation, including pinch and pan.
     vessels=[...availableVessels()].sort((a,b)=>distance(p,a)-distance(p,b));
+    fishermen=free?[...o.fishermen?.()??[]].sort((a,b)=>distance(p,a)-distance(p,b)):[];
+    syncFisher=undefined;
+    const owner=fishermen.find(f=>f.role!=='ask');
+    const swimmers=owner?vessels.filter(v=>v.label!==owner.vessel):vessels;
     piers=availablePiers();pierRows.clear();
     plans=free?o.pierPlans?.()??[]:[];
     task=availableTask();fishingRows.clear();
@@ -657,9 +747,10 @@ export function setupWorldMap(o:MapOptions){
     const docking=piers.some(stop=>stop.kind==='dock');
     guide.querySelector('.board')!.parentElement!.hidden=!piers.some(stop=>stop.kind==='board');
     guide.querySelector('.dock')!.parentElement!.hidden=!docking;
-    guide.querySelector('.vessel')!.parentElement!.hidden=!vessels.length;
+    guide.querySelector('.vessel')!.parentElement!.hidden=!swimmers.length;
+    guide.querySelector('.fisher')!.parentElement!.hidden=!fishermen.length;
     guide.querySelector('.basket')!.parentElement!.hidden=!task;
-    guide.querySelector('.bearing')!.parentElement!.hidden=!vessels.length&&!task&&!docking;
+    guide.querySelector('.bearing')!.parentElement!.hidden=!vessels.length&&!task&&!docking&&!fishermen.length;
     for(const [i,{b,item,status,goal}] of entries.entries()){
       const completed=i<state.completedAt.length;
       const current=!free&&i===state.mission&&state.phase!=='done';
@@ -720,6 +811,7 @@ export function setupWorldMap(o:MapOptions){
     fleetRows.clear();portRows.clear();fleet.replaceChildren();search=undefined;
     if(hasBoats()){
       const lookup=fleetSearch(fleet,scroll);search=lookup;
+      if(fishermen.length)syncFisher=fisherPanel(lookup,p,owner);
       if(firstPort){
         const list=button('Portos','ports','Ver portos do lago','helm');
         list.onclick=()=>{
@@ -752,9 +844,9 @@ export function setupWorldMap(o:MapOptions){
       }
       const fishing=fishingRow(fleet,'fishing-lake');
       if(fishing&&task)lookup.add(fishing.row,'fishing',task.objective+' '+task.label,fishing.box);
-      if(vessels.length)lookup.group('swim',element('h4',undefined,'Acesso a nado'),
+      if(swimmers.length)lookup.group('swim',element('h4',undefined,'Acesso a nado'),
         element('p',undefined,'Nade até a lateral e use Subir. O tracejado indica a direção. Sem viagem automática.'));
-      vessels.forEach((v,i)=>{
+      swimmers.forEach((v,i)=>{
         const row=button('','vessel-'+i,undefined,'vessel');
         row.append(element('span',undefined,v.label),element('b',undefined,toPlayer(v)));
         row.onclick=()=>mark(v,true);
@@ -817,7 +909,7 @@ export function setupWorldMap(o:MapOptions){
     sidebar();getPath(true);
     if(water&&pin&&distance(water,pin)>.05)mark(water);
     else display();
-    const lake=!!(water||pier||hasBoats()&&o.aboard?.()&&!pin&&!at);
+    const lake=!!(water||pier||!pin&&!at&&(hasBoats()&&o.aboard?.()||fishermen.some(f=>f.role!=='ask')));
     show(lake&&hasBoats()?'vessels':local||view.zoom>MAX_ZOOM?'nearby':defaultTab());
     fitAwait=null;
     if((o.atlas||water)&&pin&&(at||!local)&&distance(pin,o.player().pos)>STREET_SPAN/3){

@@ -5,7 +5,7 @@ const durations={
   dirt:.37,stone:.32,shore:.42,deck:.41,wade:.48,mud:.4,straw:.4,hoof:.36,peck:.10,
   latch:.69,grain:.45,clay:.37,coin:.36,pour:.89,grind:.82,ember:.38,
   linen:.32,page:.29,basket:.37,wood:.28,net:.42,
-  brush:.34,settle:.25,plunge:.79,pull:.49,skip:.128,
+  brush:.34,settle:.25,plunge:.79,pull:.49,skip:.128,inhale:.398,
   warp:.58,corks:.319,handle:.383,gangway:.436,hitch:.418,
 };
 export type Foley=keyof typeof durations;
@@ -174,6 +174,20 @@ export function bakeFoley(kind:Foley,variant=0):Float32Array{
       drops(.047,.23,48,.113);rub(.218,.114,.43,130,1210,.084);
       drops(.264,.291,26,.154);drops(.508,.19,6,.094);
       break;
+    case 'inhale':
+      // Short, unvoiced intake. Broad, damped air resonances open and
+      // fall away together as the swimmer closes their mouth again.
+      for(const [frequency,end,damping,amp] of [[510,640,.942,.023],[1380,1030,.91,.034],[2440,1910,.883,.025]]){
+        const a=2*damping*Math.cos(tau*frequency/rate),b=damping*damping;
+        const change=2*damping*Math.cos(tau*end/rate)-a;
+        let y=0,z=0;
+        for(let i=0;i<n;i++){
+          const u=i/n,v=(a+u*change)*y-b*z+(2*random()-1);
+          out[i]+=(v-z)*amp*Math.min(1,4.3*u)*(1-u)*(1-u);
+          z=y;y=v;
+        }
+      }
+      rub(.049,.089,.054,360,2630,.047);break;
     case 'pull':
       // The hollow swish of submerged hands. Quieter, lower grains
       // precede the broken surface as the arms fold back in.

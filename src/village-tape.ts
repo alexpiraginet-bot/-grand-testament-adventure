@@ -26,7 +26,7 @@ export class VillageTape {
   private buffer:AudioBuffer|null=null;
   private failed:string|null=null;
   private played=0;
-  private cursor=new Map<Foley,number>();
+  private cursor=new Map<Foley,{next:number;pair:number;order:number[]}>();
   private request?:typeof fetch;
   constructor(ctx:AudioContext,request?:typeof fetch){
     this.ctx=ctx;
@@ -63,8 +63,24 @@ export class VillageTape {
   next(kind:Foley){
     const cues=VILLAGE_CUES[kind];
     if(!this.buffer||!cues?.length)return null;
-    const index=this.cursor.get(kind)??0,[offset,duration]=cues[index];
-    this.cursor.set(kind,(index+1)%cues.length);this.played++;
+    let cursor=this.cursor.get(kind);
+    if(!cursor){
+      cursor={next:0,pair:1,order:cues.map((_,i)=>i)};
+      this.cursor.set(kind,cursor);
+    }
+    const order=cursor.order,[offset,duration]=cues[order[cursor.next++]];
+    if(cursor.next===order.length){
+      cursor.next=0;
+      // Rotate one adjacent swap through each set of footsteps. All
+      // takes still play once per set, and the last one can't jump to
+      // the front. The four-step loop now spans forty-eight footfalls.
+      if(order.length>=3){
+        const i=cursor.pair,first=order[i];
+        order[i]=order[i+1];order[i+1]=first;
+        cursor.pair=(i+1)%(order.length-1);
+      }
+    }
+    this.played++;
     return {buffer:this.buffer,offset:offset/VILLAGE_TAPE.rate,duration:duration/VILLAGE_TAPE.rate};
   }
 }
