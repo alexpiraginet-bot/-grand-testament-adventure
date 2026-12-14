@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import {hangPanel} from './fabric-source.ts';
 import type {PropSpec} from './physics/props.ts';
 import type {WaveSample} from './lake-surface.ts';
 import type {Terrain} from './terrain.ts';
@@ -316,7 +317,8 @@ function netRack(terrain:Terrain,materials:HarborMaterials,mobile:boolean){
   };
   cloth.tint(0xd8ba8f).patch(52,2,drip,2.71,.14);
   cloth.tint(0x825944).patch(52,1,(u,v)=>{const p=drip(u,.58+.14*v);p[2]-=.007;return p;},2.71,.12);
-  const rod=(u:number):Point3=>[x+(u-.5)*w,1.88-.12*Math.sin(u*Math.PI),z-.875];
+  const mesh=new Surface(),pots=new Surface();
+  const rod=(u:number):Point3=>[x+(u-.5)*w,1.88-.12*Math.sin(u*Math.PI),z-d/2-.055];
   wood.tint(0xdfa574).pipe(rod,12,.044,.052,7,true);
   const net=(u:number,v:number):Point3=>{
     const p=rod(u);p[1]-=v*(.93-.31*Math.cos(u*3*Math.PI)-.26*u);p[2]+=.087*Math.sin((u+.037*v)*4*tau)+.13*v*v;return p;
@@ -324,23 +326,25 @@ function netRack(terrain:Terrain,materials:HarborMaterials,mobile:boolean){
   const vertical=mobile?22:45,horizontal=mobile?7:14;
   for(let i=0;i<=vertical;i++){
     const u=i/vertical;
-    wood.tint(0xffedc2,1.2+r()*.78).pipe(k=>net(u,k),4,.004,.006,3);
+    mesh.tint(0xffedc2,1.2+r()*.78).pipe(k=>net(u,k),4,.004,.006,3);
     if(i%3===0){
       const [a,b,c]=net(u,1);
-      cloth.tint(0x7c664e).lathe(a,b-.064,c,[[0,.017],[.03,.032],[.051,.034],[.075,.012]],5);
+      mesh.tint(0x7c664e).lathe(a,b-.064,c,[[0,.017],[.03,.032],[.051,.034],[.075,.012]],5);
     }
   }
-  for(let i=0;i<=horizontal;i++)wood.tint(0xffefcc,1.11+r()*.87)
+  for(let i=0;i<=horizontal;i++)mesh.tint(0xffefcc,1.11+r()*.87)
     .pipe(k=>net(k,i/horizontal),vertical,.005,i===0||i===horizontal?.018:.006,3);
   for(const side of [-1,1]){
     const px=x+side*1.25,pz=z+.34;
     const h=renderedGroundHeight(terrain,px,pz)-.023;
     creel(fiber,wood,px,h,pz,side===1?.38:.32,!mobile);
-    cloth.tint(side>0?0xb7663c:0xc88456).lathe(px-side*.77,h,pz-.22,
+    pots.tint(side>0?0xb7663c:0xc88456).lathe(px-side*.77,h,pz-.22,
       [[0,.11],[.08,.16],[.35,.215],[.43,.17],[.51,.077],[.62,.074],[.63,.095],[.66,.095],[.66,.057],[.49,.056]],mobile?10:19);
     wood.tint(0xffce8e,2.07).coil(px,h+.036,pz-.814,4,.089,.033);
   }
-  group.add(wood.mesh(materials.wood,'Cavaletes, rede e cordas'),cloth.mesh(materials.fabric,'Toldo de pesca e vasilhas'),
+  const shade=cloth.mesh(materials.fabric,'Toldo de pesca'),web=mesh.mesh(materials.wood,'Rede e cordões');
+  hangPanel(group,shade,'shade');hangPanel(group,web,'net');
+  group.add(wood.mesh(materials.wood,'Cavaletes'),shade,web,pots.mesh(materials.fabric,'Vasilhas de pesca'),
     fiber.mesh(materials.wicker,'Cestos de pesca'));
   return group;
 }

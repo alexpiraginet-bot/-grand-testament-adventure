@@ -1,3 +1,4 @@
+import {sailDrive} from './lake-wind.ts';
 import {recoil} from './boat-contact.ts';
 import {hullResponse,hullAcceleration,hullTurnRate} from './hull-response.ts';
 import {BOATS,SKIFF} from './harbor-fleet.ts';
@@ -325,12 +326,11 @@ export class SkiffPilot {
   // and sheets at cloth resolution.
   private trimSpeed(){
     if(!this.canvas&&!this.hoist){this.windHeel=0;return 0;}
-    const relative=Math.PI*.5+.23*Math.sin(.053*this.time)-this.heading;
-    const gust=.94+.06*Math.sin(this.time*.27);
+    const {heel,speed}=sailDrive(this.time,this.heading,this.hoist);
     // Positive local Z is starboard. A positive roll about the bow
     // lowers that rail, so downwind heel follows the transverse wind.
-    this.windHeel=.038*this.hoist*gust*Math.sin(relative);
-    return (5.95+1.18*Math.cos(relative)+.64*Math.sin(relative)**2)*gust;
+    this.windHeel=heel;
+    return speed;
   }
   private point(angleGoal:number,dt:number){
     const delta=angle(angleGoal-this.heading);

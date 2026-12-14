@@ -2,6 +2,7 @@ import type RAPIER from '@dimforge/rapier3d-compat';
 import {MOTION} from '../traversal.ts';
 import type {Vec2} from '../missions.ts';
 import {PropPool} from './props.ts';
+import {FabricField} from './fabric.ts';
 import {Hulls} from './hulls.ts';
 import {People} from './people.ts';
 import {WaterContact} from './water.ts';
@@ -27,6 +28,8 @@ export class GalileePhysics {
   readonly hands:Handling;
   readonly people:People;
   readonly hulls:Hulls;
+  readonly fabric:FabricField;
+  private batch=0;
   readonly water=new WaterContact();
   private land?:GroundField;
   private remainder=0;
@@ -46,6 +49,7 @@ export class GalileePhysics {
     this.hands=new Handling(this.props);
     this.people=new People(this);
     this.hulls=new Hulls(this);
+    this.fabric=new FabricField(mobile);
     this.world.timestep=STEP;
     this.world.integrationParameters.maxCcdSubsteps=2;
   }
@@ -60,6 +64,7 @@ export class GalileePhysics {
   }
 
   advance(seconds:number,at?:Vec2){
+    this.batch=0;
     if(this.disposed||!(seconds>0)||!Number.isFinite(seconds))return 0;
     this.remainder+=Math.min(MAX_FRAME,seconds);
     const count=Math.floor((this.remainder+1e-10)/STEP);
@@ -86,7 +91,20 @@ export class GalileePhysics {
     // tiny WASM call often rounds to zero. Report cost per simulated tick.
     const cost=(performance.now()-start)/count;
     for(let i=0;i<count;i++)this.samples[(this.measured++)%HISTORY]=cost;
+    this.batch=count;
     return count;
+  }
+
+  /** Draw-dependent panels see the current level of detail and boat pose.
+   * Charge their entire CPU cost to the same ticks as the rigid solver. */
+  finish(at:Vec2,y:number,time:number){
+    const n=this.batch;
+    if(!n||this.disposed)return;
+    this.batch=0;
+    const start=performance.now();
+    this.fabric.update({x:at.x,y,z:at.z},time,n);
+    const cost=(performance.now()-start)/n;
+    for(let i=1;i<=n;i++)this.samples[(this.measured-i+HISTORY)%HISTORY]+=cost;
   }
 
   diagnostics(reset=false){
@@ -96,7 +114,7 @@ export class GalileePhysics {
     });
     const s=this.samples.slice(0,Math.min(HISTORY,this.measured)).sort();
     const stepMs=s.length?s.reduce((sum,x)=>sum+x,0)/s.length:null;
-    const result={ticks:this.ticks,contact:this.foot.diagnostics(),people:this.people.diagnostics(),water:{...this.water.diagnostics(),hulls:this.hulls.count},hands:this.hands.diagnostics(),awake,sleeping,limit:this.props.limit,registered:this.props.all.size,stepMs,samples:s.length,
+    const result={ticks:this.ticks,fabric:this.fabric.diagnostics(),contact:this.foot.diagnostics(),people:this.people.diagnostics(),water:{...this.water.diagnostics(),hulls:this.hulls.count},hands:this.hands.diagnostics(),awake,sleeping,limit:this.props.limit,registered:this.props.all.size,stepMs,samples:s.length,
       medianMs:s[Math.floor(s.length/2)]??null,p95Ms:s[Math.ceil(s.length*.95)-1]??null};
     if(reset)this.measured=0;
     return result;
@@ -105,6 +123,6 @@ export class GalileePhysics {
   dispose(){
     if(this.disposed)return;
     this.disposed=true;
-    this.world.free();
+    this.fabric.dispose();this.world.free();
   }
 }

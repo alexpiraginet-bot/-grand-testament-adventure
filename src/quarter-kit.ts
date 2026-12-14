@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import {hangPanel,type Textile} from './fabric-source.ts';
 import {nearbyCapacity} from './nearby-capacity.ts';
 import type {Vec2} from './missions.ts';
 import type {Frame} from './village-geometry.ts';
@@ -21,13 +22,14 @@ export function districtKit(group:THREE.Group,mobile:boolean){
   const pose=new THREE.Object3D(),col=new THREE.Color();
   const stats={batches:0,placements:0,drawn:0,instances:0,triangles:0,truncated:0};
   function register(label:string,geometry:THREE.BufferGeometry,mat:THREE.Material,
-    radius:number,limit:number,shadow=true,wind?:Breeze):Part{
+    radius:number,limit:number,shadow=true,wind?:Breeze,cloth?:Textile):Part{
     const mesh=new THREE.InstancedMesh(geometry,mat,limit);
     mesh.count=0;
     mesh.castShadow=shadow;mesh.receiveShadow=true;mesh.name=label;
     mesh.visible=false;
     mesh.setColorAt(0,white);
     group.add(mesh);
+    const rebuild=cloth?hangPanel(group,mesh,cloth):null;
     const reach=mobile?radius*.66:radius;
     const cells=new Map<number,Entry[]>();
     if(!geometry.boundingSphere)geometry.computeBoundingSphere();
@@ -57,7 +59,7 @@ export function districtKit(group:THREE.Group,mobile:boolean){
           mesh.setMatrixAt(n,pose.matrix);mesh.setColorAt(n,col.setRGB(a.r,a.g,a.b));n++;
         }
       }
-      mesh.visible=n>0;mesh.count=n;
+      mesh.visible=n>0;mesh.count=n;rebuild?.();
       if(!n)return;
       mesh.computeBoundingSphere();
       for(const a of [mesh.instanceMatrix,mesh.instanceColor!]){

@@ -1,3 +1,4 @@
+import {sailDrive} from './lake-wind.ts';
 import {recoil} from './boat-contact.ts';
 import type {BoatPlan} from './harbor-fleet.ts';
 import {hullAcceleration,hullResponse,hullTurnRate,type HullResponse} from './hull-response.ts';
@@ -153,10 +154,8 @@ export class FreeBoatPilot implements Helm{
       const a=angle(this.heading+this.turn*dt);
       this.trim=ease(this.trim,desired,desired>this.trim?1.84:6.9,dt);
       // Same westerly breeze and timed gusts as the regional voyage.
-      const relative=Math.PI*.5+.23*Math.sin(.053*this.time)-a;
-      const gust=.94+.06*Math.sin(this.time*.27);
-      const wind=(5.95+1.18*Math.cos(relative)+.64*Math.sin(relative)**2)*gust;
-      this.windHeel=.038*this.trim*gust*Math.sin(relative);
+      const {heel,speed:wind}=sailDrive(this.time,a,this.trim);
+      this.windHeel=heel;
       const pull=power>0?this.trim*wind*(.277+.179*wind)*h.scale**2:0;
       const force=power*(power>0?(input.run?3.55:2.3):1.46)*(1-this.trim);
       const brake=power*this.speed<0?1.65:power?0:.97;

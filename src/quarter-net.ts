@@ -62,8 +62,8 @@ function net(small:boolean){
 
 export function fishingNets(kit:QuarterKit,homes:Dwelling[],maps:HouseMaps,mobile:boolean){
   const {lace,floats}=net(mobile);
-  const web=kit.register('Redes / linho',lace,meshThread(),31,36,false);
-  const line=kit.register('Redes / boias e pesos',floats,material(maps.wood,.4),31,36);
+  const web=kit.register('Redes / linho',lace,meshThread(),31,36,false,undefined,'mesh');
+  const line=kit.register('Redes / boias e pesos',floats,material(maps.wood,.4),31,36,true,undefined,'edge');
   const rngNet=rng(184828);
   let count=0;
   for(const h of homes){

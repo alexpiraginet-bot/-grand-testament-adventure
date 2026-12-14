@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import {hangPanel} from './fabric-source.ts';
 import {cedroLashing} from './cedro-lashing.ts';
 import {hullResponse} from './hull-response.ts';
 import {rng} from './world-layout.ts';
@@ -342,6 +343,7 @@ export function fleet(group:THREE.Group,mats:HarborMaterials,mobile:boolean,samp
       visible++;
       if(root.visible&&!root.children.length){
         const high=boatGeometry(plan,mats,true,i);root.add(high);
+        if(plan.sail!=='bare')hangPanel(group,high.children[1] as THREE.Mesh,plan.sail==='full'?'sail':'furled');
         if(plan.sail==='full'&&!mobile)ship.wind=sailWind(high.children[1] as THREE.Mesh);
       }
       root.position.set(pose.x,pose.y,pose.z);

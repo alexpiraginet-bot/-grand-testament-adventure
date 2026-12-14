@@ -1408,6 +1408,7 @@ async function main() {
       try{
         m.register(world.props,town,markets,harbor,contents);
         world.terrain(town.physics,harbor.piers);
+        world.fabric.attach(scene);
         const clearStones=m.placeStones(world.props,scene,town.physics,harbor.piers);
         startup.signal.addEventListener('abort',clearStones,{once:true});
         world.hulls.source={
@@ -2421,6 +2422,7 @@ async function main() {
     neighborhood.update(shot?{x:shot.eye[0],z:shot.eye[2]}:player.pos,t,photo.light);
     contents.update(player.pos,t,domesticPose.lever);
     markets.update(player.pos,commerce.bucket,commerce.pull,t,visiting?drawing.action:undefined);
+    if(live)physical?.finish(player.pos,gy,t);
     wellSound.update(drawing.action?.frame??null,visiting&&live&&!audioMuted&&audioAllowed(),drawing.boostedPull);
     if((!paused||photo.active)&&residents.crowd){
       const nav=actualNpc();

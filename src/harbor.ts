@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import {textiles} from './fabric-source.ts';
 import {lakeSampler} from './lake-surface.ts';
 import {fishingCrew} from './harbor-ride-crew.ts';
 import {firstPierBridges} from './first-pier-bridges.ts';
@@ -38,6 +39,7 @@ export function balanceHorizon(far:THREE.Mesh){
 export function setupHarbor(scene:THREE.Scene,terrain:Terrain,houseMaps:HouseMaps,mobile=false,far?:THREE.Mesh){
   if(far)balanceHorizon(far);
   const group=new THREE.Group(),mats=harborMaterials(houseMaps,mobile);
+  textiles(group); // The high-detail sails join this catalogue on demand.
   const layout=harborLayout(terrain),sample=lakeSampler(terrain,mobile);
   const footing=shoreFooting();
   const piers=pierMeshes(group,terrain,layout,mats,mobile,sample,footing.add);

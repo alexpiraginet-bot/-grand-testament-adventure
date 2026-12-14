@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import {hangPanel} from './fabric-source.ts';
 import {block,Faces,material,tint} from './village-geometry.ts';
 import {buildingPoint} from './world-layout.ts';
 import type {Station,Service} from './market-layout.ts';
@@ -149,6 +150,7 @@ export function marketScene(stations:Station[],maps:HouseMaps,mobile:boolean){
   pools.get('water')!.receiveShadow=true;
   add('cloth',tableRunner(mobile),canvas);add('trays',farCounter(),canvas);add('shade',farPitch(),canvas);
   for(const k of ['fruit','bakery','potter','fish','grains'] as Service[])add(k,provisions(k,mobile),stock);
+  const canopies=hangPanel(group,pools.get('canopy')!,'awning');
   const colors=[0xfbe7bc,0xc5c3b1,0xe7c293,0xd39872,0xb8c69d,0xfff7dd];
   const obj=new THREE.Object3D();
   const furniture=new Map<Station,Pose>(),separate=new Map<Station,THREE.Mesh[]>();
@@ -260,6 +262,7 @@ export function marketScene(stations:Station[],maps:HouseMaps,mobile:boolean){
           }
         }
       }
+      canopies();
       for(const im of pools.values())flush(im);
     }
     if(pools.get('canopy')!.visible)roof.breeze(time);

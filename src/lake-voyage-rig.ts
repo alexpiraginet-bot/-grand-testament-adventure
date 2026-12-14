@@ -1,5 +1,6 @@
 import {regionalGap} from './regional-pier-access.ts';
 import * as THREE from 'three/webgpu';
+import {hangPanel} from './fabric-source.ts';
 import {Surface,ThreadMesh,tau,type HarborMaterials,type Point3} from './harbor-mesh.ts';
 import {BERTH,type SkiffPilot} from './harbor-ride-pilot.ts';
 import {ROWER} from './harbor-ride-buoyancy.ts';
@@ -165,7 +166,7 @@ function squareSail(mats:HarborMaterials,mobile:boolean){
       .applyQuaternion(yard.quaternion).add(yard.position);
     sheets();
   }
-  return {frame,update,sheets};
+  return {frame,update,sheets,sail};
 }
 
 export function voyageRig(group:THREE.Group,mats:HarborMaterials,mobile:boolean,ports:readonly Port[]){
@@ -199,7 +200,10 @@ export function voyageRig(group:THREE.Group,mats:HarborMaterials,mobile:boolean,
       hinge.rotation.x=-1.6+open*1.437;
     }
     const nearby=range(p,pose)<(mobile?185:286);
-    if(nearby&&!sail){sail=squareSail(mats,mobile);group.add(sail.frame);}
+    if(nearby&&!sail){
+      sail=squareSail(mats,mobile);group.add(sail.frame);
+      hangPanel(group,sail.sail,'rig',()=>pilot.hoist);
+    }
     if(sail){
       sail.frame.visible=nearby;
       if(nearby)sail.update(pilot,pose,t);

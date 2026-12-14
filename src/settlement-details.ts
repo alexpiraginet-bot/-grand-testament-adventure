@@ -1,5 +1,6 @@
 // Authored household dressing, not an archaeological inventory. All fittings follow the facade.
 import * as THREE from 'three/webgpu';
+import {hangPanel} from './fabric-source.ts';
 import {nearbyCapacity} from './nearby-capacity.ts';
 import type {PropSpec} from './physics/props.ts';
 import type {Terrain} from './terrain.ts';
@@ -81,6 +82,7 @@ export function settlementDetails(t:Terrain,plans:Building[],routes:Segment[],bu
   // The whole stock could end up outside one gate. Static canopy and
   // wall batches still use their spatially bounded capacity.
   const im=make(geo,proxy&&list!==jars?nearbyCapacity(list,threshold+3):list.length);
+  const awnings=list===shades?hangPanel(group,im,'porch'):null;
   const far=proxy?make(proxy,list===jars?list.length:nearbyCapacity(list,reach)):null;
   const meshes=far?[im,far]:[im];
   const matrices=new Float32Array(list.length*16),colors=vary?new Float32Array(list.length*3):null;
@@ -115,6 +117,7 @@ export function settlementDetails(t:Terrain,plans:Building[],routes:Segment[],bu
     dst.instanceMatrix.array.set(matrices.subarray(i*16,i*16+16),k*16);
     if(dst.instanceColor&&colors)dst.instanceColor.array.set(colors.subarray(i*3,i*3+3),k*3);
    }
+   awnings?.();
    for(const mesh of meshes){
     mesh.visible=mesh.count>0;
     if(!mesh.visible)continue;

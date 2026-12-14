@@ -23,7 +23,8 @@ function pins(){
 }
 function rope(){
   const f=new Faces(.62);
-  f.pole([-.503,0,0],[.503,0,0],.012,tint(0xedcb8a),5,1);
+  const color=tint(0xedcb8a);
+  for(let i=0;i<7;i++)f.pole([-.503+1.006*i/7,0,0],[-.503+1.006*(i+1)/7,0,0],.012,color,5,1);
   return f.geometry();
 }
 function lashings(){
@@ -56,12 +57,12 @@ const line=(a:Point,b:Point)=>{
 export function dryingLines(kit:QuarterKit,t:Terrain,homes:Dwelling[],stations:Station[],maps:HouseMaps,mobile:boolean,boxes:Obstacle[]=[]){
   const wood=material(maps.wood,.64),cloth=loom(mobile);
   const post=kit.register('Estacas das coberturas',pins(),wood,39,150);
-  const cord=kit.register('Cordas estendidas',rope(),wood,39,390,false);
+  const cord=kit.register('Cordas estendidas',rope(),wood,39,390,false,undefined,'line');
   const ties=kit.register('Voltas de sisal',lashings(),wood,13,260);
   const colours=[0xe3d2b9,0xb4beb3,0xd3b08f,0xd6be98,0xdcd5c6,0xe8d9c6,0xf5e1bc];
   const rugs=Array.from({length:mobile?2:3},(_,i)=>{
     const {geometry,breeze}=hangingRug(i,mobile);
-    return kit.register('Panos tingidos '+(i+1),geometry,cloth,32,112,true,breeze);
+    return kit.register('Panos tingidos '+(i+1),geometry,cloth,32,112,true,breeze,'sheet');
   });
   const used=new Set<number>(),spans:{a:number;b:number;length:number;clearance:number}[]=[];
   const anchors=homes.flatMap(h=>[-1,1].map(sign=>({h,point:support(h,sign)})));
