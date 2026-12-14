@@ -21,11 +21,13 @@ export const FOUNDATION_TILE_METRES = 1.8;
 
 /** Height of the actual PlaneGeometry triangles, including the low-quality grid. */
 export function renderedGroundHeight(t: Terrain, x: number, z: number, segments = t.n - 1): number {
-  const step = t.size / segments;
-  const gx = Math.min(segments - 1e-8, Math.max(0, (x + t.size / 2) / step));
-  const gz = Math.min(segments - 1e-8, Math.max(0, (z + t.size / 2) / step));
+  const wider=t.region&&(Math.abs(x)>t.size/2||Math.abs(z)>t.size/2);
+  const size=wider?t.extent:t.size,step=wider?t.step:t.size/segments;
+  const limit=(wider?size/step:segments)-1e-8;
+  const gx = Math.min(limit, Math.max(0, (x + size / 2) / step));
+  const gz = Math.min(limit, Math.max(0, (z + size / 2) / step));
   const ix = Math.floor(gx), iz = Math.floor(gz), fx = gx - ix, fz = gz - iz;
-  const x0 = ix * step - t.size / 2, z0 = iz * step - t.size / 2;
+  const x0 = ix * step - size / 2, z0 = iz * step - size / 2;
   const a = t.heightAt(x0, z0), b = t.heightAt(x0 + step, z0);
   const c = t.heightAt(x0, z0 + step), d = t.heightAt(x0 + step, z0 + step);
   // PlaneGeometry indexes a,c,b and c,d,b (the +X/-Z diagonal).

@@ -1,4 +1,6 @@
 // Real-browser integration check; mobile mode is viewport/touch emulation on this PC.
+import {openCommunity} from "./check_ui_helpers.mjs";
+import {STARTUP_MODELS} from '../src/runtime-models.ts';
 import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
@@ -20,13 +22,15 @@ for (const config of [
     page.on('console',m=>{if(m.type()==='warning'||m.type()==='error') warnings.push(m.text());});
     page.on('response',r=>{if(r.status()>=400) httpErrors.push({url:r.url(),status:r.status()});});
     const start=Date.now();
-    await page.goto(`${base}?debug=1${config.gl?'&gl=1':''}`,{waitUntil:'networkidle'});
+    const url=new URL(base);url.searchParams.set('debug','1');
+    if(config.gl)url.searchParams.set('gl','1');
+    await page.goto(url.href,{waitUntil:'networkidle'});
     await page.waitForFunction(()=>window.__gta?.actor(),null,{timeout:60000});
     const readyMs=Date.now()-start;
     await page.click('#go'); await page.waitForTimeout(1800);
     const first=await page.evaluate(()=>({actor:window.__gta.actor(),pos:{...window.__gta.player.pos},source:window.__gta.heroSource,assets:window.__gta.assets,backend:window.__gta.backend,quality:window.__gta.quality}));
     assert.equal(first.actor.bones,65); assert.equal(first.actor.skinnedMeshes,1);
-    assert.equal(first.assets.length,14); assert.ok(first.source.includes('native-skeleton'));
+    assert.deepEqual([...first.assets].sort(),[...STARTUP_MODELS].sort()); assert.ok(first.source.includes('native-skeleton'));
     await page.screenshot({path:`${out}/${config.name}-idle.png`});
     const cdp=config.hasTouch?await ctx.newCDPSession(page):null;
     if(cdp) {
@@ -41,7 +45,7 @@ for (const config of [
     assert.ok(walking.actor.walkWeight>.9); assert.notDeepEqual(walking.actor.skeleton,first.actor.skeleton);
     await page.waitForTimeout(1500);
     assert.ok((await page.evaluate(()=>window.__gta.actor().walkWeight))<.001);
-    await page.locator('#hud [data-feedback-open]').click();
+    await openCommunity(page);
     const paused=await page.evaluate(()=>window.__gta.actor());
     await page.waitForTimeout(500);
     assert.deepEqual(await page.evaluate(()=>window.__gta.actor()),paused);

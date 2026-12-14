@@ -4,6 +4,7 @@ import * as THREE from 'three/webgpu';
 import {texture,positionWorld,vec2,vec3,float,min,clamp,mix,smoothstep,sin,normalMap,attribute} from 'three/tsl';
 import type {Segment} from './world-layout.ts';
 import type {GroundMaterialMapsR13} from './ground-materials.ts';
+import {VILLAGE_FLOOR} from './ground-village.ts';
 
 export type GroundTextures = {albedo:THREE.Texture;normal:THREE.Texture;roughness:THREE.Texture}&Partial<GroundMaterialMapsR13>;
 
@@ -54,14 +55,18 @@ export function groundSurfaceDiagnostics(routes:readonly Segment[],maps:Partial<
 /**
  * Uses the existing UV basis (x / 3.6, -z / 3.6) for tangent-space normals.
  * Owns only this material: maps are borrowed and must remain owned by the loader.
- * No mesh, texture, displacement, shadow pass, clock or per-frame CPU work.
+ * The optional static village field replaces the per-fragment route loop.
+ * No displacement, shadow pass, clock or per-frame CPU work.
  */
-export function createGroundSurface(maps:Readonly<GroundTextures>,routes:readonly Segment[]):THREE.MeshStandardNodeMaterial{
+export function createGroundSurface(maps:Readonly<GroundTextures>,routes:readonly Segment[],field?:THREE.DataTexture):THREE.MeshStandardNodeMaterial{
   const hasDirt=!!(maps.dirtAlbedo&&maps.dirtNormalRoughness),hasSand=!!(maps.sandAlbedo&&maps.sandNormalRoughness);
   const pbr=hasDirt||hasSand;
   const material=new THREE.MeshStandardNodeMaterial({vertexColors:!pbr,roughness:.96,metalness:0});
   material.name=pbr?R.revision:P.revision;
   const xz=positionWorld.xz;
+  const zone=VILLAGE_FLOOR;
+  const fieldUV=xz.sub(vec2(zone.x,zone.z)).div(vec2(zone.width,zone.depth));
+  const wear=field&&hasDirt?texture(field,fieldUV):null;
   const detailUV=vec2(positionWorld.x,positionWorld.z.negate()).div(P.detailTileMeters);
   // A second sample of the existing albedo replaces the previous allocated grain
   // texture. Low-frequency colour and edge breakup are stable in world space.
@@ -70,22 +75,25 @@ export function createGroundSurface(maps:Readonly<GroundTextures>,routes:readonl
     .add(sin(xz.dot(vec2(P.edgeShortX,P.edgeShortZ)).add(P.edgeShortPhase)).mul(P.edgeShortAmplitude))
     .add(macro.sub(.5).mul(P.edgeTextureAmplitude));
   let signedDistance=min(float(10000),float(10000));
-  for(const s of validRoutes(routes)){
+  for(const s of wear?[]:validRoutes(routes)){
     const dx=s.bx-s.ax,dz=s.bz-s.az,p=xz.sub(vec2(s.ax,s.az)),d=vec2(dx,dz);
     // A zero-length route safely becomes a round patch, never a division by zero.
     const u=clamp(p.dot(d).div(Math.max(dx*dx+dz*dz,1e-6)),0,1);
     signedDistance=min(signedDistance,p.sub(d.mul(u)).length().sub(s.r));
   }
-  const path=smoothstep(P.pathCoreOffset,P.pathEdgeOffset,signedDistance.add(irregularity)).oneMinus();
+  const edge=wear?float(3.6).sub(wear.r.mul(4.8)):signedDistance;
+  const path=smoothstep(P.pathCoreOffset,P.pathEdgeOffset,edge.add(irregularity)).oneMinus();
   // The authored village floor shares real soil with the lane; only distant land
   // retains the legacy golden gravel. Reuse the route distance and existing maps.
-  const authoredSoil=hasDirt?smoothstep(R.soilCoreDistance,R.soilFadeDistance,
+  const authoredSoil=wear?clamp(wear.r.mul(255/127),0,1):hasDirt?smoothstep(R.soilCoreDistance,R.soilFadeDistance,
     signedDistance.add(irregularity.mul(R.soilEdgeIrregularity))).oneMinus():float(0);
   const shoreHeight=positionWorld.y.add(irregularity.mul(P.shoreIrregularity));
   const sand=smoothstep(P.shoreFullHeight,P.shoreEndHeight,shoreHeight).oneMinus();
   const wet=smoothstep(P.wetFullHeight,P.wetEndHeight,shoreHeight).oneMinus();
   // Same world-X/-Z tangent orientation as the geometry UVs. Source patches measure 2 x 2 m.
-  const pbrUV=vec2(positionWorld.x,positionWorld.z.negate()).div(R.tileMeters);
+  const basis=vec2(positionWorld.x,positionWorld.z.negate());
+  const warp=vec2(sin(xz.dot(vec2(.96,.37))),sin(xz.dot(vec2(-.46,.79)))).mul(.096);
+  const pbrUV=(wear?basis.add(warp):basis).div(R.tileMeters);
   const dirtData=hasDirt?texture(maps.dirtNormalRoughness!,pbrUV):null;
   const sandData=hasSand?texture(maps.sandNormalRoughness!,pbrUV):null;
   const photographed=texture(maps.albedo,detailUV).rgb;
@@ -99,25 +107,65 @@ export function createGroundSurface(maps:Readonly<GroundTextures>,routes:readonl
   const biome=pbr?attribute('color','vec3'):vec3(1);
   const dirtColor=hasDirt?texture(maps.dirtAlbedo!,pbrUV).rgb:compacted.mul(biome);
   const sandColor=hasSand?texture(maps.sandAlbedo!,pbrUV).rgb:sandy.mul(biome);
-  const dryBase=mix(undisturbed.mul(biome),dirtColor.mul(R.soilAlbedoMultiplier),authoredSoil);
-  material.colorNode=mix(mix(dryBase,dirtColor,path),sandColor,sand)
-    .mul(mix(float(1),float(P.wetAlbedoMultiplier),wet)).mul(macro.mul(P.macroRange).add(P.macroMin));
-  const baseStrength=mix(float(P.gravelNormal),float(R.soilNormal),authoredSoil);
-  const normalStrength=mix(mix(mix(baseStrength,float(hasDirt?R.pathNormal:P.pathNormal),path),float(hasSand?R.sandNormal:P.sandNormal),sand),float(hasSand?R.wetNormal:P.wetNormal),wet);
   const gravelNormal=texture(maps.normal,detailUV).rgb;
-  const dryNormal=mix(gravelNormal,dirtData?.rgb??gravelNormal,authoredSoil.mul(1-R.soilGravelNormalMix));
-  // Independent normal fields; NormalMapNode normalizes the final tangent-space blend.
-  material.normalNode=normalMap(mix(mix(dryNormal,dirtData?.rgb??gravelNormal,path),sandData?.rgb??gravelNormal,sand),vec2(normalStrength));
   const roughness=texture(maps.roughness,detailUV).r;
   const dirtRoughness=dirtData?clamp(dirtData.a,R.pathRoughnessMin,R.roughnessMax):roughness.mul(P.pathRoughnessRange).add(P.pathRoughnessMin);
   const sandRoughness=sandData?clamp(sandData.a,R.sandRoughnessMin,R.roughnessMax):roughness.mul(P.sandRoughnessRange).add(P.sandRoughnessMin);
   const wetRoughness=sandData?mix(sandRoughness,float(R.wetRoughness),float(R.wetBlend)):roughness.mul(P.wetRoughnessRange).add(P.wetRoughnessMin);
   const dryRoughness=mix(roughness.mul(P.gravelRoughnessRange).add(P.gravelRoughnessMin),
     dirtData?clamp(dirtData.a,R.soilRoughnessMin,R.roughnessMax):dirtRoughness,authoredSoil);
-  material.roughnessNode=mix(mix(mix(
-    dryRoughness,
-    dirtRoughness,path),sandRoughness,sand),wetRoughness,wet);
-  material.userData.groundSurface=groundSurfaceDiagnostics(routes,maps);
+  const diagnostics=groundSurfaceDiagnostics(routes,maps);
+  material.userData.groundSurface=diagnostics;
+  if(!field||!wear||!dirtData){
+    const dryBase=mix(undisturbed.mul(biome),dirtColor.mul(R.soilAlbedoMultiplier),authoredSoil);
+    material.colorNode=mix(mix(dryBase,dirtColor,path),sandColor,sand)
+      .mul(mix(float(1),float(P.wetAlbedoMultiplier),wet)).mul(macro.mul(P.macroRange).add(P.macroMin));
+    const baseStrength=mix(float(P.gravelNormal),float(R.soilNormal),authoredSoil);
+    const normalStrength=mix(mix(mix(baseStrength,float(hasDirt?R.pathNormal:P.pathNormal),path),float(hasSand?R.sandNormal:P.sandNormal),sand),float(hasSand?R.wetNormal:P.wetNormal),wet);
+    const dryNormal=mix(gravelNormal,dirtData?.rgb??gravelNormal,authoredSoil.mul(1-R.soilGravelNormalMix));
+    // Independent normal fields; NormalMapNode normalizes the final tangent-space blend.
+    material.normalNode=normalMap(mix(mix(dryNormal,dirtData?.rgb??gravelNormal,path),sandData?.rgb??gravelNormal,sand),vec2(normalStrength));
+    material.roughnessNode=mix(mix(mix(
+      dryRoughness,
+      dirtRoughness,path),sandRoughness,sand),wetRoughness,wet);
+    return material;
+  }
+  // Compact, sun-bleached earth on travelled stretches. The pebbles at
+  // either shoulder come from the original gravel colour and normal maps.
+  const shelter=wear.g;
+  const dust=smoothstep(.055,.46,macro.add(irregularity.mul(.22)));
+  const margin=smoothstep(-.72,.21,edge.add(irregularity)).mul(smoothstep(.62,2.12,edge).oneMinus());
+  const chips=clamp(dust.mul(.28).add(margin.mul(.31)).add(shelter.mul(.38)).add(.10),.08,.79);
+  const stone=gravel.mul(vec3(1.02,1.06,1.12));
+  // Remove the repeated 2 m colour cast using the existing 8×8 mip. Fine
+  // grit keeps its photographed detail. Broad variation comes from world
+  // coordinates, independent of the dirt UV period.
+  const lod=maps.dirtAlbedo!.userData.textureMax===512?6:7;
+  const localMean=texture(maps.dirtAlbedo!,pbrUV).level(float(lod)).rgb;
+  const clay=dirtColor.add(vec3(.124,.084,.047).sub(localMean).mul(.86)).max(0);
+  const lane=clay.mul(vec3(1.24,1.29,1.39)).mul(dust.mul(.26).add(.91));
+  const shoulders=mix(clay.mul(dust.mul(.3).add(.83)),stone,chips);
+  const worn=mix(shoulders,mix(lane,stone,dust.mul(.17)),path);
+  const dry=mix(undisturbed.mul(biome),worn,authoredSoil);
+  // Keep the photographed sand hue. Reintroduce fine grain independently
+  // of the larger damp patches, fading the relief below the waterline.
+  const grains=smoothstep(.018,.19,gravel.dot(vec3(...LUMA)));
+  const beach=sandColor.mul(grains.mul(.17).add(.944));
+  const contact=shelter.mul(sand.oneMinus());
+  material.colorNode=mix(dry,beach,sand).mul(mix(float(1),float(P.wetAlbedoMultiplier),wet))
+    .mul(macro.mul(P.macroRange).add(P.macroMin)).mul(contact.mul(.23).oneMinus());
+  material.aoNode=contact.mul(.78).oneMinus();
+  const embedded=mix(chips.mul(.9).add(.07),dust.mul(.18).add(.06),path);
+  const earthNormal=mix(dirtData.rgb,gravelNormal,embedded);
+  const beachNormal=mix(sandData?.rgb??gravelNormal,gravelNormal,wet.oneMinus().mul(.21));
+  const relief=mix(mix(mix(float(P.gravelNormal),mix(float(.78),float(.54),path),authoredSoil),float(.36),sand),float(.12),wet);
+  material.normalNode=normalMap(mix(mix(gravelNormal,earthNormal,authoredSoil),beachNormal,sand),vec2(relief));
+  const packed=mix(dryRoughness,roughness.mul(.16).add(.78),chips.mul(authoredSoil));
+  material.roughnessNode=mix(mix(mix(packed,dirtRoughness,path),sandRoughness,sand),wetRoughness,wet);
+  material.name='ground-r16';
+  material.userData.groundSurface={...diagnostics,revision:material.name,textureCount:diagnostics.textureCount+1,
+    textureSamples:diagnostics.textureSamples+2,normalStrength:{gravel:P.gravelNormal,soil:.78,path:.54,sand:.36,wet:.12},
+    staticField:{width:field.image.width,height:field.image.height,format:'RG8',bytes:field.image.data?.byteLength??0}};
   return material;
 }
 

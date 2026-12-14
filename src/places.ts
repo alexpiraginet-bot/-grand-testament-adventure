@@ -10,7 +10,7 @@ import type { Vec2 } from "./missions.ts";
 import { verseRef } from "./freeroam.ts";
 
 export type PlaceOrigin = "fonte" | "passagem" | "relevo";
-export type Place = { id: string; nome: string; x: number; z: number; radius: number; origem: PlaceOrigin; ref: string | null };
+export type Place = { id: string; nome: string; x: number; z: number; radius: number; square?: Vec2; origem: PlaceOrigin; ref: string | null };
 
 /** What the HUD writes under a found place's name. */
 export const ORIGIN_LABEL: Record<PlaceOrigin, string> = {
@@ -25,7 +25,7 @@ export const LOOKOUT_SEARCH_M = 400;
 
 type WorldLike = {
   size: number; step: number;
-  places: { id: string; nome: string; x: number; z: number }[];
+  places: { id: string; nome: string; x: number; z: number; square?: Vec2 }[];
   points: Record<"beach" | "simao" | "barco_margem", [number, number]>;
 };
 type EpisodeLike = { ref_pt: string; lugar: string; personagens?: { id: string; ref: string; nome: string }[] };
@@ -48,7 +48,7 @@ export function highestNear(heightAt: (x: number, z: number) => number, world: P
 export function regionPlaces(world: WorldLike, ep: EpisodeLike, heightAt: (x: number, z: number) => number, margin: number): Place[] {
   const out: Place[] = [];
   const who = (id: string) => ep.personagens?.find((p) => p.id === id) ?? null;
-  for (const p of world.places) out.push({ id: p.id, nome: p.nome, x: p.x, z: p.z, radius: PLACE_RADIUS_M.fonte, origem: "fonte", ref: null });
+  for (const p of world.places) out.push({ id: p.id, nome: p.nome, x: p.x, z: p.z, ...(p.square ? {square: p.square} : {}), radius: PLACE_RADIUS_M.fonte, origem: "fonte", ref: null });
   const at = (k: "beach" | "simao" | "barco_margem") => ({ x: world.points[k][0], z: world.points[k][1] });
   const simao = who("simao"), andre = who("andre"), zebedeu = who("zebedeu"), first = ep.personagens?.[0];
   // the shore where the walk meets the lake: the passage's own place name ("mar da Galileia"), as the episode data has
@@ -62,23 +62,34 @@ export function regionPlaces(world: WorldLike, ep: EpisodeLike, heightAt: (x: nu
   return out;
 }
 
+// A square may be offset to build on walkable ground. Either anchor discovers
+// the same place. Never move the original geocoded point or draw a discovery
+// corridor in the gap between the two anchors.
+function nearerAnchor(p: Place, pos: Vec2): Vec2 {
+  const b = p.square;
+  return b && (pos.x - b.x) ** 2 + (pos.z - b.z) ** 2 < (pos.x - p.x) ** 2 + (pos.z - p.z) ** 2 ? b : p;
+}
+
 /** The places the player stands in now that were not found before, in the list's order. Adds them to `found`. */
 export function discover(places: readonly Place[], found: Set<string>, pos: Vec2): Place[] {
   const fresh: Place[] = [];
   for (const p of places) {
-    if (found.has(p.id) || Math.hypot(pos.x - p.x, pos.z - p.z) > p.radius) continue;
+    if (found.has(p.id)) continue;
+    const target = nearerAnchor(p, pos);
+    if (Math.hypot(pos.x - target.x, pos.z - target.z) > p.radius) continue;
     found.add(p.id); fresh.push(p);
   }
   return fresh;
 }
 
 /** The place not yet found that is nearest to the player, and how far; null when all were found. */
-export function nearestUnfound(places: readonly Place[], found: ReadonlySet<string>, pos: Vec2): { place: Place; dist: number } | null {
-  let best: { place: Place; dist: number } | null = null;
+export function nearestUnfound(places: readonly Place[], found: ReadonlySet<string>, pos: Vec2): { place: Place; target: Vec2; dist: number } | null {
+  let best: { place: Place; target: Vec2; dist: number } | null = null;
   for (const place of places) {
     if (found.has(place.id)) continue;
-    const dist = Math.hypot(place.x - pos.x, place.z - pos.z);
-    if (!best || dist < best.dist) best = { place, dist };
+    const target = nearerAnchor(place, pos);
+    const dist = Math.hypot(target.x - pos.x, target.z - pos.z);
+    if (!best || dist < best.dist) best = { place, target, dist };
   }
   return best;
 }

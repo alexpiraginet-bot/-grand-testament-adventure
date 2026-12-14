@@ -2,7 +2,7 @@
 // origin looking to -z (heading 0) unless said otherwise.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { candidates, headingTo, reach, REACH, REASON_HINT, receiver, switchFocus, type Hero, type Surroundings, type Target } from "../src/interactions.ts";
+import { candidates, preferResponder, headingTo, reach, REACH, REASON_HINT, receiver, switchFocus, type Hero, type Surroundings, type Target } from "../src/interactions.ts";
 
 const open: Surroundings = { clearLine: () => true, deepWater: () => false };
 const hero = (x = 0, z = 0, heading = 0, height = 0): Hero => ({ pos: { x, z }, heading, height });
@@ -87,4 +87,29 @@ test("one receiver per frame: what is under way, then the player's choice, then 
   assert.deepEqual(receiver({ ongoing: null, candidates: list, chosen: "sumiu", mission }), { to: "mission", label: "Chamar" }, "a stale choice does not count");
   assert.deepEqual(receiver({ ongoing: null, candidates: list, chosen: null, mission: null }), { to: "target", id: "rede", label: "Pegar rede" });
   assert.deepEqual(receiver({ ongoing: null, candidates: [], chosen: null, mission: null }), { to: "none" });
+});
+
+test("a passer-by gets a greeting first and one gift only by deliberate choice", () => {
+  const speak = target("resident:3171", 0, -1, { kind: "talk" });
+  const give = target("gift:3171", 0, -1, { kind: "talk", explicit: true });
+  const list = candidates([give, speak], hero(), open);
+  assert.deepEqual(list, [speak, give]);
+  const select = (chosen: string | null, options = list) => receiver({ ongoing: null, candidates: options, chosen, mission: null });
+  assert.deepEqual(select(null), { to: "target", id: speak.id, label: speak.label });
+  assert.deepEqual(select(switchFocus(list, speak.id)), { to: "target", id: give.id, label: give.label });
+  assert.deepEqual(select(null, [give]), { to: "none" });
+  assert.deepEqual(select("gift:3169"), select(null));
+});
+
+test('the walker who just replied stays first among people and the station keeps the main action', () => {
+  const ids = ['station:23', 'resident:3169', 'gift:3169', 'resident:3171', 'gift:3171'];
+  const options = ids.map(id => target(id,0,-1,{kind:id.startsWith('station')?'act':'talk',explicit:id.startsWith('gift')}));
+  const list = preferResponder(options,3171);
+  assert.deepEqual(list.map(t=>t.id),['station:23','resident:3171','gift:3171','resident:3169','gift:3169']);
+  assert.equal(preferResponder(options,null),options);
+  assert.equal(preferResponder(options,110),options);
+  assert.deepEqual(options.map(t=>t.id),ids);
+  assert.equal(switchFocus(list,'resident:3171'),'gift:3171');
+  const chosen=receiver({candidates:list,chosen:'resident:3169',ongoing:null,mission:null});
+  assert.ok(chosen.to==='target'&&chosen.id==='resident:3169');
 });

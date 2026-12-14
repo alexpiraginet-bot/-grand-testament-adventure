@@ -5,7 +5,9 @@
 import { createRequire } from "node:module";
 import assert from "node:assert/strict";
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || "playwright");
-const url = `${process.argv[2] ?? "http://localhost:4173/"}?debug=1&q=low`;
+const url = new URL(process.argv[2] ?? "http://localhost:4173/");
+url.searchParams.set("debug", "1");
+url.searchParams.set("q", "low");
 
 const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL || undefined });
 const page = await (await browser.newContext({ viewport: { width: 480, height: 320 } })).newPage();
@@ -23,7 +25,7 @@ async function cdpSessionAfterReload(cdp) {
   throw new Error("the reloaded tab never exposed __gta.session()");
 }
 
-await page.goto(url, { waitUntil: "load" }); await ready();
+await page.goto(url.href, { waitUntil: "load" }); await ready();
 const first = await session();
 assert.equal(first.status, "ok"); assert.equal(first.previous, null, "a fresh tab has no previous load");
 assert.equal(first.record.loads, 1); assert.ok(first.record.backend, "backend recorded");

@@ -1,4 +1,9 @@
 // The HUD in the DOM: mission line, counter, key prompt, subtitle, radar, progress bar, place plate, cards.
+import type {Dwelling} from './dwelling-plan.ts';
+import type {Station} from './market-layout.ts';
+import {trailPrefix,type GalileeAtlas} from './galilee-atlas.ts';
+import {drawVillage} from './cartography.ts';
+import {drawRadarMarks} from './radar.ts';
 import type { EpisodeData, Fala, State, Vec2 } from "./missions.ts";
 import { counterTotal, readingTime } from "./missions.ts";
 import type { WorldMeta } from "./terrain.ts";
@@ -9,6 +14,31 @@ import { ORIGIN_LABEL, PLACE_NOTICE, placeNoticeOpacity, type Place } from "./pl
 import type {TeachingView} from './teaching-journey.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+
+/** Compact touch layouts hide the guidance paragraph. Let the player see
+ * the next choice before tapping, without turning a greeting into consent. */
+export function previewNextAction(button:HTMLButtonElement,next?:{id:string;label:string}){
+  const id=next?.id;
+  const hint=id==='basket:help'?'Ajudar':id?.startsWith('loan:ask-')?'Pedir o leme':
+    id?.startsWith('loan:return-')?'Devolver':id?.startsWith('passage:')?'Passagem':
+    id==='well:follow'?'Acompanhar':id==='well:stop'?'Dispensar':id==='well:manual'?'Sozinho':
+    id?.startsWith('bond:pat:')?'Carinho':id?.startsWith('bond:call:')?'Assobiar':id==='bond:stop'?'Parar':
+    id==='well:thanks'?'Agradecer':id?.startsWith('well:')?'Poço':
+    id?.startsWith('gift:')?'Dar figos':id?.startsWith('roof:run:')?'Cruzar o vão':
+    id?.startsWith('roof:up:')?'Subir':id==='shore:return'?'Voltar':
+    id==='anchor:look'?'Âncora':id==='anchor:ask'?'Corda':id==='anchor:tell'?'Avisar':
+    id==='anchor:tie'?'Boia':id==='shore:rise'?'Subir':id==='shore:dive'?'Mergulhar':undefined;
+  if(hint&&next){
+    // Two neighbours can offer the same short action. Update the spoken
+    // name even when the compact hint stays the same.
+    const label='Trocar ação para '+next.label+'. Confirme no botão de ação.';
+    if(hint!==button.dataset.preview)button.dataset.preview=hint;
+    if(button.getAttribute('aria-label')!==label)button.setAttribute('aria-label',label);
+  }else if(button.hasAttribute('data-preview')){
+    delete button.dataset.preview;
+    button.setAttribute('aria-label','Trocar alvo da ação');
+  }
+}
 
 export type RadarMark = { pos: Vec2; kind: "follower" };
 
@@ -22,6 +52,7 @@ const sealedGuidance = (touch: boolean) => touch
 /** What the HUD shows while the player explores after the episode (freeroam.ts). */
 export type RoamView = {
   kind: "return" | "line" | "free";
+  activity?: string;
   objective: string;              // the mission line's text
   dist: number | null;            // metres to the way back's end, when there is one
   line: Fala | null;              // the clause on screen
@@ -53,7 +84,16 @@ export class Hud {
   private foundOnRadar: readonly Place[] = [];
   private placeLeft = 0;                 // game seconds the place notice still has on screen
   private reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  readonly radiusM = 260;        // metres from the player to the radar's edge
+  readonly radiusM = 58;
+  private homes:readonly Dwelling[]=[];
+  private stalls:readonly Station[]=[];
+  route:readonly Vec2[]=[];
+  private pin:()=>Vec2|null=()=>null;
+  private atlas?:GalileeAtlas|null;
+  setVillage(homes:readonly Dwelling[],stalls:readonly Station[],pin:()=>Vec2|null,atlas?:GalileeAtlas|null){
+    this.atlas=atlas;
+    this.homes=homes;this.stalls=stalls;this.pin=pin;
+  }
 
   constructor(ep: EpisodeData, meta: WorldMeta, map: HTMLImageElement, touch: boolean, routes:readonly Segment[] = []) {
     this.ep = ep; this.meta = meta; this.map = map;
@@ -71,9 +111,7 @@ export class Hud {
     this.actionAnnouncement.setAttribute('aria-atomic','true');$('hud').append(this.actionAnnouncement);
     $("title").textContent = ep.titulo;
     $("ref").textContent = ep.ref_pt;
-    $("how").innerHTML = touch
-      ? "Controle à esquerda para andar · arraste do lado direito para olhar<br>Botão da mão para agir · toque na linha da missão para abrir a Bíblia"
-      : "WASD ou setas para andar · Shift corre · arraste o mouse para olhar (duplo clique trava o cursor)<br>E para agir · B abre a Bíblia";
+    $("how").classList.toggle('on-touch',touch);
     const bar = $("bar");
     bar.innerHTML = ep.missoes.map(() => "<i><b></b></i>").join("");
     this.bars = Array.from(bar.querySelectorAll("b"));
@@ -86,14 +124,45 @@ export class Hud {
     $("endr").textContent = `Recriação · ${ep.ref_pt}`;
     $("endcred").innerHTML = SHORT.map((l) => `<li>${l}</li>`).join("");
     $("credbody").innerHTML = SECTIONS.map((s) => `<h4>${s.h}</h4>${s.quote ? `<blockquote>${s.quote}</blockquote>` : ""}${s.p.map((p) => `<p>${p}</p>`).join("")}`).join("");
-    const open = (e: Event) => { e.preventDefault(); $("credits").hidden = false; };
+    let returnCreditFocus:HTMLElement|null=null;
+    const open = (e: Event) => {
+      e.preventDefault();
+      returnCreditFocus=$('start').hidden?$('pausebtn'):$('credlink');
+      $('credits').hidden=false;
+      $('credits').scrollTop=$('credbody').scrollTop=0;
+      $('credclose').focus({preventScroll:true});
+    };
     $("credbtn").addEventListener("click", open);
     $("credlink").addEventListener("click", open);
-    $("credclose").addEventListener("click", () => { $("credits").hidden = true; });
+    $("credclose").addEventListener("click", () => {
+      $("credits").hidden = true; returnCreditFocus?.focus({preventScroll:true});
+    });
+    // Credits and the cross-device save predate native dialog. Keep escape
+    // and the tab sequence here so they never reach the game underneath.
+    window.addEventListener('keydown',e=>{
+      const panel=!$('credits').hidden?$('credits'):!$('nuvem').hidden?$('nuvem'):null;
+      if(!panel||document.querySelector('dialog[open]'))return;
+      if(e.key==='Escape'){
+        e.preventDefault();e.stopImmediatePropagation();
+        $(panel.id==='credits'?'credclose':'nclose').click();return;
+      }
+      if(e.key!=='Tab')return;
+      const stops=[...panel.querySelectorAll<HTMLElement>('button:not(:disabled),a[href],input:not(:disabled),[tabindex="0"]')]
+        .filter(el=>el.getClientRects().length);
+      if(!stops.length)return;
+      const i=stops.indexOf(document.activeElement as HTMLElement);
+      if(i<0||(e.shiftKey?i===0:i===stops.length-1)){
+        e.preventDefault();stops[e.shiftKey?stops.length-1:0].focus();
+      }
+    },true);
     if (touch) { $("key").hidden = true; }
   }
 
-  show() { this.journeyMission=-1;this.narrativeLeft=0;$("hud").hidden = false; $("start").hidden = true; }
+  show() {
+    const active=document.activeElement;
+    if(active instanceof HTMLElement&&$('start').contains(active))active.blur();
+    this.journeyMission=-1;this.narrativeLeft=0;$("hud").hidden = false; $("start").hidden = true;
+  }
 
   /** Called after the mission/roam draw. The same receiver is used by main's dispatcher. */
   contextAction(label:string|null,touch:boolean){
@@ -102,22 +171,23 @@ export class Hud {
     const button=$('act') as HTMLButtonElement;
     button.hidden=!label;button.disabled=!label;
     button.setAttribute('aria-label',label??'Ação');
-    $('actt').textContent=label??'';
+    $('actt').textContent=touch&&label?.startsWith('Pedir passagem · ')?'Pedir passagem':label??'';
   }
-  conversation(text:string|null){
-    const spoken=text?`Simão. Narrativa do jogo. ${text}`:'';
+  conversation(text:string|null,speaker?:string){
+    const spoken=text?`${speaker??'Simão'}. Narrativa do jogo. ${text}`:'';
     if(this.actionAnnouncement.textContent!==spoken)this.actionAnnouncement.textContent=spoken;
     if(!text)return;
     $('sub').hidden=false;
     if($('subt').textContent!==text)$('subt').textContent=text;
-    if($('subr').textContent!=='SIMÃO · NARRATIVA DO JOGO')$('subr').textContent='SIMÃO · NARRATIVA DO JOGO';
+    const title=speaker?speaker.toLocaleUpperCase('pt-BR'):'SIMÃO · NARRATIVA DO JOGO';
+    if($('subr').textContent!==title)$('subr').textContent=title;
   }
 
-  teaching(v:TeachingView,s:State,pos:Vec2,heading:number,followers:RadarMark[],dt:number,touch:boolean,announce:boolean,storageNotice:string){
+  teaching(v:TeachingView,s:State,pos:Vec2,heading:number,followers:RadarMark[],dt:number,touch:boolean,announce:boolean,storageNotice:string,notice:string|null=null,regional=''){
     if(this.teachingPhase!==v.phase){this.teachingPhase=v.phase;this.narrativeLeft=7;}
     const routes=v.route.slice(1).map((point,i)=>({ax:v.route[i].x,az:v.route[i].z,bx:point.x,bz:point.z,r:1.5}));
     this.roam({kind:v.line?'line':'free',objective:v.objective,dist:v.dist,line:v.line??(announce?v.announce:null),
-      narrative:v.narrative,guidance:[v.guidance,storageNotice].filter(Boolean).join(' '),routes},s,pos,heading,v.goal,followers,null,dt,touch);
+      narrative:v.narrative,guidance:[regional||v.guidance,storageNotice].filter(Boolean).join(' '),routes},s,pos,heading,v.goal,followers,notice,dt,touch);
     $('mk').textContent='CAFARNAUM · ENSINAMENTOS';
     $('ref').textContent=v.ref;
     const plateReference=$('plate').querySelector('.r');
@@ -184,26 +254,28 @@ export class Hud {
 
   /** Exploring after the episode: the same panels, fed by freeroam.ts instead of the mission. */
   roam(v: RoamView, s: State, pos: Vec2, heading: number, goal: Vec2 | null, followers: RadarMark[], notice: string | null, dt: number,
-    touch = false, sealed: Sealed | null = null) {
+    touch = false, sealed: Sealed | null = null, castComplete=false) {
     this.tickPlace(dt);
-    const mk = v.kind === "free" ? "EXPLORAÇÃO LIVRE" : "EPÍLOGO";
+    const mk = v.activity??(v.kind === "free" ? "EXPLORAÇÃO LIVRE" : "EPÍLOGO");
     if ($("mk").textContent !== mk) $("mk").textContent = mk;
     const closed = sealed && v.kind === "return";
     this.setObjective(closed ? SEALED_OBJECTIVE : v.objective, !!closed);
     $("obj").classList.remove("done");
     this.lastMission = -2;                                          // update() rewrites these if it ever runs again
-    $("dist").textContent = closed ? sealed.ref : v.dist !== null ? `${Math.round(v.dist)} m` : "";
+    $("dist").textContent = closed ? sealed.ref : v.dist===null ? "" : v.dist>=1000 ?
+      (Math.round(v.dist/100)/10).toFixed(1).replace('.',',')+' km' : `${Math.round(v.dist)} m`;
     this.drawCounter(s.filled);                                     // built here too: exploring may start without a mission
     if (v.kind !== this.roamKind) { this.roamKind = v.kind; this.narrativeLeft = 7; }
     this.narrativeLeft = Math.max(0, this.narrativeLeft - dt);
     const narrated = this.narrativeLeft > 0 && !notice && v.kind !== "line";
     const text = v.kind === "line" ? "" : notice ?? (narrated ? v.narrative : closed ? sealedGuidance(touch) : v.guidance);
+    this.journey.classList.toggle('boundary',!!notice);
     this.journey.hidden = !text;
     const label = narrated ? "Narrativa do jogo" : "Orientação";
     if (this.journeyLabel.textContent !== label) this.journeyLabel.textContent = label;
     if (this.journeyBody.textContent !== text) this.journeyBody.textContent = text;
     // the way back and its verse tell of those who followed him; none is drawn yet, and the HUD says so (R9)
-    const scene = v.kind === "free" ? "" : SCENE_DEVELOPMENT_NOTICE;
+    const scene = v.kind === "free" || castComplete ? "" : SCENE_DEVELOPMENT_NOTICE;
     this.sceneNotice.hidden = !scene;
     if (this.sceneNotice.textContent !== scene) this.sceneNotice.textContent = scene;
     $("prompt").hidden = true; $("act").hidden = true;
@@ -218,7 +290,7 @@ export class Hud {
   }
 
   update(s: State, pos: Vec2, heading: number, goal: Vec2 | null, dist: number | null, followers: RadarMark[], touch: boolean, dt: number,
-    notice: string | null = null, sealed: Sealed | null = null) {
+    notice: string | null = null, sealed: Sealed | null = null, castComplete=false) {
     this.tickPlace(dt);
     const ep = this.ep, n = ep.missoes.length;
     const k = Math.min(s.mission, n - 1);
@@ -252,11 +324,12 @@ export class Hud {
     // a notice from the game (the edge of the region) takes the place of the guidance, never of a line or a tick
     const journeyText=s.phase==='play'&&this.doneFlash===0
       ?(notice??(narrated?journeyNarrative(s.mission):guidance)):'';
+    this.journey.classList.toggle('boundary',!!notice);
     this.journey.hidden=!journeyText;
     const journeyLabel=narrated&&!notice?'Narrativa do jogo':'Orientação';
     if(this.journeyLabel.textContent!==journeyLabel)this.journeyLabel.textContent=journeyLabel;
     if(this.journeyBody.textContent!==journeyText)this.journeyBody.textContent=journeyText;
-    const scene=sceneDevelopmentNotice(s,dist);                    // `notice` is this branch's edge-of-region notice
+    const scene=sceneDevelopmentNotice(s,dist,castComplete);                    // `notice` is this branch's edge-of-region notice
     this.sceneNotice.hidden=!scene;
     if(this.sceneNotice.textContent!==scene)this.sceneNotice.textContent=scene;
 
@@ -294,65 +367,27 @@ export class Hud {
     const sw = (2 * this.radiusM) * k;
     const sx = (pos.x + meta.size / 2) * k - sw / 2, sy = (pos.z + meta.size / 2) * k - sw / 2;
     ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(this.map, sx, sy, sw, sw, 0, 0, S, S);
     const toR = (p: Vec2) => ({ x: c + (p.x - pos.x) * ppm, y: c + (p.z - pos.z) * ppm });
 
-    // places (names as the BLIVRE writes them)
-    ctx.font = "italic 600 19px 'Space Grotesk', sans-serif";
-    for (const pl of meta.places) {
-      const q = toR({ x: pl.x, z: pl.z });
-      if (q.x < -40 || q.y < -40 || q.x > S + 40 || q.y > S + 40) continue;
-      ctx.fillStyle = "#3a2818"; ctx.strokeStyle = "#ecdcba"; ctx.lineWidth = 2;
-      ctx.fillRect(q.x - 5, q.y - 5, 10, 10); ctx.strokeRect(q.x - 5, q.y - 5, 10, 10);
-      ctx.lineWidth = 5; ctx.strokeStyle = "rgba(232,214,176,.9)"; ctx.strokeText(pl.nome, q.x + 10, q.y + 6);
-      ctx.fillStyle = "#3a2818"; ctx.fillText(pl.nome, q.x + 10, q.y + 6);
-    }
-
-    // places the player found (places.ts): a hollow diamond and an upright name, so a name the game gave does not
-    // read as a sourced place name
-    ctx.font = "600 15px 'Space Grotesk', sans-serif";
-    for (const pl of this.foundOnRadar) {
-      const q = toR({ x: pl.x, z: pl.z });
-      if (q.x < -40 || q.y < -40 || q.x > S + 40 || q.y > S + 40) continue;
-      ctx.beginPath(); ctx.moveTo(q.x, q.y - 7); ctx.lineTo(q.x + 7, q.y); ctx.lineTo(q.x, q.y + 7); ctx.lineTo(q.x - 7, q.y); ctx.closePath();
-      ctx.lineWidth = 4; ctx.strokeStyle = "#ecdcba"; ctx.stroke(); ctx.lineWidth = 2; ctx.strokeStyle = "#3a2818"; ctx.stroke();
-      ctx.lineWidth = 4; ctx.strokeStyle = "rgba(232,214,176,.9)"; ctx.strokeText(pl.nome, q.x + 11, q.y + 5);
-      ctx.fillStyle = "#3a2818"; ctx.fillText(pl.nome, q.x + 11, q.y + 5);
-    }
-
-    // Dots follow the walkable route around bends/inlets; the ring retains the true goal direction.
-    if (goal) {
-      const route=journeyRoute(routes,pos,goal).map(toR),actual=toR(goal);
-      ctx.save();ctx.beginPath();ctx.rect(8,8,S-16,S-16);ctx.clip();
-      let nextDot=0;
-      for(let i=1;i<route.length;i++){
-        const a=route[i-1],b=route[i],dx=b.x-a.x,dy=b.y-a.y,length=Math.hypot(dx,dy);
-        if(length<1e-6)continue;
-        for(;nextDot<length;nextDot+=13){
-          const x=a.x+dx*nextDot/length,y=a.y+dy*nextDot/length;
-          if(Math.hypot(x-c,y-c)<22||Math.hypot(x-actual.x,y-actual.y)<14)continue;
-          ctx.beginPath();ctx.arc(x,y,3.4,0,Math.PI*2);ctx.fillStyle='#ffcf73';ctx.fill();
-          ctx.lineWidth=1.5;ctx.strokeStyle='#18120c';ctx.stroke();
-        }
-        nextDot-=length;
-      }
-      ctx.restore();
-      const g = toR(goal);
-      let dx = g.x - c, dy = g.y - c; const L = Math.hypot(dx, dy); dx /= L || 1; dy /= L || 1;
-      const end = Math.min(L, c - 16);
-      const gx = c + dx * end, gy = c + dy * end, pulse = (Math.sin(t * 4) + 1) / 2;
-      ctx.beginPath(); ctx.arc(gx, gy, 13 + 4 * pulse, 0, Math.PI * 2); ctx.lineWidth = 3; ctx.strokeStyle = `rgba(255,207,115,${1 - 0.6 * pulse})`; ctx.stroke();
-      ctx.beginPath(); ctx.arc(gx, gy, 9, 0, Math.PI * 2); ctx.fillStyle = "#ffcf73"; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = "#18120c"; ctx.stroke();
-      ctx.beginPath(); ctx.arc(gx, gy, 3, 0, Math.PI * 2); ctx.fillStyle = "#18120c"; ctx.fill();
-    }
-    for (const f of followers) {
-      const q = toR(f.pos);
-      ctx.beginPath(); ctx.arc(q.x, q.y, 6.5, 0, Math.PI * 2); ctx.fillStyle = "#84c4ff"; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = "#18120c"; ctx.stroke();
-    }
+    if(this.atlas&&Math.max(Math.abs(pos.x),Math.abs(pos.z))+this.radiusM>=meta.size/2)
+      this.atlas.relief(ctx,toR,ppm,S,S);
+    else ctx.drawImage(this.map,sx,sy,sw,sw,0,0,S,S);
+    this.atlas?.paths(ctx,toR,ppm,S,S);
+    drawVillage(ctx,toR,ppm,S,S,this.homes,this.stalls);
+    const mark=this.pin();
+    if(mark){goal=mark;routes=[];}
+    const path=goal?(mark&&this.route.length?this.route:journeyRoute(routes,pos,goal)):[];
+    const places=[
+      ...meta.places.map(p=>({...toR(p),name:p.nome,source:true})),
+      ...this.foundOnRadar.map(p=>({...toR(p),name:p.nome,source:false})),
+    ];
+    drawRadarMarks(ctx,places,followers.map(f=>toR(f.pos)),trailPrefix(path,pos,this.radiusM*1.5).map(toR),goal?toR(goal):null,!!mark,
+      this.reducedMotion?0:(Math.sin(t*4)+1)/2);
     // the player's arrow
     ctx.translate(c, c); ctx.rotate(heading);
-    ctx.beginPath(); ctx.moveTo(0, -25); ctx.lineTo(18, 21); ctx.lineTo(0, 10); ctx.lineTo(-18, 21); ctx.closePath();
-    ctx.fillStyle = "#fff"; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = "#18120c"; ctx.stroke();
+    ctx.lineJoin='round';
+    ctx.beginPath(); ctx.moveTo(0, -24); ctx.lineTo(16, 17); ctx.lineTo(0, 9); ctx.lineTo(-16, 17); ctx.closePath();
+    ctx.fillStyle = "#fff"; ctx.fill(); ctx.lineWidth = 3.5; ctx.strokeStyle = "#14202e"; ctx.stroke();
     ctx.restore();
   }
 

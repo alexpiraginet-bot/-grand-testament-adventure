@@ -32,7 +32,7 @@ export function buildingPoint(b: {x:number;z:number;rot:number}, x:number,z:numb
   return {x:b.x+c*x+s*z,z:b.z-s*x+c*z};
 }
 
-function pathIntersects(s:Segment,b:Obstacle) {
+export function pathIntersects(s:Segment,b:Obstacle) {
   const c=Math.cos(b.rot),sn=Math.sin(b.rot),local=(x:number,z:number)=>[(x-b.x)*c-(z-b.z)*sn,(x-b.x)*sn+(z-b.z)*c];
   const a=local(s.ax,s.az),end=local(s.bx,s.bz),half=[b.hx+s.r+.35,b.hz+s.r+.35];
   let lo=0,hi=1;
@@ -45,7 +45,7 @@ function pathIntersects(s:Segment,b:Obstacle) {
   return true;
 }
 
-function buildingsOverlap(a:Building,b:{x:number;z:number;w:number;d:number;rot:number}) {
+export function buildingsOverlap(a:Building,b:{x:number;z:number;w:number;d:number;rot:number}) {
   const axes=(rot:number)=>[[Math.cos(rot),-Math.sin(rot)],[Math.sin(rot),Math.cos(rot)]];
   const aa=axes(a.rot),bb=axes(b.rot);
   const projection=(axis:number[],basis:number[][],w:number,d:number)=>Math.abs(axis[0]*basis[0][0]+axis[1]*basis[0][1])*w/2+Math.abs(axis[0]*basis[1][0]+axis[1]*basis[1][1])*d/2;

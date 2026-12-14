@@ -61,7 +61,7 @@ export async function loadNpcActor(spec:NpcAsset,options:NpcLoadOptions={}):Prom
   let parsing:Promise<GLTF>,textureErrors=0;
   if(options.parseGLB)parsing=options.parseGLB(bytes,{signal:owner.signal,textureLimit:spec.textureMaxSize});
   else{manager=new THREE.LoadingManager();manager.onError=()=>textureErrors++;const loader=new GLTFLoader(manager);
-   loader.register(parser=>{limited=new LimitedTextureLoader(manager!,spec.textureMaxSize,owner.signal);parser.textureLoader=limited as unknown as THREE.TextureLoader;return{name:'GTA_npc_texture_budget'};});parsing=loader.parseAsync(bytes,'');}
+   loader.register(parser=>{limited=new LimitedTextureLoader(manager!,spec.textureMaxSize,owner.signal);limited.attach(parser);return{name:'GTA_npc_texture_budget'};});parsing=loader.parseAsync(bytes,'');}
   void parsing.then(asset=>{if(owner.signal.aborted)dispose(asset);},()=>{});
   result=await abortable(parsing,owner.signal);owner.signal.throwIfAborted();if(textureErrors)throw Error('NPC texture failed');
   return new NpcActor(result,spec,()=>dispose(result));

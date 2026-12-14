@@ -1,5 +1,7 @@
 // Runtime QA only when a reviewer grants the single-browser/GPU slot.
 // Teleports are acoustic/visual staging, never a claim of a completed walking route.
+import {gamePanels,checkSoundControl} from './check_ui_helpers.mjs';
+import {STARTUP_MODELS} from '../src/runtime-models.ts';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {existsSync,mkdirSync,writeFileSync} from 'node:fs';
@@ -9,7 +11,7 @@ const base=new URL(process.argv[2]||'http://127.0.0.1:4191/');base.searchParams.
 const out=process.argv[3]||'shots/fauna-r8-scene',filter=process.argv.find(a=>a.startsWith('--case='))?.slice(7);
 mkdirSync(out,{recursive:true});
 const report={startedAt:new Date().toISOString(),url:base.href,tests:[],limits:[
- 'Windows Chrome/WebKit with mobile viewport/UA. No physical iPhone, Safari recovery, thermal or sustained memory claim.',
+ `Platform: ${process.platform}, simulated mobile viewport/UA. No physical iPhone, Safari recovery, thermal or sustained memory claim.`,
  'Debug teleport stages a real generated animal; motion afterwards comes from the game simulation, not assigned animal coordinates.',
  'Root support height and obstacle diagnostics do not prove every animated foot/contact polygon; screenshots and model visual QA remain necessary.',
  'Scene-visible means within the renderer distance, not occlusion-tested pixel visibility.',
@@ -64,7 +66,7 @@ for(const c of cases){
   const start=Date.now();await page.goto(base.href,{waitUntil:'domcontentloaded',timeout:90000});
   await page.waitForFunction(()=>window.__gta?.loading().state==='ready'&&!document.getElementById('go').disabled,null,{timeout:120000});
   r.readyMs=Date.now()-start;r.loading=await page.evaluate(()=>window.__gta.loading());r.backend=await page.evaluate(()=>window.__gta.backend);
-  check(r.loading.completed===14&&r.loading.total===14&&r.loading.failed===0,'opening still loads all 14 core assets');
+  check(r.loading.completed===STARTUP_MODELS.length&&r.loading.total===STARTUP_MODELS.length&&r.loading.failed===0,'all startup models ready');
   check((await snapshot('intro')).fauna.status==='not-started','optional fauna is not started before Go');
   check(!r.requests.some(q=>isFauna(q.url)),'no fauna GLB network before Go');await shot('intro');
   await page.locator('#go').click();await page.waitForFunction(()=>window.__gta.state.phase==='play',null,{timeout:10000});
@@ -89,7 +91,7 @@ for(const c of cases){
    check(loaded.fauna.renderer.failedKinds.length===0&&loaded.fauna.renderer.pending===0,'no fauna decode failure or pending load');
    check(loaded.fauna.renderer.textureLimit===(c.mobile?512:2048),'renderer uses mobile/desktop texture cap');
    check(loaded.fauna.renderer.receivedBytes===expected.reduce((sum,a)=>sum+a.expectedBytes,0),'measured model bytes equal selected profile');
-   if(c.smoke){r.smokeOnly=true;check(expected.every(a=>loaded.fauna.visible.some(b=>b.kind===a.kind)),'smoke sees both approved species after Go');if(!loaded.audio.available)check(await page.locator('#soundbtn').isDisabled(),'unsupported audio remains disabled');await shot('smoke-ready');}
+   if(c.smoke){r.smokeOnly=true;check(expected.every(a=>loaded.fauna.visible.some(b=>b.kind===a.kind)),'smoke sees both approved species after Go');if(!loaded.audio.available)await checkSoundControl(page,{input:c.mobile?'touch':'mouse',enabled:false});await shot('smoke-ready');}
    else{
    const stage=await page.evaluate(()=>{
     const g=window.__gta,a=g.fauna().visible.filter(a=>a.kind!=='fish').sort((a,b)=>Math.hypot(a.x-g.player.pos.x,a.z-g.player.pos.z)-Math.hypot(b.x-g.player.pos.x,b.z-g.player.pos.z))[0]??g.fauna().visible[0];
@@ -107,8 +109,8 @@ for(const c of cases){
    check(moved,'real generated animals move during intermediate samples');check(animated,'AnimationMixer clip time advances while locomotion has weight');r.movingIds=[...movingIds];r.movingKinds=[...movingKinds];r.animatedKinds=[...animatedKinds];
    check(expected.every(a=>movingKinds.has(a.kind)&&animatedKinds.has(a.kind)),'each approved species shows displacement and weighted clip advancement');
    check(true,'all intermediate samples keep body budgets, support, static clearance and finite state');
-   for(const panel of [{name:'credits',open:'#credbtn',close:'#credclose',dialog:'#credits'},{name:'map',open:'#mapbtn',close:'#worldmap-close',dialog:'#worldmap'},{name:'feedback',open:'#hud [data-feedback-open]',close:'#feedback-close',dialog:'#feedback'}]){
-    await page.locator(panel.open).click();await page.locator(panel.dialog).waitFor({state:'visible'});await page.waitForTimeout(100);
+   for(const panel of gamePanels){
+    await panel.open(page,c.mobile?'touch':'mouse');await page.locator(panel.dialog).waitFor({state:'visible'});await page.waitForTimeout(100);
     const before=await snapshot(`${panel.name}-paused`);await page.waitForTimeout(500);const after=await snapshot(`${panel.name}-still-paused`);
     check(pose(before)===pose(after),`${panel.name} freezes animal transforms and mixer`);
     // Credits silence/freeze optional fauna while the existing global clock may advance.
@@ -118,10 +120,10 @@ for(const c of cases){
     await page.locator(panel.close).click();await page.locator(panel.dialog).waitFor({state:'hidden'});
    }
    if(await page.evaluate(()=>window.__gta.audio().available)){
-    await page.locator('#soundbtn').click();const a=await snapshot('muted');await page.waitForTimeout(1200);const b=await snapshot('muted-moving');
+    await checkSoundControl(page,{input:c.mobile?'touch':'mouse',toggle:true});const a=await snapshot('muted');await page.waitForTimeout(1200);const b=await snapshot('muted-moving');
     check(b.audio.muted&&b.audio.nature.voices===0,'mute silences active sources');
-    check(b.time>a.time&&pose(a)!==pose(b),'mute does not freeze animal simulation');await shot('muted');await page.locator('#soundbtn').click();
-   }else check(await page.locator('#soundbtn').isDisabled(),'no Web Audio is honestly disabled, not reported as audio proof');
+    check(b.time>a.time&&pose(a)!==pose(b),'mute does not freeze animal simulation');await shot('muted');await checkSoundControl(page,{input:c.mobile?'touch':'mouse',toggle:true});
+   }else await checkSoundControl(page,{input:c.mobile?'touch':'mouse',enabled:false});
    r.performance=await page.evaluate(async()=>{const g=window.__gta,first=g.fpsLog.length,start=performance.now();let frames=0;await new Promise(resolve=>{function next(now){frames++;if(now-start>=5000)resolve();else requestAnimationFrame(next);}requestAnimationFrame(next);});return{elapsedMs:performance.now()-start,rafFrames:frames,rendererFPSSamples:g.fpsLog.slice(first),renderer:g.info(),fauna:g.fauna(),audio:g.audio()};});
    await shot('final');
    }

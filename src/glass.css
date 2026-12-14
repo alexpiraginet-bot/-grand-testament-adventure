@@ -1,0 +1,309 @@
+@import "./traversal.css";
+
+/* Common controls on top of live 3D. Contrast and target size do not
+   depend on a browser providing backdrop filters. */
+@font-face{font-family:Inter;src:url(/fonts/Inter-latin.woff2) format('woff2');font-display:swap;font-weight:100 900}
+:root{
+  --ui:-apple-system,BlinkMacSystemFont,Inter,system-ui,sans-serif;
+  --champagne:#ffdda0;
+  --frost:linear-gradient(132deg,#202d3dc9,#0d1621ce);
+  --glint:inset 0 1px 0 #ffffff40,inset 0 0 0 1px #f7fbff23,inset 0 -1px 0 #ffffff0e,0 5px 17px #08121b26;
+  --glass-blur:blur(18px) saturate(1.35);
+}
+@keyframes glass-rise{from{transform:translateY(7px) scale(.985)}to{transform:none}}
+#hud,#journal,#photo-mode,#start,#quick-wheel{--display:var(--ui);--brass:var(--champagne)}
+#hud,#quick-wheel{--vellum:#fcfcfd}
+#hud :is(.mission,.game-buttons,.home-message,.home-status,.placefound,.saved,.sub,.action-switch,.act,.prompt,.joy,#waypoint,#quick),
+#start.start-screen #visit,#start .game-buttons{
+  background:var(--frost);border:none;backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);
+  box-shadow:var(--glint);border-radius:23px;text-shadow:none;
+}
+#hud button,#start button,#photo-mode button,#quick-wheel button{
+  cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;
+  transition:background-color .2s,color .2s,scale .15s,box-shadow .22s;
+}
+#hud button:active,#start button:active,#photo-mode button:active{scale:.95}
+#start.start-screen :is(.startbtns button,#visit,#go),#loading-actions button{
+  border-radius:54px;letter-spacing:-.015em;font-weight:600;
+}
+#start.start-screen #go{
+  color:#1b2020;background:linear-gradient(119deg,#feebc6,#ecc17e);
+  box-shadow:inset 0 1px 0 #fff9,0 5px 22px #1c190c27;
+}
+#start .game-buttons,#hud .game-buttons{border-radius:52px;gap:2px;padding:4px}
+#start .game-buttons button,#hud .game-buttons button{
+  width:45px;height:45px;min-height:45px;padding:0;border:none;color:#fff;
+  border-radius:50%;background:transparent;box-shadow:none
+}
+#start .game-buttons svg,#hud .game-buttons svg{stroke-width:1.83;width:22px;height:22px}
+#hud{--plate:var(--frost);--radius:148px;--edge:0 1px 5px #02040b99}
+#hud .mission{
+  padding:16px 20px;max-width:min(360px,32vw);min-width:222px;
+  background:linear-gradient(120deg,#1c2530dd,#0e1721bf);border-radius:23px
+}
+#hud .mission::before{display:none}
+#hud .mk{display:flex;align-items:center;gap:8px;font:650 10px/1.2 var(--ui);letter-spacing:.13em}
+#hud .mk:before{content:'';width:7px;height:7px;border-radius:100%;background:var(--champagne);box-shadow:0 0 10px #fbc97370}
+#hud .obj{font:640 clamp(17px,1.6vw,23px)/1.22 var(--ui);letter-spacing:-.037em;min-height:39px;gap:10px;text-align:left;padding:7px 0}
+#hud .obj b,#hud .obj.sealed b{margin:0 0 0 auto;letter-spacing:0;padding:5px 9px;font:600 12px var(--ui);border:0;border-radius:36px;color:var(--champagne);background:#ffdda015}
+#hud .obj b:empty{display:none}
+#hud .journey{font:440 13px/1.45 var(--ui);border-top:1px solid #fcffff29;color:#dce3e8;margin-top:7px;max-width:36ch}
+#hud .counter{font-size:11px;text-align:left;text-transform:none;letter-spacing:.02em}
+#hud .counter i{width:15px;height:4px;border-radius:10px;border:none;background:#fdf5e14a}
+#hud .counter i.on{background:var(--champagne)}
+#hud .placefound,#hud .saved{border-radius:18px;background:#101d29d9;color:#f4f6f9}
+#hud .placefound b{font-family:var(--ui);font-weight:620;letter-spacing:-.025em}
+#hud .district-name{gap:4px;filter:drop-shadow(0 2px 5px #06121966)}
+#district{font:650 18px/1.12 var(--ui);letter-spacing:-.034em}
+#district-period{font:620 10px var(--ui);letter-spacing:.15em}
+#hud .radar{border:3px solid #172431eb;outline:1px solid #ffffffaf;box-shadow:0 3px 18px #0c141e59,0 0 0 5px #17253294}
+#hud .radar .n{background:#15212feb;color:white}
+#hud #waypoint{border-radius:40px;padding:2px 4px 2px 15px;gap:9px;font:580 14px var(--ui)}
+#waypoint>svg{color:#99f1df;stroke-width:2.4}
+#waypoint b{font-weight:620;color:#99f1df}
+#waypoint button{border-radius:50%;display:grid;place-items:center;width:40px;height:40px;padding:0}
+#waypoint button svg{width:18px;height:18px}
+#hud .prompt,#hud .action-switch{border-radius:38px;font-weight:580}
+#hud .prompt kbd{border-radius:50%;background:linear-gradient(#ffe8c0,#edc783);color:#152031;box-shadow:inset 0 1px 0 #fff8,0 2px 4px #06101f33}
+#hud .action-switch{bottom:calc(var(--south) + 81px)}
+#hud .home-message{border-radius:24px;background:#122032d6;font:520 14px/1.37 var(--ui)}
+#hud .sub{background:#0c1723d6;border-radius:22px}
+#hud .sub p{font-weight:530;letter-spacing:-.021em}
+#hud :is(.joy,.act,#quick){border-radius:50%}
+#hud .joy{background:#121c2a68;box-shadow:inset 0 0 0 1px #fff6,inset 0 0 0 8px #ffffff0a,0 3px 12px #10161b1c;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);touch-action:none}
+#hud .joy .knob{border:0;background:linear-gradient(#fffcf6ec,#f3ecddcc);box-shadow:inset 0 1px 0 #fffc,0 3px 10px #0c122332}
+#hud .act{touch-action:none;box-shadow:var(--glint),0 0 0 3px #f4d99b4a}
+#hud .act .hand{stroke:var(--champagne)}
+#hud #quick{
+  position:absolute;right:var(--pad);bottom:var(--south);width:55px;height:55px;
+  display:grid;place-items:center;color:white;padding:0;pointer-events:auto;
+}
+#hud #quick svg{width:28px;height:28px}
+#hud #quick kbd{position:absolute;left:-9px;bottom:-2px;display:grid;place-items:center;border-radius:7px;background:#eff1f4;color:#161f29;box-shadow:0 1px 4px #0b121a33;width:23px;height:23px;font:660 12px var(--ui)}
+#hud.on-touch #quick kbd,#hud.greeting #quick,#hud.cine #quick{display:none}
+#quick-wheel{
+  --width:min(92vw,87dvh,508px);--turn:0deg;
+  position:fixed;inset:0;width:var(--width);height:var(--width);max-width:none;max-height:none;
+  padding:0;margin:auto;border:0;background:transparent;overflow:visible;outline:0;
+  overscroll-behavior:contain;touch-action:none;user-select:none;-webkit-user-select:none;
+}
+#quick-wheel::backdrop{background:#040d1b45;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+.wheel-body{
+  position:relative;width:100%;height:100%;border-radius:50%;touch-action:none;
+  background:linear-gradient(145deg,#304052c9,#0d1825de 72%);
+  backdrop-filter:blur(24px) saturate(1.4);-webkit-backdrop-filter:blur(24px) saturate(1.4);
+  box-shadow:inset 0 1px 0 #ffffff66,inset 0 0 0 1px #ffffff42,0 16px 58px #02051052;
+  container-type:inline-size
+}
+#quick-wheel[open] .wheel-body{animation:glass-rise .18s ease-out}
+.wheel-body::before,.wheel-body::after{content:'';position:absolute;inset:5px;border-radius:50%;pointer-events:none;mask-image:radial-gradient(closest-side,transparent 39%,black 39.6%)}
+.wheel-body::before{opacity:0;background:conic-gradient(from var(--turn),#ffe6bc 0deg,#e7bb79 45deg,transparent 45deg)}
+.aimed .wheel-body::before{opacity:1}
+.wheel-body::after{inset:10px;background:repeating-conic-gradient(from 22.25deg,#ffffff42 0deg .38deg,transparent .38deg 45deg)}
+#quick-wheel button{
+  position:absolute;transform:translate(-50%,-50%);background:transparent;display:flex;
+  flex-direction:column;justify-content:center;align-items:center;gap:clamp(2px,1.8cqw,9px);
+  min-width:44px;min-height:44px;padding:0;outline:none;border:none;
+  font:570 clamp(10px,3.2cqw,15px)/1.15 var(--ui);letter-spacing:-.018em;
+  color:#fbfcff;text-shadow:0 1px 4px #0710204d;touch-action:none;
+}
+#quick-wheel button span{white-space:nowrap}
+#quick-wheel button svg{width:clamp(21px,7.8cqw,35px);height:clamp(21px,7.8cqw,35px);stroke-width:1.65}
+#quick-wheel button.selected{color:#12212c;text-shadow:none}
+#quick-wheel #wheel-close{
+  left:50%;top:50%;border-radius:50%;width:37%;height:37%;
+  background:linear-gradient(160deg,#ffffff13,#010b155e);box-shadow:var(--glint);
+}
+#quick-wheel #wheel-close svg{width:8cqw;height:8cqw}
+@media(hover:hover){
+  #hud button:is(#quick,.action-switch,.prompt):hover,#hud .game-buttons button:hover,#start .game-buttons button:hover,#waypoint button:hover{background-color:#ffffff24;box-shadow:inset 0 0 0 1px #fff2}
+  #hud button:is(#quick,.action-switch,.prompt):hover{background:#25394a}
+  #start.start-screen #go:hover{background:#fff2d3}
+  #start.start-screen #visit:hover{background:#2c3b45ee}
+  #quick-wheel #wheel-close:hover{background-color:#ffffff29}
+}
+#hud.compact{--radius:112px}
+@media(pointer:coarse),(max-width:820px){
+  #hud{--radius:90px}
+  #hud .game-buttons{padding:3px;gap:1px}
+  #hud .game-buttons button{width:44px;height:44px;min-height:44px}
+  #hud .game-buttons button svg{width:20px;height:20px}
+  #hud .mission{min-width:0;max-width:calc(100vw - 2 * var(--pad) - 149px);padding:12px 14px 9px;border-radius:20px}
+  #hud .mk{font-size:9px;letter-spacing:.10em;gap:6px}
+  #hud .mk:before{width:6px;height:6px}
+  #hud .obj{min-height:40px;align-items:center;gap:4px;padding:5px 0 2px;font-size:16px}
+  #hud .obj b,#hud .obj.sealed b{font-size:11px;padding:0;margin:0;background:none}
+  #hud #waypoint{font-size:12px;gap:6px;padding-left:10px}
+  #hud #waypoint>svg{width:17px}
+  #hud .action-switch{font-size:13px}
+  #hud .act{width:94px;height:94px}
+}
+@media(max-width:375px){
+  #hud{--radius:78px}
+  #hud .mission{padding:10px 12px;max-width:calc(100vw - 2 * var(--pad) - 146px)}
+  #hud .obj{font-size:15px;line-height:1.12}
+  #hud .act{width:88px;height:88px}
+  #hud .home-message{font-size:13px}
+}
+@media(max-height:520px){
+  #hud{--radius:76px}
+  #hud .mission{max-width:36vw;padding:10px 14px}
+  #hud .act{width:84px;height:84px}
+  #hud .sub,#hud.on-touch .home-message{max-width:min(46vw,456px)}
+}
+@media(prefers-reduced-motion:reduce){
+  #journal,#journal *,#quick-wheel *,#photo-mode *,#start *{animation:none!important;transition:none!important}
+}
+@media(prefers-reduced-transparency:reduce){
+  #journal,.wheel-body,#hud :is(.mission,.game-buttons,.home-message,.home-status,.placefound,.saved,.sub,.action-switch,.act,.prompt,#waypoint,#quick){
+    background:#172531;backdrop-filter:none;-webkit-backdrop-filter:none
+  }
+}
+
+
+/* The browser compositor may drop a backdrop on top of WebGL.
+   Blur the frozen surface in that case as well. Hide duplicated controls. */
+body:has(:is(#journal,#quick-wheel,#worldmap,.bible-dialog,#feedback)[open]) :is(#hud,#fps){visibility:hidden}
+body:has(#journal[open]) #start>:not(.loading-art){visibility:hidden}
+body:has(#journal[open]) :is(#c,#neural-image,#neural-native,.loading-art){
+  filter:blur(17px);transform:scale(1.075);
+}
+body:has(#quick-wheel[open]) :is(#c,#neural-image,#neural-native){
+  filter:blur(5px);transform:scale(1.02);
+}
+#hud #neural-badge{font:620 12px var(--ui);letter-spacing:-.01em;border-radius:25px;box-shadow:var(--glint);border:0;background:var(--plate);backdrop-filter:var(--glass-blur)}
+#hud .placefound .pk{display:block;font:620 10px/1.38 var(--ui);letter-spacing:.09em;color:var(--champagne);margin:0 0 4px}
+#hud .placefound b{display:block;font-size:16px}
+#hud .placefound #placenote{display:block;margin:3px 0 0;font:460 12px var(--ui);letter-spacing:-.015em}
+@media(pointer:coarse),(max-width:820px){
+  #hud .placefound .pk{font-size:9px;letter-spacing:.05em}
+  #hud .placefound b{font-size:14px}
+  #hud .placefound #placenote{display:none}
+}
+@media(max-width:350px){#hud .placefound .pk{font-size:8px}}
+
+
+/* The viewer, credits, journey end and photo controls share the same chrome.
+   Reading paragraphs use a stable flat surface for long passages. */
+@media(forced-colors:none){
+  :is(#credits,#nuvem,.bible-dialog,#feedback){
+    --ui-ground:#121f2bf5;--ui-surface:#22303d;--ui-raised:#30404e;--ui-overlay:#1b2936;
+    --ui-line:#43525f;--ui-line-strong:#86949d;--ui-ink:#fbfcff;
+    --ui-secondary:#e2e7ee;--ui-muted:#becbd5;--ui-action:#ffdb9d;
+    --ui-action-hover:#ffe7bc;--ui-on-action:#18212b;--ui-accent:#ffdb9d;
+    --ui-accent-strong:#ffeac8;--ui-gold:#a58b61;--ui-highlight:#3c494f;
+    --ui-focus:#ffdda0;--ui-danger:#ffb29e;--ui-success:#a7ecc1;
+    --ui-scrim:#0b111b55;--ui-shadow:0 12px 48px #010a1336;
+    color-scheme:dark;
+  }
+  #feedback .community-aside::before{display:none}
+  #feedback select{color-scheme:dark}
+  #feedback .community-shell{background:var(--ui-ground)}
+  :is(#credits,#nuvem).card{
+    background:radial-gradient(ellipse at 67% 15%,#506b7461,transparent 62%),var(--ui-ground);
+    backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);
+  }
+}
+:is(#credits,#nuvem).card,.bible-dialog,.feedback{font-family:var(--ui);letter-spacing:-.012em}
+#credits.card{overflow:hidden;padding: max(16px,env(safe-area-inset-top)) var(--pad) max(14px,env(safe-area-inset-bottom));gap:14px}
+#credits header{display:flex;align-items:center;justify-content:space-between;gap:14px}
+#credits header h2{margin:0;font:680 clamp(28px,4vw,42px)/1.3 var(--ui);letter-spacing:-.05em}
+#credits #credclose{display:grid;place-items:center;margin:0;border-radius:50%;width:46px;height:46px;min-height:46px;padding:0;border:none;color:var(--ui-ink);background:#ffffff16;box-shadow:var(--glint)}
+#credits #credbody{overflow:auto;min-height:0;max-height:100%;border-radius:26px;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--ui-line-strong) transparent}
+#credits #credbody:focus-visible{outline:2px solid var(--ui-action)}
+#credits #credbody h4,#nuvem h4,.bible-dialog .bible-eyebrow,.bible-dialog h3{font:650 12px/1.3 var(--ui);letter-spacing:.11em}
+#credits #credbody p{font-size:15px;letter-spacing:0}
+:is(#nuvem,#feedback,.bible-dialog) button{border-radius:26px;font-family:var(--ui)}
+.bible-dialog{border-radius:28px}
+.bible-header h2{letter-spacing:-.04em;font-weight:680}
+.bible-dialog .bible-next{border:1px solid var(--ui-line);border-radius:21px;background:var(--ui-surface)}
+.bible-next .bible-verse{font-family:var(--inscription);line-height:1.56}
+.bible-dialog .bible-ref{font:640 14px/1.4 var(--ui)}
+.bible-dialog .bible-body{overscroll-behavior:contain;scrollbar-width:thin}
+#end.card{background:linear-gradient(#0c1926a8,#0b1724ea);backdrop-filter:blur(13px);-webkit-backdrop-filter:blur(13px);font-family:var(--ui);overflow:auto}
+#end h2{font:400 clamp(34px,6vw,68px) var(--inscription);color:var(--champagne);letter-spacing:-.045em;text-shadow:none}
+#end h3{font:640 clamp(21px,4vw,38px) var(--ui);letter-spacing:-.032em;text-transform:none;text-shadow:none}
+#end button{border-radius:42px;min-height:48px;font:590 15px var(--ui);padding:12px 23px;border-width:1px}
+#end .ref,#end .endcount{font:510 15px var(--ui);letter-spacing:0;text-transform:none}
+#photo-mode .photo-top{font:630 21px var(--ui);letter-spacing:-.03em}
+#photo-mode button:not(.shutter),#photo-mode .photo-ui label,#photo-mode .photo-status{background:var(--frost);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);box-shadow:var(--glint);border:0;border-radius:30px;min-height:46px;color:white}
+#photo-mode .photo-ui label{font:550 13px var(--ui);padding:10px 15px}
+#photo-mode .photo-status{font-family:var(--ui)}
+#photo-mode .shutter{outline:3px solid #fffe;border:3px solid #091116a3;box-shadow:0 3px 20px #0c141759}
+#photo-mode .period{text-shadow:none}
+@media(max-width:365px){
+  #photo-mode .photo-ui label{padding-inline:7px;min-width:80px}
+  #photo-mode .hide-player{min-width:96px}
+  #photo-mode .photo-top{font-size:17px}
+  #photo-mode .period{min-width:108px}
+}
+
+
+#hud:not(.greeting,.cine) .journey.boundary:not([hidden]){display:block;color:#ffe8ba;max-width:min(32ch,68vw)}
+
+/* All free exploration destinations stay below the campaign button. */
+#start .visit-options{display:flex;align-items:stretch;gap:8px;width:100%}
+#start .visit-options #visit{flex:1 1 auto;min-width:0}
+#start .visit-options :is(#visit-market,#visit-lake){
+  flex:0 0 54px;min-width:0;padding:0;min-height:46px;box-shadow:var(--glint);
+  background:var(--frost);border:none;backdrop-filter:var(--glass-blur);
+}
+#start .visit-options #visit-lake{flex-basis:103px;gap:8px}
+#start .visit-options #visit-lake svg{color:#a3f3df}
+#start .visit-options :is(#visit-market,#visit-lake):hover{background:#35475a}
+#start .visit-options :is(#visit-market,#visit-lake) svg{width:22px;height:22px;stroke-width:1.8}
+@media (max-width:440px),(max-height:430px){
+  #start .visit-options #visit{padding-inline:10px;gap:8px;font-size:14px}
+  #start .visit-options #visit-market{flex-basis:46px}
+  #start .visit-options #visit-lake{flex-basis:84px;gap:6px;font-size:14px}
+}
+@media (max-width:375px){
+  #start .visit-options{gap:6px}
+  #start .visit-options #visit-lake{flex-basis:75px;gap:4px}
+  #start .visit-options:has(#visit-market:not([hidden])) #visit{padding-inline:4px}
+  #start .visit-options:has(#visit-market:not([hidden])) #visit svg{display:none}
+}
+
+/* Keep destination, route distance and travel time in a single glance,
+   even on the compact display beside the compass. */
+#hud #waypoint.auto-walk{
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto auto auto;grid-template-rows:20px 18px;
+  align-items:center;row-gap:0;column-gap:10px;padding:7px 6px 7px 13px;
+  width:max-content;border-radius:28px;max-width:min(32vw,450px);
+  font-variant-numeric:tabular-nums;
+}
+#hud #waypoint.auto-walk>svg{grid-area:1/1/3/2}
+#hud #waypoint.auto-walk>span{grid-area:1/2/2/4;min-width:0;font-weight:650}
+#hud #waypoint.auto-walk>b{grid-area:2/2/3/3;min-width:0;font-size:12px}
+#hud #waypoint.auto-walk>small{grid-area:2/3/3/4;font:500 12px/1 var(--ui);color:#edf5fa;white-space:nowrap}
+#hud #waypoint #road-pace{
+  grid-area:1/4/3/5;width:44px;height:43px;padding:0;
+  font:700 16px/1 var(--ui);color:var(--champagne);background:#fff1;transition:scale .15s;
+  border:1px solid #ffdda073;
+}
+#hud #waypoint #road-pace[aria-pressed=true]{color:#122b2b;background:#a1f1d6;border-color:#bafbe8}
+#hud #waypoint.auto-walk #road-clear{grid-area:1/5/3/6;height:44px;width:42px}
+#hud #waypoint button:focus-visible{outline:2px solid #ffe4ab;outline-offset:2px}
+@media(max-width:1060px){
+  #hud #waypoint.auto-walk{column-gap:5px;padding-left:9px;max-width:min(36vw,330px)}
+}
+@media(max-width:820px) and (min-height:521px){
+  #hud #waypoint.auto-walk{max-width:calc(100vw - 2 * var(--pad) - var(--radius) - 8px)}
+}
+@media(max-width:375px),(max-height:520px){
+  #hud #waypoint.auto-walk>svg{display:none}
+  #hud #waypoint.auto-walk{padding:6px 3px 6px 7px;column-gap:4px}
+  #hud #waypoint.auto-walk>b,#hud #waypoint.auto-walk>small{font-size:11px}
+}
+@media(max-height:520px){
+  #hud #waypoint.auto-walk{max-width:32vw;left:54%}
+}
+
+
+@media(max-height:520px) and (max-width:675px) and (min-width:551px){
+  #hud:has(#waypoint.auto-walk:not([hidden])) .mission{max-width:calc(100vw - 2 * var(--pad) - 363px)}
+  #hud #waypoint.auto-walk{left:auto;right:calc(var(--pad) + 149px);transform:none;max-width:206px}
+}
+@media(max-height:520px) and (max-width:550px){
+  #hud #waypoint.auto-walk{left:var(--pad);top:calc(var(--north) + 95px);max-width:calc(100vw - 2 * var(--pad) - var(--radius) - 7px);transform:none}
+}

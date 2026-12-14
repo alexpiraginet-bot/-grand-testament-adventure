@@ -4,6 +4,7 @@
 // Uses ?debug&dtmax so it also passes on a software renderer (about 1 fps): waits are in game seconds.
 import { createRequire } from "node:module";
 import { mkdirSync, writeFileSync } from "node:fs";
+import { STARTUP_MODELS } from "../src/runtime-models.ts";
 import assert from "node:assert/strict";
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || "playwright");
 
@@ -25,7 +26,10 @@ async function run(name, ctxOpts) {
   page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); else if (m.type() === "warning") warnings.push(m.text().slice(0, 200)); });
   page.on("response", (r) => { if (r.status() >= 400) errors.push(`HTTP ${r.status()} ${r.url()}`); });
   const t0 = Date.now();
-  await page.goto(`${URL_}?debug=1&dtmax=0.5`, { waitUntil: "load" });
+  const url = new URL(URL_);
+  url.searchParams.set("debug", "1");
+  url.searchParams.set("dtmax", "0.5");
+  await page.goto(url.href, { waitUntil: "load" });
   await page.waitForFunction(() => window.__gta && !document.getElementById("go").disabled, null, { timeout: 240000 });
   const readyMs = Date.now() - t0;
   const g = (fn, arg) => page.evaluate(fn, arg);
@@ -46,7 +50,7 @@ async function run(name, ctxOpts) {
   r.joystick = joyStyle;
   const actor0 = await g(() => window.__gta.actor());
   assert.equal(actor0?.bones, 65, "hero keeps its native 65-bone skeleton"); assert.equal(actor0.skinnedMeshes, 1);
-  assert.equal(await g(() => window.__gta.assets.length), 14, "the 14 reviewed runtime assets loaded");
+  assert.deepEqual(await g(() => [...window.__gta.assets].sort()), [...STARTUP_MODELS].sort(), "all startup models loaded");
 
   if (!touch) {
     assert.equal(joyStyle.opacity, 0, "no joystick on a mouse-and-keyboard screen");
@@ -54,16 +58,17 @@ async function run(name, ctxOpts) {
   } else {
     assert.ok(joyStyle.cls.includes("rest") && joyStyle.opacity > 0.5, "joystick in view before any touch");
     assert.equal(joyStyle.hidden, "true", "the joystick is decoration for screen readers");
-    const joy = await rect("#joy"), links = await page.$$eval(".hud-links button", (bs) => bs.map((b) => { const x = b.getBoundingClientRect(); return { x: x.x, y: x.y, width: x.width, height: x.height }; }));
-    const others = { links0: links[0], links1: links[1], radar: await rect(".radarbox"), mission: await rect(".mission") };
+    const joy = await rect("#joy");
+    const buttons = { bag: await rect('#hud [data-tool="bag"]'), map: await rect("#mapbtn"), pause: await rect("#pausebtn") };
+    for (const [name, b] of Object.entries(buttons)) assert.ok(b && b.width >= 44 && b.height >= 44 && inside(b, vw, vh), `${name} is a reachable touch target`);
+    const others = { ...buttons, radar: await rect(".radarbox"), mission: await rect(".mission") };
     r.layout = { joy, ...others };
     assert.ok(inside(joy, vw, vh), "joystick fully on screen");
     for (const [k, v] of Object.entries(others)) assert.ok(!overlap(joy, v), `joystick clear of ${k}`);
     await page.screenshot({ path: `${OUT}/${name}-1-repouso.png` });
 
-    // Each walk starts 2 m into the first stretch of the mission corridor, facing along it: the settlement keeps that
-    // corridor walkable (test/world-layout.test.ts) and no NPC stands within hundreds of metres, so a short step can
-    // only be the stick and the animation, not a jar, a wall or a fisherman in the way.
+    // Start 2 m into the first mission corridor, facing along the walkable centreline.
+    // This avoids testing a wall collision instead of the stick and walk animation.
     const toCorridor = () => g(() => {
       const G = window.__gta, s = G.routes[0], len = Math.hypot(s.bx - s.ax, s.bz - s.az), f = 2 / len;
       G.teleport(s.ax + (s.bx - s.ax) * f, s.az + (s.bz - s.az) * f, Math.atan2(s.bx - s.ax, -(s.bz - s.az)));
@@ -127,10 +132,10 @@ async function run(name, ctxOpts) {
   const label = await g(() => document.getElementById("promptt").textContent);
   if (touch) {
     const act = await g(() => { const a = document.getElementById("act"), h = a.querySelector("svg.hand"), b = h?.getBoundingClientRect();
-      return { hidden: a.hidden, label: document.getElementById("actt").textContent, hand: !!h && b.width > 30 && b.height > 30, handHidden: h?.getAttribute("aria-hidden"),
+      return { hidden: a.hidden, label: document.getElementById("actt").textContent, hand: !!h && b.width > 30 && b.height > 30, iconSize: [b?.width, b?.height], handHidden: h?.getAttribute("aria-hidden"),
         prompt: document.getElementById("prompt").hidden, emoji: /\p{Extended_Pictographic}/u.test(a.textContent) }; });
     r.action = act;
-    assert.ok(!act.hidden && act.hand && act.handHidden === "true" && act.prompt && !act.emoji, "hand button shown, drawn in SVG, no emoji, no keyboard prompt");
+    assert.ok(!act.hidden && act.hand && act.handHidden === "true" && act.prompt && !act.emoji, `hand button shown, drawn in SVG, no emoji, no keyboard prompt: ${JSON.stringify(act)}`);
     assert.equal(act.label, label);
     assert.equal(await page.getByRole("button", { name: label, exact: true }).count(), 1, "button's accessible name is the action word");
     const actR = await rect("#act");
@@ -145,15 +150,16 @@ async function run(name, ctxOpts) {
     assert.equal(hits.act, "act", "a tap at the hand's centre reaches the hand button");
     assert.notEqual(hits.joy, "hud", "the stick's centre is not covered by another HUD element");
     assert.notEqual(hits.joyLow, "hud", "the stick's lower edge is not covered by the links bar");
-    for (const b of await page.$$(".hud-links button")) assert.ok(!overlap(actR, await b.boundingBox()), "action button clear of the links");
-    for (const s of [".radarbox", ".mission"]) assert.ok(!overlap(actR, await rect(s)), `action button clear of ${s}`);
+    for (const b of await page.$$("#hud .game-buttons button")) assert.ok(!overlap(actR, await b.boundingBox()), "action button clear of the HUD shortcuts");
+    for (const s of [".radarbox", ".mission", "#quick"]) assert.ok(!overlap(actR, await rect(s)), `action button clear of ${s}`);
     r.action.rect = actR;
     await page.screenshot({ path: `${OUT}/${name}-3-mao.png` });
     const a = center(actR);
     await finger("touchStart", a.x, a.y); await finger("touchEnd");                 // a real tap, not the debug hook
   } else {
-    assert.equal(await g(() => document.getElementById("act").hidden), true, "no round button on PC");
-    assert.equal(await g(() => document.getElementById("prompt").hidden), false, "E prompt on PC");
+    // The desktop and touch actions share a receiver. CSS selects which control is displayed.
+    assert.ok(await page.locator("#act").isHidden(), "no round button on PC");
+    assert.ok(await page.locator("#prompt").isVisible(), "E prompt on PC");
     await page.screenshot({ path: `${OUT}/${name}-3-prompt.png` });
     await page.keyboard.press("KeyE");
   }
@@ -174,22 +180,32 @@ async function run(name, ctxOpts) {
     if (c.k <= 0.95 && !c.left) return false;
     return { ...c, phase: G.state.phase, sub: !document.getElementById("sub").hidden,
       missionOpacity: Number(getComputedStyle(document.querySelector(".mission")).opacity),
-      links: getComputedStyle(document.querySelector(".hud-links")).visibility,
-      // the button the player taps to pause (Colabore): on top at its own centre, not under a cinema bar
-      pauseReachable: (() => { const b = document.querySelector("#hud [data-feedback-open]"), r = b.getBoundingClientRect();
-        return r.width > 0 && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === b; })() };
+      links: getComputedStyle(document.querySelector("#hud .game-buttons")).visibility,
+      // A transparent parent can still pass elementFromPoint and visibility checks.
+      pauseVisible: (() => {
+        for (let b = document.getElementById("pausebtn"); b; b = b.parentElement) {
+          const style = getComputedStyle(b);
+          if (style.visibility !== "visible" || style.display === "none" || Number(style.opacity) === 0) return false;
+        }
+        return true;
+      })(),
+      // SVG icons can receive the tap on behalf of their button.
+      pauseReachable: (() => { const b = document.querySelector("#pausebtn"), r = b.getBoundingClientRect();
+        return r.width > 0 && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest("button") === b; })() };
   }, null, { timeout: 240000, polling: 100 })).jsonValue();
-  r.cinematic = { k: cine.k, why: cine.why, shot: cine.shot, camera: cine.camera };
+  r.cinematic = { k: cine.k, why: cine.why, shot: cine.shot, camera: cine.camera,
+    missionOpacity: cine.missionOpacity, pauseVisible: cine.pauseVisible, pauseReachable: cine.pauseReachable };
   assert.equal(cine.phase, "line", "the story is held on the line");
   assert.ok(cine.shot && cine.on && cine.sub && !cine.left, `two-shot in, cinema class on, subtitle shown: ${JSON.stringify({ k: cine.k, why: cine.why, on: cine.on })}`);
   assert.ok(Math.hypot(cine.camera[0] - cine.shot.eye.x, cine.camera[2] - cine.shot.eye.z) < 0.05, "camera at the shot's eye");
-  assert.equal(cine.links, "visible", "Map, Colabore and Credits stay in reach during the line (they pause the game)");
-  assert.ok(cine.pauseReachable, "the Colabore button is on top of the cinema bars, so a tap pauses the line");
-  // let the aim settle on the group (eased), then everyone called must be in the picture
+  assert.equal(cine.links, "visible", "Bag, map and pause stay in reach during the line");
+  assert.ok(cine.pauseVisible, "the cinematic never fades the pause button out with its header");
+  assert.ok(cine.pauseReachable, "the pause button is on top of the cinema bars, so a tap pauses the line");
+  // The camera follows the visible actor and uses encounter locations for absent participants.
   await page.waitForTimeout(1500);
   const framed = await g(() => window.__gta.cine().framed);
   r.cinematic.framed = framed;
-  assert.equal(framed, 1, "the hero and both called men are inside the picture");
+  assert.equal(framed, 1, "the hero and all encounter anchors are inside the picture");
   assert.ok(cine.missionOpacity < 0.05, "mission panel faded");
   await page.screenshot({ path: `${OUT}/${name}-4-fala.png` });
   if (!touch) {
@@ -230,6 +246,7 @@ const runs = [
   ["celular-deitado", { viewport: { width: 844, height: 390 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true }],
   ["pc", { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 }],
 ];
+assert.ok(!only || only.every(name => runs.some(([id]) => name === id)), "unknown ONLY viewport");
 for (const [name, opts] of runs) if (!only || only.includes(name)) { await run(name, opts); console.log(`${name}: ok`); }
 writeFileSync(`${OUT}/report.json`, JSON.stringify(report, null, 2));
 console.log(JSON.stringify(report, null, 2));

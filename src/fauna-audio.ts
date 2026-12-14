@@ -4,10 +4,19 @@ import type {FaunaAgent,FaunaKind} from './fauna-simulation.ts';
 import {abortable} from './asset-loading.ts';
 
 export type FaunaSoundKind=Exclude<FaunaKind,'fish'>|'birds'|'lake';
-export interface FaunaSoundClip {id:string;kind:FaunaSoundKind;url:string;gain?:number;radius?:number}
+export interface FaunaSoundClip {
+  id:string;kind:FaunaSoundKind;url:string;gain?:number;radius?:number;
+  /** Optional minimum interval between starts of the same field recording,
+   * shared by nearby emitters. A playing take also retains its own slot. */
+  interval?:number;
+  /** [offset, duration] in seconds. Reuse the original decoded PCM. */
+  takes?:readonly (readonly [number,number])[];
+}
 export interface FaunaSoundHabitat {id:string;kind:'birds'|'lake';x:number;y:number;z:number;radius?:number}
 export interface FaunaListener {x:number;y:number;z:number;yaw:number}
-export type AudibleFauna=Pick<FaunaAgent,'id'|'kind'|'x'|'y'|'z'>&{visible?:boolean};
+export type AudibleFauna=Pick<FaunaAgent,'id'|'kind'|'x'|'y'|'z'>&{
+  visible?:boolean;care?:Pick<NonNullable<FaunaAgent['care']>,'response'>;
+};
 export interface FaunaAudioOptions {
   habitats?:readonly FaunaSoundHabitat[];
   maxVoices?:number;
@@ -16,7 +25,7 @@ export interface FaunaAudioOptions {
   document?:Pick<Document,'hidden'|'addEventListener'|'removeEventListener'>|null;
   onError?:(clipId:string,error:unknown)=>void;
 }
-interface Emitter {id:string;kind:FaunaSoundKind;x:number;y:number;z:number;radius?:number}
+interface Emitter {id:string;kind:FaunaSoundKind;x:number;y:number;z:number;radius?:number;eating?:boolean}
 interface Schedule {due:number;event:number;lastSeen:number}
 interface Voice {source:AudioBufferSourceNode;envelope:GainNode;gain:GainNode;panner:PannerNode;clip:FaunaSoundClip;emitterId:string;until:number;level:number}
 const defaults:Record<FaunaSoundKind,{gain:number;radius:number;cooldown:number}>={
@@ -40,6 +49,14 @@ export function faunaCallDelay(id:string,kind:FaunaSoundKind,event:number):numbe
   return event===0?2+random*5:defaults[kind].cooldown*(.8+random*.7);
 }
 
+export function faunaTake(clip:FaunaSoundClip,length:number,event:number){
+  const takes=clip.takes;
+  const take=takes?.length?takes[event%takes.length]:null;
+  if(!take||!Number.isFinite(take[0])||!Number.isFinite(take[1])||take[0]<0||take[0]>=length||take[1]<=0)
+    return {offset:0,duration:length};
+  return {offset:take[0],duration:Math.min(length-take[0],take[1])};
+}
+
 export class FaunaAudio {
   private ctx:AudioContext;
   private master:GainNode;
@@ -54,6 +71,7 @@ export class FaunaAudio {
   private receivedBytes=0;
   private voices=new Set<Voice>();
   private schedules=new Map<string,Schedule>();
+  private lastStart=new Map<string,number>();
   private cache=new Map<string,AudioBuffer>();
   private pending=new Map<string,Promise<void>>();
   private failed=new Set<string>();
@@ -79,7 +97,7 @@ export class FaunaAudio {
     if(!visible)this.halt();else if(this.enabled&&!this.disposed&&this.controller.signal.aborted)this.controller=new AbortController();
   }
   dispose():void {
-    if(this.disposed)return;this.disposed=true;this.stop();this.cache.clear();this.schedules.clear();
+    if(this.disposed)return;this.disposed=true;this.stop();this.cache.clear();this.schedules.clear();this.lastStart.clear();
     this.doc?.removeEventListener('visibilitychange',this.visibility);
     // The shared master/context belong to Sfx, not to this module.
   }
@@ -94,7 +112,8 @@ export class FaunaAudio {
     const emitters:Emitter[]=[];
     // FaunaAgent.radius is a collision disc, never an acoustic radius. Copy only emitter coordinates.
     for(const a of visibleAgents)if(a.kind!=='fish'&&a.visible!==false&&pointValid(a))
-      emitters.push({id:`animal:${a.id}`,kind:a.kind,x:a.x,y:a.y,z:a.z});
+      emitters.push({id:`animal:${a.id}`,kind:a.kind,x:a.x,y:a.y,z:a.z,
+        eating:a.care?.response==='grain'||a.care?.response==='water'});
     for(const h of this.options.habitats??[])if(pointValid(h))emitters.push({...h,id:`habitat:${h.id}`});
     const byId=new Map(emitters.map(e=>[e.id,e]));
     for(const voice of this.voices){
@@ -126,12 +145,17 @@ export class FaunaAudio {
         schedule={due:this.time+faunaCallDelay(e.id,e.kind,0),event:0,lastSeen:this.time};this.schedules.set(e.id,schedule);
       }
       const clip=clips[schedule.event%clips.length];
-      if(this.level(e,clip,listener)<=.00001||schedule.due>this.time||this.voices.size>=limit||[...this.voices].some(v=>v.emitterId===e.id)||this.failed.has(clip.id))continue;
+      if(e.eating||schedule.due>this.time||this.voices.size>=limit||this.failed.has(clip.id))continue;
+      if(clip.interval!==undefined&&this.time-(this.lastStart.get(clip.id)??-Infinity)<clip.interval)continue;
+      if(this.level(e,clip,listener)<=.00001||[...this.voices].some(v=>v.emitterId===e.id||
+        (clip.interval!==undefined&&v.clip.id===clip.id)))continue;
       const buffer=this.cache.get(clip.id);
       if(!buffer){this.request(clip);continue;}
       this.cache.delete(clip.id);this.cache.set(clip.id,buffer); // LRU, without duplicating PCM.
-      this.play(e,clip,buffer,listener);
-      schedule.event++;schedule.due=this.time+buffer.duration+faunaCallDelay(e.id,e.kind,schedule.event);
+      const take=faunaTake(clip,buffer.duration,schedule.event);
+      this.play(e,clip,buffer,listener,take);
+      this.lastStart.set(clip.id,this.time);
+      schedule.event++;schedule.due=this.time+take.duration+faunaCallDelay(e.id,e.kind,schedule.event);
     }
   }
 
@@ -150,11 +174,13 @@ export class FaunaAudio {
   private level(e:Emitter,clip:FaunaSoundClip,listener:FaunaListener):number {
     const radius=e.radius??clip.radius??defaults[e.kind].radius;
     const gain=Number.isFinite(clip.gain)?clamp(clip.gain!,0,.25):defaults[e.kind].gain;
-    return gain*faunaAttenuation(Math.hypot(e.x-listener.x,e.y-listener.y,e.z-listener.z),radius);
+    // A sip or peck lowers a call already in progress through the existing
+    // gain ramp. Do not start a bray or cackle while the mouth is occupied.
+    return gain*(e.eating?.055:1)*faunaAttenuation(Math.hypot(e.x-listener.x,e.y-listener.y,e.z-listener.z),radius);
   }
-  private play(e:Emitter,clip:FaunaSoundClip,buffer:AudioBuffer,listener:FaunaListener):void {
+  private play(e:Emitter,clip:FaunaSoundClip,buffer:AudioBuffer,listener:FaunaListener,take:{offset:number;duration:number}):void {
     const source=this.ctx.createBufferSource(),envelope=this.ctx.createGain(),gain=this.ctx.createGain(),panner=this.ctx.createPanner(),at=this.ctx.currentTime;
-    const level=this.level(e,clip,listener),duration=buffer.duration,fade=Math.min(.22,duration/4);
+    const level=this.level(e,clip,listener),duration=take.duration,fade=Math.min(.22,duration/4);
     source.buffer=buffer;source.loop=false;panner.panningModel='equalpower';
     // Custom attenuation reaches zero at the habitat edge. Avoid applying it a second time in PannerNode.
     panner.distanceModel='inverse';panner.rolloffFactor=0;this.position(panner,e);
@@ -164,7 +190,7 @@ export class FaunaAudio {
     source.connect(envelope);envelope.connect(gain);gain.connect(panner);panner.connect(this.master);
     const voice:Voice={source,envelope,gain,panner,clip,emitterId:e.id,until:at+duration,level};
     source.onended=()=>this.removeVoice(voice,false);this.voices.add(voice);
-    try {source.start();this.started++;}catch(error){this.removeVoice(voice);this.fail(clip,error);}
+    try {source.start(at,take.offset,duration);this.started++;}catch(error){this.removeVoice(voice);this.fail(clip,error);}
   }
   private removeVoice(v:Voice,stop=true):void {
     if(!this.voices.delete(v))return;

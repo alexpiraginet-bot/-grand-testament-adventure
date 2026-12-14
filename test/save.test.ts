@@ -106,3 +106,45 @@ test("resuming an episode puts the right mission in play with the right people f
   assert.equal(phase(), "done"); assert.equal(s2.filled, 4);
   assert.deepEqual(s2.followers, ["simao", "andre", "tiago", "joao"]);
 });
+
+test("a first visit can resume with an absent, empty or damaged profile", () => {
+  for (const raw of [null, "", "{", '{"v": 1}']) {
+    const kv = new MemKV();
+    if (raw !== null) kv.setItem(SAVE_KEY, raw);
+    const store = new LocalSaveStore(kv), visit = store.load(11);
+    assert.equal(store.ensureProfile(visit), true);
+    assert.deepEqual(new LocalSaveStore(kv).load(12), visit);
+    if (raw) assert.equal(kv.getItem(SAVE_KEY + ":corrupt:11"), raw);
+  }
+});
+
+test("a recovered campaign stays intact when starting a visit", () => {
+  const kv = new MemKV(), campaign = new LocalSaveStore(kv);
+  const good = {...newSave(10), playSeconds: 124, current: {
+    episode: "mc-pescadores", mission: 1, pos: {x:-12,z:330}, heading:1.2,
+  }};
+  assert.ok(campaign.write(good));
+  assert.ok(campaign.write({...good,playSeconds:286}));
+  kv.setItem(SAVE_KEY, "{");
+  const store = new LocalSaveStore(kv), recovered = store.load(42);
+  assert.deepEqual(recovered, good);
+  assert.ok(store.ensureProfile(recovered));
+  assert.deepEqual(new LocalSaveStore(kv).load(43), good);
+  assert.equal(kv.getItem(SAVE_KEY + ":corrupt:42"), "{");
+});
+
+test("visiting cannot replace a newer profile, another tab's save or an unpreserved recovery", () => {
+  const kv = new MemKV(), store = new LocalSaveStore(kv);
+  const s = store.load(1);
+  kv.setItem(SAVE_KEY, JSON.stringify(newSave(2)));
+  assert.equal(store.ensureProfile(s), false);
+  kv.setItem(SAVE_KEY, '{"v":99}');
+  assert.equal(store.ensureProfile(s), false);
+  assert.equal(store.status, "newer");
+  assert.equal(kv.getItem(SAVE_KEY), '{"v":99}');
+  kv.setItem(SAVE_KEY, "{");
+  kv.failWrites = true;
+  const bad = new LocalSaveStore(kv), attempt = bad.load(99);
+  assert.equal(bad.ensureProfile(attempt), false);
+  assert.equal(kv.getItem(SAVE_KEY), "{");
+});

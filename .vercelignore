@@ -7,3 +7,4 @@ export/
 *.bundle
 *.zip
 tools/.cache/
+public/models/elenco-r16/

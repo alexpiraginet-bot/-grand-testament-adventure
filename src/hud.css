@@ -195,7 +195,9 @@ button.obj:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; 
 #hud::before { top: 0; } #hud::after { bottom: 0; }
 #hud.cine::before, #hud.cine::after { height: 9vh; }
 #hud .mission, #hud .radarbox, #hud .joy, #hud .top { transition: opacity .35s ease; }
-#hud.cine .mission, #hud.cine .radarbox, #hud.cine .joy, #hud.cine .top { opacity: 0; pointer-events: none; }
+#hud.cine .mission, #hud.cine .radarbox, #hud.cine .joy { opacity: 0; pointer-events: none; }
+#hud.cine .top { opacity: 1; z-index: 1; }
+#hud.cine .district-name { visibility: hidden; }
 /* Map, Colabore and Credits stay in reach during a line (they pause the game), above the cinema bars. Raised, the
    bar spans the bottom edge, so only its buttons take touches: the hand button and the stick under it stay reachable */
 #hud .sub, #hud .hud-links { z-index: 1; }
@@ -206,3 +208,18 @@ button.obj:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; 
 #hud.cine .mission, #hud.cine .radarbox, #hud.cine .top { transition-delay: 0s; }
 @media (prefers-reduced-motion: reduce) { #hud::before, #hud::after, #hud .mission, #hud .radarbox, #hud .joy, #hud .top { transition: none; } }
 .action-announcement{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+
+#neural-image,#neural-native { position:fixed;inset:0;width:100vw;height:100dvh;object-fit:fill;pointer-events:none; }
+#hud #neural-badge { position:absolute;bottom:calc(var(--south) + 5px);right:calc(var(--pad) + 73px);min-height:43px;color:#f9f1df;background:rgba(8,20,24,.85);pointer-events:auto;padding:8px 14px;border:1px solid #ceb78288;font:700 11px "Space Mono",monospace;letter-spacing:.03em;border-radius:5px; }
+#hud #neural-split{appearance:none;position:fixed;left:-23px;top:calc(50% - 31px);width:calc(100vw + 46px);height:62px;margin:0;padding:0;cursor:ew-resize;pointer-events:auto;z-index:2;opacity:.001;touch-action:none}
+#hud #neural-split::-webkit-slider-thumb{appearance:none;width:46px;height:46px;cursor:ew-resize}
+#hud #neural-seam{position:fixed;inset:0 0 0 var(--split);height:100%;width:2px;background:#fffb;box-shadow:0 0 7px #000a;pointer-events:none;z-index:1}
+#hud #neural-seam svg,#hud #neural-seam span{position:absolute;top:50%;transform:translateY(-50%);background:#132129b5;backdrop-filter:blur(16px) saturate(140%);box-shadow:inset 0 0 0 1px #fffa,0 3px 18px #0004;border-radius:32px;color:#fff}
+#hud #neural-seam svg{width:46px;height:46px;left:-22px}
+#hud #neural-seam span{display:block;padding:8px 15px;white-space:nowrap;font:620 13px var(--ui);box-shadow:inset 0 0 0 1px #fff5,0 3px 12px #0003}
+#hud #neural-seam span:first-child{right:35px}
+#hud #neural-seam span:nth-child(2){left:35px}
+#hud #neural-seam.at-start span:first-child{right:auto;left:1px;top:calc(50% - 56px)}
+#hud #neural-seam.at-end span:nth-child(2){left:auto;right:1px;top:calc(50% - 56px)}
+#hud:has(#neural-split:focus-visible) #neural-seam svg{outline:3px solid var(--champagne);outline-offset:4px}
+#hud #neural-seam[hidden],#hud #neural-split[hidden]{display:none}

@@ -1,4 +1,32 @@
-# Publicação — 12/11/2026
+# Publicações
+
+## Galileia R17 na Vercel em 13/12/2026
+
+O projeto existente `-grand-testament-adventure` da equipe `lexprojects`
+recebeu a versão regional em produção com a revisão `7f431fa`. O lançamento
+partiu da branch de desenvolvimento. O próximo envio de código para `main`
+pode substituir esta publicação se ainda não incluir a região.
+
+- [Galileia no computador](https://grand-testament-adventure-lexprojects.vercel.app/?region=galilee)
+- [Galileia em modo leve](https://grand-testament-adventure-lexprojects.vercel.app/?region=galilee&q=low&gl=1&fx=off)
+
+A primeira compilação de produção da R17 levou 43 s e recebeu o identificador
+`dpl_Fb8vSUUyMbVtaLEsmat8JeUXVNRj`. A raiz e o endereço com parâmetros
+retornaram HTTP 200 sem autenticação. O script `index-uXjyElUO.js` continha
+o commit esperado. O arquivo de terreno regional conferiu com o da cópia local
+por SHA-256 (`a0facfe2bf12b30219bdcf52c9ee673c1514ca0ca375de223f5e206ea91f062d`).
+
+No modo leve, Chromium e WebKit com perfil móvel abriram a exploração, o mapa
+e o guia. O jogo registrou 5.824 personagens na região e 40 em simulação
+nos arredores da feira. O WebKit usou emulação de iPhone, sem teste em
+aparelho físico. A verificação bloqueou o envio de visitas de teste ao
+Analytics. O perfil do navegador renderiza em WebGL 2 ou WebGPU. A integração
+neural experimental continua restrita à instalação do PC.
+
+O teste com rede lenta revelou uma janela em que o guia, aberto antes
+da chegada das malhas, podia omitir a contagem de moradores até a próxima
+abertura. A [validação da região](VALIDACAO-REGIAO.md) reproduz agora esse
+caso e exige que a contagem apareça com o guia aberto.
 
 ## R12 — jornada e Simão, publicação verificada em 13/11/2026
 

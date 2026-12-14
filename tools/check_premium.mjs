@@ -1,4 +1,5 @@
 // Visual/interaction regression for the R6 community and entry menus. No external writes.
+import {openCommunity} from "./check_ui_helpers.mjs";
 import {createRequire} from 'node:module';
 import {mkdirSync,writeFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
@@ -48,7 +49,7 @@ try {
       assert.equal(await page.locator('#feedback').evaluate(el=>el.open),false);
       assert.equal(await page.locator('#start').isVisible(),true,'closing collaboration preserves intro');
       await page.click('#go');await page.waitForTimeout(500);
-      await page.locator('#hud [data-feedback-open]').click();
+      await openCommunity(page);
       const before=await page.evaluate(()=>({time:window.__gta.state.time,pos:{...window.__gta.player.pos}}));
       await page.keyboard.down('w');await page.waitForTimeout(500);await page.keyboard.up('w');
       assert.deepEqual(await page.evaluate(()=>({time:window.__gta.state.time,pos:{...window.__gta.player.pos}})),before,'menu suspends movement and game time');
@@ -56,7 +57,7 @@ try {
       assert.ok(await page.evaluate(t=>window.__gta.state.time>t,before.time),'game resumes');
       if(viewport.width===1280){
         await page.emulateMedia({reducedMotion:'reduce',forcedColors:'active'});
-        await page.locator('#hud [data-feedback-open]').click();
+        await openCommunity(page);
         await page.screenshot({path:`${out}/1280-forced-colors.png`});
         result.forcedColors=await page.evaluate(()=>matchMedia('(forced-colors:active)').matches);
         assert.equal(result.forcedColors,true);await page.keyboard.press('Escape');

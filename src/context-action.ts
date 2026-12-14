@@ -36,3 +36,26 @@ export const conversationLabel=(talk:Conversation)=>talk.index+1<talk.lines.leng
 export function advanceConversation(talk:Conversation):Conversation|null {
   return talk.index+1<talk.lines.length?{...talk,index:talk.index+1}:null;
 }
+
+/** A drifting target can disappear between reading the label and touching
+ * the button. The same hit area would otherwise cast off, send the hero
+ * back to shore, or start a dive. Briefly leave it empty. A deliberate
+ * switch to a different action and the separate jump control are immediate. */
+export class WaterActionBuffer {
+  private until=0;
+  private dockUntil=0;
+  reset(){this.until=this.dockUntil=0;}
+  painted(action:Receiver,t:number){
+    if(action.to!=='target')return;
+    if(action.id.startsWith('basket:')||action.id.startsWith('loan:')||
+      action.id==='anchor:ask'||action.id==='anchor:tell')this.until=t+1;
+    if(action.id==='ride:moor')this.dockUntil=t+.85;
+  }
+  filter(action:Receiver,t:number,focus:string|null):Receiver{
+    if(action.to!=='target'||focus===action.id)return action;
+    if(t<this.dockUntil&&action.id.startsWith('shore:off-'))return {to:'none'};
+    if(t>=this.until)return action;
+    return action.id.startsWith('shore:off-')||action.id==='shore:dive'||action.id==='shore:return'||action.id.startsWith('ride:')?
+      {to:'none'}:action;
+  }
+}

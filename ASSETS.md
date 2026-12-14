@@ -1,6 +1,119 @@
 # Malhas recebidas e divisão do trabalho
 
-## Estado vigente — integração R1, 12/11/2026
+## Galileia R17, 13/12/2026
+
+O [manifesto regional](public/world/galilee-r17.json) reúne as fontes, as coordenadas dos lugares e
+o SHA-256 de [galilee-r17.bin](public/world/galilee-r17.bin). São 1.640.961 alturas em 3.281.922 bytes.
+O [mapa](src/galilee-atlas.ts) usa essa mesma grade para desenhar o relevo, com as
+[estradas](src/data/galilee-roads-r17.json) e as ruas geradas pelo jogo. O terreno cobre 30,72 km
+de lado, incluindo o lago. As faixas externas do [horizonte](docs/TERRENO-REGIONAL.md) são cênicas.
+Consulte [fontes e reprodução](docs/RELEVO-GALILEIA.md) e [licenças](LICENSE-DATA.md).
+
+Os [seis povoados](docs/POVOADOS.md) usam as bibliotecas da R16. O cadastro regional de referência
+reúne 3.483 moradores e 2.341 viajantes. As 5.824 identidades compartilham aparências, roupas e
+animações. A circulação máxima seleciona até 240 pessoas em um raio de 118 m. A câmera pode mostrar
+menos. Os testes de [povoados](test/galilee-towns.test.ts) e [viajantes](test/galilee-caravans.test.ts)
+conferem os lotes e a população da simulação.
+
+## Cafarnaum R16, 13/12/2026
+
+Os recursos desta edição têm três formas de entrega. O Git contém o código, os catálogos e os
+recursos da vila descritos abaixo. A preparação do jogo baixa os modelos licenciados do projeto.
+A instalação particular pode receber mais três pescadores. Consulte [Créditos e licenças](ATTRIBUTION.md)
+e a [licença dos dados](LICENSE-DATA.md) para identificar as condições de cada conjunto.
+
+### Modelos Tripo fora do Git
+
+Os GLBs gerados no Tripo pela conta de Alex, as animações e as texturas desses modelos
+têm condições próprias. Os originais, exportações e versões preparadas ficam fora do controle
+de versão. Os catálogos públicos registram a origem, os perfis e os SHA-256.
+
+`npm run assets` e `npm run build` verificam os três conjuntos a seguir. Quando um arquivo
+falta, a ferramenta correspondente o busca no [servidor de recursos do projeto](src/data/asset-host.json).
+O tamanho e o SHA-256 devem conferir. Os totais são de arquivos em disco, somando todos os
+perfis disponíveis. O jogo seleciona os modelos necessários em cada aparelho.
+
+| Conjunto e catálogo | Diretório local | Arquivos GLB | Bytes |
+|---|---|---:|---:|
+| [Herói e cenário R1](src/data/tripo-assets.json), entradas `runtime` | `public/models/tripo-r1/` | 14 | 11.576.256 |
+| [Galinha e jumento R8](public/fauna/SOURCES.json), [perfis aprovados](src/fauna-assets-manifest.ts) | `public/models/fauna-r8/` | 4 | 4.841.404 |
+| [Simão R12](src/data/npc-assets.json), duas resoluções de textura | `public/models/npc-r12/` | 2 | 2.688.540 |
+
+Na abertura, a [seleção do cenário](src/runtime-models.ts) pede **seis** arquivos do catálogo R1,
+totalizando 6.260.272 bytes. São o herói, o barco, o muro, as pedras e duas redes.
+As três casas fechadas e as cinco plantas originais permanecem no catálogo de compatibilidade.
+A R16 monta habitações acessíveis e gera a vegetação no próprio cenário. O herói de produção
+usa 17.481 triângulos, 65 articulações e o clipe `walk`. Em caso de falha na preparação dele,
+a abertura oferece nova tentativa. A [validação do protagonista](src/character-quality.ts)
+exige o esqueleto animado.
+
+A [edição instalada](docs/ELENCO.md) admite seis GLBs adicionais de André, Tiago e João,
+dois por personagem, com 11.619.396 bytes ao todo. O [catálogo local](src/data/fishermen-r16.json)
+marca o conjunto com `localOnly`. O preparador particular grava os binários em
+`assets-src/installed/models/elenco-r16/`, fora de `public/`. Copie esse conjunto somente
+para o diretório particular da instalação. A preparação web normal dispensa esses arquivos.
+O [carregador](src/cast-assets.ts) restringe o uso à janela instalada ou ao ensaio local.
+
+### Moradores distribuídos com a vila
+
+As duas bibliotecas abaixo têm origens distintas do acervo Tripo. O jogo combina aparências,
+paletas e atividades para representar os [moradores de Cafarnaum](docs/MORADORES-R16.md).
+A mesma aparência pode ser usada por várias pessoas do mapa.
+
+| Biblioteca | Conteúdo em disco | Registro |
+|---|---|---|
+| `public/residents-r16/` | Dez malhas de base e doze texturas WebP compartilhadas | [Fontes CC0 e transformações](public/residents-r16/SOURCES.json) · [Catálogo](src/data/resident-assets.json) |
+| `public/residents-hd/` | Dez personagens com 31 articulações cada. Vinte arquivos de malha e setenta texturas WebP | [Referências e hashes](docs/atelier-inputs-r16.json) · [Catálogo final](src/data/portraits.json) |
+
+A biblioteca de base usa formas e materiais do MakeHuman, linho do Poly Haven e roupas feitas
+para o jogo. A biblioteca detalhada usa estudos de corpo e rosto de personagens adultos criados
+para o projeto com a [geração de imagens da OpenAI](https://openai.com/policies/terms-of-use/).
+O [ateliê](tools/atelier/) prepara a reconstrução com Pixal3D, os pontos de referência do rosto
+com MediaPipe, a malha articulada e os níveis de detalhe. Os [créditos do ateliê](ATTRIBUTION.md#pessoas-animais-e-objetos-3d)
+identificam as ferramentas e suas licenças. As imagens de origem, os GLBs
+intermediários, os GLBs animados de inspeção e os pesos dos modelos de geração ficam fora do Git.
+
+O [carregador de retratos](src/portrait-geometry.ts) começa com três níveis de rua e seleciona
+mapas de corpo de 1.024, 2.048 ou 4.096 pixels conforme o perfil. Os perfis Alto e Ultra também
+carregam uma malha para o primeiro plano e mapas adicionais de material. O perfil Leve preserva
+o nível de rua mais próximo nos primeiros planos. As animações da cena usam as poses do jogo.
+Os sete clipes dos GLBs exportados para inspeção estão definidos em [export.mjs](tools/atelier/export.mjs).
+
+### Abertura, bolsa e cenário
+
+- A abertura usa `public/images/aurora.webp`, ilustração conceitual de 1.672 × 941 pixels,
+  criada para este projeto com geração de imagens da OpenAI. A imagem indica a direção de arte.
+  Use capturas da partida para avaliar o renderizador e o efeito neural.
+- O projeto desenhou o símbolo do barco em `public/images/lago.svg` e modelou seis objetos para
+  a bolsa. [still_life.py](tools/atelier/still_life.py) cria os objetos no Blender. A interface
+  usa os resultados em WebP de 512 × 512 pixels com transparência.
+- O [manifesto da interface](docs/ui-r16.json) contém a procedência e os hashes das imagens
+  e das fontes Inter e Marcellus. Os [créditos](ATTRIBUTION.md) também identificam as texturas
+  de chão, casas e árvores, os panoramas e as gravações da vila.
+- Para o celular, `node tools/prepare_mobile_gravel.mjs` deriva os [mapas de cascalho](public/textures/ground/mobile/manifest.json)
+  dos arquivos [Rocky Gravel do Poly Haven](public/textures/ground/LICENSE.json), sob CC0, de Dimitrios Savva
+  e Dario Barresi. O programa usa as cópias locais conferidas por SHA-256. Cor e normal têm 1.024 × 1.024
+  pixels e a rugosidade tem 512 × 512. O desktop mantém as três texturas de 2.048 × 2.048 pixels.
+- A [janela Windows](tools/windows/README.md) usa uma instalação separada do WebView2.
+  Os binários do [experimento local com DLSS 5 Generic](docs/DLSS5-STATUS.md) ficam fora do Git.
+
+### Verificação
+
+Com Node 24, execute os comandos a partir da raiz do repositório.
+
+```sh
+npm run assets
+node --test test/repo-hygiene.test.ts test/resident-models.test.ts test/portraits-r16.test.ts test/cast-assets.test.ts test/cast-actor.test.ts
+```
+
+Os testes de higiene consultam o índice do Git. Os testes de moradores conferem os arquivos
+distribuídos com o jogo. Os de elenco ainda exercitam os GLBs adicionais quando os arquivos
+privados estão disponíveis.
+
+## Histórico da integração R1, 12/11/2026
+
+Os registros a seguir documentam as revisões anteriores, incluindo os modelos de teste,
+o processo de produção e a antiga abertura. A seção R16 descreve a seleção atual.
 
 Por novo pedido de Alex, o Codex assumiu a integração na branch `codex/tripo-runtime-r1`.
 O herói de produção usa agora seu rig nativo (65 ossos) e `AnimationMixer`; não passa por `rig.ts`.
@@ -55,7 +168,7 @@ com aviso no console. O `AnimationMixer` vai ser ligado quando chegar o primeiro
 
 ### `heroi.glb`, produção (Codex, em andamento)
 
-Gerado pelo Codex no site do Tripo (geração `6e66af13-ed12-46ee-9240-19b1d627a830`, privada). Segundo ele, o site mostra
+Gerado pelo Codex no site do Tripo em uma sessão privada. Segundo ele, o site mostra
 17.481 triângulos e o original estático exportado tem 3.756.732 bytes. O Codex ainda vai rigar e conferir a pele e
 as animações. **Não conferido aqui; não está pronto.**
 

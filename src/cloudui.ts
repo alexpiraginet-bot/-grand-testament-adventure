@@ -20,14 +20,14 @@ export function setupCloudPanel(p: CloudPanel) {
   const panel = $("nuvem"), msg = $("nmsg"), code = $("ncode"), input = $<HTMLInputElement>("nin");
   $("outro").hidden = false;
   $("outro").addEventListener("click", async () => {
-    panel.hidden = false; msg.textContent = ""; code.textContent = "…";
+    panel.hidden = false; panel.scrollTop=0;$('nclose').focus({preventScroll:true});msg.textContent = ""; code.textContent = "…";
     try {
       const c = await p.ensureCode();
       code.textContent = c ? formatCode(c) : "Seu código aparece quando você terminar a primeira missão.";
     }
     catch { code.textContent = "Sem conexão agora: o código aparece quando a internet voltar."; }
   });
-  $("nclose").addEventListener("click", () => { panel.hidden = true; });
+  $("nclose").addEventListener("click", () => { panel.hidden = true; $('outro').focus({preventScroll:true}); });
   // nickname: format checked at once, availability asked to the server after a short pause
   const nick = $<HTMLInputElement>("nick"), nmsg = $("nickmsg");
   let timer: ReturnType<typeof setTimeout> | undefined;

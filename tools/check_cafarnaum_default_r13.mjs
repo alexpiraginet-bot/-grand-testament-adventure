@@ -1,5 +1,6 @@
 // R13 public defaults smoke: debug exposes observation only; no camera/FX overrides.
 import assert from 'node:assert/strict';
+import { STARTUP_MODELS } from '../src/runtime-models.ts';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync } from 'node:fs';
@@ -53,7 +54,8 @@ for (const mobile of [false, true]) {
     const started = Date.now(); await page.goto(url.href, { waitUntil: 'domcontentloaded', timeout: 90000 });
     await page.waitForFunction(() => window.__gta?.loading().state === 'ready' && !document.getElementById('go').disabled, null, { timeout: 120000 });
     r.readyMs = Date.now() - started; r.intro = await state();
-    check(r.intro.loading.completed === 14 && r.intro.loading.total === 14 && r.intro.loading.failed === 0 && r.intro.phase === 'intro', '14 core resources ready with ordinary introduction');
+    check(r.intro.loading.completed === STARTUP_MODELS.length && r.intro.loading.total === STARTUP_MODELS.length && r.intro.loading.failed === 0 && r.intro.phase === 'intro', 'all startup resources ready with ordinary introduction');
+    assert.deepEqual(r.intro.loading.assetProfiles.map(a => a.id).sort(), [...STARTUP_MODELS].sort());
     await page.screenshot({ path: path.join(dir, 'intro.png') });
     if (mobile) await page.locator('#go').tap(); else await page.locator('#go').click();
     await page.waitForFunction(() => __gta.fauna().status === 'ready' && __gta.npc().status === 'ready', null, { timeout: 90000 });

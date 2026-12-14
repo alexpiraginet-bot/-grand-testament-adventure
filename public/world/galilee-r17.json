@@ -1,0 +1,116 @@
+{
+  "id": "galilee-r17",
+  "size": 30720,
+  "n": 1281,
+  "step": 24,
+  "format": "int16 little-endian, row-major, row 0 = north, x east, z south",
+  "unit": "dm",
+  "bytes": 3281922,
+  "sha256": "a0facfe2bf12b30219bdcf52c9ee673c1514ca0ca375de223f5e206ea91f062d",
+  "center": {
+    "lugar": "Capernaum",
+    "nome": "Cafarnaum",
+    "lon": 35.575,
+    "lat": 32.881111
+  },
+  "lake_level_m": -213.0,
+  "relief_range_m": [
+    -9.0,
+    1411.7
+  ],
+  "water_cells": 242852,
+  "places": [
+    {
+      "id": "Capernaum",
+      "nome": "Cafarnaum",
+      "ref": "Mark.2.1",
+      "tipo": "t",
+      "lon": 35.575,
+      "lat": 32.881111,
+      "x": 0.0,
+      "z": 0.0
+    },
+    {
+      "id": "Bethsaida 1",
+      "nome": "Betsaida",
+      "ref": "Luke.9.10",
+      "tipo": "t",
+      "lon": 35.63096,
+      "lat": 32.91038,
+      "x": 5231.5,
+      "z": -3258.7
+    },
+    {
+      "id": "Tiberias",
+      "nome": "Tibérias",
+      "ref": "John.6.23",
+      "tipo": "t",
+      "lon": 35.544167,
+      "lat": 32.773611,
+      "x": -2882.5,
+      "z": 11959.6
+    },
+    {
+      "id": "Chorazin",
+      "nome": "Corazim",
+      "ref": "Matt.11.21",
+      "tipo": "t",
+      "lon": 35.563889,
+      "lat": 32.911389,
+      "x": -1038.7,
+      "z": -3371.1
+    },
+    {
+      "id": "Magdala",
+      "nome": "Magdala",
+      "ref": "Matt.15.39",
+      "tipo": "t",
+      "lon": 35.513552,
+      "lat": 32.827069,
+      "x": -5744.5,
+      "z": 6014.1
+    },
+    {
+      "id": "Sea of Galilee",
+      "nome": "mar da Galileia",
+      "ref": "Mark.1.16",
+      "tipo": "w",
+      "lon": 35.590033,
+      "lat": 32.818906,
+      "x": 1405.4,
+      "z": 6922.2
+    },
+    {
+      "id": "Gennesaret",
+      "nome": "Genesaré",
+      "ref": "Luke.5.1",
+      "tipo": "m",
+      "lon": 35.507222,
+      "lat": 32.860556,
+      "x": -6336.3,
+      "z": 2287.9
+    }
+  ],
+  "core": {
+    "size": 3072.0,
+    "step": 12.0,
+    "heights_sha256": "b3950643edd3bb2033ee40adbaa723fa4761559917964290f6a1e27db4d6386a"
+  },
+  "level_design": {
+    "sea_bed": "synthetic, depth 0.25 m plus distance to land / 14, capped at 9 m; smoothed shore",
+    "seam": "original Capernaum grid inside core, height differences tapered over 72 metres outside"
+  },
+  "sources": {
+    "relief": "AWS Terrain Tiles, terrarium z13: SRTM/GMTED2010 (USGS), ETOPO1 (NOAA), Mapzen",
+    "url": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png",
+    "pixel_m_at_center": 16.047933,
+    "tiles": 72,
+    "tiles_sha256": "data/galilee-tiles.sha256",
+    "places": "OpenBible.info Bible Geocoding Data, CC BY 4.0",
+    "text": "Bíblia Livre (BLIVRE), CC BY 4.0 BR",
+    "inputs": {
+      "estudos/biblia-grand-testament-adventure/data/passagens.json": "fcc5b5ac08caf78223e1de05e2b5811aa1ddf0ebe21bc406cb3795b0389b44f1",
+      "fontes/blivre/porbr2018_vpl.zip": "99b62593c3cc6387bbd4aa6aff11103a5c3f5bda87d6257155bdb6576e3e1231"
+    }
+  }
+}

@@ -1,24 +1,35 @@
 # Grand Testament Adventure
 
-Jogo de navegador em terceira pessoa com as missões da vida de Jesus, a partir dos reels da série (repositório
-`biblia-conectada`, pasta `estudos/biblia-grand-testament-adventure`). Recriação, não reconstituição histórica.
+Jogo em terceira pessoa para navegador e Windows. A série de Reels do Bíblia Conectada deu origem ao episódio. A paisagem combina dados modernos de elevação com uma interpretação artística de Cafarnaum no século I.
 
-**Fatia vertical (episódio 1): "Pescadores de gente", Marcos 1:16–20.** A margem do mar da Galileia em Cafarnaum com o
-relevo real; três missões: descer até a praia, chamar Simão e André, chamar Tiago e João. HUD no desenho dos reels,
-falas literais da Bíblia Livre, créditos das fontes no jogo.
+**Pescadores de gente · Marcos 1:16–20** é o primeiro episódio. Desça à praia, chame Simão e André, depois Tiago e João. As falas marcadas como Escritura seguem a Bíblia Livre. Também é possível escolher **Explorar Cafarnaum** para visitar a feira, entrar nas casas, cuidar dos animais, transportar objetos e remar no lago.
+
+## Travessia de Cafarnaum · prévia R18
+
+Escolha **Lago** para começar no primeiro cais. Ande até a ponta, pule e nade até um veleiro. Aproxime-se do meio da lateral e use **Subir**. O mapa em **Barcos** mostra as oito embarcações livres. O barco de pesca do segundo cais dá acesso às viagens entre portos.
+
+**Espaço** pula em terra, dá impulso a nado e permite subir pelas bordas. Use **E** para interagir, **Q** para alternar e **Pausa → Jornada → Voltar a lugar seguro** para sair de um aperto.
+
+[Controles, roteiro jogável e inventário dos barcos](docs/TRAVESSIA-R18.md) · [Perfis separados no Windows](tools/windows/README.md)
+
+## Galileia R17
+
+Em **Ajustes → Área de exploração**, escolha **Galileia** e use **Salvar e reabrir**. Na tela inicial, selecione **Explorar a Galileia**. No Windows, uma instalação nova já escolhe a região inteira. Em **Mapa → Guia**, confira as dimensões e o número de pessoas ativas perto do jogador.
+
+O cenário mede **30,72 × 30,72 km**, com **943,72 km² incluindo o lago**. Seis localidades e cinco portos ficam no mesmo mapa. São 1.679 moradias, 2.109 cômodos e 163,56 km de caminhos guiados. O elenco regional reúne 3.483 moradores e 2.341 viajantes. O perfil móvel simula até 40 pessoas próximas e a configuração máxima no Windows chega a 240. Esses números descrevem o jogo.
+
+Abra **Jornada → Começar rota** para buscar o pão na feira e fazer a entrega em Corazim. O mapa oferece **Seguir**. Use **T**, **L3** ou o botão **4×** para acelerar na estrada. Mover o personagem devolve o controle manual.
+
+[Guia da Galileia R17](docs/GALILEIA-R17.md) · [Guia da vila R16](docs/CAFARNAUM-VIVA-R16.md) · [Windows](tools/windows/README.md) · [Ensaio da RTX](docs/DLSS5-STATUS.md)
 
 **Código aberto, feito em conjunto.** Qualquer pessoa pode rodar, propor mudanças e abrir PR: veja
-[CONTRIBUTING.md](CONTRIBUTING.md). O código é MIT; os dados seguem as licenças das fontes; as malhas 3D não estão neste
-repositório (seção Licenças).
+[CONTRIBUTING.md](CONTRIBUTING.md). O código é MIT. Os dados e recursos visuais têm condições próprias. As malhas do Tripo ficam fora do Git.
 
-**Jogar:** https://grand-testament-adventure-lexprojects.vercel.app/
-Publicação conectada à branch `main` deste repositório. Estado e limitações em
-[docs/PUBLICACAO.md](docs/PUBLICACAO.md).
+**[Jogar a Galileia](https://grand-testament-adventure-lexprojects.vercel.app/?region=galilee)** · [Abrir no celular em modo leve](https://grand-testament-adventure-lexprojects.vercel.app/?region=galilee&q=low&gl=1&fx=off) · [Início e ajustes automáticos](https://grand-testament-adventure-lexprojects.vercel.app/)
 
-Integração atual: herói com esqueleto nativo, 13 modelos de cenário, vila mais densa e
-caminhos estreitos sobre o relevo. Referências históricas e limites em
-[docs/CAFARNAUM-CENARIO.md](docs/CAFARNAUM-CENARIO.md); evidência técnica em
-[docs/TRIPO-RUNTIME-R1.md](docs/TRIPO-RUNTIME-R1.md). A imagem-alvo ainda não é o visual entregue.
+A [publicação R17 na Vercel](docs/PUBLICACAO.md) usa o domínio do projeto.
+A integração com a branch `main` continua configurada. A edição instalada
+tem recursos de renderização específicos do PC.
 
 Diário do processo e material para os Reels: [DIARIO-DESENVOLVIMENTO](docs/DIARIO-DESENVOLVIMENTO.md).
 A distinção entre citações e narrativa autoral está em [NARRATIVA](docs/NARRATIVA.md).
@@ -30,7 +41,7 @@ Precisa de Node 24 (e Python 3 com numpy, scipy, opencv, scikit-image e Pillow s
 
 ```bash
 npm ci
-npm run assets       # baixa 14 malhas revisadas e confere SHA-256; licença separada
+npm run assets       # baixa e verifica os recursos externos do cenário, da fauna e de Simão
 npm run dev          # http://localhost:5173
 npm test             # lógica das missões + dados (node --test)
 npm run typecheck
@@ -48,20 +59,17 @@ node tools/check_painel.mjs    # painel de devs (painel.html) com respostas grav
 VA_SCRIPT=script.js node tools/check_analytics.mjs <url-build-local> <url-build-VERCEL_ENV=production>   # contagem de visitas: o que é pedido e enviado
 ```
 
-`?q=low|high` muda a qualidade (padrão: high em ambos, por pedido de Alex); `?gl=1` força WebGL 2; `?fps` mostra o FPS;
-em medição, todos desligados por padrão: `?fx=alto` (pós-processamento), `?atmo=1` (névoa por altura e distância),
+`?q=low|high|ultra` seleciona a qualidade. `?gl=1` força WebGL 2 e `?fps` mostra a taxa de quadros.
+O navegador admite também `?fx=alto|master` (pós-processamento), `?atmo=1` (névoa por altura e distância),
 `?tm=aces|agx|neutral|off` e `?exp=` (curva tonal e exposição), `?shadow=csm` (sombras do sol em três cascatas até 600 m),
 ver `src/look.ts` e [docs/GRAFICO-MASTER.md](docs/GRAFICO-MASTER.md);
 `?debug` liga os ganchos de teste (`window.__gta`; `&dtmax=0.25` deixa o tempo do jogo andar no renderizador por software). 
 `tools/shots.mjs` joga o episódio com o Playwright e tira os prints em 1280×800 e 390×844 (precisa do `vite preview`
 rodando e do Playwright instalado à parte: `npm i -g playwright && npx playwright install chromium`).
 
-O herói usa seu esqueleto nativo de 65 ossos e a caminhada exportada no Tripo. Treze malhas de cenário substituem
-as formas simples. Texturas mantidas em 2K, instâncias próximas detalhadas e versões simples ao longe. Os seis NPCs
-ainda aguardam rig e, desde a R9, nenhum é desenhado: os encontros seguem jogáveis, com o aviso "Cena em
-desenvolvimento" ([docs/QA-NPC-QUALIDADE-R9.md](docs/QA-NPC-QUALIDADE-R9.md)). Veja [docs/TRIPO-RUNTIME-R1.md](docs/TRIPO-RUNTIME-R1.md).
+O herói usa seu esqueleto nativo de 65 ossos. Simão tem seu próprio modelo. A versão instalada pode receber três pescadores adicionais [do acervo local](docs/ELENCO.md). Os moradores usam outro processo, com dez aparências adultas, quatro níveis de detalhe, gestos, rotinas de circulação e troca de mercadorias. Veja [Moradores](docs/MORADORES-R16.md).
 
-Os binários não vêm no Git. `npm run assets` baixa somente arquivos com hashes fixados no catálogo; o build faz a
+Os GLBs licenciados ficam fora do Git. `npm run assets` baixa somente arquivos com hashes fixados no catálogo; o build faz a
 mesma conferência antes de publicar. Se uma malha de cenário falhar no navegador, a forma simples preserva a partida; o herói não tem substituto: sem
 ele a abertura mostra o erro e "Tentar novamente".
 
@@ -89,9 +97,7 @@ anterior. A cópia na nuvem, sem cadastro, usa um código de recuperação para 
 
 ## Alto nível (PC com RTX)
 
-O DLSS 5 ainda não foi validado neste jogo; o teste experimental WebGPU e seus impedimentos estão em
-[docs/DLSS5-STATUS.md](docs/DLSS5-STATUS.md). O plano para uma versão em Unreal Engine 5, que herda mundo, missões e save daqui,
-está em [docs/ALTO-NIVEL.md](docs/ALTO-NIVEL.md). Os arquivos que ela importa saem de `python3 -I tools/export_engine.py`.
+A edição instalada foi testada em uma RTX 5060 Ti com uma integração local experimental de DLSS 5 Generic em 720p, 1080p e 1440p. O jogo de navegador continua independente desse componente. Veja [validação, medições e limites](docs/DLSS5-STATUS.md). O repositório contém o código da janela e do transporte. Os binários do módulo neural são externos e de uso local.
 
 ## Controles
 
@@ -104,7 +110,9 @@ Detalhes em [docs/CONSTRUA-CONOSCO.md](docs/CONSTRUA-CONOSCO.md).
 - **Bíblia:** a cada passo a linha da missão pede "Abra a Bíblia" e mostra a referência. Lendo o versículo, o
   objetivo, a distância e o marcador do radar aparecem. A Bíblia traz a passagem versículo a versículo (vivido, agora,
   a seguir) no lugar dela na leitura cronológica do Bíblia Conectada. Abre com **B** ou tocando na linha da missão.
-- PC: WASD ou setas, Shift corre, arrastar o mouse olha (duplo clique trava o cursor), **E** age.
+- No PC, ande com WASD ou as setas, corra com Shift e arraste o mouse para olhar. Duplo clique captura o cursor. **E** executa a ação e **Q** troca de alvo ou ação.
+- **Esc** abre a pausa. **I** abre o inventário, **M** o mapa, **R** a roda de atalhos e **P** o modo foto. O menu Controles mostra também os comandos do controle.
+- Na edição instalada, **F8** alterna o processamento neural, **F9** compara as duas imagens do mesmo quadro e **F11** alterna a tela cheia.
 - Celular: joystick sempre visível no canto inferior esquerdo (tocar longe dele, ainda no lado esquerdo, traz a base
   para baixo do dedo durante o gesto); arraste no lado direito para olhar; o botão redondo com a mão aparece quando
   há uma ação. Conferência de navegador: `node tools/check_touch.mjs` (viewport emulado, não celular físico).
@@ -115,10 +123,9 @@ Detalhes em [docs/CONSTRUA-CONOSCO.md](docs/CONSTRUA-CONOSCO.md).
   outros. Se o dispositivo WebGPU ou o contexto WebGL cair, o jogo mostra um erro com "Tentar novamente" e
   "Abrir modo compatível", sem recarregar sozinho. **Vite 8.3.5**, **TypeScript 7.0.2**.
   Versões travadas no `package-lock.json`.
-- **Sem Rapier por enquanto.** `@dimforge/rapier3d-compat@0.21.0` pesa 1,66 MB com gzip (medido no `dist/rapier.mjs`),
-  é uma dependência adicional ainda desnecessária. A fatia só precisa de chão por altura e colisão com casas, feitos em
-  `src/main.ts`. Rapier volta quando houver física de verdade (barco na água, rede, empurrar coisas).
-- `tools/build_world.py` gera tudo o que o jogo trata como fato:
+- **Física local** em `src/village-physics.ts`, `src/handwork-physics.ts`, `src/handwork-fracture.ts` e `src/harbor-ride*.ts`. Há colisão de portas, reações de objetos, fragmentação da cerâmica, apoio dos pés, quedas, nado e nove barcos com comando direto na exploração livre. [Ofícios](docs/OFICIOS.md) e [Navegação](docs/NAVEGACAO.md) explicam os limites de cada sistema.
+- O [terreno regional](docs/TERRENO-REGIONAL.md) usa 72 mosaicos de elevação verificados por SHA-256. A configuração local usa apenas Cafarnaum e seu horizonte.
+- `tools/build_world.py` prepara os dados de Cafarnaum e do episódio.
   - relevo de 3 km × 3 km em volta do ponto de Cafarnaum (AWS Terrain Tiles z14, ~8 m por pixel; a fonte é o SRTM
     de 30 m) e o horizonte de 30 km × 30 km (z11), com os SHA-256 dos ladrilhos em `data/terrain-tiles.sha256`;
   - a linha d'água, os pontos das missões e o mapa do radar;
@@ -155,8 +162,7 @@ Ficha das 24 malhas para o Tripo em [TRIPO.md](TRIPO.md) (prompt, orçamento, ri
 - **Dados** (`public/world/`, `src/data/`, `data/`): derivados de fontes abertas, que pedem crédito. Ficam sob as
   licenças delas: [LICENSE-DATA.md](LICENSE-DATA.md) e [ATTRIBUTION.md](ATTRIBUTION.md). A MIT não se aplica a eles.
 - **Fontes tipográficas** (`public/fonts/`): SIL Open Font License 1.1, com as licenças ao lado.
-- **Malhas 3D**: geradas no Tripo pela conta do Alex, com licença própria. **Não estão neste repositório** e não são
-  relicenciadas como código aberto (ver [ASSETS.md](ASSETS.md)).
+- **Modelos e arte** têm registros separados em [ASSETS.md](ASSETS.md). Nenhum GLB do Tripo está no Git. Os residentes compactados, imagens de interface e materiais têm origem documentada em [ATTRIBUTION.md](ATTRIBUTION.md).
 - **Dependências**: no jogo publicado só entra o three.js (MIT). As ferramentas de build trazem pacotes MIT, ISC,
   Apache-2.0, BSD, BlueOak, MPL-2.0 (lightningcss, do Vite) e LGPL-3.0 (libvips, via sharp, do gltf-transform); elas
   rodam só na máquina de quem constrói e não vão para o `dist/`.
