@@ -1399,7 +1399,7 @@ async function main() {
   function startPhysics(){
     physicsState='loading';
     void import('./physics/world.ts').then(async m=>{
-      const world=await m.GalileePhysics.create();
+      const world=await m.GalileePhysics.create(startupProfile.mobile);
       if(startup.signal.aborted){world.dispose();return;}
       try{
         m.register(world.props,town,markets,harbor,contents);
