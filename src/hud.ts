@@ -179,7 +179,8 @@ export class Hud {
     if(!text)return;
     $('sub').hidden=false;
     if($('subt').textContent!==text)$('subt').textContent=text;
-    const title=speaker?speaker.toLocaleUpperCase('pt-BR'):'SIMÃO · NARRATIVA DO JOGO';
+    const who=(speaker??'Simão').toLocaleUpperCase('pt-BR');
+    const title=who.includes('NARRATIVA DO JOGO')?who:who+' · NARRATIVA DO JOGO';
     if($('subr').textContent!==title)$('subr').textContent=title;
   }
 

@@ -1,3 +1,4 @@
+import {StoryContact} from './story-contact.ts';
 import type {Object3D} from 'three/webgpu';
 import type {State,Vec2} from './missions.ts';
 import {heading,type NpcSpec} from './episode.ts';
@@ -45,7 +46,35 @@ export class Companions {
   private disposed=false;
   private started=false;
   private searchIn=0;
-  constructor(options:Setup){this.options=options;}
+  private readonly passing:StoryContact;
+  constructor(options:Setup){
+    this.options=options;
+    this.passing=new StoryContact(options.world,(nav,x,z)=>{
+      const first=options.simao();
+      if(options.occupied?.(x,z,NPC_MOTION.radius))return true;
+      if(first&&first!==nav&&Math.hypot(first.pos.x-x,first.pos.z-z)<NPC_MOTION.radius+radius)return true;
+      return this.slots.some(s=>{
+        const a=this.active(s)?.nav;
+        return !!a&&a!==nav&&Math.hypot(a.pos.x-x,a.pos.z-z)<NPC_MOTION.radius+radius;
+      });
+    });
+  }
+  brush(first:NpcNavigation|null,p:Vec2,y:number,vx:number,vz:number){
+    if(this.options.visiting())return null;
+    if(first){
+      const hit=this.passing.brush(first,'Simão',p,y,vx,vz,NPC_MOTION.radius);
+      if(hit)return hit;
+    }
+    for(const slot of this.slots){
+      const v=this.active(slot);
+      if(!v||Math.abs(v.nav.pos.x-p.x)>1||Math.abs(v.nav.pos.z-p.z)>1)continue;
+      const name=this.options.specs.find(s=>s.id===slot.id)?.nome??'Pescador';
+      const hit=this.passing.brush(v.nav,name,p,y,vx,vz,radius);
+      if(hit)return hit;
+    }
+    return null;
+  }
+  get encounters(){return this.passing.count;}
 
   private spawn(id:CompanionId){
     const {specs,hero,world,simao,landing,state,net,mobile,occupied}=this.options;
@@ -103,6 +132,7 @@ export class Companions {
   /** The original Simão keeps his own stride, trail and stop policy.
    * Reject a crossing before his proposed position reaches the visual rig. */
   advanceSimao(nav:NpcNavigation,dt:number,follow:boolean,paused:boolean){
+    if(!paused&&this.passing.advance(nav,dt,this.options.hero.pos))return;
     const before={...nav.pos};
     nav.update(dt,this.options.hero.pos,follow,paused);
     if(!nav.speed)return;
@@ -116,6 +146,7 @@ export class Companions {
   }
 
   update(dt:number,paused:boolean,interrupted:boolean){
+    if(!paused&&!interrupted)this.passing.tick(dt,this.options.hero.pos);
     if(this.disposed||!this.slots.length)return;
     const {hero,state,world,visiting}=this.options;
     const first=this.options.simao();
@@ -133,7 +164,8 @@ export class Companions {
       const listen=state.phase==='line'&&state.mission===(s.id==='andre'?1:2);
       const hold=paused||!this.attached(s);
       const wait=state.phase==='line'&&!listen||interrupted;
-      nav.update(dt,hero,state.followers.includes(s.id),bodies.filter(b=>b.pos!==nav.pos),hold||wait,listen,permit);
+      if(hold||wait||!this.passing.advance(nav,dt,hero.pos))
+        nav.update(dt,hero,state.followers.includes(s.id),bodies.filter(b=>b.pos!==nav.pos),hold||wait,listen,permit);
       if(!hold)slot.gesture+=((listen?1:0)-slot.gesture)*(1-Math.exp(-5*Math.max(0,dt)));
       actor.place(nav.pos,world.heightAt(nav.pos.x,nav.pos.z),nav.heading);
       actor.update(dt,nav.speed,!visiting()&&distance(nav.pos,hero.pos)<=range,hold,slot.gesture);

@@ -24,6 +24,7 @@ type ExploreOptions={
   crowd:()=>StreetCrowd|null;
   animals?:()=>AnimalSpace|null;
   precise?:()=>boolean;
+  brush?:(p:Vec2,y:number,vx:number,vz:number)=>StreetBump|null;
   touch?:(p:Vec2,y:number,vx:number,vz:number)=>void;
   other:(x:number,z:number,withNpc?:boolean)=>boolean;
   boat:()=>{x:number;z:number;yaw:number;scale:number}|undefined;
@@ -100,8 +101,8 @@ export function exploration(o:ExploreOptions){
         if(ride.quayBlocked(x,z))return true;
         return shoreHeight(x,z)>y+(standing?BODY_STEP:.001)||harbor.steep(x,z,p.x,p.z,y+BODY_STEP);
       });
-      if(canChat&&crowd&&!motion.airborne&&!motion.swimming){
-        const hit=crowd.brush(point,motion.vx,motion.vz,y,clear);
+      if(canChat&&!motion.airborne&&!motion.swimming){
+        const hit=o.brush?.(point,y,motion.vx,motion.vz)??crowd?.brush(point,motion.vx,motion.vz,y,clear);
         if(hit){
           beginAside(hit);impactYaw=Math.atan2(motion.vx,-motion.vz);
           swerve=hit.side*hit.strength;

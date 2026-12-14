@@ -1145,8 +1145,10 @@ async function main() {
     tell:(text,seconds)=>household.say(text,seconds),
     cue:k=>{if(k==='stop')yardSound.stop();else if(!audioMuted&&audioAllowed())yardSound.start(k);},
   });
-  const explorer=exploration({touch:(p,y,vx,vz)=>{if(!resting.active&&!mountTrip.active&&!ride.active)physical?.foot.touch(p,y,vx,vz);},mayBoard,physics:town.physics,stones:town.stoneWalls,harbor,deck,wave:lakeY,crowd:()=>residents.crowd,
-    animals:()=>visiting&&faunaScene?yardSpace:null,precise:()=>bond.active||drawing.active,
+  const explorer=exploration({
+    brush:(p,y,vx,vz)=>companions.brush(actualNpc(),p,y,vx,vz),
+    touch:(p,y,vx,vz)=>{if(!resting.active&&!mountTrip.active&&!ride.active)physical?.foot.touch(p,y,vx,vz);},mayBoard,physics:town.physics,stones:town.stoneWalls,harbor,deck,wave:lakeY,crowd:()=>residents.crowd,
+    animals:()=>faunaScene?yardSpace:null,precise:()=>bond.active||drawing.active,
     boat:()=>landed()?undefined:storyHull,other:bodyBlocked,say:(line,seconds)=>household.say(line,seconds)});
   const {motion,path:swimPath,submersion}=explorer;
   const wellVisit=new WellVisit({hero:player,crowd:()=>residents.crowd,talk:streetTalk,
@@ -1656,7 +1658,19 @@ async function main() {
     }
     if(live){
       if(physicsState==='idle')startPhysics();
-      physical?.advance(activeDt,player.pos);
+      if(physical){
+        const people=physical.people;
+        people.begin(player.pos);
+        const first=actualNpc();
+        if(first)people.add('simao',first.pos,town.physics.ground(first.pos.x,first.pos.z),NPC_MOTION.radius);
+        for(const {id,pos,radius} of companions.bodies())people.add(id,pos,town.physics.ground(pos.x,pos.z),radius);
+        for(const r of residents.crowd?.near??[])if((r.x-player.pos.x)**2+(r.z-player.pos.z)**2<256)
+          people.add('street:'+r.id,r,r.y,.335,r.height);
+        for(const a of faunaScene?.visibleApprovedAgents()??[])people.animal(a);
+        harbor.crew.eachFoot((id,p)=>people.add('boat:'+id,p,p.y));
+        people.end();
+        physical.advance(activeDt,player.pos);
+      }
       drawing.afterMove(motion.y,player.pos);
     }
     input.setJumpMode(!freeHands||motion.climbing||ascent.active?'hidden':
@@ -2360,13 +2374,13 @@ async function main() {
         if(view.agents!==faunaAgents){faunaAgents=view.agents;faunaScene.sync(faunaAgents);}
         animals.tick(dt,player.pos);
         const animal=mountTrip.animal;
-        const walker=visiting&&!ride.active&&!mountTrip.active&&!streetAbove()&&!motion.wet?
+        const walker=!ride.active&&!mountTrip.active&&!streetAbove()&&!motion.wet?
           {...player.pos,y:motion.y,vx:motion.vx,vz:motion.vz,id:bond.reserved?.id,
             clearFor:bond.calling??bond.waiting??undefined}:undefined;
         stepFauna(faunaAgents,faunaPopulation.habitatTerrain,faunaBlocked,player.pos,dt,{activeRadius:45,ridden:animal?.id,hero:walker,
           occupied:(x,z,r)=>pedestrians(x,z,r)||mountDiscs.some(p=>(x-p.x)**2+(z-p.z)**2<(r+p.radius)**2)});
         faunaScene.update(dt,player.pos,{visit:visiting,ground:hoofFloor,pat:bond.touch,riding:animal?{animal,amount:mountTrip.mount}:undefined});
-        if(visiting)yardSpace.sync(faunaScene.visibleApprovedAgents());
+        yardSpace.sync(faunaScene.visibleApprovedAgents());
       }catch(error){failFauna(error);}
     }
     const hooves=rider.apply(activeDt,mountTrip,faunaScene);
@@ -2683,7 +2697,7 @@ async function main() {
         ...(actualNpc()?[{id:'simao',pos:{...actualNpc()!.pos},radius:NPC_MOTION.radius}]:[]),...companions.bodies()],
         radarFollowers:npcFollowers().map(f=>({id:f.id,pos:{...f.pos}}))}),
       cast:()=>({enabled:castMode&&!visiting,slots:companions.diagnostics(),landing:landed()?.box??null}),
-      npc:()=>({status:npcStatus,error:npcError,profile:startupProfile.mobile?'mobile':'desktop',actor:simao?.diagnostics()??null,navigation:simNav?.diagnostics()??null,
+      npc:()=>({encounters:companions.encounters,status:npcStatus,error:npcError,profile:startupProfile.mobile?'mobile':'desktop',actor:simao?.diagnostics()??null,navigation:simNav?.diagnostics()??null,
         y:simao?.root.position.y??null,groundHeight:simNav?terrain.heightAt(simNav.pos.x,simNav.pos.z):null,constants:NPC_MOTION}),
       audio:()=>({...sfx.stats,nature:natureAudio?.stats??null,habitats,visibleAnimalEmitters:faunaScene?.visibleApprovedAgents().filter(a=>a.kind!=='fish').length??0}),
       well:()=>({...drawing.diagnostics(),pose:wellPose.diagnostics(),camera:wellView.diagnostics(),sound:wellSound.diagnostics(),waterCount:household.bag.water}),

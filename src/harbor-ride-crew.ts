@@ -266,6 +266,13 @@ export function fishingCrew(group:THREE.Group,mobile:boolean,sample:WaveSample,m
       actor.line(holding*actor.work*(1-smooth(d,14,mobile?19:22)));
     }
   }
+  function eachFoot(visit:(id:number,feet:THREE.Vector3)=>void){
+    for(const [id,a] of active){
+      if(a.frame.parent!==group||!a.frame.visible||a.fade<.6||!a.model.root.visible||a.model.lod<0)continue;
+      const b=BOATS[id];
+      visit(id,atStern(moved?.(id)??boatPose(b,last,id,sample),b.scale));
+    }
+  }
   function snapshot(){
     return {planned:WATCH.length,spoken,
       onDeck:[...active].filter(([,a])=>a.frame.visible).map(([id,a])=>({
@@ -273,5 +280,5 @@ export function fishingCrew(group:THREE.Group,mobile:boolean,sample:WaveSample,m
       })),
     };
   }
-  return {attach,update,snapshot,mapPoint,target,greet,acknowledge:(id:number,p:Vec2,time:number)=>respond(id,p,time,true)};
+  return {attach,update,snapshot,mapPoint,eachFoot,target,greet,acknowledge:(id:number,p:Vec2,time:number)=>respond(id,p,time,true)};
 }

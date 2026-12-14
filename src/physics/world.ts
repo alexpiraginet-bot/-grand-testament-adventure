@@ -2,6 +2,7 @@ import type RAPIER from '@dimforge/rapier3d-compat';
 import {MOTION} from '../traversal.ts';
 import type {Vec2} from '../missions.ts';
 import {PropPool} from './props.ts';
+import {People} from './people.ts';
 import {WaterContact} from './water.ts';
 import {Handling} from './handling.ts';
 import {FootContact} from './contact.ts';
@@ -23,6 +24,7 @@ export class GalileePhysics {
   readonly props:PropPool;
   readonly foot:FootContact;
   readonly hands:Handling;
+  readonly people:People;
   readonly water=new WaterContact();
   private land?:GroundField;
   private remainder=0;
@@ -40,6 +42,7 @@ export class GalileePhysics {
     this.props=new PropPool(this,mobile);
     this.foot=new FootContact(this.props);
     this.hands=new Handling(this.props);
+    this.people=new People(this);
     this.world.timestep=STEP;
     this.world.integrationParameters.maxCcdSubsteps=2;
   }
@@ -64,9 +67,11 @@ export class GalileePhysics {
     this.props.budget();
     this.land?.update(this.props);
     for(let i=0;i<count;i++){
+      this.people.step((i+1)/count);
       this.foot.step(STEP);
       this.water.step(this.props,STEP);
       this.world.step();
+      this.people.stopProps(this.props);
       this.props.settleNew();
       this.props.budget();
       this.ticks++;
@@ -86,7 +91,7 @@ export class GalileePhysics {
     });
     const s=this.samples.slice(0,Math.min(HISTORY,this.measured)).sort();
     const stepMs=s.length?s.reduce((sum,x)=>sum+x,0)/s.length:null;
-    const result={ticks:this.ticks,contact:this.foot.diagnostics(),water:this.water.diagnostics(),hands:this.hands.diagnostics(),awake,sleeping,limit:this.props.limit,registered:this.props.all.size,stepMs,samples:s.length,
+    const result={ticks:this.ticks,contact:this.foot.diagnostics(),people:this.people.diagnostics(),water:this.water.diagnostics(),hands:this.hands.diagnostics(),awake,sleeping,limit:this.props.limit,registered:this.props.all.size,stepMs,samples:s.length,
       medianMs:s[Math.floor(s.length/2)]??null,p95Ms:s[Math.ceil(s.length*.95)-1]??null};
     if(reset)this.measured=0;
     return result;

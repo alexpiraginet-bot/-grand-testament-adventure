@@ -285,3 +285,28 @@ test('three distinct silhouettes fit at the two real calls across portrait, land
     }
   }
 });
+
+test('5 · the actual called Simão takes a dry, bounded step when approached for six seconds',()=>{
+  const at={x:-205.9,z:435.2},player={x:at.x,z:at.z-.76};
+  assert.ok(npcStandable(land,at));
+  const nav=new NpcNavigation(land,at,0),state=initialState();
+  state.phase='play';state.mission=2;state.followers.push('simao');
+  const mates=new Companions({scene:new THREE.Scene(),hero:{pos:player,heading:Math.PI},state,
+    specs,world:land,landing:null,net:null,mobile:false,simao:()=>nav,visiting:()=>false});
+  let spoken=0,peak=0;
+  for(let i=0;i<360;i++){
+    const hit=mates.brush(nav,player,land.heightAt(player.x,player.z),0,1.6);
+    if(hit){assert.equal(hit.speaker,'Simão');assert.match(hit.line,/Desculpe/);spoken++;}
+    const before={...nav.pos};
+    mates.advanceSimao(nav,1/60,true,false);
+    mates.update(1/60,false,false);
+    const next={x:player.x,z:player.z+1.6/60};
+    if(distance(next,nav.pos)>=NPC_MOTION.radius+.3)Object.assign(player,next);
+    assert.ok(npcCanTraverse(land,before,nav.pos)&&distance(before,nav.pos)<.04);
+    assert.ok(distance(player,nav.pos)>.679);
+    peak=Math.max(peak,distance(nav.pos,at));
+  }
+  assert.equal(spoken,1);assert.ok(peak>.41);
+  assert.ok(player.z>at.z+1,'the player is free to keep walking');
+  assert.deepEqual(state.followers,['simao']);
+});

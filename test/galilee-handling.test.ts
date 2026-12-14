@@ -76,3 +76,30 @@ test('4 · a released stone skips on a shallow approach, sinks on a drop and dis
   assert.equal(drop.skips,0);
   assert.equal(drop.strikes.length,1);
 });
+
+test('5 · a carried load stops at a kinematic capsule without changing the actor trajectory',async()=>{
+  async function run(){
+    const {sim,at,p,hero,hands,pickup,walk}=await scene('basket');
+    const actor={x:at.x,z:2.82},start={...actor};
+    try{
+      sim.people.begin(at);sim.people.add('walker',actor,0);sim.people.end();
+      assert.ok(pickup());walk(.5);
+      hands.use('prop:throw',hero,0,false);
+      let high=0,atContact=0;
+      for(let i=0;i<540;i++){
+        sim.people.begin(at);sim.people.add('walker',actor,0);sim.people.end();
+        sim.advance(STEP,at);
+        high=Math.max(high,p.position.z);
+        if(!atContact&&sim.people.diagnostics().last)atContact=p.body!.linvel().z;
+      }
+      assert.deepEqual(sim.people.diagnostics().last,{id:'walker',prop:p.id});
+      assert.deepEqual(actor,start);assert.ok(high>2&&high<2.43);
+      assert.ok(Math.abs(atContact)<.1);
+      assert.ok(p.position.y<.4&&p.position.y>.12);
+      sim.people.begin(at);sim.people.end();
+      assert.equal(sim.people.diagnostics().capsules,0);
+      return {...p.position};
+    }finally{sim.dispose();}
+  }
+  assert.deepEqual(await run(),await run());
+});
