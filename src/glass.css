@@ -123,6 +123,16 @@
   #quick-wheel #wheel-close:hover{background-color:#ffffff29}
 }
 #hud.compact{--radius:112px}
+/* Identify the short story introduction. In portrait, keep its text in the
+   mission column to the left of the radar. Long hints remain in the journal. */
+#hud .journey.opening .journey-label{
+  display:block;margin-bottom:4px;color:var(--champagne);font:650 10px/1.25 var(--ui);letter-spacing:.065em;
+}
+@media (max-width:820px) and (min-height:560px), (pointer:coarse) and (min-height:560px){
+  #hud:not(.compact,.in-home,.using-object,.greeting,.cine) .journey.opening:not([hidden]){
+    display:block;max-width:min(32ch,100%);padding:7px 0 1px;margin-top:5px;font-size:12px;line-height:1.35;
+  }
+}
 @media(pointer:coarse),(max-width:820px){
   #hud{--radius:90px}
   #hud .game-buttons{padding:3px;gap:1px}

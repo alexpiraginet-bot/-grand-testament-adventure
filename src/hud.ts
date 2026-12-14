@@ -271,6 +271,7 @@ export class Hud {
     const narrated = this.narrativeLeft > 0 && !notice && v.kind !== "line";
     const text = v.kind === "line" ? "" : notice ?? (narrated ? v.narrative : closed ? sealedGuidance(touch) : v.guidance);
     this.journey.classList.toggle('boundary',!!notice);
+    this.journey.classList.toggle('opening',false);
     this.journey.hidden = !text;
     const label = narrated ? "Narrativa do jogo" : "Orientação";
     if (this.journeyLabel.textContent !== label) this.journeyLabel.textContent = label;
@@ -326,6 +327,7 @@ export class Hud {
     const journeyText=s.phase==='play'&&this.doneFlash===0
       ?(notice??(narrated?journeyNarrative(s.mission):guidance)):'';
     this.journey.classList.toggle('boundary',!!notice);
+    this.journey.classList.toggle('opening',!!journeyText&&narrated&&!notice);
     this.journey.hidden=!journeyText;
     const journeyLabel=narrated&&!notice?'Narrativa do jogo':'Orientação';
     if(this.journeyLabel.textContent!==journeyLabel)this.journeyLabel.textContent=journeyLabel;

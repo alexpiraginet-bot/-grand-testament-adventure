@@ -37,6 +37,7 @@ async function play(name, ctxOpts, extra = "") {
   await page.waitForFunction(() => window.__gta.state.time > 0.5, null, { timeout: 120000 });
   assert.equal(await page.locator('#journey').isVisible(),true,'editorial opening is visible');
   assert.equal(await page.locator('.journey-label').textContent(),'Narrativa do jogo');
+  assert.ok(await page.locator('.journey-label').isVisible(),'the player can distinguish the opening from scripture');
   if(ctxOpts.hasTouch)assert.equal(await page.evaluate(()=>{
     const a=document.querySelector('#journey').getBoundingClientRect(),b=document.querySelector('.radar').getBoundingClientRect();
     return document.documentElement.scrollWidth<=innerWidth && !(a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top);
