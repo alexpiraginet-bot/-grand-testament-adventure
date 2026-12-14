@@ -1127,3 +1127,41 @@ A primeira entrega testada no Windows foi o pão de Cafarnaum para Corazim. O tr
 O [ensaio de portas](PORTAS-DA-GALILEIA.md) percorre a entrada e a saída de cada casa sem moradores em volta. O [teste de viagem](VIAGEM-ACELERADA.md) mantém a circulação. No [teste da interface](VALIDACAO-REGIAO.md), a retomada preservou a posição, a reserva de pão, o destino e o saldo após o recarregamento. A [validação gráfica](DLSS5-STATUS.md) registra a diferença entre a execução WebGL no navegador e o módulo local experimental da edição instalada.
 
 As capturas dos Reels foram montadas em dois vídeos verticais. O primeiro apresenta o mapa, a população e as atividades. O segundo acompanha a entrega de pão. A montagem foi editada para duração, com narração sintética e legendas em português do Brasil. Os vídeos, as gravações brutas, o módulo neural e os registros particulares do Windows ficam fora do repositório.
+
+## 14/12/2026 · Fase do Templo, primeira versão jogável (Claude, ramo `claude/templo`)
+
+Pedido de Alex em 13/12: construir a fase de Jesus virando as mesas no Templo. Em 14/12 ele autorizou o Claude a
+construir, em vez de só coordenar o Codex. Base: `ab67fef` (R34). Só arquivos novos, mais uma dependência e uma
+linha no script de build; nenhum arquivo do jogo da Galileia foi alterado.
+
+O que existe: página própria `templo.html` com Mateus 21:12–13 em quatro missões (entrar, virar cinco mesas, virar
+quatro cadeiras, dizer o que está escrito). As falas na tela são fragmentos literais da Bíblia Livre, extraídos por
+`tools/build_templo.py` do mesmo arquivo conferido por SHA-256, e o teste recusa qualquer fala que não esteja no
+versículo. As quantidades (5 mesas, 4 cadeiras, 40 moedas por mesa) são do jogo e o cartão final diz isso.
+
+Mesas, cadeiras, bancos, gaiolas e 200 moedas são corpos rígidos (Rapier 0.21.0, Apache 2.0). A mesa gira sobre os
+pés do lado oposto ao jogador e o dinheiro é lançado à frente dela. Quem está junto à peça se levanta e se afasta
+antes de ela sair das mãos; ninguém é atingido, e o teste do episódio inteiro mede essa distância a cada passo.
+Vendedores e compradores saem pelo portão leste; os dez peregrinos ficam. Não há açoite nem animais nesta versão.
+
+Tentativas que falharam e ficaram registradas: corpos criados dormindo não fazem contato entre si no Rapier (as
+moedas atravessavam a mesa); o primeiro impulso jogava a mesa no ar e ela caía sempre igual, com as moedas presas
+embaixo; moedas em pé rolavam sem parar e passaram a deitar quando quase paradas; a pedra das texturas da vila é
+escura para Jerusalém e foi só clareada por cor.
+
+Verificação em 14/12, no PC (RTX 5060 Ti), navegador embutido, WebGPU: episódio jogado do início ao cartão final em
+1280×800; viewport 390×844 e 375×812 com direcional e botão de ação por clique real; tecla W real move o herói. O
+painel de pré-visualização entrega poucos quadros por segundo à página, então FPS em tela não foi medido; o custo
+por quadro, desenhando 240 quadros seguidos e esperando a GPU, foi 1,62 ms parado e 1,71 ms durante a queda de uma
+mesa em 1280×800. `tsc` passa; os 5 testes novos passam; na suíte inteira, 1397 passam e 1 falha
+(`galilee-field`, quebra de linha CRLF do checkout no Windows, sem relação com esta fase). Pacote da página:
+5,31 MB (1,95 MB gzip), dos quais a maior parte é o Rapier com o WASM embutido.
+
+Limites: viewport móvel no PC não é celular físico; o módulo neural (DLSS 5 experimental) não foi testado nesta
+página; fora do portão só há piso até o horizonte; todas as mesas terminam de pernas para o ar; o herói continua só
+com o clipe `walk`, e o gesto de virar a mesa é uma camada de juntas calculada.
+
+Esforço desta sessão Claude (leitura do próprio registro local, sem adaptador no coletor): início 14/12 00:03 UTC,
+última leitura 09:31 UTC, sem atividade entre 00:45 e 08:50 UTC (cerca de 1 h 24 min com atividade registrada); 230 respostas do modelo
+`claude-fable-5-2`; tokens de entrada 469, saída 315.195, criação de cache 2.169.399, leitura de cache 62.326.199.
+Inclui a coordenação do Codex na noite de 13/12. Nenhum valor em dinheiro foi calculado.

@@ -130,6 +130,18 @@ TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
 THIS SOFTWARE.
 
 ========================================================================
+Rapier
+@dimforge/rapier3d-compat 0.21.0 (templo.html)
+
+Rapier is a project of Dimforge and its contributors.
+<https://github.com/dimforge/rapier> <https://rapier.rs>
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+The full text of the License is reproduced below, in the MaterialX section.
+Used unmodified, as published on npm.
+
+========================================================================
 MaterialX
 three/src/nodes/materialx/
 

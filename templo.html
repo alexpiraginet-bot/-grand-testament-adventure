@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#101b1b">
+<link rel="icon" href="/images/lago.svg">
+<title>Casa de oração · Grand Testament Adventure</title>
+<meta name="description" content="Mateus 21:12–13 em 3D: entre no pátio do Templo, vire as mesas dos cambistas e as cadeiras dos que vendiam pombas.">
+<link rel="preload" href="./fonts/SpaceGrotesk-VF.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="./fonts/Marcellus-Regular.ttf" as="font" type="font/ttf" crossorigin>
+</head>
+<body>
+<canvas id="c" aria-label="Pátio do Templo, em Jerusalém"></canvas>
+
+<div id="hud" hidden>
+  <section class="mission" aria-live="polite">
+    <p class="eyebrow" id="ref"></p>
+    <h2 id="objective"></h2>
+    <p class="count" id="count" hidden></p>
+  </section>
+  <a class="leave" id="leave" href="./index.html">Sair para a Galileia</a>
+  <p class="tag">Recriação histórica · arte conceitual</p>
+  <div class="sub" id="sub" hidden aria-live="assertive"><p id="subt"></p><cite id="subc"></cite></div>
+  <div class="joy" id="joy" aria-hidden="true"><div class="knob" id="knob"></div></div>
+  <button class="act" id="act" type="button" hidden><kbd>E</kbd><span id="actt"></span></button>
+  <p class="fps" id="fps" hidden></p>
+</div>
+
+<section class="card" id="start" aria-labelledby="start-title">
+  <p class="eyebrow">Jerusalém · Templo de Deus</p>
+  <h1 id="start-title">Casa de oração</h1>
+  <p class="ref" id="start-ref">Mateus 21:12–13</p>
+  <ul class="how">
+    <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> andar · <kbd>Shift</kbd> correr</li>
+    <li>Arraste o mouse para olhar · <kbd>E</kbd> agir</li>
+    <li class="touch-only">No celular: direcional à esquerda, arraste à direita para olhar</li>
+  </ul>
+  <p class="note">Ninguém é atingido nesta fase: quem está junto a uma mesa se afasta antes de ela cair.</p>
+  <button id="go" type="button" disabled>Preparando o pátio…</button>
+  <p class="stage" id="stage" role="status"></p>
+  <p class="tag">Recriação histórica · arte conceitual</p>
+</section>
+
+<section class="card" id="end" hidden aria-labelledby="end-title">
+  <p class="eyebrow">Missão concluída</p>
+  <h1 id="end-title">Casa de oração</h1>
+  <div class="verses" id="verses"></div>
+  <p class="source">Bíblia Livre (BLIVRE), CC BY 4.0 BR</p>
+  <p class="note" id="parallels"></p>
+  <p class="note" id="level-note"></p>
+  <div class="row">
+    <button id="again" type="button">Jogar de novo</button>
+    <a class="button" href="./index.html">Voltar à Galileia</a>
+  </div>
+</section>
+
+<script type="module" src="/src/templo/main.ts"></script>
+</body>
+</html>
