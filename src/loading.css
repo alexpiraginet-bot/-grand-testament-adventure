@@ -128,3 +128,58 @@ button svg,.wordmark svg,#journal svg,#waypoint svg,.hud-icon{
   #loading-screen{margin:10px 0}
 }
 @media(prefers-reduced-motion:reduce){.loading-orbit{animation:none}}
+/* Always reachable, including while the 3D renderer is loading or unavailable. */
+#start .start-top{column-gap:12px}
+#start #windows-download{
+  margin-inline-start:auto;display:inline-flex;flex:none;align-items:center;gap:9px;
+  min-height:53px;padding:0 18px;border-radius:32px;color:#fff9ed;
+  font:600 14px/1.25 var(--display);white-space:nowrap;text-decoration:none;
+  background:var(--frost,#10202bea);box-shadow:var(--glint,inset 0 0 0 1px #ffdda044);
+  -webkit-backdrop-filter:var(--glass-blur,blur(12px));backdrop-filter:var(--glass-blur,blur(12px));
+  pointer-events:auto;touch-action:manipulation
+}
+#windows-download svg{width:20px;height:20px;stroke:var(--brass);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#windows-edition{border-left:1px solid #fff4;padding-left:12px;margin-left:3px;color:var(--brass);font:600 12px/1.4 var(--display)}
+#start #windows-download:is(:hover,:focus-visible){background:#162e39;box-shadow:inset 0 0 0 1px var(--brass)}
+#start #windows-download:active{background:#0c1b22}
+@media(max-width:960px){
+  #windows-edition{display:none}
+}
+@media(max-width:840px){
+  #start .wordmark>div{display:none}
+  #start .start-top{column-gap:8px}
+  #start #windows-download{padding-inline:13px;font-size:13px;gap:6px}
+}
+@media(max-width:479px),(max-width:740px) and (orientation:portrait){
+  #start .start-top{flex-wrap:wrap;row-gap:10px}
+  #start #windows-download{order:1;min-height:44px;margin-inline-start:0}
+  #start .game-buttons{margin-inline-start:auto}
+}
+
+@media(orientation:landscape) and (min-width:480px) and (max-width:550px){
+  #start .wordmark{display:none}
+  #start #windows-download{margin-inline-start:0}
+}
+@media(orientation:portrait) and (max-width:740px) and (max-height:690px){
+  #start.start-screen{--inset:max(env(safe-area-inset-top),12px);gap:10px}
+  #start .start-top{row-gap:6px}
+  #start .loading-panel .startbtns{margin-top:12px}
+  #start .loading-panel h1{margin:8px 0}
+  #start .loading-panel .savenote{margin-top:8px}
+}
+@media(orientation:landscape) and (min-height:611px) and (max-height:800px){
+  #start.start-screen{gap:12px;--inset:max(env(safe-area-inset-top),4.2vh);padding-bottom:max(16px,env(safe-area-inset-bottom))}
+  #start .loading-panel .startbtns{margin-top:3.2vh;min-width:min(100%,336px)}
+}
+@media(orientation:landscape) and (min-height:451px) and (max-height:610px){
+  #start.start-screen{gap:6px}
+  #start .startbtns #go{min-height:46px}
+  #start .loading-panel h1{max-width:none;margin-block:5px;font-size:min(5.9vw,9.6vh)}
+}
+
+@media(orientation:portrait) and (max-height:600px){
+  #start.start-screen{gap:6px}
+  #start .loading-panel .startbtns{gap:6px}
+  #start .loading-panel h1{font-size:6.6vh;margin:6px 0}
+  #start .loading-panel .savenote{line-height:1.3}
+}

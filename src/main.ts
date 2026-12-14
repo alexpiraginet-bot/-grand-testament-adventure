@@ -967,7 +967,7 @@ async function main() {
       : "Este navegador não está deixando salvar (janela anônima?). Dá pra jogar, mas o progresso não fica.";
     if (resumable) hud.startCard({ primary: `Continuar · Missão ${prog.missionsDone + 1} de ${total}`, secondary: "Começar do zero", note });
     else if (prog.completions > 0) hud.startCard({ primary: "Jogar de novo", secondary: "Explorar a região", note: `Episódio concluído ${prog.completions === 1 ? "1 vez" : `${prog.completions} vezes`}. ${note}` });
-    else hud.startCard({ primary: "Iniciar jornada", note });
+    else hud.startCard({ primary: "Jogar", note });
   };
   // ---- same-scene benchmark (bench.ts, tools/bench.mjs): ?bench flies the fixed shots, no HUD, and times every frame
   const num = (k: string, d: number) => { const v = Number(params.get(k)); return Number.isInteger(v) && v > 0 ? v : d; };
