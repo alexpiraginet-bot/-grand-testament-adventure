@@ -47,7 +47,8 @@ export class WaterActionBuffer {
   reset(){this.until=this.dockUntil=0;}
   painted(action:Receiver,t:number){
     if(action.to!=='target')return;
-    if(action.id.startsWith('basket:')||action.id.startsWith('loan:'))this.until=t+1;
+    if(action.id.startsWith('basket:')||action.id.startsWith('loan:')||
+      action.id==='anchor:ask'||action.id==='anchor:tell')this.until=t+1;
     if(action.id==='ride:moor')this.dockUntil=t+.85;
   }
   filter(action:Receiver,t:number,focus:string|null):Receiver{

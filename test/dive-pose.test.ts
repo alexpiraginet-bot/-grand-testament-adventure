@@ -6,13 +6,16 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {animatedActor} from '../src/animated-actor.ts';
 import {createTraversalPose,type TraversalPoseState} from '../src/traversal-pose.ts';
 import {MOTION} from '../src/traversal.ts';
+import {anchorTie} from '../src/anchor-buoy.ts';
+import {Terrain,decodeHeights} from '../src/terrain.ts';
+import {renderedGroundHeight} from '../src/village-house-placement.ts';
 
 const file=new URL('../public/models/tripo-r1/heroi-2fe504810710.glb',import.meta.url);
 const real={skip:!existsSync(file)?'Requires the original animated hero.':false};
 const base:TraversalPoseState={swim:1,speed:1.7,stroke:0,air:0,vy:0,land:0,bump:0};
 const dive={blend:1,pitch:0};
 
-async function swimmer(){
+async function swimmer(floor?:(x:number,z:number)=>number){
   // Load the real skin and inverse binds without decoding browser textures.
   const bytes=readFileSync(file),length=bytes.readUInt32LE(12);
   const model=JSON.parse(bytes.toString('utf8',20,20+length));
@@ -27,7 +30,7 @@ async function swimmer(){
   const bones=mesh.skeleton.bones;
   assert.ok(pose.diagnostics().available);
   root.position.set(-2083,-MOTION.waterline-.6,11907);root.rotation.y=.97;
-  actor.setGround(()=>root.position.y-.75);
+  actor.setGround(floor??(()=>root.position.y-.75));
   function tick(state:Partial<TraversalPoseState>,dt=1/60){
     pose.restore();actor.update(0,dt);
     pose.apply(dt,{...base,depth:.75-root.position.y,...state});
@@ -133,5 +136,64 @@ test('the swimmer releases the surface head lock smoothly and restores the live 
     if(Object.keys(action).length){
       tick({...action,dive},0);assert.deepEqual(snapshot(),surface);
     }
+  }
+});
+
+test('the diver closes the right hand on the knot through swell and returns to the stroke',real,async()=>{
+  const read=(name:string)=>JSON.parse(readFileSync(new URL('../public/world/'+name+'.json',import.meta.url),'utf8'));
+  const terrain=new Terrain(read('cafarnaum'),decodeHeights(read('cafarnaum-heights')));
+  const floor=(x:number,z:number)=>renderedGroundHeight(terrain,x,z);
+  const {root,bones,mesh,pose,bone,tick}=await swimmer(floor);
+  // Upper turn of the new cord in the tilted stone frame.
+  const knot=anchorTie(floor);
+  const target={x:knot.x,y:knot.y,z:knot.z,weight:1};
+  const world=(name:string)=>bone(name).getWorldPosition(new THREE.Vector3());
+  const {skinIndex}=mesh.geometry.attributes,p=new THREE.Vector3();
+  const tips=Array.from({length:skinIndex.count},(_,i)=>i)
+    .filter(i=>bones[skinIndex.getX(i)].name.endsWith('RightHandIndex3'));
+  assert.ok(tips.length);
+  const action={speed:0,dive,depth:-floor(knot.x,knot.z)};
+  for(const side of [-1,1]){
+    root.rotation.y=-Math.PI+.01*side;
+    let head:THREE.Vector3|undefined,hand:THREE.Vector3|undefined;
+    for(let i=0;i<=144;i++){
+      const t=i/60,weight=THREE.MathUtils.clamp(Math.min(t/1.01,(2.39-t)/.93),0,1);
+      root.position.set(knot.x+.2+.02*side,-2.815+.095*Math.sin(t*2+side),knot.z-.37-.02*side);
+      const start=root.position.clone();
+      tick({...action,stroke:1.82*t+side,dive:{blend:1,pitch:.1*side},anchor:{...target,weight}});
+      assert.deepEqual(root.position,start);
+      const h=world('Head'),r=world('RightHand');
+      if(head&&hand)assert.ok(h.distanceTo(head)<.061&&r.distanceTo(hand)<.085,'smooth reach and release');
+      head=h;hand=r;
+      if(weight===1){
+        let gap=Infinity;
+        for(const j of tips){
+          mesh.getVertexPosition(j,p).applyMatrix4(mesh.matrixWorld);
+          gap=Math.min(gap,p.distanceTo(knot));
+        }
+        assert.ok(gap<.004,'the skinned index pad stays on the knot');
+        assert.ok(h.y>knot.y+.43&&r.y>knot.y+.15);
+      }
+      if(i%12===0){
+        let clearance=Infinity;
+        for(let j=0;j<skinIndex.count;j++){
+          mesh.getVertexPosition(j,p).applyMatrix4(mesh.matrixWorld);
+          clearance=Math.min(clearance,p.y-floor(p.x,p.z));
+        }
+        assert.ok(clearance>.21,'the entire skin clears the actual sloping lake bed');
+      }
+    }
+  }
+  const snapshot=()=>[root,root.children[0],...bones].map(b=>[...b.position,...b.quaternion,...b.scale]);
+  pose.restore();const live=snapshot();
+  tick({...action,anchor:target},0);const held=snapshot();
+  tick({...action,anchor:target},0);assert.deepEqual(snapshot(),held);
+  pose.restore();assert.deepEqual(snapshot(),live,'fingers release back to the live animation');
+  for(const state of [action,{...action,loaded:true},{...action,pier:true},{...action,dive:undefined}]){
+    tick(state,0);const original=snapshot();
+    for(const anchor of [{...target,weight:0},{...target,x:NaN},{...target,z:target.z+3}]){
+      tick({...state,anchor},0);assert.deepEqual(snapshot(),original);
+    }
+    if(state!==action){tick({...state,anchor:target},0);assert.deepEqual(snapshot(),original);}
   }
 });

@@ -23,7 +23,8 @@ export function previewNextAction(button:HTMLButtonElement,next?:{id:string;labe
     id?.startsWith('loan:return-')?'Devolver':id?.startsWith('passage:')?'Passagem':
     id?.startsWith('gift:')?'Dar figos':id?.startsWith('roof:run:')?'Cruzar o vão':
     id?.startsWith('roof:up:')?'Subir':id==='shore:return'?'Voltar':
-    id==='shore:dive'?'Mergulhar':undefined;
+    id==='anchor:look'?'Âncora':id==='anchor:ask'?'Corda':id==='anchor:tell'?'Avisar':
+    id==='anchor:tie'?'Boia':id==='shore:rise'?'Subir':id==='shore:dive'?'Mergulhar':undefined;
   if(hint&&next){
     // Two neighbours can offer the same short action. Update the spoken
     // name even when the compact hint stays the same.

@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import {cedroLashing} from './cedro-lashing.ts';
 import {hullResponse} from './hull-response.ts';
 import {rng} from './world-layout.ts';
 import type {Vec2} from './missions.ts';
@@ -44,6 +45,7 @@ export function hull(t:number,u:number,side:number):Point3{
 }
 function planking(b:Surface,plan:BoatPlan,detail:boolean,random:()=>number){
   const divisions=detail?24:11;
+  const cedro=detail&&plan===BOATS[8];
   for(const side of [-1,1]){
     const courses=detail?[0,.15,.265,.37,.48,.6,.72,.85,.949,1]:[0,.34,.855,1];
     for(let row=1;row<courses.length;row++){
@@ -77,7 +79,8 @@ function planking(b:Surface,plan:BoatPlan,detail:boolean,random:()=>number){
   for(const side of [-1,1]){
     b.tint(0xdbc1a5,1.4).pipe(u=>hull(side,u,1),5,.096,.068,detail?8:4,true);
     const end=hull(side,1,1);
-    b.tint(plan.ink,2.6).beam(end,[end[0]+.037*side,end[1]+.13,0],.068,.068,5);
+    if(cedro&&side<0)cedroLashing(b,end,plan.ink);
+    else b.tint(plan.ink,2.6).beam(end,[end[0]+.037*side,end[1]+.13,0],.068,.068,5);
   }
   b.tint(0x684735).patch(divisions,1,(k,v)=>hull(k*2-1,0,2*v-1),4.4,.56);
   // Deck boards stand above the highest swell, occluding lake fragments
@@ -135,7 +138,7 @@ function planking(b:Surface,plan:BoatPlan,detail:boolean,random:()=>number){
     }
   }
   if(!skiff)b.tint(0xc59872,1.2).beam([-1.68,1.04,.66],[-4.36,-.22,1.06],.057,.09);
-  b.tint(0xe4c890,1.64).coil(-3.29,.723,0,6,.084,.018);
+  if(!cedro)b.tint(0xe4c890,1.64).coil(-3.29,.723,0,6,.084,.018);
   b.tint(0xc58954,1.55).coil(2.99,.72,.21,3,.07,.023);
 }
 function rigging(b:Surface,f:Surface,plan:BoatPlan,detail:boolean){

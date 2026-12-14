@@ -134,6 +134,7 @@ export type MapOptions={
   pierTasks?:()=>PierMapTask[];
   pierPlans?:()=>readonly Port[];
   fishingTask?:()=>FishingMapTask|null;
+  diveNote?:()=>string|null;
   aboard?:()=>boolean;
   census?:()=>{locals:number;travellers:number;active:number;limit:number}|'pending'|'unavailable'|null;
   expedition?:()=>{pin:MapPin;title:string;objective:string}|null;
@@ -445,7 +446,7 @@ export function setupWorldMap(o:MapOptions){
     if(pin&&status.hidden){
       const person=fisherFor(pin.label);
       secondary.classList.toggle('map-restriction',!!block);
-      secondary.textContent=water===DIVE_PIN?toPlayer(pin)+' · A nado':person?toPlayer(pin)+(person.role==='ask'?' · Pedir o leme':' · Devolver o leme'):
+      secondary.textContent=water===DIVE_PIN?toPlayer(pin)+' · A nado':person?toPlayer(pin)+(person.role==='anil'?' · Contar da âncora':person.role==='ask'?' · Pedir o leme':' · Devolver o leme'):
         pier?.kind==='dock'?toPlayer(pin)+' · Atracar no cais':
         task&&water===task?toPlayer(pin)+(task.stage==='accepted'?' · Recolher o cesto':task.stage==='offered'?' · Encontrar o pescador':' · Devolver o cesto'):
         water?.label===VISIT_BOAT_LABEL?toPlayer(pin)+' · Suba junto ao banco de trás':
@@ -607,7 +608,7 @@ export function setupWorldMap(o:MapOptions){
     for(const [row,hint] of diveRows){
       const active=water===DIVE_PIN,action=active?'Soltar rumo':'Marcar rumo';
       row.setAttribute('aria-pressed',String(active));
-      hint.textContent=active?DIVE_HINT:'Da ponta do primeiro cais de Cafarnaum, nade 40 m para o sul.';
+      hint.textContent=o.diveNote?.()??(active?DIVE_HINT:'Da ponta do primeiro cais, nade 40 m para o sul. Procure o fio de anil.');
       row.setAttribute('aria-label',DIVE_PIN.label+'. '+action+' a nado. '+toPlayer(DIVE_PIN)+' em linha reta.');
     }
     syncFisher?.();
@@ -729,7 +730,8 @@ export function setupWorldMap(o:MapOptions){
       before.hidden=after.hidden=choices.length<2;
       name.textContent=f.vessel;action.textContent=verb+' · '+range;
       position.textContent=part+f.label+' · '+direction;
-      hint.textContent=f.role==='ask'?'Nade até a popa. Use Q ou Trocar ação e escolha Pedir o leme.':
+      hint.textContent=f.role==='anil'?'Aproxime-se da popa e escolha Contar da âncora.':
+        f.role==='ask'?'Nade até a popa. Use Q ou Trocar ação e escolha Pedir o leme.':
         f.role==='aboard'?'Salte pela lateral. Na água, aproxime-se da popa e escolha Devolver o leme em Trocar ação.':
         'Na popa, escolha Devolver o leme com Q ou Trocar ação. Para Subir, vá à lateral do barco parado.';
       row.setAttribute('aria-pressed',String(selected));
@@ -739,7 +741,7 @@ export function setupWorldMap(o:MapOptions){
     const current=()=>choices.findIndex(f=>f.label===pin?.label);
     lookup.add(row,'fishermen',q=>{
       choices=q?fishermen.filter(f=>matchesFleet(q,[f.label,f.vessel,'pescadores barco leme',
-        f.role==='ask'?'pedir empréstimo':'devolver emprestado dono'].join(' '))):fishermen;
+        f.role==='anil'?'anil ancora âncora avisar corda':f.role==='ask'?'pedir empréstimo':'devolver emprestado dono'].join(' '))):fishermen;
       const selected=current();index=Math.max(0,selected);
       const visible=!!q||!!owner||selected>=0;
       shortcut.hidden=visible;
@@ -779,7 +781,7 @@ export function setupWorldMap(o:MapOptions){
     vessels=[...availableVessels()].sort((a,b)=>distance(p,a)-distance(p,b));
     fishermen=free?[...o.fishermen?.()??[]].sort((a,b)=>distance(p,a)-distance(p,b)):[];
     syncFisher=undefined;
-    const owner=fishermen.find(f=>f.role!=='ask');
+    const owner=fishermen.find(f=>f.role==='return'||f.role==='aboard')??fishermen.find(f=>f.role==='anil');
     const swimmers=owner?vessels.filter(v=>v.label!==owner.vessel):vessels;
     piers=availablePiers();pierRows.clear();
     plans=free?o.pierPlans?.()??[]:[];

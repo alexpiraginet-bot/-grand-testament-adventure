@@ -25,7 +25,7 @@ async function advance(n=1,h=dt){
    clearance=Math.min(clearance,q.pos.y-q.floorY);
    ceiling=Math.min(ceiling,q.camera[1]-q.floor);
    if(q.shoal.visible)nearest=Math.min(nearest,q.shoal.nearest);
-   assert.equal(q.mode,'dive');assert.ok(q.choices.every(id=>id==='shore:rise'));
+   assert.equal(q.mode,'dive');assert.ok(q.choices.every(id=>['shore:rise','anchor:look','anchor:tie'].includes(id)));
    assert.equal(q.button,'swim');
   }
  }

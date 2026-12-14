@@ -12,6 +12,8 @@ export type TraversalPoseState={
   air:number; vy:number; land:number; bump:number; depth?:number; loaded?:boolean;
   // Lean relative to the water plane in radians, positive on descent.
   dive?:{blend:number;pitch:number};
+  // World position of the knot and reversible reach from free swimming.
+  anchor?:{x:number;y:number;z:number;weight:number};
   oars?:FishingGesture['oars'];
   // Ground clearance in metres, then seconds since contact and normalised load.
   clearance?:number;impactAge?:number;impactPower?:number;
@@ -126,6 +128,10 @@ export function createTraversalPose(root:THREE.Group){
   function restore(){
     if(!active)return;
     ladder.restore();
+    if(tying){
+      for(const f of tieFingers)if(f)f.bone.quaternion.copy(f.saved);
+      tying=false;
+    }
     visual.position.copy(origin);
     for(const j of joints)j.bone.quaternion.copy(j.saved);
     active=false;
@@ -208,6 +214,66 @@ export function createTraversalPose(root:THREE.Group){
       joints[i].goal.slerp(target.goal,target.arm?remain*remain:remain).premultiply(frame);
     }
   }
+  const tieTarget=vec(),tiePalm=quat().setFromAxisAngle(xAxis,.78).multiply(quat().setFromAxisAngle(zAxis,Math.PI));
+  const tieFingers=['Index','Middle','Ring','Pinky','Thumb'].map((name,i)=>{
+    const bone=right.hand.bone.children.find(b=>b.name.endsWith('Hand'+name+'1'));
+    if(!bone)return;
+    const grip=quat().setFromAxisAngle(xAxis,[38,32,29,27,7][i]*DEG2RAD).multiply(bone.quaternion);
+    return {bone,grip,saved:quat()};
+  });
+  let tying=false;
+  // The diver rolls forward in the water while the root stays under
+  // controller ownership. The left hand and legs continue to scull.
+  function tipDown(t:number){
+    const weight=smoothstep(t,0,.9),scull=Math.sin(stroke);
+    for(let i=0;i<joints.length;i++)surface[i].goal.copy(joints[i].goal);
+    torso(149,0);
+    pitch(neck!,-119,8);pitch(head!,-92,17);
+    for(const {sign:s,shoulder,thigh,calf,foot,toe} of sides){
+      pitch(shoulder,-142,s*8,s*9);
+      const curl=s*Math.sin(stroke-.4);
+      aim(thigh,s*.11,.56+.065*curl,.82);
+      aim(calf,s*.14,.92,.35+.09*curl);
+      pitch(foot,-169-6*curl,0,s*7);pitch(toe,-173-6*curl,0,s*7);
+    }
+    aim(right!.arm,.58,-.62,-.45,-.72);
+    aim(right!.fore,-.37,-.86,-.36,-1.38);
+    aim(right!.hand,-.23,-.84,-.55,-1.32);
+    aim(left!.arm,-.85,.12+.1*scull,-.16,1.35);
+    aim(left!.fore,-.54,-.57,-.82,1.18);
+    aim(left!.hand,.08+.27*scull,-.46,-.97,1.32);
+    for(let i=0;i<joints.length;i++)joints[i].goal.slerp(surface[i].goal,1-weight);
+    return weight;
+  }
+  function tieLine(t:number){
+    const side=right!,{shoulder,arm,fore,hand}=side;
+    const w=smoothstep(t,.26,.88),close=smoothstep(t,.67,.985);
+    tying=true;
+    for(const finger of tieFingers)if(finger){
+      finger.saved.copy(finger.bone.quaternion);
+      finger.bone.quaternion.slerp(finger.grip,close);
+    }
+    root.updateMatrixWorld(true);
+    point(arm,p);point(fore,k);point(hand,f);
+    const upper=p.distanceTo(k),lower=k.distanceTo(f);
+    // Local vector from the right wrist to the closed index pad.
+    wrist.copy(tieTarget).sub(a.set(-.002,.197,.071).applyQuaternion(tiePalm));
+    // Keep a loose elbow on approach and finish with the fingertips.
+    const free=1-smoothstep(t,.66,1);
+    wrist.y=lerp(wrist.y,p.y-(upper+lower)*.72,free);
+    wrist.z+=.04*free;
+    dir.subVectors(wrist,p);
+    const d=clamp(dir.length(),Math.abs(upper-lower)+.02,upper+lower-.004);
+    dir.normalize();wrist.copy(p).addScaledVector(dir,d);
+    pole.set(.87,.1,.46);
+    bendJoint(upper,lower,d,elbow);
+    b.subVectors(elbow,p);aim(arm,b.x,b.y,b.z,-.91);
+    b.subVectors(wrist,elbow);aim(fore,b.x,b.y,b.z,-1.59);
+    hand.goal.copy(tiePalm);
+    orientation(shoulder,shoulder.goal);
+    for(const j of side.brace)j.goal.slerp(orientation(j,q),1-w);
+    setArm(side,1);
+  }
   function water(depth:number,state:TraversalPoseState){
     sampleStroke(stroke,strokeData);
     const free=!(state.pier||climb||air||state.loaded);
@@ -252,6 +318,17 @@ export function createTraversalPose(root:THREE.Group){
     }
     const w=dive&&Number.isFinite(dive.blend)&&Number.isFinite(dive.pitch)?clamp(dive.blend,0,1):0;
     if(dive&&w)underwater(w,clamp(dive.pitch,-.65,.75),pull);
+    const contact=state.anchor;
+    let t=0;
+    if(contact&&w&&swim===1&&!state.oars&&Number.isFinite(contact.x+contact.y+contact.z+contact.weight)){
+      tieTarget.copy(contact).applyMatrix4(worldToRoot);
+      const {x,y,z}=tieTarget;
+      // Only commit within reach. Leave room for swell and steering error.
+      const near=1-smoothstep(Math.hypot(x-.2,z+.37),.05,.22);
+      const level=1-smoothstep(Math.abs(y+1.12),.16,.36);
+      t=clamp(contact.weight,0,1)*smoothstep(w,.9,1)*near*level;
+    }
+    const reach=t?tipDown(t):0;
     blend(swim);
     // The physics origin submerges by 1.24 m. Compensate for the actual
     // neck height as the trunk pitches, without scaling or moving a joint.
@@ -264,11 +341,13 @@ export function createTraversalPose(root:THREE.Group){
       const target=.79-.06*pull*drive;
       drop=lerp(drop,(target-point(hips!,a).y)*swim,w);
     }
+    if(reach)drop=lerp(drop,tieTarget.y+1.04-point(hips!,a).y,reach);
     // As the feet leave the ground, keep a conservative bound on the sole.
     // A shallow-water tread draws the heels up instead of submerging a boot.
     if(depth<1.57)drop=Math.max(drop,-depth-root.position.y-soleClearance());
     visual.position.y+=drop;
-    visual.position.z+=lerp(.12*drive,.085,w)*swim;
+    visual.position.z+=lerp(lerp(.12*drive,.085,w)*swim,.027,reach);
+    if(t>.26)tieLine(t);
   }
   function flight(vy:number,speed:number,depth:number,brace:number,low:number,travel:number){
     const run=smoothstep(speed,.2,4.5),rise=smoothstep(vy,-.85,4.5);
