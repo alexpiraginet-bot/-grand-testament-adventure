@@ -1,8 +1,35 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three/webgpu";
-import { ATMO, cascadedShadows, CSM_LIGHT, CSM_SPLITS, DEFAULT_EXPOSURE, hazeAmount, opticalDepth, parseAtmo, parseExposure, parseShadow, parseTone,
+import { ATMO, cascadedShadows, reflectedSun, CSM_LIGHT, CSM_SPLITS, DEFAULT_EXPOSURE, hazeAmount, opticalDepth, parseAtmo, parseExposure, parseShadow, parseTone,
   TONE_MAPPING } from "../src/look.ts";
+
+test("one fresh directional map covers the main and lake views without replacing custom shadows", () => {
+  const sun = new THREE.DirectionalLight();
+  const lamp = sun.shadow;
+  lamp.mapSize.set(4096,4096);
+  const camera = lamp.camera;
+  assert.equal(reflectedSun(sun, false), undefined);
+  assert.equal(lamp.autoUpdate, true);
+  const refresh = reflectedSun(sun, true);
+  assert.ok(refresh && lamp.shadowNode);
+  assert.equal(lamp.autoUpdate, false);
+  const node = lamp.shadowNode;
+  for (let frame = 0; frame < 5; ++frame) {
+    refresh();
+    assert.equal(lamp.needsUpdate,true);
+    lamp.needsUpdate = false; // Three consumes the request on the first view
+    assert.equal(lamp.autoUpdate,false);
+    assert.equal(lamp.shadowNode,node);
+    assert.equal(lamp.camera,camera);
+    assert.deepEqual(lamp.mapSize.toArray(),[4096,4096]);
+  }
+  const other = new THREE.DirectionalLight();
+  const csm = cascadedShadows(other);
+  assert.equal(reflectedSun(other, true),undefined);
+  assert.equal(other.shadow.shadowNode,csm);
+  assert.equal(other.shadow.autoUpdate,true);
+});
 
 test("look flags: anything unknown keeps the shipped render", () => {
   assert.equal(parseTone(null), "aces");

@@ -6,7 +6,7 @@
 //   ?shadow=csm                three cascaded sun shadows out to CSM_SPLITS.far, instead of the single box
 // Defaults change only after the measurement on the RTX PC and on physical phones, with Alex's OK (docs/PLANO-AAA.md).
 import * as THREE from "three/webgpu";
-import { cameraPosition, color, dot, exp, float, fog, max, mix, normalize, positionWorld, pow, select, uniform } from "three/tsl";
+import { cameraPosition, color, dot, exp, float, fog, max, mix, normalize, positionWorld, pow, select, shadow, uniform } from "three/tsl";
 import { CSMShadowNode } from "three/addons/csm/CSMShadowNode.js";
 
 export type Tone = "aces" | "agx" | "neutral" | "off";
@@ -81,6 +81,19 @@ export const CSM_SPLITS = { far: 600, breaks: [0.04, 0.2, 1] } as const;
  * is set here: then everything past the first 20 m of a slice falls outside the shadow camera and is drawn lit. The
  * deepest slice spans up to 2 x CSM_SPLITS.far in light space (a sideways view), hence margin + 2 x far. */
 export const CSM_LIGHT = { margin: 200, near: 1, far: 200 + 2 * CSM_SPLITS.far } as const;
+
+/** The lake mirror and the main view share a single directional light,
+ * caster set and world-space shadow box. Three r186 otherwise schedules a
+ * shadow draw per camera. Request a fresh map for each presented frame,
+ * including still cameras with moving people. Leave custom shadows alone. */
+export function reflectedSun(sun: THREE.DirectionalLight, mirror: boolean) {
+  const light = sun.shadow;
+  if (!mirror || light.shadowNode) return;
+  light.shadowNode = shadow(sun);
+  light.autoUpdate = false;
+  light.needsUpdate = true;
+  return () => { light.needsUpdate = true; };
+}
 
 /** ?shadow=csm: three cascades from the sun replace the single box. Each cascade clones sun.shadow (map size, bias,
  * camera), so the caller sets a map size that fits three of them; this sets the camera's depth range (CSM_LIGHT) and

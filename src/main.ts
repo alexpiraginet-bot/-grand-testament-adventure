@@ -160,7 +160,7 @@ import { BenchRun, benchShots } from "./bench.ts";
 import {meshBatches} from './bench-batches.ts';
 import { createPostFx, parseAo, parseFx } from "./postfx.ts";
 import { CAM_SPRING, parseCam, snap3, spring3, stepBoom, stepSpring3Moving } from "./camera.ts";
-import { atmosphereFog, cascadedShadows, parseAtmo, parseExposure, parseShadow, parseTone, TONE_MAPPING } from "./look.ts";
+import { atmosphereFog, cascadedShadows, reflectedSun, parseAtmo, parseExposure, parseShadow, parseTone, TONE_MAPPING } from "./look.ts";
 import { ease, twoShot, type CineShot } from "./cinematic.ts";
 import { BUILD_SHA, describeGpu } from "./build-info.ts";
 import { installSessionLog } from "./session-log.ts";
@@ -377,6 +377,7 @@ async function main() {
     reflection:!startupProfile.mobile && quality!=='low'})),value=>{value.mesh.geometry.dispose();value.mesh.material.dispose();}); scene.add(lake.mesh);
   const REDUCED_MOTION = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const softWater=startupProfile.mobile||quality==='low';
+  const refreshShadow=reflectedSun(sun,!softWater);
   const lakeY=lakeSampler(terrain,softWater);
   const wake=createSwimWake(scene,terrain,softWater,REDUCED_MOTION,actor.root);
   startup.signal.addEventListener('abort',wake.dispose,{once:true});
@@ -2613,6 +2614,7 @@ async function main() {
     if (shot && shot.name !== lastShotName) { lastShotName = shot.name; slog.mark("shot", shot.name); }
     const cpuMs = performance.now() - now;                  // the frame's main-thread work before rendering
     renderer.info.reset();
+    refreshShadow?.();
     if (fx) fx.render(); else renderer.render(scene, camera);
     if(neural&&(!paused||photo.active)){
       void neural.send().then(shown=>{if(shown)photo.afterRender();});
@@ -2642,6 +2644,7 @@ async function main() {
       ()=>loading.compiling(wantRegion,startupProfile.compat&&quality==='low'&&fxLevel==='off'));
   }finally{lakeView.prepare(false);anil.prepare(false);}
   startup.check();
+  refreshShadow?.();
   renderer.render(scene,camera); // Already initialised and compiled, synchronous render in r186.
   startup.check();
   if (fx) fx.render();                              // ?fx: its passes and post shaders compile behind the loading screen too
