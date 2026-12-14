@@ -143,7 +143,12 @@ export class Household {
       const local=localPoint(b,p.x,p.z);
       if(!door.moving&&Math.abs(local.z-b.d/2)<2.2&&Math.abs(local.x-h.gate.x)<2){
         const depth=h.gate.z-.15;
-        const anchor=buildingPoint(b,h.gate.x+.07,depth+(local.z>=depth ? .092 : -.092));
+        // A narrow court can leave the player between the open leaf and
+        // the side wall. The doorway anchor is then hidden by the leaf
+        // itself. Reach the inside rail at the pull, as in DomesticPose.
+        const behind=door.open&&local.z<depth&&localPoint(door.leaf,p.x,p.z).z<0;
+        const anchor=behind?buildingPoint(door.leaf,door.leaf.hx*.66,-.15):
+          buildingPoint(b,h.gate.x+.07,depth+(local.z>=depth ? .092 : -.092));
         result.push({id:'door:'+h.id,kind:'act',label:door.open?'Fechar porta':'Abrir porta',anchor,
           height:Math.min(b.y,this.physics.heightAt(p.x,p.z)+.41),available:true});
       }

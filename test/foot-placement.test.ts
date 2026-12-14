@@ -332,3 +332,57 @@ test('the boarding foot plants on a heaving cargo tread in both directions',real
     assert.equal(access.tread,undefined);
   }
 });
+
+test('the real sandals follow the edges of the two risers at house 954 without changing the body floor',real,async()=>{
+  const {world}=await import('../tools/region-fixture.ts');
+  const {shoeFloor}=await import('../src/shoe-floor.ts');
+  const {exploration}=await import('../src/traversal-scene.ts');
+  const {STEP_RUN,STEP_WIDTH,localPoint}=await import('../src/dwelling-plan.ts');
+  const {buildingPoint}=await import('../src/world-layout.ts');
+  const {city,physics,bodyBlocked}=world();
+  const {harbor}=city,{ride}=harbor;
+  const deck=(x:number,z:number)=>ride.deckHeight(x,z)??harbor.deckHeight(x,z);
+  const path=exploration({physics,harbor,deck,wave:()=>0,crowd:()=>null,other:bodyBlocked,boat:()=>undefined,say:()=>{}});
+  const shoes=shoeFloor(physics,harbor,deck),h=city.homes.find(h=>h.id===954)!;
+  physics.restore([h.id]);
+  const b=h.plan,len=STEP_RUN*h.steps.length,front=b.d/2;
+  const start=buildingPoint(b,h.gate.x,front+len+1.23);
+  const dx=-Math.sin(b.rot),dz=-Math.cos(b.rot);
+  const surface=(x:number,z:number)=>{
+    const p=localPoint(b,x,z),out=p.z-front;
+    if(out<=0)return b.y;
+    const step=h.steps[Math.floor(out/STEP_RUN)];
+    const ground=physics.ground(x,z);
+    return step&&Math.abs(p.x-h.gate.x)<STEP_WIDTH/2?Math.max(ground,b.y+step.top):ground;
+  };
+  assert.equal(h.steps.length,2);
+  for(const fps of [15,30,60]){
+    const {actor,root,gap}=await hero(),dt=1/fps;
+    const body={pos:{...start},heading:Math.atan2(dx,-dz)},p=body.pos;
+    path.carry(p,physics.heightAt(p.x,p.z));
+    actor.setGround((x,z)=>shoes.onLand(x,z,path.motion.y));
+    let t=0;
+    function advance(direction:number){
+      const a=p.x,b=p.z;
+      path.prepare(body,t+=dt,body.heading,dt,true);
+      path.manual(body,dt,{x:direction*dx,z:direction*dz,run:false,jump:false});
+      assert.ok(path.motion.standing);
+      assert.ok(Math.abs(path.motion.y-physics.heightAt(p.x,p.z))<1e-5);
+      root.position.set(p.x,path.motion.y,p.z);root.rotation.y=-body.heading;
+      shoes.prepare(body);
+      actor.update(Math.hypot(a-p.x,b-p.z)/dt,dt);
+      root.updateMatrixWorld(true);
+      for(const foot of [0,1])assert.ok(gap(foot,surface)>-.006,'Sandal '+foot+' at '+fps+' Hz, t='+t);
+    }
+    for(let i=0;i<.4*fps;i++)advance(0);
+    for(const dir of [1,-1]){
+      const arrived=()=>{
+        const d=localPoint(b,p.x,p.z).z-front;
+        return dir>0?d<-.60:d>len+.69;
+      };
+      for(let i=0;i<2.4*fps&&!arrived();i++)advance(dir);
+      assert.ok(arrived());
+      for(let i=0;i<.29*fps;i++)advance(0);
+    }
+  }
+});

@@ -120,7 +120,13 @@ try{
     await page.keyboard.up('Space');
     await page.locator('#mapbtn').focus();
     await page.keyboard.press('Space');assert.ok(!await take(),'native button also jumped');
-    await page.evaluate(()=>document.activeElement.blur());
+    for(const direction of ['w','ArrowDown']){
+      await page.locator('#mapbtn').focus();
+      await page.keyboard.down(direction);
+      assert.equal(await page.evaluate(()=>document.activeElement.id),'','walking returns focus to the world');
+      await page.keyboard.press('Space');assert.ok(await take(),'jump after leaving map and moving');
+      await page.keyboard.up(direction);
+    }
     await page.keyboard.press('Control+Space');assert.ok(!await take());
     await page.keyboard.press('Shift+Space');assert.ok(await take(),'sprint jump');
     await page.evaluate(()=>document.body.appendChild(document.createElement('input')).focus());

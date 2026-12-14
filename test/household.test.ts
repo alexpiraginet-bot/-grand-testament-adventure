@@ -38,6 +38,41 @@ test('every furnished station has a reachable, unobstructed hand interaction',()
   assert.equal(total,632);
 });
 
+test('the inside rail can be reached from behind an open leaf in narrow courts',()=>{
+  const life=make(),world=life.physics;
+  world.restore([]);
+  for(const id of [35,48,58,66,92]){
+    const h=homes[id],b=h.plan,door=world.doors.get(id)!;
+    const place=(x:number,z:number)=>buildingPoint(b,h.gate.x+x,b.d/2+z);
+    const outside=place(0,.62),center=place(0,-1.45),safe=place(.84,-1.45);
+    let pos=outside;
+    const move=(to:typeof pos)=>world.moveBody(pos,to.x-pos.x,to.z-pos.z,world.heightAt(pos.x,pos.z),true);
+    function walk(to:typeof pos){
+      pos=move(to);
+      assert.ok(Math.hypot(pos.x-to.x,pos.z-to.z)<.01,'unreachable position in house '+id);
+    }
+    function use(look:typeof pos,open:boolean){
+      const hero={pos,heading:headingTo(pos,look),height:world.heightAt(pos.x,pos.z)};
+      const available=candidates(life.targets(pos),hero,{clearLine:(a,b)=>world.clearLine(a,b),deepWater:()=>false});
+      const target=available.find(t=>t.id==='door:'+id);
+      assert.ok(target,'missing door action in house '+id);
+      assert.equal(target.label,open?'Abrir porta':'Fechar porta');
+      assert.equal(life.use(target.id,pos),true);
+      assert.ok(!life.targets(pos).some(t=>t.id===target.id));
+      world.step(1,pos);
+      assert.equal(door.moving,false);
+      assert.equal(door.open,open);
+    }
+    use(center,true);walk(center);walk(safe);use(outside,false);
+    walk(place(-1.2,-1.06));use(outside,true);
+    // The open leaf hides the original jamb and still blocks a direct walk.
+    assert.equal(world.clearLine(pos,place(.07,-.412)),false);
+    const blocked=move(center);
+    assert.ok(Math.hypot(blocked.x-center.x,blocked.z-center.z)>.7);
+    use(door.leaf,false);walk(safe);use(outside,true);walk(center);walk(outside);
+  }
+});
+
 test('a full meal consumes resources just once, respects pause and persists independently of the story',()=>{
   const values=new Map<string,string>();
   const slot={getItem:(k:string)=>values.get(k)??null,setItem:(k:string,v:string)=>{values.set(k,v);}};

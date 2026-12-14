@@ -60,7 +60,7 @@ function stoneInstances(stones:Stone[],material:THREE.Material,detail:number){
 
 /** Deterministic shore dressing. Pebbles and short blades use a single draw
  * per material. Larger outcrops get individual physics and camera tests. */
-export function strand(group:THREE.Group,terrain:Terrain,layout:HarborLayout,mats:HarborMaterials,mobile:boolean){
+export function strand(group:THREE.Group,terrain:Terrain,layout:HarborLayout,mats:HarborMaterials,mobile:boolean,footing?:(mesh:THREE.Mesh)=>void){
   const rnd=rng(51166),small:Stone[]=[],large:Stone[]=[];
   const twigs=new Surface(),leaves=new Surface(),ground=(x:number,z:number)=>renderedGroundHeight(terrain,x,z);
   const add=(x:number,z:number,r:number,h:number,rot:number,scale:number,bedrock=false)=>{
@@ -143,6 +143,7 @@ export function strand(group:THREE.Group,terrain:Terrain,layout:HarborLayout,mat
   }
   const rock=stoneInstances(large,mats.rock,1),grains=stoneInstances(small,mats.rock,0);
   const reeds=leaves.mesh(mats.fabric,'Juncos da enseada'),sticks=twigs.mesh(mats.wood,'Madeira trazida pelas ondas');
+  footing?.(rock);
   group.add(rock,grains,reeds,sticks);
   return (p:Vec2)=>{
     const d=Math.hypot(Math.max(0,p.x-76,-40-p.x),p.z-336);

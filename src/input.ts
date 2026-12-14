@@ -68,6 +68,13 @@ export class Input {
         return;
       }
       if(e.repeat)return;
+      // Closing a panel restores its HUD button for keyboard users. Once
+      // movement resumes, Space belongs to the character again. Leave
+      // native activation alone while tabbing between controls.
+      if(/^(Key[WASD]|Arrow(Up|Down|Left|Right))$/.test(e.code)){
+        const focused=document.activeElement;
+        if(focused instanceof HTMLButtonElement&&focused.closest('#hud')&&!focused.closest('dialog,[role="dialog"]'))focused.blur();
+      }
       this.keys.add(e.code);
       if(e.code==='KeyQ')this.focusQueued=true;
       if (e.code === "KeyE" || (e.code === "Enter" && !(e.target instanceof Element && e.target.closest("button, a")))) this.actionQueued = true;

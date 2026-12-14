@@ -5,6 +5,7 @@ import {firstPierBridges} from './first-pier-bridges.ts';
 import {harborRide} from './harbor-ride.ts';
 import {fishingNet} from './harbor-fishing.ts';
 import {strand} from './harbor-strand.ts';
+import {shoreFooting} from './shore-footing.ts';
 import type {Terrain} from './terrain.ts';
 import type {HouseMaps} from './facade-materials.ts';
 import type {Vec2} from './missions.ts';
@@ -38,8 +39,9 @@ export function setupHarbor(scene:THREE.Scene,terrain:Terrain,houseMaps:HouseMap
   if(far)balanceHorizon(far);
   const group=new THREE.Group(),mats=harborMaterials(houseMaps,mobile);
   const layout=harborLayout(terrain),sample=lakeSampler(terrain,mobile);
-  const piers=pierMeshes(group,terrain,layout,mats,mobile,sample);
-  const shore=strand(group,terrain,layout,mats,mobile);
+  const footing=shoreFooting();
+  const piers=pierMeshes(group,terrain,layout,mats,mobile,sample,footing.add);
+  const shore=strand(group,terrain,layout,mats,mobile,footing.add);
   const sail=fleet(group,mats,mobile,sample),net=fishingNet(group,mobile,sample);
   const ride=harborRide(group,mats,mobile,sample,terrain,layout.solids),crew=fishingCrew(group,mobile,sample,ride.moved);
   const bridges=firstPierBridges(group,mats,ride.access,piers.openings);
@@ -48,6 +50,7 @@ export function setupHarbor(scene:THREE.Scene,terrain:Terrain,houseMaps:HouseMap
   const diagnostics={get ride(){return ride.snapshot();},get crew(){return crew.snapshot();},boats:BOATS.length,piers:layout.piers.length,visible:0,near:0,fishingSpot:FISHING_SPOT,get fishing(){return net.act.snapshot();}};
   group.name='Porto de Cafarnaum';scene.add(group);
   return {
+    walkSolids:layout.walkSolids,footing:footing.height,steep:footing.steep,
     piers:layout.piers,barriers:layout.barriers,lamps:piers.lamps,baskets:layout.baskets,
     obstacles:layout.obstacles,solids:layout.solids,diagnostics,ride,crew,basket,carrier,useCrew:crew.attach,
     targets:(p:Vec2)=>net.act.targets(p),use:(p:Vec2)=>net.act.use(p),fishingSpot:FISHING_SPOT,

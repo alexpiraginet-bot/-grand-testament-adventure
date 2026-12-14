@@ -120,7 +120,7 @@ test('jump and fall use vertical velocity while touchdown preserves the planted 
   for(let i=0;i<88;i++){
     motion.update(1/60,body,{x:0,z:0,run:false,jump:i===0},world);
     root.position.y=motion.y;
-    tick({vy:motion.vy,air:motion.air,land:motion.land});
+    tick({vy:motion.vy,air:motion.air,land:motion.land,...motion.pose});
     if(motion.air>.9){
       leg||=pose.diagnostics().lead;
       assert.equal(pose.diagnostics().lead,leg,'no lead swap in flight');
@@ -161,7 +161,7 @@ test('a leap from the gunwale flows into a stroke as the feet break the surface'
       motion.update(1/fps,body,{x:0,z:0,run:false,jump:false},world);
       root.position.set(body.pos.x,motion.y,body.pos.z);
       root.rotation.y=-body.heading;
-      tick({speed:Math.hypot(motion.vx,motion.vz),air:motion.air,vy:motion.vy,land:motion.land,
+      tick({speed:Math.hypot(motion.vx,motion.vz),air:motion.air,vy:motion.vy,land:motion.land,...motion.pose,
         depth:motion.depth,swim:motion.swim,stroke:motion.stroke},1/fps);
       if(motion.air===1&&Math.abs(motion.vy)<.44){
         launch=true;
@@ -306,7 +306,7 @@ test('the standing rower follows both blades without sliding on a pitched deck',
     const held=motion.inMotion||motion.air>0?undefined:{reach:.52,lift:.25,oars};
     actor.update(0,dt);grip.update(null,dt,held);
     const wrist=at('RightHand');
-    pose.apply(dt,{...rest,oars:held?.oars,air:motion.air,vy:motion.vy,land:motion.land});
+    pose.apply(dt,{...rest,oars:held?.oars,air:motion.air,vy:motion.vy,land:motion.land,...motion.pose});
     const distance=at('RightHand').distanceTo(wrist);
     if(motion.air===1){
       high=Math.max(high,motion.y-floor);
@@ -409,4 +409,139 @@ test('a deep-water haul trails both feet, leans into the pull and opens space fo
   }
   close(root.position.y,grip.floor);close(root.position.z,grip.point.z);
   assert.ok(at('Head').y>grip.floor+1.5);
+});
+
+test('a running vault plants one wrist in world space and the native sandals clear the wall',real,async()=>{
+  const {VillagePhysics}=await import('../src/village-physics.ts');
+  const {stoneAccess}=await import('../src/traversal-stone.ts');
+  const wall={x:0,z:0,hx:1.3,hz:.2,top:1.66,bottom:1,rot:0};
+  const {terrain}=await import('../tools/quarter/fixture.ts');
+  const physics=new VillagePhysics(terrain,[],[wall]);
+  physics.ground=()=>1;
+  const free=()=>false;
+  const world:TravelSpace={support:physics.supportAt.bind(physics),ceiling:physics.ceilingAt.bind(physics),
+    move:physics.moveBody.bind(physics),vault:stoneAccess(physics,[wall],free).vault};
+  const m=new Traversal();
+  const {root,at,minimumY,tick}=await fixture(()=>m.y);
+  for(const sign of [1,-1]){
+    const p={x:0,z:sign*1.16},body={pos:p,heading:sign===1?0:Math.PI};
+    m.reset(p,1);m.vz=-sign*5.2;
+    root.position.set(p.x,1,p.z);root.rotation.y=-body.heading;
+    for(let j=0;j<30;j++)tick({speed:5.2});
+    const above=(q:THREE.Vector3)=>Math.abs(q.z)<.2&&Math.abs(q.x)<1.3;
+    let count=0;
+    for(let j=0;j<54;j++){
+      m.update(1/60,body,{x:0,z:-sign,jump:j===0,run:true},world);
+      root.position.set(p.x,m.y,p.z);
+      tick({...m.pose,air:m.air,vy:m.vy,speed:Math.hypot(m.vx,m.vz),land:m.land});
+      if(!m.vaulting)break;
+      const va=m.pose.vault!;
+      assert.ok(minimumY('foot',above)>wall.top+.025);
+      assert.ok(minimumY('hand',above)>wall.top-.005);
+      if(va.weight===1){
+        count++;
+        const wrist=at(sign===1?'RightHand':'LeftHand');
+        close(wrist.x,va.point.x,.004);close(wrist.z,va.point.z+sign*.012,.004);
+        assert.ok(minimumY('hand',above)<wall.top+.013);
+      }
+    }
+    assert.ok(count>=3&&m.standing);
+  }
+});
+
+test('a 73 cm drop braces before contact and loads the planted feet before rising',real,async()=>{
+  for(const rate of [15,30,60,120]){
+    const motion=new Traversal(),dt=1/rate,body={pos:{x:0,z:.538},heading:0};
+    const ground=(_x:number,z:number)=>z>=0?.732:0;
+    const world:TravelSpace={support:ground,ceiling:()=>Infinity,move:(p,x,z)=>({x:p.x+x,z:p.z+z})};
+    motion.reset(body.pos,.732);
+    const {actor,root,pose,local,minimumY}=await fixture((x,z)=>motion.inMotion?motion.y:ground(x,z));
+    root.position.set(0,.732,body.pos.z);
+    for(let i=0;i<.8*rate;i++)actor.update(0,dt);
+    let hit=false,peak=0,lowest=0,pitch=0,spread=0,loadTime=-1,contacts=0;
+    for(let i=0;i<1.25*rate;i++){
+      const previous=body.pos.z;
+      motion.update(dt,body,{x:0,z:hit?0:-1,jump:false,run:false},world);
+      const speed=(previous-body.pos.z)/dt;
+      root.position.set(0,motion.y,body.pos.z);
+      pose.restore();actor.update(speed*(1-motion.air),dt);
+      const head=local('Head'),left=local('LeftFoot'),right=local('RightFoot');
+      pose.apply(dt,{...rest,...motion.pose,speed,vy:motion.vy,air:motion.air,land:motion.land});
+      if(motion.vy < -2.7){
+        const line=local('Neck').sub(local('Hips'));
+        pitch=Math.max(pitch,Math.atan2(-line.z,line.y));
+        spread=Math.max(spread,local('RightHand').x-local('LeftHand').x);
+      }
+      if(motion.landed){hit=true;contacts++;close(motion.vz,-2.5);}
+      const age=motion.pose.impactAge;
+      if(age===undefined||age>.45)continue;
+      // Landing acts on top of the current stride and cannot move the IK targets.
+      assert.ok(local('LeftFoot').distanceTo(left)<.001&&local('RightFoot').distanceTo(right)<.001);
+      const sole=minimumY('foot');
+      assert.ok(sole>-.005&&sole<.023,rate+' Hz sole gap '+sole);
+      lowest=Math.max(lowest,head.y-local('Head').y);
+      const load=pose.diagnostics().land;
+      if(load>peak){peak=load;loadTime=age;}
+    }
+    assert.ok(pitch>.18&&spread>.83);
+    assert.ok(contacts===1&&peak>.59&&loadTime>.05&&loadTime<.17);
+    assert.ok(lowest>.14&&lowest<.25);
+    assert.equal(pose.diagnostics().land,0);
+  }
+});
+
+test('pausing a running landing keeps the pose, and a second jump releases it',real,async()=>{
+  const m=new Traversal(),dt=1/60,body={pos:{x:0,z:0},heading:0};
+  const world:TravelSpace={support:()=>0,ceiling:()=>Infinity,move:(p,x,z)=>({x:p.x+x,z:p.z+z})};
+  const {root,tick,pose,local}=await fixture(()=>m.y);
+  m.reset(body.pos,0);
+  let paused=false,again=false;
+  for(let i=0;i<93;i++){
+    m.update(dt,body,{x:0,z:-1,run:true,jump:i===22||paused},world);
+    root.position.set(0,m.y,body.pos.z);
+    const action={...m.pose,speed:-m.vz,air:m.air,land:m.land,vy:m.vy};
+    tick(action,dt);
+    if(paused){
+      assert.ok(m.leap&&m.vy>4&&m.pose.impactAge===undefined);
+      assert.equal(pose.diagnostics().land,0);
+      again=true;break;
+    }
+    if((m.pose.impactAge??0)>.12){
+      close(m.vz,-5.2);
+      const head=local('Head'),wrist=local('LeftHand');
+      tick({...action,speed:0},0);
+      assert.ok(local('Head').distanceTo(head)<1e-6&&local('LeftHand').distanceTo(wrist)<1e-6);
+      paused=true;
+    }
+  }
+  assert.ok(again);
+});
+
+test('a short drop clears the trailing heel without snapping back on the next tread',real,async()=>{
+  for(const [rate,height,start] of [[60,.22,1.875],[60,.18,1.875],[120,.18,1.655]]){
+    const m=new Traversal(),dt=1/rate,body={pos:{x:0,z:start},heading:0};
+    const ground=(_x:number,z:number)=>z>=0?height:0;
+    const world:TravelSpace={support:ground,ceiling:()=>Infinity,move:(p,x,z)=>({x:p.x+x,z:p.z+z})};
+    const {actor,root,tick,local,minimumY}=await fixture((x,z)=>m.inMotion?m.y:ground(x,z));
+    m.reset(body.pos,height);root.position.set(0,height,start);
+    for(let i=0;i<.8*rate;i++)actor.update(0,dt);
+    let last=local('LeftFoot'),hit=false;
+    for(let i=0;i<1.3*rate;i++){
+      const z=body.pos.z;
+      m.update(dt,body,{x:0,z:-1,jump:false,run:false},world);
+      root.position.set(0,m.y,body.pos.z);
+      tick({...m.pose,speed:(z-body.pos.z)/dt,vy:m.vy,air:m.air,land:m.land},dt);
+      const ankle=local('LeftFoot'),age=m.pose.impactAge;
+      if(age!==undefined){
+        hit=true;
+        const sole=minimumY('foot');
+        assert.ok(sole>-.005&&sole<.024,rate+' Hz tread gap '+sole);
+        assert.ok(minimumY('foot',p=>p.z>=0)>height-.005,'heel clips the upper step');
+        assert.ok(ankle.distanceTo(last)<7*dt,'trailing ankle snaps back');
+        if(age>.09)break;
+      }
+      last=ankle;
+    }
+    assert.ok(hit);
+  }
 });

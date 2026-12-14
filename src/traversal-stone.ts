@@ -1,5 +1,6 @@
 import type {Vec2} from './missions.ts';
-import type {Drive,Grip} from './traversal.ts';
+import {runningVault} from './traversal-vault.ts';
+import {MOTION,type Drive,type Grip} from './traversal.ts';
 import type {Obstacle} from './world-layout.ts';
 import {localPoint} from './dwelling-plan.ts';
 import {BODY_HEIGHT,BODY_RADIUS,type VillagePhysics} from './village-physics.ts';
@@ -67,5 +68,5 @@ export function stoneAccess(physics:VillagePhysics,stones:readonly Obstacle[],bu
     }
     return null;
   }
-  return {ledge};
+  return {ledge,vault:runningVault(physics,ledges,busy,MOTION)};
 }

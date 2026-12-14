@@ -17,6 +17,7 @@ import {DomesticCamera} from './domestic-camera.ts';
 import {CrowdScene} from './crowd-scene.ts';
 import {Household,LIMIT} from './household.ts';
 import {SafeFooting} from './safe-footing.ts';
+import {shoeFloor} from './shoe-floor.ts';
 import {exploration} from './traversal-scene.ts';
 import {createTraversalPose} from './traversal-pose.ts';
 import {createWetCloth} from './wet-cloth.ts';
@@ -955,8 +956,9 @@ async function main() {
   const {motion,path:swimPath}=explorer;
   const clearTow=(x:number,z:number)=>terrain.heightAt(x,z)<-.28&&explorer.shore.canFloat(x,z);
   explorer.carry(player.pos,footSurface(player.pos.x,player.pos.z));
-  support=(x,z)=>motion.inMotion?motion.y:ride.active?footSurface(x,z):
-    explorer.world.support(x,z,motion.y,true);
+  const shoes=shoeFloor(town.physics,harbor,deck);
+  support=(x,z)=>motion.inMotion?motion.y:ride.active?shoes.aboard(x,z,footSurface(x,z)):
+    shoes.onLand(x,z,motion.y);
   const footing=new SafeFooting();
   const firm=(p:Vec2)=>!blocked(p.x,p.z)&&
     (deck(p.x,p.z)??town.physics.heightAt(p.x,p.z))>=-.08&&!residents.crowd?.occupied(p.x,p.z,.34);
@@ -1292,6 +1294,7 @@ async function main() {
     domesticPose.restore();
     // Play the actual number of strides while traversing in fast-forward.
     const strideRate=cruise.active?Math.max(1,mv/5.2):1;
+    shoes.prepare(player);
     actor.update(motion.climbing?0:mv/strideRate*(1-motion.swim)*(1-motion.air),dt*strideRate,
       animals.gesture||state.phase==='line'&&state.line?.ref==='Marcos 1:17'||
       roam.phase==='free'&&teaching.phase==='line'&&teaching.index===0,work.carrying);
@@ -1520,7 +1523,7 @@ async function main() {
     const swimView=photo.active?0:motion.swim;
     const cd=indoors?Math.min(2.48,cam.dist):THREE.MathUtils.lerp(cam.dist*(1-.18*swimView),innerHeight>innerWidth?13.6:11.75,afloat);
     let cp=indoors?Math.min(.39,cam.pitch):cam.pitch+.075*afloat+.075*swimView;
-    const followY=ride.active&&!ride.crossing?ride.seat.y+.36*(gy-ride.seat.y):gy;
+    const followY=ride.active&&!ride.crossing?ride.seat.y+.36*(gy-ride.seat.y):motion.followY;
     const eyeY=Math.max(.54,followY+1.55);
     const head = new THREE.Vector3(player.pos.x,eyeY,player.pos.z);
     const springy = !photo.active&&camMode === "mola" && state.phase !== "intro" && !shot;

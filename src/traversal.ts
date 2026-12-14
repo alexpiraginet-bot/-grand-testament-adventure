@@ -1,12 +1,13 @@
 import type {Vec2} from './missions.ts';
 import {BODY_HEIGHT} from './village-physics.ts';
+import {vaultPose,vaultStep,type RunningVault,type Vault} from './traversal-vault.ts';
 
 // All positions are in metres. The lake datum is 0. A character stands on
 // the actual mesh until buoyancy takes the load, including on submerged rock.
 export const MOTION={
   step:1/120,gravity:12.9,launch:4.82,fallLimit:24,grace:.104,buffer:.145,
   snap:.158,waterline:1.24,swimStart:.96,swimEnd:.83,boostTime:.59,
-  climbSeconds:1.02,swimSpeed:1.62,swimFast:2.48,
+  climbSeconds:1.02,runSpeed:5.2,swimSpeed:1.62,swimFast:2.48,
 } as const;
 
 export type Walker={pos:Vec2;heading:number};
@@ -19,6 +20,7 @@ export type TravelSpace={
   ledge?(p:Vec2,y:number,heading:number,drive:Drive,speed:number):Grip|null;
   wave?(x:number,z:number):number;
   climbEnd?(g:Grip):void;
+  vault?:RunningVault;
 };
 type Climb=Grip&{start:Vec2;fromY:number;fromHeading:number;time:number};
 const clamp=(n:number,a=0,b=1)=>Math.max(a,Math.min(b,n));
@@ -57,12 +59,22 @@ export class Traversal {
   private last={x:0,z:0};
   private grip:Grip|null=null;
   private climb:Climb|null=null;
-  private total={jumps:0,falls:0,landings:0,entries:0,climbs:0,kicks:0,swum:0};
+  private vault:Vault|null=null;
+  private total={vaults:0,jumps:0,falls:0,landings:0,entries:0,climbs:0,kicks:0,swum:0};
   private fallFrom=0;
   /** Brief compression on a long drop. Running jumps on level ground
    * and boarding a moving deck retain their full range. */
   private compression=0;
   get standing(){return !this.airborne&&!this.swimming&&!this.climb;}
+  get vaulting(){return this.vault!==null;}
+  /** The eye follows the small rise of the torso, not the much faster
+   * upward sweep of the tucked feet. All other modes retain the sole datum. */
+  get followY(){
+    const v=this.vault;
+    if(!v)return this.y;
+    const t=v.elapsed/v.duration;
+    return mix(v.start.y,v.finish.y,ease(t))+.112*Math.sin(Math.PI*t)**2;
+  }
   get climbing(){return !!this.climb;}
   get climbingBoat(){return !!this.climb?.boat;}
   get clearingBoat(){return this.dismount>0;}
@@ -74,17 +86,26 @@ export class Traversal {
     this.swimming?'swim':this.wet?'wade':'ground';}
   get pose(){
     const c=this.climb;
-    if(!c)return {};
+    if(this.vault)return {vault:vaultPose(this.vault)};
+    if(!c){
+      if(this.airborne)return {clearance:Math.max(0,this.y-this.ground)};
+      const age=this.clock-this.impactAt;
+      return age<.53&&this.depth<.61?{impactAge:age,impactPower:this.impactPower}:{};
+    }
     return {climb:c.time/L.climbSeconds,stone:c.stone,ledgeY:c.top-this.y,
       ledgeZ:(c.edge.x-this.last.x)*Math.sin(c.heading)-(c.edge.z-this.last.z)*Math.cos(c.heading)};
   }
   diagnostics(){
     return {mode:this.mode,y:this.y,ground:this.ground,vy:this.vy,vx:this.vx,vz:this.vz,depth:this.depth,
-      grounded:this.standing,wet:this.wet,airborne:this.airborne,swimming:this.swimming,climbing:this.climbing,
+      vaulting:this.vaulting,followY:this.followY,grounded:this.standing,wet:this.wet,airborne:this.airborne,swimming:this.swimming,climbing:this.climbing,
       button:this.button,edgeBoat:this.edgeBoat,edgeStone:this.edgeStone,air:this.air,swim:this.swim,land:this.land,stroke:this.stroke,boost:this.kickLeft,
       splash:this.splash,leap:this.leap,landed:this.landed,impact:this.lastFall,recovery:this.compression,...this.pose,...this.total};
   }
   private lastFall=0;
+  // Visual response is timed at the contact substep. Neither this clock
+  // nor its amplitude feeds back into movement or the jump buffer.
+  private impactAt=-Infinity;
+  private impactPower=0;
   private events(){
     this.leap=this.kick=this.grabbed=false;
     this.landed=this.splash=0;
@@ -92,10 +113,11 @@ export class Traversal {
   /** For an explicit cut, restore or a separately driven pose (boat / guide).
    * The controller must never try to simulate a fall from the previous town. */
   reset(p:Vec2,floor:number,free=true){
+    this.impactAt=-Infinity;
     this.events();this.initialized=true;this.aboard=false;this.platformSpeed=0;
     this.buffer=this.grace=this.kickLeft=this.cooldown=this.sinceWet=this.dismount=0;
     this.vx=this.vz=this.vy=this.air=this.land=this.compression=0;
-    this.climb=this.grip=null;
+    this.vault=this.climb=this.grip=null;
     this.ground=floor;this.depth=free?waterDepth(floor):0;
     this.y=free?Math.max(floor,-L.waterline):floor;
     this.airborne=false;this.wet=this.depth>.025;
@@ -190,14 +212,36 @@ export class Traversal {
         const room=world.ceiling(p.x,p.z,this.y)-BODY_HEIGHT-this.y;
         if(room>.065){
           this.vy=L.launch*(drive.loaded?.77:1)*(1-.46*ease(this.depth/L.swimStart))+(this.aboard?this.platformSpeed:0);
+          this.vault=this.standing&&!this.wet&&!this.aboard&&!this.compression&&drive.jump?
+            world.vault?.(p,this.y,body.heading,drive,this.vx,this.vz)??null:null;
           this.airborne=true;this.fallFrom=this.y;this.leap=true;this.total.jumps++;
         }
       }
       this.grace=Math.max(0,this.grace-h);this.buffer=Math.max(0,this.buffer-h);
+      if(this.vault){
+        const v=this.vault;
+        const q=vaultStep(v,p,this.y,h,world,i===0);
+        if(q){
+          p.x=q.x;p.z=q.z;
+          body.heading=lerpAngle(body.heading,Math.atan2(v.ux,-v.uz),1-Math.exp(-15.5*h));
+          this.y=q.y;this.vy=q.vy;this.vx=v.ux*v.speed;this.vz=v.uz*v.speed;
+          this.ground=world.support(p.x,p.z,this.y,false);
+          this.fallFrom=Math.max(this.fallFrom,this.y);
+          if(q.done){
+            this.vault=null;this.total.vaults++;
+            this.vertical(world,p,0);
+          }
+          this.air=towards(this.air,this.airborne?1:0,h*9.5);
+          continue;
+        }
+        // Do not teleport to either bank if a moving person cuts the route.
+        this.vault=null;
+        if(v.elapsed>0){this.vx=this.vz=0;this.vy=Math.min(this.vy,.4);}
+      }
       const boost=this.swimming?Math.sin(Math.PI*this.kickLeft/L.boostTime):0;
       this.kickLeft=Math.max(0,this.kickLeft-h);
       const slow=drive.walkSpeed??2.5;
-      const walking=(drive.run?5.2:slow)*(1-.69*ease(this.compression));
+      const walking=(drive.run?L.runSpeed:slow)*(1-.69*ease(this.compression));
       const rate=drive.run?L.swimFast:L.swimSpeed;
       const drag=1-.49*ease(clamp(-this.y,0,1));
       const stride=this.swimming?rate*(1+.095*Math.cos(this.stroke)):walking*drag;
@@ -259,7 +303,10 @@ export class Traversal {
       if(this.y<=upright&&this.vy<=0){
         this.lastFall=Math.max(0,this.fallFrom-upright);
         const force=clamp((Math.abs(this.vy)-1.2)/6.6);
+        this.impactAt=-Infinity;
         if(this.depth<.61){
+          this.impactAt=this.clock-Math.min(h,(upright-this.y)/Math.max(.01,-this.vy));
+          this.impactPower=force;
           this.landed=Math.max(this.landed,force);
           this.land=Math.max(this.land,force);
           // Use the normal component, never total speed. A long fall

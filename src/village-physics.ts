@@ -7,6 +7,8 @@ import type { Station } from './market-layout.ts';
 
 export const BODY_RADIUS=.30;
 export const BODY_HEIGHT=1.78;
+// The native rig swings a sandal 65 cm sideways in a running tuck.
+export const VAULT_RADIUS=.69;
 export const BODY_STEP=.26;
 export const DOOR_SECONDS=.69;
 const BODY_SLICE=.06,EPS=1e-5;
@@ -194,6 +196,32 @@ export class VillagePhysics {
   }
   clearLine(a:Vec2,b:Vec2){
     return this.ray({...a,y:this.heightAt(a.x,a.z)+1.08},{...b,y:this.heightAt(b.x,b.z)+1.08},.012)===1;
+  }
+
+  /** A short running vault needs an entirely clear lane, even below the
+   * folded feet. Sweep the manual movement grid and require the exact stone
+   * collider to be installed. Furniture, leaves and canopies never qualify. */
+  stoneLane(a:Vec2,b:Vec2,wall:Required<Obstacle>){
+    const r=VAULT_RADIUS,low=wall.bottom-.34,high=wall.top+BODY_HEIGHT+.12;
+    const from={...a,y:0},to={...b,y:0};
+    const overlap=(o:Obstacle)=>impact(from,to,{...o,bottom:undefined,top:undefined},r)!==Infinity;
+    if(!this.volumes.at(wall.x,wall.z).includes(wall))return false;
+    // Sample every covered grid cell, including neighbouring cells touched
+    // only by the outstretched arm. Check the continuous segment in each.
+    for(let i=Math.floor((Math.min(a.x,b.x)-r)/CELL);i<=Math.floor((Math.max(a.x,b.x)+r)/CELL);i++){
+      for(let j=Math.floor((Math.min(a.z,b.z)-r)/CELL);j<=Math.floor((Math.max(a.z,b.z)+r)/CELL);j++){
+        for(const o of this.volumes.at(i*CELL,j*CELL)){
+          if(o===wall)continue;
+          if((o.top??Infinity)>low&&(o.bottom??-Infinity)<high&&overlap(o))return false;
+        }
+        for(const h of this.nearby.at(i*CELL,j*CELL)){
+          const p=h.plan,d=h.steps.length*STEP_RUN+.13;
+          if(overlap({...p,hx:p.w/2,hz:p.d/2})||
+            overlap({...buildingPoint(p,h.gate.x,p.d/2+d/2),rot:p.rot,hx:STEP_WIDTH/2,hz:d/2}))return false;
+        }
+      }
+    }
+    return true;
   }
 
   /** Use the old sole height when falling so a thin top cannot be skipped

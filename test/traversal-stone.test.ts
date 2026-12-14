@@ -128,3 +128,129 @@ test('reject unsupported soles, oblique approaches, high walls, ceilings and hid
   const roof={...wall,bottom:wall.top!+1.63,top:wall.top!+1.95};
   assert.equal(start(new VillagePhysics(terrain,[],[wall,roof])).ledge(p,y,angle,idle,0),null);
 });
+
+test('a short running jump keeps its momentum over the real courtyard wall in both directions',()=>{
+  for(const hz of [14,30,60])for(const side of [-1,1]){
+    const heading=face(wall,side),p=buildingPoint(wall,0,side*(wall.hz+1.51));
+    const body={pos:p,heading},run={jump:false,run:true,x:Math.sin(heading),z:-Math.cos(heading)};
+    const tick=(jump=false)=>path.manual(body,1/hz,{...run,jump});
+    path.carry(p,physics.heightAt(p.x,p.z));
+    for(let j=0;j<Math.round(hz*.215);j++)tick();
+    const start={...p},count=motion.diagnostics(),eye=motion.followY;
+    tick(true);
+    assert.ok(motion.leap&&motion.vaulting&&motion.airborne&&!motion.climbing);
+    const still={...p},phase=motion.pose.vault!.phase;
+    path.manual(body,0,idle);
+    assert.deepEqual({...p},still);assert.equal(motion.pose.vault!.phase,phase);
+    let loaded=false,crest=false,previous=eye;
+    for(let i=0;i<hz&&motion.vaulting;i++){
+      const va=motion.pose.vault!;
+      if(va.weight===1)loaded=true;
+      const along=(p.x-wall.x)*run.x+(p.z-wall.z)*run.z;
+      if(Math.abs(along)<wall.hz+.30){
+        assert.ok(motion.y>=wall.top!+.03);
+        assert.ok(motion.followY<motion.y-.30);
+        crest=true;
+      }
+      assert.ok(Math.abs(motion.followY-previous)*hz<1.5);
+      previous=motion.followY;
+      assert.ok(!physics.at(p.x,p.z));
+      const q={...p};
+      tick();
+      assert.ok(Math.hypot(q.x-p.x,q.z-p.z)<5.21/hz);
+    }
+    const report=motion.diagnostics();
+    assert.ok(loaded&&crest&&motion.standing);
+    assert.equal(motion.followY,motion.y);
+    assert.equal(report.jumps,count.jumps+1);
+    assert.equal(report.vaults,count.vaults+1);
+    assert.equal(report.landings,count.landings+1);
+    assert.ok(!physics.blocked(p.x,p.z));
+    assert.ok(Math.hypot(p.x-start.x,p.z-start.z)>2.1);
+    assert.ok(Math.hypot(motion.vx,motion.vz)>3.95);
+    assert.ok(Math.abs(physics.heightAt(p.x,p.z)-motion.y)<.002);
+  }
+});
+
+test('a normal jump keeps full control if the free arc clears, the run is oblique, or the lane is occupied',()=>{
+  const heading=face(wall,1);
+  const run={x:Math.sin(heading),z:-Math.cos(heading),run:true,jump:true};
+  const start=(gap:number)=>buildingPoint(wall,0,wall.hz+gap);
+  const approach=start(.91),y=physics.ground(approach.x,approach.z);
+  const pitch=(space:VillagePhysics,busy=free)=>stoneAccess(space,[wall],busy).vault;
+  const course=pitch(physics),vx=run.x*5.2,vz=run.z*5.2;
+  assert.ok(course(approach,y,heading,run,vx,vz));
+  for(const drive of [{...run,jump:false},{...run,run:false},{...run,loaded:true},{...run,walkSpeed:1.4},
+    {...run,x:-run.x,z:-run.z}])assert.equal(course(approach,y,heading,drive,vx,vz),null);
+  assert.equal(course(approach,y,heading+.38,run,vx,vz),null);
+  assert.equal(course(approach,y,heading,run,vx*.5,vz*.5),null);
+  assert.equal(course({...approach,x:NaN},y,heading,run,vx,vz),null);
+  assert.equal(course(approach,y+.04,heading,run,vx,vz),null);
+  const pick=(space:VillagePhysics)=>pitch(space)(approach,y,heading,run,vx,vz);
+  assert.equal(pick(new VillagePhysics(terrain,[],[{...wall}])),null,'same dimensions, wrong object');
+  const landing=buildingPoint(wall,0,-wall.hz-.94);
+  for(const place of [landing,wall,approach]){
+    for(const bottom of [y-.05,y+2.07]){
+      const w=new VillagePhysics(terrain,[],[wall]);
+      w.addBody({x:place.x,z:place.z,hx:.08,hz:.025,rot:heading,bottom,top:bottom+.25});
+      assert.equal(pick(w),null,'manual furniture and overhead members block the lane');
+    }
+  }
+  for(const gap of [.41,.91,1.44,2.05]){
+    const p=start(gap);
+    if(gap===.91)resident=landing;
+    path.carry(p,physics.heightAt(p.x,p.z));
+    motion.vx=vx;motion.vz=vz;
+    path.manual({pos:p,heading},1/60,run);
+    resident=null;
+    assert.ok(motion.leap&&!motion.vaulting&&!motion.grabbed,`gap ${gap}`);
+    assert.ok(motion.vy>4.5);
+  }
+});
+
+test('a person who enters mid-flight stops the crossing without a teleport or an extra landing',()=>{
+  const heading=face(wall,1),s=Math.sin(heading),c=-Math.cos(heading);
+  const p=buildingPoint(wall,0,wall.hz+.91),body={pos:p,heading};
+  const count=motion.diagnostics();
+  path.carry(p,physics.heightAt(p.x,p.z));motion.vx=s*5.2;motion.vz=c*5.2;
+  path.manual(body,.20,{run:true,jump:true,x:s,z:c});
+  assert.ok(motion.vaulting);
+  const before={...p};
+  resident=buildingPoint(wall,0,-wall.hz-.89);
+  try{
+    for(let i=0;i<70;i++){
+      path.manual(body,1/60,idle);
+      assert.ok(Math.hypot(p.x-resident.x,p.z-resident.z)>.59);
+      assert.ok(!motion.vaulting);
+    }
+    assert.ok(Math.hypot(p.x-before.x,p.z-before.z)<.001&&motion.standing);
+    assert.equal(motion.diagnostics().vaults,count.vaults);
+    assert.equal(motion.diagnostics().landings,count.landings+1);
+    assert.ok(Math.abs(motion.y-wall.top!)<.001);
+  }finally{resident=null;}
+});
+
+test('easing an analogue stick gives the ordinary parabola time to clear the lip',()=>{
+  const b={x:0,z:0,rot:0,hx:1.3,hz:.20,top:1.66,bottom:1};
+  const w=new VillagePhysics(terrain,[],[b]);
+  w.ground=()=>1;
+  const tryRun=stoneAccess(w,[b],free).vault;
+  const p={x:0,z:1.32},drive={x:0,z:-1,run:true,jump:true};
+  assert.ok(tryRun(p,1,0,drive,0,-5.2));
+  assert.equal(tryRun(p,1,0,{...drive,z:-.79},0,-5.2),null);
+  assert.equal(tryRun(p,1,0,{...drive,x:.37,z:-.93},.87,-5.1),null);
+});
+
+test('the tucked sandal and the balancing arm have room on each side of the lane',()=>{
+  const b={x:0,z:0,rot:0,hx:1.3,hz:.20,top:1.66,bottom:1};
+  const p={x:0,z:1.16},drive={x:0,z:-1,run:true,jump:true};
+  for(const side of [-1,1]){
+    const w=new VillagePhysics(terrain,[],[b]);
+    w.ground=()=>1;
+    const jump=(busy:(x:number,z:number)=>boolean)=>stoneAccess(w,[b],busy).vault(p,1,0,drive,0,-5.2);
+    assert.ok(jump(free));
+    assert.equal(jump((x,z)=>Math.hypot(x-.89*side,z+.33)<.60),null);
+    w.addBody({x:.65*side,z:-.33,hx:.015,hz:.035,rot:0,bottom:1,top:2.45});
+    assert.equal(jump(free),null);
+  }
+});

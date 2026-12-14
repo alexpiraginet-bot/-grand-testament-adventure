@@ -293,11 +293,16 @@ body:has(> #worldmap[open]) #hud{visibility:hidden}
 }
 @media(max-width:479px) and (max-height:660px){
   .worldmap-layout:has(.map-fleet:not([hidden])){grid-template-rows:minmax(0,1.3fr) minmax(0,1fr)}
-  .worldmap-layout:has(.map-fleet:not([hidden]) .map-lenders:not([hidden])){grid-template-rows:minmax(0,1fr) minmax(0,1fr)}
   .worldmap-scroll:has(.map-fleet:not([hidden])){padding:8px 12px 14px}
   #worldmap .map-fleet h4:has(+#worldmap-pier-help){display:none}
   #worldmap .map-fleet #worldmap-pier-help{margin:7px 0}
   #worldmap .map-fleet .map-search-status:not([hidden])~#worldmap-pier-help{display:none}
+}
+/* Keep the crew instructions in view when the title takes its own row. */
+@media(max-width:479px),(max-width:680px) and (min-height:620px){
+  .worldmap-layout:has(.map-fleet:not([hidden]) .map-lenders:not([hidden])){
+    grid-template-rows:minmax(0,1.52fr) minmax(min(280px,50%),1fr)
+  }
 }
 
 html[data-pad] #worldmap #worldmap-walk::after{

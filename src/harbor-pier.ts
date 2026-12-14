@@ -31,13 +31,18 @@ const deckBox=(p:Pier):Obstacle=>({x:p.x,z:p.z+p.length/2,rot:0,hx:p.half,hz:p.l
 export function harborLayout(terrain:Terrain){
   const piers=PIER_SITES.map(site=>({...site,base:renderedGroundHeight(terrain,site.x,site.z)+.046}));
   const reserve=piers.map(deckBox),barriers:Obstacle[]=[],sight:Obstacle[]=[];
-  const fence=(box:Obstacle)=>{barriers.push(box);sight.push(box);};
+  const walkSolids:Obstacle[]=[];
+  const fence=(box:Obstacle,walk:Obstacle|null=box)=>{
+    barriers.push(box);sight.push(box);if(walk)walkSolids.push(walk);
+  };
   for(const pier of piers){
     for(const side of [-1,1]){
       // Each guard corresponds to a physical curb or the outer timber of the jetty.
       const z=pier.z+1;
-      fence({x:pier.x+side*(pier.half-.048),z:z+(pier.length-1)/2,hx:.069,hz:(pier.length-1)/2,
-        rot:0,top:pier.top+.33,bottom:-2});
+      const rail={x:pier.x+side*(pier.half-.048),z:z+(pier.length-1)/2,hx:.069,hz:(pier.length-1)/2,
+        rot:0,top:pier.top+.33,bottom:-2};
+      // The ramp has a low stone curb. Only timber has a raised rail.
+      fence(rail,{...rail,z:pier.z+(pier.length+pier.masonry)/2,hz:(pier.length-pier.masonry)/2});
     }
     fence({x:pier.x,z:pier.z+pier.length-.047,hx:pier.half,hz:.063,rot:0,top:pier.top+.23,bottom:-2});
     sight.push(deckBox(pier));
@@ -47,7 +52,8 @@ export function harborLayout(terrain:Terrain){
   for(const {x,z,r} of baskets)fence({x,z,hx:r,hz:r,rot:0,top:landing.top+.49,bottom:landing.top});
   const equipment={x:RACK.x,z:RACK.z,hx:RACK.w/2+.07,hz:RACK.d/2+.06,bottom:0,top:2.43,rot:0};
   fence(equipment);
-  for(const rock of bankRocks(terrain))fence(rock);
+  // The manual controller resolves these against the rendered basalt faces.
+  for(const rock of bankRocks(terrain))fence(rock,null);
   // Only static bodies belong in the manual traversal grid. A swimmer uses
   // the *current* tapered hull positions, including the player's skiff.
   const solids=barriers.slice();
@@ -91,7 +97,7 @@ export function harborLayout(terrain:Terrain){
     }
     return f;
   };
-  return {piers,baskets,obstacles:[...reserve,...barriers],barriers,solids,deckHeight,blocked,ray};
+  return {piers,baskets,obstacles:[...reserve,...barriers],barriers,solids,walkSolids,deckHeight,blocked,ray};
 }
 export type HarborLayout=ReturnType<typeof harborLayout>;
 
@@ -195,7 +201,7 @@ function linesToDock(group:THREE.Group,lines:Mooring[],mobile:boolean,sample:Wav
   };
 }
 
-function landing(terrain:Terrain,p:Pier,index:number,materials:HarborMaterials,mobile:boolean,light:Surface,centres:Point3[],lines:Mooring[],openings:PierOpening[]){
+function landing(terrain:Terrain,p:Pier,index:number,materials:HarborMaterials,mobile:boolean,light:Surface,centres:Point3[],lines:Mooring[],openings:PierOpening[],footing?:(mesh:THREE.Mesh)=>void){
   const random=rng(1423+index),wood=new Surface(),basalt=new Surface(),fiber=new Surface();
   const span=p.half*2,main=index===0,worn=index===1;
   const stoneTop=(x:number,z:number,w:number,d:number,depth:number)=>{
@@ -282,8 +288,9 @@ function landing(terrain:Terrain,p:Pier,index:number,materials:HarborMaterials,m
     }
   }
   const group=new THREE.Group();group.name='Cais de basalto · '+(index+1);
-  group.add(wood.mesh(materials.wood,'Pontaletes, travessas e amarras'),
-    basalt.mesh(materials.rock,'Rampa e alvenaria de basalto'));
+  const ramp=basalt.mesh(materials.rock,'Rampa e alvenaria de basalto');
+  footing?.(ramp);
+  group.add(wood.mesh(materials.wood,'Pontaletes, travessas e amarras'),ramp);
   if(fiber.count)group.add(fiber.mesh(materials.wicker,'Cestos do cais'));
   return group;
 }
@@ -337,9 +344,9 @@ function netRack(terrain:Terrain,materials:HarborMaterials,mobile:boolean){
   return group;
 }
 
-export function pierMeshes(group:THREE.Group,terrain:Terrain,layout:HarborLayout,materials:HarborMaterials,mobile:boolean,sample:WaveSample){
+export function pierMeshes(group:THREE.Group,terrain:Terrain,layout:HarborLayout,materials:HarborMaterials,mobile:boolean,sample:WaveSample,footing?:(mesh:THREE.Mesh)=>void){
   const light=new Surface(),centres:Point3[]=[],lines:Mooring[]=[],openings:PierOpening[]=[];
-  const structures=layout.piers.map((p,index)=>landing(terrain,p,index,materials,mobile,light,centres,lines,openings));
+  const structures=layout.piers.map((p,index)=>landing(terrain,p,index,materials,mobile,light,centres,lines,openings,footing));
   const adjust=linesToDock(group,lines,mobile,sample);
   structures[0].add(netRack(terrain,materials,mobile));
   const glow=new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,depthWrite:false,

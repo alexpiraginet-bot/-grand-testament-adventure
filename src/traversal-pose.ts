@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import type {FishingGesture} from './handwork-pose.ts';
 import {MOTION} from './traversal.ts';
+import type {VaultPose} from './traversal-vault.ts';
 
 /** Pose weights come from the physical controller so pausing or dropping frames
  * doesn't desynchronise the hands, splashes and return to the floor. */
@@ -8,8 +9,11 @@ export type TraversalPoseState={
   swim:number; speed:number; stroke:number;
   air:number; vy:number; land:number; bump:number; depth?:number; loaded?:boolean;
   oars?:FishingGesture['oars'];
+  // Ground clearance in metres, then seconds since contact and normalised load.
+  clearance?:number;impactAge?:number;impactPower?:number;
   // Normalised reach → pull → plant → stand. Ledge offsets are measured
   // from the current root up and forward, positive on approach.
+  vault?:VaultPose;
   climb?:number; ledgeY?:number; ledgeZ?:number; stone?:number;
 };
 
@@ -83,7 +87,7 @@ export function createTraversalPose(root:THREE.Group){
     thigh.axis.copy(calf.bone.position);calf.axis.copy(foot.bone.position);
     for(const j of [arm,fore,hand,thigh,calf])j.axis.applyQuaternion(j.neutral).normalize();
     const hold={start:vec(),middle:vec(),end:vec(),upper:quat(),lower:quat(),palm:quat()};
-    return {sign,shoulder,arm,fore,hand,thigh,calf,foot,toe,tip:toe.bone.children[0],brace:[arm,fore,hand],hold};
+    return {sign,shoulder,arm,fore,hand,thigh,calf,foot,toe,tip:toe.bone.children[0],brace:[arm,fore,hand],legs:[thigh,calf,foot,toe],hold};
   }
   const left=side(-1),right=side(1);
   if(!left||!right)return missing;
@@ -94,7 +98,7 @@ export function createTraversalPose(root:THREE.Group){
   const local=quat(),q=quat(),frame=quat(),a=vec(),b=vec();
   const strokeData=new Float64Array(strokes[0].length);
   let active=false,swim=0,air=0,land=0,bump=0,stroke=0,lead=0,drive=0,climb=0;
-  let descending=false,airSpeed=0,plunging=false,glance=0;
+  let catchSide=1,descending=false,airSpeed=0,plunging=false,glance=0;
   function restore(){
     if(!active)return;
     visual.position.copy(origin);
@@ -130,6 +134,14 @@ export function createTraversalPose(root:THREE.Group){
     pitch(spine!,-tilt-3,0,turn*.6);
     pitch(mid!, -tilt,0,-turn*.5);
     pitch(chest!, -tilt+3,0,-turn);
+  }
+  function soleClearance(){
+    let gap=Infinity;
+    for(const {foot,toe,tip} of sides){
+      const end=tip?a.setFromMatrixPosition(tip.matrixWorld).applyMatrix4(worldToRoot).y:Infinity;
+      gap=Math.min(gap,point(foot,a).y-.11,point(toe,b).y-.053,end-.05);
+    }
+    return gap;
   }
   function water(depth:number){
     sampleStroke(stroke,strokeData);
@@ -169,17 +181,11 @@ export function createTraversalPose(root:THREE.Group){
     let drop=(Math.min(MOTION.waterline,depth)+.05+drive*.034+.044*pull+(.085-.048*drive)*shallow-height)*swim;
     // As the feet leave the ground, keep a conservative bound on the sole.
     // A shallow-water tread draws the heels up instead of submerging a boot.
-    if(depth<1.57){
-      for(const {foot,toe,tip} of sides){
-        const end=tip?a.setFromMatrixPosition(tip.matrixWorld).applyMatrix4(worldToRoot).y:Infinity;
-        const sole=Math.min(point(foot,a).y-.11,point(toe,b).y-.053,end-.05);
-        drop=Math.max(drop,-depth-root.position.y-sole);
-      }
-    }
+    if(depth<1.57)drop=Math.max(drop,-depth-root.position.y-soleClearance());
     visual.position.y+=drop;
     visual.position.z+=.12*drive*swim;
   }
-  function flight(vy:number,speed:number,depth:number){
+  function flight(vy:number,speed:number,depth:number,brace:number,low:number,travel:number){
     const run=smoothstep(speed,.2,4.5),rise=smoothstep(vy,-.85,4.5);
     const tuck=1-smoothstep(Math.abs(vy),.4,4.8);
     const drop=smoothstep(-vy,1.5,7);
@@ -187,22 +193,42 @@ export function createTraversalPose(root:THREE.Group){
     // sweep the arms down for a feet-first entry as the legs come together.
     const deep=smoothstep(depth,.78,1.42);
     const enter=deep*smoothstep(-vy,.26,4.9);
-    const tilt=7+8*tuck+4*rise+run*(5*tuck+7*rise+3*drop);
+    const tilt=7+8*tuck+4*rise+run*(5*tuck+7*rise+3*drop)+brace*11;
     torso(tilt,lead*run*(8*rise+6*tuck+drop));
-    pitch(neck!,8-6*tuck-4*drop-4*run);pitch(head!,3-8*drop-5*deep);
-    for(const {sign:s,shoulder,arm,fore,hand,thigh,calf,foot,toe} of sides){
+    pitch(neck!,8-6*tuck-4*drop-4*run-6*brace);pitch(head!,3-8*drop-5*deep-5*brace);
+    const step=brace*brace;
+    if(step)hips!.goal.slerp(orientation(hips!,q),step);
+    const stride=run*(1-low)*smoothstep(-vy,1.24,3.76)*(1-smoothstep(depth,.35,.8));
+    for(const {sign:s,shoulder,arm,fore,hand,thigh,calf,foot,toe,legs} of sides){
       const leadLeg=s===lead?1:-1;
       const split=leadLeg*(.25+.75*run)*(rise+.72*tuck+.11*drop);
-      const hip=(12+18*tuck+7*rise+split*27-6*enter)*DEG2RAD;
-      const knee=(18+31*tuck+15*rise-split*21-6*enter)*DEG2RAD;
+      const hip=(12+18*tuck+7*rise+split*27-6*enter+leadLeg*13*stride)*DEG2RAD;
+      const knee=(18+31*tuck+15*rise-split*21-6*enter-leadLeg*14*stride)*DEG2RAD;
       aim(thigh,s*(.04+.045*tuck),-Math.cos(hip),-Math.sin(hip));
       aim(calf,-s*.04,-Math.cos(knee),Math.sin(knee));
-      const ankle=4-13*tuck-16*rise+split*8-15*enter;
+      const ankle=4-13*tuck-16*rise+split*8-15*enter+leadLeg*9*stride;
       pitch(foot,ankle);pitch(toe,ankle+3);
       pitch(shoulder,4-.67*tilt,s*(4+4*drop),-s*split*10);
-      const side=.32+.38*tuck+.74*drop+.15*run-.1*enter;
-      aim(arm,s*side,-.82+.26*Math.max(0,-split),.64*split-.05+.14*drop);
-      aim(fore,s*(.14+.22*tuck+.37*drop),-.32-.66*split-.21*enter,-.71+.54*split);
+      // Lower the soles to their existing IK targets before the upper
+      // body finishes reacting. No change to the root or stance clock.
+      if(step){
+        // On a short drop the rear heel can still be above the take-off
+        // lip when the leading sole is already reaching for the next tread.
+        const z=point(foot,a).z;
+        const hold=1-smoothstep(travel-z,-.055,.193);
+        const place=step*(1-low*smoothstep(z,.065,.19)*hold);
+        for(const j of legs)j.goal.slerp(orientation(j,q),place);
+        // A long backswing would cut through the ground if only the
+        // end rotations were blended. Fold up to 7.7° more in mid-swing.
+        const heel=.54*step*low*hold*(1-hold)*smoothstep(z,.325,.395);
+        if(heel){
+          thigh.goal.premultiply(q.setFromAxisAngle(xAxis,heel));
+          calf.goal.premultiply(q.setFromAxisAngle(xAxis,-heel));
+        }
+      }
+      const side=.32+.38*tuck+.74*drop+.15*run-.1*enter+.24*brace;
+      aim(arm,s*side,-.82+.26*Math.max(0,-split),.64*split-.05+.14*drop+brace*(.22+.38*leadLeg));
+      aim(fore,s*(.14+.22*tuck+.37*drop),-.32-.66*split-.21*enter-.15*brace,-.71+.54*split+.35*leadLeg*brace);
       aim(hand,s*(.04+.23*drop),-.53-.61*split-.14*enter,-.73+.57*split);
     }
     blend(air);
@@ -377,6 +403,56 @@ export function createTraversalPose(root:THREE.Group){
     }
   }
 
+  /** A speed vault is fired from a running stride. Fold both legs away
+   * from the supporting side and keep the wrist fixed in world space. */
+  function vault(v:VaultPose){
+    const s=v.side,t=v.phase;
+    const load=smoothstep(t,0,.185)*(1-smoothstep(t,.54,.925));
+    const tuck=smoothstep(t,0,.245)*(1-smoothstep(t,.64,.945));
+    const turn=smoothstep(t,.24,.68);
+    root.updateMatrixWorld(true);point(hips!,a);
+    const crest=v.point.y+.44+.041*smoothstep(v.offset,-.55,-.175)+.15*smoothstep(v.offset,-.24,.39);
+    visual.position.y+=lerp(v.hip-.925,crest-root.position.y-a.y,load);
+    visual.position.x-=s*.071*load;
+    visual.position.z+=.045*load;
+    pitch(hips!,-25,-s*33,-s*7);
+    pitch(spine!,-47,-s*49,-s*7);
+    pitch(mid!,-67,-s*58,-s*4);
+    pitch(chest!,-72,-s*66,s*4);
+    pitch(neck!,-37,-s*32,s*4);pitch(head!,-12,-s*17,s*2);
+    for(const {sign:h,shoulder,arm,fore,hand,thigh,calf,foot,toe} of sides){
+      const brace=h===s;
+      pitch(shoulder,-73,-s*66,0);
+      aim(arm,h*(brace?.53:.76),brace?-.81:.08,brace?-.33:-.39);
+      aim(fore,h*.24,brace?.26:-.22,-.78);
+      aim(hand,h*.09,brace?.25:-.45,-.67);
+      const first=brace?0:1;
+      const hip=(49+first*26+tuck*17-turn*10)*DEG2RAD;
+      const knee=(88-first*20+tuck*12-turn*15)*DEG2RAD;
+      aim(thigh,-s*(.35+first*.24),-Math.cos(hip),-Math.sin(hip));
+      aim(calf,-s*(.32+first*.16),-Math.cos(knee),Math.sin(knee));
+      pitch(foot,-25+first*14,0,-s*12);pitch(toe,-21+first*14,0,-s*12);
+    }
+    blend(Math.max(tuck,load));
+    if(!v.weight)return;
+    const side=s===1?right!:left!;
+    const {arm,fore,hand,shoulder}=side;
+    root.updateMatrixWorld(true);orientation(shoulder,shoulder.goal);
+    point(arm,p);point(fore,k);point(hand,f);
+    const upper=p.distanceTo(k),lower=k.distanceTo(f);
+    wrist.copy(v.point).applyMatrix4(worldToRoot);
+    wrist.y+=.065+.16*(1-v.weight)**2;wrist.z+=.012;
+    dir.subVectors(wrist,p);
+    const range=clamp(dir.length(),Math.abs(upper-lower)+.04,upper+lower-.006);
+    dir.normalize();wrist.copy(p).addScaledVector(dir,range);
+    pole.set(s*.92,-.12,.52);
+    bendJoint(upper,lower,range,elbow);
+    b.subVectors(elbow,p);aim(arm,b.x,b.y,b.z);reach(fore,elbow,wrist);
+    aim(hand,s*.04,-.035,-1);
+    hand.goal.premultiply(q.setFromAxisAngle(zAxis,s*1.42));
+    setArm(side,v.weight);
+  }
+
   // Add a small balance reaction above the hips. Preserve any ongoing
   // gait and facial orientation rather than replacing them with an idle.
   function offset(j:Joint,axis:THREE.Vector3,degrees:number){
@@ -384,13 +460,26 @@ export function createTraversalPose(root:THREE.Group){
     a.copy(axis).transformDirection(root.matrixWorld).applyQuaternion(frame);
     j.bone.quaternion.premultiply(q.setFromAxisAngle(a,degrees*DEG2RAD)).normalize();
   }
-  function balance(){
+  function balance(react:number,age:number,power:number){
     if(land>0){
-      compress(.134*land);
-      offset(spine!,xAxis,-13*land);offset(chest!,xAxis,-5*land);
-      offset(neck!,xAxis,10*land);
-      for(const {sign,arm,fore} of sides){
-        offset(arm,zAxis,sign*18*land);offset(fore,xAxis,17*land);
+      compress((.134+.069*react)*land);
+      offset(spine!,xAxis,-(13+23*react)*land);offset(chest!,xAxis,-(5+6*react)*land);
+      offset(neck!,xAxis,(10+14*react)*land);
+      for(const side of sides){
+        const {sign,shoulder,arm,fore,hand}=side;
+        if(!react){
+          offset(arm,zAxis,sign*18*land);offset(fore,xAxis,17*land);
+          continue;
+        }
+        // Counter the landing leg with the opposite forearm. Re-aim from
+        // the current shoulder so a running arm swing cannot double up.
+        shoulder.bone.updateWorldMatrix(true,false);orientation(shoulder,shoulder.goal);
+        const d=sign*catchSide,pull=smoothstep(age,.018,.19);
+        const spread=smoothstep(power,.45,.87)*(1-pull);
+        aim(arm,sign*(1-.39*pull+.39*spread),-.82,.25+.4*d+.25*pull);
+        aim(fore,sign*(.38-.19*pull+.13*spread),-.47-.29*pull,-.71+.36*d+.19*pull);
+        aim(hand,sign*(.17-.1*pull),-.53-.19*pull,-.73+.13*d+.22*pull);
+        setArm(side,Math.min(1,air*smoothstep(power,.16,.36)+land*1.61));
       }
     }
     if(bump){
@@ -429,7 +518,19 @@ export function createTraversalPose(root:THREE.Group){
     const lastAir=air;
     swim=clamp(s.swim,0,1);air=clamp(s.air,0,1);
     climb=clamp(s.climb??0,0,1);
-    land=clamp(s.land,0,1)*(1-swim)*(1-air*.35);
+    if(dt>0||air&&!lead)airSpeed=s.speed;
+    const age=s.impactAge??0,power=clamp(s.impactPower??0,0,1);
+    const impact=s.impactAge!==undefined&&s.impactPower!==undefined;
+    const react=impact&&!s.loaded?1-.22*smoothstep(airSpeed,2.5,5.2):0;
+    land=s.clearance===undefined?clamp(s.land,0,1)*(1-swim)*(1-air*.35):0;
+    if(impact){
+      // Fold quickly as the feet load and extend over the following step.
+      // The held pose and the contact impulse have different durations.
+      const peak=power*(1.74-.74*power);
+      const sink=.073+.041*peak,end=.257+.202*peak;
+      const flex=1-(1-clamp(age/sink,0,1))**2.5;
+      land=peak*flex*(1-smoothstep(age,sink,end))*(1-swim)*(1-smoothstep(s.depth??0,.15,.61));
+    }
     bump=clamp(s.bump,-1,1)*(1-swim)*(1-air);
     if(!bump||glance*bump<0)glance=0;
     if(bump)glance=clamp(THREE.MathUtils.damp(glance,bump,11.5,Math.max(0,dt)),-1.75*Math.abs(bump),1.75*Math.abs(bump));
@@ -465,16 +566,29 @@ export function createTraversalPose(root:THREE.Group){
     if(hold)rememberGrip();
     if(rowing)braceDeck();
     if(air){
-      if(dt>0||!lead)airSpeed=s.speed;
       if(!lead)lead=point(right!.calf,a).z<point(left!.calf,b).z?1:-1;
-      const vy=plunging?Math.min(s.vy,-5*smoothstep(-root.position.y,.015,.52)):descending?-5:s.vy;
-      flight(vy,airSpeed,depth);
+      catchSide=lead;
+      const down=impact?1.2+6.6*power:5;
+      const vy=plunging?Math.min(s.vy,-5*smoothstep(-root.position.y,.015,.52)):descending?-down:s.vy;
+      // With downward speed v, h = v*t + g*t²/2. Use the remaining
+      // flight time to prepare for the actual surface below the feet.
+      const h=s.clearance;
+      const time=h===undefined||!Number.isFinite(h)||vy>=0?Infinity:2*h/(Math.sqrt(vy*vy+2*MOTION.gravity*h)-vy);
+      const brace=impact?1:(1-smoothstep(depth,.3,.61))*(1-smoothstep(time,.009,.148));
+      const low=h===undefined&&!impact?1:1-smoothstep((h??0)+vy*vy/(2*MOTION.gravity),.23,.55);
+      // Estimate travel since the step edge for a short unpowered fall.
+      flight(vy,airSpeed,depth,brace,low,airSpeed*(age-vy/MOTION.gravity));
     }
+    if(s.vault)vault(s.vault);
     if(swim)water(s.depth??Infinity);
     if(climb>0&&climb<1)mantle(s.ledgeY??1.8*(1-climb),s.ledgeZ??.42-climb*climb,s.stone,depth);
     else if(land||bump){
       if(air||swim||rowing)root.updateMatrixWorld(true);
-      balance();
+      // Settle the leading sandal while the rear heel is still unloading.
+      if(air&&impact&&!hold&&!swim&&!rowing&&power<.3){
+        visual.position.y-=clamp(soleClearance(),0,.05)*(1-smoothstep(power,.22,.3));
+      }
+      balance(react,age,power);
     }
     if(hold)maintainGrip(hold);
     root.updateMatrixWorld(true);

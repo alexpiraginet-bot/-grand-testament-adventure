@@ -16,24 +16,24 @@ const browser=await (wk?webkit:chromium).launch(wk?
   {executablePath:process.env.PLAYWRIGHT_WEBKIT_EXECUTABLE_PATH}:
   {executablePath:process.env.PLAYWRIGHT_EXECUTABLE_PATH,args:['--enable-unsafe-swiftshader','--use-angle=swiftshader','--ignore-gpu-blocklist']});
 try{
- const p=await browser.newPage({...(touch?devices['iPhone 13']:{viewport:{width:960,height:540}}),deviceScaleFactor:touch?2:1});
+ const p=await browser.newPage({...(touch?devices['iPhone 13']:{viewport:{width:720,height:405}}),deviceScaleFactor:touch?2:1});
  const errors=[];
  p.on('pageerror',error=>errors.push(error.message));
  await p.route('**/_vercel/insights/**',route=>route.fulfill({body:'',contentType:'application/javascript'}));
  const steps=n=>p.evaluate(async count=>{for(let i=0;i<count;i++)await new Promise(r=>requestAnimationFrame(r))},n);
  const shot=async name=>{if(folder)await p.screenshot({path:resolve(folder,name+'.jpg'),type:'jpeg',quality:92,timeout:130000})};
  console.log('ENGINE',wk?'WebKit':'Chromium',browser.version(),touch?'touch':'keyboard');
- await p.goto(base.origin+'/?region=galilee&q=low&gl=1&fx=off&debug&dtmax=0.12',{waitUntil:'domcontentloaded',timeout:160000});
+ await p.goto(base.origin+'/?region=galilee&q=low&gl=1&fx=off&debug&dtmax='+(wk?'0.12':'0.18'),{waitUntil:'domcontentloaded',timeout:160000});
  // The camera tracks the bearing. Propulsion and quest actions go through
  // the ordinary input layer. The thumbstick is synthetic on mobile.
  const tap=async (id,k)=>{if(!touch)return await p.keyboard.press(k); const b=await p.locator(id).boundingBox({timeout:7000});if(!b)throw Error('botão '+id);await p.touchscreen.tap(b.x+b.width*.5,b.y+b.height*.5)};
  const mark=async name=>{
   console.log('WAYPOINT',name,JSON.stringify(await p.evaluate(()=>{
     const g=window.__gta,m=g.traversal(),r=g.harbor().ride,z=g.basket();
-    return {time:m.time,meters:m.swum,p:g.player.pos,mode:m.mode,jumps:m.jumps,climbs:m.climbs,helm:r.helm,boat:r.fleet?.locations?.find(b=>b.id===r.helm),phase:r.phase,walk:r.walk,channel:r.fleet?.channel,auto:r.assisted,stage:z.stage,location:z.location,pick:z.goal,carrier:z.prop,acts:g.actions().candidates.map(c=>c.id),show:g.actions().receiver,steering:g.camera(),mark:g.navigation(),audio:g.audio()?.fishing}
+    return {time:m.time,focus:document.activeElement?.id,meters:m.swum,p:g.player.pos,mode:m.mode,jumps:m.jumps,climbs:m.climbs,helm:r.helm,boat:r.fleet?.locations?.find(b=>b.id===r.helm),phase:r.phase,walk:r.walk,channel:r.fleet?.channel,auto:r.assisted,stage:z.stage,location:z.location,pick:z.goal,carrier:z.prop,acts:g.actions().candidates.map(c=>c.id),show:g.actions().receiver,steering:g.camera(),mark:g.navigation(),audio:g.audio()?.fishing}
   }))); await shot(name);
  };
- const wait=async(fn,arg,timeout=185000)=>await p.waitForFunction(fn,arg,{timeout});
+ const wait=async(fn,arg,timeout=185000)=>await p.waitForFunction(fn,arg,{timeout:wk?timeout:Math.max(180000,timeout*4)});
  const confirm=async id=>{
    for(let i=0;i<8;i++){
     const [current,choices]=await p.evaluate(()=>[window.__gta.actions().receiver.id,window.__gta.actions().candidates.map(o=>o.id)]);
@@ -168,6 +168,8 @@ try{
   await navigate({x:-33+c*u+s*f,z:367-s*u+c*f},.31);
   await p.evaluate(a=>{let g=window.__gta;g.cam.yaw=a;g.cam.idle=0},Math.atan2(-s*side,c*side));
   await steps(4);await mark('06-barco');
+  if(!touch&&chart)assert.equal(await p.evaluate(()=>document.activeElement.closest('#hud button')?.id??null),null,
+    'movement after map must release HUD button before climbing');
   await tap('#jump','Space');await steps(7);
   await wait(()=>window.__gta.harbor().ride.helm===6,null,65000);await mark('07-leme');
   await navigate('pick',0,33);await mark('08-cesto');

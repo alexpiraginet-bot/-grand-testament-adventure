@@ -4,7 +4,7 @@ import {stoneAccess} from './traversal-stone.ts';
 import {boatName} from './free-boat-play.ts';
 import {SKIFF} from './harbor-fleet.ts';
 import {WaterPath} from './water-path.ts';
-import type {VillagePhysics} from './village-physics.ts';
+import {BODY_STEP,type VillagePhysics} from './village-physics.ts';
 import type {Obstacle} from './world-layout.ts';
 import type {StreetCrowd} from './residents.ts';
 import {BRUSH_REPLY,BRUSH_END,type StreetBump} from './street-contact.ts';
@@ -37,20 +37,26 @@ export function exploration(o:ExploreOptions){
   const stone=stoneAccess(physics,o.stones??[],(x,z)=>
     o.other(x,z)||!!o.crowd()?.occupied(x,z,.33)||harbor.blocked(x,z)||ride.blocked(x,z)||deck(x,z)!==null);
   registerPiers(physics,ride.piers);
-  for(const b of harbor.solids)physics.addBody(b);
+  for(const b of harbor.walkSolids)physics.addBody(b);
+  const shoreHeight=(x:number,z:number)=>Math.max(deck(x,z)??-Infinity,harbor.footing(x,z));
   const clear=(a:Vec2,b:Vec2)=>physics.clearLine(a,b);
   const world:TravelSpace={
     support(x,z,y,standing){
       const floor=physics.supportAt(x,z,y,standing);
-      const h=deck(x,z);
-      return h===null?floor:Math.max(floor,h);
+      return Math.max(floor,shoreHeight(x,z));
     },
     ceiling:(x,z,y)=>physics.ceilingAt(x,z,y),
     wave:(x,z)=>o.wave(x,z,time),
     ledge(p,y,angle,drive,speed){
       const wet=y<.2?shore.ledge(p,y,angle,o.mayBoard?.()??true):null;
+      if(wet&&!wet.boat){
+        // Hands should find the basalt cap, not the taller timber rail.
+        const lip=harbor.footing(wet.edge.x,wet.edge.z);
+        if(lip>wet.floor+.03)wet.top=lip;
+      }
       return wet??stone.ledge(p,y,angle,drive,speed);
     },
+    vault:stone.vault,
     climbEnd:g=>{
       path.clear();
       if(g.boat){
@@ -69,8 +75,7 @@ export function exploration(o:ExploreOptions){
         // The outlying yards keep their own loading and collision index.
         // Their side ropes are already registered as finite volumes above.
         if(ride.quayBlocked(x,z))return true;
-        const h=deck(x,z);
-        return h!==null&&h>y+(standing?.26:.001);
+        return shoreHeight(x,z)>y+(standing?BODY_STEP:.001)||harbor.steep(x,z,p.x,p.z,y+BODY_STEP);
       });
       if(canChat&&crowd&&!motion.airborne&&!motion.swimming){
         const hit=crowd.brush(point,motion.vx,motion.vz,y,clear);
