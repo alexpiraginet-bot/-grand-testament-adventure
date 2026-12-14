@@ -1259,3 +1259,22 @@ Ao testar a viagem pela Bíblia, voltamos à posição certa em Cafarnaum e vimo
 reaproveita ao retomar a mesma missão do mesmo perfil. Viajar pelo mapa antes de ler a
 passagem mantém o pedido de leitura. O dado desaparece na chegada, sem mudar o formato
 dos arquivos de progresso. O teste confere a instrução da missão e as coordenadas.
+
+### 14/12/2026 · Contato e equilíbrio em Cafarnaum
+
+À saída da praia, no encontro com Simão, reproduzimos um bloqueio da caminhada.
+O navegador do personagem aceitava uma posição da margem que o recuo recusava
+por usar outra amostra do relevo. Os dois agora validam o mesmo trecho. Na janela
+instalada, após a chamada, Simão abriu passagem e retomou o caminho. As falas de
+convivência aparecem com a indicação de narrativa do jogo.
+
+A Galileia abre seu mundo Rapier quando começa a partida. O motor vem do mesmo
+módulo usado em Jerusalém. No cais, na vila e na feira é possível empurrar
+objetos soltos e carregar os leves. O pano cede ao toque. No barco o jogador
+pode sair do leme e mudar de bordo. O casco responde à mudança de peso e ao salto.
+
+O teste nas portas mostrou que a suavização da câmera escondia a altura dos
+degraus. O pé agora lê a aresta real e a câmera mantém o percurso suave.
+O salto entre terraços conserva a velocidade de saída. Os testes cobrem também
+a passagem do objeto pelo limite de simulação e a retomada depois de uma viagem.
+O [guia da R36](FISICA-R36.md) traz os controles e os limites desta versão.

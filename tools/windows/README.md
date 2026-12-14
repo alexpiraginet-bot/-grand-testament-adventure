@@ -146,6 +146,17 @@ O cabeçalho de 16 bytes pertence àquela mesma saída. O log registra o índice
 o estado e a duração. Descarte as amostras com gravação de arquivos ao medir
 desempenho.
 
+### Medir uma cena da Galileia
+
+Use `window.__gta.physics(true)` depois do aquecimento para zerar a amostra. Deixe o jogo avançar durante a medição. Ao terminar cada cena, grave uma única linha no log.
+
+```js
+const {awake,sleeping,stepMs,medianMs,p95Ms,samples}=window.__gta.physics()
+chrome.webview.postMessage('qa:log:PHYS '+JSON.stringify({name,awake,sleeping,stepMs,medianMs,p95Ms,samples}))
+```
+
+O campo `name` identifica a cena do roteiro local, como `cais`, `vila`, `patio` ou `pescador`. O tempo de CPU por passo, em milissegundos, inclui a preparação das cápsulas, o contato, os objetos, a água e o tecido. A janela móvel conserva até 1.200 passos. Os contadores excluem corpos fixos e cinemáticos. O modo de depuração oferece `objects()` para ler os artigos no entorno e `batches()` para comparar volumes de desenho e visibilidade no enquadramento principal. Faça a leitura de geometria fora do trecho cronometrado.
+
 ### Comparar o efeito de antecipar a cópia
 
 Por padrão, o jogo antecipa a cópia. Execute o ensaio com a configuração

@@ -4,6 +4,14 @@ Jogo em terceira pessoa para navegador e Windows. A série de Reels do Bíblia C
 
 **Pescadores de gente · Marcos 1:16–20** é o primeiro episódio. Desça à praia, chame Simão e André, depois Tiago e João. As falas marcadas como Escritura seguem a Bíblia Livre. Também é possível escolher **Explorar Cafarnaum** para visitar a feira, entrar nas casas, cuidar dos animais, transportar objetos e remar no lago.
 
+## Física de Cafarnaum · R36
+
+Em **Lago**, procure um cesto no cais. Use **E** para pegar. Com ele nas mãos, toque em **E** para pousar ou segure até aparecer **Solte para lançar** e solte. No celular, use o botão de ação. **Q** alterna entre as opções ao alcance. Experimente também as pedras perto da ponta do cais.
+
+Ao assumir o leme em águas livres, selecione **Andar no convés**. Use **A** e **D** para sentir a inclinação do barco. Escolha **Voltar ao leme** para manobrar. Para mergulhar, mantenha a direção de um bordo livre e pressione **Espaço**.
+
+[Interações, limites e como testar a física](docs/FISICA-R36.md)
+
 ## Casa de oração · Mateus 21:12–13 · prévia R35T
 
 Abra **Episódios → Casa de oração** para começar no Templo. Em uma partida da Galileia, use **Mapa → Guia → Viajar a Jerusalém**. Na jornada, também é possível abrir a Bíblia com **B**, procurar **Casa de oração** em **A história em ordem** e escolher **Jogar episódio**.
@@ -135,7 +143,7 @@ Detalhes em [docs/CONSTRUA-CONOSCO.md](docs/CONSTRUA-CONOSCO.md).
   outros. Se o dispositivo WebGPU ou o contexto WebGL cair, o jogo mostra um erro com "Tentar novamente" e
   "Abrir modo compatível", sem recarregar sozinho. **Vite 8.3.5**, **TypeScript 7.0.2**.
   Versões travadas no `package-lock.json`.
-- **Física local** em `src/village-physics.ts`, `src/handwork-physics.ts`, `src/handwork-fracture.ts` e `src/harbor-ride*.ts`. Há colisão de portas, reações de objetos, fragmentação da cerâmica, apoio dos pés, quedas, nado e nove barcos com comando direto na exploração livre. [Ofícios](docs/OFICIOS.md) e [Navegação](docs/NAVEGACAO.md) explicam os limites de cada sistema.
+- **Física local** em `src/physics/`, `src/village-physics.ts`, `src/handwork-physics.ts`, `src/handwork-fracture.ts` e `src/harbor-ride*.ts`. Há colisão de portas, reações de objetos, fragmentação da cerâmica, apoio dos pés, quedas, nado e nove barcos com comando direto na exploração livre. [Ofícios](docs/OFICIOS.md) e [Navegação](docs/NAVEGACAO.md) explicam os limites de cada sistema.
 - O [terreno regional](docs/TERRENO-REGIONAL.md) usa 72 mosaicos de elevação verificados por SHA-256. A configuração local usa apenas Cafarnaum e seu horizonte.
 - `tools/build_world.py` prepara os dados de Cafarnaum e do episódio.
   - relevo de 3 km × 3 km em volta do ponto de Cafarnaum (AWS Terrain Tiles z14, ~8 m por pixel; a fonte é o SRTM

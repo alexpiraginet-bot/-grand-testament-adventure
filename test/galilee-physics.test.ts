@@ -150,4 +150,3 @@ test('2 · crossing the outer radius does not pin a load in mid-air or lose mome
     assert.equal(sim.props.current.size,0);
   }finally{sim.dispose();}
 });
-

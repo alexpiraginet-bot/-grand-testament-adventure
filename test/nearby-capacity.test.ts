@@ -85,4 +85,3 @@ test('moved yard jars can all share a gate without reserving the entire village 
     }
   }
 });
-
