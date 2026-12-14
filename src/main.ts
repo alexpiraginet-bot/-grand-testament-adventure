@@ -415,7 +415,9 @@ async function main() {
   startup.signal.addEventListener('abort',roofs.dispose,{once:true});
   const life=townLife({terrain,start:pt(P.start),beach:pt(P.beach),routes:keep,plans:localPlans,boxes:localBoxes,margin:movementMargin});
   const work=handwork(town,actor.root,household,commerce,houseMaps,startupProfile.mobile||quality==='low',[...keep,...life?.keepClear??[]]);
-  const tasks=new VillageTasks(household,()=>work.carrying);
+  let physical:GalileePhysics|undefined,physicsState='idle';
+  const loadedHands=()=>work.carrying||!!physical?.hands.carrying;
+  const tasks=new VillageTasks(household,()=>loadedHands());
   scene.add(work.group);town.boxes.push(...work.boxes);
   town.physics.addMarketCovers(town.market);
   for(const box of work.boxes)town.physics.addBody(box);
@@ -717,7 +719,7 @@ async function main() {
   const atlas=galileeAtlas(terrain,network,lanes);
   let walkingTo:Vec2|null=null,doorHeading:number|null=null,doorOrbit:number|null=null,doorSettle=0;
   const walkBlock=()=>drawing.active?'Solte a corda antes de seguir a pé':bond.active?'Termine o carinho para seguir a pé':mountTrip.active?'Desça do jumento para seguir a pé':ascent.active||motion.inMotion||motion.depth>.5||!ride.active&&motion.y-footSurface(player.pos.x,player.pos.z)>.17?'Volte a pisar em terra firme para seguir':walkingRestriction({
-    visiting,aboard:ride.active,carrying:work.carrying,delivery:!!commerce.destination,
+    visiting,aboard:ride.active,carrying:loadedHands(),delivery:!!commerce.destination,
     talking:!!activeTalk,leading:animals.walkSpeed!==null,
   });
   hud.setVillage(town.homes,town.market,compass.waypointAt,atlas);
@@ -1123,7 +1125,7 @@ async function main() {
     simao:()=>simNav,visiting:()=>visiting,occupied:(x,z,r)=>!!residents.crowd?.occupied(x,z,r),
   });
   const storyHull:StoryHull&{scale:number}={...boatPos,yaw:theBoat.group.rotation.y,scale:1};
-  const mayBoard=()=>visiting&&!work.carrying&&animals.walkSpeed===null;
+  const mayBoard=()=>visiting&&!loadedHands()&&animals.walkSpeed===null;
   const bond=new DonkeyBond({
     care:animals,ready:a=>patPose.available&&!!faunaScene?.canPat(a),
     clear:(a,p,q)=>{
@@ -1392,7 +1394,6 @@ async function main() {
   startup.signal.addEventListener('abort',skipping.dispose,{once:true});
   // Defer both the bindings and WASM until the first live frame, outside
   // the loading screen, intro, Bible and the route to the Temple.
-  let physical:GalileePhysics|undefined,physicsState='idle';
   function startPhysics(){
     physicsState='loading';
     void import('./physics/world.ts').then(async m=>{
@@ -1401,6 +1402,18 @@ async function main() {
       try{
         m.register(world.props,town,markets,harbor,contents);
         world.terrain(town.physics,harbor.piers);
+        const clearStones=m.placeStones(world.props,scene,town.physics,harbor.piers);
+        startup.signal.addEventListener('abort',clearStones,{once:true});
+        world.water.lake={
+          wave:(x,z)=>lakeY(x,z,t),bed:(x,z)=>town.physics.ground(x,z),
+          splash:(x,z,power,heading)=>{if(wake.skip(x,z,power,heading))sfx.skip(power);},
+        };
+        world.hands.space!.support=(x,z,ceiling)=>Math.max(deck(x,z)??-Infinity,
+          town.physics.supportAt(x,z,ceiling,false));
+        world.hands.onRelease=toss=>{
+          if(toss)sfx.action('work:toss');
+          gamepad.feedback();
+        };
         world.foot.onContact=({prop,speed})=>{
           if(speed>1.2){
             sfx.action('work:land',prop.kind==='jar'||prop.kind==='amphora'?'jar':prop.kind==='basket'?'basket':'yarn');
@@ -1416,6 +1429,8 @@ async function main() {
       console.warn('Física de objetos indisponível',error);
     });
   }
+  window.addEventListener('blur',()=>physical?.hands.cancelPress(),{signal:startup.signal});
+  document.addEventListener('visibilitychange',()=>physical?.hands.cancelPress(),{signal:startup.signal});
   let frozen = false;                                    // ?debug only (__gta.freeze): the story's clock held; camera and controls run
 
   // the bench flies its shots without the start card, so it is never held here
@@ -1432,6 +1447,7 @@ async function main() {
     const real = (now - last) / 1000; last = now;
     const paused = panelPauses.size>0||overlayIsOpen();
     // A menu is static DOM. Keep the last frame on screen and let the GPU rest.
+    if(paused)physical?.hands.cancelPress();
     if(paused&&!photo.active&&!bench)return;
     const dt = paused ? 0 : Math.min(DT_MAX, real); t += dt;  // modal panels pause mission time as well as controls
     const shot = bench ? bench.shot ?? bench.shots[benchHold] ?? null : null;
@@ -1486,7 +1502,7 @@ async function main() {
     const live=playing&&!frozen&&!shot&&(!ended||roaming);
     const activeDt=live?dt:0;
     const freeHands=live&&!activeTalk&&state.phase!=='line'&&roam.phase!=='line'&&teaching.phase!=='line'&&teachingAnnounceLeft<=0;
-    const canRest=freeHands&&!mountTrip.active&&!ride.active&&!cruise.active&&!work.carrying&&animals.walkSpeed===null&&
+    const canRest=freeHands&&!mountTrip.active&&!ride.active&&!cruise.active&&!loadedHands()&&animals.walkSpeed===null&&
       !animals.gesture&&!harbor.gesture&&!skipping.busy;
     if(resting.active&&!canRest&&!paused&&!frozen)resting.reset();
     const jump=input.takeJump()&&freeHands&&!motion.climbing&&!ascent.active;
@@ -1630,7 +1646,7 @@ async function main() {
           cam.pitch+=(.285-cam.pitch)*k*.45;
         }
       }else if(!frozen||l>.08){
-        const drive={x:dx,z:dz,run:input.run,jump:jump&&!diving,walkSpeed:animals.walkSpeed,loaded:work.carrying};
+        const drive={x:dx,z:dz,run:input.run,jump:jump&&!diving,walkSpeed:animals.walkSpeed,loaded:loadedHands()};
         const lastHeading=player.heading;
         explorer.manual(player,dt,resting.guide(player,motion,drive,dt));
         bond.releaseTurn(player,lastHeading,activeDt);
@@ -1695,7 +1711,7 @@ async function main() {
     shoes.prepare(player);
     actor.update(motion.climbing||ascent.active&&!ascent.approaching?0:mv/strideRate*(1-motion.swim)*(1-motion.air),dt*strideRate,
       animals.gesture||state.phase==='line'&&state.line?.ref==='Marcos 1:17'||
-      roam.phase==='free'&&teaching.phase==='line'&&teaching.index===0,work.carrying);
+      roam.phase==='free'&&teaching.phase==='line'&&teaching.index===0,loadedHands());
 
     if(simao&&simNav){
       const allowed=audioAllowed()&&!frozen&&!shot;
@@ -1716,6 +1732,9 @@ async function main() {
     }
     if(life&&roam.phase==='free'&&!paused&&!frozen&&!shot)applyTeaching(beginTeaching(teaching));
     const actionPressed=input.takeAction(),changeFocus=input.takeFocus();
+    const handButton=input.actionHeld||gamepad.holding();
+    if(live&&freeHands)physical?.hands.button(player,gy,activeDt,handButton);
+    else physical?.hands.cancelPress();
     const actionAllowed=live&&!motion.airborne&&!motion.climbing&&state.phase!=='line'&&roam.phase!=='line'&&teaching.phase!=='line'&&teachingAnnounceLeft<=0;
     if(crewReply&&(crewReply.until<=t||ride.active||!motion.wet))crewReply=null;
     if(basketReply&&(basketReply.until<=t||!visiting))basketReply=null;
@@ -1848,6 +1867,12 @@ async function main() {
         if(actionFocus&&!nearActions.some(o=>o.id===actionFocus))actionFocus=null;
         return receiver({ongoing:null,candidates:nearActions,chosen:actionFocus,mission:null});
       }
+      if(physical?.hands.carrying){
+        nearActions=actionAllowed?physical.hands.targets(player,gy):[];
+        if(actionFocus&&!nearActions.some(target=>target.id===actionFocus))actionFocus=null;
+        hasMissionAction=false;
+        return receiver({ongoing:null,candidates:nearActions,chosen:actionFocus,mission:null});
+      }
       const nav=actualNpc();
       const targets:Target[]=nav&&simao?.root.visible?[{id:'talk:simao',kind:'talk',label:'Conversar com Simão',
         anchor:{...nav.pos},height:terrain.heightAt(nav.pos.x,nav.pos.z),available:true}]:[];
@@ -1855,10 +1880,10 @@ async function main() {
         ...residents.crowd?.targets(player.pos,household.trade.figs>0)??[]);
       if(visiting&&actionAllowed){
         if(freeHands&&!ride.active&&!cruise.active&&!resting.active&&motion.standing&&!motion.wet&&
-          !work.carrying&&!harbor.gesture&&!skipping.busy&&deck(player.pos.x,player.pos.z)===null)
+          !loadedHands()&&!harbor.gesture&&!skipping.busy&&deck(player.pos.x,player.pos.z)===null)
           targets.push(...mountTrip.offers(player.pos,gy));
         if(!ride.active&&!activeTalk&&!cruise.active&&motion.standing&&!motion.wet&&deck(player.pos.x,player.pos.z)===null&&
-          !work.carrying&&!commerce.destination&&fishingStage()!=='returned'&&!crewReply&&!basketReply&&
+          !loadedHands()&&!commerce.destination&&fishingStage()!=='returned'&&!crewReply&&!basketReply&&
           !harbor.gesture&&!animals.gesture&&animals.walkSpeed===null){
           const pass=residents.crowd?.passageTarget({pos:player.pos,heading:player.heading,height:gy});
           if(pass)targets.push(pass);
@@ -1867,6 +1892,8 @@ async function main() {
         else if(trip)targets.push(...journey.targets(player.pos));
         targets.push(...ride.targets(player.pos));
       }
+      if(physical&&actionAllowed&&canRest&&motion.standing&&!resting.active&&!bond.active&&!drawing.busy&&
+        !ascent.active&&!roofRun.active&&!motion.swimming)targets.push(...physical.hands.targets(player,gy));
       nearActions=actionAllowed?candidates(targets,{pos:player.pos,heading:player.heading,height:gy},{
         clearLine:(a,b)=>town.physics.clearLine(a,b),deepWater:p=>!ride.active&&(deck(p.x,p.z)??terrain.heightAt(p.x,p.z))<-.52,
       }):[];
@@ -1878,7 +1905,7 @@ async function main() {
       if(actionAllowed&&!ride.active&&motion.wet&&motion.standing&&motion.depth<=.82&&household.bag.water<LIMIT){
         nearActions.push({id:'shore:fill',kind:'act',label:'Encher cantil',anchor:{...player.pos},height:gy,available:true});
       }
-      if(actionAllowed&&!ride.active&&!activeTalk&&motion.standing&&mv<.16&&!cruise.active&&!work.carrying&&
+      if(actionAllowed&&!ride.active&&!activeTalk&&motion.standing&&mv<.16&&!cruise.active&&!loadedHands()&&
         !harbor.gesture&&!animals.gesture&&animals.walkSpeed===null&&skipping.canStart(player.pos,gy,cam.yaw))
         nearActions.push({id:'shore:skip',kind:'act',label:'Quicar pedrinha',anchor:{...player.pos},height:gy,available:true});
       if(actionAllowed&&canRest&&!resting.active&&motion.standing&&!motion.wet){
@@ -1926,7 +1953,15 @@ async function main() {
     else if(selected.to==='target'&&selected.id==='talk:simao')activeTalk=beginConversation(state.followers.includes('simao'));
     else if(selected.to==='target'){
       const [kind,code]=selected.id.split(':');
-      if(kind==='rope'&&visiting){
+      if(kind==='prop'&&physical){
+        const used=physical.hands.use(selected.id,player,gy,handButton);
+        if(used&&code==='take'){
+          household.say('Toque para pousar. Segure e solte para arremessar.',3.8);
+          sfx.action('work:take-prop');gamepad.feedback();
+          cruise.cancel();swimPath.cancel();doorSettle=0;
+        }
+        actionFocus=null;contextAction.clear();
+      }else if(kind==='rope'&&visiting){
         if(drawing.use(code))gamepad.feedback();
         actionFocus=null;contextAction.clear();
       }else if(kind==='bond'&&visiting){
@@ -2053,15 +2088,15 @@ async function main() {
         if(animals.use(selected.id,player.pos))feedback(selected.id);
       }else if(kind==='ride'&&visiting){
         if(!ride.active)persist(false);
-        household.say(ride.use(selected.id,player,cam,work.carrying,animals.walkSpeed!==null));
+        household.say(ride.use(selected.id,player,cam,loadedHands(),animals.walkSpeed!==null));
         feedback(selected.id);
       }else if(kind==='harbor'){
-        const catchResult=work.carrying?{message:'Deixe sua carga antes de lançar a rede.',coins:0}:harbor.use(player.pos);
+        const catchResult=loadedHands()?{message:'Deixe sua carga antes de lançar a rede.',coins:0}:harbor.use(player.pos);
         if(catchResult.coins>0){
           household.trade.coins+=catchResult.coins;household.persist();
         }
         household.say(catchResult.message);
-        if(!work.carrying)feedback(selected.id,undefined,catchResult.coins);
+        if(!loadedHands())feedback(selected.id,undefined,catchResult.coins);
       }else if(kind==='work'){
         if(work.use(selected.id,player))feedback(selected.id);
       }else if(household.use(selected.id,player.pos)){
@@ -2298,17 +2333,18 @@ async function main() {
       !swimPath.active&&!jump&&!look.dx&&!look.dy&&Math.hypot(input.move.x,input.move.y)<.08);
     hero.root.visible=!!shot||!photo.noHero&&!inspecting&&!post&&greeting<.73&&camera.position.distanceToSquared(head)>.78**2;
     const handGesture:FishingGesture|undefined=motion.inMotion||motion.air>0?undefined:harbor.gesture;
-    work.update(player,shot||frozen?0:dt,handGesture,motion.swim>0||motion.swimming||motion.climbing);
-    domesticPose.update(paused||frozen?0:dt,mv,mountTrip.active||!!shot||overhead||!!activeTalk||lineOn||ride.active||motion.inMotion||work.carrying||!!handGesture||animals.gesture);
+    const hand=work.update(player,shot||frozen?0:dt,handGesture,motion.swim>0||motion.swimming||motion.climbing,physical?.hands.grip);
+    physical?.hands.follow(activeDt,player,gy,hand,motion.swimming||motion.climbing);
+    domesticPose.update(paused||frozen?0:dt,mv,mountTrip.active||!!shot||overhead||!!activeTalk||lineOn||ride.active||motion.inMotion||loadedHands()||!!handGesture||animals.gesture);
     if(ride.active&&!ride.access?.active&&!motion.inMotion&&motion.air===0)ride.hands(hero.root);
-    traversalPose.apply(activeDt,{speed:mv,loaded:work.carrying,oars:handGesture?.oars,swim:motion.swim,air:motion.air,vy:motion.vy,stroke:motion.stroke,
+    traversalPose.apply(activeDt,{speed:mv,loaded:loadedHands(),oars:handGesture?.oars,swim:motion.swim,air:motion.air,vy:motion.vy,stroke:motion.stroke,
       land:motion.land,bump:explorer.bump,depth:motion.depth,seat:resting.pose,roof:ascent.pose??undefined,...motion.pose,...(anil.visit.pose?{anchor:anil.visit.pose}:{})});
     if(visiting&&freeHands&&!ride.active&&!mountTrip.active&&!motion.wet)
       streetTalk.aside(explorer.aside,explorer.replying);
     if(!photo.active&&!overhead&&!shot&&!mountTrip.active&&!resting.active&&!motion.inMotion&&!motion.wet&&!ride.active)
-      politePose.apply(activeDt,streetTalk.pose,work.carrying||!!handGesture||!!animals.gesture||!!bond.touch||!!drawing.touch);
+      politePose.apply(activeDt,streetTalk.pose,loadedHands()||!!handGesture||!!animals.gesture||!!bond.touch||!!drawing.touch);
     harbor.carrier.update(t,activeDt,player.pos,fishingStage(),hero.root,ride.crossing?null:ride.helm,ride.helmPose,motion.swimming?clearTow:undefined);
-    skipping.update(activeDt,player.pos,cam.yaw,ride.active||motion.inMotion||work.carrying||mv>.25||!!activeTalk||!!handGesture);
+    skipping.update(activeDt,player.pos,cam.yaw,ride.active||motion.inMotion||loadedHands()||mv>.25||!!activeTalk||!!handGesture);
     const waterY=motion.wet&&!ride.active?lakeY(player.pos.x,player.pos.z,t):undefined;
     wetCloth.update(activeDt,waterY!==undefined,waterY);
     const surfaceSwim=submersion.offset<.24;
@@ -2342,7 +2378,7 @@ async function main() {
       const {station,side,frame}=drawing.guard;
       if(Math.hypot(player.pos.x-station.x,player.pos.z-station.z)<1.65)wellPose.brace(station,side,frame.floor,drawing.walkingGuard);
     }
-    if(bond.touch&&!shot&&!work.carrying&&!mountTrip.active&&!ride.active&&!motion.inMotion&&faunaScene?.touchPoint)
+    if(bond.touch&&!shot&&!loadedHands()&&!mountTrip.active&&!ride.active&&!motion.inMotion&&faunaScene?.touchPoint)
       patPose.apply(bond.touch.side,bond.touch.t,faunaScene.touchPoint,bond.touch.scale);
     const rung=woodSteps.update(ascent.pose);
     if(playing&&!shot&&!frozen)sfx.world(dt,{...player.pos,hooves,mounted:mountTrip.animal?.id,immersion:submersion.blend,yaw:cam.yaw,heading:player.heading,speed:mv,height:gy,walkTime:actor.walkTime,

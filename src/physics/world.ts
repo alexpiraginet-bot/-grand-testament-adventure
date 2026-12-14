@@ -2,11 +2,14 @@ import type RAPIER from '@dimforge/rapier3d-compat';
 import {MOTION} from '../traversal.ts';
 import type {Vec2} from '../missions.ts';
 import {PropPool} from './props.ts';
+import {WaterContact} from './water.ts';
+import {Handling} from './handling.ts';
 import {FootContact} from './contact.ts';
 import {GroundField} from './land.ts';
 import type {Pier} from '../harbor-pier.ts';
 import {loadRapier} from './engine.ts';
 
+export {placeStones} from './stones.ts';
 export {register} from './placement.ts';
 export const STEP=MOTION.step;
 const MAX_FRAME=1/12;
@@ -19,6 +22,8 @@ export class GalileePhysics {
   readonly engine:typeof RAPIER;
   readonly props:PropPool;
   readonly foot:FootContact;
+  readonly hands:Handling;
+  readonly water=new WaterContact();
   private land?:GroundField;
   private remainder=0;
   private ticks=0;
@@ -34,6 +39,7 @@ export class GalileePhysics {
     this.world=new engine.World({x:0,y:-9.81,z:0});
     this.props=new PropPool(this,mobile);
     this.foot=new FootContact(this.props);
+    this.hands=new Handling(this.props);
     this.world.timestep=STEP;
     this.world.integrationParameters.maxCcdSubsteps=2;
   }
@@ -41,6 +47,10 @@ export class GalileePhysics {
   terrain(land:ConstructorParameters<typeof GroundField>[1],piers:readonly Pier[]=[]){
     this.land=new GroundField(this,land,piers);
     this.props.onMove=p=>this.land!.track(p);
+    this.hands.space={
+      support:(x,z)=>land.ground(x,z),
+      clip:(from,to,p)=>this.land!.clip(from,to,p),
+    };
   }
 
   advance(seconds:number,at?:Vec2){
@@ -55,6 +65,7 @@ export class GalileePhysics {
     this.land?.update(this.props);
     for(let i=0;i<count;i++){
       this.foot.step(STEP);
+      this.water.step(this.props,STEP);
       this.world.step();
       this.props.settleNew();
       this.props.budget();
@@ -75,7 +86,7 @@ export class GalileePhysics {
     });
     const s=this.samples.slice(0,Math.min(HISTORY,this.measured)).sort();
     const stepMs=s.length?s.reduce((sum,x)=>sum+x,0)/s.length:null;
-    const result={ticks:this.ticks,contact:this.foot.diagnostics(),awake,sleeping,limit:this.props.limit,registered:this.props.all.size,stepMs,samples:s.length,
+    const result={ticks:this.ticks,contact:this.foot.diagnostics(),water:this.water.diagnostics(),hands:this.hands.diagnostics(),awake,sleeping,limit:this.props.limit,registered:this.props.all.size,stepMs,samples:s.length,
       medianMs:s[Math.floor(s.length/2)]??null,p95Ms:s[Math.ceil(s.length*.95)-1]??null};
     if(reset)this.measured=0;
     return result;

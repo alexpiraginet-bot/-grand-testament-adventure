@@ -21,7 +21,7 @@ const BEST_KEY='grand-testament.galileia.quiques.v1';
 const GRAVITY=9.81,MAX_SKIPS=5,NEAR=.90,FAR=19,WATER=4.5,RADIUS=.014;
 const {clamp,smoothstep}=THREE.MathUtils;
 
-function pebble(){
+export function pebble(){
   const shape=new THREE.IcosahedronGeometry(1,1);
   const vertices=shape.attributes.position;
   for(let i=0;i<vertices.count;i++){

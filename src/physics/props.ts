@@ -14,7 +14,7 @@ export type PropSpec={
   box?:Obstacle;
   paint?:(pose:Pose)=>void;
 };
-export type Prop=PropSpec&Pose&{body?:RAPIER.RigidBody;changed:boolean;settled:boolean};
+export type Prop=PropSpec&Pose&{body?:RAPIER.RigidBody;carried?:boolean;changed:boolean;settled:boolean};
 export const ENTER=12,LEAVE=20;
 const key=(i:number,j:number)=>i+65536*j;
 const cell=(p:Vec2)=>key(Math.floor(p.x/ENTER),Math.floor(p.z/ENTER));
@@ -94,7 +94,7 @@ export class PropPool {
   focus(at:Vec2){
     const moved=this.previous.x!==at.x||this.previous.z!==at.z;
     for(const p of this.current.values()){
-      if((moved||!p.settled)&&distance2(at,p.position)>LEAVE*LEAVE)this.leave(p);
+      if(!p.carried&&(moved||!p.settled)&&distance2(at,p.position)>LEAVE*LEAVE)this.leave(p);
     }
     if(!moved&&!this.dirty)return;
     this.previous.x=at.x;this.previous.z=at.z;
@@ -113,7 +113,7 @@ export class PropPool {
   settleNew(){
     for(const p of this.primed){
       const body=p.body!;
-      if(body.isSleeping())continue;
+      if(p.carried||body.isSleeping())continue;
       const v=body.linvel(),w=body.angvel();
       if(v.x*v.x+v.y*v.y+v.z*v.z+w.x*w.x+w.y*w.y+w.z*w.z>1e-7){
         this.activate(p);
@@ -143,7 +143,7 @@ export class PropPool {
   }
   private sync(p:Prop){
     const body=p.body!;
-    if(anchored(p))return;
+    if(p.carried||anchored(p))return;
     const asleep=body.isSleeping();
     if(p.settled&&asleep)return;
     p.position=body.translation();p.rotation=body.rotation();
@@ -154,6 +154,6 @@ export class PropPool {
   syncFrame(){for(const p of this.current.values())this.sync(p);}
   nearby(){
     return Array.from(this.current.values(),p=>({id:p.id,kind:p.kind,position:{...p.position},
-      rotation:{...p.rotation},half:p.half,mass:GOODS[p.kind].mass,changed:p.changed,sleeping:p.body!.isSleeping(),dynamic:p.body!.isDynamic()}));
+      rotation:{...p.rotation},half:p.half,mass:GOODS[p.kind].mass,carried:!!p.carried,changed:p.changed,sleeping:p.body!.isSleeping(),dynamic:p.body!.isDynamic()}));
   }
 }

@@ -323,6 +323,7 @@ export function setupGamepad(h:Hooks){
   }
   return {
     poll,feedback,
+    holding:()=>!!(active&&focused&&!waitNeutral&&mode==='play'&&current&&(current.buttons&PAD.south)),
     depth():DivePad|null{
       if(!current||!active||!focused||waitNeutral||mode!=='play')return null;
       // While comparing two pictures the triggers belong to the slider.

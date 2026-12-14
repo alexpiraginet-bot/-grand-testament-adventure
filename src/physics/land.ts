@@ -1,9 +1,10 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type {Vec2} from '../missions.ts';
 import type {Obstacle} from '../world-layout.ts';
-import type {VillagePhysics} from '../village-physics.ts';
+import {impact,type VillagePhysics} from '../village-physics.ts';
 import type {Pier} from '../harbor-pier.ts';
 import {yaw,distance2,type PropPool,type Kit,type Prop} from './props.ts';
+import type {Point} from './props.ts';
 import {wallMask} from './materials.ts';
 
 type Wall={shape:RAPIER.Collider;x:number;z:number;rot:number};
@@ -102,7 +103,23 @@ export class GroundField {
       w.shape.setRotation(yaw(o.rot));w.x=o.x;w.z=o.z;w.rot=o.rot;
     }
   }
+  private obstacles=new Set<Obstacle>();
+  clip(start:Point,goal:Point,p:Prop){
+    this.obstacles.clear();
+    this.land.surfaces(start,2,this.obstacles);
+    let weight=1;
+    const r=Math.min(.31,p.half.x);
+    for(const box of this.obstacles){
+      if(box===p.box||!box.hx||box.top!==undefined&&box.top<=Math.min(start.y,goal.y)-p.half.y)continue;
+      const at=impact(start,goal,box,r);
+      if(at<weight)weight=Math.max(0,at-.016);
+    }
+    if(weight>=1)return goal;
+    return {x:start.x+weight*(goal.x-start.x),y:start.y+weight*(goal.y-start.y),z:start.z+weight*(goal.z-start.z)};
+  }
   track(p:Prop){
-    if(p.box)this.land.replaceObstacle(p.box,footprint(p));
+    if(!p.box)return;
+    const where=p.carried?{...p.box,hx:0,hz:0,bottom:-100,top:-100}:footprint(p);
+    this.land.replaceObstacle(p.box,where);
   }
 }

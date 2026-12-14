@@ -33,6 +33,8 @@ export class Input {
   run = false;
   look = { dx: 0, dy: 0 };        // accumulated pixels since the last read
   private actionQueued = false;
+  private actionFinger:number|null=null;
+  get actionHeld(){return this.actionFinger!==null||this.keys.has('KeyE')||this.keys.has('Enter');}
   private jumpQueued = false;
   private jumpMode:JumpMode = 'hidden';
   private readonly jumpButton:HTMLButtonElement|null;
@@ -58,7 +60,7 @@ export class Input {
       knob.style.transform = ""; joy.style.transform = ""; joy.classList.remove("on");
     };
     this.resetControls = () => {
-      this.keys.clear(); this.actionQueued = false; this.focusQueued = false; this.jumpQueued = false; this.dragging = false;
+      this.keys.clear(); this.actionFinger=null; this.actionQueued = false; this.focusQueued = false; this.jumpQueued = false; this.dragging = false;
       this.lookId = null; this.look = { dx: 0, dy: 0 }; releaseStick();
     };
     addEventListener("keydown", (e) => {
@@ -129,6 +131,12 @@ export class Input {
       if (e.cancelable) e.preventDefault();
     };
     for (const ev of ["touchstart", "touchmove", "touchend", "touchcancel"] as const) canvas.addEventListener(ev, t, { passive: false });
+    actionBtn.addEventListener('pointerdown',e=>{
+      if(!this.suspended&&e.button===0)this.actionFinger=e.pointerId;
+    });
+    const releaseAction=(e:PointerEvent)=>{if(e.pointerId===this.actionFinger)this.actionFinger=null;};
+    addEventListener('pointerup',releaseAction);
+    addEventListener('pointercancel',releaseAction);
     press(actionBtn,()=>this.queueAction());
     if(jumpBtn)press(jumpBtn,()=>this.queueJump());
   }

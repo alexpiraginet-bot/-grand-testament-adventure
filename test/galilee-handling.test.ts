@@ -1,0 +1,78 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {GalileePhysics,STEP} from '../src/physics/world.ts';
+import {GOODS,CARRY_KG} from '../src/physics/materials.ts';
+import type {Kind} from '../src/physics/props.ts';
+
+async function scene(kind:Kind,floor=0){
+  const sim=await GalileePhysics.create();
+  const stone=kind==='stone',at={x:1,z:1};
+  const hero={pos:at,heading:Math.PI};
+  const half=stone?{x:.081,y:.024,z:.064}:{x:.26,y:.21,z:.26};
+  const p=sim.props.add({id:'tray:4',kind,center:{x:1,y:half.y,z:1.73},half});
+  sim.terrain({ground:()=>floor,surfaces(){},replaceObstacle(){}});
+  sim.advance(1/60,at);
+  const hands=sim.hands;
+  const pickup=()=>hands.use('prop:take:tray:4',hero,0,false);
+  const walk=(duration:number)=>{
+    for(let i=0;i<Math.round(duration/STEP);i++){
+      sim.advance(STEP,at);hands.follow(STEP,hero,0,null);
+    }
+  };
+  return {sim,p,at,hero,hands,pickup,walk};
+}
+
+test('4 · every article obeys the same 5 kg rule, pickup and release use one action',async()=>{
+  for(const kind of Object.keys(GOODS) as Kind[]){
+    const {sim,p,at,hero,hands,pickup,walk}=await scene(kind);
+    try{
+      const allowed=GOODS[kind].mass<=CARRY_KG;
+      assert.equal(!!hands.targets(hero,0).length,allowed,kind);
+      assert.equal(pickup(),allowed,kind);
+      if(!allowed)continue;
+      assert.equal(p.body!.isEnabled(),false);
+      assert.equal(hands.targets(hero,0).length,0);
+      walk(.5);
+      for(let i=0;i<240;i++){at.x+=.12;sim.advance(1/30,at);hands.follow(1/30,hero,0,null);}
+      assert.equal(hands.item,p);
+      assert.ok(Math.abs(p.position.x-at.x)<.001);
+      assert.deepEqual(hands.targets(hero,0).map(x=>x.id),['prop:place','prop:throw']);
+      assert.ok(hands.use('prop:place',hero,0,true));
+      hands.button(hero,0,.1,true);hands.button(hero,0,STEP,false);
+      walk(2);
+      assert.equal(hands.carrying,false);
+      assert.equal(p.body!.isEnabled(),true);
+      assert.ok(Math.abs(p.position.y-p.half.y)<.025&&p.position.z>1.5&&p.position.z<2.2,kind+JSON.stringify(p.position));
+    }finally{sim.dispose();}
+  }
+});
+
+async function shore(throwIt:boolean){
+  const {sim,p,at,hero,hands,pickup,walk}=await scene('stone',-2);
+  const strikes:number[][]=[];
+  try{
+    sim.water.lake={wave:()=>0,bed:()=>-2,splash:(...args)=>strikes.push(args)};
+    assert.ok(pickup());walk(.6);
+    hands.use('prop:place',hero,0,true);
+    hands.button(hero,0,.56,true);hands.cancelPress();
+    hands.button(hero,0,STEP,false);
+    assert.equal(hands.item,p);
+    hands.use('prop:place',hero,0,true);
+    hands.button(hero,0,throwIt?.49:.12,true);hands.button(hero,0,STEP,false);
+    let z=p.position.z;
+    for(let i=0;i<720;i++){
+      sim.advance(STEP,at);hands.follow(STEP,hero,0,null);
+      assert.ok(Math.abs(p.position.z-z)<.12);z=p.position.z;
+    }
+    assert.ok(p.position.y< -1.85&&p.position.y> -2.05,JSON.stringify(p.position));
+    return {strikes,...sim.water.diagnostics(),position:{...p.position}};
+  }finally{sim.dispose();}
+}
+test('4 · a released stone skips on a shallow approach, sinks on a drop and disturbs the same water',async()=>{
+  const target=await shore(true);
+  assert.deepEqual(await shore(true),target);
+  assert.ok(target.skips>=1&&target.strikes.length>=2,JSON.stringify(target));
+  const drop=await shore(false);
+  assert.equal(drop.skips,0);
+  assert.equal(drop.strikes.length,1);
+});

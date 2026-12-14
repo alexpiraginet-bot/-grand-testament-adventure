@@ -77,7 +77,7 @@ export function gripLayer(root:THREE.Group){
     q.setFromUnitVectors(u,direction).multiply(worldQ);
     worldOrientation(bone,q);
   }
-  function solve(a:Arm,kind:ItemKind){
+  function solve(a:Arm,kind:ItemKind,radius?:number){
     const [width,yaw,opening]=a.sign===1?fit[kind].right:fit[kind].left;
     wrist.copy(center);
     if(oars){
@@ -88,7 +88,7 @@ export function gripLayer(root:THREE.Group){
       wrist.y+=.043*a.sign*(1-extension);
       wrist.z+=.057*a.sign*(1-extension);
     }else{
-      wrist.x+=a.sign*width;wrist.z+=kind==='yarn'?.129:.113;
+      wrist.x+=a.sign*(radius===undefined?width:THREE.MathUtils.clamp(radius*.89,.09,.305));wrist.z+=kind==='yarn'?.129:.113;
     }
     const axis=u.copy(wrist).sub(a.start);
     const length=THREE.MathUtils.clamp(axis.length(),Math.abs(a.upper-a.lower)+.001,a.upper+a.lower-.001);
@@ -105,7 +105,7 @@ export function gripLayer(root:THREE.Group){
     if(a.thumb&&(!casting||oars))a.thumb.quaternion.premultiply(twist.setFromAxisAngle(thumbAxis,-a.sign*(oars?.26:opening)));
     residual=Math.max(residual,local(a.hand,v).distanceTo(wrist));
   }
-  function update(kind:ItemKind|null,dt:number,fishing?:FishingGesture,release?:number){
+  function update(kind:ItemKind|null,dt:number,fishing?:FishingGesture,release?:number,radius?:number){
     restore();residual=0;
     if(kind)oars=undefined;
     else if(fishing)oars=fishing.oars;
@@ -129,7 +129,7 @@ export function gripLayer(root:THREE.Group){
       const [a,b]=chain;
       center.x=(a.start.x+b.start.x)*.39;
       center.y=(a.start.y+b.start.y)*.5-.302-.048*Math.sin(Math.PI*blend);
-      center.z+=.32*(a.start.z+b.start.z);
+      center.z+=.32*(a.start.z+b.start.z)-Math.max(0,(radius??0)-.22);
       if(follow>0){
         // Follow the two-handed underarm arc, then blend back into the
         // current walk. The pottery has already left the palms.
@@ -139,7 +139,7 @@ export function gripLayer(root:THREE.Group){
         center.z+=.167-.192*extension;
         center.y+=.302-.321*(1-lift)*(1-.38*extension)+.096*lift;
       }
-      for(const arm of chain)solve(arm,lastKind);
+      for(const arm of chain)solve(arm,lastKind,radius);
       if(blend<1)for(const [node,rotation] of originals)node.quaternion.slerp(rotation,1-smooth(blend));
       root.updateMatrixWorld(true);applied=true;
     }
@@ -147,5 +147,5 @@ export function gripLayer(root:THREE.Group){
     lastPosition.copy(position).applyMatrix4(root.matrixWorld);
     return lastPosition;
   }
-  return {update,diagnostics:()=>({arms:chain.length,blend,casting,error:residual,position:lastPosition.toArray()})};
+  return {update,center:()=>position.copy(center).applyMatrix4(root.matrixWorld),diagnostics:()=>({arms:chain.length,blend,casting,error:residual,position:lastPosition.toArray()})};
 }

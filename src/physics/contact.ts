@@ -21,7 +21,7 @@ export class FootContact {
     const speed=Math.hypot(vx,vz);
     if(speed<.22)return;
     for(const p of this.props.current.values()){
-      if(this.cooldown.has(p)||!p.body!.isEnabled())continue;
+      if(this.cooldown.has(p)||!p.body!.isEnabled()||p.kind==='stone'&&speed<2.8)continue;
       const h=p.half,q=p.position;
       const dx=q.x-at.x,dz=q.z-at.z,r=BODY_RADIUS+.068;
       if(Math.abs(dx)>h.x+h.z+r||Math.abs(dz)>h.x+h.z+r||

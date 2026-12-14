@@ -50,6 +50,7 @@ class Grid<T>{
 /** Circle against an oriented rectangle. Return minimum translation, including
  * at a corner. Using inflated rectangles instead narrows diagonal openings. */
 export function contact(x:number,z:number,b:Obstacle,r:number):Vec2|null{
+  if(!b.hx&&!b.hz)return null; // carried: no ground footprint
   const c=Math.cos(b.rot),s=Math.sin(b.rot),dx=x-b.x,dz=z-b.z;
   const lx=c*dx-s*dz,lz=s*dx+c*dz;
   if(Math.abs(lx)>=b.hx+r||Math.abs(lz)>=b.hz+r)return null;

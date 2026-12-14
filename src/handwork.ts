@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import type {Grip} from './physics/handling.ts';
 import type {Target} from './interactions.ts';
 import type {Household} from './household.ts';
 import type {MarketPlay} from './market-play.ts';
@@ -87,7 +88,7 @@ export function handwork(town:ReturnType<typeof houses>,root:THREE.Group,life:Ho
   }
   const delivery:Piece={id:-1,kind:'jar',mode:'held',table:-1,slot:-1,x:0,y:0,z:0,yaw:0,
     vx:0,vy:0,vz:0,leanX:0,leanZ:0,spinX:0,spinZ:0,roll:0,rollAxis:0,normalX:0,normalZ:0};
-  function update(p:Walker,dt:number,fishing?:FishingGesture,stowed=false){
+  function update(p:Walker,dt:number,fishing?:FishingGesture,stowed=false,loose?:Grip){
     bind();
     follow=Math.max(0,follow-dt);
     sim.step(dt,p.pos);
@@ -96,7 +97,8 @@ export function handwork(town:ReturnType<typeof houses>,root:THREE.Group,life:Ho
     if(!sim.active&&sim.dirty)persist();
     const carry=trade.destination?delivery:sim.held;
     const release=transfer?.toss?Math.min(1,(transfer.t+dt)/transfer.duration):undefined;
-    heldAt.copy(grip.update(stowed?null:carry?.kind??null,dt,stowed?undefined:fishing,release));
+    heldAt.copy(grip.update(stowed||loose?.toss!==undefined?null:carry?.kind??loose?.kind??null,dt,
+      stowed||loose?undefined:fishing,release??loose?.toss,loose?.radius));
     art.begin(p.pos);
     if(transfer){
       transfer.t+=dt;
@@ -117,6 +119,7 @@ export function handwork(town:ReturnType<typeof houses>,root:THREE.Group,life:Ho
     if(carry===delivery&&root.visible&&!stowed)art.draw(p.pos,delivery,heldAt,-p.heading,false);
     art.debris(p.pos,sim.debris.breaks);
     art.end();
+    return loose&&!stowed?grip.center():null;
   }
   return {group:art.group,boxes:sim.boxes,tables,blocked:sim.blocked.bind(sim),ray:sim.ray.bind(sim),
     setBlocker:sim.setBlocker.bind(sim),setBystander:sim.setBystander.bind(sim),targets,use,canTrade,update,persist,
