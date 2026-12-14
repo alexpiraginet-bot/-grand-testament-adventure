@@ -144,8 +144,38 @@ function crown(mobile:boolean){
   return soften(f.geometry());
 }
 
-/** Three shared near meshes and a single distant silhouette batch for the
- * entire world. Moving inside an unchanged selection never uploads buffers. */
+type Entry={l:RoofLadder;level:number;slots:number[]};
+type Cell={members:Entry[];parts:number};
+
+// Index the possible observers of each base, including the exit margin.
+// A ladder overlaps at most nine observer cells per tier. A cell's sum
+// covers every visible subset, even at an empty crossroads between towns.
+function coverage(entries:Entry[],radius:number,extra:number){
+  const rows=new Map<number,Map<number,Cell>>();
+  let hosts=0,parts=0;
+  for(const e of entries){
+    const {x,z,count}=e.l;
+    const cx=Math.floor(x/radius),cz=Math.floor(z/radius);
+    for(let i=cx-1;i<=cx+1;i++){
+      let row=rows.get(i);
+      if(!row){row=new Map();rows.set(i,row);}
+      const dx=Math.max(0,i*radius-x,x-(i+1)*radius);
+      for(let j=cz-1;j<=cz+1;j++){
+        const dz=Math.max(0,j*radius-z,z-(j+1)*radius);
+        if(dx*dx+dz*dz>radius*radius)continue;
+        let cell=row.get(j);
+        if(!cell){cell={members:[],parts:0};row.set(j,cell);}
+        cell.members.push(e);cell.parts+=count+extra;
+        hosts=Math.max(hosts,cell.members.length);
+        parts=Math.max(parts,cell.parts);
+      }
+    }
+  }
+  return {hosts,parts,rows};
+}
+
+/** Three shared near meshes and a single distant silhouette batch. Only
+ * nearby bases compete for slots. Distant villages reuse the same buffers. */
 export function roofLadderArt(ladders:readonly RoofLadder[],maps:HouseMaps,mobile:boolean){
   const group=new THREE.Group();
   group.name='Escadas dos terraços';
@@ -153,33 +183,87 @@ export function roofLadderArt(ladders:readonly RoofLadder[],maps:HouseMaps,mobil
     triangles:0,near:0,far:0,updates:0};
   const finish=material(maps.wood,.54);
   const distant=new THREE.MeshStandardMaterial({roughness:1,metalness:0});
-  function batch(name:string,g:THREE.BufferGeometry,n:number,far=false){
-    const m=new THREE.InstancedMesh(g,far?distant:finish,Math.max(1,n));
-    m.name=name;m.castShadow=!far;m.receiveShadow=true;m.visible=false;
+  const enter=mobile?10:16,leave=enter+2.5,reach=mobile?76:116,exit=reach+6;
+  const entries:Entry[]=ladders.map(l=>({l,level:0,slots:[]}));
+  const {hosts,parts}=coverage(entries,leave,0);
+  const far=coverage(entries,exit,5);
+  const active=new Set<Entry>(),arrivals:Entry[]=[];
+  const closeBox=new THREE.Box3(),farBox=new THREE.Box3(),edge=new THREE.Vector3();
+
+  function batch(name:string,g:THREE.BufferGeometry,n:number,horizon=false){
+    const m=new THREE.InstancedMesh(g,horizon?distant:finish,Math.max(1,n));
+    m.name=name;m.castShadow=!horizon;m.receiveShadow=true;m.visible=false;
     m.setColorAt(0,new THREE.Color(1,1,1));m.count=0;
-    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    m.instanceColor!.setUsage(THREE.DynamicDrawUsage);
-    group.add(m);return m;
+    const attrs=[m.instanceMatrix,m.instanceColor!];
+    // Keep the default static usage. The Three attribute backend uploads
+    // dynamic data even on idle frames. commit() versions every edit.
+    group.add(m);
+    const owners:Entry[]=[],links:number[]=[];
+    let first=Infinity,end=0;
+    function changed(index:number){
+      first=Math.min(first,index);end=Math.max(end,index+1);
+    }
+    function add(e:Entry,matrix:THREE.Matrix4,color:THREE.Color){
+      const i=m.count++;
+      owners.push(e);links.push(e.slots.length);e.slots.push(i);
+      m.setMatrixAt(i,matrix);m.setColorAt(i,color);
+      changed(i);
+    }
+    // A moving boundary usually changes only one ladder. Fill a hole
+    // from the tail, repairing the moved component's reverse link.
+    function remove(i:number){
+      const last=--m.count;
+      if(i!==last){
+        const owner=owners[i]=owners[last],link=links[i]=links[last];
+        owner.slots[link]=i;
+        for(const a of attrs){
+          const size=a.itemSize;
+          a.array.copyWithin(i*size,last*size,(last+1)*size);
+        }
+        changed(i);
+      }
+      owners.pop();links.pop();
+    }
+    function commit(){
+      m.visible=m.count>0;
+      const box=horizon?farBox:closeBox;
+      (m.boundingBox??=new THREE.Box3()).copy(box);
+      box.getBoundingSphere(m.boundingSphere??=new THREE.Sphere());
+      // The renderer may have skipped a previous transfer while culled.
+      // Retain its range until the next upload actually consumes it.
+      if(first<m.count)for(const a of attrs){
+        let lo=first*a.itemSize,hi=Math.min(m.count,end)*a.itemSize;
+        for(const range of a.updateRanges){
+          lo=Math.min(lo,range.start);hi=Math.max(hi,range.start+range.count);
+        }
+        a.clearUpdateRanges();a.addUpdateRange(lo,hi-lo);a.needsUpdate=true;
+      }
+      first=Infinity;end=0;
+    }
+    function dispose(){
+      owners.length=links.length=0;m.visible=false;m.count=0;
+      m.geometry.dispose();m.dispose();
+    }
+    return {m,add,remove,commit,dispose};
   }
-  const entries=ladders.map(l=>{
-    const h=l.step*l.count,lean=l.run/h;
-    return {l,lean,yaw:Math.atan2(l.dx,l.dz),tilt:Math.atan(lean),
-      len:(h+RAIL_BURY)*Math.hypot(1,lean),level:0};
-  });
-  const count=ladders.reduce((n,l)=>n+l.count,0);
-  const long=batch('Montantes',rails(mobile),ladders.length);
-  const handles=batch('Apoio no parapeito',crown(mobile),ladders.length);
-  const bars=batch('Degraus e amarras',tread(mobile),count);
+
+  const long=batch('Montantes',rails(mobile),hosts);
+  const handles=batch('Apoio no parapeito',crown(mobile),hosts);
+  const bars=batch('Degraus e amarras',tread(mobile),parts);
   const stick=new THREE.CylinderGeometry(1,1,1,5,1,true).translate(0,.5,0);
-  const silhouette=batch('Escadas distantes',stick,count+5*ladders.length,true);
+  const silhouette=batch('Escadas distantes',stick,far.parts,true);
   const batches=[long,handles,bars,silhouette];
   stats.batches=batches.length;stats.bufferBytes=bufferBytes(group);
   const pose=new THREE.Object3D(),color=new THREE.Color();
-  function add(mesh:typeof long,r=1,length=1,d=r){
-    pose.scale.set(r,length,d);pose.updateMatrix();
-    mesh.setMatrixAt(mesh.count,pose.matrix);mesh.setColorAt(mesh.count,color);mesh.count++;
-  }
-  function draw({l,level,lean,yaw,tilt,len}:typeof entries[number]){
+
+  function draw(e:Entry){
+    const {l,level}=e;
+    const h=l.step*l.count,lean=l.run/h,yaw=Math.atan2(l.dx,l.dz),tilt=Math.atan(lean);
+    const len=(h+RAIL_BURY)*Math.hypot(1,lean);
+    const add=(batch:typeof long,r=1,length=1,d=r)=>{
+      pose.scale.set(r,length,d);pose.updateMatrix();
+      batch.add(e,pose.matrix,color);
+    };
     const random=rng(7102+l.home*19);
     const light=.87+.25*random(),warm=.89+.11*random();
     const head=rung(l,l.count);
@@ -215,42 +299,68 @@ export function roofLadderArt(ladders:readonly RoofLadder[],maps:HouseMaps,mobil
       }
     }
   }
-  const enter=mobile?10:16,reach=mobile?76:116;
+
+  function release(e:Entry){
+    const slots=e.slots;
+    if(e.level===2){
+      long.remove(slots[0]);handles.remove(slots[1]);
+      for(let i=slots.length-1;i>=2;i--)bars.remove(slots[i]);
+    }else{
+      for(let i=slots.length-1;i>=0;i--)silhouette.remove(slots[i]);
+    }
+    slots.length=0;active.delete(e);
+  }
   let lastX=Infinity,lastZ=Infinity,disposed=false;
   function update(p:Vec2){
     if(disposed||!Number.isFinite(p.x+p.z)||(p.x-lastX)**2+(p.z-lastZ)**2<.81)return;
     lastX=p.x;lastZ=p.z;
     let changed=false;
-    for(const e of entries){
+    // Remove before inserting: a teleport must never require room for
+    // both villages at once. Only active ladders retain hysteresis.
+    for(const e of active){
       const d=(p.x-e.l.x)**2+(p.z-e.l.z)**2;
-      const close=enter+(e.level===2?2.5:0),limit=reach+(e.level?6:0);
-      const next=d<close*close?2:d<limit*limit?1:0;
-      if(e.level!==next){e.level=next;changed=true;}
+      const close=e.level===2?leave:enter;
+      const level=d<close*close?2:d<exit*exit?1:0;
+      if(level===e.level)continue;
+      release(e);changed=true;e.level=level;
+      if(level)arrivals.push(e);
     }
-    if(!changed)return;
-    stats.drawn=stats.instances=stats.triangles=stats.near=stats.far=0;
-    for(const m of batches)m.count=0;
-    for(const e of entries)if(e.level){
-      if(e.level===2)stats.near++;else stats.far++;
-      draw(e);
+    const cell=far.rows.get(Math.floor(p.x/exit))?.get(Math.floor(p.z/exit));
+    if(cell)for(const e of cell.members){
+      if(e.level)continue;
+      const d=(p.x-e.l.x)**2+(p.z-e.l.z)**2;
+      if(d>=reach*reach)continue;
+      e.level=d<enter*enter?2:1;arrivals.push(e);
     }
-    for(const m of batches){
-      m.visible=m.count>0;
+    if(!changed&&!arrivals.length)return;
+    for(const e of arrivals){draw(e);active.add(e);}
+    arrivals.length=0;
+
+    // A base and an upright head enclose the slanted span between
+    // them. Pad for the crosspiece, bindings and buried toe. No need
+    // to union a transformed bounding sphere for every individual rung.
+    closeBox.makeEmpty();farBox.makeEmpty();
+    for(const {l,level} of active){
+      const box=level===2?closeBox:farBox;
+      box.expandByPoint(edge.set(l.x,l.y-RAIL_BURY,l.z));
+      box.expandByPoint(edge.set(l.x+l.run*l.dx,l.y+l.count*l.step+HAND_POST,l.z+l.run*l.dz));
+    }
+    closeBox.expandByScalar(.55);farBox.expandByScalar(.55);
+    stats.drawn=stats.instances=stats.triangles=0;
+    for(const b of batches){
+      b.commit();
+      const {m}=b;
       if(!m.visible)continue;
-      m.computeBoundingSphere();
-      for(const a of [m.instanceMatrix,m.instanceColor!]){
-        a.clearUpdateRanges();a.addUpdateRange(0,m.count*a.itemSize);a.needsUpdate=true;
-      }
       stats.drawn++;stats.instances+=m.count;stats.triangles+=m.count*m.geometry.index!.count/3;
     }
-    stats.updates++;
+    stats.near=long.m.count;stats.far=active.size-stats.near;stats.updates++;
   }
   function dispose(){
     if(disposed)return;
     disposed=true;group.removeFromParent();
-    for(const m of batches){m.geometry.dispose();m.dispose();}
-    finish.dispose();distant.dispose(); // Maps are shared with the dwellings.
-    group.clear();entries.length=0;batches.length=0;
+    for(const b of batches)b.dispose();
+    finish.dispose();distant.dispose(); // The house loader owns the maps.
+    group.clear();active.clear();far.rows.clear();batches.length=0;
   }
   return {group,stats,update,dispose};
 }

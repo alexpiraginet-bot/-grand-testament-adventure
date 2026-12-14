@@ -385,3 +385,55 @@ html[data-pad] #worldmap #worldmap-walk::after{
 @container (max-width:260px){
   #worldmap .worldmap-scroll .map-dive button{padding:8px;gap:7px}
 }
+
+/* The regional directory mounts only the eight closest matching ladders
+   of the chosen page. Keep all controls inside the narrow scroll column. */
+#worldmap .map-roof-browser{margin-bottom:12px;min-width:0}
+#worldmap .map-roof-browser :is(.map-roof-filters,.map-roof-towns,.map-roof-nav):not([hidden]){
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;gap:6px;margin:6px 0
+}
+#worldmap .map-roof-browser .map-roof-nav:not([hidden]){grid-template-columns:44px minmax(0,1fr) 44px;text-align:center}
+#worldmap .map-roof-browser .map-roof-towns:not([hidden]){grid-template-columns:repeat(auto-fit,minmax(min(100%,92px),1fr))}
+#worldmap .map-roof-browser :is(.map-roof-filters,.map-roof-towns,.map-roof-nav) button{
+  justify-content:center;min-width:0;min-height:44px;padding:6px 9px;gap:6px;margin:0;
+  border-radius:15px;font-size:13px;line-height:1.22;text-align:center;overflow-wrap:anywhere
+}
+#worldmap .map-roof-browser .map-roof-nav button{font:400 26px/1 system-ui;border-radius:50%;padding-bottom:10px}
+#worldmap .map-roof-browser .map-roof-nav span{font-size:13px;font-variant-numeric:tabular-nums;color:#f2d79e}
+#worldmap #worldmap-roof-cities::after{content:'';width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-2px) rotate(45deg);flex-shrink:0}
+#worldmap #worldmap-roof-cities[aria-expanded=true]::after{transform:translateY(2px) rotate(225deg)}
+#worldmap .map-roof-browser button:is([aria-pressed=true],[aria-expanded=true]){color:#ffe1aa;background:#f9cf821f;box-shadow:inset 0 0 0 1px #eac8867d}
+#worldmap .map-roof-browser .map-roof-stops button span{min-width:0;overflow-wrap:anywhere}
+#worldmap .map-roof-browser .map-roof-stops button{gap:9px;padding:10px}
+#worldmap .map-roof-browser .map-roof-stops button svg{flex:none}
+@media(max-width:500px),(max-height:520px){
+  #worldmap .map-roof-browser .map-roof-stops button{gap:7px;padding:8px 9px}
+  #worldmap .map-roof-browser .map-roof-stops small{margin-top:2px}
+}
+
+@media(max-width:680px) and (min-height:501px),(max-width:479px){
+  /* Bring the nearest choices above the fold when searching in portrait.
+     Leave the normal map and its selected route at full height. */
+  .worldmap-layout:has(.map-nearby:not([hidden]) .map-roof-browser:not([hidden]) .map-roof-filters:not([hidden])){
+    grid-template-rows:minmax(155px,.74fr) minmax(0,1fr)
+  }
+  .worldmap-scroll:has(.map-nearby:not([hidden]) .map-roof-browser:not([hidden])){
+    padding:8px 12px 14px
+  }
+}
+#worldmap .map-nearby .map-search-status:has(~.map-roof-browser:not([hidden])){position:absolute;clip-path:inset(50%);margin:0}
+#worldmap .map-nearby:has(.map-roof-browser:not([hidden])) .map-terrace-hint{margin:4px 0 7px;font-size:12px}
+#worldmap .map-nearby .map-roof-stops small{line-height:1.36}
+#worldmap .map-roof-browser .map-roof-nav:not([hidden]){margin-top:10px}
+
+@media(min-width:480px) and (max-width:680px) and (max-height:500px){
+  #worldmap .map-nearby:has(.map-roof-browser:not([hidden])) #worldmap-terraces{display:none}
+  #worldmap .map-roof-browser .map-roof-filters button{padding-inline:4px;font-size:12px;gap:3px}
+  #worldmap .map-roof-browser .map-roof-stops button{font-size:13px;padding:7px 6px}
+  #worldmap .map-roof-browser .map-roof-stops button svg{display:none}
+  #worldmap .map-roof-browser .map-roof-stops button b{font-size:12px}
+}
+@media(min-width:480px) and (max-height:360px){
+  #worldmap .map-nearby:has(.map-roof-browser:not([hidden])) .map-terrace-hint{position:absolute;clip-path:inset(50%);margin:0}
+  #worldmap .worldmap-scroll:has(.map-roof-browser:not([hidden])){padding-block:6px}
+}

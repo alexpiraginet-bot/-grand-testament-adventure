@@ -64,6 +64,7 @@ import {roofLadders,registerRoofAccess,roofFootprint} from './roof-access.ts';
 import {roofLadderArt} from './roof-ladder-art.ts';
 import {RoofAscent} from './roof-ascent.ts';
 import {RoofRun} from './roof-run.ts';
+import {roofTownAt} from './worldmap-terraces.ts';
 import {aboveStreet,followLadder,reverseAction,roofHome,RungSound,stairAction} from './roof-visit.ts';
 import { decodeHeights, Terrain, type HeightsFile, type WorldMeta } from "./terrain.ts";
 import { boat as makeBoat, castNet, farMesh, groundMesh, loadGroundTextures, loadSkyTextures, houses, props, sky, water } from "./world.ts";
@@ -2021,12 +2022,13 @@ async function main() {
           line:null,narrative:detail,guidance:detail,routes:[]},state,player.pos,player.heading,null,followers,notice,dt,input.touch);
       }else if(roofRun.active&&!lineOn){
         const run=roofRun.diagnostics();
-        const detail='Mova-se ou pule para assumir o controle.';
-        hud.roam({kind:'free',activity:'TERRAÇOS DE CAFARNAUM',objective:'Rumo à casa '+(run.to!+1),dist:null,
+        const detail=run.phase==='retreat'?'Espere a passagem ficar livre antes de tentar outra vez.':'Mova-se ou pule para assumir o controle.';
+        hud.roam({kind:'free',activity:'TERRAÇOS DE '+roofTownAt(player.pos).toUpperCase(),
+          objective:run.phase==='retreat'?'Recuando da borda':'Rumo à casa '+(run.to!+1),dist:null,
           line:null,narrative:detail,guidance:detail,routes:[]},state,player.pos,player.heading,null,followers,notice,dt,input.touch);
       }else if((ascent.active||terrace)&&!lineOn){
         const climbing=ascent.active,up=ascent.up,waiting=ascent.waiting;
-        const activity=climbing?'ESCADA DE MADEIRA':'TERRAÇOS DE CAFARNAUM';
+        const activity=climbing?'ESCADA DE MADEIRA':'TERRAÇOS DE '+roofTownAt(player.pos).toUpperCase();
         const objective=waiting?'Aguarde a passagem':climbing?(up?'Subindo ao terraço':'Voltando à rua'):'Casa '+(terrace!.home+1);
         const detail=waiting?'Você pode esperar ou voltar pela escada.':climbing?'A subida e a descida são automáticas. Use a ação para voltar.':
           nearActions.some(a=>a.id.startsWith('roof:run:'))?

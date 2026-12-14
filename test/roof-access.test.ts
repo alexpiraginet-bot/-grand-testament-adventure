@@ -4,6 +4,8 @@ import {readFileSync} from 'node:fs';
 import {world} from '../tools/region-fixture.ts';
 import {localPoint} from '../src/dwelling-plan.ts';
 import {marketSquare} from '../src/galilee-access.ts';
+import {coreRoofSites,regionalRoofSites} from '../src/roof-sites.ts';
+import {RegionalGuide} from '../src/galilee-roads-guide.ts';
 import {districtStreets} from '../src/districts.ts';
 import {buildingPoint,pathIntersects} from '../src/world-layout.ts';
 import {footpath} from '../src/cartography-route.ts';
@@ -33,8 +35,9 @@ const walking:TravelSpace={
 };
 
 test('the timber rests on rendered ground and the last rung meets the real stone coping',()=>{
-  assert.equal(ladders.length,15);
-  assert.equal(new Set(ladders.map(l=>l.home)).size,15);
+  assert.equal(coreRoofSites.length,15);
+  assert.equal(ladders.length,regionalRoofSites.length);
+  assert.equal(new Set(ladders.map(l=>l.home)).size,ladders.length);
   assert.deepEqual(roofLadders([...homes].reverse(),physics),ladders);
   assert.ok(distance(ladders[0].start,marketSquare)<15);
   assert.ok(RAIL_HALF-RAIL_RADIUS>BODY_RADIUS&&PARAPET<BODY_STEP);
@@ -72,13 +75,15 @@ test('the timber rests on rendered ground and the last rung meets the real stone
 });
 
 test('reserve the angled ladder without moving a pedestrian route or blocking the guide',()=>{
-  const roads=network.flatMap(t=>t.points.slice(1).map((p,i)=>({
-    ax:t.points[i].x,az:t.points[i].z,bx:p.x,bz:p.z,r:t.width/2,
+  const roads=[...network,...city.towns.flatMap(t=>t.streets)].flatMap(t=>t.points.slice(1).map((p,i)=>({
+    ax:t.points[i].x,az:t.points[i].z,bx:p.x,bz:p.z,r:(t.width??4)/2,
   })));
   const paths=[...roads,...city.routes,...city.story,...districtStreets];
   const models=JSON.parse(readFileSync(new URL('../src/data/resident-assets.json',import.meta.url),'utf8'));
   const people=residentPlan(city,models);
-  assert.ok(people.length>1000);
+  assert.equal(people.length,5824);
+  const reserved=[...city.obstacles,...ladders.map(roofFootprint)];
+  assert.deepEqual(residentPlan({...city,obstacles:reserved},models),people);
   // A single caravan can assign the same loop to dozens of residents.
   const routes=new Map(people.map(p=>[p.route,p]));
   for(const l of ladders){
@@ -88,7 +93,17 @@ test('reserve the angled ladder without moving a pedestrian route or blocking th
       const q=p.route[i],a=p.route[i-1]??(p.loop?p.route.at(-1)!:q);
       if(npcCrossesBox(a,q,b,PEDESTRIAN_RADIUS))assert.fail('route '+p.id+' / '+l.home);
     }
-    for(const [a,z] of [[marketSquare,l.start],[l.start,marketSquare]]){
+    // A village footpath has a 720 m radius. For distant towns also
+    // check the full road journey to and from the original market.
+    const square=city.towns.find(t=>t.homes.includes(homes[l.home]))?.center??marketSquare;
+    if(square!==marketSquare)for(const [a,z] of [[marketSquare,l.start],[l.start,marketSquare]]){
+      const guide=new RegionalGuide(env,network);
+      guide.sync(a,z,0);guide.advance(Infinity);
+      assert.ok(guide.usable,'regional route '+l.home);
+      assert.equal(guide.gate,null);
+      close(distance(guide.points.at(-1)!,z),0);
+    }
+    for(const [a,z] of [[square,l.start],[l.start,square]]){
       const route=footpath(env,a,z);
       let result=route.next();
       while(!result.done)result=route.next();
@@ -158,13 +173,13 @@ test('walk the finished floor, stand on all three parapets and keep the room bel
   }
 });
 
-function runOff(l:RoofLadder,sign:number,lateral:number,hz:number){
+function runOff(l:RoofLadder,sign:number,lateral:number,hz:number,speed=1){
   const h=homes[l.home],b=h.plan,r=h.roofs[0];
   const pos=buildingPoint(b,0,r.z+lateral),motion=new Traversal();
-  const drive={x:l.dx*sign,z:l.dz*sign,run:true,jump:false};
+  const drive={x:l.dx*sign*speed,z:l.dz*sign*speed,run:speed===1,jump:false};
   const body={pos,heading:Math.atan2(drive.x,-drive.z)};
   motion.reset(pos,l.end.y);
-  for(let i=0;i<hz*3;i++){
+  for(let i=0;i<hz*(speed===1?3:6);i++){
     const near=b.w/2-Math.abs(localPoint(b,pos.x,pos.z).x);
     drive.jump=!motion.airborne&&near<.15;
     motion.update(1/hz,body,drive,walking);
@@ -176,9 +191,12 @@ function runOff(l:RoofLadder,sign:number,lateral:number,hz:number){
   assert.fail('no landing from house '+l.home);
 }
 
-test('the ordinary running jump lands in the street and crosses both pairs in either direction',()=>{
+test('jump to the street at every terrace and run across the original pairs in either direction',()=>{
   for(const l of ladders){
-    const {pos,y}=runOff(l,-1,-1.05,30);
+    // Keep the full-speed street exit on all original terraces. A
+    // running jump in the new wards can clear the entire alley. Use
+    // a short manual jump to reach the ground beside the ladder.
+    const {pos,y}=runOff(l,-1,-1.05,30,l.id<coreRoofSites.length?1:.53);
     assert.equal(physics.at(pos.x,pos.z),null);
     close(y,physics.ground(pos.x,pos.z),.025);
   }

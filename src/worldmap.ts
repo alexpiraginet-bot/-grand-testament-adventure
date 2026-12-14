@@ -7,6 +7,7 @@ import type {Dwelling} from './dwelling-plan.ts';
 import type {RoofLadder} from './roof-access.ts';
 import {homeStop} from './worldmap-home.ts';
 import {terraceStops} from './worldmap-terraces.ts';
+import {terraceBrowser} from './terrace-browser.ts';
 import {DIVE_GLYPH,DIVE_HINT,DIVE_PIN,DIVE_TERMS,diveAt,diveStop} from './worldmap-dive.ts';
 import type {Station} from './market-layout.ts';
 import {yards} from './districts.ts';
@@ -192,10 +193,14 @@ function mapSearch(parent:HTMLElement,scroll:HTMLElement,land=false){
   const status=element('p','map-search-status');status.setAttribute('role','status');
   box.append(glyph('search'),input,reset);top.append(box);parent.append(top,status);
   type Terms=string|((query:string)=>number);
-  const items:{row:HTMLButtonElement;root:HTMLElement;terms:Terms;group:string}[]=[];
+  const items:{row:()=>HTMLButtonElement|undefined;root:HTMLElement;terms:Terms;group:string}[]=[];
   const headings=new Map<string,HTMLElement[]>();
   function add(row:HTMLButtonElement,group:string,terms:Terms,root:HTMLElement=row){
-    items.push({row,root,terms,group});
+    items.push({row:()=>row,root,terms,group});
+  }
+  function page(group:string,pane:ReturnType<typeof terraceBrowser>){
+    items.push({row:pane.first,root:pane.root,terms:pane.filter,group});
+    parent.appendChild(pane.root);
   }
   function track(name:string,...nodes:HTMLElement[]){headings.set(name,nodes);}
   function group(name:string,...nodes:HTMLElement[]){track(name,...nodes);parent.append(...nodes);}
@@ -227,10 +232,10 @@ function mapSearch(parent:HTMLElement,scroll:HTMLElement,land=false){
     if(e.key==='Escape'&&input.value){e.preventDefault();clear();return;}
     if(e.key!=='Enter'&&e.key!=='ArrowDown')return;
     e.preventDefault();
-    const first=items.find(item=>!item.root.hidden);
-    if(first){first.row.focus({preventScroll:true});first.row.scrollIntoView({block:'nearest'});}
+    const first=items.find(item=>!item.root.hidden)?.row();
+    if(first){first.focus({preventScroll:true});first.scrollIntoView({block:'nearest'});}
   };
-  return {top,input,add,group,track,clear,query};
+  return {top,input,add,page,group,track,clear,query};
 }
 
 const tally=new Intl.NumberFormat('pt-BR',{maximumFractionDigits:0});
@@ -582,6 +587,12 @@ export function setupWorldMap(o:MapOptions){
     update({...view,zoom,center:{x:p.x,z:p.z}});
     canvas.focus({preventScroll:true});
   }
+  function describeLand(row:HTMLButtonElement,place:MapPin){
+    const active=atLand(place),action=active?'Soltar rumo':'Marcar rumo';
+    row.setAttribute('aria-pressed',String(active));
+    row.setAttribute('aria-label',place.label+'. '+action+'. '+toPlayer(place)+' em linha reta.');
+    row.title=action+' · '+place.label;
+  }
   function display(warning?:string){
     clearTimeout(warningTimer);
     highlight.hidden=clear.hidden=!pin||!!warning;
@@ -614,12 +625,7 @@ export function setupWorldMap(o:MapOptions){
     }
     syncFisher?.();
     for(const [row,v] of fleetRows)row.setAttribute('aria-pressed',String(v===water));
-    for(const [row,place] of landRows){
-      const active=atLand(place),action=active?'Soltar rumo':'Marcar rumo';
-      row.setAttribute('aria-pressed',String(active));
-      row.setAttribute('aria-label',place.label+'. '+action+'. '+toPlayer(place)+' em linha reta.');
-      row.title=action+' · '+place.label;
-    }
+    for(const [row,place] of landRows)describeLand(row,place);
     for(const [row,stop] of pierRows){
       const action=pier===stop?'Soltar rumo':'Marcar rumo';
       row.setAttribute('aria-pressed',String(pier===stop));
@@ -897,12 +903,29 @@ export function setupWorldMap(o:MapOptions){
     }
     if(nearbySearch&&dive)diveRow(nearbySearch,nearby);
     if(nearbySearch&&terraces.length){
-      const lookup=nearbySearch,shortcut=button('Terraços','terraces','Buscar terraços de Cafarnaum');
+      const lookup=nearbySearch,shortcut=button('Terraços','terraces','Buscar terraços com escada');
       shortcut.onclick=()=>lookup.query('terraços');
       lookup.top.append(shortcut);
-      const tip=terraces.some(t=>t.pair)?' Busque “salto” para ver as duplas.':'';
-      lookup.group('terraces',element('p','map-terrace-hint','A rota termina ao pé da escada.'+tip));
-      for(const stop of terraces){
+      const regional=terraces.length>16;
+      const tip=!regional&&terraces.some(t=>t.pair)?' Busque “salto” para ver as duplas.':'';
+      const hint=element('p','map-terrace-hint','A rota termina ao pé da escada.'+tip);
+      lookup.group('terraces',hint);
+      if(regional){
+        const pane=terraceBrowser(terraces,{
+          matches:matchesPlace,query:lookup.query,
+          mount(stop,parent){
+            const row=landRow(stop.pin,'terrace-'+(stop.home+1),'ladder',parent,stop.note);
+            describeLand(row,stop.pin);
+            return row;
+          },
+          drop:row=>landRows.delete(row),
+        });
+        lookup.page('terraces',{...pane,filter(q){
+          const n=pane.filter(q);
+          hint.textContent=(n===1?'1 acesso':n+' acessos')+' · Rota até a escada';
+          return n;
+        }});
+      }else for(const stop of terraces){
         const row=landRow(stop.pin,'terrace-'+(stop.home+1),'ladder',nearby,stop.note);
         lookup.add(row,'terraces',stop.terms);
       }

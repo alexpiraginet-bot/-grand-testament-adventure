@@ -2,6 +2,11 @@
 // Each route uses a disposable profile and one start position on the lane.
 // The clock is advanced between normal controls, including the action button.
 import assert from 'node:assert/strict';
+import {roofCrossings} from '../src/roof-crossings.ts';
+import {regionalRoofSites} from '../src/roof-sites.ts';
+import {roofTownAt} from '../src/worldmap-terraces.ts';
+import {GALILEE_SITES} from '../src/galilee-sites.ts';
+import {TERRACES_PER_PAGE} from '../src/terrace-browser.ts';
 import {writeFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {option,base,shots,browser,p,touch,errors,touchButton,walking} from './travel_inputs.mjs';
@@ -15,10 +20,13 @@ async function select(id){
  }
  throw Error('Cannot select '+id);
 }
-const home=Number(option('home')??46),step=Number(option('dt')??.18);
+const city=option('city'),square=city&&GALILEE_SITES.find(s=>s.name===city)?.square;
+let home=Number(option('home')??46);
+const step=Number(option('dt')??.18);
 const turn=process.argv.includes('--reverse'),fall=process.argv.includes('--fall');
 const manual=process.argv.includes('--manual'),cross=process.argv.includes('--cross')||manual;
-const follow=process.argv.includes('--walk'),chart=follow||process.argv.includes('--map');
+const follow=!!city||process.argv.includes('--walk'),chart=follow||process.argv.includes('--map');
+if(city)assert.ok(square,'Use the town name, including its accents');
 assert.ok(!fall||!cross);
 let q,frames=0,covered=0,hidden=0,sounds=0,firstIssue=null;
 async function advance(n=1,dt=step){
@@ -76,8 +84,16 @@ try{
  await p.waitForFunction(()=>window.__gta.visiting()&&window.__gta.residents().status==='ready');
  const {ladders,art}=await p.evaluate(()=>window.__gta.terraces());
  const build=await p.evaluate(()=>window.__gta.build);
- console.log('BUILD',build,art,home);
- assert.equal(ladders.length,15);
+ assert.equal(ladders.length,regionalRoofSites.length);
+ const pairs=roofCrossings(ladders);
+ if(square){
+  if(!option('home')){
+   const d=l=>Math.hypot(l.start.x-square.x,l.start.z-square.z);
+   home=ladders.filter(l=>roofTownAt(l.start)===city&&(!cross||pairs.has(l.home))).sort((a,b)=>d(a)-d(b))[0].home;
+  }
+  await p.evaluate(({x,z})=>window.__gta.teleport(x,z,0),square);
+ }
+ console.log('BUILD',build,art,home,city,pairs.size);
  const l=ladders.find(l=>l.home===home);assert.ok(l);
  const angle=Math.atan2(l.dx,-l.dz),offset=Number(option('turn')??.55);
  if(!follow)await p.evaluate(({l,angle,offset})=>{
@@ -97,10 +113,30 @@ try{
   };
   await click('#mapbtn');await click('#worldmap-nearby');await click('#worldmap-terraces');
   const count=async()=>p.locator('button[id^="worldmap-terrace-"]:visible').count();
-  await note('01a-mapa');assert.equal(await count(),15);
+  await note('01a-mapa');assert.equal(await count(),TERRACES_PER_PAGE);
+  const status=p.locator('.map-roof-nav span');
+  assert.equal(await status.textContent(),'1–8 de '+ladders.length);
   const input=p.locator('#worldmap-nearby-search');
-  await input.fill('salto');await note('01b-duplas');assert.equal(await count(),4);
-  if(!cross)await input.fill(String(l.home+1));
+  if(process.argv.includes('--pages')){
+   const first=()=>p.locator('.map-roof-stops button').first().getAttribute('id');
+   const was=await first();
+   await click('#worldmap-roof-next');assert.notEqual(was,await first());
+   assert.equal(await status.textContent(),'9–16 de '+ladders.length);
+   await click('#worldmap-roof-prev');assert.equal(was,await first());
+  }
+  if(city){
+   await click('#worldmap-roof-cities');await note('01aa-cidades');
+   const id=await p.locator('.map-roof-towns button').filter({hasText:city}).getAttribute('id');
+   await click('#'+id);
+   assert.equal(await input.inputValue(),'terraços '+city);
+   await click('#worldmap-roof-pairs');assert.equal(await input.inputValue(),'salto '+city);
+  }else await input.fill('salto');
+  await note('01b-duplas');
+  const total=ladders.filter(l=>pairs.has(l.home)&&(!city||roofTownAt(l.start)===city)).length;
+  assert.equal(await count(),Math.min(TERRACES_PER_PAGE,total));
+  assert.equal(await status.textContent(),'1–'+Math.min(TERRACES_PER_PAGE,total)+' de '+total);
+  if(!cross||!await p.locator('#worldmap-terrace-'+(l.home+1)).isVisible())
+   await input.fill('terraço '+(l.home+1));
   await click('#worldmap-terrace-'+(l.home+1));await advance(2,.04);
   if(follow){
    for(let i=0;i<180&&!await p.locator('#worldmap-walk').isVisible();i++)await advance(1,.08);
@@ -138,7 +174,7 @@ try{
  assert.deepEqual(q.foot?.pos,safe?.pos);
  assert.ok(sounds>=l.count-1,'Missing wood steps '+sounds);
  if(cross){
-  const target=ladders.find(v=>v.home===({337:338,338:337,396:397,397:396})[home]);assert.ok(target);
+  const target=ladders.find(v=>v.home===pairs.get(home));assert.ok(target);
   assert.ok(q.choices.includes('roof:run:'+l.id));
   if(manual){
    const t=({337:1.73,338:1.51,396:1.76,397:1.45})[home];

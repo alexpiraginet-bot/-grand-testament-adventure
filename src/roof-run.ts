@@ -1,18 +1,11 @@
 import type {Vec2} from './missions.ts';
 import {PARAPET,type RoofLadder,type RoofPoint} from './roof-access.ts';
 import {MOTION,type Drive,type Traversal} from './traversal.ts';
+import {roofLanes,type RoofLane} from './roof-crossings.ts';
 
-// The two measured open corridors. Distances are along the ladder axis
-// from its landing to the first point of support on the opposite curb.
-// A raised stone elsewhere on a roof must never trigger a jump.
-const pairs=[
-  {a:337,b:338,span:18.58,rise:.189,lipA:7.96,lipB:6.83},
-  {a:396,b:397,span:18.85,rise:.346,lipA:7.93,lipB:6.46},
-];
-type Lane={from:RoofLadder;to:RoofLadder;lip:number};
-type Route=Lane&{
+type Route=RoofLane&{
   x:number;z:number;dx:number;dz:number;curb:number;
-  phase:'run'|'cross'|'stop';onCurb:number|null;elapsed:number;takeoff:number;previous:number;
+  phase:'run'|'cross'|'stop'|'retreat';onCurb:number|null;elapsed:number;takeoff:number;previous:number;
 };
 type Result='idle'|'running'|'cancelled'|'blocked'|'lost'|'arrived';
 type Pilot=(dt:number,drive:Drive)=>void;
@@ -29,7 +22,7 @@ const idle:Drive={x:0,z:0,jump:false,run:false};
  * the next update on any player command. Clear tests occupied space in 3D,
  * including the approach and landing. Open air over the alley is valid. */
 export class RoofRun{
-  private lanes:Lane[]=[];
+  private lanes:RoofLane[];
   private clear?:Clear;
   private route:Route|null=null;
   private result:Result='idle';
@@ -38,30 +31,30 @@ export class RoofRun{
 
   constructor(ladders:readonly RoofLadder[],clear?:Clear){
     this.clear=clear;
-    for(const pair of pairs){
-      const a=ladders.find(l=>l.home===pair.a),b=ladders.find(l=>l.home===pair.b);
-      if(!a||!b)continue;
-      const x=b.end.x-a.end.x,z=b.end.z-a.end.z,d=Math.hypot(x,z);
-      if(!Number.isFinite(d+a.end.y+b.end.y+a.dx+a.dz+b.dx+b.dz)||
-        Math.abs(d-pair.span)>.08||Math.abs(b.end.y-a.end.y-pair.rise)>.055||
-        (x*a.dx+z*a.dz)/d<.998||(x*b.dx+z*b.dz)/d>-.998)continue;
-      this.lanes.push({from:a,to:b,lip:pair.lipA},{from:b,to:a,lip:pair.lipB});
-    }
+    this.lanes=roofLanes(ladders);
   }
   get active(){return this.route!==null;}
 
+  // The scene checks a 28 cm radius at chest level. Sweep the head
+  // and lower body as well, keeping the samples above the supporting slab.
+  private clearAt(r:Route,d:number,y:number){
+    if(!this.clear)return true;
+    const x=r.x+d*r.dx,z=r.z+d*r.dz;
+    return this.clear({x,y,z})&&this.clear({x,y:y+.60,z})&&this.clear({x,y:y-.54,z});
+  }
+
   // Probe the swept lane at body height, never the houses on the floor
   // underneath. The last probe includes braking after a long render frame.
-  private open(r:Route,d:number){
+  private open(r:Route,d:number,lift=r.curb+ON_STONE){
     if(!this.clear)return true;
-    const lift=r.curb+ON_STONE,end=lift+6.65;
+    const end=lift+6.65;
     const n=Math.max(1,Math.ceil((end-d)/.25));
     const floor=r.from.end.y,top=floor+PARAPET;
     for(let i=0;i<=n;i++){
       const k=d+(end-d)*i/n,t=Math.max(0,(k-lift)/MOTION.runSpeed);
       const y=k<r.curb?floor:t<.45?top+MOTION.launch*t-.5*MOTION.gravity*t*t:
         Math.max(r.to.end.y,top+MOTION.launch*t-.5*MOTION.gravity*t*t);
-      if(!this.clear({x:r.x+k*r.dx,z:r.z+k*r.dz,y}))return false;
+      if(!this.clearAt(r,k,y))return false;
     }
     return true;
   }
@@ -98,6 +91,23 @@ export class RoofRun{
     if(result==='arrived')this.crossings++;
   }
 
+  // If someone enters the lane at the last instant, the normal brake
+  // can leave only the heel supported. Stop first and use ordinary steps
+  // back onto the launch roof. A player's cancel always returns control
+  // immediately, including during this manoeuvre or the fall off the curb.
+  private retreat(r:Route,p:Vec2,m:Traversal,h:number,manual:Pilot){
+    const d=along(r,p),home=r.curb-.48;
+    let reverse=d>home&&m.vx*r.dx+m.vz*r.dz<=.01&&r.elapsed<1.65;
+    for(let k=d-.1;reverse&&k>=home-.45;k-=.12){
+      if(!this.clearAt(r,k,r.from.end.y+(k>=r.curb?PARAPET:0)))reverse=false;
+    }
+    manual(h,reverse?{...idle,x:-r.dx,z:-r.dz,walkSpeed:1.4}:idle);
+    r.previous=along(r,p);
+    r.elapsed+=h;
+    if((!reverse&&m.standing&&speed(m)<.04&&r.previous<=home)||r.elapsed>=2)
+      this.finish('blocked');
+  }
+
   update(p:Vec2,m:Traversal,dt:number,manual:Pilot){
     const r=this.route;
     if(!r||!(dt>0)||!Number.isFinite(dt))return;
@@ -111,7 +121,13 @@ export class RoofRun{
     let jump=false;
     if(!Number.isFinite(start+m.y+m.vx+m.vz)||Math.abs(side(r,p))>.055||
       Math.abs(start-r.previous)>.02||start>r.curb+7.1)return abort('lost');
-    if(r.phase==='run'&&!this.open(r,start))return abort('blocked');
+    if(r.phase==='retreat')return this.retreat(r,p,m,left,manual);
+    const blocked=()=>{
+      if(!m.standing||along(r,p)<r.curb-.84)return abort('blocked');
+      r.phase='retreat';r.elapsed=0;
+      if(left>1e-9)this.retreat(r,p,m,left,manual);
+    };
+    if(r.phase==='run'&&!this.open(r,start))return blocked();
 
     // Resolve the take-off decision at the physics rate. Once jump is
     // pressed, send the *entire* remaining frame in one call so Traversal
@@ -127,8 +143,10 @@ export class RoofRun{
           if(Math.abs(d-r.curb)>.07)return abort('lost');
           r.onCurb=d;
         }
+        // Check each last planted step, even on a long frame, while
+        // enough stone remains underfoot to absorb the braking distance.
+        if(!this.open(r,d,Math.max(d,r.onCurb+ON_STONE)))return blocked();
         if(d-r.onCurb>=ON_STONE){
-          if(!this.open(r,d))return abort('blocked');
           r.phase='cross';r.takeoff=d;
           jump=true;
           break;
@@ -138,7 +156,7 @@ export class RoofRun{
       manual(h,drive);left-=h;
       r.previous=along(r,p);
       if(m.leap||m.landed)return this.finish('lost');
-      if(r.previous-d<=1e-9&&h>.0001)return abort('blocked');
+      if(r.previous-d<=1e-9&&h>.0001)return blocked();
     }
     if(left<=1e-9)return;
     manual(left,r.phase==='stop'?idle:jump?{...drive,jump:true}:drive);

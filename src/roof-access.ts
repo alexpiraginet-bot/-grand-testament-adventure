@@ -1,3 +1,4 @@
+import {coreRoofSites,regionalRoofSites} from './roof-sites.ts';
 import {solid,type Dwelling} from './dwelling-plan.ts';
 import type {Vec2} from './missions.ts';
 import {roofLayout} from './roof-life-layout.ts';
@@ -36,21 +37,13 @@ export function rung(l:RoofLadder,i:number):RoofPoint{
   return {x:l.x+l.dx*d,y:l.y+l.step*i,z:l.z+l.dz*d};
 }
 
-// Casa e sinal de X local, sempre no eixo da laje principal. São escolhas
-// de desenho da vila. Os pares têm as escadas para fora, livres para saltar.
-const sites=[
-  [46,1],[7,-1],[11,1],                    // praça do pão e rua do ensino
-  [136,-1],[97,1],[236,1],                 // oliveiras, oleiros, poço
-  [337,1],[338,-1],                        // dupla do alto
-  [64,-1],[33,1],[73,-1],                  // caminho do lago
-  [396,1],[397,-1],                        // dupla da planície
-  [40,-1],[433,-1],                        // praia e feira dos pescadores
-] as const;
-
 export function roofLadders(homes:readonly Dwelling[],physics:VillagePhysics):RoofLadder[]{
   const out:RoofLadder[]=[];
+  const sites=physics.terrain.region?regionalRoofSites:coreRoofSites;
+  const plots=new Map<number,Dwelling>();
+  for(const h of homes)plots.set(h.id,h);
   for(const [id,[home,side]] of sites.entries()){
-    const h=homes.find(h=>h.id===home);
+    const h=plots.get(home);
     if(!h?.roofs.length||roofLayout([h]).length)continue;
     const b=h.plan,r=h.roofs[0],roof=b.y+r.top;
     const dx=-side*Math.cos(b.rot),dz=side*Math.sin(b.rot);
@@ -63,13 +56,15 @@ export function roofLadders(homes:readonly Dwelling[],physics:VillagePhysics):Ro
     for(let i=0;i<9;i++)run=LEAN*(cap-height(at(-run)));
     const base=at(-run),y=height(base),start=at(-run-START_BACK);
     // Ajustar o espaçamento nominal de 29,7 cm para fechar na cota da pedra.
-    const count=Math.round((cap-y)/.297),startY=height(start);
-    if(!(y>.1&&count>=10&&count<=15&&Math.abs(startY-y)<.06))continue;
+    const count=Math.round((cap-y)/.297),startY=height(start),step=(cap-y)/count;
+    if(!(y>.1&&count>=11&&count<=15&&step>.285&&step<.31&&Math.abs(startY-y)<.06))continue;
     const foot=(s:number)=>physics.ground(base.x+s*dz*RAIL_HALF,base.z-s*dx*RAIL_HALF);
-    if(Math.max(Math.abs(foot(1)-y),Math.abs(foot(-1)-y))>RAIL_BURY-.02)continue;
+    if(Math.max(Math.abs(foot(1)-y),Math.abs(foot(-1)-y))>=RAIL_BURY-.04)continue;
     if(physics.at(start.x,start.z)||physics.blocked(start.x,start.z,.40))continue;
-    out.push({id,home,...base,y,dx,dz,rise:roof-y,run,count,step:(cap-y)/count,
-      start:{...start,y:startY},end:{...at(END_FORWARD),y:roof}});
+    const end=at(END_FORWARD);
+    if(physics.at(end.x,end.z)?.id!==home||Math.abs(physics.supportAt(end.x,end.z,roof,true)-roof)>.001)continue;
+    out.push({id,home,...base,y,dx,dz,rise:roof-y,run,count,step,
+      start:{...start,y:startY},end:{...end,y:roof}});
   }
   return out;
 }

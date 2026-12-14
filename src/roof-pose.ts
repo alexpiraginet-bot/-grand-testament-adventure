@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import {PARAPET,RAIL_HALF} from './roof-access.ts';
 import type {RoofContact,RoofGrip,RoofPose} from './roof-ascent.ts';
 
 const {clamp,lerp,smoothstep,DEG2RAD}=THREE.MathUtils;
@@ -31,7 +32,7 @@ export function createRoofPose(root:THREE.Group,body:Rig,inv:THREE.Matrix4){
   const {hips,spine,mid,chest,neck,head}=body;
   const visual=root.children[0],rot=new THREE.Matrix4(),mat=new THREE.Matrix4();
   const a=v(),b=v(),base=v(),pivot=v(),pole=v(),dir=v(),bend=v(),wrist=v();
-  const local=q(),goal=q(),turn=q(),tilt=q(),basis=q();
+  const local=q(),goal=q(),turn=q(),tilt=q(),basis=q(),balance=q();
   function point(j:Joint,out:THREE.Vector3){
     j.bone.updateWorldMatrix(false,false);
     return out.setFromMatrixPosition(j.bone.matrixWorld).applyMatrix4(inv);
@@ -66,6 +67,7 @@ export function createRoofPose(root:THREE.Group,body:Rig,inv:THREE.Matrix4){
     goal.setFromAxisAngle(x,pitch).multiply(j.neutral);
     goal.premultiply(turn.setFromAxisAngle(y,yaw)).premultiply(turn.setFromAxisAngle(z,roll));
     orient(j,goal,w);
+    return goal;
   }
   function aim(j:Joint,target:THREE.Vector3,w:number,forearm=false){
     dir.subVectors(target,point(j,a)).normalize();
@@ -83,12 +85,13 @@ export function createRoofPose(root:THREE.Group,body:Rig,inv:THREE.Matrix4){
     bend.copy(base).addScaledVector(dir,u).addScaledVector(pole,Math.sqrt(Math.max(0,upper*upper-u*u)));
     aim(j,bend,w);aim(k,end,w,arm);
   }
-  function sole(side:Limb,c:RoofContact,other:RoofContact){
+  function sole(side:Limb,c:RoofContact,other:RoofContact,post:number){
     const {sign:s,ankle,shoe,tip,foot,toe}=side;
     const bar=clamp(c.bar??1,0,1),flight=1-clamp(c.hold,0,1);
     // Heel rise on the parapet rolls the trailing foot over its planted
     // forefoot while the opposite leg takes the lower terrace level.
-    const heel=.63*(1-bar)*smoothstep(c.y-other.y,.015,.21);
+    const drop=c.y-other.y;
+    const heel=(1-bar)*lerp(.63*smoothstep(drop,.015,.21),.71*smoothstep(drop,0,.215),post);
     tilt.setFromAxisAngle(x,.125-.16*bar-.16*flight);
     tilt.premultiply(turn.setFromAxisAngle(y,s*(s<0?.19:.10)));
     tip.copy(tilt).multiply(toe.neutral);
@@ -103,10 +106,13 @@ export function createRoofPose(root:THREE.Group,body:Rig,inv:THREE.Matrix4){
     shoe.copy(tilt).multiply(foot.neutral);
     ankle.copy(c).applyMatrix4(inv).sub(a);
   }
-  function reach(side:Limb,c:RoofGrip,w:number,lean:number){
+  function reach(side:Limb,c:RoofGrip,w:number,lean:number,release:number,sway:number){
     const {sign:s,arm,fore,hand,shoulder,fit,knuckles}=side;
     const post=clamp(c.post,0,1),hold=clamp(c.hold,0,1);
-    const weight=w*clamp(c.weight,0,1);
+    // Both the actor and the first grip ease in from rest. Their geometric
+    // mean gives the forearm time to swing out before the fingers close.
+    const load=w*clamp(c.weight,0,1);
+    const weight=lerp(Math.sqrt(load),load,post);
     // The first grip can be loaded while the actor is still blending
     // from idle. Bring open fingertips over the wood before curling.
     const close=hold*smoothstep(weight,.91,1);
@@ -117,13 +123,14 @@ export function createRoofPose(root:THREE.Group,body:Rig,inv:THREE.Matrix4){
       d.bone.quaternion.slerp(goal,weight).normalize();
     }
     point(shoulder,base);
-    // After letting go, pass the loose sleeve inside the upright and
-    // carry the forearm forward for balance until both feet cross the lip.
-    const free=w*post*(1-weight)*smoothstep(lean,.06,.27);
-    if(free){
-      incline(arm,-.05,0,-s*.145,free);
-      incline(fore,.49,0,-s*.12,free);
-      incline(hand,.23,0,-s*.12,free);
+    // After the last grasp, follow the moving trunk instead of targeting
+    // the wrist recorded before the pelvis was moved into the climb.
+    if(release){
+      const forward=smoothstep(lean,.09,.40),swing=s*sway*3.4;
+      incline(arm,.15*forward+swing,0,s*(.165-.065*forward),w*release);
+      incline(fore,.30+1.065*forward+swing,0,s*.165,w*release);
+      balance.copy(incline(hand,.22+.87*forward+swing,0,s*.14,w*release));
+      point(hand,side.idle);
     }
     if(!weight)return;
     wrist.copy(c).applyMatrix4(inv);
@@ -131,7 +138,10 @@ export function createRoofPose(root:THREE.Group,body:Rig,inv:THREE.Matrix4){
     wrist.y+=.034*(1-hold)*(1-post);
     const depth=base.z-wrist.z;
     const pitch=clamp(.48+Math.atan2(wrist.y-base.y,Math.max(.21,depth)),-.36,1.45);
-    const angle=clamp(.49+Math.atan2(Math.max(.1,s*(wrist.x-base.x)),depth),.68,2.36);
+    // hand() in roof-ascent draws a released grip 10.5 cm inwards.
+    // Use that displacement as the phase, including on reverse playback.
+    const slide=release?clamp((RAIL_HALF-s*wrist.x)/.105,0,1):0;
+    const angle=lerp(clamp(.49+Math.atan2(Math.max(.1,s*(wrist.x-base.x)),depth),.68,2.36),1.84,slide);
     basis.setFromAxisAngle(x,pitch).multiply(side.rungBasis);
     basis.slerp(tilt.setFromAxisAngle(y,-s*angle).multiply(postBasis),post);
     a.set(0,lerp(fit.bar[0],fit.post[0],post),s*(lerp(fit.bar[1],fit.post[1],post)+.023*(1-hold)));
@@ -140,19 +150,28 @@ export function createRoofPose(root:THREE.Group,body:Rig,inv:THREE.Matrix4){
     // Let the collarbone lift and protract with the higher hand.
     const lift=clamp((wrist.y-base.y)*1.8,-.26,.65);
     incline(shoulder,-.2,s*clamp(depth*.84,-.13,.65),s*(.17+lift),weight);
-    // Arc over the rung on the way in. Ease toward the centre of the
-    // body after letting go of the uprights.
+    pole.set(s*.62,-.83,.65);
+    if(release){
+      // Lift the little finger over the cap, then let the bent elbow
+      // carry the hand forward. Blend wrist rotations in actor space.
+      a.set(s*.285,.18,-.31).add(point(hips,b));
+      wrist.lerp(a,slide);
+      wrist.y+=(.060*(1-hold)+.365*slide)*(1-slide);
+      wrist.lerp(side.idle,1-weight);
+      solve(arm,fore,wrist,side.upper,side.lower,smoothstep(weight,0,.7),true);
+      const grip=.35*(1-slide)+.65*weight;
+      orient(hand,balance.slerp(basis,grip),1);
+      return;
+    }
+    // Arc over the rung on the way in.
     const open=4*weight*(1-weight);
     wrist.lerp(side.idle,1-weight);
     wrist.y+=(.193-.078*post)*open;
     wrist.x+=s*(.056-.193*post)*open;
     wrist.z+=.095*open*(1-post)*(1-smoothstep(weight,.84,.98));
-    pole.set(s*.62,-.83,.65);
-    solve(arm,fore,wrist,side.upper,side.lower,smoothstep(weight,0,.79),true);
-    // Interpolate in the actor's frame. A joint-local path can change
-    // hemisphere abruptly as the wrist passes the elbow on release.
-    const grip=lerp(smoothstep(weight,0,.80),weight,post);
-    orient(hand,goal.copy(hand.neutral).slerp(basis,grip),smoothstep(weight,0,.22));
+    const influence=weight*(1.5-.5*weight);
+    solve(arm,fore,wrist,side.upper,side.lower,influence,true);
+    orient(hand,goal.copy(hand.neutral).slerp(basis,influence),smoothstep(weight,0,.22));
   }
   function apply(p:RoofPose,w:number){
     active=true;
@@ -162,13 +181,24 @@ export function createRoofPose(root:THREE.Group,body:Rig,inv:THREE.Matrix4){
     for(const side of sides)point(side.hand,side.idle);
     incline(hips,-lean*.31,stride*.093,-sway,w);
     point(hips,pivot);
-    // Lower the pelvis only as far as needed to keep both ankles within
-    // reach, smoothing the transfer when the other sandal takes the load.
+    // The first sandal leaves the last rung while both hands are on the
+    // caps. The other sandal controls when the pelvis can move in.
     const bar=clamp(Math.max(p.footL.bar??1,p.footR.bar??1),0,1);
+    const post=clamp(Math.min(p.handL.post,p.handR.post),0,1);
+    const firstBar=clamp(Math.min(p.footL.bar??1,p.footR.bar??1),0,1);
+    const crossing=post*(1-smoothstep(firstBar,.68,.77));
     const back=.134*bar;
-    let height=.925+.055*bar;
+    // Flex the loaded knee before the reaching foot drops. Once it lands,
+    // track the actual floor offset as the physics root steps down.
+    const ground=clamp(p.y-Math.min(p.footL.y,p.footR.y),0,PARAPET);
+    const depth=lerp(ground,PARAPET,smoothstep(p.lean,.025,.055));
+    const lower=1-smoothstep(p.lean,.065,.22);
+    // A little flex at the last high step prevents a second upward kick.
+    const crown=Math.max(p.handL.y,p.handR.y)-lerp(p.y,Math.max(p.footL.y,p.footR.y),.25);
+    const brace=post*(1-smoothstep(crown,1.05,1.165));
+    let height=.925+(.055-.087*brace)*bar-.90*crossing*lower*depth;
     for(const side of sides){
-      sole(side,side.sign>0?p.footR:p.footL,side.sign>0?p.footL:p.footR);
+      sole(side,side.sign>0?p.footR:p.footL,side.sign>0?p.footL:p.footR,post);
       point(side.thigh,a).sub(pivot);a.x+=sway;a.z+=back;
       const horizontal=(a.x-side.ankle.x)**2+(a.z-side.ankle.z)**2;
       const limit=side.ankle.y-a.y+Math.sqrt(Math.max(.04,(side.thighLength+side.shin-.007)**2-horizontal));
@@ -179,8 +209,10 @@ export function createRoofPose(root:THREE.Group,body:Rig,inv:THREE.Matrix4){
     incline(spine,-lean,stride*.035,sway,w);
     incline(mid,-lean*1.09,pull*.048,sway*1.5,w);
     incline(chest,-lean,pull*.095,sway,w);
-    incline(neck,-lean*.26,pull*.045,0,w);
-    incline(head,.15-.4*lean,pull*.035,0,w);
+    // Check the stone underfoot and raise the gaze on level ground.
+    const glance=post*(1-smoothstep(firstBar,.42,1))*smoothstep(lean,0,.13);
+    incline(neck,-lean*.26-.10*glance,pull*.045,0,w);
+    incline(head,.15-.4*lean-.29*glance,pull*.035,0,w);
     for(const side of sides){
       const {sign:s,thigh,calf,foot,toe}=side;
       const c=s>0?p.footR:p.footL;
@@ -191,10 +223,10 @@ export function createRoofPose(root:THREE.Group,body:Rig,inv:THREE.Matrix4){
       pole.set((.21+(s>0?.835:.43)*flare)*s,.19,-1);
       solve(thigh,calf,side.ankle,side.thighLength,side.shin,weight);
       orient(foot,side.shoe,weight);orient(toe,side.tip,weight);
-      reach(side,s>0?p.handR:p.handL,w,lean);
+      reach(side,s>0?p.handR:p.handL,w,lean,crossing,sway);
     }
     // Compensate for the heel arc when blending back to terrain IK.
-    visual.position.y+=.009*4*w*(1-w)*(1-bar);
+    visual.position.y+=(.009+post*(.006+.010*w))*4*w*(1-w)*(1-bar);
     root.updateMatrixWorld(true);
   }
   return {restore,apply};

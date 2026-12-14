@@ -133,7 +133,7 @@ function controls(h:Hooks){
     '<p>Entre no lago pela margem ou pule do cais. O nado começa quando a água fica funda. Pare de se mover para boiar.</p>'+
     '<p>Em Mapa › Arredores, marque o Fundo de pedra. Mergulhe com as mãos livres, longe de barcos e em água com mais de 3,1 m. Você começa a subir após 28 segundos ou ao se aproximar do raso.</p>'+
     '<p>Dois fios de anil. Examine a âncora junto ao Fundo de pedra. Procure “Cedro” no mapa para falar com o pescador na popa. Volte à pedra para prender a boia. Mover-se cancela a aproximação.</p>'+
-    '<p>Busque “terraços” no mapa para localizar escadas na vila. A busca “salto” mostra onde dá para cruzar de uma casa para outra.</p>'+
+    '<p>Abra Arredores e escolha Terraços. No mapa da região, filtre pela cidade e ative “Com salto” para encontrar casas onde dá para cruzar o vão. A rota leva à base da escada.</p>'+
     '<p>No convés, pule sem virar para saltar no lugar. Para sair pela lateral, vire até aparecer “Nadar”. No barco de pesca, recolha a vela e assuma os remos em águas abertas.</p><div class="key-list">'+
     rows.map(([title,k,m])=>'<div><span>'+title+'</span><b>'+(h.touch?m:k)+'</b></div>').join('')+'</div>'+
     '<p>'+(h.touch?'Para andar e olhar ao redor ao mesmo tempo, use os dois polegares.':'Um clique duplo na cena prende o cursor. Pressione Esc para soltá-lo.')+'</p>'+gamepadHelp(h.regional);
