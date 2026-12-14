@@ -390,3 +390,19 @@ SOFTWARE.
 
 ========================================================================
 cyrb53 (c) 2018 bryc (github.com/bryc). License: Public domain.
+
+========================================================================
+Vozes na rua • Português do Brasil
+
+Diálogos originais de exploração sintetizados localmente com Piper.
+A edição do jogo inclui apenas a gravação em MP3 e as marcações das falas.
+As vozes sintéticas não representam gravações históricas.
+
+Faber e Cadu (pt_BR medium)
+https://huggingface.co/OHF-Voice/piper-voices/tree/main/pt/pt_BR
+Conjuntos de dados CC0 conforme os cartões de modelo
+https://github.com/OHF-Voice/voice-datasets
+
+Helena (pt_BR medium) • brunodbarros • modelo sob licença MIT
+https://huggingface.co/brunodbarros/piper-tts-pt_BR-helena-medium
+Revisão 6788f423a3b8af669f19b7155b5070df3d35c00e

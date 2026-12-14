@@ -102,6 +102,8 @@ function guide(h:Hooks){
 function controls(h:Hooks){
   const rows=[
     ['Caminhar','W A S D  /  setas','Analógico à esquerda'],['Correr','Segure Shift','Leve o analógico até a borda'],
+    ['Pedir o caminho do poço','Q para escolher, E para confirmar','Troque a ação junto de um morador'],
+    ['Acompanhar o guia','Mova-se para assumir o controle','Mova o analógico para assumir'],
     ['Montar jumento na visita','Ao lado dele, Q para escolher e E para subir','Troque a ação até Montar jumento'],
     ['Trotar, frear e recuar','Shift, Espaço e S com a câmera atrás','Borda, Frear e analógico para trás'],
     ['Descer do jumento','E em uma rua livre','Toque em Descer do jumento'],
@@ -133,6 +135,7 @@ function controls(h:Hooks){
   if(h.fullScreen)rows.push(['Tela cheia','F11','Ajustes']);
   return '<h2 id="journal-title">Como jogar</h2><p>Chegue perto de um morador, animal ou objeto e vire-se para ele. A ação disponível aparece na tela.</p>'+
     '<p>Na exploração livre, pare a um ou dois passos de quem está no seu caminho. Se houver espaço, escolha “Pedir passagem” e aguarde a pessoa sair de lado.</p>'+
+    '<p>Em Mapa › Arredores, procure “guia”. Peça a um morador o caminho do poço. Você pode seguir no ritmo dele ou andar sozinho. Ao chegar, tire água e agradeça. Em Ajustes, controle o volume das vozes da rua.</p>'+
     '<p>Entre no lago pela margem ou pule do cais. O nado começa quando a água fica funda. Pare de se mover para boiar.</p>'+
     '<p>Em Mapa › Arredores, marque o Fundo de pedra. Mergulhe com as mãos livres, longe de barcos e em água com mais de 3,1 m. Você começa a subir após 28 segundos ou ao se aproximar do raso.</p>'+
     '<p>Dois fios de anil. Examine a âncora junto ao Fundo de pedra. Procure “Cedro” no mapa para falar com o pescador na popa. Volte à pedra para prender a boia. Mover-se cancela a aproximação.</p>'+
@@ -207,6 +210,7 @@ function settings(h:Hooks){
     '<div class="graphics-reload" hidden><span>Reabra o jogo para aplicar as mudanças gráficas.</span>'+button('reload','next','Salvar e reabrir')+'</div>'+
     slider('Sensibilidade da câmera','sensitivity',p.sensitivity,35,200)+slider('Tamanho das legendas','subtitles',p.subtitles,85,150)+
     check(sound.disabled?'Som indisponível':'Som do jogo','sound',sound.ariaPressed==='true',sound.disabled)+
+    slider('Vozes na rua · Português do Brasil','voices',p.voices,0,100)+
     check('Câmera acompanha a caminhada','autoCamera',p.autoCamera)+check('Enquadramentos de conversa','shake',p.shake)+
     check('Interface compacta','compact',p.compact)+check('Exibir quadros por segundo','fps',p.fps)+'</div>'+
     '<div class="foot-menu">'+button('reset','back','Restaurar ajustes')+'<span role="status" id="pref-info"></span></div>';

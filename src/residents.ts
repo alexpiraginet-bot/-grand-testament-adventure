@@ -4,6 +4,8 @@ import type {Vec2} from './missions.ts';
 import type {Station,Service} from './market-layout.ts';
 import type {Hero,Target} from './interactions.ts';
 import {cargoFor} from './street-cargo.ts';
+import {GuidingNeighbour,guideCandidate} from './guiding-neighbour.ts';
+import {wellWalk} from './street-guide-path.ts';
 import type {Terrain} from './terrain.ts';
 import type {GalileeRoad} from './galilee-roads.ts';
 import type {GalileeTown} from './galilee-towns.ts';
@@ -68,6 +70,10 @@ export class StreetCrowd {
   get limit():number{return this.budget.limit;}
   private bodies=new StreetNeighbours();
   private motion:StreetMotion;
+  readonly guide:GuidingNeighbour;
+  private street:StreetSpace;
+  private wells:Station[];
+  private services:Station[];
   readonly contact:StreetContact;
   readonly caravans?:GalileeCaravans;
   private models:Map<number,Wardrobe>;
@@ -81,6 +87,8 @@ export class StreetCrowd {
     this.models=new Map(models.map(m=>[m.id,m]));
     const {space,people,caravans}=cast(plan,models,this.bodies);
     this.people=people;this.caravans=caravans;
+    this.street=space;this.services=plan.market;this.wells=plan.market.filter(m=>m.kind==='well');
+    this.guide=new GuidingNeighbour(space,this.bodies);
     this.motion=new StreetMotion(space,this.bodies,this.people,plan.harbor);
     this.tier=compatible?'light':ultra?'ultra':'high';
     this.budget=ACTIVITY[this.tier];
@@ -132,6 +140,8 @@ export class StreetCrowd {
     }
     const step=Number.isFinite(dt)?Math.max(0,Math.min(dt,.105)):0;
     this.contact.tick(player,step);
+    const guided=this.guide.actor;
+    if(guided)this.guide.tick(player,step,companions,inLane);
     this.caravans?.update(player,this.range,step,companions);
     if(this.caravans)for(const r of this.caravans.active){
       const d=dist2(player,r);distance[r.id]=d;
@@ -145,11 +155,26 @@ export class StreetCrowd {
       const r=ranked[i],d2=distance[r.id];
       this.near.push(r);selected[r.id]=1;
       r.lod=d2<10**2&&i<12?0:d2<23**2&&i<40?1:2;
-      if(step>0)this.motion.update(r,step,d2);
+      if(step>0&&r!==guided)this.motion.update(r,step,d2);
     }
     // Advance the small, prewarmed ring just outside visible range too.
     if(this.caravans&&step>0)for(const r of this.caravans.active)
       if(!selected[r.id])this.motion.update(r,step,distance[r.id]);
+  }
+  wardrobe(r:Resident){return this.models.get(r.model);}
+  canGuide(r:Resident){
+    return !this.guide.actor&&guideCandidate(r)&&this.wells.some(w=>{
+      const d=dist2(w,r);return d>=4**2&&d<=65**2;
+    });
+  }
+  leadToWell(r:Resident,hero:Vec2){
+    if(!this.near.includes(r)||!this.canGuide(r)||dist2(r,hero)>2.5**2)return false;
+    const walk=wellWalk(r,this.services,this.street,(a,b)=>this.guide.avoid(a,b,r));
+    return !!walk&&this.guide.start(r,walk,hero);
+  }
+  followClear(a:Vec2,b:Vec2){
+    const r=this.guide.actor;
+    return !!r&&this.street.clear(a,b,true)&&!this.guide.avoid(a,b,r);
   }
   occupied(x:number,z:number,radius:number){return this.bodies.blocked(x,z,radius);}
   pass(p:Vec2,dx:number,dz:number){return this.contact.pass(p,dx,dz);}
@@ -179,7 +204,7 @@ export class StreetCrowd {
       const until=along-Math.sqrt((RADIUS+HERO_RADIUS)**2-cross*cross);
       if(until<first){first=until;r=a;}
     }
-    if(!r||first<.075||r.station||r.deck||r.loop||r.detour||r.y<=.06||Math.abs(r.y-height)>.31||
+    if(!r||r===this.guide.actor||first<.075||r.station||r.deck||r.loop||r.detour||r.y<=.06||Math.abs(r.y-height)>.31||
       cargoFor(r)||!this.contact.canAsk(r))return null;
     // A traveller already clearing the line needs no intervention.
     if(r.route.length>1&&r.wait<.52){

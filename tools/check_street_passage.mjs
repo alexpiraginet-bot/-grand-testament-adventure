@@ -1,7 +1,7 @@
 // Run against the real game on loopback. Each alternative starts in a
 // fresh isolated visit, before the same shopper leaves the bread stand.
 // The clock advances only between inputs. No NPC, mission or save edits.
-// node tools/check_street_passage.mjs [--webkit] [--bump] [--shore] [--bench] [--stand] [--pier-edge] --url=http://127.0.0.1:4173 [--shots=path]
+// node tools/check_street_passage.mjs [--webkit] [--voiced] [--bump] [--shore] [--bench] [--stand] [--pier-edge] --url=http://127.0.0.1:4173 [--shots=path]
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {mkdirSync,writeFileSync} from 'node:fs';
@@ -83,7 +83,7 @@ async function select(id){
 async function note(name){
  const state=await p.evaluate(()=>{
   const g=window.__gta,h=g.residents(),r=h.agents.find(a=>a.id===164),m=g.traversal(),a=g.actions();
-  return {time:m.time,pos:{...g.player.pos},playerY:m.y,mode:m.mode,exchange:m.exchange,sub:document.querySelector('#sub').hidden?null:document.querySelector('#subt').textContent,
+  return {time:m.time,pos:{...g.player.pos},playerY:m.y,mode:m.mode,exchange:m.exchange,speech:g.courtesy?.(),sub:document.querySelector('#sub').hidden?null:document.querySelector('#subt').textContent,
     contacts:h.contact,r,d:r&&Math.hypot(g.player.pos.x-r.x,g.player.pos.z-r.z),view:g.camera(),
     visible:a.receiver,choices:a.candidates.map(c=>c.id),hint:document.querySelector('#switch-action').dataset.preview,
     bench:g.markets().bench,period:g.village().period,seat:m.pose?.seated,climbs:m.climbs,jumps:m.jumps,footprints:g.tracks()};
@@ -247,6 +247,19 @@ try{
   }else{
     assert.ok(end.pos.z<s.pos.z-3.4);assert.equal(end.contacts.count,0);
     assert.ok(nearest>.7);
+  }
+  if(process.argv.includes('--voiced')){
+    const [ask,answer]=events.filter(e=>e.exchange).slice(0,2);
+    for(const e of [ask,answer]){
+      const sound=e.speech.voice;
+      assert.equal(sound?.ready,true);assert.equal(sound?.error,null);
+      assert.equal(sound.dropped,0);assert.equal(sound.key,e.speech.last);
+      assert.equal(e.sub,e.exchange.line);
+    }
+    assert.equal(ask.speech.last,bump?'hero.oops':'hero.pass');
+    assert.equal(answer.speech.voice.played,2);
+    if(bump)assert.match(answer.speech.last,/^(man|woman)\.fair$/);
+    console.log('Vozes',ask.speech.last,answer.speech.last);
   }
   console.log('NEAREST',nearest);
  }

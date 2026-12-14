@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import {dressed,type ResidentModel} from './resident-models.ts';
 import type {BrushReaction} from './street-contact.ts';
+import {guideGesture,type GuideMotion,type GuidePose} from './street-guide-pose.ts';
 import {acknowledge} from './street-reaction-pose.ts';
 
 // Pivots in the rest frame of tools/residents/prepare.py. Local +Z is forward.
@@ -13,7 +14,7 @@ export type Gesture='idle'|'greet'|'serve'|'carry'|'work'|'pardon';
 export type ResidentPose={
   x:number;y:number;z:number;heading:number;height:number;build:number;stride:number;speed:number;
   look:number;gesture:Gesture;time:number;phase:number;lod:number;
-  reaction?:BrushReaction;
+  reaction?:BrushReaction;guidePose?:GuidePose;
 };
 
 export class ResidentActor {
@@ -23,6 +24,7 @@ export class ResidentActor {
   model:ResidentModel;
   palette:number;
   private lod=-1;
+  private guide?:GuideMotion;
   private move=0;
   private greet=0;
   private reach=0;
@@ -87,6 +89,7 @@ export class ResidentActor {
       b[k+4].rotation.set(-.123-.77*this.carry-this.reach*(.58-.34*work)-greet*(1.24+.14*Math.sin(time*8)),
         -side*(.14+.26*busy),-side*(.05+.28*busy+.16*greet*Math.cos(time*7)));
     }
+    if(p.guidePose||this.guide)this.guide=guideGesture(this.guide,this.mesh.skeleton,this.model.levels[0].base,p,dt,this.root.scale.x);
     if(p.reaction)acknowledge(b,p.reaction);
   }
   dispose(){

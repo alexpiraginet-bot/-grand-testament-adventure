@@ -148,5 +148,7 @@ export function exploration(o:ExploreOptions){
   }
   return {motion,path,world,prepare,manual,carry,aboard,dive,submersion,dialogue,beginAside,endAside,shore,diagnose,
     get responder(){return !asideDismissed&&exchange?exchange.id:null;},
+    get aside(){return !asideDismissed?exchange:null;},
+    get replying(){return elapsed>=BRUSH_REPLY;},
     get bump(){return swerve;},get sound(){return impulse;}};
 }

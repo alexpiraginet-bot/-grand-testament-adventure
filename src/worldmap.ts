@@ -6,6 +6,7 @@ import type {Obstacle,Segment} from './world-layout.ts';
 import type {Dwelling} from './dwelling-plan.ts';
 import type {RoofLadder} from './roof-access.ts';
 import {homeStop} from './worldmap-home.ts';
+import {NEIGHBOUR} from './neighbour-map.ts';
 import {terraceStops} from './worldmap-terraces.ts';
 import {terraceBrowser} from './terrace-browser.ts';
 import {DIVE_GLYPH,DIVE_HINT,DIVE_PIN,DIVE_TERMS,diveAt,diveStop} from './worldmap-dive.ts';
@@ -148,6 +149,7 @@ export type MapOptions={
   blocked?:(x:number,z:number)=>boolean;
   homes?:readonly Dwelling[];stations?:readonly Station[];ladders?:readonly RoofLadder[];
   animals?:()=>readonly MapAnimal[];
+  neighbour?:()=>MapPin&{note:string}|null;
   ridingPins?:()=>readonly (MapPin&{note:string})[];
   waypoint?:()=>MapPin|null;pin?:(target:MapPin|null)=>void;
   visiting?:()=>boolean;delivery?:()=>Station|null;
@@ -447,7 +449,7 @@ export function setupWorldMap(o:MapOptions){
   const isPierPin=(p:(Vec2&{label?:string})|null)=>!!p&&(p===checked?!!pier:!!pierFor(p));
   const allowWalk=()=>!water&&!o.aboard?.()&&!!o.walk&&!o.walkBlock?.()&&!!navigation?.usable;
   function walkingButton(){
-    const farEnough=!!pin&&!water&&!!o.atlas&&status.hidden&&distance(o.player().pos,pin)>2;
+    const farEnough=!!pin&&!water&&!!o.atlas&&status.hidden&&distance(o.player().pos,pin)>(pin.label===NEIGHBOUR?.8:2);
     const block=farEnough&&o.walk?o.walkBlock?.():null;
     walk.hidden=!(farEnough&&allowWalk());
     if(pin&&status.hidden){
@@ -1043,6 +1045,11 @@ export function setupWorldMap(o:MapOptions){
     if(activities.length){
       heading('Atividades');
       for(const a of activities)add(a,'steps');
+    }
+    const helper=o.neighbour?.();
+    if(helper){
+      heading('Guia do bairro');
+      add(helper,'water',helper.note);
     }
     const mounts=o.ridingPins?.()??[];
     if(mounts.length){
