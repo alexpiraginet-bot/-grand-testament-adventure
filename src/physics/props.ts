@@ -50,6 +50,7 @@ export class PropPool {
   private kit:Kit;
   private previous:Vec2={x:Infinity,z:Infinity};
   private dirty=false;
+  private inserting=false;
   private awake:Prop[]=[];
   private primed=new Set<Prop>();
   private suspended=new WeakMap<Prop,{v:Point;w:Point}>();
@@ -88,7 +89,7 @@ export class PropPool {
         p.body.setLinvel(pending.v,true);p.body.setAngvel(pending.w,true);
       }
     }
-    this.current.set(p.id,p);
+    this.current.set(p.id,p);this.inserting=true;
   }
 
   private leave(p:Prop){
@@ -127,7 +128,16 @@ export class PropPool {
   /** Insertion of a collider wakes its body on the first solver tick,
    * even if created asleep. Hold its weight until the first real contact.
    * A resting placement must never creep downhill just by entering range. */
+  get dormant(){
+    if(this.inserting)return false;
+    for(const p of this.current.values()){
+      if(anchored(p))continue;
+      if(!this.primed.has(p)||p.carried||!p.body!.isSleeping())return false;
+    }
+    return true;
+  }
   settleNew(){
+    this.inserting=false;
     for(const p of this.primed){
       const body=p.body!;
       if(p.carried||body.isSleeping())continue;

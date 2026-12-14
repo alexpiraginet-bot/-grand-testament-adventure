@@ -27,6 +27,7 @@ export class GalileePhysics {
   readonly foot:FootContact;
   readonly hands:Handling;
   readonly people:People;
+  populate?:(people:People)=>void;
   readonly hulls:Hulls;
   readonly fabric:FabricField;
   private batch=0;
@@ -71,20 +72,29 @@ export class GalileePhysics {
     if(!count)return 0;
     this.remainder=Math.max(0,this.remainder-count*STEP);
     const start=performance.now();
+    this.populate?.(this.people);
     if(at)this.props.focus(at,this.water.afloatAtRest);
     this.props.budget();
     this.land?.update(this.props);
     this.hulls.update(this.props);
+    // Only pristine, sleeping SOLID/LOOSE props can take this path. Even
+    // a single free load, hull or external test body requires the solver.
+    const dormant=this.world.bodies.len()===this.people.count+this.props.current.size&&this.props.dormant;
+    if(dormant){
+      this.people.idle();
+      this.water.step(this.props,STEP);
+    }
     for(let i=0;i<count;i++){
+      this.foot.step(STEP);
+      this.ticks++;
+      if(dormant)continue;
       this.people.step((i+1)/count);
       this.hulls.step((i+1)/count);
-      this.foot.step(STEP);
       this.water.step(this.props,STEP);
       this.world.step();
       this.people.stopProps(this.props);
       this.props.settleNew();
       this.props.budget();
-      this.ticks++;
     }
     this.props.syncFrame();
     // Time the complete batch. The browser clock is quantized, so a single

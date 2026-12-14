@@ -150,3 +150,31 @@ test('6 · a stone rebounds at the moving gunwale, without a jump across the hul
   }
   assert.deepEqual(await throwAcross(),await throwAcross());
 });
+
+test('5 · moving capsules track every footfall during rest and meet the first loose load at the new position',async()=>{
+  const {sim,p,at}=await scene('basket');
+  try{
+    let x=9;
+    const actor={x,z:3.16};
+    sim.populate=people=>{
+      people.begin(at);
+      actor.x=x;
+      people.add('traveller',actor,0);
+      people.end();
+    };
+    for(let i=0;i<120;i++){
+      x=Math.max(1,x-.08);
+      sim.advance(1/60,at);
+    }
+    assert.equal(sim.props.dormant,true);
+    assert.equal(sim.diagnostics().people.capsules,1);
+    assert.equal(sim.diagnostics().sleeping,1);
+    sim.props.activate(p);
+    p.body!.setLinvel({x:0,y:1,z:6.8},true);
+    assert.equal(sim.props.dormant,false);
+    for(let i=0;i<44;i++)sim.advance(1/60,at);
+    assert.equal(sim.diagnostics().people.last?.id,'traveller');
+    assert.ok(p.position.z<3.1);
+    assert.deepEqual(actor,{x:1,z:3.16});
+  }finally{sim.dispose();}
+});

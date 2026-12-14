@@ -21,6 +21,15 @@ export class People {
   private stops=0;
   private moving:Actor[]=[];
   constructor(kit:Kit){this.kit=kit;}
+  get count(){return this.actors.size;}
+  // These capsules are position driven. When all nearby objects are
+  // untouched and asleep, contacts are masked out, but feet still move.
+  idle(){
+    for(const {body,to} of this.moving){
+      body.setTranslation(to,false);
+      body.setNextKinematicTranslation(to);
+    }
+  }
   begin(center:Vec2){this.center=center;this.frame++;this.moving.length=0;}
   add(id:string,at:Vec2,ground:number,radius=.32,height=1.73){
     if(!(radius>0)||!(height>0)||distance2(this.center,at)>range**2||!Number.isFinite(at.x+ground+at.z))return;
@@ -36,16 +45,19 @@ export class People {
       this.ids.set(collider.handle,id);
       actor={body,from:origin,to:origin,frame:this.frame};this.actors.set(id,actor);
     }else{
-      const start=actor.body.translation(),goal={x:at.x,y,z:at.z};
       actor.frame=this.frame;
-      const d=distance2(start,goal)+(start.y-y)**2;
+      const start=actor.to;
+      const d=distance2(start,at)+(start.y-y)**2;
       if(d<1e-9)return;
+      const goal=actor.from===start?{x:at.x,y,z:at.z}:actor.from;
+      goal.x=at.x;goal.y=y;goal.z=at.z;
+      actor.from=start;actor.to=goal;
       if(d>1.44){
         // Streamed-in actors have no trajectory through the intervening town.
         actor.body.setTranslation(goal,false);actor.body.setNextKinematicTranslation(goal);
         return;
       }
-      actor.from=start;actor.to=goal;this.moving.push(actor);
+      this.moving.push(actor);
     }
   }
   animal(a:FaunaAgent){

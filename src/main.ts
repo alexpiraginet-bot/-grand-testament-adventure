@@ -1418,6 +1418,17 @@ async function main() {
           story:()=>landed()?undefined:ride.moved(VISIT_BOAT)??{
             ...boatPos,y:Math.sin(t*1.1)*.05,yaw:storyHull.yaw,roll:0,pitch:Math.sin(t*.9)*.015},
         };
+        world.populate=people=>{
+          people.begin(player.pos);
+          const first=actualNpc();
+          if(first)people.add('simao',first.pos,town.physics.ground(first.pos.x,first.pos.z),NPC_MOTION.radius);
+          for(const {id,pos,radius} of companions.bodies())people.add(id,pos,town.physics.ground(pos.x,pos.z),radius);
+          for(const r of residents.crowd?.near??[])if((r.x-player.pos.x)**2+(r.z-player.pos.z)**2<256)
+            people.add('street:'+r.id,r,r.y,.335,r.height);
+          for(const a of faunaScene?.visibleApprovedAgents()??[])people.animal(a);
+          harbor.crew.eachFoot((id,p)=>people.add('boat:'+id,p,p.y));
+          people.end();
+        };
         world.water.lake={
           wave:(x,z)=>lakeY(x,z,t),bed:(x,z)=>town.physics.ground(x,z),
           splash:(x,z,power,heading)=>{if(wake.skip(x,z,power,heading))sfx.skip(power);},
@@ -1672,16 +1683,6 @@ async function main() {
     if(live){
       if(physicsState==='idle')startPhysics();
       if(physical){
-        const people=physical.people;
-        people.begin(player.pos);
-        const first=actualNpc();
-        if(first)people.add('simao',first.pos,town.physics.ground(first.pos.x,first.pos.z),NPC_MOTION.radius);
-        for(const {id,pos,radius} of companions.bodies())people.add(id,pos,town.physics.ground(pos.x,pos.z),radius);
-        for(const r of residents.crowd?.near??[])if((r.x-player.pos.x)**2+(r.z-player.pos.z)**2<256)
-          people.add('street:'+r.id,r,r.y,.335,r.height);
-        for(const a of faunaScene?.visibleApprovedAgents()??[])people.animal(a);
-        harbor.crew.eachFoot((id,p)=>people.add('boat:'+id,p,p.y));
-        people.end();
         physical.advance(activeDt,player.pos);
       }
       drawing.afterMove(motion.y,player.pos);
