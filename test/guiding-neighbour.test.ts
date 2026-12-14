@@ -204,3 +204,28 @@ test('an impassable crowd or a change of level ends the request and the resident
     if(!leave)assert.ok(wait>6.8);
   }
 });
+
+test('a customer taking the last half metre leaves the guide room to point from beside the well',()=>{
+  const {r,hero,guide,plan,tick,spawn,follow}=scene();
+  assert.ok(guide.start(r,plan,hero));
+  for(let i=0;i<480&&range(r,plan.well.approach)>.96;i++){follow();tick();}
+  const shopper=spawn(pt(10.31));shopper.station=plan.well;
+  const shop=at(shopper);
+  for(let i=0;i<240&&guide.phase!=='there';i++){
+    follow();tick();assert.ok(range(shopper,r)>.745);
+  }
+  assert.equal(guide.phase,'there');assert.deepEqual(at(shopper),shop);
+  assert.ok(range(plan.well.approach,r)>=1.1);
+  assert.ok(range(r,plan.path.at(-1)!)>.1);
+  Object.assign(hero,pt(7.1,1.8));
+  for(let i=0;i<235;i++){
+    guide.stayForWater(plan.well.id);tick();
+  }
+  const held=at(r),time=guide.phaseTime;
+  for(let i=0;i<135;i++)tick();
+  assert.equal(guide.phase,'there');assert.deepEqual(at(r),held);
+  assert.ok(guide.phaseTime>time+4.4);
+  guide.cancel();
+  for(let i=0;i<650&&guide.actor;i++)tick();
+  assert.equal(guide.lastReason,'arrived');assert.deepEqual(at(r),pt(0));
+});

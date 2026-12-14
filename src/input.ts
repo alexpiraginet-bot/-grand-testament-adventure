@@ -1,4 +1,4 @@
-// Controls. PC: WASD or arrows to walk, Shift to run, mouse to look (drag, or click the scene to lock the pointer),
+// Controls. PC: WASD or arrows to walk, Shift to run, mouse to look (drag, or double-click the scene to lock the pointer),
 // E to act, Space to jump or push off. Phone: stick on the left, drag on the right to look, thumb buttons to act.
 import { JOY_CAPTURE_RATIO, JOY_RADIUS, stickOrigin, stickVector } from "./joystick.ts";
 
@@ -87,7 +87,12 @@ export class Input {
     canvas.addEventListener("mousedown", (e) => { if (!this.suspended && (e.button === 0 || e.button === 2)) this.dragging = true; });
     addEventListener("mouseup", () => { this.dragging = false; });
     addEventListener("mousemove", (e) => {
-      if (!this.suspended && (document.pointerLockElement === canvas || this.dragging)) { this.look.dx += e.movementX; this.look.dy += e.movementY; }
+      if (!this.suspended && (document.pointerLockElement === canvas || this.dragging)) {
+        // Mouse reports relative pixels, often hundreds per frame on high-DPI
+        // devices. Keep raw distance linear across frame and event rates.
+        // Touch and right-stick controls have their own calibrated gains.
+        this.look.dx += e.movementX * .5; this.look.dy += e.movementY * .5;
+      }
     });
     canvas.addEventListener("dblclick", () => { if (!this.suspended && !this.touch) canvas.requestPointerLock?.(); });
     canvas.addEventListener("contextmenu", (e) => e.preventDefault());

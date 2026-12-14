@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {PerspectiveCamera,Vector3} from 'three/webgpu';
+import {MathUtils,PerspectiveCamera,Vector3} from 'three/webgpu';
 import {world} from '../tools/region-fixture.ts';
 import {laneCamera} from '../src/lane-camera.ts';
 import {exploration} from '../src/traversal-scene.ts';
@@ -130,5 +130,39 @@ test('a solid wall raises the eye without turning the player, and full orbits st
         assert.ok(f.turn<.27,'no abrupt rotation when leaving a shoulder');
       }
     }
+  }
+});
+
+test('steady mouse orbits past the corner do not kick the view or recenter after release',()=>{
+  const {smoothstep}=MathUtils;
+  for(const seat of [0,1])for(const speed of [-120,-60,60,120]){
+    const dt=1/60,lane=laneCamera(ray,floor,inside),camera=new PerspectiveCamera(52,16/9,.1,60000);
+    const head=new Vector3(corner.x,physics.heightAt(corner.x,corner.z)+1.55+.4*seat,corner.z);
+    const count=21600/Math.abs(speed);
+    let after=0;
+    for(let i=-45;i<=count+120;i++){
+      const yaw=along+MathUtils.degToRad(speed)*Math.max(0,Math.min(count,i))*dt;
+      const s=Math.sin(yaw),c=Math.cos(yaw);
+      const wish=new Vector3(-s*Math.cos(.2),Math.sin(.2),c*Math.cos(.2)).multiplyScalar(4.4+.66*seat).add(head);
+      wish.y=Math.max(wish.y,floor(wish.x,wish.z));
+      const length=wish.distanceTo(head),hit=ray(head,wish,.16);
+      const d=hit<1?Math.max(.095,hit*length-.055):length;
+      const eye=head.clone().lerp(wish,d/length);
+      const side=seat*.21*smoothstep(d,.6,2.6),drop=seat*.96*smoothstep(d,.65,2.82);
+      const aim=head.clone().add(new Vector3(c*side,Math.min(.15,d*.056)-side*.38-drop,s*side));
+      lane.update(head,wish,eye,aim,yaw,dt);
+      const previous=camera.quaternion.clone();
+      if(i>0)assert.equal(ray(camera.position,eye,.015),1,'clear path between frames');
+      camera.position.copy(eye);camera.lookAt(aim);
+      if(i<=0)continue;
+      const turn=camera.quaternion.angleTo(previous);
+      assert.ok(turn<.12,'no sudden swing at the shoulder switch');
+      assert.equal(ray(head,eye,.012),1);
+      assert.ok(head.distanceTo(eye)>.78);
+      if(i>count)after+=turn;
+    }
+    // Returning from the open side should hold the requested yaw. In the
+    // reverse direction the eye still has to descend from above the wall.
+    if(speed>0)assert.ok(after<.08,'no forced reframe on release');
   }
 });

@@ -57,7 +57,13 @@ export class MarketPlay {
       // Downhill the padded sight ray may hit the counter itself. Stop it
       // just before the surface. Reach and facing still use the exact edge.
       const dx=p.x-anchor.x,dz=p.z-anchor.z,d=Math.hypot(dx,dz);
-      const sight=d>.02?{x:anchor.x+.02*dx/d,z:anchor.z+.02*dz/d}:anchor;
+      // The uprights extend past the stone. On the end axis, check
+      // visibility to the outside of the corresponding upright. Walking
+      // around it and the normal reach test still use the physical rim.
+      const post=s.kind==='well'&&Math.abs(q.x)>b.hx?s.colliders[q.x<0?1:2]:undefined;
+      const sight=post&&Math.abs(q.z)<post.hz+.036?
+        buildingPoint(s,localPoint(s,post.x,post.z).x+Math.sign(q.x)*(post.hx+.023),q.z):
+        d>.02?{x:anchor.x+.02*dx/d,z:anchor.z+.02*dz/d}:anchor;
       list.push({id:'station:'+s.id,kind:'act',label:this.label(s),anchor,sight,
         height:s.y,available:this.bucket!==s.id});
     }
@@ -81,7 +87,7 @@ export class MarketPlay {
     };
     this.life.say(crowd.label(r)+' · '+(s?phrases[s.kind]:gossip[(r.occupation+r.id)%gossip.length]),5.2);
   }
-  use(id:number){
+  use(id:number,drawn=false){
     const s=this.stations[id];if(!s)return false;
     const life=this.life,{bag,trade}=life;
     const fail=(message:string)=>{life.say(message);return false;};
@@ -92,7 +98,8 @@ export class MarketPlay {
     switch(s.kind){
       case 'well':
         if(this.bucket!==null)return false;
-        this.bucket=s.id;this.pull=0;bag.water=6;
+        if(!drawn){this.bucket=s.id;this.pull=0;}
+        bag.water=6;
         life.say('O cantil está cheio.');break;
       case 'seat':
         // setPeriod writes the profile once. The bench animation is local.

@@ -75,7 +75,7 @@ const sleeve=[
   190,239,7160,
 ];
 
-function separateSleeve(mesh:THREE.SkinnedMesh){
+export function separateSleeve(mesh:THREE.SkinnedMesh){
   const source=mesh.geometry,index=source.index!.array;
   const {position:p,skinIndex:joints,skinWeight:weights}=source.attributes;
   if(!weights||!joints||source.groups.length||Array.isArray(mesh.material))return;
@@ -89,8 +89,11 @@ function separateSleeve(mesh:THREE.SkinnedMesh){
   }
   result.set(mantle,k);result.set(sleeve,k+mantle.length);
   geometry.addGroup(0,k,0);
-  geometry.addGroup(k,mantle.length,1);
-  geometry.addGroup(k+mantle.length,sleeve.length,2);
+  // The first 15 faces on the moving side border the red wool
+  // above the elbow. The linen lining starts below that fold.
+  const woolCount=mantle.length+15*3;
+  geometry.addGroup(k,woolCount,1);
+  geometry.addGroup(k+woolCount,result.length-k-woolCount,2);
 
   // The two underside patches bridge UV islands. They use plain inner
   // lining instead of sampling unrelated parts of the hero atlas.

@@ -17,7 +17,7 @@ export function laneCamera(ray:Ray,floor:(x:number,z:number)=>number,inside:(x:n
   const shoulderPoint=new Vector3(),closeTarget=new Vector3();
   let ready=false,active=false,turn=0,side=0,closeSide=0,closeYaw=0,releasing=false;
 
-  function reset(){ready=false;side=closeSide=0;releasing=false;active=false;}
+  function reset(){live=settling=tracking=ready=false;side=closeSide=0;releasing=false;active=false;}
   function save(eye:Vector3,aim:Vector3,head:Vector3,yaw:number){
     eye0.subVectors(eye,head);aim0.subVectors(aim,head);
     last.copy(head);prior.copy(eye);turn=yaw;ready=true;
@@ -49,7 +49,7 @@ export function laneCamera(ray:Ray,floor:(x:number,z:number)=>number,inside:(x:n
     return true;
   }
 
-  function update(head:Vector3,wish:Vector3,eye:Vector3,aim:Vector3,yaw:number,dt:number,enabled=true){
+  function solve(head:Vector3,wish:Vector3,eye:Vector3,aim:Vector3,yaw:number,dt:number,enabled=true){
     if(!enabled){reset();return 'off';}
     if(last.distanceToSquared(head)>9)reset();
     const available=head.distanceTo(eye);
@@ -92,7 +92,7 @@ export function laneCamera(ray:Ray,floor:(x:number,z:number)=>number,inside:(x:n
         selected=shift;found=d;mode='shoulder';
         if(d>=start||side===shift)break;
       }
-      if(selected&&!close&&available<.65&&(!ready||Math.cos(yaw-turn)>Math.cos(.54*dt))){
+      if(selected&&!close&&available<.65&&(!ready||last.distanceToSquared(head)>.000001&&Math.cos(yaw-turn)>Math.cos(.54*dt))){
         const sign=Math.sign(selected);
         if(closeView(head,rx,rz,sign,false)){
           close=sign;closeYaw=yaw;
@@ -212,6 +212,63 @@ export function laneCamera(ray:Ray,floor:(x:number,z:number)=>number,inside:(x:n
     closeSide=close;
     anchor.copy(via);active=true;save(eye,aim,head,yaw);
     return mode==='free'?'return':mode;
+  }
+  // Let the collision solver finish its arm before handling a switch of
+  // shoulder. Keep this eye separate so easing cannot feed back into
+  // selection of the next unobstructed camera.
+  const lens=new Vector3(),watch=new Vector3(),point=new Vector3(),root=new Vector3();
+  let live=false,settling=false,tracking=false,heading=0;
+  const wrap=(a:number)=>Math.atan2(Math.sin(a),Math.cos(a));
+  const bound=(x:number,k:number)=>Math.min(k,Math.max(-k,x));
+  function update(head:Vector3,wish:Vector3,eye:Vector3,aim:Vector3,yaw:number,dt:number,enabled=true){
+    const track=active||tracking;
+    const mode=solve(head,wish,eye,aim,yaw,dt,enabled);
+    if(!enabled)return mode;
+    tracking=false;
+    if(live&&root.distanceToSquared(head)<9&&(track||mode!=='free')&&dt>0){
+      const pan=wrap(yaw-heading);
+      const desired=Math.atan2(aim.x-eye.x,eye.z-aim.z);
+      const tilt=Math.atan2(eye.y-aim.y,Math.hypot(aim.x-eye.x,aim.z-eye.z));
+      const lastYaw=Math.atan2(watch.x-lens.x,lens.z-watch.z)+pan;
+      const lastPitch=Math.atan2(lens.y-watch.y,Math.hypot(watch.x-lens.x,watch.z-lens.z));
+      const gap=lens.distanceTo(eye);
+      const step=6.3*dt+root.distanceTo(head)+Math.abs(pan)*Math.hypot(lens.x-root.x,lens.z-root.z);
+      const diff=wrap(desired-lastYaw),limit=1.55*dt;
+      if((settling||Math.abs(tilt-lastPitch)>Math.max(.09,3.4*dt))&&gap>step+.01&&mode!=='free'){
+        settling=false;
+        for(let i=0;i<5;i++){
+          if(i===0)point.lerpVectors(lens,eye,step/gap);
+          else{
+            const c=Math.cos(yaw),s=Math.sin(yaw);
+            const shift=i===1?Math.sign((eye.x-lens.x)*c+(eye.z-lens.z)*s):i===2?0:i===3?-1:1;
+            point.set(head.x+c*shift*.63,Math.max(head.y+1.21,lens.y),head.z+s*shift*.63);
+            const length=point.distanceTo(lens);
+            if(length<.015)continue;
+            point.lerp(lens,Math.max(0,1-step/length));
+          }
+          if(point.distanceToSquared(head)<.67||point.y<floor(point.x,point.z)||entersRoom(point)||
+            ray(point,point,PAD)<1||ray(head,point,.013)<1||ray(lens,point,.023)<1)continue;
+          eye.copy(point);settling=tracking=true;break;
+        }
+      }else settling=false;
+      if(tracking||Math.abs(diff)>limit||Math.abs(tilt-lastPitch)>dt*2.9){
+        // Carry user yaw immediately. Only the correction from the wall
+        // eases; constrain the result by the head and torso in portrait.
+        let look=lastYaw+bound(diff,limit);
+        const x=head.x-eye.x,z=head.z-eye.z,y=eye.y-head.y;
+        const r=Math.hypot(x,z),facing=Math.atan2(x,-z);
+        const slack=Math.asin(Math.min(1,.242*Math.hypot(r,y)/Math.max(.01,r)));
+        look=facing+bound(wrap(look-facing),slack);
+        const depth=Math.max(.005,x*Math.sin(look)-z*Math.cos(look));
+        const low=Math.atan2(y+.41,depth)-.409,high=Math.atan2(y,depth)+.395;
+        const angle=Math.min(1.33,Math.max(low,Math.min(high,lastPitch+bound(tilt-lastPitch,dt*2.9))));
+        const length=Math.max(.25,eye.distanceTo(aim)),span=length*Math.cos(angle);
+        aim.set(eye.x+Math.sin(look)*span,eye.y-length*Math.sin(angle),eye.z-Math.cos(look)*span);
+        tracking=true;
+      }
+    }
+    lens.copy(eye);watch.copy(aim);root.copy(head);heading=yaw;live=true;
+    return mode;
   }
   return {update,reset};
 }

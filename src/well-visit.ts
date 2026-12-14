@@ -135,6 +135,12 @@ export class WellVisit{
     if(code==='stop'){this.cancel();notice('A caminhada terminou.',1.8);return true;}
     return false;
   }
+  drawing(id:number){
+    if(this.same()&&this.guide!.walk!.well.id===id){
+      this.detach();
+      this.guide!.stayForWater(id);
+    }
+  }
   filled(id:number){
     if(this.same()&&this.guide!.walk!.well.id===id){
       this.water=true;this.refills++;this.detach();

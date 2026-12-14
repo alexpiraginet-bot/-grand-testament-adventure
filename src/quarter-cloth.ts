@@ -38,7 +38,6 @@ export type Breeze=(t:number)=>void;
  * evaluated against rest coordinates so pausing and resuming causes no drift. */
 export function hang(geometry:THREE.BufferGeometry,weight:(x:number,y:number,z:number)=>number,phase=0):Breeze {
   const pos=geometry.getAttribute('position') as THREE.BufferAttribute;
-  pos.setUsage(THREE.DynamicDrawUsage);
   // Expand sin(time + phase) into two coefficients per wave once. At
   // runtime only four oscillators are evaluated, even on a full market roof.
   const rest=pos.array.slice(),rows:number[]=[];

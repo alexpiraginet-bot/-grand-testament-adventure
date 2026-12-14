@@ -199,6 +199,6 @@ export function localDisplay(canvas:HTMLCanvasElement,format:LocalFrame,velocity
     }catch(error){fail(error);return false;}finally{backlog--;finished();}
   };
   return {send,toggle,compare,dispose:()=>{epoch++;retire();releaseFallback();window.removeEventListener('resize',move);},subscribe:(cb:()=>void)=>{listener=cb;},reset:()=>{reset=true;epoch++;},get busy(){return full()&&enabled&&verified;},
-    get image(){return enabled&&verified?surface:canvas;},get verified(){return verified;},get presented(){return presented;},
+    get enabled(){return enabled;},get image(){return enabled&&verified?surface:canvas;},get verified(){return verified;},get presented(){return presented;},
     stats:()=>({transport:direct?'shared':'loopback',index,enabled,verified,busy:!!backlog,backlog,capture:useGpu&&gpuChecked?'gpu':'cpu',presented,audit,cpuBuffers:!!src||!!encode,failed,split,width,height,serviceMs:service,rate,stages})};
 }

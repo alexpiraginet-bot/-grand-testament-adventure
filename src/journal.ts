@@ -204,7 +204,7 @@ function settings(h:Hooks){
     select('Qualidade','quality',h.desktop&&p.quality==='auto'?'ultra':p.quality,[...(h.desktop?[]:[['auto','Automática']]),['low','Leve'],['high','Alta'],['ultra','Ultra']],'Sombras, reflexos e detalhe dos personagens')+
     (h.desktop?simulation(h):'')+
     (h.variableResolution?select('Resolução 3D','windowHeight',p.windowHeight,
-      WINDOWS_HEIGHT.map(v=>[v,Number(v)*16/9+' × '+v]),'Imagem nativa e neural. Em 1080p, o jogo fica mais fluido.'):
+      WINDOWS_HEIGHT.map(v=>[v,v+'p']),'A largura acompanha a janela, inclusive em ultrawide. A altura de 1080p favorece a fluidez.'):
     select('Resolução','scale',h.desktop?'100':p.scale,[['auto','Automática'],...['75','100','125','150','200'].map(v=>[v,v+'%'])],h.desktop?'Fixa para o módulo local':'Escala da imagem, limitada pelo dispositivo',h.desktop))+
     select('Área de exploração','region',p.region,[['auto','Automática'],['galilee','Galileia'],['town','Cafarnaum']],
       h.regional?'Galileia · seis localidades no mesmo mapa':'Cafarnaum e arredores. A opção Galileia exige mais memória.')+
@@ -213,7 +213,7 @@ function settings(h:Hooks){
     slider('Sensibilidade da câmera','sensitivity',p.sensitivity,35,200)+slider('Tamanho das legendas','subtitles',p.subtitles,85,150)+
     check(sound.disabled?'Som indisponível':'Som do jogo','sound',sound.ariaPressed==='true',sound.disabled)+
     slider('Vozes na rua · Português do Brasil','voices',p.voices,0,100)+
-    check('Câmera acompanha a caminhada','autoCamera',p.autoCamera)+check('Enquadramentos de conversa','shake',p.shake)+
+    check('Câmera acompanha rotas e ações','autoCamera',p.autoCamera)+check('Enquadramentos de conversa','shake',p.shake)+
     check('Interface compacta','compact',p.compact)+check('Exibir quadros por segundo','fps',p.fps)+'</div>'+
     '<div class="foot-menu">'+button('reset','back','Restaurar ajustes')+'<span role="status" id="pref-info"></span></div>';
 }

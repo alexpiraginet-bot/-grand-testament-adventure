@@ -99,7 +99,9 @@ export function contactPatches(t:Terrain,homes:Dwelling[],stations:Station[],box
   geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
   geometry.setAttribute('color',new THREE.Uint8BufferAttribute(alpha,4,true));
   const packed=xyz.length/3<65535?Uint16Array.from(index):Uint32Array.from(index);
-  const local=new THREE.BufferAttribute(packed.slice(),1).setUsage(THREE.DynamicDrawUsage);
+  // The prefix changes only after a walk. DynamicDrawUsage would resend
+  // the full regional index once WebGPU consumed the previous update range.
+  const local=new THREE.BufferAttribute(packed.slice(),1);
   geometry.setIndex(local);geometry.setDrawRange(0,0);
   const mat=new THREE.MeshBasicMaterial({map:softTexture(),transparent:true,depthWrite:false,vertexColors:true,toneMapped:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
   const mesh=new THREE.Mesh(geometry,mat);

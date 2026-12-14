@@ -204,7 +204,6 @@ function sceneryInstances(asset: THREE.Mesh, fallback: THREE.BufferGeometry, mat
     return { high, low, valid };
   });
   group.userData.grounding = { considered: spots.length, accepted: matrices.filter(m=>m.valid).length };
-  detailed.instanceMatrix.setUsage(THREE.DynamicDrawUsage); distant.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   group.add(detailed,distant);
   let lastX=Infinity,lastZ=Infinity;
   group.userData.update=(x:number,z:number)=>{
@@ -218,7 +217,14 @@ function sceneryInstances(asset: THREE.Mesh, fallback: THREE.BufferGeometry, mat
       else if(distance<650) distant.setMatrixAt(low++,matrices[i].low);
     });
     detailed.count=high;distant.count=low;
-    for(const m of [detailed,distant]){m.visible=m.count>0;m.instanceMatrix.needsUpdate=true;m.computeBoundingSphere();}
+    for(const m of [detailed,distant]){
+      m.visible=m.count>0;
+      if(m.visible){
+        const a=m.instanceMatrix;
+        a.clearUpdateRanges();a.addUpdateRange(0,m.count*a.itemSize);a.needsUpdate=true;
+      }
+      m.computeBoundingSphere();
+    }
   };
   return group;
 }

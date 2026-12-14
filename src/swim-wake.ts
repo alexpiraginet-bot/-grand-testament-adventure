@@ -61,16 +61,17 @@ function foamMap(light:boolean){
 function foamBatch(scene:THREE.Scene,terrain:Terrain,sample:WaveSample,light:boolean,rows:number){
   const tint=lakeTint(scene),map=foamMap(light);
   const geo=new THREE.BufferGeometry();
-  const xyz=new THREE.BufferAttribute(new Float32Array(rows*9),3).setUsage(THREE.DynamicDrawUsage);
-  const uv=new THREE.BufferAttribute(new Float32Array(rows*6),2).setUsage(THREE.DynamicDrawUsage);
-  const rgba=new THREE.BufferAttribute(new Uint8Array(rows*12),4,true).setUsage(THREE.DynamicDrawUsage);
-  const indices=new THREE.BufferAttribute(new Uint16Array(rows*12),1).setUsage(THREE.DynamicDrawUsage);
+  const xyz=new THREE.BufferAttribute(new Float32Array(rows*9),3);
+  const uv=new THREE.BufferAttribute(new Float32Array(rows*6),2);
+  const rgba=new THREE.BufferAttribute(new Uint8Array(rows*12),4,true);
+  const indices=new THREE.BufferAttribute(new Uint16Array(rows*12),1);
   geo.setAttribute('position',xyz);geo.setAttribute('uv',uv);geo.setAttribute('color',rgba);geo.setIndex(indices);
   const {material:mat,draw}=wakeSurface(geo,map);
   geo.setDrawRange(0,0);
   const mesh=new THREE.Mesh(geo,mat);
   mesh.name='Espuma das braçadas';mesh.visible=false;mesh.renderOrder=4;mesh.frustumCulled=false;
   scene.add(mesh);
+  const columns=[xyz,uv,rgba];
   let n=0,elements=0,t=0;
   function relight(){
     // The water tint also follows the photo tool while the simulation is paused.
@@ -99,7 +100,9 @@ function foamBatch(scene:THREE.Scene,terrain:Terrain,sample:WaveSample,light:boo
   function finish(){
     draw(elements);mesh.visible=elements>0;
     if(!mesh.visible)return;
-    xyz.needsUpdate=uv.needsUpdate=rgba.needsUpdate=true;
+    for(const a of columns){
+      a.clearUpdateRanges();a.addUpdateRange(0,n*a.itemSize);a.needsUpdate=true;
+    }
   }
   return {row,begin,finish,relight,mesh,
     dispose(){mesh.removeFromParent();map.dispose();mat.dispose();geo.dispose();}};

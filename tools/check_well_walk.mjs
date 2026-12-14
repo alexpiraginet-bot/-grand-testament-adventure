@@ -15,9 +15,9 @@ async function advance(n=1,dt=step){
    window.fixedStep(dt);
    const g=window.__gta,m=g.traversal(),a=g.actions(),r=g.courtesy(),s=g.residents();
    return {time:m.time,pos:{...g.player.pos,y:m.y},heading:g.player.heading,yaw:g.cam.yaw,speed:g.player.speed,
-     route:g.route().cruise,pin:g.navigation(),mode:m.mode,visible:m.visible,view:g.camera(),contact:s.contact,action:a.receiver,choices:a.candidates.map(c=>c.id),hud:a.shown,
+     route:g.route().cruise,passes:g.route().passes,waiting:g.route().waiting,pin:g.navigation(),mode:m.mode,visible:m.visible,view:g.camera(),contact:s.contact,action:a.receiver,choices:a.candidates.map(c=>c.id),hud:a.shown,
      sub:document.querySelector('#sub').hidden?null:document.querySelector('#subt').textContent,
-     detail:document.querySelector('#notice')?.textContent,r,guide:r.guide};
+     detail:document.querySelector('#notice')?.textContent,r,guide:r.guide,w:g.well(),watered:g.fauna().care.watered};
   },dt);
   if(prior)distance+=Math.hypot(q.pos.x-prior.x,q.pos.z-prior.z);
   prior=q.pos;frames++;
@@ -53,7 +53,7 @@ async function use(id){
  }
  throw Error('Cannot select '+id);
 }
-async function mapTrip(){
+async function mapTrip(yard=false){
  const click=async selector=>{
    const loc=p.locator(selector);
    await loc.waitFor({state:'visible',timeout:10000});
@@ -63,18 +63,28 @@ async function mapTrip(){
  };
  await click('#mapbtn');await click('#worldmap-nearby');
  const input=p.locator('#worldmap-nearby-search');
- if(await input.isVisible())await input.fill('guia');
- const row=p.locator('button[id^=worldmap-poi-]:visible').filter({hasText:'Pedir o caminho do poço'}).first();
+ if(await input.isVisible())await input.fill(yard?'montaria':'guia');
+ const row=p.locator('button[id^=worldmap-poi-]:visible').filter({hasText:yard?'Montar jumento':'Pedir o caminho do poço'}).first();
  await row.waitFor({state:'visible',timeout:8000});
  await row.evaluate(e=>e.scrollIntoView({block:'center',behavior:'instant'}));
- await note('00-mapa');
+ await note(yard?'10-mapa':'00-mapa');
  await click('#'+await row.getAttribute('id'));await advance(2,.058);
  console.log('MARK',q.pin);
  for(let i=0;i<120&&!await p.locator('#worldmap-walk').isVisible();i++)await advance(1,.08);
  await click('#worldmap-walk');await advance(1,.08);
- for(let i=0;i<110&&q.route==='moving';i++)await advance(1,.11);
- await advance(3,.09);await note('00-destino');
+ for(let i=0;i<(yard?395:110)&&q.route==='moving';i++){
+   const passes=q.passes;await advance(1,.11);
+   if(q.passes!==passes||q.route==='blocked'){
+     const detail=await p.evaluate(()=>{
+       const g=window.__gta,o=g.player.pos;
+       return g.fauna().visible.filter(a=>Math.hypot(a.x-o.x,a.z-o.z)<2.5);
+     });
+     console.log('ROAD',q.route,q.passes,q.pos,detail);
+   }
+ }
+ await advance(3,.09);await note(yard?'11-patio':'00-destino');
  assert.equal(q.route,'arrived');
+ if(yard)return;
  const invite=q.choices.find(s=>/^well:\d+$/.test(s));
  assert.ok(invite,'No eligible guide '+q.choices);id=Number(invite.split(':')[1]);
 }
@@ -127,13 +137,47 @@ try{
    await note('06-poco');assert.equal(q.guide.phase,'there');
    if(manual)assert.ok(held&&resumed);
    assert.ok(q.choices.includes('station:'+q.guide.well));
-   await use('station:'+q.guide.well);await advance(5);
+   await use('station:'+q.guide.well);
+   assert.ok(q.w.active,JSON.stringify(q.w));
+   const steps=new Set();
+   for(let i=0;i<260&&q.w.active;i++){
+     const {phase,t,pose}=q.w;
+     if(t<4.64)assert.equal(q.guide.refills,0);
+     assert.equal(q.guide.phase,'there');
+     if(t>1.15&&t<5.1)assert.ok(pose.active);
+     if(t>3.85&&t<4.3)assert.ok(q.w.flow>.9);
+     for(const [when,name] of [[.88,'06a-mergulho'],[1.55,'06b-corda'],[2.96,'06c-alca'],
+         [3.93,'06d-jato'],[4.84,'06e-cantil'],[5.76,'06f-volta']]){
+       if(t>=when&&!steps.has(name)){
+         console.log('WELL',phase,t.toFixed(3),pose.handError.toFixed(4),q.w.level.toFixed(2));
+         steps.add(name);await note(name);
+       }
+     }
+     if(process.argv.includes('--pull')&&t>.5&&!q.w.boost&&t<1.56)await use('rope:pull');
+     else await advance();
+   }
+   assert.equal(steps.size,6);
+   assert.equal(q.w.finished,1);assert.equal(q.w.refills,1);
+   assert.equal(q.w.assisted,Number(process.argv.includes('--pull')));
+   assert.equal(q.w.waterCount,6);await advance(5);
    await note('07-agua');assert.equal(q.guide.refills,1);
    await use('well:thanks');await advance(4);
    await note('08-agradecer');assert.equal(q.guide.thanked,1);
    assert.ok(!q.guide.active);await advance(12);
    await note('09-despedida');
    assert.ok(voiceKeys.has('hero.thank')&&q.r.last.endsWith('.goodbye'));
+   if(process.argv.includes('--yard')){
+     await mapTrip(true);
+     const water=q.choices.find(k=>k.startsWith('animal:0water:'));
+     assert.ok(water,'No water action in '+q.choices);
+     assert.equal(q.w.waterCount,6);
+     const offered=q.watered;
+     await use(water);await advance(6,.104);
+     assert.equal(q.watered,offered+1);assert.equal(q.w.waterCount,5);
+     await note('12-oferta');await advance(23,.105);
+     assert.ok(!q.choices.includes(water));assert.equal(q.w.waterCount,5);
+     await note('13-agua-na-praca');
+   }
  }
  assert.ok(gap>.59);assert.deepEqual(errors,[]);
  if(muted){

@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import {nearbyCapacity} from './nearby-capacity.ts';
 import {attribute,diffuseColor,normalWorld,positionLocal,uniform,vec3} from 'three/tsl';
 import {textures} from './grove-textures.ts';
 import type {Terrain} from './terrain.ts';
@@ -112,8 +113,13 @@ function compact(b:Band,level:number,levels:Uint8Array,packed:Float32Array){
   }
   while(b.arrivals)place(n++,b.incoming[--b.arrivals]);
   if(last>=first){
-    buffer.clearUpdateRanges();
-    buffer.addUpdateRange(first*16,(last-first+1)*16);buffer.needsUpdate=true;
+    // Culling can skip several uploads. Earlier moves in surviving slots
+    // must reach the GPU too, even if this step only appends one plant.
+    let start=first*16,end=(last+1)*16;
+    for(const r of buffer.updateRanges){
+      start=Math.min(start,r.start);end=Math.max(end,r.start+r.count);
+    }
+    buffer.clearUpdateRanges();buffer.addUpdateRange(start,end-start);buffer.needsUpdate=true;
   }
   if(n!==b.count||last>=0||b.draws[0].count!==n){
     b.count=n;
@@ -135,7 +141,6 @@ function layers(name:string,plants:Plant[],bands:Band[]){
   }
   for(const b of bands){
     const buffer=b.draws[0].instanceMatrix;
-    buffer.setUsage(THREE.DynamicDrawUsage);
     for(const m of b.draws){
       m.instanceMatrix=buffer;m.count=0;m.visible=false;
       m.receiveShadow=true;m.castShadow=b.shadow;m.name=m.geometry.name;
@@ -172,7 +177,9 @@ export function grove(t:Terrain,streets:Segment[],obstacles:Obstacle[],low:boole
     const bands=(['detail','lane','ridge'] as const).map((tier,k)=>{
       const {bark,leaves}=treeMeshes(kind,tier);
       const range=(low?[20,63,350]:[32,105,620])[k];
-      const slots=capacity(plants,range);
+      // Both trunk and foliage bind this many transforms. Spend nine
+      // counts per tree here, keeping the four-cell bound for dense grass.
+      const slots=Math.max(1,nearbyCapacity(plants,range+hysteresis));
       return band(range,k===0,
         new THREE.InstancedMesh(bark,trunk,slots),
         new THREE.InstancedMesh(leaves,k===0?maps.close:maps.far,slots));

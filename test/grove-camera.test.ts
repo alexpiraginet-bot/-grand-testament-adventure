@@ -153,3 +153,39 @@ test('a closed doorway vetoes the lateral solution and the orbit recovers after 
     if(i===540)assert.deepEqual(pos,wish);
   }
 });
+
+test('the olive avoidance budget does not consume a fast rider orbit',()=>{
+  const guard=setup();
+  let peak=0,initial=0;
+  for(let i=-45;i<=210;i++){
+    const a=yaw+Math.min(90,Math.max(i,0))*Math.PI/45;
+    const eye=new Vector3(-Math.sin(a)*Math.cos(.2),Math.sin(.2),Math.cos(a)*Math.cos(.2)).multiplyScalar(5.06).add(head);
+    const hit=ray(head,eye,.16),target=aim(a);
+    if(hit<1)eye.lerp(head,1-hit+.055/5.06);
+    guard.update(head,eye,1/60,true,target);
+    const delta=Math.atan2(target.x-eye.x,eye.z-target.z)-a;
+    const error=Math.abs(Math.atan2(Math.sin(delta),Math.cos(delta)));
+    peak=Math.max(peak,error);
+    assert.equal(ray(head,eye,.012),1);
+    if(i===0)initial=delta;
+    if(i===210)assert.ok(Math.abs(delta+2*Math.PI-initial)<.001,'same lateral clearance after a full turn');
+  }
+  assert.ok(peak<.53,'tree correction accumulated more than 30 degrees of camera lag');
+});
+
+test('a tall rider orbit eases around the corner opposite the market olive',()=>{
+  for(const [position,start,hz,rate] of [[head,yaw,30,-120],[head,yaw,60,-120],[new Vector3(-13.4,8.56333338,45),.82,60,240]] as const){
+    const guard=setup(),end=hz*360/Math.abs(rate);
+    const previous=position.clone();
+    for(let i=-22;i<=end+30;i++){
+      const a=start+Math.min(end,Math.max(0,i))*Math.PI/180*rate/hz;
+      const eye=new Vector3(-Math.sin(a)*Math.cos(.2),Math.sin(.2),Math.cos(a)*Math.cos(.2)).multiplyScalar(5.86).add(position);
+      const hit=ray(position,eye,.16);
+      if(hit<1)eye.lerp(position,1-hit+.055/5.86);
+      const target=aim(a).sub(head).add(position);
+      guard.update(position,eye,1/hz,true,target);
+      assert.equal(ray(previous,eye,.015),1,'no crossing through a corner');
+      previous.copy(eye);
+    }
+  }
+});

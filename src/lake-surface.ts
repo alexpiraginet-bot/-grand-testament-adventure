@@ -38,7 +38,6 @@ export function lakeTint(scene:THREE.Scene){
  * Keep a single up-facing surface across turns, reversals and eddies. */
 export function wakeSurface(geo:THREE.BufferGeometry,map:THREE.Texture){
   const pos=geo.getAttribute('position'),index=geo.getIndex()!;
-  index.setUsage(THREE.DynamicDrawUsage);
   const up=new Float32Array(pos.count*3);
   for(let i=1;i<up.length;i+=3)up[i]=1;
   geo.setAttribute('normal',new THREE.BufferAttribute(up,3));
@@ -50,7 +49,9 @@ export function wakeSurface(geo:THREE.BufferGeometry,map:THREE.Texture){
       const ny=(pos.getZ(b)-z)*(pos.getX(c)-x)-(pos.getX(b)-x)*(pos.getZ(c)-z);
       if(ny<0){index.setX(i+1,c);index.setX(i+2,b);}
     }
-    index.needsUpdate=true;
+    if(count){
+      index.clearUpdateRanges();index.addUpdateRange(0,count);index.needsUpdate=true;
+    }
     geo.setDrawRange(0,count);
   }
   return {material,draw};

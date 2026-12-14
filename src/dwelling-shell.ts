@@ -65,7 +65,6 @@ export function dwellingShell(homes:Dwelling[],physics:VillagePhysics,maps:House
   const batch=(geometry:THREE.BufferGeometry,name:string)=>{
     const mesh=new THREE.InstancedMesh(geometry,m.wood,homes.length);
     mesh.name=name;mesh.castShadow=mesh.receiveShadow=true;
-    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     // Doors move independently of the static room. Keep both detail tiers
     // present while the player opens a leaf and traverses the threshold.
     if(homes.length)mesh.setColorAt(0,new THREE.Color());
@@ -84,7 +83,15 @@ export function dwellingShell(homes:Dwelling[],physics:VillagePhysics,maps:House
     const entry=slots.get(home.id);if(!entry)return;
     const {mesh,index}=entry;
     pose.position.set(leaf.x,leaf.bottom!,leaf.z);pose.rotation.set(0,leaf.rot,0);
-    pose.updateMatrix();mesh.setMatrixAt(index,pose.matrix);mesh.instanceMatrix.needsUpdate=true;
+    pose.updateMatrix();mesh.setMatrixAt(index,pose.matrix);
+    // A single moving leaf normally changes just one slot. Keep a single
+    // pending span for simultaneous changes, skipped draws and rebuilds.
+    const a=mesh.instanceMatrix,k=index*16,r=a.updateRanges[0];
+    if(r){
+      const end=Math.max(k+16,r.start+r.count);
+      r.start=Math.min(k,r.start);r.count=end-r.start;
+    }else a.addUpdateRange(k,16);
+    a.needsUpdate=true;
   };
   function sync(p:Vec2){
     const list=select(p);
@@ -101,7 +108,10 @@ export function dwellingShell(homes:Dwelling[],physics:VillagePhysics,maps:House
       stats.detailedDoors=doors.count;
       for(const mesh of [doors,planes]){
         mesh.visible=mesh.count>0;
-        if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
+        const color=mesh.instanceColor;
+        if(color&&mesh.count){
+          color.clearUpdateRanges();color.addUpdateRange(0,mesh.count*3);color.needsUpdate=true;
+        }
         stats.visibleTriangles+=mesh.count*mesh.geometry.index!.count/3;
       }
     }

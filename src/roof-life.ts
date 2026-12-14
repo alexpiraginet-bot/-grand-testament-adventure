@@ -2,6 +2,7 @@
 // Each plan owns one distance choice for the entire assembly, so the cloth
 // and its supporting frame always change tier together.
 import * as THREE from 'three/webgpu';
+import {nearbyCapacity} from './nearby-capacity.ts';
 import type {Dwelling} from './dwelling-plan.ts';
 import type {HouseMaps} from './facade-materials.ts';
 import type {Vec2} from './missions.ts';
@@ -23,14 +24,15 @@ export function roofLife(homes:readonly Dwelling[],maps:HouseMaps,mobile:boolean
     distance:new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,roughness:1,metalness:0}),
   };
   materials.reed.side=THREE.DoubleSide;
+  const near=mobile?26:43,leave=mobile?30:49;
+  const reach=(kind:RoofUse)=>radius[kind]*(mobile?.518:1);
   const batches=buildRoofArt(mobile).flatMap(part=>{
     const {geometry,layer,uses,far,wind}=part;
-    const n=plan.reduce((n,p)=>n+Number(uses.includes(p.kind)),0);
+    // The near tier can retain an item up to the exit threshold.
+    const n=nearbyCapacity(plan.filter(p=>uses.includes(p.kind)),far?Math.max(...uses.map(reach)):leave);
     if(!n){geometry.dispose();return [];}
     const mesh=new THREE.InstancedMesh(geometry,materials[layer],n);
-    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.setColorAt(0,new THREE.Color(1,1,1));
-    mesh.instanceColor!.setUsage(THREE.DynamicDrawUsage);
     mesh.name=part.title;mesh.castShadow=!far;mesh.receiveShadow=true;
     mesh.count=0;mesh.visible=false;group.add(mesh);
     return [{mesh,uses,far,wind,triangles:geometry.index!.count/3}];
@@ -40,7 +42,7 @@ export function roofLife(homes:readonly Dwelling[],maps:HouseMaps,mobile:boolean
     pose.position.set(p.x,p.y,p.z);pose.rotation.set(0,p.rot,0);
     pose.scale.set(p.sx,p.sy,p.sz);pose.updateMatrix();
     const list=batches.filter(b=>b.uses.includes(p.kind));
-    return {x:p.x,z:p.z,reach:(radius[p.kind]*(mobile?.518:1))**2,
+    return {x:p.x,z:p.z,reach:reach(p.kind)**2,
       near:list.filter(b=>!b.far),far:list.filter(b=>b.far),
       matrix:pose.matrix.clone(),color:tint(p.dye,p.gain),natural:tint(0xffecce,p.gain),close:false};
   });
@@ -50,7 +52,6 @@ export function roofLife(homes:readonly Dwelling[],maps:HouseMaps,mobile:boolean
     mats:plan.filter(a=>a.kind==='mat').length,placements:plan.length,
     batches:batches.length,bufferBytes:bufferBytes(group),drawn:0,instances:0,triangles:0,near:0,far:0,updates:0,
   };
-  const near=(mobile?26:43)**2,leave=(mobile?30:49)**2;
   let lastX=Infinity,lastZ=Infinity,disposed=false;
   function select(p:Vec2){
     lastX=p.x;lastZ=p.z;
@@ -58,7 +59,7 @@ export function roofLife(homes:readonly Dwelling[],maps:HouseMaps,mobile:boolean
     for(const b of batches)b.mesh.count=0;
     for(const e of entries){
       const d=(p.x-e.x)**2+(p.z-e.z)**2;
-      e.close=d<(e.close?leave:near);
+      e.close=d<(e.close?leave:near)**2;
       if(d>=e.reach)continue;
       if(e.close)stats.near++;else stats.far++;
       for(const {mesh} of e.close?e.near:e.far){

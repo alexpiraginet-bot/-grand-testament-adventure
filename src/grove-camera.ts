@@ -115,6 +115,16 @@ export function groveCamera(scene:Object3D,treeBlocked:(x:number,z:number,radius
     if(!enabled||n<1.1||!Number.isFinite(n)||n>12){reset();return false;}
     if(before.distanceToSquared(head)>9||wanted.distanceToSquared(eye)>12)reset();
     if(ready&&dt<=0){eye.copy(prior);return active;}
+    // Do not spend the branch-correction speed limit on manual yaw.
+    // The original eye may sweep several metres around the rider before
+    // a corner hands control back to the unobstructed street camera.
+    let swing=0;
+    if(ready){
+      const x=wanted.x-before.x,z=wanted.z-before.z;
+      const u=eye.x-head.x,v=eye.z-head.z;
+      const arc=Math.abs(x*v-z*u)/Math.sqrt(Math.max(.001,x*x+z*z,u*u+v*v));
+      swing=Math.max(0,arc-7.5*dt);
+    }
     wanted.copy(eye);before.copy(head);
     collect(head,eye,aim);
     const straight=count?trace(head,aim,eye):1;
@@ -150,7 +160,8 @@ export function groveCamera(scene:Object3D,treeBlocked:(x:number,z:number,radius
     }
     probe.copy(head).addScaledVector(axis,n);
     const goal=n*(1-(shift?trace(head,aim,probe):straight));
-    loss+=(goal-loss)*(ready?1-Math.exp(-(goal>loss?14:5.5)*dt):1);
+    // Begin moving inward sooner when a fast pan shortens the time to contact.
+    loss+=(goal-loss)*(ready?1-Math.exp(-(goal>loss?14*dt+.5*swing:5.5*dt)):1);
     if(loss<.001)loss=0;
     const length=Math.max(.64,n-loss);
     choice.copy(head).addScaledVector(axis,length);
@@ -161,13 +172,23 @@ export function groveCamera(scene:Object3D,treeBlocked:(x:number,z:number,radius
     if(relief<.002)relief=0;
     choice.y=Math.max(floor(choice.x,choice.z),choice.y+relief);
     openView(head,aim);
-    avoidBark(head,dt);
+    avoidBark(head,dt,swing);
     // Keep the same architectural sweep as the base camera. A wall or
     // closed doorway always takes priority over an optional shoulder.
     if(!safe(head,choice)){
       choice.lerpVectors(head,eye,length/n);
       choice.y=Math.max(floor(choice.x,choice.z),choice.y);
-      if(!safe(head,choice))choice.copy(eye);
+      if(!safe(head,choice)){
+        choice.copy(eye);
+        // A branch correction can leave the previous eye on the far
+        // side of a corner. Retract along the clear ray before turning.
+        if(ready&&prior.distanceToSquared(eye)>.09&&ray(prior,eye,.02)<1){
+          for(let i=1;i<=4;i++){
+            probe.lerpVectors(prior,head,i*.19);
+            if(safe(head,probe)&&ray(probe,eye,.02)===1){choice.copy(probe);break;}
+          }
+        }
+      }
     }
     eye.copy(choice);
     prior.copy(eye);ready=true;
@@ -211,7 +232,7 @@ export function groveCamera(scene:Object3D,treeBlocked:(x:number,z:number,radius
     }
   }
 
-  function avoidBark(head:Vector3,dt:number){
+  function avoidBark(head:Vector3,dt:number,swing:number){
     if(ready){
       // Clear endpoints can straddle a trunk. Retract along the old boom
       // until a direct movement becomes possible, then ease back out.
@@ -222,7 +243,7 @@ export function groveCamera(scene:Object3D,treeBlocked:(x:number,z:number,radius
           if(i===4||!crosses(probe,choice)){choice.copy(probe);break;}
         }
       }
-      probe.subVectors(choice,prior).clampLength(0,Math.max(dt,0)*8.5);
+      probe.subVectors(choice,prior).clampLength(0,Math.max(dt,0)*8.5+swing);
       choice.copy(prior).add(probe);
     }
     // A sliding contact is preferable to a hard reset of the orbit.
@@ -238,8 +259,8 @@ export function groveCamera(scene:Object3D,treeBlocked:(x:number,z:number,radius
       }
       if(!hit)break;
     }
-    if(ready&&prior.distanceToSquared(choice)>(dt*9.5)**2){
-      probe.subVectors(choice,prior).clampLength(0,dt*9.5);
+    if(ready&&prior.distanceToSquared(choice)>(dt*9.5+swing)**2){
+      probe.subVectors(choice,prior).clampLength(0,dt*9.5+swing);
       choice.copy(prior).add(probe);
     }
   }

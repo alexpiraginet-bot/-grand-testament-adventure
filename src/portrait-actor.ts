@@ -6,7 +6,7 @@ import {guideGesture,type GuideMotion} from './street-guide-pose.ts';
 import {acknowledge} from './street-reaction-pose.ts';
 
 export class PortraitActor {
-  root=new THREE.Group();
+  root:THREE.Group;
   model:Portrait;
   palette:number;
   bones:THREE.Bone[]=[];
@@ -21,7 +21,8 @@ export class PortraitActor {
   private carry=0;
   private talk=0;
   private elapsed=0;
-  constructor(model:Portrait,palette:number){
+  constructor(model:Portrait,palette:number,root=new THREE.Group()){
+    this.root=root;
     this.model=model;this.palette=palette;
     const rig=model.spec.rig;
     for(const j of rig.joints){
