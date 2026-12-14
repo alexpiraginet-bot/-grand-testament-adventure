@@ -1,8 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {constrainMap,mapScaleBar,projectMap,vesselView,zoomMap,type MapView} from '../src/worldmap.ts';
+import {constrainMap,mapScaleBar,projectMap,vesselView,zoomMap,type MapView,type PierMapTask} from '../src/worldmap.ts';
 import {fishingLead} from '../src/lake-basket.ts';
-import {fishingAt,vesselAt} from '../src/cartography-ink.ts';
+import {PORT_SITES} from '../src/lake-voyage-ports.ts';
+import {fishingAt,pierAt,vesselAt} from '../src/cartography-ink.ts';
 
 const view:MapView={width:800,height:600,size:3072,zoom:1,center:{x:0,z:0}};
 const close=(a:number,b:number)=>assert.ok(Math.abs(a-b)<1e-8,`${a} != ${b}`);
@@ -50,6 +51,36 @@ test('a saved boat marker follows its moving hull without claiming the port or a
   assert.equal(vesselAt({...anchor,label:'Barco de pesca'},fleet),null);
   assert.equal(vesselAt(old,[]),null);
   assert.equal(vesselAt(null,fleet),null);
+});
+
+test('a first-pier waypoint identifies the correct fixed berth or channel after a compass round trip',()=>{
+  const posts:PierMapTask[]=[
+    {id:0,kind:'board',x:-4.48,z:355.04,label:'Embarque · Poente'},
+    {id:1,kind:'board',x:-2.82,z:348.52,label:'Embarque · Enseada'},
+    {id:2,kind:'board',x:-2.82,z:358.77,label:'Embarque · Madrugada'},
+  ];
+  const gate:PierMapTask={id:2,kind:'dock',x:.69,z:366.88,label:'Canal · Madrugada'};
+  for(const {x,z,label,id} of posts){
+    assert.equal(pierAt({x,z,label},posts),posts[id]);
+    assert.equal(pierAt({x,z,label},[gate]),null);
+    assert.equal(pierAt({x,z,label:'Pesca no cais'},posts),null);
+    assert.equal(pierAt({x,z,label:'Porto de Cafarnaum'},posts),null);
+  }
+  assert.equal(pierAt({x:.69,z:366.88,label:gate.label},[gate])?.kind,'dock');
+  assert.equal(pierAt({...gate,x:8},[gate]),null);
+  assert.equal(pierAt(gate,[]),null);
+  assert.equal(pierAt(null,posts),null);
+});
+
+test('future pier IDs above 40 can share a location with a regional port without claiming it',()=>{
+  for(const [i,port] of PORT_SITES.entries()){
+    const name=port.label.slice('Porto de '.length);
+    const board:PierMapTask={id:41+i,x:port.x,z:port.z,label:'Embarque · '+name,kind:'board'};
+    const dock:PierMapTask={...board,label:'Canal · '+name,kind:'dock'};
+    assert.equal(pierAt(port,[board,dock]),null);
+    assert.equal(pierAt(board,[dock,board]),board);
+    assert.equal(pierAt(dock,[board,dock]),dock);
+  }
 });
 
 test('a basket bearing tolerates mooring drift and releases without claiming another fishing point',()=>{

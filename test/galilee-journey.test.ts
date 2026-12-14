@@ -80,6 +80,28 @@ function game(store:Memory|null=new Memory(),id=profile){
   return {life,market,trip};
 }
 type Game=ReturnType<typeof game>;
+test('every market arrival has a reachable counter without exceeding arm length or seeing through a wall',()=>{
+  const {market}=game();
+  for(const s of stalls){
+    const pos=s.approach,id='station:'+s.id;
+    const target=market.targets(pos).find(t=>t.id===id)!;
+    const around={clearLine:env.clearLine,deepWater:(p:Vec2)=>water(p.x,p.z)};
+    const hero={pos,heading:headingTo(pos,s),height:env.heightAt(pos.x,pos.z)};
+    assert.ok(!env.blocked(pos.x,pos.z),id+' occupied');
+    assert.deepEqual(candidates([target],hero,around),[target],id+' occluded');
+    assert.equal(candidates([target],hero,{...around,clearLine:()=>false}).length,0,id+' wall');
+    const far=buildingPoint(s,0,s.colliders[0].hz+1.501);
+    const edge=market.targets(far).find(t=>t.id===id)!;
+    assert.equal(candidates([edge],{...hero,pos:far,height:edge.height},
+      {...around,clearLine:()=>true}).length,0,id+' beyond reach');
+  }
+  // The newly usable well on the lower slope is closer to the square,
+  // but a saved water delivery must still point to the original well.
+  const store=new Memory();
+  store.data.set(key,JSON.stringify({v:1,active:true,completed:6,packed:false}));
+  assert.equal(game(store).trip.view()?.station.id,64);
+});
+
 function act(g:Game,p=g.trip.view()!.pin as Vec2){
   const {trip,market}=g,v=trip.view()!;
   const [target]=trip.targets(p);

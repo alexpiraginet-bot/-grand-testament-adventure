@@ -1,3 +1,5 @@
+import {createPierTools} from './pier-tools.ts';
+import type {FirstPierChannel} from './first-pier-channel.ts';
 import * as THREE from 'three/webgpu';
 import {hull} from './harbor-fleet.ts';
 import {Surface,ThreadMesh,tau,type HarborMaterials,type Point3} from './harbor-mesh.ts';
@@ -6,7 +8,7 @@ import {lakeContacts,type WaveSample} from './lake-surface.ts';
 import type {FishingGesture} from './handwork-pose.ts';
 import type {FreeBoatPilot} from './free-boat-pilot.ts';
 
-// Duckboards run between the -1.1 and +.38 thwarts. These eight hulls
+// Duckboards run between the -1.1 and +.38 thwarts. The free hulls
 // have no raised skiff grating. Local +X is bow, +Z is starboard.
 export const FREE_STATION={x:-.4,y:.176,z:0} as const;
 type Pose=ReturnType<FreeBoatPilot['pose']>;
@@ -89,11 +91,13 @@ function helm(mats:HarborMaterials,mobile:boolean){
 /** Extra working gear for one occupied free hull. Contact is sampled from
  * the avatar after the handwork layer. All controls are hull-local, so
  * jumping aboard leaves the oars in their sockets on the moving boat. */
-export function createFreeBoatRig(group:THREE.Group,mats:HarborMaterials,mobile:boolean,sample:WaveSample){
+export function createFreeBoatRig(group:THREE.Group,mats:HarborMaterials,mobile:boolean,sample:WaveSample,bed?:(x:number,z:number)=>number){
   const root=new THREE.Group(),frame=new THREE.Group(),row=new THREE.Group(),steer=helm(mats,mobile);
   root.name='Comandos do barco emprestado';root.visible=false;
-  group.add(root);root.add(frame);frame.add(row,steer.root);row.add(tholes(mats));
+  const forks=tholes(mats);
+  group.add(root);root.add(frame);frame.add(row,steer.root);row.add(forks);
   const trail=wake(root,mobile,sample),rings=eddies(root,sample,mobile);
+  const pier=createPierTools(frame,mats,mobile,sample,FREE_STATION,bed);
   const flow={active:false,speed:0,distance:0};
   const pressure=(x:number,z:number,power:number)=>{
     let scene:THREE.Object3D=root;
@@ -111,6 +115,7 @@ export function createFreeBoatRig(group:THREE.Group,mats:HarborMaterials,mobile:
   const up=vector().set(0,1,0),ex=vector(),ey=vector(),axis=vector(),basis=new THREE.Matrix4();
   const twist=new THREE.Quaternion(),zAxis=vector().set(0,0,1),finger=vector(),world=vector();
   const inverse=new THREE.Matrix4();
+  let pierCue=false;
   let current:FreeBoatPilot|null=null,rider:THREE.Group|null=null;
   let t=0,scale=1,rowing=false,active=false,disposed=false,splashes=0,yaw=0;
   let wakeAt=-Infinity,lastX=0,lastZ=0,lastSound=-Infinity,lastDriven=-Infinity;
@@ -139,19 +144,24 @@ export function createFreeBoatRig(group:THREE.Group,mats:HarborMaterials,mobile:
   }
   function controls(p:FreeBoatPilot,contact:boolean){
     if(!rowing){
-      axis.subVectors(starboard.palm,steeringHead).normalize();
+      axis.subVectors(pier.helm(1,starboard.palm),steeringHead).normalize();
       aim(steer.tiller);
       steer.shoe.rotation.y=clamp(p.turn*.53,-.46,.46);
-      steer.sheet(port.palm,clamp(p.trim,0,1));
+      steer.sheet(pier.helm(-1,port.palm),clamp(p.trim,0,1));
       return;
     }
     for(const g of grips){
       const {oar,palm,socket,tip}=g;
       axis.subVectors(socket,palm).normalize();
-      oar.position.copy(palm);aim(oar);
-      const feather=smoothstep(-Math.sin(p.stroke),.02,.87)*p.effort;
-      oar.quaternion.multiply(twist.setFromAxisAngle(zAxis,feather*g.sign*1.16));
-      tip.copy(palm).addScaledVector(axis,shaftLength/scale).applyMatrix4(frame.matrixWorld);
+      const feather=smoothstep(-Math.sin(p.stroke),.02,.87)*p.effort*g.sign*1.16;
+      if(pier.fold(oar,g.sign,palm,axis,feather)){
+        tip.copy(zAxis).applyQuaternion(oar.quaternion).multiplyScalar(shaftLength/scale).add(oar.position);
+      }else{
+        oar.position.copy(palm);aim(oar);
+        oar.quaternion.multiply(twist.setFromAxisAngle(zAxis,feather));
+        tip.copy(palm).addScaledVector(axis,shaftLength/scale);
+      }
+      tip.applyMatrix4(frame.matrixWorld);
       if(!contact)continue;
       const wet=tip.y<sample(tip.x,tip.z,t);
       if(wet&&!g.wet&&p.effort>.22&&t-g.last>.32){
@@ -161,7 +171,7 @@ export function createFreeBoatRig(group:THREE.Group,mats:HarborMaterials,mobile:
       g.wet=wet;
     }
   }
-  function update(p:FreeBoatPilot|null,pose:Pose|null,time:number,light:number){
+  function update(p:FreeBoatPilot|null,pose:Pose|null,time:number,light:number,channel?:FirstPierChannel|null){
     if(disposed)return;
     // Releasing the helm hides the controls immediately. The old wake
     // remains in world space while the hull loses speed and settles.
@@ -195,7 +205,16 @@ export function createFreeBoatRig(group:THREE.Group,mats:HarborMaterials,mobile:
     if(!active)return;
     lastDriven=time;
     rowing=p.plan.sail==='bare';row.visible=rowing;steer.root.visible=!rowing;
+    pier.start(p,pose,channel,t,reset);
+    // Keep the forks low until both shafts clear the gunwales.
+    const deployed=p.id===1?.48+.457*smoothstep(pier.opening(),.36,.73):1;
+    forks.scale.y=deployed;
+    forks.position.y=.428*(1-deployed);
     targets(p);
+    for(const g of grips)pier.wrist(g.sign,g.wrist);
+    const strike=pier.splash();
+    pierCue=!!strike;
+    if(strike){rings.emit(strike,t,yaw);pressure(strike.x,strike.z,.32);splashes++;}
     if(reset){
       for(const g of grips){
         const w=g.wrist;
@@ -225,13 +244,15 @@ export function createFreeBoatRig(group:THREE.Group,mats:HarborMaterials,mobile:
     }
     const previous=splashes;
     controls(current,true);
-    if(splashes===previous||t-lastSound<=.32)return false;
+    const cue=pierCue||splashes!==previous;
+    pierCue=false;
+    if(!cue||t-lastSound<=.32)return false;
     lastSound=t;
     return true;
   }
   const position=(v:THREE.Vector3)=>world.copy(v).applyMatrix4(frame.matrixWorld).toArray();
   function snapshot(){
-    return {id:current?.id??null,active,mode:active?rowing?'oars':'helm':'idle',splashes,
+    return {id:current?.id??null,active,pier:active?pier.snapshot():null,mode:active?rowing?'oars':'helm':'idle',splashes,
       oars:active&&rowing?grips.map(g=>({hand:position(g.palm),socket:position(g.socket),tip:g.tip.toArray(),wet:g.wet})):[],
       helm:active&&!rowing?{hand:position(starboard.palm),pivot:position(steeringHead),angle:steer.shoe.rotation.y,
         sheet:position(port.palm),block:position(portBlock),cleat:position(belay)}:null};

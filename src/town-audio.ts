@@ -2,6 +2,8 @@ import {bakeFoley,FOLEY_RATE,type Foley,type Footing} from './foley.ts';
 import type {FaunaAgent} from './fauna-simulation.ts';
 import type {Vec2} from './missions.ts';
 import type {Fishing} from './harbor-fishing.ts';
+import type {FirstPierAccess} from './first-pier-access.ts';
+import type {FirstPierChannel} from './first-pier-channel.ts';
 import {localPoint,type Dwelling} from './dwelling-plan.ts';
 import {VillageTape} from './village-tape.ts';
 import {STRIDE_SECONDS} from './foot-gait.ts';
@@ -11,6 +13,7 @@ type NetState=Pick<ReturnType<Fishing['snapshot']>,'phase'|'casts'|'elapsed'>;
 // Read the live helm directly. The diagnostics snapshot also copies all
 // the waypoints and the other boats, which the sound mix never needs.
 type Ride={readonly helm:number|null;readonly crossing:boolean;readonly velocity:Vec2;
+  readonly access?:FirstPierAccess|null;readonly mooring?:{readonly channel:FirstPierChannel|null}|null;
   readonly helmPose:{y:number};readonly sailTrim?:number;readonly voyage:{sail:number}};
 type Bob=Vec2&{y:number;mark:number;dir:number;peak:number;first:boolean};
 type Voyage={id:number;departed:boolean;raised:boolean;y:number;last:number;wash:number;distance:number};
@@ -35,7 +38,7 @@ type Voice={
   panel:boolean;end:number;
 };
 type Cue={kind:Foley;gain:number;after?:number;rate?:number};
-type Options={pan?:number;after?:number;rate?:number;panel?:boolean;ambient?:boolean};
+type Options={pan?:number;after?:number;rate?:number;panel?:boolean;ambient?:boolean;pier?:boolean};
 const clamp=(x:number,a:number,b:number)=>Math.max(a,Math.min(b,x));
 const near=(p:Vec2,q:Vec2)=>(p.x-q.x)**2+(p.z-q.z)**2;
 const loop=2*STRIDE_SECONDS,tau=2*Math.PI;
@@ -44,6 +47,7 @@ const contacts=[.31,.91,1.46,2.055];
 // In shallows the first water contact precedes the sole bearing weight.
 const wetContacts=contacts.map((_,i)=>.256+i*STRIDE_SECONDS/2);
 const movementSamples=['brush','settle','pull','plunge','skip'] as const;
+const pierSamples=['gangway','hitch'] as const;
 // The hands touch just before maximum extension, the feet at recovery.
 // Match swim-wake.ts. Comparing interval identities avoids double counts
 // at exactly representable phase boundaries.
@@ -153,6 +157,7 @@ export class TownAudio {
   private tape:VillageTape;
   private voices=new Set<Voice>();
   private seed=3451891;
+  private pierSeed=785341;
   private time=0;
   private walk=0;
   private standingOn:Footing|null=null;
@@ -161,6 +166,7 @@ export class TownAudio {
   private splashAt=0;
   private idle:number|null=null;
   private warmIndex=0;
+  private warmPier=0;
   private warmAt=0;
   private streetAt=0;
   private marketAt=1.1;
@@ -172,17 +178,28 @@ export class TownAudio {
   private bladeAt=-1;
   private sheetAt=0;
   private lastWash=0;
+  private gangwayId=-1;
+  private gangwayEdge=0;
+  private channel:FirstPierChannel|null=null;
+  private poleDown=false;
+  private poleAt=0;
   private residentStride=new Map<number,number>();
   private heard=new Map<string,{time:number;elapsed:number;response:string;next:number}>();
   private failure:string|null=null;
   private counters={steps:0,surface:'dirt' as Footing,actions:0,people:0,market:0,animals:0,panels:0,
     leaps:0,landings:0,splashes:0,strokes:0,kicks:0,brushes:0,grabs:0,skips:0,
-    departures:0,moorings:0,sheets:0,washes:0,rattles:0};
+    departures:0,moorings:0,sheets:0,washes:0,rattles:0,
+    extensions:0,retractions:0,poles:0};
   constructor(ctx:AudioContext,master:GainNode){
     this.ctx=ctx;this.master=master;
     this.tape=new VillageTape(ctx);
   }
-  private random(){return (this.seed=Math.imul(1664525,this.seed)+1013904223>>>0)/4294967296;}
+  private random(pier=false){
+    // Moving a board or lifting the pole must not perturb the existing
+    // hull wash schedule or the choice of water and wildlife samples.
+    const key=pier?'pierSeed':'seed';
+    return (this[key]=Math.imul(1664525,this[key])+1013904223>>>0)/4294967296;
+  }
   get stats(){return {...this.counters,active:this.voices.size,clips:this.samples.size,
     bytes:[...this.samples.values()].reduce((n,b)=>n+b.length*4,this.tape.bytes),field:this.tape.stats,error:this.failure};}
   private sample(kind:Foley){
@@ -195,22 +212,23 @@ export class TownAudio {
     }
     return b;
   }
-  /** Drawing a frame should not also have to synthesize the first
-   * splash. Prepare at most one short mono clip per idle slice (~187 KiB
-   * total). The same cache works on demand when no idle time is offered. */
-  private warmMovement(){
-    if(this.idle!==null||this.time<this.warmAt||this.warmIndex>=movementSamples.length||
+  /** Prepare one short mono clip per idle slice. Prioritise the extra
+   * 81 KiB only when the first gangway starts opening. The same cache
+   * works on demand when no idle time is offered. */
+  private warmMovement(crossing:boolean){
+    const pier=crossing&&this.warmPier<pierSamples.length;
+    if(this.idle!==null||!pier&&(this.time<this.warmAt||this.warmIndex>=movementSamples.length)||
       typeof window==='undefined'||typeof window.requestIdleCallback!=='function'||
       typeof window.cancelIdleCallback!=='function')return;
     this.idle=window.requestIdleCallback(deadline=>{
       this.idle=null;
       if(this.ctx.state!=='running'||this.failure)return;
-      const kind=movementSamples[this.warmIndex];
-      if(!this.samples.has(kind)&&deadline.timeRemaining()<(kind==='plunge'?13:8)){
+      const kind=pier?pierSamples[this.warmPier]:movementSamples[this.warmIndex];
+      if(!this.samples.has(kind)&&deadline.timeRemaining()<(kind==='plunge'?13:pier?10:8)){
         this.warmAt=this.time+.5;return;
       }
-      try{this.sample(kind);this.warmIndex++;}
-      catch{this.warmIndex=movementSamples.length;}
+      try{this.sample(kind);if(pier)this.warmPier++;else this.warmIndex++;}
+      catch{this.warmIndex=movementSamples.length;this.warmPier=pierSamples.length;}
     });
   }
   private finish(v:Voice,stop:boolean){
@@ -226,6 +244,7 @@ export class TownAudio {
     if(this.idle!==null){window.cancelIdleCallback(this.idle);this.idle=null;}
     this.standingOn=null;this.stroke=null;this.contactAt=this.splashAt=0;
     if(this.voyage)this.voyage.last=0;
+    this.gangwayId=-1;this.channel=null;
     this.bob=null;
   }
   private play(kind:Foley,amp:number,opts:Options={}){
@@ -238,11 +257,11 @@ export class TownAudio {
       const take=this.tape.next(kind),b=take?.buffer??this.sample(kind);
       const source=ctx.createBufferSource(),gain=ctx.createGain();
       const pan=opts.pan&&ctx.createStereoPanner?ctx.createStereoPanner():null;
-      const t=ctx.currentTime+(opts.after??0),rate=(opts.rate??1)*(.969+.062*this.random());
+      const t=ctx.currentTime+(opts.after??0),rate=(opts.rate??1)*(.969+.062*this.random(opts.pier));
       voice={source,gain,pan,panel:!!opts.panel,end:t+(take?.duration??b.duration)/rate};
       this.voices.add(voice);
       source.buffer=b;source.playbackRate.value=rate;
-      gain.gain.value=clamp(amp*(opts.panel?1.09:1.48),0,.3)*(.91+.09*this.random());
+      gain.gain.value=clamp(amp*(opts.panel?1.09:1.48),0,.3)*(.91+.09*this.random(opts.pier));
       source.connect(gain);
       const output=opts.panel?ctx.destination:this.master;
       if(pan){pan.pan.value=clamp(opts.pan!, -1,1);gain.connect(pan);pan.connect(output);}
@@ -291,10 +310,50 @@ export class TownAudio {
     this.hero(dt,s);
     this.fishing(s.fishing);
     this.boat(s);
+    this.pier(s);
     this.creel(dt,s);
     this.street(s);
     this.animals(dt,s);
-    if(s.traversal)this.warmMovement();
+    if(s.traversal||s.ride?.access?.active)this.warmMovement(!!s.ride?.access?.active);
+  }
+  private pier(s:TownMix){
+    const access=s.ride?.access,q=s.ride?.mooring?.channel;
+    if(!access?.active)this.gangwayId=-1;
+    else{
+      const trip=access.diagnostics();
+      if(trip){
+        // Like the bridge renderer, use the distance to the nearer end
+        // of the walk. This works backwards too, including a refused
+        // launch. A held walk cannot repeat a sound while waiting.
+        const edge=Math.min(trip.elapsed,trip.duration-trip.elapsed);
+        const prev=this.gangwayId===trip.id?this.gangwayEdge:edge;
+        this.gangwayId=trip.id;this.gangwayEdge=edge;
+        const opening=prev<.36&&edge>=.36,closing=prev>.34&&edge<=.34;
+        if(!trip.blocked&&Math.abs(edge-prev)<.151&&(opening||closing)){
+          const lip=access.bridge()?.steps[2];
+          const side=lip ? .67*pan(s,lip) : 0;
+          const level=(s.dialogue?.57:1)*(opening?.056:.043);
+          if(this.play(opening?'gangway':'hitch',level,{ambient:true,pier:true,pan:side,rate:trip.id===1?.91:1})){
+            if(opening)this.counters.extensions++;else this.counters.retractions++;
+          }
+        }
+      }
+    }
+    if(!q){this.channel=null;return;}
+    // One wooden contact at the cradle. The blade's actual water entry
+    // and the wake already have independent voices from the rig and hull.
+    const stowed=q.stowed;
+    if(q!==this.channel){
+      this.channel=q;this.poleDown=stowed>=.99;return;
+    }
+    const down=this.poleDown?stowed>.88:stowed>=.99;
+    if(this.poleDown===down)return;
+    this.poleDown=down;
+    if(q.stage!=='moving'||this.time<this.poleAt||this.time-this.bladeAt<.3)return;
+    this.poleAt=this.time+.95;
+    const side=.41*q.tackle.poleSide*Math.cos(q.pose.heading-s.yaw);
+    const level=(s.dialogue?.57:1)*(down?.044:.028);
+    if(this.play('wood',level,{ambient:true,pier:true,pan:side,rate:down?1.07:1.24}))this.counters.poles++;
   }
   private boat(s:TownMix){
     const r=s.ride,id=r?.helm;

@@ -7,6 +7,8 @@ import {renderedGroundHeight} from './village-house-placement.ts';
 import {contact,impact} from './village-physics.ts';
 import {Surface,tau,along,ThreadMesh,type HarborMaterials,type Point3} from './harbor-mesh.ts';
 import {BOATS,boatPose,hull,SKIFF} from './harbor-fleet.ts';
+import {isPierBoat,type PierBoat,type FirstPierChannel} from './first-pier-channel.ts';
+import {firstPierOpening,type PierOpening} from './first-pier-gates.ts';
 import {bankRocks} from './harbor-strand.ts';
 
 /** Local game placement. The DEM remains the support for each masonry
@@ -148,7 +150,20 @@ function lampAura(){
   aura.addEventListener('dispose',()=>map.dispose());return aura;
 }
 
-type Mooring={post:Point3;cleat:Point3;boat:number};
+type Mooring={post:Point3;cleat:Point3;boat:number;section:number};
+type LiveLines={state:(id:PierBoat)=>string;pose:(id:PierBoat)=>ReturnType<typeof boatPose>;channel:FirstPierChannel|null};
+
+/** Pay out a single spring during departure. Neither end can be left
+ * stretched across open water after the crew retrieves the loose line. */
+export function fastness(m:LiveLines|undefined,id:number,section:number){
+  if(!m||!isPierBoat(id))return 1;
+  const state=m.state(id);
+  if(state==='tied'||state==='landing')return 1;
+  const c=m.channel;
+  if(!c||c.id!==id)return 0;
+  const line=c.tackle;
+  return line.attached?1:line.spring===section?line.hold:0;
+}
 
 /** Fasten spring lines to the actual cleats at ±0.366 on the gunwale.
  * The fixed end remains on a post as the opposite end heaves and rolls. */
@@ -157,20 +172,22 @@ function linesToDock(group:THREE.Group,lines:Mooring[],mobile:boolean,sample:Wav
   const threads=new ThreadMesh(segments*lines.length,'Amarras dos barcos');
   const angles=new THREE.Euler(),offset=new THREE.Vector3();
   group.add(threads.obj);
-  return (t:number,viewer:Vec2,released:boolean)=>{
+  return (t:number,viewer:Vec2,released:boolean,mooring?:LiveLines)=>{
     threads.obj.visible=Math.hypot(viewer.x-7,viewer.z-354)<(mobile?52:78);
     if(!threads.obj.visible)return;
     threads.reset();
-    for(const {post,cleat,boat} of lines){
+    for(const {post,cleat,boat,section} of lines){
       if(boat===SKIFF&&released)continue;
-      const plan=BOATS[boat],pose=boatPose(plan,t,boat,sample);
+      const hold=fastness(mooring,boat,section);
+      if(hold<.01)continue;
+      const plan=BOATS[boat],pose=mooring&&isPierBoat(boat)?mooring.pose(boat):boatPose(plan,t,boat,sample);
       angles.set(pose.roll,pose.yaw,pose.pitch,'YXZ');
       offset.set(...cleat).multiplyScalar(plan.scale).applyEuler(angles);
       const end:Point3=[pose.x+offset.x,pose.y+offset.y,pose.z+offset.z];
       let prev=post;
       for(let i=1;i<=segments;i++){
-        const k=i/segments,next=along(post,end,k);
-        next[1]-=.105*4*k*(1-k);
+        const k=i/segments,next=along(post,end,k*hold);
+        next[1]-=(.105+.33*(1-hold))*hold*4*k*(1-k);
         threads.draw(prev,next,.019);prev=next;
       }
     }
@@ -178,7 +195,7 @@ function linesToDock(group:THREE.Group,lines:Mooring[],mobile:boolean,sample:Wav
   };
 }
 
-function landing(terrain:Terrain,p:Pier,index:number,materials:HarborMaterials,mobile:boolean,light:Surface,centres:Point3[],lines:Mooring[]){
+function landing(terrain:Terrain,p:Pier,index:number,materials:HarborMaterials,mobile:boolean,light:Surface,centres:Point3[],lines:Mooring[],openings:PierOpening[]){
   const random=rng(1423+index),wood=new Surface(),basalt=new Surface(),fiber=new Surface();
   const span=p.half*2,main=index===0,worn=index===1;
   const stoneTop=(x:number,z:number,w:number,d:number,depth:number)=>{
@@ -240,7 +257,9 @@ function landing(terrain:Terrain,p:Pier,index:number,materials:HarborMaterials,m
       }
       // The opening next to the rowing boat stays clear for boarding.
       const gate=worn&&side<0&&last&&last[2]<BOATS[SKIFF].z&&z>BOATS[SKIFF].z;
-      if(last&&!gate)wood.tint(0xffd8a6,1.5).line(last,knot,.023,.135,main?7:4);
+      const id=main?firstPierOpening(side,i):null;
+      if(last&&id!==null)openings.push({id,a:last,b:knot});
+      else if(last&&!gate)wood.tint(0xffd8a6,1.5).line(last,knot,.023,.135,main?7:4);
       posts.push(knot);last=knot;
     }
     for(const boat of main?[0,1,2]:worn?[SKIFF]:[]){
@@ -251,7 +270,7 @@ function landing(terrain:Terrain,p:Pier,index:number,materials:HarborMaterials,m
         cleat[1]+=.089;
         const z=plan.z+plan.scale*(-cleat[0]*Math.sin(plan.rot)+cleat[2]*Math.cos(plan.rot));
         const post=posts.reduce((a,b)=>Math.abs(a[2]-z)<Math.abs(b[2]-z)?a:b);
-        lines.push({boat,cleat,post});
+        lines.push({boat,cleat,post,section});
       }
     }
   }
@@ -319,8 +338,8 @@ function netRack(terrain:Terrain,materials:HarborMaterials,mobile:boolean){
 }
 
 export function pierMeshes(group:THREE.Group,terrain:Terrain,layout:HarborLayout,materials:HarborMaterials,mobile:boolean,sample:WaveSample){
-  const light=new Surface(),centres:Point3[]=[],lines:Mooring[]=[];
-  const structures=layout.piers.map((p,index)=>landing(terrain,p,index,materials,mobile,light,centres,lines));
+  const light=new Surface(),centres:Point3[]=[],lines:Mooring[]=[],openings:PierOpening[]=[];
+  const structures=layout.piers.map((p,index)=>landing(terrain,p,index,materials,mobile,light,centres,lines,openings));
   const adjust=linesToDock(group,lines,mobile,sample);
   structures[0].add(netRack(terrain,materials,mobile));
   const glow=new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,depthWrite:false,
@@ -334,8 +353,8 @@ export function pierMeshes(group:THREE.Group,terrain:Terrain,layout:HarborLayout
     sprite.renderOrder=5;lamps.add(sprite);
   }
   group.add(...structures,lamps);
-  const update=(viewer:Vec2,t:number,skyIntensity:number,released=false)=>{
-    adjust(t,viewer,released);
+  const update=(viewer:Vec2,t:number,skyIntensity:number,released=false,mooring?:LiveLines)=>{
+    adjust(t,viewer,released,mooring);
     const strength=1-THREE.MathUtils.smoothstep(skyIntensity,.13,.55);
     lamps.visible=strength>.01&&Math.hypot(viewer.x-23,viewer.z-351)<(mobile?113:178);
     if(lamps.visible){
@@ -347,5 +366,5 @@ export function pierMeshes(group:THREE.Group,terrain:Terrain,layout:HarborLayout
       structures[i].visible=Math.hypot(p.x-viewer.x,p.z-viewer.z)<(mobile?149:246);
     }
   };
-  return {update,lamps:centres.map(([x,y,z])=>({x,y,z}))};
+  return {update,openings,lamps:centres.map(([x,y,z])=>({x,y,z}))};
 }

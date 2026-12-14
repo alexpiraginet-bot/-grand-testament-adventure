@@ -9,18 +9,19 @@ import {mooring,pierPoint,pierTop,PIER_END,PIER_WIDTH,type Port} from './lake-vo
 
 type Frame=Vec2&{yaw:number;scale:number;id?:number;y?:number};
 type Mooring={
+  mooring?:{swimmable:(id:number)=>boolean};
   pose?:Vec2&{yaw:number;y:number};seat:Vec2&{y:number};anchored:boolean;released?:number;
   moved?:(id:number)=>(Vec2&{yaw:number;y:number})|undefined;
   berth?:(id:number)=>(Vec2&{y:number})|null;
 };
 export type BoatHint={id:number;range:number;label:string;message:string};
-export function describeVessel(id:number,range:number,mayBoard:boolean):BoatHint{
-  if(id===SKIFF||isFreeBoat(id)){
+export function describeVessel(id:number,range:number,mayBoard:boolean,afloat=false):BoatHint{
+  if(id===SKIFF||isFreeBoat(id)||afloat){
     if(!mayBoard)return {id,range,label:'Embarque indisponível',message:'Na exploração livre, deixe a carga e solte o animal antes de embarcar.'};
     return {id,range,label:id===SKIFF?'Barco de pesca':'Embarcação livre',message:'Aproxime-se do meio da lateral e use Subir para assumir o leme.'};
   }
   if(id<0)return {id,range,label:'Barco de Zebedeu',message:'Esta embarcação acompanha a história dos pescadores.'};
-  if(id<3||id>=41)return {id,range,label:id<3?'Barco amarrado':'Barca de carga',message:id<3?'Este barco está preso ao cais. O embarque para navegar fica no segundo cais.':'Esta barca está amarrada para a descarga no porto.'};
+  if(id<3||id>=41)return {id,range,label:id<3?'Barco amarrado':'Barca de carga',message:id<3?'Embarque pelo primeiro cais para soltar as amarras.':'Esta barca está amarrada para a descarga no porto.'};
   return {id,range,label:'Pescadores a bordo',message:'A tripulação está trabalhando. Dê passagem à embarcação.'};
 }
 const clamp=(x:number,a:number,b:number)=>Math.max(a,Math.min(b,x));
@@ -107,7 +108,7 @@ export class ShoreAccess {
       const d=hullInset(this.extra,p.x,p.z);
       if(d>score){score=d;nearest=this.extra;}
     }
-    return nearest?describeVessel(nearest.id??-1,-score,mayBoard):null;
+    return nearest?describeVessel(nearest.id??-1,-score,mayBoard,nearest.id!==undefined&&this.ride.mooring?.swimmable(nearest.id)):null;
   }
   /** Only living hulls can obstruct a swimmer's camera. The gameplay
    * capsule includes the width of the swimmer. Here the eye just clears
@@ -157,7 +158,7 @@ export class ShoreAccess {
   }
   private embark(p:Vec2,f:Frame):Grip|null{
     const id=f.id;
-    if(id===undefined||id!==SKIFF&&!isFreeBoat(id))return null;
+    if(id===undefined||id!==SKIFF&&!isFreeBoat(id)&&!this.ride.mooring?.swimmable(id))return null;
     const c=Math.cos(f.yaw),s=Math.sin(f.yaw),dx=p.x-f.x,dz=p.z-f.z;
     const u=dx*c-dz*s,v=dx*s+dz*c;
     if(Math.abs(u)>2.12||Math.abs(v)>f.scale*1.13+1.12||Math.abs(v)<.72)return null;

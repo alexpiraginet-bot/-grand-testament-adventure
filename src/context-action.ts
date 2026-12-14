@@ -43,12 +43,17 @@ export function advanceConversation(talk:Conversation):Conversation|null {
  * switch to a different action and the separate jump control are immediate. */
 export class WaterActionBuffer {
   private until=0;
-  reset(){this.until=0;}
+  private dockUntil=0;
+  reset(){this.until=this.dockUntil=0;}
   painted(action:Receiver,t:number){
-    if(action.to==='target'&&action.id.startsWith('basket:'))this.until=t+1;
+    if(action.to!=='target')return;
+    if(action.id.startsWith('basket:'))this.until=t+1;
+    if(action.id==='ride:moor')this.dockUntil=t+.85;
   }
   filter(action:Receiver,t:number,focus:string|null):Receiver{
-    if(t>=this.until||action.to!=='target'||focus===action.id)return action;
+    if(action.to!=='target'||focus===action.id)return action;
+    if(t<this.dockUntil&&action.id.startsWith('shore:off-'))return {to:'none'};
+    if(t>=this.until)return action;
     return action.id.startsWith('shore:off-')||action.id==='shore:return'||action.id.startsWith('ride:')?
       {to:'none'}:action;
   }

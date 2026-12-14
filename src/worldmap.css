@@ -110,8 +110,9 @@ body:has(> #worldmap[open]) #hud{visibility:hidden}
 .worldmap-swatch.well{background:#15656c}
 .worldmap-swatch.animals{background:#456443}
 .worldmap-swatch.activity{background:#4f3e6c}
-#worldmap .worldmap-swatch.vessel{display:grid;place-items:center;width:20px;height:20px;background:#0b3549;border-color:#8cf8e9}
-#worldmap .worldmap-swatch.vessel svg{width:17px;height:17px;color:#fff0cb}
+#worldmap .worldmap-swatch:is(.vessel,.board,.dock){display:grid;place-items:center;width:20px;height:20px;background:#0b3549;border-color:#8cf8e9}
+#worldmap .worldmap-swatch:is(.vessel,.board,.dock) svg{width:17px;height:17px;color:#fff0cb}
+#worldmap .worldmap-swatch:is(.board,.dock){background:#47316a;border-color:#e4ccff}
 .worldmap-swatch.bearing{height:0;width:23px;background:none;border:0;border-top:2px dashed #a6ffed;border-radius:0}
 #worldmap .map-fleet-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
 #worldmap .map-fleet-top h4{margin:0;color:#9ce9e0}
@@ -129,6 +130,12 @@ body:has(> #worldmap[open]) #hud{visibility:hidden}
 #worldmap .map-fleet>button[aria-pressed=true]{background:#20706d66;box-shadow:inset 0 0 0 1px #8cf8e9ab}
 #worldmap .map-fleet>button b{flex:none;margin-left:auto;font:540 13px var(--ui);font-variant-numeric:tabular-nums;color:#a6ffed}
 #worldmap #worldmap-mark.map-vessel small{color:#a6ffed}
+#worldmap .map-fleet>button.map-pier svg,#worldmap #worldmap-mark.map-pier svg{
+  width:27px;height:27px;border-radius:50%;padding:3px;background:#47316a;box-shadow:inset 0 0 0 1px #e4ccff;color:#fff0cb
+}
+#worldmap .map-fleet>button.map-pier[aria-pressed=true]{background:#7851a455;box-shadow:inset 0 0 0 1px #e4ccffab}
+#worldmap .map-fleet>button.map-pier b,#worldmap #worldmap-mark.map-pier small:not(.map-restriction){color:#eadbff}
+#worldmap .map-fleet .map-pier+.map-fishing{border-top:var(--rule);padding-top:16px;margin-top:16px}
 #worldmap .map-fishing{margin:0 0 14px}
 #worldmap .map-fishing button{
   width:100%;min-height:58px;text-align:left;justify-content:flex-start;gap:11px;
@@ -216,7 +223,7 @@ body:has(> #worldmap[open]) #hud{visibility:hidden}
   .worldmap-scroll{padding:10px}
   .map-pinbar{height:52px;padding:4px 9px}
   #worldmap #worldmap-mark{gap:7px}
-  #worldmap #worldmap-mark:is(.map-vessel,.map-basket) svg{display:none}
+  #worldmap #worldmap-mark:is(.map-vessel,.map-basket,.map-pier) svg{display:none}
 }
 @media(prefers-reduced-transparency:reduce){#worldmap{background:#0d1f20}#worldmap::backdrop{background:#071211}}
 
@@ -227,6 +234,10 @@ body:has(> #worldmap[open]) #hud{visibility:hidden}
   #worldmap #worldmap-walk{padding:7px 13px}
   #worldmap #worldmap-walk svg,#worldmap-walk:not([hidden])+#worldmap-clear span{display:none}
   #worldmap #worldmap-clear{justify-content:center;padding:8px;min-width:40px}
+}
+@media(max-width:370px),(min-width:571px) and (max-width:630px){
+  #worldmap #worldmap-mark.map-pier svg{display:none}
+  #worldmap-mark.map-pier b{font-size:14px}
 }
 
 html[data-pad] #worldmap #worldmap-walk::after{

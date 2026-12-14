@@ -3,7 +3,7 @@ import {hullAcceleration,hullResponse,hullTurnRate,type HullResponse} from './hu
 import {SKIFF_FLOATATION as reference} from './harbor-ride-buoyancy.ts';
 import type {WaveSample} from './lake-surface.ts';
 import type {Vec2} from './missions.ts';
-import type {Contact,FloatPose,FreeBoat,FreeBoatWater,Helm,Seat} from './free-boat-water.ts';
+import type {Contact,FloatPose,PilotBoat,FreeBoatWater,Helm,Seat} from './free-boat-water.ts';
 
 type Drive={move:{x:number;y:number};run:boolean};
 const tau=Math.PI*2;
@@ -18,7 +18,7 @@ const heelPerAcceleration=-.064*reference.volume/(9.81*reference.rollMoment);
 /** Hand control only. The original visitor skiff owns the map, port
  * service, landing ramps and return pilot. These boats have no autopilot. */
 export class FreeBoatPilot implements Helm{
-  readonly id:FreeBoat;
+  readonly id:PilotBoat;
   readonly plan:BoatPlan;
   readonly water:FreeBoatWater;
   readonly response:HullResponse;
@@ -31,7 +31,7 @@ export class FreeBoatPilot implements Helm{
   private pitch=0;
   hit:Contact|null=null;
   anchored=false;
-  constructor(id:FreeBoat,water:FreeBoatWater,start?:FloatPose,t=0){
+  constructor(id:PilotBoat,water:FreeBoatWater,start?:FloatPose,t=0){
     this.id=id;this.water=water;this.plan=BOATS[id];
     this.response=hullResponse(this.plan);
     this.x=start?.x??this.plan.x;this.z=start?.z??this.plan.z;

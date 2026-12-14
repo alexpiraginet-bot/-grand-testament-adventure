@@ -13,6 +13,25 @@ export function withDeadline<T>(promise:Promise<T>,ms:number,message:string):Pro
     promise.then(value=>{clearTimeout(timer);resolve(value);},error=>{clearTimeout(timer);reject(error);});
   });
 }
+/** Lower only the rendering cost. Keep the active region, route, language,
+ * local profile and any desktop hash. The existing town fallback is separate. */
+export function lighterRegion(href:string,regional:boolean){
+  const url=new URL(href);
+  for(const [key,value] of Object.entries({compat:'1',gl:'1',q:'low',fx:'off',region:regional?'galilee':'town'}))
+    url.searchParams.set(key,value);
+  url.searchParams.delete('shadow');url.searchParams.delete('atmo');
+  return url.href;
+}
+
+/** Compiling can continue in the background, particularly with software
+ * rendering. Offer a choice during a long compile without killing a valid
+ * shader after 45 s. Device loss still rejects immediately via abortable. */
+export async function prepareShaders<T>(task:Promise<T>,onSlow:()=>void){
+  const hint=setTimeout(onSlow,15000);
+  try{return await withDeadline(task,105000,'A preparação da imagem demorou. Experimente o modo compatível.');}
+  finally{clearTimeout(hint);}
+}
+
 export class LoadingScreen {
   private done=new Set<string>();
   private assets:LoadProgress={completed:0,total:assetTotal,loaded:0,failed:0,receivedBytes:0,totalBytes:0,current:null,phase:'fetch'};
@@ -27,6 +46,15 @@ export class LoadingScreen {
     });
     this.render('Preparando sua jornada');
   }
+  compiling(region:boolean,alreadyLight:boolean){
+    if(this.state!=='loading')return;
+    this.render(alreadyLight?'A primeira imagem ainda está sendo preparada.':'Preparando a primeira imagem. Aguarde ou reabra com gráficos leves.');
+    if(alreadyLight)return;
+    const light=document.getElementById('loading-light') as HTMLButtonElement;
+    light.textContent=region?'Abrir Galileia no modo leve':'Abrir Cafarnaum no modo leve';
+    light.onclick=()=>location.assign(lighterRegion(location.href,region));
+    light.hidden=false;
+  }
   stage(text:string){if(this.state==='loading')this.render(text);}
   complete(id:string,text:string){this.done.add(id);if(this.state==='loading')this.render(text);}
   updateAssets(progress:LoadProgress){
@@ -37,6 +65,7 @@ export class LoadingScreen {
   fail(message:string){
     if(this.state==='error')return;
     this.state='error';
+    document.getElementById('loading-light')!.hidden=true;
     // A modal in the browser's top layer would block both recovery buttons.
     document.querySelectorAll<HTMLDialogElement>('dialog[open]').forEach(dialog=>dialog.close());
     if(document.pointerLockElement)document.exitPointerLock();

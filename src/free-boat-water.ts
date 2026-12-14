@@ -6,12 +6,16 @@ import type {FreeBoatPilot} from './free-boat-pilot.ts';
 import {PIER_SITES} from './harbor-pier.ts';
 import {mooring,pierPoint,PIER_END,PIER_WIDTH,PORT_SITES,type Port} from './lake-voyage-ports.ts';
 import {renderedGroundHeight} from './village-house-placement.ts';
+import {PIER_BOATS,isPierBoat,type PierBoat} from './first-pier-channel.ts';
 
-/** The working skiff, the tied boats and the vessels with a watch have
- * their own crews or moorings. These IDs are stable across both maps. */
+/** The original eight can be boarded from the water at any time.
+ * A first-pier boat joins the same pilot pool only once untied. */
 export const FREE_BOATS=[3,6,10,12,13,16,17,18] as const;
 export type FreeBoat=typeof FREE_BOATS[number];
 export function isFreeBoat(id:number):id is FreeBoat{return (FREE_BOATS as readonly number[]).includes(id);}
+export const PILOT_BOATS=[...FREE_BOATS,...PIER_BOATS] as const;
+export type PilotBoat=FreeBoat|PierBoat;
+export function isPilotBoat(id:number):id is PilotBoat{return isFreeBoat(id)||isPierBoat(id);}
 export type Helm=Vec2&{heading:number};
 export type FloatPose=Vec2&{yaw:number};
 export type PoseReader=(id:number)=>FloatPose|null|undefined;
@@ -134,7 +138,7 @@ export class FreeBoatWater{
       ship.set(plan.x,plan.z,Math.cos(yaw),Math.sin(yaw),plan.scale);
     }
   }
-  track(id:FreeBoat|typeof SKIFF,p:Helm){
+  track(id:PilotBoat|typeof SKIFF,p:Helm){
     this.ships[id].set(p.x,p.z,Math.sin(p.heading),Math.cos(p.heading),BOATS[id].scale);
   }
   /** The regional chart still protects every original fishing route.
@@ -146,7 +150,7 @@ export class FreeBoatWater{
     const chosen=new WeakMap<FreeBoatPilot,Vec2>();
     const contact=(shape:Shape)=>{
       for(const boat of boats.values()){
-        if(!isFreeBoat(boat.id))continue;
+        if(!isPilotBoat(boat.id))continue;
         if(Math.abs(shape.x-boat.x)>9||Math.abs(shape.z-boat.z)>9)continue;
         this.track(boat.id,boat);
         const h=shape.touch(this.ships[boat.id],hullPad);
@@ -190,7 +194,7 @@ export class FreeBoatWater{
       const goal={x:boat.x+mx*k,z:boat.z+mz*k,heading:boat.heading};
       let q=this.sweep(boat.id,boat,goal);
       const hit=q.hit;
-      if(hit?.kind==='fleet'&&hit.id!==undefined&&isFreeBoat(hit.id)){
+      if(hit?.kind==='fleet'&&hit.id!==undefined&&isPilotBoat(hit.id)){
         const other=boats.get(hit.id);
         if(other?.anchored&&shift(other,mx,mz,limit,chain|bit))q=this.sweep(boat.id,boat,goal);
       }
@@ -212,7 +216,7 @@ export class FreeBoatWater{
       const proposed=target(p.x+dx,p.z+dz,p.heading);
       const skiff=this.ships[SKIFF].set(p.x,p.z,Math.sin(prior),Math.cos(prior),scale);
       for(const boat of boats.values()){
-        if(!isFreeBoat(boat.id)||!boat.anchored)continue;
+        if(!isPilotBoat(boat.id)||!boat.anchored)continue;
         const x=boat.x-p.x,z=boat.z-p.z;
         if(x*x+z*z>reach*reach){chosen.delete(boat);continue;}
         this.track(boat.id,boat);
@@ -269,7 +273,7 @@ export class FreeBoatWater{
       }
       this.track(SKIFF,p);
     };
-    return {clearSide,slide,pass,reserve,vacated:(id:number)=>isFreeBoat(id)&&boats.has(id)};
+    return {clearSide,slide,pass,reserve,vacated:(id:number)=>isPilotBoat(id)&&boats.has(id)};
   }
   private obstacle(id:number,shape:Shape,pad:number){
     let hit:Contact|null=null;
@@ -294,7 +298,7 @@ export class FreeBoatWater{
       if(!(this.field.heightAt(cx+i*step,cz+j*step)<-.59))return false;
     return true;
   }
-  inspect(id:FreeBoat,p:Helm):Contact|null{
+  inspect(id:PilotBoat,p:Helm):Contact|null{
     const scale=BOATS[id].scale,c=Math.sin(p.heading),s=Math.cos(p.heading);
     const v=this.body.set(p.x,p.z,c,s,scale);
     const dx=Math.abs(p.x)+v.radius-this.bounds,dz=Math.abs(p.z)+v.radius-this.bounds;
@@ -323,7 +327,7 @@ export class FreeBoatWater{
   /** Clip continuous translation and rotation. An already touching vessel
    * may always reduce the inset from its current obstacle. A long debug
    * frame still samples at most 9 cm of combined translation and tip arc. */
-  sweep(id:FreeBoat,from:Helm,to:Helm):Sweep{
+  sweep(id:PilotBoat,from:Helm,to:Helm):Sweep{
     const dx=to.x-from.x,dz=to.z-from.z,a=norm(to.heading-from.heading);
     const count=Math.max(1,Math.ceil((Math.hypot(dx,dz)+Math.abs(a)*half*BOATS[id].scale)/.09));
     const result:Sweep={x:from.x,z:from.z,heading:from.heading,hit:null};
@@ -351,7 +355,7 @@ export class FreeBoatWater{
   }
   /** Check a human-sized corridor over either gunwale. jumpOverboard
    * supplies the impulse and gravity, so no part of this query teleports. */
-  release(id:FreeBoat,p:Helm,seat:Seat=p,chosen=0,v:Vec2={x:0,z:0}):Landing|null{
+  release(id:PilotBoat,p:Helm,seat:Seat=p,chosen=0,v:Vec2={x:0,z:0}):Landing|null{
     let best:Landing|null=null,cost=Infinity;
     if(chosen!==0&&Math.abs(chosen)!==1)return null;
     for(const side of [1,-1]){

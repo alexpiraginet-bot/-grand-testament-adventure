@@ -130,5 +130,6 @@ export function exploration(o:ExploreOptions){
       vessel:ride.helm===null?null:boatName(ride.helm),nearby:shore.closest(motionPoint,o.mayBoard?.()??true)};
   }
   return {motion,path,world,prepare,manual,carry,aboard,dive,dialogue,endAside,shore,diagnose,
+    get responder(){return !asideDismissed&&exchange?exchange.id:null;},
     get bump(){return swerve;},get sound(){return impulse;}};
 }

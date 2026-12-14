@@ -1,7 +1,9 @@
-import type {FishingMapTask,MapOptions,MapView} from './worldmap.ts';
+import type {FishingMapTask,MapOptions,MapView,PierMapTask} from './worldmap.ts';
 import type {Vec2} from './missions.ts';
 import {journeyRoute} from './journey.ts';
 import {districtStreets,yards} from './districts.ts';
+import {PIER_SITES} from './harbor-pier.ts';
+import {BOATS,hull} from './harbor-fleet.ts';
 import {buildingPoint} from './world-layout.ts';
 import {animalPin,distance,drawVillage,fixturePin,stationPin,type MapPin,type Screen,type ScreenPoint} from './cartography.ts';
 import type {relief} from './cartography-terrain.ts';
@@ -10,6 +12,13 @@ export type MapTarget={point:ScreenPoint;pin:MapPin;radius:number};
 /** The same silhouette identifies a boat in the list, key and map. */
 export const hullGlyph='M-7 .5H7L4 4H-4Z M-1 .5V-7L5 -2H-1 M-6 6Q-4 7.2 -2 6Q0 7.2 2 6Q4 7.2 6 6';
 export const basketGlyph='M-7 -1H7L5 6H-5Z M-4 -1C-4 -9 4 -9 4 -1 M-2 1L-1.5 4 M2 1L1.5 4 M-6 2.5H6';
+export const boardGlyph='M-7 3H7 M-5 3V7 M5 3V7 M-5 -2H5 M1 -6L5 -2L1 2';
+export const dockGlyph='M-2 -5A2 2 0 1 1 2 -5A2 2 0 1 1 -2 -5 M0 -3V7 M-3 -1H3 M-7 1Q-6 6 0 7Q6 6 7 1 M-7 1L-4 2 M7 1L4 2';
+export function pierAt(pin:(Vec2&{label?:string})|null,piers:readonly PierMapTask[]){
+  // The compass persists a plain point and a label. Never turn another
+  // mark with the same name elsewhere on the lake into a channel.
+  return pin?.label?piers.find(p=>p.label===pin.label&&distance(pin,p)<.1)??null:null;
+}
 export function fishingAt(pin:(Vec2&{label?:string})|null,task:FishingMapTask|null){
   if(!task||task.label!==pin?.label)return null;
   // The basket can travel between opposite ends of its 11 m mooring.
@@ -29,6 +38,41 @@ const circle=(ctx:Ink,x:number,y:number,r:number,fill:string,stroke='',weight=1)
   ctx.beginPath();ctx.arc(x,y,r,0,tau);ctx.fillStyle=fill;ctx.fill();
   if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=weight;ctx.stroke();}
 };
+
+/** The terrain ends at the beach. Draw the actual decks under the paths
+ * and only show a tied hull if its boarding point is still available. */
+function landings(ctx:Ink,screen:Screen,ppm:number,piers:readonly PierMapTask[]){
+  ctx.save();
+  for(const site of PIER_SITES){
+    const {x,y}=screen({x:site.x-site.half,z:site.z});
+    const width=2*site.half*ppm,height=site.length*ppm,stone=site.masonry*ppm;
+    ctx.fillStyle='#af794c';ctx.fillRect(x,y,width,height);
+    ctx.fillStyle='#d1af80';ctx.fillRect(x,y,width,stone);
+    if(ppm>=4){
+      ctx.beginPath();
+      for(let j=stone;j<height;j+=Math.max(4,ppm*.42)){
+        ctx.moveTo(x,y+j);ctx.lineTo(x+width,y+j);
+      }
+      ctx.strokeStyle='#5135277c';ctx.lineWidth=.9;ctx.stroke();
+    }
+    ctx.strokeStyle='#543526';ctx.lineWidth=1.6;ctx.strokeRect(x,y,width,height);
+    ctx.strokeStyle='#f8dda3';ctx.lineWidth=.75;ctx.strokeRect(x,y,width,height);
+  }
+  if(ppm>=3)for(const stop of piers){
+    const boat=BOATS[stop.id];
+    if(stop.kind!=='board'||!boat)continue;
+    const at=screen(boat);
+    ctx.save();ctx.translate(at.x,at.y);ctx.rotate(-boat.rot);
+    ctx.beginPath();
+    for(const side of [-1,1])for(let j=0;j<=12;j++){
+      const [x,,z]=hull((j/6-1)*side,1,side);
+      ctx.lineTo(x*boat.scale*ppm,z*boat.scale*ppm);
+    }
+    ctx.closePath();ctx.fillStyle='#604233';ctx.fill();
+    ctx.strokeStyle='#f5d99b';ctx.lineWidth=1;ctx.stroke();ctx.restore();
+  }
+  ctx.restore();
+}
 
 function compass(ctx:Ink,x:number,y:number){
   ctx.save();ctx.translate(x,y);
@@ -60,6 +104,8 @@ function locator(ctx:Ink,p:ScreenPoint,angle:number){
 const badges:Record<string,string>={
   vessel:hullGlyph,
   basket:basketGlyph,
+  board:boardGlyph,
+  dock:dockGlyph,
   well:'M0 -7 C-2 -4 -5 -1 -5 2 A5 5 0 0 0 5 2 Q5 0 0 -7Z M-2 2 Q-2 4 0 4',
   grains:'M-4 7 L2 -3 M2 -3 Q0 -6 4 -7 Q5 -4 2 -3 M-2 4 Q-7 3 -6 -1 Q-2 0 -2 4 M0 0 Q-4 -1 -3 -5 Q1 -3 0 0 M1 1 Q1 -2 6 -2 Q5 2 1 1 M-1 5 Q1 1 5 3 Q3 7 -1 5',
   potter:'M-3 -6 L3 -6 L2 -3 Q8 -1 3 6 H-3 Q-8 -1 -2 -3 Z M-4 0 H4 M-4 2 H4',
@@ -72,13 +118,17 @@ const badges:Record<string,string>={
   delivery:'M-6 -3 L0 -6 L6 -3 V4 L0 7 L-6 4Z M-6 -3 L0 0 L6 -3 M0 0 V7',
 };
 const paths=new Map<string,Path2D>();
+const lakeColors={
+  board:['#47316a','#e4ccff'],dock:['#47316a','#e4ccff'],
+  basket:['#693911','#ffdb82'],vessel:['#0b3549','#8cf8e9'],
+};
 function badge(ctx:Ink,p:ScreenPoint,k:string,selected=false){
   ctx.save();ctx.translate(p.x,p.y);
   const fill=k==='well'?'#15656c':k==='animal'?'#456443':k==='activity'?'#4f3e6c':k==='delivery'?vermillion:'#773d28';
-  if(k==='vessel'||k==='basket'){
+  if(k==='vessel'||k==='basket'||k==='board'||k==='dock'){
     if(selected)circle(ctx,0,0,14,vermillion,sand,1.5);
-    const basket=k==='basket';
-    circle(ctx,0,0,selected?10.5:12.4,basket?'#693911':'#0b3549',selected?sand:basket?'#ffdb82':'#8cf8e9',1.7);
+    const [base,edge]=lakeColors[k];
+    circle(ctx,0,0,selected?10.5:12.4,base,selected?sand:edge,1.7);
   }else circle(ctx,0,0,11,fill,sand,1.3);
   if(!paths.has(k))paths.set(k,new Path2D(badges[k]));
   ctx.lineWidth=1.32;ctx.strokeStyle=sand;ctx.lineCap='round';ctx.lineJoin='round';ctx.stroke(paths.get(k)!);ctx.restore();
@@ -91,9 +141,10 @@ export function drawMap(ctx:Ink,o:MapOptions,view:MapView,screen:Screen,ppm:numb
   const {width,height}=view,meta=o.terrain.meta,size=view.size,player=o.player(),state=o.state();
   const local=!!view.village&&view.zoom>8,homes=o.homes??[],stations=o.stations??[],free=!!o.visiting?.();
   const vessels=free?o.vessels?.()??[]:[];
-  const selectedBoat=vesselAt(pinned,vessels);
+  const piers=free?o.pierTasks?.()??[]:[];
+  const selectedPier=pierAt(pinned,piers),selectedBoat=selectedPier?null:vesselAt(pinned,vessels);
   const task=free?o.fishingTask?.()??null:null;
-  const selectedTask=fishingAt(pinned,task),water=selectedBoat??selectedTask;
+  const selectedTask=fishingAt(pinned,task),water=selectedPier?.kind==='dock'?selectedPier:selectedBoat??selectedTask;
   const nw=screen({x:-size/2,z:-size/2}),side=ppm*size;
   const targets:MapTarget[]=[];
   const format=new Intl.NumberFormat('pt-BR',{maximumFractionDigits:1});
@@ -170,6 +221,7 @@ export function drawMap(ctx:Ink,o:MapOptions,view:MapView,screen:Screen,ppm:numb
       path(active,'#fff2cb',5.4);ctx.setLineDash([5,4]);path(active,vermillion,2.9);ctx.setLineDash([]);
     }
   }
+  if(free&&o.pierTasks&&ppm>=1)landings(ctx,screen,ppm,piers);
   if(water){
     // A compass bearing, never a walkable path or an autopilot itinerary.
     const bearing=[player.pos,water];
@@ -204,7 +256,7 @@ export function drawMap(ctx:Ink,o:MapOptions,view:MapView,screen:Screen,ppm:numb
     ctx.fillStyle=active||complete?sand:dark;ctx.fillText(String(i+1),q.x,q.y+.8);
     targets.push({point:q,pin:{...at,label:o.episode.missoes[i]?.objetivo??'Missão'},radius:r+3});
   });
-  if(pinned&&!water){
+  if(pinned&&!water&&!selectedPier){
     const v=screen(pinned);
     if(visible(v,-10)){
       const p={x:v.x,y:v.y-18};
@@ -260,20 +312,28 @@ export function drawMap(ctx:Ink,o:MapOptions,view:MapView,screen:Screen,ppm:numb
       if(ppm>=.43)caption(y.name,p,'note',16);
     }
   }
-  for(const n of notes)caption(n.text,n.point);
+  const localPier=piers.length>0&&ppm>=1.5;
+  if(!localPier)for(const n of notes)caption(n.text,n.point);
   // Ports, their labels and fixed tools own their space first. At street
   // scale nearby hulls get a short leader when their true points coincide.
-  function waterMark(pin:MapPin,selected:boolean,basket=false){
+  const names:{text:string;point:ScreenPoint;selected:boolean}[]=[];
+  function waterMark(pin:MapPin,selected:boolean,kind:keyof typeof lakeColors='vessel'){
     const at=screen(pin);
     if(!visible(at))return;
-    const radius=14;
+    const radius=kind==='board'?21:14;
     let point=at;
-    if(!available(near(at,radius))){
+    if((kind==='board'&&ppm<17)||!available(near(at,radius))){
       if(ppm<.55&&!selected||ppm<.1)return;
-      const offsets=[[0,36],[36,0],[-36,0],[0,-36],[32,32],[-32,32],[32,-32],[-32,-32]];
+      const dx=pin.x<PIER_SITES[0].x?-44:44;
+      // The three boarding points are only metres apart. Fan their
+      // marks out on the appropriate side, keeping the real route ends.
+      const offsets=kind==='board'?
+        [[dx,0],[dx,30],[dx,-30],[dx*1.5,0],[dx,-52],[dx,52],[0,0],[-dx,0],[-dx,-44],[-dx,44]]:
+        [[0,36],[36,0],[-36,0],[0,-36],[32,32],[-32,32],[32,-32],[-32,-32]];
       // Never shift a hull onto a house, beach or field to fit a small phone.
       const offset=offsets.find(([dx,dy])=>{
         if(!available(near({x:at.x+dx,y:at.y+dy},radius)))return false;
+        if(kind==='board')return true;
         const x=pin.x+dx/ppm,z=pin.z+dy/ppm;
         return o.terrain.inside(x,z)&&o.terrain.heightAt(x,z)<=0;
       });
@@ -286,17 +346,31 @@ export function drawMap(ctx:Ink,o:MapOptions,view:MapView,screen:Screen,ppm:numb
         begin=next;
       }
       ctx.beginPath();ctx.moveTo(begin.x,begin.y);ctx.lineTo(point.x,point.y);
-      ctx.strokeStyle=basket?'#693911':'#0b3549';ctx.lineWidth=3;ctx.stroke();
-      ctx.strokeStyle=basket?'#ffdb82':'#8cf8e9';ctx.lineWidth=1.3;ctx.stroke();
+      ctx.strokeStyle=lakeColors[kind][0];ctx.lineWidth=3;ctx.stroke();
+      ctx.strokeStyle=lakeColors[kind][1];ctx.lineWidth=1.3;ctx.stroke();
     }
     reserve.push(near(point,radius));
-    badge(ctx,point,basket?'basket':'vessel',selected);
+    badge(ctx,point,kind,selected);
     targets.push({point,pin,radius:22});
-    if(selected||ppm>=3.5)caption(pin.label,point,selected?'pin':'note',radius+5);
+    if(selected||ppm>=3.5){
+      const text=kind==='board'?pin.label.split(' · ').at(-1)!:pin.label;
+      names.push({text,point,selected});
+    }
   }
+  if(selectedPier)waterMark(selectedPier,true,selectedPier.kind);
   if(selectedBoat)waterMark(selectedBoat,true);
-  if(task&&(selectedTask||ppm>=.55))waterMark(task,!!selectedTask,true);
+  if(task&&(selectedTask||ppm>=.55))waterMark(task,!!selectedTask,'basket');
+  if(ppm>=1.5)for(const pier of piers)if(pier!==selectedPier)waterMark(pier,false,pier.kind);
   if(ppm>=.55)for(const boat of vessels)if(boat!==selectedBoat)waterMark(boat,false);
+  // A caption must not consume another boat's only touch target.
+  if(localPier){
+    for(const site of PIER_SITES){
+      const {x,y}=screen({x:site.x-site.half,z:site.z});
+      reserve.push({x,y,w:site.half*2*ppm,h:site.length*ppm});
+    }
+    for(const n of notes)caption(n.text,n.point);
+  }
+  for(const n of names)caption(n.text,n.point,n.selected?'pin':'note',24);
   if(!region&&view.zoom<4.8){
     for(const place of meta.places){
       const q=screen(place);if(!visible(q))continue;

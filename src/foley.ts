@@ -6,7 +6,7 @@ const durations={
   latch:.69,grain:.45,clay:.37,coin:.36,pour:.89,grind:.82,ember:.38,
   linen:.32,page:.29,basket:.37,wood:.28,net:.42,
   brush:.34,settle:.25,plunge:.79,pull:.49,skip:.128,
-  warp:.58,corks:.319,handle:.383,
+  warp:.58,corks:.319,handle:.383,gangway:.436,hitch:.418,
 };
 export type Foley=keyof typeof durations;
 export type Footing='dirt'|'stone'|'shore'|'deck'|'wade'|'mud'|'straw';
@@ -186,6 +186,25 @@ export function bakeFoley(kind:Foley,variant=0):Float32Array{
       rub(0,.009,.38,613,3840,.0014);rub(.004,.017,.28,230,1110);
       ring(.003,712,.011,.145,189);ring(.006,1308,.007,.047,168);
       drops(.011,.056,6,.079);break;
+    case 'gangway':
+      // Wet boards slide over the raised lip. Lossy low modes die in
+      // the crosspieces as the far end takes the load on the gunwale.
+      rub(.001,.123,.57,76,708,.046);scrape(.011,.283,.145,288,2170);
+      for(const t of [.031,.067,.121,.187,.244]){
+        const f=206+44*random();
+        ring(t,f,.017,.036,-31);rub(t,.017,.29,165,1530,.004);
+      }
+      rub(.205,.062,.51,75,403,.043);
+      plank(.283,154,.235);plank(.316,119,.149);
+      ring(.289,87,.031,.061,-8);break;
+    case 'hitch':
+      // Last board against the curb, followed by hemp pulling tight
+      // around a wooden post. Keep the closure shorter than the launch.
+      rub(.002,.076,.48,121,816,.021);scrape(.001,.16,.147,235,1840);
+      plank(.064,145,.159);rub(.096,.071,.35,363,2370,.052);
+      scrape(.117,.156,.122,520,3150);
+      ring(.203,257,.029,.049,22);ring(.207,426,.018,.021,19);
+      rub(.202,.032,.24,133,989,.016);break;
     case 'warp':
       // The last turns of a wet mooring line slip across the post,
       // releasing tension in the hull. The fibres lose pitch as they go.

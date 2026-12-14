@@ -1,6 +1,6 @@
 // Real game on a loopback build, in an isolated browser context. No warp,
 // injected quest state, automated purchases, accounts or existing saves.
-// node tools/check_fishing_trip.mjs --webkit --chart --url=http://127.0.0.1:4173 [--shots=path]
+// node tools/check_fishing_trip.mjs --webkit --chart [--pier] --url=http://127.0.0.1:4173 [--shots=path]
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {mkdirSync} from 'node:fs';
@@ -30,7 +30,7 @@ try{
  const mark=async name=>{
   console.log('WAYPOINT',name,JSON.stringify(await p.evaluate(()=>{
     const g=window.__gta,m=g.traversal(),r=g.harbor().ride,z=g.basket();
-    return {time:m.time,meters:m.swum,p:g.player.pos,mode:m.mode,jumps:m.jumps,climbs:m.climbs,helm:r.helm,boat:r.fleet?.locations?.[0],stage:z.stage,location:z.location,pick:z.goal,carrier:z.prop,acts:g.actions().candidates.map(c=>c.id),show:g.actions().receiver,steering:g.camera(),mark:g.navigation(),audio:g.audio()?.fishing}
+    return {time:m.time,meters:m.swum,p:g.player.pos,mode:m.mode,jumps:m.jumps,climbs:m.climbs,helm:r.helm,boat:r.fleet?.locations?.find(b=>b.id===r.helm),phase:r.phase,walk:r.walk,channel:r.fleet?.channel,auto:r.assisted,stage:z.stage,location:z.location,pick:z.goal,carrier:z.prop,acts:g.actions().candidates.map(c=>c.id),show:g.actions().receiver,steering:g.camera(),mark:g.navigation(),audio:g.audio()?.fishing}
   }))); await shot(name);
  };
  const wait=async(fn,arg,timeout=185000)=>await p.waitForFunction(fn,arg,{timeout});
@@ -75,7 +75,7 @@ try{
     if(d<=stop&&typeof point!=='string')return done('ok');
     if(m.time-begun>limit)return done('tempo '+JSON.stringify({d,dx,dz,active,point,heading:r.heading,location:p}));
     if(active){
-     const turn=r.fleet.locations[0]?.turn??0;
+     const turn=r.fleet.locations.find(b=>b.id===r.helm)?.turn??0;
      const err=Math.atan2(Math.sin(yaw-r.heading),Math.cos(yaw-r.heading)),ahead=err-.23*turn;
      const push=Math.abs(err)<.48?(d>5?1:.55):0;
      drive(push,Math.max(-1,Math.min(1,ahead*2.35)),d>11&&Math.abs(err)<.17);
@@ -106,9 +106,49 @@ try{
     const mark=await p.evaluate(()=>window.__gta.navigation());
     assert.equal(mark?.label??null,expected);
   };
+  const click=async query=>touch?await p.locator(query).tap({timeout:30000}):await p.locator(query).click({timeout:30000});
+  if(process.argv.includes('--pier')){
+    await wait(()=>window.__gta.residents().status==='ready');
+    async function chartPier(label,title){
+      if(!chart)return;
+      await click('#mapbtn');await click('#worldmap-vessels');
+      const row=p.locator('.map-fleet .map-pier').filter({hasText:label});
+      assert.equal(await row.count(),1);
+      if(touch)await row.tap();else await row.click();
+      assert.equal(await row.getAttribute('aria-pressed'),'true');await shot(title);
+      await click('#worldmap-close');await checkPin(label);
+    }
+    await chartPier('Embarque · Poente','02a-vaga');
+    await wait(()=>window.__gta.actions().receiver.id==='ride:pier-0');
+    await confirm('ride:pier-0');
+    await wait(()=>window.__gta.harbor().ride.walk?.elapsed>1.35);
+    await mark('02b-passarela');
+    await wait(()=>window.__gta.harbor().ride.phase==='channel');
+    await checkPin(null);await mark('02c-amarras');
+    assert.equal(await p.evaluate(()=>window.__gta.actions().receiver.id),'ride:assist');
+    await confirm('ride:assist');
+    await wait(()=>window.__gta.harbor().ride.fleet.channel?.fraction>.21);
+    await confirm('ride:hold');await steps(6);
+    const stopped=await p.evaluate(()=>window.__gta.harbor().ride.fleet.channel);
+    assert.ok(stopped.fraction>.18&&stopped.fraction<.78);assert.equal(stopped.stage,'stopped');
+    await mark('02d-pausa');
+    await confirm('ride:assist');
+    await wait(()=>window.__gta.harbor().ride.phase==='free');
+    await steps(2);await mark('02e-livre');
+    assert.equal(await p.evaluate(()=>window.__gta.harbor().ride.helm),0);
+    await tap('#jump','Space');await steps(1);await mark('02f-pulo');
+    await wait(()=>{const g=window.__gta,m=g.traversal();return m.grounded&&m.jumps>0&&g.harbor().ride.helm===0});
+    await chartPier('Canal · Poente','02g-retorno');
+    await confirm('ride:moor');await steps(2);await confirm('ride:assist');
+    await wait(()=>window.__gta.harbor().ride.walk?.back);
+    await steps(10);await mark('02h-volta');
+    await wait(()=>!window.__gta.harbor().ride.active);
+    const end=await p.evaluate(()=>{const g=window.__gta;return {pos:{...g.player.pos},mode:g.traversal().mode,focus:g.actions().receiver.id}});
+    assert.ok(Math.hypot(end.pos.x+4.48,end.pos.z-355.04)<.08);assert.equal(end.mode,'ground');
+    await checkPin(null);await mark('02i-cais');console.log('PIER OK',end);
+  }
   if(chart){
     await wait(()=>window.__gta.residents().portraits.includes('pescador'));
-    const click=async query=>touch?await p.locator(query).tap({timeout:30000}):await p.locator(query).click({timeout:30000});
     await click('#mapbtn');await click('#worldmap-vessels');
     const lead='.map-fleet .map-fishing button';
     assert.match(await p.locator(lead).innerText(),/Encontre o pescador/);

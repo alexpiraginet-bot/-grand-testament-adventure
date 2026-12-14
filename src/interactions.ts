@@ -22,6 +22,8 @@ export type Target = {
   /** Where the hand or the voice goes, and the ground height there. */
   anchor: Vec2;
   height: number;
+  /** Optional point just outside an object's own surface for sight alone. */
+  sight?: Vec2;
   /** The side it is used from: the heading from the anchor towards where the hero must stand (radians, as the game's
    * headings: 0 looks to -z, growing clockwise seen from above). Absent when any side will do. */
   from?: number;
@@ -67,7 +69,7 @@ export function reach(t: Target, hero: Hero, around: Surroundings): { ok: true }
   if (around.deepWater(hero.pos)) return no("agua");
   // not from behind the target: he stands on the side it is used from
   if (t.from !== undefined && Math.abs(angle(headingTo(t.anchor, hero.pos) - t.from)) > Math.PI / 2) return no("atras");
-  if (!around.clearLine(hero.pos, t.anchor)) return no("parede");
+  if (!around.clearLine(hero.pos, t.sight ?? t.anchor)) return no("parede");
   // and it is in front of him (standing on the anchor itself counts as facing it)
   if (distance(hero.pos, t.anchor) > 1e-6 && Math.abs(angle(headingTo(hero.pos, t.anchor) - hero.heading)) > REACH.cone) return no("de-costas");
   return { ok: true };
@@ -80,6 +82,20 @@ export function candidates(targets: readonly Target[], hero: Hero, around: Surro
   return targets.filter((t) => reach(t, hero, around).ok).sort((a, b) =>
     (a.kind === b.kind ? 0 : a.kind === "act" ? -1 : 1) || off(a) - off(b) || distance(hero.pos, a.anchor) - distance(hero.pos, b.anchor) ||
     Number(!!a.explicit) - Number(!!b.explicit) || a.id.localeCompare(b.id));
+}
+
+/** In a crowd, braking can bring a second passer-by in front of the first.
+ * Keep reachable conversations together without suppressing station actions,
+ * a chosen focus, or the need to switch explicitly before offering a gift. */
+export function preferResponder(list: Target[], person: number | null): Target[] {
+  if (person === null) return list;
+  const first = list.findIndex(t => t.id.startsWith('resident:'));
+  const speak = list.findIndex(t => t.id === 'resident:' + person);
+  if (speak <= first || first < 0) return list;
+  const group = list.filter(t => t.id === 'resident:' + person || t.id === 'gift:' + person);
+  const reordered = list.filter(t => !group.includes(t));
+  reordered.splice(first, 0, ...group);
+  return reordered;
 }
 
 /** The next target when the player asks to switch (a key, or a tap on the label): through the candidates in their

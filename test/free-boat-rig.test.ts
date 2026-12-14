@@ -1,3 +1,5 @@
+import {FirstPierChannel} from '../src/first-pier-channel.ts';
+import {PIER_SITES} from '../src/harbor-pier.ts';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
@@ -210,4 +212,73 @@ test('a released helm clears its gesture and only disposes resources owned by th
   rig.dispose();rig.dispose();
   assert.equal(wood,0);assert.ok(textures>=2&&geometries>=3);
   assert.equal(group.children.length,0);
+});
+
+test('first-pier tools stay within the quay, hold both real palms and stow in reverse',real,async()=>{
+  const {rig,sample,find,group}=setup(),rider=await hero(),captain=new FreeBoatWater(field);
+  const dt=1/24,pier=PIER_SITES[0],staff=find('Varejão de manobra');
+  const oars=group.getObjectsByProperty('name','Remo com pá de cedro');
+  for(const id of [0,1,2] as const){
+    const p=new FreeBoatPilot(id,captain);
+    let t=0,cues=0,deepest=0,deployed=false;
+    const start=FirstPierChannel.launch(id,t);
+    const animate=(ch:FirstPierChannel)=>{
+      ch.sync(p,t);
+      const m=p.pose(t,sample);
+      rig.update(p,m,t,.76,ch);
+      if(rider.animate(rig,p,m,dt)){
+        cues++;assert.equal(rig.hands(rider.root),false,'no repeated water sound on pause');
+      }
+    };
+    for(let i=0;i<9;i++)animate(start);
+    const go=(ch:FirstPierChannel)=>{
+      for(let n=0;n<420;n++,t+=dt){
+        animate(ch);
+        const r=rig.snapshot(),tool=r.pier!;
+        assert.ok(staff.visible&&tool&&tool.stow===ch.stowed);
+        const a=at(tool.tip),b=at(tool.handle);
+        const shaft=new THREE.Line3(a,b);
+        close(a.distanceTo(b),3.37);
+        assert.ok(Math.abs(a.x-pier.x)>pier.half||a.z>pier.z+pier.length);
+        if(ch.stowed===0){
+          for(const side of ['Left','Right']){
+            const palm=rider.palm(side);
+            close(shaft.closestPointToPoint(palm,true,view()).distanceTo(palm),0);
+          }
+          deepest=Math.max(deepest,sample(a.x,a.z,t)-a.y);
+        }
+        if(id===1){
+          const deployment=ch.tackle.oars;
+          assert.equal(tool.open,deployment);
+          if(deployment>0)assert.equal(tool.stow,1);
+          for(const [i,oar] of oars.entries()){
+            const handle=oar.getWorldPosition(view()),tip=at(r.oars[i].tip);
+            close(handle.distanceTo(tip),shaftLength);
+            if(!deployment){
+              const local=staff.parent!.worldToLocal(tip);
+              close(Math.abs(local.z),.461);
+              assert.ok(handle.y>1&&handle.x>pier.x+pier.half+.6);
+            }else{
+              const palm=rider.palm(i?'Right':'Left');
+              close(new THREE.Line3(handle,tip).closestPointToPoint(palm,true,view()).distanceTo(palm),0);
+            }
+          }
+          if(deployment===1)deployed=true;
+        }
+        if(ch.finished)return;
+        ch.tick({move:{x:0,y:ch.inputSign},run:true},dt,t,()=>null);
+      }
+      assert.fail('manoeuvre did not complete');
+    };
+    go(start);assert.equal(start.stage,'free');
+    assert.ok(deepest>.075&&cues>0);
+    if(id===1)assert.ok(deployed);
+    const back=FirstPierChannel.dock(id,p,t);
+    assert.ok(back);go(back);assert.equal(back.stage,'tied');
+  }
+  const p=new FreeBoatPilot(12,captain);
+  rig.update(p,p.pose(0,sample),0,.83);
+  assert.equal(rig.snapshot().pier,null);
+  assert.equal(staff.visible,false);
+  rig.dispose();
 });

@@ -87,6 +87,7 @@ button svg,.wordmark svg,#journal svg,#waypoint svg,.hud-icon{
 .loading-meter-row{display:flex;gap:15px;align-items:center;margin:15px 0 0;font-size:13px;letter-spacing:.1em}
 #loading-progress{flex:1;height:2px;background:#f9e9b02e}
 #loading-progress:after{content:'';width:calc(var(--load-progress) * 1%);display:block;height:100%;background:var(--brass);transition:width .3s}
+#start #loading-light:not([hidden]){display:flex;width:100%;min-width:0;min-height:44px;margin-top:15px;font-size:14px}
 #loading-actions{margin-top:18px;display:grid;gap:8px}
 #loading-actions button{font-size:14px;min-height:44px}
 @media(max-width:740px) and (orientation:portrait){

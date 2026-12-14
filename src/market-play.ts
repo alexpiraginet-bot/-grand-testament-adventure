@@ -54,7 +54,11 @@ export class MarketPlay {
       if(sq(p,s)>9.5)continue;
       const q=localPoint(s,p.x,p.z),b=s.colliders[0];
       const anchor=buildingPoint(s,clamp(q.x,b.hx),clamp(q.z,b.hz));
-      list.push({id:'station:'+s.id,kind:'act',label:this.label(s),anchor,
+      // Downhill the padded sight ray may hit the counter itself. Stop it
+      // just before the surface. Reach and facing still use the exact edge.
+      const dx=p.x-anchor.x,dz=p.z-anchor.z,d=Math.hypot(dx,dz);
+      const sight=d>.02?{x:anchor.x+.02*dx/d,z:anchor.z+.02*dz/d}:anchor;
+      list.push({id:'station:'+s.id,kind:'act',label:this.label(s),anchor,sight,
         height:s.y,available:this.bucket!==s.id});
     }
     return list;

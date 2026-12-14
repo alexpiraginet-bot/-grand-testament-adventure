@@ -13,13 +13,14 @@ import {StreetNeighbours} from './street-neighbours.ts';
 import {PEDESTRIAN_RADIUS as RADIUS,StreetSpace,squared as dist2} from './street-space.ts';
 import {planRoutines} from './street-routines.ts';
 import {StreetMotion,type Other} from './street-motion.ts';
-import {HERO_RADIUS,SHORT_STEP,STEP_AHEAD,StreetContact} from './street-contact.ts';
+import {HERO_RADIUS,SHORT_STEP,STEP_AHEAD,StreetContact,type StreetPass} from './street-contact.ts';
 import {BODY_RADIUS} from './village-physics.ts';
 
 export const RESIDENT_RADIUS=RADIUS;
 export type Occupant=Vec2&{radius:number};
 export type Resident=ResidentPose&{
   loop?:boolean;travellingWith?:number;
+  passing?:StreetPass;
   partner:number|null;purpose:'vendor'|'shopper'|'traveller'|'neighbour'|'conversation'|'shore';
   watch:Vec2|null;deck:boolean;direction:number;detour:Vec2|null;retry:number;
   id:number;model:number;palette:number;route:Vec2[];next:number;wait:number;pace:number;
@@ -168,6 +169,9 @@ export class StreetCrowd {
   }
   greet(id:number){
     const r=this.near.find(a=>a.id===id);if(!r)return null;
+    // A deliberate greeting replaces the apology, but the shoulders
+    // must still separate on the side agreed at contact.
+    if(r.reaction&&!r.station&&!r.deck&&r.reaction.motion!=='wait')r.passing=r.reaction;
     r.reaction=undefined;r.attention=4.8;r.greeted=true;return r;
   }
 }

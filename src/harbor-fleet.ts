@@ -165,12 +165,16 @@ function rigging(b:Surface,f:Surface,plan:BoatPlan,detail:boolean){
     const side=end*2-1;
     cord(mast,yard(.093+.814*end),.018,.04);
     cord(mast,hull(.91*side,1,0),.023);
-    cord(mast,hull(-.2,1,side),.017,.022);
-    cord(cloth(end,1),hull(-.39,1,side),.016);
+    // Keep the gangway and the helmsman's shoulders clear. Both
+    // springs stay belayed until the crossing is complete.
+    const access=plan===BOATS[0]&&side<0||plan===BOATS[2]&&side>0;
+    cord(mast,hull(access?-.4:-.2,1,side),.017,.022);
+    const lead=access&&furled?.19:end;
+    cord(cloth(lead,1),hull(access?.48:-.39,1,side),.016,access?.075:.095);
     if(detail){
-      cord(yard(end),hull(-.64,1,side),.013,.42);
+      cord(yard(lead),hull(access?(furled?.74:-.82):-.64,1,side),.013,access?.19:.42);
       cord(hull(.85,1,side),yard(end),.014,.23);
-      for(let i=0;i<3;i++)cord([mast[0],mast[1]-.1,0],hull(-.05+.112*i,1,side),.009,.043);
+      for(let i=0;i<3;i++)cord([mast[0],mast[1]-.1,0],hull(access?.038+.09*i:-.05+.112*i,1,side),.009,.043);
     }
   }
   if(detail){

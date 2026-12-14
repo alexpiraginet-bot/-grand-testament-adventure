@@ -91,7 +91,13 @@ function markets(stations:readonly Station[],life:Household,market:MarketPlay):M
     nearby.sort((a,b)=>distance(a.approach,site.square)-distance(b.approach,site.square)||a.id-b.id);
     const stalls={} as Record<ServiceKey,Station>;
     for(const kind of services){
-      const match=nearby.find(s=>s.kind===kind&&accessible(life,counter(market,s,s.approach),s.approach));
+      // Keep existing route destinations when more counters become usable
+      // on foot. The guide still requires clear sight to the physical edge.
+      const match=nearby.find(s=>{
+        if(s.kind!==kind)return false;
+        const target=counter(market,s,s.approach);
+        return target&&accessible(life,{...target,sight:undefined},s.approach);
+      });
       if(!match)return null;
       stalls[kind]=match;
     }

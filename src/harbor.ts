@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import {lakeSampler} from './lake-surface.ts';
 import {fishingCrew} from './harbor-ride-crew.ts';
+import {firstPierBridges} from './first-pier-bridges.ts';
 import {harborRide} from './harbor-ride.ts';
 import {fishingNet} from './harbor-fishing.ts';
 import {strand} from './harbor-strand.ts';
@@ -41,6 +42,7 @@ export function setupHarbor(scene:THREE.Scene,terrain:Terrain,houseMaps:HouseMap
   const shore=strand(group,terrain,layout,mats,mobile);
   const sail=fleet(group,mats,mobile,sample),net=fishingNet(group,mobile,sample);
   const ride=harborRide(group,mats,mobile,sample,terrain,layout.solids),crew=fishingCrew(group,mobile,sample);
+  const bridges=firstPierBridges(group,mats,ride.access,piers.openings);
   const basket=createFisherBasket(group,mats,mobile,sample);
   const carrier=createCreelCarrier(group,basket,sample,id=>id===SKIFF?ride.pose:ride.moved(id));
   const diagnostics={get ride(){return ride.snapshot();},get crew(){return crew.snapshot();},boats:BOATS.length,piers:layout.piers.length,visible:0,near:0,fishingSpot:FISHING_SPOT,get fishing(){return net.act.snapshot();}};
@@ -53,7 +55,7 @@ export function setupHarbor(scene:THREE.Scene,terrain:Terrain,houseMaps:HouseMap
     blocked:layout.blocked,deckHeight:layout.deckHeight,ray:layout.ray,
     update:(t:number,p:Vec2)=>{
       const light=scene.environmentIntensity;
-      ride.update(t,p,light);piers.update(p,t,light,!ride.secured);shore(p);net.animate(t,p);
+      ride.update(t,p,light);piers.update(p,t,light,!ride.secured,ride.mooring);bridges();shore(p);net.animate(t,p);
       Object.assign(diagnostics,sail(t,p,light,ride.pose,ride.moved));crew.update(t,p);
     },
   };

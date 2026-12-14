@@ -3,7 +3,7 @@ import type {Vec2} from './missions.ts';
 import type {Resident,StreetPlan} from './residents.ts';
 import {PEDESTRIAN_RADIUS,StreetSpace,squared,segmentDistance2} from './street-space.ts';
 import type {StreetNeighbours} from './street-neighbours.ts';
-import {BRUSH_YIELD,HERO_RADIUS,SHORT_STEP,STEP_AHEAD,type BrushReaction} from './street-contact.ts';
+import {BRUSH_YIELD,HERO_RADIUS,SHORT_STEP,STEP_AHEAD,type StreetPass} from './street-contact.ts';
 
 export type Other=Vec2&{radius?:number;kind?:string};
 const angle=(x:number)=>Math.atan2(Math.sin(x),Math.cos(x));
@@ -202,7 +202,7 @@ export class StreetMotion {
     }
     r.retry=.32;
   }
-  private makeRoom(r:Resident,contact:BrushReaction){
+  private makeRoom(r:Resident,contact:StreetPass){
     // A counter or a narrow pier gives no room to sidestep. Acknowledge
     // from there, then resume work. Never displace a resident by impulse.
     if(r.station||r.deck)return false;
@@ -313,8 +313,12 @@ export class StreetMotion {
     const talking=!!(guest&&anchor&&squared(guest,guest.route[0])<.25**2&&guest.attention<=0&&!guest.reaction);
     const notice=!focused?r.reaction:undefined;
     const exchange=d2<3.6**2?notice:undefined;
+    if(r.passing){
+      r.passing.elapsed+=dt;
+      if(d2>1.02**2||r.passing.elapsed>BRUSH_YIELD)r.passing=undefined;
+    }
     // The actor can finish a reply while walking back to their errand.
-    const reaction=exchange&&exchange.elapsed<BRUSH_YIELD?exchange:undefined;
+    const reaction=exchange&&exchange.elapsed<BRUSH_YIELD?exchange:r.passing;
     const walker=r.route.length>1||squared(r,r.route[0])>1e-8;
     let yielding=false;
     if(reaction){
@@ -366,9 +370,9 @@ export class StreetMotion {
         }
       }
     }
-    const walking=!focused&&!yielding&&!r.station&&!!(r.detour||walker&&!r.wait);
+    const walking=(!focused||!!r.passing)&&!yielding&&!r.station&&!!(r.detour||walker&&!r.wait);
     const target=r.detour??r.route[r.next];
-    let face=focused||exchange&&!walking?this.player:walking||yielding?target:talking?guest:anchor?r.watch:null;
+    let face=(focused||exchange)&&!walking?this.player:walking||yielding?target:talking?guest:anchor?r.watch:null;
     if(!face&&r.wait>0&&r.route.length>2&&r.wait<.48)face=target;
     let yaw=face?headingTo(r,face):r.heading;
     // A single short step behind a shoulder is easier than turning around

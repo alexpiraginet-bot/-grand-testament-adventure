@@ -12,7 +12,12 @@ import {TownAudio,actionCues,footing,type TownMix} from '../src/town-audio.ts';
 import {Group} from 'three/webgpu';
 import {BOAT_SPOT,harborRide} from '../src/harbor-ride.ts';
 import type {HarborMaterials} from '../src/harbor-mesh.ts';
-import {lakeElevation} from '../src/lake-surface.ts';
+import {lakeElevation,lakeSampler} from '../src/lake-surface.ts';
+import {Terrain,decodeHeights} from '../src/terrain.ts';
+import {harborLayout} from '../src/harbor-pier.ts';
+import {BOATS,boatPose} from '../src/harbor-fleet.ts';
+import {firstPierAccess,firstPierSpot} from '../src/first-pier-access.ts';
+import {FirstPierChannel,PIER_BOATS} from '../src/first-pier-channel.ts';
 
 class Param {
   value=0;
@@ -226,6 +231,19 @@ test('an optional idle slice prepares at most one effect, respects pause and reu
   assert.equal(ctx.buffers,5);assert.ok(audio.stats.bytes<192000);
   step(.05,{traversal:{...floating,splash:.84}});
   assert.equal(ctx.buffers,6); // Cached plunge and the first field-audio fallback.
+  const p={pos:firstPierSpot(0),heading:0};
+  const access=firstPierAccess({state:()=> 'tied',canBoard:()=>true,pose:()=>boatPose(BOATS[0],0,0),
+    launch:()=>true,complete:()=>false});
+  const ride={access,helm:null,crossing:true,velocity:{x:0,z:0},helmPose:{y:0},voyage:{sail:0}};
+  const advance=()=>{access.tick(p,.05);step(.05,{ride,...p.pos});};
+  advance();assert.equal(queue.size,0);
+  access.use('ride:pier-0',p);
+  advance();pump(.1);assert.equal(ctx.buffers,6);
+  advance();pump(19);assert.equal(ctx.buffers,7);
+  advance();audio.stop();assert.equal(queue.size,0);
+  advance();pump(19);assert.equal(ctx.buffers,8);
+  for(let i=0;i<14;i++)advance();
+  assert.equal(queue.size,0);assert.equal(ctx.buffers,8);assert.equal(audio.stats.extensions,1);
 });
 
 test('hands and sleeves sound once on a climb, with footsteps disabled until the body is supported',()=>{
@@ -356,6 +374,103 @@ test('the real helm releases the warp once on actual motion and settles once on 
     assert.equal(ride.active,false);assert.equal(audio.stats.departures,1);
     assert.equal(audio.stats.moorings,1);assert.equal(audio.stats.sheets,0);
   }
+});
+
+test('the two gangway samples have soft edges and fit in 81 KiB',()=>{
+  let bytes=0;
+  for(const kind of ['gangway','hitch'] as const){
+    const a=bakeFoley(kind);
+    bytes+=a.byteLength;assert.deepEqual(a,bakeFoley(kind));
+    assert.ok(a.every(x=>Number.isFinite(x)&&Math.abs(x)<.8));
+    assert.ok(Math.abs(a[0])+Math.abs(a.at(-1)!)<1e-5);
+    const rms=Math.sqrt(a.reduce((n,x)=>n+x*x,0)/a.length);
+    assert.ok(rms>.07&&rms<.15);
+  }
+  assert.ok(bytes<=81*1024);
+});
+
+test('the three pier passages sound the gangway and pole without doubling hull or oar contacts',()=>{
+  const read=(name:string)=>JSON.parse(readFileSync(new URL('../public/world/cafarnaum'+name+'.json',import.meta.url),'utf8'));
+  const world=new Terrain(read(''),decodeHeights(read('-heights'))),layout=harborLayout(world);
+  for(const hz of [12,60]){
+    const dt=1/hz,mobile=hz===12;
+    const ride=harborRide(new Group(),{} as HarborMaterials,mobile,lakeSampler(world,mobile),world,layout.solids);
+    const cam={idle:0,yaw:0,pitch:.2},m=ride.mooring!;
+    let clock=0;
+    for(const id of PIER_BOATS){
+      const {x,z}=firstPierSpot(id),body={pos:{x,z},heading:0};
+      const {audio,step,ctx}=setup();
+      let max=0;
+      const tick=()=>{
+        ride.prepareFleet(clock+=dt,dt);
+        ride.tick(body,cam,{move:{x:0,y:m.channel?.inputSign??0},run:false},false,dt,clock);
+        step(dt,{ride,deck:true,...body.pos,speed:ride.access?.speed??0});
+        max=Math.max(max,audio.stats.active);
+      };
+      const use=(id:string)=>ride.use('ride:'+id,body,cam,false,false);
+      use('pier-'+id);
+      for(let k=0;k<24*hz&&m.state(id)!=='free';k++)tick();
+      assert.equal(m.state(id),'free');assert.equal(audio.stats.poles,1);
+      assert.equal(audio.stats.extensions,1);assert.equal(audio.stats.retractions,1);
+      assert.ok(ctx.pans[0].pan.value*(id===0?-1:1)>0);
+      use('moor');
+      for(let k=0;k<24*hz&&ride.active;k++)tick();
+      assert.equal(m.state(id),'tied');assert.equal(ride.active,false);
+      const a=audio.stats;
+      assert.equal(a.poles,2);assert.equal(a.extensions,2);assert.equal(a.retractions,2);
+      assert.equal(a.departures,1);assert.equal(a.moorings,1);
+      assert.equal(a.actions,0);assert.equal(a.splashes,0);
+      assert.ok(a.steps>0&&max<=4);assert.equal(a.error,null);
+    }
+  }
+});
+
+test('an occupied gangway holds silently and a failed launch follows the actual walk back',()=>{
+  const {audio,step,ctx}=setup(),spot=firstPierSpot(0),body={pos:{x:spot.x,z:spot.z},heading:0};
+  let busy=false;
+  const access=firstPierAccess({state:()=> 'tied',canBoard:()=>true,pose:()=>boatPose(BOATS[0],0,0),
+    launch:()=>false,complete:()=>false},()=>busy);
+  const ride={access,helm:null,crossing:true,velocity:{x:0,z:0},helmPose:{y:0},voyage:{sail:0}};
+  const tick=()=>{access.tick(body,.05);step(.05,{ride,...body.pos});};
+  for(const id of ['ride:pier-0','ride:moor','ride:hold','ride:assist','ride:abort'])audio.action(id);
+  assert.equal(ctx.sources.length,0);
+  access.use('ride:pier-0',body);
+  for(let i=0;i<10;i++)tick();
+  assert.equal(audio.stats.extensions,1);
+  busy=true;
+  for(let i=0;i<120;i++)tick();
+  assert.ok(access.diagnostics()?.blocked);assert.equal(ctx.sources.length,1);
+  audio.stop();assert.ok(ctx.sources.every(x=>x.stopped&&!x.buffer));
+  busy=false;
+  for(let i=0;i<240&&access.active;i++)tick();
+  assert.ok(!access.active);assert.equal(audio.stats.departures,0);
+  assert.equal(audio.stats.extensions,2);assert.equal(audio.stats.retractions,2);
+  // The same blade must still sound the same after handling a board.
+  const other=setup();
+  audio.stop();audio.action('ride:splash');other.audio.action('ride:splash');
+  const levels=(v:Src)=>[v.playbackRate.value,(v.connected as GainNode).gain.value];
+  assert.deepEqual(ctx.sources.slice(-2).map(levels),other.ctx.sources.map(levels));
+});
+
+test('blocked channels and stops stay quiet, a fresh blade contact takes priority over its cradle',()=>{
+  const {audio,step}=setup(),channel=FirstPierChannel.launch(2,0);
+  const ride={helm:2,crossing:false,velocity:{x:0,z:0},helmPose:{y:0},voyage:{sail:0},mooring:{channel}};
+  let clock=0;
+  const tick=(power:number,block=false)=>{
+    channel.tick({move:{x:0,y:power},run:true},.05,clock+=.05,
+      ()=>block?{kind:'fleet',depth:0,nx:1,nz:0}:null);
+    step(.05,{ride});
+  };
+  for(let i=0;i<60;i++)tick(1,true);
+  assert.equal(channel.stage,'blocked');assert.equal(audio.stats.poles,0);
+  for(let i=0;i<180&&channel.stowed<.96;i++)tick(1);
+  assert.ok(channel.stowed>=.96);
+  audio.action('ride:splash');
+  for(let i=0;i<60;i++)tick(0);
+  assert.equal(audio.stats.actions,1);assert.equal(audio.stats.poles,0);
+  for(let i=0;i<30;i++)tick(-1);
+  assert.equal(audio.stats.poles,1);
+  audio.stop();step(.05,{ride});assert.equal(audio.stats.active,0);
 });
 
 test('a two-minute sail varies the water along the hull and never stacks it over the blades',()=>{

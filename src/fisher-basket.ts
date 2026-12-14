@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import {BOAT_METRES,BOATS,SKIFF} from './harbor-fleet.ts';
-import {FREE_BOATS,type PoseReader} from './free-boat-water.ts';
+import {PILOT_BOATS,type PoseReader} from './free-boat-water.ts';
 import {Surface,tau,type HarborMaterials} from './harbor-mesh.ts';
 import {creel} from './harbor-pier.ts';
 import type {WaveSample} from './lake-surface.ts';
@@ -27,11 +27,11 @@ function collider(id:number){
     c:1,s:0,ax:0,az:0,vx:0,vz:0,turn:0,side:0,tip:0,nx:0,nz:0,gap:0,bearing:0};
 }
 type Vessel=ReturnType<typeof collider>;
-/** Only the nine pilotable boats can leave their original lanes. The
+/** Only the pilotable boats can leave their original lanes. The
  * ordinary drift is analytic so a far-away basket needs no integration. */
 export class FisherBasketDrift {
   readonly point:Vec2={...anchor};
-  private vessels=[SKIFF,...FREE_BOATS].map(collider);
+  private vessels=[SKIFF,...PILOT_BOATS].map(collider);
   private nearby:Vessel[]=[];
   private vx=0;
   private vz=0;

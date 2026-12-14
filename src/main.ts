@@ -102,10 +102,10 @@ import {companionShot} from './companions-camera.ts';
 import {companionLanding,companionNets} from './companions-landing.ts';
 import {loadNpcActor,type NpcActor} from './npc-actor.ts';
 import {NpcNavigation,npcSpawn,npcCrossesBox,NPC_MOTION,type NpcGround} from './npc-navigation.ts';
-import {candidates,receiver,switchFocus,type Target,type Receiver} from './interactions.ts';
+import {candidates,preferResponder,receiver,switchFocus,type Target,type Receiver} from './interactions.ts';
 import {ContextAction,WaterActionBuffer,beginConversation,advanceConversation,conversationLabel,type Conversation} from './context-action.ts';
 import { loadTripoAssets, disposeTripoAssets, sceneryMesh } from './tripo-assets.ts';
-import { LoadingScreen, loadingProfile, withDeadline } from './loading.ts';
+import { LoadingScreen, loadingProfile, prepareShaders, withDeadline } from './loading.ts';
 import { StartupLifecycle } from './startup-lifecycle.ts';
 import { abortable } from './asset-loading.ts';
 import { BenchRun, benchShots } from "./bench.ts";
@@ -188,7 +188,7 @@ async function main() {
   const quality = params.get("q") ?? (desktop&&prefs.quality==="auto"?"ultra":null) ?? (hash === "baixa" || startupProfile.compat ? "low" : prefs.quality==="auto"?"high":prefs.quality);
   const q = quality === "low" ? 0.55 : 1;
   // ?fx=alto|master: post-processing under measurement (postfx.ts); without it the game renders exactly as before
-  const fxLevel = desktop?"master":parseFx(params.get("fx")??(startupProfile.compat?"off":prefs.fx));
+  const fxLevel = desktop&&!startupProfile.compat?"master":parseFx(params.get("fx")??(startupProfile.compat?"off":prefs.fx));
   // ?tm= ?exp= ?atmo=1 ?shadow=csm: look options under measurement (look.ts); without them, the shipped render
   const visual = { tone: parseTone(params.get("tm")), exposure: parseExposure(params.get("exp")),
     atmo: parseAtmo(params.get("atmo")), shadow: parseShadow(params.get("shadow")) };
@@ -482,12 +482,14 @@ async function main() {
   // One graph, created by Go; audio never participates in startup readiness.
   let natureAudio:FaunaAudio|null=null,natureRunning=false;
   let faunaScene:FaunaScene|null=null,faunaPopulation:FaunaPopulation|null=null,faunaAgents:FaunaAgent[]=[];
-  work.setBystander((x,z,r)=>{
+  const bystander=(x:number,z:number,r:number)=>{
     const nav=actualNpc();
     return companions.occupied(x,z,r)||!!residents.crowd?.occupied(x,z,r)||
       !!nav&&((x-nav.pos.x)**2+(z-nav.pos.z)**2<(r+NPC_MOTION.radius)**2)||
       faunaAgents.some(a=>a.kind!=='fish'&&(x-a.x)**2+(z-a.z)**2<(r+a.radius)**2);
-  });
+  };
+  work.setBystander(bystander);
+  ride.setPierOccupancy((x,z)=>bystander(x,z,.30));
   const animals=new AnimalCare(household,()=>faunaScene?.visibleApprovedAgents()??[]);
   let faunaStarted=false,faunaStatus='not-started',faunaError:string|null=null;
   let faunaBlocked:(x:number,z:number)=>boolean=()=>false;
@@ -606,7 +608,7 @@ async function main() {
       return {locals:crowd.people.length-travellers,travellers,active:crowd.near.length,limit:crowd.limit};
     },
     ports:()=>[{...BOAT_SPOT,label:'Porto de Cafarnaum'},...ride.ports()],
-    vessels:()=>visiting?ride.markers():[],aboard:()=>ride.active,
+    vessels:()=>visiting?ride.markers():[],pierTasks:()=>visiting?ride.pierTasks():[],aboard:()=>ride.active,
     walkBlock,
     walk:points=>{
       walkingTo=compass.waypointAt();
@@ -1256,7 +1258,7 @@ async function main() {
     input.setJumpMode(!freeHands||motion.climbing?'hidden':ride.active?
       !ride.canHop?'hidden':overSide&&ride.clearSide(overSide)&&!motion.airborne?'dive':'jump':motion.edgeStone!==null?'vault':motion.button);
     if(live&&(motion.leap||motion.kick||motion.grabbed))gamepad.feedback();
-    if((motion.inMotion&&household.notice.startsWith('Corra até a ponta'))||
+    if(((motion.inMotion||ride.active)&&household.notice.startsWith('Corra até a ponta'))||
       (motion.climbing&&/pela beirada|pela lateral/.test(household.notice)))household.say('',0);
     if(live&&motion.swimming&&swimPath.active&&prefs.autoCamera&&!REDUCED_MOTION&&cam.idle>.65){
       const a=player.heading-cam.yaw;
@@ -1264,6 +1266,7 @@ async function main() {
     }
     // Colliding with a wall must stop the walk cycle instead of walking in place.
     mv = dt>0&&(!ride.active||ride.crossing) ? Math.hypot(player.pos.x-previousX,player.pos.z-previousZ)/dt : 0;
+    if(ride.access?.active)mv=live?ride.access.speed:0;
     player.speed = mv;
     if (playing && state.phase === 'line' && mv < .06) {
       const target = state.mission === 2 ? (landed()?.center??boatPos) : goals[state.mission].at;
@@ -1352,6 +1355,7 @@ async function main() {
       nearActions=actionAllowed?candidates(targets,{pos:player.pos,heading:player.heading,height:gy},{
         clearLine:(a,b)=>town.physics.clearLine(a,b),deepWater:p=>!ride.active&&(deck(p.x,p.z)??terrain.heightAt(p.x,p.z))<-.52,
       }):[];
+      nearActions=preferResponder(nearActions,explorer.responder);
       if(hello)nearActions.push(hello);
       addBasketOffer();
       if(actionAllowed&&!ride.active&&motion.wet&&motion.standing&&motion.depth<=.82&&household.bag.water<LIMIT){
@@ -1564,7 +1568,7 @@ async function main() {
     // Narrow lanes need camera obstruction, otherwise orbiting places the viewer inside a wall.
     wish.copy(tmp);
     const cameraDistance=head.distanceTo(tmp);
-    const hullHit=explorer.shore.ray(head,tmp,ride.helm??(motion.climbing?motion.edgeBoat:null));
+    const hullHit=explorer.shore.ray(head,tmp,ride.helm??ride.access?.vessel??(motion.climbing?motion.edgeBoat:null));
     const impact=Math.min(hullHit,town.physics.ray(head,tmp,.16),harbor.ray(head,tmp,.16),ride.quayRay(head,tmp,.16),work.ray(head,tmp,.16),landed()?.ray(head,tmp,.16)??1);
     if(impact<1)tmp.lerpVectors(head,tmp,Math.max(.095,impact*cameraDistance-.055)/cameraDistance);
     if (springy) {
@@ -1628,7 +1632,7 @@ async function main() {
     const handGesture:FishingGesture|undefined=motion.inMotion||motion.air>0?undefined:harbor.gesture;
     work.update(player,shot||frozen?0:dt,handGesture,motion.swim>0||motion.swimming||motion.climbing);
     domesticPose.update(paused||frozen?0:dt,mv,!!shot||!!activeTalk||lineOn||ride.active||motion.inMotion||work.carrying||!!handGesture||animals.gesture);
-    if(ride.active&&!motion.inMotion&&motion.air===0)ride.hands(hero.root);
+    if(ride.active&&!ride.access?.active&&!motion.inMotion&&motion.air===0)ride.hands(hero.root);
     traversalPose.apply(activeDt,{speed:mv,loaded:work.carrying,oars:handGesture?.oars,swim:motion.swim,air:motion.air,vy:motion.vy,stroke:motion.stroke,
       land:motion.land,bump:explorer.bump,depth:motion.depth,...motion.pose});
     harbor.carrier.update(t,activeDt,player.pos,fishingStage(),hero.root,ride.crossing?null:ride.helm,ride.helmPose,motion.swimming?clearTow:undefined);
@@ -1697,7 +1701,10 @@ async function main() {
       }else if(ride.active){
         const view=ride.view(input.touch);
         if(offer){view.guidance=offer;view.narrative=offer;}
-        hud.roam(view,state,player.pos,player.heading,ride.helm!==null&&ride.helm!==SKIFF?null:ride.goal,followers,notice,dt,input.touch);
+        const channel=ride.mooring?.capture();
+        const marker=ride.access?.active?null:channel&&channel.range<13&&!compass.waypointAt()?channel.gate:
+          ride.helm!==null&&ride.helm!==SKIFF?null:ride.goal;
+        hud.roam(view,state,player.pos,player.heading,marker,followers,notice,dt,input.touch);
       }else if(visiting&&motion.swimming){
         const climb=motion.button==='climb';
         const nearBoat=explorer.shore.closest(player.pos,mayBoard());
@@ -1759,7 +1766,7 @@ async function main() {
       // Keep the marked object moving even while land guidance is suspended.
       const landPath=map.getPath();
       hud.route=ride.active?[]:trailPrefix(landPath,player.pos,140);
-      compass.update(dt,player.pos,cam.yaw,hud.route,ride.active?null:map.getHint(),tracked);
+      compass.update(dt,player.pos,cam.yaw,hud.route,ride.active?null:map.getHint(),tracked||map.isPierPin(compass.waypointAt()));
       contextAction.present(actionReceiver);waterBuffer.painted(actionReceiver,t);
     }
     if(skipDisplay)return;
@@ -1793,7 +1800,8 @@ async function main() {
   if(vegetation.userData.ready)await withDeadline(abortable(vegetation.userData.ready,startup.signal),18000,'O bosque demorou a carregar.').catch(()=>{});
   loading.complete('scene','Preparando luz e materiais');
   startup.check();
-  await withDeadline(abortable(renderer.compileAsync(scene,camera),startup.signal),45000,'A preparação da imagem demorou. Experimente o modo compatível.');
+  await prepareShaders(abortable(renderer.compileAsync(scene,camera),startup.signal),
+    ()=>loading.compiling(wantRegion,startupProfile.compat&&quality==='low'&&fxLevel==='off'));
   startup.check();
   renderer.render(scene,camera); // Already initialised and compiled, synchronous render in r186.
   startup.check();

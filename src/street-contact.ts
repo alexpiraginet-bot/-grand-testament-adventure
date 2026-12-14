@@ -27,6 +27,7 @@ export type BrushReaction={
   /** Positive rotation correction leans the shoulders to local +X. */
   lean:Side;motion:'pending'|'step'|'wait'|'resume';
 };
+export type StreetPass=Pick<BrushReaction,'elapsed'|'dx'|'dz'|'side'|'motion'>;
 
 const lines=[
   ['Desculpe o esbarrão.', 'Não foi nada. Pode passar.'],
@@ -48,7 +49,8 @@ function preferred(r:Resident,cross:number,dx:number,dz:number,room?:HasRoom):Si
   if(Math.abs(cross)>SHORT_STEP)return cross>0?-1:1;
   // A centred approach is ambiguous. Keep the side already chosen by the
   // walker, or pass to the right if neither body has begun to turn.
-  if(r.reaction&&r.reaction.elapsed<BRUSH_YIELD&&dx*r.reaction.dx+dz*r.reaction.dz>.97)return r.reaction.side;
+  const passage=r.passing??(r.reaction&&r.reaction.elapsed<BRUSH_YIELD?r.reaction:undefined);
+  if(passage&&dx*passage.dx+dz*passage.dz>.97)return passage.side;
   if(r.detour){
     if(Math.abs(cross)>.02)return cross>0?-1:1;
     return (r.detour.z-r.z)*dx-(r.detour.x-r.x)*dz>.04?-1:1;
@@ -152,7 +154,8 @@ export class StreetContact {
     let person:Resident|undefined,closest=SHOULDER**2,closing=0;
     for(const r of this.nearby(p,SHOULDER)){
       const d2=squared(p,r);
-      if(d2>=closest||d2<1e-8||Math.abs(r.y-feetY)>.5||this.recent.has(r)||r.attention>0)continue;
+      if(d2>=closest||d2<1e-8||Math.abs(r.y-feetY)>.5)continue;
+      if(r.passing||(r.attention>0?r.station||r.deck:this.recent.has(r)))continue;
       const d=Math.sqrt(d2),rx=(r.x-p.x)/d,rz=(r.z-p.z)/d;
       const approach=vx*rx+vz*rz;
       const relative=approach-r.speed*(Math.sin(r.heading)*rx-Math.cos(r.heading)*rz);
@@ -161,6 +164,8 @@ export class StreetContact {
     }
     if(!person)return null;
     const r=person,side=preferred(r,(r.z-p.z)*dx-(r.x-p.x)*dz,dx,dz,this.room);
+    // An existing conversation needs room to pass, never another line.
+    if(r.attention>0){r.passing={elapsed:0,dx,dz,side,motion:'pending'};return null;}
     const strength=Math.min(1,.28+.12*closing+.025*speed);
     const spoken=this.now>=this.nextLine;
     const across=(p.x-r.x)*Math.cos(r.heading)+(p.z-r.z)*Math.sin(r.heading);

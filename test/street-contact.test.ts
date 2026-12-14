@@ -61,7 +61,7 @@ test('two simultaneous contacts cannot steer the hero through the opposite occup
 
 test('a brush needs a visible, approaching, unobstructed pair on the same level',()=>{
   const r=bystander(),p={x:r.x-.61,z:r.z+.085};
-  const {contact,selected}=street(r);
+  const {contact,selected,motion}=street(r);
   const bump=()=>contact.brush(p,2.5,0,r.y,()=>true);
   selected[0]=0;
   assert.equal(bump(),null);
@@ -76,7 +76,11 @@ test('a brush needs a visible, approaching, unobstructed pair on the same level'
   assert.equal(contact.brush(p,.8,0,r.y),null);
   r.attention=1;
   assert.equal(bump(),null);
+  assert.equal(r.passing?.motion,'pending');
   r.attention=0;
+  const away={x:r.x-1.45,z:r.z};
+  motion.frame(away,.05,[]);motion.update(r,.05,squared(r,away));
+  assert.equal(r.passing,undefined);
   const step=contact.pass(p,.05,0);
   assert.ok(step.z>0);
   assert.equal(contact.diagnostics().count,0);
@@ -193,8 +197,9 @@ test('the market aisle beside the bakery accommodates a runner without pushing a
   const world=new VillagePhysics(terrain,homes,boxes.slice(homes.length));
   // Check both directions, including the wall side and a customer who
   // would otherwise wait almost five seconds at the end of the counter.
-  for(const hz of [14,30,60])for(const [lead,offset,seconds,wait] of [
+  for(const hz of [14,30,60])for(const [lead,offset,seconds,wait,greet] of [
     [1.21,0,1.79,0],[1.32,.116,2.2,0],[1.32,-.12,2.2,4.8],[-.8,-.065,2.2,0],
+    [1.32,.116,2.2,0,1],[1.32,.116,2.2,0,2],[-.8,-.065,2.2,0,2],
   ]){
     const crowd=new StreetCrowd(plan,RESIDENT_MODELS,true);
     // A traveller between the end of the counter and a wall. A full-width
@@ -221,11 +226,15 @@ test('the market aisle beside the bakery accommodates a runner without pushing a
         return q;
       },
     };
+    // Speak before reaching the walker, or during their first sidestep.
+    if(greet===1)crowd.greet(r.id);
     let farthest=0,stall=0,backstep=false;
     for(let frame=0;frame<hz*seconds;frame++){
       const before={x:r.x,z:r.z},previous={...p},stride=r.stride,heading=r.heading;
       travel.update(dt,body,{x:direction,z:0,run:true,jump:false},scene);
+      if(greet===2&&r.reaction&&!r.greeted)crowd.greet(r.id);
       crowd.update(p,dt,[],{x:p.x-direction*4,z:p.z});
+      if(r.greeted)assert.equal(r.gesture,'greet');
       assert.ok(squared(r,before)<=(1.57*dt)**2+1e-9);
       assert.ok(Math.abs(r.heading-heading)<=3.86*dt+1e-8);
       assert.ok(squared(p,r)>=.595**2);
@@ -236,15 +245,18 @@ test('the market aisle beside the bakery accommodates a runner without pushing a
       farthest=Math.max(farthest,r.z-start.z);
       if((p.x-start.x)*direction>.8)break;
     }
-    assert.deepEqual(hits.map(h=>h.id),[r.id]);
-    assert.equal(crowd.contact.diagnostics().spoken,1);
-    assert.ok(backstep);
+    assert.deepEqual(hits.map(h=>h.id),greet===1?[]:[r.id]);
+    assert.equal(crowd.contact.diagnostics().spoken,greet===1?0:1);
+    if(greet)assert.ok(r.greeted);
+    else assert.ok(backstep);
     assert.ok((p.x-start.x)*direction>.76&&farthest>.16);
     assert.deepEqual(r.route,route);
     assert.equal(crowd.greet(r.id),r);
     crowd.update(p,dt);
     assert.equal(r.gesture,'greet');
     assert.equal(r.reaction,undefined);
+    for(let i=0;i<hz;i++)crowd.update({x:p.x+4,z:p.z},dt);
+    assert.equal(r.passing,undefined);
   }
 });
 
