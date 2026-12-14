@@ -23,7 +23,7 @@ export type Resident=ResidentPose&{
   loop?:boolean;travellingWith?:number;
   passing?:StreetPass;
   partner:number|null;purpose:'vendor'|'shopper'|'traveller'|'neighbour'|'conversation'|'shore';
-  watch:Vec2|null;deck:boolean;direction:number;detour:Vec2|null;retry:number;
+  watch:Vec2|null;deck:boolean;direction:number;detour:(Vec2&{backstep?:boolean})|null;retry:number;
   id:number;model:number;palette:number;route:Vec2[];next:number;wait:number;pace:number;
   station:Station|null;occupation:number;attention:number;stuck:number;greeted:boolean;
 };

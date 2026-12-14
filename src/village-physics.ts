@@ -300,12 +300,21 @@ export class VillagePhysics {
       }
       if(Math.hypot(x-out.x,z-out.z)>BODY_SLICE+4*EPS||other(x,z))return false;
       const floor=this.supportAt(x,z,feet,standing);
-      if(floor>low)return false;
+      if(floor>low){
+        // Gravity advances after this sweep. In flight a few millimetres
+        // of uphill terrain would otherwise act like a wall on takeoff
+        // or touchdown. Admit only the rendered ground, up to a 60% grade
+        // and a tenth of a normal step. Solids still use the original low.
+        if(standing||floor-low>Math.min(BODY_STEP*.1,.6*Math.hypot(x-out.x,z-out.z))||
+           Math.abs(floor-this.ground(x,z))>EPS)return false;
+      }
       const head=Math.max(feet,floor)+BODY_HEIGHT-EPS;
       for(const box of this.volumes.at(x,z)){
         if((box.top??Infinity)<=low||(box.bottom??-Infinity)>=head)continue;
         const push=contact(x,z,box,BODY_RADIUS);
-        if(push&&!leaving(box,push))return false;
+        // The old footprint may be under a lintel without the old head
+        // touching it. A new vertical overlap is never a separating move.
+        if(push&&((box.bottom??-Infinity)>=high||!leaving(box,push)))return false;
       }
       if(standing){
         if(floor<feet-BODY_STEP-EPS)standing=false;

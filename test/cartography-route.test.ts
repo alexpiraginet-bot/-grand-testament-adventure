@@ -7,6 +7,8 @@ import {Terrain,decodeHeights} from '../src/terrain.ts';
 import {buildingPoint,missionRoutes,settlementLayout} from '../src/world-layout.ts';
 import {planDwelling} from '../src/dwelling-plan.ts';
 import {VillagePhysics} from '../src/village-physics.ts';
+import {Household} from '../src/household.ts';
+import {candidates,headingTo} from '../src/interactions.ts';
 import type {Vec2} from '../src/missions.ts';
 
 const origin={x:0,z:0};
@@ -138,4 +140,78 @@ test('a jar hidden behind the open leaf can be reached by closing the door from 
   traversable(env,guide.points);
   const p=guide.points.at(-1)!;
   assert.ok(distance(p,target)<1.5&&village.clearLine(p,target));
+});
+
+test('the way out of an open door pocket keeps the original street pin through both swings',()=>{
+  for(const id of [1,2,9,26,33,35,48,58,63,65,66,81,85,86,87,88,92,99,118,143]){
+    const {home,village,env}=household(id),life=new Household(village);
+    village.restore([]);
+    const place=(x:number,z:number)=>buildingPoint(home.plan,home.gate.x+x,home.plan.d/2+z);
+    const guide=new WalkingGuide(env),street=doorPin(home);
+    let p:Vec2=street,now=0;
+    function follow(path:Vec2[]){
+      assert.ok(path.length);
+      assert.deepEqual(path[0],p);
+      for(const goal of path.slice(1)){
+        assert.ok(canWalk(env,p,goal));
+        const next=village.moveBody(p,goal.x-p.x,goal.z-p.z,village.heightAt(p.x,p.z),true);
+        assert.ok(distance(next,goal)<1e-6,'body blocked in '+id);
+        p=goal;
+      }
+    }
+    function toggle(want:boolean){
+      const t=life.targets(p).find(t=>t.id==='door:'+id)!;
+      const hero={pos:p,heading:headingTo(p,t.anchor),height:village.heightAt(p.x,p.z)};
+      assert.ok(candidates([t],hero,{clearLine:env.clearLine!,deepWater:()=>false}).length);
+      assert.ok(life.use(t.id,p));
+      village.step(1,p);
+      assert.equal(env.gateOpen!(id),want);
+    }
+    function route(){
+      guide.sync(p,street,now+=1000);
+      guide.advance(Infinity);
+      follow(guide.points);
+      guide.sync(p,street,now+=200);
+    }
+
+    toggle(true);
+    follow([p,place(0,-1.45),place(.84,-1.45)]);
+    toggle(false);
+    follow([p,place(-1.2,-1.06)]);
+    toggle(true);
+    if(id===66)follow([p,place(-2.04,-1.69)]); // Out of reach of the pull.
+    assert.ok(!canWalk(env,p,street));
+    assert.deepEqual(finish(footpath(env,p,street,1)).points,[],'respect a spent search budget');
+    route();
+    assert.equal(guide.gate,id);
+    assert.equal(guide.hint,'Feche a porta');
+    toggle(false);
+    route();
+    assert.equal(guide.gate,id);
+    assert.equal(guide.hint,'Abra a porta');
+    toggle(true);
+    route();
+    assert.equal(guide.hint,null);
+    assert.ok(distance(p,street)<1e-6);
+  }
+});
+
+test('stepping away from the rear pull restores the walking cue before asking to close',()=>{
+  const {env,village,home}=household(66),life=new Household(village);
+  village.restore([home.id]);
+  const point=(x:number,z:number)=>buildingPoint(home.plan,home.gate.x+x,home.plan.d/2+z);
+  const spot=point(-1.2,-1.06),far=point(-2.04,-1.69),street=doorPin(home);
+  const guide=new WalkingGuide(env);
+  assert.ok(canWalk(env,spot,far));
+  guide.sync(spot,street,0);guide.advance(Infinity);
+  assert.equal(guide.hint,'Feche a porta');
+  assert.equal(guide.points.length,1);
+  assert.ok(!life.targets(far).some(t=>t.id==='door:66'));
+  guide.sync(far,street,300);guide.advance(Infinity);
+  assert.equal(guide.hint,null);
+  traversable(env,guide.points);
+  const near=guide.points.at(-1)!;
+  assert.ok(life.targets(near).some(t=>t.id==='door:66'));
+  guide.sync(near,street,600);
+  assert.equal(guide.hint,'Feche a porta');
 });

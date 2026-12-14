@@ -19,8 +19,10 @@ import {passageShoulder} from './passage-camera.ts';
 import {TowCamera} from './tow-camera.ts';
 import {DomesticPose} from './domestic-pose.ts';
 import {DomesticCamera} from './domestic-camera.ts';
+import {roomCamera} from './room-camera.ts';
 import {CrowdScene} from './crowd-scene.ts';
 import {Household,LIMIT} from './household.ts';
+import {homeHeading,homeView,approachDoor} from './door-arrival.ts';
 import {SafeFooting} from './safe-footing.ts';
 import {shoeFloor} from './shoe-floor.ts';
 import {exploration} from './traversal-scene.ts';
@@ -347,6 +349,7 @@ async function main() {
   harbor.useCrew(residents,startup.signal);
   const greetingCamera=new MarketCamera();
   const domesticCamera=new DomesticCamera();
+  const chamber=roomCamera(town.physics);
   const domesticPose=new DomesticPose(actor.root,household);
   let shoulder=0;
   const shoulderProbe=new THREE.Vector3();
@@ -623,7 +626,7 @@ async function main() {
   };
   let portMark:Vec2|null=null;
   const atlas=galileeAtlas(terrain,network,lanes);
-  let walkingTo:Vec2|null=null;
+  let walkingTo:Vec2|null=null,doorHeading:number|null=null,doorOrbit:number|null=null,doorSettle=0;
   const walkBlock=()=>ascent.active||motion.inMotion||motion.depth>.5||!ride.active&&motion.y-footSurface(player.pos.x,player.pos.z)>.17?'Volte a pisar em terra firme para seguir':walkingRestriction({
     visiting,aboard:ride.active,carrying:work.carrying,delivery:!!commerce.destination,
     talking:!!activeTalk,leading:animals.walkSpeed!==null,
@@ -645,6 +648,12 @@ async function main() {
     walk:points=>{
       walkingTo=compass.waypointAt();
       if(!walkingTo||!cruise.start(points))return false;
+      doorSettle=0;
+      const end=points.at(-1)!;
+      doorHeading=homeHeading(household,compass.waypointAt(),end,map.routeGate());
+      // Lead a street entrance. In a small room the nearest free wall
+      // is often across the handle, so the eye follows the path instead.
+      doorOrbit=town.physics.at(end.x,end.z)?null:doorHeading;
       household.say(cruise.eligible?(touch?'Toque em 4× para acelerar. Mova o analógico para parar.':'T para acelerar a viagem. Mova o personagem para assumir o controle.'):'Mova o personagem para assumir o controle.');
       return true;
     },
@@ -1277,6 +1286,14 @@ async function main() {
           household.say('Caminhada manual. O destino continua no mapa.',1.8);
       }
     }
+    if(doorSettle>0){
+      if(cruise.status!=='arrived'||!live||!prefs.autoCamera||REDUCED_MOTION||
+        look.dx||look.dy||jump||Math.hypot(input.move.x,input.move.y)>.08)doorSettle=0;
+      else{
+        cam.yaw=homeView(cam.yaw,cam.yaw,doorOrbit,0,Math.min(dt,doorSettle));
+        doorSettle=Math.max(0,doorSettle-dt);
+      }
+    }
     // walk relative to the camera
     let mv = 0;
     const previousX = player.pos.x, previousZ = player.pos.z;
@@ -1310,13 +1327,18 @@ async function main() {
       const dx = fx * input.move.y + Math.cos(cam.yaw) * input.move.x, dz = fz * input.move.y + Math.sin(cam.yaw) * input.move.x;
       const l = Math.hypot(dx, dz);
       if(cruise.active&&!frozen&&!shot){
+        const before=cruise.remaining;
         const next=cruise.step(player.pos,dt,5.2,(p,x,z)=>town.physics.move(p,x,z,outsideWalkable),residents.crowd?.near);
         const vx=next.x-player.pos.x,vz=next.z-player.pos.z;
         if(Math.hypot(vx,vz)>.0001){
           const turn=Math.atan2(vx,-vz);
           const align=(a:number,k:number)=>a+Math.atan2(Math.sin(turn-a),Math.cos(turn-a))*Math.min(1,k*dt);
-          player.heading=align(player.heading,12);
-          if(prefs.autoCamera&&cam.idle>.85)cam.yaw=align(cam.yaw,3);
+          player.heading=approachDoor(player.heading,align(player.heading,12),doorHeading,before,cruise.remaining);
+          if(prefs.autoCamera&&cam.idle>.85){
+            const walkYaw=align(cam.yaw,3);
+            cam.yaw=REDUCED_MOTION?walkYaw:homeView(cam.yaw,walkYaw,doorOrbit,cruise.remaining,dt);
+            if(cruise.status==='arrived'&&doorOrbit!==null&&!REDUCED_MOTION)doorSettle=.88;
+          }
           Object.assign(player.pos,next);
         }
         if(cruise.status==='blocked')household.say('Passagem ocupada. Contorne o obstáculo ou atualize a rota no mapa.');
@@ -1862,7 +1884,7 @@ async function main() {
     cine.k += (want - cine.k) * Math.min(1, dt * 2.6);
     const k = cine.shot&&!photo.active ? ease(cine.k) : 0;
     if (k > 0 && cine.shot) {
-      lane.reset();framing='off';
+      lane.reset();chamber.reset();framing='off';
       // the eye holds still; the aim follows the centre of what is framed as he moves, eased
       const ps = cineSubjects();
       const cx = ps.reduce((a, p) => a + p.x, 0) / ps.length, cz = ps.reduce((a, p) => a + p.z, 0) / ps.length;
@@ -1872,6 +1894,8 @@ async function main() {
       camera.position.set(tmp.x + (e.x - tmp.x) * k, tmp.y + (e.y - tmp.y) * k, tmp.z + (e.z - tmp.z) * k);
       camera.lookAt(head.x + (l.x - head.x) * k, head.y + 0.15 + (l.y - head.y - 0.15) * k, head.z + (l.z - head.z) * k);
     } else {
+      const roomAdjusted=chamber.update(head,wish,tmp,dt,!!indoors&&state.phase!=='intro'&&!shot&&!photo.active&&
+        !lineOn&&!activeTalk&&!motion.wet&&prefs.autoCamera&&!REDUCED_MOTION&&cam.idle>.2);
       camera.position.copy(tmp);
       const side=(shoulder*.24+towCamera.side+flank*.218)*THREE.MathUtils.smoothstep(head.distanceTo(tmp),.6,2.6);
       // Keep the resting face above the action row. Near a wall the arm
@@ -1881,6 +1905,7 @@ async function main() {
       const exterior=state.phase!=='intro'&&!shot&&!indoors&&!photo.active&&!lineOn&&!activeTalk&&
         !ride.active&&afloat<.05&&!motion.wet&&swimView<.05&&(!motion.climbing||motion.edgeStone!==null);
       framing=lane.update(head,wish,camera.position,laneAim,cam.yaw,dt,exterior);
+      if(roomAdjusted)framing='room';
       camera.lookAt(laneAim);
     }
     const greeting=photo.active?0:greetingCamera.update(camera,town.physics,player.pos,paused?0:dt,!!shot||overhead||!!activeTalk||lineOn||REDUCED_MOTION||

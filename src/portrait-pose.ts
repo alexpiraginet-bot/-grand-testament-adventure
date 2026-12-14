@@ -20,7 +20,8 @@ const TAU=Math.PI*2;
 /** Contact-preserving leg in the sagittal plane, in units of body height.
  * The free foot eases forwards, passing its support with the toe raised. */
 export function solveStep(phase:number,weight:number,sink:number){
-  const u=(phase/TAU+1)%1;
+  // A retreat can span more than one full stride on a shorter rig.
+  const cycle=phase/TAU,u=cycle-Math.floor(cycle);
   const swing=u>.5;
   const t=swing?(u-.5)*2:u*2;
   const rise=swing?Math.sin(t*Math.PI):0;

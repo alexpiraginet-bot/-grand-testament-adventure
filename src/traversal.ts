@@ -323,9 +323,12 @@ export class Traversal {
         this.y=Math.max(old,headroom);this.vy=0;
       }
       this.fallFrom=Math.max(this.fallFrom,this.y);
-      if(this.y<=upright&&this.vy<=0){
+      // A running jumper can meet an uphill face before the apex. Resolve
+      // the contact now, without treating upward velocity as a heavy fall.
+      const uphill=!this.aboard&&floor>old&&floor===upright;
+      if(this.y<=upright&&(this.vy<=0||uphill)){
         this.lastFall=Math.max(0,this.fallFrom-upright);
-        const force=clamp((Math.abs(this.vy)-1.2)/6.6);
+        const force=clamp((-this.vy-1.2)/6.6);
         this.impactAt=-Infinity;
         if(this.depth<.61){
           this.impactAt=this.clock-Math.min(h,(upright-this.y)/Math.max(.01,-this.vy));

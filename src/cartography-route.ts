@@ -1,7 +1,7 @@
 // Read-only footpaths on the live collision grid. A compass mark may be
 // anywhere on the regional map, but the solver is deliberately village-scale.
 import type {Vec2} from './missions.ts';
-import {localPoint,type Dwelling} from './dwelling-plan.ts';
+import {doorPose,localPoint,type Dwelling} from './dwelling-plan.ts';
 import {buildingPoint} from './world-layout.ts';
 import {distance,doorPin,floorAt} from './cartography.ts';
 
@@ -12,7 +12,10 @@ export type WalkMesh={
   homes?:readonly Dwelling[];
   gateOpen?:(id:number)=>boolean;
 };
-export type Footpath={points:Vec2[];gate:number|null;visits:number;close?:boolean};
+export type Footpath={points:Vec2[];gate:number|null;visits:number;close?:boolean;rear?:boolean};
+// A normal porch can be approached from the street. In the pocket an
+// earlier cue also disables guided walking before the pull is reachable.
+export const REAR_APPROACH=.62;
 export const WALK_LIMITS={radius:720,nodes:7600,sample:.092,step:.255} as const;
 const copy=(p:Vec2)=>({x:p.x,z:p.z});
 const valid=(p:Vec2)=>Number.isFinite(p.x)&&Number.isFinite(p.z);
@@ -195,6 +198,27 @@ export function* footpath(env:WalkMesh,start:Vec2,target:Vec2,budget:number=WALK
     const segment=yield* leg(env,from,to,limit-visits,inside,last?fixture:undefined);
     visits+=segment.visits;
     if(!segment.points.length){
+      if(visits>=limit)return failure();
+      // An inward-opening leaf can separate the walker from the street.
+      // Approach the pull on its back, on the safe side of the sweep.
+      // This is the reverse of the small-courtyard furniture case below.
+      // The player operates the leaf and the original pin survives both
+      // changes of door state. Never splice a path through a closed door.
+      if(a&&from===start&&inside===a&&env.gateOpen?.(a.id)){
+        const leaf=doorPose(a,1);
+        if(localPoint(leaf,start.x,start.z).z<0){
+          const stand=buildingPoint(leaf,0,-.47);
+          const pull=buildingPoint(leaf,leaf.hx*.66,-.15);
+          if(!env.blocked(stand.x,stand.z)&&(!env.clearLine||env.clearLine(stand,pull))){
+            // If already beside the pull, keep the body's exact position.
+            if(distance(start,stand)<.03&&(!env.clearLine||env.clearLine(start,pull)))
+              return {points:[copy(start)],gate:a.id,close:true,rear:true,visits};
+            const back=yield* leg(env,start,stand,limit-visits,a);
+            visits+=back.visits;
+            if(back.points.length)return {points:back.points,gate:a.id,close:true,rear:true,visits};
+          }
+        }
+      }
       if(!last||!fixture||!env.gateOpen?.(fixture.id)||visits>=limit)return failure();
       // A few small courtyards have a recess behind the opened leaf.
       // First stand in reach of the handle, on the safe side of its swing.
@@ -232,6 +256,7 @@ export class WalkingGuide {
   private gates:{id:number;open:boolean}[]=[];
   private waitAt:number|null=null;
   private close=false;
+  private rear=false;
   private last:Vec2|null=null;
   private nextCheck=0;
   constructor(env:WalkMesh){this.env=env;}
@@ -240,11 +265,11 @@ export class WalkingGuide {
   get gate(){return this.waitAt;}
   get hint(){
     const end=this.path.at(-1);
-    if(this.waitAt===null||!this.last||!end||distance(end,this.last)>=1.25)return null;
+    if(this.waitAt===null||!this.last||!end||distance(end,this.last)>=(this.rear ? REAR_APPROACH : 1.25))return null;
     return this.close?'Feche a porta':'Abra a porta';
   }
   private begin(p:Vec2,dest:Vec2|null){
-    this.path=[];this.waitAt=null;this.mark=dest&&copy(dest);
+    this.path=[];this.waitAt=null;this.rear=false;this.mark=dest&&copy(dest);
     this.gates=[];this.anchor=copy(p);this.nextCheck=0;this.last=copy(p);
     this.job=null;
     if(!dest||distance(p,dest)>WALK_LIMITS.radius)return;
@@ -271,6 +296,9 @@ export class WalkingGuide {
       if(distance(p,this.anchor)>(this.pending?7:4))this.begin(p,dest);
       return;
     }
+    // One point was enough while the walker stood at the pull. If
+    // they back into the recess, restore the walking leg and its arrow.
+    if(this.rear&&this.path.length===1&&!this.hint){this.begin(p,dest);return;}
     const {best,nearest,first}=nearestLeg(p,this.path);
     // Two parallel alleys may be closer than the off-route tolerance.
     // Never jump the route to the other side of a wall in between them.
@@ -286,7 +314,8 @@ export class WalkingGuide {
     do{
       const result=this.job.next();
       if(result.done){
-        this.path=result.value.points;this.waitAt=result.value.gate;this.close=!!result.value.close;this.job=null;return true;
+        this.path=result.value.points;this.waitAt=result.value.gate;this.close=!!result.value.close;
+        this.rear=!!result.value.rear;this.job=null;return true;
       }
     }while(clock()<until);
     return false;

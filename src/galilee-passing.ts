@@ -11,21 +11,31 @@ type Node={point:Vec2;column:number;row:number;score:number;from?:Node};
  * before a wider turn. Rejoin the same road a few metres ahead, preserving
  * all remote waypoints. All candidates and the actual walk go through move().
  * The search does not mutate the player, move anyone aside or open doors. */
-export function passingPath(start:Vec2,path:readonly Vec2[],next:number,near:readonly Vec2[],move:CruiseMove){
+export function passingPath(start:Vec2,path:readonly Vec2[],next:number,near:readonly Vec2[],move:CruiseMove,wide=false){
   const people=near.filter(p=>sq(p,start)<7**2);
   if(!people.some(p=>sq(p,start)<1.08**2))return;
-  let end=start,join=next,along=0;
-  // Prefer a little space for the return turn. An occupied destination
-  // is never substituted, even if its street is otherwise clear.
-  for(let i=next;i<path.length&&along<4.6&&i<next+20;i++){
-    const target=path[i],gap=distance(target,end);
-    if(gap<=1e-6){join=i+1;continue;}
-    const length=Math.min(gap,4.6-along);
-    end={x:end.x+(target.x-end.x)*length/gap,z:end.z+(target.z-end.z)*length/gap};
-    along+=length;join=length===gap?i+1:i;
+  // Rejoin the original polyline a short walk beyond the neighbour.
+  // Another person standing exactly at 4.6 m must not block every possible
+  // passing place. Never turn an occupied final goal into a nearer arrival.
+  const occupied=(p:Vec2)=>people.some(q=>sq(p,q)<(separation+.045)**2);
+  const ahead=(limit:number)=>{
+    let end=start,join=next,along=0;
+    for(let i=next;i<path.length&&along<limit&&i<next+20;i++){
+      const target=path[i],gap=distance(target,end);
+      if(gap<=1e-6){join=i+1;continue;}
+      const length=Math.min(gap,limit-along);
+      end={x:end.x+(target.x-end.x)*length/gap,z:end.z+(target.z-end.z)*length/gap};
+      along+=length;join=length===gap?i+1:i;
+    }
+    return {end,join,along};
+  };
+  let {end,join,along}=ahead(4.6);
+  for(let i=1;i<=9&&occupied(end);i++){
+    if(join>=path.length)return;
+    ({end,join,along}=ahead(4.6-.32*i));
   }
   const length=distance(start,end);
-  if(length<.22||length<along*.55||people.some(p=>sq(end,p)<(separation+.025)**2))return;
+  if(length<.22||length<along*.55||occupied(end))return;
   const dx=(end.x-start.x)/length,dz=(end.z-start.z)/length;
   // Do not plan through a body between samples. If a contact already
   // exists, allow only steps which increase that distance.
@@ -39,12 +49,26 @@ export function passingPath(start:Vec2,path:readonly Vec2[],next:number,near:rea
       if((x-vx*k)**2+(z-vz*k)**2+1e-7<Math.min(x*x+z*z,(separation+.045)**2))return false;
     }
     if(++samples>180)return false;
-    const landed=move(a,vx,vz);
-    return sq(landed,b)<1e-9;
+    if(!(sq(move(a,vx,vz),b)<1e-9))return false;
+    // Long shortcuts round corners at a different cadence in a live
+    // walk. Leave a few centimetres of room for the shorter last step.
+    if(wide&&dd>.75**2){
+      const margin=.032/Math.sqrt(dd);
+      for(const side of [-margin,margin]){
+        if(++samples>180)return false;
+        const dx=vx+side*vz,dz=vz-side*vx;
+        if(!(sq(move(a,dx,dz),{x:a.x+dx,z:a.z+dz})<1e-9))return false;
+      }
+    }
+    return true;
   }
   // Search a small oriented grid. Opening a node never advances the actual
   // character. A fixed work limit bounds the cost at a packed market.
-  const cols=Math.max(2,Math.ceil(length/.32));
+  // A resident can fill the gap between two short walls. On a later
+  // retry spread the same nodes far enough to see around a corner.
+  // Only the search spacing changes. Every edge still uses move().
+  const stride=wide ? .5 : .32;
+  const cols=Math.max(2,Math.ceil(length/stride));
   const key=(x:number,y:number)=>x*32+y;
   const first:Node={point:start,column:0,row:0,score:0};
   const frontier=[first],seen=new Map([[key(0,0),0]]);
@@ -72,7 +96,7 @@ export function passingPath(start:Vec2,path:readonly Vec2[],next:number,near:rea
     for(const step of [1,0,-1])for(const side of [0,1,-1]){
       const column=n.column+step,row=n.row+side;
       if(!step&&!side||column< -4||column>cols||Math.abs(row)>7)continue;
-      const u=column*length/cols,v=row*.32;
+      const u=column*length/cols,v=row*stride;
       const point={x:start.x+dx*u-dz*v,z:start.z+dz*u+dx*v};
       const score=n.score+distance(n.point,point),id=key(column,row);
       if((seen.get(id)??Infinity)<=score+1e-6||!clear(n.point,point))continue;

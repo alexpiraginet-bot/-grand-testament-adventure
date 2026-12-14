@@ -1,6 +1,6 @@
 import type {Vec2} from './missions.ts';
 import {distance,floorAt} from './cartography.ts';
-import {canWalk,footpath,WalkingGuide,WALK_LIMITS,type Footpath,type WalkMesh} from './cartography-route.ts';
+import {canWalk,footpath,WalkingGuide,REAR_APPROACH,WALK_LIMITS,type Footpath,type WalkMesh} from './cartography-route.ts';
 import {roadSection,type GalileeRoad} from './galilee-roads.ts';
 
 const copy=(p:Vec2)=>({x:p.x,z:p.z});
@@ -64,7 +64,7 @@ export class RegionalGuide {
   get hint(){
     if(this.near)return this.local.hint;
     const end=this.points.at(-1);
-    if(!end||!this.last||this.gate===null||distance(end,this.last)>=1.25)return null;
+    if(!end||!this.last||this.gate===null||distance(end,this.last)>=(this.result.rear ? REAR_APPROACH : 1.25))return null;
     return this.result.close?'Feche a porta':'Abra a porta';
   }
   get usable(){return !this.pending&&this.points.length>=2&&!this.hint;}
@@ -114,6 +114,7 @@ export class RegionalGuide {
       if(distance(p,this.origin)>(this.pending?7:4))this.begin(p,dest,now);
       return;
     }
+    if(this.result.rear&&this.points.length===1&&!this.hint){this.begin(p,dest,now);return;}
     const {at,point,gap}=closest(p,this.points);
     if(gap>2.25||gap>.1&&!canWalk(this.env,p,point)){
       this.begin(p,dest,now);return;

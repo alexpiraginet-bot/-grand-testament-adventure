@@ -182,7 +182,14 @@ export class StreetContact {
       if(r.passing||(r.attention>0?r.station||r.deck:this.recent.has(r)))continue;
       const d=Math.sqrt(d2),rx=(r.x-p.x)/d,rz=(r.z-p.z)/d;
       const approach=vx*rx+vz*rz;
-      const relative=approach-r.speed*(Math.sin(r.heading)*rx-Math.cos(r.heading)*rz);
+      // While backing up the chest points across or against the actual
+      // velocity. Use the path tangent to reject a separating contact.
+      let away=Math.sin(r.heading)*rx-Math.cos(r.heading)*rz;
+      if(r.detour?.backstep){
+        const x=r.detour.x-r.x,z=r.detour.z-r.z;
+        away=(x*rx+z*rz)/Math.max(1e-5,Math.hypot(x,z));
+      }
+      const relative=approach-r.speed*away;
       if(approach<.18||relative<.12||clearLine&&!clearLine(p,r))continue;
       closest=d2;person=r;closing=relative;
     }

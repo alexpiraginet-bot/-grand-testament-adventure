@@ -16,6 +16,13 @@ const copy=(p:Vec2)=>({x:p.x,z:p.z});
 const HERO_GAP=.79,PERSON_GAP=.745,VIEW_GAP=.62;
 const otherGap=(p:Other)=>PEDESTRIAN_RADIUS+(p.radius??.35)+.055;
 
+// On a short yield, step back if going forwards would turn the chest
+// more than about 55° away from its current facing. Choose once for the
+// whole segment, even if the passer-by leaves earshot halfway through.
+function backstep(r:Resident,q:Vec2,yaw=headingTo(r,q)){
+  return squared(r,q)<1.44**2&&Math.cos(yaw-r.heading)<.58;
+}
+
 function pause(r:Resident,index:number){
   if(index===0){
     if(r.partner!==null)return 7.2+(r.phase+r.time*.33)%6.8;
@@ -218,6 +225,9 @@ export class StreetMotion {
         const q={x:r.x-dz*offset+dx*forward,z:r.z+dx*offset+dz*forward};
         if(this.safeSide(r,q)){
           r.detour=q;
+          // Someone just starting to yield can still choose which foot
+          // leads. A person already walking or leaving a shot goes on.
+          if(axis===front&&r.speed<.72)r.detour.backstep=backstep(r,q);
           r.retry=.78;
           return;
         }
@@ -248,7 +258,9 @@ export class StreetMotion {
     // Two travellers sometimes have to share an aisle narrower than two
     // arm spans. Keep the normal collision checks but, when no wide step
     // fits, allow the resident to offer just their half of the passage.
-    if(!r.detour)for(const offset of [.63,.42,.30,SHORT_STEP,.16]){
+    // Even a previously clear detour may now be occupied. Try the
+    // smaller intervals before deciding to wait for the reply to end.
+    for(const offset of [.63,.42,.30,SHORT_STEP,.16]){
       const shift=-side*offset;
       const ahead=lateral*shift<0?STEP_AHEAD:.045;
       const q={x:r.x+dx*ahead-dz*shift,z:r.z+dz*ahead+dx*shift};
@@ -404,11 +416,13 @@ export class StreetMotion {
     let face=(focused||exchange)&&!walking?this.player:walking||yielding?target:talking?guest:anchor?r.watch:null;
     if(!face&&r.wait>0&&r.route.length>2&&r.wait<.48)face=target;
     let yaw=face?headingTo(r,face):r.heading;
-    // A single short step behind a shoulder is easier than turning around
-    // twice. Reverse the gait, not the movement or collision checks.
-    const backstep=walking&&r.detour&&reaction?.motion==='step'&&
-      squared(r,target)<(reaction?.requested?1.16:.27)**2&&Math.cos(yaw-r.heading)<-.5;
-    if(backstep)yaw+=Math.PI;
+    // The same choice is available after a brush or a requested passage.
+    if(walking&&r.detour&&reaction?.motion==='step')r.detour.backstep??=backstep(r,target,yaw);
+    const retreat=walking&&r.detour?.backstep;
+    if(retreat)yaw+=Math.PI;
+    // At rest, give the neck and shoulders the first part of the turn.
+    if(!walking&&exchange)yaw-=clamp(angle(yaw-r.heading),-.64,.64);
+    const prevYaw=r.heading;
     const turn=dt*(notice&&!walking?1.72:3.86);
     r.heading+=clamp(angle(yaw-r.heading),-turn,turn);
     const bearing=d2<3.6**2?angle(headingTo(r,this.player)-r.heading):Math.PI;
@@ -421,11 +435,19 @@ export class StreetMotion {
     // A glance trails the passer-by briefly. Do not follow them with the
     // body or prolong a stop just because the reply is still playing.
     const ease=notice?.spoken&&!exchange&&notice.elapsed<BRUSH_YIELD?1.35:6;
-    r.look+=(look-r.look)*(1-Math.exp(-dt*ease));
+    // Crossing behind a walker can flip the desired glance between
+    // both limits in one frame. Bound the combined turn in world space,
+    // including the first frame after the exchange fades.
+    const track=(look-r.look)*(1-Math.exp(-dt*ease));
+    const swivel=r.heading-prevYaw,limit=dt*4.15;
+    r.look+=clamp(track,-limit-swivel,limit-swivel);
 
     if(walking){
       const d=range(r,target);
-      const pace=backstep?.79:reaction?.requested?1.26:r.detour&&this.pace>1&&d2<1.9**2?1.57:r.pace;
+      let pace=r.pace;
+      if(reaction?.requested)pace=1.26;
+      else if(retreat)pace=d<.27?.79:1.26;
+      else if(r.detour&&this.pace>1&&d2<1.9**2)pace=1.57;
       const desired=(r.loop&&!r.detour?pace:Math.min(pace,Math.sqrt(5.6*d)))*Math.max(0,Math.cos(yaw-r.heading));
       r.speed+=clamp(desired-r.speed,-dt*6,dt*3.55);
       const distance=Math.min(d,r.speed*dt);
@@ -437,7 +459,7 @@ export class StreetMotion {
           if(r.stuck>.67+(r.phase%1.12))this.turnBack(r);
         }else{
           this.bodies.move(r,q);r.stuck=0;
-          r.stride+=(backstep?-distance:distance)*(Math.PI*2)/(1.03*r.height/1.73);
+          r.stride+=(retreat?-distance:distance)*(Math.PI*2)/(1.03*r.height/1.73);
           r.y=r.deck?this.harbor!.deckHeight(r.x,r.z)!:this.space.height(r);
           if(distance===d)arrive(r);
         }

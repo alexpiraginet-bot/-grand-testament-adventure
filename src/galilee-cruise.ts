@@ -110,6 +110,7 @@ export class RoadCruise {
   private clock:Key[]=[];
   private speed=RUN;
   private pending=0;
+  private wide=false;
   private count=0;
   private retry=0;
   private initial=0;
@@ -132,7 +133,7 @@ export class RoadCruise {
   }
 
   cancel(){
-    this.phase='idle';this.path=[];this.suffix=new Float64Array(0);
+    this.wide=false;this.phase='idle';this.path=[];this.suffix=new Float64Array(0);
     this.clock=[];this.speed=RUN;this.pending=this.count=this.retry=this.initial=0;
     this.target=0;this.metres=this.best=this.stalled=0;
   }
@@ -210,7 +211,7 @@ export class RoadCruise {
     // against a gate or sliding back and forth must eventually stop.
     this.retry=Math.max(0,this.retry-seconds);
     if(this.best-this.metres>=Math.min(.08,speed*.2)){
-      this.best=this.metres;this.stalled=this.pending=0;
+      this.best=this.metres;this.stalled=this.pending=0;this.wide=false;
     }else{
       this.stalled+=seconds;
       if(this.stalled>=.21&&people?.length&&this.retry<=0){
@@ -218,7 +219,8 @@ export class RoadCruise {
         this.pending=close?this.stalled:0;
         this.retry=.34;
         if(close){
-          const detour=passingPath(p,this.path,this.target,people,move);
+          const detour=passingPath(p,this.path,this.target,people,move,this.wide);
+          this.wide=!detour&&!this.wide;
           if(detour){
             const fast=this.accelerated;
             this.path=[p,...detour.points,...this.path.slice(detour.join)];

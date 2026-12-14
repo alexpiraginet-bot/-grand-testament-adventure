@@ -77,3 +77,60 @@ test('a stationary wall cannot trigger a detour with only distant pedestrians',(
   assert.equal(c.status,'blocked');assert.equal(c.passes,0);
   assert.ok(p.x<1&&p.z===0);
 });
+
+test('two neighbours can be passed separately when the second occupies the normal rejoin point',()=>{
+  for(const fast of [true,false])for(const offset of [0,.62]){
+    const path=[start,{x:2,z:0},{x:5,z:0},{x:12,z:0},{x:220,z:0}];
+    const people=[{x:1,z:0},{x:5,z:offset}];
+    const wall=(p:Vec2)=>p.z< -1.2||p.z>1.2;
+    const c=new RoadCruise(),move=walker(people,wall);
+    assert.ok(c.start(path));
+    if(fast)assert.ok(c.togglePace());
+    let p=start;
+    for(let i=0;c.active&&i<2000;i++){
+      const q=c.step(p,dt,5.2,move,people);
+      assert.ok(dist(p,q)<=5.2*dt*(fast?4:1)+1e-6);
+      assert.ok(!wall(q)&&!people.some(r=>dist(q,r)<gap-1e-5));
+      p=q;
+    }
+    assert.equal(c.status,'arrived');
+    assert.ok(c.passes>=1&&c.passes<=2);
+    assert.ok(dist(p,path.at(-1)!)<1e-6);
+  }
+});
+
+test('a shorter rejoin preserves the following bend and exact destination',()=>{
+  const path=[start,{x:1,z:0},{x:2,z:1},{x:3,z:1},{x:6,z:1},{x:9,z:1}];
+  const people=[{x:1,z:0},{x:4.4,z:1}],c=new RoadCruise();
+  const move=walker(people),before=structuredClone(path);
+  c.start(path);
+  let p=start;
+  for(let i=0;i<250&&c.active;i++){
+    const q=c.step(p,dt,5.2,move,people);
+    assert.ok(!people.some(r=>dist(q,r)<gap-1e-5));
+    p=q;
+  }
+  assert.equal(c.status,'arrived');assert.equal(c.passes,2);
+  assert.deepEqual(path,before);
+  assert.ok(dist(p,path.at(-1)!)<1e-6);
+});
+
+test('a later retry can go around the end of a short wall without increasing the query budget',()=>{
+  const person={x:1.06,z:0},people=[person],end={x:10,z:0};
+  for(const fps of [10,15,30,60])for(const length of [2.39,2.53,2.76,3.1]){
+    const wall=(p:Vec2)=>p.z<-.49||p.x>.83&&p.x<1.42&&p.z>.48&&p.z<length;
+    const c=new RoadCruise(),move=walker(people,wall);
+    c.start([start,end]);
+    let p=start,widest=0;
+    for(let i=0;i<fps*10&&c.active;i++){
+      let calls=0;
+      const q=c.step(p,1/fps,5.2,(a,x,z)=>{calls++;return move(a,x,z);},people);
+      assert.ok(calls<=181); // One actual advance and up to 180 detour probes.
+      assert.ok(dist(p,q)<=5.2/fps+1e-6);
+      assert.ok(!wall(q)&&dist(q,person)>=gap);
+      widest=Math.max(widest,q.z);p=q;
+    }
+    assert.equal(c.status,'arrived');assert.equal(c.passes,1);
+    assert.ok(widest>length&&dist(p,end)<1e-6);
+  }
+});

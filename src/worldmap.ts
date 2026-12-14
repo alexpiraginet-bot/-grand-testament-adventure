@@ -5,6 +5,7 @@ import type {Terrain} from './terrain.ts';
 import type {Obstacle,Segment} from './world-layout.ts';
 import type {Dwelling} from './dwelling-plan.ts';
 import type {RoofLadder} from './roof-access.ts';
+import {homeStop} from './worldmap-home.ts';
 import {terraceStops} from './worldmap-terraces.ts';
 import {DIVE_GLYPH,DIVE_HINT,DIVE_PIN,DIVE_TERMS,diveAt,diveStop} from './worldmap-dive.ts';
 import type {Station} from './market-layout.ts';
@@ -213,7 +214,7 @@ function mapSearch(parent:HTMLElement,scroll:HTMLElement,land=false){
     reset.hidden=!input.value;
     status.hidden=!q||groups.size===1&&groups.has('fishermen');
     status.textContent=!q?'':count?count+(count===1?' resultado':' resultados'):
-      land?'Nenhum resultado. Tente “terraço”, “padaria” ou “praia”.':
+      land?'Nenhum resultado. Tente “Casa 43”, “forno” ou “praia”.':
       'Nenhum resultado. Tente o nome do barco ou do porto. O canal de retorno aparece quando você pilota um barco do cais.';
     scroll.scrollTop=0;
   }
@@ -696,6 +697,7 @@ export function setupWorldMap(o:MapOptions){
     building.append(element('h4',undefined,entrance.label+' · Planta'));
     const add=(name:string,icon:string,value:MapPin)=>{
       const b=button('','fixture-'+building.childElementCount,undefined,icon);
+      b.dataset.pinLabel=value.label;
       b.append(element('span',undefined,name),element('b',undefined,toPlayer(value)));
       b.onclick=()=>{mark(value);focus(home.plan,view.zoom);};
       building.append(b);
@@ -863,11 +865,37 @@ export function setupWorldMap(o:MapOptions){
       blocked:o.blocked,heightAt:o.heightAt});
     terraceHelp.hidden=!terraces.length;
     nearby.replaceChildren();nearby.classList.remove('map-filtered');
-    nearbySearch=terraces.length||dive?mapSearch(nearby,scroll,true):undefined;
-    if(nearbySearch&&dive){
-      nearbySearch.input.setAttribute('aria-label','Buscar lugar, serviço, terraço ou mergulho');
-      diveRow(nearbySearch,nearby);
+    nearbySearch=terraces.length||dive||homes.length?mapSearch(nearby,scroll,true):undefined;
+    if(nearbySearch&&homes.length){
+      const lookup=nearbySearch;
+      lookup.input.setAttribute('aria-label','Buscar casa pelo número, objeto, lugar, serviço, terraço ou mergulho');
+      lookup.input.placeholder='Casa, lugar…';
+      // Reuse a single accessible result. Typing never moves the compass
+      // or creates buttons for all the homes on the other side of the lake.
+      const row=button('','home-result',undefined,'plan'),title=element('span'),direct=element('b');
+      row.append(title,direct);nearby.append(row);
+      let current:ReturnType<typeof homeStop>;
+      lookup.add(row,'homes',q=>{
+        current=homeStop(q,homes,p);
+        if(!current)return 0;
+        const {pin:place,nearest,kind}=current;
+        const detail=(kind?'Ver na planta':'Entrada e planta')+(nearest?' · mais perto':'');
+        title.replaceChildren(place.label,element('small',undefined,detail));
+        direct.textContent=toPlayer(place);
+        row.setAttribute('aria-label',place.label+'. '+detail+'. '+direct.textContent+' em linha reta.');
+        return 1;
+      });
+      row.onclick=e=>{
+        if(!current)return;
+        const {home,pin:place}=current;
+        mark(place);lookup.clear();focus(home.plan,scaleFor(PLAN_SPAN));
+        updateBuilding(home);
+        const selected=Array.from(building.querySelectorAll('button')).find(b=>b.dataset.pinLabel===place.label);
+        if(!e.detail)selected?.focus({preventScroll:true});
+        building.scrollIntoView({block:'start',behavior:'instant'});
+      };
     }
+    if(nearbySearch&&dive)diveRow(nearbySearch,nearby);
     if(nearbySearch&&terraces.length){
       const lookup=nearbySearch,shortcut=button('Terraços','terraces','Buscar terraços de Cafarnaum');
       shortcut.onclick=()=>lookup.query('terraços');
@@ -1008,7 +1036,7 @@ export function setupWorldMap(o:MapOptions){
       }
     }
     nearbySearch?.clear();
-    local.append(element('p','map-hint','Toque em um lugar para marcar no mapa. As distâncias são em linha reta. Os animais podem se mover ao retomar a partida.'));
+    local.append(element('p','map-hint',(nearbySearch&&homes.length?'Busque “Casa 43” para ver a planta ou “forno” para achar o mais próximo. ':'')+'Toque em um lugar para marcar no mapa. As distâncias são em linha reta. Os animais podem se mover ao retomar a partida.'));
   }
 
   const pointers=new Map<number,ScreenPoint>();
@@ -1145,6 +1173,6 @@ export function setupWorldMap(o:MapOptions){
   };
   const selectCentre=()=>{if(dialog.open)pick({x:view.width/2,y:view.height/2});};
   const refreshCensus=()=>{if(dialog.open&&!guide.hidden)updateFigures();};
-  return {isOpen:()=>dialog.open,refreshCensus,getPath,isVesselPin,isWaterPin,isFishingPin,isPierPin,getHint:()=>{getPath();return navigation?.hint??null;},
+  return {isOpen:()=>dialog.open,refreshCensus,getPath,routeGate:()=>navigation?.gate??null,isVesselPin,isWaterPin,isFishingPin,isPierPin,getHint:()=>{getPath();return navigation?.hint??null;},
     openLocal:(center?:Vec2)=>open(true,center),pan,selectCentre};
 }
