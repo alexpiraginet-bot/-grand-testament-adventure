@@ -50,7 +50,7 @@ export function setupHarbor(scene:THREE.Scene,terrain:Terrain,houseMaps:HouseMap
   const diagnostics={get ride(){return ride.snapshot();},get crew(){return crew.snapshot();},boats:BOATS.length,piers:layout.piers.length,visible:0,near:0,fishingSpot:FISHING_SPOT,get fishing(){return net.act.snapshot();}};
   group.name='Porto de Cafarnaum';scene.add(group);
   return {
-    walkSolids:layout.walkSolids,footing:footing.height,steep:footing.steep,
+    gear:piers.gear,walkSolids:layout.walkSolids,footing:footing.height,steep:footing.steep,
     piers:layout.piers,barriers:layout.barriers,lamps:piers.lamps,baskets:layout.baskets,
     obstacles:layout.obstacles,solids:layout.solids,diagnostics,ride,crew,basket,carrier,useCrew:crew.attach,
     targets:(p:Vec2)=>net.act.targets(p),use:(p:Vec2)=>net.act.use(p),fishingSpot:FISHING_SPOT,

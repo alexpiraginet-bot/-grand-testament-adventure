@@ -1,7 +1,10 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
 import {MOTION} from '../traversal.ts';
+import type {Vec2} from '../missions.ts';
+import {PropPool} from './props.ts';
 import {loadRapier} from './engine.ts';
 
+export {register} from './placement.ts';
 export const STEP=MOTION.step;
 const MAX_FRAME=1/12;
 const HISTORY=1200;
@@ -11,33 +14,40 @@ const HISTORY=1200;
 export class GalileePhysics {
   readonly world:RAPIER.World;
   readonly engine:typeof RAPIER;
+  readonly props:PropPool;
   private remainder=0;
   private ticks=0;
   private disposed=false;
   private measured=0;
   private samples=new Float32Array(HISTORY);
-  static async create(){
-    return new GalileePhysics(await loadRapier());
+  static async create(mobile=false){
+    return new GalileePhysics(await loadRapier(),mobile);
   }
 
-  private constructor(engine:typeof RAPIER){
+  private constructor(engine:typeof RAPIER,mobile:boolean){
     this.engine=engine;
     this.world=new engine.World({x:0,y:-9.81,z:0});
+    this.props=new PropPool(this,mobile);
     this.world.timestep=STEP;
     this.world.integrationParameters.maxCcdSubsteps=2;
   }
 
-  advance(seconds:number){
+  advance(seconds:number,at?:Vec2){
     if(this.disposed||!(seconds>0)||!Number.isFinite(seconds))return 0;
     this.remainder+=Math.min(MAX_FRAME,seconds);
     const count=Math.floor((this.remainder+1e-10)/STEP);
     if(!count)return 0;
     this.remainder=Math.max(0,this.remainder-count*STEP);
     const start=performance.now();
+    if(at)this.props.focus(at);
+    this.props.budget();
     for(let i=0;i<count;i++){
       this.world.step();
+      this.props.settleNew();
+      this.props.budget();
       this.ticks++;
     }
+    this.props.syncFrame();
     // Time the complete batch. The browser clock is quantized, so a single
     // tiny WASM call often rounds to zero. Report cost per simulated tick.
     const cost=(performance.now()-start)/count;
@@ -52,7 +62,7 @@ export class GalileePhysics {
     });
     const s=this.samples.slice(0,Math.min(HISTORY,this.measured)).sort();
     const stepMs=s.length?s.reduce((sum,x)=>sum+x,0)/s.length:null;
-    const result={ticks:this.ticks,awake,sleeping,stepMs,samples:s.length,
+    const result={ticks:this.ticks,awake,sleeping,limit:this.props.limit,registered:this.props.all.size,stepMs,samples:s.length,
       medianMs:s[Math.floor(s.length/2)]??null,p95Ms:s[Math.ceil(s.length*.95)-1]??null};
     if(reset)this.measured=0;
     return result;

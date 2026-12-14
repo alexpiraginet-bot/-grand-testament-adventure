@@ -29,7 +29,7 @@ const thresholds=homes.map(h=>{
   return {...buildingPoint(b,h.gate.x,b.d/2+d/2),rot:b.rot,hx:STEP_WIDTH/2,hz:d/2};
 });
 const walls=new THREE.Mesh(new THREE.BoxGeometry(4,1.2,.5).translate(0,.6,0));
-const details=settlementDetails(terrain,plans,routes,[...buildings,...thresholds],walls,maps);
+export const details=settlementDetails(terrain,plans,routes,[...buildings,...thresholds],walls,maps);
 export const stations=marketLayout(terrain,homes,routes,[...buildings,...thresholds,...details.boxes]);
 const extras=[...details.boxes,...stations.flatMap(s=>s.colliders)];
 export const boxes=[...buildings,...extras];

@@ -6,7 +6,8 @@ import type {Service} from './market-layout.ts';
 
 const tau=2*Math.PI;
 const tan=tint(0xfff9eb,1.06),cord=tint(0xb4814f,1.27),stain=tint(0x5c3725);
-const tabletop=.864;
+export const tabletop=.864;
+export const lots=[-.666,0,.672].map((x,i)=>({x,z:.023+Math.cos(i*4)*.033}));
 
 // Raw coiled reeds. The lip rolls inward over the final coil and is held by
 // darker rush bindings, so baskets can be read from the player's eye height.
@@ -139,10 +140,10 @@ function catchOfTheDay(f:Faces,tiles:Tile[],x:number,z:number,small:boolean){
   }
 }
 
-export function provisions(kind:Service,mobile:boolean){
+export function provisions(kind:Service,mobile:boolean,only?:number){
   const f=new Faces(.51),tiles:Tile[]=[];
-  for(const [i,x] of [-.666,0,.672].entries()){
-    const z=.023+Math.cos(i*4)*.033;
+  for(const [i,{x,z}] of lots.entries()){
+    if(only!==undefined&&i!==only)continue;
     switch(kind){
       case 'bakery':bread(f,tiles,x,z,i,mobile);break;
       case 'potter':ceramics(f,x,z,i);break;

@@ -1395,8 +1395,11 @@ async function main() {
   let physical:GalileePhysics|undefined,physicsState='idle';
   function startPhysics(){
     physicsState='loading';
-    void import('./physics/world.ts').then(m=>m.GalileePhysics.create()).then(world=>{
+    void import('./physics/world.ts').then(async m=>{
+      const world=await m.GalileePhysics.create();
       if(startup.signal.aborted){world.dispose();return;}
+      try{m.register(world.props,town,markets,harbor,contents);}
+      catch(error){world.dispose();throw error;}
       physical=world;physicsState='ready';
       startup.signal.addEventListener('abort',()=>world.dispose(),{once:true});
     }).catch(error=>{
@@ -1628,7 +1631,7 @@ async function main() {
     }
     if(live){
       if(physicsState==='idle')startPhysics();
-      physical?.advance(activeDt);
+      physical?.advance(activeDt,player.pos);
       drawing.afterMove(motion.y,player.pos);
     }
     input.setJumpMode(!freeHands||motion.climbing||ascent.active?'hidden':
@@ -2600,6 +2603,7 @@ async function main() {
   if (DEBUG) {
     (window as unknown as Record<string, unknown>).__gta = {
       backend,build:BUILD_SHA,gpu:gpuName,display:()=>({width:canvas.width,height:canvas.height,quality,fx:fxLevel}),
+      objects:()=>physical?.props.nearby()??[],
       physics:(reset=false)=>({state:physicsState,...physical?.diagnostics(reset)}),
       viewport:()=>({width:canvas.clientWidth,height:canvas.clientHeight,aspect:camera.aspect,vertical:camera.fov,transport}),
       state, player, meta, goals, fpsLog, cam, heroSource, visiting:()=>visiting,

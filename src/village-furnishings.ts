@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import type {Pose} from './physics/props.ts';
 import {nearbyCapacity} from './nearby-capacity.ts';
 import { type Dwelling,type FixtureKind } from './dwelling-plan.ts';
 import { Faces,block,material,tint,type V } from './village-geometry.ts';
@@ -171,6 +172,7 @@ export function furnishings(homes:Dwelling[],life:Household,maps:HouseMaps,mobil
   const shade=new THREE.MeshBasicMaterial({map:softTexture(),transparent:true,opacity:.64,color:0x1c110a,depthWrite:false});
   const rooms=interiors(homes,maps,mobile,shade.map!);
   group.add(rooms.group);
+  const waterPoses=new Map<number,Pose>();
   const open=(id:number)=>life.physics.doors.get(id)?.open===true;
   const fixtures:Mount[]=homes.flatMap(h=>h.fixtures.map(f=>({
     house:h.id,kind:f.kind,...fixturePoint(h,f),y:h.plan.y,
@@ -241,7 +243,14 @@ export function furnishings(homes:Dwelling[],life:Household,maps:HouseMaps,mobil
     for(const im of pools.values())im.count=0;
     for(const a of local){
       if(a.kind==='mat'&&rooms.active.has(a.house))continue;
-      put(a.kind,a);
+      const sway=a.kind==='water'&&waterPoses.get(a.house);
+      if(sway){
+        const im=pools.get('water')!;
+        // Invalidate slot caching when an amphora is rocking.
+        fixed.water![im.count]=a;
+        o.position.copy(sway.position);o.quaternion.copy(sway.rotation);
+        o.scale.setScalar(1);o.translateY(-.3835);o.updateMatrix();place(im);
+      }else put(a.kind,a);
       if(a.size)put('shade',a,.008,0,a.rot,a.size*4.7);
       const active=life.job?.house===a.house&&life.job.kind===a.kind;
       const flicker=.96+.055*Math.sin(time*13+a.x)+.063*Math.sin(time*24.63+a.z);
@@ -287,5 +296,5 @@ export function furnishings(homes:Dwelling[],life:Household,maps:HouseMaps,mobil
       }
     }
   }
-  return {group,update};
+  return {group,update,fixtures,waterPoses};
 }

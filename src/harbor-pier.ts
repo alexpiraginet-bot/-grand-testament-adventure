@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import type {PropSpec} from './physics/props.ts';
 import type {WaveSample} from './lake-surface.ts';
 import type {Terrain} from './terrain.ts';
 import type {Vec2} from './missions.ts';
@@ -25,6 +26,7 @@ export const RACK={x:1.66,z:331.3,w:3.74,d:1.97};
 const DECK_BASKETS=[
   [-1,12.2,.257],[.91,19.6,.34],[.88,20.45,.27],[-.93,26.44,.31],[.98,29.3,.276],
 ];
+const DECK_COILS=[[-.83,9.2],[.88,16.43],[-.82,22.5],[.79,28.66]];
 const endY=(p:Pier,z:number)=>p.base+Math.min(1,Math.max(0,(z-p.z)/4.5))*(p.top-p.base);
 const deckBox=(p:Pier):Obstacle=>({x:p.x,z:p.z+p.length/2,rot:0,hx:p.half,hz:p.length/2,top:p.top,bottom:-2});
 
@@ -49,7 +51,10 @@ export function harborLayout(terrain:Terrain){
   }
   const landing=piers[0];
   const baskets=DECK_BASKETS.map(([x,z,r])=>({x:landing.x+x,y:landing.top,z:landing.z+z,r}));
-  for(const {x,z,r} of baskets)fence({x,z,hx:r,hz:r,rot:0,top:landing.top+.49,bottom:landing.top});
+  const basketBoxes=baskets.map(({x,z,r})=>{
+    const box={x,z,hx:r,hz:r,rot:0,top:landing.top+r*1.47,bottom:landing.top};
+    fence(box);return box;
+  });
   const equipment={x:RACK.x,z:RACK.z,hx:RACK.w/2+.07,hz:RACK.d/2+.06,bottom:0,top:2.43,rot:0};
   fence(equipment);
   // The manual controller resolves these against the rendered basalt faces.
@@ -97,7 +102,7 @@ export function harborLayout(terrain:Terrain){
     }
     return f;
   };
-  return {piers,baskets,obstacles:[...reserve,...barriers],barriers,solids,walkSolids,deckHeight,blocked,ray};
+  return {piers,baskets,basketBoxes,obstacles:[...reserve,...barriers],barriers,solids,walkSolids,deckHeight,blocked,ray};
 }
 export type HarborLayout=ReturnType<typeof harborLayout>;
 
@@ -202,7 +207,7 @@ function linesToDock(group:THREE.Group,lines:Mooring[],mobile:boolean,sample:Wav
 }
 
 function landing(terrain:Terrain,p:Pier,index:number,materials:HarborMaterials,mobile:boolean,light:Surface,centres:Point3[],lines:Mooring[],openings:PierOpening[],footing?:(mesh:THREE.Mesh)=>void){
-  const random=rng(1423+index),wood=new Surface(),basalt=new Surface(),fiber=new Surface();
+  const random=rng(1423+index),wood=new Surface(),basalt=new Surface();
   const span=p.half*2,main=index===0,worn=index===1;
   const stoneTop=(x:number,z:number,w:number,d:number,depth:number)=>{
     const a=z-d/2,b=z+d/2,h0=endY(p,a)+.006*random(),h1=endY(p,b)+.006*random();
@@ -284,17 +289,10 @@ function landing(terrain:Terrain,p:Pier,index:number,materials:HarborMaterials,m
     }
   }
   wood.tint(0xd3ab88).box(p.x,p.top+.066,end-.068,span,.174,.162);
-  if(main){
-    for(const [x,z,r] of DECK_BASKETS)creel(fiber,wood,p.x+x,p.top,p.z+z,r,!mobile);
-    for(const [x,z] of [[-.83,9.2],[.88,16.43],[-.82,22.5],[.79,28.66]]){
-      wood.tint(0xf3cf97,2).coil(p.x+x,p.top+.027,p.z+z,mobile?3:6,.071,.021);
-    }
-  }
   const group=new THREE.Group();group.name='Cais de basalto · '+(index+1);
   const ramp=basalt.mesh(materials.rock,'Rampa e alvenaria de basalto');
   footing?.(ramp);
   group.add(wood.mesh(materials.wood,'Pontaletes, travessas e amarras'),ramp);
-  if(fiber.count)group.add(fiber.mesh(materials.wicker,'Cestos do cais'));
   return group;
 }
 
@@ -347,9 +345,56 @@ function netRack(terrain:Terrain,materials:HarborMaterials,mobile:boolean){
   return group;
 }
 
+// These pieces used to be baked into the planks. Keep the same wicker,
+// handles and rope, with an independent transform per piece.
+function deckGear(group:THREE.Group,layout:HarborLayout,m:HarborMaterials,mobile:boolean){
+  const reed=new Surface(),wood=new Surface(),rope=new Surface(),r=.31;
+  creel(reed,wood,0,-.735*r,0,r,!mobile);
+  const loops=mobile?3:6,thickness=mobile?.034:.021;
+  rope.tint(0xf3cf97,2).coil(0,0,0,loops,.071,thickness);
+  const batch=(source:Surface,material:THREE.Material,n:number,label:string)=>{
+    const mesh=new THREE.InstancedMesh(source.mesh(material,label).geometry,material,n);
+    mesh.name=label;mesh.castShadow=mesh.receiveShadow=true;
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    group.add(mesh);
+    return mesh;
+  };
+  const body=batch(reed,m.wicker,layout.baskets.length,'Cestos do cais');
+  const trim=batch(wood,m.wood,layout.baskets.length,'Alças dos cestos');
+  const line=batch(rope,m.wood,DECK_COILS.length,'Rolos de corda');
+  const gear:PropSpec[]=[],at:Vec2[]=[],obj=new THREE.Object3D();
+  function place(spec:PropSpec,meshes:THREE.InstancedMesh[],slot:number,scale:number){
+    const i=gear.length;
+    spec.paint=({position,rotation})=>{
+      obj.position.copy(position);obj.quaternion.copy(rotation);obj.scale.setScalar(scale);
+      obj.updateMatrix();at[i]=position;
+      for(const mesh of meshes){
+        mesh.setMatrixAt(slot,obj.matrix);mesh.instanceMatrix.needsUpdate=true;mesh.boundingSphere=null;
+      }
+    };
+    spec.paint({position:spec.center,rotation:{x:0,y:0,z:0,w:1}});
+    gear.push(spec);
+  }
+  layout.baskets.forEach(({x,y,z,r:size},i)=>{
+    const hy=.735*size;
+    place({id:'pier:basket:'+i,kind:'basket',center:{x,y:y+hy,z},half:{x:size,y:hy,z:size},
+      box:layout.basketBoxes[i]},[body,trim],i,size/r);
+  });
+  const p=layout.piers[0];
+  DECK_COILS.forEach(([x,z],i)=>{
+    const radius=.071+loops*thickness*1.85+thickness;
+    place({id:'pier:coil:'+i,kind:'coil',center:{x:p.x+x,y:p.top+thickness+.006,z:p.z+z},
+      half:{x:radius,y:thickness,z:radius*.86}},[line],i,1);
+  });
+  return {gear,update(viewer:Vec2){
+    body.visible=trim.visible=line.visible=at.some(p=>(p.x-viewer.x)**2+(p.z-viewer.z)**2<(mobile?105:175)**2);
+  }};
+}
+
 export function pierMeshes(group:THREE.Group,terrain:Terrain,layout:HarborLayout,materials:HarborMaterials,mobile:boolean,sample:WaveSample,footing?:(mesh:THREE.Mesh)=>void){
   const light=new Surface(),centres:Point3[]=[],lines:Mooring[]=[],openings:PierOpening[]=[];
   const structures=layout.piers.map((p,index)=>landing(terrain,p,index,materials,mobile,light,centres,lines,openings,footing));
+  const gear=deckGear(group,layout,materials,mobile);
   const adjust=linesToDock(group,lines,mobile,sample);
   structures[0].add(netRack(terrain,materials,mobile));
   const glow=new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,depthWrite:false,
@@ -364,6 +409,7 @@ export function pierMeshes(group:THREE.Group,terrain:Terrain,layout:HarborLayout
   }
   group.add(...structures,lamps);
   const update=(viewer:Vec2,t:number,skyIntensity:number,released=false,mooring?:LiveLines)=>{
+    gear.update(viewer);
     adjust(t,viewer,released,mooring);
     const strength=1-THREE.MathUtils.smoothstep(skyIntensity,.13,.55);
     lamps.visible=strength>.01&&Math.hypot(viewer.x-23,viewer.z-351)<(mobile?113:178);
@@ -376,5 +422,5 @@ export function pierMeshes(group:THREE.Group,terrain:Terrain,layout:HarborLayout
       structures[i].visible=Math.hypot(p.x-viewer.x,p.z-viewer.z)<(mobile?149:246);
     }
   };
-  return {update,openings,lamps:centres.map(([x,y,z])=>({x,y,z}))};
+  return {update,openings,gear:gear.gear,lamps:centres.map(([x,y,z])=>({x,y,z}))};
 }

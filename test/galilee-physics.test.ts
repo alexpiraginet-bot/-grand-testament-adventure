@@ -27,3 +27,48 @@ test('Galilee shares the bindings, isolates worlds and keeps walking time at 120
   assert.equal(a.advance(STEP),0);
   a.dispose();
 });
+
+import {rng} from '../src/world-layout.ts';
+
+test('2 · promotion and hysteresis preserve the displaced pose, sleep and seeded order',async()=>{
+  async function run(){
+    const sim=await GalileePhysics.create(),r=rng(502);
+    try{
+      sim.world.createCollider(sim.engine.ColliderDesc.cuboid(99,.5,99).setTranslation(0,-.5,0));
+      const at={x:0,z:0};
+      const p=sim.props.add({id:'reed',kind:'basket',center:{x:-12,y:.2,z:0},half:{x:.22,y:.2,z:.22}});
+      sim.advance(STEP,{x:.01,z:0});assert.equal(sim.props.current.size,0);
+      sim.advance(STEP,at);assert.equal(sim.diagnostics().sleeping,1);
+      sim.advance(STEP,{x:8,z:0});assert.ok(p.body);
+      p.body.setLinvel({x:r()*3+2,y:1.3,z:r()},true);
+      for(let i=0;i<400;i++)sim.advance(1/60,at);
+      assert.equal(sim.diagnostics().sleeping,1);
+      const end={...p.position};
+      assert.ok(end.x>-11.6&&end.y>0);
+      sim.advance(STEP,{x:20,z:0});assert.equal(p.body,undefined);
+      assert.equal(sim.world.bodies.len(),0);
+      sim.advance(STEP,end);
+      assert.equal(sim.diagnostics().sleeping,1);
+      assert.deepEqual({...sim.props.current.get('reed')!.body!.translation()},end);
+      return sim.props.nearby();
+    }finally{sim.dispose();}
+  }
+  assert.deepEqual(await run(),await run());
+});
+
+test('2 · a simultaneous wake cannot exceed the phone or desktop ceiling',async()=>{
+  for(const mobile of [false,true]){
+    const sim=await GalileePhysics.create(mobile);
+    try{
+      for(let i=0;i<130;i++)sim.props.add({id:'pot'+i,kind:'jar',center:{x:i%13-6,y:1,z:Math.floor(i/13)-5},
+        half:{x:.12,y:.2,z:.12}});
+      sim.props.focus({x:0,z:0});
+      for(const p of sim.props.current.values())sim.props.activate(p);
+      sim.advance(STEP);
+      assert.equal(sim.diagnostics().awake,mobile?32:96);
+      assert.equal(sim.diagnostics().sleeping,130-(mobile?32:96));
+      sim.props.focus({x:200,z:1});
+      assert.equal(sim.world.bodies.len(),0);
+    }finally{sim.dispose();}
+  }
+});

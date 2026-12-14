@@ -1,6 +1,7 @@
 // Authored household dressing, not an archaeological inventory. All fittings follow the facade.
 import * as THREE from 'three/webgpu';
 import {nearbyCapacity} from './nearby-capacity.ts';
+import type {PropSpec} from './physics/props.ts';
 import type {Terrain} from './terrain.ts';
 import {buildingPoint,distanceToSegment,insideObstacle,rng,type Building,type Segment,type Obstacle} from './world-layout.ts';
 
@@ -13,6 +14,7 @@ import {renderedGroundHeight} from './village-house-placement.ts';
 export function settlementDetails(t:Terrain,plans:Building[],routes:Segment[],buildingBoxes:Obstacle[],wallModel?:THREE.Mesh|null,maps?:HouseMaps){
  const group=new THREE.Group(),boxes:Obstacle[]=[],stoneWalls:Obstacle[]=[],r=rng(417),o=new THREE.Object3D();
  type Placement={x:number;y:number;z:number;rot:number;sx:number;sy:number;sz:number};
+ const jarBoxes:Obstacle[]=[],looseJars:PropSpec[]=[];
  const jars:Placement[]=[],beams:Placement[]=[],shades:Placement[]=[],walls:Placement[]=[];
  const safe=(x:number,z:number,radius:number)=>t.heightAt(x,z)>.06&&routes.every(s=>distanceToSegment(x,z,s)>s.r+radius+.4)&&![...buildingBoxes,...boxes].some(b=>insideObstacle(x,z,b,radius));
  const put=(p:Building,lx:number,lz:number,y:number,sx:number,sy:number,sz:number):Placement=>({...buildingPoint(p,lx,lz),y,rot:p.rot,sx,sy,sz});
@@ -25,6 +27,7 @@ export function settlementDetails(t:Terrain,plans:Building[],routes:Segment[],bu
     if(!safe(at.x,at.z,.3*scale))continue;
     jars.push({...at,y:renderedGroundHeight(t,at.x,at.z),rot:p.rot+r(),sx:scale,sy:scale,sz:scale});
     boxes.push({...at,hx:.25*scale,hz:.25*scale,rot:0,bottom:renderedGroundHeight(t,at.x,at.z),top:renderedGroundHeight(t,at.x,at.z)+.7*scale});
+    jarBoxes.push(boxes[boxes.length-1]);
    }
   }
   if(i%3===1)continue;
@@ -75,13 +78,26 @@ export function settlementDetails(t:Terrain,plans:Building[],routes:Segment[],bu
    return mesh;
   };
   // Both draw tiers can run at desktop range after a change of profile.
-  const im=make(geo,proxy?nearbyCapacity(list,threshold+3):list.length);
-  const far=proxy?make(proxy,nearbyCapacity(list,reach)):null;
+  // The whole stock could end up outside one gate. Static canopy and
+  // wall batches still use their spatially bounded capacity.
+  const im=make(geo,proxy&&list!==jars?nearbyCapacity(list,threshold+3):list.length);
+  const far=proxy?make(proxy,list===jars?list.length:nearbyCapacity(list,reach)):null;
   const meshes=far?[im,far]:[im];
   const matrices=new Float32Array(list.length*16),colors=vary?new Float32Array(list.length*3):null;
   list.forEach((p,i)=>{
    o.position.set(p.x,p.y,p.z);o.rotation.set(0,p.rot,0);o.scale.set(p.sx,p.sy,p.sz);o.updateMatrix();
    o.matrix.toArray(matrices,i*16);
+   if(list===jars){
+    const hy=.3835*p.sy;
+    looseJars.push({id:'yard:'+i,kind:'jar',angle:p.rot,box:jarBoxes[i],
+      center:{x:p.x,y:p.y+hy,z:p.z},half:{x:.271*p.sx,y:hy,z:.271*p.sz},
+      paint:({position,rotation})=>{
+        p.x=position.x;p.z=position.z;
+        o.position.copy(position);o.quaternion.copy(rotation);o.scale.setScalar(p.sy);
+        o.translateY(-hy);o.updateMatrix();o.matrix.toArray(matrices,i*16);
+        lastX=Infinity;
+      }});
+   }
    if(colors)new THREE.Color().setHSL(.07+r()*.04,.12+r()*.14,.72+r()*.15).toArray(colors,i*3);
   });
   const detailed=new Uint8Array(list.length);
@@ -120,5 +136,5 @@ export function settlementDetails(t:Terrain,plans:Building[],routes:Segment[],bu
  batch(new THREE.BoxGeometry(1,1,1),wood,beams);
  batch(porchCanopy(),loom(true),shades,true,porchCanopy(true));
  if(wallModel)batch(wallModel.geometry,wallModel.material,walls);
- return {group,boxes,stoneWalls,sync,counts:{courtyards:walls.length,jars:jars.length,awnings:shades.length}};
+ return {group,boxes,looseJars,stoneWalls,sync,counts:{courtyards:walls.length,jars:jars.length,awnings:shades.length}};
 }
