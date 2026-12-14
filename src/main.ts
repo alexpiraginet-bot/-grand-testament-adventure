@@ -157,6 +157,7 @@ import { LoadingScreen, loadingProfile, prepareShaders, withDeadline } from './l
 import { StartupLifecycle } from './startup-lifecycle.ts';
 import { abortable } from './asset-loading.ts';
 import { BenchRun, benchShots } from "./bench.ts";
+import {meshBatches} from './bench-batches.ts';
 import { createPostFx, parseAo, parseFx } from "./postfx.ts";
 import { CAM_SPRING, parseCam, snap3, spring3, stepBoom, stepSpring3Moving } from "./camera.ts";
 import { atmosphereFog, cascadedShadows, parseAtmo, parseExposure, parseShadow, parseTone, TONE_MAPPING } from "./look.ts";
@@ -2681,6 +2682,7 @@ async function main() {
   if (DEBUG) {
     (window as unknown as Record<string, unknown>).__gta = {
       backend,build:BUILD_SHA,gpu:gpuName,display:()=>({width:canvas.width,height:canvas.height,quality,fx:fxLevel}),
+      batches:()=>meshBatches(scene,camera),
       objects:()=>physical?.props.nearby()??[],
       physics:(reset=false)=>({state:physicsState,...physical?.diagnostics(reset)}),
       viewport:()=>({width:canvas.clientWidth,height:canvas.clientHeight,aspect:camera.aspect,vertical:camera.fov,transport}),
