@@ -264,7 +264,7 @@ namespace Cafarnaum
             Uri uri;
             return Uri.TryCreate(url, UriKind.Absolute, out uri) && uri.Scheme == "https" &&
                 uri.Host == Host && uri.IsDefaultPort && uri.UserInfo.Length == 0 &&
-                uri.AbsolutePath == "/index.html";
+                (uri.AbsolutePath == "/index.html" || uri.AbsolutePath == "/templo.html");
         }
 
         private async void Loaded(object sender, CoreWebView2NavigationCompletedEventArgs e)

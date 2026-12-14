@@ -5,6 +5,9 @@ import { defineConfig } from "vite";
 // that is, extra requests when the game starts; built apart, the game's files are exactly what they were.
 export default defineConfig({
   base: "./",
-  publicDir: false,                                   // the game's build already copied public/
-  build: { target: "es2022", outDir: "dist", emptyOutDir: false, reportCompressedSize: true, rolldownOptions: { input: "painel.html" } },
+  // Keep public asset resolution relative to this page, as in the game build.
+  build: {
+    target: "es2022", outDir: "dist", emptyOutDir: false, copyPublicDir: false,
+    reportCompressedSize: true, rolldownOptions: { input: "painel.html" },
+  },
 });

@@ -1,2 +1,4 @@
 # Hash checks use the unmodified upstream license texts.
 public/fonts/*-OFL.txt -text whitespace=-blank-at-eol,-blank-at-eof
+# Checksums are consumed as one hash and path per line on every platform.
+data/*.sha256 text eol=lf

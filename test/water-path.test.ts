@@ -58,3 +58,18 @@ test('a long swim retains a bounded history with steering turns at the start and
   assert.deepEqual(t.start,{x:0,z:0});assert.ok(t.remaining>20000);
   assert.ok(t.toggle());assert.ok(t.direction(p)!.z<0);
 });
+
+test("the return to a released boat stays selected when the swimmer reaches dive depth",()=>{
+  const path=new WaterPath(),m=new Traversal(),p={x:0,z:0};
+  path.beginBoat(p);
+  assert.equal(path.prioritizeReturn,false);
+  for(let i=0;i<65;i++){
+    p.x+=.1;
+    m.reset(p,i<40?-2.92:-4);
+    path.track(p,m,false,.05);
+    if(i>28)assert.ok(path.prioritizeReturn);
+  }
+  assert.equal(path.label,"Voltar ao barco");
+  path.clear();
+  assert.equal(path.prioritizeReturn,false);
+});

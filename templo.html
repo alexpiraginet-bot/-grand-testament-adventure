@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#101b1b">
+<link rel="icon" href="/images/lago.svg">
+<title>Casa de oração · Grand Testament Adventure</title>
+<meta name="description" content="Mateus 21:12–13 em 3D: entre no pátio do Templo, vire as mesas dos cambistas e as cadeiras dos que vendiam pombas.">
+<link rel="preload" href="./fonts/SpaceGrotesk-VF.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="./fonts/Marcellus-Regular.ttf" as="font" type="font/ttf" crossorigin>
+</head>
+<body>
+<canvas id="c" tabindex="-1" aria-label="Pátio do Templo, em Jerusalém"></canvas>
+
+<div id="hud" hidden>
+  <section class="mission" aria-live="polite">
+    <p class="eyebrow" id="ref"></p>
+    <h2 id="objective"></h2>
+    <p class="count" id="count" hidden></p>
+  </section>
+  <button type="button" class="leave" id="leave" aria-haspopup="dialog" aria-label="Pausar e ver o caminho de volta">
+    <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path stroke="currentColor" stroke-width="4" d="M8 4v16M16 4v16"/></svg><span>Menu</span>
+  </button>
+  <button id="heading" class="bearing" type="button" hidden title="Olhar para o objetivo">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 21l8-4 8 4Z" fill="currentColor"/></svg>
+    <span></span>
+  </button>
+  <p class="tag">Recriação histórica · arte conceitual</p>
+  <div class="sub" id="sub" hidden aria-live="assertive"><p id="subt"></p><cite id="subc"></cite></div>
+  <div class="joy" id="joy" aria-hidden="true"><div class="knob" id="knob"></div></div>
+  <button class="act" id="act" type="button" hidden><kbd>E</kbd><span id="actt"></span></button>
+  <p class="fps" id="fps" hidden></p>
+</div>
+
+<section class="card" id="start" aria-labelledby="start-title">
+  <p class="eyebrow">Jerusalém · Templo de Deus</p>
+  <h1 id="start-title">Casa de oração</h1>
+  <p class="ref" id="start-ref">Mateus 21:12–13</p>
+  <ul class="how">
+    <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> andar · <kbd>Shift</kbd> correr</li>
+    <li>Arraste o mouse para olhar · <kbd>E</kbd> agir</li>
+    <li class="touch-only">Ande à esquerda e arraste à direita para olhar. Toque na seta para localizar o objetivo.</li>
+  </ul>
+  <p class="note">Passe pelo portão sul para entrar no pátio. A saída para a Galileia fica no portão leste.</p>
+  <button id="go" type="button" disabled>Preparando o pátio…</button>
+  <p class="stage" id="stage" role="status"></p>
+  <a data-pad-link class="return-link" href="./index.html?episodios=1" data-destination="episodios">← Episódios</a>
+  <p class="tag">Recriação histórica · arte conceitual</p>
+</section>
+
+<dialog id="travel" aria-labelledby="travel-title">
+  <p class="eyebrow">Jerusalém · Mateus 21:12–13</p>
+  <h2 id="travel-title">Casa de oração</h2>
+  <p id="travel-text">O portão leste dá acesso à viagem de volta. O pátio fica em Jerusalém, na Judeia.</p>
+  <button type="button" id="resume" autofocus>Continuar no pátio</button>
+  <a data-pad-link href="./index.html" id="travel-back" data-destination="galileia">Voltar à Galileia</a>
+  <a data-pad-link href="./index.html?episodios=1" data-destination="episodios">Ver episódios</a>
+  <small id="travel-note">Ao sair antes da conclusão, você recomeça esta passagem na próxima visita.</small>
+</dialog>
+
+<section class="card" id="end" hidden aria-labelledby="end-title">
+  <p class="eyebrow">Missão concluída</p>
+  <h1 id="end-title">Casa de oração</h1>
+  <div class="verses" id="verses"></div>
+  <p class="source">Bíblia Livre (BLIVRE), CC BY 4.0 BR</p>
+  <p class="note" id="parallels"></p>
+  <p class="note" id="level-note"></p>
+  <p id="episode-saved" class="note" role="status"></p>
+  <div class="row">
+    <button id="again" type="button">Jogar de novo</button>
+    <a data-pad-link class="button" href="./index.html" data-destination="galileia">Voltar à Galileia</a>
+    <a data-pad-link class="button" href="./index.html?episodios=1" data-destination="episodios">Episódios</a>
+  </div>
+</section>
+
+<script type="module" src="/src/templo/main.ts"></script>
+</body>
+</html>

@@ -19,6 +19,7 @@ export class WaterPath {
   get active(){return this.following;}
   get start(){return this.points[0]??null;}
   get available(){return this.points.length>0&&(this.remaining>(this.fromBoat?2.38:4)||this.following);}
+  get prioritizeReturn(){return this.available && this.fromBoat;}
   get label(){return this.active?'Parar retorno':this.fromBoat?'Voltar ao barco':this.fromPier?'Voltar ao cais':'Nadar de volta';}
   get remaining(){return Math.max(0,this.meters)+(this.goal&&this.last?distance(this.last,this.goal):0);}
   get keepingShore(){return this.shore;}

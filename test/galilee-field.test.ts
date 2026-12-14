@@ -40,7 +40,7 @@ test('Galilee grid is a pinned little-endian field with complete 13/ Terrarium c
   }
   assert.deepEqual([min/10, max/10], meta.relief_range_m);
   assert.equal(water, meta.water_cells);
-  const lines = read(meta.sources.tiles_sha256).toString().trim().split('\n');
+  const lines = read(meta.sources.tiles_sha256).toString().trim().split(/\r?\n/);
   assert.equal(lines.length, meta.sources.tiles);
   const tiles = new Set(lines.map(line => {
     assert.match(line, /^[a-f0-9]{64}  13\/\d+_\d+\.png$/);

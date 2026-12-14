@@ -45,6 +45,7 @@ import {furnishings} from './village-furnishings.ts';
 import {lighting} from './village-light.ts';
 import {villageHud} from './village-hud.ts';
 import './village-hud.css';
+import './neural-display.css';
 import {townLife} from './town-life-layout.ts';
 import {teachingReading} from './teaching-bible.ts';
 import {findCastNetWaterPlacement} from './cast-net-water-placement.ts';
@@ -86,6 +87,8 @@ import './worldmap.css';
 import nuvem from "./data/nuvem.json";
 import bibleData from "./data/biblia-cronologica.json";
 import { currentStep, type BibleData } from "./bible.ts";
+import { setupEpisodes } from "./episodes.ts";
+import { currentTabTrip, followsHere, returnMode, returnReading } from "./return-trip.ts";
 import { setupBible } from "./bibleui.ts";
 import { BLIVRE_NOTICE } from "./credits.ts";
 import { Input } from "./input.ts";
@@ -169,6 +172,11 @@ import './glass.css';
 const ep = episode as unknown as EpisodeData & { personagens: { id: string; ref: string; nome: string }[] };
 const params = new URLSearchParams(location.search);
 const DEBUG = params.has("debug");
+const travel = currentTabTrip();
+let returning = travel.arrive("galileia");
+if (params.has("episodios")) returning = null;
+document.getElementById("episodes-btn")!.addEventListener("click", () => { returning = null; });
+setupEpisodes(ep);
 // tests on a software renderer (1-2 fps) let game time follow real time: ?debug&dtmax=0.5
 const DT_MAX = DEBUG && params.has("dtmax") ? Number(params.get("dtmax")) : 1/12;
 const $ = (id: string) => document.getElementById(id)!;
@@ -177,6 +185,19 @@ const startupProfile=loadingProfile(touchDevice,navigator.userAgent,navigator.ma
 const loading=new LoadingScreen(startupProfile);
 const startup=new StartupLifecycle();
 let stopRenderer:()=>void=()=>{};
+// An episode can be chosen while the village is still downloading. Abort
+// pending fetches before WebKit tears down their document. A back/forward
+// restore must not resurrect an intentionally cancelled renderer.
+let leavingDuringLoad = false;
+$("episode-templo").addEventListener("click", event => {
+  if (!followsHere(event) || loading.diagnostics().state !== "loading") return;
+  leavingDuringLoad = true;
+  startup.cancel(new DOMException("Abrindo Jerusalém", "AbortError"));
+  stopRenderer();
+});
+addEventListener("pageshow", event => {
+  if (event.persisted && leavingDuringLoad) location.reload();
+});
 const failStartup=(error:unknown)=>{
   if(!startup.cancel(error))return;
   stopRenderer();
@@ -627,25 +648,35 @@ async function main() {
   const foley=document.createElement('a');foley.href=import.meta.env.BASE_URL+'audio/vila/SOURCES.json';
   foley.textContent='Passos e objetos · fontes CC0';foley.target='_blank';foley.rel='noopener';audioCredit.append(' · ',foley);
   $('credbody').append(audioCreditHeading,audioCredit);
+  // WebKit may stop fetches before pagehide and let the next resident in
+  // the queue start in a detached document. Cancel optional downloads at
+  // the start of navigation. No prompt, and no disposal of the main scene.
+  const downloads = new AbortController();
+  const castSignal = AbortSignal.any([startup.signal, downloads.signal]);
+  let streamingCast = false;
+  const stopDownloads = () => { if (streamingCast) downloads.abort(); };
+  addEventListener("pageshow", event => {
+    if (event.persisted && downloads.signal.aborted) location.reload();
+  });
   const failFauna=(error:unknown)=>{
     yardSpace.sync([]);bond.reset();
     if(mountTrip.active){mountTrip.reset();recover();}
     faunaScene?.dispose();faunaPopulation?.clear();faunaPopulation=null;faunaAgents=[];faunaBlocked=()=>false;
-    faunaError=String(error);faunaStatus=startup.signal.aborted?'disposed':'unavailable';
-    if(!startup.signal.aborted)console.warn('Fauna opcional indisponível; a jornada continua.',error);
+    faunaError=String(error);faunaStatus=castSignal.aborted?'disposed':'unavailable';
+    if(!castSignal.aborted)console.warn('Fauna opcional indisponível; a jornada continua.',error);
   };
   const startFauna=async()=>{
-    if(faunaStarted||startup.signal.aborted)return;faunaStarted=true;
+    if(faunaStarted||castSignal.aborted)return;faunaStarted=true;
     try{
       const manifest=faunaAssetsManifest(startupProfile.mobile,import.meta.env.BASE_URL);
       if(!manifest.length){faunaStatus='no-approved-assets';return;}
       faunaStatus='loading';
       const maxAgents=startupProfile.mobile?24:48;
-      const optional=new FaunaScene(manifest,{mobile:startupProfile.mobile,signal:startup.signal,maxAgents,
+      const optional=new FaunaScene(manifest,{mobile:startupProfile.mobile,signal:castSignal,maxAgents,
         animateRadius:45,visibleRadius:90,onError:(kind,error)=>console.warn(`Animal opcional indisponível: ${kind}`,error)});
       faunaScene=optional;scene.add(optional.root);
       await optional.load();
-      if(startup.signal.aborted)return;
+      if(castSignal.aborted)return;
       const loaded=new Set(optional.diagnostics().loadedKinds),approved=manifest.filter(asset=>loaded.has(asset.kind));
       if(!approved.length){faunaStatus='unavailable';return;}
       // Static obstacle buckets keep each nearby animal query independent of the full town size.
@@ -803,6 +834,26 @@ async function main() {
     if (r) { save = r.save; cloudState = r.status; if (r.status === "synced") { store.write(save); if (r.nick) keepNick(r.nick); } }
   }
   addEventListener("pagehide", () => { persist(false); pushCloud(true); });
+  // The guide and Bible are in-game departures. Keep the two independent
+  // checkpoints separate, including when a player owns both of them.
+  document.addEventListener("click", e => {
+    if (!followsHere(e) || !(e.target instanceof Element) || !e.target.closest("a.map-temple,a.bible-temple") ||
+        state.phase === "intro" || state.phase === "done") return;
+    persist(false);
+    stopDownloads();
+    if (store.status !== "ok" || (visiting ? !visitLocal || !visit.current : save.current?.episode !== ep.id)) return;
+    travel.depart("templo", {
+      profile: save.id, mode: visiting ? "exploration" : "story",
+      readStep: !visiting && bibleRead === stepNow() ? bibleRead : undefined,
+    });
+  });
+  // A page restored from the back-forward cache still has the old in-memory
+  // record. Merge a finished trip before the next Galilee autosave.
+  addEventListener("pageshow", event => {
+    if (!event.persisted) return;
+    const latest = store.load(Date.now());
+    if (latest.id === save.id) save = mergeSaves(save, latest);
+  });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") persist(false); });
 
   const worldStore=new WorldStateStore();
@@ -1172,12 +1223,12 @@ async function main() {
     household.say('Você voltou a um ponto seguro. A jornada continua.',2.8);
   }
   const startNpc=async()=>{
-    if(npcStarted||startup.signal.aborted)return;npcStarted=true;npcStatus='loading';
+    if(npcStarted||castSignal.aborted)return;npcStarted=true;npcStatus='loading';
     let loaded:NpcActor|null=null;
     try{
       const spec=npcManifest(npcCatalog as NpcCatalog,startupProfile.mobile,import.meta.env.BASE_URL);
-      loaded=await loadNpcActor(spec,{signal:startup.signal});
-      if(startup.signal.aborted){loaded.dispose();return;}
+      loaded=await loadNpcActor(spec,{signal:castSignal});
+      if(castSignal.aborted){loaded.dispose();return;}
       const following=state.followers.includes('simao'),story=specs.find(s=>s.id==='simao')!;
       const near=following?{x:player.pos.x-Math.sin(player.heading)*2.7,z:player.pos.z+Math.cos(player.heading)*2.7}:story.pos;
       // One validated initial placement before visibility; never relocate an existing follower to catch up.
@@ -1186,8 +1237,8 @@ async function main() {
       const facing=castMode&&!visiting&&net.visible?Math.atan2(net.position.x-spawn.x,spawn.z-net.position.z):story.facing;
       simNav=new NpcNavigation(npcGround,spawn,following?player.heading:facing,startupProfile.mobile?800:1600);
       simao=loaded;simao.place(spawn,terrain.heightAt(spawn.x,spawn.z),simNav.heading);scene.add(simao.root);npcStatus='ready';
-    }catch(error){loaded?.dispose();simao=null;simNav=null;npcError=String(error);npcStatus=startup.signal.aborted?'disposed':'unavailable';
-      if(!startup.signal.aborted)console.warn('Simão visual indisponível; o encontro narrativo continua.',error);
+    }catch(error){loaded?.dispose();simao=null;simNav=null;npcError=String(error);npcStatus=castSignal.aborted?'disposed':'unavailable';
+      if(!castSignal.aborted)console.warn('Simão visual indisponível; o encontro narrativo continua.',error);
     }
   };
   // Separate queues: a slow or missing animal asset must not empty the plaza.
@@ -1197,7 +1248,7 @@ async function main() {
     terrain,homes:town.homes,market:town.market,
     obstacles:[...town.boxes,...town.thresholds,...vegetation.userData.trunks??[],...harbor.obstacles],
     routes:keep,work:work.tables,story:life?.keepClear,harbor,roads,towns:town.towns,
-  },startupProfile.mobile,startupProfile.mobile||quality==='low',startup.signal,quality==='ultra',()=>{
+  },startupProfile.mobile,startupProfile.mobile||quality==='low',castSignal,quality==='ultra',()=>{
     // If the map paused play during loading, compute the local roster once
     // without ticking the simulation or waiting for the first movement.
     if(map.isOpen())residents.crowd?.update(player.pos,0,[],camera.position);
@@ -1205,11 +1256,19 @@ async function main() {
   });
   const startOptionalActors=async()=>{
     if(optionalActorsStarted)return;optionalActorsStarted=true;
-    const residentsReady=startCrowd();
-    if(startupProfile.mobile){await startFauna();await startNpc();}
-    else await Promise.all([startFauna(),startNpc()]);
-    if(castMode&&!visiting)await companions.start(CAST_IDS,id=>loadCastActor(id,startupProfile.mobile,startup.signal),startup.signal);
-    await residentsReady;
+    streamingCast = true;
+    addEventListener("beforeunload", stopDownloads, {once:true});
+    try {
+      const residentsReady=startCrowd();
+      if(startupProfile.mobile){await startFauna();await startNpc();}
+      else await Promise.all([startFauna(),startNpc()]);
+      if(castMode&&!visiting&&!castSignal.aborted)
+        await companions.start(CAST_IDS,id=>loadCastActor(id,startupProfile.mobile,castSignal),castSignal);
+      await residentsReady;
+    } finally {
+      streamingCast = false;
+      removeEventListener("beforeunload", stopDownloads);
+    }
   };
 
   const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
@@ -1745,10 +1804,16 @@ async function main() {
         nearActions=hello?[hello]:[];hasMissionAction=false;activeTalk=null;
         if(loanOffer)nearActions.push(loanOffer);
         addBasketOffer();addCedro();
+        // Crossing the 3.1 m depth contour shouldn't turn "Voltar ao barco"
+        // into a dive just before E. An explicit Q/touch choice still wins.
+        const back=actionAllowed&&swimPath.available;
         if(actionAllowed&&canDive&&!hello&&!basketOffer&&!loanOffer&&!anilOffer)
           nearActions.push({id:'shore:dive',kind:'act',label:'Mergulhar',anchor:{...player.pos},height:gy,available:true});
-        if(actionAllowed&&swimPath.available)
-          nearActions.push({id:'shore:return',kind:'act',label:swimPath.label,anchor:{...player.pos},height:gy,available:true});
+        if(back) {
+          const last=nearActions.at(-1);
+          const index=swimPath.prioritizeReturn && last?.id==='shore:dive' ? nearActions.length-1 : nearActions.length;
+          nearActions.splice(index,0,{id:'shore:return',kind:'act',label:swimPath.label,anchor:{...player.pos},height:gy,available:true});
+        }
         if(actionFocus&&!nearActions.some(o=>o.id===actionFocus))actionFocus=null;
         return receiver({ongoing:null,candidates:nearActions,chosen:actionFocus,mission:null});
       }
@@ -2375,7 +2440,8 @@ async function main() {
           climb?motion.edgeBoat!==null?'Suba a bordo':'Suba pela borda':anilTask??nearBoat?.label??(canDive?'Águas profundas':'A nado'),
           dist:swimPath.active?Math.round(swimPath.remaining):null,line:null,narrative:offer??anilText??invitation??'Você pode nadar até outra margem.',
           guidance:offer??anilText??invitation??(climb?'Use o salto para se apoiar e subir.':swimPath.active?'Mova-se para retomar o controle.':
-            nearBoat?.message??(canDive?'Mergulhe para explorar o fundo. Em 28 segundos você começa a subir.':
+            nearBoat?.message??(canDive&&swimPath.prioritizeReturn?(input.touch?'Use Trocar ação para mergulhar.':'Use Q para escolher Mergulhar.'):
+            canDive?'Mergulhe para explorar o fundo. Em 28 segundos você começa a subir.':
             'Use o impulso para nadar mais rápido. Perto do cais, olhe para a beirada para subir.')),routes:[]},
           state,player.pos,player.heading,swimPath.active?swimPath.goal:null,followers,notice,dt,input.touch);
       }else if(visiting){
@@ -2481,6 +2547,19 @@ async function main() {
   loading.complete('frame','Imagem pronta');
   if(!loading.ready())throw new Error('A inicialização foi interrompida.');
   showStartCard();
+  // Arriving from the east gate is equivalent to clicking the correct
+  // Continue button, never New Game. Respect any menu opened during load.
+  if (returning && !bench && !panelPauses.size && !overlayIsOpen() && !document.querySelector("dialog[open]") &&
+      store.status === "ok" && state.phase === "intro" && !go.disabled) {
+    const mode = returnMode(returning, save.id, !!visit.current,
+      resumable && save.current?.episode === ep.id && save.current.mission === prog.missionsDone);
+    if (mode === "exploration") beginVisit(true);
+    if (mode === "story") {
+      bibleRead = returnReading(returning, prog.missionsDone);
+      beginPlay(true);
+    }
+  }
+  returning = null;
   if(nativeHost&&!bench)void startCrowd();
   await renderer.setAnimationLoop(frame);
   startup.check();
@@ -2610,6 +2689,7 @@ async function main() {
 
 countVisits();
 main().catch((e) => {
+  if (leavingDuringLoad && startup.signal.aborted) return;
   console.error(e);
   failStartup(e);
 });

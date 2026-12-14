@@ -12,7 +12,11 @@ type Bridge={
   addEventListener(name:'sharedbufferreceived',cb:(event:SharedEvent)=>void):void;
 };
 export function installedHost(win:Window){
-  if(win.location.origin!=='https://cafarnaum.example'||win.location.pathname!=='/index.html'||win.top!==win)return null;
+  // Match GameWindow.IsGame in tools/windows/Cafarnaum.cs. Both local
+  // pages use the same trusted WebView. The public site must stay native.
+  const {origin, pathname}=win.location;
+  if (origin!=='https://cafarnaum.example'||win.top!==win||
+      (pathname!=='/index.html'&&pathname!=='/templo.html')) return null;
   return (win as Window&{chrome?:{webview?:Bridge}}).chrome?.webview??null;
 }
 export type FrameResult={
