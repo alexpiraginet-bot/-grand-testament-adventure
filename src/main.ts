@@ -1,3 +1,4 @@
+import { DisplayCamera } from "./display-camera.ts";
 // Grand Testament Adventure, vertical slice: "Pescadores de gente" (Mark 1:16-20) on the shore of the Sea of Galilee at
 // Capernaum. three.js with its WebGPU renderer (WebGPU when the browser has it, WebGL 2 otherwise).
 import * as THREE from "three/webgpu";
@@ -482,7 +483,7 @@ async function main() {
       ...companions.followers()];
   };
 
-  const camera = new THREE.PerspectiveCamera(touch && innerHeight > innerWidth ? 62 : 52, viewAspect(innerWidth,innerHeight), 0.1, 60000);
+  const camera = new DisplayCamera(touch && innerHeight > innerWidth ? 62 : 52, viewAspect(innerWidth,innerHeight), 0.1, 60000);
   const cam = { yaw: player.heading, pitch: 0.2, dist: touch && innerHeight > innerWidth ? 5.2 : 4.4, idle: 0 };
   // ?cam=mola: the head the camera looks at trails him on a spring, and the camera eases back out after a wall (camera.ts)
   const camMode = parseCam(params.get("cam"));

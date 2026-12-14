@@ -24,3 +24,24 @@ test('minimized windows are safe and panoramic buffers stay within the texture b
   const wide=desktopBuffer({width:2560,height:1440,endpoint:'native'},6,false);
   assert.equal(wide.width,6144);assert.equal(wide.height,1024);
 });
+
+import {DisplayCamera} from "../src/display-camera.ts";
+
+test("temporal jitter cannot reset an ultrawide lens to the local processor's 16:9 buffer",()=>{
+  const camera=new DisplayCamera(52,16/9,.1,60000);
+  for(const [w,h] of [[3440,1369],[3440,1440],[5120,1440],[1920,1080],[390,844],[3440,1369]]){
+    camera.aspect=w/h;camera.updateProjectionMatrix();
+    const initial=camera.projectionMatrix.clone();
+    for(const [rw,rh] of [[2560,1440],[Math.round(1440*w/h),1440],[1280,720]]){
+      for(const x of [-.49,.25,0,.375]) {
+        camera.setViewOffset(rw,rh,x,.25,rw,rh);
+        const matrix=camera.projectionMatrix.elements;
+        assert.equal(camera.aspect,w/h);
+        assert.ok(Math.abs(matrix[0]*w-matrix[5]*h)<1e-6,"square pixels on the monitor");
+        assert.ok(Math.abs(matrix[8]*rw/2-x)<1e-7,"subpixel jitter measured on the source");
+        camera.clearViewOffset();
+        assert.ok(initial.equals(camera.projectionMatrix));
+      }
+    }
+  }
+});
