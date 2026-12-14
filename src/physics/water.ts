@@ -17,6 +17,12 @@ export class WaterContact {
   afloat=0;
   submerged=0;
   skips=0;
+  afloatAtRest=(p:Prop)=>{
+    const state=this.state.get(p);
+    if(!state?.afloat||!state.wet)return false;
+    const v=p.body!.linvel();
+    return v.x*v.x+v.y*v.y+v.z*v.z<.014;
+  };
   step(pool:PropPool,dt:number){
     const lake=this.lake;
     if(!lake)return;

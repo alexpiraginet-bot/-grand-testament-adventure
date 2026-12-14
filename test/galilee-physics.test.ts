@@ -129,3 +129,25 @@ test('3 · a swept load rebounds from a thin door and goes through the same open
   assert.ok(stop.reverse&&stop.farthest<3.1,JSON.stringify(stop));
   assert.ok(pass.farthest>4,JSON.stringify(pass));
 });
+
+test('2 · crossing the outer radius does not pin a load in mid-air or lose momentum after travel',async()=>{
+  const sim=await GalileePhysics.create();
+  try{
+    sim.terrain({ground:()=>0,surfaces(){},replaceObstacle(){}});
+    const p=sim.props.add({id:'arc',kind:'basket',center:{x:-1,y:2,z:0},half:{x:.24,y:.22,z:.24}});
+    sim.advance(STEP,{x:0,z:0});sim.props.activate(p);
+    p.body!.setLinvel({x:0,y:1.8,z:0},true);
+    for(let i=0;i<24;i++)sim.advance(STEP,{x:20,z:0});
+    assert.ok(p.body&&p.position.y>2.1);
+    const position={...p.position},velocity={...p.body.linvel()};
+    sim.props.focus({x:400,z:25});assert.ok(!p.body);
+    sim.props.focus({x:0,z:0});
+    const resumed=sim.props.current.get(p.id)!.body!;
+    assert.deepEqual({...resumed.translation()},position);
+    assert.deepEqual({...resumed.linvel()},velocity);
+    for(let i=0;i<900;i++)sim.advance(STEP,{x:20,z:0});
+    assert.ok(p.position.y>.18&&p.position.y<.31);
+    assert.equal(sim.props.current.size,0);
+  }finally{sim.dispose();}
+});
+

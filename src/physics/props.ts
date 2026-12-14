@@ -52,6 +52,7 @@ export class PropPool {
   private dirty=false;
   private awake:Prop[]=[];
   private primed=new Set<Prop>();
+  private suspended=new WeakMap<Prop,{v:Point;w:Point}>();
   constructor(kit:Kit,mobile=false){this.kit=kit;this.limit=mobile?32:96;}
 
   add(spec:PropSpec){
@@ -78,12 +79,21 @@ export class PropPool {
     const m=GOODS[p.kind];
     world.createCollider(shape(R,p).setFriction(m.friction).setRestitution(m.bounce)
       .setMass(m.mass).setCollisionGroups(wallMask),p.body);
-    if(!anchored(p)){this.primed.add(p);p.body.sleep();}
+    if(!anchored(p)){
+      this.primed.add(p);p.body.sleep();
+      const pending=this.suspended.get(p);
+      if(pending){
+        this.suspended.delete(p);
+        this.activate(p);
+        p.body.setLinvel(pending.v,true);p.body.setAngvel(pending.w,true);
+      }
+    }
     this.current.set(p.id,p);
   }
 
   private leave(p:Prop){
     this.sync(p);
+    if(!p.settled)this.suspended.set(p,{v:p.body!.linvel(),w:p.body!.angvel()});
     this.primed.delete(p);
     this.kit.world.removeRigidBody(p.body!);
     p.body=undefined;p.settled=true;
@@ -91,10 +101,17 @@ export class PropPool {
     this.store(p);
   }
 
-  focus(at:Vec2){
+  focus(at:Vec2,afloat?:(p:Prop)=>boolean){
     const moved=this.previous.x!==at.x||this.previous.z!==at.z;
     for(const p of this.current.values()){
-      if(!p.carried&&(moved||!p.settled)&&distance2(at,p.position)>LEAVE*LEAVE)this.leave(p);
+      if(p.carried||(!moved&&!this.dirty&&p.settled))continue;
+      const r2=distance2(at,p.position);
+      if(r2<=LEAVE*LEAVE)continue;
+      // Do not freeze a visible throw in mid-air at the edge of the pool.
+      // Let it land first. A distant travel cut may suspend and later
+      // resume the motion at the last exact transform and velocity.
+      if(!p.settled&&r2<(LEAVE*2)**2&&!afloat?.(p))continue;
+      this.leave(p);
     }
     if(!moved&&!this.dirty)return;
     this.previous.x=at.x;this.previous.z=at.z;
@@ -147,6 +164,7 @@ export class PropPool {
     const asleep=body.isSleeping();
     if(p.settled&&asleep)return;
     p.position=body.translation();p.rotation=body.rotation();
+    if(asleep&&!p.settled)this.dirty=true;
     p.settled=asleep;p.changed=true;
     this.onMove?.(p);
     p.paint?.(p);

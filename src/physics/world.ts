@@ -71,7 +71,7 @@ export class GalileePhysics {
     if(!count)return 0;
     this.remainder=Math.max(0,this.remainder-count*STEP);
     const start=performance.now();
-    if(at)this.props.focus(at);
+    if(at)this.props.focus(at,this.water.afloatAtRest);
     this.props.budget();
     this.land?.update(this.props);
     this.hulls.update(this.props);
