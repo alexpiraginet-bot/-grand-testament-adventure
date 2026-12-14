@@ -26,6 +26,10 @@ type Camera={yaw:number;pitch:number;idle:number};
 type Player={pos:Vec2;heading:number};
 const pier=PIER_SITES[1],station=ROWER.station;
 export const BOAT_SPOT={x:pier.x-.16,z:BERTH.z+station*BERTH.scale,label:'Barco de pesca'};
+export const DECK_HINT={
+  walking:'Caminhe de um bordo ao outro. Salte para o lado livre para mergulhar.',
+  returning:'Voltando ao leme.',
+};
 const angle=(v:number)=>Math.atan2(Math.sin(v),Math.cos(v));
 const range=(a:Vec2,b:Vec2)=>Math.hypot(a.x-b.x,a.z-b.z);
 // A full forward stick usually takes a player all the way to the end stop.
@@ -198,7 +202,7 @@ export function harborRide(group:THREE.Group,mats:HarborMaterials,mobile:boolean
   function use(id:string,player:Player,cam:Camera,carrying:boolean,leading:boolean){
     if(id==='ride:deck'&&deckAvailable()){
       deck.toggle();
-      return deck.returning?'Voltando ao leme.':'Caminhe de um bordo ao outro. Salte para o lado livre para mergulhar.';
+      return deck.returning?DECK_HINT.returning:DECK_HINT.walking;
     }
     if(deck.active)return 'Volte ao leme para manobrar.';
     if(pierHelm&&!pilot.active){

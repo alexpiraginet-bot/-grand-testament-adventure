@@ -45,13 +45,14 @@ await page.addInitScript(()=>{
       edge:m.edgeBoat,climbs:m.climbs,jumps:m.jumps,swum:m.swum,button:b.hidden?'hidden':b.dataset.mode,
       label:b.querySelector('span').textContent,helm:r.helm,stage:r.phase,sway:r.sway,deck:r.deck,
       back:m.back,offer:a.shown?.id,choices:a.candidates.map(v=>v.id),stick:document.querySelector('#joy').className,
+      hint:document.querySelector('.home-message:not([hidden]) [role=status]')?.textContent??'',
       camera:g.camera().inside};
   };
 });
 let build='unknown';
 const note=async label=>{
   const s=await e(()=>({...window.readBoat(),inputs:window.events.splice(0)}));
-  steps.push({label,...s});console.log(label,s.time,s.mode,s.stage,s.helm,s.button,s.offer,s.deck.z,s.x,s.z);
+  steps.push({step:label,...s});console.log(label,s.time,s.mode,s.stage,s.helm,s.button,s.offer,s.deck.z,s.x,s.z);
   writeFileSync(dir+'/report.json',JSON.stringify({build,viewport,side,errors,steps},null,2));
   await page.screenshot({path:dir+'/'+label+'.jpg',type:'jpeg',quality:86});
   return s;
@@ -110,6 +111,7 @@ try{
  await frame(1/30,4);
  const prior=await note('04-nadar');
  assert.equal(prior.button,'dive');
+ assert.match(prior.hint,/Caminhe de um bordo/);
  assert.ok(prior.deck.roll*side>.001);
  const jump=await xy('#jump');
  await touch('touchStart',[thumb,jump]);await touch('touchEnd');
@@ -124,7 +126,8 @@ try{
  assert.ok(released.sway*side<0);
  await until(s=>s.mode==='swim',22,.09);
  await frame(.115,4);
- await note('06-nado');
+ const swimming=await note('06-nado');
+ assert.notEqual(swimming.hint,prior.hint,'deck instructions must leave the HUD when swimming');
  await use('shore:return');
  await until(s=>s.edge===4&&s.button==='climb',56,.083);
  await note('07-subir');

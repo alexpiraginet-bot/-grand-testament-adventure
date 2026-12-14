@@ -59,7 +59,7 @@ import {GalileeJourney} from './galilee-journey.ts';
 import {VisitCheckpoint} from './visit-checkpoint.ts';
 import {GALILEE_SITES} from './galilee-sites.ts';
 import {RoadCruise,walkingRestriction} from './galilee-cruise.ts';
-import {BOAT_SPOT} from './harbor-ride.ts';
+import {BOAT_SPOT,DECK_HINT} from './harbor-ride.ts';
 import {connectCoreRoads} from './galilee-roads-core.ts';
 import {galileeGrove} from './galilee-grove.ts';
 import {galileeLand} from './galilee-land.ts';
@@ -1711,6 +1711,7 @@ async function main() {
       gamepad.feedback();
     }
     if(((motion.inMotion||ride.active)&&household.notice.startsWith('Corra até a ponta'))||
+      (!ride.walking&&(household.notice===DECK_HINT.walking||household.notice===DECK_HINT.returning))||
       (motion.climbing&&/pela beirada|pela lateral/.test(household.notice)))household.say('',0);
     if(live&&motion.swimming&&swimPath.active&&prefs.autoCamera&&!REDUCED_MOTION&&cam.idle>.65){
       const a=player.heading-cam.yaw;
