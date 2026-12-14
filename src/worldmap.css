@@ -129,6 +129,22 @@ body:has(> #worldmap[open]) #hud{visibility:hidden}
 #worldmap .map-fleet>button[aria-pressed=true]{background:#20706d66;box-shadow:inset 0 0 0 1px #8cf8e9ab}
 #worldmap .map-fleet>button b{flex:none;margin-left:auto;font:540 13px var(--ui);font-variant-numeric:tabular-nums;color:#a6ffed}
 #worldmap #worldmap-mark.map-vessel small{color:#a6ffed}
+#worldmap .map-fishing{margin:0 0 14px}
+#worldmap .map-fishing button{
+  width:100%;min-height:58px;text-align:left;justify-content:flex-start;gap:11px;
+  padding:10px 12px;border-radius:17px;border:1px solid #ffda8a61;
+  box-shadow:var(--glint);background:linear-gradient(145deg,#f6be5d29,#fbcd720e);font-size:14px
+}
+#worldmap .map-fishing button:hover{background-color:#ffc86a1c}
+#worldmap .map-fishing button[aria-pressed=true]{background-color:#ffcb7724;border-color:#ffdb82}
+#worldmap .map-fishing small,#worldmap #worldmap-mark.map-basket small{display:block;color:#ffdf95}
+#worldmap .map-fishing small{margin-top:4px;font:500 13px/1.34 var(--ui);font-variant-numeric:tabular-nums}
+#worldmap .worldmap-scroll .map-fishing p{font-size:13px;line-height:1.42;margin:7px 2px 0}
+#worldmap .map-fishing svg,#worldmap #worldmap-mark.map-basket svg,#worldmap .worldmap-swatch.basket{
+  width:27px;height:27px;border-radius:50%;padding:3px;background:#693911;box-shadow:inset 0 0 0 1px #ffdb82;color:#fff0cb
+}
+#worldmap .worldmap-swatch.basket{display:grid;place-items:center;width:20px;height:20px;padding:0;border:0}
+#worldmap .worldmap-swatch.basket svg{width:17px;height:17px;color:#fff0cb}
 .worldmap-sources summary{cursor:pointer;display:list-item;padding:12px 0;min-height:44px;color:var(--brass);font-weight:500;font-size:14px}
 #worldmap .worldmap-sources p{font-size:13px}
 @media(max-width:980px){
@@ -200,7 +216,7 @@ body:has(> #worldmap[open]) #hud{visibility:hidden}
   .worldmap-scroll{padding:10px}
   .map-pinbar{height:52px;padding:4px 9px}
   #worldmap #worldmap-mark{gap:7px}
-  #worldmap #worldmap-mark.map-vessel svg{display:none}
+  #worldmap #worldmap-mark:is(.map-vessel,.map-basket) svg{display:none}
 }
 @media(prefers-reduced-transparency:reduce){#worldmap{background:#0d1f20}#worldmap::backdrop{background:#071211}}
 
@@ -226,3 +242,22 @@ html[data-pad] #worldmap #worldmap-walk::after{
 #worldmap .map-figures .map-headcount{font:480 13px/1.55 var(--ui);color:#e1ece9;margin:0 0 18px}
 #worldmap .map-figures h4{border-top:var(--rule);margin:12px 0 0;padding-top:16px}
 @media(max-height:520px){#worldmap .map-figures dl div{padding:9px 6px}#worldmap .map-figures dd{font-size:14px}}
+
+/* A hand-picked destination shares the top band with the objective.
+   On a short display, let the compass sit below it instead of covering
+   the map shortcut. Automatic walking has its own ETA layout. */
+@media(max-height:520px) and (max-width:550px){
+  #hud.visiting:has(#waypoint:not([hidden],.auto-walk)) .mission{
+    max-width:calc(100vw - 2 * var(--pad) - 149px)
+  }
+  #hud.visiting #waypoint:not(.auto-walk){
+    top:calc(var(--north) + 108px);left:var(--pad);transform:none;
+    max-width:calc(100vw - 2 * var(--pad) - var(--radius) - 9px)
+  }
+}
+@media(min-width:821px) and (max-width:980px){
+  #hud.visiting:has(#waypoint:not([hidden])) .district-name{display:none}
+  #hud.visiting:not(.on-touch) .sub{
+    max-width:min(62vw,100vw - 2 * (var(--pad) + var(--radius) + 14px))
+  }
+}

@@ -6,6 +6,7 @@ const durations={
   latch:.69,grain:.45,clay:.37,coin:.36,pour:.89,grind:.82,ember:.38,
   linen:.32,page:.29,basket:.37,wood:.28,net:.42,
   brush:.34,settle:.25,plunge:.79,pull:.49,skip:.128,
+  warp:.58,corks:.319,handle:.383,
 };
 export type Foley=keyof typeof durations;
 export type Footing='dirt'|'stone'|'shore'|'deck'|'wade'|'mud'|'straw';
@@ -185,6 +186,32 @@ export function bakeFoley(kind:Foley,variant=0):Float32Array{
       rub(0,.009,.38,613,3840,.0014);rub(.004,.017,.28,230,1110);
       ring(.003,712,.011,.145,189);ring(.006,1308,.007,.047,168);
       drops(.011,.056,6,.079);break;
+    case 'warp':
+      // The last turns of a wet mooring line slip across the post,
+      // releasing tension in the hull. The fibres lose pitch as they go.
+      rub(.002,.11,.43,120,940,.038);scrape(.01,.285,.123,255,3210);
+      for(let i=0;i<11;i++){
+        const u=i/11,f=279-98*u+21*random(),t=.052+.092*u+.131*u*u;
+        const level=.063*Math.sin(Math.PI*u);
+        ring(t,f,.022,level,-21);ring(t+.002,f*2.16,.012,level*.55,-34);
+      }
+      rub(.184,.076,.41,94,672,.047);
+      plank(.29,123,.238);ring(.304,96,.056,.069,-13);
+      scrape(.305,.154,.083,510,2330);break;
+    case 'corks':case 'handle':{
+      // Damp cork against a reed rim dies quickly. The loose handle
+      // twists over its binding before knocking against the other side.
+      const handle=kind==='handle';
+      const taps=handle?[.044,.143,.211]:[.002,.043,.117,.153];
+      scrape(0,handle?.221:.139,handle?.156:.083,340,2190);
+      for(const t of taps){
+        const f=(handle?353:513)+random()*117,level=.077+random()*.062;
+        ring(t,f,.009,level,-.13*f);ring(t+.0008,f*1.92,.006,.49*level,-.17*f);
+        rub(t,.012,2.6*level,210,2050,.002);
+      }
+      rub(handle?.117:.08,.054,.26,276,1230,.023);
+      drops(handle?.182:.136,.114,6,.071);break;
+    }
     case 'basket':
       rub(.006,.08,.24,320,1830,.013);grit(.019,.191,27,.082);
       rub(.096,.028,.37,760,4280);plank(.128,280,.19);break;

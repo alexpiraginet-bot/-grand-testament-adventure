@@ -9,6 +9,10 @@ import {FaunaAudio,faunaTake} from '../src/fauna-audio.ts';
 import {faunaAudioManifest} from '../src/fauna-audio-manifest.ts';
 import {bakeFoley,FOLEY_RATE,type Foley} from '../src/foley.ts';
 import {TownAudio,actionCues,footing,type TownMix} from '../src/town-audio.ts';
+import {Group} from 'three/webgpu';
+import {BOAT_SPOT,harborRide} from '../src/harbor-ride.ts';
+import type {HarborMaterials} from '../src/harbor-mesh.ts';
+import {lakeElevation} from '../src/lake-surface.ts';
 
 class Param {
   value=0;
@@ -312,6 +316,145 @@ test('fishing audio follows actual contact, a single bite and the haul without r
   assert.equal(ctx.sources.length,7);
   update('haul',4.5);update('idle',5.6);update('throw',.9,2);
   assert.equal(ctx.sources.length,7);
+});
+
+test('the three mono lake effects have smooth edges and a combined 121 KiB budget',()=>{
+  let size=0;
+  for(const kind of ['warp','corks','handle'] as const){
+    const a=bakeFoley(kind);
+    size+=a.byteLength;assert.deepEqual(a,bakeFoley(kind));
+    assert.equal(a[0],0);assert.ok(Math.abs(a.at(-1)!)<1e-5);
+    const rms=Math.sqrt(a.reduce((s,x)=>s+x*x,0)/a.length);
+    assert.ok(rms>.065&&rms<.13);
+    assert.ok(a.every(x=>Number.isFinite(x)&&Math.abs(x)<.8));
+  }
+  assert.ok(size<=121*1024);
+});
+
+test('the real helm releases the warp once on actual motion and settles once on disembarking',()=>{
+  for(const fps of [12,60,120]){
+    const {audio,step}=setup(),dt=1/fps;
+    const ride=harborRide(new Group(),{} as HarborMaterials,false,lakeElevation);
+    const player={pos:{...BOAT_SPOT},heading:0},cam={idle:0,yaw:0,pitch:.2};
+    let t=0;
+    const update=(seconds:number)=>{
+      for(let i=0;i<seconds*fps;i++){
+        ride.tick(player,cam,{run:false,move:{x:0,y:0}},false,dt,t+=dt);
+        step(dt,{ride});
+      }
+    };
+    ride.use('ride:board',player,cam,true,false);audio.action('ride:board');update(1);
+    assert.equal(ride.active,false);assert.equal(audio.stats.departures,0);
+    ride.use('ride:board',player,cam,false,false);update(2);
+    assert.equal(audio.stats.departures,0);
+    update(3);assert.equal(audio.stats.departures,1);
+    audio.stop();update(8);
+    assert.equal(ride.snapshot().phase,'free');
+    ride.use('ride:home',player,cam,false,false);update(13);
+    assert.equal(ride.snapshot().phase,'moored');
+    ride.use('ride:land',player,cam,false,false);update(4);
+    assert.equal(ride.active,false);assert.equal(audio.stats.departures,1);
+    assert.equal(audio.stats.moorings,1);assert.equal(audio.stats.sheets,0);
+  }
+});
+
+test('a two-minute sail varies the water along the hull and never stacks it over the blades',()=>{
+  const {audio,step,ctx}=setup();
+  const ride={helm:4,velocity:{x:5.6,z:0},crossing:false,voyage:{sail:0},helmPose:{y:0}};
+  const times:number[]=[],samples:number[]=[];
+  let active=0;
+  for(let i=0;i<3600;i++){
+    const t=i/30;
+    ride.voyage.sail=Math.min(1,t/2,(120-t)/2);
+    ride.helmPose.y=lakeElevation(t*5.6,410,t);
+    const started=audio.stats.washes;
+    step(1/30,{ride});
+    if(audio.stats.washes>started){
+      const end=ctx.sources.at(-1)!;
+      times.push(end.started);samples.push((end.buffer as AudioBuffer).length);
+    }
+    active=Math.max(active,audio.stats.active);
+  }
+  assert.equal(audio.stats.departures,0);assert.equal(audio.stats.sheets,2);
+  assert.ok(active<=4);assert.equal(new Set(samples).size,3);
+  assert.ok(samples.length>55&&samples.length<110);
+  const gaps=times.slice(1).map((t,i)=>t-times[i]);
+  assert.ok(Math.min(...gaps)>.76&&Math.max(...gaps)-Math.min(...gaps)>.75);
+  const before=audio.stats.washes;
+  for(let i=0;i<300;i++){
+    if(i%21===0)audio.action('ride:splash');
+    step(1/30,{ride});
+  }
+  assert.equal(audio.stats.washes,before);
+  assert.equal(audio.stats.error,null);
+});
+
+test('the floating handle follows the wave, falls off at distance and swaps ears with the camera',()=>{
+  function pass(x:number,yaw:number,fps=60,dialogue=false){
+    const {step,ctx,audio}=setup();
+    let loud=0,last=0;
+    for(let i=0;i<20*fps;i++){
+      const y=lakeElevation(-23,363,i/fps);
+      step(1/fps,{yaw,dialogue,creel:{x,y,z:0}});
+      if(!loud&&ctx.sources.length)loud=(ctx.sources[0].connected as GainNode).gain.value;
+      if(ctx.sources.length>last&&last){
+        assert.ok(ctx.sources[last].started-ctx.sources[last-1].started>=1.24);
+      }
+      last=ctx.sources.length;
+    }
+    for(let i=0;i<90;i++)step(1/fps,{creel:null});
+    assert.equal(audio.stats.rattles,last);
+    return {loud,last,pan:ctx.pans[0]?.pan.value,buffers:ctx.buffers};
+  }
+  const near=pass(4,0),far=pass(8,Math.PI);
+  assert.ok(near.last>=5&&near.last<=9);assert.equal(near.buffers,2);
+  assert.equal(near.last,far.last);assert.ok(near.pan>.8&&far.pan<-.8);
+  assert.ok(near.loud>1.7*far.loud&&far.loud>.012);
+  assert.ok(pass(4,0,60,true).loud<near.loud*.5);
+  for(const fps of [15,30,120])assert.equal(pass(6,0,fps).last,near.last);
+  assert.equal(pass(12,0).last,0);
+});
+
+test('a weak wave can guide a passing boat before the pickup radius, without rattling at rest',()=>{
+  for(const fps of [15,30,60]){
+    const {step,audio}=setup();
+    for(let i=0;i<fps;i++)step(1/fps,{creel:{x:6,y:0,z:0}});
+    assert.equal(audio.stats.rattles,0);
+    for(let i=0;9-7*i/fps>2.65;i++){
+      const t=i/fps;
+      step(1/fps,{creel:{x:9-7*t,y:.012*Math.cos(.78*t),z:0}});
+    }
+    assert.equal(audio.stats.rattles,1);
+  }
+});
+
+test('the pilot of an auxiliary sailboat can sheet in, ease off and correct without chatter',()=>{
+  const {step,audio}=setup();
+  const ride={helm:6,sailTrim:0,velocity:{x:0,z:0},crossing:false,voyage:{sail:0},helmPose:{y:0}};
+  step(.1,{ride});
+  for(let i=0;i<10;i++){ride.sailTrim=i%2?0:.62;step(.1,{ride});}
+  assert.equal(audio.stats.sheets,1);
+  for(let i=0;i<20;i++)step(.1,{ride});
+  assert.equal(audio.stats.sheets,2);
+});
+
+test('still water stays quiet, pickup drains and return settles, pauses cancel each delayed tail',t=>{
+  const doc=install(t),sfx=new Sfx(),ctx=sfx.start()!.context as unknown as Context;
+  for(let i=0;i<100;i++)sfx.world(.1,{...pos,creel:{x:5,z:0,y:i<45?0:.1}});
+  assert.equal(ctx.sources.length,0);
+  const cues=(id:string)=>actionCues(id).map(c=>c.kind);
+  assert.deepEqual(cues('shore:fill'),['pull','pour']);
+  assert.deepEqual(cues('basket:pick'),['handle','pour']);
+  assert.deepEqual(cues('basket:give'),['basket','corks']);
+  assert.deepEqual(cues('basket:help'),[]);
+  assert.deepEqual(cues('basket:offer'),[]);
+  sfx.action('basket:pick');sfx.action('basket:give');
+  assert.equal(ctx.sources.length,4);
+  for(const j of [0,2])assert.ok(ctx.sources[j+1].started>ctx.sources[j].started);
+  sfx.setPaused(true);assert.ok(ctx.sources.every(s=>s.stopped&&!s.buffer));
+  sfx.action('basket:pick');sfx.setPaused(false);sfx.setMuted(true);sfx.action('basket:give');
+  sfx.setMuted(false);doc.hidden=true;sfx.action('shore:fill');
+  assert.equal(ctx.sources.length,4);
 });
 
 test('only nearby residents move the stereo field and a stall must be staffed to make incidental sounds',()=>{

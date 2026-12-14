@@ -88,3 +88,15 @@ test("one receiver per frame: what is under way, then the player's choice, then 
   assert.deepEqual(receiver({ ongoing: null, candidates: list, chosen: null, mission: null }), { to: "target", id: "rede", label: "Pegar rede" });
   assert.deepEqual(receiver({ ongoing: null, candidates: [], chosen: null, mission: null }), { to: "none" });
 });
+
+test("a passer-by gets a greeting first and one gift only by deliberate choice", () => {
+  const speak = target("resident:3171", 0, -1, { kind: "talk" });
+  const give = target("gift:3171", 0, -1, { kind: "talk", explicit: true });
+  const list = candidates([give, speak], hero(), open);
+  assert.deepEqual(list, [speak, give]);
+  const select = (chosen: string | null, options = list) => receiver({ ongoing: null, candidates: options, chosen, mission: null });
+  assert.deepEqual(select(null), { to: "target", id: speak.id, label: speak.label });
+  assert.deepEqual(select(switchFocus(list, speak.id)), { to: "target", id: give.id, label: give.label });
+  assert.deepEqual(select(null, [give]), { to: "none" });
+  assert.deepEqual(select("gift:3169"), select(null));
+});

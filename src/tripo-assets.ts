@@ -31,8 +31,7 @@ export async function loadTripoAssets({mobile=false,onProgress,signal}:AssetLoad
       manager.onError=()=>{textureErrors++;};
       if(mobile)loader.register(parser=>{
         limited=new LimitedTextureLoader(manager,id==='heroi'?policy.heroTextureLimit:policy.sceneryTextureLimit,owner.signal);
-        // GLTF's runtime contract accepts a loader producing Texture. Its narrower type assumes HTMLImageElement.
-        parser.textureLoader=limited as unknown as THREE.TextureLoader;return{name:'GTA_mobile_texture_budget'};
+        limited.attach(parser);return{name:'GTA_mobile_texture_budget'};
       });
       try {
         owner.signal.throwIfAborted();progress.current=id;progress.phase='fetch';report();

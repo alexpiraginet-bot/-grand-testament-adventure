@@ -1,0 +1,149 @@
+// Real game on a loopback build, in an isolated browser context. No warp,
+// injected quest state, automated purchases, accounts or existing saves.
+// node tools/check_fishing_trip.mjs --webkit --chart --url=http://127.0.0.1:4173 [--shots=path]
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {mkdirSync} from 'node:fs';
+import {resolve} from 'node:path';
+const {chromium,webkit,devices}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH||'playwright');
+const option=name=>process.argv.find(v=>v.startsWith('--'+name+'='))?.slice(3+name.length);
+const base=new URL(option('url')||'http://127.0.0.1:4173');
+assert.ok(base.protocol==='http:'&&['127.0.0.1','localhost','[::1]'].includes(base.hostname));
+const folder=option('shots');
+if(folder)mkdirSync(folder,{recursive:true});
+const wk=process.argv.includes('--webkit'),touch=wk||process.argv.includes('--touch');
+const browser=await (wk?webkit:chromium).launch(wk?
+  {executablePath:process.env.PLAYWRIGHT_WEBKIT_EXECUTABLE_PATH}:
+  {executablePath:process.env.PLAYWRIGHT_EXECUTABLE_PATH,args:['--enable-unsafe-swiftshader','--use-angle=swiftshader','--ignore-gpu-blocklist']});
+try{
+ const p=await browser.newPage({...(touch?devices['iPhone 13']:{viewport:{width:960,height:540}}),deviceScaleFactor:touch?2:1});
+ const errors=[];
+ p.on('pageerror',error=>errors.push(error.message));
+ await p.route('**/_vercel/insights/**',route=>route.fulfill({body:'',contentType:'application/javascript'}));
+ const steps=n=>p.evaluate(async count=>{for(let i=0;i<count;i++)await new Promise(r=>requestAnimationFrame(r))},n);
+ const shot=async name=>{if(folder)await p.screenshot({path:resolve(folder,name+'.jpg'),type:'jpeg',quality:92,timeout:130000})};
+ console.log('ENGINE',wk?'WebKit':'Chromium',browser.version(),touch?'touch':'keyboard');
+ await p.goto(base.origin+'/?region=galilee&q=low&gl=1&fx=off&debug&dtmax=0.12',{waitUntil:'domcontentloaded',timeout:160000});
+ // The camera tracks the bearing. Propulsion and quest actions go through
+ // the ordinary input layer. The thumbstick is synthetic on mobile.
+ const tap=async (id,k)=>{if(!touch)return await p.keyboard.press(k); const b=await p.locator(id).boundingBox({timeout:7000});if(!b)throw Error('botão '+id);await p.touchscreen.tap(b.x+b.width*.5,b.y+b.height*.5)};
+ const mark=async name=>{
+  console.log('WAYPOINT',name,JSON.stringify(await p.evaluate(()=>{
+    const g=window.__gta,m=g.traversal(),r=g.harbor().ride,z=g.basket();
+    return {time:m.time,meters:m.swum,p:g.player.pos,mode:m.mode,jumps:m.jumps,climbs:m.climbs,helm:r.helm,boat:r.fleet?.locations?.[0],stage:z.stage,location:z.location,pick:z.goal,carrier:z.prop,acts:g.actions().candidates.map(c=>c.id),show:g.actions().receiver,steering:g.camera(),mark:g.navigation(),audio:g.audio()?.fishing}
+  }))); await shot(name);
+ };
+ const wait=async(fn,arg,timeout=185000)=>await p.waitForFunction(fn,arg,{timeout});
+ const confirm=async id=>{
+   for(let i=0;i<8;i++){
+    const [current,choices]=await p.evaluate(()=>[window.__gta.actions().receiver.id,window.__gta.actions().candidates.map(o=>o.id)]);
+    if(current===id){await tap('#act','e');await steps(2);console.log('AFTER',id,await p.evaluate(()=>[window.__gta.basket().stage,window.__gta.actions().receiver.id,window.__gta.harbor().ride.helm]));return}
+    if(!choices.includes(id))throw Error('fora do alcance '+id+' '+choices);
+    await tap('#switch-action','q');await steps(2);
+   }
+   throw Error('foco '+id);
+ };
+ const navigate=async (point,stop,limit=30)=>{
+  await p.evaluate(({point,stop,touch,limit})=>{
+   const g=window.__gta,j=document.querySelector('#joy').getBoundingClientRect(),c=document.querySelector('#c');
+   const begun=g.traversal().time;
+   window.autonav=null;
+   const keys=new Set();
+   const key=(code,on)=>{if(keys.has(code)===on)return;
+     if(on)keys.add(code);else keys.delete(code);
+     window.dispatchEvent(new KeyboardEvent(on?'keydown':'keyup',{key:code==='Space'?' ':code.replace('Key','').toLowerCase(),code,bubbles:true,cancelable:true}));
+   };
+   function stick(type,x,y){
+    const e=new Event('touch'+type,{bubbles:true,cancelable:true});
+    Object.defineProperty(e,'changedTouches',{value:[{identifier:20,clientX:j.x+j.width/2+x,clientY:j.y+j.height/2+y}]});c.dispatchEvent(e);
+   }
+   if(touch)stick('start',0,0);
+   function drive(forward,turn=0,run=false){
+     if(touch){stick('move',turn*49,-forward*(run?82:40));return}
+     key('KeyW',forward>.12);key('KeyS',forward<-.12);key('KeyA',turn<-.25);key('KeyD',turn>.25);key('ShiftLeft',run)
+   }
+   function done(result){drive(0);if(touch)stick('end',0,0);key('Space',false);window.autonav=result}
+   let jumped=false;
+   function frame(){
+    const m=g.traversal(),r=g.harbor().ride,b=g.basket();
+    const active=r.active,p=g.player.pos;
+    const goal=typeof point==='string'?b.goal:point;
+    if(!goal)return done('perdi o objetivo');
+    const dx=goal.x-p.x,dz=goal.z-p.z,d=Math.hypot(dx,dz),yaw=Math.atan2(dx,-dz);
+    const acts=g.actions().candidates;
+    if(point==='pick'&&acts.some(o=>o.id==='basket:pick')||point==='give'&&acts.some(o=>o.id==='basket:give'))return done('ok');
+    if(d<=stop&&typeof point!=='string')return done('ok');
+    if(m.time-begun>limit)return done('tempo '+JSON.stringify({d,dx,dz,active,point,heading:r.heading,location:p}));
+    if(active){
+     const turn=r.fleet.locations[0]?.turn??0;
+     const err=Math.atan2(Math.sin(yaw-r.heading),Math.cos(yaw-r.heading)),ahead=err-.23*turn;
+     const push=Math.abs(err)<.48?(d>5?1:.55):0;
+     drive(push,Math.max(-1,Math.min(1,ahead*2.35)),d>11&&Math.abs(err)<.17);
+     g.cam.idle=0;g.cam.yaw=r.heading+.11;g.cam.pitch=.35;
+    }else{
+     g.cam.yaw=yaw;g.cam.idle=0;g.cam.pitch=.16;
+     drive(d>2.1?1:.57,0,d>3.5);
+     if(!jumped&&point.jump&&p.z>357.6){key('Space',true);key('Space',false);jumped=true}
+    }
+    requestAnimationFrame(frame);
+   }
+   frame();
+  },{point,stop,touch:!!touch,limit});
+  await wait(()=>window.autonav);const result=await p.evaluate(()=>window.autonav);
+  if(result!=='ok')throw Error(result);
+ };
+ try{
+  await wait(()=>window.__gta?.basket&&!document.querySelector('#go').disabled);
+  await p.locator('#visit-lake').click({timeout:50000});
+  await wait(()=>window.__gta.visiting());
+  await steps(5);
+  console.log('BUILD',await p.evaluate(()=>window.__gta.build));
+  await mark('02-cais');
+  const chart=process.argv.includes('--chart');
+  const checkPin=async expected=>{
+    if(!chart)return;
+    await steps(2);
+    const mark=await p.evaluate(()=>window.__gta.navigation());
+    assert.equal(mark?.label??null,expected);
+  };
+  if(chart){
+    await wait(()=>window.__gta.residents().portraits.includes('pescador'));
+    const click=async query=>touch?await p.locator(query).tap({timeout:30000}):await p.locator(query).click({timeout:30000});
+    await click('#mapbtn');await click('#worldmap-vessels');
+    const lead='.map-fleet .map-fishing button';
+    assert.match(await p.locator(lead).innerText(),/Encontre o pescador/);
+    await click(lead);
+    assert.equal(await p.locator(lead).getAttribute('aria-pressed'),'true');
+    await shot('02-rumo');await click('#worldmap-close');await checkPin('Pescador do cais');
+  }
+  await navigate({x:-3.65,z:365.4,jump:true},.68);
+  await mark('03-agua');
+  await navigate({x:-22.15,z:362.72},.45);
+  await p.evaluate(()=>{const g=window.__gta;g.cam.yaw=-.23;g.cam.idle=0;g.cam.pitch=.124});
+  await wait(()=>window.__gta.actions().candidates.some(a=>a.id==='basket:help'));
+  await mark('04-pesca');await confirm('basket:help');
+  await wait(()=>window.__gta.basket().stage==='accepted');
+  await checkPin('Cesto de junco');await mark('05-pedido');
+  const r=-.87,side=-1,u=-.4,f=side*(1.08*.94+.79),s=Math.sin(r),c=Math.cos(r);
+  await navigate({x:-33+c*u+s*f,z:367-s*u+c*f},.31);
+  await p.evaluate(a=>{let g=window.__gta;g.cam.yaw=a;g.cam.idle=0},Math.atan2(-s*side,c*side));
+  await steps(4);await mark('06-barco');
+  await tap('#jump','Space');await steps(7);
+  await wait(()=>window.__gta.harbor().ride.helm===6,null,65000);await mark('07-leme');
+  await navigate('pick',0,33);await mark('08-cesto');
+  await confirm('basket:pick');await wait(()=>window.__gta.basket().stage==='returned',null,18000);await wait(()=>window.__gta.basket().location==='deck'&&!window.__gta.basket().moving);
+  await checkPin('Pescador');await mark('09-conves');
+  await navigate('give',0,42);await mark('10-entrega');await confirm('basket:give');
+  await wait(()=>window.__gta.basket().stage==='completed'&&!window.__gta.basket().moving);await checkPin(null);await mark('11-fim');
+  const proof=await p.evaluate(()=>{
+   const g=window.__gta,m=g.traversal(),r=g.harbor().ride;
+   return {stage:g.basket().stage,prop:g.basket().location,pilot:r.helm,metres:r.fleet.locations.find(f=>f.id===6)?.distance,swam:m.swum,climbed:m.climbs,jumped:m.jumps};
+  });
+  assert.equal(proof.stage,'completed');assert.equal(proof.prop,'stern');assert.equal(proof.pilot,6);
+  assert.ok(proof.metres>33&&proof.swam>25&&proof.climbed>0&&proof.jumped>0);
+  await p.reload({waitUntil:'domcontentloaded',timeout:160000});await wait(()=>window.__gta?.visiting&&!document.querySelector('#go').disabled);
+  await p.locator('#visit-lake').click({timeout:34000});
+  await wait(()=>window.__gta.visiting()&&window.__gta.basket().stage==='completed');await steps(7);await mark('12-depois');
+  assert.deepEqual(errors,[]);console.log('VOLTA OK',JSON.stringify(proof));
+ }catch(e){await mark('99-erro');throw e}
+}finally{await browser.close()}

@@ -22,6 +22,10 @@ import {StreetCrowd,type Wardrobe} from '../src/residents.ts';
 import {StreetSpace,squared} from '../src/street-space.ts';
 import {StreetNeighbours} from '../src/street-neighbours.ts';
 import {exploration} from '../src/traversal-scene.ts';
+import {Household} from '../src/household.ts';
+import {MarketPlay} from '../src/market-play.ts';
+import {ContextAction} from '../src/context-action.ts';
+import {candidates,receiver,switchFocus} from '../src/interactions.ts';
 
 const bytes=(file:string)=>readFileSync(new URL('../'+file,import.meta.url));
 const json=(file:string)=>JSON.parse(bytes(file).toString());
@@ -327,4 +331,65 @@ test('after a brush, both travellers pass the stationary hero together and resum
   assert.ok(d(r,start)>3&&r.speed>.3&&q.speed>.3);
   assert.equal(r.reaction,undefined);
   assert.equal(c.contact.diagnostics().spoken,1);
+});
+
+test('a greeting ends a passing reply, the shoulder relaxes and one explicit gift keeps its recipient',()=>{
+  const {physics,harbor}=city,crowd=cast(),life=new Household(physics);
+  const market=new MarketPlay(city.market,life),button=new ContextAction();
+  const hero=exploration({physics,harbor,deck:harbor.deckHeight,wave:()=>0,crowd:()=>crowd,
+    other:()=>false,boat:()=>undefined,say:()=>{}});
+  // At this crossing in Capernaum the second walker becomes the better
+  // aligned candidate while the hero is braking after a shoulder brush.
+  const pos={x:-21.54566,z:45.47636},body={pos,heading:Math.PI/2},dt=1/30;
+  life.trade.figs=2;
+  crowd.setDensity('max');crowd.update(pos,0);
+  hero.carry(pos,physics.heightAt(pos.x,pos.z));
+  const options=()=>candidates(crowd.targets(pos,life.trade.figs>0),{...body,height:hero.motion.y},
+    {clearLine:(a,b)=>physics.clearLine(a,b),deepWater:()=>false});
+  const choose=(chosen:string|null)=>receiver({candidates:options(),chosen,ongoing:null,mission:null});
+  let t=0;
+  const walk=(run:boolean)=>{
+    t+=dt;hero.prepare(body,t,body.heading,dt,true);
+    hero.manual(body,dt,{x:run?1:0,z:0,run,jump:false});
+  };
+  const update=()=>crowd.update(pos,dt,[],{x:pos.x-4.8,z:pos.z});
+  while(!hero.dialogue()&&t<1){walk(true);update();}
+  const first=crowd.contact.diagnostics().last;
+  assert.ok(first&&Math.abs(hero.bump)>.5);
+  assert.equal(hero.dialogue()?.speaker,'Você');
+  const talk='resident:'+first.id,give='gift:'+first.id;
+  const confirm=(shown:ReturnType<typeof choose>,current:ReturnType<typeof choose>,expected:string)=>{
+    button.present(shown);
+    const selected=button.take(true,current);
+    assert.ok(selected.to==='target'&&selected.id===expected);
+    hero.endAside();
+    const r=crowd.greet(first.id)!;
+    if(expected===give)assert.ok(market.offer(r,crowd));
+    else market.converse(r,crowd);
+    assert.equal(hero.dialogue(),null);
+    return 'resident:'+r.id;
+  };
+  const shown=choose(null);
+  walk(false);
+  const focus=confirm(shown,choose(null),talk);
+  assert.equal(life.trade.figs,2);
+  assert.ok(Math.abs(hero.bump)>0);
+  update();walk(false);
+  assert.notEqual(options()[0].id,talk);
+  const switched=switchFocus(options(),focus);
+  assert.equal(switched,give);
+  const gift=choose(switched);
+  update();walk(false);
+  const back=confirm(gift,choose(switched),give);
+  assert.match(life.notice,/Agradeço os figos/);
+  const after=choose(back);
+  update();walk(false);
+  confirm(after,choose(back),talk);
+  assert.equal(life.trade.figs,1);
+  for(let i=0;i<120;i++){
+    update();walk(false);
+    assert.equal(hero.dialogue(),null);
+    if(i>15)assert.equal(hero.bump,0);
+  }
+  assert.equal(crowd.contact.diagnostics().spoken,1);
 });

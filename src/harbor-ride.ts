@@ -385,6 +385,8 @@ export function harborRide(group:THREE.Group,mats:HarborMaterials,mobile:boolean
     get helmPose(){return others?.pose??pose;},
     get anchored(){return others?others.anchored:pilot.phase==='floating';},
     get anchorPoint(){return others?.anchor??seat;},
+    get sailTrim(){return others?.active?.trim??pilot.hoist;},
+    get manual(){return !!others?.active||pilot.phase==='free';},
     get canHop(){return !!others?.active||pilot.canHop;},
     get canSwim(){return others?.active?!!others.active.landing(others.seat):pilot.canSwim;},
     get velocity(){return others?.active?.velocity??pilot.velocity;},

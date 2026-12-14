@@ -3,7 +3,7 @@ import type {Vec2} from './missions.ts';
 import type {Resident,StreetPlan} from './residents.ts';
 import {PEDESTRIAN_RADIUS,StreetSpace,squared,segmentDistance2} from './street-space.ts';
 import type {StreetNeighbours} from './street-neighbours.ts';
-import {HERO_RADIUS,type BrushReaction} from './street-contact.ts';
+import {BRUSH_YIELD,HERO_RADIUS,SHORT_STEP,STEP_AHEAD,type BrushReaction} from './street-contact.ts';
 
 export type Other=Vec2&{radius?:number;kind?:string};
 const angle=(x:number)=>Math.atan2(Math.sin(x),Math.cos(x));
@@ -225,10 +225,11 @@ export class StreetMotion {
     // Two travellers sometimes have to share an aisle narrower than two
     // arm spans. Keep the normal collision checks but, when no wide step
     // fits, allow the resident to offer just their half of the passage.
-    if(!r.detour)for(const offset of [.63,.42,.30,.22,.16]){
+    if(!r.detour)for(const offset of [.63,.42,.30,SHORT_STEP,.16]){
       const shift=-side*offset;
-      const q={x:r.x+dx*.045-dz*shift,z:r.z+dz*.045+dx*shift};
-      if(Math.abs(lateral+shift)<=Math.abs(lateral)||!this.safeSide(r,q,true))continue;
+      const ahead=lateral*shift<0?STEP_AHEAD:.045;
+      const q={x:r.x+dx*ahead-dz*shift,z:r.z+dz*ahead+dx*shift};
+      if((lateral+shift)*shift<=0||!this.safeSide(r,q,true))continue;
       r.detour=q;
       r.retry=.58;
       return true;
@@ -310,9 +311,10 @@ export class StreetMotion {
     const anchor=squared(r,r.route[0])<.22**2;
     const guest=r.partner!==null?this.people[r.partner]:null;
     const talking=!!(guest&&anchor&&squared(guest,guest.route[0])<.25**2&&guest.attention<=0&&!guest.reaction);
-    const exchange=!focused&&d2<3.6**2?r.reaction:undefined;
+    const notice=!focused?r.reaction:undefined;
+    const exchange=d2<3.6**2?notice:undefined;
     // The actor can finish a reply while walking back to their errand.
-    const reaction=exchange&&exchange.elapsed<1.84?exchange:undefined;
+    const reaction=exchange&&exchange.elapsed<BRUSH_YIELD?exchange:undefined;
     const walker=r.route.length>1||squared(r,r.route[0])>1e-8;
     let yielding=false;
     if(reaction){
@@ -321,10 +323,14 @@ export class StreetMotion {
       // At the end of a narrow sidestep the two shoulders can still be
       // touching. If the next leg separates them, finish the exchange on
       // the walk rather than turning back across the hero's camera.
-      if(reaction.motion==='step'&&!r.detour&&!r.wait&&r.route.length>1&&d2<.87**2){
+      const mayLeave=!r.wait||!r.loop&&r.partner===null;
+      if(reaction.motion==='step'&&!r.detour&&mayLeave&&r.route.length>1&&d2<.87**2){
         const x=this.player.x-r.x,z=this.player.z-r.z,target=r.route[r.next];
-        if(x*reaction.dx+z*reaction.dz>.015&&x*(target.x-r.x)+z*(target.z-r.z)<-.02)
+        if(x*(target.x-r.x)+z*(target.z-r.z)<-.02){
+          // A shopper can cut a stop short. Never split a travelling party.
+          r.wait=0;
           reaction.motion='resume';
+        }
       }
       yielding=reaction.motion==='wait'||reaction.motion==='step'&&!r.detour;
     }else if(!r.station&&!focused&&(r.detour||walker&&!r.wait||d2<9**2)){
@@ -364,18 +370,29 @@ export class StreetMotion {
     const target=r.detour??r.route[r.next];
     let face=focused||exchange&&!walking?this.player:walking||yielding?target:talking?guest:anchor?r.watch:null;
     if(!face&&r.wait>0&&r.route.length>2&&r.wait<.48)face=target;
-    const yaw=face?headingTo(r,face):r.heading;
-    r.heading+=clamp(angle(yaw-r.heading),-dt*3.86,dt*3.86);
+    let yaw=face?headingTo(r,face):r.heading;
+    // A single short step behind a shoulder is easier than turning around
+    // twice. Reverse the gait, not the movement or collision checks.
+    const backstep=walking&&r.detour&&reaction?.motion==='step'&&
+      squared(r,target)<.27**2&&Math.cos(yaw-r.heading)<-.5;
+    if(backstep)yaw+=Math.PI;
+    const turn=dt*(notice&&!walking?1.72:3.86);
+    r.heading+=clamp(angle(yaw-r.heading),-turn,turn);
     const bearing=d2<3.6**2?angle(headingTo(r,this.player)-r.heading):Math.PI;
     let look=0;
-    if(exchange)look=clamp(bearing,-1.06,1.06);
+    if(exchange)look=Math.abs(bearing)>2.68&&Math.abs(r.look)>.18?
+      Math.sign(r.look)*1.06:clamp(bearing,-1.06,1.06);
+    else if(notice?.spoken)look=0;
     else if(focused||Math.abs(bearing)<1.26&&!talking)look=clamp(bearing,-.76,.76);
     else if(r.wait>0||r.station)look=.23*Math.sin(r.phase+r.time*.79);
-    r.look+=(look-r.look)*(1-Math.exp(-dt*6));
+    // A glance trails the passer-by briefly. Do not follow them with the
+    // body or prolong a stop just because the reply is still playing.
+    const ease=notice?.spoken&&!exchange&&notice.elapsed<BRUSH_YIELD?1.35:6;
+    r.look+=(look-r.look)*(1-Math.exp(-dt*ease));
 
     if(walking){
       const d=range(r,target);
-      const pace=r.detour&&this.pace>1&&d2<1.9**2?1.57:r.pace;
+      const pace=backstep?.79:r.detour&&this.pace>1&&d2<1.9**2?1.57:r.pace;
       const desired=(r.loop&&!r.detour?pace:Math.min(pace,Math.sqrt(5.6*d)))*Math.max(0,Math.cos(yaw-r.heading));
       r.speed+=clamp(desired-r.speed,-dt*6,dt*3.55);
       const distance=Math.min(d,r.speed*dt);
@@ -387,14 +404,14 @@ export class StreetMotion {
           if(r.stuck>.67+(r.phase%1.12))this.turnBack(r);
         }else{
           this.bodies.move(r,q);r.stuck=0;
-          r.stride+=distance*(Math.PI*2)/(1.03*r.height/1.73);
+          r.stride+=(backstep?-distance:distance)*(Math.PI*2)/(1.03*r.height/1.73);
           r.y=r.deck?this.harbor!.deckHeight(r.x,r.z)!:this.space.height(r);
           if(distance===d)arrive(r);
         }
       }
     }else r.speed=0;
     if(focused)r.gesture='greet';
-    else if(exchange)r.gesture='pardon';
+    else if(exchange||notice?.spoken)r.gesture='pardon';
     else if(r.station)r.gesture=(r.time+r.phase)%6<3.8?'work':'serve';
     else if(talking&&!walking){
       const phase=r.phase+guest!.phase;

@@ -8,6 +8,12 @@ import {STRIDE_SECONDS} from './foot-gait.ts';
 
 type StreetPerson=Vec2&{id:number;speed:number;stride:number;station?:{kind:string}|null};
 type NetState=Pick<ReturnType<Fishing['snapshot']>,'phase'|'casts'|'elapsed'>;
+// Read the live helm directly. The diagnostics snapshot also copies all
+// the waypoints and the other boats, which the sound mix never needs.
+type Ride={readonly helm:number|null;readonly crossing:boolean;readonly velocity:Vec2;
+  readonly helmPose:{y:number};readonly sailTrim?:number;readonly voyage:{sail:number}};
+type Bob=Vec2&{y:number;mark:number;dir:number;peak:number;first:boolean};
+type Voyage={id:number;departed:boolean;raised:boolean;y:number;last:number;wash:number;distance:number};
 type Animal=Pick<FaunaAgent,'id'|'kind'|'x'|'z'|'speed'>&{
   care?:Pick<NonNullable<FaunaAgent['care']>,'response'|'elapsed'>;
 };
@@ -22,7 +28,7 @@ export type TownMix=Vec2&{
   yaw:number;speed:number;height:number;walkTime?:number;
   deck:boolean;inside:boolean|Pick<Dwelling,'fixtures'|'plan'>|null;night:boolean;dialogue?:boolean;
   people?:readonly StreetPerson[];animals?:readonly Animal[];fishing?:NetState;
-  traversal?:TraversalMix;
+  traversal?:TraversalMix;ride?:Ride;creel?:(Vec2&{y:number|null})|null;
 };
 type Voice={
   source:AudioBufferSourceNode;gain:GainNode;pan:StereoPannerNode|null;
@@ -88,6 +94,13 @@ export function actionCues(id:string,service?:string,coins=0):Cue[]{
       break;
     case 'door':add('latch',.235);break;
     case 'water':add('clay',.073);add('pour',.081,.09);break;
+    case 'shore':
+      if(code==='fill'){add('pull',.041,0,1.26);add('pour',.074,.124,.93);}
+      break;
+    case 'basket':
+      if(code==='pick'){add('handle',.091);add('pour',.054,.082,1.29);}
+      if(code==='give'){add('basket',.073);add('corks',.061,.143,.88);}
+      break;
     case 'grain':add('grain',.138);break;
     case 'mill':add('grind',.112);add('grind',.08,.74,.945);break;
     case 'oven':add('wood',.112);add('ember',.074,.17);break;
@@ -153,11 +166,18 @@ export class TownAudio {
   private marketAt=1.1;
   private netPhase:NetState['phase']='idle';
   private cast=0;
+  private bob:Bob|null=null;
+  private rattleAt=0;
+  private voyage:Voyage|null=null;
+  private bladeAt=-1;
+  private sheetAt=0;
+  private lastWash=0;
   private residentStride=new Map<number,number>();
   private heard=new Map<string,{time:number;elapsed:number;response:string;next:number}>();
   private failure:string|null=null;
   private counters={steps:0,surface:'dirt' as Footing,actions:0,people:0,market:0,animals:0,panels:0,
-    leaps:0,landings:0,splashes:0,strokes:0,kicks:0,brushes:0,grabs:0,skips:0};
+    leaps:0,landings:0,splashes:0,strokes:0,kicks:0,brushes:0,grabs:0,skips:0,
+    departures:0,moorings:0,sheets:0,washes:0,rattles:0};
   constructor(ctx:AudioContext,master:GainNode){
     this.ctx=ctx;this.master=master;
     this.tape=new VillageTape(ctx);
@@ -205,6 +225,8 @@ export class TownAudio {
     this.residentStride.clear();this.heard.clear();this.tape.pause();
     if(this.idle!==null){window.cancelIdleCallback(this.idle);this.idle=null;}
     this.standingOn=null;this.stroke=null;this.contactAt=this.splashAt=0;
+    if(this.voyage)this.voyage.last=0;
+    this.bob=null;
   }
   private play(kind:Foley,amp:number,opts:Options={}){
     const ctx=this.ctx;
@@ -234,9 +256,15 @@ export class TownAudio {
     }
   }
   action(id:string,service?:string,coins=0){
+    const oars=id==='ride:splash';
+    if(oars)this.bladeAt=this.time;
     let played=false;
     for(const c of actionCues(id,service,coins)){
-      if(this.play(c.kind,c.gain,{after:c.after,rate:c.rate}))played=true;
+      // Each wet blade comes from the rig. Small changes in the thole's
+      // delay and the pitch of the blade keep long rows from looping.
+      const after=oars&&c.kind==='wood' ? .055+.064*this.random():c.after;
+      const rate=oars?(c.rate??1)*(.89+.2*this.random()):c.rate;
+      if(this.play(c.kind,c.gain,{after,rate}))played=true;
     }
     if(played)this.counters.actions++;
   }
@@ -262,9 +290,94 @@ export class TownAudio {
     dt=Math.min(.1,dt);this.time+=dt;
     this.hero(dt,s);
     this.fishing(s.fishing);
+    this.boat(s);
+    this.creel(dt,s);
     this.street(s);
     this.animals(dt,s);
     if(s.traversal)this.warmMovement();
+  }
+  private boat(s:TownMix){
+    const r=s.ride,id=r?.helm;
+    if(!r||id==null){this.voyage=null;return;}
+    const level=s.dialogue?.57:1;
+    let v=this.voyage;
+    if(r.crossing){
+      // A landing is the real handoff from the helm to the gangway.
+      // Merely attempting to board a boat must not make a sound.
+      if(v?.last&&v.departed&&v.id===id&&this.play('wood',.046*level,{rate:.73}))this.counters.moorings++;
+      this.voyage=null;return;
+    }
+    if(!v?.last||v.id!==id){
+      // Enable sound halfway through a journey without replaying the
+      // launch, or catching up on the sail that was already hoisted.
+      const velocity=r.velocity,departed=v?.id===id&&v.departed||Math.hypot(velocity.x,velocity.z)>.74;
+      this.voyage={id,departed,raised:(r.sailTrim??r.voyage.sail)>.3,y:r.helmPose.y,last:this.time,wash:1.6,distance:0};
+      return;
+    }
+    // Only sample pilot getters at ~15 Hz. Velocity is in physical m/s
+    // before optional fast travel, so 4x crossings do not chatter.
+    const elapsed=this.time-v.last;
+    if(elapsed<.065)return;
+    v.last=this.time;
+    const velocity=r.velocity,speed=Math.hypot(velocity.x,velocity.z),sail=r.sailTrim??r.voyage.sail,y=r.helmPose.y;
+    if(!Number.isFinite(speed)||!Number.isFinite(y))return;
+    const chop=clamp(Math.abs(y-v.y)/(.082*elapsed),0,1);
+    v.y=y;
+    if(!v.departed&&speed>.24){
+      v.departed=true;
+      if(this.play('warp',.074*level,{rate:.92+.16*this.random()}))this.counters.departures++;
+    }
+    // The auxiliary square sails also spill on release of the stick.
+    // Don't chatter through every small correction of the helm.
+    if(this.time>=this.sheetAt&&(v.raised?sail<.19:sail>.38)){
+      v.raised=!v.raised;this.sheetAt=this.time+1.18;
+      if(this.play('linen',.068*level,{rate:v.raised?.73:1.14,pan:-.16})){
+        this.counters.sheets++;
+        this.play('warp',.033*level,{rate:v.raised?1.22:.83,after:.103,pan:.19});
+      }
+    }
+    // Wait for a few metres of wake, then let the next short wave
+    // break alongside the bow. Water already heard at the blades wins.
+    if(speed<.61||this.time-this.bladeAt<.83){v.distance=0;return;}
+    v.distance+=speed*elapsed;
+    if(v.distance<v.wash||chop<.21&&v.distance<v.wash+1.3)return;
+    v.distance=0;v.wash=4.7+this.random()*5.3;
+    const side=(velocity.x*Math.cos(s.yaw)+velocity.z*Math.sin(s.yaw))/speed;
+    const power=clamp(speed/5.7,0,1),amp=(.015+.028*power)*(.76+.24*chop);
+    this.lastWash=(this.lastWash+1+Math.floor(2*this.random()))%3;
+    const kind=this.lastWash===0?'pour':this.lastWash===1?'pull':'net';
+    if(this.play(kind,amp*level,{ambient:true,rate:.7+.29*this.random()+.13*power,
+      pan:.34*side+.44*(this.random()-.5)}))this.counters.washes++;
+  }
+  private creel(dt:number,s:TownMix){
+    const q=s.creel,d=q?near(s,q):Infinity;
+    if(!q||!(d<100)||q.y==null||!Number.isFinite(q.y)||s.inside){this.bob=null;return;}
+    const b=this.bob;
+    // Hysteresis keeps a boat crossing the edge of earshot from
+    // spending its first, best audible cue on the very quiet fringe.
+    if(!b&&d>8.5**2)return;
+    if(!b||Math.abs(q.y-b.y)>.35*dt||near(q,b)>1){
+      this.bob={x:q.x,z:q.z,y:q.y,mark:q.y,dir:0,peak:0,first:true};
+      return;
+    }
+    // Count turns in the actual buoy motion. The first few millimetres
+    // make the basket locatable even during a short swim past it.
+    const speed=(q.y-b.y)/dt;
+    b.x=q.x;b.z=q.z;b.y=q.y;
+    if(Math.abs(speed)<(b.first ? .00035 : .0015))return;
+    const dir=Math.sign(speed),turn=b.dir!==0&&b.dir!==dir;
+    // A weak wave at the top of its arc is still audible up close.
+    const travel=Math.abs(q.y-b.mark);
+    const threshold=b.first ? .0005+.0035*clamp((d-6.5**2)/30,0,1) : .004;
+    b.peak=Math.max(b.peak,Math.abs(speed));b.dir=dir;
+    if(!turn&&!(b.first&&travel>threshold))return;
+    const energy=clamp(b.peak/.046,0,1);
+    if(turn){b.mark=q.y;b.peak=0;}
+    if(travel<threshold||this.time<this.rattleAt)return;
+    b.first=false;this.rattleAt=this.time+1.25;
+    const amp=(.042+.025*energy)*(1-Math.sqrt(d)/10)**.72;
+    if(this.play(dir>0?'handle':'corks',amp*(s.dialogue?.46:1),
+      {ambient:true,rate:.79+.17*energy+.19*this.random(),pan:pan(s,q)}))this.counters.rattles++;
   }
   private hero(dt:number,s:TownMix){
     // Use actual mixer travel, including the wrap at the end of the clip.

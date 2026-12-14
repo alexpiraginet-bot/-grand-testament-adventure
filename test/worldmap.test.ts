@@ -1,7 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {constrainMap,mapScaleBar,projectMap,vesselView,zoomMap,type MapView} from '../src/worldmap.ts';
-import {vesselAt} from '../src/cartography-ink.ts';
+import {fishingLead} from '../src/lake-basket.ts';
+import {fishingAt,vesselAt} from '../src/cartography-ink.ts';
 
 const view:MapView={width:800,height:600,size:3072,zoom:1,center:{x:0,z:0}};
 const close=(a:number,b:number)=>assert.ok(Math.abs(a-b)<1e-8,`${a} != ${b}`);
@@ -49,6 +50,23 @@ test('a saved boat marker follows its moving hull without claiming the port or a
   assert.equal(vesselAt({...anchor,label:'Barco de pesca'},fleet),null);
   assert.equal(vesselAt(old,[]),null);
   assert.equal(vesselAt(null,fleet),null);
+});
+
+test('a basket bearing tolerates mooring drift and releases without claiming another fishing point',()=>{
+  const basket={x:-5,z:385,label:'Cesto de junco',stage:'accepted' as const,objective:'Recolha',guidance:''};
+  const fisher={x:-23.84,z:357.17,label:'Pescador',stage:'returned' as const,objective:'Devolva',guidance:''};
+  assert.equal(fishingAt({...basket,x:-27},basket),basket);
+  assert.equal(fishingAt({...basket,x:-60},basket),null);
+  assert.equal(fishingAt(basket,fisher),null);
+  assert.equal(fishingAt(fisher,fisher),fisher);
+  assert.equal(fishingAt({...fisher,z:390},fisher),null);
+  assert.equal(fishingAt({...fisher,label:'Porto de Cafarnaum'},fisher),null);
+  const lead=fishingLead();
+  assert.equal(fishingAt({...lead},lead),lead);
+  assert.equal(fishingAt(lead,basket),null);
+  assert.equal(fishingAt(lead,fisher),null);
+  assert.equal(fishingAt(fisher,null),null);
+  assert.equal(fishingAt(null,basket),null);
 });
 
 test('a direct swimming bearing fits beside the map tools on phones and desktops',()=>{

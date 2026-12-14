@@ -282,6 +282,13 @@ export class VillagePhysics {
         }
         if(!changed)break;
       }
+      // A tangent projection near a rounded corner can lengthen a sweep.
+      // Keep its direction, cap it to the requested travel and re-test it.
+      const sx=x-out.x,sz=z-out.z,travel=sx*sx+sz*sz,budget=mx*mx+mz*mz;
+      if(travel>budget+1e-12){
+        const scale=Math.sqrt(budget/travel);
+        x=out.x+sx*scale;z=out.z+sz*scale;
+      }
       if(other(x,z)||this.blocked(x,z)||Math.hypot(x-out.x,z-out.z)>.115)return false;
       if(Math.abs(this.heightAt(x,z)-this.heightAt(out.x,out.z))>.265)return false;
       out.x=x;out.z=z;return true;

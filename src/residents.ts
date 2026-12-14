@@ -13,7 +13,8 @@ import {StreetNeighbours} from './street-neighbours.ts';
 import {PEDESTRIAN_RADIUS as RADIUS,StreetSpace,squared as dist2} from './street-space.ts';
 import {planRoutines} from './street-routines.ts';
 import {StreetMotion,type Other} from './street-motion.ts';
-import {HERO_RADIUS,StreetContact} from './street-contact.ts';
+import {HERO_RADIUS,SHORT_STEP,STEP_AHEAD,StreetContact} from './street-contact.ts';
+import {BODY_RADIUS} from './village-physics.ts';
 
 export const RESIDENT_RADIUS=RADIUS;
 export type Occupant=Vec2&{radius:number};
@@ -88,7 +89,16 @@ export class StreetCrowd {
       if(this.bodies.blocked(x,z,HERO_RADIUS))return false;
       if(r.deck)return plan.harbor?.deckHeight(x,z)!=null;
       // The hero can use reserved dialogue, market and story approaches.
-      return !space.blocked({x:x-.46*dx,z:z-.46*dz},{x:x+.46*dx,z:z+.46*dz},true);
+      if(!space.blocked({x:x-.46*dx,z:z-.46*dz},{x:x+.46*dx,z:z+.46*dz},true))return true;
+      if(r.station||r.loop)return false;
+      // A narrow aisle may only fit both shoulders if the walker steps
+      // across. Check the proposed side before either body commits to it.
+      const q={x:r.x+dx*STEP_AHEAD+dz*side*SHORT_STEP,z:r.z+dz*STEP_AHEAD-dx*side*SHORT_STEP};
+      // StreetSpace already pads the wall by a walker's radius. Correct
+      // for the smaller player collider, leaving a centimetre for sliding.
+      const gap=BODY_RADIUS+HERO_RADIUS+.01-SHORT_STEP;
+      const h={x:r.x-dz*side*gap,z:r.z+dx*side*gap};
+      return !space.blocked(h,h,true)&&space.clear(r,q)&&space.clear(q,r.route[r.next]);
     });
   }
   setDensity(level:Density){
@@ -151,8 +161,8 @@ export class StreetCrowd {
   targets(p:Vec2,gift=false):Target[]{
     return this.near.filter(r=>dist2(r,p)<2.5**2).flatMap(r=>{
       const common={kind:'talk' as const,anchor:{x:r.x,z:r.z},height:r.y,available:true};
-      const list=[{...common,id:'resident:'+r.id,label:'Falar · '+this.label(r)}];
-      if(gift)list.push({...common,id:'gift:'+r.id,label:'Oferecer figos · '+this.label(r)});
+      const list:Target[]=[{...common,id:'resident:'+r.id,label:'Falar · '+this.label(r)}];
+      if(gift)list.push({...common,explicit:true,id:'gift:'+r.id,label:'Oferecer figos · '+this.label(r)});
       return list;
     });
   }

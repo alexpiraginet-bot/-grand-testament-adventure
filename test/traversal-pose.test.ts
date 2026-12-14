@@ -365,3 +365,48 @@ test('the reversible overlay preserves the mixer, cross-slope stance, rig and lo
   }
   assert.equal(JSON.stringify(animations.map(c=>THREE.AnimationClip.toJSON(c))),clipJSON);
 });
+
+test('a deep-water haul trails both feet, leans into the pull and opens space for the leading knee',real,async()=>{
+  const motion=new Traversal();
+  const {root,tick,settle,at,mesh}=await fixture(()=>motion.y);
+  const edge={x:0,z:0},scale=.96;
+  const grip={point:{x:0,z:-1.1*scale},edge,top:.71*scale,floor:.176*scale,heading:0,helm:Math.PI/2,boat:true};
+  const world:TravelSpace={support:()=>-3,ceiling:()=>Infinity,move:p=>p,ledge:()=>grip};
+  const body={pos:{x:0,z:.67},heading:0};
+  motion.reset(body.pos,-3);
+  root.position.set(0,motion.y,body.pos.z);settle({swim:1,depth:3});
+  const {skinIndex,skinWeight}=mesh.geometry.attributes;
+  const surface:number[]=[];
+  for(let i=0;i<skinIndex.count;i++){
+    let j=0;
+    for(let k=1;k<4;k++)if(skinWeight.getComponent(i,k)>skinWeight.getComponent(i,j))j=k;
+    const bone=mesh.skeleton.bones[skinIndex.getComponent(i,j)];
+    if(/Head|Neck|Foot|Toe|Leg/.test(bone.name))surface.push(i);
+  }
+  const p=v(),dt=MOTION.climbSeconds/100;
+  for(let i=1;i<=100;i++){
+    motion.update(dt,body,{x:0,z:0,run:false,jump:i===1},world);
+    root.position.set(body.pos.x,motion.y,body.pos.z);root.rotation.y=-body.heading;
+    tick({...motion.pose,swim:motion.swim,depth:motion.depth},dt);
+    if(i===43){
+      const hips=at('Hips'),neck=at('Neck');
+      assert.ok(hips.y<.32&&at('Spine2').y<grip.top);
+      assert.ok(hips.z-neck.z>.3,'the torso should be leaning into the pull');
+      assert.ok(at('LeftFoot').y<-.2&&at('RightFoot').y<-.2);
+    }
+    if(i===63){
+      const knee=at('RightLeg');
+      assert.ok(knee.x>.29&&knee.y>grip.top+.21);
+      assert.ok(knee.y-at('LeftLeg').y>.32,'one knee clears the rail before the other');
+    }
+    if(i>=25&&i<=84){
+      // Conservative envelope of the planking and cap at the gunwale.
+      for(const j of surface){
+        mesh.getVertexPosition(j,p).applyMatrix4(mesh.matrixWorld);
+        if(p.z>-.14&&p.z<.075)assert.ok(p.y>grip.top+.036,'head and legs clear the wood');
+      }
+    }
+  }
+  close(root.position.y,grip.floor);close(root.position.z,grip.point.z);
+  assert.ok(at('Head').y>grip.floor+1.5);
+});

@@ -7,7 +7,9 @@ import {strand} from './harbor-strand.ts';
 import type {Terrain} from './terrain.ts';
 import type {HouseMaps} from './facade-materials.ts';
 import type {Vec2} from './missions.ts';
-import {BOATS,fleet} from './harbor-fleet.ts';
+import {createFisherBasket} from './fisher-basket.ts';
+import {createCreelCarrier} from './creel-carrier.ts';
+import {BOATS,fleet,SKIFF} from './harbor-fleet.ts';
 import {harborMaterials} from './harbor-mesh.ts';
 import {FISHING_SPOT,harborLayout,pierMeshes} from './harbor-pier.ts';
 
@@ -39,11 +41,13 @@ export function setupHarbor(scene:THREE.Scene,terrain:Terrain,houseMaps:HouseMap
   const shore=strand(group,terrain,layout,mats,mobile);
   const sail=fleet(group,mats,mobile,sample),net=fishingNet(group,mobile,sample);
   const ride=harborRide(group,mats,mobile,sample,terrain,layout.solids),crew=fishingCrew(group,mobile,sample);
+  const basket=createFisherBasket(group,mats,mobile,sample);
+  const carrier=createCreelCarrier(group,basket,sample,id=>id===SKIFF?ride.pose:ride.moved(id));
   const diagnostics={get ride(){return ride.snapshot();},get crew(){return crew.snapshot();},boats:BOATS.length,piers:layout.piers.length,visible:0,near:0,fishingSpot:FISHING_SPOT,get fishing(){return net.act.snapshot();}};
   group.name='Porto de Cafarnaum';scene.add(group);
   return {
     piers:layout.piers,barriers:layout.barriers,lamps:piers.lamps,baskets:layout.baskets,
-    obstacles:layout.obstacles,solids:layout.solids,diagnostics,ride,crew,useCrew:crew.attach,
+    obstacles:layout.obstacles,solids:layout.solids,diagnostics,ride,crew,basket,carrier,useCrew:crew.attach,
     targets:(p:Vec2)=>net.act.targets(p),use:(p:Vec2)=>net.act.use(p),fishingSpot:FISHING_SPOT,
     get gesture(){return ride.gesture??net.act.gesture;},
     blocked:layout.blocked,deckHeight:layout.deckHeight,ray:layout.ray,

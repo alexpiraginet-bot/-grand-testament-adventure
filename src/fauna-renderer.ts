@@ -139,7 +139,7 @@ export class FaunaScene {
       else{
         manager=new THREE.LoadingManager();manager.onError=()=>{textureErrors++;};
         const loader=new GLTFLoader(manager);
-        loader.register(parser=>{limited=new LimitedTextureLoader(manager!,this.textureLimit,owner.signal);parser.textureLoader=limited as unknown as THREE.TextureLoader;return{name:'GTA_fauna_texture_budget'};});
+        loader.register(parser=>{limited=new LimitedTextureLoader(manager!,this.textureLimit,owner.signal);limited.attach(parser);return{name:'GTA_fauna_texture_budget'};});
         parsing=loader.parseAsync(bytes,'');
       }
       this.nativeParsing=parsing.then(()=>{},()=>{});

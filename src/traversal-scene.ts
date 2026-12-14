@@ -31,7 +31,7 @@ export function exploration(o:ExploreOptions){
   const motion=new Traversal(),path=new WaterPath();
   let time=0,yaw=0,canChat=false,motionPoint:Vec2={x:0,z:0};
   let impulse=0,swerve=0;
-  let exchange:StreetBump|null=null,elapsed=0,impactYaw=0;
+  let exchange:StreetBump|null=null,elapsed=0,impactYaw=0,asideDismissed=false;
   const shore=new ShoreAccess(ride.piers,ride,deck,(x,z)=>
     harbor.blocked(x,z)||ride.blocked(x,z)||physics.blocked(x,z)||o.other(x,z)||!!o.crowd()?.occupied(x,z,.31));
   const stone=stoneAccess(physics,o.stones??[],(x,z)=>
@@ -75,7 +75,7 @@ export function exploration(o:ExploreOptions){
       if(canChat&&crowd&&!motion.airborne&&!motion.swimming){
         const hit=crowd.brush(point,motion.vx,motion.vz,y,clear);
         if(hit){
-          elapsed=0;exchange=hit;impactYaw=Math.atan2(motion.vx,-motion.vz);
+          elapsed=0;exchange=hit;asideDismissed=false;impactYaw=Math.atan2(motion.vx,-motion.vz);
           swerve=hit.side*hit.strength;
           impulse=(Math.cos(yaw-impactYaw)<0?1:-1)*swerve;
         }
@@ -119,14 +119,16 @@ export function exploration(o:ExploreOptions){
     motion.jumpOverboard(body,height,(side>0?Math.PI:0)-pose.yaw,velocity);
     return true;
   }
+  // Keep the physical sidestep when the player deliberately starts a conversation.
+  function endAside(){asideDismissed=true;}
   function dialogue(){
-    if(!exchange)return null;
+    if(!exchange||asideDismissed)return null;
     return elapsed<BRUSH_REPLY?{speaker:'Você',line:exchange.line}:{speaker:exchange.speaker,line:exchange.reply};
   }
   function diagnose(){
     return {...motion.diagnostics(),back:path.diagnostics(),bump:swerve,exchange:dialogue(),
       vessel:ride.helm===null?null:boatName(ride.helm),nearby:shore.closest(motionPoint,o.mayBoard?.()??true)};
   }
-  return {motion,path,world,prepare,manual,carry,aboard,dive,dialogue,shore,diagnose,
+  return {motion,path,world,prepare,manual,carry,aboard,dive,dialogue,endAside,shore,diagnose,
     get bump(){return swerve;},get sound(){return impulse;}};
 }

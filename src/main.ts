@@ -4,9 +4,11 @@ import * as THREE from "three/webgpu";
 import episode from "./data/mc-pescadores.json";
 import teachingData from './data/mc-ensino.json';
 import {beginTeaching,restoreTeaching,stepTeaching,teachingLines,teachingView,recordTeaching,TEACHING_ID,type TeachingStep} from './teaching-journey.ts';
-import {WorldStateStore,savedStage} from './world-state.ts';
+import {WorldStateStore,savedStage,recordStage} from './world-state.ts';
+import {BASKET_ID,BASKET_OWNER,basketGoal,basketHint,basketTarget,fishingLead,useBasket,type BasketContext} from './lake-basket.ts';
 import {MarketPlay} from './market-play.ts';
 import {marketScene} from './market-scene.ts';
+import {laneCamera} from './lane-camera.ts';
 import {MarketCamera} from './market-camera.ts';
 import {DomesticPose} from './domestic-pose.ts';
 import {DomesticCamera} from './domestic-camera.ts';
@@ -20,7 +22,7 @@ import type {FishingGesture} from './handwork-pose.ts';
 import {createShoreSkipping} from './shore-skipping.ts';
 import {createSwimWake} from './swim-wake.ts';
 import {lakeSampler} from './lake-surface.ts';
-import {SKIFF} from './harbor-fleet.ts';
+import {BOATS,SKIFF} from './harbor-fleet.ts';
 import {FISHING_SPOT} from './harbor-pier.ts';
 import {furnishings} from './village-furnishings.ts';
 import {lighting} from './village-light.ts';
@@ -101,7 +103,7 @@ import {companionLanding,companionNets} from './companions-landing.ts';
 import {loadNpcActor,type NpcActor} from './npc-actor.ts';
 import {NpcNavigation,npcSpawn,npcCrossesBox,NPC_MOTION,type NpcGround} from './npc-navigation.ts';
 import {candidates,receiver,switchFocus,type Target,type Receiver} from './interactions.ts';
-import {ContextAction,beginConversation,advanceConversation,conversationLabel,type Conversation} from './context-action.ts';
+import {ContextAction,WaterActionBuffer,beginConversation,advanceConversation,conversationLabel,type Conversation} from './context-action.ts';
 import { loadTripoAssets, disposeTripoAssets, sceneryMesh } from './tripo-assets.ts';
 import { LoadingScreen, loadingProfile, withDeadline } from './loading.ts';
 import { StartupLifecycle } from './startup-lifecycle.ts';
@@ -439,7 +441,7 @@ async function main() {
   const hud = new Hud(ep, meta, img, input.touch, keep);
   const goals = makeGoals(meta);
   const state = initialState();
-  const contextAction=new ContextAction();
+  const contextAction=new ContextAction(),waterBuffer=new WaterActionBuffer();
   let actionFocus:string|null=null,activeTalk:Conversation|null=null;
   let actionReceiver:Receiver={to:'none'},nearActions:Target[]=[],hasMissionAction=false;
   const focusButton=document.createElement('button');focusButton.type='button';focusButton.id='switch-action';
@@ -595,7 +597,8 @@ async function main() {
   });
   hud.setVillage(town.homes,town.market,compass.waypointAt,atlas);
   const map=setupWorldMap({terrain,image:img,homes:town.homes,stations:town.market,atlas,
-    expedition:activeTrip,
+    expedition:activeTrip,fishingTask:()=>visiting&&!fishingStage()&&residents.portraits.models.has('pescador')?
+      fishingLead():fishingTask(),
     census:()=>{
       const crowd=residents.crowd;
       if(!crowd)return residents.status==='unavailable'?'unavailable':'pending';
@@ -698,6 +701,8 @@ async function main() {
 
   const worldStore=new WorldStateStore();
   let worldRecord=worldStore.load(save.id,'cafarnaum-r15',Date.now());
+  function fishingStage(){return visiting?savedStage(worldRecord,BASKET_ID):null;}
+  function fishingTask(){return basketGoal(fishingStage(),harbor.basket.point);}
   let teaching=restoreTeaching(savedStage(worldRecord,TEACHING_ID)),teachingAnnounceLeft=0;
   const teachingText=teachingLines(teachingData);
   const applyTeaching=(result:TeachingStep)=>{
@@ -942,6 +947,7 @@ async function main() {
   const explorer=exploration({mayBoard,physics:town.physics,stones:town.stoneWalls,harbor,deck,wave:lakeY,crowd:()=>residents.crowd,
     boat:()=>landed()?undefined:storyHull,other:bodyBlocked,say:(line,seconds)=>household.say(line,seconds)});
   const {motion,path:swimPath}=explorer;
+  const clearTow=(x:number,z:number)=>terrain.heightAt(x,z)<-.28&&explorer.shore.canFloat(x,z);
   explorer.carry(player.pos,footSurface(player.pos.x,player.pos.z));
   support=(x,z)=>motion.inMotion?motion.y:ride.active?footSurface(x,z):
     explorer.world.support(x,z,motion.y,true);
@@ -1010,6 +1016,11 @@ async function main() {
   };
 
   const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
+  const wish=new THREE.Vector3(),laneAim=new THREE.Vector3();
+  const lane=laneCamera((a,b,r)=>Math.min(explorer.shore.ray(a,b,null),town.physics.ray(a,b,r),
+    harbor.ray(a,b,r),ride.quayRay(a,b,r),work.ray(a,b,r),landed()?.ray(a,b,r)??1),
+    (x,z)=>Math.max(deck(x,z)??town.physics.heightAt(x,z),0)+.4,(x,z)=>!!town.physics.at(x,z));
+  let framing='off';
   // the story's two-shots (cinematic.ts): chosen when a line starts, blended in and out; cameraSolid matches the
   // obstruction test the follow camera already uses for houses and walls
   const cine: { shot: CineShot | null; k: number; left: boolean; why: string; ids: string[]; aim: THREE.Vector3; yaw: number; pitch: number } =
@@ -1105,7 +1116,8 @@ async function main() {
     paused:()=>panelPauses.size>0||overlayIsOpen()});
   const feedback=(id:string,service?:string,coins=0)=>{tasks.action(id,service,coins);sfx.action(id,service,coins);gamepad.feedback();};
   let t = 0,waterAngle=0,vesselZoom=0;
-  let crewReply:{line:string;speaker:string;until:number}|null=null;
+  type LakeReply={line:string;speaker:string;until:number};
+  let crewReply:LakeReply|null=null,basketReply:LakeReply|null=null;
   const skipping=createShoreSkipping(scene,actor.root,terrain,{
     clear:(x,z)=>!bodyBlocked(x,z)&&!town.physics.blocked(x,z,.32)&&deck(x,z)===null&&!ride.quayBlocked(x,z)&&
       !residents.crowd?.occupied(x,z,.68)&&!explorer.shore.blocked(x,z,player.pos)&&
@@ -1178,7 +1190,7 @@ async function main() {
       previousStop=trip.pin;
     }
     if(highlands&&portMark!==compass.waypointAt()){
-      portMark=compass.waypointAt();ride.setDestination(map.isVesselPin(portMark)?null:portMark);
+      portMark=compass.waypointAt();ride.setDestination(map.isWaterPin(portMark)?null:portMark);
     }
     const live=playing&&!frozen&&!shot&&(!ended||roaming);
     const activeDt=live?dt:0;
@@ -1289,15 +1301,39 @@ async function main() {
 
     // Exactly one read and one destination. Revalidate the painted label after
     // movement: a disappearing actor never redirects E to its neighbour.
-    if(worldRecord.saveId!==save.id){worldRecord=worldStore.load(save.id,'cafarnaum-r15',Date.now());teaching=restoreTeaching(savedStage(worldRecord,TEACHING_ID));}
+    if(worldRecord.saveId!==save.id){
+      worldRecord=worldStore.load(save.id,'cafarnaum-r15',Date.now());teaching=restoreTeaching(savedStage(worldRecord,TEACHING_ID));
+      basketReply=crewReply=null;harbor.carrier.reset();waterBuffer.reset();
+    }
     if(life&&roam.phase==='free'&&!paused&&!frozen&&!shot)applyTeaching(beginTeaching(teaching));
     const actionPressed=input.takeAction(),changeFocus=input.takeFocus();
     const actionAllowed=live&&!motion.airborne&&!motion.climbing&&state.phase!=='line'&&roam.phase!=='line'&&teaching.phase!=='line'&&teachingAnnounceLeft<=0;
     if(crewReply&&(crewReply.until<=t||ride.active||!motion.wet))crewReply=null;
-    const chooseAction=():Receiver=>{
-      const hello=actionAllowed&&motion.wet&&!ride.active&&!swimPath.active&&!crewReply?harbor.crew.target(player.pos,t):null;
+    if(basketReply&&(basketReply.until<=t||!visiting))basketReply=null;
+    if(fishingStage()==='accepted')harbor.carrier.prepare(t,activeDt,player.pos);
+    const basketContext=():BasketContext|null=>{
+      if(!actionAllowed||!mayBoard()||activeTalk||swimPath.active||cruise.active||crewReply||basketReply||
+        (ride.active?!ride.manual:!motion.wet))return null;
+      const stage=fishingStage();
+      if(stage==='completed')return null;
+      const pos=ride.active?ride.seat:player.pos;
+      const helm=ride.helm;
+      return {pos,aboard:ride.active,basket:stage==='accepted'?harbor.basket.point:null,
+        deck:stage==='accepted'&&helm!==null?{...ride.helmPose,scale:BOATS[helm].scale}:undefined,
+        owner:stage==='accepted'?null:harbor.crew.target(pos,t,BASKET_OWNER)};
+    };
+    let basketOffer:ReturnType<typeof basketTarget>=null;
+    const addBasketOffer=()=>{
+      if(!basketOffer)return;
+      if(basketOffer.id==='basket:help')nearActions.push(basketOffer);
+      else nearActions.unshift(basketOffer);
+    };
+    const currentAction=():Receiver=>{
+      basketOffer=basketTarget(fishingStage(),basketContext());
+      const hello=actionAllowed&&motion.wet&&!ride.active&&!swimPath.active&&!crewReply&&!basketReply?harbor.crew.target(player.pos,t):null;
       if(motion.swimming){
         nearActions=hello?[hello]:[];hasMissionAction=false;activeTalk=null;
+        addBasketOffer();
         if(actionAllowed&&swimPath.available)
           nearActions.push({id:'shore:return',kind:'act',label:swimPath.label,anchor:{...player.pos},height:gy,available:true});
         if(actionFocus&&!nearActions.some(o=>o.id===actionFocus))actionFocus=null;
@@ -1317,6 +1353,7 @@ async function main() {
         clearLine:(a,b)=>town.physics.clearLine(a,b),deepWater:p=>!ride.active&&(deck(p.x,p.z)??terrain.heightAt(p.x,p.z))<-.52,
       }):[];
       if(hello)nearActions.push(hello);
+      addBasketOffer();
       if(actionAllowed&&!ride.active&&motion.wet&&motion.standing&&motion.depth<=.82&&household.bag.water<LIMIT){
         nearActions.push({id:'shore:fill',kind:'act',label:'Encher cantil',anchor:{...player.pos},height:gy,available:true});
       }
@@ -1334,6 +1371,7 @@ async function main() {
       hasMissionAction=!!mission;
       return actionAllowed&&state.phase!=='line'&&roam.phase!=='line'&&teaching.phase!=='line'?receiver({ongoing:activeTalk?{label:conversationLabel(activeTalk)}:null,candidates:nearActions,chosen:actionFocus,mission}):{to:'none'};
     };
+    const chooseAction=()=>waterBuffer.filter(currentAction(),t,actionFocus);
     actionReceiver=chooseAction();
     if(changeFocus && nearActions.length && !activeTalk){
       const current=actionReceiver.to==='target'?actionReceiver.id:actionFocus;
@@ -1341,10 +1379,22 @@ async function main() {
       actionReceiver=chooseAction();contextAction.clear();
     }
     const selected=contextAction.take(actionPressed,actionReceiver);
+    if(selected.to!=='none')explorer.endAside();
     if(selected.to==='target'&&selected.id==='talk:simao')activeTalk=beginConversation(state.followers.includes('simao'));
     else if(selected.to==='target'){
       const [kind,code]=selected.id.split(':');
-      if(kind==='crew'){
+      if(kind==='basket'){
+        const ctx=basketContext(),result=useBasket(fishingStage(),selected.id,ctx);
+        if(ctx&&result&&(code==='pick'||harbor.crew.acknowledge(BASKET_OWNER,ctx.pos,t))){
+          const follow=map.isFishingPin(compass.waypointAt());
+          worldRecord=recordStage(worldRecord,BASKET_ID,result.stage,Date.now());
+          if(follow)compass.pin(fishingTask());
+          if(!worldStore.write(worldRecord))household.say('O progresso da busca só vale nesta visita.',3.5);
+          basketReply={line:result.line,speaker:result.speaker,until:t+result.seconds};
+          if(code!=='help')sfx.action(selected.id);
+          actionFocus=null;gamepad.feedback();
+        }
+      }else if(kind==='crew'){
         const message=harbor.crew.greet(Number(code),player.pos,t);
         if(message){crewReply={...message,until:t+3.1};gamepad.feedback();}
       }else if(kind==='shore'){
@@ -1354,15 +1404,19 @@ async function main() {
         }
         else if(code==='skip')skipping.start(player.pos,gy,cam.yaw,cam.pitch);
         else if(code==='fill'){
-          household.bag.water=LIMIT;household.persist();
+          household.bag.water=LIMIT;household.persist();sfx.action(selected.id);
           household.say('Cantil cheio. Guarde a água para a caminhada.',2.6);
         }
         gamepad.feedback();
       }else if((kind==='resident'||kind==='gift')&&residents.crowd){
         const r=residents.crowd.greet(Number(code));
         if(r){
-          if(kind==='gift'){if(commerce.offer(r,residents.crowd))feedback(selected.id);}
-          else commerce.converse(r,residents.crowd);
+          // As the hero slows down, a second passer-by may become closer.
+          // Keep the addressee until out of reach. Each gift needs a new switch.
+          actionFocus='resident:'+r.id;
+          if(kind==='gift'){
+            if(commerce.offer(r,residents.crowd))feedback(selected.id);
+          }else commerce.converse(r,residents.crowd);
           if(prefs.shake&&residents.hasPortrait(r.id))greetingCamera.start(r,false);
         }
       }else if(kind==='station'||(kind==='journey'&&visiting&&!ride.active)){
@@ -1508,6 +1562,7 @@ async function main() {
       tmp.set(player.pos.x - Math.sin(a) * 7, head.y + 1.6, player.pos.z + Math.cos(a) * 7);
     }
     // Narrow lanes need camera obstruction, otherwise orbiting places the viewer inside a wall.
+    wish.copy(tmp);
     const cameraDistance=head.distanceTo(tmp);
     const hullHit=explorer.shore.ray(head,tmp,ride.helm??(motion.climbing?motion.edgeBoat:null));
     const impact=Math.min(hullHit,town.physics.ray(head,tmp,.16),harbor.ray(head,tmp,.16),ride.quayRay(head,tmp,.16),work.ray(head,tmp,.16),landed()?.ray(head,tmp,.16)??1);
@@ -1544,6 +1599,7 @@ async function main() {
     cine.k += (want - cine.k) * Math.min(1, dt * 2.6);
     const k = cine.shot&&!photo.active ? ease(cine.k) : 0;
     if (k > 0 && cine.shot) {
+      lane.reset();framing='off';
       // the eye holds still; the aim follows the centre of what is framed as he moves, eased
       const ps = cineSubjects();
       const cx = ps.reduce((a, p) => a + p.x, 0) / ps.length, cz = ps.reduce((a, p) => a + p.z, 0) / ps.length;
@@ -1555,7 +1611,11 @@ async function main() {
     } else {
       camera.position.copy(tmp);
       const side=shoulder*.24*THREE.MathUtils.smoothstep(head.distanceTo(tmp),.6,2.6);
-      camera.lookAt(head.x+rightX*side,head.y+Math.min(.15,head.distanceTo(tmp)*.056)-side*.38-swimView*.27,head.z+rightZ*side);
+      laneAim.set(head.x+rightX*side,head.y+Math.min(.15,head.distanceTo(tmp)*.056)-side*.38-swimView*.27,head.z+rightZ*side);
+      const exterior=state.phase!=='intro'&&!shot&&!indoors&&!photo.active&&!lineOn&&!activeTalk&&
+        !ride.active&&afloat<.05&&!motion.wet&&swimView<.05&&(!motion.climbing||motion.edgeStone!==null);
+      framing=lane.update(head,wish,camera.position,laneAim,cam.yaw,dt,exterior);
+      camera.lookAt(laneAim);
     }
     const greeting=photo.active?0:greetingCamera.update(camera,town.physics,player.pos,paused?0:dt,!!shot||!!activeTalk||lineOn||REDUCED_MOTION||
       cruise.active||ride.active||mv>.06||!prefs.shake||
@@ -1571,6 +1631,7 @@ async function main() {
     if(ride.active&&!motion.inMotion&&motion.air===0)ride.hands(hero.root);
     traversalPose.apply(activeDt,{speed:mv,loaded:work.carrying,oars:handGesture?.oars,swim:motion.swim,air:motion.air,vy:motion.vy,stroke:motion.stroke,
       land:motion.land,bump:explorer.bump,depth:motion.depth,...motion.pose});
+    harbor.carrier.update(t,activeDt,player.pos,fishingStage(),hero.root,ride.crossing?null:ride.helm,ride.helmPose,motion.swimming?clearTow:undefined);
     skipping.update(activeDt,player.pos,cam.yaw,ride.active||motion.inMotion||work.carrying||mv>.25||!!activeTalk||!!handGesture);
     wetCloth.update(activeDt,motion.wet&&!ride.active,motion.wet?lakeY(player.pos.x,player.pos.z,t):0);
     wake.update(activeDt,{...player.pos,heading:player.heading,speed:mv,wet:motion.wet&&!ride.active,depth:motion.depth,
@@ -1591,6 +1652,7 @@ async function main() {
     if(playing&&!shot&&!frozen)sfx.world(dt,{...player.pos,yaw:cam.yaw,speed:mv,height:gy,walkTime:actor.walkTime,
       traversal:{wet:motion.wet,airborne:motion.airborne,swim:motion.swim,stroke:motion.stroke,land:motion.landed,
         splash:motion.splash,leap:motion.leap,bump:explorer.sound,depth:motion.depth,climbing:motion.climbing,grabbed:motion.grabbed},
+      ride,creel:fishingStage()==='accepted'?harbor.basket.afloat:null,
       fishing:harbor.diagnostics.fishing,deck:ride.active||motion.clearingBoat||deck(player.pos.x,player.pos.z)!=null,inside:town.physics.at(player.pos.x,player.pos.z),
       night:household.period==='night',people:residents.crowd?.near,animals:faunaScene?.visibleApprovedAgents(),
       dialogue:!!activeTalk||state.phase==='line'});
@@ -1617,16 +1679,33 @@ async function main() {
       const notice = edge <= EDGE_NOTICE_M ? `Aqui termina a região desta versão.${homeName ? ` Volte em direção a ${homeName}.` : ""}` : null;
       const closed = sealedStep();                                 // the step still unread in the Bible, if any
       const lesson=currentTeaching();
-      if(ride.active){
-        hud.roam(ride.view(input.touch),state,player.pos,player.heading,ride.helm!==null&&ride.helm!==SKIFF?null:ride.goal,followers,notice,dt,input.touch);
+      // A local favour can share the compass without taking over the
+      // automatic pilot, an existing delivery or a chosen map pin.
+      const favour=fishingTask(),tracked=!!compass.waypointAt()&&map.isFishingPin(compass.waypointAt());
+      const offer=basketHint(basketOffer,actionReceiver.to==='target'?actionReceiver.id:null,input.touch);
+      const range=favour?Math.hypot(favour.x-player.pos.x,favour.z-player.pos.z):Infinity;
+      const extra=favour&&range<130&&!trip&&!commerce.destination&&!cruise.active&&
+        !swimPath.active&&(!ride.active||ride.manual)&&!motion.climbing&&motion.button!=='climb'&&
+        (!compass.waypointAt()||tracked)?favour:null;
+      if(extra){
+        const help=offer??extra.guidance;
+        hud.roam({kind:'free',activity:'CESTO DE JUNCO',objective:extra.objective,dist:tracked?null:range,
+          narrative:help,guidance:help,line:null,routes:[]},state,player.pos,player.heading,extra,followers,notice,dt,input.touch);
+      }else if(offer&&!favour&&!trip&&!commerce.destination&&(!compass.waypointAt()||tracked)){
+        hud.roam({kind:'free',activity:'ENCONTRO OPCIONAL',objective:'O cesto do pescador',dist:null,
+          narrative:offer,guidance:offer,line:null,routes:[]},state,player.pos,player.heading,null,followers,notice,dt,input.touch);
+      }else if(ride.active){
+        const view=ride.view(input.touch);
+        if(offer){view.guidance=offer;view.narrative=offer;}
+        hud.roam(view,state,player.pos,player.heading,ride.helm!==null&&ride.helm!==SKIFF?null:ride.goal,followers,notice,dt,input.touch);
       }else if(visiting&&motion.swimming){
         const climb=motion.button==='climb';
         const nearBoat=explorer.shore.closest(player.pos,mayBoard());
         hud.roam({kind:'free',activity:'MAR DA GALILEIA',objective:swimPath.active?'Nadando de volta':
           climb?motion.edgeBoat!==null?'Suba a bordo':'Suba pela borda':nearBoat?.label??'A nado',
-          dist:swimPath.active?Math.round(swimPath.remaining):null,line:null,narrative:'Você pode nadar até outra margem.',
-          guidance:climb?'Use o salto para se apoiar e subir.':swimPath.active?'Mova-se para retomar o controle.':
-            nearBoat?.message??'Use o impulso para nadar mais rápido. Perto do cais, olhe para a beirada para subir.',routes:[]},
+          dist:swimPath.active?Math.round(swimPath.remaining):null,line:null,narrative:offer??'Você pode nadar até outra margem.',
+          guidance:offer??(climb?'Use o salto para se apoiar e subir.':swimPath.active?'Mova-se para retomar o controle.':
+            nearBoat?.message??'Use o impulso para nadar mais rápido. Perto do cais, olhe para a beirada para subir.'),routes:[]},
           state,player.pos,player.heading,swimPath.active?swimPath.goal:null,followers,notice,dt,input.touch);
       }else if(visiting){
         const dest=commerce.destination,task=activeTrip();
@@ -1634,8 +1713,8 @@ async function main() {
         const d=cruise.active&&matchesPin(walkingTo,endpoint)?cruise.remaining:
           endpoint?Math.hypot(endpoint.x-player.pos.x,endpoint.z-player.pos.z):null;
         const free=highlands?'Explore a Galileia':'Explore Cafarnaum';
-        const supportHint=motion.edgeStone!==null&&!motion.climbing?
-          'Use Subir para apoiar as mãos na pedra e passar para o outro lado.':null;
+        const supportHint=offer??(motion.edgeStone!==null&&!motion.climbing?
+          'Use Subir para apoiar as mãos na pedra e passar para o outro lado.':null);
         const activity=task?'ROTA · ETAPA '+task.leg+' DE '+task.total:undefined;
         hud.roam({kind:'free',activity,objective:task?.objective??(dest?'Entregue o jarro':free),dist:d,line:null,
           narrative:task?.story??(highlands?'As bancas de Cafarnaum recebem viajantes de toda a região.':'Aproxime-se de uma banca para negociar.'),
@@ -1673,13 +1752,15 @@ async function main() {
       const actionLabel=actionReceiver.to==='none'?null:actionReceiver.label;
       hud.contextAction(actionLabel,input.touch);
       focusButton.hidden=!actionAllowed||!!activeTalk||nearActions.length+(hasMissionAction?1:0)<2||actionReceiver.to==='none';
-      const passing=freeHands&&!lineOn&&!activeTalk?crewReply??explorer.dialogue():null;
+      const passing=freeHands&&!lineOn&&!activeTalk?basketReply??crewReply??explorer.dialogue():null;
       hud.conversation(!paused&&activeTalk&&!state.line&&!roam.line&&teaching.phase!=='line'?activeTalk.lines[activeTalk.index]:passing?.line??null,passing?.speaker);
       homeHud(player.pos,dt,actionAllowed&&!activeTalk,actionReceiver.to==='target'&&actionReceiver.id!=='talk:simao',
         visiting&&actionReceiver.to==='none'&&!ride.active&&!motion.wet&&!motion.inMotion&&deck(player.pos.x,player.pos.z)===null);
-      hud.route=ride.active?[]:trailPrefix(map.getPath(),player.pos,140);
-      compass.update(dt,player.pos,cam.yaw,hud.route,ride.active?null:map.getHint());
-      contextAction.present(actionReceiver);
+      // Keep the marked object moving even while land guidance is suspended.
+      const landPath=map.getPath();
+      hud.route=ride.active?[]:trailPrefix(landPath,player.pos,140);
+      compass.update(dt,player.pos,cam.yaw,hud.route,ride.active?null:map.getHint(),tracked);
+      contextAction.present(actionReceiver);waterBuffer.painted(actionReceiver,t);
     }
     if(skipDisplay)return;
     vegetation.userData.update(player.pos.x,player.pos.z,t);
@@ -1786,6 +1867,7 @@ async function main() {
       act: () => input.queueAction(),
       actions:()=>({receiver:{...actionReceiver},shown:contextAction.snapshot(),focus:actionFocus,candidates:nearActions.map(t=>({...t})),crewReply,
         conversation:activeTalk?{actorId:activeTalk.actorId,index:activeTalk.index,text:activeTalk.lines[activeTalk.index],kind:'narrative'}:null}),
+      basket:()=>({stage:fishingStage(),goal:fishingTask(),reply:basketReply,prop:harbor.basket.diagnostics(),...harbor.carrier.diagnose()}),
       teaching:()=>({state:{...teaching},view:currentTeaching(),layout:life,storage:worldStore.status,record:worldRecord}),
       freeze: (on: boolean) => { frozen = on; },
       // exploring after the episode (freeroam.ts) and the region's places (places.ts)
@@ -1813,7 +1895,7 @@ async function main() {
       narrativeLocations: () => specs.map(spec=>({id:spec.id,pos:{...spec.pos},inBoat:spec.inBoat})),
       // the camera this frame and whether it is inside a building's footprint (no margin), for tools/check_camera.mjs
       camera: () => { const c = camera.position;
-        return { pos: c.toArray(), mode: camMode, inside:town.physics.cameraSolid(c.x,c.y,c.z,0) }; },
+        return { pos: c.toArray(), mode: camMode, framing, inside:town.physics.cameraSolid(c.x,c.y,c.z,0) }; },
       info: () => ({ calls: renderer.info.render.drawCalls, triangles: renderer.info.render.triangles, textureBytes: renderer.info.memory.texturesSize }),
     };
   }

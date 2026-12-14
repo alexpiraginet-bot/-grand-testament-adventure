@@ -147,11 +147,12 @@ export function fishingCrew(group:THREE.Group,mobile:boolean,sample:WaveSample){
     feet.x+=pose.x;feet.y+=pose.y;feet.z+=pose.z;
     return feet;
   }
-  function target(p:Vec2,time:number):Target|null{
-    if(!library||!group.visible||!Number.isFinite(p.x+p.z+time)||time<quietUntil)return null;
+  function target(p:Vec2,time:number,errand?:number):Target|null{
+    if(!library||!group.visible||!Number.isFinite(p.x+p.z+time)||errand===undefined&&time<quietUntil)return null;
     let nearest=CALL_RANGE,pick:Target|null=null;
     for(const [id,a] of active){
-      if(a.frame.parent!==group||!a.frame.visible||a.fade<.6||!a.model.root.visible||a.model.lod<0||time<a.ready)continue;
+      if(errand===undefined?time<a.ready:id!==errand)continue;
+      if(a.frame.parent!==group||!a.frame.visible||a.fade<.6||!a.model.root.visible||a.model.lod<0)continue;
       if(library.models.get(a.model.model.spec.id)!==a.model.model)continue;
       const boat=BOATS[id];
       if(Math.hypot(p.x-boat.x,p.z-boat.z)>CALL_RANGE+2+(boat.drift??0))continue;
@@ -163,15 +164,18 @@ export function fishingCrew(group:THREE.Group,mobile:boolean,sample:WaveSample){
     }
     return pick;
   }
-  function greet(id:number,p:Vec2,time:number){
+  function respond(id:number,p:Vec2,time:number,errand=false){
     // Revalidate the painted label. A drifting boat or a late asset must
     // never redirect a button press to a different person.
     const a=active.get(id);
-    if(!a||target(p,time)?.id!=='crew:'+id)return null;
+    if(!a||target(p,time,errand?id:undefined)?.id!=='crew:'+id)return false;
     a.reply={start:time,work:a.work,raised:a.greet>0,last:upper.map(i=>a.model.bones[i].quaternion.clone())};
     a.near=true;a.greet=0;a.ready=time+7;
     quietUntil=time+SETTLE;
-    return {speaker:'Pescador',line:replies[spoken++%replies.length]};
+    return true;
+  }
+  function greet(id:number,p:Vec2,time:number){
+    return respond(id,p,time)?{speaker:'Pescador',line:replies[spoken++%replies.length]}:null;
   }
   function dispose(){
     for(const actor of active.values())actor.dispose();
@@ -260,5 +264,5 @@ export function fishingCrew(group:THREE.Group,mobile:boolean,sample:WaveSample){
       })),
     };
   }
-  return {attach,update,snapshot,target,greet};
+  return {attach,update,snapshot,target,greet,acknowledge:(id:number,p:Vec2,time:number)=>respond(id,p,time,true)};
 }

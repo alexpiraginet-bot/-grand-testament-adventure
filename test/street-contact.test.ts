@@ -8,7 +8,7 @@ import {VillagePhysics} from '../src/village-physics.ts';
 import {StreetCrowd,type Resident} from '../src/residents.ts';
 import {StreetMotion} from '../src/street-motion.ts';
 import {StreetNeighbours} from '../src/street-neighbours.ts';
-import {StreetContact,passPeople,BRUSH_END,type StreetBump} from '../src/street-contact.ts';
+import {StreetContact,passPeople,BRUSH_REPLY,BRUSH_END,type StreetBump} from '../src/street-contact.ts';
 import {Traversal,type TravelSpace} from '../src/traversal.ts';
 import {StreetSpace,squared} from '../src/street-space.ts';
 import {ResidentActor} from '../src/resident-actor.ts';
@@ -155,23 +155,64 @@ test('a vendor and a pier worker stay at their posts during the exchange',()=>{
   }
 });
 
+test('a vendor finishes the reply after a runner passes, without tracking them down the street',()=>{
+  for(const hz of [14,30,60]){
+    const r=bystander(),p={x:r.x-.62,z:r.z+.06},dt=1/hz;
+    r.station=stations[0];
+    const {motion,contact}=street(r);
+    assert.ok(contact.brush(p,5.2,0,r.y));
+    const n=Math.ceil(90/hz);
+    let heard=false;
+    for(let i=1;i<=(BRUSH_END+.2)*hz;i++){
+      for(let k=0;k<n;k++){
+        const step=contact.pass(p,5.2*dt/n,0);
+        p.x+=step.x;p.z+=step.z;
+      }
+      const prev=r.heading;
+      contact.tick(p,dt);motion.frame(p,dt,[]);motion.update(r,dt,squared(p,r));
+      assert.ok(squared(p,r)>=.595**2);
+      assert.equal(squared(r,r.route[0]),0);
+      if(squared(p,r)>3.6**2)assert.equal(r.heading,prev);
+      else assert.ok(Math.abs(r.heading-prev)<=1.72*dt+1e-8);
+      if(i*dt>BRUSH_REPLY+.2&&i*dt<BRUSH_END-.1){
+        assert.ok(squared(p,r)>5.5**2);
+        assert.equal(r.gesture,'pardon');
+        assert.ok(r.reaction?.spoken);
+        if(i*dt>2.6)assert.ok(Math.abs(r.look)<.025);
+        heard=true;
+      }
+    }
+    assert.ok(heard);
+    assert.equal(r.reaction,undefined);
+    assert.notEqual(r.gesture,'pardon');
+  }
+});
+
 test('the market aisle beside the bakery accommodates a runner without pushing anyone through a counter',()=>{
   const plan={terrain,homes,market:stations,routes:missionRoutes(terrain),obstacles:boxes};
   const world=new VillagePhysics(terrain,homes,boxes.slice(homes.length));
-  for(const hz of [14,30,60]){
+  // Check both directions, including the wall side and a customer who
+  // would otherwise wait almost five seconds at the end of the counter.
+  for(const hz of [14,30,60])for(const [lead,offset,seconds,wait] of [
+    [1.21,0,1.79,0],[1.32,.116,2.2,0],[1.32,-.12,2.2,4.8],[-.8,-.065,2.2,0],
+  ]){
     const crowd=new StreetCrowd(plan,RESIDENT_MODELS,true);
     // A traveller between the end of the counter and a wall. A full-width
     // detour is impossible, a short adjustment by both people is enough.
     const r=crowd.people.find(r=>squared(r,{x:-4.979,z:42.007})<.01)!;
     const start={x:r.x,z:r.z},route=structuredClone(r.route);
-    const p={x:r.x+1.21,z:r.z},body={pos:p,heading:-Math.PI/2};
+    if(wait)r.wait=wait;
+    const direction=-Math.sign(lead);
+    const p={x:r.x+lead,z:r.z+offset},body={pos:p,heading:direction*Math.PI/2};
     const dt=1/hz,travel=new Traversal();
     crowd.update(p,0);
+    assert.ok(!world.blocked(p.x,p.z)&&!crowd.occupied(p.x,p.z,.26));
     const hits:StreetBump[]=[];
     const scene:TravelSpace={
       support:(x,z,y,s)=>world.supportAt(x,z,y,s),ceiling:(x,z,y)=>world.ceilingAt(x,z,y),
       move:(pos,dx,dz,y,s)=>{
         const delta=crowd.pass(pos,dx,dz);
+        assert.ok(Math.hypot(delta.x,delta.z)<=Math.hypot(dx,dz)+1e-8);
         const q=world.moveBody(pos,delta.x,delta.z,y,s,(x,z)=>crowd.blocks(x,z,pos));
         const h=crowd.brush(q,travel.vx,travel.vz,y,(a,b)=>world.clearLine(a,b));
         if(h)hits.push(h);
@@ -180,18 +221,25 @@ test('the market aisle beside the bakery accommodates a runner without pushing a
         return q;
       },
     };
-    let farthest=0;
-    for(let frame=0;frame<hz*1.79;frame++){
-      const before={x:r.x,z:r.z};
-      travel.update(dt,body,{x:-1,z:0,run:true,jump:false},scene);
-      crowd.update(p,dt,[],{x:p.x+4,z:p.z});
+    let farthest=0,stall=0,backstep=false;
+    for(let frame=0;frame<hz*seconds;frame++){
+      const before={x:r.x,z:r.z},previous={...p},stride=r.stride,heading=r.heading;
+      travel.update(dt,body,{x:direction,z:0,run:true,jump:false},scene);
+      crowd.update(p,dt,[],{x:p.x-direction*4,z:p.z});
       assert.ok(squared(r,before)<=(1.57*dt)**2+1e-9);
+      assert.ok(Math.abs(r.heading-heading)<=3.86*dt+1e-8);
+      assert.ok(squared(p,r)>=.595**2);
+      if(r.stride<stride)backstep=true;
+      stall=squared(p,previous)<(.13*dt)**2?stall+dt:0;
+      assert.ok(stall<.5);
       assert.ok(!world.blocked(r.x,r.z));
       farthest=Math.max(farthest,r.z-start.z);
+      if((p.x-start.x)*direction>.8)break;
     }
     assert.deepEqual(hits.map(h=>h.id),[r.id]);
     assert.equal(crowd.contact.diagnostics().spoken,1);
-    assert.ok(p.x<start.x-.76&&farthest>.16);
+    assert.ok(backstep);
+    assert.ok((p.x-start.x)*direction>.76&&farthest>.16);
     assert.deepEqual(r.route,route);
     assert.equal(crowd.greet(r.id),r);
     crowd.update(p,dt);
@@ -225,7 +273,7 @@ test('the two shipped skeletons lean away, keep the feet planted and restore the
     for(let i=0;i<20;i++)actor.update(r,.01);
     assert.ok(flinch.distanceTo(point(head))<1e-7);
     for(let i=0;i<Math.ceil(BRUSH_END*10);i++){
-      contact.tick(r,.1);actor.update(r,.1);
+      contact.tick({x:r.x-6.7,z:r.z},.1);actor.update(r,.1);
       assert.ok(point(heel).distanceTo(foot)<1e-7);
       if(actor===hd&&i===15)assert.ok(actor.bones[6].rotation.x>0);
       assert.ok(actor.bones.every(b=>Math.abs(b.quaternion.length()-1)<1e-7));

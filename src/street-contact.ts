@@ -6,7 +6,9 @@ import {PEDESTRIAN_RADIUS,squared} from './street-space.ts';
 // The hull preserves the clearance used by StreetCrowd.blocks. The outer
 // range is the cloth/shoulder contact band, not another exclusion zone.
 export const HERO_RADIUS=.26;
+export const SHORT_STEP=.22,STEP_AHEAD=.085;
 export const BRUSH_REPLY=1.39,BRUSH_END=3.38;
+export const BRUSH_YIELD=BRUSH_REPLY+.45;
 const HULL=PEDESTRIAN_RADIUS+HERO_RADIUS+.006;
 const SHOULDER=HULL+.066;
 const EXCHANGE_SECONDS=BRUSH_END+.52,RELEASE_RADIUS=1.25;
@@ -43,10 +45,10 @@ function exchange(r:Resident,speaker:string,side:Side,strength:number,n:number):
 }
 
 function preferred(r:Resident,cross:number,dx:number,dz:number,room?:HasRoom):Side{
-  if(Math.abs(cross)>.14)return cross>0?-1:1;
+  if(Math.abs(cross)>SHORT_STEP)return cross>0?-1:1;
   // A centred approach is ambiguous. Keep the side already chosen by the
   // walker, or pass to the right if neither body has begun to turn.
-  if(r.reaction&&dx*r.reaction.dx+dz*r.reaction.dz>.97)return r.reaction.side;
+  if(r.reaction&&r.reaction.elapsed<BRUSH_YIELD&&dx*r.reaction.dx+dz*r.reaction.dz>.97)return r.reaction.side;
   if(r.detour){
     if(Math.abs(cross)>.02)return cross>0?-1:1;
     return (r.detour.z-r.z)*dx-(r.detour.x-r.x)*dz>.04?-1:1;
@@ -129,7 +131,10 @@ export class StreetContact {
       const d2=squared(p,r);
       if(r.reaction){
         r.reaction.elapsed+=dt;
-        if(r.reaction.elapsed>(r.reaction.spoken?BRUSH_END:1.2)||d2>5.5**2)r.reaction=undefined;
+        // A runner can be seven metres away by the first syllable. Finish
+        // the short animation even after eye contact has been broken.
+        if(r.reaction.elapsed>(r.reaction.spoken?BRUSH_END:1.2)||d2>(r.reaction.spoken?21:5.5)**2)
+          r.reaction=undefined;
       }
       // No repeat while pushing against the same occupied space, however
       // long the player holds the stick towards a wall or a counter.

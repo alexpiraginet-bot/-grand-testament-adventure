@@ -251,13 +251,13 @@ export function createTraversalPose(root:THREE.Group){
     a.subVectors(end,start).normalize();
     j.goal.setFromUnitVectors(ahead,a).multiply(q.setFromUnitVectors(j.axis,ahead)).multiply(j.neutral);
   }
-  function plant(side:typeof sides[number],ledgeY:number,ledgeZ:number,weight:number){
+  function plant(side:typeof sides[number],ledgeY:number,ledgeZ:number,weight:number,reachOut=0){
     const {arm,fore,hand,sign}=side;
     point(arm,p);point(fore,k);point(hand,f);
     const upper=p.distanceTo(k),lower=k.distanceTo(f);
     const gather=1-smoothstep(climb,.115,.185);
     const lift=.172*smoothstep(climb,.639,.73);
-    wrist.set(sign*.256,ledgeY+.046+.076*gather-.47*(1-smoothstep(climb,.02,.138))+lift,-ledgeZ+.014+.224*gather);
+    wrist.set(sign*(.256+.24*reachOut),ledgeY+.046+.076*gather-.47*(1-smoothstep(climb,.02,.138))+lift,-ledgeZ+.014+.224*gather);
     dir.subVectors(wrist,p);
     // Ease into the reach limit. The elbow angle changes extremely fast
     // near full extension on high rails if the distance is hard-clamped.
@@ -309,7 +309,7 @@ export function createTraversalPose(root:THREE.Group){
       setArm(side,weight);
     }
   }
-  function mantle(ledgeY:number,ledgeZ:number,stone=0){
+  function mantle(ledgeY:number,ledgeZ:number,stone=0,depth=0){
     const t=climb;
     const pull=smoothstep(t,.13,.46),press=smoothstep(t,.38,.62);
     const kneeUp=smoothstep(t,.49,.62),transfer=smoothstep(t,.6,.84);
@@ -323,42 +323,57 @@ export function createTraversalPose(root:THREE.Group){
     const weight=smoothstep(t,0,.18+.103*rail)*(1-smoothstep(t,.83,1));
     const lock=smoothstep(t,0,.142+.04*rail)*(1-smoothstep(t,.641,.792));
     const rise=smoothstep(t,.8,1);
+    // A swimmer has no foothold. Let the hands take the load before
+    // pressing up and trailing the legs in the water.
+    const wet=stone?0:smoothstep(depth,MOTION.swimEnd,MOTION.waterline);
+    const haul=smoothstep(t,.27,.65);
+    const kick=wet*smoothstep(t,.155,.387)*(1-smoothstep(t,.425,.712));
+    // Keep the chin clear of the cap as the shoulders come forward.
+    const back=wet*smoothstep(t,.294,.414)*(1-smoothstep(t,.465,.652));
+    const crest=wet*smoothstep(t,.415,.575)*(1-smoothstep(t,.635,.77));
     // Leave room for the shin outside the lip until the leading knee has
     // cleared it. The trailing leg comes aboard as the planted foot loads.
-    const py=Math.max(-.704+.58*pull+.375*press+.375*transfer+.293*rise,Math.min(.23,.81+.008*dry-ledgeY));
-    const pz=lerp(.432-.064*plantFront-.244*smoothstep(t,.558,.735)-.274*smoothstep(t,.68,.85),ledgeZ,rise);
-    const lean=14+24*stoop+17*pull+34*press+7*kneeUp-25*transfer-43*rise;
+    const height=lerp(-.704+.58*pull+.375*press,-.704+.955*haul*(.58+.42*haul),wet);
+    const py=Math.max(height+.375*transfer+.293*rise,Math.min(.23,.81+.008*dry-.48*wet-ledgeY));
+    const pz=lerp(.432+.076*kick+.136*back-.064*plantFront-.244*smoothstep(t,.558,.735)-.274*smoothstep(t,.68,.85),ledgeZ,rise);
+    const lean=14+3*kick+7*back+24*stoop+17*pull+34*press+7*kneeUp-25*transfer-43*rise;
     root.updateMatrixWorld(true);
     point(hips!,a);
     const lift=ledgeY+py-a.y;
     const clearKnee=.022*dry*smoothstep(t,.61,.69)*(1-smoothstep(t,.724,.82));
-    visual.position.y+=lift*(stone&&lift<0?weight*weight:weight)+clearKnee;
+    const clearLip=.066*wet*smoothstep(t,.605,.70)*(1-smoothstep(t,.816,.865));
+    visual.position.y+=lift*(stone&&lift<0?weight*weight:weight)+clearKnee+clearLip;
     visual.position.z+=(pz-ledgeZ-a.z)*weight;
-    torso(lean,4*press-5*transfer);
+    torso(lean,4*press-5*transfer+7*crest);
     pitch(neck!,9-.63*lean);
     pitch(head!,6-.43*lean-12*press+13*transfer);
+    // Once the right knee clears the lip, move the hand around the
+    // outside of the tunic while the opposite hand supports the body.
+    const release=wet*smoothstep(t,.63,.701)*(1-smoothstep(t,.715,.829));
     for(const {sign:s,shoulder,arm,fore,hand,thigh,calf,foot,toe} of sides){
+      const first=s>0,out=first?release:0;
       pitch(shoulder,-lean,s*(17-12*pull),s*8);
-      aim(arm,s*.5,-.82,.25-.55*rise);
-      aim(fore,s*.25,-.75,-.56);
+      aim(arm,s*(.5+.67*out),-.82,.25-.55*rise);
+      aim(fore,s*(.25+.7*out),-.75,-.56);
       aim(hand,s*.11,-.81,-.48);
-      const first=s>0;
       const push=first?plantFront:plantRear;
-      const hip=first?9+8*push+17*pull+48*kneeUp-22*transfer-41*rise:-8+12*push-15*pull+14*transfer+18*rise;
+      const hip=first?9+14*kick+15*crest+8*push+17*pull+48*kneeUp-22*transfer-41*rise:
+        -8-12*kick+12*push-15*pull+14*transfer+18*rise;
       const angle=hip*DEG2RAD;
       const kneeY=py-.41*Math.cos(angle);
       const flex=Math.acos(clamp((kneeY-(first?.109+.022*smoothstep(t,.83,.875):.222))/.42,.04,.97));
-      const knee=first?lerp((38+12*push+24*press)*DEG2RAD,flex,smoothstep(t,.5,.68)):
-        lerp((32+16*push+15*press+9*transfer)*DEG2RAD,flex,smoothstep(t,.64,.8));
-      aim(thigh,s*(.07+(first?.23:.08)*press*(1-rise)),-Math.cos(angle),-Math.sin(angle));
+      const knee=first?lerp((38+7*kick+12*push+24*press)*DEG2RAD,flex,smoothstep(t,.5,.68)):
+        lerp((32+17*kick+16*push+15*press+9*transfer)*DEG2RAD,flex,smoothstep(t,.64,.8));
+      const spread=.07+(first?.23:.08)*press*(1-rise)+(first?.41*crest:.06*kick);
+      aim(thigh,s*spread,-Math.cos(angle),-Math.sin(angle));
       aim(calf,-s*.07,-Math.cos(knee),Math.sin(knee));
-      const ankle=first?-28+27*push+33*smoothstep(t,.575,.744):-32+29*push+39*smoothstep(t,.72,.86);
+      const ankle=first?-28-12*kick+27*push+33*smoothstep(t,.575,.744):-32-17*kick+29*push+39*smoothstep(t,.72,.86);
       pitch(foot,ankle);pitch(toe,ankle+3);
     }
     blend(weight);
     if(lock>0){
       root.updateMatrixWorld(true);
-      for(const side of sides)plant(side,ledgeY,ledgeZ,lock);
+      for(const side of sides)plant(side,ledgeY,ledgeZ,lock,side.sign>0?release:0);
     }
   }
 
@@ -456,7 +471,7 @@ export function createTraversalPose(root:THREE.Group){
       flight(vy,airSpeed,depth);
     }
     if(swim)water(s.depth??Infinity);
-    if(climb>0&&climb<1)mantle(s.ledgeY??1.8*(1-climb),s.ledgeZ??.42-climb*climb,s.stone);
+    if(climb>0&&climb<1)mantle(s.ledgeY??1.8*(1-climb),s.ledgeZ??.42-climb*climb,s.stone,depth);
     else if(land||bump){
       if(air||swim||rowing)root.updateMatrixWorld(true);
       balance();

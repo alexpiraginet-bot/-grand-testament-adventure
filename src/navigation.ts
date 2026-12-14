@@ -55,7 +55,7 @@ export function navigation(life:Household,homes:readonly Dwelling[],stations:rea
   const waypointAt=()=>selected;
   $('road-clear').onclick=()=>{pin(null);waypoint.hidden=true;};
   let time=0;
-  const update=(dt:number,pos:Vec2,yaw:number,path:readonly Vec2[],hint:string|null)=>{
+  const update=(dt:number,pos:Vec2,yaw:number,path:readonly Vec2[],hint:string|null,holdUntilAction=false)=>{
     const remaining=cruise.active?cruise.remaining:null;
     const id=life.trade.destination;
     if(id!==delivery){
@@ -94,7 +94,7 @@ export function navigation(life:Household,homes:readonly Dwelling[],stations:rea
     }else etaTimer=0;
     const aim=hint&&path.length?path[path.length-1]:selected;
     const d=Math.hypot(aim.x-pos.x,aim.z-pos.z);
-    if(remaining===null&&d<1.7&&!hint&&life.physics.at(pos.x,pos.z)?.id===life.physics.at(selected.x,selected.z)?.id){
+    if(!holdUntilAction&&remaining===null&&d<1.7&&!hint&&life.physics.at(pos.x,pos.z)?.id===life.physics.at(selected.x,selected.z)?.id){
       pin(null);waypoint.hidden=true;return;
     }
     const turn=path.slice(1).find(p=>Math.hypot(p.x-pos.x,p.z-pos.z)>.55)??selected;

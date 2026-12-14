@@ -64,7 +64,7 @@ export function hullInset(f:Frame,x:number,z:number){
 
 type Dock={origin:Vec2;forward:Vec2;right:Vec2;end:number;half:number;lip:number;rail:number};
 const wharfs:Dock[]=PIER_SITES.map(p=>({origin:p,forward:{x:0,z:1},right:{x:1,z:0},
-  end:p.length,half:p.half,lip:.23,rail:.33}));
+  end:p.length,half:p.half,lip:.153,rail:.33}));
 
 /** Dynamic collision candidates are collected once per frame. A grip is
  * given only when the final body disc is on a clear, occupied-safe plank. */
@@ -146,6 +146,14 @@ export class ShoreAccess {
     if(this.extra&&hit(this.extra))return true;
     for(const f of this.ships)if((!ignoreReleased||f.id!==(this.ride.released??SKIFF))&&hit(f))return true;
     return false;
+  }
+  /** A bulky towed parcel needs a larger clearance than the hero.
+   * It cannot take the exception used to escape a moving hull. */
+  canFloat(x:number,z:number){
+    if(this.deck(x,z)!==null||this.busy(x,z))return false;
+    if(this.extra&&hullInset(this.extra,x,z)>-.16)return false;
+    for(const f of this.ships)if(near(x,z,f,5.8)&&hullInset(f,x,z)>-.16)return false;
+    return true;
   }
   private embark(p:Vec2,f:Frame):Grip|null{
     const id=f.id;
