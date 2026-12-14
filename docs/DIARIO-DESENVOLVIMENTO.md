@@ -1183,3 +1183,35 @@ O navegador carrega a física apenas no Templo. Vite emite o WebAssembly do Rapi
 O teste de integridade compara o binário com o pacote de testes de Node. No ensaio com WebKit o JavaScript do
 episódio caiu de 5,31 MB para 979 kB, mais 293 kB do motor e 3,08 MB de WASM. O executável admite as duas
 páginas da origem local. A verificação dos hashes de terreno aceita o fim de linha de checkouts Windows.
+
+### 14/12/2026 · Do lago ao pátio de Jerusalém
+
+A R35A de Cafarnaum foi reunida ao ramo do Templo. A entrada pedida por Alex está na lista **Episódios**.
+Também há acesso pelo Guia do mapa e pela ordem de leitura da Bíblia, logo após a entrada em Jerusalém.
+A Galileia e a Judeia são regiões distintas. A viagem registra a conclusão de Mateus 21 em separado e mantém
+a campanha e o ponto de retorno seguro da Galileia. Sair antes do fim recomeça apenas a passagem do Templo.
+Escolher o Templo antes do carregamento da vila cancela os recursos pendentes. A volta pelo histórico
+reconcilia o perfil salvo. O Rapier continua fora da abertura da Galileia.
+
+A foto de teste mostrava o personagem num piso vazio a perder de vista. Agora o vestíbulo sul termina
+num parapeito com vista de Jerusalém. As laterais têm muretas e o caminho de volta passa por um portão de
+madeira a leste. As duas folhas abrem para os moradores. Atravessar nessa hora oferece a viagem ao jogador,
+que pode recusar e continuar. E também oferece a viagem com as folhas fechadas. A câmera recolhe perto dos
+batentes e colunas. A passada acompanha o deslocamento real. F ou a seta do objetivo orientam a vista.
+O menu de viagem funciona com toque, teclado e controle. No Windows, a altura de imagem e a projeção
+ultrawide são as mesmas nas duas páginas. A opção local de processamento neural é experimental.
+
+O cenário é interpretação artística. As casas escalonadas, pérgolas, terraços, colinas e galerias externas
+compõem a vista e ficam fora da área caminhável. Usamos o atlas vegetal e as malhas de oliveira já presentes
+na Galileia. A pedra, o piso e as juntas têm material próprio gerado por `tools/build_templo_stone.mjs`.
+Peregrinos adultos passeiam em dois circuitos fora do pátio. O elenco do episódio conserva as rotas da
+missão. Há sombras de contato nos pés dos personagens. O gesto sobre o rig traz as mãos à borda da peça
+com os pés apoiados. O ponto de pega afeta a rotação e permite queda lateral ou completa. O toque do
+móvel e as moedas continuam sem atingir pessoas. As falas vêm do texto de Bíblia Livre original.
+
+O ensaio de limites cobriu 32 rumos em quatro cadências, 1.584 órbitas de câmera e 15 posições de espera
+na saída. `tools/check_temple_travel.mjs` confere a navegação, as margens da tela e o perfil salvo em
+WebKit ou Chromium. `tools/check_temple_walk.mjs` usa eventos de teclado e mouse, sem teletransporte,
+até a conclusão e o regresso à lista. Os testes de dimensão ou de toque simulados não comprovam desempenho
+em celular físico. Em teste separado, a travessia de barco na Galileia preserva a ação de retorno em água
+profunda quando ela está ativa. Mergulhar continua disponível pela troca de ação.

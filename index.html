@@ -93,6 +93,7 @@
   <header class="start-top">
     <div class="wordmark"><svg aria-hidden="true"><use href="#i-helm"/></svg><div>Grand Testament<span>Adventure</span></div></div>
     <nav class="game-buttons" aria-label="Opções">
+      <button id="episodes-btn" type="button" aria-haspopup="dialog" aria-controls="episodes"><svg aria-hidden="true"><use href="#i-book"/></svg>Episódios</button>
       <button data-tool="controls" type="button" title="Como jogar" aria-label="Como jogar"><svg><use href="#i-pad"/></svg></button>
       <button data-tool="settings" type="button" title="Configurações" aria-label="Configurações"><svg><use href="#i-settings"/></svg></button>
     </nav>
@@ -129,6 +130,26 @@
     <span>Recriação histórica <i></i> Arte conceitual</span>
   </footer>
 </div>
+
+<dialog id="episodes" aria-labelledby="episodes-title">
+  <header>
+    <div><p>Grand Testament Adventure</p><h2 id="episodes-title">Episódios</h2></div>
+    <button type="button" id="episodes-close" aria-label="Voltar"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
+  </header>
+  <ol>
+    <li><button type="button" id="episode-galilee" class="episode-row">
+      <span class="ep-order" aria-hidden="true">01</span>
+      <span class="ep-copy"><span class="ep-place">Cafarnaum · Galileia</span><strong></strong><span class="ep-ref"></span><span class="ep-state"></span></span>
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
+    </button></li>
+    <li><a data-pad-link id="episode-templo" class="episode-row" href="./templo.html">
+      <span class="ep-order" aria-hidden="true">02</span>
+      <span class="ep-copy"><span class="ep-place">Jerusalém · Templo</span><strong></strong><span class="ep-ref"></span><span class="ep-state"></span></span>
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
+    </a></li>
+  </ol>
+  <p class="episodes-foot">A viagem a Jerusalém preserva seu progresso na Galileia.</p>
+</dialog>
 
 <dialog id="journal" aria-labelledby="journal-title"></dialog>
 <div id="photo-mode" hidden></div>

@@ -22,7 +22,8 @@ const report = { url: URL_, note: "Missions reached by debug teleport and action
 const LONG = { timeout: 600000, polling: 150 };
 
 async function run(name, ctxOpts) {
-  const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL || undefined });
+  const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL || undefined,
+    executablePath: process.env.PLAYWRIGHT_EXECUTABLE_PATH, args: ["--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
   const page = await (await browser.newContext(ctxOpts)).newPage();
   const errors = [], warnings = [];
   page.on("pageerror", (e) => errors.push(String(e)));
@@ -73,7 +74,10 @@ async function run(name, ctxOpts) {
   const entries = await g(() => [...document.querySelectorAll(".bible-list > li")].map((li) => [li.querySelector(".bible-tag").textContent, li.querySelector("strong").textContent, li.querySelector(".bible-where").textContent]));
   const expected = order.momentos.map((m, i) => [i < 2 ? "Antes desta passagem" : "Ainda não jogável", m.titulo, `${m.fase} · ${m.lugar} · ${m.ref}`]);
   expected.splice(2, 0, ["Você está aqui", ep.titulo, `${ep.lugar} · Marcos 1:16–20; Marcos 1:21–22; Marcos 1:29`]);
+  const arrival = order.momentos.find(m => m.id === "entrada");
+  expected.splice(expected.findIndex(row => row[1] === arrival.titulo) + 1, 0, ["Episódio jogável", "Casa de oração", "Jerusalém · Mateus 21:12–13"]);
   assert.deepEqual(entries, expected);
+  assert.ok(await g(() => document.querySelector(".bible-temple").href.includes("templo.html")));
   assert.equal(await text(".bible-note"), "Roteiro de leitura do Bíblia Conectada: uma ordem editorial ampla, não uma cronologia histórica harmonizada. Esta passagem aparece depois de “Às águas do Jordão” pela ordem de Marcos; a relação exata com os relatos dos outros evangelhos não é fixada.");
   assert.ok((await text(".bible-footer")).startsWith("Todas as Escrituras em português citadas são da Bíblia Livre (BLIVRE)"), "the BLIVRE notice is in the panel");
   // another moment opens with its own literal text

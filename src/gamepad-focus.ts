@@ -3,7 +3,7 @@ import {PAD} from './gamepad-input.ts';
 const visible=(el:HTMLElement)=>!el.matches(':disabled')&&!el.closest('[hidden],[inert]')&&
   el.getClientRects().length>0&&getComputedStyle(el).visibility!=='hidden';
 const candidates=(root:HTMLElement)=>[...root.querySelectorAll<HTMLElement>(
-  'button,input[type=range],input[type=checkbox],select,summary'
+  'button,a[data-pad-link],input[type=range],input[type=checkbox],select,summary'
 )].filter(visible);
 
 export function focusControl(el:HTMLElement){

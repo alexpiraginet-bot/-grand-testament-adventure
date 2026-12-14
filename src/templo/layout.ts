@@ -26,6 +26,7 @@ export const COURT = {
   gate: { x: 0, z: 15, half: 2.6 },              // the way in, on the south wall
   exit: { x: 22, z: -2, half: 2.4 },             // where those who were selling and buying leave, on the east wall
   start: { x: 0, z: 21.5 },                      // the player begins outside the gate
+  eastStop: 25, southStop: 24.82,                  // inner faces of the timber threshold and stone parapet
   inside: 12.6,                                  // north of this z the player is in the court
   portico: 4.5,                                  // depth of the covered walk along the north, east and west walls
   centre: { x: 0, z: 2 },
@@ -129,9 +130,11 @@ export function temploLayout(n: { mesas: number; cadeiras: number }): Layout {
 
 /** Whether a point is where the player may walk: inside the court (or on the way in), outside every column. */
 export function walkable(l: Layout, p: Vec2, radius = 0.32): boolean {
-  const { hx, hz, gate } = l.court;
+  const { hx, hz, gate, exit, southStop, eastStop } = l.court;
   const inCourt = Math.abs(p.x) <= hx - radius && Math.abs(p.z) <= hz - radius;
-  const inGate = Math.abs(p.x - gate.x) <= gate.half - radius && p.z > hz - radius - 0.01 && p.z <= l.court.start.z + 3;
-  if (!inCourt && !inGate) return false;
-  return l.columns.every(c => Math.hypot(p.x - c.x, p.z - c.z) >= c.radius + radius);
+  const inGate = Math.abs(p.x - gate.x) <= gate.half - radius && p.z >= hz - radius && p.z <= southStop - radius;
+  const inExit = Math.abs(p.z - exit.z) <= exit.half - radius && p.x >= hx - radius && p.x <= eastStop - radius;
+  if (!inCourt && !inGate && !inExit) return false;
+  // The 60 cm lower drum projects beyond the shaft at ankle height.
+  return l.columns.every(c => (p.x - c.x) ** 2 + (p.z - c.z) ** 2 >= (.6 + radius) ** 2);
 }

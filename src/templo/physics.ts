@@ -48,6 +48,7 @@ export class TemploPhysics {
   readonly thuds: Thud[] = [];
   private coinsOf = new Map<string, RAPIER.RigidBody[]>();
   private byId = new Map<string, Piece>();
+  private sweeps: { x: number; z: number; r: number; until: number }[] = [];
   private feet: RAPIER.RigidBody;
   private acc = 0;
   private ticks = 0;
@@ -65,6 +66,7 @@ export class TemploPhysics {
   private constructor(layout: Layout, coinsPerTable: number, R: typeof RAPIER) {
     const w = this.world = new R.World({ x: 0, y: -9.81, z: 0 });
     w.timestep = STEP;
+    w.integrationParameters.maxCcdSubsteps = 2;    // a coin can strike both the money box and the stone in one tick
     const fixed = (desc: RAPIER.ColliderDesc) => w.createCollider(desc.setCollisionGroups(groups(WORLD, FURN | COINS)).setFriction(0.85));
     fixed(R.ColliderDesc.cuboid(60, 0.5, 60).setTranslation(0, -0.5, 0));
     const { hx, hz, gate, exit, wall } = COURT, t = 0.5;
@@ -78,7 +80,18 @@ export class TemploPhysics {
     const north = (exit.z - exit.half + hz) / 2, south = (hz - exit.z - exit.half) / 2;
     fixed(R.ColliderDesc.cuboid(t, wall / 2, north).setTranslation(hx + t, wall / 2, -hz + north));
     fixed(R.ColliderDesc.cuboid(t, wall / 2, south).setTranslation(hx + t, wall / 2, hz - south));
-    for (const c of layout.columns) fixed(R.ColliderDesc.cylinder(3.2, c.radius).setTranslation(c.x, 3.2, c.z));
+    for (const c of layout.columns) {
+      fixed(R.ColliderDesc.cylinder(3.2, c.radius).setTranslation(c.x, 3.2, c.z));
+      fixed(R.ColliderDesc.cylinder(.08, .6).setTranslation(c.x, .08, c.z));
+    }
+    // Coping and sills retain loose objects as well as marking the end of each walkway.
+    for (const side of [-1, 1]) {
+      const south = (COURT.southStop - hz - 1) / 2;
+      fixed(R.ColliderDesc.cuboid(.24, .34, south).setTranslation(side * (gate.half + .24), .34, hz + 1 + south));
+      const east = (COURT.eastStop - hx - 1) / 2;
+      fixed(R.ColliderDesc.cuboid(east, .34, .24).setTranslation(hx + 1 + east, .34, exit.z + side * (exit.half + .24)));
+    }
+    fixed(R.ColliderDesc.cuboid(gate.half, .34, .28).setTranslation(0, .34, COURT.southStop + .28));
 
     const dynamic = (id: string, kind: PieceKind, owner: string | null, x: number, y: number, z: number, yaw: number) => {
       const body = w.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(x, y, z).setRotation(yawQuat(yaw))
@@ -93,10 +106,20 @@ export class TemploPhysics {
     const r = rng(21_12);
     for (const tb of layout.tables) {
       const body = dynamic(tb.id, "mesa", null, tb.x, 0, tb.z, tb.yaw);
+      // Match the four aprons and three low stretchers in tableGeometry(). Light planks on
+      // denser legs and rails keep the centre of mass inside the feet/rim support on a side fall.
+      body.setAngularDamping(2);
       const { length: L, depth: D, height: H, top: T, leg } = TABLE, legH = H - T;
-      part(body, R.ColliderDesc.cuboid(L / 2, T / 2, D / 2).setTranslation(0, H - T / 2, 0), 520);
+      part(body, R.ColliderDesc.cuboid(L / 2, T / 2, D / 2).setTranslation(0, H - T / 2, 0), 340);
       for (const sx of [-1, 1]) for (const sz of [-1, 1])
-        part(body, R.ColliderDesc.cuboid(leg / 2, legH / 2, leg / 2).setTranslation(sx * (L / 2 - 0.1), legH / 2, sz * (D / 2 - 0.08)), 620);
+        part(body, R.ColliderDesc.cuboid(leg / 2, legH / 2, leg / 2).setTranslation(sx * (L / 2 - 0.1), legH / 2, sz * (D / 2 - 0.08)), 920);
+      for (const sz of [-1, 1])
+        part(body, R.ColliderDesc.cuboid((L - 0.2 - leg) / 2, 0.05, 0.014).setTranslation(0, legH - 0.05, sz * (D / 2 - 0.08)), 390);
+      for (const sx of [-1, 1]) {
+        part(body, R.ColliderDesc.cuboid(0.014, 0.05, (D - 0.16 - leg) / 2).setTranslation(sx * (L / 2 - 0.1), legH - 0.05, 0), 390);
+        part(body, R.ColliderDesc.cuboid(0.015, 0.025, (D - 0.16 - leg) / 2).setTranslation(sx * (L / 2 - 0.1), 0.2, 0), 950);
+      }
+      part(body, R.ColliderDesc.cuboid((L - 0.2) / 2, 0.02, 0.015).setTranslation(0, 0.2, 0), 950);
       // which end the changer sits at: the box and the stacks are within his reach
       const stool = layout.stools.find(s => s.owner === tb.id)!;
       const end = Math.sign((stool.x - tb.x) * Math.cos(tb.yaw) + (stool.z - tb.z) * Math.sin(tb.yaw)) || 1;
@@ -149,24 +172,46 @@ export class TemploPhysics {
   /** Where the player's feet are, so coins on the ground are kicked along as he walks through them. */
   setHero(p: Vec2) { this.feet.setNextKinematicTranslation({ x: p.x, y: 0.16, z: p.z }); }
 
-  /** Turns a table or a seat over, away from `from`, as hands would: the near edge is lifted and the piece goes
-   * over its far feet, which stay on the ground. A grip off the middle twists it as it goes. */
-  flip(id: string, from: Vec2, power = 1) {
-    const p = this.byId.get(id);
-    if (!p || (p.kind !== "mesa" && p.kind !== "cadeira")) throw new Error(`Templo: ${id} não se vira`);
+  private leverage(p: Piece, from: Vec2) {
     const at = p.body.translation(), q = p.body.rotation();
     // the piece's own z and x axes in the world, flat on the ground
     let zx = 2 * (q.x * q.z + q.w * q.y), zz = 1 - 2 * (q.x * q.x + q.y * q.y);
     const l = Math.hypot(zx, zz) || 1; zx /= l; zz /= l;
     const side = Math.sign((at.x - from.x) * zx + (at.z - from.z) * zz) || 1, dx = zx * side, dz = zz * side;
     const grip = Math.max(-0.6, Math.min(0.6, (from.x - at.x) * zz - (from.z - at.z) * zx));
+    return { at, zx, zz, side, dx, dz, grip };
+  }
+
+  /** During the wind-up, give walkers time to step out of the path of the table and its contents.
+   * Only the crowd steers around these circles. They never bar the player's way. */
+  reserve(id: string, from: Vec2) {
+    const p = this.byId.get(id);
+    if (p?.kind !== "mesa") return;
+    const { at, dx, dz } = this.leverage(p, from);
+    const until = this.ticks + Math.ceil(2.4 / STEP);
+    for (const d of [0.6, 1.35, 2.1, 2.8])
+      this.sweeps.push({ x: at.x + d * dx, z: at.z + d * dz, r: 0.83, until });
+  }
+
+  /** Turns a table or a seat over, away from `from`, as hands would: the near edge is lifted and the piece goes
+   * over its far feet, which stay on the ground. A grip off the middle twists it as it goes. */
+  flip(id: string, from: Vec2, power = 1) {
+    const p = this.byId.get(id);
+    if (!p || (p.kind !== "mesa" && p.kind !== "cadeira")) throw new Error(`Templo: ${id} não se vira`);
+    const { zx, zz, side, dx, dz, grip } = this.leverage(p, from);
     const table = p.kind === "mesa", h = vary(id);
-    const omega = (table ? 2.7 + 1.5 * h : 3.6 + 1.6 * h) * power;
+    // A centred lift rolls the table over. Off-centre, some of the effort goes into raising
+    // one end and twisting it. Only the initial velocities change, never the outcome of contact.
+    const reach = Math.min(1, Math.max(0, (Math.abs(grip) - 0.24) / 0.16));
+    const oblique = reach * reach * (3 - 2 * reach);
+    const heave = 3.9 + 0.55 * h - (1.54 + 0.24 * h) * oblique;
+    const omega = (table ? heave : 3.6 + 1.6 * h) * power;
+    const corner = table ? grip * omega * 0.31 : 0;
     const pivot = table ? TABLE.depth / 2 - 0.08 : CHAIR.depth / 2 - 0.03, com = p.body.worldCom().y;
     p.body.wakeUp();
     // turning about the far feet: v = ω × (centre of mass - pivot)
     p.body.setLinvel({ x: dx * omega * com, y: omega * pivot, z: dz * omega * com }, true);
-    p.body.setAngvel({ x: dz * omega, y: -grip * side * (table ? 1.6 : 2.2), z: -dx * omega }, true);     // up × direction
+    p.body.setAngvel({ x: dz * omega + corner * zx, y: -grip * side * (table ? 1.6 : 2.2), z: -dx * omega + corner * zz }, true);
     // what lay on the top goes with the heave: the money is poured out ahead of the table, not buried under it
     for (const other of this.pieces) if (other.owner === id && other.kind === "caixa") {
       other.body.wakeUp();
@@ -175,9 +220,9 @@ export class TemploPhysics {
     }
     (this.coinsOf.get(id) ?? []).forEach((c, i) => {
       const a = vary(`${id}/${i}/a`), u = vary(`${id}/${i}/u`), w = vary(`${id}/${i}/w`) * 2 - 1;
-      const out = (2.3 + 3.1 * a) * power, wide = 1.7 * w * power;
+      const out = (2.7 + 1.25 * a) * power, wide = 0.55 * w * power;
       c.wakeUp();
-      c.setLinvel({ x: dx * out + dz * wide, y: (1.3 + 1.9 * u) * power, z: dz * out - dx * wide }, true);
+      c.setLinvel({ x: dx * out + dz * wide, y: (0.95 + 0.85 * u) * power, z: dz * out - dx * wide }, true);
       c.setAngvel({ x: 18 * (a - 0.5), y: 9 * w, z: 18 * (u - 0.5) }, true);
     });
   }
@@ -191,6 +236,10 @@ export class TemploPhysics {
       for (const p of this.pieces) {
         if (p.body.isSleeping()) { p.lastSpeed = 0; continue; }
         const v = p.body.linvel(), speed = Math.hypot(v.x, v.y, v.z);
+        // A box on rough paving loses its bounce quickly, instead of skating into the next aisle.
+        if (p.kind === "caixa" && p.body.translation().y < 0.15) {
+          p.body.setLinearDamping(9); p.body.setAngularDamping(4);
+        }
         // a sharp loss of speed is something landing: heard as a knock (sound only, nobody is there)
         if (p.lastSpeed - speed > 0.9 && p.kind !== "caixa") {
           const at = p.body.translation();
@@ -198,7 +247,8 @@ export class TemploPhysics {
         }
         p.lastSpeed = speed;
       }
-      if (++this.ticks % 6 === 0) this.settleCoins();
+      if (this.sweeps.length && this.sweeps[0].until <= this.ticks) this.sweeps = this.sweeps.filter(s => s.until > this.ticks);
+      this.settleCoins(++this.ticks % 6 === 0);
     }
     return n;
   }
@@ -206,13 +256,27 @@ export class TemploPhysics {
   /** A coin left rolling slowly on its rim would roll for minutes, which the solver allows and paving does not.
    * Once it is nearly still there it falls flat where it is (a drop of its own radius), and the stone takes the
    * rest of any slow coin's motion. */
-  private settleCoins() {
+  private settleCoins(applyFriction: boolean) {
     for (const c of this.coins) {
       if (c.isSleeping()) continue;
-      const v = c.linvel(), slow = v.x * v.x + v.y * v.y + v.z * v.z < 0.16;
-      c.setLinearDamping(slow ? 2.4 : 0.3); c.setAngularDamping(slow ? 6 : 1.2);
+      const at = c.translation();
+      // Under a heavy rim even CCD can squeeze a 5 mm cylinder through the floor.
+      // Restore its actual vertical support without changing horizontal position or momentum.
+      if (at.y < 0.0005) {
+        const q = c.rotation(), up = Math.min(1, Math.abs(1 - 2 * (q.x * q.x + q.z * q.z)));
+        at.y = COIN.half * up + COIN.radius * Math.sqrt(1 - up * up);
+        c.setTranslation(at, false);
+        const v = c.linvel();
+        if (v.y < 0) c.setLinvel({ x: v.x, y: 0, z: v.z }, false);
+      }
+      if (!applyFriction) continue;
+      const v = c.linvel(), speed2 = v.x * v.x + v.y * v.y + v.z * v.z, slow = speed2 < 0.16;
+      c.setLinearDamping(slow ? 2.4 : at.y < 0.025 ? 1.7 : 0.3);
+      // Dry friction damps rocking in nearly flat piles. Sleeping is still decided by Rapier,
+      // so a moving foot or another coin can disturb the pile again.
+      c.setAngularDamping(at.y < 0.009 && speed2 < 0.001 ? 2 / STEP : slow ? 6 : 1.2);
       if (!slow) continue;
-      const q = c.rotation(), at = c.translation();
+      const q = c.rotation();
       if (Math.abs(1 - 2 * (q.x * q.x + q.z * q.z)) > 0.75 || at.y > COIN.radius + 0.004) continue;      // lying, or not on the ground
       const yaw = Math.atan2(2 * (q.w * q.y + q.x * q.z), 1 - 2 * (q.y * q.y + q.z * q.z));
       c.setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }, true);
@@ -228,7 +292,7 @@ export class TemploPhysics {
   }
 
   /** Circles on the ground where the furniture now is, for walking round it. */
-  obstacles(): { x: number; z: number; r: number }[] {
+  obstacles(crowd = false): { x: number; z: number; r: number }[] {
     const out: { x: number; z: number; r: number }[] = [];
     for (const p of this.pieces) {
       if (p.kind === "caixa") continue;
@@ -239,8 +303,16 @@ export class TemploPhysics {
       const l = Math.hypot(ax, az);
       if (l < 0.3) { out.push({ x: at.x, z: at.z, r: 0.45 }); continue; }               // standing on an end
       ax /= l; az /= l;
-      for (const k of [-0.5, 0, 0.5]) out.push({ x: at.x + ax * k, z: at.z + az * k, r: 0.4 });
+      // The body origin is between the feet. Once tipped, centre the footprint halfway
+      // up the local legs and project both height and depth onto the paving.
+      const x = at.x + TABLE.height * (q.x * q.y - q.w * q.z);
+      const z = at.z + TABLE.height * (q.z * q.y + q.w * q.x);
+      const up = Math.min(1, Math.abs(1 - 2 * (q.x * q.x + q.z * q.z)));
+      const width = TABLE.depth / 2 * up + TABLE.height / 2 * Math.sqrt(1 - up * up);
+      const r = Math.max(0.4, width) + (crowd && up < 0.2 ? 0.08 : 0);
+      for (const k of [-0.53, 0, 0.53]) out.push({ x: x + ax * k, z: z + az * k, r });
     }
+    if (crowd) out.push(...this.sweeps);
     return out;
   }
 

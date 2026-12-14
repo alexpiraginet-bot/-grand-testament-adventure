@@ -45,6 +45,7 @@ import {furnishings} from './village-furnishings.ts';
 import {lighting} from './village-light.ts';
 import {villageHud} from './village-hud.ts';
 import './village-hud.css';
+import './neural-display.css';
 import {townLife} from './town-life-layout.ts';
 import {teachingReading} from './teaching-bible.ts';
 import {findCastNetWaterPlacement} from './cast-net-water-placement.ts';
@@ -86,6 +87,7 @@ import './worldmap.css';
 import nuvem from "./data/nuvem.json";
 import bibleData from "./data/biblia-cronologica.json";
 import { currentStep, type BibleData } from "./bible.ts";
+import { setupEpisodes } from "./episodes.ts";
 import { setupBible } from "./bibleui.ts";
 import { BLIVRE_NOTICE } from "./credits.ts";
 import { Input } from "./input.ts";
@@ -169,6 +171,7 @@ import './glass.css';
 const ep = episode as unknown as EpisodeData & { personagens: { id: string; ref: string; nome: string }[] };
 const params = new URLSearchParams(location.search);
 const DEBUG = params.has("debug");
+setupEpisodes(ep);
 // tests on a software renderer (1-2 fps) let game time follow real time: ?debug&dtmax=0.5
 const DT_MAX = DEBUG && params.has("dtmax") ? Number(params.get("dtmax")) : 1/12;
 const $ = (id: string) => document.getElementById(id)!;
@@ -177,6 +180,20 @@ const startupProfile=loadingProfile(touchDevice,navigator.userAgent,navigator.ma
 const loading=new LoadingScreen(startupProfile);
 const startup=new StartupLifecycle();
 let stopRenderer:()=>void=()=>{};
+// An episode can be chosen while the village is still downloading. Abort
+// pending fetches before WebKit tears down their document. A back/forward
+// restore must not resurrect an intentionally cancelled renderer.
+let leavingDuringLoad = false;
+$("episode-templo").addEventListener("click", event => {
+  if (event.defaultPrevented || event.button || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey ||
+      loading.diagnostics().state !== "loading") return;
+  leavingDuringLoad = true;
+  startup.cancel(new DOMException("Abrindo Jerusalém", "AbortError"));
+  stopRenderer();
+});
+addEventListener("pageshow", event => {
+  if (event.persisted && leavingDuringLoad) location.reload();
+});
 const failStartup=(error:unknown)=>{
   if(!startup.cancel(error))return;
   stopRenderer();
@@ -803,6 +820,13 @@ async function main() {
     if (r) { save = r.save; cloudState = r.status; if (r.status === "synced") { store.write(save); if (r.nick) keepNick(r.nick); } }
   }
   addEventListener("pagehide", () => { persist(false); pushCloud(true); });
+  // A page restored from the back-forward cache still has the old in-memory
+  // record. Merge a finished trip before the next Galilee autosave.
+  addEventListener("pageshow", event => {
+    if (!event.persisted) return;
+    const latest = store.load(Date.now());
+    if (latest.id === save.id) save = mergeSaves(save, latest);
+  });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") persist(false); });
 
   const worldStore=new WorldStateStore();
@@ -1745,10 +1769,16 @@ async function main() {
         nearActions=hello?[hello]:[];hasMissionAction=false;activeTalk=null;
         if(loanOffer)nearActions.push(loanOffer);
         addBasketOffer();addCedro();
+        // Crossing the 3.1 m depth contour shouldn't turn "Voltar ao barco"
+        // into a dive just before E. An explicit Q/touch choice still wins.
+        const back=actionAllowed&&swimPath.available;
         if(actionAllowed&&canDive&&!hello&&!basketOffer&&!loanOffer&&!anilOffer)
           nearActions.push({id:'shore:dive',kind:'act',label:'Mergulhar',anchor:{...player.pos},height:gy,available:true});
-        if(actionAllowed&&swimPath.available)
-          nearActions.push({id:'shore:return',kind:'act',label:swimPath.label,anchor:{...player.pos},height:gy,available:true});
+        if(back) {
+          const last=nearActions.at(-1);
+          const index=swimPath.prioritizeReturn && last?.id==='shore:dive' ? nearActions.length-1 : nearActions.length;
+          nearActions.splice(index,0,{id:'shore:return',kind:'act',label:swimPath.label,anchor:{...player.pos},height:gy,available:true});
+        }
         if(actionFocus&&!nearActions.some(o=>o.id===actionFocus))actionFocus=null;
         return receiver({ongoing:null,candidates:nearActions,chosen:actionFocus,mission:null});
       }
@@ -2375,7 +2405,8 @@ async function main() {
           climb?motion.edgeBoat!==null?'Suba a bordo':'Suba pela borda':anilTask??nearBoat?.label??(canDive?'Águas profundas':'A nado'),
           dist:swimPath.active?Math.round(swimPath.remaining):null,line:null,narrative:offer??anilText??invitation??'Você pode nadar até outra margem.',
           guidance:offer??anilText??invitation??(climb?'Use o salto para se apoiar e subir.':swimPath.active?'Mova-se para retomar o controle.':
-            nearBoat?.message??(canDive?'Mergulhe para explorar o fundo. Em 28 segundos você começa a subir.':
+            nearBoat?.message??(canDive&&swimPath.prioritizeReturn?(input.touch?'Use Trocar ação para mergulhar.':'Use Q para escolher Mergulhar.'):
+            canDive?'Mergulhe para explorar o fundo. Em 28 segundos você começa a subir.':
             'Use o impulso para nadar mais rápido. Perto do cais, olhe para a beirada para subir.')),routes:[]},
           state,player.pos,player.heading,swimPath.active?swimPath.goal:null,followers,notice,dt,input.touch);
       }else if(visiting){
@@ -2610,6 +2641,7 @@ async function main() {
 
 countVisits();
 main().catch((e) => {
+  if (leavingDuringLoad && startup.signal.aborted) return;
   console.error(e);
   failStartup(e);
 });

@@ -11,6 +11,7 @@ const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH||'pl
 const entry=resolve('virtual-gamepad.ts');
 const fixture=`
 import {setupGamepad} from './src/gamepad.ts';
+import {setupEpisodes} from './src/episodes.ts';
 import {PAD} from './src/gamepad-input.ts';
 import {setupJournal} from './src/journal.ts';
 import {quickWheel} from './src/quick-wheel.ts';
@@ -26,6 +27,7 @@ import './src/gamepad.css';
 import './src/glass.css';
 const $=s=>document.querySelector(s);
 const start=$('#start'),hud=$('#hud'),playing=()=>!hud.hidden;
+setupEpisodes(ep);
 $('#go').disabled=false;$('#loading-screen').dataset.state=start.dataset.state='ready';
 $('#go').onclick=$('#visit').onclick=()=>{start.hidden=true;hud.hidden=false;};
 const sound=document.createElement('button');sound.id='soundbtn';sound.ariaPressed='true';
@@ -92,8 +94,14 @@ try{
   await page.addScriptTag({content:code});
   await page.evaluate(()=>document.fonts.ready);
   assert.deepEqual(await page.evaluate(()=>{
+    const {tap,focus}=ui;
+    tap('up');const open=focus();tap('south');const here=focus();
+    tap('down');const there=focus();tap('east');
+    return [open,here,there,document.getElementById('episodes').open,focus()];
+  }),['episodes-btn','episode-galilee','episode-templo',false,'go'],'controller can reach the Temple and back out');
+  assert.deepEqual(await page.evaluate(()=>{
     const {tap,focus,poll,PAD,state}=ui;
-    tap('up','right','south');const menu=focus();
+    tap('up','right','right','south');const menu=focus();
     tap('east','south');poll(PAD.south);poll(PAD.south);poll();tap('west');
     tap('north','right','west');const item=focus();tap('south');
     return [menu,state.actions,state.targets,item,state.route,focus()];

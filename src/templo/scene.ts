@@ -1,10 +1,10 @@
 // What the court looks like: floor, walls, the covered walk, tables, seats, cages, coins. Geometry only, built to
-// the same measures the physics uses (layout.ts, physics.ts), so what is seen is what falls. The textures are the
-// CC0 sets the village already ships (src/data/dwelling-materials.json, facade-materials-r13.json).
+// the same measures the physics uses. Court stone is generated offline. Timber uses the shared CC0 wood set.
 import * as THREE from "three/webgpu";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import dwelling from "../data/dwelling-materials.json";
-import wood from "../data/facade-materials-r13.json";
+import wood from "../data/facade-materials-r13.json" with { type: "json" };
+import { buildExterior, oliveAtlas } from "./exterior.ts";
+import { ashlarBox, finishColumn, limestoneFloor, limestoneShaft, templeStone } from "./stone.ts";
 import { CHAIR, COURT, TABLE, type Layout } from "./layout.ts";
 import { BOX, CAGE, COIN, STOOL } from "./physics.ts";
 
@@ -12,7 +12,7 @@ type MapSet = { map: THREE.Texture; normalMap: THREE.Texture; roughnessMap: THRE
 export type CourtMaterials = {
   paving: THREE.MeshStandardMaterial; wall: THREE.MeshStandardMaterial; ashlar: THREE.MeshStandardMaterial;
   column: THREE.MeshStandardMaterial; wood: THREE.MeshStandardMaterial; darkWood: THREE.MeshStandardMaterial;
-  wicker: THREE.MeshStandardMaterial; coin: THREE.MeshStandardMaterial; textures: THREE.Texture[];
+  oliveLeaf: THREE.Texture; wicker: THREE.MeshStandardMaterial; coin: THREE.MeshStandardMaterial; textures: THREE.Texture[];
 };
 
 export async function loadCourtMaterials(mobile: boolean): Promise<CourtMaterials> {
@@ -24,23 +24,15 @@ export async function loadCourtMaterials(mobile: boolean): Promise<CourtMaterial
     textures.push(t);
     return t;
   };
-  const profile = dwelling.profiles[mobile ? "mobile" : "desktop"];
-  const dwell = async (key: string): Promise<MapSet> => {
-    const url = (role: string) => profile.find(e => e.key === key && e.role === role)!.url;
-    const [map, normalMap, roughnessMap] = await Promise.all([one(url("map"), true), one(url("normalMap"), false), one(url("roughnessMap"), false)]);
-    return { map, normalMap, roughnessMap };
-  };
   const w = wood.profiles[mobile ? "mobile" : "desktop"];
-  const [paving, stone, plaster, map, normalMap, roughnessMap] = await Promise.all([
-    dwell("paving"), dwell("stone"), dwell("earth"), one(w.map.url, true), one(w.normalMap.url, false), one(w.roughnessMap.url, false),
+  const [stone, map, normalMap, roughnessMap, oliveLeaf] = await Promise.all([
+    templeStone(mobile, one), one(w.map.url, true), one(w.normalMap.url, false), one(w.roughnessMap.url, false), oliveAtlas(one),
   ]);
   const mat = (set: MapSet, color: number, roughness = 1, normal = 1) => new THREE.MeshStandardMaterial({
     ...set, color, roughness, metalness: 0, normalScale: new THREE.Vector2(normal, normal) });
   const woodSet = { map, normalMap, roughnessMap };
   return {
-    // Jerusalem limestone is pale and warm: the village's stone sets, tinted towards it
-    paving: mat(paving, 0xf1e6cf, 1, 0.8), wall: mat(stone, 0xf3e6c8, 1, 1), ashlar: mat(plaster, 0xf4ead4, 0.95, 0.55),
-    column: mat(plaster, 0xf7efdd, 0.9, 0.35), wood: mat(woodSet, 0xc9a274, 0.9, 1), darkWood: mat(woodSet, 0x7d5a3a, 0.92, 1),
+    ...stone, oliveLeaf, wood: mat(woodSet, 0xc9a274, 0.9, 1), darkWood: mat(woodSet, 0x7d5a3a, 0.92, 1),
     wicker: new THREE.MeshStandardMaterial({ color: 0xb48f58, roughness: 0.92, metalness: 0 }),
     // bright enough to be read on the paving from a few metres, in sun or in the shade of the walk
     coin: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3, metalness: 0.62, envMapIntensity: 1.8, emissive: 0x3a3424 }),
@@ -59,30 +51,33 @@ function box(w: number, h: number, d: number, tile: number, x = 0, y = 0, z = 0)
   return g.translate(x, y, z);
 }
 const mesh = (parts: THREE.BufferGeometry[], material: THREE.Material, name: string) => {
-  const m = new THREE.Mesh(mergeGeometries(parts.map(p => p.index ? p.toNonIndexed() : p), false)!, material);
+  const m = new THREE.Mesh(mergeGeometries(parts, false)!, material);
   m.name = name; m.castShadow = m.receiveShadow = true;
   for (const p of parts) p.dispose();
   return m;
 };
 
 /** The court itself: ground, walls with their two gates, the covered walk on three sides, the great house beyond. */
-export function buildCourt(layout: Layout, m: CourtMaterials): THREE.Group {
+export function buildCourt(layout: Layout, m: CourtMaterials, mobile = false): THREE.Group {
   const g = new THREE.Group(); g.name = "Pátio do Templo";
   const { hx, hz, wall: H, gate, exit, portico } = COURT, T = 1.0;
-  const floor = new THREE.Mesh(box(150, 0.4, 150, 2.4, 0, -0.2, 0), m.paving);
+  const floor = new THREE.Mesh(limestoneFloor(150, layout.columns), m.paving);
   floor.name = "Chão"; floor.receiveShadow = true; g.add(floor);
 
   const walls: THREE.BufferGeometry[] = [], trim: THREE.BufferGeometry[] = [], GATE_H = 5.4;
-  const run = (x0: number, z0: number, x1: number, z1: number, y0 = 0, y1 = H) =>
-    walls.push(box(Math.abs(x1 - x0) || T, y1 - y0, Math.abs(z1 - z0) || T, 2.6, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2));
-  run(-hx - T, -hz - T / 2, hx + T, -hz - T / 2);                                    // north
-  run(-hx - T / 2, -hz, -hx - T / 2, hz + T);                                        // west
-  run(-hx - T, hz + T / 2, gate.x - gate.half, hz + T / 2);                          // south, either side of the gate
-  run(gate.x + gate.half, hz + T / 2, hx + T, hz + T / 2);
-  run(gate.x - gate.half, hz + T / 2, gate.x + gate.half, hz + T / 2, GATE_H, H);
-  run(hx + T / 2, -hz, hx + T / 2, exit.z - exit.half);                              // east, either side of the way out
-  run(hx + T / 2, exit.z + exit.half, hx + T / 2, hz + T);
-  run(hx + T / 2, exit.z - exit.half, hx + T / 2, exit.z + exit.half, GATE_H, H);
+  // Return walls tuck 3 cm behind the dressed faces at the corners.
+  // Continuous courses above each lintel avoid a vertical seam at the gate.
+  const run = (x0: number, z0: number, x1: number, z1: number, y0 = 0, y1: number = H) =>
+    walls.push(ashlarBox(Math.abs(x1 - x0) || T, y1 - y0, Math.abs(z1 - z0) || T, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2));
+  const X = hx + T / 2, Z = hz + T / 2, end = hz + .03;
+  run(-hx - T, -Z, hx + T, -Z);
+  run(-X, -end, -X, end);
+  run(-hx - T, Z, gate.x - gate.half, Z, 0, GATE_H);
+  run(gate.x + gate.half, Z, hx + T, Z, 0, GATE_H);
+  run(-hx - T, Z, hx + T, Z, GATE_H);
+  run(X, -end, X, exit.z - exit.half, 0, GATE_H);
+  run(X, exit.z + exit.half, X, end, 0, GATE_H);
+  run(X, -end, X, end, GATE_H);
   // a coping along the top and plain dressed jambs and lintels at the gates
   trim.push(box(2 * hx + 2 * T + 0.5, 0.45, T + 0.5, 2, 0, H + 0.22, -hz - T / 2), box(2 * hx + 2 * T + 0.5, 0.45, T + 0.5, 2, 0, H + 0.22, hz + T / 2),
     box(T + 0.5, 0.45, 2 * hz + 2 * T, 2, -hx - T / 2, H + 0.22, 0), box(T + 0.5, 0.45, 2 * hz + 2 * T, 2, hx + T / 2, H + 0.22, 0));
@@ -102,21 +97,20 @@ export function buildCourt(layout: Layout, m: CourtMaterials): THREE.Group {
   for (let x = -hx + 1; x <= hx - 1; x += 1.75) rafters.push(box(0.2, 0.24, portico + 0.4, 0.5, x, roofY - 0.12, -hz + (portico + 0.4) / 2));
   for (const s of [-1, 1]) for (let z = -inZ + 1.2; z <= hz - 0.6; z += 1.75) rafters.push(box(portico + 0.4, 0.24, 0.2, 0.5, s * (hx - (portico + 0.4) / 2), roofY - 0.12, z));
 
-  // the house itself stands beyond the north wall: only its plain mass is shown, far off, with no detail invented
-  const far = [box(34, 38, 22, 4, 0, 19, -hz - 34), box(36.5, 1.6, 24.5, 4, 0, 38.8, -hz - 34), box(58, 13, 3, 4, 0, 6.5, -hz - 19)];
-  g.add(mesh(walls, m.wall, "Muros"), mesh(trim, m.ashlar, "Cantaria"), mesh(roof, m.ashlar, "Cobertura"), mesh(rafters, m.darkWood, "Caibros"), mesh(far, m.ashlar, "Casa ao fundo"));
+  g.add(mesh(walls, m.wall, "Muros"), mesh(trim, m.ashlar, "Cantaria"), mesh(roof, m.ashlar, "Cobertura"), mesh(rafters, m.darkWood, "Caibros"), buildExterior(m, mobile));
 
   // one drum-built column, repeated
   const profile: [number, number][] = [[0.6, 0], [0.6, 0.14], [0.54, 0.22], [0.5, 0.34], [0.47, 0.42], [0.47, 2.3], [0.455, 3.6], [0.425, 5.25],
     [0.44, 5.33], [0.47, 5.4], [0.56, 5.62], [0.6, 5.7], [0.6, 5.86]];
-  const shaft = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 28);
+  const shaft = limestoneShaft(profile);
   const abacus = box(1.26, TOP - 5.86, 1.26, 1.5, 0, (TOP + 5.86) / 2, 0);
   const column = mergeGeometries([shaft.toNonIndexed(), abacus.toNonIndexed()], false)!;
+  finishColumn(column);
   shaft.dispose(); abacus.dispose();
   const columns = new THREE.InstancedMesh(column, m.column, layout.columns.length);
   columns.name = "Colunas"; columns.castShadow = columns.receiveShadow = true;
   const at = new THREE.Matrix4();
-  layout.columns.forEach((c, i) => columns.setMatrixAt(i, at.makeRotationY(i * 1.7).setPosition(c.x, 0, c.z)));
+  layout.columns.forEach((c, i) => columns.setMatrixAt(i, at.makeRotationY(i * Math.PI / 2).setPosition(c.x, 0, c.z)));
   columns.instanceMatrix.needsUpdate = true;
   g.add(columns);
   return g;
@@ -188,4 +182,30 @@ export function coinMesh(count: number, material: THREE.Material): THREE.Instanc
   for (let i = 0; i < count; i++) m.setColorAt(i, i % 5 === 3 ? bronze : i % 7 === 2 ? worn : silver);
   m.instanceColor!.needsUpdate = true;
   return m;
+}
+
+/** Low-frequency contact in the shade of the colonnade, independent of the sun's
+ * shadow map. A single draw for everyone. The paving is perfectly flat at y=0. */
+export function footContacts(capacity: number) {
+  const size = 32, rgba = new Uint8Array(size * size * 4);
+  for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
+    const r2 = ((2 * i + 1) / size - 1) ** 2 + ((2 * j + 1) / size - 1) ** 2;
+    const base = (i + j * size) * 4;
+    rgba[base] = rgba[base + 1] = rgba[base + 2] = 255;
+    rgba[base + 3] = Math.round(255 * Math.max(0, 1 - r2) ** 3);
+  }
+  const map = new THREE.DataTexture(rgba, size, size);
+  map.minFilter = map.magFilter = THREE.LinearFilter;
+  map.needsUpdate = true;
+  const mat = new THREE.MeshBasicMaterial({color: 0x251d16, transparent: true, opacity: .245, map, depthWrite: false});
+  const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1.26, 1.26).rotateX(-Math.PI / 2), mat, capacity);
+  mesh.name = "Contato dos pés";
+  mesh.frustumCulled = false;
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  const pose = new THREE.Matrix4();
+  mesh.count = 0;
+  function place(x: number, z: number) {
+    mesh.setMatrixAt(mesh.count++, pose.makeTranslation(x, .004, z));
+  }
+  return { mesh, place };
 }

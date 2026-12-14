@@ -150,7 +150,7 @@
 .line-setting output{font-variant-numeric:tabular-nums;color:var(--champagne);font-size:14px;min-width:5ch;text-align:right}
 .graphics-reload{background:#26313d;box-shadow:var(--ring),0 2px 10px #06101d66;position:sticky;bottom:0;z-index:1;padding:9px 15px;border-radius:19px;margin:8px 0;gap:10px;justify-content:space-between;font-size:14px}
 #journal .graphics-reload button{flex:none;color:var(--champagne)}
-#start[data-state=loading] .game-buttons{visibility:hidden}
+#start[data-state=loading] .game-buttons [data-tool]{display:none}
 @media(hover:hover){
   #journal button:hover{background-color:#ffffff22}
   #journal .ledger button:hover,#journal .journey-actions button:first-child:hover{background:#fff2d6}

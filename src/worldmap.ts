@@ -1,5 +1,6 @@
 // The regional map and the street plans use the same metre projection.
 // All consultations pause play. Only an explicit mark affects the compass.
+import {chapterHref} from './episode-links.ts';
 import type {EpisodeData,Goal,State,Vec2} from './missions.ts';
 import type {Terrain} from './terrain.ts';
 import type {Obstacle,Segment} from './world-layout.ts';
@@ -279,7 +280,12 @@ function instructions(meta:Terrain['meta'],episode:EpisodeData){
     element('p',undefined,'O relevo é moderno. As construções e as trilhas recriam o ambiente do século I para o jogo.'),
     element('p',undefined,'Relevo de '+String(meta.sources.relief)+'.'),
     element('p',undefined,'Lugares de '+String(meta.sources.places)+'. Texto da '+String(meta.sources.text)+'.'));
-  guide.append(element('h3',undefined,'Orientação'),intro,actions,keyboard,legend,boundary,sources);
+  const travel=element('a','map-temple','Viajar a Jerusalém');
+  travel.href=chapterHref('templo');
+  travel.dataset.padLink='';
+  travel.setAttribute('aria-label','Viajar a Jerusalém para o episódio Casa de oração');
+  const region=element('p','worldmap-note','Outra região · Casa de oração · Mateus 21:12–13');
+  guide.append(element('h3',undefined,'Orientação'),intro,travel,region,actions,keyboard,legend,boundary,sources);
   return guide;
 }
 

@@ -2,6 +2,8 @@
 // pauses the game and is how the player learns the next step: main.ts is told which step was read. Everything shown
 // comes from the data: the passage's verses from the episode file, the reading order from biblia-cronologica.json.
 import "./bible.css";
+import temple from "./data/templo.json" with { type: "json" };
+import { chapterHref } from "./episode-links.ts";
 import { verseStates, type BibleEntry, type BibleMoment, type BibleStep, type VerseState } from "./bible.ts";
 import type { EpisodeData } from "./missions.ts";
 
@@ -69,7 +71,7 @@ export function setupBible(o: BibleOptions) {
       task.append(el("span", undefined, "No jogo"), document.createTextNode(step.objetivo));
       next.append(ref, quote, task);
     } else {
-      next.append(el("p", "bible-lived", "Esta passagem foi vivida até o fim. As passagens seguintes da leitura ainda não são jogáveis nesta versão."));
+      next.append(el("p", "bible-lived", "Esta passagem foi vivida até o fim. Você também pode jogar Casa de oração, em Jerusalém."));
     }
     body.append(next);
 
@@ -105,6 +107,22 @@ export function setupBible(o: BibleOptions) {
         li.append(details);
       }
       list.append(li);
+      // In Matthew, entering Jerusalem (21:8–9) precedes the Temple (21:12–13).
+      if (e.kind !== "episodio" && e.moment.id === "entrada") {
+        const item = el("li", "bible-entry is-temple");
+        const details = el("details"), title = el("summary");
+        title.append(el("span", "bible-tag", "Episódio jogável"), el("strong", undefined, temple.titulo),
+          el("span", "bible-where", "Jerusalém · " + temple.ref_pt));
+        details.append(title);
+        for (const [key, text] of Object.entries(temple.versiculos)) details.append(verseLine(number(key), text));
+        details.append(el("p", "bible-others", "Bíblia Livre · " + temple.ref_pt));
+        const enter = el("a", "bible-temple", "Jogar episódio");
+        enter.href = chapterHref("templo");
+        enter.dataset.padLink = "";
+        enter.setAttribute("aria-label", "Jogar Casa de oração em Jerusalém");
+        item.append(details, enter);
+        list.append(item);
+      }
     }
     order.append(list);
     body.append(order);

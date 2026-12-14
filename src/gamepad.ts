@@ -116,6 +116,7 @@ export function setupGamepad(h:Hooks){
   signal.addEventListener('abort',()=>{clearTimeout(vanish);reset();status.remove();},{once:true});
 
   function context(){
+    if(document.querySelector('#episodes[open]'))return 'episodes';
     if(h.map.isOpen())return 'worldmap';
     if(h.photo.active)return 'photo-mode';
     if(h.paused()){
@@ -231,6 +232,11 @@ export function setupGamepad(h:Hooks){
 
   function menu(panel:HTMLElement,p:PadSample,dir:number,dt:number){
     const press=p.pressed;
+    if(mode==='episodes'){
+      if(press&(PAD.east|PAD.menu)){click('#episodes-close');return;}
+      if(dir||press&PAD.south)controls(panel,dir,!!(press&PAD.south),'#episode-galilee');
+      return;
+    }
     if(mode==='worldmap')atlas(panel,p,dir,dt);
     else if(mode==='quick-wheel'){wheel(p,dir);return;}
     else if(mode==='photo-mode'){photo(p,dt);return;}
@@ -240,7 +246,10 @@ export function setupGamepad(h:Hooks){
       return;
     }
     else if(mode==='credits'||mode==='biblia'){
-      if(press&(PAD.east|PAD.menu|PAD.south))click(mode==='credits'?'#credclose':'#bible-close');
+      if(mode==='biblia' && !(press&(PAD.east|PAD.menu)) &&
+          (dir || (press&PAD.south && document.activeElement?.matches('a[data-pad-link],summary')))) {
+        controls(panel,dir,!!(press&PAD.south),'#bible-close');
+      } else if(press&(PAD.east|PAD.menu|PAD.south))click(mode==='credits'?'#credclose':'#bible-close');
     }else if(mode==='start'||mode==='journal'||mode==='end'){
       if(mode==='journal'){
         if(press&(PAD.east|PAD.menu)||press&PAD.north&&panel.querySelector('[data-page="bag"][aria-pressed="true"]')){
@@ -290,9 +299,10 @@ export function setupGamepad(h:Hooks){
     }
     if(active&&(changed||!wasActive)){
       const focused=document.activeElement;
-      if(!changed&&focused instanceof HTMLElement&&$(mode)?.contains(focused)&&focused.matches('button,input,select,summary')){
+      if(!changed&&focused instanceof HTMLElement&&$(mode)?.contains(focused)&&focused.matches('button,a[data-pad-link],input,select,summary')){
         focusControl(focused);
       }else if(mode==='journal')focusJournal($('journal')!);
+      else if(mode==='episodes')focusControl($('episode-galilee')!);
       else if(mode==='worldmap')h.map.pan(0,0);
       else if(mode==='start'||mode==='end'){
         const first=$(mode==='start'?'go':'roam');

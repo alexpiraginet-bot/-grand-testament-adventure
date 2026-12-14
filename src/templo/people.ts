@@ -75,7 +75,7 @@ export class TemplePeople {
   private leave(p: Person, wait: number) {
     const e = COURT.exit, lane = e.z + ((p.spot.model % 3) - 1) * 0.9;
     p.mode = "leave"; p.wait = wait; p.gesture = "idle"; p.focus = null;
-    p.path = [{ x: COURT.hx - COURT.portico - 1.2, z: lane }, { x: COURT.hx + 1.5, z: lane }, { x: COURT.hx + 8, z: lane + 1.5 }];
+    p.path = [{ x: COURT.hx - COURT.portico - 1.2, z: lane }, { x: COURT.eastStop + 1.2, z: lane }, { x: COURT.hx + 8, z: lane + 1.5 }];
   }
 
   /** True once nobody sits on the piece or stands where it would fall. */
