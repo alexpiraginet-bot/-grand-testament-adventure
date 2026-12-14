@@ -1,8 +1,43 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three/webgpu";
-import { ATMO, cascadedShadows, reflectedSun, CSM_LIGHT, CSM_SPLITS, DEFAULT_EXPOSURE, hazeAmount, opticalDepth, parseAtmo, parseExposure, parseShadow, parseTone,
+import { ATMO, cascadedShadows, reflectedSun, sceneFrame, CSM_LIGHT, CSM_SPLITS, DEFAULT_EXPOSURE, hazeAmount, opticalDepth, parseAtmo, parseExposure, parseShadow, parseTone,
   TONE_MAPPING } from "../src/look.ts";
+
+test("mirror, sun and main passes see the same current rig and the next frame still moves", () => {
+  const scene = new THREE.Scene(), actor = new THREE.Group(), hand = new THREE.Bone();
+  scene.add(actor); actor.add(hand); hand.position.set(.3,1.28,-.22);
+  const local = hand.position.clone();
+  const eye = new THREE.PerspectiveCamera(), positions: number[][] = [];
+  let steps = 0;
+  const original = hand.updateMatrixWorld.bind(hand);
+  hand.updateMatrixWorld = force => { ++steps; original(force); };
+  const render = sceneFrame(scene, () => {
+    for (let pass = 0; pass !== 3; ++pass) {
+      if (scene.matrixWorldAutoUpdate) scene.updateMatrixWorld();
+      eye.position.x = pass;
+      eye.updateMatrixWorld();
+      assert.equal(eye.matrixWorld.elements[12],pass);
+      positions.push(hand.matrixWorld.elements.slice(12,15));
+    }
+  });
+  for (const x of [0, 4, -7]) {
+    actor.position.x = x;
+    actor.rotation.y = x*.27;
+    render();
+    const expected = local.clone().applyQuaternion(actor.quaternion).add(actor.position);
+    for (const p of positions.splice(0)) assert.ok(new THREE.Vector3(...p).distanceTo(expected)<1e-8);
+    assert.ok(scene.matrixWorldAutoUpdate);
+  }
+  assert.equal(steps,3);
+  assert.throws(sceneFrame(scene, () => { throw new Error("cancelled"); }), /cancelled/);
+  assert.ok(scene.matrixWorldAutoUpdate);
+  assert.equal(steps,4); // the cancelled draw also prepared its pose
+  scene.matrixWorldAutoUpdate = false;
+  render();
+  assert.equal(steps,4);
+  assert.equal(scene.matrixWorldAutoUpdate,false);
+});
 
 test("one fresh directional map covers the main and lake views without replacing custom shadows", () => {
   const sun = new THREE.DirectionalLight();

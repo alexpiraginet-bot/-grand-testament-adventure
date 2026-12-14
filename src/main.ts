@@ -160,7 +160,7 @@ import { BenchRun, benchShots } from "./bench.ts";
 import {meshBatches} from './bench-batches.ts';
 import { createPostFx, parseAo, parseFx } from "./postfx.ts";
 import { CAM_SPRING, parseCam, snap3, spring3, stepBoom, stepSpring3Moving } from "./camera.ts";
-import { atmosphereFog, cascadedShadows, reflectedSun, parseAtmo, parseExposure, parseShadow, parseTone, TONE_MAPPING } from "./look.ts";
+import { atmosphereFog, cascadedShadows, reflectedSun, sceneFrame, parseAtmo, parseExposure, parseShadow, parseTone, TONE_MAPPING } from "./look.ts";
 import { ease, twoShot, type CineShot } from "./cinematic.ts";
 import { BUILD_SHA, describeGpu } from "./build-info.ts";
 import { installSessionLog } from "./session-log.ts";
@@ -980,6 +980,10 @@ async function main() {
   let benchLoadMs = NaN, benchHold = -1;             // after the timed route, hold(i) re-shows a shot for its picture
   if (bench) $("start").hidden = true;
   const fx = createPostFx(renderer, scene, camera, fxLevel, aoMode);
+  const drawFrame = sceneFrame(scene, () => {
+    refreshShadow?.();
+    if (fx) fx.render(); else renderer.render(scene, camera);
+  });
   const neural=desktop&&desktop.endpoint!=='native'&&backend==='WebGPU'&&fx?localDisplay(canvas,desktop,()=>fx.motion(),
     ()=>gpuReader(renderer,fx.motionTexture,desktop.width,desktop.height)):null;
   if(neural)startup.signal.addEventListener('abort',neural.dispose,{once:true});
@@ -2614,8 +2618,7 @@ async function main() {
     if (shot && shot.name !== lastShotName) { lastShotName = shot.name; slog.mark("shot", shot.name); }
     const cpuMs = performance.now() - now;                  // the frame's main-thread work before rendering
     renderer.info.reset();
-    refreshShadow?.();
-    if (fx) fx.render(); else renderer.render(scene, camera);
+    drawFrame();
     if(neural&&(!paused||photo.active)){
       void neural.send().then(shown=>{if(shown)photo.afterRender();});
     }else photo.afterRender();

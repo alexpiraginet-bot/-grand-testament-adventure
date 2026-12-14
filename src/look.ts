@@ -82,6 +82,23 @@ export const CSM_SPLITS = { far: 600, breaks: [0.04, 0.2, 1] } as const;
  * deepest slice spans up to 2 x CSM_SPLITS.far in light space (a sideways view), hence margin + 2 x far. */
 export const CSM_LIGHT = { margin: 200, near: 1, far: 200 + 2 * CSM_SPLITS.far } as const;
 
+/** Every view of the lake, the sun and the main camera sees one animation
+ * pose. Three normally recomputes the full scene tree at each render call,
+ * including nested shadow draws. Update once after animation while leaving
+ * each individual camera free to compute its own view and projection. */
+export function sceneFrame(scene: THREE.Scene, draw: () => void) {
+  return () => {
+    if (!scene.matrixWorldAutoUpdate) return draw();
+    scene.updateMatrixWorld();
+    scene.matrixWorldAutoUpdate = false;
+    try {
+      draw();
+    } finally {
+      scene.matrixWorldAutoUpdate = true;
+    }
+  };
+}
+
 /** The lake mirror and the main view share a single directional light,
  * caster set and world-space shadow box. Three r186 otherwise schedules a
  * shadow draw per camera. Request a fresh map for each presented frame,
