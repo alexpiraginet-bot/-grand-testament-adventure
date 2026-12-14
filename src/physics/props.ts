@@ -1,4 +1,5 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
+import {GOODS,wallMask,freeMask} from './materials.ts';
 import type {Vec2} from '../missions.ts';
 import type {Obstacle} from '../world-layout.ts';
 
@@ -41,6 +42,7 @@ function shape(R:typeof RAPIER,p:Prop){
  * independent list, so carrying something between cells cannot duplicate it. */
 export class PropPool {
   readonly limit:number;
+  onMove?:(p:Prop)=>void;
   readonly current=new Map<string,Prop>();
   readonly all=new Map<string,Prop>();
   readonly authored=new Set<Obstacle>();
@@ -73,7 +75,9 @@ export class PropPool {
     const desc=anchored(p)?R.RigidBodyDesc.fixed():R.RigidBodyDesc.dynamic().setCanSleep(true)
       .setGravityScale(0).setSleeping(true).setCcdEnabled(true).setLinearDamping(.14).setAngularDamping(.82);
     p.body=world.createRigidBody(desc.setTranslation(x,y,z).setRotation(p.rotation));
-    world.createCollider(shape(R,p),p.body);
+    const m=GOODS[p.kind];
+    world.createCollider(shape(R,p).setFriction(m.friction).setRestitution(m.bounce)
+      .setMass(m.mass).setCollisionGroups(wallMask),p.body);
     if(!anchored(p)){this.primed.add(p);p.body.sleep();}
     this.current.set(p.id,p);
   }
@@ -118,7 +122,10 @@ export class PropPool {
   }
   activate(p:Prop){
     if(!p.body||anchored(p))return;
-    if(this.primed.delete(p))p.body.setGravityScale(1,true);
+    if(this.primed.delete(p)){
+      p.body.collider(0).setCollisionGroups(freeMask);
+      p.body.setGravityScale(1,true);
+    }
     p.body.wakeUp();p.settled=false;
   }
 
@@ -141,11 +148,12 @@ export class PropPool {
     if(p.settled&&asleep)return;
     p.position=body.translation();p.rotation=body.rotation();
     p.settled=asleep;p.changed=true;
+    this.onMove?.(p);
     p.paint?.(p);
   }
   syncFrame(){for(const p of this.current.values())this.sync(p);}
   nearby(){
     return Array.from(this.current.values(),p=>({id:p.id,kind:p.kind,position:{...p.position},
-      rotation:{...p.rotation},half:p.half,changed:p.changed,sleeping:p.body!.isSleeping(),dynamic:p.body!.isDynamic()}));
+      rotation:{...p.rotation},half:p.half,mass:GOODS[p.kind].mass,changed:p.changed,sleeping:p.body!.isSleeping(),dynamic:p.body!.isDynamic()}));
   }
 }

@@ -9,6 +9,7 @@ import type {GalileeTown,TownRoad} from './galilee-towns.ts';
 export const SERVICES=['bakery','grains','potter','fruit','fish'] as const;
 export type Service=typeof SERVICES[number]|'well'|'seat';
 export type Station={
+  tipped?:boolean;
   id:number;kind:Service;name:string;rot:number;x:number;y:number;z:number;
   merchant:Vec2|null;approach:Vec2;colliders:Obstacle[];canopy:boolean;district:string;
 };

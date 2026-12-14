@@ -2,6 +2,9 @@ import type RAPIER from '@dimforge/rapier3d-compat';
 import {MOTION} from '../traversal.ts';
 import type {Vec2} from '../missions.ts';
 import {PropPool} from './props.ts';
+import {FootContact} from './contact.ts';
+import {GroundField} from './land.ts';
+import type {Pier} from '../harbor-pier.ts';
 import {loadRapier} from './engine.ts';
 
 export {register} from './placement.ts';
@@ -15,6 +18,8 @@ export class GalileePhysics {
   readonly world:RAPIER.World;
   readonly engine:typeof RAPIER;
   readonly props:PropPool;
+  readonly foot:FootContact;
+  private land?:GroundField;
   private remainder=0;
   private ticks=0;
   private disposed=false;
@@ -28,8 +33,14 @@ export class GalileePhysics {
     this.engine=engine;
     this.world=new engine.World({x:0,y:-9.81,z:0});
     this.props=new PropPool(this,mobile);
+    this.foot=new FootContact(this.props);
     this.world.timestep=STEP;
     this.world.integrationParameters.maxCcdSubsteps=2;
+  }
+
+  terrain(land:ConstructorParameters<typeof GroundField>[1],piers:readonly Pier[]=[]){
+    this.land=new GroundField(this,land,piers);
+    this.props.onMove=p=>this.land!.track(p);
   }
 
   advance(seconds:number,at?:Vec2){
@@ -41,7 +52,9 @@ export class GalileePhysics {
     const start=performance.now();
     if(at)this.props.focus(at);
     this.props.budget();
+    this.land?.update(this.props);
     for(let i=0;i<count;i++){
+      this.foot.step(STEP);
       this.world.step();
       this.props.settleNew();
       this.props.budget();
@@ -62,7 +75,7 @@ export class GalileePhysics {
     });
     const s=this.samples.slice(0,Math.min(HISTORY,this.measured)).sort();
     const stepMs=s.length?s.reduce((sum,x)=>sum+x,0)/s.length:null;
-    const result={ticks:this.ticks,awake,sleeping,limit:this.props.limit,registered:this.props.all.size,stepMs,samples:s.length,
+    const result={ticks:this.ticks,contact:this.foot.diagnostics(),awake,sleeping,limit:this.props.limit,registered:this.props.all.size,stepMs,samples:s.length,
       medianMs:s[Math.floor(s.length/2)]??null,p95Ms:s[Math.ceil(s.length*.95)-1]??null};
     if(reset)this.measured=0;
     return result;

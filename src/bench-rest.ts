@@ -25,7 +25,7 @@ export function benchRest(physics:VillagePhysics,busy:Blocked){
   let seat:Seat|null=null;
   const reset=()=>{seat=null;};
   function begin(s:Station,body:Walker,m:Floor){
-    if(s.kind!=='seat'||!m.standing||m.wet||m.air>.02||!Number.isFinite(m.y+body.heading)||
+    if(s.kind!=='seat'||s.tipped||!m.standing||m.wet||m.air>.02||!Number.isFinite(m.y+body.heading)||
       Math.abs(m.y-physics.heightAt(body.pos.x,body.pos.z))>.025||seat)return false;
     const p=body.pos,q=localPoint(s,p.x,p.z),near=q.z>=0?1:-1;
     const box=s.colliders[0];

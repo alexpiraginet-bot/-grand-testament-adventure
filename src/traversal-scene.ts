@@ -24,6 +24,7 @@ type ExploreOptions={
   crowd:()=>StreetCrowd|null;
   animals?:()=>AnimalSpace|null;
   precise?:()=>boolean;
+  touch?:(p:Vec2,y:number,vx:number,vz:number)=>void;
   other:(x:number,z:number,withNpc?:boolean)=>boolean;
   boat:()=>{x:number;z:number;yaw:number;scale:number}|undefined;
   mayBoard?:()=>boolean;
@@ -85,6 +86,7 @@ export function exploration(o:ExploreOptions){
       const animals=high?null:o.animals?.();
       const precise=o.precise?.();
       const speed=animals?Math.hypot(motion.vx,motion.vz):0;
+      if(!precise&&standing&&!motion.swimming&&!motion.airborne)o.touch?.(p,y,motion.vx,motion.vz);
       const pass=precise?undefined:crowd?.pass(p,dx,dz);
       // A prepared approach is already swept on the animal's contour. Keep
       // all vetoes live, but avoid steering it a second time near the neck.

@@ -51,7 +51,7 @@ export class MarketPlay {
   targets(p:Vec2):Target[]{
     const list:Target[]=[];
     for(const s of this.stations){
-      if(sq(p,s)>9.5)continue;
+      if(s.tipped||sq(p,s)>9.5)continue;
       const q=localPoint(s,p.x,p.z),b=s.colliders[0];
       const anchor=buildingPoint(s,clamp(q.x,b.hx),clamp(q.z,b.hz));
       // Downhill the padded sight ray may hit the counter itself. Stop it

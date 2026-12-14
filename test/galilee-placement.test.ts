@@ -39,3 +39,18 @@ test('2 · original village, market and pier art have a unique, movable placemen
     }
   }finally{sim.dispose();market.dispose();}
 });
+
+test('3 · moving a yard prop updates support, sight and both walking grids across cells',()=>{
+  const from={x:2,z:2},to={x:-14,z:36},base=terrain.heightAt(from.x,from.z);
+  const o={...from,rot:0,hx:.3,hz:.3,bottom:base,top:base+.7};
+  const physics=new VillagePhysics(terrain,[],[o]);
+  const before={...o};
+  assert.ok(physics.blocked(from.x,from.z));
+  physics.replaceObstacle(o,{...o,...to,rot:Math.PI/4});
+  assert.equal(physics.blocked(from.x,from.z),false);
+  assert.equal(physics.cameraSolid(from.x,base+.35,from.z,.05),false);
+  assert.ok(physics.blocked(to.x,to.z)&&physics.cameraSolid(to.x,base+.35,to.z,.05));
+  assert.ok(physics.supportAt(to.x,to.z,base+.7,true)>=base+.699);
+  physics.replaceObstacle(o,before);
+  assert.ok(physics.blocked(from.x,from.z)&&!physics.blocked(to.x,to.z));
+});

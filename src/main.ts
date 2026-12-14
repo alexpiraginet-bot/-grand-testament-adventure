@@ -1143,7 +1143,7 @@ async function main() {
     tell:(text,seconds)=>household.say(text,seconds),
     cue:k=>{if(k==='stop')yardSound.stop();else if(!audioMuted&&audioAllowed())yardSound.start(k);},
   });
-  const explorer=exploration({mayBoard,physics:town.physics,stones:town.stoneWalls,harbor,deck,wave:lakeY,crowd:()=>residents.crowd,
+  const explorer=exploration({touch:(p,y,vx,vz)=>{if(!resting.active&&!mountTrip.active&&!ride.active)physical?.foot.touch(p,y,vx,vz);},mayBoard,physics:town.physics,stones:town.stoneWalls,harbor,deck,wave:lakeY,crowd:()=>residents.crowd,
     animals:()=>visiting&&faunaScene?yardSpace:null,precise:()=>bond.active||drawing.active,
     boat:()=>landed()?undefined:storyHull,other:bodyBlocked,say:(line,seconds)=>household.say(line,seconds)});
   const {motion,path:swimPath,submersion}=explorer;
@@ -1398,7 +1398,16 @@ async function main() {
     void import('./physics/world.ts').then(async m=>{
       const world=await m.GalileePhysics.create();
       if(startup.signal.aborted){world.dispose();return;}
-      try{m.register(world.props,town,markets,harbor,contents);}
+      try{
+        m.register(world.props,town,markets,harbor,contents);
+        world.terrain(town.physics,harbor.piers);
+        world.foot.onContact=({prop,speed})=>{
+          if(speed>1.2){
+            sfx.action('work:land',prop.kind==='jar'||prop.kind==='amphora'?'jar':prop.kind==='basket'?'basket':'yarn');
+            if(speed>3.6)gamepad.feedback();
+          }
+        };
+      }
       catch(error){world.dispose();throw error;}
       physical=world;physicsState='ready';
       startup.signal.addEventListener('abort',()=>world.dispose(),{once:true});

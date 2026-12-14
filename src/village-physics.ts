@@ -30,6 +30,20 @@ class Grid<T>{
       }
     }
   }
+  remove(o:T,p:Vec2,r:number){
+    let found=false;
+    for(let z=Math.floor((p.z-r)/CELL);z<=Math.floor((p.z+r)/CELL);z++){
+      for(let x=Math.floor((p.x-r)/CELL);x<=Math.floor((p.x+r)/CELL);x++){
+        const k=x+z*65536,list=this.cells.get(k);
+        if(!list)continue;
+        const i=list.indexOf(o);
+        if(i<0)continue;
+        list.splice(i,1);if(!list.length)this.cells.delete(k);
+        found=true;
+      }
+    }
+    return found;
+  }
   at(x:number,z:number):readonly T[]{return this.cells.get(key(x,z))??EMPTY;}
 }
 
@@ -140,6 +154,35 @@ export class VillagePhysics {
    * retains its ordinary camera and pathfinding tests. */
   addBody(box:Obstacle){
     this.volumes.put(box,box,Math.hypot(box.hx,box.hz)+BODY_RADIUS);
+  }
+
+  /** A moving piece retains the same obstacle reference for camera,
+   * traversal and pathfinding, including the walk-only pier baskets. */
+  replaceObstacle(o:Obstacle,next:Obstacle){
+    const r=Math.hypot(o.hx,o.hz);
+    const full=this.bodies.remove(o,o,r+1),solid=this.volumes.remove(o,o,r+BODY_RADIUS);
+    const visible=this.sight.remove(o,o,r+2.5);
+    Object.assign(o,next);
+    const reach=Math.hypot(o.hx,o.hz);
+    if(full)this.bodies.put(o,o,reach+1);
+    if(solid)this.volumes.put(o,o,reach+BODY_RADIUS);
+    if(visible)this.sight.put(o,o,reach+2.5);
+  }
+
+  /** Prop contacts include foundations, steps, rails and swinging doors. */
+  surfaces(p:Vec2,r:number,found:Set<Obstacle>){
+    for(let j=Math.floor((p.z-r)/CELL);j<=Math.floor((p.z+r)/CELL);j++){
+      for(let i=Math.floor((p.x-r)/CELL);i<=Math.floor((p.x+r)/CELL);i++){
+        const k=i+j*65536;
+        for(const source of [this.sight,this.volumes]){
+          const list=source.cells.get(k);if(!list)continue;
+          for(const o of list){
+            const d=r+o.hx+o.hz;
+            if(Math.abs(o.x-p.x)<d&&Math.abs(o.z-p.z)<d)found.add(o);
+          }
+        }
+      }
+    }
   }
 
   /** Fixed rails under the draped market cloth and the well's crossbeam.

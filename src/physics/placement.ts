@@ -27,7 +27,15 @@ export function register(props:PropPool,town:Town,market:Market,harbor:Harbor,co
     const id='market:'+s.id;
     props.add({id,kind:seat?'bench':'stall',angle:s.rot,box:s.colliders[0],
       center:{x:s.x,y:s.y+h,z:s.z},half:{x:seat?.854:1.105,y:h,z:seat?.232:.459},
-      paint:pose=>market.moveFurniture(s,pose)});
+      paint:pose=>{
+        if(seat){
+          const q=pose.rotation;
+          s.x=pose.position.x;s.z=pose.position.z;s.y=pose.position.y-h;
+          s.rot=s.colliders[0].rot;s.tipped=1-2*(q.x*q.x+q.z*q.z)<.96;
+          Object.assign(s.approach,buildingPoint(s,0,.97));
+        }
+        market.moveFurniture(s,pose);
+      }});
     if(s.kind==='seat')continue;
     const kind=goods[s.kind];
     for(const [i,lot] of lots.entries()){
