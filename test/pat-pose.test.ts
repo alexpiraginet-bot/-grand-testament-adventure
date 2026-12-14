@@ -113,6 +113,14 @@ test('releases are smooth and restore geometry, wet material and every animated 
   assert.notEqual(patched,original);
   assert.equal(patched.index?.count,source.length);
   assert.equal(patched.attributes.position.count,13003);
+  for(const name of ['position','skinWeight']){
+    const a=original.attributes[name],b=patched.attributes[name];
+    assert.equal('data' in a,false,'foot layout must match the WebGPU stream for '+name);
+    assert.equal('data' in b,false);
+    assert.equal(a.array.length,b.array.length);
+    assert.equal(a.itemSize,b.itemSize);
+    assert.equal(a.array.constructor,b.array.constructor);
+  }
   assert.equal(patched.groups.reduce((n,g)=>n+g.count,0),source.length);
   assert.ok(Array.isArray(mesh.material)&&mesh.material[0]===material);
   let released=0;

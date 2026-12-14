@@ -37,6 +37,20 @@ export function animatedActor(scene: THREE.Group, clips: THREE.AnimationClip[]) 
     }
     if ((o as THREE.SkinnedMesh).isSkinnedMesh) {
       skinnedMeshes++;
+      // The original GLB packs five attributes in 52 bytes per vertex.
+      // The saddle updates positions, and reaching for an animal updates
+      // skin weights. Split those two streams once, before any WebGPU pass
+      // compiles a pipeline. Every pose then has the same stride and slots.
+      const geometry = (o as THREE.SkinnedMesh).geometry;
+      for (const name of ['position','skinWeight']) {
+        const a = geometry.getAttribute(name);
+        if (!a || !('data' in a) || !(a.array instanceof Float32Array) || a.normalized) continue;
+        const packed = new Float32Array(a.count*a.itemSize);
+        for (let i=0;i<a.count;i++) {
+          for (let j=0;j<a.itemSize;j++) packed[i*a.itemSize+j]=a.getComponent(i,j);
+        }
+        geometry.setAttribute(name, new THREE.BufferAttribute(packed,a.itemSize));
+      }
       // The only hero is always near the camera. Rest-pose bounds must not cull moving limbs.
       o.frustumCulled = false;
     }

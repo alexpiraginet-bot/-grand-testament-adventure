@@ -224,3 +224,29 @@ test('an open palm, interruption and disposal leave the original animation and s
   actor.update(.8,.03);
   assert.notDeepEqual(snapshot(),before);
 });
+
+test('the hero keeps one WebGPU vertex layout on foot, in the saddle and after dismount',assets(),async()=>{
+  const {mesh,actor,pose,state}=await fixture();
+  actor.update(0,.016);
+  const layout=()=>{
+    const slots=new Map<object,number>();
+    return Object.keys(mesh.geometry.attributes).sort().map(name=>{
+      const a=mesh.geometry.getAttribute(name);
+      const buf='data' in a?a.data:a;
+      if(!slots.has(buf))slots.set(buf,slots.size);
+      return [name,slots.get(buf),a.array.constructor.name,a.itemSize,a.normalized,
+        ('data' in a?a.data.stride:a.itemSize)*a.array.BYTES_PER_ELEMENT,
+        ('offset' in a?a.offset:0)*a.array.BYTES_PER_ELEMENT];
+    });
+  };
+  const walking=layout(),original=mesh.geometry;
+  for(const mount of [.33,.9,1,.73]){
+    pose.restore();
+    assert.ok(pose.apply(.016,{...state,mount}));
+    assert.notEqual(mesh.geometry,original);
+    assert.deepEqual(layout(),walking);
+  }
+  pose.restore();
+  assert.deepEqual(layout(),walking);
+  pose.dispose();
+});
