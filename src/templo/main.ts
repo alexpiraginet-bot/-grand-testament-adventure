@@ -14,6 +14,7 @@ import { gpuReader } from "../neural-gpu.ts";
 import { localDisplay } from "../neural-display.ts";
 import { createPostFx, parseAo } from "../postfx.ts";
 import { chapterHref, type Chapter } from "../episode-links.ts";
+import { currentTabTrip, followsHere } from "../return-trip.ts";
 import { LocalSaveStore, recordMission } from "../save.ts";
 import { courtOrbit } from "./camera.ts";
 import { templePad } from "./pad.ts";
@@ -45,8 +46,14 @@ async function boot() {
   say("Preparando a imagem");
   const prefs = readPreferences(), nativeHost = installedHost(window);
   const desktop = parseDesktopFrame(location.hostname, location.hash, !!nativeHost, prefs.windowHeight);
+  const passage = currentTabTrip(), origin = passage.arrive("templo");
   for (const link of document.querySelectorAll<HTMLAnchorElement>("[data-destination]")) {
     link.href = chapterHref(link.dataset.destination as Chapter);
+    if (origin && link.dataset.destination === "galileia") {
+      link.addEventListener("click", e => {
+        if (followsHere(e)) passage.depart("galileia", origin);
+      });
+    }
   }
   const light = mobile || params.get("q") === "low" || prefs.quality === "low";
   const renderer = new THREE.WebGPURenderer({ canvas, antialias: !desktop, forceWebGL: params.get("gl") === "1" });
@@ -189,6 +196,10 @@ async function boot() {
     $("travel-title").textContent = gate ? "Portão leste" : ep.titulo;
     $("travel-text").textContent = gate ? "Você chegou à saída do Templo. A viagem leva de Jerusalém de volta à Galileia." :
       "Você está em Jerusalém, na Judeia. A viagem de volta começa no portão leste.";
+    if (origin) {
+      const activity = origin.mode === "story" ? "a jornada" : "a exploração";
+      $("travel-text").textContent = `Ao voltar à Galileia, você retoma ${activity} no último ponto seguro.`;
+    }
     $("resume").textContent = gate ? "Ficar no Templo" : "Continuar";
     travel.showModal();
     sound.setMuted(true);
@@ -239,7 +250,10 @@ async function boot() {
     $("end").hidden = false; input.setSuspended(true); document.exitPointerLock?.();
     $("again").focus();
   };
-  $("again").addEventListener("click", () => location.reload());
+  $("again").addEventListener("click", () => {
+    if (origin) passage.depart("templo", origin);
+    location.reload();
+  });
 
   const resize = () => {
     sizeView();

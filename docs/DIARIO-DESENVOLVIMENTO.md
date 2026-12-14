@@ -1222,3 +1222,23 @@ A primeira execução da R35T no PC revelou uma diferença entre o executável e
 Templo em WebGPU com a proporção correta, mas a página não reconhecia a janela instalada e perdia o perfil
 de imagem e a resolução selecionada. A lista das duas páginas locais agora coincide nos dois lados. O teste
 cobre a ida ao Templo, páginas desconhecidas, janela incorporada, protocolos e origens diferentes.
+
+### 14/12/2026 · A volta pelo portão leste
+
+Na R35T, o teste no aplicativo do Windows percorreu 120,63 m com teclado e mouse em WebGPU,
+3440 × 1369, da entrada ao cartão final e de volta à lista. As cinco mesas caíram em duas
+posições, três a 86,43° e duas a 179,98°. A projeção manteve 52° na vertical na Galileia e
+no Templo. O modo nativo e o processamento de imagem local experimental foram testados em uma
+RTX 5060 Ti. Isso não mede FPS em tela nem comprova suporte a um produto DLSS da NVIDIA.
+
+O retorno à Galileia ainda exigia que o jogador escolhesse outra vez entre a campanha e a
+exploração. Quem usa Mapa → Guia → Viajar a Jerusalém ou abre a passagem pela Bíblia agora pode
+voltar pelo portão leste ou pelo menu diretamente ao modo de onde saiu. O sinal de viagem dura
+uma navegação por trecho, fica na aba e identifica o perfil e o modo. A posição vem sempre dos
+pontos seguros da Galileia. Outra instalação, outro perfil, uma visita pela lista de episódios,
+uma nova abertura normal ou a falta de um ponto válido mantêm a escolha na tela inicial.
+
+O teste `tools/check_temple_roundtrip.mjs` abre a Galileia, anda, viaja pelo mapa, confirma o
+regresso e compara as coordenadas sem definir a posição ou editar o progresso. No WebKit,
+algumas filas de personagens ainda pediam texturas ou malhas na saída. A troca interrompe os
+downloads opcionais antes da navegação. O programa não pede confirmação ao fechar uma página.
