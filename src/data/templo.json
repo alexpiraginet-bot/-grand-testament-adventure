@@ -1,0 +1,81 @@
+{
+ "id": "mt-templo",
+ "titulo": "Casa de oração",
+ "ref": "Matt.21.12-13",
+ "ref_pt": "Mateus 21:12–13",
+ "lugar": "Templo de Deus",
+ "lugar_ref": "Mt 21:12",
+ "missoes": [
+  {
+   "id": "entrar",
+   "objetivo": "Entre no Templo",
+   "acao": null,
+   "fala": {
+    "texto": "Jesus entrou no Templo de Deus",
+    "ref": "Mateus 21:12",
+    "versiculo": "Matt.21.12"
+   }
+  },
+  {
+   "id": "mesas",
+   "objetivo": "Vire as mesas dos cambistas",
+   "acao": "Virar a mesa",
+   "fala": {
+    "texto": "virou as mesas dos cambistas",
+    "ref": "Mateus 21:12",
+    "versiculo": "Matt.21.12"
+   }
+  },
+  {
+   "id": "cadeiras",
+   "objetivo": "Vire as cadeiras dos que vendiam pombas",
+   "acao": "Virar a cadeira",
+   "fala": {
+    "texto": "e as cadeiras dos que vendiam pombas.",
+    "ref": "Mateus 21:12",
+    "versiculo": "Matt.21.12"
+   }
+  },
+  {
+   "id": "palavra",
+   "objetivo": "Diga o que está escrito",
+   "acao": "Falar",
+   "fala": {
+    "texto": "Está escrito: “Minha casa será chamada casa de oração”; mas vós a tornastes em covil de ladrões!",
+    "ref": "Mateus 21:13",
+    "versiculo": "Matt.21.13"
+   }
+  }
+ ],
+ "nivel": {
+  "mesas": 5,
+  "cadeiras": 4,
+  "moedas_por_mesa": 40,
+  "nota": "O texto diz “mesas” e “cadeiras” no plural, sem número. As quantidades e as moedas sobre as mesas são do jogo; que o dinheiro se espalha vem de João 2:15."
+ },
+ "paralelos": [
+  "Marcos 11:15–17",
+  "Lucas 19:45–46",
+  "João 2:13–17"
+ ],
+ "versiculos": {
+  "Matt.21.12": "Jesus entrou no Templo de Deus; então expulsou todos os que estavam vendendo e comprando no Templo, e virou as mesas dos cambistas e as cadeiras dos que vendiam pombas.",
+  "Matt.21.13": "E disse-lhes: Está escrito: “Minha casa será chamada casa de oração”; mas vós a tornastes em covil de ladrões!",
+  "Mark.11.15": "Depois vieram a Jerusalém. E entrando Jesus no Templo, começou a expulsar os que vendiam e compravam no Templo; e revirou as mesas dos cambiadores, e as cadeiras dos que vendiam pombas.",
+  "Mark.11.16": "E não consentia que ninguém levasse vaso algum pelo Templo.",
+  "Mark.11.17": "E ensinava, dizendo-lhes: Não está escrito: Minha casa será chamada casa de oração de todas as nações? Mas vós fizestes dela esconderijo de ladrões!",
+  "Luke.19.45": "E entrando no Templo, começou a expulsar a todos os que vendiam e compravam ali,",
+  "Luke.19.46": "Dizendo-lhes: Está escrito: Minha casa é casa de oração; Mas vós a tendes feito um esconderijo de ladrões.",
+  "John.2.13": "E estava perto a Páscoa dos judeus, e Jesus subiu a Jerusalém.",
+  "John.2.14": "E achou no Templo os que vendiam bois, ovelhas, e pombas, e os cambistas sentados.",
+  "John.2.15": "E tendo feito um açoite com cordas, lançou todos para fora do Templo, assim como as ovelhas, e os bois; e espalhou o dinheiro dos cambistas, e virou as mesas.",
+  "John.2.16": "E aos que vendiam pombas, disse: Tirai isto daqui; e não torneis a casa de meu Pai uma casa de comércio!",
+  "John.2.17": "E lembraram-se seus discípulos que está escrito: O zelo de tua casa me tem me devorado."
+ },
+ "fonte_texto": "Bíblia Livre (BLIVRE), CC BY 4.0 BR",
+ "origem": {
+  "texto": "biblia-conectada, fontes/blivre/porbr2018_vpl.zip",
+  "texto_sha256": "99b62593c3cc6387bbd4aa6aff11103a5c3f5bda87d6257155bdb6576e3e1231",
+  "gerador": "tools/build_templo.py"
+ }
+}

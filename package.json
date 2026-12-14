@@ -11,12 +11,13 @@
     "typecheck": "tsc --noEmit",
     "assets": "node tools/fetch_assets.mjs && node tools/fetch_fauna_assets.ts && node tools/fetch_npc_assets.ts",
     "assets:prepare": "node tools/prepare_tripo.mjs",
-    "build": "node tools/fetch_assets.mjs && node tools/fetch_fauna_assets.ts && node tools/fetch_npc_assets.ts && tsc --noEmit && node --test test/*.test.ts && vite build && vite build --config vite.painel.config.ts",
+    "build": "node tools/fetch_assets.mjs && node tools/fetch_fauna_assets.ts && node tools/fetch_npc_assets.ts && tsc --noEmit && node --test test/*.test.ts && vite build && vite build --config vite.painel.config.ts && vite build --config vite.templo.config.ts",
     "preview": "vite preview --port 4173",
     "bench": "node tools/bench.mjs",
     "bench:all": "node tools/bench_all.mjs"
   },
   "dependencies": {
+    "@dimforge/rapier3d-compat": "0.21.0",
     "@vercel/analytics": "2.0.1",
     "three": "0.186.1"
   },
