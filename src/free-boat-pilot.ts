@@ -32,6 +32,7 @@ export class FreeBoatPilot implements Helm{
   private list=0;
   private rock=0;
   private rocking=0;
+  private tether:Vec2|null=null;
   heel(impulse:number){
     this.rocking=Math.max(-.32,Math.min(.32,this.rocking+impulse*.14/this.response.massKg));
   }
@@ -57,6 +58,10 @@ export class FreeBoatPilot implements Helm{
   dropAnchor(side=1,seat?:Seat){
     if(!this.clearSide(side,seat))return false;
     this.anchored=true;
+    // A boat already at rest drops its anchor right here. Stretch the
+    // line on departure and allow it to pull back, using the same hull
+    // sweeps as a moving boat whose anchor still has to bite.
+    this.tether=Math.hypot(this.speed,this.sway)<.015?{x:this.x,z:this.z}:null;
     this.sway+=recoil(side,this.response.massKg);
     this.turn=this.effort=0;
     return true;
@@ -68,7 +73,14 @@ export class FreeBoatPilot implements Helm{
     for(let i=0;i<steps;i++){
       this.rocking-=dt*(36*this.rock+6.4*this.rocking);
       this.rock+=dt*this.rocking;
-      if(Math.hypot(this.speed,this.sway)<.015){
+      if(this.tether){
+        const dx=this.tether.x-this.x,dz=this.tether.z-this.z;
+        const s=Math.sin(this.heading),c=Math.cos(this.heading);
+        this.speed+=((s*dx-c*dz)*23-3.9*this.speed)*dt;
+        this.sway+=((c*dx+s*dz)*23-3.9*this.sway)*dt;
+        if(Math.hypot(dx,dz)<.0005&&Math.hypot(this.speed,this.sway)<.002)this.tether=null;
+      }
+      if(!this.tether&&Math.hypot(this.speed,this.sway)<.015){
         this.stop();
         if(Math.abs(this.rock)+Math.abs(this.rocking)<1e-5){this.rock=this.rocking=0;break;}
         continue;
@@ -84,9 +96,10 @@ export class FreeBoatPilot implements Helm{
   }
   takeHelm(t=this.time){
     if(!this.anchored)return false;
-    this.time=t;this.anchored=false;return true;
+    this.tether=null;this.time=t;this.anchored=false;return true;
   }
   stop(){
+    this.tether=null;
     this.speed=this.sway=this.turn=this.effort=this.windHeel=this.trim=this.list=this.pitch=0;
     this.hit=null;
   }

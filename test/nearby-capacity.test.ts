@@ -60,3 +60,29 @@ test('switching detail tiers and quality profiles cannot overflow a courtyard po
     }
   }
 });
+
+test('moved yard jars can all share a gate without reserving the entire village upfront',()=>{
+  const plans=homes.map(h=>h.plan);
+  const town=settlementDetails(terrain,plans,missionRoutes(terrain),
+    plans.map(p=>({...p,hx:p.w/2,hz:p.d/2})),null,maps);
+  const meshes=town.group.children as THREE.InstancedMesh[];
+  const clay=meshes[0].material;
+  const origin={x:10,z:-50};
+  assert.ok(town.looseJars.length>meshes[0].instanceMatrix.count);
+  for(const jar of town.looseJars)
+    jar.paint!({position:{...origin,y:1},rotation:{x:0,y:0,z:0,w:1}});
+  for(const offset of [0,32,0,80,32,0]){
+    town.sync({x:origin.x+offset,z:origin.z},false);
+    const jars=meshes.filter(m=>m.material===clay);
+    assert.equal(jars.reduce((n,m)=>n+m.count,0),offset===80?0:town.looseJars.length);
+    for(const m of jars){
+      assert.ok(m.count<=m.instanceMatrix.count);
+      assert.equal(m.instanceMatrix.count,m.instanceColor!.count);
+      for(let i=0;i<m.count;i++){
+        assert.equal(m.instanceMatrix.array[16*i+12],origin.x);
+        assert.equal(m.instanceMatrix.array[16*i+14],origin.z);
+      }
+    }
+  }
+});
+

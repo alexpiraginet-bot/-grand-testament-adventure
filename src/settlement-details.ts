@@ -78,12 +78,13 @@ export function settlementDetails(t:Terrain,plans:Building[],routes:Segment[],bu
    group.add(mesh);
    return mesh;
   };
-  // Both draw tiers can run at desktop range after a change of profile.
-  // The whole stock could end up outside one gate. Static canopy and
-  // wall batches still use their spatially bounded capacity.
-  const im=make(geo,proxy&&list!==jars?nearbyCapacity(list,threshold+3):list.length);
+  // Use small spatial batches even for the mobile stock. If the player
+  // concentrates more pots in one yard than the original layout allowed,
+  // add a batch on demand instead of reallocating a live GPU attribute.
+  const im=make(geo,proxy?nearbyCapacity(list,threshold+3):list.length);
   const awnings=list===shades?hangPanel(group,im,'porch'):null;
-  const far=proxy?make(proxy,list===jars?list.length:nearbyCapacity(list,reach)):null;
+  const far=proxy?make(proxy,nearbyCapacity(list,reach)):null;
+  const close=[im],distant=far?[far]:[];
   const meshes=far?[im,far]:[im];
   const matrices=new Float32Array(list.length*16),colors=vary?new Float32Array(list.length*3):null;
   list.forEach((p,i)=>{
@@ -106,6 +107,7 @@ export function settlementDetails(t:Terrain,plans:Building[],routes:Segment[],bu
   cull.push((p,mobile)=>{
    const range=reach*(mobile ? .64 : 1),detail=threshold*(mobile ? .67 : 1);
    for(const mesh of meshes)mesh.count=0;
+   let nearBatch=0,farBatch=0;
    for(let i=0;i<list.length;i++){
     const a=list[i],d2=(p.x-a.x)**2+(p.z-a.z)**2;
     if(d2>range*range){detailed[i]=0;continue;}
@@ -113,7 +115,17 @@ export function settlementDetails(t:Terrain,plans:Building[],routes:Segment[],bu
     // turns back at a corner. Both tiers use the same matrix and dye.
     const fine=!far||d2<(detail+detailed[i]*3)**2;
     detailed[i]=Number(fine);
-    const dst=fine?im:far!,k=dst.count++;
+    const tier=fine?close:distant;
+    let dst=tier[fine?nearBatch:farBatch];
+    if(dst.count===dst.instanceMatrix.count){
+      const slot=fine?++nearBatch:++farBatch;
+      if(!tier[slot]){
+        const extra=make(dst.geometry,Math.min(dst.instanceMatrix.count,list.length-slot*dst.instanceMatrix.count));
+        tier.push(extra);meshes.push(extra);
+      }
+      dst=tier[slot];
+    }
+    const k=dst.count++;
     dst.instanceMatrix.array.set(matrices.subarray(i*16,i*16+16),k*16);
     if(dst.instanceColor&&colors)dst.instanceColor.array.set(colors.subarray(i*3,i*3+3),k*3);
    }

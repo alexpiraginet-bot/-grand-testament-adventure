@@ -4,7 +4,7 @@ import type {Vec2} from '../missions.ts';
 import {PropPool} from './props.ts';
 import {FabricField} from './fabric.ts';
 import {Hulls} from './hulls.ts';
-import {People} from './people.ts';
+import {People} from './capsules.ts';
 import {WaterContact} from './water.ts';
 import {Handling} from './handling.ts';
 import {FootContact} from './contact.ts';

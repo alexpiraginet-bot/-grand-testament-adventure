@@ -318,8 +318,13 @@ export class Traversal {
       const beforeY=this.y,onFoot=this.running&&this.standing;
       this.vertical(world,p,h);
       const stepUp=this.y-beforeY;
-      if(onFoot&&stepUp>=.067&&stepUp<=BODY_STEP+.001)
-        this.catchStep('step',Math.hypot(this.vx,this.vz));
+      if(onFoot&&stepUp>=.067&&stepUp<=BODY_STEP+.001){
+        // A narrow lip before a drop is also a running takeoff (e.g. the
+        // terrace parapet). Keep launch speed if the next stride has no floor.
+        const speed=Math.hypot(this.vx,this.vz);
+        if(speed>3.04&&world.support(p.x+1.08*this.vx/speed,p.z+1.08*this.vz/speed,
+          this.y,true)>=beforeY-BODY_STEP)this.catchStep('step',speed);
+      }
       this.dismount=Math.max(0,this.dismount-h);
       const d=Math.hypot(p.x-x,p.z-z);
       if(this.swimming)this.total.swum+=d;
