@@ -1,3 +1,4 @@
+import {recoil} from './boat-contact.ts';
 import type {BoatPlan} from './harbor-fleet.ts';
 import {hullAcceleration,hullResponse,hullTurnRate,type HullResponse} from './hull-response.ts';
 import {SKIFF_FLOATATION as reference} from './harbor-ride-buoyancy.ts';
@@ -28,6 +29,11 @@ export class FreeBoatPilot implements Helm{
   time=0;distance=0;
   trim=0;windHeel=0;
   private list=0;
+  private rock=0;
+  private rocking=0;
+  heel(impulse:number){
+    this.rocking=Math.max(-.32,Math.min(.32,this.rocking+impulse*.14/this.response.massKg));
+  }
   private pitch=0;
   hit:Contact|null=null;
   anchored=false;
@@ -50,6 +56,7 @@ export class FreeBoatPilot implements Helm{
   dropAnchor(side=1,seat?:Seat){
     if(!this.clearSide(side,seat))return false;
     this.anchored=true;
+    this.sway+=recoil(side,this.response.massKg);
     this.turn=this.effort=0;
     return true;
   }
@@ -58,9 +65,12 @@ export class FreeBoatPilot implements Helm{
     const frame=Math.min(.5,delta),steps=Math.ceil(frame*120),dt=frame/steps;
     this.separate(frame);
     for(let i=0;i<steps;i++){
+      this.rocking-=dt*(36*this.rock+6.4*this.rocking);
+      this.rock+=dt*this.rocking;
       if(Math.hypot(this.speed,this.sway)<.015){
         this.stop();
-        break;
+        if(Math.abs(this.rock)+Math.abs(this.rocking)<1e-5){this.rock=this.rocking=0;break;}
+        continue;
       }
       const prior=this.speed;
       this.speed*=Math.exp(-2.84*dt);this.sway*=Math.exp(-3.15*dt);
@@ -117,9 +127,11 @@ export class FreeBoatPilot implements Helm{
       if(!alt.hit||Math.hypot(alt.x-this.x,alt.z-this.z)>Math.hypot(end.x-this.x,end.z-this.z))end=alt;
       // Remove the inwards component in world coordinates. Reversing and
       // steering away remain immediately responsive after contact.
-      const f=Math.sin(a)*nx-Math.cos(a)*nz,r=Math.cos(a)*nx+Math.sin(a)*nz;
-      const impulse=Math.min(0,this.speed*f+this.sway*r)*Math.expm1(-62*dt);
-      this.speed+=impulse*f;this.sway+=impulse*r;
+      if(!w.contacts.resolve(this,this.response.massKg,h,a)){
+        const f=Math.sin(a)*nx-Math.cos(a)*nz,r=Math.cos(a)*nx+Math.sin(a)*nz;
+        const impulse=Math.min(0,this.speed*f+this.sway*r)*Math.expm1(-62*dt);
+        this.speed+=impulse*f;this.sway+=impulse*r;
+      }
     }
     this.distance+=Math.hypot(end.x-this.x,end.z-this.z);
     this.x=end.x;this.z=end.z;this.heading=end.heading;
@@ -169,6 +181,6 @@ export class FreeBoatPilot implements Helm{
     const port=sample(x-b*s,z-b*c,t),starboard=sample(x+b*s,z+b*c,t);
     return {x,z,yaw,y:(rear+bow+port+starboard)*.25-sink,
       pitch:Math.atan2(bow-rear,2*a)*wave+this.pitch,
-      roll:Math.atan2(port-starboard,2*b)*wave+this.windHeel+this.list};
+      roll:Math.atan2(port-starboard,2*b)*wave+this.windHeel+this.list+this.rock};
   }
 }

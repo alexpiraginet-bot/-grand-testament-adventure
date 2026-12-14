@@ -103,3 +103,50 @@ test('5 · a carried load stops at a kinematic capsule without changing the acto
   }
   assert.deepEqual(await run(),await run());
 });
+
+test('6 · density determines floatation and sinking on the same water, independent of frame rate',async()=>{
+  async function fall(kind:Kind,hz:number){
+    const {sim,p,at}=await scene(kind,-2);
+    try{
+      sim.water.lake={wave:()=>0,bed:()=>-2,splash:()=>{}};
+      sim.props.activate(p);p.body!.setLinvel({x:.3,y:-.3,z:.1},true);
+      for(let i=0;i<hz*6;i++)sim.advance(1/hz,at);
+      assert.equal(sim.water.entries,1);
+      if(GOODS[kind].density>1000){
+        assert.ok(p.position.y< -1.65&&p.position.y>-2);
+        assert.equal(sim.water.diagnostics().submerged,1);
+      }else{
+        const depth=(p.half.y-p.position.y)/(2*p.half.y);
+        assert.ok(Math.abs(depth-GOODS[kind].density/1000)<.06,JSON.stringify({kind,depth}));
+        assert.equal(sim.water.diagnostics().afloat,1);
+      }
+      return {...p.position};
+    }finally{sim.dispose();}
+  }
+  for(const kind of ['basket','bench','fish','jar','coil'] as const)assert.deepEqual(await fall(kind,30),await fall(kind,120));
+});
+
+test('6 · a stone rebounds at the moving gunwale, without a jump across the hull',async()=>{
+  async function throwAcross(){
+    const {sim,p,at}=await scene('stone',-2);
+    const pose={x:1,y:0,z:4.4,yaw:0,roll:0,pitch:0};
+    try{
+      sim.hulls.source={wave:()=>0,ports:()=>[],time:()=>0,story:()=>undefined,moved:id=>id===0?pose:undefined};
+      sim.props.activate(p);
+      p.body!.setTranslation({...p.position,y:.58},true);
+      p.body!.setLinvel({x:0,y:0,z:8.5},true);
+      let furthest=0,back=0,z=p.position.z;
+      for(let i=0;i<105;i++){
+        pose.z-=STEP*.16;
+        sim.advance(STEP,at);
+        assert.equal(sim.hulls.count,1);
+        assert.ok(Math.abs(p.position.z-z)<.09);
+        z=p.position.z;
+        back=Math.min(back,p.body!.linvel().z);furthest=Math.max(furthest,z);
+      }
+      assert.ok(furthest>3&&furthest<3.42&&back<-.4,JSON.stringify({back,furthest}));
+      return {...p.position};
+    }finally{sim.dispose();}
+  }
+  assert.deepEqual(await throwAcross(),await throwAcross());
+});

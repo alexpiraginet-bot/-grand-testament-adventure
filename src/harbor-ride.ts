@@ -19,6 +19,7 @@ import {voyageRig} from './lake-voyage-rig.ts';
 import {LakeChart} from './lake-voyage-water.ts';
 import {BERTH_OFFSET,pierBlocked,pierCoords,pierTop,type LakeField,type Port,type PortSite,type ShoreBlocker} from './lake-voyage-ports.ts';
 import {rowingRig} from './harbor-ride-rig.ts';
+import {DeckWalk} from './boat-deck.ts';
 import {ROWER,skiffBuoyancy} from './harbor-ride-buoyancy.ts';
 
 type Camera={yaw:number;pitch:number;idle:number};
@@ -38,7 +39,8 @@ const mix=THREE.MathUtils.lerp;
  * mission, follower or cast is consumed when the skiff leaves the dock. */
 export function harborRide(group:THREE.Group,mats:HarborMaterials,mobile:boolean,sample:WaveSample,terrain?:Terrain,solids:readonly Obstacle[]=[]){
   const pilot=new SkiffPilot(),buoyancy=skiffBuoyancy();
-  const others=terrain?freeBoatPlay(terrain,solids,sample,pilot):null;
+  const deck=new DeckWalk();
+  const others=terrain?freeBoatPlay(terrain,solids,sample,pilot,deck):null;
   const pierHelm=others&&firstPierHelm(others),access=pierHelm?.access??null;
   const boarding=()=>!!access?.active||!!pierHelm?.landing();
   const isAboard=()=>pilot.active||!!others?.active||!!access?.active;
@@ -116,9 +118,12 @@ export function harborRide(group:THREE.Group,mats:HarborMaterials,mobile:boolean
         Math.atan2(bow-stern,2*a),Math.atan2(port-starboard,2*b),open);
       pose={x,z,yaw,...motion};
     }
+    if(pilot.active&&deck.active){pose.roll+=deck.roll;pose.pitch+=deck.pitch;}
     rotation.set(pose.roll,pose.yaw,pose.pitch,'YXZ');
     normal.set(0,1,0).applyEuler(rotation);
-    seat.set(station,.438,0).multiplyScalar(BERTH.scale).applyEuler(rotation);
+    seat.set(station,.438,0).multiplyScalar(BERTH.scale);
+    if(pilot.active&&deck.active){seat.x+=deck.x;seat.z+=deck.z;}
+    seat.applyEuler(rotation);
     seat.x+=pose.x;seat.y+=pose.y;seat.z+=pose.z;
   }
   updatePose();
@@ -141,7 +146,15 @@ export function harborRide(group:THREE.Group,mats:HarborMaterials,mobile:boolean
     const gangway=mix(.733,pier.top,blend((x-22.69)/.94));
     return mix(plane,gangway,blend((x-21.79)/.75));
   }
+  const deckAvailable=()=>!boarding()&&(others?.active?!others.mooring.channel:
+    pilot.phase==='free'&&!pilot.canvas&&pilot.hoist<.02);
   function targets(p:Vec2):Target[]{
+    const list=deck.active?[]:helmTargets(p);
+    if(deckAvailable()&&!deck.returning)list.push({id:'ride:deck',kind:'act',anchor:{...p},explicit:!deck.active&&list.length>0,
+      label:deck.active?'Voltar ao leme':'Andar no convés',height:floor(p.x,p.z)??0,available:true});
+    return list;
+  }
+  function helmTargets(p:Vec2):Target[]{
     if(pierHelm){
       const points=pierHelm.targets(p);
       if(points.length||access?.active||others?.active)return points;
@@ -183,6 +196,11 @@ export function harborRide(group:THREE.Group,mats:HarborMaterials,mobile:boolean
     }
   }
   function use(id:string,player:Player,cam:Camera,carrying:boolean,leading:boolean){
+    if(id==='ride:deck'&&deckAvailable()){
+      deck.toggle();
+      return deck.returning?'Voltando ao leme.':'Caminhe de um bordo ao outro. Salte para o lado livre para mergulhar.';
+    }
+    if(deck.active)return 'Volte ao leme para manobrar.';
     if(pierHelm&&!pilot.active){
       const message=pierHelm.use(id,player,carrying,leading);
       if(message)return message;
@@ -231,13 +249,15 @@ export function harborRide(group:THREE.Group,mats:HarborMaterials,mobile:boolean
 
   function tick(player:Player,cam:Camera,input:PilotInput,follow:boolean,dt:number,t:number){
     if(!Number.isFinite(t)||!Number.isFinite(dt)||dt<=0)return;
+    if(deck.active&&!deckAvailable())deck.reset();
+    const drive=deck.tick(input,dt,others?.active?.plan.scale??BERTH.scale,!others?.active);
     if(pierHelm&&(access?.active||others?.active)){
-      pierHelm.tick(player,cam,input,follow,dt,t);
+      pierHelm.tick(player,cam,drive,follow&&!deck.active,dt,t);
       return;
     }
     if(!pilot.active)return;
     time=t;
-    pilot.tick(input,dt);
+    pilot.tick(drive,dt);
     if(lastDeparture&&range(pilot,lastDeparture.approach)>95)lastDeparture=null;
     updatePose(dt);
     if(pilot.onPier&&pilot.port){
@@ -277,10 +297,10 @@ export function harborRide(group:THREE.Group,mats:HarborMaterials,mobile:boolean
       const crossing=start+angle(toward-start)*blend(k*5);
       player.heading=crossing+angle(pilot.heading-crossing)*blend(k*4-3);
     }else{
-      player.pos.x=seat.x;player.pos.z=seat.z;player.heading=Math.PI/2-pose.yaw;
+      player.pos.x=seat.x;player.pos.z=seat.z;player.heading=Math.PI/2-pose.yaw+deck.facing;
     }
     lastFoot.x=player.pos.x;lastFoot.z=player.pos.z;
-    if(follow&&cam.idle>1.2){
+    if(follow&&!deck.active&&cam.idle>1.2){
       // No automatic orbit while stopped or looking around. The controls
       // are relative to the hull, so astern propulsion never spins the view.
       // Look past the weather edge of the cloth in open water. The
@@ -311,6 +331,12 @@ export function harborRide(group:THREE.Group,mats:HarborMaterials,mobile:boolean
     }
   };
   function view(touch:boolean):RoamView{
+    if(deck.active){
+      const guide=touch?'Use o analógico para andar. Toque em Voltar ao leme para pilotar.':
+        'A e D para andar de um bordo ao outro. Use E para voltar ao leme.';
+      return {kind:'free',objective:deck.returning?'Voltando ao leme':'No convés',dist:null,line:null,
+        narrative:guide,guidance:guide,routes:[]};
+    }
     const passage=pierHelm?.view(touch);
     if(passage)return passage;
     if(others?.active)return others.view(touch);
@@ -352,7 +378,7 @@ export function harborRide(group:THREE.Group,mats:HarborMaterials,mobile:boolean
       line:null,narrative:message,guidance:message,routes};
   }
   function gesture(){
-    if(boarding())return;
+    if(boarding()||deck.active)return;
     if(others?.active)return secondaryRig?.gesture();
     if(!pilot.rowing&&!pilot.flying)return pilot.active?undefined:quays?.gesture();
     // Fade from the oar grips into the sheets as the yard fills. The
@@ -377,7 +403,7 @@ export function harborRide(group:THREE.Group,mats:HarborMaterials,mobile:boolean
     return {reach:mix(.52,.45,trim),lift:mix(.25,.26,trim),oars:{left:hand(-1),right:hand(1)}};
   }
   function hands(hero:THREE.Group){
-    if(boarding())return;
+    if(boarding()||deck.active)return;
     if(others?.active){if(secondaryRig?.hands(hero))sound?.();return;}
     if(!rig)return;
     const splashes=rig.hands(hero,pilot,pose,time);
@@ -413,12 +439,19 @@ export function harborRide(group:THREE.Group,mats:HarborMaterials,mobile:boolean
     get canHop(){return others?.active?!others.mooring.channel:pilot.canHop;},
     get canSwim(){return others?.active?!others.mooring.channel&&!!others.active.landing(others.seat):pilot.canSwim;},
     get velocity(){return others?.active?.velocity??pilot.velocity;},
-    clearSide:(side:number)=>others?others.clearSide(side):pilot.clearSide(side),
+    clearSide:(side:number)=>(!deck.active||deck.z*side>=-.12)&&(others?others.clearSide(side):pilot.clearSide(side)),
     secure:(portId?:string|null)=>{
-      pierHelm?.reset();others?.secure();pilot.secure(portId);preferred=lastDeparture=null;preferHome=false;updatePose();
+      deck.reset();pierHelm?.reset();others?.secure();pilot.secure(portId);preferred=lastDeparture=null;preferHome=false;updatePose();
     },
     get seat(){return others?.active?others.seat:seat;},
-    dropAnchor:(side=1)=>others?others.release(side):pilot.dropAnchor(side),
+    get walkSpeed(){return deck.speed;},
+    get walking(){return deck.active;},
+    dropAnchor:(side=1)=>{
+      if(deck.active&&deck.z*side<-.12)return false;
+      const ok=others?others.release(side):pilot.dropAnchor(side);
+      if(ok)deck.reset();
+      return ok;
+    },
     berth:(id:number)=>{
       if(pilot.active||others?.active)return null;
       if(id===SKIFF)return seat;
@@ -442,11 +475,11 @@ export function harborRide(group:THREE.Group,mats:HarborMaterials,mobile:boolean
     get crossing(){return pilot.crossing||boarding();},
     get gesture(){return gesture();},
     get zoom(){return boarding()?.12:others?.active?1:blend(pilot.progress);},
-    hands,onSplash:(notify:()=>void)=>{sound=notify;},
+    hands,onImpact:others?.onImpact,onSplash:(notify:()=>void)=>{sound=notify;},
     update:(t:number,p:Vec2,light:number)=>{
       if(others?.active&&!secondaryRig)secondaryRig=createFreeBoatRig(group,mats,mobile,sample,
         terrain?(x,z)=>renderedGroundHeight(terrain,x,z):undefined);
-      secondaryRig?.update(boarding()?null:others?.active??null,others?.pose??null,t,light,others?.mooring.channel);
+      secondaryRig?.update(boarding()||deck.active?null:others?.active??null,others?.pose??null,t,light,others?.mooring.channel);
       if(!pilot.active&&(pilot.phase==='ashore'||rig||range(p,BERTH)<(mobile?185:286))){
         const dt=Math.max(0,t-time);time=t;
         if(pilot.phase==='floating')pilot.drift(dt);
@@ -458,16 +491,17 @@ export function harborRide(group:THREE.Group,mats:HarborMaterials,mobile:boolean
         if(!pilot.active&&range(p,BERTH)>(mobile?38:64))return;
         rig=rowingRig(group,mats,mobile,sample);
       }
-      rig.update(p,light,pilot,pose,time);
+      rig.update(p,light,pilot,pose,time,deck.active);
     },
     snapshot:()=>({
+      deck:deck.snapshot(),sway:others?.active?.sway??pilot.sway,
       phase:boarding()?'gangway':others?.mooring.channel?others.mooring.state(others.mooring.channel.id):others?.active?'free':pilot.phase,
       walk:access?.diagnostics(),assisted:pierHelm?.automatic()??false,active:isAboard(),spot:spot(),goal:goal(),voyage:voyage(),
       pose:{...others?.pose??pose},speed:others?.active?.speed??pilot.speed,heading:others?.active?.heading??pilot.heading,
       helm:others?.active?.id??(pilot.active?SKIFF:null),fleet:others?.snapshot(),auxiliary:secondaryRig?.snapshot(),
-      quays:quays?.snapshot(),rampFold:pilot.rampFold,sway:pilot.sway,turn:pilot.turn,
+      quays:quays?.snapshot(),rampFold:pilot.rampFold,turn:others?.active?.turn??pilot.turn,
       effort:pilot.effort,alert:pilot.alert,travelled:pilot.distance,trips:pilot.excursions,
-      path:pilot.waypoints.map(v=>({...v})),support:seat.toArray(),...rig?.snapshot()??{splashes:0,oars:[]},
+      path:pilot.waypoints.map(v=>({...v})),support:(others?.active?others.seat:seat).toArray(),...rig?.snapshot()??{splashes:0,oars:[]},
     }),
   };
 }

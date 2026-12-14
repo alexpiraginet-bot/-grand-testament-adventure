@@ -13,7 +13,8 @@ export type HullResponse=Readonly<{
 // Calibration from the 65-section integration in harbor-ride-buoyancy.
 // Keep the reference independent of the renderer and pilot import cycle.
 // The tests check this against the actual hull and the rower station.
-const personKg=78,density=1000;
+export const CREW_KG=78;
+const personKg=CREW_KG,density=1000;
 const referenceScale=.93,displacementKg=density*1.6892414289565783,waterplane=7.357598314560674;
 const cache=new WeakMap<HullPlan,HullResponse>();
 const bound=(x:number,lo:number,hi:number)=>Math.max(lo,Math.min(x,hi));

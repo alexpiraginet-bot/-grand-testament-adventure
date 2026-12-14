@@ -127,7 +127,12 @@ export function actionCues(id:string,service?:string,coins=0):Cue[]{
       else add('linen',.065,0,code==='3release'?.91:1.08);
       break;
     case 'ride':
-      if(code==='splash'){
+      if(code==='knock'){
+        const pier=service==='pier';
+        add('wood',pier?.176:.138,0,pier?.77:.84);
+        add(pier?'settle':'wood',pier?.091:.062,.072,pier?.8:1.16);
+        add('net',.051,.098,.91);
+      }else if(code==='splash'){
         add('net',.064,0,1.32);
         add('wood',.025,.09,.83);
       }

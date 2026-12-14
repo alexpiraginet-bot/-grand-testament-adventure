@@ -1,3 +1,5 @@
+import {BoatContacts,OVERBOARD_SPEED} from './boat-contact.ts';
+import {hullResponse} from './hull-response.ts';
 import {VISIT_BOAT,VISIT_OUTLINE,VISIT_RAIL,type StoryHull} from './visit-boat.ts';
 import type {Vec2} from './missions.ts';
 import type {Terrain} from './terrain.ts';
@@ -152,6 +154,7 @@ class Shape{
  * rectangle reserved for automated departures. All queries are metric. */
 export class FreeBoatWater{
   readonly field:Terrain;
+  readonly contacts=new BoatContacts();
   private bounds:number;
   private barriers:Shape[]=[];
   private ships=BOATS.map((_,i)=>new Shape(rim,'fleet',i));
@@ -218,6 +221,7 @@ export class FreeBoatWater{
   }
   beginFrame(t:number,read?:PoseReader){
     if(!Number.isFinite(t))return;
+    this.contacts.time=t;
     for(let id=0;id<BOATS.length;id++){
       const b=BOATS[id],p=read?.(id)??boatPose(b,t,id,flat);
       this.ships[id].set(p.x,p.z,Math.cos(p.yaw),Math.sin(p.yaw),b.scale);
@@ -238,6 +242,7 @@ export class FreeBoatWater{
    * This additional narrow phase covers only hulls the visitor relocated.
    * The chart runs at 120 simulation Hz even under travel compression. */
   skiffGuard(boats:ReadonlyMap<number,FreeBoatPilot>){
+    this.contacts.boats=boats;
     const shell=new Shape(rim,'fleet',SKIFF),scale=BOATS[SKIFF].scale;
     const target=(x:number,z:number,a:number)=>shell.set(x,z,Math.sin(a),Math.cos(a),scale);
     const chosen=new WeakMap<FreeBoatPilot,Vec2>();
@@ -254,25 +259,23 @@ export class FreeBoatWater{
     const clearSide=(p:Helm,side:number,v:Vec2)=>{
       if(!boats.size)return true;
       const s=Math.sin(p.heading),c=Math.cos(p.heading);
-      const dx=c*side*4.25+v.x,dz=s*side*4.25+v.z;
+      const dx=c*side*OVERBOARD_SPEED+v.x,dz=s*side*OVERBOARD_SPEED+v.z;
       for(let i=1;i<=22;i++){
         const x=p.x+.442*s+dx*i/24,z=p.z-.442*c+dz*i/24;
         if(contact(this.person.set(x,z,1,0)))return false;
       }
       return true;
     };
-    const slide=(p:Helm&{turn:number;speed:number;sway:number},prior:number,dx:number,dz:number,dt:number)=>{
+    const slide=(p:Helm&{turn:number;speed:number;sway:number},prior:number,dx:number,dz:number,_dt:number)=>{
       if(!boats.size)return null;
       let touched=false;
       if(contact(target(p.x,p.z,p.heading))){p.heading=prior;p.turn=0;touched=true;}
       const hit=contact(target(p.x+dx,p.z+dz,p.heading));
       if(!hit)return touched?{dx,dz}:null;
-      const {nx,nz}=hit,s=Math.sin(p.heading),c=Math.cos(p.heading);
+      const {nx,nz}=hit;
       const push=Math.min(0,nx*dx+nz*dz);
       dx-=nx*push;dz-=nz*push;
-      const f=s*nx-c*nz,r=c*nx+s*nz;
-      const impulse=Math.min(0,p.speed*f+p.sway*r)*Math.expm1(-62*dt);
-      p.speed+=impulse*f;p.sway+=impulse*r;
+      this.contacts.resolve(p,hullResponse(BOATS[SKIFF]).massKg,hit);
       if(contact(target(p.x+dx,p.z+dz,p.heading)))return {dx:0,dz:0};
       return {dx,dz};
     };

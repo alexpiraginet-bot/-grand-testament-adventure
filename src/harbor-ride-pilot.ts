@@ -1,3 +1,4 @@
+import {recoil} from './boat-contact.ts';
 import {hullResponse,hullAcceleration,hullTurnRate} from './hull-response.ts';
 import {BOATS,SKIFF} from './harbor-fleet.ts';
 import type {FreeBoatWater} from './free-boat-water.ts';
@@ -93,6 +94,7 @@ export class SkiffPilot {
   }
   dropAnchor(side=1){
     if(!this.clearSide(side))return false;
+    this.sway+=recoil(side,response.massKg);
     this.turn=this.effort=this.windHeel=0;this.pace=1;
     this.change('floating');return true;
   }

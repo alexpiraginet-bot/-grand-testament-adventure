@@ -1,3 +1,4 @@
+import {OVERBOARD_SPEED} from './boat-contact.ts';
 import type {Vec2} from './missions.ts';
 import type {FreeDive} from './free-dive.ts';
 import {BODY_HEIGHT} from './village-physics.ts';
@@ -153,7 +154,7 @@ export class Traversal {
     this.reset(body.pos,seat,false);
     this.airborne=true;this.dismount=.47;this.vy=3.96+up;
     this.launchHeading=heading;
-    this.vx=4.25*Math.sin(heading)+inertia.x;this.vz=-4.25*Math.cos(heading)+inertia.z;
+    this.vx=OVERBOARD_SPEED*Math.sin(heading)+inertia.x;this.vz=-OVERBOARD_SPEED*Math.cos(heading)+inertia.z;
   }
 
   private rise(body:Walker,world:TravelSpace,h:number){

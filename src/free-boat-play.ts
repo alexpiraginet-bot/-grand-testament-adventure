@@ -1,3 +1,5 @@
+import type {DeckWalk} from './boat-deck.ts';
+import type {HullImpact} from './boat-contact.ts';
 import {VISIT_BOAT,VISIT_BOAT_LABEL,VISIT_STATION,type StoryHull} from './visit-boat.ts';
 import * as THREE from 'three/webgpu';
 import {PILOT_BOATS,FreeBoatWater,isFreeBoat,isPilotBoat,type PilotBoat,type FloatPose,type PoseReader} from './free-boat-water.ts';
@@ -38,9 +40,10 @@ export function boatName(id:number){
 
 /** Boats retain their world positions throughout the visit. Nothing
  * mutates the shared fleet layout, the regional routes or campaign saves. */
-export function freeBoatPlay(terrain:Terrain,solids:readonly Obstacle[],sample:WaveSample,home:SkiffPilot){
+export function freeBoatPlay(terrain:Terrain,solids:readonly Obstacle[],sample:WaveSample,home:SkiffPilot,deck?:DeckWalk){
   const boats=new Map<number,FreeBoatPilot>(),poses=new Map<number,Pose>();
   const loan=new FisherLoan();
+  let sound:((hit:HullImpact)=>void)|undefined;
   const mooredType=(id:number):id is MooringBoat=>isPierBoat(id)||isRegionalBoat(id);
   const tilt=new THREE.Euler(),normal=new THREE.Vector3(),seat=new THREE.Vector3(),next=new THREE.Vector3();
   let active:FreeBoatPilot|null=null,latest:number=SKIFF;
@@ -52,6 +55,7 @@ export function freeBoatPlay(terrain:Terrain,solids:readonly Obstacle[],sample:W
     if(!water){
       water=new FreeBoatWater(terrain,solids,home.chart?.ports,story);
       home.bindFleet(water,boats);
+      water.contacts.notify=hit=>sound?.(hit);
       water.beginFrame(time,read);
       if(story?.id===VISIT_BOAT&&water.visitOpen){
         const moored=new FreeBoatPilot(VISIT_BOAT,water,story,time);
@@ -69,7 +73,9 @@ export function freeBoatPlay(terrain:Terrain,solids:readonly Obstacle[],sample:W
   const original=(id:PilotBoat)=>boatPose(plan(id),time,id,sample);
   function sampleSeat(id:PilotBoat,pose:Pose,v:THREE.Vector3){
     tilt.set(pose.roll,pose.yaw,pose.pitch,'YXZ');
-    v.copy(id===VISIT_BOAT?VISIT_STATION:FREE_STATION).multiplyScalar(plan(id).scale).applyEuler(tilt);
+    v.copy(id===VISIT_BOAT?VISIT_STATION:FREE_STATION).multiplyScalar(plan(id).scale);
+    if(deck?.active&&id===active?.id){v.x+=deck.x;v.z+=deck.z;}
+    v.applyEuler(tilt);
     v.x+=pose.x;v.y+=pose.y;v.z+=pose.z;
     return v;
   }
@@ -77,6 +83,7 @@ export function freeBoatPlay(terrain:Terrain,solids:readonly Obstacle[],sample:W
     const pose=boat.pose(time,sample);
     poses.set(boat.id,pose);
     if(boat===active){
+      if(deck?.active){pose.roll+=deck.roll;pose.pitch+=deck.pitch;}
       sampleSeat(boat.id,pose,seat);
       normal.set(0,1,0).applyEuler(tilt);
     }
@@ -211,7 +218,7 @@ export function freeBoatPlay(terrain:Terrain,solids:readonly Obstacle[],sample:W
       p.water.track(p.id,p);
     }else p.tick(input,dt);
     refresh(p);
-    body.pos.x=seat.x;body.pos.z=seat.z;body.heading=p.heading;
+    body.pos.x=seat.x;body.pos.z=seat.z;body.heading=p.heading+(deck?.facing??0);
     if(follow&&cam.idle>1.05){
       // Clear the mast while keeping the bow near the middle of the view.
       const d=p.heading+(p.plan.sail==='bare'?.085:.21)-cam.yaw;
@@ -238,7 +245,7 @@ export function freeBoatPlay(terrain:Terrain,solids:readonly Obstacle[],sample:W
       dist:null,line:null,narrative:guide,guidance:guide,routes:[]};
   }
   return {
-    mooring,loan,handoff,
+    mooring,loan,handoff,onImpact:(notify:(hit:HullImpact)=>void)=>{sound=notify;},
     markers:()=>[...(water?.ids??PILOT_BOATS),...(loan.id===null?[]:[loan.id]),
       ...(state(VISIT_BOAT)==='anchored'?[VISIT_BOAT]:[])].filter(id=>active?.id!==id&&state(id)!=='tied').map(id=>{
       const {x,z}=boats.get(id)??plan(id);return {x,z,label:boatName(id)};
@@ -251,7 +258,7 @@ export function freeBoatPlay(terrain:Terrain,solids:readonly Obstacle[],sample:W
       return p&&(p.x!==cached?.x||p.z!==cached?.z)?refresh(p):cached;
     },floor,prepare,tick,targets,view,secure,release,point,take:(id:PilotBoat)=>take(id),seat,
     clearSide:(side:number)=>channel?false:active?active.clearSide(side,seat):home.clearSide(side),
-    snapshot:()=>({channel:channel?{id:channel.id,stage:channel.stage,fraction:channel.fraction,sign:channel.inputSign,hit:channel.hit?.id??null}:null,helm:active?.id??null,released:latest,locations:[...boats.values()].map(p=>({
+    snapshot:()=>({impacts:water?.contacts.count??0,lastImpact:water?.contacts.latest,channel:channel?{id:channel.id,stage:channel.stage,fraction:channel.fraction,sign:channel.inputSign,hit:channel.hit?.id??null}:null,helm:active?.id??null,released:latest,locations:[...boats.values()].map(p=>({
       id:p.id,x:p.x,z:p.z,heading:p.heading,anchored:p.anchored,speed:p.speed,turn:p.turn,
       distance:p.distance,collision:p.hit?.kind??null,mass:p.response.massKg,
     }))}),

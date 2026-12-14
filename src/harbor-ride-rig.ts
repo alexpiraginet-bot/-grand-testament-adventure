@@ -237,10 +237,10 @@ export function rowingRig(group:THREE.Group,mats:HarborMaterials,mobile:boolean,
     }
     return splashes;
   }
-  function update(p:Vec2,light:number,pilot:SkiffPilot,pose:Pose,t:number){
+  function update(p:Vec2,light:number,pilot:SkiffPilot,pose:Pose,t:number,walking=false){
     board.visible=Math.hypot(p.x-BERTH.x,p.z-BERTH.z)<(mobile?36:62);
     board.rotation.z=-.118-1.425*pilot.rampFold;
-    rig.visible=pilot.rowing;
+    rig.visible=pilot.rowing&&!walking;
     trail(pilot,pose,t,light);
     rings.step(t,light);
   }

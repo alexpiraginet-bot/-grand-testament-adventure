@@ -531,6 +531,10 @@ async function main() {
   const sfx = new Sfx();
   const streetTalk=new LocalTalk(player,()=>residents.crowd);
   ride.onSplash(()=>sfx.action('ride:splash'));
+  ride.onImpact?.(hit=>{
+    sfx.action('ride:knock',hit.kind);
+    if(hit.speed>1.25)gamepad.feedback();
+  });
   work.onImpact((kind,broken)=>sfx.action(broken?'work:crack':'work:land',kind));
   const hud = new Hud(ep, meta, img, input.touch, keep);
   const goals = makeGoals(meta);
@@ -1406,6 +1410,12 @@ async function main() {
         world.terrain(town.physics,harbor.piers);
         const clearStones=m.placeStones(world.props,scene,town.physics,harbor.piers);
         startup.signal.addEventListener('abort',clearStones,{once:true});
+        world.hulls.source={
+          time:()=>t,wave:lakeY,ports:()=>ride.piers,
+          moved:id=>id===SKIFF?ride.pose:ride.moved(id),
+          story:()=>landed()?undefined:ride.moved(VISIT_BOAT)??{
+            ...boatPos,y:Math.sin(t*1.1)*.05,yaw:storyHull.yaw,roll:0,pitch:Math.sin(t*.9)*.015},
+        };
         world.water.lake={
           wave:(x,z)=>lakeY(x,z,t),bed:(x,z)=>town.physics.ground(x,z),
           splash:(x,z,power,heading)=>{if(wake.skip(x,z,power,heading))sfx.skip(power);},
@@ -1687,6 +1697,7 @@ async function main() {
     mv = dt>0&&(!ride.active||ride.crossing) ? Math.hypot(player.pos.x-previousX,player.pos.z-previousZ)/dt : 0;
     if(mountTrip.mount>0||ascent.active&&!ascent.approaching)mv=0;
     if(ride.access?.active)mv=live?ride.access.speed:0;
+    if(ride.walking)mv=live?ride.walkSpeed:0;
     player.speed = mv;
     if(bond.waiting&&mv<.08&&localStreet&&motion.standing)
       bond.look(player,activeDt);
@@ -2104,6 +2115,7 @@ async function main() {
         if(!ride.active)persist(false);
         household.say(ride.use(selected.id,player,cam,loadedHands(),animals.walkSpeed!==null));
         feedback(selected.id);
+        if(selected.id==='ride:deck'){actionFocus=null;contextAction.clear();}
       }else if(kind==='harbor'){
         const catchResult=loadedHands()?{message:'Deixe sua carga antes de lançar a rede.',coins:0}:harbor.use(player.pos);
         if(catchResult.coins>0){

@@ -1,10 +1,11 @@
+import {CREW_KG} from './hull-response.ts';
 import {BOAT_METRES,hull} from './harbor-fleet.ts';
 import {BERTH,type SkiffPilot} from './harbor-ride-pilot.ts';
 
 const g=9.81,density=1000,scale=BERTH.scale;
 // The grating centre is .475 m forward in the unscaled model. The mass is
 // a gameplay assumption for one clothed adult, independent of the hero rig.
-export const ROWER=Object.freeze({station:.475,mass:78});
+export const ROWER=Object.freeze({station:.475,mass:CREW_KG});
 
 /** Integrate horizontal cuts of the same tapered hull used by the renderer.
  * Floatation area and second moments are in m² and m⁴. A small-angle
