@@ -1172,3 +1172,14 @@ Alex não conseguiu abrir o PR pelo navegador (o `gh` deste PC não está autent
 termine. O ramo `claude/templo` foi enviado ao GitHub e ganhou `docs/HANDOFF-TEMPLO-CODEX.md`, com o que existe, o
 que foi verificado, o que falta em ordem e o texto do PR. Nenhum código da fase mudou nesta entrada. O PR ainda não
 existe; a junção com `e4b6ee3` (que altera `src/animated-actor.ts`) continua sem teste.
+
+### 14/12/2026 · Integração do Templo no PR #16
+
+O rascunho liga `claude/templo` a `codex/cafarnaum-vila-viva-r16`. Após juntar a R34A (`e4b6ee3`), passaram
+o TypeScript, os 1.427 testes, a compilação e a passagem em WebKit até o cartão final. A primeira verificação
+usou toque simulado e aproximação instrumentada dos móveis. Não equivale a um aparelho de mão físico.
+
+O navegador carrega a física apenas no Templo. Vite emite o WebAssembly do Rapier 0.21.0 em arquivo separado.
+O teste de integridade compara o binário com o pacote de testes de Node. No ensaio com WebKit o JavaScript do
+episódio caiu de 5,31 MB para 979 kB, mais 293 kB do motor e 3,08 MB de WASM. O executável admite as duas
+páginas da origem local. A verificação dos hashes de terreno aceita o fim de linha de checkouts Windows.

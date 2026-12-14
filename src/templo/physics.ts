@@ -3,7 +3,7 @@
 // order, so the same inputs give the same fall on the same machine (test/templo-physics.test.ts).
 // People are not bodies in this world: the people module keeps them out of the way a piece falls, and the tests
 // measure that distance. Only the player's feet are here, and they touch nothing but coins.
-import RAPIER from "@dimforge/rapier3d-compat";
+import type RAPIER from "@dimforge/rapier3d-compat";
 import type { Vec2 } from "../missions.ts";
 import { CHAIR, COURT, TABLE, local, rng, type Layout } from "./layout.ts";
 
@@ -25,7 +25,21 @@ const WORLD = 1, FURN = 2, COINS = 4, FEET = 8;
 const groups = (member: number, filter: number) => (member << 16) | filter;
 const yawQuat = (yaw: number) => ({ x: 0, y: Math.sin(-yaw / 2), z: 0, w: Math.cos(-yaw / 2) });
 
-let ready: Promise<void> | null = null;
+// Vite uses the native ESM bindings and streams the separate WASM asset.
+// Node's type-stripping test runner uses the matching self-contained build.
+// A compile-time flag keeps the base64 copy out of every browser chunk.
+declare const __BROWSER_RAPIER__: boolean;
+async function engine(): Promise<typeof RAPIER> {
+  if (typeof __BROWSER_RAPIER__ !== "undefined" && __BROWSER_RAPIER__) {
+    // The releases have distinct nominal declarations for the same bindings.
+    // test/templo-engine.test.ts checks both binaries byte for byte.
+    return (await import("@dimforge/rapier3d")).default as unknown as typeof RAPIER;
+  }
+  const { default: runtime } = await import("@dimforge/rapier3d-compat");
+  await runtime.init();
+  return runtime;
+}
+let ready: ReturnType<typeof engine> | null = null;
 
 export class TemploPhysics {
   readonly world: RAPIER.World;
@@ -39,8 +53,8 @@ export class TemploPhysics {
   private ticks = 0;
 
   static async create(layout: Layout, coinsPerTable: number): Promise<TemploPhysics> {
-    await (ready ??= RAPIER.init());
-    const physics = new TemploPhysics(layout, coinsPerTable);
+    const runtime = await (ready ??= engine());
+    const physics = new TemploPhysics(layout, coinsPerTable, runtime);
     // Let the stacks and the furniture come to rest and fall asleep before anyone walks in. (A body created asleep
     // would not do: Rapier makes no contact between two bodies that both start asleep, and the coins drop through.)
     for (let i = 0; i < SETTLE_STEPS; i++) physics.world.step();
@@ -48,8 +62,8 @@ export class TemploPhysics {
     return physics;
   }
 
-  private constructor(layout: Layout, coinsPerTable: number) {
-    const R = RAPIER, w = this.world = new R.World({ x: 0, y: -9.81, z: 0 });
+  private constructor(layout: Layout, coinsPerTable: number, R: typeof RAPIER) {
+    const w = this.world = new R.World({ x: 0, y: -9.81, z: 0 });
     w.timestep = STEP;
     const fixed = (desc: RAPIER.ColliderDesc) => w.createCollider(desc.setCollisionGroups(groups(WORLD, FURN | COINS)).setFriction(0.85));
     fixed(R.ColliderDesc.cuboid(60, 0.5, 60).setTranslation(0, -0.5, 0));
