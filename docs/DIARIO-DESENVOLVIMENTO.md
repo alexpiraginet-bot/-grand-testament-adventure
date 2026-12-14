@@ -1165,3 +1165,10 @@ Esforço desta sessão Claude (leitura do próprio registro local, sem adaptador
 última leitura 09:31 UTC, sem atividade entre 00:45 e 08:50 UTC (cerca de 1 h 24 min com atividade registrada); 230 respostas do modelo
 `claude-fable-5-2`; tokens de entrada 469, saída 315.195, criação de cache 2.169.399, leitura de cache 62.326.199.
 Inclui a coordenação do Codex na noite de 13/12. Nenhum valor em dinheiro foi calculado.
+
+### 14/12/2026 · Passagem da fase do Templo para o Codex
+
+Alex não conseguiu abrir o PR pelo navegador (o `gh` deste PC não está autenticado) e pediu que o Codex assuma e
+termine. O ramo `claude/templo` foi enviado ao GitHub e ganhou `docs/HANDOFF-TEMPLO-CODEX.md`, com o que existe, o
+que foi verificado, o que falta em ordem e o texto do PR. Nenhum código da fase mudou nesta entrada. O PR ainda não
+existe; a junção com `e4b6ee3` (que altera `src/animated-actor.ts`) continua sem teste.
