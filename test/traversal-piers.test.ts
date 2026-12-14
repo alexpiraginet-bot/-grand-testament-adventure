@@ -159,3 +159,50 @@ test('both other home piers and every regional pier can be entered on foot witho
     }
   }
 });
+
+test('swim toward a pile or a raised gangway, then pull up in the adjacent clear span',()=>{
+  ride.secure();
+  const m=path.motion;
+  function haul(start:Vec2,normal:Vec2,hz:number,stop:(p:Vec2)=>boolean){
+    const hero={pos:{...start},heading:Math.atan2(normal.x,-normal.z)};
+    const p=hero.pos,dt=1/hz;
+    m.reset(p,physics.heightAt(p.x,p.z));
+    let time=11;
+    const tick=(x=0,z=0,jump=false)=>{
+      path.prepare(hero,time+=dt,hero.heading,dt,true);
+      path.manual(hero,dt,{x,z,jump,run:false});
+    };
+    for(let i=0;i<2.4*hz&&!stop(p);i++)tick(normal.x,normal.z);
+    assert.ok(m.swimming&&m.pose.pier);
+    const hold=path.shore.ledge(p,m.y,hero.heading);
+    assert.ok(hold&&hold.alignment&&hold.alignment>.16);
+    tick(0,0,true);
+    assert.equal(m.pose.climb,0);
+    const route=[{...p}];
+    for(let i=0;i<2*hz&&m.climbing;i++){
+      tick();route.push({...p});
+    }
+    assert.ok(m.standing&&!m.wet&&gap(p,hold.point)<.002);
+    assert.equal(m.y,deck(p.x,p.z));
+    for(let i=0;i<.22*hz;i++)tick(normal.x,normal.z);
+    assert.ok(m.standing&&gap(hold.point,p)>.29);
+    return {route,hold};
+  }
+  for(const hz of [14,30,60]){
+    const row=harbor.piers[0].knots[0],post=row.at(-1)!,prior=row.at(-2)!;
+    const [x,line,z]=post;
+    const {route,hold}=haul({x:x-2.61,z},{x:1,z:0},hz,p=>p.x>=x-.54);
+    assert.ok(hold.edge.z<z-.65&&hold.edge.z>prior[2]+.65);
+    const k=(hold.edge.z-prior[2])/(z-prior[2]);
+    assert.ok(Math.abs(hold.top-(prior[1]*(1-k)+line*k-.54*k*(1-k)+.022))<.001);
+    for(const p of route)assert.ok(Math.hypot(p.x-x+.095,p.z-z)>.43);
+    for(const port of ride.piers){
+      const {gate,right:r}=port;
+      const {hold,route}=haul({x:gate.x+r.x*3.46,z:gate.z+r.z*3.46},{x:-r.x,z:-r.z},hz,
+        p=>(p.x-gate.x)*r.x+(p.z-gate.z)*r.z<1.40);
+      assert.ok(gap(hold.edge,gate)>1.34);
+      assert.equal(hold.top,hold.floor);
+      for(const p of route)assert.ok(gap(p,gate)>.98);
+    }
+  }
+});

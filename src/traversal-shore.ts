@@ -1,12 +1,11 @@
+import {visitInset,VISIT_BOAT,VISIT_BOAT_LABEL} from './visit-boat.ts';
 import type {Vec2} from './missions.ts';
-import type {Obstacle} from './world-layout.ts';
-import type {VillagePhysics} from './village-physics.ts';
+import {pierHold,type Dock} from './pier-grip.ts';
 import type {Grip} from './traversal.ts';
 import {BOATS,BOAT_METRES,SKIFF,boatPose} from './harbor-fleet.ts';
 import {regionalBoatId,regionalBoatPlan} from './regional-boat.ts';
 import {isFreeBoat} from './free-boat-water.ts';
-import {PIER_SITES} from './harbor-pier.ts';
-import {pierPoint,pierTop,PIER_END,PIER_WIDTH,type Port} from './lake-voyage-ports.ts';
+import type {Port} from './lake-voyage-ports.ts';
 
 type Frame=Vec2&{yaw:number;scale:number;id?:number;y?:number};
 type Mooring={
@@ -19,43 +18,20 @@ export type BoatHint={id:number;range:number;label:string;message:string};
 export function describeVessel(id:number,range:number,mayBoard:boolean,afloat=false):BoatHint{
   if(id===SKIFF||isFreeBoat(id)||afloat){
     if(!mayBoard)return {id,range,label:'Embarque indisponível',message:'Na exploração livre, deixe a carga e solte o animal antes de embarcar.'};
-    return {id,range,label:id===SKIFF?'Barco de pesca':'Embarcação livre',message:'Aproxime-se do meio da lateral e use Subir para assumir o leme.'};
+    return {id,range,label:id===SKIFF?'Barco de pesca':id===VISIT_BOAT?VISIT_BOAT_LABEL:'Embarcação livre',message:'Aproxime-se do meio da lateral e use Subir para assumir o leme.'};
   }
-  if(id<0)return {id,range,label:'Barco de Zebedeu',message:'Esta embarcação acompanha a história dos pescadores.'};
+  if(id<0||id===VISIT_BOAT)return {id,range,label:'Barco de Zebedeu',message:'Esta embarcação acompanha a história dos pescadores.'};
   if(id<3||id>=41)return {id,range,label:id<3?'Barco amarrado':'Barca de carga',message:id<3?'Embarque pelo primeiro cais para soltar as amarras.':'Suba no cais e embarque pela passarela da barca.'};
   return {id,range,label:'Pescadores a bordo',message:'A tripulação está trabalhando. Dê passagem à embarcação.'};
 }
 const clamp=(x:number,a:number,b:number)=>Math.max(a,Math.min(b,x));
 const near=(x:number,z:number,p:Vec2,r:number)=>Math.abs(x-p.x)<=r&&Math.abs(z-p.z)<=r;
 
-// A rope or curb can stop a walker and still be cleared by jumping.
-// Heights and transverse offsets follow the timbers in lake-voyage-rig.
-export function registerPiers(physics:Pick<VillagePhysics,'addBody'>,ports:readonly Port[]){
-  for(const port of ports){
-    const end=port.length+PIER_END-.14;
-    const rot=Math.atan2(-port.forward.z,port.forward.x);
-    const count=Math.round((end+.14)/3.36);
-    const part=(u:number,v:number,hx:number,hz:number,top:number)=>{
-      physics.addBody({...pierPoint(port,u,v),hx,hz,bottom:-2.43,top,rot});
-    };
-    const step=(end-.28)/count;
-    for(let i=0;i<=count;i++){
-      const u=.28+step*i;
-      for(const sign of [-1,1]){
-        const open=i===count||sign===1&&i===count-1;
-        const v=sign*(PIER_WIDTH/2+.03);
-        part(u,v,.115,.105,pierTop(port,u)+(open?.22:.79));
-        if(i)part(u-step*.5,v,step*.5,.046,pierTop(port,u-step*.5)+(open?.09:.56));
-      }
-    }
-    part(end+.043,0,.065,PIER_WIDTH/2,.718);
-  }
-}
-
 // Narrow the collision envelope towards the bow. The old world reserved the
 // full length of each vessel's drift path, which would block open swimming.
 export function hullInset(f:Frame,x:number,z:number){
   const c=Math.cos(f.yaw),s=Math.sin(f.yaw);
+  if(f.id===VISIT_BOAT)return visitInset((x-f.x)*c-(z-f.z)*s,(z-f.z)*c+(x-f.x)*s);
   const u=Math.abs((x-f.x)*c-(z-f.z)*s);
   const v=Math.abs((z-f.z)*c+(x-f.x)*s);
   const half=BOAT_METRES.length*.5*f.scale;
@@ -64,14 +40,10 @@ export function hullInset(f:Frame,x:number,z:number){
   return Math.min(half+.31-u,w+.34-v);
 }
 
-type Dock={origin:Vec2;forward:Vec2;right:Vec2;end:number;half:number;lip:number;rail:number};
-const wharfs:Dock[]=PIER_SITES.map(p=>({origin:p,forward:{x:0,z:1},right:{x:1,z:0},
-  end:p.length,half:p.half,lip:.153,rail:.33}));
-
 /** Dynamic collision candidates are collected once per frame. A grip is
  * given only when the final body disc is on a clear, occupied-safe plank. */
 export class ShoreAccess {
-  private docks:Dock[];
+  private docks:readonly Dock[];
   private regional:{id:number;plan:ReturnType<typeof regionalBoatPlan>;frame:Frame}[];
   private ships:Frame[]=[];
   private busy:(x:number,z:number)=>boolean;
@@ -80,16 +52,20 @@ export class ShoreAccess {
   private pool:Frame[]=[];
   private extra:Frame|null=null;
 
-  constructor(ports:readonly Port[],ride:Mooring,deck:(x:number,z:number)=>number|null,busy:(x:number,z:number)=>boolean){
-    this.docks=[...wharfs,...ports.map(p=>({origin:p.site,forward:p.forward,right:p.right,end:p.length+PIER_END-.14,half:PIER_WIDTH/2,lip:.118,rail:.56}))];
+  constructor(ports:readonly Port[],ride:Mooring,deck:(x:number,z:number)=>number|null,busy:(x:number,z:number)=>boolean,docks:readonly Dock[]=[]){
     this.regional=ports.map(p=>{
       const plan=regionalBoatPlan(p),id=regionalBoatId(p);
       return {id,plan,frame:{id,x:plan.x,z:plan.z,yaw:plan.rot,scale:plan.scale}};
     });
-    this.ride=ride;this.deck=deck;this.busy=busy;
+    this.docks=docks;this.ride=ride;this.deck=deck;this.busy=busy;
   }
   update(p:Vec2,t:number,storyBoat?:Frame){
     this.ships.length=0;this.extra=storyBoat??null;
+    const visit=this.ride.moved?.(VISIT_BOAT);
+    if(visit){
+      this.extra=null;
+      if(near(p.x,p.z,visit,24.5))this.ships.push({...visit,id:VISIT_BOAT,scale:1});
+    }
     for(const {frame,id,plan} of this.regional){
       const pose=this.ride.moved?.(id);
       if(!near(p.x,p.z,pose??plan,24.5))continue;
@@ -174,11 +150,12 @@ export class ShoreAccess {
     if(Math.abs(u)>2.12||Math.abs(v)>f.scale*1.13+1.12||Math.abs(v)<.72)return null;
     const seat=this.ride.berth?this.ride.berth(id):id===SKIFF&&this.ride.anchored?this.ride.seat:null;
     if(!seat)return null;
-    const cross=Math.sign(v)*f.scale*1.1;
-    const reach=clamp(u,id===SKIFF?-.62:-1.28,id===SKIFF?1.24:.12);
+    const visit=id===VISIT_BOAT;
+    const cross=Math.sign(v)*f.scale*(visit?1:1.1);
+    const reach=visit?clamp(u,-1.07,-.57):clamp(u,id===SKIFF?-.62:-1.28,id===SKIFF?1.24:.12);
     const edge={x:f.x+c*reach+s*cross,z:f.z-s*reach+c*cross};
     if(Math.hypot(edge.x-p.x,edge.z-p.z)>1.52)return null;
-    return {point:{x:seat.x,z:seat.z},top:(f.y??0)+.71*f.scale,floor:seat.y,edge,
+    return {point:{x:seat.x,z:seat.z},top:(f.y??0)+(visit?.41:.71)*f.scale,floor:seat.y,edge,
       heading:Math.atan2(-s*cross,c*cross),helm:Math.PI/2-f.yaw,boat:true,vessel:id};
   }
   ledge(p:Vec2,y:number,heading:number,mayBoard=true):Grip|null{
@@ -193,29 +170,8 @@ export class ShoreAccess {
     }
     for(const d of this.docks){
       if(!near(p.x,p.z,d.origin,d.end+2))continue;
-      const {origin:o,forward:a,right:b,half,end}=d;
-      const u=(p.x-o.x)*a.x+(p.z-o.z)*a.z,v=(p.x-o.x)*b.x+(p.z-o.z)*b.z;
-      if(u<2||u>end+1.25||Math.abs(v)>half+1.25)continue;
-      const front=u>=end-.05;
-      if(!front&&Math.abs(v)<half-.055)continue;
-      const point=(u:number,v:number)=>({x:o.x+u*a.x+v*b.x,z:o.z+u*a.z+v*b.z});
-      const side=Math.sign(v)||1;
-      const normal=front?a:{x:side*b.x,z:side*b.z};
-      const angle=Math.atan2(-normal.x,normal.z);
-      // The first pier has baskets on both sides. Try the nearest clear
-      // handhold rather than pulling the player up through a creel.
-      for(const offset of [0,.34,-.34,.67,-.67]){
-        const f=front?end:clamp(u+offset,1.5,end-.57);
-        const l=front?clamp(v+offset,-half+.58,half-.58):side*half;
-        const edge=point(f,l),q=point(front?f-.69:f,front?l:l-side*.67);
-        const gap=Math.hypot(edge.x-p.x,edge.z-p.z);
-        const score=gap+.13*(1-Math.cos(angle-heading));
-        if(score>=best||gap>1.14)continue;
-        const floor=this.deck(q.x,q.z);
-        if(floor===null||floor-y<.15||this.busy(q.x,q.z)||this.blocked(q.x,q.z,p))continue;
-        grip={edge,point:q,floor,top:floor+(front?d.lip:d.rail),heading:angle};
-        best=score;
-      }
+      const pick=pierHold(d,p,y,heading,best,this.deck,(x,z)=>this.busy(x,z)||this.blocked(x,z,p));
+      if(pick){best=pick.score;grip=pick.grip;}
     }
     return grip;
   }

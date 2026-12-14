@@ -1,3 +1,4 @@
+import {VISIT_BOAT,VISIT_BOAT_LABEL,VISIT_STATION,type StoryHull} from './visit-boat.ts';
 import * as THREE from 'three/webgpu';
 import {PILOT_BOATS,FreeBoatWater,isFreeBoat,isPilotBoat,type PilotBoat,type FloatPose,type PoseReader} from './free-boat-water.ts';
 import {FirstPierChannel,firstPierCapture,firstPierGate,isPierBoat,regionalCapture} from './first-pier-channel.ts';
@@ -27,6 +28,7 @@ const moniker:Record<typeof PILOT_BOATS[number]|FisherBoat,string>={
   3:'Garça',6:'Barlavento',10:'Figueira',12:'Oliveira',13:'Andorinha',16:'Amanhecer',17:'Estrela',18:'Zéfiro',
 };
 export function boatName(id:number){
+  if(id===VISIT_BOAT)return VISIT_BOAT_LABEL;
   if(id===SKIFF)return 'Barco de pesca';
   if(isRegionalBoat(id))return 'Barca de carga · '+regionalSite(id).label;
   const sail=BOATS[id]?.sail;
@@ -43,7 +45,7 @@ export function freeBoatPlay(terrain:Terrain,solids:readonly Obstacle[],sample:W
   const tilt=new THREE.Euler(),normal=new THREE.Vector3(),seat=new THREE.Vector3(),next=new THREE.Vector3();
   let active:FreeBoatPilot|null=null,latest:number=SKIFF;
   let channel:FirstPierChannel|null=null;
-  let time=0,story:FloatPose|undefined,water:FreeBoatWater|undefined;
+  let time=0,story:StoryHull|undefined,water:FreeBoatWater|undefined;
   let base:FloatPose|undefined;
   const read:PoseReader=id=>id===SKIFF?base:boats.get(id);
   function ensureWater(){
@@ -51,17 +53,23 @@ export function freeBoatPlay(terrain:Terrain,solids:readonly Obstacle[],sample:W
       water=new FreeBoatWater(terrain,solids,home.chart?.ports,story);
       home.bindFleet(water,boats);
       water.beginFrame(time,read);
+      if(story?.id===VISIT_BOAT&&water.visitOpen){
+        const moored=new FreeBoatPilot(VISIT_BOAT,water,story,time);
+        if(!water.inspect(VISIT_BOAT,moored)){
+          moored.anchored=true;boats.set(VISIT_BOAT,moored);refresh(moored);
+        }
+      }
     }
     return water;
   }
   const port=(id:RegionalBoat)=>home.chart?.ports.find(p=>regionalBoatId(p)===id);
-  const plan=(id:PilotBoat)=>isRegionalBoat(id)?ensureWater().plan(id):BOATS[id];
+  const plan=(id:PilotBoat)=>id===VISIT_BOAT||isRegionalBoat(id)?ensureWater().plan(id):BOATS[id];
   const source=(id:MooringBoat)=>isPierBoat(id)?id:port(id)!;
   const gate=(id:MooringBoat)=>isPierBoat(id)?firstPierGate(id):regionalGate(port(id)!);
   const original=(id:PilotBoat)=>boatPose(plan(id),time,id,sample);
   function sampleSeat(id:PilotBoat,pose:Pose,v:THREE.Vector3){
     tilt.set(pose.roll,pose.yaw,pose.pitch,'YXZ');
-    v.copy(FREE_STATION).multiplyScalar(plan(id).scale).applyEuler(tilt);
+    v.copy(id===VISIT_BOAT?VISIT_STATION:FREE_STATION).multiplyScalar(plan(id).scale).applyEuler(tilt);
     v.x+=pose.x;v.y+=pose.y;v.z+=pose.z;
     return v;
   }
@@ -75,9 +83,9 @@ export function freeBoatPlay(terrain:Terrain,solids:readonly Obstacle[],sample:W
     return pose;
   }
   const point=(id:PilotBoat)=>sampleSeat(id,poses.get(id)??original(id),next);
-  function prepare(t:number,dt:number,storyBoat:FloatPose|undefined,skiff:Pose|undefined){
+  function prepare(t:number,dt:number,storyBoat:StoryHull|undefined,skiff:Pose|undefined){
     time=t;story=storyBoat;base=skiff;
-    if(home.active&&!water)ensureWater();
+    if(!water&&(home.active||story?.id===VISIT_BOAT))ensureWater();
     if(!water)return;
     water.beginFrame(t,read);
     if(!(dt>0))return;
@@ -89,6 +97,7 @@ export function freeBoatPlay(terrain:Terrain,solids:readonly Obstacle[],sample:W
   }
   function state(id:number){
     if(!isPilotBoat(id)||isRegionalBoat(id)&&!port(id))return 'protected';
+    if(id===VISIT_BOAT&&(story?.id!==VISIT_BOAT||!boats.has(id)))return 'protected';
     if(isFisherBoat(id)&&!loan.permits(id))return 'protected';
     const boat=boats.get(id);
     if(!boat)return isFreeBoat(id)?'free':'tied';
@@ -230,7 +239,8 @@ export function freeBoatPlay(terrain:Terrain,solids:readonly Obstacle[],sample:W
   }
   return {
     mooring,loan,handoff,
-    markers:()=>[...(water?.ids??PILOT_BOATS),...(loan.id===null?[]:[loan.id])].filter(id=>active?.id!==id&&state(id)!=='tied').map(id=>{
+    markers:()=>[...(water?.ids??PILOT_BOATS),...(loan.id===null?[]:[loan.id]),
+      ...(state(VISIT_BOAT)==='anchored'?[VISIT_BOAT]:[])].filter(id=>active?.id!==id&&state(id)!=='tied').map(id=>{
       const {x,z}=boats.get(id)??plan(id);return {x,z,label:boatName(id)};
     }),
     get active(){return active;},get latest(){return latest;},get pose(){return active?poses.get(active.id)!:null;},

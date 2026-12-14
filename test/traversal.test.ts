@@ -154,3 +154,26 @@ test('a normal jump keeps its speed and deep water absorbs a drop',()=>{
   for(let i=0;i<130&&!lake.m.swimming;i++)lake.step(1/60,run);
   assert.ok(lake.m.swimming);assert.equal(lake.m.diagnostics().recovery,0);assert.equal(lake.m.land,0);
 });
+
+test('boarding ends the shore update on the seat, with no spurious fall for the residual frame',()=>{
+  for(const hz of [4,10,14,15,24,30,60,120,144]){
+    for(const vessel of [6,7,22,25]){
+      let transfers=0,probes=0;
+      const seat={x:.17,z:-1.75},floor=vessel===25?.28:.59;
+      const {body,m,step}=pilot({...free,support:()=>{if(transfers)probes++;return -4;},
+        ledge:()=>({boat:true,point:seat,edge:{x:0,z:-.42},floor,top:floor+.18,heading:0,vessel}),
+        climbEnd:()=>{transfers++;}});
+      step(1/hz,leap);
+      for(let n=0;!transfers&&n<2*hz;n++)step(1/hz,run);
+      assert.equal(transfers,1);
+      assert.equal(probes,0);
+      assert.equal(m.mode,'ground');
+      assert.deepEqual(body.pos,seat);
+      assert.equal(m.diagnostics().falls,0);assert.equal(m.diagnostics().climbs,1);
+      close(m.y,floor);close(m.vy,0);
+      m.ride(1/hz,body,floor+.015,false);
+      assert.ok(m.standing&&!m.airborne);close(m.y,floor+.015);
+      assert.equal(m.diagnostics().falls,0);assert.equal(m.diagnostics().landings,0);
+    }
+  }
+});

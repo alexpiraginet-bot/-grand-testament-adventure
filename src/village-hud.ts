@@ -1,4 +1,14 @@
 import type { Vec2 } from './missions.ts';
+import {localPoint} from './dwelling-plan.ts';
+import type {Dwelling} from './dwelling-plan.ts';
+
+/** Do not teach a house action in a field, at a quay or behind a blank wall. */
+export function entranceNearby(p:Vec2,homes:readonly Dwelling[]){
+  return homes.some(h=>{
+    const q=localPoint(h.plan,p.x,p.z);
+    return q.z>=h.gate.z&&Math.hypot(q.x-h.gate.x,q.z-h.gate.z)<=5.5;
+  });
+}
 import { PERIOD_LABEL,WORK_SECONDS,type Household } from './household.ts';
 
 function text(el:HTMLElement,value:string){if(el.textContent!==value)el.textContent=value;}
@@ -25,8 +35,8 @@ export function villageHud(root:HTMLElement,life:Household,touch:boolean){
       text(title,(h?'Casa '+(h.id+1):'Cafarnaum')+'  ·  '+PERIOD_LABEL[life.period]+'  ·  '+life.trade.coins+(life.trade.coins===1?' moeda':' moedas'));
       text(bag,'Grãos '+held.grain+'   Água '+held.water+'   Farinha '+held.flour+'   Pão '+held.bread+(life.trade.figs?'   Figos '+life.trade.figs:''));
     }
-    const guidance=allowDoorTip&&time>=7&&time<=14&&!context&&!occupied&&!working
-      ?touch?'Aproxime-se de uma porta e toque na mão.':'Aproxime-se de uma porta e pressione E.':'';
+    const guidance=allowDoorTip&&time>=7&&time<=14&&!context&&!occupied&&!working&&entranceNearby(p,life.physics.homesNear(p))
+      ?touch?'Chegue à porta e toque na mão.':'Chegue à porta e pressione E.':'';
     const feedback=life.notice||guidance;
     message.hidden=!active||!feedback&&!working;
     progress.hidden=!working;

@@ -14,6 +14,7 @@ import {harborMaterials} from '../src/harbor-mesh.ts';
 import {shaftLength} from '../src/harbor-ride-rig.ts';
 import {FREE_BOATS,FreeBoatWater,type FreeBoat} from '../src/free-boat-water.ts';
 import {FreeBoatPilot} from '../src/free-boat-pilot.ts';
+import {VISIT_BOAT,VISIT_STATION} from '../src/visit-boat.ts';
 import {createFreeBoatRig,FREE_STATION} from '../src/free-boat-rig.ts';
 import type {HouseMaps} from '../src/facade-materials.ts';
 import {animatedActor} from '../src/animated-actor.ts';
@@ -28,13 +29,13 @@ const view=()=>new THREE.Vector3();
 const at=(a:number[])=>view().fromArray(a);
 const close=(a:number,b:number,e=.001)=>assert.ok(Math.abs(a-b)<e,a+' ≠ '+b);
 
-function setup(mobile=false){
+function setup(mobile=false,visit=false){
   const scene=new THREE.Scene(),group=new THREE.Group(),sample=lakeSampler(field,mobile);
-  const mats=harborMaterials({} as HouseMaps,mobile),captain=new FreeBoatWater(field);
+  const mats=harborMaterials({} as HouseMaps,mobile),captain=new FreeBoatWater(field,[],[],visit?{id:VISIT_BOAT,x:0,z:490,yaw:.63}:undefined);
   scene.add(group);
   const rig=createFreeBoatRig(group,mats,mobile,sample);
   const find=(name:string)=>group.getObjectByName(name) as THREE.Mesh;
-  const boat=(id:FreeBoat)=>new FreeBoatPilot(id,captain,{x:0,z:490,yaw:.63});
+  const boat=(id:FreeBoat|typeof VISIT_BOAT)=>new FreeBoatPilot(id,captain,{x:0,z:490,yaw:.63});
   return {scene,group,rig,sample,mats,boat,find};
 }
 
@@ -59,7 +60,7 @@ async function hero(){
     overlay.restore();
     euler.set(q.roll,q.yaw,q.pitch,'YXZ');
     normal.set(0,1,0).applyEuler(euler);
-    origin.copy(FREE_STATION).multiplyScalar(p.plan.scale).applyEuler(euler);
+    origin.copy(p.id===VISIT_BOAT?VISIT_STATION:FREE_STATION).multiplyScalar(p.plan.scale).applyEuler(euler);
     origin.x+=q.x;origin.y+=q.y;origin.z+=q.z;
     root.rotation.y=-p.heading;
     const command=rig.gesture();
@@ -112,10 +113,10 @@ test('the steering extension and both lengths of sheet meet the real palms on al
   rig.dispose();
 });
 
-test('both blades of the open hull turn about the pins, pull under water and feather on recovery',real,async()=>{
+test('both blades of each open hull turn about the pins, pull under water and feather on recovery',real,async()=>{
   const actor=await hero();
-  for(const mobile of [true,false]){
-    const {rig,sample,boat,find}=setup(mobile),p=boat(12);
+  for(const id of [12,VISIT_BOAT] as const)for(const mobile of [true,false]){
+    const {rig,sample,boat,find}=setup(mobile,id===VISIT_BOAT),p=boat(id);
     const dt=mobile?1/15:1/60;
     const blades=[{min:1,max:-1},{min:1,max:-1}];
     let opposing=0,cues=0;

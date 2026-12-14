@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import {VISIT_BOAT,VISIT_RAIL} from './visit-boat.ts';
 import {REGIONAL_BOATS,vesselScale} from './regional-boat.ts';
 import {BOAT_METRES,SKIFF} from './harbor-fleet.ts';
 import {PILOT_BOATS,type PoseReader} from './free-boat-water.ts';
@@ -22,7 +23,8 @@ const clamp=(v:number,limit:number)=>Math.min(limit,Math.max(-limit,v));
 // keeps the rounded ends of the boat clear under oblique contact.
 const axes=Array.from({length:17},(_,i)=>{
   const x=Math.cos(i*tau/64),z=Math.sin(i*tau/64);
-  return {x,z,r:Math.hypot((BOAT_METRES.length*.5+.082)*x,(BOAT_METRES.beam*.5+.075)*z)};
+  const support=(sign:number)=>Math.max(...VISIT_RAIL.map(([u,v])=>sign*u*x+v*z));
+  return {x,z,aft:support(-1),bow:support(1),r:Math.hypot((BOAT_METRES.length*.5+.082)*x,(BOAT_METRES.beam*.5+.075)*z)};
 });
 function collider(id:number){
   return {id,scale:vesselScale(id),seen:false,x:0,z:0,yaw:0,dx:0,dz:0,da:0,
@@ -33,7 +35,7 @@ type Vessel=ReturnType<typeof collider>;
  * ordinary drift is analytic so a far-away basket needs no integration. */
 export class FisherBasketDrift {
   readonly point:Vec2={...anchor};
-  private vessels=[SKIFF,...PILOT_BOATS,...REGIONAL_BOATS,...FISHER_BOATS].map(collider);
+  private vessels=[SKIFF,...PILOT_BOATS,...REGIONAL_BOATS,...FISHER_BOATS,VISIT_BOAT].map(collider);
   private nearby:Vessel[]=[];
   private vx=0;
   private vz=0;
@@ -54,7 +56,7 @@ export class FisherBasketDrift {
     const u=dx*b.c-dz*b.s,v=dx*b.s+dz*b.c,a=Math.abs(u),w=Math.abs(v);
     let d=-Infinity,nx=0,nz=0;
     for(const n of axes){
-      const k=a*n.x+w*n.z-b.scale*n.r-pad;
+      const k=a*n.x+w*n.z-b.scale*(b.id===VISIT_BOAT?u<0?n.aft:n.bow:n.r)-pad;
       if(k>1.75)return k;
       if(k>d){d=k;nx=n.x;nz=n.z;}
     }

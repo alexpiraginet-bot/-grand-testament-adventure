@@ -95,7 +95,8 @@ export class MarketPlay {
         this.bucket=s.id;this.pull=0;bag.water=6;
         life.say('O cantil está cheio.');break;
       case 'seat':
-        life.setPeriod(PERIODS[(PERIODS.indexOf(life.period)+1)%PERIODS.length]);break;
+        // setPeriod writes the profile once. The bench animation is local.
+        life.setPeriod(PERIODS[(PERIODS.indexOf(life.period)+1)%PERIODS.length]);return true;
       case 'grains':
         if(bag.grain>=6)return fail('O saco já está cheio.');
         bag.grain=Math.min(6,bag.grain+2);life.say('Grãos para levar ao moinho ou à banca de peixes.');break;

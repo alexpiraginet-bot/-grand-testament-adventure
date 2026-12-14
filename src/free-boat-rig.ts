@@ -7,6 +7,7 @@ import {sweep,shaftLength,eddies,wake} from './harbor-ride-rig.ts';
 import {lakeContacts,type WaveSample} from './lake-surface.ts';
 import type {FishingGesture} from './handwork-pose.ts';
 import type {FreeBoatPilot} from './free-boat-pilot.ts';
+import {VISIT_BOAT,VISIT_STATION} from './visit-boat.ts';
 
 // Duckboards run between the -1.1 and +.38 thwarts. The free hulls
 // have no raised skiff grating. Local +X is bow, +Z is starboard.
@@ -19,16 +20,19 @@ const steeringHead=vector().set(-1.68,1.04,.66);
 const portBlock=vector().fromArray(hull(-.39,1,-1));
 const belay=vector().set(.38,.542,-.48);
 
-function tholes(mats:HarborMaterials){
+// The imported boat has a lower rail and a raised bench further aft.
+// Its braces land on the measured rim, clear of the rower's hands.
+const visitSocket={dx:VISIT_STATION.x-FREE_STATION.x,dy:.05,z:1.02};
+function tholes(mats:HarborMaterials,visit=false){
   const wood=new Surface();
   for(const sign of [-1,1]){
-    const z=socketZ*sign;
+    const z=(visit?visitSocket.z:socketZ)*sign;
     const rail=hull(socketX/4.15,1,sign);
-    wood.tint(0xb58554,1.84).beam([socketX,.428,z],[socketX,socketY-.048,z],.061,.056);
+    wood.tint(0xb58554,1.84).beam([socketX,visit?.3:.428,z],[socketX,socketY-.048,z],.061,.056);
     wood.tint(0x7c583b,1.43).beam([socketX-.094,1.009,z],[socketX+.094,1.009,z],.016);
     for(const side of [-1,1]){
       wood.tint(0xe6b27e,1.44).beam([socketX+.034*side,.946,z],[socketX+.142*side,1.16,z],.038,.027);
-      wood.tint(0xb58862,1.68).beam([socketX+.28*side,.7,rail[2]],[socketX,.91,z],.04,.03);
+      wood.tint(0xb58862,1.68).beam([socketX+.28*side,visit?.3:.7,visit?z:rail[2]],[socketX,.91,z],.04,.03);
     }
     wood.tint(0xf8ddb1,1.34).pipe(u=>[socketX+.06*Math.cos(tau*5*u),.929+.071*u,z+.06*Math.sin(tau*5*u)],24,.011,.011,4);
   }
@@ -95,6 +99,7 @@ export function createFreeBoatRig(group:THREE.Group,mats:HarborMaterials,mobile:
   const root=new THREE.Group(),frame=new THREE.Group(),row=new THREE.Group(),steer=helm(mats,mobile);
   root.name='Comandos do barco emprestado';root.visible=false;
   const forks=tholes(mats);
+  let visitForks:ReturnType<typeof tholes>|undefined;
   group.add(root);root.add(frame);frame.add(row,steer.root);row.add(forks);
   const trail=wake(root,mobile,sample),rings=eddies(root,sample,mobile);
   const pier=createPierTools(frame,mats,mobile,sample,FREE_STATION,bed);
@@ -208,8 +213,16 @@ export function createFreeBoatRig(group:THREE.Group,mats:HarborMaterials,mobile:
     pier.start(p,pose,channel,t,reset);
     // Keep the forks low until both shafts clear the gunwales.
     const deployed=p.id===1?.48+.457*smoothstep(pier.opening(),.36,.73):1;
-    forks.scale.y=deployed;
-    forks.position.y=.428*(1-deployed);
+    const visit=p.id===VISIT_BOAT,station=visit?VISIT_STATION:FREE_STATION;
+    if(visit&&!visitForks){
+      visitForks=tholes(mats,true);
+      visitForks.position.set(visitSocket.dx,visitSocket.dy,0);row.add(visitForks);
+    }
+    if(visitForks)visitForks.visible=visit;
+    forks.visible=!visit;
+    forks.scale.y=deployed;forks.position.y=.428*(1-deployed);
+    for(const g of grips)g.socket.set(socketX+(visit?visitSocket.dx:0),
+      socketY+(visit?visitSocket.dy:0),g.sign*(visit?visitSocket.z:socketZ));
     targets(p);
     for(const g of grips)pier.wrist(g.sign,g.wrist);
     const strike=pier.splash();
@@ -218,7 +231,7 @@ export function createFreeBoatRig(group:THREE.Group,mats:HarborMaterials,mobile:
     if(reset){
       for(const g of grips){
         const w=g.wrist;
-        g.palm.set(FREE_STATION.x+(.11-w[2])/scale,FREE_STATION.y+(w[1]-.031)/scale,w[0]/scale);
+        g.palm.set(station.x+(.11-w[2])/scale,station.y+(w[1]-.031)/scale,w[0]/scale);
         g.oar.scale.setScalar(1/scale);
       }
     }

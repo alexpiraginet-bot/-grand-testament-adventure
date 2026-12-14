@@ -1,5 +1,6 @@
 import {BOATS,BOAT_METRES,SKIFF} from './harbor-fleet.ts';
 import {PIER_SITES} from './harbor-pier.ts';
+import {VISIT_BOAT} from './visit-boat.ts';
 import {regionalBoatId} from './regional-boat.ts';
 import {CHANNEL,mooring,deckHeight,pierCoords,pierPlans,pierPoint,PIER_END,type LakeField,type Port,type ShoreBlocker} from './lake-voyage-ports.ts';
 import type {Vec2} from './missions.ts';
@@ -101,7 +102,7 @@ export class LakeChart {
     const story=field.meta?.points?.barco;
     if(story){
       const [x,z]=story;
-      this.lanes.push({a:{x,z},b:{x,z},radius:9.5});
+      this.lanes.push({a:{x,z},b:{x,z},radius:9.5,boat:VISIT_BOAT});
     }
     const plans=(field.extent??0)>=30720?pierPlans(field,blocked,seatOffset):[];
     for(const p of plans){

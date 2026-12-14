@@ -139,7 +139,11 @@ export class VillagePhysics {
   addMarketCovers(stations:readonly Pick<Station,'x'|'y'|'z'|'rot'|'kind'|'canopy'>[]){
     for(const s of stations){
       const lintel=(z:number,hx:number,hz:number,low:number,high:number)=>{
-        this.addBody({...buildingPoint(s,0,z),rot:s.rot,hx,hz,bottom:s.y+low,top:s.y+high});
+        const beam={...buildingPoint(s,0,z),rot:s.rot,hx,hz,bottom:s.y+low,top:s.y+high};
+        this.addBody(beam);
+        // Crossing the roof with the orbit hides the character even during a
+        // short hop. Trace the cloth in 3D without closing the lane beneath.
+        this.sight.put(beam,beam,Math.hypot(hx,hz)+2.5);
       };
       if(s.kind==='well')lintel(0,.98,.121,1.959,2.201);
       else if(s.canopy){

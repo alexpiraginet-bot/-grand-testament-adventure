@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import {VISIT_BOAT} from './visit-boat.ts';
 import {vesselScale} from './regional-boat.ts';
 import {BOATS,boatPose} from './harbor-fleet.ts';
 import type {PoseReader} from './free-boat-water.ts';
@@ -105,8 +106,9 @@ export function createCreelCarrier(group:THREE.Group,object:MeshOwner,sample:Wav
     // Forward duckboards between the mast and the front rowing bench.
     // At home the aft bench keeps the parcel beside the fisherman.
     const size=vesselScale(id);
-    point.set(home?-2.5*size:1.305*size,(home?.472:.176)*size+.068,0)
-      .applyQuaternion(orientation);
+    if(id===VISIT_BOAT)point.set(1,.31+.068,0);
+    else point.set(home?-2.5*size:1.305*size,(home?.472:.176)*size+.068,0);
+    point.applyQuaternion(orientation);
     point.x+=pose.x;point.y+=pose.y;point.z+=pose.z;
   }
   function reset(){
@@ -171,5 +173,6 @@ export function createCreelCarrier(group:THREE.Group,object:MeshOwner,sample:Wav
       }
     }
   }
-  return {prepare,update,reset,diagnose:()=>({location:last,moving:transfer<span,straps:!!straps?.visible,tether:!!cord?.visible})};
+  return {prepare,update,reset,get towPoint():Readonly<Vec2>|undefined{return last==='tow'?point:undefined;},
+    diagnose:()=>({location:last,moving:transfer<span,straps:!!straps?.visible,tether:!!cord?.visible})};
 }

@@ -545,3 +545,86 @@ test('a short drop clears the trailing heel without snapping back on the next tr
     assert.ok(hit);
   }
 });
+
+test('the resting hero reaches the boards and cushion without moving the support foot',real,async()=>{
+  const {root,local,mesh,tick,pose,settle}=await fixture();
+  root.position.set(-421,1.85,779);root.rotation.y=.765;
+  settle();
+  const hips=local('Hips'),left=local('LeftToeBase'),right=local('RightFoot'),origin=root.position.clone();
+  const pt=v(),inv=root.matrixWorld.clone().invert();
+  for(const surface of [.456,.535,.602,.638]){
+    const padded=surface>.56;
+    const seat={surface,padded,inset:.457,weight:0};
+    for(let i=0;i<=45;i++){
+      const t=i/45;seat.weight=t*t*(3-2*t);tick({seat});
+      assert.ok(local('LeftToeBase').distanceTo(left)<.002);
+      assert.ok(local('RightFoot').distanceTo(right)<.002);
+      assert.deepEqual(root.position,origin);
+    }
+    assert.equal(pose.diagnostics().seated,1);
+    // The lip of the cloth is set back 37 mm from the wooden edge.
+    let gap=Infinity;
+    for(let i=0;i<mesh.geometry.attributes.position.count;i++){
+      mesh.getVertexPosition(i,pt).applyMatrix4(mesh.matrixWorld).applyMatrix4(inv);
+      if(pt.z>=.324&&pt.z<=.78&&Math.abs(pt.x)<.26){
+        const height=!padded||pt.z>=.361?surface:pt.z>=.3355?surface-.0165:surface-.0405;
+        gap=Math.min(gap,pt.y-height);
+      }
+    }
+    assert.ok(gap>-.018&&gap<.018,'seat contact '+gap);
+    const hip=local('Hips');
+    assert.ok(hip.z>.27&&hip.z<.41&&hip.y<hips.y-.09);
+    for(const side of ['Left','Right']){
+      const hand=local(side+'Hand'),knee=local(side+'Leg');
+      assert.ok(hand.y>knee.y+.08&&hand.y<knee.y+.31);
+      assert.ok(Math.abs(hand.x-knee.x)<.09);
+    }
+    const head=local('Head');
+    tick({seat},0);tick({seat},0);
+    assert.ok(local('Head').distanceTo(head)<1e-5);
+    for(let i=28;i>=0;i--){const t=i/29;seat.weight=t*t*(3-2*t);tick({seat});}
+    assert.equal(pose.diagnostics().seated,0);
+    assert.ok(local('Hips').distanceTo(hips)<.002);
+  }
+});
+
+test('seat posture never steals the jump, carrying or swimming pose',real,async()=>{
+  const {tick,pose}=await fixture();
+  const seat={surface:.52,inset:.457,weight:1};
+  for(const s of [{loaded:true},{air:1},{swim:1},{climb:.3}]){
+    tick({seat,...s});assert.equal(pose.diagnostics().seated,0);
+  }
+  for(const invalid of [{weight:NaN},{surface:7},{inset:Infinity}]){
+    tick({seat:{...seat,...invalid}});assert.equal(pose.diagnostics().seated,0);
+  }
+});
+
+test('near a pier the swimmer gathers arms and knees before pulling past a pile',real,async()=>{
+  const m=new Traversal(),{root,tick,at}=await fixture(()=>m.y);
+  const joints=['Left','Right'].flatMap(side=>['Arm','ForeArm','Hand','HandIndex4','HandPinky4','UpLeg','Leg','Foot','ToeBase','Toe_End'].map(j=>side+j));
+  for(const side of [-1,1])for(const hz of [14,30,60]){
+    const dt=1/hz,heading=side*Math.PI/2;
+    // Origin at a regional pile. Turn from an oblique stroke and move
+    // along the outside of the rail until both shoulders clear the pile.
+    const body={pos:{x:-side*.49,z:0},heading:heading-.63};
+    const grip={edge:{x:0,z:.665},point:{x:side*.70,z:.665},top:1.16,floor:.6,heading,alignment:.24};
+    const space:TravelSpace={support:x=>x*side>0?.6:-2,ceiling:()=>Infinity,move:p=>p,ledge:()=>grip};
+    for(const stroke of [0,1.57,3.14,4.71]){
+      body.pos={x:-side*.49,z:0};body.heading=heading-.63;
+      m.reset(body.pos,-2);
+      for(let frame=-Math.ceil(.33*hz);frame<2*hz;frame++){
+        m.update(dt,body,{x:0,z:0,jump:frame===0,run:false},space);
+        root.position.set(body.pos.x,m.y,body.pos.z);root.rotation.y=-body.heading;
+        tick({...m.pose,stroke,swim:m.swim,depth:m.depth},dt);
+        if(frame<0)continue;
+        for(const joint of joints){
+          const p=at(joint);
+          assert.ok(p.y>1.42||Math.hypot(p.x,p.z)>.121,joint+' touches a pile at '+hz+' Hz');
+        }
+        if(!m.climbing)break;
+      }
+      assert.ok(m.standing);
+      close(m.y,.6);
+    }
+  }
+});

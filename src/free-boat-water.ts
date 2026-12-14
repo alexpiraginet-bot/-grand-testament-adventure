@@ -1,3 +1,4 @@
+import {VISIT_BOAT,VISIT_OUTLINE,VISIT_RAIL,type StoryHull} from './visit-boat.ts';
 import type {Vec2} from './missions.ts';
 import type {Terrain} from './terrain.ts';
 import type {Obstacle} from './world-layout.ts';
@@ -18,8 +19,8 @@ export function isFreeBoat(id:number):id is FreeBoat{return (FREE_BOATS as reado
 export const PILOT_BOATS=[...FREE_BOATS,...PIER_BOATS] as const;
 // PILOT_BOATS remains the fixed local list. Instantiate regional vessels
 // only from the ports available in this world's chart.
-export type PilotBoat=FreeBoat|MooringBoat|FisherBoat;
-export function isPilotBoat(id:number):id is PilotBoat{return isFreeBoat(id)||isPierBoat(id)||isRegionalBoat(id)||isFisherBoat(id);}
+export type PilotBoat=FreeBoat|MooringBoat|FisherBoat|typeof VISIT_BOAT;
+export function isPilotBoat(id:number):id is PilotBoat{return isFreeBoat(id)||isPierBoat(id)||isRegionalBoat(id)||isFisherBoat(id)||id===VISIT_BOAT;}
 export type Helm=Vec2&{heading:number};
 export type FloatPose=Vec2&{yaw:number};
 export type PoseReader=(id:number)=>FloatPose|null|undefined;
@@ -31,7 +32,7 @@ export type Seat=Vec2&{y?:number};
 const half=BOAT_METRES.length/2,flat=()=>0;
 const hullPad=.077;
 const norm=(n:number)=>Math.atan2(Math.sin(n),Math.cos(n));
-// Convex hulls and rectangles are centrally symmetric in plan view.
+// The procedural hulls and rectangles are centrally symmetric in plan view.
 // Store half the vertices and separating axes, reflect by |dot| on demand.
 // Cosine spacing puts the tightest samples at the curved ends.
 const rim=Array.from({length:13},(_,i)=>{
@@ -45,6 +46,8 @@ const keel=Array.from({length:13},(_,i)=>{
     return {x,z,need:Math.max(0,-y)};
   });
 }).flat();
+// Conservative draught of the imported hull, from its 35 cm waterline.
+const visitKeel=VISIT_RAIL.flatMap(([x,z])=>[-1,0,1].map(side=>({x,z:z*side,need:.35})));
 // The regional boats carry a fixed starboard steering sweep and a
 // hinged blade. The tip is deeper and further aft than the planking.
 const cargoKeel=[...keel,{x:-4.36,z:1.06,need:.395},{x:-4.68,z:1.06,need:.44}];
@@ -58,7 +61,9 @@ class Shape{
   id?:number;
   private points:{x:number;z:number;nx:number;nz:number;r:number;u:number;v:number;a:number;b:number}[];
   private blade?:Shape;
+  private asymmetric:boolean;
   constructor(line:Vec2[],kind:Contact['kind'],id?:number,steering=false){
+    this.asymmetric=line===VISIT_OUTLINE;
     if(steering)this.blade=new Shape(box(1.56,.16),kind,id);
     this.kind=kind;this.id=id;
     this.points=line.slice(0,-1).map(({x,z},i)=>{
@@ -84,11 +89,15 @@ class Shape{
   }
   extent(nx:number,nz:number){
     const r=this.section(nx,nz),b=this.blade;
+    if(this.asymmetric)return Math.max(r,this.section(-nx,-nz));
     return b?Math.max(r,Math.abs((b.x-this.x)*nx+(b.z-this.z)*nz)+b.section(nx,nz)):r;
   }
   private section(nx:number,nz:number){
     let r=0;
-    for(const p of this.points)r=Math.max(r,Math.abs(p.x*nx+p.z*nz));
+    for(const p of this.points){
+      const q=p.x*nx+p.z*nz;
+      r=Math.max(r,this.asymmetric?q:Math.abs(q));
+    }
     return r;
   }
   touch(other:Shape,pad:number):Contact|null{
@@ -113,8 +122,19 @@ class Shape{
     for(let side=0;side<2;side++){
       const test=side?other.points:this.points,shape=side?this:other;
       for(const axis of test){
-        const r=shape.section(axis.nx,axis.nz);
         const q=x*axis.nx+z*axis.nz;
+        // A broad bow cannot borrow its stern's projection. Separate
+        // positive and negative support only for this one measured hull.
+        if(this.asymmetric||other.asymmetric){
+          const a=axis.nx,b=axis.nz;
+          const plus=other.section(a,b)+this.section(-a,-b)+pad-q;
+          const minus=this.section(a,b)+other.section(-a,-b)+pad+q;
+          if(plus<=0||minus<=0)return null;
+          if(plus<depth){depth=plus;nx=a;nz=b;}
+          if(minus<depth){depth=minus;nx=-a;nz=-b;}
+          continue;
+        }
+        const r=shape.section(axis.nx,axis.nz);
         const d=axis.r+r+pad-Math.abs(q);
         if(d<=0)return null;
         if(d<depth){
@@ -137,6 +157,8 @@ export class FreeBoatWater{
   private ships=BOATS.map((_,i)=>new Shape(rim,'fleet',i));
   private all:Shape[];
   private body=new Shape(rim,'fleet');
+  private visit?:{plan:BoatPlan;ship:Shape;body:Shape};
+  get visitOpen(){return !!this.visit;}
   private cargoBody=new Shape(rim,'fleet',undefined,true);
   private person=new Shape(box(.31,.31),'fleet');
   private fisherSlips:Shape[]=[];
@@ -144,19 +166,24 @@ export class FreeBoatWater{
   private cargo=new Map<RegionalBoat,{plan:BoatPlan;port:Port;ship:Shape}>();
   port(id:RegionalBoat){return this.cargo.get(id)?.port;}
   plan(id:PilotBoat|typeof SKIFF):BoatPlan{
+    if(id===VISIT_BOAT){
+      if(!this.visit)throw new RangeError('The episode boat is reserved');
+      return this.visit.plan;
+    }
     if(!isRegionalBoat(id))return BOATS[id];
     const vessel=this.cargo.get(id);
     if(!vessel)throw new RangeError('No harbour for regional boat '+id);
     return vessel.plan;
   }
   private ship(id:PilotBoat|typeof SKIFF){
+    if(id===VISIT_BOAT)return this.visit!.ship;
     return isRegionalBoat(id)?this.cargo.get(id)!.ship:this.ships[id];
   }
-  constructor(field:Terrain,solids:readonly Obstacle[]=[],ports:readonly Port[]=[],story?:FloatPose){
+  constructor(field:Terrain,solids:readonly Obstacle[]=[],ports:readonly Port[]=[],story?:StoryHull){
     this.field=field;this.bounds=field.extent*.5-60;
     // Recovery and the end of a mooring passage may put a vessel straight
-    // into its own slip. Only occupied fishing boats must leave the slip
-    // free, even when its normal occupant is somewhere else on the lake.
+    // into its own slip. Keep the crewed hulls and the story boat clear
+    // even when the normal occupant is somewhere else on the lake.
     const home=BOATS[SKIFF];
     const reserve=(p:Vec2,yaw:number,size:number,blade=false)=>
       this.fisherSlips.push(new Shape(rim,'pier',undefined,blade).set(p.x,p.z,Math.cos(yaw),Math.sin(yaw),size));
@@ -180,7 +207,11 @@ export class FreeBoatWater{
       reserve(plan,plan.rot,plan.scale,true);
       this.barriers.push(ship);
     }
-    if(story)this.barriers.push(new Shape(rim,'fleet',-1).set(story.x,story.z,Math.cos(story.yaw),Math.sin(story.yaw)));
+    if(story?.id===VISIT_BOAT){
+      const plan:BoatPlan={x:story.x,z:story.z,rot:story.yaw,scale:1,sail:'bare',ink:0x88512d};
+      this.visit={plan,ship:new Shape(VISIT_OUTLINE,'fleet',VISIT_BOAT),body:new Shape(VISIT_OUTLINE,'fleet')};
+      this.barriers.push(this.visit.ship);
+    }else if(story)this.barriers.push(new Shape(rim,'fleet',-1).set(story.x,story.z,Math.cos(story.yaw),Math.sin(story.yaw)));
     this.ids=[...PILOT_BOATS,...this.cargo.keys()];
     this.all=this.ships.concat(this.barriers);
     this.beginFrame(0);
@@ -190,6 +221,10 @@ export class FreeBoatWater{
     for(let id=0;id<BOATS.length;id++){
       const b=BOATS[id],p=read?.(id)??boatPose(b,t,id,flat);
       this.ships[id].set(p.x,p.z,Math.cos(p.yaw),Math.sin(p.yaw),b.scale);
+    }
+    if(this.visit){
+      const {plan,ship}=this.visit,p=read?.(VISIT_BOAT)??{x:plan.x,z:plan.z,yaw:plan.rot};
+      ship.set(p.x,p.z,Math.cos(p.yaw),Math.sin(p.yaw));
     }
     for(const [id,{plan,ship}] of this.cargo){
       const p=read?.(id)??boatPose(plan,t,id,flat);
@@ -249,7 +284,7 @@ export class FreeBoatWater{
     // truncate valid pressure chains between the village and port fleets.
     const chain=new Set<number>();
     const shift=(boat:FreeBoatPilot,mx:number,mz:number,limit:number,recovery=false):boolean=>{
-      if(recovery&&isFisherBoat(boat.id))return false;
+      if(recovery&&(isFisherBoat(boat.id)||boat.id===VISIT_BOAT))return false;
       const used=spent.get(boat.id)??0;
       if(chain.has(boat.id)||used>=limit-1e-8)return false;
       const k=Math.min(1,(limit-used)/(Math.hypot(mx,mz)||1));
@@ -362,11 +397,11 @@ export class FreeBoatWater{
     const occupied=(a:Vec2,b:Vec2)=>{
       const dx=b.x-a.x,dz=b.z-a.z,den=dx*dx+dz*dz||1;
       for(const p of boats.values()){
-        if(!p.anchored||!isRegionalBoat(p.id)&&!isFisherBoat(p.id))continue;
+        if(!p.anchored||!isRegionalBoat(p.id)&&!isFisherBoat(p.id)&&p.id!==VISIT_BOAT)continue;
         const x=p.x-a.x,z=p.z-a.z;
         const t=Math.max(0,Math.min(1,(x*dx+z*dz)/den));
         // 3.58 m stern sweep + 3.96 m skiff + 0.18 m of working room.
-        if((x-dx*t)**2+(z-dz*t)**2<(isFisherBoat(p.id)?8.5:7.72)**2)return true;
+        if((x-dx*t)**2+(z-dz*t)**2<(isRegionalBoat(p.id)?7.72:8.5)**2)return true;
       }
       return false;
     };
@@ -397,13 +432,13 @@ export class FreeBoatWater{
   }
   inspect(id:PilotBoat,p:Helm):Contact|null{
     const scale=this.plan(id).scale,c=Math.sin(p.heading),s=Math.cos(p.heading);
-    const cargo=isRegionalBoat(id);
-    const v=(cargo?this.cargoBody:this.body).set(p.x,p.z,c,s,scale);
+    const cargo=isRegionalBoat(id),visitor=id===VISIT_BOAT;
+    const v=(visitor?this.visit!.body:cargo?this.cargoBody:this.body).set(p.x,p.z,c,s,scale);
     const dx=Math.abs(p.x)+v.radius-this.bounds,dz=Math.abs(p.z)+v.radius-this.bounds;
     if(Math.max(dx,dz)>0)return dx>dz?{kind:'edge',depth:dx,nx:-Math.sign(p.x),nz:0}:
       {kind:'edge',depth:dz,nx:0,nz:-Math.sign(p.z)};
     let hit=this.obstacle(id,v,hullPad);
-    if(isFisherBoat(id))for(const berth of this.fisherSlips){
+    if(isFisherBoat(id)||visitor)for(const berth of this.fisherSlips){
       // An idle hull swings by 0.016 rad, up to 7 cm at the ends.
       const h=v.touch(berth,hullPad+.07);
       if(h&&(!hit||h.depth>hit.depth))hit=h;
@@ -412,7 +447,7 @@ export class FreeBoatWater{
     // A slope under the bow is allowed until the *submerged* part of the
     // shell approaches it. Leave 10 cm for crest/trough motion and ballast.
     let depth=0,ax=0,az=0;
-    for(const k of cargo?cargoKeel:keel){
+    for(const k of visitor?visitKeel:cargo?cargoKeel:keel){
       const x=p.x+(c*k.x+s*k.z)*scale,z=p.z+(c*k.z-s*k.x)*scale;
       const d=this.ground(x,z)+k.need*scale+.10;
       if(d>depth){depth=d;ax=x;az=z;}

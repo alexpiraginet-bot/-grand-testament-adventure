@@ -19,7 +19,7 @@ export const PIER_SITES=[
   {x:61.52,z:333.6,length:21.5,half:1.28,masonry:10,top:.5},
 ] as const;
 export type PierSite=typeof PIER_SITES[number];
-type Pier=PierSite&{base:number};
+export type Pier=PierSite&{base:number;knots:Point3[][]};
 export const FISHING_SPOT={x:PIER_SITES[0].x,z:PIER_SITES[0].z+PIER_SITES[0].length-1.3};
 export const RACK={x:1.66,z:331.3,w:3.74,d:1.97};
 const DECK_BASKETS=[
@@ -29,7 +29,7 @@ const endY=(p:Pier,z:number)=>p.base+Math.min(1,Math.max(0,(z-p.z)/4.5))*(p.top-
 const deckBox=(p:Pier):Obstacle=>({x:p.x,z:p.z+p.length/2,rot:0,hx:p.half,hz:p.length/2,top:p.top,bottom:-2});
 
 export function harborLayout(terrain:Terrain){
-  const piers=PIER_SITES.map(site=>({...site,base:renderedGroundHeight(terrain,site.x,site.z)+.046}));
+  const piers:Pier[]=PIER_SITES.map(site=>({...site,knots:[[],[]],base:renderedGroundHeight(terrain,site.x,site.z)+.046}));
   const reserve=piers.map(deckBox),barriers:Obstacle[]=[],sight:Obstacle[]=[];
   const walkSolids:Obstacle[]=[];
   const fence=(box:Obstacle,walk:Obstacle|null=box)=>{
@@ -248,7 +248,10 @@ function landing(terrain:Terrain,p:Pier,index:number,materials:HarborMaterials,m
     // Sections of local timber resting on transverse beams and piles.
     const n=Math.ceil(long/1.13);
     let last:Point3|null=null;
-    const posts:Point3[]=[];
+    // Retain the exact rail heights for the swimmer. The line varies
+    // from one span to the next, including on low-detail wharfs.
+    const posts=p.knots[side<0?0:1];
+    posts.length=0;
     for(let i=0;i<=n;i++){
       const z=first+.13+(end-first-.27)*i/n;
       const bed=renderedGroundHeight(terrain,x,z),cap=p.top+.36+random()*.26;

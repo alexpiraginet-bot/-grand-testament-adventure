@@ -1,5 +1,7 @@
 # Travessia de Cafarnaum
 
+> Este guia registra a R18. Nas edições seguintes, os [três barcos do primeiro cais](PRIMEIRO-CAIS-R20.md) ganharam manobras, os [pescadores passaram a emprestar o leme](LEME-R22.md) e o [barco de Zebedeu](ACESSOS-R25.md) foi liberado em nova visita após o episódio.
+
 ## Dê uma volta pelo lago
 
 Escolha **Lago** para começar no primeiro cais. Para fazer o caminho completo, use **Explorar a Galileia** ou o ícone da praça, siga em direção à água e procure o **Barco de pesca** no segundo cais, à esquerda de quem olha da vila para o lago.

@@ -1,3 +1,4 @@
+import {VISIT_BOAT} from './visit-boat.ts';
 import {CARGO_SCALE,mooring,pierPoint,PORT_SITES,type Port,type PortSite} from './lake-voyage-ports.ts';
 import {BOATS,type BoatPlan} from './harbor-fleet.ts';
 import type {PierBoat} from './first-pier-channel.ts';
@@ -9,7 +10,7 @@ export type MooringBoat=PierBoat|RegionalBoat;
 export const isRegionalBoat=(id:number):id is RegionalBoat=>(REGIONAL_BOATS as readonly number[]).includes(id);
 
 // The cargo hulls never share numeric slots with the village fleet.
-export const vesselScale=(id:number)=>isRegionalBoat(id)?CARGO_SCALE:BOATS[id].scale;
+export const vesselScale=(id:number)=>id===VISIT_BOAT?1:isRegionalBoat(id)?CARGO_SCALE:BOATS[id].scale;
 
 // No array offset relative to the *enabled* ports. A failed shore check
 // at one site must never change another boat's identity, dye or berth.

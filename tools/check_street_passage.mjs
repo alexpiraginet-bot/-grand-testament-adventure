@@ -1,7 +1,7 @@
 // Run against the real game on loopback. Each alternative starts in a
 // fresh isolated visit, before the same shopper leaves the bread stand.
 // The clock advances only between inputs. No NPC, mission or save edits.
-// node tools/check_street_passage.mjs [--webkit] [--bump] [--shore] --url=http://127.0.0.1:4173 [--shots=path]
+// node tools/check_street_passage.mjs [--webkit] [--bump] [--shore] [--bench] [--stand] [--pier-edge] --url=http://127.0.0.1:4173 [--shots=path]
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {mkdirSync,writeFileSync} from 'node:fs';
@@ -12,6 +12,8 @@ const base=new URL(option('url')??'http://127.0.0.1:4173');
 assert.ok(base.protocol==='http:'&&['127.0.0.1','localhost','[::1]'].includes(base.hostname));
 const wk=process.argv.includes('--webkit'),touch=wk||process.argv.includes('--touch'),shots=option('shots');
 const bump=process.argv.includes('--bump'),shore=process.argv.includes('--shore');
+const bench=process.argv.includes('--bench'),stand=process.argv.includes('--stand'),pier=process.argv.includes('--pier-edge');
+assert.ok(Number(bump)+Number(shore)+Number(bench)+Number(pier)<=1);
 if(shots)mkdirSync(shots,{recursive:true});
 const browser=await (wk?webkit:chromium).launch(wk?{executablePath:process.env.PLAYWRIGHT_WEBKIT_EXECUTABLE_PATH}:
   {executablePath:process.env.PLAYWRIGHT_EXECUTABLE_PATH,args:['--enable-unsafe-swiftshader','--use-angle=swiftshader','--ignore-gpu-blocklist']});
@@ -69,16 +71,25 @@ async function walking(on){
   if(on){stick('start',0);stick('move',43)}else stick('end',0);
  },on);
 }
+async function select(id){
+ for(let i=0;i<12;i++){
+  const a=await p.evaluate(()=>window.__gta.actions());
+  if(a.receiver.id===id)return;
+  assert.ok(a.candidates.some(e=>e.id===id),'Out of reach '+id+' among '+a.candidates.map(e=>e.id));
+  await touchButton('#switch-action','q');await advance(2);
+ }
+ throw Error('Cannot select '+id);
+}
 async function note(name){
  const state=await p.evaluate(()=>{
   const g=window.__gta,h=g.residents(),r=h.agents.find(a=>a.id===164),m=g.traversal(),a=g.actions();
   return {time:m.time,pos:{...g.player.pos},playerY:m.y,mode:m.mode,exchange:m.exchange,sub:document.querySelector('#sub').hidden?null:document.querySelector('#subt').textContent,
     contacts:h.contact,r,d:r&&Math.hypot(g.player.pos.x-r.x,g.player.pos.z-r.z),view:g.camera(),
     visible:a.receiver,choices:a.candidates.map(c=>c.id),hint:document.querySelector('#switch-action').dataset.preview,
-    footprints:g.tracks()};
+    bench:g.markets().bench,period:g.village().period,seat:m.pose?.seated,climbs:m.climbs,jumps:m.jumps,footprints:g.tracks()};
  });
  events.push({name,...state});
- console.log(name,JSON.stringify([state.time,state.pos,state.mode,state.exchange,state.contacts?.count,state.r?.job,state.choices,state.hint,state.footprints?.active]));
+ console.log(name,JSON.stringify([state.time,state.pos,state.mode,state.exchange,state.contacts?.count,state.r?.job,state.choices,state.hint,state.footprints?.active,state.bench?.stage,state.seat,state.period]));
  if(shots){
   writeFileSync(resolve(shots,'trajeto.json'),JSON.stringify(events,null,2));
   await p.screenshot({path:resolve(shots,name+'.jpg'),type:'jpeg',quality:95,timeout:40000});
@@ -91,15 +102,62 @@ try{
  await p.locator('#visit').click();
  await p.waitForFunction(()=>window.__gta.visiting()&&window.__gta.residents().status==='ready');
  console.log('BUILD',await p.evaluate(()=>window.__gta.build),browser.version(),touch?'touch':'keyboard');
- await p.evaluate(shore=>{
+ await p.evaluate(({shore,bench,pier})=>{
   const g=window.__gta;
-  if(shore)g.teleport(-127.5,342.7,0);
+  if(bench)g.teleport(-4.2048520573,37.695439094,1.47565833735);
+  else if(pier)g.teleport(-7.678,360.36,Math.PI/2);
+  else if(shore)g.teleport(-127.5,342.7,0);
   else g.teleport(-6.2082,43.9586,0);
-  g.cam.yaw=0;g.cam.pitch=shore?.47:.22;g.cam.dist=shore?4.15:3.24;g.cam.idle=0;
+  g.cam.yaw=bench?.70:pier?Math.PI/2:0;g.cam.pitch=shore?.47:bench?.14:.22;g.cam.dist=shore?4.15:bench?3.08:3.24;g.cam.idle=0;
   window.fixedStep();
- },shore);
+ },{shore,bench,pier});
  await advance(3);
- if(shore){
+ if(bench){
+  const at=await note('01-banco');
+  assert.equal(at.period,'morning');assert.equal(at.bench,null);
+  await select('station:65');await touchButton('#act','e');await advance(2);
+  const begin=await note('02-despedir');assert.equal(begin.period,'sunset');assert.equal(begin.bench?.id,65);
+  let lowered=false;
+  for(let i=0;i<88;i++){
+   const b=await p.evaluate(()=>{window.fixedStep();return window.__gta.markets().bench});
+   if(b?.stage==='lower'&&b.weight>.34&&!lowered){await note('03-abaixar');lowered=true}
+   if(b?.stage==='sit')break;
+  }
+  await advance(7);
+  const sat=await note('04-descanso');
+  assert.ok(lowered);assert.equal(sat.bench?.stage,'sit');assert.equal(sat.seat,1);
+  assert.equal(sat.period,'sunset');assert.equal(sat.visible.id,'bench:leave');
+  assert.ok(!sat.choices.includes('station:65'));assert.ok(!sat.view.inside);
+  await p.keyboard.press('p');await advance(2);
+  await p.evaluate(()=>{const c=window.__gta.cam;c.yaw=2.35;c.pitch=.063;c.dist=2.74});
+  await advance(3);
+  const look=await note('05-sentado');assert.equal(look.time,sat.time);assert.equal(look.seat,1);
+  await p.keyboard.press('p');await advance(3);
+  if(stand)await touchButton('#act','e');else await touchButton('#jump','Space');
+  await advance(stand?3:2);const up=await note('06-levantar');assert.ok(up.seat<1);
+  // Interact dispatches after movement. At 15 Hz the usual rise needs
+  // another eight frames (0.48 s) after the tap. The jump path starts earlier.
+  await advance(stand?6:5);const ready=await note(stand?'07-livre':'07-salto');
+  assert.equal(ready.bench,null);assert.equal(ready.seat,0);assert.equal(ready.period,'sunset');
+  assert.equal(ready.jumps,sat.jumps+Number(!stand));
+  if(!stand)assert.ok(['jump','fall'].includes(ready.mode));
+  await advance(16);
+  const end=await note('08-em-pe');assert.equal(end.mode,'ground');assert.equal(end.period,'sunset');
+ }else if(pier){
+  const s=await note('01-lago');assert.equal(s.mode,'swim');await walking(true);
+  for(let i=0;i<39;i++){
+    const x=await p.evaluate(()=>{window.fixedStep();return window.__gta.player.pos.x});
+    if(x>-5.68)break;
+  }
+  await walking(false);await advance(2);
+  const near=await note('02-apoio');assert.equal(near.mode,'swim');
+  await touchButton('#jump','Space');await advance(5);
+  const arms=await note('03-bracos');assert.equal(arms.mode,'climb');
+  await advance(8);await note('04-pes');
+  await advance(14);const top=await note('05-cais');assert.equal(top.mode,'ground');
+  assert.equal(top.climbs,s.climbs+1);assert.ok(Math.abs(top.playerY-.61)<.028);
+  assert.ok(!top.view.inside);
+ }else if(shore){
   const s=await note('01-raso');
   assert.ok(s.playerY<0);
   await walking(true);
@@ -193,5 +251,5 @@ try{
   console.log('NEAREST',nearest);
  }
  assert.deepEqual(errors,[]);
- console.log('STREET OK',JSON.stringify({shore,bump,errors}));
+ console.log('STREET OK',JSON.stringify({shore,bump,bench,stand,pier,errors}));
 }catch(e){await note('99-erro').catch(()=>{});throw e}finally{await browser.close()}

@@ -1,5 +1,6 @@
 import {Traversal,type TravelSpace,type Drive,type Walker} from './traversal.ts';
-import {ShoreAccess,registerPiers} from './traversal-shore.ts';
+import {ShoreAccess} from './traversal-shore.ts';
+import {dockProfiles} from './pier-grip.ts';
 import {stoneAccess} from './traversal-stone.ts';
 import {boatName} from './free-boat-play.ts';
 import {SKIFF} from './harbor-fleet.ts';
@@ -32,11 +33,11 @@ export function exploration(o:ExploreOptions){
   let time=0,yaw=0,canChat=false,motionPoint:Vec2={x:0,z:0};
   let impulse=0,swerve=0;
   let exchange:StreetBump|null=null,elapsed=0,impactYaw=0,asideDismissed=false;
+  const docks=dockProfiles(physics,harbor.piers,ride.piers,ride);
   const shore=new ShoreAccess(ride.piers,ride,deck,(x,z)=>
-    harbor.blocked(x,z)||ride.blocked(x,z)||physics.blocked(x,z)||o.other(x,z)||!!o.crowd()?.occupied(x,z,.31));
+    harbor.blocked(x,z)||ride.blocked(x,z)||physics.blocked(x,z)||o.other(x,z)||!!o.crowd()?.occupied(x,z,.31),docks);
   const stone=stoneAccess(physics,o.stones??[],(x,z)=>
     o.other(x,z)||!!o.crowd()?.occupied(x,z,.33)||harbor.blocked(x,z)||ride.blocked(x,z)||deck(x,z)!==null);
-  registerPiers(physics,ride.piers);
   for(const b of harbor.walkSolids)physics.addBody(b);
   const shoreHeight=(x:number,z:number)=>Math.max(deck(x,z)??-Infinity,harbor.footing(x,z));
   const clear=(a:Vec2,b:Vec2)=>physics.clearLine(a,b);

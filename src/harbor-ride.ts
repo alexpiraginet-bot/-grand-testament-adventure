@@ -437,6 +437,7 @@ export function harborRide(group:THREE.Group,mats:HarborMaterials,mobile:boolean
     useLake,ports,setDestination,restorePort,deckHeight,blocked,quayRay,quaySolid,floor,targets,use,tick,view,
     get pose(){return pilot.active||pilot.phase==='ashore'||pilot.phase==='floating'?pose:undefined;},
     get secured(){return pilot.secured;},
+    get landedPier(){return pilot.onPier?pilot.port:null;},
     get active(){return isAboard();},
     get crossing(){return pilot.crossing||boarding();},
     get gesture(){return gesture();},

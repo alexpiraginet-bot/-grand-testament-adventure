@@ -1,6 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {constrainMap,mapScaleBar,matchesFleet,pierView,projectMap,vesselView,zoomMap,type MapView,type PierMapTask} from '../src/worldmap.ts';
+import {readFileSync} from 'node:fs';
+import {VISIT_BOAT_LABEL} from '../src/visit-boat.ts';
+import {regionPlaces} from '../src/places.ts';
+import {constrainMap,episodeShore,mapScaleBar,matchesFleet,pierView,projectMap,vesselView,zoomMap,type MapView,type PierMapTask} from '../src/worldmap.ts';
 import {fishingLead} from '../src/lake-basket.ts';
 import {pierPlans,pierPoint,PORT_SITES} from '../src/lake-voyage-ports.ts';
 import {fishingAt,pierAt,pierPlanAt,vesselAt} from '../src/cartography-ink.ts';
@@ -51,6 +54,29 @@ test('a saved boat marker follows its moving hull without claiming the port or a
   assert.equal(vesselAt({...anchor,label:'Barco de pesca'},fleet),null);
   assert.equal(vesselAt(old,[]),null);
   assert.equal(vesselAt(null,fleet),null);
+});
+
+test('the visit keeps the episode bank independent of the rowing boat and its live permission',()=>{
+  const data=(file:string)=>JSON.parse(readFileSync(new URL('../'+file,import.meta.url),'utf8'));
+  const ep=data('src/data/mc-pescadores.json'),meta=data('public/world/cafarnaum.json');
+  const original=regionPlaces(meta,ep,()=>0,60).find(p=>p.id==='barco')!;
+  const {barco_margem:bank,barco}=meta.points;
+  const shore=episodeShore(true,ep.id,bank)!;
+  assert.deepEqual(shore,{x:original.x,z:original.z,label:'Margem · Zebedeu'});
+  assert.equal(episodeShore(false,ep.id,bank),null);
+  assert.equal(episodeShore(true,'another-episode',bank),null);
+  assert.equal(episodeShore(true,ep.id,undefined),null);
+  assert.equal(episodeShore(true,ep.id,[NaN,1]),null);
+  const hull={x:barco[0],z:barco[1],label:VISIT_BOAT_LABEL};
+  assert.ok(matchesFleet('ZEBE',hull.label)&&matchesFleet('margem zeb',shore.label));
+  assert.ok(matchesFleet('remo zebedeu',hull.label)&&!matchesFleet('remo zebedeu',shore.label));
+  assert.ok(!matchesFleet('margem zeb',hull.label));
+  assert.equal(vesselAt(shore,[hull]),null);
+  assert.equal(vesselAt({...shore,label:original.nome},[hull]),null);
+  assert.equal(vesselAt(hull,[]),null);
+  const moved={...hull,x:hull.x+5,z:hull.z-10};
+  assert.equal(vesselAt(hull,[moved]),moved);
+  assert.deepEqual([shore.x,shore.z],bank);
 });
 
 test('a first-pier waypoint identifies the correct fixed berth or channel after a compass round trip',()=>{

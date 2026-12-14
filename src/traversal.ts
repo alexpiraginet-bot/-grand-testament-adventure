@@ -7,12 +7,12 @@ import {vaultPose,vaultStep,type RunningVault,type Vault} from './traversal-vaul
 export const MOTION={
   step:1/120,gravity:12.9,launch:4.82,fallLimit:24,grace:.104,buffer:.145,
   snap:.158,waterline:1.24,swimStart:.96,swimEnd:.83,boostTime:.59,
-  climbSeconds:1.02,runSpeed:5.2,swimSpeed:1.62,swimFast:2.48,
+  climbSeconds:1.02,climbReach:.418,runSpeed:5.2,swimSpeed:1.62,swimFast:2.48,
 } as const;
 
 export type Walker={pos:Vec2;heading:number};
 export type Drive=Vec2&{run:boolean;jump:boolean;walkSpeed?:number|null;loaded?:boolean};
-export type Grip={point:Vec2;edge:Vec2;top:number;floor:number;heading:number;boat?:boolean;helm?:number;vessel?:number;stone?:number};
+export type Grip={point:Vec2;edge:Vec2;top:number;floor:number;heading:number;alignment?:number;boat?:boolean;helm?:number;vessel?:number;stone?:number};
 export type TravelSpace={
   support(x:number,z:number,y:number,standing:boolean):number;
   ceiling(x:number,z:number,y:number):number;
@@ -88,11 +88,12 @@ export class Traversal {
     const c=this.climb;
     if(this.vault)return {vault:vaultPose(this.vault)};
     if(!c){
+      if(this.grip?.alignment!==undefined)return {pier:true};
       if(this.airborne)return {clearance:Math.max(0,this.y-this.ground)};
       const age=this.clock-this.impactAt;
       return age<.53&&this.depth<.61?{impactAge:age,impactPower:this.impactPower}:{};
     }
-    return {climb:c.time/L.climbSeconds,stone:c.stone,ledgeY:c.top-this.y,
+    return {climb:Math.max(0,c.time)/L.climbSeconds,pier:c.alignment!==undefined,stone:c.stone,ledgeY:c.top-this.y,
       ledgeZ:(c.edge.x-this.last.x)*Math.sin(c.heading)-(c.edge.z-this.last.z)*Math.cos(c.heading)};
   }
   diagnostics(){
@@ -153,9 +154,12 @@ export class Traversal {
   private rise(body:Walker,world:TravelSpace,h:number){
     const c=this.climb!;
     c.time=Math.min(c.time+h,L.climbSeconds);
-    const u=c.time/L.climbSeconds;
-    const reach=ease(u/.25),advance=ease((u-.36)/.64);
-    const gap=Math.min(.418,Math.hypot(c.start.x-c.edge.x,c.start.z-c.edge.z));
+    const u=Math.max(0,c.time)/L.climbSeconds;
+    // A pier can require a short lateral swim into a free bay. Keep
+    // the pull and hand lock at phase zero until the swimmer lines up.
+    const shift=c.alignment??0;
+    const reach=ease((c.time+shift)/(shift+L.climbSeconds*(c.alignment===undefined?.25:.15))),advance=ease((u-.36)/.64);
+    const gap=Math.min(L.climbReach,Math.hypot(c.start.x-c.edge.x,c.start.z-c.edge.z));
     const x=c.edge.x-Math.sin(c.heading)*gap,z=c.edge.z+Math.cos(c.heading)*gap;
     body.pos.x=mix(mix(c.start.x,x,reach),c.point.x,advance);
     body.pos.z=mix(mix(c.start.z,z,reach),c.point.z,advance);
@@ -190,7 +194,7 @@ export class Traversal {
       const ledge=!this.airborne&&world.ledge?.(p,this.y,body.heading,drive,Math.hypot(this.vx,this.vz));
       if(ledge){
         this.grip=null;
-        this.climb={...ledge,start:{x:p.x,z:p.z},fromY:this.y,fromHeading:body.heading,time:0};
+        this.climb={...ledge,start:{x:p.x,z:p.z},fromY:this.y,fromHeading:body.heading,time:-(ledge.alignment??0)};
         this.vx=this.vy=this.vz=this.buffer=this.grace=this.kickLeft=0;
         this.swimming=false;this.grabbed=true;
       }else if(this.swimming){
@@ -202,7 +206,18 @@ export class Traversal {
     }
     for(let i=0;i<n;i++){
       this.clock+=h;
-      if(this.climb){this.rise(body,world,h);continue;}
+      if(this.climb){
+        const boarding=this.climb.boat;
+        this.rise(body,world,h);
+        // Ownership has just changed to a moving platform. A remaining
+        // substep in the shore solver would see open water under the
+        // seat and report a fall before the pilot's first frame.
+        if(boarding&&!this.climb){
+          this.clock+=(n-i-1)*h;
+          return;
+        }
+        continue;
+      }
       this.cooldown=Math.max(0,this.cooldown-h);
       this.compression=Math.max(0,this.compression-h/.516);
       this.land=Math.max(this.compression,this.land-3.45*h);
