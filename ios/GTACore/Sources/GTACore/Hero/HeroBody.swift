@@ -23,8 +23,12 @@ public struct HeroPoseState {
 
     /// Speed over ground, water, air, edges, bench, ladder. `oars` is taken from `gesture`.
     public var motion = HeroMotion()
+    /// A word with somebody in the street, and whether his hands are taken for anything else.
+    public var courtesy: Courtesy?, handsAreTaken = false
     /// Seconds since the throw of a skipping stone began.
     public var skipping: Double?
+    /// The work in a house, and whether something keeps him from it.
+    public var job: HouseholdJob?, isBusy = false
     public init() {}
 }
 
@@ -45,7 +49,7 @@ public final class HeroBody {
     private let clip: WalkClip, model: SkinnedModel?
     private let standingOffset: Double
     private let posture: HeroPosture?, feet: FootPlacement?, hands: HandworkPose?
-    private let motion: MotionPose?, skip: SkippingPose?
+    private let motion: MotionPose?, skip: SkippingPose?, polite: PolitePose?, home: DomesticPose?
     private let named: (ankles: [Joint], balls: [Joint], wrists: [Joint], knuckles: [Joint], head: Joint, neck: Joint, hips: Joint)
 
     /// Time in the walk clip and how much he walks, for the sound of his steps, his wake and his prints.
@@ -79,9 +83,16 @@ public final class HeroBody {
         motion = MotionPose(rig)
         feet = FootPlacement(rig, soles: soles, ground: ground)
         hands = HandworkPose(rig)
+        polite = PolitePose(rig)
+        home = DomesticPose(rig)
         skip = SkippingPose(rig)
         mark()
     }
+
+    /// Something in a house that he has just done, for his hands to follow.
+    public func begin(_ task: HomeTask) { home?.begin(task) }
+    /// The lever of the mill while he holds it: a direction from the pin in the stone.
+    public var millLever: (house: Int, axis: Point3)? { home?.lever.map { ($0.house, Point3($0.axis)) } }
 
     /// The matrices for the vertex shader. They place the skin around the point between his feet, looking north:
     /// draw them with `translation(position) * rotationY(-heading)` and nothing else.
@@ -90,14 +101,21 @@ public final class HeroBody {
         return model?.jointMatrices(of: rig) ?? []
     }
 
-    func update(_ dt: Double, _ s: HeroPoseState) {
+    func stand(_ s: HeroPoseState) {
         rig.root.position = Triple(s.position)
         rig.root.turn = Rotation3(yaw: -s.heading)
+    }
+
+    func update(_ dt: Double, _ s: HeroPoseState) {
+        stand(s)
         skip?.restore()
+        polite?.restore()
         motion?.restore()
+        home?.restore()
         if dt > 0 { walk(dt * s.strideRate, s) }
         hands?.apply(s.held, dt, gesture: s.gesture, release: s.release, radius: s.heldRadius)
         points.grip = hands?.middle
+        home?.update(dt, speed: s.motion.speed, job: s.job, isBusy: s.isBusy)
         points.oars = s.gesture?.oars == nil ? nil : zip(named.wrists, named.knuckles).map {
             var p = $0.livePosition.mixed(with: $1.livePosition, 0.81)
             p.y -= 0.031
@@ -106,6 +124,7 @@ public final class HeroBody {
         var state = s.motion
         state.oars = s.gesture?.oars
         motion?.apply(dt, state)
+        polite?.apply(s.courtesy, isLoaded: s.motion.isLoaded || s.handsAreTaken)
         points.stone = s.skipping.flatMap { skip?.apply($0) }
         mark()
     }

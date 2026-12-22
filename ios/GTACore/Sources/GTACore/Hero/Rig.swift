@@ -133,6 +133,18 @@ public final class Joint {
     var liveTurn: Rotation3 { refreshFromTop(); return world.turn }
     /// Adds a turn given in the axes of the parent.
     func turnBy(_ q: Rotation3) { turn = (q * turn).normalized }
+    /// Gives it a turn in the world.
+    func face(_ q: Rotation3) { turn = (parent!.liveTurn.inverse * q).normalized }
+}
+
+/// The turns of some joints before a layer changed them.
+struct KeptTurns {
+    private var turns: [(joint: Joint, turn: Rotation3)]
+    init(_ joints: [Joint]) { turns = joints.map { ($0, $0.turn) } }
+    mutating func keep() { for i in turns.indices { turns[i].turn = turns[i].joint.turn } }
+    func giveBack() { for (joint, turn) in turns { joint.turn = turn } }
+    /// Moves every joint back towards the kept turn: all the way with 1.
+    func pull(_ amount: Double) { for (joint, turn) in turns { joint.turn = joint.turn.slerp(to: turn, amount) } }
 }
 
 /// All nodes of one figure under `root`, which stands in the world, and `visual`, which a layer may shift without touching

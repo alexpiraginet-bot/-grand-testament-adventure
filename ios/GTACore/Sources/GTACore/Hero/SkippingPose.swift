@@ -8,7 +8,7 @@ final class SkippingPose {
     private let trunk: [(joint: Joint, share: Double)]
     private let arm, fore, hand: Joint, left, balance: Joint?
     private let fingers: [(joint: Joint, curl: Double)], thumb: Joint?
-    private var saved: [(Joint, Rotation3)]
+    private var kept: KeptTurns
     private var isActive = false
 
     init?(_ rig: Rig) {
@@ -22,13 +22,12 @@ final class SkippingPose {
             [(1, 0.50), (2, 0.32)].compactMap { n, curl in rig["RightHand\(name)\(n)"].map { ($0, curl) } }
         }
         thumb = rig["RightHandThumb1"]
-        let all = trunk.map(\.joint) + [arm, fore, hand] + [left, balance, thumb].compactMap { $0 } + fingers.map(\.joint)
-        saved = all.map { ($0, $0.turn) }
+        kept = KeptTurns(trunk.map(\.joint) + [arm, fore, hand] + [left, balance, thumb].compactMap { $0 } + fingers.map(\.joint))
     }
 
     func restore() {
         guard isActive else { return }
-        for (joint, turn) in saved { joint.turn = turn }
+        kept.giveBack()
         isActive = false
     }
 
@@ -37,7 +36,7 @@ final class SkippingPose {
         restore()
         guard t > 0, t < Self.settle else { return nil }
         isActive = true
-        for i in saved.indices { saved[i].1 = saved[i].0.turn }
+        kept.keep()
         let basis = root.liveTurn
         let weight = smoothstep(t, 0, 0.25) * (1 - smoothstep(t, 0.60, Self.settle))
         let swing = smoothstep(t, 0.32, 0.63), twist = smoothstep(t, 0.20, 0.55), wind = smoothstep(t, 0.14, 0.32)

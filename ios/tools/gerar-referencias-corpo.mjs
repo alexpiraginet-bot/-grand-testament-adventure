@@ -1,13 +1,17 @@
 // Runs the ORIGINAL pose layers of the hero in Node 24 on a made-up skeleton: walk, slopes, stairs, water, jumps, edges, bench,
-// ladder, oars, net, vessels. The Swift tests play the same scripts and compare every joint.
-//   node ios/tools/gerar-referencias-corpo.mjs            writes the fixture
-//   node ios/tools/gerar-referencias-corpo.mjs --conferir fails if the committed fixture no longer matches src/
+// ladder, oars, net, vessels, the things of a house, a word in the street. The Swift tests play the same scripts and compare
+// every joint.
+//   node ios/tools/gerar-referencias-corpo.mjs            writes the fixtures
+//   node ios/tools/gerar-referencias-corpo.mjs --conferir fails if a committed fixture no longer matches src/
 import {root, THREE} from './cenario/gancho.mjs';
 import {keep} from './cenario/conferir.mjs';
 import {person} from './corpo/esqueleto.mjs';
 import {animatedActor} from '../../src/animated-actor.ts';
 import {gripLayer} from '../../src/handwork-pose.ts';
 import {createTraversalPose} from '../../src/traversal-pose.ts';
+import {DomesticPose} from '../../src/domestic-pose.ts';
+import {createPolitePose} from '../../src/polite-pose.ts';
+import {fixturePoint} from '../../src/household.ts';
 import {createSkipPose} from '../../src/shore-skip-pose.ts';
 import {vaultPose} from '../../src/traversal-vault.ts';
 import {roofDuration, sampleRoofAscent} from '../../src/roof-ascent.ts';
@@ -83,7 +87,8 @@ const edge = (from, frames, ledge, extra) => sampled(from, from + frames, 2, f =
 const none = (f, ...names) => Object.fromEntries(names.map(n => [n, [f, null]]));
 const boardingPoints = [[-3.1, .9, 0], [-2.2, .92, .1], [-1.3, .95, .1], [-.4, .97, 0], [.5, .72, 0], [1.05, .42, .05], [1.62, .31, .1], [2.1, .31, -.05]];
 
-const scripts = [
+const pack = list => list.map(({name, every, frames, ground = 'flat', starts, ...tracks}) => ({name, every, frames, ground, ...starts ? {starts} : {}, tracks: Object.fromEntries(Object.entries(tracks).map(([k, v]) => [k, v.map(n => n === null ? null : fixed(n))]))}));
+const scripts = pack([
   {name: 'walk', every: 17, frames: 330, dt: [0, 1 / 60], ...trip(330, 1 / 60, [0, 0, 20, 0, 40, 1.3, 90, 1.3, 120, 2.5, 150, 4.2, 200, 5.2, 235, 5.2, 250, 0, 290, 0, 300, 2, 312, 0], [0, .4, 60, .4, 110, 1.5, 240, 1.9])},
   {name: 'slow frames', every: 4, frames: 60, dt: [0, .1, 20, .05, 40, .12], ...trip(60, .08, [0, 1.8, 15, 3.4, 30, .8, 38, 0, 45, 1.2], [0, -2, 40, -1])},
   {name: 'slope', every: 13, frames: 180, ground: 'slope', dt: [0, 1 / 60], ...trip(180, 1 / 60, [0, 1.4, 80, 3.4, 130, 3.4, 150, 0], [0, 1.2, 90, 1.2, 120, 2.8], 'slope')},
@@ -116,13 +121,47 @@ const scripts = [
   {name: 'stone throw', every: 6, frames: 66, dt: [0, 1 / 60], heading: [0, 1], speed: [0, 0], skipping: [0, null, 4, 0, 62, .97]},
   ...[false, true].map(back => ({name: back ? 'leaving' : 'boarding', every: back ? 17 : 13, frames: 180, dt: [0, 1 / 30], heading: [0, Math.PI / 2], backwards: [0, +back], boardPhase: [0, 0, 150, 7, 180, 7], boardSettle: [0, 0, 150, 0, 180, 1], speed: [0, 1.1, 150, 1.1, 151, 0],
     ...sampled(0, 180, 3, f => { const p = clamp(f / 150, 0, 1) * 7, i = Math.min(6, Math.floor(p)), way = back ? boardingPoints.toReversed() : boardingPoints, a = way[i], b = way[i + 1]; return {x: lerp(a[0], b[0], p - i), y: lerp(a[1], b[1], p - i), z: lerp(a[2], b[2], p - i)}; })})),
-].map(({name, every, frames, ground = 'flat', ...tracks}) => ({name, every, frames, ground, tracks: Object.fromEntries(Object.entries(tracks).map(([k, v]) => [k, v.map(n => n === null ? null : fixed(n))]))}));
+]);
+
+// A house with one of everything. A task starts at a frame of its script.
+const home = {id: 7, plan: {x: .6, y: .05, z: -1.2, rot: .4}, fixtures: [['mill', .5, .9], ['oven', -1.2, .4], ['grain', .9, -.7], ['lamp', -.4, -1.3], ['water', 1.3, .2], ['mat', -.9, -.6]].map(([kind, x, z]) => ({kind, x, z}))};
+const tasks = Object.fromEntries(home.fixtures.map(f => { const p = fixturePoint(home, f); return [f.kind, [p.x, home.plan.y, p.z, home.plan.rot + Math.atan2(-f.x, -f.z)].map(v => fixed(v, 6))]; }));
+/** He stands `distance` from a thing in direction `from` and looks `aside` of it. */
+const before = (kind, distance, from, aside = 0) => ({x: [0, tasks[kind][0] - Math.sin(from) * distance], y: [0, .05], z: [0, tasks[kind][2] + Math.cos(from) * distance], heading: [0, from + aside], speed: [0, 0]});
+const milling = (start, frames, pace = 1.9 / 114) => ({mill: [0, null, start, 1.9, start + frames, 1.9 - frames * pace, start + frames + 1, null]});
+const at60 = {dt: [0, 1 / 60]};
+const swing = (from, a, b, frames) => sampled(from, from + frames, 4, f => { const r = lerp(a, b, smoothstep((f - from) / frames, 0, 1)); return {leafX: .2 + .47 * Math.cos(r), leafZ: -.4 - .47 * Math.sin(r), leafRot: r}; });
+const word = (kind, seconds, turn, strength, start = 6) => ({courtesy: [0, null, start, kind], courtesyT: [0, 0, start, 0, start + seconds * 60 + 6, seconds + .1], courtesyTurn: turn, courtesyStrength: [0, strength]});
+const deeds = pack([
+  {name: 'mill', every: 9, frames: 126, ...at60, ...before('mill', .9, .3), ...milling(4, 114), starts: [[4, 'mill']]},
+  {name: 'mill on the left', every: 13, frames: 124, ...at60, ...before('mill', .68, -1.2, .35), ...milling(4, 114), starts: [[4, 'mill']]},
+  {name: 'mill from afar', every: 17, frames: 104, ...at60, ...before('mill', 1.4, 2), ...milling(4, 114), starts: [[4, 'mill']]},
+  {name: 'mill let go', every: 5, frames: 80, ...at60, ...merge(before('mill', 1, .3), {speed: [58, 0, 59, 1.4]}), ...milling(4, 114), starts: [[4, 'mill']]},
+  {name: 'mill spoiled', every: 6, frames: 66, ...at60, ...before('mill', 1.1, .1), ...milling(4, 42), starts: [[4, 'mill']]},
+  {name: 'oven', every: 11, frames: 99, ...at60, ...before('oven', .8, -.4, -.3), starts: [[4, 'oven']]},
+  {name: 'grain', every: 9, frames: 99, ...at60, ...before('grain', .62, 1.1, .5), starts: [[4, 'grain'], [40, 'grain']]},
+  {name: 'lamp', every: 11, frames: 77, ...at60, ...before('lamp', .7, 3, .1), starts: [[4, 'lamp']]},
+  {name: 'water', every: 11, frames: 77, ...at60, ...before('water', .75, .8, -1.2), starts: [[4, 'water']]},
+  {name: 'water in reach', every: 11, frames: 77, ...at60, ...before('water', .75, .8, -.1), starts: [[4, 'water']]},
+  {name: 'mat', every: 11, frames: 66, ...at60, ...before('mat', .9, .8, .2), starts: [[4, 'mat']]},
+  {name: 'called away', every: 5, frames: 40, ...at60, ...before('water', .75, .8, .1), busy: [0, 0, 28, 0, 29, 1], starts: [[4, 'water']]},
+  {name: 'door', every: 5, frames: 50, ...at60, x: [0, .75], y: [0, .05], z: [0, .35], heading: [0, -.3], speed: [0, 0], ...swing(4, 0, 1.5, 44), starts: [[4, 'door']]},
+  {name: 'door from inside', every: 7, frames: 49, ...at60, x: [0, -.3], y: [0, .05], z: [0, -1], heading: [0, 1.8], speed: [0, 0], ...swing(4, 1.5, 0, 44), starts: [[4, 'door']]},
+  {name: 'excuse', every: 7, frames: 63, ...at60, ...trip(63, 1 / 60, [0, 1.6], [0, .4]), ...word(0, .9, [0, -1.1], 1)},
+  {name: 'sorry', every: 9, frames: 81, ...at60, ...trip(81, 1 / 60, [0, 4.4, 40, 2], [0, .4]), ...word(1, 1.1, [0, .7, 81, 2.9], .9), bump: [0, 0, 6, .9, 40, 0]},
+  {name: 'ask', every: 11, frames: 110, ...at60, speed: [0, 0], heading: [0, 2.3], ...word(2, 1.65, [0, .5], 1)},
+  {name: 'thanks', every: 13, frames: 126, ...at60, speed: [0, 0], heading: [0, -2.3], ...word(3, 1.9, [0, -.4], 1)},
+  {name: 'thanks with full hands', every: 15, frames: 90, ...at60, speed: [0, 0], loaded: [0, 1], held: [0, 0], ...word(3, 1.9, [0, 1.4], .8)},
+]);
 
 function play(script) {
   const {scene, clip, bones, made, fixture} = person(), actor = animatedActor(scene, [clip]), visual = actor.root.children[0];
   const offset = visual.position.y, traversal = createTraversalPose(actor.root);
   let boarding;
   actor.setGround(grounds[script.ground], () => boarding);
+  const door = {home, leaf: {hx: .45}}, life = {physics: {doors: new Map([[7, door]]), at: () => home, clearLine: () => true}, job: null};
+  const polite = createPolitePose(actor.root), domestic = new DomesticPose(actor.root, life);
+  if (!polite.available || !domestic.diagnostics().available) throw new Error('The made-up person does not fit');
   const grip = gripLayer(actor.root), skip = createSkipPose(actor.root), last = made.map(() => ''), rows = [];
   for (let f = 0; f <= script.frames; f++) {
     const v = name => at(script.tracks[name], f), n = name => v(name) ?? 0, yes = name => n(name) > .5, dt = v('dt');
@@ -130,7 +169,12 @@ function play(script) {
     actor.root.position.set(n('x'), n('y'), n('z'));
     actor.root.rotation.y = -n('heading');
     skip.restore();
+    polite.restore();
     traversal.restore();
+    domestic.restore();
+    life.job = v('mill') === undefined ? null : {kind: 'mill', house: 7, remaining: v('mill')};
+    if (v('leafRot') !== undefined) Object.assign(door.leaf, {x: v('leafX'), z: v('leafZ'), rot: v('leafRot')});
+    for (const [frame, kind] of script.starts ?? []) if (frame === f) { actor.root.updateMatrixWorld(true); domestic.start(kind + ':7'); }
     boarding = v('boardPhase') === undefined ? undefined : {phase: n('boardPhase'), settle: n('boardSettle'), backwards: yes('backwards'), steps: (yes('backwards') ? boardingPoints.toReversed() : boardingPoints).map(p => new THREE.Vector3(...p)), pose: {yaw: .12, roll: .03, pitch: -.02}};
     actor.update(yes('climbing') ? 0 : n('speed') * (1 - n('swim')) * (1 - n('air')), dt, yes('inviting'), yes('loaded'));
     const oars = v('oarLx') === undefined || v('reach') === undefined ? undefined : {left: [n('oarLx'), n('oarLy'), n('oarLz')], right: [n('oarRx'), n('oarRy'), n('oarRz')]};
@@ -138,6 +182,8 @@ function play(script) {
     const held = v('held') === undefined ? null : kinds[Math.floor(v('held'))];
     grip.update(held, dt, fishing, v('release'), v('radius'));
     const middle = grip.center().toArray();
+    domestic.update(dt, n('speed'), yes('busy'));
+    const lever = domestic.lever?.axis.toArray();
     traversal.apply(dt, {speed: n('speed'), loaded: yes('loaded'), oars, swim: n('swim'), stroke: n('stroke'), depth: n('depth'), air: n('air'), vy: n('vy'), land: n('land'), stumble: n('stumble'), bump: n('bump'),
       ...v('diveBlend') === undefined ? {} : {dive: {blend: n('diveBlend'), pitch: n('divePitch')}}, ...v('anchorW') === undefined ? {} : {anchor: {x: n('anchorX'), y: n('anchorY'), z: n('anchorZ'), weight: n('anchorW')}},
       clearance: v('clearance'), impactAge: v('impactAge'), impactPower: v('impactPower'),
@@ -145,6 +191,8 @@ function play(script) {
       roof: v('roofBlend') === undefined ? undefined : {x: n('x'), y: n('roofY'), z: n('z'), heading: 0, dx: 0, dz: -1, rung: 0, blend: n('roofBlend'), lean: n('roofLean'), sway: n('roofSway'), handL: point('handL'), handR: point('handR'), footL: point('footL'), footR: point('footR')},
       seat: v('seatWeight') === undefined ? undefined : {weight: n('seatWeight'), surface: n('seatSurface'), inset: n('seatInset'), padded: yes('seatPadded')},
       pier: yes('pier'), climb: n('climb'), ledgeY: v('ledgeY'), ledgeZ: v('ledgeZ'), stone: n('stone')});
+    const said = v('courtesy') === undefined ? null : {kind: ['excuse', 'sorry', 'ask', 'thanks'][v('courtesy')], t: n('courtesyT'), turn: n('courtesyTurn'), strength: n('courtesyStrength')};
+    polite.apply(dt, said, yes('loaded'));
     const thrown = v('skipping') === undefined ? null : skip.apply(v('skipping'));
     if (f % script.every) continue;
     actor.root.updateMatrixWorld(true);
@@ -156,6 +204,7 @@ function play(script) {
     });
     const place = name => made.find(o => o.name === 'mixamorig' + name).getWorldPosition(new THREE.Vector3()).toArray();
     const row = {f, turns, visual: visual.position.toArray().map(c => fixed(c, 5)), walk: [actor.walkTime, actor.diagnostics().walkWeight].map(c => fixed(c, 5)), grip: middle.map(c => fixed(c, 5))};
+    if (lever) row.lever = lever.map(c => fixed(c, 5));
     if (thrown) row.stone = thrown.toArray().map(c => fixed(c, 5));
     if (rows.length % 6 === 0) row.places = ['LeftFoot', 'RightToeBase', 'RightHand', 'LeftHandMiddle1', 'Head'].flatMap(place).map(c => fixed(c, 5));
     rows.push(row);
@@ -163,10 +212,14 @@ function play(script) {
   return {offset, fixture, rows, bones};
 }
 
+const fixtures = new URL('ios/GTACore/Tests/GTACoreTests/Fixtures/', root);
+const lines = o => JSON.stringify(o).replaceAll('{"name"', '\n{"name"').replaceAll('{"f"', '\n{"f"') + '\n';
 let figure;
-const played = scripts.map(script => {
+const played = list => list.map(script => {
   const {offset, fixture, rows} = play(script);
   figure ??= {...fixture, standingOffset: fixed(offset, 7)};
   return {...script, rows};
 });
-keep(new URL('ios/GTACore/Tests/GTACoreTests/Fixtures/body.json', root), JSON.stringify({figure, scripts: played}).replaceAll('{"name"', '\n{"name"').replaceAll('{"f"', '\n{"f"') + '\n');
+const moves = played(scripts);
+keep(new URL('body.json', fixtures), lines({figure, scripts: moves}));
+keep(new URL('body-deeds.json', fixtures), lines({tasks, scripts: played(deeds)}));

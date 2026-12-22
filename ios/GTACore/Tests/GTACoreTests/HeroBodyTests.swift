@@ -5,8 +5,8 @@ import XCTest
 /// Plays the scripts of ios/tools/gerar-referencias-corpo.mjs, which ran the original layers on a made-up skeleton.
 private struct BodyFile: Decodable {
     struct Figure: Decodable { let nodes: [[Value]]; let tracks: [[Value]]; let soles: [[Double]]; let standingOffset: Double }
-    struct Row: Decodable { let f: Int; let turns, visual, walk, grip: [Double]; let places, stone: [Double]? }
-    struct Script: Decodable { let name, ground: String; let every, frames: Int; let tracks: [String: [Double?]]; let rows: [Row] }
+    struct Row: Decodable { let f: Int; let turns, visual, walk, grip: [Double]; let places, stone, lever: [Double]? }
+    struct Script: Decodable { let name, ground: String; let every, frames: Int; let starts: [[Value]]?; let tracks: [String: [Double?]]; let rows: [Row] }
     enum Value: Decodable {
         case text(String), number(Double), list([Double])
         init(from decoder: Decoder) throws {
@@ -19,8 +19,10 @@ private struct BodyFile: Decodable {
         var number: Double { if case .number(let n) = self { return n } else { return .nan } }
         var list: [Double] { if case .list(let l) = self { return l } else { return [] } }
     }
-    let figure: Figure, scripts: [Script]
-    static let shared = try! JSONDecoder().decode(BodyFile.self, from: Repo.data("ios/GTACore/Tests/GTACoreTests/Fixtures/body.json"))
+    let figure: Figure?, tasks: [String: [Double]]?, scripts: [Script]
+    static func load(_ name: String) throws -> BodyFile {
+        try JSONDecoder().decode(BodyFile.self, from: Repo.data("ios/GTACore/Tests/GTACoreTests/Fixtures/\(name).json"))
+    }
 }
 
 private extension BodyFile.Figure {
@@ -84,6 +86,9 @@ private extension BodyFile.Script {
             s.gesture = HandGesture(reach: reach, lift: n("lift"), oars: v("oarLx") == nil ? nil : [at("oarL"), at("oarR")])
         }
         s.skipping = v("skipping")
+        s.courtesy = v("courtesy").map { Courtesy(kind: .allCases[Int($0)], t: n("courtesyT"), turn: n("courtesyTurn"), strength: n("courtesyStrength")) }
+        s.job = v("mill").map { HouseholdJob(house: 7, kind: .mill, remaining: $0) }
+        s.isBusy = yes("busy")
         var m = HeroMotion()
         m.speed = n("speed"); m.isLoaded = yes("loaded")
         m.swim = n("swim"); m.stroke = n("stroke"); m.depth = n("depth")
@@ -109,11 +114,18 @@ private extension BodyFile.Script {
 
 final class HeroBodyTests: XCTestCase {
     /// Every joint within a thousandth of a radian and every place within a millimetre.
-    private func play(_ script: BodyFile.Script) throws {
-        let body = try BodyFile.shared.figure.body(ground: script.ground)
+    private func play(_ script: BodyFile.Script, _ figure: BodyFile.Figure, _ tasks: [String: [Double]] = [:]) throws {
+        let body = try figure.body(ground: script.ground), leaf = Obstacle(x: 0, z: 0, hx: 0.45, hz: 0.04, rot: 0)
         var expected = [Rotation3?](repeating: nil, count: body.rig.joints.count), rows = script.rows[...]
         for f in 0...script.frames {
-            body.update(script.value("dt", f)!, script.state(f))
+            let state = script.state(f)
+            if let turn = script.value("leafRot", f) { (leaf.x, leaf.z, leaf.rot) = (script.value("leafX", f)!, script.value("leafZ", f)!, turn) }
+            for start in script.starts ?? [] where Int(start[0].number) == f {
+                body.stand(state)
+                let at = tasks[start[1].text] ?? [leaf.x, 0.05, leaf.z, leaf.rot]
+                body.begin(HomeTask(house: 7, fixture: Fixture.Kind(rawValue: start[1].text), place: Point3(x: at[0], y: at[1], z: at[2]), turn: at[3], leaf: leaf))
+            }
+            body.update(script.value("dt", f)!, state)
             guard let row = rows.first, row.f == f else { continue }
             rows.removeFirst()
             for i in stride(from: 0, to: row.turns.count, by: 5) {
@@ -135,6 +147,8 @@ final class HeroBodyTests: XCTestCase {
             compare("visual", Point3(body.rig.visual.position), row.visual[...])
             if let grip = body.points.grip { compare("grip", grip, row.grip[...]) }
             if let stone = row.stone { compare("stone", body.points.stone, stone[...]) }
+            if let lever = row.lever { compare("lever", body.millLever?.axis, lever[...]) }
+            XCTAssertEqual(row.lever == nil, body.millLever == nil, "\(script.name), frame \(f)")
             if let at = row.places {
                 let p = body.points
                 for (i, (name, point)) in [("ankle", p.ankles[0]), ("ball", p.balls[1]), ("wrist", p.wrists[1]), ("knuckle", p.knuckles[0]), ("head", p.head)].enumerated() {
@@ -149,6 +163,11 @@ final class HeroBodyTests: XCTestCase {
     }
 
     func testEveryJointFollowsTheOriginalLayers() throws {
-        for script in BodyFile.shared.scripts { try play(script) }
+        let file = try BodyFile.load("body")
+        for script in file.scripts { try play(script, file.figure!) }
+    }
+    func testHandsAtTheThingsOfAHouseAndInTheStreet() throws {
+        let file = try BodyFile.load("body-deeds"), figure = try BodyFile.load("body").figure!
+        for script in file.scripts { try play(script, figure, file.tasks!) }
     }
 }
