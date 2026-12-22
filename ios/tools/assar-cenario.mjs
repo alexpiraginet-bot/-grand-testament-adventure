@@ -178,7 +178,7 @@ async function bake(part) {
     stones: scene.stones.map(box), story: scene.story.map(s => [s.ax, s.az, s.bx, s.bz, s.r]),
   };
   const short = x => +x.toFixed(4), {rock, piers, hulls, far, lamps, deck} = scene.quay;
-  const quay = {piers: piers.map(p => ({...Object.fromEntries(['x', 'z', 'length', 'half', 'top', 'base'].map(k => [k, short(p[k])])), knots: p.knots.map(r => r.map(k => k.map(short)))})),
+  const quay = {piers: piers.map(p => ({...Object.fromEntries(['x', 'z', 'length', 'half', 'top', 'base', 'masonry'].map(k => [k, short(p[k])])), knots: p.knots.map(r => r.map(k => k.map(short)))})),
     hulls: hulls.map(h => h.map(short)), far, lamps: lamps.map(l => l.map(short)), habitats: scene.quay.habitats.map(h => h.map(short)), walk: scene.harbor.walkSolids.filter(fixed).map(box), sight: [...scene.harbor.solids.filter(fixed), ...deck].map(box)};
   return {textures, materials, chunks, error, solids, quay, rock: part === 'chao' ? Buffer.from(new Float32Array(rock).buffer) : undefined, linked, ids: scene.loose.map(s => s.id), soil: part === 'chao' ? ground() : undefined};
 

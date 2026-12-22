@@ -65,6 +65,12 @@ public final class MarketPlay {
         return SpokenLine(speaker: name, text: "Agradeço os figos. Que a paz esteja na sua casa.")
     }
 
+    /// Water from a well that he drew himself, or from the bucket.
+    func fill() {
+        life.bag.water = Satchel.limit
+        life.say("O cantil está cheio.")
+    }
+
     @discardableResult
     func use(_ id: Int) -> Bool {
         guard stations.indices.contains(id) else { return false }
@@ -82,8 +88,7 @@ public final class MarketPlay {
         case .well:
             if bucket != nil { return false }
             (bucket, pull) = (s.id, 0)
-            life.bag.water = Satchel.limit
-            life.say("O cantil está cheio.")
+            fill()
         case .seat:
             life.rest()
             return true

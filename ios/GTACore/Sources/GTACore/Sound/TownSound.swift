@@ -210,6 +210,9 @@ public final class TownSound {
         return true
     }
 
+    /// Steps, wings and chewing of the animals, already placed around him.
+    func animals(_ list: [AnimalNoise]) { for n in list { play(n.kind, n.gain, pan: n.pan, after: n.after, rate: n.rate, ambient: n.isAmbient) } }
+
     /// Something he did, with the identifier that the web version gives it.
     public func deed(_ id: String, service: String = "", coins: Int = 0) {
         let oars = id == "ride:splash"

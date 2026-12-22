@@ -86,6 +86,8 @@ public final class AnimalLife {
     public func occupied(_ x: Double, _ z: Double, radius: Double) -> Bool {
         animals.contains { squared($0.pos, Vec2(x, z)) < (radius + $0.radius) * (radius + $0.radius) }
     }
+    /// No animal stands on his straight way from `p` to `q`.
+    func isClear(_ p: Vec2, _ q: Vec2) -> Bool { animals.allSatisfy { squared($0.pos, p) >= 20 || AnimalBody($0).isClear(p, q) } }
     /// For the people who walk there. The donkey under him is longer than one disc, and his way to the saddle is taken too.
     public var bodies: [Companion] {
         animals.filter { $0 !== trip.animal }.map { Companion(pos: $0.pos, radius: $0.radius) } + trip.bodies().map { Companion(pos: $0.pos, radius: $0.radius) }

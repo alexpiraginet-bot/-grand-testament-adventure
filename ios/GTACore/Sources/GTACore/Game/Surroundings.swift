@@ -1,0 +1,69 @@
+// What goes on around him in a frame: people, animals, objects, water, boats and the fishermen.
+import Foundation
+
+extension GameSimulation {
+    /// The boats as they are drawn now.
+    public var boats: BoatPicture {
+        var picture = BoatPicture(fleet, ride, rig, moorings, gates, hero: hero.pos, light: Double(light.environment)) { [unowned self] in self.waterHeight($0, $1) }
+        if let neighbours {
+            let creel = neighbours.creel
+            picture.ropes += neighbours.crew.lines + (creel.cord.map { [CordSegment($0.from, $0.to, 0.009, color: colorBytes(0xd3b376))] } ?? [])
+            picture.creel = creel.place.map { CreelPicture(at: creel.at, turn: creel.turn, hasStraps: creel.hasStraps, isHome: $0 == .stern) }
+        }
+        return picture
+    }
+
+    /// People first, so that the objects meet them where they are now.
+    func live(_ dt: Double, _ input: GameInput, _ playing: Bool) {
+        let onBoard = ride?.isActive == true, isRiding = animals?.trip.isActive == true
+        talk.tick(dt, hero, isBlocked: !hasFreeHands || onBoard || isRiding || motion.wet || isAboveStreet)
+        if let people {
+            let eye = shown?.eye ?? camera(portrait: true).eye
+            people.update(player: hero.pos, feetY: motion.y, dt: dt, eye: eye, companions: animals?.bodies ?? [])
+        }
+        animals?.update(dt, .init(hero, y: motion.y, vx: motion.vx, vz: motion.vz, isOnFoot: !onBoard && !motion.wet && !isAboveStreet,
+                                  isVisiting: hasFreeHands))
+        guard let objects else { return }
+        objects.people.begin(around: hero.pos)
+        for r in people?.crowd.near ?? [] where distance(r.pos, hero.pos) < ObjectPeople.range { objects.people.add(String(r.id), at: r.pos, ground: r.y) }
+        for a in animals?.visible ?? [] where distance(a.pos, hero.pos) < ObjectPeople.range { objects.people.add(a.id, at: a.pos, ground: a.y) }
+        objects.people.end()
+        objects.hands.button(hero, feet: motion.y, dt, down: playing && input.actionHeld)
+        objects.advance(dt, hero: hero.pos, feet: motion.y)
+    }
+
+    /// The lake around him, and the stone that he throws over it.
+    func stir(_ dt: Double) {
+        let onBoard = ride?.isActive == true
+        let busy = onBoard || motion.inMotion || carrying || pace > 0.25 || !hasFreeHands || fishing?.isActive == true
+        skipping.update(dt, hero.pos, yaw: yaw, interrupted: busy)
+        wake.update(dt, .init(at: hero.pos, heading: hero.heading, speed: hypot(motion.vx, motion.vz), depth: motion.depth, wet: motion.wet && !onBoard,
+                              swim: motion.swim, stroke: motion.stroke, splash: motion.splash, kick: motion.kick, walkTime: walkTime), time: time,
+                    limbs: body.map { .init(fingers: $0.points.knuckles, toes: $0.points.balls) })
+        for t in touches { contacts.strike(t.x, t.z, strength: t.power, time: time - t.age) }
+        touches.removeAll(keepingCapacity: true)
+    }
+
+    /// The fishermen, and the basket in the hands that have it now.
+    func carry(_ dt: Double) {
+        guard let neighbours, let quay = world.quay else { return }
+        let terrain = world.terrain, wave: BoatPose.Wave = { [unowned self] in self.waterHeight($0, $1) }
+        neighbours.crew.portraits = people?.portraits ?? []
+        neighbours.crew.update(time, hero.pos, fleet)
+        let helm = ride.flatMap { $0.isActive && !$0.isCrossing ? (pose: $0.helmPose, scale: $0.helmScale) : nil }
+        neighbours.creel.carry(time, dt, neighbours.stage,
+                               .init(at: Point3(hero.pos, y: motion.y), heading: hero.heading, hips: body?.points.hips, neck: body?.points.neck), helm: helm,
+                               owner: fleet[CreelFavour.owner], wave: wave, clear: motion.swimming ? { terrain.heightAt($0, $1) < -0.28 && quay.canFloat($0, $1) } : nil)
+    }
+
+    /// He can speak over the water or reach for the basket: he wades, swims or steers, and nothing else holds him.
+    var waterContext: CreelFavour.Context? {
+        guard missions.phase != .line, missions.phase != .intro, story?.isSpeaking != true, !carrying, !motion.climbing else { return nil }
+        if let ride, ride.isActive {
+            guard ride.isManual else { return nil }
+            let hull = ride.helmPose
+            return .init(pos: Vec2(ride.seat.x, ride.seat.z), aboard: true, deck: .init(at: Vec2(hull.x, hull.z), yaw: hull.yaw, scale: ride.helmScale))
+        }
+        return motion.wet ? .init(pos: hero.pos) : nil
+    }
+}

@@ -2,6 +2,7 @@
 import {readFileSync} from 'node:fs';
 import {THREE, root} from './gancho.mjs';
 import {AT_THE_WELL, well} from './poco.mjs';
+import {animalFood} from './animais.mjs';
 import {inTheWind} from './telhados.mjs';
 
 const load = name => import(new URL('src/' + name, root).href);
@@ -129,7 +130,7 @@ export async function assemble() {
       work.begin(p);
       work.end();
     }},
-  }, crafts: [...await crafts(work.group), ...boats(shore, harbor), ...await helmGear(shore, maps), ...await pastimes(town.terrain ?? terrain), ...await well(maps)]};
+  }, crafts: [...await crafts(work.group), ...boats(shore, harbor), ...await helmGear(shore, maps), ...await pastimes(town.terrain ?? terrain), ...await well(maps), ...await animalFood()]};
 }
 
 /** The shapes that the app places itself: what stands on the workshop tables, each fragment of what breaks, and the catch of the net. */
@@ -237,7 +238,7 @@ function habitats(terrain, keep, trees) {
 /** What a walker or a swimmer finds on the piers: posts with the height of the rope, rails, moored hulls and the faces of rock that look up. */
 async function quay(harbor, shore) {
   const {BOATS, BOAT_METRES, SKIFF, boatPose} = FLEET, skiff = BOATS[SKIFF], rock = [], v = new THREE.Vector3(), m = new THREE.Matrix4();
-  const piers = harbor.piers.map((p, index) => ({x: p.x, z: p.z, length: p.length, half: p.half, top: p.top, base: p.base, knots: p.knots.map((row, j) =>
+  const piers = harbor.piers.map((p, index) => ({x: p.x, z: p.z, length: p.length, half: p.half, top: p.top, base: p.base, masonry: p.masonry, knots: p.knots.map((row, j) =>
     // The rope opens where the boat of the first voyage is boarded (dockProfiles in src/pier-grip.ts).
     row.map(([x, line, z], i) => [x, line, z, index === 1 && j === 0 && i > 0 && row[i - 1][2] < skiff.z && z > skiff.z ? 0 : .135]))}));
   shore.traverse(o => {

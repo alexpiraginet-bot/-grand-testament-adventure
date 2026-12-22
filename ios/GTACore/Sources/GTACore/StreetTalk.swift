@@ -48,13 +48,35 @@ public final class StreetTalk {
     private var answer: (at: Double, line: Utterance)?
     private static let keys = Dictionary(SoundTables.script.map { ($0.value, $0.key) }, uniquingKeysWith: { a, _ in a })
 
+    /// How he turns to somebody after a brush, a question or a favour. `HeroBody` shows it.
+    public private(set) var courtesy: Courtesy?
+    private var partner: Resident?
+    private static let courtesyTime = 2.05
+
+    private func react(_ kind: Courtesy.Kind, to r: Resident, _ hero: Walker, strength: Double = 1) {
+        partner = r
+        courtesy = Courtesy(kind: kind, t: 0, turn: turnBetween(hero.heading, heading(from: hero.pos, to: r.pos)), strength: strength)
+    }
+
+    /// `isBlocked` when he is busy with something else: then he does not turn to anybody.
+    private func turn(_ hero: Walker, _ dt: Double, isBlocked: Bool) {
+        guard var c = courtesy, let r = partner else { return }
+        c.t += dt
+        if isBlocked || c.t >= Self.courtesyTime { (courtesy, partner) = (nil, nil); return }
+        // Somebody who crosses behind him must not whip his head from one shoulder to the other.
+        let now = turnBetween(hero.heading, heading(from: hero.pos, to: r.pos))
+        if abs(now) < 2.22 || now * c.turn > 0 { c.turn += (now - c.turn) * (1 - exp(-9 * dt)) }
+        courtesy = c
+    }
+
     private func voice(_ key: String, _ r: Resident?, _ priority: Int = 2) -> Utterance {
         let role = r.map { Wardrobe.all[$0.model].female ? "woman" : "man" } ?? "hero"
         return Utterance(key: "\(role).\(key)", who: r?.id, priority: priority)
     }
 
-    func tick(_ dt: Double) {
+    func tick(_ dt: Double, _ hero: Walker, isBlocked: Bool) {
         now += dt
+        turn(hero, dt, isBlocked: isBlocked)
         queue.removeAll { now >= $0.until }
         spoken = fresh
         fresh.removeAll(keepingCapacity: true)
@@ -78,7 +100,8 @@ public final class StreetTalk {
     }
 
     /// The hero speaks at the contact and the person answers a little later.
-    func exchange(_ b: StreetBump, with r: Resident) {
+    func exchange(_ b: StreetBump, with r: Resident, _ hero: Walker) {
+        if current == nil { react(b.strength > 0 ? .sorry : .excuse, to: r, hero, strength: b.strength > 0 ? 0.78 + 0.22 * b.strength : 1) }
         met[b.id] = now
         queue = [(SpokenLine(speaker: "Você", text: b.line), now, now + brushReply),
                  (SpokenLine(speaker: b.speaker, text: b.reply), now + brushReply, now + brushEnd)]
@@ -86,5 +109,28 @@ public final class StreetTalk {
         answer = Self.keys[b.reply].map { (now + brushReply, voice($0, r, 1)) }
     }
 
-    func clear() { queue = []; fresh = []; answer = nil }
+    /// On the way to the well. False when there is something else to be heard now.
+    func say(_ words: WellVisit.Words, _ r: Resident, _ hero: Walker) -> Bool {
+        func line(_ key: String, _ who: Resident?) -> SpokenLine { SpokenLine(speaker: who.map(StreetCrowd.label) ?? "Você", text: SoundTables.script[key] ?? "") }
+        func pair(_ first: String, _ second: String, _ kind: Courtesy.Kind, after: Double) {
+            met[r.id] = now
+            react(kind, to: r, hero)
+            queue = [(line(first, nil), now, now + after), (line(second, r), now + after, now + after + 1.75)]
+            fresh.append(voice(first, nil))
+            answer = (now + after, voice(second, r))
+        }
+        switch words {
+        case .ask: pair("well", "come", .ask, after: 1.13)
+        case .thank: pair("thank", "goodbye", .thanks, after: 1.12)
+        case .space, .wait, .here, .sorry:
+            let isShort = words == .space || words == .wait
+            if isShort && !queue.isEmpty { return false }
+            queue = [(line(words.rawValue, r), now, now + (isShort ? 1.63 : 2.36))]
+            answer = nil
+            fresh.append(voice(words.rawValue, r))
+        }
+        return true
+    }
+
+    func clear() { queue = []; fresh = []; answer = nil; courtesy = nil; partner = nil }
 }

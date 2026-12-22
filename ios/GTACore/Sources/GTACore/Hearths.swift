@@ -45,8 +45,8 @@ public final class Hearths {
         return 0.96 + 0.055 * sin(t * 13 + m.x) + quick
     }
 
-    /// Everything within `range`, chunk by chunk, for the list that is written in every frame.
-    public func drawn(_ life: Household, hero: Vec2, time: Double, range: Double, limit: Int) -> (instances: [SceneryInstance], runs: [LoosePieces.Run]) {
+    /// Everything within `range`, chunk by chunk, for the list that is written in every frame. `lever` is the one he holds, and where it points.
+    public func drawn(_ life: Household, hero: Vec2, time: Double, range: Double, limit: Int, lever held: (house: Int, axis: Point3)? = nil) -> (instances: [SceneryInstance], runs: [LoosePieces.Run]) {
         var lists: [Shape: [SceneryInstance]] = [:]
         func put(_ shape: Shape, _ m: Mount, up: Double, out: Double = 0, turn: Double, scale: Double = 1) {
             var i = SceneryInstance(x: Float(m.x + sin(m.rot) * out), y: Float(m.y + up), z: Float(m.z + cos(m.rot) * out), turn: Float(remainder(turn, 2 * .pi)))
@@ -64,6 +64,7 @@ public final class Hearths {
                 // Leans a little into the yard: the shortest turn from upright to that direction.
                 let lean = 0.17, w = 1 + (1 - lean * lean).squareRoot(), size = (w * w + lean * lean).squareRoot()
                 lever.rotation = SIMD4([lean * cos(m.rot), 0, -lean * sin(m.rot), w].map { Int16($0 / size * 32767) })
+                if let held, held.house == m.house { lever.rotation = Rotation3(fromUp: held.axis).packed }
                 lists[.lever, default: []].append(lever)
                 if work != nil { put(.kernels, m, up: 0.436 - 0.053 * progress, turn: m.rot, scale: 1 - 0.39 * progress) }
             case .lamp:

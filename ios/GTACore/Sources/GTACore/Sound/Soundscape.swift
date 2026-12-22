@@ -14,7 +14,8 @@ public final class Soundscape {
     private let town = TownSound(), wild = NatureSound(), street = StreetVoices()
     private var chimes: [Chime: SoundSamples] = [:]
     private var calls: [String: Int] = [:]
-    private var speech: Int?
+    private let rope = WellSound()
+    private var speech: Int?, winch: Int?, yard: Int?
     private var paused = false
 
     public init(rate: Double, habitats: [NatureEmitter]) {
@@ -36,7 +37,7 @@ public final class Soundscape {
             mixer.silence(.world)
             town.stop(); wild.stop(); street.clear()
             calls.removeAll()
-            speech = nil
+            (speech, winch, yard) = (nil, nil, nil)
         }
         applyLevel()
     }
@@ -76,15 +77,18 @@ public final class Soundscape {
         }
         town.begin(dt)
         for d in game.deeds { if d.id == "stone:skip" { town.skip(d.strength) } else { town.deed(d.id, service: d.service, coins: d.coins) } }
-        town.world(dt, mix(game))
+        let around = mix(game)
+        town.world(dt, around)
+        if let animals = game.animals { town.animals(animals.sounds(dt, around)) }
         for c in town.cues {
             guard let samples = c.source == .tape ? tape : effects else { continue }
             let first = Double(c.offset) / samples.rate, length = Double(c.length) / samples.rate
             mixer.play(samples, from: first, lasting: length, gain: c.gain, rate: c.rate, pan: c.pan, after: c.after, fadeOut: 0.004)
             started += 1
         }
+        made(game)
         let ear = Point3(x: here.x, y: game.motion.y + 1.55, z: here.z)
-        for e in wild.update(dt, ear: ear, yaw: yaw, habitats, lengths: nature.mapValues(\.seconds)) {
+        for e in wild.update(dt, ear: ear, yaw: yaw, habitats + (game.animals?.visible.map(\.emitter) ?? []), lengths: nature.mapValues(\.seconds)) {
             switch e {
             case .start(let id, let kind, let offset, let duration, let gain, let pan):
                 let fade = min(0.22, duration / 4)
@@ -93,6 +97,27 @@ public final class Soundscape {
             case .move(let id, let gain, let pan): if let call = calls[id] { mixer.move(call, gain: gain, pan: pan, over: 0.12) }
             case .stop(let id): if let call = calls.removeValue(forKey: id) { mixer.stop(call) }
             }
+        }
+    }
+
+    /// The rope of the well and the two sounds of the donkey, which are computed and not recorded.
+    private func made(_ game: GameSimulation) {
+        switch rope.update(game.draw.rig?.frame, enabled: true, boosted: game.draw.boosted) {
+        case .play(let take, let from, let lasting, let rate):
+            if let winch { mixer.stop(winch, over: WellSound.fadeOut) }
+            winch = mixer.play(WellSound.samples(take), from: from, lasting: lasting, gain: WellSound.gain, rate: rate, fadeIn: WellSound.fadeIn, fadeOut: WellSound.fadeOut)
+            started += 1
+        case .stop:
+            if let winch { mixer.stop(winch, over: WellSound.fadeOut) }
+            winch = nil
+        case nil: break
+        }
+        for cue in game.animals?.bond.takeCues() ?? [] {
+            if let yard { mixer.stop(yard, over: 0.07) }
+            yard = nil
+            guard let sound = cue == .whistle ? YardSound.whistle : cue == .rub ? .rub : nil else { continue }
+            yard = mixer.play(sound.recording, gain: sound.gain)
+            started += 1
         }
     }
 
@@ -121,7 +146,9 @@ public final class Soundscape {
         }
         s.movement.wet = m.wet
         s.movement.airborne = m.airborne
-        s.movement.climbing = m.mode == .climb
+        s.movement.climbing = m.mode == .climb || game.roofs?.ascent.isActive == true
+        s.movement.rung = game.roofs?.rung ?? 0
+        s.movement.terrace = game.roofs?.terrace != nil
         s.movement.grabbed = m.grabbed
         s.movement.stone = m.onStone
         s.movement.leap = m.leap

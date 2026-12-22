@@ -59,7 +59,8 @@ public enum VillageMap {
         case .lamp: return fixture(.lamp)
         case .worktable: return nearest((game.people?.tables ?? []).map { MapPin(at: $0, label: "Mesa de artesanato") })
         case .pier: return nearest((game.world.quay?.entrances ?? []).map { MapPin(at: $0, label: "Cais") })
-        case .chicken, .donkey: return nil
+        case .chicken: return game.animals?.pin(.chicken, near: here)
+        case .donkey: return game.animals?.pin(.donkey, near: here)
         }
     }
 }

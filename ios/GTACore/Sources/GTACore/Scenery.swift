@@ -47,6 +47,8 @@ public struct SceneryFile {
     public struct Quay: Decodable, Sendable {
         public struct Pier: Decodable, Sendable {
             public let x, z, length, half, top, base: Double
+            /// Length of the stone part, which begins at the shore. The rest is boards on piles.
+            public let masonry: Double?
             public let knots: [[[Double]]]
         }
         public let piers: [Pier]

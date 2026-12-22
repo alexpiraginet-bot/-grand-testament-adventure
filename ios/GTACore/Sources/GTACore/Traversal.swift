@@ -119,6 +119,8 @@ public final class Traversal {
     public var standing: Bool { !airborne && !swimming && climb == nil }
     public var climbing: Bool { climb != nil }
     public var vaulting: Bool { vault != nil }
+    /// Nothing carries his feet: he is in the air, swims or pulls himself up.
+    public var inMotion: Bool { airborne || swimming || climbing }
     /// Jumping from a boat over its side.
     public var isClearingBoat: Bool { dismount > 0 }
     public var onStone: Bool { (grip ?? climb?.grip)?.stone ?? false }

@@ -73,6 +73,9 @@ extension Animal {
 public enum YardSound: CaseIterable, Sendable {
     case rub, whistle
     public var gain: Double { self == .rub ? 0.82 : 0.84 }
+    private static let rubbing = YardSound.rub.samples, whistling = YardSound.whistle.samples
+    /// `samples`, computed once.
+    var recording: SoundSamples { self == .rub ? Self.rubbing : Self.whistling }
 
     public var samples: SoundSamples {
         let rate = 24000.0, tau = 2 * Double.pi

@@ -55,8 +55,8 @@ public final class Quay {
     /// The floor of the pier or the top of a stone under the feet, −∞ where there is neither.
     public func height(_ x: Double, _ z: Double) -> Double { max(deck(x, z) ?? -.infinity, footing(x, z)) }
 
-    func footing(_ x: Double, _ z: Double) -> Double {
-        let r = Self.ring
+    /// `r` is the foot of the walking body; a sole asks for a smaller patch.
+    func footing(_ x: Double, _ z: Double, ring r: Double = Quay.ring) -> Double {
         return z < low.z - r || z > high.z + r || x < low.x - r || x > high.x + r ? -.infinity : around(x, z, r)
     }
 
@@ -215,13 +215,20 @@ public final class Quay {
     }
 }
 
-/// Pulling himself onto the dry-stone walls of the courtyards: port of `ledge` in src/traversal-stone.ts. The running
-/// vault over them is not here.
+/// Pulling himself onto the dry-stone walls of the courtyards: port of `ledge` in src/traversal-stone.ts. The pass on one
+/// hand over them is in StoneVault.swift.
 public struct StoneWalls {
     private static let facing = cos(24 * Double.pi / 180), reach = 0.615, rises = 0.6...1.6
     let walls: [Obstacle]
 
-    init(_ walls: [Obstacle]) { self.walls = walls.filter { $0.hx >= 0.4 && $0.hz >= 0.195 && $0.top > $0.bottom } }
+    /// The pass over a wall asks whether anything else stands in its lane, so each wall must be the very object of the physics.
+    init(_ walls: [Obstacle], in physics: VillagePhysics) {
+        self.walls = walls.filter { $0.hx >= 0.4 && $0.hz >= 0.195 && $0.top > $0.bottom }.map { w in
+            physics.solids(at: w.x, w.z).first { o in
+                abs(o.x - w.x) + abs(o.z - w.z) < 1e-3 && abs(o.hx - w.hx) + abs(o.hz - w.hz) < 1e-3 && abs(o.rot - w.rot) + abs(o.top - w.top) < 1e-3
+            } ?? w
+        }
+    }
 
     func ledge(_ physics: VillagePhysics, _ p: Vec2, _ y: Double, _ heading: Double, _ drive: Drive, _ speed: Double, busy: (Double, Double) -> Bool) -> Grip? {
         if y < 0 || drive.run || drive.loaded || speed > 1.28 { return nil }

@@ -45,6 +45,10 @@ public final class Handwork {
     /// The jar of an order, a piece of a table or one on its way to his hands.
     public var carrying: Bool { bench.held != nil || delivering || transfer != nil }
 
+    /// What both hands hold now, and how far his arms have followed something that he throws, `dt` later.
+    var inHands: WorkKind? { transfer != nil ? nil : delivering ? .jar : bench.held?.kind }
+    func release(in dt: Double) -> Double? { transfer.flatMap { $0.toss ? min(1, ($0.t + dt) / $0.duration) : nil } }
+
     func targets(_ p: Walker, speed: Double) -> [ActionTarget] { delivering || transfer != nil ? [] : bench.targets(p, speed: speed) }
 
     func use(_ action: Workshop.Action, _ p: Walker, speed: Double) -> Bool {

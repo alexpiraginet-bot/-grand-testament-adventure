@@ -30,6 +30,8 @@ public final class DonkeyBond {
     private var attention = 0.0, release = 0.0, turning = 0.0, lock = 0.0
     public private(set) var side = 1.0
     var cues: [YardCue] = []
+    /// What began or ended since the last call.
+    public func takeCues() -> [YardCue] { defer { cues = [] }; return cues }
 
     init(_ care: AnimalCare, _ life: Household, isReady: @escaping (Animal) -> Bool, clear: @escaping (Animal, Vec2, Vec2) -> Bool) {
         (self.care, self.life, self.isReady, self.clear) = (care, life, isReady, clear)

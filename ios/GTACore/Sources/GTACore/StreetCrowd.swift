@@ -30,6 +30,8 @@ public final class StreetCrowd {
     private let motion: StreetMotion
     private let contact: StreetContact
     private let selection: Selection
+    /// Whoever of them shows the hero the way to a well.
+    public let guide: WellGuide
     private var last = Vec2(.infinity, .infinity)
     private var neighbours: [Resident] = [], ranked: [Resident] = []
     private var distances: [Double]
@@ -49,6 +51,7 @@ public final class StreetCrowd {
         self.selection = selection
         distances = [Double](repeating: 0, count: people.count)
         motion = StreetMotion(space, bodies, people, plan.harbor)
+        guide = WellGuide(space, bodies, plan.market) { selection.on[$0.id] }
         let harbor = plan.harbor
         contact = StreetContact(bodies, isNear: { selection.on[$0.id] }, label: Self.label) { r, side, dx, dz in
             let x = r.pos.x - dz * side * 0.63, z = r.pos.z + dx * side * 0.63
@@ -82,6 +85,8 @@ public final class StreetCrowd {
         }
         let step = dt.isFinite ? max(0, min(dt, 0.105)) : 0
         contact.tick(player, step)
+        let guided = guide.actor
+        guide.tick(player, step, others: companions, inLane: inLane)
         // Prefer the previous occupant at the edge of a full budget, so distant people do not flicker.
         func order(_ r: Resident) -> Double { distances[r.id] * (selection.on[r.id] ? 0.95 : 1) }
         ranked.sort { a, b in
@@ -96,7 +101,7 @@ public final class StreetCrowd {
             near.append(r)
             selection.on[r.id] = true
             r.lod = d2 < 100 && i < 12 ? 0 : d2 < 23 * 23 && i < 40 ? 1 : 2
-            if step > 0 { motion.update(r, step, distance2: d2) }
+            if step > 0 && r !== guided { motion.update(r, step, distance2: d2) }
         }
     }
 
@@ -117,11 +122,12 @@ public final class StreetCrowd {
     /// Any inhabitant, near or not. Ask before placing something in the street.
     public func occupied(_ x: Double, _ z: Double, radius: Double) -> Bool { bodies.blocked(x, z, radius) }
 
-    /// Takes the place of `physics.moveBody` in the hero's movement: the same walls plus the people.
+    /// Takes the place of `physics.moveBody` in the hero's movement: the same walls plus the people. `bend` leads the step around
+    /// others who stand in the street.
     public func moveHero(_ physics: VillagePhysics, _ p: Vec2, dx: Double, dz: Double, feetY: Double, grounded: Bool,
-                         other: (Double, Double) -> Bool = { _, _ in false }) -> Vec2 {
+                         bend: (Vec2) -> Vec2 = { $0 }, other: (Double, Double) -> Bool = { _, _ in false }) -> Vec2 {
         if isAbove(physics, p, feetY) { return physics.moveBody(p, dx: dx, dz: dz, feetY: feetY, grounded: grounded, other: other) }
-        let step = pass(p, dx: dx, dz: dz)
+        let step = bend(pass(p, dx: dx, dz: dz))
         return physics.moveBody(p, dx: step.x, dz: step.z, feetY: feetY, grounded: grounded) { other($0, $1) || self.blocks($0, $1, from: p) }
     }
 
@@ -185,7 +191,7 @@ public final class StreetCrowd {
             let until = along - (radius * radius - cross * cross).squareRoot()
             if until < first { first = until; found = a }
         }
-        guard let r = found, first >= 0.075, r.station == nil, !r.deck, r.detour == nil, r.y > 0.06, abs(r.y - height) <= 0.31,
+        guard let r = found, r !== guide.actor, first >= 0.075, r.station == nil, !r.deck, r.detour == nil, r.y > 0.06, abs(r.y - height) <= 0.31,
               cargo(for: r) == nil, contact.canAsk(r) else { return nil }
         // A traveller already clearing the line needs no intervention.
         if r.route.count > 1 && r.wait < 0.52 {
