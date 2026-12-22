@@ -245,3 +245,20 @@ public func galileeRelief(_ field: GalileeField) -> [UInt8] {
     }
     return rgba
 }
+
+extension StreetSpace {
+    /// A pair of travellers may walk from `a` to `b`: free of walls, dry, and on a road that climbs gently.
+    func roadClear(_ a: Vec2, _ b: Vec2) -> Bool {
+        if blocked(a, b) { return false }
+        let d = squared(a, b).squareRoot(), n = max(1, Int((d / 8).rounded(.up)))
+        var y = height(a)
+        if !(y > 0.22) { return false }
+        for i in 1...n {
+            let u = Double(i), k = Double(n)
+            let v = height(i == n ? b : Vec2(a.x + (b.x - a.x) * u / k, a.z + (b.z - a.z) * u / k))
+            if !(v > 0.22) || abs(v - y) > 0.32 * d / k + 0.025 { return false }
+            y = v
+        }
+        return true
+    }
+}
