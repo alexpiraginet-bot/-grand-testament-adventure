@@ -27,8 +27,8 @@ public final class HeroRig {
     public struct Figure {
         public let place: Mat4
         public let joints: [Mat4]
-        /// Vertices of the tunic that rest on the saddle, before their joints move them. All others stay as they are.
-        public internal(set) var tunic: [(vertex: Int, position: Float3)] = []
+        /// The vertices of `HeroTunic` that rest on the saddle.
+        public internal(set) var tunic: [HeroTunic.Fold] = []
     }
     struct Body { var at: Frame3, bones: [Frame3] }
 
@@ -45,7 +45,8 @@ public final class HeroRig {
     }
     private struct Leg { let side: Double, limb: Limb, toe: Int }
 
-    private let rig: AnimalRig, joints: [Int], inverseBind: [Mat4], vertices: [SkinnedVertex], panel: [Int]
+    private let rig: AnimalRig, joints: [Int], inverseBind: [Mat4]
+    let tunic: HeroTunic
     /// His standing pose, as seen from the parents and from himself.
     private let standing, neutral: [Frame3]
     private let hips: Int, trunk: [Int]
@@ -93,9 +94,7 @@ public final class HeroRig {
         (self.rig, self.standing, self.neutral, self.trunk, self.hips) = (rig, standing, neutral, trunk, hips)
         joints = g.skins[0].joints
         inverseBind = try g.inverseBinds(file)
-        vertices = model.vertices
-        let isLower = joints.map { j in ["Hips", "UpLeg", "Leg"].contains { names[j].hasSuffix($0) } }
-        panel = vertices.indices.filter { isLower[Int(model.vertices[$0].joints[0])] }
+        tunic = HeroTunic(model.vertices, joints: joints.map { names[$0] })
     }
 
     private static func arm(_ side: Double, _ shoulder: Int, _ limb: Limb, _ fingers: [[Int]], _ neutral: [Frame3]) -> Arm {
@@ -252,56 +251,5 @@ public final class HeroRig {
         }
         func blend(_ new: Frame3, _ old: Frame3) -> Frame3 { weight < 1 ? Frame3(at: new.at.mixed(old.at, 1 - weight), turn: new.turn.slerped(to: old.turn, 1 - weight), size: new.size) : new }
         body = Body(at: blend(at, body.at), bones: b.indices.map { blend(b[$0], body.bones[$0]) })
-    }
-
-    /// The tunic is one closed cloth: between his legs it would stretch through the back of the donkey. It is lifted onto a round
-    /// seat and hangs freely on both sides.
-    func drape(_ figure: Figure, _ pose: RiderPose, _ body: Body) -> [(vertex: Int, position: Float3)] {
-        guard pose.mount > 0.15 else { return [] }
-        // The hem gathers on the saddle while the leg swings over the croup.
-        let gather = Float(smoothstep(pose.mount, 0.46, 0.67) * (1 - smoothstep(pose.mount, 0.82, 0.97)))
-        let radius: Float = 0.252 + 0.015 * gather, height: Float = 0.296
-        let seat = pose.seat.place * Frame3(at: pose.seat.grip.seat, turn: RiderFrame.saddle(pose.seat.grip)), inside = (seat.inverse * body.at).matrix
-        let maps = figure.joints.map { inside * $0 }
-        func step(_ x: Float, _ a: Float, _ b: Float) -> Float { let t = min(1, max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
-        var out: [(vertex: Int, position: Float3)] = []
-        for i in panel {
-            let v = vertices[i], w = v.weights, p = Float3(v.px, v.py, v.pz), weights = Float4(w.x, w.y, w.z, w.w)
-            var q = Float3(repeating: 0)
-            for k in 0..<4 where weights[k] > 0 { q += maps[Int(v.joints[k])].point(p) * weights[k] }
-            let x = q.x, y = q.y, z = q.z + 0.08
-            guard abs(x) <= 0.36, y <= 0.18, z <= 0.90, z >= -0.55 else { continue }
-            let u = abs(x) / radius
-            // The middle of the hem stays behind the withers.
-            let dz: Float = 0.68 * max(0, -0.105 - z) * (1 - step(u, 0.50, 1.04)) * (1 - step(y, 0.012, 0.10))
-            let top: Float = 0.002 + 0.029 * gather + 0.047 * step(z + dz, 0.126, 0.41) + 0.034 * step(-z - dz, 0.008, 0.19)
-            let h = 1 + (y - top) / height, high = max(0, h), d = u * u + high * high
-            if d >= 1.8 && dz == 0 { continue }
-            // Rays like a fan: up in the middle, sideways at the flanks.
-            let dx = u < 1 ? u * (1 - 0.78 * gather * (1 - u)) : 1, dy = 1 - dx, area = dx * dx + dy * dy
-            var t: Float
-            if d < 1 {
-                let b = u * dx + h * dy
-                t = (max(0, b * b + area * (1 - u * u - h * h)).squareRoot() - b) / area
-                if h + t * dy < 0 { t = (1 - u) / dx }
-            } else {
-                t = (d.squareRoot() - d) / max(0.2, u * dx + high * dy)
-            }
-            t = 0.5 * (t + (t * t + 0.046 / area).squareRoot()) * step(t, -0.34, -0.08)
-            var move = Float3((x < 0 ? -radius : x > 0 ? radius : 0) * dx * t, height * dy * t, dz)
-            if z > 0.72 || z < -0.40 { move *= step(z, -0.55, -0.40) * (1 - step(z, 0.72, 0.90)) }
-            // Back through the skin, so that the shader needs to know nothing of it.
-            var skin = (Float4(repeating: 0), Float4(repeating: 0), Float4(repeating: 0))
-            for k in 0..<4 where weights[k] > 0 {
-                let m = maps[Int(v.joints[k])]
-                skin.0 += m.c0 * weights[k]
-                skin.1 += m.c1 * weights[k]
-                skin.2 += m.c2 * weights[k]
-            }
-            let (a, b, c) = (Float3(skin.0.x, skin.0.y, skin.0.z), Float3(skin.1.x, skin.1.y, skin.1.z), Float3(skin.2.x, skin.2.y, skin.2.z)), bc = cross(b, c), size = dot(a, bc)
-            guard abs(size) >= 0.01 else { continue }
-            out.append((i, p + Float3(dot(bc, move), dot(cross(c, a), move), dot(cross(a, b), move)) / size))
-        }
-        return out
     }
 }

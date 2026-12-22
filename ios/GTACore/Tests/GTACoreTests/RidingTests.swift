@@ -116,9 +116,10 @@ final class RidingTests: XCTestCase {
             for e in ride.frames { compare(RiderFrame(climbing: e[0], side: ride.side, from: origin, pad, scale: ride.scale), Array(e.dropFirst()), "\(ride.scale), \(e[0])") }
         }
     }
+}
 
-    // MARK: The private hero
-
+/// The mesh of the hero itself; without the private files both tests are skipped.
+final class RiderBodyTests: XCTestCase {
     private struct Measures: Decodable {
         struct Hand: Decodable { let side, t, scale: Double; let hero, palm, bones: [Double] }
         struct Ride: Decodable { let side, scale, bank, mount: Double; let gait, foot, place, bones, pad, reach: [Double]; let moved: Int }
@@ -168,7 +169,7 @@ final class RidingTests: XCTestCase {
             compare([body.at.at], Array(r.place[..<3]), 1e-3, "place \(i)")
             compare(places(body), r.bones, 1e-3, "ride \(i)")
 
-            let figure = rig.figure(body), tunic = rig.drape(figure, rider, body)
+            let figure = rig.figure(body), tunic = rig.tunic.drape(figure.joints, figure.place, over: seat, mount: r.mount)
             near(Double(tunic.count), Double(r.moved), 6, "tunic \(i)")
             var skin = model.vertices, low = Double3(repeating: .infinity), high = -low, sum = Double3()
             for t in tunic { (skin[t.vertex].px, skin[t.vertex].py, skin[t.vertex].pz) = (t.position.x, t.position.y, t.position.z) }

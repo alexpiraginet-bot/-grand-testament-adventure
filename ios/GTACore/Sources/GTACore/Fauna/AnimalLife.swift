@@ -37,8 +37,9 @@ public final class AnimalLife {
     private let herd: AnimalHerd, motion: AnimalMotion, isPerson: AnimalGround.Occupied
     private var shown: [Animal] = [], seen: Set<String> = [], met: Set<String> = []
     private var sound = AnimalSound(), pat = PatPose()
-    /// Where he stands, and where that is beside the donkey since the way to the saddle or from it began.
-    private var stand = Frame3(), landing: (at: Point3, origin: Double3)?
+    private var stand = Frame3()
+    /// Where he left the street or comes back to it, and where that was beside the donkey when this way began. Nil in the saddle.
+    private(set) var landing: (at: Point3, origin: Double3)?
 
     /// Without `models` there are no animals. `isPerson` answers for the people in the street, `isTaken` for what lies there now
     /// and is not in `ground`, and `isShore` for the planks, the moored boats and the quays, where no donkey goes.
@@ -190,7 +191,7 @@ public final class AnimalLife {
         }
         rig.ride(rider, &body)
         var figure = rig.figure(body)
-        figure.tunic = rig.drape(figure, rider, body)
+        figure.tunic = rig.tunic.drape(figure.joints, figure.place, over: rider.seat, mount: rider.mount)
         return figure
     }
 
