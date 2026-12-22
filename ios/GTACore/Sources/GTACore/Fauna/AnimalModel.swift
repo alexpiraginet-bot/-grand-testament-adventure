@@ -65,6 +65,16 @@ struct FigureFile: Decodable {
             return Mat4(column(0), column(1), column(2), column(3))
         }
     }
+    /// No bone of these figures changes its size.
+    func clip(_ file: Bytes, _ animation: Animation) throws -> AnimalRig.Clip {
+        let tracks = try animation.channels.filter { $0.target.path != "scale" }.map { channel -> AnimalRig.Track in
+            let s = animation.samplers[channel.sampler], turns = channel.target.path == "rotation", width = turns ? 4 : 3
+            let times = try read(file, s.input, 1).map(Double.init), raw = try read(file, s.output, width).map(Double.init)
+            let values = times.indices.map { i in SIMD4(raw[i * width], raw[i * width + 1], raw[i * width + 2], turns ? raw[i * width + 3] : 0) }
+            return AnimalRig.Track(bone: channel.target.node, turns: turns, times: times, values: values)
+        }
+        return AnimalRig.Clip(duration: tracks.map { $0.times.last! }.max() ?? 0, tracks: tracks)
+    }
     var parents: [Int] {
         var out = [Int](repeating: -1, count: nodes.count)
         for (i, node) in nodes.enumerated() { for child in node.children ?? [] { out[child] = i } }
@@ -96,7 +106,20 @@ extension BoneTree {
 
 /// Bones with their rest and the two clips, all in the metres of the animal: it stands at the origin and looks to -z.
 struct AnimalRig: BoneTree {
-    struct Track { let bone: Int; let turns: Bool; let times: [Double]; let values: [SIMD4<Double>] }
+    struct Track {
+        let bone: Int, turns: Bool, times: [Double], values: [SIMD4<Double>]
+
+        static func mixed(_ a: SIMD4<Double>, _ b: SIMD4<Double>, _ u: Double, turns: Bool) -> SIMD4<Double> {
+            guard turns else { return a + (b - a) * u }
+            let q = Rotation3(x: a.x, y: a.y, z: a.z, w: a.w).slerped(to: Rotation3(x: b.x, y: b.y, z: b.z, w: b.w), u)
+            return SIMD4(q.x, q.y, q.z, q.w)
+        }
+        func at(_ time: Double) -> SIMD4<Double> {
+            let next = times.firstIndex { $0 > time } ?? times.count
+            if next == 0 || next == times.count { return values[max(0, next - 1)] }
+            return Self.mixed(values[next - 1], values[next], (time - times[next - 1]) / (times[next] - times[next - 1]), turns: turns)
+        }
+    }
     struct Clip {
         let duration: Double
         let tracks: [Track]
@@ -108,15 +131,11 @@ struct AnimalRig: BoneTree {
         /// Pulls the bones towards the moment `time`; weight 1 puts them there.
         func apply(_ bones: inout [Frame3], _ time: Double, weight: Double = 1) {
             for track in tracks {
-                let next = track.times.firstIndex { $0 > time } ?? track.times.count, a = track.values[max(0, next - 1)]
-                let b = track.values[min(next, track.values.count - 1)]
-                let u = next == 0 || next == track.times.count ? 0 : (time - track.times[next - 1]) / (track.times[next] - track.times[next - 1])
+                let v = track.at(time)
                 if track.turns {
-                    let q = Rotation3(x: a.x, y: a.y, z: a.z, w: a.w).slerped(to: Rotation3(x: b.x, y: b.y, z: b.z, w: b.w), u)
-                    bones[track.bone].turn = bones[track.bone].turn.slerped(to: q, weight)
+                    bones[track.bone].turn = bones[track.bone].turn.slerped(to: Rotation3(x: v.x, y: v.y, z: v.z, w: v.w), weight)
                 } else {
-                    let p = a + (b - a) * u
-                    bones[track.bone].at = bones[track.bone].at.mixed(Double3(p.x, p.y, p.z), weight)
+                    bones[track.bone].at = bones[track.bone].at.mixed(Double3(v.x, v.y, v.z), weight)
                 }
             }
         }
@@ -180,13 +199,7 @@ public final class AnimalModel {
         }
         func clip(_ name: String) throws -> AnimalRig.Clip {
             guard let animation = g.animations.first(where: { $0.name == name }) else { throw ModelError.invalid("missing clip " + name) }
-            let tracks = try animation.channels.map { channel -> AnimalRig.Track in
-                let s = animation.samplers[channel.sampler], turns = channel.target.path == "rotation", width = turns ? 4 : 3
-                let times = try read(s.input, 1).map(Double.init), raw = try read(s.output, width).map(Double.init)
-                let values = times.indices.map { i in SIMD4(raw[i * width], raw[i * width + 1], raw[i * width + 2], turns ? raw[i * width + 3] : 0) }
-                return AnimalRig.Track(bone: channel.target.node, turns: turns, times: times, values: values)
-            }
-            return AnimalRig.Clip(duration: tracks.map { $0.times.last! }.max() ?? 0, tracks: tracks)
+            return try g.clip(file, animation)
         }
         // The hen was reviewed standing in the first frame of her walk; the donkey has a clip of its own.
         let walk = try clip(kind == .chicken ? "bird-walk-inplace-r8-r2" : "donkey-walk-inplace-r8")

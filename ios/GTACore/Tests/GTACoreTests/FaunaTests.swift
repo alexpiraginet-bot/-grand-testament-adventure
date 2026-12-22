@@ -38,14 +38,14 @@ struct Yards {
     let physics = VillagePhysics(Street.village.terrain, homes: Street.village.homes, extras: Street.complete.exterior)
     let life: Household, animals: AnimalLife, start: Vec2
 
-    init(trees: [[Double]] = FaunaReference.shared.trees, isPerson: @escaping AnimalGround.Occupied = { _, _, _ in false }) {
+    init(trees: [[Double]] = FaunaReference.shared.trees, models: [AnimalModel] = [], isPerson: @escaping AnimalGround.Occupied = { _, _, _ in false }) {
         life = Household(physics)
         life.bind("teste", MemoryStore())
         life.bag.grain = 3
         life.bag.water = 3
         let at = Street.village.terrain.meta.points.start
         start = Vec2(at[0], at[1])
-        animals = AnimalLife(kinds: [.chicken, .donkey], AnimalFigures([]), life, ground: AnimalGround(physics, obstacles: Street.complete.obstacles, trees: trees),
+        animals = AnimalLife(kinds: [.chicken, .donkey], AnimalFigures(models), life, ground: AnimalGround(physics, obstacles: Street.complete.obstacles, trees: trees),
                              routes: Street.village.routes, buildings: Street.village.homes.map(\.plan), start: start,
                              isPerson: isPerson, isTaken: { _, _, _ in false }, isShore: { _, _ in false })
     }
