@@ -780,18 +780,22 @@ fragment float4 contactFragment(ContactVaryings in [[stage_in]]) {
 
 // MARK: Hero
 
-vertex Varyings skinnedVertex(uint id [[vertex_id]], const device SkinnedVertex *v [[buffer(0)]], constant Frame &f [[buffer(1)]],
-                              const device float4x4 *model [[buffer(2)]], const device float4x4 *joints [[buffer(4)]]) {
+static Varyings skinned(const device SkinnedVertex &v, constant Frame &f, const device float4x4 *model, const device float4x4 *joints) {
     Varyings out;
-    float4x4 m = model[0] * skin(v[id], joints);
-    float4 world = m * float4(float3(v[id].position), 1);
+    float4x4 m = model[0] * skin(v, joints);
+    float4 world = m * float4(float3(v.position), 1);
     out.position = seen(world.xyz, f);
     out.world = world.xyz;
-    out.normal = (m * float4(float3(v[id].normal), 0)).xyz;
-    out.uv = float2(v[id].uv);
+    out.normal = (m * float4(float3(v.normal), 0)).xyz;
+    out.uv = float2(v.uv);
     out.color = 1;
     out.surface = 0;
     return out;
+}
+
+vertex Varyings skinnedVertex(uint id [[vertex_id]], const device SkinnedVertex *v [[buffer(0)]], constant Frame &f [[buffer(1)]],
+                              const device float4x4 *model [[buffer(2)]], const device float4x4 *joints [[buffer(4)]]) {
+    return skinned(v[id], f, model, joints);
 }
 
 fragment float4 heroFragment(Varyings in [[stage_in]], constant Frame &f [[buffer(1)]], texture2d<float> baseColor [[texture(0)]],
@@ -808,7 +812,7 @@ fragment float4 heroFragment(Varyings in [[stage_in]], constant Frame &f [[buffe
 /// The blanket and the bridle of the donkey. `shade` darkens the picture in the folds.
 vertex Varyings padVertex(uint id [[vertex_id]], const device SkinnedVertex *v [[buffer(0)]], constant Frame &f [[buffer(1)]],
                           const device float4x4 *model [[buffer(2)]], const device float4x4 *joints [[buffer(4)]], const device float *shade [[buffer(5)]]) {
-    Varyings out = skinnedVertex(id, v, f, model, joints);
+    Varyings out = skinned(v[id], f, model, joints);
     out.color = shade[id];
     return out;
 }
