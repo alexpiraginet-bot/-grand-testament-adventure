@@ -68,7 +68,8 @@ Destino: GTACore e App.
 | `gamepad`, `gamepad-focus`, `gamepad-input` | Input.swift | GameController |
 | `look`, `postfx` | Shaders.metal | oclusão e tratamento de imagem |
 | `display-camera`, `preferences` | Settings.swift |  |
-| `lake-ripple-depth`, `lake-wind`, `swim-wake`, `wet-cloth` | Shaders.metal |  |
+| `swim-wake` | Shore/SwimWake.swift | espuma, gotas e anéis, comparados quadro a quadro |
+| `lake-ripple-depth`, `lake-wind`, `wet-cloth` | Shaders.metal |  |
 | `photo`, `portrait-actor`, `portrait-geometry`, `portrait-pose` | Photo.swift |  |
 | `bench`, `bench-batches`, `scene-memory`, `session-log`, `simulation-settings` | Instruments e -medir | as medições passam a ser as do Xcode |
 | `context-action`, `interactions`, `quick-wheel` | GameSimulation.swift |  |
@@ -105,7 +106,7 @@ Destino: GTACore e App.
 | `quarter`, `quarter-cloth`, `quarter-curves`, `quarter-goods`, `quarter-ground`, `quarter-house`, `quarter-kit`, `quarter-light`, `quarter-lines`, `quarter-lod`, `quarter-masonry`, `quarter-net`, `quarter-pantry`, `quarter-vines`, `quarter-worker` | Quarter.swift |  |
 | `door-arrival`, `fabric-source`, `prop-grounding`, `settlement-details`, `village-detail-r13`, `village-facade-layout`, `village-furnishings`, `village-light`, `village-tape` | Village.swift |  |
 | `town-audio`, `town-life-layout`, `yard-sound` | Audio.swift |  |
-| `bench-rest` | Rest.swift |  |
+| `bench-rest` | Shore/BenchRest.swift | sem a pose sentada do herói |
 | `ground-cover`, `ground-cover-layout`, `ground-cover-shapes`, `ground-village`, `grove`, `grove-camera`, `grove-layout`, `grove-shapes`, `grove-textures`, `rock-batches`, `rock-grounding` | Vegetation.swift | instâncias na GPU |
 
 ## Etapa 5 · animais e água
@@ -123,7 +124,8 @@ Destino: GTACore e App.
 | `dive-bubbles`, `dive-camera`, `dive-caustics`, `dive-controls`, `dive-light-map`, `dive-optics`, `dive-scene`, `free-dive` | Dive.swift |  |
 | `lake-basket`, `lake-bed-life`, `lake-quay-batches`, `lake-quay-buildings`, `lake-quay-layout`, `lake-quay-props`, `lake-quay-rig`, `lake-quay-scene`, `lake-quay-shore`, `lake-quay-worker`, `lake-quay-yard`, `lake-shoal`, `lake-tilapia` | Lake.swift |  |
 | `portage`, `portage-art`, `portage-grip` | Portage.swift |  |
-| `shore-detail-r13`, `shore-skip-pose`, `shore-skipping` | Shore.swift |  |
+| `shore-skipping` | Shore/StoneSkipping.swift | sem a pose do braço |
+| `shore-detail-r13`, `shore-skip-pose` | Shore/ |  |
 
 ## Etapa 6 · Galileia aberta
 

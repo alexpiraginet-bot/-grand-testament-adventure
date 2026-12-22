@@ -1309,3 +1309,36 @@ Tentativas e correções:
 Limites: nenhum iPhone físico foi usado. FPS, calor, memória e MetalFX continuam **sem medição**, e os níveis de
 qualidade são pontos de partida. Faltam pessoas, nado visível, apoio do pé nos degraus, interiores mobiliados e som.
 Uso de tokens e horas desta sessão: **sem medição**, porque o coletor ainda não lê sessões do Claude.
+
+### 22/12/2026 · iPhone: da primeira fatia à vila jogável
+
+Alex cobrou o jogo inteiro no simulador, não só a primeira fatia. O porte segue por partes na mesma branch.
+Os módulos originais de cena agora rodam no Node e gravam a vila pronta (`cenario.bin`, 31 MB, fora do Git), que o
+app desenha em Metal. Entraram, nesta ordem:
+
+- vila completa, relva, água com reflexo da margem, moradores com conversas e passagem (`b29fb02` a `7eda93e`);
+- objetos soltos com o Jolt 5.7.0, comparado com o Rapier do original (`0d8b70a`, `bb489e6`);
+- moer, assar, comprar, descansar, acender lamparinas, pôr do sol e noite (`14961a4`, `f243340`);
+- sons, história depois do barco, Bíblia, mapa, ofícios e créditos (`7012292`, `715786f`);
+- rede de pesca e vasos de barro que quebram (`a951c14`);
+- barco a remo de Cafarnaum e a frota no lago (`3ac4154`, `036a102`);
+- busca de caminho a pé (`0111179`), bancos, pedrinhas que quicam e espuma do nado (nesta entrada).
+
+Como foi verificado: 179 testes em 30 classes passaram no WSL. Eles comparam o Swift com números gravados dos módulos
+originais, entre eles a espuma de 1.500 quadros de caminhada, nado, mergulho e pedrinha. No macOS do GitHub, a
+[execução do commit `dec8ab3`](https://github.com/alexpiraginet-bot/-grand-testament-adventure/actions/workflows/ios.yml)
+passou nos 166 testes daquele momento e nos 3 de toque no simulador, e compilou o app para iPhone. Barco, bancos,
+pedrinhas e espuma ainda **não foram vistos em Metal**: só os shaders e a tipagem foram conferidos neste PC.
+
+Tentativas e correções:
+
+- As primeiras fotos da vila saíram embaralhadas: o simulador não soma o vértice inicial de cada peça. O shader passou
+  a ler esse número da própria peça.
+- Jarros e cestos sumiam bem na frente do jogador, porque a distância mínima valia mesmo sem uma versão mais detalhada.
+- A execução de `dec8ab3` terminou com falha em um passo: a conferência dos objetos precisa do Rapier, que é dependência
+  de desenvolvimento e não era instalado no Mac. A instalação foi corrigida e aguarda a próxima execução.
+- O teste da espuma acusou desvio de 1,6 mm. Era o arredondamento do passo de tempo na gravação, não o porte.
+- A cor do lago ao longe era a do céu em qualquer hora. Agora usa a tinta de manhã, pôr do sol e noite do original.
+
+Limites: herói ausente das fotos, porque a malha é privada. FPS, calor, memória e MetalFX em iPhone físico, horas e
+tokens desta sessão: **sem medição**. Faltam as partes listadas em [`ios/README.md`](../ios/README.md).
