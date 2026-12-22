@@ -20,8 +20,14 @@ export type ChannelPair={pixels:Uint8ClampedArray<ArrayBuffer>;vectors:Uint16Arr
 export function readbackPool(bytes:number){
   const colors:Uint8ClampedArray<ArrayBuffer>[]=[],motion:Uint16Array<ArrayBuffer>[]=[];
   let previous:ChannelPair|undefined;
-  return (mapped:ArrayBuffer,displayed?:Uint8ClampedArray,slot?:Uint16Array<ArrayBuffer>):ChannelPair=>{
+  return (mapped:ArrayBuffer,displayed?:Uint8ClampedArray,slot?:Uint16Array<ArrayBuffer>,colour?:Uint8ClampedArray<ArrayBuffer>):ChannelPair=>{
     if(mapped.byteLength!==2*bytes)throw Error('Leitura de imagem incompleta.');
+    if(slot&&colour){
+      // Nobody compares this input later, so it can go straight to the host.
+      if(slot.byteLength!==bytes||colour.byteLength!==bytes||slot.buffer!==colour.buffer||slot.buffer===mapped)throw Error('Área de imagem incompatível.');
+      colour.set(new Uint8ClampedArray(mapped,0,bytes));slot.set(new Uint16Array(mapped,bytes,bytes/2));
+      return {pixels:colour,vectors:slot};
+    }
     let pixels=colors.find(p=>p!==previous?.pixels&&p.buffer!==displayed?.buffer);
     if(!pixels){pixels=new Uint8ClampedArray(bytes);colors.push(pixels);}
     if(slot){
@@ -41,7 +47,8 @@ export function readbackPool(bytes:number){
  * in one queue submission. The canvas has COPY_SRC but no TEXTURE_BINDING.
  * A load from a BGRA view returns RGBA in WGSL, including on Windows.
  * Packing on the device avoids an RGBA16F staging copy and a JS half-float
- * lookup for every pixel. Rows are top-down. One capture may be outstanding.
+ * lookup for every pixel. Rows are top-down. Several captures may be outstanding,
+ * so the next image can be drawn while the previous one is still on its way.
  */
 export function gpuReader(renderer:WebGPURenderer,getMotion:()=>Texture,width:number,height:number){
   const backend=renderer.backend as unknown as Backend;
@@ -66,16 +73,20 @@ export function gpuReader(renderer:WebGPURenderer,getMotion:()=>Texture,width:nu
     }`});
   const pipeline=device.createComputePipeline({label:name,layout:'auto',compute:{module,entryPoint:'main'}});
   const fields=device.createBuffer({label:name,size:2*bytes,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_SRC});
-  const staging=device.createBuffer({label:name,size:2*bytes,usage:GPUBufferUsage.MAP_READ|GPUBufferUsage.COPY_DST});
+  const staging=[0,1,2,3].map(()=>device.createBuffer({label:name,size:2*bytes,usage:GPUBufferUsage.MAP_READ|GPUBufferUsage.COPY_DST}));
   let color:GPUTexture|undefined,motion:GPUTexture|undefined,bindings:GPUBindGroup|undefined;
   let disposed=false;
   const dispose=()=>{
     if(disposed)return;
-    disposed=true;fields.destroy();staging.destroy();color?.destroy();
+    disposed=true;fields.destroy();for(const s of staging)s.destroy();color?.destroy();
   };
   const copy=readbackPool(bytes);
-  const read=async(displayed?:Uint8ClampedArray,slot?:Uint16Array<ArrayBuffer>):Promise<ChannelPair>=>{
-    if(disposed||staging.mapState!=='unmapped')throw Error('Leitura de imagem indisponível.');
+  /** Queue the copy of the image just drawn. `mapped` resolves when it has
+   * arrived. Then call exactly one of take() or release(). */
+  const begin=()=>{
+    if(disposed)throw Error('Leitura de imagem indisponível.');
+    const target=staging.find(s=>s.mapState==='unmapped');
+    if(!target)return null; // every buffer is still on its way: skip this image
     const src=backend.context.getCurrentTexture();
     const flow=backend.get(getMotion()).texture;
     if(!flow||flow.width!==width||flow.height!==height||src.width!==width||src.height!==height||
@@ -95,12 +106,19 @@ export function gpuReader(renderer:WebGPURenderer,getMotion:()=>Texture,width:nu
     const pass=cmd.beginComputePass({label:name});
     pass.setPipeline(pipeline);pass.setBindGroup(0,bindings);
     pass.dispatchWorkgroups(Math.ceil(width/8),Math.ceil(height/8));pass.end();
-    cmd.copyBufferToBuffer(fields,0,staging,0,2*bytes);
+    cmd.copyBufferToBuffer(fields,0,target,0,2*bytes);
     device.queue.submit([cmd.finish()]);
-    await staging.mapAsync(GPUMapMode.READ);
-    try{
-      return copy(staging.getMappedRange(),displayed,slot);
-    }finally{staging.unmap();}
+    const mapped=target.mapAsync(GPUMapMode.READ);
+    const release=()=>{if(!disposed)target.unmap();};
+    return {mapped,release,take(displayed?:Uint8ClampedArray,slot?:Uint16Array<ArrayBuffer>,colour?:Uint8ClampedArray<ArrayBuffer>):ChannelPair{
+      try{return copy(target.getMappedRange(),displayed,slot,colour);}finally{release();}
+    }};
   };
-  return {read,dispose};
+  const read=async(displayed?:Uint8ClampedArray,slot?:Uint16Array<ArrayBuffer>):Promise<ChannelPair>=>{
+    const request=begin();
+    if(!request)throw Error('Leitura de imagem indisponível.');
+    await request.mapped;
+    return request.take(displayed,slot);
+  };
+  return {read,begin,dispose};
 }

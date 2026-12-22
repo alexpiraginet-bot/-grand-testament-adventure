@@ -32,7 +32,7 @@ $null = [IO.Directory]::CreateDirectory($Install)
 $stage = [IO.Path]::Combine($Install, [Guid]::NewGuid().ToString('N') + '.exe')
 $target = [IO.Path]::Combine($Install, 'Cafarnaum.exe')
 $compileArgs = @(
-    '/nologo', '/target:winexe', '/platform:x64', '/optimize+', '/codepage:65001',
+    '/nologo', '/target:winexe', '/platform:x64', '/unsafe', '/optimize+', '/codepage:65001',
     '/langversion:5', '/warn:4', '/noconfig', '/reference:System.dll', '/reference:System.Core.dll',
     '/reference:System.Windows.Forms.dll', '/reference:System.Drawing.dll',
     ('/reference:' + [IO.Path]::Combine($Sdk, $parts[0][0])),

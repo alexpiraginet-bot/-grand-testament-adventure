@@ -50,12 +50,18 @@ não inclui esses artefatos nem os obtém pela rede.
 ```text
 Cafarnaum.exe
 jogo\dist\index.html
-Neural\Motor\LimiarNeural.exe
-Neural\Producao\Entrada\VE3.zip
+Neural\Direto\nvngx.dll          compilado de neural\host.cpp
+Neural\Direto\nvngx_dlssnr.dll   módulo 310.9.16 assinado pela NVIDIA, fornecido pelo usuário
 ```
 
-Preserve os outros arquivos necessários ao módulo na pasta `Neural`. Os dois
-arquivos indicados têm o SHA-256 conferido antes de iniciar o processo. F8
+O host fala direto com o módulo em D3D12, sem rede e com memória compartilhada.
+O SHA-256 do módulo é conferido antes de iniciar o processo. Para compilar com o Zig:
+
+```powershell
+zig c++ -target x86_64-windows-gnu -std=c++20 -O2 -s -o nvngx.exe tools/windows/neural/host.cpp -ld3d12 -ldxgi
+```
+
+Renomeie o resultado para `nvngx.dll`, o único nome que o módulo aceita. F8
 alterna a imagem. Após a primeira confirmação no cabeçalho da resposta, F9
 permite comparar a entrada com a saída do mesmo quadro. Em **Pausa → Ajustes → Resolução 3D**,
 escolha a altura de 720p, 1080p ou 1440p e use **Salvar e reabrir**.
@@ -99,14 +105,10 @@ O tamanho de cada espaço é 16 + 2 × largura × altura × 4 bytes. Cada espaç
 pela imagem de entrada RGBA8 e pelos vetores de movimento RG16F. O script
 alterna os espaços ao enviar um pedido, nunca enquanto espera a abertura.
 O pedido `nr:3` reinicia o histórico e `nr:2` dá sequência.
-A mensagem `nr:preload` antecipa a cópia seguinte durante a avaliação.
-Os pedidos com sufixo `p` utilizam essa cópia apenas com uma reserva válida.
-Uma troca de modo pode descartar uma reserva sem trocar a ordem dos quadros.
+Até dois pedidos seguem ao mesmo tempo, um por espaço, e as respostas voltam na
+ordem. Um espaço só é reutilizado depois que a janela mostrou a resposta dele.
 O ensaio com `--probe` e o arquivo local `checks\prefetch.off` usa apenas
 um espaço para medir a referência. A janela do jogador ignora esse arquivo.
-O host envia ao processo local um byte de comando seguido dos dois campos,
-em ordem. O trabalho nas duas vias do processo ocorre em segundo plano. Há
-somente uma avaliação pendente por vez.
 
 A mensagem `nr:done:<ms>` indica conclusão da troca com o processo. Os
 primeiros 16 bytes contêm quatro inteiros sem sinal de 32 bits em ordem

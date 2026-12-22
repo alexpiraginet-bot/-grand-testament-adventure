@@ -156,13 +156,13 @@ import {ContextAction,WaterActionBuffer,beginConversation,advanceConversation,co
 import { loadTripoAssets, disposeTripoAssets, sceneryMesh } from './tripo-assets.ts';
 import { LoadingScreen, loadingProfile, prepareShaders, withDeadline } from './loading.ts';
 import { StartupLifecycle } from './startup-lifecycle.ts';
-import { streamPipelines, BUILD_BUDGET_MS } from './pipeline-stream.ts';
+import { streamPipelines, revealScene, BUILD_BUDGET_MS } from './pipeline-stream.ts';
 import { abortable } from './asset-loading.ts';
 import { BenchRun, benchShots } from "./bench.ts";
 import {meshBatches} from './bench-batches.ts';
 import { createPostFx, parseAo, parseFx } from "./postfx.ts";
 import { CAM_SPRING, parseCam, snap3, spring3, stepBoom, stepSpring3Moving } from "./camera.ts";
-import { atmosphereFog, cascadedShadows, reflectedSun, sceneFrame, parseAtmo, parseExposure, parseShadow, parseTone, TONE_MAPPING } from "./look.ts";
+import { alternatePasses, atmosphereFog, singlePassSheets, cascadedShadows, reflectedSun, sceneFrame, parseAtmo, parseExposure, parseShadow, parseTone, TONE_MAPPING } from "./look.ts";
 import { ease, twoShot, type CineShot } from "./cinematic.ts";
 import { BUILD_SHA, describeGpu } from "./build-info.ts";
 import { installSessionLog } from "./session-log.ts";
@@ -995,8 +995,9 @@ async function main() {
   let benchLoadMs = NaN, benchHold = -1;             // after the timed route, hold(i) re-shows a shot for its picture
   if (bench) $("start").hidden = true;
   const fx = createPostFx(renderer, scene, camera, fxLevel, aoMode);
+  let drawn=0;
   const drawFrame = sceneFrame(scene, () => {
-    refreshShadow?.();
+    if(alternatePasses(lake.mesh,!!neural?.verified&&!!refreshShadow,drawn++))refreshShadow?.();
     if (fx) fx.render(); else renderer.render(scene, camera);
   });
   const neural=desktop&&desktop.endpoint!=='native'&&backend==='WebGPU'&&fx?localDisplay(canvas,desktop,()=>fx.motion(),
@@ -1494,6 +1495,9 @@ async function main() {
     if(desktop)syncTransport();
     const skipDisplay=!!neural?.busy&&!bench;
     const now = performance.now();
+    // Nothing will be drawn: let the next tick cover this time too, so the
+    // simulation never costs more than the images it feeds.
+    if(skipDisplay&&now-last<34)return;
     const real = (now - last) / 1000; last = now;
     const paused = panelPauses.size>0||overlayIsOpen();
     // A menu is static DOM. Keep the last frame on screen and let the GPU rest.
@@ -2687,13 +2691,16 @@ async function main() {
   if(actorsReady===false)console.warn('Preparação local de personagens continua em segundo plano.');
   loading.complete('scene','Preparando luz e materiais');
   startup.check();
+  const sheets=singlePassSheets(scene);
   lakeView.prepare(true);anil.prepare(true);
   try{
     // Post-processing draws the scene with extra outputs, so its pipelines are
     // not the ones compileAsync prepares. Draw through it and wait for those.
     const compile=pipelines&&fx?(async()=>{
-      for(let round=0;round<3;round++){
-        refreshShadow?.();pipelines.frame();fx.render();
+      for(let round=0;round<4;round++){
+        // The second and third passes include what the first view cannot see.
+        const restore=round===1||round===2?revealScene(scene):null;
+        try{refreshShadow?.();pipelines.frame();fx.render();}finally{restore?.();}
         await pipelines.settled(60000);startup.check();
       }
     })():renderer.compileAsync(scene,camera);
@@ -2825,6 +2832,7 @@ async function main() {
       roam: () => ({ phase: roam.phase, line: roam.line, goal: roamGoal, places: regionList, found: [...foundPlaces],
         edge: distanceToEdge(terrain.extent, movementMargin, player.pos.x, player.pos.z) }),
       beginRoam, beginExplore,
+      sheets,
       pipelines:()=>pipelines?{pending:pipelines.pending,requested:pipelines.requested,deferred:pipelines.deferred}:null,
       // the Bible (bible.ts): the step being played, the furthest one read, and the panel
       bible: () => ({ step: stepNow(), read: bibleRead, sealed: sealedStep() !== null, steps: bibleSteps, open: bible.isOpen() }),

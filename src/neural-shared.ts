@@ -1,8 +1,8 @@
 /** Direct transport for the installed x64 WebView2 host.
  * Only the fixed game origin and its synthetic URL fragment enable the host.
- * Only one evaluation runs at a time. On a two-slot host, the CPU may
- * prefill the other slot while the current one is in use. The response
- * overwrites the input color, never the locally kept input for split view. */
+ * A two-slot host takes a second image while the first is still being
+ * processed. The response overwrites the input color, never the locally kept
+ * input for split view. */
 import type { LocalFrame } from './neural-format.ts';
 
 type SharedEvent=Event&{getBuffer():ArrayBuffer};
@@ -26,19 +26,20 @@ export type FrameResult={
 export function directFrames(view:Bridge,format:LocalFrame){
   const size=format.width*format.height*4,capacity=16+size*2;
   let next=0;
-  type Request={offset:number;pixels:Uint8ClampedArray;vectors:Uint16Array;ms:number};
-  let staged:Request|undefined;
   let memory:ArrayBuffer|undefined;
-  let reserved=false;
   let init:Promise<ArrayBuffer>|undefined;
-  let done:((pipeMs:number)=>void)|undefined;
-  let problem:((err:Error)=>void)|undefined;
   let accept:((buffer:ArrayBuffer)=>void)|undefined;
+  let refuse:((err:Error)=>void)|undefined;
+  // Requests answered in the order they were made, at most one per slot.
+  type Waiting={resolve(pipeMs:number):void;reject(err:Error):void};
+  const waiting:Waiting[]=[];
+  let opening=0;
+  const problem=(error:Error)=>{refuse?.(error);for(const w of waiting.splice(0))w.reject(error);};
   view.addEventListener('sharedbufferreceived',event=>{
     if(!accept)return;
     const buffer=event.getBuffer();
     if(buffer.byteLength!==capacity&&buffer.byteLength!==2*capacity){
-      problem?.(Error('Tamanho da memória da janela incompatível.'));
+      problem(Error('Tamanho da memória da janela incompatível.'));
       return;
     }
     const cb=accept;accept=undefined;
@@ -46,18 +47,18 @@ export function directFrames(view:Bridge,format:LocalFrame){
   });
   view.addEventListener('message',({data})=>{
     if(typeof data!=='string')return;
-    if(data.startsWith('nr:error:'))problem?.(Error(data.slice(9,200)));
+    if(data.startsWith('nr:error:'))problem(Error(data.slice(9,200)));
     if(data.startsWith('nr:done:')){
       const duration=Number(data.slice(8));
-      if(Number.isFinite(duration)&&duration>=0)done?.(duration);
-      else problem?.(Error('Duração inválida no módulo de imagem.'));
+      if(Number.isFinite(duration)&&duration>=0)waiting.shift()?.resolve(duration);
+      else problem(Error('Duração inválida no módulo de imagem.'));
     }
   });
   function open(){
     if(!init)init=new Promise<ArrayBuffer>((resolve,reject)=>{
       const timer=setTimeout(()=>reject(Error('A janela não compartilhou a memória.')),8000);
-      accept=buffer=>{clearTimeout(timer);resolve(buffer);};
-      problem=error=>{clearTimeout(timer);reject(error);};
+      accept=buffer=>{clearTimeout(timer);refuse=undefined;resolve(buffer);};
+      refuse=error=>{clearTimeout(timer);reject(error);};
       view.postMessage(format.height===1440?'nr:open:1440':format.height===720?'nr:open:720':'nr:open');
     });
     return init;
@@ -66,47 +67,33 @@ export function directFrames(view:Bridge,format:LocalFrame){
     if(pixels.byteLength!==size||vectors.byteLength!==size)throw Error('Imagem ou vetores incompatíveis.');
     const motionOffset=offset+16+size;
     if(vectors.buffer===data&&vectors.byteOffset!==motionOffset)throw Error('Movimento em outro quadro.');
-    new Uint8ClampedArray(data,offset+16,size).set(pixels);
+    if(pixels.buffer===data&&pixels.byteOffset!==offset+16)throw Error('Imagem em outro quadro.');
+    if(pixels.buffer!==data)new Uint8ClampedArray(data,offset+16,size).set(pixels);
     if(vectors.buffer!==data)new Uint16Array(data,motionOffset,size/2).set(vectors);
   }
-  // A reservation is an object identity, never just a buffer identity.
-  // The next frame can reuse a pool slot after F8 or a camera cut.
-  const preload=(pixels:Uint8ClampedArray,vectors:Uint16Array)=>{
-    if(!done||memory?.byteLength!==2*capacity)return;
-    const start=performance.now();
-    copy(memory,next,pixels,vectors);
-    view.postMessage('nr:preload');
-    staged={offset:next,pixels,vectors,ms:performance.now()-start};
-    return staged;
+  const slots=()=>memory?.byteLength===2*capacity?2:1;
+  /** The caller keeps a slot untouched until it has used that slot's answer. */
+  const submit=async(clear:boolean,first:boolean,pixels:Uint8ClampedArray,vectors:Uint16Array):Promise<FrameResult>=>{
+    if(waiting.length+opening>=slots())throw Error('A janela está processando outro quadro.');
+    let data=memory;
+    if(!data){opening++;try{data=await open();}finally{opening--;}}
+    const start=performance.now(),offset=next;
+    copy(data,offset,pixels,vectors);
+    if(slots()===2)next=capacity-offset;
+    const bodyMs=performance.now()-start;
+    const pipeMs=await new Promise<number>((resolve,reject)=>{
+      const timer=setTimeout(()=>problem(Error('O renderizador não respondeu a tempo.')),first?95000:32000);
+      waiting.push({resolve(t){clearTimeout(timer);resolve(t);},reject(e){clearTimeout(timer);reject(e);}});
+      view.postMessage(clear?'nr:3':'nr:2');
+    });
+    return {data,offset,head:performance.now(),bodyMs,pipeMs};
   };
-  const submit=async(clear:boolean,first:boolean,pixels:Uint8ClampedArray,vectors:Uint16Array,request?:Request):Promise<FrameResult>=>{
-    // Claim the slot synchronously. The first caller can be awaiting open()
-    // before the response callback exists, even with a same-task delivery.
-    if(reserved)throw Error('A janela está processando outro quadro.');
-    reserved=true;
-    try{
-      const data=memory??await open();
-      const start=performance.now(),offset=next;
-      const ready=request&&request===staged&&request.offset===offset&&request.pixels===pixels&&request.vectors===vectors;
-      staged=undefined;
-      if(!ready)copy(data,offset,pixels,vectors);
-      if(data.byteLength===2*capacity)next=capacity-offset;
-      const bodyMs=performance.now()-start;
-      const pipeMs=await new Promise<number>((resolve,reject)=>{
-        const timer=setTimeout(()=>reject(Error('O renderizador não respondeu a tempo.')),first?95000:32000);
-        done=t=>{clearTimeout(timer);resolve(t);};
-        problem=error=>{clearTimeout(timer);reject(error);};
-        view.postMessage((clear?'nr:3':'nr:2')+(ready?'p':''));
-      });
-      return {data,offset,head:performance.now(),bodyMs,pipeMs};
-    }finally{reserved=false;done=undefined;problem=undefined;}
-  };
-  // One capture at a time. With two slots the next one is never the
-  // slot under evaluation. Only lend the motion channel: the host writes
-  // its result over color and F9 needs that original input independently.
-  const nextMotion=()=>memory?.byteLength===2*capacity&&(!reserved||!!done)
+  const nextMotion=()=>memory&&slots()===2&&waiting.length<2
     ?new Uint16Array(memory,next+16+size,size/2):undefined;
-  return Object.assign(submit,{preload,nextMotion});
+  /** The colour area beside nextMotion(). Only for an input nobody keeps:
+   * the host overwrites it with the processed image. */
+  const nextColour=()=>{const motion=nextMotion();return motion&&new Uint8ClampedArray(motion.buffer,motion.byteOffset-size,size);};
+  return Object.assign(submit,{slots,nextMotion,nextColour});
 }
 
 export async function httpFrame(endpoint:string,clear:boolean,first:boolean,pixels:Uint8ClampedArray<ArrayBuffer>,vectors:Uint16Array<ArrayBuffer>):Promise<FrameResult>{

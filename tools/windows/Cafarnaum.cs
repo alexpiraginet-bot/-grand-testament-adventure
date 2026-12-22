@@ -198,9 +198,8 @@ namespace Cafarnaum
                 }
                 // A portable copy has no local worker. It keeps the desktop
                 // renderer and resolution picker without requesting a frame.
-                // LocalFrames still verifies both file digests before use.
-                bool hasWorker = File.Exists(Path.Combine(Root, "Neural", "Motor", "LimiarNeural.exe")) &&
-                    File.Exists(Path.Combine(Root, "Neural", "Producao", "Entrada", "VE3.zip"));
+                // LocalFrames still verifies the module digest before use.
+                bool hasWorker = LocalFrames.Installed(Path.Combine(Root, "Neural"));
                 if (!closing) web.Navigate(Page + (probe ? "?debug&probe" : "") +
                     (hasWorker ? "#nr=auto.shared" : "#view=auto.native"));
             }
@@ -337,23 +336,27 @@ namespace Cafarnaum
                     web.PostSharedBufferToScript(mapping, CoreWebView2SharedBufferAccess.ReadWrite, null);
                     if (probe) WriteLog("Buffer " + mapping.Size);
                 }
-                else if (active != null && prefetch && command == "nr:preload")
+                else if (active != null && (command == "nr:2" || command == "nr:3"))
                 {
-                    // Script and host alternate slots on submission. Nothing
-                    // is sent to the worker until a matching request arrives.
-                    active.Preload(IntPtr.Add(memory, nextOffset));
-                }
-                else if (active != null && (command == "nr:2" || command == "nr:3" ||
-                    (prefetch && (command == "nr:2p" || command == "nr:3p"))))
-                {
-                    byte[] evidence = probe && pair != null ? new byte[active.Channel] : null;
+                    // Script and host alternate the two slots on every request.
                     IntPtr slot = IntPtr.Add(memory, nextOffset);
                     if (prefetch) nextOffset = active.Capacity - nextOffset;
-                    double ms = await active.RenderAsync(slot, command[3] == '3' ? (byte)3 : (byte)2,
-                        evidence, command.Length == 5);
+                    byte[] evidence = null;
+                    if (probe && pair != null)
+                    {
+                        evidence = new byte[active.Channel];
+                        Marshal.Copy(IntPtr.Add(slot, 16), evidence, 0, evidence.Length);
+                    }
+                    double ms = await active.RenderAsync(slot, command[3] == '3' ? (byte)3 : (byte)2);
                     if (closing || active != frames) return;
+                    if (evidence != null)
+                    {
+                        // Before the page hears of it, so the slot still holds this answer.
+                        var reply = new byte[16 + active.Channel];
+                        Marshal.Copy(slot, reply, 0, reply.Length);
+                        SavePair(evidence, BitConverter.ToUInt32(reply, 8) == 1 ? reply : null);
+                    }
                     web.PostWebMessageAsString("nr:done:" + ms.ToString("F3", CultureInfo.InvariantCulture));
-                    if (evidence != null) SavePair(evidence, active.AcceptedResponse());
                 }
             }
             catch (Exception ex)

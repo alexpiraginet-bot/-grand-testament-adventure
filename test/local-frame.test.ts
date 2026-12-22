@@ -119,69 +119,52 @@ test('the first request reserves the shared exchange before yielding to the open
   message('nr:done:4');
   assert.equal((await pending).pipeMs,4);
 });
-test('early copying never overwrites the current slot or replays a discarded input',async()=>{
+test('two images travel at once, each in its own slot, and are answered in order',async()=>{
   const {send,buffer,commands,message}=fake(64);
   const first=send(true,true,pixels,flow);
   await Promise.resolve();
+  assert.equal(send.slots(),2);
   const other=pixels.slice();other.fill(91);
-  const discarded=send.preload(other,flow);
-  assert.ok(discarded);
-  assert.deepEqual(commands,['nr:open','nr:3','nr:preload']);
+  const second=send(false,false,other,flow);
+  assert.deepEqual(commands,['nr:open','nr:3','nr:2']);
   assert.deepEqual(new Uint8ClampedArray(buffer,16,8),pixels);
   assert.deepEqual(new Uint8ClampedArray(buffer,48,8),other);
-  message('nr:done:42');
-  assert.equal((await first).offset,0);
-  // Cancel the reserved capture. The same pool slot now holds new input.
-  other.fill(133);
-  const next=send(true,false,other,flow);
-  assert.equal(commands.at(-1),'nr:3');
-  assert.deepEqual(new Uint8ClampedArray(buffer,48,8),other);
-  const ticket=send.preload(pixels,flow);
-  assert.ok(ticket);message('nr:done:40');
-  assert.equal((await next).offset,32);
-  const prefetched=send(false,false,pixels,flow,ticket);
-  assert.equal(commands.at(-1),'nr:2p');
-  message('nr:done:37');
-  assert.equal((await prefetched).offset,0);
+  assert.equal(send.nextMotion(),undefined);
+  await assert.rejects(send(false,false,other,flow),/outro quadro/);
+  message('nr:done:5');
+  assert.deepEqual([(await first).offset,(await first).pipeMs],[0,5]);
+  message('nr:done:6');
+  assert.deepEqual([(await second).offset,(await second).pipeMs],[32,6]);
 });
 
-test('the second mapping can accept the next motion directly without overwriting the current pair',async()=>{
-  const {send,buffer,commands,message}=fake(64);
+test('colour and motion can be written straight into the free slot, never into another one',async()=>{
+  const {send,buffer,message}=fake(64);
   assert.equal(send.nextMotion(),undefined);
   const first=send(true,true,pixels,flow);
   await Promise.resolve();
-  const target=send.nextMotion()!;
-  assert.equal(target.byteOffset,56);
-  assert.equal(target.buffer,buffer);
-  const future=flow.slice().reverse();
-  target.set(future);
-  const ticket=send.preload(pixels,target);
-  assert.ok(ticket);
-  assert.deepEqual(new Uint16Array(buffer,24,4),flow);
-  assert.deepEqual(new Uint16Array(buffer,56,4),future);
-  message('nr:done:1');
-  assert.equal((await first).offset,0);
-  const second=send(false,false,pixels,target,ticket);
-  assert.equal(commands.at(-1),'nr:2p');
-  assert.equal(send.nextMotion()!.byteOffset,24);
-  message('nr:done:2');
-  assert.equal((await second).offset,32);
-  // A caller must never accidentally reuse the previous frame's motion.
-  await assert.rejects(send(false,false,pixels,target),/outro quadro/);
-  const replacement=send.nextMotion()!;
-  replacement.set(flow);
-  const request=send(false,false,pixels,replacement);
-  message('nr:done:3');
-  assert.equal((await request).offset,0);
-  assert.deepEqual(new Uint16Array(buffer,24,4),flow);
+  const motion=send.nextMotion()!,colour=send.nextColour()!;
+  assert.deepEqual([motion.buffer===buffer,motion.byteOffset,colour.byteOffset],[true,56,48]);
+  colour.set(pixels);motion.set(flow);
+  const second=send(false,false,colour,motion);
+  message('nr:done:1');message('nr:done:2');
+  await first;assert.equal((await second).offset,32);
+  await assert.rejects(send(false,false,pixels,motion),/outro quadro/);
+  await assert.rejects(send(false,false,colour,flow),/outro quadro/);
 });
 
-test('legacy single-slot hosts never receive a preload',async()=>{
+test('one failure rejects every image on its way',async()=>{
+  const {send,message}=fake(64);
+  const first=send(true,true,pixels,flow);await Promise.resolve();
+  const second=send(false,false,pixels,flow);
+  message('nr:error:módulo encerrado');
+  await assert.rejects(first,/encerrado/);await assert.rejects(second,/encerrado/);
+});
+
+test('single-slot hosts take one image at a time',async()=>{
   const {send,buffer,commands,message}=fake();
   const pending=send(true,true,pixels,flow);
   await Promise.resolve();
-  assert.equal(send.nextMotion(),undefined);
-  assert.equal(send.preload(pixels.slice().reverse(),flow),undefined);
+  assert.deepEqual([send.slots(),send.nextMotion(),send.nextColour()],[1,undefined,undefined]);
   assert.deepEqual(commands,['nr:open','nr:3']);
   assert.deepEqual(new Uint8ClampedArray(buffer,16,8),pixels);
   message('nr:done:40');

@@ -3,6 +3,8 @@ import type {gpuReader} from './neural-gpu.ts';
 import {DataUtils} from 'three/webgpu';
 import {velocityEncoder,type LocalFrame} from './neural-format.ts';
 
+/** Images on their way at once. More adds delay without more frames. */
+const DEPTH=4;
 export function localDisplay(canvas:HTMLCanvasElement,format:LocalFrame,velocity:()=>Promise<Uint16Array>,
   makeReader?:()=>ReturnType<typeof gpuReader>) {
   const {width,height,endpoint}=format;
@@ -100,7 +102,20 @@ export function localDisplay(canvas:HTMLCanvasElement,format:LocalFrame,velocity
   // First frame is checked against the established canvas path on this machine.
   // Only the rasterized input and device velocity, never the processed output,
   // are compared here. Half precision may round by one unit.
-  const capture=async()=>{
+  // turn: the image before was handed over and the one before that was shown,
+  // so the next shared slot is free.
+  const capture=async(turn:Promise<void>)=>{
+    if(useGpu&&gpuChecked&&verified&&reader){
+      try{
+        const request=reader.begin();reading=false;
+        if(!request)return null;
+        await request.mapped;
+        const readback=performance.now();
+        await turn;
+        const gpu=request.take(paired?.data,direct?.nextMotion(),split?undefined:direct?.nextColour());
+        return {raw:new ImageData(gpu.pixels,width,height),kept:split,vectors:gpu.vectors,readback,received:performance.now()};
+      }catch(e){console.warn('Leitura pela CPU.',e);retire();return null;}
+    }
     let accelerated:Promise<Awaited<ReturnType<NonNullable<typeof reader>['read']>>|null>|undefined;
     if(useGpu){
       try{
@@ -113,7 +128,7 @@ export function localDisplay(canvas:HTMLCanvasElement,format:LocalFrame,velocity
       const gpu=await accelerated;
       if(gpu){
         const readback=performance.now();
-        return {raw:new ImageData(gpu.pixels,width,height),vectors:gpu.vectors,readback,received:readback};
+        return {raw:new ImageData(gpu.pixels,width,height),kept:true,vectors:gpu.vectors,readback,received:readback};
       }
       return null; // try a fresh render next tick
     }
@@ -142,35 +157,39 @@ export function localDisplay(canvas:HTMLCanvasElement,format:LocalFrame,velocity
         if(colors||motion)retire();else{gpuChecked=true;releaseFallback();}
       }
     }
-    return {raw,vectors,readback,received};
+    return {raw,kept:true,vectors,readback,received};
   };
-  // Prepare N+1 on the GPU while NR is evaluating N. Only one job at a time
-  // may evaluate at a time. A host that offers a second exchange slot can
-  // copy the next input early. Superseded work cannot become visible.
-  let previous=Promise.resolve();
-  const full=()=>reading||backlog>=(direct&&verified?2:1);
+  // Images overlap: one or two being drawn and read back, two with the host.
+  // They are handed over and shown strictly in order.
+  let previous=Promise.resolve(),older=Promise.resolve(),handed=Promise.resolve(),asked=0;
+  const full=()=>reading||backlog>=(direct&&verified?useGpu&&gpuChecked?DEPTH:2:1);
   const send=async(warmup=false)=>{
     if(badge.hidden)paint();
     if(!enabled||failed)return true;
     if(full())return false;
-    const token=epoch,predecessor=previous;
-    let finished!:()=>void;
+    const token=epoch,predecessor=previous,before=older,order=handed;
+    let finished!:()=>void,passed!:()=>void;
+    older=previous;
     previous=new Promise<void>(resolve=>{finished=resolve;});
+    handed=new Promise<void>(resolve=>{passed=resolve;});
+    // A single exchange area only frees up when the predecessor is done.
+    const turn=Promise.all([order,before]).then(()=>direct?.slots()===2?undefined:predecessor);
     backlog++;reading=true;
     try{
       const now=performance.now();
       let frame:Awaited<ReturnType<typeof capture>>;
-      try{frame=await capture();}finally{reading=false;}
+      try{frame=await capture(turn);}finally{reading=false;}
       const prepared=performance.now();
-      const ticket=frame&&token===epoch?direct?.preload(frame.raw.data,frame.vectors):undefined;
-      await predecessor;
+      await turn;
       if(epoch!==token||!frame)return false;
-      const {raw,vectors,readback,received}=frame;
+      const {raw,kept,vectors,readback,received}=frame;
       const startTransfer=performance.now();
-      const clear=reset||index<1||now-lastTime>450;
+      const first=asked===0,clear=reset||asked<2||now-lastTime>450;
       lastTime=now;reset=false;
-      const {data,offset=0,head,bodyMs,pipeMs}=direct?await direct(clear,index<0,raw.data,vectors,ticket)
-        :await httpFrame(endpoint,clear,index<0,raw.data,vectors);
+      const reply=direct?direct(clear,first,raw.data,vectors):httpFrame(endpoint,clear,first,raw.data,vectors);
+      asked++;passed();
+      const {data,offset=0,head,bodyMs,pipeMs}=await reply;
+      await predecessor;
       const answer=performance.now();
       const capacity=width*height*(direct?8:4)+16;
       const dual=direct&&data.byteLength===capacity*2;
@@ -188,16 +207,17 @@ export function localDisplay(canvas:HTMLCanvasElement,format:LocalFrame,velocity
       service=header.getUint32(12,true)/1000;
       if(warmup||(!verified&&answer-now>500)){reset=true;return false;}
       out.putImageData(new ImageData(new Uint8ClampedArray(data,offset+16,width*height*4),width,height),0,0);
-      paired=raw;if(split)drawPair();
+      // Without the comparison open the input was lent to the host and is gone.
+      paired=kept?raw:null;if(split)drawPair();
       const ready=performance.now();
       stages={draw:readback-now,velocity:received-readback,encode:prepared-received,
         wait:startTransfer-prepared,send:head-startTransfer,read:answer-head,present:ready-answer,total:ready-now,
-        serverBody:bodyMs,pipe:pipeMs,service,dual:dual?1:0,preloaded:ticket?1:0,prefill:ticket?.ms??0,
+        serverBody:bodyMs,pipe:pipeMs,service,dual:dual?1:0,
         directMotion:dual&&vectors.buffer===data&&vectors.byteOffset===offset+16+width*height*4?1:0};
       if(!verified){verified=true;paint();interval=ready;displayed=0;}
       if(ready-interval>=1000){rate=1000*displayed/(ready-interval);interval=ready;displayed=0;}
       displayed++;presented++;return true;
-    }catch(error){fail(error);return false;}finally{backlog--;finished();}
+    }catch(error){fail(error);return false;}finally{backlog--;passed();finished();}
   };
   return {send,toggle,compare,dispose:()=>{epoch++;retire();releaseFallback();window.removeEventListener('resize',move);},subscribe:(cb:()=>void)=>{listener=cb;},reset:()=>{reset=true;epoch++;},get busy(){return full()&&enabled&&verified;},
     get enabled(){return enabled;},get image(){return enabled&&verified?surface:canvas;},get verified(){return verified;},get presented(){return presented;},

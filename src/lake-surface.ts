@@ -263,6 +263,13 @@ export function water(size:number,terrain:Terrain,options:LakeOptions={}){
   horizonTints.set(mesh,horizon.value);
   if(reflection){
     reflection.target.rotation.x=-Math.PI/2;mesh.add(reflection.target);
+    // The mirror may keep its last image for a frame (see alternatePasses).
+    const mirror=reflection.reflector as unknown as {hasOutput:boolean;updateBefore(frame:unknown):boolean|undefined};
+    const draw=mirror.updateBefore;
+    mirror.updateBefore=function(frame){
+      if(mesh.userData.holdMirror&&this.hasOutput)return;
+      return draw.call(this,frame);
+    };
     const offset=normal.xy.mul(vec2(.042,.069)).div(distance.mul(.031).add(1));
     reflection.uvNode=reflection.uvNode!.add(offset);
     const amount=fresnel.mul(.78).add(.087).mul(trail.oneMinus());

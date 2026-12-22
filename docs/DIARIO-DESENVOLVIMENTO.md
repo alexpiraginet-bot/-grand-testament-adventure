@@ -1309,3 +1309,12 @@ As janelas de medição foram encurtadas entre as execuções (entrada de 8 para
 o que não altera a maior parada. Ainda faltam repetições, a janela instalada do Windows e um celular
 físico. `?pipelines=sync` mantém o comportamento anterior para comparar. O módulo usa funções
 internas do three.js 0.186.1 e se desliga se elas mudarem.
+
+### 22/12/2026 · Neural acima de 60 FPS em 720p
+
+Medimos cada etapa em vez de trocar peças às cegas. A placa estava com 28% de uso; o limite
+era o host de vídeo e uma única thread do JavaScript. Escrevemos um host D3D12 próprio, passamos
+a enviar dois quadros por vez e tiramos trabalho repetido da thread principal. Duas tentativas
+pioraram antes de melhorar: a leitura caiu para a CPU por falta de um buffer, e um teste rodou com
+uma IA local ocupando a placa. O carregamento agora prepara o mundo inteiro (cerca de 10 s).
+Os números e limites estão em [DLSS5-STATUS](DLSS5-STATUS.md).

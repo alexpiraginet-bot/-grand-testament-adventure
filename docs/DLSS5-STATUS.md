@@ -1,4 +1,26 @@
-# DLSS 5 Generic na edição instalada
+# DLSS 5 na edição instalada
+
+## Host direto e módulo 310.9.16, 22/12/2026
+
+O host antigo, feito para vídeo, passava cada quadro por um DLAA e um ReShade
+escondidos. `tools/windows/neural/host.cpp` chama o módulo 310.9.16 assinado
+pela NVIDIA diretamente, com o modelo B. RTX 5060 Ti, driver 621.47, no cais,
+câmera parada, simulação ativa, Ultra e Master, janela de 1920 × 1080:
+
+| Imagem 3D | Motor antigo, isolado | Host direto, isolado | No jogo, neural |
+|---|---:|---:|---:|
+| 1280 × 720 | 10,7 ms | 3,9 ms | 65 a 70 FPS |
+| 1920 × 1080 | 21,8 ms | 7,5 ms | 50 a 53 FPS |
+| 2560 × 1440 | 38,5 ms | 10,6 ms | 38 a 40 FPS |
+
+"No jogo" conta quadros neurais apresentados em janelas de 3,5 s, com o processo em
+prioridade alta para imitar a janela em foco. Faltam caminhada, vila cheia e uma
+sessão longa. Até quatro quadros seguem ao mesmo tempo, o que acrescenta atraso
+entre o comando e a imagem, ainda não medido. Com o neural ligado, a sombra do sol
+e o reflexo do lago são redesenhados em quadros alternados.
+O módulo não é distribuído neste repositório.
+
+# Histórico: DLSS 5 Generic
 
 ## Ensaio local de 13/12/2026
 

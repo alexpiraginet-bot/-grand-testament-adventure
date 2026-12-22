@@ -28,6 +28,24 @@ export function streamsPipeline(o:RenderObject,hasPipeline:boolean){
   return !o.object.isQuadMesh&&!hasPipeline;
 }
 
+/** Show the whole scene to one hidden frame: every direction and the places kept
+ * hidden by distance. Branches that hold a hidden light stay hidden, because a
+ * different set of lights would prepare shaders the game never uses. */
+export function revealScene(scene:THREE.Object3D):()=>void{
+  const hidden:THREE.Object3D[]=[],culled:THREE.Object3D[]=[];
+  const visit=(o:THREE.Object3D)=>{
+    if(!o.visible){
+      let light=false;o.traverse(child=>{light||=!!(child as THREE.Light).isLight;});
+      if(light)return;
+      hidden.push(o);o.visible=true;
+    }
+    if(o.frustumCulled&&(o as THREE.Mesh).isMesh){culled.push(o);o.frustumCulled=false;}
+    for(const child of o.children)visit(child);
+  };
+  visit(scene);
+  return ()=>{for(const o of hidden)o.visible=false;for(const o of culled)o.frustumCulled=true;};
+}
+
 export type PipelineStream={
   readonly pending:number;readonly requested:number;readonly deferred:number;
   /** Start a frame. During loading there is no limit; in play pass the budget. */

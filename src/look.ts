@@ -103,6 +103,29 @@ export function sceneFrame(scene: THREE.Scene, draw: () => void) {
  * caster set and world-space shadow box. Three r186 otherwise schedules a
  * shadow draw per camera. Request a fresh map for each presented frame,
  * including still cameras with moving people. Leave custom shadows alone. */
+/** three draws a transparent double-sided material twice, back then front, and
+ * marks it changed each time, which rebuilds its key in every pass. That order
+ * only matters inside a closed translucent volume; cloth, nets, plants and
+ * ground marks here are thin sheets. Returns the materials it changed. */
+export function singlePassSheets(root:THREE.Object3D):string[]{
+  const changed:string[]=[];
+  root.traverse(o=>{
+    const own=(o as THREE.Mesh).material;
+    for(const m of Array.isArray(own)?own:own?[own]:[])
+      if(m.transparent&&m.side===THREE.DoubleSide&&!m.forceSinglePass){m.forceSinglePass=true;changed.push(m.name||o.name||m.type);}
+  });
+  return changed;
+}
+
+/** With neural rendering on, one JavaScript thread limits the frame rate. The
+ * sun's shadow map and the lake mirror are each a scene pass of their own, so
+ * draw one per frame, in turns. Returns whether this frame draws the shadows. */
+export function alternatePasses(lake:THREE.Object3D|null,active:boolean,frame:number):boolean{
+  const shadows=!active||frame%2===0;
+  if(lake)lake.userData.holdMirror=active&&shadows;
+  return shadows;
+}
+
 export function reflectedSun(sun: THREE.DirectionalLight, mirror: boolean) {
   const light = sun.shadow;
   if (!mirror || light.shadowNode) return;

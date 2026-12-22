@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {streamPipelines,streamsPipeline,BUILD_BUDGET_MS} from '../src/pipeline-stream.ts';
+import * as THREE from 'three/webgpu';
+import {streamPipelines,streamsPipeline,revealScene,BUILD_BUDGET_MS} from '../src/pipeline-stream.ts';
 
 // The parts of three 0.186.1 the module relies on, with compilation under the test's control.
 function fake(webgpu=true){
@@ -60,4 +61,14 @@ test('dispose restores the original functions',()=>{
   const f=fake(),before=f.renderer._pipelines.getForRender,stream=streamPipelines(f.renderer)!;
   assert.notEqual(f.renderer._pipelines.getForRender,before);
   stream.dispose();assert.equal(f.renderer._pipelines.getForRender,before);
+});
+
+test('the loading pass reveals distant places, never hidden lights, and restores all of it',()=>{
+  const scene=new THREE.Scene(),pier=new THREE.Group(),boat=new THREE.Mesh(),lamp=new THREE.Group(),sky=new THREE.Mesh();
+  pier.visible=false;pier.add(boat);lamp.visible=false;lamp.add(new THREE.PointLight(),new THREE.Mesh());
+  sky.frustumCulled=false;scene.add(pier,lamp,sky);
+  const restore=revealScene(scene);
+  assert.deepEqual([pier.visible,boat.frustumCulled,lamp.visible],[true,false,false]);
+  restore();
+  assert.deepEqual([pier.visible,boat.frustumCulled,lamp.visible,sky.frustumCulled],[false,true,false,false]);
 });
