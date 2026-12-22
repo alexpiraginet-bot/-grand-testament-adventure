@@ -28,26 +28,35 @@ public final class CoverField {
 
     private struct Wall { let x, z, hx, hz, c, s: Double; let door: Bool }
     private struct Root { let x, z, r: Double }
-    private final class Bin { var walls: [Wall] = [], roots: [Root] = [], paths: [Segment] = [] }
+    private final class Bin {
+        var walls: [Wall] = [], roots: [Root] = [], paths: [Segment] = []
+        init(_ b: Bin? = nil) { if let b { (walls, roots, paths) = (b.walls, b.roots, b.paths) } }
+    }
     private struct Floor { let y, dx, dz, seam: Double }
     private struct Key: Hashable { let x, z: Int }
     private static let bin = 8.0
 
     private let terrain: Terrain
     private var bins: [Key: Bin] = [:]
+    /// The roads of the region and the lanes of its towns, too long to be kept by squares of 8 m.
+    private let lanes: TrailIndex?
 
-    public init(_ terrain: Terrain, _ site: CoverSite) {
+    public init(_ terrain: Terrain, _ site: CoverSite, region: Galilee? = nil) {
         self.terrain = terrain
+        lanes = region.map { TrailIndex($0.lanes) }
+        if let region {
+            let count = region.homes.count
+            for (i, b) in region.footprints.enumerated() {
+                let box = [b.x, b.z, b.hx, b.hz, b.rot]
+                if i < count { wall(box, door: false) } else { entry(box) }
+            }
+            for b in region.stations.flatMap(\.colliders) { wall([b.x, b.z, b.hx, b.hz, b.rot], door: false) }
+        }
         for o in site.obstacles { wall(o, door: false) }
         for r in site.roots { insert(r[0], r[1], 4.5, 4.5) { $0.roots.append(Root(x: r[0], z: r[1], r: r[2])) } }
         for s in site.routes + districtStreets { path(s) }
         for y in yards { path(Segment(ax: y.x, az: y.z, bx: y.x, bz: y.z, r: y.radius * 0.91)) }
-        for d in site.doors {
-            wall(d, door: true)
-            let frame = Frame(x: d[0], z: d[1], rot: d[4])
-            let a = buildingPoint(frame, 0, -d[3]), b = buildingPoint(frame, 0, d[3] + 1.5)
-            path(Segment(ax: a.x, az: a.z, bx: b.x, bz: b.z, r: d[2] * 0.92))
-        }
+        for d in site.doors { entry(d) }
         // The approach behind the first bread stall is part of the worn lane.
         path(Segment(ax: -9.46, az: 26.24, bx: -9.1, bz: 35.1, r: 1.12))
     }
@@ -70,6 +79,14 @@ public final class CoverField {
         insert(b.x, b.z, abs(c) * hx + abs(s) * hz + pad, abs(s) * hx + abs(c) * hz + pad) { $0.walls.append(b) }
     }
 
+    /// The steps of a door and the ground that is trodden in front of them.
+    private func entry(_ d: [Double]) {
+        wall(d, door: true)
+        let frame = Frame(x: d[0], z: d[1], rot: d[4])
+        let a = buildingPoint(frame, 0, -d[3]), b = buildingPoint(frame, 0, d[3] + 1.5)
+        path(Segment(ax: a.x, az: a.z, bx: b.x, bz: b.z, r: d[2] * 0.92))
+    }
+
     private func path(_ s: Segment) {
         insert((s.ax + s.bx) * 0.5, (s.az + s.bz) * 0.5, abs(s.bx - s.ax) * 0.5 + s.r + 3, abs(s.bz - s.az) * 0.5 + s.r + 3) { $0.paths.append(s) }
     }
@@ -77,8 +94,19 @@ public final class CoverField {
     /// The two triangles drawn in each cell, and the distance to the nearest crease.
     private func floorAt(_ x: Double, _ z: Double) -> Floor {
         let t = terrain, u = (x + t.size / 2) / t.step, v = (z + t.size / 2) / t.step
-        let i = min(t.n - 2, max(0, Int(floor(u)))), j = min(t.n - 2, max(0, Int(floor(v)))), fx = u - Double(i), fz = v - Double(j), k = j * t.n + i
-        let a = Double(t.h[k]), b = Double(t.h[k + 1]), c = Double(t.h[k + t.n]), d = Double(t.h[k + t.n + 1])
+        var i = Int(floor(u)), j = Int(floor(v))
+        let wider = t.region != nil && (i < 0 || j < 0 || i >= t.n - 1 || j >= t.n - 1)
+        if !wider { (i, j) = (min(t.n - 2, max(0, i)), min(t.n - 2, max(0, j))) }
+        let fx = u - Double(i), fz = v - Double(j)
+        let a, b, c, d: Double
+        if wider {
+            let x0 = Double(i) * t.step - t.size / 2, z0 = Double(j) * t.step - t.size / 2
+            (a, b) = (t.heightAt(x0, z0), t.heightAt(x0 + t.step, z0))
+            (c, d) = (t.heightAt(x0, z0 + t.step), t.heightAt(x0 + t.step, z0 + t.step))
+        } else {
+            let k = j * t.n + i
+            (a, b, c, d) = (Double(t.h[k]), Double(t.h[k + 1]), Double(t.h[k + t.n]), Double(t.h[k + t.n + 1]))
+        }
         let lower = fx + fz <= 1
         let dx = lower ? b - a : d - c, dz = lower ? c - a : d - b
         let y = lower ? a + fx * dx + fz * dz : d - (1 - fx) * dx - (1 - fz) * dz
@@ -130,7 +158,14 @@ public final class CoverField {
         let size = F.tile
         let seed = UInt32(truncatingIfNeeded: ix &* 73856093) ^ UInt32(truncatingIfNeeded: iz &* 19349663) ^ 0x5a7de6
         var random = SeededRandom(seed)
-        let b = bins[Key(x: Int(floor(Double(ix) * size / F.bin)), z: Int(floor(Double(iz) * size / F.bin)))]
+        var b = bins[Key(x: Int(floor(Double(ix) * size / F.bin)), z: Int(floor(Double(iz) * size / F.bin)))]
+        let middle = Vec2((Double(ix) + 0.5) * size, (Double(iz) + 0.5) * size)
+        // A square of four metres, with the whole verge and what its plants spread.
+        if let near = lanes?.at(middle.x, middle.z)?.filter({ distanceToSegment(middle.x, middle.z, $0) <= $0.r + 7 }), !near.isEmpty {
+            let own = Bin(b)
+            own.paths += near
+            b = own
+        }
         for j in 0..<8 {
             for i in 0..<8 {
                 let x = (Double(ix) + (Double(i) + random.next()) / 8) * size, z = (Double(iz) + (Double(j) + random.next()) / 8) * size

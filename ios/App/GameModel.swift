@@ -30,6 +30,8 @@ struct HUDState: Equatable {
     var actionSymbol = "hand.tap.fill"
     var jump = "Pular"
     var finished = false
+    /// The walk by itself: it goes on, it can be made faster and it is fast now.
+    var walking = false, canHaste = false, isHasty = false
 }
 
 /// What the pages of the menu show, read once when it opens and after each change.
@@ -38,6 +40,23 @@ struct Journal: Equatable {
     var objective = "", guidance = "", period = ""
     var places = 0, delivered = 0
     var bag: [Item] = []
+    /// The errands between the towns. Nil outside free exploration.
+    var errand: JourneyView?
+    var isVisiting = false
+}
+
+/// The way on foot to the marked place, as the map tells it.
+struct WayState: Equatable {
+    var isPending = false, canFollow = false
+    var metres: Double?
+    var points: [Vec2] = []
+    var block: String?
+
+    init() {}
+    init(_ game: GameSimulation) {
+        (isPending, canFollow, metres, block) = (game.isFindingPath, game.canFollow, game.pathLength, game.walkBlock)
+        points = game.pin == nil ? [] : game.wholePath
+    }
 }
 
 struct StickView: Equatable {
@@ -54,6 +73,8 @@ struct Diagnostics {
     static let isActive = withoutHero
     /// Walks the mission route by itself, only together with the argument above.
     static let walksRoute = withoutHero && arguments.contains("-diagnostico-rota")
+    /// `-diagnostico-visita` opens the free exploration of the region instead of the mission.
+    static let visits = withoutHero && arguments.contains("-diagnostico-visita")
     /// `-diagnostico-em x,z,rumo` starts the world alone at a place, to compare the same picture between versions.
     static let place: (pos: Vec2, heading: Double)? = arguments.firstIndex(of: "-diagnostico-em").flatMap {
         let n = arguments.indices.contains($0 + 1) ? arguments[$0 + 1].split(separator: ",").compactMap { Double($0) } : []
@@ -112,6 +133,9 @@ final class GameModel {
     private(set) var resumable = false
     /// The episode was lived to the end: he comes back to walk in the region.
     private(set) var finishedBefore = false
+    /// The region around the lake is open, and a visit to it can go on where it ended.
+    private(set) var hasRegion = false
+    private(set) var canResumeVisit = false
     var endDismissed = false
     private(set) var assets: SceneAssets?
 
@@ -121,6 +145,8 @@ final class GameModel {
     private(set) var sheet: MapSheet?
     private(set) var radar = RadarState()
     private(set) var pin: MapPin?
+    /// About the way on foot to the marked place, and whether he can be led there now.
+    private(set) var way = WayState()
     private(set) var journal = Journal()
     private(set) var crafts: [VillageTasks.Card] = []
     private(set) var foundPlaces: [Place] = []
@@ -140,6 +166,7 @@ final class GameModel {
     @ObservationIgnored private var game: GameSimulation?
     @ObservationIgnored private var sound: SoundOutput?
     @ObservationIgnored private var input = GameInput()
+    @ObservationIgnored private var seeking: Task<Void, Never>?
     /// How many of `Diagnostics.uses` are done.
     @ObservationIgnored private var used = 0
     @ObservationIgnored private let store = LocalSaveStore(Diagnostics.isActive ? nil : DefaultsStore())
@@ -172,22 +199,24 @@ final class GameModel {
             let loaded = try await Task.detached(priority: .userInitiated) { [save, chosen] in
                 guard let device = MTLCreateSystemDefaultDevice() else { throw LoadError("Este aparelho não oferece Metal.") }
                 let hero = Diagnostics.withoutHero ? nil : try Resource.hero()
-                let scenery = try Resource.scenery()
+                let scenery = try Resource.scenery(), around = Resource.region()
                 let world = try Cafarnaum(meta: Resource.data("cafarnaum.json"), heights: Resource.data("cafarnaum-heights.json"),
-                                          episode: Resource.data("mc-pescadores.json"), scenery: scenery)
+                                          episode: Resource.data("mc-pescadores.json"), scenery: scenery, region: around?.files)
                 let settings = QualitySettings(chosen ?? QualityTier(appleFamily: Self.family(of: device)))
                 let catalog = try PersonCatalog(json: Resource.data("portraits.json"))
                 let objects = ObjectPhysics(land: world.physics, layout: try ObjectLayout.cafarnaum(), budget: .phone)
-                let streets = try StreetPlan(json: Resource.data("ruas.json"), terrain: world.terrain, homes: world.homes, routes: world.routes)
+                let village = try StreetPlan(json: Resource.data("ruas.json"), terrain: world.terrain, homes: world.homes, routes: world.routes)
+                let streets = world.galilee.map { StreetPlan(village, in: $0) } ?? village
                 let assets = try SceneAssets(device: device, settings: settings, world: world, scenery: scenery, objects: objects, catalog: catalog, wells: streets.market,
-                                             hero: hero, animals: Resource.animals(settings.tier))
+                                             hero: hero, animals: Resource.animals(settings.tier), region: around?.towns)
                 let people = Townspeople(streets, catalog: catalog, physics: world.physics, activity: settings.tier >= .ultra ? .high : .light)
                 people.portraits = assets.people.portraits
-                let village: KeyValueStore? = writable ? DefaultsStore() : nil
+                let memory: KeyValueStore? = writable ? DefaultsStore() : nil
                 let decoder = JSONDecoder()
-                let game = try GameSimulation(world, save: save, objects: objects, people: people, village: village,
+                let game = try GameSimulation(world, save: save, objects: objects, people: people, village: memory,
                                               bible: decoder.decode(BibleData.self, from: Resource.data("biblia-cronologica.json")),
-                                              lesson: decoder.decode(TeachingData.self, from: Resource.data("mc-ensino.json")), place: streets.teaching)
+                                              lesson: decoder.decode(TeachingData.self, from: Resource.data("mc-ensino.json")), place: streets.teaching,
+                                              isDetailed: settings.tier == .maximo)
                 if let model = assets.hero?.model, !game.wear(model) { throw LoadError("O esqueleto do herói não é o que o jogo conhece.") }
                 game.bring(assets.animals.models)
                 if let period = Diagnostics.period { game.life.show(period) }
@@ -202,13 +231,15 @@ final class GameModel {
             (bibleNotice, joltNotice) = (loaded.bibleNotice, loaded.joltNotice)
             finishedBefore = loaded.game.isFinished
             resumable = loaded.game.missions.phase != .intro || save.current != nil || finishedBefore
+            hasRegion = loaded.game.world.galilee != nil
+            canResumeVisit = loaded.game.canResumeVisit
             loaded.game.sensitivity = sensitivity
             sheet = MapSheet(loaded.game)
             let speaker = SoundOutput(habitats: loaded.habitats)
             speaker.scene.muted = !soundOn
             sound = speaker
             stage = .start
-            if Diagnostics.isActive { begin() }
+            if Diagnostics.isActive { if Diagnostics.visits { visit(resume: false) } else { begin() } }
             if let page = Diagnostics.page { openMenu(page) }
         } catch {
             stage = .failed(error.localizedDescription)
@@ -228,6 +259,16 @@ final class GameModel {
     func begin() {
         guard let game else { return }
         if game.isFinished { endDismissed = true; game.explore() } else { game.begin() }
+        stage = .playing
+        sound?.start()
+    }
+
+    /// Free exploration of the village and of the towns around the lake. The mission stays as it was saved.
+    func visit(resume: Bool) {
+        guard let game else { return }
+        game.visit(resume: resume, now: Self.now)
+        if let place = Diagnostics.place { game.stand(at: place.pos, heading: place.heading) }
+        endDismissed = true
         stage = .playing
         sound?.start()
     }
@@ -266,15 +307,22 @@ final class GameModel {
             if events.contains(where: { if case .missionDone = $0 { return true } else { return false } }) || sinceSave > 10 { writeSave() }
             refresh(game, dt)
         }
-        let doors = game.world.homes.compactMap { h -> Obstacle? in
-            distance(Vec2(h.plan.x, h.plan.z), game.hero.pos) < 70 ? game.world.physics.doors[h.id]?.leaf : nil
+        let village = game.world.homes, here = game.hero.pos
+        var doors = village.compactMap { h -> Obstacle? in
+            distance(Vec2(h.plan.x, h.plan.z), here) < 70 ? game.world.physics.doors[h.id]?.leaf : nil
         }
+        // In the towns the outline of a house has its door until he is near.
+        for h in game.world.physics.homesNear(here) where h.id >= village.count {
+            if let leaf = game.world.physics.doors[h.id]?.leaf { doors.append(leaf) }
+        }
+        let fine = (assets?.settings.tier ?? .essencial) == .maximo
         return FrameState(camera: game.camera(portrait: aspect < 1, aspect: aspect), time: game.time,
                           hero: .init(position: Point3(x: game.hero.pos.x, y: game.motion.y, z: game.hero.pos.z), heading: game.hero.heading, walkTime: game.walkTime,
                                       walkWeight: game.walkWeight, joints: game.joints, folds: game.folds),
                           doors: doors, rings: game.contacts.rings, objects: objects, people: people,
                           light: game.light, life: game.life, work: game.handwork, net: net(of: game), boats: game.boats, shore: game.shore, crew: game.neighbours?.crew,
-                          animals: game.animals?.figures.pictures ?? [], winch: game.draw.rig, lever: game.body?.millLever)
+                          animals: game.animals?.figures.pictures ?? [], winch: game.draw.rig, lever: game.body?.millLever,
+                          region: game.region, cargo: game.cargoBoats, ride: game.ride, sail: game.ride?.sail(game.hero, time: game.time, mobile: !fine))
     }
 
     private func net(of game: GameSimulation) -> NetPicture? {
@@ -314,8 +362,9 @@ final class GameModel {
         }
         var goal = playing ? game.world.goals[s.mission].at : nil, route = [Vec2]()
         if playing, let goal { route = Journey.route(game.world.routes, player: game.hero.pos, goal: goal) }
-        if let v = game.story?.view(game.hero.pos) {
+        if let v = game.view {
             h.objective = v.objective
+            h.activity = v.activity
             h.hint = v.guidance
             h.distance = v.distance.map { Int($0.rounded()) }
             if let at = v.goal { h.bearing = degrees(game.bearing(at)) }
@@ -349,11 +398,14 @@ final class GameModel {
             h.markBearing = degrees(game.bearing(p.at))
         }
         if pin != game.pin { pin = game.pin }
+        h.walking = game.cruise.isActive
+        h.canHaste = game.cruise.isEligible
+        h.isHasty = game.cruise.isAccelerated
         showRadar(game, goal, route)
-        h.counter = "\(episode.contador.rotulo) \(s.filled)/\(episode.counterTotal)"
-        h.notice = game.notice.isEmpty ? Journey.sceneNotice(s, distance: away) : game.notice
+        h.counter = game.isVisiting ? "" : "\(episode.contador.rotulo) \(s.filled)/\(episode.counterTotal)"
+        h.notice = !game.notice.isEmpty ? game.notice : game.isVisiting ? "" : Journey.sceneNotice(s, distance: away)
         if let line = s.line { h.line = line }
-        h.finished = s.phase == .done && game.story?.roam.phase == .off
+        h.finished = !game.isVisiting && s.phase == .done && game.story?.roam.phase == .off
         h.talk = game.spoken
         h.action = game.target?.label
         h.hasChoice = game.hasChoice
@@ -454,18 +506,20 @@ final class GameModel {
         self.page = page
         readJournal(game)
         menuOpen = true
+        seekWay()
         sound?.scene.pause(true)
         writeSave()
     }
 
     func closeMenu() {
         menuOpen = false
+        seeking?.cancel()
         sound?.scene.pause(false)
     }
 
     private func readJournal(_ game: GameSimulation) {
         let life = game.life, s = game.missions, away = game.distanceToGoal, story = game.story
-        let view = story?.view(game.hero.pos)
+        let view = game.view
         var j = Journal()
         j.objective = view?.objective ?? (s.phase == .done ? game.world.episode.titulo : game.world.episode.missoes[min(s.mission, game.world.episode.missoes.count - 1)].objetivo)
         j.guidance = view?.guidance ?? Journey.hint(s, distance: away)
@@ -474,12 +528,15 @@ final class GameModel {
         j.period = life.period.label
         j.bag = [("coin", "Moedas", life.trade.coins), ("wheat", "Grãos", life.bag.grain), ("water", "Água", life.bag.water),
                  ("flour", "Farinha", life.bag.flour), ("bread", "Pão", life.bag.bread), ("figs", "Figos", life.trade.figs)].map { Journal.Item(id: $0.0, name: $0.1, count: $0.2) }
+        j.errand = game.errands
+        j.isVisiting = game.isVisiting
         journal = j
+        way = WayState(game)
         crafts = game.tasks.cards
         foundPlaces = story.map { t in t.region.places.filter { t.region.found.contains($0.id) } } ?? []
         readingStep = game.readingStep
         favour = game.favour
-        lakeMarks = game.lakeMarks + game.yardMarks
+        lakeMarks = game.lakeMarks + game.yardMarks + game.regionMarks
     }
 
     /// Marks what was tapped on the map. False when nobody can stand there.
@@ -504,6 +561,49 @@ final class GameModel {
         game?.pin = p
         pin = p
         radar.pin = p?.at
+        seekWay()
+    }
+
+    /// The game waits while the menu is open, but the way to the mark is still looked for.
+    private func seekWay() {
+        seeking?.cancel()
+        guard let game else { return }
+        game.lookForPath()
+        way = WayState(game)
+        guard way.isPending else { return }
+        seeking = Task { [weak self] in
+            while !Task.isCancelled, let self, self.menuOpen, self.way.isPending {
+                game.lookForPath()
+                self.way = WayState(game)
+                try? await Task.sleep(for: .milliseconds(16))
+            }
+        }
+    }
+
+    /// Leaves the map and is led to the marked place.
+    func follow() {
+        guard let game, game.followPath() else { return }
+        closeMenu()
+    }
+
+    func togglePace() { game?.togglePace() }
+
+    func startErrands() {
+        guard let game, game.startErrands() else { return }
+        readJournal(game)
+        setPin(game.pin)
+        page = .map
+    }
+
+    func pauseErrands() {
+        guard let game, game.pauseErrands() else { return }
+        readJournal(game)
+        setPin(game.pin)
+    }
+
+    func recover() {
+        guard let game, game.recover() else { return }
+        closeMenu()
     }
 
     // MARK: Saving
@@ -525,6 +625,8 @@ final class GameModel {
     private func writeSave() {
         sinceSave = 0
         guard let game, savingWorks, stage == .playing else { return }
+        // A visit keeps its own place and leaves the mission as it was.
+        if game.isVisiting { game.keepPlace(); return }
         if !store.write(game.checkpoint(now: Self.now)) { savingWorks = false }
     }
 

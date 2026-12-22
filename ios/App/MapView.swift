@@ -5,7 +5,11 @@ import SwiftUI
 @MainActor
 struct MapSheet {
     let picture: Image?
-    let size: Double
+    /// The village, and the whole square that can be walked.
+    let size, extent: Double
+    /// Relief of the region, and its roads in runs of 24 points.
+    let relief: Image?
+    let roads: [(low: Vec2, high: Vec2, width: Double, path: [Vec2])]
     /// Corners and centre of each house and stall.
     let houses: [(at: Vec2, path: [Vec2])]
     let stalls: [(at: Vec2, path: [Vec2])]
@@ -14,13 +18,31 @@ struct MapSheet {
     init(_ game: GameSimulation) {
         let world = game.world
         size = world.terrain.meta.size
+        extent = world.terrain.extent
+        relief = world.terrain.region.flatMap(Self.image)
+        roads = (world.galilee?.lanes ?? []).flatMap { lane in
+            stride(from: 0, to: lane.points.count - 1, by: 24).map { i in
+                let run = Array(lane.points[i...min(i + 24, lane.points.count - 1)])
+                let xs = run.map(\.x), zs = run.map(\.z)
+                return (Vec2(xs.min()!, zs.min()!), Vec2(xs.max()!, zs.max()!), lane.width, run)
+            }
+        }
         picture = (try? Resource.data("radar.png")).flatMap(UIImage.init(data:)).map(Image.init(uiImage:))
-        houses = world.homes.map { h in
+        houses = world.physics.homes.map { h in
             let b = h.plan
             return (Vec2(b.x, b.z), Self.corners(b, b.w / 2, b.d / 2))
         }
         stalls = (game.market?.stations ?? []).filter { $0.kind != .seat }.map { s in (Vec2(s.x, s.z), Self.corners(s, 1.1, 0.8)) }
         routes = world.routes
+    }
+
+    private static func image(_ field: GalileeField) -> Image? {
+        let p = field.picture()
+        guard let data = CGDataProvider(data: NSData(data: Data(p.rgba)) as CFData),
+              let made = CGImage(width: p.side, height: p.side, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: p.side * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                 bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue), provider: data, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+        else { return nil }
+        return Image(uiImage: UIImage(cgImage: made))
     }
 
     private static func corners(_ b: some Placed, _ w: Double, _ d: Double) -> [Vec2] {
@@ -29,14 +51,27 @@ struct MapSheet {
 
     /// Land, ways, houses and stalls.
     func draw(_ c: GraphicsContext, _ f: MapFrame) {
-        let ppm = f.pointsPerMetre, corner = f.screen(Vec2(-size / 2, -size / 2)), side = size * ppm
-        if let picture { c.draw(picture, in: CGRect(x: corner.x, y: corner.y, width: side, height: side)) }
+        let ppm = f.pointsPerMetre
+        let near = f.world(0, 0), far = f.world(f.width, f.height)
+        // The finer picture of the village only where nothing else is in sight, so that no seam shows.
+        let isInside = max(abs(near.x), abs(near.z), abs(far.x), abs(far.z)) < size / 2
+        if let relief, !isInside { lay(relief, extent, c, f) } else if let picture { lay(picture, size, c, f) }
+        let gap = 6 + 2 / ppm
+        for border in [true, false] {
+            let color = border ? Theme.ink.opacity(0.45) : Theme.onAction.opacity(ppm < 0.4 ? 1 : 0.8)
+            for r in roads where r.low.x < far.x + gap && r.high.x > near.x - gap && r.low.z < far.z + gap && r.high.z > near.z - gap && (ppm >= 0.14 || r.width >= 3) {
+                var way = Path()
+                way.addLines(r.path.map { point(f, $0) })
+                let width = max(r.width * ppm, ppm < 0.14 ? 0.94 : 1.66) + (border ? 1.45 : 0)
+                c.stroke(way, with: .color(color), style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round))
+            }
+        }
         var ways = Path()
         for s in routes {
             ways.move(to: point(f, Vec2(s.ax, s.az)))
             ways.addLine(to: point(f, Vec2(s.bx, s.bz)))
         }
-        c.stroke(ways, with: .color(Theme.onAction.opacity(0.75)), style: StrokeStyle(lineWidth: max(1.5, 2.4 * ppm), lineCap: .round, lineJoin: .round))
+        if ppm > 0.3 { c.stroke(ways, with: .color(Theme.onAction.opacity(0.75)), style: StrokeStyle(lineWidth: max(1.5, 2.4 * ppm), lineCap: .round, lineJoin: .round)) }
         // From afar the village is a texture of small blocks; nearby each house has its outline.
         let middle = f.world(f.width / 2, f.height / 2), reach = hypot(f.width, f.height) / 2 / ppm + 12
         c.fill(shape(houses, f, middle, reach), with: .color(Theme.accent.opacity(ppm > 1 ? 0.92 : 0.8)))
@@ -44,6 +79,11 @@ struct MapSheet {
             c.stroke(shape(houses, f, middle, reach), with: .color(Theme.ink.opacity(0.7)), lineWidth: 1)
             c.fill(shape(stalls, f, middle, reach), with: .color(Theme.gold))
         }
+    }
+
+    private func lay(_ image: Image, _ metres: Double, _ c: GraphicsContext, _ f: MapFrame) {
+        let corner = f.screen(Vec2(-metres / 2, -metres / 2)), side = metres * f.pointsPerMetre
+        c.draw(image, in: CGRect(x: corner.x, y: corner.y, width: side, height: side))
     }
 
     private func shape(_ list: [(at: Vec2, path: [Vec2])], _ f: MapFrame, _ middle: Vec2, _ reach: Double) -> Path {
@@ -104,7 +144,7 @@ struct RadarView: View {
 
     var body: some View {
         Canvas { c, size in
-            var f = MapFrame(width: size.width, height: size.height, size: sheet.size)
+            var f = MapFrame(width: size.width, height: size.height, size: sheet.extent)
             f.zoom = size.width / 130 / f.pointsPerMetre
             f.center = state.at
             sheet.draw(c, f)
@@ -136,6 +176,7 @@ struct MapPage: View {
                     sheet.draw(c, f)
                     places(c, f)
                     boats(c, f)
+                    way(c, f)
                     marks(c, f, model.radar, scale: 1.2)
                 }
                 .background(Theme.raised)
@@ -160,6 +201,10 @@ struct MapPage: View {
                 Button("Região") { frame?.zoom = 1; frame?.center = Vec2(0, 0) }.buttonStyle(SecondaryButton())
                 if model.pin != nil { Button("Remover marca") { model.setPin(nil) }.buttonStyle(SecondaryButton()) }
             }
+            if model.pin != nil, model.way.canFollow {
+                Button("Seguir", action: model.follow).buttonStyle(PrimaryButton())
+                    .accessibilityHint("Ele anda sozinho até a marca. Mova o analógico para parar.").accessibilityIdentifier("seguir")
+            }
             if let favour = model.favour, model.pin?.label != favour.label {
                 Button("\(favour.objective) · marcar rumo") { model.setPin(favour.pin) }.buttonStyle(SecondaryButton())
                     .accessibilityHint(favour.guidance)
@@ -172,13 +217,27 @@ struct MapPage: View {
         if !refusal.isEmpty { return refusal }
         if let pin = model.pin {
             let note = model.lakeMarks.first { $0.pin.label == pin.label }?.note ?? "A seta do jogo aponta para lá."
-            return "\(pin.label) · \(Int(distance(pin.at, model.radar.at).rounded())) m. \(note)"
+            let straight = distance(pin.at, model.radar.at)
+            if model.way.isPending { return "\(pin.label) · \(length(straight)) em linha reta. Procurando o caminho a pé…" }
+            if let metres = model.way.metres { return "\(pin.label) · \(length(metres)) a pé. " + (model.way.block.map { $0 + "." } ?? note) }
+            return "\(pin.label) · \(length(straight)). \(note)"
         }
         return "Toque numa casa, numa banca ou em terra firme para marcar um destino."
     }
 
+    private func length(_ m: Double) -> String { m < 1000 ? "\(Int(m.rounded())) m" : String(format: "%.1f km", m / 1000).replacingOccurrences(of: ".", with: ",") }
+
+    /// The whole way on foot, which the radar shows only near him.
+    private func way(_ c: GraphicsContext, _ f: MapFrame) {
+        guard model.way.points.count > 1 else { return }
+        var line = Path()
+        line.addLines(model.way.points.map { point(f, $0) })
+        c.stroke(line, with: .color(Theme.onAction.opacity(0.9)), style: StrokeStyle(lineWidth: 6, lineCap: .round, lineJoin: .round))
+        c.stroke(line, with: .color(Theme.action), style: StrokeStyle(lineWidth: 3.4, lineCap: .round, lineJoin: .round))
+    }
+
     private func start(_ size: CGSize) -> MapFrame {
-        var f = MapFrame(width: size.width, height: size.height, size: sheet.size)
+        var f = MapFrame(width: size.width, height: size.height, size: sheet.extent)
         f.street(model.pin?.at ?? model.radar.at)
         return f
     }
@@ -227,17 +286,24 @@ struct MapPage: View {
             }
             c.fill(shape, with: .color(m.kind == .fisher ? Theme.gold : Theme.onAction))
             c.stroke(shape, with: .color(Theme.action), lineWidth: 1.5)
+            // The names of the towns and of the ports help from afar, where the streets are too small to be read.
+            if m.kind == .town, f.pointsPerMetre < 0.55 { name(m.pin.label.replacingOccurrences(of: "Praça de ", with: ""), p, c) }
         }
     }
 
     private func places(_ c: GraphicsContext, _ f: MapFrame) {
+        guard f.pointsPerMetre > 0.3 else { return }
         for p in model.foundPlaces {
-            let at = point(f, p.at), text = c.resolve(Text(p.name).font(.caption.weight(.semibold)).foregroundStyle(Theme.onAction))
-            let size = text.measure(in: CGSize(width: 190, height: 40))
-            let plate = CGRect(x: at.x - size.width / 2 - 8, y: at.y + 9, width: size.width + 16, height: size.height + 6)
+            let at = point(f, p.at)
             c.fill(Path(ellipseIn: CGRect(x: at.x - 4, y: at.y - 4, width: 8, height: 8)), with: .color(Theme.action))
-            c.fill(Path(roundedRect: plate, cornerRadius: 9), with: .color(Theme.action.opacity(0.92)))
-            c.draw(text, at: CGPoint(x: plate.midX, y: plate.midY))
+            name(p.name, at, c)
         }
+    }
+
+    private func name(_ label: String, _ at: CGPoint, _ c: GraphicsContext) {
+        let text = c.resolve(Text(label).font(.caption.weight(.semibold)).foregroundStyle(Theme.onAction)), size = text.measure(in: CGSize(width: 190, height: 40))
+        let plate = CGRect(x: at.x - size.width / 2 - 8, y: at.y + 9, width: size.width + 16, height: size.height + 6)
+        c.fill(Path(roundedRect: plate, cornerRadius: 9), with: .color(Theme.action.opacity(0.92)))
+        c.draw(text, at: CGPoint(x: plate.midX, y: plate.midY))
     }
 }

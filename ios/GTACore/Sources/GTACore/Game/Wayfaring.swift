@@ -62,6 +62,8 @@ extension GameSimulation {
 
     /// The way on foot to the marked place, at most 140 m of it. Empty on the lake.
     public var path: [Vec2] { ride?.isActive == true || pinIsAfloat ? [] : trailPrefix(guide.points, at: hero.pos, radius: 140) }
+    /// All of it, for the map.
+    public var wholePath: [Vec2] { ride?.isActive == true || pinIsAfloat ? [] : guide.points }
     /// Metres on foot to the marked place, nil while there is no path.
     public var pathLength: Double? {
         let points = guide.points
@@ -74,6 +76,12 @@ extension GameSimulation {
         !world.terrain.inside(x, z, margin: Self.margin) || world.quay?.occupied(x, z) == true || region?.blocked(x, z, ride) == true
             || handwork?.bench.blocked(x, z) == true || world.deck(x, z) == nil && world.terrain.heightAt(x, z) < -0.55
             || isCrowded && people?.crowd.blocks(x, z, from: hero.pos) == true
+    }
+
+    /// The same search while the menu covers the game.
+    public func lookForPath() {
+        judge(pin)
+        seekPath()
     }
 
     /// Looks for the way during at most 3 ms of the frame.
@@ -230,6 +238,13 @@ extension GameSimulation {
         region?.lastStop = errand?.pin
         keepPlace()
         if !isKept { life.say("A posição desta visita não pôde ser salva neste aparelho.", 5) }
+    }
+
+    /// Puts him at a place, for the photographs of a diagnostic launch.
+    public func stand(at p: Vec2, heading: Double) {
+        guard canStand(p) else { return }
+        (hero.pos, hero.heading, yaw) = (p, heading, heading)
+        settle()
     }
 
     /// There is a place where the last visit ended.

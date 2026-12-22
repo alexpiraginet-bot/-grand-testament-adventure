@@ -27,6 +27,7 @@ const resources = [
   ['../public/world/radar.png', 'image.png'], ['../public/inventory', 'folder'], ['../public/audio', 'folder'], ['Dados/efeitos.wav', 'audio.wav'],
   ['../src/data/biblia-cronologica.json', 'text.json'], ['../src/data/mc-ensino.json', 'text.json'], ['../src/data/attribution.json', 'text.json'],
   ['Dados/LICENSE-Jolt.txt', 'text'], ['Assets/cenario.bin', 'file'],
+  ['../public/world/galilee-r17.bin', 'file'], ['../src/data/galilee-roads-r17.json', 'text.json'], ['Dados/galileia.json', 'text.json'], ['Assets/galileia.bin', 'file'],
 ];
 for (const [path] of resources) if (!existsSync(join(ios, path))) throw new Error('Falta ' + path);
 

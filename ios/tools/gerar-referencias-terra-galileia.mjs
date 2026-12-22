@@ -6,6 +6,7 @@ import {THREE, root} from './cenario/gancho.mjs';
 import {keep} from './cenario/conferir.mjs';
 import {homes, roads, terrain, towns} from './gerar-galileia.mjs';
 import {accessTrails} from '../../src/galilee-access.ts';
+import {galileeRaster} from '../../src/galilee-atlas.ts';
 import {galileeLand} from '../../src/galilee-land.ts';
 import {CORE, STRIDE} from '../../src/galilee-land-grid.ts';
 import {roadField} from '../../src/galilee-land-surface.ts';
@@ -105,7 +106,15 @@ const sectors = [true, false].map(mobile => {
   return {mobile, sectors: s.stats.sectors, walks};
 });
 
-const data = {lands: [land(true), land(false)], fields: [field(true), field(false)], houses, sectors,
+function picture() {
+  const rgba = galileeRaster(terrain.region), samples = [];
+  let total = 0;
+  for (let i = 0; i < rgba.length; i++) total += rgba[i] * (i % 7 + 1);
+  for (let i = 0; i < rgba.length; i += 81919) samples.push([i, rgba[i]]);
+  return {bytes: rgba.length, total, samples};
+}
+
+const data = {picture: picture(), lands: [land(true), land(false)], fields: [field(true), field(false)], houses, sectors,
   hillside: Array.from({length: Math.ceil(terrain.n ** 2 / 397)}, (_, k) => [k * 397, ...hillside.subarray(k * 397 * 4, k * 397 * 4 + 4)]).filter(r => r[4] > 0 || r[0] % 5 === 0)};
 keep(new URL('ios/GTACore/Tests/GTACoreTests/Fixtures/galilee-land.json', root), JSON.stringify(data) + '\n', 1e-3);
 for (const l of data.lands) console.log(l.map(s => [s.levels.join('/'), s.triangles, s.vertices, s.pending, s.samples.length].join(' ')).join(' | '));

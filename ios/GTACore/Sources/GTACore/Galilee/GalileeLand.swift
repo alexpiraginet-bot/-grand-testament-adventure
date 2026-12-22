@@ -345,6 +345,28 @@ public final class GalileeLand {
     }
 }
 
+/// A piece of ground ready for `landVertex` in Shaders.metal.
+public struct LandMesh: Sendable {
+    public let vertices: [LandVertex], indices: [UInt32]
+    public let center: Float3, radius: Float
+}
+
+extension WorldMeshes {
+    /// The ground of the village in the records of the region, with the colour of its slopes seen from afar. It never changes shape.
+    public static func land(_ chunks: [MeshChunk], _ t: Terrain) -> [LandMesh] {
+        let tint = villageHillside(t), half = Float(t.size / 2), step = Float(t.step)
+        return chunks.map { chunk in
+            let vertices = chunk.vertices.map { v -> LandVertex in
+                let col = Int(((v.px + half) / step).rounded()), row = Int(((v.pz + half) / step).rounded()), i = (row * t.n + col) * 4
+                func hill(_ k: Int) -> Float { Float(tint[i + k]) / 255 }
+                return LandVertex(px: v.px, py: v.py, pz: v.pz, nx: v.nx, ny: v.ny, nz: v.nz, u: v.u, v: v.v, r: v.r, g: v.g, b: v.b,
+                                  hillR: hill(0), hillG: hill(1), hillB: hill(2), hillA: hill(3), rise: 0, start: 0, end: 1)
+            }
+            return LandMesh(vertices: vertices, indices: chunk.indices, center: chunk.center, radius: chunk.radius)
+        }
+    }
+}
+
 /// Colour of the slopes of the village seen from afar, four bytes for each point of its grid: linear colour and amount. Port of
 /// `terrainHills` in src/far-surface.ts. The original mixes it in from 152 to 390 m, by at most 75 %.
 public func villageHillside(_ t: Terrain) -> [UInt8] {

@@ -9,6 +9,8 @@ private struct LandReference: Decodable {
     struct House: Decodable { let id: Int; let whole, far: [Mesh] }
     struct Walk: Decodable { let at: [Double]; let homes: [Int]?; let near, distant: Int }
     struct Sectors: Decodable { let mobile: Bool; let sectors: Int; let walks: [Walk] }
+    struct Picture: Decodable { let bytes, total: Int; let samples: [[Int]] }
+    let picture: Picture
     let lands: [[Look]]
     let fields: [Field]
     let houses: [House]
@@ -51,6 +53,31 @@ final class GalileeLandTests: XCTestCase {
                     let v = land.sections[Int(s[0])].vertices[Int(s[1])], mine = withUnsafeBytes(of: v) { Array($0.bindMemory(to: Float.self)) }
                     for k in 0..<18 { near(Double(mine[k]), s[k + 2], k < 3 || k > 14 ? 6e-3 : 2e-3, "\(what) section \(s[0]) vertex \(s[1]) component \(k)") }
                 }
+            }
+        }
+    }
+
+    func testTheReliefOfTheMapHasTheSameColours() throws {
+        let e = Self.reference.picture, p = try XCTUnwrap(Lake.galilee.terrain.region).picture()
+        XCTAssertEqual([p.rgba.count, p.side], [e.bytes, 1280])
+        for s in e.samples { XCTAssertEqual(Int(p.rgba[s[0]]), s[1], "byte \(s[0])") }
+        var total = 0
+        for i in p.rgba.indices { total += Int(p.rgba[i]) * (i % 7 + 1) }
+        XCTAssertEqual(total, e.total)
+    }
+
+    /// The village is drawn with the records of the region: the same places and light, and the colour of the hills only outside its grid of houses.
+    func testTheVillageHasTheRecordsOfTheRegion() {
+        let made = WorldMeshes.land(Self.village, Lake.village.terrain)
+        XCTAssertEqual(made.count, Self.village.count)
+        for (a, b) in zip(made, Self.village) {
+            XCTAssertEqual(a.vertices.count, b.vertices.count)
+            XCTAssertEqual(a.indices, b.indices)
+            for i in stride(from: 0, to: a.vertices.count, by: 97) {
+                let v = withUnsafeBytes(of: a.vertices[i]) { Array($0.bindMemory(to: Float.self)) }, p = b.vertices[i]
+                XCTAssertEqual([v[0], v[1], v[2]], [p.px, p.py, p.pz])
+                let n = v[3] * v[3] + v[4] * v[4] + v[5] * v[5]
+                near(Double(n), 1, 1e-2, "normal")
             }
         }
     }

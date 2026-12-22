@@ -2,10 +2,10 @@ import Foundation
 import GTACore
 import Metal
 
-/// The baked village on the GPU: one buffer of each kind and a list of draws ordered by pass and material.
+/// A baked scene on the GPU, the village or the region around it: one buffer of each kind and a list of draws ordered by pass and material.
 struct Village {
     /// Same layout as `SceneryPiece` in Shaders.metal.
-    private struct Piece {
+    struct Piece {
         var low, size, range: Float4
         var kind: SIMD4<UInt32>
     }
@@ -31,8 +31,10 @@ struct Village {
     let door: Draw?
     /// Pieces of the things that can be moved, by their index in the file.
     let movable: [Int: Draw]
-    /// Shapes of the ground cover, in the order of `CoverKind`.
+    /// Shapes of the ground cover, in the order of `CoverKind`. Only the village has them.
     let cover: [Draw]
+    /// Every piece by its index in the file, and its place in the order of `draws`.
+    let all: [Draw], order: [Int]
     let vertices, indices, instances, pieces, materials: MTLBuffer
     let maps: [(color: MTLTexture, normal: MTLTexture, roughness: MTLTexture)]
 
@@ -75,14 +77,12 @@ struct Village {
         }
         door = all.first { $0.chunk.isDoor }
         movable = Dictionary(uniqueKeysWithValues: all.filter { $0.chunk.isMovable || $0.chunk.isPlaced }.map { ($0.piece, $0) })
-        cover = try CoverKind.allCases.map { kind in
-            guard let shape = all.first(where: { $0.chunk.isCover && $0.chunk.name == "ground-cover-" + kind.name })
-            else { throw LoadError("Falta a cobertura do solo no cenário.") }
-            return shape
-        }
-        draws = all.filter { !$0.chunk.isDoor && !$0.chunk.isCover && !$0.chunk.isPlaced }.sorted {
-            ($0.pass.rawValue, $0.chunk.material, $0.piece) < ($1.pass.rawValue, $1.chunk.material, $1.piece)
-        }
+        cover = CoverKind.allCases.compactMap { kind in all.first { $0.chunk.isCover && $0.chunk.name == "ground-cover-" + kind.name } }
+        let sorted = all.sorted { ($0.pass.rawValue, $0.chunk.material, $0.piece) < ($1.pass.rawValue, $1.chunk.material, $1.piece) }
+        draws = sorted.filter { !$0.chunk.isDoor && !$0.chunk.isCover && !$0.chunk.isPlaced }
+        var order = [Int](repeating: 0, count: all.count)
+        for (i, d) in sorted.enumerated() { order[d.piece] = i }
+        (self.all, self.order) = (all, order)
     }
 
     func encode(_ d: Draw, _ e: MTLRenderCommandEncoder, instances count: Int? = nil) {

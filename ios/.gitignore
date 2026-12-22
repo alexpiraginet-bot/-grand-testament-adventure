@@ -5,5 +5,5 @@ DerivedData/
 xcuserdata/
 *.xcuserstate
 
-# Written by tools/assar-cenario.mjs from src and public
-Assets/cenario.bin
+# Written by tools/assar-*.mjs from src and public
+Assets/*.bin

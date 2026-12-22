@@ -31,8 +31,13 @@ final class SceneAssets: @unchecked Sendable {
     let queue: MTLCommandQueue
     let settings: QualitySettings
     let ground: [DrawMesh]
-    let distant: DrawMesh
+    /// The hills around the village while the region is closed.
+    let distant: DrawMesh?
     let village: Village
+    let region: RegionAssets?
+    /// Pages and coverage of the roads, and the relief of the region. One pixel each while it is closed.
+    let roadPages, roadMap, regionHeights: MTLTexture
+    let roads: RoadField?
     let lake: DrawMesh
     let albedo, detail, gravel, gravelNormal, gravelRoughness, soilMap, heights, sky, waves: MTLTexture
     let soil: SceneryFile.Soil
@@ -55,7 +60,7 @@ final class SceneAssets: @unchecked Sendable {
     let people: PeopleAssets
 
     init(device: MTLDevice, settings: QualitySettings, world: Cafarnaum, scenery: SceneryFile, objects: ObjectPhysics, catalog: PersonCatalog,
-         wells: [Station], hero data: Data?, animals files: [AnimalKind: Data]) throws {
+         wells: [Station], hero data: Data?, animals files: [AnimalKind: Data], region towns: GalileeScenery? = nil) throws {
         guard let queue = device.makeCommandQueue() else { throw LoadError("O Metal não abriu a fila de comandos.") }
         self.device = device
         self.queue = queue
@@ -70,7 +75,7 @@ final class SceneAssets: @unchecked Sendable {
         well = try WellPicture(scenery, wells: wells)
         guard let rope = scenery.chunks.first(where: { $0.name == "Poço / volta" }) else { throw LoadError("Falta a corda do poço no cenário.") }
         wellRope = rope.material
-        coverField = CoverField(world.terrain, scenery.solids.cover(world.routes))
+        coverField = CoverField(world.terrain, scenery.solids.cover(world.routes), region: world.galilee)
         func copy(_ bytes: UnsafeRawBufferPointer) throws -> MTLBuffer {
             guard let start = bytes.baseAddress, let b = device.makeBuffer(bytes: start, length: bytes.count, options: .storageModeShared)
             else { throw LoadError("Memória insuficiente para o cenário.") }
@@ -80,9 +85,14 @@ final class SceneAssets: @unchecked Sendable {
         func mesh(_ c: MeshChunk) throws -> DrawMesh {
             DrawMesh(vertices: try buffer(c.vertices), indices: try buffer(c.indices), count: c.indices.count, center: c.center, radius: c.radius)
         }
-        ground = try WorldMeshes.ground(world.terrain).map(mesh)
-        let far = try JSONDecoder().decode(HeightsFile.self, from: Resource.data("far-heights.json"))
-        distant = try mesh(WorldMeshes.distant(decodeHeights(far), n: far.n, size: 30000))
+        let floor = WorldMeshes.ground(world.terrain)
+        ground = try WorldMeshes.land(floor, world.terrain).map {
+            DrawMesh(vertices: try buffer($0.vertices), indices: try buffer($0.indices), count: $0.indices.count, center: $0.center, radius: $0.radius)
+        }
+        if world.galilee == nil {
+            let far = try JSONDecoder().decode(HeightsFile.self, from: Resource.data("far-heights.json"))
+            distant = try mesh(WorldMeshes.distant(decodeHeights(far), n: far.n, size: 30000))
+        } else { distant = nil }
         let surface = WorldMeshes.lake()
         lake = DrawMesh(vertices: try buffer(surface.points), indices: try buffer(surface.indices), count: surface.indices.count,
                         center: Float3(0, 0, 0), radius: .infinity)
@@ -90,6 +100,16 @@ final class SceneAssets: @unchecked Sendable {
         let images = TextureLoader(device: device, queue: queue)
         (albedo, detail) = try images.surfaces(size: settings.textureSize)
         village = try Village(scenery, images: images, halfTextures: settings.tier == .essencial, buffer: copy)
+        guard village.cover.count == CoverKind.allCases.count else { throw LoadError("Falta a cobertura do solo no cenário.") }
+        let mobile = settings.tier < .maximo
+        let field = world.galilee.flatMap { RoadField($0.lanes, mobile: mobile) }
+        roads = field
+        roadPages = try field.map { try images.bytes($0.lookup, .rg8Unorm, side: $0.count) } ?? images.plain([0, 0, 0, 0])
+        roadMap = try field.map { try images.bytes($0.coverage, .r8Unorm, side: $0.size) } ?? images.plain([0, 0, 0, 0])
+        regionHeights = try world.terrain.region.map { try images.heights($0.h, side: GalileeField.n) } ?? images.plain([0, 0, 0, 0])
+        region = try world.galilee.flatMap { galilee in
+            try towns.map { try RegionAssets($0, galilee, floor: floor, device: device, images: images, halfTextures: settings.tier == .essencial, mobile: mobile, buffer: copy) }
+        }
         people = try PeopleAssets(tier: settings.tier, catalog: catalog, images: images, buffer: copy)
         // From the top: morning, sunset and night.
         let wide = settings.tier >= .ultra
@@ -127,6 +147,13 @@ final class SceneAssets: @unchecked Sendable {
 enum Resource {
     static func scenery() throws -> SceneryFile {
         try SceneryFile(data("cenario.bin")) { packed, _ in try (packed as NSData).decompressed(using: .zlib) as Data }
+    }
+
+    /// The region around the lake. An app without its files still has the whole village.
+    static func region() -> (files: RegionFiles, towns: GalileeScenery)? {
+        guard let field = try? data("galilee-r17.bin"), let roads = try? data("galilee-roads-r17.json"), let places = try? data("galileia.json"), let baked = try? data("galileia.bin"),
+              let towns = try? GalileeScenery(baked, inflate: { packed, _ in try (packed as NSData).decompressed(using: .zlib) as Data }) else { return nil }
+        return (RegionFiles(field: field, roads: roads, places: places), towns)
     }
 
     static func data(_ path: String) throws -> Data {
@@ -257,19 +284,29 @@ final class TextureLoader {
         return (albedo, detail)
     }
 
-    func heights(_ t: Terrain) throws -> MTLTexture {
-        let texture = try make(.r16Float, t.n, t.n, mipmaps: false)
-        var source = t.h, half = [UInt16](repeating: 0, count: t.h.count)
+    func heights(_ t: Terrain) throws -> MTLTexture { try heights(t.h, side: t.n) }
+
+    /// Metres above the lake, row by row from the north.
+    func heights(_ h: [Float], side n: Int) throws -> MTLTexture {
+        let texture = try make(.r16Float, n, n, mipmaps: false)
+        var source = h, half = [UInt16](repeating: 0, count: h.count)
         let status = source.withUnsafeMutableBytes { from in
             half.withUnsafeMutableBytes { to -> vImage_Error in
-                var a = vImage_Buffer(data: from.baseAddress, height: vImagePixelCount(t.n), width: vImagePixelCount(t.n), rowBytes: t.n * 4)
-                var b = vImage_Buffer(data: to.baseAddress, height: vImagePixelCount(t.n), width: vImagePixelCount(t.n), rowBytes: t.n * 2)
+                var a = vImage_Buffer(data: from.baseAddress, height: vImagePixelCount(n), width: vImagePixelCount(n), rowBytes: n * 4)
+                var b = vImage_Buffer(data: to.baseAddress, height: vImagePixelCount(n), width: vImagePixelCount(n), rowBytes: n * 2)
                 return vImageConvert_PlanarFtoPlanar16F(&a, &b, vImage_Flags(kvImageNoFlags))
             }
         }
         guard status == kvImageNoError else { throw LoadError("O relevo não foi convertido.") }
-        half.withUnsafeBytes { texture.replace(region: MTLRegionMake2D(0, 0, t.n, t.n), mipmapLevel: 0, withBytes: $0.baseAddress!, bytesPerRow: t.n * 2) }
+        half.withUnsafeBytes { texture.replace(region: MTLRegionMake2D(0, 0, n, n), mipmapLevel: 0, withBytes: $0.baseAddress!, bytesPerRow: n * 2) }
         return texture
+    }
+
+    /// A square of plain bytes, without smaller levels.
+    func bytes(_ list: [UInt8], _ format: MTLPixelFormat, side n: Int) throws -> MTLTexture {
+        let t = try make(format, n, n, mipmaps: false)
+        list.withUnsafeBytes { t.replace(region: MTLRegionMake2D(0, 0, n, n), mipmapLevel: 0, withBytes: $0.baseAddress!, bytesPerRow: list.count / n) }
+        return t
     }
 
     func waves() throws -> MTLTexture {

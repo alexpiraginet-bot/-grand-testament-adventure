@@ -21,7 +21,13 @@ struct Frame {
     float4 lamp;         // the fire of the room he is in, and its strength
     float4 glow;         // lamps of the doors, their light on the walls, lamps of the piers
     float4 water;        // tint of the lake far away, 1 when this level draws its mirror
+    float4 origin;       // where the matrices above are built around; 1 when the region is open
+    float4 roads;        // metres and number of the squares of the map of the roads on each side, texels of a page without and with its margin
 };
+
+/// At ten kilometres from the village a float has steps of one millimetre. Both matrices start at `origin`, near the eye.
+static float4 seen(float3 world, constant Frame &f) { return f.viewProjection * float4(world - f.origin.xyz, 1); }
+static float4 sunSide(float3 world, uint cascade, constant Frame &f) { return f.shadow[cascade] * float4(world - f.origin.xyz, 1); }
 
 struct StaticVertex {
     packed_float3 position;
@@ -63,7 +69,7 @@ static float sunlight(float3 world, float3 normal, constant Frame &f, depth2d_ar
     const float halves[2] = { 24.0, 110.0 };
     for (uint c = 0; c < 2; c++) {
         float texel = 2 * halves[c] / f.sun.w;
-        float4 p = f.shadow[c] * float4(world + normal * texel * 1.8, 1);
+        float4 p = sunSide(world + normal * texel * 1.8, c, f);
         float edge = max(abs(p.x), abs(p.y));
         if (edge > 0.97 || p.z <= 0 || p.z >= 1) continue;
         float2 uv = float2(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5);
@@ -178,7 +184,7 @@ static float4x4 skin(SkinnedVertex v, const device float4x4 *joints) {
 vertex float4 skinnedShadow(uint id [[vertex_id]], const device SkinnedVertex *v [[buffer(0)]], constant Frame &f [[buffer(1)]],
                             const device float4x4 *model [[buffer(2)]], constant uint &cascade [[buffer(6)]],
                             const device float4x4 *joints [[buffer(4)]]) {
-    return f.shadow[cascade] * (model[0] * (skin(v[id], joints) * float4(float3(v[id].position), 1)));
+    return sunSide((model[0] * (skin(v[id], joints) * float4(float3(v[id].position), 1))).xyz, cascade, f);
 }
 
 // MARK: Terrain, houses and doors
@@ -187,7 +193,7 @@ vertex Varyings staticVertex(uint id [[vertex_id]], uint instance [[instance_id]
                              constant Frame &f [[buffer(1)]], const device float4x4 *model [[buffer(2)]]) {
     Varyings out;
     float4 world = model[instance] * float4(float3(v[id].position), 1);
-    out.position = f.viewProjection * world;
+    out.position = seen(world.xyz, f);
     out.world = world.xyz;
     out.normal = (model[instance] * float4(float3(v[id].normal), 0)).xyz;
     out.uv = float2(v[id].uv);
@@ -198,19 +204,63 @@ vertex Varyings staticVertex(uint id [[vertex_id]], uint instance [[instance_id]
 
 static float luminance(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)); }
 
-/// The material `ground-r16` of src/ground-surface.ts: gravel far away, worn soil in the village, sand at the lake.
-fragment float4 surfaceFragment(Varyings in [[stage_in]], constant Frame &f [[buffer(1)]],
-                                texture2d_array<float> albedoMap [[texture(0)]], texture2d_array<float> detailMap [[texture(1)]],
-                                depth2d_array<float> shadowMap [[texture(2)]], texture2d<float> soilMap [[texture(3)]],
-                                texture2d<float> gravelMap [[texture(4)]], texture2d<float> gravelNormalMap [[texture(5)]],
-                                texture2d<float> gravelRoughnessMap [[texture(6)]]) {
+/// The hills around the village while the region is closed.
+fragment float4 distantFragment(Varyings in [[stage_in]], constant Frame &f [[buffer(1)]]) {
+    if (mirrored && in.world.y < -0.01) discard_fragment();
+    float half_ = f.skyLight.w * 0.5 - 1;
+    if (abs(in.world.x) < half_ && abs(in.world.z) < half_) discard_fragment();
+    return float4(withFog(shade(in.color, 0.95, normalize(in.normal), normalize(f.eye.xyz - in.world), 1, f), in.world, f), 1);
+}
+
+/// `LandVertex` of GTACore/Galilee/GalileeLand.swift, for the village and for the region.
+struct LandVertex {
+    packed_float3 position;
+    packed_float3 normal;
+    packed_float2 uv;
+    packed_float3 color;
+    packed_float4 hill;      // colour of the slope seen from afar, and how much of it
+    packed_float3 slide;     // rise towards the coarser shape, where it begins and ends
+};
+
+struct LandVaryings {
+    float4 position [[position]];
+    float3 world;
+    float3 normal;
+    float3 color;
+    float4 hill;
+};
+
+vertex LandVaryings landVertex(uint id [[vertex_id]], const device LandVertex *v [[buffer(0)]], constant Frame &f [[buffer(1)]]) {
+    LandVaryings out;
+    out.world = float3(v[id].position);
+    float3 slide = float3(v[id].slide);
+    out.world.y += slide.x * smoothstep(slide.y, slide.z, distance(out.world.xz, f.eye.xz));
+    out.position = seen(out.world, f);
+    out.normal = float3(v[id].normal);
+    out.color = float3(v[id].color);
+    out.hill = float4(v[id].hill);
+    return out;
+}
+
+/// How much road there is here: `roadMask` of src/galilee-land-surface.ts. The first picture says which page of the second one holds this square.
+static float roadAt(float2 xz, constant Frame &f, texture2d<float> lookup, texture2d<float> coverage) {
+    if (f.roads.x <= 0) return 0;
+    float2 square = clamp((xz + 15360) / f.roads.x, 0.0, f.roads.y - 0.0001f);
+    float2 page = round(lookup.read(uint2(square)).rg * 255);
+    float2 texel = page * f.roads.w + fract(square) * f.roads.z + 2;
+    return coverage.sample(clampSampler, texel / float(coverage.get_width()), level(0)).r;
+}
+
+/// The materials `ground-r16` of src/ground-surface.ts and `galilee-land-r17` of src/galilee-land-surface.ts: gravel far away, worn
+/// soil in the village, sand at the lake, fields and rock on the hills, and the same roads over all of it.
+fragment float4 landFragment(LandVaryings in [[stage_in]], constant Frame &f [[buffer(1)]],
+                             texture2d_array<float> albedoMap [[texture(0)]], texture2d_array<float> detailMap [[texture(1)]],
+                             depth2d_array<float> shadowMap [[texture(2)]], texture2d<float> soilMap [[texture(3)]],
+                             texture2d<float> gravelMap [[texture(4)]], texture2d<float> gravelNormalMap [[texture(5)]],
+                             texture2d<float> gravelRoughnessMap [[texture(6)]], texture2d<float> roadPages [[texture(7)]],
+                             texture2d<float> roadMap [[texture(8)]]) {
     if (mirrored && in.world.y < -0.01) discard_fragment();
     float3 n = normalize(in.normal), v = normalize(f.eye.xyz - in.world);
-    if (in.surface > 0.5) {
-        float half_ = f.skyLight.w * 0.5 - 1;
-        if (abs(in.world.x) < half_ && abs(in.world.z) < half_) discard_fragment();
-        return float4(withFog(shade(in.color, 0.95, n, v, 1, f), in.world, f), 1);
-    }
     // The maps of the original start at the south; the rows of the files, at the north. So v is z here.
     float2 xz = in.world.xz;
     float2 wear = soilMap.sample(smoothClampSampler, (xz - f.soil.xy) / f.soil.zw).rg;
@@ -251,8 +301,40 @@ fragment float4 surfaceFragment(Varyings in [[stage_in]], constant Frame &f [[bu
     float dirtRough = clamp(dirtDetail.a, 0.68, 0.98), sandRough = clamp(sandDetail.a, 0.72, 0.98);
     float dryRough = mix(rough * 0.2 + 0.8, clamp(dirtDetail.a, 0.78, 0.98), soil);
     float roughness = mix(mix(mix(mix(dryRough, rough * 0.16 + 0.78, chips * soil), dirtRough, path), sandRough, sand), mix(sandRough, 0.5, 0.55), wet);
+
+    // Beyond the village: fields between the rocks, and the colour of the slope as the distance grows.
+    float range = distance(xz, f.eye.xz), radius = max(abs(xz.x), abs(xz.y)), outside = smoothstep(0.0, 115.0, radius - f.skyLight.w * 0.5);
+    float3 earth = max(dirt + (float3(0.124, 0.084, 0.047) - mean) * 0.87, 0);
+    float mottling = clamp(gravelMap.sample(repeatSampler, float2(dot(xz, float2(0.88, 0.475)), dot(xz, float2(-0.475, 0.88))) / 34).r * 1.75 + 0.63, 0.65, 1.24);
+    // Some of the height goes into the picture, so that it is not stretched on steep slopes; those along that direction use another one.
+    float2 broad = xz - in.world.y * float2(3.02, 3.36);
+    float singular = (1 - smoothstep(0.16, 0.77, abs(dot(n, float3(3.02, 1, 3.36))))) * outside;
+    float pattern = mix(gravelMap.sample(repeatSampler, broad / 227).r, gravelMap.sample(repeatSampler, (xz + in.world.y * float2(1.51, 1.68)) / 173).r, singular);
+    float wide = clamp(gravelMap.sample(repeatSampler, broad / 1480).r * 1.2 + 0.8, 0.74, 1.22);
+    float3 slope = in.hill.rgb * clamp(pattern * 2.95 + 0.42, 0.48, 1.32);
+    float far = smoothstep(151.97, 390.0, range), field = in.hill.a * outside;
+    float3 base = mix(albedo, slope, far * in.hill.a * 0.75);
+    float soft = (1 - smoothstep(0.12, 0.28, length(n.xz)) * 0.58) * 0.67;
+    float3 fertile = mix(albedo, earth * float3(1.04, 0.99, 0.9), soft) * (in.hill.rgb * 2.25 + float3(0.67, 0.78, 0.86));
+    fertile = mix(fertile, slope, smoothstep(14.0, 132.0, range) * 0.57) * mottling;
+    float3 remote = mix(base, in.hill.rgb * wide, smoothstep(480.0, 2700.0, range) * 0.72);
+    albedo = mix(base, mix(fertile, remote, far), field);
+    float3 clods = dirtDetail.rgb * 2 - 1;
+    bent = normalize(mix(bent, normalize(east * clods.x * 0.78 + north * clods.y * 0.78 + n * clods.z), soft * field));
+    roughness = mix(roughness, clamp(dirtDetail.a, 0.65, 0.97), soft * field);
+
+    float covered = roadAt(xz, f, roadPages, roadMap);
+    float worn_ = saturate(covered + (mottling - 0.89) * covered * (1 - covered) * 1.8) * (1 - smoothstep(450.0, 990.0, range)) * smoothstep(0.25, 1.15, in.world.y);
+    albedo = mix(albedo, earth * float3(1.73, 1.69, 1.62) * (mottling * 0.52 + 0.48), worn_ * 0.92);
+    roughness = mix(roughness, 0.86, worn_);
+    // The air between the hills. The haze of the village would hide them.
+    float air = smoothstep(1100.0, 10800.0, range) * outside * 0.72 * f.origin.w;
+    albedo = mix(albedo, float3(0.075, 0.124, 0.168) * wide, air);
+    float haze = distance(in.world, f.eye.xyz) * (1 - 0.78 * smoothstep(0.0, 1550.0, radius - f.skyLight.w * 0.5));
+
     float light = dot(n, f.sun.xyz) > 0 ? sunlight(in.world, n, f, shadowMap, mirrored) : 0;
-    return float4(withFog(shade(albedo, roughness, bent, v, light, f, 1 - contact * 0.78) + hearth(albedo, bent, in.world, f), in.world, f), 1);
+    float3 color = shade(albedo, roughness, bent, v, light, f, 1 - contact * 0.78) + hearth(albedo, bent, in.world, f);
+    return float4(mix(color, f.fog.rgb, smoothstep(400.0, 16000.0, haze)), 1);
 }
 
 // MARK: Village baked from the web version (GTACore/Scenery.swift)
@@ -335,7 +417,7 @@ vertex SceneryVaryings sceneryVertex(uint id [[vertex_id]], uint instance [[inst
     SceneryVaryings out;
     bool exists;
     out.world = sceneryPlace(v[id + piece.kind.z], instances[instance], piece, f, out.normal, exists);
-    out.position = exists ? f.viewProjection * float4(out.world, 1) : float4(0, 0, -1, 1);
+    out.position = exists ? seen(out.world, f) : float4(0, 0, -1, 1);
     out.uv = float2(v[id + piece.kind.z].uv);
     out.color = decoded(v[id + piece.kind.z].color) * piece.size.w * decoded(instances[instance].color) * piece.range.z;
     out.material = piece.kind.x;
@@ -403,7 +485,7 @@ vertex SceneryShadow sceneryShadow(uint id [[vertex_id]], uint instance [[instan
     float3 normal;
     bool exists;
     float3 world = sceneryPlace(v[id + piece.kind.z], instances[instance], piece, f, normal, exists);
-    out.position = exists ? f.shadow[cascade] * float4(world, 1) : float4(0, 0, -1, 1);
+    out.position = exists ? sunSide(world, cascade, f) : float4(0, 0, -1, 1);
     out.uv = float2(v[id + piece.kind.z].uv);
     out.material = piece.kind.x;
     return out;
@@ -438,7 +520,7 @@ static float3 cordPlace(uint id, CordSegment c, thread float3 &normal) {
 vertex Varyings cordVertex(uint id [[vertex_id]], uint instance [[instance_id]], const device CordSegment *cords [[buffer(0)]], constant Frame &f [[buffer(1)]]) {
     Varyings out;
     out.world = cordPlace(id, cords[instance], out.normal);
-    out.position = f.viewProjection * float4(out.world, 1);
+    out.position = seen(out.world, f);
     out.uv = 0;
     out.color = decoded(cords[instance].color);
     out.surface = 0;
@@ -448,7 +530,7 @@ vertex Varyings cordVertex(uint id [[vertex_id]], uint instance [[instance_id]],
 vertex float4 cordShadow(uint id [[vertex_id]], uint instance [[instance_id]], const device CordSegment *cords [[buffer(0)]],
                          constant Frame &f [[buffer(1)]], constant uint &cascade [[buffer(6)]]) {
     float3 normal;
-    return f.shadow[cascade] * float4(cordPlace(id, cords[instance], normal), 1);
+    return sunSide(cordPlace(id, cords[instance], normal), cascade, f);
 }
 
 struct Ripple {
@@ -473,7 +555,7 @@ vertex RippleVaryings rippleVertex(uint id [[vertex_id]], uint instance [[instan
     float r = ring.radius * uneven * (corner.y == 0 ? 0.948f : 1.0f);
     RippleVaryings out;
     out.world = float3(ring.at) + float3(cos(angle) * r, 0, -sin(angle) * r);
-    out.position = f.viewProjection * float4(out.world, 1);
+    out.position = seen(out.world, f);
     out.opacity = ring.opacity;
     return out;
 }
@@ -502,7 +584,7 @@ struct WakeVaryings {
 vertex WakeVaryings wakeVertex(uint id [[vertex_id]], const device WakeVertex *v [[buffer(0)]], constant Frame &f [[buffer(1)]]) {
     WakeVaryings out;
     out.world = float3(v[id].at);
-    out.position = f.viewProjection * float4(out.world, 1);
+    out.position = seen(out.world, f);
     out.uv = float2(v[id].uv);
     out.strength = v[id].strength;
     out.shade = v[id].shade;
@@ -538,7 +620,7 @@ vertex HaloVaryings haloVertex(uint id [[vertex_id]], uint instance [[instance_i
     HaloVaryings out;
     float2 q = corners[id] * halos[instance].size * 0.5;
     float3 at = float3(halos[instance].at) + normalize(f.right.xyz) * q.x + normalize(f.up.xyz) * q.y;
-    out.position = f.viewProjection * float4(at, 1);
+    out.position = seen(at, f);
     out.uv = corners[id];
     out.look = halos[instance].look.xy;
     return out;
@@ -600,9 +682,56 @@ vertex CoverVaryings coverVertex(uint id [[vertex_id]], uint instance [[instance
                                  const device SceneryPiece *pieces [[buffer(3)]], constant uint2 &index [[buffer(4)]]) {
     CoverVaryings out;
     out.world = coverPlace(v[id + pieces[index.x].kind.z], instances[instance], pieces[index.x], index.y, f, out.normal);
-    out.position = f.viewProjection * float4(out.world, 1);
+    out.position = seen(out.world, f);
     out.color = decoded(v[id + pieces[index.x].kind.z].color) * pieces[index.x].size.w * float3(instances[instance].color);
     out.roughness = index.y ? 0.898 : 0.976;
+    return out;
+}
+
+/// Trees, bushes and stones of the region (GTACore/Galilee/GalileeGrove.swift). Their place and size are final: they shrink by themselves
+/// at the end of their range.
+static float3 grovePlace(SceneryVertex v, CoverInstance i, SceneryPiece piece, constant Frame &f, thread float3 &normal) {
+    float4 place = float4(ushort4(v.place)) / 65535;
+    float3 p = piece.low.xyz + piece.size.xyz * place.xyz, size = float3(i.size);
+    float c = cos(i.heading), s = sin(i.heading), t = f.eye.w;
+    float2 slope = float2(i.slope);
+    float3 x = size.x * float3(c, slope.x * c - slope.y * s, -s), y = float3(0, size.y, 0), z = size.z * float3(s, slope.x * s + slope.y * c, c);
+    float3 n = octahedral(max(float2(short2(v.normal)) / 32767, -1));
+    normal = normalize(cross(y, z) * n.x + cross(z, x) * n.y + cross(x, y) * n.z);
+    float3 world = x * p.x + y * p.y + z * p.z + float3(i.at);
+    if (piece.low.w > 0.0001) {
+        float swell = sin(world.x * 0.27 + world.z * 0.31 + t * 1.34), wave = sin(world.x * 1.44 - world.z * 2.82 + t * 3.32);
+        float gust = swell * 0.55 + wave * 0.29 + sin(world.x * 5.46 + world.z * 8.51 - t * 6.58) * 0.11 + 0.48;
+        world += float3(gust, wave * 0.13, gust * 0.5 + wave * 0.25) * place.w * piece.low.w;
+    }
+    return world;
+}
+
+vertex SceneryVaryings groveVertex(uint id [[vertex_id]], uint instance [[instance_id]], const device SceneryVertex *v [[buffer(0)]],
+                                   constant Frame &f [[buffer(1)]], const device CoverInstance *instances [[buffer(2)]],
+                                   const device SceneryPiece *pieces [[buffer(3)]], constant uint &index [[buffer(4)]],
+                                   const device SceneryMaterial *materials [[buffer(5)]]) {
+    SceneryPiece piece = pieces[index];
+    SceneryVaryings out;
+    out.world = grovePlace(v[id + piece.kind.z], instances[instance], piece, f, out.normal);
+    out.position = seen(out.world, f);
+    out.uv = float2(v[id + piece.kind.z].uv);
+    out.color = decoded(v[id + piece.kind.z].color) * piece.size.w * float3(instances[instance].color);
+    out.material = piece.kind.x;
+    if (materials[piece.kind.x].flags.x & 8) out.position.z *= 1.0015;
+    return out;
+}
+
+vertex SceneryShadow groveShadow(uint id [[vertex_id]], uint instance [[instance_id]], const device SceneryVertex *v [[buffer(0)]],
+                                 constant Frame &f [[buffer(1)]], const device CoverInstance *instances [[buffer(2)]],
+                                 const device SceneryPiece *pieces [[buffer(3)]], constant uint &index [[buffer(4)]],
+                                 constant uint &cascade [[buffer(6)]]) {
+    SceneryPiece piece = pieces[index];
+    SceneryShadow out;
+    float3 normal;
+    out.position = sunSide(grovePlace(v[id + piece.kind.z], instances[instance], piece, f, normal), cascade, f);
+    out.uv = float2(v[id + piece.kind.z].uv);
+    out.material = piece.kind.x;
     return out;
 }
 
@@ -617,7 +746,7 @@ vertex float4 coverShadow(uint id [[vertex_id]], uint instance [[instance_id]], 
                           constant Frame &f [[buffer(1)]], const device CoverInstance *instances [[buffer(2)]],
                           const device SceneryPiece *pieces [[buffer(3)]], constant uint2 &index [[buffer(4)]], constant uint &cascade [[buffer(6)]]) {
     float3 normal;
-    return f.shadow[cascade] * float4(coverPlace(v[id + pieces[index.x].kind.z], instances[instance], pieces[index.x], index.y, f, normal), 1);
+    return sunSide(coverPlace(v[id + pieces[index.x].kind.z], instances[instance], pieces[index.x], index.y, f, normal), cascade, f);
 }
 
 struct ContactVaryings {
@@ -636,7 +765,7 @@ vertex ContactVaryings contactVertex(uint id [[vertex_id]], uint instance [[inst
     float2 flat_ = float2(a * c + b * s, -a * s + b * c);
     float3 world = float3(i.at) + float3(flat_.x, dot(flat_, float2(i.slope)) + 0.004, flat_.y);
     ContactVaryings out;
-    out.position = f.viewProjection * float4(world, 1);
+    out.position = seen(world, f);
     out.position.z *= 1.0015;
     out.uv = q;
     float range = f.cover.w - 1.5;
@@ -656,7 +785,7 @@ vertex Varyings skinnedVertex(uint id [[vertex_id]], const device SkinnedVertex 
     Varyings out;
     float4x4 m = model[0] * skin(v[id], joints);
     float4 world = m * float4(float3(v[id].position), 1);
-    out.position = f.viewProjection * world;
+    out.position = seen(world.xyz, f);
     out.world = world.xyz;
     out.normal = (m * float4(float3(v[id].normal), 0)).xyz;
     out.uv = float2(v[id].uv);
@@ -708,7 +837,7 @@ static float4 wellColor(WellVertex v) { return float4(v.color[0], v.color[1], v.
 vertex SceneryVaryings wellRopeVertex(uint id [[vertex_id]], const device WellVertex *v [[buffer(0)]], constant Frame &f [[buffer(1)]], constant uint &material [[buffer(4)]]) {
     SceneryVaryings out;
     out.world = float3(v[id].position);
-    out.position = f.viewProjection * float4(out.world, 1);
+    out.position = seen(out.world, f);
     out.normal = wellNormal(v[id]);
     out.uv = float2(v[id].uv);
     out.color = wellColor(v[id]).rgb;
@@ -717,7 +846,7 @@ vertex SceneryVaryings wellRopeVertex(uint id [[vertex_id]], const device WellVe
 }
 
 vertex float4 wellRopeShadow(uint id [[vertex_id]], const device WellVertex *v [[buffer(0)]], constant Frame &f [[buffer(1)]], constant uint &cascade [[buffer(6)]]) {
-    return f.shadow[cascade] * float4(float3(v[id].position), 1);
+    return sunSide(float3(v[id].position), cascade, f);
 }
 
 struct WellWaterVaryings {
@@ -730,7 +859,7 @@ struct WellWaterVaryings {
 vertex WellWaterVaryings wellWaterVertex(uint id [[vertex_id]], const device WellVertex *v [[buffer(0)]], constant Frame &f [[buffer(1)]]) {
     WellWaterVaryings out;
     out.world = float3(v[id].position);
-    out.position = f.viewProjection * float4(out.world, 1);
+    out.position = seen(out.world, f);
     out.normal = wellNormal(v[id]);
     out.color = wellColor(v[id]);
     return out;
@@ -764,7 +893,7 @@ vertex PersonVaryings personVertex(uint id [[vertex_id]], const device SkinnedVe
     PersonVaryings out;
     float4x4 m = joints[31] * skin(v[id], joints);
     out.world = (m * float4(float3(v[id].position), 1)).xyz;
-    out.position = f.viewProjection * float4(out.world, 1);
+    out.position = seen(out.world, f);
     out.normal = (m * float4(float3(v[id].normal), 0)).xyz;
     out.uv = float2(v[id].uv[0], 1 - v[id].uv[1]);
     out.dye = part.y > 0 ? 1 + (joints[32][0].rgb - 1) * strength[id] : float3(1);
@@ -800,7 +929,7 @@ vertex Varyings basketVertex(uint id [[vertex_id]], uint instance [[instance_id]
     float4x4 m = model[instance];
     float3 n = float3(v[id].normal), x = m[0].xyz, y = m[1].xyz, z = m[2].xyz;
     out.world = (m * float4(float3(v[id].position), 1)).xyz;
-    out.position = f.viewProjection * float4(out.world, 1);
+    out.position = seen(out.world, f);
     out.normal = x * (n.x / dot(x, x)) + y * (n.y / dot(y, y)) + z * (n.z / dot(z, z));
     out.uv = 0;
     out.color = float3(v[id].color);
@@ -818,7 +947,7 @@ fragment float4 basketFragment(Varyings in [[stage_in]], bool front [[front_faci
 
 vertex float4 staticShadow(uint id [[vertex_id]], uint instance [[instance_id]], const device StaticVertex *v [[buffer(0)]],
                            constant Frame &f [[buffer(1)]], const device float4x4 *model [[buffer(2)]], constant uint &cascade [[buffer(6)]]) {
-    return f.shadow[cascade] * (model[instance] * float4(float3(v[id].position), 1));
+    return sunSide((model[instance] * float4(float3(v[id].position), 1)).xyz, cascade, f);
 }
 
 // MARK: Lake
@@ -829,10 +958,13 @@ struct LakeVaryings {
     float3 world;
 };
 
-static float groundAt(float2 p, constant Frame &f, texture2d<float> heights) {
+/// Metres of the ground above the lake: the village every 12 m, the region every 24 m around it.
+static float groundAt(float2 p, constant Frame &f, texture2d<float> heights, texture2d<float> region) {
     float n = f.groundLight.w;
-    float2 uv = (p / f.skyLight.w + 0.5) * (n - 1) / n + 0.5 / n;
-    return all(uv > 0) && all(uv < 1) ? heights.sample(clampSampler, uv, level(0)).r : -6;
+    if (all(abs(p) < f.skyLight.w * 0.5)) return heights.sample(clampSampler, (p / f.skyLight.w + 0.5) * (n - 1) / n + 0.5 / n, level(0)).r;
+    float m = float(region.get_width());
+    float2 uv = (p / 30720 + 0.5) * (m - 1) / m + 0.5 / m;
+    return f.origin.w > 0 && all(uv > 0) && all(uv < 1) ? region.sample(clampSampler, uv, level(0)).r : -6;
 }
 
 /// Same swell as lakeElevation() in GTACore, so a swimmer rides the drawn surface.
@@ -842,11 +974,11 @@ static float lakeElevation(float2 p, float t, float depth) {
 }
 
 vertex LakeVaryings lakeVertex(uint id [[vertex_id]], const device float2 *grid [[buffer(0)]], constant Frame &f [[buffer(1)]],
-                               texture2d<float> heights [[texture(0)]]) {
+                               texture2d<float> heights [[texture(0)]], texture2d<float> region [[texture(5)]]) {
     LakeVaryings out;
     float2 p = floor(f.eye.xz) + grid[id];
-    out.world = float3(p.x, lakeElevation(p, f.eye.w, -groundAt(p, f, heights)), p.y);
-    out.position = f.viewProjection * float4(out.world, 1);
+    out.world = float3(p.x, lakeElevation(p, f.eye.w, -groundAt(p, f, heights, region)), p.y);
+    out.position = seen(out.world, f);
     out.screen = out.position;
     return out;
 }
@@ -855,9 +987,10 @@ vertex LakeVaryings lakeVertex(uint id [[vertex_id]], const device float2 *grid 
 /// bed through the water and the shore on it.
 fragment float4 lakeFragment(LakeVaryings in [[stage_in]], constant Frame &f [[buffer(1)]], texture2d<float> heights [[texture(0)]],
                              texture2d<float> waves [[texture(1)]], depth2d_array<float> shadowMap [[texture(2)]],
-                             texture2d<float> mirror [[texture(3)]], texture2d<float> sky [[texture(4)]]) {
+                             texture2d<float> mirror [[texture(3)]], texture2d<float> sky [[texture(4)]],
+                             texture2d<float> region [[texture(5)]]) {
     float2 p = in.world.xz, uv = float2(p.x, -p.y);
-    float t = f.eye.w, depth = in.world.y - groundAt(p, f, heights);
+    float t = f.eye.w, depth = in.world.y - groundAt(p, f, heights, region);
     float3 toEye = f.eye.xyz - in.world;
     float range = length(toEye);
     float3 v = toEye / range;

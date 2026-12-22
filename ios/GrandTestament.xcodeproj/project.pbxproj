@@ -9,6 +9,10 @@
 			isa = PBXBuildFile;
 			fileRef = AA7B558C04EB4062FDD9C7E3;
 		};
+		14F2DC036261009850F79D0B = {
+			isa = PBXBuildFile;
+			fileRef = 85FA4624E9AEC6A3C5DD7152;
+		};
 		220FB90C793E3781BF4D2D3D = {
 			isa = PBXBuildFile;
 			fileRef = D1F9BB2BC8EC1B0C398A8342;
@@ -69,6 +73,10 @@
 			isa = PBXBuildFile;
 			fileRef = 749F0CC9F3423225C98F0529;
 		};
+		853EA72FEE2E1C98F466D869 = {
+			isa = PBXBuildFile;
+			fileRef = 575BEB8FBEF4237CDE7106FE;
+		};
 		A08F320E4ABC973DA5C87C57 = {
 			isa = PBXBuildFile;
 			productRef = 8C523FFB1D93F32DE2AD6024;
@@ -89,6 +97,10 @@
 			isa = PBXBuildFile;
 			fileRef = 07EEF264968312F403D2192F;
 		};
+		E08F07314468DBCCBDABC715 = {
+			isa = PBXBuildFile;
+			fileRef = D1785DC8909224567F95895B;
+		};
 		E5EA1543FE1254B1E4623656 = {
 			isa = PBXBuildFile;
 			fileRef = 8B670D7AB25300468D0989B8;
@@ -100,6 +112,10 @@
 		EB7F41C36BFEB8CE8F7BBA1B = {
 			isa = PBXBuildFile;
 			fileRef = 88D047DC409CA478AC72C046;
+		};
+		F0521839BC29F737836876D7 = {
+			isa = PBXBuildFile;
+			fileRef = 87AF278CC13F6175BDFD4101;
 		};
 		F27C552CAF894B92C281A292 = {
 			isa = PBXBuildFile;
@@ -161,6 +177,13 @@
 			path = GrandTestament.app;
 			sourceTree = BUILT_PRODUCTS_DIR;
 		};
+		575BEB8FBEF4237CDE7106FE = {
+			isa = PBXFileReference;
+			lastKnownFileType = file;
+			name = "galilee-r17.bin";
+			path = "../public/world/galilee-r17.bin";
+			sourceTree = "<group>";
+		};
 		68E1F6F9A5643D1C160E871D = {
 			isa = PBXFileReference;
 			lastKnownFileType = text.json;
@@ -194,6 +217,20 @@
 			lastKnownFileType = folder;
 			name = "facade-r13";
 			path = "../public/textures/facade-r13";
+			sourceTree = "<group>";
+		};
+		85FA4624E9AEC6A3C5DD7152 = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.json;
+			name = "galilee-roads-r17.json";
+			path = "../src/data/galilee-roads-r17.json";
+			sourceTree = "<group>";
+		};
+		87AF278CC13F6175BDFD4101 = {
+			isa = PBXFileReference;
+			lastKnownFileType = file;
+			name = galileia.bin;
+			path = Assets/galileia.bin;
 			sourceTree = "<group>";
 		};
 		88D047DC409CA478AC72C046 = {
@@ -264,6 +301,13 @@
 			lastKnownFileType = text.json;
 			name = ruas.json;
 			path = Dados/ruas.json;
+			sourceTree = "<group>";
+		};
+		D1785DC8909224567F95895B = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.json;
+			name = galileia.json;
+			path = Dados/galileia.json;
 			sourceTree = "<group>";
 		};
 		D1F9BB2BC8EC1B0C398A8342 = {
@@ -365,6 +409,10 @@
 				68E1F6F9A5643D1C160E871D,
 				88D047DC409CA478AC72C046,
 				D57C8D5F3B28A188554EDC35,
+				575BEB8FBEF4237CDE7106FE,
+				85FA4624E9AEC6A3C5DD7152,
+				D1785DC8909224567F95895B,
+				87AF278CC13F6175BDFD4101,
 			);
 			name = "Recursos compartilhados";
 			sourceTree = "<group>";
@@ -481,6 +529,10 @@
 				F27C552CAF894B92C281A292,
 				EB7F41C36BFEB8CE8F7BBA1B,
 				5685105331D6E7A4CA9BD023,
+				853EA72FEE2E1C98F466D869,
+				14F2DC036261009850F79D0B,
+				E08F07314468DBCCBDABC715,
+				F0521839BC29F737836876D7,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -28,19 +28,19 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/setup-node@v7
         with: { node-version: 24 }
-      - name: Vila assada pelos módulos originais
+      - name: Vila e região assadas pelos módulos originais
         id: vila
         uses: actions/cache@v6
         with:
-          path: ios/Assets/cenario.bin
-          key: vila-${{ hashFiles('src/**', 'public/**', 'ios/tools/assar-cenario.mjs', 'ios/tools/cenario/**', 'package-lock.json') }}
+          path: ios/Assets/*.bin
+          key: vila-${{ hashFiles('src/**', 'public/**', 'ios/tools/assar-*.mjs', 'ios/tools/cenario/**', 'ios/Dados/galileia.json', 'ios/Dados/ruas.json', 'package-lock.json') }}
       # The generators below read the original modules, with the baked village at hand or not.
       - name: Bibliotecas dos módulos originais
         # With the development ones: gerar-objetos runs the original physics engine.
         run: npm ci --ignore-scripts --no-audit --no-fund
-      - name: Assar a vila
+      - name: Assar a vila e a região
         if: steps.vila.outputs.cache-hit != 'true'
-        run: node ios/tools/assar-cenario.mjs
+        run: node ios/tools/assar-cenario.mjs && node ios/tools/assar-galileia.mjs
       - name: A referência ainda é a do TypeScript atual
         run: |
           for g in gerar-referencias gerar-referencias-pessoas gerar-referencias-vida gerar-referencias-historia gerar-referencias-oficios gerar-referencias-barco gerar-referencias-barcos-livres gerar-referencias-pescadores gerar-referencias-beira gerar-objetos gerar-ruas gerar-sons gerar-projeto; do
@@ -57,7 +57,7 @@ jobs:
         run: node ios/tools/mapear-modulos.mjs --conferir || echo "::warning::Há módulo novo em src sem destino no mapa. Rode node ios/tools/mapear-modulos.mjs."
       - name: Testes do pacote
         # Also after a generated file that differs: they tell more about it.
-        if: ${{ !cancelled() && hashFiles('ios/Assets/cenario.bin') != '' }}
+        if: ${{ !cancelled() && hashFiles('ios/Assets/galileia.bin') != '' }}
         run: |
           set -o pipefail
           swift --version
@@ -79,15 +79,15 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/setup-node@v7
         with: { node-version: 24 }
-      - name: Vila assada pelos módulos originais
+      - name: Vila e região assadas pelos módulos originais
         id: vila
         uses: actions/cache@v6
         with:
-          path: ios/Assets/cenario.bin
-          key: vila-${{ hashFiles('src/**', 'public/**', 'ios/tools/assar-cenario.mjs', 'ios/tools/cenario/**', 'package-lock.json') }}
-      - name: Assar a vila
+          path: ios/Assets/*.bin
+          key: vila-${{ hashFiles('src/**', 'public/**', 'ios/tools/assar-*.mjs', 'ios/tools/cenario/**', 'ios/Dados/galileia.json', 'ios/Dados/ruas.json', 'package-lock.json') }}
+      - name: Assar a vila e a região
         if: steps.vila.outputs.cache-hit != 'true'
-        run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund && node ios/tools/assar-cenario.mjs
+        run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund && node ios/tools/assar-cenario.mjs && node ios/tools/assar-galileia.mjs
       - name: Versões
         run: |
           xcodebuild -version
@@ -117,15 +117,15 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/setup-node@v7
         with: { node-version: 24 }
-      - name: Vila assada pelos módulos originais
+      - name: Vila e região assadas pelos módulos originais
         id: vila
         uses: actions/cache@v6
         with:
-          path: ios/Assets/cenario.bin
-          key: vila-${{ hashFiles('src/**', 'public/**', 'ios/tools/assar-cenario.mjs', 'ios/tools/cenario/**', 'package-lock.json') }}
-      - name: Assar a vila
+          path: ios/Assets/*.bin
+          key: vila-${{ hashFiles('src/**', 'public/**', 'ios/tools/assar-*.mjs', 'ios/tools/cenario/**', 'ios/Dados/galileia.json', 'ios/Dados/ruas.json', 'package-lock.json') }}
+      - name: Assar a vila e a região
         if: steps.vila.outputs.cache-hit != 'true'
-        run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund && node ios/tools/assar-cenario.mjs
+        run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund && node ios/tools/assar-cenario.mjs && node ios/tools/assar-galileia.mjs
       - name: Versões
         run: |
           xcodebuild -version
@@ -188,25 +188,31 @@ jobs:
           foto menu-biblia 7 -diagnostico-sem-heroi -diagnostico-em -9.1,33.5,2.55 -diagnostico-menu Bíblia -qualidade 3
           foto menu-oficios 7 -diagnostico-sem-heroi -diagnostico-em -9.1,33.5,2.55 -diagnostico-menu Ofícios -qualidade 3
           foto vila-essencial 9 -diagnostico-sem-heroi -diagnostico-em 0.2,107.2,3.38 -qualidade 0 -medir
+          foto betsaida 14 -diagnostico-sem-heroi -diagnostico-visita -diagnostico-em 5219.5,-3252.7,0.4 -qualidade 3 -medir
+          foto porto 14 -diagnostico-sem-heroi -diagnostico-visita -diagnostico-em -4310,3750,2.35 -qualidade 3 -medir
+          foto tiberias 14 -diagnostico-sem-heroi -diagnostico-visita -diagnostico-em -2570,11785,0.78 -qualidade 3 -medir
+          foto magdala-essencial 14 -diagnostico-sem-heroi -diagnostico-visita -diagnostico-em -5744.5,6014.1,1.2 -qualidade 0 -medir
+          foto mapa-galileia 9 -diagnostico-sem-heroi -diagnostico-visita -diagnostico-em 5219.5,-3252.7,0.4 -diagnostico-menu Mapa -qualidade 3
+          foto jornada 9 -diagnostico-sem-heroi -diagnostico-visita -diagnostico-menu Jornada -qualidade 3
           foto rota 22 -diagnostico-sem-heroi -diagnostico-rota -qualidade 3 -medir
           foto semheroi 7
           xcrun simctl terminate "$SIMULADOR" "$id"
       # The public page keeps about 50 notes of a job and a photo takes eight. The other places are only in the artifact.
-      - name: Foto enseada
+      - name: Foto betsaida
         if: always()
-        run: bash ios/tools/miniatura.sh fotos/enseada.png enseada
+        run: bash ios/tools/miniatura.sh fotos/betsaida.png betsaida
       - name: Foto poco
         if: always()
         run: bash ios/tools/miniatura.sh fotos/poco.png poco
       - name: Foto terraco
         if: always()
         run: bash ios/tools/miniatura.sh fotos/terraco.png terraco
-      - name: Foto tarde
+      - name: Foto porto
         if: always()
-        run: bash ios/tools/miniatura.sh fotos/tarde.png tarde
-      - name: Foto pescador
+        run: bash ios/tools/miniatura.sh fotos/porto.png porto
+      - name: Foto mapa-galileia
         if: always()
-        run: bash ios/tools/miniatura.sh fotos/pescador.png pescador
+        run: bash ios/tools/miniatura.sh fotos/mapa-galileia.png mapa-galileia
       - name: Toque no simulador
         timeout-minutes: 11
         run: |

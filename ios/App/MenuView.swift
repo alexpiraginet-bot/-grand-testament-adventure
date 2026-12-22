@@ -108,6 +108,7 @@ private struct JourneyPage: View {
                     Button("Ler a passagem") { model.page = .bible }.buttonStyle(SecondaryButton())
                 }
             }
+            if let route = j.errand { errand(route) }
             HStack(spacing: 10) {
                 fact("\(model.foundPlaces.count) de \(j.places)", "Lugares encontrados")
                 fact("\(j.delivered)", j.delivered == 1 ? "Jarro entregue" : "Jarros entregues")
@@ -124,8 +125,26 @@ private struct JourneyPage: View {
                     }
                 }
             }
+            Panel {
+                Eyebrow("Ficou preso?")
+                Text("Você volta ao último ponto em terra firme sem perder o progresso.").font(.callout).foregroundStyle(Theme.secondary)
+                Button("Voltar a lugar seguro", action: model.recover).buttonStyle(SecondaryButton()).accessibilityIdentifier("lugar-seguro")
+            }
             if model.savingWorks { Text("O progresso fica salvo neste aparelho.").font(.footnote).foregroundStyle(Theme.muted) }
             else if !Diagnostics.isActive { Text("O progresso não está sendo salvo neste aparelho.").font(.footnote.weight(.semibold)).foregroundStyle(Theme.danger) }
+        }
+    }
+
+    /// The errands between the towns, only while he explores freely.
+    private func errand(_ r: JourneyView) -> some View {
+        Panel {
+            Eyebrow(r.isActive ? "Rota · etapa \(r.leg) de \(r.total)" : "Rota entre as cidades")
+            Text(r.title).font(.headline).foregroundStyle(Theme.ink)
+            Text(r.story).font(.callout).foregroundStyle(Theme.secondary)
+            Text("Narrativa do jogo").font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
+            Text("\(r.from) → \(r.to) · \(r.goods) · \(r.reward) \(r.reward == 1 ? "moeda" : "moedas")").font(.footnote).foregroundStyle(Theme.secondary)
+            if r.isActive { Button("Pausar a rota", action: model.pauseErrands).buttonStyle(SecondaryButton()).accessibilityIdentifier("pausar-rota") }
+            else { Button(r.isStarted ? "Retomar a rota" : "Começar a rota", action: model.startErrands).buttonStyle(PrimaryButton()).accessibilityIdentifier("comecar-rota") }
         }
     }
 

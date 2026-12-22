@@ -58,6 +58,9 @@ struct RootView: View {
                 .font(.callout).foregroundStyle(Theme.secondary)
             Button(model.finishedBefore ? "Explorar a região" : model.resumable ? "Continuar" : "Começar", action: model.begin).buttonStyle(PrimaryButton())
             if model.resumable { Button(model.finishedBefore ? "Jogar de novo" : "Começar do zero", action: model.startOver).buttonStyle(SecondaryButton()) }
+            if model.canResumeVisit { Button("Retomar exploração") { model.visit(resume: true) }.buttonStyle(SecondaryButton()).accessibilityIdentifier("retomar-visita") }
+            Button(model.canResumeVisit ? "Explorar a partir da praça" : model.hasRegion ? "Explorar a Galileia" : "Explorar Cafarnaum") { model.visit(resume: false) }
+                .buttonStyle(SecondaryButton()).accessibilityIdentifier("explorar")
             Text("Grand Testament Adventure · versão em desenvolvimento. Texto bíblico: Bíblia Livre (BLIVRE), CC BY 4.0 BR.")
                 .font(.caption2).foregroundStyle(Theme.muted)
         }

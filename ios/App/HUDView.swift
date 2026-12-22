@@ -99,11 +99,22 @@ struct HUDView: View {
                 .accessibilityLabel("Abrir o mapa").accessibilityIdentifier("radar")
             }
             HStack(spacing: 8) {
-                Text(hud.counter)
-                    .font(.caption.weight(.semibold)).monospacedDigit().lineLimit(1)
-                    .padding(.horizontal, 10).padding(.vertical, 8)
-                    .background(.black.opacity(0.45), in: Capsule())
-                    .allowsHitTesting(false)
+                if !hud.counter.isEmpty {
+                    Text(hud.counter)
+                        .font(.caption.weight(.semibold)).monospacedDigit().lineLimit(1)
+                        .padding(.horizontal, 10).padding(.vertical, 8)
+                        .background(.black.opacity(0.45), in: Capsule())
+                        .allowsHitTesting(false)
+                }
+                if hud.canHaste {
+                    Button(hud.isHasty ? "1×" : "4×", action: model.togglePace)
+                        .font(.body.weight(.bold)).monospacedDigit()
+                        .frame(width: 52, height: 44)
+                        .background((hud.isHasty ? Theme.gold : Theme.action).opacity(0.85), in: Capsule())
+                        .overlay(Capsule().stroke(Theme.gold.opacity(0.8)))
+                        .accessibilityLabel(hud.isHasty ? "Voltar ao passo normal" : "Acelerar a viagem")
+                        .accessibilityIdentifier("ritmo")
+                }
                 Button { model.openMenu(.journey) } label: {
                     Image(systemName: "line.3.horizontal").font(.body.weight(.semibold))
                         .frame(width: 44, height: 44)

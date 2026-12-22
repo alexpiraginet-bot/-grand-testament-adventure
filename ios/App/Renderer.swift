@@ -14,6 +14,7 @@ private struct FrameUniforms {
     var soil = Float4(0, 0, 0, 0), cover = Float4(0, 0, 0, 0)
     var rings = (Float4(0, 0, 0, 0), Float4(0, 0, 0, 0), Float4(0, 0, 0, 0), Float4(0, 0, 0, 0))
     var sky = Float4(1, 0, 0, 0), lamp = Float4(0, 0, 0, 0), glow = Float4(0, 0, 0, 0), water = Float4(0, 0, 0, 0)
+    var origin = Float4(0, 0, 0, 0), roads = Float4(0, 0, 0, 0)
 }
 
 struct FrameState {
@@ -41,13 +42,18 @@ struct FrameState {
     var winch: WellDraw.Rig?
     /// The lever of the mill that he holds.
     var lever: (house: Int, axis: Point3)?
+    /// The region around the lake, the boats at its piers and the skiff that sails between them. Nil while it is closed.
+    var region: OpenRegion?
+    var cargo: [(boat: CargoBoat, pose: BoatPose)] = []
+    var ride: BoatRide?
+    var sail: VoyageSail?
 }
 
 final class Renderer: NSObject, MTKViewDelegate {
     private static let inFlight = 3
     private static let maxDoors = 96
     private static let halves: [Float] = [24, 110]
-    private static let doorOffset = 512
+    private static let doorOffset = 1024
     private static let maxCover = 8192, coverOffset = doorOffset + maxDoors * SceneryFile.instanceStride
     private static let maxPeople = 160, personStride = 2304, personPlace = 31 * 64
     private static let peopleOffset = (coverOffset + maxCover * MemoryLayout<CoverInstance>.stride + 255) & ~255
@@ -56,6 +62,7 @@ final class Renderer: NSObject, MTKViewDelegate {
     private static let maxCords = 1280, cordOffset = movedOffset + maxMoved * SceneryFile.instanceStride
     private static let maxWake = 512 + SwimWake.mostVertices, wakeOffset = (cordOffset + maxCords * MemoryLayout<CordSegment>.stride + 255) & ~255
     private static let mirrorOffset = (wakeOffset + maxWake * MemoryLayout<BoatWake.Vertex>.stride + 255) & ~255
+    private static let clothOffset = mirrorOffset + 1024, clothRoom = 16384
 
     private let assets: SceneAssets
     /// Lowered while the phone is hot; the textures and shadows stay as loaded.
@@ -65,14 +72,21 @@ final class Renderer: NSObject, MTKViewDelegate {
     private let frame: (Double, Double) -> FrameState?
     private let haloPipeline, cordPipeline, cordShadow, ripplePipeline, wakePipeline: MTLRenderPipelineState
     private var cords = 0
+    /// Where the matrices of this frame start. It changes every 256 m, so that the texels of the shadows stay where they are.
+    private var origin = Float3(0, 0, 0)
     private var halos: [Hearths.Halo] = []
     private var ripples: [WaterRipple]?
     /// Foam on the lake: vertices of the bow, of the oars and of the swimmer, and the light on each.
     private var foam: [(count: Int, light: SIMD4<Float>)] = []
     private let living: LivingBodies, well: WellView
-    private let staticPipeline, lakePipeline, skyPipeline, tonePipeline, copyPipeline: MTLRenderPipelineState
+    private let region: RegionView?
+    /// The moving things of the piers, in the buffer of `moved`, and the sail with the place of its instance there.
+    private var landed: [LoosePieces.Run] = []
+    private var sail: (cloth: SailCloth, instance: Int)?
+    private let landPipeline, mirrorLand, distantPipeline, mirrorDistant: MTLRenderPipelineState
+    private let lakePipeline, skyPipeline, tonePipeline, copyPipeline: MTLRenderPipelineState
     private let solidPipeline, leafPipeline, blendPipeline, addPipeline, coverPipeline, contactPipeline: MTLRenderPipelineState
-    private let mirrorGround, mirrorSolid, mirrorLeaf, mirrorSky: MTLRenderPipelineState
+    private let mirrorSolid, mirrorLeaf, mirrorSky: MTLRenderPipelineState
     private let shore: LakeShore
     private let skinnedShadow, solidShadow, leafShadow, coverShadow, staticShadow: MTLRenderPipelineState
     private let personPipeline, fadingPipeline, basketPipeline, mirrorPerson, mirrorBasket: MTLRenderPipelineState
@@ -160,7 +174,8 @@ final class Renderer: NSObject, MTKViewDelegate {
             return try device.makeRenderPipelineState(descriptor: d)
         }
         let samples = assets.settings.msaaSamples
-        staticPipeline = try pipeline("staticVertex", "surfaceFragment", .rgba16Float, depth: .depth32Float, samples: samples)
+        landPipeline = try pipeline("landVertex", "landFragment", .rgba16Float, depth: .depth32Float, samples: samples)
+        distantPipeline = try pipeline("staticVertex", "distantFragment", .rgba16Float, depth: .depth32Float, samples: samples)
         lakePipeline = try pipeline("lakeVertex", "lakeFragment", .rgba16Float, depth: .depth32Float, samples: samples, blend: true)
         skyPipeline = try pipeline("screenVertex", "skyFragment", .rgba16Float, depth: .depth32Float, samples: samples)
         tonePipeline = try pipeline("screenVertex", "toneFragment", .bgra8Unorm)
@@ -175,7 +190,8 @@ final class Renderer: NSObject, MTKViewDelegate {
         func mirror(_ vertex: String, _ fragment: String, cutout: Bool = false) throws -> MTLRenderPipelineState {
             try pipeline(vertex, fragment, .rgba16Float, depth: .depth32Float, cutout: cutout, mirror: true)
         }
-        mirrorGround = try mirror("staticVertex", "surfaceFragment")
+        mirrorLand = try mirror("landVertex", "landFragment")
+        mirrorDistant = try mirror("staticVertex", "distantFragment")
         mirrorSolid = try mirror("sceneryVertex", "sceneryFragment")
         mirrorLeaf = try mirror("sceneryVertex", "sceneryFragment", cutout: true)
         mirrorSky = try mirror("screenVertex", "skyFragment")
@@ -205,6 +221,15 @@ final class Renderer: NSObject, MTKViewDelegate {
             rope: pipeline("wellRopeVertex", "sceneryFragment", .rgba16Float, depth: .depth32Float, samples: samples),
             ropeShadow: pipeline("wellRopeShadow", nil, .invalid, depth: .depth32Float),
             water: pipeline("wellWaterVertex", "wellWaterFragment", .rgba16Float, depth: .depth32Float, samples: samples, blend: true)), frames: Self.inFlight)
+        region = try assets.region.map { own in
+            try RegionView(own, device: device, look: .init(
+                grove: pipeline("groveVertex", "sceneryFragment", .rgba16Float, depth: .depth32Float, samples: samples),
+                groveLeaf: pipeline("groveVertex", "sceneryFragment", .rgba16Float, depth: .depth32Float, samples: samples, cutout: true),
+                groveBlend: pipeline("groveVertex", "sceneryFragment", .rgba16Float, depth: .depth32Float, samples: samples, blend: true),
+                groveShadow: pipeline("groveShadow", nil, .invalid, depth: .depth32Float),
+                groveLeafShadow: pipeline("groveShadow", "sceneryShadowCutout", .invalid, depth: .depth32Float),
+                mirrorGrove: mirror("groveVertex", "sceneryFragment"), mirrorLeaf: mirror("groveVertex", "sceneryFragment", cutout: true)), frames: Self.inFlight)
+        }
 
         func depthState(_ compare: MTLCompareFunction, write: Bool) throws -> MTLDepthStencilState {
             let d = MTLDepthStencilDescriptor()
@@ -223,7 +248,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         map.arrayLength = Self.halves.count
         map.usage = [.renderTarget, .shaderRead]
         map.storageMode = .private
-        let length = Self.mirrorOffset + 512
+        let length = Self.clothOffset + Self.clothRoom
         let buffers = (0..<Self.inFlight).compactMap { _ in device.makeBuffer(length: length, options: .storageModeShared) }
         var unit = Mat4.identity
         guard let shadow = device.makeTexture(descriptor: map), buffers.count == Self.inFlight,
@@ -338,8 +363,9 @@ final class Renderer: NSObject, MTKViewDelegate {
         let doors = min(state.doors.count, Self.maxDoors)
         cover.update(Vec2(state.hero.position.x, state.hero.position.z), dt)
         writeCover(to: buffer)
-        writePeople(state.people, state.crew, to: buffer)
+        writePeople(state.people, state.crew, state.region?.yards, to: buffer)
         writeMoved(state, to: buffer)
+        if let open = state.region { region?.follow(open, hero: Vec2(state.hero.position.x, state.hero.position.z), eye: state.camera.eye, detail: settings.detail, index: index) }
         living.write(state, frame: index)
         let mirror = targets.mirror != nil && state.camera.eye.y > 0.05 && state.camera.eye.y < LakeShore.range && shore.near(state.camera.eye.x, state.camera.eye.z)
         let uniforms = write(state, doors: doors, aspect: Float(width) / Float(height), mirror: mirror, to: buffer)
@@ -375,9 +401,12 @@ final class Renderer: NSObject, MTKViewDelegate {
         let settings = assets.settings, map = Float(settings.shadowMapSize)
 
         var u = FrameUniforms()
-        u.viewProjection = Mat4.perspective(fovY: fov, aspect: aspect, near: 0.1) * Mat4.look(from: eye, to: target)
+        origin = Float3((eye.x / 256).rounded() * 256, 0, (eye.z / 256).rounded() * 256)
+        u.origin = Float4(origin.x, origin.y, origin.z, s.region == nil ? 0 : 1)
+        if let roads = assets.roads { u.roads = Float4(Float(roads.page), Float(roads.count), Float(roads.resolution), Float(roads.stride)) }
+        u.viewProjection = Mat4.perspective(fovY: fov, aspect: aspect, near: 0.1) * Mat4.look(from: eye - origin, to: target - origin)
         let day = s.light, first = DayLight()
-        u.shadow = (sunMatrix(day.direction, around: hero, half: Self.halves[0]), sunMatrix(day.direction, around: hero, half: Self.halves[1]))
+        u.shadow = (sunMatrix(day.direction, around: hero - origin, half: Self.halves[0]), sunMatrix(day.direction, around: hero - origin, half: Self.halves[1]))
         u.eye = Float4(eye.x, eye.y, eye.z, Float(s.time))
         u.sun = Float4(day.direction.x, day.direction.y, day.direction.z, map)
         func light(_ c: Float3, _ w: Float) -> Float4 { Float4(c.x, c.y, c.z, w) }
@@ -444,12 +473,13 @@ final class Renderer: NSObject, MTKViewDelegate {
         coverRuns[index] = (cover.version, runs)
     }
 
-    private func writePeople(_ people: Townspeople, _ crew: FishingCrew?, to buffer: MTLBuffer) {
-        crowd = Array(((crew?.drawn ?? []) + people.drawn).prefix(Self.maxPeople))
+    private func writePeople(_ people: Townspeople, _ crew: FishingCrew?, _ yards: LakeQuays?, to buffer: MTLBuffer) {
+        crowd = Array(((crew?.drawn ?? []) + (yards?.people ?? []) + people.drawn).prefix(Self.maxPeople))
         var held: [Cargo: [[Mat4]]] = [:]
         for (i, p) in crowd.enumerated() {
             let at = buffer.contents() + Self.peopleOffset + i * Self.personStride
-            (p.id < 0 ? crew?.joints(of: p.id) ?? [] : people.joints(of: p.id)).withUnsafeBytes { at.copyMemory(from: $0.baseAddress!, byteCount: min($0.count, Self.personPlace)) }
+            let joints = p.id < 0 ? crew?.joints(of: p.id) : p.id >= LakeQuays.firstPerson ? yards?.joints(of: p.id) : people.joints(of: p.id)
+            (joints ?? []).withUnsafeBytes { if let from = $0.baseAddress { at.copyMemory(from: from, byteCount: min($0.count, Self.personPlace)) } }
             at.storeBytes(of: p.root, toByteOffset: Self.personPlace, as: Mat4.self)
             let dye = personDye(palette: p.palette, male: assets.people.figures[p.figure]?.male ?? true)
             at.storeBytes(of: Float4(dye.x, dye.y, dye.z, p.fade), toByteOffset: Self.personPlace + 64, as: Float4.self)
@@ -497,9 +527,23 @@ final class Renderer: NSObject, MTKViewDelegate {
         let food = assets.food.drawn(s.animals, limit: Self.maxMoved - all.count)
         moved += food.runs.map { $0.after(all.count) }
         all += food.instances
+        (landed, sail) = ([], nil)
+        if let own = assets.region, let yards = s.region?.yards {
+            let piers = own.landings.drawn(yards, s.cargo, s.ride, s.sail, hero: hero, detail: settings.detail, limit: Self.maxMoved - all.count)
+            landed = piers.runs.map { $0.after(all.count) }
+            all += piers.instances
+            if let hoisted = s.sail, all.count < Self.maxMoved {
+                let cloth = hoisted.cloth()
+                if cloth.vertices.count <= Self.clothRoom {
+                    _ = cloth.vertices.withUnsafeBytes { memcpy(buffer.contents() + Self.clothOffset, $0.baseAddress!, $0.count) }
+                    sail = (cloth, all.count)
+                    all.append(hoisted.yard)
+                }
+            }
+        }
         all.withUnsafeBytes { if $0.count > 0 { memcpy(buffer.contents() + Self.movedOffset, $0.baseAddress!, $0.count) } }
         ripples = s.net?.ripples
-        let net = ((s.net?.cords ?? []) + s.boats.ropes).prefix(Self.maxCords)
+        let net = ((s.net?.cords ?? []) + s.boats.ropes + (s.sail?.sheets ?? [])).prefix(Self.maxCords)
         let light = SIMD4<Float>(repeating: Float(s.boats.light)), tint = s.shore.tint
         foam.removeAll(keepingCapacity: true)
         var room = Self.maxWake
@@ -553,10 +597,10 @@ final class Renderer: NSObject, MTKViewDelegate {
         }
     }
 
-    /// Needs `bindVillage` before.
-    private func drawMoved(_ e: MTLRenderCommandEncoder, _ buffer: MTLBuffer, shadow: Bool = false, blended: Bool = false, mirror: Bool = false) {
-        for run in moved {
-            guard let d = assets.village.movable[run.chunk], !shadow || d.chunk.castsShadow, (d.pass == .blended) == blended else { continue }
+    /// Needs `bind` of the same scene before.
+    private func drawMoved(_ e: MTLRenderCommandEncoder, _ buffer: MTLBuffer, _ runs: [LoosePieces.Run], of scene: Village, shadow: Bool = false, blended: Bool = false, mirror: Bool = false) {
+        for run in runs {
+            guard let d = scene.movable[run.chunk], !shadow || d.chunk.castsShadow, (d.pass == .blended) == blended else { continue }
             if mirror {
                 // Small things are not worth a second drawing.
                 if max(d.chunk.size.x, d.chunk.size.y, d.chunk.size.z) < 0.6 { continue }
@@ -570,9 +614,9 @@ final class Renderer: NSObject, MTKViewDelegate {
                 e.setRenderPipelineState(d.pass == .cutout ? leafPipeline : solidPipeline)
                 e.setCullMode(d.pass == .opaque ? .back : .none)
             }
-            if !shadow { bindMaps(e, d.chunk.material) } else if d.pass == .cutout { e.setFragmentTexture(assets.village.maps[d.chunk.material].color, index: 0) }
+            if !shadow { bindMaps(e, d.chunk.material, of: scene) } else if d.pass == .cutout { e.setFragmentTexture(scene.maps[d.chunk.material].color, index: 0) }
             e.setVertexBuffer(buffer, offset: Self.movedOffset + run.instances.lowerBound * SceneryFile.instanceStride, index: 2)
-            assets.village.encode(d, e, instances: run.instances.count)
+            scene.encode(d, e, instances: run.instances.count)
         }
     }
 
@@ -611,9 +655,10 @@ final class Renderer: NSObject, MTKViewDelegate {
 
     /// Is any part of the sphere inside the volume of this matrix?
     private func visible(_ center: Float3, _ radius: Float, _ planes: [Float4]) -> Bool {
-        planes.allSatisfy { p in
+        let place = center - origin
+        return planes.allSatisfy { p in
             let n = Float3(p.x, p.y, p.z)
-            return GTACore.dot(n, center) + p.w >= -radius * GTACore.dot(n, n).squareRoot()
+            return GTACore.dot(n, place) + p.w >= -radius * GTACore.dot(n, n).squareRoot()
         }
     }
 
@@ -641,26 +686,39 @@ final class Renderer: NSObject, MTKViewDelegate {
             var c = UInt32(cascade)
             e.setVertexBytes(&c, length: 4, index: 6)
             let volume = planes(matrix, reversed: false)
-            bindVillage(e)
-            e.setRenderPipelineState(solidShadow)
-            var cutting = false, material = -1
             // A jar in the far cascade is smaller than one texel of the map.
             let smallest: Float = cascade == 0 ? 0 : 0.5
-            for d in near where d.chunk.castsShadow && d.pass.rawValue <= Village.Pass.cutout.rawValue
-                && max(d.chunk.size.x, d.chunk.size.y, d.chunk.size.z) >= smallest && visible(d.chunk.center, d.chunk.radius, volume) {
-                if d.pass == .cutout {
-                    if !cutting { e.setRenderPipelineState(leafShadow); cutting = true }
-                    if d.chunk.material != material { material = d.chunk.material; e.setFragmentTexture(assets.village.maps[material].color, index: 0) }
+            func cast(_ draws: [Village.Draw], of scene: Village) {
+                bind(scene, e)
+                e.setRenderPipelineState(solidShadow)
+                var cutting = false, material = -1
+                for d in draws where d.chunk.castsShadow && d.pass.rawValue <= Village.Pass.cutout.rawValue
+                    && max(d.chunk.size.x, d.chunk.size.y, d.chunk.size.z) >= smallest && visible(d.chunk.center, d.chunk.radius, volume) {
+                    if d.pass == .cutout {
+                        if !cutting { e.setRenderPipelineState(leafShadow); cutting = true }
+                        if d.chunk.material != material { material = d.chunk.material; e.setFragmentTexture(scene.maps[material].color, index: 0) }
+                    }
+                    scene.encode(d, e)
                 }
-                assets.village.encode(d, e)
             }
+            if let region {
+                let scene = region.assets.baked
+                cast(region.draws, of: scene)
+                region.drawGrove(e, .shadow) { e.setFragmentTexture(scene.maps[$0].color, index: 0) }
+                drawMoved(e, buffer, landed, of: scene, shadow: true)
+                e.setRenderPipelineState(solidShadow)
+                if let sail { region.drawSail(e, buffer, cloth: Self.clothOffset, instance: Self.movedOffset + sail.instance * SceneryFile.instanceStride, sail.cloth) }
+                bindStill(e, scene)
+                region.drawHouses(e, shadow: true, maps: { _ in }) { visible($0, $1, volume) }
+            }
+            cast(near, of: assets.village)
             if doors > 0, let door = assets.village.door {
                 e.setRenderPipelineState(solidShadow)
                 e.setVertexBuffer(buffer, offset: Self.doorOffset, index: 2)
                 assets.village.encode(door, e, instances: doors)
             }
             if cascade == 0 {
-                drawMoved(e, buffer, shadow: true)
+                drawMoved(e, buffer, moved, of: assets.village, shadow: true)
                 drawCords(e, buffer, cordShadow)
                 well.drawRopes(e, shadow: true) { _ in }
                 e.setRenderPipelineState(coverShadow)
@@ -675,9 +733,8 @@ final class Renderer: NSObject, MTKViewDelegate {
         }
     }
 
-    /// Slots shared by the shadow and colour passes of the village.
-    private func bindVillage(_ e: MTLRenderCommandEncoder) {
-        let v = assets.village
+    /// Slots shared by the shadow and colour passes of a baked scene.
+    private func bind(_ v: Village, _ e: MTLRenderCommandEncoder) {
         e.setVertexBuffer(v.vertices, offset: 0, index: 0)
         e.setVertexBuffer(v.instances, offset: 0, index: 2)
         e.setVertexBuffer(v.pieces, offset: 0, index: 3)
@@ -685,8 +742,8 @@ final class Renderer: NSObject, MTKViewDelegate {
         e.setFragmentBuffer(v.materials, offset: 0, index: 5)
     }
 
-    private func drawVillage(_ e: MTLRenderCommandEncoder, _ draws: some Sequence<Village.Draw>, mirror: Bool = false) {
-        bindVillage(e)
+    private func drawVillage(_ e: MTLRenderCommandEncoder, _ draws: some Sequence<Village.Draw>, of scene: Village, mirror: Bool = false) {
+        bind(scene, e)
         var pass: Village.Pass?, material = -1
         for d in draws {
             if d.pass != pass {
@@ -700,13 +757,18 @@ final class Renderer: NSObject, MTKViewDelegate {
                 e.setCullMode(d.pass == .opaque ? .back : .none)
                 e.setDepthStencilState(d.pass.rawValue < Village.Pass.blended.rawValue ? writeDepth : testDepth)
             }
-            if d.chunk.material != material { material = d.chunk.material; bindMaps(e, material) }
-            assets.village.encode(d, e)
+            if d.chunk.material != material { material = d.chunk.material; bindMaps(e, material, of: scene) }
+            scene.encode(d, e)
         }
     }
 
-    private func bindMaps(_ e: MTLRenderCommandEncoder, _ material: Int) {
-        let maps = assets.village.maps[material]
+    /// One white instance at the origin, for what is built where it stands.
+    private func bindStill(_ e: MTLRenderCommandEncoder, _ v: Village) {
+        e.setVertexBuffer(v.instances, offset: v.instances.length - SceneryFile.instanceStride, index: 2)
+    }
+
+    private func bindMaps(_ e: MTLRenderCommandEncoder, _ material: Int, of scene: Village) {
+        let maps = scene.maps[material]
         e.setFragmentTexture(maps.color, index: 0)
         e.setFragmentTexture(maps.normal, index: 1)
         e.setFragmentTexture(maps.roughness, index: 3)
@@ -739,19 +801,43 @@ final class Renderer: NSObject, MTKViewDelegate {
         drawPeople(e, buffer, volume)
         e.setRenderPipelineState(mirrorBasket)
         drawBaskets(e, buffer)
-        drawVillage(e, near.lazy.filter { [self] in
-            let c = $0.chunk, d = c.center - eye, reach = Float(LakeShore.range) + c.radius
-            return $0.pass.rawValue < Village.Pass.blended.rawValue && max(c.size.x, c.size.y, c.size.z) > 0.6 && GTACore.dot(d, d) < reach * reach
+        func reflected(_ d: Village.Draw) -> Bool {
+            let c = d.chunk, away = c.center - eye, reach = Float(LakeShore.range) + c.radius
+            return d.pass.rawValue < Village.Pass.blended.rawValue && max(c.size.x, c.size.y, c.size.z) > 0.6 && GTACore.dot(away, away) < reach * reach
                 && visible(c.center, c.radius, volume)
-        }, mirror: true)
-        bindVillage(e)
-        drawMoved(e, buffer, mirror: true)
+        }
+        drawVillage(e, near.lazy.filter(reflected), of: assets.village, mirror: true)
+        bind(assets.village, e)
+        drawMoved(e, buffer, moved, of: assets.village, mirror: true)
+        if let region {
+            let scene = region.assets.baked
+            drawVillage(e, region.draws.lazy.filter(reflected), of: scene, mirror: true)
+            e.setDepthStencilState(writeDepth)
+            region.drawGrove(e, .mirror) { [self] in bindMaps(e, $0, of: scene) }
+            drawMoved(e, buffer, landed, of: scene, mirror: true)
+            e.setRenderPipelineState(mirrorSolid)
+            e.setCullMode(.none)
+            if let sail {
+                bindMaps(e, region.assets.scenery.linen, of: scene)
+                region.drawSail(e, buffer, cloth: Self.clothOffset, instance: Self.movedOffset + sail.instance * SceneryFile.instanceStride, sail.cloth)
+            }
+            e.setCullMode(.back)
+            bindStill(e, scene)
+            region.drawHouses(e, maps: { [self] in bindMaps(e, $0, of: scene) }) { [self] c, r in
+                let d = c - eye, reach = Float(LakeShore.range) + r
+                return GTACore.dot(d, d) < reach * reach && visible(c, r, volume)
+            }
+        }
         e.setCullMode(.back)
         e.setDepthStencilState(writeDepth)
-        e.setRenderPipelineState(mirrorGround)
+        e.setRenderPipelineState(mirrorLand)
         bindGround(e)
         for m in assets.ground where visible(m.center, m.radius, volume) { draw(e, m) }
-        draw(e, assets.distant)
+        region?.drawLand(e, near: eye) { [self] in visible($0, $1, volume) }
+        if let distant = assets.distant {
+            e.setRenderPipelineState(mirrorDistant)
+            draw(e, distant)
+        }
         e.setCullMode(.none)
         e.setDepthStencilState(testDepth)
         e.setRenderPipelineState(mirrorSky)
@@ -761,7 +847,8 @@ final class Renderer: NSObject, MTKViewDelegate {
     }
 
     private func bindGround(_ e: MTLRenderCommandEncoder) {
-        for (i, map) in [assets.albedo, assets.detail, shadowMap, assets.soilMap, assets.gravel, assets.gravelNormal, assets.gravelRoughness].enumerated() {
+        for (i, map) in [assets.albedo, assets.detail, shadowMap, assets.soilMap, assets.gravel, assets.gravelNormal, assets.gravelRoughness,
+                               assets.roadPages, assets.roadMap].enumerated() {
             e.setFragmentTexture(map, index: i)
         }
         e.setVertexBuffer(identity, offset: 0, index: 2)
@@ -789,18 +876,36 @@ final class Renderer: NSObject, MTKViewDelegate {
         let volume = planes(u.viewProjection, reversed: true)
         living.draw(e, .scene) { [self] in visible($0, $1, volume) }
         let shown = near.filter { visible($0.chunk.center, $0.chunk.radius, volume) }
-        drawVillage(e, shown.lazy.filter { $0.pass.rawValue < Village.Pass.blended.rawValue })
+        drawVillage(e, shown.lazy.filter { $0.pass.rawValue < Village.Pass.blended.rawValue }, of: assets.village)
         if doors > 0, let door = assets.village.door {
             e.setRenderPipelineState(solidPipeline)
             e.setCullMode(.none)
-            bindMaps(e, door.chunk.material)
+            bindMaps(e, door.chunk.material, of: assets.village)
             e.setVertexBuffer(buffer, offset: Self.doorOffset, index: 2)
             assets.village.encode(door, e, instances: doors)
         }
         e.setDepthStencilState(writeDepth)
-        drawMoved(e, buffer)
+        drawMoved(e, buffer, moved, of: assets.village)
         e.setCullMode(.back)
-        well.drawRopes(e) { [self] in bindMaps(e, $0) }
+        well.drawRopes(e) { [self] in bindMaps(e, $0, of: assets.village) }
+        let towns = region.map { r in r.draws.filter { visible($0.chunk.center, $0.chunk.radius, volume) } } ?? []
+        if let region {
+            let scene = region.assets.baked
+            drawVillage(e, towns.lazy.filter { $0.pass.rawValue < Village.Pass.blended.rawValue }, of: scene)
+            e.setDepthStencilState(writeDepth)
+            drawMoved(e, buffer, landed, of: scene)
+            e.setRenderPipelineState(solidPipeline)
+            e.setCullMode(.none)
+            if let sail {
+                bindMaps(e, region.assets.scenery.linen, of: scene)
+                region.drawSail(e, buffer, cloth: Self.clothOffset, instance: Self.movedOffset + sail.instance * SceneryFile.instanceStride, sail.cloth)
+            }
+            e.setCullMode(.back)
+            bindStill(e, scene)
+            region.drawHouses(e, maps: { [self] in bindMaps(e, $0, of: scene) }) { [self] in visible($0, $1, volume) }
+            bind(scene, e)
+            region.drawGrove(e, .solid) { [self] in bindMaps(e, $0, of: scene) }
+        }
         e.setCullMode(.none)
         e.setRenderPipelineState(personPipeline)
         drawPeople(e, buffer, volume, fading: false)
@@ -814,12 +919,16 @@ final class Renderer: NSObject, MTKViewDelegate {
         e.setRenderPipelineState(coverPipeline)
         drawCover(e, buffer)
         e.setCullMode(.back)
-        e.setRenderPipelineState(staticPipeline)
+        e.setRenderPipelineState(landPipeline)
         bindGround(e)
         let eye = Float3(u.eye.x, u.eye.y, u.eye.z)
         func away(_ m: DrawMesh) -> Float { GTACore.dot(m.center - eye, m.center - eye) }
         for m in assets.ground.filter({ visible($0.center, $0.radius, volume) }).sorted(by: { away($0) < away($1) }) { draw(e, m) }
-        draw(e, assets.distant)
+        region?.drawLand(e, near: eye) { [self] in visible($0, $1, volume) }
+        if let distant = assets.distant {
+            e.setRenderPipelineState(distantPipeline)
+            draw(e, distant)
+        }
 
         e.setCullMode(.none)
         e.setDepthStencilState(testDepth)
@@ -832,12 +941,21 @@ final class Renderer: NSObject, MTKViewDelegate {
         e.setFragmentTexture(assets.waves, index: 1)
         e.setFragmentTexture(t.mirror?.color ?? assets.waves, index: 3)
         e.setFragmentTexture(assets.sky, index: 4)
+        e.setVertexTexture(assets.regionHeights, index: 5)
+        e.setFragmentTexture(assets.regionHeights, index: 5)
         draw(e, assets.lake)
         e.setRenderPipelineState(contactPipeline)
         drawContacts(e, buffer)
         // Stains, contact shadows and lights, also the ones of the hulls on the water.
-        drawVillage(e, shown.lazy.filter { $0.pass.rawValue >= Village.Pass.blended.rawValue })
-        drawMoved(e, buffer, blended: true)
+        if let region {
+            let scene = region.assets.baked
+            bind(scene, e)
+            region.drawGrove(e, .blended) { [self] in bindMaps(e, $0, of: scene) }
+            drawVillage(e, towns.lazy.filter { $0.pass.rawValue >= Village.Pass.blended.rawValue }, of: scene)
+            drawMoved(e, buffer, landed, of: scene, blended: true)
+        }
+        drawVillage(e, shown.lazy.filter { $0.pass.rawValue >= Village.Pass.blended.rawValue }, of: assets.village)
+        drawMoved(e, buffer, moved, of: assets.village, blended: true)
         well.drawWater(e)
         if foam.contains(where: { $0.count > 0 }) {
             e.setCullMode(.none)
