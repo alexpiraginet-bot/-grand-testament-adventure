@@ -2,6 +2,7 @@
 import {readFileSync} from 'node:fs';
 import {THREE, root} from './gancho.mjs';
 import {AT_THE_WELL, well} from './poco.mjs';
+import {inTheWind} from './telhados.mjs';
 
 const load = name => import(new URL('src/' + name, root).href);
 const FLEET = await load('harbor-fleet.ts');
@@ -118,7 +119,7 @@ export async function assemble() {
     interior: {root: contents.group, at: p => contents.update(p, 0)},
     feira: {root: market.group, at: p => market.update(p, null, 0, 0, null)},
     bairro: {root: quarter.group, at: p => quarter.update(p, 0, 'sunset')},
-    telhados: {root: roofs.group, at: p => roofs.update(p, 0)},
+    telhados: {root: roofs.group, at: inTheWind(roofs, town.homes)},
     escadas: {root: ladders.group, at: p => ladders.update(p)},
     plantas: {root: props, at: p => props.userData.update(p.x, p.z, 0)},
     praia: {root: strand.group, at: p => strand.update(p.x, p.z, 0)},

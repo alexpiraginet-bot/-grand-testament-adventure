@@ -150,6 +150,20 @@ final class RoofTests: XCTestCase {
             XCTAssertEqual(baked.supportAt(curb.x, curb.z, feetY: l.end.y, grounded: true), l.end.y + RoofLadder.parapet, accuracy: 2e-3, "ladder \(l.id)")
         }
     }
+
+    func testTheClothsOnTheTerracesHangInTheWind() throws {
+        guard let file = SceneryTests.file else { throw XCTSkip("run node ios/tools/assar-cenario.mjs first") }
+        let chunks = try file.get().chunks
+        for name in ["Pano de sombra", "Panos no varal"] {
+            let cloth = chunks.filter { $0.name == name }
+            XCTAssertFalse(cloth.isEmpty, name)
+            XCTAssertTrue(cloth.allSatisfy { $0.sways && $0.wind > 0.03 && $0.wind < 0.1 }, "\(name) \(cloth.first?.wind ?? 0)")
+        }
+        for name in ["Estacas do varal", "Montantes", "Apoio no parapeito", "Degraus e amarras", "Escadas distantes"] {
+            let wood = chunks.filter { $0.name == name }
+            XCTAssertTrue(!wood.isEmpty && !wood.contains(where: \.sways), name)
+        }
+    }
 }
 
 /// The frame of the game around `RoofVisit`, with a hand that follows the recorded script.
