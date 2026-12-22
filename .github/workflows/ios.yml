@@ -42,7 +42,7 @@ jobs:
         run: node ios/tools/assar-cenario.mjs
       - name: A referência ainda é a do TypeScript atual
         run: |
-          for g in gerar-referencias gerar-referencias-pessoas gerar-referencias-vida gerar-referencias-historia gerar-referencias-oficios gerar-objetos gerar-ruas gerar-sons gerar-projeto; do
+          for g in gerar-referencias gerar-referencias-pessoas gerar-referencias-vida gerar-referencias-historia gerar-referencias-oficios gerar-referencias-barco gerar-objetos gerar-ruas gerar-sons gerar-projeto; do
             node ios/tools/$g.mjs --conferir > $g.txt 2>&1 || echo "$g" >> diferentes.txt &
           done
           wait
@@ -174,6 +174,8 @@ jobs:
           foto casa 9 -diagnostico-sem-heroi -diagnostico-em -17.23,32.69,6.02 -diagnostico-hora night -qualidade 3 -medir
           foto oficina 9 -diagnostico-sem-heroi -diagnostico-em -9.89,29.95,3.4 -diagnostico-usar "Pegar jarro|Lançar · frágil" -qualidade 3 -medir
           foto rede 9 -diagnostico-sem-heroi -diagnostico-em -3.65,359.6,3.14 -diagnostico-usar "Lançar a rede|Tentar de novo" -qualidade 3 -medir
+          foto cais-barco 9 -diagnostico-sem-heroi -diagnostico-em 24.6,351,3.3 -qualidade 3 -medir
+          foto barco 24 -diagnostico-sem-heroi -diagnostico-em 24.3,356.4,3.14 -diagnostico-usar Embarcar -qualidade 3 -medir
           foto menu-mapa 9 -diagnostico-sem-heroi -diagnostico-em -9.1,33.5,2.55 -diagnostico-menu Mapa -qualidade 3
           foto menu-biblia 7 -diagnostico-sem-heroi -diagnostico-em -9.1,33.5,2.55 -diagnostico-menu Bíblia -qualidade 3
           foto menu-oficios 7 -diagnostico-sem-heroi -diagnostico-em -9.1,33.5,2.55 -diagnostico-menu Ofícios -qualidade 3
@@ -182,6 +184,12 @@ jobs:
           foto semheroi 7
           xcrun simctl terminate "$SIMULADOR" "$id"
       # The public page keeps about 50 notes of a job and a photo takes eight. The other places are only in the artifact.
+      - name: Foto barco
+        if: always()
+        run: bash ios/tools/miniatura.sh fotos/barco.png barco
+      - name: Foto cais-barco
+        if: always()
+        run: bash ios/tools/miniatura.sh fotos/cais-barco.png cais-barco
       - name: Foto oficina
         if: always()
         run: bash ios/tools/miniatura.sh fotos/oficina.png oficina
@@ -191,12 +199,6 @@ jobs:
       - name: Foto menu-mapa
         if: always()
         run: bash ios/tools/miniatura.sh fotos/menu-mapa.png menu-mapa
-      - name: Foto menu-biblia
-        if: always()
-        run: bash ios/tools/miniatura.sh fotos/menu-biblia.png menu-biblia
-      - name: Foto menu-oficios
-        if: always()
-        run: bash ios/tools/miniatura.sh fotos/menu-oficios.png menu-oficios
       - name: Toque no simulador
         timeout-minutes: 11
         run: |

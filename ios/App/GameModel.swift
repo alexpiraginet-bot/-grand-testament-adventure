@@ -245,6 +245,8 @@ final class GameModel {
         if stage == .playing || game.missions.phase == .intro {
             if Diagnostics.walksRoute { followRoute(game) }
             if used < Diagnostics.uses.count, game.time > 1 + Double(used) * 0.8 { pressWanted(game) }
+            // Once on the open water, he rows straight ahead for the photograph.
+            if !Diagnostics.uses.isEmpty, game.ride?.pilot.phase == .free { input.moveY = 1 }
             let events = game.update(dt, stage == .playing ? input : GameInput(), now: Self.now)
             input.lookX = 0
             input.lookY = 0
@@ -261,7 +263,7 @@ final class GameModel {
         return FrameState(camera: game.camera(portrait: portrait), time: game.time,
                           hero: (Point3(x: game.hero.pos.x, y: game.motion.y, z: game.hero.pos.z), game.hero.heading, game.walkTime, game.walkWeight),
                           doors: doors, rings: game.contacts.rings, objects: objects, people: people,
-                          light: game.light, life: game.life, work: game.handwork, net: net(of: game))
+                          light: game.light, life: game.life, work: game.handwork, net: net(of: game), boats: game.boats)
     }
 
     private func net(of game: GameSimulation) -> NetPicture? {
@@ -311,6 +313,13 @@ final class GameModel {
             if narrativeLeft > 0 && h.line == nil { h.narrative = v.narrative }
             (goal, route) = (v.goal, v.route)
         }
+        if let ride = game.ride, let hint = ride.hint {
+            // On the lake the boat says where he is and how to go on; the way back is on the map.
+            (h.objective, h.hint, h.narrative) = (hint.title, hint.message, "")
+            h.distance = hint.distance.map { Int($0.rounded()) }
+            (goal, route) = (ride.isAway ? ride.home : nil, ride.route)
+            h.bearing = ride.isAway ? degrees(game.bearing(ride.home)) : 0
+        }
         h.found = game.story?.found?.name ?? ""
         if let p = game.pin {
             h.mark = p.label
@@ -351,13 +360,11 @@ final class GameModel {
             case .toss: "arrow.up.forward"
             case .wait, .space: "exclamationmark"
             }
+        case .ride(.home): "arrow.uturn.backward"
+        case .ride: "sailboat.fill"
         case .object, nil: "hand.tap.fill"
         }
-        switch game.motion.button {
-        case .jump: h.jump = "Pular"
-        case .swim: h.jump = "Nadar"
-        case .climb: h.jump = "Subir"
-        }
+        h.jump = game.jumpLabel ?? ""
         if h != hud { hud = h }
     }
 

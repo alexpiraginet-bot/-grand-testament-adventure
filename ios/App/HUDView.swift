@@ -158,7 +158,9 @@ struct HUDView: View {
                     .overlay(Capsule().stroke(Theme.gold.opacity(0.7)))
                     .accessibilityIdentifier("trocar")
             }
-            round(hud.jump, symbol: hud.jump == "Nadar" ? "figure.pool.swim" : "arrow.up", id: "pular", press: model.jump)
+            if !hud.jump.isEmpty {
+                round(hud.jump, symbol: hud.jump == "Nadar" ? "figure.pool.swim" : "arrow.up", id: "pular", press: model.jump)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
         .padding(.bottom, 40)

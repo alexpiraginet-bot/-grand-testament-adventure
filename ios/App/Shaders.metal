@@ -275,7 +275,7 @@ struct SceneryPiece {
     float4 low;              // corner of the box, strongest wind
     float4 size;             // size of the box, brightest colour
     float4 range;            // nearest and farthest distance, brightest instance colour
-    uint4 kind;              // material, 1: floats on the lake, first vertex (the simulator leaves the base vertex out of `vertex_id`), hours in which it burns
+    uint4 kind;              // material, nothing, first vertex (the simulator leaves the base vertex out of `vertex_id`), hours in which it burns
 };
 
 struct SceneryMaterial {
@@ -322,10 +322,6 @@ static float3 sceneryPlace(SceneryVertex v, SceneryInstance i, SceneryPiece piec
         float swell = sin(p.x * 0.27 + p.z * 0.31 + t * 1.34), wave = sin(p.x * 1.44 - p.z * 2.82 + t * 3.32);
         float gust = swell * 0.55 + wave * 0.29 + sin(p.x * 5.46 + p.z * 8.51 - t * 6.58) * 0.11 + 0.48;
         p += float3(gust, wave * 0.13, gust * 0.5 + wave * 0.25) * place.w * piece.low.w;
-    }
-    if (piece.kind.y == 1) {
-        float3 c = piece.range.w > 0 ? piece.low.xyz + piece.size.xyz * 0.5 : at;
-        p.y += 0.022 * sin(t * 1.1 + c.x) + (p.x - c.x) * 0.011 * sin(t * 0.83 + c.z) + (p.z - c.z) * 0.011 * sin(t * 0.71 + c.x);
     }
     return p;
 }
@@ -483,6 +479,39 @@ vertex RippleVaryings rippleVertex(uint id [[vertex_id]], uint instance [[instan
 
 fragment float4 rippleFragment(RippleVaryings in [[stage_in]], constant Frame &f [[buffer(1)]]) {
     return float4(withFog(float3(0.7157f, 0.8388f, 0.8308f), in.world, f), in.opacity);
+}
+
+// MARK: Foam of the boats (GTACore/Boats/BoatWater.swift)
+
+struct WakeVertex {
+    packed_float3 at;
+    float strength;
+    packed_float2 uv;
+    float pad[2];
+};
+
+struct WakeVaryings {
+    float4 position [[position]];
+    float3 world;
+    float2 uv;
+    float strength;
+};
+
+vertex WakeVaryings wakeVertex(uint id [[vertex_id]], const device WakeVertex *v [[buffer(0)]], constant Frame &f [[buffer(1)]]) {
+    WakeVaryings out;
+    out.world = float3(v[id].at);
+    out.position = f.viewProjection * float4(out.world, 1);
+    out.uv = float2(v[id].uv);
+    out.strength = v[id].strength;
+    return out;
+}
+
+fragment float4 wakeFragment(WakeVaryings in [[stage_in]], constant Frame &f [[buffer(1)]], constant float &light [[buffer(2)]],
+                             texture2d<float> foam [[texture(0)]]) {
+    float4 texel = foam.sample(repeatSampler, in.uv);
+    float alpha = texel.a * in.strength;
+    if (alpha < 0.0039f) discard_fragment();
+    return float4(withFog(texel.rgb * light, in.world, f), alpha);
 }
 
 // MARK: Glow of the lamps (GTACore/Hearths.swift)

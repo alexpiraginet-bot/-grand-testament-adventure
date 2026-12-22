@@ -28,6 +28,7 @@ struct FrameState {
     var life: Household
     var work: Handwork?
     var net: NetPicture?
+    var boats: BoatPicture
 }
 
 final class Renderer: NSObject, MTKViewDelegate {
@@ -41,17 +42,20 @@ final class Renderer: NSObject, MTKViewDelegate {
     private static let basketOffset = peopleOffset + maxPeople * personStride
     private static let maxMoved = 1024, movedOffset = basketOffset + maxPeople * 64
     private static let maxCords = 1280, cordOffset = movedOffset + maxMoved * SceneryFile.instanceStride
-    private static let mirrorOffset = (cordOffset + maxCords * MemoryLayout<CordSegment>.stride + 255) & ~255
+    private static let maxWake = 512, wakeOffset = (cordOffset + maxCords * MemoryLayout<CordSegment>.stride + 255) & ~255
+    private static let mirrorOffset = (wakeOffset + maxWake * MemoryLayout<BoatWake.Vertex>.stride + 255) & ~255
 
     private let assets: SceneAssets
     /// Lowered while the phone is hot; the textures and shadows stay as loaded.
     private var settings: QualitySettings
     var tier: QualityTier { settings.tier }
     private let frame: (Double, Bool) -> FrameState?
-    private let haloPipeline, cordPipeline, cordShadow, ripplePipeline: MTLRenderPipelineState
+    private let haloPipeline, cordPipeline, cordShadow, ripplePipeline, wakePipeline: MTLRenderPipelineState
     private var cords = 0
     private var halos: [Hearths.Halo] = []
     private var ripples: [WaterRipple]?
+    /// Vertices of the foam of the bow and of the oars, and the light on it.
+    private var wake = 0, swirls = 0, foam = SIMD2<Float>(1, 1)
     private let staticPipeline, skinnedPipeline, lakePipeline, skyPipeline, tonePipeline, copyPipeline: MTLRenderPipelineState
     private let solidPipeline, leafPipeline, blendPipeline, addPipeline, coverPipeline, contactPipeline: MTLRenderPipelineState
     private let mirrorGround, mirrorSkinned, mirrorSolid, mirrorLeaf, mirrorSky: MTLRenderPipelineState
@@ -170,6 +174,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         cordPipeline = try pipeline("cordVertex", "basketFragment", .rgba16Float, depth: .depth32Float, samples: samples)
         cordShadow = try pipeline("cordShadow", nil, .invalid, depth: .depth32Float)
         ripplePipeline = try pipeline("rippleVertex", "rippleFragment", .rgba16Float, depth: .depth32Float, samples: samples, blend: true)
+        wakePipeline = try pipeline("wakeVertex", "wakeFragment", .rgba16Float, depth: .depth32Float, samples: samples, blend: true)
         contactPipeline = try pipeline("contactVertex", "contactFragment", .rgba16Float, depth: .depth32Float, samples: samples, blend: true)
         coverShadow = try pipeline("coverShadow", nil, .invalid, depth: .depth32Float)
         cover = GroundCover(assets.coverField, plantRange: assets.settings.plantRange, dryRange: assets.settings.dryRange)
@@ -466,9 +471,16 @@ final class Renderer: NSObject, MTKViewDelegate {
             moved += crafts.runs.map { $0.after(all.count) }
             all += crafts.instances
         }
+        let boats = assets.boats.drawn(s.boats, hero: hero, detail: settings.detail, limit: Self.maxMoved - all.count)
+        moved += boats.runs.map { $0.after(all.count) }
+        all += boats.instances
         all.withUnsafeBytes { if $0.count > 0 { memcpy(buffer.contents() + Self.movedOffset, $0.baseAddress!, $0.count) } }
         ripples = s.net?.ripples
-        let net = s.net?.cords.prefix(Self.maxCords) ?? []
+        let net = ((s.net?.cords ?? []) + s.boats.ropes).prefix(Self.maxCords)
+        let water = (s.boats.wake + s.boats.swirls).prefix(Self.maxWake)
+        (wake, swirls) = (min(s.boats.wake.count, water.count), max(0, water.count - s.boats.wake.count))
+        foam = [Float(0.15 + 1.26 * s.boats.light), Float(0.18 + 1.28 * s.boats.light)]
+        water.withUnsafeBytes { if $0.count > 0 { memcpy(buffer.contents() + Self.wakeOffset, $0.baseAddress!, $0.count) } }
         cords = net.count
         net.withUnsafeBytes { if $0.count > 0 { memcpy(buffer.contents() + Self.cordOffset, $0.baseAddress!, $0.count) } }
     }
@@ -512,10 +524,15 @@ final class Renderer: NSObject, MTKViewDelegate {
     }
 
     /// Needs `bindVillage` before.
-    private func drawMoved(_ e: MTLRenderCommandEncoder, _ buffer: MTLBuffer, shadow: Bool = false, blended: Bool = false) {
+    private func drawMoved(_ e: MTLRenderCommandEncoder, _ buffer: MTLBuffer, shadow: Bool = false, blended: Bool = false, mirror: Bool = false) {
         for run in moved {
             guard let d = assets.village.movable[run.chunk], !shadow || d.chunk.castsShadow, (d.pass == .blended) == blended else { continue }
-            if shadow { e.setRenderPipelineState(d.pass == .cutout ? leafShadow : solidShadow) }
+            if mirror {
+                // Small things are not worth a second drawing.
+                if max(d.chunk.size.x, d.chunk.size.y, d.chunk.size.z) < 0.6 { continue }
+                e.setRenderPipelineState(d.pass == .cutout ? mirrorLeaf : mirrorSolid)
+                e.setCullMode(d.pass == .opaque ? .back : .none)
+            } else if shadow { e.setRenderPipelineState(d.pass == .cutout ? leafShadow : solidShadow) }
             else if blended {
                 e.setRenderPipelineState(blendPipeline)
                 e.setCullMode(.none)
@@ -705,6 +722,8 @@ final class Renderer: NSObject, MTKViewDelegate {
             return $0.pass.rawValue < Village.Pass.blended.rawValue && max(c.size.x, c.size.y, c.size.z) > 0.6 && GTACore.dot(d, d) < reach * reach
                 && visible(c.center, c.radius, volume)
         }, mirror: true)
+        bindVillage(e)
+        drawMoved(e, buffer, mirror: true)
         e.setCullMode(.back)
         e.setDepthStencilState(writeDepth)
         e.setRenderPipelineState(mirrorGround)
@@ -803,6 +822,17 @@ final class Renderer: NSObject, MTKViewDelegate {
         // Stains, contact shadows and lights, also the ones of the hulls on the water.
         drawVillage(e, shown.lazy.filter { $0.pass.rawValue >= Village.Pass.blended.rawValue })
         drawMoved(e, buffer, blended: true)
+        if wake + swirls > 0 {
+            e.setCullMode(.none)
+            e.setRenderPipelineState(wakePipeline)
+            e.setVertexBuffer(buffer, offset: Self.wakeOffset, index: 0)
+            for (start, count, texture, tone) in [(0, wake, assets.wake, foam.x), (wake, swirls, assets.swirl, foam.y)] where count > 0 {
+                var light = tone
+                e.setFragmentBytes(&light, length: 4, index: 2)
+                e.setFragmentTexture(texture, index: 0)
+                e.drawPrimitives(type: .triangle, vertexStart: start, vertexCount: count)
+            }
+        }
         if let ripples, !ripples.isEmpty {
             e.setCullMode(.none)
             e.setRenderPipelineState(ripplePipeline)

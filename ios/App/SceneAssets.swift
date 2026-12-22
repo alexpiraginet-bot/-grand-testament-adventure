@@ -43,6 +43,9 @@ final class SceneAssets: @unchecked Sendable {
     let loose: LoosePieces
     let hearths: Hearths
     let crafts: CraftShapes?
+    let boats: BoatShapes
+    /// Foam left by the bow and by the blades of the oars.
+    let wake, swirl: MTLTexture
     let people: PeopleAssets
 
     init(device: MTLDevice, settings: QualitySettings, world: Cafarnaum, scenery: SceneryFile, objects: ObjectPhysics, catalog: PersonCatalog,
@@ -55,6 +58,7 @@ final class SceneAssets: @unchecked Sendable {
         loose = try LoosePieces(scenery, objects)
         hearths = try Hearths(scenery, homes: world.homes)
         crafts = try CraftShapes(scenery)
+        boats = try BoatShapes(scenery)
         coverField = CoverField(world.terrain, scenery.solids.cover(world.routes))
         func copy(_ bytes: UnsafeRawBufferPointer) throws -> MTLBuffer {
             guard let start = bytes.baseAddress, let b = device.makeBuffer(bytes: start, length: bytes.count, options: .storageModeShared)
@@ -81,6 +85,8 @@ final class SceneAssets: @unchecked Sendable {
         sky = try images.texture(Resource.data(wide ? "sky/galilee-desktop.webp" : "sky/galilee-mobile.webp"), width: wide ? 4096 : 2048, height: wide ? 3072 : 1536, color: true)
         heights = try images.heights(world.terrain)
         waves = try images.waves()
+        wake = try images.foam(BoatWake.texels(), side: 128)
+        swirl = try images.foam(Oars.texels(), side: 160)
         soil = scenery.soil
         soilMap = try images.soil(scenery)
         // The full photographs only for the two highest levels.
@@ -179,6 +185,13 @@ final class TextureLoader {
     func texture(_ data: Data, width: Int, height: Int, color: Bool, mipmaps: Bool = true) throws -> MTLTexture {
         let t = try make(color ? .rgba8Unorm_srgb : .rgba8Unorm, width, height, mipmaps: mipmaps)
         fill(t, try decode(data, width: width, height: height))
+        return t
+    }
+
+    /// A square of foam computed by the core, RGBA in sRGB.
+    func foam(_ pixels: [UInt8], side: Int) throws -> MTLTexture {
+        let t = try make(.rgba8Unorm_srgb, side, side, mipmaps: true)
+        fill(t, Bitmap(width: side, height: side, pixels: pixels))
         return t
     }
 
