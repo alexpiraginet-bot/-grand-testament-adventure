@@ -8,7 +8,7 @@ private struct SoundReference: Decodable {
     struct Block: Decodable {
         let frames: Int, dt, x, z, yaw, heading, speed, height: Double, deck: Bool, inside: Int, night, talk, wet: Bool
         let swim, depth: Double, air, climb, stone: Bool, impulse, when: Int, force, side: Double, crowd: Int, gait: Double
-        let deed, service: String, coins: Int, skip: Double
+        let deed, service: String, coins: Int, skip: Double, net: Int
         let sounds: [[Double]]
     }
     struct Habitat: Decodable { let id, kind: String; let x, y, z, radius: Double }
@@ -27,10 +27,12 @@ final class SoundTests: XCTestCase {
     func testAWalkSoundsAsInTheOriginal() {
         let reference = SoundReference.shared, town = TownSound()
         XCTAssertEqual(reference.kinds, Foley.allCases.map(\.rawValue))
-        var walk = 0.0, stroke = 0.0, total = 0
+        var walk = 0.0, stroke = 0.0, total = 0, casts = 0
+        let phases: [(from: Int, phase: Fishing.Phase)] = [(2, .casting), (8, .waiting), (14, .strike), (17, .full), (19, .haul)]
         var people = reference.people.map { TownMix.Passer(id: $0.id, pos: Vec2($0.x, $0.z), speed: 0, stride: $0.stride, stall: Service(rawValue: $0.station)) }
         for (n, b) in reference.blocks.enumerated() {
             var expected = b.sounds[...]
+            if b.net > 0 { casts += 1 }
             for f in 0..<b.frames {
                 walk += b.dt * min(2.1, max(0.55, b.speed / 2.5))
                 stroke += b.dt * 5
@@ -47,6 +49,8 @@ final class SoundTests: XCTestCase {
                     s.onMat = abs(q.x - 1) < 0.61 && abs(q.z - 0.5) < 0.786
                 }
                 s.people = Array(people.prefix(b.crowd))
+                let phase = b.net == 0 ? nil : phases.last { f >= $0.from && !(b.net == 2 && $0.phase == .full) }?.phase
+                s.net = (phase ?? .idle, b.net > 0 && f < 2 ? casts - 1 : casts, f < 2 ? 0 : Double(f - 2) * b.dt)
                 s.movement.wet = b.wet
                 s.movement.airborne = b.air
                 s.movement.swim = b.swim

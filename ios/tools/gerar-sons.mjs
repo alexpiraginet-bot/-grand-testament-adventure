@@ -26,6 +26,8 @@ const {TownAudio} = await import('../../src/town-audio.ts'), {bakeFoley, FOLEY_R
 const {VILLAGE_CUES, VILLAGE_TAPE} = await import('../../src/foley-atlas.ts'), {streetAtlas, streetScript} = await import('../../src/street-voice-bank.ts');
 const {FaunaAudio} = await import('../../src/fauna-audio.ts'), {faunaAudioManifest} = await import('../../src/fauna-audio-manifest.ts');
 const {rng} = await import('../../src/world-layout.ts');
+// One throw of the net in a few frames: from which frame on it is in each phase. The third way misses the shoal.
+const NET = [[2, 'throw'], [8, 'wait'], [14, 'strike'], [17, 'full'], [19, 'haul']], netAt = (way, f) => way ? NET.findLast(([from, phase]) => f >= from && !(way === 2 && phase === 'full'))?.[1] ?? 'idle' : 'idle';
 
 const kinds = readFileSync(new URL('../../src/foley.ts', import.meta.url), 'utf8').match(/const durations=\{([\s\S]*?)\};/)[1].match(/\w+(?=:)/g);
 const outputs = [], round = v => +v.toFixed(6);
@@ -76,7 +78,7 @@ const mat = {id: 3, fixtures: [{kind: 'mat', x: 1, z: .5}], plan: {x: 0, z: 0, r
 const deeds = ['station:4', 'door:2', 'water:1', 'shore:fill', 'grain:1', 'mill:1', 'oven:1', 'lamp:1', 'mat:1', 'gift:4', 'basket:pick', 'basket:give', 'animal:0grain:a', 'animal:2pat:a',
   'stride:catch', 'ride:knock', 'ride:splash', 'work:take-prop', 'work:toss', 'work:land', 'work:crack', 'work:sweep-1', 'work:down'];
 const blocks = [], names = new Map(), stations = ['potter', 'well', 'fish', 'grains', 'seat', 'fruit', 'bakery'];
-let walk = 0, stroke = 0;
+let walk = 0, stroke = 0, casts = 0;
 // The recording is in memory before the first step.
 town.tape.start();
 for (let k = 0; k < 400 && !town.stats.field.ready; k++) await new Promise(r => setTimeout(r, 5));
@@ -90,13 +92,14 @@ for (let b = 0; b < 170; b++) {
     night: random() < .3, talk: random() < .2, wet, swim: mode === 'swim' ? round(.5 + random() * .5) : 0, depth: mode === 'swim' ? 1 : mode === 'wade' ? round(random() * .8) : 0, air: mode === 'jump', climb: mode === 'climb', stone: random() < .5,
     // One impulse at one frame: 1 leap, 2 land, 3 splash, 4 bump, 5 rung, 6 grab.
     impulse: mode === 'jump' ? 1 : mode === 'climb' ? 5 : mode === 'grab' ? 6 : wet ? pick([0, 3]) : pick([0, 2, 4]), when: Math.floor(random() * 12), force: round(random()), side: random() < .5 ? 1 : -1,
-    crowd: random() < .6 ? 9 : 0, gait: round(random() * 1.6), deed: random() < .45 ? pick(deeds) : '', service: pick([...stations, 'jar', 'pier', '']), coins: pick([0, 0, 1, -2]), skip: random() < .1 ? round(random()) : 0, sounds: []};
+    crowd: random() < .6 ? 9 : 0, gait: round(random() * 1.6), deed: random() < .45 ? pick(deeds) : '', service: pick([...stations, 'jar', 'pier', '']), coins: pick([0, 0, 1, -2]), skip: random() < .1 ? round(random()) : 0, net: b % 4 ? 0 : 1 + b / 4 % 2, sounds: []};
+  if (block.net) casts++;
   for (let f = 0; f < block.frames; f++) {
     ctx.currentTime += block.dt;
     walk += block.dt * Math.min(2.1, Math.max(.55, block.speed / 2.5)); stroke += block.dt * 5;
     for (const p of people) { p.stride += block.dt * block.gait * 4.2; p.speed = block.gait * (p.id % 2 ? 1 : .2); }
     const hit = f === block.when ? block.impulse : 0, mix = {x: block.x, z: block.z, yaw: block.yaw, heading: block.heading, speed: block.speed, height: block.height, walkTime: walk, deck: block.deck,
-      inside: [null, true, mat][block.inside], night: block.night, dialogue: block.talk, people: people.slice(0, block.crowd), traversal: {wet: block.wet, airborne: block.air, swim: block.swim, stroke, depth: block.depth,
+      inside: [null, true, mat][block.inside], night: block.night, dialogue: block.talk, fishing: {phase: netAt(block.net, f), casts: block.net && f < 2 ? casts - 1 : casts, elapsed: f < 2 ? 0 : (f - 2) * block.dt}, people: people.slice(0, block.crowd), traversal: {wet: block.wet, airborne: block.air, swim: block.swim, stroke, depth: block.depth,
         land: hit === 2 ? block.force : 0, splash: hit === 3 ? block.force : 0, leap: hit === 1, bump: hit === 4 ? block.force * block.side : 0, grabbed: hit === 6, climbing: block.climb, stone: block.stone, rung: hit === 5 ? block.side : 0, terrace: false}};
     if (f === 5 && block.deed) town.action(block.deed, block.service || undefined, block.coins);
     if (f === 7 && block.skip) town.skip(block.skip, block.side * .4);

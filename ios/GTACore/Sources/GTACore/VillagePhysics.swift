@@ -111,6 +111,8 @@ public final class VillagePhysics {
     /// Bodies that block walkers, sight lines and the full 3D volume of the player.
     private var bodies = Grid<Obstacle>()
     private var sight = Grid<Obstacle>()
+    /// The rails and boards of the piers. A hand reaches over them, so they stop the camera and nothing else.
+    private var rails = Grid<Obstacle>()
     private var volumes = Grid<Obstacle>()
     private var nearby = Grid<Dwelling>()
     private var moving: [Door] = []
@@ -157,6 +159,9 @@ public final class VillagePhysics {
 
     /// Only sight lines and the camera meet it.
     public func addScreen(_ o: Obstacle) { sight.put(o, o.x, o.z, hypot(o.hx, o.hz) + 2.5) }
+
+    /// Only the camera meets it.
+    public func addRail(_ o: Obstacle) { rails.put(o, o.x, o.z, hypot(o.hx, o.hz) + 2.5) }
 
     /// A thing outside the houses: it blocks feet, sight lines and the camera.
     public func addObstacle(_ o: Obstacle) { add(o) }
@@ -245,7 +250,12 @@ public final class VillagePhysics {
     }
 
     /// Fraction of the segment that is free, 1 when nothing is hit.
-    public func ray(_ a: Point3, _ b: Point3, radius r: Double = 0.12) -> Double {
+    public func ray(_ a: Point3, _ b: Point3, radius r: Double = 0.12) -> Double { ray(a, b, r, sight) }
+
+    /// What stops the camera on its way from the hero: the village and the piers.
+    public func cameraRay(_ a: Point3, _ b: Point3, radius r: Double) -> Double { min(ray(a, b, r, sight), ray(a, b, r, rails)) }
+
+    private func ray(_ a: Point3, _ b: Point3, _ r: Double, _ sight: Grid<Obstacle>) -> Double {
         var u = 1.0
         let dx = b.x - a.x, dz = b.z - a.z
         let n = max(1, Int(ceil(hypot(dx, dz) / 3.5)))

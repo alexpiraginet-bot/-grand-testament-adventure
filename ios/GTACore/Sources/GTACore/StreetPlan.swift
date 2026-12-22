@@ -29,6 +29,7 @@ public struct StreetPlan {
     public let exterior: [Obstacle]
     /// Standing points of the workshop tables, and the ways kept clear for the story.
     public let work: [Vec2]
+    public let worktops: [Worktop]
     public let story: [Segment]
     public let harbor: Harbor?
     /// Where Mark 1:21 is staged and the way to it.
@@ -68,6 +69,7 @@ public struct StreetPlan {
         }
         obstacles = all
         work = street?.work.map { Vec2($0.approach[0], $0.approach[1]) } ?? []
+        worktops = street?.work.enumerated().map { Worktop(id: $0.offset, box: $0.element.box.solid, approach: Vec2($0.element.approach[0], $0.element.approach[1])) } ?? []
         story = street?.story.map { Segment(ax: $0[0], az: $0[1], bx: $0[2], bz: $0[3], r: $0[4]) } ?? []
         teaching = street?.teaching.flatMap { $0.isWhole ? $0 : nil }
         harbor = street.map { s in

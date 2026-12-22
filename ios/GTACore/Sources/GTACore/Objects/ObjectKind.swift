@@ -61,6 +61,34 @@ public struct Rotation3: Equatable, Sendable {
     public init(x: Double = 0, y: Double = 0, z: Double = 0, w: Double = 1) { self.x = x; self.y = y; self.z = z; self.w = w }
     public init(yaw angle: Double) { self.init(y: sin(angle / 2), w: cos(angle / 2)) }
 
+    /// Around `axis`, which has length 1.
+    init(axis a: Point3, _ angle: Double) {
+        let s = sin(angle / 2)
+        self.init(x: a.x * s, y: a.y * s, z: a.z * s, w: cos(angle / 2))
+    }
+    /// Euler angles in the default order of three.js: first z, then y, then x.
+    init(xyz x: Double, _ y: Double, _ z: Double) { self = .aroundX(x) * Rotation3(yaw: y) * .aroundZ(z) }
+    static func aroundX(_ a: Double) -> Rotation3 { Rotation3(x: sin(a / 2), w: cos(a / 2)) }
+    static func aroundZ(_ a: Double) -> Rotation3 { Rotation3(z: sin(a / 2), w: cos(a / 2)) }
+
+    /// `b` first, then `a`.
+    static func * (a: Rotation3, b: Rotation3) -> Rotation3 {
+        let x = a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y, y = a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x
+        let z = a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w, w = a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z
+        return Rotation3(x: x, y: y, z: z, w: w)
+    }
+    var inverse: Rotation3 { Rotation3(x: -x, y: -y, z: -z, w: w) }
+    func turning(_ p: Point3) -> Point3 {
+        let a = y * p.z - z * p.y + w * p.x, b = z * p.x - x * p.z + w * p.y, c = x * p.y - y * p.x + w * p.z
+        return Point3(x: p.x + 2 * (y * c - z * b), y: p.y + 2 * (z * a - x * c), z: p.z + 2 * (x * b - y * a))
+    }
+    /// The four numbers of an instance on the GPU.
+    var packed: SIMD4<Int16> {
+        let size = (x * x + y * y + z * z + w * w).squareRoot()
+        func short(_ v: Double) -> Int16 { Int16(max(-1, min(1, v / size)) * 32767) }
+        return [short(x), short(y), short(z), short(w)]
+    }
+
     /// For `Mat4(translation:rotation:scale:)`.
     public var float4: Float4 { Float4(Float(x), Float(y), Float(z), Float(w)) }
 

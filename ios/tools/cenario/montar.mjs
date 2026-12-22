@@ -122,11 +122,32 @@ export async function assemble() {
     praia: {root: strand.group, at: p => strand.update(p.x, p.z, 0)},
     seixos: {root: pebbles, at() {}},
     oficios: {root: work.group, at(p) {
+      // Only the tables. What stands on them can be taken, so the app places it.
       work.begin(p);
-      for (const v of shop.items) work.draw(p, v, v, v.yaw, v.mode === 'rest');
       work.end();
     }},
-  }};
+  }, crafts: await crafts(work.group)};
+}
+
+/** The shapes that the app places itself: what stands on the workshop tables, each fragment of what breaks, and the catch of the net. */
+async function crafts(group) {
+  const {brokenPottery} = await load('handwork-debris.ts'), {fractureKit} = await load('handwork-clay.ts'), {fishingNet} = await load('harbor-fishing.ts');
+  const own = name => group.children.find(o => o.name === name), found = [];
+  for (const kind of ['jar', 'basket', 'bowl', 'yarn']) for (const range of ['próximo', 'distante']) found.push({name: `Ofício / ${kind} ${range}`, object: own(`${kind} ${range}`)});
+  found.push({name: 'Ofício / Contato', object: own('Contato')});
+  const pottery = own('jar próximo').material;
+  for (const kind of ['jar', 'bowl']) fractureKit(kind).forEach((shape, n) => {
+    // One fragment alone, upright at the origin and in the plain colour.
+    const {mesh, draw} = brokenPottery(pottery, [0xffffff], false), part = {shape, x: 0, y: 0, z: 0, floor: 0, yaw: 0, tilt: 0, normalX: 0, normalZ: 0, sleep: false};
+    draw([{id: 0, kind, x: 0, z: 0, time: 0, rest: false, parts: [part]}], {x: 0, z: 0}, 1, () => {});
+    const {count} = mesh.geometry.drawRange, g = new THREE.BufferGeometry();
+    for (const [key, a] of Object.entries(mesh.geometry.attributes)) g.setAttribute(key, new THREE.BufferAttribute(a.array.slice(0, count * a.itemSize), a.itemSize));
+    found.push({name: `Caco / ${kind} ${n}`, object: Object.assign(new THREE.Mesh(g, pottery), {castShadow: true, receiveShadow: true})});
+  });
+  const net = new THREE.Group();
+  fishingNet(net, false, () => 0);
+  for (const name of ['Flutuadores de cortiça', 'Captura da rede']) found.push({name: 'Pesca / ' + name, object: net.getObjectByName(name)});
+  return found;
 }
 
 /** Where birds sing and the lake is heard, as src/main.ts chooses them along the way. */

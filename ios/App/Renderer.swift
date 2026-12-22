@@ -26,6 +26,8 @@ struct FrameState {
     var people: Townspeople
     var light: DayLight
     var life: Household
+    var work: Handwork?
+    var net: NetPicture?
 }
 
 final class Renderer: NSObject, MTKViewDelegate {
@@ -37,16 +39,19 @@ final class Renderer: NSObject, MTKViewDelegate {
     private static let maxPeople = 160, personStride = 2304, personPlace = 31 * 64
     private static let peopleOffset = (coverOffset + maxCover * MemoryLayout<CoverInstance>.stride + 255) & ~255
     private static let basketOffset = peopleOffset + maxPeople * personStride
-    private static let maxMoved = 768, movedOffset = basketOffset + maxPeople * 64
-    private static let mirrorOffset = (movedOffset + maxMoved * SceneryFile.instanceStride + 255) & ~255
+    private static let maxMoved = 1024, movedOffset = basketOffset + maxPeople * 64
+    private static let maxCords = 1280, cordOffset = movedOffset + maxMoved * SceneryFile.instanceStride
+    private static let mirrorOffset = (cordOffset + maxCords * MemoryLayout<CordSegment>.stride + 255) & ~255
 
     private let assets: SceneAssets
     /// Lowered while the phone is hot; the textures and shadows stay as loaded.
     private var settings: QualitySettings
     var tier: QualityTier { settings.tier }
     private let frame: (Double, Bool) -> FrameState?
-    private let haloPipeline: MTLRenderPipelineState
+    private let haloPipeline, cordPipeline, cordShadow, ripplePipeline: MTLRenderPipelineState
+    private var cords = 0
     private var halos: [Hearths.Halo] = []
+    private var ripples: [WaterRipple]?
     private let staticPipeline, skinnedPipeline, lakePipeline, skyPipeline, tonePipeline, copyPipeline: MTLRenderPipelineState
     private let solidPipeline, leafPipeline, blendPipeline, addPipeline, coverPipeline, contactPipeline: MTLRenderPipelineState
     private let mirrorGround, mirrorSkinned, mirrorSolid, mirrorLeaf, mirrorSky: MTLRenderPipelineState
@@ -162,6 +167,9 @@ final class Renderer: NSObject, MTKViewDelegate {
         solidShadow = try pipeline("sceneryShadow", nil, .invalid, depth: .depth32Float)
         coverPipeline = try pipeline("coverVertex", "coverFragment", .rgba16Float, depth: .depth32Float, samples: samples)
         haloPipeline = try pipeline("haloVertex", "haloFragment", .rgba16Float, depth: .depth32Float, samples: samples, blend: true, add: true)
+        cordPipeline = try pipeline("cordVertex", "basketFragment", .rgba16Float, depth: .depth32Float, samples: samples)
+        cordShadow = try pipeline("cordShadow", nil, .invalid, depth: .depth32Float)
+        ripplePipeline = try pipeline("rippleVertex", "rippleFragment", .rgba16Float, depth: .depth32Float, samples: samples, blend: true)
         contactPipeline = try pipeline("contactVertex", "contactFragment", .rgba16Float, depth: .depth32Float, samples: samples, blend: true)
         coverShadow = try pipeline("coverShadow", nil, .invalid, depth: .depth32Float)
         cover = GroundCover(assets.coverField, plantRange: assets.settings.plantRange, dryRange: assets.settings.dryRange)
@@ -451,8 +459,26 @@ final class Renderer: NSObject, MTKViewDelegate {
         let now = assets.loose.drawn(s.objects, hero: Vec2(s.hero.position.x, s.hero.position.z), detail: settings.detail, limit: Self.maxMoved)
         let hero = Vec2(s.hero.position.x, s.hero.position.z)
         let homes = assets.hearths.drawn(s.life, hero: hero, time: s.time, range: 39 * settings.detail, limit: Self.maxMoved - now.instances.count)
-        (now.instances + homes.instances).withUnsafeBytes { if $0.count > 0 { memcpy(buffer.contents() + Self.movedOffset, $0.baseAddress!, $0.count) } }
+        var all = now.instances + homes.instances
         moved = now.runs + homes.runs.map { $0.after(now.instances.count) }
+        if let work = s.work, let shapes = assets.crafts {
+            let crafts = shapes.drawn(work, s.net, hero: hero, detail: settings.detail, limit: Self.maxMoved - all.count)
+            moved += crafts.runs.map { $0.after(all.count) }
+            all += crafts.instances
+        }
+        all.withUnsafeBytes { if $0.count > 0 { memcpy(buffer.contents() + Self.movedOffset, $0.baseAddress!, $0.count) } }
+        ripples = s.net?.ripples
+        let net = s.net?.cords.prefix(Self.maxCords) ?? []
+        cords = net.count
+        net.withUnsafeBytes { if $0.count > 0 { memcpy(buffer.contents() + Self.cordOffset, $0.baseAddress!, $0.count) } }
+    }
+
+    /// The threads of the net, each a thin prism.
+    private func drawCords(_ e: MTLRenderCommandEncoder, _ buffer: MTLBuffer, _ pipeline: MTLRenderPipelineState) {
+        if cords == 0 { return }
+        e.setRenderPipelineState(pipeline)
+        e.setVertexBuffer(buffer, offset: Self.cordOffset, index: 0)
+        e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 18, instanceCount: cords)
     }
 
     private func drawPeople(_ e: MTLRenderCommandEncoder, _ buffer: MTLBuffer, _ volume: [Float4], shadow: Bool = false) {
@@ -486,11 +512,14 @@ final class Renderer: NSObject, MTKViewDelegate {
     }
 
     /// Needs `bindVillage` before.
-    private func drawMoved(_ e: MTLRenderCommandEncoder, _ buffer: MTLBuffer, shadow: Bool = false) {
+    private func drawMoved(_ e: MTLRenderCommandEncoder, _ buffer: MTLBuffer, shadow: Bool = false, blended: Bool = false) {
         for run in moved {
-            guard let d = assets.village.movable[run.chunk], !shadow || d.chunk.castsShadow else { continue }
+            guard let d = assets.village.movable[run.chunk], !shadow || d.chunk.castsShadow, (d.pass == .blended) == blended else { continue }
             if shadow { e.setRenderPipelineState(d.pass == .cutout ? leafShadow : solidShadow) }
-            else {
+            else if blended {
+                e.setRenderPipelineState(blendPipeline)
+                e.setCullMode(.none)
+            } else {
                 e.setRenderPipelineState(d.pass == .cutout ? leafPipeline : solidPipeline)
                 e.setCullMode(d.pass == .opaque ? .back : .none)
             }
@@ -585,6 +614,7 @@ final class Renderer: NSObject, MTKViewDelegate {
             }
             if cascade == 0 {
                 drawMoved(e, buffer, shadow: true)
+                drawCords(e, buffer, cordShadow)
                 e.setRenderPipelineState(coverShadow)
                 drawCover(e, buffer, shadow: true)
                 e.setRenderPipelineState(skinnedShadow)
@@ -745,6 +775,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         drawPeople(e, buffer, volume)
         e.setRenderPipelineState(basketPipeline)
         drawBaskets(e, buffer)
+        drawCords(e, buffer, cordPipeline)
         e.setRenderPipelineState(coverPipeline)
         drawCover(e, buffer)
         e.setCullMode(.back)
@@ -771,6 +802,13 @@ final class Renderer: NSObject, MTKViewDelegate {
         drawContacts(e, buffer)
         // Stains, contact shadows and lights, also the ones of the hulls on the water.
         drawVillage(e, shown.lazy.filter { $0.pass.rawValue >= Village.Pass.blended.rawValue })
+        drawMoved(e, buffer, blended: true)
+        if let ripples, !ripples.isEmpty {
+            e.setCullMode(.none)
+            e.setRenderPipelineState(ripplePipeline)
+            e.setVertexBytes(ripples, length: ripples.count * MemoryLayout<WaterRipple>.stride, index: 2)
+            e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 54 * 6, instanceCount: ripples.count)
+        }
         if !halos.isEmpty {
             e.setCullMode(.none)
             e.setRenderPipelineState(haloPipeline)

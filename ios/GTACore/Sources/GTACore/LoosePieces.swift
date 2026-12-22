@@ -16,6 +16,14 @@ public struct SceneryInstance: Equatable, Sendable {
         rotation = [0, Int16(sin(turn / 2) * 32767), 0, Int16(cos(turn / 2) * 32767)]
     }
 
+    /// `tone` is multiplied by the colours of the shape.
+    public init(at p: Point3, _ turn: Rotation3, scale s: Float3 = Float3(1, 1, 1), tone: UInt32 = 0xffffff) {
+        (x, y, z) = (Float(p.x), Float(p.y), Float(p.z))
+        rotation = turn.packed
+        scale = [halfFloat(s.x), halfFloat(s.y), halfFloat(s.z), 0]
+        color = tone == 0xffffff ? tone : colorBytes(tone)
+    }
+
     var hidden: SceneryInstance {
         var i = self
         i.scale = [0, 0, 0, scale.w]
@@ -24,25 +32,21 @@ public struct SceneryInstance: Equatable, Sendable {
 
     /// The same piece after its object went from `rest` to `now`.
     func carried(from rest: ObjectView, to now: ObjectView) -> SceneryInstance {
-        let turn = product(now.rotation, conjugate(rest.rotation))
+        let turn = now.rotation * rest.rotation.inverse
         let own = Rotation3(x: Double(rotation.x) / 32767, y: Double(rotation.y) / 32767, z: Double(rotation.z) / 32767, w: Double(rotation.w) / 32767)
-        let p = turned(Point3(x: Double(x) - rest.position.x, y: Double(y) - rest.position.y, z: Double(z) - rest.position.z), turn)
-        let q = product(turn, own), size = (q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w).squareRoot()
-        var i = self
+        let p = turn.turning(Point3(x: Double(x) - rest.position.x, y: Double(y) - rest.position.y, z: Double(z) - rest.position.z))
+                var i = self
         (i.x, i.y, i.z) = (Float(now.position.x + p.x), Float(now.position.y + p.y), Float(now.position.z + p.z))
-        i.rotation = SIMD4([q.x, q.y, q.z, q.w].map { Int16(max(-1, min(1, $0 / size)) * 32767) })
+        i.rotation = (turn * own).packed
         return i
     }
 }
 
-private func conjugate(_ q: Rotation3) -> Rotation3 { Rotation3(x: -q.x, y: -q.y, z: -q.z, w: q.w) }
-private func product(_ a: Rotation3, _ b: Rotation3) -> Rotation3 {
-    Rotation3(x: a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y, y: a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x,
-              z: a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w, w: a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z)
-}
-private func turned(_ p: Point3, _ q: Rotation3) -> Point3 {
-    let x = q.y * p.z - q.z * p.y + q.w * p.x, y = q.z * p.x - q.x * p.z + q.w * p.y, z = q.x * p.y - q.y * p.x + q.w * p.z
-    return Point3(x: p.x + 2 * (q.y * z - q.z * y), y: p.y + 2 * (q.z * x - q.x * z), z: p.z + 2 * (q.x * y - q.y * x))
+/// A colour of the web, as four bytes whose squares are the linear channels.
+func colorBytes(_ hex: UInt32) -> UInt32 {
+    let c = linearColor(hex)
+    func byte(_ v: Float) -> UInt32 { UInt32((v.squareRoot() * 255).rounded()) }
+    return byte(c.x) | byte(c.y) << 8 | byte(c.z) << 16
 }
 
 public final class LoosePieces {
@@ -101,6 +105,11 @@ public final class LoosePieces {
                 found[p.chunk, default: []].append(p.rest.carried(from: rest[i], to: now))
             }
         }
+        return Self.runs(found, limit: limit)
+    }
+
+    /// One list for the GPU from the instances of each chunk.
+    static func runs(_ found: [Int: [SceneryInstance]], limit: Int) -> (instances: [SceneryInstance], runs: [Run]) {
         var all: [SceneryInstance] = [], runs: [Run] = []
         for (chunk, list) in found.sorted(by: { $0.key < $1.key }) {
             let n = min(list.count, limit - all.count)

@@ -42,6 +42,7 @@ final class SceneAssets: @unchecked Sendable {
     let coverField: CoverField
     let loose: LoosePieces
     let hearths: Hearths
+    let crafts: CraftShapes?
     let people: PeopleAssets
 
     init(device: MTLDevice, settings: QualitySettings, world: Cafarnaum, scenery: SceneryFile, objects: ObjectPhysics, catalog: PersonCatalog,
@@ -53,6 +54,7 @@ final class SceneAssets: @unchecked Sendable {
         terrain = world.terrain
         loose = try LoosePieces(scenery, objects)
         hearths = try Hearths(scenery, homes: world.homes)
+        crafts = try CraftShapes(scenery)
         coverField = CoverField(world.terrain, scenery.solids.cover(world.routes))
         func copy(_ bytes: UnsafeRawBufferPointer) throws -> MTLBuffer {
             guard let start = bytes.baseAddress, let b = device.makeBuffer(bytes: start, length: bytes.count, options: .storageModeShared)

@@ -417,6 +417,74 @@ fragment void sceneryShadowCutout(SceneryShadow in [[stage_in]], const device Sc
     if (surfaceSample(colorMap, in.uv, materials[in.material].flags.x).a < materials[in.material].emissive.w) discard_fragment();
 }
 
+// MARK: Net (GTACore/Crafts/Fishing.swift)
+
+struct CordSegment {
+    packed_float3 a;
+    float radius;
+    packed_float3 b;
+    packed_uchar4 color;     // square root of the linear colour
+};
+
+/// Corner of the thin prism around a segment: three flat sides of two triangles.
+static float3 cordPlace(uint id, CordSegment c, thread float3 &normal) {
+    const uint2 corners[6] = { uint2(0, 0), uint2(1, 0), uint2(1, 1), uint2(0, 0), uint2(1, 1), uint2(0, 1) };
+    float3 a = float3(c.a), b = float3(c.b), along = normalize(b - a);
+    float3 side = normalize(cross(along, abs(along.y) > 0.92f ? float3(1, 0, 0) : float3(0, 1, 0))), up = cross(side, along);
+    uint face = id / 6;
+    uint2 corner = corners[id % 6];
+    float turn = float(face + corner.x) * 2.0943951f, middle = (float(face) + 0.5f) * 2.0943951f;
+    normal = side * cos(middle) + up * sin(middle);
+    return mix(a, b, float(corner.y)) + (side * cos(turn) + up * sin(turn)) * c.radius;
+}
+
+vertex Varyings cordVertex(uint id [[vertex_id]], uint instance [[instance_id]], const device CordSegment *cords [[buffer(0)]], constant Frame &f [[buffer(1)]]) {
+    Varyings out;
+    out.world = cordPlace(id, cords[instance], out.normal);
+    out.position = f.viewProjection * float4(out.world, 1);
+    out.uv = 0;
+    out.color = decoded(cords[instance].color);
+    out.surface = 0;
+    return out;
+}
+
+vertex float4 cordShadow(uint id [[vertex_id]], uint instance [[instance_id]], const device CordSegment *cords [[buffer(0)]],
+                         constant Frame &f [[buffer(1)]], constant uint &cascade [[buffer(6)]]) {
+    float3 normal;
+    return f.shadow[cascade] * float4(cordPlace(id, cords[instance], normal), 1);
+}
+
+struct Ripple {
+    packed_float3 at;
+    float radius;
+    float opacity, kind, pad[2];
+};
+
+struct RippleVaryings {
+    float4 position [[position]];
+    float3 world;
+    float opacity [[flat]];
+};
+
+vertex RippleVaryings rippleVertex(uint id [[vertex_id]], uint instance [[instance_id]], constant Frame &f [[buffer(1)]], constant Ripple *rings [[buffer(2)]]) {
+    const uint2 corners[6] = { uint2(0, 0), uint2(0, 1), uint2(1, 0), uint2(1, 0), uint2(0, 1), uint2(1, 1) };
+    Ripple ring = rings[instance];
+    uint2 corner = corners[id % 6];
+    uint step = id / 6 + corner.x;
+    // The edge trembles as in `splash` of src/harbor-fishing.ts, which numbers its points circle by circle.
+    float uneven = 1 + 0.037f * sin(float(step + corner.y * 55) * 0.792f + ring.kind), angle = float(step) / 54 * 2 * M_PI_F;
+    float r = ring.radius * uneven * (corner.y == 0 ? 0.948f : 1.0f);
+    RippleVaryings out;
+    out.world = float3(ring.at) + float3(cos(angle) * r, 0, -sin(angle) * r);
+    out.position = f.viewProjection * float4(out.world, 1);
+    out.opacity = ring.opacity;
+    return out;
+}
+
+fragment float4 rippleFragment(RippleVaryings in [[stage_in]], constant Frame &f [[buffer(1)]]) {
+    return float4(withFog(float3(0.7157f, 0.8388f, 0.8308f), in.world, f), in.opacity);
+}
+
 // MARK: Glow of the lamps (GTACore/Hearths.swift)
 
 struct Halo {

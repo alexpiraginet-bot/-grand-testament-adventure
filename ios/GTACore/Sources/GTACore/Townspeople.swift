@@ -36,6 +36,7 @@ public final class Townspeople {
     public let market: [Station]
     /// Where one stands at the workshop tables.
     let tables: [Vec2]
+    let worktops: [Worktop]
     /// Figures whose portrait file is already on the GPU. Until then their closest people wear the best street level.
     public var portraits: Set<String> = []
     /// In the order of `crowd.near`, nearest first, without the ones hidden behind walls.
@@ -52,6 +53,7 @@ public final class Townspeople {
     public init(_ plan: StreetPlan, catalog: PersonCatalog, physics: VillagePhysics, activity: StreetActivity = .light) {
         market = plan.market
         tables = plan.work
+        worktops = plan.worktops
         crowd = StreetCrowd(plan, activity: activity)
         figures = PersonCatalog.cast.indices.map { PersonFigure(catalog.person(model: $0)) }
         self.physics = physics

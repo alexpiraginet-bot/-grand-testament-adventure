@@ -10,6 +10,7 @@ public final class Quay {
     /// A face of rock looking up, with the inverse of its two sides on the ground.
     private struct Face { let x, y, z, ux, uz, vx, vz, uy, vy: Double }
 
+    let piers: [SceneryFile.Quay.Pier]
     private static let ring = 0.13
     private let docks: [Dock]
     private let hulls: [Hull]
@@ -22,6 +23,7 @@ public final class Quay {
 
     /// `rock` holds three corners a face, nine numbers.
     public init(_ q: SceneryFile.Quay, rock: [Float]) {
+        piers = q.piers
         docks = q.piers.map { p in
             let pier = ObjectPier(x: p.x, z: p.z, length: p.length, half: p.half, top: p.top, base: p.base)
             return Dock(pier: pier, posts: p.knots.map { row in

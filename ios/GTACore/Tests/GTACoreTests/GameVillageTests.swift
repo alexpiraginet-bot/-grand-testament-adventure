@@ -5,7 +5,7 @@ import XCTest
 
 final class GameVillageTests: XCTestCase {
     private func game() throws -> GameSimulation { try Self.game() }
-    static func game() throws -> GameSimulation {
+    static func game(village: KeyValueStore? = nil) throws -> GameSimulation {
         guard let file = SceneryTests.file else { throw XCTSkip("run node ios/tools/assar-cenario.mjs first") }
         let world = try Cafarnaum(meta: Repo.data("public/world/cafarnaum.json"), heights: Repo.data("public/world/cafarnaum-heights.json"),
                                   episode: Repo.data("src/data/mc-pescadores.json"), scenery: file.get())
@@ -14,7 +14,7 @@ final class GameVillageTests: XCTestCase {
         people.portraits = Set(PersonCatalog.cast)
         let objects = ObjectPhysics(land: world.physics, layout: try ObjectLayout.cafarnaum())
         let decoder = JSONDecoder()
-        let g = GameSimulation(world, save: Save(now: 0, id: "teste"), objects: objects, people: people,
+        let g = GameSimulation(world, save: Save(now: 0, id: "teste"), objects: objects, people: people, village: village,
                                bible: try decoder.decode(BibleData.self, from: Repo.data("src/data/biblia-cronologica.json")),
                                lesson: try decoder.decode(TeachingData.self, from: Repo.data("src/data/mc-ensino.json")), place: plan.teaching)
         g.begin()
@@ -52,6 +52,57 @@ final class GameVillageTests: XCTestCase {
         XCTAssertEqual(VillageMap.pick(Vec2(house.plan.x, house.plan.z), g, pointsPerMetre: 0.2)?.label, "Meu destino", "from afar a tap does not choose one house")
         XCTAssertNil(VillageMap.pick(Vec2(5000, 0), g, pointsPerMetre: 4))
         XCTAssertEqual(VillageMap.pick(g.hero.pos, g, pointsPerMetre: 4)?.label, "Meu destino")
+    }
+
+    /// Presses the button until it offers this, as the player does with the choice next to it.
+    private func choose(_ g: GameSimulation, _ label: String, file: StaticString = #filePath, line: UInt = #line) {
+        for _ in 0..<12 where g.target?.label != label { g.switchTarget(); run(g, 1.0 / 60) }
+        XCTAssertEqual(g.target?.label, label, file: file, line: line)
+    }
+
+    func testAFishIsCaughtWithTheNetAtTheEndOfThePier() throws {
+        let g = try game(), spot = try XCTUnwrap(g.fishing).spot, coins = g.life.trade.coins
+        put(g, Vec2(spot.x, spot.z + 0.4), .pi)
+        choose(g, "Lançar a rede")
+        run(g, 1.0 / 60, action: true)
+        XCTAssertEqual(g.deeds.map(\.id), ["harbor:net"])
+        XCTAssertEqual(g.fishing?.phase, .casting)
+        run(g, 6) { g.fishing?.phase == .full }
+        XCTAssertEqual(g.target?.label, "Puxar agora!")
+        run(g, 1.0 / 60, action: true)
+        XCTAssertEqual(g.life.trade.coins, coins + 2)
+        XCTAssertEqual(g.notice, "Três peixes na rede! Você recebeu duas moedas. Ofício concluído · Pesca no cais")
+        run(g, 2)
+        XCTAssertEqual(g.fishing?.phase, .idle)
+    }
+
+    func testAJarIsCarriedFromTheTableToTheGroundAndStaysThere() throws {
+        let store = MemoryStore(), g = try Self.game(village: store), work = try XCTUnwrap(g.handwork), table = work.bench.tables[0]
+        put(g, table.approach, heading(from: table.approach, to: Vec2(table.x, table.z)))
+        let jar = try XCTUnwrap(work.bench.items.first { $0.kind == .jar && $0.table == 0 })
+        g.hero.heading = heading(from: g.hero.pos, to: jar.place)
+        run(g, 1.0 / 60)
+        choose(g, "Pegar jarro")
+        run(g, 1.0 / 60, action: true)
+        XCTAssertTrue(g.carrying)
+        run(g, 0.5)
+        let shown = try XCTUnwrap(work.drawn(around: g.hero.pos, within: 5).first { $0.kind == .jar && !$0.resting })
+        near(shown.at.y, g.motion.y + 1.045 - WorkKind.jar.shape.grip, 1e-6)
+        // A second load, the net and the errand of the potter wait for free hands.
+        XCTAssertFalse(work.canTrade(.potter))
+        XCTAssertTrue(work.canTrade(.fruit))
+        XCTAssertTrue(g.objects!.hands.prompts(g.hero, feet: g.motion.y).isEmpty || g.target?.label != "Pegar")
+        g.hero.heading += .pi
+        run(g, 1.0 / 60)
+        choose(g, "Pôr no chão")
+        run(g, 1.0 / 60, action: true)
+        run(g, 0.5)
+        XCTAssertFalse(g.carrying)
+        XCTAssertLessThan(distance(jar.place, g.hero.pos), 0.8)
+        // The next visit finds it there.
+        let again = try Self.game(village: store)
+        near(again.handwork!.bench.items[jar.id].place, jar.place, 1e-9)
+        XCTAssertEqual(again.handwork!.bench.items[jar.id].mode, .rest)
     }
 
     func testHeWalksToTheEndOfThePierAndClimbsBackFromTheWater() throws {

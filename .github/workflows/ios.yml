@@ -42,7 +42,7 @@ jobs:
         run: node ios/tools/assar-cenario.mjs
       - name: A referência ainda é a do TypeScript atual
         run: |
-          for g in gerar-referencias gerar-referencias-pessoas gerar-referencias-vida gerar-referencias-historia gerar-objetos gerar-ruas gerar-sons gerar-projeto; do
+          for g in gerar-referencias gerar-referencias-pessoas gerar-referencias-vida gerar-referencias-historia gerar-referencias-oficios gerar-objetos gerar-ruas gerar-sons gerar-projeto; do
             node ios/tools/$g.mjs --conferir > $g.txt 2>&1 || echo "$g" >> diferentes.txt &
           done
           wait

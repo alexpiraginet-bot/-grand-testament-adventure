@@ -107,6 +107,7 @@ public final class Soundscape {
         s.walkTime = game.walkTime
         s.deck = world.quay?.deck(p.x, p.z) != nil
         s.night = game.life.period == .night
+        s.net = game.fishing.map { ($0.phase, $0.casts, $0.elapsed) }
         s.dialogue = game.missions.phase == .line || street.speaking
         if let home = world.physics.home(at: p) {
             s.inside = true

@@ -162,11 +162,12 @@ async function bake(part) {
           wide || !Number.isFinite(e.far) ? null : [e.x, e.z, e.x, e.z]);
     }
   }
-  // What moves with the work of the house is only a shape here, placed by the app.
-  if (part === 'interior') for (const key of WORKS) {
-    const o = scene.parts.interior.root.getObjectByName('Casa / ' + key), {position: p, normal: n, uv, color} = o.geometry.attributes, mat = material(o.material);
+  // What moves with the work of the house, on the tables or in the net is only a shape here, placed by the app.
+  const shapes = part === 'oficios' ? scene.crafts : part === 'interior' ? WORKS.map(key => ({name: 'Casa / ' + key, object: scene.parts.interior.root.getObjectByName('Casa / ' + key)})) : [];
+  for (const {name, object: o} of shapes) {
+    const {position: p, normal: n, uv, color} = o.geometry.attributes, mat = material(o.material);
     const index = o.geometry.index?.array ?? Uint32Array.from({length: p.count}, (_, k) => k);
-    chunk({name: o.name}, mat, FLAG.placed | (o.castShadow ? FLAG.casts : 0) | (o.receiveShadow ? FLAG.receives : 0), pack({p, n, uv, colors: mat.colors && color, flip: mat.flip}, index), null, 0, 1e6, null);
+    chunk({name}, mat, FLAG.placed | (o.castShadow ? FLAG.casts : 0) | (o.receiveShadow ? FLAG.receives : 0), pack({p, n, uv, colors: mat.colors && color, flip: mat.flip}, index), null, 0, 1e6, null);
   }
   const box = b => [b.x, b.z, b.hx, b.hz, b.rot, b.bottom ?? -100, b.top ?? 100].map(x => +x.toFixed(4)), homesBoxes = scene.town.homes.length;
   // The boxes of the loose objects belong to the physics, which adds them itself.

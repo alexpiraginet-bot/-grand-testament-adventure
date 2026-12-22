@@ -1,5 +1,5 @@
 // Steps, water, things and the street: port of src/town-audio.ts. It only decides what is heard; SoundMixer plays it.
-// Boats, the net and animals join when they join the game.
+// Boats and animals join when they join the game.
 import Foundation
 
 /// One short sound, ready to play.
@@ -41,6 +41,8 @@ public struct TownMix {
     /// Where he is on the mat of the house.
     public var onMat = false
     public var people: [Passer] = []
+    /// The cast net: what it does, how many times it was thrown and the seconds since the last throw.
+    public var net: (phase: Fishing.Phase, casts: Int, elapsed: Double)?
     public var movement = Movement()
     public init() {}
 
@@ -152,6 +154,7 @@ public final class TownSound {
     private var stroke: Double?
     private var contactAt = 0.0, splashAt = 0.0, riseAt = 0.0, bladeAt = -1.0, streetAt = 0.0, marketAt = 1.1
     private var residentStride: [Int: Int] = [:]
+    private var netPhase = Fishing.Phase.idle, casts = 0
 
     public init() {}
 
@@ -230,7 +233,25 @@ public final class TownSound {
         let dt = min(0.1, dt)
         time += dt
         hero(dt, s)
+        fishing(s.net)
         street(s)
+    }
+
+    private func fishing(_ net: (phase: Fishing.Phase, casts: Int, elapsed: Double)?) {
+        guard let net else { return }
+        let previous = netPhase, thrown = casts != net.casts
+        (netPhase, casts) = (net.phase, net.casts)
+        if net.phase == previous && !thrown { return }
+        switch net.phase {
+        case .casting where net.elapsed < 0.22: play(.linen, 0.066, after: 0.22 - net.elapsed, rate: 0.88)
+        case .waiting where previous == .casting: play(.net, 0.104)
+        case .strike where previous == .waiting: play(.pour, 0.054, rate: 1.52)
+        case .full where previous == .strike: play(.pour, 0.071, rate: 1.18)
+        case .haul where previous == .strike || previous == .full:
+            play(.linen, 0.062, rate: 0.79)
+            play(.net, 0.083, after: 0.23, rate: 1.12)
+        default: break
+        }
     }
 
     // MARK: The hero
