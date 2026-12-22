@@ -199,10 +199,43 @@ final class HeroBodyTests: XCTestCase {
     }
 
     /// The same scripts on the hero of the game, whose mesh is private and may not be here.
-    func testTheRealHeroKeepsHisShape() throws {
+    private func realHero() throws -> SkinnedModel {
         let url = Repo.root.appendingPathComponent("ios/PrivateAssets/heroi.glb")
         guard let data = try? Data(contentsOf: url) else { throw XCTSkip("private mesh not imported") }
-        let model = try SkinnedModel(glb: data)
+        return try SkinnedModel(glb: data)
+    }
+
+    func testTheRealHeroHoldsRopesAndAnimals() throws {
+        let model = try realHero()
+        for script in try BodyFile.load("body-company").scripts {
+            let body = try XCTUnwrap(HeroBody(model, ground: { _, _ in 0 })), standing = body.rig.joints.map(\.position)
+            var rope = 0.0, neck = 0.0, reins = 0.0
+            for f in 0...script.frames {
+                let s = script.state(f), skin = body.pose(script.value("dt", f)!, s), palms = body.points.knuckles.map { Triple($0) }
+                XCTAssert(skin.allSatisfy { m in [m.c0, m.c1, m.c2, m.c3].allSatisfy { ($0.x + $0.y + $0.z + $0.w).isFinite } }, "\(script.name), frame \(f)")
+                for (joint, home) in zip(body.rig.joints, standing) where !joint.name.hasSuffix("Hips") { XCTAssertEqual(joint.position, home) }
+                if let w = s.well, w.weight == 1, w.rightGrip == 1, (0.7...5.1).contains(w.t) {
+                    let turn = Rotation3(yaw: w.spot.turn + (w.spot.side > 0 ? 0 : .pi))
+                    rope = max(rope, palms[1].distance(to: turn.turning(Triple(w.right)) + Triple(w.spot.center)))
+                }
+                if let p = s.petting, p.scale == 1, (0.8...2.8).contains(p.t) {
+                    let i = p.side > 0 ? 1 : 0
+                    neck = max(neck, palms[i].mixed(with: Triple(body.points.wrists[i]), 0.5).distance(to: Triple(p.point)))
+                }
+                if let r = s.rider, r.street == nil {
+                    let animal = Placement(position: Triple(r.position), turn: r.turn, scale: r.scale)
+                    for (palm, goal) in zip(palms, r.hands) { reins = max(reins, palm.distance(to: animal.point(Triple(goal)))) }
+                }
+            }
+            // The knuckles go around the rope, and the middle of the hand lies on the coat; the lowest neck is as far as he reaches.
+            XCTAssertLessThan(rope, 0.045, script.name)
+            XCTAssertLessThan(neck, 0.06, script.name)
+            XCTAssertLessThan(reins, 0.045, script.name)
+        }
+    }
+
+    func testTheRealHeroKeepsHisShape() throws {
+        let model = try realHero()
         for script in try BodyFile.load("body").scripts {
             let ground = BodyFile.Figure.grounds[script.ground]!, body = try XCTUnwrap(HeroBody(model, ground: ground))
             let soles = model.soles(body.rig), standing = body.rig.joints.map(\.position)

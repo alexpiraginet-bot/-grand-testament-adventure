@@ -21,7 +21,7 @@ public struct RiderState {
 }
 
 /// Where a rider has his limbs, in the frame of the animal. The knees are only directions. Pairs are left, then right.
-struct RiderFrame {
+struct SaddleFrame {
     var pelvis: Triple, hands, knees, feet: [Triple]
     var lean = 0.21, roll = 0.0, yaw = 0.0
     /// How much a hand is closed around the rope, or lies flat on the blanket.
@@ -191,7 +191,7 @@ final class RiderPose {
     func apply(_ dt: Double, _ state: RiderState?) {
         restore()
         guard let s = state, s.mount > 0, s.hands.count == 2, s.knees.count == 2, s.scale >= 0.80, s.scale <= 1.20 else { steer = nil; return }
-        let saddle = RiderFrame.saddle(s), f = s.street.map { RiderFrame(s, from: $0) } ?? RiderFrame(s, on: saddle)
+        let saddle = SaddleFrame.saddle(s), f = s.street.map { SaddleFrame(s, from: $0) } ?? SaddleFrame(s, on: saddle)
         let weight = clamp(s.street == nil ? smoothstep(s.mount, 0, 0.18) : f.blend)
         guard weight > 0 else { return }
         below = moved.map { ($0.position, $0.turn) }
