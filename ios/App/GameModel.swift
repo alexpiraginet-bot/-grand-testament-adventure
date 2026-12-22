@@ -63,6 +63,9 @@ struct Diagnostics {
     /// `-diagnostico-menu Mapa` opens a page of the menu.
     static let page: MenuPage? = withoutHero ? arguments.firstIndex(of: "-diagnostico-menu")
         .flatMap { arguments.indices.contains($0 + 1) ? MenuPage(rawValue: arguments[$0 + 1]) : nil } : nil
+    /// `-diagnostico-usar "Pegar jarro|Arremessar"` presses the button for these labels, one after the other.
+    static let uses: [String] = withoutHero ? arguments.firstIndex(of: "-diagnostico-usar")
+        .flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1].split(separator: "|").map(String.init) : nil } ?? [] : []
     static let measures = arguments.contains("-medir")
     /// `-qualidade 0…3` forces a level.
     static let tier: QualityTier? = arguments.firstIndex(of: "-qualidade")
@@ -131,6 +134,8 @@ final class GameModel {
     @ObservationIgnored private var game: GameSimulation?
     @ObservationIgnored private var sound: SoundOutput?
     @ObservationIgnored private var input = GameInput()
+    /// How many of `Diagnostics.uses` are done.
+    @ObservationIgnored private var used = 0
     @ObservationIgnored private let store = LocalSaveStore(Diagnostics.isActive ? nil : DefaultsStore())
     @ObservationIgnored private var sinceSave = 0.0
     @ObservationIgnored private var narrativeLeft = 0.0
@@ -239,6 +244,7 @@ final class GameModel {
         guard !menuOpen, let game, let objects = game.objects, let people = game.people else { return nil }
         if stage == .playing || game.missions.phase == .intro {
             if Diagnostics.walksRoute { followRoute(game) }
+            if used < Diagnostics.uses.count, game.time > 1 + Double(used) * 0.8 { pressWanted(game) }
             let events = game.update(dt, stage == .playing ? input : GameInput(), now: Self.now)
             input.lookX = 0
             input.lookY = 0
@@ -262,6 +268,12 @@ final class GameModel {
         guard let act = game.fishing, act.isActive else { return nil }
         let terrain = game.world.terrain, t = game.time
         return NetPicture(act, hero: game.hero.pos, time: t, fine: (assets?.settings.tier ?? .essencial) >= .ultra) { lakeElevation($0, $1, time: t, depth: -terrain.heightAt($0, $1)) }
+    }
+
+    /// Chooses the next wanted label among what is within reach, then presses.
+    private func pressWanted(_ game: GameSimulation) {
+        guard let label = game.target?.label else { return }
+        if label == Diagnostics.uses[used] { input.action = true; used += 1 } else if game.hasChoice { game.switchTarget() }
     }
 
     private func followRoute(_ game: GameSimulation) {

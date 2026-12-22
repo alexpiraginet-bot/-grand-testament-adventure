@@ -49,12 +49,14 @@ jobs:
           cat gerar-*.txt
           if [ -s diferentes.txt ]; then
             grep -h DIFERENTE gerar-*.txt | cut -c1-400 | sed 's/^/::error::/'
-            sed 's/^/::error::Não confere com src: /' diferentes.txt
+            while read -r g; do echo "::error title=$g não confere com src::$(tail -7 "$g.txt" | tr '\n' '|' | cut -c1-900)"; done < diferentes.txt
             exit 1
           fi
       - name: Todo módulo de src tem destino
         run: node ios/tools/mapear-modulos.mjs --conferir || echo "::warning::Há módulo novo em src sem destino no mapa. Rode node ios/tools/mapear-modulos.mjs."
       - name: Testes do pacote
+        # Also after a generated file that differs: they tell more about it.
+        if: ${{ !cancelled() && hashFiles('ios/Assets/cenario.bin') != '' }}
         run: |
           set -o pipefail
           swift --version
@@ -170,6 +172,8 @@ jobs:
           foto tarde 9 -diagnostico-sem-heroi -diagnostico-em -12,330,4.4 -diagnostico-hora sunset -qualidade 3 -medir
           foto noite 9 -diagnostico-sem-heroi -diagnostico-em -3.65,338,2.6 -diagnostico-hora night -qualidade 3 -medir
           foto casa 9 -diagnostico-sem-heroi -diagnostico-em -17.23,32.69,6.02 -diagnostico-hora night -qualidade 3 -medir
+          foto oficina 9 -diagnostico-sem-heroi -diagnostico-em -9.89,29.95,3.4 -diagnostico-usar "Pegar jarro|Lançar · frágil" -qualidade 3 -medir
+          foto rede 9 -diagnostico-sem-heroi -diagnostico-em -3.65,359.6,3.14 -diagnostico-usar "Lançar a rede|Tentar de novo" -qualidade 3 -medir
           foto menu-mapa 9 -diagnostico-sem-heroi -diagnostico-em -9.1,33.5,2.55 -diagnostico-menu Mapa -qualidade 3
           foto menu-biblia 7 -diagnostico-sem-heroi -diagnostico-em -9.1,33.5,2.55 -diagnostico-menu Bíblia -qualidade 3
           foto menu-oficios 7 -diagnostico-sem-heroi -diagnostico-em -9.1,33.5,2.55 -diagnostico-menu Ofícios -qualidade 3
@@ -177,24 +181,13 @@ jobs:
           foto rota 22 -diagnostico-sem-heroi -diagnostico-rota -qualidade 3 -medir
           foto semheroi 7
           xcrun simctl terminate "$SIMULADOR" "$id"
-      - name: Foto vila
+      # The public page keeps about 50 notes of a job and a photo takes eight. The other places are only in the artifact.
+      - name: Foto oficina
         if: always()
-        run: bash ios/tools/miniatura.sh fotos/vila.png vila
-      - name: Foto mercado
+        run: bash ios/tools/miniatura.sh fotos/oficina.png oficina
+      - name: Foto rede
         if: always()
-        run: bash ios/tools/miniatura.sh fotos/mercado.png mercado
-      - name: Foto pier
-        if: always()
-        run: bash ios/tools/miniatura.sh fotos/pier.png pier
-      - name: Foto tarde
-        if: always()
-        run: bash ios/tools/miniatura.sh fotos/tarde.png tarde
-      - name: Foto noite
-        if: always()
-        run: bash ios/tools/miniatura.sh fotos/noite.png noite
-      - name: Foto casa
-        if: always()
-        run: bash ios/tools/miniatura.sh fotos/casa.png casa
+        run: bash ios/tools/miniatura.sh fotos/rede.png rede
       - name: Foto menu-mapa
         if: always()
         run: bash ios/tools/miniatura.sh fotos/menu-mapa.png menu-mapa
@@ -204,9 +197,6 @@ jobs:
       - name: Foto menu-oficios
         if: always()
         run: bash ios/tools/miniatura.sh fotos/menu-oficios.png menu-oficios
-      - name: Foto vila-essencial
-        if: always()
-        run: bash ios/tools/miniatura.sh fotos/vila-essencial.png vila-essencial
       - name: Toque no simulador
         timeout-minutes: 11
         run: |
