@@ -1,0 +1,275 @@
+// Animation of the 31-joint figures: src/portrait-pose.ts, src/street-reaction-pose.ts, src/portage-grip.ts and the
+// blending of src/portrait-actor.ts. Everything is computed; there are no clips to load.
+import Foundation
+
+typealias Quat = SIMD4<Double>
+typealias Triple = SIMD3<Double>
+
+private let still = Quat(0, 0, 0, 1)
+private func multiply(_ a: Quat, _ b: Quat) -> Quat {
+    let x = a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y
+    let y = a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x
+    let z = a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w
+    let w = a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z
+    return Quat(x, y, z, w)
+}
+private func inverse(_ q: Quat) -> Quat { Quat(-q.x, -q.y, -q.z, q.w) }
+private func turn(_ q: Quat, _ v: Triple) -> Triple {
+    let tx = 2 * (q.y * v.z - q.z * v.y), ty = 2 * (q.z * v.x - q.x * v.z), tz = 2 * (q.x * v.y - q.y * v.x)
+    return Triple(v.x + q.w * tx + q.y * tz - q.z * ty, v.y + q.w * ty + q.z * tx - q.x * tz, v.z + q.w * tz + q.x * ty - q.y * tx)
+}
+/// Intrinsic X, then Y, then Z.
+private func quaternion(_ e: Triple) -> Quat {
+    let c1 = cos(e.x / 2), c2 = cos(e.y / 2), c3 = cos(e.z / 2)
+    let s1 = sin(e.x / 2), s2 = sin(e.y / 2), s3 = sin(e.z / 2)
+    return Quat(s1 * c2 * c3 + c1 * s2 * s3, c1 * s2 * c3 - s1 * c2 * s3, c1 * c2 * s3 + s1 * s2 * c3, c1 * c2 * c3 - s1 * s2 * s3)
+}
+private func about(x a: Double) -> Quat { Quat(sin(a / 2), 0, 0, cos(a / 2)) }
+private func about(y a: Double) -> Quat { Quat(0, sin(a / 2), 0, cos(a / 2)) }
+private func about(z a: Double) -> Quat { Quat(0, 0, sin(a / 2), cos(a / 2)) }
+private func matrix(_ q: Quat, _ t: Triple, _ s: Triple = Triple(1, 1, 1)) -> Mat4 {
+    Mat4(translation: Float3(Float(t.x), Float(t.y), Float(t.z)), rotation: Float4(Float(q.x), Float(q.y), Float(q.z), Float(q.w)),
+         scale: Float3(Float(s.x), Float(s.y), Float(s.z)))
+}
+
+/// One leg in the sagittal plane, in units of body height. The planted foot does not slide.
+func solveStep(phase: Double, weight: Double, sink: Double) -> (thigh: Double, knee: Double, ankle: Double, toe: Double, offset: Double) {
+    let cycle = phase / (2 * .pi), u = cycle - floor(cycle)
+    let swing = u > 0.5
+    let t = swing ? (u - 0.5) * 2 : u * 2
+    let rise = swing ? sin(t * .pi) : 0
+    let push = max(0, (t - 0.7) / 0.3)
+    let roll = weight * (swing ? 0.33 * sin(t * 2 * .pi) * rise : 0.215 * push * push)
+    let offset = weight * 0.149 * (swing ? 2 * (t * t * (3 - 2 * t)) - 1 : 1 - 2 * t)
+    let y = 0.471 - sink - weight * 0.047 * rise * rise - max(0, roll) * 0.061
+    let z = offset - 0.002
+    let d = (y * y + z * z).squareRoot()
+    let l1 = 0.23608, l2 = 0.23514
+    let upper = atan2(z, y) + acos(clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1))
+    let bend = acos(clamp((d * d - l1 * l1 - l2 * l2) / (2 * l1 * l2), -1, 1))
+    let thigh = atan2(0.006, 0.236) - upper
+    let knee = bend - atan2(0.006, 0.236) - atan2(0.008, 0.235)
+    return (thigh, knee, roll - thigh - knee, -max(0, roll) * 0.8, offset)
+}
+
+struct BodyPose {
+    var stride = 0.0, move = 0.0, time = 0.0, look = 0.0
+    var greeting = 0.0, serve = 0.0, work = 0.0, carry = 0.0, talk = 0.0
+}
+
+private struct Skeleton {
+    var hips = Triple()
+    var angle = [Triple](repeating: Triple(), count: 31)
+
+    mutating func pose(_ rig: PersonRig, _ p: BodyPose) {
+        let h = rig.height, male = rig.male
+        let stride = p.stride, move = p.move, time = p.time, look = p.look, work = p.work, carry = p.carry, talk = p.talk
+        let sway = sin(stride) * move, fwd = cos(stride) * move
+        let reach = p.serve + work, handling = carry + reach
+        let wave = sin(time * 2 * .pi / 3.8), busy = 0.5 - 0.5 * cos(time * 2 * .pi / 2.8)
+        let sink = move * (0.005 + 0.0215 * pow(cos(stride), 2))
+        hips = Triple(0.012 * h * sway, (0.525 - sink + 0.00094 * move) * h, 0)
+        angle[0] = Triple(0, -0.067 * fwd, -0.019 * sway)
+        angle[1] = Triple(0.017 + 0.024 * move + reach * (0.024 + 0.09 * busy), 0.066 * fwd + 0.11 * look, 0.018 * sway)
+        angle[2] = Triple(-0.008 + 0.009 * wave + 0.045 * reach, 0.08 * fwd + 0.12 * look, 0.01 * sway)
+        angle[3] = Triple(-0.006 + 0.004 * wave, 0.039 * fwd + 0.11 * look, -0.017 * sway)
+        angle[4] = Triple(-0.014 - move * 0.018 + 0.062 * reach, 0.18 * look - 0.047 * fwd, 0.013 * sin(time * 1.38))
+        let nod = 0.005 + 0.014 * sin(time * 2.3) + 0.04 * reach + 0.048 * talk * sin(time * 4.2)
+        angle[5] = Triple(nod, 0.48 * look - 0.067 * fwd + 0.051 * sin(time * 1.57), -0.025 * cos(time * 1.36))
+        angle[6] = Triple(talk * (0.014 + 0.018 * (1 + sin(time * 16.1) * sin(time * 5.71))), 0, 0)
+        for side in [1.0, -1.0] {
+            let j = side > 0 ? 7 : 19
+            let phase = stride + (side < 0 ? .pi : 0)
+            let step = solveStep(phase: phase, weight: move, sink: sink)
+            angle[j] = Triple(step.thigh, 0, -0.016 * side * move)
+            angle[j + 1] = Triple(step.knee, 0, 0)
+            angle[j + 2] = Triple(step.ankle, 0, 0)
+            angle[j + 3] = Triple(step.toe, 0, 0)
+            let hello = side < 0 ? p.greeting : 0
+            let turn = side * fwd
+            let sweep = side * work * sin(time * 2 * .pi / 2.8)
+            let natural = 1 - min(1, handling + hello)
+            angle[j + 4] = Triple(-0.07 * reach - 0.071 * hello, side * (0.048 * handling + 0.027 * wave), side * 0.052 * hello)
+            let swing = 0.075 + 0.245 * turn * natural - 0.32 * carry
+            let ease = rig.armEase ?? (male ? 0.23 : 0.166)
+            angle[j + 5] = Triple(swing - (0.36 + 0.07 * busy) * reach - 0.135 * sweep - 0.82 * hello,
+                                  -side * (0.012 + 0.103 * handling + 0.11 * hello),
+                                  side * (-ease + 0.014 * wave + 0.4 * hello + 0.045 * handling))
+            let elbow = -0.227 - 0.1 * move * (1 - turn) - 0.71 * carry - reach * (0.44 + 0.29 * busy) + 0.14 * sweep
+            angle[j + 6] = Triple(elbow - hello * (1.43 + 0.064 * sin(time * 5.2)),
+                                  -side * (0.055 + 0.217 * handling + 0.23 * hello),
+                                  side * ((male ? -0.126 : -0.086) - 0.14 * handling + 0.177 * hello * sin(time * 6.7)))
+            angle[j + 7] = Triple(0.05 + 0.069 * reach, side * (0.06 + 0.16 * reach), side * (0.039 + 0.165 * hello * cos(time * 8.1)))
+            angle[j + 8] = Triple(-0.022, 0.032, -side * (0.113 + 0.137 * handling - 0.14 * hello))
+            angle[j + 9] = Triple(-0.065, 0.05, -side * 0.04)
+            // Front and back of a long tunic lift with the leading and trailing leg.
+            let lag = sin(phase - 0.53) * move
+            let open = male ? 0.29 : 0.43
+            angle[j + 10] = Triple(-step.thigh * open - 0.036 * lag - 0.018 * move, 0, 0)
+            angle[j + 11] = Triple(-step.thigh * (open - 0.13) - 0.048 * lag + 0.074 * move, 0, 0)
+        }
+    }
+
+    /// Recoil, nod and spoken answer, added to a fresh pose.
+    mutating func acknowledge(_ r: StreetReaction) {
+        func rise(_ x: Double) -> Double { x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x) }
+        let t = r.elapsed, lean = r.lean
+        let fold = r.strength * rise(t / 0.135) * rise((0.65 - t) / 0.515)
+        let nod = rise((t - 0.48) / 0.23) * rise((1.14 - t) / 0.37)
+        let response = t - brushReply
+        let answer = r.spoken ? rise((response + 0.17) / 0.34) * rise((1.13 - response) / 0.46) : 0
+        let voice = r.spoken ? rise(response / 0.09) * rise((brushEnd - 0.29 - t) / 0.29) : 0
+        let tip = fold * lean
+        angle[1] -= Triple(0.046 * fold - 0.028 * nod, 0.106 * tip, 0.098 * tip)
+        angle[2].z -= 0.073 * tip
+        angle[3].y -= 0.086 * tip
+        angle[4].z += 0.051 * tip
+        angle[6].x += voice * (0.022 + 0.018 * sin(17 * t) * sin(5.3 * t))
+        angle[5] += Triple(0.145 * nod + 0.036 * fold + 0.058 * voice * sin(6.6 * response), 0.108 * tip, 0.077 * tip)
+        for sign in [1.0, -1.0] {
+            let arm = sign > 0 ? 12 : 24
+            if sign != lean {
+                angle[arm - 1].z += sign * 0.107 * fold
+                angle[arm].x += 0.21 * fold
+                angle[arm + 1].x -= 0.47 * fold
+            } else {
+                angle[arm].x -= 0.27 * answer
+                angle[arm].z += sign * (0.061 * fold + 0.049 * answer)
+                angle[arm + 1].x -= 0.96 * answer
+                angle[arm + 1].y -= sign * 0.29 * answer
+                angle[arm + 2].x += 0.13 * answer
+            }
+        }
+    }
+}
+
+/// Hands fitted to the rim of the shared basket, one calibration for each figure.
+private struct BasketGrip {
+    static let joints = [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28]
+    /// Basket radii, height and centre in millimetres below Spine2, then elbow and wrist angles.
+    static let measures: [String: [Double]] = [
+        "anciao": [143.7, 130.6, 120.4, -280.0, 365.8, 0.0658, 0.0673, -0.0021, -0.5851, 0.1397],
+        "cordoeiro": [174.5, 132.8, 107.6, -245.2, 340.1, 0.0903, 0.0942, -0.0178, -0.1977, 0.0462],
+        "escriba": [129.0, 131.0, 97.0, -274.0, 392.0, 0.137, 0.1305, -0.1152, -0.3747, 0.1737],
+        "feirante": [166.0, 118.9, 114.0, -254.7, 349.1, 0.0665, 0.0615, -0.0081, -0.4603, -0.0424],
+        "hortela": [145.3, 114.5, 97.0, -238.9, 362.1, 0.1135, 0.1262, -0.1956, -0.4458, -0.0954],
+        "oleiro": [168.7, 127.0, 97.1, -243.1, 392.4, 0.1347, 0.1467, -0.2117, 0.061, 0.0659],
+        "padeira": [187.0, 132.0, 97.0, -291.3, 359.0, -0.0076, -0.0459, 0.1068, -0.5526, -0.0857],
+        "pescador": [168.6, 125.4, 97.0, -247.4, 398.8, -0.2124, -0.2116, -0.0743, -0.2756, 0.0727],
+        "tecela": [166.3, 121.0, 117.3, -223.7, 391.8, 0.0181, 0.0374, 0.083, -0.491, -0.104],
+        "viajante": [177.4, 123.7, 106.9, -313.3, 382.5, 0.0578, 0.0315, 0.0671, -0.4874, 0.198],
+    ]
+    let arms: [Quat]
+    let size, at: Triple
+
+    init?(_ spec: PersonSpec) {
+        guard let m = Self.measures[spec.id] else { return nil }
+        var skeleton = Skeleton()
+        skeleton.pose(spec.rig, BodyPose(carry: 1))
+        var q = skeleton.angle.map(quaternion)
+        for (j, sign, reach) in [(11, 1.0, m[5]), (23, -1.0, m[6])] {
+            let upper = multiply(q[j], q[j + 1]), fore = multiply(upper, q[j + 2])
+            q[j + 2] = multiply(multiply(inverse(upper), about(y: sign * reach)), fore)
+            let wrist = multiply(multiply(about(y: sign * m[7]), about(x: m[9])), about(z: sign * m[8]))
+            q[j + 3] = multiply(multiply(multiply(inverse(fore), wrist), fore), q[j + 3])
+        }
+        arms = Self.joints.map { q[$0] }
+        size = Triple(m[0], m[2], m[1]) * 0.001
+        at = Triple(0, m[3], m[4]) * 0.001
+    }
+}
+
+/// Figure-level data shared by everybody who wears it.
+public final class PersonFigure {
+    public let spec: PersonSpec
+    fileprivate let parents: [Int]
+    fileprivate let pivots, offsets: [Triple]
+    fileprivate let grip: BasketGrip?
+
+    public init(_ spec: PersonSpec) {
+        self.spec = spec
+        let joints = spec.rig.joints
+        let points = joints.map { Triple($0.pivot[0], $0.pivot[1], $0.pivot[2]) }
+        parents = joints.map(\.parent)
+        pivots = points
+        offsets = joints.enumerated().map { $1.parent < 0 ? points[$0] : points[$0] - points[$1.parent] }
+        grip = BasketGrip(spec)
+    }
+}
+
+/// The body of one person on screen. Keeps the blending between gestures.
+public final class PersonActor {
+    /// 0 is the portrait mesh; 1, 2 and 3 are the levels of the street mesh. −1 before the first update.
+    public private(set) var level = -1
+    /// Model space (facing +Z) to world, with the person's own height and breadth.
+    public private(set) var root = Mat4.identity
+    /// Skinning matrices in model space: world position = root × joints[j] × vertex, blended by weight.
+    public private(set) var joints = [Mat4](repeating: .identity, count: 31)
+    /// Places the shared basket mesh in model space, when the person carries one.
+    public private(set) var basket: Mat4?
+    public let figure: PersonFigure
+
+    private var skeleton = Skeleton()
+    private var move = 0.0, hello = 0.0, serve = 0.0, work = 0.0, carry = 0.0, talk = 0.0
+    private var elapsed = 0.0
+    private var local = [Quat](repeating: still, count: 31)
+    private var world = [Quat](repeating: still, count: 31)
+    private var place = [Triple](repeating: Triple(), count: 31)
+
+    public init(_ figure: PersonFigure) { self.figure = figure }
+
+    /// `distance` is from the camera, on the ground plane. `portrait` says that the close-up mesh is loaded.
+    public func update(_ p: Resident, dt: Double, distance: Double, portrait: Bool) {
+        let rig = figure.spec.rig
+        let close = portrait && distance < (level == 0 ? 5.4 : 4.7)
+        let next = close ? 0 : p.lod == 0 ? 1 : distance < 17 ? 2 : 3
+        let changed = next != level
+        level = next
+        let scale = p.height / rig.height
+        root = matrix(about(y: .pi - p.heading), Triple(p.pos.x, p.y, p.pos.z), Triple(scale * p.build, scale, scale * p.build))
+        // Far figures are posed 18 times a second. Their phase follows the distance really walked.
+        elapsed += dt
+        if !changed && next == 3 && elapsed < 1.0 / 18 { return }
+        let blend = 1 - exp(-8 * elapsed)
+        func damp(_ v: inout Double, _ t: Double) { v = changed ? t : (1 - blend) * v + blend * t }
+        damp(&move, min(1, p.speed / 0.73))
+        damp(&work, p.gesture == .work ? 1 : 0)
+        damp(&serve, p.gesture == .serve ? 1 : 0)
+        damp(&carry, p.gesture == .carry ? 1 : 0)
+        damp(&talk, p.gesture == .greet ? 1 : 0)
+        damp(&hello, p.gesture == .greet && p.attention > 2.65 ? 1 : 0)
+        skeleton.pose(rig, BodyPose(stride: p.stride, move: move, time: p.time + p.phase, look: -p.look, greeting: hello, serve: serve,
+                                    work: work, carry: carry, talk: talk))
+        if let reaction = p.reaction { skeleton.acknowledge(reaction) }
+        elapsed = 0
+        solve(load: cargo(for: p) != nil)
+    }
+
+    private func solve(load: Bool) {
+        for j in 0..<31 { local[j] = quaternion(skeleton.angle[j]) }
+        var swing = still
+        let grip = load ? figure.grip : nil
+        if let grip {
+            for (i, j) in BasketGrip.joints.enumerated() { local[j] = grip.arms[i] }
+            // The arms absorb part of each footfall, and the basket turns with them about the shoulder line.
+            swing = about(x: skeleton.hips.y / figure.spec.rig.height - 0.525)
+            local[11] = multiply(swing, local[11])
+            local[23] = multiply(swing, local[23])
+        }
+        for j in 0..<31 {
+            let parent = figure.parents[j]
+            if parent < 0 {
+                world[j] = local[j]
+                place[j] = skeleton.hips
+            } else {
+                world[j] = multiply(world[parent], local[j])
+                place[j] = place[parent] + turn(world[parent], figure.offsets[j])
+            }
+            joints[j] = matrix(world[j], place[j] - turn(world[j], figure.pivots[j]))
+        }
+        guard let grip else { basket = nil; return }
+        let shoulder = figure.offsets[11], pivot = turn(swing, shoulder)
+        let hand = Triple(0, shoulder.y - pivot.y, shoulder.z - pivot.z) + turn(swing, grip.at)
+        basket = matrix(multiply(world[3], swing), place[3] + turn(world[3], hand), grip.size)
+    }
+}

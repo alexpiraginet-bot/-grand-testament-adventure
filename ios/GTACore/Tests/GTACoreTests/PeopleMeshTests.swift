@@ -6,7 +6,42 @@ import XCTest
 struct PeopleReference: Decodable {
     struct Dye: Decodable { let palette: Int; let count: Int; let samples: [[Double]] }
     struct Mesh: Decodable { let id: String; let street: [[Int]]; let full: [[Int]]; let dyes: [Dye] }
+    struct Shot: Decodable { let level: Int; let root, joints: [Double]; let basket: [Double]? }
+    struct Figure: Decodable { let id: String; let shots: [Shot] }
+    struct Frame: Decodable {
+        let dt, distance, attention, speed, stride, time, look: Double
+        let gesture, lod, level: Int
+        let joints: [Double]
+    }
+    struct Blend: Decodable { let id: String; let frames: [Frame] }
+    struct Basket: Decodable { let kind: String; let level, count, indices, order: Int; let samples: [[Double]] }
+    /// A row of words and numbers.
+    enum Cell: Decodable {
+        case number(Double), text(String)
+        init(from decoder: Decoder) throws {
+            let c = try decoder.singleValueContainer()
+            if let v = try? c.decode(Double.self) { self = .number(v) } else { self = .text(try c.decode(String.self)) }
+        }
+        var number: Double { if case .number(let v) = self { return v } else { return .nan } }
+        var int: Int { Int(number) }
+        var text: String { if case .text(let v) = self { return v } else { return "" } }
+    }
+    struct Town: Decodable { let name: String; let stations: [[Cell]]; let obstacles, count, every: Int; let people: [[Double]] }
+    struct Sample: Decodable { let frame: Int; let hero: [Double]; let near: [[Double]] }
+    struct Walk: Decodable {
+        let name: String, stops: [[Double]], seconds: Int, speed: Double, level: String, talk: Int
+        let events: [[Cell]], samples: [Sample]
+    }
+    struct Request: Decodable { let place: [Double]; let tries: [[Double]] }
     let meshes: [Mesh]
+    let wardrobes: [[Int]]
+    let poses: [Figure]
+    let blend: Blend
+    let baskets: [Basket]
+    let towns: [Town]
+    let walks: [Walk]
+    let contacts: [[Double]]
+    let requests: [Request]
 
     static let shared: PeopleReference = {
         let url = Bundle.module.url(forResource: "people", withExtension: "json", subdirectory: "Fixtures")!
