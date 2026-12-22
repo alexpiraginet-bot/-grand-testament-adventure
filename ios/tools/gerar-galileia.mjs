@@ -13,6 +13,7 @@ import {galileeRoads} from '../../src/galilee-roads.ts';
 import {galileeTowns} from '../../src/galilee-towns.ts';
 import {marketLayout} from '../../src/market-layout.ts';
 import {planDwelling} from '../../src/dwelling-plan.ts';
+import {sceneryHeight, SCENIC_RINGS} from '../../src/galilee-land-scenery.ts';
 
 export {terrain, homes, routes, boxes, thresholds, simpleStreets};
 terrain.extend(new GalileeField(new Uint8Array(readFileSync(new URL('public/world/galilee-r17.bin', root))), terrain));
@@ -39,6 +40,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const data = {fonte: 'ios/tools/gerar-galileia.mjs', lotes: '[x, z, w, d, h, rot, variant]', bancas: '[kind, x, z, rot, y, bottom, canopy, district]',
     firstHome: homes.length, firstStation: coreStations,
     towns: towns.map(t => ({id: t.id, lots: t.homes.map(lot), streets: t.streets.map(s => ({width: s.width, points: s.points.map(point)}))})),
-    stations: market.slice(coreStations).map(station)};
+    stations: market.slice(coreStations).map(station),
+    // Heights beyond the surveyed square, in metres: 8 rings, 4 sides, 321 points 96 m apart. Only seen, never walked on.
+    hills: SCENIC_RINGS.flatMap((_, ring) => [0, 1, 2, 3].map(side => Array.from({length: 321}, (_, i) => sceneryHeight(ring, side, i * 96 - 15360, i * 96 - 15360))))};
   keep(new URL('ios/Dados/galileia.json', root), JSON.stringify(data).replaceAll('],[', '],\n[') + '\n');
 }

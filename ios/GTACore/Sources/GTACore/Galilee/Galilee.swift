@@ -21,6 +21,8 @@ public final class Galilee {
     /// The stalls, wells and benches of the towns. Their ids continue those of the village.
     public let stations: [Station]
     public var homes: [Dwelling] { towns.flatMap(\.homes) }
+    /// Metres above the lake beyond the surveyed square, for `GalileeLand`: 8 rings of 4 sides.
+    let hills: [[Int16]]
 
     private struct File: Decodable {
         struct Town: Decodable {
@@ -38,7 +40,7 @@ public final class Galilee {
                 district = try c.decode(String.self)
             }
         }
-        let firstHome, firstStation: Int, towns: [Town], stations: [Stall]
+        let firstHome, firstStation: Int, towns: [Town], stations: [Stall], hills: [[Int16]]
     }
     public enum Problem: Error { case places(String) }
 
@@ -60,6 +62,8 @@ public final class Galilee {
             return GalileeTown(site: site, homes: homes, streets: town.streets.map { ($0.width, $0.points.map { Vec2($0[0], $0[1]) }) })
         }
         stations = file.stations.enumerated().map { Self.station(file.firstStation + $0, $1) }
+        guard file.hills.count == 32, file.hills.allSatisfy({ $0.count == 321 }) else { throw Problem.places("hills") }
+        hills = file.hills
     }
 
     /// The measures of `marketLayout`.
