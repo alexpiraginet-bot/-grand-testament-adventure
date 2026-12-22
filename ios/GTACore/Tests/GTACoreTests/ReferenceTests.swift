@@ -62,6 +62,7 @@ private struct Reference: Decodable {
     let episode: Episode
     let guide: [Guide]
     let cadence: [[Double]]
+    let ripples: [UInt8]
 }
 
 final class ReferenceTests: XCTestCase {
@@ -83,6 +84,15 @@ final class ReferenceTests: XCTestCase {
             var r = SeededRandom(s.seed)
             XCTAssertEqual(s.values.map { _ in r.next() }, s.values)
         }
+    }
+
+    func testRipplesMatchTheOriginal() {
+        let own = LakeWaves.texels()
+        for (i, v) in ref.ripples.enumerated() {
+            // A cosine may round the other way in another library.
+            XCTAssertLessThanOrEqual(abs(Int(own[i * 211]) - Int(v)), 1, "byte \(i * 211)")
+        }
+        XCTAssertGreaterThan(ref.ripples.count, 1200)
     }
 
     func testTerrain() {

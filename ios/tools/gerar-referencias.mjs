@@ -2,6 +2,7 @@
 //   node ios/tools/gerar-referencias.mjs            writes the fixture
 //   node ios/tools/gerar-referencias.mjs --conferir fails if the committed fixture no longer matches src/
 import { readFileSync, writeFileSync } from 'node:fs';
+import { stripTypeScriptTypes } from 'node:module';
 import { Terrain, decodeHeights } from '../../src/terrain.ts';
 import { rng, missionRoutes, settlementLayout } from '../../src/world-layout.ts';
 import { districts } from '../../src/districts.ts';
@@ -59,6 +60,15 @@ for (let i = 0; i < 400; i++) {
     world.riserAt(from.x, from.z, floor), Number(world.blocked(from.x, from.z))]);
 }
 const door = homes[5], leaf = doorPose(door, .37);
+
+/** One texel in 211 of the ripples of the lake. The turbulence is private to its module, so its text runs here. */
+function ripples() {
+  const source = readFileSync(new URL('src/lake-surface.ts', root), 'utf8');
+  const part = name => { const i = source.indexOf('function ' + name); return source.slice(i, source.indexOf('\n}', i) + 2); };
+  const code = stripTypeScriptTypes(part('lakeNormalPixels') + '\n' + part('packTurbulence'));
+  const pixels = new Function('rng', code + '\nconst p = lakeNormalPixels(); packTurbulence(p, 256); return p;')(rng);
+  return Array.from({ length: Math.ceil(pixels.length / 211) }, (_, i) => pixels[i * 211]);
+}
 
 /** A scripted walk of the real controller through the real village. */
 function walk(points, options = {}) {
@@ -120,7 +130,7 @@ const out = {
   routes: routes.map(s => [s.ax, s.az, s.bx, s.bz, s.r]), townCount: town.length, lots: lots.map(lot), dwellings: homes.map(digest), footprints,
   moves, rays, columns, leaf: [leaf.x, leaf.z, leaf.hx, leaf.hz, leaf.rot, leaf.bottom, leaf.top], walks, springs, sticks,
   episode: { log, hints, reading: ep.missoes.filter(m => m.fala).map(m => readingTime(m.fala.texto)), completedAt: state.completedAt },
-  guide, cadence: [0, .05, .6, 1.2, 2, 2.5, 4, 5.2].map(v => [v, cadence(v), cadence(v, .4)]),
+  ripples: ripples(), guide, cadence: [0, .05, .6, 1.2, 2, 2.5, 4, 5.2].map(v => [v, cadence(v), cadence(v, .4)]),
 };
 const text = JSON.stringify(out) + '\n';
 if (process.argv.includes('--conferir')) {

@@ -42,12 +42,15 @@ public struct QualitySettings: Equatable, Sendable {
     public var detail: Double
     /// Metres around the hero with grass and herbs, and with stones, straw and leaves.
     public let plantRange, dryRange: Double
+    /// Fraction of the rendered width and height for the reflection on the lake. Zero reflects only the sky.
+    public let mirrorScale: Double
 
     public init(_ tier: QualityTier) {
         self.tier = tier
         detail = [.essencial: 0.6, .alto: 0.8, .ultra: 1, .maximo: 1.25][tier]!
         plantRange = [.essencial: 8.5, .alto: 13.5, .ultra: 17, .maximo: 24][tier]!
         dryRange = [.essencial: 6.5, .alto: 10, .ultra: 12.5, .maximo: 18][tier]!
+        mirrorScale = [.essencial: 0, .alto: 0.35, .ultra: 0.45, .maximo: 0.5][tier]!
         switch tier {
         case .essencial:
             (renderScale, shadowMapSize, shadowSamples, textureSize, framesPerSecond, msaaSamples, maxPixels) = (0.6, 1024, 4, 512, 30, 4, 1.1e6)

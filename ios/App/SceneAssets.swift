@@ -34,9 +34,10 @@ final class SceneAssets: @unchecked Sendable {
     let distant: DrawMesh
     let village: Village
     let lake: DrawMesh
-    let albedo, detail, gravel, gravelNormal, gravelRoughness, soilMap, heights, clouds: MTLTexture
+    let albedo, detail, gravel, gravelNormal, gravelRoughness, soilMap, heights, clouds, waves: MTLTexture
     let soil: SceneryFile.Soil
-    let terrainSize: Double
+    let terrain: Terrain
+    var terrainSize: Double { terrain.size }
     let hero: HeroAssets?
     let coverField: CoverField
 
@@ -45,7 +46,7 @@ final class SceneAssets: @unchecked Sendable {
         self.device = device
         self.queue = queue
         self.settings = settings
-        terrainSize = world.terrain.size
+        terrain = world.terrain
         coverField = CoverField(world.terrain, scenery.solids.cover(world.routes))
         func copy(_ bytes: UnsafeRawBufferPointer) throws -> MTLBuffer {
             guard let start = bytes.baseAddress, let b = device.makeBuffer(bytes: start, length: bytes.count, options: .storageModeShared)
@@ -68,6 +69,7 @@ final class SceneAssets: @unchecked Sendable {
         village = try Village(scenery, images: images, halfTextures: settings.tier == .essencial, buffer: copy)
         clouds = try images.texture(Resource.data("sky/clouds-background.webp"), width: 2048, height: 1024, color: true, mipmaps: false)
         heights = try images.heights(world.terrain)
+        waves = try images.waves()
         soil = scenery.soil
         soilMap = try images.soil(scenery)
         // The full photographs only for the two highest levels.
@@ -215,6 +217,12 @@ final class TextureLoader {
         guard status == kvImageNoError else { throw LoadError("O relevo não foi convertido.") }
         half.withUnsafeBytes { texture.replace(region: MTLRegionMake2D(0, 0, t.n, t.n), mipmapLevel: 0, withBytes: $0.baseAddress!, bytesPerRow: t.n * 2) }
         return texture
+    }
+
+    func waves() throws -> MTLTexture {
+        let n = LakeWaves.size, t = try make(.rgba8Unorm, n, n, mipmaps: true)
+        fill(t, Bitmap(width: n, height: n, pixels: LakeWaves.texels()))
+        return t
     }
 
     func soil(_ file: SceneryFile) throws -> MTLTexture {

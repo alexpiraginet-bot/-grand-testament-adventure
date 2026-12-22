@@ -67,6 +67,9 @@ public final class GameSimulation {
     /// Something in his arms lowers his jump.
     public var loaded = false
 
+    /// Rings on the lake around the hero.
+    public private(set) var contacts = LakeContacts()
+
     private var noticeLeft = 0.0
     private static let margin = 60.0
 
@@ -146,6 +149,9 @@ public final class GameSimulation {
         space.wave = { [unowned self] in self.waterHeight($0, $1) }
         motion.update(dt, hero, drive, space)
         physics.step(dt, player: hero.pos)
+        contacts.wade(hero.pos, speed: hypot(motion.vx, motion.vz), ground: world.terrain.heightAt(hero.pos), time: time)
+        contacts.swim(hero.pos, heading: hero.heading, stroke: motion.stroke, speed: hypot(motion.vx, motion.vz), swimming: motion.swimming,
+                      entry: motion.splash, time: time)
         animate(dt)
 
         noticeLeft = max(0, noticeLeft - dt)

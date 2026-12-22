@@ -12,6 +12,7 @@ private struct FrameUniforms {
     var skyLight = Float4(0, 0, 0, 0), groundLight = Float4(0, 0, 0, 0), fog = Float4(0, 0, 0, 0)
     var right = Float4(0, 0, 0, 0), up = Float4(0, 0, 0, 0), forward = Float4(0, 0, 0, 0)
     var soil = Float4(0, 0, 0, 0), cover = Float4(0, 0, 0, 0)
+    var rings = (Float4(0, 0, 0, 0), Float4(0, 0, 0, 0), Float4(0, 0, 0, 0), Float4(0, 0, 0, 0))
 }
 
 struct FrameState {
@@ -19,6 +20,7 @@ struct FrameState {
     var time: Double
     var hero: (position: Point3, heading: Double, walkTime: Double, walkWeight: Double)
     var doors: [Obstacle]
+    var rings: [Float4]
 }
 
 final class Renderer: NSObject, MTKViewDelegate {
@@ -27,6 +29,7 @@ final class Renderer: NSObject, MTKViewDelegate {
     private static let halves: [Float] = [24, 110]
     private static let jointOffset = 512, modelOffset = 512 + 128 * 64, doorOffset = modelOffset + 64
     private static let maxCover = 8192, coverOffset = doorOffset + maxDoors * SceneryFile.instanceStride
+    private static let mirrorOffset = (coverOffset + maxCover * MemoryLayout<CoverInstance>.stride + 255) & ~255
     private static let sunDirection = normalized(Float3(0.68, 0.86, 0.45))
 
     private let assets: SceneAssets
@@ -36,6 +39,8 @@ final class Renderer: NSObject, MTKViewDelegate {
     private let frame: (Double, Bool) -> FrameState?
     private let staticPipeline, skinnedPipeline, lakePipeline, skyPipeline, tonePipeline, copyPipeline: MTLRenderPipelineState
     private let solidPipeline, leafPipeline, blendPipeline, addPipeline, coverPipeline, contactPipeline: MTLRenderPipelineState
+    private let mirrorGround, mirrorSkinned, mirrorSolid, mirrorLeaf, mirrorSky: MTLRenderPipelineState
+    private let shore: LakeShore
     private let skinnedShadow, solidShadow, leafShadow, coverShadow: MTLRenderPipelineState
     private let cover: GroundCover
     /// Version of the ground cover in each buffer of the ring, and the pieces of each kind there.
@@ -57,6 +62,7 @@ final class Renderer: NSObject, MTKViewDelegate {
     private struct Targets {
         let output: (width: Int, height: Int)
         let color, depth, resolved, screen: MTLTexture
+        let mirror: (color: MTLTexture, depth: MTLTexture)?
         #if canImport(MetalFX) && !targetEnvironment(simulator)
         var scaler: MTLFXSpatialScaler?
         var upscaled: MTLTexture?
@@ -88,17 +94,17 @@ final class Renderer: NSObject, MTKViewDelegate {
         let device = assets.device
         guard let library = device.makeDefaultLibrary() else { throw LoadError("Os shaders não estão no app.") }
         func pipeline(_ vertex: String, _ fragment: String?, _ format: MTLPixelFormat, depth: MTLPixelFormat = .invalid,
-                      samples: Int = 1, blend: Bool = false, add: Bool = false, cutout: Bool? = nil) throws -> MTLRenderPipelineState {
+                      samples: Int = 1, blend: Bool = false, add: Bool = false, cutout: Bool = false, mirror: Bool = false) throws -> MTLRenderPipelineState {
             let d = MTLRenderPipelineDescriptor()
             d.label = fragment ?? vertex
             d.vertexFunction = library.makeFunction(name: vertex)
-            if let fragment, var cut = cutout {
+            if let fragment {
+                var cut = cutout, mirrored = mirror
                 let constants = MTLFunctionConstantValues()
                 constants.setConstantValue(&cut, type: .bool, index: 0)
+                constants.setConstantValue(&mirrored, type: .bool, index: 1)
                 d.fragmentFunction = try library.makeFunction(name: fragment, constantValues: constants)
-                d.isAlphaToCoverageEnabled = cut
-            } else {
-                d.fragmentFunction = fragment.flatMap { library.makeFunction(name: $0) }
+                d.isAlphaToCoverageEnabled = cut && samples > 1
             }
             d.colorAttachments[0].pixelFormat = format
             d.depthAttachmentPixelFormat = depth
@@ -126,6 +132,15 @@ final class Renderer: NSObject, MTKViewDelegate {
         leafPipeline = try village(false, cutout: true)
         blendPipeline = try village(true)
         addPipeline = try village(true, add: true)
+        func mirror(_ vertex: String, _ fragment: String, cutout: Bool = false) throws -> MTLRenderPipelineState {
+            try pipeline(vertex, fragment, .rgba16Float, depth: .depth32Float, cutout: cutout, mirror: true)
+        }
+        mirrorGround = try mirror("staticVertex", "surfaceFragment")
+        mirrorSkinned = try mirror("skinnedVertex", "heroFragment")
+        mirrorSolid = try mirror("sceneryVertex", "sceneryFragment")
+        mirrorLeaf = try mirror("sceneryVertex", "sceneryFragment", cutout: true)
+        mirrorSky = try mirror("screenVertex", "skyFragment")
+        shore = LakeShore(assets.terrain)
         solidShadow = try pipeline("sceneryShadow", nil, .invalid, depth: .depth32Float)
         coverPipeline = try pipeline("coverVertex", "coverFragment", .rgba16Float, depth: .depth32Float, samples: samples)
         contactPipeline = try pipeline("contactVertex", "contactFragment", .rgba16Float, depth: .depth32Float, samples: samples, blend: true)
@@ -151,7 +166,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         map.arrayLength = Self.halves.count
         map.usage = [.renderTarget, .shaderRead]
         map.storageMode = .private
-        let length = Self.coverOffset + Self.maxCover * MemoryLayout<CoverInstance>.stride
+        let length = Self.mirrorOffset + 512
         let buffers = (0..<Self.inFlight).compactMap { _ in device.makeBuffer(length: length, options: .storageModeShared) }
         var unit = Mat4.identity
         guard let shadow = device.makeTexture(descriptor: map), buffers.count == Self.inFlight,
@@ -211,9 +226,15 @@ final class Renderer: NSObject, MTKViewDelegate {
               let depth = texture(.depth32Float, size.width, size.height, samples: samples),
               let resolved = texture(.rgba16Float, size.width, size.height),
               let screen = texture(.bgra8Unorm, size.width, size.height) else { return nil }
+        var mirror: (color: MTLTexture, depth: MTLTexture)?
+        if assets.settings.mirrorScale > 0 {
+            let w = max(16, Int(Double(size.width) * assets.settings.mirrorScale)), h = max(16, Int(Double(size.height) * assets.settings.mirrorScale))
+            guard let color = texture(.rgba16Float, w, h), let depth = texture(.depth32Float, w, h, usage: .renderTarget) else { return nil }
+            mirror = (color, depth)
+        }
         renderSize = size
         #if canImport(MetalFX) && !targetEnvironment(simulator)
-        var made = Targets(output: (width, height), color: color, depth: depth, resolved: resolved, screen: screen)
+        var made = Targets(output: (width, height), color: color, depth: depth, resolved: resolved, screen: screen, mirror: mirror)
         if size.width < width, MTLFXSpatialScalerDescriptor.supportsDevice(device) {
             let d = MTLFXSpatialScalerDescriptor()
             d.inputWidth = size.width
@@ -227,7 +248,7 @@ final class Renderer: NSObject, MTKViewDelegate {
             if let scaler = d.makeSpatialScaler(device: device),
                let input = texture(.bgra8Unorm, size.width, size.height, usage: [scaler.colorTextureUsage, .renderTarget, .shaderRead]),
                let output = texture(.bgra8Unorm, width, height, usage: [scaler.outputTextureUsage, .shaderRead]) {
-                made = Targets(output: (width, height), color: color, depth: depth, resolved: resolved, screen: input)
+                made = Targets(output: (width, height), color: color, depth: depth, resolved: resolved, screen: input, mirror: mirror)
                 scaler.colorTexture = input
                 scaler.outputTexture = output
                 made.scaler = scaler
@@ -236,7 +257,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         }
         return made
         #else
-        return Targets(output: (width, height), color: color, depth: depth, resolved: resolved, screen: screen)
+        return Targets(output: (width, height), color: color, depth: depth, resolved: resolved, screen: screen, mirror: mirror)
         #endif
     }
 
@@ -260,11 +281,13 @@ final class Renderer: NSObject, MTKViewDelegate {
         let doors = min(state.doors.count, Self.maxDoors)
         cover.update(Vec2(state.hero.position.x, state.hero.position.z), dt)
         writeCover(to: buffer)
-        let uniforms = write(state, doors: doors, aspect: Float(width) / Float(height), to: buffer)
+        let mirror = targets.mirror != nil && state.camera.eye.y > 0.05 && state.camera.eye.y < LakeShore.range && shore.near(state.camera.eye.x, state.camera.eye.z)
+        let uniforms = write(state, doors: doors, aspect: Float(width) / Float(height), mirror: mirror, to: buffer)
 
         let x = Float(state.hero.position.x), z = Float(state.hero.position.z), detail = Float(settings.detail)
         let near = assets.village.draws.filter { $0.chunk.exists(x: x, z: z, detail: detail) }
         drawShadows(commands, buffer, uniforms, near, doors: doors)
+        if mirror { drawMirror(commands, buffer, uniforms, targets, near) }
         drawScene(commands, buffer, uniforms, targets, near, doors: doors)
         fullScreen(commands, tonePipeline, from: targets.resolved, to: targets.screen, label: "Tons")
         var final = targets.screen
@@ -283,7 +306,7 @@ final class Renderer: NSObject, MTKViewDelegate {
 
     // MARK: Frame data
 
-    private func write(_ s: FrameState, doors: Int, aspect: Float, to buffer: MTLBuffer) -> FrameUniforms {
+    private func write(_ s: FrameState, doors: Int, aspect: Float, mirror: Bool, to buffer: MTLBuffer) -> FrameUniforms {
         let eye = Float3(Float(s.camera.eye.x), Float(s.camera.eye.y), Float(s.camera.eye.z))
         let target = Float3(Float(s.camera.target.x), Float(s.camera.target.y), Float(s.camera.target.z))
         let fov = Float(s.camera.fov * .pi / 180), reach = tan(fov / 2)
@@ -303,7 +326,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         u.sunColor = light(0xffe8c7, 3.24, Float(settings.shadowSamples).squareRoot())
         u.skyLight = light(0xcfe0f5, 1.36, Float(assets.terrainSize))
         u.groundLight = light(0x7d6c4f, 1.36, Float(assets.heights.width))
-        u.fog = light(0x9daab9, 1, 0)
+        u.fog = light(0x9daab9, 1, mirror ? 1 : 0)
         let across = right * (reach * aspect), above = up * reach
         u.right = Float4(across.x, across.y, across.z, hero.x)
         u.up = Float4(above.x, above.y, above.z, hero.z)
@@ -311,7 +334,9 @@ final class Renderer: NSObject, MTKViewDelegate {
         let soil = assets.soil
         u.soil = Float4(Float(soil.x), Float(soil.z), Float(soil.width), Float(soil.depth))
         u.cover = Float4(Float(cover.wake.x), Float(cover.wake.z), Float(cover.plantRange), Float(cover.dryRange))
+        if s.rings.count == 4 { u.rings = (s.rings[0], s.rings[1], s.rings[2], s.rings[3]) }
         buffer.contents().storeBytes(of: u, as: FrameUniforms.self)
+        if mirror { buffer.contents().storeBytes(of: mirrored(u), toByteOffset: Self.mirrorOffset, as: FrameUniforms.self) }
 
         if let model = assets.hero?.model {
             let pose = model.jointMatrices(time: Float(s.hero.walkTime.truncatingRemainder(dividingBy: Double(model.duration))), walk: Float(s.hero.walkWeight))
@@ -327,6 +352,18 @@ final class Renderer: NSObject, MTKViewDelegate {
             leaves[i] = Village.Instance(x: Float(d.x), y: Float(d.bottom), z: Float(d.z), turn: Float(remainder(d.rot, 2 * .pi)))
         }
         return u
+    }
+
+    /// The same view with the world upside down under the lake.
+    private func mirrored(_ u: FrameUniforms) -> FrameUniforms {
+        var m = u
+        m.viewProjection.c1 = m.viewProjection.c1 * -1
+        m.eye.y *= -1
+        m.right.y *= -1
+        m.up.y *= -1
+        m.forward.y *= -1
+        // The pieces are drawn where they are and the matrix turns them over, so the light sees the real eye below the water.
+        return m
     }
 
     private func writeCover(to buffer: MTLBuffer) {
@@ -448,15 +485,15 @@ final class Renderer: NSObject, MTKViewDelegate {
         e.setFragmentBuffer(v.materials, offset: 0, index: 5)
     }
 
-    private func drawVillage(_ e: MTLRenderCommandEncoder, _ draws: some Sequence<Village.Draw>) {
+    private func drawVillage(_ e: MTLRenderCommandEncoder, _ draws: some Sequence<Village.Draw>, mirror: Bool = false) {
         bindVillage(e)
         var pass: Village.Pass?, material = -1
         for d in draws {
             if d.pass != pass {
                 pass = d.pass
                 switch d.pass {
-                case .opaque, .twoSided: e.setRenderPipelineState(solidPipeline)
-                case .cutout: e.setRenderPipelineState(leafPipeline)
+                case .opaque, .twoSided: e.setRenderPipelineState(mirror ? mirrorSolid : solidPipeline)
+                case .cutout: e.setRenderPipelineState(mirror ? mirrorLeaf : leafPipeline)
                 case .blended: e.setRenderPipelineState(blendPipeline)
                 case .added: e.setRenderPipelineState(addPipeline)
                 }
@@ -473,6 +510,66 @@ final class Renderer: NSObject, MTKViewDelegate {
         e.setFragmentTexture(maps.color, index: 0)
         e.setFragmentTexture(maps.normal, index: 1)
         e.setFragmentTexture(maps.roughness, index: 3)
+    }
+
+    /// What the lake reflects: the shore within its range, the hero, the land and the sky.
+    private func drawMirror(_ commands: MTLCommandBuffer, _ buffer: MTLBuffer, _ u: FrameUniforms, _ t: Targets, _ near: [Village.Draw]) {
+        guard let mirror = t.mirror else { return }
+        let pass = MTLRenderPassDescriptor()
+        pass.colorAttachments[0].texture = mirror.color
+        pass.colorAttachments[0].loadAction = .dontCare
+        pass.colorAttachments[0].storeAction = .store
+        pass.depthAttachment.texture = mirror.depth
+        pass.depthAttachment.loadAction = .clear
+        pass.depthAttachment.storeAction = .dontCare
+        pass.depthAttachment.clearDepth = 0
+        guard let e = commands.makeRenderCommandEncoder(descriptor: pass) else { return }
+        e.label = "Reflexo do lago"
+        // Turned over, every triangle winds the other way.
+        e.setFrontFacing(.clockwise)
+        e.setCullMode(.back)
+        e.setDepthStencilState(writeDepth)
+        e.setVertexBuffer(buffer, offset: Self.mirrorOffset, index: 1)
+        e.setFragmentBuffer(buffer, offset: Self.mirrorOffset, index: 1)
+        e.setFragmentTexture(shadowMap, index: 2)
+        let volume = planes(mirrored(u).viewProjection, reversed: true), eye = Float3(u.eye.x, u.eye.y, u.eye.z)
+        if let hero = assets.hero {
+            e.setRenderPipelineState(mirrorSkinned)
+            bindHero(e, buffer, hero)
+            draw(e, hero.mesh)
+        }
+        drawVillage(e, near.lazy.filter { [self] in
+            let c = $0.chunk, d = c.center - eye, reach = Float(LakeShore.range) + c.radius
+            return $0.pass.rawValue < Village.Pass.blended.rawValue && max(c.size.x, c.size.y, c.size.z) > 0.6 && GTACore.dot(d, d) < reach * reach
+                && visible(c.center, c.radius, volume)
+        }, mirror: true)
+        e.setCullMode(.back)
+        e.setDepthStencilState(writeDepth)
+        e.setRenderPipelineState(mirrorGround)
+        bindGround(e)
+        for m in assets.ground where visible(m.center, m.radius, volume) { draw(e, m) }
+        draw(e, assets.distant)
+        e.setCullMode(.none)
+        e.setDepthStencilState(testDepth)
+        e.setRenderPipelineState(mirrorSky)
+        e.setFragmentTexture(assets.clouds, index: 0)
+        e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        e.endEncoding()
+    }
+
+    private func bindHero(_ e: MTLRenderCommandEncoder, _ buffer: MTLBuffer, _ hero: HeroAssets) {
+        e.setVertexBuffer(buffer, offset: Self.modelOffset, index: 2)
+        e.setVertexBuffer(buffer, offset: Self.jointOffset, index: 4)
+        e.setFragmentTexture(hero.baseColor, index: 0)
+        e.setFragmentTexture(hero.normalMap, index: 1)
+        e.setFragmentTexture(hero.roughness, index: 3)
+    }
+
+    private func bindGround(_ e: MTLRenderCommandEncoder) {
+        for (i, map) in [assets.albedo, assets.detail, shadowMap, assets.soilMap, assets.gravel, assets.gravelNormal, assets.gravelRoughness].enumerated() {
+            e.setFragmentTexture(map, index: i)
+        }
+        e.setVertexBuffer(identity, offset: 0, index: 2)
     }
 
     private func drawScene(_ commands: MTLCommandBuffer, _ buffer: MTLBuffer, _ u: FrameUniforms, _ t: Targets, _ near: [Village.Draw], doors: Int) {
@@ -496,11 +593,7 @@ final class Renderer: NSObject, MTKViewDelegate {
 
         if let hero = assets.hero {
             e.setRenderPipelineState(skinnedPipeline)
-            e.setVertexBuffer(buffer, offset: Self.modelOffset, index: 2)
-            e.setVertexBuffer(buffer, offset: Self.jointOffset, index: 4)
-            e.setFragmentTexture(hero.baseColor, index: 0)
-            e.setFragmentTexture(hero.normalMap, index: 1)
-            e.setFragmentTexture(hero.roughness, index: 3)
+            bindHero(e, buffer, hero)
             draw(e, hero.mesh)
         }
         let volume = planes(u.viewProjection, reversed: true)
@@ -519,13 +612,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         drawCover(e, buffer)
         e.setCullMode(.back)
         e.setRenderPipelineState(staticPipeline)
-        e.setFragmentTexture(assets.albedo, index: 0)
-        e.setFragmentTexture(assets.detail, index: 1)
-        e.setFragmentTexture(assets.soilMap, index: 3)
-        e.setFragmentTexture(assets.gravel, index: 4)
-        e.setFragmentTexture(assets.gravelNormal, index: 5)
-        e.setFragmentTexture(assets.gravelRoughness, index: 6)
-        e.setVertexBuffer(identity, offset: 0, index: 2)
+        bindGround(e)
         let eye = Float3(u.eye.x, u.eye.y, u.eye.z)
         func away(_ m: DrawMesh) -> Float { GTACore.dot(m.center - eye, m.center - eye) }
         for m in assets.ground.filter({ visible($0.center, $0.radius, volume) }).sorted(by: { away($0) < away($1) }) { draw(e, m) }
@@ -539,6 +626,8 @@ final class Renderer: NSObject, MTKViewDelegate {
         e.setRenderPipelineState(lakePipeline)
         e.setVertexTexture(assets.heights, index: 0)
         e.setFragmentTexture(assets.heights, index: 0)
+        e.setFragmentTexture(assets.waves, index: 1)
+        e.setFragmentTexture(t.mirror?.color ?? assets.waves, index: 3)
         draw(e, assets.lake)
         e.setRenderPipelineState(contactPipeline)
         drawContacts(e, buffer)

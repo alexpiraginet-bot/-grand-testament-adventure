@@ -10,12 +10,13 @@ struct Frame {
     float4 sunColor;     // rgb, PCF taps per side
     float4 skyLight;     // rgb, side of the surveyed square in metres
     float4 groundLight;  // rgb, height samples per side
-    float4 fog;          // rgb
+    float4 fog;          // rgb, 1 when the mirror of the lake was drawn
     float4 right;        // camera right, scaled to the edge of the view; x of the hero
     float4 up;           // camera up, scaled to the edge of the view; z of the hero
     float4 forward;      // camera forward; multiplier of the scenery distances
     float4 soil;         // north-west corner of the map of worn soil, width and depth
     float4 cover;        // where the hero stepped a moment ago, range of the plants and of the dry pieces
+    float4 rings[4];     // where the water was touched, when and how hard
 };
 
 struct StaticVertex {
@@ -48,9 +49,13 @@ constexpr sampler clampSampler(filter::linear, address::clamp_to_edge);
 constexpr sampler smoothClampSampler(filter::linear, mip_filter::linear, address::clamp_to_edge, max_anisotropy(4));
 constexpr sampler shadowSampler(filter::linear, address::clamp_to_edge, compare_func::less_equal);
 
+constant bool cutout [[function_constant(0)]];
+/// The scene seen from under the lake, for its reflection: nothing below the water, and simpler light.
+constant bool mirrored [[function_constant(1)]];
+
 // MARK: Light
 
-static float sunlight(float3 world, float3 normal, constant Frame &f, depth2d_array<float> map) {
+static float sunlight(float3 world, float3 normal, constant Frame &f, depth2d_array<float> map, bool simple = false) {
     const float halves[2] = { 24.0, 110.0 };
     for (uint c = 0; c < 2; c++) {
         float texel = 2 * halves[c] / f.sun.w;
@@ -58,7 +63,7 @@ static float sunlight(float3 world, float3 normal, constant Frame &f, depth2d_ar
         float edge = max(abs(p.x), abs(p.y));
         if (edge > 0.97 || p.z <= 0 || p.z >= 1) continue;
         float2 uv = float2(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5);
-        int taps = int(f.sunColor.w);
+        int taps = simple ? 1 : int(f.sunColor.w);
         float sum = 0, start = -0.5 * float(taps - 1);
         for (int j = 0; j < taps; j++)
             for (int i = 0; i < taps; i++)
@@ -69,13 +74,13 @@ static float sunlight(float3 world, float3 normal, constant Frame &f, depth2d_ar
     return 1;
 }
 
-static float3 shade(float3 albedo, float roughness, float3 n, float3 v, float light, constant Frame &f, float open = 1) {
+static float3 shade(float3 albedo, float roughness, float3 n, float3 v, float light, constant Frame &f, float open = 1, float2 mirrorLike = float2(0.04, 1)) {
     float3 l = f.sun.xyz, h = normalize(l + v);
     float nl = saturate(dot(n, l)), nv = max(dot(n, v), 0.02), nh = saturate(dot(n, h)), vh = saturate(dot(v, h));
     float a = max(roughness * roughness, 0.03), a2 = a * a;
     float d = nh * nh * (a2 - 1) + 1;
     float k = a * 0.5;
-    float specular = a2 / (M_PI_F * d * d) / (4 * (nl * (1 - k) + k) * (nv * (1 - k) + k)) * (0.04 + 0.96 * pow(1 - vh, 5));
+    float specular = a2 / (M_PI_F * d * d) / (4 * (nl * (1 - k) + k) * (nv * (1 - k) + k)) * mix(mirrorLike.x, mirrorLike.y, pow(1 - vh, 5));
     float3 hemisphere = mix(f.groundLight.rgb, f.skyLight.rgb, n.y * 0.5 + 0.5);
     return albedo / M_PI_F * (f.sunColor.rgb * nl * light + hemisphere * open) + f.sunColor.rgb * nl * light * specular;
 }
@@ -148,6 +153,7 @@ fragment float4 surfaceFragment(Varyings in [[stage_in]], constant Frame &f [[bu
                                 depth2d_array<float> shadowMap [[texture(2)]], texture2d<float> soilMap [[texture(3)]],
                                 texture2d<float> gravelMap [[texture(4)]], texture2d<float> gravelNormalMap [[texture(5)]],
                                 texture2d<float> gravelRoughnessMap [[texture(6)]]) {
+    if (mirrored && in.world.y < -0.01) discard_fragment();
     float3 n = normalize(in.normal), v = normalize(f.eye.xyz - in.world);
     if (in.surface > 0.5) {
         float half_ = f.skyLight.w * 0.5 - 1;
@@ -194,7 +200,7 @@ fragment float4 surfaceFragment(Varyings in [[stage_in]], constant Frame &f [[bu
     float dirtRough = clamp(dirtDetail.a, 0.68, 0.98), sandRough = clamp(sandDetail.a, 0.72, 0.98);
     float dryRough = mix(rough * 0.2 + 0.8, clamp(dirtDetail.a, 0.78, 0.98), soil);
     float roughness = mix(mix(mix(mix(dryRough, rough * 0.16 + 0.78, chips * soil), dirtRough, path), sandRough, sand), mix(sandRough, 0.5, 0.55), wet);
-    float light = dot(n, f.sun.xyz) > 0 ? sunlight(in.world, n, f, shadowMap) : 0;
+    float light = dot(n, f.sun.xyz) > 0 ? sunlight(in.world, n, f, shadowMap, mirrored) : 0;
     return float4(withFog(shade(albedo, roughness, bent, v, light, f, 1 - contact * 0.78), in.world, f), 1);
 }
 
@@ -237,8 +243,6 @@ struct SceneryVaryings {
     float3 color;
     uint material [[flat]];
 };
-
-constant bool cutout [[function_constant(0)]];
 
 static float3 octahedral(float2 e) {
     float3 n = float3(e, 1 - abs(e.x) - abs(e.y));
@@ -301,6 +305,7 @@ fragment float4 sceneryFragment(SceneryVaryings in [[stage_in]], bool front [[fr
                                 const device SceneryMaterial *materials [[buffer(5)]], texture2d<float> colorMap [[texture(0)]],
                                 texture2d<float> normalMap [[texture(1)]], depth2d_array<float> shadowMap [[texture(2)]],
                                 texture2d<float> roughnessMap [[texture(3)]]) {
+    if (mirrored && in.world.y < -0.01) discard_fragment();
     SceneryMaterial m = materials[in.material];
     uint flags = m.flags.x;
     float4 texel = surfaceSample(colorMap, in.uv, flags);
@@ -313,6 +318,10 @@ fragment float4 sceneryFragment(SceneryVaryings in [[stage_in]], bool front [[fr
     float3 albedo = texel.rgb * in.color * m.color.rgb;
     if (!(flags & 1)) return float4(withFog(albedo, in.world, f), alpha);
     float3 n = normalize(in.normal) * (front ? 1.0 : -1.0), v = normalize(f.eye.xyz - in.world);
+    if (mirrored) {
+        float light = dot(n, f.sun.xyz) > 0 ? sunlight(in.world, n, f, shadowMap, true) : 0;
+        return float4(withFog(shade(albedo * (1 - m.surface.y), m.surface.x, n, v, light, f) + m.emissive.rgb, in.world, f), alpha);
+    }
     float3 relief = (surfaceSample(normalMap, in.uv, flags).xyz * 2 - 1) * float3(m.surface.z, -m.surface.w, 1);
     float3 bent = bend(n, in.world, in.uv, relief);
     float roughness = clamp(surfaceSample(roughnessMap, in.uv, flags).g * m.surface.x, 0.05, 1.0);
@@ -471,6 +480,7 @@ vertex Varyings skinnedVertex(uint id [[vertex_id]], const device SkinnedVertex 
 fragment float4 heroFragment(Varyings in [[stage_in]], constant Frame &f [[buffer(1)]], texture2d<float> baseColor [[texture(0)]],
                              texture2d<float> normalMap [[texture(1)]], depth2d_array<float> shadowMap [[texture(2)]],
                              texture2d<float> roughnessMap [[texture(3)]]) {
+    if (mirrored && in.world.y < -0.01) discard_fragment();
     float3 n = normalize(in.normal), v = normalize(f.eye.xyz - in.world);
     float3 albedo = baseColor.sample(repeatSampler, in.uv).rgb;
     float3 bent = bend(n, in.world, in.uv, normalMap.sample(repeatSampler, in.uv).xyz * 2 - 1);
@@ -482,6 +492,7 @@ fragment float4 heroFragment(Varyings in [[stage_in]], constant Frame &f [[buffe
 
 struct LakeVaryings {
     float4 position [[position]];
+    float4 screen;
     float3 world;
 };
 
@@ -503,44 +514,65 @@ vertex LakeVaryings lakeVertex(uint id [[vertex_id]], const device float2 *grid 
     float2 p = floor(f.eye.xz) + grid[id];
     out.world = float3(p.x, lakeElevation(p, f.eye.w, -groundAt(p, f, heights)), p.y);
     out.position = f.viewProjection * float4(out.world, 1);
+    out.screen = out.position;
     return out;
 }
 
-static float ripples(float2 p, float t) {
-    return 0.55 * noise(p * 0.9 + float2(0.32, 0.21) * t) + 0.3 * noise(p * 2.3 - float2(0.27, 0.41) * t)
-         + 0.15 * noise(p * 5.7 + float2(-0.6, 0.35) * t);
-}
-
+/// The surface `lake-r17` of src/lake-surface.ts: two sets of ripples, foam at the edge, rings where it is touched, the
+/// bed through the water and the shore on it.
 fragment float4 lakeFragment(LakeVaryings in [[stage_in]], constant Frame &f [[buffer(1)]], texture2d<float> heights [[texture(0)]],
-                             depth2d_array<float> shadowMap [[texture(2)]]) {
-    float2 p = in.world.xz;
-    float t = f.eye.w, depth = max(0.0, in.world.y - groundAt(p, f, heights));
+                             texture2d<float> waves [[texture(1)]], depth2d_array<float> shadowMap [[texture(2)]],
+                             texture2d<float> mirror [[texture(3)]]) {
+    float2 p = in.world.xz, uv = float2(p.x, -p.y);
+    float t = f.eye.w, depth = in.world.y - groundAt(p, f, heights);
     float3 toEye = f.eye.xyz - in.world;
     float range = length(toEye);
     float3 v = toEye / range;
-    float c1 = cos(0.54 * p.x + 0.21 * p.y - 1.1 * t), c2 = cos(-0.29 * p.x + 0.41 * p.y - 0.77 * t);
-    float2 slope = 0.028 * c1 * float2(0.54, 0.21) + 0.017 * c2 * float2(-0.29, 0.41);
-    const float e = 0.09;
-    float r0 = ripples(p, t);
-    float2 fine = float2(ripples(p + float2(e, 0), t) - r0, ripples(p + float2(0, e), t) - r0) / e;
-    slope += fine * 0.085 / (1 + range * 0.018);
-    float3 n = normalize(float3(-slope.x, 1, -slope.y));
-    float nv = max(dot(n, v), 0.03), fresnel = 0.02 + 0.98 * pow(1 - nv, 5);
-    float light = sunlight(in.world, float3(0, 1, 0), f, shadowMap);
+    float angle = saturate(v.y);
 
-    const float3 shallow = float3(0.040, 0.188, 0.150), middle = float3(0.008, 0.058, 0.089), deep = float3(0.006, 0.030, 0.056);
-    float3 body = mix(mix(shallow, middle, smoothstep(0.2, 2.6, depth)), deep, smoothstep(2.0, 9.0, depth));
-    body *= (f.sunColor.rgb * f.sun.y * light + f.skyLight.rgb) / M_PI_F * 1.5;
+    float3 a = waves.sample(repeatSampler, uv / 18 + float2(t * 0.005, t * 0.0018)).xyz * 2 - 1;
+    float2 fine = float2(uv.x * 0.61 + uv.y * 0.7924, uv.y * 0.61 - uv.x * 0.7924);
+    float3 b = waves.sample(repeatSampler, fine / 4.6 + float2(t * -0.008, t * 0.0031)).xyz * 2 - 1;
+    float2 crossed = float2(b.x * 0.61 - b.y * 0.7924, b.x * 0.7924 + b.y * 0.61), pulse = 0;
+    float chop = a.x * 0.046 + b.y * 0.017, froth = 0;
+    for (int i = 0; i < 4; i++) {
+        float2 offset = p - f.rings[i].xy;
+        float age = max(t - f.rings[i].z, 0.0), d = max(length(offset), 0.001), edge = d - (age * 1.29 + 0.06) + chop;
+        float weight = (1 - smoothstep(0.0, 0.46, abs(edge))) * (1 - smoothstep(0.0, 1.16, age)) * f.rings[i].w, slope = cos(edge * 19) * weight;
+        pulse += float2(offset.x, -offset.y) / d * slope * 0.48;
+        froth += weight * abs(slope);
+    }
+    float3 local = normalize(float3(a.xy * 0.59 + crossed * 0.4 + pulse, 1)), n = float3(local.x, local.z, -local.y);
+
+    float fresnel = 0.02 + 0.98 * pow(1 - angle, 5);
+    const float3 shallow = float3(0.0395, 0.1878, 0.1500), middle = float3(0.0080, 0.0578, 0.0887), deep = float3(0.0060, 0.0296, 0.0561);
+    float3 body = mix(mix(shallow, middle, smoothstep(0.13, 1.7, depth)), deep, smoothstep(1.7, 6.0, depth));
+    float4 detail = waves.sample(repeatSampler, fine / 3.4 + float2(t * 0.022, t * -0.057));
+    float2 grain = detail.xy * 2 - 1;
+    float cloud = detail.a - 0.5, surge = sin(uv.x * 1.18 + uv.y * 0.37 + t * 0.97 + cloud * 0.71);
+    float swash = depth + surge * 0.014 + cloud * 0.059 + grain.y * 0.009;
+    float lace = smoothstep(-0.13, 0.94, sin(swash * 113 - t * 1.53 + cloud * 3));
+    float foam = smoothstep(-0.006, 0.012, swash) * (1 - smoothstep(0.019, 0.087, swash)) * (lace + 0.26)
+               * smoothstep(0.26, 0.66, detail.a + grain.y * 0.37 + b.x * 0.18);
+    float trail = saturate(froth * 0.31 * smoothstep(0.0, 0.054, depth) + foam * 0.58);
+    float lens = (1 - smoothstep(0.01, 0.13, abs(a.y + b.x + grain.y * 0.33))) * (1 - smoothstep(0.13, 1.4, depth)) * 0.28;
+    float3 albedo = mix(body * (lens + 1), float3(0.6867, 0.7682, 0.6795), trail);
+    float roughness = mix(0.11, 0.255, abs(b.x)) + trail * 0.46;
+    // Light crosses more water at a grazing angle, at most 1.51 times the depth.
+    float loss = 1 - exp2(max(depth, 0.0) * -2 / sqrt(angle * angle * 0.5625 + 0.4375));
+    float opacity = saturate(mix(mix(0.055, 0.945, max(loss, smoothstep(-0.03, 1.36, depth))), 0.97, fresnel) * smoothstep(-0.008, 0.045, depth) + trail);
+
+    float amount = (fresnel * 0.78 + 0.087) * (1 - trail);
     float3 bounce = reflect(-v, n);
     bounce.y = abs(bounce.y);
-    float3 color = mix(body, skyGradient(bounce, f), fresnel);
-    color += f.sunColor.rgb * light * 1.8 * pow(saturate(dot(bounce, f.sun.xyz)), 420);
-
-    float wash = depth + 0.05 * sin(1.3 * t + 0.35 * p.x - 0.22 * p.y);
-    float foam = (1 - smoothstep(0.03, 0.26, wash)) * smoothstep(0.36, 0.72, noise(p * 4.1 + 0.4 * t) * 0.6 + noise(p * 11.0 - 0.3 * t) * 0.5);
-    color = mix(color, float3(0.68, 0.76, 0.68) * (0.35 + 0.65 * light), foam * 0.8);
-    float alpha = max(max(1 - exp(-2 * depth / max(nv, 0.25)), fresnel), foam * 0.8) * smoothstep(0.0, 0.03, depth);
-    return float4(withFog(color, in.world, f), alpha);
+    float3 reflected = skyGradient(bounce, f);
+    if (f.fog.w > 0.5) {
+        float2 at = float2(in.screen.x, -in.screen.y) / in.screen.w * 0.5 + 0.5 + local.xy * float2(0.042, -0.069) / (range * 0.031 + 1);
+        reflected = mix(mirror.sample(clampSampler, at).rgb, reflected, smoothstep(47.0, 144.0, range));
+    }
+    float light = sunlight(in.world, float3(0, 1, 0), f, shadowMap);
+    float3 color = shade(albedo * (1 - amount), roughness, n, v, light, f, 1, float2(0.0204 * 0.64, 0.64)) + reflected * float3(0.53, 0.65, 0.76) * amount;
+    return float4(withFog(color, in.world, f), opacity);
 }
 
 // MARK: Sky

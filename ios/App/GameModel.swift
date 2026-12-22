@@ -146,7 +146,7 @@ final class GameModel {
         }
         return FrameState(camera: game.camera(portrait: portrait), time: game.time,
                           hero: (Point3(x: game.hero.pos.x, y: game.motion.y, z: game.hero.pos.z), game.hero.heading, game.walkTime, game.walkWeight),
-                          doors: doors)
+                          doors: doors, rings: game.contacts.rings)
     }
 
     private func followRoute(_ game: GameSimulation) {
