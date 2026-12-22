@@ -676,6 +676,75 @@ fragment float4 heroFragment(Varyings in [[stage_in]], constant Frame &f [[buffe
     return float4(withFog(shade(albedo, roughness, bent, v, sunlight(in.world, n, f, shadowMap), f) + hearth(albedo, bent, in.world, f), in.world, f), 1);
 }
 
+/// The blanket and the bridle of the donkey. `shade` darkens the picture in the folds.
+vertex Varyings padVertex(uint id [[vertex_id]], const device SkinnedVertex *v [[buffer(0)]], constant Frame &f [[buffer(1)]],
+                          const device float4x4 *model [[buffer(2)]], const device float4x4 *joints [[buffer(4)]], const device float *shade [[buffer(5)]]) {
+    Varyings out = skinnedVertex(id, v, f, model, joints);
+    out.color = shade[id];
+    return out;
+}
+
+fragment float4 padFragment(Varyings in [[stage_in]], bool front [[front_facing]], constant Frame &f [[buffer(1)]], texture2d<float> picture [[texture(0)]],
+                            depth2d_array<float> shadowMap [[texture(2)]]) {
+    if (mirrored && in.world.y < -0.01) discard_fragment();
+    float3 n = normalize(in.normal) * (front ? 1.0 : -1.0), v = normalize(f.eye.xyz - in.world);
+    float3 albedo = picture.sample(repeatSampler, in.uv).rgb * in.color;
+    float light = dot(n, f.sun.xyz) > 0 ? sunlight(in.world, n, f, shadowMap, mirrored) : 0;
+    return float4(withFog(shade(albedo, 0.91, n, v, light, f) + hearth(albedo, n, in.world, f), in.world, f), 1);
+}
+
+// MARK: Well (GTACore/Well)
+
+struct WellVertex {
+    packed_float3 position;
+    packed_char4 normal;
+    packed_half4 color;      // linear, opacity in w
+    packed_float2 uv;
+};
+
+static float3 wellNormal(WellVertex v) { return float3(v.normal[0], v.normal[1], v.normal[2]) / 127; }
+static float4 wellColor(WellVertex v) { return float4(v.color[0], v.color[1], v.color[2], v.color[3]); }
+
+vertex SceneryVaryings wellRopeVertex(uint id [[vertex_id]], const device WellVertex *v [[buffer(0)]], constant Frame &f [[buffer(1)]], constant uint &material [[buffer(4)]]) {
+    SceneryVaryings out;
+    out.world = float3(v[id].position);
+    out.position = f.viewProjection * float4(out.world, 1);
+    out.normal = wellNormal(v[id]);
+    out.uv = float2(v[id].uv);
+    out.color = wellColor(v[id]).rgb;
+    out.material = material;
+    return out;
+}
+
+vertex float4 wellRopeShadow(uint id [[vertex_id]], const device WellVertex *v [[buffer(0)]], constant Frame &f [[buffer(1)]], constant uint &cascade [[buffer(6)]]) {
+    return f.shadow[cascade] * float4(float3(v[id].position), 1);
+}
+
+struct WellWaterVaryings {
+    float4 position [[position]];
+    float3 world;
+    float3 normal;
+    float4 color;
+};
+
+vertex WellWaterVaryings wellWaterVertex(uint id [[vertex_id]], const device WellVertex *v [[buffer(0)]], constant Frame &f [[buffer(1)]]) {
+    WellWaterVaryings out;
+    out.world = float3(v[id].position);
+    out.position = f.viewProjection * float4(out.world, 1);
+    out.normal = wellNormal(v[id]);
+    out.color = wellColor(v[id]);
+    return out;
+}
+
+/// Fresh water in the pail, in the flask and between them. The sky above gives its shine, since no mirror is drawn for it.
+fragment float4 wellWaterFragment(WellWaterVaryings in [[stage_in]], bool front [[front_facing]], constant Frame &f [[buffer(1)]], depth2d_array<float> shadowMap [[texture(2)]]) {
+    float3 n = normalize(in.normal) * (front ? 1.0 : -1.0), v = normalize(f.eye.xyz - in.world);
+    float light = dot(n, f.sun.xyz) > 0 ? sunlight(in.world, n, f, shadowMap) : 0;
+    float fresnel = 0.04 + 0.96 * pow(1 - saturate(dot(n, v)), 5), up = saturate(reflect(-v, n).y);
+    float3 color = shade(in.color.rgb * 0.88, 0.13, n, v, light, f, 1, float2(0.05, 1)) + f.skyLight.rgb / M_PI_F * fresnel * up;
+    return float4(withFog(color, in.world, f), saturate(in.color.a + fresnel * 0.3));
+}
+
 // MARK: Residents (GTACore/Townspeople.swift)
 
 struct PersonVaryings {

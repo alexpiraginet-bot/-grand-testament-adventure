@@ -3,9 +3,10 @@ import SwiftUI
 
 struct HUDView: View {
     let model: GameModel
+    @Environment(\.verticalSizeClass) private var height
 
     var body: some View {
-        let hud = model.hud
+        let hud = model.hud, isWide = height == .compact
         ZStack {
             VStack(spacing: 8) {
                 HStack(alignment: .top) {
@@ -15,6 +16,8 @@ struct HUDView: View {
                 .frame(minHeight: 158, alignment: .top)
                 if !hud.found.isEmpty { found(hud.found) }
                 if !hud.narrative.isEmpty { caption(hud.narrative, source: "Narrativa do jogo") }
+                // Upright, the stick and the buttons take the whole width at the bottom.
+                if !isWide { speech(hud) }
                 if !hud.house.isEmpty { household(hud) }
                 if !hud.notice.isEmpty {
                     Text(hud.notice).font(.footnote)
@@ -32,8 +35,7 @@ struct HUDView: View {
                         .background(Theme.action.opacity(0.85), in: Capsule())
                 }
                 Spacer()
-                if let line = hud.line { caption(line.texto, source: "Bíblia Livre · \(line.ref)") }
-                else if let said = hud.talk { caption("\(said.speaker): \(said.text)", source: "Narrativa do jogo") }
+                if isWide { speech(hud).padding(.horizontal, 150) }
                 if !model.measure.isEmpty { Text(model.measure).font(.caption2.monospaced()).background(.black.opacity(0.5)) }
             }
             .allowsHitTesting(false)
@@ -42,6 +44,11 @@ struct HUDView: View {
         }
         .foregroundStyle(.white)
         .padding(16)
+    }
+
+    @ViewBuilder private func speech(_ hud: HUDState) -> some View {
+        if let line = hud.line { caption(line.texto, source: "Bíblia Livre · \(line.ref)") }
+        else if let said = hud.talk { caption("\(said.speaker): \(said.text)", source: "Narrativa do jogo") }
     }
 
     private func objective(_ hud: HUDState) -> some View {

@@ -14,7 +14,7 @@ struct GameView: UIViewRepresentable {
         let view = TouchView(frame: .zero, device: assets.device)
         view.model = model
         do {
-            let renderer = try Renderer(view: view, assets: assets) { [weak model] dt, portrait in model?.frame(dt, portrait: portrait) }
+            let renderer = try Renderer(view: view, assets: assets) { [weak model] dt, aspect in model?.frame(dt, aspect: aspect) }
             if Diagnostics.measures {
                 renderer.onMeasure = { [weak model, weak renderer] gpu, fps in
                     guard let model, let renderer else { return }

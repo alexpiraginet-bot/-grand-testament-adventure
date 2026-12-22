@@ -1,0 +1,18 @@
+{
+ "galinha-1024.glb": {
+  "bytes": 1250520,
+  "sha256": "68acfac44214863cad4252a4bda4a94fed142eec9bef043ce8bf338f7ffd978d"
+ },
+ "galinha-512.glb": {
+  "bytes": 687972,
+  "sha256": "33c5201a20851cb50fe8a6577bb5c94691969aa1c8cf1055df2da04e04098eb0"
+ },
+ "jumento-1024.glb": {
+  "bytes": 1807872,
+  "sha256": "de6552cc3150efd81b75059bc95347d7a58c4bd54f54d683ff8a6121e42e034b"
+ },
+ "jumento-512.glb": {
+  "bytes": 1095040,
+  "sha256": "25bd1f401968c7dcbfef983854004b7b009a434e574fc90d434e0c0229b3ac02"
+ }
+}

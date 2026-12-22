@@ -39,6 +39,11 @@ final class SceneAssets: @unchecked Sendable {
     let terrain: Terrain
     var terrainSize: Double { terrain.size }
     let hero: HeroAssets?
+    let animals: AnimalAssets
+    let food: AnimalFoodShapes
+    let well: WellPicture
+    /// Material of the ropes of the wells.
+    let wellRope: Int
     let coverField: CoverField
     let loose: LoosePieces
     let hearths: Hearths
@@ -50,7 +55,7 @@ final class SceneAssets: @unchecked Sendable {
     let people: PeopleAssets
 
     init(device: MTLDevice, settings: QualitySettings, world: Cafarnaum, scenery: SceneryFile, objects: ObjectPhysics, catalog: PersonCatalog,
-         hero data: Data?) throws {
+         wells: [Station], hero data: Data?, animals files: [AnimalKind: Data]) throws {
         guard let queue = device.makeCommandQueue() else { throw LoadError("O Metal não abriu a fila de comandos.") }
         self.device = device
         self.queue = queue
@@ -61,6 +66,10 @@ final class SceneAssets: @unchecked Sendable {
         crafts = try CraftShapes(scenery)
         boats = try BoatShapes(scenery)
         shore = try ShoreShapes(scenery)
+        food = try AnimalFoodShapes(scenery)
+        well = try WellPicture(scenery, wells: wells)
+        guard let rope = scenery.chunks.first(where: { $0.name == "Poço / volta" }) else { throw LoadError("Falta a corda do poço no cenário.") }
+        wellRope = rope.material
         coverField = CoverField(world.terrain, scenery.solids.cover(world.routes))
         func copy(_ bytes: UnsafeRawBufferPointer) throws -> MTLBuffer {
             guard let start = bytes.baseAddress, let b = device.makeBuffer(bytes: start, length: bytes.count, options: .storageModeShared)
@@ -110,6 +119,7 @@ final class SceneAssets: @unchecked Sendable {
                               normalMap: try images.texture(normal, width: size, height: size, color: false),
                               roughness: try images.texture(rough, width: 1024, height: 1024, color: false))
         } else { hero = nil }
+        animals = try AnimalAssets(files, size: Resource.animalSize(settings.tier), images: images, buffer: copy)
         try images.finish()
     }
 }
@@ -134,6 +144,22 @@ enum Resource {
         let hash = SHA256.hash(data: file).map { String(format: "%02x", $0) }.joined()
         guard file.count == expected.bytes, hash == expected.sha256 else { throw LoadError("O arquivo do herói não confere com o manifesto.") }
         return file
+    }
+
+    static func animalSize(_ tier: QualityTier) -> Int { tier >= .alto ? 1024 : 512 }
+
+    /// The private hen and donkey. One that is missing or is not the reviewed file does not live in the village, and the game goes on.
+    static func animals(_ tier: QualityTier) throws -> [AnimalKind: Data] {
+        struct Asset: Decodable { let bytes: Int, sha256: String }
+        let expected = try JSONDecoder().decode([String: Asset].self, from: data("animais.json"))
+        var found: [AnimalKind: Data] = [:]
+        for (kind, name) in [(AnimalKind.chicken, "galinha"), (.donkey, "jumento")] {
+            let file = "\(name)-\(animalSize(tier)).glb"
+            guard let own = expected[file], let bytes = try? data("PrivateAssets/" + file), bytes.count == own.bytes,
+                  SHA256.hash(data: bytes).map({ String(format: "%02x", $0) }).joined() == own.sha256 else { continue }
+            found[kind] = bytes
+        }
+        return found
     }
 }
 

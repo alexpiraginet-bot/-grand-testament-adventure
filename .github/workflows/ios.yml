@@ -102,7 +102,7 @@ jobs:
             exit 1
           }
           app=build-iphone/Build/Products/Release-iphoneos/GrandTestament.app
-          test ! -e "$app/PrivateAssets/heroi.glb"
+          test -z "$(ls "$app/PrivateAssets" | grep glb)"
           echo "::notice title=App para iPhone::$(du -sm "$app" | cut -f1) MB sem o herói"
 
   app:
@@ -180,6 +180,8 @@ jobs:
           foto pescador 9 -diagnostico-sem-heroi -diagnostico-em -26.5,359.5,0.85 -diagnostico-usar "Cumprimentar|Ajudar o pescador" -qualidade 3 -medir
           foto prancha 13 -diagnostico-sem-heroi -diagnostico-em -2.82,348.5,1.9 -diagnostico-usar "Embarcar · Enseada" -qualidade 3 -medir
           foto enseada 30 -diagnostico-sem-heroi -diagnostico-em -2.82,348.5,1.9 -diagnostico-usar "Embarcar · Enseada|Concluir saída" -qualidade 3 -medir
+          foto poco 9 -diagnostico-sem-heroi -diagnostico-em 26.03,295.08,3.2 -diagnostico-usar "Tirar água" -qualidade 3 -medir
+          foto terraco 16 -diagnostico-sem-heroi -diagnostico-em -0.685,51.475,-0.0866 -diagnostico-usar "Subir ao terraço" -qualidade 3 -medir
           foto mapa-lago 9 -diagnostico-sem-heroi -diagnostico-em -3.65,350,3.14 -diagnostico-menu Mapa -qualidade 3
           foto pedrinha 9 -diagnostico-sem-heroi -diagnostico-em 9,333,3.14 -diagnostico-usar "Quicar pedrinha|Quicar pedrinha" -qualidade 3 -medir
           foto menu-mapa 9 -diagnostico-sem-heroi -diagnostico-em -9.1,33.5,2.55 -diagnostico-menu Mapa -qualidade 3
@@ -193,12 +195,12 @@ jobs:
       - name: Foto enseada
         if: always()
         run: bash ios/tools/miniatura.sh fotos/enseada.png enseada
-      - name: Foto prancha
+      - name: Foto poco
         if: always()
-        run: bash ios/tools/miniatura.sh fotos/prancha.png prancha
-      - name: Foto mapa-lago
+        run: bash ios/tools/miniatura.sh fotos/poco.png poco
+      - name: Foto terraco
         if: always()
-        run: bash ios/tools/miniatura.sh fotos/mapa-lago.png mapa-lago
+        run: bash ios/tools/miniatura.sh fotos/terraco.png terraco
       - name: Foto tarde
         if: always()
         run: bash ios/tools/miniatura.sh fotos/tarde.png tarde

@@ -1,0 +1,172 @@
+import Foundation
+import GTACore
+import Metal
+
+/// The private animals on the GPU. A kind without its file does not live here, and nothing takes its place.
+struct AnimalAssets {
+    struct Pad {
+        let source: DonkeyPad
+        let vertices, indices, shades: MTLBuffer
+        let picture: MTLTexture
+    }
+
+    struct Kind {
+        let model: AnimalModel
+        let mesh: DrawMesh
+        let baseColor, normalMap, roughness: MTLTexture
+        let pad: Pad?
+    }
+
+    let kinds: [AnimalKind: Kind]
+    var models: [AnimalModel] { kinds.values.map(\.model) }
+
+    init(_ files: [AnimalKind: Data], size: Int, images: TextureLoader, buffer: (UnsafeRawBufferPointer) throws -> MTLBuffer) throws {
+        var found: [AnimalKind: Kind] = [:]
+        for (kind, data) in files {
+            let model = try AnimalModel(kind, glb: data), tall: Float = kind == .donkey ? 1.8 : 0.5
+            let pad = try model.pad.map { p in
+                Pad(source: p, vertices: try p.vertices.withUnsafeBytes(buffer), indices: try p.indices.withUnsafeBytes(buffer), shades: try p.shades.withUnsafeBytes(buffer),
+                    picture: try images.foam(DonkeyPad.image(), width: DonkeyPad.imageSize.width, height: DonkeyPad.imageSize.height))
+            }
+            found[kind] = Kind(model: model, mesh: DrawMesh(vertices: try model.vertices.withUnsafeBytes(buffer), indices: try model.indices.withUnsafeBytes(buffer),
+                                                            count: model.indices.count, center: Float3(0, tall / 2, 0), radius: tall),
+                               baseColor: try images.texture(model.baseColor, width: size, height: size, color: true),
+                               normalMap: try images.texture(model.normalMap, width: size, height: size, color: false),
+                               roughness: try images.texture(model.roughness, width: size, height: size, color: false), pad: pad)
+        }
+        kinds = found
+    }
+}
+
+/// The meshes that bones move and only this app may carry: the hero and the animals. All use the shader of the hero.
+final class LivingBodies {
+    struct Look { let scene, shadow, mirror, pad, padMirror: MTLRenderPipelineState }
+    enum Stage { case scene, shadow, mirror }
+    private struct Drawn { let slot: Int; let kind: AnimalAssets.Kind; let center: Float3; let rope: Double? }
+
+    private static let most = 24, maxJoints = 128, placeOffset = maxJoints * 64, stride = placeOffset + 256
+
+    private let device: MTLDevice, look: Look
+    private let hero: HeroAssets?, animals: AnimalAssets
+    private let ring: [MTLBuffer]
+    /// Copies of the hero's vertices for the folds over the saddle, made when he first rides, and which vertices are out of their place there.
+    private var cloth: [(buffer: MTLBuffer, moved: [Int])?]
+    private var pads: [(buffer: MTLBuffer, lift: Double)?]
+    private var isDraped = false
+    private var drawn: [Drawn] = []
+    private var index = 0
+
+    init(_ assets: SceneAssets, look: Look, frames: Int) throws {
+        (device, self.look, hero, animals) = (assets.device, look, assets.hero, assets.animals)
+        ring = (0..<frames).compactMap { _ in assets.device.makeBuffer(length: Self.most * Self.stride, options: .storageModeShared) }
+        guard ring.count == frames else { throw LoadError("Memória insuficiente para o herói e os animais.") }
+        cloth = .init(repeating: nil, count: frames)
+        pads = .init(repeating: nil, count: frames)
+    }
+
+    func write(_ s: FrameState, frame: Int) {
+        index = frame
+        drawn.removeAll(keepingCapacity: true)
+        isDraped = false
+        if let model = hero?.model {
+            let at = Float3(Float(s.hero.position.x), Float(s.hero.position.y), Float(s.hero.position.z))
+            if s.hero.joints.isEmpty {
+                // Without the names that the poses need, he keeps his own walk. The mesh was delivered facing +Z; the game walks towards -Z at heading 0.
+                put(model.jointMatrices(time: Float(s.hero.walkTime.truncatingRemainder(dividingBy: Double(model.duration))), walk: Float(s.hero.walkWeight)),
+                    Mat4.translation(at + Float3(0, model.standingOffset, 0)) * Mat4.rotationY(.pi - Float(s.hero.heading)), slot: 0)
+            } else {
+                put(s.hero.joints, Mat4.translation(at) * Mat4.rotationY(-Float(s.hero.heading)), slot: 0)
+                drape(model, s.hero.folds)
+            }
+        }
+        for a in s.animals.prefix(Self.most - 1) {
+            guard let kind = animals.kinds[a.kind] else { continue }
+            let slot = drawn.count + 1, c = kind.mesh.center
+            put(a.joints, a.place, slot: slot)
+            let middle = a.place * Float4(c.x, c.y, c.z, 1)
+            drawn.append(Drawn(slot: slot, kind: kind, center: Float3(middle.x, middle.y, middle.z), rope: a.rope))
+            if let lift = a.rope, lift > 0, let pad = kind.pad { raise(pad, lift) }
+        }
+    }
+
+    private func put(_ joints: [Mat4], _ place: Mat4, slot: Int) {
+        let at = ring[index].contents() + slot * Self.stride
+        joints.withUnsafeBytes { at.copyMemory(from: $0.baseAddress!, byteCount: min($0.count, Self.placeOffset)) }
+        at.storeBytes(of: place, toByteOffset: Self.placeOffset, as: Mat4.self)
+    }
+
+    /// The tunic over the back of the donkey. Whatever this copy had moved before goes back first.
+    private func drape(_ model: SkinnedModel, _ folds: [HeroTunic.Fold]) {
+        if folds.isEmpty && cloth[index]?.moved.isEmpty != false { return }
+        var copy: (buffer: MTLBuffer, moved: [Int])
+        if let made = cloth[index] { copy = made } else {
+            guard let b = model.vertices.withUnsafeBytes({ device.makeBuffer(bytes: $0.baseAddress!, length: $0.count, options: .storageModeShared) }) else { return }
+            copy = (b, [])
+        }
+        let v = copy.buffer.contents().bindMemory(to: SkinnedVertex.self, capacity: model.vertices.count)
+        for i in copy.moved { v[i] = model.vertices[i] }
+        for f in folds { (v[f.vertex].px, v[f.vertex].py, v[f.vertex].pz) = (f.position.x, f.position.y, f.position.z) }
+        copy.moved = folds.map(\.vertex)
+        cloth[index] = copy
+        isDraped = !folds.isEmpty
+    }
+
+    /// The rope of the bridle rises to the hands of the rider.
+    private func raise(_ pad: AnimalAssets.Pad, _ lift: Double) {
+        if let made = pads[index], made.lift == lift { return }
+        let b = pads[index]?.buffer ?? pad.source.vertices.withUnsafeBytes { device.makeBuffer(bytes: $0.baseAddress!, length: $0.count, options: .storageModeShared) }
+        guard let b else { return }
+        let v = b.contents().bindMemory(to: SkinnedVertex.self, capacity: pad.source.vertices.count)
+        for (i, n) in zip(pad.source.rope, pad.source.ropeVertices(lift: lift)) { v[i] = n }
+        pads[index] = (b, lift)
+    }
+
+    /// Leaves the culling as it found it only for `scene` and `mirror`, which draw them first.
+    func draw(_ e: MTLRenderCommandEncoder, _ stage: Stage, visible: (Float3, Float) -> Bool) {
+        let shadow = stage == .shadow
+        e.setRenderPipelineState(shadow ? look.shadow : stage == .mirror ? look.mirror : look.scene)
+        if let hero {
+            bind(e, slot: 0)
+            if !shadow { textures(e, hero.baseColor, hero.normalMap, hero.roughness) }
+            draw(e, isDraped ? cloth[index]?.buffer ?? hero.mesh.vertices : hero.mesh.vertices, hero.mesh.indices, hero.mesh.count)
+        }
+        let shown = drawn.filter { visible($0.center, $0.kind.mesh.radius) }
+        for a in shown {
+            bind(e, slot: a.slot)
+            if !shadow { textures(e, a.kind.baseColor, a.kind.normalMap, a.kind.roughness) }
+            draw(e, a.kind.mesh.vertices, a.kind.mesh.indices, a.kind.mesh.count)
+        }
+        let padded = shown.filter { $0.rope != nil && $0.kind.pad != nil }
+        if padded.isEmpty { return }
+        if !shadow {
+            e.setRenderPipelineState(stage == .mirror ? look.padMirror : look.pad)
+            e.setCullMode(.none)
+        }
+        for a in padded {
+            guard let pad = a.kind.pad else { continue }
+            bind(e, slot: a.slot)
+            if !shadow {
+                e.setVertexBuffer(pad.shades, offset: 0, index: 5)
+                e.setFragmentTexture(pad.picture, index: 0)
+            }
+            draw(e, a.rope ?? 0 > 0 ? pads[index]?.buffer ?? pad.vertices : pad.vertices, pad.indices, pad.source.indices.count)
+        }
+        if !shadow { e.setCullMode(.back) }
+    }
+
+    private func bind(_ e: MTLRenderCommandEncoder, slot: Int) {
+        e.setVertexBuffer(ring[index], offset: slot * Self.stride, index: 4)
+        e.setVertexBuffer(ring[index], offset: slot * Self.stride + Self.placeOffset, index: 2)
+    }
+
+    private func textures(_ e: MTLRenderCommandEncoder, _ color: MTLTexture, _ normal: MTLTexture, _ roughness: MTLTexture) {
+        e.setFragmentTexture(color, index: 0)
+        e.setFragmentTexture(normal, index: 1)
+        e.setFragmentTexture(roughness, index: 3)
+    }
+
+    private func draw(_ e: MTLRenderCommandEncoder, _ vertices: MTLBuffer, _ indices: MTLBuffer, _ count: Int) {
+        e.setVertexBuffer(vertices, offset: 0, index: 0)
+        e.drawIndexedPrimitives(type: .triangle, indexCount: count, indexType: .uint32, indexBuffer: indices, indexBufferOffset: 0, instanceCount: 1)
+    }
+}

@@ -178,8 +178,9 @@ final class GameModel {
                 let settings = QualitySettings(chosen ?? QualityTier(appleFamily: Self.family(of: device)))
                 let catalog = try PersonCatalog(json: Resource.data("portraits.json"))
                 let objects = ObjectPhysics(land: world.physics, layout: try ObjectLayout.cafarnaum(), budget: .phone)
-                let assets = try SceneAssets(device: device, settings: settings, world: world, scenery: scenery, objects: objects, catalog: catalog, hero: hero)
                 let streets = try StreetPlan(json: Resource.data("ruas.json"), terrain: world.terrain, homes: world.homes, routes: world.routes)
+                let assets = try SceneAssets(device: device, settings: settings, world: world, scenery: scenery, objects: objects, catalog: catalog, wells: streets.market,
+                                             hero: hero, animals: Resource.animals(settings.tier))
                 let people = Townspeople(streets, catalog: catalog, physics: world.physics, activity: settings.tier >= .ultra ? .high : .light)
                 people.portraits = assets.people.portraits
                 let village: KeyValueStore? = writable ? DefaultsStore() : nil
@@ -187,6 +188,8 @@ final class GameModel {
                 let game = try GameSimulation(world, save: save, objects: objects, people: people, village: village,
                                               bible: decoder.decode(BibleData.self, from: Resource.data("biblia-cronologica.json")),
                                               lesson: decoder.decode(TeachingData.self, from: Resource.data("mc-ensino.json")), place: streets.teaching)
+                if let model = assets.hero?.model, !game.wear(model) { throw LoadError("O esqueleto do herói não é o que o jogo conhece.") }
+                game.bring(assets.animals.models)
                 if let period = Diagnostics.period { game.life.show(period) }
                 struct Notices: Decodable { let blivre: String }
                 return try Loaded(game: game, assets: assets, writable: writable, habitats: scenery.habitats,
@@ -245,7 +248,7 @@ final class GameModel {
     }
 
     /// The renderer asks for one frame at a time, on the main thread.
-    func frame(_ dt: Double, portrait: Bool) -> FrameState? {
+    func frame(_ dt: Double, aspect: Double) -> FrameState? {
         // The menu covers the screen: nothing is drawn behind it.
         guard !menuOpen, let game, let objects = game.objects, let people = game.people else { return nil }
         if stage == .playing || game.missions.phase == .intro {
@@ -266,10 +269,12 @@ final class GameModel {
         let doors = game.world.homes.compactMap { h -> Obstacle? in
             distance(Vec2(h.plan.x, h.plan.z), game.hero.pos) < 70 ? game.world.physics.doors[h.id]?.leaf : nil
         }
-        return FrameState(camera: game.camera(portrait: portrait), time: game.time,
-                          hero: (Point3(x: game.hero.pos.x, y: game.motion.y, z: game.hero.pos.z), game.hero.heading, game.walkTime, game.walkWeight),
+        return FrameState(camera: game.camera(portrait: aspect < 1, aspect: aspect), time: game.time,
+                          hero: .init(position: Point3(x: game.hero.pos.x, y: game.motion.y, z: game.hero.pos.z), heading: game.hero.heading, walkTime: game.walkTime,
+                                      walkWeight: game.walkWeight, joints: game.joints, folds: game.folds),
                           doors: doors, rings: game.contacts.rings, objects: objects, people: people,
-                          light: game.light, life: game.life, work: game.handwork, net: net(of: game), boats: game.boats, shore: game.shore, crew: game.neighbours?.crew)
+                          light: game.light, life: game.life, work: game.handwork, net: net(of: game), boats: game.boats, shore: game.shore, crew: game.neighbours?.crew,
+                          animals: game.animals?.figures.pictures ?? [], winch: game.draw.rig, lever: game.body?.millLever)
     }
 
     private func net(of game: GameSimulation) -> NetPicture? {
@@ -332,6 +337,11 @@ final class GameModel {
             h.distance = lake.distance.map { Int($0.rounded()) }
             h.bearing = lake.at.map { degrees(game.bearing($0)) } ?? 0
         }
+        if let now = game.doing {
+            (h.activity, h.objective, h.hint, h.narrative) = (now.activity, now.objective, now.detail, "")
+            h.distance = nil
+            (goal, route) = (nil, [])
+        }
         h.found = game.story?.found?.name ?? ""
         if let p = game.pin {
             h.mark = p.label
@@ -383,6 +393,19 @@ final class GameModel {
         case .ride(.off): "figure.pool.swim"
         case .ride(.deck): "figure.walk"
         case .ride: "sailboat.fill"
+        case .well(.ask), .well(.thanks): "bubble.left.fill"
+        case .well(.stop), .rope(.drop), .roof(.stop), .animal(.stop), .animal(.cancelMount): "xmark"
+        case .well: "figure.walk"
+        case .rope: "arrow.up"
+        case .roof(.up): "arrow.up.to.line"
+        case .roof(.down): "arrow.down.to.line"
+        case .roof(.turn): "arrow.uturn.backward"
+        case .roof(.cross): "arrow.right"
+        case .animal(.grain): "leaf.fill"
+        case .animal(.water): "drop.fill"
+        case .animal(.call): "speaker.wave.2.fill"
+        case .animal(.dismount): "arrow.down.to.line"
+        case .animal: "hand.raised.fill"
         case .object, nil: "hand.tap.fill"
         }
         h.jump = game.jumpLabel ?? ""
@@ -455,7 +478,7 @@ final class GameModel {
         foundPlaces = story.map { t in t.region.places.filter { t.region.found.contains($0.id) } } ?? []
         readingStep = game.readingStep
         favour = game.favour
-        lakeMarks = game.lakeMarks
+        lakeMarks = game.lakeMarks + game.yardMarks
     }
 
     /// Marks what was tapped on the map. False when nobody can stand there.

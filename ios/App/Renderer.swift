@@ -17,9 +17,14 @@ private struct FrameUniforms {
 }
 
 struct FrameState {
+    struct Hero {
+        var position: Point3, heading, walkTime, walkWeight: Double
+        /// The bones of this frame, from his place in the street, and the vertices of the tunic that the saddle moves.
+        var joints: [Mat4], folds: [HeroTunic.Fold]
+    }
     var camera: CameraPose
     var time: Double
-    var hero: (position: Point3, heading: Double, walkTime: Double, walkWeight: Double)
+    var hero: Hero
     var doors: [Obstacle]
     var rings: [Float4]
     var objects: ObjectPhysics
@@ -31,13 +36,18 @@ struct FrameState {
     var boats: BoatPicture
     var shore: ShorePicture
     var crew: FishingCrew?
+    var animals: [AnimalPicture]
+    /// The winch of the well while he works there.
+    var winch: WellDraw.Rig?
+    /// The lever of the mill that he holds.
+    var lever: (house: Int, axis: Point3)?
 }
 
 final class Renderer: NSObject, MTKViewDelegate {
     private static let inFlight = 3
     private static let maxDoors = 96
     private static let halves: [Float] = [24, 110]
-    private static let jointOffset = 512, modelOffset = 512 + 128 * 64, doorOffset = modelOffset + 64
+    private static let doorOffset = 512
     private static let maxCover = 8192, coverOffset = doorOffset + maxDoors * SceneryFile.instanceStride
     private static let maxPeople = 160, personStride = 2304, personPlace = 31 * 64
     private static let peopleOffset = (coverOffset + maxCover * MemoryLayout<CoverInstance>.stride + 255) & ~255
@@ -51,16 +61,18 @@ final class Renderer: NSObject, MTKViewDelegate {
     /// Lowered while the phone is hot; the textures and shadows stay as loaded.
     private var settings: QualitySettings
     var tier: QualityTier { settings.tier }
-    private let frame: (Double, Bool) -> FrameState?
+    /// Seconds since the last picture, and width by height of this one.
+    private let frame: (Double, Double) -> FrameState?
     private let haloPipeline, cordPipeline, cordShadow, ripplePipeline, wakePipeline: MTLRenderPipelineState
     private var cords = 0
     private var halos: [Hearths.Halo] = []
     private var ripples: [WaterRipple]?
     /// Foam on the lake: vertices of the bow, of the oars and of the swimmer, and the light on each.
     private var foam: [(count: Int, light: SIMD4<Float>)] = []
-    private let staticPipeline, skinnedPipeline, lakePipeline, skyPipeline, tonePipeline, copyPipeline: MTLRenderPipelineState
+    private let living: LivingBodies, well: WellView
+    private let staticPipeline, lakePipeline, skyPipeline, tonePipeline, copyPipeline: MTLRenderPipelineState
     private let solidPipeline, leafPipeline, blendPipeline, addPipeline, coverPipeline, contactPipeline: MTLRenderPipelineState
-    private let mirrorGround, mirrorSkinned, mirrorSolid, mirrorLeaf, mirrorSky: MTLRenderPipelineState
+    private let mirrorGround, mirrorSolid, mirrorLeaf, mirrorSky: MTLRenderPipelineState
     private let shore: LakeShore
     private let skinnedShadow, solidShadow, leafShadow, coverShadow, staticShadow: MTLRenderPipelineState
     private let personPipeline, fadingPipeline, basketPipeline, mirrorPerson, mirrorBasket: MTLRenderPipelineState
@@ -116,7 +128,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         }
     }
 
-    init(view: MTKView, assets: SceneAssets, frame: @escaping (Double, Bool) -> FrameState?) throws {
+    init(view: MTKView, assets: SceneAssets, frame: @escaping (Double, Double) -> FrameState?) throws {
         self.assets = assets
         settings = assets.settings
         self.frame = frame
@@ -149,7 +161,6 @@ final class Renderer: NSObject, MTKViewDelegate {
         }
         let samples = assets.settings.msaaSamples
         staticPipeline = try pipeline("staticVertex", "surfaceFragment", .rgba16Float, depth: .depth32Float, samples: samples)
-        skinnedPipeline = try pipeline("skinnedVertex", "heroFragment", .rgba16Float, depth: .depth32Float, samples: samples)
         lakePipeline = try pipeline("lakeVertex", "lakeFragment", .rgba16Float, depth: .depth32Float, samples: samples, blend: true)
         skyPipeline = try pipeline("screenVertex", "skyFragment", .rgba16Float, depth: .depth32Float, samples: samples)
         tonePipeline = try pipeline("screenVertex", "toneFragment", .bgra8Unorm)
@@ -165,7 +176,6 @@ final class Renderer: NSObject, MTKViewDelegate {
             try pipeline(vertex, fragment, .rgba16Float, depth: .depth32Float, cutout: cutout, mirror: true)
         }
         mirrorGround = try mirror("staticVertex", "surfaceFragment")
-        mirrorSkinned = try mirror("skinnedVertex", "heroFragment")
         mirrorSolid = try mirror("sceneryVertex", "sceneryFragment")
         mirrorLeaf = try mirror("sceneryVertex", "sceneryFragment", cutout: true)
         mirrorSky = try mirror("screenVertex", "skyFragment")
@@ -188,6 +198,13 @@ final class Renderer: NSObject, MTKViewDelegate {
         basketPipeline = try pipeline("basketVertex", "basketFragment", .rgba16Float, depth: .depth32Float, samples: samples)
         mirrorPerson = try mirror("personVertex", "personFragment")
         mirrorBasket = try mirror("basketVertex", "basketFragment")
+        living = try LivingBodies(assets, look: .init(
+            scene: pipeline("skinnedVertex", "heroFragment", .rgba16Float, depth: .depth32Float, samples: samples), shadow: skinnedShadow, mirror: mirror("skinnedVertex", "heroFragment"),
+            pad: pipeline("padVertex", "padFragment", .rgba16Float, depth: .depth32Float, samples: samples), padMirror: mirror("padVertex", "padFragment")), frames: Self.inFlight)
+        well = try WellView(assets, look: .init(
+            rope: pipeline("wellRopeVertex", "sceneryFragment", .rgba16Float, depth: .depth32Float, samples: samples),
+            ropeShadow: pipeline("wellRopeShadow", nil, .invalid, depth: .depth32Float),
+            water: pipeline("wellWaterVertex", "wellWaterFragment", .rgba16Float, depth: .depth32Float, samples: samples, blend: true)), frames: Self.inFlight)
 
         func depthState(_ compare: MTLCompareFunction, write: Bool) throws -> MTLDepthStencilState {
             let d = MTLDepthStencilDescriptor()
@@ -306,7 +323,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         let dt = last.map { min(0.1, now - $0) } ?? 1.0 / 60
         last = now
         let width = Int(view.drawableSize.width), height = Int(view.drawableSize.height)
-        guard width > 0, height > 0, let state = frame(dt, height > width) else { return }
+        guard width > 0, height > 0, let state = frame(dt, Double(width) / Double(height)) else { return }
         if targets?.output.width != width || targets?.output.height != height { targets = makeTargets(width, height) }
         guard let targets, let commands = assets.queue.makeCommandBuffer() else { return }
 
@@ -323,6 +340,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         writeCover(to: buffer)
         writePeople(state.people, state.crew, to: buffer)
         writeMoved(state, to: buffer)
+        living.write(state, frame: index)
         let mirror = targets.mirror != nil && state.camera.eye.y > 0.05 && state.camera.eye.y < LakeShore.range && shore.near(state.camera.eye.x, state.camera.eye.z)
         let uniforms = write(state, doors: doors, aspect: Float(width) / Float(height), mirror: mirror, to: buffer)
 
@@ -394,14 +412,6 @@ final class Renderer: NSObject, MTKViewDelegate {
         buffer.contents().storeBytes(of: u, as: FrameUniforms.self)
         if mirror { buffer.contents().storeBytes(of: mirrored(u), toByteOffset: Self.mirrorOffset, as: FrameUniforms.self) }
 
-        if let model = assets.hero?.model {
-            let pose = model.jointMatrices(time: Float(s.hero.walkTime.truncatingRemainder(dividingBy: Double(model.duration))), walk: Float(s.hero.walkWeight))
-            let joints = (buffer.contents() + Self.jointOffset).bindMemory(to: Mat4.self, capacity: 128)
-            for (i, m) in pose.prefix(128).enumerated() { joints[i] = m }
-            // The mesh was delivered facing +Z; the game walks towards -Z at heading 0.
-            let place = Mat4.translation(hero + Float3(0, model.standingOffset, 0)) * Mat4.rotationY(.pi - Float(s.hero.heading))
-            buffer.contents().storeBytes(of: place, toByteOffset: Self.modelOffset, as: Mat4.self)
-        }
         let leaves = (buffer.contents() + Self.doorOffset).bindMemory(to: Village.Instance.self, capacity: Self.maxDoors)
         for i in 0..<doors {
             let d = s.doors[i]
@@ -460,14 +470,14 @@ final class Renderer: NSObject, MTKViewDelegate {
 
     private func writeMoved(_ s: FrameState, to buffer: MTLBuffer) {
         frameCount += 1
-        rewrites += assets.loose.follow(s.objects.takeChanges(), s.objects).map { (frameCount, $0.index, $0.instance) }
+        rewrites += (assets.loose.follow(s.objects.takeChanges(), s.objects) + well.follow(s, frame: index)).map { (frameCount, $0.index, $0.instance) }
         let baked = assets.village.instances.contents().bindMemory(to: SceneryInstance.self, capacity: assets.village.instances.length / SceneryFile.instanceStride)
         let ready = rewrites.prefix { frameCount - $0.frame >= Self.inFlight }
         for r in ready { baked[r.index] = r.instance }
         rewrites.removeFirst(ready.count)
         let now = assets.loose.drawn(s.objects, hero: Vec2(s.hero.position.x, s.hero.position.z), detail: settings.detail, limit: Self.maxMoved)
         let hero = Vec2(s.hero.position.x, s.hero.position.z)
-        let homes = assets.hearths.drawn(s.life, hero: hero, time: s.time, range: 39 * settings.detail, limit: Self.maxMoved - now.instances.count)
+        let homes = assets.hearths.drawn(s.life, hero: hero, time: s.time, range: 39 * settings.detail, limit: Self.maxMoved - now.instances.count, lever: s.lever)
         var all = now.instances + homes.instances
         moved = now.runs + homes.runs.map { $0.after(now.instances.count) }
         if let work = s.work, let shapes = assets.crafts {
@@ -481,6 +491,12 @@ final class Renderer: NSObject, MTKViewDelegate {
         let shore = assets.shore.drawn(s.shore, limit: Self.maxMoved - all.count)
         moved += shore.runs.map { $0.after(all.count) }
         all += shore.instances
+        let water = well.drawn(limit: Self.maxMoved - all.count)
+        moved += water.runs.map { $0.after(all.count) }
+        all += water.instances
+        let food = assets.food.drawn(s.animals, limit: Self.maxMoved - all.count)
+        moved += food.runs.map { $0.after(all.count) }
+        all += food.instances
         all.withUnsafeBytes { if $0.count > 0 { memcpy(buffer.contents() + Self.movedOffset, $0.baseAddress!, $0.count) } }
         ripples = s.net?.ripples
         let net = ((s.net?.cords ?? []) + s.boats.ropes).prefix(Self.maxCords)
@@ -646,6 +662,7 @@ final class Renderer: NSObject, MTKViewDelegate {
             if cascade == 0 {
                 drawMoved(e, buffer, shadow: true)
                 drawCords(e, buffer, cordShadow)
+                well.drawRopes(e, shadow: true) { _ in }
                 e.setRenderPipelineState(coverShadow)
                 drawCover(e, buffer, shadow: true)
                 e.setRenderPipelineState(skinnedShadow)
@@ -653,12 +670,7 @@ final class Renderer: NSObject, MTKViewDelegate {
                 e.setRenderPipelineState(staticShadow)
                 drawBaskets(e, buffer)
             }
-            if let hero = assets.hero, cascade == 0 {
-                e.setRenderPipelineState(skinnedShadow)
-                e.setVertexBuffer(buffer, offset: Self.modelOffset, index: 2)
-                e.setVertexBuffer(buffer, offset: Self.jointOffset, index: 4)
-                draw(e, hero.mesh)
-            }
+            if cascade == 0 { living.draw(e, .shadow) { [self] in visible($0, $1, volume) } }
             e.endEncoding()
         }
     }
@@ -721,11 +733,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         e.setFragmentBuffer(buffer, offset: Self.mirrorOffset, index: 1)
         e.setFragmentTexture(shadowMap, index: 2)
         let volume = planes(mirrored(u).viewProjection, reversed: true), eye = Float3(u.eye.x, u.eye.y, u.eye.z)
-        if let hero = assets.hero {
-            e.setRenderPipelineState(mirrorSkinned)
-            bindHero(e, buffer, hero)
-            draw(e, hero.mesh)
-        }
+        living.draw(e, .mirror) { [self] in visible($0, $1, volume) }
         e.setCullMode(.none)
         e.setRenderPipelineState(mirrorPerson)
         drawPeople(e, buffer, volume)
@@ -750,14 +758,6 @@ final class Renderer: NSObject, MTKViewDelegate {
         e.setFragmentTexture(assets.sky, index: 0)
         e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         e.endEncoding()
-    }
-
-    private func bindHero(_ e: MTLRenderCommandEncoder, _ buffer: MTLBuffer, _ hero: HeroAssets) {
-        e.setVertexBuffer(buffer, offset: Self.modelOffset, index: 2)
-        e.setVertexBuffer(buffer, offset: Self.jointOffset, index: 4)
-        e.setFragmentTexture(hero.baseColor, index: 0)
-        e.setFragmentTexture(hero.normalMap, index: 1)
-        e.setFragmentTexture(hero.roughness, index: 3)
     }
 
     private func bindGround(_ e: MTLRenderCommandEncoder) {
@@ -786,12 +786,8 @@ final class Renderer: NSObject, MTKViewDelegate {
         e.setFragmentBuffer(buffer, offset: 0, index: 1)
         e.setFragmentTexture(shadowMap, index: 2)
 
-        if let hero = assets.hero {
-            e.setRenderPipelineState(skinnedPipeline)
-            bindHero(e, buffer, hero)
-            draw(e, hero.mesh)
-        }
         let volume = planes(u.viewProjection, reversed: true)
+        living.draw(e, .scene) { [self] in visible($0, $1, volume) }
         let shown = near.filter { visible($0.chunk.center, $0.chunk.radius, volume) }
         drawVillage(e, shown.lazy.filter { $0.pass.rawValue < Village.Pass.blended.rawValue })
         if doors > 0, let door = assets.village.door {
@@ -803,6 +799,8 @@ final class Renderer: NSObject, MTKViewDelegate {
         }
         e.setDepthStencilState(writeDepth)
         drawMoved(e, buffer)
+        e.setCullMode(.back)
+        well.drawRopes(e) { [self] in bindMaps(e, $0) }
         e.setCullMode(.none)
         e.setRenderPipelineState(personPipeline)
         drawPeople(e, buffer, volume, fading: false)
@@ -840,6 +838,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         // Stains, contact shadows and lights, also the ones of the hulls on the water.
         drawVillage(e, shown.lazy.filter { $0.pass.rawValue >= Village.Pass.blended.rawValue })
         drawMoved(e, buffer, blended: true)
+        well.drawWater(e)
         if foam.contains(where: { $0.count > 0 }) {
             e.setCullMode(.none)
             e.setRenderPipelineState(wakePipeline)
