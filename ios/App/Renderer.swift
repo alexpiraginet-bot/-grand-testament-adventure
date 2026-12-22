@@ -198,9 +198,12 @@ final class Renderer: NSObject, MTKViewDelegate {
             d.colorTextureFormat = .bgra8Unorm
             d.outputTextureFormat = .bgra8Unorm
             d.colorProcessingMode = .perceptual
+            // Each scaler says which usage its textures need, so ask instead of assuming.
             if let scaler = d.makeSpatialScaler(device: device),
+               let input = texture(.bgra8Unorm, size.width, size.height, usage: [scaler.colorTextureUsage, .renderTarget, .shaderRead]),
                let output = texture(.bgra8Unorm, width, height, usage: [scaler.outputTextureUsage, .shaderRead]) {
-                scaler.colorTexture = screen
+                made = Targets(output: (width, height), color: color, depth: depth, resolved: resolved, screen: input)
+                scaler.colorTexture = input
                 scaler.outputTexture = output
                 made.scaler = scaler
                 made.upscaled = output
