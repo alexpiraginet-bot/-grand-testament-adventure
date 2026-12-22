@@ -12,7 +12,7 @@ public struct Leg: Equatable, Sendable {
 
 final class LakeChart {
     struct Contact { var margin, nx, nz: Double; var traffic: Bool }
-    private struct Lane { let a, b: Vec2; let radius: Double }
+    private struct Lane { let a, b: Vec2; let radius: Double; var boat: Int? }
 
     /// Half of the skiff and some water.
     private static let radius = Fleet.length * 0.5 * Fleet.plans[Fleet.skiff].scale + 0.27
@@ -23,6 +23,9 @@ final class LakeChart {
     private let limit: Double
     private let lanes: [Lane]
     private var tile = (Int.max, Int.max), shoals: [Vec2] = [], local: [Lane] = []
+    /// Boats that left their place leave their lane free.
+    var fleet: SkiffGuard?
+    private func isFree(_ l: Lane) -> Bool { l.boat.map { fleet?.isVacated($0) == true } ?? false }
 
     /// `story` is the boat of the last mission.
     init(_ terrain: Terrain, gate: Vec2, piers: [(x: Double, z: Double, length: Double, half: Double)], story: Vec2?) {
@@ -30,10 +33,10 @@ final class LakeChart {
         self.gate = gate
         limit = terrain.size * 0.5 - 65
         // The whole drift of a boat at work is kept free, with its length and its beam.
-        var lanes = Fleet.plans.enumerated().filter { $0.offset != Fleet.skiff }.map { _, plan in
+        var lanes = Fleet.plans.enumerated().filter { $0.offset != Fleet.skiff }.map { id, plan in
             let along = plan.drift + 3.08 * plan.scale
             func tip(_ d: Double) -> Vec2 { Vec2(plan.x + cos(plan.rot) * d, plan.z - sin(plan.rot) * d) }
-            return Lane(a: tip(-along), b: tip(along), radius: Self.radius + 1.58 * plan.scale)
+            return Lane(a: tip(-along), b: tip(along), radius: Self.radius + 1.58 * plan.scale, boat: id)
         }
         lanes += piers.map { Lane(a: Vec2($0.x, $0.z), b: Vec2($0.x, $0.z + $0.length), radius: Self.radius + $0.half + 0.15) }
         if let story { lanes.append(Lane(a: story, b: story, radius: 9.5)) }
@@ -78,7 +81,7 @@ final class LakeChart {
         inspect(limit - x, -1, 0, false)
         inspect(z + limit, 0, 1, false)
         inspect(limit - z, 0, -1, false)
-        for l in local {
+        for l in local where !isFree(l) {
             let t = Self.along(x, z, l.a, l.b), dx = x - l.a.x - (l.b.x - l.a.x) * t, dz = z - l.a.z - (l.b.z - l.a.z) * t, d = hypot(dx, dz)
             inspect(d - l.radius, dx / (d == 0 ? 1 : d), dz / (d == 0 ? 1 : d), true)
         }
@@ -99,7 +102,7 @@ final class LakeChart {
     /// A straight way with room for the hull all along.
     func clear(_ a: Vec2, _ b: Vec2) -> Bool {
         guard max(abs(a.x), abs(a.z), abs(b.x), abs(b.z)) <= limit else { return false }
-        for l in lanes {
+        for l in lanes where !isFree(l) {
             let r = l.radius * l.radius
             if Self.dist2(a, l.a, l.b) < r || Self.dist2(b, l.a, l.b) < r || Self.dist2(l.a, a, b) < r || Self.dist2(l.b, a, b) < r { return false }
             if Self.turn(a, b, l.a) * Self.turn(a, b, l.b) < 0 && Self.turn(l.a, l.b, a) * Self.turn(l.a, l.b, b) < 0 { return false }
@@ -151,9 +154,9 @@ final class LakeChart {
         for i in trail.indices.suffix(32).reversed() {
             let mark = trail[i]
             travelled += distance(last, mark)
-            if travelled >= budget || !clear(last, mark) { break }
+            if travelled >= budget || !clear(last, mark) || fleet?.isOccupied(last, mark) == true { break }
             let rest = distance(mark, gate)
-            if travelled + rest < budget && clear(mark, gate) {
+            if travelled + rest < budget && clear(mark, gate) && fleet?.isOccupied(mark, gate) != true {
                 best = trail[i...].reversed() + (rest > 1e-6 ? [gate] : [])
                 budget = travelled + rest
             }

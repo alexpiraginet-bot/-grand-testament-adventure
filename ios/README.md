@@ -1,15 +1,17 @@
 # Grand Testament Adventure para iPhone
 
-Versão nativa em Swift e Metal. Primeira fatia: andar por Cafarnaum até a praia. Decisões e etapas em
+Versão nativa em Swift e Metal. Cafarnaum já se joga; o resto do jogo está sendo portado por partes. Decisões e etapas em
 [`PLANO.md`](PLANO.md); destino de cada módulo da web em [`MAPA-MODULOS.md`](MAPA-MODULOS.md).
 
 ## Situação em 22/12/2026
 
 | Item | Estado |
 | --- | --- |
-| Lógica em Swift | 78 testes passaram no WSL, com o herói real, e no macOS, onde o teste do herói é pulado |
+| Lógica em Swift | 179 testes passaram no WSL, com o herói real. No macOS, a última execução (`dec8ab3`) passou nos 166 de então e pulou o do herói |
 | Porte comparado com o TypeScript | casas, rotas, colisões e caminhadas conferem com os números do original |
-| Objetos soltos (empurrar, pegar, pousar, arremessar, boiar) | física pronta, com 29 testes que só rodaram no WSL; **falta** desenhar os objetos e ligar os botões no app |
+| Cafarnaum no app | vila completa, moradores, objetos soltos, ofícios, feira, rede, lamparinas, manhã, pôr do sol e noite, sons, menu com mapa e Bíblia |
+| Barco, bancos, pedrinhas e espuma do nado | testados no WSL e com os shaders conferidos; **ainda não vistos** em Metal |
+| Ainda fora do app | animais, poço e telhados de perto, poses próprias do herói, companheiros, Galileia aberta, Templo, mergulho livre, modo foto e controle |
 | App para iPhone (arm64, sem assinatura) | compila com o Xcode 26.6 |
 | App no simulador | compila, abre, desenha a vila e a praia; o analógico anda e a falta do herói mostra o erro |
 | Herói dentro do app | **não executado**: a malha é privada e o runner é público; conferido só em desenho de CPU |

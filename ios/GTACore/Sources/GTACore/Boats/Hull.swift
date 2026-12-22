@@ -91,8 +91,9 @@ public struct HullResponse: Equatable, Sendable {
         wave = clamp((area / inertia).squareRoot() / length, 0.62, 1.28)
     }
 
-    func acceleration(_ speed: Double, force: Double, stroke: Double, brake: Double) -> Double {
-        (force * stroke * row - speed * ((0.277 + 0.179 * abs(speed)) * drag + brake)) / inertia
+    /// `pull` is the sail.
+    func acceleration(_ speed: Double, force: Double, stroke: Double, pull: Double = 0, brake: Double) -> Double {
+        (force * stroke * row + pull - speed * ((0.277 + 0.179 * abs(speed)) * drag + brake)) / inertia
     }
     func turning(_ speed: Double, _ rudder: Double) -> Double { (1.17 - 0.138 * min(5.8, abs(speed))) * rudder * turn }
 

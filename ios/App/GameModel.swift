@@ -122,6 +122,8 @@ final class GameModel {
     private(set) var journal = Journal()
     private(set) var crafts: [VillageTasks.Card] = []
     private(set) var foundPlaces: [Place] = []
+    /// The lost basket of the fisherman: who asks, where it floats, or who waits for it.
+    private(set) var favour: CreelFavour.Goal?
     private(set) var readingStep = 0
     private(set) var bibleNotice = ""
     private(set) var joltNotice = ""
@@ -263,7 +265,7 @@ final class GameModel {
         return FrameState(camera: game.camera(portrait: portrait), time: game.time,
                           hero: (Point3(x: game.hero.pos.x, y: game.motion.y, z: game.hero.pos.z), game.hero.heading, game.walkTime, game.walkWeight),
                           doors: doors, rings: game.contacts.rings, objects: objects, people: people,
-                          light: game.light, life: game.life, work: game.handwork, net: net(of: game), boats: game.boats)
+                          light: game.light, life: game.life, work: game.handwork, net: net(of: game), boats: game.boats, shore: game.shore, crew: game.neighbours?.crew)
     }
 
     private func net(of game: GameSimulation) -> NetPicture? {
@@ -320,6 +322,11 @@ final class GameModel {
             (goal, route) = (ride.isAway ? ride.home : nil, ride.route)
             h.bearing = ride.isAway ? degrees(game.bearing(ride.home)) : 0
         }
+        if let lake = game.lakeHint {
+            (h.objective, h.hint, h.narrative) = (lake.title, lake.message, "")
+            h.distance = lake.distance.map { Int($0.rounded()) }
+            h.bearing = lake.at.map { degrees(game.bearing($0)) } ?? 0
+        }
         h.found = game.story?.found?.name ?? ""
         if let p = game.pin {
             h.mark = p.label
@@ -332,12 +339,14 @@ final class GameModel {
         h.notice = game.notice.isEmpty ? Journey.sceneNotice(s, distance: away) : game.notice
         if let line = s.line { h.line = line }
         h.finished = s.phase == .done && game.story?.roam.phase == .off
-        h.talk = game.talk.current
+        h.talk = game.spoken
         h.action = game.target?.label
         h.hasChoice = game.hasChoice
         showHousehold(game, &h)
         h.actionSymbol = switch game.action {
-        case .call, .passage: "hand.wave.fill"
+        case .call, .passage, .greetSailor: "hand.wave.fill"
+        case .creel(.pick): "basket.fill"
+        case .creel: "bubble.left.fill"
         case .openDoor, .closeDoor: "door.left.hand.open"
         case .talk: "bubble.left.fill"
         case .gift: "gift.fill"
@@ -352,6 +361,8 @@ final class GameModel {
         case .station: "basket.fill"
         case .teach: "text.bubble.fill"
         case .net: "fish.fill"
+        case .skipStone: "circle.dotted"
+        case .standUp: "figure.stand"
         case .work(let action):
             switch action {
             case .take, .sweep: "hand.tap.fill"
@@ -433,6 +444,7 @@ final class GameModel {
         crafts = game.tasks.cards
         foundPlaces = story.map { t in t.region.places.filter { t.region.found.contains($0.id) } } ?? []
         readingStep = game.readingStep
+        favour = game.favour
     }
 
     /// Marks what was tapped on the map. False when nobody can stand there.

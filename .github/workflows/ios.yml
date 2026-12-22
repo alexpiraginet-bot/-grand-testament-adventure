@@ -36,13 +36,14 @@ jobs:
           key: vila-${{ hashFiles('src/**', 'public/**', 'ios/tools/assar-cenario.mjs', 'ios/tools/cenario/**', 'package-lock.json') }}
       # The generators below read the original modules, with the baked village at hand or not.
       - name: Bibliotecas dos módulos originais
-        run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+        # With the development ones: gerar-objetos runs the original physics engine.
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Assar a vila
         if: steps.vila.outputs.cache-hit != 'true'
         run: node ios/tools/assar-cenario.mjs
       - name: A referência ainda é a do TypeScript atual
         run: |
-          for g in gerar-referencias gerar-referencias-pessoas gerar-referencias-vida gerar-referencias-historia gerar-referencias-oficios gerar-referencias-barco gerar-objetos gerar-ruas gerar-sons gerar-projeto; do
+          for g in gerar-referencias gerar-referencias-pessoas gerar-referencias-vida gerar-referencias-historia gerar-referencias-oficios gerar-referencias-barco gerar-referencias-barcos-livres gerar-referencias-pescadores gerar-referencias-beira gerar-objetos gerar-ruas gerar-sons gerar-projeto; do
             node ios/tools/$g.mjs --conferir > $g.txt 2>&1 || echo "$g" >> diferentes.txt &
           done
           wait
@@ -176,6 +177,8 @@ jobs:
           foto rede 9 -diagnostico-sem-heroi -diagnostico-em -3.65,359.6,3.14 -diagnostico-usar "Lançar a rede|Tentar de novo" -qualidade 3 -medir
           foto cais-barco 9 -diagnostico-sem-heroi -diagnostico-em 24.6,351,3.3 -qualidade 3 -medir
           foto barco 24 -diagnostico-sem-heroi -diagnostico-em 24.3,356.4,3.14 -diagnostico-usar Embarcar -qualidade 3 -medir
+          foto pescador 9 -diagnostico-sem-heroi -diagnostico-em -26.5,359.5,0.85 -diagnostico-usar "Cumprimentar|Ajudar o pescador" -qualidade 3 -medir
+          foto pedrinha 9 -diagnostico-sem-heroi -diagnostico-em 9,333,3.14 -diagnostico-usar "Quicar pedrinha|Quicar pedrinha" -qualidade 3 -medir
           foto menu-mapa 9 -diagnostico-sem-heroi -diagnostico-em -9.1,33.5,2.55 -diagnostico-menu Mapa -qualidade 3
           foto menu-biblia 7 -diagnostico-sem-heroi -diagnostico-em -9.1,33.5,2.55 -diagnostico-menu Bíblia -qualidade 3
           foto menu-oficios 7 -diagnostico-sem-heroi -diagnostico-em -9.1,33.5,2.55 -diagnostico-menu Ofícios -qualidade 3
@@ -190,15 +193,15 @@ jobs:
       - name: Foto cais-barco
         if: always()
         run: bash ios/tools/miniatura.sh fotos/cais-barco.png cais-barco
-      - name: Foto oficina
+      - name: Foto pedrinha
         if: always()
-        run: bash ios/tools/miniatura.sh fotos/oficina.png oficina
-      - name: Foto rede
+        run: bash ios/tools/miniatura.sh fotos/pedrinha.png pedrinha
+      - name: Foto tarde
         if: always()
-        run: bash ios/tools/miniatura.sh fotos/rede.png rede
-      - name: Foto menu-mapa
+        run: bash ios/tools/miniatura.sh fotos/tarde.png tarde
+      - name: Foto pescador
         if: always()
-        run: bash ios/tools/miniatura.sh fotos/menu-mapa.png menu-mapa
+        run: bash ios/tools/miniatura.sh fotos/pescador.png pescador
       - name: Toque no simulador
         timeout-minutes: 11
         run: |

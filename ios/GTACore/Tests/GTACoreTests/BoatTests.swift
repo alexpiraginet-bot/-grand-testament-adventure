@@ -78,8 +78,8 @@ final class BoatTests: XCTestCase {
         for (s, e) in zip(reference.steps, reference.events) {
             XCTAssertEqual(frame, e.frame)
             if let use = s.use {
-                XCTAssertEqual(ride.targets(hero.pos).map { ["ride:" + $0.action.rawValue, $0.label] }, e.offers)
-                XCTAssertEqual(ride.use(BoatRide.Action(rawValue: String(use.dropFirst(5)))!, hero, loaded: false), e.says)
+                XCTAssertEqual(ride.targets(hero.pos).map { ["ride:" + $0.action.name, $0.label] }, e.offers)
+                XCTAssertEqual(ride.use(BoatRide.Action(String(use.dropFirst(5)))!, hero, loaded: false), e.says)
             }
             if let side = s.side { XCTAssertEqual(ride.dropAnchor(side), e.jumped == 1) }
             if s.helm != nil { XCTAssertEqual(ride.takeHelm(), e.taken == 1) }

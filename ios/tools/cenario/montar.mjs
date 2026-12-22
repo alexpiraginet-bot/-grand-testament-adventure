@@ -127,7 +127,7 @@ export async function assemble() {
       work.begin(p);
       work.end();
     }},
-  }, crafts: [...await crafts(work.group), ...boats(shore, harbor)]};
+  }, crafts: [...await crafts(work.group), ...boats(shore, harbor), ...await pastimes(town.terrain ?? terrain)]};
 }
 
 /** The shapes that the app places itself: what stands on the workshop tables, each fragment of what breaks, and the catch of the net. */
@@ -151,6 +151,16 @@ async function crafts(group) {
   return found;
 }
 
+/** The stone that he skips over the lake and a drop of its water. */
+async function pastimes(terrain) {
+  const {pebble} = await load('shore-skipping.ts'), {createSwimWake} = await load('swim-wake.ts'), scene = new THREE.Scene();
+  createSwimWake(scene, terrain, false, false);
+  const drop = scene.children.find(o => o.name === 'Gotas do lago');
+  // Long in z here: the app turns z to where it flies.
+  drop.geometry.rotateX(Math.PI / 2);
+  return [{name: 'Praia / Seixo', object: pebble()}, {name: 'Praia / Gota', object: drop}];
+}
+
 /** The boats and what belongs to the one he rows: the app moves all of it. A boat of the horizon is shared by those of the same sail and colour. */
 function boats(shore, harbor) {
   const {BOATS, boatPose, SKIFF} = FLEET, found = [], m = new THREE.Matrix4(), kinds = new Map();
@@ -172,11 +182,15 @@ function boats(shore, harbor) {
   found.push(own('remo'), own('prancha'), own('água'));
   // The app gives the foam the light of the hour.
   found.at(-1).object.material.color.setScalar(1);
+  // The lost basket of a fisherman, and the straps that hold it to a back.
+  found.push({name: 'Barco / cesto', object: harbor.basket.model(true)}, {name: 'Barco / cesto ao longe', object: harbor.basket.model(false)});
+  harbor.carrier.update(0, 0, {x: 0, z: 0}, 'returned', new THREE.Group(), null, boatPose(BOATS[SKIFF], 0, SKIFF));
+  found.push({name: 'Barco / alças', object: shore.getObjectByName('Alças de junco')});
   if (found.length < BOATS.length + kinds.size || !BOATS[SKIFF]) throw Error('Faltam barcos no cenário: ' + found.map(f => f.name).join());
   return found;
 }
 /** Drawn by `boats`, so not a fixed part of the harbour. */
-const AFLOAT = /^(Pranchas, remos|Velame de linho|Frota ao longe|Contato dos cascos|Amarras dos barcos|Prancha de embarque)/;
+const AFLOAT = /^(Pranchas, remos|Velame de linho|Frota ao longe|Contato dos cascos|Amarras dos barcos|Prancha de embarque|Cesto de junco e boias|Alças de junco)/;
 
 /** Where birds sing and the lake is heard, as src/main.ts chooses them along the way. */
 function habitats(terrain, keep, trees) {

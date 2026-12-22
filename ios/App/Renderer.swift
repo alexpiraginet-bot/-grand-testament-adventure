@@ -13,7 +13,7 @@ private struct FrameUniforms {
     var right = Float4(0, 0, 0, 0), up = Float4(0, 0, 0, 0), forward = Float4(0, 0, 0, 0)
     var soil = Float4(0, 0, 0, 0), cover = Float4(0, 0, 0, 0)
     var rings = (Float4(0, 0, 0, 0), Float4(0, 0, 0, 0), Float4(0, 0, 0, 0), Float4(0, 0, 0, 0))
-    var sky = Float4(1, 0, 0, 0), lamp = Float4(0, 0, 0, 0), glow = Float4(0, 0, 0, 0)
+    var sky = Float4(1, 0, 0, 0), lamp = Float4(0, 0, 0, 0), glow = Float4(0, 0, 0, 0), water = Float4(0, 0, 0, 0)
 }
 
 struct FrameState {
@@ -29,6 +29,8 @@ struct FrameState {
     var work: Handwork?
     var net: NetPicture?
     var boats: BoatPicture
+    var shore: ShorePicture
+    var crew: FishingCrew?
 }
 
 final class Renderer: NSObject, MTKViewDelegate {
@@ -42,7 +44,7 @@ final class Renderer: NSObject, MTKViewDelegate {
     private static let basketOffset = peopleOffset + maxPeople * personStride
     private static let maxMoved = 1024, movedOffset = basketOffset + maxPeople * 64
     private static let maxCords = 1280, cordOffset = movedOffset + maxMoved * SceneryFile.instanceStride
-    private static let maxWake = 512, wakeOffset = (cordOffset + maxCords * MemoryLayout<CordSegment>.stride + 255) & ~255
+    private static let maxWake = 512 + SwimWake.mostVertices, wakeOffset = (cordOffset + maxCords * MemoryLayout<CordSegment>.stride + 255) & ~255
     private static let mirrorOffset = (wakeOffset + maxWake * MemoryLayout<BoatWake.Vertex>.stride + 255) & ~255
 
     private let assets: SceneAssets
@@ -54,14 +56,14 @@ final class Renderer: NSObject, MTKViewDelegate {
     private var cords = 0
     private var halos: [Hearths.Halo] = []
     private var ripples: [WaterRipple]?
-    /// Vertices of the foam of the bow and of the oars, and the light on it.
-    private var wake = 0, swirls = 0, foam = SIMD2<Float>(1, 1)
+    /// Foam on the lake: vertices of the bow, of the oars and of the swimmer, and the light on each.
+    private var foam: [(count: Int, light: SIMD4<Float>)] = []
     private let staticPipeline, skinnedPipeline, lakePipeline, skyPipeline, tonePipeline, copyPipeline: MTLRenderPipelineState
     private let solidPipeline, leafPipeline, blendPipeline, addPipeline, coverPipeline, contactPipeline: MTLRenderPipelineState
     private let mirrorGround, mirrorSkinned, mirrorSolid, mirrorLeaf, mirrorSky: MTLRenderPipelineState
     private let shore: LakeShore
     private let skinnedShadow, solidShadow, leafShadow, coverShadow, staticShadow: MTLRenderPipelineState
-    private let personPipeline, basketPipeline, mirrorPerson, mirrorBasket: MTLRenderPipelineState
+    private let personPipeline, fadingPipeline, basketPipeline, mirrorPerson, mirrorBasket: MTLRenderPipelineState
     /// The residents of this frame, and where the matrices of each kind of basket start.
     private var crowd: [DrawnPerson] = []
     private var baskets: [(mesh: DrawMesh, start: Int, count: Int)] = []
@@ -182,6 +184,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         skinnedShadow = try pipeline("skinnedShadow", nil, .invalid, depth: .depth32Float)
         staticShadow = try pipeline("staticShadow", nil, .invalid, depth: .depth32Float)
         personPipeline = try pipeline("personVertex", "personFragment", .rgba16Float, depth: .depth32Float, samples: samples)
+        fadingPipeline = try pipeline("personVertex", "personFragment", .rgba16Float, depth: .depth32Float, samples: samples, cutout: true)
         basketPipeline = try pipeline("basketVertex", "basketFragment", .rgba16Float, depth: .depth32Float, samples: samples)
         mirrorPerson = try mirror("personVertex", "personFragment")
         mirrorBasket = try mirror("basketVertex", "basketFragment")
@@ -318,7 +321,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         let doors = min(state.doors.count, Self.maxDoors)
         cover.update(Vec2(state.hero.position.x, state.hero.position.z), dt)
         writeCover(to: buffer)
-        writePeople(state.people, to: buffer)
+        writePeople(state.people, state.crew, to: buffer)
         writeMoved(state, to: buffer)
         let mirror = targets.mirror != nil && state.camera.eye.y > 0.05 && state.camera.eye.y < LakeShore.range && shore.near(state.camera.eye.x, state.camera.eye.z)
         let uniforms = write(state, doors: doors, aspect: Float(width) / Float(height), mirror: mirror, to: buffer)
@@ -372,6 +375,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         u.groundLight = light(tinted(0x7d6c4f, day.bounce, first.bounce, 1.36 * fill), Float(assets.heights.width))
         u.fog = light(tinted(0x9daab9, day.haze, first.haze, 1), mirror ? 1 : 0)
         u.sky = light(day.sky, 0)
+        u.water = light(day.water, settings.mirrorScale > 0 ? 1 : 0)
         let place = Vec2(s.hero.position.x, s.hero.position.z), glow = Hearths.glow(day, time: s.time)
         u.glow = light(glow, 0)
         halos = assets.hearths.pierHalos(glow.z, hero: place)
@@ -430,15 +434,15 @@ final class Renderer: NSObject, MTKViewDelegate {
         coverRuns[index] = (cover.version, runs)
     }
 
-    private func writePeople(_ people: Townspeople, to buffer: MTLBuffer) {
-        crowd = Array(people.drawn.prefix(Self.maxPeople))
+    private func writePeople(_ people: Townspeople, _ crew: FishingCrew?, to buffer: MTLBuffer) {
+        crowd = Array(((crew?.drawn ?? []) + people.drawn).prefix(Self.maxPeople))
         var held: [Cargo: [[Mat4]]] = [:]
         for (i, p) in crowd.enumerated() {
             let at = buffer.contents() + Self.peopleOffset + i * Self.personStride
-            people.joints(of: p.id).withUnsafeBytes { at.copyMemory(from: $0.baseAddress!, byteCount: min($0.count, Self.personPlace)) }
+            (p.id < 0 ? crew?.joints(of: p.id) ?? [] : people.joints(of: p.id)).withUnsafeBytes { at.copyMemory(from: $0.baseAddress!, byteCount: min($0.count, Self.personPlace)) }
             at.storeBytes(of: p.root, toByteOffset: Self.personPlace, as: Mat4.self)
             let dye = personDye(palette: p.palette, male: assets.people.figures[p.figure]?.male ?? true)
-            at.storeBytes(of: Float4(dye.x, dye.y, dye.z, 0), toByteOffset: Self.personPlace + 64, as: Float4.self)
+            at.storeBytes(of: Float4(dye.x, dye.y, dye.z, p.fade), toByteOffset: Self.personPlace + 64, as: Float4.self)
             if let b = p.basket { held[b.kind, default: [[], [], []]][b.level].append(b.transform) }
         }
         baskets = []
@@ -474,13 +478,21 @@ final class Renderer: NSObject, MTKViewDelegate {
         let boats = assets.boats.drawn(s.boats, hero: hero, detail: settings.detail, limit: Self.maxMoved - all.count)
         moved += boats.runs.map { $0.after(all.count) }
         all += boats.instances
+        let shore = assets.shore.drawn(s.shore, limit: Self.maxMoved - all.count)
+        moved += shore.runs.map { $0.after(all.count) }
+        all += shore.instances
         all.withUnsafeBytes { if $0.count > 0 { memcpy(buffer.contents() + Self.movedOffset, $0.baseAddress!, $0.count) } }
         ripples = s.net?.ripples
         let net = ((s.net?.cords ?? []) + s.boats.ropes).prefix(Self.maxCords)
-        let water = (s.boats.wake + s.boats.swirls).prefix(Self.maxWake)
-        (wake, swirls) = (min(s.boats.wake.count, water.count), max(0, water.count - s.boats.wake.count))
-        foam = [Float(0.15 + 1.26 * s.boats.light), Float(0.18 + 1.28 * s.boats.light)]
-        water.withUnsafeBytes { if $0.count > 0 { memcpy(buffer.contents() + Self.wakeOffset, $0.baseAddress!, $0.count) } }
+        let light = SIMD4<Float>(repeating: Float(s.boats.light)), tint = s.shore.tint
+        foam.removeAll(keepingCapacity: true)
+        var room = Self.maxWake
+        for (strip, tone) in [(s.boats.wake, 0.15 + 1.26 * light), (s.boats.swirls, 0.18 + 1.28 * light), (s.shore.foam, SIMD4(tint.x, tint.y, tint.z, 0))] {
+            let n = min(strip.count, room), start = Self.wakeOffset + (Self.maxWake - room) * MemoryLayout<BoatWake.Vertex>.stride
+            strip.withUnsafeBytes { if n > 0 { memcpy(buffer.contents() + start, $0.baseAddress!, n * MemoryLayout<BoatWake.Vertex>.stride) } }
+            foam.append((n, tone))
+            room -= n
+        }
         cords = net.count
         net.withUnsafeBytes { if $0.count > 0 { memcpy(buffer.contents() + Self.cordOffset, $0.baseAddress!, $0.count) } }
     }
@@ -493,8 +505,10 @@ final class Renderer: NSObject, MTKViewDelegate {
         e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 18, instanceCount: cords)
     }
 
-    private func drawPeople(_ e: MTLRenderCommandEncoder, _ buffer: MTLBuffer, _ volume: [Float4], shadow: Bool = false) {
+    /// `fading` picks only those who are whole or only those who come into view; nil draws everyone.
+    private func drawPeople(_ e: MTLRenderCommandEncoder, _ buffer: MTLBuffer, _ volume: [Float4], shadow: Bool = false, fading: Bool? = nil) {
         for (i, p) in crowd.enumerated() where !shadow || p.castsShadow {
+            if let fading, fading != (p.fade < 1) { continue }
             let c = Float3(Float(p.position.x), Float(p.position.y) + 0.9, Float(p.position.z))
             guard visible(c, 1.3, volume), let figure = assets.people.figures[p.figure], let level = figure.levels[p.level] else { continue }
             let at = Self.peopleOffset + i * Self.personStride
@@ -791,7 +805,11 @@ final class Renderer: NSObject, MTKViewDelegate {
         drawMoved(e, buffer)
         e.setCullMode(.none)
         e.setRenderPipelineState(personPipeline)
-        drawPeople(e, buffer, volume)
+        drawPeople(e, buffer, volume, fading: false)
+        if crowd.contains(where: { $0.fade < 1 }) {
+            e.setRenderPipelineState(fadingPipeline)
+            drawPeople(e, buffer, volume, fading: true)
+        }
         e.setRenderPipelineState(basketPipeline)
         drawBaskets(e, buffer)
         drawCords(e, buffer, cordPipeline)
@@ -822,15 +840,17 @@ final class Renderer: NSObject, MTKViewDelegate {
         // Stains, contact shadows and lights, also the ones of the hulls on the water.
         drawVillage(e, shown.lazy.filter { $0.pass.rawValue >= Village.Pass.blended.rawValue })
         drawMoved(e, buffer, blended: true)
-        if wake + swirls > 0 {
+        if foam.contains(where: { $0.count > 0 }) {
             e.setCullMode(.none)
             e.setRenderPipelineState(wakePipeline)
             e.setVertexBuffer(buffer, offset: Self.wakeOffset, index: 0)
-            for (start, count, texture, tone) in [(0, wake, assets.wake, foam.x), (wake, swirls, assets.swirl, foam.y)] where count > 0 {
-                var light = tone
-                e.setFragmentBytes(&light, length: 4, index: 2)
+            var start = 0
+            for (strip, texture) in zip(foam, [assets.wake, assets.swirl, assets.strokes]) {
+                var light = strip.light
+                e.setFragmentBytes(&light, length: 16, index: 2)
                 e.setFragmentTexture(texture, index: 0)
-                e.drawPrimitives(type: .triangle, vertexStart: start, vertexCount: count)
+                if strip.count > 0 { e.drawPrimitives(type: .triangle, vertexStart: start, vertexCount: strip.count) }
+                start += strip.count
             }
         }
         if let ripples, !ripples.isEmpty {

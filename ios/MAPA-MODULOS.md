@@ -68,7 +68,8 @@ Destino: GTACore e App.
 | `gamepad`, `gamepad-focus`, `gamepad-input` | Input.swift | GameController |
 | `look`, `postfx` | Shaders.metal | oclusão e tratamento de imagem |
 | `display-camera`, `preferences` | Settings.swift |  |
-| `lake-ripple-depth`, `lake-wind`, `swim-wake`, `wet-cloth` | Shaders.metal |  |
+| `swim-wake` | Shore/SwimWake.swift | espuma, gotas e anéis, comparados quadro a quadro |
+| `lake-ripple-depth`, `lake-wind`, `wet-cloth` | Shaders.metal |  |
 | `photo`, `portrait-actor`, `portrait-geometry`, `portrait-pose` | Photo.swift |  |
 | `bench`, `bench-batches`, `scene-memory`, `session-log`, `simulation-settings` | Instruments e -medir | as medições passam a ser as do Xcode |
 | `context-action`, `interactions`, `quick-wheel` | GameSimulation.swift |  |
@@ -83,7 +84,8 @@ Destino: GTACore e App.
 | `companion-camera`, `companions`, `companions-camera`, `companions-landing`, `companions-trail`, `guiding-neighbour`, `story-contact`, `walk-in-step` | Companions.swift |  |
 | `crowd-scene`, `household`, `local-talk`, `polite-pose`, `resident-actor`, `resident-models`, `residents` | Residents.swift |  |
 | `street-cargo`, `street-contact`, `street-guide-path`, `street-guide-pose`, `street-motion`, `street-neighbours`, `street-reaction-pose`, `street-routines`, `street-space`, `street-voice`, `street-voice-bank` | Street.swift |  |
-| `encounters`, `teaching-bible`, `teaching-journey`, `visit-checkpoint`, `world-state` | Encounters.swift |  |
+| `encounters`, `teaching-bible`, `teaching-journey`, `visit-checkpoint` | Encounters.swift |  |
+| `world-state` | Story/WorldRecord.swift | só os encontros; o resto do registro ainda não é usado |
 | `bible`, `bibleui`, `episode-links`, `episodes` | Bible.swift | texto literal com referência |
 | `journal`, `navigation`, `neighbour-map`, `places`, `radar` | Journal.swift, Radar.swift |  |
 | `cartography`, `cartography-ink`, `cartography-route`, `cartography-terrain`, `worldmap`, `worldmap-dive`, `worldmap-home`, `worldmap-terraces` | Map.swift |  |
@@ -105,7 +107,7 @@ Destino: GTACore e App.
 | `quarter`, `quarter-cloth`, `quarter-curves`, `quarter-goods`, `quarter-ground`, `quarter-house`, `quarter-kit`, `quarter-light`, `quarter-lines`, `quarter-lod`, `quarter-masonry`, `quarter-net`, `quarter-pantry`, `quarter-vines`, `quarter-worker` | Quarter.swift |  |
 | `door-arrival`, `fabric-source`, `prop-grounding`, `settlement-details`, `village-detail-r13`, `village-facade-layout`, `village-furnishings`, `village-light`, `village-tape` | Village.swift |  |
 | `town-audio`, `town-life-layout`, `yard-sound` | Audio.swift |  |
-| `bench-rest` | Rest.swift |  |
+| `bench-rest` | Shore/BenchRest.swift | sem a pose sentada do herói |
 | `ground-cover`, `ground-cover-layout`, `ground-cover-shapes`, `ground-village`, `grove`, `grove-camera`, `grove-layout`, `grove-shapes`, `grove-textures`, `rock-batches`, `rock-grounding` | Vegetation.swift | instâncias na GPU |
 
 ## Etapa 5 · animais e água
@@ -117,13 +119,16 @@ Destino: GTACore e App.
 | `animal-care`, `animal-space`, `fauna-assets-manifest`, `fauna-audio`, `fauna-audio-manifest`, `fauna-avoidance`, `fauna-gestures`, `fauna-population`, `fauna-renderer`, `fauna-simulation`, `fauna-steering` | Fauna.swift |  |
 | `donkey-bond`, `donkey-gait`, `donkey-nuzzle`, `donkey-pad`, `mount-controller`, `pat-approach`, `pat-camera`, `pat-pose`, `rider-pose`, `rider-transfer`, `riding`, `riding-map`, `riding-trip`, `riding-visual`, `riding-world`, `tow-camera` | Riding.swift |  |
 | `boat-contact`, `boat-deck`, `free-boat-pilot`, `free-boat-play`, `free-boat-rig`, `free-boat-water`, `hull-response`, `lake-voyage-ports`, `lake-voyage-rig`, `lake-voyage-water`, `regional-boat`, `return-trip`, `visit-boat`, `water-path` | Boats.swift |  |
-| `first-pier-access`, `first-pier-bridges`, `first-pier-channel`, `first-pier-gates`, `first-pier-helm`, `harbor`, `harbor-fishing`, `harbor-fleet`, `harbor-mesh`, `harbor-pier`, `harbor-ride`, `harbor-ride-buoyancy`, `harbor-ride-crew`, `harbor-ride-pilot`, `harbor-ride-rig`, `harbor-sky`, `harbor-strand`, `pier-grip`, `pier-tools`, `regional-pier-access` | Harbor.swift |  |
-| `cast-net-placement`, `cast-net-water-placement`, `cedro-lashing`, `creel-carrier`, `fisher-basket`, `fisher-loan`, `fisher-markers`, `fishing-shore`, `fishing-shore-bank`, `fishing-shore-tackle` | Fishing.swift |  |
+| `first-pier-access`, `first-pier-bridges`, `first-pier-channel`, `first-pier-gates`, `first-pier-helm`, `harbor`, `harbor-fishing`, `harbor-fleet`, `harbor-mesh`, `harbor-pier`, `harbor-ride`, `harbor-ride-buoyancy`, `harbor-ride-pilot`, `harbor-ride-rig`, `harbor-sky`, `harbor-strand`, `pier-grip`, `pier-tools`, `regional-pier-access` | Harbor.swift |  |
+| `cast-net-placement`, `cast-net-water-placement`, `cedro-lashing`, `fisher-loan`, `fisher-markers`, `fishing-shore`, `fishing-shore-bank`, `fishing-shore-tackle` | Fishing.swift |  |
+| `creel-carrier`, `fisher-basket`, `lake-basket` | Boats/Creel.swift, Boats/BasketDrift.swift, Boats/CreelFavour.swift | sem as visitas de barco às outras cidades |
+| `harbor-ride-crew` | Boats/FishingCrew.swift | com os alcances do computador, também no iPhone |
 | `anchor-buoy`, `anchor-encounter`, `anchor-story`, `anchor-view`, `anchor-visit`, `buoy-contact`, `stone-anchor` | Anchor.swift |  |
 | `dive-bubbles`, `dive-camera`, `dive-caustics`, `dive-controls`, `dive-light-map`, `dive-optics`, `dive-scene`, `free-dive` | Dive.swift |  |
-| `lake-basket`, `lake-bed-life`, `lake-quay-batches`, `lake-quay-buildings`, `lake-quay-layout`, `lake-quay-props`, `lake-quay-rig`, `lake-quay-scene`, `lake-quay-shore`, `lake-quay-worker`, `lake-quay-yard`, `lake-shoal`, `lake-tilapia` | Lake.swift |  |
+| `lake-bed-life`, `lake-quay-batches`, `lake-quay-buildings`, `lake-quay-layout`, `lake-quay-props`, `lake-quay-rig`, `lake-quay-scene`, `lake-quay-shore`, `lake-quay-worker`, `lake-quay-yard`, `lake-shoal`, `lake-tilapia` | Lake.swift |  |
 | `portage`, `portage-art`, `portage-grip` | Portage.swift |  |
-| `shore-detail-r13`, `shore-skip-pose`, `shore-skipping` | Shore.swift |  |
+| `shore-skipping` | Shore/StoneSkipping.swift | sem a pose do braço |
+| `shore-detail-r13`, `shore-skip-pose` | Shore/ |  |
 
 ## Etapa 6 · Galileia aberta
 

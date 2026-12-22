@@ -9,7 +9,7 @@ public struct Helm: Equatable, Sendable {
     public init(x: Double = 0, y: Double = 0, run: Bool = false) { self.x = x; self.y = y; self.run = run }
 }
 
-public final class SkiffPilot {
+public final class SkiffPilot: MovingHull {
     public enum Phase: String, Sendable { case tied, board, launch, free, floating, brake, `return`, dock, moored, land }
     public enum Alert: Sendable { case fleet, edge }
 
@@ -20,14 +20,17 @@ public final class SkiffPilot {
     private static let legSeconds = 2.25, warp = berth.z + 6.4
 
     public private(set) var phase = Phase.tied
-    public private(set) var x = berth.x, z = berth.z, heading = tiedHeading
-    public private(set) var speed = 0.0, turn = 0.0, sway = 0.0
+    public private(set) var x = berth.x, z = berth.z
+    public internal(set) var heading = tiedHeading
+    public internal(set) var speed = 0.0, turn = 0.0, sway = 0.0
     /// Angle and strength of the oars.
     public private(set) var stroke = 0.0, effort = 0.0
     public private(set) var elapsed = 0.0, time = 0.0
     public private(set) var travelled = 0.0, trips = 0
     public private(set) var alert: Alert?
     let chart: LakeChart
+    /// The boats that he took and left on the lake.
+    var fleet: SkiffGuard? { didSet { chart.fleet = fleet } }
     private var path = [Leg(gate)]
     private var contacts: [LakeChart.Contact] = []
     private var checked: Vec2?
@@ -36,6 +39,7 @@ public final class SkiffPilot {
     init(_ chart: LakeChart) { self.chart = chart }
 
     var pos: Vec2 { Vec2(x, z) }
+    var place: HullPlace { HullPlace(x: x, z: z, heading: heading) }
     private static func angle(_ a: Double) -> Double { atan2(sin(a), cos(a)) }
     private static func blend(_ x: Double) -> Double { x * x * (3 - 2 * x) }
     private static func near(_ x: Double, _ y: Double, _ k: Double, _ dt: Double) -> Double { y + (x - y) * exp(-k * dt) }
@@ -85,7 +89,9 @@ public final class SkiffPilot {
     /// Free water where he would fall, with the way that the boat still has.
     public func clearSide(_ side: Double) -> Bool {
         guard phase == .free, abs(side) == 1, chart.margin(x, z) >= 0.28 else { return false }
-        let v = velocity, dx = cos(heading) * side * 3.85 + v.x * 0.81, dz = sin(heading) * side * 3.85 + v.z * 0.81
+        let v = velocity
+        if fleet?.clearSide(place, side, v) == false { return false }
+        let dx = cos(heading) * side * 3.85 + v.x * 0.81, dz = sin(heading) * side * 3.85 + v.z * 0.81
         return [0.52, 0.8, 1].allSatisfy { k in
             let p = Vec2(x + k * dx, z + k * dz)
             return !(chart.terrain.heightAt(p) > -1.36) && !(chart.margin(p.x, p.z) < -2.23)
@@ -136,6 +142,7 @@ public final class SkiffPilot {
         (speed, turn, sway, effort, stroke, time) = (0, 0, 0, 0, 0, 0)
         (x, z, heading, path) = (Self.berth.x, Self.berth.z, Self.tiedHeading, [Leg(Self.gate)])
         change(.tied)
+        fleet?.reserve(place)
     }
 
     // MARK: Movement
@@ -195,7 +202,7 @@ public final class SkiffPilot {
 
     private func manual(_ input: Helm, _ dt: Double) -> Double {
         let steering = phase == .free ? clamp(input.x, -1, 1) : 0, thrust = phase == .free ? clamp(input.y, -1, 1) : 0
-        let power = abs(thrust) > 0.075 ? thrust : 0, rudder = abs(steering) > 0.075 ? steering : 0, hull = Self.hull
+        let power = abs(thrust) > 0.075 ? thrust : 0, rudder = abs(steering) > 0.075 ? steering : 0, hull = Self.hull, prior = heading
         turn = Self.near(turn, hull.turning(speed, rudder), 3.85 * hull.damping, dt)
         heading = Self.angle(heading + turn * dt)
         // Pulling against the way brakes before the oars drive the hull astern.
@@ -223,6 +230,10 @@ public final class SkiffPilot {
                 sway += impulse * across
             }
         }
+        if let slide = fleet?.slide(self, prior: prior, dx, dz) {
+            (dx, dz) = slide
+            alert = .fleet
+        }
         let room = chart.margin(x + dx, z + dz)
         if room > 0.39 || room > edge {
             x += dx
@@ -247,17 +258,27 @@ public final class SkiffPilot {
         return abs(Self.angle(goal - heading))
     }
 
+    /// A step on a way of its own. The boats that he left there make room; until then it waits.
+    private func advance(_ prior: Double, _ dx: Double, _ dz: Double, _ goal: Vec2, _ dt: Double) -> Bool {
+        if fleet?.pass(place, prior: prior, dx, dz, goal: goal, dt) == false {
+            (heading, speed, turn, alert) = (prior, 0, 0, .fleet)
+            return false
+        }
+        x += dx
+        z += dz
+        alert = nil
+        return true
+    }
+
     private func home(_ dt: Double) -> Double {
-        let next = path[path.count - 1], d = distance(pos, next.at)
+        let next = path[path.count - 1], d = distance(pos, next.at), prior = heading
         var bearing = atan2(next.at.x - x, z - next.at.z)
         if let arc = next.arc { bearing = arc.start + Self.angle(arc.end - arc.start) * clamp(1 - d / arc.length) }
         let error = d > 0.03 ? point(bearing, dt) : 0, cruise = 3.55
         let aim = error > 0.71 ? 0 : next.through ? cruise : min(cruise, (2 * 1.6 * d).squareRoot())
         speed = towards(speed, aim, dt * (speed > aim ? 1.75 : 1.28))
         let step = min(speed * dt, d), k = d < 1e-8 ? 1 : step / d
-        x += (next.at.x - x) * k
-        z += (next.at.z - z) * k
-        alert = nil
+        guard advance(prior, (next.at.x - x) * k, (next.at.z - z) * k, next.at, dt) else { return 0 }
         if step >= d {
             if !next.through { speed = 0 }
             if path.count > 1 { path.removeLast() } else { change(.dock) }
@@ -267,13 +288,12 @@ public final class SkiffPilot {
 
     /// The protected water between the ropes and the gate. It comes back stern first, so it never sweeps over the pier.
     private func channel(outward: Bool, _ dt: Double) -> Double {
-        let goal = outward ? Self.gate.z : Self.berth.z, d = abs(goal - z), tied = Self.tiedHeading
+        let goal = outward ? Self.gate.z : Self.berth.z, d = abs(goal - z), tied = Self.tiedHeading, prior = heading
         let error = point(tied + Self.angle(.pi - tied) * Self.blend(clamp((z - Self.berth.z) / 5)), dt)
         let target = error > 0.15 ? 0 : min(outward ? 2.17 : 1.85, (2 * 1.12 * d).squareRoot())
         speed = towards(speed, outward ? target : -target, 1.23 * dt)
         let step = min(abs(speed) * dt, d)
-        z += outward ? step : -step
-        alert = nil
+        guard advance(prior, 0, outward ? step : -step, outward ? Self.gate : Self.berth.pos, dt) else { return 0 }
         if step >= d {
             (z, speed, turn, sway, heading) = (goal, 0, 0, 0, outward ? .pi : tied)
             change(outward ? .free : .moored)

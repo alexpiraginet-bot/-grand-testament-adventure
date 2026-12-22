@@ -20,6 +20,7 @@ struct Frame {
     float4 sky;          // how much of the morning, sunset and night skies
     float4 lamp;         // the fire of the room he is in, and its strength
     float4 glow;         // lamps of the doors, their light on the walls, lamps of the piers
+    float4 water;        // tint of the lake far away, 1 when this level draws its mirror
 };
 
 struct StaticVertex {
@@ -487,14 +488,15 @@ struct WakeVertex {
     packed_float3 at;
     float strength;
     packed_float2 uv;
-    float pad[2];
+    float shade;             // darker towards the edges of a stroke
+    float pad;
 };
 
 struct WakeVaryings {
     float4 position [[position]];
     float3 world;
     float2 uv;
-    float strength;
+    float strength, shade;
 };
 
 vertex WakeVaryings wakeVertex(uint id [[vertex_id]], const device WakeVertex *v [[buffer(0)]], constant Frame &f [[buffer(1)]]) {
@@ -503,15 +505,16 @@ vertex WakeVaryings wakeVertex(uint id [[vertex_id]], const device WakeVertex *v
     out.position = f.viewProjection * float4(out.world, 1);
     out.uv = float2(v[id].uv);
     out.strength = v[id].strength;
+    out.shade = v[id].shade;
     return out;
 }
 
-fragment float4 wakeFragment(WakeVaryings in [[stage_in]], constant Frame &f [[buffer(1)]], constant float &light [[buffer(2)]],
+fragment float4 wakeFragment(WakeVaryings in [[stage_in]], constant Frame &f [[buffer(1)]], constant float4 &light [[buffer(2)]],
                              texture2d<float> foam [[texture(0)]]) {
     float4 texel = foam.sample(repeatSampler, in.uv);
     float alpha = texel.a * in.strength;
     if (alpha < 0.0039f) discard_fragment();
-    return float4(withFog(texel.rgb * light, in.world, f), alpha);
+    return float4(withFog(texel.rgb * light.rgb * (1 - in.shade), in.world, f), alpha);
 }
 
 // MARK: Glow of the lamps (GTACore/Hearths.swift)
@@ -682,9 +685,10 @@ struct PersonVaryings {
     float2 uv;
     float3 dye;
     float roughness [[flat]];
+    float fade [[flat]];
 };
 
-/// `joints` holds the 31 of the skeleton, then the place in the world, then the colour of the cloth.
+/// `joints` holds the 31 of the skeleton, then the place in the world, then the colour of the cloth and how much of him is seen.
 vertex PersonVaryings personVertex(uint id [[vertex_id]], const device SkinnedVertex *v [[buffer(0)]], constant Frame &f [[buffer(1)]],
                                    const device float4x4 *joints [[buffer(4)]], const device float *strength [[buffer(5)]],
                                    constant float2 &part [[buffer(6)]]) {
@@ -696,6 +700,7 @@ vertex PersonVaryings personVertex(uint id [[vertex_id]], const device SkinnedVe
     out.uv = float2(v[id].uv[0], 1 - v[id].uv[1]);
     out.dye = part.y > 0 ? 1 + (joints[32][0].rgb - 1) * strength[id] : float3(1);
     out.roughness = part.x;
+    out.fade = joints[32][0].w;
     return out;
 }
 
@@ -703,6 +708,12 @@ fragment float4 personFragment(PersonVaryings in [[stage_in]], bool front [[fron
                                texture2d<float> colorMap [[texture(0)]], texture2d<float> normalMap [[texture(1)]],
                                depth2d_array<float> shadowMap [[texture(2)]], texture2d<float> surfaceMap [[texture(3)]]) {
     if (mirrored && in.world.y < -0.01) discard_fragment();
+    // Far away he comes into view grain by grain, shared among the samples of the pixel.
+    float seen = 1;
+    if (cutout) {
+        seen = saturate(in.fade + (hash(floor(in.position.xy)) - 0.5) * 0.25);
+        if (seen < 0.02) discard_fragment();
+    }
     float3 n = normalize(in.normal) * (front ? 1.0 : -1.0), v = normalize(f.eye.xyz - in.world);
     float3 albedo = colorMap.sample(repeatSampler, in.uv).rgb * in.dye;
     float light = dot(n, f.sun.xyz) > 0 ? sunlight(in.world, n, f, shadowMap, mirrored) : 0;
@@ -710,7 +721,7 @@ fragment float4 personFragment(PersonVaryings in [[stage_in]], bool front [[fron
     float3 relief = (normalMap.sample(repeatSampler, in.uv).xyz * 2 - 1) * float3(0.34, -0.34, 1);
     float2 surface = surfaceMap.sample(repeatSampler, in.uv).rg;
     float3 bent = bend(n, in.world, in.uv, relief);
-    return float4(withFog(shade(albedo, in.roughness * surface.g, bent, v, light, f, 1 + 0.42 * (surface.r - 1)) + hearth(albedo, bent, in.world, f), in.world, f), 1);
+    return float4(withFog(shade(albedo, in.roughness * surface.g, bent, v, light, f, 1 + 0.42 * (surface.r - 1)) + hearth(albedo, bent, in.world, f), in.world, f), seen);
 }
 
 /// Baskets are stretched to the hands, so the normal turns with the inverse of each axis.
@@ -821,10 +832,12 @@ fragment float4 lakeFragment(LakeVaryings in [[stage_in]], constant Frame &f [[b
     float3 reflected = skyColor(bounce, f, sky, 2, false);
     if (f.fog.w > 0.5) {
         float2 at = float2(in.screen.x, -in.screen.y) / in.screen.w * 0.5 + 0.5 + local.xy * float2(0.042, -0.069) / (range * 0.031 + 1);
-        reflected = mix(mirror.sample(clampSampler, at).rgb, reflected, smoothstep(47.0, 144.0, range));
+        reflected = mirror.sample(clampSampler, at).rgb;
     }
+    // Far away the mirror gives way to the colour that the lake has at this hour.
+    reflected = mix(reflected * float3(0.53, 0.65, 0.76), f.water.rgb, f.water.w * smoothstep(47.0, 144.0, range));
     float light = sunlight(in.world, float3(0, 1, 0), f, shadowMap);
-    float3 color = shade(albedo * (1 - amount), roughness, n, v, light, f, 1, float2(0.0204 * 0.64, 0.64)) + reflected * float3(0.53, 0.65, 0.76) * amount;
+    float3 color = shade(albedo * (1 - amount), roughness, n, v, light, f, 1, float2(0.0204 * 0.64, 0.64)) + reflected * amount;
     return float4(withFog(color, in.world, f), opacity);
 }
 

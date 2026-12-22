@@ -1,4 +1,4 @@
-// Steps from side to side on the boards of the skiff: port of src/boat-deck.ts.
+// Steps from side to side on the boards of a boat: port of src/boat-deck.ts.
 import Foundation
 
 public struct DeckWalk: Equatable, Sendable {
@@ -13,12 +13,12 @@ public struct DeckWalk: Equatable, Sendable {
     }
     mutating func reset() { self = DeckWalk() }
 
-    /// The hull gets no order while he walks.
-    mutating func tick(_ input: Helm, _ delta: Double, scale: Double) -> Helm {
+    /// The hull gets no order while he walks. The skiff has raised boards; in the other boats he stands lower.
+    mutating func tick(_ input: Helm, _ delta: Double, scale: Double, isRaised: Bool = true) -> Helm {
         guard isActive else { return input }
         guard delta > 0, delta.isFinite else { return Helm() }
         let water = Floatation.skiff, dt = min(0.5, delta), steps = Int(ceil(dt * 120)), h = dt / Double(steps)
-        let pace = (input.run ? 1.58 : 1.03) / max(1, hypot(input.x, input.y)), width = 0.626 * scale, length = 0.38 * scale
+        let pace = (input.run ? 1.58 : 1.03) / max(1, hypot(input.x, input.y)), width = (isRaised ? 0.626 : 0.57) * scale, length = (isRaised ? 0.38 : 0.278) * scale
         let load = HullResponse.crewKg / (1000 * pow(scale / 0.93, 4)), slow = (0.93 / scale).squareRoot()
         let rollRate = water.rollRate * slow, trimRate = water.pitchRate * slow, from = (x, z), ease = 1 - exp(-h * 23)
         func wrap(_ a: Double) -> Double { atan2(sin(a), cos(a)) }

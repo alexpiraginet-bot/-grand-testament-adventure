@@ -159,6 +159,10 @@ struct MapPage: View {
                 Button("Região") { frame?.zoom = 1; frame?.center = Vec2(0, 0) }.buttonStyle(SecondaryButton())
                 if model.pin != nil { Button("Remover marca") { model.setPin(nil) }.buttonStyle(SecondaryButton()) }
             }
+            if let favour = model.favour, model.pin?.label != favour.label {
+                Button("\(favour.objective) · marcar rumo") { model.setPin(favour.pin) }.buttonStyle(SecondaryButton())
+                    .accessibilityHint(favour.guidance)
+            }
         }
         .onChange(of: model.pin) { _, pin in if let pin { frame?.street(pin.at) } }
     }

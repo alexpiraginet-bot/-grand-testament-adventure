@@ -75,7 +75,7 @@ public final class Soundscape {
             }
         }
         town.begin(dt)
-        for d in game.deeds { town.deed(d.id, service: d.service, coins: d.coins) }
+        for d in game.deeds { if d.id == "stone:skip" { town.skip(d.strength) } else { town.deed(d.id, service: d.service, coins: d.coins) } }
         town.world(dt, mix(game))
         for c in town.cues {
             guard let samples = c.source == .tape ? tape : effects else { continue }
