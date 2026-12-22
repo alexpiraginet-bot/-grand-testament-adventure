@@ -25,6 +25,8 @@ struct Diagnostics {
     private static let arguments = ProcessInfo.processInfo.arguments
     /// The world alone, labelled on screen, for machines that do not have the private mesh.
     static let withoutHero = arguments.contains("-diagnostico-sem-heroi")
+    /// Starts at once and saves nothing, so a test never touches the player's journey.
+    static let isActive = withoutHero
     /// Walks the mission route by itself, only together with the argument above.
     static let walksRoute = withoutHero && arguments.contains("-diagnostico-rota")
     /// `-diagnostico-em x,z,rumo` starts the world alone at a place, to compare the same picture between versions.
