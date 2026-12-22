@@ -27,70 +27,30 @@ public struct Courtesy {
 }
 
 final class PolitePose {
-    /// Turn and place while he stands, in his own frame.
-    private struct Part {
-        let joint: Joint, rest: Rotation3, point: Triple
-    }
     private let root: Joint
-    private let neck, head, chest, shoulder, upper, lower, hand: Part
+    private let neck, head, chest: StandingJoint, arm: StandingArm
     private let knees: [Joint], fingertip: Joint
     private let opened: [(joint: Joint, turn: Rotation3)]
     /// Undoes the axes of the open palm.
     private let palmBasis: Rotation3
-    private let upperAxis, lowerAxis: Triple, upperLength, lowerLength: Double
     private var gaze, all: KeptTurns
     private var isActive = false, usesArm = false
 
     /// On the standing pose.
     init?(_ rig: Rig) {
-        rig.root.refresh()
-        let away = rig.root.world.inverse
-        func part(_ name: String, under parent: Joint?) -> Part? {
-            guard let j = rig[name, under: parent] else { return nil }
-            return Part(joint: j, rest: away.turn * j.world.turn, point: away.point(j.world.position))
-        }
-        guard let spine = rig["Spine1"], let chest = part("Spine2", under: spine), let neck = part("Neck", under: chest.joint),
-              let head = part("Head", under: neck.joint), let shoulder = part("RightShoulder", under: chest.joint),
-              let upper = part("RightArm", under: shoulder.joint), let lower = part("RightForeArm", under: upper.joint),
-              let hand = part("RightHand", under: lower.joint), let leftKnee = rig["LeftLeg"], let rightKnee = rig["RightLeg"],
-              upper.point.x - chest.point.x >= 0.1 else { return nil }
-        var rows: [[Part]] = []
-        for finger in ["Index", "Middle", "Ring", "Pinky"] {
-            var row: [Part] = []
-            for i in 1...4 {
-                guard let link = part("RightHand\(finger)\(i)", under: row.last?.joint ?? hand.joint) else { return nil }
-                row.append(link)
-            }
-            rows.append(row)
-        }
-        let first = rows.map { $0[0].point }
-        let along = ((first[0] + first[1] + first[2] + first[3]) * 0.25 - hand.point).unit
-        let normal = along.cross((first[3] - first[0] + first[2] - first[1]).unit).unit, span = normal.cross(along)
-        // Straight fingers, a little apart, each link bent somewhat more than the one before.
-        var opened: [(Joint, Rotation3)] = []
-        for (digit, row) in rows.enumerated() {
-            var change = Rotation3(), parent = hand.rest
-            for i in 0..<3 {
-                let axis = change.turning((row[i + 1].point - row[i].point).unit)
-                let goal = along + normal * [0.08, 0.23, 0.42][i] + span * ((Double(digit) - 1.5) * 0.072)
-                change = Rotation3(from: axis, to: goal.unit) * change
-                let end = change * row[i].rest
-                opened.append((row[i].joint, (parent.inverse * end).normalized))
-                parent = end
-            }
-        }
-        let a = lower.point - upper.point, b = hand.point - lower.point
-        guard abs(a.length - 0.275) <= 0.02, abs(b.length - 0.239) <= 0.02 else { return nil }
+        let figure = StandingFigure(rig)
+        guard let spine = rig["Spine1"], let chest = figure["Spine2", under: spine], let neck = figure["Neck", under: chest],
+              let head = figure["Head", under: neck], let arm = StandingArm(figure, side: 1), arm.shoulder.joint.parent === chest.joint,
+              let leftKnee = rig["LeftLeg"], let rightKnee = rig["RightLeg"], arm.upper.point.x - chest.point.x >= 0.1,
+              abs(arm.upperLength - 0.275) <= 0.02, abs(arm.lowerLength - 0.239) <= 0.02 else { return nil }
         root = rig.root
-        self.neck = neck; self.head = head; self.chest = chest; self.shoulder = shoulder
-        self.upper = upper; self.lower = lower; self.hand = hand
-        self.opened = opened
+        self.neck = neck; self.head = head; self.chest = chest; self.arm = arm
+        // Straight fingers, a little apart, each link bent somewhat more than the one before.
+        (palmBasis, opened) = arm.opened(curl: [0.08, 0.23, 0.42], spread: 0.072)
         knees = [leftKnee, rightKnee]
-        fingertip = rows[1][3].joint
-        palmBasis = Rotation3(right: span, up: along, back: normal * -1).inverse
-        upperAxis = a.unit; lowerAxis = b.unit; upperLength = a.length; lowerLength = b.length
+        fingertip = arm.digits[1][3].joint
         gaze = KeptTurns([neck.joint, head.joint])
-        all = KeptTurns([neck.joint, head.joint, upper.joint, lower.joint, hand.joint] + opened.map { $0.0 })
+        all = KeptTurns([neck.joint, head.joint, arm.upper.joint, arm.lower.joint, arm.hand.joint] + opened.map(\.joint))
     }
 
     func restore() {
@@ -142,9 +102,7 @@ final class PolitePose {
         let look = side * focus * (e.kind == .sorry ? 0.44 : 0.65)
         for (part, share) in [(neck, 0.38), (head, 0.62)] {
             let roll = tilt * side * focus * (share == 0.38 ? 0.35 : 0.65)
-            let swing = Rotation3(yaw: -look * share) * .aroundX(-nod * share) * .aroundZ(roll)
-            let above = root.world.turn.inverse * part.joint.parent!.liveTurn
-            part.joint.turnBy(above.inverse * swing * above)
+            part.joint.bend(pitch: -nod * share, yaw: -look * share, roll: roll, in: root)
         }
         if usesArm { gesture(e.kind, side, beat, arm) }
         root.refresh()
@@ -162,46 +120,46 @@ final class PolitePose {
         }
     }
 
-    private func gesture(_ kind: Courtesy.Kind, _ side: Double, _ beat: Double, _ arm: Double) {
+    private func gesture(_ kind: Courtesy.Kind, _ side: Double, _ beat: Double, _ weight: Double) {
+        let shoulder = arm.shoulder, upper = arm.upper, lower = arm.lower, hand = arm.hand
         let away = root.world.inverse, origin = away.point(chest.joint.world.position)
         let space = away.turn * chest.joint.liveTurn * chest.rest.inverse
         func inRibs(_ p: Triple) -> Triple { space.inverse.turning(away.point(p) - origin) }
         let start = inRibs(upper.joint.world.position)
         var (end, fingers, palm) = Self.shape(kind, side, beat)
         // The elbow goes out before the wrist crosses the front of the robe.
-        end.x += 0.062 * (1 - arm)
-        end.z -= 0.021 * (1 - arm)
+        end.x += 0.062 * (1 - weight)
+        end.z -= 0.021 * (1 - weight)
         let way = end - start
-        let reach = clamp(way.length, abs(upperLength - lowerLength) + 0.002, upperLength + lowerLength - 0.001)
-        let bend = bentJoint(start, along: way.unit, reach, upperLength, lowerLength, pole: Triple(1, -0.74, 0.22))
+        let reach = clamp(way.length, abs(arm.upperLength - arm.lowerLength) + 0.002, arm.upperLength + arm.lowerLength - 0.001)
+        let bend = bentJoint(start, along: way.unit, reach, arm.upperLength, arm.lowerLength, pole: Triple(1, -0.74, 0.22))
         let a = (bend - start).unit, b = (end - bend).unit
         fingers = fingers.unit
         let across = palm.cross(fingers).unit
         palm = across.cross(fingers)
         let grip = Rotation3(right: across, up: fingers, back: palm) * palmBasis
-        let goalA = Rotation3(from: upperAxis, to: a) * upper.rest
+        let goalA = Rotation3(from: arm.upperAxis, to: a) * upper.rest
         // The forearm takes part of the turn of the palm, or the narrow wrist takes all of it.
-        let swing = Rotation3(from: .ahead, to: b) * Rotation3(from: lowerAxis, to: .ahead)
-        let twisted = Rotation3(from: grip.turning(lowerAxis), to: b) * grip
+        let swing = Rotation3(from: .ahead, to: b) * Rotation3(from: arm.lowerAxis, to: .ahead)
+        let twisted = Rotation3(from: grip.turning(arm.lowerAxis), to: b) * grip
         let goalB = swing.slerp(to: twisted, 0.63) * lower.rest, goalC = grip * hand.rest
         let above = away.turn * shoulder.joint.liveTurn
-        func blend(_ joint: Joint, _ goal: Rotation3, _ weight: Double) { joint.turn = joint.turn.slerp(to: goal, weight) }
-        blend(upper.joint, above.inverse * space * goalA, arm * (1 + 0.44 * (1 - arm)))
-        blend(lower.joint, goalA.inverse * goalB, arm)
-        blend(hand.joint, goalB.inverse * goalC, arm * (1 - 0.22 * (1 - arm)))
-        for f in opened { blend(f.joint, f.turn, arm) }
-        guard arm < 0.82 else { return }
+        upper.joint.blend(above.inverse * space * goalA, weight * (1 + 0.44 * (1 - weight)))
+        lower.joint.blend(goalA.inverse * goalB, weight)
+        hand.joint.blend(goalB.inverse * goalC, weight * (1 - 0.22 * (1 - weight)))
+        for f in opened { f.joint.blend(f.turn, weight) }
+        guard weight < 0.82 else { return }
         // On its way up and down the hand swings wide of the robe, which reaches as far forward as the knees push it.
         let ahead = -inRibs((knees[0].world.position + knees[1].world.position) * 0.5).z
         let stride = smoothstep(ahead, 0.04, 0.105), sprint = smoothstep(ahead, 0.22, 0.31)
-        let arc = (kind == .excuse ? 0.084 : 0.139) + 0.155 * stride + 0.156 * sprint, low = max(0, 1 - arm / 0.20)
-        let angle = arc * (1 - low * low) * (1 - smoothstep(arm, 0.40, 0.82))
+        let arc = (kind == .excuse ? 0.084 : 0.139) + 0.155 * stride + 0.156 * sprint, low = max(0, 1 - weight / 0.20)
+        let angle = arc * (1 - low * low) * (1 - smoothstep(weight, 0.40, 0.82))
         upper.joint.turnBy(Rotation3(axis: above.inverse.turning(space.turning(.back)), angle))
         upper.joint.refresh()
         // But not into the space of whoever stands there.
         let tip = away.point(fingertip.world.position), radius = hypot(tip.x, tip.z)
         guard radius > 0.47 else { return }
-        let drop = 0.205 * smoothstep(radius, 0.47, 0.675) * smoothstep(arm, 0, 0.12) * (1 - smoothstep(arm, 0.61, 0.82))
+        let drop = 0.205 * smoothstep(radius, 0.47, 0.675) * smoothstep(weight, 0, 0.12) * (1 - smoothstep(weight, 0.61, 0.82))
         upper.joint.turnBy(Rotation3(axis: above.inverse.turning(Triple(tip.z, 0, -tip.x).unit), drop))
     }
 }

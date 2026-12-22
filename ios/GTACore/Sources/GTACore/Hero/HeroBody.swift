@@ -29,6 +29,13 @@ public struct HeroPoseState {
     public var skipping: Double?
     /// The work in a house, and whether something keeps him from it.
     public var job: HouseholdJob?, isBusy = false
+
+    /// On the donkey, or on the way to or from its back. The body goes there; `position` stays what the physics has.
+    public var rider: RiderState?
+    /// The rope and the flask at a well, and its kerb for a moment after he left.
+    public var well: WellHold?, kerb: WellGuard?
+    /// His hand on the neck of an animal.
+    public var petting: PettingHand?
     public init() {}
 }
 
@@ -50,6 +57,7 @@ public final class HeroBody {
     private let standingOffset: Double
     private let posture: HeroPosture?, feet: FootPlacement?, hands: HandworkPose?
     private let motion: MotionPose?, skip: SkippingPose?, polite: PolitePose?, home: DomesticPose?
+    private let saddle: RiderPose?, well: WellPose?, petting: PettingPose?
     private let named: (ankles: [Joint], balls: [Joint], wrists: [Joint], knuckles: [Joint], head: Joint, neck: Joint, hips: Joint)
 
     /// Time in the walk clip and how much he walks, for the sound of his steps, his wake and his prints.
@@ -86,6 +94,9 @@ public final class HeroBody {
         polite = PolitePose(rig)
         home = DomesticPose(rig)
         skip = SkippingPose(rig)
+        saddle = RiderPose(rig)
+        well = WellPose(rig)
+        petting = PettingPose(rig)
         mark()
     }
 
@@ -98,7 +109,7 @@ public final class HeroBody {
     /// draw them with `translation(position) * rotationY(-heading)` and nothing else.
     public func pose(_ dt: Double, _ s: HeroPoseState) -> [Mat4] {
         update(dt, s)
-        return model?.jointMatrices(of: rig) ?? []
+        return model?.jointMatrices(of: rig, seenFrom: Placement(position: Triple(s.position), turn: Rotation3(yaw: -s.heading))) ?? []
     }
 
     func stand(_ s: HeroPoseState) {
@@ -107,6 +118,10 @@ public final class HeroBody {
     }
 
     func update(_ dt: Double, _ s: HeroPoseState) {
+        // From the last layer to the first, each gives back what it found. The rider also moved the root.
+        well?.restore()
+        petting?.restore()
+        saddle?.restore()
         stand(s)
         skip?.restore()
         polite?.restore()
@@ -126,6 +141,10 @@ public final class HeroBody {
         motion?.apply(dt, state)
         polite?.apply(s.courtesy, isLoaded: s.motion.isLoaded || s.handsAreTaken)
         points.stone = s.skipping.flatMap { skip?.apply($0) }
+        saddle?.apply(dt, s.rider)
+        well?.apply(s.well)
+        well?.brace(s.kerb)
+        petting?.apply(s.petting)
         mark()
     }
 

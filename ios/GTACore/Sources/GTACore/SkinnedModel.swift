@@ -277,8 +277,10 @@ public final class SkinnedModel {
     public func makeRig() -> Rig { Rig(nodes) }
 
     /// What the vertex shader needs for a posed rig. The figure stands at the origin and looks where its root looks at turn 0.
-    public func jointMatrices(of rig: Rig) -> [Mat4] {
-        let home = rig.root.world.inverse
+    public func jointMatrices(of rig: Rig) -> [Mat4] { jointMatrices(of: rig, seenFrom: rig.root.world) }
+    /// The same for a layer that moved the root: `place` is where the caller draws the figure.
+    func jointMatrices(of rig: Rig, seenFrom place: Placement) -> [Mat4] {
+        let home = place.inverse
         return zip(joints, inverseBind).map { (home * rig.joints[$0].world).matrix * $1 }
     }
 

@@ -5,7 +5,7 @@ import XCTest
 /// Plays the scripts of ios/tools/gerar-referencias-corpo.mjs, which ran the original layers on a made-up skeleton.
 private struct BodyFile: Decodable {
     struct Figure: Decodable { let nodes: [[Value]]; let tracks: [[Value]]; let soles: [[Double]]; let standingOffset: Double }
-    struct Row: Decodable { let f: Int; let turns, visual, walk, grip: [Double]; let places, stone, lever: [Double]? }
+    struct Row: Decodable { let f: Int; let turns, visual, walk, grip: [Double]; let places, stone, lever, root: [Double]? }
     struct Script: Decodable { let name, ground: String; let every, frames: Int; let starts: [[Value]]?; let tracks: [String: [Double?]]; let rows: [Row] }
     enum Value: Decodable {
         case text(String), number(Double), list([Double])
@@ -108,6 +108,24 @@ private extension BodyFile.Script {
         m.isAtPier = yes("pier")
         m.climb = n("climb"); m.ledgeY = v("ledgeY"); m.ledgeZ = v("ledgeZ"); m.stone = n("stone")
         s.motion = m
+        if n("mount") > 0 {
+            let turn = Rotation3(x: n("rideQx"), y: n("rideQy"), z: n("rideQz"), w: n("rideQw")).normalized, seat = n("seatY"), rope = n("ropeY")
+            s.rider = RiderState(position: Point3(x: n("rideX"), y: n("rideY"), z: n("rideZ")), turn: turn, scale: n("rideScale"), seat: Point3(x: 0, y: seat, z: 0.1),
+                                 hands: [-0.105, 0.105].map { Point3(x: $0, y: rope, z: -0.31) }, knees: [-0.308, 0.308].map { Point3(x: $0, y: seat - 0.2, z: -0.06) }, mount: n("mount"))
+            s.rider?.phase = n("ridePhase"); s.rider?.speed = n("rideSpeed"); s.rider?.rein = n("rideTurn"); s.rider?.trot = n("rideTrot")
+            s.rider?.street = v("streetX").map { Point3(x: $0, y: n("streetY"), z: n("streetZ")) }
+        }
+        if let side = v("wellSide") {
+            let spot = WellSpot(center: Point3(x: n("stationX"), y: n("stationY"), z: n("stationZ")), turn: n("stationTurn"), side: side)
+            s.well = v("wellT").map {
+                WellHold(spot: spot, t: $0, floor: n("wellFloor"), jar: at("welljar"), left: at("wellleft"), right: at("wellright"), mouth: at("wellmouth"),
+                         leftGrip: n("wellLeftGrip"), rightGrip: n("wellRightGrip"), jarTilt: n("wellTilt"), weight: n("wellScale"), isWalking: yes("wellWalk"))
+            }
+            s.kerb = v("kerb").map { _ in WellGuard(spot: spot, floor: n("wellFloor"), isWalking: yes("kerbWalk")) }
+        }
+        s.petting = v("petT").map {
+            PettingHand(side: n("petSide"), t: $0, point: Point3(x: n("petX"), y: n("petY"), z: n("petZ")), normal: at("petN"), scale: v("petScale") ?? 1)
+        }
         return s
     }
 }
@@ -146,6 +164,11 @@ final class HeroBodyTests: XCTestCase {
             }
             compare("visual", Point3(body.rig.visual.position), row.visual[...])
             if let grip = body.points.grip { compare("grip", grip, row.grip[...]) }
+            if let root = row.root {
+                compare("root", Point3(body.rig.root.position), root[..<3])
+                let q = root[3...].map { $0 }
+                line.append((2 * asin(min(1, { Triple($0.x, $0.y, $0.z).length }(body.rig.root.turn.inverse * Rotation3(x: q[0], y: q[1], z: q[2], w: q[3]).normalized))), "root"))
+            }
             if let stone = row.stone { compare("stone", body.points.stone, stone[...]) }
             if let lever = row.lever { compare("lever", body.millLever?.axis, lever[...]) }
             XCTAssertEqual(row.lever == nil, body.millLever == nil, "\(script.name), frame \(f)")
@@ -169,6 +192,10 @@ final class HeroBodyTests: XCTestCase {
     func testHandsAtTheThingsOfAHouseAndInTheStreet() throws {
         let file = try BodyFile.load("body-deeds"), figure = try BodyFile.load("body").figure!
         for script in file.scripts { try play(script, figure, file.tasks!) }
+    }
+    func testHandsAtTheWellAndOnAnimals() throws {
+        let file = try BodyFile.load("body-company"), figure = try BodyFile.load("body").figure!
+        for script in file.scripts { try play(script, figure) }
     }
 
     /// The same scripts on the hero of the game, whose mesh is private and may not be here.
