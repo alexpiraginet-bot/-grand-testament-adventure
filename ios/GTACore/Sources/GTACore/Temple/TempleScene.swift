@@ -1,0 +1,139 @@
+// What the renderer draws of the court in every frame besides the walls: the baked shapes that move, and the bodies of the
+// people. Port of the drawing in src/templo/main.ts and of the turning leaves in src/templo/east-door.ts.
+import Foundation
+
+/// The baked shapes that the app places: furniture, goods, money, the two leaves of the east door and the shade under the feet.
+public final class TempleShapes {
+    private static let silver = colorBytes(0xf4f1e8), bronze = colorBytes(0xd9974a), worn = colorBytes(0xcfcbc0)
+    private let furniture: [TemplePhysics.Kind: Int]
+    private let coin, contact: Int
+    /// North, then south: wood and bronze of each leaf.
+    private let leaves: [[Int]]
+
+    /// `s` is ios/Assets/templo.bin.
+    public init(_ s: SceneryFile) throws {
+        let named = Dictionary(s.chunks.enumerated().filter { $1.isPlaced }.map { ($1.name, $0) }) { first, _ in first }
+        func find(_ name: String) throws -> Int {
+            guard let i = named["Templo / " + name] else { throw SceneryError.damaged("Templo / " + name) }
+            return i
+        }
+        furniture = Dictionary(uniqueKeysWithValues: try TemplePhysics.Kind.allCases.map { ($0, try find($0.rawValue)) })
+        (coin, contact) = (try find("moeda"), try find("contato"))
+        leaves = try ["norte", "sul"].map { side in try ["Travessas e pranchas", "Ferragens e argola"].map { try find("folha \(side) \($0)") } }
+    }
+
+    public func drawn(_ g: TempleSimulation, limit: Int) -> (instances: [SceneryInstance], runs: [LoosePieces.Run]) {
+        var lists: [Int: [SceneryInstance]] = [:]
+        for p in g.physics.pieces { lists[furniture[p.kind]!, default: []].append(SceneryInstance(at: p.position, p.rotation)) }
+        // A little over their size: at four metres a true coin is a single pixel.
+        let size = Float3(1.3, 1.5, 1.3)
+        lists[coin] = g.physics.coins.enumerated().map { i, c in
+            var one = SceneryInstance(at: c.position, c.rotation, scale: size)
+            one.color = i % 5 == 3 ? Self.bronze : i % 7 == 2 ? Self.worn : Self.silver
+            return one
+        }
+        for (i, hinge) in TempleDoor.hinges.enumerated() {
+            let turn = Rotation3(yaw: (i == 0 ? 1 : -1) * g.door.open * TempleDoor.swing)
+            for shape in leaves[i] { lists[shape] = [SceneryInstance(at: Point3(hinge, y: 0), turn)] }
+        }
+        lists[contact] = ([g.hero.pos] + g.people.people.filter { $0.mode != .gone }.map(\.pos) + g.pilgrims.map(\.pos)).map {
+            SceneryInstance(at: Point3($0, y: 0.004), Rotation3())
+        }
+        return LoosePieces.runs(lists, limit: limit)
+    }
+}
+
+extension TempleSimulation {
+    var pilgrims: [GalleryPilgrim] { GalleryPilgrim.places.map { GalleryPilgrim($0.side, $0.index, time: time) } }
+}
+
+/// The bodies of the court, in the figures of the village.
+public final class TempleCrowd {
+    /// Figures whose close-up mesh is on the GPU.
+    public var portraits: Set<String> = []
+    private let bodies: [(proxy: Resident, actor: PersonActor)]
+    private var seats: [Int: [Mat4]] = [:]
+    /// How much of a robe that hangs below the knee is left when its wearer sits: the cloth is gathered over the knees.
+    private static let gathered = ["anciao": 0.776, "tecela": 0.578, "feirante": 0.652, "hortela": 0.628]
+
+    public init(_ g: TempleSimulation, catalog: PersonCatalog) {
+        let figures = PersonCatalog.cast.indices.map { PersonFigure(catalog.person(model: $0)) }
+        func body(_ id: Int, _ model: Int, _ palette: Int, _ height: Double, _ build: Double, phase: Double) -> (Resident, PersonActor) {
+            (Resident(id: id, model: model, palette: palette % 8, occupation: 0, purpose: .neighbour, station: nil, watch: nil, deck: false, route: [],
+                      pos: Vec2(0, 0), y: 0, heading: 0, height: height, build: build, stride: 0, phase: phase, pace: 0, wait: 0), PersonActor(figures[model]))
+        }
+        let court = g.people.people.enumerated().map { i, p in
+            body(i, p.spot.model, p.spot.palette, p.spot.height, p.spot.build, phase: Double(p.spot.model) * 1.3)
+        }
+        let outside = zip(GalleryPilgrim.places, g.pilgrims).enumerated().map { i, one in
+            let (place, p) = one, seed = (place.side == .south ? 1 : 6) + place.index
+            return body(court.count + i, 3 * seed % figures.count, seed * 7 % 12, p.height, p.build, phase: 1.9 * Double(place.index))
+        }
+        bodies = court + outside
+    }
+
+    /// Once a frame, after the simulation. `eye` is the camera.
+    public func update(_ g: TempleSimulation, _ dt: Double, eye: Point3) -> [DrawnPerson] {
+        var drawn: [DrawnPerson] = []
+        func draw(_ i: Int, seated: Double = 0) {
+            let (r, actor) = bodies[i], figure = actor.figure.spec
+            r.time = g.time
+            r.lod = distance(r.pos, g.hero.pos) < 9 ? 0 : 1
+            actor.update(r, dt: dt, distance: hypot(r.pos.x - eye.x, r.pos.z - eye.z), portrait: portraits.contains(figure.id))
+            seats[i] = seated > 0.001 ? Self.sit(actor.joints, figure, seated) : nil
+            drawn.append(DrawnPerson(id: r.id, figure: figure.id, palette: r.palette, position: Point3(r.pos, y: 0), heading: r.heading,
+                                     level: actor.level, root: actor.root, basket: nil))
+        }
+        for (i, p) in g.people.people.enumerated() where p.mode != .gone {
+            let r = bodies[i].proxy
+            (r.pos, r.heading, r.stride, r.speed, r.look, r.gesture) = (p.pos, p.heading, p.stride, p.speed, p.look, p.gesture)
+            draw(i, seated: p.seated)
+        }
+        for (i, p) in g.pilgrims.enumerated() {
+            let r = bodies[g.people.people.count + i].proxy
+            (r.pos, r.heading, r.stride, r.speed, r.look) = (p.pos, p.heading, p.stride, p.speed, p.look)
+            draw(g.people.people.count + i)
+        }
+        return drawn
+    }
+
+    /// 31 skinning matrices in the space of the mesh, as `Townspeople.joints(of:)`.
+    public func joints(of id: Int) -> [Mat4] { seats[id] ?? bodies[id].actor.joints }
+
+    /// The standing pose, sat down: hips on the seat, thighs forward, shins down. `k` is 1 on the seat.
+    static func sit(_ standing: [Mat4], _ figure: PersonSpec, _ k: Double) -> [Mat4] {
+        var joints = standing
+        func pivot(_ j: Int) -> Float3 {
+            let p = figure.rig.joints[j].pivot
+            return Float3(Float(p[0]), Float(p[1]), Float(p[2]))
+        }
+        /// How far a joint is bent forward from its parent.
+        func bend(_ j: Int, _ parent: Int) -> Double {
+            let along = joints[j].c1, up = joints[parent].c1, front = joints[parent].c2
+            return Double(atan2((along * front).sum(), (along * up).sum()))
+        }
+        for leg in [7, 19] {
+            let hems = [leg + 10, leg + 11]
+            for (j, parent, to, carried) in [(leg, 0, -1.45, [leg + 1, leg + 2, leg + 3] + hems), (leg + 1, leg, 1.5, [leg + 2, leg + 3]), (leg + 2, leg + 1, -0.05, [leg + 3])] {
+                // What the joint carries turns with it, about its pivot.
+                let turn = joints[j].turning(by: (to - bend(j, parent)) * k, about: pivot(j))
+                for i in [j] + carried { joints[i] = turn * joints[i] }
+            }
+            let left = Float(1 + ((gathered[figure.id] ?? 1) - 1) * k)
+            for h in hems { joints[h] = joints[h] * .translation(pivot(h)) * Mat4(translation: Float3(0, 0, 0), rotation: Float4(0, 0, 0, 1), scale: Float3(1, left, 1)) * .translation(-pivot(h)) }
+        }
+        // The original lowers its own residents 0.42. These have other legs: this puts their soles on the floor and their hips on the seat.
+        let down = Float(0.372 * k * figure.rig.height / 1.73)
+        for i in joints.indices { joints[i].c3.y -= down }
+        return joints
+    }
+}
+
+private extension Mat4 {
+    /// The motion of the world that turns this rigid joint about its own x axis at `pivot`.
+    func turning(by angle: Double, about pivot: Float3) -> Mat4 {
+        let at = point(pivot), back = Mat4(Float4(c0.x, c1.x, c2.x, 0), Float4(c0.y, c1.y, c2.y, 0), Float4(c0.z, c1.z, c2.z, 0), Float4(0, 0, 0, 1))
+        let own = Mat4(Float4(c0.x, c0.y, c0.z, 0), Float4(c1.x, c1.y, c1.z, 0), Float4(c2.x, c2.y, c2.z, 0), Float4(0, 0, 0, 1))
+        return .translation(at) * own * Mat4(translation: Float3(0, 0, 0), rotation: Rotation3.aroundX(angle).float4, scale: Float3(1, 1, 1)) * back * .translation(-at)
+    }
+}

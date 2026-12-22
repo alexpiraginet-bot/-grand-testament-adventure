@@ -4,7 +4,7 @@ import XCTest
 @testable import GTACore
 
 /// A list of numbers with names between them, as the generator writes the rows of the layout.
-private enum Cell: Decodable {
+enum Cell: Decodable {
     case number(Double), text(String)
     init(from decoder: Decoder) throws {
         let c = try decoder.singleValueContainer()
@@ -14,12 +14,13 @@ private enum Cell: Decodable {
     var text: String { if case .text(let v) = self { return v } else { return "" } }
 }
 
-private struct TempleReference: Decodable {
+struct TempleReference: Decodable {
     struct Court: Decodable { let furniture, goods, people: [[Cell]], columns: [[Double]] }
     struct Pose: Decodable { let edge: String, t, crouch, lift, drop: Double, turns: [Double] }
     struct Bones: Decodable { let bones: [[String]], rest: [Double], poses: [Pose] }
     struct Fall: Decodable { let id: String, along, across, tilt: Double, shift: [Double], landed, loudest, noise, quiet: Double, coins: [Double] }
-    let court: Court, ground, views, gallery: [[Double]], heave: Bones, rest: [[Double]], falls: [Fall]
+    struct Seated: Decodable { let id: String, k: Double, places: [[Double]] }
+    let court: Court, ground, views, gallery: [[Double]], heave: Bones, rest: [[Double]], falls: [Fall], leaves, coins: [[Double]], seated: [Seated]
     static let shared = try! JSONDecoder().decode(TempleReference.self, from: Repo.data("ios/GTACore/Tests/GTACoreTests/Fixtures/temple.json"))
 }
 

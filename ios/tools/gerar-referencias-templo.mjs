@@ -15,6 +15,8 @@ import {TemploGame} from '../../src/templo/game.ts';
 import {TemploPhysics} from '../../src/templo/physics.ts';
 import {eastDoor} from '../../src/templo/east-door.ts';
 import {recordMission} from '../../src/save.ts';
+import {coinMesh} from '../../src/templo/scene.ts';
+import {poseBody} from '../../src/portrait-pose.ts';
 
 const ep = JSON.parse(readFileSync(new URL('src/data/templo.json', root), 'utf8')), round = v => +(+v).toFixed(5) + 0;
 const layout = temploLayout(ep.nivel), random = rng(41), between = (a, b) => round(a + (b - a) * random());
@@ -91,7 +93,24 @@ for (const [f, along, across] of cases) {
   physics.dispose();
 }
 
-// 4. The frame of the page. `cut` fails when the text of the page changed, so the pieces can never be stale.
+// 4. What moves in the picture: the leaves of the door, the colours of the money, and people on their seats. The page bends the
+// bones of its own residents and lowers them .42 m. The same angles bend the portraits, which the app uses; .372 m puts their soles on the floor.
+const plain = () => new THREE.MeshStandardMaterial(), gate = eastDoor({ashlar: plain(), darkWood: plain()}, false);
+for (let i = 0; i < 90; i++) gate.update(1 / 60, [{mode: 'leave', x: COURT.eastStop - 1, z: COURT.exit.z}]);
+const leaves = ['norte', 'sul'].map(side => gate.root.getObjectByName('Folha ' + side)).map(o => [o.position.x, o.position.z, o.rotation.y].map(round));
+const money = coinMesh(12, plain()), coins = Array.from({length: 12}, (_, i) => { const c = new THREE.Color(); money.getColorAt(i, c); return c.toArray().map(round); });
+const portraits = JSON.parse(readFileSync(new URL('src/data/portraits.json', root), 'utf8'));
+const seated = ['pescador', 'tecela'].flatMap(id => [1, .4].map(k => {
+  const {rig} = portraits.find(p => p.id === id), b = rig.joints.map(() => new THREE.Bone());
+  rig.joints.forEach((j, i) => { const from = rig.joints[j.parent]; if (from) b[j.parent].add(b[i]); b[i].position.set(...j.pivot.map((x, n) => x - (from?.pivot[n] ?? 0))); });
+  poseBody(b, rig, {stride: 0, move: 0, time: 1.7, look: 0, greeting: 0, serve: 0, work: 1, carry: 0, talk: 0});
+  b[0].position.y -= .372 * k * rig.height / 1.73;
+  for (const leg of [7, 19]) [-1.45, 1.5, -.05].forEach((to, n) => { b[leg + n].rotation.x += (to - b[leg + n].rotation.x) * k; });
+  b[0].updateMatrixWorld(true);
+  return {id, k, places: [5, 8, 9, 10, 14, 20, 21, 22].map(j => new THREE.Vector3().setFromMatrixPosition(b[j].matrixWorld).toArray().map(round))};
+}));
+
+// 5. The frame of the page. `cut` fails when the text of the page changed, so the pieces can never be stale.
 const page = readFileSync(new URL('src/templo/main.ts', root), 'utf8').replaceAll('\r\n', '\n');
 function cut(from, to) {
   const a = page.indexOf(from), b = page.indexOf(to, a);
@@ -174,7 +193,7 @@ async function visit(steps) {
   return {steps, texts, log, rows, saved: saved.map(p => [p.episodes[ep.id].missionsDone, p.episodes[ep.id].completions])};
 }
 
-// 5. A stroll without touching anything: every wall, view, text and question. Both engines rest, so all of it is exact.
+// 6. A stroll without touching anything: every wall, view, text and question. Both engines rest, so all of it is exact.
 const stroll = await visit([
   {s: 1}, {begin: 1, s: .5}, {s: 1.4, y: -1}, {act: 1, s: 1.6}, {act: 1, s: 1.2}, {act: 1, s: 1}, {s: .4, lx: 6, ly: -3}, {menu: 1, s: .3}, {stay: 1, s: .2}, {face: 1, s: 1.2},
   {s: 1.5, x: 1}, {s: 1, x: -1, y: .4}, {to: [0, 13.4], run: 1}, {s: .7, y: 1}, {s: 1, x: -1}, {s: 3.6}, {face: 1, s: 1}, {to: [-10, 11], run: 1}, {s: 3, x: -1, run: 1},
@@ -182,7 +201,7 @@ const stroll = await visit([
   {s: 1.6, y: 1}, {s: 1.4, x: .6, y: .6, lx: 2}, {to: [14, -4], run: 1}, {to: [20.4, -2]}, {to: [23.6, -2.2]}, {act: 1, s: .3}, {stay: 1, s: .6}, {s: 1.2, x: 1, lx: 4}, {s: 1, lx: -14}, {to: [19.5, -2], run: 1}, {s: 1},
 ]);
 
-// 6. The whole passage: five tables, four seats, the word, the way out.
+// 7. The whole passage: five tables, four seats, the word, the way out.
 const by = (f, along, across) => { const p = local(f, along, across); return [round(p.x), round(p.z)]; };
 const wait = f => ({s: 5, until: f});
 const [t1, t2, t3, t4, t5] = layout.tables, [c1, c2, c3, c4] = layout.chairs;
@@ -198,5 +217,5 @@ const passage = await visit([
 ]);
 
 if (!passage.log.some(e => e[1] === 'episode-done') || passage.saved.length !== 1) throw Error('the passage did not end');
-save('temple.json', {court, ground, views, gallery, heave, rest, falls});
+save('temple.json', {court, ground, views, gallery, heave, rest, falls, leaves, coins, seated});
 save('temple-visit.json', {stroll, passage});
