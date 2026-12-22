@@ -1,0 +1,119 @@
+import GTACore
+import SwiftUI
+
+struct HUDView: View {
+    let model: GameModel
+
+    var body: some View {
+        let hud = model.hud
+        ZStack {
+            VStack(spacing: 8) {
+                HStack(alignment: .top) {
+                    if !hud.objective.isEmpty { objective(hud) }
+                    Spacer(minLength: 12)
+                    Text(hud.counter)
+                        .font(.footnote.weight(.semibold)).monospacedDigit()
+                        .padding(.horizontal, 12).padding(.vertical, 8)
+                        .background(.black.opacity(0.45), in: Capsule())
+                }
+                if !hud.narrative.isEmpty { caption(hud.narrative, source: "Narrativa do jogo") }
+                if !hud.notice.isEmpty {
+                    Text(hud.notice).font(.footnote)
+                        .padding(.horizontal, 12).padding(.vertical, 6)
+                        .background(.black.opacity(0.45), in: Capsule())
+                }
+                if !model.savingWorks && !Diagnostics.withoutHero {
+                    Text("O progresso não está sendo salvo neste aparelho.").font(.footnote.weight(.semibold))
+                        .padding(.horizontal, 12).padding(.vertical, 6)
+                        .background(Theme.danger.opacity(0.9), in: Capsule())
+                }
+                if Diagnostics.withoutHero {
+                    Text("Diagnóstico · mundo sem o herói").font(.footnote.weight(.semibold))
+                        .padding(.horizontal, 12).padding(.vertical, 6)
+                        .background(Theme.action.opacity(0.85), in: Capsule())
+                }
+                Spacer()
+                if let line = hud.line { caption(line.texto, source: "Bíblia Livre · \(line.ref)") }
+                if !model.measure.isEmpty { Text(model.measure).font(.caption2.monospaced()).background(.black.opacity(0.5)) }
+            }
+            .allowsHitTesting(false)
+            buttons(hud)
+        }
+        .foregroundStyle(.white)
+        .padding(16)
+    }
+
+    private func objective(_ hud: HUDState) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(hud.objective).font(.headline)
+            if let metres = hud.distance {
+                HStack(spacing: 6) {
+                    Image(systemName: "location.north.fill").rotationEffect(.degrees(Double(hud.bearing)))
+                    Text("\(metres) m").monospacedDigit().accessibilityIdentifier("distancia")
+                }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Theme.onAction)
+            }
+            if !hud.hint.isEmpty { Text(hud.hint).font(.footnote) }
+        }
+        .padding(12)
+        .background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 14))
+        .frame(maxWidth: 260, alignment: .leading)
+    }
+
+    private func caption(_ text: String, source: String) -> some View {
+        VStack(spacing: 4) {
+            Text(text).font(.system(.body, design: .serif))
+            Text(source).font(.caption.weight(.semibold)).foregroundStyle(Theme.onAction)
+        }
+        .multilineTextAlignment(.center)
+        .padding(12)
+        .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 14))
+        .frame(maxWidth: 520)
+        .padding(.bottom, 4)
+    }
+
+    private func buttons(_ hud: HUDState) -> some View {
+        VStack(alignment: .trailing, spacing: 14) {
+            Spacer()
+            if let action = hud.action { round(action, symbol: action == "Chamar" ? "hand.wave.fill" : "door.left.hand.open", id: "acao", press: model.act) }
+            round(hud.jump, symbol: hud.jump == "Nadar" ? "figure.pool.swim" : "arrow.up", id: "pular", press: model.jump)
+        }
+        .frame(maxWidth: .infinity, alignment: .trailing)
+        .padding(.bottom, 40)
+    }
+
+    private func round(_ label: String, symbol: String, id: String, press: @escaping () -> Void) -> some View {
+        Button(action: press) {
+            VStack(spacing: 2) {
+                Image(systemName: symbol).font(.title3)
+                Text(label).font(.caption2.weight(.semibold)).minimumScaleFactor(0.7).lineLimit(1)
+            }
+            .frame(width: 76, height: 76)
+            .background(Theme.action.opacity(0.78), in: Circle())
+            .overlay(Circle().stroke(Theme.gold.opacity(0.8)))
+        }
+        .accessibilityLabel(label)
+        .accessibilityIdentifier(id)
+    }
+}
+
+/// Drawn in the coordinates of the whole screen, the same as the touches.
+struct StickOverlay: View {
+    let model: GameModel
+
+    var body: some View {
+        let active = model.stick != nil
+        ZStack {
+            Circle().stroke(.white.opacity(active ? 0.7 : 0.35), lineWidth: 2)
+                .frame(width: Joystick.radius * 2, height: Joystick.radius * 2)
+            Circle().fill(.white.opacity(active ? 0.6 : 0.25))
+                .frame(width: 48, height: 48)
+                .offset(model.stick?.knob ?? .zero)
+        }
+        .position(model.stick?.origin ?? model.stickRest)
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}

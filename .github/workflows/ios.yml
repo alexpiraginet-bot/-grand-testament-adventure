@@ -1,0 +1,138 @@
+# Tests the Swift logic and builds the iPhone app for the simulator and for the device, unsigned.
+# Standard runner of a public repository: no secrets, no signing, no publishing.
+name: iOS
+
+on:
+  push:
+    paths: ['ios/**', '.github/workflows/ios.yml', 'public/world/**', 'src/data/mc-pescadores.json']
+  pull_request:
+    paths: ['ios/**', '.github/workflows/ios.yml', 'public/world/**', 'src/data/mc-pescadores.json']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  logica:
+    name: Lógica em Swift
+    # A branch of this repository already ran on push.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - name: A referência ainda é a do TypeScript atual
+        run: node ios/tools/gerar-referencias.mjs --conferir && node ios/tools/gerar-projeto.mjs --conferir
+      - name: Testes do pacote
+        run: |
+          set -o pipefail
+          swift --version
+          swift test --package-path ios/GTACore 2>&1 | tee testes.log || {
+            grep -E "error:|warning: unre" testes.log | head -9 | cut -c1-900 | sed 's/^/::error::/'
+            exit 1
+          }
+          echo "::notice title=Testes do pacote::$(grep -E 'Executed [0-9]+ tests' testes.log | tail -1)"
+
+  app:
+    name: App no simulador
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      PROJETO: ios/GrandTestament.xcodeproj
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - name: Versões
+        run: |
+          xcodebuild -version
+          xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
+          echo "::notice title=Xcode::$(xcodebuild -version | tr '\n' ' ') · $(xcrun metal --version 2>&1 | head -1)"
+      - name: Compilar para o simulador
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing -project "$PROJETO" -scheme GrandTestament -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO 2>&1 | tee simulador.log | grep -E "error|warning: |BUILD" || true
+          grep -q "TEST BUILD SUCCEEDED" simulador.log || {
+            grep -E "error" simulador.log | awk '!s[$0]++' | head -9 | cut -c1-900 | sed 's/^/::error::/'
+            exit 1
+          }
+      - name: Compilar para iPhone, sem assinatura
+        run: |
+          set -o pipefail
+          xcodebuild build -project "$PROJETO" -scheme GrandTestament -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath build-iphone CODE_SIGNING_ALLOWED=NO 2>&1 | tee iphone.log | grep -E "error|BUILD" || true
+          grep -q "BUILD SUCCEEDED" iphone.log || {
+            grep -E "error" iphone.log | awk '!s[$0]++' | head -9 | cut -c1-900 | sed 's/^/::error::/'
+            exit 1
+          }
+          app=build-iphone/Build/Products/Release-iphoneos/GrandTestament.app
+          test ! -e "$app/PrivateAssets/heroi.glb"
+          echo "::notice title=App para iPhone::$(du -sm "$app" | cut -f1) MB sem o herói"
+      - name: Ligar um iPhone simulado
+        run: |
+          id=$(xcrun simctl list devices available -j | node -e '
+            const d=JSON.parse(require("fs").readFileSync(0)).devices;
+            const all=Object.entries(d).filter(([k])=>k.includes("iOS")).sort(([a],[b])=>a<b?1:-1).flatMap(([k,v])=>v.map(x=>({...x,k})));
+            const x=all.find(x=>x.name==="iPhone 17")??all.find(x=>x.name.startsWith("iPhone"));
+            console.error(x.name,x.k);console.log(x.udid)')
+          echo "SIMULADOR=$id" >> "$GITHUB_ENV"
+          xcrun simctl boot "$id"
+          xcrun simctl bootstatus "$id" -b > /dev/null
+      - name: Foto do mundo sem o herói
+        run: |
+          app=build/Build/Products/Release-iphonesimulator/GrandTestament.app
+          xcrun simctl install "$SIMULADOR" "$app"
+          xcrun simctl launch "$SIMULADOR" app.grandtestament.adventure -diagnostico-sem-heroi -diagnostico-rota -qualidade 1 -medir
+          mkdir -p fotos
+          for t in 25 20 25; do
+            sleep "$t"
+            n=$((${n:-0} + 1))
+            xcrun simctl io "$SIMULADOR" screenshot "fotos/$n.png"
+          done
+          xcrun simctl spawn "$SIMULADOR" launchctl list | grep -q app.grandtestament.adventure || {
+            echo "::error::O app fechou sozinho."
+            find ~/Library/Logs/DiagnosticReports -name 'GrandTestament*' | head -1 | xargs -I{} sh -c 'grep -m9 -E "\"(type|signal|indicator|symbol)\"|asi" "{}" | cut -c1-900 | sed "s/^/::error::/"'
+            exit 1
+          }
+          xcrun simctl terminate "$SIMULADOR" app.grandtestament.adventure
+      - name: Toque no simulador
+        run: |
+          set -o pipefail
+          xcodebuild test-without-building -project "$PROJETO" -scheme GrandTestament -destination "id=$SIMULADOR" \
+            -derivedDataPath build -resultBundlePath toque.xcresult 2>&1 | tee toque.log | grep -E "error|Test Case|Executed" || true
+          grep -E "error:" toque.log | awk '!s[$0]++' | head -8 | cut -c1-900 | sed 's/^/::error::/'
+          grep -E "Test Case .*(passed|failed|skipped)" toque.log | cut -c1-300 | sed 's/^/::notice title=Toque::/'
+          grep -q "TEST EXECUTE SUCCEEDED" toque.log
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ios-simulador
+          retention-days: 14
+          if-no-files-found: ignore
+          path: |
+            fotos/
+            *.log
+      # Artifacts need a login to download; a small copy travels in the public annotations.
+      - name: Miniatura pública
+        if: always()
+        run: |
+          for n in 1 2 3; do
+            [ -f "fotos/$n.png" ] || continue
+            sips -s format jpeg -s formatOptions 38 -Z 560 "fotos/$n.png" --out "fotos/$n.jpg" > /dev/null
+          done
+          [ -f fotos/2.jpg ] || exit 0
+          base64 -i fotos/2.jpg | tr -d '\n' | fold -w 3900 | head -9 | awk '{ printf "::notice title=foto2-%02d::%s\n", NR, $0 }'
+      - name: Miniatura pública do início
+        if: always()
+        run: '[ -f fotos/1.jpg ] || exit 0; base64 -i fotos/1.jpg | tr -d "\n" | fold -w 3900 | head -9 | awk "{ printf \"::notice title=foto1-%02d::%s\\n\", NR, \$0 }"'
+      - name: Miniatura pública do fim
+        if: always()
+        run: '[ -f fotos/3.jpg ] || exit 0; base64 -i fotos/3.jpg | tr -d "\n" | fold -w 3900 | head -9 | awk "{ printf \"::notice title=foto3-%02d::%s\\n\", NR, \$0 }"'

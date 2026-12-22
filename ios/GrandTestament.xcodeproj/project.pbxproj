@@ -1,0 +1,483 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+		130CA1EDE86EAD97A62996DB = {
+			isa = PBXBuildFile;
+			fileRef = AA7B558C04EB4062FDD9C7E3;
+		};
+		258C02B84388D6FD54AC0DB8 = {
+			isa = PBXBuildFile;
+			fileRef = 79B2BC98A6E109BE77C4ADAF;
+		};
+		3E2D0C982CFCFF4B36CAD219 = {
+			isa = PBXBuildFile;
+			fileRef = 7E9703CB92D0158B1B642FDE;
+		};
+		4C8B3EBEFCFE6277C3E494FE = {
+			isa = PBXBuildFile;
+			fileRef = FBD3524341ADFA8FF4D511C9;
+		};
+		76A7232B84B833163F78548E = {
+			isa = PBXBuildFile;
+			fileRef = DD6FE28BC624A769F5A2FD67;
+		};
+		7EB711A4DD68716D2110FD78 = {
+			isa = PBXBuildFile;
+			fileRef = 749F0CC9F3423225C98F0529;
+		};
+		93D95956C526033EB7276666 = {
+			isa = PBXBuildFile;
+			fileRef = 56661B858633A1C3076FC9B0;
+		};
+		A08F320E4ABC973DA5C87C57 = {
+			isa = PBXBuildFile;
+			productRef = 8C523FFB1D93F32DE2AD6024;
+		};
+		A3772519B9DAFC6113A93F6F = {
+			isa = PBXBuildFile;
+			fileRef = 736C286074165FD4A4D38C14;
+		};
+		CE07F17127F9CC2E19BCB318 = {
+			isa = PBXBuildFile;
+			fileRef = 07EEF264968312F403D2192F;
+		};
+		E5EA1543FE1254B1E4623656 = {
+			isa = PBXBuildFile;
+			fileRef = 8B670D7AB25300468D0989B8;
+		};
+		4DBCB6CE16FEE5A87B52A7EC = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 99A9A5884794248676A59A34;
+			proxyType = 1;
+			remoteGlobalIDString = 9DD26579D354A6B98EA85C1F;
+			remoteInfo = GrandTestament;
+		};
+		07EEF264968312F403D2192F = {
+			isa = PBXFileReference;
+			lastKnownFileType = folder;
+			name = PrivateAssets;
+			path = PrivateAssets;
+			sourceTree = "<group>";
+		};
+		450BDEC8F1C2A344506F3A1A = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.cfbundle;
+			includeInIndex = 0;
+			path = GrandTestamentUITests.xctest;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		4B4A3F09466E4C889DC1D323 = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.application;
+			includeInIndex = 0;
+			path = GrandTestament.app;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		56661B858633A1C3076FC9B0 = {
+			isa = PBXFileReference;
+			lastKnownFileType = folder;
+			name = sky;
+			path = ../public/textures/sky;
+			sourceTree = "<group>";
+		};
+		736C286074165FD4A4D38C14 = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.json;
+			name = "mc-pescadores.json";
+			path = "../src/data/mc-pescadores.json";
+			sourceTree = "<group>";
+		};
+		749F0CC9F3423225C98F0529 = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.json;
+			name = "far-heights.json";
+			path = "../public/world/far-heights.json";
+			sourceTree = "<group>";
+		};
+		79B2BC98A6E109BE77C4ADAF = {
+			isa = PBXFileReference;
+			lastKnownFileType = folder;
+			name = dwellings;
+			path = ../public/textures/dwellings;
+			sourceTree = "<group>";
+		};
+		7E9703CB92D0158B1B642FDE = {
+			isa = PBXFileReference;
+			lastKnownFileType = folder;
+			name = "facade-r13";
+			path = "../public/textures/facade-r13";
+			sourceTree = "<group>";
+		};
+		8B670D7AB25300468D0989B8 = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.json;
+			name = "cafarnaum-heights.json";
+			path = "../public/world/cafarnaum-heights.json";
+			sourceTree = "<group>";
+		};
+		AA7B558C04EB4062FDD9C7E3 = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.json;
+			name = cafarnaum.json;
+			path = ../public/world/cafarnaum.json;
+			sourceTree = "<group>";
+		};
+		DD6FE28BC624A769F5A2FD67 = {
+			isa = PBXFileReference;
+			lastKnownFileType = folder;
+			name = r13;
+			path = ../public/textures/ground/r13;
+			sourceTree = "<group>";
+		};
+		FBD3524341ADFA8FF4D511C9 = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.json;
+			name = "tripo-assets.json";
+			path = "../src/data/tripo-assets.json";
+			sourceTree = "<group>";
+		};
+		8AEB57E11A6737396D9F9523 = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = App;
+			sourceTree = "<group>";
+		};
+		8C0E9357CFD9D747C5094143 = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = UITests;
+			sourceTree = "<group>";
+		};
+		4C06774ACA1ADD5C6DB59C0B = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A08F320E4ABC973DA5C87C57,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		7631A9C507658012CC8C1620 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		924F017FF18F08146370A0CB = {
+			isa = PBXGroup;
+			children = (
+				8AEB57E11A6737396D9F9523,
+				8C0E9357CFD9D747C5094143,
+				9A5B29EE9CEF60AC934DFDE3,
+				95D26D3E56465E8815EFD443,
+			);
+			sourceTree = "<group>";
+		};
+		95D26D3E56465E8815EFD443 = {
+			isa = PBXGroup;
+			children = (
+				4B4A3F09466E4C889DC1D323,
+				450BDEC8F1C2A344506F3A1A,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		9A5B29EE9CEF60AC934DFDE3 = {
+			isa = PBXGroup;
+			children = (
+				AA7B558C04EB4062FDD9C7E3,
+				8B670D7AB25300468D0989B8,
+				749F0CC9F3423225C98F0529,
+				736C286074165FD4A4D38C14,
+				FBD3524341ADFA8FF4D511C9,
+				DD6FE28BC624A769F5A2FD67,
+				79B2BC98A6E109BE77C4ADAF,
+				7E9703CB92D0158B1B642FDE,
+				56661B858633A1C3076FC9B0,
+				07EEF264968312F403D2192F,
+			);
+			name = "Recursos compartilhados";
+			sourceTree = "<group>";
+		};
+		25D54575897248993E3F9EF9 = {
+			isa = PBXNativeTarget;
+			name = GrandTestamentUITests;
+			productName = GrandTestamentUITests;
+			productType = "com.apple.product-type.bundle.ui-testing";
+			productReference = 450BDEC8F1C2A344506F3A1A;
+			buildConfigurationList = E3F93B05D238FFFC4B4AC647;
+			buildPhases = (
+				066C781083F699AC1AB7AA17,
+				7631A9C507658012CC8C1620,
+				92871FFC973CC3D1942E9C28,
+			);
+			buildRules = (
+			);
+			fileSystemSynchronizedGroups = (
+				8C0E9357CFD9D747C5094143,
+			);
+			dependencies = (
+				9F1DE6F6FA189724BD406C9E,
+			);
+		};
+		9DD26579D354A6B98EA85C1F = {
+			isa = PBXNativeTarget;
+			name = GrandTestament;
+			productName = GrandTestament;
+			productType = "com.apple.product-type.application";
+			productReference = 4B4A3F09466E4C889DC1D323;
+			buildConfigurationList = F6EE1A5D6144EE0F119395AF;
+			buildPhases = (
+				05611724DE38B7EE23FCE67C,
+				4C06774ACA1ADD5C6DB59C0B,
+				DC0CAFA3C869CE51978A4CA0,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				8AEB57E11A6737396D9F9523,
+			);
+			packageProductDependencies = (
+				8C523FFB1D93F32DE2AD6024,
+			);
+		};
+		99A9A5884794248676A59A34 = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2600;
+				LastUpgradeCheck = 2600;
+				TargetAttributes = {
+					25D54575897248993E3F9EF9 = {
+						TestTargetID = 9DD26579D354A6B98EA85C1F;
+					};
+				};
+			};
+			buildConfigurationList = C3F7B78CB3B718B46AD6CD01;
+			developmentRegion = "pt-BR";
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				"pt-BR",
+				Base,
+			);
+			mainGroup = 924F017FF18F08146370A0CB;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				9FC4A5A0B6B4C126D6699255,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 95D26D3E56465E8815EFD443;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				9DD26579D354A6B98EA85C1F,
+				25D54575897248993E3F9EF9,
+			);
+		};
+		92871FFC973CC3D1942E9C28 = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DC0CAFA3C869CE51978A4CA0 = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				130CA1EDE86EAD97A62996DB,
+				E5EA1543FE1254B1E4623656,
+				7EB711A4DD68716D2110FD78,
+				A3772519B9DAFC6113A93F6F,
+				4C8B3EBEFCFE6277C3E494FE,
+				76A7232B84B833163F78548E,
+				258C02B84388D6FD54AC0DB8,
+				3E2D0C982CFCFF4B36CAD219,
+				93D95956C526033EB7276666,
+				CE07F17127F9CC2E19BCB318,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		05611724DE38B7EE23FCE67C = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		066C781083F699AC1AB7AA17 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		9F1DE6F6FA189724BD406C9E = {
+			isa = PBXTargetDependency;
+			target = 9DD26579D354A6B98EA85C1F;
+			targetProxy = 4DBCB6CE16FEE5A87B52A7EC;
+		};
+		25F2463D4B5396D7A063EA6D = {
+			isa = XCBuildConfiguration;
+			name = Debug;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				MARKETING_VERSION = 0.1.0;
+				GENERATE_INFOPLIST_FILE = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				PRODUCT_BUNDLE_IDENTIFIER = app.grandtestament.adventure;
+				INFOPLIST_KEY_CFBundleDisplayName = "Grand Testament";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.adventure-games";
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIStatusBarHidden = YES;
+				INFOPLIST_KEY_UIRequiresFullScreen = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+			};
+		};
+		2E7F57215E6BF5C36DB23495 = {
+			isa = XCBuildConfiguration;
+			name = Release;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				MTL_FAST_MATH = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				MTL_ENABLE_DEBUG_INFO = NO;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				VALIDATE_PRODUCT = YES;
+			};
+		};
+		3DE0F40788FFFE3D3C00868C = {
+			isa = XCBuildConfiguration;
+			name = Release;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				MARKETING_VERSION = 0.1.0;
+				GENERATE_INFOPLIST_FILE = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				PRODUCT_BUNDLE_IDENTIFIER = app.grandtestament.adventure;
+				INFOPLIST_KEY_CFBundleDisplayName = "Grand Testament";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.adventure-games";
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIStatusBarHidden = YES;
+				INFOPLIST_KEY_UIRequiresFullScreen = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+			};
+		};
+		7BD532B97E87046E1ED73072 = {
+			isa = XCBuildConfiguration;
+			name = Release;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				MARKETING_VERSION = 0.1.0;
+				GENERATE_INFOPLIST_FILE = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				PRODUCT_BUNDLE_IDENTIFIER = app.grandtestament.adventure.uitests;
+				TEST_TARGET_NAME = GrandTestament;
+			};
+		};
+		9AA22E162E67E7B57182C7B2 = {
+			isa = XCBuildConfiguration;
+			name = Debug;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				MARKETING_VERSION = 0.1.0;
+				GENERATE_INFOPLIST_FILE = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				PRODUCT_BUNDLE_IDENTIFIER = app.grandtestament.adventure.uitests;
+				TEST_TARGET_NAME = GrandTestament;
+			};
+		};
+		E2D1AF631BF1E65D601271BC = {
+			isa = XCBuildConfiguration;
+			name = Debug;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				MTL_FAST_MATH = YES;
+				ENABLE_TESTABILITY = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+		};
+		C3F7B78CB3B718B46AD6CD01 = {
+			isa = XCConfigurationList;
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+			buildConfigurations = (
+				E2D1AF631BF1E65D601271BC,
+				2E7F57215E6BF5C36DB23495,
+			);
+		};
+		E3F93B05D238FFFC4B4AC647 = {
+			isa = XCConfigurationList;
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+			buildConfigurations = (
+				9AA22E162E67E7B57182C7B2,
+				7BD532B97E87046E1ED73072,
+			);
+		};
+		F6EE1A5D6144EE0F119395AF = {
+			isa = XCConfigurationList;
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+			buildConfigurations = (
+				25F2463D4B5396D7A063EA6D,
+				3DE0F40788FFFE3D3C00868C,
+			);
+		};
+		9FC4A5A0B6B4C126D6699255 = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = GTACore;
+		};
+		8C523FFB1D93F32DE2AD6024 = {
+			isa = XCSwiftPackageProductDependency;
+			productName = GTACore;
+		};
+	};
+	rootObject = 99A9A5884794248676A59A34;
+}
