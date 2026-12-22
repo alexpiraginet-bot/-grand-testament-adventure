@@ -114,6 +114,11 @@ final class TempleSceneryTests: XCTestCase {
                 let pivot = spec.rig.joints[j].pivot, at = joints[j].point(Float3(Float(pivot[0]), Float(pivot[1]), Float(pivot[2])))
                 for (a, b) in zip([at.x, at.y, at.z], p) { near(Double(a), b, 2e-4, "\(e.id) \(e.k) \(spec.rig.joints[j].name)") }
             }
+            if e.id == "tecela" && e.k == 1 {
+                // The front edge of the longest robe falls before her shins: under the knees and over the floor.
+                let hip = spec.rig.joints[17].pivot, edge = joints[17].point(Float3(Float(hip[0]), Float(0.06 * spec.rig.height), Float(hip[2])))
+                XCTAssert(edge.y > 0.05 && Double(edge.y) < e.places[1][1] && Double(edge.z) > 0.2, "\(edge)")
+            }
         }
     }
 

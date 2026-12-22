@@ -53,8 +53,11 @@ public final class TempleCrowd {
     public var portraits: Set<String> = []
     private let bodies: [(proxy: Resident, actor: PersonActor)]
     private var seats: [Int: [Mat4]] = [:]
-    /// How much of a robe that hangs below the knee is left when its wearer sits: the cloth is gathered over the knees.
-    private static let gathered = ["anciao": 0.776, "tecela": 0.578, "feirante": 0.652, "hortela": 0.628]
+    /// A robe that hangs below the knee when its wearer sits: how much of its length is left, gathered on the lap, and how far its
+    /// front and its back fall over the knees. More than this and the seat of a chair would show through; the weaver has a stool.
+    private static let robes: [String: (left: Double, front: Double, back: Double)] = [
+        "anciao": (0.776, 0.45, 0), "tecela": (0.578, 0.9, 0.45), "feirante": (0.652, 0.45, 0), "hortela": (0.628, 0.45, 0),
+    ]
 
     public init(_ g: TempleSimulation, catalog: PersonCatalog) {
         let figures = PersonCatalog.cast.indices.map { PersonFigure(catalog.person(model: $0)) }
@@ -119,8 +122,12 @@ public final class TempleCrowd {
                 let turn = joints[j].turning(by: (to - bend(j, parent)) * k, about: pivot(j))
                 for i in [j] + carried { joints[i] = turn * joints[i] }
             }
-            let left = Float(1 + ((gathered[figure.id] ?? 1) - 1) * k)
-            for h in hems { joints[h] = joints[h] * .translation(pivot(h)) * Mat4(translation: Float3(0, 0, 0), rotation: Float4(0, 0, 0, 1), scale: Float3(1, left, 1)) * .translation(-pivot(h)) }
+            guard let robe = robes[figure.id] else { continue }
+            let shorter = Mat4(translation: Float3(0, 0, 0), rotation: Float4(0, 0, 0, 1), scale: Float3(1, Float(1 + (robe.left - 1) * k), 1))
+            for (h, fall) in zip(hems, [robe.front, robe.back]) {
+                let at = pivot(h), turn = joints[h].turning(by: (fall - bend(h, leg)) * k, about: at)
+                joints[h] = turn * joints[h] * .translation(at) * shorter * .translation(-at)
+            }
         }
         // The original lowers its own residents 0.42. These have other legs: this puts their soles on the floor and their hips on the seat.
         let down = Float(0.372 * k * figure.rig.height / 1.73)
