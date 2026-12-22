@@ -10,7 +10,7 @@ public struct CargoBoat: Sendable {
     static let pushSeconds = 1.90, seconds = pushSeconds + 10.40
     /// The place at the helm of a boat without a crew.
     private static let station = Point3(x: -0.4, y: 0.176, z: 0), rope = colorBytes(0xb89059)
-    private static let ids = ["port-gennesaret": 41, "port-magdala": 42, "port-tiberias": 43, "port-bethsaida": 44]
+    static let ids = ["port-gennesaret": 41, "port-magdala": 42, "port-tiberias": 43, "port-bethsaida": 44]
 
     public init(_ port: RegionalPort) {
         self.port = port
