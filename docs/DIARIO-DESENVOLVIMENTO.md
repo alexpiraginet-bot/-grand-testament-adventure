@@ -1332,7 +1332,7 @@ Repetição da medida de travadas em `65e67a2`, ordem alternada, 1920 × 1080, U
 | Maior parada ao entrar | 5.240 e 3.550 ms | 160 a 200 ms |
 | Maior parada ao chegar ao cais | 3.970 e 4.260 ms | 150 a 280 ms |
 
-Os 10,7 s publicados na entrada anterior vieram da primeira execução, com o cache do
+Os 10,7 s publicados na entrada anterior vieram da primeira execução, provavelmente com o cache do
 driver vazio. Outra execução da versão antiga falhou no script de medição. Outros programas
 usavam o PC, por isso não há conclusão de FPS. Chegar ao cais por teletransporte ainda leva
 de 5 a 7 s até o último objeto aparecer. Faltam caminhada real, janela do Windows e celular físico.
