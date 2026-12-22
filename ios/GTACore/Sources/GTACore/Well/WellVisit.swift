@@ -43,6 +43,8 @@ public final class WellVisit {
         guard joined, let r = leader, let well = guide.well else { return nil }
         return heading(from: hero.pos, to: guide.phase == .there && reached ? Vec2(well.x, well.z) : r.pos)
     }
+    /// He stands at the kerb beside the guide.
+    var hasReachedTheWell: Bool { reached }
     private var apart: Double { leader.map { distance(hero.pos, $0.pos) } ?? .infinity }
     /// The guide still leads this visit.
     private var isLed: Bool { leader != nil && guide.actor === leader && guide.well != nil && guide.phase != .back }

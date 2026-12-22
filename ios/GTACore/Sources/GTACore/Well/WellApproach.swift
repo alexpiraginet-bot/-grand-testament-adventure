@@ -212,3 +212,19 @@ struct WellPlan {
         }
     }
 }
+
+extension VillagePhysics {
+    /// Dry and almost level ground, free of walls, for the last steps to something at height `y` and for the release: the first half
+    /// of the question that src/main.ts asks for `WellDraw.World.clear`. `taken` adds people (radius 0.306), piers and quays.
+    public func levelGround(_ p: Vec2, _ q: Vec2, y level: Double, taken: (_ x: Double, _ z: Double) -> Bool) -> Bool {
+        let n = max(1, Int((distance(p, q) / 0.085).rounded(.up)))
+        var last = heightAt(p.x, p.z)
+        for i in 0...n {
+            let k = Double(i), x = p.x + (q.x - p.x) * k / Double(n), z = p.z + (q.z - p.z) * k / Double(n), y = heightAt(x, z)
+            if y < 0.25 || abs(y - last) > 0.032 || abs(y - level) > ActionTarget.rise || terrain.slopeAt(x, z) > 0.26 { return false }
+            if blocked(x, z) || home(at: Vec2(x, z)) != nil || taken(x, z) { return false }
+            last = y
+        }
+        return true
+    }
+}

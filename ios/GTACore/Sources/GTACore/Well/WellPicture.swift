@@ -75,45 +75,48 @@ public final class WellPicture {
 
     private func weave() {
         (ropes, water) = (WellMesh(), WellMesh())
-        guard let well else { return }
-        let place = WellPlace(well, side: side), passed = frame.turn * Winch.drumRadius
-        Self.main.draw(frame.rope, offset: passed, phase: side < 0 ? .pi : 0, place, into: &ropes)
-        Self.loose.draw(frame.line, offset: -passed, phase: 0, place, into: &ropes)
-        WellWater.draw(frame, place, into: &water)
+        if let well { Self.weave(frame, WellPlace(well, side: side), &ropes, &water) }
+    }
+    static func weave(_ f: WinchFrame, _ place: WellPlace, _ ropes: inout WellMesh, _ water: inout WellMesh) {
+        let passed = f.turn * Winch.drumRadius
+        main.draw(f.rope, offset: passed, phase: place.yaw == place.rot ? 0 : .pi, place, into: &ropes)
+        loose.draw(f.line, offset: -passed, phase: 0, place, into: &ropes)
+        WellWater.draw(f, place, into: &water)
     }
 
     /// The pieces of the well, chunk by chunk.
     public func drawn(limit: Int) -> (instances: [SceneryInstance], runs: [LoosePieces.Run]) {
         guard let well else { return ([], []) }
-        let place = WellPlace(well, side: side), f = frame
-        // Staves, strands and timber keep their place when he comes back on the other side.
-        let own = Rotation3(yaw: well.rot), reverse = Rotation3(yaw: side < 0 ? .pi : 0)
         var lists: [Int: [SceneryInstance]] = [:]
+        for p in Self.pieces(frame, well, side) { lists[shapes[p.part]!, default: []].append(SceneryInstance(at: p.at, p.turn, scale: p.scale)) }
+        return LoosePieces.runs(lists, limit: limit)
+    }
+
+    struct Piece { let part: Part; let at: Point3; let turn: Rotation3; let scale: Float3 }
+    static func pieces(_ f: WinchFrame, _ well: Station, _ side: Double) -> [Piece] {
+        let place = WellPlace(well, side: side), axle = Point3(x: 0, y: Winch.beam, z: 0), foot = Point3(x: 0, y: 0, z: 0)
+        // Staves, strands and timber keep their place when he comes back on the other side.
+        let own = WellPlace(well, side: 1), reverse = Rotation3(yaw: side < 0 ? .pi : 0)
+        var list: [Piece] = []
         func put(_ part: Part, _ p: Point3, _ turn: Rotation3, _ scale: Float3 = Float3(1, 1, 1)) {
-            lists[shapes[part]!, default: []].append(SceneryInstance(at: place.point(p), place.turn * turn, scale: scale))
+            list.append(Piece(part: part, at: place.point(p), turn: place.turn * turn, scale: scale))
         }
-        func fixed(_ part: Part, _ p: Point3 = Point3(x: 0, y: 0, z: 0), _ turn: Rotation3 = Rotation3()) {
-            let q = own.turning(p)
-            lists[shapes[part]!, default: []].append(SceneryInstance(at: Point3(x: well.x + q.x, y: well.y + q.y, z: well.z + q.z), own * turn))
-        }
-        let axle = Point3(x: 0, y: Winch.beam, z: 0)
-        fixed(.stone); fixed(.coping); fixed(.posts)
+        func fixed(_ part: Part, _ p: Point3, _ turn: Rotation3) { list.append(Piece(part: part, at: own.point(p), turn: own.turn * turn, scale: Float3(1, 1, 1))) }
+        for part in [Part.stone, .coping, .posts] { fixed(part, foot, Rotation3()) }
         fixed(.spindle, axle, .aroundX(f.turn * side))
-        for o in Self.outlets { fixed(.eye, o.at, o.turn) }
-        put(.back, Point3(x: 0, y: 0, z: 0), Rotation3(yaw: .pi))
+        for o in outlets { fixed(.eye, o.at, o.turn) }
+        put(.back, foot, Rotation3(yaw: .pi))
         put(.lever, axle, .aroundX(atan2(-f.guide.z, Winch.beam - f.guide.y)) * reverse)
-        let a = Self.way(f.rope[0], f.guide), b = Self.way(f.guide, f.rope[2])
-        put(.eye, f.guide, Rotation3(fromUp: Self.unit(Point3(x: -a.x - b.x, y: -a.y - b.y, z: -a.z - b.z))) * reverse)
-        put(.pail, f.bucket, .aroundX(f.tilt) * reverse)
-        put(.rivets, f.bucket, .aroundX(f.tilt) * reverse)
+        let a = way(f.rope[0], f.guide), b = way(f.guide, f.rope[2])
+        put(.eye, f.guide, Rotation3(fromUp: unit(Point3(x: -a.x - b.x, y: -a.y - b.y, z: -a.z - b.z))) * reverse)
+        for part in [Part.pail, .rivets] { put(part, f.bucket, .aroundX(f.tilt) * reverse) }
         let hang = Rotation3.aroundX(f.bail), k = hang.turning(Point3(x: f.rope[2].x - f.pivot.x, y: Winch.bailRise, z: 0))
-        put(.bow, f.pivot, hang * reverse)
-        put(.grip, f.pivot, hang * reverse)
+        for part in [Part.bow, .grip] { put(part, f.pivot, hang * reverse) }
         put(.knot, Point3(x: f.pivot.x + k.x, y: f.pivot.y + k.y, z: f.pivot.z + k.z), hang * reverse)
         // The web version fades the flask in and out within 0.13 s, while the hand covers it.
         if f.jarWeight > 0.5 { put(.jar, f.jar, Rotation3()) }
         for d in WellWater.drops(f) { put(.drop, d.at, d.turn, d.scale) }
-        return LoosePieces.runs(lists, limit: limit)
+        return list
     }
 
     private static func way(_ a: Point3, _ b: Point3) -> Point3 { unit(Point3(x: b.x - a.x, y: b.y - a.y, z: b.z - a.z)) }

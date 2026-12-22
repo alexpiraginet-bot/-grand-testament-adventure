@@ -27,11 +27,12 @@ public struct WellMesh: Equatable, Sendable {
 
 /// Where the well of the drawing stands: +Z points at the hero.
 struct WellPlace {
-    let at: Point3, yaw: Double, turn: Rotation3
+    let at: Point3, rot, yaw: Double, turn: Rotation3
     private let c, s: Double
     init(_ station: Station, side: Double) {
         at = Point3(x: station.x, y: station.y, z: station.z)
-        yaw = station.rot + (side < 0 ? .pi : 0)
+        rot = station.rot
+        yaw = rot + (side < 0 ? .pi : 0)
         turn = Rotation3(yaw: yaw)
         (c, s) = (cos(yaw), sin(yaw))
     }
