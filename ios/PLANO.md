@@ -8,7 +8,8 @@ dezembro de 2026, com links no fim. O que já foi executado e o que não foi est
 | Tema | Escolha | Motivo curto |
 | --- | --- | --- |
 | Imagem | **Metal direto**, com MetalFX | controle do terreno, da água, da pele do herói e da memória, em todos os iPhones com iOS 17 |
-| Física | **porte da nossa** (`Traversal` e `VillagePhysics`) | o herói é cinemático e já tem comportamento testado; um motor genérico mudaria o jogo |
+| Física do herói | **porte da nossa** (`Traversal` e `VillagePhysics`) | o herói é cinemático e já tem comportamento testado; um motor genérico mudaria o jogo |
+| Física dos objetos | **Jolt Physics 5.7.0**, em C++ dentro do pacote | na web é o Rapier; o Jolt é MIT, compila só com o `Package.swift` e repete o mesmo resultado a cada execução |
 | Interface | SwiftUI por cima da vista de Metal | texto do sistema, Dynamic Type e VoiceOver nos botões |
 | Lógica | pacote `GTACore`, sem framework da Apple | compila e testa também no Linux e no Windows com WSL |
 | Mínimo | iOS 17, iPhone com A12 ou mais novo | é o que o iOS 17 já exige |
@@ -73,6 +74,9 @@ ios/tools        referências, herói privado, projeto do Xcode e mapa de módul
 `ios/tools/gerar-referencias.mjs` executa os módulos originais no Node 24 e grava 434 casas, 8 trechos de rota,
 400 colisões e 1.050 amostras de caminhadas roteirizadas. Os testes em Swift repetem as mesmas entradas e comparam
 os números. No workflow, `--conferir` falha se o TypeScript mudar e a referência não acompanhar.
+
+`ios/tools/gerar-objetos.mjs` posiciona os 1.138 objetos soltos com o código original e grava como o Rapier move cada
+tipo. Outro motor não repete esses números; os testes em Swift conferem o comportamento e a distância aproximada.
 
 O destino de **cada módulo** está em [`MAPA-MODULOS.md`](MAPA-MODULOS.md), também gerado e conferido por script.
 

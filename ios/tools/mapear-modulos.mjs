@@ -44,7 +44,7 @@ const groups = [
     ['cinematic lane-camera passage-camera', 'Cameras.swift', ''], ['freeroam village-hud credits', 'App', ''],
   ]],
   ['Etapa 4 · casas, ofícios e vila', 'GTACore e App', [
-    ['physics/*', 'Props/', 'Rapier no original; decidir entre porte próprio e biblioteca só ao chegar aqui'],
+    ['physics/*', 'Objects/', 'Rapier no original, Jolt aqui (Sources/CJolt); faltam os cascos dos barcos e os tecidos'],
     ['interiores interiores-* room-camera domestic-*', 'Interiors.swift', ''], ['roof-* terrace-browser', 'Roofs.swift', ''], ['market-*', 'Market.swift', ''],
     ['handwork handwork-* oficios shard-contact', 'Handwork.swift', ''], ['well-*', 'Well.swift', ''], ['quarter quarter-*', 'Quarter.swift', ''],
     ['village-detail-r13 village-facade-layout village-furnishings village-light village-tape settlement-details fabric-source prop-grounding door-arrival', 'Village.swift', ''],

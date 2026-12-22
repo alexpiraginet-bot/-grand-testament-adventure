@@ -96,7 +96,7 @@ Destino: GTACore e App.
 
 | Módulos de `src/` | Destino | Observação |
 | --- | --- | --- |
-| `physics/capsules`, `physics/contact`, `physics/engine`, `physics/fabric`, `physics/fabric-motion`, `physics/handling`, `physics/hulls`, `physics/land`, `physics/materials`, `physics/placement`, `physics/props`, `physics/stones`, `physics/water`, `physics/weave`, `physics/world` | Props/ | Rapier no original; decidir entre porte próprio e biblioteca só ao chegar aqui |
+| `physics/capsules`, `physics/contact`, `physics/engine`, `physics/fabric`, `physics/fabric-motion`, `physics/handling`, `physics/hulls`, `physics/land`, `physics/materials`, `physics/placement`, `physics/props`, `physics/stones`, `physics/water`, `physics/weave`, `physics/world` | Objects/ | Rapier no original, Jolt aqui (Sources/CJolt); faltam os cascos dos barcos e os tecidos |
 | `domestic-camera`, `domestic-pose`, `domestic-pose-mill`, `interiores`, `interiores-detail`, `interiores-layout`, `interiores-surfaces`, `room-camera` | Interiors.swift |  |
 | `roof-access`, `roof-ascent`, `roof-crossings`, `roof-ladder-art`, `roof-life`, `roof-life-art`, `roof-life-layout`, `roof-pose`, `roof-run`, `roof-sites`, `roof-visit`, `terrace-browser` | Roofs.swift |  |
 | `market-camera`, `market-layout`, `market-play`, `market-scene` | Market.swift |  |
