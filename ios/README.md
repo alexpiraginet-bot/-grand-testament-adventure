@@ -3,6 +3,19 @@
 Versão nativa em Swift e Metal. Primeira fatia: andar por Cafarnaum até a praia. Decisões e etapas em
 [`PLANO.md`](PLANO.md); destino de cada módulo da web em [`MAPA-MODULOS.md`](MAPA-MODULOS.md).
 
+## Situação em 22/12/2026
+
+| Item | Estado |
+| --- | --- |
+| Lógica em Swift | 78 testes passaram no WSL, com o herói real, e no macOS, onde o teste do herói é pulado |
+| Porte comparado com o TypeScript | casas, rotas, colisões e caminhadas conferem com os números do original |
+| App para iPhone (arm64, sem assinatura) | compila com o Xcode 26.6 |
+| App no simulador | compila, abre, desenha a vila e a praia; o analógico anda e a falta do herói mostra o erro |
+| Herói dentro do app | **não executado**: a malha é privada e o runner é público; conferido só em desenho de CPU |
+| MetalFX e memória de tile | **não executados**: compilam, mas o simulador não usa esse caminho |
+| FPS, calor, memória e bateria | **sem medição**: exigem um iPhone físico. O número de FPS do simulador não vale |
+| Assinatura, instalação e TestFlight | **não feitos** |
+
 ## Abrir no Xcode
 
 1. Num Mac com Xcode 26, clone o repositório.

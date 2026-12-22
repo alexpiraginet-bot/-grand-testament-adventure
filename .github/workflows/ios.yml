@@ -133,10 +133,12 @@ jobs:
         if: always()
         run: bash ios/tools/miniatura.sh fotos/semheroi.png semheroi
       - name: Toque no simulador
-        timeout-minutes: 12
+        timeout-minutes: 11
         run: |
-          xcodebuild test-without-building -project "$PROJETO" -scheme GrandTestament -destination "id=$SIMULADOR" \
-            -derivedDataPath build -resultBundlePath toque.xcresult > toque.log 2>&1 || true
+          # Ends by itself before the step is killed, so the log is always read.
+          perl -e 'alarm 540; exec @ARGV' xcodebuild test-without-building -project "$PROJETO" -scheme GrandTestament -destination "id=$SIMULADOR" \
+            -derivedDataPath build -test-timeouts-enabled YES -default-test-execution-time-allowance 180 \
+            -resultBundlePath toque.xcresult > toque.log 2>&1 || true
           grep -E "Test Case .*(passed|failed|skipped)" toque.log | awk '!s[$0]++' | head -8 | cut -c1-300 | sed 's/^/::notice title=Toque::/'
           grep -q "TEST EXECUTE SUCCEEDED" toque.log || {
             grep -E "error|rror:|failed" toque.log | awk '!s[$0]++' | head -6 | cut -c1-900 | sed 's/^/::error::/'
