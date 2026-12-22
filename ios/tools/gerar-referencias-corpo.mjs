@@ -67,10 +67,13 @@ const climb = (from, to, start, pace) => sampled(from, to, 6, f => {
   for (const [k, c] of [['handL', p.handL], ['handR', p.handR], ['footL', p.footL], ['footR', p.footR]]) Object.assign(out, {[k + 'x']: c.x, [k + 'y']: c.y, [k + 'z']: c.z, [k + 'w']: c.weight, [k + 'h']: c.hold, [k + 'b']: c.bar ?? 0, ...'post' in c ? {[k + 'p']: c.post} : {}});
   return out;
 });
-const jump = (from, launch, run, frames, dt, surface = 0) => sampled(from, from + frames, 1, f => {
-  const t = (f - from) * dt, y = launch * t - .5 * MOTION.gravity * t * t, up = y > surface;
-  return {air: up ? Math.min(1, t * 14) : Math.max(0, 1 - 9 * (t - (launch + Math.sqrt(launch * launch - 2 * MOTION.gravity * surface)) / MOTION.gravity)), vy: up ? launch - MOTION.gravity * t : 0, y: Math.max(surface, y), speed: run, clearance: up ? y - surface : null};
-});
+const jump = (from, launch, run, frames, dt, surface = 0) => {
+  const end = (launch + Math.sqrt(launch * launch - 2 * MOTION.gravity * surface)) / MOTION.gravity;
+  return sampled(from, from + frames, 1, f => {
+    const t = (f - from) * dt, up = t < end, y = up ? launch * t - .5 * MOTION.gravity * t * t : surface;
+    return {air: up ? Math.min(1, t * 14) : Math.max(0, 1 - 9 * (t - end)), vy: up ? launch - MOTION.gravity * t : 0, y, speed: run, clearance: up ? y - surface : null};
+  });
+};
 const stoneJump = (from, side) => {
   const v = {start: {x: 0, y: .4, z: 1}, finish: {x: 0, y: .38, z: -1.4}, entry: .6, exit: 1.5, distance: 2.4, duration: .58, top: 1.05, point: {x: .345 * side, z: -.05, y: 1.04}, side, middle: 1.07, elapsed: 0, speed: 4.1, rules: MOTION};
   return sampled(from, from + 34, 1, f => {

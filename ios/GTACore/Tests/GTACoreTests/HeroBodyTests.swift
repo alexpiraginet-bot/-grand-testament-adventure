@@ -170,4 +170,44 @@ final class HeroBodyTests: XCTestCase {
         let file = try BodyFile.load("body-deeds"), figure = try BodyFile.load("body").figure!
         for script in file.scripts { try play(script, figure, file.tasks!) }
     }
+
+    /// The same scripts on the hero of the game, whose mesh is private and may not be here.
+    func testTheRealHeroKeepsHisShape() throws {
+        let url = Repo.root.appendingPathComponent("ios/PrivateAssets/heroi.glb")
+        guard let data = try? Data(contentsOf: url) else { throw XCTSkip("private mesh not imported") }
+        let model = try SkinnedModel(glb: data)
+        for script in try BodyFile.load("body").scripts {
+            let ground = BodyFile.Figure.grounds[script.ground]!, body = try XCTUnwrap(HeroBody(model, ground: ground))
+            let soles = model.soles(body.rig), standing = body.rig.joints.map(\.position)
+            var oars = 0.0, vessel = 0.0, rung = 0.0
+            for f in 0...script.frames {
+                let s = script.state(f), m = s.motion, skin = body.pose(script.value("dt", f)!, s)
+                XCTAssert(skin.allSatisfy { m in [m.c0, m.c1, m.c2, m.c3].allSatisfy { ($0.x + $0.y + $0.z + $0.w).isFinite } }, "\(script.name), frame \(f)")
+                // Only the hips may move against their parent.
+                for (joint, home) in zip(body.rig.joints, standing) where !joint.name.hasSuffix("Hips") { XCTAssertEqual(joint.position, home) }
+                let isOnFoot = m.air == 0 && m.climb == 0 && m.roof == nil && m.vault == nil && m.impact == nil && m.stumble == 0 && s.boarding == nil
+                // A hole and rubble are deeper than a leg may reach; in water and on a ledge this ground is not his.
+                if isOnFoot, script.tracks["swim"] == nil, !["gap", "rough"].contains(script.ground), f > 5, abs(s.position.y - ground(s.position.x, s.position.z)) < 0.02 {
+                    let gap = soles.map { v -> Double in let p = v.place; return p.y - ground(p.x, p.z) }.min()!
+                    XCTAssertGreaterThan(gap, -0.004, "\(script.name), frame \(f)")
+                    if m.speed < 2.6 { XCTAssertLessThan(gap, 0.035, "\(script.name), frame \(f)") }
+                }
+                let away = body.rig.root.world.inverse
+                if let goals = s.gesture?.oars, (40...58).contains(f) {
+                    for (wrist, goal) in zip(body.points.wrists, goals) { oars = max(oars, away.point(Triple(wrist)).distance(to: Triple(goal))) }
+                }
+                if s.held != nil, let middle = body.points.grip, (30...58).contains(f) {
+                    let palms = body.points.knuckles
+                    vessel = max(vessel, (Triple(palms[0]) + Triple(palms[1])).distance(to: Triple(middle) * 2) / 2)
+                }
+                if let roof = m.roof, roof.blend == 1 {
+                    for (palm, goal) in zip(body.points.knuckles, [roof.handL, roof.handR]) where goal.hold == 1 { rung = max(rung, Triple(palm).distance(to: Triple(goal.point))) }
+                }
+            }
+            // The wrists hold the oars, the palms close around the vessel and lie on the rungs.
+            XCTAssertLessThan(oars, 0.001, script.name)
+            XCTAssertLessThan(vessel, 0.035, script.name)
+            XCTAssertLessThan(rung, 0.1, script.name)
+        }
+    }
 }
