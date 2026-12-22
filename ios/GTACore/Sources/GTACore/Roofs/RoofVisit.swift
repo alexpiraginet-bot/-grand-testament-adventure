@@ -15,7 +15,7 @@ struct RungSound {
 }
 
 /// Joins the ascent and the crossing with the hero. In each frame: `prepare`, then `drive` instead of his own movement while it
-/// returns true, `settle`, and then the buttons.
+/// returns true, `follow` for the camera, `settle`, and then the buttons.
 public final class RoofVisit {
     public enum Action: Equatable, Sendable { case up(Int), down(Int), turn, cross(Int), stop }
 
@@ -51,7 +51,6 @@ public final class RoofVisit {
 
     /// Moves him for one frame and returns true, or returns false when he moves himself. `pilot` is his ordinary controller.
     public func drive(_ dt: Double, _ pilot: RoofRun.Pilot) -> Bool {
-        turning = nil
         if let pose = ascent.update(dt) {
             hero.pos = Vec2(pose.at.x, pose.at.z)
             hero.heading = pose.heading
@@ -78,8 +77,9 @@ public final class RoofVisit {
         pitch += (aim.pitch - pitch) * k
     }
 
-    /// After every movement, also his own.
+    /// After every movement, also his own, and after `follow`.
     public func settle() {
+        turning = nil
         rung = knocks.update(ascent.pose)
         if ascent.isActive || !isAbove { terrace = nil } else if !motion.airborne { terrace = motion.standing ? terraceHere() : nil }
     }

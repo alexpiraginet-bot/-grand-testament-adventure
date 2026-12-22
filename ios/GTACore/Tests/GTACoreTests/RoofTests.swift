@@ -139,6 +139,25 @@ final class RoofTests: XCTestCase {
         }
     }
 
+    func testTheCameraIsFreeOnceHeStandsOnTheTerrace() {
+        let l = ladders[0], hero = Walker(pos: Vec2(l.start.x, l.start.z), heading: l.heading), motion = Traversal()
+        let roofs = RoofVisit(physics, hero, motion) { _ in false }
+        motion.reset(hero.pos, floor: l.start.y, free: false)
+        XCTAssertTrue(roofs.use(.up(l.id)))
+        var yaw = l.heading + 1, pitch = 0.19, n = 0
+        // A game that asks `drive` only while he is on the way.
+        while roofs.isActive, n < 2000 {
+            XCTAssertTrue(roofs.drive(1 / 60) { _, _ in XCTFail("he does not walk by himself on a ladder") })
+            roofs.follow(yaw: &yaw, pitch: &pitch, idle: 9, 1 / 60)
+            roofs.settle()
+            n += 1
+        }
+        XCTAssertEqual(yaw, l.heading, accuracy: 0.05)
+        (yaw, pitch) = (l.heading + 1, 0.19)
+        roofs.follow(yaw: &yaw, pitch: &pitch, idle: 9, 1 / 60)
+        XCTAssertEqual([yaw, pitch], [l.heading + 1, 0.19])
+    }
+
     func testTheBakedVillageHoldsTheLadders() throws {
         let baked = try GameVillageTests.game().world.physics, found = RoofLadder.all(in: baked)
         XCTAssertEqual(found.count, ladders.count)
