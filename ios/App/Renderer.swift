@@ -13,6 +13,7 @@ private struct FrameUniforms {
     var right = Float4(0, 0, 0, 0), up = Float4(0, 0, 0, 0), forward = Float4(0, 0, 0, 0)
     var soil = Float4(0, 0, 0, 0), cover = Float4(0, 0, 0, 0)
     var rings = (Float4(0, 0, 0, 0), Float4(0, 0, 0, 0), Float4(0, 0, 0, 0), Float4(0, 0, 0, 0))
+    var sky = Float4(1, 0, 0, 0), lamp = Float4(0, 0, 0, 0), glow = Float4(0, 0, 0, 0)
 }
 
 struct FrameState {
@@ -23,6 +24,8 @@ struct FrameState {
     var rings: [Float4]
     var objects: ObjectPhysics
     var people: Townspeople
+    var light: DayLight
+    var life: Household
 }
 
 final class Renderer: NSObject, MTKViewDelegate {
@@ -36,13 +39,14 @@ final class Renderer: NSObject, MTKViewDelegate {
     private static let basketOffset = peopleOffset + maxPeople * personStride
     private static let maxMoved = 768, movedOffset = basketOffset + maxPeople * 64
     private static let mirrorOffset = (movedOffset + maxMoved * SceneryFile.instanceStride + 255) & ~255
-    private static let sunDirection = normalized(Float3(0.68, 0.86, 0.45))
 
     private let assets: SceneAssets
     /// Lowered while the phone is hot; the textures and shadows stay as loaded.
     private var settings: QualitySettings
     var tier: QualityTier { settings.tier }
     private let frame: (Double, Bool) -> FrameState?
+    private let haloPipeline: MTLRenderPipelineState
+    private var halos: [Hearths.Halo] = []
     private let staticPipeline, skinnedPipeline, lakePipeline, skyPipeline, tonePipeline, copyPipeline: MTLRenderPipelineState
     private let solidPipeline, leafPipeline, blendPipeline, addPipeline, coverPipeline, contactPipeline: MTLRenderPipelineState
     private let mirrorGround, mirrorSkinned, mirrorSolid, mirrorLeaf, mirrorSky: MTLRenderPipelineState
@@ -157,6 +161,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         shore = LakeShore(assets.terrain)
         solidShadow = try pipeline("sceneryShadow", nil, .invalid, depth: .depth32Float)
         coverPipeline = try pipeline("coverVertex", "coverFragment", .rgba16Float, depth: .depth32Float, samples: samples)
+        haloPipeline = try pipeline("haloVertex", "haloFragment", .rgba16Float, depth: .depth32Float, samples: samples, blend: true, add: true)
         contactPipeline = try pipeline("contactVertex", "contactFragment", .rgba16Float, depth: .depth32Float, samples: samples, blend: true)
         coverShadow = try pipeline("coverShadow", nil, .invalid, depth: .depth32Float)
         cover = GroundCover(assets.coverField, plantRange: assets.settings.plantRange, dryRange: assets.settings.dryRange)
@@ -306,7 +311,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         let uniforms = write(state, doors: doors, aspect: Float(width) / Float(height), mirror: mirror, to: buffer)
 
         let x = Float(state.hero.position.x), z = Float(state.hero.position.z), detail = Float(settings.detail)
-        let near = assets.village.draws.filter { $0.chunk.exists(x: x, z: z, detail: detail) }
+        let near = assets.village.draws.filter { $0.chunk.exists(x: x, z: z, detail: detail) && ($0.chunk.glow == 0 || state.light.sky.x < 0.98) }
         drawShadows(commands, buffer, uniforms, near, doors: doors)
         if mirror { drawMirror(commands, buffer, uniforms, targets, near) }
         drawScene(commands, buffer, uniforms, targets, near, doors: doors)
@@ -337,17 +342,30 @@ final class Renderer: NSObject, MTKViewDelegate {
 
         var u = FrameUniforms()
         u.viewProjection = Mat4.perspective(fovY: fov, aspect: aspect, near: 0.1) * Mat4.look(from: eye, to: target)
-        u.shadow = (sunMatrix(around: hero, half: Self.halves[0]), sunMatrix(around: hero, half: Self.halves[1]))
+        let day = s.light, first = DayLight()
+        u.shadow = (sunMatrix(day.direction, around: hero, half: Self.halves[0]), sunMatrix(day.direction, around: hero, half: Self.halves[1]))
         u.eye = Float4(eye.x, eye.y, eye.z, Float(s.time))
-        u.sun = Float4(Self.sunDirection.x, Self.sunDirection.y, Self.sunDirection.z, map)
-        func light(_ hex: UInt32, _ strength: Float, _ w: Float) -> Float4 {
-            let c = linearColor(hex) * strength
-            return Float4(c.x, c.y, c.z, w)
+        u.sun = Float4(day.direction.x, day.direction.y, day.direction.z, map)
+        func light(_ c: Float3, _ w: Float) -> Float4 { Float4(c.x, c.y, c.z, w) }
+        u.sunColor = light(day.sun * day.power, Float(settings.shadowSamples).squareRoot())
+        // The sky light of the morning was matched by eye with the web version. The other hours change it by the same
+        // proportion as the ambient light and the photographed surroundings of the original.
+        let fill = (day.ambient + day.environment) / (first.ambient + first.environment)
+        func tinted(_ hex: UInt32, _ now: Float3, _ then: Float3, _ strength: Float) -> Float3 {
+            let c = linearColor(hex)
+            return Float3(c.x * now.x / then.x, c.y * now.y / then.y, c.z * now.z / then.z) * strength
         }
-        u.sunColor = light(0xffe8c7, 3.24, Float(settings.shadowSamples).squareRoot())
-        u.skyLight = light(0xcfe0f5, 1.36, Float(assets.terrainSize))
-        u.groundLight = light(0x7d6c4f, 1.36, Float(assets.heights.width))
-        u.fog = light(0x9daab9, 1, mirror ? 1 : 0)
+        u.skyLight = light(tinted(0xcfe0f5, day.zenith, first.zenith, 1.36 * fill), Float(assets.terrainSize))
+        u.groundLight = light(tinted(0x7d6c4f, day.bounce, first.bounce, 1.36 * fill), Float(assets.heights.width))
+        u.fog = light(tinted(0x9daab9, day.haze, first.haze, 1), mirror ? 1 : 0)
+        u.sky = light(day.sky, 0)
+        let place = Vec2(s.hero.position.x, s.hero.position.z), glow = Hearths.glow(day, time: s.time)
+        u.glow = light(glow, 0)
+        halos = assets.hearths.pierHalos(glow.z, hero: place)
+        if let fire = assets.hearths.light(s.life, hero: place, time: s.time) {
+            u.lamp = light(fire.at, fire.strength)
+            halos.append(fire.halo)
+        }
         let across = right * (reach * aspect), above = up * reach
         u.right = Float4(across.x, across.y, across.z, hero.x)
         u.up = Float4(above.x, above.y, above.z, hero.z)
@@ -431,8 +449,10 @@ final class Renderer: NSObject, MTKViewDelegate {
         for r in ready { baked[r.index] = r.instance }
         rewrites.removeFirst(ready.count)
         let now = assets.loose.drawn(s.objects, hero: Vec2(s.hero.position.x, s.hero.position.z), detail: settings.detail, limit: Self.maxMoved)
-        now.instances.withUnsafeBytes { if $0.count > 0 { memcpy(buffer.contents() + Self.movedOffset, $0.baseAddress!, $0.count) } }
-        moved = now.runs
+        let hero = Vec2(s.hero.position.x, s.hero.position.z)
+        let homes = assets.hearths.drawn(s.life, hero: hero, time: s.time, range: 39 * settings.detail, limit: Self.maxMoved - now.instances.count)
+        (now.instances + homes.instances).withUnsafeBytes { if $0.count > 0 { memcpy(buffer.contents() + Self.movedOffset, $0.baseAddress!, $0.count) } }
+        moved = now.runs + homes.runs.map { $0.after(now.instances.count) }
     }
 
     private func drawPeople(_ e: MTLRenderCommandEncoder, _ buffer: MTLBuffer, _ volume: [Float4], shadow: Bool = false) {
@@ -504,8 +524,8 @@ final class Renderer: NSObject, MTKViewDelegate {
     }
 
     /// Orthographic box that moves in whole texels, so the edges of the shadows do not crawl.
-    private func sunMatrix(around p: Float3, half: Float) -> Mat4 {
-        let turn = Mat4.look(from: Self.sunDirection, to: Float3(0, 0, 0))
+    private func sunMatrix(_ toSun: Float3, around p: Float3, half: Float) -> Mat4 {
+        let turn = Mat4.look(from: toSun, to: Float3(0, 0, 0))
         var c = turn.point(p)
         let texel = 2 * half / Float(assets.settings.shadowMapSize)
         c.x = (c.x / texel).rounded() * texel
@@ -664,7 +684,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         e.setCullMode(.none)
         e.setDepthStencilState(testDepth)
         e.setRenderPipelineState(mirrorSky)
-        e.setFragmentTexture(assets.clouds, index: 0)
+        e.setFragmentTexture(assets.sky, index: 0)
         e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         e.endEncoding()
     }
@@ -738,18 +758,25 @@ final class Renderer: NSObject, MTKViewDelegate {
         e.setCullMode(.none)
         e.setDepthStencilState(testDepth)
         e.setRenderPipelineState(skyPipeline)
-        e.setFragmentTexture(assets.clouds, index: 0)
+        e.setFragmentTexture(assets.sky, index: 0)
         e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         e.setRenderPipelineState(lakePipeline)
         e.setVertexTexture(assets.heights, index: 0)
         e.setFragmentTexture(assets.heights, index: 0)
         e.setFragmentTexture(assets.waves, index: 1)
         e.setFragmentTexture(t.mirror?.color ?? assets.waves, index: 3)
+        e.setFragmentTexture(assets.sky, index: 4)
         draw(e, assets.lake)
         e.setRenderPipelineState(contactPipeline)
         drawContacts(e, buffer)
         // Stains, contact shadows and lights, also the ones of the hulls on the water.
         drawVillage(e, shown.lazy.filter { $0.pass.rawValue >= Village.Pass.blended.rawValue })
+        if !halos.isEmpty {
+            e.setCullMode(.none)
+            e.setRenderPipelineState(haloPipeline)
+            e.setVertexBytes(halos, length: min(halos.count, 100) * MemoryLayout<Hearths.Halo>.stride, index: 2)
+            e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6, instanceCount: min(halos.count, 100))
+        }
         e.endEncoding()
     }
 

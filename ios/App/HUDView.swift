@@ -17,6 +17,7 @@ struct HUDView: View {
                         .background(.black.opacity(0.45), in: Capsule())
                 }
                 if !hud.narrative.isEmpty { caption(hud.narrative, source: "Narrativa do jogo") }
+                if !hud.house.isEmpty { household(hud) }
                 if !hud.notice.isEmpty {
                     Text(hud.notice).font(.footnote)
                         .padding(.horizontal, 12).padding(.vertical, 6)
@@ -62,6 +63,26 @@ struct HUDView: View {
         .frame(maxWidth: 260, alignment: .leading)
     }
 
+    private func household(_ hud: HUDState) -> some View {
+        VStack(spacing: 3) {
+            Text(hud.house).font(.footnote.weight(.semibold))
+            Text(hud.bag).font(.caption).monospacedDigit().accessibilityIdentifier("bolsa")
+            if let metres = hud.delivery {
+                HStack(spacing: 6) {
+                    Image(systemName: "location.north.fill").rotationEffect(.degrees(Double(hud.deliveryBearing)))
+                    Text("Entrega do jarro · \(metres) m").monospacedDigit()
+                }
+                .font(.caption.weight(.semibold)).foregroundStyle(Theme.onAction)
+            }
+            if !hud.work.isEmpty {
+                ProgressView(value: hud.workDone) { Text(hud.work).font(.caption) }
+                    .tint(Theme.gold).frame(width: 180)
+            }
+        }
+        .padding(.horizontal, 14).padding(.vertical, 8)
+        .background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 14))
+    }
+
     private func caption(_ text: String, source: String) -> some View {
         VStack(spacing: 4) {
             Text(text).font(.system(.body, design: .serif))
@@ -83,6 +104,14 @@ struct HUDView: View {
                     .buttonStyle(HoldButton(hold: model.holdAction, press: model.act))
                     // The button can go away under the finger.
                     .onDisappear { model.holdAction(false) }
+            }
+            if hud.hasChoice {
+                Button("Trocar ação", action: model.switchAction)
+                    .font(.caption.weight(.semibold))
+                    .padding(.horizontal, 12).frame(minHeight: 44)
+                    .background(.black.opacity(0.5), in: Capsule())
+                    .overlay(Capsule().stroke(Theme.gold.opacity(0.7)))
+                    .accessibilityIdentifier("trocar")
             }
             round(hud.jump, symbol: hud.jump == "Nadar" ? "figure.pool.swim" : "arrow.up", id: "pular", press: model.jump)
         }

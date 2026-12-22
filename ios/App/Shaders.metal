@@ -17,6 +17,9 @@ struct Frame {
     float4 soil;         // north-west corner of the map of worn soil, width and depth
     float4 cover;        // where the hero stepped a moment ago, range of the plants and of the dry pieces
     float4 rings[4];     // where the water was touched, when and how hard
+    float4 sky;          // how much of the morning, sunset and night skies
+    float4 lamp;         // the fire of the room he is in, and its strength
+    float4 glow;         // lamps of the doors, their light on the walls, lamps of the piers
 };
 
 struct StaticVertex {
@@ -85,6 +88,14 @@ static float3 shade(float3 albedo, float roughness, float3 n, float3 v, float li
     return albedo / M_PI_F * (f.sunColor.rgb * nl * light + hemisphere * open) + f.sunColor.rgb * nl * light * specular;
 }
 
+/// The fire of the room, as the point light of src/village-furnishings.ts: nothing beyond 4.6 m.
+static float3 hearth(float3 albedo, float3 n, float3 world, constant Frame &f) {
+    if (f.lamp.w <= 0) return 0;
+    float3 l = f.lamp.xyz - world;
+    float d = max(length(l), 0.1), fade = saturate(1 - pow(d / 4.6f, 4.0f));
+    return albedo / M_PI_F * float3(1, 0.3712, 0.0823) * (f.lamp.w * saturate(dot(n, l / d)) * pow(d, -1.83f) * fade * fade);
+}
+
 static float3 withFog(float3 color, float3 world, constant Frame &f) {
     return mix(color, f.fog.rgb, smoothstep(400.0, 16000.0, distance(world, f.eye.xyz)));
 }
@@ -111,10 +122,49 @@ static float noise(float2 p) {
     return mix(mix(hash(i), hash(i + float2(1, 0)), f.x), mix(hash(i + float2(0, 1)), hash(i + 1), f.x), f.y);
 }
 
-static float3 skyGradient(float3 d, constant Frame &f) {
-    const float3 top = float3(0.033, 0.205, 0.558), horizon = float3(0.558, 0.716, 0.807), glow = float3(1.0, 0.783, 0.496);
-    float3 c = mix(horizon, top, pow(saturate(d.y), 0.3));
-    return d.y < 0 ? horizon : mix(c, glow, 0.42 * pow(saturate(dot(d, f.sun.xyz)), 32));
+constexpr sampler skySampler(filter::linear, mip_filter::linear, s_address::repeat, t_address::clamp_to_edge);
+
+/// The light that the film curve of `toneFragment` turns into this colour: the photographed skies are already as they
+/// should be seen.
+static float3 beforeFilm(float3 c) {
+    const float3x3 fromScreen = float3x3(float3(0.64304, 0.05927, 0.00596), float3(0.31119, 0.93144, 0.06393), float3(0.04578, 0.00929, 0.93012));
+    const float3x3 fromFilm = float3x3(float3(1.76474, -0.14703, -0.03634), float3(-0.67578, 1.16025, -0.16244), float3(-0.08896, -0.01322, 1.19877));
+    float3 y = clamp(fromScreen * min(c, 0.96), 0.0, 0.97), a = 1 - 0.983729 * y, b = 0.0245786 - 0.4329510 * y;
+    float3 x = (sqrt(max(b * b + 4 * a * (0.000090537 + 0.238081 * y), 0.0)) - b) / (2 * a);
+    return max(fromFilm * x, 0.0) * (0.6 / 1.08);
+}
+
+/// `panoramicSky` of src/harbor-sky.ts: three skies in one picture, night below, each turned so that its own light
+/// stands where the scene is lit from.
+static float3 skyColor(float3 d, constant Frame &f, texture2d<float> atlas, float softness, bool stars) {
+    const float3 noon = normalize(float3(0.68, 0.86, 0.45)), dusk = normalize(float3(-0.88, 0.231, 0.33)), moonward = normalize(float3(0.58, 0.234, 0.71));
+    const float turn = 2 * M_PI_F;
+    float y = saturate(d.y), edge = pow(1 - y, 7), u = atan2(d.z, -d.x) / turn;
+    float latitude = clamp(asin(clamp(d.y, -1.0, 1.0)) * 2 / M_PI_F, 0.004, 0.996);
+    float3 color = 0;
+    if (f.sky.x > 0.002) {
+        float2 at = float2(u + 0.1 + atan2(noon.z, noon.x) / turn, 1 - (latitude + 2) / 3);
+        float3 day = atlas.sample(skySampler, at, level(softness)).rgb;
+        color += f.sky.x * (mix(pow(day, 1.14) * float3(0.975, 1, 1.03), float3(0.49, 0.59, 0.68), edge * 0.13)
+                            + float3(0.092, 0.076, 0.047) * pow(saturate(dot(d, noon)), 86));
+    }
+    if (f.sky.y > 0.002) {
+        float2 at = float2(u + 0.107 + atan2(dusk.z, dusk.x) / turn, 1 - (latitude + 1) / 3);
+        float3 low = atlas.sample(skySampler, at, level(softness)).rgb;
+        float sun = saturate(dot(d, dusk));
+        color += f.sky.y * (low * mix(float3(1.22, 0.62, 0.41), float3(0.77, 0.55, 0.81), smoothstep(0.07, 0.83, y))
+                            + float3(1, 0.365, 0.085) * (pow(sun, 8) * 0.24 + pow(sun, 105) * 0.36) + float3(0.72, 0.28, 0.06) * edge * 0.27
+                            + float3(1, 0.63, 0.29) * pow(sun, 2800) * 0.32 + float3(1, 0.84, 0.64) * smoothstep(0.99998, 0.999995, sun));
+    }
+    if (f.sky.z > 0.002) {
+        float2 at = float2(u + 0.1 + atan2(moonward.z, moonward.x) / turn, 1 - latitude / 3);
+        float3 night = atlas.sample(skySampler, at, level(softness)).rgb;
+        float moon = saturate(dot(d, moonward));
+        float shine = pow(moon, 376) * 0.108 + pow(moon, 2180) * 0.052 + smoothstep(0.99998, 0.999995, moon) * 0.86;
+        if (stars) shine += max(night.r - atlas.sample(skySampler, at, level(softness + 1.85)).r - 0.002f, 0.0f) * (1 - smoothstep(0.94, 0.993, moon)) * smoothstep(0.11, 0.54, y);
+        color += f.sky.z * (night * float3(0.063, 0.092, 0.155) + float3(0.77, 0.85, 0.97) * shine);
+    }
+    return beforeFilm(color);
 }
 
 // MARK: Depth of the sun
@@ -201,7 +251,7 @@ fragment float4 surfaceFragment(Varyings in [[stage_in]], constant Frame &f [[bu
     float dryRough = mix(rough * 0.2 + 0.8, clamp(dirtDetail.a, 0.78, 0.98), soil);
     float roughness = mix(mix(mix(mix(dryRough, rough * 0.16 + 0.78, chips * soil), dirtRough, path), sandRough, sand), mix(sandRough, 0.5, 0.55), wet);
     float light = dot(n, f.sun.xyz) > 0 ? sunlight(in.world, n, f, shadowMap, mirrored) : 0;
-    return float4(withFog(shade(albedo, roughness, bent, v, light, f, 1 - contact * 0.78), in.world, f), 1);
+    return float4(withFog(shade(albedo, roughness, bent, v, light, f, 1 - contact * 0.78) + hearth(albedo, bent, in.world, f), in.world, f), 1);
 }
 
 // MARK: Village baked from the web version (GTACore/Scenery.swift)
@@ -225,7 +275,7 @@ struct SceneryPiece {
     float4 low;              // corner of the box, strongest wind
     float4 size;             // size of the box, brightest colour
     float4 range;            // nearest and farthest distance, brightest instance colour
-    uint4 kind;              // material, 1: floats on the lake, first vertex (the simulator leaves the base vertex out of `vertex_id`)
+    uint4 kind;              // material, 1: floats on the lake, first vertex (the simulator leaves the base vertex out of `vertex_id`), hours in which it burns
 };
 
 struct SceneryMaterial {
@@ -292,6 +342,11 @@ vertex SceneryVaryings sceneryVertex(uint id [[vertex_id]], uint instance [[inst
     out.uv = float2(v[id + piece.kind.z].uv);
     out.color = decoded(v[id + piece.kind.z].color) * piece.size.w * decoded(instances[instance].color) * piece.range.z;
     out.material = piece.kind.x;
+    if (piece.kind.w > 0) {
+        float burning = piece.kind.w == 1 ? f.glow.x : piece.kind.w == 2 ? f.glow.y : f.glow.z;
+        out.color *= burning;
+        if (burning < 0.002) out.position = float4(0, 0, -1, 1);
+    }
     // Stains and contact shadows lie on another surface: a little closer, since depth is reversed.
     if (materials[piece.kind.x].flags.x & 8) out.position.z *= 1.0015;
     return out;
@@ -327,7 +382,7 @@ fragment float4 sceneryFragment(SceneryVaryings in [[stage_in]], bool front [[fr
     float roughness = clamp(surfaceSample(roughnessMap, in.uv, flags).g * m.surface.x, 0.05, 1.0);
     float facing = dot(n, f.sun.xyz);
     float light = facing > 0 ? sunlight(in.world, n, f, shadowMap) : 0;
-    float3 color = shade(albedo * (1 - m.surface.y), roughness, bent, v, light, f) + m.emissive.rgb;
+    float3 color = shade(albedo * (1 - m.surface.y), roughness, bent, v, light, f) + m.emissive.rgb + hearth(albedo, bent, in.world, f);
     if (flags & 2) {
         // Daylight through the leaves.
         color += albedo * (max(-n.y, 0.0) * 0.17 + 0.045);
@@ -360,6 +415,39 @@ vertex SceneryShadow sceneryShadow(uint id [[vertex_id]], uint instance [[instan
 fragment void sceneryShadowCutout(SceneryShadow in [[stage_in]], const device SceneryMaterial *materials [[buffer(5)]],
                                   texture2d<float> colorMap [[texture(0)]]) {
     if (surfaceSample(colorMap, in.uv, materials[in.material].flags.x).a < materials[in.material].emissive.w) discard_fragment();
+}
+
+// MARK: Glow of the lamps (GTACore/Hearths.swift)
+
+struct Halo {
+    packed_float3 at;
+    float pad;
+    float size;
+    float pad2[3];
+    float4 look;             // 0 room, 1 pier; strength
+};
+
+struct HaloVaryings {
+    float4 position [[position]];
+    float2 uv;
+    float2 look [[flat]];
+};
+
+vertex HaloVaryings haloVertex(uint id [[vertex_id]], uint instance [[instance_id]], constant Frame &f [[buffer(1)]], constant Halo *halos [[buffer(2)]]) {
+    const float2 corners[6] = { float2(-1, -1), float2(1, -1), float2(-1, 1), float2(-1, 1), float2(1, -1), float2(1, 1) };
+    HaloVaryings out;
+    float2 q = corners[id] * halos[instance].size * 0.5;
+    float3 at = float3(halos[instance].at) + normalize(f.right.xyz) * q.x + normalize(f.up.xyz) * q.y;
+    out.position = f.viewProjection * float4(at, 1);
+    out.uv = corners[id];
+    out.look = halos[instance].look.xy;
+    return out;
+}
+
+fragment float4 haloFragment(HaloVaryings in [[stage_in]]) {
+    float r = length(in.uv), soft = saturate(1 - r * r);
+    if (in.look.x < 0.5) return float4(1, 0.4678, 0.0976, soft * soft * soft * in.look.y);
+    return float4(1, 0.4452, 0.1356, max(exp(-r * 5) * 0.72f + exp(-r * r * 72) * 0.28f - 0.006f, 0.0f) * in.look.y);
 }
 
 // MARK: Ground cover (GTACore/GroundCover.swift)
@@ -485,7 +573,7 @@ fragment float4 heroFragment(Varyings in [[stage_in]], constant Frame &f [[buffe
     float3 albedo = baseColor.sample(repeatSampler, in.uv).rgb;
     float3 bent = bend(n, in.world, in.uv, normalMap.sample(repeatSampler, in.uv).xyz * 2 - 1);
     float roughness = max(roughnessMap.sample(repeatSampler, in.uv).g, 0.35);
-    return float4(withFog(shade(albedo, roughness, bent, v, sunlight(in.world, n, f, shadowMap), f), in.world, f), 1);
+    return float4(withFog(shade(albedo, roughness, bent, v, sunlight(in.world, n, f, shadowMap), f) + hearth(albedo, bent, in.world, f), in.world, f), 1);
 }
 
 // MARK: Residents (GTACore/Townspeople.swift)
@@ -525,7 +613,7 @@ fragment float4 personFragment(PersonVaryings in [[stage_in]], bool front [[fron
     float3 relief = (normalMap.sample(repeatSampler, in.uv).xyz * 2 - 1) * float3(0.34, -0.34, 1);
     float2 surface = surfaceMap.sample(repeatSampler, in.uv).rg;
     float3 bent = bend(n, in.world, in.uv, relief);
-    return float4(withFog(shade(albedo, in.roughness * surface.g, bent, v, light, f, 1 + 0.42 * (surface.r - 1)), in.world, f), 1);
+    return float4(withFog(shade(albedo, in.roughness * surface.g, bent, v, light, f, 1 + 0.42 * (surface.r - 1)) + hearth(albedo, bent, in.world, f), in.world, f), 1);
 }
 
 /// Baskets are stretched to the hands, so the normal turns with the inverse of each axis.
@@ -590,7 +678,7 @@ vertex LakeVaryings lakeVertex(uint id [[vertex_id]], const device float2 *grid 
 /// bed through the water and the shore on it.
 fragment float4 lakeFragment(LakeVaryings in [[stage_in]], constant Frame &f [[buffer(1)]], texture2d<float> heights [[texture(0)]],
                              texture2d<float> waves [[texture(1)]], depth2d_array<float> shadowMap [[texture(2)]],
-                             texture2d<float> mirror [[texture(3)]]) {
+                             texture2d<float> mirror [[texture(3)]], texture2d<float> sky [[texture(4)]]) {
     float2 p = in.world.xz, uv = float2(p.x, -p.y);
     float t = f.eye.w, depth = in.world.y - groundAt(p, f, heights);
     float3 toEye = f.eye.xyz - in.world;
@@ -633,7 +721,7 @@ fragment float4 lakeFragment(LakeVaryings in [[stage_in]], constant Frame &f [[b
     float amount = (fresnel * 0.78 + 0.087) * (1 - trail);
     float3 bounce = reflect(-v, n);
     bounce.y = abs(bounce.y);
-    float3 reflected = skyGradient(bounce, f);
+    float3 reflected = skyColor(bounce, f, sky, 2, false);
     if (f.fog.w > 0.5) {
         float2 at = float2(in.screen.x, -in.screen.y) / in.screen.w * 0.5 + 0.5 + local.xy * float2(0.042, -0.069) / (range * 0.031 + 1);
         reflected = mix(mirror.sample(clampSampler, at).rgb, reflected, smoothstep(47.0, 144.0, range));
@@ -658,14 +746,10 @@ vertex ScreenVaryings screenVertex(uint id [[vertex_id]]) {
     return out;
 }
 
-fragment float4 skyFragment(ScreenVaryings in [[stage_in]], constant Frame &f [[buffer(1)]], texture2d<float> clouds [[texture(0)]]) {
+fragment float4 skyFragment(ScreenVaryings in [[stage_in]], constant Frame &f [[buffer(1)]], texture2d<float> sky [[texture(0)]]) {
     float2 p = float2(in.uv.x * 2 - 1, 1 - in.uv.y * 2);
     float3 d = normalize(f.forward.xyz + f.right.xyz * p.x + f.up.xyz * p.y);
-    float3 base = skyGradient(d, f);
-    float2 uv = float2(fract(atan2(d.z, d.x) / (2 * M_PI_F) + 0.44), acos(clamp(d.y, -1.0, 1.0)) / M_PI_F);
-    float3 photo = clouds.sample(clampSampler, uv, level(0)).rgb;
-    float3 color = mix(base, photo * 1.25, smoothstep(0.0, 0.16, d.y));
-    return float4(mix(f.fog.rgb, color, smoothstep(-0.01, 0.07, d.y)), 1);
+    return float4(mix(f.fog.rgb, skyColor(d, f, sky, 0, true), smoothstep(-0.012, 0.03, d.y)), 1);
 }
 
 // MARK: Screen

@@ -42,7 +42,7 @@ jobs:
         run: node ios/tools/assar-cenario.mjs
       - name: A referência ainda é a do TypeScript atual
         run: |
-          for g in gerar-referencias gerar-referencias-pessoas gerar-objetos gerar-ruas gerar-projeto; do
+          for g in gerar-referencias gerar-referencias-pessoas gerar-referencias-vida gerar-objetos gerar-ruas gerar-projeto; do
             node ios/tools/$g.mjs --conferir > $g.txt 2>&1 || echo "$g" >> diferentes.txt &
           done
           wait
@@ -161,11 +161,11 @@ jobs:
           }
           # Level 3 is the most the app can draw. The last one repeats the first place at level 0, to compare.
           foto vila 12 -diagnostico-sem-heroi -diagnostico-em 0.2,107.2,3.38 -qualidade 3 -medir
-          foto rua 9 -diagnostico-sem-heroi -diagnostico-em -5.3,266,3.24 -qualidade 3 -medir
-          foto praia 9 -diagnostico-sem-heroi -diagnostico-em -12,324,2.7 -qualidade 3 -medir
-          foto margem 9 -diagnostico-sem-heroi -diagnostico-em -12,330,4.4 -qualidade 3 -medir
           foto mercado 14 -diagnostico-sem-heroi -diagnostico-em -9.1,33.5,2.55 -qualidade 3 -medir
           foto pier 9 -diagnostico-sem-heroi -diagnostico-em -3.65,338,3.14 -qualidade 3 -medir
+          foto tarde 9 -diagnostico-sem-heroi -diagnostico-em -12,330,4.4 -diagnostico-hora sunset -qualidade 3 -medir
+          foto noite 9 -diagnostico-sem-heroi -diagnostico-em -3.65,338,2.6 -diagnostico-hora night -qualidade 3 -medir
+          foto casa 9 -diagnostico-sem-heroi -diagnostico-em -17.23,32.69,6.02 -diagnostico-hora night -qualidade 3 -medir
           foto vila-essencial 9 -diagnostico-sem-heroi -diagnostico-em 0.2,107.2,3.38 -qualidade 0 -medir
           foto rota 22 -diagnostico-sem-heroi -diagnostico-rota -qualidade 3 -medir
           foto semheroi 7
@@ -173,21 +173,21 @@ jobs:
       - name: Foto vila
         if: always()
         run: bash ios/tools/miniatura.sh fotos/vila.png vila
-      - name: Foto rua
-        if: always()
-        run: bash ios/tools/miniatura.sh fotos/rua.png rua
-      - name: Foto praia
-        if: always()
-        run: bash ios/tools/miniatura.sh fotos/praia.png praia
-      - name: Foto margem
-        if: always()
-        run: bash ios/tools/miniatura.sh fotos/margem.png margem
       - name: Foto mercado
         if: always()
         run: bash ios/tools/miniatura.sh fotos/mercado.png mercado
       - name: Foto pier
         if: always()
         run: bash ios/tools/miniatura.sh fotos/pier.png pier
+      - name: Foto tarde
+        if: always()
+        run: bash ios/tools/miniatura.sh fotos/tarde.png tarde
+      - name: Foto noite
+        if: always()
+        run: bash ios/tools/miniatura.sh fotos/noite.png noite
+      - name: Foto casa
+        if: always()
+        run: bash ios/tools/miniatura.sh fotos/casa.png casa
       - name: Foto vila-essencial
         if: always()
         run: bash ios/tools/miniatura.sh fotos/vila-essencial.png vila-essencial

@@ -37,13 +37,13 @@
 			isa = PBXBuildFile;
 			fileRef = D57C8D5F3B28A188554EDC35;
 		};
+		628E9C8E1A024BC264D47AC8 = {
+			isa = PBXBuildFile;
+			fileRef = F7A6DD78E863D03B53B1FE29;
+		};
 		7EB711A4DD68716D2110FD78 = {
 			isa = PBXBuildFile;
 			fileRef = 749F0CC9F3423225C98F0529;
-		};
-		93D95956C526033EB7276666 = {
-			isa = PBXBuildFile;
-			fileRef = 56661B858633A1C3076FC9B0;
 		};
 		A08F320E4ABC973DA5C87C57 = {
 			isa = PBXBuildFile;
@@ -110,13 +110,6 @@
 			includeInIndex = 0;
 			path = GrandTestament.app;
 			sourceTree = BUILT_PRODUCTS_DIR;
-		};
-		56661B858633A1C3076FC9B0 = {
-			isa = PBXFileReference;
-			lastKnownFileType = folder;
-			name = sky;
-			path = ../public/textures/sky;
-			sourceTree = "<group>";
 		};
 		736C286074165FD4A4D38C14 = {
 			isa = PBXFileReference;
@@ -188,6 +181,13 @@
 			path = Assets/cenario.bin;
 			sourceTree = "<group>";
 		};
+		F7A6DD78E863D03B53B1FE29 = {
+			isa = PBXFileReference;
+			lastKnownFileType = folder;
+			name = sky;
+			path = ../public/harbor/sky;
+			sourceTree = "<group>";
+		};
 		FBD3524341ADFA8FF4D511C9 = {
 			isa = PBXFileReference;
 			lastKnownFileType = text.json;
@@ -254,7 +254,7 @@
 				79B2BC98A6E109BE77C4ADAF,
 				7E9703CB92D0158B1B642FDE,
 				AD9B5A1BA16D5F89B13C9B31,
-				56661B858633A1C3076FC9B0,
+				F7A6DD78E863D03B53B1FE29,
 				07EEF264968312F403D2192F,
 				D57C8D5F3B28A188554EDC35,
 			);
@@ -361,7 +361,7 @@
 				258C02B84388D6FD54AC0DB8,
 				3E2D0C982CFCFF4B36CAD219,
 				2BE95CD8704B19FE2D523312,
-				93D95956C526033EB7276666,
+				628E9C8E1A024BC264D47AC8,
 				CE07F17127F9CC2E19BCB318,
 				5685105331D6E7A4CA9BD023,
 			);

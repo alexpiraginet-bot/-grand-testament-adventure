@@ -34,13 +34,14 @@ final class SceneAssets: @unchecked Sendable {
     let distant: DrawMesh
     let village: Village
     let lake: DrawMesh
-    let albedo, detail, gravel, gravelNormal, gravelRoughness, soilMap, heights, clouds, waves: MTLTexture
+    let albedo, detail, gravel, gravelNormal, gravelRoughness, soilMap, heights, sky, waves: MTLTexture
     let soil: SceneryFile.Soil
     let terrain: Terrain
     var terrainSize: Double { terrain.size }
     let hero: HeroAssets?
     let coverField: CoverField
     let loose: LoosePieces
+    let hearths: Hearths
     let people: PeopleAssets
 
     init(device: MTLDevice, settings: QualitySettings, world: Cafarnaum, scenery: SceneryFile, objects: ObjectPhysics, catalog: PersonCatalog,
@@ -51,6 +52,7 @@ final class SceneAssets: @unchecked Sendable {
         self.settings = settings
         terrain = world.terrain
         loose = try LoosePieces(scenery, objects)
+        hearths = try Hearths(scenery, homes: world.homes)
         coverField = CoverField(world.terrain, scenery.solids.cover(world.routes))
         func copy(_ bytes: UnsafeRawBufferPointer) throws -> MTLBuffer {
             guard let start = bytes.baseAddress, let b = device.makeBuffer(bytes: start, length: bytes.count, options: .storageModeShared)
@@ -72,7 +74,9 @@ final class SceneAssets: @unchecked Sendable {
         (albedo, detail) = try images.surfaces(size: settings.textureSize)
         village = try Village(scenery, images: images, halfTextures: settings.tier == .essencial, buffer: copy)
         people = try PeopleAssets(tier: settings.tier, catalog: catalog, images: images, buffer: copy)
-        clouds = try images.texture(Resource.data("sky/clouds-background.webp"), width: 2048, height: 1024, color: true, mipmaps: false)
+        // From the top: morning, sunset and night.
+        let wide = settings.tier >= .ultra
+        sky = try images.texture(Resource.data(wide ? "sky/galilee-desktop.webp" : "sky/galilee-mobile.webp"), width: wide ? 4096 : 2048, height: wide ? 3072 : 1536, color: true)
         heights = try images.heights(world.terrain)
         waves = try images.waves()
         soil = scenery.soil

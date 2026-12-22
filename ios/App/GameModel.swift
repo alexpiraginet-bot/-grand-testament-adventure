@@ -13,6 +13,14 @@ struct HUDState: Equatable {
     /// What somebody said in the street, never a quotation.
     var talk: SpokenLine?
     var action: String?
+    /// The same button could do something else here.
+    var hasChoice = false
+    /// House, time of day and coins, then what is in the bag. Empty when none of it matters.
+    var house = "", bag = ""
+    var work = "", workDone = 0.0
+    /// Metres and direction to the stall that waits for the jar.
+    var delivery: Int?
+    var deliveryBearing = 0
     var actionSymbol = "hand.tap.fill"
     var jump = "Pular"
     var finished = false
@@ -37,6 +45,9 @@ struct Diagnostics {
         let n = arguments.indices.contains($0 + 1) ? arguments[$0 + 1].split(separator: ",").compactMap { Double($0) } : []
         return withoutHero && n.count == 3 ? (Vec2(n[0], n[1]), n[2]) : nil
     }
+    /// `-diagnostico-hora sunset` starts the world alone at that time of day, with the lamps of the houses lit.
+    static let period: SunPeriod? = withoutHero ? arguments.firstIndex(of: "-diagnostico-hora")
+        .flatMap { arguments.indices.contains($0 + 1) ? SunPeriod(rawValue: arguments[$0 + 1]) : nil } : nil
     static let measures = arguments.contains("-medir")
     /// `-qualidade 0…3` forces a level.
     static let tier: QualityTier? = arguments.firstIndex(of: "-qualidade")
@@ -99,7 +110,10 @@ final class GameModel {
                 let streets = try StreetPlan(json: Resource.data("ruas.json"), terrain: world.terrain, homes: world.homes, routes: world.routes)
                 let people = Townspeople(streets, catalog: catalog, physics: world.physics, activity: settings.tier >= .ultra ? .high : .light)
                 people.portraits = assets.people.portraits
-                return Loaded(game: GameSimulation(world, save: save, objects: objects, people: people), assets: assets, writable: writable)
+                let village: KeyValueStore? = writable ? DefaultsStore() : nil
+                let game = GameSimulation(world, save: save, objects: objects, people: people, village: village)
+                if let period = Diagnostics.period { game.life.show(period) }
+                return Loaded(game: game, assets: assets, writable: writable)
             }.value
             game = loaded.game
             assets = loaded.assets
@@ -154,7 +168,8 @@ final class GameModel {
         }
         return FrameState(camera: game.camera(portrait: portrait), time: game.time,
                           hero: (Point3(x: game.hero.pos.x, y: game.motion.y, z: game.hero.pos.z), game.hero.heading, game.walkTime, game.walkWeight),
-                          doors: doors, rings: game.contacts.rings, objects: objects, people: people)
+                          doors: doors, rings: game.contacts.rings, objects: objects, people: people,
+                          light: game.light, life: game.life)
     }
 
     private func followRoute(_ game: GameSimulation) {
@@ -186,10 +201,22 @@ final class GameModel {
         h.finished = s.phase == .done
         h.talk = game.talk.current
         h.action = game.target?.label
+        h.hasChoice = game.hasChoice
+        showHousehold(game, &h)
         h.actionSymbol = switch game.action {
         case .call, .passage: "hand.wave.fill"
         case .openDoor, .closeDoor: "door.left.hand.open"
         case .talk: "bubble.left.fill"
+        case .gift: "gift.fill"
+        case .fillAtShore: "drop.fill"
+        case .fixture(let kind, _):
+            switch kind {
+            case .water: "drop.fill"
+            case .oven, .lamp: "flame.fill"
+            case .mat: "moon.fill"
+            case .grain, .mill: "hand.tap.fill"
+            }
+        case .station: "basket.fill"
         case .object, nil: "hand.tap.fill"
         }
         switch game.motion.button {
@@ -198,6 +225,29 @@ final class GameModel {
         case .climb: h.jump = "Subir"
         }
         if h != hud { hud = h }
+    }
+
+    /// As src/village-hud.ts: in a house, at work, at something of the village or with a jar to deliver.
+    private func showHousehold(_ game: GameSimulation, _ h: inout HUDState) {
+        let life = game.life, home = game.world.physics.home(at: game.hero.pos)
+        let near = switch game.action {
+        case .fixture, .station, .gift, .fillAtShore: true
+        default: false
+        }
+        if let goal = game.market?.destination {
+            let to = Vec2(goal.x, goal.z), turn = heading(from: game.hero.pos, to: to) - game.yaw
+            h.delivery = Int(distance(game.hero.pos, to).rounded())
+            h.deliveryBearing = Int((atan2(sin(turn), cos(turn)) * 180 / .pi / 5).rounded()) * 5
+        }
+        guard home != nil || life.job != nil || near || h.delivery != nil else { return }
+        let coins = life.trade.coins, place = home.map { "Casa \($0.id + 1)" } ?? "Cafarnaum"
+        h.house = "\(place) · \(life.period.label) · \(coins) \(coins == 1 ? "moeda" : "moedas")"
+        h.bag = "Grãos \(life.bag.grain)   Água \(life.bag.water)   Farinha \(life.bag.flour)   Pão \(life.bag.bread)"
+        if life.trade.figs > 0 { h.bag += "   Figos \(life.trade.figs)" }
+        if let job = life.job {
+            h.work = job.kind == .mill ? "Moendo os grãos" : "Assando o pão"
+            h.workDone = ((1 - job.remaining / job.kind.seconds) * 50).rounded() / 50
+        }
     }
 
     // MARK: Saving
@@ -219,6 +269,7 @@ final class GameModel {
 
     func jump() { input.jump = true }
     func act() { input.action = true }
+    func switchAction() { game?.switchTarget() }
     /// The finger is on the action button. Holding it throws what he carries.
     func holdAction(_ down: Bool) { input.actionHeld = down }
 

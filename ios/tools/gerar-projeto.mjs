@@ -23,7 +23,7 @@ const resources = [
   ['../src/data/tripo-assets.json', 'text.json'], ['../src/data/portraits.json', 'text.json'], ['Dados/ruas.json', 'text.json'],
   ['../public/residents-hd', 'folder'],
   ['../public/textures/ground', 'folder'], ['../public/textures/dwellings', 'folder'],
-  ['../public/textures/facade-r13', 'folder'], ['../public/grove', 'folder'], ['../public/textures/sky', 'folder'], ['PrivateAssets', 'folder'],
+  ['../public/textures/facade-r13', 'folder'], ['../public/grove', 'folder'], ['../public/harbor/sky', 'folder'], ['PrivateAssets', 'folder'],
   ['Assets/cenario.bin', 'file'],
 ];
 for (const [path] of resources) if (!existsSync(join(ios, path))) throw new Error('Falta ' + path);

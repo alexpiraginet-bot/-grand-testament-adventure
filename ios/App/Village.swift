@@ -65,7 +65,7 @@ struct Village {
         pieces = try file.chunks.map { c in
             let measured = c.area == nil && c.instanceCount > 0
             return Piece(low: Float4(c.low.x, c.low.y, c.low.z, c.sways ? c.wind : 0), size: Float4(c.size.x, c.size.y, c.size.z, c.brightness),
-                         range: Float4(c.near, c.far, c.instanceBrightness, measured ? 0 : 1), kind: [UInt32(c.material), c.floats ? 1 : 0, UInt32(c.vertexStart), 0])
+                         range: Float4(c.near, c.far, c.instanceBrightness, measured ? 0 : 1), kind: [UInt32(c.material), c.floats ? 1 : 0, UInt32(c.vertexStart), UInt32(c.glow)])
         }.withUnsafeBytes(buffer)
 
         let all = file.chunks.enumerated().map { i, c in
@@ -74,13 +74,13 @@ struct Village {
             return Draw(piece: i, chunk: c, pass: pass, baseInstance: c.instanceCount > 0 ? c.instanceStart : alone, instances: max(1, c.instanceCount))
         }
         door = all.first { $0.chunk.isDoor }
-        movable = Dictionary(uniqueKeysWithValues: all.filter { $0.chunk.isMovable }.map { ($0.piece, $0) })
+        movable = Dictionary(uniqueKeysWithValues: all.filter { $0.chunk.isMovable || $0.chunk.isPlaced }.map { ($0.piece, $0) })
         cover = try CoverKind.allCases.map { kind in
             guard let shape = all.first(where: { $0.chunk.isCover && $0.chunk.name == "ground-cover-" + kind.name })
             else { throw LoadError("Falta a cobertura do solo no cenário.") }
             return shape
         }
-        draws = all.filter { !$0.chunk.isDoor && !$0.chunk.isCover }.sorted {
+        draws = all.filter { !$0.chunk.isDoor && !$0.chunk.isCover && !$0.chunk.isPlaced }.sorted {
             ($0.pass.rawValue, $0.chunk.material, $0.piece) < ($1.pass.rawValue, $1.chunk.material, $1.piece)
         }
     }
