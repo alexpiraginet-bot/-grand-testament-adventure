@@ -8,13 +8,14 @@ type RenderObject={object:THREE.Object3D&{isQuadMesh?:boolean};camera:THREE.Came
 type Pipelines={
   get(o:RenderObject):{pipeline?:object};
   getForRender(o:RenderObject,promises?:Promise<unknown>[]|null):unknown;
+  isReady(o:RenderObject):boolean;
 };
 type Backend={isWebGPUBackend?:boolean};
 type DrawArguments=[object:RenderObject['object'],material:THREE.Material,scene:THREE.Scene,camera:THREE.Camera,
   lights:unknown,group:unknown,clipping:unknown,pass?:string];
 type Inner={
   backend:Backend;_pipelines?:Pipelines;_currentRenderContext:unknown;
-  _objects?:{get(...key:unknown[]):RenderObject};
+  _objects?:{getChainMap(pass?:string):{get(key:unknown[]):RenderObject|undefined}};
   _renderObjectDirect?(...args:DrawArguments):void;
 };
 /** Writing the shader source of a new material is main-thread work. Past this
@@ -59,11 +60,12 @@ export function streamPipelines(renderer:THREE.WebGPURenderer):PipelineStream|nu
   const inner=renderer as unknown as Inner;
   const pipelines=inner._pipelines,draw=inner._renderObjectDirect,objects=inner._objects;
   // Private three API, pinned to 0.186.1. Without it the game renders as before.
-  if(!inner.backend.isWebGPUBackend||typeof pipelines?.getForRender!=='function'||typeof draw!=='function'||typeof objects?.get!=='function')return null;
+  if(!inner.backend.isWebGPUBackend||typeof pipelines?.getForRender!=='function'||typeof draw!=='function'||typeof objects?.getChainMap!=='function'||
+    typeof pipelines.isReady!=='function')return null;
   const original=pipelines.getForRender;
-  let pending=0,requested=0,deferred=0,budget=Infinity,spent=0,began=0;
+  let pending=0,requested=0,deferred=0,budget=Infinity,spent=0,began=0,onScreen=false;
   pipelines.getForRender=function(this:Pipelines,o,promises=null){
-    if(promises!==null||!streamsPipeline(o,this.get(o).pipeline!==undefined))
+    if(promises!==null||!streamsPipeline(o,onScreen||this.get(o).pipeline!==undefined))
       return original.call(this,o,promises);
     const started:Promise<unknown>[]=[],result=original.call(this,o,started);
     spent+=performance.now()-began;
@@ -74,13 +76,15 @@ export function streamPipelines(renderer:THREE.WebGPURenderer):PipelineStream|nu
     return result;
   };
   inner._renderObjectDirect=function(this:Inner,...args){
-    const [object,material,scene,camera,lights,,clipping,pass]=args;
-    if(spent>=budget&&!object.isQuadMesh){
-      const o=objects.get(object,material,scene,camera,lights,this._currentRenderContext,clipping,pass);
-      if(pipelines.get(o).pipeline===undefined){deferred++;return;}
-    }
+    const [object,material,,,lights,,,pass]=args;
+    // Look the object up without creating it. three counts who uses the shared
+    // scene buffers when it first draws an object and discounts when it discards
+    // one, so a registered object that never drew would release them for everybody.
+    const known=objects.getChainMap(pass).get([object,material,this._currentRenderContext,lights]);
+    if(known===undefined&&spent>=budget&&!object.isQuadMesh){deferred++;return;}
+    onScreen=known!==undefined&&pipelines.isReady(known);
     began=performance.now();
-    draw.apply(this,args);
+    try{draw.apply(this,args);}finally{onScreen=false;}
   };
   return {
     get pending(){return pending;},get requested(){return requested;},get deferred(){return deferred;},
