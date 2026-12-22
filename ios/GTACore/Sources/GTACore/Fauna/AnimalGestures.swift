@@ -120,8 +120,9 @@ struct NeckRig {
         (0.52165, 6305, 6530, 0.09858), (0.60641, 6305, 6648, 0.42170), (0.73062, 6399, 6648, 0.88043),
         (0.77823, 6922, 6648, 0.85977), (0.94966, 6923, 6928, 0.64871), (1.16884, 7116, 6928, 0.15871)]
 
-    init?(_ rig: AnimalRig) {
-        guard let found = rig.bones(["tripo::Head_0", "tripo::Head_1", "tripo::Head_2", "bone_6"]) else { return nil }
+    init?(_ model: AnimalModel) {
+        guard model.vertices.count == 11073, model.indices.count == 53064,
+              let found = model.rig.bones(["tripo::Head_0", "tripo::Head_1", "tripo::Head_2", "bone_6"]) else { return nil }
         bones = found
     }
 
