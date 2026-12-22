@@ -9,9 +9,17 @@
 			isa = PBXBuildFile;
 			fileRef = AA7B558C04EB4062FDD9C7E3;
 		};
+		220FB90C793E3781BF4D2D3D = {
+			isa = PBXBuildFile;
+			fileRef = D1F9BB2BC8EC1B0C398A8342;
+		};
 		258C02B84388D6FD54AC0DB8 = {
 			isa = PBXBuildFile;
 			fileRef = 79B2BC98A6E109BE77C4ADAF;
+		};
+		2833B1C49D91118765635090 = {
+			isa = PBXBuildFile;
+			fileRef = B63836C1CF36E19F87E36608;
 		};
 		2A4E3366BB796F5F57F896C2 = {
 			isa = PBXBuildFile;
@@ -37,9 +45,21 @@
 			isa = PBXBuildFile;
 			fileRef = D57C8D5F3B28A188554EDC35;
 		};
+		620EB133315C73938AB4F9F0 = {
+			isa = PBXBuildFile;
+			fileRef = B2D31A362798C7CFABC78C55;
+		};
 		628E9C8E1A024BC264D47AC8 = {
 			isa = PBXBuildFile;
 			fileRef = F7A6DD78E863D03B53B1FE29;
+		};
+		66A710D79A1B9728FF14CC40 = {
+			isa = PBXBuildFile;
+			fileRef = 35345F41C922B8235B38FC86;
+		};
+		76F9D7770AD8CBEB48D566B9 = {
+			isa = PBXBuildFile;
+			fileRef = CAA6425AA153B45BEFEF318B;
 		};
 		7EB711A4DD68716D2110FD78 = {
 			isa = PBXBuildFile;
@@ -57,6 +77,10 @@
 			isa = PBXBuildFile;
 			fileRef = CD66B7FE0F2FB3E5298B85B4;
 		};
+		CA8E79C715F61EF971784015 = {
+			isa = PBXBuildFile;
+			fileRef = AF08FACE698C06F3FF055CE2;
+		};
 		CE07F17127F9CC2E19BCB318 = {
 			isa = PBXBuildFile;
 			fileRef = 07EEF264968312F403D2192F;
@@ -68,6 +92,14 @@
 		EA9001DD1D2D8C3B2FA8EDC9 = {
 			isa = PBXBuildFile;
 			fileRef = A5A7C2F7E84EF785D7149DC2;
+		};
+		EB7F41C36BFEB8CE8F7BBA1B = {
+			isa = PBXBuildFile;
+			fileRef = 88D047DC409CA478AC72C046;
+		};
+		F27C552CAF894B92C281A292 = {
+			isa = PBXBuildFile;
+			fileRef = 68E1F6F9A5643D1C160E871D;
 		};
 		4DBCB6CE16FEE5A87B52A7EC = {
 			isa = PBXContainerItemProxy;
@@ -90,6 +122,13 @@
 			path = PrivateAssets;
 			sourceTree = "<group>";
 		};
+		35345F41C922B8235B38FC86 = {
+			isa = PBXFileReference;
+			lastKnownFileType = folder;
+			name = inventory;
+			path = ../public/inventory;
+			sourceTree = "<group>";
+		};
 		3B8B9ECE571567505A47DCC4 = {
 			isa = PBXFileReference;
 			lastKnownFileType = text.json;
@@ -110,6 +149,13 @@
 			includeInIndex = 0;
 			path = GrandTestament.app;
 			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		68E1F6F9A5643D1C160E871D = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.json;
+			name = attribution.json;
+			path = ../src/data/attribution.json;
+			sourceTree = "<group>";
 		};
 		736C286074165FD4A4D38C14 = {
 			isa = PBXFileReference;
@@ -137,6 +183,13 @@
 			lastKnownFileType = folder;
 			name = "facade-r13";
 			path = "../public/textures/facade-r13";
+			sourceTree = "<group>";
+		};
+		88D047DC409CA478AC72C046 = {
+			isa = PBXFileReference;
+			lastKnownFileType = text;
+			name = "LICENSE-Jolt.txt";
+			path = "Dados/LICENSE-Jolt.txt";
 			sourceTree = "<group>";
 		};
 		8B670D7AB25300468D0989B8 = {
@@ -167,11 +220,46 @@
 			path = ../public/grove;
 			sourceTree = "<group>";
 		};
+		AF08FACE698C06F3FF055CE2 = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.json;
+			name = "mc-ensino.json";
+			path = "../src/data/mc-ensino.json";
+			sourceTree = "<group>";
+		};
+		B2D31A362798C7CFABC78C55 = {
+			isa = PBXFileReference;
+			lastKnownFileType = folder;
+			name = audio;
+			path = ../public/audio;
+			sourceTree = "<group>";
+		};
+		B63836C1CF36E19F87E36608 = {
+			isa = PBXFileReference;
+			lastKnownFileType = image.png;
+			name = radar.png;
+			path = ../public/world/radar.png;
+			sourceTree = "<group>";
+		};
+		CAA6425AA153B45BEFEF318B = {
+			isa = PBXFileReference;
+			lastKnownFileType = audio.wav;
+			name = efeitos.wav;
+			path = Dados/efeitos.wav;
+			sourceTree = "<group>";
+		};
 		CD66B7FE0F2FB3E5298B85B4 = {
 			isa = PBXFileReference;
 			lastKnownFileType = text.json;
 			name = ruas.json;
 			path = Dados/ruas.json;
+			sourceTree = "<group>";
+		};
+		D1F9BB2BC8EC1B0C398A8342 = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.json;
+			name = "biblia-cronologica.json";
+			path = "../src/data/biblia-cronologica.json";
 			sourceTree = "<group>";
 		};
 		D57C8D5F3B28A188554EDC35 = {
@@ -256,6 +344,14 @@
 				AD9B5A1BA16D5F89B13C9B31,
 				F7A6DD78E863D03B53B1FE29,
 				07EEF264968312F403D2192F,
+				B63836C1CF36E19F87E36608,
+				35345F41C922B8235B38FC86,
+				B2D31A362798C7CFABC78C55,
+				CAA6425AA153B45BEFEF318B,
+				D1F9BB2BC8EC1B0C398A8342,
+				AF08FACE698C06F3FF055CE2,
+				68E1F6F9A5643D1C160E871D,
+				88D047DC409CA478AC72C046,
 				D57C8D5F3B28A188554EDC35,
 			);
 			name = "Recursos compartilhados";
@@ -363,6 +459,14 @@
 				2BE95CD8704B19FE2D523312,
 				628E9C8E1A024BC264D47AC8,
 				CE07F17127F9CC2E19BCB318,
+				2833B1C49D91118765635090,
+				66A710D79A1B9728FF14CC40,
+				620EB133315C73938AB4F9F0,
+				76F9D7770AD8CBEB48D566B9,
+				220FB90C793E3781BF4D2D3D,
+				CA8E79C715F61EF971784015,
+				F27C552CAF894B92C281A292,
+				EB7F41C36BFEB8CE8F7BBA1B,
 				5685105331D6E7A4CA9BD023,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

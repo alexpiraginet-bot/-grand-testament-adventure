@@ -10,7 +10,7 @@ struct GrandTestamentApp: App {
             RootView(model: model)
                 .persistentSystemOverlays(.hidden)
                 .statusBarHidden()
-                .onChange(of: scenePhase) { _, phase in if phase != .active { model.leaving() } }
+                .onChange(of: scenePhase) { _, phase in if phase == .active { model.returning() } else { model.leaving() } }
         }
     }
 }
@@ -47,15 +47,17 @@ struct RootView: View {
             }
             if model.stage == .start { start }
             if model.hud.finished && !model.endDismissed { end }
+            if model.menuOpen { MenuView(model: model) }
         }
     }
 
     private var start: some View {
         Card(title: model.episodeTitle, subtitle: model.episodeReference) {
-            Text("Desça até o lago, em Cafarnaum. O lado esquerdo da tela anda; o direito olha em volta.")
+            Text(model.finishedBefore ? "Você já viveu este episódio. A vila, os ofícios e os lugares da região continuam abertos."
+                 : "Desça até o lago, em Cafarnaum. O lado esquerdo da tela anda; o direito olha em volta.")
                 .font(.callout).foregroundStyle(Theme.secondary)
-            Button(model.resumable ? "Continuar" : "Começar", action: model.begin).buttonStyle(PrimaryButton())
-            if model.resumable { Button("Começar do zero", action: model.startOver).buttonStyle(SecondaryButton()) }
+            Button(model.finishedBefore ? "Explorar a região" : model.resumable ? "Continuar" : "Começar", action: model.begin).buttonStyle(PrimaryButton())
+            if model.resumable { Button(model.finishedBefore ? "Jogar de novo" : "Começar do zero", action: model.startOver).buttonStyle(SecondaryButton()) }
             Text("Grand Testament Adventure · versão em desenvolvimento. Texto bíblico: Bíblia Livre (BLIVRE), CC BY 4.0 BR.")
                 .font(.caption2).foregroundStyle(Theme.muted)
         }
@@ -66,7 +68,7 @@ struct RootView: View {
             Text("Simão, André, Tiago e João deixaram as redes. Os personagens ainda estão em preparação.")
                 .font(.callout).foregroundStyle(Theme.secondary)
             Text("Narrativa do jogo").font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
-            Button("Continuar explorando") { model.endDismissed = true }.buttonStyle(PrimaryButton())
+            Button("Continuar explorando", action: model.explore).buttonStyle(PrimaryButton())
             Button("Jogar de novo", action: model.startOver).buttonStyle(SecondaryButton())
         }
     }

@@ -24,6 +24,25 @@ final class ToqueTests: XCTestCase {
         XCTAssertEqual(app.state, .runningForeground)
     }
 
+    @MainActor func testMenuOpensEveryPageAndTheMapMarksAPlace() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-diagnostico-sem-heroi", "-qualidade", "0"]
+        app.launch()
+        XCTAssert(app.buttons["menu"].waitForExistence(timeout: 120), "the world did not load")
+        app.buttons["menu"].tap()
+        for page in ["Jornada", "Bíblia", "Ofícios", "Ajustes", "Mapa"] {
+            let tab = app.buttons["aba-\(page)"]
+            XCTAssert(tab.waitForExistence(timeout: 10), page)
+            tab.tap()
+            XCTAssert(tab.isSelected, page)
+        }
+        app.buttons["Onde estou"].tap()
+        app.descendants(matching: .any)["mapa"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssert(app.buttons["Remover marca"].waitForExistence(timeout: 10))
+        app.buttons["fechar"].tap()
+        XCTAssert(app.buttons["pular"].waitForExistence(timeout: 10))
+    }
+
     @MainActor func testMissingHeroIsAnErrorWithRetryAndNoSubstitute() throws {
         let app = XCUIApplication()
         app.launch()

@@ -42,12 +42,16 @@ jobs:
         run: node ios/tools/assar-cenario.mjs
       - name: A referência ainda é a do TypeScript atual
         run: |
-          for g in gerar-referencias gerar-referencias-pessoas gerar-referencias-vida gerar-objetos gerar-ruas gerar-projeto; do
+          for g in gerar-referencias gerar-referencias-pessoas gerar-referencias-vida gerar-referencias-historia gerar-objetos gerar-ruas gerar-sons gerar-projeto; do
             node ios/tools/$g.mjs --conferir > $g.txt 2>&1 || echo "$g" >> diferentes.txt &
           done
           wait
           cat gerar-*.txt
-          if [ -s diferentes.txt ]; then sed 's/^/::error::Não confere com src: /' diferentes.txt; exit 1; fi
+          if [ -s diferentes.txt ]; then
+            grep -h DIFERENTE gerar-*.txt | cut -c1-400 | sed 's/^/::error::/'
+            sed 's/^/::error::Não confere com src: /' diferentes.txt
+            exit 1
+          fi
       - name: Todo módulo de src tem destino
         run: node ios/tools/mapear-modulos.mjs --conferir || echo "::warning::Há módulo novo em src sem destino no mapa. Rode node ios/tools/mapear-modulos.mjs."
       - name: Testes do pacote
@@ -166,6 +170,9 @@ jobs:
           foto tarde 9 -diagnostico-sem-heroi -diagnostico-em -12,330,4.4 -diagnostico-hora sunset -qualidade 3 -medir
           foto noite 9 -diagnostico-sem-heroi -diagnostico-em -3.65,338,2.6 -diagnostico-hora night -qualidade 3 -medir
           foto casa 9 -diagnostico-sem-heroi -diagnostico-em -17.23,32.69,6.02 -diagnostico-hora night -qualidade 3 -medir
+          foto menu-mapa 9 -diagnostico-sem-heroi -diagnostico-em -9.1,33.5,2.55 -diagnostico-menu Mapa -qualidade 3
+          foto menu-biblia 7 -diagnostico-sem-heroi -diagnostico-em -9.1,33.5,2.55 -diagnostico-menu Bíblia -qualidade 3
+          foto menu-oficios 7 -diagnostico-sem-heroi -diagnostico-em -9.1,33.5,2.55 -diagnostico-menu Ofícios -qualidade 3
           foto vila-essencial 9 -diagnostico-sem-heroi -diagnostico-em 0.2,107.2,3.38 -qualidade 0 -medir
           foto rota 22 -diagnostico-sem-heroi -diagnostico-rota -qualidade 3 -medir
           foto semheroi 7
@@ -188,6 +195,15 @@ jobs:
       - name: Foto casa
         if: always()
         run: bash ios/tools/miniatura.sh fotos/casa.png casa
+      - name: Foto menu-mapa
+        if: always()
+        run: bash ios/tools/miniatura.sh fotos/menu-mapa.png menu-mapa
+      - name: Foto menu-biblia
+        if: always()
+        run: bash ios/tools/miniatura.sh fotos/menu-biblia.png menu-biblia
+      - name: Foto menu-oficios
+        if: always()
+        run: bash ios/tools/miniatura.sh fotos/menu-oficios.png menu-oficios
       - name: Foto vila-essencial
         if: always()
         run: bash ios/tools/miniatura.sh fotos/vila-essencial.png vila-essencial

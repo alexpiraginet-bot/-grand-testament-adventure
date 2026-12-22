@@ -10,6 +10,10 @@ struct HUDState: Equatable {
     /// Direction of the goal from straight ahead, in steps of 5 degrees.
     var bearing = 0
     var line: Fala?
+    /// A place of the region that he has just reached.
+    var found = ""
+    /// Metres and direction to the place he marked on the map.
+    var mark = "", markDistance = 0, markBearing = 0
     /// What somebody said in the street, never a quotation.
     var talk: SpokenLine?
     var action: String?
@@ -24,6 +28,14 @@ struct HUDState: Equatable {
     var actionSymbol = "hand.tap.fill"
     var jump = "Pular"
     var finished = false
+}
+
+/// What the pages of the menu show, read once when it opens and after each change.
+struct Journal: Equatable {
+    struct Item: Equatable, Identifiable { let id, name: String; let count: Int }
+    var objective = "", guidance = "", period = ""
+    var places = 0, delivered = 0
+    var bag: [Item] = []
 }
 
 struct StickView: Equatable {
@@ -48,6 +60,9 @@ struct Diagnostics {
     /// `-diagnostico-hora sunset` starts the world alone at that time of day, with the lamps of the houses lit.
     static let period: SunPeriod? = withoutHero ? arguments.firstIndex(of: "-diagnostico-hora")
         .flatMap { arguments.indices.contains($0 + 1) ? SunPeriod(rawValue: arguments[$0 + 1]) : nil } : nil
+    /// `-diagnostico-menu Mapa` opens a page of the menu.
+    static let page: MenuPage? = withoutHero ? arguments.firstIndex(of: "-diagnostico-menu")
+        .flatMap { arguments.indices.contains($0 + 1) ? MenuPage(rawValue: arguments[$0 + 1]) : nil } : nil
     static let measures = arguments.contains("-medir")
     /// `-qualidade 0…3` forces a level.
     static let tier: QualityTier? = arguments.firstIndex(of: "-qualidade")
@@ -59,6 +74,23 @@ private final class DefaultsStore: KeyValueStore {
     func getItem(_ key: String) -> String? { UserDefaults.standard.string(forKey: key) }
     func setItem(_ key: String, _ value: String) { UserDefaults.standard.set(value, forKey: key) }
     func removeItem(_ key: String) { UserDefaults.standard.removeObject(forKey: key) }
+}
+
+/// Choices of the menu. A diagnostic launch reads the defaults and changes nothing.
+private enum Preferences {
+    private static let store: UserDefaults? = Diagnostics.isActive ? nil : .standard
+    static var sound: Bool {
+        get { store?.object(forKey: "gta:ios:som") as? Bool ?? true }
+        set { store?.set(newValue, forKey: "gta:ios:som") }
+    }
+    static var sensitivity: Double {
+        get { clamp(store?.object(forKey: "gta:ios:camera") as? Double ?? 100, 40, 200) }
+        set { store?.set(newValue, forKey: "gta:ios:camera") }
+    }
+    static var quality: Int {
+        get { store?.object(forKey: "gta:ios:qualidade") as? Int ?? -1 }
+        set { store?.set(newValue, forKey: "gta:ios:qualidade") }
+    }
 }
 
 @MainActor @Observable
@@ -73,17 +105,45 @@ final class GameModel {
     private(set) var measure = ""
     private(set) var savingWorks = true
     private(set) var resumable = false
+    /// The episode was lived to the end: he comes back to walk in the region.
+    private(set) var finishedBefore = false
     var endDismissed = false
     private(set) var assets: SceneAssets?
 
+    // The menu
+    private(set) var menuOpen = false
+    var page = MenuPage.journey
+    private(set) var sheet: MapSheet?
+    private(set) var radar = RadarState()
+    private(set) var pin: MapPin?
+    private(set) var journal = Journal()
+    private(set) var crafts: [VillageTasks.Card] = []
+    private(set) var foundPlaces: [Place] = []
+    private(set) var readingStep = 0
+    private(set) var bibleNotice = ""
+    private(set) var joltNotice = ""
+    var reading: BibleReading? { game?.story?.reading }
+    var soundOn = Preferences.sound { didSet { Preferences.sound = soundOn; sound?.scene.muted = !soundOn } }
+    var sensitivity = Preferences.sensitivity { didSet { Preferences.sensitivity = sensitivity; game?.sensitivity = sensitivity } }
+    /// -1 lets the device decide.
+    var quality = Preferences.quality { didSet { Preferences.quality = quality } }
+
     @ObservationIgnored private var game: GameSimulation?
+    @ObservationIgnored private var sound: SoundOutput?
     @ObservationIgnored private var input = GameInput()
     @ObservationIgnored private let store = LocalSaveStore(Diagnostics.isActive ? nil : DefaultsStore())
     @ObservationIgnored private var sinceSave = 0.0
     @ObservationIgnored private var narrativeLeft = 0.0
     @ObservationIgnored private var narratedMission = -1
+    @ObservationIgnored private var narratedView = ""
 
-    private struct Loaded: @unchecked Sendable { let game: GameSimulation; let assets: SceneAssets; let writable: Bool }
+    private struct Loaded: @unchecked Sendable {
+        let game: GameSimulation
+        let assets: SceneAssets
+        let writable: Bool
+        let habitats: [NatureEmitter]
+        let bibleNotice, joltNotice: String
+    }
     private static var now: Double { (Date().timeIntervalSince1970 * 1000).rounded() }
 
     var episodeTitle: String { game?.world.episode.titulo ?? "" }
@@ -96,14 +156,15 @@ final class GameModel {
             save.current = SavedPlace(episode: "mc-pescadores", mission: 0, pos: place.pos, heading: place.heading)
         }
         let writable = Diagnostics.isActive ? false : store.ensureProfile(save)
+        let chosen = Diagnostics.tier ?? QualityTier(rawValue: quality)
         do {
-            let loaded = try await Task.detached(priority: .userInitiated) { [save] in
+            let loaded = try await Task.detached(priority: .userInitiated) { [save, chosen] in
                 guard let device = MTLCreateSystemDefaultDevice() else { throw LoadError("Este aparelho não oferece Metal.") }
                 let hero = Diagnostics.withoutHero ? nil : try Resource.hero()
                 let scenery = try Resource.scenery()
                 let world = try Cafarnaum(meta: Resource.data("cafarnaum.json"), heights: Resource.data("cafarnaum-heights.json"),
                                           episode: Resource.data("mc-pescadores.json"), scenery: scenery)
-                let settings = QualitySettings(Diagnostics.tier ?? QualityTier(appleFamily: Self.family(of: device)))
+                let settings = QualitySettings(chosen ?? QualityTier(appleFamily: Self.family(of: device)))
                 let catalog = try PersonCatalog(json: Resource.data("portraits.json"))
                 let objects = ObjectPhysics(land: world.physics, layout: try ObjectLayout.cafarnaum(), budget: .phone)
                 let assets = try SceneAssets(device: device, settings: settings, world: world, scenery: scenery, objects: objects, catalog: catalog, hero: hero)
@@ -111,16 +172,30 @@ final class GameModel {
                 let people = Townspeople(streets, catalog: catalog, physics: world.physics, activity: settings.tier >= .ultra ? .high : .light)
                 people.portraits = assets.people.portraits
                 let village: KeyValueStore? = writable ? DefaultsStore() : nil
-                let game = GameSimulation(world, save: save, objects: objects, people: people, village: village)
+                let decoder = JSONDecoder()
+                let game = try GameSimulation(world, save: save, objects: objects, people: people, village: village,
+                                              bible: decoder.decode(BibleData.self, from: Resource.data("biblia-cronologica.json")),
+                                              lesson: decoder.decode(TeachingData.self, from: Resource.data("mc-ensino.json")), place: streets.teaching)
                 if let period = Diagnostics.period { game.life.show(period) }
-                return Loaded(game: game, assets: assets, writable: writable)
+                struct Notices: Decodable { let blivre: String }
+                return try Loaded(game: game, assets: assets, writable: writable, habitats: scenery.habitats,
+                                  bibleNotice: decoder.decode(Notices.self, from: Resource.data("attribution.json")).blivre,
+                                  joltNotice: String(decoding: Resource.data("LICENSE-Jolt.txt"), as: UTF8.self))
             }.value
             game = loaded.game
             assets = loaded.assets
             savingWorks = loaded.writable
-            resumable = loaded.game.missions.phase != .intro || save.current != nil
+            (bibleNotice, joltNotice) = (loaded.bibleNotice, loaded.joltNotice)
+            finishedBefore = loaded.game.isFinished
+            resumable = loaded.game.missions.phase != .intro || save.current != nil || finishedBefore
+            loaded.game.sensitivity = sensitivity
+            sheet = MapSheet(loaded.game)
+            let speaker = SoundOutput(habitats: loaded.habitats)
+            speaker.scene.muted = !soundOn
+            sound = speaker
             stage = .start
             if Diagnostics.isActive { begin() }
+            if let page = Diagnostics.page { openMenu(page) }
         } catch {
             stage = .failed(error.localizedDescription)
         }
@@ -137,8 +212,16 @@ final class GameModel {
     // MARK: Play
 
     func begin() {
-        game?.begin()
+        guard let game else { return }
+        if game.isFinished { endDismissed = true; game.explore() } else { game.begin() }
         stage = .playing
+        sound?.start()
+    }
+
+    /// After the last mission he goes on in the region.
+    func explore() {
+        endDismissed = true
+        game?.explore()
     }
 
     func startOver() {
@@ -146,12 +229,14 @@ final class GameModel {
         narratedMission = -1
         endDismissed = false
         stage = .playing
+        sound?.start()
         writeSave()
     }
 
     /// The renderer asks for one frame at a time, on the main thread.
     func frame(_ dt: Double, portrait: Bool) -> FrameState? {
-        guard let game, let objects = game.objects, let people = game.people else { return nil }
+        // The menu covers the screen: nothing is drawn behind it.
+        guard !menuOpen, let game, let objects = game.objects, let people = game.people else { return nil }
         if stage == .playing || game.missions.phase == .intro {
             if Diagnostics.walksRoute { followRoute(game) }
             let events = game.update(dt, stage == .playing ? input : GameInput(), now: Self.now)
@@ -159,6 +244,7 @@ final class GameModel {
             input.lookY = 0
             input.jump = false
             input.action = false
+            if stage == .playing { sound?.scene.update(dt, game, events) }
             sinceSave += dt
             if events.contains(where: { if case .missionDone = $0 { return true } else { return false } }) || sinceSave > 10 { writeSave() }
             refresh(game, dt)
@@ -191,14 +277,34 @@ final class GameModel {
             narrativeLeft = max(0, narrativeLeft - dt)
             h.objective = episode.missoes[s.mission].objetivo
             h.distance = away.map { Int($0.rounded()) }
-            h.bearing = Int(((game.goalBearing ?? 0) * 180 / .pi / 5).rounded()) * 5
+            h.bearing = degrees(game.goalBearing ?? 0)
             h.hint = Journey.hint(s, distance: away)
             if narrativeLeft > 0 && s.line == nil { h.narrative = Journey.narrative(s.mission) }
         }
+        var goal = playing ? game.world.goals[s.mission].at : nil, route = [Vec2]()
+        if playing, let goal { route = Journey.route(game.world.routes, player: game.hero.pos, goal: goal) }
+        if let v = game.story?.view(game.hero.pos) {
+            h.objective = v.objective
+            h.hint = v.guidance
+            h.distance = v.distance.map { Int($0.rounded()) }
+            if let at = v.goal { h.bearing = degrees(game.bearing(at)) }
+            h.line = v.line ?? v.announce
+            if v.objective != narratedView { narratedView = v.objective; narrativeLeft = readingTime(v.narrative) } else { narrativeLeft = max(0, narrativeLeft - dt) }
+            if narrativeLeft > 0 && h.line == nil { h.narrative = v.narrative }
+            (goal, route) = (v.goal, v.route)
+        }
+        h.found = game.story?.found?.name ?? ""
+        if let p = game.pin {
+            h.mark = p.label
+            h.markDistance = Int(distance(p.at, game.hero.pos).rounded())
+            h.markBearing = degrees(game.bearing(p.at))
+        }
+        if pin != game.pin { pin = game.pin }
+        showRadar(game, goal, route)
         h.counter = "\(episode.contador.rotulo) \(s.filled)/\(episode.counterTotal)"
         h.notice = game.notice.isEmpty ? Journey.sceneNotice(s, distance: away) : game.notice
-        h.line = s.line
-        h.finished = s.phase == .done
+        if let line = s.line { h.line = line }
+        h.finished = s.phase == .done && game.story?.roam.phase == .off
         h.talk = game.talk.current
         h.action = game.target?.label
         h.hasChoice = game.hasChoice
@@ -217,6 +323,7 @@ final class GameModel {
             case .grain, .mill: "hand.tap.fill"
             }
         case .station: "basket.fill"
+        case .teach: "text.bubble.fill"
         case .object, nil: "hand.tap.fill"
         }
         switch game.motion.button {
@@ -227,6 +334,16 @@ final class GameModel {
         if h != hud { hud = h }
     }
 
+    /// In steps of 5, so that the interface does not change at every frame.
+    private func degrees(_ radians: Double) -> Int { Int((radians * 180 / .pi / 5).rounded()) * 5 }
+
+    private func showRadar(_ game: GameSimulation, _ goal: Vec2?, _ route: [Vec2]) {
+        let turn = Double(degrees(game.hero.heading))
+        // Half a metre is less than one point and a half of the round map.
+        guard distance(radar.at, game.hero.pos) > 0.5 || radar.heading != turn || radar.goal != goal || radar.pin != game.pin?.at else { return }
+        radar = RadarState(at: game.hero.pos, heading: turn, goal: goal, pin: game.pin?.at, route: route)
+    }
+
     /// As src/village-hud.ts: in a house, at work, at something of the village or with a jar to deliver.
     private func showHousehold(_ game: GameSimulation, _ h: inout HUDState) {
         let life = game.life, home = game.world.physics.home(at: game.hero.pos)
@@ -235,9 +352,9 @@ final class GameModel {
         default: false
         }
         if let goal = game.market?.destination {
-            let to = Vec2(goal.x, goal.z), turn = heading(from: game.hero.pos, to: to) - game.yaw
+            let to = Vec2(goal.x, goal.z)
             h.delivery = Int(distance(game.hero.pos, to).rounded())
-            h.deliveryBearing = Int((atan2(sin(turn), cos(turn)) * 180 / .pi / 5).rounded()) * 5
+            h.deliveryBearing = degrees(game.bearing(to))
         }
         guard home != nil || life.job != nil || near || h.delivery != nil else { return }
         let coins = life.trade.coins, place = home.map { "Casa \($0.id + 1)" } ?? "Cafarnaum"
@@ -250,14 +367,76 @@ final class GameModel {
         }
     }
 
-    // MARK: Saving
+    // MARK: The menu
 
-    func leaving() {
-        release()
-        input.actionHeld = false
-        game?.objects?.hands.cancelPress()
+    func openMenu(_ page: MenuPage) {
+        guard stage == .playing, !menuOpen, let game else { return }
+        letGo()
+        self.page = page
+        readJournal(game)
+        menuOpen = true
+        sound?.scene.pause(true)
         writeSave()
     }
+
+    func closeMenu() {
+        menuOpen = false
+        sound?.scene.pause(false)
+    }
+
+    private func readJournal(_ game: GameSimulation) {
+        let life = game.life, s = game.missions, away = game.distanceToGoal, story = game.story
+        let view = story?.view(game.hero.pos)
+        var j = Journal()
+        j.objective = view?.objective ?? (s.phase == .done ? game.world.episode.titulo : game.world.episode.missoes[min(s.mission, game.world.episode.missoes.count - 1)].objetivo)
+        j.guidance = view?.guidance ?? Journey.hint(s, distance: away)
+        j.places = story?.region.places.count ?? 0
+        j.delivered = life.trade.delivered
+        j.period = life.period.label
+        j.bag = [("coin", "Moedas", life.trade.coins), ("wheat", "Grãos", life.bag.grain), ("water", "Água", life.bag.water),
+                 ("flour", "Farinha", life.bag.flour), ("bread", "Pão", life.bag.bread), ("figs", "Figos", life.trade.figs)].map { Journal.Item(id: $0.0, name: $0.1, count: $0.2) }
+        journal = j
+        crafts = game.tasks.cards
+        foundPlaces = story.map { t in t.region.places.filter { t.region.found.contains($0.id) } } ?? []
+        readingStep = game.readingStep
+    }
+
+    /// Marks what was tapped on the map. False when nobody can stand there.
+    func mark(at p: Vec2, pointsPerMetre: Double) -> Bool {
+        guard let game, let found = VillageMap.pick(p, game, pointsPerMetre: pointsPerMetre) else { return false }
+        setPin(found)
+        return true
+    }
+
+    func canMark(_ place: VillageTasks.Destination) -> Bool { game.flatMap { VillageMap.pin(place, $0) } != nil }
+
+    func mark(_ place: VillageTasks.Destination) {
+        guard let game, let found = VillageMap.pin(place, game) else { return }
+        setPin(found)
+        page = .map
+    }
+
+    func setPin(_ p: MapPin?) {
+        game?.pin = p
+        pin = p
+        radar.pin = p?.at
+    }
+
+    // MARK: Saving
+
+    private func letGo() {
+        release()
+        input = GameInput()
+        game?.objects?.hands.cancelPress()
+    }
+
+    func leaving() {
+        letGo()
+        sound?.stop()
+        writeSave()
+    }
+
+    func returning() { if stage == .playing { sound?.start() } }
 
     private func writeSave() {
         sinceSave = 0

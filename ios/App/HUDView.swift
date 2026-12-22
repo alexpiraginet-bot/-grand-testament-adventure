@@ -10,12 +10,10 @@ struct HUDView: View {
             VStack(spacing: 8) {
                 HStack(alignment: .top) {
                     if !hud.objective.isEmpty { objective(hud) }
-                    Spacer(minLength: 12)
-                    Text(hud.counter)
-                        .font(.footnote.weight(.semibold)).monospacedDigit()
-                        .padding(.horizontal, 12).padding(.vertical, 8)
-                        .background(.black.opacity(0.45), in: Capsule())
+                    Spacer(minLength: 118)
                 }
+                .frame(minHeight: 158, alignment: .top)
+                if !hud.found.isEmpty { found(hud.found) }
                 if !hud.narrative.isEmpty { caption(hud.narrative, source: "Narrativa do jogo") }
                 if !hud.house.isEmpty { household(hud) }
                 if !hud.notice.isEmpty {
@@ -39,6 +37,7 @@ struct HUDView: View {
                 if !model.measure.isEmpty { Text(model.measure).font(.caption2.monospaced()).background(.black.opacity(0.5)) }
             }
             .allowsHitTesting(false)
+            corner(hud)
             buttons(hud)
         }
         .foregroundStyle(.white)
@@ -57,10 +56,56 @@ struct HUDView: View {
                 .foregroundStyle(Theme.onAction)
             }
             if !hud.hint.isEmpty { Text(hud.hint).font(.footnote) }
+            if !hud.mark.isEmpty {
+                HStack(spacing: 6) {
+                    Image(systemName: "mappin")
+                    Image(systemName: "location.north.fill").rotationEffect(.degrees(Double(hud.markBearing)))
+                    Text("\(hud.mark) · \(hud.markDistance) m").monospacedDigit().lineLimit(1)
+                }
+                .font(.caption.weight(.semibold)).foregroundStyle(Theme.onAction)
+            }
         }
         .padding(12)
         .background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 14))
         .frame(maxWidth: 260, alignment: .leading)
+    }
+
+    private func found(_ name: String) -> some View {
+        VStack(spacing: 1) {
+            Text("Lugar encontrado").font(.caption.weight(.semibold)).foregroundStyle(Theme.onAction)
+            Text(name).font(.system(.title3, design: .serif).weight(.semibold))
+        }
+        .padding(.horizontal, 20).padding(.vertical, 10)
+        .background(Theme.action.opacity(0.9), in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.gold))
+        .accessibilityElement(children: .combine)
+    }
+
+    /// Map, menu and the count of those who were called.
+    private func corner(_ hud: HUDState) -> some View {
+        VStack(alignment: .trailing, spacing: 8) {
+            if let sheet = model.sheet {
+                Button { model.openMenu(.map) } label: {
+                    RadarView(sheet: sheet, state: model.radar).frame(width: 106, height: 106)
+                }
+                .accessibilityLabel("Abrir o mapa").accessibilityIdentifier("radar")
+            }
+            HStack(spacing: 8) {
+                Text(hud.counter)
+                    .font(.caption.weight(.semibold)).monospacedDigit().lineLimit(1)
+                    .padding(.horizontal, 10).padding(.vertical, 8)
+                    .background(.black.opacity(0.45), in: Capsule())
+                    .allowsHitTesting(false)
+                Button { model.openMenu(.journey) } label: {
+                    Image(systemName: "line.3.horizontal").font(.body.weight(.semibold))
+                        .frame(width: 44, height: 44)
+                        .background(Theme.action.opacity(0.78), in: Circle())
+                        .overlay(Circle().stroke(Theme.gold.opacity(0.8)))
+                }
+                .accessibilityLabel("Menu").accessibilityIdentifier("menu")
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
     }
 
     private func household(_ hud: HUDState) -> some View {
