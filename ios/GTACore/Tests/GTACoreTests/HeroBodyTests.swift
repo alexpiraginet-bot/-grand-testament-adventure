@@ -1,0 +1,154 @@
+import Foundation
+import XCTest
+@testable import GTACore
+
+/// Plays the scripts of ios/tools/gerar-referencias-corpo.mjs, which ran the original layers on a made-up skeleton.
+private struct BodyFile: Decodable {
+    struct Figure: Decodable { let nodes: [[Value]]; let tracks: [[Value]]; let soles: [[Double]]; let standingOffset: Double }
+    struct Row: Decodable { let f: Int; let turns, visual, walk, grip: [Double]; let places, stone: [Double]? }
+    struct Script: Decodable { let name, ground: String; let every, frames: Int; let tracks: [String: [Double?]]; let rows: [Row] }
+    enum Value: Decodable {
+        case text(String), number(Double), list([Double])
+        init(from decoder: Decoder) throws {
+            let c = try decoder.singleValueContainer()
+            if let s = try? c.decode(String.self) { self = .text(s) }
+            else if let n = try? c.decode(Double.self) { self = .number(n) }
+            else { self = .list(try c.decode([Double].self)) }
+        }
+        var text: String { if case .text(let s) = self { return s } else { return "" } }
+        var number: Double { if case .number(let n) = self { return n } else { return .nan } }
+        var list: [Double] { if case .list(let l) = self { return l } else { return [] } }
+    }
+    let figure: Figure, scripts: [Script]
+    static let shared = try! JSONDecoder().decode(BodyFile.self, from: Repo.data("ios/GTACore/Tests/GTACoreTests/Fixtures/body.json"))
+}
+
+private extension BodyFile.Figure {
+    func body(ground: String) throws -> HeroBody {
+        let rig = Rig(nodes.map { n in
+            let v = n.dropFirst().map(\.number)
+            return Rig.Node(name: n[0].text, parent: Int(v[0]), position: SIMD3(v[1], v[2], v[3]),
+                            turn: Rotation3(x: v[4], y: v[5], z: v[6], w: v[7]).normalized, scale: v[8])
+        })
+        let clip = WalkClip(tracks.map { t in
+            let path = WalkClip.Path(rawValue: t[1].text)!, width = path == .turn ? 4 : 3, times = t[2].list, v = t[3].list
+            return WalkClip.Track(joint: Int(t[0].number), path: path, times: times, values: times.indices.map { i in
+                SIMD4(v[i * width], v[i * width + 1], v[i * width + 2], width == 4 ? v[i * width + 3] : 0)
+            })
+        })
+        let points = soles.map { s in
+            SoleVertex(parts: stride(from: 0, to: s.count, by: 5).map { (rig.joints[Int(s[$0])], s[$0 + 1], Triple(s[$0 + 2], s[$0 + 3], s[$0 + 4])) })
+        }
+        return try XCTUnwrap(HeroBody(rig, clip, soles: points, standingOffset: standingOffset, ground: Self.grounds[ground]!))
+    }
+    static let grounds: [String: (Double, Double) -> Double] = [
+        "flat": { _, _ in 0 },
+        "slope": { x, z in 0.21 * x - 0.13 * z },
+        "stairs": { _, z in 0.15 * floor(clamp(-z / 0.34, 0, 9)) },
+        "rough": { x, z in (floor(z / 0.19) + floor(x / 0.13)).truncatingRemainder(dividingBy: 2) == 0 ? 0 : 0.13 },
+        "gap": { x, _ in x > 0.3 ? .nan : 0.02 * floor(x / 0.11) },
+    ]
+}
+
+private extension BodyFile.Script {
+    /// Straight lines between the keys; nil before the first one and after an empty one.
+    func value(_ name: String, _ f: Int) -> Double? {
+        guard let track = tracks[name] else { return nil }
+        let t = Double(f)
+        var i = 0
+        while i + 2 < track.count && track[i + 2]! <= t { i += 2 }
+        guard t >= track[0]!, let a = track[i + 1] else { return nil }
+        guard i + 3 < track.count, let b = track[i + 3] else { return a }
+        return a + (b - a) * (t - track[i]!) / (track[i + 2]! - track[i]!)
+    }
+
+    func state(_ f: Int) -> HeroPoseState {
+        func v(_ name: String) -> Double? { value(name, f) }
+        func n(_ name: String) -> Double { v(name) ?? 0 }
+        func yes(_ name: String) -> Bool { n(name) > 0.5 }
+        func at(_ name: String) -> Point3 { Point3(x: n(name + "x"), y: n(name + "y"), z: n(name + "z")) }
+        var s = HeroPoseState()
+        s.position = Point3(x: n("x"), y: n("y"), z: n("z"))
+        s.heading = n("heading")
+        s.isClimbing = yes("climbing")
+        s.isInviting = yes("inviting")
+        if let phase = v("boardPhase") {
+            let way: [[Double]] = [[-3.1, 0.9, 0], [-2.2, 0.92, 0.1], [-1.3, 0.95, 0.1], [-0.4, 0.97, 0], [0.5, 0.72, 0], [1.05, 0.42, 0.05], [1.62, 0.31, 0.1], [2.1, 0.31, -0.05]]
+            s.boarding = BoardingSteps(phase: phase, settle: n("boardSettle"), isBackwards: yes("backwards"), points: (yes("backwards") ? way.reversed() : way).map { Point3(x: $0[0], y: $0[1], z: $0[2]) },
+                                       yaw: 0.12, roll: 0.03, pitch: -0.02)
+        }
+        s.held = v("held").map { WorkKind.allCases[Int($0)] }
+        s.heldRadius = v("radius")
+        s.release = v("release")
+        if let reach = v("reach") {
+            s.gesture = HandGesture(reach: reach, lift: n("lift"), oars: v("oarLx") == nil ? nil : [at("oarL"), at("oarR")])
+        }
+        s.skipping = v("skipping")
+        var m = HeroMotion()
+        m.speed = n("speed"); m.isLoaded = yes("loaded")
+        m.swim = n("swim"); m.stroke = n("stroke"); m.depth = n("depth")
+        m.air = n("air"); m.vy = n("vy"); m.land = n("land"); m.stumble = n("stumble"); m.bump = n("bump")
+        m.dive = v("diveBlend").map { .init(blend: $0, pitch: n("divePitch")) }
+        m.anchor = v("anchorW").map { (Point3(x: n("anchorX"), y: n("anchorY"), z: n("anchorZ")), $0) }
+        m.clearance = v("clearance")
+        m.impact = v("impactAge").map { .init(age: $0, power: n("impactPower")) }
+        m.vault = v("vaultPhase").map {
+            .init(phase: $0, weight: n("vaultWeight"), side: n("vaultSide"), point: Point3(x: n("vaultX"), y: n("vaultY"), z: n("vaultZ")), hip: n("vaultHip"), offset: n("vaultOffset"))
+        }
+        func contact(_ name: String) -> HeroMotion.Roof.Contact { .init(at(name), weight: n(name + "w"), hold: n(name + "h"), bar: n(name + "b"), post: n(name + "p")) }
+        m.roof = v("roofBlend").map {
+            .init(y: n("roofY"), handL: contact("handL"), handR: contact("handR"), footL: contact("footL"), footR: contact("footR"), blend: $0, lean: n("roofLean"), sway: n("roofSway"))
+        }
+        m.seat = v("seatWeight").map { .init(weight: $0, surface: n("seatSurface"), inset: n("seatInset"), isPadded: yes("seatPadded")) }
+        m.isAtPier = yes("pier")
+        m.climb = n("climb"); m.ledgeY = v("ledgeY"); m.ledgeZ = v("ledgeZ"); m.stone = n("stone")
+        s.motion = m
+        return s
+    }
+}
+
+final class HeroBodyTests: XCTestCase {
+    /// Every joint within a thousandth of a radian and every place within a millimetre.
+    private func play(_ script: BodyFile.Script) throws {
+        let body = try BodyFile.shared.figure.body(ground: script.ground)
+        var expected = [Rotation3?](repeating: nil, count: body.rig.joints.count), rows = script.rows[...]
+        for f in 0...script.frames {
+            body.update(script.value("dt", f)!, script.state(f))
+            guard let row = rows.first, row.f == f else { continue }
+            rows.removeFirst()
+            for i in stride(from: 0, to: row.turns.count, by: 5) {
+                let t = row.turns
+                expected[Int(t[i])] = Rotation3(x: t[i + 1], y: t[i + 2], z: t[i + 3], w: t[i + 4]).normalized
+            }
+            var line: [(Double, String)] = []
+            for (joint, q) in zip(body.rig.joints, expected) {
+                guard let q else { continue }
+                let d = joint.turn.inverse * q, angle = 2 * asin(min(1, Triple(d.x, d.y, d.z).length))
+                line.append((angle.isNaN ? 9 : angle, joint.name))
+            }
+            var places: [(Double, String)] = []
+            func compare(_ name: String, _ p: Point3?, _ v: ArraySlice<Double>) {
+                guard let p else { return places.append((9, name)) }
+                let q = Array(v)
+                places.append((Triple(p.x - q[0], p.y - q[1], p.z - q[2]).length, name))
+            }
+            compare("visual", Point3(body.rig.visual.position), row.visual[...])
+            if let grip = body.points.grip { compare("grip", grip, row.grip[...]) }
+            if let stone = row.stone { compare("stone", body.points.stone, stone[...]) }
+            if let at = row.places {
+                let p = body.points
+                for (i, (name, point)) in [("ankle", p.ankles[0]), ("ball", p.balls[1]), ("wrist", p.wrists[1]), ("knuckle", p.knuckles[0]), ("head", p.head)].enumerated() {
+                    compare(name, point, at[(3 * i)..<(3 * i + 3)])
+                }
+            }
+            places.append((abs(body.walkTime - row.walk[0]) + abs(body.walkWeight - row.walk[1]), "walk"))
+            let a = line.max { $0.0 < $1.0 }!, p = places.max { $0.0 < $1.0 }!
+            if a.0 > 1e-3 || p.0 > 1e-3 { return XCTFail("\(script.name), frame \(f): \(a.1) \(a.0) rad, \(p.1) \(p.0) m") }
+        }
+        XCTAssert(rows.isEmpty)
+    }
+
+    func testEveryJointFollowsTheOriginalLayers() throws {
+        for script in BodyFile.shared.scripts { try play(script) }
+    }
+}

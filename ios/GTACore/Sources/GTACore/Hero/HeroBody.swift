@@ -1,0 +1,156 @@
+// The body of the hero: the walk clip of src/animated-actor.ts and every layer that src/main.ts puts on top of it, in the
+// same order in every frame. Takes what the other systems decided and gives the matrices of the skin and the places of
+// hands and feet.
+import Foundation
+
+public struct HeroPoseState {
+    /// Point between his feet as the physics has it, in the air too; heading 0 is north, clockwise.
+    public var position = Point3(x: 0, y: 0, z: 0), heading = 0.0
+    /// Over an edge or on a ladder: the legs do not walk.
+    public var isClimbing = false
+    /// More than 1 in fast-forward, so that he takes the real number of steps.
+    public var strideRate = 1.0
+    /// Open hand towards the listener.
+    public var isInviting = false
+    public var boarding: BoardingSteps?
+
+    /// What both hands hold and its radius, when it is a loose object.
+    public var held: WorkKind?, heldRadius: Double?
+    /// Net or oars.
+    public var gesture: HandGesture?
+    /// 0…1 while the arms follow something he threw.
+    public var release: Double?
+
+    /// Speed over ground, water, air, edges, bench, ladder. `oars` is taken from `gesture`.
+    public var motion = HeroMotion()
+    /// Seconds since the throw of a skipping stone began.
+    public var skipping: Double?
+    public init() {}
+}
+
+/// Places in the world after the last pose. Pairs are left, then right.
+public struct HeroPoints {
+    public var ankles: [Point3] = [], balls: [Point3] = [], wrists: [Point3] = [], knuckles: [Point3] = []
+    public var head = Point3(x: 0, y: 0, z: 0), neck = Point3(x: 0, y: 0, z: 0), hips = Point3(x: 0, y: 0, z: 0)
+    /// Middle between the hands while they hold, throw or cast. What he carries hangs from here.
+    public var grip: Point3?
+    /// Where each hand closes on its oar.
+    public var oars: [Point3]?
+    /// The stone in his right hand before it flies.
+    public var stone: Point3?
+}
+
+public final class HeroBody {
+    let rig: Rig
+    private let clip: WalkClip, model: SkinnedModel?
+    private let standingOffset: Double
+    private let posture: HeroPosture?, feet: FootPlacement?, hands: HandworkPose?
+    private let motion: MotionPose?, skip: SkippingPose?
+    private let named: (ankles: [Joint], balls: [Joint], wrists: [Joint], knuckles: [Joint], head: Joint, neck: Joint, hips: Joint)
+
+    /// Time in the walk clip and how much he walks, for the sound of his steps, his wake and his prints.
+    public private(set) var walkTime = 0.0, walkWeight = 0.0
+    private var load = 0.0
+    public private(set) var points = HeroPoints()
+
+    /// `ground` is the height under a foot; not a number where there is none. Nil for a skeleton without the joints of a person.
+    public convenience init?(_ model: SkinnedModel, ground: @escaping (_ x: Double, _ z: Double) -> Double) {
+        let rig = model.makeRig()
+        self.init(rig, model.clip, model: model, soles: model.soles(rig), standingOffset: Double(model.standingOffset), ground: ground)
+    }
+
+    init?(_ rig: Rig, _ clip: WalkClip, model: SkinnedModel? = nil, soles: [SoleVertex], standingOffset: Double,
+          ground: @escaping (Double, Double) -> Double) {
+        func pair(_ name: String) -> [Joint] { ["Left", "Right"].compactMap { rig[$0 + name] } }
+        guard let head = rig["Head"], let neck = rig["Neck"], let hips = rig["Hips"] else { return nil }
+        named = (pair("Foot"), pair("ToeBase"), pair("Hand"), pair("HandMiddle1"), head, neck, hips)
+        guard [named.ankles, named.balls, named.wrists, named.knuckles].allSatisfy({ $0.count == 2 }) else { return nil }
+        self.rig = rig
+        self.clip = clip
+        self.model = model
+        self.standingOffset = standingOffset
+        // The asset faces south and the game north.
+        rig.visual.turn = Rotation3(yaw: .pi)
+        rig.visual.position.y = standingOffset
+        clip.pose(rig, time: 0, walk: 0)
+        rig.root.refresh()
+        // Every layer measures the standing figure once.
+        posture = HeroPosture(rig)
+        motion = MotionPose(rig)
+        feet = FootPlacement(rig, soles: soles, ground: ground)
+        hands = HandworkPose(rig)
+        skip = SkippingPose(rig)
+        mark()
+    }
+
+    /// The matrices for the vertex shader. They place the skin around the point between his feet, looking north:
+    /// draw them with `translation(position) * rotationY(-heading)` and nothing else.
+    public func pose(_ dt: Double, _ s: HeroPoseState) -> [Mat4] {
+        update(dt, s)
+        return model?.jointMatrices(of: rig) ?? []
+    }
+
+    func update(_ dt: Double, _ s: HeroPoseState) {
+        rig.root.position = Triple(s.position)
+        rig.root.turn = Rotation3(yaw: -s.heading)
+        skip?.restore()
+        motion?.restore()
+        if dt > 0 { walk(dt * s.strideRate, s) }
+        hands?.apply(s.held, dt, gesture: s.gesture, release: s.release, radius: s.heldRadius)
+        points.grip = hands?.middle
+        points.oars = s.gesture?.oars == nil ? nil : zip(named.wrists, named.knuckles).map {
+            var p = $0.livePosition.mixed(with: $1.livePosition, 0.81)
+            p.y -= 0.031
+            return Point3(p)
+        }
+        var state = s.motion
+        state.oars = s.gesture?.oars
+        motion?.apply(dt, state)
+        points.stone = s.skipping.flatMap { skip?.apply($0) }
+        mark()
+    }
+
+    /// Clip, posture and feet: `update` of src/animated-actor.ts.
+    private func walk(_ dt: Double, _ s: HeroPoseState) {
+        let m = s.motion, speed = s.isClimbing ? 0 : m.speed / s.strideRate * (1 - m.swim) * (1 - m.air)
+        walkWeight.approach(speed > 0.06 ? 1 : 0, 12, dt)
+        load.approach(m.isLoaded ? 1 : 0, 10, dt)
+        rig.visual.position.y = standingOffset * (1 - walkWeight)
+        let rate = feet?.rate(speed, load: load) ?? clamp(speed / 2.5, 0.55, 2.1)
+        walkTime = (walkTime + dt * rate).truncatingRemainder(dividingBy: clip.duration)
+        hands?.restore()
+        posture?.restore()
+        feet?.restore()
+        clip.pose(rig, time: walkTime, walk: walkWeight)
+        posture?.apply(speed, dt, idle: 1 - walkWeight, isInviting: s.isInviting, clock: walkTime, load: load)
+        feet?.apply(speed, dt, weight: walkWeight, clock: walkTime, load: load, boarding: s.boarding)
+    }
+
+    private func mark() {
+        rig.root.refresh()
+        func at(_ j: Joint) -> Point3 { Point3(j.world.position) }
+        points.ankles = named.ankles.map(at)
+        points.balls = named.balls.map(at)
+        points.wrists = named.wrists.map(at)
+        points.knuckles = named.knuckles.map(at)
+        points.head = at(named.head)
+        points.neck = at(named.neck)
+        points.hips = at(named.hips)
+    }
+}
+
+extension SkinnedModel {
+    /// The vertices that a foot or its toes move, bound to the joints of `rig`.
+    func soles(_ rig: Rig) -> [SoleVertex] {
+        let feet = Set(joints.indices.filter { rig.joints[joints[$0]].name.hasSuffix("Foot") || rig.joints[joints[$0]].name.hasSuffix("ToeBase") })
+        return vertices.compactMap { v in
+            let weights = [v.weights.x, v.weights.y, v.weights.z, v.weights.w].map(Double.init), sum = weights.reduce(0, +)
+            let used = (0..<4).filter { weights[$0] > 0 }
+            guard sum > 0, used.contains(where: { feet.contains(Int(v.joints[$0])) }) else { return nil }
+            return SoleVertex(parts: used.map { k in
+                let j = Int(v.joints[k]), p = inverseBind[j].point(Float3(v.px, v.py, v.pz))
+                return (rig.joints[joints[j]], weights[k] / sum, Triple(Double(p.x), Double(p.y), Double(p.z)))
+            })
+        }
+    }
+}
