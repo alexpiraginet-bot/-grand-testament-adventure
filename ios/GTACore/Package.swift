@@ -23,7 +23,7 @@ let package = Package(
             ],
             linkerSettings: [.linkedLibrary("c++", .when(platforms: [.iOS, .macOS]))]
         ),
-        .target(name: "GTACore", dependencies: ["CJolt"]),
+        .target(name: "GTACore", dependencies: ["CJolt"], resources: [.copy("Resources/objetos.json")]),
         .testTarget(name: "GTACoreTests", dependencies: ["GTACore"], resources: [.copy("Fixtures")]),
     ],
     cxxLanguageStandard: .cxx17

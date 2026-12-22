@@ -60,6 +60,10 @@ public final class GameSimulation {
     public private(set) var walkTime = 0.0, walkWeight = 0.0
     /// 100 is the original sensitivity.
     public var sensitivity = 100.0
+    /// Each substep on foot, before the walls stop him: place, height of the feet and velocity. For `ObjectPhysics.touch`.
+    public var onStride: ((_ at: Vec2, _ y: Double, _ vx: Double, _ vz: Double) -> Void)?
+    /// Something in his arms lowers his jump.
+    public var loaded = false
 
     private var noticeLeft = 0.0
     private static let margin = 60.0
@@ -132,8 +136,10 @@ public final class GameSimulation {
         var space = TravelSpace { x, z, y, standing in physics.supportAt(x, z, feetY: y, grounded: standing) }
         space.ceiling = { physics.ceilingAt($0, $1, feetY: $2) }
         space.riser = { physics.riserAt($0, $1, feetY: $2) }
-        space.move = { [terrain = world.terrain] p, dx, dz, y, standing in
-            physics.moveBody(p, dx: dx, dz: dz, feetY: y, grounded: standing) { !terrain.inside($0, $1, margin: Self.margin) }
+        drive.loaded = loaded
+        space.move = { [terrain = world.terrain, motion, onStride] p, dx, dz, y, standing in
+            if standing && motion.standing { onStride?(p, y, motion.vx, motion.vz) }
+            return physics.moveBody(p, dx: dx, dz: dz, feetY: y, grounded: standing) { !terrain.inside($0, $1, margin: Self.margin) }
         }
         space.wave = { [unowned self] in self.waterHeight($0, $1) }
         motion.update(dt, hero, drive, space)
