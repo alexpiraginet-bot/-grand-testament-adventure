@@ -24,6 +24,24 @@ extension Rotation3 {
     }
     init(around a: Double3, _ angle: Double) { self.init(axis: a.point, angle) }
 
+    /// The turn that takes the three axes to these directions, each of length 1 and square to the others.
+    init(axes x: Double3, _ y: Double3, _ z: Double3) {
+        let trace = x.x + y.y + z.z
+        if trace > 0 {
+            let s = 0.5 / (trace + 1).squareRoot()
+            self.init(x: (y.z - z.y) * s, y: (z.x - x.z) * s, z: (x.y - y.x) * s, w: 0.25 / s)
+        } else if x.x > y.y && x.x > z.z {
+            let s = 2 * (1 + x.x - y.y - z.z).squareRoot()
+            self.init(x: 0.25 * s, y: (y.x + x.y) / s, z: (z.x + x.z) / s, w: (y.z - z.y) / s)
+        } else if y.y > z.z {
+            let s = 2 * (1 + y.y - x.x - z.z).squareRoot()
+            self.init(x: (y.x + x.y) / s, y: 0.25 * s, z: (z.y + y.z) / s, w: (z.x - x.z) / s)
+        } else {
+            let s = 2 * (1 + z.z - x.x - y.y).squareRoot()
+            self.init(x: (z.x + x.z) / s, y: (z.y + y.z) / s, z: 0.25 * s, w: (x.y - y.x) / s)
+        }
+    }
+
     /// The shortest turn between two directions of length 1.
     init(from a: Double3, to b: Double3) {
         let w = a.dot(b) + 1

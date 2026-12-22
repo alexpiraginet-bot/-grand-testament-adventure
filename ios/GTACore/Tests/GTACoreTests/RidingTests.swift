@@ -96,4 +96,24 @@ final class RidingTests: XCTestCase {
         XCTAssertEqual(trip.phase, .foot)
         print("RASTRO montaria: \(frame) quadros, \(beats) comandos")
     }
+
+    /// Hips, hands, knees and feet at 31 moments between the street and the saddle: both sides, four sizes, level and on a bank.
+    func testHisBodyGoesUpAndSitsAsInTheOriginal() {
+        let transfer = RidingReference.shared.transfer
+        func point(_ name: String) -> Double3 { let p = transfer.pad[name]!; return Double3(p[0], p[1], p[2]) }
+        let pad = PadGrip(seat: point("seat"), leftHand: point("leftHand"), rightHand: point("rightHand"), leftKnee: point("leftKnee"), rightKnee: point("rightKnee"))
+        func compare(_ f: RiderFrame, _ e: [Double], _ what: String) {
+            let places = [f.pelvis, f.left.hand, f.right.hand, f.left.knee, f.right.knee, f.left.foot, f.right.foot].flatMap { [$0.x, $0.y, $0.z] }
+            let values = places + [f.lean, f.roll, f.yaw, f.left.grip, f.right.grip, f.left.heel, f.right.heel, f.left.palm, f.right.palm, f.blend]
+            XCTAssertEqual(values.count, e.count)
+            for (i, (v, w)) in zip(values, e).enumerated() { near(v, w, 2e-5, "\(what), valor \(i)") }
+        }
+        for ride in transfer.rides {
+            let turn = Rotation3(yaw: -0.7) * .aroundX(0.05) * .aroundZ(ride.side * ride.bank), seat = Frame3(at: Double3(3, 1.2, -4), turn: turn, size: ride.scale)
+            let origin = seat.inside(Double3(ride.at[0], ride.at[1], ride.at[2]))
+            for (v, w) in zip([origin.x, origin.y, origin.z], ride.origin) { near(v, w, 2e-5, "lugar") }
+            compare(RiderFrame(pad, scale: ride.scale), ride.seated, "sentado \(ride.scale)")
+            for e in ride.frames { compare(RiderFrame(climbing: e[0], side: ride.side, from: origin, pad, scale: ride.scale), Array(e.dropFirst()), "\(ride.scale), \(e[0])") }
+        }
+    }
 }
