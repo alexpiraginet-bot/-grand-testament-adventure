@@ -1,6 +1,7 @@
 // Assembles Capernaum with the original modules, in the order of src/main.ts, and records everything they can draw.
 import {readFileSync} from 'node:fs';
 import {THREE, root} from './gancho.mjs';
+import {AT_THE_WELL, well} from './poco.mjs';
 
 const load = name => import(new URL('src/' + name, root).href);
 const FLEET = await load('harbor-fleet.ts');
@@ -115,7 +116,7 @@ export async function assemble() {
     casas: {root: town.group, at: p => town.sync(p)},
     porto: {root: shore, at: p => harbor.update(0, p)},
     interior: {root: contents.group, at: p => contents.update(p, 0)},
-    feira: {root: market.group, at: p => market.update(p, null, 0)},
+    feira: {root: market.group, at: p => market.update(p, null, 0, 0, null)},
     bairro: {root: quarter.group, at: p => quarter.update(p, 0, 'sunset')},
     telhados: {root: roofs.group, at: p => roofs.update(p, 0)},
     escadas: {root: ladders.group, at: p => ladders.update(p)},
@@ -127,7 +128,7 @@ export async function assemble() {
       work.begin(p);
       work.end();
     }},
-  }, crafts: [...await crafts(work.group), ...boats(shore, harbor)]};
+  }, crafts: [...await crafts(work.group), ...boats(shore, harbor), ...await well(maps)]};
 }
 
 /** The shapes that the app places itself: what stands on the workshop tables, each fragment of what breaks, and the catch of the net. */
@@ -239,7 +240,7 @@ export function record({town, market, tables, parts}, part) {
     at(away); at(p);
     group.updateMatrixWorld();
     group.traverseVisible(o => {
-      if (!o.isMesh || !o.geometry.attributes.position.count || part === 'porto' && AFLOAT.test(o.name)) return;
+      if (!o.isMesh || !o.geometry.attributes.position.count || part === 'porto' && AFLOAT.test(o.name) || part === 'feira' && AT_THE_WELL.test(o.name)) return;
       // House sectors are rebuilt as the player walks, so the content identifies them.
       // The goods of the stalls are separate meshes of a few shared shapes: here they become instances.
       const goods = part === 'feira' && !o.isInstancedMesh && / · [123]$/.test(o.name);

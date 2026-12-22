@@ -256,6 +256,37 @@ final class WellTests: XCTestCase {
         }
     }
 
+    /// The well beside him changes from its baked pieces to the moving ones and back.
+    func testTheWellBesideTheHeroIsDrawnWithItsMovingParts() throws {
+        guard let file = SceneryTests.file else { throw XCTSkip("run node ios/tools/assar-cenario.mjs first") }
+        let scenery = try file.get(), picture = try WellPicture(scenery, wells: Street.complete.market)
+        let wells = Street.complete.market.filter { $0.kind == .well }, w = wells[0], other = wells[1]
+        let baked = scenery.chunks.filter { $0.name == "Mercado / well" || $0.name == "Mercado / waiting" }
+        XCTAssertEqual(baked.reduce(0) { $0 + $1.instanceCount }, 2 * wells.count, "stone and posts of every well")
+        XCTAssertTrue(picture.update(hero: Vec2(w.x + 40, w.z), rig: nil).isEmpty)
+        XCTAssertTrue(picture.drawn(limit: 100).instances.isEmpty && picture.ropes.isEmpty)
+
+        let hidden = picture.update(hero: w.approach, rig: nil)
+        XCTAssertEqual(picture.well?.id, w.id)
+        XCTAssertEqual(hidden.count, 2)
+        XCTAssertTrue(hidden.allSatisfy { i in i.instance == i.instance.hidden && baked.contains { ($0.instanceStart..<$0.instanceStart + $0.instanceCount).contains(i.index) } })
+        let rest = picture.drawn(limit: 100)
+        XCTAssertEqual(rest.instances.count, 14, "two eyes on the posts and one on the lever; neither flask nor drops")
+        XCTAssertEqual(rest.runs.reduce(0) { $0 + $1.instances.count }, 14)
+        XCTAssertTrue(rest.runs.allSatisfy { scenery.chunks[$0.chunk].name.hasPrefix("Poço / ") })
+        XCTAssertFalse(picture.ropes.isEmpty)
+        XCTAssertTrue(picture.update(hero: w.approach, rig: nil).isEmpty)
+
+        XCTAssertTrue(picture.update(hero: w.approach, rig: .init(station: w, side: 1, frame: Winch.frame(4))).isEmpty)
+        XCTAssertGreaterThan(picture.drawn(limit: 100).instances.count, 14, "the flask came")
+        XCTAssertFalse(picture.water.isEmpty)
+        // On the way to another well the first one gets its baked pieces back.
+        let next = picture.update(hero: other.approach, rig: nil)
+        XCTAssertEqual(next.count, 4)
+        XCTAssertEqual(Set(next.filter { $0.instance != $0.instance.hidden }.map(\.index)), Set(hidden.map(\.index)))
+        XCTAssertEqual(picture.well?.id, other.id)
+    }
+
     // MARK: With a neighbour
 
     /// `StreetCrowd` with the guide, wired as the hand-over asks for.
