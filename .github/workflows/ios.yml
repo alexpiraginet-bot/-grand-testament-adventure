@@ -98,7 +98,7 @@ jobs:
           xcodebuild build -project "$PROJETO" -scheme GrandTestament -configuration Release -destination 'generic/platform=iOS' \
             -derivedDataPath build-iphone CODE_SIGNING_ALLOWED=NO -IDEBuildingContinueBuildingAfterErrors=YES 2>&1 | tee iphone.log | grep -E "error|BUILD" || true
           grep -q "BUILD SUCCEEDED" iphone.log || {
-            grep -E "error" iphone.log | awk '!s[$0]++' | head -9 | cut -c1-900 | sed 's/^/::error::/'
+            grep -E "(^|[ :])error: |rror: |failed:|Undefined symbol" iphone.log | grep -v "/clang " | awk '!s[$0]++' | head -9 | cut -c1-900 | sed 's/^/::error::/'
             exit 1
           }
           app=build-iphone/Build/Products/Release-iphoneos/GrandTestament.app
@@ -146,7 +146,7 @@ jobs:
           xcodebuild build-for-testing -project "$PROJETO" -scheme GrandTestament -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build ARCHS=arm64 -IDEBuildingContinueBuildingAfterErrors=YES 2>&1 | tee simulador.log | grep -E "error|warning: |BUILD" || true
           grep -q "TEST BUILD SUCCEEDED" simulador.log || {
-            grep -E "error" simulador.log | awk '!s[$0]++' | head -9 | cut -c1-900 | sed 's/^/::error::/'
+            grep -E "(^|[ :])error: |rror: |failed:|Undefined symbol" simulador.log | grep -v "/clang " | awk '!s[$0]++' | head -9 | cut -c1-900 | sed 's/^/::error::/'
             exit 1
           }
       - name: Esperar o iPhone simulado

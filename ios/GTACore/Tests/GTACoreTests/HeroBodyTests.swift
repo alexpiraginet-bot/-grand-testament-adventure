@@ -38,8 +38,13 @@ private extension BodyFile.Figure {
                 SIMD4(v[i * width], v[i * width + 1], v[i * width + 2], width == 4 ? v[i * width + 3] : 0)
             })
         })
-        let points = soles.map { s in
-            SoleVertex(parts: stride(from: 0, to: s.count, by: 5).map { (rig.joints[Int(s[$0])], s[$0 + 1], Triple(s[$0 + 2], s[$0 + 3], s[$0 + 4])) })
+        let points = soles.map { (s: [Double]) -> SoleVertex in
+            var parts: [(joint: Joint, weight: Double, point: Triple)] = []
+            for i in stride(from: 0, to: s.count, by: 5) {
+                let at = Triple(s[i + 2], s[i + 3], s[i + 4])
+                parts.append((rig.joints[Int(s[i])], s[i + 1], at))
+            }
+            return SoleVertex(parts: parts)
         }
         return try XCTUnwrap(HeroBody(rig, clip, soles: points, standingOffset: standingOffset, ground: Self.grounds[ground]!))
     }
