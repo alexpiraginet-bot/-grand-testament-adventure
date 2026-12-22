@@ -115,8 +115,8 @@ final class FaunaTests: XCTestCase {
             cues += bond.cues
             bond.cues = []
             frame += 1
-            if (life.notice ?? "") != said {
-                said = life.notice ?? ""
+            if life.notice != said {
+                said = life.notice
                 let e = notes.popFirst()
                 XCTAssertEqual([String(frame), said], [String(Int(e?[0].number ?? 0)), e?[1].text ?? "-"])
             }

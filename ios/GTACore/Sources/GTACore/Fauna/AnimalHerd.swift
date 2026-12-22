@@ -8,7 +8,8 @@ final class AnimalHerd {
     private static let size = 128.0, reach = 96.0, step = 16.0, seed = 92471, loadedSectors = 9, cachedSectors = 24, loadsPerUpdate = 2
 
     let ground: AnimalGround
-    private let routes: [Segment], buildings: [Building], yards: [Yard], kinds: [AnimalKind], limit: Int
+    let yards: [Yard]
+    private let routes: [Segment], buildings: [Building], kinds: [AnimalKind], limit: Int
     private let world: Double
     private(set) var animals: [Animal] = []
     /// Oldest first.

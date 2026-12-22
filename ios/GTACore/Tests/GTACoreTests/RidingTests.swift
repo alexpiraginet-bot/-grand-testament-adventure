@@ -208,6 +208,7 @@ final class RidingTests: XCTestCase {
         for _ in 0..<30 { try step() }
         let donkey = try XCTUnwrap(animals.visible.first { $0.kind == .donkey })
         XCTAssertNil(animals.heroFigure(walking: 0, time: 0))
+        XCTAssertEqual(animals.pin(.donkey, near: player.pos), MapPin(at: donkey.pos, label: "Jumento"))
         player.pos = Vec2(-13.39636, 43.32273)
         feet.reset(player.pos, floor: yards.physics.heightAt(player.pos.x, player.pos.z))
         for _ in 0..<10 { try step() }

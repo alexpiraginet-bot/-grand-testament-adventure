@@ -98,6 +98,14 @@ public final class AnimalLife {
         bond.isActive ? nil : space.pass(p, dx: dx, dz: dz, feet)
     }
 
+    // MARK: On the map
+
+    /// The nearest one of a kind that he can see, otherwise the yard where it lives.
+    public func pin(_ kind: AnimalKind, near p: Vec2) -> MapPin? {
+        let seen = visible.filter { $0.kind == kind }.min { squared($0.pos, p) < squared($1.pos, p) }?.pos
+        return (seen ?? herd.yards.first { $0.kind == kind }?.at).map { MapPin(at: $0, label: kind.name) }
+    }
+
     // MARK: The button
 
     /// All that he can choose while he strokes the donkey or rides, nil when he is free.
