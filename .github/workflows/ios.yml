@@ -4,9 +4,9 @@ name: iOS
 
 on:
   push:
-    paths: ['ios/**', '.github/workflows/ios.yml', 'public/world/**', 'src/data/mc-pescadores.json']
+    paths: ['ios/**', '.github/workflows/ios.yml', 'public/world/**', 'src/**']
   pull_request:
-    paths: ['ios/**', '.github/workflows/ios.yml', 'public/world/**', 'src/data/mc-pescadores.json']
+    paths: ['ios/**', '.github/workflows/ios.yml', 'public/world/**', 'src/**']
   workflow_dispatch:
 
 permissions:
@@ -28,6 +28,15 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/setup-node@v7
         with: { node-version: 24 }
+      - name: Vila assada pelos módulos originais
+        id: vila
+        uses: actions/cache@v6
+        with:
+          path: ios/Assets/cenario.bin
+          key: vila-${{ hashFiles('src/**', 'public/**', 'ios/tools/assar-cenario.mjs', 'ios/tools/cenario/**', 'package-lock.json') }}
+      - name: Assar a vila
+        if: steps.vila.outputs.cache-hit != 'true'
+        run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund && node ios/tools/assar-cenario.mjs
       - name: A referência ainda é a do TypeScript atual
         run: node ios/tools/gerar-referencias.mjs --conferir && node ios/tools/gerar-projeto.mjs --conferir
       - name: Todo módulo de src tem destino
@@ -52,6 +61,17 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - name: Vila assada pelos módulos originais
+        id: vila
+        uses: actions/cache@v6
+        with:
+          path: ios/Assets/cenario.bin
+          key: vila-${{ hashFiles('src/**', 'public/**', 'ios/tools/assar-cenario.mjs', 'ios/tools/cenario/**', 'package-lock.json') }}
+      - name: Assar a vila
+        if: steps.vila.outputs.cache-hit != 'true'
+        run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund && node ios/tools/assar-cenario.mjs
       - name: Versões
         run: |
           xcodebuild -version
@@ -79,6 +99,17 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - name: Vila assada pelos módulos originais
+        id: vila
+        uses: actions/cache@v6
+        with:
+          path: ios/Assets/cenario.bin
+          key: vila-${{ hashFiles('src/**', 'public/**', 'ios/tools/assar-cenario.mjs', 'ios/tools/cenario/**', 'package-lock.json') }}
+      - name: Assar a vila
+        if: steps.vila.outputs.cache-hit != 'true'
+        run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund && node ios/tools/assar-cenario.mjs
       - name: Versões
         run: |
           xcodebuild -version

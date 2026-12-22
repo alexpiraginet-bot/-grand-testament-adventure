@@ -32,31 +32,29 @@ final class SceneAssets: @unchecked Sendable {
     let settings: QualitySettings
     let ground: [DrawMesh]
     let distant: DrawMesh
-    let houses: [DrawMesh]
-    let door: DrawMesh
+    let village: Village
     let lake: DrawMesh
     let albedo, detail, heights, pathMask, clouds: MTLTexture
     let mask: PathMask
     let terrainSize: Double
     let hero: HeroAssets?
 
-    init(device: MTLDevice, settings: QualitySettings, world: Cafarnaum, hero data: Data?) throws {
+    init(device: MTLDevice, settings: QualitySettings, world: Cafarnaum, scenery: SceneryFile, hero data: Data?) throws {
         guard let queue = device.makeCommandQueue() else { throw LoadError("O Metal não abriu a fila de comandos.") }
         self.device = device
         self.queue = queue
         self.settings = settings
         terrainSize = world.terrain.size
-        func buffer<T>(_ items: [T]) throws -> MTLBuffer {
-            guard let b = items.withUnsafeBytes({ device.makeBuffer(bytes: $0.baseAddress!, length: $0.count, options: .storageModeShared) })
+        func copy(_ bytes: UnsafeRawBufferPointer) throws -> MTLBuffer {
+            guard let start = bytes.baseAddress, let b = device.makeBuffer(bytes: start, length: bytes.count, options: .storageModeShared)
             else { throw LoadError("Memória insuficiente para o cenário.") }
             return b
         }
+        func buffer<T>(_ items: [T]) throws -> MTLBuffer { try items.withUnsafeBytes(copy) }
         func mesh(_ c: MeshChunk) throws -> DrawMesh {
             DrawMesh(vertices: try buffer(c.vertices), indices: try buffer(c.indices), count: c.indices.count, center: c.center, radius: c.radius)
         }
         ground = try WorldMeshes.ground(world.terrain).map(mesh)
-        houses = try WorldMeshes.houses(world.homes).map(mesh)
-        door = try mesh(WorldMeshes.doorLeaf())
         let far = try JSONDecoder().decode(HeightsFile.self, from: Resource.data("far-heights.json"))
         distant = try mesh(WorldMeshes.distant(decodeHeights(far), n: far.n, size: 30000))
         let surface = WorldMeshes.lake()
@@ -65,6 +63,7 @@ final class SceneAssets: @unchecked Sendable {
 
         let images = TextureLoader(device: device, queue: queue)
         (albedo, detail) = try images.surfaces(size: settings.textureSize)
+        village = try Village(scenery, images: images, halfTextures: settings.tier == .essencial, buffer: copy)
         clouds = try images.texture(Resource.data("sky/clouds-background.webp"), width: 2048, height: 1024, color: true, mipmaps: false)
         heights = try images.heights(world.terrain)
         mask = PathMask(world.routes)
@@ -87,6 +86,10 @@ final class SceneAssets: @unchecked Sendable {
 }
 
 enum Resource {
+    static func scenery() throws -> SceneryFile {
+        try SceneryFile(data("cenario.bin")) { packed, _ in try (packed as NSData).decompressed(using: .zlib) as Data }
+    }
+
     static func data(_ path: String) throws -> Data {
         do { return try Data(contentsOf: Bundle.main.bundleURL.appendingPathComponent(path)) }
         catch { throw LoadError("Falta um arquivo do jogo: \(path)") }
@@ -105,12 +108,12 @@ enum Resource {
     }
 }
 
-private struct Bitmap {
+private struct Bitmap: Sendable {
     let width, height: Int
     var pixels: [UInt8]
 }
 
-private final class TextureLoader {
+final class TextureLoader {
     private let device: MTLDevice
     private let queue: MTLCommandQueue
     private var pending: [MTLTexture] = []
@@ -159,34 +162,35 @@ private final class TextureLoader {
         return t
     }
 
-    /// Colour, and normal with roughness in alpha, in the order of `Surface`.
+    /// One pixel, for materials without a picture.
+    func plain(_ pixel: [UInt8]) throws -> MTLTexture {
+        let t = try make(.rgba8Unorm, 1, 1, mipmaps: false)
+        fill(t, Bitmap(width: 1, height: 1, pixels: pixel))
+        return t
+    }
+
+    /// Decodes on every core: the village has dozens of pictures.
+    func many(_ items: [(data: Data, width: Int, height: Int, color: Bool)]) throws -> [MTLTexture] {
+        let lock = NSLock()
+        var results = [Result<Bitmap, Error>?](repeating: nil, count: items.count)
+        DispatchQueue.concurrentPerform(iterations: items.count) { i in
+            let r = Result { try decode(items[i].data, width: items[i].width, height: items[i].height) }
+            lock.withLock { results[i] = r }
+        }
+        return try zip(items, results).map { item, result in
+            let t = try make(item.color ? .rgba8Unorm_srgb : .rgba8Unorm, item.width, item.height, mipmaps: true)
+            fill(t, try result!.get())
+            return t
+        }
+    }
+
+    /// Colour, and normal with roughness in alpha, of the soil and the sand.
     func surfaces(size: Int) throws -> (MTLTexture, MTLTexture) {
-        let albedo = try make(.rgba8Unorm_srgb, size, size, layers: 7, mipmaps: true)
-        let detail = try make(.rgba8Unorm, size, size, layers: 7, mipmaps: true)
+        let albedo = try make(.rgba8Unorm_srgb, size, size, layers: 2, mipmaps: true)
+        let detail = try make(.rgba8Unorm, size, size, layers: 2, mipmaps: true)
         for (layer, name) in ["dirt", "sand"].enumerated() {
             fill(albedo, layer: layer, try decode(Resource.data("r13/\(name)-\(size)-albedo.webp"), width: size, height: size))
             fill(detail, layer: layer, try decode(Resource.data("r13/\(name)-\(size)-normal-roughness.webp"), width: size, height: size))
-        }
-        for (i, name) in ["stone", "rough-wood", "earth", "reed", "paving"].enumerated() {
-            let folder = name == "rough-wood" ? "facade-r13" : "dwellings"
-            func map(_ kind: String, _ sizes: [Int]) throws -> Bitmap {
-                let files = try FileManager.default.contentsOfDirectory(atPath: Bundle.main.bundleURL.appendingPathComponent(folder).path)
-                for s in sizes {
-                    if let file = files.first(where: { $0.hasPrefix("\(name)-\(kind)-\(s)-") }) {
-                        return try decode(Resource.data("\(folder)/\(file)"), width: size, height: size)
-                    }
-                }
-                throw LoadError("Falta a textura \(name) \(kind).")
-            }
-            fill(albedo, layer: i + 2, try map("map", [size]))
-            var normal = try map("normalMap", [size])
-            let rough = try map("roughnessMap", [512])
-            normal.pixels.withUnsafeMutableBufferPointer { n in
-                rough.pixels.withUnsafeBufferPointer { r in
-                    for p in stride(from: 0, to: n.count, by: 4) { n[p + 3] = r[p + 1] }
-                }
-            }
-            fill(detail, layer: i + 2, normal)
         }
         return (albedo, detail)
     }

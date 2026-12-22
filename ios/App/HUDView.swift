@@ -22,7 +22,7 @@ struct HUDView: View {
                         .padding(.horizontal, 12).padding(.vertical, 6)
                         .background(.black.opacity(0.45), in: Capsule())
                 }
-                if !model.savingWorks && !Diagnostics.withoutHero {
+                if !model.savingWorks && !Diagnostics.isActive {
                     Text("O progresso não está sendo salvo neste aparelho.").font(.footnote.weight(.semibold))
                         .padding(.horizontal, 12).padding(.vertical, 6)
                         .background(Theme.danger.opacity(0.9), in: Capsule())

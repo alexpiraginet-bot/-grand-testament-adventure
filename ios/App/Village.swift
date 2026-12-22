@@ -1,0 +1,96 @@
+import Foundation
+import GTACore
+import Metal
+
+/// The baked village on the GPU: one buffer of each kind and a list of draws ordered by pass and material.
+struct Village {
+    /// Same layout as `SceneryPiece` in Shaders.metal.
+    private struct Piece {
+        var low, size, range: Float4
+        var kind: SIMD4<UInt32>
+    }
+
+    /// Same layout as `SceneryMaterial` in Shaders.metal.
+    private struct Material {
+        var color, emissive, surface: Float4
+        var flags: SIMD4<UInt32>
+    }
+
+    /// Same layout as `SceneryInstance` in Shaders.metal.
+    struct Instance {
+        var x, y, z: Float
+        var color: UInt32 = 0xffffff
+        var rotation: SIMD4<Int16> = [0, 0, 0, 32767]
+        var scale: SIMD4<UInt16> = [0x3c00, 0x3c00, 0x3c00, 0]
+
+        init(x: Float, y: Float, z: Float, turn: Float) {
+            (self.x, self.y, self.z) = (x, y, z)
+            rotation = [0, Int16(sin(turn / 2) * 32767), 0, Int16(cos(turn / 2) * 32767)]
+        }
+    }
+
+    enum Pass: Int { case opaque, twoSided, cutout, blended, added }
+
+    struct Draw {
+        let piece: Int
+        let chunk: SceneryChunk
+        let pass: Pass
+        let baseInstance, instances: Int
+    }
+
+    let draws: [Draw]
+    let door: Draw?
+    let vertices, indices, instances, pieces, materials: MTLBuffer
+    let maps: [(color: MTLTexture, normal: MTLTexture, roughness: MTLTexture)]
+
+    init(_ file: SceneryFile, images: TextureLoader, halfTextures: Bool, buffer: (UnsafeRawBufferPointer) throws -> MTLBuffer) throws {
+        (vertices, indices) = try file.body.withUnsafeBytes { raw in
+            (try buffer(UnsafeRawBufferPointer(rebasing: raw[file.vertices])), try buffer(UnsafeRawBufferPointer(rebasing: raw[file.indices])))
+        }
+        // Pieces that are not repeated use one more instance, at the origin.
+        let alone = file.instances.count / SceneryFile.instanceStride
+        var list = file.body.subdata(in: file.instances)
+        withUnsafeBytes(of: Instance(x: 0, y: 0, z: 0, turn: 0)) { list.append(contentsOf: $0) }
+        instances = try list.withUnsafeBytes(buffer)
+
+        let blank = try images.plain([255, 255, 255, 255]), flat = try images.plain([128, 128, 255, 255])
+        let textures = try images.many(file.textures.map { t -> (data: Data, width: Int, height: Int, color: Bool) in
+            guard let data = try t.file.map(Resource.data) ?? file.image(t) else { throw LoadError("Falta uma textura do cenário.") }
+            let half = halfTextures && t.width > 256
+            return (data, half ? t.width / 2 : t.width, half ? t.height / 2 : t.height, t.srgb)
+        })
+        maps = file.materials.map { m in
+            (m.map < 0 ? blank : textures[m.map], m.normal < 0 ? flat : textures[m.normal], m.rough < 0 ? blank : textures[m.rough])
+        }
+        materials = try file.materials.map { m in
+            let repeats = [m.map, m.normal, m.rough].contains { $0 >= 0 && file.textures[$0].repeat }
+            let flags: UInt32 = (m.lit ? 1 : 0) | (m.leaf ? 2 : 0) | (repeats ? 4 : 0) | (m.blend == "none" ? 0 : 8)
+            return Material(color: Float4(m.color[0], m.color[1], m.color[2], m.opacity),
+                            emissive: Float4(m.emissive[0], m.emissive[1], m.emissive[2], m.alphaTest),
+                            surface: Float4(m.roughness, m.metalness, m.normalScale[0], m.normalScale[1]), flags: [flags, 0, 0, 0])
+        }.withUnsafeBytes(buffer)
+        pieces = try file.chunks.map { c in
+            let measured = c.area == nil && c.instanceCount > 0
+            return Piece(low: Float4(c.low.x, c.low.y, c.low.z, c.sways ? c.wind : 0), size: Float4(c.size.x, c.size.y, c.size.z, c.brightness),
+                         range: Float4(c.near, c.far, c.instanceBrightness, measured ? 0 : 1), kind: [UInt32(c.material), c.floats ? 1 : 0, 0, 0])
+        }.withUnsafeBytes(buffer)
+
+        let all = file.chunks.enumerated().map { i, c in
+            let m = file.materials[c.material]
+            let pass: Pass = m.blend == "add" ? .added : m.blend == "alpha" ? .blended : m.alphaTest > 0 ? .cutout : m.twoSided ? .twoSided : .opaque
+            return Draw(piece: i, chunk: c, pass: pass, baseInstance: c.instanceCount > 0 ? c.instanceStart : alone, instances: max(1, c.instanceCount))
+        }
+        door = all.first { $0.chunk.isDoor }
+        draws = all.filter { !$0.chunk.isDoor }.sorted {
+            ($0.pass.rawValue, $0.chunk.material, $0.piece) < ($1.pass.rawValue, $1.chunk.material, $1.piece)
+        }
+    }
+
+    func encode(_ d: Draw, _ e: MTLRenderCommandEncoder, instances count: Int? = nil) {
+        var piece = UInt32(d.piece)
+        e.setVertexBytes(&piece, length: 4, index: 4)
+        e.drawIndexedPrimitives(type: .triangle, indexCount: d.chunk.indexCount, indexType: .uint16, indexBuffer: indices,
+                                indexBufferOffset: d.chunk.indexStart * 2, instanceCount: count ?? d.instances,
+                                baseVertex: d.chunk.vertexStart, baseInstance: count == nil ? d.baseInstance : 0)
+    }
+}

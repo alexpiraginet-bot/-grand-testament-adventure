@@ -13,6 +13,10 @@
 			isa = PBXBuildFile;
 			fileRef = 79B2BC98A6E109BE77C4ADAF;
 		};
+		2BE95CD8704B19FE2D523312 = {
+			isa = PBXBuildFile;
+			fileRef = AD9B5A1BA16D5F89B13C9B31;
+		};
 		3E2D0C982CFCFF4B36CAD219 = {
 			isa = PBXBuildFile;
 			fileRef = 7E9703CB92D0158B1B642FDE;
@@ -20,6 +24,10 @@
 		4C8B3EBEFCFE6277C3E494FE = {
 			isa = PBXBuildFile;
 			fileRef = FBD3524341ADFA8FF4D511C9;
+		};
+		5685105331D6E7A4CA9BD023 = {
+			isa = PBXBuildFile;
+			fileRef = D57C8D5F3B28A188554EDC35;
 		};
 		76A7232B84B833163F78548E = {
 			isa = PBXBuildFile;
@@ -126,6 +134,20 @@
 			path = ../public/world/cafarnaum.json;
 			sourceTree = "<group>";
 		};
+		AD9B5A1BA16D5F89B13C9B31 = {
+			isa = PBXFileReference;
+			lastKnownFileType = folder;
+			name = grove;
+			path = ../public/grove;
+			sourceTree = "<group>";
+		};
+		D57C8D5F3B28A188554EDC35 = {
+			isa = PBXFileReference;
+			lastKnownFileType = file;
+			name = cenario.bin;
+			path = Assets/cenario.bin;
+			sourceTree = "<group>";
+		};
 		DD6FE28BC624A769F5A2FD67 = {
 			isa = PBXFileReference;
 			lastKnownFileType = folder;
@@ -195,8 +217,10 @@
 				DD6FE28BC624A769F5A2FD67,
 				79B2BC98A6E109BE77C4ADAF,
 				7E9703CB92D0158B1B642FDE,
+				AD9B5A1BA16D5F89B13C9B31,
 				56661B858633A1C3076FC9B0,
 				07EEF264968312F403D2192F,
+				D57C8D5F3B28A188554EDC35,
 			);
 			name = "Recursos compartilhados";
 			sourceTree = "<group>";
@@ -297,8 +321,10 @@
 				76A7232B84B833163F78548E,
 				258C02B84388D6FD54AC0DB8,
 				3E2D0C982CFCFF4B36CAD219,
+				2BE95CD8704B19FE2D523312,
 				93D95956C526033EB7276666,
 				CE07F17127F9CC2E19BCB318,
+				5685105331D6E7A4CA9BD023,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

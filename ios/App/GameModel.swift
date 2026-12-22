@@ -62,7 +62,7 @@ final class GameModel {
 
     @ObservationIgnored private var game: GameSimulation?
     @ObservationIgnored private var input = GameInput()
-    @ObservationIgnored private let store = LocalSaveStore(Diagnostics.withoutHero ? nil : DefaultsStore())
+    @ObservationIgnored private let store = LocalSaveStore(Diagnostics.isActive ? nil : DefaultsStore())
     @ObservationIgnored private var sinceSave = 0.0
     @ObservationIgnored private var narrativeLeft = 0.0
     @ObservationIgnored private var narratedMission = -1
@@ -79,15 +79,16 @@ final class GameModel {
         if let place = Diagnostics.place {
             save.current = SavedPlace(episode: "mc-pescadores", mission: 0, pos: place.pos, heading: place.heading)
         }
-        let writable = Diagnostics.withoutHero ? false : store.ensureProfile(save)
+        let writable = Diagnostics.isActive ? false : store.ensureProfile(save)
         do {
             let loaded = try await Task.detached(priority: .userInitiated) { [save] in
                 guard let device = MTLCreateSystemDefaultDevice() else { throw LoadError("Este aparelho não oferece Metal.") }
                 let hero = Diagnostics.withoutHero ? nil : try Resource.hero()
+                let scenery = try Resource.scenery()
                 let world = try Cafarnaum(meta: Resource.data("cafarnaum.json"), heights: Resource.data("cafarnaum-heights.json"),
-                                          episode: Resource.data("mc-pescadores.json"))
+                                          episode: Resource.data("mc-pescadores.json"), solids: scenery.solids)
                 let settings = QualitySettings(Diagnostics.tier ?? QualityTier(appleFamily: Self.family(of: device)))
-                let assets = try SceneAssets(device: device, settings: settings, world: world, hero: hero)
+                let assets = try SceneAssets(device: device, settings: settings, world: world, scenery: scenery, hero: hero)
                 return Loaded(game: GameSimulation(world, save: save), assets: assets, writable: writable)
             }.value
             game = loaded.game
@@ -95,7 +96,7 @@ final class GameModel {
             savingWorks = loaded.writable
             resumable = loaded.game.missions.phase != .intro || save.current != nil
             stage = .start
-            if Diagnostics.withoutHero { begin() }
+            if Diagnostics.isActive { begin() }
         } catch {
             stage = .failed(error.localizedDescription)
         }

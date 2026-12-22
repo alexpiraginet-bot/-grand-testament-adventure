@@ -11,9 +11,9 @@ struct Frame {
     float4 skyLight;     // rgb, side of the surveyed square in metres
     float4 groundLight;  // rgb, height samples per side
     float4 fog;          // rgb
-    float4 right;        // camera right, scaled to the edge of the view
-    float4 up;           // camera up, scaled to the edge of the view
-    float4 forward;
+    float4 right;        // camera right, scaled to the edge of the view; x of the hero
+    float4 up;           // camera up, scaled to the edge of the view; z of the hero
+    float4 forward;      // camera forward; multiplier of the scenery distances
     float4 mask;         // north-west corner of the path mask, side in metres
 };
 
@@ -44,6 +44,7 @@ struct Varyings {
 
 constexpr sampler repeatSampler(filter::linear, mip_filter::linear, address::repeat, max_anisotropy(4));
 constexpr sampler clampSampler(filter::linear, address::clamp_to_edge);
+constexpr sampler smoothClampSampler(filter::linear, mip_filter::linear, address::clamp_to_edge, max_anisotropy(4));
 constexpr sampler shadowSampler(filter::linear, address::clamp_to_edge, compare_func::less_equal);
 
 // MARK: Light
@@ -112,10 +113,6 @@ static float3 skyGradient(float3 d, constant Frame &f) {
 
 // MARK: Depth of the sun
 
-vertex float4 staticShadow(uint id [[vertex_id]], uint instance [[instance_id]], const device StaticVertex *v [[buffer(0)]],
-                           constant Frame &f [[buffer(1)]], const device float4x4 *model [[buffer(2)]], constant uint &cascade [[buffer(3)]]) {
-    return f.shadow[cascade] * (model[instance] * float4(float3(v[id].position), 1));
-}
 
 static float4x4 skin(SkinnedVertex v, const device float4x4 *joints) {
     return joints[v.joints[0]] * v.weights[0] + joints[v.joints[1]] * v.weights[1]
@@ -123,7 +120,7 @@ static float4x4 skin(SkinnedVertex v, const device float4x4 *joints) {
 }
 
 vertex float4 skinnedShadow(uint id [[vertex_id]], const device SkinnedVertex *v [[buffer(0)]], constant Frame &f [[buffer(1)]],
-                            const device float4x4 *model [[buffer(2)]], constant uint &cascade [[buffer(3)]],
+                            const device float4x4 *model [[buffer(2)]], constant uint &cascade [[buffer(6)]],
                             const device float4x4 *joints [[buffer(4)]]) {
     return f.shadow[cascade] * (model[0] * (skin(v[id], joints) * float4(float3(v[id].position), 1)));
 }
@@ -152,34 +149,181 @@ fragment float4 surfaceFragment(Varyings in [[stage_in]], constant Frame &f [[bu
                                 texture2d_array<float> albedoMap [[texture(0)]], texture2d_array<float> detailMap [[texture(1)]],
                                 depth2d_array<float> shadowMap [[texture(2)]], texture2d<float> pathMask [[texture(3)]]) {
     float3 n = normalize(in.normal), v = normalize(f.eye.xyz - in.world);
-    uint surface = uint(in.surface + 0.5);
-    if (surface == 7) {
+    if (in.surface > 0.5) {
         float half_ = f.skyLight.w * 0.5 - 1;
         if (abs(in.world.x) < half_ && abs(in.world.z) < half_) discard_fragment();
         return float4(withFog(shade(in.color, 0.95, n, v, 1, f), in.world, f), 1);
     }
-    float3 albedo;
-    float4 detail;
-    if (surface == 0) {
-        float path = pathMask.sample(clampSampler, (in.world.xz - f.mask.xy) / f.mask.z).r;
-        float shore = 1 - smoothstep(0.7, 2.4, in.world.y);
-        float2 wide = float2(in.uv.x * 0.21 - in.uv.y * 0.11, in.uv.x * 0.11 + in.uv.y * 0.21);
-        float sandy = saturate(shore * (1 - path) + 0.25 * noise(in.world.xz * 0.07));
-        float3 near_ = mix(grain(albedoMap, in.uv, 0), grain(albedoMap, in.uv, 1), sandy);
-        float3 far_ = mix(grain(albedoMap, wide, 0), grain(albedoMap, wide, 1), sandy);
-        albedo = mix(in.color, float3(0.40, 0.27, 0.155), path * 0.72) * mix(near_, far_, 0.38);
-        detail = mix(detailMap.sample(repeatSampler, in.uv, 0), detailMap.sample(repeatSampler, in.uv, 1), sandy);
-        // Wet sand at the waterline.
-        float wet = 1 - smoothstep(0.02, 0.24, in.world.y);
-        albedo *= mix(1.0, 0.58, wet);
-        detail.a = mix(detail.a, 0.32, wet * 0.8);
-    } else {
-        albedo = in.color * grain(albedoMap, in.uv, surface);
-        detail = detailMap.sample(repeatSampler, in.uv, surface);
-    }
+    float path = pathMask.sample(clampSampler, (in.world.xz - f.mask.xy) / f.mask.z).r;
+    float shore = 1 - smoothstep(0.7, 2.4, in.world.y);
+    float2 wide = float2(in.uv.x * 0.21 - in.uv.y * 0.11, in.uv.x * 0.11 + in.uv.y * 0.21);
+    float sandy = saturate(shore * (1 - path) + 0.25 * noise(in.world.xz * 0.07));
+    float3 near_ = mix(grain(albedoMap, in.uv, 0), grain(albedoMap, in.uv, 1), sandy);
+    float3 far_ = mix(grain(albedoMap, wide, 0), grain(albedoMap, wide, 1), sandy);
+    float3 albedo = mix(in.color, float3(0.40, 0.27, 0.155), path * 0.72) * mix(near_, far_, 0.38);
+    float4 detail = mix(detailMap.sample(repeatSampler, in.uv, 0), detailMap.sample(repeatSampler, in.uv, 1), sandy);
+    // Wet sand at the waterline.
+    float wet = 1 - smoothstep(0.02, 0.24, in.world.y);
+    albedo *= mix(1.0, 0.58, wet);
+    detail.a = mix(detail.a, 0.32, wet * 0.8);
     float3 bent = bend(n, in.world, in.uv, detail.xyz * 2 - 1);
     float light = dot(n, f.sun.xyz) > 0 ? sunlight(in.world, n, f, shadowMap) : 0;
     return float4(withFog(shade(albedo, detail.a, bent, v, light, f), in.world, f), 1);
+}
+
+// MARK: Village baked from the web version (GTACore/Scenery.swift)
+
+struct SceneryVertex {
+    packed_ushort4 place;    // inside the box of the piece; strength of the wind
+    packed_short2 normal;    // octahedral
+    packed_uchar4 color;     // square root of the linear colour
+    packed_float2 uv;
+};
+
+struct SceneryInstance {
+    packed_float3 position;
+    packed_uchar4 color;
+    packed_short4 rotation;
+    packed_half3 scale;
+    ushort unused;
+};
+
+struct SceneryPiece {
+    float4 low;              // corner of the box, strongest wind
+    float4 size;             // size of the box, brightest colour
+    float4 range;            // nearest and farthest distance, brightest instance colour
+    uint4 kind;              // material, 1: floats on the lake
+};
+
+struct SceneryMaterial {
+    float4 color;            // opacity in w
+    float4 emissive;         // alpha test in w
+    float4 surface;          // roughness, metalness, strength of the normal map
+    uint4 flags;             // 1 lit, 2 leaf, 4 repeats, 8 lies on another surface
+};
+
+struct SceneryVaryings {
+    float4 position [[position]];
+    float3 world;
+    float3 normal;
+    float2 uv;
+    float3 color;
+    uint material [[flat]];
+};
+
+constant bool cutout [[function_constant(0)]];
+
+static float3 octahedral(float2 e) {
+    float3 n = float3(e, 1 - abs(e.x) - abs(e.y));
+    if (n.z < 0) n.xy = (1 - abs(n.yx)) * select(float2(-1), float2(1), n.xy >= 0);
+    return normalize(n);
+}
+
+static float3 turned(float3 p, float4 q) { return p + 2 * cross(q.xyz, cross(q.xyz, p) + q.w * p); }
+
+static float3 decoded(packed_uchar4 c) {
+    float3 v = float3(c[0], c[1], c[2]) / 255;
+    return v * v;
+}
+
+/// Place of a vertex in the world, or nothing (all vertices at one point) outside the distances of the piece.
+static float3 sceneryPlace(SceneryVertex v, SceneryInstance i, SceneryPiece piece, constant Frame &f, thread float3 &normal, thread bool &exists) {
+    float4 place = float4(ushort4(v.place)) / 65535;
+    float4 q = normalize(float4(short4(i.rotation)));
+    float3 scale = float3(half3(i.scale)), at = float3(i.position);
+    float3 p = turned((piece.low.xyz + piece.size.xyz * place.xyz) * scale, q) + at;
+    normal = turned(octahedral(max(float2(short2(v.normal)) / 32767, -1)) / scale, q);
+    float away = distance(at.xz, float2(f.right.w, f.up.w));
+    exists = piece.range.w > 0 || (away >= piece.range.x * f.forward.w && away < piece.range.y * f.forward.w);
+    float t = f.eye.w;
+    if (piece.low.w > 0.0001) {
+        // The gusts of src/grove.ts.
+        float swell = sin(p.x * 0.27 + p.z * 0.31 + t * 1.34), wave = sin(p.x * 1.44 - p.z * 2.82 + t * 3.32);
+        float gust = swell * 0.55 + wave * 0.29 + sin(p.x * 5.46 + p.z * 8.51 - t * 6.58) * 0.11 + 0.48;
+        p += float3(gust, wave * 0.13, gust * 0.5 + wave * 0.25) * place.w * piece.low.w;
+    }
+    if (piece.kind.y == 1) {
+        float3 c = piece.range.w > 0 ? piece.low.xyz + piece.size.xyz * 0.5 : at;
+        p.y += 0.022 * sin(t * 1.1 + c.x) + (p.x - c.x) * 0.011 * sin(t * 0.83 + c.z) + (p.z - c.z) * 0.011 * sin(t * 0.71 + c.x);
+    }
+    return p;
+}
+
+vertex SceneryVaryings sceneryVertex(uint id [[vertex_id]], uint instance [[instance_id]], const device SceneryVertex *v [[buffer(0)]],
+                                     constant Frame &f [[buffer(1)]], const device SceneryInstance *instances [[buffer(2)]],
+                                     const device SceneryPiece *pieces [[buffer(3)]], constant uint &index [[buffer(4)]],
+                                     const device SceneryMaterial *materials [[buffer(5)]]) {
+    SceneryPiece piece = pieces[index];
+    SceneryVaryings out;
+    bool exists;
+    out.world = sceneryPlace(v[id], instances[instance], piece, f, out.normal, exists);
+    out.position = exists ? f.viewProjection * float4(out.world, 1) : float4(0, 0, -1, 1);
+    out.uv = float2(v[id].uv);
+    out.color = decoded(v[id].color) * piece.size.w * decoded(instances[instance].color) * piece.range.z;
+    out.material = piece.kind.x;
+    // Stains and contact shadows lie on another surface: a little closer, since depth is reversed.
+    if (materials[piece.kind.x].flags.x & 8) out.position.z *= 1.0015;
+    return out;
+}
+
+static float4 surfaceSample(texture2d<float> map, float2 uv, uint flags) {
+    return flags & 4 ? map.sample(repeatSampler, uv) : map.sample(smoothClampSampler, uv);
+}
+
+fragment float4 sceneryFragment(SceneryVaryings in [[stage_in]], bool front [[front_facing]], constant Frame &f [[buffer(1)]],
+                                const device SceneryMaterial *materials [[buffer(5)]], texture2d<float> colorMap [[texture(0)]],
+                                texture2d<float> normalMap [[texture(1)]], depth2d_array<float> shadowMap [[texture(2)]],
+                                texture2d<float> roughnessMap [[texture(3)]]) {
+    SceneryMaterial m = materials[in.material];
+    uint flags = m.flags.x;
+    float4 texel = surfaceSample(colorMap, in.uv, flags);
+    float alpha = texel.a * m.color.a;
+    if (cutout) {
+        // One soft pixel at the edge of a leaf, shared among the samples of the pixel.
+        alpha = saturate((texel.a - m.emissive.w) / max(fwidth(texel.a), 0.0001) + 0.5);
+        if (alpha < 0.02) discard_fragment();
+    }
+    float3 albedo = texel.rgb * in.color * m.color.rgb;
+    if (!(flags & 1)) return float4(withFog(albedo, in.world, f), alpha);
+    float3 n = normalize(in.normal) * (front ? 1.0 : -1.0), v = normalize(f.eye.xyz - in.world);
+    float3 relief = (surfaceSample(normalMap, in.uv, flags).xyz * 2 - 1) * float3(m.surface.z, -m.surface.w, 1);
+    float3 bent = bend(n, in.world, in.uv, relief);
+    float roughness = clamp(surfaceSample(roughnessMap, in.uv, flags).g * m.surface.x, 0.05, 1.0);
+    float facing = dot(n, f.sun.xyz);
+    float light = facing > 0 ? sunlight(in.world, n, f, shadowMap) : 0;
+    float3 color = shade(albedo * (1 - m.surface.y), roughness, bent, v, light, f) + m.emissive.rgb;
+    if (flags & 2) {
+        // Daylight through the leaves.
+        color += albedo * (max(-n.y, 0.0) * 0.17 + 0.045);
+        if (facing <= 0) color += albedo * f.sunColor.rgb * 0.07 * -facing * sunlight(in.world, -n, f, shadowMap);
+    }
+    return float4(withFog(color, in.world, f), alpha);
+}
+
+struct SceneryShadow {
+    float4 position [[position]];
+    float2 uv;
+    uint material [[flat]];
+};
+
+vertex SceneryShadow sceneryShadow(uint id [[vertex_id]], uint instance [[instance_id]], const device SceneryVertex *v [[buffer(0)]],
+                                   constant Frame &f [[buffer(1)]], const device SceneryInstance *instances [[buffer(2)]],
+                                   const device SceneryPiece *pieces [[buffer(3)]], constant uint &index [[buffer(4)]],
+                                   constant uint &cascade [[buffer(6)]]) {
+    SceneryPiece piece = pieces[index];
+    SceneryShadow out;
+    float3 normal;
+    bool exists;
+    float3 world = sceneryPlace(v[id], instances[instance], piece, f, normal, exists);
+    out.position = exists ? f.shadow[cascade] * float4(world, 1) : float4(0, 0, -1, 1);
+    out.uv = float2(v[id].uv);
+    out.material = piece.kind.x;
+    return out;
+}
+
+fragment void sceneryShadowCutout(SceneryShadow in [[stage_in]], const device SceneryMaterial *materials [[buffer(5)]],
+                                  texture2d<float> colorMap [[texture(0)]]) {
+    if (surfaceSample(colorMap, in.uv, materials[in.material].flags.x).a < materials[in.material].emissive.w) discard_fragment();
 }
 
 // MARK: Hero
