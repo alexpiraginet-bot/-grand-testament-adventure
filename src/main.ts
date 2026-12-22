@@ -145,6 +145,7 @@ import npcCatalog from './data/npc-assets.json';
 import {npcManifest,type NpcCatalog} from './npc-assets.ts';
 import {footprints} from './footprints.ts';
 import {castEnabled,CAST_IDS,loadCastActor} from './cast-actor.ts';
+import {prefetch,prefetchBudget,waitForActors,type Prefetch} from './actor-prefetch.ts';
 import {Companions} from './companions.ts';
 import {companionShot} from './companions-camera.ts';
 import {companionLanding,companionNets} from './companions-landing.ts';
@@ -678,17 +679,24 @@ async function main() {
     faunaError=String(error);faunaStatus=castSignal.aborted?'disposed':'unavailable';
     if(!castSignal.aborted)console.warn('Fauna opcional indisponível; a jornada continua.',error);
   };
+  const maxAnimals=startupProfile.mobile?24:48;
+  const createFauna=(manifest:ReturnType<typeof faunaAssetsManifest>)=>new FaunaScene(manifest,{mobile:startupProfile.mobile,signal:castSignal,maxAgents:maxAnimals,
+    animateRadius:45,visibleRadius:90,onError:(kind,error)=>console.warn(`Animal opcional indisponível: ${kind}`,error)});
+  const prepareFauna=async()=>{
+    const fauna=createFauna(faunaAssetsManifest(false,import.meta.env.BASE_URL));
+    try{await fauna.load();return fauna;}catch(error){fauna.dispose();throw error;}
+  };
+  let preparedFauna:Prefetch<FaunaScene>|undefined;
   const startFauna=async()=>{
     if(faunaStarted||castSignal.aborted)return;faunaStarted=true;
     try{
       const manifest=faunaAssetsManifest(startupProfile.mobile,import.meta.env.BASE_URL);
       if(!manifest.length){faunaStatus='no-approved-assets';return;}
       faunaStatus='loading';
-      const maxAgents=startupProfile.mobile?24:48;
-      const optional=new FaunaScene(manifest,{mobile:startupProfile.mobile,signal:castSignal,maxAgents,
-        animateRadius:45,visibleRadius:90,onError:(kind,error)=>console.warn(`Animal opcional indisponível: ${kind}`,error)});
+      const optional=preparedFauna?await preparedFauna.take():createFauna(manifest);
+      if(castSignal.aborted){optional.dispose();return;}
       faunaScene=optional;scene.add(optional.root);
-      await optional.load();
+      if(!preparedFauna)await optional.load();
       if(castSignal.aborted)return;
       const loaded=new Set(optional.diagnostics().loadedKinds),approved=manifest.filter(asset=>loaded.has(asset.kind));
       if(!approved.length){faunaStatus='unavailable';return;}
@@ -699,7 +707,7 @@ async function main() {
         occupied:(x,z,r)=>companions.occupied(x,z,r)||!!residents.crowd?.occupied(x,z,r),terrain:{size:terrain.extent,meta:terrain.meta,inside:terrain.inside.bind(terrain),
         heightAt:(x,z)=>town.physics.ground(x,z)},routes:keep,buildings:town.plans,
         blocked:faunaBlocked,playableMargin:movementMargin,species:approved.map(asset=>asset.kind),
-        bodies:Object.fromEntries(approved.map(asset=>[asset.kind,asset.body])),maxAgents});
+        bodies:Object.fromEntries(approved.map(asset=>[asset.kind,asset.body])),maxAgents:maxAnimals});
       faunaStatus='ready';
     }catch(error){failFauna(error);}
   };
@@ -1241,12 +1249,15 @@ async function main() {
     persist(false);
     household.say('Você voltou a um ponto seguro. A jornada continua.',2.8);
   }
+  const loadSimao=async()=>loadNpcActor(npcManifest(npcCatalog as NpcCatalog,startupProfile.mobile,import.meta.env.BASE_URL),{signal:castSignal});
+  let preparedSimao:Prefetch<NpcActor>|undefined;
+  const preparedCast=new Map<string,Prefetch<Awaited<ReturnType<typeof loadCastActor>>>>();
+  let castPreparation:AbortController|undefined;
   const startNpc=async()=>{
     if(npcStarted||castSignal.aborted)return;npcStarted=true;npcStatus='loading';
     let loaded:NpcActor|null=null;
     try{
-      const spec=npcManifest(npcCatalog as NpcCatalog,startupProfile.mobile,import.meta.env.BASE_URL);
-      loaded=await loadNpcActor(spec,{signal:castSignal});
+      loaded=await(preparedSimao?.take()??loadSimao());
       if(castSignal.aborted){loaded.dispose();return;}
       const following=state.followers.includes('simao'),story=specs.find(s=>s.id==='simao')!;
       const near=following?{x:player.pos.x-Math.sin(player.heading)*2.7,z:player.pos.z+Math.cos(player.heading)*2.7}:story.pos;
@@ -1275,6 +1286,7 @@ async function main() {
   });
   const startOptionalActors=async()=>{
     if(optionalActorsStarted)return;optionalActorsStarted=true;
+    if(visiting)castPreparation?.abort(); // the free visit has no narrative crew
     streamingCast = true;
     addEventListener("beforeunload", stopDownloads, {once:true});
     try {
@@ -1282,7 +1294,7 @@ async function main() {
       if(startupProfile.mobile){await startFauna();await startNpc();}
       else await Promise.all([startFauna(),startNpc()]);
       if(castMode&&!visiting&&!castSignal.aborted)
-        await companions.start(CAST_IDS,id=>loadCastActor(id,startupProfile.mobile,castSignal),castSignal);
+        await companions.start(CAST_IDS,id=>preparedCast.get(id)?.take()??loadCastActor(id,startupProfile.mobile,castSignal),castSignal);
       await residentsReady;
     } finally {
       streamingCast = false;
@@ -2649,7 +2661,26 @@ async function main() {
   vegetation.userData.update(player.pos.x,player.pos.z,t);
   margins.update(player.pos.x,player.pos.z,0);
   strand.update(player.pos.x,player.pos.z,0);
-  if(vegetation.userData.ready)await withDeadline(abortable(vegetation.userData.ready,startup.signal),18000,'O bosque demorou a carregar.').catch(()=>{});
+  let localActors:Promise<boolean>|undefined;
+  const actorBudget=prefetchBudget(!!nativeHost,desktop?.endpoint,backend,startupProfile.mobile,!!bench);
+  if(actorBudget!==null){
+    streamingCast=true;addEventListener('beforeunload',stopDownloads,{once:true});
+    loading.stage('Preparando moradores e animais');
+    preparedSimao=prefetch(loadSimao,castSignal);
+    preparedFauna=prefetch(prepareFauna,castSignal);
+    castPreparation=new AbortController();
+    const signal=AbortSignal.any([castSignal,castPreparation.signal]);
+    let queue:Promise<unknown>=Promise.resolve();
+    if(castMode)for(const id of CAST_IDS){
+      const actor=prefetch(()=>loadCastActor(id,false,signal),signal,queue);
+      preparedCast.set(id,actor);queue=actor.ready;
+    }
+    const crowd=startCrowd();
+    if(actorBudget>0)localActors=waitForActors([crowd,preparedSimao.ready,preparedFauna.ready,queue],startup.signal,actorBudget);
+  }
+  const vegetationReady=vegetation.userData.ready?withDeadline(abortable(vegetation.userData.ready,startup.signal),18000,'O bosque demorou a carregar.').catch(()=>{}):undefined;
+  const [actorsReady]=await Promise.all([localActors,vegetationReady]);
+  if(actorsReady===false)console.warn('Preparação local de personagens continua em segundo plano.');
   loading.complete('scene','Preparando luz e materiais');
   startup.check();
   lakeView.prepare(true);anil.prepare(true);
