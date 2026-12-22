@@ -79,7 +79,7 @@ public final class AnimalFigures {
                 }
                 if isVisiting, isMet, let touch, touch.animal == a.id, let neck = f.neck {
                     neck.apply(touch, rig, &bones)
-                    let joints = f.model.matrices(bones), at = a.frame, found = neck.palm(touch) { f.model.point($0, joints) }
+                    let joints = f.model.matrices(bones), at = a.frame, found = neck.palm(touch) { f.model.vertices[$0].moved(by: joints) }
                     palm = (at.point(found.point), at.turn.turned(found.normal))
                 }
             }
@@ -92,13 +92,13 @@ public final class AnimalFigures {
     }
 }
 
-extension AnimalModel {
-    /// Where a vertex is, in the metres of the animal.
-    func point(_ i: Int, _ matrices: [Mat4]) -> Double3 {
-        let v = vertices[i], w = [v.weights.x, v.weights.y, v.weights.z, v.weights.w], p = Float4(v.px, v.py, v.pz, 1)
+extension SkinnedVertex {
+    /// Where the joints put it, in the metres of the animal.
+    func moved(by matrices: [Mat4]) -> Double3 {
+        let w = [weights.x, weights.y, weights.z, weights.w], p = Float4(px, py, pz, 1)
         var out = Double3()
         for k in 0..<4 where w[k] != 0 {
-            let q = matrices[Int(v.joints[k])] * p
+            let q = matrices[Int(joints[k])] * p
             out += Double3(Double(q.x), Double(q.y), Double(q.z)) * Double(w[k])
         }
         return out

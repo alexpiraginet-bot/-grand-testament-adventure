@@ -240,4 +240,65 @@ final class FaunaTests: XCTestCase {
             for (i, w) in e.some.enumerated() { near(Double(s[(2 * i + 1) * s.count / 48]), w, 1e-4, "\(sound) \(i)") }
         }
     }
+
+    // MARK: The private meshes
+
+    private struct Measures: Decodable {
+        struct Clip: Decodable { let kind: String; let walks: Bool; let t: Double; let reach: [Double] }
+        struct Touch: Decodable { let side, t, scale: Double; let palm, reach: [Double] }
+        struct Lift: Decodable { let lift: Double; let reach, grip: [Double] }
+        struct Pad: Decodable { let vertices, indices: Int; let shade: Double; let lifts: [Lift]; let image: [Int] }
+        let clips: [Clip], touches: [Touch], pad: Pad
+    }
+    static func model(_ kind: AnimalKind) throws -> AnimalModel {
+        guard let glb = try? Repo.data("ios/PrivateAssets/\(kind == .donkey ? "jumento" : "galinha")-1024.glb") else { throw XCTSkip("the private animals were not imported") }
+        return try AnimalModel(kind, glb: glb)
+    }
+    /// Lowest, highest and middle point of a skin.
+    private func reach(_ vertices: [SkinnedVertex], _ joints: [Mat4]) -> [Double] {
+        var low = Double3(repeating: .infinity), high = -low, sum = Double3()
+        for v in vertices {
+            let p = v.moved(by: joints)
+            low = pointwiseMin(low, p)
+            high = pointwiseMax(high, p)
+            sum += p
+        }
+        sum /= Double(vertices.count)
+        return [low.x, low.y, low.z, high.x, high.y, high.z, sum.x, sum.y, sum.z]
+    }
+    private func compare(_ a: [Double], _ b: [Double], _ eps: Double, _ what: String) {
+        XCTAssertEqual(a.count, b.count, what)
+        for (v, w) in zip(a, b) { near(v, w, eps, what) }
+    }
+
+    func testTheRealHenAndTheRealDonkeyMoveAsInTheOriginal() throws {
+        let models = try [AnimalKind.chicken: Self.model(.chicken), .donkey: Self.model(.donkey)]
+        let e = try JSONDecoder().decode(Measures.self, from: Repo.data("ios/GTACore/Tests/GTACoreTests/Fixtures/fauna-measures.json"))
+        for c in e.clips {
+            let model = models[c.kind == "donkey" ? .donkey : .chicken]!
+            compare(reach(model.vertices, model.matrices(model.rig.pose(walking: c.walks ? 1 : 0, c.t, idle: c.t))), c.reach, 1e-4, "\(c.kind) \(c.walks) \(c.t)")
+        }
+        let donkey = models[.donkey]!, rig = donkey.rig, neck = try XCTUnwrap(NeckRig(donkey))
+        for t in e.touches {
+            var bones = rig.pose(walking: 0, 0, idle: t.t.truncatingRemainder(dividingBy: rig.idle.duration))
+            let touch = NeckTouch(animal: "", side: t.side, t: t.t, scale: t.scale)
+            neck.apply(touch, rig, &bones)
+            let joints = donkey.matrices(bones), palm = neck.palm(touch) { donkey.vertices[$0].moved(by: joints) }
+            compare([palm.point.x, palm.point.y, palm.point.z], Array(t.palm[..<3]), 1e-4, "palm \(t.side) \(t.t)")
+            compare([palm.normal.x, palm.normal.y, palm.normal.z], Array(t.palm[3...]), 2e-3, "normal \(t.side) \(t.t)")
+            compare(reach(donkey.vertices, joints), t.reach, 1e-4, "neck \(t.side) \(t.t)")
+        }
+        let pad = try XCTUnwrap(donkey.pad), bones = rig.pose(walking: 0, 0, idle: 0.7), joints = donkey.matrices(bones)
+        XCTAssertEqual([pad.vertices.count, pad.indices.count], [e.pad.vertices, e.pad.indices])
+        near(pad.shades.reduce(0) { $0 + Double($1) }, e.pad.shade, 0.05, "shade")
+        for l in e.pad.lifts {
+            var cloth = pad.vertices
+            cloth.replaceSubrange(pad.rope, with: pad.ropeVertices(lift: l.lift))
+            compare(reach(cloth, joints), l.reach, 2e-4, "pad \(l.lift)")
+        }
+        var sums = [0, 0, 0, 0]
+        for (i, v) in DonkeyPad.image().enumerated() { sums[i % 4] += Int(v) }
+        for (a, b) in zip(sums, e.pad.image) { near(Double(a), Double(b), 40, "image") }
+        XCTAssertEqual([donkey.jointCount, models[.chicken]!.jointCount], [23, 22])
+    }
 }
