@@ -65,6 +65,8 @@ public final class GameSimulation {
         case call, openDoor(Int), closeDoor(Int), object(ObjectPrompt.Action), talk(Int), gift(Int), passage(Int)
         case fixture(Fixture.Kind, Int), station(Int), fillAtShore, teach, net, skipStone, standUp, work(Workshop.Action), ride(BoatRide.Action)
         case greetSailor(Int), creel(CreelFavour.Step)
+        /// Asks a fisherman for the helm of his boat, or gives it back.
+        case loan(Int, isReturn: Bool)
     }
 
     public let world: Cafarnaum
@@ -92,7 +94,9 @@ public final class GameSimulation {
     /// The boats of the lake, and the one he can row from the second pier.
     public let ride: BoatRide?
     public private(set) var fleet: [BoatPose] = []
-    private let moorings: [Mooring]
+    private let moorings: [Mooring], gates: [RopeGate]
+    /// Oars, tiller and pole of the boat that he borrowed.
+    public private(set) var rig: HelmRig?
     /// 0 on land, 1 when the camera has drawn back to show the boat.
     public private(set) var afloat = 0.0
     /// Seconds since he last turned the camera.
@@ -156,6 +160,9 @@ public final class GameSimulation {
                      solids: quay.sight)
         }
         moorings = Mooring.lines(world.quay?.piers ?? [])
+        gates = world.quay?.piers.first.map(RopeGate.all) ?? []
+        rig = world.quay?.piers.first.map { HelmRig(.init(x: $0.x, z: $0.z, length: $0.length, half: $0.half, top: $0.top)) }
+        ride?.busy = { [weak people] in people?.crowd.occupied($0, $1, radius: 0.3) == true }
         rest = BenchRest(world.physics)
         skipping = StoneSkipping(world.terrain)
         skipping.bind(village)
@@ -195,6 +202,7 @@ public final class GameSimulation {
         skipping.onSkip = { [unowned self] x, z, strength, heading in
             if self.wake.skip(x, z, strength: strength, heading: heading) { self.did(Deed(id: "stone:skip", at: Vec2(x, z), strength: strength)) }
         }
+        ride?.others.water.contacts.notify = { [unowned self] in self.did(Deed(id: "ride:knock", service: $0.sound, strength: $0.speed)) }
         wake.strike = { [unowned self] x, z, power, age in self.touches.append((x, z, power, age)) }
         // Restored on the floor, never on top of a roof.
         motion.reset(hero.pos, floor: world.floor(hero.pos.x, hero.pos.z))
@@ -282,6 +290,7 @@ public final class GameSimulation {
         let space = travel(playing)
         float(dt)
         if ride?.isActive == true, playing { sail(dt, input, space) } else { motion.update(dt, hero, rest.guide(hero, motion, drive, dt), space) }
+        steer()
         if motion.tripped { did(Deed(id: "stride:catch")) }
         life.tick(dt, hero.pos)
         tasks.tick()
@@ -308,7 +317,7 @@ public final class GameSimulation {
         carry(dt)
         if let mark = pin {
             // The mark of the favour goes with the basket and then with its owner.
-            if CreelFavour.isPin(mark) { pin = favour?.pin } else if distance(mark.at, hero.pos) < 2.5 { pin = nil }
+            if CreelFavour.isPin(mark) { pin = favour?.pin } else { pin = follow(mark) }
         }
         if playing { save.playSeconds += dt }
         target = playing ? availableTarget() : nil
@@ -356,8 +365,9 @@ public final class GameSimulation {
         }
         let walls = world.walls, ride = ride
         space.climbEnd = { [unowned self] grip in
-            guard grip.boat, ride?.takeHelm() == true else { return }
-            self.life.say("Você está a bordo.")
+            let boat = grip.vessel ?? Fleet.skiff
+            guard grip.boat, ride?.takeHelm(boat) == true else { return }
+            self.life.say(boat == Fleet.skiff ? "Você está a bordo." : "Você assumiu o leme. Use o movimento para pilotar.", 2.6)
             self.focus = nil
         }
         space.ledge = { p, y, heading, drive, speed in
@@ -379,7 +389,9 @@ public final class GameSimulation {
     }
 
     private func moor(_ quay: Quay, _ wave: BoatPose.Wave) {
-        fleet = Fleet.plans.enumerated().map { i, plan in i == Fleet.skiff && ride != nil ? ride!.pose : .moored(plan, i, time: time, wave) }
+        fleet = Fleet.plans.enumerated().map { i, plan in 
+            i == Fleet.skiff && ride != nil ? ride!.pose : ride?.others.moved(i) ?? .moored(plan, i, time: time, wave)
+        }
         quay.moor(fleet)
     }
 
@@ -389,11 +401,8 @@ public final class GameSimulation {
         let side = abs(input.moveX) > 0.38 ? (input.moveX < 0 ? -1.0 : 1) : 0, wasOffered = side != 0 && side == offeredSide
         var hop = input.jump && !motion.airborne
         if hop && side != 0 {
-            let seat = ride.seat.y, heading = (side > 0 ? .pi : 0) - ride.pose.yaw, speed = ride.pilot.velocity
-            if ride.dropAnchor(side) {
-                motion.jumpOverboard(hero, seat: seat, heading: heading, inertia: speed)
+            if leap(side) {
                 motion.update(dt, hero, Drive(), space)
-                offeredSide = 0
                 return
             }
             // The button said "Nadar": he does not hop in place instead.
@@ -410,6 +419,25 @@ public final class GameSimulation {
         offeredSide = side != 0 && ride.canHop && !motion.airborne && ride.clearSide(side) ? side : 0
     }
 
+    /// Over the side into the water, onto a pier or onto the shore. The boat drops its anchor.
+    private func leap(_ side: Double) -> Bool {
+        guard let ride else { return false }
+        let seat = ride.seat.y, heading = (side > 0 ? .pi : 0) - ride.helmPose.yaw, speed = ride.velocity
+        guard ride.dropAnchor(side) else { return false }
+        motion.jumpOverboard(hero, seat: seat, heading: heading, inertia: speed)
+        offeredSide = 0
+        return true
+    }
+
+    /// Oars, tiller, sheet and pole of a borrowed boat, and the wake that it leaves.
+    private func steer() {
+        guard let ride else { return }
+        let terrain = world.terrain
+        let splashed = rig?.update(ride, hero, isSteady: !motion.airborne, time: time, { [unowned self] in self.waterHeight($0, $1) }, bed: { renderedGroundHeight(terrain, $0, $1) },
+                                   strike: { [unowned self] in self.touches.append(($0, $1, $2, 0)) })
+        if splashed == true { did(Deed(id: "ride:splash")) }
+    }
+
     /// What the button of the jump does now, nil when it does nothing.
     public var jumpLabel: String? {
         if let ride, ride.isActive { return ride.canHop ? offeredSide != 0 ? "Nadar" : "Pular" : nil }
@@ -422,7 +450,7 @@ public final class GameSimulation {
 
     /// The boats as they are drawn now.
     public var boats: BoatPicture {
-        var picture = BoatPicture(fleet, ride, moorings, hero: hero.pos, light: Double(light.environment)) { [unowned self] in self.waterHeight($0, $1) }
+        var picture = BoatPicture(fleet, ride, rig, moorings, gates, hero: hero.pos, light: Double(light.environment)) { [unowned self] in self.waterHeight($0, $1) }
         if let neighbours {
             let creel = neighbours.creel
             picture.ropes += neighbours.crew.lines + (creel.cord.map { [CordSegment($0.from, $0.to, 0.009, color: colorBytes(0xd3b376))] } ?? [])
@@ -467,7 +495,7 @@ public final class GameSimulation {
         let terrain = world.terrain, wave: BoatPose.Wave = { [unowned self] in self.waterHeight($0, $1) }
         neighbours.crew.portraits = people?.portraits ?? []
         neighbours.crew.update(time, hero.pos, fleet)
-        let helm = ride.flatMap { $0.isActive && !$0.isCrossing ? (pose: $0.pose, scale: Fleet.plans[Fleet.skiff].scale) : nil }
+        let helm = ride.flatMap { $0.isActive && !$0.isCrossing ? (pose: $0.helmPose, scale: $0.helmScale) : nil }
         neighbours.creel.carry(time, dt, neighbours.stage, .init(at: Point3(hero.pos, y: motion.y), heading: hero.heading), helm: helm,
                                owner: fleet[CreelFavour.owner], wave: wave, clear: motion.swimming ? { terrain.heightAt($0, $1) < -0.28 && quay.canFloat($0, $1) } : nil)
     }
@@ -476,8 +504,9 @@ public final class GameSimulation {
     private var waterContext: CreelFavour.Context? {
         guard missions.phase != .line, missions.phase != .intro, story?.isSpeaking != true, !carrying, !motion.climbing else { return nil }
         if let ride, ride.isActive {
-            guard ride.pilot.phase == .free else { return nil }
-            return .init(pos: Vec2(ride.seat.x, ride.seat.z), aboard: true, deck: .init(at: Vec2(ride.pose.x, ride.pose.z), yaw: ride.pose.yaw, scale: Fleet.plans[Fleet.skiff].scale))
+            guard ride.isManual else { return nil }
+            let hull = ride.helmPose
+            return .init(pos: Vec2(ride.seat.x, ride.seat.z), aboard: true, deck: .init(at: Vec2(hull.x, hull.z), yaw: hull.yaw, scale: ride.helmScale))
         }
         return motion.wet ? .init(pos: hero.pos) : nil
     }
@@ -526,12 +555,17 @@ public final class GameSimulation {
             did(Deed(id: "harbor:net", coins: result.coins))
         case .work(let action):
             if handwork?.use(action, hero, speed: speed) == true { did(Deed(id: action.id)) }
+        case .ride(.off(let side)):
+            if !leap(side) { life.say("A lateral ficou ocupada. Vire para um trecho livre.") }
+            focus = nil
         case .ride(let action):
             guard let said = ride?.use(action, hero, loaded: carrying) else { break }
             life.say(said)
             did(Deed(id: "ride:" + action.name))
             if action == .deck { focus = nil }
         case .greetSailor(let boat): _ = neighbours?.greet(boat, hero.pos, time: time)
+        case .loan(let boat, let isReturn):
+            if let boats = ride?.others, neighbours?.handOver(boat, isReturn: isReturn, boats, hero.pos, time: time) == true { focus = nil }
         case .creel(let step):
             guard let kept = neighbours?.help(step, waterContext, time: time, now: now) else { break }
             if !kept { life.say("O progresso da busca só vale nesta visita.", 3.5) }
@@ -576,13 +610,14 @@ public final class GameSimulation {
 
     /// What he can do here, with the people of the lake. The basket within reach comes first, an offer of help comes last.
     private func candidates() -> [ActionTarget] {
-        neighbours?.look(waterContext, time: time)
+        neighbours?.look(waterContext, ride?.others, time: time)
         var list = ashore()
         guard let neighbours, list.first?.action != .call else { return list }
         func over(_ action: Action, _ label: String, _ at: Vec2, _ y: Double, _ kind: ActionTarget.Kind) -> ActionTarget {
             ActionTarget(action: action, kind: kind, label: label, anchor: at, height: y, reached: true)
         }
         if let s = neighbours.sailor { list.append(over(.greetSailor(s.boat), "Cumprimentar", s.at, s.height, .talk)) }
+        if let o = neighbours.loan { list.append(over(.loan(o.boat, isReturn: o.isReturn), o.label, o.at, o.height, .talk)) }
         if let o = neighbours.offer {
             list.insert(over(.creel(o.step), o.label, o.anchor, o.height, o.step == .pick ? .act : .talk), at: o.step == .help ? list.count : 0)
         }

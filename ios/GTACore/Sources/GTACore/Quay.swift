@@ -120,6 +120,16 @@ public final class Quay {
         deck(x, z) == nil && !occupied(x, z) && !hulls.contains { abs(x - $0.x) < 5.8 && abs(z - $0.z) < 5.8 && inset($0, x, z) > -0.16 }
     }
 
+    /// The boat beside a swimmer, less than 4.3 m from its side.
+    func nearestHull(_ p: Vec2) -> Int? {
+        var best = -4.3, found: Int?
+        for (i, f) in hulls.enumerated() where abs(p.x - f.x) <= 10 && abs(p.z - f.z) <= 10 {
+            let d = inset(f, p.x, p.z)
+            if d > best { (best, found) = (d, i) }
+        }
+        return found
+    }
+
     /// Moving away from a hull is always allowed.
     func hull(_ x: Double, _ z: Double, from p: Vec2) -> Bool {
         hulls.contains {

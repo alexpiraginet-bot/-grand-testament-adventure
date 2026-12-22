@@ -53,6 +53,25 @@ const group = new THREE.Group(), wood = new THREE.MeshStandardMaterial();
 const ride = harborRide(group, {wood, fabric: wood, stone: wood, rope: wood}, false, lakeElevation, terrain, solids);
 const player = {pos: {x: 24.9, z: 356.6}, heading: 2.1}, cam = {yaw: 2.1, pitch: .2, idle: 9}, dt = 1 / 60;
 const steps = [], events = [], rows = [], titles = [], crowd = {at: null};
+// A man who is only two wrists: they follow the gesture exactly, so that oars, tiller and pole can be compared.
+const man = new THREE.Group(), wrists = ['Left', 'Right'].map(side => Object.assign(new THREE.Object3D(), {name: `mixamorig${side}Hand`}));
+man.add(...wrists);
+function grip() {
+  const oars = ride.gesture?.oars;
+  if (!ride.active || !oars) return;
+  man.position.set(player.pos.x, ride.seat.y, player.pos.z);
+  man.rotation.y = -player.heading;
+  wrists[0].position.fromArray(oars.left);
+  wrists[1].position.fromArray(oars.right);
+  man.updateMatrixWorld(true);
+  ride.hands(man);
+}
+function gear(g) {
+  if (!g?.active) return [];
+  const p = g.pier;
+  return [g.splashes, ...g.oars.flatMap(o => [...o.hand, ...o.socket, ...o.tip, o.wet ? 1 : 0]), ...g.helm ? [...g.helm.hand, ...g.helm.pivot, g.helm.angle, ...g.helm.sheet, ...g.helm.block, ...g.helm.cleat] : [],
+    ...p ? [p.stow, p.open, p.side, p.wet ? 1 : 0, ...p.tip, ...p.handle] : []].map(round);
+}
 let time = 0, frame = 0, knocks = 0;
 ride.setPierOccupancy((x, z) => !!crowd.at && Math.hypot(x - crowd.at[0], z - crowd.at[1]) < .3);
 ride.onImpact(() => knocks++);
@@ -84,6 +103,7 @@ function hold(step) {
     ride.prepareFleet(time, dt, undefined);
     if (ride.active) ride.tick(player, cam, {move: {x: step.x ?? 0, y: step.y ?? 0}, run: !!step.run}, true, dt, time);
     ride.update(time, player.pos, .6);
+    if (ride.helm !== 4) grip();
     if (frame % 90) continue;
     const s = ride.snapshot(), q = ride.helmPose, f = s.fleet, floor = ride.floor(player.pos.x, player.pos.z), way = ride.mooring.channel;
     rows.push({n: [frame, ride.helm ?? -1, ride.active ? 1 : 0, ride.crossing ? 1 : 0, ride.canHop ? 1 : 0, ride.canSwim ? 1 : 0, knocks, f.released],
@@ -91,7 +111,7 @@ function hold(step) {
       hero: [player.pos.x, player.pos.z, player.heading, cam.yaw, ...s.support, floor ?? -99].map(round), deck: [s.deck.x, s.deck.z, s.deck.roll, s.deck.pitch].map(round),
       skiff: [ride.moved(4)?.x ?? ride.pose?.x ?? -99, ride.pose?.z ?? -99].map(round), fleet: f.locations.map(b => [b.id, ...[b.x, b.z, b.heading, b.speed, b.distance].map(round), b.anchored ? 1 : 0]),
       way: way ? [way.fraction, way.stowed, way.tackle.hold, way.tackle.oars, way.stroke].map(round) : [], view: wording(ride.active ? ride.view(true) : null),
-      marks: ride.markers().length, tasks: ride.pierTasks().map(t => t.label)});
+      gear: gear(s.auxiliary), marks: ride.markers().length, tasks: ride.pierTasks().map(t => t.label)});
   }
 }
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), two = v => +v.toFixed(2);

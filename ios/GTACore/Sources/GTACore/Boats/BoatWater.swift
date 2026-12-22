@@ -5,7 +5,17 @@ import Foundation
 public struct Oars {
     public struct Oar: Equatable, Sendable { public var palm: Point3; public var turn: Rotation3; var isWet: Bool; public var isShown: Bool }
     /// Broken water where a blade went in.
-    public struct Eddy: Equatable, Sendable { var at: Vec2; var heading, begin: Double }
+    public struct Eddy: Equatable, Sendable {
+        var at: Vec2; var heading, begin: Double
+
+        /// A flat piece of 2 × 2 m with its strength, nil when it is over.
+        func patch(_ time: Double, _ wave: BoatPose.Wave) -> WaterPatch? {
+            let k: Double = clamp((time - begin) / 1.8)
+            if k >= 1 { return nil }
+            let r: Double = 0.27 + 1.17 * k.squareRoot(), y: Double = wave(at.x, at.z) + 0.034, strength: Double = 0.91 * pow(1 - k, 1.42)
+            return WaterPatch(at: Point3(at, y: y), heading: heading + 0.2 * k, half: Vec2(1.17 * r, 0.75 * r), strength: strength)
+        }
+    }
 
     static let shaft = 3.72
     /// Left, then right.
@@ -58,15 +68,7 @@ public struct Oars {
         return dipped
     }
 
-    /// The living eddies as flat pieces of 2 × 2 m, with their strength.
-    func swirls(_ wave: BoatPose.Wave) -> [WaterPatch] {
-        eddies.compactMap { (e: Eddy) -> WaterPatch? in
-            let k: Double = clamp((time - e.begin) / 1.8)
-            if k >= 1 { return nil }
-            let r: Double = 0.27 + 1.17 * k.squareRoot(), y: Double = wave(e.at.x, e.at.z) + 0.034, strength: Double = 0.91 * pow(1 - k, 1.42)
-            return WaterPatch(at: Point3(e.at, y: y), heading: e.heading + 0.2 * k, half: Vec2(1.17 * r, 0.75 * r), strength: strength)
-        }
-    }
+    func swirls(_ wave: BoatPose.Wave) -> [WaterPatch] { eddies.compactMap { $0.patch(time, wave) } }
 
     /// The torn crests around a blade, RGBA8 in sRGB.
     public static func texels(_ n: Int = 160) -> [UInt8] {

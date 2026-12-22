@@ -7,11 +7,13 @@ Versão nativa em Swift e Metal. Cafarnaum já se joga; o resto do jogo está se
 
 | Item | Estado |
 | --- | --- |
-| Lógica em Swift | 179 testes passaram no WSL, com o herói real. No macOS, a última execução (`dec8ab3`) passou nos 166 de então e pulou o do herói |
+| Lógica em Swift | 188 testes passaram no WSL, com o herói real. No macOS, a última execução concluída (`0d99702`) passou nos 178 de então e pulou o do herói |
 | Porte comparado com o TypeScript | casas, rotas, colisões e caminhadas conferem com os números do original |
 | Cafarnaum no app | vila completa, moradores, objetos soltos, ofícios, feira, rede, lamparinas, manhã, pôr do sol e noite, sons, menu com mapa e Bíblia |
-| Barco, bancos, pedrinhas e espuma do nado | testados no WSL e com os shaders conferidos; **ainda não vistos** em Metal |
-| Ainda fora do app | animais, poço e telhados de perto, poses próprias do herói, companheiros, Galileia aberta, Templo, mergulho livre, modo foto e controle |
+| Barco de pesca, bancos, pedrinhas e espuma do nado | testados e vistos em Metal nas fotos do simulador (`0d99702`) |
+| Pescadores, cesto perdido e os outros barcos do lago | testados no WSL e vistos num desenho de CPU; **ainda não vistos** em Metal |
+| Corpo do herói, poço, telhados e Templo | portados e testados em ramos próprios; **ainda não ligados** ao app |
+| Ainda fora do app | animais, companheiros, barco de Zebedeu e redes da história (malhas privadas), Galileia aberta, mergulho livre, modo foto e controle |
 | App para iPhone (arm64, sem assinatura) | compila com o Xcode 26.6 |
 | App no simulador | compila, abre, desenha a vila e a praia; o analógico anda e a falta do herói mostra o erro |
 | Herói dentro do app | **não executado**: a malha é privada e o runner é público; conferido só em desenho de CPU |

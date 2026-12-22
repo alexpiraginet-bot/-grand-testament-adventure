@@ -26,7 +26,7 @@ private struct Fleetwork: Decodable {
             distance = c.isAtEnd ? nil : try c.decodeIfPresent(Double.self)
         }
     }
-    struct Row: Decodable { let n: [Int], stage: String, pose, hero, deck, skiff: [Double], fleet: [[Double]], way: [Double], view: View, marks: Int, tasks: [String] }
+    struct Row: Decodable { let n: [Int], stage: String, pose, hero, deck, skiff: [Double], fleet: [[Double]], way: [Double], gear: [Double], view: View, marks: Int, tasks: [String] }
     let solids: [[Double]], names: [String], wind, touches, sweeps: [[Double]], falls: [Fall], titles: [[String]], steps: [Step], events: [Event], rows: [Row]
     static let shared = try! JSONDecoder().decode(Fleetwork.self, from: Repo.data("ios/GTACore/Tests/GTACoreTests/Fixtures/free-boats.json"))
     var obstacles: [Obstacle] { solids.map { Obstacle(x: $0[0], z: $0[1], hx: $0[2], hz: $0[3], rot: $0[4], bottom: $0[5], top: $0[6]) } }
@@ -71,6 +71,8 @@ final class FreeBoatTests: XCTestCase {
         let ride = try XCTUnwrap(BoatRide(Self.world.terrain, piers: BoatTests.piers, story: nil, solids: reference.obstacles)), others = ride.others
         let hero = Walker(pos: Vec2(24.9, 356.6), heading: 2.1), dt = 1.0 / 60
         var yaw = 2.1, time = 0.0, frame = 0, knocks = 0, crowd: Vec2?, rows = reference.rows[...]
+        let first = BoatTests.piers[0], terrain = Self.world.terrain
+        var rig = HelmRig(.init(x: first.x, z: first.z, length: first.length, half: first.half, top: first.top))
         ride.busy = { x, z in crowd.map { hypot(x - $0.x, z - $0.z) < 0.3 } ?? false }
         others.water.contacts.notify = { _ in knocks += 1 }
         for (s, e) in zip(reference.steps, reference.events) {
@@ -98,8 +100,10 @@ final class FreeBoatTests: XCTestCase {
                 let t = time, wave: BoatPose.Wave = { lakeElevation($0, $1, time: t, depth: 100) }
                 ride.rest(dt, time: t, wave)
                 if ride.isActive { _ = ride.tick(hero, &yaw, Helm(x: s.x ?? 0, y: s.y ?? 0, run: s.run == 1), idle: 9, dt, time: t, wave) }
+                _ = rig.update(ride, hero, time: t, wave, bed: { renderedGroundHeight(terrain, $0, $1) })
                 if frame % 90 == 0, let r = rows.popFirst() {
                     XCTAssertEqual(r.n[0], frame)
+                    compare(rig, r, ride.helmPose, room: others.latest == 13 ? 0.05 : 0.01)
                     try compare(ride, hero, yaw, knocks, r, reference.titles)
                     if testRun?.failureCount ?? 0 > 12 { return XCTFail("frame \(frame): stopped") }
                 }
@@ -107,6 +111,27 @@ final class FreeBoatTests: XCTestCase {
             }
         }
         XCTAssertTrue(rows.isEmpty)
+    }
+
+    /// Hands, blades, tiller, sheet and pole, in metres of the lake.
+    private func compare(_ rig: HelmRig, _ r: Fleetwork.Row, _ hull: BoatPose, room: Double) {
+        guard rig.wrists != nil, let boat = r.n[1] < 0 ? nil : Fleet.plans[r.n[1]] else { return XCTAssertTrue(r.gear.isEmpty, "frame \(r.n[0])") }
+        let f = HullFrame(hull, boat.scale)
+        func list(_ p: Point3) -> [Double] { [p.x, p.y, p.z] }
+        var mine = [Double(rig.splashes)]
+        if rig.isRowing {
+            for g in rig.grips { mine += list(f.world(g.palm)) + list(f.world(g.socket)) + list(g.tip) + [g.isWet ? 1 : 0] }
+        } else {
+            let hand = f.world(rig.grips[1].palm), head = rig.pieces.first { $0.shape == .tiller }!.at, cleat = rig.sheet.last!, block = rig.sheet[0]
+            mine += list(hand) + list(head) + [rig.rudder] + list(f.world(rig.grips[0].palm))
+            mine += [block.ax, block.ay, block.az, cleat.bx, cleat.by, cleat.bz].map(Double.init)
+        }
+        if let pole = rig.tools.pole {
+            let foot = f.world(pole.at), top = foot + f.turn.turning(pole.turn.turning(Point3(x: 0, y: 0, z: PierTools.length)))
+            mine += [rig.tools.stowed, rig.tools.open, rig.tools.side, rig.tools.isWet ? 1 : 0] + list(foot) + list(top)
+        }
+        XCTAssertEqual(mine.count, r.gear.count, "frame \(r.n[0])")
+        for (i, (a, e)) in zip(mine, r.gear).enumerated() { near(a, e, room, "frame \(r.n[0]) \(r.stage) gear \(i)") }
     }
 
     private func compare(_ ride: BoatRide, _ hero: Walker, _ yaw: Double, _ knocks: Int, _ r: Fleetwork.Row, _ titles: [[String]]) throws {
@@ -137,5 +162,136 @@ final class FreeBoatTests: XCTestCase {
         if let d = r.view.distance { near(hint?.distance ?? .nan, d, close, at) } else { XCTAssertNil(hint?.distance, at) }
         XCTAssertEqual(ride.marks.count, r.marks, at)
         XCTAssertEqual(ride.tasks.map(\.label), r.tasks, at)
+    }
+}
+
+/// The other boats played with the stick and the buttons, in the whole village.
+final class FreeBoatPlayTests: XCTestCase {
+    private func run(_ g: GameSimulation, _ seconds: Double, _ input: GameInput = GameInput(), until: () -> Bool = { false }) {
+        for _ in 0..<Int(seconds * 60) where !until() { _ = g.update(1.0 / 60, input, now: 0) }
+    }
+    private func put(_ g: GameSimulation, _ p: Vec2) {
+        g.hero.pos = p
+        g.motion.reset(p, floor: g.world.floor(p.x, p.z))
+        run(g, 0.6)
+    }
+    private func press(_ g: GameSimulation, _ label: String, line: UInt = #line) {
+        for _ in 0..<12 where g.target?.label != label { g.switchTarget() }
+        XCTAssertEqual(g.target?.label, label, line: line)
+        var i = GameInput()
+        i.action = true
+        _ = g.update(1.0 / 60, i, now: 0)
+    }
+    private func stick(_ x: Double, _ y: Double, run: Bool = false) -> GameInput {
+        var i = GameInput()
+        (i.moveX, i.moveY, i.run) = (x, y, run)
+        return i
+    }
+
+    func testHeTakesABoatFromThePierAndTiesItAgain() throws {
+        let g = try GameVillageTests.game(), ride = try XCTUnwrap(g.ride), shapes = try BoatShapes(XCTUnwrap(SceneryTests.file).get())
+        func drawn(_ p: HelmRig.Shape) -> Int { g.boats.gear.filter { $0.shape == p }.count }
+        g.begin()
+        let spot = ride.helm.gangway.spot(1)
+        put(g, Vec2(spot.x, spot.z))
+        let tied = g.fleet[1]
+        XCTAssertEqual(g.boats.gear.count, 0)
+        XCTAssertTrue(g.lakeMarks.contains { $0.kind == .board && $0.pin.label == "Embarque · Enseada" })
+        press(g, "Embarcar · Enseada")
+        XCTAssertTrue(ride.isActive)
+        run(g, 1.6)
+        // The boards come out and the rope between the posts comes down.
+        XCTAssertFalse(g.boats.boards.isEmpty)
+        XCTAssertGreaterThan(try XCTUnwrap(ride.bridge).open, 0.9)
+        run(g, 14) { ride.others.state(1) == .channel }
+        XCTAssertEqual(ride.others.state(1), .channel)
+        run(g, 0.2)
+        XCTAssertEqual(ride.hint?.title, "Saindo do cais")
+        XCTAssertEqual([drawn(.oar), drawn(.forks), drawn(.pole), drawn(.oarRests)], [2, 1, 1, 1])
+        XCTAssertFalse(shapes.drawn(g.boats, hero: g.hero.pos, detail: 1, limit: 2048).instances.isEmpty)
+        press(g, "Concluir saída")
+        run(g, 60) { ride.others.channel == nil }
+        XCTAssertNil(ride.others.channel)
+        XCTAssertGreaterThan(distance(Vec2(g.fleet[1].x, g.fleet[1].z), Vec2(tied.x, tied.z)), 14)
+        XCTAssertEqual(g.fleet[1], ride.helmPose)
+        run(g, 3)
+
+        // The bow points at the shore: out on the lake backwards with both oars. They splash, and the hull leaves its wake.
+        var splashes = 0
+        for _ in 0..<600 {
+            _ = g.update(1.0 / 60, stick(0, -1), now: 0)
+            splashes += g.deeds.filter { $0.id == "ride:splash" }.count
+        }
+        XCTAssertGreaterThan(splashes, 3)
+        XCTAssertGreaterThan(hypot(ride.velocity.x, ride.velocity.z), 0.6)
+        XCTAssertFalse(g.boats.wake.isEmpty)
+        XCTAssertEqual(g.motion.y, ride.seat.y, accuracy: 0.05)
+        // Both hands stay on the oars, in reach of his body.
+        for w in try XCTUnwrap(g.rig?.wrists) { XCTAssertLessThan(hypot(w.x, w.z), 0.62); XCTAssertEqual(w.y, 1.15, accuracy: 0.2) }
+        run(g, 60, stick(0, 1)) { distance(Vec2(ride.helmPose.x, ride.helmPose.z), FirstPier.gate(1).at) < 1.6 }
+        run(g, 12) { g.target?.label == "Atracar no cais" }
+        press(g, "Atracar no cais")
+        press(g, "Concluir atracação")
+        run(g, 90) { !ride.isActive }
+        XCTAssertFalse(ride.isActive)
+        XCTAssertEqual(ride.others.state(1), .tied)
+        run(g, 0.5)
+        XCTAssertTrue(g.motion.standing)
+        XCTAssertNotNil(g.world.quay?.deck(g.hero.pos.x, g.hero.pos.z))
+        XCTAssertEqual(g.boats.gear.count, 0)
+    }
+
+    func testAFishermanLendsHisBoatAndGetsItBack() throws {
+        let g = try GameVillageTests.game(), ride = try XCTUnwrap(g.ride), crew = try XCTUnwrap(g.neighbours).crew
+        g.begin()
+        run(g, 0.1)
+        let mark = try XCTUnwrap(g.lakeMarks.first { $0.pin.label == "Pescador · Cedro" })
+        g.pin = mark.pin
+        // Beside the stern, in deep water.
+        func beside() throws {
+            let man = try XCTUnwrap(crew.place(8)), hull = g.fleet[8], out = Vec2(sin(hull.yaw), cos(hull.yaw))
+            put(g, Vec2(man.x + 2.4 * out.x, man.z + 2.4 * out.z))
+            run(g, 1)
+        }
+        try beside()
+        XCTAssertTrue(g.motion.swimming)
+        XCTAssertNil(g.pin)
+        XCTAssertEqual(g.lakeHint?.title, "Pescadores a bordo")
+        press(g, "Pedir o leme")
+        XCTAssertEqual(g.spoken?.text, "Pode subir pela lateral. Eu fico na popa.")
+        XCTAssertEqual(ride.others.loan.id, 8)
+        run(g, 20) { ride.others.isSwimmable(8) }
+
+        // Along the hull to the middle, up its side.
+        for _ in 0..<1200 where g.jumpLabel != "Subir" {
+            let seat = ride.others.point(8)
+            g.yaw = heading(from: g.hero.pos, to: Vec2(seat.x, seat.z))
+            _ = g.update(1.0 / 60, stick(0, 1), now: 0)
+        }
+        XCTAssertEqual(g.jumpLabel, "Subir")
+        XCTAssertEqual(g.lakeHint?.title, "Suba a bordo")
+        var up = stick(0, 1)
+        up.jump = true
+        _ = g.update(1.0 / 60, up, now: 0)
+        run(g, 4) { ride.isActive }
+        XCTAssertEqual(ride.vessel, 8)
+        XCTAssertEqual(g.notice, "Você assumiu o leme. Use o movimento para pilotar.")
+        let start = ride.helmPose
+        run(g, 12, stick(0.2, 1, run: true))
+        XCTAssertGreaterThan(distance(Vec2(start.x, start.z), Vec2(ride.helmPose.x, ride.helmPose.z)), 8)
+        // The owner stays at the stern of the boat that moves.
+        XCTAssertLessThan(distance(try XCTUnwrap(crew.place(8)), Vec2(ride.helmPose.x, ride.helmPose.z)), 2.6)
+        XCTAssertFalse(g.boats.gear.isEmpty)
+
+        press(g, "Saltar na água")
+        XCTAssertTrue(g.motion.airborne)
+        run(g, 3) { g.motion.swimming }
+        run(g, 6)
+        XCTAssertFalse(ride.isActive)
+        XCTAssertEqual(ride.others.state(8), .anchored)
+        try beside()
+        press(g, "Devolver o leme")
+        XCTAssertNil(ride.others.loan.id)
+        XCTAssertEqual(g.spoken?.text, "Obrigado! Vou pescar por aqui.")
     }
 }

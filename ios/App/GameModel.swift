@@ -16,6 +16,8 @@ struct HUDState: Equatable {
     var mark = "", markDistance = 0, markBearing = 0
     /// What somebody said in the street, never a quotation.
     var talk: SpokenLine?
+    /// The boat and how fast it goes, over the title.
+    var activity = ""
     var action: String?
     /// The same button could do something else here.
     var hasChoice = false
@@ -124,6 +126,8 @@ final class GameModel {
     private(set) var foundPlaces: [Place] = []
     /// The lost basket of the fisherman: who asks, where it floats, or who waits for it.
     private(set) var favour: CreelFavour.Goal?
+    /// Boats, boarding places and fishermen, as they were when the menu opened.
+    private(set) var lakeMarks: [LakeMark] = []
     private(set) var readingStep = 0
     private(set) var bibleNotice = ""
     private(set) var joltNotice = ""
@@ -319,11 +323,12 @@ final class GameModel {
             // On the lake the boat says where he is and how to go on; the way back is on the map.
             (h.objective, h.hint, h.narrative) = (hint.title, hint.message, "")
             h.distance = hint.distance.map { Int($0.rounded()) }
-            (goal, route) = (ride.isAway ? ride.home : nil, ride.route)
-            h.bearing = ride.isAway ? degrees(game.bearing(ride.home)) : 0
+            h.activity = hint.activity ?? ""
+            (goal, route) = (ride.goal, ride.route)
+            h.bearing = ride.goal.map { degrees(game.bearing($0)) } ?? 0
         }
         if let lake = game.lakeHint {
-            (h.objective, h.hint, h.narrative) = (lake.title, lake.message, "")
+            (h.objective, h.hint, h.narrative, h.activity) = (lake.title, lake.message, "", "")
             h.distance = lake.distance.map { Int($0.rounded()) }
             h.bearing = lake.at.map { degrees(game.bearing($0)) } ?? 0
         }
@@ -371,7 +376,12 @@ final class GameModel {
             case .toss: "arrow.up.forward"
             case .wait, .space: "exclamationmark"
             }
-        case .ride(.home): "arrow.uturn.backward"
+        case .loan: "sailboat.fill"
+        case .ride(.home), .ride(.abort): "arrow.uturn.backward"
+        case .ride(.hold): "pause.fill"
+        case .ride(.assist): "forward.fill"
+        case .ride(.off): "figure.pool.swim"
+        case .ride(.deck): "figure.walk"
         case .ride: "sailboat.fill"
         case .object, nil: "hand.tap.fill"
         }
@@ -445,11 +455,15 @@ final class GameModel {
         foundPlaces = story.map { t in t.region.places.filter { t.region.found.contains($0.id) } } ?? []
         readingStep = game.readingStep
         favour = game.favour
+        lakeMarks = game.lakeMarks
     }
 
     /// Marks what was tapped on the map. False when nobody can stand there.
     func mark(at p: Vec2, pointsPerMetre: Double) -> Bool {
-        guard let game, let found = VillageMap.pick(p, game, pointsPerMetre: pointsPerMetre) else { return false }
+        guard let game else { return false }
+        // A finger covers about 22 points; a boat is worth more than the water around it.
+        let boat = lakeMarks.min { distance($0.pin.at, p) < distance($1.pin.at, p) }.flatMap { distance($0.pin.at, p) * pointsPerMetre < 22 ? $0.pin : nil }
+        guard let found = boat ?? VillageMap.pick(p, game, pointsPerMetre: pointsPerMetre) else { return false }
         setPin(found)
         return true
     }

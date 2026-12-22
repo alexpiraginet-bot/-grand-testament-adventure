@@ -127,7 +127,7 @@ export async function assemble() {
       work.begin(p);
       work.end();
     }},
-  }, crafts: [...await crafts(work.group), ...boats(shore, harbor), ...await pastimes(town.terrain ?? terrain)]};
+  }, crafts: [...await crafts(work.group), ...boats(shore, harbor), ...await helmGear(shore, maps), ...await pastimes(town.terrain ?? terrain)]};
 }
 
 /** The shapes that the app places itself: what stands on the workshop tables, each fragment of what breaks, and the catch of the net. */
@@ -189,8 +189,32 @@ function boats(shore, harbor) {
   if (found.length < BOATS.length + kinds.size || !BOATS[SKIFF]) throw Error('Faltam barcos no cenário: ' + found.map(f => f.name).join());
   return found;
 }
+/** Tiller, forks and pole of the boats that he can borrow, and one board of the plank of the first pier. */
+async function helmGear(shore, maps) {
+  const {createFreeBoatRig} = await load('free-boat-rig.ts'), {harborMaterials} = await load('harbor-mesh.ts'), rig = new THREE.Group();
+  createFreeBoatRig(rig, harborMaterials(maps, false), false, () => 0);
+  const own = (name, from, mirrored = false) => {
+    const o = rig.getObjectByName(from) ?? shore.getObjectByName(from);
+    if (!o) throw Error('Falta a peça ' + from);
+    let g = o.geometry;
+    if (mirrored) {
+      // To port: the corners of each triangle go the other way around.
+      g = g.index ? g.toNonIndexed() : g.clone();
+      g.scale(1, 1, -1);
+      for (const a of Object.values(g.attributes)) for (let i = 0; i < a.count; i += 3) for (let k = 0; k < a.itemSize; k++) {
+        const v = a.getComponent(i, k);
+        a.setComponent(i, k, a.getComponent(i + 2, k));
+        a.setComponent(i + 2, k, v);
+      }
+    }
+    return {name: 'Barco / ' + name, object: Object.assign(new THREE.Mesh(g, o.material), {castShadow: o.castShadow, receiveShadow: o.receiveShadow})};
+  };
+  return [own('forquetas', 'Forquetas dos remos'), own('cunho', 'Moita e cunho da escota'), own('cana', 'Cana do leme'), own('leme', 'Pá do leme de popa'),
+    own('varejão', 'Varejão de manobra'), own('apoios dos remos', 'Apoios dos remos'), own('apoios do varejão', 'Apoios do varejão', true),
+    own('soquete', 'Soquete do varejão'), own('soquete a bombordo', 'Soquete do varejão', true), own('tábua', 'Prancha articulada')];
+}
 /** Drawn by `boats`, so not a fixed part of the harbour. */
-const AFLOAT = /^(Pranchas, remos|Velame de linho|Frota ao longe|Contato dos cascos|Amarras dos barcos|Prancha de embarque|Cesto de junco e boias|Alças de junco)/;
+const AFLOAT = /^(Pranchas, remos|Velame de linho|Frota ao longe|Contato dos cascos|Amarras dos barcos|Prancha de embarque|Cordas de embarque|Cesto de junco e boias|Alças de junco)/;
 
 /** Where birds sing and the lake is heard, as src/main.ts chooses them along the way. */
 function habitats(terrain, keep, trees) {

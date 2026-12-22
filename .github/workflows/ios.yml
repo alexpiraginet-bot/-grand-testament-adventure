@@ -178,6 +178,9 @@ jobs:
           foto cais-barco 9 -diagnostico-sem-heroi -diagnostico-em 24.6,351,3.3 -qualidade 3 -medir
           foto barco 24 -diagnostico-sem-heroi -diagnostico-em 24.3,356.4,3.14 -diagnostico-usar Embarcar -qualidade 3 -medir
           foto pescador 9 -diagnostico-sem-heroi -diagnostico-em -26.5,359.5,0.85 -diagnostico-usar "Cumprimentar|Ajudar o pescador" -qualidade 3 -medir
+          foto prancha 13 -diagnostico-sem-heroi -diagnostico-em -2.82,348.5,1.9 -diagnostico-usar "Embarcar · Enseada" -qualidade 3 -medir
+          foto enseada 30 -diagnostico-sem-heroi -diagnostico-em -2.82,348.5,1.9 -diagnostico-usar "Embarcar · Enseada|Concluir saída" -qualidade 3 -medir
+          foto mapa-lago 9 -diagnostico-sem-heroi -diagnostico-em -3.65,350,3.14 -diagnostico-menu Mapa -qualidade 3
           foto pedrinha 9 -diagnostico-sem-heroi -diagnostico-em 9,333,3.14 -diagnostico-usar "Quicar pedrinha|Quicar pedrinha" -qualidade 3 -medir
           foto menu-mapa 9 -diagnostico-sem-heroi -diagnostico-em -9.1,33.5,2.55 -diagnostico-menu Mapa -qualidade 3
           foto menu-biblia 7 -diagnostico-sem-heroi -diagnostico-em -9.1,33.5,2.55 -diagnostico-menu Bíblia -qualidade 3
@@ -187,15 +190,15 @@ jobs:
           foto semheroi 7
           xcrun simctl terminate "$SIMULADOR" "$id"
       # The public page keeps about 50 notes of a job and a photo takes eight. The other places are only in the artifact.
-      - name: Foto barco
+      - name: Foto enseada
         if: always()
-        run: bash ios/tools/miniatura.sh fotos/barco.png barco
-      - name: Foto cais-barco
+        run: bash ios/tools/miniatura.sh fotos/enseada.png enseada
+      - name: Foto prancha
         if: always()
-        run: bash ios/tools/miniatura.sh fotos/cais-barco.png cais-barco
-      - name: Foto pedrinha
+        run: bash ios/tools/miniatura.sh fotos/prancha.png prancha
+      - name: Foto mapa-lago
         if: always()
-        run: bash ios/tools/miniatura.sh fotos/pedrinha.png pedrinha
+        run: bash ios/tools/miniatura.sh fotos/mapa-lago.png mapa-lago
       - name: Foto tarde
         if: always()
         run: bash ios/tools/miniatura.sh fotos/tarde.png tarde

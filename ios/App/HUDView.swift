@@ -46,6 +46,7 @@ struct HUDView: View {
 
     private func objective(_ hud: HUDState) -> some View {
         VStack(alignment: .leading, spacing: 4) {
+            if !hud.activity.isEmpty { Text(hud.activity).font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.onAction) }
             Text(hud.objective).font(.headline)
             if let metres = hud.distance {
                 HStack(spacing: 6) {
@@ -170,9 +171,11 @@ struct HUDView: View {
         Button(action: press) {
             VStack(spacing: 2) {
                 Image(systemName: symbol).font(.title3)
-                Text(label).font(.caption2.weight(.semibold)).minimumScaleFactor(0.7).lineLimit(1)
+                Text(label).font(.caption2.weight(.semibold)).multilineTextAlignment(.center).minimumScaleFactor(0.7).lineLimit(2)
             }
-            .frame(width: 76, height: 76)
+            // The circle is narrower where the second line is.
+            .padding(.horizontal, 9)
+            .frame(width: 82, height: 82)
             .background(Theme.action.opacity(0.78), in: Circle())
             .overlay(Circle().stroke(Theme.gold.opacity(0.8)))
         }

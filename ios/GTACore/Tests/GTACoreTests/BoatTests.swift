@@ -203,7 +203,8 @@ final class BoatTests: XCTestCase {
         let parts = seen.reduce(0) { $0 + (Fleet.plans[$1.offset].sail == .bare ? 1 : 2) }
         let foam = seen.filter { hypot($0.element.x - hero.x, $0.element.z - hero.z) < 152 }.count
         XCTAssertEqual(drawn.instances.count, parts + foam + 1)
-        XCTAssertEqual(g.boats.ropes.count, 8 * 9)
+        // Eight ropes of the boats, and the three between posts that come down to let him board.
+        XCTAssertEqual(g.boats.ropes.count, 8 * 9 + 3 * 16)
         for m in Mooring.lines(g.world.quay!.piers) { XCTAssertLessThan(distance(Vec2(m.post.x, m.post.z), Vec2(g.fleet[m.boat].x, g.fleet[m.boat].z)), 4.6) }
     }
 

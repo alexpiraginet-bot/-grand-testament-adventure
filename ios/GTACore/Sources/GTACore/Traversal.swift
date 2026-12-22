@@ -112,6 +112,8 @@ public final class Traversal {
     public var standing: Bool { !airborne && !swimming && climb == nil }
     public var climbing: Bool { climb != nil }
     public var onStone: Bool { (grip ?? climb?.grip)?.stone ?? false }
+    /// What he can hold is the side of a boat.
+    public var atBoat: Bool { grip?.boat ?? false }
     /// Camera datum. It differs from y only during the vault, not ported yet.
     public var followY: Double { y }
     public var button: Button { grip != nil ? .climb : swimming ? .swim : .jump }

@@ -24,7 +24,7 @@ public final class BoatRide {
         /// Metres to the pier, nil on the ropes.
         public let distance: Double?
         /// The boat and how fast it goes, over the title.
-        var activity: String?
+        public var activity: String?
     }
     struct Site { let x, z, length, half, top: Double }
 

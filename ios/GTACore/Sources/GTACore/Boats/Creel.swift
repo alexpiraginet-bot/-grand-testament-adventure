@@ -120,14 +120,11 @@ final class Creel {
     }
 }
 
-private func + (a: Point3, b: Point3) -> Point3 { Point3(x: a.x + b.x, y: a.y + b.y, z: a.z + b.z) }
-private func * (a: Point3, k: Double) -> Point3 { Point3(x: a.x * k, y: a.y * k, z: a.z * k) }
 private func dot(_ a: Point3, _ b: Point3) -> Double { a.x * b.x + a.y * b.y + a.z * b.z }
 private func cross(_ a: Point3, _ b: Point3) -> Point3 { Point3(x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x) }
 
 fileprivate extension Point3 {
     func away(_ p: Point3) -> Double { ((x - p.x) * (x - p.x) + (y - p.y) * (y - p.y) + (z - p.z) * (z - p.z)).squareRoot() }
-    var unit: Point3 { self * (1 / away(Point3(x: 0, y: 0, z: 0))) }
 }
 
 fileprivate extension Rotation3 {

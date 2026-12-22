@@ -9,6 +9,8 @@ public final class LakeNeighbours {
     private var said: (line: SpokenLine, until: Double, fromWater: Bool)?
     private(set) var offer: CreelFavour.Offer?
     private(set) var sailor: FishingCrew.Person?
+    /// The one who hears him can lend his boat, or have it back.
+    private(set) var loan: FisherLoan.Offer?
 
     init(_ catalog: PersonCatalog, _ lived: WorldRecord) { (crew, self.lived) = (FishingCrew(catalog), lived) }
 
@@ -29,17 +31,27 @@ public final class LakeNeighbours {
     }
 
     /// What can be done here. `context` is nil when he has no hand or no word free.
-    func look(_ context: CreelFavour.Context?, time: Double) {
-        (offer, sailor) = (nil, nil)
+    func look(_ context: CreelFavour.Context?, _ boats: FreeBoats?, time: Double) {
+        (offer, sailor, loan) = (nil, nil, nil)
         guard var c = context, said == nil else { return }
         if stage == .accepted { c.basket = creel.drift.point } else { c.owner = crew.target(c.pos, time: time, errand: CreelFavour.owner) }
         offer = CreelFavour.offer(stage, c)
-        if !c.aboard { sailor = crew.target(c.pos, time: time) }
+        if c.aboard { return }
+        sailor = crew.target(c.pos, time: time)
+        if offer == nil { loan = boats?.loan.offer(c.pos, owner: sailor, basket: stage) }
     }
 
     func greet(_ boat: Int, _ p: Vec2, time: Double) -> Bool {
         guard let line = crew.greet(boat, p, time: time) else { return false }
         said = (SpokenLine(speaker: "Pescador", text: line), time + 3.1, true)
+        return true
+    }
+
+    /// The helm changes hands, if both are still there and still.
+    func handOver(_ boat: Int, isReturn: Bool, _ boats: FreeBoats, _ p: Vec2, time: Double) -> Bool {
+        guard let o = boats.loan.offer(p, owner: crew.target(p, time: time), basket: stage), o.boat == boat, o.isReturn == isReturn,
+              let line = boats.handOver(o, { self.crew.acknowledge($0, p, time: time) }) else { return false }
+        said = (SpokenLine(speaker: "Pescador", text: line), time + 3.2, false)
         return true
     }
 
@@ -74,8 +86,8 @@ extension GameSimulation {
     public var favour: CreelFavour.Goal? { neighbours.flatMap { $0.stage == nil ? CreelFavour.lead : $0.goal } }
 
     /// What the panel says about the basket. During a mission it speaks only when he can already do something for it.
-    public var lakeHint: LakeHint? {
-        guard let n = neighbours, missions.phase == .play || missions.phase == .done, ride?.isActive != true || ride?.pilot.phase == .free,
+    var favourHint: LakeHint? {
+        guard let n = neighbours, missions.phase == .play || missions.phase == .done, ride?.isActive != true || ride?.isManual == true,
               !motion.climbing else { return nil }
         let tracked = pin.map(CreelFavour.isPin) ?? false
         if pin != nil && !tracked { return nil }

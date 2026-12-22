@@ -1342,3 +1342,32 @@ Tentativas e correções:
 
 Limites: herói ausente das fotos, porque a malha é privada. FPS, calor, memória e MetalFX em iPhone físico, horas e
 tokens desta sessão: **sem medição**. Faltam as partes listadas em [`ios/README.md`](../ios/README.md).
+
+### 22/12/2026 · iPhone: pescadores, o cesto e todos os barcos do lago
+
+A [execução do commit `0d99702`](https://github.com/alexpiraginet-bot/-grand-testament-adventure/actions/runs/51113902335)
+terminou com sucesso no macOS do GitHub: 179 testes do pacote, com 1 pulado (o do herói privado) e nenhuma falha, mais 3
+de toque no simulador, e o app compilado para iPhone. As fotos em Metal mostram o barco de pesca, os cais, a pedrinha e
+o pôr do sol. O defeito visto nelas foi o nome da ação que saía do botão redondo; agora ele ocupa duas linhas.
+
+Entraram depois disso:
+
+- os sete pescadores a bordo, que puxam a linha, olham e respondem, e o cesto de junco que um deles perdeu (`e8a7488`);
+- a pilotagem dos outros barcos: três do primeiro cais, oito livres e os sete dos pescadores, por empréstimo (`a935c9c`);
+- o que se vê e se segura neles, e a ligação com o jogo (nesta entrada): prancha, cordas que descem para embarcar,
+  varejão, remos, cana do leme, escota, esteira na água, sons de batida, avisos do painel e barcos marcáveis no mapa.
+
+Como foi verificado: 188 testes em 34 classes passaram no WSL. Um passeio de 12,4 minutos por seis barcos, executado nos
+módulos originais, confere no Swift quadro a quadro com folga de 1 cm, incluindo mãos, pás dos remos, leme e varejão.
+Dois testes jogam com analógico e botões: tirar o barco Enseada do cais e amarrá-lo de novo, e pedir, usar e devolver o
+leme de um pescador. A prancha, as cordas e os remos foram vistos num desenho de CPU, **ainda não em Metal**.
+
+Tentativas e correções:
+
+- O barco 13 se afastava do original depois de 75 s. Quadro a quadro, as duas versões são iguais até ali. O contato é
+  achado por divisões ao meio, e um arredondamento o deixa 3 mm para o outro lado; raspar no obstáculo amplia isso.
+  O roteiro passou a raspar menos, e só esse barco tem folga de 5 cm.
+- No primeiro teste jogado, o barco não andava: a proa sai do canal virada para a praia. O roteiro agora rema de ré.
+
+Limites: o barco de Zebedeu e as redes da história usam malhas privadas e ainda não aparecem no app. FPS, calor, memória e
+MetalFX em iPhone físico, horas e tokens desta sessão: **sem medição**.
