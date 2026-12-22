@@ -3,14 +3,16 @@ import Foundation
 
 /// Height of the triangles that are actually drawn, not of the bilinear surface.
 public func renderedGroundHeight(_ t: Terrain, _ x: Double, _ z: Double, segments: Int? = nil) -> Double {
-    let cells = Double(segments ?? t.n - 1)
-    let step = t.size / cells
-    let limit = cells - 1e-8
-    let gx = min(limit, max(0, (x + t.size / 2) / step))
-    let gz = min(limit, max(0, (z + t.size / 2) / step))
+    // Outside the village the land near the player is drawn with the same cells, over the whole region.
+    let wider = max(abs(x), abs(z)) > t.size / 2 && t.region != nil
+    let size = wider ? t.extent : t.size
+    let step = wider ? t.step : t.size / Double(segments ?? t.n - 1)
+    let limit = (wider ? size / step : Double(segments ?? t.n - 1)) - 1e-8
+    let gx = min(limit, max(0, (x + size / 2) / step))
+    let gz = min(limit, max(0, (z + size / 2) / step))
     let ix = floor(gx), iz = floor(gz)
     let fx = gx - ix, fz = gz - iz
-    let x0 = ix * step - t.size / 2, z0 = iz * step - t.size / 2
+    let x0 = ix * step - size / 2, z0 = iz * step - size / 2
     let b = t.heightAt(x0 + step, z0)
     let c = t.heightAt(x0, z0 + step)
     // Triangles a,c,b and c,d,b: the +X/-Z diagonal.
