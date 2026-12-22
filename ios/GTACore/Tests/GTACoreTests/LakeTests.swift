@@ -15,19 +15,12 @@ final class LakeTests: XCTestCase {
         }
     }
 
-    func testRingsFollowStepsAndStrokes() {
+    func testTheLakeKeepsTheLastFourTouches() {
         var c = LakeContacts()
-        c.wade(Vec2(0, 0), speed: 1.4, ground: 0.2, time: 1)
-        XCTAssertEqual(c.rings.map(\.w).max(), 0, "a dry step leaves no ring")
-        for i in 0..<120 { c.wade(Vec2(Double(i) * 1.4 / 60, 0), speed: 1.4, ground: -0.2, time: 1 + Double(i) / 60) }
-        XCTAssertEqual(c.rings.filter { $0.w > 0 }.count, 4)
-        var s = LakeContacts(), touches = 0
-        for i in 0..<240 {
-            let before = s.rings
-            s.swim(Vec2(0, 0), heading: 0, stroke: Double(i) / 60 * .pi, speed: 1, swimming: true, entry: 0, time: Double(i) / 60)
-            if before != s.rings { touches += 1 }
-        }
-        XCTAssertEqual(touches, 4, "two strokes in four seconds: hands and feet of each")
-        XCTAssertTrue(s.rings.allSatisfy { abs($0.x) < 0.4 && $0.w > 0 })
+        c.strike(1, 1, strength: 0, time: 1)
+        XCTAssertEqual(c.rings.map(\.w).max(), 0)
+        for i in 1...6 { c.strike(Double(i), 0, strength: 2, time: Double(i)) }
+        XCTAssertEqual(Set(c.rings.map(\.x)), [3, 4, 5, 6])
+        XCTAssertTrue(c.rings.allSatisfy { $0.w == 1 })
     }
 }

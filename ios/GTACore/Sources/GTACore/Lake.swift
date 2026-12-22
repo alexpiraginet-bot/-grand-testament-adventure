@@ -47,44 +47,19 @@ public enum LakeWaves {
     }
 }
 
-/// Rings that open where a foot or a hand touches the water: the last four.
+/// Rings that open where a foot, a hand or a stone touches the water: the last four.
 public struct LakeContacts: Sendable {
     public static let life = 1.16
     /// x, z, time of the touch and strength.
     public private(set) var rings = [Float4](repeating: Float4(0, 0, -10, 0), count: 4)
-    private var next = 0, last = Vec2(0, 0), lastTime = -10.0, lastStroke = 0.0
+    private var next = 0
 
     public init() {}
 
     public mutating func strike(_ x: Double, _ z: Double, strength: Double, time: Double) {
-        guard strength > 0 else { return }
+        guard (x + z + strength + time).isFinite, strength > 0 else { return }
         rings[next] = Float4(Float(x), Float(z), Float(time), Float(min(1, strength)))
         next = (next + 1) % rings.count
-    }
-
-    /// Someone who wades leaves a ring at each step.
-    public mutating func wade(_ p: Vec2, speed: Double, ground: Double, time: Double) {
-        guard speed > 0.13, time - lastTime >= 0.16, ground < 0, ground >= -0.56 else { return }
-        if time - lastTime < 0.72 && hypot(p.x - last.x, p.z - last.z) < 0.38 { return }
-        strike(p.x, p.z, strength: 0.32 + speed * 0.29, time: time)
-        (last, lastTime) = (p, time)
-    }
-
-    /// Both hands touch before the arms are fully stretched, both feet at the end of the kick. `stroke` in radians.
-    public mutating func swim(_ p: Vec2, heading: Double, stroke: Double, speed: Double, swimming: Bool, entry: Double, time: Double) {
-        let phase = stroke / (2 * .pi) - (stroke / (2 * .pi)).rounded(.down), before = lastStroke
-        lastStroke = phase
-        if entry > 0 { strike(p.x, p.z, strength: 0.1 + 0.9 * entry, time: time) }
-        guard swimming else { return }
-        let travel = phase - before - (phase - before).rounded(.down)
-        func crossed(_ at: Double) -> Bool { travel < 0.72 && phase - at - (phase - at).rounded(.down) < travel }
-        func pair(ahead: Double, aside: Double, _ strength: Double) {
-            for side in [-aside, aside] {
-                strike(p.x + sin(heading) * ahead + cos(heading) * side, p.z - cos(heading) * ahead + sin(heading) * side, strength: strength, time: time)
-            }
-        }
-        if crossed(0.22) { pair(ahead: 0.62, aside: 0.34, 0.52) }
-        if crossed(0.75) && speed > 0.08 { pair(ahead: -0.78, aside: 0.17, 0.4) }
     }
 }
 

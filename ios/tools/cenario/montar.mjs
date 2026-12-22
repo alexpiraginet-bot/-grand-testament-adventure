@@ -127,7 +127,7 @@ export async function assemble() {
       work.begin(p);
       work.end();
     }},
-  }, crafts: [...await crafts(work.group), ...boats(shore, harbor)]};
+  }, crafts: [...await crafts(work.group), ...boats(shore, harbor), ...await pastimes(town.terrain ?? terrain)]};
 }
 
 /** The shapes that the app places itself: what stands on the workshop tables, each fragment of what breaks, and the catch of the net. */
@@ -149,6 +149,16 @@ async function crafts(group) {
   fishingNet(net, false, () => 0);
   for (const name of ['Flutuadores de cortiça', 'Captura da rede']) found.push({name: 'Pesca / ' + name, object: net.getObjectByName(name)});
   return found;
+}
+
+/** The stone that he skips over the lake and a drop of its water. */
+async function pastimes(terrain) {
+  const {pebble} = await load('shore-skipping.ts'), {createSwimWake} = await load('swim-wake.ts'), scene = new THREE.Scene();
+  createSwimWake(scene, terrain, false, false);
+  const drop = scene.children.find(o => o.name === 'Gotas do lago');
+  // Long in z here: the app turns z to where it flies.
+  drop.geometry.rotateX(Math.PI / 2);
+  return [{name: 'Praia / Seixo', object: pebble()}, {name: 'Praia / Gota', object: drop}];
 }
 
 /** The boats and what belongs to the one he rows: the app moves all of it. A boat of the horizon is shared by those of the same sail and colour. */

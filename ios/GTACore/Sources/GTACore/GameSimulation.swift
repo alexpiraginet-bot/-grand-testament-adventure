@@ -63,7 +63,7 @@ public struct CameraPose: Equatable, Sendable {
 public final class GameSimulation {
     public enum Action: Equatable, Sendable {
         case call, openDoor(Int), closeDoor(Int), object(ObjectPrompt.Action), talk(Int), gift(Int), passage(Int)
-        case fixture(Fixture.Kind, Int), station(Int), fillAtShore, teach, net, work(Workshop.Action), ride(BoatRide.Action)
+        case fixture(Fixture.Kind, Int), station(Int), fillAtShore, teach, net, skipStone, standUp, work(Workshop.Action), ride(BoatRide.Action)
     }
 
     public let world: Cafarnaum
@@ -101,7 +101,9 @@ public final class GameSimulation {
     public var pin: MapPin?
     public private(set) var light = DayLight()
     /// What he did in this frame that makes a sound, named as in the web version.
-    public struct Deed: Equatable, Sendable { public let id: String; public var service = ""; public var coins = 0 }
+    public struct Deed: Equatable, Sendable { public let id: String; public var service = ""; public var coins = 0
+        /// Where it was and how hard, for what happens away from him.
+        public var at: Vec2?; public var strength = 0.0 }
     public private(set) var deeds: [Deed] = []
     /// The push of a person he brushed in this frame, to the right of the picture when positive.
     public private(set) var brushed = 0.0
@@ -110,6 +112,7 @@ public final class GameSimulation {
     /// The same button could also do something else here.
     public private(set) var hasChoice = false
     private var focus: Action?
+    private var touches: [(x: Double, z: Double, power: Double, age: Double)] = []
     private var teaching = false
     public private(set) var time = 0.0
     public var yaw = 0.0, pitch = 0.2
@@ -117,8 +120,12 @@ public final class GameSimulation {
     /// 100 is the original sensitivity.
     public var sensitivity = 100.0
 
-    /// Rings on the lake around the hero.
+    /// Rings on the lake around the hero, and the foam that he, a stone or a dive leaves on it.
     public private(set) var contacts = LakeContacts()
+    public private(set) var wake: SwimWake
+    /// Sitting on a bench, and skipping a stone over the lake.
+    public let rest: BenchRest
+    public let skipping: StoneSkipping
 
     private var shown: CameraPose?
     private var walkedFrom = Vec2(0, 0)
@@ -143,6 +150,10 @@ public final class GameSimulation {
             BoatRide(world.terrain, piers: quay.piers.map { ($0.x, $0.z, $0.length, $0.half, $0.top) }, story: WorldMeta.point(world.terrain.meta.points.barco))
         }
         moorings = Mooring.lines(world.quay?.piers ?? [])
+        rest = BenchRest(world.physics)
+        skipping = StoneSkipping(world.terrain)
+        skipping.bind(village)
+        wake = SwimWake(world.terrain) { lakeElevation($0, $1, time: $2, depth: -world.terrain.heightAt($0, $1)) }
         handwork = people.map { [life] in Handwork(life, $0.worktops) }
         handwork?.bind(save.id, village)
         story = bible.map { Story(world, bible: $0, lesson: lesson, place: place, save: save.id, store: village, margin: Self.margin) }
@@ -165,6 +176,18 @@ public final class GameSimulation {
             self.did(Deed(id: hit.broken ? "work:crack" : "work:land", service: hit.kind.rawValue))
             if hit.broken { self.life.say(hit.kind == .jar ? "O jarro quebrou. Recolha os cacos." : "A tigela quebrou. Recolha os cacos.", 3.1) }
         }
+        let edge: (Double, Double) -> Bool = { !world.terrain.inside($0, $1, margin: Self.margin) }
+        rest.busy = { [weak people, quay = world.quay] x, z in edge(x, z) || quay?.occupied(x, z) == true || people?.crowd.occupied(x, z, radius: 0.34) == true }
+        skipping.clear = { [weak people, quay = world.quay, physics = world.physics] x, z in
+            if edge(x, z) || physics.blocked(x, z, radius: 0.32) || people?.crowd.occupied(x, z, radius: 0.68) == true { return false }
+            return quay.map { $0.deck(x, z) == nil && !$0.occupied(x, z) && !$0.hull(x, z, from: Vec2(1e6, 0)) } ?? true
+        }
+        skipping.wave = { [unowned self] in self.waterHeight($0, $1) }
+        skipping.say = { [unowned self] in self.life.say($0) }
+        skipping.onSkip = { [unowned self] x, z, strength, heading in
+            if self.wake.skip(x, z, strength: strength, heading: heading) { self.did(Deed(id: "stone:skip", at: Vec2(x, z), strength: strength)) }
+        }
+        wake.strike = { [unowned self] x, z, power, age in self.touches.append((x, z, power, age)) }
         // Restored on the floor, never on top of a roof.
         motion.reset(hero.pos, floor: world.floor(hero.pos.x, hero.pos.z))
         objects?.water.lake = .init(wave: { [unowned self] in self.waterHeight($0, $1) }, bed: { world.terrain.heightAt($0, $1) })
@@ -249,7 +272,7 @@ public final class GameSimulation {
         drive.loaded = carrying
         let space = travel(playing)
         float(dt)
-        if ride?.isActive == true, playing { sail(dt, input, space) } else { motion.update(dt, hero, drive, space) }
+        if ride?.isActive == true, playing { sail(dt, input, space) } else { motion.update(dt, hero, rest.guide(hero, motion, drive, dt), space) }
         if motion.tripped { did(Deed(id: "stride:catch")) }
         life.tick(dt, hero.pos)
         tasks.tick()
@@ -258,10 +281,8 @@ public final class GameSimulation {
         live(dt, input, playing)
         fishing?.update(time, hero.pos)
         handwork?.update(dt, hero, feet: motion.y)
-        if ride?.isActive != true { contacts.wade(hero.pos, speed: hypot(motion.vx, motion.vz), ground: max(world.terrain.heightAt(hero.pos), world.quay?.deck(hero.pos.x, hero.pos.z) ?? -.infinity), time: time) }
-        contacts.swim(hero.pos, heading: hero.heading, stroke: motion.stroke, speed: hypot(motion.vx, motion.vz), swimming: motion.swimming,
-                      entry: motion.splash, time: time)
         animate(dt)
+        stir(dt)
 
         // Decide on this frame's position, as the prompt is painted from the previous one.
         let call = input.action && playing ? use(availableTarget(), input) : false
@@ -406,6 +427,20 @@ public final class GameSimulation {
         objects.advance(dt, hero: hero.pos, feet: motion.y)
     }
 
+    /// The lake around him, and the stone that he throws over it.
+    private func stir(_ dt: Double) {
+        if let heading = skipping.heading, speed < 0.16 {
+            let turn = atan2(sin(heading - hero.heading), cos(heading - hero.heading))
+            hero.heading += turn * (1 - exp(-12 * dt))
+        }
+        let busy = ride?.isActive == true || motion.airborne || motion.swimming || motion.climbing || carrying || speed > 0.25 || talk.current != nil || fishing?.isActive == true
+        skipping.update(dt, hero.pos, yaw: yaw, interrupted: busy)
+        wake.update(dt, .init(at: hero.pos, heading: hero.heading, speed: speed, depth: motion.depth, wet: motion.wet && ride?.isActive != true,
+                              swim: motion.swim, stroke: motion.stroke, splash: motion.splash, kick: motion.kick, walkTime: walkTime), time: time)
+        for t in touches { contacts.strike(t.x, t.z, strength: t.power, time: time - t.age) }
+        touches.removeAll(keepingCapacity: true)
+    }
+
     private func did(_ deed: Deed) {
         deeds.append(deed)
         tasks.action(deed.id, service: deed.service, coins: deed.coins)
@@ -418,6 +453,7 @@ public final class GameSimulation {
     /// True when it was the call of the mission.
     private func use(_ target: ActionTarget?, _ input: GameInput) -> Bool {
         guard let target else { return false }
+        if target.action != .standUp { rest.reset() }
         switch target.action {
         case .call: return true
         case .teach: teaching = true
@@ -428,6 +464,7 @@ public final class GameSimulation {
             if let kind = market?.stations[id].kind, handwork?.canTrade(kind) == false { break }
             if market?.use(id) == true {
                 did(Deed(id: "station:\(id)", service: market?.stations[id].kind.rawValue ?? "", coins: life.trade.coins - before))
+                if let seat = market?.stations[id], seat.kind == .seat { _ = rest.begin(seat, hero, motion) }
             }
             people?.crowd.near.first { $0.station?.id == id }?.attention = 2.3
         case .fillAtShore:
@@ -435,6 +472,8 @@ public final class GameSimulation {
             life.persist()
             life.say("Cantil cheio. Guarde a água para a caminhada.", 2.6)
             did(Deed(id: "shore:fill"))
+        case .skipStone: if skipping.start(hero.pos, feet: motion.y, yaw: yaw, pitch: pitch) { did(Deed(id: "shore:skip")) }
+        case .standUp: rest.leave()
         case .net:
             if carrying { life.say("Deixe sua carga antes de lançar a rede."); break }
             guard let result = fishing?.use(hero.pos) else { break }
@@ -501,8 +540,12 @@ public final class GameSimulation {
         let wet = motion.depth > 0
         var targets = story?.offersTeaching == true ? [here(.teach, Teaching.action)] : []
         if wet && motion.depth <= 0.82 && life.bag.water < Satchel.limit { targets.append(here(.fillAtShore, "Encher cantil")) }
+        if speed < 0.16, talk.current == nil, !carrying, fishing?.isActive != true, skipping.canStart(hero.pos, feet: feet, yaw: yaw) {
+            targets.append(here(.skipStone, StoneSkipping.action))
+        }
         if world.floor(hero.pos.x, hero.pos.z) < -0.52 { return targets }
-        targets += life.targets(hero.pos) + (market?.targets(hero.pos) ?? [])
+        if let label = rest.leaveLabel { targets.insert(here(.standUp, label), at: 0) }
+        targets += life.targets(hero.pos) + (market?.targets(hero.pos) ?? []).filter { t in rest.station.map { t.action != .station($0) } ?? true }
         targets += (handwork?.targets(hero, speed: speed) ?? []) + (fishing?.targets(hero.pos) ?? [])
         if fishing?.isActive != true { targets += (ride?.targets(hero.pos) ?? []).map { here(.ride($0.action), $0.label) } }
         let free = !carrying && fishing?.isActive != true
@@ -551,7 +594,7 @@ public final class GameSimulation {
         // On the waves the camera keeps the seat and only a part of the hop.
         let follow = ride.map { $0.isActive && !$0.isCrossing ? $0.seat.y + 0.36 * (motion.y - $0.seat.y) : motion.followY } ?? motion.followY
         let turn = missions.phase == .intro ? yaw + 0.12 * time : yaw
-        let head = Point3(x: hero.pos.x, y: max(0.54, follow + 1.55), z: hero.pos.z)
+        let head = Point3(x: hero.pos.x, y: max(0.54, follow + 1.55 - rest.cameraDrop), z: hero.pos.z)
         var eye = Point3(x: head.x - sin(turn) * cos(angle) * range, y: head.y + sin(angle) * range,
                          z: head.z + cos(turn) * cos(angle) * range)
         eye.y = max(eye.y, max(world.floor(eye.x, eye.z), 0) + 0.4)
@@ -561,7 +604,10 @@ public final class GameSimulation {
             let u = max(0.095, hit * length - 0.055) / max(length, 0.001)
             eye = Point3(x: mix(head.x, eye.x, u), y: mix(head.y, eye.y, u), z: mix(head.z, eye.z, u))
         }
-        let pose = CameraPose(eye: eye, target: head, fov: fov)
+        // Sitting, the face stays above the buttons. Near a wall the arm of the camera is short, and so is the correction.
+        let length = pow(pow(eye.x - head.x, 2) + pow(eye.y - head.y, 2) + pow(eye.z - head.z, 2), 0.5)
+        let aim = Point3(x: head.x, y: head.y - rest.cameraTilt * smoothstep(length, 0.65, 2.82), z: head.z)
+        let pose = CameraPose(eye: eye, target: aim, fov: fov)
         shown = pose
         return pose
     }

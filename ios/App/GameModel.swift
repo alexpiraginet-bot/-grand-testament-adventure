@@ -263,7 +263,7 @@ final class GameModel {
         return FrameState(camera: game.camera(portrait: portrait), time: game.time,
                           hero: (Point3(x: game.hero.pos.x, y: game.motion.y, z: game.hero.pos.z), game.hero.heading, game.walkTime, game.walkWeight),
                           doors: doors, rings: game.contacts.rings, objects: objects, people: people,
-                          light: game.light, life: game.life, work: game.handwork, net: net(of: game), boats: game.boats)
+                          light: game.light, life: game.life, work: game.handwork, net: net(of: game), boats: game.boats, shore: game.shore)
     }
 
     private func net(of game: GameSimulation) -> NetPicture? {
@@ -352,6 +352,8 @@ final class GameModel {
         case .station: "basket.fill"
         case .teach: "text.bubble.fill"
         case .net: "fish.fill"
+        case .skipStone: "circle.dotted"
+        case .standUp: "figure.stand"
         case .work(let action):
             switch action {
             case .take, .sweep: "hand.tap.fill"
