@@ -1,0 +1,60 @@
+# Grand Testament Adventure para iPhone
+
+Versão nativa em Swift e Metal. Primeira fatia: andar por Cafarnaum até a praia. Decisões e etapas em
+[`PLANO.md`](PLANO.md); destino de cada módulo da web em [`MAPA-MODULOS.md`](MAPA-MODULOS.md).
+
+## Abrir no Xcode
+
+1. Num Mac com Xcode 26, clone o repositório.
+2. Traga o herói privado: `node ios/tools/importar-heroi.mjs --de CAMINHO/heroi-2fe504810710.glb`. Sem ele o app
+   abre, mostra o erro e oferece "Tentar novamente".
+3. Abra `ios/GrandTestament.xcodeproj` e escolha um simulador. Rode com ⌘R.
+4. Para um iPhone de verdade, escolha sua equipe em *Signing & Capabilities*. Um Apple ID comum serve. Se o
+   identificador já estiver em uso, troque `app.grandtestament.adventure` pelo seu.
+
+Se o Xcode avisar que falta o Metal Toolchain, aceite o download ou rode `xcodebuild -downloadComponent MetalToolchain`.
+
+O esquema roda em Release, porque em Debug a lógica fica lenta demais para julgar a imagem. Para depurar passo a
+passo, troque em *Product › Scheme › Edit Scheme*.
+
+## Controles
+
+O polegar esquerdo anda; levar o analógico até a borda corre. O lado direito da tela olha em volta. Os botões
+mostram o que a situação permite: Pular, Nadar ou Subir, e Chamar, Abrir porta ou Fechar porta.
+
+## Testes
+
+A lógica não depende da Apple e roda em qualquer lugar com Swift:
+
+```sh
+swift test --package-path ios/GTACore
+```
+
+Neste PC, com o Swift 6.4.4 oficial numa distribuição WSL própria no D: (`swift-gta`):
+
+```powershell
+wsl -d swift-gta -u root -- bash /mnt/d/BentoLabs/00-Ferramentas/swift-wsl/testar.sh /mnt/d/CAMINHO/ios/GTACore
+```
+
+| Comando | Para quê |
+| --- | --- |
+| `node ios/tools/gerar-referencias.mjs` | regrava os números do TypeScript original, usados nos testes |
+| `node ios/tools/gerar-projeto.mjs` | regrava o projeto do Xcode depois de mudar recursos ou ajustes de compilação |
+| `node ios/tools/mapear-modulos.mjs` | regrava o mapa e aponta módulo novo sem destino |
+| `node ios/tools/importar-heroi.mjs` | copia o herói privado, com bytes e SHA-256 conferidos |
+
+Arquivos novos em `App/` e `UITests/` entram sozinhos no projeto.
+
+O workflow [`ios.yml`](../.github/workflows/ios.yml) roda a cada envio que mexe nesta pasta: testa a lógica, compila
+para iPhone sem assinatura, compila para o simulador, toca no analógico e fotografa a tela. O repositório público
+usa o runner padrão, sem cobrança. O herói não está lá, então as fotos levam o aviso "Diagnóstico".
+
+## Argumentos de diagnóstico
+
+| Argumento | Efeito |
+| --- | --- |
+| `-medir` | mostra FPS, tempo de GPU, resolução interna e nível |
+| `-qualidade 0…3` | força essencial, alto, ultra ou máximo |
+| `-diagnostico-sem-heroi` | abre só o cenário, com aviso na tela e sem gravar progresso |
+| `-diagnostico-rota` | anda sozinho pela trilha, junto do argumento anterior |
+| `-diagnostico-em x,z,rumo` | começa nesse ponto do mapa, para comparar a mesma imagem entre versões |

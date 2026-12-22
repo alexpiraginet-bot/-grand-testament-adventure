@@ -27,6 +27,11 @@ struct Diagnostics {
     static let withoutHero = arguments.contains("-diagnostico-sem-heroi")
     /// Walks the mission route by itself, only together with the argument above.
     static let walksRoute = withoutHero && arguments.contains("-diagnostico-rota")
+    /// `-diagnostico-em x,z,rumo` starts the world alone at a place, to compare the same picture between versions.
+    static let place: (pos: Vec2, heading: Double)? = arguments.firstIndex(of: "-diagnostico-em").flatMap {
+        let n = arguments.indices.contains($0 + 1) ? arguments[$0 + 1].split(separator: ",").compactMap { Double($0) } : []
+        return withoutHero && n.count == 3 ? (Vec2(n[0], n[1]), n[2]) : nil
+    }
     static let measures = arguments.contains("-medir")
     /// `-qualidade 0…3` forces a level.
     static let tier: QualityTier? = arguments.firstIndex(of: "-qualidade")
@@ -70,10 +75,13 @@ final class GameModel {
 
     func load() async {
         stage = .loading
-        let save = store.load(now: Self.now)
+        var save = store.load(now: Self.now)
+        if let place = Diagnostics.place {
+            save.current = SavedPlace(episode: "mc-pescadores", mission: 0, pos: place.pos, heading: place.heading)
+        }
         let writable = Diagnostics.withoutHero ? false : store.ensureProfile(save)
         do {
-            let loaded = try await Task.detached(priority: .userInitiated) {
+            let loaded = try await Task.detached(priority: .userInitiated) { [save] in
                 guard let device = MTLCreateSystemDefaultDevice() else { throw LoadError("Este aparelho não oferece Metal.") }
                 let hero = Diagnostics.withoutHero ? nil : try Resource.hero()
                 let world = try Cafarnaum(meta: Resource.data("cafarnaum.json"), heights: Resource.data("cafarnaum-heights.json"),

@@ -88,7 +88,7 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild build-for-testing -project "$PROJETO" -scheme GrandTestament -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO -IDEBuildingContinueBuildingAfterErrors=YES 2>&1 | tee simulador.log | grep -E "error|warning: |BUILD" || true
+            -derivedDataPath build ARCHS=arm64 -IDEBuildingContinueBuildingAfterErrors=YES 2>&1 | tee simulador.log | grep -E "error|warning: |BUILD" || true
           grep -q "TEST BUILD SUCCEEDED" simulador.log || {
             grep -E "error" simulador.log | awk '!s[$0]++' | head -9 | cut -c1-900 | sed 's/^/::error::/'
             exit 1
@@ -103,31 +103,45 @@ jobs:
           echo "SIMULADOR=$id" >> "$GITHUB_ENV"
           xcrun simctl boot "$id"
           xcrun simctl bootstatus "$id" -b > /dev/null
-      - name: Foto do mundo sem o herói
+      - name: Fotos do mundo sem o herói
         run: |
-          app=build/Build/Products/Release-iphonesimulator/GrandTestament.app
-          xcrun simctl install "$SIMULADOR" "$app"
-          xcrun simctl launch "$SIMULADOR" app.grandtestament.adventure -diagnostico-sem-heroi -diagnostico-rota -qualidade 1 -medir
+          id=app.grandtestament.adventure
+          xcrun simctl install "$SIMULADOR" build/Build/Products/Release-iphonesimulator/GrandTestament.app
           mkdir -p fotos
-          for t in 20 12 15; do
-            sleep "$t"
-            n=$((${n:-0} + 1))
-            xcrun simctl io "$SIMULADOR" screenshot "fotos/$n.png"
-          done
-          xcrun simctl spawn "$SIMULADOR" launchctl list | grep -q app.grandtestament.adventure || {
-            echo "::error::O app fechou sozinho."
+          foto() { # name, seconds, launch arguments
+            name=$1; wait=$2; shift 2
+            xcrun simctl launch --terminate-running-process "$SIMULADOR" "$id" "$@"
+            sleep "$wait"
+            xcrun simctl io "$SIMULADOR" screenshot "fotos/$name.png"
+            xcrun simctl spawn "$SIMULADOR" launchctl list | grep -q "$id" && return
+            echo "::error::O app fechou sozinho em $name."
             find ~/Library/Logs/DiagnosticReports -name 'GrandTestament*' | head -1 | xargs -I{} sh -c 'grep -m9 -E "\"(type|signal|indicator|symbol)\"|asi" "{}" | cut -c1-900 | sed "s/^/::error::/"'
             exit 1
           }
-          xcrun simctl terminate "$SIMULADOR" app.grandtestament.adventure
+          foto rota 22 -diagnostico-sem-heroi -diagnostico-rota -qualidade 1 -medir
+          foto praia 9 -diagnostico-sem-heroi -diagnostico-em -12,324,2.7 -qualidade 2 -medir
+          foto semheroi 7
+          xcrun simctl terminate "$SIMULADOR" "$id"
+      - name: Miniatura da rota
+        if: always()
+        run: bash ios/tools/miniatura.sh fotos/rota.png rota
+      - name: Miniatura da praia
+        if: always()
+        run: bash ios/tools/miniatura.sh fotos/praia.png praia
+      - name: Miniatura sem o herói
+        if: always()
+        run: bash ios/tools/miniatura.sh fotos/semheroi.png semheroi
       - name: Toque no simulador
+        timeout-minutes: 12
         run: |
-          set -o pipefail
           xcodebuild test-without-building -project "$PROJETO" -scheme GrandTestament -destination "id=$SIMULADOR" \
-            -derivedDataPath build -resultBundlePath toque.xcresult 2>&1 | tee toque.log | grep -E "error|Test Case|Executed" || true
-          grep -E "error:" toque.log | awk '!s[$0]++' | head -8 | cut -c1-900 | sed 's/^/::error::/'
-          grep -E "Test Case .*(passed|failed|skipped)" toque.log | cut -c1-300 | sed 's/^/::notice title=Toque::/'
-          grep -q "TEST EXECUTE SUCCEEDED" toque.log
+            -derivedDataPath build -resultBundlePath toque.xcresult > toque.log 2>&1 || true
+          grep -E "Test Case .*(passed|failed|skipped)" toque.log | awk '!s[$0]++' | head -8 | cut -c1-300 | sed 's/^/::notice title=Toque::/'
+          grep -q "TEST EXECUTE SUCCEEDED" toque.log || {
+            grep -E "error|rror:|failed" toque.log | awk '!s[$0]++' | head -6 | cut -c1-900 | sed 's/^/::error::/'
+            tail -12 toque.log | tr '\n' '|' | cut -c1-1800 | sed 's/^/::error title=fim do log::/'
+            exit 1
+          }
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -137,19 +151,3 @@ jobs:
           path: |
             fotos/
             *.log
-      # Artifacts need a login to download; a small copy travels in the public annotations.
-      - name: Miniatura pública
-        if: always()
-        run: |
-          for n in 1 2 3; do
-            [ -f "fotos/$n.png" ] || continue
-            sips -s format jpeg -s formatOptions 38 -Z 560 "fotos/$n.png" --out "fotos/$n.jpg" > /dev/null
-          done
-          [ -f fotos/2.jpg ] || exit 0
-          base64 -i fotos/2.jpg | tr -d '\n' | fold -w 3900 | head -9 | awk '{ printf "::notice title=foto2-%02d::%s\n", NR, $0 }'
-      - name: Miniatura pública do início
-        if: always()
-        run: '[ -f fotos/1.jpg ] || exit 0; base64 -i fotos/1.jpg | tr -d "\n" | fold -w 3900 | head -9 | awk "{ printf \"::notice title=foto1-%02d::%s\\n\", NR, \$0 }"'
-      - name: Miniatura pública do fim
-        if: always()
-        run: '[ -f fotos/3.jpg ] || exit 0; base64 -i fotos/3.jpg | tr -d "\n" | fold -w 3900 | head -9 | awk "{ printf \"::notice title=foto3-%02d::%s\\n\", NR, \$0 }"'
