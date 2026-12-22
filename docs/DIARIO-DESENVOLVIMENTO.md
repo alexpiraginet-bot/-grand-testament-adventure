@@ -1318,3 +1318,16 @@ a enviar dois quadros por vez e tiramos trabalho repetido da thread principal. D
 pioraram antes de melhorar: a leitura caiu para a CPU por falta de um buffer, e um teste rodou com
 uma IA local ocupando a placa. O carregamento agora prepara o mundo inteiro (cerca de 10 s).
 Os números e limites estão em [DLSS5-STATUS](DLSS5-STATUS.md).
+
+### 22/12/2026 · O cenário que sumia no cais
+
+A compilação em paralelo (`65e67a2`) registrava no three.js um objeto adiado sem contá-lo como
+usuário dos buffers da cena. Ao ser descartado, ele liberava os buffers de todos e a tela ficava
+preta. A correção (`c4977bb`, integrada como `76d5741`) consulta o objeto sem criá-lo.
+O mesmo roteiro, cais e vila com a câmera girando, no Chrome: na versão culpada o mundo sumiu em
+3 de 3 cargas, com erro de `writeBuffer`; com somente o patch, em nenhuma de 3. A `a224c3f` não
+falhou porque o preparo no carregamento escondia o defeito.
+Na edição Windows corrigida, 5 cargas (nativo e neural) passaram sem sumiço nem erro.
+Pendente: a primeira visita ao cais ainda roda a 24 a 26 FPS, com paradas de até 0,44 s no
+nativo e 0,73 s no neural. Parte delas aparece com o patch, que troca o material de um objeto visível
+de forma síncrona para ele não piscar.
