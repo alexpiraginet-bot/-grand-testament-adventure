@@ -1,4 +1,4 @@
-// How the people of the street walk, wait, step aside and turn: port of src/street-motion.ts without the caravans.
+// How the people of the street walk, wait, step aside and turn: port of src/street-motion.ts.
 import Foundation
 
 /// Another body in the street: an animal, a companion, Simão.
@@ -29,6 +29,9 @@ private func pause(_ r: Resident, _ index: Int) -> Double {
     return 0.7 + remainder(r.phase + r.time * 0.17, 2.9)
 }
 
+/// The next stop of a closed loop.
+private func following(_ r: Resident) -> Int { (r.next + r.direction + r.route.count) % r.route.count }
+
 private func arrive(_ r: Resident) {
     if r.detour != nil {
         r.detour = nil
@@ -36,6 +39,7 @@ private func arrive(_ r: Resident) {
         if r.speed == 0 || r.wait > 0 || r.route.count == 1 { r.wait = max(r.wait, 1.35) }
         return
     }
+    if r.loop { r.next = following(r); return }
     r.wait = pause(r, r.next)
     if r.route.count == 1 { r.wait = 0; return }
     if r.next == 0 { r.direction = 1 }
@@ -143,7 +147,8 @@ final class StreetMotion {
             closest = dist
             blocker = (p, radius)
         }
-        if inLane { check(player, 0.98) }
+        // The inner lane of a road lies 97 cm from its centreline.
+        if inLane { check(player, r.loop ? 0.86 : 0.98) }
         for p in near { check(p.pos, 0.85) }
         for p in others { check(p.pos, p.radius + 0.48) }
         return blocker
@@ -151,7 +156,8 @@ final class StreetMotion {
 
     private func safeSide(_ r: Resident, _ q: Vec2, narrow: Bool = false, hero: Vec2? = nil) -> Bool {
         let h = hero ?? player, me = r.pos
-        if collision(r, q, hero: hero) || !space.clear(me, q) || !space.clear(q, r.route[r.next]) { return false }
+        if collision(r, q, hero: hero) { return false }
+        if r.loop ? !space.roadClear(me, q) || !space.roadClear(q, r.route[r.next]) : !space.clear(me, q) || !space.clear(q, r.route[r.next]) { return false }
         if (inLane || h != player) && segmentDistance2(h, me, q) < min(heroGap, squared(h, me)) { return false }
         if !narrow, let ahead, segmentDistance2(q, player, ahead) < 0.91 * 0.91 { return false }
         if let eye, segmentDistance2(q, player, eye) < 0.59 * 0.59 { return false }
@@ -198,7 +204,7 @@ final class StreetMotion {
            squared(r.pos, front) < squared(r.pos, hero) + squared(hero, front) {
             axis = front
             fromFront = true
-        } else if let eye, segmentDistance2(r.pos, hero, eye) < viewGap {
+        } else if let eye, !r.loop || r.wait > 0, segmentDistance2(r.pos, hero, eye) < viewGap {
             axis = eye
         }
         guard let axis else { return }
@@ -293,6 +299,14 @@ final class StreetMotion {
     }
 
     private func turnBack(_ r: Resident) {
+        if r.loop {
+            // Turning one of a pair back would split the party. Yield, check the shoulder and try again.
+            if r.detour != nil && space.roadClear(r.pos, r.route[r.next]) { r.detour = nil }
+            r.stuck = 0
+            r.wait = 0.17 + r.phase * 0.062
+            r.retry = 0.21
+            return
+        }
         let index = r.next - r.direction
         let previous = r.route.indices.contains(index) ? r.route[index] : nil
         let direct = previous.map { r.deck || space.clear(r.pos, $0) } ?? false
@@ -352,7 +366,7 @@ final class StreetMotion {
             proximity(r, planning: reaction.motion == .pending)
             if reaction.motion == .pending { reaction.motion = makeRoom(r, reaction) ? .step : .wait }
             // At the end of a narrow sidestep the shoulders can still touch. If the next leg separates them, walk on.
-            let mayLeave = !reaction.requested && (r.wait == 0 || r.partner == nil)
+            let mayLeave = !reaction.requested && (r.wait == 0 || !r.loop && r.partner == nil)
             if reaction.motion == .step && r.detour == nil && mayLeave && r.route.count > 1 && d2 < 0.87 * 0.87 {
                 let x = player.x - r.pos.x, z = player.z - r.pos.z, target = r.route[r.next]
                 if x * (target.x - r.pos.x) + z * (target.z - r.pos.z) < -0.02 {
@@ -362,24 +376,29 @@ final class StreetMotion {
             }
             yielding = reaction.motion == .wait || reaction.motion == .step && r.detour == nil
         } else if r.station == nil && !focused && (r.detour != nil || walker && r.wait == 0 || d2 < 81) {
+            // A stop of a through road is no destination. If the hero stands on it, aim at the next leg that can be seen.
+            if r.loop && r.detour == nil && d2 < 9 && squared(player, r.route[r.next]) < 0.96 * 0.96 {
+                let next = following(r)
+                if space.roadClear(r.pos, r.route[next]) { r.next = next }
+            }
             // Approach first and queue only in the final metre.
             let reach = r.route.count == 1 ? 2.55 : 1.09
             let arriving = squared(r.pos, r.route[r.next]) < reach * reach
             var viewRisk = false
-            if let eye, r.speed > 0, d2 < 81 { viewRisk = segmentDistance2(r.pos, player, eye) < viewGap }
+            if let eye, !r.loop, r.speed > 0, d2 < 81 { viewRisk = segmentDistance2(r.pos, player, eye) < viewGap }
             let plan = r.retry == 0 || viewRisk
             proximity(r, planning: r.detour == nil && (plan || arriving))
             if !r.deck && r.detour == nil && plan && d2 < 81 { giveWay(r) }
             if r.detour == nil && walker && r.wait == 0 {
                 let target = r.route[r.next]
-                if arriving && stopBusy(target) {
+                if arriving && !r.loop && stopBusy(target) {
                     yielding = true
                     if r.route.count > 1 {
                         r.stuck += dt
                         if r.stuck > 1.1 + r.phase * 0.16 { turnBack(r) }
                     }
-                } else if !arriving && !r.deck && r.retry == 0 {
-                    if let other = nearest(r, target), squared(other.at, target) >= 0.8 * 0.8 { pass(r, target, other.at, other.room) }
+                } else if (!arriving || r.loop) && !r.deck && r.retry == 0 {
+                    if let other = nearest(r, target), r.loop || squared(other.at, target) >= 0.8 * 0.8 { pass(r, target, other.at, other.room) }
                     // Decisions are staggered by distance. Movement and collisions still run every step.
                     r.retry = (d2 < 18 * 18 ? 0.21 : d2 < 43 * 43 ? 0.33 : 0.49) + Double(r.id % 6) * 0.013
                 }
@@ -431,7 +450,7 @@ final class StreetMotion {
         if requested { pace = 1.26 }
         else if retreat { pace = d < 0.27 ? 0.79 : 1.26 }
         else if r.detour != nil && self.pace > 1 && d2 < 1.9 * 1.9 { pace = 1.57 }
-        let desired = min(pace, (5.6 * d).squareRoot()) * max(0, cos(yaw - r.heading))
+        let desired = (r.loop && r.detour == nil ? pace : min(pace, (5.6 * d).squareRoot())) * max(0, cos(yaw - r.heading))
         r.speed += clamp(desired - r.speed, -dt * 6, dt * 3.55)
         let distance = min(d, r.speed * dt)
         if d < 0.0001 {

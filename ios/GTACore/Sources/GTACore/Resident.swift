@@ -56,6 +56,10 @@ public final class Resident {
     public let deck: Bool
     /// The stops of the walk, there and back. One stop means standing.
     public let route: [Vec2]
+    /// A traveller of the region: the route is a closed loop between towns, walked in one direction.
+    public let loop: Bool
+    /// The other traveller of the pair, by id.
+    public internal(set) var travellingWith: Int?
 
     public internal(set) var pos: Vec2
     public internal(set) var y: Double
@@ -68,7 +72,8 @@ public final class Resident {
     public internal(set) var look = 0.0
     public internal(set) var gesture = Gesture.idle
     public internal(set) var time = 0.0
-    public let phase, pace: Double
+    public let phase: Double
+    public internal(set) var pace: Double
     public internal(set) var lod = 2
     /// Seconds of conversation left with the hero.
     public internal(set) var attention = 0.0
@@ -84,11 +89,11 @@ public final class Resident {
     var stuck = 0.0
 
     init(id: Int, model: Int, palette: Int, occupation: Int, purpose: Purpose, station: Station?, watch: Vec2?, deck: Bool, route: [Vec2],
-         pos: Vec2, y: Double, heading: Double, height: Double, build: Double, stride: Double, phase: Double, pace: Double, wait: Double) {
+         pos: Vec2, y: Double, heading: Double, height: Double, build: Double, stride: Double, phase: Double, pace: Double, wait: Double, loop: Bool = false) {
         self.id = id; self.model = model; self.palette = palette; self.occupation = occupation
         self.purpose = purpose; self.station = station; self.watch = watch; self.deck = deck; self.route = route
         self.pos = pos; self.y = y; self.heading = heading; self.height = height; self.build = build
-        self.stride = stride; self.phase = phase; self.pace = pace; self.wait = wait
+        self.stride = stride; self.phase = phase; self.pace = pace; self.wait = wait; self.loop = loop
         next = route.count > 1 ? 1 : 0
     }
 
