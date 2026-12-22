@@ -254,6 +254,7 @@ public final class VillagePhysics {
     public func blocked(_ x: Double, _ z: Double, radius: Double = bodyRadius) -> Bool {
         bodies.at(x, z).contains { contact(x, z, $0, radius) != nil }
     }
+    func walkSolids(_ x: Double, _ z: Double) -> [Obstacle] { bodies.at(x, z) }
 
     public func cameraSolid(_ x: Double, _ y: Double, _ z: Double, radius r: Double = 0.14) -> Bool {
         sight.at(x, z).contains { y >= $0.bottom - r && y <= $0.top + r && contact(x, z, $0, max(0.00001, r)) != nil }

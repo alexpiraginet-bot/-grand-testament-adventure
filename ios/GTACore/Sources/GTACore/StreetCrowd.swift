@@ -1,5 +1,5 @@
 // The inhabitants of Capernaum and their life around the hero: port of `StreetCrowd` in src/residents.ts.
-// The regional caravans and the walk to the well with a neighbour are not here.
+// The walk to the well with a neighbour is not here. The caravans of the region join through `Travellers`.
 import Foundation
 
 /// How many people move at once (src/simulation-settings.ts). It never changes who they are or where they live.
@@ -14,6 +14,12 @@ public enum StreetActivity: String, CaseIterable, Sendable {
 public struct StreetOffer: Equatable, Sendable {
     public let resident: Int
     public let label: String
+}
+
+/// People of the crowd who are far away most of the time and take part in the street only near the hero.
+protocol Travellers: AnyObject {
+    var active: [Resident] { get }
+    func update(_ player: Vec2, range: Double, dt: Double, companions: [Companion])
 }
 
 public final class StreetCrowd {
@@ -32,6 +38,9 @@ public final class StreetCrowd {
     private let selection: Selection
     /// Whoever of them shows the hero the way to a well.
     public let guide: WellGuide
+    private let travellers: Travellers?
+    /// The people of the streets, without the travellers behind them in `people`.
+    private let residents: Int
     private var last = Vec2(.infinity, .infinity)
     private var neighbours: [Resident] = [], ranked: [Resident] = []
     private var distances: [Double]
@@ -41,10 +50,17 @@ public final class StreetCrowd {
         init(_ n: Int) { on = [Bool](repeating: false, count: n) }
     }
 
-    public init(_ plan: StreetPlan, wardrobes: [Wardrobe] = Wardrobe.all, activity: StreetActivity = .light) {
+    public convenience init(_ plan: StreetPlan, wardrobes: [Wardrobe] = Wardrobe.all, activity: StreetActivity = .light) {
+        self.init(plan, wardrobes, activity) { _, _, _ in nil }
+    }
+
+    /// `join` appends the travellers to the people.
+    init(_ plan: StreetPlan, _ wardrobes: [Wardrobe], _ activity: StreetActivity, join: (StreetSpace, StreetNeighbours, inout [Resident]) -> Travellers?) {
         self.activity = activity
         let space = StreetSpace(plan), bodies = bodies
-        let people = RoutinePlanner(plan, wardrobes, space, bodies).cast()
+        var people = RoutinePlanner(plan, wardrobes, space, bodies).cast()
+        residents = people.count
+        travellers = join(space, bodies, &people)
         let selection = Selection(people.count)
         self.space = space
         self.people = people
@@ -59,7 +75,7 @@ public final class StreetCrowd {
             if r.deck { return harbor?.deckHeight(x, z) != nil }
             // The hero may use the approaches reserved for conversations, stalls and the story.
             if !space.blocked(Vec2(x - 0.46 * dx, z - 0.46 * dz), Vec2(x + 0.46 * dx, z + 0.46 * dz), vendor: true) { return true }
-            if r.station != nil { return false }
+            if r.station != nil || r.loop { return false }
             // A narrow aisle may only fit both shoulders if the walker steps across.
             let q = Vec2(r.pos.x + dx * stepAhead + dz * side * shortStep, r.pos.z + dz * stepAhead - dx * side * shortStep)
             let gap = bodyRadius + heroRadius + 0.01 - shortStep
@@ -74,7 +90,7 @@ public final class StreetCrowd {
         let range = activity.range
         if squared(last, player) > 2.8 * 2.8 || !last.x.isFinite {
             last = player
-            neighbours = people.filter { squared(player, $0.pos) < (range + 14) * (range + 14) }
+            neighbours = people.prefix(residents).filter { squared(player, $0.pos) < (range + 14) * (range + 14) }
         }
         ranked.removeAll(keepingCapacity: true)
         for r in neighbours {
@@ -87,6 +103,14 @@ public final class StreetCrowd {
         contact.tick(player, step)
         let guided = guide.actor
         guide.tick(player, step, others: companions, inLane: inLane)
+        if let travellers {
+            travellers.update(player, range: range, dt: step, companions: companions)
+            for r in travellers.active {
+                let d = squared(player, r.pos)
+                distances[r.id] = d
+                if d < range * range { ranked.append(r) }
+            }
+        }
         // Prefer the previous occupant at the edge of a full budget, so distant people do not flicker.
         func order(_ r: Resident) -> Double { distances[r.id] * (selection.on[r.id] ? 0.95 : 1) }
         ranked.sort { a, b in
@@ -103,6 +127,8 @@ public final class StreetCrowd {
             r.lod = d2 < 100 && i < 12 ? 0 : d2 < 23 * 23 && i < 40 ? 1 : 2
             if step > 0 && r !== guided { motion.update(r, step, distance2: d2) }
         }
+        // The travellers just outside the visible range walk on.
+        if step > 0, let travellers { for r in travellers.active where !selection.on[r.id] { motion.update(r, step, distance2: distances[r.id]) } }
     }
 
     // MARK: Contact with the hero
@@ -191,7 +217,7 @@ public final class StreetCrowd {
             let until = along - (radius * radius - cross * cross).squareRoot()
             if until < first { first = until; found = a }
         }
-        guard let r = found, r !== guide.actor, first >= 0.075, r.station == nil, !r.deck, r.detour == nil, r.y > 0.06, abs(r.y - height) <= 0.31,
+        guard let r = found, r !== guide.actor, first >= 0.075, r.station == nil, !r.deck, !r.loop, r.detour == nil, r.y > 0.06, abs(r.y - height) <= 0.31,
               cargo(for: r) == nil, contact.canAsk(r) else { return nil }
         // A traveller already clearing the line needs no intervention.
         if r.route.count > 1 && r.wait < 0.52 {

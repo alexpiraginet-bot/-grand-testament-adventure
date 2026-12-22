@@ -181,9 +181,9 @@ struct SkiffBuoyancy {
         let push = reset || dt <= 0 ? 0 : clamp((p.speed - previousSpeed) / dt, -3, 3)
         previousSpeed = p.speed
         let drive = 0.24 * water.volume * push / (g * water.pitchMoment), heel = -0.064 * water.volume * p.turn * p.speed / (g * water.rollMoment)
-        let rocker = 0.003 * sin(p.stroke) * p.effort
+        let rocker = 0.003 * sin(p.stroke) * p.effort * (1 - p.hoist)
         let deck = heave.follow(y + water.centre * tilt - water.sink * p.deckLoad, dt, reset)
-        let trim = pitch.follow(tilt + water.trim * p.deckLoad + drive + rocker, dt, reset), list = roll.follow(bank + heel, dt, reset)
+        let trim = pitch.follow(tilt + water.trim * p.deckLoad + drive + rocker, dt, reset), list = roll.follow(bank + heel + p.windHeel, dt, reset)
         return (y + open * (deck - water.centre * trim - y), tilt + open * (trim - tilt), bank + open * (list - bank))
     }
 }

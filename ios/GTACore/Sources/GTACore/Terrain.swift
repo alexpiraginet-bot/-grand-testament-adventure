@@ -60,6 +60,8 @@ public final class Terrain {
     public let step: Double
     /// Metres, row-major, row 0 = north. Float, as the Float32Array of the original.
     public let h: [Float]
+    /// The open region around this square, when it has been loaded.
+    public private(set) var region: GalileeField?
 
     public convenience init(meta: WorldMeta, cm: [Int16]) throws {
         try self.init(meta: meta, n: meta.n, size: meta.size, step: meta.step, cm: cm)
@@ -75,8 +77,15 @@ public final class Terrain {
         h = cm.map { Float(Double($0) / 100) }
     }
 
+    /// Opens the region: heights outside the square and `inside` then come from it.
+    public func extend(_ field: GalileeField) { region = field }
+
+    /// Side of everything that can be walked.
+    public var extent: Double { region == nil ? size : GalileeField.size }
+
     /// Bilinear between grid points, clamped at the edge.
     public func heightAt(_ x: Double, _ z: Double) -> Double {
+        if max(abs(x), abs(z)) > size / 2, let region { return region.heightAt(x, z) }
         let limit = Double(n) - 1.0001
         let gx = min(limit, max(0, (x + size / 2) / step))
         let gz = min(limit, max(0, (z + size / 2) / step))
@@ -101,7 +110,7 @@ public final class Terrain {
     }
 
     public func inside(_ x: Double, _ z: Double, margin: Double = 0) -> Bool {
-        let r = size / 2 - margin
+        let r = extent / 2 - margin
         return abs(x) <= r && abs(z) <= r
     }
 }

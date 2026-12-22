@@ -181,7 +181,8 @@ final class StreetContact {
         spoken += 1
         let (line, plain) = lines[n % lines.count]
         let reply = n % 2 != 0 ? plain : r.deck ? "Tudo bem. Cuidado com o cais." :
-            r.station != nil || r.purpose == .shopper ? "Tudo bem. A feira está cheia." : plain
+            r.station != nil || r.purpose == .shopper ? "Tudo bem. A feira está cheia." :
+            r.loop ? "Não foi nada. Boa viagem!" : plain
         return StreetBump(id: r.id, speaker: label(r), line: line, reply: reply, side: side, strength: strength)
     }
 }
