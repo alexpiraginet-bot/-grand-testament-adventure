@@ -117,6 +117,19 @@ final class TempleSceneryTests: XCTestCase {
         }
     }
 
+    func testTheAirGoesOnUnderTheQuestion() {
+        let g = temple()
+        g.begin()
+        g.askToLeave()
+        var air = 0
+        for _ in 0..<1200 {
+            g.update(1.0 / 60, GameInput(), now: 0)
+            air += g.cues.filter { $0.tone == .air }.count
+        }
+        XCTAssertEqual(air, 3, "20 seconds")
+        XCTAssertEqual(g.time, 0)
+    }
+
     func testTheCrowdIsDrawnAndLeaves() throws {
         let g = temple(), crowd = TempleCrowd(g, catalog: try PersonCatalog(json: Repo.data("src/data/portraits.json")))
         g.begin()

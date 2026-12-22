@@ -97,8 +97,14 @@ public final class TempleSimulation {
     @discardableResult
     public func update(_ dt: Double, _ input: GameInput, now: Double) -> [TempleEvent] {
         cues.removeAll(keepingCapacity: true)
-        guard dt > 0, dt.isFinite, journey == nil, !isOver else { return [] }
-        let dt = min(0.05, dt), playing = state.phase == .play, input = state.phase == .intro ? GameInput() : input
+        guard dt > 0, dt.isFinite else { return [] }
+        let dt = min(0.05, dt)
+        if journey != nil || isOver {
+            // The air of the court goes on under the question and the end card.
+            cues += sound.update(dt, money: 0)
+            return []
+        }
+        let playing = state.phase == .play, input = state.phase == .intro ? GameInput() : input
         time += dt
         look(input, dt)
         if playing && input.action && isAtExit { ask(.gate); return [] }
