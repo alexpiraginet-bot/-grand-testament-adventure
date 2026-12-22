@@ -1,5 +1,5 @@
-// The people of the towns around the lake: the regional part of src/street-routines.ts. They come after everybody of the
-// village, so nobody there changes place or face.
+// The people of the towns around the lake: the regional part of src/street-routines.ts. With the region open the merchants of
+// all towns come first, so a number does not mean the same person as in the village alone.
 import Foundation
 
 public struct StreetRegion: Sendable {

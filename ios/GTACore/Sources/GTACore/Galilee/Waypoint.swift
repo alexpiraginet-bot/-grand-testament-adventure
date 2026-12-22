@@ -61,7 +61,7 @@ public final class Waypoint {
         if !hold && remaining == nil && d < 1.7 && hint == nil && home(p) == home(pin.at) { self.pin = nil; return nil }
         let next = path.dropFirst().first { distance($0, p) > 0.55 } ?? pin.at
         let name = remaining == nil ? hint ?? pin.label : pin.label.components(separatedBy: " · ").last ?? pin.label
-        return Line(name: name, distance: Self.metres(remaining ?? d), turn: atan2(next.x - p.x, p.z - next.z) - yaw, eta: eta,
+        return Line(name: name, distance: Self.metres(remaining ?? d), turn: atan2(next.x - p.x, -(next.z - p.z)) - yaw, eta: eta,
                     canAccelerate: cruise.isEligible, isAccelerated: cruise.isAccelerated)
     }
 
