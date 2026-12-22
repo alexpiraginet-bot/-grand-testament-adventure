@@ -122,5 +122,16 @@ final class GalileeSceneryTests: XCTestCase {
             XCTAssert(near.instances.allSatisfy { hypot(Double($0.x) - q.at.x, Double($0.z) - q.at.z) < 70 })
         }
         XCTAssertEqual(shapes.drawn(yards, boats, hero: Vec2(0, 0), detail: 1, limit: 40).instances.count, 0)
+
+        // The skiff at a port: a plank on each pier in sight, its ropes, and the furled sail on mast and yard.
+        let terrain = Lake.galilee.terrain, ride = try XCTUnwrap(BoatRide(terrain, piers: BoatTests.piers, story: WorldMeta.point(terrain.meta.points.barco)))
+        XCTAssertTrue(ride.openLake(ports))
+        func names(_ hero: Vec2) -> [String] {
+            let sail = ride.sail(Walker(pos: hero, heading: 0), time: 1, mobile: true)
+            return shapes.drawn(yards, [], ride, sail, hero: hero, detail: 1, limit: 40).runs.map { g.file.chunks[$0.chunk].name }.filter { !$0.contains("carga") }.sorted()
+        }
+        XCTAssertEqual(names(ports[1].site.at), ["Cais / cabo", "Cais / manivela", "Cais / prancha"])
+        XCTAssertTrue(ride.restore(at: ports[1].site.id))
+        XCTAssertEqual(names(ports[1].site.at), ["Cais / amarras 1", "Cais / cabo", "Cais / manivela", "Cais / mastro", "Cais / prancha", "Cais / verga"])
     }
 }

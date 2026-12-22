@@ -43,15 +43,17 @@ public final class GalileeScenery {
     public func shapes(of b: GalileeGrove.Batch) throws -> [Int] { try [shape(b.name)] + (b.kind.isTree ? [shape(b.name + " copa")] : []) }
 }
 
-/// The moving things of the landings: windlass, load and cargo boats.
+/// The moving things of the landings: windlass, load and cargo boats, and what belongs to the skiff there: plank, ropes, mast and yard.
 public final class LandingShapes {
-    private let cord, wheel: Int
-    private let loads: [[Int]]
+    private let cord, wheel, plank, mast, yard: Int
+    private let loads: [[Int]], warps: [Int]
     private let near, far: [Int: [Int]]
 
     public init(_ s: GalileeScenery) throws {
         cord = try s.shape("Cais / cabo")
         wheel = try s.shape("Cais / manivela")
+        (plank, mast, yard) = (try s.shape("Cais / prancha"), try s.shape("Cais / mastro"), try s.shape("Cais / verga"))
+        warps = try PortSite.all.indices.map { try s.shape("Cais / amarras \($0)") }
         // Only the first yard lifts figs.
         loads = try (0..<4).map { i in try (["cesto", "estropos"] + (i == 0 ? ["figos"] : [])).map { try s.shape("Cais / carga \(i) \($0)") } }
         func boats(_ range: String) throws -> [Int: [Int]] {
@@ -61,7 +63,8 @@ public final class LandingShapes {
     }
 
     /// Instances for the chunks of galileia.bin, in the form of `BoatShapes.drawn`. `detail` stretches the distances.
-    public func drawn(_ yards: LakeQuays, _ boats: [(boat: CargoBoat, pose: BoatPose)], hero: Vec2, detail: Double, limit: Int) -> (instances: [SceneryInstance], runs: [LoosePieces.Run]) {
+    public func drawn(_ yards: LakeQuays, _ boats: [(boat: CargoBoat, pose: BoatPose)], _ ride: BoatRide? = nil, _ sail: VoyageSail? = nil, hero: Vec2,
+                      detail: Double, limit: Int) -> (instances: [SceneryInstance], runs: [LoosePieces.Run]) {
         var lists: [Int: [SceneryInstance]] = [:]
         for q in yards.quays where distance(q.at, hero) < 192 * detail {
             guard let parts = q.movingParts else { continue }
@@ -74,6 +77,14 @@ public final class LandingShapes {
             if away >= 318 * detail { continue }
             for i in (away < 68 * detail ? near : far)[boat.id]! { lists[i, default: []].append(SceneryInstance(at: p.at, p.rotation, scale: Float3(s, s, s))) }
         }
+        if let ride {
+            for port in ride.ports where distance(port.site.at, hero) < 363 * detail {
+                lists[plank, default: []].append(ride.gangplank(of: port))
+                // These have their places on the lake already.
+                if ride.pilot.port == port, ride.pilot.isOnPier, let i = PortSite.all.firstIndex(of: port.site) { lists[warps[i]] = [SceneryInstance(x: 0, y: 0, z: 0, turn: 0)] }
+            }
+        }
+        if let sail { (lists[mast], lists[yard]) = ([sail.frame], [sail.yard]) }
         return LoosePieces.runs(lists, limit: limit)
     }
 }

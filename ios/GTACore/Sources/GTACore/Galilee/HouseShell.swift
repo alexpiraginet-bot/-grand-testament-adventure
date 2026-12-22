@@ -97,33 +97,39 @@ struct HouseFaces {
     }
 
     func packed(_ surface: HouseSurface) -> HouseMesh {
-        var low = positions.first ?? Float3(0, 0, 0), high = low, bright: Float = 1e-6
-        for p in positions {
-            low = Float3(min(low.x, p.x), min(low.y, p.y), min(low.z, p.z))
-            high = Float3(max(high.x, p.x), max(high.y, p.y), max(high.z, p.z))
-        }
-        for c in colors { bright = max(bright, c.x, c.y, c.z) }
-        let size = Float3(max(1e-6, high.x - low.x), max(1e-6, high.y - low.y), max(1e-6, high.z - low.z)), half = (high - low) / 2
-        var out = [UInt8](repeating: 0, count: positions.count * SceneryFile.vertexStride)
-        out.withUnsafeMutableBytes { raw in
-            for i in positions.indices {
-                let at = i * SceneryFile.vertexStride, p = (positions[i] - low) / size, c = colors[i]
-                func put<T: FixedWidthInteger>(_ v: T, _ offset: Int) { raw.storeBytes(of: v.littleEndian, toByteOffset: at + offset, as: T.self) }
-                func root(_ v: Float) -> UInt8 { UInt8((max(0, v) / bright).squareRoot() * 255 + 0.5) }
-                put(UInt16(p.x * 65535 + 0.5), 0); put(UInt16(p.y * 65535 + 0.5), 2); put(UInt16(p.z * 65535 + 0.5), 4)
-                var n = normals[i]
-                let l = abs(n.x) + abs(n.y) + abs(n.z)
-                n = l > 0 ? n / l : Float3(0, 1, 0)
-                var (u, v) = (n.x, n.y)
-                if n.z < 0 { (u, v) = ((1 - abs(n.y)) * (n.x < 0 ? -1 : 1), (1 - abs(n.x)) * (n.y < 0 ? -1 : 1)) }
-                put(Int16((u * 32767).rounded()), 8); put(Int16((v * 32767).rounded()), 10)
-                put(root(c.x), 12); put(root(c.y), 13); put(root(c.z), 14)
-                put(uvs[i].x.bitPattern, 16); put(uvs[i].y.bitPattern, 20)
-            }
-        }
-        return HouseMesh(surface: surface, vertices: out, indices: indices, low: low, size: size, brightness: bright, center: (low + high) / 2,
+        let p = packVertices(positions, normals, colors, uvs), half = p.size / 2
+        return HouseMesh(surface: surface, vertices: p.bytes, indices: indices, low: p.low, size: p.size, brightness: p.brightness, center: p.low + half,
                          radius: dot(half, half).squareRoot())
     }
+}
+
+/// The records of 24 bytes that Scenery.swift describes, for shapes that the app builds by itself.
+func packVertices(_ positions: [Float3], _ normals: [Float3], _ colors: [Float3], _ uvs: [SIMD2<Float>]) -> (bytes: [UInt8], low: Float3, size: Float3, brightness: Float) {
+    var low = positions.first ?? Float3(0, 0, 0), high = low, bright: Float = 1e-6
+    for p in positions {
+        low = Float3(min(low.x, p.x), min(low.y, p.y), min(low.z, p.z))
+        high = Float3(max(high.x, p.x), max(high.y, p.y), max(high.z, p.z))
+    }
+    for c in colors { bright = max(bright, c.x, c.y, c.z) }
+    let size = Float3(max(1e-6, high.x - low.x), max(1e-6, high.y - low.y), max(1e-6, high.z - low.z))
+    var out = [UInt8](repeating: 0, count: positions.count * SceneryFile.vertexStride)
+    out.withUnsafeMutableBytes { raw in
+        for i in positions.indices {
+            let at = i * SceneryFile.vertexStride, p = (positions[i] - low) / size, c = colors[i]
+            func put<T: FixedWidthInteger>(_ v: T, _ offset: Int) { raw.storeBytes(of: v.littleEndian, toByteOffset: at + offset, as: T.self) }
+            func root(_ v: Float) -> UInt8 { UInt8((max(0, v) / bright).squareRoot() * 255 + 0.5) }
+            put(UInt16(p.x * 65535 + 0.5), 0); put(UInt16(p.y * 65535 + 0.5), 2); put(UInt16(p.z * 65535 + 0.5), 4)
+            var n = normals[i]
+            let l = abs(n.x) + abs(n.y) + abs(n.z)
+            n = l > 0 ? n / l : Float3(0, 1, 0)
+            var (u, v) = (n.x, n.y)
+            if n.z < 0 { (u, v) = ((1 - abs(n.y)) * (n.x < 0 ? -1 : 1), (1 - abs(n.x)) * (n.y < 0 ? -1 : 1)) }
+            put(Int16((u * 32767).rounded()), 8); put(Int16((v * 32767).rounded()), 10)
+            put(root(c.x), 12); put(root(c.y), 13); put(root(c.z), 14)
+            put(uvs[i].x.bitPattern, 16); put(uvs[i].y.bitPattern, 20)
+        }
+    }
+    return (out, low, size, bright)
 }
 
 private func tint(_ hex: UInt32, _ f: Double = 1) -> Triple {
