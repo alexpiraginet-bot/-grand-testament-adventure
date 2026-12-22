@@ -21,6 +21,8 @@ struct FrameState {
     var hero: (position: Point3, heading: Double, walkTime: Double, walkWeight: Double)
     var doors: [Obstacle]
     var rings: [Float4]
+    var objects: ObjectPhysics
+    var people: Townspeople
 }
 
 final class Renderer: NSObject, MTKViewDelegate {
@@ -29,7 +31,11 @@ final class Renderer: NSObject, MTKViewDelegate {
     private static let halves: [Float] = [24, 110]
     private static let jointOffset = 512, modelOffset = 512 + 128 * 64, doorOffset = modelOffset + 64
     private static let maxCover = 8192, coverOffset = doorOffset + maxDoors * SceneryFile.instanceStride
-    private static let mirrorOffset = (coverOffset + maxCover * MemoryLayout<CoverInstance>.stride + 255) & ~255
+    private static let maxPeople = 160, personStride = 2304, personPlace = 31 * 64
+    private static let peopleOffset = (coverOffset + maxCover * MemoryLayout<CoverInstance>.stride + 255) & ~255
+    private static let basketOffset = peopleOffset + maxPeople * personStride
+    private static let maxMoved = 768, movedOffset = basketOffset + maxPeople * 64
+    private static let mirrorOffset = (movedOffset + maxMoved * SceneryFile.instanceStride + 255) & ~255
     private static let sunDirection = normalized(Float3(0.68, 0.86, 0.45))
 
     private let assets: SceneAssets
@@ -41,7 +47,15 @@ final class Renderer: NSObject, MTKViewDelegate {
     private let solidPipeline, leafPipeline, blendPipeline, addPipeline, coverPipeline, contactPipeline: MTLRenderPipelineState
     private let mirrorGround, mirrorSkinned, mirrorSolid, mirrorLeaf, mirrorSky: MTLRenderPipelineState
     private let shore: LakeShore
-    private let skinnedShadow, solidShadow, leafShadow, coverShadow: MTLRenderPipelineState
+    private let skinnedShadow, solidShadow, leafShadow, coverShadow, staticShadow: MTLRenderPipelineState
+    private let personPipeline, basketPipeline, mirrorPerson, mirrorBasket: MTLRenderPipelineState
+    /// The residents of this frame, and where the matrices of each kind of basket start.
+    private var crowd: [DrawnPerson] = []
+    private var baskets: [(mesh: DrawMesh, start: Int, count: Int)] = []
+    /// The things out of their place, and what the baked list still has to learn once no frame in flight reads it.
+    private var moved: [LoosePieces.Run] = []
+    private var rewrites: [(frame: Int, index: Int, instance: SceneryInstance)] = []
+    private var frameCount = 0
     private let cover: GroundCover
     /// Version of the ground cover in each buffer of the ring, and the pieces of each kind there.
     private var coverRuns: [(version: Int, runs: [Range<Int>])] = .init(repeating: (0, []), count: Renderer.inFlight)
@@ -148,6 +162,11 @@ final class Renderer: NSObject, MTKViewDelegate {
         cover = GroundCover(assets.coverField, plantRange: assets.settings.plantRange, dryRange: assets.settings.dryRange)
         leafShadow = try pipeline("sceneryShadow", "sceneryShadowCutout", .invalid, depth: .depth32Float)
         skinnedShadow = try pipeline("skinnedShadow", nil, .invalid, depth: .depth32Float)
+        staticShadow = try pipeline("staticShadow", nil, .invalid, depth: .depth32Float)
+        personPipeline = try pipeline("personVertex", "personFragment", .rgba16Float, depth: .depth32Float, samples: samples)
+        basketPipeline = try pipeline("basketVertex", "basketFragment", .rgba16Float, depth: .depth32Float, samples: samples)
+        mirrorPerson = try mirror("personVertex", "personFragment")
+        mirrorBasket = try mirror("basketVertex", "basketFragment")
 
         func depthState(_ compare: MTLCompareFunction, write: Bool) throws -> MTLDepthStencilState {
             let d = MTLDepthStencilDescriptor()
@@ -281,6 +300,8 @@ final class Renderer: NSObject, MTKViewDelegate {
         let doors = min(state.doors.count, Self.maxDoors)
         cover.update(Vec2(state.hero.position.x, state.hero.position.z), dt)
         writeCover(to: buffer)
+        writePeople(state.people, to: buffer)
+        writeMoved(state, to: buffer)
         let mirror = targets.mirror != nil && state.camera.eye.y > 0.05 && state.camera.eye.y < LakeShore.range && shore.near(state.camera.eye.x, state.camera.eye.z)
         let uniforms = write(state, doors: doors, aspect: Float(width) / Float(height), mirror: mirror, to: buffer)
 
@@ -378,6 +399,87 @@ final class Renderer: NSObject, MTKViewDelegate {
         coverRuns[index] = (cover.version, runs)
     }
 
+    private func writePeople(_ people: Townspeople, to buffer: MTLBuffer) {
+        crowd = Array(people.drawn.prefix(Self.maxPeople))
+        var held: [Cargo: [[Mat4]]] = [:]
+        for (i, p) in crowd.enumerated() {
+            let at = buffer.contents() + Self.peopleOffset + i * Self.personStride
+            people.joints(of: p.id).withUnsafeBytes { at.copyMemory(from: $0.baseAddress!, byteCount: min($0.count, Self.personPlace)) }
+            at.storeBytes(of: p.root, toByteOffset: Self.personPlace, as: Mat4.self)
+            let dye = personDye(palette: p.palette, male: assets.people.figures[p.figure]?.male ?? true)
+            at.storeBytes(of: Float4(dye.x, dye.y, dye.z, 0), toByteOffset: Self.personPlace + 64, as: Float4.self)
+            if let b = p.basket { held[b.kind, default: [[], [], []]][b.level].append(b.transform) }
+        }
+        baskets = []
+        var start = 0
+        let all = (buffer.contents() + Self.basketOffset).bindMemory(to: Mat4.self, capacity: Self.maxPeople)
+        for kind in Cargo.allCases {
+            for (level, list) in (held[kind] ?? []).enumerated() where !list.isEmpty {
+                guard let mesh = assets.people.baskets[kind]?[level] else { continue }
+                for (i, m) in list.enumerated() { all[start + i] = m }
+                baskets.append((mesh, start, list.count))
+                start += list.count
+            }
+        }
+    }
+
+    private func writeMoved(_ s: FrameState, to buffer: MTLBuffer) {
+        frameCount += 1
+        rewrites += assets.loose.follow(s.objects.takeChanges(), s.objects).map { (frameCount, $0.index, $0.instance) }
+        let baked = assets.village.instances.contents().bindMemory(to: SceneryInstance.self, capacity: assets.village.instances.length / SceneryFile.instanceStride)
+        let ready = rewrites.prefix { frameCount - $0.frame >= Self.inFlight }
+        for r in ready { baked[r.index] = r.instance }
+        rewrites.removeFirst(ready.count)
+        let now = assets.loose.drawn(s.objects, hero: Vec2(s.hero.position.x, s.hero.position.z), detail: settings.detail, limit: Self.maxMoved)
+        now.instances.withUnsafeBytes { if $0.count > 0 { memcpy(buffer.contents() + Self.movedOffset, $0.baseAddress!, $0.count) } }
+        moved = now.runs
+    }
+
+    private func drawPeople(_ e: MTLRenderCommandEncoder, _ buffer: MTLBuffer, _ volume: [Float4], shadow: Bool = false) {
+        for (i, p) in crowd.enumerated() where !shadow || p.castsShadow {
+            let c = Float3(Float(p.position.x), Float(p.position.y) + 0.9, Float(p.position.z))
+            guard visible(c, 1.3, volume), let figure = assets.people.figures[p.figure], let level = figure.levels[p.level] else { continue }
+            let at = Self.peopleOffset + i * Self.personStride
+            e.setVertexBuffer(buffer, offset: at, index: 4)
+            if shadow { e.setVertexBuffer(buffer, offset: at + Self.personPlace, index: 2) }
+            for (surface, isBody) in [(level.body, true), (level.face, false)] {
+                if !shadow {
+                    var part = SIMD2<Float>(isBody ? 0.945 : 0.78, isBody ? 1 : 0)
+                    e.setVertexBytes(&part, length: 8, index: 6)
+                    e.setVertexBuffer(surface.dye, offset: 0, index: 5)
+                    e.setFragmentTexture(isBody ? figure.body : figure.face, index: 0)
+                    e.setFragmentTexture(isBody ? figure.normal : assets.people.flat, index: 1)
+                    e.setFragmentTexture(isBody ? figure.orm : assets.people.blank, index: 3)
+                }
+                e.setVertexBuffer(surface.vertices, offset: 0, index: 0)
+                e.drawIndexedPrimitives(type: .triangle, indexCount: surface.count, indexType: .uint32, indexBuffer: surface.indices,
+                                        indexBufferOffset: 0, instanceCount: 1)
+            }
+        }
+    }
+
+    private func drawBaskets(_ e: MTLRenderCommandEncoder, _ buffer: MTLBuffer) {
+        for b in baskets {
+            e.setVertexBuffer(buffer, offset: Self.basketOffset + b.start * 64, index: 2)
+            draw(e, b.mesh, instances: b.count)
+        }
+    }
+
+    /// Needs `bindVillage` before.
+    private func drawMoved(_ e: MTLRenderCommandEncoder, _ buffer: MTLBuffer, shadow: Bool = false) {
+        for run in moved {
+            guard let d = assets.village.movable[run.chunk], !shadow || d.chunk.castsShadow else { continue }
+            if shadow { e.setRenderPipelineState(d.pass == .cutout ? leafShadow : solidShadow) }
+            else {
+                e.setRenderPipelineState(d.pass == .cutout ? leafPipeline : solidPipeline)
+                e.setCullMode(d.pass == .opaque ? .back : .none)
+            }
+            if !shadow { bindMaps(e, d.chunk.material) } else if d.pass == .cutout { e.setFragmentTexture(assets.village.maps[d.chunk.material].color, index: 0) }
+            e.setVertexBuffer(buffer, offset: Self.movedOffset + run.instances.lowerBound * SceneryFile.instanceStride, index: 2)
+            assets.village.encode(d, e, instances: run.instances.count)
+        }
+    }
+
     private func drawCover(_ e: MTLRenderCommandEncoder, _ buffer: MTLBuffer, shadow: Bool = false) {
         e.setVertexBuffer(assets.village.vertices, offset: 0, index: 0)
         e.setVertexBuffer(assets.village.pieces, offset: 0, index: 3)
@@ -462,8 +564,13 @@ final class Renderer: NSObject, MTKViewDelegate {
                 assets.village.encode(door, e, instances: doors)
             }
             if cascade == 0 {
+                drawMoved(e, buffer, shadow: true)
                 e.setRenderPipelineState(coverShadow)
                 drawCover(e, buffer, shadow: true)
+                e.setRenderPipelineState(skinnedShadow)
+                drawPeople(e, buffer, volume, shadow: true)
+                e.setRenderPipelineState(staticShadow)
+                drawBaskets(e, buffer)
             }
             if let hero = assets.hero, cascade == 0 {
                 e.setRenderPipelineState(skinnedShadow)
@@ -538,6 +645,11 @@ final class Renderer: NSObject, MTKViewDelegate {
             bindHero(e, buffer, hero)
             draw(e, hero.mesh)
         }
+        e.setCullMode(.none)
+        e.setRenderPipelineState(mirrorPerson)
+        drawPeople(e, buffer, volume)
+        e.setRenderPipelineState(mirrorBasket)
+        drawBaskets(e, buffer)
         drawVillage(e, near.lazy.filter { [self] in
             let c = $0.chunk, d = c.center - eye, reach = Float(LakeShore.range) + c.radius
             return $0.pass.rawValue < Village.Pass.blended.rawValue && max(c.size.x, c.size.y, c.size.z) > 0.6 && GTACore.dot(d, d) < reach * reach
@@ -607,7 +719,12 @@ final class Renderer: NSObject, MTKViewDelegate {
             assets.village.encode(door, e, instances: doors)
         }
         e.setDepthStencilState(writeDepth)
+        drawMoved(e, buffer)
         e.setCullMode(.none)
+        e.setRenderPipelineState(personPipeline)
+        drawPeople(e, buffer, volume)
+        e.setRenderPipelineState(basketPipeline)
+        drawBaskets(e, buffer)
         e.setRenderPipelineState(coverPipeline)
         drawCover(e, buffer)
         e.setCullMode(.back)

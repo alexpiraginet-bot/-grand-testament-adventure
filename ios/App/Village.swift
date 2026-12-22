@@ -16,18 +16,7 @@ struct Village {
         var flags: SIMD4<UInt32>
     }
 
-    /// Same layout as `SceneryInstance` in Shaders.metal.
-    struct Instance {
-        var x, y, z: Float
-        var color: UInt32 = 0xffffff
-        var rotation: SIMD4<Int16> = [0, 0, 0, 32767]
-        var scale: SIMD4<UInt16> = [0x3c00, 0x3c00, 0x3c00, 0]
-
-        init(x: Float, y: Float, z: Float, turn: Float) {
-            (self.x, self.y, self.z) = (x, y, z)
-            rotation = [0, Int16(sin(turn / 2) * 32767), 0, Int16(cos(turn / 2) * 32767)]
-        }
-    }
+    typealias Instance = SceneryInstance
 
     enum Pass: Int { case opaque, twoSided, cutout, blended, added }
 
@@ -40,6 +29,8 @@ struct Village {
 
     let draws: [Draw]
     let door: Draw?
+    /// Pieces of the things that can be moved, by their index in the file.
+    let movable: [Int: Draw]
     /// Shapes of the ground cover, in the order of `CoverKind`.
     let cover: [Draw]
     let vertices, indices, instances, pieces, materials: MTLBuffer
@@ -83,6 +74,7 @@ struct Village {
             return Draw(piece: i, chunk: c, pass: pass, baseInstance: c.instanceCount > 0 ? c.instanceStart : alone, instances: max(1, c.instanceCount))
         }
         door = all.first { $0.chunk.isDoor }
+        movable = Dictionary(uniqueKeysWithValues: all.filter { $0.chunk.isMovable }.map { ($0.piece, $0) })
         cover = try CoverKind.allCases.map { kind in
             guard let shape = all.first(where: { $0.chunk.isCover && $0.chunk.name == "ground-cover-" + kind.name })
             else { throw LoadError("Falta a cobertura do solo no cenário.") }

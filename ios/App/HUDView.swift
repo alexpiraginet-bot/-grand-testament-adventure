@@ -34,6 +34,7 @@ struct HUDView: View {
                 }
                 Spacer()
                 if let line = hud.line { caption(line.texto, source: "Bíblia Livre · \(line.ref)") }
+                else if let said = hud.talk { caption("\(said.speaker): \(said.text)", source: "Narrativa do jogo") }
                 if !model.measure.isEmpty { Text(model.measure).font(.caption2.monospaced()).background(.black.opacity(0.5)) }
             }
             .allowsHitTesting(false)
@@ -76,7 +77,13 @@ struct HUDView: View {
     private func buttons(_ hud: HUDState) -> some View {
         VStack(alignment: .trailing, spacing: 14) {
             Spacer()
-            if let action = hud.action { round(action, symbol: action == "Chamar" ? "hand.wave.fill" : "door.left.hand.open", id: "acao", press: model.act) }
+            if let action = hud.action {
+                round(action, symbol: hud.actionSymbol, id: "acao", press: {})
+                    .accessibilityAction { model.act() }
+                    .buttonStyle(HoldButton(hold: model.holdAction, press: model.act))
+                    // The button can go away under the finger.
+                    .onDisappear { model.holdAction(false) }
+            }
             round(hud.jump, symbol: hud.jump == "Nadar" ? "figure.pool.swim" : "arrow.up", id: "pular", press: model.jump)
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
@@ -95,6 +102,21 @@ struct HUDView: View {
         }
         .accessibilityLabel(label)
         .accessibilityIdentifier(id)
+    }
+}
+
+/// Acts when the finger arrives, not when it leaves, because holding the button throws what he carries.
+private struct HoldButton: ButtonStyle {
+    let hold: (Bool) -> Void
+    let press: () -> Void
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.75 : 1)
+            .onChange(of: configuration.isPressed) { _, down in
+                hold(down)
+                if down { press() }
+            }
     }
 }
 

@@ -40,13 +40,17 @@ final class SceneAssets: @unchecked Sendable {
     var terrainSize: Double { terrain.size }
     let hero: HeroAssets?
     let coverField: CoverField
+    let loose: LoosePieces
+    let people: PeopleAssets
 
-    init(device: MTLDevice, settings: QualitySettings, world: Cafarnaum, scenery: SceneryFile, hero data: Data?) throws {
+    init(device: MTLDevice, settings: QualitySettings, world: Cafarnaum, scenery: SceneryFile, objects: ObjectPhysics, catalog: PersonCatalog,
+         hero data: Data?) throws {
         guard let queue = device.makeCommandQueue() else { throw LoadError("O Metal não abriu a fila de comandos.") }
         self.device = device
         self.queue = queue
         self.settings = settings
         terrain = world.terrain
+        loose = try LoosePieces(scenery, objects)
         coverField = CoverField(world.terrain, scenery.solids.cover(world.routes))
         func copy(_ bytes: UnsafeRawBufferPointer) throws -> MTLBuffer {
             guard let start = bytes.baseAddress, let b = device.makeBuffer(bytes: start, length: bytes.count, options: .storageModeShared)
@@ -67,6 +71,7 @@ final class SceneAssets: @unchecked Sendable {
         let images = TextureLoader(device: device, queue: queue)
         (albedo, detail) = try images.surfaces(size: settings.textureSize)
         village = try Village(scenery, images: images, halfTextures: settings.tier == .essencial, buffer: copy)
+        people = try PeopleAssets(tier: settings.tier, catalog: catalog, images: images, buffer: copy)
         clouds = try images.texture(Resource.data("sky/clouds-background.webp"), width: 2048, height: 1024, color: true, mipmaps: false)
         heights = try images.heights(world.terrain)
         waves = try images.waves()

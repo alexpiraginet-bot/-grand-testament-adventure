@@ -10,7 +10,10 @@ struct HUDState: Equatable {
     /// Direction of the goal from straight ahead, in steps of 5 degrees.
     var bearing = 0
     var line: Fala?
+    /// What somebody said in the street, never a quotation.
+    var talk: SpokenLine?
     var action: String?
+    var actionSymbol = "hand.tap.fill"
     var jump = "Pular"
     var finished = false
 }
@@ -88,10 +91,15 @@ final class GameModel {
                 let hero = Diagnostics.withoutHero ? nil : try Resource.hero()
                 let scenery = try Resource.scenery()
                 let world = try Cafarnaum(meta: Resource.data("cafarnaum.json"), heights: Resource.data("cafarnaum-heights.json"),
-                                          episode: Resource.data("mc-pescadores.json"), solids: scenery.solids)
+                                          episode: Resource.data("mc-pescadores.json"), scenery: scenery)
                 let settings = QualitySettings(Diagnostics.tier ?? QualityTier(appleFamily: Self.family(of: device)))
-                let assets = try SceneAssets(device: device, settings: settings, world: world, scenery: scenery, hero: hero)
-                return Loaded(game: GameSimulation(world, save: save), assets: assets, writable: writable)
+                let catalog = try PersonCatalog(json: Resource.data("portraits.json"))
+                let objects = ObjectPhysics(land: world.physics, layout: try ObjectLayout.cafarnaum(), budget: .phone)
+                let assets = try SceneAssets(device: device, settings: settings, world: world, scenery: scenery, objects: objects, catalog: catalog, hero: hero)
+                let streets = try StreetPlan(json: Resource.data("ruas.json"), terrain: world.terrain, homes: world.homes, routes: world.routes)
+                let people = Townspeople(streets, catalog: catalog, physics: world.physics, activity: settings.tier >= .ultra ? .high : .light)
+                people.portraits = assets.people.portraits
+                return Loaded(game: GameSimulation(world, save: save, objects: objects, people: people), assets: assets, writable: writable)
             }.value
             game = loaded.game
             assets = loaded.assets
@@ -129,7 +137,7 @@ final class GameModel {
 
     /// The renderer asks for one frame at a time, on the main thread.
     func frame(_ dt: Double, portrait: Bool) -> FrameState? {
-        guard let game else { return nil }
+        guard let game, let objects = game.objects, let people = game.people else { return nil }
         if stage == .playing || game.missions.phase == .intro {
             if Diagnostics.walksRoute { followRoute(game) }
             let events = game.update(dt, stage == .playing ? input : GameInput(), now: Self.now)
@@ -146,7 +154,7 @@ final class GameModel {
         }
         return FrameState(camera: game.camera(portrait: portrait), time: game.time,
                           hero: (Point3(x: game.hero.pos.x, y: game.motion.y, z: game.hero.pos.z), game.hero.heading, game.walkTime, game.walkWeight),
-                          doors: doors, rings: game.contacts.rings)
+                          doors: doors, rings: game.contacts.rings, objects: objects, people: people)
     }
 
     private func followRoute(_ game: GameSimulation) {
@@ -176,11 +184,13 @@ final class GameModel {
         h.notice = game.notice.isEmpty ? Journey.sceneNotice(s, distance: away) : game.notice
         h.line = s.line
         h.finished = s.phase == .done
-        switch game.action {
-        case .call: h.action = "Chamar"
-        case .openDoor: h.action = "Abrir porta"
-        case .closeDoor: h.action = "Fechar porta"
-        case nil: break
+        h.talk = game.talk.current
+        h.action = game.target?.label
+        h.actionSymbol = switch game.action {
+        case .call, .passage: "hand.wave.fill"
+        case .openDoor, .closeDoor: "door.left.hand.open"
+        case .talk: "bubble.left.fill"
+        case .object, nil: "hand.tap.fill"
         }
         switch game.motion.button {
         case .jump: h.jump = "Pular"
@@ -194,6 +204,8 @@ final class GameModel {
 
     func leaving() {
         release()
+        input.actionHeld = false
+        game?.objects?.hands.cancelPress()
         writeSave()
     }
 
@@ -207,6 +219,8 @@ final class GameModel {
 
     func jump() { input.jump = true }
     func act() { input.action = true }
+    /// The finger is on the action button. Holding it throws what he carries.
+    func holdAction(_ down: Bool) { input.actionHeld = down }
 
     func moveStick(origin: ScreenPoint, touch: ScreenPoint) {
         let s = Joystick.vector(origin: origin, touch: touch)

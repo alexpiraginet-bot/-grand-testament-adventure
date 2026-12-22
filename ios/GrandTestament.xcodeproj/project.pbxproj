@@ -13,9 +13,17 @@
 			isa = PBXBuildFile;
 			fileRef = 79B2BC98A6E109BE77C4ADAF;
 		};
+		2A4E3366BB796F5F57F896C2 = {
+			isa = PBXBuildFile;
+			fileRef = 060AEC77DBB2A84638E2A22F;
+		};
 		2BE95CD8704B19FE2D523312 = {
 			isa = PBXBuildFile;
 			fileRef = AD9B5A1BA16D5F89B13C9B31;
+		};
+		3B12B9A139D01F07B612EE85 = {
+			isa = PBXBuildFile;
+			fileRef = 3B8B9ECE571567505A47DCC4;
 		};
 		3E2D0C982CFCFF4B36CAD219 = {
 			isa = PBXBuildFile;
@@ -45,6 +53,10 @@
 			isa = PBXBuildFile;
 			fileRef = 736C286074165FD4A4D38C14;
 		};
+		A550670CF8225E46938581EA = {
+			isa = PBXBuildFile;
+			fileRef = CD66B7FE0F2FB3E5298B85B4;
+		};
 		CE07F17127F9CC2E19BCB318 = {
 			isa = PBXBuildFile;
 			fileRef = 07EEF264968312F403D2192F;
@@ -64,11 +76,25 @@
 			remoteGlobalIDString = 9DD26579D354A6B98EA85C1F;
 			remoteInfo = GrandTestament;
 		};
+		060AEC77DBB2A84638E2A22F = {
+			isa = PBXFileReference;
+			lastKnownFileType = folder;
+			name = "residents-hd";
+			path = "../public/residents-hd";
+			sourceTree = "<group>";
+		};
 		07EEF264968312F403D2192F = {
 			isa = PBXFileReference;
 			lastKnownFileType = folder;
 			name = PrivateAssets;
 			path = PrivateAssets;
+			sourceTree = "<group>";
+		};
+		3B8B9ECE571567505A47DCC4 = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.json;
+			name = portraits.json;
+			path = ../src/data/portraits.json;
 			sourceTree = "<group>";
 		};
 		450BDEC8F1C2A344506F3A1A = {
@@ -148,6 +174,13 @@
 			path = ../public/grove;
 			sourceTree = "<group>";
 		};
+		CD66B7FE0F2FB3E5298B85B4 = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.json;
+			name = ruas.json;
+			path = Dados/ruas.json;
+			sourceTree = "<group>";
+		};
 		D57C8D5F3B28A188554EDC35 = {
 			isa = PBXFileReference;
 			lastKnownFileType = file;
@@ -214,6 +247,9 @@
 				749F0CC9F3423225C98F0529,
 				736C286074165FD4A4D38C14,
 				FBD3524341ADFA8FF4D511C9,
+				3B8B9ECE571567505A47DCC4,
+				CD66B7FE0F2FB3E5298B85B4,
+				060AEC77DBB2A84638E2A22F,
 				A5A7C2F7E84EF785D7149DC2,
 				79B2BC98A6E109BE77C4ADAF,
 				7E9703CB92D0158B1B642FDE,
@@ -318,6 +354,9 @@
 				7EB711A4DD68716D2110FD78,
 				A3772519B9DAFC6113A93F6F,
 				4C8B3EBEFCFE6277C3E494FE,
+				3B12B9A139D01F07B612EE85,
+				A550670CF8225E46938581EA,
+				2A4E3366BB796F5F57F896C2,
 				EA9001DD1D2D8C3B2FA8EDC9,
 				258C02B84388D6FD54AC0DB8,
 				3E2D0C982CFCFF4B36CAD219,

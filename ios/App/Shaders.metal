@@ -218,7 +218,7 @@ struct SceneryInstance {
     packed_uchar4 color;
     packed_short4 rotation;
     packed_half3 scale;
-    ushort unused;
+    ushort object;           // the loose object it belongs to, plus one
 };
 
 struct SceneryPiece {
@@ -486,6 +486,74 @@ fragment float4 heroFragment(Varyings in [[stage_in]], constant Frame &f [[buffe
     float3 bent = bend(n, in.world, in.uv, normalMap.sample(repeatSampler, in.uv).xyz * 2 - 1);
     float roughness = max(roughnessMap.sample(repeatSampler, in.uv).g, 0.35);
     return float4(withFog(shade(albedo, roughness, bent, v, sunlight(in.world, n, f, shadowMap), f), in.world, f), 1);
+}
+
+// MARK: Residents (GTACore/Townspeople.swift)
+
+struct PersonVaryings {
+    float4 position [[position]];
+    float3 world;
+    float3 normal;
+    float2 uv;
+    float3 dye;
+    float roughness [[flat]];
+};
+
+/// `joints` holds the 31 of the skeleton, then the place in the world, then the colour of the cloth.
+vertex PersonVaryings personVertex(uint id [[vertex_id]], const device SkinnedVertex *v [[buffer(0)]], constant Frame &f [[buffer(1)]],
+                                   const device float4x4 *joints [[buffer(4)]], const device float *strength [[buffer(5)]],
+                                   constant float2 &part [[buffer(6)]]) {
+    PersonVaryings out;
+    float4x4 m = joints[31] * skin(v[id], joints);
+    out.world = (m * float4(float3(v[id].position), 1)).xyz;
+    out.position = f.viewProjection * float4(out.world, 1);
+    out.normal = (m * float4(float3(v[id].normal), 0)).xyz;
+    out.uv = float2(v[id].uv[0], 1 - v[id].uv[1]);
+    out.dye = part.y > 0 ? 1 + (joints[32][0].rgb - 1) * strength[id] : float3(1);
+    out.roughness = part.x;
+    return out;
+}
+
+fragment float4 personFragment(PersonVaryings in [[stage_in]], bool front [[front_facing]], constant Frame &f [[buffer(1)]],
+                               texture2d<float> colorMap [[texture(0)]], texture2d<float> normalMap [[texture(1)]],
+                               depth2d_array<float> shadowMap [[texture(2)]], texture2d<float> surfaceMap [[texture(3)]]) {
+    if (mirrored && in.world.y < -0.01) discard_fragment();
+    float3 n = normalize(in.normal) * (front ? 1.0 : -1.0), v = normalize(f.eye.xyz - in.world);
+    float3 albedo = colorMap.sample(repeatSampler, in.uv).rgb * in.dye;
+    float light = dot(n, f.sun.xyz) > 0 ? sunlight(in.world, n, f, shadowMap, mirrored) : 0;
+    if (mirrored) return float4(withFog(shade(albedo, in.roughness, n, v, light, f), in.world, f), 1);
+    float3 relief = (normalMap.sample(repeatSampler, in.uv).xyz * 2 - 1) * float3(0.34, -0.34, 1);
+    float2 surface = surfaceMap.sample(repeatSampler, in.uv).rg;
+    float3 bent = bend(n, in.world, in.uv, relief);
+    return float4(withFog(shade(albedo, in.roughness * surface.g, bent, v, light, f, 1 + 0.42 * (surface.r - 1)), in.world, f), 1);
+}
+
+/// Baskets are stretched to the hands, so the normal turns with the inverse of each axis.
+vertex Varyings basketVertex(uint id [[vertex_id]], uint instance [[instance_id]], const device StaticVertex *v [[buffer(0)]],
+                             constant Frame &f [[buffer(1)]], const device float4x4 *model [[buffer(2)]]) {
+    Varyings out;
+    float4x4 m = model[instance];
+    float3 n = float3(v[id].normal), x = m[0].xyz, y = m[1].xyz, z = m[2].xyz;
+    out.world = (m * float4(float3(v[id].position), 1)).xyz;
+    out.position = f.viewProjection * float4(out.world, 1);
+    out.normal = x * (n.x / dot(x, x)) + y * (n.y / dot(y, y)) + z * (n.z / dot(z, z));
+    out.uv = 0;
+    out.color = float3(v[id].color);
+    out.surface = 0;
+    return out;
+}
+
+fragment float4 basketFragment(Varyings in [[stage_in]], bool front [[front_facing]], constant Frame &f [[buffer(1)]],
+                               depth2d_array<float> shadowMap [[texture(2)]]) {
+    if (mirrored && in.world.y < -0.01) discard_fragment();
+    float3 n = normalize(in.normal) * (front ? 1.0 : -1.0), v = normalize(f.eye.xyz - in.world);
+    float light = dot(n, f.sun.xyz) > 0 ? sunlight(in.world, n, f, shadowMap, mirrored) : 0;
+    return float4(withFog(shade(in.color, 0.91, n, v, light, f), in.world, f), 1);
+}
+
+vertex float4 staticShadow(uint id [[vertex_id]], uint instance [[instance_id]], const device StaticVertex *v [[buffer(0)]],
+                           constant Frame &f [[buffer(1)]], const device float4x4 *model [[buffer(2)]], constant uint &cascade [[buffer(6)]]) {
+    return f.shadow[cascade] * (model[instance] * float4(float3(v[id].position), 1));
 }
 
 // MARK: Lake
