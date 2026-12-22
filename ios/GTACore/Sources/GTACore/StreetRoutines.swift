@@ -1,4 +1,5 @@
-// Who lives in the streets and what they do all day: port of src/street-routines.ts without the regional towns.
+// Who lives in the streets and what they do all day: port of src/street-routines.ts. The people of
+// the regional towns are in Galilee/Townsfolk.swift.
 // The order of the random draws is part of the cast.
 import Foundation
 
@@ -19,9 +20,9 @@ private func crosses(_ a: Vec2, _ b: Vec2, _ box: Obstacle, _ radius: Double) ->
     }
     return true
 }
-private func step(_ a: Vec2, _ d: Double, _ bearing: Double) -> Vec2 { Vec2(a.x + d * sin(bearing), a.z - d * cos(bearing)) }
+func step(_ a: Vec2, _ d: Double, _ bearing: Double) -> Vec2 { Vec2(a.x + d * sin(bearing), a.z - d * cos(bearing)) }
 
-private struct Job {
+struct Job {
     var purpose: Purpose
     var vendor: Station?
     var watch: Vec2?
@@ -37,9 +38,9 @@ private let tau = 2 * Double.pi
 
 /// Movement is a set of checked links between real stops, never a random walk.
 final class RoutinePlanner {
-    private let plan: StreetPlan
+    let plan: StreetPlan
     private let models: [Wardrobe]
-    private let space: StreetSpace
+    let space: StreetSpace
     private let bodies: StreetNeighbours
     private var people: [Resident] = []
     private var random = SeededRandom(14325), styles = SeededRandom(93487)
@@ -49,8 +50,8 @@ final class RoutinePlanner {
         self.plan = plan; self.models = models; self.space = space; self.bodies = bodies
     }
 
-    private func r() -> Double { random.next() }
-    private func free(_ p: Vec2, _ d: Double = 1.19) -> Bool { !bodies.blocked(p.x, p.z, d - residentRadius) && space.clear(p, p) }
+    func r() -> Double { random.next() }
+    func free(_ p: Vec2, _ d: Double = 1.19) -> Bool { !bodies.blocked(p.x, p.z, d - residentRadius) && space.clear(p, p) }
 
     /// Distinct people and dyes for those who trade or meet close to each other.
     private func wardrobe(_ p: Vec2, _ job: Job) -> (model: Wardrobe, palette: Int) {
@@ -111,7 +112,7 @@ final class RoutinePlanner {
     }
 
     @discardableResult
-    private func add(_ p: Vec2, _ bearing: Double, _ job: Job) -> Resident {
+    func add(_ p: Vec2, _ bearing: Double, _ job: Job) -> Resident {
         bodies.collect(p, 25, into: &nearby)
         let (model, palette) = wardrobe(p, job)
         let route = job.route ?? [p], walks = route.count > 1
@@ -133,7 +134,7 @@ final class RoutinePlanner {
 
     /// Two people turned to each other with nothing between them. One visits the next lane before returning.
     @discardableResult
-    private func pair(_ p: Vec2, _ q: Vec2, _ bearing: Double, _ occupation: Int? = nil, stay: Bool = false, preferred: Int? = nil) -> Bool {
+    func pair(_ p: Vec2, _ q: Vec2, _ bearing: Double, _ occupation: Int? = nil, stay: Bool = false, preferred: Int? = nil) -> Bool {
         if squared(p, q) < 1.22 * 1.22 || !free(p, 1.45) || !free(q, 1.45) || !space.clear(p, q) { return false }
         let host = add(p, heading(from: p, to: q), Job(purpose: .conversation, watch: q, occupation: occupation, preferred: preferred))
         let route = stay ? nil : walk(q, bearing, short: true)
@@ -215,6 +216,7 @@ final class RoutinePlanner {
         // Local errands come last, so the established cast stays stable.
         if let bakery { errands(bakery) }
         if let harbor = plan.harbor { carriers(harbor) }
+        if let region = plan.region { townsfolk(region) }
         return people
     }
 
