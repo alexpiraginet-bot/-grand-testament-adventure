@@ -55,7 +55,7 @@ export function recordedStreets(data) {
     }}};
 }
 
-function record() {
+export function record(digits = 5) {
   // Only the size of the wall model matters for its place.
   const {min, max} = json('src/data/tripo-assets.json').assets['muro-pedra'].bounds;
   const wall = new THREE.BoxGeometry(...max.map((v, i) => v - min[i])).translate(...max.map((v, i) => (v + min[i]) / 2));
@@ -70,7 +70,7 @@ function record() {
   const ladders = roofLadders(homes, physics).map(roofFootprint);
   const harbor = setupHarbor(new THREE.Scene(), terrain, {}, true);
   const {trunks} = plantVillage(terrain, keep, [...town, ...work.map(t => t.box), ...ladders, ...thresholds, ...harbor.obstacles], true);
-  const n = v => Number(v.toFixed(5)), box = b => [b.x, b.z, b.hx, b.hz, b.rot, b.bottom, b.top].map(n);
+  const n = v => Number(v.toFixed(digits)), box = b => [b.x, b.z, b.hx, b.hz, b.rot, b.bottom, b.top].map(n);
   return {fonte: 'ios/tools/gerar-ruas.mjs', caixas: '[x, z, hx, hz, rot, bottom, top]', details: details.map(box),
     work: work.map(t => ({box: box(t.box), approach: [n(t.approach.x), n(t.approach.z)]})),
     story: story.map(s => [s.ax, s.az, s.bx, s.bz, s.r].map(n)), ladders: ladders.map(box), trunks: trunks.map(box),

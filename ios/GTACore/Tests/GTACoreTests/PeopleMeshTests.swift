@@ -29,10 +29,13 @@ struct PeopleReference: Decodable {
     struct Town: Decodable { let name: String; let stations: [[Cell]]; let obstacles, count, every: Int; let people: [[Double]] }
     struct Sample: Decodable { let frame: Int; let hero: [Double]; let near: [[Double]] }
     struct Walk: Decodable {
-        let name: String, stops: [[Double]], seconds: Int, speed: Double, level: String, talk: Int
+        let name: String, stops: [[Double]], seconds: Int, speed: Double, level: String, talk, friends: Int
         let events: [[Cell]], samples: [Sample]
     }
     struct Request: Decodable { let place: [Double]; let tries: [[Double]] }
+    struct Scene: Decodable { let frame: Int; let seen: [[Int]]; let cargo: [[Cell]] }
+    struct View: Decodable { let level: String; let place: [Double]; let frames: [Scene] }
+    let views: [View]
     let meshes: [Mesh]
     let wardrobes: [[Int]]
     let poses: [Figure]

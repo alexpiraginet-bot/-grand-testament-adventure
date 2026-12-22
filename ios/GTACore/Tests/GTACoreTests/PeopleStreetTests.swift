@@ -5,7 +5,7 @@ import XCTest
 private let gestures: [Gesture] = [.idle, .greet, .serve, .carry, .work, .pardon]
 private let purposes: [Purpose] = [.vendor, .shopper, .traveller, .neighbour, .conversation, .shore]
 
-private enum Street {
+enum Street {
     static let complete = try! StreetPlan(json: Repo.data("ios/Dados/ruas.json"), terrain: village.terrain, homes: village.homes, routes: village.routes)
     static let simple = StreetPlan(terrain: village.terrain, homes: village.homes, routes: village.routes)
     static let village = try! Shared.world()
@@ -61,7 +61,10 @@ final class PeopleStreetTests: XCTestCase {
                 if d > 0.001 { bearing = atan2(gx, -gz) }
                 let vx = d > 0.001 ? gx / d * walk.speed : 0, vz = d > 0.001 ? gz / d * walk.speed : 0
                 let y = Street.physics.heightAt(p.x, p.z)
-                crowd.update(player: p, dt: dt, eye: Vec2(p.x - sin(bearing) * 4, p.z + cos(bearing) * 4))
+                let friends = (0..<walk.friends).map { k in
+                    Companion(pos: Vec2(p.x + cos(bearing) * Double(k + 1) * 0.9, p.z + sin(bearing) * Double(k + 1) * 0.9), radius: 0.3 + Double(k) * 0.1)
+                }
+                crowd.update(player: p, dt: dt, companions: friends, eye: Vec2(p.x - sin(bearing) * 4, p.z + cos(bearing) * 4))
                 var q = p
                 if walk.speed > 0 {
                     q = crowd.moveHero(Street.physics, p, dx: vx * dt, dz: vz * dt, feetY: y, grounded: true)

@@ -10,6 +10,7 @@ import {gripBasket} from '../../src/portage-grip.ts';
 import {cargoFor} from '../../src/street-cargo.ts';
 import {cargoGeometry} from '../../src/portage-art.ts';
 import {StreetCrowd} from '../../src/residents.ts';
+import {CrowdScene} from '../../src/crowd-scene.ts';
 import {VillagePhysics} from '../../src/village-physics.ts';
 import {aboveStreet} from '../../src/roof-visit.ts';
 import {rng} from '../../src/world-layout.ts';
@@ -115,7 +116,7 @@ const towns = [['simple', simple, 9], ['complete', complete, 1]].map(([name, pla
 
 const world = new VillagePhysics(complete.terrain, complete.homes, complete.exterior);
 const state = r => [r.id, ...[r.x, r.z, r.y, r.heading, r.stride, r.speed, r.look].map(v => round(v, 4)), GESTURES.indexOf(r.gesture), r.lod];
-function walk({name, stops, seconds, speed, level = 'light', talk = 0}) {
+function walk({name, stops, seconds, speed, level = 'light', talk = 0, friends = 0}) {
   const crowd = roll(complete), dt = 1 / 60, frames = seconds * 60, samples = [], events = [];
   crowd.setDensity(level);
   let p = {...stops[0]}, next = 1, bearing = 0, patience = 0;
@@ -126,7 +127,9 @@ function walk({name, stops, seconds, speed, level = 'light', talk = 0}) {
     if (d > .001) bearing = Math.atan2(gx, -gz);
     const vx = d > .001 ? gx / d * speed : 0, vz = d > .001 ? gz / d * speed : 0, y = world.heightAt(p.x, p.z);
     const eye = {x: p.x - Math.sin(bearing) * 4, z: p.z + Math.cos(bearing) * 4};
-    crowd.update(p, dt, [], eye);
+    // Friends follow in a row on the hero's right.
+    const row = Array.from({length: friends}, (_, k) => ({x: p.x + Math.cos(bearing) * (k + 1) * .9, z: p.z + Math.sin(bearing) * (k + 1) * .9, radius: .3 + k * .1}));
+    crowd.update(p, dt, row, eye);
     let q = {...p};
     if (speed) {
       const high = y > 1.5 && aboveStreet(world, p, y), step = high ? {x: vx * dt, z: vz * dt} : crowd.pass(p, vx * dt, vz * dt);
@@ -142,7 +145,7 @@ function walk({name, stops, seconds, speed, level = 'light', talk = 0}) {
     p = {x: q.x, z: q.z};
     if (i % 60 === 0 || i === 1) samples.push({frame: i, hero: [round(p.x, 4), round(p.z, 4)], near: crowd.near.map(state)});
   }
-  return {name, stops: stops.map(s => [s.x, s.z]), seconds, speed, level, talk, events, samples};
+  return {name, stops: stops.map(s => [s.x, s.z]), seconds, speed, level, talk, friends, events, samples};
 }
 const at = i => ({x: round(complete.market[i].approach.x, 5), z: round(complete.market[i].approach.z, 5)});
 const span = r => r.route.reduce((n, p, i) => n + (i ? Math.hypot(p.x - r.route[i - 1].x, p.z - r.route[i - 1].z) : 0), 0);
@@ -157,7 +160,7 @@ const pier = complete.harbor.piers[0];
 const walks = [
   walk({name: 'parado no mercado', stops: [at(2), at(2)], seconds: 12, speed: 0}),
   walk({name: 'contra o fluxo do mercado', stops: against(at(2), 0), seconds: 22, speed: 1.5, talk: 170}),
-  walk({name: 'correndo na rua da partida', stops: against(homeward, 1), seconds: 16, speed: 3.4}),
+  walk({name: 'correndo na rua da partida', stops: against(homeward, 1), seconds: 16, speed: 3.4, friends: 2}),
   walk({name: 'cais', stops: [{x: pier.x, z: pier.z + 9}, {x: pier.x, z: pier.z + 9}], seconds: 8, speed: 0, level: 'high'}),
 ];
 
@@ -197,7 +200,27 @@ for (const i of [2, 40, 77, 120]) {
   requests.push({place: [place.x, place.z], tries});
 }
 
-const out = {fonte: 'ios/tools/gerar-referencias-pessoas.mjs', meshes, wardrobes: clothes, poses, blend, baskets, towns, walks, contacts, requests};
+// ---- who is drawn, with which level and basket, while the camera goes round the hero
+const views = ['light', 'high'].map(level => {
+  const scene = new CrowdScene(), crowd = new StreetCrowd(complete, models, level === 'light'), place = {x: round(at(2).x), z: round(at(2).z)}, frames = [];
+  scene.crowd = crowd;
+  // The portrait of the potter is still loading, as a slow file would be.
+  for (const [id, model] of portraits) scene.portraits.models.set(id, id === 'oleiro' ? new Portrait(model.spec, [model.levels[1], ...model.levels.slice(1)], blank, blank) : model);
+  for (let i = 0; i < 240; i++) {
+    const a = i < 120 ? i * .02 : 3 + i * .01, p = {x: place.x + i * .01, z: place.z}, reach = i < 60 ? 2.4 : 4.4;
+    const y = world.heightAt(p.x, p.z), eye = new THREE.Vector3(round(p.x - Math.sin(a) * reach), round(y + 2.4), round(p.z + Math.cos(a) * reach));
+    scene.update(p, eye, world, i ? 1 / 60 : 0, []);
+    if (i % 24 && i !== 121) continue;
+    const seen = scene.diagnostics().agents.filter(r => r.visible).map(r => {
+      const actor = scene.active.get(r.id).actor;
+      return [r.id, actor.lod, actor.palette];
+    });
+    frames.push({frame: i, seen, cargo: scene.root.children[0].children.filter(m => m.visible).map(m => [m.name, m.count]).sort()});
+  }
+  return {level, place: [place.x, place.z], frames};
+});
+
+const out = {fonte: 'ios/tools/gerar-referencias-pessoas.mjs', meshes, wardrobes: clothes, poses, blend, baskets, towns, walks, contacts, requests, views};
 const text = JSON.stringify(out) + '\n';
 if (process.argv.includes('--conferir')) {
   if (readFileSync(target, 'utf8') !== text) { console.error('people.json is out of date: run gerar-referencias-pessoas.mjs'); process.exit(1); }

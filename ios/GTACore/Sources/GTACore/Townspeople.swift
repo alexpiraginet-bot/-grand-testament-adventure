@@ -1,0 +1,98 @@
+// Who is drawn now, at which detail and in which pose: port of src/crowd-scene.ts and src/portage.ts without the drawing.
+import Foundation
+
+public struct DrawnBasket: Sendable {
+    public let kind: Cargo
+    /// See `BasketMesh(_:level:)`.
+    public let level: Int
+    /// Basket mesh to world.
+    public let transform: Mat4
+}
+
+/// One person to draw in this frame.
+public struct DrawnPerson: Sendable {
+    /// The same person in every session.
+    public let id: Int
+    /// Key of the figure in `PersonCatalog.people`: which mesh and which pictures.
+    public let figure: String
+    /// Cloth dye for `personDye(palette:male:)`.
+    public let palette: Int
+    /// Feet, in the coordinates of the world: x east, y up, z south.
+    public let position: Point3
+    /// 0 is north (−z) and π/2 is east. Already inside `root`.
+    public let heading: Double
+    /// 0 is the only level of the portrait file; 1, 2 and 3 are `levels[0...2]` of the street file.
+    public let level: Int
+    /// Model to world. The mesh faces +z and is scaled to the height and breadth of the person.
+    public let root: Mat4
+    public let basket: DrawnBasket?
+    /// The original drops the shadow of the farthest level.
+    public var castsShadow: Bool { level < 3 }
+}
+
+public final class Townspeople {
+    public let crowd: StreetCrowd
+    /// Figures whose portrait file is already on the GPU. Until then their closest people wear the best street level.
+    public var portraits: Set<String> = []
+    /// In the order of `crowd.near`, nearest first, without the ones hidden behind walls.
+    public private(set) var drawn: [DrawnPerson] = []
+
+    private struct Entry { let actor: PersonActor; var visible = true; var next = 0.0 }
+    private let physics: VillagePhysics
+    private let figures: [PersonFigure]
+    private var active: [Int: Entry] = [:]
+    private var lastEye = Point3(x: .infinity, y: .infinity, z: .infinity)
+    private var time = 0.0
+
+    /// `physics` answers whether a wall hides somebody. Pass the one the hero walks in.
+    public init(_ plan: StreetPlan, catalog: PersonCatalog, physics: VillagePhysics, activity: StreetActivity = .light) {
+        crowd = StreetCrowd(plan, activity: activity)
+        figures = PersonCatalog.cast.indices.map { PersonFigure(catalog.person(model: $0)) }
+        self.physics = physics
+    }
+
+    /// Once per frame, after the hero has moved. `eye` is the camera. With `dt` 0 nobody moves, as in a pause.
+    @discardableResult
+    public func update(player: Vec2, feetY: Double, dt: Double, eye: Point3, companions: [Companion] = []) -> [DrawnPerson] {
+        time += dt
+        // A camera cut cannot wait for the next line-of-sight test.
+        let dx = eye.x - lastEye.x, dy = eye.y - lastEye.y, dz = eye.z - lastEye.z
+        let cut = dx * dx + dy * dy + dz * dz > (dt == 0 ? 0.03 * 0.03 : 1)
+        lastEye = eye
+        crowd.update(player: player, dt: dt, companions: companions, eye: Vec2(eye.x, eye.z), inLane: !crowd.isAbove(physics, player, feetY))
+        let wanted = Set(crowd.near.map(\.id))
+        for id in active.keys where !wanted.contains(id) { active[id] = nil }
+        drawn.removeAll(keepingCapacity: true)
+        for r in crowd.near {
+            var e = active[r.id] ?? Entry(actor: PersonActor(figures[r.model]))
+            // People within 8 m are always drawn: nobody may become an invisible obstacle.
+            if squared(r.pos, player) < 8 * 8 {
+                e.visible = true
+            } else if cut || time >= e.next {
+                e.next = time + 0.13 + Double(r.id % 7) * 0.027
+                e.visible = sees(eye, r, r.height) || sees(eye, r, 0.79)
+            }
+            active[r.id] = e
+            if e.visible { drawn.append(pose(r, e.actor, dt, hypot(r.pos.x - eye.x, r.pos.z - eye.z))) }
+        }
+        return drawn
+    }
+
+    /// 31 skinning matrices in the space of the mesh: world = root × Σ weight × joints[joint] × vertex.
+    public func joints(of id: Int) -> [Mat4] { active[id]?.actor.joints ?? [] }
+
+    private func sees(_ eye: Point3, _ r: Resident, _ up: Double) -> Bool { physics.ray(eye, Point3(r.pos, y: r.y + up), radius: 0.015) == 1 }
+
+    private func pose(_ r: Resident, _ actor: PersonActor, _ dt: Double, _ distance: Double) -> DrawnPerson {
+        let figure = actor.figure.spec.id
+        actor.update(r, dt: dt, distance: distance, portrait: portraits.contains(figure))
+        var basket: DrawnBasket?
+        if let frame = actor.basket, let kind = cargo(for: r) {
+            let level = actor.level == 0 && crowd.activity != .light ? 0 : actor.level < 3 ? 1 : 2
+            basket = DrawnBasket(kind: kind, level: level, transform: actor.root * frame)
+        }
+        // The first merchant of the opening scene keeps the undyed cloth.
+        return DrawnPerson(id: r.id, figure: figure, palette: r.station?.id == 0 ? 0 : r.palette, position: Point3(r.pos, y: r.y),
+                           heading: r.heading, level: actor.level, root: actor.root, basket: basket)
+    }
+}
