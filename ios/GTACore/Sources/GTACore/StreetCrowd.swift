@@ -1,0 +1,211 @@
+// The inhabitants of Capernaum and their life around the hero: port of `StreetCrowd` in src/residents.ts.
+// The regional caravans and the walk to the well with a neighbour are not here.
+import Foundation
+
+/// How many people move at once (src/simulation-settings.ts). It never changes who they are or where they live.
+public enum StreetActivity: String, CaseIterable, Sendable {
+    case light, high, ultra, max
+    public var range: Double { [38, 70, 90, 118][index] }
+    public var limit: Int { [40, 100, 156, 240][index] }
+    private var index: Int { Self.allCases.firstIndex(of: self)! }
+}
+
+/// What to say on a button for the person in front of the hero.
+public struct StreetOffer: Equatable, Sendable {
+    public let resident: Int
+    public let label: String
+}
+
+public final class StreetCrowd {
+    /// Everybody, by id. About a thousand; only the ones in `near` move.
+    public let people: [Resident]
+    /// The people simulated and drawn now, nearest first.
+    public private(set) var near: [Resident] = []
+    public var activity: StreetActivity {
+        didSet { if activity != oldValue { last = Vec2(.infinity, .infinity) } }
+    }
+
+    private let bodies = StreetNeighbours()
+    private let space: StreetSpace
+    private let motion: StreetMotion
+    private let contact: StreetContact
+    private let selection: Selection
+    private var last = Vec2(.infinity, .infinity)
+    private var neighbours: [Resident] = [], ranked: [Resident] = []
+    private var distances: [Double]
+
+    private final class Selection {
+        var on: [Bool]
+        init(_ n: Int) { on = [Bool](repeating: false, count: n) }
+    }
+
+    public init(_ plan: StreetPlan, wardrobes: [Wardrobe] = Wardrobe.all, activity: StreetActivity = .light) {
+        self.activity = activity
+        let space = StreetSpace(plan), bodies = bodies
+        let people = RoutinePlanner(plan, wardrobes, space, bodies).cast()
+        let selection = Selection(people.count)
+        self.space = space
+        self.people = people
+        self.selection = selection
+        distances = [Double](repeating: 0, count: people.count)
+        motion = StreetMotion(space, bodies, people, plan.harbor)
+        let harbor = plan.harbor
+        contact = StreetContact(bodies, isNear: { selection.on[$0.id] }, label: Self.label) { r, side, dx, dz in
+            let x = r.pos.x - dz * side * 0.63, z = r.pos.z + dx * side * 0.63
+            if bodies.blocked(x, z, heroRadius) { return false }
+            if r.deck { return harbor?.deckHeight(x, z) != nil }
+            // The hero may use the approaches reserved for conversations, stalls and the story.
+            if !space.blocked(Vec2(x - 0.46 * dx, z - 0.46 * dz), Vec2(x + 0.46 * dx, z + 0.46 * dz), vendor: true) { return true }
+            if r.station != nil { return false }
+            // A narrow aisle may only fit both shoulders if the walker steps across.
+            let q = Vec2(r.pos.x + dx * stepAhead + dz * side * shortStep, r.pos.z + dz * stepAhead - dx * side * shortStep)
+            let gap = bodyRadius + heroRadius + 0.01 - shortStep
+            let h = Vec2(r.pos.x - dz * side * gap, r.pos.z + dx * side * gap)
+            return !space.blocked(h, h, vendor: true) && space.clear(r.pos, q) && space.clear(q, r.route[r.next])
+        }
+    }
+
+    /// Advances everybody near the hero. `eye` is the camera on the ground plane; people avoid standing between it and
+    /// the hero. `inLane` is false while the hero is above the street, on a roof.
+    public func update(player: Vec2, dt: Double, companions: [Companion] = [], eye: Vec2? = nil, inLane: Bool = true) {
+        let range = activity.range
+        if squared(last, player) > 2.8 * 2.8 || !last.x.isFinite {
+            last = player
+            neighbours = people.filter { squared(player, $0.pos) < (range + 14) * (range + 14) }
+        }
+        ranked.removeAll(keepingCapacity: true)
+        for r in neighbours {
+            let d = squared(player, r.pos)
+            if d >= range * range { continue }
+            distances[r.id] = d
+            ranked.append(r)
+        }
+        let step = dt.isFinite ? max(0, min(dt, 0.105)) : 0
+        contact.tick(player, step)
+        // Prefer the previous occupant at the edge of a full budget, so distant people do not flicker.
+        func order(_ r: Resident) -> Double { distances[r.id] * (selection.on[r.id] ? 0.95 : 1) }
+        ranked.sort { a, b in
+            let x = order(a), y = order(b)
+            return x == y ? a.id < b.id : x < y
+        }
+        for r in near { selection.on[r.id] = false }
+        near.removeAll(keepingCapacity: true)
+        motion.frame(player, step, companions, eye: eye, inLane: inLane)
+        for (i, r) in ranked.prefix(activity.limit).enumerated() {
+            let d2 = distances[r.id]
+            near.append(r)
+            selection.on[r.id] = true
+            r.lod = d2 < 100 && i < 12 ? 0 : d2 < 23 * 23 && i < 40 ? 1 : 2
+            if step > 0 { motion.update(r, step, distance2: d2) }
+        }
+    }
+
+    // MARK: Contact with the hero
+
+    /// The hero's intended step, bent around the shoulders in the way.
+    public func pass(_ p: Vec2, dx: Double, dz: Double) -> Vec2 { contact.pass(p, dx, dz) }
+
+    /// Whether somebody stands at (x, z). Moving away from them is always allowed.
+    public func blocks(_ x: Double, _ z: Double, from p: Vec2) -> Bool {
+        let q = Vec2(x, z), radius = residentRadius + heroRadius
+        return near.contains {
+            let d = squared($0.pos, q)
+            return d < radius * radius && d < squared($0.pos, p)
+        }
+    }
+
+    /// Any inhabitant, near or not. Ask before placing something in the street.
+    public func occupied(_ x: Double, _ z: Double, radius: Double) -> Bool { bodies.blocked(x, z, radius) }
+
+    /// Takes the place of `physics.moveBody` in the hero's movement: the same walls plus the people.
+    public func moveHero(_ physics: VillagePhysics, _ p: Vec2, dx: Double, dz: Double, feetY: Double, grounded: Bool,
+                         other: (Double, Double) -> Bool = { _, _ in false }) -> Vec2 {
+        if isAbove(physics, p, feetY) { return physics.moveBody(p, dx: dx, dz: dz, feetY: feetY, grounded: grounded, other: other) }
+        let step = pass(p, dx: dx, dz: dz)
+        return physics.moveBody(p, dx: step.x, dz: step.z, feetY: feetY, grounded: grounded) { other($0, $1) || self.blocks($0, $1, from: p) }
+    }
+
+    /// On a roof: the people below neither block nor greet.
+    public func isAbove(_ physics: VillagePhysics, _ p: Vec2, _ feetY: Double) -> Bool {
+        if feetY <= 1.5 { return false }
+        let street = physics.heightAt(p.x, p.z)
+        return street >= 0 && feetY > street + bodyHeight
+    }
+
+    /// After the hero has moved on foot: a shoulder that touched somebody starts an apology. nil most of the time.
+    public func brush(_ p: Vec2, vx: Double, vz: Double, feetY: Double, clear: ((Vec2, Vec2) -> Bool)? = nil) -> StreetBump? {
+        contact.brush(p, vx: vx, vz: vz, feetY: feetY, clear: clear)
+    }
+
+    // MARK: Talking
+
+    public static func label(_ r: Resident) -> String {
+        let female = Wardrobe.all.first { $0.id == r.model }?.female == true
+        if let kind = r.station?.kind {
+            switch kind {
+            case .bakery: return female ? "Padeira" : "Padeiro"
+            case .fruit: return "Feirante"
+            case .grains: return female ? "Mercadora" : "Mercador"
+            case .potter: return female ? "Oleira" : "Oleiro"
+            case .fish: return female ? "Pescadora" : "Pescador"
+            case .well, .seat: return female ? "Moradora" : "Morador"
+            }
+        }
+        let trades = [("Tecelão", "Tecelã"), ("Lavrador", "Lavradora"), ("Morador", "Moradora"), ("Artesão", "Artesã"),
+                      ("Pastor", "Pastora"), ("Viajante", "Viajante"), ("Pescador", "Pescadora"), ("Vizinho", "Vizinha")]
+        let trade = trades[r.occupation]
+        return female ? trade.1 : trade.0
+    }
+
+    /// People within reach of a conversation, nearest first.
+    public func talkable(_ p: Vec2) -> [StreetOffer] {
+        near.filter { squared($0.pos, p) < 2.5 * 2.5 }.map { StreetOffer(resident: $0.id, label: "Falar · " + Self.label($0)) }
+    }
+
+    /// They stop, turn to the hero and greet for 4.8 seconds.
+    @discardableResult
+    public func greet(_ id: Int) -> Resident? {
+        guard let r = near.first(where: { $0.id == id }) else { return nil }
+        // The greeting replaces an apology, but the shoulders must still separate on the side agreed at contact.
+        if let reaction = r.reaction, r.station == nil, !r.deck, reaction.motion != .wait { r.passing = reaction }
+        r.reaction = nil
+        r.attention = 4.8
+        r.greeted = true
+        return r
+    }
+
+    private func passagePlan(_ p: Vec2, _ bearing: Double, _ height: Double) -> (r: Resident, dx: Double, dz: Double, q: Vec2, side: Double)? {
+        if !(p.x + p.z + bearing + height).isFinite || height <= 0.06 { return nil }
+        let dx = sin(bearing), dz = -cos(bearing), radius = residentRadius + heroRadius
+        var first = Double.infinity
+        var found: Resident?
+        for a in near where squared(a.pos, p) <= 1.92 * 1.92 {
+            let x = a.pos.x - p.x, z = a.pos.z - p.z, along = dx * x + dz * z, cross = dx * z - dz * x
+            if along <= 0 || abs(cross) > 0.43 { continue }
+            let until = along - (radius * radius - cross * cross).squareRoot()
+            if until < first { first = until; found = a }
+        }
+        guard let r = found, first >= 0.075, r.station == nil, !r.deck, r.detour == nil, r.y > 0.06, abs(r.y - height) <= 0.31,
+              cargo(for: r) == nil, contact.canAsk(r) else { return nil }
+        // A traveller already clearing the line needs no intervention.
+        if r.route.count > 1 && r.wait < 0.52 {
+            let target = r.route[r.next]
+            if (target.x - r.pos.x) * dx + (target.z - r.pos.z) * dz >= -0.18 { return nil }
+        }
+        guard let step = motion.passage(r, p, dx, dz) else { return nil }
+        return (r, dx, dz, step.q, step.side)
+    }
+
+    /// Somebody in the way who could step aside if asked.
+    public func passageOffer(_ p: Vec2, heading: Double, height: Double) -> StreetOffer? {
+        passagePlan(p, heading, height).map { StreetOffer(resident: $0.r.id, label: "Pedir passagem · " + Self.label($0.r)) }
+    }
+
+    public func askPassage(_ id: Int, _ p: Vec2, heading: Double, height: Double) -> StreetBump? {
+        guard let plan = passagePlan(p, heading, height), plan.r.id == id else { return nil }
+        plan.r.detour = .init(at: plan.q)
+        plan.r.stuck = 0
+        plan.r.retry = 0.58
+        return contact.ask(plan.r, plan.dx, plan.dz, plan.side)
+    }
+}
