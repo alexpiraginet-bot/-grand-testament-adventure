@@ -248,7 +248,8 @@ final class FaunaTests: XCTestCase {
         struct Touch: Decodable { let side, t, scale: Double; let palm, reach: [Double] }
         struct Lift: Decodable { let lift: Double; let reach, grip: [Double] }
         struct Pad: Decodable { let vertices, indices: Int; let shade: Double; let lifts: [Lift]; let image: [Int] }
-        let clips: [Clip], touches: [Touch], pad: Pad
+        struct Hand: Decodable { let side, t, scale: Double; let hero, palm, head, wrist, turns: [Double] }
+        let clips: [Clip], touches: [Touch], hands: [Hand], pad: Pad
     }
     static func model(_ kind: AnimalKind) throws -> AnimalModel {
         guard let glb = try? Repo.data("ios/PrivateAssets/\(kind == .donkey ? "jumento" : "galinha")-1024.glb") else { throw XCTSkip("the private animals were not imported") }
@@ -266,6 +267,7 @@ final class FaunaTests: XCTestCase {
         sum /= Double(vertices.count)
         return [low.x, low.y, low.z, high.x, high.y, high.z, sum.x, sum.y, sum.z]
     }
+    private static func measures() throws -> Measures { try JSONDecoder().decode(Measures.self, from: Repo.data("ios/GTACore/Tests/GTACoreTests/Fixtures/fauna-measures.json")) }
     private func compare(_ a: [Double], _ b: [Double], _ eps: Double, _ what: String) {
         XCTAssertEqual(a.count, b.count, what)
         for (v, w) in zip(a, b) { near(v, w, eps, what) }
@@ -273,7 +275,7 @@ final class FaunaTests: XCTestCase {
 
     func testTheRealHenAndTheRealDonkeyMoveAsInTheOriginal() throws {
         let models = try [AnimalKind.chicken: Self.model(.chicken), .donkey: Self.model(.donkey)]
-        let e = try JSONDecoder().decode(Measures.self, from: Repo.data("ios/GTACore/Tests/GTACoreTests/Fixtures/fauna-measures.json"))
+        let e = try Self.measures()
         for c in e.clips {
             let model = models[c.kind == "donkey" ? .donkey : .chicken]!
             compare(reach(model.vertices, model.matrices(model.rig.pose(walking: c.walks ? 1 : 0, c.t, idle: c.t))), c.reach, 1e-4, "\(c.kind) \(c.walks) \(c.t)")
@@ -300,5 +302,19 @@ final class FaunaTests: XCTestCase {
         for (i, v) in DonkeyPad.image().enumerated() { sums[i % 4] += Int(v) }
         for (a, b) in zip(sums, e.pad.image) { near(Double(a), Double(b), 40, "image") }
         XCTAssertEqual([donkey.jointCount, models[.chicken]!.jointCount], [23, 22])
+    }
+
+    /// Without the meshes: the goals of his arm, his back and his eyes.
+    func testHisHandFindsTheNeckAndLeavesIt() throws {
+        var pose = PatPose()
+        for (i, h) in try Self.measures().hands.enumerated() {
+            let hero = Frame3(at: Double3(h.hero[0], h.hero[1], h.hero[2]), turn: Rotation3(yaw: h.hero[3])), touch = NeckTouch(animal: "", side: h.side, t: h.t, scale: h.scale)
+            let palm = (point: Double3(h.palm[0], h.palm[1], h.palm[2]), normal: Double3(h.palm[3], h.palm[4], h.palm[5]))
+            let reach = try XCTUnwrap(pose.update(touch, palm: palm, hero: hero), "\(i)")
+            compare([reach.wrist.x, reach.wrist.y, reach.wrist.z], h.wrist, 1e-5, "wrist \(i)")
+            let bends = reach.body + reach.look(from: Point3(x: h.head[0], y: h.head[1], z: h.head[2])) + [reach.fold].compactMap { $0 }
+            compare(bends.flatMap { [$0.yaw, $0.pitch, $0.roll] }, h.turns, 1e-4, "turns \(i)")
+        }
+        XCTAssertNil(pose.update(NeckTouch(animal: "", side: 1, t: 4, scale: 1), palm: (Double3(), Double3(1, 0, 0)), hero: Frame3()))
     }
 }
