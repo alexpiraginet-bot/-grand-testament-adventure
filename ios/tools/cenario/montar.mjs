@@ -3,6 +3,7 @@ import {readFileSync} from 'node:fs';
 import {THREE, root} from './gancho.mjs';
 
 const load = name => import(new URL('src/' + name, root).href);
+const FLEET = await load('harbor-fleet.ts');
 const json = path => JSON.parse(readFileSync(new URL(path, root)));
 
 /**
@@ -126,7 +127,7 @@ export async function assemble() {
       work.begin(p);
       work.end();
     }},
-  }, crafts: await crafts(work.group)};
+  }, crafts: [...await crafts(work.group), ...boats(shore, harbor)]};
 }
 
 /** The shapes that the app places itself: what stands on the workshop tables, each fragment of what breaks, and the catch of the net. */
@@ -150,6 +151,33 @@ async function crafts(group) {
   return found;
 }
 
+/** The boats and what belongs to the one he rows: the app moves all of it. A boat of the horizon is shared by those of the same sail and colour. */
+function boats(shore, harbor) {
+  const {BOATS, boatPose, SKIFF} = FLEET, found = [], m = new THREE.Matrix4(), kinds = new Map();
+  const own = name => ({name: 'Barco / ' + name, object: shore.getObjectByName({remo: 'Remo com pá de cedro', prancha: 'Prancha de embarque', água: 'Contato dos cascos com a água'}[name])});
+  const part = o => /Velame/.test(o.name) ? 'vela' : 'casco', beside = (x, z, p) => Math.hypot(x - p.x, z - p.z) < .01;
+  BOATS.forEach((plan, i) => {
+    const pose = boatPose(plan, 0, i), key = plan.sail + plan.ink;
+    harbor.update(0, pose);
+    shore.updateMatrixWorld();
+    shore.traverse(o => { if (/^(Pranchas, remos|Velame)/.test(o.name) && beside(o.matrixWorld.elements[12], o.matrixWorld.elements[14], pose)) found.push({name: `Barco / ${i} ${part(o)}`, object: o}); });
+    if (kinds.has(key)) return;
+    kinds.set(key, i);
+    harbor.update(0, {x: pose.x, z: pose.z + 80});
+    shore.traverse(o => {
+      if (!/^Frota ao longe/.test(o.name) || !o.visible) return;
+      for (let k = 0; k < o.count; k++) if (o.getMatrixAt(k, m), beside(m.elements[12], m.elements[14], pose)) found.push({name: `Barco / longe ${i} ${part(o)}`, object: o});
+    });
+  });
+  found.push(own('remo'), own('prancha'), own('água'));
+  // The app gives the foam the light of the hour.
+  found.at(-1).object.material.color.setScalar(1);
+  if (found.length < BOATS.length + kinds.size || !BOATS[SKIFF]) throw Error('Faltam barcos no cenário: ' + found.map(f => f.name).join());
+  return found;
+}
+/** Drawn by `boats`, so not a fixed part of the harbour. */
+const AFLOAT = /^(Pranchas, remos|Velame de linho|Frota ao longe|Contato dos cascos|Amarras dos barcos|Prancha de embarque)/;
+
 /** Where birds sing and the lake is heard, as src/main.ts chooses them along the way. */
 function habitats(terrain, keep, trees) {
   const away = p => Math.min(...keep.map(s => {
@@ -168,7 +196,7 @@ function habitats(terrain, keep, trees) {
 
 /** What a walker or a swimmer finds on the piers: posts with the height of the rope, rails, moored hulls and the faces of rock that look up. */
 async function quay(harbor, shore) {
-  const {BOATS, BOAT_METRES, SKIFF, boatPose} = await load('harbor-fleet.ts'), skiff = BOATS[SKIFF], rock = [], v = new THREE.Vector3(), m = new THREE.Matrix4();
+  const {BOATS, BOAT_METRES, SKIFF, boatPose} = FLEET, skiff = BOATS[SKIFF], rock = [], v = new THREE.Vector3(), m = new THREE.Matrix4();
   const piers = harbor.piers.map((p, index) => ({x: p.x, z: p.z, length: p.length, half: p.half, top: p.top, base: p.base, knots: p.knots.map((row, j) =>
     // The rope opens where the boat of the first voyage is boarded (dockProfiles in src/pier-grip.ts).
     row.map(([x, line, z], i) => [x, line, z, index === 1 && j === 0 && i > 0 && row[i - 1][2] < skiff.z && z > skiff.z ? 0 : .135]))}));
@@ -185,7 +213,9 @@ async function quay(harbor, shore) {
   });
   const hulls = BOATS.map((plan, i) => ({...boatPose(plan, 0, i, () => 0), scale: plan.scale}))
     .map(b => [b.x, b.z, b.yaw, BOAT_METRES.length / 2 * b.scale, BOAT_METRES.beam / 2 * b.scale]);
-  return {piers, hulls, rock, lamps: harbor.lamps.map(l => [l.x, l.y, l.z]), deck: harbor.piers.map(p => ({x: p.x, z: p.z + p.length / 2, hx: p.half, hz: p.length / 2, rot: 0, bottom: -2, top: p.top}))};
+  // Boats of the same sail and colour look the same from afar: the first of them has the shape.
+  const far = BOATS.map(b => BOATS.findIndex(o => o.sail === b.sail && o.ink === b.ink));
+  return {piers, hulls, far, rock, lamps: harbor.lamps.map(l => [l.x, l.y, l.z]), deck: harbor.piers.map(p => ({x: p.x, z: p.z + p.length / 2, hx: p.half, hz: p.length / 2, rot: 0, bottom: -2, top: p.top}))};
 }
 
 const sample = g => {
@@ -209,7 +239,7 @@ export function record({town, market, tables, parts}, part) {
     at(away); at(p);
     group.updateMatrixWorld();
     group.traverseVisible(o => {
-      if (!o.isMesh || !o.geometry.attributes.position.count) return;
+      if (!o.isMesh || !o.geometry.attributes.position.count || part === 'porto' && AFLOAT.test(o.name)) return;
       // House sectors are rebuilt as the player walks, so the content identifies them.
       // The goods of the stalls are separate meshes of a few shared shapes: here they become instances.
       const goods = part === 'feira' && !o.isInstancedMesh && / · [123]$/.test(o.name);
@@ -262,15 +292,9 @@ function swaps(list) {
       for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const o of at.get(cell(x + i, z + j)) ?? []) found.add(o);
     return found;
   };
-  const meets = new Map(), fleet = Math.min(...list.filter(e => /^Frota ao longe/.test(e.name)).map(e => e.near));
+  const meets = new Map();
   for (const e of list) {
     if (!(e.near > 1.5)) continue;
-    // Boats of the horizon always give way to the whole boat, also when no sample came near enough to see the exchange.
-    if (/^Frota ao longe/.test(e.name)) {
-      e.near = fleet;
-      for (const o of around(e)) if (/^(Pranchas, remos|Velame)/.test(o.name) && o.far < fleet + 1) meets.set(o, fleet);
-      continue;
-    }
     const finer = [...around(e)].filter(o => o !== e && o.near < e.near - 1 && o.far <= e.near + 1 && o.far > e.near * .55);
     if (!finer.length) { e.bare = true; continue; }
     for (const o of finer) meets.set(o, Math.min(meets.get(o) ?? Infinity, e.near));

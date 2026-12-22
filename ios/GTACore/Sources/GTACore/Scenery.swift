@@ -51,6 +51,8 @@ public struct SceneryFile {
         }
         public let piers: [Pier]
         public let hulls, walk, sight: [[Double]]
+        /// For each boat, the first one that looks the same from afar.
+        public let far: [Int]
         /// Flames of the oil lamps: x, y, z.
         public let lamps: [[Double]]
         /// Trees where birds sing (0) and places where the lake is heard (1): kind, x, y, z.
@@ -114,7 +116,7 @@ public struct SceneryFile {
         indices = vertices.upperBound..<vertices.upperBound + header.indices * 2
         soilTexels = indices.upperBound..<indices.upperBound + header.soil.columns * header.soil.rows * 2
         rockFaces = (soilTexels.upperBound + 3) & ~3..<((soilTexels.upperBound + 3) & ~3) + header.rock * 36
-        guard header.version == 4, rockFaces.upperBound == full else { throw SceneryError.damaged("versão") }
+        guard header.version == 5, rockFaces.upperBound == full else { throw SceneryError.damaged("versão") }
         let body = Data(try inflate(file[16 + json..<16 + json + packed], full))
         guard body.count == full else { throw SceneryError.damaged("conteúdo") }
         self.body = body
@@ -146,12 +148,12 @@ public struct SceneryFile {
 public struct SceneryChunk: Sendable {
     public let name: String
     public let material, vertexStart, vertexCount, indexStart, indexCount, instanceStart, instanceCount: Int
-    public let castsShadow, sways, floats, isDoor: Bool
+    public let castsShadow, sways, isDoor: Bool
     /// A shape of the ground cover, placed by the app.
     public let isCover: Bool
     /// Some of its instances belong to loose objects: their last two bytes hold the index of the object plus one.
     public let isMovable: Bool
-    /// A shape that `Hearths` places: fire, turning stone and lever.
+    /// A shape that the app places: fire, turning stone, crafts and boats.
     public let isPlaced: Bool
     /// Burns at certain hours: 1 wick at a door, 2 its light on the wall, 3 lamp of a pier.
     public let glow: Int
@@ -169,7 +171,6 @@ public struct SceneryChunk: Sendable {
         material = u(0)
         castsShadow = u(1) & 1 != 0
         sways = u(1) & 4 != 0
-        floats = u(1) & 8 != 0
         isDoor = u(1) & 16 != 0
         isCover = u(1) & 32 != 0
         isMovable = u(1) & 64 != 0

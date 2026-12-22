@@ -4,7 +4,7 @@ import Foundation
 
 public final class Quay {
     public struct Post: Sendable { let u, v, line, sag: Double }
-    struct Hull { let x, z, yaw, half, beam: Double }
+    struct Hull { var x, z, yaw: Double; let half, beam: Double }
 
     private struct Dock { let pier: ObjectPier; let posts: [[Post]] }
     /// A face of rock looking up, with the inverse of its two sides on the ground.
@@ -13,7 +13,7 @@ public final class Quay {
     let piers: [SceneryFile.Quay.Pier]
     private static let ring = 0.13
     private let docks: [Dock]
-    private let hulls: [Hull]
+    private var hulls: [Hull]
     private var faces: [Int: [Face]] = [:]
     private var low = Vec2(.infinity, .infinity), high = Vec2(-.infinity, -.infinity)
     /// Rails, curbs, baskets and posts, only for the walking body. Baskets that can be taken are not here.
@@ -101,6 +101,11 @@ public final class Quay {
     }
 
     // MARK: Boats
+
+    /// Where the boats of the fleet are now.
+    func moor(_ poses: [BoatPose]) {
+        for (i, p) in poses.enumerated() where hulls.indices.contains(i) { (hulls[i].x, hulls[i].z, hulls[i].yaw) = (p.x, p.z, p.yaw) }
+    }
 
     /// How deep the body is inside a hull that narrows towards the bow; not positive outside.
     private func inset(_ f: Hull, _ x: Double, _ z: Double) -> Double {

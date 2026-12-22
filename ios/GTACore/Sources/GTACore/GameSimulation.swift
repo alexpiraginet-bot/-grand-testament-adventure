@@ -63,7 +63,7 @@ public struct CameraPose: Equatable, Sendable {
 public final class GameSimulation {
     public enum Action: Equatable, Sendable {
         case call, openDoor(Int), closeDoor(Int), object(ObjectPrompt.Action), talk(Int), gift(Int), passage(Int)
-        case fixture(Fixture.Kind, Int), station(Int), fillAtShore, teach, net, work(Workshop.Action)
+        case fixture(Fixture.Kind, Int), station(Int), fillAtShore, teach, net, work(Workshop.Action), ride(BoatRide.Action)
     }
 
     public let world: Cafarnaum
@@ -84,6 +84,16 @@ public final class GameSimulation {
     /// The cast net at the first pier, and the workshop tables.
     public let fishing: Fishing?
     public let handwork: Handwork?
+    /// The boats of the lake, and the one he can row from the second pier.
+    public let ride: BoatRide?
+    public private(set) var fleet: [BoatPose] = []
+    private let moorings: [Mooring]
+    /// 0 on land, 1 when the camera has drawn back to show the boat.
+    public private(set) var afloat = 0.0
+    /// Seconds since he last turned the camera.
+    private var lookIdle = 9.0
+    /// The button of the jump offered the water on this side.
+    private var offeredSide = 0.0
     /// The region, the way back, the teaching and the reading. Tests of the bare world have none.
     public private(set) var story: Story?
     public private(set) var storyEvents: [Story.Event] = []
@@ -111,6 +121,7 @@ public final class GameSimulation {
     public private(set) var contacts = LakeContacts()
 
     private var shown: CameraPose?
+    private var walkedFrom = Vec2(0, 0)
     static let margin = 60.0
 
     /// `village` keeps what he did in the houses and at the stalls.
@@ -128,6 +139,10 @@ public final class GameSimulation {
         tasks = VillageTasks(life)
         tasks.bind(save.id, village)
         fishing = world.quay?.piers.first.map(Fishing.init)
+        ride = world.quay.flatMap { quay in
+            BoatRide(world.terrain, piers: quay.piers.map { ($0.x, $0.z, $0.length, $0.half, $0.top) }, story: WorldMeta.point(world.terrain.meta.points.barco))
+        }
+        moorings = Mooring.lines(world.quay?.piers ?? [])
         handwork = people.map { [life] in Handwork(life, $0.worktops) }
         handwork?.bind(save.id, village)
         story = bible.map { Story(world, bible: $0, lesson: lesson, place: place, save: save.id, store: village, margin: Self.margin) }
@@ -191,6 +206,7 @@ public final class GameSimulation {
         hero.heading = heading(from: hero.pos, to: world.goals[0].at)
         yaw = hero.heading
         pitch = 0.2
+        ride?.secure()
         motion.reset(hero.pos, floor: world.floor(hero.pos.x, hero.pos.z))
         objects?.reset()
         talk.clear()
@@ -220,7 +236,7 @@ public final class GameSimulation {
         time += dt
         deeds.removeAll(keepingCapacity: true)
         brushed = 0
-        look(input)
+        look(input, dt)
         let playing = missions.phase != .intro
         var drive = Drive()
         if playing {
@@ -232,7 +248,8 @@ public final class GameSimulation {
         }
         drive.loaded = carrying
         let space = travel(playing)
-        motion.update(dt, hero, drive, space)
+        float(dt)
+        if ride?.isActive == true, playing { sail(dt, input, space) } else { motion.update(dt, hero, drive, space) }
         if motion.tripped { did(Deed(id: "stride:catch")) }
         life.tick(dt, hero.pos)
         tasks.tick()
@@ -241,7 +258,7 @@ public final class GameSimulation {
         live(dt, input, playing)
         fishing?.update(time, hero.pos)
         handwork?.update(dt, hero, feet: motion.y)
-        contacts.wade(hero.pos, speed: hypot(motion.vx, motion.vz), ground: max(world.terrain.heightAt(hero.pos), world.quay?.deck(hero.pos.x, hero.pos.z) ?? -.infinity), time: time)
+        if ride?.isActive != true { contacts.wade(hero.pos, speed: hypot(motion.vx, motion.vz), ground: max(world.terrain.heightAt(hero.pos), world.quay?.deck(hero.pos.x, hero.pos.z) ?? -.infinity), time: time) }
         contacts.swim(hero.pos, heading: hero.heading, stroke: motion.stroke, speed: hypot(motion.vx, motion.vz), swimming: motion.swimming,
                       entry: motion.splash, time: time)
         animate(dt)
@@ -268,7 +285,7 @@ public final class GameSimulation {
         save.updatedAt = now
         handwork?.persist()
         let open = missions.phase == .play || missions.phase == .line
-        save.current = open && canStand(hero.pos) && motion.standing
+        save.current = open && canStand(hero.pos) && motion.standing && ride?.isActive != true
             ? SavedPlace(episode: world.episode.id, mission: missions.mission, pos: hero.pos, heading: hero.heading)
             : missions.phase == .done ? nil : save.current
         return save
@@ -302,13 +319,75 @@ public final class GameSimulation {
             }
             return q
         }
-        let walls = world.walls
+        let walls = world.walls, ride = ride
+        space.climbEnd = { [unowned self] grip in
+            guard grip.boat, ride?.takeHelm() == true else { return }
+            self.life.say("Você está a bordo.")
+            self.focus = nil
+        }
         space.ledge = { p, y, heading, drive, speed in
             func busy(_ x: Double, _ z: Double, _ r: Double) -> Bool { edge(x, z) || crowd?.occupied(x, z, radius: r) == true }
+            if y < 0.04, let boat = ride?.ledge(p, heading, within: 1.64) { return boat.grip }
             if y < 0.2, let grip = quay?.ledge(p, y, heading, busy: { busy($0, $1, 0.31) || physics.blocked($0, $1) }) { return grip }
             return walls.ledge(physics, p, y, heading, drive, speed) { busy($0, $1, 0.33) || quay?.deck($0, $1) != nil || quay?.occupied($0, $1) == true }
         }
         return space
+    }
+
+    /// The boats on their ropes and at work, before he moves among them.
+    private func float(_ dt: Double) {
+        guard let quay = world.quay else { return }
+        let wave: BoatPose.Wave = { [unowned self] in self.waterHeight($0, $1) }
+        ride?.rest(dt, time: time, wave)
+        if ride?.isActive != true { moor(quay, wave) }
+        afloat = mix(ride?.isActive == true ? ride!.zoom : 0, afloat, exp(-5.7 * dt))
+    }
+
+    private func moor(_ quay: Quay, _ wave: BoatPose.Wave) {
+        fleet = Fleet.plans.enumerated().map { i, plan in i == Fleet.skiff && ride != nil ? ride!.pose : .moored(plan, i, time: time, wave) }
+        quay.moor(fleet)
+    }
+
+    /// He is on board: the boat moves him, unless he jumps over the side.
+    private func sail(_ dt: Double, _ input: GameInput, _ space: TravelSpace) {
+        guard let ride, let quay = world.quay else { return }
+        let side = abs(input.moveX) > 0.38 ? (input.moveX < 0 ? -1.0 : 1) : 0, wasOffered = side != 0 && side == offeredSide
+        var hop = input.jump && !motion.airborne
+        if hop && side != 0 {
+            let seat = ride.seat.y, heading = (side > 0 ? .pi : 0) - ride.pose.yaw, speed = ride.pilot.velocity
+            if ride.dropAnchor(side) {
+                motion.jumpOverboard(hero, seat: seat, heading: heading, inertia: speed)
+                motion.update(dt, hero, Drive(), space)
+                offeredSide = 0
+                return
+            }
+            // The button said "Nadar": he does not hop in place instead.
+            if wasOffered { hop = false; life.say("Passagem bloqueada. Escolha um lado livre.", 2) }
+        }
+        let wave: BoatPose.Wave = { [unowned self] in self.waterHeight($0, $1) }
+        if ride.tick(hero, &yaw, Helm(x: input.moveX, y: input.moveY, run: input.run), idle: lookIdle, dt, time: time, wave) { did(Deed(id: "ride:splash")) }
+        moor(quay, wave)
+        if ride.isActive && !ride.isCrossing {
+            motion.ride(dt, hero, floor: ride.seat.y, jump: hop && ride.canHop)
+        } else {
+            motion.reset(hero.pos, floor: ride.floor(hero.pos.x, hero.pos.z) ?? world.floor(hero.pos.x, hero.pos.z), free: false)
+        }
+        offeredSide = side != 0 && ride.canHop && !motion.airborne && ride.clearSide(side) ? side : 0
+    }
+
+    /// What the button of the jump does now, nil when it does nothing.
+    public var jumpLabel: String? {
+        if let ride, ride.isActive { return ride.canHop ? offeredSide != 0 ? "Nadar" : "Pular" : nil }
+        switch motion.button {
+        case .jump: return "Pular"
+        case .swim: return "Nadar"
+        case .climb: return "Subir"
+        }
+    }
+
+    /// The boats as they are drawn now.
+    public var boats: BoatPicture {
+        BoatPicture(fleet, ride, moorings, hero: hero.pos, light: Double(light.environment)) { [unowned self] in self.waterHeight($0, $1) }
     }
 
     /// People first, so that the objects meet them where they are now.
@@ -367,6 +446,11 @@ public final class GameSimulation {
             did(Deed(id: "harbor:net", coins: result.coins))
         case .work(let action):
             if handwork?.use(action, hero, speed: speed) == true { did(Deed(id: action.id)) }
+        case .ride(let action):
+            guard let said = ride?.use(action, hero, loaded: carrying) else { break }
+            life.say(said)
+            did(Deed(id: "ride:" + action.rawValue))
+            if action == .deck { focus = nil }
         case .object(let action):
             guard let objects, objects.hands.use(action, hero, feet: motion.y, down: input.actionHeld) else { break }
             if case .take = action {
@@ -410,6 +494,7 @@ public final class GameSimulation {
         func here(_ action: Action, _ label: String) -> ActionTarget {
             ActionTarget(action: action, kind: .act, label: label, anchor: hero.pos, height: feet, reached: true)
         }
+        if let ride, ride.isActive { return missions.phase == .line ? [] : ride.targets(hero.pos).map { here(.ride($0.action), $0.label) } }
         if let hands = objects?.hands, hands.carrying { return hands.prompts(hero, feet: feet).prefix(1).map { here(.object($0.action), $0.label) } }
         guard motion.standing, missions.phase != .line, story?.isSpeaking != true else { return [] }
         if missions.phase == .play, case .call(let at, let radius, _) = world.goals[missions.mission], distance(hero.pos, at) <= radius { return [here(.call, "Chamar")] }
@@ -419,6 +504,7 @@ public final class GameSimulation {
         if world.floor(hero.pos.x, hero.pos.z) < -0.52 { return targets }
         targets += life.targets(hero.pos) + (market?.targets(hero.pos) ?? [])
         targets += (handwork?.targets(hero, speed: speed) ?? []) + (fishing?.targets(hero.pos) ?? [])
+        if fishing?.isActive != true { targets += (ride?.targets(hero.pos) ?? []).map { here(.ride($0.action), $0.label) } }
         let free = !carrying && fishing?.isActive != true
         for p in free ? objects?.hands.prompts(hero, feet: feet) ?? [] : [] {
             targets.append(ActionTarget(action: .object(p.action), kind: .act, label: p.label, anchor: p.anchor, height: feet, reached: true))
@@ -438,7 +524,8 @@ public final class GameSimulation {
         return ActionTarget.ranked(targets, hero, height: feet) { [physics = world.physics] in physics.clearLine($0, $1) }
     }
 
-    private func look(_ input: GameInput) {
+    private func look(_ input: GameInput, _ dt: Double) {
+        lookIdle = input.lookX != 0 || input.lookY != 0 ? 0 : lookIdle + dt
         // Touch gain 1.6 of input.ts, then the orbit rates of main.ts.
         let gain = 1.6 * sensitivity / 100
         yaw += input.lookX * gain * 0.0042
@@ -446,6 +533,9 @@ public final class GameSimulation {
     }
 
     private func animate(_ dt: Double) {
+        var speed = speed
+        if let ride, ride.isActive { speed = ride.isCrossing ? distance(walkedFrom, hero.pos) / dt : ride.deck.isActive ? ride.deck.speed : 0 }
+        walkedFrom = hero.pos
         let walking = speed > 0.06 && !motion.airborne
         walkWeight = mix(walkWeight, walking ? 1 : 0, 1 - exp(-12 * dt))
         if walking { walkTime += dt * cadence(speed) }
@@ -456,10 +546,12 @@ public final class GameSimulation {
         let base = portrait ? 5.2 : 4.4
         let fov = portrait ? 62.0 : 52.0
         let indoors = physics.home(at: hero.pos) != nil
-        let range = missions.phase == .intro ? 7 : indoors ? min(2.48, base) : base * (1 - 0.18 * motion.swim)
-        let angle = missions.phase == .intro ? 0.24 : indoors ? min(0.39, pitch) : pitch + 0.075 * motion.swim
+        let range = missions.phase == .intro ? 7 : indoors ? min(2.48, base) : mix(base * (1 - 0.18 * motion.swim), portrait ? 13.6 : 11.75, afloat)
+        let angle = missions.phase == .intro ? 0.24 : indoors ? min(0.39, pitch) : pitch + 0.075 * (motion.swim + afloat)
+        // On the waves the camera keeps the seat and only a part of the hop.
+        let follow = ride.map { $0.isActive && !$0.isCrossing ? $0.seat.y + 0.36 * (motion.y - $0.seat.y) : motion.followY } ?? motion.followY
         let turn = missions.phase == .intro ? yaw + 0.12 * time : yaw
-        let head = Point3(x: hero.pos.x, y: max(0.54, motion.followY + 1.55), z: hero.pos.z)
+        let head = Point3(x: hero.pos.x, y: max(0.54, follow + 1.55), z: hero.pos.z)
         var eye = Point3(x: head.x - sin(turn) * cos(angle) * range, y: head.y + sin(angle) * range,
                          z: head.z + cos(turn) * cos(angle) * range)
         eye.y = max(eye.y, max(world.floor(eye.x, eye.z), 0) + 0.4)
