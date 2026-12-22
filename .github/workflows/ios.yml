@@ -43,7 +43,7 @@ jobs:
         run: node ios/tools/assar-cenario.mjs && node ios/tools/assar-galileia.mjs
       - name: A referência ainda é a do TypeScript atual
         run: |
-          for g in gerar-referencias gerar-referencias-pessoas gerar-referencias-vida gerar-referencias-historia gerar-referencias-oficios gerar-referencias-barco gerar-referencias-barcos-livres gerar-referencias-pescadores gerar-referencias-beira gerar-objetos gerar-ruas gerar-sons gerar-projeto; do
+          for g in gerar-referencias gerar-referencias-pessoas gerar-referencias-vida gerar-referencias-historia gerar-referencias-oficios gerar-referencias-barco gerar-referencias-barcos-livres gerar-referencias-pescadores gerar-referencias-beira gerar-referencias-corpo gerar-referencias-salto gerar-referencias-poco gerar-referencias-telhados gerar-referencias-templo gerar-referencias-galileia gerar-referencias-terra-galileia gerar-referencias-bosques-galileia gerar-referencias-cais-galileia gerar-referencias-travessia-galileia gerar-galileia gerar-objetos gerar-ruas gerar-sons gerar-projeto; do
             node ios/tools/$g.mjs --conferir > $g.txt 2>&1 || echo "$g" >> diferentes.txt &
           done
           wait
