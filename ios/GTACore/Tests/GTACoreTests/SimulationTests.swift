@@ -127,12 +127,7 @@ final class MeshTests: XCTestCase {
         check(WorldMeshes.distant(far, n: 161, size: 30000), "distant")
     }
 
-    func testHousesDoorAndLake() throws {
-        let homes = try Shared.world().homes, sectors = WorldMeshes.houses(homes)
-        for (i, c) in sectors.enumerated() { check(c, "sector \(i)") }
-        check(WorldMeshes.doorLeaf(), "door")
-        let triangles = sectors.reduce(0) { $0 + $1.indices.count / 3 }
-        XCTAssertLessThan(triangles, 600_000)
+    func testLake() {
         let lake = WorldMeshes.lake()
         XCTAssertLessThan(Int(lake.indices.max()!), lake.points.count)
         for i in stride(from: 0, to: lake.indices.count, by: 3) {

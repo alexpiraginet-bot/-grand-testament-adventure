@@ -1,7 +1,7 @@
-// Geometry of the first slice, on the CPU and testable: terrain, houses and the lake surface.
+// Geometry built when the game opens, on the CPU and testable: terrain, distant hills and the lake surface.
 import Foundation
 
-public enum Surface: Int, CaseIterable, Sendable { case dirt, sand, stone, wood, earth, reed, paving, distant }
+public enum Surface: Int, CaseIterable, Sendable { case ground, distant }
 
 /// 48 bytes, twelve floats. Colour is linear.
 public struct StaticVertex: Equatable, Sendable {
@@ -89,7 +89,7 @@ public enum WorldMeshes {
                         let c = groundColor(y, slope: t.slopeAt(x, z), x: x, z: z)
                         chunk.vertices.append(StaticVertex(px: Float(x), py: Float(y), pz: Float(z), nx: normal.x, ny: normal.y, nz: normal.z,
                                                            u: Float(x / 3.6), v: Float(z / 3.6), r: c.x, g: c.y, b: c.z,
-                                                           surface: Float(Surface.dirt.rawValue)))
+                                                           surface: Float(Surface.ground.rawValue)))
                     }
                 }
                 appendGrid(&chunk.indices, columns: w, rows: d)
@@ -128,123 +128,6 @@ public enum WorldMeshes {
         appendGrid(&chunk.indices, columns: n - 1, rows: n - 1)
         chunk.updateBounds()
         return chunk
-    }
-
-    /// Houses grouped in 48 m sectors, built from the same blocks the collision uses.
-    public static func houses(_ homes: [Dwelling]) -> [MeshChunk] {
-        var sectors: [Int: MeshChunk] = [:]
-        var order: [Int] = []
-        for h in homes {
-            let key = Int(floor(h.plan.x / 48)) + Int(floor(h.plan.z / 48)) * 4096
-            if sectors[key] == nil { order.append(key) }
-            appendHouse(h, to: &sectors[key, default: MeshChunk()])
-        }
-        return order.map { key in
-            var chunk = sectors[key]!
-            chunk.updateBounds()
-            return chunk
-        }
-    }
-
-    private static func appendHouse(_ h: Dwelling, to chunk: inout MeshChunk) {
-        let b = h.plan
-        let light = Float(0.9 + 0.16 * noise(Double(h.id) * 1.7, 3.1))
-        let stone = linearColor(b.variant == 0 ? 0xbdb0a0 : b.variant == 1 ? 0xd2c3ab : 0xa99c90) * light
-        let floor = Block(x: 0, z: 0, w: b.w, d: b.d, bottom: -b.foundation, top: 0)
-        appendBox(floor, b, .paving, linearColor(0xcbbda6) * light, to: &chunk)
-        for wall in h.walls { appendBox(wall, b, .stone, stone, to: &chunk) }
-        for roof in h.roofs { appendBox(roof, b, .earth, linearColor(0xd9c39c) * light, to: &chunk) }
-        for post in h.posts { appendBox(post, b, .wood, linearColor(0xb99a76), to: &chunk) }
-        for step in h.steps { appendBox(step, b, .stone, stone * 1.06, to: &chunk) }
-        for f in h.fixtures {
-            let c = buildingPoint(b, f.x, f.z)
-            switch f.kind {
-            case .mat:
-                appendBox(Block(x: f.x, z: f.z, w: 0.86, d: 1.7, bottom: 0.004, top: f.h), b, .reed, linearColor(0xd8bd83), to: &chunk)
-            case .oven:
-                appendLathe([(0.46, 0), (0.46, 0.35), (0.38, 0.72), (0.22, 0.98), (0.16, 1.04), (0.12, 0.8)], c, b.y, .earth, linearColor(0xc79a72), to: &chunk)
-            case .mill:
-                appendLathe([(0.36, 0), (0.36, 0.22), (0.3, 0.24), (0.3, 0.42), (0.06, 0.47)], c, b.y, .stone, linearColor(0x6f6660), to: &chunk)
-            case .grain, .water:
-                let clay = linearColor(f.kind == .grain ? 0xc98f62 : 0xb5764f)
-                appendLathe([(0.13, 0), (0.25, 0.2), (0.29, 0.42), (0.2, 0.62), (0.12, 0.68), (0.16, 0.76), (0.1, 0.7)], c, b.y, .earth, clay, to: &chunk)
-            case .lamp:
-                appendLathe([(0.2, 0), (0.2, 0.05), (0.05, 0.1), (0.05, 0.74), (0.18, 0.8), (0.2, 0.86), (0.05, 0.82)], c, b.y, .wood, linearColor(0xa98a64), to: &chunk)
-            }
-        }
-    }
-
-    /// The door leaf around its own centre, for one draw per nearby door.
-    public static func doorLeaf() -> MeshChunk {
-        var chunk = MeshChunk()
-        let frame = Building(x: 0, z: 0, w: leafWidth, d: leafDepth, rot: 0)
-        let height = gateHeight - 0.034
-        let planks = [0, 0.154, 0.306, 0.422, 0.573, 0.693, 0.839, 1]
-        for i in 1..<planks.count {
-            let w = leafWidth * (planks[i] - planks[i - 1]), x = leafWidth * planks[i - 1] + w / 2 - leafWidth / 2
-            let tone = Float(1 + 0.12 * cos(Double(i) * 5.4))
-            appendBox(Block(x: x, z: 0, w: w - 0.006, d: leafDepth - 0.002 * Double(i % 3), bottom: 0, top: height), frame, .wood,
-                      linearColor(0xcaa57c) * tone, to: &chunk)
-        }
-        for y in [0.24, height - 0.25] {
-            appendBox(Block(x: 0, z: -leafDepth * 0.68, w: leafWidth - 0.035, d: 0.065, bottom: y - 0.059, top: y + 0.059), frame, .wood,
-                      linearColor(0x8d6a49), to: &chunk)
-        }
-        chunk.updateBounds()
-        return chunk
-    }
-
-    static func appendBox(_ p: Block, _ b: Building, _ surface: Surface, _ tint: Float3, to chunk: inout MeshChunk) {
-        let x0 = p.x - p.w / 2, x1 = p.x + p.w / 2, z0 = p.z - p.d / 2, z1 = p.z + p.d / 2, y0 = p.bottom, y1 = p.top
-        typealias Corner = (x: Double, y: Double, z: Double)
-        // Counter-clockwise seen from outside.
-        let faces: [(normal: Corner, corners: [Corner])] = [
-            ((0, 0, 1), [(x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)]),
-            ((0, 0, -1), [(x1, y0, z0), (x0, y0, z0), (x0, y1, z0), (x1, y1, z0)]),
-            ((1, 0, 0), [(x1, y0, z1), (x1, y0, z0), (x1, y1, z0), (x1, y1, z1)]),
-            ((-1, 0, 0), [(x0, y0, z0), (x0, y0, z1), (x0, y1, z1), (x0, y1, z0)]),
-            ((0, 1, 0), [(x0, y1, z1), (x1, y1, z1), (x1, y1, z0), (x0, y1, z0)]),
-            ((0, -1, 0), [(x0, y0, z0), (x1, y0, z0), (x1, y0, z1), (x0, y0, z1)]),
-        ]
-        let turn = Frame(x: 0, z: 0, rot: b.rot)
-        let metres = 1.8
-        for face in faces {
-            let n = buildingPoint(turn, face.normal.x, face.normal.z)
-            let start = UInt32(chunk.vertices.count)
-            for c in face.corners {
-                let q = buildingPoint(b, c.x, c.z)
-                let u = face.normal.x != 0 ? c.z : c.x, v = face.normal.y != 0 ? c.z : -c.y
-                chunk.vertices.append(StaticVertex(px: Float(q.x), py: Float(b.y + c.y), pz: Float(q.z), nx: Float(n.x), ny: Float(face.normal.y),
-                                                   nz: Float(n.z), u: Float(u / metres), v: Float(v / metres), r: tint.x, g: tint.y, b: tint.z,
-                                                   surface: Float(surface.rawValue)))
-            }
-            chunk.indices += [start, start + 1, start + 2, start, start + 2, start + 3]
-        }
-    }
-
-    private static func appendLathe(_ profile: [(radius: Double, y: Double)], _ c: Vec2, _ base: Double, _ surface: Surface,
-                                    _ tint: Float3, to chunk: inout MeshChunk) {
-        let sides = 14
-        let start = UInt32(chunk.vertices.count)
-        for k in profile.indices {
-            let before = profile[max(0, k - 1)], after = profile[min(profile.count - 1, k + 1)]
-            let slopeR = after.y - before.y, slopeY = before.radius - after.radius
-            let l = max(1e-6, hypot(slopeR, slopeY))
-            for i in 0...sides {
-                let a = 2 * Double.pi * Double(i) / Double(sides), p = profile[k]
-                chunk.vertices.append(StaticVertex(px: Float(c.x + p.radius * cos(a)), py: Float(base + p.y), pz: Float(c.z + p.radius * sin(a)),
-                                                   nx: Float(slopeR / l * cos(a)), ny: Float(slopeY / l), nz: Float(slopeR / l * sin(a)),
-                                                   u: Float(Double(i) / Double(sides)), v: Float(p.y), r: tint.x, g: tint.y, b: tint.z,
-                                                   surface: Float(surface.rawValue)))
-            }
-        }
-        let ring = UInt32(sides + 1)
-        for k in 0..<UInt32(profile.count - 1) {
-            for i in 0..<UInt32(sides) {
-                let a = start + k * ring + i, b = a + 1, d = a + ring, e = d + 1
-                chunk.indices += [a, d, b, b, d, e]
-            }
-        }
     }
 
     /// Rings around the viewer, dense nearby and 16 km wide. x and z only; the shader adds the waves.

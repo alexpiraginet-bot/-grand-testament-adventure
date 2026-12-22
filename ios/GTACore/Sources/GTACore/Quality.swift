@@ -38,8 +38,12 @@ public struct QualitySettings: Equatable, Sendable {
     /// Most pixels rendered per frame, whatever the screen.
     public var maxPixels: Double
 
+    /// Multiplies every distance at which a piece of scenery appears or gains detail.
+    public var detail: Double
+
     public init(_ tier: QualityTier) {
         self.tier = tier
+        detail = [.essencial: 0.6, .alto: 0.8, .ultra: 1, .maximo: 1.25][tier]!
         switch tier {
         case .essencial:
             (renderScale, shadowMapSize, shadowSamples, textureSize, framesPerSecond, msaaSamples, maxPixels) = (0.6, 1024, 4, 512, 30, 4, 1.1e6)

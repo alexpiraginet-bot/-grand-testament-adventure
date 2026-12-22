@@ -32,11 +32,13 @@ globalThis.fetch = async (url, options) => {
 const {encodedImageSize} = await import(new URL('src/asset-loading.ts', root).href);
 /** Stands for a decoded picture: only its size and where the site keeps the file. */
 export const picture = (bytes, path) => ({...encodedImageSize(new Uint8Array(bytes)), path, close() {}});
-globalThis.createImageBitmap = async blob => {
+globalThis.createImageBitmap = async (blob, options) => {
   const bytes = new Uint8Array(await blob.arrayBuffer()), path = files.get(key(bytes));
   if (!path) throw Error('Picture without a file on the site');
-  return picture(bytes, path);
+  return {...picture(bytes, path), flipped: options?.imageOrientation === 'flipY'};
 };
+// The plants only ask for their pictures when there is a page.
+globalThis.document ??= {};
 export const THREE = await import('three/webgpu');
 for (const type of [THREE.TextureLoader, THREE.ImageLoader]) {
   type.prototype.loadAsync = async function (url) {

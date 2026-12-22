@@ -21,8 +21,9 @@ Versão nativa em Swift e Metal. Primeira fatia: andar por Cafarnaum até a prai
 1. Num Mac com Xcode 26, clone o repositório.
 2. Traga o herói privado: `node ios/tools/importar-heroi.mjs --de CAMINHO/heroi-2fe504810710.glb`. Sem ele o app
    abre, mostra o erro e oferece "Tentar novamente".
-3. Abra `ios/GrandTestament.xcodeproj` e escolha um simulador. Rode com ⌘R.
-4. Para um iPhone de verdade, escolha sua equipe em *Signing & Capabilities*. Um Apple ID comum serve. Se o
+3. Gere a vila a partir dos módulos originais: `npm ci && node ios/tools/assar-cenario.mjs`. Precisa do Node 24.
+4. Abra `ios/GrandTestament.xcodeproj` e escolha um simulador. Rode com ⌘R.
+5. Para um iPhone de verdade, escolha sua equipe em *Signing & Capabilities*. Um Apple ID comum serve. Se o
    identificador já estiver em uso, troque `app.grandtestament.adventure` pelo seu.
 
 Se o Xcode avisar que falta o Metal Toolchain, aceite o download ou rode `xcodebuild -downloadComponent MetalToolchain`.
@@ -52,6 +53,7 @@ wsl -d swift-gta -u root -- bash /mnt/d/BentoLabs/00-Ferramentas/swift-wsl/testa
 | Comando | Para quê |
 | --- | --- |
 | `node ios/tools/gerar-referencias.mjs` | regrava os números do TypeScript original, usados nos testes |
+| `node ios/tools/assar-cenario.mjs` | monta a vila com os módulos originais e grava `ios/Assets/cenario.bin`, fora do Git |
 | `node ios/tools/gerar-projeto.mjs` | regrava o projeto do Xcode depois de mudar recursos ou ajustes de compilação |
 | `node ios/tools/mapear-modulos.mjs` | regrava o mapa e aponta módulo novo sem destino |
 | `node ios/tools/importar-heroi.mjs` | copia o herói privado, com bytes e SHA-256 conferidos |

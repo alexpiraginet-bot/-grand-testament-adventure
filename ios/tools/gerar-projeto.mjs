@@ -22,7 +22,8 @@ const resources = [
   ['../public/world/far-heights.json', 'text.json'], ['../src/data/mc-pescadores.json', 'text.json'],
   ['../src/data/tripo-assets.json', 'text.json'],
   ['../public/textures/ground/r13', 'folder'], ['../public/textures/dwellings', 'folder'],
-  ['../public/textures/facade-r13', 'folder'], ['../public/textures/sky', 'folder'], ['PrivateAssets', 'folder'],
+  ['../public/textures/facade-r13', 'folder'], ['../public/grove', 'folder'], ['../public/textures/sky', 'folder'], ['PrivateAssets', 'folder'],
+  ['Assets/cenario.bin', 'file'],
 ];
 for (const [path] of resources) if (!existsSync(join(ios, path))) throw new Error('Falta ' + path);
 

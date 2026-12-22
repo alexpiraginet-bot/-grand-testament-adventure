@@ -10,7 +10,8 @@ public struct Cafarnaum {
     public let physics: VillagePhysics
     public let goals: [Goal]
 
-    public init(meta: Data, heights: Data, episode: Data) throws {
+    /// `solids`: stalls, walls, jars, trees and the harbour, which only the baked village knows.
+    public init(meta: Data, heights: Data, episode: Data, solids: SceneryFile.Solids? = nil) throws {
         let decoder = JSONDecoder()
         let world = try decoder.decode(WorldMeta.self, from: meta)
         let t = try Terrain(meta: world, cm: decodeHeights(decoder.decode(HeightsFile.self, from: heights)))
@@ -21,7 +22,8 @@ public struct Cafarnaum {
         self.episode = try decoder.decode(EpisodeData.self, from: episode)
         self.routes = routes
         homes = lots.enumerated().map { planDwelling(t, $0.element, id: $0.offset) }
-        physics = VillagePhysics(t, homes: homes)
+        let extras = solids.map { $0.village + $0.trees + $0.harbor } ?? []
+        physics = VillagePhysics(t, homes: homes, extras: extras.map(Obstacle.init(baked:)))
         goals = episodeGoals(world)
     }
 }
