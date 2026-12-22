@@ -1309,3 +1309,30 @@ As janelas de medição foram encurtadas entre as execuções (entrada de 8 para
 o que não altera a maior parada. Ainda faltam repetições, a janela instalada do Windows e um celular
 físico. `?pipelines=sync` mantém o comportamento anterior para comparar. O módulo usa funções
 internas do three.js 0.186.1 e se desliga se elas mudarem.
+
+### 22/12/2026 · O mundo não some mais quando um objeto adiado é descartado
+
+Defeito introduzido no mesmo dia pelo carregamento de shaders em paralelo (`65e67a2`).
+Em uma de quatro visitas ao cais, com o PC ocupado, o jogo registrou
+`writeBuffer ... not of type GPUBuffer` e os desenhos caíram de 593 para 18: o cenário
+sumiu e voltou aos poucos. O objeto adiado entrava no registro do three.js sem contar
+como usuário do buffer da câmera. Ao ser descartado, a conta chegava a zero e o buffer
+era apagado para o mundo inteiro. Agora o adiamento só consulta o registro.
+
+Um objeto visível também mantém a imagem enquanto seu material muda. Antes ele piscava.
+Os dois casos têm teste com as classes reais do three.js 0.186.1, que falhavam antes da
+correção. No Chrome, cinco visitas ao cais sem erro nem cenário sumido, três delas com
+CPU acima de 95%. Uma sexta foi descartada: a janela estava coberta e o navegador a limitou a 1 FPS.
+
+Repetição da medida de travadas em `65e67a2`, ordem alternada, 1920 × 1080, Ultra e Master:
+
+| Medida | Antes (2 execuções) | Depois (3 execuções) |
+|---|---:|---:|
+| Abrir até poder jogar | 14,0 e 20,0 s | 5,8 a 6,5 s |
+| Maior parada ao entrar | 5.240 e 3.550 ms | 160 a 200 ms |
+| Maior parada ao chegar ao cais | 3.970 e 4.260 ms | 150 a 280 ms |
+
+Os 10,7 s publicados na entrada anterior vieram da primeira execução, com o cache do
+driver vazio. Outra execução da versão antiga falhou no script de medição. Outros programas
+usavam o PC, por isso não há conclusão de FPS. Chegar ao cais por teletransporte ainda leva
+de 5 a 7 s até o último objeto aparecer. Faltam caminhada real, janela do Windows e celular físico.
