@@ -1278,3 +1278,34 @@ degraus. O pé agora lê a aresta real e a câmera mantém o percurso suave.
 O salto entre terraços conserva a velocidade de saída. Os testes cobrem também
 a passagem do objeto pelo limite de simulação e a retomada depois de uma viagem.
 O [guia da R36](FISICA-R36.md) traz os controles e os limites desta versão.
+
+### 22/12/2026 · A R40 volta ao repositório
+
+As revisões R38 a R42 existiam só como builds no PC. A mudança da R37 para a R40
+foi lida no pacote instalado e portada para `src/actor-prefetch.ts` e `src/main.ts`.
+O pacote reconstruído coincide com o da R40 símbolo por símbolo, exceto pelo carimbo
+da versão e pela forma de embutir um JSON de conteúdo igual. A R41 e a R42 eram
+ensaios de carregamento não instalados e ficaram de fora.
+
+### 22/12/2026 · O jogo deixa de congelar ao mostrar um lugar novo
+
+Ao clicar em jogar, a imagem parava por 10,7 s. Ao chegar ao cais, por mais 5,4 s.
+O three.js criava cada shader dentro do quadro, um por vez. `src/pipeline-stream.ts`
+pede os shaders do mundo em paralelo e limita a 6 ms por quadro o trabalho de
+gerá-los. Um objeto novo surge alguns quadros depois, em vez de parar o jogo.
+O carregamento passa a preparar os shaders que o modo Master usa de fato.
+
+Chrome, WebGPU, RTX 5060 Ti, 1920 × 1080, Ultra e Master, perfil novo, uma execução
+de cada versão, com teletransporte entre os lugares:
+
+| Medida | Antes | Depois |
+|---|---:|---:|
+| Abrir até poder jogar | 16,9 s | 5,8 s |
+| Maior parada ao entrar | 10.710 ms | 190 ms |
+| Maior parada ao chegar ao cais | 5.390 ms | 160 ms |
+| Primeiro giro no cais | 25 FPS | 47 FPS |
+
+As janelas de medição foram encurtadas entre as execuções (entrada de 8 para 5 s, cais de 9 para 5 s),
+o que não altera a maior parada. Ainda faltam repetições, a janela instalada do Windows e um celular
+físico. `?pipelines=sync` mantém o comportamento anterior para comparar. O módulo usa funções
+internas do three.js 0.186.1 e se desliga se elas mudarem.

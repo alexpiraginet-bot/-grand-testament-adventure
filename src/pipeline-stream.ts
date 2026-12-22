@@ -1,0 +1,80 @@
+// WebGPU stalls the frame when a new material is first drawn: three creates its
+// pipeline synchronously, and a new street can bring more than a hundred. three
+// already skips an object whose pipeline is not ready, so ask for the pipelines
+// asynchronously and let the browser compile them in parallel.
+import type * as THREE from 'three/webgpu';
+
+type RenderObject={object:THREE.Object3D&{isQuadMesh?:boolean};camera:THREE.Camera&{isPerspectiveCamera?:boolean}};
+type Pipelines={
+  get(o:RenderObject):{pipeline?:object};
+  getForRender(o:RenderObject,promises?:Promise<unknown>[]|null):unknown;
+};
+type Backend={isWebGPUBackend?:boolean};
+type DrawArguments=[object:RenderObject['object'],material:THREE.Material,scene:THREE.Scene,camera:THREE.Camera,
+  lights:unknown,group:unknown,clipping:unknown,pass?:string];
+type Inner={
+  backend:Backend;_pipelines?:Pipelines;_currentRenderContext:unknown;
+  _objects?:{get(...key:unknown[]):RenderObject};
+  _renderObjectDirect?(...args:DrawArguments):void;
+};
+/** Writing the shader source of a new material is main-thread work. Past this
+ * much of it in one frame, the remaining new objects wait for the next one. */
+export const BUILD_BUDGET_MS=6;
+
+/** Full-screen passes stay synchronous: skipping one would show an empty frame.
+ * An object that is already on screen also stays synchronous when its material
+ * changes, otherwise it would blink out while the replacement compiles. */
+export function streamsPipeline(o:RenderObject,hasPipeline:boolean){
+  return !o.object.isQuadMesh&&!hasPipeline;
+}
+
+export type PipelineStream={
+  readonly pending:number;readonly requested:number;readonly deferred:number;
+  /** Start a frame. During loading there is no limit; in play pass the budget. */
+  frame(budgetMs?:number):void;
+  /** Resolves once nothing is compiling, or false after `ms`. */
+  settled(ms:number):Promise<boolean>;
+  dispose():void;
+};
+
+export function streamPipelines(renderer:THREE.WebGPURenderer):PipelineStream|null{
+  const inner=renderer as unknown as Inner;
+  const pipelines=inner._pipelines,draw=inner._renderObjectDirect,objects=inner._objects;
+  // Private three API, pinned to 0.186.1. Without it the game renders as before.
+  if(!inner.backend.isWebGPUBackend||typeof pipelines?.getForRender!=='function'||typeof draw!=='function'||typeof objects?.get!=='function')return null;
+  const original=pipelines.getForRender;
+  let pending=0,requested=0,deferred=0,budget=Infinity,spent=0,began=0;
+  pipelines.getForRender=function(this:Pipelines,o,promises=null){
+    if(promises!==null||!streamsPipeline(o,this.get(o).pipeline!==undefined))
+      return original.call(this,o,promises);
+    const started:Promise<unknown>[]=[],result=original.call(this,o,started);
+    spent+=performance.now()-began;
+    for(const task of started){
+      pending++;requested++;
+      void task.finally(()=>{pending--;});
+    }
+    return result;
+  };
+  inner._renderObjectDirect=function(this:Inner,...args){
+    const [object,material,scene,camera,lights,,clipping,pass]=args;
+    if(spent>=budget&&!object.isQuadMesh){
+      const o=objects.get(object,material,scene,camera,lights,this._currentRenderContext,clipping,pass);
+      if(pipelines.get(o).pipeline===undefined){deferred++;return;}
+    }
+    began=performance.now();
+    draw.apply(this,args);
+  };
+  return {
+    get pending(){return pending;},get requested(){return requested;},get deferred(){return deferred;},
+    frame(ms=Infinity){budget=ms;spent=0;deferred=0;},
+    async settled(ms){
+      const end=performance.now()+ms;
+      while(pending>0){
+        if(performance.now()>=end)return false;
+        await new Promise(done=>setTimeout(done,8));
+      }
+      return true;
+    },
+    dispose(){pipelines.getForRender=original;inner._renderObjectDirect=draw;},
+  };
+}

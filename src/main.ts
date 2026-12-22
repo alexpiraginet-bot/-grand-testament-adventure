@@ -156,6 +156,7 @@ import {ContextAction,WaterActionBuffer,beginConversation,advanceConversation,co
 import { loadTripoAssets, disposeTripoAssets, sceneryMesh } from './tripo-assets.ts';
 import { LoadingScreen, loadingProfile, prepareShaders, withDeadline } from './loading.ts';
 import { StartupLifecycle } from './startup-lifecycle.ts';
+import { streamPipelines, BUILD_BUDGET_MS } from './pipeline-stream.ts';
 import { abortable } from './asset-loading.ts';
 import { BenchRun, benchShots } from "./bench.ts";
 import {meshBatches} from './bench-batches.ts';
@@ -309,6 +310,8 @@ async function main() {
   loading.complete('renderer','Recebendo o mundo');
   const be = renderer.backend as unknown as { isWebGPUBackend?: boolean; device?: { lost: Promise<unknown> } };
   const backend = be.isWebGPUBackend ? "WebGPU" : "WebGL2";
+  // ?pipelines=sync keeps the previous behaviour, to measure one against the other
+  const pipelines=params.get('pipelines')==='sync'?null:streamPipelines(renderer);
   const gl = (renderer.backend as unknown as { gl?: WebGL2RenderingContext | null }).gl ?? null;
   const glInfo = gl?.getExtension("WEBGL_debug_renderer_info");
   const gpuName = describeGpu({ webgpu: be.isWebGPUBackend ? adapterInfo : null,
@@ -2639,6 +2642,7 @@ async function main() {
     strand.update(player.pos.x,player.pos.z,REDUCED_MOTION?0:t);
     if (shot) { camera.position.set(...shot.eye); camera.lookAt(...shot.target); }
     if (shot && shot.name !== lastShotName) { lastShotName = shot.name; slog.mark("shot", shot.name); }
+    pipelines?.frame(BUILD_BUDGET_MS);
     const cpuMs = performance.now() - now;                  // the frame's main-thread work before rendering
     renderer.info.reset();
     drawFrame();
@@ -2685,12 +2689,20 @@ async function main() {
   startup.check();
   lakeView.prepare(true);anil.prepare(true);
   try{
-    await prepareShaders(abortable(renderer.compileAsync(scene,camera),startup.signal),
+    // Post-processing draws the scene with extra outputs, so its pipelines are
+    // not the ones compileAsync prepares. Draw through it and wait for those.
+    const compile=pipelines&&fx?(async()=>{
+      for(let round=0;round<3;round++){
+        refreshShadow?.();pipelines.frame();fx.render();
+        await pipelines.settled(60000);startup.check();
+      }
+    })():renderer.compileAsync(scene,camera);
+    await prepareShaders(abortable(compile,startup.signal),
       ()=>loading.compiling(wantRegion,startupProfile.compat&&quality==='low'&&fxLevel==='off'));
   }finally{lakeView.prepare(false);anil.prepare(false);}
   startup.check();
   refreshShadow?.();
-  renderer.render(scene,camera); // Already initialised and compiled, synchronous render in r186.
+  if(!pipelines||!fx)renderer.render(scene,camera); // Already initialised and compiled, synchronous render in r186.
   startup.check();
   if (fx) fx.render();                              // ?fx: its passes and post shaders compile behind the loading screen too
   if(nativeHost&&neural)void neural.send(true);
@@ -2813,6 +2825,7 @@ async function main() {
       roam: () => ({ phase: roam.phase, line: roam.line, goal: roamGoal, places: regionList, found: [...foundPlaces],
         edge: distanceToEdge(terrain.extent, movementMargin, player.pos.x, player.pos.z) }),
       beginRoam, beginExplore,
+      pipelines:()=>pipelines?{pending:pipelines.pending,requested:pipelines.requested,deferred:pipelines.deferred}:null,
       // the Bible (bible.ts): the step being played, the furthest one read, and the panel
       bible: () => ({ step: stepNow(), read: bibleRead, sealed: sealedStep() !== null, steps: bibleSteps, open: bible.isOpen() }),
       openBible: () => bible.open(),
