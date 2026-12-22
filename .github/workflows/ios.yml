@@ -34,11 +34,20 @@ jobs:
         with:
           path: ios/Assets/cenario.bin
           key: vila-${{ hashFiles('src/**', 'public/**', 'ios/tools/assar-cenario.mjs', 'ios/tools/cenario/**', 'package-lock.json') }}
+      # The generators below read the original modules, with the baked village at hand or not.
+      - name: Bibliotecas dos módulos originais
+        run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
       - name: Assar a vila
         if: steps.vila.outputs.cache-hit != 'true'
-        run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund && node ios/tools/assar-cenario.mjs
+        run: node ios/tools/assar-cenario.mjs
       - name: A referência ainda é a do TypeScript atual
-        run: node ios/tools/gerar-referencias.mjs --conferir && node ios/tools/gerar-projeto.mjs --conferir
+        run: |
+          for g in gerar-referencias gerar-referencias-pessoas gerar-objetos gerar-ruas gerar-projeto; do
+            node ios/tools/$g.mjs --conferir > $g.txt 2>&1 || echo "$g" >> diferentes.txt &
+          done
+          wait
+          cat gerar-*.txt
+          if [ -s diferentes.txt ]; then sed 's/^/::error::Não confere com src: /' diferentes.txt; exit 1; fi
       - name: Todo módulo de src tem destino
         run: node ios/tools/mapear-modulos.mjs --conferir || echo "::warning::Há módulo novo em src sem destino no mapa. Rode node ios/tools/mapear-modulos.mjs."
       - name: Testes do pacote
@@ -155,6 +164,8 @@ jobs:
           foto rua 9 -diagnostico-sem-heroi -diagnostico-em -5.3,266,3.24 -qualidade 3 -medir
           foto praia 9 -diagnostico-sem-heroi -diagnostico-em -12,324,2.7 -qualidade 3 -medir
           foto margem 9 -diagnostico-sem-heroi -diagnostico-em -12,330,4.4 -qualidade 3 -medir
+          foto mercado 14 -diagnostico-sem-heroi -diagnostico-em -9.1,33.5,2.55 -qualidade 3 -medir
+          foto pier 9 -diagnostico-sem-heroi -diagnostico-em -3.65,338,3.14 -qualidade 3 -medir
           foto vila-essencial 9 -diagnostico-sem-heroi -diagnostico-em 0.2,107.2,3.38 -qualidade 0 -medir
           foto rota 22 -diagnostico-sem-heroi -diagnostico-rota -qualidade 3 -medir
           foto semheroi 7
@@ -171,6 +182,12 @@ jobs:
       - name: Foto margem
         if: always()
         run: bash ios/tools/miniatura.sh fotos/margem.png margem
+      - name: Foto mercado
+        if: always()
+        run: bash ios/tools/miniatura.sh fotos/mercado.png mercado
+      - name: Foto pier
+        if: always()
+        run: bash ios/tools/miniatura.sh fotos/pier.png pier
       - name: Foto vila-essencial
         if: always()
         run: bash ios/tools/miniatura.sh fotos/vila-essencial.png vila-essencial
