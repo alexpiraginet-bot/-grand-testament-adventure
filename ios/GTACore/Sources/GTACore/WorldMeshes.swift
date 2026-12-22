@@ -160,37 +160,3 @@ public func lakeElevation(_ x: Double, _ z: Double, time t: Double, depth: Doubl
     let swell = 0.028 * sin(0.54 * x + 0.21 * z - 1.1 * t) + 0.017 * sin(-0.29 * x + 0.41 * z - 0.77 * t)
     return swell * (0.39 + 0.61 * ease((depth + 0.08) / 0.163))
 }
-
-/// Beaten earth along the walking routes and the district streets, 0.75 m per texel.
-public struct PathMask: Sendable {
-    public static let pixels = 1024
-    public static let metres = 768.0
-    /// North-west corner.
-    public let x0 = -480.0, z0 = -170.0
-    public private(set) var texels = [UInt8](repeating: 0, count: pixels * pixels)
-
-    public init(_ routes: [Segment]) {
-        let n = Self.pixels, scale = Self.metres / Double(n)
-        for s in routes + districtStreets {
-            let reach = s.r + 2.6
-            let i0 = max(0, Int((min(s.ax, s.bx) - reach - x0) / scale)), i1 = min(n - 1, Int((max(s.ax, s.bx) + reach - x0) / scale))
-            let j0 = max(0, Int((min(s.az, s.bz) - reach - z0) / scale)), j1 = min(n - 1, Int((max(s.az, s.bz) + reach - z0) / scale))
-            guard i0 <= i1, j0 <= j1 else { continue }
-            for j in j0...j1 {
-                for i in i0...i1 {
-                    let x = x0 + (Double(i) + 0.5) * scale, z = z0 + (Double(j) + 0.5) * scale
-                    let edge = distanceToSegment(x, z, s) + 1.3 * (noise(x * 0.45, z * 0.45) - 0.5)
-                    let v = UInt8(255 * (1 - ease((edge - s.r) / 1.7)))
-                    texels[j * n + i] = max(texels[j * n + i], v)
-                }
-            }
-        }
-    }
-
-    public func contains(_ x: Double, _ z: Double) -> Bool { x > x0 && z > z0 && x < x0 + Self.metres && z < z0 + Self.metres }
-    public func value(_ x: Double, _ z: Double) -> Double {
-        guard contains(x, z) else { return 0 }
-        let scale = Self.metres / Double(Self.pixels)
-        return Double(texels[Int((z - z0) / scale) * Self.pixels + Int((x - x0) / scale)]) / 255
-    }
-}

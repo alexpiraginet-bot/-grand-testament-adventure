@@ -29,10 +29,6 @@
 			isa = PBXBuildFile;
 			fileRef = D57C8D5F3B28A188554EDC35;
 		};
-		76A7232B84B833163F78548E = {
-			isa = PBXBuildFile;
-			fileRef = DD6FE28BC624A769F5A2FD67;
-		};
 		7EB711A4DD68716D2110FD78 = {
 			isa = PBXBuildFile;
 			fileRef = 749F0CC9F3423225C98F0529;
@@ -56,6 +52,10 @@
 		E5EA1543FE1254B1E4623656 = {
 			isa = PBXBuildFile;
 			fileRef = 8B670D7AB25300468D0989B8;
+		};
+		EA9001DD1D2D8C3B2FA8EDC9 = {
+			isa = PBXBuildFile;
+			fileRef = A5A7C2F7E84EF785D7149DC2;
 		};
 		4DBCB6CE16FEE5A87B52A7EC = {
 			isa = PBXContainerItemProxy;
@@ -127,6 +127,13 @@
 			path = "../public/world/cafarnaum-heights.json";
 			sourceTree = "<group>";
 		};
+		A5A7C2F7E84EF785D7149DC2 = {
+			isa = PBXFileReference;
+			lastKnownFileType = folder;
+			name = ground;
+			path = ../public/textures/ground;
+			sourceTree = "<group>";
+		};
 		AA7B558C04EB4062FDD9C7E3 = {
 			isa = PBXFileReference;
 			lastKnownFileType = text.json;
@@ -146,13 +153,6 @@
 			lastKnownFileType = file;
 			name = cenario.bin;
 			path = Assets/cenario.bin;
-			sourceTree = "<group>";
-		};
-		DD6FE28BC624A769F5A2FD67 = {
-			isa = PBXFileReference;
-			lastKnownFileType = folder;
-			name = r13;
-			path = ../public/textures/ground/r13;
 			sourceTree = "<group>";
 		};
 		FBD3524341ADFA8FF4D511C9 = {
@@ -214,7 +214,7 @@
 				749F0CC9F3423225C98F0529,
 				736C286074165FD4A4D38C14,
 				FBD3524341ADFA8FF4D511C9,
-				DD6FE28BC624A769F5A2FD67,
+				A5A7C2F7E84EF785D7149DC2,
 				79B2BC98A6E109BE77C4ADAF,
 				7E9703CB92D0158B1B642FDE,
 				AD9B5A1BA16D5F89B13C9B31,
@@ -318,7 +318,7 @@
 				7EB711A4DD68716D2110FD78,
 				A3772519B9DAFC6113A93F6F,
 				4C8B3EBEFCFE6277C3E494FE,
-				76A7232B84B833163F78548E,
+				EA9001DD1D2D8C3B2FA8EDC9,
 				258C02B84388D6FD54AC0DB8,
 				3E2D0C982CFCFF4B36CAD219,
 				2BE95CD8704B19FE2D523312,

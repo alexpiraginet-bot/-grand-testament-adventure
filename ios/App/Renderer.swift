@@ -10,7 +10,8 @@ private struct FrameUniforms {
     var shadow = (Mat4.identity, Mat4.identity)
     var eye = Float4(0, 0, 0, 0), sun = Float4(0, 0, 0, 0), sunColor = Float4(0, 0, 0, 0)
     var skyLight = Float4(0, 0, 0, 0), groundLight = Float4(0, 0, 0, 0), fog = Float4(0, 0, 0, 0)
-    var right = Float4(0, 0, 0, 0), up = Float4(0, 0, 0, 0), forward = Float4(0, 0, 0, 0), mask = Float4(0, 0, 0, 0)
+    var right = Float4(0, 0, 0, 0), up = Float4(0, 0, 0, 0), forward = Float4(0, 0, 0, 0)
+    var soil = Float4(0, 0, 0, 0), cover = Float4(0, 0, 0, 0)
 }
 
 struct FrameState {
@@ -25,6 +26,7 @@ final class Renderer: NSObject, MTKViewDelegate {
     private static let maxDoors = 96
     private static let halves: [Float] = [24, 110]
     private static let jointOffset = 512, modelOffset = 512 + 128 * 64, doorOffset = modelOffset + 64
+    private static let maxCover = 8192, coverOffset = doorOffset + maxDoors * SceneryFile.instanceStride
     private static let sunDirection = normalized(Float3(0.68, 0.86, 0.45))
 
     private let assets: SceneAssets
@@ -33,8 +35,11 @@ final class Renderer: NSObject, MTKViewDelegate {
     var tier: QualityTier { settings.tier }
     private let frame: (Double, Bool) -> FrameState?
     private let staticPipeline, skinnedPipeline, lakePipeline, skyPipeline, tonePipeline, copyPipeline: MTLRenderPipelineState
-    private let solidPipeline, leafPipeline, blendPipeline, addPipeline: MTLRenderPipelineState
-    private let skinnedShadow, solidShadow, leafShadow: MTLRenderPipelineState
+    private let solidPipeline, leafPipeline, blendPipeline, addPipeline, coverPipeline, contactPipeline: MTLRenderPipelineState
+    private let skinnedShadow, solidShadow, leafShadow, coverShadow: MTLRenderPipelineState
+    private let cover: GroundCover
+    /// Version of the ground cover in each buffer of the ring, and the pieces of each kind there.
+    private var coverRuns: [(version: Int, runs: [Range<Int>])] = .init(repeating: (0, []), count: Renderer.inFlight)
     private let writeDepth, testDepth, shadowDepth: MTLDepthStencilState
     private let shadowMap: MTLTexture
     private let ring: [MTLBuffer]
@@ -122,6 +127,10 @@ final class Renderer: NSObject, MTKViewDelegate {
         blendPipeline = try village(true)
         addPipeline = try village(true, add: true)
         solidShadow = try pipeline("sceneryShadow", nil, .invalid, depth: .depth32Float)
+        coverPipeline = try pipeline("coverVertex", "coverFragment", .rgba16Float, depth: .depth32Float, samples: samples)
+        contactPipeline = try pipeline("contactVertex", "contactFragment", .rgba16Float, depth: .depth32Float, samples: samples, blend: true)
+        coverShadow = try pipeline("coverShadow", nil, .invalid, depth: .depth32Float)
+        cover = GroundCover(assets.coverField, plantRange: assets.settings.plantRange, dryRange: assets.settings.dryRange)
         leafShadow = try pipeline("sceneryShadow", "sceneryShadowCutout", .invalid, depth: .depth32Float)
         skinnedShadow = try pipeline("skinnedShadow", nil, .invalid, depth: .depth32Float)
 
@@ -142,7 +151,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         map.arrayLength = Self.halves.count
         map.usage = [.renderTarget, .shaderRead]
         map.storageMode = .private
-        let length = Self.doorOffset + Self.maxDoors * SceneryFile.instanceStride
+        let length = Self.coverOffset + Self.maxCover * MemoryLayout<CoverInstance>.stride
         let buffers = (0..<Self.inFlight).compactMap { _ in device.makeBuffer(length: length, options: .storageModeShared) }
         var unit = Mat4.identity
         guard let shadow = device.makeTexture(descriptor: map), buffers.count == Self.inFlight,
@@ -249,6 +258,8 @@ final class Renderer: NSObject, MTKViewDelegate {
         index = (index + 1) % Self.inFlight
         let buffer = ring[index]
         let doors = min(state.doors.count, Self.maxDoors)
+        cover.update(Vec2(state.hero.position.x, state.hero.position.z), dt)
+        writeCover(to: buffer)
         let uniforms = write(state, doors: doors, aspect: Float(width) / Float(height), to: buffer)
 
         let x = Float(state.hero.position.x), z = Float(state.hero.position.z), detail = Float(settings.detail)
@@ -297,7 +308,9 @@ final class Renderer: NSObject, MTKViewDelegate {
         u.right = Float4(across.x, across.y, across.z, hero.x)
         u.up = Float4(above.x, above.y, above.z, hero.z)
         u.forward = Float4(forward.x, forward.y, forward.z, Float(settings.detail))
-        u.mask = Float4(Float(assets.mask.x0), Float(assets.mask.z0), Float(PathMask.metres), 0)
+        let soil = assets.soil
+        u.soil = Float4(Float(soil.x), Float(soil.z), Float(soil.width), Float(soil.depth))
+        u.cover = Float4(Float(cover.wake.x), Float(cover.wake.z), Float(cover.plantRange), Float(cover.dryRange))
         buffer.contents().storeBytes(of: u, as: FrameUniforms.self)
 
         if let model = assets.hero?.model {
@@ -314,6 +327,41 @@ final class Renderer: NSObject, MTKViewDelegate {
             leaves[i] = Village.Instance(x: Float(d.x), y: Float(d.bottom), z: Float(d.z), turn: Float(remainder(d.rot, 2 * .pi)))
         }
         return u
+    }
+
+    private func writeCover(to buffer: MTLBuffer) {
+        guard coverRuns[index].version != cover.version else { return }
+        var start = 0, runs: [Range<Int>] = []
+        for pieces in cover.pieces {
+            let n = min(pieces.count, Self.maxCover - start), stride = MemoryLayout<CoverInstance>.stride
+            pieces.withUnsafeBytes { if n > 0 { memcpy(buffer.contents() + Self.coverOffset + start * stride, $0.baseAddress!, n * stride) } }
+            runs.append(start..<start + n)
+            start += n
+        }
+        coverRuns[index] = (cover.version, runs)
+    }
+
+    private func drawCover(_ e: MTLRenderCommandEncoder, _ buffer: MTLBuffer, shadow: Bool = false) {
+        e.setVertexBuffer(assets.village.vertices, offset: 0, index: 0)
+        e.setVertexBuffer(assets.village.pieces, offset: 0, index: 3)
+        for (kind, run) in zip(CoverKind.allCases, coverRuns[index].runs) where !run.isEmpty {
+            let shape = assets.village.cover[kind.rawValue]
+            if shadow && !shape.chunk.castsShadow { continue }
+            var which = SIMD2<UInt32>(UInt32(shape.piece), kind.isPlant ? 1 : 0)
+            e.setVertexBytes(&which, length: 8, index: 4)
+            e.setVertexBuffer(buffer, offset: Self.coverOffset + run.lowerBound * MemoryLayout<CoverInstance>.stride, index: 2)
+            e.drawIndexedPrimitives(type: .triangle, indexCount: shape.chunk.indexCount, indexType: .uint16, indexBuffer: assets.village.indices,
+                                    indexBufferOffset: shape.chunk.indexStart * 2, instanceCount: run.count, baseVertex: shape.chunk.vertexStart, baseInstance: 0)
+        }
+    }
+
+    private func drawContacts(_ e: MTLRenderCommandEncoder, _ buffer: MTLBuffer) {
+        for (kind, run) in zip(CoverKind.allCases, coverRuns[index].runs) where !run.isEmpty && kind != .straw {
+            var which = SIMD2<UInt32>(kind == .stone ? 0 : 1, kind.isPlant ? 1 : 0)
+            e.setVertexBytes(&which, length: 8, index: 4)
+            e.setVertexBuffer(buffer, offset: Self.coverOffset + run.lowerBound * MemoryLayout<CoverInstance>.stride, index: 2)
+            e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6, instanceCount: run.count)
+        }
     }
 
     /// Orthographic box that moves in whole texels, so the edges of the shadows do not crawl.
@@ -375,6 +423,10 @@ final class Renderer: NSObject, MTKViewDelegate {
                 e.setRenderPipelineState(solidShadow)
                 e.setVertexBuffer(buffer, offset: Self.doorOffset, index: 2)
                 assets.village.encode(door, e, instances: doors)
+            }
+            if cascade == 0 {
+                e.setRenderPipelineState(coverShadow)
+                drawCover(e, buffer, shadow: true)
             }
             if let hero = assets.hero, cascade == 0 {
                 e.setRenderPipelineState(skinnedShadow)
@@ -461,12 +513,18 @@ final class Renderer: NSObject, MTKViewDelegate {
             e.setVertexBuffer(buffer, offset: Self.doorOffset, index: 2)
             assets.village.encode(door, e, instances: doors)
         }
-        e.setCullMode(.back)
         e.setDepthStencilState(writeDepth)
+        e.setCullMode(.none)
+        e.setRenderPipelineState(coverPipeline)
+        drawCover(e, buffer)
+        e.setCullMode(.back)
         e.setRenderPipelineState(staticPipeline)
         e.setFragmentTexture(assets.albedo, index: 0)
         e.setFragmentTexture(assets.detail, index: 1)
-        e.setFragmentTexture(assets.pathMask, index: 3)
+        e.setFragmentTexture(assets.soilMap, index: 3)
+        e.setFragmentTexture(assets.gravel, index: 4)
+        e.setFragmentTexture(assets.gravelNormal, index: 5)
+        e.setFragmentTexture(assets.gravelRoughness, index: 6)
         e.setVertexBuffer(identity, offset: 0, index: 2)
         let eye = Float3(u.eye.x, u.eye.y, u.eye.z)
         func away(_ m: DrawMesh) -> Float { GTACore.dot(m.center - eye, m.center - eye) }
@@ -482,6 +540,8 @@ final class Renderer: NSObject, MTKViewDelegate {
         e.setVertexTexture(assets.heights, index: 0)
         e.setFragmentTexture(assets.heights, index: 0)
         draw(e, assets.lake)
+        e.setRenderPipelineState(contactPipeline)
+        drawContacts(e, buffer)
         // Stains, contact shadows and lights, also the ones of the hulls on the water.
         drawVillage(e, shown.lazy.filter { $0.pass.rawValue >= Village.Pass.blended.rawValue })
         e.endEncoding()

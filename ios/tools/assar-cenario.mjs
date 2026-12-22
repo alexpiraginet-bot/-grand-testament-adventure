@@ -1,15 +1,15 @@
 // Runs the scenery modules of the web game and writes what they draw, ready for Metal, to ios/Assets/cenario.bin.
-//   node ios/tools/assar-cenario.mjs            writes the file
-//   node ios/tools/assar-cenario.mjs --conferir fails if the committed file is not what the modules produce
+//   node ios/tools/assar-cenario.mjs            writes the file and the reference of the ground cover for the tests
+//   node ios/tools/assar-cenario.mjs --conferir fails if they are not what the modules produce
 // Only MIT code and CC0 pictures take part: no private mesh is read. Needs `npm ci` once, for three.js.
 import {createHash} from 'node:crypto';
 import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {isMainThread, parentPort, Worker, workerData} from 'node:worker_threads';
 import {crc32, deflateRawSync, deflateSync, inflateRawSync} from 'node:zlib';
 
-const PARTS = ['casas', 'porto', 'interior', 'feira', 'bairro', 'telhados', 'escadas', 'plantas', 'praia'];
+const PARTS = ['casas', 'porto', 'interior', 'feira', 'bairro', 'telhados', 'escadas', 'plantas', 'praia', 'chao'];
 const VERTEX = 24, INSTANCE = 32, CHUNK = 32;            // bytes, bytes, 32-bit words
-const FLAG = {casts: 1, receives: 2, sways: 4, floats: 8, door: 16};
+const FLAG = {casts: 1, receives: 2, sways: 4, floats: 8, door: 16, cover: 32};
 
 if (isMainThread) await main(); else parentPort.postMessage(await bake(workerData));
 
@@ -35,29 +35,31 @@ async function main() {
     }
   }
   let offset = 0;
-  const pictures = textures.filter(t => t.png), header = {version: 1, names, materials, chunks: chunks.length, vertices: v, indices: i, instances: n, solids: baked[0].solids,
+  const pictures = textures.filter(t => t.png), {soil} = baked.at(-1), header = {version: 2, names, materials, chunks: chunks.length, vertices: v, indices: i, instances: n, solids: baked[0].solids, soil: soil.area,
     textures: textures.map(({png, key, ...t}) => png ? {...t, offset: (offset += png.length) - png.length, bytes: png.length} : t)};
   const json = Buffer.from(JSON.stringify(header)), pad = Buffer.alloc((16 - json.length % 16) % 16, 32);
-  const body = Buffer.concat([...chunks, ...instances, ...vertices, ...indices]), images = Buffer.concat(pictures.map(t => t.png));
+  const body = Buffer.concat([...chunks, ...instances, ...vertices, ...indices, soil.texels]), images = Buffer.concat(pictures.map(t => t.png));
   const packed = deflateRawSync(body, {level: 9}), head = Buffer.alloc(16);
   head.write('GTAC'); head.writeUInt32LE(json.length + pad.length, 4); head.writeUInt32LE(packed.length, 8); head.writeUInt32LE(body.length, 12);
   const file = Buffer.concat([head, json, pad, packed, images]), target = new URL('../Assets/cenario.bin', import.meta.url);
+  const reference = new URL('../GTACore/Tests/GTACoreTests/Fixtures/cover.json', import.meta.url), cover = JSON.stringify(soil.reference);
   const report = `${chunks.length} blocos, ${v} vértices, ${i / 3} triângulos (${(drawn / 1e6).toFixed(1)} milhões com as repetições), ${n} instâncias, ${materials.length} materiais, ${textures.length} texturas (${pictures.length} geradas)`;
   if (process.argv.includes('--conferir')) {
     // The compressed bytes depend on the zlib of each Node, so the contents are compared.
     const old = existsSync(target) ? readFileSync(target) : Buffer.alloc(16), a = 16 + old.readUInt32LE(4), z = a + old.readUInt32LE(8);
     const same = old.length > 16 && old.subarray(16, a).equals(Buffer.concat([json, pad])) && inflateRawSync(old.subarray(a, z)).equals(body);
-    if (!same) { console.error('ios/Assets/cenario.bin está desatualizado. Rode node ios/tools/assar-cenario.mjs'); process.exit(1); }
+    if (!same || !existsSync(reference) || readFileSync(reference, 'utf8') !== cover) { console.error('ios/Assets/cenario.bin ou cover.json está desatualizado. Rode node ios/tools/assar-cenario.mjs'); process.exit(1); }
     return console.log('Cenário confere: ' + report);
   }
   mkdirSync(new URL('.', target), {recursive: true});
   writeFileSync(target, file);
+  writeFileSync(reference, cover);
   console.log(`${report}\n${(file.length / 1e6).toFixed(1)} MB (${(body.length / 1e6).toFixed(1)} MB na memória, imagens ${(images.length / 1e6).toFixed(1)} MB), erro máximo de pose ${Math.max(...baked.map(b => b.error)).toExponential(1)}`);
 }
 
 async function bake(part) {
   const {assemble, record} = await import('./cenario/montar.mjs'), {THREE} = await import('./cenario/gancho.mjs');
-  const scene = await assemble(), pieces = record(scene, part);
+  const scene = await assemble(), pieces = part === 'chao' ? [] : record(scene, part);
   const textures = [], materials = [], chunks = [], keys = new Map();
   let error = 0;
 
@@ -148,11 +150,29 @@ async function bake(part) {
           wide || !Number.isFinite(e.far) ? null : [e.x, e.z, e.x, e.z]);
     }
   }
-  const box = b => [b.x, b.z, b.hx, b.hz, b.rot, b.bottom ?? -100, b.top ?? 100].map(x => +x.toFixed(4));
-  const solids = part !== 'casas' ? undefined : {
-    village: scene.town.boxes.slice(scene.town.homes.length).map(box), trees: (scene.props.userData.trunks ?? []).map(box), harbor: scene.harbor.obstacles.map(box),
+  const box = b => [b.x, b.z, b.hx, b.hz, b.rot, b.bottom ?? -100, b.top ?? 100].map(x => +x.toFixed(4)), homesBoxes = scene.town.homes.length;
+  const solids = {
+    homes: scene.town.boxes.slice(0, homesBoxes).map(box), village: scene.town.boxes.slice(homesBoxes).map(box), harbor: scene.harbor.obstacles.map(box),
+    trees: (scene.props.userData.trunks ?? []).map(box), doors: scene.site.doors.map(box), roots: scene.site.trees.map(t => [t.x, t.z, t.r].map(x => +x.toFixed(4))),
   };
-  return {textures, materials, chunks, error, solids};
+  return {textures, materials, chunks, error, solids, soil: part === 'chao' ? ground() : undefined};
+
+  /** Shapes of the stones and tufts, the map of worn soil and some tiles for the tests. The app places the pieces itself. */
+  function ground() {
+    for (const kind of ['stone', 'straw', 'leaf', 'grass', 'herb']) {
+      const g = scene.cover(kind, false), plant = kind === 'grass' || kind === 'herb', {position: p, normal: n, color: colors, bend: wind} = g.attributes;
+      const mat = material(new THREE.MeshStandardMaterial({name: 'ground-cover', vertexColors: true, side: THREE.DoubleSide, roughness: plant ? .898 : .976, metalness: 0}));
+      chunk({name: 'ground-cover-' + kind}, mat, FLAG.cover | FLAG.receives | (plant ? FLAG.sways | FLAG.casts : kind === 'stone' ? FLAG.casts : 0),
+        pack({p, n, colors, wind, flip: false}, g.index.array), null, 0, 1e6, null);
+    }
+    const {map, ...area} = scene.soil, {data, width, height} = map.image, round = x => +x.toFixed(6);
+    const solid = ([x, z, hx, hz, rot]) => ({x, z, hx, hz, rot});
+    const field = scene.createCoverField(scene.terrain, {routes: scene.site.routes, obstacles: [...solids.homes, ...solids.village, ...solids.harbor].map(solid),
+      doors: solids.doors.map(solid), trees: solids.roots.map(([x, z, r]) => ({x, z, r})), low: false, ultra: true});
+    const reference = [[-3, 8], [-2, 8], [0, 26], [-5, 47], [-2, 66], [-3, 80], [-4, 81], [22, 11], [-24, 4], [3, 15], [-200, -125], [150, -300]].map(([ix, iz]) =>
+      ({ix, iz, samples: field.tile(ix, iz).map(s => [s.kind, ...[s.x, s.y, s.z, s.dx, s.dz, s.heading, s.width, s.height, s.depth, s.value].map(round), s.hex])}));
+    return {texels: Buffer.from(data), area: {...area, columns: width, rows: height}, reference};
+  }
 
   function chunk(e, mat, flags, g, items, near, far, box) {
     const table = new Uint32Array(CHUNK), f = new Float32Array(table.buffer), instances = Buffer.alloc((items?.length ?? 0) * INSTANCE);

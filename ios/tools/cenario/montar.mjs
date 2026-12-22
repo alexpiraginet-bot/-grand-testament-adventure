@@ -26,10 +26,12 @@ export async function assemble() {
   const props = world.props(terrain, keep, 1, {}, [...town.boxes, ...town.thresholds, ...harbor.obstacles], lanes);
   const site = {routes: keep, obstacles: [...town.boxes, ...harbor.obstacles], doors: town.thresholds,
     trees: props.userData.treeSpots, low: false, ultra: true};
-  const cover = (await load('ground-cover.ts')).groundCover(terrain, {lanes, ...site});
+  const cover = (await load('ground-cover-shapes.ts')).groundShape, {createCoverField} = await load('ground-cover-layout.ts');
+  const soil = (await load('ground-village.ts')).villageFloor(keep, false), {VILLAGE_FLOOR} = await load('ground-village.ts');
+  soil.bindVillage(town.boxes, town.thresholds, props.userData.treeSpots);
   const strand = (await load('fishing-shore.ts')).fishingShore(terrain, maps, site);
   await Promise.all([props.userData.ready, contents.ready].filter(Boolean));
-  return {terrain, town, market: town.market, props, harbor, parts: {
+  return {terrain, town, market: town.market, props, harbor, site, cover, createCoverField, soil: {map: soil.map, ...VILLAGE_FLOOR}, parts: {
     casas: {root: town.group, at: p => town.sync(p)},
     porto: {root: shore, at: p => harbor.update(0, p)},
     interior: {root: contents.group, at: p => contents.update(p, 0)},
@@ -38,7 +40,6 @@ export async function assemble() {
     telhados: {root: roofs.group, at: p => roofs.update(p, 0)},
     escadas: {root: ladders.group, at: p => ladders.update(p)},
     plantas: {root: props, at: p => props.userData.update(p.x, p.z, 0)},
-    chao: {root: cover.group, at: p => cover.update(p.x, p.z, 0)},
     praia: {root: strand.group, at: p => strand.update(p.x, p.z, 0)},
   }};
 }

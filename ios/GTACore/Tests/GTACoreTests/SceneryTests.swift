@@ -96,4 +96,66 @@ final class SceneryTests: XCTestCase {
         }
         XCTAssertEqual(done, [.missionDone(0), .missionStart(1)], "stopped at \(g.hero.pos)")
     }
+
+    func testSoilIsWornWherePeopleWalk() throws {
+        let s = try scenery(), soil = s.soil
+        XCTAssertEqual(s.soilTexels.count, soil.columns * soil.rows * 2)
+        func red(_ x: Double, _ z: Double) -> UInt8 {
+            let i = Int((x - soil.x) / soil.width * Double(soil.columns)), j = Int((z - soil.z) / soil.depth * Double(soil.rows))
+            return s.body[s.soilTexels.lowerBound + (j * soil.columns + i) * 2]
+        }
+        for r in Shared.routes { XCTAssertGreaterThan(red((r.ax + r.bx) / 2, (r.az + r.bz) / 2), 200) }
+        XCTAssertEqual(red(-425, -170), 0)
+    }
+
+    func testGroundCoverMatchesTheOriginal() throws {
+        struct Tile: Decodable {
+            let ix, iz: Int
+            let samples: [Sample]
+            struct Sample: Decodable {
+                let kind: String
+                var values: [Double] = []
+                init(from decoder: Decoder) throws {
+                    var c = try decoder.unkeyedContainer()
+                    kind = try c.decode(String.self)
+                    while !c.isAtEnd { values.append(try c.decode(Double.self)) }
+                }
+            }
+        }
+        let s = try scenery()
+        let tiles = try JSONDecoder().decode([Tile].self, from: Repo.data("ios/GTACore/Tests/GTACoreTests/Fixtures/cover.json"))
+        let field = CoverField(Shared.terrain, s.solids.cover(Shared.routes))
+        for t in tiles {
+            let own = field.tile(t.ix, t.iz)
+            XCTAssertEqual(own.count, t.samples.count, "tile \(t.ix), \(t.iz)")
+            for (a, b) in zip(own, t.samples) {
+                XCTAssertEqual(a.kind.name, b.kind)
+                let mine = [a.x, a.y, a.z, a.slopeX, a.slopeZ, a.heading, a.width, a.height, a.depth, a.value, Double(a.hex)]
+                for (u, v) in zip(mine, b.values) { near(u, v, 2e-6, "tile \(t.ix), \(t.iz) \(b.kind)") }
+            }
+        }
+        XCTAssertGreaterThan(tiles.reduce(0) { $0 + $1.samples.count }, 200)
+    }
+
+    func testCoverFollowsTheHeroWithoutHoles() throws {
+        let s = try scenery(), field = CoverField(Shared.terrain, s.solids.cover(Shared.routes))
+        let walking = GroundCover(field, plantRange: 17, dryRange: 12.5), arrived = GroundCover(field, plantRange: 17, dryRange: 12.5)
+        var p = Vec2(-9.1, 35.1), most = 0
+        walking.update(p, 0)
+        // Running at 6 m/s, then standing still long enough for the last tiles.
+        for i in 0..<900 {
+            if i < 600 { p = Vec2(p.x + 0.02, p.z + 0.1) }
+            walking.update(p, 1.0 / 60)
+            most = max(most, walking.pieces.reduce(0) { $0 + $1.count })
+        }
+        arrived.update(p, 0)
+        XCTAssertGreaterThan(most, 500)
+        XCTAssertLessThan(most, 8192)
+        // Both were filled at places less than one refresh apart, so the middle must be the same.
+        func middle(_ c: GroundCover) -> Set<[Float]> {
+            Set(c.pieces.joined().filter { hypot(Double($0.x) - p.x, Double($0.z) - p.z) < 10 }.map { [$0.x, $0.y, $0.z, $0.width] })
+        }
+        XCTAssertEqual(middle(walking), middle(arrived))
+        near(walking.wake, p, 1e-6)
+    }
 }

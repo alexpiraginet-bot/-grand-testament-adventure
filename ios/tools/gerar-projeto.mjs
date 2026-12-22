@@ -21,7 +21,7 @@ const resources = [
   ['../public/world/cafarnaum.json', 'text.json'], ['../public/world/cafarnaum-heights.json', 'text.json'],
   ['../public/world/far-heights.json', 'text.json'], ['../src/data/mc-pescadores.json', 'text.json'],
   ['../src/data/tripo-assets.json', 'text.json'],
-  ['../public/textures/ground/r13', 'folder'], ['../public/textures/dwellings', 'folder'],
+  ['../public/textures/ground', 'folder'], ['../public/textures/dwellings', 'folder'],
   ['../public/textures/facade-r13', 'folder'], ['../public/grove', 'folder'], ['../public/textures/sky', 'folder'], ['PrivateAssets', 'folder'],
   ['Assets/cenario.bin', 'file'],
 ];

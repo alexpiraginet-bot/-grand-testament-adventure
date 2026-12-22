@@ -40,6 +40,8 @@ struct Village {
 
     let draws: [Draw]
     let door: Draw?
+    /// Shapes of the ground cover, in the order of `CoverKind`.
+    let cover: [Draw]
     let vertices, indices, instances, pieces, materials: MTLBuffer
     let maps: [(color: MTLTexture, normal: MTLTexture, roughness: MTLTexture)]
 
@@ -81,7 +83,12 @@ struct Village {
             return Draw(piece: i, chunk: c, pass: pass, baseInstance: c.instanceCount > 0 ? c.instanceStart : alone, instances: max(1, c.instanceCount))
         }
         door = all.first { $0.chunk.isDoor }
-        draws = all.filter { !$0.chunk.isDoor }.sorted {
+        cover = try CoverKind.allCases.map { kind in
+            guard let shape = all.first(where: { $0.chunk.isCover && $0.chunk.name == "ground-cover-" + kind.name })
+            else { throw LoadError("Falta a cobertura do solo no cenário.") }
+            return shape
+        }
+        draws = all.filter { !$0.chunk.isDoor && !$0.chunk.isCover }.sorted {
             ($0.pass.rawValue, $0.chunk.material, $0.piece) < ($1.pass.rawValue, $1.chunk.material, $1.piece)
         }
     }

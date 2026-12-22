@@ -150,14 +150,6 @@ final class MeshTests: XCTestCase {
         let turned = Mat4.rotationY(.pi - 0.7).point(Float3(0, 0, 1))
         near(Double(turned.x), sin(0.7), 1e-5); near(Double(turned.z), -cos(0.7), 1e-5)
     }
-
-    func testPathMaskCoversTheRoute() {
-        let mask = PathMask(Shared.routes)
-        for s in Shared.routes where mask.contains(s.ax, s.az) {
-            XCTAssertGreaterThan(mask.value((s.ax + s.bx) / 2, (s.az + s.bz) / 2), 0.9)
-        }
-        XCTAssertEqual(mask.value(-300, -300), 0)
-    }
 }
 
 final class SkinnedModelTests: XCTestCase {

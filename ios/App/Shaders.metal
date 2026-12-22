@@ -14,7 +14,8 @@ struct Frame {
     float4 right;        // camera right, scaled to the edge of the view; x of the hero
     float4 up;           // camera up, scaled to the edge of the view; z of the hero
     float4 forward;      // camera forward; multiplier of the scenery distances
-    float4 mask;         // north-west corner of the path mask, side in metres
+    float4 soil;         // north-west corner of the map of worn soil, width and depth
+    float4 cover;        // where the hero stepped a moment ago, range of the plants and of the dry pieces
 };
 
 struct StaticVertex {
@@ -68,7 +69,7 @@ static float sunlight(float3 world, float3 normal, constant Frame &f, depth2d_ar
     return 1;
 }
 
-static float3 shade(float3 albedo, float roughness, float3 n, float3 v, float light, constant Frame &f) {
+static float3 shade(float3 albedo, float roughness, float3 n, float3 v, float light, constant Frame &f, float open = 1) {
     float3 l = f.sun.xyz, h = normalize(l + v);
     float nl = saturate(dot(n, l)), nv = max(dot(n, v), 0.02), nh = saturate(dot(n, h)), vh = saturate(dot(v, h));
     float a = max(roughness * roughness, 0.03), a2 = a * a;
@@ -76,7 +77,7 @@ static float3 shade(float3 albedo, float roughness, float3 n, float3 v, float li
     float k = a * 0.5;
     float specular = a2 / (M_PI_F * d * d) / (4 * (nl * (1 - k) + k) * (nv * (1 - k) + k)) * (0.04 + 0.96 * pow(1 - vh, 5));
     float3 hemisphere = mix(f.groundLight.rgb, f.skyLight.rgb, n.y * 0.5 + 0.5);
-    return albedo / M_PI_F * (f.sunColor.rgb * nl * light + hemisphere) + f.sunColor.rgb * nl * light * specular;
+    return albedo / M_PI_F * (f.sunColor.rgb * nl * light + hemisphere * open) + f.sunColor.rgb * nl * light * specular;
 }
 
 static float3 withFog(float3 color, float3 world, constant Frame &f) {
@@ -113,7 +114,6 @@ static float3 skyGradient(float3 d, constant Frame &f) {
 
 // MARK: Depth of the sun
 
-
 static float4x4 skin(SkinnedVertex v, const device float4x4 *joints) {
     return joints[v.joints[0]] * v.weights[0] + joints[v.joints[1]] * v.weights[1]
          + joints[v.joints[2]] * v.weights[2] + joints[v.joints[3]] * v.weights[3];
@@ -140,35 +140,62 @@ vertex Varyings staticVertex(uint id [[vertex_id]], uint instance [[instance_id]
     return out;
 }
 
-/// Texture relative to its own average, so the authored colour stays in charge.
-static float3 grain(texture2d_array<float> map, float2 uv, uint layer) {
-    return map.sample(repeatSampler, uv, layer).rgb / max(map.sample(repeatSampler, uv, layer, level(16)).rgb, 0.02);
-}
+static float luminance(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)); }
 
+/// The material `ground-r16` of src/ground-surface.ts: gravel far away, worn soil in the village, sand at the lake.
 fragment float4 surfaceFragment(Varyings in [[stage_in]], constant Frame &f [[buffer(1)]],
                                 texture2d_array<float> albedoMap [[texture(0)]], texture2d_array<float> detailMap [[texture(1)]],
-                                depth2d_array<float> shadowMap [[texture(2)]], texture2d<float> pathMask [[texture(3)]]) {
+                                depth2d_array<float> shadowMap [[texture(2)]], texture2d<float> soilMap [[texture(3)]],
+                                texture2d<float> gravelMap [[texture(4)]], texture2d<float> gravelNormalMap [[texture(5)]],
+                                texture2d<float> gravelRoughnessMap [[texture(6)]]) {
     float3 n = normalize(in.normal), v = normalize(f.eye.xyz - in.world);
     if (in.surface > 0.5) {
         float half_ = f.skyLight.w * 0.5 - 1;
         if (abs(in.world.x) < half_ && abs(in.world.z) < half_) discard_fragment();
         return float4(withFog(shade(in.color, 0.95, n, v, 1, f), in.world, f), 1);
     }
-    float path = pathMask.sample(clampSampler, (in.world.xz - f.mask.xy) / f.mask.z).r;
-    float shore = 1 - smoothstep(0.7, 2.4, in.world.y);
-    float2 wide = float2(in.uv.x * 0.21 - in.uv.y * 0.11, in.uv.x * 0.11 + in.uv.y * 0.21);
-    float sandy = saturate(shore * (1 - path) + 0.25 * noise(in.world.xz * 0.07));
-    float3 near_ = mix(grain(albedoMap, in.uv, 0), grain(albedoMap, in.uv, 1), sandy);
-    float3 far_ = mix(grain(albedoMap, wide, 0), grain(albedoMap, wide, 1), sandy);
-    float3 albedo = mix(in.color, float3(0.40, 0.27, 0.155), path * 0.72) * mix(near_, far_, 0.38);
-    float4 detail = mix(detailMap.sample(repeatSampler, in.uv, 0), detailMap.sample(repeatSampler, in.uv, 1), sandy);
-    // Wet sand at the waterline.
-    float wet = 1 - smoothstep(0.02, 0.24, in.world.y);
-    albedo *= mix(1.0, 0.58, wet);
-    detail.a = mix(detail.a, 0.32, wet * 0.8);
-    float3 bent = bend(n, in.world, in.uv, detail.xyz * 2 - 1);
+    // The maps of the original start at the south; the rows of the files, at the north. So v is z here.
+    float2 xz = in.world.xz;
+    float2 wear = soilMap.sample(smoothClampSampler, (xz - f.soil.xy) / f.soil.zw).rg;
+    float macro = saturate(luminance(gravelMap.sample(repeatSampler, xz / 27).rgb) * 2.2);
+    float uneven = sin(dot(xz, float2(0.117, 0.083))) * 0.16 + sin(dot(xz, float2(0.47, -0.31)) + 1.7) * 0.095 + (macro - 0.5) * 0.35;
+    float edge = 3.6 - wear.r * 4.8, path = 1 - smoothstep(-0.7, 0.25, edge + uneven), soil = saturate(wear.r * 255.0 / 127.0);
+    float height = in.world.y + uneven * 0.12;
+    float sand = 1 - smoothstep(0.15, 1.25, height), wet = 1 - smoothstep(-0.08, 0.25, height);
+
+    float2 warp = float2(sin(dot(xz, float2(0.96, 0.37))), -sin(dot(xz, float2(-0.46, 0.79)))) * 0.096;
+    float2 near_ = (xz + warp) / 2, stony = xz / 3.6;
+    float4 dirtDetail = detailMap.sample(repeatSampler, near_, 0), sandDetail = detailMap.sample(repeatSampler, near_, 1);
+    float3 dirt = albedoMap.sample(repeatSampler, near_, 0).rgb, beach = albedoMap.sample(repeatSampler, near_, 1).rgb;
+    float3 photographed = gravelMap.sample(repeatSampler, stony).rgb, gravelNormal = gravelNormalMap.sample(repeatSampler, stony).rgb;
+    float rough = gravelRoughnessMap.sample(repeatSampler, stony).r;
+    float3 gravel = mix(float3(luminance(photographed)), photographed, 0.38);
+
+    float shelter = wear.g, dust = smoothstep(0.055, 0.46, macro + uneven * 0.22);
+    float margin = smoothstep(-0.72, 0.21, edge + uneven) * (1 - smoothstep(0.62, 2.12, edge));
+    float chips = clamp(dust * 0.28 + margin * 0.31 + shelter * 0.38 + 0.10, 0.08, 0.79);
+    float3 stone = gravel * float3(1.02, 1.06, 1.12);
+    // The 8 x 8 level removes the colour that would repeat every two metres.
+    float3 mean = albedoMap.sample(repeatSampler, near_, 0, level(log2(float(albedoMap.get_width()) / 8))).rgb;
+    float3 clay = max(dirt + (float3(0.124, 0.084, 0.047) - mean) * 0.86, 0);
+    float3 lane = clay * float3(1.24, 1.29, 1.39) * (dust * 0.26 + 0.91);
+    float3 worn = mix(mix(clay * (dust * 0.3 + 0.83), stone, chips), mix(lane, stone, dust * 0.17), path);
+    float3 dry = mix(gravel * float3(1.45, 1.42, 1.37) * in.color, worn, soil);
+    beach *= smoothstep(0.018, 0.19, luminance(gravel)) * 0.17 + 0.944;
+    float contact = shelter * (1 - sand);
+    float3 albedo = mix(dry, beach, sand) * mix(1.0, 0.72, wet) * (macro * 0.12 + 0.94) * (1 - contact * 0.23);
+
+    float embedded = mix(chips * 0.9 + 0.07, dust * 0.18 + 0.06, path);
+    float3 relief = mix(mix(gravelNormal, mix(dirtDetail.rgb, gravelNormal, embedded), soil), mix(sandDetail.rgb, gravelNormal, (1 - wet) * 0.21), sand) * 2 - 1;
+    relief.xy *= mix(mix(mix(0.65, mix(0.78, 0.54, path), soil), 0.36, sand), 0.12, wet);
+    float3 east = normalize(float3(1, 0, 0) - n * n.x), north = cross(n, east);
+    float3 bent = normalize(east * relief.x + north * relief.y + n * relief.z);
+
+    float dirtRough = clamp(dirtDetail.a, 0.68, 0.98), sandRough = clamp(sandDetail.a, 0.72, 0.98);
+    float dryRough = mix(rough * 0.2 + 0.8, clamp(dirtDetail.a, 0.78, 0.98), soil);
+    float roughness = mix(mix(mix(mix(dryRough, rough * 0.16 + 0.78, chips * soil), dirtRough, path), sandRough, sand), mix(sandRough, 0.5, 0.55), wet);
     float light = dot(n, f.sun.xyz) > 0 ? sunlight(in.world, n, f, shadowMap) : 0;
-    return float4(withFog(shade(albedo, detail.a, bent, v, light, f), in.world, f), 1);
+    return float4(withFog(shade(albedo, roughness, bent, v, light, f, 1 - contact * 0.78), in.world, f), 1);
 }
 
 // MARK: Village baked from the web version (GTACore/Scenery.swift)
@@ -324,6 +351,105 @@ vertex SceneryShadow sceneryShadow(uint id [[vertex_id]], uint instance [[instan
 fragment void sceneryShadowCutout(SceneryShadow in [[stage_in]], const device SceneryMaterial *materials [[buffer(5)]],
                                   texture2d<float> colorMap [[texture(0)]]) {
     if (surfaceSample(colorMap, in.uv, materials[in.material].flags.x).a < materials[in.material].emissive.w) discard_fragment();
+}
+
+// MARK: Ground cover (GTACore/GroundCover.swift)
+
+struct CoverInstance {
+    packed_float3 at;
+    float heading;
+    packed_float3 size;
+    packed_float2 slope;
+    packed_float3 color;
+};
+
+struct CoverVaryings {
+    float4 position [[position]];
+    float3 world;
+    float3 normal;
+    float3 color;
+    float roughness [[flat]];
+};
+
+/// The base lies on the drawn triangle and the height stays upright. Plants sway, and bend away from the steps of the hero.
+static float3 coverPlace(SceneryVertex v, CoverInstance i, SceneryPiece piece, bool plant, constant Frame &f, thread float3 &normal) {
+    float4 place = float4(ushort4(v.place)) / 65535;
+    float3 p = piece.low.xyz + piece.size.xyz * place.xyz, size = float3(i.size);
+    float c = cos(i.heading), s = sin(i.heading);
+    float2 slope = float2(i.slope);
+    float3 x = size.x * float3(c, slope.x * c - slope.y * s, -s), y = float3(0, size.y, 0), z = size.z * float3(s, slope.x * s + slope.y * c, c);
+    float3 n = octahedral(max(float2(short2(v.normal)) / 32767, -1));
+    normal = normalize(cross(y, z) * n.x + cross(z, x) * n.y + cross(x, y) * n.z);
+    float3 world = x * p.x + y * p.y + z * p.z + float3(i.at);
+    float2 hero = float2(f.right.w, f.up.w), delta = world.xz - hero;
+    float range = plant ? f.cover.z : f.cover.w;
+    world.y -= smoothstep(range - (plant ? 3.2 : 2.7), range, length(delta)) * (plant ? 0.68 : 0.09);
+    if (!plant) return world;
+    float t = f.eye.w, swell = sin(world.x * 0.27 + world.z * 0.31 + t * 1.34), gust = sin(world.x * 1.44 - world.z * 2.82 + t * 3.32);
+    float flex = swell * 0.55 + gust * 0.29 + 0.43;
+    float3 wind = float3(flex, -0.13 * flex, flex * 0.49 + gust * 0.16);
+    float2 swath = hero - f.cover.xy;
+    float along = saturate(-dot(delta, swath) / (dot(swath, swath) + 0.018));
+    float2 side = delta + swath * along;
+    float pressure = (1 - smoothstep(0.061, 0.36, length(side))) * (1 - along * 0.68);
+    float2 brush = side * 7.4 + swath * 0.94;
+    world += (wind * (1 - pressure * 0.72) + float3(brush.x, 0, brush.y) * pressure) * place.w * piece.low.w;
+    world.y -= max(p.y, 0.0) * 0.157 * pressure;
+    return world;
+}
+
+vertex CoverVaryings coverVertex(uint id [[vertex_id]], uint instance [[instance_id]], const device SceneryVertex *v [[buffer(0)]],
+                                 constant Frame &f [[buffer(1)]], const device CoverInstance *instances [[buffer(2)]],
+                                 const device SceneryPiece *pieces [[buffer(3)]], constant uint2 &index [[buffer(4)]]) {
+    CoverVaryings out;
+    out.world = coverPlace(v[id], instances[instance], pieces[index.x], index.y, f, out.normal);
+    out.position = f.viewProjection * float4(out.world, 1);
+    out.color = decoded(v[id].color) * pieces[index.x].size.w * float3(instances[instance].color);
+    out.roughness = index.y ? 0.898 : 0.976;
+    return out;
+}
+
+fragment float4 coverFragment(CoverVaryings in [[stage_in]], bool front [[front_facing]], constant Frame &f [[buffer(1)]],
+                              depth2d_array<float> shadowMap [[texture(2)]]) {
+    float3 n = normalize(in.normal) * (front ? 1.0 : -1.0), v = normalize(f.eye.xyz - in.world);
+    float light = dot(n, f.sun.xyz) > 0 ? sunlight(in.world, n, f, shadowMap) : 0;
+    return float4(withFog(shade(in.color, in.roughness, n, v, light, f), in.world, f), 1);
+}
+
+vertex float4 coverShadow(uint id [[vertex_id]], uint instance [[instance_id]], const device SceneryVertex *v [[buffer(0)]],
+                          constant Frame &f [[buffer(1)]], const device CoverInstance *instances [[buffer(2)]],
+                          const device SceneryPiece *pieces [[buffer(3)]], constant uint2 &index [[buffer(4)]], constant uint &cascade [[buffer(6)]]) {
+    float3 normal;
+    return f.shadow[cascade] * float4(coverPlace(v[id], instances[instance], pieces[index.x], index.y, f, normal), 1);
+}
+
+struct ContactVaryings {
+    float4 position [[position]];
+    float2 uv;
+    float strength;
+};
+
+/// The soft stain under each piece.
+vertex ContactVaryings contactVertex(uint id [[vertex_id]], uint instance [[instance_id]], constant Frame &f [[buffer(1)]],
+                                     const device CoverInstance *instances [[buffer(2)]], constant uint2 &index [[buffer(4)]]) {
+    const float2 corners[6] = { float2(-1, -1), float2(-1, 1), float2(1, -1), float2(1, -1), float2(-1, 1), float2(1, 1) };
+    CoverInstance i = instances[instance];
+    float2 q = corners[id], size = float2(i.size[0], i.size[2]) * (index.x == 0 ? float2(0.162, 0.125) : index.y ? float2(0.349, 0.277) : float2(0.17, 0.103)) * 0.5;
+    float c = cos(i.heading), s = sin(i.heading), a = q.x * size.x, b = q.y * size.y;
+    float2 flat_ = float2(a * c + b * s, -a * s + b * c);
+    float3 world = float3(i.at) + float3(flat_.x, dot(flat_, float2(i.slope)) + 0.004, flat_.y);
+    ContactVaryings out;
+    out.position = f.viewProjection * float4(world, 1);
+    out.position.z *= 1.0015;
+    out.uv = q;
+    float range = f.cover.w - 1.5;
+    out.strength = 0.47 * (1 - smoothstep(range - 2, range, distance(world.xz, float2(f.right.w, f.up.w))));
+    return out;
+}
+
+fragment float4 contactFragment(ContactVaryings in [[stage_in]]) {
+    float r = saturate(1 - dot(in.uv, in.uv));
+    return float4(0.0176, 0.0080, 0.0012, r * r * r * in.strength);
 }
 
 // MARK: Hero

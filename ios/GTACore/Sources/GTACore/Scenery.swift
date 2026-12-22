@@ -20,7 +20,20 @@ public struct SceneryFile {
         public let offset, bytes: Int?
     }
 
-    public struct Solids: Decodable, Sendable { public let village, trees, harbor: [[Double]] }
+    /// x, z, half width, half depth, turn, bottom and top; the roots are x, z and radius.
+    public struct Solids: Decodable, Sendable {
+        public let homes, village, trees, harbor, doors, roots: [[Double]]
+
+        public func cover(_ routes: [Segment]) -> CoverSite {
+            CoverSite(obstacles: homes + village + harbor, doors: doors, roots: roots, routes: routes)
+        }
+    }
+
+    /// Map of worn soil, two bytes a texel: soil and road, shelter of walls and roots.
+    public struct Soil: Decodable, Sendable {
+        public let x, z, width, depth: Double
+        public let columns, rows: Int
+    }
 
     struct Header: Decodable {
         let version, chunks, vertices, indices, instances: Int
@@ -28,6 +41,7 @@ public struct SceneryFile {
         let materials: [Material]
         let textures: [Texture]
         let solids: Solids
+        let soil: Soil
     }
 
     public static let vertexStride = 24, instanceStride = 32
@@ -36,10 +50,11 @@ public struct SceneryFile {
     public let materials: [Material]
     public let textures: [Texture]
     public let solids: Solids
+    public let soil: Soil
     public let chunks: [SceneryChunk]
-    /// Chunks, instances, vertices and indices, one after the other.
+    /// Chunks, instances, vertices, indices and the texels of the soil, one after the other.
     public let body: Data
-    public let instances, vertices, indices: Range<Int>
+    public let instances, vertices, indices, soilTexels: Range<Int>
     private let images: Data
 
     /// `inflate` receives a raw deflate stream and the size of its contents.
@@ -54,12 +69,13 @@ public struct SceneryFile {
         instances = chunkBytes..<chunkBytes + header.instances * Self.instanceStride
         vertices = instances.upperBound..<instances.upperBound + header.vertices * Self.vertexStride
         indices = vertices.upperBound..<vertices.upperBound + header.indices * 2
-        guard header.version == 1, indices.upperBound == full else { throw SceneryError.damaged("versão") }
+        soilTexels = indices.upperBound..<indices.upperBound + header.soil.columns * header.soil.rows * 2
+        guard header.version == 2, soilTexels.upperBound == full else { throw SceneryError.damaged("versão") }
         let body = Data(try inflate(file[16 + json..<16 + json + packed], full))
         guard body.count == full else { throw SceneryError.damaged("conteúdo") }
         self.body = body
         images = file[(16 + json + packed)...]
-        (materials, textures, solids) = (header.materials, header.textures, header.solids)
+        (materials, textures, solids, soil) = (header.materials, header.textures, header.solids, header.soil)
         chunks = body.withUnsafeBytes { raw in
             (0..<header.chunks).map { SceneryChunk(raw, at: $0 * Self.chunkStride, names: header.names) }
         }
@@ -67,7 +83,7 @@ public struct SceneryFile {
             || c.indexStart + c.indexCount > header.indices || c.instanceStart + c.instanceCount > header.instances {
             throw SceneryError.damaged(c.name)
         }
-        guard (solids.village + solids.trees + solids.harbor).allSatisfy({ $0.count == 7 }) else { throw SceneryError.damaged("obstáculos") }
+        guard (solids.homes + solids.village + solids.trees + solids.harbor + solids.doors).allSatisfy({ $0.count == 7 }), solids.roots.allSatisfy({ $0.count == 3 }) else { throw SceneryError.damaged("obstáculos") }
         for m in materials where max(m.map, m.normal, m.rough) >= textures.count { throw SceneryError.damaged("material") }
     }
 
@@ -82,6 +98,8 @@ public struct SceneryChunk: Sendable {
     public let name: String
     public let material, vertexStart, vertexCount, indexStart, indexCount, instanceStart, instanceCount: Int
     public let castsShadow, sways, floats, isDoor: Bool
+    /// A shape of the ground cover, placed by the app.
+    public let isCover: Bool
     public let low, size: Float3
     public let wind, brightness, instanceBrightness: Float
     public let near, far: Float
@@ -98,6 +116,7 @@ public struct SceneryChunk: Sendable {
         sways = u(1) & 4 != 0
         floats = u(1) & 8 != 0
         isDoor = u(1) & 16 != 0
+        isCover = u(1) & 32 != 0
         (vertexStart, vertexCount, indexStart, indexCount, instanceStart, instanceCount) = (u(2), u(3), u(4), u(5), u(6), u(7))
         low = Float3(f(8), f(9), f(10))
         size = Float3(f(11), f(12), f(13))
@@ -120,7 +139,6 @@ public struct SceneryChunk: Sendable {
 }
 
 extension Obstacle {
-    /// x, z, half width, half depth, turn, bottom and top.
     convenience init(baked v: [Double]) {
         self.init(x: v[0], z: v[1], hx: v[2], hz: v[3], rot: v[4], bottom: v[5], top: v[6])
     }

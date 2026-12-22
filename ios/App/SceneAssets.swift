@@ -34,10 +34,11 @@ final class SceneAssets: @unchecked Sendable {
     let distant: DrawMesh
     let village: Village
     let lake: DrawMesh
-    let albedo, detail, heights, pathMask, clouds: MTLTexture
-    let mask: PathMask
+    let albedo, detail, gravel, gravelNormal, gravelRoughness, soilMap, heights, clouds: MTLTexture
+    let soil: SceneryFile.Soil
     let terrainSize: Double
     let hero: HeroAssets?
+    let coverField: CoverField
 
     init(device: MTLDevice, settings: QualitySettings, world: Cafarnaum, scenery: SceneryFile, hero data: Data?) throws {
         guard let queue = device.makeCommandQueue() else { throw LoadError("O Metal não abriu a fila de comandos.") }
@@ -45,6 +46,7 @@ final class SceneAssets: @unchecked Sendable {
         self.queue = queue
         self.settings = settings
         terrainSize = world.terrain.size
+        coverField = CoverField(world.terrain, scenery.solids.cover(world.routes))
         func copy(_ bytes: UnsafeRawBufferPointer) throws -> MTLBuffer {
             guard let start = bytes.baseAddress, let b = device.makeBuffer(bytes: start, length: bytes.count, options: .storageModeShared)
             else { throw LoadError("Memória insuficiente para o cenário.") }
@@ -66,8 +68,13 @@ final class SceneAssets: @unchecked Sendable {
         village = try Village(scenery, images: images, halfTextures: settings.tier == .essencial, buffer: copy)
         clouds = try images.texture(Resource.data("sky/clouds-background.webp"), width: 2048, height: 1024, color: true, mipmaps: false)
         heights = try images.heights(world.terrain)
-        mask = PathMask(world.routes)
-        pathMask = try images.mask(mask)
+        soil = scenery.soil
+        soilMap = try images.soil(scenery)
+        // The full photographs only for the two highest levels.
+        let full = settings.tier.rawValue >= QualityTier.ultra.rawValue, folder = full ? "ground/" : "ground/mobile/"
+        gravel = try images.texture(Resource.data(folder + "rocky-gravel-albedo.webp"), width: full ? 2048 : 1024, height: full ? 2048 : 1024, color: true)
+        gravelNormal = try images.texture(Resource.data(folder + "rocky-gravel-normal.webp"), width: full ? 2048 : 1024, height: full ? 2048 : 1024, color: false)
+        gravelRoughness = try images.texture(Resource.data(folder + "rocky-gravel-roughness.webp"), width: full ? 1024 : 512, height: full ? 1024 : 512, color: false)
 
         if let data {
             let model = try SkinnedModel(glb: data)
@@ -189,8 +196,8 @@ final class TextureLoader {
         let albedo = try make(.rgba8Unorm_srgb, size, size, layers: 2, mipmaps: true)
         let detail = try make(.rgba8Unorm, size, size, layers: 2, mipmaps: true)
         for (layer, name) in ["dirt", "sand"].enumerated() {
-            fill(albedo, layer: layer, try decode(Resource.data("r13/\(name)-\(size)-albedo.webp"), width: size, height: size))
-            fill(detail, layer: layer, try decode(Resource.data("r13/\(name)-\(size)-normal-roughness.webp"), width: size, height: size))
+            fill(albedo, layer: layer, try decode(Resource.data("ground/r13/\(name)-\(size)-albedo.webp"), width: size, height: size))
+            fill(detail, layer: layer, try decode(Resource.data("ground/r13/\(name)-\(size)-normal-roughness.webp"), width: size, height: size))
         }
         return (albedo, detail)
     }
@@ -210,10 +217,10 @@ final class TextureLoader {
         return texture
     }
 
-    func mask(_ m: PathMask) throws -> MTLTexture {
-        let texture = try make(.r8Unorm, PathMask.pixels, PathMask.pixels, mipmaps: false)
-        m.texels.withUnsafeBytes {
-            texture.replace(region: MTLRegionMake2D(0, 0, PathMask.pixels, PathMask.pixels), mipmapLevel: 0, withBytes: $0.baseAddress!, bytesPerRow: PathMask.pixels)
+    func soil(_ file: SceneryFile) throws -> MTLTexture {
+        let (w, h) = (file.soil.columns, file.soil.rows), texture = try make(.rg8Unorm, w, h, mipmaps: true)
+        file.body.withUnsafeBytes {
+            texture.replace(region: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0, withBytes: $0.baseAddress! + file.soilTexels.lowerBound, bytesPerRow: w * 2)
         }
         return texture
     }
