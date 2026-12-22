@@ -9,13 +9,13 @@ extension GameSimulation {
     /// Nothing in his hands and nothing that he is in the middle of.
     var isIdle: Bool {
         hasFreeHands && ride?.isActive != true && !carrying && fishing?.isActive != true && !skipping.isBusy
-            && (animals.map { !$0.trip.isActive && $0.care.walkSpeed == nil && !$0.care.isGesturing } ?? true)
+            && !cruise.isActive && (animals.map { !$0.trip.isActive && $0.care.walkSpeed == nil && !$0.care.isGesturing } ?? true)
     }
     /// On a ladder or on a roof. The street below neither blocks nor greets him.
     var isAboveStreet: Bool { ride?.isActive != true && animals?.trip.isActive != true && roofs.isAbove }
     /// On his feet in a street of the village, and idle.
     var isInStreet: Bool {
-        isIdle && !roofs.isActive && !rest.isActive && !motion.wet && !motion.climbing && !isAboveStreet && world.quay?.deck(hero.pos.x, hero.pos.z) == nil
+        isIdle && !roofs.isActive && !rest.isActive && !motion.wet && !motion.climbing && !isAboveStreet && world.deck(hero.pos.x, hero.pos.z) == nil
     }
     private var isSteppingOnRungs: Bool { roofs.ascent.isActive && !roofs.ascent.isApproaching }
 
@@ -29,6 +29,7 @@ extension GameSimulation {
         bond?.prepare(dt, allowed: street && motion.standing && visit?.isActive != true && !draw.isBusy, manual: manual)
         visit?.prepare(dt, allowed: street && bond?.isActive != true, manual: manual)
         roofs.prepare(manual: manual, free: isIdle)
+        reviewWalk(manual: manual, dt, looks: input.lookX != 0 || input.lookY != 0)
         return jump
     }
 
@@ -56,6 +57,8 @@ extension GameSimulation {
             pilot(dt, draw.advance(hero, y: motion.y, dt))
         } else if let bond, bond.isActive {
             pilot(dt, bond.advance(hero, dt))
+        } else if cruise.isActive {
+            stride(dt)
         } else if let visit, visit.isAssisted {
             pilot(dt, visit.drive(dt))
             follow(visit.facing, dt)
@@ -94,8 +97,9 @@ extension GameSimulation {
     /// Ground, piers, walls, boats, animals and people, as the walking body meets them.
     func travel(_ playing: Bool) -> TravelSpace {
         let physics = world.physics, terrain = world.terrain, quay = world.quay, crowd = people?.crowd, motion = motion, objects = objects
+        let world = world, region = region, ride = ride
         var space = TravelSpace { x, z, y, standing in
-            max(physics.supportAt(x, z, feetY: y, grounded: standing), quay?.height(x, z) ?? -.infinity)
+            max(physics.supportAt(x, z, feetY: y, grounded: standing), quay?.height(x, z) ?? -.infinity, world.deck(x, z) ?? -.infinity)
         }
         space.ceiling = { physics.ceilingAt($0, $1, feetY: $2) }
         space.riser = { physics.riserAt($0, $1, feetY: $2) }
@@ -108,7 +112,7 @@ extension GameSimulation {
             let feet = AnimalSpace.Feet(y: y, isStanding: standing, vy: motion.vy, speed: hypot(motion.vx, motion.vz))
             let bend: (Vec2) -> Vec2 = { herd?.pass(p, dx: $0.x, dz: $0.z, feet) ?? $0 }
             let other: (Double, Double) -> Bool = { x, z in
-                if edge(x, z) || herd?.space.blocks(x, z, from: p, feet) == true { return true }
+                if edge(x, z) || herd?.space.blocks(x, z, from: p, feet) == true || region?.blocked(x, z, ride) == true { return true }
                 guard let quay else { return false }
                 return quay.hull(x, z, from: p) || quay.height(x, z) > y + (standing ? bodyStep : 0.001) || quay.steep(x, z, from: p, limit: y + bodyStep)
             }
@@ -125,7 +129,7 @@ extension GameSimulation {
             }
             return q
         }
-        let walls = world.walls, ride = ride
+        let walls = world.walls
         space.climbEnd = { [unowned self] grip in
             let boat = grip.vessel ?? Fleet.skiff
             guard grip.boat, ride?.takeHelm(boat) == true else { return }
@@ -133,7 +137,7 @@ extension GameSimulation {
             self.focus = nil
         }
         func busy(_ x: Double, _ z: Double, _ r: Double) -> Bool { edge(x, z) || crowd?.occupied(x, z, radius: r) == true }
-        func onWall(_ x: Double, _ z: Double) -> Bool { busy(x, z, 0.33) || quay?.deck(x, z) != nil || quay?.occupied(x, z) == true }
+        func onWall(_ x: Double, _ z: Double) -> Bool { busy(x, z, 0.33) || world.deck(x, z) != nil || quay?.occupied(x, z) == true }
         space.ledge = { p, y, heading, drive, speed in
             if y < 0.04, let boat = ride?.ledge(p, heading, within: 1.64) { return boat.grip }
             if y < 0.2, let grip = quay?.ledge(p, y, heading, busy: { busy($0, $1, 0.31) || physics.blocked($0, $1) }) { return grip }

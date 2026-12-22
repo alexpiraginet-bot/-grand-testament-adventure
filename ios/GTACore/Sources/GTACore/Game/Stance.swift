@@ -39,6 +39,7 @@ extension GameSimulation {
         let onBoard = ride?.isActive == true, isRiding = animals?.trip.isActive == true, wet = motion.inMotion
         s.position = Point3(hero.pos, y: motion.y)
         s.heading = hero.heading
+        s.strideRate = cruise.isActive ? max(1, pace / Self.walkSpeed) : 1
         s.isClimbing = motion.climbing || roofs.ascent.isActive && !roofs.ascent.isApproaching
         s.isInviting = animals?.care.isGesturing == true || missions.phase == .line && missions.line?.ref == "Marcos 1:17"
 
@@ -46,8 +47,12 @@ extension GameSimulation {
         if !wet && !s.isClimbing, let load = hold { (s.held, s.heldRadius) = load }
         s.release = handwork?.release(in: dt) ?? objects?.hands.followThroughPhase
         if !motion.airborne && !motion.climbing {
-            if let wrists = ride?.oars.wrists ?? rig?.wrists, onBoard {
-                s.gesture = HandGesture(reach: 0.52, lift: 0.25, oars: wrists)
+            if let wrists = ride?.wrists ?? rig?.wrists, onBoard {
+                // From the oars to the sheets while the yard goes up.
+                let trim = ease(((ride?.pilot.hoist ?? 0) - 0.025) / 0.295)
+                s.gesture = HandGesture(reach: mix(0.52, 0.45, trim), lift: mix(0.25, 0.26, trim), oars: wrists)
+            } else if let wrists = region?.yards?.wrists(hero.pos, hero.heading), !onBoard {
+                s.gesture = HandGesture(reach: 0.67, lift: 0.39, oars: wrists)
             } else if let net = fishing?.gesture { s.gesture = HandGesture(reach: net.reach, lift: net.lift) }
         }
 
@@ -112,7 +117,7 @@ extension GameSimulation {
             hero.pos.z > p.z - 1.2 && hero.pos.z < p.z + (p.masonry ?? 10) + 1.5 && abs(hero.pos.x - p.x) < p.half + 1.75
         } == true
         let rock = world.quay.map { atPier ? $0.footing(x, z) : $0.footing(x, z, ring: 0.014) } ?? -.infinity
-        let base = max(world.physics.supportAt(x, z, feetY: y, grounded: true), world.quay?.deck(x, z) ?? -.infinity, min(y + 0.408, rock))
+        let base = max(world.physics.supportAt(x, z, feetY: y, grounded: true), world.deck(x, z) ?? -.infinity, min(y + 0.408, rock))
         let edge = 0.045
         for h in world.physics.homesNear(Vec2(x, z)) {
             let p = localPoint(h.plan, x, z), out = p.z - h.plan.d / 2

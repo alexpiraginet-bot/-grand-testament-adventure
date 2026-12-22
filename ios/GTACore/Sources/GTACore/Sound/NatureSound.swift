@@ -78,7 +78,8 @@ public final class NatureSound {
         }
         for id in byId.keys { schedules[id]?.lastSeen = time }
         if schedules.count > 256 { schedules = schedules.filter { time - $0.value.lastSeen < 120 } }
-        let near = emitters.map { ($0, hypot($0.x - ear.x, $0.z - ear.z)) }.sorted { $0.1 != $1.1 ? $0.1 < $1.1 : $0.0.id < $1.0.id }
+        let away: [(e: NatureEmitter, d: Double)] = emitters.map { e in (e: e, d: hypot(e.x - ear.x, e.z - ear.z)) }
+        let near = away.sorted { a, b in a.d == b.d ? a.e.id < b.e.id : a.d < b.d }
         for (e, _) in near {
             guard let clip = SoundTables.nature.first(where: { $0.kind == e.kind }) else { continue }
             var s = schedules[e.id] ?? Schedule(due: time + natureDelay(e.id, e.kind, 0), lastSeen: time)

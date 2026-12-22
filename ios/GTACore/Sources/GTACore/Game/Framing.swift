@@ -38,7 +38,7 @@ extension GameSimulation {
         var eye = Point3(x: head.x - sin(turn) * cos(angle) * range, y: head.y + sin(angle) * range,
                          z: head.z + cos(turn) * cos(angle) * range)
         eye.y = max(eye.y, max(world.floor(eye.x, eye.z), 0) + 0.4)
-        let hit = min(physics.cameraRay(head, eye, radius: 0.16), handwork?.bench.ray(head, eye, 0.16) ?? 1)
+        let hit = min(physics.cameraRay(head, eye, radius: 0.16), handwork?.bench.ray(head, eye, 0.16) ?? 1, region?.yards?.ray(head, eye) ?? 1)
         if hit < 1 {
             let length = (eye - head).size, u = max(0.095, hit * length - 0.055) / max(length, 0.001)
             eye = head.toward(eye, u)

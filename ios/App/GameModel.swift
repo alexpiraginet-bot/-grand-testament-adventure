@@ -373,7 +373,8 @@ final class GameModel {
             case .mat: "moon.fill"
             case .grain, .mill: "hand.tap.fill"
             }
-        case .station: "basket.fill"
+        case .station, .journey: "basket.fill"
+        case .hoist: "arrow.up.arrow.down"
         case .teach: "text.bubble.fill"
         case .net: "fish.fill"
         case .skipStone: "circle.dotted"

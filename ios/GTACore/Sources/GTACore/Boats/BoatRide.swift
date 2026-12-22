@@ -222,6 +222,16 @@ public final class BoatRide {
         let away = distance(p, port.site.at)
         return away <= 1.35 || away < port.length + 2 && deck(p.x, p.z) != nil
     }
+    /// No boat asks for him where he stands, so the tools of a pier may.
+    func leavesHands(at p: Vec2) -> Bool {
+        guard !isActive, helm.targets(p).isEmpty else { return false }
+        switch pilot.phase {
+        case .floating: return true
+        case .tied: return !atPier(p)
+        case .ashore: return !atLanding(p)
+        default: return false
+        }
+    }
     private func sail(to port: RegionalPort, first: Bool) -> (Action, String) {
         (first ? .bound(port.site.id) : .travel(port.site.id), "Navegar para " + port.site.label.dropFirst("Porto de ".count))
     }

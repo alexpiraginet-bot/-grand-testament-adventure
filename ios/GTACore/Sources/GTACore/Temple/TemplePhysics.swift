@@ -47,9 +47,8 @@ private final class CourtWorld {
     func damp(_ b: cj_body, _ linear: Double, _ angular: Double) { cc_set_damping(court, b, Float(linear), Float(angular)) }
     subscript(_ b: cj_body) -> SolidWorld.State {
         let s = cc_get(court, b)
-        return SolidWorld.State(position: Self.point(s.position), velocity: Self.point(s.velocity), spin: Self.point(s.spin),
-                                rotation: Rotation3(x: Double(s.rotation.x), y: Double(s.rotation.y), z: Double(s.rotation.z), w: Double(s.rotation.w)),
-                                awake: s.awake)
+        let q = s.rotation, turn = Rotation3(x: Double(q.x), y: Double(q.y), z: Double(q.z), w: Double(q.w))
+        return SolidWorld.State(position: Self.point(s.position), velocity: Self.point(s.velocity), spin: Self.point(s.spin), rotation: turn, awake: s.awake)
     }
 }
 

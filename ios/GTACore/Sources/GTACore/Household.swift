@@ -68,10 +68,13 @@ public final class Household {
     public private(set) var isKept = false
     private var store: KeyValueStore?
     private var key = ""
+    /// With the houses of the towns around the lake, which the village alone would refuse.
+    private let isRegional: Bool
     private var knownOpen: [Int] = []
 
-    public init(_ physics: VillagePhysics) {
+    public init(_ physics: VillagePhysics, isRegional: Bool = false) {
         self.physics = physics
+        self.isRegional = isRegional
         reset()
     }
 
@@ -85,10 +88,12 @@ public final class Household {
     public func bind(_ save: String, _ store: KeyValueStore?) {
         reset()
         self.store = store
-        key = "gta.village.r16." + save
+        let village = "gta.village.r16." + save
+        key = isRegional ? "gta.village.r17." + save : village
         isKept = store != nil
         do {
-            if let raw = try store?.getItem(key) {
+            // What he had in the village goes with him once.
+            if let raw = try store?.getItem(key) ?? (isRegional ? store?.getItem(village) : nil) {
                 if let r = read(raw) {
                     physics.restore(open: r.open)
                     (trade, bag, period, job, lamps) = (r.trade ?? Trade(), r.bag, r.period, r.job, Set(r.lamps))
@@ -130,7 +135,7 @@ public final class Household {
 
     func rest() {
         period = period.next
-        say(period.label + " em Cafarnaum")
+        say(period.label + (isRegional ? " na Galileia" : " em Cafarnaum"))
         persist()
     }
 

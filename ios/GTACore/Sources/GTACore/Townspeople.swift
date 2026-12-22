@@ -59,7 +59,7 @@ public final class Townspeople {
         market = plan.market
         tables = plan.work
         worktops = plan.worktops
-        crowd = StreetCrowd(plan, activity: activity)
+        crowd = plan.region == nil ? StreetCrowd(plan, activity: activity) : StreetCrowd(region: plan, activity: activity)
         figures = PersonCatalog.cast.indices.map { PersonFigure(catalog.person(model: $0)) }
         self.physics = physics
     }

@@ -200,9 +200,15 @@ public final class VillagePhysics {
 
     /// The solids and houses of every cell between two corners.
     func cells(from a: Vec2, to b: Vec2) -> [(solids: [Obstacle], homes: [Dwelling])] {
-        (Int(floor(a.x / cell))...Int(floor(b.x / cell))).flatMap { i in
-            (Int(floor(a.z / cell))...Int(floor(b.z / cell))).map { j in (volumes.cells[i + j * 65536] ?? [], nearby.cells[i + j * 65536] ?? []) }
+        let left = Int(floor(a.x / cell)), right = Int(floor(b.x / cell)), top = Int(floor(a.z / cell)), bottom = Int(floor(b.z / cell))
+        var list: [(solids: [Obstacle], homes: [Dwelling])] = []
+        for i in left...right {
+            for j in top...bottom {
+                let key = i + j * 65536
+                list.append((solids: volumes.cells[key] ?? [], homes: nearby.cells[key] ?? []))
+            }
         }
+        return list
     }
 
     public func homesNear(_ p: Vec2) -> [Dwelling] { nearby.at(p.x, p.z) }

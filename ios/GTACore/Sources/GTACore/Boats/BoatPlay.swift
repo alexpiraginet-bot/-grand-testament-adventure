@@ -4,7 +4,7 @@ import Foundation
 
 /// A boat, a boarding place or a fisherman on the map.
 public struct LakeMark: Equatable, Sendable {
-    public enum Kind: Sendable { case vessel, board, dock, fisher, mount }
+    public enum Kind: Sendable { case vessel, board, dock, fisher, mount, port, town }
     public let kind: Kind
     public let pin: MapPin
     /// What can be done there.
@@ -19,7 +19,7 @@ extension GameSimulation {
         guard missions.phase == .play || missions.phase == .done, ride?.isActive != true, motion.wet, !motion.climbing else { return nil }
         let offer = neighbours?.loan
         let invitation = FisherLoan.hint(offer, isShown: offer.map { target?.action == .loan($0.boat, isReturn: $0.isReturn) } ?? false)
-        guard motion.swimming else { return invitation.map { LakeHint(title: "Explore Cafarnaum", message: $0, at: nil, distance: nil) } }
+        guard motion.swimming else { return invitation.map { LakeHint(title: freeTitle, message: $0, at: nil, distance: nil) } }
         let climbs = motion.button == .climb, boat = boatBeside
         // During a mission the panel keeps its goal until there is something to do here.
         guard climbs || boat != nil || invitation != nil || missions.phase == .done else { return nil }
@@ -28,6 +28,8 @@ extension GameSimulation {
             : boat?.message ?? "Corra para nadar mais rápido. Perto do cais, olhe para a beirada para subir.")
         return LakeHint(title: title, message: message, at: nil, distance: nil)
     }
+
+    var freeTitle: String { region == nil ? "Explore Cafarnaum" : "Explore a Galileia" }
 
     private var boatBeside: (label: String, message: String)? {
         guard let ride, let id = world.quay?.nearestHull(hero.pos) else { return nil }

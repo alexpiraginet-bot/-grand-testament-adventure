@@ -105,6 +105,8 @@ public struct Teaching: Equatable, Sendable {
 
 /// What the interface shows of a part of the journey. Only `line` and `announce` are Scripture.
 public struct StoryView: Equatable, Sendable {
+    /// Over the title, such as the stage of a route.
+    public var activity = ""
     public var objective = "", narrative = "", guidance = "", scene = ""
     public var goal: Vec2?
     public var distance: Double?

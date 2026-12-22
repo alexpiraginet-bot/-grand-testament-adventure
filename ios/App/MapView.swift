@@ -222,8 +222,8 @@ struct MapPage: View {
                 shape.addQuadCurve(to: CGPoint(x: p.x - 9, y: p.y - 1), control: CGPoint(x: p.x, y: p.y + 13))
                 shape.addLines([CGPoint(x: p.x - 1, y: p.y - 3), CGPoint(x: p.x - 1, y: p.y - 11), CGPoint(x: p.x + 7, y: p.y - 3)])
                 shape.closeSubpath()
-            case .board, .dock: shape.addRoundedRect(in: CGRect(x: p.x - 6, y: p.y - 6, width: 12, height: 12), cornerSize: CGSize(width: 3, height: 3))
-            case .fisher, .mount: shape.addEllipse(in: CGRect(x: p.x - 6, y: p.y - 6, width: 12, height: 12))
+            case .board, .dock, .port: shape.addRoundedRect(in: CGRect(x: p.x - 6, y: p.y - 6, width: 12, height: 12), cornerSize: CGSize(width: 3, height: 3))
+            case .fisher, .mount, .town: shape.addEllipse(in: CGRect(x: p.x - 6, y: p.y - 6, width: 12, height: 12))
             }
             c.fill(shape, with: .color(m.kind == .fisher ? Theme.gold : Theme.onAction))
             c.stroke(shape, with: .color(Theme.action), lineWidth: 1.5)

@@ -14,10 +14,13 @@ public struct Cafarnaum {
     public let walls: StoneWalls
     /// What stands in the streets, as the animals need it. Nil without the baked village.
     let solids: SceneryFile.Solids?
+    /// The region around the village and the piers of its towns. The village alone has neither.
+    public let galilee: Galilee?
+    public let ports: [RegionalPort]
 
     /// `scenery`: stalls, walls, trees and the harbour, which only the baked village knows. The loose objects are not here:
     /// `ObjectPhysics` adds theirs.
-    public init(meta: Data, heights: Data, episode: Data, scenery: SceneryFile? = nil) throws {
+    public init(meta: Data, heights: Data, episode: Data, scenery: SceneryFile? = nil, region: RegionFiles? = nil) throws {
         let decoder = JSONDecoder()
         let world = try decoder.decode(WorldMeta.self, from: meta)
         let t = try Terrain(meta: world, cm: decodeHeights(decoder.decode(HeightsFile.self, from: heights)))
@@ -30,7 +33,14 @@ public struct Cafarnaum {
         homes = lots.enumerated().map { planDwelling(t, $0.element, id: $0.offset) }
         let solids = scenery?.solids
         self.solids = solids
-        physics = VillagePhysics(t, homes: homes, extras: ((solids?.village ?? []) + (solids?.trees ?? [])).map(Obstacle.init(baked:)))
+        // The ground grows before anything asks for its edges.
+        let galilee = try region.map { try Galilee(t, field: $0.field, roads: $0.roads, places: $0.places) }
+        self.galilee = galilee
+        let physics = VillagePhysics(t, homes: homes + (galilee?.homes ?? []), extras: ((solids?.village ?? []) + (solids?.trees ?? [])).map(Obstacle.init(baked:))
+            + (galilee?.stations.flatMap(\.colliders) ?? []))
+        self.physics = physics
+        ports = galilee == nil ? [] : RegionalPort.plans(height: { t.heightAt($0, $1) }, blocked: { physics.blocked($0, $1) },
+                                                         seatOffset: Floatation.station * SkiffPilot.berth.scale)
         goals = episodeGoals(world)
         walls = StoneWalls((solids?.stones ?? []).map(Obstacle.init(baked:)), in: physics)
         quay = scenery.map { Quay($0.quay, rock: $0.rock) }
@@ -39,8 +49,14 @@ public struct Cafarnaum {
         for box in quay?.sight ?? [] { physics.addRail(box) }
     }
 
+    /// The boards of the piers of the village and of the region, nil beside them.
+    public func deck(_ x: Double, _ z: Double) -> Double? {
+        if let y = quay?.deck(x, z) { return y }
+        for p in ports { if let y = p.deck(x, z) { return y } }
+        return nil
+    }
     /// The boards of a pier, or the ground and the floors.
-    public func floor(_ x: Double, _ z: Double) -> Double { quay?.deck(x, z) ?? physics.heightAt(x, z) }
+    public func floor(_ x: Double, _ z: Double) -> Double { deck(x, z) ?? physics.heightAt(x, z) }
 }
 
 public struct GameInput: Sendable {
@@ -72,12 +88,14 @@ public final class GameSimulation {
         case loan(Int, isReturn: Bool)
         /// The way to a well with a neighbour, the rope of the well, a ladder or a jump between roofs, and an animal.
         case well(WellVisit.Action), rope(WellDraw.Action), roof(RoofVisit.Action), animal(AnimalAction)
+        /// An errand between the towns at a counter, and the windlass of a pier, by their names.
+        case journey(String), hoist(String)
     }
 
     public let world: Cafarnaum
     public let hero = Walker()
     public let motion = Traversal()
-    public private(set) var missions = MissionState()
+    public internal(set) var missions = MissionState()
     public private(set) var save: Save
     public internal(set) var target: ActionTarget?
     public var action: Action? { target?.action }
@@ -130,7 +148,22 @@ public final class GameSimulation {
     var patCamera: PatCamera?
     public private(set) var storyEvents: [Story.Event] = []
     /// A place he marked on the map. It goes away when he arrives.
-    public var pin: MapPin?
+    public var pin: MapPin? { get { waypoint.pin } set { waypoint.mark(newValue); judge(newValue) } }
+    /// The region with its yards, woods and errands.
+    public private(set) var region: OpenRegion?
+    /// The way to the mark, the walk along it and the line of the interface that leads there.
+    let guide: RegionalGuide, waypoint = Waypoint()
+    public let cruise = RoadCruise()
+    public internal(set) var compass: Waypoint.Line?
+    var walk: GuidedWalk?
+    var pinKind: LakeMark.Kind?, pinIsAfloat = false, portMark: MapPin?
+    /// He walks freely, outside of the missions; what he had begun of them waits.
+    public internal(set) var isVisiting = false
+    var shelved: MissionState?
+    let kept: VisitCheckpoint
+    var footing = SafeFooting(), keptAt = Vec2(0, 0), sinceKept = 0.0
+    /// The place of the visit was written.
+    public internal(set) var isKept = true
     public private(set) var light = DayLight()
     /// What he did in this frame that makes a sound, named as in the web version.
     public struct Deed: Equatable, Sendable { public let id: String; public var service = ""; public var coins = 0
@@ -164,16 +197,27 @@ public final class GameSimulation {
 
     /// `village` keeps what he did in the houses and at the stalls.
     /// `bible` and `lesson` are the reading order and Mark 1:21–22, `place` is where the teaching happens.
+    /// `isDetailed` shows the trees and the people of the region from farther away.
     public init(_ world: Cafarnaum, save: Save, objects: ObjectPhysics? = nil, people: Townspeople? = nil, village: KeyValueStore? = nil,
-                bible: BibleData? = nil, lesson: TeachingData? = nil, place: TeachingPlace? = nil) {
+                bible: BibleData? = nil, lesson: TeachingData? = nil, place: TeachingPlace? = nil, isDetailed: Bool = false) {
         self.world = world
         self.save = save
         self.objects = objects
         self.people = people
-        life = Household(world.physics)
+        life = Household(world.physics, isRegional: world.galilee != nil)
         life.bind(save.id, village)
         light = DayLight(life.period)
         market = people.map { [life] in MarketPlay($0.market, life) }
+        region = world.galilee.map { [market] in OpenRegion(world, $0, market: market, catalog: people?.catalog, isDetailed: isDetailed) }
+        region?.journey?.bind(save.id, village)
+        kept = VisitCheckpoint(extent: world.terrain.extent, margin: Self.margin)
+        kept.bind(save.id, village)
+        // He is led around everything that a walker meets, except people: they move on.
+        var isOffRoad: (Double, Double) -> Bool = { _, _ in false }
+        guide = RegionalGuide(WalkMesh(blocked: { [physics = world.physics] in isOffRoad($0, $1) || physics.blocked($0, $1) }, height: { world.floor($0, $1) }, homes: world.physics.homes,
+                                       clearLine: { [physics = world.physics] in physics.clearLine($0, $1) },
+                                       gateOpen: { [physics = world.physics] in physics.doors[$0].map { $0.moving ? !$0.open : $0.open } == true }),
+                              roads: world.galilee?.network ?? RoadNetwork([]))
         tasks = VillageTasks(life)
         tasks.bind(save.id, village)
         fishing = world.quay?.piers.first.map(Fishing.init)
@@ -181,6 +225,7 @@ public final class GameSimulation {
             BoatRide(world.terrain, piers: quay.piers.map { ($0.x, $0.z, $0.length, $0.half, $0.top) }, story: WorldMeta.point(world.terrain.meta.points.barco),
                      solids: quay.sight)
         }
+        ride?.openLake(world.ports)
         moorings = Mooring.lines(world.quay?.piers ?? [])
         gates = world.quay?.piers.first.map(RopeGate.all) ?? []
         rig = world.quay?.piers.first.map { HelmRig(.init(x: $0.x, z: $0.z, length: $0.length, half: $0.half, top: $0.top)) }
@@ -206,6 +251,7 @@ public final class GameSimulation {
             hero.heading = place.heading
         }
         yaw = hero.heading
+        isOffRoad = { [unowned self] in self.isOffRoad($0, $1, people: false) }
         tasks.carrying = { [unowned self] in self.carrying }
         handwork?.bench.otherwiseBlocked = { [quay = world.quay] x, z, _ in quay?.occupied(x, z) == true }
         handwork?.bench.bystander = { [weak people] in people?.crowd.occupied($0, $1, radius: $2) == true }
@@ -214,10 +260,10 @@ public final class GameSimulation {
             if hit.broken { self.life.say(hit.kind == .jar ? "O jarro quebrou. Recolha os cacos." : "A tigela quebrou. Recolha os cacos.", 3.1) }
         }
         let edge: (Double, Double) -> Bool = { !world.terrain.inside($0, $1, margin: Self.margin) }
-        rest.busy = { [weak people, quay = world.quay] x, z in edge(x, z) || quay?.occupied(x, z) == true || people?.crowd.occupied(x, z, radius: 0.34) == true }
-        skipping.clear = { [weak people, quay = world.quay, physics = world.physics] x, z in
+        rest.busy = { [weak people, quay = world.quay, unowned self] x, z in edge(x, z) || self.region?.blocked(x, z, self.ride) == true || quay?.occupied(x, z) == true || people?.crowd.occupied(x, z, radius: 0.34) == true }
+        skipping.clear = { [weak self, weak people, quay = world.quay, physics = world.physics] x, z in
             if edge(x, z) || physics.blocked(x, z, radius: 0.32) || people?.crowd.occupied(x, z, radius: 0.68) == true { return false }
-            return quay.map { $0.deck(x, z) == nil && !$0.occupied(x, z) && !$0.hull(x, z, from: Vec2(1e6, 0)) } ?? true
+            return world.deck(x, z) == nil && self?.region?.blocked(x, z, self?.ride) != true && quay.map { !$0.occupied(x, z) && !$0.hull(x, z, from: Vec2(1e6, 0)) } ?? true
         }
         skipping.wave = { [unowned self] in self.waterHeight($0, $1) }
         skipping.say = { [unowned self] in self.life.say($0) }
@@ -239,10 +285,10 @@ public final class GameSimulation {
 
     /// The well, the way to it and the roofs, which need everything else to exist.
     private func climbAndDraw() {
-        let physics = world.physics, quay = world.quay, crowd = people?.crowd, terrain = world.terrain
+        let physics = world.physics, quay = world.quay, crowd = people?.crowd, terrain = world.terrain, world = world
         let roots = world.solids?.roots ?? []
         func isTree(_ x: Double, _ z: Double, _ r: Double) -> Bool { roots.contains { squared(Vec2($0[0], $0[1]), Vec2(x, z)) < ($0[2] + r) * ($0[2] + r) } }
-        func isShore(_ x: Double, _ z: Double) -> Bool { quay?.deck(x, z) != nil || quay?.occupied(x, z) == true || quay?.hull(x, z, from: Vec2(1e6, 0)) == true }
+        func isShore(_ x: Double, _ z: Double) -> Bool { world.deck(x, z) != nil || quay?.occupied(x, z) == true || quay?.hull(x, z, from: Vec2(1e6, 0)) == true }
         roofs = RoofVisit(physics, hero, motion) { p in
             !terrain.inside(p.x, p.z, margin: Self.margin) || isTree(p.x, p.z, 0.26) || crowd?.occupied(p.x, p.z, radius: 0.30) == true
         }
@@ -259,7 +305,7 @@ public final class GameSimulation {
         }, notice: { [unowned self] in self.life.say($0, $1) }, hold: { [unowned self] in self.visit?.drawing($0) }))
         visit = crowd.map { crowd in
             WellVisit(hero, crowd.people, crowd.guide, .init(clear: { physics.clearLine($0, $1) }, free: { [unowned self] p in
-                !physics.blocked(p.x, p.z) && physics.home(at: p) == nil && quay?.deck(p.x, p.z) == nil && self.animals?.occupied(p.x, p.z, radius: 0.34) != true
+                !physics.blocked(p.x, p.z) && physics.home(at: p) == nil && world.deck(p.x, p.z) == nil && self.region?.blocked(p.x, p.z, self.ride) != true && self.animals?.occupied(p.x, p.z, radius: 0.34) != true
             }, notice: { [unowned self] in self.life.say($0, $1) }, say: { [unowned self] in self.talk.say($0, $1, self.hero) }, hush: { [unowned self] in self.talk.clear() }))
         }
         wellCamera = WellCamera(.init(ray: { [unowned self] in min(physics.cameraRay($0, $1, radius: $2), self.handwork?.bench.ray($0, $1, $2) ?? 1) },
@@ -274,12 +320,14 @@ public final class GameSimulation {
         let ground = AnimalGround(physics, solids: solids)
         animals = AnimalLife(models, life, ground: ground, routes: world.routes, buildings: world.homes.map(\.plan),
                              start: WorldMeta.point(world.terrain.meta.points.start), isPerson: { crowd?.occupied($0, $1, radius: $2) == true },
-                             isShore: { x, z in quay?.deck(x, z) != nil || quay?.occupied(x, z) == true || quay?.hull(x, z, from: Vec2(1e6, 0)) == true })
+                             isShore: { [world, unowned self] x, z in world.deck(x, z) != nil || self.region?.blocked(x, z, self.ride) == true || quay?.occupied(x, z) == true || quay?.hull(x, z, from: Vec2(1e6, 0)) == true })
         patCamera = PatCamera(physics, ground: ground)
     }
 
     /// Whatever he was in the middle of ends at once, because he is somewhere else now.
-    private func letGo() {
+    func letGo() {
+        cruise.cancel()
+        walk = nil
         draw.reset()
         visit?.cancel()
         roofs.reset()
@@ -291,7 +339,7 @@ public final class GameSimulation {
 
     public func canStand(_ p: Vec2) -> Bool {
         p.x.isFinite && p.z.isFinite && world.terrain.inside(p.x, p.z, margin: Self.margin) && !world.physics.blocked(p.x, p.z)
-            && world.quay?.occupied(p.x, p.z) != true && world.quay?.hull(p.x, p.z, from: p) != true
+            && world.quay?.occupied(p.x, p.z) != true && world.quay?.hull(p.x, p.z, from: p) != true && region?.blocked(p.x, p.z, ride) != true
     }
 
     public func begin() { _ = missions.start() }
@@ -313,6 +361,7 @@ public final class GameSimulation {
     /// A finished episode starts again; its record stays.
     public func restart(now: Double) {
         save = save.restarting(world.episode.id, now: now)
+        (isVisiting, shelved) = (false, nil)
         missions = MissionState()
         _ = missions.start()
         hero.pos = WorldMeta.point(world.terrain.meta.points.start)
@@ -326,11 +375,14 @@ public final class GameSimulation {
         talk.clear()
         neighbours?.clear()
         pin = nil
+        footing.reset()
         story?.restart()
     }
 
     /// The step of the reading that is being lived.
-    public var readingStep: Int { story.map { $0.reading.current(missions, $0.roam.phase, $0.place == nil ? nil : $0.teaching.phase) } ?? 0 }
+    public var readingStep: Int {
+        story.map { $0.reading.current(shelved ?? missions, shelved == nil ? $0.roam.phase : .off, $0.place == nil ? nil : $0.teaching.phase) } ?? 0
+    }
 
     public var distanceToGoal: Double? { missions.distanceToGoal(world.goals, hero.pos) }
 
@@ -354,10 +406,12 @@ public final class GameSimulation {
         look(input, dt)
         let playing = missions.phase != .intro
         let jump = prepare(dt, input), space = travel(playing)
+        seekPath()
         float(dt)
         move(dt, input, jump: jump, space)
         steer()
         if motion.tripped { did(Deed(id: "stride:catch")) }
+        workYards()
         life.tick(dt, hero.pos)
         tasks.tick()
         market?.tick(dt)
@@ -380,11 +434,9 @@ public final class GameSimulation {
         storyEvents = playing ? story?.step(hero.pos, teach: teaching, dt: dt, now: now) ?? [] : []
         teaching = false
         carry(dt)
-        if let mark = pin {
-            // The mark of the favour goes with the basket and then with its owner.
-            if CreelFavour.isPin(mark) { pin = favour?.pin } else { pin = follow(mark) }
-        }
-        if playing { save.playSeconds += dt }
+        leadOn(dt)
+        if playing { keepUp(dt) }
+        if playing && !isVisiting { save.playSeconds += dt }
         target = playing ? availableTarget() : nil
         return events
     }
@@ -393,6 +445,8 @@ public final class GameSimulation {
     public func checkpoint(now: Double) -> Save {
         save.updatedAt = now
         handwork?.persist()
+        // A visit has a place of its own. That of the mission waits for him.
+        if isVisiting { keepPlace(); return save }
         let open = missions.phase == .play || missions.phase == .line
         // On a roof or in the saddle the last place in the street stays.
         if open && (isAboveStreet || animals?.trip.isActive == true) { return save }

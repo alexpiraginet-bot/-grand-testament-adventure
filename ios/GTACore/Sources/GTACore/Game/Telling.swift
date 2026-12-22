@@ -19,6 +19,23 @@ extension GameSimulation {
         return speaks ? nil : say(animals?.trip.status) ?? say(roofs?.info)
     }
 
+    /// What the panel says of the way: the errand or the free visit, otherwise the time after the missions. Nil during a mission.
+    public var view: StoryView? {
+        guard isVisiting else { return story?.view(hero.pos) }
+        var v = StoryView()
+        let task = errand, goal = market?.destination
+        v.goal = task?.pin.at ?? goal.map { Vec2($0.approach.x, $0.approach.z) }
+        v.distance = v.goal.map { at in cruise.isActive && walk.map { distance($0.to.at, at) < 0.01 } == true ? cruise.remaining : distance(at, hero.pos) }
+        v.activity = task.map { "Rota · etapa \($0.leg) de \($0.total)" } ?? ""
+        v.objective = task?.objective ?? (goal != nil ? "Entregue o jarro" : freeTitle)
+        v.narrative = task?.story ?? (region == nil ? "Aproxime-se de uma banca para negociar." : "As bancas de Cafarnaum recebem viajantes de toda a região.")
+        let climbs = motion.onStone && !motion.climbing
+        v.guidance = climbs ? "Use Subir para apoiar as mãos na pedra e passar para o outro lado."
+            : task?.detail ?? (goal != nil ? "Siga a marca de entrega no mapa." : region == nil ? "Visite uma casa ou converse com um morador." : "Abra Jornada no menu para começar uma rota.")
+        v.route = path
+        return v
+    }
+
     /// Where a donkey waits for a rider.
     public var yardMarks: [LakeMark] {
         (animals?.trip.pins(hero.pos) ?? []).map { LakeMark(kind: .mount, pin: MapPin(at: $0.pos, label: $0.label), note: $0.note) }

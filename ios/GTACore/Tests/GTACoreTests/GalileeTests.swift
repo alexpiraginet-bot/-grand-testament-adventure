@@ -4,6 +4,7 @@ import XCTest
 
 /// The open region, put together as the game does it.
 enum Lake {
+    static let files = try! RegionFiles(field: Repo.data("public/world/galilee-r17.bin"), roads: Repo.data("src/data/galilee-roads-r17.json"), places: Repo.data("ios/Dados/galileia.json"))
     static let village = try! Shared.world()
     static let galilee = try! Galilee(village.terrain, field: Repo.data("public/world/galilee-r17.bin"), roads: Repo.data("src/data/galilee-roads-r17.json"),
                                       places: Repo.data("ios/Dados/galileia.json"))

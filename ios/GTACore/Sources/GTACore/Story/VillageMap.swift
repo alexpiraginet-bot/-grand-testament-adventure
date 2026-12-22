@@ -30,13 +30,13 @@ public enum VillageMap {
         let world = game.world
         guard p.x.isFinite, p.z.isFinite, world.terrain.inside(p.x, p.z, margin: GameSimulation.margin) else { return nil }
         if pointsPerMetre >= 1 {
-            for h in world.homes where distance(Vec2(h.plan.x, h.plan.z), p) < h.plan.w + h.plan.d {
+            for h in world.physics.homesNear(p) {
                 let q = localPoint(h.plan, p.x, p.z)
                 if abs(q.x) <= h.plan.w / 2 && abs(q.z) <= h.plan.d / 2 { return pin(h) }
             }
             if let s = game.market?.stations.first(where: { $0.colliders.contains { insideObstacle(p.x, p.z, $0, margin: 0.14) } }) { return pin(s) }
         }
-        if world.physics.blocked(p.x, p.z) || world.terrain.heightAt(p) < -0.4 && world.quay?.deck(p.x, p.z) == nil { return nil }
+        if world.physics.blocked(p.x, p.z) || world.terrain.heightAt(p) < -0.4 && world.deck(p.x, p.z) == nil { return nil }
         return MapPin(at: p, label: "Meu destino")
     }
 
@@ -45,7 +45,7 @@ public enum VillageMap {
         let here = game.hero.pos
         func nearest(_ list: [MapPin]) -> MapPin? { list.min { distance($0.at, here) < distance($1.at, here) } }
         func stall(_ kind: Service) -> MapPin? { nearest((game.market?.stations ?? []).filter { $0.kind == kind }.map { pin($0) }) }
-        func fixture(_ kind: Fixture.Kind) -> MapPin? { nearest(game.world.homes.flatMap { h in h.fixtures.filter { $0.kind == kind }.map { pin(h, $0) } }) }
+        func fixture(_ kind: Fixture.Kind) -> MapPin? { nearest(game.world.physics.homes.flatMap { h in h.fixtures.filter { $0.kind == kind }.map { pin(h, $0) } }) }
         switch to {
         case .grains: return stall(.grains)
         case .well: return stall(.well)

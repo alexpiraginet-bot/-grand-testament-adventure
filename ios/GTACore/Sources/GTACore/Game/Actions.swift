@@ -41,6 +41,22 @@ extension GameSimulation {
                 if let seat = market?.stations[id], seat.kind == .seat { _ = rest.begin(seat, hero, motion) }
             }
             people?.crowd.near.first { $0.station?.id == id }?.attention = 2.3
+        case .journey(let id):
+            guard let offer = region?.journey?.offer(hero.pos), offer.id == id, case .station(let counter) = offer.target.action, let s = market?.stations[counter],
+                  handwork?.canTrade(s.kind) != false else { break }
+            let before = life.trade.coins
+            if region?.journey?.use(id, at: hero.pos) == true {
+                if s.kind == .well { visit?.filled(s.id) }
+                did(Deed(id: id, service: s.kind.rawValue, coins: life.trade.coins - before))
+                region?.lastStop = errand?.pin
+                pin = errand?.pin
+                keepPlace()
+            }
+            people?.crowd.near.first { $0.station?.id == counter }?.attention = 2.3
+        case .hoist(let id):
+            guard let yards = region?.yards else { break }
+            life.say(yards.use(id, hero.pos, busy: carrying || animals?.care.walkSpeed != nil))
+            did(Deed(id: id))
         case .fillAtShore:
             life.bag.water = Satchel.limit
             life.persist()
@@ -162,9 +178,10 @@ extension GameSimulation {
         targets += life.targets(hero.pos) + (market?.targets(hero.pos) ?? []).filter { t in rest.station.map { t.action != .station($0) } ?? true }
         targets += (handwork?.targets(hero, speed: pace) ?? []) + (fishing?.targets(hero.pos) ?? [])
         if fishing?.isActive != true { targets += (ride?.targets(hero.pos) ?? []).map { here(.ride($0.action), $0.label) } }
+        targets += hoists.map { ActionTarget(action: .hoist($0.id), kind: .act, label: $0.label, anchor: Vec2($0.at.x, $0.at.z), height: feet, reached: true) }
         let free = isIdle && !rest.isActive, street = isInStreet
         if let animals, !carrying {
-            targets += animals.targets(hero.pos, feet, mayRide: free && !wet && world.quay?.deck(hero.pos.x, hero.pos.z) == nil).map(ActionTarget.init)
+            targets += animals.targets(hero.pos, feet, mayRide: free && !wet && world.deck(hero.pos.x, hero.pos.z) == nil).map(ActionTarget.init)
         }
         for p in free ? objects?.hands.prompts(hero, feet: feet) ?? [] : [] {
             targets.append(ActionTarget(action: .object(p.action), kind: .act, label: p.label, anchor: p.anchor, height: feet, reached: true))
@@ -178,8 +195,13 @@ extension GameSimulation {
                     targets.append(ActionTarget(action: .gift(r.id), kind: .talk, label: "Oferecer figos · " + StreetCrowd.label(r), anchor: r.pos, height: r.y, explicit: true))
                 }
             }
-            if free, !wet, market?.destination == nil, neighbours?.stage != .returned, world.quay?.deck(hero.pos.x, hero.pos.z) == nil, let o = crowd.passageOffer(hero.pos, heading: hero.heading, height: feet),
+            if free, !wet, market?.destination == nil, neighbours?.stage != .returned, world.deck(hero.pos.x, hero.pos.z) == nil, let o = crowd.passageOffer(hero.pos, heading: hero.heading, height: feet),
                let r = near[o.resident] { targets.append(ActionTarget(action: .passage(o.resident), kind: .talk, label: o.label, anchor: r.pos, height: r.y)) }
+        }
+        // The errand comes before the ordinary trade of the same counter.
+        if errand != nil, let offer = region?.journey?.offer(hero.pos) {
+            let t = offer.target
+            targets.insert(ActionTarget(action: .journey(offer.id), kind: t.kind, label: t.label, anchor: t.anchor, height: t.height, sight: t.sight), at: 0)
         }
         var list = ActionTarget.ranked(targets, hero, height: feet) { [physics = world.physics] in physics.clearLine($0, $1) }
         if free, !wet, let stairs = roofs.ladder(wrap: { .roof($0) }) { list.insert(stairs, at: 0) }
