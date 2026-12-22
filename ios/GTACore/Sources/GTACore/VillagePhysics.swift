@@ -18,6 +18,20 @@ private struct Grid<T> {
         let z0 = Int(floor((z - r) / cell)), z1 = Int(floor((z + r) / cell))
         for j in z0...z1 { for i in x0...x1 { cells[i + j * 65536, default: []].append(o) } }
     }
+    /// True when the object was in the cells it covers.
+    mutating func remove(_ o: T, _ x: Double, _ z: Double, _ r: Double) -> Bool where T: AnyObject {
+        let x0 = Int(floor((x - r) / cell)), x1 = Int(floor((x + r) / cell))
+        let z0 = Int(floor((z - r) / cell)), z1 = Int(floor((z + r) / cell))
+        var found = false
+        for j in z0...z1 {
+            for i in x0...x1 {
+                guard let k = cells[i + j * 65536]?.firstIndex(where: { $0 === o }) else { continue }
+                cells[i + j * 65536]?.remove(at: k)
+                found = true
+            }
+        }
+        return found
+    }
     func at(_ x: Double, _ z: Double) -> [T] { cells[Self.key(x, z)] ?? [] }
 }
 
@@ -140,6 +154,38 @@ public final class VillagePhysics {
 
     /// Collider for manual movement only.
     public func addBody(_ o: Obstacle) { volumes.put(o, o.x, o.z, hypot(o.hx, o.hz) + bodyRadius) }
+
+    /// A thing outside the houses: it blocks feet, sight lines and the camera.
+    public func addObstacle(_ o: Obstacle) { add(o) }
+
+    /// Moves a thing given to `addObstacle` or `extras`, in every grid that holds it.
+    public func replaceObstacle(_ o: Obstacle, with next: Obstacle) {
+        let before = hypot(o.hx, o.hz)
+        let full = bodies.remove(o, o.x, o.z, before + 1)
+        let solid = volumes.remove(o, o.x, o.z, before + bodyRadius)
+        let visible = sight.remove(o, o.x, o.z, before + 2.5)
+        o.assign(next)
+        let after = hypot(o.hx, o.hz)
+        if full { bodies.put(o, o.x, o.z, after + 1) }
+        if solid { volumes.put(o, o.x, o.z, after + bodyRadius) }
+        if visible { sight.put(o, o.x, o.z, after + 2.5) }
+    }
+
+    /// Every solid near a point, foundations, steps, rails and doors included. The order never changes between runs.
+    public func surfaces(near p: Vec2, within r: Double) -> [Obstacle] {
+        var found: [Obstacle] = [], seen = Set<ObjectIdentifier>()
+        for j in Int(floor((p.z - r) / cell))...Int(floor((p.z + r) / cell)) {
+            for i in Int(floor((p.x - r) / cell))...Int(floor((p.x + r) / cell)) {
+                for source in [sight, volumes] {
+                    for o in source.cells[i + j * 65536] ?? [] {
+                        let d = r + o.hx + o.hz
+                        if abs(o.x - p.x) < d && abs(o.z - p.z) < d && seen.insert(ObjectIdentifier(o)).inserted { found.append(o) }
+                    }
+                }
+            }
+        }
+        return found
+    }
 
     public func homesNear(_ p: Vec2) -> [Dwelling] { nearby.at(p.x, p.z) }
 

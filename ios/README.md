@@ -9,6 +9,7 @@ Versão nativa em Swift e Metal. Primeira fatia: andar por Cafarnaum até a prai
 | --- | --- |
 | Lógica em Swift | 78 testes passaram no WSL, com o herói real, e no macOS, onde o teste do herói é pulado |
 | Porte comparado com o TypeScript | casas, rotas, colisões e caminhadas conferem com os números do original |
+| Objetos soltos (empurrar, pegar, pousar, arremessar, boiar) | física pronta, com 29 testes que só rodaram no WSL; **falta** desenhar os objetos e ligar os botões no app |
 | App para iPhone (arm64, sem assinatura) | compila com o Xcode 26.6 |
 | App no simulador | compila, abre, desenha a vila e a praia; o analógico anda e a falta do herói mostra o erro |
 | Herói dentro do app | **não executado**: a malha é privada e o runner é público; conferido só em desenho de CPU |
@@ -54,9 +55,12 @@ wsl -d swift-gta -u root -- bash /mnt/d/BentoLabs/00-Ferramentas/swift-wsl/testa
 | --- | --- |
 | `node ios/tools/gerar-referencias.mjs` | regrava os números do TypeScript original, usados nos testes |
 | `node ios/tools/assar-cenario.mjs` | monta a vila com os módulos originais e grava `ios/Assets/cenario.bin`, fora do Git |
+| `node ios/tools/gerar-objetos.mjs` | regrava onde ficam os objetos soltos e como o motor original os move |
 | `node ios/tools/gerar-projeto.mjs` | regrava o projeto do Xcode depois de mudar recursos ou ajustes de compilação |
 | `node ios/tools/mapear-modulos.mjs` | regrava o mapa e aponta módulo novo sem destino |
 | `node ios/tools/importar-heroi.mjs` | copia o herói privado, com bytes e SHA-256 conferidos |
+
+O motor de física vem de terceiros: [`TERCEIROS.md`](TERCEIROS.md).
 
 Arquivos novos em `App/` e `UITests/` entram sozinhos no projeto.
 
