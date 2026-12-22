@@ -94,6 +94,16 @@ public struct MapFrame: Equatable, Sendable {
         center = Vec2(center.x - dx / pointsPerMetre, center.z - dy / pointsPerMetre)
         constrain()
     }
+    /// The whole of a way, with its bends: `itineraryView` of src/worldmap.ts. A short one stays at the scale of the streets.
+    public mutating func fit(_ from: Vec2, _ to: Vec2, _ line: [Vec2] = []) {
+        let xs = [from.x, to.x] + line.map(\.x), zs = [from.z, to.z] + line.map(\.z)
+        let left = xs.min()!, right = xs.max()!, top = zs.min()!, bottom = zs.max()!
+        let w = max(1, width - 2 * Self.padding), h = max(1, height - 2 * Self.padding), span = min(w, h)
+        let fraction = min(0.84, max(0.58, 1 - 88 / span)), room = min(w / max(right - left, 1), h / max(bottom - top, 1))
+        zoom = min(size / 117, fraction * size / span * room)
+        center = Vec2((left + right) / 2, (top + bottom) / 2)
+        constrain()
+    }
     /// The streets around a place, about 117 m across.
     public mutating func street(_ p: Vec2) { zoom = size / 117; center = p; constrain() }
 }

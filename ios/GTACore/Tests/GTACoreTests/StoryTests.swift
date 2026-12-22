@@ -226,4 +226,22 @@ final class StoryTests: XCTestCase {
         XCTAssertEqual(m.zoom, 1)
         XCTAssertEqual(m.center, Vec2(0, 0))
     }
+
+    /// The same shapes of screen and the same ways as test/galilee-atlas.test.ts.
+    func testTheMapShowsEveryBendOfAWay() {
+        let screens: [(Double, Double)] = [(804, 507), (332, 367), (496, 167), (322, 156), (1280, 665)]
+        let ways = Lake.galilee.roads.map(\.points) + [
+            [Vec2(10, 5), Vec2(11, 16)], [Vec2(0, -1000), Vec2(7100, -2020), Vec2(300, 0)], [Vec2(15340, 15350), Vec2(15310, 15335)],
+        ]
+        for (width, height) in screens {
+            for way in ways {
+                var m = MapFrame(width: width, height: height, size: GalileeField.size)
+                m.fit(way.first!, way.last!, way)
+                XCTAssertTrue(m.zoom >= 1 && m.zoom <= m.size / 117 + 0.0001)
+                for p in way.map(m.screen) {
+                    XCTAssertTrue(p.x >= 23.999 && p.y >= 23.999 && p.x <= width - 23.999 && p.y <= height - 23.999, "\(p) in \(width) by \(height)")
+                }
+            }
+        }
+    }
 }

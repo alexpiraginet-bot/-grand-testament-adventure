@@ -210,7 +210,8 @@ struct MapPage: View {
                     .accessibilityHint(favour.guidance)
             }
         }
-        .onChange(of: model.pin) { _, pin in if let pin { frame?.street(pin.at) } }
+        .onChange(of: model.pin) { _, pin in if let pin { frame?.fit(model.radar.at, pin.at) } }
+        .onChange(of: model.way.points) { _, line in if let pin = model.pin, line.count > 1 { frame?.fit(model.radar.at, pin.at, line) } }
     }
 
     private var caption: String {
@@ -238,7 +239,8 @@ struct MapPage: View {
 
     private func start(_ size: CGSize) -> MapFrame {
         var f = MapFrame(width: size.width, height: size.height, size: sheet.extent)
-        f.street(model.pin?.at ?? model.radar.at)
+        if Diagnostics.visits { return f }
+        if let pin = model.pin { f.fit(model.radar.at, pin.at, model.way.points) } else { f.street(model.radar.at) }
         return f
     }
 
