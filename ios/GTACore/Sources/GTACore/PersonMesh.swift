@@ -176,7 +176,7 @@ private func linear(_ hex: UInt32) -> SIMD3<Double> {
 private let maleDyes = [0xF8F2DE, 0xAF7850, 0x839087, 0xA47D6E, 0x778595, 0xCCC5B2, 0x884930, 0xC1A766].map { linear($0) * 1.07 }
 private let femaleDyes = [0xFFB2A4, 0xA5E5FD, 0xF1C888, 0xDBB790, 0xCCDFBF, 0xF3D8B6, 0xDBC3D0, 0xA0AC89].map { linear($0) * 1.18 }
 
-/// Linear RGB of the cloth for `palette` (`Resident.palette`, 0...11). Some channels are slightly above 1.
+/// Linear RGB of the cloth for `palette` (`DrawnPerson.palette`, 0...7). Some channels are slightly above 1.
 public func personDye(palette: Int, male: Bool) -> Float3 {
     let c = (male ? maleDyes : femaleDyes)[palette % 8]
     return Float3(Float(c.x), Float(c.y), Float(c.z))
