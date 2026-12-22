@@ -74,7 +74,7 @@ struct Village {
         pieces = try file.chunks.map { c in
             let measured = c.area == nil && c.instanceCount > 0
             return Piece(low: Float4(c.low.x, c.low.y, c.low.z, c.sways ? c.wind : 0), size: Float4(c.size.x, c.size.y, c.size.z, c.brightness),
-                         range: Float4(c.near, c.far, c.instanceBrightness, measured ? 0 : 1), kind: [UInt32(c.material), c.floats ? 1 : 0, 0, 0])
+                         range: Float4(c.near, c.far, c.instanceBrightness, measured ? 0 : 1), kind: [UInt32(c.material), c.floats ? 1 : 0, UInt32(c.vertexStart), 0])
         }.withUnsafeBytes(buffer)
 
         let all = file.chunks.enumerated().map { i, c in
@@ -98,6 +98,6 @@ struct Village {
         e.setVertexBytes(&piece, length: 4, index: 4)
         e.drawIndexedPrimitives(type: .triangle, indexCount: d.chunk.indexCount, indexType: .uint16, indexBuffer: indices,
                                 indexBufferOffset: d.chunk.indexStart * 2, instanceCount: count ?? d.instances,
-                                baseVertex: d.chunk.vertexStart, baseInstance: count == nil ? d.baseInstance : 0)
+                                baseVertex: 0, baseInstance: count == nil ? d.baseInstance : 0)
     }
 }

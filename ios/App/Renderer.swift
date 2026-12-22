@@ -388,7 +388,7 @@ final class Renderer: NSObject, MTKViewDelegate {
             e.setVertexBytes(&which, length: 8, index: 4)
             e.setVertexBuffer(buffer, offset: Self.coverOffset + run.lowerBound * MemoryLayout<CoverInstance>.stride, index: 2)
             e.drawIndexedPrimitives(type: .triangle, indexCount: shape.chunk.indexCount, indexType: .uint16, indexBuffer: assets.village.indices,
-                                    indexBufferOffset: shape.chunk.indexStart * 2, instanceCount: run.count, baseVertex: shape.chunk.vertexStart, baseInstance: 0)
+                                    indexBufferOffset: shape.chunk.indexStart * 2, instanceCount: run.count, baseVertex: 0, baseInstance: 0)
         }
     }
 

@@ -225,7 +225,7 @@ struct SceneryPiece {
     float4 low;              // corner of the box, strongest wind
     float4 size;             // size of the box, brightest colour
     float4 range;            // nearest and farthest distance, brightest instance colour
-    uint4 kind;              // material, 1: floats on the lake
+    uint4 kind;              // material, 1: floats on the lake, first vertex (the simulator leaves the base vertex out of `vertex_id`)
 };
 
 struct SceneryMaterial {
@@ -287,10 +287,10 @@ vertex SceneryVaryings sceneryVertex(uint id [[vertex_id]], uint instance [[inst
     SceneryPiece piece = pieces[index];
     SceneryVaryings out;
     bool exists;
-    out.world = sceneryPlace(v[id], instances[instance], piece, f, out.normal, exists);
+    out.world = sceneryPlace(v[id + piece.kind.z], instances[instance], piece, f, out.normal, exists);
     out.position = exists ? f.viewProjection * float4(out.world, 1) : float4(0, 0, -1, 1);
-    out.uv = float2(v[id].uv);
-    out.color = decoded(v[id].color) * piece.size.w * decoded(instances[instance].color) * piece.range.z;
+    out.uv = float2(v[id + piece.kind.z].uv);
+    out.color = decoded(v[id + piece.kind.z].color) * piece.size.w * decoded(instances[instance].color) * piece.range.z;
     out.material = piece.kind.x;
     // Stains and contact shadows lie on another surface: a little closer, since depth is reversed.
     if (materials[piece.kind.x].flags.x & 8) out.position.z *= 1.0015;
@@ -350,9 +350,9 @@ vertex SceneryShadow sceneryShadow(uint id [[vertex_id]], uint instance [[instan
     SceneryShadow out;
     float3 normal;
     bool exists;
-    float3 world = sceneryPlace(v[id], instances[instance], piece, f, normal, exists);
+    float3 world = sceneryPlace(v[id + piece.kind.z], instances[instance], piece, f, normal, exists);
     out.position = exists ? f.shadow[cascade] * float4(world, 1) : float4(0, 0, -1, 1);
-    out.uv = float2(v[id].uv);
+    out.uv = float2(v[id + piece.kind.z].uv);
     out.material = piece.kind.x;
     return out;
 }
@@ -411,9 +411,9 @@ vertex CoverVaryings coverVertex(uint id [[vertex_id]], uint instance [[instance
                                  constant Frame &f [[buffer(1)]], const device CoverInstance *instances [[buffer(2)]],
                                  const device SceneryPiece *pieces [[buffer(3)]], constant uint2 &index [[buffer(4)]]) {
     CoverVaryings out;
-    out.world = coverPlace(v[id], instances[instance], pieces[index.x], index.y, f, out.normal);
+    out.world = coverPlace(v[id + pieces[index.x].kind.z], instances[instance], pieces[index.x], index.y, f, out.normal);
     out.position = f.viewProjection * float4(out.world, 1);
-    out.color = decoded(v[id].color) * pieces[index.x].size.w * float3(instances[instance].color);
+    out.color = decoded(v[id + pieces[index.x].kind.z].color) * pieces[index.x].size.w * float3(instances[instance].color);
     out.roughness = index.y ? 0.898 : 0.976;
     return out;
 }
@@ -429,7 +429,7 @@ vertex float4 coverShadow(uint id [[vertex_id]], uint instance [[instance_id]], 
                           constant Frame &f [[buffer(1)]], const device CoverInstance *instances [[buffer(2)]],
                           const device SceneryPiece *pieces [[buffer(3)]], constant uint2 &index [[buffer(4)]], constant uint &cascade [[buffer(6)]]) {
     float3 normal;
-    return f.shadow[cascade] * float4(coverPlace(v[id], instances[instance], pieces[index.x], index.y, f, normal), 1);
+    return f.shadow[cascade] * float4(coverPlace(v[id + pieces[index.x].kind.z], instances[instance], pieces[index.x], index.y, f, normal), 1);
 }
 
 struct ContactVaryings {
