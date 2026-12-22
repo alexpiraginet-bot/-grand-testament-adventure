@@ -18,7 +18,8 @@ public final class Story {
     private var foundLeft = 0.0
 
     private let store: KeyValueStore?
-    private let id: String
+    /// The favours and lessons of this save.
+    let lived: WorldRecord
 
     init(_ world: Cafarnaum, bible: BibleData, lesson: TeachingData?, place: TeachingPlace?, save id: String, store: KeyValueStore?, margin: Double) {
         let ep = world.episode
@@ -31,9 +32,9 @@ public final class Story {
         reading = BibleReading(ep, goals: world.goals, home: home, data: bible, teaching: staged ? lesson : nil)
         epilogue = FreeRoam.epilogue(ep)
         back = WorldMeta.point(world.terrain.meta.points.start)
-        (self.id, self.store) = (id, store)
-        teaching = Teaching(saved: nil)
-        teaching = Teaching(saved: record()?.encounters[Self.lessonID]?.stage)
+        self.store = store
+        lived = WorldRecord(store, save: id)
+        teaching = Teaching(saved: lived.stage(Self.lessonID)?.rawValue)
     }
 
     /// The clauses are on screen: the button waits.
@@ -78,29 +79,9 @@ public final class Story {
         return events
     }
 
-    // MARK: What was lived, in the format of src/world-state.ts
-
     private static let lessonID = "ensino-cafarnaum"
-    private struct Encounter: Codable { let stage: String; let at: Double }
-    private struct Record: Codable { let v: Int; let saveId, contentRevision: String; var encounters: [String: Encounter] }
-    private var key: String { "gta:world-state:v1:" + id }
-
-    private func record() -> Record? {
-        guard let text = store.flatMap({ try? $0.getItem(key) }), text.utf8.count <= 65536,
-              let r = try? JSONDecoder().decode(Record.self, from: Data(text.utf8)), r.v == 1, r.saveId == id else { return nil }
-        return r
-    }
-
     private func keep(_ now: Double) {
-        guard let store, let stage = teaching.stage else { return }
-        // A record that this version cannot read is not replaced.
-        if (try? store.getItem(key)) != nil && record() == nil { return }
-        var r = record() ?? Record(v: 1, saveId: id, contentRevision: "cafarnaum-r15", encounters: [:])
-        let was = r.encounters[Self.lessonID]?.stage
-        if was == stage || was == "completed" { return }
-        r.encounters[Self.lessonID] = Encounter(stage: stage, at: now)
-        guard let data = try? JSONEncoder().encode(r) else { return }
-        try? store.setItem(key, String(decoding: data, as: UTF8.self))
+        if let stage = teaching.stage.flatMap(WorldRecord.Stage.init) { lived.reach(Self.lessonID, stage, now: now) }
     }
 
     // MARK: The interface

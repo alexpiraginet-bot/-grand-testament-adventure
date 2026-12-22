@@ -115,6 +115,11 @@ public final class Quay {
         return min(f.half + 0.31 - u, f.beam * pow(1 - k * k, 0.66) + 0.34 - v)
     }
 
+    /// Room for something wider than a swimmer.
+    func canFloat(_ x: Double, _ z: Double) -> Bool {
+        deck(x, z) == nil && !occupied(x, z) && !hulls.contains { abs(x - $0.x) < 5.8 && abs(z - $0.z) < 5.8 && inset($0, x, z) > -0.16 }
+    }
+
     /// Moving away from a hull is always allowed.
     func hull(_ x: Double, _ z: Double, from p: Vec2) -> Bool {
         hulls.contains {

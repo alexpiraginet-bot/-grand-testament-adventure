@@ -685,9 +685,10 @@ struct PersonVaryings {
     float2 uv;
     float3 dye;
     float roughness [[flat]];
+    float fade [[flat]];
 };
 
-/// `joints` holds the 31 of the skeleton, then the place in the world, then the colour of the cloth.
+/// `joints` holds the 31 of the skeleton, then the place in the world, then the colour of the cloth and how much of him is seen.
 vertex PersonVaryings personVertex(uint id [[vertex_id]], const device SkinnedVertex *v [[buffer(0)]], constant Frame &f [[buffer(1)]],
                                    const device float4x4 *joints [[buffer(4)]], const device float *strength [[buffer(5)]],
                                    constant float2 &part [[buffer(6)]]) {
@@ -699,6 +700,7 @@ vertex PersonVaryings personVertex(uint id [[vertex_id]], const device SkinnedVe
     out.uv = float2(v[id].uv[0], 1 - v[id].uv[1]);
     out.dye = part.y > 0 ? 1 + (joints[32][0].rgb - 1) * strength[id] : float3(1);
     out.roughness = part.x;
+    out.fade = joints[32][0].w;
     return out;
 }
 
@@ -706,6 +708,12 @@ fragment float4 personFragment(PersonVaryings in [[stage_in]], bool front [[fron
                                texture2d<float> colorMap [[texture(0)]], texture2d<float> normalMap [[texture(1)]],
                                depth2d_array<float> shadowMap [[texture(2)]], texture2d<float> surfaceMap [[texture(3)]]) {
     if (mirrored && in.world.y < -0.01) discard_fragment();
+    // Far away he comes into view grain by grain, shared among the samples of the pixel.
+    float seen = 1;
+    if (cutout) {
+        seen = saturate(in.fade + (hash(floor(in.position.xy)) - 0.5) * 0.25);
+        if (seen < 0.02) discard_fragment();
+    }
     float3 n = normalize(in.normal) * (front ? 1.0 : -1.0), v = normalize(f.eye.xyz - in.world);
     float3 albedo = colorMap.sample(repeatSampler, in.uv).rgb * in.dye;
     float light = dot(n, f.sun.xyz) > 0 ? sunlight(in.world, n, f, shadowMap, mirrored) : 0;
@@ -713,7 +721,7 @@ fragment float4 personFragment(PersonVaryings in [[stage_in]], bool front [[fron
     float3 relief = (normalMap.sample(repeatSampler, in.uv).xyz * 2 - 1) * float3(0.34, -0.34, 1);
     float2 surface = surfaceMap.sample(repeatSampler, in.uv).rg;
     float3 bent = bend(n, in.world, in.uv, relief);
-    return float4(withFog(shade(albedo, in.roughness * surface.g, bent, v, light, f, 1 + 0.42 * (surface.r - 1)) + hearth(albedo, bent, in.world, f), in.world, f), 1);
+    return float4(withFog(shade(albedo, in.roughness * surface.g, bent, v, light, f, 1 + 0.42 * (surface.r - 1)) + hearth(albedo, bent, in.world, f), in.world, f), seen);
 }
 
 /// Baskets are stretched to the hands, so the normal turns with the inverse of each axis.

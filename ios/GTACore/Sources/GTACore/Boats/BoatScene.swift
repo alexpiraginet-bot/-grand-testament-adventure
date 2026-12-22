@@ -11,6 +11,7 @@ public struct BoatPicture {
     public var ropes: [CordSegment] = []
     /// Triangles on the water: the foam of the bow, then the broken water of the blades.
     public var wake: [BoatWake.Vertex] = [], swirls: [BoatWake.Vertex] = []
+    public var creel: CreelPicture?
     /// Strength of the sky, which lights the foam.
     public var light = 0.74
 
@@ -80,7 +81,7 @@ struct Mooring: Sendable {
 /// The baked shapes of the boats, and the lists of the renderer in every frame.
 public final class BoatShapes {
     private let near, far: [[Int]]
-    private let oar, plank, water: Int
+    private let oar, plank, water, creel, plainCreel, straps: Int
 
     public init(_ s: SceneryFile) throws {
         var named: [String: Int] = [:]
@@ -94,6 +95,7 @@ public final class BoatShapes {
         near = try Fleet.plans.enumerated().map { try parts("\($0)", $1) }
         far = try zip(Fleet.plans, s.quay.far).map { try parts("longe \($1)", $0) }
         (oar, plank, water) = (try find("remo"), try find("prancha"), try find("água"))
+        (creel, plainCreel, straps) = (try find("cesto"), try find("cesto ao longe"), try find("alças"))
     }
 
     public func drawn(_ b: BoatPicture, hero: Vec2, detail: Double, limit: Int) -> (instances: [SceneryInstance], runs: [LoosePieces.Run]) {
@@ -110,6 +112,11 @@ public final class BoatShapes {
             }
         }
         for o in b.oars { lists[oar, default: []].append(SceneryInstance(at: o.palm, o.turn)) }
+        if let c = b.creel {
+            let away = hypot(c.at.x - hero.x, c.at.z - hero.z)
+            if away < 115 * max(1, detail) { lists[away < (c.isHome ? 15 : 11) * detail ? creel : plainCreel] = [SceneryInstance(at: c.at, c.turn)] }
+            if c.hasStraps { lists[straps] = [SceneryInstance(at: c.at, c.turn)] }
+        }
         let berth = SkiffPilot.berth
         if distance(hero, berth.pos) < 62 {
             let turn = Rotation3.aroundZ(-0.118 - 1.425 * b.plank), out = turn.turning(Point3(x: -0.61, y: 0, z: 0))

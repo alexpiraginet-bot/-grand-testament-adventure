@@ -30,6 +30,7 @@ struct FrameState {
     var net: NetPicture?
     var boats: BoatPicture
     var shore: ShorePicture
+    var crew: FishingCrew?
 }
 
 final class Renderer: NSObject, MTKViewDelegate {
@@ -62,7 +63,7 @@ final class Renderer: NSObject, MTKViewDelegate {
     private let mirrorGround, mirrorSkinned, mirrorSolid, mirrorLeaf, mirrorSky: MTLRenderPipelineState
     private let shore: LakeShore
     private let skinnedShadow, solidShadow, leafShadow, coverShadow, staticShadow: MTLRenderPipelineState
-    private let personPipeline, basketPipeline, mirrorPerson, mirrorBasket: MTLRenderPipelineState
+    private let personPipeline, fadingPipeline, basketPipeline, mirrorPerson, mirrorBasket: MTLRenderPipelineState
     /// The residents of this frame, and where the matrices of each kind of basket start.
     private var crowd: [DrawnPerson] = []
     private var baskets: [(mesh: DrawMesh, start: Int, count: Int)] = []
@@ -183,6 +184,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         skinnedShadow = try pipeline("skinnedShadow", nil, .invalid, depth: .depth32Float)
         staticShadow = try pipeline("staticShadow", nil, .invalid, depth: .depth32Float)
         personPipeline = try pipeline("personVertex", "personFragment", .rgba16Float, depth: .depth32Float, samples: samples)
+        fadingPipeline = try pipeline("personVertex", "personFragment", .rgba16Float, depth: .depth32Float, samples: samples, cutout: true)
         basketPipeline = try pipeline("basketVertex", "basketFragment", .rgba16Float, depth: .depth32Float, samples: samples)
         mirrorPerson = try mirror("personVertex", "personFragment")
         mirrorBasket = try mirror("basketVertex", "basketFragment")
@@ -319,7 +321,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         let doors = min(state.doors.count, Self.maxDoors)
         cover.update(Vec2(state.hero.position.x, state.hero.position.z), dt)
         writeCover(to: buffer)
-        writePeople(state.people, to: buffer)
+        writePeople(state.people, state.crew, to: buffer)
         writeMoved(state, to: buffer)
         let mirror = targets.mirror != nil && state.camera.eye.y > 0.05 && state.camera.eye.y < LakeShore.range && shore.near(state.camera.eye.x, state.camera.eye.z)
         let uniforms = write(state, doors: doors, aspect: Float(width) / Float(height), mirror: mirror, to: buffer)
@@ -432,15 +434,15 @@ final class Renderer: NSObject, MTKViewDelegate {
         coverRuns[index] = (cover.version, runs)
     }
 
-    private func writePeople(_ people: Townspeople, to buffer: MTLBuffer) {
-        crowd = Array(people.drawn.prefix(Self.maxPeople))
+    private func writePeople(_ people: Townspeople, _ crew: FishingCrew?, to buffer: MTLBuffer) {
+        crowd = Array(((crew?.drawn ?? []) + people.drawn).prefix(Self.maxPeople))
         var held: [Cargo: [[Mat4]]] = [:]
         for (i, p) in crowd.enumerated() {
             let at = buffer.contents() + Self.peopleOffset + i * Self.personStride
-            people.joints(of: p.id).withUnsafeBytes { at.copyMemory(from: $0.baseAddress!, byteCount: min($0.count, Self.personPlace)) }
+            (p.id < 0 ? crew?.joints(of: p.id) ?? [] : people.joints(of: p.id)).withUnsafeBytes { at.copyMemory(from: $0.baseAddress!, byteCount: min($0.count, Self.personPlace)) }
             at.storeBytes(of: p.root, toByteOffset: Self.personPlace, as: Mat4.self)
             let dye = personDye(palette: p.palette, male: assets.people.figures[p.figure]?.male ?? true)
-            at.storeBytes(of: Float4(dye.x, dye.y, dye.z, 0), toByteOffset: Self.personPlace + 64, as: Float4.self)
+            at.storeBytes(of: Float4(dye.x, dye.y, dye.z, p.fade), toByteOffset: Self.personPlace + 64, as: Float4.self)
             if let b = p.basket { held[b.kind, default: [[], [], []]][b.level].append(b.transform) }
         }
         baskets = []
@@ -503,8 +505,10 @@ final class Renderer: NSObject, MTKViewDelegate {
         e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 18, instanceCount: cords)
     }
 
-    private func drawPeople(_ e: MTLRenderCommandEncoder, _ buffer: MTLBuffer, _ volume: [Float4], shadow: Bool = false) {
+    /// `fading` picks only those who are whole or only those who come into view; nil draws everyone.
+    private func drawPeople(_ e: MTLRenderCommandEncoder, _ buffer: MTLBuffer, _ volume: [Float4], shadow: Bool = false, fading: Bool? = nil) {
         for (i, p) in crowd.enumerated() where !shadow || p.castsShadow {
+            if let fading, fading != (p.fade < 1) { continue }
             let c = Float3(Float(p.position.x), Float(p.position.y) + 0.9, Float(p.position.z))
             guard visible(c, 1.3, volume), let figure = assets.people.figures[p.figure], let level = figure.levels[p.level] else { continue }
             let at = Self.peopleOffset + i * Self.personStride
@@ -801,7 +805,11 @@ final class Renderer: NSObject, MTKViewDelegate {
         drawMoved(e, buffer)
         e.setCullMode(.none)
         e.setRenderPipelineState(personPipeline)
-        drawPeople(e, buffer, volume)
+        drawPeople(e, buffer, volume, fading: false)
+        if crowd.contains(where: { $0.fade < 1 }) {
+            e.setRenderPipelineState(fadingPipeline)
+            drawPeople(e, buffer, volume, fading: true)
+        }
         e.setRenderPipelineState(basketPipeline)
         drawBaskets(e, buffer)
         drawCords(e, buffer, cordPipeline)

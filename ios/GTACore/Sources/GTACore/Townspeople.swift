@@ -26,6 +26,8 @@ public struct DrawnPerson: Sendable {
     /// Model to world. The mesh faces +z and is scaled to the height and breadth of the person.
     public let root: Mat4
     public let basket: DrawnBasket?
+    /// Below 1 while he comes into view from far away.
+    public var fade: Float = 1
     /// The original drops the shadow of the farthest level.
     public var castsShadow: Bool { level < 3 }
 }
@@ -50,7 +52,10 @@ public final class Townspeople {
     private var time = 0.0
 
     /// `physics` answers whether a wall hides somebody. Pass the one the hero walks in.
+    let catalog: PersonCatalog
+
     public init(_ plan: StreetPlan, catalog: PersonCatalog, physics: VillagePhysics, activity: StreetActivity = .light) {
+        self.catalog = catalog
         market = plan.market
         tables = plan.work
         worktops = plan.worktops

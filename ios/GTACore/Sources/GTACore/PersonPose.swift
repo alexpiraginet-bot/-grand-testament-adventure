@@ -197,6 +197,31 @@ public final class PersonFigure {
     }
 }
 
+/// A body and what it does in one moment.
+struct FigureState {
+    /// Under the feet.
+    var at: Point3
+    var height, build, heading: Double
+    var speed = 0.0, stride = 0.0, time = 0.0, phase = 0.0, look = 0.0
+    var gesture = Gesture.idle, attention = 0.0
+    /// Wants the finest street mesh.
+    var isNear = false
+    var reaction: StreetReaction?
+    var load = false
+}
+
+/// As three.js turns one rotation into another: the short way, at an even rate.
+private func slerp(_ a: Quat, _ b: Quat, _ t: Double) -> Quat {
+    var dot = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w, to = b
+    if dot < 0 { to = Quat(-b.x, -b.y, -b.z, -b.w); dot = -dot }
+    if dot < 0.9995 {
+        let theta = acos(dot), s = sin(theta)
+        return a * (sin((1 - t) * theta) / s) + to * (sin(t * theta) / s)
+    }
+    let q = a * (1 - t) + to * t, x = q.x * q.x + q.y * q.y, y = q.z * q.z + q.w * q.w
+    return q * (1 / (x + y).squareRoot())
+}
+
 /// The body of one person on screen. Keeps the blending between gestures.
 public final class PersonActor {
     /// 0 is the portrait mesh; 1, 2 and 3 are the levels of the street mesh. −1 before the first update.
@@ -220,13 +245,19 @@ public final class PersonActor {
 
     /// `distance` is from the camera, on the ground plane. `portrait` says that the close-up mesh is loaded.
     public func update(_ p: Resident, dt: Double, distance: Double, portrait: Bool) {
+        update(FigureState(at: Point3(p.pos, y: p.y), height: p.height, build: p.build, heading: p.heading, speed: p.speed, stride: p.stride, time: p.time,
+                           phase: p.phase, look: p.look, gesture: p.gesture, attention: p.attention, isNear: p.lod == 0, reaction: p.reaction, load: cargo(for: p) != nil),
+               dt: dt, distance: distance, portrait: portrait)
+    }
+
+    func update(_ p: FigureState, dt: Double, distance: Double, portrait: Bool) {
         let rig = figure.spec.rig
         let close = portrait && distance < (level == 0 ? 5.4 : 4.7)
-        let next = close ? 0 : p.lod == 0 ? 1 : distance < 17 ? 2 : 3
+        let next = close ? 0 : p.isNear ? 1 : distance < 17 ? 2 : 3
         let changed = next != level
         level = next
         let scale = p.height / rig.height
-        root = matrix(about(y: .pi - p.heading), Triple(p.pos.x, p.y, p.pos.z), Triple(scale * p.build, scale, scale * p.build))
+        root = matrix(about(y: .pi - p.heading), Triple(p.at.x, p.at.y, p.at.z), Triple(scale * p.build, scale, scale * p.build))
         // Far figures are posed 18 times a second. Their phase follows the distance really walked.
         elapsed += dt
         if !changed && next == 3 && elapsed < 1.0 / 18 { return }
@@ -242,11 +273,50 @@ public final class PersonActor {
                                     work: work, carry: carry, talk: talk))
         if let reaction = p.reaction { skeleton.acknowledge(reaction) }
         elapsed = 0
-        solve(load: cargo(for: p) != nil)
+        solve(load: p.load)
     }
 
-    private func solve(load: Bool) {
+    // MARK: An answer from the boat (src/harbor-ride-crew.ts)
+
+    private static let upper = [1, 2, 3, 4, 5, 6, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28]
+    private var settling: [Quat]?
+
+    /// The joints of the upper body as they are drawn now: the answer starts from them.
+    func beginAnswer() { settling = Self.upper.map { local[$0] } }
+
+    /// A wave and a nod over the pose of `update`, without a jump when the close-up mesh comes in. `work` and `raised` are how the
+    /// line and the hand were when he was called.
+    func answer(work: Double, raised: Bool, age: Double, dt: Double, time: Double, look: Double, bearing: Double) {
+        guard let last = settling else { return }
+        func rise(_ a: Double, _ b: Double) -> Double { smoothstep(age, a, b) }
+        if age < FishingCrew.answer {
+            // The line leaves his hands before one of them goes up.
+            let delay = work > 0.08 ? 0.16 : 0, lift = raised ? 1 : rise(delay, delay + 0.52)
+            skeleton.pose(figure.spec.rig, BodyPose(time: time, look: -look, greeting: lift * (1 - rise(1.22, 1.88)), work: work * (1 - rise(0, 0.29)),
+                                                    talk: raised ? 1 : rise(0, 0.2)))
+        }
+        let wave = rise(0.16, 0.53) * (1 - rise(1.25, 1.66)), nod = rise(0.04, 0.36) * (1 - rise(0.42, 0.74)), focus = rise(0, 0.43) * (1 - rise(1.68, 2.18))
+        let turn = look * focus * smoothstep(abs(bearing), 1.12, 2.46)
+        for (j, k) in [(1, 0.13), (2, 0.16), (3, 0.12), (4, 0.09)] { skeleton.angle[j].y -= k * turn }
+        skeleton.angle[4].x += 0.104 * focus
+        skeleton.angle[5].x += 0.117 * focus + 0.112 * nod
+        skeleton.angle[25].z += 0.102 * sin((age - 0.32) * 7.75) * wave
+        skeleton.angle[26].y += 0.18 * sin((age - 0.39) * 7.75) * wave
+        let a = dt > 0 ? 1 - exp(-17 * dt) * (1 - rise(FishingCrew.answer, FishingCrew.settle)) : 0
+        let eased = zip(Self.upper, last).map { j, q in slerp(q, quaternion(skeleton.angle[j]), a) }
+        settling = eased
+        solve(load: false, over: eased)
+    }
+
+    /// Where a joint is, in the space of the root.
+    func joint(_ j: Int) -> Point3 {
+        let p = root.point(Float3(Float(place[j].x), Float(place[j].y), Float(place[j].z)))
+        return Point3(x: Double(p.x), y: Double(p.y), z: Double(p.z))
+    }
+
+    private func solve(load: Bool, over eased: [Quat]? = nil) {
         for j in 0..<31 { local[j] = quaternion(skeleton.angle[j]) }
+        if let eased { for (j, q) in zip(Self.upper, eased) { local[j] = q } }
         var swing = still
         let grip = load ? figure.grip : nil
         if let grip {

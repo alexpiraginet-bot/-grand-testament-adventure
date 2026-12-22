@@ -64,6 +64,7 @@ public final class GameSimulation {
     public enum Action: Equatable, Sendable {
         case call, openDoor(Int), closeDoor(Int), object(ObjectPrompt.Action), talk(Int), gift(Int), passage(Int)
         case fixture(Fixture.Kind, Int), station(Int), fillAtShore, teach, net, skipStone, standUp, work(Workshop.Action), ride(BoatRide.Action)
+        case greetSailor(Int), creel(CreelFavour.Step)
     }
 
     public let world: Cafarnaum
@@ -77,6 +78,10 @@ public final class GameSimulation {
     public let objects: ObjectPhysics?
     public let people: Townspeople?
     public let talk = StreetTalk()
+    /// The fishermen on the boats and the basket that one of them lost.
+    public let neighbours: LakeNeighbours?
+    /// What somebody says to him now, on the street or over the water.
+    public var spoken: SpokenLine? { neighbours?.spoken ?? talk.current }
     /// Bread, water, coins, lamps and the time of day, and the stalls where they change hands.
     public let life: Household
     public let market: MarketPlay?
@@ -157,6 +162,8 @@ public final class GameSimulation {
         handwork = people.map { [life] in Handwork(life, $0.worktops) }
         handwork?.bind(save.id, village)
         story = bible.map { Story(world, bible: $0, lesson: lesson, place: place, save: save.id, store: village, margin: Self.margin) }
+        let lived = story?.lived ?? WorldRecord(village, save: save.id)
+        neighbours = people.flatMap { world.quay == nil ? nil : LakeNeighbours($0.catalog, lived) }
         let progress = save.progress(world.episode.id)
         let resumed = progress.missionsDone > 0 && progress.missionsDone < world.episode.missoes.count
         if resumed { missions = MissionState(restoring: world.episode, goals: world.goals, missionsDone: progress.missionsDone) }
@@ -233,6 +240,7 @@ public final class GameSimulation {
         motion.reset(hero.pos, floor: world.floor(hero.pos.x, hero.pos.z))
         objects?.reset()
         talk.clear()
+        neighbours?.clear()
         pin = nil
         story?.restart()
     }
@@ -283,9 +291,10 @@ public final class GameSimulation {
         handwork?.update(dt, hero, feet: motion.y)
         animate(dt)
         stir(dt)
+        neighbours?.float(time, dt, fleet, isWading: motion.wet && ride?.isActive != true) { waterHeight($0, $1) }
 
         // Decide on this frame's position, as the prompt is painted from the previous one.
-        let call = input.action && playing ? use(availableTarget(), input) : false
+        let call = input.action && playing ? use(availableTarget(), input, now: now) : false
         let events = missions.step(world.episode, world.goals, pos: hero.pos,
                                    groundHeight: world.terrain.heightAt(hero.pos), action: call, dt: dt)
         for event in events {
@@ -295,7 +304,11 @@ public final class GameSimulation {
         }
         storyEvents = playing ? story?.step(hero.pos, teach: teaching, dt: dt, now: now) ?? [] : []
         teaching = false
-        if let goal = pin, distance(goal.at, hero.pos) < 2.5 { pin = nil }
+        carry(dt)
+        if let mark = pin {
+            // The mark of the favour goes with the basket and then with its owner.
+            if CreelFavour.isPin(mark) { pin = favour?.pin } else if distance(mark.at, hero.pos) < 2.5 { pin = nil }
+        }
         if playing { save.playSeconds += dt }
         target = playing ? availableTarget() : nil
         return events
@@ -408,7 +421,13 @@ public final class GameSimulation {
 
     /// The boats as they are drawn now.
     public var boats: BoatPicture {
-        BoatPicture(fleet, ride, moorings, hero: hero.pos, light: Double(light.environment)) { [unowned self] in self.waterHeight($0, $1) }
+        var picture = BoatPicture(fleet, ride, moorings, hero: hero.pos, light: Double(light.environment)) { [unowned self] in self.waterHeight($0, $1) }
+        if let neighbours {
+            let creel = neighbours.creel
+            picture.ropes += neighbours.crew.lines + (creel.cord.map { [CordSegment($0.from, $0.to, 0.009, color: colorBytes(0xd3b376))] } ?? [])
+            picture.creel = creel.place.map { CreelPicture(at: creel.at, turn: creel.turn, hasStraps: creel.hasStraps, isHome: $0 == .stern) }
+        }
+        return picture
     }
 
     /// People first, so that the objects meet them where they are now.
@@ -441,6 +460,27 @@ public final class GameSimulation {
         touches.removeAll(keepingCapacity: true)
     }
 
+    /// The fishermen, and the basket in the hands that have it now.
+    private func carry(_ dt: Double) {
+        guard let neighbours, let quay = world.quay else { return }
+        let terrain = world.terrain, wave: BoatPose.Wave = { [unowned self] in self.waterHeight($0, $1) }
+        neighbours.crew.portraits = people?.portraits ?? []
+        neighbours.crew.update(time, hero.pos, fleet)
+        let helm = ride.flatMap { $0.isActive && !$0.isCrossing ? (pose: $0.pose, scale: Fleet.plans[Fleet.skiff].scale) : nil }
+        neighbours.creel.carry(time, dt, neighbours.stage, .init(at: Point3(hero.pos, y: motion.y), heading: hero.heading), helm: helm,
+                               owner: fleet[CreelFavour.owner], wave: wave, clear: motion.swimming ? { terrain.heightAt($0, $1) < -0.28 && quay.canFloat($0, $1) } : nil)
+    }
+
+    /// He can speak over the water or reach for the basket: he wades, swims or steers, and nothing else holds him.
+    private var waterContext: CreelFavour.Context? {
+        guard missions.phase != .line, missions.phase != .intro, story?.isSpeaking != true, !carrying, !motion.climbing else { return nil }
+        if let ride, ride.isActive {
+            guard ride.pilot.phase == .free else { return nil }
+            return .init(pos: Vec2(ride.seat.x, ride.seat.z), aboard: true, deck: .init(at: Vec2(ride.pose.x, ride.pose.z), yaw: ride.pose.yaw, scale: Fleet.plans[Fleet.skiff].scale))
+        }
+        return motion.wet ? .init(pos: hero.pos) : nil
+    }
+
     private func did(_ deed: Deed) {
         deeds.append(deed)
         tasks.action(deed.id, service: deed.service, coins: deed.coins)
@@ -451,7 +491,7 @@ public final class GameSimulation {
     // MARK: The button
 
     /// True when it was the call of the mission.
-    private func use(_ target: ActionTarget?, _ input: GameInput) -> Bool {
+    private func use(_ target: ActionTarget?, _ input: GameInput, now: Double) -> Bool {
         guard let target else { return false }
         if target.action != .standUp { rest.reset() }
         switch target.action {
@@ -490,6 +530,12 @@ public final class GameSimulation {
             life.say(said)
             did(Deed(id: "ride:" + action.rawValue))
             if action == .deck { focus = nil }
+        case .greetSailor(let boat): _ = neighbours?.greet(boat, hero.pos, time: time)
+        case .creel(let step):
+            guard let kept = neighbours?.help(step, waterContext, time: time, now: now) else { break }
+            if !kept { life.say("O progresso da busca só vale nesta visita.", 3.5) }
+            if step != .help { did(Deed(id: "basket:" + step.rawValue)) }
+            focus = nil
         case .object(let action):
             guard let objects, objects.hands.use(action, hero, feet: motion.y, down: input.actionHeld) else { break }
             if case .take = action {
@@ -527,8 +573,23 @@ public final class GameSimulation {
         return list.first
     }
 
-    /// What is in his hands, then the mission, then things to do, then people.
+    /// What he can do here, with the people of the lake. The basket within reach comes first, an offer of help comes last.
     private func candidates() -> [ActionTarget] {
+        neighbours?.look(waterContext, time: time)
+        var list = ashore()
+        guard let neighbours, list.first?.action != .call else { return list }
+        func over(_ action: Action, _ label: String, _ at: Vec2, _ y: Double, _ kind: ActionTarget.Kind) -> ActionTarget {
+            ActionTarget(action: action, kind: kind, label: label, anchor: at, height: y, reached: true)
+        }
+        if let s = neighbours.sailor { list.append(over(.greetSailor(s.boat), "Cumprimentar", s.at, s.height, .talk)) }
+        if let o = neighbours.offer {
+            list.insert(over(.creel(o.step), o.label, o.anchor, o.height, o.step == .pick ? .act : .talk), at: o.step == .help ? list.count : 0)
+        }
+        return list
+    }
+
+    /// What is in his hands, then the mission, then things to do, then people.
+    private func ashore() -> [ActionTarget] {
         let feet = motion.y
         func here(_ action: Action, _ label: String) -> ActionTarget {
             ActionTarget(action: action, kind: .act, label: label, anchor: hero.pos, height: feet, reached: true)
@@ -561,7 +622,7 @@ public final class GameSimulation {
                     targets.append(ActionTarget(action: .gift(r.id), kind: .talk, label: "Oferecer figos · " + StreetCrowd.label(r), anchor: r.pos, height: r.y, explicit: true))
                 }
             }
-            if free, !wet, world.quay?.deck(hero.pos.x, hero.pos.z) == nil, let o = crowd.passageOffer(hero.pos, heading: hero.heading, height: feet),
+            if free, !wet, neighbours?.stage != .returned, world.quay?.deck(hero.pos.x, hero.pos.z) == nil, let o = crowd.passageOffer(hero.pos, heading: hero.heading, height: feet),
                let r = near[o.resident] { targets.append(ActionTarget(action: .passage(o.resident), kind: .talk, label: o.label, anchor: r.pos, height: r.y)) }
         }
         return ActionTarget.ranked(targets, hero, height: feet) { [physics = world.physics] in physics.clearLine($0, $1) }
