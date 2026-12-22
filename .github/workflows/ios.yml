@@ -84,6 +84,15 @@ jobs:
           xcodebuild -version
           xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
           echo "::notice title=Xcode::$(xcodebuild -version | tr '\n' ' ') · $(xcrun metal --version 2>&1 | head -1)"
+      - name: Ligar um iPhone simulado enquanto compila
+        run: |
+          id=$(xcrun simctl list devices available -j | node -e '
+            const d=JSON.parse(require("fs").readFileSync(0)).devices;
+            const all=Object.entries(d).filter(([k])=>k.includes("iOS")).sort(([a],[b])=>a<b?1:-1).flatMap(([k,v])=>v.map(x=>({...x,k})));
+            const x=all.find(x=>x.name==="iPhone 17")??all.find(x=>x.name.startsWith("iPhone"));
+            console.error(x.name,x.k);console.log(x.udid)')
+          echo "SIMULADOR=$id" >> "$GITHUB_ENV"
+          xcrun simctl boot "$id"
       - name: Compilar para o simulador
         run: |
           set -o pipefail
@@ -93,16 +102,8 @@ jobs:
             grep -E "error" simulador.log | awk '!s[$0]++' | head -9 | cut -c1-900 | sed 's/^/::error::/'
             exit 1
           }
-      - name: Ligar um iPhone simulado
-        run: |
-          id=$(xcrun simctl list devices available -j | node -e '
-            const d=JSON.parse(require("fs").readFileSync(0)).devices;
-            const all=Object.entries(d).filter(([k])=>k.includes("iOS")).sort(([a],[b])=>a<b?1:-1).flatMap(([k,v])=>v.map(x=>({...x,k})));
-            const x=all.find(x=>x.name==="iPhone 17")??all.find(x=>x.name.startsWith("iPhone"));
-            console.error(x.name,x.k);console.log(x.udid)')
-          echo "SIMULADOR=$id" >> "$GITHUB_ENV"
-          xcrun simctl boot "$id"
-          xcrun simctl bootstatus "$id" -b > /dev/null
+      - name: Esperar o iPhone simulado
+        run: xcrun simctl bootstatus "$SIMULADOR" -b > /dev/null
       - name: Fotos do mundo sem o herói
         run: |
           id=app.grandtestament.adventure
