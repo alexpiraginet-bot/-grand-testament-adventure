@@ -28,16 +28,13 @@ public final class AnimalLife {
     var animals: [Animal] { herd.animals }
     /// Those within sight. Only these are heard, stand in his way and can be cared for.
     public private(set) var visible: [Animal] = []
-    /// How his hand lies on the neck of the donkey in this frame.
-    public private(set) var reach: PatReach?
-    /// His bones, from the same file as his `SkinnedModel`. Without them `heroFigure` has nothing to show.
-    public var heroRig: HeroRig?
-    private(set) var rider: RiderPose?
+    /// His hand on the neck of the donkey in this frame, and his seat on its back or the way to it. `HeroBody` moves his bones there.
+    public private(set) var petting: PettingHand?
+    public private(set) var rider: RiderState?
 
     private let herd: AnimalHerd, motion: AnimalMotion, isPerson: AnimalGround.Occupied
     private var shown: [Animal] = [], seen: Set<String> = [], met: Set<String> = []
-    private var sound = AnimalSound(), pat = PatPose()
-    private var stand = Frame3()
+    private var sound = AnimalSound()
     /// Where he left the street or comes back to it, and where that was beside the donkey when this way began. Nil in the saddle.
     private(set) var landing: (at: Point3, origin: Double3)?
 
@@ -164,35 +161,17 @@ public final class AnimalLife {
         }
         look()
         figures.update(min(delta, 0.1), self, near: hero.pos, isVisiting: hero.isVisiting, touch: bond.touch, riding: trip.animal.map { ($0, trip.mount) })
-        stand = Frame3(at: Double3(hero.pos.x, hero.y, hero.pos.z), turn: Rotation3(yaw: -hero.heading))
-        reach = nil
-        if hero.isOnFoot, !trip.isActive, let touch = bond.touch, let palm = figures.palm { reach = pat.update(touch, palm: palm, hero: stand) }
-        seatHim(min(delta, 0.1))
-    }
-
-    private func seatHim(_ dt: Double) {
-        guard let seat = figures.seat else { (rider, landing) = (nil, nil); return }
-        let spot = trip.spot, scale = seat.place.size
-        if let at = spot?.at, landing?.at != at { landing = (at, seat.place.inside(Double3(at.x, at.y, at.z))) }
-        if spot == nil { landing = nil }
-        guard trip.mount > 0 else { rider = nil; return }
-        let frame = spot.flatMap { s in landing.map { RiderFrame(climbing: trip.mount, side: s.side, from: $0.origin, seat.grip, scale: scale) } } ?? RiderFrame(seat.grip, scale: scale)
-        rider = RiderPose(frame, seat, mount: trip.mount, isClimbing: spot != nil, after: rider, dt)
-    }
-
-    /// His body while his hand lies on the donkey or he is on its back, nil when his walk is all there is to see. `walking` and
-    /// `time` are those of the walk.
-    public func heroFigure(walking: Double, time: Double) -> HeroRig.Figure? {
-        guard let rig = heroRig, rider != nil || reach != nil else { return nil }
-        var body = rig.street(stand, walking: walking, time)
-        guard let rider else {
-            if let reach { rig.stroke(reach, &body) }
-            return rig.figure(body)
+        petting = nil
+        if hero.isOnFoot, !trip.isActive, let touch = bond.touch, let palm = figures.palm {
+            petting = PettingHand(side: touch.side, t: touch.t, point: palm.point.point, normal: palm.normal.point, scale: touch.scale)
         }
-        rig.ride(rider, &body)
-        var figure = rig.figure(body)
-        figure.tunic = rig.tunic.drape(figure.joints, figure.place, over: rider.seat, mount: rider.mount)
-        return figure
+        seatHim()
+    }
+
+    private func seatHim() {
+        guard let seat = figures.seat else { (rider, landing) = (nil, nil); return }
+        if let at = trip.spot?.at { if landing?.at != at { landing = (at, seat.place.inside(Double3(at))) } } else { landing = nil }
+        rider = trip.mount > 0 ? seat.rider(mount: trip.mount, from: landing?.origin) : nil
     }
 
     private func look() {

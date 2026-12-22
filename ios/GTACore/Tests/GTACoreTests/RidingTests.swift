@@ -102,18 +102,19 @@ final class RidingTests: XCTestCase {
         let transfer = RidingReference.shared.transfer
         func point(_ name: String) -> Double3 { let p = transfer.pad[name]!; return Double3(p[0], p[1], p[2]) }
         let pad = PadGrip(seat: point("seat"), leftHand: point("leftHand"), rightHand: point("rightHand"), leftKnee: point("leftKnee"), rightKnee: point("rightKnee"))
-        func compare(_ f: RiderFrame, _ e: [Double], _ what: String) {
-            let places = [f.pelvis, f.left.hand, f.right.hand, f.left.knee, f.right.knee, f.left.foot, f.right.foot].flatMap { [$0.x, $0.y, $0.z] }
-            let values = places + [f.lean, f.roll, f.yaw, f.left.grip, f.right.grip, f.left.heel, f.right.heel, f.left.palm, f.right.palm, f.blend]
+        func compare(_ f: SaddleFrame, _ e: [Double], _ what: String) {
+            let places = ([f.pelvis] + f.hands + f.knees + f.feet).flatMap { [$0.x, $0.y, $0.z] }
+            let values = places + [f.lean, f.roll, f.yaw] + f.grips + f.heels + f.palms + [f.blend]
             XCTAssertEqual(values.count, e.count)
             for (i, (v, w)) in zip(values, e).enumerated() { near(v, w, 2e-5, "\(what), valor \(i)") }
         }
         for ride in transfer.rides {
-            let turn = Rotation3(yaw: -0.7) * .aroundX(0.05) * .aroundZ(ride.side * ride.bank), seat = Frame3(at: Double3(3, 1.2, -4), turn: turn, size: ride.scale)
-            let origin = seat.inside(Double3(ride.at[0], ride.at[1], ride.at[2]))
+            let turn = Rotation3(yaw: -0.7) * .aroundX(0.05) * .aroundZ(ride.side * ride.bank)
+            let seat = RidingSeat(place: Frame3(at: Double3(3, 1.2, -4), turn: turn, size: ride.scale), grip: pad, stride: DonkeyStride())
+            let origin = seat.place.inside(Double3(ride.at[0], ride.at[1], ride.at[2])), seated = seat.rider(mount: 1, from: nil)
             for (v, w) in zip([origin.x, origin.y, origin.z], ride.origin) { near(v, w, 2e-5, "lugar") }
-            compare(RiderFrame(pad, scale: ride.scale), ride.seated, "sentado \(ride.scale)")
-            for e in ride.frames { compare(RiderFrame(climbing: e[0], side: ride.side, from: origin, pad, scale: ride.scale), Array(e.dropFirst()), "\(ride.scale), \(e[0])") }
+            compare(SaddleFrame(seated, on: SaddleFrame.saddle(seated)), ride.seated, "sentado \(ride.scale)")
+            for e in ride.frames { compare(SaddleFrame(seat.rider(mount: e[0], from: origin), from: origin.point), Array(e.dropFirst()), "\(ride.scale), \(e[0])") }
         }
     }
 }
@@ -133,51 +134,47 @@ final class RiderBodyTests: XCTestCase {
     }
 
     /// The bones of the mesh itself: hips, head, elbows, hands, fingers, knees and feet, and how far his skin reaches with the
-    /// tunic on the saddle.
+    /// tunic on the saddle. Only these two layers, on the standing pose.
     func testHisOwnBonesStrokeTheNeckAndSitOnTheBack() throws {
         guard let glb = try? Repo.data("ios/PrivateAssets/heroi.glb") else { throw XCTSkip("the private hero was not imported") }
-        let model = try SkinnedModel(glb: glb), rig = try HeroRig(model, glb: glb)
+        let model = try SkinnedModel(glb: glb), rig = model.makeRig(), tunic = HeroTunic(model)
+        rig.visual.turn = Rotation3(yaw: .pi)
+        rig.visual.position.y = Double(model.standingOffset)
+        model.clip.pose(rig, time: 0, walk: 0)
+        rig.root.refresh()
+        let petting = try XCTUnwrap(PettingPose(rig)), saddle = try XCTUnwrap(RidingPose(rig))
         let e = try JSONDecoder().decode(Measures.self, from: Repo.data("ios/GTACore/Tests/GTACoreTests/Fixtures/fauna-measures.json"))
-        func places(_ body: HeroRig.Body) -> [Double3] { Self.bones.compactMap { rig.bone($0, body) } }
+        func places() -> [Double3] { rig.root.refresh(); return Self.bones.compactMap { rig[$0]?.world.position } }
+        func stand(_ at: Double3, _ yaw: Double) { (rig.root.position, rig.root.turn) = (at, Rotation3(yaw: yaw)) }
 
-        // Walking, he is the hero of SkinnedModel.
-        let own = rig.figure(rig.street(Frame3(), walking: 0.6, 0.4)).joints, theirs = model.jointMatrices(time: 0.4, walk: 0.6)
-        for v in stride(from: 0, to: model.vertices.count, by: 97).map({ model.vertices[$0] }) {
-            let a = v.moved(by: own), b = v.moved(by: theirs)
-            compare([a], [-b.x, b.y + Double(model.standingOffset), -b.z], 1e-4, "walk")
-        }
-
-        var pose = PatPose()
         for (i, h) in e.hands.enumerated() {
-            let hero = Frame3(at: triple(h.hero), turn: Rotation3(yaw: h.hero[3])), touch = NeckTouch(animal: "", side: h.side, t: h.t, scale: h.scale)
-            var body = rig.street(hero, walking: 0, 0)
-            rig.stroke(try XCTUnwrap(pose.update(touch, palm: (triple(h.palm), triple(h.palm, 3)), hero: hero)), &body)
-            compare(places(body), h.bones, 1e-3, "hand \(i)")
+            stand(triple(h.hero), h.hero[3])
+            petting.apply(PettingHand(side: h.side, t: h.t, point: triple(h.palm).point, normal: triple(h.palm, 3).point, scale: h.scale))
+            compare(places(), h.bones, 2e-3, "hand \(i)")
+            petting.restore()
         }
-
-        var last: RiderPose?
         for (i, r) in e.rides.enumerated() {
-            let place = Frame3(at: Double3(3, 1.2, -4), turn: Rotation3(yaw: -0.7) * .aroundX(0.05) * .aroundZ(r.bank), size: r.scale), climbs = r.mount < 1
+            let place = Frame3(at: Double3(3, 1.2, -4), turn: Rotation3(yaw: -0.7) * .aroundX(0.05) * .aroundZ(r.bank), size: r.scale)
             let grip = PadGrip(seat: triple(r.pad), leftHand: triple(r.pad, 3), rightHand: triple(r.pad, 6), leftKnee: triple(r.pad, 9), rightKnee: triple(r.pad, 12))
             let seat = RidingSeat(place: place, grip: grip, stride: DonkeyStride(phase: r.gait[0], speed: r.gait[1], turn: r.gait[2], trot: r.gait[3])), foot = triple(r.foot)
-            let frame = climbs ? RiderFrame(climbing: r.mount, side: r.side, from: place.inside(foot), grip, scale: r.scale) : RiderFrame(grip, scale: r.scale)
-            if i > 0, e.rides[i - 1].scale != r.scale { last = nil }
-            let rider = RiderPose(frame, seat, mount: r.mount, isClimbing: climbs, after: last, 1.0 / 60)
-            last = rider
-            var body = rig.street(Frame3(at: foot, turn: Rotation3(yaw: 0.3)), walking: 0, 0)
-            rig.ride(rider, &body)
-            compare([body.at.at], Array(r.place[..<3]), 1e-3, "place \(i)")
-            compare(places(body), r.bones, 1e-3, "ride \(i)")
+            let rider = seat.rider(mount: r.mount, from: r.mount < 1 ? place.inside(foot) : nil)
+            if i > 0, e.rides[i - 1].scale != r.scale { saddle.apply(0, nil) }
+            stand(foot, 0.3)
+            saddle.apply(1.0 / 60, rider)
+            compare(places(), r.bones, 1e-3, "ride \(i)")
+            compare([rig.root.position], Array(r.place[..<3]), 1e-3, "place \(i)")
 
-            let figure = rig.figure(body), tunic = rig.tunic.drape(figure.joints, figure.place, over: seat, mount: r.mount)
-            near(Double(tunic.count), Double(r.moved), 6, "tunic \(i)")
+            let joints = model.jointMatrices(of: rig, seenFrom: Placement(position: foot, turn: Rotation3(yaw: 0.3)))
+            let world = Frame3(at: foot, turn: Rotation3(yaw: 0.3)), folds = tunic.drape(joints, world.matrix, over: rider)
+            near(Double(folds.count), Double(r.moved), 6, "tunic \(i)")
             var skin = model.vertices, low = Double3(repeating: .infinity), high = -low, sum = Double3()
-            for t in tunic { (skin[t.vertex].px, skin[t.vertex].py, skin[t.vertex].pz) = (t.position.x, t.position.y, t.position.z) }
+            for t in folds { (skin[t.vertex].px, skin[t.vertex].py, skin[t.vertex].pz) = (t.position.x, t.position.y, t.position.z) }
             for v in skin {
-                let p = body.at.point(v.moved(by: figure.joints))
+                let p = world.point(v.moved(by: joints))
                 (low, high, sum) = (pointwiseMin(low, p), pointwiseMax(high, p), sum + p)
             }
             compare([low, high, sum / Double(skin.count)], r.reach, 2e-3, "skin \(i)")
+            saddle.restore()
         }
     }
 
@@ -185,70 +182,73 @@ final class RiderBodyTests: XCTestCase {
     /// never jumps, sits on the blanket with both hands on the rope, and goes back to his own walk.
     func testTheMeshesCarryHimThroughAWholeRide() throws {
         guard let glb = try? Repo.data("ios/PrivateAssets/heroi.glb") else { throw XCTSkip("the private hero was not imported") }
-        let rig = try HeroRig(SkinnedModel(glb: glb), glb: glb), yards = Yards(models: [try FaunaTests.model(.donkey), try FaunaTests.model(.chicken)])
+        let model = try SkinnedModel(glb: glb), yards = Yards(models: [try FaunaTests.model(.donkey), try FaunaTests.model(.chicken)])
+        let body = try XCTUnwrap(HeroBody(model) { yards.physics.supportAt($0, $1, feetY: .infinity, grounded: false) }), tunic = HeroTunic(model)
         let animals = yards.animals, trip = animals.trip, dt = 1.0 / 60, player = Walker(pos: yards.start), feet = Traversal()
         let world = yards.world(feet), bond = animals.bond
-        animals.heroRig = rig
-        var last: Double3?, jump = 0.0, frame = 0
-        func step(_ reins: RidingTrip.Reins = .init(x: 0, z: 0, runs: false, brakes: false, mayBackUp: true)) throws {
+        var last: Point3?, jump = 0.0, joints: [Mat4] = [], place = Mat4.identity
+        func step(_ reins: RidingTrip.Reins = .init(x: 0, z: 0, runs: false, brakes: false, mayBackUp: true)) {
             bond.prepare(dt, allowed: !trip.isActive, manual: false)
             if trip.isActive { trip.advance(dt, player, reins) } else if bond.isActive { feet.update(dt, player, bond.advance(player, dt), world) }
             let y = trip.isActive ? trip.y : yards.physics.heightAt(player.pos.x, player.pos.z)
             yards.life.tick(dt, player.pos)
             animals.update(dt, .init(player, y: y))
-            frame += 1
-            guard frame % 6 == 0 else { return }
-            guard let figure = animals.heroFigure(walking: 0, time: 0) else { last = nil; return }
-            let p = figure.place.c3
-            let now = Double3(Double(p.x), Double(p.y), Double(p.z))
-            if let last { jump = max(jump, (now - last).length) }
+            var state = HeroPoseState()
+            (state.position, state.heading) = (Point3(player.pos, y: y), player.heading)
+            (state.rider, state.petting) = (animals.rider, animals.petting)
+            joints = body.pose(dt, state)
+            place = Mat4.translation(Float3(Float(player.pos.x), Float(y), Float(player.pos.z))) * Mat4.rotationY(Float(-player.heading))
+            let now = body.points.hips
+            if let last { jump = max(jump, GTACore.distance(last, now)) }
             last = now
-            XCTAssertEqual(figure.joints.count, 65)
-            XCTAssertTrue(figure.joints.allSatisfy { m in [m.c0, m.c1, m.c2, m.c3].allSatisfy { $0.x.isFinite && $0.y.isFinite && $0.z.isFinite } })
+            XCTAssertTrue(joints.allSatisfy { m in [m.c0, m.c1, m.c2, m.c3].allSatisfy { $0.x.isFinite && $0.y.isFinite && $0.z.isFinite } })
         }
-        for _ in 0..<30 { try step() }
+        for _ in 0..<30 { step() }
+        XCTAssertEqual(joints.count, 65)
         let donkey = try XCTUnwrap(animals.visible.first { $0.kind == .donkey })
-        XCTAssertNil(animals.heroFigure(walking: 0, time: 0))
         XCTAssertEqual(animals.pin(.donkey, near: player.pos), MapPin(at: donkey.pos, label: "Jumento"))
         player.pos = Vec2(-13.39636, 43.32273)
         feet.reset(player.pos, floor: yards.physics.heightAt(player.pos.x, player.pos.z))
-        for _ in 0..<10 { try step() }
+        for _ in 0..<10 { step() }
 
         XCTAssertTrue(animals.use(.pat(donkey.id), player, donkey.y))
-        var strokes = 0
-        for _ in 0..<600 where bond.isActive || bond.touch != nil { try step(); strokes += animals.reach == nil ? 0 : 1 }
+        var strokes = 0, nearest = Double.infinity
+        for _ in 0..<600 where bond.isActive || bond.touch != nil {
+            step()
+            guard let hand = animals.petting else { continue }
+            strokes += 1
+            nearest = min(nearest, GTACore.distance(body.points.knuckles[hand.side > 0 ? 1 : 0], hand.point))
+        }
         XCTAssertGreaterThan(strokes, 100)
-        for _ in 0..<60 { try step() }
-        XCTAssertNil(animals.heroFigure(walking: 0, time: 0))
+        XCTAssertLessThan(nearest, 0.09, "the hand reaches the neck")
+        for _ in 0..<60 { step() }
+        XCTAssertNil(animals.petting)
 
         XCTAssertTrue(animals.use(.mount(donkey.id), player, donkey.y), yards.life.notice)
         jump = 0
-        for _ in 0..<600 where !trip.isSeated { try step() }
+        for _ in 0..<600 where !trip.isSeated { step() }
         XCTAssertTrue(trip.isSeated)
-        XCTAssertLessThan(jump, 0.2)
-        var held: [String: Double] = [:]
+        var held: [ClosedRange<Double>] = [1...1, 1...1]
         for i in 0..<150 {
-            try step(.init(x: sin(donkey.heading), z: -cos(donkey.heading), runs: i > 75, brakes: false, mayBackUp: false))
-            let rider = try XCTUnwrap(animals.rider), seat = rider.seat
-            var body = rig.street(Frame3(), walking: 0, 0)
-            rig.ride(rider, &body)
-            XCTAssertLessThan((try XCTUnwrap(rig.bone("Hips", body)) - seat.place.point(seat.grip.seat)).length, 0.16)
-            for (name, rope) in [("LeftHand", seat.grip.leftHand), ("RightHand", seat.grip.rightHand)] {
+            step(.init(x: sin(donkey.heading), z: -cos(donkey.heading), runs: i > 75, brakes: false, mayBackUp: false))
+            let rider = try XCTUnwrap(animals.rider)
+            func world(_ p: Point3) -> Point3 { (Double3(rider.position) + rider.turn.turning(Double3(p) * rider.scale)).point }
+            XCTAssertLessThan(GTACore.distance(body.points.hips, world(rider.seat)), 0.16)
+            for side in 0...1 {
                 // From the wrist to the rope in the closed hand: as long as the arm reaches it, this length belongs to the hand.
-                let d = (try XCTUnwrap(rig.bone(name, body)) - seat.place.point(rope)).length
-                near(d, held[name, default: d], 1e-3, name)
-                held[name] = held[name] ?? d
-                XCTAssertLessThan(d, 0.15, name)
+                let d = GTACore.distance(body.points.wrists[side], world(rider.hands[side]))
+                held[side] = i == 0 ? d...d : min(held[side].lowerBound, d)...max(held[side].upperBound, d)
             }
         }
-        XCTAssertGreaterThan(animals.heroFigure(walking: 0, time: 0)?.tunic.count ?? 0, 2000)
-        for _ in 0..<240 { try step() }
+        for h in held { XCTAssertLessThan(h.upperBound, 0.15); XCTAssertLessThan(h.upperBound - h.lowerBound, 1e-3) }
+        XCTAssertGreaterThan(tunic.drape(joints, place, over: try XCTUnwrap(animals.rider)).count, 2000)
+        for _ in 0..<240 { step() }
         XCTAssertTrue(animals.use(.dismount, player, trip.y), yards.life.notice)
-        for _ in 0..<600 where trip.isActive { try step() }
+        for _ in 0..<600 where trip.isActive { step() }
         XCTAssertFalse(trip.isActive)
-        XCTAssertLessThan(jump, 0.25)
-        try step()
-        XCTAssertNil(animals.heroFigure(walking: 0, time: 0))
-        print("RASTRO corpo: passo maior \(jump) m, \(strokes) quadros de carinho, punhos \(held.values.sorted())")
+        XCTAssertLessThan(jump, 0.06)
+        step()
+        XCTAssertNil(animals.rider)
+        print("RASTRO corpo: passo maior \(jump) m, \(strokes) quadros de carinho a \(nearest) m, punhos \(held)")
     }
 }

@@ -3,17 +3,6 @@ import Foundation
 import XCTest
 @testable import GTACore
 
-/// A list of numbers with names between them, as the generator writes the rows of the layout.
-enum Cell: Decodable {
-    case number(Double), text(String)
-    init(from decoder: Decoder) throws {
-        let c = try decoder.singleValueContainer()
-        self = try (try? c.decode(Double.self)).map(Cell.number) ?? .text(c.decode(String.self))
-    }
-    var number: Double { if case .number(let v) = self { return v } else { return .nan } }
-    var text: String { if case .text(let v) = self { return v } else { return "" } }
-}
-
 struct TempleReference: Decodable {
     struct Court: Decodable { let furniture, goods, people: [[Cell]], columns: [[Double]] }
     struct Pose: Decodable { let edge: String, t, crouch, lift, drop: Double, turns: [Double] }

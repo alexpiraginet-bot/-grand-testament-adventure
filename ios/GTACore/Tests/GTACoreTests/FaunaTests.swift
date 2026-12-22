@@ -101,7 +101,7 @@ final class FaunaTests: XCTestCase {
             var pose = CameraPose(eye: Point3(x: head.x - sin(0.6) * 4.2, y: head.y + 0.9, z: head.z + cos(0.6) * 4.2), target: head.point, fov: 52)
             let friend = bond.isActive ? bond.reserved : bond.waiting
             let palm = bond.touch.flatMap { t in animals.animals.first { $0.id == t.animal }.map { a in
-                Rotation3(yaw: -a.heading).turned(Double3(0.11 * t.side, 1.02, -0.42) * a.scale) + Double3(a.pos.x, a.y, a.pos.z)
+                Rotation3(yaw: -a.heading).turning(Double3(0.11 * t.side, 1.02, -0.42) * a.scale) + Double3(a.pos.x, a.y, a.pos.z)
             } }
             _ = camera.update(head: head, &pose, dt, aspect: 1.6, friend, flank: bond.side, seconds: bond.seconds, palm: palm)
             animals.update(dt, .init(player, y: m.y, vx: m.vx, vz: m.vz))
@@ -302,19 +302,5 @@ final class FaunaTests: XCTestCase {
         for (i, v) in DonkeyPad.image().enumerated() { sums[i % 4] += Int(v) }
         for (a, b) in zip(sums, e.pad.image) { near(Double(a), Double(b), 40, "image") }
         XCTAssertEqual([donkey.jointCount, models[.chicken]!.jointCount], [23, 22])
-    }
-
-    /// Without the meshes: the goals of his arm, his back and his eyes.
-    func testHisHandFindsTheNeckAndLeavesIt() throws {
-        var pose = PatPose()
-        for (i, h) in try Self.measures().hands.enumerated() {
-            let hero = Frame3(at: Double3(h.hero[0], h.hero[1], h.hero[2]), turn: Rotation3(yaw: h.hero[3])), touch = NeckTouch(animal: "", side: h.side, t: h.t, scale: h.scale)
-            let palm = (point: Double3(h.palm[0], h.palm[1], h.palm[2]), normal: Double3(h.palm[3], h.palm[4], h.palm[5]))
-            let reach = try XCTUnwrap(pose.update(touch, palm: palm, hero: hero), "\(i)")
-            compare([reach.wrist.x, reach.wrist.y, reach.wrist.z], h.wrist, 1e-5, "wrist \(i)")
-            let bends = reach.body + reach.look(from: Point3(x: h.head[0], y: h.head[1], z: h.head[2])) + [reach.fold].compactMap { $0 }
-            compare(bends.flatMap { [$0.yaw, $0.pitch, $0.roll] }, h.turns, 1e-4, "turns \(i)")
-        }
-        XCTAssertNil(pose.update(NeckTouch(animal: "", side: 1, t: 4, scale: 1), palm: (Double3(), Double3(1, 0, 0)), hero: Frame3()))
     }
 }

@@ -64,7 +64,7 @@ struct DonkeyGait {
                             rest: hip.at - base.at + Self.origin, home: part.sole, offset: part.ankle - part.sole, thigh: thigh.unit, shin: shin.unit,
                             pelvis: parent.at - base.at + Self.origin, thighLength: thigh.length, shinLength: shin.length,
                             reach: thigh.length + shin.length - 0.0005, upperTurn: hip.turn, lowerTurn: knee.turn, footTurn: ankle.turn, parentTurn: parent.turn,
-                            slide: own.turned(Double3(0, 0, 1 / parent.size)), drop: own.turned(Double3(0, -1 / parent.size, 0)), carrier: parent.turn))
+                            slide: own.turning(Double3(0, 0, 1 / parent.size)), drop: own.turning(Double3(0, -1 / parent.size, 0)), carrier: parent.turn))
         }
         stride.hooves = legs.map(\.sole)
     }
@@ -74,14 +74,14 @@ struct DonkeyGait {
         let inward = (l.home.x - root.inside(p).x) * l.side
         if inward > 0.042 {
             let correction = inward - 0.042 - 0.022 * tanh((inward - 0.042) / 0.022)
-            p += root.turn.turned(Double3(l.side * root.size * correction, 0, 0))
+            p += root.turn.turning(Double3(l.side * root.size * correction, 0, 0))
         }
     }
 
     /// Where the hoof will land in `t` seconds on the arc that he rides, turned to the slope under the sole.
     private func landing(_ l: Leg, _ t: Double, _ floor: Floor, align: Double = 1, underfoot: Bool = false) -> (at: Double3, turn: Rotation3) {
         let arc = t * steer, mid = heading + arc * 0.5, way = abs(arc) < 1e-5 ? travel * t : travel * 2 * sin(arc * 0.5) / steer
-        var turn = Rotation3(yaw: -arc) * root.turn, end = turn.turned(l.home * root.size) + root.at
+        var turn = Rotation3(yaw: -arc) * root.turn, end = turn.turning(l.home * root.size) + root.at
         end.x += sin(mid) * way
         end.z -= cos(mid) * way
         if underfoot {
@@ -93,7 +93,7 @@ struct DonkeyGait {
         if align > 0 {
             let d = 0.04 * root.size, x = floor(end.x + d, end.z), z = floor(end.x, end.z + d)
             let normal = Double3(clamp((end.y - x) / d, -0.45, 0.45), 1, clamp((end.y - z) / d, -0.45, 0.45)).unit
-            turn = turn.slerped(to: Rotation3(from: turn.turned(up), to: normal) * turn, align)
+            turn = turn.slerp(to: Rotation3(from: turn.turning(up), to: normal) * turn, align)
         }
         return (end, turn)
     }
@@ -105,7 +105,7 @@ struct DonkeyGait {
         l.sole = p
         let rise = root.size * lift * pow(arc, 1.46)
         l.sole.y = max(l.sole.y + rise, floor(l.sole.x, l.sole.z) + 0.65 * rise)
-        l.orientation = l.lift.slerped(to: end.turn, w) * .aroundX(-1.75 * lift * arc * sin(tau * u))
+        l.orientation = l.lift.slerp(to: end.turn, w) * .aroundX(-1.75 * lift * arc * sin(tau * u))
         l.isGrounded = false
     }
 
@@ -117,7 +117,7 @@ struct DonkeyGait {
     /// `pose` is the idle pose of this frame and comes back with the rider's gait. `at` is the animal in the world.
     mutating func apply(_ dt: Double, at place: Frame3, _ floor: Floor, _ rig: AnimalRig, _ pose: inout [Frame3]) {
         root = place
-        let scale = root.size, forward = root.turn.turned(Double3(0, 0, -1)), yaw = atan2(forward.x, -forward.z), angle = yaw - heading
+        let scale = root.size, forward = root.turn.turning(Double3(0, 0, -1)), yaw = atan2(forward.x, -forward.z), angle = yaw - heading
         let movement = root.at - last
         let isNew = !isStarted || dt > 0.16 || movement.length > max(0.8, dt * 6)
         if isNew {
@@ -170,7 +170,7 @@ struct DonkeyGait {
             legs[i] = l
         }
         if isMoving && stride.contacts == 0 && trot < 0.05 && stride.trot < 0.2 { support(before, floor) }
-        for i in legs.indices { legs[i].target = root.inside(legs[i].orientation.turned(legs[i].offset * scale) + legs[i].sole) }
+        for i in legs.indices { legs[i].target = root.inside(legs[i].orientation.turning(legs[i].offset * scale) + legs[i].sole) }
         isWalking = isMoving
         carry(dt, previous: previous, gain: isMoving ? gain : 0, trot: isMoving ? trot : 0, cadence: cadence, duty: duty, rig, &pose)
         stride.hooves = legs.map(\.sole)
@@ -247,7 +247,7 @@ struct DonkeyGait {
         var bob = goal + (gap + rate * dt) * decay
         heave = (heave - spring * rate * dt) * decay
         let body = Rotation3.aroundX(stride.pitch) * .aroundZ(stride.roll)
-        var shift = Self.seat - body.turned(Self.seat)
+        var shift = Self.seat - body.turning(Self.seat)
         shift.x += stride.sway
         for i in legs.indices {
             var l = legs[i]
@@ -261,11 +261,11 @@ struct DonkeyGait {
                 l.hip.z += slide
             } else {
                 let thigh = Rotation3.aroundX(clamp(-reach * 0.48, -0.15, 0.15))
-                l.hip = thigh.turned(l.rest - l.pelvis) + l.pelvis
+                l.hip = thigh.turning(l.rest - l.pelvis) + l.pelvis
                 l.carrier = thigh * l.parentTurn
                 pose[l.parent].turn = (trunkRest.inverse * l.carrier).unit
             }
-            l.hip = body.turned(l.hip) + shift
+            l.hip = body.turning(l.hip) + shift
             func highest() -> Double {
                 let dx = l.target.x - l.hip.x, dz = l.target.z - l.hip.z
                 return l.target.y + max(0, l.reach * l.reach - dx * dx - dz * dz).squareRoot() - l.hip.y
@@ -274,7 +274,7 @@ struct DonkeyGait {
             if l.isFore && bob > limit - 0.012 {
                 let drop = clamp((bob - limit + 0.012) * 0.78, 0, 0.026)
                 pose[l.upper].at += l.drop * drop
-                l.hip += body.turned(Double3(0, -drop, 0))
+                l.hip += body.turning(Double3(0, -drop, 0))
                 limit = highest()
             }
             bob = min(bob, limit)
@@ -290,7 +290,7 @@ struct DonkeyGait {
             reach(legs[i], body, &pose)
         }
         let nod = motion * (0.041 - 0.022 * stride.trot) * sin(2 * cycle - 0.55) - tilt * 0.65
-        func bend(_ bone: Int, _ parent: Rotation3, _ axis: Double3, _ angle: Double) { pose[bone].turn = Rotation3(around: parent.inverse.turned(axis), angle) * pose[bone].turn }
+        func bend(_ bone: Int, _ parent: Rotation3, _ axis: Double3, _ angle: Double) { pose[bone].turn = Rotation3(around: parent.inverse.turning(axis), angle) * pose[bone].turn }
         bend(neck, neckParent, across, nod)
         bend(neck, neckParent, up, -0.043 * steer)
         bend(head, headParent, across, -0.52 * nod)

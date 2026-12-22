@@ -7,20 +7,22 @@ public struct HeroTunic {
     public struct Fold: Equatable, Sendable { public let vertex: Int, position: Float3 }
     private let vertices: [SkinnedVertex], panel: [Int]
 
-    /// `joints` are the names of the joints of the skin, in its order.
-    init(_ vertices: [SkinnedVertex], joints: [String]) {
-        let isLower = joints.map { name in ["Hips", "UpLeg", "Leg"].contains { name.hasSuffix($0) } }
-        self.vertices = vertices
-        panel = vertices.indices.filter { isLower[Int(vertices[$0].joints[0])] }
+    public init(_ model: SkinnedModel) {
+        let isLower = model.jointNames.map { name in ["Hips", "UpLeg", "Leg"].contains { name.hasSuffix($0) } }
+        let all = model.vertices
+        vertices = all
+        panel = all.indices.filter { isLower[Int(all[$0].joints[0])] }
     }
 
-    /// `joints` move his vertices and `place` brings them into the world, as the shader gets them. `mount` is that of `RidingTrip`.
-    func drape(_ joints: [Mat4], _ place: Mat4, over seat: RidingSeat, mount: Double) -> [Fold] {
+    /// `joints` move his vertices and `place` brings them into the world, as the shader gets them.
+    public func drape(_ joints: [Mat4], _ place: Mat4, over rider: RiderState) -> [Fold] {
+        let mount = rider.mount
         guard mount > 0.15 else { return [] }
         // The hem gathers on the saddle while the leg swings over the croup.
         let gather = Float(smoothstep(mount, 0.46, 0.67) * (1 - smoothstep(mount, 0.82, 0.97)))
         let radius: Float = 0.252 + 0.015 * gather, height: Float = 0.296
-        let saddle = seat.place * Frame3(at: seat.grip.seat, turn: RiderFrame.saddle(seat.grip)), inside = saddle.inverse.matrix * place
+        let donkey = Frame3(at: Double3(rider.position), turn: rider.turn, size: rider.scale)
+        let saddle = donkey * Frame3(at: Double3(rider.seat), turn: SaddleFrame.saddle(rider)), inside = saddle.inverse.matrix * place
         let maps = joints.map { inside * $0 }
         func step(_ x: Float, _ a: Float, _ b: Float) -> Float { let t = min(1, max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
         var out: [Fold] = []

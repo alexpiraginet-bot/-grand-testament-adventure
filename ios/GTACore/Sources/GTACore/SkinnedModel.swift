@@ -123,6 +123,8 @@ public final class SkinnedModel {
     /// Joint of the skin to index in `Rig.joints`.
     let joints: [Int]
     let inverseBind: [Mat4]
+    /// In the order of the skin.
+    var jointNames: [String] { joints.map { nodes[$0].name } }
     private let nodes: [Rig.Node]
     private let own: Rig
 

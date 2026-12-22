@@ -179,7 +179,7 @@ public final class DonkeyPad {
             }
         }
         rope = start..<points.count
-        lifts = shapes.map { $0.map { (Self.bind.point($0.at).float3, Self.bind.turn.turned($0.normal).float3) } }
+        lifts = shapes.map { $0.map { (Self.bind.point($0.at).float3, Self.bind.turn.turning($0.normal).float3) } }
 
         var normals = [Double3](repeating: Double3(), count: points.count)
         for i in stride(from: 0, to: index.count, by: 3) {
@@ -187,7 +187,7 @@ public final class DonkeyPad {
             normals[a] += n; normals[b] += n; normals[c] += n
         }
         vertices = points.indices.map { i in
-            let p = Self.bind.point(points[i]).float3, n = Self.bind.turn.turned(normals[i].unit).float3
+            let p = Self.bind.point(points[i]).float3, n = Self.bind.turn.turning(normals[i].unit).float3
             return SkinnedVertex(px: p.x, py: p.y, pz: p.z, nx: n.x, ny: n.y, nz: n.z, u: images[i].0, v: images[i].1, joints: skin[i].0, weights: skin[i].1)
         }
         (shades, indices) = (shade, index)

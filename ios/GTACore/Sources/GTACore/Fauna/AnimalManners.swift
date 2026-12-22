@@ -77,7 +77,7 @@ struct AnimalManners {
     }
 
     /// The short way out of his path, always with steps forward.
-    private func stepAside(_ a: Animal, _ p: Passerby, _ speed: Double, _ isFree: Free) -> SideStep? {
+    private func stepAside(_ a: Animal, _ p: Passerby, _ speed: Double, _ isFree: Free) -> Dodge? {
         let ux = p.vx / speed, uz = p.vz / speed, dx = a.pos.x - p.pos.x, dz = a.pos.z - p.pos.z
         let along = dx * ux + dz * uz, side = dz * ux - dx * uz, large = a.kind == .donkey
         if along <= 0.03 || along > max(2.33, speed * 1.08 + 0.52) || abs(side) > (large ? a.radius + 0.26 : 0.75) { return nil }
@@ -94,10 +94,10 @@ struct AnimalManners {
             let width = min(large ? 1.4 : 0.78, max(0.23, 0.36 + a.radius - side * dir)), forward = max(-0.12, 0.22 * facing) + 0.17
             let x = ux * forward - uz * width * dir, z = uz * forward + ux * width * dir
             for part in [1, 0.55] where isFree(a.pos.x + x * part, a.pos.z + z * part) && isFree(a.pos.x + x * part * 0.5, a.pos.z + z * part * 0.5) {
-                return SideStep(goal: Vec2(a.pos.x + x * part, a.pos.z + z * part), until: a.time + 2.05)
+                return Dodge(goal: Vec2(a.pos.x + x * part, a.pos.z + z * part), until: a.time + 2.05)
             }
         }
-        return SideStep(goal: a.pos, until: a.time)
+        return Dodge(goal: a.pos, until: a.time)
     }
 
     /// The grain in his bag also draws the hens when he whistles for the donkey. They leave it a track, and him a way from
@@ -117,7 +117,7 @@ struct AnimalManners {
         let body = 0.30 + 0.314 * mount.scale, edge = a.radius + 0.10
         let flank = body + 0.30 + 0.18 + 0.30 + edge, tail = body + 0.57 * mount.scale + edge
         if along < -1.4 || past > tail + 0.5 || abs(side) > flank + 0.66 { return nil }
-        var plan = a.sideStep?.donkey == mount.id ? a.sideStep! : SideStep(goal: a.pos, until: 0, donkey: mount.id)
+        var plan = a.sideStep?.donkey == mount.id ? a.sideStep! : Dodge(goal: a.pos, until: 0, donkey: mount.id)
         defer { a.sideStep = plan }
         plan.until = a.time + 2.5
         let limit = along < 2.58 ? flank : mount.radius + a.radius + 0.12

@@ -111,7 +111,7 @@ struct AnimalRig: BoneTree {
 
         static func mixed(_ a: SIMD4<Double>, _ b: SIMD4<Double>, _ u: Double, turns: Bool) -> SIMD4<Double> {
             guard turns else { return a + (b - a) * u }
-            let q = Rotation3(x: a.x, y: a.y, z: a.z, w: a.w).slerped(to: Rotation3(x: b.x, y: b.y, z: b.z, w: b.w), u)
+            let q = Rotation3(x: a.x, y: a.y, z: a.z, w: a.w).slerp(to: Rotation3(x: b.x, y: b.y, z: b.z, w: b.w), u)
             return SIMD4(q.x, q.y, q.z, q.w)
         }
         func at(_ time: Double) -> SIMD4<Double> {
@@ -133,7 +133,7 @@ struct AnimalRig: BoneTree {
             for track in tracks {
                 let v = track.at(time)
                 if track.turns {
-                    bones[track.bone].turn = bones[track.bone].turn.slerped(to: Rotation3(x: v.x, y: v.y, z: v.z, w: v.w), weight)
+                    bones[track.bone].turn = bones[track.bone].turn.slerp(to: Rotation3(x: v.x, y: v.y, z: v.z, w: v.w), weight)
                 } else {
                     bones[track.bone].at = bones[track.bone].at.mixed(Double3(v.x, v.y, v.z), weight)
                 }
@@ -154,7 +154,7 @@ struct AnimalRig: BoneTree {
 
     /// Turns a bone around an axis of the animal.
     func turn(_ i: Int, _ axis: Double3, _ angle: Double, _ bones: inout [Frame3]) {
-        let own = parentFrame(i, bones).turn.inverse.turned(axis).unit
+        let own = parentFrame(i, bones).turn.inverse.turning(axis).unit
         bones[i].turn = (Rotation3(around: own, angle) * bones[i].turn).unit
     }
 }

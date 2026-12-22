@@ -16,6 +16,14 @@ public struct AnimalPicture {
 /// What the rider needs of the animal under him.
 struct RidingSeat {
     let place: Frame3, grip: PadGrip, stride: DonkeyStride
+
+    /// `origin` is where he stood in the street, in the frame of the animal; nil in the saddle.
+    func rider(mount: Double, from origin: Double3?) -> RiderState {
+        var r = RiderState(position: place.at.point, turn: place.turn, scale: place.size, seat: grip.seat.point, hands: [grip.leftHand.point, grip.rightHand.point],
+                           knees: [grip.leftKnee.point, grip.rightKnee.point], mount: mount)
+        (r.phase, r.speed, r.rein, r.trot, r.street) = (stride.phase, stride.speed, stride.turn, stride.trot, origin?.point)
+        return r
+    }
 }
 
 public final class AnimalFigures {
@@ -80,7 +88,7 @@ public final class AnimalFigures {
                 if isVisiting, isMet, let touch, touch.animal == a.id, let neck = f.neck {
                     neck.apply(touch, rig, &bones)
                     let joints = f.model.matrices(bones), at = a.frame, found = neck.palm(touch) { f.model.vertices[$0].moved(by: joints) }
-                    palm = (at.point(found.point), at.turn.turned(found.normal))
+                    palm = (at.point(found.point), at.turn.turning(found.normal))
                 }
             }
             f.joints = f.model.matrices(bones)

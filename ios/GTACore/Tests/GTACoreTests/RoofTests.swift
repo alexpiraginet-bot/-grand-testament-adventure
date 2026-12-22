@@ -3,16 +3,6 @@ import Foundation
 import XCTest
 @testable import GTACore
 
-private enum Cell: Decodable {
-    case number(Double), text(String)
-    init(from decoder: Decoder) throws {
-        let c = try decoder.singleValueContainer()
-        self = try (try? c.decode(Double.self)).map(Cell.number) ?? .text(c.decode(String.self))
-    }
-    var number: Double { if case .number(let v) = self { return v }; return .nan }
-    var text: String { if case .text(let s) = self { return s }; return "" }
-}
-
 private struct RoofReference: Decodable {
     struct Visit: Decodable { let at: [Double], fps, every: Int, script: [[Cell]], frames: Int, rows: [[Double]], events: [[Cell]] }
     struct Closed: Decodable { let ladder, fps: Int, wall: [Double], after: Double, started: Int, states: [[Cell]], rows: [[Double]] }

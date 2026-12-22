@@ -23,7 +23,7 @@ struct AnimalGesture {
     /// The hen's root sits below its hip, so the breast turns around the hip and the legs keep the contacts of the walk.
     private func bow(_ weight: Double, _ rig: AnimalRig, _ pose: inout [Frame3]) {
         let body = bones[0], pitch = -0.82 * weight, before = pose[body], pivot = Double3(0, 0.188, -0.004)
-        var p = pivot + Rotation3.aroundX(pitch).turned(rig.frame(body, pose).at - pivot)
+        var p = pivot + Rotation3.aroundX(pitch).turning(rig.frame(body, pose).at - pivot)
         p.y -= 0.023 * weight
         p.z += 0.065 * weight * (1 - weight)
         pose[body].at = rig.parentFrame(body, pose).inside(p)
@@ -138,12 +138,12 @@ struct NeckRig {
         rig.turn(neck, right, (isLeft ? 0.34 : 0.338) - 0.034 * nod, &pose)
         rig.turn(neck, up, isLeft ? 0.052 + 0.01 * lean : -0.268 - 0.028 * lean, &pose)
         rig.turn(neck, back, isLeft ? 0.089 + 0.016 * lean : -0.04 - 0.019 * lean, &pose)
-        pose[neck].turn = pose[neck].turn.slerped(to: neckBefore, 1 - weight)
+        pose[neck].turn = pose[neck].turn.slerp(to: neckBefore, 1 - weight)
         pose[poll].turn = Self.pollIdle
         rig.turn(poll, right, (isLeft ? -0.28 : -0.235) - 0.068 * nod + 0.039 * lean, &pose)
         rig.turn(poll, up, isLeft ? -0.275 + 0.012 * lean : -0.19 - 0.038 * lean, &pose)
         rig.turn(poll, back, isLeft ? -0.135 + 0.019 * lean : -0.018 - 0.069 * lean, &pose)
-        pose[poll].turn = pose[poll].turn.slerped(to: pollBefore, 1 - weight)
+        pose[poll].turn = pose[poll].turn.slerp(to: pollBefore, 1 - weight)
         rig.turn(bones[2], right, weight * ((isLeft ? -0.104 : 0) + 0.032 * lean - 0.036 * nod), &pose)
         let listen = wave(0.10, 0.38, 0.77) + 0.72 * wave(1.74, 1.96, 2.27)
         rig.turn(bones[3], back, -side * weight * 0.166 * listen, &pose)

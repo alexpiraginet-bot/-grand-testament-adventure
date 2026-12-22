@@ -3,17 +3,6 @@ import Foundation
 import XCTest
 @testable import GTACore
 
-private enum Cell: Decodable {
-    case number(Double), text(String)
-    init(from decoder: Decoder) throws {
-        let c = try decoder.singleValueContainer()
-        self = try (try? c.decode(Double.self)).map(Cell.number) ?? .text(c.decode(String.self))
-    }
-    var number: Double { if case .number(let v) = self { return v }; return .nan }
-    var text: String { if case .text(let s) = self { return s }; return "" }
-    var int: Int { Int(number) }
-}
-
 private struct WellReference: Decodable {
     struct Part: Decodable { let part: String, at: [Double] }
     struct Surface: Decodable { let rope: Bool, every, count, indices: Int, vertices: [[Double]] }

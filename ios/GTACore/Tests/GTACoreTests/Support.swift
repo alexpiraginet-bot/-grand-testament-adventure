@@ -42,3 +42,15 @@ final class MemoryStore: KeyValueStore {
     func setItem(_ key: String, _ value: String) throws { if failWrites { throw Refused() }; items[key] = value }
     func removeItem(_ key: String) { items[key] = nil }
 }
+
+/// A number or a word of a fixture.
+enum Cell: Decodable {
+    case number(Double), text(String)
+    init(from decoder: Decoder) throws {
+        let c = try decoder.singleValueContainer()
+        self = try (try? c.decode(Double.self)).map(Cell.number) ?? .text(c.decode(String.self))
+    }
+    var number: Double { if case .number(let v) = self { return v }; return .nan }
+    var text: String { if case .text(let s) = self { return s }; return "" }
+    var int: Int { Int(number) }
+}

@@ -41,7 +41,7 @@ public struct AnimalCue: Equatable, Sendable {
 }
 
 /// A step out of somebody's way.
-struct SideStep: Equatable {
+struct Dodge: Equatable {
     var goal: Vec2
     var until: Double
     /// The donkey for whose rider it makes room, and when to look for a better place.
@@ -59,7 +59,7 @@ public final class Animal {
     public internal(set) var cue: AnimalCue?
     public internal(set) var incline = Incline()
     var home: Vec2
-    var sideStep: SideStep?
+    var sideStep: Dodge?
     let seed: Int
     private let birth: (pos: Vec2, y: Double, heading: Double)
 

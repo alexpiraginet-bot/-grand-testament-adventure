@@ -1,9 +1,6 @@
 // Port of src/well-camera.ts: the shot of the well, from the walk to the kerb until the ordinary camera has its place again.
 import Foundation
 
-private func + (a: Point3, b: Point3) -> Point3 { Point3(x: a.x + b.x, y: a.y + b.y, z: a.z + b.z) }
-private func - (a: Point3, b: Point3) -> Point3 { Point3(x: a.x - b.x, y: a.y - b.y, z: a.z - b.z) }
-private func * (a: Point3, k: Double) -> Point3 { Point3(x: a.x * k, y: a.y * k, z: a.z * k) }
 extension Point3 {
     fileprivate var square: Double { x * x + y * y + z * z }
     fileprivate var length: Double { square.squareRoot() }
