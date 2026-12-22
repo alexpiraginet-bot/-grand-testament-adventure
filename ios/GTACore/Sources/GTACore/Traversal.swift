@@ -1,0 +1,419 @@
+// Port of src/traversal.ts: fixed 1/120 s substeps for walking, jumping, falling, wading, swimming,
+// climbing and riding a deck. The running vault (traversal-vault.ts) and the dive (free-dive.ts)
+// are not ported yet; the original runs without them when a space offers neither.
+import Foundation
+
+public enum Motion {
+    public static let step = 1.0 / 120
+    public static let gravity = 12.9
+    public static let launch = 4.82
+    public static let fallLimit = 24.0
+    public static let grace = 0.104
+    public static let buffer = 0.145
+    public static let snap = 0.158
+    public static let waterline = 1.24
+    public static let swimStart = 0.96
+    public static let swimEnd = 0.83
+    public static let boostTime = 0.59
+    public static let climbSeconds = 1.02
+    public static let climbReach = 0.418
+    public static let walkSpeed = 2.5
+    public static let runSpeed = 5.2
+    public static let swimSpeed = 1.62
+    public static let swimFast = 2.48
+    static let overboardSpeed = 4.25
+}
+
+public final class Walker {
+    public var pos: Vec2
+    public var heading: Double
+    public init(pos: Vec2 = Vec2(0, 0), heading: Double = 0) { self.pos = pos; self.heading = heading }
+}
+
+public struct Drive: Equatable, Sendable {
+    public var x, z: Double
+    public var run, jump: Bool
+    public var walkSpeed: Double?
+    public var loaded: Bool
+    public init(x: Double = 0, z: Double = 0, run: Bool = false, jump: Bool = false, walkSpeed: Double? = nil, loaded: Bool = false) {
+        self.x = x; self.z = z; self.run = run; self.jump = jump; self.walkSpeed = walkSpeed; self.loaded = loaded
+    }
+}
+
+/// A ledge the hero can hold: a boat, a pier or a stone.
+public struct Grip: Equatable, Sendable {
+    public var point: Vec2
+    public var edge: Vec2
+    public var top, floor, heading: Double
+    public var alignment: Double?
+    public var boat = false
+    public var helm: Double?
+    public init(point: Vec2, edge: Vec2, top: Double, floor: Double, heading: Double,
+                alignment: Double? = nil, boat: Bool = false, helm: Double? = nil) {
+        self.point = point; self.edge = edge; self.top = top; self.floor = floor; self.heading = heading
+        self.alignment = alignment; self.boat = boat; self.helm = helm
+    }
+}
+
+/// What the world answers to the controller.
+public struct TravelSpace {
+    public var support: (_ x: Double, _ z: Double, _ y: Double, _ standing: Bool) -> Double
+    public var ceiling: (_ x: Double, _ z: Double, _ y: Double) -> Double = { _, _, _ in .infinity }
+    public var move: (_ p: Vec2, _ dx: Double, _ dz: Double, _ y: Double, _ standing: Bool) -> Vec2 = { p, dx, dz, _, _ in
+        Vec2(x: p.x + dx, z: p.z + dz)
+    }
+    public var riser: ((_ x: Double, _ z: Double, _ y: Double) -> Double)?
+    public var wave: ((_ x: Double, _ z: Double) -> Double)?
+    public var ledge: ((_ p: Vec2, _ y: Double, _ heading: Double, _ drive: Drive, _ speed: Double) -> Grip?)?
+    public var climbEnd: ((Grip) -> Void)?
+    public init(support: @escaping (Double, Double, Double, Bool) -> Double) { self.support = support }
+}
+
+public final class Traversal {
+    public enum Mode: String, Sendable { case ground, wade, swim, jump, fall, climb }
+    public enum Button: String, Sendable { case jump, swim, climb }
+    public enum Catch: String, Sendable { case step, load }
+    public struct Totals: Equatable, Sendable {
+        public var jumps = 0, falls = 0, landings = 0, entries = 0, climbs = 0, kicks = 0
+        public var swum = 0.0
+    }
+    private struct Climb { var grip: Grip; var start: Vec2; var fromY, fromHeading, time: Double }
+
+    public private(set) var y = 0.0, vy = 0.0, vx = 0.0, vz = 0.0
+    public private(set) var ground = 0.0, depth = 0.0
+    public private(set) var wet = false, swimming = false, airborne = false
+    public private(set) var swim = 0.0, air = 0.0, land = 0.0, stroke = 0.0
+    /// Impulses of the last update.
+    public private(set) var leap = false, kick = false, grabbed = false, tripped = false
+    public private(set) var landed = 0.0, splash = 0.0
+    public private(set) var totals = Totals()
+    public private(set) var stumbles = 0
+    public private(set) var caughtOn: Catch?
+    /// Height of the last fall and knee flexion after it.
+    public private(set) var impactHeight = 0.0
+    public private(set) var recovery = 0.0
+    public private(set) var boost = 0.0
+
+    private var cooldown = 0.0, dismount = 0.0, launchHeading = 0.0
+    private var aboard = false, platformY = 0.0, platformSpeed = 0.0
+    private var buffer = 0.0, grace = 0.0, sinceWet = 0.0, clock = 0.0
+    private var initialized = false, last = Vec2(0, 0)
+    private var grip: Grip?
+    private var climb: Climb?
+    private var fallFrom = 0.0
+    private var running = false, catchAt = -Double.infinity, catchPower = 0.0
+
+    public init() {}
+
+    public var standing: Bool { !airborne && !swimming && climb == nil }
+    public var climbing: Bool { climb != nil }
+    /// Camera datum. It differs from y only during the vault, not ported yet.
+    public var followY: Double { y }
+    public var button: Button { grip != nil ? .climb : swimming ? .swim : .jump }
+    public var mode: Mode {
+        if climb != nil { return .climb }
+        if airborne { return vy > 0 ? .jump : .fall }
+        return swimming ? .swim : wet ? .wade : .ground
+    }
+    public var stumble: Double {
+        if !standing || wet || aboard { return 0 }
+        let elapsed = clock - catchAt
+        return elapsed >= 0.29 ? 0 : catchPower * ease(elapsed / 0.064) * (1 - ease((elapsed - 0.064) / 0.226))
+    }
+
+    /// Losing one stride never takes control of the feet or consumes a jump.
+    @discardableResult
+    public func catchStep(_ reason: Catch, speed: Double) -> Bool {
+        if !running || !standing || aboard || wet || recovery != 0 || !(speed > 3.04) || clock - catchAt < 0.74 { return false }
+        catchAt = clock
+        caughtOn = reason
+        tripped = true
+        catchPower = (0.56 + 0.44 * clamp((speed - 3.04) / 2.16)) * (reason == .step ? 0.88 : 1)
+        stumbles += 1
+        let brake = 1 - 0.265 * catchPower
+        vx *= brake
+        vz *= brake
+        return true
+    }
+
+    private func clearEvents() {
+        tripped = false; leap = false; kick = false; grabbed = false
+        landed = 0; splash = 0
+    }
+
+    /// For an explicit cut, restore or a separately driven pose.
+    public func reset(_ p: Vec2, floor: Double, free: Bool = true) {
+        catchAt = -.infinity; caughtOn = nil; running = false
+        clearEvents()
+        initialized = true; aboard = false; platformSpeed = 0
+        buffer = 0; grace = 0; boost = 0; cooldown = 0; sinceWet = 0; dismount = 0
+        vx = 0; vz = 0; vy = 0; air = 0; land = 0; recovery = 0
+        climb = nil; grip = nil
+        ground = floor
+        depth = free ? max(0, -floor) : 0
+        y = free ? max(floor, -Motion.waterline) : floor
+        airborne = false
+        wet = depth > 0.025
+        swimming = depth >= Motion.swimStart
+        swim = swimming ? 1 : 0
+        last = p
+        fallFrom = y
+    }
+
+    /// A moving deck: the pilot supplies the horizontal displacement.
+    public func ride(_ dt: Double, _ body: Walker, floor: Double, jump: Bool) {
+        if !aboard {
+            reset(body.pos, floor: floor, free: false)
+            aboard = true
+            platformY = floor
+        }
+        if dt > 0 {
+            platformSpeed = mix(platformSpeed, clamp((floor - platformY) / dt, -0.78, 0.78), 1 - exp(-12 * dt))
+        }
+        platformY = floor
+        last = body.pos
+        var deck = TravelSpace { _, _, _, _ in floor }
+        deck.move = { p, _, _, _, _ in p }
+        update(dt, body, Drive(jump: jump), deck)
+    }
+
+    /// Keeps the velocity of the boat and clears the gunwale.
+    public func jumpOverboard(_ body: Walker, seat: Double, heading: Double, inertia: Vec2 = Vec2(0, 0)) {
+        let up = aboard ? platformSpeed : 0
+        reset(body.pos, floor: seat, free: false)
+        airborne = true
+        dismount = 0.47
+        vy = 3.96 + up
+        launchHeading = heading
+        vx = Motion.overboardSpeed * sin(heading) + inertia.x
+        vz = -Motion.overboardSpeed * cos(heading) + inertia.z
+    }
+
+    private func rise(_ body: Walker, _ world: TravelSpace, _ h: Double) {
+        guard var c = climb else { return }
+        c.time = min(c.time + h, Motion.climbSeconds)
+        climb = c
+        let g = c.grip
+        let u = max(0, c.time) / Motion.climbSeconds
+        let shift = g.alignment ?? 0
+        let share = g.alignment == nil ? 0.25 : 0.15
+        let reach = ease((c.time + shift) / (shift + Motion.climbSeconds * share))
+        let advance = ease((u - 0.36) / 0.64)
+        let gap = min(Motion.climbReach, distance(c.start, g.edge))
+        let x = g.edge.x - sin(g.heading) * gap
+        let z = g.edge.z + cos(g.heading) * gap
+        body.pos.x = mix(mix(c.start.x, x, reach), g.point.x, advance)
+        body.pos.z = mix(mix(c.start.z, z, reach), g.point.z, advance)
+        body.heading = lerpAngle(c.fromHeading, g.heading, reach)
+        if let helm = g.helm { body.heading = lerpAngle(body.heading, helm, ease((u - 0.69) / 0.31)) }
+        let half = max(g.floor - 0.78, c.fromY)
+        y = mix(mix(c.fromY, half, ease((u - 0.06) / 0.46)), max(g.floor, g.top + 0.012), ease((u - 0.41) / 0.465))
+        y = mix(y, g.floor, ease((u - 0.88) / 0.12))
+        wet = y < -0.02
+        swim = min(swim, 1 - ease(u / 0.28))
+        if u < 1 { return }
+        reset(body.pos, floor: g.floor, free: false)
+        totals.climbs += 1
+        world.climbEnd?(g)
+    }
+
+    public func update(_ dt: Double, _ body: Walker, _ drive: Drive, _ world: TravelSpace) {
+        clearEvents()
+        if !initialized || distance(last, body.pos) > 0.002 {
+            reset(body.pos, floor: world.support(body.pos.x, body.pos.z, -.infinity, false))
+        }
+        guard dt > 0, dt.isFinite else { return }
+        if dismount == 0.47 { leap = true; totals.jumps += 1 }
+        let elapsed = min(0.25, dt)
+        let n = Int(ceil(elapsed / Motion.step))
+        let h = elapsed / Double(n)
+        let mag = hypot(drive.x, drive.z)
+        let moving = mag > 0.08
+        let ux = moving ? drive.x / mag : 0, uz = moving ? drive.z / mag : 0
+        let intent = moving ? min(1, mag) : 0
+        running = drive.run && moving
+        if drive.jump && climb == nil { press(body, drive, world) }
+
+        for i in 0..<n {
+            clock += h
+            if let c = climb {
+                rise(body, world, h)
+                // Ownership has just changed to a moving platform: end the shore update on the seat.
+                if c.grip.boat && climb == nil {
+                    clock += Double(n - i - 1) * h
+                    return
+                }
+                continue
+            }
+            cooldown = max(0, cooldown - h)
+            recovery = max(0, recovery - h / 0.516)
+            land = max(recovery, land - 3.45 * h)
+            if standing { grace = Motion.grace }
+            if buffer > 0 && grace > 0 && !swimming && recovery < 0.52 { takeOff(body.pos, drive, world) }
+            grace = max(0, grace - h)
+            buffer = max(0, buffer - h)
+            let push = swimming ? sin(Double.pi * boost / Motion.boostTime) : 0
+            boost = max(0, boost - h)
+            steer(body, drive, ux, uz, intent, moving, push, h)
+
+            let x = body.pos.x, z = body.pos.z
+            if abs(vx) + abs(vz) > 1e-7 {
+                let step = standing || swimming && ground >= y - 0.11
+                body.pos = world.move(body.pos, vx * h, vz * h, y, step)
+                // Discard momentum perpendicular to the wall.
+                let rvx = (body.pos.x - x) / h, rvz = (body.pos.z - z) / h
+                if hypot(rvx, rvz) < hypot(vx, vz) { vx = rvx; vz = rvz }
+            }
+            let beforeY = y
+            let onFoot = running && standing
+            vertical(world, body.pos, h)
+            if onFoot { trip(world, body.pos, beforeY) }
+            dismount = max(0, dismount - h)
+            let d = hypot(body.pos.x - x, body.pos.z - z)
+            if swimming { totals.swum += d }
+            stroke += 2 * Double.pi * (swimming ? 0.29 * h + 0.326 * d + 0.25 * h * push : 0)
+            swim = towards(swim, swimming ? 1 : 0, h * (swimming ? 3.9 : 4.6))
+            air = towards(air, airborne && !wet ? 1 : 0, h * 9.5)
+        }
+        grip = !airborne && climb == nil ? world.ledge?(body.pos, y, body.heading, drive, hypot(vx, vz)) : nil
+        last = body.pos
+    }
+
+    private func press(_ body: Walker, _ drive: Drive, _ world: TravelSpace) {
+        // Test again on the activation frame: a boat may have moved since the icon was painted.
+        if !airborne, let ledge = world.ledge?(body.pos, y, body.heading, drive, hypot(vx, vz)) {
+            grip = nil
+            climb = Climb(grip: ledge, start: body.pos, fromY: y, fromHeading: body.heading, time: -(ledge.alignment ?? 0))
+            vx = 0; vy = 0; vz = 0; buffer = 0; grace = 0; boost = 0
+            swimming = false
+            grabbed = true
+        } else if swimming {
+            if cooldown <= 0 {
+                cooldown = 1.02
+                boost = Motion.boostTime
+                kick = true
+                splash = 0.31
+                totals.kicks += 1
+            }
+        } else { buffer = Motion.buffer }
+    }
+
+    private func takeOff(_ p: Vec2, _ drive: Drive, _ world: TravelSpace) {
+        grace = 0
+        buffer = 0
+        let room = world.ceiling(p.x, p.z, y) - bodyHeight - y
+        guard room > 0.065 else { return }
+        let load = drive.loaded ? 0.77 : 1
+        vy = Motion.launch * load * (1 - 0.46 * ease(depth / Motion.swimStart)) + (aboard ? platformSpeed : 0)
+        airborne = true
+        fallFrom = y
+        leap = true
+        totals.jumps += 1
+    }
+
+    private func steer(_ body: Walker, _ drive: Drive, _ ux: Double, _ uz: Double, _ intent: Double,
+                       _ moving: Bool, _ push: Double, _ h: Double) {
+        let slow = drive.walkSpeed ?? Motion.walkSpeed
+        let lost = running && vx * ux + vz * uz > 0 ? stumble : 0
+        let walking = (drive.run ? Motion.runSpeed : slow) * (1 - 0.69 * ease(recovery)) * (1 - 0.46 * lost)
+        let rate = drive.run ? Motion.swimFast : Motion.swimSpeed
+        let drag = 1 - 0.49 * ease(clamp(-y))
+        let stride = swimming ? rate * (1 + 0.095 * cos(stroke)) : walking * drag
+        let tx = ux * intent * stride + sin(body.heading) * push * 1.78
+        let tz = uz * intent * stride - cos(body.heading) * push * 1.78
+        let dvx = tx - vx, dvz = tz - vz
+        let accel: Double
+        if swimming { accel = push > 0 ? 10 : moving ? 5.5 : 4.4 }
+        else if airborne && !wet { accel = moving ? 6.3 : 1.9 }
+        else { accel = moving ? 24 : 31 }
+        let clearing = dismount > 0
+        let change = hypot(dvx, dvz)
+        let scale = clearing ? 0 : min(1, accel * h / (change == 0 ? 1 : change))
+        vx += dvx * scale
+        vz += dvz * scale
+        if clearing {
+            body.heading = lerpAngle(body.heading, launchHeading, 1 - exp(-16 * h))
+        } else if moving {
+            body.heading = lerpAngle(body.heading, atan2(ux, -uz), 1 - exp(-(swimming ? 7.2 : 15.5) * h))
+        }
+    }
+
+    private func trip(_ world: TravelSpace, _ p: Vec2, _ beforeY: Double) {
+        let stepUp = y - beforeY
+        var edge = stepUp
+        if stepUp > 0.001 && stepUp < 0.067 && clock - catchAt >= 0.74 { edge = world.riser?(p.x, p.z, y) ?? stepUp }
+        guard edge >= 0.067 && edge <= bodyStep + 0.001 else { return }
+        // A lip before a drop is a running take-off, not a stumble.
+        let speed = hypot(vx, vz)
+        guard speed > 3.04 else { return }
+        let ahead = world.support(p.x + 1.08 * vx / speed, p.z + 1.08 * vz / speed, y, true)
+        if ahead >= beforeY - bodyStep { catchStep(.step, speed: speed) }
+    }
+
+    private func vertical(_ world: TravelSpace, _ p: Vec2, _ h: Double) {
+        let old = y, wasWet = wet
+        let floor = world.support(p.x, p.z, old, standing)
+        ground = floor
+        depth = max(0, -floor)
+        let waves = depth > 0.65 ? world.wave?(p.x, p.z) ?? 0 : 0
+        let bob = 0.017 * cos(stroke - 0.42) + 0.011 * sin(clock * 2.05)
+        let upright = max(floor, -Motion.waterline + waves + bob)
+        if !airborne && old - upright > Motion.snap {
+            airborne = true
+            fallFrom = old
+            totals.falls += 1
+            if swimming { grace = 0 }
+        }
+        if airborne {
+            let headroom = world.ceiling(p.x, p.z, old) - bodyHeight
+            let a = vy
+            vy = max(-Motion.fallLimit, a - Motion.gravity * h)
+            if old < -0.015 && vy < 0 { vy *= exp(-h * mix(0, 5.7, ease(-old / 0.62))) }
+            y += 0.5 * (a + vy) * h
+            if y > headroom && vy > 0 { y = max(old, headroom); vy = 0 }
+            fallFrom = max(fallFrom, y)
+            let uphill = !aboard && floor > old && floor == upright
+            if y <= upright && (vy <= 0 || uphill) { touchDown(upright) }
+        } else {
+            y = upright
+            vy = 0
+        }
+        wet = y < (wasWet ? -0.006 : -0.025) && floor < 0
+        if wet && !wasWet {
+            totals.entries += 1
+            let rush = hypot(vx, vz)
+            let hit = clamp(max(0, (old - y) / h - 1) / 5.9)
+            if sinceWet <= 0 || hit > 0.4 { splash = max(splash, clamp(0.1 + 0.035 * rush + hit)) }
+            sinceWet = 0.65
+        }
+        sinceWet = max(0, sinceWet - h)
+        let wasSwimming = swimming
+        swimming = !airborne && depth >= (wasSwimming ? Motion.swimEnd : Motion.swimStart)
+        if swimming { buffer = 0; grace = 0; recovery = 0 } else { boost = 0 }
+        if wasSwimming != swimming {
+            splash = max(splash, wasSwimming ? 0.14 : 0.23)
+            let tau = 2 * Double.pi
+            if !wasSwimming { stroke = ceil(stroke / tau) * tau }
+        }
+    }
+
+    private func touchDown(_ upright: Double) {
+        impactHeight = max(0, fallFrom - upright)
+        if depth < 0.61 {
+            let force = clamp((-vy - 1.2) / 6.6)
+            landed = max(landed, force)
+            land = max(land, force)
+            // The normal component only. Water cushions the step a long fall costs.
+            let load = aboard ? 0 : ease((-vy - 5.02) / 3.9) * (1 - ease(depth / 0.61))
+            if load > 0 {
+                recovery = load
+                vx *= 1 - 0.61 * load
+                vz *= 1 - 0.61 * load
+            }
+        }
+        totals.landings += 1
+        airborne = false
+        vy = 0
+        y = upright
+    }
+}

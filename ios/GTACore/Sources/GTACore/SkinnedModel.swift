@@ -1,0 +1,266 @@
+// Reader for the one skinned GLB of the first slice. Fails with a reason; there is never a substitute body.
+import Foundation
+
+public enum ModelError: Error, Equatable, CustomStringConvertible {
+    case invalid(String)
+    public var description: String { if case .invalid(let why) = self { return why } else { return "" } }
+}
+
+private struct GLTF: Decodable {
+    struct Accessor: Decodable { let bufferView: Int?; let byteOffset: Int?; let componentType: Int; let count: Int; let type: String }
+    struct View: Decodable { let byteOffset: Int?; let byteLength: Int; let byteStride: Int? }
+    struct Node: Decodable {
+        let name: String?; let children: [Int]?; let mesh: Int?; let skin: Int?
+        let translation: [Float]?; let rotation: [Float]?; let scale: [Float]?; let matrix: [Float]?
+    }
+    struct Skin: Decodable { let joints: [Int]; let inverseBindMatrices: Int }
+    struct Primitive: Decodable { let attributes: [String: Int]; let indices: Int; let material: Int? }
+    struct Mesh: Decodable { let primitives: [Primitive] }
+    struct Sampler: Decodable { let input: Int; let output: Int; let interpolation: String? }
+    struct Target: Decodable { let node: Int?; let path: String }
+    struct Channel: Decodable { let sampler: Int; let target: Target }
+    struct Animation: Decodable { let name: String?; let channels: [Channel]; let samplers: [Sampler] }
+    struct Scene: Decodable { let nodes: [Int] }
+    struct Source: Decodable { let source: Int }
+    struct TextureExtensions: Decodable { let EXT_texture_webp: Source? }
+    struct Texture: Decodable { let source: Int?; let extensions: TextureExtensions? }
+    struct Image: Decodable { let bufferView: Int }
+    struct TextureRef: Decodable { let index: Int }
+    struct PBR: Decodable { let baseColorTexture: TextureRef?; let metallicRoughnessTexture: TextureRef? }
+    struct Material: Decodable { let pbrMetallicRoughness: PBR?; let normalTexture: TextureRef? }
+    let accessors: [Accessor]; let bufferViews: [View]; let nodes: [Node]; let skins: [Skin]; let meshes: [Mesh]
+    let animations: [Animation]; let scenes: [Scene]; let scene: Int?
+    let textures: [Texture]?; let images: [Image]?; let materials: [Material]?
+}
+
+public struct SkinnedVertex: Sendable {
+    public var px, py, pz, nx, ny, nz, u, v: Float
+    public var joints: SIMD4<UInt8>
+    public var weights: Float4Packed
+}
+/// Four floats with 4-byte alignment, so the vertex stays at 52 bytes.
+public struct Float4Packed: Sendable { public var x, y, z, w: Float }
+
+public final class SkinnedModel {
+    private struct Pose { var t: Float3; var r: Float4; var s: Float3 }
+    private struct Track { let node: Int; let path: String; let times: [Float]; let values: [Float4]; let stepped: Bool; let rest: Float4 }
+
+    public private(set) var vertices: [SkinnedVertex] = []
+    public let indices: [UInt32]
+    public let jointCount: Int
+    public let duration: Float
+    public let baseColor, normalMap, roughness: Data?
+    /// Vertices whose stray finger weights were redirected to the thigh (freeTunic of the original).
+    public private(set) var repairedVertices = 0
+    /// Lifts the neutral pose until its lowest vertex touches the ground.
+    public private(set) var standingOffset: Float = 0
+    public private(set) var standingHeight: Float = 0
+
+    private let rest: [Pose]
+    private let order: [(node: Int, parent: Int)]
+    private let joints: [Int]
+    private let inverseBind: [Mat4]
+    private let tracks: [Track]
+
+    public init(glb: Data) throws {
+        let b = [UInt8](glb)
+        func u32(_ o: Int) -> Int { Int(b[o]) | Int(b[o + 1]) << 8 | Int(b[o + 2]) << 16 | Int(b[o + 3]) << 24 }
+        guard b.count > 28, u32(0) == 0x4654_6C67, u32(4) == 2, u32(8) == b.count else { throw ModelError.invalid("GLB header") }
+        let jsonLength = u32(12)
+        guard u32(16) == 0x4E4F_534A, 28 + jsonLength <= b.count, u32(24 + jsonLength) == 0x004E_4942 else { throw ModelError.invalid("GLB chunks") }
+        let g: GLTF
+        do { g = try JSONDecoder().decode(GLTF.self, from: Data(b[20..<(20 + jsonLength)])) } catch { throw ModelError.invalid("glTF JSON") }
+        let base = 28 + jsonLength
+        guard base + u32(20 + jsonLength) <= b.count else { throw ModelError.invalid("GLB buffer") }
+
+        func read(_ index: Int, _ width: Int) throws -> [Float] {
+            guard g.accessors.indices.contains(index), let vi = g.accessors[index].bufferView, g.bufferViews.indices.contains(vi)
+            else { throw ModelError.invalid("accessor \(index)") }
+            let a = g.accessors[index], v = g.bufferViews[vi]
+            let sizes = [5121: 1, 5123: 2, 5125: 4, 5126: 4], widths = ["SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16]
+            guard let size = sizes[a.componentType], widths[a.type] == width, a.count > 0 else { throw ModelError.invalid("accessor \(index) type") }
+            let stride = v.byteStride ?? size * width
+            let first = base + (v.byteOffset ?? 0) + (a.byteOffset ?? 0)
+            guard first >= base, stride >= size * width, first + (a.count - 1) * stride + size * width <= b.count
+            else { throw ModelError.invalid("accessor \(index) range") }
+            var out = [Float]()
+            out.reserveCapacity(a.count * width)
+            for i in 0..<a.count {
+                for k in 0..<width {
+                    let o = first + i * stride + k * size
+                    switch a.componentType {
+                    case 5121: out.append(Float(b[o]))
+                    case 5123: out.append(Float(Int(b[o]) | Int(b[o + 1]) << 8))
+                    case 5125: out.append(Float(u32(o)))
+                    default: out.append(Float(bitPattern: UInt32(u32(o))))
+                    }
+                }
+            }
+            guard out.allSatisfy(\.isFinite) else { throw ModelError.invalid("accessor \(index) values") }
+            return out
+        }
+
+        guard let holder = g.nodes.first(where: { $0.mesh != nil && $0.skin != nil }), let mi = holder.mesh, let si = holder.skin,
+              g.meshes.indices.contains(mi), g.skins.indices.contains(si), let part = g.meshes[mi].primitives.first,
+              let pa = part.attributes["POSITION"], let na = part.attributes["NORMAL"], let ua = part.attributes["TEXCOORD_0"],
+              let ja = part.attributes["JOINTS_0"], let wa = part.attributes["WEIGHTS_0"]
+        else { throw ModelError.invalid("no skinned mesh") }
+        let p = try read(pa, 3), n = try read(na, 3), uv = try read(ua, 2), j = try read(ja, 4), w = try read(wa, 4)
+        let count = p.count / 3
+        guard n.count == p.count, uv.count == count * 2, j.count == count * 4, w.count == count * 4 else { throw ModelError.invalid("attribute counts") }
+        indices = try read(part.indices, 1).map { UInt32($0) }
+        joints = g.skins[si].joints
+        jointCount = joints.count
+        let limit = Float(jointCount)
+        guard indices.allSatisfy({ Int($0) < count }), joints.allSatisfy({ g.nodes.indices.contains($0) }), j.allSatisfy({ $0 < limit })
+        else { throw ModelError.invalid("index range") }
+        vertices.reserveCapacity(count)
+        for i in 0..<count {
+            let bones = SIMD4<UInt8>(UInt8(j[4 * i]), UInt8(j[4 * i + 1]), UInt8(j[4 * i + 2]), UInt8(j[4 * i + 3]))
+            let weights = Float4Packed(x: w[4 * i], y: w[4 * i + 1], z: w[4 * i + 2], w: w[4 * i + 3])
+            vertices.append(SkinnedVertex(px: p[3 * i], py: p[3 * i + 1], pz: p[3 * i + 2], nx: n[3 * i], ny: n[3 * i + 1], nz: n[3 * i + 2],
+                                          u: uv[2 * i], v: uv[2 * i + 1], joints: bones, weights: weights))
+        }
+        let m = try read(g.skins[si].inverseBindMatrices, 16)
+        guard m.count == jointCount * 16 else { throw ModelError.invalid("inverse binds") }
+        inverseBind = (0..<jointCount).map { i in
+            func column(_ c: Int) -> Float4 { let o = i * 16 + c * 4; return Float4(m[o], m[o + 1], m[o + 2], m[o + 3]) }
+            return Mat4(column(0), column(1), column(2), column(3))
+        }
+        rest = try g.nodes.map { node in
+            guard node.matrix == nil else { throw ModelError.invalid("matrix nodes are not supported") }
+            let t = node.translation ?? [0, 0, 0], r = node.rotation ?? [0, 0, 0, 1], s = node.scale ?? [1, 1, 1]
+            guard t.count == 3, r.count == 4, s.count == 3 else { throw ModelError.invalid("node transform") }
+            return Pose(t: Float3(t[0], t[1], t[2]), r: Float4(r[0], r[1], r[2], r[3]), s: Float3(s[0], s[1], s[2]))
+        }
+        var visit: [(node: Int, parent: Int)] = []
+        let sceneIndex = g.scene ?? 0
+        guard g.scenes.indices.contains(sceneIndex) else { throw ModelError.invalid("scene") }
+        var stack = g.scenes[sceneIndex].nodes.map { (node: $0, parent: -1) }
+        while let next = stack.popLast() {
+            guard g.nodes.indices.contains(next.node), visit.count <= g.nodes.count else { throw ModelError.invalid("node tree") }
+            visit.append(next)
+            for child in g.nodes[next.node].children ?? [] { stack.append((node: child, parent: next.node)) }
+        }
+        order = visit
+
+        guard let walk = g.animations.first(where: { $0.name?.lowercased() == "walk" }), !walk.channels.isEmpty
+        else { throw ModelError.invalid("missing walk clip") }
+        var parsed: [Track] = []
+        var longest: Float = 0
+        for channel in walk.channels {
+            guard let node = channel.target.node, rest.indices.contains(node), walk.samplers.indices.contains(channel.sampler) else { continue }
+            let sampler = walk.samplers[channel.sampler]
+            let interpolation = sampler.interpolation ?? "LINEAR"
+            guard interpolation == "LINEAR" || interpolation == "STEP" else { throw ModelError.invalid("interpolation") }
+            let stepped = interpolation == "STEP"
+            let width = channel.target.path == "rotation" ? 4 : 3
+            let times = try read(sampler.input, 1), raw = try read(sampler.output, width)
+            guard raw.count == times.count * width else { throw ModelError.invalid("keyframes") }
+            let values = (0..<times.count).map { i -> Float4 in
+                let o = i * width
+                return Float4(raw[o], raw[o + 1], raw[o + 2], width == 4 ? raw[o + 3] : 0)
+            }
+            longest = max(longest, times[times.count - 1])
+            let mean = Self.average(times, values, rotation: width == 4, stepped: stepped)
+            parsed.append(Track(node: node, path: channel.target.path, times: times, values: values, stepped: stepped, rest: mean))
+        }
+        guard longest > 0 else { throw ModelError.invalid("empty walk clip") }
+        tracks = parsed
+        duration = longest
+
+        func image(_ ref: GLTF.TextureRef?) -> Data? {
+            guard let ref, let textures = g.textures, textures.indices.contains(ref.index), let images = g.images else { return nil }
+            let texture = textures[ref.index]
+            guard let source = texture.extensions?.EXT_texture_webp?.source ?? texture.source, images.indices.contains(source) else { return nil }
+            let view = g.bufferViews[images[source].bufferView]
+            let start = base + (view.byteOffset ?? 0)
+            guard start + view.byteLength <= b.count else { return nil }
+            return Data(b[start..<(start + view.byteLength)])
+        }
+        let material = part.material.flatMap { i in g.materials.flatMap { $0.indices.contains(i) ? $0[i] : nil } }
+        baseColor = image(material?.pbrMetallicRoughness?.baseColorTexture)
+        roughness = image(material?.pbrMetallicRoughness?.metallicRoughnessTexture)
+        normalMap = image(material?.normalTexture)
+
+        freeTunic(names: joints.map { g.nodes[$0].name ?? "" })
+        let standing = jointMatrices(time: 0, walk: 0)
+        var low = Float.infinity, high = -Float.infinity
+        for v in vertices { let y = Self.skin(v, standing).y; low = min(low, y); high = max(high, y) }
+        standingOffset = -low
+        standingHeight = high - low
+    }
+
+    /// Fingers of the reviewed hero share stray weights with one thigh panel. Other revisions pass through.
+    private func freeTunic(names: [String]) {
+        guard names.count == 65, vertices.count == 13003, indices.count == 17481 * 3,
+              let thigh = names.firstIndex(where: { $0.hasSuffix("LeftUpLeg") }) else { return }
+        let hand = names.map { $0.contains("LeftHand") }
+        func weight(_ v: SkinnedVertex, _ k: Int) -> Float { [v.weights.x, v.weights.y, v.weights.z, v.weights.w][k] }
+        let panel = vertices.indices.filter { i in
+            let v = vertices[i]
+            guard Int(v.joints[0]) == thigh, v.weights.x >= 0.75 else { return false }
+            return (1..<4).contains { hand[Int(v.joints[$0])] && weight(v, $0) > 0 }
+        }
+        guard panel.count == 515 else { return }
+        for i in panel { for k in 1..<4 where hand[Int(vertices[i].joints[k])] { vertices[i].joints[k] = UInt8(thigh) } }
+        repairedVertices = panel.count
+    }
+
+    private static func sample(_ times: [Float], _ values: [Float4], _ time: Float, rotation: Bool, stepped: Bool) -> Float4 {
+        guard let next = times.firstIndex(where: { $0 > time }) else { return values[values.count - 1] }
+        if next == 0 { return values[0] }
+        if stepped { return values[next - 1] }
+        let u = (time - times[next - 1]) / (times[next] - times[next - 1])
+        let a = values[next - 1], b = values[next]
+        return rotation ? slerp(a, b, u) : a + (b - a) * u
+    }
+
+    /// Neutral pose: the running mean of 24 samples of the walk, as standingPose() in the original.
+    private static func average(_ times: [Float], _ values: [Float4], rotation: Bool, stepped: Bool) -> Float4 {
+        let end = times[times.count - 1]
+        var mean = sample(times, values, 0, rotation: rotation, stepped: stepped)
+        for i in 1..<24 {
+            let next = sample(times, values, end * Float(i) / 24, rotation: rotation, stepped: stepped)
+            let u = 1 / Float(i + 1)
+            mean = rotation ? slerp(mean, next, u) : mean + (next - mean) * u
+        }
+        return mean
+    }
+
+    /// `walk` 0 stands, 1 walks. The model faces +Z; the caller turns it by π.
+    public func jointMatrices(time: Float, walk: Float) -> [Mat4] {
+        var pose = rest
+        let t = time.truncatingRemainder(dividingBy: duration)
+        for track in tracks {
+            let rotation = track.path == "rotation"
+            var v = track.rest
+            if walk > 0 {
+                let moving = Self.sample(track.times, track.values, t, rotation: rotation, stepped: track.stepped)
+                v = rotation ? slerp(v, moving, walk) : v + (moving - v) * walk
+            }
+            switch track.path {
+            case "rotation": pose[track.node].r = v
+            case "translation": pose[track.node].t = Float3(v.x, v.y, v.z)
+            case "scale": pose[track.node].s = Float3(v.x, v.y, v.z)
+            default: break
+            }
+        }
+        var world = [Mat4](repeating: .identity, count: pose.count)
+        for (node, parent) in order {
+            let local = Mat4(translation: pose[node].t, rotation: pose[node].r, scale: pose[node].s)
+            world[node] = parent < 0 ? local : world[parent] * local
+        }
+        return (0..<jointCount).map { world[joints[$0]] * inverseBind[$0] }
+    }
+
+    /// CPU skinning of one vertex, for bounds and tests. The renderer does this in the vertex shader.
+    public static func skin(_ v: SkinnedVertex, _ m: [Mat4]) -> Float3 {
+        let p = Float3(v.px, v.py, v.pz)
+        var out = m[Int(v.joints[0])].point(p) * v.weights.x
+        out += m[Int(v.joints[1])].point(p) * v.weights.y
+        out += m[Int(v.joints[2])].point(p) * v.weights.z
+        out += m[Int(v.joints[3])].point(p) * v.weights.w
+        return out
+    }
+}

@@ -1,0 +1,337 @@
+// Port of src/village-physics.ts: oriented boxes in an 8 m grid. The order of each cell list is
+// the insertion order, because the sliding result depends on it.
+import Foundation
+
+public let bodyRadius = 0.30
+public let bodyHeight = 1.78
+public let bodyStep = 0.26
+public let doorSeconds = 0.69
+private let bodySlice = 0.06
+private let eps = 1e-5
+private let cell = 8.0
+
+private struct Grid<T> {
+    var cells: [Int: [T]] = [:]
+    static func key(_ x: Double, _ z: Double) -> Int { Int(floor(x / cell)) + Int(floor(z / cell)) * 65536 }
+    mutating func put(_ o: T, _ x: Double, _ z: Double, _ r: Double) {
+        let x0 = Int(floor((x - r) / cell)), x1 = Int(floor((x + r) / cell))
+        let z0 = Int(floor((z - r) / cell)), z1 = Int(floor((z + r) / cell))
+        for j in z0...z1 { for i in x0...x1 { cells[i + j * 65536, default: []].append(o) } }
+    }
+    func at(_ x: Double, _ z: Double) -> [T] { cells[Self.key(x, z)] ?? [] }
+}
+
+/// Circle against an oriented rectangle: the minimum translation, or nil.
+public func contact(_ x: Double, _ z: Double, _ b: Obstacle, _ r: Double) -> Vec2? {
+    if b.hx == 0 && b.hz == 0 { return nil }
+    let c = cos(b.rot), s = sin(b.rot)
+    let dx = x - b.x, dz = z - b.z
+    let lx = c * dx - s * dz, lz = s * dx + c * dz
+    if abs(lx) >= b.hx + r || abs(lz) >= b.hz + r { return nil }
+    var vx = lx - clamp(lx, -b.hx, b.hx)
+    var vz = lz - clamp(lz, -b.hz, b.hz)
+    let d2 = vx * vx + vz * vz
+    if d2 >= r * r { return nil }
+    if d2 < 1e-18 {
+        if b.hx - abs(lx) < b.hz - abs(lz) {
+            vx = (lx < 0 ? -1 : 1) * (b.hx + r + 0.00001) - lx
+            vz = 0
+        } else {
+            vx = 0
+            vz = (lz < 0 ? -1 : 1) * (b.hz + r + 0.00001) - lz
+        }
+    } else {
+        let k = (r + 0.00001) / d2.squareRoot() - 1
+        vx *= k
+        vz *= k
+    }
+    return Vec2(x: c * vx + s * vz, z: c * vz - s * vx)
+}
+
+/// First impact of a padded box on the segment, as a fraction; infinity when it misses.
+public func impact(_ a: Point3, _ b: Point3, _ box: Obstacle, _ pad: Double = 0) -> Double {
+    let p = localPoint(box, a.x, a.z), q = localPoint(box, b.x, b.z)
+    var lo = 0.0, hi = 1.0
+    func cuts(_ x: Double, _ d: Double, _ low: Double, _ high: Double) -> Bool {
+        if abs(d) < 1e-9 { return x >= low - pad && x <= high + pad }
+        let i = (low - pad - x) / d, j = (high + pad - x) / d
+        lo = max(lo, min(i, j))
+        hi = min(hi, max(i, j))
+        return hi >= lo
+    }
+    if cuts(p.x, q.x - p.x, -box.hx, box.hx) && cuts(p.z, q.z - p.z, -box.hz, box.hz) &&
+        cuts(a.y, b.y - a.y, box.bottom, box.top) { return lo }
+    return .infinity
+}
+
+public final class Door {
+    public let home: Dwelling
+    public let leaf: Obstacle
+    public fileprivate(set) var fraction: Double
+    public fileprivate(set) var open: Bool
+    public fileprivate(set) var moving = false
+    init(home: Dwelling, open: Bool) {
+        self.home = home
+        self.open = open
+        fraction = open ? 1 : 0
+        leaf = doorPose(home, fraction)
+    }
+}
+
+public enum DoorResult: String, Sendable { case swing, standClear = "stand-clear", moving }
+
+private func swingingInto(_ home: Dwelling, _ from: Double, _ to: Double, _ p: Vec2) -> Bool {
+    let steps = max(1, Int(ceil(abs(to - from) * 50)))
+    for i in 1...steps {
+        let pose = doorPose(home, from + (to - from) * Double(i) / Double(steps))
+        if contact(p.x, p.z, pose, bodyRadius + 0.001) != nil { return true }
+    }
+    return false
+}
+
+public final class VillagePhysics {
+    public let terrain: Terrain
+    public let segments: Int
+    public let homes: [Dwelling]
+    public private(set) var doors: [Int: Door] = [:]
+    /// Bodies that block walkers, sight lines and the full 3D volume of the player.
+    private var bodies = Grid<Obstacle>()
+    private var sight = Grid<Obstacle>()
+    private var volumes = Grid<Obstacle>()
+    private var nearby = Grid<Dwelling>()
+    private var moving: [Door] = []
+    private let initialOpen: Set<Int>
+    public private(set) var bodyCount = 0
+
+    public init(_ t: Terrain, homes: [Dwelling], extras: [Obstacle] = [], segments: Int? = nil) {
+        terrain = t
+        self.homes = homes
+        self.segments = segments ?? t.n - 1
+        initialOpen = Set(homes.filter { $0.id % 13 == 7 }.map(\.id))
+        for o in extras { add(o) }
+        for h in homes {
+            let b = h.plan
+            let radius = hypot(b.w, b.d) * 0.5
+            nearby.put(h, b.x, b.z, radius + 3)
+            for part in h.walls + h.roofs + h.posts { add(solid(b, part), walk: part.bottom < 1.9) }
+            for f in h.fixtures where f.radius != 0 {
+                let c = buildingPoint(b, f.x, f.z)
+                add(Obstacle(x: c.x, z: c.z, hx: f.radius, hz: f.radius, rot: b.rot, bottom: b.y, top: b.y + f.h))
+            }
+            // The boom sees the plinth and every riser. Feet use the profile in heightAt.
+            sight.put(Obstacle(x: b.x, z: b.z, hx: b.w / 2, hz: b.d / 2, rot: b.rot, bottom: b.y - b.foundation, top: b.y),
+                      b.x, b.z, radius + 2.5)
+            for step in h.steps {
+                let box = solid(b, step)
+                sight.put(box, box.x, box.z, hypot(box.hx, box.hz) + 2.5)
+            }
+            let door = Door(home: h, open: initialOpen.contains(h.id))
+            add(door.leaf, extra: 1.64)
+            doors[h.id] = door
+        }
+    }
+
+    private func add(_ o: Obstacle, walk: Bool = true, extra: Double = 0) {
+        let reach = hypot(o.hx, o.hz) + extra
+        if walk { bodies.put(o, o.x, o.z, reach + 1); bodyCount += 1 }
+        volumes.put(o, o.x, o.z, reach + bodyRadius)
+        sight.put(o, o.x, o.z, reach + 2.5)
+    }
+
+    /// Collider for manual movement only.
+    public func addBody(_ o: Obstacle) { volumes.put(o, o.x, o.z, hypot(o.hx, o.hz) + bodyRadius) }
+
+    public func homesNear(_ p: Vec2) -> [Dwelling] { nearby.at(p.x, p.z) }
+
+    /// The house whose floor contains the point.
+    public func home(at p: Vec2) -> Dwelling? {
+        nearby.at(p.x, p.z).first {
+            let q = localPoint($0.plan, p.x, p.z)
+            return abs(q.x) <= $0.plan.w / 2 && abs(q.z) <= $0.plan.d / 2
+        }
+    }
+
+    public func ground(_ x: Double, _ z: Double) -> Double { renderedGroundHeight(terrain, x, z, segments: segments) }
+
+    public func heightAt(_ x: Double, _ z: Double) -> Double {
+        let ground = ground(x, z)
+        var y = ground
+        for h in nearby.at(x, z) {
+            let b = h.plan
+            let p = localPoint(b, x, z)
+            let out = p.z - b.d / 2
+            if abs(p.x) <= b.w / 2 && abs(p.z) <= b.d / 2 { return b.y }
+            if out < 0 || out > stepRun * Double(h.steps.count) || abs(p.x - h.gate.x) > stepWidth / 2 { continue }
+            let u = out / stepRun
+            let i = min(h.steps.count - 1, Int(u))
+            let top = b.y + h.steps[i].top
+            let next = i + 1 < h.steps.count ? b.y + h.steps[i + 1].top : ground
+            y = max(y, top + (next - top) * clamp((u - Double(i) - 0.33) / 0.67))
+        }
+        return y
+    }
+
+    /// Height of the physical tread edge under a leading foot.
+    public func riserAt(_ x: Double, _ z: Double, feetY: Double) -> Double {
+        for h in nearby.at(x, z) {
+            let b = h.plan
+            let p = localPoint(b, x, z)
+            let u = (p.z - b.d / 2) / stepRun
+            if u < 0 || u >= Double(h.steps.count) || abs(p.x - h.gate.x) > stepWidth / 2 { continue }
+            let i = Int(u)
+            if u - Double(i) < 0.33 { continue }
+            let top = b.y + h.steps[i].top
+            let bottom = i + 1 < h.steps.count ? b.y + h.steps[i + 1].top : ground(x, z)
+            if feetY <= top + 0.002 && feetY >= bottom - 0.002 { return top - bottom }
+        }
+        return 0
+    }
+
+    public func blocked(_ x: Double, _ z: Double, radius: Double = bodyRadius) -> Bool {
+        bodies.at(x, z).contains { contact(x, z, $0, radius) != nil }
+    }
+
+    public func cameraSolid(_ x: Double, _ y: Double, _ z: Double, radius r: Double = 0.14) -> Bool {
+        sight.at(x, z).contains { y >= $0.bottom - r && y <= $0.top + r && contact(x, z, $0, max(0.00001, r)) != nil }
+    }
+
+    /// Fraction of the segment that is free, 1 when nothing is hit.
+    public func ray(_ a: Point3, _ b: Point3, radius r: Double = 0.12) -> Double {
+        var u = 1.0
+        let dx = b.x - a.x, dz = b.z - a.z
+        let n = max(1, Int(ceil(hypot(dx, dz) / 3.5)))
+        let pad = abs(r) + eps, d2 = dx * dx + dz * dz
+        let low = min(a.y, b.y) - pad, high = max(a.y, b.y) + pad
+        var previous: Int?
+        for i in 0...n {
+            let t = Double(i) / Double(n)
+            if t >= u + 1 / Double(n) { break }
+            let key = Grid<Obstacle>.key(a.x + dx * Double(i) / Double(n), a.z + dz * Double(i) / Double(n))
+            if key == previous { continue }
+            previous = key
+            for box in sight.cells[key] ?? [] {
+                if box.top < low || box.bottom > high { continue }
+                let x = box.x - a.x, z = box.z - a.z
+                let side = dx * z - dz * x, along = dx * x + dz * z
+                let beyond = max(0, -along, along - u * d2)
+                let hx = box.hx + pad, hz = box.hz + pad
+                if side * side + beyond * beyond > d2 * (hx * hx + hz * hz) { continue }
+                u = min(u, impact(a, b, box, r))
+            }
+        }
+        return u
+    }
+
+    public func clearLine(_ a: Vec2, _ b: Vec2) -> Bool {
+        ray(Point3(a, y: heightAt(a.x, a.z) + 1.08), Point3(b, y: heightAt(b.x, b.z) + 1.08), radius: 0.012) == 1
+    }
+
+    /// Only a grounded walker can step up.
+    public func supportAt(_ x: Double, _ z: Double, feetY: Double, grounded: Bool) -> Double {
+        var floor = heightAt(x, z)
+        let limit = feetY + (grounded ? bodyStep : 0) + eps
+        for o in volumes.at(x, z) where o.top > floor && o.top <= limit && o.top.isFinite {
+            if contact(x, z, o, bodyRadius) != nil { floor = o.top }
+        }
+        return floor
+    }
+
+    public func ceilingAt(_ x: Double, _ z: Double, feetY: Double) -> Double {
+        var ceiling = Double.infinity
+        for o in volumes.at(x, z) {
+            if o.bottom <= feetY + eps || o.bottom >= ceiling || !o.top.isFinite || o.top <= o.bottom { continue }
+            if contact(x, z, o, bodyRadius) != nil { ceiling = o.bottom }
+        }
+        return ceiling
+    }
+
+    /// Horizontal motion of an upright body, in slices of at most 6 cm.
+    public func moveBody(_ start: Vec2, dx: Double, dz: Double, feetY: Double, grounded: Bool,
+                         other: (Double, Double) -> Bool = { _, _ in false }) -> Vec2 {
+        var out = start
+        let n = max(1, Int(ceil(hypot(dx, dz) / bodySlice)))
+        var feet = feetY
+        var standing = grounded
+
+        func leaving(_ o: Obstacle, _ push: Vec2) -> Bool {
+            guard let before = contact(out.x, out.z, o, bodyRadius) else { return false }
+            return before.x * push.x + before.z * push.z >= 0 &&
+                before.x * before.x + before.z * before.z > push.x * push.x + push.z * push.z + 1e-12
+        }
+        func tryStep(_ mx: Double, _ mz: Double) -> Bool {
+            var x = out.x + mx, z = out.z + mz
+            let low = feet + (standing ? bodyStep : 0) + eps
+            let high = feet + bodyHeight - eps
+            for _ in 0..<4 {
+                var changed = false
+                for box in volumes.at(x, z) {
+                    if box.top <= low || box.bottom >= high { continue }
+                    guard let push = contact(x, z, box, bodyRadius), !leaving(box, push) else { continue }
+                    x += push.x
+                    z += push.z
+                    changed = true
+                }
+                if !changed { break }
+            }
+            let travel = hypot(x - out.x, z - out.z)
+            if travel > bodySlice + 4 * eps || other(x, z) { return false }
+            let floor = supportAt(x, z, feetY: feet, grounded: standing)
+            if floor > low {
+                // In flight, admit only the rendered ground up to a 60% grade.
+                if standing || floor - low > min(bodyStep * 0.1, 0.6 * travel) || abs(floor - ground(x, z)) > eps { return false }
+            }
+            let head = max(feet, floor) + bodyHeight - eps
+            for box in volumes.at(x, z) {
+                if box.top <= low || box.bottom >= head { continue }
+                guard let push = contact(x, z, box, bodyRadius) else { continue }
+                if box.bottom >= high || !leaving(box, push) { return false }
+            }
+            if standing {
+                if floor < feet - bodyStep - eps { standing = false } else { feet = floor }
+            }
+            out = Vec2(x: x, z: z)
+            return true
+        }
+        let sx = dx / Double(n), sz = dz / Double(n)
+        for _ in 0..<n {
+            if !tryStep(sx, sz) && dx != 0 && dz != 0 && !tryStep(sx, 0) { _ = tryStep(0, sz) }
+        }
+        return out
+    }
+
+    public func toggle(_ id: Int, from p: Vec2) -> DoorResult {
+        guard let door = doors[id], !door.moving else { return .moving }
+        if swingingInto(door.home, door.fraction, door.open ? 0 : 1, p) { return .standClear }
+        door.open.toggle()
+        door.moving = true
+        moving.append(door)
+        return .swing
+    }
+
+    /// The leaf stops and reverses rather than sweep through a person.
+    public func step(_ dt: Double, player: Vec2) {
+        guard dt > 0 else { return }
+        for door in moving {
+            let next = clamp(door.fraction + (door.open ? 1 : -1) * dt / doorSeconds)
+            if swingingInto(door.home, door.fraction, next, player) { door.open.toggle(); continue }
+            door.fraction = next
+            door.leaf.assign(doorPose(door.home, next))
+            if next == (door.open ? 1 : 0) { door.moving = false }
+        }
+        moving.removeAll { !$0.moving }
+    }
+
+    public var openDoors: [Int] { homes.map(\.id).filter { doors[$0]?.open == true } }
+
+    public func restore(open: [Int]? = nil) {
+        let state = open.map(Set.init) ?? initialOpen
+        moving = []
+        for h in homes {
+            guard let door = doors[h.id] else { continue }
+            door.open = state.contains(h.id)
+            door.fraction = door.open ? 1 : 0
+            door.moving = false
+            door.leaf.assign(doorPose(h, door.fraction))
+        }
+    }
+}

@@ -1,0 +1,107 @@
+// Port of src/terrain.ts. y = 0 is the surface of the lake.
+import Foundation
+
+public struct WorldMeta: Decodable, Sendable {
+    public struct Points: Decodable, Sendable {
+        public let start, beach, simao, barco, barco_margem: [Double]
+    }
+    public struct Place: Decodable, Sendable {
+        public let id: String
+        public let nome: String
+        public let tipo: String
+        public let x: Double
+        public let z: Double
+    }
+    public struct LevelDesign: Decodable, Sendable { public let empregados: Int }
+
+    public let id: String
+    public let size: Double
+    public let n: Int
+    public let step: Double
+    public let relief_range_m: [Double]
+    public let shoreline: [[Double]]
+    public let points: Points
+    public let level_design: LevelDesign
+    public let places: [Place]
+
+    public static func point(_ p: [Double]) -> Vec2 { Vec2(x: p[0], z: p[1]) }
+}
+
+public struct HeightsFile: Decodable, Sendable {
+    public let unit: String
+    public let n: Int
+    public let sha256: String
+    public let b64: String
+}
+
+public enum WorldError: Error, Equatable {
+    case badHeights(String)
+    case noRoute(String)
+}
+
+/// Little-endian int16 grid stored as base64.
+public func decodeHeights(_ f: HeightsFile) throws -> [Int16] {
+    guard let bytes = Data(base64Encoded: f.b64) else { throw WorldError.badHeights("base64") }
+    guard bytes.count == f.n * f.n * 2 else {
+        throw WorldError.badHeights("\(bytes.count / 2) values, expected \(f.n * f.n)")
+    }
+    let raw = [UInt8](bytes)
+    var out = [Int16](repeating: 0, count: raw.count / 2)
+    for i in 0..<out.count {
+        out[i] = Int16(bitPattern: UInt16(raw[2 * i]) | (UInt16(raw[2 * i + 1]) << 8))
+    }
+    return out
+}
+
+public final class Terrain {
+    public let meta: WorldMeta
+    public let n: Int
+    public let size: Double
+    public let step: Double
+    /// Metres, row-major, row 0 = north. Float, as the Float32Array of the original.
+    public let h: [Float]
+
+    public convenience init(meta: WorldMeta, cm: [Int16]) throws {
+        try self.init(meta: meta, n: meta.n, size: meta.size, step: meta.step, cm: cm)
+    }
+
+    /// Explicit grid, for small synthetic terrains in tests.
+    public init(meta: WorldMeta, n: Int, size: Double, step: Double, cm: [Int16]) throws {
+        guard cm.count == n * n else { throw WorldError.badHeights("\(cm.count) heights, expected \(n * n)") }
+        self.meta = meta
+        self.n = n
+        self.size = size
+        self.step = step
+        h = cm.map { Float(Double($0) / 100) }
+    }
+
+    /// Bilinear between grid points, clamped at the edge.
+    public func heightAt(_ x: Double, _ z: Double) -> Double {
+        let limit = Double(n) - 1.0001
+        let gx = min(limit, max(0, (x + size / 2) / step))
+        let gz = min(limit, max(0, (z + size / 2) / step))
+        let i = Int(gx), j = Int(gz)
+        let fx = gx - Double(i), fz = gz - Double(j)
+        let k = j * n + i
+        let a = Double(h[k]), b = Double(h[k + 1])
+        let c = Double(h[k + n]), d = Double(h[k + n + 1])
+        let north = a * (1 - fx) + b * fx
+        let south = c * (1 - fx) + d * fx
+        return north * (1 - fz) + south * fz
+    }
+
+    public func heightAt(_ p: Vec2) -> Double { heightAt(p.x, p.z) }
+
+    /// Rise over run.
+    public func slopeAt(_ x: Double, _ z: Double) -> Double {
+        let e = step * 0.5
+        let dx = heightAt(x + e, z) - heightAt(x - e, z)
+        let dz = heightAt(x, z + e) - heightAt(x, z - e)
+        return hypot(dx, dz) / (2 * e)
+    }
+
+    public func inside(_ x: Double, _ z: Double, margin: Double = 0) -> Bool {
+        let r = size / 2 - margin
+        return abs(x) <= r && abs(z) <= r
+    }
+}
