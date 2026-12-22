@@ -145,7 +145,7 @@ struct SaddleFrame {
     }
 }
 
-final class RiderPose {
+final class RidingPose {
     /// A rope of 28 mm.
     private static let rope = StandingArm.Bar(y: 34, z: -8, pad: [33, 33, 33, 33], wrap: [0, 0, 0, 0], thumb: [48, 28, 7, -29])
     private struct Side {

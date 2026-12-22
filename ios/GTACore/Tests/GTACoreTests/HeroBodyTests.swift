@@ -181,6 +181,12 @@ final class HeroBodyTests: XCTestCase {
             places.append((abs(body.walkTime - row.walk[0]) + abs(body.walkWeight - row.walk[1]), "walk"))
             let a = line.max { $0.0 < $1.0 }!, p = places.max { $0.0 < $1.0 }!
             if a.0 > 1e-3 || p.0 > 1e-3 { return XCTFail("\(script.name), frame \(f): \(a.1) \(a.0) rad, \(p.1) \(p.0) m") }
+            // Asking for the hand at some moment of the throw leaves nothing behind in the next frame.
+            if let t = state.skipping, let stone = body.points.stone {
+                let asked = try XCTUnwrap(body.stoneHand(at: t))
+                XCTAssertLessThan(Triple(asked).distance(to: Triple(stone)), 1e-6, "\(script.name), frame \(f)")
+                XCTAssertNotNil(body.stoneHand(at: 0.48))
+            }
         }
         XCTAssert(rows.isEmpty)
     }

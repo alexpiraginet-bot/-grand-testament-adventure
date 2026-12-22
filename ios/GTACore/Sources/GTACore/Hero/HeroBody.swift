@@ -57,7 +57,7 @@ public final class HeroBody {
     private let standingOffset: Double
     private let posture: HeroPosture?, feet: FootPlacement?, hands: HandworkPose?
     private let motion: MotionPose?, skip: SkippingPose?, polite: PolitePose?, home: DomesticPose?
-    private let saddle: RiderPose?, well: WellPose?, petting: PettingPose?
+    private let saddle: RidingPose?, well: WellPose?, petting: PettingPose?
     private let named: (ankles: [Joint], balls: [Joint], wrists: [Joint], knuckles: [Joint], head: Joint, neck: Joint, hips: Joint)
 
     /// Time in the walk clip and how much he walks, for the sound of his steps, his wake and his prints.
@@ -94,7 +94,7 @@ public final class HeroBody {
         polite = PolitePose(rig)
         home = DomesticPose(rig)
         skip = SkippingPose(rig)
-        saddle = RiderPose(rig)
+        saddle = RidingPose(rig)
         well = WellPose(rig)
         petting = PettingPose(rig)
         mark()
@@ -104,6 +104,13 @@ public final class HeroBody {
     public func begin(_ task: HomeTask) { home?.begin(task) }
     /// The lever of the mill while he holds it: a direction from the pin in the stone.
     public var millLever: (house: Int, axis: Point3)? { home?.lever.map { ($0.house, Point3($0.axis)) } }
+
+    /// Where a flat stone lies in his hand `t` seconds after the throw began, with his body as it was last posed. The stone
+    /// leaves the hand between two frames.
+    public func stoneHand(at t: Double) -> Point3? {
+        defer { skip?.restore() }
+        return skip?.apply(t)
+    }
 
     /// The matrices for the vertex shader. They place the skin around the point between his feet, looking north:
     /// draw them with `translation(position) * rotationY(-heading)` and nothing else.
