@@ -1,0 +1,189 @@
+// The private meshes of the hen and the donkey: skin, skeleton and clips. `SkinnedModel` reads only the hero, with one clip
+// named "walk" and no access to single bones. Without its file an animal is not drawn and nothing is offered for it.
+import Foundation
+
+private struct AnimalFile: Decodable {
+    struct Accessor: Decodable { let bufferView, componentType, count: Int; let byteOffset: Int?; let type: String }
+    struct View: Decodable { let byteLength: Int; let byteOffset, byteStride: Int? }
+    struct Node: Decodable { let name: String?; let children: [Int]?; let mesh, skin: Int?; let translation, rotation, scale: [Double]? }
+    struct Skin: Decodable { let joints: [Int]; let inverseBindMatrices: Int }
+    struct Primitive: Decodable { let attributes: [String: Int]; let indices: Int }
+    struct Mesh: Decodable { let primitives: [Primitive] }
+    struct Sampler: Decodable { let input, output: Int }
+    struct Target: Decodable { let node: Int; let path: String }
+    struct Channel: Decodable { let sampler: Int; let target: Target }
+    struct Animation: Decodable { let name: String?; let channels: [Channel]; let samplers: [Sampler] }
+    struct Source: Decodable { let source: Int }
+    struct Extensions: Decodable { let EXT_texture_webp: Source? }
+    struct Texture: Decodable { let source: Int?; let extensions: Extensions? }
+    struct Image: Decodable { let bufferView: Int }
+    struct Reference: Decodable { let index: Int }
+    struct Surface: Decodable { let baseColorTexture, metallicRoughnessTexture: Reference? }
+    struct Material: Decodable { let pbrMetallicRoughness: Surface?; let normalTexture: Reference? }
+    let accessors: [Accessor]; let bufferViews: [View]; let nodes: [Node]; let skins: [Skin]; let meshes: [Mesh]
+    let animations: [Animation]; let materials: [Material]; let textures: [Texture]; let images: [Image]
+}
+
+/// Bones with their rest and the two clips, all in the metres of the animal: it stands at the origin and looks to -z.
+struct AnimalRig {
+    struct Track { let bone: Int; let turns: Bool; let times: [Double]; let values: [SIMD4<Double>] }
+    struct Clip {
+        let duration: Double
+        let tracks: [Track]
+
+        /// One frame of another clip, held.
+        init(holding clip: Clip) { self.init(duration: 1, tracks: clip.tracks.map { Track(bone: $0.bone, turns: $0.turns, times: [0], values: [$0.values[0]]) }) }
+        init(duration: Double, tracks: [Track]) { (self.duration, self.tracks) = (duration, tracks) }
+
+        /// Pulls the bones towards the moment `time`; weight 1 puts them there.
+        func apply(_ bones: inout [Frame3], _ time: Double, weight: Double = 1) {
+            for track in tracks {
+                let next = track.times.firstIndex { $0 > time } ?? track.times.count, a = track.values[max(0, next - 1)]
+                let b = track.values[min(next, track.values.count - 1)]
+                let u = next == 0 || next == track.times.count ? 0 : (time - track.times[next - 1]) / (track.times[next] - track.times[next - 1])
+                if track.turns {
+                    let q = Rotation3(x: a.x, y: a.y, z: a.z, w: a.w).slerped(to: Rotation3(x: b.x, y: b.y, z: b.z, w: b.w), u)
+                    bones[track.bone].turn = bones[track.bone].turn.slerped(to: q, weight)
+                } else {
+                    let p = a + (b - a) * u
+                    bones[track.bone].at = bones[track.bone].at.mixed(Double3(p.x, p.y, p.z), weight)
+                }
+            }
+        }
+    }
+    let names: [String]
+    /// -1 for the root.
+    let parents: [Int]
+    let rest: [Frame3]
+    let walk, idle: Clip
+
+    func bone(_ name: String) -> Int? { names.firstIndex(of: name) }
+    func bones(_ list: [String]) -> [Int]? {
+        let found = list.compactMap(bone)
+        return found.count == list.count ? found : nil
+    }
+
+    /// `weight` 1 walks, 0 stands. The times are those of the two clips.
+    func pose(walking weight: Double, _ time: Double, idle rest: Double) -> [Frame3] {
+        var bones = self.rest
+        if weight > 0 { walk.apply(&bones, time) }
+        if weight < 1 { idle.apply(&bones, rest, weight: 1 - weight) }
+        return bones
+    }
+
+    /// A bone in the frame of the animal.
+    func frame(_ i: Int, _ bones: [Frame3]) -> Frame3 {
+        var f = bones[i], k = parents[i]
+        while k >= 0 { f = bones[k] * f; k = parents[k] }
+        return f
+    }
+    func parentFrame(_ i: Int, _ bones: [Frame3]) -> Frame3 { parents[i] < 0 ? Frame3() : frame(parents[i], bones) }
+
+    /// Turns a bone around an axis of the animal.
+    func turn(_ i: Int, _ axis: Double3, _ angle: Double, _ bones: inout [Frame3]) {
+        let own = parentFrame(i, bones).turn.inverse.turned(axis).unit
+        bones[i].turn = (Rotation3(around: own, angle) * bones[i].turn).unit
+    }
+}
+
+public final class AnimalModel {
+    public let kind: AnimalKind
+    /// The same vertex as the hero. The images are WebP.
+    public let vertices: [SkinnedVertex]
+    public let indices: [UInt32]
+    public let baseColor, normalMap, roughness: Data
+    public var jointCount: Int { joints.count }
+    let rig: AnimalRig
+    private let joints: [Int]
+    private let inverseBind: [Mat4]
+    /// Only the donkey carries one.
+    public private(set) lazy var pad: DonkeyPad? = kind == .donkey ? DonkeyPad(self) : nil
+
+    public init(_ kind: AnimalKind, glb: Data) throws {
+        self.kind = kind
+        let b = [UInt8](glb)
+        func number(_ o: Int) -> Int { Int(b[o]) | Int(b[o + 1]) << 8 | Int(b[o + 2]) << 16 | Int(b[o + 3]) << 24 }
+        guard b.count > 28, number(0) == 0x4654_6C67, number(4) == 2, number(8) == b.count, number(16) == 0x4E4F_534A else { throw ModelError.invalid("GLB header") }
+        let base = 28 + number(12)
+        guard base <= b.count, number(base - 4) == 0x004E_4942 else { throw ModelError.invalid("GLB chunks") }
+        let g: AnimalFile
+        do { g = try JSONDecoder().decode(AnimalFile.self, from: Data(b[20..<(base - 8)])) } catch { throw ModelError.invalid("glTF JSON") }
+
+        func read(_ index: Int, _ width: Int) throws -> [Float] {
+            let a = g.accessors[index], v = g.bufferViews[a.bufferView], sizes = [5121: 1, 5123: 2, 5125: 4, 5126: 4]
+            guard let size = sizes[a.componentType] else { throw ModelError.invalid("accessor \(index)") }
+            let stride = v.byteStride ?? size * width, first = base + (v.byteOffset ?? 0) + (a.byteOffset ?? 0)
+            guard a.count > 0, first + (a.count - 1) * stride + size * width <= b.count else { throw ModelError.invalid("accessor \(index) range") }
+            var out: [Float] = []
+            out.reserveCapacity(a.count * width)
+            for i in 0..<a.count {
+                for k in 0..<width {
+                    let o = first + i * stride + k * size
+                    switch a.componentType {
+                    case 5121: out.append(Float(b[o]))
+                    case 5123: out.append(Float(Int(b[o]) | Int(b[o + 1]) << 8))
+                    case 5125: out.append(Float(number(o)))
+                    default: out.append(Float(bitPattern: UInt32(truncatingIfNeeded: number(o))))
+                    }
+                }
+            }
+            return out
+        }
+
+        guard g.skins.count == 1, g.meshes.count == 1, let part = g.meshes[0].primitives.first, let pa = part.attributes["POSITION"],
+              let na = part.attributes["NORMAL"], let ua = part.attributes["TEXCOORD_0"], let ja = part.attributes["JOINTS_0"], let wa = part.attributes["WEIGHTS_0"]
+        else { throw ModelError.invalid("no skinned mesh") }
+        let p = try read(pa, 3), n = try read(na, 3), uv = try read(ua, 2), j = try read(ja, 4), w = try read(wa, 4), count = p.count / 3
+        joints = g.skins[0].joints
+        indices = try read(part.indices, 1).map { UInt32($0) }
+        let limit = Float(joints.count)
+        guard n.count == p.count, uv.count == count * 2, j.count == count * 4, w.count == count * 4, j.allSatisfy({ $0 < limit }), indices.allSatisfy({ Int($0) < count })
+        else { throw ModelError.invalid("attributes") }
+        vertices = (0..<count).map { i in
+            let a = 3 * i, c = 4 * i
+            return SkinnedVertex(px: p[a], py: p[a + 1], pz: p[a + 2], nx: n[a], ny: n[a + 1], nz: n[a + 2], u: uv[2 * i], v: uv[2 * i + 1],
+                                 joints: SIMD4(UInt8(j[c]), UInt8(j[c + 1]), UInt8(j[c + 2]), UInt8(j[c + 3])),
+                                 weights: Float4Packed(x: w[c], y: w[c + 1], z: w[c + 2], w: w[c + 3]))
+        }
+        let m = try read(g.skins[0].inverseBindMatrices, 16)
+        inverseBind = (0..<(m.count / 16)).map { i in
+            func column(_ c: Int) -> Float4 { let o = i * 16 + c * 4; return Float4(m[o], m[o + 1], m[o + 2], m[o + 3]) }
+            return Mat4(column(0), column(1), column(2), column(3))
+        }
+
+        var parents = [Int](repeating: -1, count: g.nodes.count)
+        for (i, node) in g.nodes.enumerated() { for child in node.children ?? [] { parents[child] = i } }
+        let rest = g.nodes.map { node -> Frame3 in
+            let t = node.translation ?? [0, 0, 0], r = node.rotation ?? [0, 0, 0, 1]
+            return Frame3(at: Double3(t[0], t[1], t[2]), turn: Rotation3(x: r[0], y: r[1], z: r[2], w: r[3]).unit, size: node.scale?[0] ?? 1)
+        }
+        func clip(_ name: String) throws -> AnimalRig.Clip {
+            guard let animation = g.animations.first(where: { $0.name == name }) else { throw ModelError.invalid("missing clip " + name) }
+            let tracks = try animation.channels.map { channel -> AnimalRig.Track in
+                let s = animation.samplers[channel.sampler], turns = channel.target.path == "rotation", width = turns ? 4 : 3
+                let times = try read(s.input, 1).map(Double.init), raw = try read(s.output, width).map(Double.init)
+                let values = times.indices.map { i in SIMD4(raw[i * width], raw[i * width + 1], raw[i * width + 2], turns ? raw[i * width + 3] : 0) }
+                return AnimalRig.Track(bone: channel.target.node, turns: turns, times: times, values: values)
+            }
+            return AnimalRig.Clip(duration: tracks.map { $0.times.last! }.max() ?? 0, tracks: tracks)
+        }
+        // The hen was reviewed standing in the first frame of her walk; the donkey has a clip of its own.
+        let walk = try clip(kind == .chicken ? "bird-walk-inplace-r8-r2" : "donkey-walk-inplace-r8")
+        rig = AnimalRig(names: g.nodes.map { $0.name ?? "" }, parents: parents, rest: rest, walk: walk,
+                        idle: kind == .chicken ? AnimalRig.Clip(holding: walk) : try clip("donkey-idle-r8"))
+
+        func image(_ ref: AnimalFile.Reference?) throws -> Data {
+            guard let ref, let source = g.textures[ref.index].extensions?.EXT_texture_webp?.source ?? g.textures[ref.index].source else { throw ModelError.invalid("missing texture") }
+            let view = g.bufferViews[g.images[source].bufferView], start = base + (view.byteOffset ?? 0)
+            guard start + view.byteLength <= b.count else { throw ModelError.invalid("texture range") }
+            return Data(b[start..<(start + view.byteLength)])
+        }
+        guard let material = g.materials.first else { throw ModelError.invalid("missing material") }
+        baseColor = try image(material.pbrMetallicRoughness?.baseColorTexture)
+        roughness = try image(material.pbrMetallicRoughness?.metallicRoughnessTexture)
+        normalMap = try image(material.normalTexture)
+    }
+
+    /// For the vertex shader of the hero, in the frame of the animal.
+    func matrices(_ bones: [Frame3]) -> [Mat4] { joints.indices.map { rig.frame(joints[$0], bones).matrix * inverseBind[$0] } }
+}

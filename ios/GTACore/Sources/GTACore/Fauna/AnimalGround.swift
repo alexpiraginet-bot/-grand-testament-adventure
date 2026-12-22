@@ -10,10 +10,11 @@ public final class AnimalGround {
     let physics: VillagePhysics
     private var bounds: [Bound] = []
     private var grid: [Int: [Int32]] = [:]
+    private let trees: [[Double]]
 
     /// `obstacles` are the footprints of all that stands in the streets, `trees` are x, z and radius.
     public init(_ physics: VillagePhysics, obstacles: [Obstacle], trees: [[Double]] = []) {
-        self.physics = physics
+        (self.physics, self.trees) = (physics, trees)
         for b in obstacles {
             let c = cos(b.rot), s = sin(b.rot), hx = b.hx + Self.padding, hz = b.hz + Self.padding
             add(Bound(x: b.x, z: b.z, c: c, s: s, hx: hx, hz: hz, ex: abs(c) * hx + abs(s) * hz, ez: abs(s) * hx + abs(c) * hz, round: false))
@@ -57,6 +58,11 @@ public final class AnimalGround {
             if a * a + e * e < r * r { return true }
         }
         return false
+    }
+
+    /// A trunk within `r` metres, however many they are.
+    func isTree(_ x: Double, _ z: Double, _ r: Double) -> Bool {
+        trees.contains { let dx = x - $0[0], dz = z - $0[1], reach = $0[2] + r; return dx * dx + dz * dz < reach * reach }
     }
 
     private static let ring: [Vec2] = {
