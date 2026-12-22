@@ -119,19 +119,30 @@ jobs:
             find ~/Library/Logs/DiagnosticReports -name 'GrandTestament*' | head -1 | xargs -I{} sh -c 'grep -m9 -E "\"(type|signal|indicator|symbol)\"|asi" "{}" | cut -c1-900 | sed "s/^/::error::/"'
             exit 1
           }
-          foto rota 22 -diagnostico-sem-heroi -diagnostico-rota -qualidade 1 -medir
-          foto praia 9 -diagnostico-sem-heroi -diagnostico-em -12,324,2.7 -qualidade 2 -medir
+          # Level 3 is the most the app can draw. The last one repeats the first place at level 0, to compare.
+          foto vila 12 -diagnostico-sem-heroi -diagnostico-em 0.2,107.2,3.38 -qualidade 3 -medir
+          foto rua 9 -diagnostico-sem-heroi -diagnostico-em -5.3,266,3.24 -qualidade 3 -medir
+          foto praia 9 -diagnostico-sem-heroi -diagnostico-em -12,324,2.7 -qualidade 3 -medir
+          foto margem 9 -diagnostico-sem-heroi -diagnostico-em -12,330,4.4 -qualidade 3 -medir
+          foto vila-essencial 9 -diagnostico-sem-heroi -diagnostico-em 0.2,107.2,3.38 -qualidade 0 -medir
+          foto rota 22 -diagnostico-sem-heroi -diagnostico-rota -qualidade 3 -medir
           foto semheroi 7
           xcrun simctl terminate "$SIMULADOR" "$id"
-      - name: Miniatura da rota
+      - name: Foto vila
         if: always()
-        run: bash ios/tools/miniatura.sh fotos/rota.png rota
-      - name: Miniatura da praia
+        run: bash ios/tools/miniatura.sh fotos/vila.png vila
+      - name: Foto rua
+        if: always()
+        run: bash ios/tools/miniatura.sh fotos/rua.png rua
+      - name: Foto praia
         if: always()
         run: bash ios/tools/miniatura.sh fotos/praia.png praia
-      - name: Miniatura sem o herói
+      - name: Foto margem
         if: always()
-        run: bash ios/tools/miniatura.sh fotos/semheroi.png semheroi
+        run: bash ios/tools/miniatura.sh fotos/margem.png margem
+      - name: Foto vila-essencial
+        if: always()
+        run: bash ios/tools/miniatura.sh fotos/vila-essencial.png vila-essencial
       - name: Toque no simulador
         timeout-minutes: 11
         run: |
