@@ -255,7 +255,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         let eye = Float3(Float(s.camera.eye.x), Float(s.camera.eye.y), Float(s.camera.eye.z))
         let target = Float3(Float(s.camera.target.x), Float(s.camera.target.y), Float(s.camera.target.z))
         let fov = Float(s.camera.fov * .pi / 180), reach = tan(fov / 2)
-        let forward = normalized(target - eye), right = normalized(cross(forward, Float3(0, 1, 0))), up = cross(right, forward)
+        let forward = normalized(target - eye), right = normalized(GTACore.cross(forward, Float3(0, 1, 0))), up = GTACore.cross(right, forward)
         let hero = Float3(Float(s.hero.position.x), Float(s.hero.position.y), Float(s.hero.position.z))
         let settings = assets.settings, map = Float(settings.shadowMapSize)
 
@@ -307,7 +307,7 @@ final class Renderer: NSObject, MTKViewDelegate {
     private func visible(_ m: DrawMesh, _ planes: [Float4]) -> Bool {
         planes.allSatisfy { p in
             let n = Float3(p.x, p.y, p.z)
-            return dot(n, m.center) + p.w >= -m.radius * dot(n, n).squareRoot()
+            return GTACore.dot(n, m.center) + p.w >= -m.radius * GTACore.dot(n, n).squareRoot()
         }
     }
 
@@ -391,7 +391,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         e.setVertexBuffer(identity, offset: 0, index: 2)
         let volume = planes(u.viewProjection, reversed: true)
         let eye = Float3(u.eye.x, u.eye.y, u.eye.z)
-        func near(_ m: DrawMesh) -> Float { dot(m.center - eye, m.center - eye) }
+        func near(_ m: DrawMesh) -> Float { GTACore.dot(m.center - eye, m.center - eye) }
         for m in assets.houses.filter({ visible($0, volume) }).sorted(by: { near($0) < near($1) }) { draw(e, m) }
         for m in assets.ground.filter({ visible($0, volume) }).sorted(by: { near($0) < near($1) }) { draw(e, m) }
         draw(e, assets.distant)
