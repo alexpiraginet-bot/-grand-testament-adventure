@@ -1331,3 +1331,22 @@ Na edição Windows corrigida, 5 cargas (nativo e neural) passaram sem sumiço n
 Pendente: a primeira visita ao cais ainda roda a 24 a 26 FPS, com paradas de até 0,44 s no
 nativo e 0,73 s no neural. Parte delas aparece com o patch, que troca o material de um objeto visível
 de forma síncrona para ele não piscar.
+
+### 22/12/2026 · Travadas medidas de novo e fechamento da rodada
+
+A primeira medição tinha uma execução por versão, e a antiga rodou primeiro. Repetimos em ordem
+alternada na `65e67a2` (Chrome, 1920 × 1080, Ultra e Master, perfil novo a cada vez):
+
+| Medida | `?pipelines=sync` (2 execuções) | Em paralelo (3 execuções) |
+|---|---:|---:|
+| Abrir até poder jogar | 14,0 e 20,0 s | 5,8 a 6,5 s |
+| Maior parada ao entrar | 5.240 e 3.550 ms | 160 a 200 ms |
+| Maior parada ao chegar ao cais | 3.970 e 4.260 ms | 150 a 280 ms |
+
+O ganho se mantém. Os 10,7 s da primeira medição provavelmente incluíam o cache do driver vazio.
+Uma terceira execução da versão antiga falhou no script de medição. Outros programas usavam o PC,
+por isso esta repetição não serve para comparar FPS.
+
+Verificação final na `7f3e57d`: 1.590 testes passaram e o typecheck ficou limpo. A rodada começou por volta
+de 06:34 (estimativa) e fechou por volta de 09:30, com intervalos. Tokens: sem medição, porque o
+coletor ainda não cobre o Claude. Próxima frente: as paradas da primeira visita ao cais.
