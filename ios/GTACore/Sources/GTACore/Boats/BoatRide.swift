@@ -1,5 +1,5 @@
-// Boarding, steering and leaving a boat: port of src/harbor-ride.ts for the lake in front of the village. The skiff of the
-// second pier has its own pilot; the others are in FreeBoats and, at the first pier, in PierHelm.
+// Boarding, steering and leaving a boat, and with the region the passages to the other towns: port of src/harbor-ride.ts. The
+// skiff of the second pier has its own pilot; the others are in FreeBoats and, at the first pier, in PierHelm.
 import Foundation
 
 public final class BoatRide {
@@ -9,15 +9,31 @@ public final class BoatRide {
         case pier(Int), moor, hold, assist, abort
         /// Over the free side: 1 is starboard.
         case off(Double)
+        /// To a port of the region, and to the one that is meant now: marked on the map or right ahead.
+        case travel(String), bound(String)
+        /// The sail, first in line or after the way home; home from a passage; back on board at a port.
+        case canvas, sail, turnback, reboard
 
         private static let plain: [(Action, String)] = [(.board, "board"), (.home, "home"), (.manual, "manual"), (.land, "land"), (.deck, "deck"),
                                                         (.moor, "moor"), (.hold, "hold"), (.assist, "assist"), (.abort, "abort"),
-                                                        (.pier(0), "pier-0"), (.pier(1), "pier-1"), (.pier(2), "pier-2"), (.off(1), "off-1"), (.off(-1), "off--1")]
+                                                        (.pier(0), "pier-0"), (.pier(1), "pier-1"), (.pier(2), "pier-2"), (.off(1), "off-1"), (.off(-1), "off--1"),
+                                                        (.canvas, "canvas"), (.sail, "sail"), (.turnback, "turnback"), (.reboard, "reboard")]
         public init?(_ name: String) {
-            guard let known = Self.plain.first(where: { $0.1 == name }) else { return nil }
-            self = known.0
+            if let known = Self.plain.first(where: { $0.1 == name }) {
+                self = known.0
+            } else if let port = PortSite.all.first(where: { name.hasSuffix("-" + $0.id) })?.id, name == "travel-" + port || name == "bound-" + port {
+                self = name.hasPrefix("travel") ? .travel(port) : .bound(port)
+            } else {
+                return nil
+            }
         }
-        public var name: String { Self.plain.first { $0.0 == self }?.1 ?? "" }
+        public var name: String {
+            switch self {
+            case .travel(let port): return "travel-" + port
+            case .bound(let port): return "bound-" + port
+            default: return Self.plain.first { $0.0 == self }?.1 ?? ""
+            }
+        }
     }
     public struct Hint: Equatable, Sendable {
         public let title, message: String
@@ -46,13 +62,20 @@ public final class BoatRide {
     let spot: Vec2
     private var from = (pos: Vec2(0, 0), heading: 0.0), threshold: Vec2
     private var time = 0.0, lastSplash = -1.0
+    /// The port that is marked on the map, or home; and the one he has just left, which is not offered first.
+    private var wanted: RegionalPort?, wantsHome = false, left: RegionalPort?
+    /// How far beside the pier of a port he started to walk, and where his feet are.
+    private var entry = 0.0, foot = Vec2(0, 0)
+    private let sites: [Site], story: Vec2?
 
     private static let plan = SkiffPilot.berth, station = Floatation.station
 
     init?(_ terrain: Terrain, piers: [(x: Double, z: Double, length: Double, half: Double, top: Double)], story: Vec2?,
           solids: [Obstacle] = []) {
         guard piers.count > 1 else { return nil }
-        let sites = piers.map { Site(x: $0.x, z: $0.z, length: $0.length, half: $0.half, top: $0.top) }, p = sites[1]
+        let p = Site(x: piers[1].x, z: piers[1].z, length: piers[1].length, half: piers[1].half, top: piers[1].top)
+        sites = piers.map { Site(x: $0.x, z: $0.z, length: $0.length, half: $0.half, top: $0.top) }
+        self.story = story
         pier = p
         pilot = SkiffPilot(LakeChart(terrain, gate: SkiffPilot.gate, piers: piers.map { ($0.x, $0.z, $0.length, $0.half) }, story: story))
         others = FreeBoats(terrain, pilot, piers: sites, solids: solids, story: story.map { Self.beached($0, terrain.meta.shoreline) })
@@ -70,6 +93,48 @@ public final class BoatRide {
         return BoatPose(x: p.x, y: 0, z: p.z, yaw: -atan2(b[1] - a[1], b[0] - a[0]), pitch: 0, roll: 0)
     }
 
+    // MARK: The ports of the region
+
+    /// Opens the way to the piers that stand on the ground of the region, before the first outing. False when none can be reached.
+    @discardableResult
+    public func openLake(_ plans: [RegionalPort]) -> Bool {
+        if hasPorts { return true }
+        guard pilot.phase == .tied else { return false }
+        let chart = LakeChart(pilot.chart.terrain, gate: SkiffPilot.gate, piers: sites.map { ($0.x, $0.z, $0.length, $0.half) }, story: story, ports: plans)
+        guard !chart.ports.isEmpty else { return false }
+        pilot.chart = chart
+        return true
+    }
+    private var hasPorts: Bool { !pilot.chart.ports.isEmpty }
+    /// The piers that he can reach, in the order of `PortSite.all`.
+    public var ports: [RegionalPort] { pilot.chart.ports }
+    /// The boards of their piers and what stops a walker there.
+    public func deck(_ x: Double, _ z: Double) -> Double? {
+        for p in ports { if let y = p.deck(x, z) { return y } }
+        return nil
+    }
+    public func blocked(_ x: Double, _ z: Double) -> Bool { ports.contains { $0.blocked(x, z) } }
+    /// The port where the boat lies while he is on land, for the place that is saved.
+    public var landed: RegionalPort? { pilot.phase == .ashore ? pilot.port : nil }
+
+    /// A mark on the map puts its port first in the list. He still has to board and to confirm it.
+    @discardableResult
+    public func setDestination(_ p: Vec2?) -> Bool {
+        wanted = p.flatMap { p in ports.first { distance(p, $0.site.at) < 30 } }
+        if pilot.isOnPier || pilot.isAuto, wanted == pilot.port { wanted = nil }
+        wantsHome = hasPorts && p.map { distance($0, spot) < 3 } ?? false
+        return wantsHome || wanted != nil
+    }
+    /// The boat lies where an earlier visit left it.
+    public func restore(at port: String) -> Bool {
+        guard pilot.restore(at: port) else { return false }
+        (wanted, wantsHome) = (nil, false)
+        settle(0) { _, _ in 0 }
+        return true
+    }
+
+    // MARK: What others ask
+
     public var isActive: Bool { pilot.isActive || others.active != nil || helm.isBoarding }
     /// The boat that he steers, its place on the water and its size.
     public var vessel: Int? { others.active?.id ?? (pilot.isActive ? Fleet.skiff : nil) }
@@ -80,8 +145,18 @@ public final class BoatRide {
     public var velocity: Vec2 { others.active?.velocity ?? pilot.velocity }
     /// He has the helm and nothing moves the boat for him.
     public var isManual: Bool { others.active != nil ? others.channel == nil : pilot.phase == .free }
-    /// Its place at the pier.
-    public var home: Vec2 { spot }
+    /// Where it goes: its place at the pier, or the port of this passage.
+    public var home: Vec2 { bound.at }
+    public var bound: (at: Vec2, label: String) {
+        guard let p = pilot.port else { return (spot, "Barco de pesca") }
+        switch pilot.phase {
+        case .reboard: return (p.berth, "Barco de pesca")
+        case .depart: return (p.approach, "Canal de saída")
+        default: return (p.site.at, p.site.label)
+        }
+    }
+    /// Where he boards the skiff.
+    public var landing: Vec2 { landed?.site.at ?? spot }
     public var isAnchored: Bool { pilot.phase == .floating }
     public var isCrossing: Bool { pilot.isCrossing || helm.isBoarding }
     /// It left its ropes, so its place at the pier is free.
@@ -125,9 +200,15 @@ public final class BoatRide {
     public func floor(_ x: Double, _ z: Double) -> Double? {
         if helm.gangway.isActive { return helm.gangway.floor(x, z) }
         if others.active != nil { return others.floor(x, z) }
-        guard pilot.isActive else { return nil }
+        guard pilot.isActive else { return deck(x, z) }
         let plane = seat.y - ((x - seat.x) * normal.x + (z - seat.z) * normal.z) / normal.y
         if !pilot.isCrossing { return plane }
+        if pilot.isBoardingAway, let port = pilot.port {
+            let (u, v) = port.coords(x, z)
+            if pilot.phase == .reboard && entry > 0 && u < 1.4 && deck(x, z) == nil { return pilot.chart.terrain.heightAt(x, z) }
+            let lip = mix(port.top(u), 0.727, ease((v - 0.76) / 0.58))
+            return mix(lip, plane, ease((v - (RegionalPort.berthOffset - 0.99)) / 0.76))
+        }
         let gangway = mix(0.733, pier.top, ease((x - 22.69) / 0.94))
         return mix(plane, gangway, ease((x - 21.79) / 0.75))
     }
@@ -135,15 +216,44 @@ public final class BoatRide {
     // MARK: Actions
 
     private func atPier(_ p: Vec2) -> Bool { p.z > spot.z - 1.31 && p.z <= pier.z + pier.length && abs(p.x - pier.x) <= pier.half - 0.27 }
-    private var deckAvailable: Bool { !helm.isBoarding && isManual }
+    private var deckAvailable: Bool { !helm.isBoarding && isManual && (others.active != nil || !pilot.canvas && pilot.hoist < 0.02) }
+    private func atLanding(_ p: Vec2) -> Bool {
+        guard let port = landed, !blocked(p.x, p.z) else { return false }
+        let away = distance(p, port.site.at)
+        return away <= 1.35 || away < port.length + 2 && deck(p.x, p.z) != nil
+    }
+    private func sail(to port: RegionalPort, first: Bool) -> (Action, String) {
+        (first ? .bound(port.site.id) : .travel(port.site.id), "Navegar para " + port.site.label.dropFirst("Porto de ".count))
+    }
+    /// All that he can do at the oars on the open lake: what he most likely wants comes first.
+    private var courses: [(Action, String)] {
+        guard hasPorts else { return [(.home, "Voltar ao cais")] }
+        var first: [(Action, String)] = [], others: [(Action, String)] = []
+        for p in ports {
+            let isMeant = wanted == p || wanted == nil && !wantsHome && p != left && distance(pilot.pos, p.approach) < 85
+            if isMeant { first.insert(sail(to: p, first: true), at: 0) } else { others.append(sail(to: p, first: false)) }
+        }
+        let lead = first.first.map { [$0] } ?? [], rest = Array(first.dropFirst()) + others
+        let home: [(Action, String)] = [(.home, "Voltar a Cafarnaum")], label = pilot.canvas ? "Recolher vela" : "Içar vela"
+        guard pilot.canvas || pilot.canHoist else { return lead + home + rest }
+        return lead + (wantsHome ? home + [(.sail, label)] : [(.canvas, label)] + home) + rest
+    }
+    private var passage: [(Action, String)] {
+        let isAway = pilot.phase == .voyage
+        var list: [(Action, String)] = [(.manual, isAway ? "Assumir o leme" : "Retomar remos")]
+        if isAway { if wantsHome { list.insert((.home, "Voltar a Cafarnaum"), at: 0) } else { list.append((.turnback, "Voltar a Cafarnaum")) } }
+        if let wanted, wanted != pilot.port { list.insert(sail(to: wanted, first: true), at: 0) }
+        return list
+    }
 
     public func targets(_ p: Vec2) -> [(action: Action, label: String)] {
         var list: [(Action, String)] = deck.isActive ? [] : helm.targets(p)
         if !deck.isActive && list.isEmpty && !helm.isBoarding && others.active == nil {
             switch pilot.phase {
             case .tied: if atPier(p) { list = [(.board, "Embarcar")] }
-            case .free: list = [(.home, "Voltar ao cais")]
-            case .return: list = [(.manual, "Retomar remos")]
+            case .free: list = courses
+            case .voyage, .return: list = passage
+            case .ashore: if atLanding(p) { list = [(.reboard, "Embarcar")] }
             case .moored: list = [(.land, "Desembarcar")]
             default: break
             }
@@ -171,7 +281,25 @@ public final class BoatRide {
             guard pilot.board(approach: distance(hero.pos, threshold)) else { return nil }
             from = (hero.pos, hero.heading)
             return "Embarcando. Ao sair do cais, use o controle de movimento para remar."
-        case .home: return pilot.returnNow() ? "Voltando ao cais pelo canal livre." : nil
+        case .reboard:
+            guard atLanding(hero.pos), let port = landed else { return nil }
+            if loaded { return "Deixe a carga em terra antes de embarcar." }
+            entry = deck(hero.pos.x, hero.pos.z) == nil ? distance(hero.pos, port.site.at) : 0
+            guard pilot.reboard(approach: entry + distance(entry > 0 ? port.site.at : hero.pos, port.gate)) else { return nil }
+            left = port
+            from = (hero.pos, hero.heading)
+            return "Embarcando. Ao soltar as amarras, escolha o próximo porto."
+        case .home, .turnback:
+            guard pilot.returnNow() else { return nil }
+            (wanted, wantsHome) = (nil, false)
+            return hasPorts ? "Voltando a Cafarnaum pelo canal livre." : "Voltando ao cais pelo canal livre."
+        case .canvas, .sail:
+            guard pilot.toggleSail() else { return nil }
+            return pilot.canvas ? "Vela içada. Use o leme para virar." : "Vela recolhida."
+        case .travel(let id), .bound(let id):
+            guard let port = ports.first(where: { $0.site.id == id }), pilot.head(to: port) else { return nil }
+            (wanted, wantsHome) = (nil, false)
+            return "Rumo ao " + port.site.label + ". O piloto conduz a travessia."
         case .manual: return pilot.resume() ? "Você está de volta aos remos." : nil
         case .land: return pilot.land() ? "Atravessando para o cais." : nil
         default: return nil
@@ -189,7 +317,9 @@ public final class BoatRide {
     /// A swimmer has climbed to the seat.
     func takeHelm(_ id: Int = Fleet.skiff) -> Bool {
         if pilot.isActive || others.active != nil { return false }
-        return id == Fleet.skiff ? pilot.climbAboard() : others.take(id)
+        guard id == Fleet.skiff else { return others.take(id) }
+        if let landed { left = landed }
+        return pilot.climbAboard()
     }
 
     /// The rail that a swimmer beside a boat can hold. The skiff on its ropes is boarded the same way.
@@ -217,11 +347,13 @@ public final class BoatRide {
         return (grip, gap + 0.22 * (1 - cos(grip.heading - heading)))
     }
 
-    func secure() {
+    /// Back on its ropes at once, at home or at a port.
+    func secure(at port: String? = nil) {
         deck.reset()
         helm.reset()
         others.secure()
-        pilot.secure()
+        pilot.secure(at: port)
+        (wanted, wantsHome, left) = (nil, false, nil)
         oars = Oars()
         wake = BoatWake()
         settle(0) { _, _ in 0 }
@@ -251,11 +383,14 @@ public final class BoatRide {
         }
         time = t
         pilot.tick(drive, dt)
+        if let port = left, distance(pilot.pos, port.approach) > 95 { left = nil }
         settle(dt, wave)
-        place(hero)
+        if pilot.isOnPier, let port = pilot.port { walk(hero, on: port) } else { place(hero) }
+        foot = hero.pos
         func angle(_ a: Double) -> Double { atan2(sin(a), cos(a)) }
         if !deck.isActive && idle > 1.2 && (pilot.phase != .free || abs(pilot.speed) + abs(pilot.turn) > 0.05) {
-            let target = pilot.phase == .land || !pilot.isActive ? 0 : pilot.heading
+            // Under sail he looks past the edge of the cloth.
+            let target = pilot.isOnPier ? hero.heading : pilot.phase == .land || !pilot.isActive ? 0 : pilot.heading + 0.245 * ease(pilot.hoist)
             yaw += angle(target - yaw) * (1 - exp(-dt * 2.28))
         }
         wake.update(active: pilot.isActive, speed: pilot.speed, travelled: pilot.travelled, pose, time: t)
@@ -263,6 +398,23 @@ public final class BoatRide {
         guard dipped, t - lastSplash > 0.32 else { return false }
         lastSplash = t
         return true
+    }
+
+    /// Along the pier of a port and over the plank. Only the first and the last steps are slower: he would slide on 44 m.
+    private func walk(_ hero: Walker, on port: RegionalPort) {
+        func angle(_ a: Double) -> Double { atan2(sin(a), cos(a)) }
+        let back = pilot.phase != .reboard, entry = back ? 0 : entry, seat = Vec2(bench.x, bench.z)
+        let start = back || entry > 0 ? port.site.at : from.pos, along = distance(start, port.gate), bridge = distance(port.gate, seat)
+        let k = pilot.progress, edge = 0.045
+        let raw = k < edge ? k * k / (2 * edge) : k > 1 - edge ? 1 - edge - (1 - k) * (1 - k) / (2 * edge) : k - edge / 2
+        let way = (entry + along + bridge) * raw / (1 - edge) - entry
+        let enter = entry > 0 ? min(1, 1 + way / entry) : 1, step = along > 1e-6 ? clamp(way / along) : 1, over = clamp((way - along) / bridge)
+        hero.pos.x = mix(mix(mix(from.pos.x, start.x, enter), port.gate.x, step), seat.x, over)
+        hero.pos.z = mix(mix(mix(from.pos.z, start.z, enter), port.gate.z, step), seat.z, over)
+        let ahead = port.heading + (back ? .pi : 0), aside = port.heading + (back ? -1 : 1) * .pi / 2
+        let facing = ahead + angle(aside - ahead) * ease((way - along + 0.55) / 1.1), first = back ? ahead : from.heading
+        let toward = first + angle(facing - first) * ease(k / 0.06)
+        hero.heading = toward + angle(port.heading - toward) * ease((over - 0.61) / 0.39)
     }
 
     private func place(_ hero: Walker) {
@@ -300,23 +452,40 @@ public final class BoatRide {
         case (.edge, _): title = pilot.isShallow ? "Águas rasas" : "Limite da região"
         case (_, .board): title = "Embarcando"
         case (_, .launch): title = "Saindo do cais"
-        case (_, .brake), (_, .return): title = "De volta ao cais"
-        case (_, .dock): title = "Atracando"
+        case (_, .brake), (_, .return), (_, .voyage): title = pilot.port?.site.label ?? (hasPorts ? "Voltando a Cafarnaum" : "De volta ao cais")
+        case (_, .reboard), (_, .depart): title = "Embarcando"
+        case (_, .quay): title = "Chegada ao " + (pilot.port?.site.label ?? "")
+        case (_, .dock), (_, .anchor): title = "Atracando"
         case (_, .moored): title = "Barco atracado"
         case (_, .land): title = "Desembarcando"
-        default: title = "Remando no lago"
+        default: title = pilot.canvas ? "Navegando à vela" : "Remando no lago"
         }
-        let message: String
+        let line = route
+        let way = pilot.isSecured ? nil : hasPorts && pilot.isAuto ? zip(line, line.dropFirst()).reduce(0) { $0 + distance($1.0, $1.1) }
+            : distance(pilot.isOnPier ? foot : Vec2(seat.x, seat.z), home)
+        return Hint(title: title, message: advice, distance: way)
+    }
+
+    private var advice: String {
+        if pilot.phase == .free && pilot.alert == nil && pilot.canSwim { return "Pule no convés ou incline o analógico para o lado e toque em Nadar." }
+        if hasPorts {
+            if pilot.isAuto || pilot.phase == .brake {
+                return (pilot.pace > 3.9 ? "Travessia acelerada 4×. " : "") + "O piloto conduz até o cais. Assuma o leme para mudar de rumo."
+            }
+            if pilot.isOnPier { return pilot.phase == .quay ? "Explore a margem. Volte a este cais para embarcar." : "Caminhando até a embarcação." }
+            if pilot.alert == .edge { return pilot.isShallow ? "O fundo está raso. Vire para o lago ou reme de ré." : "Volte para o centro do lago ou escolha um porto." }
+            if pilot.phase == .free && pilot.alert == nil {
+                return pilot.canvas ? "Vire com o analógico. Puxe para trás para frear." : "Toque em Trocar ação para escolher outro porto ou voltar a Cafarnaum."
+            }
+        }
         switch pilot.phase {
-        case .return, .brake: message = "O barco refaz a rota segura. Retome os remos para mudar de rumo."
-        case .dock: message = "O barco está entrando de ré no canal de atracação."
-        case .moored: message = "Escolha Desembarcar para voltar à vila."
-        default:
-            if let alert = pilot.alert { message = alert == .edge ? "Vire para o lago ou reme de ré." : "Dê passagem aos barcos. Vire ou reme de ré." }
-            else if pilot.phase == .free && pilot.canSwim { message = "Pule no convés ou incline o analógico para o lado e toque em Nadar." }
-            else { message = "Mova o analógico para remar e vire para os lados. A distância indica o cais." }
+        case .return, .brake: return "O barco refaz a rota segura. Retome os remos para mudar de rumo."
+        case .dock: return "O barco está entrando de ré no canal de atracação."
+        case .moored: return "Escolha Desembarcar para voltar à vila."
+        default: break
         }
-        return Hint(title: title, message: message, distance: pilot.isSecured ? nil : distance(Vec2(seat.x, seat.z), spot))
+        if let alert = pilot.alert { return alert == .edge ? "Vire para o lago ou reme de ré." : "Dê passagem aos barcos. Vire ou reme de ré." }
+        return "Mova o analógico para remar e vire para os lados. A distância indica o cais."
     }
 
     /// Where the way back leads, for the compass.
@@ -330,9 +499,27 @@ public final class BoatRide {
     }
     public var tasks: [(at: Vec2, label: String, isDock: Bool)] { helm.tasks }
 
-    /// The safe way back, for the map; empty on the ropes.
+    /// The way ahead, for the map; empty on the ropes.
     public var route: [Vec2] {
         if pilot.isSecured || others.active != nil { return [] }
-        return [pilot.pos] + (pilot.isRolling ? pilot.waypoints.reversed() : []) + [Self.plan.pos, spot]
+        guard let p = pilot.port else { return [pilot.pos] + (pilot.isRolling ? pilot.waypoints.reversed() : []) + [Self.plan.pos, spot] }
+        switch pilot.phase {
+        case .brake: return []
+        case .depart: return [pilot.pos, p.approach]
+        case .quay: return [foot, p.site.at]
+        case .reboard, .ashore: return [foot, p.gate, p.berth]
+        default: return [pilot.pos] + (pilot.phase == .voyage ? pilot.waypoints.reversed() : []) + [p.berth, p.gate, p.site.at]
+        }
+    }
+
+    /// Where the wrists of the rower should be, in his own frame. While the yard fills they go over from the oars to the sheets.
+    public var wrists: [Point3]? {
+        guard pilot.hoist > 0.025, others.active == nil, !helm.isBoarding, !deck.isActive, pilot.isActive, !pilot.isSecured, !pilot.isBoardingAway else { return oars.wrists }
+        let trim = ease((pilot.hoist - 0.025) / 0.295), tug = 0.032 * sin(time * 1.61)
+        return [-1.0, 1.0].map { side -> Point3 in
+            let oar = Oars.wrist(pilot, side)
+            return Point3(x: mix(oar.x, side < 0 ? -0.27 : 0.251, trim), y: mix(oar.y, side < 0 ? 1.16 + tug : 1.03 - tug, trim),
+                          z: mix(oar.z, side < 0 ? -0.311 + tug : -0.25 - tug, trim))
+        }
     }
 }

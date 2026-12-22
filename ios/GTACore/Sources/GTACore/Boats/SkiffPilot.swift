@@ -1,5 +1,5 @@
-// The rowed skiff: port of src/harbor-ride-pilot.ts for the lake in front of the village, 1/120 s substeps.
-// The sail and the regional ports are not ported yet.
+// The rowed skiff: port of src/harbor-ride-pilot.ts, 1/120 s substeps. With the ports of the region in its chart it also has a
+// sail, crosses the lake by itself and lies at the piers of the other towns; without them it only knows its own pier.
 import Foundation
 
 public struct Helm: Equatable, Sendable {
@@ -10,7 +10,11 @@ public struct Helm: Equatable, Sendable {
 }
 
 public final class SkiffPilot: MovingHull {
-    public enum Phase: String, Sendable { case tied, board, launch, free, floating, brake, `return`, dock, moored, land }
+    public enum Phase: String, Sendable {
+        case tied, board, launch, free, floating, brake, `return`, dock, moored, land
+        /// To a port, backwards to its pier, his steps to the land, on land, back on board, and out of the channel.
+        case voyage, anchor, quay, ashore, reboard, depart
+    }
     public enum Alert: Sendable { case fleet, edge }
 
     public static let berth = Fleet.plans[Fleet.skiff]
@@ -28,10 +32,19 @@ public final class SkiffPilot: MovingHull {
     public private(set) var elapsed = 0.0, time = 0.0
     public private(set) var travelled = 0.0, trips = 0
     public private(set) var alert: Alert?
-    let chart: LakeChart
+    /// The port where it lies or to which it goes, and how often he arrived at one.
+    public private(set) var port: RegionalPort?
+    public private(set) var landings = 0
+    /// The sail is wanted, how much of it is hauled in, and how the wind heels the hull.
+    public private(set) var canvas = false
+    public private(set) var hoist = 0.0, windHeel = 0.0
+    /// How much faster the time of a passage runs, up to 4.
+    public private(set) var pace = 1.0
+    var chart: LakeChart { didSet { chart.fleet = fleet } }
     /// The boats that he took and left on the lake.
     var fleet: SkiffGuard? { didSet { chart.fleet = fleet } }
-    private var path = [Leg(gate)]
+    /// The way home, the gate first; to a port the way ahead, the port first.
+    private var path = [Leg(gate)], ahead: [Leg] = []
     private var contacts: [LakeChart.Contact] = []
     private var checked: Vec2?
     private var crossingSeconds = legSeconds, dockedAt = 0.0
@@ -53,16 +66,28 @@ public final class SkiffPilot: MovingHull {
 
     // MARK: What others ask
 
-    public var isActive: Bool { phase != .tied && phase != .floating }
-    public var isAuto: Bool { phase == .return }
+    public var isActive: Bool { phase != .tied && phase != .floating && phase != .ashore }
+    public var isAuto: Bool { phase == .return || phase == .voyage }
     public var isSecured: Bool { [.board, .land, .moored, .tied].contains(phase) }
-    public var isCrossing: Bool { phase == .board || phase == .land }
-    public var isRowing: Bool { isActive && !isSecured }
+    /// He walks between the boat and the pier of a port.
+    var isBoardingAway: Bool { phase == .quay || phase == .reboard }
+    public var isOnPier: Bool { phase == .ashore || isBoardingAway }
+    public var isCrossing: Bool { phase == .board || phase == .land || isBoardingAway }
+    public var isFlying: Bool { hoist > 0.12 }
+    public var isRowing: Bool { isActive && !isSecured && !isBoardingAway && !isFlying }
     public var isRolling: Bool { phase == .free || isAuto || phase == .brake }
     public var canHop: Bool { phase == .free || phase == .moored || isAuto }
     public var canSwim: Bool { clearSide(1) || clearSide(-1) }
     public var isShallow: Bool { alert == .edge && !chart.atLimit(x, z) }
-    var deckLoad: Double { phase == .floating ? 0 : 1 }
+    var deckLoad: Double {
+        if phase == .ashore || phase == .floating { return 0 }
+        if !isBoardingAway { return 1 }
+        return 1 - Self.blend(clamp((phase == .quay ? elapsed : crossingSeconds - elapsed) / 0.92))
+    }
+    /// Far from the pier, in deep water with room to turn.
+    public var canHoist: Bool {
+        !chart.ports.isEmpty && phase == .free && distance(pos, Self.gate) > 114 && chart.terrain.heightAt(x, z) < -2.2 && chart.margin(x, z) > 6
+    }
     public var velocity: Vec2 {
         let s = sin(heading), c = -cos(heading)
         return Vec2(s * speed - c * sway, c * speed + s * sway)
@@ -70,11 +95,12 @@ public final class SkiffPilot: MovingHull {
     /// 0 on the pier, 1 at the oars.
     public var progress: Double {
         let k = clamp(elapsed / crossingSeconds)
-        return phase == .land ? 1 - k : phase == .board ? k : isActive ? 1 : 0
+        return phase == .land || phase == .quay ? 1 - k : isCrossing ? k : isActive ? 1 : 0
     }
     /// The oar on the side of the pier only opens outside of the channel.
     public var reach: Double {
-        if isSecured { return 0 }
+        if isSecured || isOnPier { return 0 }
+        if let port, phase == .anchor || phase == .depart { return Self.blend(clamp((distance(pos, port.berth) - 4) / 2)) }
         return phase == .launch || phase == .dock ? Self.blend(clamp((z - Self.warp) / 1.85)) : 1
     }
     /// 1 when the boarding plank stands up.
@@ -83,12 +109,12 @@ public final class SkiffPilot: MovingHull {
         if phase == .moored || phase == .land { return 1 - Self.blend(clamp((time - dockedAt) / 0.57)) }
         return isSecured ? 0 : 1
     }
-    /// The corners of the way back, the gate first.
-    public var waypoints: [Vec2] { path.map(\.at) }
+    /// The corners of the way, its end first.
+    public var waypoints: [Vec2] { (phase == .voyage ? ahead : path).map(\.at) }
 
     /// Free water where he would fall, with the way that the boat still has.
     public func clearSide(_ side: Double) -> Bool {
-        guard phase == .free, abs(side) == 1, chart.margin(x, z) >= 0.28 else { return false }
+        guard phase == .free, !canvas, hoist <= 0.02, abs(side) == 1, chart.margin(x, z) >= 0.28 else { return false }
         let v = velocity
         if fleet?.clearSide(place, side, v) == false { return false }
         let dx = cos(heading) * side * 3.85 + v.x * 0.81, dz = sin(heading) * side * 3.85 + v.z * 0.81
@@ -110,24 +136,38 @@ public final class SkiffPilot: MovingHull {
     func dropAnchor(_ side: Double) -> Bool {
         guard clearSide(side) else { return false }
         sway += HullResponse.recoil(side, Self.hull.massKg)
-        (turn, effort) = (0, 0)
+        (turn, effort, windHeel, pace) = (0, 0, 0, 1)
         change(.floating)
         return true
     }
     /// A swimmer has already climbed to the seat.
     func climbAboard() -> Bool {
         if phase == .floating { change(.free); return true }
+        if phase == .ashore { change(.depart); return true }
         guard board() else { return false }
         change(.launch)
         return true
     }
     func returnNow() -> Bool {
-        guard phase == .free else { return false }
+        guard phase == .free || phase == .voyage else { return false }
+        (port, canvas) = (nil, false)
         change(.brake)
+        return true
+    }
+    func head(to p: RegionalPort) -> Bool {
+        guard phase == .free || isAuto, p != port, chart.ports.contains(p) else { return false }
+        (port, canvas) = (p, false)
+        change(.brake)
+        return true
+    }
+    func toggleSail() -> Bool {
+        guard phase == .free, canvas || canHoist else { return false }
+        canvas.toggle()
         return true
     }
     func resume() -> Bool {
         guard isAuto else { return false }
+        (port, canvas) = (nil, false)
         change(.free)
         return true
     }
@@ -137,12 +177,30 @@ public final class SkiffPilot: MovingHull {
         change(.land)
         return true
     }
-    /// Back on its ropes at once: only for a new beginning.
-    func secure() {
+    /// From the pier of a port, `approach` metres before the boat.
+    func reboard(approach: Double) -> Bool {
+        guard phase == .ashore, port != nil else { return false }
+        crossingSeconds = Self.legSeconds + approach / 2.24
+        change(.reboard)
+        return true
+    }
+    /// Back on its ropes at once, at home or at a port: only for a new beginning.
+    func secure(at id: String? = nil) {
         (speed, turn, sway, effort, stroke, time) = (0, 0, 0, 0, 0, 0)
-        (x, z, heading, path) = (Self.berth.x, Self.berth.z, Self.tiedHeading, [Leg(Self.gate)])
+        (hoist, windHeel, pace, canvas) = (0, 0, 1, false)
+        (x, z, heading, path, ahead, port) = (Self.berth.x, Self.berth.z, Self.tiedHeading, [Leg(Self.gate)], [], nil)
         change(.tied)
+        if let id { _ = restore(at: id) }
         fleet?.reserve(place)
+    }
+    /// At the pier where an earlier visit ended. Every place comes from the chart, never from the save.
+    func restore(at id: String) -> Bool {
+        guard phase == .tied, time == 0, let p = chart.ports.first(where: { $0.site.id == id }) else { return false }
+        (port, x, z, heading) = (p, p.berth.x, p.berth.z, p.heading)
+        (speed, turn, sway, effort, hoist, windHeel, pace, canvas) = (0, 0, 0, 0, 0, 0, 1, false)
+        path = [Leg(Self.gate)] + chart.course(from: Self.gate, to: p, trail: [Self.gate]).map { Leg($0.at) }
+        change(.ashore)
+        return true
     }
 
     // MARK: Movement
@@ -163,20 +221,31 @@ public final class SkiffPilot: MovingHull {
 
     func tick(_ input: Helm, _ delta: Double) {
         guard isActive, delta.isFinite, delta > 0 else { return }
-        let frame = min(0.5, delta), steps = Int(ceil(frame * 120)), dt = frame / Double(steps)
+        let frame = min(0.5, delta)
+        // Only the clock of a passage under sail runs faster; the steps on the water stay as short.
+        let hurries = input.run && input.y >= 0 && abs(input.x) < 0.08
+        let isFast = canvas && (isAuto || hurries) && chart.terrain.heightAt(x, z) < -3.1
+        let goal = 1 + (isFast ? 3 * Self.blend(hoist) : 0)
+        pace = isAuto ? towards(pace, goal, frame * 3.8) : goal
+        let steps = Int(ceil(frame * pace * 120)), dt = frame * pace / Double(steps)
         for _ in 0..<steps where isActive {
             elapsed += dt
             time += dt
+            hoist = towards(hoist, canvas ? 1 : 0, (canvas ? 0.53 : 0.81) * dt)
             let before = pos
             var desired = 0.0
             switch phase {
             case .board: if elapsed >= crossingSeconds { change(.launch) }
             case .launch: desired = channel(outward: true, dt)
             case .free, .brake: desired = manual(input, dt)
-            case .return: desired = home(dt)
+            case .return, .voyage: desired = home(dt)
+            case .anchor: desired = approach(outward: false, dt)
+            case .quay: if elapsed >= crossingSeconds { landings += 1; change(.ashore) }
+            case .reboard: if elapsed >= crossingSeconds { change(.depart) }
+            case .depart: desired = approach(outward: true, dt)
             case .dock: desired = channel(outward: false, dt)
             case .land: if elapsed >= crossingSeconds { change(.tied) }
-            case .tied, .floating, .moored: break
+            case .tied, .floating, .moored, .ashore: break
             }
             travelled += distance(pos, before)
             effort = Self.near(effort, desired, 4.4, dt)
@@ -203,11 +272,13 @@ public final class SkiffPilot: MovingHull {
     private func manual(_ input: Helm, _ dt: Double) -> Double {
         let steering = phase == .free ? clamp(input.x, -1, 1) : 0, thrust = phase == .free ? clamp(input.y, -1, 1) : 0
         let power = abs(thrust) > 0.075 ? thrust : 0, rudder = abs(steering) > 0.075 ? steering : 0, hull = Self.hull, prior = heading
+        if canvas && (power < 0 || distance(pos, Self.gate) < 82 || chart.atLimit(x, z) || chart.terrain.heightAt(x, z) > -1.7) { canvas = false }
         turn = Self.near(turn, hull.turning(speed, rudder), 3.85 * hull.damping, dt)
         heading = Self.angle(heading + turn * dt)
         // Pulling against the way brakes before the oars drive the hull astern.
-        let force = power * (power > 0 ? (input.run ? 3.55 : 2.3) : 1.46), brake = force * speed < 0 || phase == .brake ? 1.65 : 0
-        speed += hull.acceleration(speed, force: force, stroke: 1 + 0.53 * sin(stroke), brake: brake) * dt
+        let force = power * (power > 0 ? (input.run ? 3.55 : 2.3) : 1.46) * (1 - hoist), brake = force * speed < 0 || phase == .brake ? 1.65 : 0
+        let wind = windSpeed(), pull = canvas ? hoist * wind * (0.277 + 0.179 * wind) : 0
+        speed += hull.acceleration(speed, force: force, stroke: 1 + 0.53 * sin(stroke), pull: pull, brake: brake) * dt
         sway = Self.near(sway, -0.26 * speed * turn, 3.2 * hull.damping, dt)
         let sx = sin(heading), cz = cos(heading), before = pos
         var dx = (sx * speed + cz * sway) * dt, dz = (-cz * speed + sx * sway) * dt
@@ -245,10 +316,24 @@ public final class SkiffPilot: MovingHull {
         if phase == .brake && hypot(speed, sway) < 0.11 {
             (speed, sway) = (0, 0)
             trail(before)
-            path = chart.course(from: pos, trail: waypoints).reversed()
-            change(.return)
+            let route: [Leg] = chart.course(from: pos, to: port, trail: path.map(\.at)).reversed()
+            if port == nil {
+                path = route
+            } else {
+                ahead = route
+                if distance(pos, path[path.count - 1].at) > 1e-6 { path.append(Leg(pos)) }
+            }
+            change(port == nil ? .return : .voyage)
         }
         return max(abs(power), abs(rudder) * 0.76)
+    }
+
+    /// The speed that the wind gives on this bearing. Who steers trims the yard; tacking is part of the number.
+    private func windSpeed() -> Double {
+        if !canvas && hoist == 0 { windHeel = 0; return 0 }
+        let w = LakeWind.drive(time, heading, hoist)
+        windHeel = w.heel
+        return w.speed
     }
 
     private func point(_ goal: Double, _ dt: Double) -> Double {
@@ -271,17 +356,28 @@ public final class SkiffPilot: MovingHull {
     }
 
     private func home(_ dt: Double) -> Double {
-        let next = path[path.count - 1], d = distance(pos, next.at), prior = heading
+        let next = phase == .voyage ? ahead[ahead.count - 1] : path[path.count - 1], d = distance(pos, next.at), prior = heading
         var bearing = atan2(next.at.x - x, z - next.at.z)
         if let arc = next.arc { bearing = arc.start + Self.angle(arc.end - arc.start) * clamp(1 - d / arc.length) }
-        let error = d > 0.03 ? point(bearing, dt) : 0, cruise = 3.55
+        let error = d > 0.03 ? point(bearing, dt) : 0
+        if !chart.ports.isEmpty {
+            canvas = (next.through || d > 45) && distance(pos, Self.gate) > 114 && error < 0.22 && chart.terrain.heightAt(x, z) < -2
+        }
+        let cruise = 3.55 + hoist * (windSpeed() - 3.55)
         let aim = error > 0.71 ? 0 : next.through ? cruise : min(cruise, (2 * 1.6 * d).squareRoot())
         speed = towards(speed, aim, dt * (speed > aim ? 1.75 : 1.28))
         let step = min(speed * dt, d), k = d < 1e-8 ? 1 : step / d
         guard advance(prior, (next.at.x - x) * k, (next.at.z - z) * k, next.at, dt) else { return 0 }
         if step >= d {
             if !next.through { speed = 0 }
-            if path.count > 1 { path.removeLast() } else { change(.dock) }
+            if phase == .voyage {
+                path.append(Leg(next.at))
+                if ahead.count > 1 { ahead.removeLast() } else { change(.anchor) }
+            } else if path.count > 1 {
+                path.removeLast()
+            } else {
+                change(.dock)
+            }
         }
         return min(1, 0.39 + speed * 0.18)
     }
@@ -300,5 +396,28 @@ public final class SkiffPilot: MovingHull {
             if !outward { dockedAt = time; trips += 1 }
         }
         return 0.63
+    }
+
+    /// Between the last mark of a port and its pier, always with the bow to the lake.
+    private func approach(outward: Bool, _ dt: Double) -> Double {
+        guard let p = port else { return 0 }
+        let goal = outward ? p.approach : p.berth, prior = heading, d = distance(pos, goal), error = point(p.heading, dt)
+        let target = error > 0.04 ? 0 : min(1.78, (2 * 1.16 * d).squareRoot())
+        speed = towards(speed, outward ? target : -target, 1.27 * dt)
+        let step = min(abs(speed) * dt, d), k = d < 1e-8 ? 1 : step / d
+        guard advance(prior, (goal.x - x) * k, (goal.z - z) * k, goal, dt) else { return 0 }
+        if step >= d {
+            (heading, turn, speed, sway) = (p.heading, 0, 0, 0)
+            if outward {
+                // From here only the way home counts, not the visits before.
+                path = chart.course(from: pos, trail: path.map(\.at)).reversed()
+                port = nil
+                change(.free)
+            } else {
+                crossingSeconds = Self.legSeconds + distance(p.site.at, p.gate) / 2.24
+                change(.quay)
+            }
+        }
+        return 0.57
     }
 }

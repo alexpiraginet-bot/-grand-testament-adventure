@@ -1,4 +1,5 @@
-// Where a hull can go: port of the parts of src/lake-voyage-water.ts for the lake in front of the village.
+// Where a hull can go: port of src/lake-voyage-water.ts. Without ports it holds the lake in front of the village; with them,
+// the passages to the piers around the whole lake.
 import Foundation
 
 public struct Leg: Equatable, Sendable {
@@ -16,22 +17,28 @@ final class LakeChart {
 
     /// Half of the skiff and some water.
     private static let radius = Fleet.length * 0.5 * Fleet.plans[Fleet.skiff].scale + 0.27
-    private static let depth = 0.74, exit = Vec2(21.4, 775)
+    /// Two marks in deep water: south of the fleet, and off the headland before Genesaré.
+    private static let depth = 0.74, exit = Vec2(21.4, 775), headland = Vec2(-2300, 4420)
 
     let terrain: Terrain
     let gate: Vec2
     private let limit: Double
-    private let lanes: [Lane]
+    private var lanes: [Lane]
+    /// The piers with a proven passage from the gate; none when only the village is open.
+    private(set) var ports: [RegionalPort] = []
+    /// The ones that the first mark sees, and what is known of the others from the second.
+    private var direct: Set<String> = [], around: [String: Bool] = [:]
+    private var hasSpine = false
     private var tile = (Int.max, Int.max), shoals: [Vec2] = [], local: [Lane] = []
     /// Boats that left their place leave their lane free.
     var fleet: SkiffGuard?
     private func isFree(_ l: Lane) -> Bool { l.boat.map { fleet?.isVacated($0) == true } ?? false }
 
-    /// `story` is the boat of the last mission.
-    init(_ terrain: Terrain, gate: Vec2, piers: [(x: Double, z: Double, length: Double, half: Double)], story: Vec2?) {
+    /// `story` is the boat of the last mission, `ports` the piers that stand on this ground.
+    init(_ terrain: Terrain, gate: Vec2, piers: [(x: Double, z: Double, length: Double, half: Double)], story: Vec2?, ports plans: [RegionalPort] = []) {
         self.terrain = terrain
         self.gate = gate
-        limit = terrain.size * 0.5 - 65
+        limit = terrain.extent * 0.5 - 65
         // The whole drift of a boat at work is kept free, with its length and its beam.
         var lanes = Fleet.plans.enumerated().filter { $0.offset != Fleet.skiff }.map { id, plan in
             let along = plan.drift + 3.08 * plan.scale
@@ -40,7 +47,26 @@ final class LakeChart {
         }
         lanes += piers.map { Lane(a: Vec2($0.x, $0.z), b: Vec2($0.x, $0.z + $0.length), radius: Self.radius + $0.half + 0.15) }
         if let story { lanes.append(Lane(a: story, b: story, radius: 9.5)) }
+        for p in plans {
+            lanes.append(Lane(a: p.site.at, b: p.point(p.length + RegionalPort.end), radius: Self.radius + 1))
+            let m = p.mooring, half = 3.08 * m.scale
+            lanes.append(Lane(a: p.point(m.u - half, m.v), b: p.point(m.u + half, m.v), radius: Self.radius + 1.58 * m.scale, boat: CargoBoat.ids[p.site.id]))
+        }
         self.lanes = lanes
+        let leaves = !plans.isEmpty && clear(gate, Self.exit)
+        hasSpine = leaves && clear(Self.exit, Self.headland)
+        ports = plans.filter { p in
+            if leaves && clear(Self.exit, p.approach) { direct.insert(p.site.id); return true }
+            return passesHeadland(p)
+        }
+    }
+
+    private func passesHeadland(_ p: RegionalPort) -> Bool {
+        guard hasSpine else { return false }
+        if let known = around[p.site.id] { return known }
+        let open = clear(Self.headland, p.approach)
+        around[p.site.id] = open
+        return open
     }
 
     func atLimit(_ x: Double, _ z: Double) -> Bool { max(abs(x), abs(z)) > limit - 4 }
@@ -115,13 +141,14 @@ final class LakeChart {
         }
     }
 
-    /// The way back to the gate in sailing order. The mark in deep water is rounded with a curve where there is room.
-    func course(from pos: Vec2, trail: [Vec2]) -> [Leg] {
-        let raw = plan(pos, trail)
+    /// The way to a port, or back to the gate, in sailing order. The marks in deep water are rounded with a curve where there
+    /// is room.
+    func course(from pos: Vec2, to port: RegionalPort? = nil, trail: [Vec2]) -> [Leg] {
+        let raw = plan(pos, port, trail)
         var legs: [Leg] = []
         for (i, b) in raw.enumerated() {
             let a = i > 0 ? raw[i - 1] : pos
-            guard i + 1 < raw.count, b == Self.exit else { legs.append(Leg(b)); continue }
+            guard i + 1 < raw.count, b == Self.exit || b == Self.headland else { legs.append(Leg(b)); continue }
             let c = raw[i + 1], incoming = distance(a, b), outgoing = distance(b, c), reach = min(122, incoming * 0.29, outgoing * 0.29)
             let u = (a.x - b.x) / incoming, v = (a.z - b.z) / incoming, r = (c.x - b.x) / outgoing, s = (c.z - b.z) / outgoing
             if reach < 48 || u * r + v * s > 0.73 { legs.append(Leg(b)); continue }
@@ -139,29 +166,55 @@ final class LakeChart {
         return legs
     }
 
-    private func plan(_ pos: Vec2, _ trail: [Vec2]) -> [Vec2] {
-        let direct = clear(pos, gate)
-        if direct { return [gate] }
-        if let near = nearDock(pos, trail) { return near }
-        if clear(pos, Self.exit) { return [Self.exit, gate] }
-        return trail.reversed()
+    /// In coves that no mark sees the way he came is the way out. The channel of the pier at home is never cut short.
+    private func plan(_ pos: Vec2, _ port: RegionalPort?, _ trail: [Vec2]) -> [Vec2] {
+        let goal = port?.approach ?? gate
+        let suffix = port.map { direct.contains($0.site.id) } ?? true ? [goal] : [Self.headland, goal]
+        if port != nil && distance(pos, gate) < 1e-6 { return [Self.exit] + suffix }
+        if port == nil, let from = ports.first(where: { distance(pos, $0.approach) < 1e-6 }) {
+            return direct.contains(from.site.id) ? [Self.exit, goal] : [Self.headland, Self.exit, goal]
+        }
+        let straight = clear(pos, goal)
+        if straight && (port == nil || distance(pos, goal) > 240 || fleet?.isOccupied(pos, goal) != true) { return [goal] }
+        if let near = nearDock(pos, port, trail) { return near }
+        if straight { return [goal] }
+        let via = port.map(passesHeadland) ?? false
+        if via && distance(pos, Self.headland) < distance(pos, Self.exit) && clear(pos, Self.headland) { return [Self.headland, goal] }
+        if clear(pos, Self.exit) { return [Self.exit] + suffix }
+        if (via || port == nil && hasSpine) && clear(pos, Self.headland) { return via ? [Self.headland, goal] : [Self.headland, Self.exit, goal] }
+        return trail.reversed() + (port == nil ? [] : [Self.exit] + suffix)
     }
 
-    /// A short way over the last marks, when a moored hull hides the gate.
-    private func nearDock(_ pos: Vec2, _ trail: [Vec2]) -> [Vec2]? {
-        if distance(pos, gate) > 240 { return nil }
+    /// A short way when a moored hull or the piles hide the pier: around its end, or over the last marks.
+    private func nearDock(_ pos: Vec2, _ port: RegionalPort?, _ trail: [Vec2]) -> [Vec2]? {
+        let goal = port?.approach ?? gate
+        if distance(pos, goal) > 240 { return nil }
         var best: [Vec2]?, budget = 600.0, last = pos, travelled = 0.0
+        /// Used only when a lent boat lies across every other way.
+        var fallback: [Vec2]?, cost = 600.0
+        if let port {
+            let side: Double = port.coords(pos.x, pos.z).v < 0 ? -1 : 1
+            for lateral in [8.0, 12, 24, 32, 46] {
+                let corner = port.point(port.length + RegionalPort.channel, side * lateral), way = distance(pos, corner) + distance(corner, goal)
+                guard way < budget, clear(pos, corner), clear(corner, goal) else { continue }
+                if fleet?.isOccupied(pos, corner) == true || fleet?.isOccupied(corner, goal) == true {
+                    if way < cost { (fallback, cost) = ([corner, goal], way) }
+                } else {
+                    (best, budget) = ([corner, goal], way)
+                }
+            }
+        }
         for i in trail.indices.suffix(32).reversed() {
             let mark = trail[i]
             travelled += distance(last, mark)
             if travelled >= budget || !clear(last, mark) || fleet?.isOccupied(last, mark) == true { break }
-            let rest = distance(mark, gate)
-            if travelled + rest < budget && clear(mark, gate) && fleet?.isOccupied(mark, gate) != true {
-                best = trail[i...].reversed() + (rest > 1e-6 ? [gate] : [])
+            let rest = distance(mark, goal)
+            if travelled + rest < budget && clear(mark, goal) && fleet?.isOccupied(mark, goal) != true {
+                best = trail[i...].reversed() + (rest > 1e-6 ? [goal] : [])
                 budget = travelled + rest
             }
             last = mark
         }
-        return best
+        return best ?? fallback
     }
 }
