@@ -47,13 +47,15 @@ public struct Grip: Equatable, Sendable {
     public var top, floor, heading: Double
     public var alignment: Double?
     public var boat = false
+    /// Which boat of the fleet.
+    public var vessel: Int?
     /// The hands find stone instead of wood.
     public var stone = false
     public var helm: Double?
     public init(point: Vec2, edge: Vec2, top: Double, floor: Double, heading: Double,
-                alignment: Double? = nil, boat: Bool = false, helm: Double? = nil) {
+                alignment: Double? = nil, boat: Bool = false, vessel: Int? = nil, helm: Double? = nil) {
         self.point = point; self.edge = edge; self.top = top; self.floor = floor; self.heading = heading
-        self.alignment = alignment; self.boat = boat; self.helm = helm
+        self.alignment = alignment; self.boat = boat; self.vessel = vessel; self.helm = helm
     }
 }
 

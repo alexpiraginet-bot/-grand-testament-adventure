@@ -152,7 +152,8 @@ public final class GameSimulation {
         tasks.bind(save.id, village)
         fishing = world.quay?.piers.first.map(Fishing.init)
         ride = world.quay.flatMap { quay in
-            BoatRide(world.terrain, piers: quay.piers.map { ($0.x, $0.z, $0.length, $0.half, $0.top) }, story: WorldMeta.point(world.terrain.meta.points.barco))
+            BoatRide(world.terrain, piers: quay.piers.map { ($0.x, $0.z, $0.length, $0.half, $0.top) }, story: WorldMeta.point(world.terrain.meta.points.barco),
+                     solids: quay.sight)
         }
         moorings = Mooring.lines(world.quay?.piers ?? [])
         rest = BenchRest(world.physics)
@@ -528,7 +529,7 @@ public final class GameSimulation {
         case .ride(let action):
             guard let said = ride?.use(action, hero, loaded: carrying) else { break }
             life.say(said)
-            did(Deed(id: "ride:" + action.rawValue))
+            did(Deed(id: "ride:" + action.name))
             if action == .deck { focus = nil }
         case .greetSailor(let boat): _ = neighbours?.greet(boat, hero.pos, time: time)
         case .creel(let step):
