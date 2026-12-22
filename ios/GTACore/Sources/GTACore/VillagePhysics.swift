@@ -195,6 +195,16 @@ public final class VillagePhysics {
         return found
     }
 
+    /// What stops the body in the cell of a point.
+    func solids(at x: Double, _ z: Double) -> [Obstacle] { volumes.at(x, z) }
+
+    /// The solids and houses of every cell between two corners.
+    func cells(from a: Vec2, to b: Vec2) -> [(solids: [Obstacle], homes: [Dwelling])] {
+        (Int(floor(a.x / cell))...Int(floor(b.x / cell))).flatMap { i in
+            (Int(floor(a.z / cell))...Int(floor(b.z / cell))).map { j in (volumes.cells[i + j * 65536] ?? [], nearby.cells[i + j * 65536] ?? []) }
+        }
+    }
+
     public func homesNear(_ p: Vec2) -> [Dwelling] { nearby.at(p.x, p.z) }
 
     /// The house whose floor contains the point.

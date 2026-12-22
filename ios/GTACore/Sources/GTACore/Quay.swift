@@ -260,6 +260,7 @@ public struct StoneWalls {
             }
             var grip = Grip(point: point, edge: step(gap), top: top, floor: top, heading: face)
             grip.stone = true
+            grip.rise = rise
             return grip
         }
         return nil

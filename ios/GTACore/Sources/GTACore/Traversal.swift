@@ -1,6 +1,6 @@
 // Port of src/traversal.ts: fixed 1/120 s substeps for walking, jumping, falling, wading, swimming,
-// climbing and riding a deck. The running vault (traversal-vault.ts) and the dive (free-dive.ts)
-// are not ported yet; the original runs without them when a space offers neither.
+// climbing, riding a deck and the running vault (StoneVault.swift). The dive (free-dive.ts) is not
+// ported yet; the original runs without it when a space offers none.
 import Foundation
 
 public enum Motion {
@@ -51,6 +51,8 @@ public struct Grip: Equatable, Sendable {
     public var vessel: Int?
     /// The hands find stone instead of wood.
     public var stone = false
+    /// How high the stone is above the feet that reach for it, 0 for wood.
+    public var rise = 0.0
     public var helm: Double?
     public init(point: Vec2, edge: Vec2, top: Double, floor: Double, heading: Double,
                 alignment: Double? = nil, boat: Bool = false, vessel: Int? = nil, helm: Double? = nil) {
@@ -70,6 +72,8 @@ public struct TravelSpace {
     public var wave: ((_ x: Double, _ z: Double) -> Double)?
     public var ledge: ((_ p: Vec2, _ y: Double, _ heading: Double, _ drive: Drive, _ speed: Double) -> Grip?)?
     public var climbEnd: ((Grip) -> Void)?
+    /// Asked at a running take-off from the ground.
+    public var vault: ((_ p: Vec2, _ y: Double, _ heading: Double, _ drive: Drive, _ vx: Double, _ vz: Double) -> RunningVault?)?
     public init(support: @escaping (Double, Double, Double, Bool) -> Double) { self.support = support }
 }
 
@@ -78,7 +82,7 @@ public final class Traversal {
     public enum Button: String, Sendable { case jump, swim, climb }
     public enum Catch: String, Sendable { case step, load }
     public struct Totals: Equatable, Sendable {
-        public var jumps = 0, falls = 0, landings = 0, entries = 0, climbs = 0, kicks = 0
+        public var jumps = 0, falls = 0, landings = 0, entries = 0, climbs = 0, kicks = 0, vaults = 0
         public var swum = 0.0
     }
     private struct Climb { var grip: Grip; var start: Vec2; var fromY, fromHeading, time: Double }
@@ -104,6 +108,9 @@ public final class Traversal {
     private var initialized = false, last = Vec2(0, 0)
     private var grip: Grip?
     private var climb: Climb?
+    private var vault: RunningVault?
+    /// The last landing, timed at the contact inside the frame. Only the knees follow it.
+    private var impactAt = -Double.infinity, impactPower = 0.0
     private var fallFrom = 0.0
     private var running = false, catchAt = -Double.infinity, catchPower = 0.0
 
@@ -111,11 +118,35 @@ public final class Traversal {
 
     public var standing: Bool { !airborne && !swimming && climb == nil }
     public var climbing: Bool { climb != nil }
+    public var vaulting: Bool { vault != nil }
+    /// Jumping from a boat over its side.
+    public var isClearingBoat: Bool { dismount > 0 }
     public var onStone: Bool { (grip ?? climb?.grip)?.stone ?? false }
     /// What he can hold is the side of a boat.
     public var atBoat: Bool { grip?.boat ?? false }
-    /// Camera datum. It differs from y only during the vault, not ported yet.
-    public var followY: Double { y }
+    /// Camera datum. It differs from y only while he passes over a wall.
+    public var followY: Double { vault?.followY ?? y }
+
+    /// What the body needs to know about water, air, walls and landings.
+    public var pose: HeroMotion {
+        var m = HeroMotion()
+        (m.swim, m.stroke, m.depth) = (swim, stroke, depth)
+        (m.air, m.vy, m.land, m.stumble) = (air, vy, land, stumble)
+        if let vault { m.vault = vault.pose; return m }
+        if let c = climb {
+            m.climb = max(0, c.time) / Motion.climbSeconds
+            m.isAtPier = c.grip.alignment != nil
+            m.stone = c.grip.rise
+            m.ledgeY = c.grip.top - y
+            m.ledgeZ = (c.grip.edge.x - last.x) * sin(c.grip.heading) - (c.grip.edge.z - last.z) * cos(c.grip.heading)
+            return m
+        }
+        if grip?.alignment != nil { m.isAtPier = true; return m }
+        if airborne { m.clearance = max(0, y - ground); return m }
+        let age = clock - impactAt
+        if age < 0.53 && depth < 0.61 { m.impact = .init(age: age, power: impactPower) }
+        return m
+    }
     public var button: Button { grip != nil ? .climb : swimming ? .swim : .jump }
     public var mode: Mode {
         if climb != nil { return .climb }
@@ -150,12 +181,12 @@ public final class Traversal {
 
     /// For an explicit cut, restore or a separately driven pose.
     public func reset(_ p: Vec2, floor: Double, free: Bool = true) {
-        catchAt = -.infinity; caughtOn = nil; running = false
+        catchAt = -.infinity; impactAt = -.infinity; caughtOn = nil; running = false
         clearEvents()
         initialized = true; aboard = false; platformSpeed = 0
         buffer = 0; grace = 0; boost = 0; cooldown = 0; sinceWet = 0; dismount = 0
         vx = 0; vz = 0; vy = 0; air = 0; land = 0; recovery = 0
-        climb = nil; grip = nil
+        climb = nil; grip = nil; vault = nil
         ground = floor
         depth = free ? max(0, -floor) : 0
         y = free ? max(floor, -Motion.waterline) : floor
@@ -256,9 +287,10 @@ public final class Traversal {
             recovery = max(0, recovery - h / 0.516)
             land = max(recovery, land - 3.45 * h)
             if standing { grace = Motion.grace }
-            if buffer > 0 && grace > 0 && !swimming && recovery < 0.52 { takeOff(body.pos, drive, world) }
+            if buffer > 0 && grace > 0 && !swimming && recovery < 0.52 { takeOff(body, drive, world) }
             grace = max(0, grace - h)
             buffer = max(0, buffer - h)
+            if vault != nil && passOver(body, world, h, check: i == 0) { continue }
             let push = swimming ? sin(Double.pi * boost / Motion.boostTime) : 0
             boost = max(0, boost - h)
             steer(body, drive, ux, uz, intent, moving, push, h)
@@ -305,13 +337,38 @@ public final class Traversal {
         } else { buffer = Motion.buffer }
     }
 
-    private func takeOff(_ p: Vec2, _ drive: Drive, _ world: TravelSpace) {
+    /// One step over the wall. False when the way closed: he falls from where he is, never through it.
+    private func passOver(_ body: Walker, _ world: TravelSpace, _ h: Double, check: Bool) -> Bool {
+        guard var v = vault else { return false }
+        guard let q = v.step(body.pos, y, h, world, check: check) else {
+            vault = nil
+            if v.elapsed > 0 { vx = 0; vz = 0; vy = min(vy, 0.4) }
+            return false
+        }
+        vault = v
+        body.pos = Vec2(q.at.x, q.at.z)
+        body.heading = lerpAngle(body.heading, atan2(v.ux, -v.uz), 1 - exp(-15.5 * h))
+        (y, vy, vx, vz) = (q.at.y, q.vy, v.ux * v.speed, v.uz * v.speed)
+        ground = world.support(body.pos.x, body.pos.z, y, false)
+        fallFrom = max(fallFrom, y)
+        if q.done {
+            vault = nil
+            totals.vaults += 1
+            vertical(world, body.pos, 0)
+        }
+        air = towards(air, airborne ? 1 : 0, h * 9.5)
+        return true
+    }
+
+    private func takeOff(_ body: Walker, _ drive: Drive, _ world: TravelSpace) {
+        let p = body.pos
         grace = 0
         buffer = 0
         let room = world.ceiling(p.x, p.z, y) - bodyHeight - y
         guard room > 0.065 else { return }
         let load = drive.loaded ? 0.77 : 1
         vy = Motion.launch * load * (1 - 0.46 * ease(depth / Motion.swimStart)) + (aboard ? platformSpeed : 0)
+        vault = standing && !wet && !aboard && recovery == 0 && drive.jump ? world.vault?(p, y, body.heading, drive, vx, vz) : nil
         airborne = true
         fallFrom = y
         leap = true
@@ -380,7 +437,7 @@ public final class Traversal {
             if y > headroom && vy > 0 { y = max(old, headroom); vy = 0 }
             fallFrom = max(fallFrom, y)
             let uphill = !aboard && floor > old && floor == upright
-            if y <= upright && (vy <= 0 || uphill) { touchDown(upright) }
+            if y <= upright && (vy <= 0 || uphill) { touchDown(upright, h) }
         } else {
             y = upright
             vy = 0
@@ -404,10 +461,13 @@ public final class Traversal {
         }
     }
 
-    private func touchDown(_ upright: Double) {
+    private func touchDown(_ upright: Double, _ h: Double) {
         impactHeight = max(0, fallFrom - upright)
+        impactAt = -.infinity
         if depth < 0.61 {
             let force = clamp((-vy - 1.2) / 6.6)
+            impactAt = clock - min(h, (upright - y) / max(0.01, -vy))
+            impactPower = force
             landed = max(landed, force)
             land = max(land, force)
             // The normal component only. Water cushions the step a long fall costs.
