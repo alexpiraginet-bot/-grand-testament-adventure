@@ -48,7 +48,12 @@ private func turned(_ p: Point3, _ q: Rotation3) -> Point3 {
 public final class LoosePieces {
     private struct Piece { let chunk, at: Int; let rest: SceneryInstance }
     /// Consecutive instances of one chunk.
-    public struct Run: Equatable, Sendable { public let chunk: Int; public let instances: Range<Int> }
+    public struct Run: Equatable, Sendable {
+        public let chunk: Int
+        public let instances: Range<Int>
+        /// The same run after `n` other instances.
+        public func after(_ n: Int) -> Run { Run(chunk: chunk, instances: instances.lowerBound + n..<instances.upperBound + n) }
+    }
 
     private let pieces: [[Piece]]
     private let ranges: [(near: Double, far: Double)]

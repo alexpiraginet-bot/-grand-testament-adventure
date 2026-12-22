@@ -7,16 +7,28 @@ public struct SpokenLine: Equatable, Sendable {
 }
 
 public final class StreetTalk {
-    /// Services of a stall. The ones that need trade, milling or baking wait for those parts of the game.
-    private static let service: [Service: String] = [
-        .well: "O poço tem água fresca.", .seat: "Descanse à sombra.",
-    ]
-    private static let advice = [
+    private static func service(_ kind: Service) -> String {
+        switch kind {
+        case .grains: return "Leve os grãos ao moinho. Guarde um pouco para as galinhas."
+        case .potter: return "Leve um jarro meu para outra banca e receba duas moedas."
+        case .fruit: return "Com uma moeda você compra figos para a viagem."
+        case .fish: return "Posso trocar dois punhados de grãos por uma moeda."
+        case .bakery: return "Compro o pão do seu forno. Se precisar de um, eu vendo também."
+        case .well: return "O poço tem água fresca."
+        case .seat: return "Descanse à sombra."
+        }
+    }
+    private static let gossip = [
+        "O forno fica no pátio. Use farinha e água para fazer o pão.",
+        "As galinhas se aproximam quando você traz grãos.",
+        "Entre nas casas e procure os cestos. O moinho fica perto.",
+        "Na olaria sempre há um jarro para levar a outra banca.",
+        "Na rua do lago, os burros aceitam água do cantil.",
+        "Ao cair da noite, procure uma lamparina nos quartos.",
         "Se seguir a trilha, você chega à margem do lago.",
-        "Os barcos ficam depois das últimas casas, junto ao cais.",
-        "Cuidado com os jarros na porta. O barro quebra fácil.",
-        "Pode subir pelo muro baixo do pátio, ele é firme.",
+        "Para ver a vila ao pôr do sol, descanse sobre uma esteira.",
     ]
+    static func words(_ r: Resident) -> String { r.station.map { service($0.kind) } ?? gossip[(r.occupation + r.id) % gossip.count] }
 
     private var queue: [(line: SpokenLine, from: Double, until: Double)] = []
     private var met: [Int: Double] = [:]
@@ -32,8 +44,12 @@ public final class StreetTalk {
     func greet(_ r: Resident, label: String) {
         let hello = met[r.id].map { now - $0 > 8 ? "Que bom ver você de novo! " : "" } ?? "A paz esteja com você. "
         met[r.id] = now
-        let words = r.station.flatMap { Self.service[$0.kind] } ?? Self.advice[(r.occupation + r.id) % Self.advice.count]
-        queue = [(SpokenLine(speaker: label, text: hello + words), now, now + 5.2)]
+        queue = [(SpokenLine(speaker: label, text: hello + Self.words(r)), now, now + 5.2)]
+    }
+
+    func say(_ line: SpokenLine, to id: Int, _ seconds: Double) {
+        met[id] = now
+        queue = [(line, now, now + seconds)]
     }
 
     /// The hero speaks at the contact and the person answers a little later.

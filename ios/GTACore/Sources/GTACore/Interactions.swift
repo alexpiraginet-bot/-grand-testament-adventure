@@ -13,6 +13,10 @@ public struct ActionTarget: Equatable, Sendable {
     public let label: String
     public let anchor: Vec2
     public let height: Double
+    /// Just outside its own surface, for the line of sight.
+    public var sight: Vec2?
+    /// Costs something, so it never comes before the free choice at the same place.
+    public var explicit = false
     /// Its own rules already said that he can reach it.
     public var reached = false
 
@@ -24,13 +28,13 @@ public struct ActionTarget: Equatable, Sendable {
 
     func reachable(_ hero: Walker, height feet: Double, clearLine: (Vec2, Vec2) -> Bool) -> Bool {
         reached || distance(hero.pos, anchor) <= Self.reach(kind) && abs(feet - height) <= Self.rise && off(hero) <= Self.cone
-            && clearLine(hero.pos, anchor)
+            && clearLine(hero.pos, sight ?? anchor)
     }
 
     /// Things to do before people to talk to, then the one most squarely in front of him, then the nearest.
     static func ranked(_ targets: [ActionTarget], _ hero: Walker, height: Double, clearLine: (Vec2, Vec2) -> Bool) -> [ActionTarget] {
         targets.enumerated().filter { $0.element.reachable(hero, height: height, clearLine: clearLine) }
-            .map { (order: ($0.element.kind.rawValue, $0.element.off(hero), distance(hero.pos, $0.element.anchor), $0.offset), target: $0.element) }
+            .map { (order: ($0.element.kind.rawValue, $0.element.off(hero), distance(hero.pos, $0.element.anchor), $0.element.explicit ? 1 : 0, $0.offset), target: $0.element) }
             .sorted { $0.order < $1.order }.map(\.target)
     }
 }

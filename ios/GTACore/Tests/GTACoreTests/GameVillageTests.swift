@@ -139,6 +139,76 @@ final class GameVillageTests: XCTestCase {
         XCTAssertTrue(pieces.drawn(objects, hero: g.hero.pos, detail: 1, limit: 512).instances.isEmpty)
     }
 
+    func testHeGrindsBakesSellsAndRests() throws {
+        let g = try game(), market = try XCTUnwrap(g.market)
+        /// Stands where the thing is offered and presses.
+        func use(_ action: GameSimulation.Action, near p: Vec2) {
+            for k in 0..<48 {
+                let a = Double(k) * .pi / 8, r = 0.7 + Double(k / 16) * 0.3, spot = Vec2(p.x + sin(a) * r, p.z - cos(a) * r)
+                guard g.canStand(spot) else { continue }
+                put(g, spot, heading(from: spot, to: p))
+                for _ in 0..<6 where g.hasChoice && g.action != action { g.switchTarget() }
+                if g.action == action { return run(g, 0.05, action: true) }
+            }
+            XCTFail("\(action) was never offered")
+        }
+        func fixture(_ kind: Fixture.Kind) {
+            let home = g.world.homes.first { h in h.fixtures.contains { $0.kind == kind } }!, f = home.fixtures.first { $0.kind == kind }!
+            use(.fixture(kind, home.id), near: buildingPoint(home.plan, f.x, f.z))
+        }
+        fixture(.mill)
+        XCTAssertEqual(g.life.job?.kind, .mill)
+        run(g, 2.2)
+        XCTAssertEqual(g.life.bag.flour, 1)
+        fixture(.oven)
+        run(g, 4.2)
+        XCTAssertEqual(g.life.bag.bread, 1, g.notice)
+        let bakery = try XCTUnwrap(market.stations.first { $0.kind == .bakery }), coins = g.life.trade.coins
+        use(.station(bakery.id), near: bakery.at)
+        XCTAssertEqual(g.life.trade.coins, coins + 1)
+        XCTAssertEqual(g.life.bag.bread, 0)
+        fixture(.mat)
+        XCTAssertEqual(g.life.period, .sunset)
+    }
+
+    func testFireAndTheMillFollowTheWorkOfTheHouse() throws {
+        guard let file = SceneryTests.file else { throw XCTSkip("run node ios/tools/assar-cenario.mjs first") }
+        let g = try game(), scenery = try file.get(), hearths = try Hearths(scenery, homes: g.world.homes), life = g.life
+        let home = g.world.homes.first { h in h.fixtures.contains { $0.kind == .lamp } }!, lamp = home.fixtures.first { $0.kind == .lamp }!
+        let at = buildingPoint(home.plan, lamp.x, lamp.z)
+        func names(_ hero: Vec2) -> [String: Int] {
+            let d = hearths.drawn(life, hero: hero, time: 3, range: 39, limit: 768)
+            XCTAssertEqual(d.runs.last?.instances.upperBound ?? 0, d.instances.count)
+            return Dictionary(uniqueKeysWithValues: d.runs.map { (scenery.chunks[$0.chunk].name, $0.instances.count) })
+        }
+        // Most houses begin with a lamp burning.
+        if life.lamps.contains(home.id) { life.use(.lamp, home.id) }
+        let others = names(at)["Casa / flame"] ?? 0
+        XCTAssertNil(hearths.light(life, hero: at, time: 3))
+        life.use(.lamp, home.id)
+        XCTAssertEqual(names(at)["Casa / flame"], others + 1)
+        let light = try XCTUnwrap(hearths.light(life, hero: at, time: 3))
+        near(Double(light.at.y), home.plan.y + 1.017, 1e-4)
+        XCTAssertNil(hearths.light(life, hero: Vec2(at.x + 60, at.z), time: 3), "through the walls")
+
+        let miller = g.world.homes.first { h in h.fixtures.contains { $0.kind == .mill } }!, mill = miller.fixtures.first { $0.kind == .mill }!
+        let stone = buildingPoint(miller.plan, mill.x, mill.z)
+        XCTAssertNil(names(stone)["Casa / kernels"])
+        XCTAssertEqual(names(stone)["Casa / rotor"], names(stone)["Casa / lever"])
+        life.use(.mill, miller.id)
+        XCTAssertEqual(names(stone)["Casa / kernels"], 1)
+        near(Hearths.millAngle(1, 0.5), 1 + .pi)
+        near(Hearths.millAngle(1, 1), 1 + 2 * .pi)
+        // Lamps outside burn at dusk and at night, never in the morning.
+        XCTAssertEqual(Hearths.glow(DayLight(), time: 3), Float3(0, 0, 0))
+        let night = Hearths.glow(DayLight(.night), time: 3)
+        XCTAssertGreaterThan(night.x, 1.2)
+        XCTAssertGreaterThan(night.z, 0.4)
+        XCTAssertGreaterThan(hearths.pierHalos(night.z, hero: Vec2(-3.65, 338)).count, 3)
+        XCTAssertEqual(Set(scenery.chunks.map(\.glow)), [0, 1, 2, 3])
+        for v in [1, 0.56, 0.38, 1.0837] as [Float] { XCTAssertEqual(halfFloat(v), Float16(v).bitPattern, accuracy: 1) }
+    }
+
     func testPeopleAnswerAndMakeWay() throws {
         let g = try game(), people = try XCTUnwrap(g.people), stall = Street.complete.market[2].approach
         put(g, stall, 0)
@@ -148,6 +218,8 @@ final class GameVillageTests: XCTestCase {
         for _ in 0..<120 {
             g.hero.heading = heading(from: g.hero.pos, to: r.pos)
             run(g, 1.0 / 60)
+            // A stall within reach comes first. The player can choose the person.
+            for _ in 0..<4 { if case .talk? = g.action { break } else { g.switchTarget() } }
             if case .talk? = g.action { break }
         }
         guard case .talk(let id)? = g.action else { return XCTFail("offered \(String(describing: g.target?.label))") }

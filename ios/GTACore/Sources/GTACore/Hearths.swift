@@ -1,0 +1,119 @@
+// What moves and burns in the houses, after src/village-furnishings.ts and src/domestic-pose-mill.ts: the upper stone and
+// its lever, the grain, the fire of the oven and of the lamps, and the light they throw in the room.
+import Foundation
+
+public final class Hearths {
+    private enum Shape: String, CaseIterable { case rotor, lever, flame, embers, kernels }
+    private struct Mount { let house: Int, kind: Fixture.Kind, x, y, z, rot: Double }
+
+    /// A round glow that always faces the camera. Same layout as `Halo` in Shaders.metal.
+    public struct Halo: Sendable {
+        public var at: Float3
+        public var size: Float
+        /// 0 for a room, 1 for a lamp of the piers; then its strength.
+        public var look: SIMD4<Float>
+    }
+
+    private let chunks: [Shape: Int]
+    private let mounts: [Mount]
+    private let piers: [Float3]
+
+    public init(_ s: SceneryFile, homes: [Dwelling]) throws {
+        var found: [Shape: Int] = [:]
+        for (i, c) in s.chunks.enumerated() where c.isPlaced {
+            if let shape = Shape.allCases.first(where: { c.name == "Casa / " + $0.rawValue }) { found[shape] = i }
+        }
+        guard found.count == Shape.allCases.count else { throw SceneryError.damaged("fogo e moinho") }
+        chunks = found
+        piers = s.quay.lamps.map { Float3(Float($0[0]), Float($0[1]), Float($0[2])) }
+        mounts = homes.flatMap { h in
+            h.fixtures.filter { [.mill, .oven, .lamp].contains($0.kind) }.map { f in
+                let p = buildingPoint(h.plan, f.x, f.z)
+                return Mount(house: h.id, kind: f.kind, x: p.x, y: h.plan.y, z: p.z, rot: h.plan.rot + atan2(-f.x, -f.z))
+            }
+        }
+    }
+
+    /// Takes hold, turns once and lets go.
+    static func millAngle(_ rest: Double, _ progress: Double) -> Double {
+        let t = max(0, min(1, (progress - 0.175) / 0.65))
+        return rest + 2 * .pi * t * t * (3 - 2 * t)
+    }
+
+    private static func flicker(_ m: Mount, _ t: Double) -> Double {
+        let quick = 0.063 * sin(t * 24.63 + m.z)
+        return 0.96 + 0.055 * sin(t * 13 + m.x) + quick
+    }
+
+    /// Everything within `range`, chunk by chunk, for the list that is written in every frame.
+    public func drawn(_ life: Household, hero: Vec2, time: Double, range: Double, limit: Int) -> (instances: [SceneryInstance], runs: [LoosePieces.Run]) {
+        var lists: [Shape: [SceneryInstance]] = [:]
+        func put(_ shape: Shape, _ m: Mount, up: Double, out: Double = 0, turn: Double, scale: Double = 1) {
+            var i = SceneryInstance(x: Float(m.x + sin(m.rot) * out), y: Float(m.y + up), z: Float(m.z + cos(m.rot) * out), turn: Float(remainder(turn, 2 * .pi)))
+            let h = halfFloat(Float(scale))
+            i.scale = [h, h, h, 0]
+            lists[shape, default: []].append(i)
+        }
+        for m in mounts where hypot(m.x - hero.x, m.z - hero.z) < range {
+            let work = life.job.flatMap { $0.house == m.house && $0.kind.rawValue == m.kind.rawValue ? $0 : nil }
+            switch m.kind {
+            case .mill:
+                let progress = work.map { 1 - $0.remaining / $0.kind.seconds } ?? 0, angle = Self.millAngle(m.rot, progress)
+                put(.rotor, m, up: 0, turn: angle)
+                var lever = SceneryInstance(x: Float(m.x + 0.214 * cos(angle)), y: Float(m.y + 0.445), z: Float(m.z - 0.214 * sin(angle)), turn: 0)
+                // Leans a little into the yard: the shortest turn from upright to that direction.
+                let lean = 0.17, w = 1 + (1 - lean * lean).squareRoot(), size = (w * w + lean * lean).squareRoot()
+                lever.rotation = SIMD4([lean * cos(m.rot), 0, -lean * sin(m.rot), w].map { Int16($0 / size * 32767) })
+                lists[.lever, default: []].append(lever)
+                if work != nil { put(.kernels, m, up: 0.436 - 0.053 * progress, turn: m.rot, scale: 1 - 0.39 * progress) }
+            case .lamp:
+                if life.lamps.contains(m.house) { put(.flame, m, up: 0.797, turn: m.rot, scale: Self.flicker(m, time)) }
+            case .oven:
+                if work != nil { put(.embers, m, up: 0.16, out: 0.48, turn: m.rot, scale: 0.38 + 0.64 * Self.flicker(m, time)) }
+            default: break
+            }
+        }
+        var all: [SceneryInstance] = [], runs: [LoosePieces.Run] = []
+        for shape in Shape.allCases {
+            let list = (lists[shape] ?? []).prefix(max(0, limit - all.count))
+            if list.isEmpty { continue }
+            runs.append(LoosePieces.Run(chunk: chunks[shape]!, instances: all.count..<all.count + list.count))
+            all += list
+        }
+        return (all, runs)
+    }
+
+    /// The nearest fire of the house he is in. It never shines through the walls of another one.
+    public func light(_ life: Household, hero: Vec2, time: Double) -> (at: Float3, strength: Float, halo: Halo)? {
+        guard let here = life.physics.home(at: hero)?.id else { return nil }
+        let baking = life.job.map { $0.house == here && $0.kind == .oven } ?? false, burning = life.lamps.contains(here)
+        let lit = mounts.filter { $0.house == here && (($0.kind == .lamp && burning) || ($0.kind == .oven && baking)) }
+        func away(_ m: Mount) -> Double { hypot(m.x - hero.x, m.z - hero.z) }
+        guard let m = lit.min(by: { away($0) < away($1) }) else { return nil }
+        let wick = m.kind == .lamp, out = wick ? 0 : 0.48, up = (wick ? 0.797 : 0.21) + 0.08
+        let halo = Float3(Float(m.x + sin(m.rot) * out), Float(m.y + up), Float(m.z + cos(m.rot) * out))
+        let at = wick ? halo + Float3(0, 0.14, 0) : halo + Float3(Float(sin(m.rot) * 0.31), 0, Float(cos(m.rot) * 0.31))
+        return (at, Float((wick ? 3.4 : 1.8) * Self.flicker(m, time)), Halo(at: halo, size: 0.56, look: [0, 0.6, 0, 0]))
+    }
+
+    /// How strongly the lamps of the doors, their light on the walls and the lamps of the piers burn.
+    public static func glow(_ day: DayLight, time t: Double) -> Float3 {
+        let slow = 0.056 * sin(7.47 * t), wave = 1 + slow + 0.048 * sin(13.171 * t + 0.17) + 0.029 * cos(29.429 * t)
+        let k = max(0, min(1, (Double(day.environment) - 0.13) / 0.42)), dark = 1 - k * k * (3 - 2 * k)
+        let pier = dark * (0.5 + 0.028 * sin(13 * t) + 0.021 * sin(6.41 * t))
+        let evening = Double(day.sky.y + day.sky.z), wall = 0.21 * Double(day.sky.y) + 0.35 * Double(day.sky.z)
+        return Float3(Float(1.46 * wave * evening), Float(wall * wave), day.sky.x > 0.98 ? 0 : Float(pier))
+    }
+
+    public func pierHalos(_ strength: Float, hero: Vec2) -> [Halo] {
+        guard strength > 0.005, hypot(hero.x - 23, hero.z - 351) < 178 else { return [] }
+        return piers.map { Halo(at: $0, size: 0.99, look: [1, min(1, 1.36 * strength), 0, 0]) }
+    }
+}
+
+/// Positive numbers of ordinary size only.
+func halfFloat(_ v: Float) -> UInt16 {
+    guard v > 6.2e-5 else { return 0 }
+    let bits = v.bitPattern, exponent = Int(bits >> 23) - 127 + 15
+    return UInt16(min(exponent, 30) << 10) + UInt16((bits & 0x7fffff) >> 13)
+}

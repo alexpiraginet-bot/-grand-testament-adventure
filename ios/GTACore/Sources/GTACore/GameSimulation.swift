@@ -60,7 +60,10 @@ public struct CameraPose: Equatable, Sendable {
 }
 
 public final class GameSimulation {
-    public enum Action: Equatable, Sendable { case call, openDoor(Int), closeDoor(Int), object(ObjectPrompt.Action), talk(Int), passage(Int) }
+    public enum Action: Equatable, Sendable {
+        case call, openDoor(Int), closeDoor(Int), object(ObjectPrompt.Action), talk(Int), gift(Int), passage(Int)
+        case fixture(Fixture.Kind, Int), station(Int), fillAtShore
+    }
 
     public let world: Cafarnaum
     public let hero = Walker()
@@ -73,8 +76,15 @@ public final class GameSimulation {
     public let objects: ObjectPhysics?
     public let people: Townspeople?
     public let talk = StreetTalk()
+    /// Bread, water, coins, lamps and the time of day, and the stalls where they change hands.
+    public let life: Household
+    public let market: MarketPlay?
+    public private(set) var light = DayLight()
     /// Short editorial message, such as asking for room for the door.
-    public private(set) var notice = ""
+    public var notice: String { life.notice }
+    /// The same button could also do something else here.
+    public private(set) var hasChoice = false
+    private var focus: Action?
     public private(set) var time = 0.0
     public var yaw = 0.0, pitch = 0.2
     public private(set) var walkTime = 0.0, walkWeight = 0.0
@@ -84,15 +94,19 @@ public final class GameSimulation {
     /// Rings on the lake around the hero.
     public private(set) var contacts = LakeContacts()
 
-    private var noticeLeft = 0.0
     private var shown: CameraPose?
     private static let margin = 60.0
 
-    public init(_ world: Cafarnaum, save: Save, objects: ObjectPhysics? = nil, people: Townspeople? = nil) {
+    /// `village` keeps what he did in the houses and at the stalls.
+    public init(_ world: Cafarnaum, save: Save, objects: ObjectPhysics? = nil, people: Townspeople? = nil, village: KeyValueStore? = nil) {
         self.world = world
         self.save = save
         self.objects = objects
         self.people = people
+        life = Household(world.physics)
+        life.bind(save.id, village)
+        light = DayLight(life.period)
+        market = people.map { [life] in MarketPlay($0.market, life) }
         let progress = save.progress(world.episode.id)
         let resumed = progress.missionsDone > 0 && progress.missionsDone < world.episode.missoes.count
         if resumed { missions = MissionState(restoring: world.episode, goals: world.goals, missionsDone: progress.missionsDone) }
@@ -151,7 +165,6 @@ public final class GameSimulation {
         time += dt
         look(input)
         let playing = missions.phase != .intro
-        let physics = world.physics
         var drive = Drive()
         if playing {
             let fx = sin(yaw), fz = -cos(yaw), rx = cos(yaw), rz = sin(yaw)
@@ -163,15 +176,15 @@ public final class GameSimulation {
         drive.loaded = objects?.hands.carrying ?? false
         let space = travel(playing)
         motion.update(dt, hero, drive, space)
-        physics.step(dt, player: hero.pos)
+        life.tick(dt, hero.pos)
+        market?.tick(dt)
+        light.update(life.period, dt)
         live(dt, input, playing)
         contacts.wade(hero.pos, speed: hypot(motion.vx, motion.vz), ground: max(world.terrain.heightAt(hero.pos), world.quay?.deck(hero.pos.x, hero.pos.z) ?? -.infinity), time: time)
         contacts.swim(hero.pos, heading: hero.heading, stroke: motion.stroke, speed: hypot(motion.vx, motion.vz), swimming: motion.swimming,
                       entry: motion.splash, time: time)
         animate(dt)
 
-        noticeLeft = max(0, noticeLeft - dt)
-        if noticeLeft == 0 { notice = "" }
         // Decide on this frame's position, as the prompt is painted from the previous one.
         let call = input.action && playing ? use(availableTarget(), input) : false
         let events = missions.step(world.episode, world.goals, pos: hero.pos,
@@ -253,58 +266,75 @@ public final class GameSimulation {
         guard let target else { return false }
         switch target.action {
         case .call: return true
-        case .openDoor(let id), .closeDoor(let id):
-            if world.physics.toggle(id, from: hero.pos) == .standClear { say("Dê um passo para o lado e deixe a porta girar.", 3) }
+        case .openDoor(let id), .closeDoor(let id): life.toggleDoor(id, hero.pos)
+        case .fixture(let kind, let house): life.use(kind, house)
+        case .station(let id):
+            market?.use(id)
+            people?.crowd.near.first { $0.station?.id == id }?.attention = 2.3
+        case .fillAtShore:
+            life.bag.water = Satchel.limit
+            life.persist()
+            life.say("Cantil cheio. Guarde a água para a caminhada.", 2.6)
         case .object(let action):
             guard let objects, objects.hands.use(action, hero, feet: motion.y, down: input.actionHeld) else { break }
-            if case .take = action { say(ObjectHands.hint, 3.8) }
+            if case .take = action { life.say(ObjectHands.hint) }
         case .talk(let id):
             if let r = people?.crowd.greet(id) { talk.greet(r, label: StreetCrowd.label(r)) }
+        case .gift(let id):
+            if let r = people?.crowd.greet(id), let line = market?.offer(StreetCrowd.label(r)) { talk.say(line, to: id, 4.1) }
+            focus = nil
         case .passage(let id):
             if let bump = people?.crowd.askPassage(id, hero.pos, heading: hero.heading, height: motion.y) { talk.exchange(bump) }
         }
         return false
     }
 
-    private func say(_ text: String, _ seconds: Double) { notice = text; noticeLeft = seconds }
+    /// The next thing the button could do here.
+    public func switchTarget() {
+        let list = missions.phase == .intro ? [] : candidates().map(\.action)
+        guard list.count > 1 else { return }
+        let now = focus.flatMap(list.firstIndex(of:)) ?? 0
+        focus = list[(now + 1) % list.count]
+        target = availableTarget()
+    }
+
+    private func availableTarget() -> ActionTarget? {
+        let list = candidates()
+        hasChoice = list.count > 1
+        if let chosen = list.first(where: { $0.action == focus }) { return chosen }
+        focus = nil
+        return list.first
+    }
 
     /// What is in his hands, then the mission, then things to do, then people.
-    private func availableTarget() -> ActionTarget? {
+    private func candidates() -> [ActionTarget] {
         let feet = motion.y
         func here(_ action: Action, _ label: String) -> ActionTarget {
             ActionTarget(action: action, kind: .act, label: label, anchor: hero.pos, height: feet, reached: true)
         }
-        if let hands = objects?.hands, hands.carrying { return hands.prompts(hero, feet: feet).first.map { here(.object($0.action), $0.label) } }
-        guard motion.standing else { return nil }
-        if missions.phase == .play, case .call(let at, let radius, _) = world.goals[missions.mission], distance(hero.pos, at) <= radius { return here(.call, "Chamar") }
-        if world.floor(hero.pos.x, hero.pos.z) < -0.52 { return nil }
-        var targets = doorTargets()
+        if let hands = objects?.hands, hands.carrying { return hands.prompts(hero, feet: feet).prefix(1).map { here(.object($0.action), $0.label) } }
+        guard motion.standing else { return [] }
+        if missions.phase == .play, case .call(let at, let radius, _) = world.goals[missions.mission], distance(hero.pos, at) <= radius { return [here(.call, "Chamar")] }
+        let wet = motion.depth > 0
+        var targets = wet && motion.depth <= 0.82 && life.bag.water < Satchel.limit ? [here(.fillAtShore, "Encher cantil")] : []
+        if world.floor(hero.pos.x, hero.pos.z) < -0.52 { return targets }
+        targets += life.targets(hero.pos) + (market?.targets(hero.pos) ?? [])
         for p in objects?.hands.prompts(hero, feet: feet) ?? [] {
             targets.append(ActionTarget(action: .object(p.action), kind: .act, label: p.label, anchor: p.anchor, height: feet, reached: true))
         }
         if let crowd = people?.crowd {
             let near = Dictionary(uniqueKeysWithValues: crowd.near.prefix(40).map { ($0.id, $0) })
             for o in crowd.talkable(hero.pos) {
-                if let r = near[o.resident] { targets.append(ActionTarget(action: .talk(o.resident), kind: .talk, label: o.label, anchor: r.pos, height: r.y)) }
+                guard let r = near[o.resident] else { continue }
+                targets.append(ActionTarget(action: .talk(r.id), kind: .talk, label: o.label, anchor: r.pos, height: r.y))
+                if life.trade.figs > 0 {
+                    targets.append(ActionTarget(action: .gift(r.id), kind: .talk, label: "Oferecer figos · " + StreetCrowd.label(r), anchor: r.pos, height: r.y, explicit: true))
+                }
             }
-            if motion.depth <= 0, world.quay?.deck(hero.pos.x, hero.pos.z) == nil, let o = crowd.passageOffer(hero.pos, heading: hero.heading, height: feet),
+            if !wet, world.quay?.deck(hero.pos.x, hero.pos.z) == nil, let o = crowd.passageOffer(hero.pos, heading: hero.heading, height: feet),
                let r = near[o.resident] { targets.append(ActionTarget(action: .passage(o.resident), kind: .talk, label: o.label, anchor: r.pos, height: r.y)) }
         }
-        return ActionTarget.ranked(targets, hero, height: feet) { [physics = world.physics] in physics.clearLine($0, $1) }.first
-    }
-
-    private func doorTargets() -> [ActionTarget] {
-        world.physics.homesNear(hero.pos).compactMap { h in
-            let b = h.plan, p = localPoint(b, hero.pos.x, hero.pos.z)
-            guard let door = world.physics.doors[h.id], !door.moving, abs(p.z - b.d / 2) < 2.2, abs(p.x - h.gate.x) < 2 else { return nil }
-            let depth = h.gate.z - 0.15
-            // Between an open leaf and the side wall the leaf hides the doorway: reach its inner rail instead.
-            let behind = door.open && p.z < depth && localPoint(door.leaf, hero.pos.x, hero.pos.z).z < 0
-            let anchor = behind ? buildingPoint(door.leaf, door.leaf.hx * 0.66, -0.15)
-                : buildingPoint(b, h.gate.x + 0.07, depth + (p.z >= depth ? 0.092 : -0.092))
-            return ActionTarget(action: door.open ? .closeDoor(h.id) : .openDoor(h.id), kind: .act, label: door.open ? "Fechar porta" : "Abrir porta",
-                                anchor: anchor, height: min(b.y, world.physics.heightAt(hero.pos.x, hero.pos.z) + 0.41))
-        }
+        return ActionTarget.ranked(targets, hero, height: feet) { [physics = world.physics] in physics.clearLine($0, $1) }
     }
 
     private func look(_ input: GameInput) {

@@ -51,9 +51,12 @@ public struct SceneryFile {
         }
         public let piers: [Pier]
         public let hulls, walk, sight: [[Double]]
+        /// Flames of the oil lamps: x, y, z.
+        public let lamps: [[Double]]
 
         fileprivate var isWhole: Bool {
             piers.allSatisfy { $0.knots.count == 2 && $0.knots.joined().allSatisfy { $0.count == 4 } } && hulls.allSatisfy { $0.count == 5 }
+                && lamps.allSatisfy { $0.count == 3 }
                 && (walk + sight).allSatisfy { $0.count == 7 }
         }
     }
@@ -103,7 +106,7 @@ public struct SceneryFile {
         indices = vertices.upperBound..<vertices.upperBound + header.indices * 2
         soilTexels = indices.upperBound..<indices.upperBound + header.soil.columns * header.soil.rows * 2
         rockFaces = (soilTexels.upperBound + 3) & ~3..<((soilTexels.upperBound + 3) & ~3) + header.rock * 36
-        guard header.version == 3, rockFaces.upperBound == full else { throw SceneryError.damaged("versão") }
+        guard header.version == 4, rockFaces.upperBound == full else { throw SceneryError.damaged("versão") }
         let body = Data(try inflate(file[16 + json..<16 + json + packed], full))
         guard body.count == full else { throw SceneryError.damaged("conteúdo") }
         self.body = body
@@ -140,6 +143,10 @@ public struct SceneryChunk: Sendable {
     public let isCover: Bool
     /// Some of its instances belong to loose objects: their last two bytes hold the index of the object plus one.
     public let isMovable: Bool
+    /// A shape that `Hearths` places: fire, turning stone and lever.
+    public let isPlaced: Bool
+    /// Burns at certain hours: 1 wick at a door, 2 its light on the wall, 3 lamp of a pier.
+    public let glow: Int
     public let low, size: Float3
     public let wind, brightness, instanceBrightness: Float
     public let near, far: Float
@@ -158,6 +165,7 @@ public struct SceneryChunk: Sendable {
         isDoor = u(1) & 16 != 0
         isCover = u(1) & 32 != 0
         isMovable = u(1) & 64 != 0
+        isPlaced = u(1) & 128 != 0
         (vertexStart, vertexCount, indexStart, indexCount, instanceStart, instanceCount) = (u(2), u(3), u(4), u(5), u(6), u(7))
         low = Float3(f(8), f(9), f(10))
         size = Float3(f(11), f(12), f(13))
@@ -166,6 +174,7 @@ public struct SceneryChunk: Sendable {
         radius = f(22)
         area = f(23) <= f(25) ? (f(23), f(24), f(25), f(26)) : nil
         name = names.indices.contains(u(27)) ? names[u(27)] : ""
+        glow = (["Pavios ao entardecer", "Reflexo nas fachadas", "Lamparinas a óleo"].firstIndex(where: name.hasPrefix) ?? -1) + 1
     }
 
     /// Instances are tested one by one while drawing, so here only the ones that cannot appear are left out.

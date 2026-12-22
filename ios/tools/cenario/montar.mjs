@@ -58,7 +58,9 @@ export async function assemble() {
   const roads = (await load('galilee-roads.ts')).galileeRoads(terrain), keep = missionRoutes(terrain);
   const cap = terrain.meta.places?.find(p => p.id === 'Capernaum') ?? {x: 0, z: 0};
   const town = world.houses(terrain, cap.x, cap.z, keep, {'muro-pedra': await wall(maps)}, maps, false, roads);
+  // Night on the piers and dusk in the streets, so that the lamps are recorded too. The app decides when they burn.
   const shore = new THREE.Scene();
+  shore.environmentIntensity = .171;
   const harbor = (await load('harbor.ts')).setupHarbor(shore, terrain, maps, false, undefined);
   const life = new ((await load('household.ts')).Household)(town.physics);
   const contents = (await load('village-furnishings.ts')).furnishings(town.homes, life, maps, false);
@@ -113,7 +115,7 @@ export async function assemble() {
     porto: {root: shore, at: p => harbor.update(0, p)},
     interior: {root: contents.group, at: p => contents.update(p, 0)},
     feira: {root: market.group, at: p => market.update(p, null, 0)},
-    bairro: {root: quarter.group, at: p => quarter.update(p, 0, 'morning')},
+    bairro: {root: quarter.group, at: p => quarter.update(p, 0, 'sunset')},
     telhados: {root: roofs.group, at: p => roofs.update(p, 0)},
     escadas: {root: ladders.group, at: p => ladders.update(p)},
     plantas: {root: props, at: p => props.userData.update(p.x, p.z, 0)},
@@ -146,7 +148,7 @@ async function quay(harbor, shore) {
   });
   const hulls = BOATS.map((plan, i) => ({...boatPose(plan, 0, i, () => 0), scale: plan.scale}))
     .map(b => [b.x, b.z, b.yaw, BOAT_METRES.length / 2 * b.scale, BOAT_METRES.beam / 2 * b.scale]);
-  return {piers, hulls, rock, deck: harbor.piers.map(p => ({x: p.x, z: p.z + p.length / 2, hx: p.half, hz: p.length / 2, rot: 0, bottom: -2, top: p.top}))};
+  return {piers, hulls, rock, lamps: harbor.lamps.map(l => [l.x, l.y, l.z]), deck: harbor.piers.map(p => ({x: p.x, z: p.z + p.length / 2, hx: p.half, hz: p.length / 2, rot: 0, bottom: -2, top: p.top}))};
 }
 
 const sample = g => {

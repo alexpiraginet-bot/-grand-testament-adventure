@@ -370,6 +370,8 @@ public final class VillagePhysics {
         moving.removeAll { !$0.moving }
     }
 
+    public var isMoving: Bool { !moving.isEmpty }
+
     public var openDoors: [Int] { homes.map(\.id).filter { doors[$0]?.open == true } }
 
     public func restore(open: [Int]? = nil) {
