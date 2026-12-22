@@ -1,4 +1,4 @@
-// Reader for the one skinned GLB of the first slice. Fails with a reason; there is never a substitute body.
+// Reader for a skinned GLB with a walk. Fails with a reason; there is never a substitute body.
 import Foundation
 
 public enum ModelError: Error, Equatable, CustomStringConvertible {
@@ -41,10 +41,73 @@ public struct SkinnedVertex: Sendable {
 /// Four floats with 4-byte alignment, so the vertex stays at 52 bytes.
 public struct Float4Packed: Sendable { public var x, y, z, w: Float }
 
-public final class SkinnedModel {
-    private struct Pose { var t: Float3; var r: Float4; var s: Float3 }
-    private struct Track { let node: Int; let path: String; let times: [Float]; let values: [Float4]; let stepped: Bool; let rest: Float4 }
+/// Keyframes of a walk, and the standing pose that the original derives from it: the running mean of 24 samples.
+public struct WalkClip {
+    public enum Path: String { case position = "translation", turn = "rotation", scale }
+    public struct Track {
+        /// Index in `Rig.joints`.
+        public let joint: Int
+        public let path: Path
+        let times: [Double], values: [SIMD4<Double>]
+        let stepped: Bool
+        let standing: SIMD4<Double>
 
+        public init(joint: Int, path: Path, times: [Double], values: [SIMD4<Double>], stepped: Bool = false) {
+            self.joint = joint; self.path = path; self.times = times; self.values = values; self.stepped = stepped
+            let end = times[times.count - 1]
+            var mean = Self.sample(path, times, values, 0, stepped)
+            for i in 1..<24 {
+                mean = Self.blend(path, mean, Self.sample(path, times, values, end * Double(i) / 24, stepped), 1 / Double(i + 1))
+            }
+            standing = mean
+        }
+
+        fileprivate static func blend(_ path: Path, _ a: SIMD4<Double>, _ b: SIMD4<Double>, _ t: Double) -> SIMD4<Double> {
+            guard path == .turn else { return a + (b - a) * t }
+            let q = Rotation3(a).slerp(to: Rotation3(b), t)
+            return SIMD4(q.x, q.y, q.z, q.w)
+        }
+        private static func sample(_ path: Path, _ times: [Double], _ values: [SIMD4<Double>], _ time: Double, _ stepped: Bool) -> SIMD4<Double> {
+            // Halve the range until `next` is the first key after `time`.
+            var low = 0, next = times.count
+            while low < next {
+                let middle = (low + next) / 2
+                if times[middle] > time { next = middle } else { low = middle + 1 }
+            }
+            if next == times.count { return values[next - 1] }
+            if next == 0 { return values[0] }
+            if stepped { return values[next - 1] }
+            return blend(path, values[next - 1], values[next], (time - times[next - 1]) / (times[next] - times[next - 1]))
+        }
+        fileprivate func value(_ time: Double, _ walk: Double) -> SIMD4<Double> {
+            walk > 0 ? Self.blend(path, standing, Self.sample(path, times, values, time, stepped), walk) : standing
+        }
+    }
+
+    public let duration: Double
+    private let tracks: [Track]
+    public init(_ tracks: [Track]) {
+        self.tracks = tracks
+        duration = tracks.map { $0.times[$0.times.count - 1] }.max() ?? 0
+    }
+
+    /// Writes the local transforms. `walk` 0 stands, 1 walks. The caller refreshes the rig.
+    func pose(_ rig: Rig, time: Double, walk: Double) {
+        let t = time.truncatingRemainder(dividingBy: duration)
+        for track in tracks {
+            let v = track.value(t, walk), joint = rig.joints[track.joint]
+            switch track.path {
+            case .position: joint.position = Triple(v.x, v.y, v.z)
+            case .turn: joint.turn = Rotation3(v)
+            case .scale: joint.scale = v.x
+            }
+        }
+    }
+}
+
+private extension Rotation3 { init(_ v: SIMD4<Double>) { self.init(x: v.x, y: v.y, z: v.z, w: v.w) } }
+
+public final class SkinnedModel {
     public private(set) var vertices: [SkinnedVertex] = []
     public let indices: [UInt32]
     public let jointCount: Int
@@ -56,11 +119,12 @@ public final class SkinnedModel {
     public private(set) var standingOffset: Float = 0
     public private(set) var standingHeight: Float = 0
 
-    private let rest: [Pose]
-    private let order: [(node: Int, parent: Int)]
-    private let joints: [Int]
-    private let inverseBind: [Mat4]
-    private let tracks: [Track]
+    public let clip: WalkClip
+    /// Joint of the skin to index in `Rig.joints`.
+    let joints: [Int]
+    let inverseBind: [Mat4]
+    private let nodes: [Rig.Node]
+    private let own: Rig
 
     public init(glb: Data) throws {
         let b = [UInt8](glb)
@@ -127,47 +191,49 @@ public final class SkinnedModel {
             func column(_ c: Int) -> Float4 { let o = i * 16 + c * 4; return Float4(m[o], m[o + 1], m[o + 2], m[o + 3]) }
             return Mat4(column(0), column(1), column(2), column(3))
         }
-        rest = try g.nodes.map { node in
-            guard node.matrix == nil else { throw ModelError.invalid("matrix nodes are not supported") }
-            let t = node.translation ?? [0, 0, 0], r = node.rotation ?? [0, 0, 0, 1], s = node.scale ?? [1, 1, 1]
-            guard t.count == 3, r.count == 4, s.count == 3 else { throw ModelError.invalid("node transform") }
-            return Pose(t: Float3(t[0], t[1], t[2]), r: Float4(r[0], r[1], r[2], r[3]), s: Float3(s[0], s[1], s[2]))
-        }
-        var visit: [(node: Int, parent: Int)] = []
+        var parents = [Int](repeating: -2, count: g.nodes.count)
         let sceneIndex = g.scene ?? 0
         guard g.scenes.indices.contains(sceneIndex) else { throw ModelError.invalid("scene") }
         var stack = g.scenes[sceneIndex].nodes.map { (node: $0, parent: -1) }
         while let next = stack.popLast() {
-            guard g.nodes.indices.contains(next.node), visit.count <= g.nodes.count else { throw ModelError.invalid("node tree") }
-            visit.append(next)
+            guard g.nodes.indices.contains(next.node), parents[next.node] == -2 else { throw ModelError.invalid("node tree") }
+            parents[next.node] = next.parent
             for child in g.nodes[next.node].children ?? [] { stack.append((node: child, parent: next.node)) }
         }
-        order = visit
+        // Nodes outside the scene stay in the list, at the top, so that indices keep their meaning.
+        let list = try zip(g.nodes, parents).map { node, parent -> Rig.Node in
+            guard node.matrix == nil else { throw ModelError.invalid("matrix nodes are not supported") }
+            let t = (node.translation ?? [0, 0, 0]).map(Double.init), r = (node.rotation ?? [0, 0, 0, 1]).map(Double.init)
+            let s = node.scale ?? [1, 1, 1]
+            guard t.count == 3, r.count == 4, s.count == 3 else { throw ModelError.invalid("node transform") }
+            guard abs(s[0] - s[1]) + abs(s[0] - s[2]) < 1e-3 else { throw ModelError.invalid("uneven scale") }
+            return Rig.Node(name: node.name ?? "", parent: max(-1, parent), position: Triple(t[0], t[1], t[2]),
+                            turn: Rotation3(x: r[0], y: r[1], z: r[2], w: r[3]), scale: Double(s[0]))
+        }
+        nodes = list
 
         guard let walk = g.animations.first(where: { $0.name?.lowercased() == "walk" }), !walk.channels.isEmpty
         else { throw ModelError.invalid("missing walk clip") }
-        var parsed: [Track] = []
-        var longest: Float = 0
+        var tracks: [WalkClip.Track] = []
         for channel in walk.channels {
-            guard let node = channel.target.node, rest.indices.contains(node), walk.samplers.indices.contains(channel.sampler) else { continue }
+            guard let node = channel.target.node, list.indices.contains(node), walk.samplers.indices.contains(channel.sampler),
+                  let path = WalkClip.Path(rawValue: channel.target.path) else { continue }
             let sampler = walk.samplers[channel.sampler]
             let interpolation = sampler.interpolation ?? "LINEAR"
             guard interpolation == "LINEAR" || interpolation == "STEP" else { throw ModelError.invalid("interpolation") }
-            let stepped = interpolation == "STEP"
-            let width = channel.target.path == "rotation" ? 4 : 3
-            let times = try read(sampler.input, 1), raw = try read(sampler.output, width)
+            let width = path == .turn ? 4 : 3
+            let times = try read(sampler.input, 1), raw = try read(sampler.output, width).map(Double.init)
             guard raw.count == times.count * width else { throw ModelError.invalid("keyframes") }
-            let values = (0..<times.count).map { i -> Float4 in
+            let values = (0..<times.count).map { i -> SIMD4<Double> in
                 let o = i * width
-                return Float4(raw[o], raw[o + 1], raw[o + 2], width == 4 ? raw[o + 3] : 0)
+                return SIMD4(raw[o], raw[o + 1], raw[o + 2], width == 4 ? raw[o + 3] : 0)
             }
-            longest = max(longest, times[times.count - 1])
-            let mean = Self.average(times, values, rotation: width == 4, stepped: stepped)
-            parsed.append(Track(node: node, path: channel.target.path, times: times, values: values, stepped: stepped, rest: mean))
+            tracks.append(WalkClip.Track(joint: node, path: path, times: times.map(Double.init), values: values, stepped: interpolation == "STEP"))
         }
-        guard longest > 0 else { throw ModelError.invalid("empty walk clip") }
-        tracks = parsed
-        duration = longest
+        clip = WalkClip(tracks)
+        guard clip.duration > 0 else { throw ModelError.invalid("empty walk clip") }
+        duration = Float(clip.duration)
+        own = Rig(list)
 
         func image(_ ref: GLTF.TextureRef?) -> Data? {
             guard let ref, let textures = g.textures, textures.indices.contains(ref.index), let images = g.images else { return nil }
@@ -207,51 +273,20 @@ public final class SkinnedModel {
         repairedVertices = panel.count
     }
 
-    private static func sample(_ times: [Float], _ values: [Float4], _ time: Float, rotation: Bool, stepped: Bool) -> Float4 {
-        guard let next = times.firstIndex(where: { $0 > time }) else { return values[values.count - 1] }
-        if next == 0 { return values[0] }
-        if stepped { return values[next - 1] }
-        let u = (time - times[next - 1]) / (times[next] - times[next - 1])
-        let a = values[next - 1], b = values[next]
-        return rotation ? slerp(a, b, u) : a + (b - a) * u
-    }
+    /// A skeleton of its own for one figure, in the pose of the file.
+    public func makeRig() -> Rig { Rig(nodes) }
 
-    /// Neutral pose: the running mean of 24 samples of the walk, as standingPose() in the original.
-    private static func average(_ times: [Float], _ values: [Float4], rotation: Bool, stepped: Bool) -> Float4 {
-        let end = times[times.count - 1]
-        var mean = sample(times, values, 0, rotation: rotation, stepped: stepped)
-        for i in 1..<24 {
-            let next = sample(times, values, end * Float(i) / 24, rotation: rotation, stepped: stepped)
-            let u = 1 / Float(i + 1)
-            mean = rotation ? slerp(mean, next, u) : mean + (next - mean) * u
-        }
-        return mean
+    /// What the vertex shader needs for a posed rig. The figure stands at the origin and looks where its root looks at turn 0.
+    public func jointMatrices(of rig: Rig) -> [Mat4] {
+        let home = rig.root.world.inverse
+        return zip(joints, inverseBind).map { (home * rig.joints[$0].world).matrix * $1 }
     }
 
     /// `walk` 0 stands, 1 walks. The model faces +Z; the caller turns it by π.
     public func jointMatrices(time: Float, walk: Float) -> [Mat4] {
-        var pose = rest
-        let t = time.truncatingRemainder(dividingBy: duration)
-        for track in tracks {
-            let rotation = track.path == "rotation"
-            var v = track.rest
-            if walk > 0 {
-                let moving = Self.sample(track.times, track.values, t, rotation: rotation, stepped: track.stepped)
-                v = rotation ? slerp(v, moving, walk) : v + (moving - v) * walk
-            }
-            switch track.path {
-            case "rotation": pose[track.node].r = v
-            case "translation": pose[track.node].t = Float3(v.x, v.y, v.z)
-            case "scale": pose[track.node].s = Float3(v.x, v.y, v.z)
-            default: break
-            }
-        }
-        var world = [Mat4](repeating: .identity, count: pose.count)
-        for (node, parent) in order {
-            let local = Mat4(translation: pose[node].t, rotation: pose[node].r, scale: pose[node].s)
-            world[node] = parent < 0 ? local : world[parent] * local
-        }
-        return (0..<jointCount).map { world[joints[$0]] * inverseBind[$0] }
+        clip.pose(own, time: Double(time), walk: Double(walk))
+        own.root.refresh()
+        return jointMatrices(of: own)
     }
 
     /// CPU skinning of one vertex, for bounds and tests. The renderer does this in the vertex shader.
