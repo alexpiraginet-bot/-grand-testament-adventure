@@ -9,9 +9,13 @@ public struct Cafarnaum {
     public let homes: [Dwelling]
     public let physics: VillagePhysics
     public let goals: [Goal]
+    /// Piers and shore, nil without the baked village.
+    public let quay: Quay?
+    public let walls: StoneWalls
 
-    /// `solids`: stalls, walls, jars, trees and the harbour, which only the baked village knows.
-    public init(meta: Data, heights: Data, episode: Data, solids: SceneryFile.Solids? = nil) throws {
+    /// `scenery`: stalls, walls, trees and the harbour, which only the baked village knows. The loose objects are not here:
+    /// `ObjectPhysics` adds theirs.
+    public init(meta: Data, heights: Data, episode: Data, scenery: SceneryFile? = nil) throws {
         let decoder = JSONDecoder()
         let world = try decoder.decode(WorldMeta.self, from: meta)
         let t = try Terrain(meta: world, cm: decodeHeights(decoder.decode(HeightsFile.self, from: heights)))
@@ -22,10 +26,17 @@ public struct Cafarnaum {
         self.episode = try decoder.decode(EpisodeData.self, from: episode)
         self.routes = routes
         homes = lots.enumerated().map { planDwelling(t, $0.element, id: $0.offset) }
-        let extras = solids.map { $0.village + $0.trees + $0.harbor } ?? []
-        physics = VillagePhysics(t, homes: homes, extras: extras.map(Obstacle.init(baked:)))
+        let solids = scenery?.solids
+        physics = VillagePhysics(t, homes: homes, extras: ((solids?.village ?? []) + (solids?.trees ?? [])).map(Obstacle.init(baked:)))
         goals = episodeGoals(world)
+        walls = StoneWalls((solids?.stones ?? []).map(Obstacle.init(baked:)))
+        quay = scenery.map { Quay($0.quay, rock: $0.rock) }
+        for box in (solids?.bodies ?? []).map(Obstacle.init(baked:)) + (quay?.bodies ?? []) { physics.addBody(box) }
+        for box in (solids?.screens ?? []).map(Obstacle.init(baked:)) + (quay?.sight ?? []) { physics.addScreen(box) }
     }
+
+    /// The boards of a pier, or the ground and the floors.
+    public func floor(_ x: Double, _ z: Double) -> Double { quay?.deck(x, z) ?? physics.heightAt(x, z) }
 }
 
 public struct GameInput: Sendable {
@@ -36,6 +47,8 @@ public struct GameInput: Sendable {
     public var lookX = 0.0, lookY = 0.0
     /// Presses since the last frame.
     public var jump = false, action = false
+    /// The finger is still on the action button: holding it throws what he carries.
+    public var actionHeld = false
     public init() {}
 }
 
@@ -47,14 +60,19 @@ public struct CameraPose: Equatable, Sendable {
 }
 
 public final class GameSimulation {
-    public enum Action: Equatable, Sendable { case call, openDoor(Int), closeDoor(Int) }
+    public enum Action: Equatable, Sendable { case call, openDoor(Int), closeDoor(Int), object(ObjectPrompt.Action), talk(Int), passage(Int) }
 
     public let world: Cafarnaum
     public let hero = Walker()
     public let motion = Traversal()
     public private(set) var missions = MissionState()
     public private(set) var save: Save
-    public private(set) var action: Action?
+    public private(set) var target: ActionTarget?
+    public var action: Action? { target?.action }
+    /// The things that can be pushed, taken and thrown, and the people of the streets. Tests of the bare world have neither.
+    public let objects: ObjectPhysics?
+    public let people: Townspeople?
+    public let talk = StreetTalk()
     /// Short editorial message, such as asking for room for the door.
     public private(set) var notice = ""
     public private(set) var time = 0.0
@@ -62,20 +80,19 @@ public final class GameSimulation {
     public private(set) var walkTime = 0.0, walkWeight = 0.0
     /// 100 is the original sensitivity.
     public var sensitivity = 100.0
-    /// Each substep on foot, before the walls stop him: place, height of the feet and velocity. For `ObjectPhysics.touch`.
-    public var onStride: ((_ at: Vec2, _ y: Double, _ vx: Double, _ vz: Double) -> Void)?
-    /// Something in his arms lowers his jump.
-    public var loaded = false
 
     /// Rings on the lake around the hero.
     public private(set) var contacts = LakeContacts()
 
     private var noticeLeft = 0.0
+    private var shown: CameraPose?
     private static let margin = 60.0
 
-    public init(_ world: Cafarnaum, save: Save) {
+    public init(_ world: Cafarnaum, save: Save, objects: ObjectPhysics? = nil, people: Townspeople? = nil) {
         self.world = world
         self.save = save
+        self.objects = objects
+        self.people = people
         let progress = save.progress(world.episode.id)
         let resumed = progress.missionsDone > 0 && progress.missionsDone < world.episode.missoes.count
         if resumed { missions = MissionState(restoring: world.episode, goals: world.goals, missionsDone: progress.missionsDone) }
@@ -89,11 +106,14 @@ public final class GameSimulation {
         }
         yaw = hero.heading
         // Restored on the floor, never on top of a roof.
-        motion.reset(hero.pos, floor: world.physics.heightAt(hero.pos.x, hero.pos.z))
+        motion.reset(hero.pos, floor: world.floor(hero.pos.x, hero.pos.z))
+        objects?.water.lake = .init(wave: { [unowned self] in self.waterHeight($0, $1) }, bed: { world.terrain.heightAt($0, $1) })
+        objects?.onHit = { [unowned self] in if $0.mass >= 10 { self.motion.catchStep(.load, speed: $0.speed) } }
     }
 
     public func canStand(_ p: Vec2) -> Bool {
         p.x.isFinite && p.z.isFinite && world.terrain.inside(p.x, p.z, margin: Self.margin) && !world.physics.blocked(p.x, p.z)
+            && world.quay?.occupied(p.x, p.z) != true && world.quay?.hull(p.x, p.z, from: p) != true
     }
 
     public func begin() { _ = missions.start() }
@@ -107,7 +127,9 @@ public final class GameSimulation {
         hero.heading = heading(from: hero.pos, to: world.goals[0].at)
         yaw = hero.heading
         pitch = 0.2
-        motion.reset(hero.pos, floor: world.physics.heightAt(hero.pos.x, hero.pos.z))
+        motion.reset(hero.pos, floor: world.floor(hero.pos.x, hero.pos.z))
+        objects?.reset()
+        talk.clear()
     }
 
     public var distanceToGoal: Double? { missions.distanceToGoal(world.goals, hero.pos) }
@@ -138,18 +160,12 @@ public final class GameSimulation {
             drive.run = input.run
             drive.jump = input.jump
         }
-        var space = TravelSpace { x, z, y, standing in physics.supportAt(x, z, feetY: y, grounded: standing) }
-        space.ceiling = { physics.ceilingAt($0, $1, feetY: $2) }
-        space.riser = { physics.riserAt($0, $1, feetY: $2) }
-        drive.loaded = loaded
-        space.move = { [terrain = world.terrain, motion, onStride] p, dx, dz, y, standing in
-            if standing && motion.standing { onStride?(p, y, motion.vx, motion.vz) }
-            return physics.moveBody(p, dx: dx, dz: dz, feetY: y, grounded: standing) { !terrain.inside($0, $1, margin: Self.margin) }
-        }
-        space.wave = { [unowned self] in self.waterHeight($0, $1) }
+        drive.loaded = objects?.hands.carrying ?? false
+        let space = travel(playing)
         motion.update(dt, hero, drive, space)
         physics.step(dt, player: hero.pos)
-        contacts.wade(hero.pos, speed: hypot(motion.vx, motion.vz), ground: world.terrain.heightAt(hero.pos), time: time)
+        live(dt, input, playing)
+        contacts.wade(hero.pos, speed: hypot(motion.vx, motion.vz), ground: max(world.terrain.heightAt(hero.pos), world.quay?.deck(hero.pos.x, hero.pos.z) ?? -.infinity), time: time)
         contacts.swim(hero.pos, heading: hero.heading, stroke: motion.stroke, speed: hypot(motion.vx, motion.vz), swimming: motion.swimming,
                       entry: motion.splash, time: time)
         animate(dt)
@@ -157,18 +173,7 @@ public final class GameSimulation {
         noticeLeft = max(0, noticeLeft - dt)
         if noticeLeft == 0 { notice = "" }
         // Decide on this frame's position, as the prompt is painted from the previous one.
-        let near = playing ? availableAction() : nil
-        var call = false
-        if input.action, let near {
-            switch near {
-            case .call: call = true
-            case .openDoor(let id), .closeDoor(let id):
-                if physics.toggle(id, from: hero.pos) == .standClear {
-                    notice = "Dê um passo para o lado e deixe a porta girar."
-                    noticeLeft = 3
-                }
-            }
-        }
+        let call = input.action && playing ? use(availableTarget(), input) : false
         let events = missions.step(world.episode, world.goals, pos: hero.pos,
                                    groundHeight: world.terrain.heightAt(hero.pos), action: call, dt: dt)
         for event in events {
@@ -177,7 +182,7 @@ public final class GameSimulation {
             }
         }
         if playing { save.playSeconds += dt }
-        action = playing ? availableAction() : nil
+        target = playing ? availableTarget() : nil
         return events
     }
 
@@ -191,16 +196,115 @@ public final class GameSimulation {
         return save
     }
 
-    private func availableAction() -> Action? {
-        guard motion.standing else { return nil }
-        if missions.phase == .play, case .call(let at, let radius, _) = world.goals[missions.mission], distance(hero.pos, at) <= radius { return .call }
-        var best: (id: Int, distance: Double)?
-        for h in world.physics.homesNear(hero.pos) {
-            let gate = buildingPoint(h.plan, h.gate.x, h.gate.z), d = distance(gate, hero.pos)
-            if d < 2.3 && d < best?.distance ?? .infinity { best = (h.id, d) }
+    // MARK: The world around him
+
+    /// Ground, piers, walls, boats and people, as the walking body meets them.
+    private func travel(_ playing: Bool) -> TravelSpace {
+        let physics = world.physics, terrain = world.terrain, quay = world.quay, crowd = people?.crowd, motion = motion, objects = objects, talk = talk
+        var space = TravelSpace { x, z, y, standing in
+            max(physics.supportAt(x, z, feetY: y, grounded: standing), quay?.height(x, z) ?? -.infinity)
         }
-        guard let best, let door = world.physics.doors[best.id], !door.moving else { return nil }
-        return door.open ? .closeDoor(best.id) : .openDoor(best.id)
+        space.ceiling = { physics.ceilingAt($0, $1, feetY: $2) }
+        space.riser = { physics.riserAt($0, $1, feetY: $2) }
+        space.wave = { [unowned self] in self.waterHeight($0, $1) }
+        let edge: (Double, Double) -> Bool = { !terrain.inside($0, $1, margin: Self.margin) }
+        space.move = { p, dx, dz, y, standing in
+            if standing && motion.standing { objects?.touch(p, feet: y, vx: motion.vx, vz: motion.vz) }
+            let other: (Double, Double) -> Bool = { x, z in
+                if edge(x, z) { return true }
+                guard let quay else { return false }
+                return quay.hull(x, z, from: p) || quay.height(x, z) > y + (standing ? bodyStep : 0.001) || quay.steep(x, z, from: p, limit: y + bodyStep)
+            }
+            guard let crowd else { return physics.moveBody(p, dx: dx, dz: dz, feetY: y, grounded: standing, other: other) }
+            let q = crowd.moveHero(physics, p, dx: dx, dz: dz, feetY: y, grounded: standing, other: other)
+            if playing && !motion.airborne && !motion.swimming && !crowd.isAbove(physics, q, y),
+               let bump = crowd.brush(q, vx: motion.vx, vz: motion.vz, feetY: y, clear: { physics.clearLine($0, $1) }) { talk.exchange(bump) }
+            return q
+        }
+        let walls = world.walls
+        space.ledge = { p, y, heading, drive, speed in
+            func busy(_ x: Double, _ z: Double, _ r: Double) -> Bool { edge(x, z) || crowd?.occupied(x, z, radius: r) == true }
+            if y < 0.2, let grip = quay?.ledge(p, y, heading, busy: { busy($0, $1, 0.31) || physics.blocked($0, $1) }) { return grip }
+            return walls.ledge(physics, p, y, heading, drive, speed) { busy($0, $1, 0.33) || quay?.deck($0, $1) != nil || quay?.occupied($0, $1) == true }
+        }
+        return space
+    }
+
+    /// People first, so that the objects meet them where they are now.
+    private func live(_ dt: Double, _ input: GameInput, _ playing: Bool) {
+        talk.tick(dt)
+        if let people {
+            let eye = shown?.eye ?? camera(portrait: true).eye
+            people.update(player: hero.pos, feetY: motion.y, dt: dt, eye: eye)
+        }
+        guard let objects else { return }
+        objects.people.begin(around: hero.pos)
+        for r in people?.crowd.near ?? [] where distance(r.pos, hero.pos) < ObjectPeople.range { objects.people.add(String(r.id), at: r.pos, ground: r.y) }
+        objects.people.end()
+        objects.hands.button(hero, feet: motion.y, dt, down: playing && input.actionHeld)
+        objects.hands.follow(dt, hero, feet: motion.y, wet: motion.swimming || motion.climbing)
+        objects.advance(dt, hero: hero.pos, feet: motion.y)
+    }
+
+    // MARK: The button
+
+    /// True when it was the call of the mission.
+    private func use(_ target: ActionTarget?, _ input: GameInput) -> Bool {
+        guard let target else { return false }
+        switch target.action {
+        case .call: return true
+        case .openDoor(let id), .closeDoor(let id):
+            if world.physics.toggle(id, from: hero.pos) == .standClear { say("Dê um passo para o lado e deixe a porta girar.", 3) }
+        case .object(let action):
+            guard let objects, objects.hands.use(action, hero, feet: motion.y, down: input.actionHeld) else { break }
+            if case .take = action { say(ObjectHands.hint, 3.8) }
+        case .talk(let id):
+            if let r = people?.crowd.greet(id) { talk.greet(r, label: StreetCrowd.label(r)) }
+        case .passage(let id):
+            if let bump = people?.crowd.askPassage(id, hero.pos, heading: hero.heading, height: motion.y) { talk.exchange(bump) }
+        }
+        return false
+    }
+
+    private func say(_ text: String, _ seconds: Double) { notice = text; noticeLeft = seconds }
+
+    /// What is in his hands, then the mission, then things to do, then people.
+    private func availableTarget() -> ActionTarget? {
+        let feet = motion.y
+        func here(_ action: Action, _ label: String) -> ActionTarget {
+            ActionTarget(action: action, kind: .act, label: label, anchor: hero.pos, height: feet, reached: true)
+        }
+        if let hands = objects?.hands, hands.carrying { return hands.prompts(hero, feet: feet).first.map { here(.object($0.action), $0.label) } }
+        guard motion.standing else { return nil }
+        if missions.phase == .play, case .call(let at, let radius, _) = world.goals[missions.mission], distance(hero.pos, at) <= radius { return here(.call, "Chamar") }
+        if world.floor(hero.pos.x, hero.pos.z) < -0.52 { return nil }
+        var targets = doorTargets()
+        for p in objects?.hands.prompts(hero, feet: feet) ?? [] {
+            targets.append(ActionTarget(action: .object(p.action), kind: .act, label: p.label, anchor: p.anchor, height: feet, reached: true))
+        }
+        if let crowd = people?.crowd {
+            let near = Dictionary(uniqueKeysWithValues: crowd.near.prefix(40).map { ($0.id, $0) })
+            for o in crowd.talkable(hero.pos) {
+                if let r = near[o.resident] { targets.append(ActionTarget(action: .talk(o.resident), kind: .talk, label: o.label, anchor: r.pos, height: r.y)) }
+            }
+            if motion.depth <= 0, world.quay?.deck(hero.pos.x, hero.pos.z) == nil, let o = crowd.passageOffer(hero.pos, heading: hero.heading, height: feet),
+               let r = near[o.resident] { targets.append(ActionTarget(action: .passage(o.resident), kind: .talk, label: o.label, anchor: r.pos, height: r.y)) }
+        }
+        return ActionTarget.ranked(targets, hero, height: feet) { [physics = world.physics] in physics.clearLine($0, $1) }.first
+    }
+
+    private func doorTargets() -> [ActionTarget] {
+        world.physics.homesNear(hero.pos).compactMap { h in
+            let b = h.plan, p = localPoint(b, hero.pos.x, hero.pos.z)
+            guard let door = world.physics.doors[h.id], !door.moving, abs(p.z - b.d / 2) < 2.2, abs(p.x - h.gate.x) < 2 else { return nil }
+            let depth = h.gate.z - 0.15
+            // Between an open leaf and the side wall the leaf hides the doorway: reach its inner rail instead.
+            let behind = door.open && p.z < depth && localPoint(door.leaf, hero.pos.x, hero.pos.z).z < 0
+            let anchor = behind ? buildingPoint(door.leaf, door.leaf.hx * 0.66, -0.15)
+                : buildingPoint(b, h.gate.x + 0.07, depth + (p.z >= depth ? 0.092 : -0.092))
+            return ActionTarget(action: door.open ? .closeDoor(h.id) : .openDoor(h.id), kind: .act, label: door.open ? "Fechar porta" : "Abrir porta",
+                                anchor: anchor, height: min(b.y, world.physics.heightAt(hero.pos.x, hero.pos.z) + 0.41))
+        }
     }
 
     private func look(_ input: GameInput) {
@@ -228,13 +332,15 @@ public final class GameSimulation {
         let head = Point3(x: hero.pos.x, y: max(0.54, motion.followY + 1.55), z: hero.pos.z)
         var eye = Point3(x: head.x - sin(turn) * cos(angle) * range, y: head.y + sin(angle) * range,
                          z: head.z + cos(turn) * cos(angle) * range)
-        eye.y = max(eye.y, max(physics.heightAt(eye.x, eye.z), 0) + 0.4)
+        eye.y = max(eye.y, max(world.floor(eye.x, eye.z), 0) + 0.4)
         let hit = physics.ray(head, eye, radius: 0.16)
         if hit < 1 {
             let length = (pow(eye.x - head.x, 2) + pow(eye.y - head.y, 2) + pow(eye.z - head.z, 2)).squareRoot()
             let u = max(0.095, hit * length - 0.055) / max(length, 0.001)
             eye = Point3(x: mix(head.x, eye.x, u), y: mix(head.y, eye.y, u), z: mix(head.z, eye.z, u))
         }
-        return CameraPose(eye: eye, target: head, fov: fov)
+        let pose = CameraPose(eye: eye, target: head, fov: fov)
+        shown = pose
+        return pose
     }
 }

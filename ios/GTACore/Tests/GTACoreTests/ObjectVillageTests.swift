@@ -123,12 +123,11 @@ final class ObjectVillageTests: XCTestCase {
         XCTAssert(physics.surfaces(near: spot, within: 1).contains { $0 === box }, "it comes back after being carried")
     }
 
-    /// The whole chain: joystick, `GameSimulation.onStride`, impulse, body, box.
+    /// The whole chain: joystick, `GameSimulation`, impulse, body, box.
     func testWalkingIntoAThingInTheGamePushesIt() throws {
-        let game = GameSimulation(try Shared.world(), save: Save(now: 0, id: "teste"))
+        let world = try Shared.world(), objects = ObjectPhysics(land: world.physics, layout: ObjectLayout(placements: []))
+        let game = GameSimulation(world, save: Save(now: 0, id: "teste"), objects: objects)
         game.begin()
-        let objects = ObjectPhysics(land: game.world.physics, layout: ObjectLayout(placements: []))
-        game.onStride = { [unowned objects] p, y, vx, vz in objects.touch(p, feet: y, vx: vx, vz: vz) }
         let start = game.hero.pos
         for _ in 0..<30 { game.update(1.0 / 60, GameInput(), now: 1) }
         var hits: [ObjectHit] = []
@@ -144,7 +143,6 @@ final class ObjectVillageTests: XCTestCase {
             var input = GameInput()
             input.moveY = 1
             game.update(1.0 / 60, input, now: 1)
-            objects.advance(1.0 / 60, hero: game.hero.pos, feet: game.motion.y)
         }
         XCTAssertGreaterThan(hits.count, 0)
         let moved = hypot(objects[0].position.x - p.x, objects[0].position.z - p.z)
@@ -153,25 +151,48 @@ final class ObjectVillageTests: XCTestCase {
         near(box.z, objects[0].position.z, 1e-9)
     }
 
+    /// Taken and thrown with the button of the game, and the jump is lower in between.
     func testALoadLowersTheJump() throws {
-        func height(_ loaded: Bool) throws -> Double {
-            let game = GameSimulation(try Shared.world(), save: Save(now: 0, id: "teste"))
-            game.begin()
-            game.loaded = loaded
-            for _ in 0..<10 { game.update(1.0 / 60, GameInput(), now: 1) }
-            var strides = 0
+        let world = try Shared.world(), objects = ObjectPhysics(land: world.physics, layout: ObjectLayout(placements: []))
+        let game = GameSimulation(world, save: Save(now: 0, id: "teste"), objects: objects)
+        game.begin()
+        func wait(_ frames: Int, held: Bool = false) {
+            for _ in 0..<frames {
+                var input = GameInput()
+                input.actionHeld = held
+                game.update(1.0 / 60, input, now: 1)
+            }
+        }
+        func press(held: Bool = false) {
+            var input = GameInput()
+            (input.action, input.actionHeld) = (true, held)
+            game.update(1.0 / 60, input, now: 1)
+        }
+        func height() -> Double {
             let floor = game.motion.y
             var top = floor, input = GameInput()
             input.jump = true
             game.update(1.0 / 60, input, now: 1)
-            game.onStride = { _, _, _, _ in strides += 1 }
-            for _ in 0..<20 { game.update(1.0 / 60, GameInput(), now: 1); top = max(top, game.motion.y) }
-            XCTAssertEqual(strides, 0, "nobody kicks while in the air")
+            for _ in 0..<90 { wait(1); top = max(top, game.motion.y) }
             return top - floor
         }
-        let free = try height(false), carrying = try height(true)
+        wait(10)
+        let free = height(), h = game.hero.heading, p = Vec2(game.hero.pos.x + sin(h) * 0.7, game.hero.pos.z - cos(h) * 0.7)
+        let half = Point3(x: 0.2, y: 0.15, z: 0.2), y = world.physics.ground(p.x, p.z) + 0.15
+        let o = objects.add(ObjectPlacement(id: "basket", kind: .basket, center: Point3(p, y: y), half: half,
+                                            box: Obstacle(x: p.x, z: p.z, hx: 0.2, hz: 0.2, rot: 0, bottom: y - 0.15, top: y + 0.15)))
+        wait(2)
+        XCTAssertEqual(game.action, .object(.take(o.index)))
+        press()
+        XCTAssertEqual(game.notice, ObjectHands.hint)
+        wait(90)
+        XCTAssertTrue(objects.hands.carrying)
+        let carrying = height()
         XCTAssertGreaterThan(free, 0.3)
         XCTAssertLessThan(carrying, free - 0.02)
+        press()
+        wait(120)
+        XCTAssertFalse(objects.hands.carrying)
     }
 
     func testHeSetsThingsDownOnThePier() throws {

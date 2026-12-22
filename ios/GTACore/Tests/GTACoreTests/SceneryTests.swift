@@ -22,7 +22,7 @@ final class SceneryTests: XCTestCase {
     }
 
     private static let bytes = try? Repo.data("ios/Assets/cenario.bin")
-    private static let file = bytes.map { data in Result { try SceneryFile(data, inflate: inflate) } }
+    static let file = bytes.map { data in Result { try SceneryFile(data, inflate: inflate) } }
 
     private func scenery() throws -> SceneryFile {
         guard let file = Self.file else { throw XCTSkip("run node ios/tools/assar-cenario.mjs first") }
@@ -79,7 +79,7 @@ final class SceneryTests: XCTestCase {
     func testTheHeroStillReachesTheBeachAmongTheSolids() throws {
         let s = try scenery()
         let world = try Cafarnaum(meta: Repo.data("public/world/cafarnaum.json"), heights: Repo.data("public/world/cafarnaum-heights.json"),
-                                  episode: Repo.data("src/data/mc-pescadores.json"), solids: s.solids)
+                                  episode: Repo.data("src/data/mc-pescadores.json"), scenery: s)
         XCTAssertGreaterThan(world.physics.bodyCount, try Shared.world().physics.bodyCount + 100)
         let g = GameSimulation(world, save: Save(now: 0, id: "teste")), goal = world.goals[0].at
         let route = Journey.route(world.routes, player: g.hero.pos, goal: goal)

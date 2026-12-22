@@ -6,6 +6,11 @@ public enum Surface: Int, CaseIterable, Sendable { case ground, distant }
 /// 48 bytes, twelve floats. Colour is linear.
 public struct StaticVertex: Equatable, Sendable {
     public var px, py, pz, nx, ny, nz, u, v, r, g, b, surface: Float
+
+    public init(px: Float, py: Float, pz: Float, nx: Float, ny: Float, nz: Float, u: Float, v: Float, r: Float, g: Float, b: Float, surface: Float) {
+        (self.px, self.py, self.pz, self.nx, self.ny, self.nz) = (px, py, pz, nx, ny, nz)
+        (self.u, self.v, self.r, self.g, self.b, self.surface) = (u, v, r, g, b, surface)
+    }
 }
 
 public struct MeshChunk: Sendable {

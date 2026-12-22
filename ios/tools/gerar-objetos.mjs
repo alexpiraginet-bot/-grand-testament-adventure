@@ -6,32 +6,20 @@
 // Rapier, moves them in the scenes of the Swift tests. Another solver cannot repeat those numbers, only come close.
 import './cenario/gancho.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { THREE } from './cenario/gancho.mjs';
-const { terrain, details, homes, stations, maps } = await import('../../tools/quarter/fixture.ts');
-const { setupHarbor } = await import('../../src/harbor.ts');
-const { furnishings } = await import('../../src/village-furnishings.ts');
-const { marketScene } = await import('../../src/market-scene.ts');
-const { Household } = await import('../../src/household.ts');
-const { VillagePhysics } = await import('../../src/village-physics.ts');
-const { GalileePhysics, STEP, register, placeStones } = await import('../../src/physics/world.ts');
+import { assemble } from './cenario/montar.mjs';
+const { GalileePhysics, STEP } = await import('../../src/physics/world.ts');
 const { GOODS } = await import('../../src/physics/materials.ts');
 
 const round = (v, digits = 5) => Number(v.toFixed(digits)) + 0;
 const lines = list => '[\n' + list.map(row => JSON.stringify(row)).join(',\n') + '\n]';
 
+/** The same town that assar-cenario.mjs draws, so that every object has its picture. */
 async function layout() {
-  const scene = new THREE.Scene();
-  const village = new VillagePhysics(terrain, homes, [...details.boxes, ...stations.flatMap(s => s.colliders)]);
-  const harbor = setupHarbor(scene, terrain, maps), sim = await GalileePhysics.create();
-  register(sim.props, { looseJars: details.looseJars, market: stations }, marketScene(stations, maps, false), harbor,
-    furnishings(homes, new Household(village), maps, false));
-  placeStones(sim.props, scene, village, harbor.piers);
-  const all = [...sim.props.all.values()], kinds = Object.keys(GOODS);
+  const { loose: all, harbor } = await assemble(), kinds = Object.keys(GOODS);
   const poses = all.map(p => [kinds.indexOf(p.kind), ...[p.center.x, p.center.y, p.center.z, p.half.x, p.half.y, p.half.z,
     p.angle ?? 0].map(v => round(v))]);
   const boxes = all.flatMap(({ box: b }, i) => b ? [[i, ...[b.x, b.z, b.hx, b.hz, b.rot, b.bottom, b.top].map(v => round(v))]] : []);
   const piers = harbor.piers.map(p => [p.x, p.z, p.length, p.half, p.top, p.base].map(v => round(v)));
-  sim.dispose();
   return `{"kinds":${JSON.stringify(kinds)},\n"ids":${lines(all.map(p => p.id))},\n"poses":${lines(poses)},\n"boxes":${lines(boxes)},\n"piers":${lines(piers)}}\n`;
 }
 

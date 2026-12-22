@@ -155,6 +155,9 @@ public final class VillagePhysics {
     /// Collider for manual movement only.
     public func addBody(_ o: Obstacle) { volumes.put(o, o.x, o.z, hypot(o.hx, o.hz) + bodyRadius) }
 
+    /// Only sight lines and the camera meet it.
+    public func addScreen(_ o: Obstacle) { sight.put(o, o.x, o.z, hypot(o.hx, o.hz) + 2.5) }
+
     /// A thing outside the houses: it blocks feet, sight lines and the camera.
     public func addObstacle(_ o: Obstacle) { add(o) }
 

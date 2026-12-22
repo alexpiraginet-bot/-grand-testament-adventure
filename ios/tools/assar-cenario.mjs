@@ -7,9 +7,9 @@ import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {isMainThread, parentPort, Worker, workerData} from 'node:worker_threads';
 import {crc32, deflateRawSync, deflateSync, inflateRawSync} from 'node:zlib';
 
-const PARTS = ['casas', 'porto', 'interior', 'feira', 'bairro', 'telhados', 'escadas', 'plantas', 'praia', 'chao'];
+const PARTS = ['casas', 'porto', 'interior', 'feira', 'bairro', 'telhados', 'escadas', 'plantas', 'praia', 'seixos', 'oficios', 'chao'], MOVABLE = ['casas', 'porto', 'interior', 'feira', 'seixos'];
 const VERTEX = 24, INSTANCE = 32, CHUNK = 32;            // bytes, bytes, 32-bit words
-const FLAG = {casts: 1, receives: 2, sways: 4, floats: 8, door: 16, cover: 32};
+const FLAG = {casts: 1, receives: 2, sways: 4, floats: 8, door: 16, cover: 32, movable: 64};
 
 if (isMainThread) await main(); else parentPort.postMessage(await bake(workerData));
 
@@ -34,11 +34,15 @@ async function main() {
       n += u[7]; drawn += u[5] / 3 * Math.max(1, u[7]);
     }
   }
+  // Every loose object has to be drawn by something, and in the order in which the physics knows them.
+  const {ids} = JSON.parse(readFileSync(new URL('../GTACore/Sources/GTACore/Resources/objetos.json', import.meta.url))), drawnObjects = new Set(baked.flatMap(b => b.linked));
+  if (baked[0].ids.join() !== ids.join()) throw Error('objetos.json é de outra vila. Rode node ios/tools/gerar-objetos.mjs');
+  if (drawnObjects.size !== ids.length) throw Error('Sem desenho: ' + ids.filter((_, k) => !drawnObjects.has(k)).join(' '));
   let offset = 0;
-  const pictures = textures.filter(t => t.png), {soil} = baked.at(-1), header = {version: 2, names, materials, chunks: chunks.length, vertices: v, indices: i, instances: n, solids: baked[0].solids, soil: soil.area,
+  const pictures = textures.filter(t => t.png), {soil, rock} = baked.at(-1), header = {version: 3, names, materials, chunks: chunks.length, vertices: v, indices: i, instances: n, solids: baked[0].solids, quay: baked[0].quay, rock: rock.length / 36, soil: soil.area,
     textures: textures.map(({png, key, ...t}) => png ? {...t, offset: (offset += png.length) - png.length, bytes: png.length} : t)};
   const json = Buffer.from(JSON.stringify(header)), pad = Buffer.alloc((16 - json.length % 16) % 16, 32);
-  const body = Buffer.concat([...chunks, ...instances, ...vertices, ...indices, soil.texels]), images = Buffer.concat(pictures.map(t => t.png));
+  const front = Buffer.concat([...chunks, ...instances, ...vertices, ...indices, soil.texels]), body = Buffer.concat([front, Buffer.alloc(-front.length & 3), rock]), images = Buffer.concat(pictures.map(t => t.png));
   const packed = deflateRawSync(body, {level: 9}), head = Buffer.alloc(16);
   head.write('GTAC'); head.writeUInt32LE(json.length + pad.length, 4); head.writeUInt32LE(packed.length, 8); head.writeUInt32LE(body.length, 12);
   const file = Buffer.concat([head, json, pad, packed, images]), target = new URL('../Assets/cenario.bin', import.meta.url);
@@ -58,8 +62,9 @@ async function main() {
 }
 
 async function bake(part) {
-  const {assemble, record} = await import('./cenario/montar.mjs'), {THREE} = await import('./cenario/gancho.mjs');
+  const {assemble, record, link} = await import('./cenario/montar.mjs'), {THREE} = await import('./cenario/gancho.mjs');
   const scene = await assemble(), pieces = part === 'chao' ? [] : record(scene, part);
+  const linked = MOVABLE.includes(part) ? [...link(scene, part, pieces)] : [];
   const textures = [], materials = [], chunks = [], keys = new Map();
   let error = 0;
 
@@ -102,7 +107,7 @@ async function bake(part) {
   for (const e of pieces) {
     const {object: o} = e, g = o.geometry, mat = material(o.material), count = g.attributes.position.count;
     const p = g.attributes.position.clone(), n = g.attributes.normal?.clone(), uv = g.attributes.uv, colors = mat.colors && g.attributes.color;
-    const wind = g.attributes.sway ?? g.attributes.flex, single = !o.isInstancedMesh;
+    const wind = g.attributes.sway ?? g.attributes.flex, single = !e.repeats;
     if (single) { p.applyMatrix4(e.world); n?.applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(e.world)); }
     const range = g.drawRange, all = g.index ? g.index.array : Uint32Array.from({length: count}, (_, k) => k);
     const index = all.subarray(range.start, Math.min(all.length, range.start + range.count));
@@ -146,16 +151,23 @@ async function bake(part) {
       const box = rectangle(p.array), wide = Math.max(box[2] - box[0], box[3] - box[1]) > 70 && !Number.isFinite(e.far);
       groups = wide ? split(index, p, (x, z) => Math.floor(x / 44) + ' ' + Math.floor(z / 44)) : new Map([[0, index]]);
       for (const part of groups.values())
-        chunk(e, mat, flags, pack(reader, part), null, e.near < 12 ? 0 : Math.round(e.near), Number.isFinite(e.far) ? Math.round(e.far + 4) : 1e6,
+        chunk(e, mat, flags, pack(reader, part), null, Math.round(e.near), Number.isFinite(e.far) ? Math.round(e.far + (e.meets ? 0 : 4)) : 1e6,
           wide || !Number.isFinite(e.far) ? null : [e.x, e.z, e.x, e.z]);
     }
   }
   const box = b => [b.x, b.z, b.hx, b.hz, b.rot, b.bottom ?? -100, b.top ?? 100].map(x => +x.toFixed(4)), homesBoxes = scene.town.homes.length;
+  // The boxes of the loose objects belong to the physics, which adds them itself.
+  const theirs = new Set(scene.loose.map(s => s.box).filter(Boolean)), fixed = b => !theirs.has(b), outside = scene.town.boxes.slice(homesBoxes, scene.outdoors);
   const solids = {
-    homes: scene.town.boxes.slice(0, homesBoxes).map(box), village: scene.town.boxes.slice(homesBoxes).map(box), harbor: scene.harbor.obstacles.map(box),
+    homes: scene.town.boxes.slice(0, homesBoxes).map(box), village: [...outside.filter(fixed), ...scene.posts].map(box), harbor: scene.harbor.obstacles.filter(fixed).map(box),
+    loose: [...theirs].map(box), bodies: scene.bodies.map(box), screens: scene.screens.map(box), later: scene.town.boxes.slice(scene.outdoors).map(box),
     trees: (scene.props.userData.trunks ?? []).map(box), doors: scene.site.doors.map(box), roots: scene.site.trees.map(t => [t.x, t.z, t.r].map(x => +x.toFixed(4))),
+    stones: scene.stones.map(box), story: scene.story.map(s => [s.ax, s.az, s.bx, s.bz, s.r]),
   };
-  return {textures, materials, chunks, error, solids, soil: part === 'chao' ? ground() : undefined};
+  const short = x => +x.toFixed(4), {rock, piers, hulls, deck} = scene.quay;
+  const quay = {piers: piers.map(p => ({...Object.fromEntries(['x', 'z', 'length', 'half', 'top', 'base'].map(k => [k, short(p[k])])), knots: p.knots.map(r => r.map(k => k.map(short)))})),
+    hulls: hulls.map(h => h.map(short)), walk: scene.harbor.walkSolids.filter(fixed).map(box), sight: [...scene.harbor.solids.filter(fixed), ...deck].map(box)};
+  return {textures, materials, chunks, error, solids, quay, rock: part === 'chao' ? Buffer.from(new Float32Array(rock).buffer) : undefined, linked, ids: scene.loose.map(s => s.id), soil: part === 'chao' ? ground() : undefined};
 
   /** Shapes of the stones and tufts, the map of worn soil and some tiles for the tests. The app places the pieces itself. */
   function ground() {
@@ -167,7 +179,7 @@ async function bake(part) {
     }
     const {map, ...area} = scene.soil, {data, width, height} = map.image, round = x => +x.toFixed(6);
     const solid = ([x, z, hx, hz, rot]) => ({x, z, hx, hz, rot});
-    const field = scene.createCoverField(scene.terrain, {routes: scene.site.routes, obstacles: [...solids.homes, ...solids.village, ...solids.harbor].map(solid),
+    const field = scene.createCoverField(scene.terrain, {routes: scene.site.routes, obstacles: [...solids.homes, ...solids.village, ...solids.harbor, ...solids.loose, ...solids.later].map(solid),
       doors: solids.doors.map(solid), trees: solids.roots.map(([x, z, r]) => ({x, z, r})), low: false, ultra: true});
     const reference = [[-3, 8], [-2, 8], [0, 26], [-5, 47], [-2, 66], [-3, 80], [-4, 81], [22, 11], [-24, 4], [3, 15], [-200, -125], [150, -300]].map(([ix, iz]) =>
       ({ix, iz, samples: field.tile(ix, iz).map(s => [s.kind, ...[s.x, s.y, s.z, s.dx, s.dz, s.heading, s.width, s.height, s.depth, s.value].map(round), s.hex])}));
@@ -188,10 +200,11 @@ async function bake(part) {
       item.color.forEach((x, j) => instances.writeUInt8(Math.round(Math.sqrt(Math.max(0, x) / bright) * 255), b + 12 + j));
       turn.toArray().forEach((x, j) => instances.writeInt16LE(Math.round(x * 32767), b + 16 + j * 2));
       size.toArray().forEach((x, j) => instances.writeUInt16LE(THREE.DataUtils.toHalfFloat(x), b + 24 + j * 2));
+      instances.writeUInt16LE(item.loose ?? 0, b + 30);
       bounds.union(own.clone().applyMatrix4(m));
     });
     const sphere = (items ? bounds : own).getBoundingSphere(new THREE.Sphere());
-    table.set([mat.index, flags, 0, g.vertices.length / VERTEX, 0, g.indices.length / 2, 0, items?.length ?? 0]);
+    table.set([mat.index, flags | (items?.some(i => i.loose) ? FLAG.movable : 0), 0, g.vertices.length / VERTEX, 0, g.indices.length / 2, 0, items?.length ?? 0]);
     f.set([...g.min, ...g.size, g.windy, g.bright, bright, near, far, ...sphere.center.toArray(), sphere.radius, ...(box ?? [1, 1, -1, -1])], 8);
     chunks.push({name: e.name.replace(/^Frota ao longe · /, ''), table, vertices: g.stored ? null : g.vertices, indices: g.stored ? null : g.indices, instances});
     g.stored = true;

@@ -90,10 +90,11 @@ final class ObjectPhysicsTests: XCTestCase {
 
     func testAWakeOfEverythingStaysInsideTheBudget() {
         for budget in [ObjectBudget.phone, .desktop] {
-            let sim = scene((0..<130).map {
-                ObjectPlacement(id: "pot\($0)", kind: .jar, center: Point3(x: Double($0 % 13 - 6), y: 1, z: Double($0 / 13 - 5)),
-                                half: Point3(x: 0.12, y: 0.2, z: 0.12))
-            }, budget: budget)
+            let pots = (0..<130).map { i -> ObjectPlacement in
+                let x = Double(i % 13 - 6), z = Double(i / 13 - 5)
+                return ObjectPlacement(id: "pot\(i)", kind: .jar, center: Point3(x: x, y: 1, z: z), half: Point3(x: 0.12, y: 0.2, z: 0.12))
+            }
+            let sim = scene(pots, budget: budget)
             sim.focus(Vec2(0, 0))
             for o in sim.current { sim.activate(o) }
             sim.advance(step)

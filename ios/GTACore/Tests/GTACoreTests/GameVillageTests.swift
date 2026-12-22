@@ -1,0 +1,198 @@
+// The whole village in one simulation, as the app builds it: baked solids, piers, loose things and people.
+import Foundation
+import XCTest
+@testable import GTACore
+
+final class GameVillageTests: XCTestCase {
+    private func game() throws -> GameSimulation {
+        guard let file = SceneryTests.file else { throw XCTSkip("run node ios/tools/assar-cenario.mjs first") }
+        let world = try Cafarnaum(meta: Repo.data("public/world/cafarnaum.json"), heights: Repo.data("public/world/cafarnaum-heights.json"),
+                                  episode: Repo.data("src/data/mc-pescadores.json"), scenery: file.get())
+        let plan = try StreetPlan(json: Repo.data("ios/Dados/ruas.json"), terrain: world.terrain, homes: world.homes, routes: world.routes)
+        let people = Townspeople(plan, catalog: People.catalog, physics: world.physics)
+        people.portraits = Set(PersonCatalog.cast)
+        let objects = ObjectPhysics(land: world.physics, layout: try ObjectLayout.cafarnaum())
+        let g = GameSimulation(world, save: Save(now: 0, id: "teste"), objects: objects, people: people)
+        g.begin()
+        return g
+    }
+
+    private func put(_ g: GameSimulation, _ p: Vec2, _ heading: Double) {
+        g.hero.pos = p
+        g.hero.heading = heading
+        g.yaw = heading
+        g.motion.reset(p, floor: g.world.floor(p.x, p.z))
+        g.update(1.0 / 60, GameInput(), now: 1)
+    }
+
+    private func run(_ g: GameSimulation, _ seconds: Double, forward: Double = 0, action: Bool = false, climb: Bool = false, until: () -> Bool = { false }) {
+        for i in 0..<Int(seconds * 60) where !until() {
+            var input = GameInput()
+            input.moveY = forward
+            input.action = action && i == 0
+            input.jump = climb && g.motion.button == .climb
+            g.update(1.0 / 60, input, now: 1)
+        }
+    }
+
+    func testHeWalksToTheEndOfThePierAndClimbsBackFromTheWater() throws {
+        let g = try game(), pier = try XCTUnwrap(g.world.quay).deck(-3.65, 345)
+        XCTAssertEqual(try XCTUnwrap(pier), 0.61, accuracy: 0.02)
+        put(g, Vec2(-3.65, 326), .pi)
+        run(g, 40, forward: 1) { g.hero.pos.z > 352 }
+        XCTAssertGreaterThan(g.hero.pos.z, 352, "stopped at \(g.hero.pos)")
+        near(g.motion.y, 0.61, 0.02)
+        XCTAssertTrue(g.motion.standing)
+        // Off the end, a few strokes, and back.
+        run(g, 20, forward: 1) { g.motion.swimming }
+        XCTAssertTrue(g.motion.swimming, "at \(g.hero.pos), y \(g.motion.y)")
+        run(g, 1, forward: 1)
+        g.yaw = heading(from: g.hero.pos, to: Vec2(-3.65, 350))
+        run(g, 20, forward: 1, climb: true) { g.motion.climbing }
+        XCTAssertTrue(g.motion.climbing, "at \(g.hero.pos)")
+        run(g, 5)
+        XCTAssertTrue(g.motion.standing)
+        XCTAssertNotNil(g.world.quay?.deck(g.hero.pos.x, g.hero.pos.z))
+        near(g.motion.y, 0.61, 0.02)
+    }
+
+    func testHeClimbsADryStoneWall() throws {
+        let g = try game()
+        XCTAssertGreaterThan(g.world.walls.walls.count, 20)
+        var climbed = 0
+        for w in g.world.walls.walls {
+            for side in [1.0, -1.0] {
+                let p = Vec2(w.x + sin(w.rot) * (w.hz + 1.1) * side, w.z + cos(w.rot) * (w.hz + 1.1) * side)
+                guard (0.7...1.5).contains(w.top - g.world.physics.heightAt(p.x, p.z)), g.canStand(p) else { continue }
+                put(g, p, heading(from: p, to: Vec2(w.x, w.z)))
+                run(g, 4, forward: 0.5, climb: true) { g.motion.climbing }
+                if !g.motion.climbing { continue }
+                run(g, 3) { g.motion.standing }
+                near(g.motion.y, w.top, 0.03, "wall at \(w.x), \(w.z)")
+                climbed += 1
+            }
+        }
+        XCTAssertGreaterThan(climbed, 10)
+        print("climbed \(climbed) sides of \(g.world.walls.walls.count) walls")
+    }
+
+    func testHeTakesAJarOfTheStreetAndThrowsIt() throws {
+        let g = try game(), objects = try XCTUnwrap(g.objects)
+        var tried = 0
+        for p in ObjectLayoutProbe.places(.jar).prefix(60) {
+            let from = Vec2(p.x, p.z + 0.8)
+            guard g.canStand(from) else { continue }
+            put(g, from, 0)
+            run(g, 0.2)
+            guard case .object(.take(let i))? = g.action else { continue }
+            tried += 1
+            let before = objects[i].position
+            run(g, 1.5, action: true)
+            XCTAssertTrue(objects.hands.carrying)
+            guard case .object? = g.action else { XCTFail("nothing to do with a jar in his arms"); continue }
+            XCTAssertGreaterThan(objects[i].position.y, before.y + 0.2)
+            run(g, 3, action: true)
+            XCTAssertFalse(objects.hands.carrying)
+            if tried == 3 { return }
+        }
+        XCTFail("only \(tried) jars could be taken")
+    }
+
+    func testThePiecesOfAThingFollowItsBody() throws {
+        let g = try game(), objects = try XCTUnwrap(g.objects), file = try XCTUnwrap(SceneryTests.file).get()
+        XCTAssertEqual(MemoryLayout<SceneryInstance>.stride, SceneryFile.instanceStride)
+        let pieces = try LoosePieces(file, objects)
+        XCTAssert((0..<objects.count).allSatisfy { pieces.pieceCount($0) > 0 && pieces.nearest($0) == 0 })
+        XCTAssertTrue(pieces.follow(objects.takeChanges(), objects).isEmpty)
+        // Carried to another place, every piece keeps its place in the object.
+        var offered: Int?
+        for p in ObjectLayoutProbe.places(.jar) where offered == nil && g.canStand(Vec2(p.x, p.z + 0.8)) {
+            put(g, Vec2(p.x, p.z + 0.8), 0)
+            run(g, 0.2)
+            if case .object(.take(let i))? = g.action { offered = i }
+        }
+        let i = try XCTUnwrap(offered)
+        _ = pieces.follow(objects.takeChanges(), objects)
+        let before = objects[i]
+        run(g, 2, forward: 0.4, action: true)
+        let changes = objects.takeChanges(), hidden = pieces.follow(changes, objects)
+        XCTAssertTrue(changes.contains(i))
+        XCTAssertEqual(hidden.count, changes.reduce(0) { $0 + pieces.pieceCount($1) })
+        XCTAssert(hidden.allSatisfy { $0.instance.scale.x == 0 && $0.instance.scale.w > 0 })
+        XCTAssertTrue(pieces.follow([i], objects).isEmpty, "hidden once")
+        let shown = pieces.drawn(objects, hero: g.hero.pos, detail: 1, limit: 512), now = objects[i]
+        XCTAssertGreaterThan(shown.instances.count, 0)
+        XCTAssertEqual(shown.runs.last?.instances.upperBound, shown.instances.count)
+        let turn = now.transform, back = Mat4(translation: Float3(0, 0, 0), rotation: Float4(-Float(before.rotation.x), -Float(before.rotation.y), -Float(before.rotation.z), Float(before.rotation.w)), scale: Float3(1, 1, 1))
+        let raw = file.body.subdata(in: file.instances)
+        for h in hidden where h.instance.scale.w == UInt16(i + 1) {
+            let own = raw.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: h.index * 32, as: SceneryInstance.self) }
+            let at = turn.point(back.point(Float3(own.x - Float(before.position.x), own.y - Float(before.position.y), own.z - Float(before.position.z))))
+            let twin = shown.instances.first { abs($0.x - at.x) < 1e-3 && abs($0.y - at.y) < 1e-3 && abs($0.z - at.z) < 1e-3 && $0.color == own.color }
+            if file.chunks.first(where: { $0.isMovable && ($0.instanceStart..<$0.instanceStart + $0.instanceCount).contains(h.index) })!.near == 0 { XCTAssertNotNil(twin) }
+        }
+        // A new journey puts it back.
+        objects.reset()
+        let again = pieces.follow(objects.takeChanges(), objects)
+        XCTAssertEqual(again.count, hidden.count)
+        XCTAssert(again.allSatisfy { $0.instance.scale.x != 0 })
+        XCTAssertTrue(pieces.drawn(objects, hero: g.hero.pos, detail: 1, limit: 512).instances.isEmpty)
+    }
+
+    func testPeopleAnswerAndMakeWay() throws {
+        let g = try game(), people = try XCTUnwrap(g.people), stall = Street.complete.market[2].approach
+        put(g, stall, 0)
+        run(g, 0.5)
+        let r = try XCTUnwrap(people.crowd.near.first { $0.partner == nil && $0.station == nil && $0.walks })
+        put(g, Vec2(r.pos.x, r.pos.z + 1.3), 0)
+        for _ in 0..<120 {
+            g.hero.heading = heading(from: g.hero.pos, to: r.pos)
+            run(g, 1.0 / 60)
+            if case .talk? = g.action { break }
+        }
+        guard case .talk(let id)? = g.action else { return XCTFail("offered \(String(describing: g.target?.label))") }
+        XCTAssertEqual(g.target?.label.hasPrefix("Falar · "), true)
+        run(g, 0.1, action: true)
+        let first = try XCTUnwrap(g.talk.current)
+        XCTAssertTrue(first.text.hasPrefix("A paz esteja com você."), first.text)
+        XCTAssertEqual(people.crowd.people[id].gesture, .greet)
+        run(g, 6)
+        XCTAssertNil(g.talk.current)
+        // Walking into somebody: he apologises and is answered.
+        var lines: [SpokenLine] = []
+        for _ in 0..<(60 * 60) {
+            guard let near = people.crowd.near.first else { break }
+            g.yaw = heading(from: g.hero.pos, to: near.pos)
+            run(g, 1.0 / 60, forward: 1)
+            if let l = g.talk.current, lines.last != l { lines.append(l) }
+            if lines.count == 2 { break }
+        }
+        XCTAssertEqual(lines.first?.speaker, "Você")
+        XCTAssertEqual(lines.count, 2)
+        XCTAssertNotEqual(lines.last?.speaker, "Você")
+    }
+
+    func testTheFirstMissionWithEverythingInPlace() throws {
+        let g = try game(), goal = g.world.goals[0].at, route = Journey.route(g.world.routes, player: g.hero.pos, goal: goal)
+        var next = 1, done: [MissionEvent] = [], frames = 0
+        let start = Date()
+        while frames < 200 * 60 && done.isEmpty {
+            if distance(g.hero.pos, route[next]) < 1.5 && next < route.count - 1 { next += 1 }
+            g.yaw = heading(from: g.hero.pos, to: route[next])
+            var input = GameInput()
+            input.moveY = 1
+            input.run = true
+            done = g.update(1.0 / 60, input, now: 5000)
+            _ = g.camera(portrait: true)
+            frames += 1
+        }
+        XCTAssertEqual(done, [.missionDone(0), .missionStart(1)], "stopped at \(g.hero.pos)")
+        print("\(frames) frames, \(1000 * Date().timeIntervalSince(start) / Double(frames)) ms each in a debug build")
+    }
+}
+
+enum ObjectLayoutProbe {
+    static func places(_ kind: ObjectKind) -> [Vec2] {
+        try! ObjectLayout.cafarnaum().placements.filter { $0.kind == kind }.map { Vec2($0.center.x, $0.center.z) }
+    }
+}

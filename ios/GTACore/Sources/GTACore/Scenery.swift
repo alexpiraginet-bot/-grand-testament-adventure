@@ -23,9 +23,38 @@ public struct SceneryFile {
     /// x, z, half width, half depth, turn, bottom and top; the roots are x, z and radius.
     public struct Solids: Decodable, Sendable {
         public let homes, village, trees, harbor, doors, roots: [[Double]]
+        /// Boxes of the loose objects, which the physics adds by itself.
+        public let loose: [[Double]]
+        /// Only for the walking body: counters, rungs and awning beams. Only for the camera: awnings. Only for the ground: tables and ladders.
+        public let bodies, screens, later: [[Double]]
+        /// Dry-stone walls that can be climbed.
+        public let stones: [[Double]]
+        /// Ways that the story keeps clear: two ends and a radius.
+        public let story: [[Double]]
 
         public func cover(_ routes: [Segment]) -> CoverSite {
-            CoverSite(obstacles: homes + village + harbor, doors: doors, roots: roots, routes: routes)
+            CoverSite(obstacles: homes + village + harbor + loose + later, doors: doors, roots: roots,
+                      routes: routes + story.map { Segment(ax: $0[0], az: $0[1], bx: $0[2], bz: $0[3], r: $0[4]) })
+        }
+
+        fileprivate var isWhole: Bool {
+            (homes + village + trees + harbor + doors + loose + bodies + screens + later + stones).allSatisfy { $0.count == 7 }
+                && roots.allSatisfy { $0.count == 3 } && story.allSatisfy { $0.count == 5 }
+        }
+    }
+
+    /// The piers with their posts (x, height of the rope, z, sag), moored hulls (x, z, turn, half length, half beam) and boxes.
+    public struct Quay: Decodable, Sendable {
+        public struct Pier: Decodable, Sendable {
+            public let x, z, length, half, top, base: Double
+            public let knots: [[[Double]]]
+        }
+        public let piers: [Pier]
+        public let hulls, walk, sight: [[Double]]
+
+        fileprivate var isWhole: Bool {
+            piers.allSatisfy { $0.knots.count == 2 && $0.knots.joined().allSatisfy { $0.count == 4 } } && hulls.allSatisfy { $0.count == 5 }
+                && (walk + sight).allSatisfy { $0.count == 7 }
         }
     }
 
@@ -41,6 +70,8 @@ public struct SceneryFile {
         let materials: [Material]
         let textures: [Texture]
         let solids: Solids
+        let quay: Quay
+        let rock: Int
         let soil: Soil
     }
 
@@ -50,11 +81,12 @@ public struct SceneryFile {
     public let materials: [Material]
     public let textures: [Texture]
     public let solids: Solids
+    public let quay: Quay
     public let soil: Soil
     public let chunks: [SceneryChunk]
-    /// Chunks, instances, vertices, indices and the texels of the soil, one after the other.
+    /// Chunks, instances, vertices, indices, the texels of the soil and the faces of rock on the shore, one after the other.
     public let body: Data
-    public let instances, vertices, indices, soilTexels: Range<Int>
+    public let instances, vertices, indices, soilTexels, rockFaces: Range<Int>
     private let images: Data
 
     /// `inflate` receives a raw deflate stream and the size of its contents.
@@ -70,12 +102,13 @@ public struct SceneryFile {
         vertices = instances.upperBound..<instances.upperBound + header.vertices * Self.vertexStride
         indices = vertices.upperBound..<vertices.upperBound + header.indices * 2
         soilTexels = indices.upperBound..<indices.upperBound + header.soil.columns * header.soil.rows * 2
-        guard header.version == 2, soilTexels.upperBound == full else { throw SceneryError.damaged("versão") }
+        rockFaces = (soilTexels.upperBound + 3) & ~3..<((soilTexels.upperBound + 3) & ~3) + header.rock * 36
+        guard header.version == 3, rockFaces.upperBound == full else { throw SceneryError.damaged("versão") }
         let body = Data(try inflate(file[16 + json..<16 + json + packed], full))
         guard body.count == full else { throw SceneryError.damaged("conteúdo") }
         self.body = body
         images = file[(16 + json + packed)...]
-        (materials, textures, solids, soil) = (header.materials, header.textures, header.solids, header.soil)
+        (materials, textures, solids, quay, soil) = (header.materials, header.textures, header.solids, header.quay, header.soil)
         chunks = body.withUnsafeBytes { raw in
             (0..<header.chunks).map { SceneryChunk(raw, at: $0 * Self.chunkStride, names: header.names) }
         }
@@ -83,8 +116,13 @@ public struct SceneryFile {
             || c.indexStart + c.indexCount > header.indices || c.instanceStart + c.instanceCount > header.instances {
             throw SceneryError.damaged(c.name)
         }
-        guard (solids.homes + solids.village + solids.trees + solids.harbor + solids.doors).allSatisfy({ $0.count == 7 }), solids.roots.allSatisfy({ $0.count == 3 }) else { throw SceneryError.damaged("obstáculos") }
+        guard solids.isWhole, quay.isWhole else { throw SceneryError.damaged("obstáculos") }
         for m in materials where max(m.map, m.normal, m.rough) >= textures.count { throw SceneryError.damaged("material") }
+    }
+
+    /// Three corners a face, nine numbers.
+    public var rock: [Float] {
+        body.withUnsafeBytes { raw in (0..<rockFaces.count / 4).map { raw.loadUnaligned(fromByteOffset: rockFaces.lowerBound + $0 * 4, as: Float.self) } }
     }
 
     public func image(_ t: Texture) -> Data? {
@@ -100,6 +138,8 @@ public struct SceneryChunk: Sendable {
     public let castsShadow, sways, floats, isDoor: Bool
     /// A shape of the ground cover, placed by the app.
     public let isCover: Bool
+    /// Some of its instances belong to loose objects: their last two bytes hold the index of the object plus one.
+    public let isMovable: Bool
     public let low, size: Float3
     public let wind, brightness, instanceBrightness: Float
     public let near, far: Float
@@ -117,6 +157,7 @@ public struct SceneryChunk: Sendable {
         floats = u(1) & 8 != 0
         isDoor = u(1) & 16 != 0
         isCover = u(1) & 32 != 0
+        isMovable = u(1) & 64 != 0
         (vertexStart, vertexCount, indexStart, indexCount, instanceStart, instanceCount) = (u(2), u(3), u(4), u(5), u(6), u(7))
         low = Float3(f(8), f(9), f(10))
         size = Float3(f(11), f(12), f(13))

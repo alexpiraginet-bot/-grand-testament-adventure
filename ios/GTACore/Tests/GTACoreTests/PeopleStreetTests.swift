@@ -61,8 +61,9 @@ final class PeopleStreetTests: XCTestCase {
                 if d > 0.001 { bearing = atan2(gx, -gz) }
                 let vx = d > 0.001 ? gx / d * walk.speed : 0, vz = d > 0.001 ? gz / d * walk.speed : 0
                 let y = Street.physics.heightAt(p.x, p.z)
-                let friends = (0..<walk.friends).map { k in
-                    Companion(pos: Vec2(p.x + cos(bearing) * Double(k + 1) * 0.9, p.z + sin(bearing) * Double(k + 1) * 0.9), radius: 0.3 + Double(k) * 0.1)
+                let friends = (0..<walk.friends).map { k -> Companion in
+                    let side = Double(k + 1) * 0.9, radius = 0.3 + Double(k) * 0.1
+                    return Companion(pos: Vec2(p.x + cos(bearing) * side, p.z + sin(bearing) * side), radius: radius)
                 }
                 crowd.update(player: p, dt: dt, companions: friends, eye: Vec2(p.x - sin(bearing) * 4, p.z + cos(bearing) * 4))
                 var q = p
