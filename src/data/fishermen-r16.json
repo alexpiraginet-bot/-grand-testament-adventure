@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 1,
+  "localOnly": true,
+  "license": "Private Tripo assets of Alex, separate from the MIT source license.",
+  "units": "meters",
+  "nativeForward": "-Z",
+  "groundY": 0,
+  "actors": {
+    "andre": {
+      "sourceSha256": "962e167a0be9b4939d37734bfdcaafebdaa82e4d02f6e5be1294cd633e8fa50d",
+      "height": 1.76,
+      "triangles": 11476,
+      "joints": 65,
+      "profiles": {
+        "desktop": {
+          "url": "models/elenco-r16/andre-2048-40766a5d08a9.glb",
+          "sha256": "40766a5d08a966934e157013fd658d3b3fc3ef7f2d82acf090c4bd31a7973799",
+          "expectedBytes": 2446936,
+          "textureMaxSize": 2048,
+          "warnings": 2,
+          "keptBufferViews": 396
+        },
+        "mobile": {
+          "url": "models/elenco-r16/andre-512-4d6d88356cc7.glb",
+          "sha256": "4d6d88356cc7cdb75eacd0d69462845b4f2e157e4e7634e95e4bb29ae3833d7e",
+          "expectedBytes": 1369040,
+          "textureMaxSize": 512,
+          "warnings": 2,
+          "keptBufferViews": 396
+        }
+      }
+    },
+    "tiago": {
+      "sourceSha256": "63f1174938c2c8da5219caaf4338e6f9667e4d4fb146e41c30e36e1577ee7e3c",
+      "height": 1.81,
+      "triangles": 11446,
+      "joints": 65,
+      "profiles": {
+        "desktop": {
+          "url": "models/elenco-r16/tiago-2048-d7aacd5bfc1d.glb",
+          "sha256": "d7aacd5bfc1dfb26249b34ca44f31ebd32e3448612c8de4699f04548a5bac729",
+          "expectedBytes": 2382256,
+          "textureMaxSize": 2048,
+          "warnings": 2,
+          "keptBufferViews": 393
+        },
+        "mobile": {
+          "url": "models/elenco-r16/tiago-512-93390434a6ea.glb",
+          "sha256": "93390434a6eac725ff5b244bbbfbd560757bc2f5f05cb08a9a0d0b137f2b9cbd",
+          "expectedBytes": 1359768,
+          "textureMaxSize": 512,
+          "warnings": 2,
+          "keptBufferViews": 393
+        }
+      }
+    },
+    "joao": {
+      "sourceSha256": "a58efd80e647a2ef4c403a331e3d76d3e61514d1574bbf42d3cc25014dfa8ae8",
+      "height": 1.71,
+      "triangles": 11856,
+      "joints": 65,
+      "profiles": {
+        "desktop": {
+          "url": "models/elenco-r16/joao-2048-3d5106ac7f68.glb",
+          "sha256": "3d5106ac7f6807a67b365143c4cce0a60bba0e3c8a57834081c58f096a1bbed8",
+          "expectedBytes": 2647756,
+          "textureMaxSize": 2048,
+          "warnings": 2,
+          "keptBufferViews": 391
+        },
+        "mobile": {
+          "url": "models/elenco-r16/joao-512-35e6c75ba4f8.glb",
+          "sha256": "35e6c75ba4f895c1231dffd1ec7f0b3f394983d096d8e15add3d48271859f4d4",
+          "expectedBytes": 1413640,
+          "textureMaxSize": 512,
+          "warnings": 2,
+          "keptBufferViews": 391
+        }
+      }
+    }
+  }
+}

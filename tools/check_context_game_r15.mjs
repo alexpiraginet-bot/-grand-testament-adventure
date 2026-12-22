@@ -29,7 +29,7 @@ for(const file of ['tools/check_context_game_r15.mjs','src/input.ts','src/contex
 const teachingData=JSON.parse(await readFile(path.join(root,'src/data/mc-ensino.json'),'utf8'));
 const expectedTeaching=[teachingData.versiculos['Mark.1.21'].split(';').slice(1).join(';').trim(),teachingData.versiculos['Mark.1.22'].split(',')[0].trim()];
 assert.ok(expectedTeaching.every(text=>text.length>0),'Teaching fixture must derive from the current BLIVRE data');
-const {chromium}=createRequire(import.meta.url)('C:/Users/R2/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
+const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH||'playwright');
 const CHROME='C:/Program Files/Google/Chrome/Application/chrome.exe';
 const WAIT={timeout:45000,polling:100};
 
@@ -130,7 +130,7 @@ async function run(name,options){
       await shot('04-conversation');return started.actions;
     });
     await check('Credits pauses dialogue and E; closing preserves the same line',async()=>{
-      const original=await snapshot();await press('#credbtn');await page.waitForFunction(()=>!document.getElementById('credits').hidden,null,WAIT);await frames();
+      const original=await snapshot();await press('#pausebtn');await press('#journal [data-do=credits]');await page.waitForFunction(()=>!document.getElementById('credits').hidden,null,WAIT);await frames();
       const paused=await snapshot();assert.equal(paused.actions.conversation.index,original.actions.conversation.index);
       // Explicit focus-only test setup: blur the opener while leaving Credits open. Input ignores E on buttons,
       // so allowing the Credits button to retain focus would give a false pass even without actual suspension.

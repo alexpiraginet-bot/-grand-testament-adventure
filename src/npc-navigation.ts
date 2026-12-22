@@ -64,6 +64,7 @@ export class NpcNavigation{
  private projectionIn=0;private projected:Vec2|null=null;
  private world:NpcGround;private searchBudget:number;
  constructor(world:NpcGround,start:Vec2,heading:number,searchBudget=1600){if(!npcStandable(world,start))throw Error('NPC start is not safe land');this.world=world;this.searchBudget=searchBudget;this.pos={...start};this.heading=heading;}
+ canStep(a:Vec2,b:Vec2){return npcCanTraverse(this.world,a,b);}
  update(dt:number,target:Vec2,follow:boolean,paused=false):void{
   if(paused||!Number.isFinite(dt)||dt<=0){this.speed=0;return;}dt=Math.min(dt,.05);this.retry=Math.max(0,this.retry-dt);this.shortcutIn=Math.max(0,this.shortcutIn-dt);this.projectionIn=Math.max(0,this.projectionIn-dt);this.speed=0;
   if(!follow){this.following=false;this.trail=[];this.reason='waiting';return;}this.following=true;

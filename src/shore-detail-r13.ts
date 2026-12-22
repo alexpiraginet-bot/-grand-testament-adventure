@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import {rockBatches} from './rock-batches.ts';
 import type {Terrain} from './terrain.ts';
 import {sceneryMesh,type AssetLibrary} from './tripo-assets.ts';
 import {distanceToSegment,insideObstacle,rng,type Obstacle,type Segment} from './world-layout.ts';
@@ -28,11 +29,10 @@ export function shoreDetails(t:Terrain,routes:Segment[],assets:AssetLibrary,obst
     if(!support)continue;
     spots.push({x,y:support.y,z,k,turn});
   }
-  const batch=new THREE.InstancedMesh(source.geometry,source.material,spots.length),transform=new THREE.Object3D();
-  batch.name='shore-basalt-small';batch.receiveShadow=true;batch.castShadow=false;
+  const clusters=rockBatches(group,source,24,'shore-basalt-small',false),transform=new THREE.Object3D();
   for(let i=0;i<spots.length;i++){const p=spots[i];transform.position.set(p.x,p.y,p.z);transform.rotation.y=p.turn;
-    transform.scale.setScalar(p.k);transform.updateMatrix();batch.setMatrixAt(i,transform.matrix);}
-  batch.computeBoundingBox();batch.computeBoundingSphere();group.add(batch);
+    transform.scale.setScalar(p.k);transform.updateMatrix();clusters.put(transform.matrix.clone());}
+  clusters.flush();
   group.userData.shoreDetails={revision:'shore-contact-r13',clusters:spots.length,trianglesPerCluster:source.geometry.index!.count/3,collidersAdded:0,terrainModified:false};
   group.userData.update=(x:number,z:number)=>{group.visible=anchors.some(([ax,az])=>Math.hypot(ax-x,az-z)<150);};
   return group;

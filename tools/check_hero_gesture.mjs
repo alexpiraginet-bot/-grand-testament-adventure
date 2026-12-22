@@ -1,4 +1,5 @@
 // Focused real-rig check. Teleport stages the two mission points, then the real E action triggers the literal line.
+import {openCommunity} from "./check_ui_helpers.mjs";
 import {createRequire} from 'node:module';
 import {mkdirSync,writeFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
@@ -33,7 +34,7 @@ try{
       await page.waitForTimeout(230);assert.equal(await page.evaluate(()=>window.__gta.state.line?.ref),'Marcos 1:17');
       await page.screenshot({path:`${out}/${viewport.width}-invitation-${name}.png`});
     }
-    await page.locator('#hud [data-feedback-open]').click();const paused=await page.evaluate(()=>window.__gta.actor());
+    await openCommunity(page);const paused=await page.evaluate(()=>window.__gta.actor());
     await page.waitForTimeout(350);assert.deepEqual(await page.evaluate(()=>window.__gta.actor()),paused,'paused pose is stable');await page.keyboard.press('Escape');
     await page.waitForFunction(()=>window.__gta.state.mission===2&&window.__gta.actor().gestureWeight<.001,null,{timeout:15000});
     await page.evaluate(()=>{const g=window.__gta;g.teleport(...g.meta.points.barco_margem,Math.PI);document.activeElement?.blur();});

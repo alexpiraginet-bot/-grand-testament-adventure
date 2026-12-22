@@ -2,16 +2,22 @@
 // Tripo scenery + sourced CC0 surface maps; the settlement layout is a documented recreation.
 import * as THREE from "three/webgpu";
 export {water} from './lake-surface.ts';
+import {panoramicSky,skyPhotos} from './harbor-sky.ts';
 import { createGroundSurface, type GroundTextures } from './ground-surface.ts';
+import {distantHills,terrainHills} from './far-surface.ts';
+import {villageFloor} from './ground-village.ts';
 import {loadGroundMaterialsR13} from './ground-materials.ts';
+import {grove} from './grove.ts';
+import {trailIndex,type Trail} from './galilee-grove-trails.ts';
 import {shoreDetails} from './shore-detail-r13.ts';
+import {rockBatches} from './rock-batches.ts';
 import {supportGroundProp} from './prop-grounding.ts';
 import {settleRockIslands} from './rock-grounding.ts';
 import {restCastNetOnWater} from './cast-net-placement.ts';
 import {abortable} from './asset-loading.ts';
 import { Terrain } from "./terrain.ts";
-import { sceneryMesh, type AssetLibrary, type AssetId } from './tripo-assets.ts';
-import { rng, distanceToSegment, insideObstacle, type Segment, type Obstacle } from './world-layout.ts';
+import { sceneryMesh, type AssetLibrary } from './tripo-assets.ts';
+import { rng, distanceToSegment, type Segment, type Obstacle } from './world-layout.ts';
 export { rng, type Segment } from './world-layout.ts';
 export { houses } from './village-houses.ts';
 
@@ -35,8 +41,11 @@ export async function loadGroundTextures(mobile=false,signal?:AbortSignal): Prom
   let cancelled=false;
   const clear=()=>{cancelled=true;for(const key of Object.keys(result) as (keyof GroundTextures)[]){result[key]?.dispose();delete result[key];}};
   signal?.addEventListener('abort',clear,{once:true});
+  // Select before decoding. A runtime resize would still allocate all three
+  // 2048² originals during startup. Keep the desktop material at full size.
+  const gravelBase=import.meta.env.BASE_URL+'textures/ground/'+(mobile?'mobile/':'');
   const jobs=(['albedo','normal','roughness'] as const).map(async role=>{
-    const tex=await loader.loadAsync(`${import.meta.env.BASE_URL}textures/ground/rocky-gravel-${role}.webp`);
+    const tex=await loader.loadAsync(`${gravelBase}rocky-gravel-${role}.webp`);
     if(cancelled||signal?.aborted){tex.dispose();throw signal?.reason??Error('Ground loading cancelled');}
     tex.wrapS=tex.wrapT=THREE.RepeatWrapping; tex.anisotropy=mobile?2:8;
     if(role==='albedo') tex.colorSpace=THREE.SRGBColorSpace;
@@ -53,9 +62,12 @@ export async function loadGroundTextures(mobile=false,signal?:AbortSignal): Prom
   finally{signal?.removeEventListener('abort',clear);}
 }
 
-export async function loadSkyTextures(): Promise<{background:THREE.Texture;environment:THREE.Texture}> {
+export async function loadSkyTextures(mobile=false): Promise<{background:THREE.Texture;environment:THREE.Texture}> {
   const loader=new THREE.TextureLoader();
-  const [background,environment]=await Promise.all(['background','environment'].map(role=>loader.loadAsync(`${import.meta.env.BASE_URL}textures/sky/clouds-${role}.webp`)));
+  const base=import.meta.env.BASE_URL;
+  const [background,environment]=await Promise.all([
+    skyPhotos(loader,base,mobile),loader.loadAsync(base+'textures/sky/clouds-environment.webp'),
+  ]);
   background.colorSpace=environment.colorSpace=THREE.SRGBColorSpace;
   environment.mapping=THREE.EquirectangularReflectionMapping;
   return {background,environment};
@@ -88,8 +100,18 @@ export function groundMesh(t: Terrain, segments: number, routes: Segment[], maps
   // Material transitions stay on the measured surface; no decals or terrain deformation.
   const uv = geo.attributes.uv as THREE.BufferAttribute;
   for (let i = 0; i < uv.count; i++) uv.setXY(i,pos.getX(i)/3.6,-pos.getZ(i)/3.6);
-  const m = createGroundSurface(maps, routes);
+  const field=maps.dirtAlbedo&&maps.dirtNormalRoughness?villageFloor(routes,maps.albedo.anisotropy<=2):null;
+  const m = createGroundSurface(maps, routes,field?.map);
   const mesh = new THREE.Mesh(geo, m);
+  // Opaque walls, timber and characters populate depth before the layered
+  // ground shader. Preserve the full soil, gravel and normal map samples.
+  mesh.renderOrder=10;
+  if(field){
+    terrainHills(geo,m,maps.albedo);
+    mesh.userData.bindVillage=field.bindVillage;
+    mesh.userData.soilField=field.map;
+    m.addEventListener('dispose',()=>field.map.dispose());
+  }
   mesh.receiveShadow = true;
   return mesh;
 }
@@ -98,22 +120,17 @@ export function farMesh(far: Int16Array, size: number, n: number): THREE.Mesh {
   const geo = new THREE.PlaneGeometry(size, size, n - 1, n - 1);
   geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position as THREE.BufferAttribute;
-  const col = new Float32Array(pos.count * 3);
-  const c = new THREE.Color();
-  for (let i = 0; i < pos.count; i++) {
-    const y = far[i] / 10;           // PlaneGeometry vertex order = row-major from the north-west corner, like the grid
-    pos.setY(i, y);
-    c.copy(DRY).lerp(GRASS, Math.min(1, Math.max(0, y / 250)) * 0.7).lerp(ROCK, Math.min(1, Math.max(0, (y - 400) / 800)) * 0.6);
-    if (y < 0) c.copy(BED);
-    col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
-  }
-  geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+  // PlaneGeometry and the decimetre DEM both start at the north-west corner.
+  for (let i = 0; i < pos.count; i++) pos.setY(i, far[i] / 10);
   geo.computeVertexNormals();
-  return new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 }));
+  const mesh=new THREE.Mesh(geo,distantHills(geo,BED));
+  mesh.renderOrder=11;
+  return mesh;
 }
 
 /** Sky dome: CC0 photographic panorama; gradient retained for an explicit fallback. */
 export function sky(sunDir: THREE.Vector3, panorama?:THREE.Texture): THREE.Mesh {
+  if(panorama?.userData.galileeSky)return panoramicSky(new THREE.SphereGeometry(40000,80,40),panorama);
   const geo = new THREE.SphereGeometry(40000, 32, 16);
   if(panorama) {
     const mesh=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({map:panorama,side:THREE.BackSide,fog:false,depthWrite:false,toneMapped:false}));
@@ -152,14 +169,14 @@ function scatter(t: Terrain, count: number, seed: number, ok: (x: number, z: num
   return out;
 }
 
-type PropGround = { terrain: Terrain; segments: number };
+type PropGround = { terrain: Terrain; segments: number; paths?: ReturnType<typeof trailIndex> };
 function groundMatrix(matrix: THREE.Matrix4, geometry: THREE.BufferGeometry, ground: PropGround): boolean {
   if (!geometry.boundingBox) geometry.computeBoundingBox();
   const bounds = geometry.boundingBox!, e = matrix.elements;
   const scale = new THREE.Vector3().setFromMatrixScale(matrix);
   const support = supportGroundProp(ground.terrain, { min: bounds.min.toArray(), max: bounds.max.toArray() },
     { x: e[12], z: e[14], rot: Math.atan2(e[8], e[10]), sx: scale.x, sy: scale.y, sz: scale.z }, ground.segments);
-  if (!support) return false;
+  if (!support || ground.paths && !ground.paths.clear(support.x,support.z,Math.hypot(support.hx,support.hz))) return false;
   e[13] = support.y; return true;
 }
 
@@ -180,7 +197,7 @@ function instanced(geo: THREE.BufferGeometry, m: THREE.Material, spots: Spot[], 
   return im;
 }
 
-/** Two instanced pools per asset: retain detail nearby without hundreds of cell draw calls. */
+/** Preserve both LODs, partitioning only the expensive close geometry. */
 function sceneryInstances(asset: THREE.Mesh, fallback: THREE.BufferGeometry, material: THREE.Material,
   spots: Spot[], seed: number, scale: (r: () => number) => [number, number, number], near = 140, ground?: PropGround) {
   const group = new THREE.Group();
@@ -193,21 +210,26 @@ function sceneryInstances(asset: THREE.Mesh, fallback: THREE.BufferGeometry, mat
     return { high, low, valid };
   });
   group.userData.grounding = { considered: spots.length, accepted: matrices.filter(m=>m.valid).length };
-  detailed.instanceMatrix.setUsage(THREE.DynamicDrawUsage); distant.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  group.add(detailed,distant);
+  const close=rockBatches(group,asset,38,'Basalto próximo',true);
+  group.add(distant);
   let lastX=Infinity,lastZ=Infinity;
   group.userData.update=(x:number,z:number)=>{
     if(Math.hypot(x-lastX,z-lastZ)<8)return;
     lastX=x;lastZ=z;
-    let high=0,low=0;
+    let low=0;
     spots.forEach((s,i)=>{
       if (!matrices[i].valid) return;
       const distance=Math.hypot(x-s.x,z-s.z);
-      if(distance<near) detailed.setMatrixAt(high++,matrices[i].high);
+      if(distance<near)close.put(matrices[i].high);
       else if(distance<650) distant.setMatrixAt(low++,matrices[i].low);
     });
-    detailed.count=high;distant.count=low;
-    for(const m of [detailed,distant]){m.visible=m.count>0;m.instanceMatrix.needsUpdate=true;m.computeBoundingSphere();}
+    close.flush();
+    distant.count=low;distant.visible=low>0;
+    if(low){
+      const a=distant.instanceMatrix;
+      a.clearUpdateRanges();a.addUpdateRange(0,low*a.itemSize);a.needsUpdate=true;
+      distant.computeBoundingSphere();
+    }
   };
   return group;
 }
@@ -257,69 +279,39 @@ function alongRoutes(t:Terrain, routes:Segment[], count:number, seed:number, ban
   return out;
 }
 
-export function props(t: Terrain, keepClear: Segment[], q: number, assets: AssetLibrary = {}, buildings:Obstacle[] = []) {
+export function props(t: Terrain, keepClear: Segment[], q: number, assets: AssetLibrary = {}, buildings:Obstacle[] = [], lanes?:readonly Trail[]) {
   const g = new THREE.Group();
-  const clear = (x: number, z: number) => keepClear.every((s) => !nearSeg(x, z, s)) && !buildings.some(b=>insideObstacle(x,z,b,2));
   const vc = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 });
 
-  // olive trees: a twisted trunk and three grey-green crowns
-  const tree = mergeGeos([
-    tinted(new THREE.CylinderGeometry(0.16, 0.3, 2.2, 6), 0x5e4a36, 1.1),
-    tinted(new THREE.IcosahedronGeometry(1.5, 1), 0x6f7a4c, 2.9, 1.25, 0.8, 1.15),
-    tinted(new THREE.IcosahedronGeometry(1.1, 1), 0x7d8656, 3.3, 1, 0.75, 1, 0.9, 0.4),
-    tinted(new THREE.IcosahedronGeometry(1.0, 1), 0x66714a, 3.0, 1, 0.8, 1, -0.8, -0.5),
-  ]);
-  const trees = [
-    ...scatter(t, Math.round(700 * q), 21, (x, z, y, s) => y > 3 && s < 0.32 && clear(x, z) && noise2(x * 0.006, z * 0.006) > 0.42),
-    ...scatter(t, Math.round(260 * q), 23, (x, z, y, s) => y > 2 && s < 0.3 && clear(x, z) && Math.hypot(x, z) > 40, 420),   // groves near the town
-    ...alongRoutes(t,keepClear,Math.round(125*q),24,95,(x,z,y)=>y>1.5&&clear(x,z)&&keepClear.every(s=>distanceToSegment(x,z,s)>11)),
-  ];
-  const treeScale = (r: () => number): [number,number,number] => { const k = 0.75+r()*0.6; return [k,k*(0.85+r()*0.3),k]; };
-  const treeIds: AssetId[] = ['oliveira-a','oliveira-b','arvore-espinhosa'];
-  treeIds.forEach((id,i) => {
-    const real = sceneryMesh(assets[id]), spots = trees.filter((_,n) => n%3===i);
-    g.add(real ? sceneryInstances(real,tree,vc,spots,22+i,treeScale,180) : instanced(tree,vc,spots,22+i,treeScale));
-  });
-
-  // shrubs and dry grass tufts
-  const bush = mergeGeos([tinted(new THREE.IcosahedronGeometry(0.5, 0), 0x7f7b4a, 0.25, 1, 0.6, 1)]);
-  const bushes = [...scatter(t, Math.round(1600 * q), 31, (x, z, y, s) => y > 0.9 && s < 0.5 && clear(x, z), t.size * 0.3),
-    ...alongRoutes(t,keepClear,Math.round(550*q),33,65,(x,z,y)=>y>.5&&clear(x,z)&&noise2(x*.12,z*.12)>.42)];
-  const bushScale = (r: () => number): [number,number,number] => { const k=0.5+r()*1.1; return [k,k*(0.6+r()*0.6),k]; };
-  const realBush = sceneryMesh(assets['arbusto-seco']);
-  g.add(realBush ? sceneryInstances(realBush,bush,vc,bushes,32,bushScale,95) : instanced(bush,vc,bushes,32,bushScale,q>0.6));
+  const vegetation=grove(t,keepClear,buildings,q<1,lanes);
+  g.add(...vegetation.pools);
+  g.userData.treeSpots=vegetation.treeSpots;
+  g.userData.trunks=vegetation.trunks;
+  g.userData.treeBlocked=vegetation.treeBlocked;
+  g.userData.ready=vegetation.ready.catch(()=>console.warn('Algumas texturas da vegetação estão indisponíveis.'));
 
   // basalt rocks (the local stone)
   const rock = mergeGeos([tinted(new THREE.DodecahedronGeometry(0.5, 0), 0x3d3a37, 0.1, 1, 0.6, 1)]);
-  const rocks = [...scatter(t, Math.round(900 * q), 41, (x, z, y) => y > 0.3 && clear(x, z), t.size * 0.3),
+  // Low, broad stones need flatter sites. Prefer those before allocating
+  // instances. The exact footprint support check still runs for both LODs.
+  const clear=(x:number,z:number,slope=t.slopeAt(x,z))=>slope<.062&&vegetation.rockSite(x,z)&&
+    keepClear.every(s=>!nearSeg(x,z,s));
+  const rocks = [...scatter(t, Math.round(900 * q), 41, (x,z,y,s)=>y>.3&&clear(x,z,s), t.size * 0.3),
     ...alongRoutes(t,keepClear,Math.round(420*q),43,55,(x,z,y)=>y>-.15&&clear(x,z))];
   const rockScale = (r: () => number): [number,number,number] => { const k=0.22+r()*r()*1.05; return [k,k*.85,k]; };
   const realRock = sceneryMesh(assets['pedras-basalto']);
-  if (realRock) settleRockIslands(realRock.geometry);
-  const rockGround = { terrain: t, segments: q < 1 ? 192 : 256 };
+  if (realRock) settleRockIslands(realRock.geometry,{orient:true});
+  const rockGround = { terrain: t, segments: t.n-1, paths:lanes?.length?trailIndex(lanes):undefined };
   const rockPool = realRock ? sceneryInstances(realRock,rock,vc,rocks,42,rockScale,110,rockGround)
     : instanced(rock,vc,rocks,42,rockScale,true,rockGround);
   g.add(rockPool);
 
-  // reeds at the water's edge
-  const reed = mergeGeos([tinted(new THREE.ConeGeometry(0.25, 1.4, 5), 0x8d8c55, 0.7, 1, 1, 1)]);
-  const reeds = [...scatter(t, Math.round(700 * q), 51, (x, z, y) => y > -0.25 && y < 0.35 && clear(x, z) && noise2(x * 0.03, z * 0.03) > 0.55, t.size * 0.35),
-    ...alongRoutes(t,keepClear.slice(1),Math.round(230*q),53,22,(x,z,y)=>y>-.2&&y<.7&&clear(x,z))];
-  const reedScale = (r: () => number): [number,number,number] => { const k=0.6+r()*0.8; return [k,k,k]; };
-  const realReed = sceneryMesh(assets.junco);
-  g.add(realReed ? sceneryInstances(realReed,reed,vc,reeds,52,reedScale,100) : instanced(reed,vc,reeds,52,reedScale,false));
-  // Small dry blades break the ground silhouette without alpha cards or a draw per tuft.
-  const bladeParts:THREE.BufferGeometry[]=[];
-  for(let i=0;i<5;i++) {
-    const blade=new THREE.ConeGeometry(.025,.25+(i%3)*.09,3,1);
-    blade.rotateZ((i-2)*.22);blade.rotateY(i*2.4);
-    bladeParts.push(tinted(blade,[0x7d8050,0x999468,0x6d7850][i%3],.15,1,1,1,(i%2-.5)*.08,0));
-  }
-  const grasses=alongRoutes(t,keepClear,Math.round(8500*q),35,90,(x,z,y)=>y>.55&&clear(x,z)&&noise2(x*.18,z*.18)>.43);
-  g.add(instanced(mergeGeos(bladeParts),vc,grasses,36,r=>{const s=.55+r()*.85;return[s,s,s];},false));
   g.add(shoreDetails(t,keepClear,assets,buildings,q<1));
-  g.userData.counts={trees:trees.length,bushes:bushes.length,rocks:realRock ? rockPool.userData.grounding.accepted : (rockPool as THREE.InstancedMesh).count,reeds:reeds.length,grassTufts:grasses.length};
-  g.userData.update=(x:number,z:number)=>{for(const child of g.children) child.userData.update?.(x,z);};
+  g.userData.counts={...vegetation.counts,rocks:realRock ? rockPool.userData.grounding.accepted : (rockPool as THREE.InstancedMesh).count};
+  g.userData.update=(x:number,z:number,time=0)=>{
+    vegetation.update(time);
+    for(const child of g.children)child.userData.update?.(x,z);
+  };
   return g;
 }
 

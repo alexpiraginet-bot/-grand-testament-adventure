@@ -6,6 +6,7 @@
 import { createRequire } from "node:module";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import assert from "node:assert/strict";
+import { checkGuide } from "./check_ui_helpers.mjs";
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || "playwright");
 
 const URL_ = process.argv[2] ?? "http://localhost:4173/";
@@ -13,13 +14,16 @@ const OUT = process.argv[3] ?? "shots/bible";
 mkdirSync(OUT, { recursive: true });
 // the verses as the episode data has them: what the panel must show, letter for letter
 const ep = JSON.parse(readFileSync(new URL("../src/data/mc-pescadores.json", import.meta.url), "utf8"));
+const teaching = JSON.parse(readFileSync(new URL("../src/data/mc-ensino.json", import.meta.url), "utf8"));
 const order = JSON.parse(readFileSync(new URL("../src/data/biblia-cronologica.json", import.meta.url), "utf8"));
 const V = (n) => ep.versiculos[`Mark.1.${n}`];
+const onward = [[22, "a-seguir"], [29, "a-seguir"]];
 const report = { url: URL_, note: "Missions reached by debug teleport and action; Chromium emulation, not a physical phone.", runs: {} };
 const LONG = { timeout: 600000, polling: 150 };
 
 async function run(name, ctxOpts) {
-  const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL || undefined });
+  const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL || undefined,
+    executablePath: process.env.PLAYWRIGHT_EXECUTABLE_PATH, args: ["--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
   const page = await (await browser.newContext(ctxOpts)).newPage();
   const errors = [], warnings = [];
   page.on("pageerror", (e) => errors.push(String(e)));
@@ -38,7 +42,10 @@ async function run(name, ctxOpts) {
     verses: await g(() => [...document.querySelectorAll("#bible-next-text .bible-verse")].map((p) => p.lastChild.textContent)), task: await text("#bible-next-do") });
   const r = {};
 
-  await page.goto(`${URL_}?debug=1&dtmax=0.5`, { waitUntil: "load" });
+  const url = new URL(URL_);
+  url.searchParams.set("debug", "1");
+  url.searchParams.set("dtmax", "0.5");
+  await page.goto(url.href, { waitUntil: "load" });
   await page.waitForFunction(() => window.__gta?.bible && !document.getElementById("go").disabled, null, LONG);
   assert.equal(await g(() => { window.__gta.openBible(); return document.getElementById("biblia").open; }), false, "the Bible does not open over the start card");
   await press("#go");
@@ -49,7 +56,7 @@ async function run(name, ctxOpts) {
   assert.deepEqual(await line(), { objective: "Abra a Bíblia", right: "Marcos 1:16", sealed: true });
   assert.deepEqual(await g(() => { const b = window.__gta.bible(); return [b.step, b.read, b.sealed]; }), [0, -1, true]);
   await page.waitForFunction(() => document.querySelector(".journey-label")?.textContent === "Orientação", null, LONG);
-  assert.equal(await text(".journey-body"), touch ? "Toque em “Abra a Bíblia” para ler o próximo passo." : "Aperte B, ou clique em “Abra a Bíblia”, para ler o próximo passo.");
+  await checkGuide(page, touch ? "Toque em “Abra a Bíblia” para ler o próximo passo." : "Aperte B, ou clique em “Abra a Bíblia”, para ler o próximo passo.", touch ? "touch" : "mouse");
   await page.screenshot({ path: `${OUT}/${name}-1-selado.png` });
 
   // 2. pressing the line opens the Bible, the game waits, and the step's verse is there, literal
@@ -59,14 +66,18 @@ async function run(name, ctxOpts) {
   await g(() => new Promise((done) => { let n = 0; const tick = () => (++n >= 3 ? done() : requestAnimationFrame(tick)); requestAnimationFrame(tick); }));
   assert.equal(await g(() => window.__gta.state.time), t0, "the game is paused while the Bible is open");
   assert.deepEqual(await nextBox(), { h: "Próximo passo", ref: "Marcos 1:16", verses: [V(16)], task: "No jogoDesça até a praia" });
-  assert.deepEqual(await marks(), [[16, "agora"], [17, "a-seguir"], [18, "a-seguir"], [19, "a-seguir"], [20, "a-seguir"], [21, "a-seguir"]]);
-  assert.deepEqual(await g(() => [...document.querySelectorAll("#bible-here .bible-verse")].map((p) => p.childNodes[1].textContent)), [16, 17, 18, 19, 20, 21].map(V),
+  assert.deepEqual(await marks(), [[16, "agora"], [17, "a-seguir"], [18, "a-seguir"], [19, "a-seguir"], [20, "a-seguir"], [21, "a-seguir"], ...onward]);
+  assert.deepEqual(await g(() => [...document.querySelectorAll("#bible-here .bible-verse")].map((p) => p.childNodes[1].textContent)),
+    [...[16, 17, 18, 19, 20, 21].map(V), teaching.versiculos["Mark.1.22"], teaching.depois.texto],
     "the passage's verses, letter for letter");
   // the reading order: the itinerary's moments with the passage after the baptism
   const entries = await g(() => [...document.querySelectorAll(".bible-list > li")].map((li) => [li.querySelector(".bible-tag").textContent, li.querySelector("strong").textContent, li.querySelector(".bible-where").textContent]));
   const expected = order.momentos.map((m, i) => [i < 2 ? "Antes desta passagem" : "Ainda não jogável", m.titulo, `${m.fase} · ${m.lugar} · ${m.ref}`]);
-  expected.splice(2, 0, ["Você está aqui", ep.titulo, `${ep.lugar} · Marcos 1:16–21`]);
+  expected.splice(2, 0, ["Você está aqui", ep.titulo, `${ep.lugar} · Marcos 1:16–20; Marcos 1:21–22; Marcos 1:29`]);
+  const arrival = order.momentos.find(m => m.id === "entrada");
+  expected.splice(expected.findIndex(row => row[1] === arrival.titulo) + 1, 0, ["Episódio jogável", "Casa de oração", "Jerusalém · Mateus 21:12–13"]);
   assert.deepEqual(entries, expected);
+  assert.ok(await g(() => document.querySelector(".bible-temple").href.includes("templo.html")));
   assert.equal(await text(".bible-note"), "Roteiro de leitura do Bíblia Conectada: uma ordem editorial ampla, não uma cronologia histórica harmonizada. Esta passagem aparece depois de “Às águas do Jordão” pela ordem de Marcos; a relação exata com os relatos dos outros evangelhos não é fixada.");
   assert.ok((await text(".bible-footer")).startsWith("Todas as Escrituras em português citadas são da Bíblia Livre (BLIVRE)"), "the BLIVRE notice is in the panel");
   // another moment opens with its own literal text
@@ -111,7 +122,7 @@ async function run(name, ctxOpts) {
   assert.deepEqual(await line(), { objective: "Abra a Bíblia", right: "Marcos 1:19–20", sealed: true });
   await press("#obj"); await waitOpen(true);
   assert.deepEqual(await nextBox(), { h: "Próximo passo", ref: "Marcos 1:19–20", verses: [V(19), V(20)], task: "No jogoChame Tiago e João" });
-  assert.deepEqual(await marks(), [[16, "vivido"], [17, "vivido"], [18, "vivido"], [19, "agora"], [20, "agora"], [21, "a-seguir"]]);
+  assert.deepEqual(await marks(), [[16, "vivido"], [17, "vivido"], [18, "vivido"], [19, "agora"], [20, "agora"], [21, "a-seguir"], ...onward]);
   await page.screenshot({ path: `${OUT}/${name}-4-segundo-chamado.png` });
   await page.keyboard.press("Escape"); await waitOpen(false);
   await page.waitForFunction(() => document.getElementById("objt").textContent === "Chame Tiago e João", null, LONG);
@@ -120,6 +131,11 @@ async function run(name, ctxOpts) {
   await g(() => window.__gta.act());
   await page.waitForFunction(() => window.__gta.state.phase === "done" && !document.getElementById("end").hidden, null, LONG);
   assert.equal(await g(() => { window.__gta.openBible(); return document.getElementById("biblia").open; }), false, "the Bible does not open over the end card");
+  await press("#end [data-feedback-open]");
+  await page.locator("#feedback[open]").waitFor({ state: "visible" });
+  await press("#feedback-close");
+  assert.equal(await g(() => document.activeElement.matches("#end [data-feedback-open]")), true, "focus returns to Colabore on the end card");
+  assert.equal(await g(() => window.__gta.state.phase), "done", "feedback leaves the completed mission intact");
 
   // 6. exploring: the way back is the next verse, and it too is learned in the Bible
   await press("#roam");
@@ -127,16 +143,32 @@ async function run(name, ctxOpts) {
   assert.deepEqual(await line(), { objective: "Abra a Bíblia", right: "Marcos 1:21", sealed: true });
   await press("#obj"); await waitOpen(true);
   assert.deepEqual(await nextBox(), { h: "Próximo passo", ref: "Marcos 1:21", verses: [V(21)], task: "No jogoVolte a Cafarnaum" });
-  assert.deepEqual(await marks(), [[16, "vivido"], [17, "vivido"], [18, "vivido"], [19, "vivido"], [20, "vivido"], [21, "agora"]]);
+  assert.deepEqual(await marks(), [[16, "vivido"], [17, "vivido"], [18, "vivido"], [19, "vivido"], [20, "vivido"], [21, "agora"], ...onward]);
   await press("#bible-close"); await waitOpen(false);
   await page.waitForFunction(() => document.getElementById("objt").textContent === "Volte a Cafarnaum", null, LONG);
   assert.match(await text("#dist"), /^\d+ m$/);
   await tp(P.start[0], P.start[1] + 10, head(P.beach, P.start));
-  await page.waitForFunction(() => window.__gta.roam().phase === "free", null, LONG);
-  await g(() => window.__gta.openBible()); await waitOpen(true);
-  assert.equal(await text("#bible-next-h"), "Passagem vivida");
-  assert.deepEqual((await marks()).map((m) => m[1]), Array(6).fill("vivido"));
-  assert.equal(await text("#bible-here .bible-tag"), "Vivida");
+  // The second half of v. 21 is part of the next playable teaching scene.
+  // It only becomes "vivido" after that scene, and v. 29 remains a preview.
+  await page.waitForFunction(() => window.__gta.roam().phase === "free" && window.__gta.teaching().state.phase === "walk", null, LONG);
+  await press("#obj"); await waitOpen(true);
+  assert.deepEqual(await nextBox(), { h: "Próximo passo", ref: teaching.ref_pt, verses: Object.values(teaching.versiculos), task: "No jogoVá ao pátio para começar a ensinar." });
+  assert.deepEqual(await marks(), [[16, "vivido"], [17, "vivido"], [18, "vivido"], [19, "vivido"], [20, "vivido"], [21, "agora"], [22, "agora"], [29, "a-seguir"]]);
+  await press("#bible-close"); await waitOpen(false);
+  const court = await g(() => window.__gta.teaching().layout.teaching.court);
+  await tp(court.x, court.z, 0);
+  await page.waitForFunction(() => window.__gta.teaching().state.phase === "ready" && window.__gta.actions().receiver.to === "mission", null, LONG);
+  assert.equal(await text(touch ? "#actt" : "#promptt"), "Ensinar");
+  assert.equal(await page.locator(".home-message:visible").filter({ hasText: "Aproxime-se de uma porta" }).count(), 0,
+    "a door tutorial never competes with the teaching action");
+  await page.screenshot({ path: `${OUT}/${name}-5-patio.png` });
+  if (touch) await press("#act"); else await page.keyboard.press("KeyE");
+  await page.waitForFunction(() => window.__gta.teaching().state.phase === "done", null, LONG);
+  assert.equal(await g(() => window.__gta.teaching().record.encounters["ensino-cafarnaum"].stage), "completed");
+  await press("#obj"); await waitOpen(true);
+  assert.deepEqual(await nextBox(), { h: "Próximo passo", ref: teaching.depois.ref_pt, verses: [teaching.depois.texto], task: "No jogoConheça o destino seguinte. Esta cena ainda está em preparação." });
+  assert.deepEqual(await marks(), [[16, "vivido"], [17, "vivido"], [18, "vivido"], [19, "vivido"], [20, "vivido"], [21, "vivido"], [22, "vivido"], [29, "agora"]]);
+  assert.equal(await text("#bible-here .bible-tag"), "Você está aqui");
   await page.screenshot({ path: `${OUT}/${name}-5-vivida.png` });
   await page.keyboard.press("Escape"); await waitOpen(false);
   assert.equal(await isOpen(), false);
@@ -152,7 +184,10 @@ async function run(name, ctxOpts) {
   await browser.close();
 }
 
-await run("celular", { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
-await run("pc", { viewport: { width: 1280, height: 800 } });
+// As in check_touch, a slow software renderer can run the two viewports in separate processes.
+const only = process.env.ONLY?.split(",");
+assert.ok(!only || only.every(name => ["celular", "pc"].includes(name)), "unknown ONLY viewport");
+if (!only || only.includes("celular")) await run("celular", { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
+if (!only || only.includes("pc")) await run("pc", { viewport: { width: 1280, height: 800 } });
 writeFileSync(`${OUT}/report.json`, JSON.stringify(report, null, 1));
 console.log(JSON.stringify({ ok: true, runs: Object.keys(report.runs) }));

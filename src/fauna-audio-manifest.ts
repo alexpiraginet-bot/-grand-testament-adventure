@@ -12,10 +12,13 @@ export const FAUNA_AUDIO_CREDITS=[
 export function faunaAudioManifest(base='/'):readonly FaunaSoundClip[] {
   const directory=`${base.endsWith('/')?base:`${base}/`}audio/fauna/`;
   return [
-    {id:'chicken',kind:'chicken',url:`${directory}chicken.mp3`,gain:.16,radius:22},
-    {id:'donkey',kind:'donkey',url:`${directory}donkey.mp3`,gain:.10,radius:55},
+    {id:'chicken',kind:'chicken',url:`${directory}chicken.mp3`,gain:.16,radius:22,interval:4.2},
+    {id:'donkey',kind:'donkey',url:`${directory}donkey.mp3`,gain:.10,radius:55,interval:21,
+      // Quiet boundaries of the three brays. The remaining twelve seconds
+      // of field noise need not occupy a scarce spatial voice.
+      takes:[[.16,3.30],[3.46,2.58],[6.04,5.68]]},
     {id:'sheep',kind:'sheep',url:`${directory}sheep.mp3`,gain:.12,radius:32},
-    {id:'birds',kind:'birds',url:`${directory}birds.mp3`,gain:.20,radius:48},
-    {id:'lake',kind:'lake',url:`${directory}lake.mp3`,gain:.20,radius:40},
+    {id:'birds',kind:'birds',url:`${directory}birds.mp3`,gain:.24,radius:48,interval:.7},
+    {id:'lake',kind:'lake',url:`${directory}lake.mp3`,gain:.20,radius:40,interval:.7},
   ];
 }

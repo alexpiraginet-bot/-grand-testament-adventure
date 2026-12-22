@@ -63,7 +63,7 @@ export function setupFeedbackPanel(onOpenChange: (open: boolean) => void) {
   document.querySelectorAll<HTMLElement>("[data-feedback-open]").forEach((button) => {
     button.addEventListener("click", () => {
       if (dialog.open) return;
-      opener = button;
+      opener = button.closest('#start[hidden]')?document.getElementById('pausebtn'):button;
       setTab(0);supportStatus.textContent='';
       document.exitPointerLock?.();
       dialog.showModal();

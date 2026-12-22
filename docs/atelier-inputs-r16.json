@@ -1,0 +1,289 @@
+{
+  "schema": 1,
+  "description": "Provenance of the clothed adult residents. Reference studies were made with OpenAI image generation specifically for this project. No source image, model weights, raw GLB or third-party software is bundled here.",
+  "termsUrl": "https://openai.com/policies/terms-of-use/",
+  "catalog": "src/data/portraits.json",
+  "pipeline": "tools/atelier/",
+  "characters": [
+    {
+      "id": "padeira",
+      "referenceImages": [
+        {
+          "name": "padeira-frente",
+          "sha256": "4a2471f81cd884a11a60451ac07f798f4e52e3c4b6f62c51fdfafd3be279cde5",
+          "width": 1024,
+          "height": 1536
+        },
+        {
+          "name": "padeira-rosto",
+          "sha256": "bd5ae7a04383260a7be39b2502a30e7456136216b733b635fb23ecbbe6c6b541",
+          "width": 1254,
+          "height": 1254,
+          "landmarkSha256": "4df43ce9538b77ed2d68ef0f6bebf61fbbe60d707949b3c695b659d1642676e8",
+          "landmarks": 478
+        }
+      ],
+      "intermediateSha256": "e6b217475e5e7922110a546264d54dc44470c573adac25bcbbd55a967fd86494",
+      "riggedGlbSha256": "e64995eca0e7f98124bb6ebc3c87502c2a68a254cab1664d6715dbb2b3b85317",
+      "joints": 31
+    },
+    {
+      "id": "pescador",
+      "referenceImages": [
+        {
+          "name": "pescador-costas",
+          "sha256": "299e825f75557c35c3fbae17f7da860782b7e0ac3c8304694e00519c629c9711",
+          "width": 1024,
+          "height": 1536
+        },
+        {
+          "name": "pescador-face",
+          "sha256": "521b87cbfd45eed31f0e89c6ec05e1c1236585d3e80cb3a4b4582c3cafdcddcc",
+          "width": 1254,
+          "height": 1254,
+          "landmarkSha256": "5502789babfec459a1de45e31056fd627866b270ee9bc5d909102dc32ffe4883",
+          "landmarks": 478
+        },
+        {
+          "name": "pescador-frente",
+          "sha256": "73126442d019fbae9633a845508395c8810d265af11e004bda0ee834f8ce7d85",
+          "width": 1024,
+          "height": 1536
+        },
+        {
+          "name": "pescador-rosto",
+          "sha256": "667807264d8de32f430975e53fe83fad0215bf8100b8b6eca3ae911f9312eec1",
+          "width": 1536,
+          "height": 1024
+        }
+      ],
+      "intermediateSha256": "2e2aa973c05630fd4413f42a476410ef7064538d2ad2a4e7ef05f0305ae66b99",
+      "riggedGlbSha256": "761408cb6b76f73ea67a0a79d74498f1b8cf2d269a1723a00773a879dd7e7efe",
+      "joints": 31
+    },
+    {
+      "id": "oleiro",
+      "referenceImages": [
+        {
+          "name": "oleiro-frente",
+          "sha256": "1567b32cdd2f49d90c015f052a8eb103e43d4643a4eb895264b668b729cb12fe",
+          "width": 1024,
+          "height": 1536
+        },
+        {
+          "name": "oleiro-rosto",
+          "sha256": "bca4424dd797c4501288affeb154adb121a244682fc4572cdc0f9c6941bc4249",
+          "width": 1254,
+          "height": 1254,
+          "landmarkSha256": "e7c687b96d4d77eea1d68508ffdda1331b1a5920673576156199516a0ad75e9a",
+          "landmarks": 478
+        }
+      ],
+      "intermediateSha256": "596a3423496a3fa4a8cc6d9a0d97a307c7574b2984a33ae148d2fd8a75e94607",
+      "riggedGlbSha256": "95d65d55b8a65930bc834849eb548b5e0c9375d6f0c42cae9234b8dbdcd029ab",
+      "joints": 31
+    },
+    {
+      "id": "feirante",
+      "referenceImages": [
+        {
+          "name": "feirante-frente",
+          "sha256": "6f8d6589908b280febfce497ca2ec0aa0241ceaaea782f809911e6e026cb8b11",
+          "width": 1024,
+          "height": 1536
+        },
+        {
+          "name": "feirante-rosto",
+          "sha256": "6d926b724b4c021143a1a8304d0074dc819682649d73e36884fd9afda7f09fd3",
+          "width": 1254,
+          "height": 1254,
+          "landmarkSha256": "cbc4ed4e3283913b71ec4e46b2fd8c588ba1cc3401ce715c7334661705a16824",
+          "landmarks": 478
+        }
+      ],
+      "intermediateSha256": "52325b997a2bced605b490e2a14e7fd5515a9b74848098486edcb56a4846cd26",
+      "riggedGlbSha256": "e481ac15060da25db45e2e62c26c6c074143e0c1a57b19c9ec0d96c343b3171f",
+      "joints": 31
+    },
+    {
+      "id": "cordoeiro",
+      "referenceImages": [
+        {
+          "name": "cordoeiro-frente",
+          "sha256": "bd5afc330f22ce512ba8448d61714aaa4d8f26df02bf92921f3cff112e11a345",
+          "width": 1024,
+          "height": 1536
+        },
+        {
+          "name": "cordoeiro-rosto",
+          "sha256": "437efdeee17a964269ec12e21d37968f5f44fc30b8c66bd23f1a07a57f4e3c38",
+          "width": 1254,
+          "height": 1254,
+          "landmarkSha256": "a6075a007c4ac5efb592a4da62f581f67d1a500aa42745107bcc437a31c2249e",
+          "landmarks": 478
+        }
+      ],
+      "intermediateSha256": "6652441e03d9e0aef40aae3caf8f50a72ce110d0f77e2813c522ea96d1eac258",
+      "riggedGlbSha256": "164334ffc82990a1a90ff4f02f555a0cab889806489a196d22470ebf1b89e157",
+      "joints": 31
+    },
+    {
+      "id": "tecela",
+      "referenceImages": [
+        {
+          "name": "tecela-frente",
+          "sha256": "92098e4e3c715664d26583739976486bd7fbded5469a84ea9030b6db1d11f0df",
+          "width": 1024,
+          "height": 1536
+        },
+        {
+          "name": "tecela-rosto",
+          "sha256": "b4b338a5ab3b7a5e44a244312118a0da414328fa9e1a3450275fa19a7bed898c",
+          "width": 1254,
+          "height": 1254,
+          "landmarkSha256": "3dfa8f4f19824895a8d0b613b67b6af007a418dbeb3deaa6d711a3f802d109ef",
+          "landmarks": 478
+        }
+      ],
+      "intermediateSha256": "e21495203291385ed40e754fe76d880479090850ec3db6cb1d29ffe8ed4f3277",
+      "riggedGlbSha256": "c1b78ee6345842370fb81f654af0533d3cd4ac76789dcf7b3fdbdfc146d7d40c",
+      "joints": 31
+    },
+    {
+      "id": "escriba",
+      "referenceImages": [
+        {
+          "name": "escriba-frente",
+          "sha256": "97ad05e4bbc87b75efcc9ca63997cded686b88ae6ae33d81e3575e1f6ae327b9",
+          "width": 627,
+          "height": 1254,
+          "sheetSha256": "634e3cf42a807c50d6e121a0142b3da02b971dd5171aff2e7fe42416fd9e6b7c",
+          "half": "left",
+          "originalSize": [
+            1254,
+            1254
+          ]
+        },
+        {
+          "name": "escriba-rosto",
+          "sha256": "3ad554d09be3bf5398f3420317f689c5cf23b9c01359bf3aeaaf0012a58bbe9b",
+          "width": 1254,
+          "height": 1254,
+          "sheetSha256": "8477adef97ad8f661709e316ccec5723492a478cf3709694e97ceec863a6b2d7",
+          "half": "left",
+          "originalSize": [
+            1774,
+            887
+          ],
+          "landmarkSha256": "ce787482bf43956b25afb91dfed5268e289182a61fcb63910f754cb5be4cf2d4",
+          "landmarks": 478
+        }
+      ],
+      "intermediateSha256": "57bdd8e859747ff7ebeceb84cae4f361a8212231a8ef93521b1d90e3cc8b1436",
+      "riggedGlbSha256": "dd9d063b5b584bb88604e974b4048cc618ba00a89df975e8b9338ee8621f08f4",
+      "joints": 31
+    },
+    {
+      "id": "viajante",
+      "referenceImages": [
+        {
+          "name": "viajante-frente",
+          "sha256": "fa4658b284d411633ab337bd1e3b6a57455baaf9d8f1b2aed9165fbe2b6fdca4",
+          "width": 627,
+          "height": 1254,
+          "sheetSha256": "634e3cf42a807c50d6e121a0142b3da02b971dd5171aff2e7fe42416fd9e6b7c",
+          "half": "right",
+          "originalSize": [
+            1254,
+            1254
+          ]
+        },
+        {
+          "name": "viajante-rosto",
+          "sha256": "fec126aa5c69058cd2b0354e1a2a49a9663e59636b2135cb0df38ca3919ff5cf",
+          "width": 1254,
+          "height": 1254,
+          "sheetSha256": "8477adef97ad8f661709e316ccec5723492a478cf3709694e97ceec863a6b2d7",
+          "half": "right",
+          "originalSize": [
+            1774,
+            887
+          ],
+          "landmarkSha256": "af6fa50b53072ea099848ebdeea590fc7bad4f1cc33bb48f7b2303783d678ae0",
+          "landmarks": 478
+        }
+      ],
+      "intermediateSha256": "666f9a3b90c1e7ef0a08a07105290adfae073182075fe662a43c57a815bf36e9",
+      "riggedGlbSha256": "bb5dec3a23edb4412f36f3f8ff8cbd339b27166745a8f2188c178593dff716bd",
+      "joints": 31
+    },
+    {
+      "id": "hortela",
+      "referenceImages": [
+        {
+          "name": "hortela-frente",
+          "sha256": "e1e0233d6ec2453d85b760ba7be3422dfdd5620a72bf56734ef5c0e920256130",
+          "width": 627,
+          "height": 1254,
+          "sheetSha256": "37d91eb67b63b1b8fd5ee8d26498539ea0b988301726f07ff3e763ce2f1a09f5",
+          "half": "left",
+          "originalSize": [
+            1254,
+            1254
+          ]
+        },
+        {
+          "name": "hortela-rosto",
+          "sha256": "35304daaf74c2db037cb0d59d307939b6c5c54d1245c4f53ed04e4a21d4d8fe3",
+          "width": 1254,
+          "height": 1254,
+          "sheetSha256": "dff0b304289520eafcc0148484cc52dfe55cb4f2070556cd3ca2ec80415fdd42",
+          "half": "left",
+          "originalSize": [
+            1774,
+            887
+          ],
+          "landmarkSha256": "2180c3060f6397754fec35ad745788f9d236a6707b319d40308d94c1fcbd44f9",
+          "landmarks": 478
+        }
+      ],
+      "intermediateSha256": "9e44b14dcfe945ff998bc359dc23bee0b8fbc183a750218c9946db6bd928b2e1",
+      "riggedGlbSha256": "9fc68dfa57911f008109aac4c6d672c0180cc190c1639e9837e538d040048dff",
+      "joints": 31
+    },
+    {
+      "id": "anciao",
+      "referenceImages": [
+        {
+          "name": "anciao-frente",
+          "sha256": "1d62dd2c4a1a13f3126087eadf423d165a018332720d6aa8e51367f0ce4a867a",
+          "width": 627,
+          "height": 1254,
+          "sheetSha256": "37d91eb67b63b1b8fd5ee8d26498539ea0b988301726f07ff3e763ce2f1a09f5",
+          "half": "right",
+          "originalSize": [
+            1254,
+            1254
+          ]
+        },
+        {
+          "name": "anciao-rosto",
+          "sha256": "5979e6df77e5451ae1c1d70890573dd9cc1519b6cbd29c6372ffe2aee0b3267b",
+          "width": 1254,
+          "height": 1254,
+          "sheetSha256": "dff0b304289520eafcc0148484cc52dfe55cb4f2070556cd3ca2ec80415fdd42",
+          "half": "right",
+          "originalSize": [
+            1774,
+            887
+          ],
+          "landmarkSha256": "a7e7bfbc52cfb812c7dd2eb02686d3a4a1891913e5e0caece92a97b2a297af12",
+          "landmarks": 478
+        }
+      ],
+      "intermediateSha256": "2db269efaa9e2adb7623c0e4c75a987c7ef71b6e0c4430436d8e441274a06cee",
+      "riggedGlbSha256": "5c1bd5d237ef50d19b165da8fb06be4bc9caa8057c776e8368532f2cfd60377b",
+      "joints": 31
+    }
+  ]
+}

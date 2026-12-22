@@ -22,6 +22,17 @@ export class Terrain {
   readonly n: number;
   readonly size: number;
   readonly step: number;
+  region?:{readonly size:number;heightAt(x:number,z:number):number};
+
+  /** Preserve the dense surveyed core. The wider DEM only supplies points
+   * beyond its boundary, in the same metric coordinates and elevation datum. */
+  extend(field:{readonly size:number;heightAt(x:number,z:number):number}){
+    if(!Number.isFinite(field.size)||field.size<=this.size||!Number.isInteger((field.size-this.size)/(2*this.step)))
+      throw Error('Extensão regional desalinhada.');
+    this.region=field;
+    return this;
+  }
+  get extent(){return this.region?.size??this.size;}
 
   constructor(meta: WorldMeta, cm: Int16Array) {
     if (cm.length !== meta.n * meta.n) throw new Error(`terrain: ${cm.length} heights, expected ${meta.n * meta.n}`);
@@ -35,6 +46,7 @@ export class Terrain {
 
   /** Height of the ground at (x, z), bilinear between grid points; clamped at the edge. */
   heightAt(x: number, z: number): number {
+    if(this.region&&(Math.abs(x)>this.size/2||Math.abs(z)>this.size/2))return this.region.heightAt(x,z);
     const n = this.n;
     const gx = Math.min(n - 1.0001, Math.max(0, (x + this.size / 2) / this.step));
     const gz = Math.min(n - 1.0001, Math.max(0, (z + this.size / 2) / this.step));
@@ -52,7 +64,7 @@ export class Terrain {
   }
 
   inside(x: number, z: number, margin = 0): boolean {
-    const r = this.size / 2 - margin;
+    const r = this.extent / 2 - margin;
     return Math.abs(x) <= r && Math.abs(z) <= r;
   }
 }

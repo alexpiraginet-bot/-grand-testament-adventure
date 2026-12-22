@@ -137,3 +137,21 @@ test('the production GLTF parser runs CPU-only and rejects a skinless source ins
   const scene=new FaunaScene([spec()],{fetch:fakeFetch});await scene.load();scene.sync([agent()]);
   assert.equal(scene.diagnostics().instances,0);assert.match(scene.diagnostics().errors.chicken!,/skin and skeleton/);scene.dispose();
 });
+
+test('visible membership is reused across systems, refreshed on range changes and same-id stream replacement',async()=>{
+  const source=fixture(),scene=new FaunaScene([spec()],{fetch:fakeFetch,parseGLB:async()=>source.gltf});
+  await scene.load();
+  const a=agent('a'),b=agent('b',{x:100});
+  scene.sync([a,b]);scene.update(.1,{x:0,z:0});
+  const live=scene.visibleApprovedAgents();
+  assert.deepEqual(live,[a]);
+  a.x+=.12;scene.update(.1,{x:0,z:0});
+  assert.equal(scene.visibleApprovedAgents(),live);
+  assert.equal(live[0].x,a.x);
+  scene.root.visible=false;assert.deepEqual(scene.visibleApprovedAgents(),[]);
+  scene.root.visible=true;assert.equal(scene.visibleApprovedAgents(),live);
+  scene.update(.1,{x:100,z:0});assert.deepEqual(scene.visibleApprovedAgents(),[b]);
+  const newer=agent('b',{x:102});scene.sync([newer]);
+  assert.equal(scene.visibleApprovedAgents()[0],newer);
+  scene.dispose();assert.deepEqual(scene.visibleApprovedAgents(),[]);
+});

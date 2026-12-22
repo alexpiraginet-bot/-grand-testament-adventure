@@ -195,7 +195,9 @@ button.obj:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; 
 #hud::before { top: 0; } #hud::after { bottom: 0; }
 #hud.cine::before, #hud.cine::after { height: 9vh; }
 #hud .mission, #hud .radarbox, #hud .joy, #hud .top { transition: opacity .35s ease; }
-#hud.cine .mission, #hud.cine .radarbox, #hud.cine .joy, #hud.cine .top { opacity: 0; pointer-events: none; }
+#hud.cine .mission, #hud.cine .radarbox, #hud.cine .joy { opacity: 0; pointer-events: none; }
+#hud.cine .top { opacity: 1; z-index: 1; }
+#hud.cine .district-name { visibility: hidden; }
 /* Map, Colabore and Credits stay in reach during a line (they pause the game), above the cinema bars. Raised, the
    bar spans the bottom edge, so only its buttons take touches: the hand button and the stick under it stay reachable */
 #hud .sub, #hud .hud-links { z-index: 1; }

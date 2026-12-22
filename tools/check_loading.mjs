@@ -1,15 +1,15 @@
 // Loading/recovery browser QA. This file does not install browsers or alter the application.
 // node tools/check_loading.mjs [url] [outdir] [--webkit] [--case=slow-mobile]
 import {createRequire} from 'node:module';
-import {existsSync,mkdirSync,readFileSync,writeFileSync} from 'node:fs';
+import {existsSync,mkdirSync,writeFileSync} from 'node:fs';
+import {STARTUP_MODELS} from '../src/runtime-models.ts';
 import assert from 'node:assert/strict';
 const playwright=createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH||'playwright');
 const args=process.argv.slice(2),positionals=args.filter(x=>!x.startsWith('--'));
 const webkit=args.includes('--webkit'),caseFilter=args.find(x=>x.startsWith('--case='))?.slice(7);
 const base=new URL(positionals[0]||'http://127.0.0.1:4187/');base.searchParams.set('debug','1');
 const out=positionals[1]||`shots/r7-loading-${webkit?'webkit':'chrome'}`;mkdirSync(out,{recursive:true});
-const roster=JSON.parse(readFileSync(new URL('../src/data/tripo-assets.json',import.meta.url),'utf8'));
-const runtimeCount=Object.values(roster.assets).filter(a=>a.status==='runtime').length;
+const runtimeCount=STARTUP_MODELS.length;
 const type=webkit?playwright.webkit:playwright.chromium;
 const cases=[
  {name:'slow-desktop',width:1280,height:800,slow:true},
@@ -19,10 +19,12 @@ const cases=[
  {name:'fail-safe',width:390,height:844,mobile:true,fail:'world',recover:'safe'},
  {name:'context-loss-loading',width:390,height:844,mobile:true,contextLoss:'loading'},
  {name:'context-loss-ready',width:1280,height:800,contextLoss:'ready'},
+ {name:'context-loss-map',width:390,height:844,mobile:true,contextLoss:'map',recover:'safe'},
+ {name:'context-loss-credits',width:1280,height:800,contextLoss:'credits'},
 ].filter(c=>!caseFilter||c.name===caseFilter);
 assert.ok(cases.length,'Unknown --case filter');
 if(webkit&&!existsSync(type.executablePath()))throw Error(`WebKit not installed: ${type.executablePath()}. No automatic download is allowed by this harness.`);
-const report={startedAt:new Date().toISOString(),url:base.href,engine:webkit?'Playwright WebKit on Windows':'Chrome on Windows',runtimeCount,tests:[],notes:[
+const report={startedAt:new Date().toISOString(),url:base.href,engine:(webkit?'Playwright WebKit':'Chromium')+' · '+process.platform,runtimeCount,tests:[],notes:[
  '390×844 uses the iPhone user-agent/touch emulation. This is not Safari on an actual iPhone and does not reproduce iOS memory/process-kill limits.',
  'WebKit availability and functional execution are separate. Browser binaries are never installed automatically.',
  'Network fixtures hold a real GLB response or return one explicit HTTP 500; successful retries use the actual local server and models.',
@@ -31,7 +33,9 @@ const report={startedAt:new Date().toISOString(),url:base.href,engine:webkit?'Pl
  'FPS is a short two-second renderer-counter sample after entering the game, not a sustained benchmark. Resource Timing summaries cover the current document; a retry starts a new timing buffer.',
  'GET/HEAD only. No feedback, donation, cloud data or issue is submitted.'
 ]};
-const browser=await type.launch(webkit?{headless:true}:{headless:true,channel:process.env.PLAYWRIGHT_CHANNEL||'chrome'});
+const browser=await type.launch(process.env.PLAYWRIGHT_EXECUTABLE_PATH?
+ {headless:true,executablePath:process.env.PLAYWRIGHT_EXECUTABLE_PATH}:
+ webkit?{headless:true}:{headless:true,channel:process.env.PLAYWRIGHT_CHANNEL||'chrome'});
 
 async function run(config){
  const options={viewport:{width:config.width,height:config.height},deviceScaleFactor:1,hasTouch:!!config.mobile,isMobile:!!config.mobile,reducedMotion:config.reducedMotion?'reduce':'no-preference'};
@@ -98,7 +102,7 @@ async function run(config){
   assert.ok(size.scrollWidth<=size.clientWidth+1,`${label}: no horizontal overflow`);
   result.observations.push({label,layout:size});
  };
- const ready=async()=>{
+ const ready=async(startEpisode=true)=>{
   await page.waitForFunction(()=>window.__gta?.loading&&document.getElementById('loading-screen')?.dataset.state==='ready'&&!document.getElementById('go')?.disabled,null,{timeout:120000});
   const ui=await snapshot(),diagnostics=await page.evaluate(()=>window.__gta.loading());
   assert.equal(ui.role,'progressbar');assert.equal(ui.min,0);assert.equal(ui.max,100);assert.equal(ui.value,100);
@@ -106,7 +110,7 @@ async function run(config){
   assert.equal(diagnostics.total,runtimeCount);assert.equal(diagnostics.completed,runtimeCount);
   const failures=Array.isArray(diagnostics.failed)?diagnostics.failed.length:Number(diagnostics.failed);
   assert.equal(failures,0,'all selected models loaded, no silent fallback success');
-  assert.equal(await page.evaluate(()=>window.__gta.assets.length),runtimeCount);
+  assert.deepEqual(await page.evaluate(()=>[...window.__gta.assets].sort()),[...STARTUP_MODELS].sort(),'every startup model is available');
   assert.ok(await page.locator('#go').isVisible(),'real start CTA becomes available');
   assert.equal(ui.stageRole,'status');assert.ok(ui.stage?.length>0);
   assert.ok(diagnostics.profile&&Number.isFinite(diagnostics.profile.textureLimit)&&Number.isFinite(diagnostics.profile.concurrency));
@@ -116,12 +120,13 @@ async function run(config){
    for(const asset of diagnostics.assetProfiles){const limit=asset.id==='heroi'?1024:512;assert.ok(asset.images.every(image=>image.width<=limit&&image.height<=limit),`${asset.id}: image dimensions within budget`);}
   }
   result.renderer=await page.evaluate(()=>window.__gta.info());
-  if(config.recover==='safe'){
+  if(startEpisode&&config.recover==='safe'){
    assert.equal(new URL(page.url()).searchParams.get('compat'),'1');assert.equal(new URL(page.url()).searchParams.get('gl'),'1');
    assert.equal(diagnostics.profile.compat,true);assert.equal(diagnostics.profile.concurrency,1);assert.ok(diagnostics.profile.textureLimit<=1024);
    assert.equal(await page.evaluate(()=>window.__gta.backend),'WebGL2');
   }
-  result.observations.push({label:'ready',ui,diagnostics});await shot('ready');
+  result.observations.push({label:'ready',ui,diagnostics});await shot(startEpisode?'ready':'before-overlay');
+  if(!startEpisode)return;
   await page.click('#go');await page.waitForFunction(()=>window.__gta.state.phase!=='intro',null,{timeout:15000});
   assert.equal(await page.locator('#start').isVisible(),false);assert.equal(await page.locator('#hud').isVisible(),true);
   await shot('game-started');result.startedGame=true;
@@ -181,6 +186,7 @@ async function run(config){
  };
  try{
   const url=new URL(base);if(config.contextLoss)url.searchParams.set('gl','1');
+  if(config.contextLoss==='map'){url.searchParams.set('region','galilee');url.searchParams.set('q','low');}
   await page.goto(url.href,{waitUntil:'domcontentloaded',timeout:90000});
   if(config.contextLoss){
    assert.equal(new URL(page.url()).searchParams.get('gl'),'1');
@@ -189,9 +195,26 @@ async function run(config){
     const before=await snapshot();assert.equal(before.state,'loading');assert.equal(before.goDisabled,true);assert.ok(before.value<100);
     result.observations.push({label:'before-context-loss-loading',ui:before});await shot('before-context-loss');
    }else{
-    await ready();assert.equal(await page.evaluate(()=>window.__gta.backend),'WebGL2');
+    await ready(config.contextLoss==='ready');assert.equal(await page.evaluate(()=>window.__gta.backend),'WebGL2');
+    if(config.contextLoss==='map'){
+     await page.tap('#visit');await page.tap('#mapbtn');
+     await page.waitForSelector('#worldmap[open]');
+     assert.equal(await page.evaluate(()=>window.__gta.galilee()?.extent),30720);
+     await shot('map-open');
+    }else if(config.contextLoss==='credits'){
+     await page.click('#credlink');await page.waitForSelector('#credits');await shot('credits-open');
+    }
    }
    await loseContext();
+   assert.equal(await page.locator('dialog[open],#credits:visible,#nuvem:visible,#end:visible,#photo-mode:visible').count(),0);
+   await page.locator('#loading-safe').click({trial:true});
+   if(config.recover==='safe'){
+    await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded',timeout:90000}),page.tap('#loading-safe')]);
+    await ready();
+    const params=new URL(page.url()).searchParams;
+    for(const [key,value] of Object.entries({gl:'1',region:'town',compat:'1',q:'low'}))assert.equal(params.get(key),value);
+    result.recoveryVerified='safe';
+   }
   }else if(config.slow){
    // The held response remains an actual unfinished asset; no fabricated percentage/timer.
    result.heldAsset=await heldAsset();
@@ -199,7 +222,7 @@ async function run(config){
    await page.waitForTimeout(450);const a=await snapshot();
    assert.equal(a.state,'loading');assert.equal(a.role,'progressbar');assert.equal(a.goDisabled,true);assert.ok(a.value>=0&&a.value<100);
    assert.equal(await page.locator('#loading-cross').count(),1);assert.ok(await page.locator('#loading-cross').isVisible());
-   assert.ok(await page.locator('.loading-art-label').isVisible(),'concept illustration is identified visibly');
+   assert.ok(await page.locator('#start .start-foot span').filter({hasText:/Arte conceitual/i}).isVisible(),'concept illustration is identified visibly');
    await page.waitForFunction(()=>{const image=document.querySelector('.loading-art img');return image?.complete&&image.naturalWidth>0;},null,{timeout:15000});
    const art=await page.locator('.loading-art img').evaluate(image=>({loaded:image.complete&&image.naturalWidth>0,width:image.getBoundingClientRect().width,height:image.getBoundingClientRect().height}));
    assert.ok(art.loaded&&art.width>=200&&art.height>=200,'concept artwork has real visible dimensions');

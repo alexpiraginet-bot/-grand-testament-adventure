@@ -1,5 +1,6 @@
 // Built-game regression. Real plan/ledger data; GitHub window.open is captured, never published.
 // Run sequentially with other GPU/browser checks: node tools/check_collaboration.mjs URL OUTPUT_DIR
+import {openCommunity} from "./check_ui_helpers.mjs";
 import {createRequire} from 'node:module';
 import {readFileSync,mkdirSync,writeFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
@@ -152,7 +153,7 @@ try{
       const snapshot=()=>page.evaluate(()=>({time:window.__gta.state.time,pos:{...window.__gta.player.pos},phase:window.__gta.state.phase,mission:window.__gta.state.mission}));
       result.pointerLock=await requestRealPointerLock(page,mobile);
       // Keyboard activation works even when a real desktop pointer lock was acquired.
-      await page.locator('#hud [data-feedback-open]').focus();await page.keyboard.press('Enter');
+      await openCommunity(page,'keyboard');
       assert.equal(await page.locator('#feedback').evaluate(el=>el.open),true);
       assert.equal(await page.evaluate(()=>document.activeElement.id),'feedback-heading');
       await page.waitForFunction(()=>document.pointerLockElement===null);
@@ -211,14 +212,14 @@ try{
       assert.deepEqual(await snapshot(),frozen,'draft preparation does not advance gameplay');
       await page.keyboard.press('Escape');
       assert.equal(await page.locator('#feedback').evaluate(el=>el.open),false);
-      assert.equal(await page.evaluate(()=>document.activeElement.matches('#hud [data-feedback-open]')),true);
+      assert.equal(await page.evaluate(()=>document.activeElement.matches('#pausebtn:focus')),true);
       assert.equal(await page.evaluate(()=>document.pointerLockElement),null,'closing the dialog does not recapture the pointer');
       await page.waitForTimeout(250);assert.ok((await snapshot()).time>frozen.time,'game time resumes after Escape');
-      await page.click('#hud [data-feedback-open]');await selectedTab(page,'ideas');await page.click('#community-volunteer-tab');
+      await openCommunity(page);await selectedTab(page,'ideas');await page.click('#community-volunteer-tab');
       assert.deepEqual(await draftValues(page),draft,'draft persists after closing/reopening the dialog in the same page');
       assert.equal(await page.evaluate(()=>window.__collaborationOpens.length),1,'reopening does not create another GitHub draft');
       await page.click('#feedback-close');assert.equal(await page.locator('#feedback').evaluate(el=>el.open),false);
-      assert.equal(await page.evaluate(()=>document.activeElement.matches('#hud [data-feedback-open]')),true);
+      assert.equal(await page.evaluate(()=>document.activeElement.matches('#pausebtn:focus')),true);
       assert.deepEqual(attemptedWrites,[],'all collaboration operations are local or read-only');assert.deepEqual(errors,[]);
       Object.assign(result,{passed:true,draftPreservedAcrossTabs:true,draftPreservedAcrossReopen:true,githubDraftCaptured:true,
         issuePublished:false,applicationAccepted:false,gamePausedWhileOpen:true,gameResumedOnClose:true});

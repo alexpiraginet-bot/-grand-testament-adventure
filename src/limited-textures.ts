@@ -1,3 +1,4 @@
+import type {GLTFParser} from 'three/addons/loaders/GLTFLoader.js';
 import * as THREE from 'three/webgpu';
 import {abortable,encodedImageSize,fitTexture,serialQueue} from './asset-loading.ts';
 
@@ -24,11 +25,11 @@ async function decodeViaImage(blob:Blob,limit:number,signal:AbortSignal):Promise
 }
 
 /** Resize before creating/uploading a GPU texture. Canvas fallback covers older Safari and ignored options. */
-export async function decodeLimitedImage(blob:Blob,limit:number,signal:AbortSignal):Promise<TextureImage> {
+export async function decodeLimitedImage(blob:Blob,limit:number,signal:AbortSignal,header?:Uint8Array):Promise<TextureImage> {
   signal.throwIfAborted();
   if(typeof createImageBitmap==='function'){
     try {
-      const header=new Uint8Array(await abortable(blob.slice(0,65536).arrayBuffer(),signal));
+      header??=new Uint8Array(await abortable(blob.slice(0,65536).arrayBuffer(),signal));
       const source=encodedImageSize(header),size=source?fitTexture(source.width,source.height,limit):{width:limit};
       const task=createImageBitmap(blob,{resizeWidth:size.width,...('height' in size?{resizeHeight:size.height}:{}),resizeQuality:'high',premultiplyAlpha:'none',colorSpaceConversion:'none',imageOrientation:'none'});
       // ImageBitmap decoding itself is not abortable: close a result arriving after its owner timed out.
@@ -49,6 +50,35 @@ export class LimitedTextureLoader extends THREE.Loader<THREE.Texture> {
   private limit:number;
   private signal:AbortSignal;
   constructor(manager:THREE.LoadingManager,limit:number,signal:AbortSignal){super(manager);this.limit=limit;this.signal=signal;}
+  /** Keep GLTF's sampler, wrap, colour-space and texture cache. Only bypass
+   * its Blob URL round-trip for self-contained sources we already own. */
+  attach(parser:GLTFParser){
+    const fallback=parser.loadImageSource.bind(parser),cache=new Map<number,Promise<THREE.Texture>>();
+    parser.textureLoader=this as unknown as THREE.TextureLoader;
+    parser.loadImageSource=(index,loader)=>{
+      const source=parser.json.images[index];
+      if(loader!==this||source?.bufferView===undefined||!source.mimeType)return fallback(index,loader);
+      const cached=cache.get(index);
+      if(cached)return cached.then(texture=>texture.clone());
+      const key='embedded:'+index;
+      this.manager.itemStart(key);
+      const result=this.queue(async()=>{
+        this.signal.throwIfAborted();
+        const bytes:ArrayBuffer=await abortable(parser.getDependency('bufferView',source.bufferView),this.signal);
+        this.signal.throwIfAborted();
+        const header=new Uint8Array(bytes,0,Math.min(bytes.byteLength,65536));
+        const image=await decodeLimitedImage(new Blob([bytes],{type:source.mimeType}),this.limit,this.signal,header);
+        if(this.signal.aborted){closeImage(image);this.signal.throwIfAborted();}
+        const texture=new THREE.Texture(image);
+        this.pendingTextures.add(texture);
+        if(source.extras&&typeof source.extras==='object')Object.assign(texture.userData,source.extras);
+        texture.userData.mimeType=source.mimeType;texture.needsUpdate=true;
+        return texture;
+      }).catch(error=>{this.manager.itemError(key);throw error;}).finally(()=>this.manager.itemEnd(key));
+      cache.set(index,result);
+      return result;
+    };
+  }
   override load(url:string,onLoad?:(texture:THREE.Texture)=>void,_onProgress?:(event:ProgressEvent)=>void,onError?:(error:unknown)=>void):THREE.Texture {
     const texture=new THREE.Texture();this.pendingTextures.add(texture);
     const resolved=this.manager.resolveURL(this.path+url);this.manager.itemStart(resolved);

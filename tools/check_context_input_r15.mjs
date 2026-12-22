@@ -20,7 +20,7 @@ try{
   const input=sources['src/input.ts'];assert.equal(input.split('\n').filter(line=>line.startsWith('import ')).length,1);
   assert.match(input,/from "\.\/joystick\.ts"/);
   const executable=stripTypeScriptTypes(sources['src/joystick.ts']+'\n'+input.split('\n').filter(line=>!line.startsWith('import ')).join('\n'));
-  const pw=createRequire(import.meta.url)('C:/Users/R2/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
+  const pw=createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH||'playwright');
   browser=await pw.chromium.launch({channel:'chrome',headless:true,args:report.launchArgs,timeout:30000});report.browser=browser.version();
   const page=await browser.newPage({viewport:{width:1280,height:800},serviceWorkers:'block'});
   page.on('pageerror',error=>report.errors.push(String(error)));await page.route('**/*',route=>route.abort());

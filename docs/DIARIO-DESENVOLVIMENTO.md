@@ -1115,3 +1115,238 @@ alheias nem publicação de credenciais.
 Plano, evidências, rejeições e próximos critérios: `ENTREGA-INTERACOES-R15.md`.
 Os horários dos arquivos e relatórios delimitam atividade observada; não
 foram convertidos em horas humanas de desenvolvimento contínuo.
+
+## 13/12/2026 · Cafarnaum R16 e Galileia R17
+
+Na [vila](CAFARNAUM-VIVA-R16.md), aproximamos a câmera de quem trabalha. A padeira atende na feira, os vizinhos param para conversar e o jogador pode seguir de uma casa ao cais. Os pátios têm plantas, porta com dobradiça e utensílios. A mão acompanha o moinho. A cerâmica pode cair e se quebrar. Os moradores usam malhas articuladas com detalhe variável. As rotinas e as identidades foram distribuídas para o jogo.
+
+O passo seguinte foi atravessar a antiga borda da vila. A [Galileia](GALILEIA-R17.md) acrescenta cinco povoados, estradas, plantações e portos no mesmo terreno. O recorte de 30,72 km de lado inclui terra e água. No Guia, a área e o comprimento dos caminhos são calculados a partir dos dados do nível. A mesma página separa o elenco regional das pessoas que estão sendo simuladas perto do jogador.
+
+A primeira entrega testada no Windows foi o pão de Cafarnaum para Corazim. O trajeto guiado mede cerca de 3,71 km. Em outra viagem, a saída de Corazim ficou bloqueada por pedestres. O seguidor de estrada passou a verificar o espaço lateral, reduzir o ritmo e esperar quando não há passagem segura. Na repetição, a encomenda de água percorreu 6,46 km e chegou à oficina de Betsaida. A câmera próxima do comerciante foi ajustada porque a ânfora central de uma banca podia cobrir seu rosto.
+
+O [ensaio de portas](PORTAS-DA-GALILEIA.md) percorre a entrada e a saída de cada casa sem moradores em volta. O [teste de viagem](VIAGEM-ACELERADA.md) mantém a circulação. No [teste da interface](VALIDACAO-REGIAO.md), a retomada preservou a posição, a reserva de pão, o destino e o saldo após o recarregamento. A [validação gráfica](DLSS5-STATUS.md) registra a diferença entre a execução WebGL no navegador e o módulo local experimental da edição instalada.
+
+As capturas dos Reels foram montadas em dois vídeos verticais. O primeiro apresenta o mapa, a população e as atividades. O segundo acompanha a entrega de pão. A montagem foi editada para duração, com narração sintética e legendas em português do Brasil. Os vídeos, as gravações brutas, o módulo neural e os registros particulares do Windows ficam fora do repositório.
+
+## 14/12/2026 · Fase do Templo, primeira versão jogável (Claude, ramo `claude/templo`)
+
+Pedido de Alex em 13/12: construir a fase de Jesus virando as mesas no Templo. Em 14/12 ele autorizou o Claude a
+construir, em vez de só coordenar o Codex. Base: `ab67fef` (R34). Só arquivos novos, mais uma dependência e uma
+linha no script de build; nenhum arquivo do jogo da Galileia foi alterado.
+
+O que existe: página própria `templo.html` com Mateus 21:12–13 em quatro missões (entrar, virar cinco mesas, virar
+quatro cadeiras, dizer o que está escrito). As falas na tela são fragmentos literais da Bíblia Livre, extraídos por
+`tools/build_templo.py` do mesmo arquivo conferido por SHA-256, e o teste recusa qualquer fala que não esteja no
+versículo. As quantidades (5 mesas, 4 cadeiras, 40 moedas por mesa) são do jogo e o cartão final diz isso.
+
+Mesas, cadeiras, bancos, gaiolas e 200 moedas são corpos rígidos (Rapier 0.21.0, Apache 2.0). A mesa gira sobre os
+pés do lado oposto ao jogador e o dinheiro é lançado à frente dela. Quem está junto à peça se levanta e se afasta
+antes de ela sair das mãos; ninguém é atingido, e o teste do episódio inteiro mede essa distância a cada passo.
+Vendedores e compradores saem pelo portão leste; os dez peregrinos ficam. Não há açoite nem animais nesta versão.
+
+Tentativas que falharam e ficaram registradas: corpos criados dormindo não fazem contato entre si no Rapier (as
+moedas atravessavam a mesa); o primeiro impulso jogava a mesa no ar e ela caía sempre igual, com as moedas presas
+embaixo; moedas em pé rolavam sem parar e passaram a deitar quando quase paradas; a pedra das texturas da vila é
+escura para Jerusalém e foi só clareada por cor.
+
+Verificação em 14/12, no PC (RTX 5060 Ti), navegador embutido, WebGPU: episódio jogado do início ao cartão final em
+1280×800; viewport 390×844 e 375×812 com direcional e botão de ação por clique real; tecla W real move o herói. O
+painel de pré-visualização entrega poucos quadros por segundo à página, então FPS em tela não foi medido; o custo
+por quadro, desenhando 240 quadros seguidos e esperando a GPU, foi 1,62 ms parado e 1,71 ms durante a queda de uma
+mesa em 1280×800. `tsc` passa; os 5 testes novos passam; na suíte inteira, 1397 passam e 1 falha
+(`galilee-field`, quebra de linha CRLF do checkout no Windows, sem relação com esta fase). Pacote da página:
+5,31 MB (1,95 MB gzip), dos quais a maior parte é o Rapier com o WASM embutido.
+
+Limites: viewport móvel no PC não é celular físico; o módulo neural (DLSS 5 experimental) não foi testado nesta
+página; fora do portão só há piso até o horizonte; todas as mesas terminam de pernas para o ar; o herói continua só
+com o clipe `walk`, e o gesto de virar a mesa é uma camada de juntas calculada.
+
+Esforço desta sessão Claude (leitura do próprio registro local, sem adaptador no coletor): início 14/12 00:03 UTC,
+última leitura 09:31 UTC, sem atividade entre 00:45 e 08:50 UTC (cerca de 1 h 24 min com atividade registrada); 230 respostas do modelo
+`claude-fable-5-2`; tokens de entrada 469, saída 315.195, criação de cache 2.169.399, leitura de cache 62.326.199.
+Inclui a coordenação do Codex na noite de 13/12. Nenhum valor em dinheiro foi calculado.
+
+### 14/12/2026 · Passagem da fase do Templo para o Codex
+
+Alex não conseguiu abrir o PR pelo navegador (o `gh` deste PC não está autenticado) e pediu que o Codex assuma e
+termine. O ramo `claude/templo` foi enviado ao GitHub e ganhou `docs/HANDOFF-TEMPLO-CODEX.md`, com o que existe, o
+que foi verificado, o que falta em ordem e o texto do PR. Nenhum código da fase mudou nesta entrada. O PR ainda não
+existe; a junção com `e4b6ee3` (que altera `src/animated-actor.ts`) continua sem teste.
+
+### 14/12/2026 · Integração do Templo no PR #16
+
+O rascunho liga `claude/templo` a `codex/cafarnaum-vila-viva-r16`. Após juntar a R34A (`e4b6ee3`), passaram
+o TypeScript, os 1.427 testes, a compilação e a passagem em WebKit até o cartão final. A primeira verificação
+usou toque simulado e aproximação instrumentada dos móveis. Não equivale a um aparelho de mão físico.
+
+O navegador carrega a física apenas no Templo. Vite emite o WebAssembly do Rapier 0.21.0 em arquivo separado.
+O teste de integridade compara o binário com o pacote de testes de Node. No ensaio com WebKit o JavaScript do
+episódio caiu de 5,31 MB para 979 kB, mais 293 kB do motor e 3,08 MB de WASM. O executável admite as duas
+páginas da origem local. A verificação dos hashes de terreno aceita o fim de linha de checkouts Windows.
+
+### 14/12/2026 · Do lago ao pátio de Jerusalém
+
+A R35A de Cafarnaum foi reunida ao ramo do Templo. A entrada pedida por Alex está na lista **Episódios**.
+Também há acesso pelo Guia do mapa e pela ordem de leitura da Bíblia, logo após a entrada em Jerusalém.
+A Galileia e a Judeia são regiões distintas. A viagem registra a conclusão de Mateus 21 em separado e mantém
+a campanha e o ponto de retorno seguro da Galileia. Sair antes do fim recomeça apenas a passagem do Templo.
+Escolher o Templo antes do carregamento da vila cancela os recursos pendentes. A volta pelo histórico
+reconcilia o perfil salvo. O Rapier continua fora da abertura da Galileia.
+
+A foto de teste mostrava o personagem num piso vazio a perder de vista. Agora o vestíbulo sul termina
+num parapeito com vista de Jerusalém. As laterais têm muretas e o caminho de volta passa por um portão de
+madeira a leste. As duas folhas abrem para os moradores. Atravessar nessa hora oferece a viagem ao jogador,
+que pode recusar e continuar. E também oferece a viagem com as folhas fechadas. A câmera recolhe perto dos
+batentes e colunas. A passada acompanha o deslocamento real. F ou a seta do objetivo orientam a vista.
+O menu de viagem funciona com toque, teclado e controle. No Windows, a altura de imagem e a projeção
+ultrawide são as mesmas nas duas páginas. A opção local de processamento neural é experimental.
+
+O cenário é interpretação artística. As casas escalonadas, pérgolas, terraços, colinas e galerias externas
+compõem a vista e ficam fora da área caminhável. Usamos o atlas vegetal e as malhas de oliveira já presentes
+na Galileia. A pedra, o piso e as juntas têm material próprio gerado por `tools/build_templo_stone.mjs`.
+Peregrinos adultos passeiam em dois circuitos fora do pátio. O elenco do episódio conserva as rotas da
+missão. Há sombras de contato nos pés dos personagens. O gesto sobre o rig traz as mãos à borda da peça
+com os pés apoiados. O ponto de pega afeta a rotação e permite queda lateral ou completa. O toque do
+móvel e as moedas continuam sem atingir pessoas. As falas vêm do texto de Bíblia Livre original.
+
+O ensaio de limites cobriu 32 rumos em quatro cadências, 1.584 órbitas de câmera e 15 posições de espera
+na saída. `tools/check_temple_travel.mjs` confere a navegação, as margens da tela e o perfil salvo em
+WebKit ou Chromium. `tools/check_temple_walk.mjs` usa eventos de teclado e mouse, sem teletransporte,
+até a conclusão e o regresso à lista. Os testes de dimensão ou de toque simulados não comprovam desempenho
+em celular físico. Em teste separado, a travessia de barco na Galileia preserva a ação de retorno em água
+profunda quando ela está ativa. Mergulhar continua disponível pela troca de ação.
+
+### 14/12/2026 · Perfil da imagem ao trocar de região
+
+A primeira execução da R35T no PC revelou uma diferença entre o executável e a página. O WebView2 abria o
+Templo em WebGPU com a proporção correta, mas a página não reconhecia a janela instalada e perdia o perfil
+de imagem e a resolução selecionada. A lista das duas páginas locais agora coincide nos dois lados. O teste
+cobre a ida ao Templo, páginas desconhecidas, janela incorporada, protocolos e origens diferentes.
+
+### 14/12/2026 · A volta pelo portão leste
+
+Na R35T, o teste no aplicativo do Windows percorreu 120,63 m com teclado e mouse em WebGPU,
+3440 × 1369, da entrada ao cartão final e de volta à lista. As cinco mesas caíram em duas
+posições, três a 86,43° e duas a 179,98°. A projeção manteve 52° na vertical na Galileia e
+no Templo. O modo nativo e o processamento de imagem local experimental foram testados em uma
+RTX 5060 Ti. Isso não mede FPS em tela nem comprova suporte a um produto DLSS da NVIDIA.
+
+O retorno à Galileia ainda exigia que o jogador escolhesse outra vez entre a campanha e a
+exploração. Quem usa Mapa → Guia → Viajar a Jerusalém ou abre a passagem pela Bíblia agora pode
+voltar pelo portão leste ou pelo menu diretamente ao modo de onde saiu. O sinal de viagem dura
+uma navegação por trecho, fica na aba e identifica o perfil e o modo. A posição vem sempre dos
+pontos seguros da Galileia. Outra instalação, outro perfil, uma visita pela lista de episódios,
+uma nova abertura normal ou a falta de um ponto válido mantêm a escolha na tela inicial.
+
+O teste `tools/check_temple_roundtrip.mjs` abre a Galileia, anda, viaja pelo mapa, confirma o
+regresso e compara as coordenadas sem definir a posição ou editar o progresso. No WebKit,
+algumas filas de personagens ainda pediam texturas ou malhas na saída. A troca interrompe os
+downloads opcionais antes da navegação. O programa não pede confirmação ao fechar uma página.
+
+### 14/12/2026 · Templo servido dentro de uma pasta
+
+Ao abrir a prévia pelo botão de jogar, o pátio carregava, mas a folha de estilos pedia três
+fontes na raiz do servidor e o ícone também retornava 404. O Windows e a hospedagem na raiz
+já encontravam os arquivos. Nas duas compilações secundárias, o Vite agora usa o diretório
+público para resolver os endereços e pula somente a cópia repetida. A Galileia continua
+responsável pela primeira cópia. O teste de viagem carrega as três fontes de fato e verifica
+o caminho do ícone. O teste de retorno ganhou a opção `--bible` para viajar pela própria Bíblia.
+
+### 14/12/2026 · A leitura ao regressar de Jerusalém
+
+Ao testar a viagem pela Bíblia, voltamos à posição certa em Cafarnaum e vimos outra vez
+“Abra a Bíblia” para Marcos 1:16. A viagem na mesma aba agora lembra o passo lido. Só o
+reaproveita ao retomar a mesma missão do mesmo perfil. Viajar pelo mapa antes de ler a
+passagem mantém o pedido de leitura. O dado desaparece na chegada, sem mudar o formato
+dos arquivos de progresso. O teste confere a instrução da missão e as coordenadas.
+
+### 14/12/2026 · Contato e equilíbrio em Cafarnaum
+
+À saída da praia, no encontro com Simão, reproduzimos um bloqueio da caminhada.
+O navegador do personagem aceitava uma posição da margem que o recuo recusava
+por usar outra amostra do relevo. Os dois agora validam o mesmo trecho. Na janela
+instalada, após a chamada, Simão abriu passagem e retomou o caminho. As falas de
+convivência aparecem com a indicação de narrativa do jogo.
+
+A Galileia abre seu mundo Rapier quando começa a partida. O motor vem do mesmo
+módulo usado em Jerusalém. No cais, na vila e na feira é possível empurrar
+objetos soltos e carregar os leves. O pano cede ao toque. No barco o jogador
+pode sair do leme e mudar de bordo. O casco responde à mudança de peso e ao salto.
+
+O teste nas portas mostrou que a suavização da câmera escondia a altura dos
+degraus. O pé agora lê a aresta real e a câmera mantém o percurso suave.
+O salto entre terraços conserva a velocidade de saída. Os testes cobrem também
+a passagem do objeto pelo limite de simulação e a retomada depois de uma viagem.
+O [guia da R36](FISICA-R36.md) traz os controles e os limites desta versão.
+
+### 22/12/2026 · A R40 volta ao repositório
+
+As revisões R38 a R42 existiam só como builds no PC. A mudança da R37 para a R40
+foi lida no pacote instalado e portada para `src/actor-prefetch.ts` e `src/main.ts`.
+O pacote reconstruído coincide com o da R40 símbolo por símbolo, exceto pelo carimbo
+da versão e pela forma de embutir um JSON de conteúdo igual. A R41 e a R42 eram
+ensaios de carregamento não instalados e ficaram de fora.
+
+### 22/12/2026 · O jogo deixa de congelar ao mostrar um lugar novo
+
+Ao clicar em jogar, a imagem parava por 10,7 s. Ao chegar ao cais, por mais 5,4 s.
+O three.js criava cada shader dentro do quadro, um por vez. `src/pipeline-stream.ts`
+pede os shaders do mundo em paralelo e limita a 6 ms por quadro o trabalho de
+gerá-los. Um objeto novo surge alguns quadros depois, em vez de parar o jogo.
+O carregamento passa a preparar os shaders que o modo Master usa de fato.
+
+Chrome, WebGPU, RTX 5060 Ti, 1920 × 1080, Ultra e Master, perfil novo, uma execução
+de cada versão, com teletransporte entre os lugares:
+
+| Medida | Antes | Depois |
+|---|---:|---:|
+| Abrir até poder jogar | 16,9 s | 5,8 s |
+| Maior parada ao entrar | 10.710 ms | 190 ms |
+| Maior parada ao chegar ao cais | 5.390 ms | 160 ms |
+| Primeiro giro no cais | 25 FPS | 47 FPS |
+
+As janelas de medição foram encurtadas entre as execuções (entrada de 8 para 5 s, cais de 9 para 5 s),
+o que não altera a maior parada. Ainda faltam repetições, a janela instalada do Windows e um celular
+físico. `?pipelines=sync` mantém o comportamento anterior para comparar. O módulo usa funções
+internas do three.js 0.186.1 e se desliga se elas mudarem.
+
+### 22/12/2026 · Neural acima de 60 FPS em 720p
+
+Medimos cada etapa em vez de trocar peças às cegas. A placa estava com 28% de uso; o limite
+era o host de vídeo e uma única thread do JavaScript. Escrevemos um host D3D12 próprio, passamos
+a enviar dois quadros por vez e tiramos trabalho repetido da thread principal. Duas tentativas
+pioraram antes de melhorar: a leitura caiu para a CPU por falta de um buffer, e um teste rodou com
+uma IA local ocupando a placa. O carregamento agora prepara o mundo inteiro (cerca de 10 s).
+Os números e limites estão em [DLSS5-STATUS](DLSS5-STATUS.md).
+
+### 22/12/2026 · O cenário que sumia no cais
+
+A compilação em paralelo (`65e67a2`) registrava no three.js um objeto adiado sem contá-lo como
+usuário dos buffers da cena. Ao ser descartado, ele liberava os buffers de todos e a tela ficava
+preta. A correção (`c4977bb`, integrada como `76d5741`) consulta o objeto sem criá-lo.
+O mesmo roteiro, cais e vila com a câmera girando, no Chrome: na versão culpada o mundo sumiu em
+3 de 3 cargas, com erro de `writeBuffer`; com somente o patch, em nenhuma de 3. A `a224c3f` não
+falhou porque o preparo no carregamento escondia o defeito.
+Na edição Windows corrigida, 5 cargas (nativo e neural) passaram sem sumiço nem erro.
+Pendente: a primeira visita ao cais ainda roda a 24 a 26 FPS, com paradas de até 0,44 s no
+nativo e 0,73 s no neural. Parte delas aparece com o patch, que troca o material de um objeto visível
+de forma síncrona para ele não piscar.
+
+### 22/12/2026 · Travadas medidas de novo e fechamento da rodada
+
+A primeira medição tinha uma execução por versão, e a antiga rodou primeiro. Repetimos em ordem
+alternada na `65e67a2` (Chrome, 1920 × 1080, Ultra e Master, perfil novo a cada vez):
+
+| Medida | `?pipelines=sync` (2 execuções) | Em paralelo (3 execuções) |
+|---|---:|---:|
+| Abrir até poder jogar | 14,0 e 20,0 s | 5,8 a 6,5 s |
+| Maior parada ao entrar | 5.240 e 3.550 ms | 160 a 200 ms |
+| Maior parada ao chegar ao cais | 3.970 e 4.260 ms | 150 a 280 ms |
+
+O ganho se mantém. Os 10,7 s da primeira medição provavelmente incluíam o cache do driver vazio.
+Uma terceira execução da versão antiga falhou no script de medição. Outros programas usavam o PC,
+por isso esta repetição não serve para comparar FPS.
+
+Verificação final na `7f3e57d`: 1.590 testes passaram e o typecheck ficou limpo. A rodada começou por volta
+de 06:34 (estimativa) e fechou por volta de 09:30, com intervalos. Tokens: sem medição, porque o
+coletor ainda não cobre o Claude. Próxima frente: as paradas da primeira visita ao cais.

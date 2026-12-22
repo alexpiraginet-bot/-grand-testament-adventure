@@ -1,6 +1,7 @@
 node_modules/
 dist/
 tools/.cache/
+__pycache__/
 .playwright-cli/
 *.local
 .env

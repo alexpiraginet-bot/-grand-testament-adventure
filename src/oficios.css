@@ -1,0 +1,87 @@
+/* Journal activities. The whole card is a single touch and keyboard target.
+   Completed cards have no false affordance, no disabled tab stops. */
+#journal .tasks-heading>span{
+  display:inline-flex;align-items:center;justify-content:center;flex:none;
+  gap:8px;background:#ffd19118;color:var(--champagne);box-shadow:var(--ring);
+  padding:9px 16px;line-height:1.3;font-weight:650;border-radius:40px
+}
+#journal .tasks-heading>span::before{
+  content:"";flex:none;width:7px;height:7px;border-radius:50%;background:currentColor
+}
+#journal .tasks-ephemeral{font-size:13px;margin:-4px 0 12px;color:var(--champagne)}
+.task-grid{margin:0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+[data-task=bread]{--tone:#fed79d}
+[data-task=yard]{--tone:#bbeba8}
+[data-task=market]{--tone:#f7bcd9}
+[data-task=table]{--tone:#ffc5a0}
+[data-task=lake]{--tone:#9fd6ff}
+[data-task=evening]{--tone:#ddc4fa}
+.task-grid .is-complete{--tone:#97e7c5}
+#journal .task-grid [data-task]>:is(button,div){
+  display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;justify-items:start;
+  grid-template-rows:auto auto minmax(2.9em,1fr) auto;gap:6px 12px;
+  height:100%;width:100%;padding:17px 19px;min-height:210px;position:relative;isolation:isolate;
+  text-align:left;color:#fff;box-shadow:var(--ring);border-radius:25px;
+  background:var(--row);font:480 14px/1.35 var(--ui);letter-spacing:-.016em
+}
+#journal .task-grid [data-task]>:is(button,div)::before{
+  content:"";position:absolute;inset:0;z-index:-1;opacity:.13;border-radius:inherit;
+  background:radial-gradient(ellipse at 12% 0,var(--tone),transparent 76%);transition:opacity .18s
+}
+#journal .task-grid .task-emblem{
+  width:44px;height:44px;display:grid;place-items:center;border-radius:50%;color:var(--tone);
+  background:#07142254;box-shadow:inset 0 0 0 1px #ffffff12,0 1px 0 #fff1
+}
+#journal .task-grid .task-emblem svg{height:25px;width:25px;stroke-width:1.65}
+#journal .task-grid .task-progress{display:flex;justify-self:end;align-items:center;gap:10px;color:var(--tone)}
+#journal .task-grid small{font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.task-meter{display:flex;width:clamp(56px,6vw,86px);gap:4px}
+.task-meter i{height:4px;background:#ffffff30;border-radius:4px;flex:1}
+.task-meter i.is-done{background:currentColor}
+#journal .task-grid strong{grid-column:1/-1;font-weight:655;letter-spacing:-.038em;font-size:19px;line-height:1.2;margin-top:7px}
+#journal .task-grid .task-hint{grid-column:1/-1;align-self:start;color:var(--faded);font-size:14px;font-weight:440;line-height:1.38}
+#journal .task-grid .task-destination{
+  display:flex;align-items:center;gap:6px;grid-column:1/-1;width:100%;margin-top:4px;padding-top:11px;
+  border-top:1px solid #ffffff1f;color:var(--tone);font-size:13px;font-weight:610;letter-spacing:-.01em
+}
+#journal .task-grid .task-destination svg{width:17px;height:17px}
+#journal .task-grid .task-destination svg+svg{margin-left:auto}
+@media(hover:hover){
+  #journal .task-grid [data-task]>button:is(:hover,:focus-visible){box-shadow:inset 0 0 0 1.5px var(--tone),0 7px 18px #0412242e}
+  #journal .task-grid [data-task]>button:is(:hover,:focus-visible)::before{opacity:.25}
+}
+@media(max-height:760px){
+  #journal .task-grid [data-task]>:is(button,div){padding:12px 16px;min-height:185px;gap:4px 10px}
+  #journal .task-grid strong{margin-top:4px}
+}
+@media(max-width:560px){
+  #journal .tasks-heading{align-items:start;flex-wrap:nowrap;gap:6px}
+  #journal .tasks-heading h2{font-size:clamp(25px,7.7vw,34px)}
+  #journal .tasks-heading>span{font-size:13px;padding:7px 12px}
+  #journal .tasks-heading p{font-size:13px}
+}
+@media(max-width:740px),(max-height:710px){
+  .task-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  #journal .task-grid [data-task]>:is(button,div){
+    grid-template-columns:36px minmax(0,1fr) auto;grid-template-rows:auto auto auto;
+    padding:13px 15px;gap:4px 10px;min-height:0;border-radius:21px
+  }
+  #journal .task-grid .task-emblem{width:36px;height:36px;grid-column:1;grid-row:1/3;align-self:start}
+  #journal .task-grid .task-emblem svg{width:21px;height:21px}
+  #journal .task-grid strong{grid-column:2;grid-row:1;margin:0;font-size:16px}
+  #journal .task-grid .task-progress{grid-column:3;grid-row:1;gap:7px}
+  #journal .task-grid .task-meter{width:40px;gap:2px}
+  #journal .task-grid .task-meter i{height:3px}
+  #journal .task-grid small{font-size:11px}
+  #journal .task-grid .task-hint{grid-column:2/-1;font-size:13px;line-height:1.32}
+  #journal .task-grid .task-destination{grid-column:2/-1;font-size:12px;gap:5px;border:none;padding:0;margin-top:2px}
+  #journal .task-grid .task-destination svg{width:15px;height:15px}
+}
+@media(max-width:560px){.task-grid{grid-template-columns:minmax(0,1fr);gap:9px}}
+@media(max-width:370px),(min-width:561px) and (max-width:720px){
+  #journal .task-grid .task-meter{display:none}
+}
+@media(forced-colors:active){
+  #journal .task-grid [data-task]>:is(button,div){border:1px solid ButtonBorder}
+  .task-grid .task-meter{display:none}
+}

@@ -6,7 +6,7 @@
 //   ?shadow=csm                three cascaded sun shadows out to CSM_SPLITS.far, instead of the single box
 // Defaults change only after the measurement on the RTX PC and on physical phones, with Alex's OK (docs/PLANO-AAA.md).
 import * as THREE from "three/webgpu";
-import { cameraPosition, color, dot, exp, float, fog, max, mix, normalize, positionWorld, pow, select, uniform } from "three/tsl";
+import { cameraPosition, color, dot, exp, float, fog, max, mix, normalize, positionWorld, pow, select, shadow, uniform } from "three/tsl";
 import { CSMShadowNode } from "three/addons/csm/CSMShadowNode.js";
 
 export type Tone = "aces" | "agx" | "neutral" | "off";
@@ -81,6 +81,59 @@ export const CSM_SPLITS = { far: 600, breaks: [0.04, 0.2, 1] } as const;
  * is set here: then everything past the first 20 m of a slice falls outside the shadow camera and is drawn lit. The
  * deepest slice spans up to 2 x CSM_SPLITS.far in light space (a sideways view), hence margin + 2 x far. */
 export const CSM_LIGHT = { margin: 200, near: 1, far: 200 + 2 * CSM_SPLITS.far } as const;
+
+/** Every view of the lake, the sun and the main camera sees one animation
+ * pose. Three normally recomputes the full scene tree at each render call,
+ * including nested shadow draws. Update once after animation while leaving
+ * each individual camera free to compute its own view and projection. */
+export function sceneFrame(scene: THREE.Scene, draw: () => void) {
+  return () => {
+    if (!scene.matrixWorldAutoUpdate) return draw();
+    scene.updateMatrixWorld();
+    scene.matrixWorldAutoUpdate = false;
+    try {
+      draw();
+    } finally {
+      scene.matrixWorldAutoUpdate = true;
+    }
+  };
+}
+
+/** The lake mirror and the main view share a single directional light,
+ * caster set and world-space shadow box. Three r186 otherwise schedules a
+ * shadow draw per camera. Request a fresh map for each presented frame,
+ * including still cameras with moving people. Leave custom shadows alone. */
+/** three draws a transparent double-sided material twice, back then front, and
+ * marks it changed each time, which rebuilds its key in every pass. That order
+ * only matters inside a closed translucent volume; cloth, nets, plants and
+ * ground marks here are thin sheets. Returns the materials it changed. */
+export function singlePassSheets(root:THREE.Object3D):string[]{
+  const changed:string[]=[];
+  root.traverse(o=>{
+    const own=(o as THREE.Mesh).material;
+    for(const m of Array.isArray(own)?own:own?[own]:[])
+      if(m.transparent&&m.side===THREE.DoubleSide&&!m.forceSinglePass){m.forceSinglePass=true;changed.push(m.name||o.name||m.type);}
+  });
+  return changed;
+}
+
+/** With neural rendering on, one JavaScript thread limits the frame rate. The
+ * sun's shadow map and the lake mirror are each a scene pass of their own, so
+ * draw one per frame, in turns. Returns whether this frame draws the shadows. */
+export function alternatePasses(lake:THREE.Object3D|null,active:boolean,frame:number):boolean{
+  const shadows=!active||frame%2===0;
+  if(lake)lake.userData.holdMirror=active&&shadows;
+  return shadows;
+}
+
+export function reflectedSun(sun: THREE.DirectionalLight, mirror: boolean) {
+  const light = sun.shadow;
+  if (!mirror || light.shadowNode) return;
+  light.shadowNode = shadow(sun);
+  light.autoUpdate = false;
+  light.needsUpdate = true;
+  return () => { light.needsUpdate = true; };
+}
 
 /** ?shadow=csm: three cascades from the sun replace the single box. Each cascade clones sun.shadow (map size, bias,
  * camera), so the caller sets a map size that fits three of them; this sets the camera's depth range (CSM_LIGHT) and

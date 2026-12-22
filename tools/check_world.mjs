@@ -10,7 +10,8 @@ for(const [name,viewport] of [['pc',{width:1280,height:800}],['mobile',{width:39
  try {
   const page=await browser.newPage({viewport,hasTouch:name==='mobile',deviceScaleFactor:name==='mobile'?2:1}),errors=[];
   page.on('pageerror',e=>errors.push(String(e)));
-  await page.goto(`${base}?debug`,{waitUntil:'networkidle'});await page.waitForFunction(()=>window.__gta?.actor());await page.click('#go');
+  const url=new URL(base);url.searchParams.set('debug','1');
+  await page.goto(url.href,{waitUntil:'networkidle'});await page.waitForFunction(()=>window.__gta?.actor());await page.click('#go');
   const route=await page.evaluate(()=>{
    const g=window.__gta,blocked=[];
    for(const s of g.routes){const dx=s.bx-s.ax,dz=s.bz-s.az,l=Math.hypot(dx,dz);

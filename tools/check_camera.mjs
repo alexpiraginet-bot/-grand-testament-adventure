@@ -21,7 +21,11 @@ for (const mode of ["fixa", "mola"]) {
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
   page.on("console", (m) => { if (m.type() === "error") errors.push(m.text().slice(0, 300)); });
-  await page.goto(`${URL_}?debug=1&dtmax=${DT}&cam=${mode}`, { waitUntil: "load" });
+  const url = new URL(URL_);
+  url.searchParams.set("debug", "1");
+  url.searchParams.set("dtmax", String(DT));
+  url.searchParams.set("cam", mode);
+  await page.goto(url.href, { waitUntil: "load" });
   await page.waitForFunction(() => window.__gta && !document.getElementById("go").disabled, null, { timeout: 240000 });
   await page.click("#go");
   await page.waitForFunction(() => window.__gta.state.phase === "play", null, { timeout: 240000 });

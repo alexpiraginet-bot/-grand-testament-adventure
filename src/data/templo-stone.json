@@ -1,0 +1,92 @@
+{
+  "metres": {
+    "limestone": 2,
+    "paving": 4.8
+  },
+  "profiles": {
+    "mobile": {
+      "limestone": {
+        "map": {
+          "url": "textures/templo/limestone-map-512-7baf44c9a8fe.webp",
+          "width": 512,
+          "bytes": 25580,
+          "sha256": "7baf44c9a8fe94a61f6c50df3d93d6a97f70f29c9444d486d2d422ddb6b5aa20"
+        },
+        "normalMap": {
+          "url": "textures/templo/limestone-normalMap-512-6ba5682b29c1.webp",
+          "width": 512,
+          "bytes": 43474,
+          "sha256": "6ba5682b29c1063a2d94f3f35adf8b73b23010693c3a08098f4b36500db376bc"
+        },
+        "roughnessMap": {
+          "url": "textures/templo/limestone-roughnessMap-256-68b7fa9a0d63.webp",
+          "width": 256,
+          "bytes": 7950,
+          "sha256": "68b7fa9a0d63e8d913e797bb24be89df0dccd10e0d58463ec4a9e13855f21398"
+        }
+      },
+      "paving": {
+        "map": {
+          "url": "textures/templo/paving-map-512-7c7094b37a4b.webp",
+          "width": 512,
+          "bytes": 37490,
+          "sha256": "7c7094b37a4b499e28084106f76f1efb140f3924b33c2dfa12ffe6bea01781d4"
+        },
+        "normalMap": {
+          "url": "textures/templo/paving-normalMap-512-ff87299bead6.webp",
+          "width": 512,
+          "bytes": 22868,
+          "sha256": "ff87299bead6ad68dbea203145d92c4b44fffd41873abfd64aa3340a84432513"
+        },
+        "roughnessMap": {
+          "url": "textures/templo/paving-roughnessMap-256-7805a2847e09.webp",
+          "width": 256,
+          "bytes": 9846,
+          "sha256": "7805a2847e094669594ce47de26959caa77fb88296f5066c04dc715a4b45a160"
+        }
+      }
+    },
+    "desktop": {
+      "limestone": {
+        "map": {
+          "url": "textures/templo/limestone-map-1024-d9cd44a9cf1a.webp",
+          "width": 1024,
+          "bytes": 72712,
+          "sha256": "d9cd44a9cf1a27eadcb34fafdeabb0c95c11c096df3be8b8609d422d47a86d4f"
+        },
+        "normalMap": {
+          "url": "textures/templo/limestone-normalMap-1024-dc553131fa1a.webp",
+          "width": 1024,
+          "bytes": 266084,
+          "sha256": "dc553131fa1ad47d609320cdbd1b2559d582f619ef2c1ef66fe7980dbaea3cc0"
+        },
+        "roughnessMap": {
+          "url": "textures/templo/limestone-roughnessMap-512-fe0d685b6175.webp",
+          "width": 512,
+          "bytes": 19472,
+          "sha256": "fe0d685b6175d863d92c8568a3a524f00caf759c017335dc481a9c7cc81054b1"
+        }
+      },
+      "paving": {
+        "map": {
+          "url": "textures/templo/paving-map-1024-8804b28eaac4.webp",
+          "width": 1024,
+          "bytes": 139566,
+          "sha256": "8804b28eaac40253e631bb8754a40b382b47aa09d6b075615cb6d308b3aef8b2"
+        },
+        "normalMap": {
+          "url": "textures/templo/paving-normalMap-1024-f3700ab38158.webp",
+          "width": 1024,
+          "bytes": 156984,
+          "sha256": "f3700ab38158742285726f25f6e336171603ac7c33a4bdfbc8c48058a5bd0f38"
+        },
+        "roughnessMap": {
+          "url": "textures/templo/paving-roughnessMap-512-1e4e8244892f.webp",
+          "width": 512,
+          "bytes": 34448,
+          "sha256": "1e4e8244892f2f6fb5d8b3b2e20c8d3fbcef94a212b43f698d3cea6eb70f1fe9"
+        }
+      }
+    }
+  }
+}

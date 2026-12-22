@@ -7,9 +7,9 @@ type JourneyState=Pick<State,'phase'|'mission'|'promptVisible'>;
 
 export const SCENE_DEVELOPMENT_NOTICE='Cena em desenvolvimento · personagens em preparação.';
 
-/** Participants are not yet rendered; keep encounters playable and label the missing scene honestly. */
-export function sceneDevelopmentNotice(state:JourneyState,distance:number|null):string {
-  if(state.mission<1||state.mission>2||state.phase==='intro'||state.phase==='done')return '';
+/** Missing or partial casts keep their warning even if both names appear in the script. */
+export function sceneDevelopmentNotice(state:JourneyState,distance:number|null,castComplete=false):string {
+  if(castComplete||state.mission<1||state.mission>2||state.phase==='intro'||state.phase==='done')return '';
   const near=distance!==null&&Number.isFinite(distance)&&distance>=0&&distance<35;
   return state.phase==='line'||state.promptVisible||near?SCENE_DEVELOPMENT_NOTICE:'';
 }
@@ -18,7 +18,7 @@ export function journeyNarrative(mission:number):string {
   return [
     'A trilha desce até o lago. Na praia, um encontro está por começar.',
     'Entre as redes, Simão e André trabalham. Aproxime-se para chamá-los.',
-    'Mais adiante, Tiago e João estão no barco. O chamado continua.',
+    'Mais adiante, Tiago e João estão junto ao barco. O chamado continua.',
   ][mission]??'';
 }
 

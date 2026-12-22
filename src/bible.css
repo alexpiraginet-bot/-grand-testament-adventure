@@ -9,8 +9,8 @@
 .bible-dialog::backdrop { background: var(--ui-scrim); backdrop-filter: blur(6px); }
 .bible-dialog * { box-sizing: border-box; }
 .bible-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 20px 24px 14px; border-bottom: 1px solid var(--ui-line); background: var(--ui-ground); flex: none; }
-.bible-eyebrow { margin: 0 0 2px; color: var(--ui-accent); font: 700 11px "Space Mono", monospace; letter-spacing: .12em; text-transform: uppercase; }
-.bible-header h2 { margin: 0; font-size: clamp(26px, 4vw, 36px); font-weight: 600; line-height: 1.05; letter-spacing: -.02em; color: var(--ui-ink); text-shadow: none; }
+.bible-eyebrow { margin: 0 0 10px; color: var(--ui-accent); font: 700 11px "Space Mono", monospace; letter-spacing: .12em; text-transform: uppercase; }
+.bible-header h2 { width: fit-content; border-radius: 4px; margin: 0; font-size: clamp(26px, 4vw, 36px); font-weight: 600; line-height: 1.05; letter-spacing: -.02em; color: var(--ui-ink); text-shadow: none; }
 .bible-dialog button { appearance: none; min-height: 44px; padding: 9px 16px; border: 1px solid var(--ui-action); border-radius: 10px; background: var(--ui-action);
   color: var(--ui-on-action); font: 600 14px/1.2 "Space Grotesk", sans-serif; letter-spacing: 0; text-transform: none; cursor: pointer; flex: none; }
 .bible-dialog button:hover { background: var(--ui-action-hover); }

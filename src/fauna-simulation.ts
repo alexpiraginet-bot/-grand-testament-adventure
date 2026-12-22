@@ -1,6 +1,9 @@
 // Artistic ambient wildlife, not a claim about animal counts at historical Capernaum.
-// Reserved simulation only: no runtime models until Alex approves original animal meshes.
-// No rendering or physics-engine dependency: the game keeps fauna non-blocking to the player.
+// Cared-for animals remain in this same simulation. The optional foot
+// controller and the animals use the same measured body envelopes.
+import {animalStepClear,courtyardIntent,nearWalker,offerHeading,type PassingHero,type SideStep} from './fauna-avoidance.ts';
+import {landClear,leadPoint,supportIncline} from './fauna-steering.ts';
+import type {AnimalBehavior} from './animal-care.ts';
 import {rng,distanceToSegment,type Segment} from './world-layout.ts';
 
 export type FaunaKind='chicken'|'donkey'|'goat'|'sheep'|'fish';
@@ -9,12 +12,19 @@ export interface FaunaTerrain {
   inside(x:number,z:number,margin?:number):boolean;
   meta?:{points?:{beach?:readonly [number,number]}};
 }
-export type FaunaBlocker=(x:number,z:number)=>boolean;
+export type FaunaBlocker=((x:number,z:number)=>boolean)&{
+  /** Optional exact overlap query, in metres. Existing sampled callers also work. */
+  disc?:(x:number,z:number,r:number)=>boolean;
+};
 export interface FaunaAgent {
   /** Heading 0 faces -Z; fish y is body centre, terrestrial y is the foot support height. */
   id:string;kind:FaunaKind;x:number;y:number;z:number;heading:number;
   homeX:number;homeZ:number;phase:number;scale:number;radius:number;halfHeight:number;seed:number;time:number;
   moving:boolean;speed:number;
+  care?:AnimalBehavior;
+  sideStep?:SideStep;
+  /** Forward/right slopes for the renderer's ground-relative support. */
+  incline?:{pitch:number;roll:number};
 }
 export interface FaunaBodyBounds {radius:number;halfHeight:number}
 export interface FaunaOptions {
@@ -23,8 +33,14 @@ export interface FaunaOptions {
   bodies?:Partial<Record<FaunaKind,FaunaBodyBounds>>;
 }
 export interface FaunaStepOptions {
+  /** Externally driven actor. Still present in the neighbour index. */
+  ridden?:string;
+  /** On foot only. The optional id reserves a stationary animal for a pat. */
+  hero?:PassingHero;
   /** XZ metres around the player; defaults to Infinity. Far agents retain their exact state. */
   activeRadius?:number;
+  /** Current pedestrians only. Static geometry belongs to FaunaBlocker. */
+  occupied?:(x:number,z:number,r:number)=>boolean;
 }
 export const DEFAULT_FAUNA_COUNTS:Readonly<Record<FaunaKind,number>>={chicken:30,donkey:6,goat:0,sheep:12,fish:60};
 const TAU=Math.PI*2;
@@ -149,7 +165,12 @@ export function stepFauna(agents:FaunaAgent[],t:FaunaTerrain,blocked:FaunaBlocke
   const padding=agents.reduce((max,a)=>Math.max(max,a.radius),0)*2+.2;
   const nearby=Number.isFinite(activeRadius)?agents.filter(a=>distanceSquared(a)<=(activeRadius+padding)**2):agents;
   const occupancy=new FaunaSpatialIndex(nearby);
+  const p=options.hero;
+  const hero=p&&Number.isFinite(p.x+p.z+p.y+p.vx+p.vz)?p:undefined;
   for(const a of activeAgents){
+    if(options.ridden===a.id)continue;
+    // Hold the flank for a dismount or approach. The head rig remains live.
+    if(a.care?.postRideHold||a.id===hero?.id){a.moving=false;a.speed=0;continue;}
     a.time+=dt;
     const fish=a.kind==='fish',clock=a.time+(a.seed%10000)/137,range=wander[a.kind];
     // School members use the same slow home-centred turn, with a small individual spread.
@@ -159,30 +180,72 @@ export function stepFauna(agents:FaunaAgent[],t:FaunaTerrain,blocked:FaunaBlocke
     let dx=targetX-a.x,dz=targetZ-a.z,len=Math.hypot(dx,dz),speed=pace[a.kind];
     let wantsToMove=fish||Math.sin(clock*.41)>.12;
     const awayX=a.x-player.x,awayZ=a.z-player.z,near=Math.hypot(awayX,awayZ);
-    if(!fish&&near<1.5){
+    const cue=fish?undefined:a.care;
+    const walker=nearWalker(a,hero);
+    // A grain lure on the roof must not draw hens to the wall below it.
+    const attentive=!!cue?.attentive&&(!hero||walker||cue.leading||cue.response!=='quiet');
+    if(hero&&!walker&&a.sideStep)delete a.sideStep;
+    const valid=(x:number,z:number)=>(cue?.leading||Math.hypot(x-a.homeX,z-a.homeZ)<range*2+4)
+      &&occupancy.free(a,x,z)&&(fish||!options.occupied?.(x,z,a.radius))&&(fish?waterValid(t,x,z,a.radius,a.halfHeight):landClear(t,blocked,x,z,a.radius));
+    const intent=walker&&courtyardIntent(a,walker,dt,valid,blocked);
+    let following=false;
+    if(intent){
+      dx=intent.dx;dz=intent.dz;len=Math.hypot(dx,dz);speed=intent.speed;wantsToMove=speed>0;
+    }else if(attentive&&(walker||cue.offeredFrom||near>=a.radius+.17)){
+      // An attentive domestic may walk towards a lure or follow a lead.
+      // Close by, head tracking can follow the visitor without a pivot.
+      wantsToMove=false;
+      dx=-awayX;dz=-awayZ;len=near;
+      // On recall, include the last waypoint's stop tolerance in the
+      // 1.8 m mounting reach, even at the upper end of the R8 scale.
+      const called=hero?.clearFor?.id===a.id;
+      const spacing=cue.leading?(called?Math.min(1.58,a.radius+.68):a.radius+.68):a.radius+.62;
+      if((cue.approach||cue.leading)&&near>spacing+.08){
+        const p=cue.leading?leadPoint(a,player,t,blocked,dt,spacing,nearby,options.occupied):player;
+        following=cue.leading;
+        if(p){
+          dx=p.x-a.x;dz=p.z-a.z;
+          len=cue.leading?Math.hypot(dx,dz):near-spacing;
+          speed*=cue.leading?2.95*a.scale:1.4;
+          wantsToMove=len>.08;
+        }
+      }else if(cue.leading){cue.path.length=0;cue.planIn=0;}
+      // Finish turning before the food reaches the ground, even when
+      // the giver leaves an offer on a different side of the animal.
+      const turnToOffer=cue.offeredFrom&&(!hero||cue.elapsed<dt);
+      if(!wantsToMove&&(turnToOffer||!cue.offeredFrom&&!walker&&near>.001)){
+        const focus=cue.offeredFrom??player;
+        const delta=angle(Math.atan2(focus.x-a.x,a.z-focus.z)-a.heading);
+        const heading=angle(a.heading+clamp(delta,-dt*2.65,dt*2.65));
+        a.heading=walker?offerHeading(a,walker,t,heading,dt):heading;
+      }
+    }else if(!fish&&!hero&&near<1.5){
       dx=near>.001?awayX/near:Math.sin(a.seed);dz=near>.001?awayZ/near:Math.cos(a.seed);
       len=1;wantsToMove=true;speed*=1.65;
     }
     a.moving=false;a.speed=0;
-    if(wantsToMove&&len>.12){
+    if(wantsToMove&&len>(intent ? .035 : attentive ? .08 : .12)){
       const desired=Math.atan2(dx,-dz);
-      const oldHeading=a.heading,turnLimit=dt*3.5,turn=clamp(angle(desired-oldHeading),-turnLimit,turnLimit);
-      a.heading=angle(oldHeading+turn);
-      const valid=(x:number,z:number)=>Math.hypot(x-a.homeX,z-a.homeZ)<range*2+4
-        &&occupancy.free(a,x,z)&&(fish?waterValid(t,x,z,a.radius,a.halfHeight):landValid(t,blocked,x,z,a.radius));
+      const oldHeading=a.heading,turnLimit=dt*(intent?.turn??3.5),turn=clamp(angle(desired-oldHeading),-turnLimit,turnLimit);
+      const facing=angle(oldHeading+turn);
       // Check midpoints too; do not tunnel across a narrow barrier or dry shoreline.
       // Turn first, then move along the accepted heading. Axis-sliding used to make animals walk sideways.
-      for(const correction of [0,turnLimit*.6,-turnLimit*.6]){
+      const corrections=[0,turnLimit*.6,-turnLimit*.6];
+      if(intent)corrections.push(-turn); // A short straight step can free a blocked turn.
+      for(const correction of corrections){
         const heading=angle(oldHeading+clamp(turn+correction,-turnLimit,turnLimit));
         const alignment=Math.max(0,Math.cos(angle(desired-heading)));
         if(alignment<.25)continue;
         const step=Math.min(speed*dt*alignment,len),sx=Math.sin(heading)*step,sz=-Math.cos(heading)*step;
-        if(Math.hypot(sx,sz)<1e-8)continue;
+        if(Math.hypot(sx,sz)<1e-8||walker&&!animalStepClear(a,walker,t,heading,sx,sz))continue;
         if(valid(a.x+sx*.5,a.z+sz*.5)&&valid(a.x+sx,a.z+sz)){
           occupancy.move(a,a.x+sx,a.z+sz);a.heading=heading;a.speed=Math.hypot(sx,sz)/dt;a.moving=true;break;
         }
       }
+      if(!a.moving&&(!walker||animalStepClear(a,walker,t,facing)))a.heading=facing;
     }
+    if(cue?.leading)cue.halted=following&&!a.moving?cue.halted+dt:0;
+    if((a.kind==='donkey'||a.kind==='chicken')&&near<24)supportIncline(a,t);
     a.phase=(a.phase+dt*(fish?4:a.moving?7:1.4))%TAU;
     a.y=fish?fishHeight(t,a.x,a.z,clock,a.radius,a.halfHeight):t.heightAt(a.x,a.z);
   }
