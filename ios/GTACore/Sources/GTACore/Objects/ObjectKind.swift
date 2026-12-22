@@ -10,6 +10,15 @@ public enum ObjectKind: String, CaseIterable, Codable, Sendable {
         public let mass, friction, bounce, density, push: Double
     }
 
+    /// What it sounds like when it hits the ground.
+    var sound: String {
+        switch self {
+        case .jar, .amphora: return "jar"
+        case .basket: return "basket"
+        default: return "yarn"
+        }
+    }
+
     public var goods: Goods {
         switch self {
         case .basket: Goods(name: "cesto", mass: 1.25, friction: 0.61, bounce: 0.19, density: 190, push: 0.95)

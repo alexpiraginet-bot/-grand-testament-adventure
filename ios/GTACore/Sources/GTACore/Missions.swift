@@ -76,6 +76,15 @@ public struct MissionState: Equatable, Sendable {
         }
     }
 
+    /// Somebody who finished before comes back to walk: every mission done and everyone called.
+    init(finished ep: EpisodeData, goals: [Goal]) {
+        phase = .done
+        mission = max(0, ep.missoes.count - 1)
+        filled = ep.missoes.last?.conta ?? 0
+        completedAt = ep.missoes.map { _ in 0 }
+        for case .call(_, _, let npcs) in goals { followers.append(contentsOf: npcs) }
+    }
+
     public mutating func start() -> [MissionEvent] {
         guard phase == .intro else { return [] }
         phase = .play

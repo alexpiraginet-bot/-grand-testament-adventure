@@ -36,28 +36,55 @@ public final class StreetTalk {
 
     public var current: SpokenLine? { queue.first { now >= $0.from && now < $0.until }?.line }
 
+    /// A line to be heard. Nobody in `who` is the hero.
+    public struct Utterance: Equatable, Sendable {
+        public let key: String
+        public let who: Int?
+        public let priority: Int
+    }
+    /// What starts to be said in this frame.
+    public private(set) var spoken: [Utterance] = []
+    private var fresh: [Utterance] = []
+    private var answer: (at: Double, line: Utterance)?
+    private static let keys = Dictionary(SoundTables.script.map { ($0.value, $0.key) }, uniquingKeysWith: { a, _ in a })
+
+    private func voice(_ key: String, _ r: Resident?, _ priority: Int = 2) -> Utterance {
+        let role = r.map { Wardrobe.all[$0.model].female ? "woman" : "man" } ?? "hero"
+        return Utterance(key: "\(role).\(key)", who: r?.id, priority: priority)
+    }
+
     func tick(_ dt: Double) {
         now += dt
         queue.removeAll { now >= $0.until }
+        spoken = fresh
+        fresh.removeAll(keepingCapacity: true)
+        if let a = answer, now >= a.at { spoken.append(a.line); answer = nil }
     }
 
     func greet(_ r: Resident, label: String) {
-        let hello = met[r.id].map { now - $0 > 8 ? "Que bom ver você de novo! " : "" } ?? "A paz esteja com você. "
+        let old = met[r.id], familiar = old.map { now - $0 > 8 } ?? false
         met[r.id] = now
-        queue = [(SpokenLine(speaker: label, text: hello + Self.words(r)), now, now + 5.2)]
+        queue = [(SpokenLine(speaker: label, text: (old == nil ? "A paz esteja com você. " : familiar ? "Que bom ver você de novo! " : "") + Self.words(r)), now, now + 5.2)]
+        answer = nil
+        if old == nil || familiar { fresh.append(voice(familiar ? "recognise" : "greet", r)) }
     }
 
-    func say(_ line: SpokenLine, to id: Int, _ seconds: Double) {
-        met[id] = now
+    /// The answer to a gift.
+    func thank(_ line: SpokenLine, _ r: Resident, _ seconds: Double) {
+        met[r.id] = now
         queue = [(line, now, now + seconds)]
+        answer = nil
+        fresh.append(voice("figs", r))
     }
 
     /// The hero speaks at the contact and the person answers a little later.
-    func exchange(_ b: StreetBump) {
+    func exchange(_ b: StreetBump, with r: Resident) {
         met[b.id] = now
         queue = [(SpokenLine(speaker: "Você", text: b.line), now, now + brushReply),
                  (SpokenLine(speaker: b.speaker, text: b.reply), now + brushReply, now + brushEnd)]
+        if let key = Self.keys[b.line] { fresh.append(voice(key, nil, 1)) }
+        answer = Self.keys[b.reply].map { (now + brushReply, voice($0, r, 1)) }
     }
 
-    func clear() { queue = [] }
+    func clear() { queue = []; fresh = []; answer = nil }
 }

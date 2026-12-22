@@ -4,7 +4,8 @@ import XCTest
 @testable import GTACore
 
 final class GameVillageTests: XCTestCase {
-    private func game() throws -> GameSimulation {
+    private func game() throws -> GameSimulation { try Self.game() }
+    static func game() throws -> GameSimulation {
         guard let file = SceneryTests.file else { throw XCTSkip("run node ios/tools/assar-cenario.mjs first") }
         let world = try Cafarnaum(meta: Repo.data("public/world/cafarnaum.json"), heights: Repo.data("public/world/cafarnaum-heights.json"),
                                   episode: Repo.data("src/data/mc-pescadores.json"), scenery: file.get())
@@ -12,7 +13,10 @@ final class GameVillageTests: XCTestCase {
         let people = Townspeople(plan, catalog: People.catalog, physics: world.physics)
         people.portraits = Set(PersonCatalog.cast)
         let objects = ObjectPhysics(land: world.physics, layout: try ObjectLayout.cafarnaum())
-        let g = GameSimulation(world, save: Save(now: 0, id: "teste"), objects: objects, people: people)
+        let decoder = JSONDecoder()
+        let g = GameSimulation(world, save: Save(now: 0, id: "teste"), objects: objects, people: people,
+                               bible: try decoder.decode(BibleData.self, from: Repo.data("src/data/biblia-cronologica.json")),
+                               lesson: try decoder.decode(TeachingData.self, from: Repo.data("src/data/mc-ensino.json")), place: plan.teaching)
         g.begin()
         return g
     }
@@ -33,6 +37,21 @@ final class GameVillageTests: XCTestCase {
             input.jump = climb && g.motion.button == .climb
             g.update(1.0 / 60, input, now: 1)
         }
+    }
+
+    func testTheMapFindsWhatEachCraftNeeds() throws {
+        let g = try game()
+        for d in [VillageTasks.Destination.grains, .well, .mill, .oven, .potter, .fruit, .bakery, .worktable, .pier, .mat, .lamp] {
+            let pin = try XCTUnwrap(VillageMap.pin(d, g), d.rawValue)
+            XCTAssertLessThan(distance(pin.at, g.hero.pos), 420, d.rawValue)
+            XCTAssertTrue(pin.at.x.isFinite && !pin.label.isEmpty)
+        }
+        XCTAssertNil(VillageMap.pin(.delivery, g))
+        let house = g.world.homes[7]
+        XCTAssertEqual(VillageMap.pick(Vec2(house.plan.x, house.plan.z), g, pointsPerMetre: 4)?.label, "Casa 8")
+        XCTAssertEqual(VillageMap.pick(Vec2(house.plan.x, house.plan.z), g, pointsPerMetre: 0.2)?.label, "Meu destino", "from afar a tap does not choose one house")
+        XCTAssertNil(VillageMap.pick(Vec2(5000, 0), g, pointsPerMetre: 4))
+        XCTAssertEqual(VillageMap.pick(g.hero.pos, g, pointsPerMetre: 4)?.label, "Meu destino")
     }
 
     func testHeWalksToTheEndOfThePierAndClimbsBackFromTheWater() throws {

@@ -31,6 +31,8 @@ public struct StreetPlan {
     public let work: [Vec2]
     public let story: [Segment]
     public let harbor: Harbor?
+    /// Where Mark 1:21 is staged and the way to it.
+    public let teaching: TeachingPlace?
 
     /// Houses and stalls only.
     public init(terrain: Terrain, homes: [Dwelling], routes: [Segment]) {
@@ -67,6 +69,7 @@ public struct StreetPlan {
         obstacles = all
         work = street?.work.map { Vec2($0.approach[0], $0.approach[1]) } ?? []
         story = street?.story.map { Segment(ax: $0[0], az: $0[1], bx: $0[2], bz: $0[3], r: $0[4]) } ?? []
+        teaching = street?.teaching.flatMap { $0.isWhole ? $0 : nil }
         harbor = street.map { s in
             // The decks come first; what is left stands on them or beside them.
             Harbor(piers: s.harbor.piers, barriers: s.harbor.obstacles.dropFirst(s.harbor.piers.count).map(\.solid),
@@ -89,5 +92,6 @@ public struct StreetPlan {
         let work: [Table]
         let story: [[Double]]
         let harbor: Port
+        let teaching: TeachingPlace?
     }
 }

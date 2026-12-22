@@ -53,10 +53,12 @@ public struct SceneryFile {
         public let hulls, walk, sight: [[Double]]
         /// Flames of the oil lamps: x, y, z.
         public let lamps: [[Double]]
+        /// Trees where birds sing (0) and places where the lake is heard (1): kind, x, y, z.
+        public let habitats: [[Double]]
 
         fileprivate var isWhole: Bool {
             piers.allSatisfy { $0.knots.count == 2 && $0.knots.joined().allSatisfy { $0.count == 4 } } && hulls.allSatisfy { $0.count == 5 }
-                && lamps.allSatisfy { $0.count == 3 }
+                && lamps.allSatisfy { $0.count == 3 } && habitats.allSatisfy { $0.count == 4 }
                 && (walk + sight).allSatisfy { $0.count == 7 }
         }
     }
@@ -86,6 +88,12 @@ public struct SceneryFile {
     public let solids: Solids
     public let quay: Quay
     public let soil: Soil
+    public var habitats: [NatureEmitter] {
+        quay.habitats.enumerated().map { i, h in
+            let bird = h[0] == 0
+            return NatureEmitter(id: "habitat:\(bird ? "grove" : "shore")-\(i)", kind: bird ? .birds : .lake, x: h[1], y: h[2], z: h[3], radius: bird ? 48 : 40)
+        }
+    }
     public let chunks: [SceneryChunk]
     /// Chunks, instances, vertices, indices, the texels of the soil and the faces of rock on the shore, one after the other.
     public let body: Data

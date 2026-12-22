@@ -39,6 +39,9 @@ public final class Quay {
         for i in stride(from: 0, to: rock.count - rock.count % 9, by: 9) { add(rock[i..<i + 9].map(Double.init)) }
     }
 
+    /// The first boards of each pier.
+    var entrances: [Vec2] { docks.map { Vec2($0.pier.x, $0.pier.z + 0.6) } }
+
     // MARK: Boards and stones
 
     /// Height of the boards, nil outside of them.
@@ -233,7 +236,9 @@ public struct StoneWalls {
                     || physics.supportAt(back.x, back.z, feetY: top, grounded: false) > floor + 0.04
                     || physics.ceilingAt(back.x, back.z, feetY: floor) < floor + bodyHeight || busy(back.x, back.z) { continue }
             }
-            return Grip(point: point, edge: step(gap), top: top, floor: top, heading: face)
+            var grip = Grip(point: point, edge: step(gap), top: top, floor: top, heading: face)
+            grip.stone = true
+            return grip
         }
         return nil
     }

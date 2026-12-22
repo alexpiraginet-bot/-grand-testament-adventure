@@ -62,7 +62,7 @@ public struct CameraPose: Equatable, Sendable {
 public final class GameSimulation {
     public enum Action: Equatable, Sendable {
         case call, openDoor(Int), closeDoor(Int), object(ObjectPrompt.Action), talk(Int), gift(Int), passage(Int)
-        case fixture(Fixture.Kind, Int), station(Int), fillAtShore
+        case fixture(Fixture.Kind, Int), station(Int), fillAtShore, teach
     }
 
     public let world: Cafarnaum
@@ -79,12 +79,24 @@ public final class GameSimulation {
     /// Bread, water, coins, lamps and the time of day, and the stalls where they change hands.
     public let life: Household
     public let market: MarketPlay?
+    public let tasks: VillageTasks
+    /// The region, the way back, the teaching and the reading. Tests of the bare world have none.
+    public private(set) var story: Story?
+    public private(set) var storyEvents: [Story.Event] = []
+    /// A place he marked on the map. It goes away when he arrives.
+    public var pin: MapPin?
     public private(set) var light = DayLight()
+    /// What he did in this frame that makes a sound, named as in the web version.
+    public struct Deed: Equatable, Sendable { public let id: String; public var service = ""; public var coins = 0 }
+    public private(set) var deeds: [Deed] = []
+    /// The push of a person he brushed in this frame, to the right of the picture when positive.
+    public private(set) var brushed = 0.0
     /// Short editorial message, such as asking for room for the door.
     public var notice: String { life.notice }
     /// The same button could also do something else here.
     public private(set) var hasChoice = false
     private var focus: Action?
+    private var teaching = false
     public private(set) var time = 0.0
     public var yaw = 0.0, pitch = 0.2
     public private(set) var walkTime = 0.0, walkWeight = 0.0
@@ -95,10 +107,12 @@ public final class GameSimulation {
     public private(set) var contacts = LakeContacts()
 
     private var shown: CameraPose?
-    private static let margin = 60.0
+    static let margin = 60.0
 
     /// `village` keeps what he did in the houses and at the stalls.
-    public init(_ world: Cafarnaum, save: Save, objects: ObjectPhysics? = nil, people: Townspeople? = nil, village: KeyValueStore? = nil) {
+    /// `bible` and `lesson` are the reading order and Mark 1:21–22, `place` is where the teaching happens.
+    public init(_ world: Cafarnaum, save: Save, objects: ObjectPhysics? = nil, people: Townspeople? = nil, village: KeyValueStore? = nil,
+                bible: BibleData? = nil, lesson: TeachingData? = nil, place: TeachingPlace? = nil) {
         self.world = world
         self.save = save
         self.objects = objects
@@ -107,6 +121,9 @@ public final class GameSimulation {
         life.bind(save.id, village)
         light = DayLight(life.period)
         market = people.map { [life] in MarketPlay($0.market, life) }
+        tasks = VillageTasks(life)
+        tasks.bind(save.id, village)
+        story = bible.map { Story(world, bible: $0, lesson: lesson, place: place, save: save.id, store: village, margin: Self.margin) }
         let progress = save.progress(world.episode.id)
         let resumed = progress.missionsDone > 0 && progress.missionsDone < world.episode.missoes.count
         if resumed { missions = MissionState(restoring: world.episode, goals: world.goals, missionsDone: progress.missionsDone) }
@@ -119,10 +136,15 @@ public final class GameSimulation {
             hero.heading = place.heading
         }
         yaw = hero.heading
+        tasks.carrying = { [weak objects] in objects?.hands.carrying ?? false }
         // Restored on the floor, never on top of a roof.
         motion.reset(hero.pos, floor: world.floor(hero.pos.x, hero.pos.z))
         objects?.water.lake = .init(wave: { [unowned self] in self.waterHeight($0, $1) }, bed: { world.terrain.heightAt($0, $1) })
-        objects?.onHit = { [unowned self] in if $0.mass >= 10 { self.motion.catchStep(.load, speed: $0.speed) } }
+        objects?.onHit = { [unowned self] in
+            if $0.mass >= 10 { self.motion.catchStep(.load, speed: $0.speed) }
+            if $0.speed > 1.2 { self.did(Deed(id: "work:land", service: $0.kind.sound)) }
+        }
+        objects?.hands.onRelease = { [unowned self] thrown in if thrown { self.did(Deed(id: "work:toss")) } }
     }
 
     public func canStand(_ p: Vec2) -> Bool {
@@ -131,6 +153,17 @@ public final class GameSimulation {
     }
 
     public func begin() { _ = missions.start() }
+
+    /// Every mission of the episode was done before.
+    public var isFinished: Bool { save.progress(world.episode.id).missionsDone >= world.episode.missoes.count }
+
+    /// After the last mission he stays with those who were called; somebody who had finished comes back only to walk.
+    public func explore() {
+        if missions.phase == .done { story?.explore(); return }
+        guard missions.phase == .intro, isFinished else { return }
+        missions = MissionState(finished: world.episode, goals: world.goals)
+        story?.openRegion()
+    }
 
     /// A finished episode starts again; its record stays.
     public func restart(now: Double) {
@@ -144,16 +177,21 @@ public final class GameSimulation {
         motion.reset(hero.pos, floor: world.floor(hero.pos.x, hero.pos.z))
         objects?.reset()
         talk.clear()
+        pin = nil
+        story?.restart()
     }
+
+    /// The step of the reading that is being lived.
+    public var readingStep: Int { story.map { $0.reading.current(missions, $0.roam.phase, $0.place == nil ? nil : $0.teaching.phase) } ?? 0 }
 
     public var distanceToGoal: Double? { missions.distanceToGoal(world.goals, hero.pos) }
 
-    /// Angle of the goal relative to the view, clockwise from straight ahead.
-    public var goalBearing: Double? {
-        guard distanceToGoal != nil else { return nil }
-        let a = heading(from: hero.pos, to: world.goals[missions.mission].at) - yaw
+    /// Angle of a place relative to the view, clockwise from straight ahead.
+    public func bearing(_ p: Vec2) -> Double {
+        let a = heading(from: hero.pos, to: p) - yaw
         return atan2(sin(a), cos(a))
     }
+    public var goalBearing: Double? { distanceToGoal.map { _ in bearing(world.goals[missions.mission].at) } }
 
     public func waterHeight(_ x: Double, _ z: Double) -> Double {
         lakeElevation(x, z, time: time, depth: -world.terrain.heightAt(x, z))
@@ -163,6 +201,8 @@ public final class GameSimulation {
     public func update(_ dt: Double, _ input: GameInput, now: Double) -> [MissionEvent] {
         guard dt > 0, dt.isFinite else { return [] }
         time += dt
+        deeds.removeAll(keepingCapacity: true)
+        brushed = 0
         look(input)
         let playing = missions.phase != .intro
         var drive = Drive()
@@ -176,7 +216,9 @@ public final class GameSimulation {
         drive.loaded = objects?.hands.carrying ?? false
         let space = travel(playing)
         motion.update(dt, hero, drive, space)
+        if motion.tripped { did(Deed(id: "stride:catch")) }
         life.tick(dt, hero.pos)
+        tasks.tick()
         market?.tick(dt)
         light.update(life.period, dt)
         live(dt, input, playing)
@@ -194,6 +236,9 @@ public final class GameSimulation {
                 save = save.recording(world.episode.id, mission: k, total: world.episode.missoes.count, now: now)
             }
         }
+        storyEvents = playing ? story?.step(hero.pos, teach: teaching, dt: dt, now: now) ?? [] : []
+        teaching = false
+        if let goal = pin, distance(goal.at, hero.pos) < 2.5 { pin = nil }
         if playing { save.playSeconds += dt }
         target = playing ? availableTarget() : nil
         return events
@@ -213,7 +258,7 @@ public final class GameSimulation {
 
     /// Ground, piers, walls, boats and people, as the walking body meets them.
     private func travel(_ playing: Bool) -> TravelSpace {
-        let physics = world.physics, terrain = world.terrain, quay = world.quay, crowd = people?.crowd, motion = motion, objects = objects, talk = talk
+        let physics = world.physics, terrain = world.terrain, quay = world.quay, crowd = people?.crowd, motion = motion, objects = objects
         var space = TravelSpace { x, z, y, standing in
             max(physics.supportAt(x, z, feetY: y, grounded: standing), quay?.height(x, z) ?? -.infinity)
         }
@@ -221,7 +266,7 @@ public final class GameSimulation {
         space.riser = { physics.riserAt($0, $1, feetY: $2) }
         space.wave = { [unowned self] in self.waterHeight($0, $1) }
         let edge: (Double, Double) -> Bool = { !terrain.inside($0, $1, margin: Self.margin) }
-        space.move = { p, dx, dz, y, standing in
+        space.move = { [unowned self] p, dx, dz, y, standing in
             if standing && motion.standing { objects?.touch(p, feet: y, vx: motion.vx, vz: motion.vz) }
             let other: (Double, Double) -> Bool = { x, z in
                 if edge(x, z) { return true }
@@ -231,7 +276,10 @@ public final class GameSimulation {
             guard let crowd else { return physics.moveBody(p, dx: dx, dz: dz, feetY: y, grounded: standing, other: other) }
             let q = crowd.moveHero(physics, p, dx: dx, dz: dz, feetY: y, grounded: standing, other: other)
             if playing && !motion.airborne && !motion.swimming && !crowd.isAbove(physics, q, y),
-               let bump = crowd.brush(q, vx: motion.vx, vz: motion.vz, feetY: y, clear: { physics.clearLine($0, $1) }) { talk.exchange(bump) }
+               let bump = crowd.brush(q, vx: motion.vx, vz: motion.vz, feetY: y, clear: { physics.clearLine($0, $1) }) {
+                self.meet(bump)
+                self.brushed = (cos(self.yaw - atan2(motion.vx, -motion.vz)) < 0 ? 1 : -1) * bump.side * bump.strength
+            }
             return q
         }
         let walls = world.walls
@@ -259,6 +307,13 @@ public final class GameSimulation {
         objects.advance(dt, hero: hero.pos, feet: motion.y)
     }
 
+    private func did(_ deed: Deed) {
+        deeds.append(deed)
+        tasks.action(deed.id, service: deed.service, coins: deed.coins)
+    }
+
+    private func meet(_ bump: StreetBump) { if let r = people?.crowd.people[bump.id] { talk.exchange(bump, with: r) } }
+
     // MARK: The button
 
     /// True when it was the call of the mission.
@@ -266,25 +321,36 @@ public final class GameSimulation {
         guard let target else { return false }
         switch target.action {
         case .call: return true
-        case .openDoor(let id), .closeDoor(let id): life.toggleDoor(id, hero.pos)
-        case .fixture(let kind, let house): life.use(kind, house)
+        case .teach: teaching = true
+        case .openDoor(let id), .closeDoor(let id): if life.toggleDoor(id, hero.pos) { did(Deed(id: "door:\(id)")) }
+        case .fixture(let kind, let house): if life.use(kind, house) { did(Deed(id: "\(kind.rawValue):\(house)")) }
         case .station(let id):
-            market?.use(id)
+            let before = life.trade.coins
+            if market?.use(id) == true {
+                did(Deed(id: "station:\(id)", service: market?.stations[id].kind.rawValue ?? "", coins: life.trade.coins - before))
+            }
             people?.crowd.near.first { $0.station?.id == id }?.attention = 2.3
         case .fillAtShore:
             life.bag.water = Satchel.limit
             life.persist()
             life.say("Cantil cheio. Guarde a água para a caminhada.", 2.6)
+            did(Deed(id: "shore:fill"))
         case .object(let action):
             guard let objects, objects.hands.use(action, hero, feet: motion.y, down: input.actionHeld) else { break }
-            if case .take = action { life.say(ObjectHands.hint) }
+            if case .take = action {
+                life.say(ObjectHands.hint)
+                did(Deed(id: "work:take-prop"))
+            }
         case .talk(let id):
             if let r = people?.crowd.greet(id) { talk.greet(r, label: StreetCrowd.label(r)) }
         case .gift(let id):
-            if let r = people?.crowd.greet(id), let line = market?.offer(StreetCrowd.label(r)) { talk.say(line, to: id, 4.1) }
+            if let r = people?.crowd.greet(id), let line = market?.offer(StreetCrowd.label(r)) {
+                talk.thank(line, r, 4.1)
+                did(Deed(id: "gift:\(id)"))
+            }
             focus = nil
         case .passage(let id):
-            if let bump = people?.crowd.askPassage(id, hero.pos, heading: hero.heading, height: motion.y) { talk.exchange(bump) }
+            if let bump = people?.crowd.askPassage(id, hero.pos, heading: hero.heading, height: motion.y) { meet(bump) }
         }
         return false
     }
@@ -313,10 +379,11 @@ public final class GameSimulation {
             ActionTarget(action: action, kind: .act, label: label, anchor: hero.pos, height: feet, reached: true)
         }
         if let hands = objects?.hands, hands.carrying { return hands.prompts(hero, feet: feet).prefix(1).map { here(.object($0.action), $0.label) } }
-        guard motion.standing else { return [] }
+        guard motion.standing, missions.phase != .line, story?.isSpeaking != true else { return [] }
         if missions.phase == .play, case .call(let at, let radius, _) = world.goals[missions.mission], distance(hero.pos, at) <= radius { return [here(.call, "Chamar")] }
         let wet = motion.depth > 0
-        var targets = wet && motion.depth <= 0.82 && life.bag.water < Satchel.limit ? [here(.fillAtShore, "Encher cantil")] : []
+        var targets = story?.offersTeaching == true ? [here(.teach, Teaching.action)] : []
+        if wet && motion.depth <= 0.82 && life.bag.water < Satchel.limit { targets.append(here(.fillAtShore, "Encher cantil")) }
         if world.floor(hero.pos.x, hero.pos.z) < -0.52 { return targets }
         targets += life.targets(hero.pos) + (market?.targets(hero.pos) ?? [])
         for p in objects?.hands.prompts(hero, feet: feet) ?? [] {

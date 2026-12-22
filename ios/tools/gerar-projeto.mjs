@@ -24,7 +24,9 @@ const resources = [
   ['../public/residents-hd', 'folder'],
   ['../public/textures/ground', 'folder'], ['../public/textures/dwellings', 'folder'],
   ['../public/textures/facade-r13', 'folder'], ['../public/grove', 'folder'], ['../public/harbor/sky', 'folder'], ['PrivateAssets', 'folder'],
-  ['Assets/cenario.bin', 'file'],
+  ['../public/world/radar.png', 'image.png'], ['../public/inventory', 'folder'], ['../public/audio', 'folder'], ['Dados/efeitos.wav', 'audio.wav'],
+  ['../src/data/biblia-cronologica.json', 'text.json'], ['../src/data/mc-ensino.json', 'text.json'], ['../src/data/attribution.json', 'text.json'],
+  ['Dados/LICENSE-Jolt.txt', 'text'], ['Assets/cenario.bin', 'file'],
 ];
 for (const [path] of resources) if (!existsSync(join(ios, path))) throw new Error('Falta ' + path);
 

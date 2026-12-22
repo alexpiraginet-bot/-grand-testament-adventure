@@ -110,7 +110,7 @@ export async function assemble() {
   // The first pose separates the goods of a stall into the pieces that can be taken.
   const {yaw} = await load('physics/props.ts'), pose = (s, up = 0) => s.paint({position: new THREE.Vector3(s.center.x, s.center.y + up, s.center.z), rotation: new THREE.Quaternion().copy(yaw(s.angle ?? 0))});
   for (const s of loose) pose(s);
-  return {terrain, town, market: town.market, tables: tables.map(t => ({x: t.x, z: t.z})), props, harbor, site, cover, createCoverField, soil: {map: soil.map, ...VILLAGE_FLOOR}, loose, pose, bodies, screens, posts, outdoors, story, quay: await quay(harbor, shore), stones: town.stoneWalls, parts: {
+  return {terrain, town, market: town.market, tables: tables.map(t => ({x: t.x, z: t.z})), props, harbor, site, cover, createCoverField, soil: {map: soil.map, ...VILLAGE_FLOOR}, loose, pose, bodies, screens, posts, outdoors, story, quay: {...await quay(harbor, shore), habitats: habitats(terrain, keep, props.userData.treeSpots)}, stones: town.stoneWalls, parts: {
     casas: {root: town.group, at: p => town.sync(p)},
     porto: {root: shore, at: p => harbor.update(0, p)},
     interior: {root: contents.group, at: p => contents.update(p, 0)},
@@ -127,6 +127,22 @@ export async function assemble() {
       work.end();
     }},
   }};
+}
+
+/** Where birds sing and the lake is heard, as src/main.ts chooses them along the way. */
+function habitats(terrain, keep, trees) {
+  const away = p => Math.min(...keep.map(s => {
+    const dx = s.bx - s.ax, dz = s.bz - s.az, l = dx * dx + dz * dz, u = l ? Math.max(0, Math.min(1, ((p.x - s.ax) * dx + (p.z - s.az) * dz) / l)) : 0;
+    return Math.hypot(p.x - s.ax - u * dx, p.z - s.az - u * dz);
+  })), found = [];
+  const choose = (kind, spots, reach, apart) => {
+    const near = spots.map(p => ({...p, away: away(p)})).filter(p => p.away <= reach).sort((a, b) => a.away - b.away), own = [];
+    for (const p of near) if (own.length < 24 && !own.some(q => Math.hypot(p.x - q.x, p.z - q.z) < apart)) own.push(p);
+    found.push(...own.map(p => [kind, p.x, p.y, p.z]));
+  };
+  choose(0, trees.map(({x, y, z}) => ({x, y: y + 2, z})), 65, 55);
+  choose(1, terrain.meta.shoreline.map(([x, z]) => ({x, y: .1, z})).filter(p => terrain.inside(p.x, p.z)), 45, 45);
+  return found;
 }
 
 /** What a walker or a swimmer finds on the piers: posts with the height of the rope, rails, moored hulls and the faces of rock that look up. */

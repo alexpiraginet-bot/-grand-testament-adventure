@@ -47,6 +47,8 @@ public struct Grip: Equatable, Sendable {
     public var top, floor, heading: Double
     public var alignment: Double?
     public var boat = false
+    /// The hands find stone instead of wood.
+    public var stone = false
     public var helm: Double?
     public init(point: Vec2, edge: Vec2, top: Double, floor: Double, heading: Double,
                 alignment: Double? = nil, boat: Bool = false, helm: Double? = nil) {
@@ -107,6 +109,7 @@ public final class Traversal {
 
     public var standing: Bool { !airborne && !swimming && climb == nil }
     public var climbing: Bool { climb != nil }
+    public var onStone: Bool { (grip ?? climb?.grip)?.stone ?? false }
     /// Camera datum. It differs from y only during the vault, not ported yet.
     public var followY: Double { y }
     public var button: Button { grip != nil ? .climb : swimming ? .swim : .jump }

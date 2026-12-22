@@ -179,7 +179,7 @@ async function bake(part) {
   };
   const short = x => +x.toFixed(4), {rock, piers, hulls, lamps, deck} = scene.quay;
   const quay = {piers: piers.map(p => ({...Object.fromEntries(['x', 'z', 'length', 'half', 'top', 'base'].map(k => [k, short(p[k])])), knots: p.knots.map(r => r.map(k => k.map(short)))})),
-    hulls: hulls.map(h => h.map(short)), lamps: lamps.map(l => l.map(short)), walk: scene.harbor.walkSolids.filter(fixed).map(box), sight: [...scene.harbor.solids.filter(fixed), ...deck].map(box)};
+    hulls: hulls.map(h => h.map(short)), lamps: lamps.map(l => l.map(short)), habitats: scene.quay.habitats.map(h => h.map(short)), walk: scene.harbor.walkSolids.filter(fixed).map(box), sight: [...scene.harbor.solids.filter(fixed), ...deck].map(box)};
   return {textures, materials, chunks, error, solids, quay, rock: part === 'chao' ? Buffer.from(new Float32Array(rock).buffer) : undefined, linked, ids: scene.loose.map(s => s.id), soil: part === 'chao' ? ground() : undefined};
 
   /** Shapes of the stones and tufts, the map of worn soil and some tiles for the tests. The app places the pieces itself. */

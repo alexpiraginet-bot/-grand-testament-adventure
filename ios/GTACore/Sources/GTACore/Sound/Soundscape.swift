@@ -1,0 +1,135 @@
+// Everything the player hears: asks the game what happened in the frame and hands the sounds to the mixer.
+import Foundation
+
+public final class Soundscape {
+    public let mixer: SoundMixer
+    /// The recordings, as they become ready. A missing one is silence, never an error.
+    public var tape: SoundSamples?, effects: SoundSamples?, voices: SoundSamples?
+    public var nature: [NatureKind: SoundSamples] = [:]
+    public var muted = false { didSet { if muted != oldValue { applyLevel() } } }
+    /// Counts what was started, for measuring.
+    public private(set) var started = 0
+
+    private let habitats: [NatureEmitter]
+    private let town = TownSound(), wild = NatureSound(), street = StreetVoices()
+    private var chimes: [Chime: SoundSamples] = [:]
+    private var calls: [String: Int] = [:]
+    private var speech: Int?
+    private var paused = false
+
+    public init(rate: Double, habitats: [NatureEmitter]) {
+        mixer = SoundMixer(rate: rate)
+        self.habitats = habitats
+        for c in Chime.allCases { chimes[c] = c.samples }
+    }
+
+    private func applyLevel() {
+        mixer.setLevel(.world, muted || paused ? 0 : 1)
+        mixer.setLevel(.interface, muted ? 0 : 1)
+    }
+
+    /// The world stops, as behind a menu or when the app leaves the screen.
+    public func pause(_ on: Bool) {
+        guard on != paused else { return }
+        paused = on
+        if on {
+            mixer.silence(.world)
+            town.stop(); wild.stop(); street.clear()
+            calls.removeAll()
+            speech = nil
+        }
+        applyLevel()
+    }
+
+    public func play(_ chime: Chime) { mixer.play(chimes[chime]!, gain: 1, bus: .interface) }
+
+    /// After each update of the game.
+    public func update(_ dt: Double, _ game: GameSimulation, _ events: [MissionEvent]) {
+        guard dt > 0, !paused else { return }
+        for e in events {
+            switch e {
+            case .missionStart(let k): play(k == 0 ? .begin : .mission)
+            case .line: play(.line)
+            case .missionDone(let k): if k < game.world.episode.missoes.count - 1 { play(.done) }
+            case .episodeDone: play(.finale)
+            case .follow: break
+            }
+        }
+        for e in game.storyEvents {
+            switch e {
+            case .line: play(.line)
+            case .done: play(.done)
+            case .found, .begin: break
+            }
+        }
+        let yaw = game.yaw, here = game.hero.pos
+        for u in game.talk.spoken { street.say(u.key, u.who, priority: u.priority, ttl: 0.72) }
+        for e in street.update(dt, ear: here, yaw: yaw, place: { id in id.map { game.people?.crowd.people[$0].pos } ?? here }) {
+            switch e {
+            case .start(let offset, let duration, let gain, let pan):
+                guard let voices else { continue }
+                speech = mixer.play(voices, from: offset, lasting: duration, gain: gain, pan: pan, fadeIn: 0.009, fadeOut: 0.009)
+                started += 1
+            case .move(let gain, let pan): if let speech { mixer.move(speech, gain: gain, pan: pan, over: 0.045) }
+            case .fade: if let speech { mixer.stop(speech, over: 0.03) }
+            }
+        }
+        town.begin(dt)
+        for d in game.deeds { town.deed(d.id, service: d.service, coins: d.coins) }
+        town.world(dt, mix(game))
+        for c in town.cues {
+            guard let samples = c.source == .tape ? tape : effects else { continue }
+            let first = Double(c.offset) / samples.rate, length = Double(c.length) / samples.rate
+            mixer.play(samples, from: first, lasting: length, gain: c.gain, rate: c.rate, pan: c.pan, after: c.after, fadeOut: 0.004)
+            started += 1
+        }
+        let ear = Point3(x: here.x, y: game.motion.y + 1.55, z: here.z)
+        for e in wild.update(dt, ear: ear, yaw: yaw, habitats, lengths: nature.mapValues(\.seconds)) {
+            switch e {
+            case .start(let id, let kind, let offset, let duration, let gain, let pan):
+                let fade = min(0.22, duration / 4)
+                calls[id] = mixer.play(nature[kind]!, from: offset, lasting: duration, gain: gain, pan: pan, fadeIn: min(0.08, fade), fadeOut: fade)
+                started += 1
+            case .move(let id, let gain, let pan): if let call = calls[id] { mixer.move(call, gain: gain, pan: pan, over: 0.12) }
+            case .stop(let id): if let call = calls.removeValue(forKey: id) { mixer.stop(call) }
+            }
+        }
+    }
+
+    private func mix(_ game: GameSimulation) -> TownMix {
+        let p = game.hero.pos, m = game.motion, world = game.world
+        var s = TownMix()
+        s.pos = p
+        s.yaw = game.yaw
+        s.heading = game.hero.heading
+        s.speed = hypot(m.vx, m.vz)
+        s.height = m.y
+        s.walkTime = game.walkTime
+        s.deck = world.quay?.deck(p.x, p.z) != nil
+        s.night = game.life.period == .night
+        s.dialogue = game.missions.phase == .line || street.speaking
+        if let home = world.physics.home(at: p) {
+            s.inside = true
+            if let mat = home.fixtures.first(where: { $0.kind == .mat }) {
+                let q = localPoint(home.plan, p.x, p.z)
+                s.onMat = abs(q.x - mat.x) < 0.61 && abs(q.z - mat.z) < 0.786
+            }
+        }
+        for r in game.people?.crowd.near ?? [] where squared(r.pos, p) < 196 {
+            s.people.append(.init(id: r.id, pos: r.pos, speed: r.speed, stride: r.stride, stall: r.station?.kind))
+        }
+        s.movement.wet = m.wet
+        s.movement.airborne = m.airborne
+        s.movement.climbing = m.mode == .climb
+        s.movement.grabbed = m.grabbed
+        s.movement.stone = m.onStone
+        s.movement.leap = m.leap
+        s.movement.swim = m.swim
+        s.movement.stroke = m.stroke
+        s.movement.depth = m.depth
+        s.movement.land = m.landed
+        s.movement.splash = m.splash
+        s.movement.bump = game.brushed
+        return s
+    }
+}

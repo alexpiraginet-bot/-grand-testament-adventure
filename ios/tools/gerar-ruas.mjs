@@ -4,7 +4,8 @@
 //   node ios/tools/gerar-ruas.mjs            writes ios/Dados/ruas.json
 //   node ios/tools/gerar-ruas.mjs --conferir fails if the committed file no longer matches src/
 import {root, THREE} from './cenario/gancho.mjs';
-import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
+import {readFileSync} from 'node:fs';
+import {keep} from './cenario/conferir.mjs';
 import {fileURLToPath} from 'node:url';
 import {Terrain, decodeHeights} from '../../src/terrain.ts';
 import {buildingPoint, missionRoutes, settlementLayout} from '../../src/world-layout.ts';
@@ -73,6 +74,8 @@ export function record(digits = 5) {
   const n = v => Number(v.toFixed(digits)), box = b => [b.x, b.z, b.hx, b.hz, b.rot, b.bottom, b.top].map(n);
   return {fonte: 'ios/tools/gerar-ruas.mjs', caixas: '[x, z, hx, hz, rot, bottom, top]', details: details.map(box),
     work: work.map(t => ({box: box(t.box), approach: [n(t.approach.x), n(t.approach.z)]})),
+    teaching: life && {court: [n(life.teaching.court.x), n(life.teaching.court.z)], street: life.teaching.street.map(p => [n(p.x), n(p.z)]),
+      onward: life.teaching.onward && [n(life.teaching.onward.x), n(life.teaching.onward.z)]},
     story: story.map(s => [s.ax, s.az, s.bx, s.bz, s.r].map(n)), ladders: ladders.map(box), trunks: trunks.map(box),
     harbor: {piers: harbor.piers.map(p => ({x: p.x, z: p.z, length: p.length, half: p.half, base: n(p.base), top: p.top})),
       obstacles: harbor.obstacles.map(box), lamps: harbor.lamps.map(l => [n(l.x), n(l.z)])}};
@@ -80,12 +83,5 @@ export function record(digits = 5) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const text = JSON.stringify(record()).replaceAll('],[', '],\n[') + '\n';
-  if (process.argv.includes('--conferir')) {
-    if (readFileSync(file, 'utf8') !== text) { console.error('ruas.json is out of date: run gerar-ruas.mjs'); process.exit(1); }
-    console.log('ruas.json matches src/');
-  } else {
-    mkdirSync(new URL('.', file), {recursive: true});
-    writeFileSync(file, text);
-    console.log('ruas.json', text.length, 'bytes');
-  }
+  keep(file, text);
 }

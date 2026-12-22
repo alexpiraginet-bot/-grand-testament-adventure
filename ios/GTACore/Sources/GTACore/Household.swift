@@ -61,7 +61,9 @@ public final class Household {
     public private(set) var lamps: Set<Int> = []
     public private(set) var job: HouseholdJob?
     public private(set) var notice = ""
-    private var noticeLeft = 0.0
+    private(set) var noticeLeft = 0.0
+    /// The work that ended in this frame.
+    private(set) var finished: HouseholdJob.Kind?
     /// False when this village cannot be kept: no storage, or a record this version does not understand.
     public private(set) var isKept = false
     private var store: KeyValueStore?
@@ -133,6 +135,7 @@ public final class Household {
     }
 
     func tick(_ dt: Double, _ p: Vec2) {
+        finished = nil
         guard dt > 0 else { return }
         noticeLeft = max(0, noticeLeft - dt)
         if noticeLeft == 0 { notice = "" }
@@ -155,6 +158,7 @@ public final class Household {
             say("Farinha pronta. Com água e um forno, já dá para assar pão.")
         }
         job = nil
+        finished = j.kind
         persist()
     }
 
