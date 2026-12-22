@@ -1302,7 +1302,7 @@ Tentativas e correções:
 - O leitor do herói aceitava só trilhas lineares. O arquivo verdadeiro também usa trilhas em degrau, e o teste com
   ele mostrou o erro antes de qualquer tela.
 - A primeira compilação no macOS parou porque o MetalKit traz outras funções `dot` e `cross`.
-- O teste de toque não iniciou enquanto a assinatura do simulador estava desligada. Com a assinatura local, passou.
+- O teste de toque falhou sem mensagem com a assinatura do simulador desligada. Com a assinatura local, passou.
 - O Xcode por MCP não serve no Windows: ele conversa com um Xcode no mesmo Mac. Por isso o compilador ficou no WSL.
 - Uma revisão do renderizador por modelo local apontou três erros que não existiam. Nada foi mudado por ela.
 
