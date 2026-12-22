@@ -58,23 +58,23 @@ public final class DonkeyBond {
     }
 
     /// Adds its own choices to those of the button and keeps the first one first.
-    func options(_ list: [AnimalTarget], hasOthers: Bool, _ p: Vec2, _ y: Double, allowed: Bool) -> [AnimalTarget] {
-        func stop(_ label: String) -> AnimalTarget { AnimalTarget(action: .stop, label: label, anchor: p, height: y) }
+    func options<T: AnimalOffer>(_ list: [T], _ p: Vec2, _ y: Double, allowed: Bool) -> [T] {
+        func stop(_ label: String) -> T { T(AnimalTarget(action: .stop, label: label, anchor: p, height: y)) }
         if plan != nil { return [stop("Cancelar carinho")] }
         if !allowed || touch != nil { return list }
         if care.calling != nil { return list + [stop("Parar de chamar")] }
-        if lock > 0 || care.isGuiding || list.isEmpty && !hasOthers && friend == nil { return list }
+        if lock > 0 || care.isGuiding || list.isEmpty && friend == nil { return list }
         var out = list
         for a in available(p) {
-            guard let i = list.firstIndex(where: { $0.action.touched == a.id }) else { continue }
-            out.insert(AnimalTarget(action: .pat(a.id), kind: list[i].kind, label: "Fazer carinho", anchor: list[i].anchor, height: list[i].height, explicit: true), at: i + 1)
+            guard let i = list.firstIndex(where: { $0.animalAction?.touched == a.id }) else { continue }
+            out.insert(T(AnimalTarget(action: .pat(a.id), kind: list[i].kind, label: "Fazer carinho", anchor: list[i].anchor, height: list[i].height, explicit: true)), at: i + 1)
             break
         }
         if let a = friend, care.canCall(a, from: p) {
-            out.append(AnimalTarget(action: .call(a.id), kind: .talk, label: "Assobiar para o jumento", anchor: p, height: y,
-                                    explicit: hasOthers || out.contains { !$0.explicit }))
+            out.append(T(AnimalTarget(action: .call(a.id), kind: .talk, label: "Assobiar para o jumento", anchor: p, height: y,
+                                      explicit: out.contains { !$0.explicit })))
         }
-        if let a = waiting, let i = out.firstIndex(where: { $0.action == .mount(a.id) }), i > 0 { out.insert(out.remove(at: i), at: 0) }
+        if let a = waiting, let i = out.firstIndex(where: { $0.animalAction == .mount(a.id) }), i > 0 { out.insert(out.remove(at: i), at: 0) }
         return out
     }
 

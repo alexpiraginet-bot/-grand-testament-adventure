@@ -8,13 +8,14 @@ public final class AnimalGround {
     private static let cell = 8.0, padding = 0.15, reach = 1.1
 
     let physics: VillagePhysics
+    let obstacles: [Obstacle]
     private var bounds: [Bound] = []
     private var grid: [Int: [Int32]] = [:]
     private let trees: [[Double]]
 
     /// `obstacles` are the footprints of all that stands in the streets, `trees` are x, z and radius.
     public init(_ physics: VillagePhysics, obstacles: [Obstacle], trees: [[Double]] = []) {
-        (self.physics, self.trees) = (physics, trees)
+        (self.physics, self.obstacles, self.trees) = (physics, obstacles, trees)
         for b in obstacles {
             let c = cos(b.rot), s = sin(b.rot), hx = b.hx + Self.padding, hz = b.hz + Self.padding
             add(Bound(x: b.x, z: b.z, c: c, s: s, hx: hx, hz: hz, ex: abs(c) * hx + abs(s) * hz, ez: abs(s) * hx + abs(c) * hz, round: false))

@@ -45,6 +45,21 @@ public struct AnimalTarget: Equatable, Sendable {
     public var explicit = false
 }
 
+/// An entry of the action button, whoever made it, so that the choices of the animals can take their place among all others.
+public protocol AnimalOffer {
+    /// What it does with an animal, nil when it has nothing to do with them.
+    var animalAction: AnimalAction? { get }
+    var kind: ActionTarget.Kind { get }
+    var anchor: Vec2 { get }
+    var height: Double { get }
+    var explicit: Bool { get }
+    init(_ target: AnimalTarget)
+}
+extension AnimalTarget: AnimalOffer {
+    public var animalAction: AnimalAction? { action }
+    public init(_ target: AnimalTarget) { self = target }
+}
+
 /// It gives orders to the animals of the herd and spends the grain and the water of his bag.
 public final class AnimalCare {
     static let foodDelay = 32.0, voiceReach = 15.0, pause = 1.15

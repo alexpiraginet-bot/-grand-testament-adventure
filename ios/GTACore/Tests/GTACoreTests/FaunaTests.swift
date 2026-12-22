@@ -47,7 +47,7 @@ struct Yards {
         start = Vec2(at[0], at[1])
         animals = AnimalLife(kinds: [.chicken, .donkey], AnimalFigures([]), life, ground: AnimalGround(physics, obstacles: Street.complete.obstacles, trees: trees),
                              routes: Street.village.routes, buildings: Street.village.homes.map(\.plan), start: start,
-                             isPerson: isPerson, isTaken: { _, _, _ in false }, isPier: { _, _ in false })
+                             isPerson: isPerson, isTaken: { _, _, _ in false }, isShore: { _, _ in false })
     }
 
     /// He walks among them with his real step, and they do not let him through.
@@ -104,7 +104,7 @@ final class FaunaTests: XCTestCase {
                 Rotation3(yaw: -a.heading).turned(Double3(0.11 * t.side, 1.02, -0.42) * a.scale) + Double3(a.pos.x, a.y, a.pos.z)
             } }
             _ = camera.update(head: head, &pose, dt, aspect: 1.6, friend, flank: bond.side, seconds: bond.seconds, palm: palm)
-            animals.update(dt, .init(pos: player.pos, y: m.y, vx: m.vx, vz: m.vz))
+            animals.update(dt, .init(player, y: m.y, vx: m.vx, vz: m.vz))
             var now = mix
             (now.pos, now.yaw, now.heading, now.speed, now.height) = (player.pos, 0.6, player.heading, hypot(m.vx, m.vz), 5)
             for n in animals.sounds(dt, now, random: { random.next() }) {
@@ -135,7 +135,7 @@ final class FaunaTests: XCTestCase {
                 for _ in 0..<(input.frames ?? 0) { step(input) }
                 continue
             }
-            let offers = bond.options(animals.care.targets(player.pos), hasOthers: false, player.pos, m.y, allowed: true)
+            let offers = bond.options(animals.care.targets(player.pos), player.pos, m.y, allowed: true)
             XCTAssertEqual(offers.map { $0.action.deed }, input.offers!.map { $0[0].text }, "at \(frame)")
             XCTAssertEqual(offers.map(\.label), input.offers!.map { $0[1].text })
             for (o, e) in zip(offers, input.offers!) { for (v, w) in zip([o.anchor.x, o.anchor.z, o.height], e[2...]) { near(v, w.number, 1e-4, o.label) } }

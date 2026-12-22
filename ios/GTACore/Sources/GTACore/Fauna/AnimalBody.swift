@@ -16,6 +16,11 @@ struct AnimalBody {
         drinks = a.kind == .donkey && a.cue?.response == .water
     }
 
+    /// A donkey that waits for its rider.
+    init(donkey scale: Double, at pos: Vec2, heading: Double, _ incline: Incline) {
+        (kind, self.scale, self.pos, self.heading, self.incline, drinks) = (.donkey, scale, pos, heading, incline, false)
+    }
+
     private struct Capsule { let x, z, dx, dz, radius, low, high: Double }
     /// Right and back in the metres of the mesh, over the idle and walking clips, the blanket and the turning head.
     private static let donkey = [
