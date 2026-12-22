@@ -2,7 +2,8 @@
 //   node ios/tools/gerar-referencias-vida.mjs            writes the fixture
 //   node ios/tools/gerar-referencias-vida.mjs --conferir fails if the committed fixture no longer matches src/
 import {root, THREE} from './cenario/gancho.mjs';
-import {readFileSync, writeFileSync} from 'node:fs';
+import {readFileSync} from 'node:fs';
+import {keep} from './cenario/conferir.mjs';
 import {Household, fixturePoint} from '../../src/household.ts';
 import {MarketPlay} from '../../src/market-play.ts';
 import {VillagePhysics} from '../../src/village-physics.ts';
@@ -51,11 +52,8 @@ for (const [period, frames] of [['morning', 1], ['sunset', 150], ['night', 150],
   }
 
 const text = JSON.stringify({fonte: 'ios/tools/gerar-referencias-vida.mjs', steps, record: kept.get('gta.village.r16.teste'), light}).replaceAll('},{', '},\n{') + '\n';
-if (process.argv.includes('--conferir')) {
-  if (readFileSync(target, 'utf8') !== text) { console.error('life.json is out of date: run gerar-referencias-vida.mjs'); process.exit(1); }
-  console.log('life.json matches src/');
-} else {
-  writeFileSync(target, text);
+keep(target, text);
+if (!process.argv.includes('--conferir')) {
   const uses = {}; for (const s of steps) if (s.use) { const k = s.use.split(':')[0] + (s.ok ? '' : ' (não)'); uses[k] = (uses[k] ?? 0) + 1; }
-  console.log('life.json', text.length, 'bytes', JSON.stringify(uses), steps.at(-1).state.join());
+  console.log(JSON.stringify(uses), steps.at(-1).state.join());
 }

@@ -1,7 +1,8 @@
 // Runs the ORIGINAL TypeScript in Node 24 and records what it answers. The Swift tests compare the port with this file.
 //   node ios/tools/gerar-referencias.mjs            writes the fixture
 //   node ios/tools/gerar-referencias.mjs --conferir fails if the committed fixture no longer matches src/
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
+import { keep } from './cenario/conferir.mjs';
 import { stripTypeScriptTypes } from 'node:module';
 import { Terrain, decodeHeights } from '../../src/terrain.ts';
 import { rng, missionRoutes, settlementLayout } from '../../src/world-layout.ts';
@@ -133,9 +134,6 @@ const out = {
   ripples: ripples(), guide, cadence: [0, .05, .6, 1.2, 2, 2.5, 4, 5.2].map(v => [v, cadence(v), cadence(v, .4)]),
 };
 const text = JSON.stringify(out) + '\n';
-if (process.argv.includes('--conferir')) {
-  if (readFileSync(target, 'utf8') !== text) { console.error('A referência versionada difere do TypeScript atual. Rode o gerador e porte a mudança.'); process.exit(1); }
-  console.log('Referência igual ao TypeScript atual.');
-} else writeFileSync(target, text);
+keep(target, text);
 console.log(`${homes.length} casas, ${routes.length} trechos, ${moves.length} colisões, ${walks.reduce((n, w) => n + w.trace.length, 0)} amostras de caminhada, ${text.length} bytes`);
 console.log(walks.map(w => w.totals.join('/') + ' ' + [...new Set(w.trace.map(t => t[9]))].join(',')).join('\n'));

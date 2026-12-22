@@ -2,7 +2,8 @@
 //   node ios/tools/gerar-referencias-pessoas.mjs            writes the fixture
 //   node ios/tools/gerar-referencias-pessoas.mjs --conferir fails if the committed fixture no longer matches src/
 import {root, publicFile, THREE} from './cenario/gancho.mjs';
-import {readFileSync, writeFileSync} from 'node:fs';
+import {readFileSync} from 'node:fs';
+import {keep} from './cenario/conferir.mjs';
 import {crc32} from 'node:zlib';
 import {decodePortrait, Portrait, PORTRAITS} from '../../src/portrait-geometry.ts';
 import {PortraitActor} from '../../src/portrait-actor.ts';
@@ -222,10 +223,4 @@ const views = ['light', 'high'].map(level => {
 
 const out = {fonte: 'ios/tools/gerar-referencias-pessoas.mjs', meshes, wardrobes: clothes, poses, blend, baskets, towns, walks, contacts, requests, views};
 const text = JSON.stringify(out) + '\n';
-if (process.argv.includes('--conferir')) {
-  if (readFileSync(target, 'utf8') !== text) { console.error('people.json is out of date: run gerar-referencias-pessoas.mjs'); process.exit(1); }
-  console.log('people.json matches src/');
-} else {
-  writeFileSync(target, text);
-  console.log('people.json', text.length, 'bytes');
-}
+keep(target, text);

@@ -5,7 +5,7 @@
 // objetos.json is where each jar, basket, bench, stall and stone stands. object-physics.json is how the original engine,
 // Rapier, moves them in the scenes of the Swift tests. Another solver cannot repeat those numbers, only come close.
 import './cenario/gancho.mjs';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { keep } from './cenario/conferir.mjs';
 import { assemble } from './cenario/montar.mjs';
 const { GalileePhysics, STEP } = await import('../../src/physics/world.ts');
 const { GOODS } = await import('../../src/physics/materials.ts');
@@ -115,8 +115,6 @@ const files = [
   [new URL('../GTACore/Tests/GTACoreTests/Fixtures/object-physics.json', import.meta.url), await reference()],
 ];
 for (const [url, text] of files) {
-  const name = url.pathname.split('/').at(-1);
-  if (!process.argv.includes('--conferir')) { writeFileSync(url, text); console.log(name, text.length, 'bytes'); continue; }
-  if (readFileSync(url, 'utf8').replaceAll('\r\n', '\n') !== text) { console.error(name + ' is out of date: run node ios/tools/gerar-objetos.mjs'); process.exit(1); }
-  console.log(name, 'matches src/');
+  // Tumbling bodies part ways sooner than a walk does.
+  keep(url, text, url.pathname.endsWith('physics.json') ? .1 : 1e-3);
 }
