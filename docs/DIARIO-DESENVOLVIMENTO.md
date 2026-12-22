@@ -1278,3 +1278,34 @@ degraus. O pé agora lê a aresta real e a câmera mantém o percurso suave.
 O salto entre terraços conserva a velocidade de saída. Os testes cobrem também
 a passagem do objeto pelo limite de simulação e a retomada depois de uma viagem.
 O [guia da R36](FISICA-R36.md) traz os controles e os limites desta versão.
+
+### 22/12/2026 · Primeira fatia nativa para iPhone
+
+Alex pediu o jogo em Swift, com o melhor gráfico possível no iPhone. A pasta `ios/` nasceu na branch
+`claude/ios-nativo-swift-250a68`, a partir de `claude/motor-jogabilidade-r43`, sem mudar nada em `src/`.
+O [plano](../ios/PLANO.md) escolhe Metal direto com MetalFX e o porte da nossa própria colisão. O
+[mapa](../ios/MAPA-MODULOS.md) dá destino aos 400 módulos e falha quando um novo fica de fora.
+
+A lógica virou um pacote sem dependência da Apple. Um script no Node 24 executa os módulos originais e grava 434
+casas, 8 trechos de rota, 400 colisões e 1.050 amostras de caminhada. Os 78 testes em Swift passaram neste PC, com o
+Swift 6.4.4 oficial no WSL, e no macOS do GitHub, onde o teste do herói é pulado porque a malha é privada. Para saber
+se a comparação acusa mesmo um desvio, mudamos a gravidade em 0,0001 e uma semente: 15.491 comparações falharam.
+
+O app desenha relevo, casas, portas, céu e lago, com sombra do sol, toque, câmera, missões e gravação do progresso.
+Compilou para iPhone, sem assinatura, e para o simulador ([execução](https://github.com/alexpiraginet-bot/-grand-testament-adventure/actions/runs/51042042785),
+commit `a82d680`). Dois testes de toque passaram no simulador: segurar o analógico leva o jogador na direção da praia, e
+a falta da malha mostra o erro com "Tentar novamente", sem outro corpo no lugar. As fotos mostram o cenário **sem o
+herói**, com aviso na tela. O herói real foi conferido à parte, num desenho em CPU com as mesmas malhas e matrizes.
+
+Tentativas e correções:
+
+- O leitor do herói aceitava só trilhas lineares. O arquivo verdadeiro também usa trilhas em degrau, e o teste com
+  ele mostrou o erro antes de qualquer tela.
+- A primeira compilação no macOS parou porque o MetalKit traz outras funções `dot` e `cross`.
+- O teste de toque não iniciou enquanto a assinatura do simulador estava desligada. Com a assinatura local, passou.
+- O Xcode por MCP não serve no Windows: ele conversa com um Xcode no mesmo Mac. Por isso o compilador ficou no WSL.
+- Uma revisão do renderizador por modelo local apontou três erros que não existiam. Nada foi mudado por ela.
+
+Limites: nenhum iPhone físico foi usado. FPS, calor, memória e MetalFX continuam **sem medição**, e os níveis de
+qualidade são pontos de partida. Faltam pessoas, nado visível, apoio do pé nos degraus, interiores mobiliados e som.
+Uso de tokens e horas desta sessão: **sem medição**, porque o coletor ainda não lê sessões do Claude.
