@@ -65,7 +65,7 @@ extension GameSimulation {
         guard isOutside else {
             patCamera?.reset()
             wellCamera.reset()
-            return pose
+            return hands(pose, dt, aspect)
         }
         if let animals {
             let bond = animals.bond
@@ -75,6 +75,37 @@ extension GameSimulation {
         wellCamera.update(head: head, &pose, dt, aspect: aspect, well: lookIdle > 0.62 ? draw.station : nil, side: draw.side,
                           frame: draw.isActive ? draw.rig?.frame : nil,
                           guide: visit?.framed.map { .init(at: Point3($0.pos, y: $0.y), height: $0.height) })
+        return hands(pose, dt, aspect)
+    }
+
+    /// His hands and whoever they help, while they do it.
+    private func hands(_ usual: CameraPose, _ dt: Double, _ aspect: Double) -> CameraPose {
+        var pose = usual
+        let isOn = care.phase == .reach || care.phase == .hold || care.phase == .release, who = care.plan?.who
+        let way = Vec2(sin(hero.heading), -cos(hero.heading)), head = Point3(hero.pos, y: motion.y + 1.62 - 0.45 * care.knee)
+        var subjects: [CareCamera.Subject] = [(head, 0.2)], axis = hero.heading
+        if let who {
+            let other = who.point(.head)
+            subjects += [(care.aim, 0.13), (other, 0.2)]
+            axis = heading(from: hero.pos, to: Vec2(care.aim.x, care.aim.z))
+        } else {
+            subjects.append((Point3(x: hero.pos.x + way.x * 0.3, y: motion.y + 1.18, z: hero.pos.z + way.z * 0.3), 0.24))
+        }
+        careCamera.update(&pose, dt, aspect: aspect, isOn: isOn, isTurned: lookIdle < 0.62, axis: axis, isAlone: who == nil, subjects,
+                          .init(ray: { [physics = world.physics] in physics.cameraRay($0, $1, radius: $2) }, floor: { [world] in max(world.floor($0, $1), 0) },
+                                isHidden: { [unowned self] in self.isHidden($0, $1, but: who) }))
         return pose
+    }
+    /// Somebody stands between the eye and that point, and is not looked over.
+    private func isHidden(_ eye: Point3, _ p: Point3, but who: StagedPerson?) -> Bool {
+        func covers(_ q: Vec2, _ top: Double) -> Bool {
+            let dx = p.x - eye.x, dz = p.z - eye.z, l = max(1e-6, dx * dx + dz * dz), t = ((q.x - eye.x) * dx + (q.z - eye.z) * dz) / l
+            guard t > -0.12, t < 0.93, hypot(eye.x + dx * t - q.x, eye.z + dz * t - q.z) < 0.34 else { return false }
+            return eye.y + (p.y - eye.y) * t < top
+        }
+        for s in stage?.people ?? [] where s !== who && !s.isLeaving && covers(s.pos, s.posture.isLow ? s.y + 0.9 : s.y + s.height) { return true }
+        for f in calling?.present ?? [] where covers(f.pos, motion.y + 1.78) { return true }
+        for r in people?.crowd.near.prefix(40) ?? [] where covers(r.pos, motion.y + 1.75) { return true }
+        return false
     }
 }

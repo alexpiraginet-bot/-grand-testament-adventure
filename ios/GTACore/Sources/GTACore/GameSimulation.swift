@@ -164,6 +164,7 @@ public final class GameSimulation {
     /// The shoulder of a passer-by against his: how hard, to the right when positive, and how long ago.
     var shove = (power: 0.0, age: 9.0)
     var wellCamera: WellCamera!
+    var careCamera = CareCamera()
     /// How far the aim goes down to the saddle, and when the last picture was framed.
     var saddleTilt = 0.0, framedAt = 0.0
     var patCamera: PatCamera?
@@ -406,6 +407,7 @@ public final class GameSimulation {
     /// Whatever he was in the middle of ends at once, because he is somewhere else now.
     func letGo() {
         care.reset()
+        careCamera.reset()
         cruise.cancel()
         walk = nil
         draw.reset()

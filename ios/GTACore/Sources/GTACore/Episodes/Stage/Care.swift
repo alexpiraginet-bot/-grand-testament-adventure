@@ -35,7 +35,10 @@ public final class Care {
     /// How strongly the light of the moment shows, 0...1, and where: a warm glow on hands and faces.
     public private(set) var glow = 0.0
     public private(set) var glowAt = Point3(x: 0, y: 0, z: 0)
-    private var spot = Vec2(0, 0), age = 0.0, weight = 0.0, knee = 0.0, kneeGoal = 0.0
+    private var spot = Vec2(0, 0), age = 0.0, weight = 0.0, kneeGoal = 0.0
+    /// How far he is down on one knee, 0...1, and the point that his hand goes to.
+    private(set) var knee = 0.0
+    var aim: Point3 { point }
     private var point = Point3(x: 0, y: 0, z: 0), lastDistance = 9.0
 
     /// He is busy with it.
