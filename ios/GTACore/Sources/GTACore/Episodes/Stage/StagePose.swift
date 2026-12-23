@@ -338,7 +338,7 @@ public enum Bearings: Equatable, Sendable {
             both(Spot(.chest, V(0.004, -0.012, 0.095), fingers: V(-0.12, 1, 0.42), palm: V(-1, 0, 0), pole: V(0.8, -1, -0.1)), curl: -0.05)
             p.neck += 0.14
         case .coverMouth:
-            p.rightArm = Arm(Spot(.head, V(-0.006, 0.006, 0.07), fingers: V(0.85, 0.5, 0.05), palm: V(0.1, 0, -1), pole: V(-0.7, -1, 0.1)), curl: -0.35)
+            p.rightArm = Arm(Spot(.head, V(-0.016, -0.028, 0.066), fingers: V(1, 0.1, -0.12), palm: V(0.1, 0.1, -1), pole: V(-0.7, -1, 0.1)), curl: -0.35)
             p.leftArm = Arm(upper: V(-0.92, 0.05, 0.2), fore: V(-0.5, 0.25, 0), hand: V(-0.95, 0, 0), curl: -0.08)
             p.back += 0.12
             p.neck += 0.14
