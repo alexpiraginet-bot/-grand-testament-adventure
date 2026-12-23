@@ -1,8 +1,10 @@
 // The relief as a map: light from the north-west, water blue, higher ground paler. Used only to look at the results.
 export function shade(raw, x0, z0, side, size) {
   const n = 1281, step = 48, half = 30720, rgb = new Uint8Array(size * size * 3), at = (i, j) => raw.readInt16LE(2 * (j * n + i)) / 10;
+  // Beyond its edge the land goes on as its own mirror, as in WiderField.swift.
+  const fold = v => { const t = (((v + half) % (4 * half)) + 4 * half) % (4 * half); return (t > 2 * half ? 4 * half - t : t) - half; };
   const height = (x, z) => {
-    const gx = Math.min(n - 1.001, Math.max(0, (x + half) / step)), gz = Math.min(n - 1.001, Math.max(0, (z + half) / step)), i = Math.floor(gx), j = Math.floor(gz), u = gx - i, v = gz - j;
+    const gx = Math.min(n - 1.001, (fold(x) + half) / step), gz = Math.min(n - 1.001, (fold(z) + half) / step), i = Math.floor(gx), j = Math.floor(gz), u = gx - i, v = gz - j;
     return (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v;
   };
   const e = Math.max(side / size, step) / 2;

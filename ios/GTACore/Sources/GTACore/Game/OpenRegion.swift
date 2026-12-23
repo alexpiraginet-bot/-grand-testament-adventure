@@ -43,6 +43,11 @@ public final class OpenRegion {
     }
 
     /// Ropes of a pier, goods and people of its yard, and trunks along the roads.
+    /// The same for himself: the ropes of the piers are bodies (PierDock.swift), here are their raised plank and what lies below.
+    func holds(_ x: Double, _ z: Double, from p: Vec2, feet y: Double, _ ports: [RegionalPort], _ ride: BoatRide?) -> Bool {
+        if let port = ports.first(where: { $0.isNear(x, z) }), port.shelters(x, z, from: p, feet: y) || ride?.landed != port && port.plankHolds(x, z, feet: y) { return true }
+        return yards?.blocked(x, z) == true || grove.field.blocked(x, z, 0.26)
+    }
     func blocked(_ x: Double, _ z: Double, _ ride: BoatRide?) -> Bool {
         ride?.blocked(x, z) == true || yards?.blocked(x, z) == true || grove.field.blocked(x, z, 0.26)
     }

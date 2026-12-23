@@ -127,7 +127,7 @@ extension GameSimulation {
             let feet = AnimalSpace.Feet(y: y, isStanding: standing, vy: motion.vy, speed: hypot(motion.vx, motion.vz), gravity: motion.gravity)
             let bend: (Vec2) -> Vec2 = { herd?.pass(p, dx: $0.x, dz: $0.z, feet) ?? $0 }
             let other: (Double, Double) -> Bool = { x, z in
-                if edge(x, z) || herd?.space.blocks(x, z, from: p, feet) == true || region?.blocked(x, z, ride) == true { return true }
+                if edge(x, z) || herd?.space.blocks(x, z, from: p, feet) == true || region?.holds(x, z, from: p, feet: y, world.ports, ride) == true { return true }
                 guard let quay else { return false }
                 return quay.hull(x, z, from: p) || quay.height(x, z) > y + (standing ? bodyStep : 0.001) || quay.steep(x, z, from: p, limit: y + bodyStep)
             }
@@ -156,6 +156,8 @@ extension GameSimulation {
         space.ledge = { p, y, heading, drive, speed in
             if y < 0.04, let boat = ride?.ledge(p, heading, within: 1.64) { return boat.grip }
             if y < 0.2, let grip = quay?.ledge(p, y, heading, busy: { busy($0, $1, 0.31) || physics.blocked($0, $1) }) { return grip }
+            if y < 0.04, world.deck(p.x, p.z) == nil, let port = world.ports.first(where: { $0.isNear(p.x, p.z) }),
+               let hold = port.dock.hold(p, y, heading, 1.64, raised: ride?.landed != port, deck: { port.deck($0, $1) }, busy: { busy($0, $1, 0.31) }) { return hold.grip }
             return walls.ledge(physics, p, y, heading, drive, speed, busy: onWall)
         }
         space.vault = { walls.vault(physics, $0, $1, $2, $3, vx: $4, vz: $5, busy: onWall) }

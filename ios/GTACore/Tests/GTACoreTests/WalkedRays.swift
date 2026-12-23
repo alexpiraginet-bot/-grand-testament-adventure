@@ -76,11 +76,18 @@ final class WalkedRays {
                 if gone > next, let q = near(b) { list.append((q, 60)); next += 4200 }
             }
         }
-        for x in stride(from: -half + 700, through: half - 700, by: 4300) {
-            for z in stride(from: -half + 700, through: half - 700, by: 4300) where max(abs(x), abs(z)) > 1600 { if let q = near(Vec2(x, z)) { list.append((q, 60)) } }
-        }
-        for k in stride(from: -0.9, through: 0.9, by: 0.3) {
-            for p in [Vec2(k * half, half - 140), Vec2(k * half, 140 - half), Vec2(half - 140, k * half), Vec2(140 - half, k * half)] { if let q = near(p) { list.append((q, 60)) } }
+        // The region around the lake every 4.3 km, the land beyond it every 6 km, and along each edge that is or was one.
+        let old = 15_360.0
+        for (h, step) in half > old ? [(old, 4300.0), (half, 6000)] : [(old, 4300)] {
+            for x in stride(from: -h + 700, through: h - 700, by: step) {
+                for z in stride(from: -h + 700, through: h - 700, by: step) {
+                    let out = max(abs(x), abs(z))
+                    if out > (h > old ? old : 1600), let q = near(Vec2(x, z)) { list.append((q, 60)) }
+                }
+            }
+            for k in stride(from: -0.9, through: 0.9, by: 0.3) {
+                for p in [Vec2(k * h, h - 140), Vec2(k * h, 140 - h), Vec2(h - 140, k * h), Vec2(140 - h, k * h)] { if let q = near(p) { list.append((q, 60)) } }
+            }
         }
         return list
     }
@@ -130,13 +137,13 @@ final class WalkedRays {
             for side in [0.0, 0.35, -0.35] {
                 let q = Vec2(p.x + sin(heading + side) * d, p.z - cos(heading + side) * d)
                 if !world.terrain.inside(q.x, q.z, margin: GameSimulation.margin) { return "borda" }
-                if g.ride?.blocked(q.x, q.z) == true { return "barco" }
+                if g.ride?.blocked(q.x, q.z) == true { return "cordas do porto" }
                 if g.region?.yards?.blocked(q.x, q.z) == true { return "cais" }
                 if g.region?.grove.field.blocked(q.x, q.z, 0.26) == true { return "tronco ou rocha" }
-                if g.people?.crowd.occupied(q.x, q.z, radius: 0.3) == true { return "gente" }
+                if g.people?.crowd.blocks(q.x, q.z, from: p) == true || g.people?.crowd.occupied(q.x, q.z, radius: 0.3) == true { return "gente" }
                 if let quay = world.quay, quay.hull(q.x, q.z, from: p) || quay.height(q.x, q.z) > y + bodyStep || quay.steep(q.x, q.z, from: p, limit: y + bodyStep) { return "pedras do cais" }
                 for o in world.physics.solids(at: q.x, q.z) where o.top > y + bodyStep && o.bottom < y + bodyHeight && contact(q.x, q.z, o, bodyRadius + 0.01) != nil { return kind(of: o) }
-                if world.physics.supportAt(q.x, q.z, feetY: y, grounded: true) > y + bodyStep { return "degrau do chão" }
+                if world.physics.supportAt(q.x, q.z, feetY: y, grounded: true) > y + bodyStep { return "soleira ou degrau" }
             }
         }
         if g.animals?.space.herdNear(p) == true { return "animal" }
