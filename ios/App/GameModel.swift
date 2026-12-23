@@ -421,7 +421,7 @@ final class GameModel: Thumbs {
                           hero: .init(position: Point3(x: game.hero.pos.x, y: game.motion.y, z: game.hero.pos.z), heading: game.hero.heading, walkTime: game.walkTime,
                                       walkWeight: game.walkWeight, joints: game.joints, folds: game.folds),
                           doors: doors, rings: game.contacts.rings, objects: objects, people: people,
-                          light: game.light.under(game.climate.air), air: game.climate.air, roof: game.world.physics.home(at: game.hero.pos), isCovered: game.world.physics.isRoofed(game.hero.pos, feet: game.motion.y), life: game.life, work: game.handwork, net: net(of: game), boats: game.boats, shore: game.shore, crew: game.neighbours?.crew,
+                          light: game.light.under(game.climate.air), air: game.climate.air, roof: game.world.physics.shelter(at: game.hero.pos), isCovered: game.world.physics.isRoofed(game.hero.pos, feet: game.motion.y), life: game.life, work: game.handwork, net: net(of: game), boats: game.boats, shore: game.shore, crew: game.neighbours?.crew,
                           animals: game.animals?.figures.pictures ?? [], friends: game.calling?.present ?? [],
                           calling: game.shownEye.flatMap { eye in game.calling?.picture(eye: eye, fine: (assets?.settings.tier ?? .essencial) >= .alto, net: assets?.soft.net) }, stage: game.stage?.picture ?? StagePicture(),
                           grace: grace, winch: game.draw.rig, lever: game.body?.millLever,

@@ -62,6 +62,10 @@ struct Furnishing {
         for y in AnimalHerd.yards(start: start) { f.plot.take(Footprint(x: y.at.x, z: y.at.z, hx: y.radius + 7, hz: y.radius + 7, rot: 0)) }
         f.flights(dwellings, every: 3)
         for t in galilee?.towns ?? [] { f.flights(t.homes, every: 3) }
+        // Last, so that everything else keeps its place. SynagogueTests asks whether its ground is free.
+        let hall = Hall.capernaum(t)
+        for o in hall.footprint { f.plot.take(o) }
+        f.dressing.found(hall)
         f.placesOfGroupB(dwellings)
         fairs = [Fairway(way: way, length: 320)] + towns
         (stations, dressing, boats) = (f.stations, f.dressing, f.boats)

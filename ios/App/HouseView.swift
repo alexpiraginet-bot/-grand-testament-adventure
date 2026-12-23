@@ -26,7 +26,7 @@ final class HouseAssets: @unchecked Sendable {
     /// One layer for each `Matter`: colour with the height of the grain, and normal with roughness and hollows.
     let colors, forms: MTLTexture
 
-    init(_ homes: [Dwelling], monuments built: [Monument], device: MTLDevice, images: TextureLoader, size: Int, mobile: Bool) throws {
+    init(_ homes: [Dwelling], monuments built: [Monument], halls: [Hall] = [], device: MTLDevice, images: TextureLoader, size: Int, mobile: Bool) throws {
         let own = HouseSectors(homes, mobile: mobile), lock = NSLock()
         sectors = own
         var made = [Mesh?](repeating: nil, count: own.blocks.count)
@@ -35,10 +35,11 @@ final class HouseAssets: @unchecked Sendable {
             lock.withLock { made[i] = mesh }
         }
         outlines = made
-        monuments = built.compactMap { m in
-            guard let plain = Mesh(m.build(isFine: false), device), let fine = Mesh(m.build(isFine: true), device) else { return nil }
+        func pair(_ build: (Bool) -> HouseMesh) -> (plain: Mesh, fine: Mesh)? {
+            guard let plain = Mesh(build(false), device), let fine = Mesh(build(true), device) else { return nil }
             return (plain, fine)
         }
+        monuments = built.compactMap { m in pair { m.build(isFine: $0) } } + halls.compactMap { h in pair { h.build(isFine: $0) } }
         (colors, forms) = try images.layers(Matter.allCases.map(\.file), size: size)
     }
 }

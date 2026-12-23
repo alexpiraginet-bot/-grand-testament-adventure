@@ -61,7 +61,7 @@ public final class AnimalLife {
                 let u = Double(i), k = Double(n), x = p.x + (q.x - p.x) * u / k, z = p.z + (q.z - p.z) * u / k, y = physics.heightAt(x, z)
                 if y < 0.25 || abs(y - last) > 0.032 || abs(y - a.y) > 0.42 || physics.terrain.slopeAt(x, z) > 0.26 { return false }
                 if !physics.terrain.inside(x, z, margin: GameSimulation.margin) || physics.blocked(x, z) || ground.isTree(x, z, bodyRadius) || isTaken(x, z, bodyRadius) { return false }
-                if physics.home(at: Vec2(x, z)) != nil || isShore(x, z) || isPerson(x, z, 0.306) { return false }
+                if physics.isInside(Vec2(x, z)) || isShore(x, z) || isPerson(x, z, 0.306) { return false }
                 last = y
             }
             return herd.animals.allSatisfy { $0 === a || squared($0.pos, a.pos) >= 20 || AnimalBody($0).isClear(p, q) }
