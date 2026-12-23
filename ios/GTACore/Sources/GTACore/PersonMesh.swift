@@ -107,6 +107,40 @@ public struct PersonSurface: Sendable {
     public let dye: [Float]
 }
 
+public extension PersonSurface {
+    /// Where the four matrices of the cloth below the knees are in the shader's array, after the 31 joints and what `personVertex` reads.
+    static let hem = 36
+    /// The joints of the long tunic whose lower half goes to them, in the same order.
+    static let skirt: [UInt8] = [17, 18, 29, 30]
+
+    /// The same surface with a joint in the cloth at the height of the knees, so that a long tunic can fold when somebody kneels or
+    /// sits. While the four matrices are those of `skirt`, nothing changes.
+    func hemmed(_ rig: PersonRig) -> PersonSurface {
+        guard part == .body else { return self }
+        let knee = Float(rig.joints[8].pivot[1]), band = Float(0.018 * rig.height)
+        return PersonSurface(part: part, vertices: vertices.map { v in
+            let below = max(0, min(1, (knee + band - v.py) / (2 * band)))
+            guard below > 0 else { return v }
+            var out = v, w = [v.weights.x, v.weights.y, v.weights.z, v.weights.w]
+            let used = w.filter { $0 > 0 }.count, cloth = (0..<4).filter { w[$0] > 0 && Self.skirt.contains(v.joints[$0]) }
+            // In the narrow band about the knee both halves hold the vertex, when it has room for that.
+            if below < 1, used + cloth.count <= 4 {
+                var free = (0..<4).filter { w[$0] <= 0 }
+                for k in cloth {
+                    let slot = free.removeFirst(), i = Self.skirt.firstIndex(of: v.joints[k])!
+                    out.joints[slot] = UInt8(Self.hem + i)
+                    w[slot] = w[k] * below
+                    w[k] -= w[slot]
+                }
+                out.weights = Float4Packed(x: w[0], y: w[1], z: w[2], w: w[3])
+            } else if below >= 0.5 {
+                for k in cloth { out.joints[k] = UInt8(Self.hem + Self.skirt.firstIndex(of: v.joints[k])!) }
+            }
+            return out
+        }, indices: indices, dye: dye)
+    }
+}
+
 public struct PersonLevel: Sendable { public let body, face: PersonSurface }
 
 public struct PersonMesh: Sendable {
