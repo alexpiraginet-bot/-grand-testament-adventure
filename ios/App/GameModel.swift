@@ -101,7 +101,8 @@ struct Diagnostics {
     /// `-diagnostico-menu Mapa` opens a page of the menu.
     static let page: MenuPage? = withoutHero ? arguments.firstIndex(of: "-diagnostico-menu")
         .flatMap { arguments.indices.contains($0 + 1) ? MenuPage(rawValue: arguments[$0 + 1]) : nil } : nil
-    /// `-diagnostico-usar "Pegar jarro|Arremessar"` presses the button for these labels, one after the other. `Pousar+` holds it, which throws.
+    /// `-diagnostico-usar "Pegar jarro|Arremessar"` presses the button for these labels, one after the other. `Pousar+` holds it, which throws;
+    /// `Impor as mãos+7` holds it for seven seconds.
     static let uses: [String] = withoutHero ? arguments.firstIndex(of: "-diagnostico-usar")
         .flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1].split(separator: "|").map(String.init) : nil } ?? [] : []
     /// `-diagnostico-templo` opens the court of the Temple at once, at the place of `-diagnostico-em` when there is one.
@@ -110,6 +111,11 @@ struct Diagnostics {
     static let episode: (id: String, step: Int)? = withoutHero ? arguments.firstIndex(of: "-diagnostico-episodio").flatMap {
         let bits = arguments.indices.contains($0 + 1) ? arguments[$0 + 1].split(separator: ":").map(String.init) : []
         return bits.isEmpty ? nil : (bits[0], bits.count > 1 ? Int(bits[1]) ?? 1 : 1)
+    } : nil
+    /// `-diagnostico-cura blind,2.5` puts him at that distance from somebody with this trouble, face to face.
+    static let healing: (ailment: String, far: Double)? = withoutHero ? arguments.firstIndex(of: "-diagnostico-cura").flatMap {
+        let bits = arguments.indices.contains($0 + 1) ? arguments[$0 + 1].split(separator: ",").map(String.init) : []
+        return bits.isEmpty ? nil : (bits[0], bits.count > 1 ? Double(bits[1]) ?? 2 : 2)
     } : nil
     static let measures = arguments.contains("-medir")
     /// `-qualidade 0…3` forces a level.
@@ -294,6 +300,15 @@ final class GameModel: Thumbs {
             stage = .start
             if Diagnostics.entersTemple { enterTemple() } else if Diagnostics.isActive { if Diagnostics.visits || Diagnostics.episode != nil { visit(resume: false) } else { begin() } }
             if let e = Diagnostics.episode { loaded.game.rehearse(e.id, step: e.step, moves: Diagnostics.place == nil) }
+            if let wish = Diagnostics.healing, let place = loaded.game.rehearseHealing(wish.ailment) {
+                // On the side of the street, as near to that distance as the ground allows.
+                let way = heading(from: place.at, to: place.lane)
+                for turn in [0, 0.5, -0.5, 1, -1, 1.5, -1.5] {
+                    let at = Vec2(place.at.x + sin(way + turn) * wish.far, place.at.z - cos(way + turn) * wish.far)
+                    loaded.game.stand(at: at, heading: heading(from: at, to: place.at))
+                    if distance(loaded.game.hero.pos, at) < 0.01 { break }
+                }
+            }
             if let page = Diagnostics.page { openMenu(page) }
         } catch {
             stage = .failed(error.localizedDescription)
@@ -391,7 +406,7 @@ final class GameModel: Thumbs {
         guard !menuOpen, let game, let objects = game.objects, let people = game.people else { return nil }
         if stage == .playing || game.missions.phase == .intro {
             if Diagnostics.walksRoute { followRoute(game) }
-            if used < Diagnostics.uses.count, game.time > 1 + Double(used) * 0.8 { pressWanted(game) }
+            if used < Diagnostics.uses.count, release == nil, game.time > 1 + Double(used) * 0.8 { pressWanted(game) }
             if let end = release, game.time > end { input.actionHeld = false; release = nil }
             // Once on the open water, he rows straight ahead for the photograph.
             if !Diagnostics.uses.isEmpty, game.ride?.pilot.phase == .free { input.moveY = 1 }
@@ -438,10 +453,10 @@ final class GameModel: Thumbs {
     /// Chooses the next wanted label among what is within reach, then presses.
     private func pressWanted(_ game: GameSimulation) {
         guard let label = game.target?.label else { return }
-        let wanted = Diagnostics.uses[used], long = wanted.hasSuffix("+")
-        if label == (long ? String(wanted.dropLast()) : wanted) {
+        let wanted = Diagnostics.uses[used].split(separator: "+", omittingEmptySubsequences: false)
+        if label == wanted[0] {
             input.action = true
-            if long { input.actionHeld = true; release = game.time + 0.5 }
+            if wanted.count > 1 { input.actionHeld = true; release = game.time + (Double(wanted[1]) ?? 0.5) }
             used += 1
         } else if game.hasChoice { game.switchTarget() }
     }

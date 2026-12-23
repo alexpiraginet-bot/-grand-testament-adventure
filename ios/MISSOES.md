@@ -208,6 +208,26 @@ Para quem cura no caminho, fora das missões: uma subclasse de `StreetScene` na 
 As pessoas são as mesmas do palco: `stage?.enter("ruas/cego", StageLook("viajante"), at: p, .sitting, .plead, isSudden: false)`.
 Use nomes que comecem por `ruas/`. Traga-as longe dos olhos dele, a mais de 40 m, e tire-as com `stage.leave`.
 
+A primeira dessas cenas existe: os doentes e os atormentados do caminho, em `GTACore/Healing/`.
+
+| Arquivo | O que tem |
+| --- | --- |
+| `Ailment.swift` | os oito males: gesto, tempo da mão, sinais no corpo, versículo e o que o jogo conta |
+| `LifeStory.swift` | as 34 vidas: nome, falas, parente. Aqui se escreve gente nova |
+| `Encounter.swift` | um encontro: ele nota, ouve, segura o botão, a sombra resiste, a pessoa muda |
+| `MercyPlaces.swift` | onde alguém pode esperar: beira de rua, de estrada, pátio; longe de portas, bancas e missões |
+| `RoadOfMercy.swift` | o ritmo: até dois por perto numa cidade e um numa estrada, a 55 m um do outro, nunca o mesmo mal |
+| `HealedLife.swift` | quem foi curado mora ali, cumprimenta, traz pão, conta de outros e às vezes o acompanha |
+| `SunsetCrowd.swift` | depois de cinco curas, a cidade vem à porta ao pôr do sol (Marcos 1:32-34) |
+| `MercyMemory.swift` | o que fica no save |
+
+Os sinais do corpo (`who.marks`: sombra, pó, manchas na pele, pano rasgado) valem para qualquer cena. Quem os desenha é
+`personFragment`; a sombra no chão e o pó que gira são de `App/GloomView.swift`. Quem sofre nunca vira monstro: não acrescente
+criatura, voz ou olhos que brilham. `berth` faz os outros passarem longe, e `stage.disturb` agita a chama de uma lâmpada.
+
+Para ver uma cura na prévia: `-diagnostico-cura blind,2.2` põe Jesus a essa distância de alguém com esse mal, frente a frente, e
+`-diagnostico-usar "Tocar os olhos+8"` segura o botão por oito segundos. Em `foto.sh`, a chave é `cura`.
+
 ## 5. Ver e testar
 
 Os atalhos ficam em `$K` = `D:/BentoLabs/90-Trabalho-temporario/gta-ramos/<sua cópia>`, fora do repositório.

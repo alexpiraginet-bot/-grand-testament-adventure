@@ -27,6 +27,8 @@ import SwiftUI
         var camera: [[Double]]?
         /// The marks of the camera are measured from him, in the axes of the world.
         var presa: Bool?
+        /// With `presa`: in his own axes when the pictures begin, to his right and before him.
+        var dele: Bool?
         /// What the player does: time from the first picture on, less than zero before it, stick to the right and forward, and 1 to run.
         var passos: [[Double]]?
         /// False shows the steps of the web version, without mass.
@@ -80,8 +82,14 @@ import SwiftUI
                 m[2] += max(0, world.terrain.heightAt(m[1], m[3])); m[5] += max(0, world.terrain.heightAt(m[4], m[6]))
                 return m
             }
+            var ahead: Double?
             model.film = { game in
                 var p = Self.pose(high, at: filmed)
+                if isHeld, shot.dele == true {
+                    let h = ahead ?? game.hero.heading
+                    ahead = h
+                    for k in [0, 3] { (p[k], p[k + 2]) = (cos(h) * p[k] + sin(h) * p[k + 2], sin(h) * p[k] - cos(h) * p[k + 2]) }
+                }
                 if isHeld { for (k, v) in [game.hero.pos.x, game.motion.y, game.hero.pos.z].enumerated() { p[k] += v; p[k + 3] += v } }
                 return CameraPose(eye: Point3(x: p[0], y: p[1], z: p[2]), target: Point3(x: p[3], y: p[4], z: p[5]), fov: p[6])
             }
@@ -107,6 +115,7 @@ import SwiftUI
             run(k, k == 0 ? shot.segundos ?? 1 : shot.intervalo ?? 0.5)
             let picture = view.currentDrawable!.texture as! SoftPicture
             try picture.bytes.write(to: URL(fileURLWithPath: out + "/" + shot.nome + (frames > 1 ? "-\(k)" : "") + ".bgra"))
+            if let hero = model.game?.hero { say(String(format: "em %.2f, %.2f, rumo %.2f", hero.pos.x, hero.pos.z, hero.heading)) }
             say("\(shot.nome) \(k): \(picture.width)×\(picture.height) · \(model.hud.objective) · \(model.hud.action ?? "sem ação") · \(model.hud.line?.texto ?? model.hud.narrative)")
         }
         _ = renderer
