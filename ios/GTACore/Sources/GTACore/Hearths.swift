@@ -6,7 +6,7 @@ public final class Hearths {
     private enum Shape: String, CaseIterable { case rotor, lever, flame, embers, kernels }
     /// The stand of a lamp, which the houses have in fixed places and a scene puts where it needs one.
     private let stand: Int?
-    private struct Mount { let house: Int, kind: Fixture.Kind, x, y, z, rot: Double }
+    private struct Mount { let house: Int, kind: Fixture.Kind, x, y, z, rot: Double; var unrest = 0.0 }
 
     /// A round glow that always faces the camera. Same layout as `Halo` in Shaders.metal.
     public struct Halo: Sendable {
@@ -44,8 +44,11 @@ public final class Hearths {
     }
 
     private static func flicker(_ m: Mount, _ t: Double) -> Double {
-        let quick = 0.063 * sin(t * 24.63 + m.z)
-        return 0.96 + 0.055 * sin(t * 13 + m.x) + quick
+        let quick = 0.063 * sin(t * 24.63 + m.z), calm = 0.96 + 0.055 * sin(t * 13 + m.x) + quick
+        if m.unrest <= 0 { return calm }
+        // It ducks, leaps up again and never goes out.
+        let gust = 0.5 + 0.5 * sin(t * 7.1 + 2.4 * sin(t * 1.9 + m.z)), dip = gust * gust * gust
+        return max(0.18, calm * (1 - m.unrest * (0.72 * dip + 0.12)))
     }
 
     /// Everything within `range`, chunk by chunk, for the list that is written in every frame. `lever` is the one he holds, and where it points.
@@ -93,7 +96,7 @@ public final class Hearths {
         return (all, runs)
     }
 
-    private static func mount(_ l: StageLamp) -> Mount { Mount(house: -1, kind: .lamp, x: l.at.x, y: l.at.y, z: l.at.z, rot: .pi - l.heading) }
+    private static func mount(_ l: StageLamp) -> Mount { Mount(house: -1, kind: .lamp, x: l.at.x, y: l.at.y, z: l.at.z, rot: .pi - l.heading, unrest: l.unrest) }
 
     /// The nearest fire of the house he is in. It never shines through the walls of another one. Outside only the lamps of a scene count.
     public func light(_ life: Household, hero: Vec2, time: Double, stands: [StageLamp] = []) -> (at: Float3, strength: Float, halo: Halo)? {

@@ -21,6 +21,7 @@ extension GameSimulation {
             let eye = shown?.eye ?? camera(portrait: true).eye
             people.update(player: hero.pos, feetY: motion.y, dt: dt, eye: eye, companions: (animals?.bodies ?? []) + (calling?.bodies ?? []) + (stage?.bodies ?? []), way: animals?.trip.way)
         }
+        animals?.frights = stage?.people.filter { $0.marks.gloom > 0.3 }.map(\.pos) ?? []
         animals?.update(dt, .init(hero, y: motion.y, vx: motion.vx, vz: motion.vz, isOnFoot: !onBoard && !motion.wet && !isAboveStreet,
                                   isVisiting: hasFreeHands))
         guard let objects else { return }

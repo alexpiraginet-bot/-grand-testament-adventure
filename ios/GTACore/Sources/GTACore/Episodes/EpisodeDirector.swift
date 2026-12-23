@@ -21,6 +21,8 @@ public final class EpisodeDirector {
     private var skyBefore: Weather?
     /// The four are with him from the first mission of a visit on.
     private(set) var isTogether = false
+    /// The verses on which the healings of the streets rest: ios/Dados/missoes/textos/ruas.json. Without them the streets quote nothing.
+    public var words: Passage?
 
     init(_ game: GameSimulation, book: [Episode], _ record: EpisodeRecord) { (self.game, self.book, self.record) = (game, book, record) }
     func openStreets() { streets = Ruas.scenes.map { $0.init(game) } }
@@ -182,6 +184,11 @@ public final class EpisodeDirector {
         return (first, last)
     }
 
+    /// While his hands are at work: the scene of the streets that they serve may keep the button.
+    func grips() -> [ActionTarget] {
+        streets.enumerated().compactMap { i, s in s.grip.flatMap { here($0, "r\(i):") } }
+    }
+
     func use(_ id: String) {
         guard let cut = id.firstIndex(of: ":") else { return }
         let kind = id[..<cut], rest = String(id[id.index(after: cut)...])
@@ -202,6 +209,8 @@ public final class EpisodeDirector {
 
     /// The words of the moment, of the mission or of the streets.
     public var line: SpokenWords? { play?.line ?? streets.lazy.compactMap(\.line).first }
+    /// What somebody of the streets has heard, for him who greets him.
+    func hearsay(_ r: Resident) -> String? { streets.lazy.compactMap { $0.hearsay(r) }.first }
     /// Where missions begin, for the map.
     public var starts: [(episode: Episode, isLived: Bool)] { book.map { ($0, isLived($0.id)) } }
     /// Marks of the people of the streets.
