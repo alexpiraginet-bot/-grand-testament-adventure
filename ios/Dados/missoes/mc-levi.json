@@ -1,0 +1,244 @@
+{
+  "id": "mc-levi",
+  "titulo": "A mesa de Levi",
+  "ref": "Marcos 2:13-17",
+  "lugar": "Cafarnaum",
+  "resumo": "No caminho do cais, todos passam longe do homem que cobra os impostos. Hoje alguém para diante da mesa dele.",
+  "ordem": 6,
+  "inicio": { "x": -7.8, "z": 292, "rumo": 185 },
+  "hora": "morning",
+  "tempo": "fair",
+  "lugares": {
+    "rua-cima": [-6.6, 276],
+    "margem": [-8.5, 331],
+    "cesto": [-3.4, 329.2],
+    "beira": [-4.2, 330],
+    "balcao": [27.1, 313.5],
+    "diante": [27.1, 312.1],
+    "ao-lado": [26.2, 314.6],
+    "banco-levi": [29.76, 312.3],
+    "banco-2": [29.76, 311.55],
+    "fila-1": [26.6, 310.6],
+    "porta": [-49.84, 299.3],
+    "soleira": [-49.84, 300.3],
+    "mesa": [-51.4, 304.07],
+    "esteira-2": [-48.2, 302.95],
+    "lugar-1": [-51.2, 302.45],
+    "lugar-2": [-52, 302.42],
+    "lugar-3": [-52.85, 302.45],
+    "banco-simao": [-48, 304.07],
+    "banco-joao": [-47.4, 304.07],
+    "canto-andre": [-49.05, 302.5],
+    "canto-tiago": [-46.95, 303.3],
+    "fora-1": [-47.6, 298.8],
+    "fora-2": [-52.3, 298.6],
+    "fora-3": [-49, 296.9],
+    "escriba-1": [-48.95, 299.6],
+    "escriba-2": [-50.9, 299.5],
+    "rua-oeste": [-60, 293.5],
+    "rua-leste": [-36, 296.5],
+    "muro": [-51.5, 314.5],
+    "areia": [-14.2, 332],
+    "frente-da-casa": [-48.7, 299.6]
+  },
+  "abertura": [
+    { "versiculo": "Mark.2.13" }
+  ],
+  "passos": [
+    {
+      "id": "praia",
+      "tipo": "ir",
+      "ate": "margem",
+      "raio": 2,
+      "objetivo": "Vá até a beira do lago",
+      "detalhe": "Muita gente vem atrás.",
+      "discipulos": ["simao", "andre", "tiago", "joao"],
+      "quadro": [
+        { "grupo": "povo", "rotulo": "Morador", "quantos": 15, "elenco": 2, "em": "rua-cima", "ordem": "segue", "passo": 1.5 },
+        { "nome": "pescador", "rotulo": "Pescador", "figura": ["anciao"], "cor": 5, "altura": 1.66, "em": "beira", "olha": "ele" },
+        { "nome": "levi", "rotulo": "Levi", "figura": ["mercador", "escriba"], "cor": 4, "em": "banco-levi", "rumo": 270, "postura": "banco:0.5" },
+        { "nome": "cobrador", "rotulo": "Cobrador", "figura": ["viajante"], "cor": 6, "em": "banco-2", "rumo": 270, "postura": "banco:0.5" },
+        { "grupo": "fila", "rotulo": "Homem da fila", "quantos": 4, "elenco": 20, "em": "fila-1", "rumo": 345, "raio": 1.05, "ordem": "fila", "olha": "cobrador" }
+      ]
+    },
+    {
+      "id": "ensino",
+      "tipo": "esperar",
+      "botao": "Ensinar a multidão",
+      "segundos": 9,
+      "ate": "margem",
+      "raio": 3,
+      "objetivo": "Ensine quem veio até o lago",
+      "detalhe": "Fique com o lago às costas, de frente para eles.",
+      "falas": [
+        { "narrativa": "Os da frente se sentam na areia, para que os de trás também consigam ver." }
+      ],
+      "depois": [
+        { "narrativa": "O senhor vai para o lado do cais? Tenho dois cestos para entregar no posto, e meus braços só aguentam um.", "voz": "pescador" }
+      ],
+      "quadro": [
+        { "grupo": "povo", "em": "margem", "raio": 2.5, "aberto": 180, "olha": "ele", "passo": 1.4 }
+      ]
+    },
+    {
+      "id": "cesto",
+      "tipo": "levar",
+      "coisa": "cesto",
+      "de": "cesto",
+      "ate": "balcao",
+      "raio": 1.6,
+      "objetivo": "Leve o cesto do pescador ao posto de impostos",
+      "detalhe": "O posto fica no caminho do cais. Pouse o cesto ao lado da mesa.",
+      "falas": [
+        { "narrativa": "Uma parte de tudo o que sai do lago fica naquela mesa. Quem conta é o Levi. Ninguém daqui fala com ele.", "voz": "pescador" }
+      ],
+      "depois": [
+        { "narrativa": "Pode deixar aí. Está anotado. O próximo!", "voz": "cobrador" }
+      ],
+      "quadro": [
+        { "grupo": "povo", "sai": true, "em": "rua-cima" },
+        { "nome": "pescador", "em": "ao-lado", "olha": "cobrador", "passo": 1.25 }
+      ]
+    },
+    {
+      "id": "chamado",
+      "tipo": "cuidar",
+      "quem": "levi",
+      "gesto": "convite",
+      "botao": "Chamar Levi",
+      "segundos": 2.6,
+      "objetivo": "Pare diante da mesa de Levi",
+      "detalhe": "Ele conta moedas e não levanta os olhos. Está acostumado a que desviem dele.",
+      "fica": { "postura": "de-pe", "olha": "ele" },
+      "depois": [
+        { "versiculo": "Mark.2.14" }
+      ]
+    },
+    {
+      "id": "casa",
+      "tipo": "acompanhar",
+      "quem": "levi",
+      "ate": "porta",
+      "raio": 3.4,
+      "passo": 1.35,
+      "objetivo": "Vá com Levi até a casa dele",
+      "detalhe": "Ande ao lado dele, no mesmo passo.",
+      "falas": [
+        { "narrativa": "O Levi largou a mesa? No meio da manhã?", "voz": "fila#1" },
+        { "narrativa": "Deixei as moedas onde estavam. Alguém vai contá-las, e não serei eu.", "voz": "levi" },
+        { "narrativa": "O senhor entraria na minha casa? Faz anos que só cobradores passam por aquela porta.", "voz": "levi" }
+      ],
+      "depois": [
+        { "narrativa": "Entrem todos. Hoje a mesa é para quem quiser.", "voz": "levi" }
+      ],
+      "quadro": [
+        { "nome": "levi", "olha": "ele" },
+        { "grupo": "fila", "ordem": "segue", "olha": "levi", "passo": 1.4 },
+        { "nome": "pescador", "sai": true, "em": "cesto" },
+        { "nome": "carregador", "rotulo": "Carregador", "figura": ["estivador", "cordoeiro"], "cor": 1, "em": "fora-1", "olha": "levi", "bracos": "cruzados" },
+        { "nome": "malvista", "rotulo": "Vizinha malvista", "figura": ["tintureira", "hortela"], "cor": 7, "em": "fora-2", "olha": "levi" },
+        { "nome": "tropeiro", "rotulo": "Tropeiro", "figura": ["pastor", "oleiro"], "cor": 3, "em": "fora-3", "olha": "levi", "cajado": true }
+      ]
+    },
+    {
+      "id": "lugares",
+      "tipo": "cena",
+      "objetivo": "Chame para dentro quem ficou na rua",
+      "detalhe": "Três pessoas olham pela porta e não entram.",
+      "quadro": [
+        { "grupo": "fila", "em": "esteira-2", "raio": 0.8, "olha": "levi" },
+        { "nome": "carregador", "olha": "ele", "bracos": "soltos" },
+        { "nome": "malvista", "olha": "ele" },
+        { "nome": "tropeiro", "olha": "ele" },
+        { "nome": "simao", "em": "banco-simao", "rumo": 2 },
+        { "nome": "joao", "em": "banco-joao", "rumo": 2 },
+        { "nome": "andre", "em": "canto-andre", "rumo": 200 },
+        { "nome": "tiago", "em": "canto-tiago", "rumo": 260 }
+      ]
+    },
+    {
+      "id": "mesa",
+      "tipo": "cena",
+      "objetivo": "Sente-se à mesa e parta o pão",
+      "detalhe": "Há um lugar no banco, ao lado de Levi.",
+      "quadro": [
+        { "nome": "carregador", "olha": "ele" },
+        { "nome": "malvista", "olha": "ele" },
+        { "nome": "tropeiro", "olha": "ele", "cajado": false, "bracos": "soltos" }
+      ],
+      "depois": [
+        { "versiculo": "Mark.2.15" }
+      ]
+    },
+    {
+      "id": "escribas",
+      "tipo": "escutar",
+      "ate": "mesa",
+      "raio": 9,
+      "objetivo": "Ouça o que dizem à porta",
+      "falas": [
+        { "versiculo": "Mark.2.16" }
+      ],
+      "depois": [
+        { "narrativa": "O carregador escuta. Pousa o pão, levanta-se e sai sem olhar para ninguém." }
+      ],
+      "quadro": [
+        { "nome": "escriba", "rotulo": "Escriba", "figura": ["escriba"], "cor": 0, "de": "rua-leste", "em": "escriba-1", "olha": "andre", "bracos": "cruzados", "passo": 1.5 },
+        { "nome": "fariseu", "rotulo": "Fariseu", "figura": ["mestre", "anciao"], "cor": 2, "de": "rua-leste", "em": "escriba-2", "olha": "andre", "passo": 1.5 }
+      ]
+    },
+    {
+      "id": "resposta",
+      "tipo": "procurar",
+      "quem": "escriba",
+      "ate": "soleira",
+      "raio": 4,
+      "botao": "Responder aos escribas",
+      "objetivo": "Responda a quem ficou à porta",
+      "detalhe": "Eles não entram.",
+      "depois": [
+        { "versiculo": "Mark.2.17" }
+      ]
+    },
+    {
+      "id": "ausente",
+      "tipo": "levantar",
+      "quem": "carregador",
+      "objetivo": "Encontre quem saiu da mesa",
+      "detalhe": "Ele deu a volta na casa e desceu para o lado do lago.",
+      "fica": { "postura": "de-pe", "olha": "ele" },
+      "depois": [
+        { "narrativa": "Eu ouvi o que disseram de mim. O senhor ainda me quer naquela mesa?", "voz": "carregador" }
+      ],
+      "quadro": [
+        { "nome": "escriba", "sai": true, "em": "rua-leste" },
+        { "nome": "fariseu", "sai": true, "em": "rua-leste" },
+        { "nome": "carregador", "em": "muro", "de": "muro", "rumo": 180, "postura": "sentado", "bracos": "cobre-rosto" }
+      ]
+    },
+    {
+      "id": "volta",
+      "tipo": "conduzir",
+      "quem": "carregador",
+      "ate": "mesa",
+      "raio": 2.4,
+      "objetivo": "Volte com ele para a casa de Levi",
+      "detalhe": "Vá na frente. Ele segue os seus passos.",
+      "depois": [
+        { "narrativa": "Abram espaço! Este lugar é dele, e o pão está como ele deixou.", "voz": "levi" }
+      ]
+    }
+  ],
+  "fim": {
+    "texto": "Levi deixou a mesa dos impostos e abriu a mesa de casa. Gente que ninguém convidava tem agora um lugar nela.",
+    "versiculo": "Mark.2.17",
+    "trecho": "Eu não vim para chamar os justos, mas sim, os pecadores, ao arrependimento.",
+    "proxima": "mc-mao"
+  },
+  "permanece": [
+    { "nome": "carregador", "rotulo": "Carregador", "figura": ["estivador", "cordoeiro"], "cor": 1, "em": "areia", "rumo": 60, "fala": "Levi rasgou a conta que eu devia. Agora trabalho sem esconder o rosto." },
+    { "nome": "levi", "rotulo": "Levi", "figura": ["mercador", "escriba"], "cor": 4, "em": "frente-da-casa", "rumo": 5, "bracos": "oferece", "fala": "Deixei uma mesa e ganhei outra. Entre! Sempre cabe mais um." },
+    { "nome": "malvista", "rotulo": "Vizinha", "figura": ["tintureira", "hortela"], "cor": 7, "em": "fora-2", "rumo": 60, "fala": "Hoje me cumprimentaram na rua. Pelo nome." },
+    { "nome": "cobrador", "rotulo": "Cobrador", "figura": ["viajante"], "cor": 6, "em": "banco-levi", "rumo": 270, "postura": "banco:0.5", "fala": "Fiquei no lugar do Levi. Conto as moedas na frente de todos, para ninguém pagar a mais." }
+  ]
+}
