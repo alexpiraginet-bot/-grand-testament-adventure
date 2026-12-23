@@ -15,7 +15,7 @@ extension GameSimulation {
     var isAboveStreet: Bool { ride?.isActive != true && animals?.trip.isActive != true && roofs.isAbove }
     /// On his feet in a street of the village, and idle.
     var isInStreet: Bool {
-        isIdle && !roofs.isActive && !rest.isActive && !motion.wet && !motion.climbing && !isAboveStreet && world.deck(hero.pos.x, hero.pos.z) == nil
+        isIdle && !roofs.isActive && !rest.isActive && bed?.isActive != true && !motion.wet && !motion.climbing && !isAboveStreet && world.deck(hero.pos.x, hero.pos.z) == nil
     }
     private var isSteppingOnRungs: Bool { roofs.ascent.isActive && !roofs.ascent.isApproaching }
 
@@ -59,6 +59,9 @@ extension GameSimulation {
             pilot(dt, bond.advance(hero, dt))
         } else if cruise.isActive {
             stride(dt)
+        } else if let bed, bed.isActive {
+            pilot(dt, bed.guide(hero, motion, drive, dt))
+            keepBed()
         } else if let visit, visit.isAssisted {
             pilot(dt, visit.drive(dt))
             follow(visit.facing, dt)

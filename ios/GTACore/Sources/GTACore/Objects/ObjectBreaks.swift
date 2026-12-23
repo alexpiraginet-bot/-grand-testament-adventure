@@ -87,6 +87,9 @@ final class ObjectBreaks {
 
     func step(_ dt: Double) { if !field.breaks.isEmpty { field.step(dt) } }
 
+    /// The potter comes with the new day.
+    func hurry() { for i in gone.indices { gone[i].age = Self.refill } }
+
     /// Once a frame.
     func renew(_ dt: Double, hero: Vec2, _ all: ObjectPhysics) {
         if gone.isEmpty { return }

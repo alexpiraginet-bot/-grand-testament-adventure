@@ -6,6 +6,7 @@ extension GameSimulation {
     func use(_ target: ActionTarget?, _ input: GameInput, now: Double) -> Bool {
         guard let target else { return false }
         if target.action != .standUp { rest.reset() }
+        if bed?.isActive == true, target.action.isBed != true { return false }
         if target.action.isAnimal != true { animals?.bond.dismiss() }
         switch target.action {
         case .call: return true
@@ -64,6 +65,7 @@ extension GameSimulation {
             did(Deed(id: "shore:fill"))
         case .skipStone: if skipping.start(hero.pos, feet: motion.y, yaw: yaw, pitch: pitch) { did(Deed(id: "shore:skip")) }
         case .standUp: rest.leave()
+        case .bed(let action): use(action)
         case .net:
             if carrying { life.say("Deixe sua carga antes de lançar a rede."); break }
             guard let result = fishing?.use(hero.pos) else { break }
@@ -152,6 +154,7 @@ extension GameSimulation {
             ActionTarget(action: action, kind: .act, label: label, anchor: hero.pos, height: feet, reached: true)
         }
         if draw.isActive || draw.hands != nil { return isListening ? [] : draw.actions.map { here(.rope($0.action), $0.label) } }
+        if bed?.isActive == true { return isListening ? [] : bedTargets(alone: true) }
         if let list = animals?.only(hero.pos, feet) { return isListening ? [] : list.map(ActionTarget.init) }
         if ride?.isActive == true { return nil }
         return roofs.targets(free: isIdle) { .roof($0) }
@@ -175,6 +178,7 @@ extension GameSimulation {
         }
         if world.floor(hero.pos.x, hero.pos.z) < -0.52 { return targets }
         if let label = rest.leaveLabel { targets.insert(here(.standUp, label), at: 0) }
+        targets += bedTargets(alone: false)
         targets += life.targets(hero.pos) + (market?.targets(hero.pos) ?? []).filter { t in rest.station.map { t.action != .station($0) } ?? true }
         targets += (handwork?.targets(hero, speed: pace) ?? []) + (fishing?.targets(hero.pos) ?? [])
         if fishing?.isActive != true { targets += (ride?.targets(hero.pos) ?? []).map { here(.ride($0.action), $0.label) } }
@@ -223,4 +227,5 @@ extension ActionTarget: AnimalOffer {
 
 extension GameSimulation.Action {
     var isAnimal: Bool { if case .animal = self { return true } else { return false } }
+    var isBed: Bool { if case .bed = self { return true } else { return false } }
 }

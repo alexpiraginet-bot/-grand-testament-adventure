@@ -8,6 +8,10 @@ public final class MarketPlay {
     public private(set) var bucket: Int?
     public private(set) var pull = 0.0
     private var sold: [Int: Double] = [:]
+    /// The merchant is at home.
+    var isClosed: (Station) -> Bool = { _ in false }
+    /// Every day the potter thinks of other customers.
+    var day = 1
     private var time = 0.0
 
     init(_ stations: [Station], _ life: Household) {
@@ -26,6 +30,7 @@ public final class MarketPlay {
     }
 
     func label(_ s: Station) -> String {
+        if isClosed(s) { return "Banca fechada" }
         if s === destination { return "Entregar jarro" }
         switch s.kind {
         case .potter: return destination == nil ? "Levar jarro" : "Ver entrega"
@@ -76,6 +81,7 @@ public final class MarketPlay {
         guard stations.indices.contains(id) else { return false }
         let s = stations[id]
         func no(_ why: String) -> Bool { life.say(why); return false }
+        if isClosed(s) { return no("A banca abre depois do amanhecer.") }
         if s === destination {
             life.trade.destination = -1
             life.trade.delivered += 1
@@ -102,7 +108,7 @@ public final class MarketPlay {
             let choices = stations.filter { $0.merchant != nil && $0.kind != .potter && away($0) > 16 }.enumerated()
                 .sorted { (away($0.element), $0.offset) < (away($1.element), $1.offset) }.map(\.element)
             if choices.isEmpty { return no("Todas as encomendas foram entregues.") }
-            let goal = choices[life.trade.delivered % min(3, choices.count)]
+            let goal = choices[(life.trade.delivered + day - 1) % min(3, choices.count)]
             life.trade.destination = goal.id
             life.say("Leve o jarro até \(goal.name.lowercased()). O mapa indica o destino.", 5)
         case .bakery:

@@ -19,7 +19,7 @@ extension GameSimulation {
 
     /// `aspect` is width by height of the picture.
     public func camera(portrait: Bool, aspect: Double? = nil) -> CameraPose {
-        let pose = orbit(portrait: portrait, aspect: aspect ?? (portrait ? 0.46 : 2.17))
+        let pose = bedside(orbit(portrait: portrait, aspect: aspect ?? (portrait ? 0.46 : 2.17)))
         shown = pose
         return pose
     }
@@ -41,7 +41,7 @@ extension GameSimulation {
         // On the waves the camera keeps the seat and only a part of the hop.
         let follow = ride.map { $0.isActive && !$0.isCrossing ? $0.seat.y + 0.36 * (motion.y - $0.seat.y) : motion.followY } ?? motion.followY
         let turn = missions.phase == .intro ? yaw + 0.12 * time : yaw
-        let head = Point3(x: hero.pos.x, y: max(0.54, follow + 1.55 + lift - rest.cameraDrop), z: hero.pos.z)
+        let head = Point3(x: hero.pos.x, y: max(0.54, follow + 1.55 + lift - rest.cameraDrop - (bed?.cameraDrop ?? 0)), z: hero.pos.z)
         var eye = Point3(x: head.x - sin(turn) * cos(angle) * range, y: head.y + sin(angle) * range,
                          z: head.z + cos(turn) * cos(angle) * range)
         eye.y = max(eye.y, max(world.floor(eye.x, eye.z), 0) + 0.4)
@@ -53,7 +53,7 @@ extension GameSimulation {
         // Sitting, the face stays above the buttons. Near a wall the arm of the camera is short, and so is the correction.
         let length = (eye - head).size, near = smoothstep(length, 0.65, 2.82)
         let side = (trip?.mount ?? 0) * 0.21 * smoothstep(length, 0.6, 2.6)
-        let aim = Point3(x: head.x + cos(turn) * side, y: head.y - (rest.cameraTilt + saddleTilt) * near - abs(side) * 0.38, z: head.z + sin(turn) * side)
+        let aim = Point3(x: head.x + cos(turn) * side, y: head.y - (rest.cameraTilt + (bed?.cameraTilt ?? 0) + saddleTilt) * near - abs(side) * 0.38, z: head.z + sin(turn) * side)
         return showing(CameraPose(eye: eye, target: aim, fov: fov), head: head, aspect: aspect)
     }
 
