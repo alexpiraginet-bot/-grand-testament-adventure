@@ -6,6 +6,35 @@
 // frames give the same cloth on every machine. `ios/tools/oficina/personagens/pano.py` is the twin that bakes the clips.
 import Foundation
 
+/// How the body takes its cloth along. A wall, a shoulder or the stick thrown to the other side changes his way within one frame,
+/// which the mass of no man allows, and a robe that keeps its speed then flies up in front of him. The cloth feels what a man
+/// could do, for a moment longer than it lasted, and simply goes along with the rest. Within the limits nothing is touched.
+struct Carriage {
+    /// Metres a second squared and radians a second. His own steps ask for 8 and 4.4 at most, in a bend at a run.
+    static let push = 10.0, spin = 4.5
+    /// Metres a second that it may still have to feel. More would let it lean for half a second on a man who stands.
+    static let late = 2.0
+    /// Metres a second: how he goes, and how the cloth believes that he goes.
+    private(set) var way = Triple(), felt = Triple()
+    init(_ way: Triple = Triple()) { (self.way, felt) = (way, way) }
+
+    /// One step in which he goes as fast as `now`. Returns what the cloth is given in addition to its own speed.
+    mutating func step(_ now: Triple, _ h: Double) -> Triple {
+        let jump = now - way, x = now.x - felt.x, z = now.z - felt.z, long = (x * x + z * z).squareRoot(), room = Self.push * h
+        way = now
+        if long <= room { felt = now; return Triple(jump.x - x, 0, jump.z - z) }
+        let k = room / long, left = min(long - room, Self.late) / long
+        felt = Triple(now.x - x * left, now.y, now.z - z * left)
+        return Triple(jump.x - x * k, 0, jump.z - z * k)
+    }
+
+    /// Of a turn of the hips in radians a second, the part that the cloth does not feel and simply goes along with.
+    static func unfelt(_ rate: Double) -> Double { rate - max(-spin, min(spin, rate)) }
+    /// Clockwise as seen from below: the angle of the way he faces.
+    static func yaw(_ turn: Rotation3) -> Double { let f = turn.turning(.back); return atan2(f.x, f.z) }
+    static func between(_ a: Double, _ b: Double) -> Double { let d = b - a; return d > .pi ? d - 2 * .pi : d < -.pi ? d + 2 * .pi : d }
+}
+
 final class ClothSheet {
     private typealias Reals = UnsafeMutablePointer<Double>
     private typealias Places = UnsafeMutablePointer<Int>
@@ -16,6 +45,8 @@ final class ClothSheet {
 
     /// Wool. Lengths in metres, masses in kilograms, compliances in metres a newton.
     private enum Wool {
+        /// Drag of the air on a loose end that points against it.
+        static let buckle = 1.0
         static let area = 0.35, air = 1.2, windward = 0.40, lee = 0.14, own = 1.1, bow = 0.76, wake = 0.36, grip = 0.20
         static let warp = 2e-6, weft = 2e-5, squeeze = 1e-2, shear = 1e-2, drape = 2e-1, bend = 0.3, round = 0.15
         static let loss = 4.4, margin = 0.012, tether = 1.03, pleatTop = 0.06, pleat = 0.60, half = 0.6, back = 0.003, lap = 0.03
@@ -41,7 +72,8 @@ final class ClothSheet {
     private let was, now, cap, spare: Reals
     /// Both ends of each part in the bind pose.
     private let bindPart: [(a: Triple, b: Triple)]
-    private var rest = 0.0, isFresh = true, facing = Rotation3(), hips = Triple(), base = Triple(), floor = 0.0
+    private var rest = 0.0, isFresh = true, facing = Rotation3(), hips = Triple(), floor = 0.0
+    private var carriage = Carriage(), yaw = 0.0
 
     /// Nil when the model has no grid: older models keep their chains.
     init?(_ rig: Rig, bind: Rig) {
@@ -214,27 +246,53 @@ final class ClothSheet {
         measure()
         let turn = sheets[0].carrier.world.turn, place = sheets[0].carrier.world.position
         let alike = abs(turn.x * facing.x + turn.y * facing.y + turn.z * facing.z + turn.w * facing.w)
-        if isFresh || place.distance(to: hips) > 0.9 || alike < 0.82 { settle() }
-        (facing, isFresh) = (turn, false)
+        let isFar = isFresh || place.distance(to: hips) > 0.9
+        defer { (facing, isFresh) = (turn, false) }
+        if isFar { settle(going: Triple()) } else if alike < 0.82 {
+            // Turned round within a frame: he is shown so, and goes on from the next.
+            settle(going: dt > 0 ? (place - hips) * (1 / (rest + dt)) : Triple())
+            return write()
+        }
         rest = min(rest + max(0, dt), 6 * Self.step)
-        let count = Int(rest / Self.step + 1e-9), whole = rest
-        if whole > 0 { base = (place - hips) * (1 / whole) }
+        let count = Int(rest / Self.step + 1e-9), whole = rest, ahead = Carriage.yaw(turn), swing = Carriage.between(yaw, ahead)
+        let way = whole > 0 ? (place - hips) * (1 / whole) : carriage.way, spin = whole > 0 ? Carriage.unfelt(swing / whole) : 0
         if count > 0 {
-            for s in 0..<count { advance(Double(s) * Self.step / whole, min(1, Double(s + 1) * Self.step / whole), Self.step, Self.parts, wind) }
+            for s in 0..<count {
+                carry(carriage.step(way, Self.step))
+                advance(Double(s) * Self.step / whole, min(1, Double(s + 1) * Self.step / whole), Self.step, Self.parts, wind, spin: spin, to: place)
+            }
             let gone = min(1, Double(count) * Self.step / whole)
             for i in 0..<(17 * body.count) { was[i] += (now[i] - was[i]) * gone }
             for s in sheets { for i in (3 * s.first)..<(3 * (s.first + s.columns)) { held[i] += (heldNow[i] - held[i]) * gone } }
             hips += (place - hips) * gone
+            yaw = Carriage.between(0, yaw + swing * gone)
             rest = max(0, whole - Double(count) * Self.step)
         }
         // A frame is seldom shown at the end of a step. What is left of the time is shown and then forgotten.
         if rest > 1e-6 {
             keepX.update(from: x, count: 3 * nodes); keepV.update(from: v, count: 3 * nodes)
-            advance(0, 1, rest, max(1, Int(rest / Self.step * Double(Self.parts) + 0.999)), wind)
+            let kept = carriage
+            carry(carriage.step(way, rest))
+            advance(0, 1, rest, max(1, Int(rest / Self.step * Double(Self.parts) + 0.999)), wind, spin: spin, to: place)
+            carriage = kept
             write()
             x.update(from: keepX, count: 3 * nodes); v.update(from: keepV, count: 3 * nodes)
         } else {
             write()
+        }
+    }
+
+    /// What he did more suddenly than the cloth may feel, it does with him.
+    private func carry(_ push: Triple) {
+        if push.x == 0 && push.z == 0 { return }
+        for i in 0..<nodes where light[i] > 0 { v[3 * i] += push.x; v[3 * i + 2] += push.z }
+    }
+    private func carry(turning angle: Double, around c: Triple) {
+        let s = sin(angle), k = cos(angle), g = carriage.way
+        for i in 0..<nodes where light[i] > 0 {
+            let a = 3 * i, b = a + 2, px = x[a] - c.x, pz = x[b] - c.z, vx = v[a] - g.x, vz = v[b] - g.z
+            (x[a], x[b]) = (c.x + px * k + pz * s, c.z - px * s + pz * k)
+            (v[a], v[b]) = (g.x + vx * k + vz * s, g.z - vx * s + vz * k)
         }
     }
 
@@ -255,7 +313,7 @@ final class ClothSheet {
     }
 
     /// The robe as it was cut, on legs that go from there to where they are, until it hangs.
-    private func settle() {
+    private func settle(going way: Triple) {
         for s in sheets {
             let to = s.carrier.world * s.back
             for i in s.first..<(s.first + s.columns * (s.rows + 1)) { Self.put(to.point(Self.get(still, i)), x, i) }
@@ -269,8 +327,13 @@ final class ClothSheet {
             Self.put(to.turn.turning(.right), p, 2); Self.put(to.turn.turning(.up), p, 3); Self.put(to.turn.turning(.back), p, 4)
             (p[15], p[16]) = (e.ra, e.rb)
         }
-        (base, rest) = (Triple(), 0)
+        carriage = Carriage()
+        rest = 0
         for s in 0..<48 { advance(min(1, Double(s) / 24), min(1, Double(s + 1) / 24), Self.step, 4, Triple()) }
+        // Turned round in one frame he goes on, and the robe with him.
+        for i in 0..<nodes where light[i] > 0 { v[3 * i] += way.x; v[3 * i + 1] += way.y; v[3 * i + 2] += way.z }
+        carriage = Carriage(way)
+        yaw = Carriage.yaw(robe.carrier.world.turn)
         was.update(from: now, count: 17 * body.count)
         hips = robe.carrier.world.position
     }
@@ -322,11 +385,12 @@ final class ClothSheet {
     }
 
     /// The part of a frame between two shares of it, in `many` small steps: air and weight, threads, mantle on skirt, body, ground.
-    private func advance(_ from: Double, _ to: Double, _ dt: Double, _ many: Int, _ wind: Triple) {
+    private func advance(_ from: Double, _ to: Double, _ dt: Double, _ many: Int, _ wind: Triple, spin: Double = 0, to place: Triple = Triple()) {
         let h = dt / Double(many), hh = 1 / (h * h), slow = 1 - Wool.loss * h, parts = body.count
         for i in skirt..<max(skirt, nodes) { near[i] = nearest(i) }
         for s in 0..<many {
             let t0 = from + (to - from) * Double(s) / Double(many), t1 = from + (to - from) * Double(s + 1) / Double(many)
+            if spin != 0 { carry(turning: spin * h, around: hips.mixed(with: place, t0)) }
             blow(h, slow, wind)
             old.update(from: x, count: 3 * nodes)
             var i = 0
@@ -360,7 +424,7 @@ final class ClothSheet {
 
     /// Weight, and the air: what blows on the cloth and what it has to push aside when it swings.
     private func blow(_ h: Double, _ slow: Double, _ wind: Triple) {
-        let (gx, gy, gz) = (base.x, base.y, base.z)
+        let (gx, gy, gz) = (carriage.way.x, carriage.way.y, carriage.way.z), felt = carriage.felt
         for (q, e) in sheets.enumerated() {
             let side = sign[q], free = !e.closed
             var i = e.first + e.columns
@@ -373,7 +437,7 @@ final class ClothSheet {
                 nx *= f; ny *= f; nz *= f
                 // Near the ground the wind is weaker. What he makes himself by walking is not.
                 let low = 0.25 + 0.35 * clamp((x[k + 1] - floor) / 1.5)
-                let ox = wind.x * low - gx, oy = wind.y * low - gy, oz = wind.z * low - gz
+                let ox = wind.x * low - felt.x, oy = wind.y * low - felt.y, oz = wind.z * low - felt.z
                 let flow = ox * nx + oy * ny + oz * nz, own = -((v[k] - gx) * nx + (v[k + 1] - gy) * ny + (v[k + 2] - gz) * nz)
                 var force = own * abs(own) * Wool.own + flow * abs(flow) * (flow < 0 ? Wool.windward : Wool.lee)
                 if free {   // an end of the mantle meets the air of his way and of its own swing at once, and less of it behind the body
@@ -382,6 +446,15 @@ final class ClothSheet {
                 }
                 let most = abs(flow + own) * 0.5
                 let dv = max(-most, min(most, 0.5 * Wool.air * m * 0.5 * force * light[i] * h))
+                if free {
+                    // An end that points into the wind buckles and is pushed back along its own threads; one that streams with it is not.
+                    let rx = ox - (v[k] - gx), ry = oy - (v[k + 1] - gy), rz = oz - (v[k + 2] - gz), speed = (rx * rx + ry * ry + rz * rz).squareRoot()
+                    let against = -(ax * rx + ay * ry + az * rz) / ((ax * ax + ay * ay + az * az).squareRoot() * speed + 1e-9)
+                    if against > 0 {
+                        let across = rx * nx + ry * ny + rz * nz, share = min(0.5, 0.5 * Wool.air * m * 0.5 * Wool.buckle * against * speed * light[i] * h)
+                        v[k] += (rx - across * nx) * share; v[k + 1] += (ry - across * ny) * share; v[k + 2] += (rz - across * nz) * share
+                    }
+                }
                 v[k] = gx + (v[k] + nx * dv - gx) * slow
                 v[k + 1] = gy + (v[k + 1] + ny * dv - 9.81 * h - gy) * slow
                 v[k + 2] = gz + (v[k + 2] + nz * dv - gz) * slow

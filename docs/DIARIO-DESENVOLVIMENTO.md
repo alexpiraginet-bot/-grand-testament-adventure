@@ -1587,3 +1587,20 @@ Visto e ainda aberto: furos escuros no cabelo branco do ancião; rolo da esteira
 
 Evidências locais: `shots/ios-2026-12-23/` (`pele-antes-e-agora.jpg`, `jarro-quebra.jpg`, `chuva-na-casa.jpg`). Em iPhone físico: **sem medição**.
 Horas e tokens: **sem medição**.
+
+## 23/12/2026 · iPhone em Swift: túnica na parada e doze personagens novos (Claude, ramo `claude/ios-nativo-swift-250a68`)
+
+- **Túnica e manto:** ao bater numa parede na corrida, ou parar de repente, o pano inflava. Agora ele sente no máximo 10 m/s² e 4,5 rad/s do quadril.
+  Medido nos testes: na batida em um único passo, a ponta do manto sobe até 87 cm (eram 126) e a saia abre 53 cm (eram 63); na parada em 0,1 s,
+  82 cm (eram 118); na meia-volta em um passo, 78 cm (eram 115). Correndo reto a 4,6 m/s, a ponta não passa mais 20 cm à frente do joelho
+  (passava em 16% dos quadros). Conferido também em fotos da prévia, correndo contra a parede de uma casa.
+- **O que piorou:** correndo em curva para a esquerda, a ponta do manto passa de 90 cm em 13,8% dos quadros (máximo 97 cm, altura do cinto; antes
+  0% e 78 cm). Na curva para a direita foi o contrário: 2,5% para 0%. Fica assim por ora. O rasgo da malha na axila continua aberto: uma
+  tentativa de refazer só os pesos melhorou os números e piorou a imagem, e foi descartada.
+- **Doze personagens:** Alex autorizou 456 créditos do Higgsfield (38 por corpo, Rodin 2.5). Saldo conferido: de 1.324,64 para 868,64. Saíram os
+  doze, sem falha: Simão, André, Tiago, João, matriarca, moça, padeira, escriba, estivador, mercador, pastor e tintureira. As referências são
+  imagens de IA próprias, sem semelhança com pessoa real. **Ainda não estão no jogo:** falta esqueleto, versão leve e revisão em movimento.
+  Defeito visto: a barra do vestido da tintureira veio rasgada. As malhas são privadas, como as anteriores.
+
+Evidências locais: `shots/ios-2026-12-23/` (`tunica-na-parede.jpg`, `discipulos-antes-agora.jpg`, `doze-novos.jpg`). Em iPhone físico: **sem medição**.
+Horas e tokens: **sem medição**.

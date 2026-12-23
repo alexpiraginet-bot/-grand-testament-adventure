@@ -52,6 +52,8 @@ public final class ClothChains {
     private var outs: [Triple], oldOuts: [Triple]
     private let beds: [Bed]
     private var rest = 0.0, isFresh = true
+    /// The way of the hips, as the cloth feels it.
+    private var carriage = Carriage(), oldHips = Triple(), yaw = 0.0
 
     /// `bind` is a rig of the same model that no clip has touched. Nil when the model has no such joints.
     public init?(_ rig: Rig, bind: Rig) {
@@ -193,9 +195,16 @@ public final class ClothChains {
         }
         if jumped { settle() }
         rest = min(rest + max(0, dt), 6 * Self.step)
-        let count = Int(rest / Self.step + 1e-9)
+        let count = Int(rest / Self.step + 1e-9), place = hips?.world.position ?? Triple(), ahead = hips.map { Carriage.yaw($0.world.turn) } ?? 0
+        if jumped { (carriage, oldHips, yaw) = (Carriage(), place, ahead) }
         if count > 0 {
-            for s in 1...count { advance(Double(s - 1) / Double(count), Double(s) / Double(count), Triple(wind)) }
+            // Without hips to follow nothing is limited.
+            let time = Double(count) * Self.step, way = (place - oldHips) * (1 / time), swing = Carriage.between(yaw, ahead), spin = Carriage.unfelt(swing / time)
+            for s in 1...count {
+                carry(carriage.step(way, Self.step), spin * Self.step, around: oldHips.mixed(with: place, Double(s - 1) / Double(count)))
+                advance(Double(s - 1) / Double(count), Double(s) / Double(count), Triple(wind))
+            }
+            (oldHips, yaw) = (place, ahead)
             rest -= Double(count) * Self.step
             for i in links.indices { (states[i].oldAnchor, states[i].oldGoal) = (states[i].anchor, states[i].goal) }
             for i in capsules.indices { oldCapsules[i] = capsules[i] }
@@ -248,15 +257,26 @@ public final class ClothChains {
         for i in links.indices { states[i].before = states[i].end }
     }
 
+    /// What he did more suddenly than the cloth may feel, it does with him.
+    private func carry(_ push: Triple, _ angle: Double, around c: Triple) {
+        if push.x == 0 && push.z == 0 && angle == 0 { return }
+        let h = Self.step, turn = Rotation3(yaw: angle), g = carriage.way
+        for i in links.indices {
+            let v = (states[i].end - states[i].before) * (1 / h) + push
+            states[i].end = c + turn.turning(states[i].end - c)
+            states[i].before = states[i].end - (g + turn.turning(v - g)) * h
+        }
+    }
+
     private func advance(_ from: Double, _ to: Double, _ wind: Triple) {
-        let h = Self.step
+        let h = Self.step, late = carriage.felt - carriage.way
         for i in links.indices {
             let l = links[i], f = l.feel
             let a = l.above < 0 ? states[i].oldAnchor.mixed(with: states[i].anchor, to) : states[l.above].end
             let goal = states[i].oldGoal.mixed(with: states[i].goal, to).unit
             let p = states[i].end, v = (p - states[i].before) / h
             var pull = (a + goal * l.length - p) * (f.stiffness + (f.touchesLegs ? 220 * lap : 0))
-            pull += (wind - v) * f.drag
+            pull += (wind - v - late) * f.drag
             pull.y -= 9.81 * f.weight
             var step = v * h + pull * (h * h)
             // Cloth does not outrun the body: at most 9 m/s.
