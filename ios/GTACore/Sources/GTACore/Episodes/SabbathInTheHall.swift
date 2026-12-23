@@ -28,6 +28,7 @@ final class SabbathInTheHall: EpisodeScene {
         let n = play.state.step
         if step.id == "rua" { street() } else if isSudden, n < 3 { stand(isSudden: true) }
         guard let man else { return }
+        if isSudden || step.id == "rua" { man.marks = isFreed ? Self.freed : Self.bound }
         switch step.id {
         case "ensinar": suffer(taught.count)
         case "grito":
@@ -52,6 +53,10 @@ final class SabbathInTheHall: EpisodeScene {
         default: break
         }
     }
+
+    /// Dust, torn cloth and a shade that the lamps do not lift. The shade leaves him with the word; the cloth is still the same.
+    private static let bound = BodyMarks(gloom: 0.8, dirt: 0.6, torn: 0.7), freed = BodyMarks(dirt: 0.35, torn: 0.7)
+    private var isFreed: Bool { ["levantar", "pai", "pergunta", "fama"].contains(play.step.id) }
 
     private var guards: [StagedPerson] { ["guarda-1", "guarda-2"].compactMap { play[$0] } }
     private var others: [StagedPerson] { stage.people.filter { $0.name.hasPrefix(play.full("banco#")) } + (play.group("povo")?.members ?? []) + ["chefe", "escriba-1", "escriba-2", "anciao"].compactMap { play[$0] } }
@@ -148,6 +153,7 @@ final class SabbathInTheHall: EpisodeScene {
     override func update(_ dt: Double, _ step: EpisodeStep) {
         guard let man else { return }
         meet(dt, step)
+        if isFreed || fit > 0 || man.posture == .lying { man.marks = man.marks.mixed(with: Self.freed, 1 - exp(-dt * 0.9)) }
         if fit > 0 { fit -= dt; man.tremble = 1 }
         guard step.id == "alcancar", play.phase == .play else { return }
         pulling += dt

@@ -42,6 +42,24 @@ final class SabbathInTheHallTests: XCTestCase {
         XCTAssertTrue(p.reach("ordem"), p.where)
     }
 
+    /// The older teaching of Mark 1:21-22 happens in the same hall, and leads to the mission.
+    func testTheTeachingOfTheJourneyIsInTheSynagogue() throws {
+        let world = try GameVillageTests.game(region: false).world, hall = try XCTUnwrap(world.physics.halls.first), court = try XCTUnwrap(Street.complete.teaching)
+        let place = court.inside(hall)
+        XCTAssertTrue(place.isWhole)
+        XCTAssertTrue(world.physics.isInside(place.at))
+        XCTAssertEqual(place.onward, court.onward)
+        // The line on the map does not run through a house.
+        let way = place.street.map { Vec2($0[0], $0[1]) }
+        for (a, b) in zip(way, way.dropFirst()) {
+            for home in world.homes {
+                let h = home.plan
+                XCTAssertFalse(pathIntersects(Segment(ax: a.x, az: a.z, bx: b.x, bz: b.z, r: 0), Footprint(x: h.x, z: h.z, hx: h.w / 2, hz: h.d / 2, rot: h.rot)), "\(a) to \(b) through house \(home.id)")
+            }
+        }
+        XCTAssertLessThan(distance(way.last!, place.at), 0.01)
+    }
+
     private func teach(_ p: MissionPlayer, _ label: String, _ place: String, _ n: Int) throws {
         XCTAssertTrue(p.go(to: p.place(place), within: 1.2), p.where)
         p.press(label)
@@ -69,10 +87,12 @@ final class SabbathInTheHallTests: XCTestCase {
         p.press("Ordenar que saia")
         XCTAssertTrue(p.run(12) { p.heard.contains { $0.ref == "Marcos 1:25" } }, p.where)
         XCTAssertGreaterThan(man.tremble, 0.9)
+        XCTAssertGreaterThan(man.marks.gloom, 0.05)
         XCTAssertTrue(p.reach("levantar"), p.where)
         XCTAssertTrue(p.heard.contains { $0.ref == "Marcos 1:26" })
         XCTAssertEqual(man.posture, .lying)
         XCTAssertEqual(man.tremble, 0, accuracy: 0.02)
+        XCTAssertLessThan(man.marks.gloom, 0.1, "the shade has left him")
 
         XCTAssertTrue(p.go(to: man.pos, within: 1.3), p.where)
         p.press("Tomar pela mão")

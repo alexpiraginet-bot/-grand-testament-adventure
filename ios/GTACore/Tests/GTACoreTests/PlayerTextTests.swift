@@ -23,6 +23,15 @@ final class PlayerTextTests: XCTestCase {
         // The mission that it names is there, under that name.
         let door = PlayerText.settled("Esta é a casa que o jogo escolheu para o versículo. A cena ainda está em preparação.")
         XCTAssertTrue(door.contains("“\(try XCTUnwrap(MissionPlayer.book().first { $0.id == "mc-sogra" }).title)”"), door)
+        let hall = PlayerText.settled("O que ainda se passa na sinagoga (Marcos 1:23–28) não é encenado nesta versão.")
+        XCTAssertTrue(hall.contains("“\(try XCTUnwrap(MissionPlayer.book().first { $0.id == "mc-sinagoga" }).title)”"), hall)
+        // Nobody is sent to a court where the synagogue stands.
+        for file in ["teaching-journey.ts", "teaching-bible.ts"] {
+            let source = String(decoding: try Repo.data("src/" + file), as: UTF8.self)
+            for part in source.split(whereSeparator: { "\"'".contains($0) }) where part.contains("pátio") && part.hasSuffix(".") {
+                XCTAssertFalse(PlayerText.settled(String(part)).contains("pátio"), String(part))
+            }
+        }
         // The sentences of the original source are all covered.
         for file in ["teaching-journey.ts", "teaching-bible.ts", "journey.ts"] {
             let source = String(decoding: try Repo.data("src/" + file), as: UTF8.self)

@@ -405,3 +405,15 @@ extension Mason {
         }
     }
 }
+
+extension TeachingPlace {
+    /// Mark 1:21-22 in the app: since the synagogue stands, he teaches there and not in the open court of the web version, which the
+    /// tests of the port keep. The way comes up from the beach, through the lanes, to the steps.
+    public func inside(_ hall: Hall) -> TeachingPlace {
+        let at = hall.at(0, -2.1), foot = hall.at(0.6, 10.2), door = hall.at(0, 7.4)
+        let way = [Vec2(-12, 335), Vec2(-32.4, 314.6), Vec2(-32.4, 305.42), Vec2(-33.42, 301.34), Vec2(-35.46, 300.32), Vec2(-51.78, 282.98), Vec2(-50.7, 279), Vec2(-50.6, 271),
+                   Vec2(-50.1, 262.58), Vec2(-52.8, 248.3), Vec2(-51.78, 239.12), Vec2(-49.74, 237.08), Vec2(-51.78, 216.68), Vec2(-53.82, 208.52), Vec2(-52.8, 202.4), Vec2(-50.76, 194.24),
+                   foot, door, at]
+        return TeachingPlace(court: [at.x, at.z], street: way.map { [$0.x, $0.z] }, onward: onward)
+    }
+}
