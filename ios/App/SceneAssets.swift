@@ -120,7 +120,8 @@ final class SceneAssets: @unchecked Sendable {
             let worn = max(abs(p.x), abs(p.z)) < world.terrain.size / 2 ? scenery.worn(p) : 0
             return max(worn, field?.mask(p.x, p.z) ?? 0, 1.25 * (field?.yard(p.x, p.z) ?? 0))
         }
-        regionHeights = try world.terrain.region.map { try images.heights($0.h, inland: meadow.far, side: GalileeField.n) } ?? images.plain([0, 0, 0, 0])
+        let far = meadow.far
+        regionHeights = try world.terrain.region.map { try images.heights($0.h, inland: far, side: GalileeField.n) } ?? images.plain([0, 0, 0, 0])
         region = try world.galilee.flatMap { galilee in
             try towns.map { try RegionAssets($0, galilee, floor: floor, device: device, images: images, halfTextures: settings.tier == .essencial, mobile: mobile, buffer: copy) }
         }
