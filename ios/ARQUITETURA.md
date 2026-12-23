@@ -1,0 +1,118 @@
+# Arquitetura do mundo aberto no iPhone
+
+Pedido de Alex em 22/12/2026: o vídeo "Pescadores de gente" é o piso de qualidade, e o mundo inteiro segue a mesma
+estrutura, cheio, povoado e com boa física. Este documento diz como. O histórico das escolhas de motor está em
+[`PLANO.md`](PLANO.md); o destino de cada módulo da web, em [`MAPA-MODULOS.md`](MAPA-MODULOS.md).
+
+O vídeo é uma imagem gerada por IA, não a gravação de um motor. Serve de alvo de composição, luz, densidade e ritmo.
+A distância até ele é mostrada com fotos do jogo, nunca só afirmada.
+
+## 1. Camadas
+
+```
+Dados     relevo, ruas, casas, rotas, falas          public/, ios/Dados/           (a web é a fonte)
+Oficina   scripts que modelam, simulam e assam       ios/tools/ (Node, Blender)    → ios/Assets/*.bin
+Regras    GTACore: mundo, preenchimento, gente,      Swift puro, testado no Linux e no Mac
+          física, missões, câmera, luz, som
+Imagem    App: Metal, MetalFX, interface             só compila no Mac
+Prova     prévia em CPU, testes, simulador, nota     ios/tools/previa, ios/.github, seção 7
+```
+
+Uma camada só conhece as de cima. A regra de jogo nunca importa Metal, por isso o mesmo código roda na prévia deste PC.
+
+## 2. Mundo dividido em células
+
+| Parte | Como fica | Estado em 22/12/2026 |
+| --- | --- | --- |
+| Relevo | 30 km × 30 km em grade, com a vila em grade mais fina no meio | pronto |
+| Cidades e estradas | Cafarnaum, Corazim, Betsaida, Magdala, Genesaré e Tiberíades, com casas, ruas e bosques | pronto, mas vazias de objetos |
+| Peças assadas | cada forma existe uma vez na memória; cada lugar guarda só posição, giro, escala e cor (32 bytes) | pronto |
+| **Preenchimento** | regras colocam bancas, barcos, redes, cestos, lenha, cercas e pedras em qualquer cidade, estrada ou margem | **em construção**: `GTACore/Fair` |
+| Carga por células | o preenchimento e a gente de cada região nascem quando ele se aproxima e somem depois | gente: pronto; objetos: a fazer |
+| Longe | cada forma cara tem uma versão simples, e a cidade inteira vira uma silhueta | casas e barcos: pronto; preenchimento: a fazer |
+
+A colocação por regra, e não à mão, é o que permite um mundo grande com equipe pequena. É o caminho descrito pela
+Guerrilla para a vegetação de *Horizon Zero Dawn* e pela Ubisoft para *Far Cry 5* (fontes no fim). As nossas regras são
+próprias e determinísticas: a mesma semente dá sempre o mesmo mundo, e o teste confere.
+
+**Regras de colocação.** Nada fica sobre o caminho do herói, na frente de portas, dentro de parede, na água ou em ladeira
+que a peça não aceite. Cada objeto sólido entra ao mesmo tempo no desenho, na colisão do herói, na dos objetos e no
+mapa de passagem da multidão. Não existe objeto só pintado.
+
+## 3. Gente
+
+- Papéis com rotina: vendedor, comprador, carregador, pescador, tecelão, quem busca água, quem conversa.
+- Cada papel nasce de um lugar do preenchimento. Mais bancas trazem mais gente, sem lista à parte.
+- Detalhe por distância: corpo completo com dedos perto, malha média, silhueta animada longe.
+- Uma pessoa sem malha revisada não aparece. Nenhum corpo de primitivas ou em A-pose.
+
+## 4. Física
+
+| Sistema | Motor | Estado |
+| --- | --- | --- |
+| Andar, correr, degraus, escalar, nadar, montar | `Traversal` e `VillagePhysics`, próprios | pronto |
+| Cestos, jarros, bancos e tábuas soltos | Jolt 5.7.0 | pronto |
+| Barcos flutuando, rede lançada, respingo | próprios, sobre a mesma onda que é desenhada | pronto |
+| Toldos, varais e redes ao vento | dobra no vértice, com rajada comum a tudo | varais: pronto; toldos: a fazer |
+| Banca que balança, carga que cai, carroça empurrada | Jolt, a partir do preenchimento | a fazer |
+| Multidão que abre passagem e reage a esbarrão | `StreetMotion` | pronto, falta densidade |
+
+## 5. Um quadro na GPU do iPhone
+
+A GPU da Apple trabalha por blocos da tela em memória interna. Cada troca de passe grava e relê a imagem toda, então
+o desenho usa poucos passes grandes, e o que não sai do passe fica sem memória (`memoryless`).
+
+```
+1  sombra do sol       2 cascatas                                      pronto
+2  reflexo do lago     metade da resolução, só quando há água à vista   pronto
+3  cena                HDR, MSAA 4× na memória do bloco                 pronto
+4  sombra de contato   profundidade → oclusão em meia resolução         a fazer
+5  tons e película     ACES, exposição, névoa, brilho                   pronto, brilho a fazer
+6  ampliação           MetalFX espacial hoje; temporal depois           temporal a fazer
+```
+
+O MetalFX temporal pede o deslocamento de cada ponto entre dois quadros, também para corpos animados. Entra depois da
+sombra de contato, e só com medição num iPhone.
+
+## 6. Orçamento por quadro
+
+São **metas de projeto, sem medição** em aparelho. Um iPhone físico decide.
+
+| | alto | ultra | máximo |
+| --- | --- | --- | --- |
+| Triângulos visíveis | 0,8 milhão | 1,4 milhão | 2,2 milhões |
+| Chamadas de desenho | 700 | 1.000 | 1.400 |
+| Pessoas com corpo | 60 | 100 | 160 |
+| Memória do cenário | 250 MB | 350 MB | 450 MB |
+
+## 7. Como uma mudança é aceita
+
+1. **Quinze lugares fixos** do mundo são fotografados antes e depois, com a mesma câmera e a mesma hora.
+2. **Antes e depois lado a lado** vão para Alex e para o diário. Sem o par, a mudança não conta como feita.
+3. **Testes** do núcleo passam, e as referências da web continuam iguais.
+4. **Nota de um revisor que não construiu nada**, de 0 a 10, contra o quadro equivalente do vídeo: luz, chão, casas,
+   água, gente, objetos, enquadramento, mapa e painel. No máximo duas rodadas por etapa.
+5. **Mac do GitHub**: o app compila, os toques passam e as fotos do simulador saem. Só então se diz "roda no iPhone simulado".
+
+Desempenho, calor e memória só existem com um iPhone na mão. Até lá, ficam escritos como "sem medição".
+
+## 8. Ordem
+
+| # | Entrega | Pronto quando |
+| --- | --- | --- |
+| A | Preenchimento de Cafarnaum e da praia | rua e praia com a densidade do vídeo |
+| B | O mesmo em todas as cidades, estradas e margens | nenhum dos quinze lugares parece vazio |
+| C | Sombra de contato, sol na rua, céu e brilho | nota de luz e chão igual ou maior que 7 |
+| D | Mais gente, por papel, em toda cidade | 30 ou mais pessoas no quadro da feira |
+| E | Física do preenchimento | banca, carga e carroça reagem ao herói |
+| F | Mapa em relevo, objetivo, discípulos e versículo como no vídeo | toques do simulador passam |
+| G | MetalFX temporal e medição | iPhone físico |
+
+## Fontes
+
+Lidas em 22/12/2026. Das palestras da GDC só a página e, na de *Horizon*, o PDF público estão abertos; nenhum número delas foi usado aqui.
+
+- Anthropic: [Prompting Claude Opus 5.6](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6) e [What's new](https://platform.claude.com/docs/en/models/opus-5-6/whats-new-opus-5-6). Não há guia oficial da Anthropic sobre motores de jogo; as páginas dizem que o modelo constrói cenas 3D e simulações por código e que o visual melhora quando se pede acabamento.
+- [Getting the most out of Opus 5.6](https://claude.dev/blog/getting-the-most-out-of-opus-5-6/): nota objetiva, revisor que não participou, segunda rodada com limite.
+- Apple: [Game Porting Toolkit, guias para agentes](https://github.com/apple/game-porting-toolkit) (GPU por blocos e MetalFX temporal), [GPU do A19](https://developer.apple.com/videos/play/tech-talks/111431), [Metal na WWDC26](https://developer.apple.com/wwdc26/guides/metal/).
+- [Colocação procedural em *Horizon Zero Dawn*](https://www.guerrilla-games.com/media/News/Files/GDC2017_VanMuijden_GPUBasedProceduralPlacementInHorizonZeroDawn.pdf), [relevo de *Far Cry 5*](https://gdcvault.com/play/1025261/), [HLOD na documentação da Epic](https://dev.epicgames.com/documentation/en-us/unreal-engine/world-partition---hierarchical-level-of-detail-in-unreal-engine).
