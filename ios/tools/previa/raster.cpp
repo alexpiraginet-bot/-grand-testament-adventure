@@ -146,7 +146,7 @@ struct Corner { float x, y, z, w; };
 struct Triangle { int v[3]; };
 static inline float factor(int kind, float alpha) { return kind == 0 ? 1 : kind == 1 ? 0 : kind == 2 ? alpha : 1 - alpha; }
 static inline bool passes(int compare, float z, float was) { switch (compare) { case 0: return z < was; case 1: return z <= was; case 2: return z > was; case 3: return z >= was; case 5: return z == was; default: return true; } }
-enum { tile = 64, words = 40 };
+enum { tile = 64, words = mostWords };
 
 static void drawBatch(const SoftDraw &d, const Function &vf, const Function *ff, const std::vector<float> &points, int stride, const std::vector<Triangle> &triangles) {
     const SoftTexture *size = d.color ? d.color : d.depth; const int width = size->width, height = size->height;

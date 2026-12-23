@@ -42,7 +42,8 @@ final class CrowdPainter {
             at.storeBytes(of: Float4(c.band.x, c.band.y, c.band.z, c.hasBands ? 1 : 0), toByteOffset: Self.place + 80, as: Float4.self)
             at.storeBytes(of: Float4(c.hue.x, c.hue.y, c.hue.z, c.mean), toByteOffset: Self.place + 96, as: Float4.self)
             at.storeBytes(of: Float4(c.scarf.x, c.scarf.y, c.scarf.z, c.scarfMean), toByteOffset: Self.place + 112, as: Float4.self)
-            at.storeBytes(of: 1 / Float(figure?.height ?? 1.7), toByteOffset: Self.place + 128, as: Float.self)
+            at.storeBytes(of: Float4(1 / Float(figure?.height ?? 1.7), 0, 0, 0), toByteOffset: Self.place + 128, as: Float4.self)
+            at.storeBytes(of: Float4(c.skin, c.grey, c.limb, c.lift), toByteOffset: Self.place + 144, as: Float4.self)
             if let b = p.basket { held[b.kind, default: [[], [], []]][b.level].append(b.transform) }
             else if let t = p.tool { tools[t.kind, default: []].append(t.transform) }
         }

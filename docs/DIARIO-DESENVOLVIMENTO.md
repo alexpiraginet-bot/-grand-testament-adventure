@@ -1508,7 +1508,10 @@ Defeito achado e ainda aberto: quando ele bate correndo numa parede e para de um
 ### Para o TestFlight
 
 1. **Commit estável anterior:** `d9d98a3`. No Mac do GitHub: 391 testes, 20 pulados por falta das malhas, nenhuma falha; app de iPhone
-   compilado sem assinatura, com 155 MB sem o herói; os três testes de toque no simulador passaram. O resultado do commit desta entrada vai na próxima.
+   compilado sem assinatura, com 155 MB sem o herói; os três testes de toque no simulador passaram.
+   **Commit desta entrada:** `c4f88b9`. No Mac do GitHub: 403 testes, 20 pulados, nenhuma falha; app de iPhone com 155 MB sem o herói, com ícone,
+   privacidade e criptografia conferidos; testes no simulador aprovados
+   ([execução](https://github.com/alexpiraginet-bot/-grand-testament-adventure/actions/runs/51304890234)).
 2. **O que um build assinado pede:**
 
 | Item | Estado |
@@ -1545,9 +1548,42 @@ das listas. O Mac do GitHub confere ícone, manifesto e criptografia dentro do a
 
 - **Textos provisórios:** saíram da tela. O texto portado do original continua igual, porque os testes o comparam; `PlayerText.swift` troca as
   frases na hora de mostrar, e um teste falha se o original ganhar outra frase do tipo.
-- **Privacidade em Ajustes:** diz que o jogo não coleta dados, não usa a internet e guarda o progresso só no aparelho. Conferido no código: não há
-  rede, câmera, localização nem rastreio. Falta o endereço público da política, que o App Store Connect pede.
+- **Privacidade em Ajustes:** diz que o jogo não coleta dados, não usa a internet e guarda o progresso no aparelho e no backup do iPhone, se houver.
+  Conferido no código: não há rede, câmera, localização nem rastreio. Falta o endereço público da política, que o App Store Connect pede.
 - **Configuração `Loja`:** igual à Release, mas ignora os argumentos `-diagnostico-*`, `-medir` e `-qualidade`. *Product › Archive* usa essa
   configuração, e o Mac do GitHub passa a compilar o app de iPhone com ela.
 
 Em iPhone físico, FPS, calor e memória: **sem medição**. Horas e tokens: **sem medição**.
+
+## 23/12/2026 · iPhone em Swift: revisão do tempo e da loja, pele do povo e poeira (Claude, ramo `claude/ios-nativo-swift-250a68`)
+
+Quatro revisores leram o código do tempo, do desenho, do som e da loja, e outros quatro tentaram refutar cada achado. De 24 achados, 22 se confirmaram;
+dois deles repetiam outro, visto por dois revisores. Corrigidos nesta rodada:
+
+- **Jarro de água das casas:** solto, ele deixava para trás o bloco invisível da casa. Bastava andar contra ele para o jarro sair 58 cm do lugar e
+  uma parede invisível ficar ali. Agora os dois são um só: andando, ele fica; na corrida, cai, quebra e o caminho abre. Sem o jarro, a casa não
+  oferece "Encher cantil". Sem a correção, o teste novo falha nas 14 casas experimentadas.
+- **Cacos:** só descansam sobre algo. Antes podiam parar no ar a até 30 cm da borda de uma mesa, ou atravessar as tábuas do píer.
+- **Tempo:** muda também na visita livre e depois da última missão. Jogo recomeçado abre com tempo bom.
+- **Som:** nenhum trovão se perde quando os quadros variam de duração; a troca de volta da chuva não abaixa mais o volume; durante uma ligação
+  nada se acumula para tocar depois. No pátio a chuva soa como fora de casa.
+- **Chuva em casa:** cai no pátio e no terraço, que são abertos. Só os quartos e a varanda têm teto, e o que está neles fica seco.
+- **Panos na corda:** a luz acompanhava o lado errado do pano inclinado, e as pontas saíam até 5,6 cm da corda.
+- **Loja:** arquivar o app agora falha se faltar um modelo privado ou se ele não for o registrado. Conferido neste PC com o mesmo script em quatro
+  casos; no Xcode, ainda não. A mensagem de erro não manda mais reinstalar, o que apagaria o progresso. O episódio diz onde termina.
+  A chave do cache no GitHub inclui a pasta da oficina, e o `.DS_Store` do Finder não trava mais o gerador.
+
+Fica aberto: o link da política de privacidade dentro do app, que depende do endereço público.
+
+- **Pele do povo:** braços e pernas eram de duas a cinco vezes mais escuros que o rosto em quase todas as figuras. A diferença foi medida em cada
+  uma (`ios/tools/oficina/pele.py`) e corrigida. Cada pessoa tem ainda um tom de pele próprio, e cerca de uma em quatro tem cabelo grisalho.
+- **Vento na rua:** a roupa do povo mexe, e a terra seca levanta uma poeira baixa e discreta.
+- **Prévia deste PC:** fechava ao abrir, porque reservava menos espaço por vértice do que o desenho das pessoas passou a usar. Era defeito da
+  ferramenta, não do jogo; agora ela recusa a compilação nesse caso.
+
+Tentativas rejeitadas: poeira que só nascia no meio exato do caminho e não se via; véu amarelo, que de longe parecia cabelo loiro.
+
+Visto e ainda aberto: furos escuros no cabelo branco do ancião; rolo da esteira que parece um tronco; poças da rua com cara de mancha chapada.
+
+Evidências locais: `shots/ios-2026-12-23/` (`pele-antes-e-agora.jpg`, `jarro-quebra.jpg`, `chuva-na-casa.jpg`). Em iPhone físico: **sem medição**.
+Horas e tokens: **sem medição**.

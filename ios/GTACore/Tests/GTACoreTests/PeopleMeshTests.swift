@@ -116,7 +116,7 @@ final class PeopleMeshTests: XCTestCase {
     func testClothesHaveTheColourOfWoolAndLinen() throws {
         for id in PersonCatalog.cast {
             let male = try XCTUnwrap(People.catalog.people[id]).rig.male
-            var seen = Set<Int>(), banded = 0
+            var seen = Set<Int>(), banded = 0, skins = Set<Int>(), old = 0
             for k in 0..<80 {
                 let c = clothLook(figure: id, palette: k % 8, male: male, id: k), mid = clothLook(figure: "", palette: k % 8, male: male, id: k).gain * 0.25
                 let light = mid.x * 0.2126 + mid.y * 0.7152 + mid.z * 0.0722
@@ -124,9 +124,14 @@ final class PeopleMeshTests: XCTestCase {
                 XCTAssertTrue(c.gain.x > 0 && c.gain.x < 40 && c.mean > 0.02)
                 seen.insert(Int(light * 1000))
                 if c.hasBands { banded += 1 }
+                XCTAssertTrue(c.skin >= 0.7 && c.skin <= 1.2 && c.grey >= 0 && c.grey < 0.9)
+                XCTAssertTrue(c.lift >= 1 && c.lift < 5 && c.limb * c.lift > 0.1 && c.limb * c.lift < 0.25, id)
+                skins.insert(Int(c.skin * 100))
+                if c.grey > 0 { old += 1 }
             }
             XCTAssertGreaterThan(seen.count, 40)
             XCTAssertTrue(banded > 15 && banded < 65)
+            XCTAssertTrue(skins.count > 25 && old > 8 && old < 40, "\(id): \(skins.count) \(old)")
         }
     }
 

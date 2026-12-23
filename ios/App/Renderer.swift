@@ -73,7 +73,7 @@ struct FrameState {
     private var sail: (cloth: SailCloth, instance: Int)?
     private let landPipeline, mirrorLand, distantPipeline, mirrorDistant: MTLRenderPipelineState
     private let lakePipeline, skyPipeline, mirrorSky, coverPipeline, contactPipeline, coverShadow: MTLRenderPipelineState
-    private let rainPipeline, splashPipeline: MTLRenderPipelineState
+    private let rainPipeline, splashPipeline, dustPipeline: MTLRenderPipelineState
     private let shore: LakeShore
     /// The things out of their place.
     private var moved: [LoosePieces.Run] = []
@@ -108,6 +108,7 @@ struct FrameState {
         wakePipeline = try make.scene("wakeVertex", "wakeFragment", blend: true)
         rainPipeline = try make.scene("rainVertex", "rainFragment", blend: true)
         splashPipeline = try make.scene("splashVertex", "splashFragment", blend: true)
+        dustPipeline = try make.scene("dustVertex", "dustFragment", blend: true)
         contactPipeline = try make.scene("contactVertex", "contactFragment", blend: true)
         coverShadow = try make.shadow("coverShadow")
         cover = GroundCover(assets.coverField, plantRange: assets.settings.plantRange, dryRange: assets.settings.dryRange)
@@ -208,7 +209,20 @@ struct FrameState {
         if s.rings.count == 4 { u.rings = (s.rings[0], s.rings[1], s.rings[2], s.rings[3]) }
         u.air = Float4(Float(s.air.sway), Float(s.air.clock), Float(s.air.chop), Float(s.air.rain))
         u.weather = Float4(Float(s.air.cloud), Float(s.air.wet), Float(s.air.flash), Float(s.roof?.plan.rot ?? 0))
-        if let plan = s.roof?.plan { u.roof = Float4(Float(plan.x), Float(plan.z), Float(plan.w / 2), Float(plan.d / 2)) }
+        if let home = s.roof {
+            // The rear rooms and the porch have a roof. The court between them is open to the rain.
+            let plan = home.plan, slabs = home.roofs.map { solid(plan, $0) }
+            u.yard = Float4(Float(plan.x), Float(plan.z), Float(plan.w / 2), Float(plan.d / 2))
+            u.eaves.z = Float(plan.y)
+            if let o = slabs.first {
+                u.roof = Float4(Float(o.x), Float(o.z), Float(o.hx), Float(o.hz))
+                (u.eaves.x, u.eaves.w) = (Float(o.bottom), Float(o.top))
+            }
+            if slabs.count > 1 {
+                u.porch = Float4(Float(slabs[1].x), Float(slabs[1].z), Float(slabs[1].hx), Float(slabs[1].hz))
+                u.eaves.y = Float(slabs[1].bottom)
+            }
+        }
         buffer.contents().storeBytes(of: u, as: FrameUniforms.self)
         if mirror { buffer.contents().storeBytes(of: mirrored(u), toByteOffset: Self.mirrorOffset, as: FrameUniforms.self) }
 
@@ -575,8 +589,17 @@ struct FrameState {
             e.setVertexBytes(halos, length: min(halos.count, 100) * MemoryLayout<Hearths.Halo>.stride, index: 2)
             e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6, instanceCount: min(halos.count, 100))
         }
-        if u.air.w > 0.01 { drawRain(e, u.air.w) }
+        if u.air.w > 0.01 { drawRain(e, u.air.w) } else if u.air.z > 1.35, u.weather.y < 0.25 { drawDust(e) }
         e.endEncoding()
+    }
+
+    private func drawDust(_ e: MTLRenderCommandEncoder) {
+        e.setCullMode(.none)
+        e.setVertexTexture(assets.heights, index: 0)
+        e.setVertexTexture(assets.soilMap, index: 3)
+        e.setVertexTexture(assets.regionHeights, index: 5)
+        e.setRenderPipelineState(dustPipeline)
+        e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6, instanceCount: settings.raindrops > 2000 ? 90 : 45)
     }
 
     /// Drops in the air around the eye, and where they strike the ground around him. Everything comes from their numbers.

@@ -15,6 +15,12 @@ public struct ClothLook: Sendable {
     public let hasBands: Bool
     /// The scarf that one figure wears in red: its colour, and its mean brightness in the texture or 0 for the others.
     public let scarf: Float3, scarfMean: Float
+    /// Ten faces walk the streets many times over. Each person has a skin of their own, as a factor on the texture, and hair from as it
+    /// is, 0, to grey, 1.
+    public let skin: Float, grey: Float
+    /// Arms and legs are two to five times darker than the face in these textures. `limb` is their middle brightness and `lift` what
+    /// brings that to the brightness of the face.
+    public let limb: Float, lift: Float
 }
 
 /// Mean linear colour of the dyed part of each texture, measured with ios/tools/oficina/roupas.py.
@@ -23,9 +29,15 @@ private let woven: [String: Float3] = [
     "cordoeiro": [0.2649, 0.1331, 0.0639], "tecela": [0.0224, 0.0257, 0.0179], "escriba": [0.3623, 0.2892, 0.2111], "viajante": [0.0476, 0.0568, 0.0733],
     "hortela": [0.295, 0.177, 0.0791], "anciao": [0.0724, 0.0212, 0.012],
 ]
+/// Middle brightness of the skin of the limbs and of the face, measured with ios/tools/oficina/pele.py.
+private let bare: [String: (limb: Float, face: Float)] = [
+    "padeira": (0.15, 0.228), "pescador": (0.09, 0.196), "oleiro": (0.085, 0.189), "feirante": (0.085, 0.135), "cordoeiro": (0.09, 0.213),
+    "tecela": (0.13, 0.205), "escriba": (0.095, 0.197), "viajante": (0.065, 0.146), "hortela": (0.21, 0.256), "anciao": (0.036, 0.187),
+]
 private let forMen = [0xDDD0B4, 0xA27860, 0x9AA388, 0xB98A72, 0x8797A3, 0xCDBF9F, 0x90644E, 0xC4A062].map { linearColor(UInt32($0)) }
 private let forWomen = [0xD09C8A, 0xA0B5BD, 0xD8AE66, 0xB88A6E, 0xAEBA95, 0xE0D2B4, 0xB08E9C, 0xA0A375].map { linearColor(UInt32($0)) }
-private let scarves = [0xE2D5B8, 0x8F4C3E, 0xC99A55, 0x7C93A6, 0xD9C6A0, 0x8E6F55].map { linearColor(UInt32($0)) }
+/// No weld yellow here: over the head it looked like fair hair.
+private let scarves = [0xE2D5B8, 0x8F4C3E, 0x7F8C63, 0x7C93A6, 0xD9C6A0, 0x8E6F55].map { linearColor(UInt32($0)) }
 /// Madder, woad and walnut, for the bands.
 private let bands = [0x6E2F2A, 0x34465E, 0x4E3524].map { linearColor(UInt32($0)) }
 
@@ -38,5 +50,10 @@ public func clothLook(figure: String, palette: Int, male: Bool, id: Int) -> Clot
     let gain = goal / base, band = bands[Int(dice.next() * 2.999)]
     let light = base.x * 0.2126 + base.y * 0.7152 + base.z * 0.0722
     let hasBands = dice.next() < (male ? 0.62 : 0.4), scarf = scarves[Int(dice.next() * 5.999)]
-    return ClothLook(gain: gain, hue: base / (base.x + base.y + base.z), mean: light, band: band, hasBands: hasBands, scarf: scarf, scarfMean: figure == "hortela" ? 0.0441 : 0)
+    // These come last, so the clothes of everybody stay as they were.
+    let tone = Float(dice.next()), aged = dice.next(), lightest: Float = figure == "viajante" ? 1.05 : 1.2
+    let skin = 0.7 + (lightest - 0.7) * tone, grey = aged > 0.72 ? Float(0.3 + 0.55 * (aged - 0.72) / 0.28) : 0
+    // A little under the face: the sun and the work are on them.
+    let limb = bare[figure]?.limb ?? 1, lift = bare[figure].map { max(1, 0.86 * $0.face / $0.limb) } ?? 1
+    return ClothLook(gain: gain, hue: base / (base.x + base.y + base.z), mean: light, band: band, hasBands: hasBands, scarf: scarf, scarfMean: figure == "hortela" ? 0.0441 : 0, skin: skin, grey: grey, limb: limb, lift: lift)
 }

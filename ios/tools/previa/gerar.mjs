@@ -17,9 +17,12 @@ for (const [, stage, result, name, args] of text.matchAll(/^(vertex|fragment) (\
   list.push({ stage, result, name, pass, derives: true });
 }
 let out = 'struct Function { const char *name; int words; const int *flat; int flatCount; bool derives; void (*place)(const SoftDraw &, uint, uint, float *); void (*shade)(const SoftDraw &, const float *, bool, float4 *); };\n';
+// The room that raster.cpp keeps for what a vertex hands on. A larger struct would write over the stack.
+out += 'enum { mostWords = 64 };\n';
 for (const f of list) {
   const flat = structs[f.result] ?? [];
   if (flat.length) out += `static const int flat_${f.name}[] = { ${flat.map(m => `(int)offsetof(${f.result}, ${m}) / 4, (int)(offsetof(${f.result}, ${m}) + sizeof(${f.result}::${m}) - 1) / 4`).join(', ')} };\n`;
+  if (f.stage === 'vertex') out += `static_assert(sizeof(${f.result}) <= 4 * mostWords, "${f.result} is larger than the room in raster.cpp");\n`;
   out += f.stage === 'vertex' ? `static void run_${f.name}(const SoftDraw &d, uint id, uint instance, float *out) { *(${f.result} *)out = ${f.name}(${f.pass.join(', ')}); }\n`
     : `static void run_${f.name}(const SoftDraw &d, const float *in, bool front, float4 *out) { ${f.result === 'float4' ? '*out = ' : ''}${f.name}(${f.pass.join(', ')}); }\n`;
 }

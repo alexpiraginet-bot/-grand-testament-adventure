@@ -25,7 +25,10 @@ struct Frame {
     float4 roads;        // metres and number of the squares of the map of the roads on each side, texels of a page without and with its margin
     float4 air;          // how far plants and cloth bend, seconds of the wind, height of the waves, rain; 1, the time, 1 and 0 in the breeze
     float4 weather;      // clouds, wet ground, light of a flash; turn of the house below
-    float4 roof;         // the house where he is: middle and half sizes, or nothing
+    float4 roof;         // the slab over the rear rooms of the house where he is: middle and half sizes, or nothing
+    float4 porch;        // the same for its porch
+    float4 yard;         // the same for the whole house
+    float4 eaves;        // height of the underside of both slabs, of the floor, and of the terrace
 };
 
 /// At ten kilometres from the village a float has steps of one millimetre. Both matrices start at `origin`, near the eye.
@@ -127,12 +130,29 @@ static float3 shadeDry(float3 albedo, float roughness, float3 n, float3 v, float
 }
 
 /// The same in the rain: what looks up is dark and smooth, and shows the sky at a low angle. `open` keeps the rooms dry.
+static bool within(float2 p, float4 box, constant Frame &f) {
+    float c = cos(f.weather.w), s = sin(f.weather.w);
+    float2 d = p - box.xy;
+    return abs(c * d.x - s * d.y) < box.z && abs(s * d.x + c * d.y) < box.w;
+}
+
+/// Where no rain falls in the house he is in.
+static bool underRoof(float3 p, constant Frame &f) {
+    if (f.roof.z <= 0) return false;
+    return (p.y < f.eaves.x && within(p.xz, f.roof, f)) || (p.y < f.eaves.y && within(p.xz, f.porch, f));
+}
+
 static float3 shade(float3 albedo, float roughness, float3 n, float3 v, float light, constant Frame &f, float open = 1, float2 mirrorLike = float2(0.04, 1)) {
     float soaked = f.weather.y * saturate(n.y * 1.3 + 0.22) * smoothstep(0.28, 0.72, open);
     if (soaked < 0.004) return shadeDry(albedo, roughness, n, v, light, f, open, mirrorLike);
     // Clods and tufts hide most of that light from each other: only a smooth surface mirrors the sky.
     float film = pow(1 - saturate(dot(n, v)), 5) * soaked * saturate(n.y) * (1 - 0.78 * smoothstep(0.35, 0.85, roughness));
     return shadeDry(albedo * (1 - 0.44 * soaked), mix(roughness, max(0.14f, roughness * 0.45f), soaked), n, v, light, f, open, mirrorLike) + f.skyLight.rgb / M_PI_F * film * 0.42;
+}
+
+/// The same for what may stand in a room, where the rain does not reach.
+static float3 shadeIn(float3 at, float3 albedo, float roughness, float3 n, float3 v, float light, constant Frame &f, float open = 1) {
+    return underRoof(at, f) ? shadeDry(albedo, roughness, n, v, light, f, open) : shade(albedo, roughness, n, v, light, f, open);
 }
 
 /// What the ground in the sun gives back to the side of a body that is turned away from it, so that a face against the light can be read.
@@ -772,13 +792,13 @@ static float3 sceneryPlace(SceneryVertex v, SceneryInstance i, SceneryPiece piec
     if (piece.kind.y == 1) {
         // A cloth on its rope: the push of the air on its face against its weight, about 250 g a square metre. The lower half is freer.
         float3 along = turned(float3(1, 0, 0), q), face = turned(float3(0, 0, 1), q), from = p - at;
-        float hang = max(-from.y, 0.0f), side = dot(from, along), thick = dot(from, face), into = dot(float2(0.894, 0.447), face.xz);
+        float side = dot(from, along), drop = from.y - along.y * side, hang = max(-drop, 0.0f), thick = dot(from, face), into = dot(float2(0.894, 0.447), face.xz);
         float breath = 0.66 + 0.26 * sin(t * 0.83 + at.x * 0.27 + at.z * 0.31) + 0.17 * sin(t * 2.1 + at.x * 1.7 - at.z * 1.1), speed = 1.26 * f.air.z * breath;
         float lean = atan(0.25 * into * speed * speed) * (0.8 + 0.2 * saturate(hang)), loose = hang * min(0.016f * speed * speed + 0.012f, 0.11f);
         float ripple = loose * (sin(hang * 5.2 - t * 5.4 + side * 1.9 + at.x * 3.1) + 0.45 * sin(hang * 2.3 - t * 3.3 - side * 5.1 + at.z * 2.3));
         float c = cos(lean), s = sin(lean);
-        p = at + along * side + face * (thick * c + hang * s + ripple) + float3(0, thick * s - hang * c + max(from.y, 0.0f), 0);
-        normal = normalize(along * dot(normal, along) + face * (dot(normal, face) * c + normal.y * s) + float3(0, normal.y * c - dot(normal, face) * s, 0));
+        p = at + along * side + face * (thick * c + hang * s + ripple) + float3(0, thick * s - hang * c + max(drop, 0.0f), 0);
+        normal = normalize(along * dot(normal, along) + face * (dot(normal, face) * c - normal.y * s) + float3(0, normal.y * c + dot(normal, face) * s, 0));
     }
     return p;
 }
@@ -833,7 +853,7 @@ fragment float4 sceneryFragment(SceneryVaryings in [[stage_in]], bool front [[fr
     float3 n = normalize(in.normal) * (front ? 1.0 : -1.0), v = normalize(f.eye.xyz - in.world);
     if (mirrored) {
         float light = dot(n, f.sun.xyz) > 0 ? sunlight(in.world, n, f, shadowMap, true) : 0;
-        return float4(withFog(shade(albedo * (1 - m.surface.y), m.surface.x, n, v, light, f) + m.emissive.rgb, in.world, f), alpha);
+        return float4(withFog(shadeIn(in.world, albedo * (1 - m.surface.y), m.surface.x, n, v, light, f) + m.emissive.rgb, in.world, f), alpha);
     }
     float3 relief = (surfaceSample(normalMap, in.uv, flags).xyz * 2 - 1) * float3(m.surface.z, -m.surface.w, 1);
     float3 bent = bend(n, in.world, in.uv, relief);
@@ -841,7 +861,7 @@ fragment float4 sceneryFragment(SceneryVaryings in [[stage_in]], bool front [[fr
     float facing = dot(n, f.sun.xyz);
     float light = facing > 0 ? sunlight(in.world, n, f, shadowMap) : 0;
     if (reflecting) return float4(withFog(shadeCourt(albedo, m.surface.y, roughness, bent, v, light, f, around) + m.emissive.rgb, in.world, f), alpha);
-    float3 color = shade(albedo * (1 - m.surface.y), roughness, bent, v, light, f) + m.emissive.rgb + hearth(albedo, bent, in.world, f);
+    float3 color = shadeIn(in.world, albedo * (1 - m.surface.y), roughness, bent, v, light, f) + m.emissive.rgb + hearth(albedo, bent, in.world, f);
     if (flags & 2) {
         // Daylight through the leaves.
         color += albedo * (max(-n.y, 0.0) * 0.17 + 0.045);
@@ -1440,14 +1460,36 @@ struct PersonVaryings {
     float4 band [[flat]];
     float4 mean [[flat]];
     float4 veil [[flat]];
+    float4 body [[flat]];    // ClothLook.skin, .grey, .limb and .lift
     float roughness [[flat]];
     float fade [[flat]];
 };
 
+/// The skin and the hair of this person, from the texture that many share.
+static float3 own(float3 texel, PersonVaryings in) {
+    float sum = max(texel.r + texel.g + texel.b, 0.0008f), light = dot(texel, float3(0.2126, 0.7152, 0.0722));
+    float3 hue = texel / sum;
+    // Skin is warm and neither black nor pale, so eyes, teeth, hair and white beards stay.
+    float skin = smoothstep(0.37, 0.43, hue.r) * (1 - smoothstep(0.36, 0.42, hue.g)) * smoothstep(0.02, 0.06, light);
+    if (in.mean.w > 0) {
+        // On the body: bare arms, and the legs above the straps of the sandals.
+        float side = abs(in.cloth.x), up = in.cloth.y;
+        float place = max(smoothstep(0.1, 0.13, side) * step(0.3, up), smoothstep(0.03, 0.05, up) * (1 - smoothstep(0.26, 0.31, up))) * (1 - in.cloth.z);
+        float limb = place * smoothstep(0.42, 0.47, hue.r) * smoothstep(0.004, 0.012, light);
+        // The darkest parts rise more, so that no black patch stays.
+        texel *= mix(1.0f, in.body.w * pow(clamp(light / in.body.z, 0.15f, 3.0f), -0.38f), limb);
+        skin = max(skin, limb);
+    }
+    float3 out = texel * mix(float3(1), pow(float3(in.body.x), float3(0.86, 1.0, 1.14)), skin);
+    // Hair, brows and beard are the dark parts of the head.
+    float hair = step(0.8, in.cloth.y) * (1 - smoothstep(0.022, 0.07, light)) * (1 - 0.7 * skin);
+    return mix(out, float3(1.0, 0.95, 0.88) * (light * 2.6 + 0.045), hair * in.body.y);
+}
+
 /// The texture with the colour of his clothes. Cloth is told from leather, skin and hair by its place and by its colour in the texture.
 static float3 dressed(float3 texel, PersonVaryings in) {
     float width = fwidth(in.cloth.x), sum = max(texel.r + texel.g + texel.b, 0.0008f), up = in.cloth.y;
-    if (in.mean.w <= 0) return texel;
+    if (in.mean.w <= 0) return own(texel, in);
     float light = dot(texel, float3(0.2126, 0.7152, 0.0722)), ratio = light / in.mean.w;
     float3 hue = texel / sum;
     float alike = 1 - smoothstep(0.13, 0.24, length(hue - in.mean.rgb)), pale = 1 - smoothstep(2.3, 4.2, ratio);
@@ -1457,21 +1499,34 @@ static float3 dressed(float3 texel, PersonVaryings in) {
     float edge = 0.0075, line = in.band.w * smoothstep(0.75, 1.0, in.cloth.z) * (1 - smoothstep(edge - width, edge + width, abs(abs(in.cloth.x) - 0.047)));
     // Folds are deeper in the dark textures than light wool shows them.
     float3 gain = mix(in.gain.rgb, in.band.rgb, line * 0.92f) * pow(max(ratio, 0.12f), -0.32f);
-    float3 out = texel * mix(float3(1), gain, amount);
+    float3 out = mix(own(texel, in), texel * gain, amount);
     // The red scarf of one figure has another colour on each woman.
     float scarf = in.veil.w > 0 ? smoothstep(0.64, 0.76, hue.r) * smoothstep(0.004, 0.012, light) : 0;
     return mix(out, in.veil.rgb * pow(light / max(in.veil.w, 0.001f), 0.72f), scarf);
 }
 
 /// `joints` holds the 31 of the skeleton, then the place in the world, then the colours of the clothes, how much of him is seen, and one over his height.
+/// The wind on the skirt of somebody of the streets: it lifts the side away from the wind and presses the other against the legs.
+static float3 inTheWind(float3 at, float3 normal, float up, float cloth, constant Frame &f) {
+    float free = saturate((0.56 - up) * 3.0) * cloth;
+    if (free <= 0.001) return at;
+    float2 wind = float2(0.894, 0.447);
+    float t = f.air.y, breath = 0.66 + 0.26 * sin(t * 0.83 + at.x * 0.27 + at.z * 0.31) + 0.17 * sin(t * 2.1 + at.x * 1.7 - at.z * 1.1);
+    float speed = 1.26 * f.air.z * breath, lee = dot(normalize(normal).xz, wind), push = min(0.0042f * speed * speed, 0.11f);
+    float wave = sin(up * 19 + t * 6.1 + at.x * 2.3 - at.z * 1.9) + 0.5 * sin(up * 31 + t * 9.7 - at.x * 4.1);
+    float away = free * free * push * (lee > 0 ? 0.45 + 0.55 * lee : 0.45 + 0.35 * lee) + free * push * 0.16 * wave * saturate(lee + 0.4);
+    return at + float3(wind.x * away, abs(away) * 0.18, wind.y * away);
+}
+
 vertex PersonVaryings personVertex(uint id [[vertex_id]], const device SkinnedVertex *v [[buffer(0)]], constant Frame &f [[buffer(1)]],
                                    const device float4x4 *joints [[buffer(4)]], const device float *strength [[buffer(5)]],
                                    constant float2 &part [[buffer(6)]]) {
     PersonVaryings out;
     float4x4 m = joints[31] * skin(v[id], joints);
     out.world = (m * float4(float3(v[id].position), 1)).xyz;
-    out.position = seen(out.world, f);
     out.normal = (m * float4(float3(v[id].normal), 0)).xyz;
+    if (part.y > 0) out.world = inTheWind(out.world, out.normal, v[id].position[1] * joints[33][0].x, strength[id], f);
+    out.position = seen(out.world, f);
     out.uv = float2(v[id].uv[0], 1 - v[id].uv[1]);
     float4x4 look = joints[32];
     out.cloth = float3(v[id].position[0] * joints[33][0].x, v[id].position[1] * joints[33][0].x, part.y > 0 ? strength[id] : 0);
@@ -1479,6 +1534,7 @@ vertex PersonVaryings personVertex(uint id [[vertex_id]], const device SkinnedVe
     out.band = look[1];
     out.mean = part.y > 0 ? look[2] : float4(0);
     out.veil = look[3];
+    out.body = joints[33][1];
     out.roughness = part.x;
     out.fade = look[0].w;
     return out;
@@ -1501,7 +1557,7 @@ fragment float4 personFragment(PersonVaryings in [[stage_in]], bool front [[fron
     float3 relief = (normalMap.sample(repeatSampler, in.uv).xyz * 2 - 1) * float3(0.34, -0.34, 1);
     float2 surface = surfaceMap.sample(repeatSampler, in.uv).rg;
     float3 bent = bend(n, in.world, in.uv, relief);
-    return float4(withFog(shade(albedo, in.roughness * surface.g, bent, v, light, f, 1 + 0.42 * (surface.r - 1)) + bounced(albedo, bent, f) * surface.r + hearth(albedo, bent, in.world, f), in.world, f), seen);
+    return float4(withFog(shadeIn(in.world, albedo, in.roughness * surface.g, bent, v, light, f, 1 + 0.42 * (surface.r - 1)) + bounced(albedo, bent, f) * surface.r + hearth(albedo, bent, in.world, f), in.world, f), seen);
 }
 
 /// Baskets are stretched to the hands, so the normal turns with the inverse of each axis.
@@ -1524,7 +1580,7 @@ fragment float4 basketFragment(Varyings in [[stage_in]], bool front [[front_faci
     if (mirrored && in.world.y < -0.01) discard_fragment();
     float3 n = normalize(in.normal) * (front ? 1.0 : -1.0), v = normalize(f.eye.xyz - in.world);
     float light = dot(n, f.sun.xyz) > 0 ? sunlight(in.world, n, f, shadowMap, mirrored) : 0;
-    return float4(withFog(shade(in.color, 0.91, n, v, light, f), in.world, f), 1);
+    return float4(withFog(shadeIn(in.world, in.color, 0.91, n, v, light, f), in.world, f), 1);
 }
 
 vertex float4 staticShadow(uint id [[vertex_id]], uint instance [[instance_id]], const device StaticVertex *v [[buffer(0)]],
@@ -1915,13 +1971,6 @@ struct RainVaryings {
 
 constant float2 rainCorners[6] = { float2(-1, 0), float2(1, 0), float2(-1, 1), float2(-1, 1), float2(1, 0), float2(1, 1) };
 
-static bool underRoof(float2 p, constant Frame &f) {
-    if (f.roof.z <= 0) return false;
-    float c = cos(f.weather.w), s = sin(f.weather.w);
-    float2 d = p - f.roof.xy;
-    return abs(c * d.x - s * d.y) < f.roof.z && abs(s * d.x + c * d.y) < f.roof.w;
-}
-
 /// A drop is a short line along its fall, as the eye sees it. The box of drops goes with the eye, each drop stays where it is in the world.
 vertex RainVaryings rainVertex(uint id [[vertex_id]], uint instance [[instance_id]], constant Frame &f [[buffer(1)]]) {
     RainVaryings out;
@@ -1936,7 +1985,7 @@ vertex RainVaryings rainVertex(uint id [[vertex_id]], uint instance [[instance_i
     float range = length(ray);
     float3 side = normalize(cross(way, ray / max(range, 0.01f)));
     at += way * (q.y - 0.5) * (0.17 + 0.09 * a) + side * q.x * (0.0011 + range * 0.00058);
-    bool hidden = range < 0.9 || underRoof(at.xz, f);
+    bool hidden = range < 0.9 || underRoof(at, f);
     out.position = hidden ? float4(0, 0, -1, 1) : seen(at, f);
     out.uv = q;
     out.color = f.skyLight.rgb / M_PI_F * 0.95 + f.sunColor.rgb * 0.03;
@@ -1955,9 +2004,12 @@ vertex RainVaryings splashVertex(uint id [[vertex_id]], uint instance [[instance
     float2 q = rainCorners[id], seed = float2(float(instance % 89), float(instance / 89)), hero = float2(f.right.w, f.up.w);
     float clock = f.eye.w / 0.24 + hash(seed) * 31, turn = floor(clock), age = clock - turn;
     float2 spot = float2(hash(seed + turn * 0.071 + 3.3), hash(seed + turn * 0.113 + 8.9)), at = hero + (fract(spot - hero / 17) - 0.5) * 17;
-    float ground = max(groundAt(at, f, heights, region), 0.0f), range = distance(float3(at.x, ground, at.y), f.eye.xyz), size = 0.018 + 0.05 * age;
+    float ground = max(groundAt(at, f, heights, region), 0.0f);
+    // The floor of the court, and the terrace for who is up there.
+    if (f.yard.z > 0 && within(at, f.yard, f)) ground = f.eye.y > f.eaves.w && within(at, f.roof, f) ? f.eaves.w : max(ground, f.eaves.z);
+    float range = distance(float3(at.x, ground, at.y), f.eye.xyz), size = 0.018 + 0.05 * age;
     float3 across = normalize(cross(float3(0, 1, 0), f.forward.xyz)), world = float3(at.x, ground + 0.004, at.y) + across * q.x * size + float3(0, q.y * size * 1.1 * (1 - 0.5 * age), 0);
-    out.position = underRoof(at, f) ? float4(0, 0, -1, 1) : seen(world, f);
+    out.position = underRoof(world, f) ? float4(0, 0, -1, 1) : seen(world, f);
     out.uv = float2(q.x, q.y);
     out.color = f.skyLight.rgb / M_PI_F * 1.1 + f.sunColor.rgb * 0.05;
     out.alpha = 0.5 * (1 - age) * (1 - smoothstep(7.0, 12.0, range));
@@ -1967,6 +2019,35 @@ vertex RainVaryings splashVertex(uint id [[vertex_id]], uint instance [[instance
 fragment float4 splashFragment(RainVaryings in [[stage_in]]) {
     float bowl = in.uv.x * in.uv.x, edge = abs(in.uv.y - bowl * 0.85);
     return float4(in.color, in.alpha * (1 - smoothstep(0.02, 0.24, edge)) * (1 - smoothstep(0.8, 1.0, abs(in.uv.x))));
+}
+
+/// Dry earth that a strong wind lifts from the streets: low veils that run with it and thin out.
+vertex RainVaryings dustVertex(uint id [[vertex_id]], uint instance [[instance_id]], constant Frame &f [[buffer(1)]], texture2d<float> heights [[texture(0)]],
+                               texture2d<float> soilMap [[texture(3)]], texture2d<float> region [[texture(5)]]) {
+    RainVaryings out;
+    float2 q = rainCorners[id], seed = float2(float(instance % 31), float(instance / 31)), wind = float2(0.894, 0.447), hero = float2(f.right.w, f.up.w);
+    float clock = f.eye.w / (2.6 + 2.2 * hash(seed + 2.7)) + hash(seed + 0.9) * 13, turn = floor(clock), age = clock - turn;
+    float2 at = float2(hash(seed + turn * 0.093 + 4.1), hash(seed + turn * 0.127 + 7.7));
+    at = hero + (fract(at - hero / 30) - 0.5) * 30 + wind * (age - 0.5) * (2.6 + 2.0 * hash(seed + 6.3)) * min(f.air.z, 3.0f);
+    // Only where feet keep the ground bare: 0.5 in the yards of the village, up to 1 in the middle of a way, 0 in the grass. The beach is stones.
+    float worn = soilMap.sample(smoothClampSampler, (at - f.soil.xy) / f.soil.zw, level(0)).r;
+    float ground = groundAt(at, f, heights, region), bare = smoothstep(0.3, 0.49, worn) * (0.6 + 0.4 * smoothstep(0.5, 0.8, worn)) * smoothstep(0.7, 2.0, ground), range = distance(float3(at.x, ground, at.y), f.eye.xyz), wide = (0.55 + 0.7 * hash(seed + 9.1)) * (0.6 + 0.9 * age);
+    float3 across = normalize(cross(float3(0, 1, 0), float3(at.x, ground, at.y) - f.eye.xyz + float3(0.001, 0, 0)));
+    float3 world = float3(at.x, ground - 0.03, at.y) + across * q.x * wide + float3(0, q.y * wide * (0.42 + 0.3 * age), 0);
+    float much = saturate((f.air.z - 1.35) * 0.7) * saturate(1 - f.weather.y * 4) * bare;
+    out.position = much < 0.01 || ground < 0.2 || range < 1.6 || (f.yard.z > 0 && within(at, f.yard, f)) ? float4(0, 0, -1, 1) : seen(world, f);
+    out.uv = q;
+    out.color = float3(0.47, 0.37, 0.26) * (f.skyLight.rgb + f.sunColor.rgb * 0.45) / M_PI_F;
+    out.alpha = 0.55 * much * sin(age * M_PI_F) * smoothstep(1.6, 4.0, range) * (1 - smoothstep(13.0, 19.0, range));
+    return out;
+}
+
+fragment float4 dustFragment(RainVaryings in [[stage_in]]) {
+    float2 p = float2(in.uv.x, in.uv.y * 2 - 0.7);
+    // Torn by the wind, not a round ball.
+    float torn = noise(float2(in.uv.x * 2.6, in.uv.y * 3.4) + in.color.xy * 40 + in.position.xy * 0.004);
+    float cloud = (1 - smoothstep(0.1, 1.0, length(p * float2(1.0, 0.8)) + (torn - 0.5) * 0.7)) * (0.55 + 0.75 * torn);
+    return float4(in.color, in.alpha * cloud * smoothstep(0.0, 0.3, in.uv.y));
 }
 
 // MARK: Contact shade
