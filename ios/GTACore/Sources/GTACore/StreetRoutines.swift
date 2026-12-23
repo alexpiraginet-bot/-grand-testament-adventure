@@ -51,7 +51,7 @@ final class RoutinePlanner {
     }
 
     func r() -> Double { random.next() }
-    func free(_ p: Vec2, _ d: Double = 1.19) -> Bool { !bodies.blocked(p.x, p.z, d - residentRadius) && space.clear(p, p) }
+    func free(_ p: Vec2, _ d: Double = 1.19, vendor: Bool = false) -> Bool { !bodies.blocked(p.x, p.z, d - residentRadius) && space.clear(p, p, vendor: vendor) }
 
     /// Distinct people and dyes for those who trade or meet close to each other.
     private func wardrobe(_ p: Vec2, _ job: Job) -> (model: Wardrobe, palette: Int) {
@@ -217,6 +217,7 @@ final class RoutinePlanner {
         if let bakery { errands(bakery) }
         if let harbor = plan.harbor { carriers(harbor) }
         if let region = plan.region { townsfolk(region) }
+        throng()
         return people
     }
 

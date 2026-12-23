@@ -31,6 +31,9 @@ public final class StreetCrowd {
         didSet { if activity != oldValue { last = Vec2(.infinity, .infinity) } }
     }
 
+    /// Whoever is behind the camera gives way to those before it when there are too many. Not in the web version.
+    public var favoursView = false
+
     private let bodies = StreetNeighbours()
     private let space: StreetSpace
     private let motion: StreetMotion
@@ -85,8 +88,8 @@ public final class StreetCrowd {
     }
 
     /// Advances everybody near the hero. `eye` is the camera on the ground plane; people avoid standing between it and
-    /// the hero. `inLane` is false while the hero is above the street, on a roof.
-    public func update(player: Vec2, dt: Double, companions: [Companion] = [], eye: Vec2? = nil, inLane: Bool = true) {
+    /// the hero. `inLane` is false while the hero is above the street, on a roof. `way`: how far a rider needs the street free.
+    public func update(player: Vec2, dt: Double, companions: [Companion] = [], eye: Vec2? = nil, inLane: Bool = true, way: Vec2? = nil) {
         let range = activity.range
         if squared(last, player) > 2.8 * 2.8 || !last.x.isFinite {
             last = player
@@ -111,6 +114,10 @@ public final class StreetCrowd {
                 if d < range * range { ranked.append(r) }
             }
         }
+        if favoursView, let eye {
+            let dx = player.x - eye.x, dz = player.z - eye.z
+            for r in ranked where distances[r.id] > 64 && (r.pos.x - eye.x) * dx + (r.pos.z - eye.z) * dz < 0 { distances[r.id] *= 6 }
+        }
         // Prefer the previous occupant at the edge of a full budget, so distant people do not flicker.
         func order(_ r: Resident) -> Double { distances[r.id] * (selection.on[r.id] ? 0.95 : 1) }
         ranked.sort { a, b in
@@ -119,7 +126,7 @@ public final class StreetCrowd {
         }
         for r in near { selection.on[r.id] = false }
         near.removeAll(keepingCapacity: true)
-        motion.frame(player, step, companions, eye: eye, inLane: inLane)
+        motion.frame(player, step, companions, eye: eye, inLane: inLane, way: way)
         for (i, r) in ranked.prefix(activity.limit).enumerated() {
             let d2 = distances[r.id]
             near.append(r)

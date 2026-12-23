@@ -29,6 +29,9 @@ public final class TempleSimulation {
     public private(set) var walkTime = 0.0, walkWeight = 0.0
     public private(set) var heave = Heave(.table, after: -1)
     private var heaveTime = -1.0
+    /// The body of the private model, and its bones in this frame from the place where he stands. Empty without one.
+    private var body: HeroBody?
+    public private(set) var joints: [Mat4] = []
     private var holding: Holding?
 
     /// While it is not nil the court stands still. Answer with `stay()`, or leave the phase.
@@ -71,6 +74,21 @@ public final class TempleSimulation {
     var isAtLookout: Bool { hero.pos.z >= TempleCourt.southStop - 1.7 }
 
     @discardableResult public func begin() -> [TempleEvent] { state.start() }
+
+    /// Gives him the body of the private model, as in Galilee.
+    @discardableResult
+    public func wear(_ model: SkinnedModel) -> Bool {
+        body = HeroBody(model, bearing: .command, hasWeight: true) { _, _ in 0 }
+        animate(0)
+        return body != nil
+    }
+
+    /// Puts him somewhere at once, for a photograph.
+    public func stand(at p: Vec2, heading: Double) {
+        guard court.canStand(p) else { return }
+        (hero.pos, hero.heading, facing, yaw) = (p, heading, heading, heading)
+        orbit = court.orbit(p, yaw: yaw, pitch: pitch, distance: 4.5, last: 4.5, dt: 0)
+    }
 
     // MARK: Going back
 
@@ -239,6 +257,18 @@ public final class TempleSimulation {
         }
         heave = Heave(heave.grip, after: heaveTime)
         let pace = state.phase == .windup ? 0 : speed
+        if let body {
+            var s = HeroPoseState()
+            s.position = Point3(hero.pos, y: 0)
+            s.heading = facing
+            s.isInviting = isSpeaking
+            s.speech = isSpeaking ? Face.murmur(time) : 0
+            s.motion.speed = pace
+            s.heave = heave
+            joints = body.pose(dt, s)
+            (walkTime, walkWeight) = (body.walkTime, body.walkWeight)
+            return
+        }
         walkWeight = mix(walkWeight, pace > 0.06 ? 1 : 0, 1 - exp(-12 * dt))
         if pace > 0.06 { walkTime += dt * cadence(pace) }
     }

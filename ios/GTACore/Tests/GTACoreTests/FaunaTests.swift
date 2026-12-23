@@ -145,7 +145,6 @@ final class FaunaTests: XCTestCase {
         }
         XCTAssertEqual(cues.map { "\($0)" }, visit.cues)
         XCTAssert(samples.isEmpty && notes.isEmpty && noises.isEmpty)
-        print("RASTRO visita: \(frame) quadros, \(visit.noises.count) sons, jumento a \(distance(player.pos, bond.friend!.pos)) m")
     }
 
     private func rig(_ r: FaunaReference.Rig) -> AnimalRig {

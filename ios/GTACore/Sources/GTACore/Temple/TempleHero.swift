@@ -23,10 +23,11 @@ public struct Heave: Equatable, Sendable {
     }
 
     private var amount: Double { min(1, crouch + lift) }
+    var isHolding: Bool { amount >= 0.002 }
 
     /// How far the hips come down, in metres: draw him this much lower and his feet stay on the floor.
     public var drop: Double {
-        if amount < 0.002 { return 0 }
+        if !isHolding { return 0 }
         let bend = hold.bend * crouch * .pi / 180
         return 0.811 * (1 - cos(bend)) + 0.187 * sin(bend)
     }
@@ -60,7 +61,7 @@ public struct Heave: Equatable, Sendable {
     /// Turns the joints of a skeleton that already stands or walks. `local` is the rotation of a joint in its parent and
     /// `around` that of the parent in the space of the body, after the changes made so far; both receive names of `joints`.
     public func apply(local: (String) -> Rotation3, around: (String) -> Rotation3, set: (String, Rotation3) -> Void) {
-        if amount < 0.002 { return }
+        if !isHolding { return }
         func turn(_ name: String, _ axis: Point3, _ degrees: Double) {
             set(name, (Rotation3(axis: around(name).inverse.turning(axis), degrees * .pi / 180) * local(name)).unit)
         }

@@ -60,12 +60,14 @@ final class StreetMotion {
     private var near: [Resident] = [], touching: [Resident] = []
     private var others: [Companion] = []
     private var pace = 0.0
+    /// Half of the strip before him that people leave free, and where they go. A rider needs more than a walker.
+    private var strip = 0.93, aside = 1.13, isRidden = false
 
     init(_ space: StreetSpace, _ bodies: StreetNeighbours, _ people: [Resident], _ harbor: StreetPlan.Harbor?) {
         self.space = space; self.bodies = bodies; self.people = people; self.harbor = harbor
     }
 
-    func frame(_ p: Vec2, _ dt: Double, _ companions: [Companion], eye camera: Vec2?, inLane: Bool) {
+    func frame(_ p: Vec2, _ dt: Double, _ companions: [Companion], eye camera: Vec2?, inLane: Bool, way: Vec2? = nil) {
         self.inLane = inLane; player = p; friends = companions
         eye = nil
         if inLane, let camera, squared(camera, p) < 81, squared(camera, p) > 0.65 * 0.65 { eye = camera }
@@ -78,6 +80,9 @@ final class StreetMotion {
                 ahead = Vec2(p.x + (p.x - last.x) * k, p.z + (p.z - last.z) * k)
             }
         }
+        (strip, aside, isRidden) = (0.93, 1.13, false)
+        // Who rides is seen from afar, also when the street has stopped them.
+        if inLane, let way { (ahead, strip, aside, isRidden) = (way, 1.24, 1.48, true) }
         last = inLane ? p : nil
         // A restored traveller or animal may already occupy an otherwise valid stop.
         if dt > 0 {
@@ -159,7 +164,7 @@ final class StreetMotion {
         if collision(r, q, hero: hero) { return false }
         if r.loop ? !space.roadClear(me, q) || !space.roadClear(q, r.route[r.next]) : !space.clear(me, q) || !space.clear(q, r.route[r.next]) { return false }
         if (inLane || h != player) && segmentDistance2(h, me, q) < min(heroGap, squared(h, me)) { return false }
-        if !narrow, let ahead, segmentDistance2(q, player, ahead) < 0.91 * 0.91 { return false }
+        if !narrow, let ahead, segmentDistance2(q, player, ahead) < (strip - 0.02) * (strip - 0.02) { return false }
         if let eye, segmentDistance2(q, player, eye) < 0.59 * 0.59 { return false }
         for p in near where segmentDistance2(p.pos, me, q) < personGap { return false }
         for p in others where segmentDistance2(p.pos, me, q) < min(squared(p.pos, me), otherGap(p) * otherGap(p)) { return false }
@@ -200,7 +205,7 @@ final class StreetMotion {
         let hero = player
         var axis: Vec2?
         var fromFront = false
-        if let front = ahead, segmentDistance2(r.pos, hero, front) < 0.93 * 0.93,
+        if let front = ahead, segmentDistance2(r.pos, hero, front) < strip * strip,
            squared(r.pos, front) < squared(r.pos, hero) + squared(hero, front) {
             axis = front
             fromFront = true
@@ -220,16 +225,18 @@ final class StreetMotion {
                 if r.detour != nil { return }
             }
         }
-        for sign in side < 0 ? [-1.0, 1] : [1.0, -1] {
-            let offset = sign * 1.13 - side
-            for forward in [0.12, 0.67, -0.46] {
-                let q = Vec2(r.pos.x - dz * offset + dx * forward, r.pos.z + dx * offset + dz * forward)
-                if !safeSide(r, q) { continue }
-                r.detour = .init(at: q)
-                // Someone just starting to yield can still choose which foot leads.
-                if fromFront && r.speed < 0.72 { r.detour!.backstep = backstep(r, q, heading(from: r.pos, to: q)) }
-                r.retry = 0.78
-                return
+        for more in isRidden ? [0, 0.4, 0.9] : [0] {
+            for sign in side < 0 ? [-1.0, 1] : [1.0, -1] {
+                let offset = sign * (aside + more) - side
+                for forward in isRidden ? [0.12, 0.67, -0.46, 1.3, 2] : [0.12, 0.67, -0.46] {
+                    let q = Vec2(r.pos.x - dz * offset + dx * forward, r.pos.z + dx * offset + dz * forward)
+                    if !safeSide(r, q) { continue }
+                    r.detour = .init(at: q)
+                    // Someone just starting to yield can still choose which foot leads.
+                    if fromFront && r.speed < 0.72 { r.detour!.backstep = backstep(r, q, heading(from: r.pos, to: q)) }
+                    r.retry = 0.78
+                    return
+                }
             }
         }
         r.retry = 0.32

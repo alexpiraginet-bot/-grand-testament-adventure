@@ -116,7 +116,6 @@ final class TempleTests: XCTestCase {
             high = max(high, abs(p.y - e[1]))
         }
         for (p, e) in zip(physics.pieces, reference[count...]) { weight = max(weight, abs(physics.balance(p.id) - e[3])) }
-        print(String(format: "RASTRO rest: slid %.4f m, height %.4f m, centre of mass %.4f m apart", slid, high, weight))
         XCTAssertEqual(physics.awake, 0)
         XCTAssertLessThan(slid, 0.008)
         // Rapier presses the lower coins of a stack into each other.
@@ -158,7 +157,6 @@ final class TempleTests: XCTestCase {
             for c in physics.coins where c.position.y < 0.5 { XCTAssert(c.position.y > -0.005 && c.position.y < 0.2, "\(what) coin at \(c.position)") }
             for (i, c) in physics.coins.enumerated() where table && !(first..<first + 40).contains(i) { XCTAssertGreaterThan(c.position.y, 0.78, "\(what) moved another table") }
         }
-        print("RASTRO falls, largest differences:", worst.sorted { $0.key < $1.key }.map { "\($0.key) \(String(format: "%.3f", $0.value))" }.joined(separator: ", "))
     }
 
     /// Hands never see the table come back over them, and the same lift always gives the same fall.
@@ -258,6 +256,72 @@ final class TempleTests: XCTestCase {
         return [g.mission.objetivo, g.counter ?? "", g.actionLabel ?? "", g.guide?.text ?? "", line]
     }
 
+    // MARK: In the app
+
+    func testTheLightOfTheCourtFallsFromItsSky() {
+        func sky(_ color: (Int) -> [UInt8]) -> (above: Float3, below: Float3) {
+            TempleLight.falling((0..<32).flatMap { row in (0..<64).flatMap { _ in color(row) + [255] } }, width: 64, height: 32)
+        }
+        let white = sky { _ in [255, 255, 255] }
+        for c in [white.above, white.below] { for v in [c.x, c.y, c.z] { XCTAssertEqual(v, .pi, accuracy: 1e-4) } }
+        // Blue above and brown earth below stay apart, and half the light of sRGB is not half its number.
+        let day = sky { $0 < 16 ? [0, 0, 255] : [188, 0, 0] }
+        XCTAssertEqual(day.above.z, .pi, accuracy: 1e-4)
+        XCTAssertEqual(day.above.x, 0)
+        XCTAssertEqual(day.below.x, linearColor(188).z * .pi, accuracy: 1e-4)
+        XCTAssertEqual(day.below.z, 0)
+        // What stands low in the sky adds little to a level floor.
+        XCTAssertLessThan(sky { $0 == 15 ? [255, 255, 255] : [0, 0, 0] }.above.x, sky { $0 == 8 ? [255, 255, 255] : [0, 0, 0] }.above.x * 0.2)
+        let light = TempleLight(around: [UInt8](repeating: 0, count: 64 * 32 * 4), width: 64, height: 32)
+        XCTAssertEqual(light.sky.x, linearColor(0xcfe0f5).x * 1.15, accuracy: 1e-6)
+    }
+
+    func testThePassageIsSavedAndHisPlaceInGalileeStays() throws {
+        let village = try GameVillageTests.game()
+        _ = village.update(1 / 60, GameInput(), now: 1)
+        let before = village.checkpoint(now: 2), temple = play(VisitReference.shared.passage, { _, _ in }, after: { _, _, _, _ in }).game
+        XCTAssertNotNil(before.current)
+        XCTAssertEqual(temple.save.progress("mt-templo").completions, 1)
+        village.adopt("mt-templo", from: temple.save)
+        XCTAssertEqual(village.save.progress("mt-templo"), temple.save.progress("mt-templo"))
+        XCTAssertEqual(village.save.current, before.current)
+        XCTAssertEqual(village.save.progress("mc-pescadores"), before.progress("mc-pescadores"))
+    }
+
+    func testTheCourtSoundsAndTheVillageIsSilentThere() {
+        let scene = Soundscape(rate: 48000, habitats: [])
+        let game = TempleSimulation(Self.data, save: Save(now: 0))
+        func loudest() -> Float {
+            var left = [Float](repeating: 0, count: 4800), right = left
+            scene.mixer.render(&left, &right, 4800)
+            return (left + right).map(abs).max()!
+        }
+        game.begin()
+        for _ in 0..<30 { game.update(1 / 60, GameInput(), now: 0); scene.play(game.cues) }
+        XCTAssertEqual(loudest(), 0)
+        scene.enterCourt(Dictionary(uniqueKeysWithValues: TempleCue.Tone.allCases.map { ($0, $0.samples) }))
+        var heard: Float = 0
+        for _ in 0..<600 {
+            game.update(1 / 60, GameInput(), now: 0)
+            scene.play(game.cues)
+            heard = max(heard, loudest())
+        }
+        XCTAssertGreaterThan(heard, 0.0005)
+        scene.leaveCourt()
+        _ = loudest()
+        XCTAssertEqual(loudest(), 0)
+    }
+
+    func testAPhotographCanStartAnywhereInTheCourt() {
+        let game = TempleSimulation(Self.data, save: Save(now: 0))
+        game.begin()
+        game.stand(at: Vec2(0, 6), heading: 0.4)
+        near(game.hero.pos, Vec2(0, 6), 1e-9)
+        XCTAssertEqual([game.yaw, game.facing], [0.4, 0.4])
+        game.stand(at: Vec2(400, 6), heading: 1)
+        near(game.hero.pos, Vec2(0, 6), 1e-9)
+    }
+
     func testAStrollIsTheSameInEveryFrame() {
         let visit = VisitReference.shared.stroll, phases: [TempleState.Phase] = [.intro, .play, .windup, .line, .done]
         var rows = 0
@@ -304,7 +368,6 @@ final class TempleTests: XCTestCase {
             for (p, e) in zip(g.people.people, s.people) where p.mode != .gone && e[0] != 4 { apart = max(apart, hypot(p.pos.x - e[1], p.pos.z - e[2])) }
         })
         let late = zip(log, visit.events).map { abs($0.frame - $1.frame) }.max() ?? 0
-        print("RASTRO passage: events at most \(late) of \(visit.steps.last!.end) frames apart, people at most \(String(format: "%.2f", apart)) m")
         XCTAssertLessThan(late, 64)
         XCTAssertEqual(log.map(\.event), visit.events.map(\.event))
         XCTAssert(game.isOver)

@@ -104,7 +104,7 @@ final class VillageLifeTests: XCTestCase {
     }
 
     func testTheLightOfTheDaySlidesAsInTheOriginal() {
-        var light = DayLight(), frame = 0, last = ""
+        var light = DayLight(.morning, asWeb: true), frame = 0, last = ""
         for e in LifeReference.shared.light {
             let period = SunPeriod(rawValue: e[0].text)!
             if last != e[0].text { frame = -1; last = e[0].text }
@@ -116,6 +116,6 @@ final class VillageLifeTests: XCTestCase {
         light.update(.night, 1)
         light.update(.night, 1.2)
         XCTAssertEqual([light.sky.x, light.sky.y, light.sky.z], [0, 0, 1])
-        near(DayLight.phase(.morning), 0.1933, 1e-3)
+        near(DayLight.phase(.morning, asWeb: true), 0.1933, 1e-3)
     }
 }

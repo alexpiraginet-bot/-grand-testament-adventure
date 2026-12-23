@@ -36,6 +36,9 @@ public struct StreetPlan {
     public let teaching: TeachingPlace?
     /// The roads and the towns around the lake. Nil in the village alone.
     public let region: StreetRegion?
+    /// Streets full of people, and where their stalls begin in `market`. Not in the web version.
+    var fairs: [Fairway] = []
+    var firstOfFair: Int
 
     /// Houses and stalls only.
     public init(terrain: Terrain, homes: [Dwelling], routes: [Segment]) {
@@ -63,6 +66,7 @@ public struct StreetPlan {
         self.homes = homes
         self.routes = routes
         self.market = market
+        firstOfFair = market.count
         exterior = details + market.flatMap(\.colliders)
         var all = houses + thresholds + exterior
         if let street {

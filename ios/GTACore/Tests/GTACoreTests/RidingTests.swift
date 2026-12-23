@@ -94,7 +94,6 @@ final class RidingTests: XCTestCase {
         }
         XCTAssertTrue(samples.isEmpty && notes.isEmpty)
         XCTAssertEqual(trip.phase, .foot)
-        print("RASTRO montaria: \(frame) quadros, \(beats) comandos")
     }
 
     /// Hips, hands, knees and feet at 31 moments between the street and the saddle: both sides, four sizes, level and on a bank.
@@ -249,6 +248,5 @@ final class RiderBodyTests: XCTestCase {
         XCTAssertLessThan(jump, 0.06)
         step()
         XCTAssertNil(animals.rider)
-        print("RASTRO corpo: passo maior \(jump) m, \(strokes) quadros de carinho a \(nearest) m, punhos \(held)")
     }
 }

@@ -18,7 +18,8 @@ public final class WellGuide {
 
     private static let pace = 1.32, person = 0.745, room = 0.79
 
-    private let space: StreetSpace, bodies: StreetNeighbours, market: [Station], isNear: (Resident) -> Bool
+    let space: StreetSpace, market: [Station]
+    private let bodies: StreetNeighbours, isNear: (Resident) -> Bool
     private var nearby: [Resident] = []
     public private(set) var actor: Resident?
     private(set) var path: WellPath?

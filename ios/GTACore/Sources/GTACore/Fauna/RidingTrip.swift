@@ -58,6 +58,8 @@ public final class RidingTrip {
 
     public var isActive: Bool { session != nil }
     public var isSeated: Bool { session != nil && session!.move == nil }
+    /// The end of the stretch that he wants to ride next, for the people who walk there.
+    public private(set) var way: Vec2?
     /// Something is in the way of the donkey; it stands; it steps back.
     public var isBlocked: Bool { drive.isBlocked }
     public var canStop: Bool { drive.canStop }
@@ -175,6 +177,7 @@ public final class RidingTrip {
 
     /// Moves him and the donkey. The ground under him is `y` afterwards.
     public func advance(_ dt: Double, _ hero: Walker, _ input: Reins) {
+        way = nil
         guard var s = session, dt > 0 else { return }
         let h = min(dt, 0.25)
         if s.move != nil { step(&s, hero, h); return }
@@ -187,6 +190,10 @@ public final class RidingTrip {
         (a.pos, a.y, a.heading, a.speed, a.isMoving) = (next.pos, next.y, next.heading, next.speed, next.speed > 0.02)
         a.incline = drive.world.ground.incline(a.pos, heading: a.heading, radius: a.radius)
         (hero.pos, hero.heading, y) = (a.pos, a.heading, a.y)
+        if isPressed && pace > 0 && !goesBack {
+            let far = 2.6 + 1.3 * a.speed
+            way = Vec2(a.pos.x + sin(a.heading) * far, a.pos.z - cos(a.heading) * far)
+        }
         s.blocked = isBlocked ? s.blocked + h : 0
         s.silence = max(0, s.silence - h)
         if s.stops && canStop {

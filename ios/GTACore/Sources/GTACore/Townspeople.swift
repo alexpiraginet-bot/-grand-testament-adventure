@@ -66,13 +66,13 @@ public final class Townspeople {
 
     /// Once per frame, after the hero has moved. `eye` is the camera. With `dt` 0 nobody moves, as in a pause.
     @discardableResult
-    public func update(player: Vec2, feetY: Double, dt: Double, eye: Point3, companions: [Companion] = []) -> [DrawnPerson] {
+    public func update(player: Vec2, feetY: Double, dt: Double, eye: Point3, companions: [Companion] = [], way: Vec2? = nil) -> [DrawnPerson] {
         time += dt
         // A camera cut cannot wait for the next line-of-sight test.
         let dx = eye.x - lastEye.x, dy = eye.y - lastEye.y, dz = eye.z - lastEye.z
         let cut = dx * dx + dy * dy + dz * dz > (dt == 0 ? 0.03 * 0.03 : 1)
         lastEye = eye
-        crowd.update(player: player, dt: dt, companions: companions, eye: Vec2(eye.x, eye.z), inLane: !crowd.isAbove(physics, player, feetY))
+        crowd.update(player: player, dt: dt, companions: companions, eye: Vec2(eye.x, eye.z), inLane: !crowd.isAbove(physics, player, feetY), way: way)
         let wanted = Set(crowd.near.map(\.id))
         for id in active.keys where !wanted.contains(id) { active[id] = nil }
         drawn.removeAll(keepingCapacity: true)
