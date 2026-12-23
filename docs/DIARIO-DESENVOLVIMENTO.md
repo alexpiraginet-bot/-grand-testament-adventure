@@ -1371,3 +1371,30 @@ Tentativas e correções:
 
 Limites: o barco de Zebedeu e as redes da história usam malhas privadas e ainda não aparecem no app. FPS, calor, memória e
 MetalFX em iPhone físico, horas e tokens desta sessão: **sem medição**.
+
+### 22/12/2026 · iPhone: o mundo no nível do vídeo de referência
+
+Alex definiu o vídeo "Pescadores de gente" como piso de jogabilidade, gráfico e mapa, e pediu o mundo inteiro cheio e com boa
+física. Plano em [`ios/ARQUITETURA.md`](../ios/ARQUITETURA.md); fontes históricas em [`ios/REFERENCIAS.md`](../ios/REFERENCIAS.md).
+
+O que entrou, do commit `2ece9a2` ao desta entrada:
+
+- **Episódio:** rede lançada, Simão e André correm da água, o barco de Zebedeu, e os quatro seguem Jesus.
+- **Corpo de Jesus:** malha nova escolhida por Alex (Rodin 2.5, a partir de referências próprias, sem rosto de pessoa real), sempre
+  em postura de comando. O volume estranho do quadril vinha do cinto e do manto soldados ao corpo; foram separados.
+- **Movimento com peso:** arranque, freada, curva e apoio. A primeira versão inclinava demais na curva fechada; o limite lateral
+  caiu para 60% do frontal.
+- **Mundo:** casas de pedra irregular, praças, portão de Tiberíades, sinagoga de Magdala, feira, praia e estradas cheias por regra.
+- **Primavera:** relva e anêmonas crescem na placa de vídeo, só onde a câmera vê. Antes, a planície parecia um deserto e a praia tinha
+  cem metros, porque a areia dependia só da altura. Agora depende da distância até a água.
+- **Som:** 76 tomadas novas calculadas pelo Earshot. Nenhum passo se repete em seguida, e a relva soa como relva.
+- **Filme de lançamento:** plano em [`ios/LANCAMENTO.md`](../ios/LANCAMENTO.md).
+
+Como foi verificado: 361 testes em 64 classes no WSL, com as malhas privadas; tipos do app conferidos contra versões simples das
+bibliotecas da Apple; fotos de antes e depois na prévia do PC (`ios/tools/previa`). **O Mac ainda não compilou estes commits.**
+
+Tentativas rejeitadas: relva fina e escura demais; flores que pareciam papel; ondas do lago com azulejos vistos do alto; a primeira
+filmagem, lenta demais: calculava relva fora do quadro e tinha processos demais disputando o processador.
+
+Limites: ninguém ouviu os sons novos ainda, só o nível foi medido. As aldeias da região seguem fileiras retas, herdadas da web,
+e as fontes dizem que não havia traçado em grade. FPS, calor, memória e MetalFX em iPhone físico, horas e tokens: **sem medição**.

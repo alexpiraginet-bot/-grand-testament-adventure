@@ -1,4 +1,6 @@
-# Código de terceiros no app para iPhone
+# Terceiros no app para iPhone
+
+## Código
 
 | Projeto | Versão | Licença | Onde |
 | --- | --- | --- | --- |
@@ -6,3 +8,20 @@
 
 O texto da licença do Jolt, em [`GTACore/Sources/CJolt/LICENSE`](GTACore/Sources/CJolt/LICENSE), precisa acompanhar o
 app distribuído. A tela de créditos do app ainda não o mostra.
+
+## Sons
+
+| Sons | Origem | Licença | Onde |
+| --- | --- | --- | --- |
+| Passos, água, rua, pássaros e animais | gravações escolhidas na versão web, com autor e endereço em [`SOURCES.json`](../public/audio) | CC0, por arquivo | `public/audio` |
+| Efeitos calculados do jogo original | código do próprio projeto | a do projeto | `Dados/efeitos.wav` |
+| 76 tomadas novas: relva, barro, linho, corda, casco, mergulho e outras | calculadas pelo [Earshot](https://github.com/Leonxlnx/earshot) `613c867` a partir de um pedido e de uma semente; nada foi gravado | o programa é MIT; os sons são nossos | `Dados/oficina/sons.wav`, refeito por `tools/oficina/sons/sons.py` |
+
+## Imagens de matéria
+
+As doze matérias de [`Materiais/`](Materiais) partem de imagens geradas no Higgsfield com a conta de Alex. O pedido, o hash de
+cada imagem e a conversão estão em [`REFERENCIAS.md`](REFERENCIAS.md) e [`tools/materiais/fontes.json`](tools/materiais/fontes.json).
+
+## Só na produção, fora do app
+
+O filme de lançamento segue regras de montagem do Lemo-Opuscar e usa instrumentos do Earshot. Nenhum dos dois acompanha o app.

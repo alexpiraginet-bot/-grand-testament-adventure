@@ -1,25 +1,27 @@
 # Grand Testament Adventure para iPhone
 
-Versão nativa em Swift e Metal. Cafarnaum já se joga; o resto do jogo está sendo portado por partes. Decisões e etapas em
+Versão nativa em Swift e Metal. O primeiro episódio e a Galileia aberta já estão no código. Decisões e etapas em
 [`PLANO.md`](PLANO.md); destino de cada módulo da web em [`MAPA-MODULOS.md`](MAPA-MODULOS.md).
 
 ## Situação em 22/12/2026
 
 | Item | Estado |
 | --- | --- |
-| Lógica em Swift | 188 testes passaram no WSL, com o herói real. No macOS, a última execução concluída (`0d99702`) passou nos 178 de então e pulou o do herói |
-| Porte comparado com o TypeScript | casas, rotas, colisões e caminhadas conferem com os números do original |
-| Cafarnaum no app | vila completa, moradores, objetos soltos, ofícios, feira, rede, lamparinas, manhã, pôr do sol e noite, sons, menu com mapa e Bíblia |
-| Barco de pesca, bancos, pedrinhas e espuma do nado | testados e vistos em Metal nas fotos do simulador (`0d99702`) |
-| Pescadores, cesto perdido e os outros barcos do lago | testados no WSL e vistos num desenho de CPU; **ainda não vistos** em Metal |
-| Corpo do herói, poço, telhados e Templo | portados e testados em ramos próprios; **ainda não ligados** ao app |
-| Ainda fora do app | animais, companheiros, barco de Zebedeu e redes da história (malhas privadas), Galileia aberta, mergulho livre, modo foto e controle |
-| App para iPhone (arm64, sem assinatura) | compila com o Xcode 26.6 |
-| App no simulador | compila, abre, desenha a vila e a praia; o analógico anda e a falta do herói mostra o erro |
-| Herói dentro do app | **não executado**: a malha é privada e o runner é público; conferido só em desenho de CPU |
+| Lógica em Swift | 361 testes em 64 classes no WSL, com as malhas privadas. No macOS, a última execução concluída é a do commit `93b14c8`: 292 testes, 11 pulados por falta das malhas |
+| Porte comparado com o TypeScript | vila, corpo, poço, telhados, animais, barcos, Templo e região conferem com os números do original |
+| Primeiro episódio | descer à praia, chamar Simão e André, chamar Tiago e João; os quatro seguem Jesus |
+| Mundo | Cafarnaum, Magdala, Tiberíades, Corazim, Betsaida e Genesaré com casas de pedra, praças, feira, praia, estradas, gente e relva de primavera |
+| Física | andar com peso e equilíbrio, objetos soltos no Jolt, tecido das roupas, toldos, redes e barcos |
+| Imagem nova | materiais, casas, cascos, tecido, relva e Templo **vistos só na prévia do PC**; no Metal de verdade, ainda não |
+| Herói e discípulos no app | **não executados** num iPhone nem no simulador: as malhas são privadas e o runner é público |
+| Ainda fora do app | mergulho livre, diário, modo foto, controle e as viagens regionais |
+| App para iPhone (arm64, sem assinatura) | compilou com o Xcode 26.6 no commit `93b14c8` |
 | MetalFX e memória de tile | **não executados**: compilam, mas o simulador não usa esse caminho |
 | FPS, calor, memória e bateria | **sem medição**: exigem um iPhone físico. O número de FPS do simulador não vale |
 | Assinatura, instalação e TestFlight | **não feitos** |
+
+Também nesta pasta: [`ARQUITETURA.md`](ARQUITETURA.md), [`REFERENCIAS.md`](REFERENCIAS.md) e o plano do filme,
+[`LANCAMENTO.md`](LANCAMENTO.md).
 
 ## Abrir no Xcode
 
@@ -62,7 +64,10 @@ wsl -d swift-gta -u root -- bash /mnt/d/BentoLabs/00-Ferramentas/swift-wsl/testa
 | `node ios/tools/gerar-objetos.mjs` | regrava onde ficam os objetos soltos e como o motor original os move |
 | `node ios/tools/gerar-projeto.mjs` | regrava o projeto do Xcode depois de mudar recursos ou ajustes de compilação |
 | `node ios/tools/mapear-modulos.mjs` | regrava o mapa e aponta módulo novo sem destino |
-| `node ios/tools/importar-heroi.mjs` | copia o herói privado, com bytes e SHA-256 conferidos |
+| `node ios/tools/importar-corpo.mjs` | copia o corpo novo de Jesus, privado, com bytes e SHA-256 conferidos |
+| `node ios/tools/importar-discipulos.mjs`, `importar-animais.mjs` | idem para os quatro discípulos e os animais |
+| `bash ios/tools/previa/previa.sh` | desenha o app neste PC, sem Mac: [`tools/previa`](tools/previa/LEIA-ME.md) |
+| `bash ios/tools/oficina/oficina.sh` | refaz peças, redes e tecidos no Blender: [`tools/oficina`](tools/oficina/LEIA-ME.md) |
 
 O motor de física vem de terceiros: [`TERCEIROS.md`](TERCEIROS.md).
 
