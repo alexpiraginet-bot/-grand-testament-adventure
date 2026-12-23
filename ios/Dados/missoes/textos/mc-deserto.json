@@ -1,0 +1,14 @@
+{
+ "id": "mc-deserto",
+ "ref_pt": "Marcos 1:35–39",
+ "versiculos": {
+  "Mark.1.35": "De madrugada, ainda escuro, ele se levantou para sair, foi a um lugar deserto, e ali esteve a orar.",
+  "Mark.1.36": "Simão e os que estavam com ele o seguiram.",
+  "Mark.1.37": "Quando o acharam, disseram-lhe: Todos estão te procurando.",
+  "Mark.1.38": "Jesus lhes respondeu: Vamos para as aldeias vizinhas, para que eu também pregue ali, pois vim para isso.",
+  "Mark.1.39": "Ele pregava em suas sinagogas por toda a Galileia, e expulsava os demônios."
+ },
+ "fonte_texto": "Bíblia Livre (BLIVRE), CC BY 4.0 BR",
+ "texto_sha256": "99b62593c3cc6387bbd4aa6aff11103a5c3f5bda87d6257155bdb6576e3e1231",
+ "alteracao": "colchetes da BLIVRE retirados e espaços junto à pontuação acertados; as palavras ficam"
+}

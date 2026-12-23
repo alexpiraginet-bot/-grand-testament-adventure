@@ -1,0 +1,14 @@
+{
+ "id": "mc-betsaida",
+ "ref_pt": "Marcos 8:22–26",
+ "versiculos": {
+  "Mark.8.22": "Então veio a Betsaida. E trouxeram-lhe um cego, e rogaram-lhe que o tocasse.",
+  "Mark.8.23": "Ele tomou o cego pela mão e o tirou para fora da aldeia. Depois cuspiu nos olhos dele e, pondo as mãos encima dele, perguntou-lhe se via alguma coisa.",
+  "Mark.8.24": "Ele levantou os olhos e disse: Vejo as pessoas; pois vejo como árvores que andam.",
+  "Mark.8.25": "Então Jesus pôs de novo as mãos sobre os seus olhos, e o fez olhar para cima. Assim ele ficou restabelecido, e passou a ver todos claramente.",
+  "Mark.8.26": "Então o mandou para sua casa, dizendo: Não entres na aldeia, nem contes a ninguém da aldeia."
+ },
+ "fonte_texto": "Bíblia Livre (BLIVRE), CC BY 4.0 BR",
+ "texto_sha256": "99b62593c3cc6387bbd4aa6aff11103a5c3f5bda87d6257155bdb6576e3e1231",
+ "alteracao": "colchetes da BLIVRE retirados e espaços junto à pontuação acertados; as palavras ficam"
+}

@@ -1,0 +1,16 @@
+{
+ "id": "mc-decapolis",
+ "ref_pt": "Marcos 7:31–37",
+ "versiculos": {
+  "Mark.7.31": "Então Jesus voltou a sair da região de Tiro e de Sidom, e veio para o mar da Galilea, por meio da região de Decápolis.",
+  "Mark.7.32": "E trouxeram-lhe um surdo que dificilmente falava, e rogaram-lhe que pusesse a mão sobre ele.",
+  "Mark.7.33": "E tomando-o em separado da multidão, pôs os seus dedos nos ouvidos dele, cuspiu, e tocou-lhe a língua.",
+  "Mark.7.34": "Depois, levantando os olhos ao céu, suspirou, e disse: Efatá, (isto é, abre-te).",
+  "Mark.7.35": "Imediatamente os ouvidos dele se abriram, e o que prendia sua língua se soltou, e passou a falar bem.",
+  "Mark.7.36": "Jesus lhes mandou que a ninguém dissessem; porém, quanto mais lhes mandava, mais divulgavam.",
+  "Mark.7.37": "E ficavam muito admirados, dizendo: Ele faz tudo bem! Aos surdos faz ouvir, e aos mudos falar."
+ },
+ "fonte_texto": "Bíblia Livre (BLIVRE), CC BY 4.0 BR",
+ "texto_sha256": "99b62593c3cc6387bbd4aa6aff11103a5c3f5bda87d6257155bdb6576e3e1231",
+ "alteracao": "colchetes da BLIVRE retirados e espaços junto à pontuação acertados; as palavras ficam"
+}

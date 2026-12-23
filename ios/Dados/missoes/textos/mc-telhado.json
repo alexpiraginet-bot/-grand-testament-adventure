@@ -1,0 +1,21 @@
+{
+ "id": "mc-telhado",
+ "ref_pt": "Marcos 2:1–12",
+ "versiculos": {
+  "Mark.2.1": "Dias depois, Jesus entrou outra vez em Cafarnaum, e ouviu-se que estava em casa.",
+  "Mark.2.2": "Logo juntaram-se tantos, que nem mesmo perto da porta cabiam; e ele lhes falava a palavra.",
+  "Mark.2.3": "E vieram a ele uns que traziam um paralítico carregado por quatro.",
+  "Mark.2.4": "Como não podiam se aproximar dele por causa da multidão, descobriram o telhado onde ele estava, fizeram um buraco, e baixaram por ele o leito em que jazia o paralítico.",
+  "Mark.2.5": "Quando Jesus viu a fé deles, disse ao paralítico: Filho, os teus pecados te são perdoados.",
+  "Mark.2.6": "E estavam ali sentados alguns escribas, que pensavam em seus corações:",
+  "Mark.2.7": "Por que este homem fala essas blasfêmias? Quem pode perdoar pecados, a não ser somente Deus?",
+  "Mark.2.8": "Imediatamente Jesus percebeu em seu espírito que assim pensavam em si mesmos. Então perguntou-lhes: Por que pensais assim em vossos corações?",
+  "Mark.2.9": "O que é mais fácil? Dizer ao paralítico: “Os teus pecados estão perdoados”, ou dizer, “Levanta-te, toma o teu leito, e anda”?",
+  "Mark.2.10": "Mas para que saibais que o Filho do homem tem poder na terra para perdoar pecados, (disse ao paralítico):",
+  "Mark.2.11": "A ti eu digo: levanta-te, toma o teu leito, e vai para a tua casa.",
+  "Mark.2.12": "E logo ele se levantou, tomou o leito, e saiu na presença de todos, de tal maneira, que todos ficaram admirados, e glorificaram a Deus, dizendo: Nunca vimos algo assim."
+ },
+ "fonte_texto": "Bíblia Livre (BLIVRE), CC BY 4.0 BR",
+ "texto_sha256": "99b62593c3cc6387bbd4aa6aff11103a5c3f5bda87d6257155bdb6576e3e1231",
+ "alteracao": "colchetes da BLIVRE retirados e espaços junto à pontuação acertados; as palavras ficam"
+}
