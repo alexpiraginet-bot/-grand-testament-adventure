@@ -118,6 +118,8 @@ public struct PersonCatalog: Sendable {
     public let people: [String: PersonSpec]
     /// Figures made after the web version, which only some apps have. See `StreetCasting`.
     public let later: [String]
+    /// Recorded walks. Without them people walk by the formulas of the web version.
+    public var walks: WalkLibrary?
 
     /// `json` is src/data/portraits.json.
     public init(json: Data, later added: [PersonSpec] = []) throws {

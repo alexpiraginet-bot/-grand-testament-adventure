@@ -96,14 +96,23 @@ public struct WalkLibrary: Sendable {
             Walk(speed: $0.speed, time: $0.time, timeBySpeed: $0.timeBySpeed, other: $0.other, mean: try curves($0.mean), bend: try curves($0.bend), bySpeed: try curves($0.bySpeed))
         }
         let stands = try file.stands.mapValues { Stand(seconds: $0.seconds, count: $0.count, frames: try numbers($0.frames, $0.count * Self.channels)) }
-        guard Manner.allCases.allSatisfy({ m in m.steps.allSatisfy { walks[$0] != nil } && stands[m.waiting] != nil }) else { throw Broken("Falta um passo gravado.") }
+        guard Manner.allCases.allSatisfy({ m in m.steps.allSatisfy { walks[$0.replacingOccurrences(of: "-solto", with: "")] != nil } && stands[m.waiting] != nil }) else { throw Broken("Falta um passo gravado.") }
         let calm = stands["passeio"]!
         var sum = [SIMD4<Double>](repeating: .zero, count: WalkPose.Part.allCases.count)
         for i in 0..<calm.count {
             let world = WalkPose { Double(calm.frames[i * Self.channels + $0]) }.world
             for j in sum.indices { sum[j] += world[j] * (world[j].w < 0 ? -1 : 1) }
         }
-        (self.walks, self.stands) = (walks, stands)
+        // The recorded upright walk carries its forearms bent before the belly, where the people of the street have cloth, and the heavy one spreads its arms as
+        // an actor does. Theirs hang nearly as in the plain walk.
+        var all = walks
+        for (name, plain) in [("firme", Float(0.75)), ("pressa", 0.4), ("pesado", 0.75), ("ombros", 0.4)] {
+            let own = walks[name]!, loose = walks["passeio"]!, arms = 3 * WalkPose.Part.leftCollar.rawValue..<3 * WalkPose.Part.leftThigh.rawValue
+            func mixed(_ a: [Curve], _ b: [Curve]) -> [Curve] { a.indices.map { arms.contains($0) ? a[$0] * (1 - plain) + b[$0] * plain : a[$0] } }
+            all[name + "-solto"] = Walk(speed: own.speed, time: own.time, timeBySpeed: own.timeBySpeed, other: own.other,
+                                        mean: mixed(own.mean, loose.mean), bend: mixed(own.bend, loose.bend), bySpeed: own.bySpeed)
+        }
+        (self.walks, self.stands) = (all, stands)
         neutral = sum.indices.map { j in
             let m = sum[WalkPose.mirrored[j]], q = sum[j] + SIMD4(m.x, -m.y, -m.z, m.w)
             return q / (q * q).sum().squareRoot()
@@ -139,20 +148,20 @@ public enum Manner: String, CaseIterable, Sendable {
     /// Recorded walks from slow to fast.
     var steps: [String] {
         switch self {
-        case .common: return ["passeio", "firme", "pressa"]
+        case .common: return ["passeio", "firme-solto", "pressa-solto"]
         case .upright: return ["firme", "pressa"]
-        case .hurried: return ["firme", "pressa"]
-        case .heavy: return ["pesado", "pressa"]
-        case .old: return ["idoso", "pesado"]
-        case .bowed: return ["abatido", "passeio", "pressa"]
-        case .quiet: return ["recolhido", "maos-atras", "pressa"]
-        case .cheerful: return ["passeio", "alegre", "pressa"]
-        case .broad: return ["ombros", "firme", "pressa"]
-        case .bent: return ["curvado", "pressa"]
+        case .hurried: return ["firme-solto", "pressa-solto"]
+        case .heavy: return ["pesado-solto", "pressa-solto"]
+        case .old: return ["idoso", "pesado-solto"]
+        case .bowed: return ["abatido", "passeio", "pressa-solto"]
+        case .quiet: return ["recolhido", "passeio", "pressa-solto"]
+        case .cheerful: return ["passeio", "alegre", "pressa-solto"]
+        case .broad: return ["ombros-solto", "firme-solto", "pressa-solto"]
+        case .bent: return ["curvado", "pressa-solto"]
         case .groping: return ["tateando", "passeio"]
         case .lame: return ["manco"]
         case .dragging: return ["arrasta"]
-        case .staff: return ["cajado", "pressa"]
+        case .staff: return ["cajado", "pressa-solto"]
         }
     }
     /// Metres per second beyond which nobody of that manner walks.
@@ -166,11 +175,9 @@ public enum Manner: String, CaseIterable, Sendable {
     }
     var waiting: String {
         switch self {
-        case .upright, .hurried: return "firme"
-        case .heavy, .broad: return "pesado"
+        case .upright: return "firme"
         case .old, .bent: return "idoso"
         case .bowed: return "abatido"
-        case .quiet: return "recolhido"
         case .staff: return "cajado"
         default: return "passeio"
         }
@@ -191,8 +198,9 @@ public struct Stride: Sendable {
 
     public init(_ manner: Manner, phase: Double = 0) { (self.manner, self.phase) = (manner, phase - floor(phase)) }
 
-    /// `speed` in metres per second, `turning` in radians per second, to the left positive, `leg` from the hip to the ankle in metres.
-    public mutating func advance(_ dt: Double, speed: Double, turning: Double = 0, leg: Double, in library: WalkLibrary) {
+    /// `speed` in metres per second, `turning` in radians per second, to the left positive, `leg` from the hip to the ankle in metres. `moved` is the way
+    /// really covered in `dt`, negative for a step backwards: the feet follow it exactly.
+    public mutating func advance(_ dt: Double, speed: Double, moved: Double? = nil, turning: Double = 0, leg: Double, in library: WalkLibrary) {
         // Bodies of another size walk alike when speed grows with the root of the leg, and the time of a stride too.
         let size = (leg / WalkPose.leg).squareRoot(), v = clamp(speed, 0, manner.fastest) / size
         let steps = manner.steps.map { library.walks[$0]! }
@@ -217,7 +225,7 @@ public struct Stride: Sendable {
             if wb > 0 { sum = sum + b.mean[c] * wb + b.bend[c] * (turn * wb) + b.bySpeed[c] * db }
             curves[c] = sum
         }
-        phase += dt / max(0.3, time)
+        phase += moved.map { length > 0.05 ? $0 / length : 0 } ?? dt / max(0.3, time)
         phase -= floor(phase)
     }
 

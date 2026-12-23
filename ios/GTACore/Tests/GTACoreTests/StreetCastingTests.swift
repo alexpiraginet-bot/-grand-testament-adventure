@@ -125,4 +125,13 @@ final class StreetCastingTests: XCTestCase {
         }
         XCTAssert(before.allSatisfy { $0.palette >= 0 })
     }
+
+    func testNoDyeLooksLikeSkin() {
+        // Shares of red, green and blue of skin in linear light; how bright it is differs from one person to the next.
+        let skin = Float3(0.56, 0.28, 0.16)
+        for (k, c) in (forMen + forWomen + fleeces).enumerated() {
+            let share = c / (c.x + c.y + c.z), off = share - skin
+            XCTAssertGreaterThan((off.x * off.x + off.y * off.y + off.z * off.z).squareRoot(), 0.099, "dye \(k) has the colour of skin")
+        }
+    }
 }
