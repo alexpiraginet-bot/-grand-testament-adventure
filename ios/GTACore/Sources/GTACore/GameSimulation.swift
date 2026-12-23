@@ -195,6 +195,8 @@ public final class GameSimulation {
     /// The place of the visit was written.
     public internal(set) var isKept = true
     public private(set) var light = DayLight()
+    /// How fast the light goes over to the next hour. 1 takes two seconds; a scene can let the day break slowly.
+    var dayPace = 1.0
     /// Wind, clouds and rain. With `hasWeather` off it is always the breeze for which the original was made.
     public var climate = Climate() { didSet { swell.chop = climate.air.chop } }
     /// Height of the waves now, for what was made before the weather.
@@ -507,7 +509,7 @@ public final class GameSimulation {
         life.tick(dt, hero.pos)
         tasks.tick()
         market?.tick(dt)
-        light.update(life.period, dt)
+        light.update(life.period, dt * dayPace)
         if hasWeather { climate.update(dt, mayTurn: hasFreeHands) }
         ride?.blow = climate.air.onSails
         people?.crowd.hurry = smoothstep(climate.air.rain, 0.1, 0.6)
