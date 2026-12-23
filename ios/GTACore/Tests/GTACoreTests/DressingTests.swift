@@ -97,4 +97,19 @@ final class MonumentTests: XCTestCase {
             }
         }
     }
+
+    /// The balls of the old shore give their places to rocks of the same size.
+    func testRocksOfTheWorkshopReplaceTheBallsOfTheShore() throws {
+        guard let baked = SceneryTests.file else { throw XCTSkip("run node ios/tools/assar-cenario.mjs first") }
+        let file = try baked.get(), old = file.chunks.filter { Dressing.retired.contains($0.name) }, count = old.reduce(0) { $0 + $1.instanceCount }
+        XCTAssertGreaterThan(count, 20)
+        let bare = Dressing().chunks(file, first: 0)
+        XCTAssertGreaterThanOrEqual(bare.instances.count, count)
+        XCTAssertTrue(bare.chunks.allSatisfy { $0.name.hasPrefix("Feira / rocha") })
+        // On the shore, none of them larger than a cart.
+        for i in bare.instances {
+            XCTAssertLessThan(max(halfValue(i.scale.x), halfValue(i.scale.z)), 3)
+            XCTAssertLessThan(abs(i.y), 6)
+        }
+    }
 }

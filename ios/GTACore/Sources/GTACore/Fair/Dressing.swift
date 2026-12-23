@@ -80,6 +80,7 @@ public struct Dressing {
         for c in file.chunks where known[c.name] == nil { known[c.name] = c }
         var chunks: [SceneryChunk] = [], all: [SceneryInstance] = []
         struct Cell: Hashable { let x, z: Int }
+        let lists = lists.merging(Self.boulders(file, known)) { $0 + $1 }
         for (shape, list) in lists.sorted(by: { ($0.key.name, $0.key.near, $0.key.far, $0.key.moves ? 1 : 0) < ($1.key.name, $1.key.near, $1.key.far, $1.key.moves ? 1 : 0) }) {
             guard let model = known[shape.name] else { continue }
             let size = min(120, max(26, Double(shape.far) * 0.8))
@@ -91,6 +92,34 @@ public struct Dressing {
             }
         }
         return (chunks, all)
+    }
+
+    /// The shapes of the baked shore that the rocks of the workshop replace: balls of 80 and of 20 faces.
+    public static let retired: Set<String> = ["Blocos da margem", "Seixos de basalto"]
+
+    /// A rock of the workshop in the place, the size and the turn of each of those.
+    private static func boulders(_ file: SceneryFile, _ known: [String: SceneryChunk]) -> [Shape: [SceneryInstance]] {
+        let rocks = (1...4).compactMap { known["Feira / rocha \($0)"] }
+        guard rocks.count == 4 else { return [:] }
+        var out: [Shape: [SceneryInstance]] = [:]
+        file.body.withUnsafeBytes { raw in
+            for c in file.chunks where retired.contains(c.name) {
+                for i in c.instanceStart..<c.instanceStart + c.instanceCount {
+                    var one = raw.loadUnaligned(fromByteOffset: file.instances.lowerBound + i * SceneryFile.instanceStride, as: SceneryInstance.self)
+                    let k = i % 4, rock = rocks[k], ends = rock.low + rock.size
+                    let half = Float3(halfValue(one.scale.x), halfValue(one.scale.y), halfValue(one.scale.z))
+                    // As wide as the ball was, and its middle where the ball had it.
+                    let s = Float3(2 * half.x / rock.size.x, 2 * half.y / rock.size.y, 2 * half.z / rock.size.z)
+                    one.y -= (rock.low.y + ends.y) / 2 * s.y
+                    one.scale = [halfFloat(s.x), halfFloat(s.y), halfFloat(s.z), 0]
+                    one.color = colorBytes([0x9da0a3, 0x86898d, 0xaba79f][i % 3])
+                    let name = "Feira / rocha \(k + 1)", isLarge = half.x > 0.4
+                    if isLarge { out[Shape(name: name, near: 0, far: 40), default: []].append(one) }
+                    out[Shape(name: name + " longe", near: isLarge ? 40 : 0, far: isLarge ? 420 : 90), default: []].append(one)
+                }
+            }
+        }
+        return out
     }
 }
 
