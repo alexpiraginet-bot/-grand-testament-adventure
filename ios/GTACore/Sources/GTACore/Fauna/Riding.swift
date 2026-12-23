@@ -173,7 +173,11 @@ struct Riding {
         if !world.climbs(s, to: next.y, travel: travel) || world.footing(next) == nil { return .terrain }
         // Two centimetres stay free to begin the next turn. Nearer already? A step away is always allowed.
         if travel >= 0, let gap, gap < 0.14, (world.barrier(next)?.gap ?? .infinity) < min(0.02, gap) - 1e-7 { return .body }
-        if !world.isFree(s, next) { return .body }
+        if !world.isFree(s, next) {
+            // Somebody may have stopped so close that he touches. The sweep is a hair wider than the body, so even a step away would count
+            // as a blow, and the donkey would never leave. From a stand it may go wherever the body itself has room.
+            if !isStopped || !world.isFree(next, next) || !world.isFree(s, next, skin: 0.02) { return .body }
+        }
         // He can always get off. If a crowd already took both sides he may still back out.
         if transfer(next) == nil && (travel > 0 || transfer(s) != nil) { return .exit }
         s = next

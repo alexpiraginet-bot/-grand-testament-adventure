@@ -65,7 +65,7 @@ struct Furnishing {
         f.flights(dwellings, every: 3)
         for t in galilee?.towns ?? [] { f.flights(t.homes, every: 3) }
         // Fewer on the way of the fishermen than in the market.
-        fairs = [Fairway(way: way, length: 320), Fairway(way: beyond, length: 440, gap: 5.5, clear: calls.map(\.at))] + towns
+        fairs = [Fairway(way: way, length: 320)] + towns + [Fairway(way: beyond, length: 440, gap: 5.5, clear: calls.map(\.at))]
         (stations, dressing, boats) = (f.stations, f.dressing, f.boats)
     }
 

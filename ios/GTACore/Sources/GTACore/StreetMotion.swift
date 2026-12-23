@@ -246,6 +246,19 @@ final class StreetMotion {
                 if r.detour != nil { return }
             }
         }
+        if offer(r, dx, dz, side, fromFront) { return }
+        if isRidden, fromFront {
+            // In a crowd nobody finds that much room. The donkey and its rider are 95 cm wide from the middle to a shoulder that they brush.
+            let wide = (strip, aside)
+            (strip, aside) = (1.04, 1.10)
+            defer { (strip, aside) = wide }
+            if offer(r, dx, dz, side, fromFront) { return }
+        }
+        r.retry = 0.32
+    }
+
+    /// Looks for a place beside the strip along (dx, dz), and sends him there.
+    private func offer(_ r: Resident, _ dx: Double, _ dz: Double, _ side: Double, _ fromFront: Bool) -> Bool {
         for more in isRidden ? [0, 0.4, 0.9] : [0] {
             for sign in side < 0 ? [-1.0, 1] : [1.0, -1] {
                 let offset = sign * (aside + more) - side
@@ -256,11 +269,11 @@ final class StreetMotion {
                     // Someone just starting to yield can still choose which foot leads.
                     if fromFront && r.speed < 0.72 { r.detour!.backstep = backstep(r, q, heading(from: r.pos, to: q)) }
                     r.retry = 0.78
-                    return
+                    return true
                 }
             }
         }
-        r.retry = 0.32
+        return false
     }
 
     private func makeRoom(_ r: Resident, _ contact: StreetReaction) -> Bool {

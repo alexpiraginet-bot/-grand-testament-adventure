@@ -178,7 +178,7 @@ final class WholeGameTests: XCTestCase {
             // As the words on the screen say: he pulls back before he tries another way.
             if animals.trip.isBlocked {
                 stops += 1
-                aside = [0.6, -0.6, 1.1, -1.1][stops % 4]
+                aside = [0.6, 0, -0.6, 1.1, 0, -1.1][stops % 6]
                 run(g, 0.9, Vec2(0, -1))
             } else { aside *= 0.4 }
         }
