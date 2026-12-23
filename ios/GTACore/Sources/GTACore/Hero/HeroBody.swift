@@ -36,6 +36,12 @@ public struct HeroPoseState {
     public var well: WellHold?, kerb: WellGuard?
     /// His hand on the neck of an animal.
     public var petting: PettingHand?
+    /// A table or a seat of the Temple that he turns over.
+    public var heave: Heave?
+    /// How loud he is just now, 0…1, and the place in the world he looks at.
+    public var speech = 0.0, gaze: Point3?
+    /// The air around him, metres a second, for his clothes.
+    public var wind = Point3(x: 0, y: 0, z: 0)
     public init() {}
 }
 
@@ -55,9 +61,14 @@ public final class HeroBody {
     let rig: Rig
     private let clip: WalkClip, model: SkinnedModel?
     private let standingOffset: Double
+    /// Nil keeps the figure of the web version, which has no mass.
+    private let balance: Balance?
+    var showsWeight = true
     private let posture: HeroPosture?, feet: FootPlacement?, hands: HandworkPose?
     private let motion: MotionPose?, skip: SkippingPose?, polite: PolitePose?, home: DomesticPose?
-    private let saddle: RidingPose?, well: WellPose?, petting: PettingPose?
+    private let saddle: RidingPose?, well: WellPose?, petting: PettingPose?, heave: HeavePose?
+    /// Only the bodies of the character workshop have joints in their clothes and in their face.
+    private let cloth: ClothChains?, face: Face?
     private let named: (ankles: [Joint], balls: [Joint], wrists: [Joint], knuckles: [Joint], head: Joint, neck: Joint, hips: Joint)
 
     /// Time in the walk clip and how much he walks, for the sound of his steps, his wake and his prints.
@@ -66,13 +77,13 @@ public final class HeroBody {
     public private(set) var points = HeroPoints()
 
     /// `ground` is the height under a foot; not a number where there is none. Nil for a skeleton without the joints of a person.
-    public convenience init?(_ model: SkinnedModel, ground: @escaping (_ x: Double, _ z: Double) -> Double) {
+    public convenience init?(_ model: SkinnedModel, bearing: Bearing = .recorded, hasWeight: Bool = false, ground: @escaping (_ x: Double, _ z: Double) -> Double) {
         let rig = model.makeRig()
-        self.init(rig, model.clip, model: model, soles: model.soles(rig), standingOffset: Double(model.standingOffset), ground: ground)
+        self.init(rig, model.clip, model: model, soles: model.soles(rig), standingOffset: Double(model.standingOffset), bearing: bearing, hasWeight: hasWeight, ground: ground)
     }
 
     init?(_ rig: Rig, _ clip: WalkClip, model: SkinnedModel? = nil, soles: [SoleVertex], standingOffset: Double,
-          ground: @escaping (Double, Double) -> Double) {
+          bearing: Bearing = .recorded, hasWeight: Bool = false, ground: @escaping (Double, Double) -> Double) {
         func pair(_ name: String) -> [Joint] { ["Left", "Right"].compactMap { rig[$0 + name] } }
         guard let head = rig["Head"], let neck = rig["Neck"], let hips = rig["Hips"] else { return nil }
         named = (pair("Foot"), pair("ToeBase"), pair("Hand"), pair("HandMiddle1"), head, neck, hips)
@@ -87,9 +98,10 @@ public final class HeroBody {
         clip.pose(rig, time: 0, walk: 0)
         rig.root.refresh()
         // Every layer measures the standing figure once.
-        posture = HeroPosture(rig)
+        balance = hasWeight ? Balance(bearing) : nil
+        posture = HeroPosture(rig, bearing)
         motion = MotionPose(rig)
-        feet = FootPlacement(rig, soles: soles, ground: ground)
+        feet = FootPlacement(rig, soles: soles, bearing: bearing, ground: ground)
         hands = HandworkPose(rig)
         polite = PolitePose(rig)
         home = DomesticPose(rig)
@@ -97,6 +109,10 @@ public final class HeroBody {
         saddle = RidingPose(rig)
         well = WellPose(rig)
         petting = PettingPose(rig)
+        heave = HeavePose(rig)
+        let bind = model?.makeRig()
+        cloth = bind.flatMap { ClothChains(rig, bind: $0) }
+        face = bind.flatMap { Face(rig, bind: $0) }
         mark()
     }
 
@@ -125,7 +141,8 @@ public final class HeroBody {
     }
 
     func update(_ dt: Double, _ s: HeroPoseState) {
-        // From the last layer to the first, each gives back what it found. The rider also moved the root.
+        // From the last layer to the first, each gives back what it found. The rider and the heave also moved the root.
+        heave?.restore()
         well?.restore()
         petting?.restore()
         saddle?.restore()
@@ -152,6 +169,13 @@ public final class HeroBody {
         well?.apply(s.well)
         well?.brace(s.kerb)
         petting?.apply(s.petting)
+        heave?.apply(s.heave)
+        // The clothes follow what the body did, the eyes where the head came to.
+        cloth?.update(dt, wind: s.wind)
+        if let face {
+            rig.root.refresh()
+            face.update(dt, speech: s.speech, gaze: s.gaze)
+        }
         mark()
     }
 
@@ -161,13 +185,23 @@ public final class HeroBody {
         walkWeight.approach(speed > 0.06 ? 1 : 0, 12, dt)
         load.approach(m.isLoaded ? 1 : 0, 10, dt)
         rig.visual.position.y = standingOffset * (1 - walkWeight)
+        if let balance, showsWeight {
+            let isCarried = s.isClimbing || s.boarding != nil || s.rider != nil || m.climb > 0 || m.vault != nil || m.roof != nil || m.oars != nil
+            let weight = isCarried ? 0 : (1 - m.swim) * (1 - m.air) * (1 - (m.seat?.weight ?? 0))
+            balance.update(dt / s.strideRate, Triple(s.position), heading: s.heading, speed: m.speed, weight: weight)
+            let lean = balance.lean
+            rig.visual.turn = lean * Rotation3(yaw: .pi)
+            let base = lean.turning(Triple(balance.shift, rig.visual.position.y, 0))
+            rig.visual.position = base
+        }
         let rate = feet?.rate(speed, load: load) ?? clamp(speed / 2.5, 0.55, 2.1)
         walkTime = (walkTime + dt * rate).truncatingRemainder(dividingBy: clip.duration)
         hands?.restore()
         posture?.restore()
         feet?.restore()
         clip.pose(rig, time: walkTime, walk: walkWeight)
-        posture?.apply(speed, dt, idle: 1 - walkWeight, isInviting: s.isInviting, clock: walkTime, load: load)
+        posture?.apply(speed, dt, idle: 1 - walkWeight, isInviting: s.isInviting, clock: walkTime, load: load,
+                       balance: showsWeight ? balance : nil, handsAreFree: !s.handsAreTaken && s.held == nil && s.skipping == nil)
         feet?.apply(speed, dt, weight: walkWeight, clock: walkTime, load: load, boarding: s.boarding)
     }
 

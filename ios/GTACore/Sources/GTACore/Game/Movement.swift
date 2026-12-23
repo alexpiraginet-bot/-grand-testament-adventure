@@ -63,6 +63,7 @@ extension GameSimulation {
             pilot(dt, visit.drive(dt))
             follow(visit.facing, dt)
         } else {
+            drive.hasWeight = hasWeight && drive.walkSpeed == nil
             pilot(dt, rest.guide(hero, motion, drive, dt))
             bond?.releaseTurn(hero, from: turned, dt)
             draw.releaseTurn(hero, before: turned, dt)
@@ -78,7 +79,7 @@ extension GameSimulation {
         if isSteppingOnRungs || (animals?.trip.mount ?? 0) > 0 { pace = 0 }
         if let bond, bond.waiting != nil, pace < 0.08, isInStreet, motion.standing { bond.look(hero, dt) }
         if missions.phase == .line, pace < 0.06 {
-            let goal = world.goals[missions.mission].at
+            let goal = calling?.framed?.at ?? world.goals[missions.mission].at
             if distance(goal, hero.pos) > 0.1 { hero.heading += turnBetween(hero.heading, heading(from: hero.pos, to: goal)) * min(1, dt * 7) }
         }
         if let heading = skipping.heading, pace < 0.16, motion.standing { hero.heading += turnBetween(hero.heading, heading) * (1 - exp(-14 * dt)) }

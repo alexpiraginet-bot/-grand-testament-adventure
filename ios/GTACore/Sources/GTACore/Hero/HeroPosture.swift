@@ -1,6 +1,14 @@
 // Port of src/hero-posture.ts: a straighter back while he stands, the open hand of an invitation, and lean and arms of a run.
 import Foundation
 
+/// How somebody carries himself.
+public enum Bearing {
+    /// As the clip has it: a hanging head and soft knees.
+    case recorded
+    /// Upright and calm, always: long back, open chest, level gaze and a straight leg under the body. Jesus.
+    case command
+}
+
 final class HeroPosture {
     private struct Part {
         let joint: Joint
@@ -32,9 +40,13 @@ final class HeroPosture {
     private var parts: [Part]
     private var turn: Rotation3
     private var invitation = 0.0, drive = 0.0
+    private let bearing: Bearing, crown: Joint?, thighs: [Joint]
 
     /// On the standing pose.
-    init?(_ rig: Rig) {
+    init?(_ rig: Rig, _ bearing: Bearing = .recorded) {
+        self.bearing = bearing
+        crown = rig["HeadTop_End"]
+        thighs = [rig["LeftUpLeg"], rig["RightUpLeg"]].compactMap { $0 }
         let found = Name.allCases.compactMap { rig[$0.joint] }
         guard found.count == Name.allCases.count else { return nil }
         func hangs(_ a: Name, _ b: Name) -> Bool { found[a.rawValue].parent === found[b.rawValue] }
@@ -77,10 +89,69 @@ final class HeroPosture {
         joint.turnBy(Rotation3(from: joint.turn.turning(.up).unit, to: goal).slerp(to: Rotation3(), 1 - amount))
     }
 
+    /// Turns a joint until the line to `tip` leans `goal` degrees forward. A sixth of what the walk does with it stays.
+    private func raise(_ name: Name, to tip: Joint, leaning goal: Double, sideways: Double) {
+        let joint = parts[name.rawValue].joint, away = root.world.turn.inverse
+        joint.refreshFromTop()
+        joint.refresh()
+        let line = away.turning(tip.world.position - joint.world.position)
+        rotate(name, .right, (atan2(-line.z, line.y) * 180 / .pi - goal) * 0.84)
+        rotate(name, .back, atan2(line.x, line.y) * 180 / .pi * sideways)
+    }
+    private func standTall(running: Double, still: Double, lean: Double) {
+        turn = root.liveTurn
+        if thighs.count == 2, still > 0 {
+            // Both hips at one height, so that both legs can be straight.
+            for joint in thighs { joint.refreshFromTop() }
+            let line = root.world.turn.inverse.turning(thighs[1].world.position - thighs[0].world.position)
+            rotate(.hips, .back, -atan2(line.y, line.x) * 180 / .pi * still)
+        }
+        // A straight lower back, and over it a raised breastbone that takes the roundness out of the shoulders.
+        raise(.spine, to: parts[Name.neck.rawValue].joint, leaning: 4 + 5 * running + lean, sideways: 0.8 * still)
+        raise(.chest, to: parts[Name.neck.rawValue].joint, leaning: -7 + 5 * running + lean, sideways: 0)
+        // The shoulder blades come together and down.
+        for side in [-1.0, 1] {
+            let name = side == 1 ? Name.rightShoulder : .leftShoulder
+            rotate(name, .up, -9 * side)
+            rotate(name, .back, -2.4 * side)
+        }
+        raise(.neck, to: parts[Name.head.rawValue].joint, leaning: 4 + 3 * running + 0.4 * lean, sideways: 0.8 * still)
+        if let crown { raise(.head, to: crown, leaning: -0.8, sideways: 0.8 * still) }
+    }
+
+    /// What the mass of the body does to its parts: the trunk takes its share of the lean, the head stays level and turns first,
+    /// the ribs breathe and the arms hang behind.
+    private func carry(_ b: Balance, handsAreFree: Bool, gesture: Double) {
+        turn = root.liveTurn
+        let toDegrees = 180 / Double.pi, forward = b.forward * toDegrees, side = b.sideways * toDegrees
+        if bearing == .recorded { rotate(.spine, .right, -0.45 * forward) }
+        rotate(.spine, .back, -0.2 * side)
+        rotate(.neck, .back, 0.5 * side)
+        rotate(.head, .back, 0.55 * side)
+        if bearing == .recorded { rotate(.neck, .right, 0.6 * forward) }
+        let lead = b.lead * toDegrees
+        rotate(.spine, .up, -0.22 * lead)
+        rotate(.chest, .up, -0.24 * lead)
+        rotate(.neck, .up, -0.30 * lead)
+        rotate(.head, .up, -0.36 * lead)
+        // Ribs up and out, the head gives it back. The shoulders ride on the breath.
+        let air = b.breath * (0.55 + 1.5 * b.effort)
+        rotate(.chest, .right, air)
+        rotate(.neck, .right, -air)
+        for s in [-1.0, 1] {
+            rotate(s == 1 ? .rightShoulder : .leftShoulder, .back, 0.6 * air * s)
+            guard handsAreFree else { continue }
+            let swing = b.arms * toDegrees * (s == 1 ? 1 - gesture : 1)
+            rotate(s == 1 ? .rightArm : .leftArm, .right, -swing)
+            rotate(s == 1 ? .rightFore : .leftFore, .right, -0.45 * swing)
+        }
+    }
+
     func restore() { for part in parts { part.joint.turn = part.base } }
 
     /// `idle` is 1 while he stands. `clock` is the time in the clip, `load` 1 with both hands full.
-    func apply(_ speed: Double, _ dt: Double, idle: Double, isInviting: Bool, clock: Double, load: Double) {
+    func apply(_ speed: Double, _ dt: Double, idle: Double, isInviting: Bool, clock: Double, load: Double,
+               balance: Balance? = nil, handsAreFree: Bool = false) {
         invitation.approach(isInviting && speed <= 0.06 ? 1 : 0, isInviting ? 7 : 10, dt)
         let still = clamp(idle), gesture = invitation * still * still
         for i in parts.indices {
@@ -91,6 +162,10 @@ final class HeroPosture {
         }
         drive.approach(smoothstep(speed, 2.5, 4.3), 12, dt)
         let gait = drive * (1 - still)
+        defer {
+            if bearing == .command { standTall(running: gait, still: still, lean: (balance?.forward ?? 0) * 180 / .pi) }
+            if let balance { carry(balance, handsAreFree: handsAreFree, gesture: gesture) }
+        }
         guard gait > 0.0001 else { return }
         turn = root.liveTurn
         let cycle = 2 * .pi * (clock - 0.256) / strideSeconds

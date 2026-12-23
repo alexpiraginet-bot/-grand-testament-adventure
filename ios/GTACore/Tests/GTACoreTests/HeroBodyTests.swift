@@ -209,6 +209,44 @@ final class HeroBodyTests: XCTestCase {
         for script in file.scripts { try play(script, figure) }
     }
 
+    /// Turns a table and then a seat over, on one of two bodies that do everything else alike.
+    private func heaves(_ holding: HeroBody, _ idle: HeroBody, each: (Heave) -> Void) {
+        for grip in [TempleGrip.table, .seat] {
+            for f in 0...150 {
+                var s = HeroPoseState()
+                s.heading = 0.7
+                _ = idle.pose(1 / 60, s)
+                let heave = Heave(grip, after: Double(f) / 60 - 0.2)
+                s.heave = heave
+                _ = holding.pose(1 / 60, s)
+                each(heave)
+            }
+        }
+    }
+
+    func testTheHeaveIsTheLastLayerAndLeavesNothingBehind() throws {
+        let figure = try BodyFile.load("body").figure!, holding = try figure.body(ground: "flat"), idle = try figure.body(ground: "flat")
+        var deepest = 0.0, resting = 0, most = 0
+        heaves(holding, idle) { heave in
+            // How far each joint turns is compared with the original in TempleTests.
+            let moved = Heave.joints.filter { name in
+                let a = holding.rig[name]!.turn, b = idle.rig[name]!.turn
+                return abs(a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w) < 1 - 1e-7
+            }
+            if heave.isHolding { most = max(most, moved.count) } else { XCTAssertEqual(moved, []) }
+            // The knees bend and the feet stay where they were.
+            let floor = [holding, idle].map { body in ["LeftFoot", "RightFoot", "LeftToeBase", "RightToeBase"].map { body.rig[$0]!.livePosition.y }.min()! }
+            near(floor[0], floor[1], 1e-9)
+            XCTAssertLessThan(abs(idle.rig.root.position.y - holding.rig.root.position.y - (heave.isHolding ? heave.drop : 0)), 0.07)
+            deepest = max(deepest, heave.drop)
+            if !heave.isHolding { resting += 1 }
+        }
+        XCTAssertGreaterThan(deepest, 0.1)
+        XCTAssertGreaterThan(resting, 20)
+        XCTAssertGreaterThan(most, 8)
+        for (a, b) in zip(holding.rig.joints, idle.rig.joints) { XCTAssertLessThan(a.position.distance(to: b.position), 1e-9, a.name) }
+    }
+
     /// The same scripts on the hero of the game, whose mesh is private and may not be here.
     private func realHero() throws -> SkinnedModel {
         let url = Repo.root.appendingPathComponent("ios/PrivateAssets/heroi.glb")
@@ -219,7 +257,7 @@ final class HeroBodyTests: XCTestCase {
     func testTheRealHeroHoldsRopesAndAnimals() throws {
         let model = try realHero()
         for script in try BodyFile.load("body-company").scripts {
-            let body = try XCTUnwrap(HeroBody(model, ground: { _, _ in 0 })), standing = body.rig.joints.map(\.position)
+            let body = try XCTUnwrap(HeroBody(model, bearing: .command, ground: { _, _ in 0 })), standing = body.rig.joints.map(\.position)
             var rope = 0.0, neck = 0.0, reins = 0.0
             for f in 0...script.frames {
                 let s = script.state(f), skin = body.pose(script.value("dt", f)!, s), palms = body.points.knuckles.map { Triple($0) }
@@ -245,10 +283,60 @@ final class HeroBodyTests: XCTestCase {
         }
     }
 
+    func testTheRealHeroTurnsATableWithHisFeetOnTheFloor() throws {
+        let model = try realHero(), flat: (Double, Double) -> Double = { _, _ in 0 }
+        let holding = try XCTUnwrap(HeroBody(model, bearing: .command, ground: flat)), idle = try XCTUnwrap(HeroBody(model, bearing: .command, ground: flat))
+        let soles = model.soles(holding.rig)
+        var low = 0.0, high = 0.0, reach = 0.0
+        heaves(holding, idle) { _ in
+            let gap = soles.map { $0.place.y }.min()!
+            (low, high) = (min(low, gap), max(high, gap))
+            for wrist in holding.points.wrists { reach = max(reach, distance(Vec2(wrist.x, wrist.z), Vec2(0, 0))) }
+        }
+        XCTAssertGreaterThan(low, -0.03)
+        XCTAssertLessThan(high, 0.045)
+        XCTAssertGreaterThan(reach, 0.35)
+    }
+
+    /// Jesus carries himself upright whatever he does on foot: long back, open chest, head over the shoulders, straight leg.
+    func testHeStandsAndWalksInCommand() throws {
+        let model = try realHero()
+        for speed in [0, 1.4, 2.4, 4.6] {
+            let body = try XCTUnwrap(HeroBody(model, bearing: .command, ground: { _, _ in 0 })), rig = body.rig, soles = model.soles(rig)
+            var s = HeroPoseState(), back = 0.0, chest = 0.0, neck = 0.0, gaze = 0.0, knee = 0.0, gap = 0.0
+            s.motion.speed = speed
+            for k in 0..<240 {
+                s.position.z -= speed / 60
+                body.update(1 / 60, s)
+                guard k >= 120 else { continue }
+                func at(_ name: String) -> Triple { rig[name]!.world.position }
+                /// Degrees forward of the vertical; he looks along -Z.
+                func lean(_ a: String, _ b: String) -> Double { let d = at(b) - at(a); return atan2(-d.z, d.y) * 180 / .pi }
+                func bend(_ side: String) -> Double {
+                    let a = (at(side + "UpLeg") - at(side + "Leg")).unit, b = (at(side + "Foot") - at(side + "Leg")).unit
+                    return acos(clamp(a.dot(b), -1, 1)) * 180 / .pi
+                }
+                back += lean("Hips", "Neck") / 120
+                chest += lean("Spine2", "Neck") / 120
+                neck += lean("Neck", "Head") / 120
+                gaze += lean("Head", "HeadTop_End") / 120
+                knee += max(bend("Left"), bend("Right")) / 120
+                gap = max(gap, abs(soles.map { $0.place.y }.min()!))
+            }
+            let runs = speed > 4, note = "\(speed) m/s: back \(back), chest \(chest), neck \(neck), gaze \(gaze), knee \(knee), sole \(gap)"
+            XCTAssertLessThan(abs(back), runs ? 5 : 2, note)
+            XCTAssertLessThan(chest, runs ? 2 : -3, note)
+            XCTAssertLessThan(neck, runs ? 9 : 7, note)
+            XCTAssertLessThan(abs(gaze), 3, note)
+            XCTAssertGreaterThan(knee, runs ? 148 : 163, note)
+            if !runs { XCTAssertLessThan(gap, 0.035, note) }
+        }
+    }
+
     func testTheRealHeroKeepsHisShape() throws {
         let model = try realHero()
         for script in try BodyFile.load("body").scripts {
-            let ground = BodyFile.Figure.grounds[script.ground]!, body = try XCTUnwrap(HeroBody(model, ground: ground))
+            let ground = BodyFile.Figure.grounds[script.ground]!, body = try XCTUnwrap(HeroBody(model, bearing: .command, ground: ground))
             let soles = model.soles(body.rig), standing = body.rig.joints.map(\.position)
             var oars = 0.0, vessel = 0.0, rung = 0.0
             for f in 0...script.frames {

@@ -162,7 +162,8 @@ final class FootPlacement {
         /// 1 on the right, -1 on the left.
         let sign: Double
         fileprivate let thigh, shin: Double
-        fileprivate let base: Triple, shoe: Rotation3, tip: Rotation3
+        fileprivate var base: Triple
+        fileprivate let shoe: Rotation3, tip: Rotation3
         /// Lowest vertices of a coarse grid, and of a fine one for edges.
         fileprivate let coarse, fine: [SoleVertex]
         fileprivate var pose, brake: Contact
@@ -229,17 +230,25 @@ final class FootPlacement {
     private let rig: Rig, ground: Ground
     let legs: [Leg]
     private let hipHeight: Double
+    /// How far the hips may go above the clip, as long as both legs reach the ground: with it they carry him straight.
+    private let rise: Double
     private var saved: [(Joint, Rotation3)]
     private var pace = 0.0, pelvis = 0.0, grade = 0.0, braking = 1.0, restart = 1.0, isActive = false
     private var origin = Triple(), yaw = Rotation3(), right = Triple.right, rear = Triple.back
 
     /// On the standing pose, with a refreshed rig.
-    init?(_ rig: Rig, soles: [SoleVertex], ground: @escaping Ground) {
+    init?(_ rig: Rig, soles: [SoleVertex], bearing: Bearing = .recorded, ground: @escaping Ground) {
         let home = rig.root.world.inverse
         guard let l = Leg(rig, isLeft: true, soles, home: home), let r = Leg(rig, isLeft: false, soles, home: home) else { return nil }
         self.rig = rig
         self.ground = ground
         legs = [l, r]
+        rise = bearing == .command ? 0.05 : 0
+        if bearing == .command {
+            // Weight on both feet, one barely ahead of the other.
+            let middle = (l.base.z + r.base.z) / 2
+            for leg in legs { leg.base.z = mix(middle, leg.base.z, 0.3); leg.pose.z = leg.base.z; leg.brake = leg.pose }
+        }
         hipHeight = home.point(l.hip.world.position.mixed(with: r.hip.world.position, 0.5)).y
         saved = legs.flatMap { [$0.hip, $0.knee, $0.ankle, $0.toe] }.map { ($0, $0.turn) }
     }
@@ -286,10 +295,11 @@ final class FootPlacement {
     }
 
     /// How far the hips have to come down so that no leg that carries is stretched.
-    private func requiredOffset(_ run: Double) -> Double {
-        var offset = 0.0
+    /// Up to `most` above where they are.
+    private func requiredOffset(_ run: Double, most: Double = 0, slack: Double = 0.004) -> Double {
+        var offset = most
         for leg in legs {
-            let hip = leg.hip.world.position, g = leg.goal, whole = leg.thigh + leg.shin - 0.004 - 0.007 * run
+            let hip = leg.hip.world.position, g = leg.goal, whole = leg.thigh + leg.shin - slack - 0.007 * run
             let dx = hip.x - g.x, dz = hip.z - g.z
             let drop = max(0, whole * whole - dx * dx - dz * dz).squareRoot()
             offset = min(offset, g.y + drop - hip.y + min(0.10, leg.pose.lift * (3 - 1.9 * run)))
@@ -438,13 +448,14 @@ final class FootPlacement {
             sink(run * (hipHeight - 0.068 - 0.031 * wave - 0.008 * load - middleOfHips))
         }
         if tread > 0 { sink(tread * (hipHeight - 0.032 - middleOfHips)) }
-        let flex = -(0.023 * (1 - run) + 0.12 * abs(grade)) * weight * ease((pace - 0.55) / 1.7)
-        let required = clamp(requiredOffset(run), -0.16, 0)
+        let up = rise * (1 - tread), slack = rise > 0 ? 0.0012 + 0.0022 * weight : 0.004
+        let flex = up - (0.023 * (1 - run) + 0.12 * abs(grade)) * weight * ease((pace - 0.55) / 1.7)
+        let required = clamp(requiredOffset(run, most: up, slack: slack), -0.16, up)
         pelvis.approach(min(required, flex), 13, dt)
         pelvis = min(required, pelvis)
         sink(pelvis)
         for leg in legs { plant(leg, run) }
-        let extra = clamp(requiredOffset(run), min(0, -0.16 - pelvis), 0)
+        let extra = clamp(requiredOffset(run, slack: slack), min(0, -0.16 - pelvis), 0)
         if extra < -0.0001 { pelvis += extra; sink(extra) }
         for leg in legs {
             leg.solve()

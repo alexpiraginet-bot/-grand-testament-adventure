@@ -91,6 +91,32 @@ public struct WalkClip {
         duration = tracks.map { $0.times[$0.times.count - 1] }.max() ?? 0
     }
 
+    /// The same steps with the time of the hero's clip: two strides of `strideSeconds`, the right foot in front at `contact`.
+    /// Every layer of the body counts on that. A clip that already has it stays as it is.
+    func inStep(with rig: Rig) -> WalkClip {
+        let whole = 2 * strideSeconds, contact = 0.24
+        guard abs(duration - whole) > 0.05, let right = rig["RightFoot"], let left = rig["LeftFoot"], let toe = rig["RightToeBase"] else { return self }
+        rig.root.refresh()
+        let ahead = (toe.world.position - right.world.position).across(.up).unit
+        var front = 0.0, most = -Double.infinity
+        for i in 0..<120 {
+            let t = duration * Double(i) / 120
+            pose(rig, time: t, walk: 1)
+            rig.root.refresh()
+            let reach = (right.world.position - left.world.position).dot(ahead)
+            if reach > most { (most, front) = (reach, t) }
+        }
+        let keys = 70
+        return WalkClip(tracks.map { track in
+            let times = (0...keys).map { whole * Double($0) / Double(keys) }
+            let values = times.map { t -> SIMD4<Double> in
+                let old = ((t - contact) / strideSeconds * duration + front).truncatingRemainder(dividingBy: duration)
+                return track.value(old < 0 ? old + duration : old, 1)
+            }
+            return Track(joint: track.joint, path: track.path, times: times, values: values)
+        })
+    }
+
     /// Writes the local transforms. `walk` 0 stands, 1 walks. The caller refreshes the rig.
     func pose(_ rig: Rig, time: Double, walk: Double) {
         let t = time.truncatingRemainder(dividingBy: duration)
@@ -128,7 +154,8 @@ public final class SkinnedModel {
     private let nodes: [Rig.Node]
     private let own: Rig
 
-    public init(glb: Data) throws {
+    /// `walk` is the name of the walk clip. A skeleton without fingers gets joints for them, which move no vertex.
+    public init(glb: Data, walk wanted: String = "walk") throws {
         let b = [UInt8](glb)
         func u32(_ o: Int) -> Int { Int(b[o]) | Int(b[o + 1]) << 8 | Int(b[o + 2]) << 16 | Int(b[o + 3]) << 24 }
         guard b.count > 28, u32(0) == 0x4654_6C67, u32(4) == 2, u32(8) == b.count else { throw ModelError.invalid("GLB header") }
@@ -203,7 +230,7 @@ public final class SkinnedModel {
             for child in g.nodes[next.node].children ?? [] { stack.append((node: child, parent: next.node)) }
         }
         // Nodes outside the scene stay in the list, at the top, so that indices keep their meaning.
-        let list = try zip(g.nodes, parents).map { node, parent -> Rig.Node in
+        var list = try zip(g.nodes, parents).map { node, parent -> Rig.Node in
             guard node.matrix == nil else { throw ModelError.invalid("matrix nodes are not supported") }
             let t = (node.translation ?? [0, 0, 0]).map(Double.init), r = (node.rotation ?? [0, 0, 0, 1]).map(Double.init)
             let s = node.scale ?? [1, 1, 1]
@@ -212,9 +239,11 @@ public final class SkinnedModel {
             return Rig.Node(name: node.name ?? "", parent: max(-1, parent), position: Triple(t[0], t[1], t[2]),
                             turn: Rotation3(x: r[0], y: r[1], z: r[2], w: r[3]), scale: Double(s[0]))
         }
+        faceSouth(&list)
+        addFingers(to: &list)
         nodes = list
 
-        guard let walk = g.animations.first(where: { $0.name?.lowercased() == "walk" }), !walk.channels.isEmpty
+        guard let walk = g.animations.first(where: { $0.name?.lowercased() == wanted }), !walk.channels.isEmpty
         else { throw ModelError.invalid("missing walk clip") }
         var tracks: [WalkClip.Track] = []
         for channel in walk.channels {
@@ -232,10 +261,11 @@ public final class SkinnedModel {
             }
             tracks.append(WalkClip.Track(joint: node, path: path, times: times.map(Double.init), values: values, stepped: interpolation == "STEP"))
         }
-        clip = WalkClip(tracks)
-        guard clip.duration > 0 else { throw ModelError.invalid("empty walk clip") }
+        let own = Rig(list), recorded = WalkClip(tracks)
+        guard recorded.duration > 0 else { throw ModelError.invalid("empty walk clip") }
+        clip = recorded.inStep(with: own)
         duration = Float(clip.duration)
-        own = Rig(list)
+        self.own = own
 
         func image(_ ref: GLTF.TextureRef?) -> Data? {
             guard let ref, let textures = g.textures, textures.indices.contains(ref.index), let images = g.images else { return nil }
@@ -301,5 +331,40 @@ public final class SkinnedModel {
         out += m[Int(v.joints[2])].point(p) * v.weights.z
         out += m[Int(v.joints[3])].point(p) * v.weights.w
         return out
+    }
+}
+
+/// The hero was delivered looking along +Z, and the body turns him to the north. The four were delivered the other way round.
+private func faceSouth(_ nodes: inout [Rig.Node]) {
+    let rig = Rig(nodes)
+    guard let foot = rig["RightFoot"], let toe = rig["RightToeBase"], toe.world.position.z < foot.world.position.z else { return }
+    let half = Rotation3(yaw: .pi)
+    for i in nodes.indices where nodes[i].parent < 0 { (nodes[i].position, nodes[i].turn) = (half.turning(nodes[i].position), half * nodes[i].turn) }
+}
+
+/// Joints for the fingers of a skeleton that ends at the wrists, so that the layers with a goal for the hands can measure a palm.
+/// The figure stands with its arms out and its palms down.
+private func addFingers(to nodes: inout [Rig.Node]) {
+    let rig = Rig(nodes)
+    guard let foot = rig["RightFoot"], let toe = rig["RightToeBase"] else { return }
+    let ahead = (toe.world.position - foot.world.position).across(.up).unit
+    for side in ["Left", "Right"] where rig[side + "HandMiddle1"] == nil {
+        guard let fore = rig[side + "ForeArm"], let hand = rig[side + "Hand"], let parent = rig.joints.firstIndex(where: { $0 === hand }) else { continue }
+        let along = (hand.world.position - fore.world.position).unit, away = hand.world.inverse, prefix = hand.name.dropLast(side.count + 4)
+        // Millimetres from the wrist along the hand, across it towards the thumb and up, then the length of the links.
+        let fingers: [(name: String, at: Triple, links: [Double], way: Triple)] = [
+            ("Index", Triple(88, 31, 0), [40, 25, 21], along), ("Middle", Triple(91, 9, 0), [43, 28, 22], along),
+            ("Ring", Triple(86, -12, 0), [40, 26, 21], along), ("Pinky", Triple(78, -31, 0), [31, 20, 18], along),
+            ("Thumb", Triple(27, 27, -12), [38, 30, 25], (along * 0.8 + ahead * 0.55 - Triple.up * 0.2).unit),
+        ]
+        for f in fingers {
+            let first = hand.world.position + (along * f.at.x + ahead * f.at.y + Triple.up * f.at.z) * 0.001
+            var above = parent, step = away.point(first)
+            for i in 1...4 {
+                nodes.append(Rig.Node(name: "\(prefix)\(side)Hand\(f.name)\(i)", parent: above, position: step, turn: Rotation3()))
+                above = nodes.count - 1
+                if i < 4 { step = away.turn.turning(f.way) * (f.links[i - 1] * 0.001 * away.scale) }
+            }
+        }
     }
 }

@@ -34,6 +34,8 @@ public struct Drive: Equatable, Sendable {
     public var x, z: Double
     public var run, jump: Bool
     public var walkSpeed: Double?
+    /// He moves as a man with a mass. Not for a walk that something leads to an exact place.
+    public var hasWeight = false
     public var loaded: Bool
     public init(x: Double = 0, z: Double = 0, run: Bool = false, jump: Bool = false, walkSpeed: Double? = nil, loaded: Bool = false) {
         self.x = x; self.z = z; self.run = run; self.jump = jump; self.walkSpeed = walkSpeed; self.loaded = loaded
@@ -101,6 +103,11 @@ public final class Traversal {
     public private(set) var impactHeight = 0.0
     public private(set) var recovery = 0.0
     public private(set) var boost = 0.0
+
+    /// How he starts, brakes and turns when his steps have weight, and the turn of his body now in radians a second.
+    public var weight = Weight()
+    public private(set) var turnRate = 0.0
+    private var grade = 0.0
 
     private var cooldown = 0.0, dismount = 0.0, launchHeading = 0.0
     private var aboard = false, platformY = 0.0, platformSpeed = 0.0
@@ -273,6 +280,12 @@ public final class Traversal {
         let intent = moving ? min(1, mag) : 0
         running = drive.run && moving
         if drive.jump && climb == nil { press(body, drive, world) }
+        if drive.hasWeight, standing, hypot(vx, vz) > 0.1 || moving {
+            let p = body.pos, wx = moving ? ux : vx / hypot(vx, vz), wz = moving ? uz : vz / hypot(vx, vz)
+            let slope = (world.support(p.x + wx * 0.45, p.z + wz * 0.45, y, true) - world.support(p.x - wx * 0.45, p.z - wz * 0.45, y, true)) / 0.9
+            grade = mix(grade, abs(slope) < 0.6 ? slope : 0, 1 - exp(-8 * elapsed))
+        } else { grade = 0 }
+        if !drive.hasWeight { turnRate = 0 }
 
         for i in 0..<n {
             clock += h
@@ -379,7 +392,8 @@ public final class Traversal {
 
     private func steer(_ body: Walker, _ drive: Drive, _ ux: Double, _ uz: Double, _ intent: Double,
                        _ moving: Bool, _ push: Double, _ h: Double) {
-        let slow = drive.walkSpeed ?? Motion.walkSpeed
+        if drive.hasWeight && !swimming && !airborne && dismount <= 0 { return stepWithWeight(body, drive, ux, uz, intent, moving, h) }
+        let slow = drive.walkSpeed ?? (drive.hasWeight ? weight.walk : Motion.walkSpeed)
         let lost = running && vx * ux + vz * uz > 0 ? stumble : 0
         let walking = (drive.run ? Motion.runSpeed : slow) * (1 - 0.69 * ease(recovery)) * (1 - 0.46 * lost)
         let rate = drive.run ? Motion.swimFast : Motion.swimSpeed
@@ -402,6 +416,22 @@ public final class Traversal {
         } else if moving {
             body.heading = lerpAngle(body.heading, atan2(ux, -uz), 1 - exp(-(swimming ? 7.2 : 15.5) * h))
         }
+    }
+
+    private func stepWithWeight(_ body: Walker, _ drive: Drive, _ ux: Double, _ uz: Double, _ intent: Double, _ moving: Bool, _ h: Double) {
+        let lost = running && vx * ux + vz * uz > 0 ? stumble : 0
+        let deep = 1 - 0.49 * ease(clamp(-y))
+        var top = (drive.run ? weight.run : weight.walk) * intent * Weight.pace(grade: grade) * deep
+        top *= (1 - 0.69 * ease(recovery)) * (1 - 0.46 * lost) * (drive.loaded ? 0.86 : 1)
+        (vx, vz) = weight.step(vx, vz, to: ux * top, uz * top, heading: body.heading, runs: drive.run, h)
+        let speed = hypot(vx, vz)
+        // He looks where he wants to go; at speed the body follows the way it really takes.
+        var goal: Double?
+        if moving {
+            let k = smoothstep(speed, 0.6, 3), ax = mix(ux, speed > 0 ? vx / speed : ux, k * 0.7), az = mix(uz, speed > 0 ? vz / speed : uz, k * 0.7)
+            goal = hypot(ax, az) > 0.05 ? atan2(ax, -az) : atan2(ux, -uz)
+        }
+        (body.heading, turnRate) = weight.turn(body.heading, turnRate, towards: goal, speed: speed, h)
     }
 
     private func trip(_ world: TravelSpace, _ p: Vec2, _ beforeY: Double) {

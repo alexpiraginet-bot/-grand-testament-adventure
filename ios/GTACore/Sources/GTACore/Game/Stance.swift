@@ -5,7 +5,7 @@ extension GameSimulation {
     /// Gives him the body of the private model. Without one he still walks, and the picture shows no hero.
     @discardableResult
     public func wear(_ model: SkinnedModel) -> Bool {
-        body = HeroBody(model) { [unowned self] in self.shoeFloor($0, $1) }
+        body = HeroBody(model, bearing: .command, hasWeight: true) { [unowned self] in self.shoeFloor($0, $1) }
         tunic = body == nil ? nil : HeroTunic(model)
         skipping.hand = { [unowned self] in self.body?.stoneHand(at: $0) }
         return body != nil
@@ -41,7 +41,16 @@ extension GameSimulation {
         s.heading = hero.heading
         s.strideRate = cruise.isActive ? max(1, pace / Self.walkSpeed) : 1
         s.isClimbing = motion.climbing || roofs.ascent.isActive && !roofs.ascent.isApproaching
-        s.isInviting = animals?.care.isGesturing == true || missions.phase == .line && missions.line?.ref == "Marcos 1:17"
+        s.isInviting = animals?.care.isGesturing == true || missions.phase == .line && (missions.line?.ref == "Marcos 1:17" || (calling?.framed?.age ?? 9) < 2.6)
+
+        // His face, towards those he calls.
+        let speaks = missions.phase == .line && missions.line?.ref == "Marcos 1:17" || (calling?.framed?.age ?? 9) < 2.6 && missions.phase == .line
+        if speaks { s.speech = Face.murmur(time) }
+        if missions.phase == .line || speaks {
+            let near = calling?.friends.min { distance($0.pos, hero.pos) < distance($1.pos, hero.pos) }
+            s.gaze = near.flatMap { distance($0.pos, hero.pos) < 24 ? Point3($0.pos, y: $0.y + 1.6) : nil }
+        }
+        s.wind = Self.breeze(time, hero.pos)
 
         // His hands.
         if !wet && !s.isClimbing, let load = hold { (s.held, s.heldRadius) = load }
@@ -76,6 +85,12 @@ extension GameSimulation {
             s.kerb = WellGuard(spot: Self.spot(rig), floor: rig.frame.floor, isWalking: walking)
         }
         return s
+    }
+
+    /// The air from the lake, which comes and goes.
+    static func breeze(_ t: Double, _ p: Vec2) -> Point3 {
+        let k = 0.55 + 0.35 * sin(t * 0.71 + p.x * 0.05) + 0.2 * sin(t * 1.93 + p.z * 0.07)
+        return Point3(x: 0.9 * k, y: 0, z: -0.55 * k)
     }
 
     /// A piece of the workshop or the jar of an order, otherwise the loose thing, held like the piece that is most like it.
