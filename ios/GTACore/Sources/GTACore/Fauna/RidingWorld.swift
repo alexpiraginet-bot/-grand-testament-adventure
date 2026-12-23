@@ -102,8 +102,10 @@ final class RidingWorld {
         return sweep(a, b, Self.riderRadius, tall, id)
     }
 
-    /// Whether the donkey with its rider can go and turn from one pose to the other.
-    func isFree(_ a: MountPose, _ b: MountPose) -> Bool { sweep(a.foot, b.foot, a.radius, a.height, a.id, arm: a.arm, a.heading, b.heading) }
+    /// Whether the donkey with its rider can go and turn from one pose to the other. `skin` makes the body thinner by so much.
+    func isFree(_ a: MountPose, _ b: MountPose, skin: Double = 0) -> Bool {
+        sweep(a.foot, b.foot, a.radius - skin, a.height, a.id, arm: a.arm, a.heading, b.heading)
+    }
 
     // MARK: The sweep
 

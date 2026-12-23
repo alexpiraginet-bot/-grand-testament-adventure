@@ -1501,7 +1501,7 @@ struct PersonVaryings {
     float3 world;
     float3 normal;
     float2 uv;
-    float3 cloth;            // to the side and up, in body heights, and how much of this can only be cloth
+    float3 cloth;            // to the side and up, in body heights, and how much of this can only be cloth, or below 0 only skin
     float4 gain [[flat]];    // ClothLook of GTACore/Fair/Cloth.swift
     float4 band [[flat]];
     float4 mean [[flat]];
@@ -1520,7 +1520,7 @@ static float3 own(float3 texel, PersonVaryings in) {
     if (in.mean.w > 0) {
         // On the body: bare arms, and the legs above the straps of the sandals.
         float side = abs(in.cloth.x), up = in.cloth.y;
-        float place = max(smoothstep(0.1, 0.13, side) * step(0.3, up), smoothstep(0.03, 0.05, up) * (1 - smoothstep(0.26, 0.31, up))) * (1 - in.cloth.z);
+        float place = max(smoothstep(0.1, 0.13, side) * step(0.3, up), smoothstep(0.03, 0.05, up) * (1 - smoothstep(0.26, 0.31, up))) * (1 - saturate(in.cloth.z));
         float limb = place * smoothstep(0.42, 0.47, hue.r) * smoothstep(0.004, 0.012, light);
         // The darkest parts rise more, so that no black patch stays.
         texel *= mix(1.0f, in.body.w * pow(clamp(light / in.body.z, 0.15f, 3.0f), -0.38f), limb);
@@ -1540,12 +1540,16 @@ static float3 dressed(float3 texel, PersonVaryings in) {
     float3 hue = texel / sum;
     float alike = 1 - smoothstep(0.13, 0.24, length(hue - in.mean.rgb)), pale = 1 - smoothstep(2.3, 4.2, ratio);
     // The hems and the shoulders of dark clothes, where the place alone does not tell.
-    float dark = (1 - smoothstep(0.06, 0.1, in.mean.w)) * step(0.06, up) * (1 - smoothstep(0.81, 0.835, up)) * smoothstep(0.1, 0.25, ratio) * (1 - smoothstep(1.7, 2.6, ratio));
+    float dark = (1 - smoothstep(0.06, 0.1, in.mean.w)) * step(0.06, up) * (1 - smoothstep(0.81, 0.835, up)) * smoothstep(0.1, 0.25, ratio) * (1 - smoothstep(1.7, 2.6, ratio)) * saturate(1 + in.cloth.z);
     float amount = max(in.cloth.z, dark) * alike * pale;
     float edge = 0.0075, line = in.band.w * smoothstep(0.75, 1.0, in.cloth.z) * (1 - smoothstep(edge - width, edge + width, abs(abs(in.cloth.x) - 0.047)));
     // Folds are deeper in the dark textures than light wool shows them.
     float3 gain = mix(in.gain.rgb, in.band.rgb, line * 0.92f) * pow(max(ratio, 0.12f), -0.32f);
-    float3 out = mix(own(texel, in), texel * gain, amount);
+    // A deep dye has almost none of one colour: multiplied up to light wool, the little there is in a worn hem would glow.
+    float3 dye = in.mean.rgb;
+    float deep = smoothstep(0.6, 0.85, 1 - min(dye.r, min(dye.g, dye.b)) / max(dye.r, max(dye.g, dye.b)));
+    float3 wool = mix(texel, light * dye / dot(dye, float3(0.2126, 0.7152, 0.0722)), deep);
+    float3 out = mix(own(texel, in), wool * gain, amount);
     // The red scarf of one figure has another colour on each woman.
     float scarf = in.veil.w > 0 ? smoothstep(0.64, 0.76, hue.r) * smoothstep(0.004, 0.012, light) : 0;
     return mix(out, in.veil.rgb * pow(light / max(in.veil.w, 0.001f), 0.72f), scarf);
@@ -1554,7 +1558,7 @@ static float3 dressed(float3 texel, PersonVaryings in) {
 /// `joints` holds the 31 of the skeleton, then the place in the world, then the colours of the clothes, how much of him is seen, and one over his height.
 /// The wind on the skirt of somebody of the streets: it lifts the side away from the wind and presses the other against the legs.
 static float3 inTheWind(float3 at, float3 normal, float up, float cloth, constant Frame &f) {
-    float free = saturate((0.56 - up) * 3.0) * cloth;
+    float free = saturate((0.56 - up) * 3.0) * saturate(cloth);
     if (free <= 0.001) return at;
     float2 wind = float2(0.894, 0.447);
     float t = f.air.y, breath = 0.66 + 0.26 * sin(t * 0.83 + at.x * 0.27 + at.z * 0.31) + 0.17 * sin(t * 2.1 + at.x * 1.7 - at.z * 1.1);
@@ -1820,6 +1824,8 @@ struct Planted {
     float4 body;         // how far from the middle they start, how high they may start, the least of that, and where the last plant stands
     float4 bend;         // lean, how much they hang, what the wind does, and 1 for broad leaves that lie flat
     float4 root, tip, head;
+    float4 crown;        // how round it is on top, how many of the pieces are blossoms, their size, and how many stems carry them
+    float4 bloom;        // colour of a blossom, and how long the leaves without one are
 };
 
 static MeadowVaryings planted(uint id, float4 plant, constant Planted &m, constant Frame &f) {
@@ -1827,6 +1833,11 @@ static MeadowVaryings planted(uint id, float4 plant, constant Planted &m, consta
     float2 seed = floor(fract(plant.xz * 0.0137) * 4096), off = plant.xz - f.eye.xz;
     float range = length(off);
     if (range > m.body.w || float(leaf) >= m.form.x) return nothing();
+    // The last pieces are blossoms, each at the end of one of the first stems.
+    uint piece = leaf;
+    bool blooms = float(piece) >= m.form.x - m.crown.y;
+    if (blooms) leaf = (piece - uint(m.form.x - m.crown.y)) % uint(max(m.crown.w, 1.0f));
+    bool stem = float(leaf) < m.crown.w;
     float a = hash(seed + float(leaf) * 1.71 + 2.3), b = hash(seed.yx + float(leaf) * 2.93 + 8.1), c = hash(seed + float(leaf) * 0.77 + 5.7), pressed = 0;
     float turn = 6.2832 * c, size = plant.w * (1 - smoothstep(0.86, 1.0, range / m.body.w));
     bool ear = b < m.root.w, flat = m.bend.w > 0.5;
@@ -1836,16 +1847,38 @@ static MeadowVaryings planted(uint id, float4 plant, constant Planted &m, consta
     // A leaf: two triangles for the lower part and one for the tip. A stalk: one thin triangle, and two for the spindle of its head.
     const float level[9] = { 0, 0, 1, 0, 1, 1, 1, 1, 2 }, leafSide[9] = { -1, 1, -1, 1, 1, -1, -1, 1, 0 };
     const float stalk[9] = { 0, 0, 0.84, 0.80, 0.88, 0.88, 0.88, 0.88, 1.05 }, stalkSide[9] = { -1, 1, 0, 0, 1, -1, -1, 1, 0 };
-    float k = ear ? stalk[corner] : level[corner] * 0.5, side = ear ? stalkSide[corner] : leafSide[corner];
+    float k = blooms ? 1.0f : ear ? stalk[corner] : level[corner] * 0.5, side = ear ? stalkSide[corner] : leafSide[corner];
     float girth = ear ? (corner > 2 ? m.head.w : 0.6f) : flat ? (level[corner] < 0.5 ? 0.22 : 1.0) : level[corner] < 0.5 ? 1.0 : 0.8;
     float wide = max(m.form.w * (0.72f + 0.56f * a) * plant.w, range * 0.0011f) * girth;
-    float tall = (ear ? (m.form.y + m.form.z) * (0.94f + 0.16f * a) : m.form.y + m.form.z * a) * size * (1 - 0.6 * pressed);
-    float start = mix(m.body.z, m.body.y, c * 0.93 + 0.07 * a) * size, lean = m.bend.x * (ear ? 0.35 : 0.55 + 0.9 * b), hang = m.bend.y * (ear ? 0.4 : 0.6 + 0.8 * a);
+    // Beside the flowering stems the leaves at the foot are short and broad.
+    bool foliage = m.crown.w > 0 && !stem;
+    if (foliage && m.bloom.w < 1) wide *= 1.6f + 2 * k;
+    float tall = (ear ? (m.form.y + m.form.z) * (0.94f + 0.16f * a) : m.form.y + m.form.z * (stem ? 0.5f + 0.5f * a : a)) * size * (foliage ? m.bloom.w : 1.0f) * (1 - 0.6 * pressed);
+    // The cushion of a shrub is lower towards its edge.
+    float dome = sqrt(max(0.0f, 1 - m.crown.x * a));
+    float start = mix(m.body.z, m.body.y, c * 0.93 + 0.07 * a) * size * dome, lean = m.bend.x * (ear ? 0.35 : 0.55 + 0.9 * b), hang = m.bend.y * (ear ? 0.4 : 0.6 + 0.8 * a);
     float3 out3 = float3(way.x, 0, way.y), at = float3(foot.x, plant.y + start, foot.y);
     at += (out3 * (lean * k + hang * k * k * 0.85) + float3(0, k - hang * k * k * 0.72, 0)) * tall;
     // The wind takes the whole plant by its height over the ground.
     float high = at.y - plant.y, whole = m.body.y * size + tall;
-    at += float3(wind.x, 0, wind.y) * high * high / max(whole, 0.05f);
+    if (blooms) {
+        // A blossom at the end of its stem: three petals around a point, some a little further down.
+        float down = hash(seed + float(piece) * 1.37), angle = 6.2832 * hash(seed.yx + float(piece) * 2.11);
+        at += float3(cos(angle), 0, sin(angle)) * m.crown.z * (0.5f + 1.6f * down) - float3(0, 1, 0) * down * down * 0.15f * tall;
+        float spin = 2.0944f * float(corner / 3) + angle, edge = float(corner % 3);
+        float2 q = edge < 0.5f ? float2(0) : float2(cos(spin + (edge - 1.5f) * 1.3f), sin(spin + (edge - 1.5f) * 1.3f));
+        float petal = max(m.crown.z * (0.75f + 0.5f * b), range * 0.0013f) * smoothstep(0.0, 0.3, size);
+        float3 open = normalize(float3(-off.x, 0.9f * range + 0.4f, -off.y) / max(range, 0.4f) + float3(cos(angle), 0.4f, sin(angle)) * 0.7f);
+        float3 u3 = normalize(float3(open.z, 0, -open.x) + 0.0001f);
+        MeadowVaryings flower;
+        flower.grain = 0;
+        flower.world = at + (u3 * q.x + cross(open, u3) * q.y + open * 0.3f * step(0.5f, edge)) * petal;
+        flower.normal = open;
+        flower.color = m.bloom.rgb * (0.7f + 0.5f * down) * (edge < 0.5f ? 0.72f : 1.0f);
+        flower.open = 0.95;
+        flower.position = seen(flower.world, f);
+        return flower;
+    }
     float3 rising = normalize(out3 * (lean + hang * k * 1.7) + float3(0, 1 - hang * k * 1.44, 0));
     float2 facing = normalize(float2(-off.y, off.x) + way * range * 0.7);
     float3 across = flat ? float3(-way.y, 0, way.x) : float3(facing.x, 0, facing.y);
@@ -1872,6 +1905,26 @@ vertex MeadowVaryings plantedVertex(uint id [[vertex_id]], uint plant [[instance
 vertex float4 plantedShadow(uint id [[vertex_id]], uint plant [[instance_id]], constant Planted &m [[buffer(0)]], constant Frame &f [[buffer(1)]],
                             const device float4 *plants [[buffer(2)]], constant uint &cascade [[buffer(6)]]) {
     MeadowVaryings p = planted(id, plants[plant], m, f);
+    return p.position.z < 0 ? float4(0, 0, -1, 1) : sunSide(p.world, cascade, f);
+}
+
+/// The shrubs of the region stand where its grove grows them (App/RegionView.swift): burnet, and mustard where the ground is richer.
+static float4 wildPlace(CoverInstance i, thread bool &rich) {
+    float3 at = float3(i.at), size = float3(i.size);
+    rich = noise(at.xz * 0.043f + 137) > 0.6f;
+    return float4(at, size.x * (rich ? 1.0f : 1.25f));
+}
+vertex MeadowVaryings wildVertex(uint id [[vertex_id]], uint plant [[instance_id]], constant Planted *kinds [[buffer(0)]], constant Frame &f [[buffer(1)]],
+                                 const device CoverInstance *plants [[buffer(2)]]) {
+    bool rich;
+    float4 place = wildPlace(plants[plant], rich);
+    return planted(id, place, kinds[rich ? 1 : 0], f);
+}
+vertex float4 wildShadow(uint id [[vertex_id]], uint plant [[instance_id]], constant Planted *kinds [[buffer(0)]], constant Frame &f [[buffer(1)]],
+                         const device CoverInstance *plants [[buffer(2)]], constant uint &cascade [[buffer(6)]]) {
+    bool rich;
+    float4 place = wildPlace(plants[plant], rich);
+    MeadowVaryings p = planted(id, place, kinds[rich ? 1 : 0], f);
     return p.position.z < 0 ? float4(0, 0, -1, 1) : sunSide(p.world, cascade, f);
 }
 

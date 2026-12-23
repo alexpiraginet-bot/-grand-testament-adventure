@@ -57,14 +57,16 @@ def weigh(L, J, fig, P, F, W, face, own, arm, tag):
     """Joints and a full table of weights for the dense surface, as if the free cloth went with the body; what kind each place is; how far it is skirt; the sheets and what carries them."""
     u = L['height'] / 1.78; f = L['face']; N = malha.normals(P, F); net = malha.Net(F, len(P)); x, y, z = P.T; n = len(P); cloth = W[:, 2:5].sum(1); dress = cloth > .5; belly, hem = L['belt'], L['hem']; chin = f['chin']
     # Legs: the pieces that hold the feet; where they are one with the robe, what lies close to the shin. The torn edge of the hem is robe, whatever its colour.
-    lab = pieces(F, n); robe = np.bincount(lab[dress & (y > hem + .1 * u) & (y < belly)]).argmax(); low = (own > .3) & (own < 1.5)
+    lab = pieces(F, n); robe = np.bincount(lab[dress & (y > hem + .1 * u) & (y < belly)]).argmax(); low = (own > .3) & (own < 1.5) & (y < belly)
     for s, k in SIDES:
         A, B = J[s + 'Foot'], J[s + 'Leg']; own_piece = np.bincount(lab[(y < .05 * u) & (x * k > 0)]).argmax(); t = np.clip((y - A[1]) / (B[1] - A[1]), 0, 1); near = np.hypot(x - A[0] - (B[0] - A[0]) * t, z - A[2] - (B[2] - A[2]) * t) < .070 * u
         low |= (lab == own_piece) if own_piece != robe else (x * k > 0) & (((y < hem + .004 * u) & near & ~dress) | (y < hem - .035 * u))
     dress = (dress | (y < hem + .02 * u)) & ~low; cloth = np.maximum(cloth, dress * (y < hem + .02 * u))
     segs = segments(J); allowed = {}; hand = {}
     for s, k in SIDES: w = np.array(L[s]['wrist']); hand[s] = ((P - w) @ np.array(L[s]['way']) > -.05 * u) & (np.linalg.norm(P - w, axis=1) < .25 * u) & (x * k > .2 * u) & ~dress
-    anyhand = hand['Left'] | hand['Right']
+    anyhand = hand['Left'] | hand['Right']; bare = np.zeros(n, bool)
+    if 'braco-nu' in L.get('hints', ()):   # each arm is a piece of its own
+        for s in hand: own_piece = np.bincount(lab[hand[s]]).argmax(); bare |= (lab == own_piece) & (own_piece != robe)
     high = min(J['LeftArm'][1], J['RightArm'][1]) - .03 * u; mantle = W[:, 3] > .5; free = (y > high) & (np.abs(x) > .10 * u)
     for b in segs:
         s = 1 if b.startswith('Left') else -1 if b.startswith('Right') else 0; side = x * s > -.004 * u if s else np.ones(n, bool)
@@ -77,8 +79,10 @@ def weigh(L, J, fig, P, F, W, face, own, arm, tag):
         elif b == 'Head': ok = ~low & ~anyhand & ((y > L['neck'][1] - .06 * u) | (W[:, 1] > .5))
         elif b == 'Neck': ok = ~low & ~anyhand & (y > J['Spine2'][1])
         else: ok = ~low & ~anyhand & (y < chin) & ((arm.max(1) < 0) | free)
+        if bare.any() and s and not b.endswith(('Leg', 'Foot', 'ToeBase')) and 'Shoulder' not in b and 'Hand' not in b: ok = side & bare & ~anyhand
+        elif 'Hand' not in b: ok = ok & ~bare
         allowed[b] = ok
-    names, base, blind = heat(P, F, N, allowed, segs, net); print('CALOR ossos', len(names), 'sem osso à vista %', round(blind * 100, 1)); robe = dress & ~low & (arm.max(1) < 0) & (tag != pano.BACK) & (tag != pano.FRONT) & (y < belly + .03 * u); kind = pano.kinds(P, F, tag, low); sheets = pano.plan(L, P, tag, robe); carriers = {}
+    names, base, blind = heat(P, F, N, allowed, segs, net); print('CALOR ossos', len(names), 'sem osso à vista %', round(blind * 100, 1)); robe = dress & ~low & (arm.max(1) < 0) & (tag != pano.BACK) & (tag != pano.FRONT) & (y < belly + .03 * u); kind = pano.kinds(P, F, tag, low | bare); sheets = pano.plan(L, P, tag, robe); carriers = {}
     for s in sheets: on = (robe if s.closed else tag == s.tag) & (np.abs(y - s.top) < .03 * u); carriers[s.name] = 'Hips' if s.closed else names[int(base[on].sum(0).argmax())]
     print('PANOS', [(s.name, s.C, s.R, carriers[s.name]) for s in sheets]); tree, locks = joints(L, J, fig, P, W, face, sheets, carriers); total = len(fig.skin) + len(tree.extra); S = tree.slot; full = np.zeros((n, total))
     for i, b in enumerate(names): full[:, S(b)] = base[:, i]
@@ -90,6 +94,10 @@ def weigh(L, J, fig, P, F, W, face, own, arm, tag):
         cover = net.smooth(cover, 6) * .75
         for s in ('Left', 'Right'):
             for b in (s + 'Arm', s + 'ForeArm'): part = full[:, S(b)] * cover; full[:, S(b)] -= part; full[:, S('Spine1')] += part * .6; full[:, S('Spine')] += part * .4
+    if bare.any():   # the edge of the armhole gives way a little to the arm
+        skin = np.flatnonzero(bare); tree_ = KDTree(len(skin)); [tree_.insert(P[i], k) for k, i in enumerate(skin)]; tree_.balance(); give = np.zeros(n)
+        for i in np.flatnonzero(~bare & (y > belly)): give[i] = .50 * step(-tree_.find(P[i])[2], -.075 * u, -.004 * u)
+        for s, k in SIDES: part = full * (give * (x * k > 0))[:, None]; full = full - part; full[:, S(s + 'Arm')] += part.sum(1)
     # The hollow of the sleeve hangs from the forearm.
     for s, k in SIDES:
         A, B = J[s + 'ForeArm'], J[s + 'Hand']; d = B - A; t = (P - A) @ d / (d @ d); q = A + np.clip(t, 0, 1.2)[:, None] * d; under = (q[:, 1] - y) / u; on = dress & (full[:, S(s + 'ForeArm')] > .2) & (x * k > .2 * u); g = on * step(t, .15, .8) * step(under, .012, .060) * .6; fa = S(s + 'ForeArm'); part = full[:, fa] * net.smooth(g * 1.0, 3) * on; full[:, fa] -= part; full[:, S(f'cloth_sleeve_{s[0]}')] += part

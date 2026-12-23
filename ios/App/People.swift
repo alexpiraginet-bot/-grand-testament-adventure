@@ -50,7 +50,7 @@ struct PeopleAssets {
         })
         func upload(_ s: PersonSurface) throws -> Surface {
             // A face has no cloth. It still needs a buffer to bind.
-            let dye = s.dye.isEmpty ? [Float(0)] : s.dye
+            let dye = s.cover.isEmpty ? [Float(0)] : s.cover
             return Surface(vertices: try s.vertices.withUnsafeBytes(buffer), indices: try s.indices.withUnsafeBytes(buffer),
                            dye: try dye.withUnsafeBytes(buffer), count: s.indices.count)
         }

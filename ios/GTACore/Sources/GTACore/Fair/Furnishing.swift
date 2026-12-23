@@ -57,12 +57,15 @@ struct Furnishing {
         f.carts(along: way, every: 38)
         f.stands(along: way, from: 96, to: 300, every: 15, district: "Feira do lago")
         f.households(homes, near: way + districtStreets, share: 0.62, fishing: true)
+        let beyond = Array(routes.dropFirst(way.count))
+        f.walk(beyond, calls: calls)
         let towns = galilee.map { Self.region($0, &f) } ?? []
         // A rider turns wide: no stairs around the yards.
         for y in AnimalHerd.yards(start: start) { f.plot.take(Footprint(x: y.at.x, z: y.at.z, hx: y.radius + 7, hz: y.radius + 7, rot: 0)) }
         f.flights(dwellings, every: 3)
         for t in galilee?.towns ?? [] { f.flights(t.homes, every: 3) }
-        fairs = [Fairway(way: way, length: 320)] + towns
+        // Fewer on the way of the fishermen than in the market.
+        fairs = [Fairway(way: way, length: 320)] + towns + [Fairway(way: beyond, length: 440, gap: 5.5, clear: calls.map(\.at))]
         (stations, dressing, boats) = (f.stations, f.dressing, f.boats)
     }
 

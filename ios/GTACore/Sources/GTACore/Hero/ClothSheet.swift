@@ -47,6 +47,8 @@ final class ClothSheet {
     private enum Wool {
         /// Drag of the air on a loose end that points against it.
         static let buckle = 1.0
+        /// Metres a second: as fast as an end of the mantle may rise.
+        static let toss = 1.6
         static let area = 0.35, air = 1.2, windward = 0.40, lee = 0.14, own = 1.1, bow = 0.76, wake = 0.36, grip = 0.20
         static let warp = 2e-6, weft = 2e-5, squeeze = 1e-2, shear = 1e-2, drape = 2e-1, bend = 0.3, round = 0.15
         static let loss = 4.4, margin = 0.012, tether = 1.03, pleatTop = 0.06, pleat = 0.60, half = 0.6, back = 0.003, lap = 0.03
@@ -416,6 +418,8 @@ final class ClothSheet {
                 } else {
                     x[3 * i + 1] = max(x[3 * i + 1], floor + Wool.margin)
                     for k in (3 * i)..<(3 * i + 3) { v[k] = (x[k] - old[k] - calm[k]) / h }
+                    // A hand or a knee that sweeps through an end of the mantle in a quick turn does not toss heavy wool to his breast.
+                    if i >= skirt { v[3 * i + 1] = min(v[3 * i + 1], carriage.way.y + Wool.toss) }
                 }
                 i += 1
             }

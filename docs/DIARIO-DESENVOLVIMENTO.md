@@ -1621,3 +1621,46 @@ Horas e tokens: **sem medição**.
 
 Evidências locais: `shots/ios-2026-12-23/` (`tunica-na-parede.jpg`, `discipulos-antes-agora.jpg`, `doze-novos.jpg`, `texturas-antes-e-agora.jpg`, `pocas-antes-e-agora.jpg`). Em iPhone físico: **sem medição**.
 Horas e tokens: **sem medição**.
+
+## 23/12/2026 · iPhone em Swift: direção nova — fases, casa, curas e mundo maior (Claude, ramo `claude/ios-nativo-swift-250a68`)
+
+Alex pediu, nesta manhã, quatro coisas para o jogo no iPhone: de 10 a 15 fases bem completas com as missões de Jesus; mapas bem maiores, sem
+barreira invisível; uma casa de Jesus, com cama, para dormir à noite e recomeçar o dia; e pessoas doentes e endemoniadas pelo caminho, que o
+jogador possa ver, curar e libertar no dia a dia do mundo aberto. Pediu também que agentes trabalhassem em paralelo.
+
+- **Como foi dividido:** um ramo por frente, cada um com sua cópia e sua compilação. A base das missões vem primeiro; depois, três grupos de cinco
+  fases e as curas na rua, ao mesmo tempo. A casa e o mundo correm à parte. No fim, um agente junta os ramos e outro tenta quebrar o resultado.
+- **Fases escolhidas:** Marcos 1:21–28, 1:29–34, 1:35–39, 1:40–45, 2:1–12, 2:13–17, 3:1–6, 4:1–20, 4:35–41, 5:1–20, 5:24–34, 6:30–44, 6:45–52,
+  7:31–37 e 8:22–26. Todas cabem na região que o jogo já tem. Ficam de fora as passagens que põem crianças em cena.
+- **Cuidados:** versículo literal com referência; o resto como "Narrativa do jogo". O espírito impuro aparece só no que a pessoa sofre, nunca como
+  criatura, e doença não é tratada como possessão. As curas da rua se apoiam em Mateus 4:23–24 e Marcos 1:32–34; cada encontro é do jogo.
+- **Estado:** em construção. Nada disso está no aplicativo ainda.
+
+- **Pedras do campo:** 1.300 pedras soltas eram sólidos pretos de doze faces, herdados da versão web. O aplicativo passou a pôr no lugar delas as
+  rochas da oficina, com o mesmo lugar, tamanho e giro, sem refazer o cenário nem tocar em `src/`. Conferido em foto. O commit `2b6a046` saiu com
+  o teste das rochas quebrado: ele limitava a altura a 90 m, e há pedras a 112 m no morro. Eu tinha rodado outra classe. Agora ele compara cada pedra com o chão.
+- **Saco macio:** a peça com esqueleto existe, mas foi feita para braços por baixo, e Jesus segura o saco pelos lados. Ligá-la pioraria a pegada,
+  então ficou de fora.
+
+Em iPhone físico: **sem medição**. Horas e tokens: **sem medição**.
+
+## 23/12/2026 · iPhone em Swift: o caminho da primeira missão, o jumento preso e o roteiro do TestFlight (Claude, ramo `claude/ios-nativo-swift-250a68`)
+
+- **Mac do GitHub:** o commit `de6f738` passou inteiro ([execução](https://github.com/alexpiraginet-bot/-grand-testament-adventure/actions/runs/51327138603)):
+  427 testes, 22 pulados por falta das malhas, nenhuma falha; aplicativo de 156 MB sem o herói; toque no simulador aprovado.
+- **Do barco de Simão ao de Zebedeu:** era uma planície de areia vazia. Agora há uma trilha com relva até a borda, redes a secar, um barco em conserto,
+  tendas, cevada, oliveiras e gente no trabalho. Os dois lugares do chamado ficam livres num raio de 21 m. A primeira tentativa não pôs nada: a
+  língua de terra fica só 10 a 20 cm acima do lago, e a regra de "chão seco" recusava tudo ali.
+- **Plantas da época:** os arbustos e juncos da versão web tinham forma de figueira-da-índia, planta das Américas. Viraram pimpinela-espinhosa,
+  mostarda em flor e juncos finos.
+- **Braços:** com as mãos livres, pendiam abertos de 16 a 36 graus, conforme o corpo. Agora ficam entre 11 e 17.
+- **O jumento preso:** o teste da cavalgada falhou depois que a rua mudou de gente. A causa era antiga e grave: quem parasse encostado no jumento o
+  prendia para sempre, porque todo passo, até para longe, contava como pancada, e nem dava para descer. Corrigido. As pessoas também ganharam um segundo
+  lugar, mais perto, para abrir passagem: em quatro cavalgadas de 35 a 38 m, as paradas foram 1, 1, 3 e 6, contra 1, 1, 3 e 11. Uma versão anterior, que
+  as deixava passar a 76 cm do eixo, piorou para 30 e foi descartada. O cavaleiro do teste passou a tentar também seguir reto, como faz um jogador.
+- **Ponta do manto:** com os braços mais fechados, a mão jogava a ponta a 1,42 m numa meia-volta em 0,25 s. Ela agora sobe no máximo a 1,6 m/s e chega a 85 cm.
+- **Tinta na pele:** a cor da roupa manchava os braços de quem tem a pele do tom do pano. O pintor agora sabe, pela posição no corpo, onde só pode haver braço.
+- **TestFlight:** [`ios/TESTFLIGHT.md`](../ios/TESTFLIGHT.md) diz o que depende de Alex e o que rodar no Mac; `ios/tools/testflight.sh` confere, assina e só
+  envia com `--enviar`. **O script nunca rodou num Mac**; aqui só a sintaxe foi conferida. Nada foi enviado à Apple.
+
+Evidência local: `shots/ios-2026-12-23/margem-antes-e-agora.jpg`, da prévia neste PC. Em iPhone físico: **sem medição**. Horas e tokens: **sem medição**.

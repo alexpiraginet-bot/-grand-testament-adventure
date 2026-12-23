@@ -1,10 +1,13 @@
 // What people or the lake planted: reeds along the water, wheat beside the threshing floors, vegetables on the mounds of the plots
-// and vines on their stakes. Each plant is one place with its size; `plantedVertex` of Shaders.metal grows the leaves.
+// and vines on their stakes. And the wild ones of the open ground: the thorny burnet of those hills and the mustard of the spring. Each plant is one place with its size; `plantedVertex` of Shaders.metal grows the leaves.
 import Foundation
 
 /// Plants of one kind close together, drawn or left out as a whole.
 public struct PlantBed: Sendable {
-    public enum Kind: Int, CaseIterable, Sendable { case reed, wheat, leek, bean, vine }
+    public enum Kind: Int, CaseIterable, Sendable { case reed, wheat, leek, bean, vine, thorn, mustard
+        /// Tall enough for a shadow that one sees.
+        public var isTall: Bool { self != .wheat && self != .leek && self != .bean }
+    }
     public let kind: Kind
     public let center: Float3
     public let radius: Float
@@ -15,10 +18,11 @@ public struct PlantBed: Sendable {
 extension Dressing {
     /// The place and the size of every plant, and the beds in that order. The neighbours of a bed are shuffled, so that any first part
     /// of them is spread over all of it: from afar fewer are drawn.
-    public func planted() -> (plants: [SIMD4<Float>], beds: [PlantBed]) {
+    /// `file`: the shrubs of the web version, whose places the wild plants take.
+    public func planted(_ file: SceneryFile? = nil) -> (plants: [SIMD4<Float>], beds: [PlantBed]) {
         struct Cell: Hashable { let kind, x, z: Int }
         var cells: [Cell: [SIMD4<Float>]] = [:]
-        for (kind, list) in plants {
+        for (kind, list) in plants.merging(file.map(Self.shrubs) ?? [:], uniquingKeysWith: +) {
             for p in list { cells[Cell(kind: kind.rawValue, x: Int((p.x / 14).rounded(.down)), z: Int((p.z / 14).rounded(.down))), default: []].append(p) }
         }
         var all: [SIMD4<Float>] = [], beds: [PlantBed] = []
@@ -36,10 +40,29 @@ extension Dressing {
         }
         return (all, beds)
     }
+
+    /// The clumps of thick upright leaves of the web version look like the prickly pear, which came from America fifteen centuries later.
+    /// Burnet grows there instead, and mustard where the ground is richer.
+    static func isShrub(_ c: SceneryChunk) -> Bool { c.name.hasPrefix("bush-") }
+    static func shrubs(_ file: SceneryFile) -> [PlantBed.Kind: [SIMD4<Float>]] {
+        struct Place: Hashable { let x, z: Float }
+        var seen = Set<Place>(), out: [PlantBed.Kind: [SIMD4<Float>]] = [:]
+        file.body.withUnsafeBytes { raw in
+            for c in file.chunks where isShrub(c) {
+                for i in c.instanceStart..<c.instanceStart + c.instanceCount {
+                    let one = raw.loadUnaligned(fromByteOffset: file.instances.lowerBound + i * SceneryFile.instanceStride, as: SceneryInstance.self)
+                    guard seen.insert(Place(x: one.x, z: one.z)).inserted else { continue }
+                    let rich = Meadow.noise(Vec2(Double(one.x), Double(one.z)), 0.043, 137)
+                    out[rich > 0.58 ? .mustard : .thorn, default: []].append(SIMD4(one.x, one.y, one.z, max(0.5, halfValue(one.scale.x))))
+                }
+            }
+        }
+        return out
+    }
 }
 
 extension Furnisher {
-    private mutating func plant(_ kind: PlantBed.Kind, _ p: Vec2, _ size: Double, lift: Double = 0) {
+    mutating func plant(_ kind: PlantBed.Kind, _ p: Vec2, _ size: Double, lift: Double = 0) {
         dressing.grow(kind, SIMD4(Float(p.x), Float(renderedGroundHeight(terrain, p.x, p.z) + lift), Float(p.z), Float(size)))
     }
 
@@ -66,7 +89,7 @@ extension Furnisher {
         let n = Int(radius * radius * .pi * 9)
         for _ in 0..<n {
             let a = random.next() * 2 * .pi, r = radius * random.next().squareRoot(), p = Vec2(c.x + cos(a) * r, c.z + sin(a) * r)
-            guard r < radius * (0.72 + 0.4 * Meadow.noise(p, 0.21, 87)), terrain.heightAt(p) > 0.8 else { continue }
+            guard r < radius * (0.72 + 0.4 * Meadow.noise(p, 0.21, 87)), terrain.heightAt(p) > dry ?? 0.8 else { continue }
             guard plot.isFree(Footprint(x: p.x, z: p.z, hx: 0.12, hz: 0.12, rot: 0), 0.1) else { continue }
             plant(.wheat, p, 0.84 + 0.3 * random.next())
         }

@@ -36,6 +36,8 @@ private let bare: [String: (limb: Float, face: Float)] = [
 ]
 private let forMen = [0xDDD0B4, 0xA27860, 0x9AA388, 0xB98A72, 0x8797A3, 0xCDBF9F, 0x90644E, 0xC4A062].map { linearColor(UInt32($0)) }
 private let forWomen = [0xD09C8A, 0xA0B5BD, 0xD8AE66, 0xB88A6E, 0xAEBA95, 0xE0D2B4, 0xB08E9C, 0xA0A375].map { linearColor(UInt32($0)) }
+/// The shepherd wears a sheepskin, and nobody dyes that: his wool has the colours of the flock.
+private let fleeces = [0xDDD0B4, 0xA98F6E, 0x8A7660, 0xCDBF9F, 0xB9A58A, 0xE0D2B4, 0x9A8468, 0xC7B48F].map { linearColor(UInt32($0)) }
 /// No weld yellow here: over the head it looked like fair hair.
 private let scarves = [0xE2D5B8, 0x8F4C3E, 0x7F8C63, 0x7C93A6, 0xD9C6A0, 0x8E6F55].map { linearColor(UInt32($0)) }
 /// Madder, woad and walnut, for the bands.
@@ -51,10 +53,11 @@ public func clothLook(figure: String, palette: Int, male: Bool, id: Int, tones: 
     let measured = woven[figure] ?? own, base = measured ?? Float3(repeating: 0.25), seed = UInt32(truncatingIfNeeded: id &* 2_654_435_761)
     var dice = SeededRandom(seed)
     // Washed and worn differently.
-    let worn = Float(0.84 + 0.26 * dice.next()), goal = (male ? forMen : forWomen)[palette % 8] * worn
+    let worn = Float(0.84 + 0.26 * dice.next()), goal = (figure == "pastor" ? fleeces : male ? forMen : forWomen)[palette % 8] * worn
     let gain = goal / base, band = bands[Int(dice.next() * 2.999)]
     let light = base.x * 0.2126 + base.y * 0.7152 + base.z * 0.0722
-    let hasBands = dice.next() < (male ? 0.62 : 0.4), scarf = scarves[Int(dice.next() * 5.999)]
+    // The later figures have their own ornaments and belts, and a painted band would cross them.
+    let hasBands = dice.next() < (male ? 0.62 : 0.4) && tones == nil, scarf = scarves[Int(dice.next() * 5.999)]
     // These come last, so the clothes of everybody stay as they were.
     let tone = Float(dice.next()), aged = dice.next(), lightest: Float = figure == "viajante" ? 1.05 : 1.2
     let skin = 0.7 + (lightest - 0.7) * tone, grey = aged > 0.72 ? Float(0.3 + 0.55 * (aged - 0.72) / 0.28) : 0

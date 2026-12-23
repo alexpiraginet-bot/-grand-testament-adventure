@@ -7,7 +7,7 @@ Versão nativa em Swift e Metal. O primeiro episódio e a Galileia aberta já es
 
 | Item | Estado |
 | --- | --- |
-| Lógica em Swift | 425 testes em 74 classes no WSL, com as malhas privadas. No macOS, a última execução concluída é a do commit `f960c48`: 413 testes, 22 pulados, quase todos por falta das malhas, nenhuma falha |
+| Lógica em Swift | 425 testes em 74 classes no WSL, com as malhas privadas. No macOS, a última execução concluída é a do commit `de6f738`: 427 testes, 22 pulados, quase todos por falta das malhas, nenhuma falha |
 | Porte comparado com o TypeScript | vila, corpo, poço, telhados, animais, barcos, Templo e região conferem com os números do original |
 | Primeiro episódio | descer à praia, chamar Simão e André, chamar Tiago e João; os quatro seguem Jesus |
 | Mundo | Cafarnaum, Magdala, Tiberíades, Corazim, Betsaida e Genesaré com casas de pedra, praças, feira, praia, estradas, gente e relva de primavera |
@@ -19,7 +19,7 @@ Versão nativa em Swift e Metal. O primeiro episódio e a Galileia aberta já es
 | App para iPhone (arm64, sem assinatura) | compilou com o Xcode 26.6 no commit `c4f88b9`, 155 MB sem o herói |
 | MetalFX e memória de tile | **não executados**: compilam, mas o simulador não usa esse caminho |
 | FPS, calor, memória e bateria | **sem medição**: exigem um iPhone físico. O número de FPS do simulador não vale |
-| Assinatura, instalação e TestFlight | **não feitos**. Ícone, manifesto de privacidade e resposta sobre criptografia prontos; o que falta está no diário de 23/12/2026 |
+| Assinatura, instalação e TestFlight | **não feitos**. Ícone, manifesto de privacidade e resposta sobre criptografia prontos; o que falta e o roteiro para o Mac estão em [`TESTFLIGHT.md`](TESTFLIGHT.md) |
 
 Também nesta pasta: [`ARQUITETURA.md`](ARQUITETURA.md), [`REFERENCIAS.md`](REFERENCIAS.md) e o plano do filme,
 [`LANCAMENTO.md`](LANCAMENTO.md).
@@ -27,7 +27,7 @@ Também nesta pasta: [`ARQUITETURA.md`](ARQUITETURA.md), [`REFERENCIAS.md`](REFE
 ## Abrir no Xcode
 
 1. Num Mac com Xcode 26, clone o repositório.
-2. Ponha em `ios/PrivateAssets` as 15 malhas privadas listadas em `ios/Dados/corpos.json`, `discipulos.json` e `animais.json`.
+2. Ponha em `ios/PrivateAssets` as malhas privadas listadas em `ios/Dados/corpos.json`, `discipulos.json`, `animais.json` e `pessoas.json`.
    Só elas: a pasta entra inteira no app, e `gerar-projeto.mjs` recusa qualquer outra. Sem o herói o app abre, mostra o erro e
    oferece "Tentar novamente".
 3. Gere a vila, a região e o Templo a partir dos módulos originais, com o Node 24: `npm ci`, e depois `assar-cenario.mjs`,
@@ -72,7 +72,7 @@ wsl -d swift-gta -u root -- bash /mnt/d/BentoLabs/00-Ferramentas/swift-wsl/testa
 | `node ios/tools/gerar-projeto.mjs` | regrava o projeto do Xcode depois de mudar recursos ou ajustes de compilação |
 | `node ios/tools/mapear-modulos.mjs` | regrava o mapa e aponta módulo novo sem destino |
 | `node ios/tools/importar-corpo.mjs` | copia o corpo novo de Jesus, privado, com bytes e SHA-256 conferidos |
-| `node ios/tools/importar-discipulos.mjs`, `importar-animais.mjs` | idem para os quatro discípulos e os animais |
+| `node ios/tools/importar-discipulos.mjs`, `importar-pessoas.mjs`, `importar-animais.mjs` | idem para os quatro discípulos, os moradores novos e os animais |
 | `bash ios/tools/previa/previa.sh` | desenha o app neste PC, sem Mac: [`tools/previa`](tools/previa/LEIA-ME.md) |
 | `bash ios/tools/oficina/oficina.sh` | refaz peças, redes e tecidos no Blender: [`tools/oficina`](tools/oficina/LEIA-ME.md) |
 

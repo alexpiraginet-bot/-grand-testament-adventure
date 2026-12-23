@@ -17,7 +17,7 @@ extension Furnisher {
         return nil
     }
 
-    private mutating func stand(_ kind: Monument.Kind, _ p: Vec2, _ face: Double, _ room: (hx: Double, hz: Double, fall: Double)) -> Monument? {
+    mutating func stand(_ kind: Monument.Kind, _ p: Vec2, _ face: Double, _ room: (hx: Double, hz: Double, fall: Double)) -> Monument? {
         let f = Footprint(x: p.x, z: p.z, hx: room.hx, hz: room.hz, rot: face)
         guard plot.isFree(f, 0.7), plot.isFree(Self.approach(kind, f)) else { return nil }
         return settle(kind, f, room.fall)
@@ -29,7 +29,7 @@ extension Furnisher {
     }
     private mutating func settle(_ kind: Monument.Kind, _ f: Footprint, _ fall: Double) -> Monument? {
         let g = plot.ground(f)
-        guard g.min > 0.4, g.max - g.min <= fall else { return nil }
+        guard g.min > dry ?? 0.4, g.max - g.min <= fall else { return nil }
         var m = Monument(kind: kind, frame: Building(x: f.x, z: f.z, y: g.min, w: f.hx * 2, d: f.hz * 2, foundation: g.max - g.min, rot: f.rot))
         m.tilt = tilt(m.frame)
         dressing.raise(m)

@@ -45,8 +45,8 @@ final class WorkshopTakesTests: XCTestCase {
 
     func testGrassGrowsInTheFieldAndNotOnTheStreetOrTheBeach() throws {
         let world = try Shared.world(), file = try XCTUnwrap(SceneryTests.file).get()
-        let roads = world.galilee.flatMap { RoadField($0.lanes, yards: $0.yards, mobile: true) }
-        let meadow = Meadow(world.terrain) { p in max(file.worn(p), roads?.mask(p.x, p.z) ?? 0, 1.25 * (roads?.yard(p.x, p.z) ?? 0)) }
+        let roads = world.galilee.flatMap { RoadField($0.lanes, yards: $0.yards, mobile: true) }, ground = world.trodden(file)
+        let meadow = Meadow(world.terrain) { p in max(ground.worn(p), roads?.mask(p.x, p.z) ?? 0, 1.25 * (roads?.yard(p.x, p.z) ?? 0)) }
         func share(_ c: Vec2, _ r: Double) -> Double {
             var n = 0.0
             for i in -5...5 { for j in -5...5 where meadow.grown(Vec2(c.x + Double(i) * r / 5, c.z + Double(j) * r / 5)) > 0.3 { n += 1 } }

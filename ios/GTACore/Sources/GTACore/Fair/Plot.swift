@@ -77,6 +77,8 @@ struct Furnisher {
     /// Boats drawn up on the sand.
     var boats: [Vec2] = []
     var random: SeededRandom
+    /// How high over the lake the ground of a thing has to be, where that is not left to each kind of thing.
+    var dry: Double?
 
     init(_ terrain: Terrain, seed: UInt32) {
         (self.terrain, plot, random) = (terrain, Plot(terrain), SeededRandom(seed))
@@ -97,7 +99,7 @@ struct Furnisher {
     mutating func claim(_ f: Footprint, top: Double, fall: Double = 0.3, pad: Double = 0.05) -> (min: Double, max: Double)? {
         guard plot.isFree(f, pad) else { return nil }
         let g = plot.ground(f)
-        guard g.min > 0.3, g.max - g.min <= fall else { return nil }
+        guard g.min > dry ?? 0.3, g.max - g.min <= fall else { return nil }
         plot.take(f)
         if top > 0 { dressing.stop(Obstacle(x: f.x, z: f.z, hx: max(0.08, f.hx - 0.05), hz: max(0.08, f.hz - 0.05), rot: f.rot, bottom: g.min - 0.2, top: g.max + top)) }
         return g

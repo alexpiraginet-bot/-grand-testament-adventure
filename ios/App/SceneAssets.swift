@@ -112,15 +112,16 @@ final class SceneAssets: @unchecked Sendable {
         village = try Village(scenery, dressing: world.dressing, images: images, halfTextures: settings.tier == .essencial, buffer: copy)
         guard village.cover.count == CoverKind.allCases.count else { throw LoadError("Falta a cobertura do solo no cenário.") }
         beached = world.dressing.hulls
-        planted = world.dressing.planted()
+        planted = world.dressing.planted(scenery)
         soft = try SoftAssets(scenery, awnings: world.dressing.awnings, buffer: copy)
         let mobile = settings.tier < .maximo
         let field = world.galilee.flatMap { RoadField($0.lanes, yards: $0.yards, mobile: mobile, half: $0.terrain.extent / 2) }
         roads = field
         roadPages = try field.map { try images.bytes($0.lookup, .rg8Unorm, side: $0.count) } ?? images.plain([0, 0, 0, 0])
         roadMap = try field.map { try images.bytes($0.picture, .rg8Unorm, side: $0.size) } ?? images.plain([0, 0, 0, 0])
+        let ground = world.trodden(scenery)
         meadow = Meadow(world.terrain) { p in
-            let worn = max(abs(p.x), abs(p.z)) < world.terrain.size / 2 ? scenery.worn(p) : 0
+            let worn = max(abs(p.x), abs(p.z)) < world.terrain.size / 2 ? ground.worn(p) : 0
             return max(worn, field?.mask(p.x, p.z) ?? 0, 1.25 * (field?.yard(p.x, p.z) ?? 0))
         }
         regionHeights = try ReliefTexels.all(world.terrain, meadow).map { try images.relief($0.texels, width: $0.side, height: $0.rows) } ?? images.plain([0, 0, 0, 0])
@@ -141,7 +142,7 @@ final class SceneAssets: @unchecked Sendable {
         swirl = try images.foam(Oars.texels(), width: 160, height: 160)
         strokes = try images.foam(SwimWake.texels(), width: 64, height: 128)
         soil = scenery.soil
-        soilMap = try images.soil(scenery)
+        soilMap = try images.soil(ground)
         // The full photographs only for the two highest levels.
         let full = settings.tier.rawValue >= QualityTier.ultra.rawValue, folder = full ? "ground/" : "ground/mobile/"
         gravel = try images.texture(Resource.data(folder + "rocky-gravel-albedo.webp"), width: full ? 2048 : 1024, height: full ? 2048 : 1024, color: true)
@@ -161,7 +162,7 @@ final class SceneAssets: @unchecked Sendable {
         }
         hero = try data.map { try body($0, size: settings.tier == .essencial ? 1024 : settings.tier == .maximo ? 4096 : 2048) }
         var bodies: [Disciple.Name: HeroAssets] = [:]
-        for (name, file) in called { bodies[name] = try body(file, walk: name.clip, size: Resource.friendSize(name, settings.tier)) }
+        for (name, file) in called { bodies[name] = try body(file, walk: name.clip, size: Resource.friendSize(settings.tier)) }
         friends = bodies
         animals = try AnimalAssets(files, size: Resource.animalSize(settings.tier), images: images, buffer: copy)
         try images.finish()
@@ -206,10 +207,10 @@ enum Resource {
     static func friends(_ tier: QualityTier) throws -> [Disciple.Name: Data] {
         let own = try reviewed("discipulos.json")
         var found: [Disciple.Name: Data] = [:]
-        for name in Disciple.Name.allCases { found[name] = own("\(name.rawValue)-\(tier >= .alto ? "fina" : "leve").glb") }
+        for name in Disciple.Name.allCases { found[name] = own(name.rawValue + (tier >= .ultra ? ".glb" : "-medio.glb")) }
         return found
     }
-    static func friendSize(_ name: Disciple.Name, _ tier: QualityTier) -> Int { tier < .alto ? 512 : name == .simao ? 1024 : tier == .maximo ? 2048 : 1024 }
+    static func friendSize(_ tier: QualityTier) -> Int { tier < .alto ? 512 : tier >= .ultra ? 2048 : 1024 }
 
     /// The private people of the streets. One comes with all the reviewed files or not at all, and the ten of the web version are always there.
     static func laterPeople() -> [PersonSpec] {
@@ -425,11 +426,9 @@ final class TextureLoader {
         return t
     }
 
-    func soil(_ file: SceneryFile) throws -> MTLTexture {
-        let (w, h) = (file.soil.columns, file.soil.rows), texture = try make(.rg8Unorm, w, h, mipmaps: true)
-        file.body.withUnsafeBytes {
-            texture.replace(region: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0, withBytes: $0.baseAddress! + file.soilTexels.lowerBound, bytesPerRow: w * 2)
-        }
+    func soil(_ ground: TroddenGround) throws -> MTLTexture {
+        let (w, h) = (ground.area.columns, ground.area.rows), texture = try make(.rg8Unorm, w, h, mipmaps: true)
+        texture.replace(region: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0, withBytes: ground.texels, bytesPerRow: w * 2)
         return texture
     }
 

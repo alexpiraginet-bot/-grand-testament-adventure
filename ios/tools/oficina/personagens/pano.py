@@ -106,6 +106,8 @@ def kinds_of_level(L, dense, kind, P, F):
     DP, DF = dense; N = malha.normals(P, F); hot = np.eye(4)[kind]; near = Nearest(DP, DF)(P, hot, N=N)[0]; out = near.argmax(1); lab = corpo.pieces(F, len(P)); u = L['height'] / 1.78
     for i in np.unique(lab[P[:, 1] < .03 * u]):
         k = lab == i; out[k] = LEGS if np.ptp(P[k][:, 1]) < .9 * u else np.where(out[k] == LEGS, LEGS, out[k])
+    up = P[:, 1] > L['belt']   # a bare arm is a piece of its own as well
+    for i in np.unique(lab[up & (out == LEGS)]): k = up & (lab == i); out[k] = LEGS if (out[k] == LEGS).mean() > .5 else np.where(out[k] == LEGS, 0, out[k])
     for t in (BACK, FRONT):
         info = L['ends'].get(str(t), L['ends'].get(t))
         if not info: continue
