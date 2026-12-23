@@ -61,9 +61,12 @@ final class MonumentTests: XCTestCase {
         let world = try GameVillageTests.game(region: true).world, all = world.dressing.monuments, towns = try XCTUnwrap(world.galilee).towns
         func home(_ m: Monument) -> String { towns.min { distance($0.center, Vec2(m.frame.x, m.frame.z)) < distance($1.center, Vec2(m.frame.x, m.frame.z)) }!.site.id }
         let count = Dictionary(grouping: all, by: { "\(home($0)) \($0.kind)" }).mapValues(\.count)
-        XCTAssertEqual(count, ["tiberias gate": 1, "tiberias hall": 1, "magdala hall": 1, "magdala vats": 3, "chorazin threshing": 2, "bethsaida racks": 4, "gennesaret watchtower": 3])
+        XCTAssertEqual(count, ["tiberias gate": 1, "tiberias hall": 1, "magdala hall": 1, "magdala vats": 3, "chorazin threshing": 2, "bethsaida racks": 4, "gennesaret watchtower": 3,
+                               "magdala quay": 1, "magdala tower": 1, "tiberias works": 2, "gennesaret garden": 16, "gennesaret vineyard": 10])
         for m in all {
-            for o in m.solids { XCTAssertTrue(world.physics.blocked(o.x, o.z), "\(m.kind)") }
+            // The steps of a quay are walked on.
+            for o in m.solids where o.top - o.bottom > 2.7 || m.kind != .quay { XCTAssertTrue(world.physics.blocked(o.x, o.z), "\(m.kind)") }
+            if m.kind == .quay { continue }
             let front = buildingPoint(m.frame, 0, Monument.room(m.kind).hz + (m.kind == .hall ? 3 : 0.7))
             XCTAssertFalse(world.physics.blocked(front.x, front.z), "\(m.kind) sem frente")
         }
@@ -78,6 +81,21 @@ final class MonumentTests: XCTestCase {
             }
             near(feet, m.frame.y + 0.62 + m.frame.foundation, 0.02, "alto da escada")
         }
+        // From the beach to the kerb of the quay, wherever nothing was left on it.
+        let quay = try XCTUnwrap(all.first { $0.kind == .quay })
+        var reached = 0
+        for u in stride(from: -13.0, through: 13, by: 1) {
+            let foot = buildingPoint(quay.frame, u, -3.6)
+            var feet = world.terrain.heightAt(foot)
+            guard !world.physics.blocked(foot.x, foot.z) else { continue }
+            for v in stride(from: -3.6, through: 2, by: 0.1) {
+                let p = buildingPoint(quay.frame, u, v), next = world.physics.supportAt(p.x, p.z, feetY: feet, grounded: true)
+                XCTAssertLessThan(next - feet, bodyStep + 0.001, "degrau alto no cais em \(u), \(v)")
+                feet = next
+            }
+            if abs(feet - Monument.quayTop) < 0.02 { reached += 1 }
+        }
+        XCTAssertGreaterThan(reached, 12)
         // The way through the gate.
         let gate = try XCTUnwrap(all.first { $0.kind == .gate })
         for v in stride(from: -7.0, through: 7, by: 0.5) {
@@ -95,6 +113,28 @@ final class MonumentTests: XCTestCase {
                 XCTAssertLessThan(Double(max(-mesh.low.x, mesh.low.x + mesh.size.x)), room.hx + 0.35, "\(kind)")
                 XCTAssertLessThan(Double(max(-mesh.low.z, mesh.low.z + mesh.size.z)), room.hz + (kind == .hall ? 1.2 : 0.35), "\(kind)")
             }
+        }
+    }
+
+    /// GTACore/Fair/Plantings.swift: every plant in one bed that holds it, reeds at the water, and nothing that grows on a way.
+    func testWhatIsPlantedStaysInItsPlace() throws {
+        let world = try GameVillageTests.game(region: true).world, (plants, beds) = world.dressing.planted(), lanes = try XCTUnwrap(world.galilee).lanes
+        XCTAssertEqual(beds.map(\.first), beds.indices.map { i in beds[..<i].reduce(0) { $0 + $1.count } })
+        XCTAssertEqual(beds.reduce(0) { $0 + $1.count }, plants.count)
+        XCTAssertEqual(Set(beds.map(\.kind)).count, PlantBed.Kind.allCases.count)
+        for b in beds {
+            for p in plants[b.first..<b.first + b.count] {
+                let d = Float3(p.x, p.y, p.z) - b.center
+                XCTAssertLessThan(dot(d, d).squareRoot(), b.radius)
+                let ground = world.terrain.heightAt(Double(p.x), Double(p.z))
+                if b.kind == .reed { XCTAssertTrue(ground > -0.7 && ground < 0.3) } else { XCTAssertGreaterThan(ground, 0.7) }
+                XCTAssertLessThan(abs(Double(p.y) - ground), 0.45, "\(b.kind)")
+            }
+        }
+        let roads = lanes.flatMap { l in zip(l.points, l.points.dropFirst()).map { Segment(ax: $0.x, az: $0.z, bx: $1.x, bz: $1.z, r: 0) } }
+        for p in stride(from: 0, to: plants.count, by: 97).map({ plants[$0] }) {
+            let at = Vec2(Double(p.x), Double(p.z))
+            XCTAssertFalse(roads.contains { min($0.ax, $0.bx) - 2 < at.x && at.x < max($0.ax, $0.bx) + 2 && pathDistance($0, at) < 0.6 }, "uma planta no caminho em \(at)")
         }
     }
 

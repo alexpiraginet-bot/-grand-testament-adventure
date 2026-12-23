@@ -1398,3 +1398,29 @@ filmagem, lenta demais: calculava relva fora do quadro e tinha processos demais 
 
 Limites: ninguém ouviu os sons novos ainda, só o nível foi medido. As aldeias da região seguem fileiras retas, herdadas da web,
 e as fontes dizem que não havia traçado em grade. FPS, calor, memória e MetalFX em iPhone físico, horas e tokens: **sem medição**.
+
+### 23/12/2026 · iPhone: cada cidade do lago com o que é seu
+
+As fotos de referência (duas por lugar, Nano Banana 3 e GPT Image 2.6) viraram obra no mapa. Antes, as cinco cidades tinham as
+mesmas casas e mudava só o terreno.
+
+- **Magdala:** cais de pedra de 30 m com degraus, amarras, sacos, talhas e cestos, e uma torre no fim. Anda-se da praia até a borda.
+- **Betsaida:** juncos em manchas, da areia úmida até a água na altura do joelho.
+- **Corazim:** muros baixos que seguem a encosta, um acima do outro, e trigo.
+- **Genesaré:** 16 hortas em leiras e 10 parreirais em estacas.
+- **Tiberíades:** duas paredes em obra, com andaime, pedras cortadas e guindaste de madeira.
+- **Cafarnaum:** 51 escadas de pedra para os terraços, que se sobem com o passo comum; molhes de basalto; pedras da oficina no lugar
+  das bolas facetadas da praia antiga; folhas de um verde mais seco.
+- **Tela:** letras pequenas com um véu escuro atrás, e nomes do mapa que não se cobrem mais.
+
+As plantas são só lugares: a placa de vídeo faz crescer as folhas, com menos folhas e menos pés à distância.
+
+Como foi verificado: testes no WSL; tipos e sombreadores do app conferidos no PC; fotos de antes e depois com a mesma câmera, feitas
+por duas montagens da prévia lado a lado. No Mac do GitHub, o commit `6fe6f40` passou inteiro: 365 testes, app compilado e os três
+testes de toque no simulador. **As cidades, o véu das letras e os nomes do mapa são posteriores a ele e o Mac ainda não os viu.**
+
+Tentativas rejeitadas: trigo em todos os degraus de Corazim, que escondia os muros; trigo claro demais; hortas pequenas que sumiam
+no capim. O passeio de jumento falhou com as escadas novas porque o teste ia reto contra as pessoas; o teste agora desvia, como um jogador.
+
+Limites: nas obras e nas hortas ainda não há gente trabalhando. Em iPhone físico, FPS, calor e memória: **sem medição**.
+Horas e tokens: **sem medição**.

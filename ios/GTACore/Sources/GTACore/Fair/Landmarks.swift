@@ -30,7 +30,8 @@ extension Furnisher {
     private mutating func settle(_ kind: Monument.Kind, _ f: Footprint, _ fall: Double) -> Monument? {
         let g = plot.ground(f)
         guard g.min > 0.4, g.max - g.min <= fall else { return nil }
-        let m = Monument(kind: kind, frame: Building(x: f.x, z: f.z, y: g.min, w: f.hx * 2, d: f.hz * 2, foundation: g.max - g.min, rot: f.rot))
+        var m = Monument(kind: kind, frame: Building(x: f.x, z: f.z, y: g.min, w: f.hx * 2, d: f.hz * 2, foundation: g.max - g.min, rot: f.rot))
+        m.tilt = tilt(m.frame)
         dressing.raise(m)
         for o in m.solids { dressing.stop(o); plot.take(o, 0.15) }
         if kind != .gate {
@@ -71,21 +72,75 @@ extension Furnisher {
         case "tiberias":
             _ = gate(roads, from: center)
             _ = raise(.hall, around: center, from: 24, to: 140)
+            // Walls that still grow, near the gate and at the edge of the town.
+            for i in 0..<2 { _ = raise(.works, around: center, from: 18 + Double(i) * 16, to: 150, first: 0.6 + Double(i) * 2.4) }
         case "magdala":
             _ = raise(.hall, around: center, from: 22, to: 140)
             // Towards the lake, where the boats land.
             for i in 0..<3 { if let v = raise(.vats, around: center, from: 13 + Double(i) * 2, to: 70, first: .pi / 2) { salted(v) } }
         case "chorazin", "corazim":
-            for i in 0..<2 { if let t = raise(.threshing, around: center, from: 24 + Double(i) * 12, to: 110, first: 2.2) { sheaves(t) } }
+            for i in 0..<2 {
+                guard let t = raise(.threshing, around: center, from: 24 + Double(i) * 12, to: 110, first: 2.2) else { continue }
+                sheaves(t)
+                for k in 0..<3 { let p = buildingPoint(t.frame, [-15.0, 15, 2][k], [-3.0, -6, -17][k]); wheat(p, 7.5) }
+            }
+            terraces(center, from: 40, to: 190, count: 14)
         case "bethsaida", "betsaida":
             for i in 0..<4 { if let r = raise(.racks, around: center, from: 11 + Double(i) * 3, to: 80, first: Double(i) * 1.7) { nets(over: r) } }
         case "gennesaret", "genesare":
             for i in 0..<3 { _ = raise(.watchtower, around: center, from: 58 + Double(i) * 9, to: 170, first: Double(i) * 2.1) }
+            for i in 0..<26 { if let g = raise(i % 5 < 3 ? .garden : .vineyard, around: center, from: 26 + Double(i) * 3, to: 190, first: Double(i) * 2.4) { sow(g) } }
+            for i in 0..<5 { let a = Double(i) * 1.26 + 0.5; wheat(Vec2(center.x + cos(a) * 92, center.z + sin(a) * 92), 11) }
         default: break
         }
     }
 
+    /// The quay of a town, along its shore and clear of the pier, with the tower at one end. False where the shore bends too much.
+    mutating func harbour(_ line: [Vec2], pier: Vec2) {
+        for long in [30.0, 24, 18] {
+            for i in line.indices.sorted(by: { distance(line[$0], pier) < distance(line[$1], pier) }) where distance(line[i], pier) > long / 2 + 7 {
+                guard i > 0, i < line.count - 1 else { continue }
+                let a = line[i - 1], b = line[i + 1], l = distance(a, b)
+                guard l > 1 else { continue }
+                // The water lies where the ground falls.
+                var out = Vec2(-(b.z - a.z) / l, (b.x - a.x) / l)
+                let p = line[i]
+                if terrain.heightAt(p.x + out.x * 5, p.z + out.z * 5) > terrain.heightAt(p.x - out.x * 5, p.z - out.z * 5) { out = Vec2(-out.x, -out.z) }
+                let c = Vec2(p.x + out.x * 0.9, p.z + out.z * 0.9), frame = Building(x: c.x, z: c.z, y: 0, w: long, d: 5.9, foundation: 0, rot: atan2(out.x, out.z))
+                let isFit = stride(from: -long / 2, through: long / 2, by: 2).allSatisfy { u in
+                    let wet = terrain.heightAt(buildingPoint(frame, u, 2.6)), dry = terrain.heightAt(buildingPoint(frame, u, -3))
+                    return wet < -0.03 && wet > -1.9 && dry > 0.02 && dry < 0.62
+                }
+                guard isFit, plot.isFree(Footprint(x: c.x, z: c.z, hx: long / 2, hz: 2.95, rot: frame.rot), 0.2) else { continue }
+                let m = Monument(kind: .quay, frame: frame)
+                dressing.raise(m)
+                for o in m.solids { dressing.stop(o); plot.take(o, 0.1) }
+                plot.take(Footprint(x: c.x, z: c.z, hx: long / 2 + 0.5, hz: 4.4, rot: frame.rot))
+                freight(m, long)
+                let end = buildingPoint(frame, long / 2 + 3, -8)
+                _ = raise(.tower, around: end, from: 0, to: 40, first: frame.rot)
+                return
+            }
+        }
+    }
+
     // MARK: On them
+
+    /// What the boats of Magdala bring and take: salted fish in jars and baskets, sacks and rope.
+    private mutating func freight(_ m: Monument, _ long: Double) {
+        let y = Monument.quayTop, n = Int(long / 3.4)
+        for k in 0..<n {
+            let u = -long / 2 + 1.6 + (long - 3.2) * (Double(k) + 0.2 + 0.6 * random.next()) / Double(n), v = [-1.35, 1.0, -1.1, 0.9, -1.5][k % 5] + (random.next() - 0.5) * 0.3
+            let (shape, half, tall, scale) = [("Feira / pilha de sacos", 0.66, 0.6, 1.0), ("Rolos de corda", 0.0, 0.0, 1.7), ("Talhas no terraço", 0.4, 0.7, 1.05), ("Feira / cesto", 0.34, 0.4, 1.25), ("Feira / rede no barco", 0.0, 0.0, 0.0)][k % 5]
+            if scale == 0 { continue }
+            place(shape, m, u, v, y, yaw: random.next() * 6, scale: scale, far: 90)
+            if shape == "Feira / cesto" { place("Mesa de pescados · \(1 + k % 2)", m, u, v, y + 0.23, yaw: 0.4, scale: 0.86) }
+            if half > 0 {
+                let p = buildingPoint(m.frame, u, v)
+                dressing.stop(Obstacle(x: p.x, z: p.z, hx: half * 0.8, hz: half * 0.8, rot: m.frame.rot, bottom: y, top: y + tall))
+            }
+        }
+    }
 
     private mutating func place(_ shape: String, _ m: Monument, _ u: Double, _ v: Double, _ h: Double, yaw: Double = 0, scale: Double = 1, tone: UInt32 = 0xffffff, far: Double = 46) {
         dressing.lay(shape, at: Point3(buildingPoint(m.frame, u, v), y: m.frame.y + h), Rotation3(yaw: m.frame.rot + yaw), scale: scale, tone: tone, far: far)

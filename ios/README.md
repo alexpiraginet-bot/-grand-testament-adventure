@@ -7,7 +7,7 @@ Versão nativa em Swift e Metal. O primeiro episódio e a Galileia aberta já es
 
 | Item | Estado |
 | --- | --- |
-| Lógica em Swift | 362 testes em 65 classes no WSL, com as malhas privadas. No macOS, a última execução concluída é a do commit `93b14c8`: 292 testes, 11 pulados por falta das malhas |
+| Lógica em Swift | 380 testes em 68 classes no WSL, com as malhas privadas. No macOS, a última execução concluída é a do commit `6fe6f40`: 365 testes, 16 pulados por falta das malhas, nenhuma falha |
 | Porte comparado com o TypeScript | vila, corpo, poço, telhados, animais, barcos, Templo e região conferem com os números do original |
 | Primeiro episódio | descer à praia, chamar Simão e André, chamar Tiago e João; os quatro seguem Jesus |
 | Mundo | Cafarnaum, Magdala, Tiberíades, Corazim, Betsaida e Genesaré com casas de pedra, praças, feira, praia, estradas, gente e relva de primavera |
@@ -15,7 +15,7 @@ Versão nativa em Swift e Metal. O primeiro episódio e a Galileia aberta já es
 | Imagem nova | materiais, casas, cascos, tecido, relva e Templo **vistos só na prévia do PC**; no Metal de verdade, ainda não |
 | Herói e discípulos no app | **não executados** num iPhone nem no simulador: as malhas são privadas e o runner é público |
 | Ainda fora do app | mergulho livre, diário, modo foto, controle e as viagens regionais |
-| App para iPhone (arm64, sem assinatura) | compilou com o Xcode 26.6 no commit `93b14c8` |
+| App para iPhone (arm64, sem assinatura) | compilou com o Xcode 26.6 no commit `6fe6f40` |
 | MetalFX e memória de tile | **não executados**: compilam, mas o simulador não usa esse caminho |
 | FPS, calor, memória e bateria | **sem medição**: exigem um iPhone físico. O número de FPS do simulador não vale |
 | Assinatura, instalação e TestFlight | **não feitos** |

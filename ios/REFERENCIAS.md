@@ -84,8 +84,8 @@ SHA-256 abreviado de cada par, na ordem GPT / Nano.
 
 | Referência | O que já virou jogo | O que falta |
 | --- | --- | --- |
-| Casa e rua | casas de pedra irregular com vão, soleira, viga e telhado de barro; doze matérias novas | escada externa, porta de madeira com mais veio |
+| Casa e rua | casas de pedra irregular com vão, soleira, viga e telhado de barro; doze matérias novas; 51 escadas externas de pedra, que ele sobe andando | porta de madeira com mais veio |
 | Barco | casco de tábuas com remendos, bancos, mastro e remos | vela recolhida |
-| Praia | seixo, areia molhada, redes, cestos | molhes de basalto empilhado e viveiros de peixe |
-| Magdala e Tiberíades | portão com torres, sinagoga, praça com lajes | cais e torre de Magdala; obras em Tiberíades |
-| Betsaida, Corazim, Genesaré | praças, bosques e campos | juncos altos, terraços e hortas |
+| Praia | seixo, areia molhada, redes, cestos; molhes de basalto empilhado | viveiros de peixe |
+| Magdala e Tiberíades | portão com torres, sinagoga, praça com lajes; cais de pedra com carga e torre em Magdala; duas obras com andaime e guindaste em Tiberíades | calçada larga de Tiberíades |
+| Betsaida, Corazim, Genesaré | praças, bosques e campos; juncos na beira do lago; terraços e trigo em Corazim; 16 hortas e 10 parreirais em Genesaré | gente trabalhando nas hortas |

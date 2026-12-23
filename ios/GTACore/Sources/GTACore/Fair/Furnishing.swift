@@ -97,8 +97,10 @@ struct Furnishing {
         // ---- the shores of the towns
         for p in PortSite.all {
             let line = waterline(f.terrain, p.at), harbour = [Segment(ax: p.at.x, az: p.at.z, bx: p.at.x, bz: p.at.z, r: 0)]
+            if p.id == "port-magdala" { f.harbour(line, pier: p.at) }
             f.shore(line, near: harbour, within: 90)
             f.moles(line, near: harbour, within: 110, every: 60)
+            f.reeds(line, thick: p.id == "port-bethsaida" ? 0.66 : 0.42, clear: [p.at], away: 9)
         }
         // ---- the roads
         let centers = g.towns.map(\.center), homes = g.homes.map { Vec2($0.plan.x, $0.plan.z) }

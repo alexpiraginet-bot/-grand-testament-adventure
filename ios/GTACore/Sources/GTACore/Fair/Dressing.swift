@@ -29,6 +29,10 @@ public struct Dressing {
         lay(name + " longe", at: p, turn, size: size, tone: tone, near: change, far: far)
     }
 
+    /// What was planted: x, y, z and size (Plantings.swift).
+    private(set) var plants: [PlantBed.Kind: [SIMD4<Float>]] = [:]
+    mutating func grow(_ kind: PlantBed.Kind, _ p: SIMD4<Float>) { plants[kind, default: []].append(p) }
+
     public private(set) var monuments: [Monument] = []
     mutating func raise(_ m: Monument) { monuments.append(m) }
 

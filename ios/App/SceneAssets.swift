@@ -46,6 +46,8 @@ final class SceneAssets: @unchecked Sendable {
     let terrain: Terrain
     /// Where the spring grass grows.
     let meadow: Meadow
+    /// Reeds, crops and vines.
+    let planted: (plants: [SIMD4<Float>], beds: [PlantBed])
     var terrainSize: Double { terrain.size }
     let hero: HeroAssets?
     /// Those of the four whose private model is in this app.
@@ -110,6 +112,7 @@ final class SceneAssets: @unchecked Sendable {
         village = try Village(scenery, dressing: world.dressing, images: images, halfTextures: settings.tier == .essencial, buffer: copy)
         guard village.cover.count == CoverKind.allCases.count else { throw LoadError("Falta a cobertura do solo no cenário.") }
         beached = world.dressing.hulls
+        planted = world.dressing.planted()
         soft = try SoftAssets(scenery, awnings: world.dressing.awnings, buffer: copy)
         let mobile = settings.tier < .maximo
         let field = world.galilee.flatMap { RoadField($0.lanes, yards: $0.yards, mobile: mobile) }

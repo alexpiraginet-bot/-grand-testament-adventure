@@ -1578,7 +1578,67 @@ vertex MeadowVaryings flowerVertex(uint id [[vertex_id]], uint tuft [[instance_i
     return out;
 }
 
+/// What people planted, and the reeds (App/PlantView.swift): a place and a size for each plant, from which its leaves grow.
+struct Planted {
+    float4 form;         // leaves, least length, more length, half of the width
+    float4 body;         // how far from the middle they start, how high they may start, the least of that, and where the last plant stands
+    float4 bend;         // lean, how much they hang, what the wind does, and 1 for broad leaves that lie flat
+    float4 root, tip, head;
+};
+
+static MeadowVaryings planted(uint id, float4 plant, constant Planted &m, constant Frame &f) {
+    uint leaf = id / 9, corner = id % 9;
+    float2 seed = floor(fract(plant.xz * 0.0137) * 4096), off = plant.xz - f.eye.xz;
+    float range = length(off);
+    if (range > m.body.w || float(leaf) >= m.form.x) return nothing();
+    float a = hash(seed + float(leaf) * 1.71 + 2.3), b = hash(seed.yx + float(leaf) * 2.93 + 8.1), c = hash(seed + float(leaf) * 0.77 + 5.7), pressed = 0;
+    float turn = 6.2832 * c, size = plant.w * (1 - smoothstep(0.86, 1.0, range / m.body.w));
+    bool ear = b < m.root.w, flat = m.bend.w > 0.5;
+    float2 way = float2(cos(turn), sin(turn)), foot = plant.xz + way * m.body.x * sqrt(a) * plant.w;
+    float2 wind = leaning(foot, a, f, pressed) * m.bend.z;
+
+    // Two triangles for the lower part and one for the tip. A stalk is thin up to its head.
+    const float level[9] = { 0, 0, 1, 0, 1, 1, 1, 1, 2 }, side[9] = { -1, 1, -1, 1, 1, -1, -1, 1, 0 };
+    float k = level[corner] < 0.5 ? 0.0 : level[corner] < 1.5 ? (ear ? 0.82 : 0.5) : 1.0;
+    float girth = ear ? (corner >= 6 ? m.head.w : 0.5f) : flat ? (level[corner] < 0.5 ? 0.22 : 1.0) : level[corner] < 0.5 ? 1.0 : 0.8;
+    float wide = max(m.form.w * (0.72f + 0.56f * a) * plant.w, range * 0.0011f) * girth;
+    float tall = (ear ? (m.form.y + m.form.z) * (0.94f + 0.16f * a) : m.form.y + m.form.z * a) * size * (1 - 0.6 * pressed);
+    float start = mix(m.body.z, m.body.y, c * 0.93 + 0.07 * a) * size, lean = m.bend.x * (ear ? 0.35 : 0.55 + 0.9 * b), hang = m.bend.y * (ear ? 0.4 : 0.6 + 0.8 * a);
+    float3 out3 = float3(way.x, 0, way.y), at = float3(foot.x, plant.y + start, foot.y);
+    at += (out3 * (lean * k + hang * k * k * 0.85) + float3(0, k - hang * k * k * 0.72, 0)) * tall;
+    // The wind takes the whole plant by its height over the ground.
+    float high = at.y - plant.y, whole = m.body.y * size + tall;
+    at += float3(wind.x, 0, wind.y) * high * high / max(whole, 0.05f);
+    float3 rising = normalize(out3 * (lean + hang * k * 1.7) + float3(0, 1 - hang * k * 1.44, 0));
+    float2 facing = normalize(float2(-off.y, off.x) + way * range * 0.7);
+    float3 across = flat ? float3(-way.y, 0, way.x) : float3(facing.x, 0, facing.y);
+
+    MeadowVaryings out;
+    out.world = at + across * side[corner] * wide;
+    float3 n = flat ? cross(rising, across) : float3(0, 1, 0) + float3(across.z, 0, -across.x) * 0.38 + rising * 0.2;
+    out.normal = normalize(n.y < 0 ? -n : n);
+    float dry = step(1 - m.tip.w, hash(seed + float(leaf) * 3.3 + 1.1)), patchy = 0.82 + 0.36 * noise(plant.xz * 0.41 + 9);
+    float3 color = mix(m.root.rgb, m.tip.rgb, k) * mix(float3(1), float3(1.9, 1.35, 0.72), dry);
+    if (ear && k > 0.8) color = m.head.rgb;
+    out.color = color * (0.78 + 0.44 * b) * patchy;
+    out.open = mix(0.34, 1.0, saturate(high / max(whole * 0.72f, 0.05f)));
+    out.position = seen(out.world, f);
+    return out;
+}
+
+vertex MeadowVaryings plantedVertex(uint id [[vertex_id]], uint plant [[instance_id]], constant Planted &m [[buffer(0)]], constant Frame &f [[buffer(1)]],
+                                    const device float4 *plants [[buffer(2)]]) {
+    return planted(id, plants[plant], m, f);
+}
+
+vertex float4 plantedShadow(uint id [[vertex_id]], uint plant [[instance_id]], constant Planted &m [[buffer(0)]], constant Frame &f [[buffer(1)]],
+                            const device float4 *plants [[buffer(2)]], constant uint &cascade [[buffer(6)]]) {
+    MeadowVaryings p = planted(id, plants[plant], m, f);
+    return p.position.z < 0 ? float4(0, 0, -1, 1) : sunSide(p.world, cascade, f);
+}
+
 fragment float4 meadowFragment(MeadowVaryings in [[stage_in]], constant Frame &f [[buffer(1)]], depth2d_array<float> shadowMap [[texture(2)]]) {
+    if (mirrored && in.world.y < 0) discard_fragment();
     float3 n = normalize(in.normal), v = normalize(f.eye.xyz - in.world);
     float light = sunlight(in.world + float3(0, 0.04, 0), float3(0, 1, 0), f, shadowMap);
     // Thin blades let the sun through: against the light the field glows.

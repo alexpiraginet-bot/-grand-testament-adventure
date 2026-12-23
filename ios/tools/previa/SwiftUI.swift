@@ -116,6 +116,7 @@ public struct Bounce { public static let basedOnSize = Bounce() }
 extension View {
     public func font(_ f: Font?) -> some View { self }; public func foregroundStyle<S: ShapeStyle>(_ s: S) -> some View { self }; public func monospacedDigit() -> some View { self }; public func lineLimit(_ n: Int?) -> some View { self }
     public func padding(_ n: CGFloat) -> some View { self }; public func padding(_ e: Edge.Set = .all, _ n: CGFloat? = nil) -> some View { self }
+    public func background<V: View>(alignment: Alignment = .center, @ViewBuilder content: () -> V) -> some View { self }
     public func background<S: ShapeStyle, T: Shape>(_ s: S, in t: T) -> some View { self }; public func background<S: ShapeStyle>(_ s: S) -> some View { self }; @_disfavoredOverload public func background<V: View>(_ v: V) -> some View { self }
     public func overlay<V: View>(_ v: V) -> some View { self }; public func overlay<V: View>(alignment: Alignment = .center, @ViewBuilder content: () -> V) -> some View { self }
     public func frame(width: CGFloat? = nil, height: CGFloat? = nil, alignment: Alignment = .center) -> some View { self }
@@ -178,3 +179,5 @@ extension UIImage { public convenience init(cgImage: CGImage) { self.init() } }
 
 public struct ViewThatFits<C: View>: View { public init(in a: Axis.Set = .vertical, @ViewBuilder content: () -> C) {}; public var body: Never { fatalError() } }
 @MainActor public enum UIAccessibility { public static var isReduceMotionEnabled: Bool { false } }
+public struct Gradient { public struct Stop { public init(color: Color, location: CGFloat) {} } }
+public struct EllipticalGradient: ShapeStyle, View { public init(stops: [Gradient.Stop]) {}; public var body: Never { fatalError() } }

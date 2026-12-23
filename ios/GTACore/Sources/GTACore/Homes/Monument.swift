@@ -1,14 +1,16 @@
 // What each town of the lake has that the others do not: the gate with two round towers of Tiberias, the hall where Magdala meets and
 // its vats for salting fish, the threshing floor of Chorazin, the racks where Bethsaida dries its nets and the watchtowers in the
-// orchards of Gennesaret. Built of the same materials as the houses. Sources and doubts are in ios/REFERENCIAS.md.
+// orchards of Gennesaret. The quay, the tower, the works and the plots are in Works.swift. Built of the same materials as the houses. Sources and doubts are in ios/REFERENCIAS.md.
 import Foundation
 
 public struct Monument: Sendable {
-    public enum Kind: Int, CaseIterable, Sendable { case gate, hall, vats, threshing, racks, watchtower }
+    public enum Kind: Int, CaseIterable, Sendable { case gate, hall, vats, threshing, racks, watchtower, quay, tower, works, garden, vineyard }
 
     public let kind: Kind
     /// Its middle, with the lowest ground in `y` and what the ground rises from there in `foundation`. The front looks to +z.
     public let frame: Building
+    /// The ground under what follows it.
+    var tilt = Tilt()
 
     /// Half of its ground, and how much that may fall from one end to the other.
     static func room(_ k: Kind) -> (hx: Double, hz: Double, fall: Double) {
@@ -19,6 +21,11 @@ public struct Monument: Sendable {
         case .threshing: return (5.4, 5.4, 0.7)
         case .racks: return (3.2, 3.0, 0.5)
         case .watchtower: return (2.2, 2.4, 1.0)
+        case .quay: return (13, 2.95, 9)
+        case .tower: return (2.5, 3.3, 1.2)
+        case .works: return (5.0, 2.95, 0.5)
+        case .garden: return (5.3, 3.4, 0.9)
+        case .vineyard: return (5.1, 3.1, 1.2)
         }
     }
 
@@ -45,6 +52,9 @@ public struct Monument: Sendable {
         case .threshing: return [solid(-1.2, -1.4, 1.2, 1.2, 0.9 + frame.foundation)]
         case .racks: return [-1.7, 0.2, 2.1].map { solid(0, $0, 2.5, 0.16, 1.5) }
         case .watchtower: return [solid(0, 0, 1.9, 1.3, 3.6 + frame.foundation), solid(0, 0, 1.3, 1.9, 3.6 + frame.foundation)]
+        case .quay, .tower, .works: return Self.waterfrontSolids(kind, frame) { solid($0, $1, $2, $3, $4, from: $5) }
+        case .garden: return []
+        case .vineyard: return Self.rows(.vineyard).map { solid(0, $0, 4.95, 0.1, 1.2) }
         }
     }
 
@@ -59,13 +69,18 @@ public struct Monument: Sendable {
         case .threshing: m.threshing(rise)
         case .racks: m.racks()
         case .watchtower: m.watchtower(rise)
+        case .quay: m.quay(frame.w)
+        case .tower: m.tower(rise)
+        case .works: m.works(rise)
+        case .garden: m.garden(tilt)
+        case .vineyard: m.vineyard(tilt)
         }
         return m.packed()
     }
 }
 
-private extension Mason {
-    static let ashlar = Triple(1.25, 1.2, 1.12), pale = Triple(2.5, 2.2, 1.78), field = Triple(1.25, 1.22, 1.18), mud = Triple(0.95, 0.9, 0.82), beam = Triple(0.95, 0.88, 0.8)
+extension Mason {
+    private static let ashlar = Triple(1.25, 1.2, 1.12), pale = Triple(2.5, 2.2, 1.78), field = Triple(1.25, 1.22, 1.18), mud = Triple(0.95, 0.9, 0.82), beam = Triple(0.95, 0.88, 0.8)
 
     /// How much light reaches the foot of a wall.
     private func low(_ y: Double) -> Double { 0.55 + 0.45 * clamp(y / 1.8) }

@@ -61,6 +61,7 @@ struct FrameState {
     private let region: RegionView?
     private let houses: HouseView
     private let meadow: MeadowView
+    private let plants: PlantView
     private let soft: SoftView
     private var hulls: HullView
     /// The moving things of the piers, in the buffer of `moved`, and the sail with the place of its instance there.
@@ -121,6 +122,7 @@ struct FrameState {
         }
 
         meadow = try MeadowView(make, assets.settings)
+        plants = try PlantView(make, assets.settings, assets.planted, device: assets.device)
         houses = HouseView(assets.houses, device: device, look: .init(scene: try make.scene("houseVertex", "houseFragment"), mirror: try make.mirror("houseVertex", "houseFragment"),
                                                                       shadow: try make.shadow("houseShadow")), frames: Screen.inFlight)
         hulls = try HullView(device: device, look: .init(scene: make.scene("hullVertex", "houseFragment"), mirror: make.mirror("hullVertex", "houseFragment"), shadow: make.shadow("hullShadow")))
@@ -361,6 +363,7 @@ struct FrameState {
             }
             houses.draw(e, .shadow, visible: volume.shows)
             hulls.draw(e, .shadow, visible: volume.shows)
+            plants.draw(e, .shadow, eye: Float3(u.eye.x, u.eye.y, u.eye.z), visible: volume.shows)
             soft.draw(e, .shadow, visible: volume.shows) { [self] in e.setFragmentTexture(assets.village.maps[$0].color, index: 0) }
             e.endEncoding()
         }
@@ -389,6 +392,7 @@ struct FrameState {
         let volume = mirrored(u).view, eye = Float3(u.eye.x, u.eye.y, u.eye.z)
         living.draw(e, .mirror, visible: volume.shows)
         people.draw(e, .mirror, in: volume)
+        plants.draw(e, .mirror, eye: eye, visible: volume.shows)
         func reflected(_ d: Village.Draw) -> Bool {
             let c = d.chunk, away = c.center - eye, reach = Float(LakeShore.range) + c.radius
             return d.pass.isSolid && max(c.size.x, c.size.y, c.size.z) > 0.6 && GTACore.dot(away, away) < reach * reach
@@ -496,6 +500,7 @@ struct FrameState {
         e.setRenderPipelineState(coverPipeline)
         drawCover(e, buffer)
         meadow.draw(e, assets, eye: Float3(u.eye.x, u.eye.y, u.eye.z), visible: volume.shows)
+        plants.draw(e, .scene, eye: Float3(u.eye.x, u.eye.y, u.eye.z), visible: volume.shows)
         e.setCullMode(.back)
         e.setRenderPipelineState(landPipeline)
         bindGround(e, mirror: t.mirror?.color)
