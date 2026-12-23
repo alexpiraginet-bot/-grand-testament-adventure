@@ -46,6 +46,7 @@ public final class SoundMixer: @unchecked Sendable {
     // Only the audio thread touches these.
     private var voices: [Voice] = [], levels: [Float] = [0.7, 0.7]
     private var next = 0
+    private var wantedHush: Float = 0, hush: Float = 0, low: (Float, Float) = (0, 0)
 
     public init(rate: Double) {
         self.rate = rate
@@ -88,16 +89,20 @@ public final class SoundMixer: @unchecked Sendable {
     /// 0 is silent. The change takes a few hundredths of a second.
     public func setLevel(_ bus: Bus, _ level: Double) { lock.lock(); targets[bus.rawValue] = Float(level * 0.7); lock.unlock() }
 
+    /// 0 is the world as it sounds, 1 as somebody hears it who hardly hears: dull and far away.
+    public func setHush(_ amount: Double) { lock.lock(); wantedHush = Float(clamp(amount)); lock.unlock() }
+
     public func render(_ left: UnsafeMutablePointer<Float>, _ right: UnsafeMutablePointer<Float>, _ frames: Int) {
         for i in 0..<frames { left[i] = 0; right[i] = 0 }
         // If the game is writing at this very moment, its sounds start in the next block.
-        var goal = levels
+        var goal = levels, dull = hush
         if lock.try() {
             voices.append(contentsOf: incoming)
             incoming.removeAll(keepingCapacity: true)
             for change in changes { apply(change) }
             changes.removeAll(keepingCapacity: true)
             goal = targets
+            dull = wantedHush
             lock.unlock()
         }
         let glide = Float(1 - exp(-1 / (0.025 * rate)))
@@ -105,6 +110,18 @@ public final class SoundMixer: @unchecked Sendable {
         let settled = Float(1 - pow(1 - Double(glide), Double(frames)))
         for b in levels.indices { levels[b] += (goal[b] - levels[b]) * settled }
         voices.removeAll { $0.position >= $0.end || $0.cut <= 0 }
+        if dull > 0 || hush > 0.001 { soften(dull, left, right, frames) }
+    }
+    /// Only what is below a few hundred hertz comes through, and little of that.
+    private func soften(_ to: Float, _ left: UnsafeMutablePointer<Float>, _ right: UnsafeMutablePointer<Float>, _ frames: Int) {
+        let glide = Float(1 - exp(-1 / (0.35 * rate))), pass = Float(1 - exp(-2 * .pi * 260 / rate))
+        for i in 0..<frames {
+            hush += (to - hush) * glide
+            low.0 += (left[i] - low.0) * pass
+            low.1 += (right[i] - low.1) * pass
+            left[i] += (low.0 * 0.6 - left[i]) * hush
+            right[i] += (low.1 * 0.6 - right[i]) * hush
+        }
     }
 
     private func apply(_ change: Change) {

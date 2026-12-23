@@ -26,6 +26,17 @@ public struct SceneOffer {
     }
 }
 
+/// What the player sees and hears for a moment with the eyes and the ears of somebody else.
+public struct SceneSenses {
+    /// The camera of that moment. nil keeps the one that follows him.
+    public var eye: CameraPose?
+    /// 0 is a clear picture. At 1 there is only light, and shapes that are taller than they are.
+    public var haze = 0.0
+    /// 0 is the world as it sounds. At 1 it is far away, as behind a wall.
+    public var hush = 0.0
+    public init(eye: CameraPose? = nil, haze: Double = 0, hush: Double = 0) { (self.eye, self.haze, self.hush) = (eye, haze, hush) }
+}
+
 /// The scene code of a mission. Write a subclass only for what its data cannot say, and name it in the list of its group.
 /// Everything that it shows at the beginning of a step must follow from `play.state` alone, because a saved mission begins there again.
 open class EpisodeScene {
@@ -64,6 +75,8 @@ open class EpisodeScene {
     /// Whoever leaves the step for the next: where he walks to, how far and what the panel says. nil keeps what the step says.
     open func goal(_ step: EpisodeStep) -> Vec2? { nil }
     open func hint(_ step: EpisodeStep) -> String? { nil }
+    /// The eyes and ears of somebody else, for as long as the scene wants it.
+    open var senses: SceneSenses { SceneSenses() }
     /// The mission is over, or he left it. Things of its own that are not people of the stage go away here.
     open func closed() {}
     /// The world after the mission, each time that he comes near again: an open door, a lamp. People are in `permanece`.

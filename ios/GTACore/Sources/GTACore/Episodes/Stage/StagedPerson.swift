@@ -206,13 +206,14 @@ public final class StagedPerson {
     public func letGo() { for i in reach.indices { reach[i].isHeld = false } }
 
     /// Where a part of him is now, for the hand of who cares for him.
-    public enum Part: Sendable { case head, brow, shoulder, eyes, ear, leftHand, rightHand, chest }
+    public enum Part: Sendable { case head, brow, shoulder, eyes, ear, mouth, leftHand, rightHand, chest }
     public func point(_ part: Part) -> Point3 {
         func p(_ j: Int, _ up: Double = 0, _ ahead: Double = 0) -> Point3 { actor.level < 0 ? Point3(pos, y: y + height * 0.8) : actor.part(j, up: up, ahead: ahead) }
         switch part {
         case .head: return p(5, 0.125, -0.012)
         case .brow, .eyes: return p(5, 0.07, 0.062)
         case .ear: return p(5, 0.045, 0)
+        case .mouth: return p(5, 0.012, 0.066)
         case .shoulder: return p(24, 0.03, 0)
         case .chest: return p(3, 0, 0.07)
         case .leftHand: return p(15)

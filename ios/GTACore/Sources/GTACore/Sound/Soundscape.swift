@@ -72,6 +72,7 @@ public final class Soundscape {
     /// After each update of the game.
     public func update(_ dt: Double, _ game: GameSimulation, _ events: [MissionEvent]) {
         guard dt > 0, !paused else { return }
+        mixer.setHush(game.senses.hush)
         for e in events {
             switch e {
             case .missionStart(let k): play(k == 0 ? .begin : .mission)

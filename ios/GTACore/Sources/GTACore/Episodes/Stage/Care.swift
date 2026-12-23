@@ -43,6 +43,15 @@ public final class Care {
     var aim: Point3 { point }
     private var point = Point3(x: 0, y: 0, z: 0)
 
+    /// Whom he leads by the hand while he walks. His arm stays low at his side, and the other one gives him the nearer hand.
+    public weak var led: StagedPerson?
+    private var grip = 0.0
+    /// Where the two hands are on the way: at his right side, a little behind him.
+    public static func hands(of hero: Walker, y: Double) -> Point3 {
+        let f = Vec2(sin(hero.heading), -cos(hero.heading)), r = Vec2(cos(hero.heading), sin(hero.heading))
+        return Point3(x: hero.pos.x + r.x * 0.33 - f.x * 0.1, y: y + 0.88, z: hero.pos.z + r.z * 0.33 - f.z * 0.1)
+    }
+
     /// He is busy with it.
     public var isActive: Bool { phase != .off }
     /// He walks or stands as the act wants.
@@ -181,7 +190,7 @@ public final class Care {
     func interrupt() {
         if phase == .approach { end() } else if phase == .hold, age > 0.8, plan?.act != .raise { (phase, age) = (.release, 0) }
     }
-    func reset() { plan = nil; (phase, weight, knee, glow) = (.off, 0, 0, 0) }
+    func reset() { plan = nil; led = nil; grip = 0; (phase, weight, knee, glow) = (.off, 0, 0, 0) }
     /// He could not come near enough.
     var onGiveUp: (() -> Void)?
     private func giveUp(_ hero: Vec2) {
@@ -221,6 +230,7 @@ public final class Care {
 
     /// After he has moved.
     func update(_ dt: Double, hero: Walker, y: Double, pace: Double) {
+        grip.approach(led != nil && phase == .off ? 1 : 0, 4, dt)
         guard phase != .off, let plan else {
             glow.approach(0, 2, dt)
             weight.approach(0, 9, dt)
@@ -300,7 +310,12 @@ public final class Care {
 
     /// For the pose of his body.
     func pose(_ hero: Walker, y: Double) -> CareHold? {
-        guard let plan, weight > 0 || knee > 0 else { return nil }
+        guard let plan, weight > 0 || knee > 0 else {
+            guard grip > 0.01 else { return nil }
+            let f = Vec2(sin(hero.heading), -cos(hero.heading))
+            return CareHold(.lift, weight: grip, point: Self.hands(of: hero, y: y), normal: Point3(x: 0, y: -1, z: 0), fingers: Point3(x: -f.x * 0.35, y: -0.9, z: -f.z * 0.35),
+                            gaze: Point3(x: hero.pos.x + f.x * 7, y: y + 1.45, z: hero.pos.z + f.z * 7))
+        }
         let who = plan.who, back = Vec2(-sin(hero.heading), cos(hero.heading))
         var c: CareHold
         switch plan.act {
@@ -313,6 +328,8 @@ public final class Care {
             case .brow, .eyes:
                 if who.posture == .lying || who.posture == .propped { (n, f) = (Point3(x: back.x * 0.35, y: 1, z: back.z * 0.35), Point3(x: -back.x, y: 0, z: -back.z)) }
             case .ear: (n, f) = (Point3(x: back.x, y: 0.1, z: back.z), Point3(x: -back.x * 0.3, y: 1, z: -back.z * 0.3))
+            // One finger on the lips.
+            case .mouth: (n, f) = (Point3(x: back.x * 0.5, y: -0.1, z: back.z * 0.5), Point3(x: -back.x, y: 0.35, z: -back.z))
             case .leftHand, .rightHand, .chest: (n, f) = (Point3(x: back.x * 0.6, y: 0.8, z: back.z * 0.6), Point3(x: -back.x, y: -0.1, z: -back.z))
             }
             hand = p

@@ -45,7 +45,8 @@ extension GameSimulation {
         }
         drive.jump = jump
         drive.loaded = carrying
-        drive.walkSpeed = animals?.care.walkSpeed
+        // Whom he leads by the hand sets the pace, unless he runs.
+        drive.walkSpeed = animals?.care.walkSpeed ?? (care.led == nil || input.run ? nil : 1.15)
         let pilot: RoofRun.Pilot = { [unowned self] in self.motion.update($0, self.hero, $1, space) }
         if let trip = animals?.trip, trip.isActive {
             // The camera keeps still: turning it would bend a diagonal that he holds.

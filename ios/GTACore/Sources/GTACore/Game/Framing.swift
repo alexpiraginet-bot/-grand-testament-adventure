@@ -17,9 +17,13 @@ extension GameSimulation {
         pitch = clamp(pitch + input.lookY * gain * 0.003, -0.25, 0.85)
     }
 
+    /// What he sees and hears with the eyes and ears of somebody else, while a mission wants it.
+    public var senses: SceneSenses { episodes?.play?.scene?.senses ?? SceneSenses() }
+
     /// `aspect` is width by height of the picture.
     public func camera(portrait: Bool, aspect: Double? = nil) -> CameraPose {
-        let pose = orbit(portrait: portrait, aspect: aspect ?? (portrait ? 0.46 : 2.17))
+        var pose = orbit(portrait: portrait, aspect: aspect ?? (portrait ? 0.46 : 2.17))
+        if let eye = senses.eye { pose = eye }
         shown = pose
         return pose
     }

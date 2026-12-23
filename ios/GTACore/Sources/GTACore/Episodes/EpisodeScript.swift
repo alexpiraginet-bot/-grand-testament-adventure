@@ -115,7 +115,7 @@ public struct EpisodeStep: Decodable, Sendable {
     /// cesto, jarro, pao, peixe, frutas, graos, corda or saco.
     public let coisa: String?
     public let gesto: Gesture?
-    /// cabeca, testa, ombro, olhos, ouvido, mao-esquerda, mao-direita or peito.
+    /// cabeca, testa, ombro, olhos, ouvido, boca, mao-esquerda, mao-direita or peito.
     public let parte: String?
     public let segundos, limite, passo: Double?
     /// What the game says when the time is over. The step begins again where he stands.
@@ -226,7 +226,7 @@ public extension Bearings {
 
 public extension StagedPerson.Part {
     init?(named name: String) {
-        let all: [String: StagedPerson.Part] = ["cabeca": .head, "testa": .brow, "ombro": .shoulder, "olhos": .eyes, "ouvido": .ear, "mao-esquerda": .leftHand, "mao-direita": .rightHand, "peito": .chest]
+        let all: [String: StagedPerson.Part] = ["cabeca": .head, "testa": .brow, "ombro": .shoulder, "olhos": .eyes, "ouvido": .ear, "boca": .mouth, "mao-esquerda": .leftHand, "mao-direita": .rightHand, "peito": .chest]
         guard let p = all[name] else { return nil }
         self = p
     }

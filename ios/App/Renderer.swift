@@ -32,6 +32,8 @@ struct FrameState {
     var stage = StagePicture()
     /// The light of the moment in which he heals: where, and how strong, 0...1.
     var grace: (at: Point3, strength: Double)?
+    /// How little the eyes see through which the player looks, 0...1.
+    var haze = 0.0
     /// The winch of the well while he works there.
     var winch: WellDraw.Rig?
     /// The lever of the mill that he holds.
@@ -179,7 +181,7 @@ struct FrameState {
         drawShadows(commands, buffer, uniforms, near, doors: doors)
         if mirror != nil { drawMirror(commands, buffer, uniforms, targets, near, doors: doors) }
         drawScene(commands, buffer, uniforms, targets, near, doors: doors)
-        screen.finish(commands, targets, lens: uniforms.lens, film: SIMD2(state.light.sky.x + 0.55 * state.light.sky.y, state.light.sky.z), in: view)
+        screen.finish(commands, targets, lens: uniforms.lens, film: SIMD3(state.light.sky.x + 0.55 * state.light.sky.y, state.light.sky.z, Float(state.haze)), in: view)
     }
 
     // MARK: Frame data
