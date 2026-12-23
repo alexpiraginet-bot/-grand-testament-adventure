@@ -83,6 +83,34 @@ final class NewDayTests: XCTestCase {
         XCTAssertFalse(crowd.near.contains { $0 === r })
     }
 
+    /// Nobody vanishes at his counter while the player looks at him.
+    func testAMerchantWalksHomeAndComesBackInTheMorning() throws {
+        let g = try GameVillageTests.game(begins: false)
+        g.visit(resume: false, now: 1)
+        let crowd = try XCTUnwrap(g.people).crowd
+        run(g, 0.2)
+        let stall = try XCTUnwrap(g.market?.stations.first { $0.merchant != nil && crowd.keepers[$0.id] != nil })
+        let keeper = crowd.people[try XCTUnwrap(crowd.keepers[stall.id])], post = keeper.pos
+        put(g, Vec2(stall.approach.x, stall.approach.z), facing: Vec2(stall.x, stall.z))
+        for (hour, goesHome) in [(18.2, true), (6.0, false)] {
+            g.home.set(hour)
+            var last = keeper.pos, farthest = 0.0, steps = 0
+            let wasHome = crowd.isHome(keeper.id)
+            XCTAssertEqual(wasHome, !goesHome)
+            run(g, 150, until: {
+                if !crowd.isHome(keeper.id) && steps > 0 { XCTAssertLessThan(distance(last, keeper.pos), 0.06, "he does not jump") }
+                steps = crowd.isHome(keeper.id) ? 0 : steps + 1
+                last = keeper.pos
+                farthest = max(farthest, distance(last, post))
+                return crowd.isHome(keeper.id) == goesHome && !crowd.onTheWay.contains(keeper.id)
+            })
+            XCTAssertEqual(crowd.isHome(keeper.id), goesHome, "at \(hour)")
+            XCTAssertGreaterThan(farthest, 2.5, "he went on his feet")
+            XCTAssertLessThan(distance(keeper.pos, post), 1e-6)
+            XCTAssertEqual(crowd.isClosed(stall), goesHome)
+        }
+    }
+
     func testAClosedStallSaysWhenItOpens() throws {
         let g = try GameVillageTests.game(begins: false)
         g.visit(resume: false, now: 1)

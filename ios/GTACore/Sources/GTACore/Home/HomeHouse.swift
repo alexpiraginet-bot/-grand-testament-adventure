@@ -74,7 +74,6 @@ public enum HomeHouse {
             }
         }
         surface("Interior / herbs", -side, 1.98, (back + inner) / 2, turn: .pi / 2, 1.02, 0.98, tone: 0xffffff)
-        lay("Casa / mat", 2.2, 0.014, -1.3, scale: 0.6, tone: 0xe9dcc2)
         lay("Casa / mat", table.x, 0.014, table.z + 0.06, scale: 0.96, tone: 0xf3e6cf)
         lay("Casa / lamp", 3.55, 0, -2.46, turn: 0.5)
         lay("Mercado / seat", -2.35, 0, -2.5, scale: 0.94)

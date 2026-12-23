@@ -83,7 +83,7 @@ public final class Household {
     private func reset() {
         (bag, trade, job, period) = (Satchel(), Trade(), nil, .morning)
         (notice, noticeLeft) = ("", 0)
-        lamps = Set(physics.homes.filter { $0.id % 3 == 1 || $0.isHis }.map(\.id))
+        lamps = Set(physics.homes.map(\.id).filter { $0 % 3 == 1 })
         physics.restore()
     }
 

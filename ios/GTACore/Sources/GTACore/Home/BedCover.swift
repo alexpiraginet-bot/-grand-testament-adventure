@@ -5,7 +5,7 @@ import Foundation
 public final class BedCover {
     private typealias B = HomeHouse.Bed
     private let house: Dwelling
-    /// The vertices of trunk and legs with their clothes. The arms lie over the wool and the head beyond it.
+    /// The vertices of trunk and legs with their clothes. The right arm lies over the wool and the head beyond it.
     private var skin: [(at: Float3, joints: [(Int, Float)])] = []
 
     /// Cells of the relief under the wool, and where they begin in the metres of the house.
@@ -17,7 +17,8 @@ public final class BedCover {
         self.house = house
         guard let model else { return }
         let away = ["Arm", "Hand", "Shoulder", "Head", "Neck", "sleeve", "hair", "beard", "Eye", "Jaw", "Lid", "Lip", "Brow", "Cheek"]
-        let isOver = model.jointNames.map { name in away.contains { name.localizedCaseInsensitiveContains($0) } }
+        // His left arm rests beside him, under the wool.
+        let isOver = model.jointNames.map { name in !name.contains(":Left") && !name.hasSuffix("sleeve_L") && away.contains { name.localizedCaseInsensitiveContains($0) } }
         for v in model.vertices {
             let w = [v.weights.x, v.weights.y, v.weights.z, v.weights.w], used = (0..<4).filter { w[$0] > 0.004 }
             guard let first = used.max(by: { w[$0] < w[$1] }), !isOver[Int(v.joints[first])] else { continue }

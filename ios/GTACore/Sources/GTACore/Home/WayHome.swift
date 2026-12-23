@@ -7,7 +7,7 @@ final class WayHome {
         let r: Resident, isGoing: Bool, door: Dwelling
         /// Where he stands by day, and what he does there.
         let post: Vec2, y: Double, heading: Double, isLow: Bool
-        var search: FootpathSearch?, points: [Vec2] = [], fade = 1.0, stuck = 0.0
+        var search: FootpathSearch?, points: [Vec2] = [], fade = 1.0, stuck = 0.0, hasSetOut = false
         init(_ r: Resident, isGoing: Bool, _ door: Dwelling, _ search: FootpathSearch) {
             (self.r, self.isGoing, self.door, self.search) = (r, isGoing, door, search)
             (post, y, heading, isLow) = (r.pos, r.y, r.heading, r.isLow)
@@ -49,7 +49,7 @@ final class WayHome {
     }
 
     /// Everybody is at once where the hour wants him.
-    func settle(_ crowd: StreetCrowd) { for w in walks { finish(w, crowd) }; walks = [] }
+    func settle(_ crowd: StreetCrowd) { for w in walks where w.hasSetOut { finish(w, crowd) }; walks = [] }
 
     private func finish(_ w: Walk, _ crowd: StreetCrowd) {
         let r = w.r
@@ -69,8 +69,12 @@ final class WayHome {
         }
         walks.removeAll { w in
             guard w.search == nil else { return false }
-            guard !w.points.isEmpty, step(w, min(dt, 0.1), crowd, player), w.fade < 1 || isSeen(w.r) else { finish(w, crowd); return true }
-            return false
+            // Without a way he stays where he is until nobody looks.
+            guard w.hasSetOut else { return true }
+            // Behind a corner he may be at home at once. Who comes out walks all the way, as his place may be in sight.
+            if step(w, min(dt, 0.1), crowd, player), !w.isGoing || w.fade < 1 || isSeen(w.r) { return false }
+            finish(w, crowd)
+            return true
         }
     }
 
@@ -87,7 +91,7 @@ final class WayHome {
             crowd.send(w.r, home: false)
             w.r.heading = heading(from: w.r.pos, to: w.points[0])
         }
-        w.r.isLow = false
+        (w.r.isLow, w.hasSetOut) = (false, true)
         crowd.onTheWay.insert(w.r.id)
     }
 

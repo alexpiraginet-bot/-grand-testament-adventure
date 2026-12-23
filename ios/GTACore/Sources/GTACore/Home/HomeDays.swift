@@ -20,6 +20,8 @@ extension GameSimulation {
         if home.isFixed && !home.clock.isRunning { standStill(dt) } else { goOn(dt) }
         (home.known, home.wasFixed) = (life.period, home.isFixed)
         burnOil(home.clock.hours(since: before))
+        // In the daylight he puts it out.
+        if let house = home.house?.id, before.hour < DayClock.lampless, home.clock.hour >= DayClock.lampless { life.setLamp(house, false) }
         life.flame = isHome ? (0.35 + 0.65 * smoothstep(home.oil, 0, 0.12)) * (bed?.lampLight ?? 1) : 1
         if home.clock.day != before.day { greetMorning() }
         people?.hour = home.clock.hour
@@ -59,8 +61,7 @@ extension GameSimulation {
     public var isHome: Bool { home.house.map { world.physics.home(at: hero.pos)?.id == $0.id } ?? false }
 
     private func burnOil(_ hours: Double) {
-        // By day the flame is covered.
-        guard let house = home.house?.id, hours > 0, life.lamps.contains(house), home.clock.hour > DayClock.dusk - 1.6 || home.clock.hour < DayClock.dawn else { return }
+        guard let house = home.house?.id, hours > 0, life.lamps.contains(house), home.clock.hour > DayClock.dusk - 1.6 || home.clock.hour < DayClock.lampless else { return }
         home.oil = max(0, home.oil - hours / HomeLife.burning)
         if home.oil == 0 { life.setLamp(house, false); life.say("O azeite da lamparina acabou. Pela manhã ela é abastecida.") }
     }

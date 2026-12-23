@@ -53,11 +53,11 @@ extension GameSimulation {
         let plan = bed.house.plan
         func at(_ x: Double, _ y: Double, _ z: Double) -> Point3 { Point3(buildingPoint(plan, x, z), y: plan.y + y) }
         if bed.isUnderTheSky {
-            // East, a little to the south, and slowly down from the stars to the lake.
-            let u = bed.night, eye = at(1.2, plan.h + 1.9, 0.2), way = mix(1.50, 1.62, u), up = mix(0.30, 0.10, smoothstep(u, 0.1, 1))
+            // East, past the palm behind the house, and slowly down from the stars to the lake.
+            let u = bed.night, eye = at(-4.3, plan.h + 3.7, -1), way = mix(1.46, 1.55, u), up = mix(0.34, -0.05, smoothstep(u, 0.1, 0.95))
             return CameraPose(eye: eye, target: Point3(x: eye.x + 10 * sin(way) * cos(up), y: eye.y + 10 * sin(up), z: eye.z - 10 * cos(way) * cos(up)), fov: 58)
         }
-        let k = bed.framing, still = CameraPose(eye: at(0.72, 1.52, -0.86), target: at(2.42, 0.56, -2.2), fov: 50)
+        let k = bed.framing, still = CameraPose(eye: at(1.6, 1.32, -0.84), target: at(2.66, 0.56, -2.26), fov: 50)
         func between(_ a: Point3, _ b: Point3) -> Point3 { a.toward(b, k) }
         return CameraPose(eye: between(usual.eye, still.eye), target: between(usual.target, still.target), fov: mix(usual.fov, still.fov, k))
     }

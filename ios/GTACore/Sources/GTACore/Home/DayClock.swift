@@ -4,7 +4,7 @@ import Foundation
 
 public struct DayClock: Equatable, Sendable {
     /// When a new day begins, when the sun goes down, and when he gets up after a night.
-    public static let dawn = 5.0, dusk = 19.0, rising = 5.7
+    public static let dawn = 5.0, dusk = 19.0, rising = 5.7, lampless = 6.6
     /// The hour of the reference film. A passage that names no hour is lived at latest in this light.
     public static let filmed = 16.12
     /// Where a village without a clock begins, and where a rest leads to.
