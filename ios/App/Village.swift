@@ -112,7 +112,7 @@ struct Village {
         movable = Dictionary(uniqueKeysWithValues: all.filter { $0.chunk.isMovable || $0.chunk.isPlaced }.map { ($0.piece, $0) })
         cover = CoverKind.allCases.compactMap { kind in all.first { $0.chunk.isCover && $0.chunk.name == "ground-cover-" + kind.name } }
         let sorted = all.sorted { ($0.pass.rawValue, $0.chunk.material, $0.piece) < ($1.pass.rawValue, $1.chunk.material, $1.piece) }
-        draws = sorted.filter { !$0.chunk.isDoor && !$0.chunk.isCover && !$0.chunk.isPlaced && $0.piece < file.chunks.count && !Dressing.retired.contains($0.chunk.name) }
+        draws = sorted.filter { !$0.chunk.isDoor && !$0.chunk.isCover && !$0.chunk.isPlaced && $0.piece < file.chunks.count && !Dressing.replaces($0.chunk) }
         // The furniture of the whole region is looked up by place.
         var cells: [Int: [Draw]] = [:], reach = 0.0
         for d in all[file.chunks.count...] {

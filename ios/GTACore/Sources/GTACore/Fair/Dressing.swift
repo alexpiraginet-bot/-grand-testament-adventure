@@ -110,7 +110,10 @@ public struct Dressing {
     }
 
     /// The shapes of the baked shore that the rocks of the workshop replace: balls of 80 and of 20 faces.
-    public static let retired: Set<String> = ["Blocos da margem", "Seixos de basalto"]
+    private static let retired: Set<String> = ["Blocos da margem", "Seixos de basalto"]
+    /// The loose stones of the fields have no name in the web version: black solids of twelve pentagons.
+    private static func isFieldStone(_ c: SceneryChunk) -> Bool { c.name.isEmpty && c.indexCount == 108 }
+    public static func replaces(_ c: SceneryChunk) -> Bool { retired.contains(c.name) || isFieldStone(c) }
 
     /// A rock of the workshop in the place, the size and the turn of each of those.
     private static func boulders(_ file: SceneryFile, _ known: [String: SceneryChunk]) -> [Shape: [SceneryInstance]] {
@@ -118,17 +121,25 @@ public struct Dressing {
         guard rocks.count == 4 else { return [:] }
         var out: [Shape: [SceneryInstance]] = [:]
         file.body.withUnsafeBytes { raw in
-            for c in file.chunks where retired.contains(c.name) {
+            for c in file.chunks where replaces(c) {
+                let inField = isFieldStone(c)
                 for i in c.instanceStart..<c.instanceStart + c.instanceCount {
                     var one = raw.loadUnaligned(fromByteOffset: file.instances.lowerBound + i * SceneryFile.instanceStride, as: SceneryInstance.self)
                     let k = i % 4, rock = rocks[k], ends = rock.low + rock.size
                     let half = Float3(halfValue(one.scale.x), halfValue(one.scale.y), halfValue(one.scale.z))
                     // As wide as the ball was, and its middle where the ball had it.
-                    let s = Float3(2 * half.x / rock.size.x, 2 * half.y / rock.size.y, 2 * half.z / rock.size.z)
-                    one.y -= (rock.low.y + ends.y) / 2 * s.y
+                    let was = inField ? c.size : Float3(2, 2, 2)
+                    let s = Float3(half.x * was.x / rock.size.x, half.y * was.y / rock.size.y, half.z * was.z / rock.size.z)
+                    // The stones of the fields stand on the ground instead.
+                    one.y += inField ? c.low.y * half.y - rock.low.y * s.y : -(rock.low.y + ends.y) / 2 * s.y
                     one.scale = [halfFloat(s.x), halfFloat(s.y), halfFloat(s.z), 0]
-                    one.color = colorBytes([0x9da0a3, 0x86898d, 0xaba79f][i % 3])
+                    one.color = colorBytes((inField ? [0xe6dccb, 0xc9c0b3, 0xf6eee0] : [0x9da0a3, 0x86898d, 0xaba79f])[i % 3])
                     let name = "Feira / rocha \(k + 1)", isLarge = half.x > 0.4
+                    if inField {
+                        out[Shape(name: name, near: 0, far: isLarge ? 34 : 13), default: []].append(one)
+                        out[Shape(name: name + " longe", near: isLarge ? 34 : 13, far: isLarge ? 260 : 90), default: []].append(one)
+                        continue
+                    }
                     if isLarge { out[Shape(name: name, near: 0, far: 40), default: []].append(one) }
                     out[Shape(name: name + " longe", near: isLarge ? 40 : 0, far: isLarge ? 420 : 90), default: []].append(one)
                 }
