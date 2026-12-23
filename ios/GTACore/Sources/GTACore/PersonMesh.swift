@@ -105,6 +105,8 @@ public struct PersonSurface: Sendable {
     /// How much of the cloth dye each vertex takes, 0...1. Skin, hair and sleeves' ends stay 0. Empty for a face.
     /// The web version multiplies the texture by 1 + (dye − 1) × strength; here `clothLook` gives the colour.
     public let dye: [Float]
+    /// The same for the painter, and down to −1 where only a bare arm can be: some of these figures have skin of the colour of their cloth.
+    public let cover: [Float]
 }
 
 public struct PersonLevel: Sendable { public let body, face: PersonSurface }
@@ -160,10 +162,17 @@ public struct PersonMesh: Sendable {
             }
             let body = part % 2 == 0
             out.append(PersonSurface(part: body ? .body : .face, vertices: vertices, indices: indices,
-                                     dye: body ? vertices.map { dyeStrength($0, spec.rig) } : []))
+                                     dye: body ? vertices.map { dyeStrength($0, spec.rig) } : [],
+                                     cover: body ? vertices.map { dyeStrength($0, spec.rig) - bareArm($0, spec.rig) } : []))
         }
         guard at == b.count else { throw ModelError.invalid("length of \(spec.id)") }
         return out
+    }
+
+    /// Beside the body and under the end of the sleeve.
+    private static func bareArm(_ v: SkinnedVertex, _ rig: PersonRig) -> Float {
+        let x = Double(abs(v.px)) / rig.height, y = Double(v.py) / rig.height, sleeve = rig.male ? 0.682 : 0.598
+        return Float(smoothstep(x, 0.135, 0.155) * (1 - smoothstep(y, sleeve - 0.03, sleeve - 0.005)) * smoothstep(y, 0.36, 0.42))
     }
 
     private static func dyeStrength(_ v: SkinnedVertex, _ rig: PersonRig) -> Float {

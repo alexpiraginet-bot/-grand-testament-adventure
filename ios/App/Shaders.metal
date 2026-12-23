@@ -1464,7 +1464,7 @@ struct PersonVaryings {
     float3 world;
     float3 normal;
     float2 uv;
-    float3 cloth;            // to the side and up, in body heights, and how much of this can only be cloth
+    float3 cloth;            // to the side and up, in body heights, and how much of this can only be cloth, or below 0 only skin
     float4 gain [[flat]];    // ClothLook of GTACore/Fair/Cloth.swift
     float4 band [[flat]];
     float4 mean [[flat]];
@@ -1483,7 +1483,7 @@ static float3 own(float3 texel, PersonVaryings in) {
     if (in.mean.w > 0) {
         // On the body: bare arms, and the legs above the straps of the sandals.
         float side = abs(in.cloth.x), up = in.cloth.y;
-        float place = max(smoothstep(0.1, 0.13, side) * step(0.3, up), smoothstep(0.03, 0.05, up) * (1 - smoothstep(0.26, 0.31, up))) * (1 - in.cloth.z);
+        float place = max(smoothstep(0.1, 0.13, side) * step(0.3, up), smoothstep(0.03, 0.05, up) * (1 - smoothstep(0.26, 0.31, up))) * (1 - saturate(in.cloth.z));
         float limb = place * smoothstep(0.42, 0.47, hue.r) * smoothstep(0.004, 0.012, light);
         // The darkest parts rise more, so that no black patch stays.
         texel *= mix(1.0f, in.body.w * pow(clamp(light / in.body.z, 0.15f, 3.0f), -0.38f), limb);
@@ -1503,7 +1503,7 @@ static float3 dressed(float3 texel, PersonVaryings in) {
     float3 hue = texel / sum;
     float alike = 1 - smoothstep(0.13, 0.24, length(hue - in.mean.rgb)), pale = 1 - smoothstep(2.3, 4.2, ratio);
     // The hems and the shoulders of dark clothes, where the place alone does not tell.
-    float dark = (1 - smoothstep(0.06, 0.1, in.mean.w)) * step(0.06, up) * (1 - smoothstep(0.81, 0.835, up)) * smoothstep(0.1, 0.25, ratio) * (1 - smoothstep(1.7, 2.6, ratio));
+    float dark = (1 - smoothstep(0.06, 0.1, in.mean.w)) * step(0.06, up) * (1 - smoothstep(0.81, 0.835, up)) * smoothstep(0.1, 0.25, ratio) * (1 - smoothstep(1.7, 2.6, ratio)) * saturate(1 + in.cloth.z);
     float amount = max(in.cloth.z, dark) * alike * pale;
     float edge = 0.0075, line = in.band.w * smoothstep(0.75, 1.0, in.cloth.z) * (1 - smoothstep(edge - width, edge + width, abs(abs(in.cloth.x) - 0.047)));
     // Folds are deeper in the dark textures than light wool shows them.
@@ -1517,7 +1517,7 @@ static float3 dressed(float3 texel, PersonVaryings in) {
 /// `joints` holds the 31 of the skeleton, then the place in the world, then the colours of the clothes, how much of him is seen, and one over his height.
 /// The wind on the skirt of somebody of the streets: it lifts the side away from the wind and presses the other against the legs.
 static float3 inTheWind(float3 at, float3 normal, float up, float cloth, constant Frame &f) {
-    float free = saturate((0.56 - up) * 3.0) * cloth;
+    float free = saturate((0.56 - up) * 3.0) * saturate(cloth);
     if (free <= 0.001) return at;
     float2 wind = float2(0.894, 0.447);
     float t = f.air.y, breath = 0.66 + 0.26 * sin(t * 0.83 + at.x * 0.27 + at.z * 0.31) + 0.17 * sin(t * 2.1 + at.x * 1.7 - at.z * 1.1);
