@@ -148,4 +148,25 @@ final class DiscipleTests: XCTestCase {
         XCTAssertFalse(boat.holds(at.x, at.z, pad: -0.05))
         XCTAssertLessThan(distance(at, start), hypot(dx, dz))
     }
+
+    /// Taken up again in any room of the houses by the lake, nobody appears inside the hero, and nobody stays there.
+    func testNobodyStandsInsideTheHero() throws {
+        var rooms = [Vec2(-360, 520)]
+        let world = try Self.game(mission: 2, at: rooms[0], looking: 0).world
+        for h in world.homes where rooms.count < 14 {
+            let p = Vec2(h.plan.x, h.plan.z)
+            if distance(p, rooms[0]) < 260, !world.physics.blocked(p.x, p.z) { rooms.append(p) }
+        }
+        XCTAssertGreaterThan(rooms.count, 6)
+        for (n, room) in rooms.enumerated() {
+            let g = try Self.game(mission: 2, at: room, looking: Double(n)), calling = try XCTUnwrap(g.calling), two = [calling[.simao]!, calling[.andre]!]
+            for d in two { XCTAssertGreaterThan(distance(d.pos, g.hero.pos), 0.6, "\(d.name) in \(room)") }
+            run(g, 3)
+            for d in two { XCTAssertGreaterThan(distance(d.pos, g.hero.pos), 0.5, "\(d.name) in \(room) later") }
+            // Put on the same spot, they part.
+            two[0].pos = g.hero.pos
+            run(g, 1.5)
+            XCTAssertGreaterThan(distance(two[0].pos, g.hero.pos), 0.4, "\(room) apart")
+        }
+    }
 }

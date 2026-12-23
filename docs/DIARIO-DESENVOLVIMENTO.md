@@ -1426,6 +1426,14 @@ mesmas casas e mudava só o terreno.
 - **Lago visto do alto:** o ladrilho das ondas aparecia como uma grade, com riscos retos até o horizonte. As fileiras agora se curvam e
   uma segunda camada, maior e girada, entra em manchas. São mais duas leituras de textura por ponto da água.
 
+- **Mais perto do vídeo de referência:** cinco momentos do vídeo foram postos ao lado do jogo e medidos em luz e cor. O nosso era mais claro,
+  mais amarelo e com céu demais. A imagem final ganhou uma revelação de filme (meios-tons mais escuros, sombra sem marrom, tintas mais
+  contidas); a câmera ficou mais alta e mais próxima, de modo que quem está à frente aparece acima da cabeça de Jesus; e os seixos vão até a água.
+- **Noite:** as ruas eram quase pretas. Agora há lua cheia, com sombra, e as cores se apagam como para o olho no escuro, menos as da chama.
+  A noite do original continua no código para os testes de comparação.
+- **Discípulos em quarto pequeno:** ao retomar a missão num quarto apertado, André aparecia dentro de Jesus e não saía. Agora cada um procura
+  lugar livre ao lado dele. O teste passa por até catorze casas perto do lago.
+
 As plantas são só lugares: a placa de vídeo faz crescer as folhas, com menos folhas e menos pés à distância.
 
 Como foi verificado: testes no WSL; tipos e sombreadores do app conferidos no PC; fotos de antes e depois com a mesma câmera, feitas
@@ -1433,13 +1441,18 @@ por duas montagens da prévia lado a lado. No Mac do GitHub, o commit `6fe6f40` 
 testes de toque no simulador. O commit `a5cd596`, com as cidades,
 as pessoas trabalhando, o véu das letras e os nomes do mapa, também passou inteiro: 371 testes, 16 pulados, nenhuma falha. O commit
 `48474b9`, com as cores das roupas, também: 372 testes, 16 pulados, nenhuma falha, e as fotos do simulador mostram as cores novas.
-**Ferramentas, espigas e água são posteriores e o Mac ainda não as viu.**
+O commit `806a8e7`, com ferramentas, espigas e água, também: 375 testes, 16 pulados, nenhuma falha, e a foto do simulador mostra o cais de
+Magdala com sua gente. **A cor de filme, a noite, os seixos e a câmera nova são posteriores e o Mac ainda não os viu.**
 
 O Mac recusou o commit `3c2b5b1`: uma linha de `Works.swift` era lenta demais para o compilador da Apple, embora passasse no PC. As
 expressões foram divididas, e o medidor local agora procura a partir de 22 ms nos arquivos novos.
 
 Tentativas rejeitadas: espigas em triângulo, que pareciam pontas de flecha; trigo em todos os degraus de Corazim, que escondia os muros; trigo claro demais; hortas pequenas que sumiam
 no capim. O passeio de jumento falhou com as escadas novas porque o teste ia reto contra as pessoas; o teste agora desvia, como um jogador.
+
+Também rejeitados: revelação que deixava o casco e a túnica de Simão sem detalhe nenhum; noite com o azul da água e o verde do campo vivos
+demais; e bancas na praça de partida, que é a saída do burro e das galinhas. A lua quase apagou as candeias, porque o brilho delas vinha da
+claridade; um teste acusou, e agora vem da hora.
 
 Também rejeitados: enxada que subia até o rosto; dedos esticados, porque em oito das dez figuras a junta do polegar move outros dedos;
 maço que batia no ar, a meio metro da pedra.

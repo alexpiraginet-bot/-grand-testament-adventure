@@ -7,8 +7,11 @@ public struct DayLight: Sendable {
     /// The day of the reference film: the sun in the west, low and warm, so that whoever comes out of the lake has it in the face.
     private static let filmed = Hour(toSun: Float3(-0.760, 0.560, -0.204), sun: 0xffcf96, power: 5.7, ambient: 2.05, environment: 1.0, zenith: 0xdbe0f0,
                                      bounce: 0xbd9058, haze: 0xdcc8aa, water: 0x6d8b9c)
+    /// A full moon, higher than in the original, by which one finds the way: there the streets were black.
+    private static let moonlit = Hour(toSun: Float3(0.55, 0.47, 0.67), sun: 0xa9c4ff, power: 2.3, ambient: 1.3, environment: 0.44, zenith: 0x8ea8ea,
+                                      bounce: 0x5a6387, haze: 0x263a5e, water: 0x2a4060)
     private static func hour(_ p: SunPeriod, asWeb: Bool) -> Hour {
-        if p == .morning && !asWeb { return filmed }
+        if !asWeb && p != .sunset { return p == .morning ? filmed : moonlit }
         switch p {
         case .morning: return Hour(toSun: Float3(0.68, 0.86, 0.45), sun: 0xffe8c7, power: 3.24, ambient: 1.36, environment: 0.74, zenith: 0xdce8ff, bounce: 0x968061, haze: 0xbbbdbe, water: 0x657f93)
         case .sunset: return Hour(toSun: Float3(-0.88, 0.231, 0.33), sun: 0xffbd82, power: 3.96, ambient: 1.07, environment: 0.48, zenith: 0xd1c8ef, bounce: 0xaf6d4c, haze: 0xe69d79, water: 0x9a8071)

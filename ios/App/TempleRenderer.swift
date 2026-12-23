@@ -85,7 +85,7 @@ struct TempleFrame {
         living.write(state.hero, [], [], frame: screen.index)
         drawShadows(commands, buffer, u, state.pieces.runs)
         drawScene(commands, buffer, u, targets, state.pieces.runs)
-        screen.finish(commands, targets, lens: u.lens, in: view)
+        screen.finish(commands, targets, lens: u.lens, film: SIMD2(0.45, 0), in: view)
     }
 
     private func uniforms(_ s: TempleFrame, aspect: Float) -> FrameUniforms {

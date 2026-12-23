@@ -100,7 +100,9 @@ public final class Hearths {
     /// How strongly the lamps of the doors, their light on the walls and the lamps of the piers burn.
     public static func glow(_ day: DayLight, time t: Double) -> Float3 {
         let slow = 0.056 * sin(7.47 * t), wave = 1 + slow + 0.048 * sin(13.171 * t + 0.17) + 0.029 * cos(29.429 * t)
-        let k = max(0, min(1, (Double(day.environment) - 0.13) / 0.42)), dark = 1 - k * k * (3 - 2 * k)
+        // They are lit by the hour and not by the brightness: a full moon does not put them out.
+        let open = Double(day.environment) * (1 - Double(day.sky.z)) + 0.171 * Double(day.sky.z)
+        let k = max(0, min(1, (open - 0.13) / 0.42)), dark = 1 - k * k * (3 - 2 * k)
         let pier = dark * (0.5 + 0.028 * sin(13 * t) + 0.021 * sin(6.41 * t))
         let evening = Double(day.sky.y + day.sky.z), wall = 0.21 * Double(day.sky.y) + 0.35 * Double(day.sky.z)
         return Float3(Float(1.46 * wave * evening), Float(wall * wave), day.sky.x > 0.98 ? 0 : Float(pier))

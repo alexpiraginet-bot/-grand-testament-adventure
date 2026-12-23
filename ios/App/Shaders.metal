@@ -541,8 +541,8 @@ fragment float4 landFragment(LandVaryings in [[stage_in]], constant Frame &f [[b
     // The beach: shingle above the swash, single stones in the wet sand, more of them under the water.
     if (sand > 0.02 && away < 260) {
         float drift = noise(xz * 0.17) * 0.62 + noise(xz * 0.53 + 19) * 0.38;
-        float amount = mix(0.5, 1.12, smoothstep(0.022, 0.06, bar + (drift - 0.5) * 0.05)) - 1.3 * smoothstep(0.5, 0.7, drift);
-        amount = mix(amount, 0.86 - 0.7 * smoothstep(0.5, 0.72, drift), smoothstep(0.0, -0.07, bar));
+        float amount = mix(0.74, 1.12, smoothstep(0.022, 0.06, bar + (drift - 0.5) * 0.05)) - 0.8 * smoothstep(0.58, 0.8, drift);
+        amount = mix(amount, 0.9 - 0.6 * smoothstep(0.56, 0.78, drift), smoothstep(0.0, -0.07, bar));
         amount *= (1 - 0.72 * path * soil) * (1 - smoothstep(0.55, 1.1, bar + uneven * 0.3));
         Shingle s = shingle(xz, amount, v, away, f, stones, stoneRelief, float2(2.6, 0.1));
         float damp = 1 - smoothstep(0.006, 0.034, bar + (drift - 0.5) * 0.018), part = smoothstep(0.02, 0.3, sand);
@@ -1891,7 +1891,7 @@ static float openAt(float2 uv, float2 pixel, constant float4 &lens, texture2d<fl
 // MARK: Screen
 
 /// ACES fit used by three.js, then the sRGB curve: the targets here are plain 8-bit.
-fragment float4 toneFragment(ScreenVaryings in [[stage_in]], constant float4 &lens [[buffer(0), function_constant(shaded)]], texture2d<float> scene [[texture(0)]],
+fragment float4 toneFragment(ScreenVaryings in [[stage_in]], constant float4 &lens [[buffer(0), function_constant(shaded)]], constant float4 &grade [[buffer(1)]], texture2d<float> scene [[texture(0)]],
                              texture2d<float> open [[texture(1), function_constant(shaded)]], depth2d<float> depth [[texture(2), function_constant(shaded)]]) {
     const float3x3 toFilm = float3x3(float3(0.59719, 0.07600, 0.02840), float3(0.35458, 0.90834, 0.13383), float3(0.04823, 0.01566, 0.83777));
     const float3x3 toScreen = float3x3(float3(1.60475, -0.10208, -0.00327), float3(-0.53108, 1.10813, -0.07276), float3(-0.07367, -0.00605, 1.07602));
@@ -1909,6 +1909,15 @@ fragment float4 toneFragment(ScreenVaryings in [[stage_in]], constant float4 &le
     float grey = luminance(c);
     c = mix(c, c * c * (3 - 2 * c), 0.14);
     c += mix(float3(-0.002, 0.000, 0.004), float3(0.016, 0.006, -0.014), smoothstep(0.12, 0.78, grey));
+    // The print of the day, measured on the film that is the model of the game: middle tones a fifth darker, shade without brown, muted dyes.
+    float deep = grade.x, tone = max(luminance(c), 0.0f);
+    c *= mix(1.0f, pow(max(tone, 0.13f), 0.27f), deep);
+    tone = luminance(c);
+    c = mix(float3(tone), c, mix(1.0f, mix(0.72f, 0.9f, smoothstep(0.08f, 0.5f, tone)), deep));
+    c += float3(-0.007, 0.0, 0.010) * deep * (1 - smoothstep(0.04, 0.4, tone));
+    // By the moon the eye loses colours, the dark ones first, and keeps those of a flame.
+    float flame = smoothstep(0.02f, 0.2f, c.r - c.b);
+    c = mix(c, tone * float3(0.86, 0.99, 1.24), grade.y * 0.52f * (1 - flame));
     float2 corner = in.uv - 0.5;
     c *= 1 - 0.2 * smoothstep(0.2, 0.9, dot(corner, corner) * 1.7);
     return float4(saturate(c) + (hash(in.position.xy) - 0.5) / 255, 1);

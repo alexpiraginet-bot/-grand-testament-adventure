@@ -199,7 +199,7 @@ public final class GameSimulation {
     var touches: [(x: Double, z: Double, power: Double, age: Double)] = []
     var teaching = false
     public private(set) var time = 0.0
-    public var yaw = 0.0, pitch = 0.2
+    public var yaw = 0.0, pitch = GameSimulation.restingPitch
     public internal(set) var walkTime = 0.0, walkWeight = 0.0
     /// 100 is the original sensitivity.
     public var sensitivity = 100.0
@@ -408,7 +408,7 @@ public final class GameSimulation {
         hero.pos = WorldMeta.point(world.terrain.meta.points.start)
         hero.heading = heading(from: hero.pos, to: world.goals[0].at)
         yaw = hero.heading
-        pitch = 0.2
+        pitch = Self.restingPitch
         ride?.secure()
         letGo()
         motion.reset(hero.pos, floor: world.floor(hero.pos.x, hero.pos.z))

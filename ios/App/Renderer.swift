@@ -164,7 +164,7 @@ struct FrameState {
         drawShadows(commands, buffer, uniforms, near, doors: doors)
         if mirror { drawMirror(commands, buffer, uniforms, targets, near) }
         drawScene(commands, buffer, uniforms, targets, near, doors: doors)
-        screen.finish(commands, targets, lens: uniforms.lens, in: view)
+        screen.finish(commands, targets, lens: uniforms.lens, film: SIMD2(state.light.sky.x + 0.55 * state.light.sky.y, state.light.sky.z), in: view)
     }
 
     // MARK: Frame data

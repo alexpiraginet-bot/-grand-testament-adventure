@@ -100,7 +100,7 @@ public final class Calling {
             if called.contains(d.name.rawValue) {
                 d.duty = .following
                 (d.velocity, d.leap, d.air) = (Vec2(0, 0), nil, (0, 0, 0))
-                d.pos = free(slot(d.name, hero), from: hero.pos)
+                d.pos = berthBeside(hero, slot(d.name, hero), but: d)
                 d.y = ground.floor(d.pos.x, d.pos.z)
                 d.heading = hero.heading
                 d.crumb = trail.last
@@ -268,6 +268,23 @@ public final class Calling {
         return a
     }
 
+    /// Where he stands when the story is taken up again: in his place, or in a small room wherever there is one beside the hero.
+    private func berthBeside(_ hero: Hero, _ place: Vec2, but d: Disciple) -> Vec2 {
+        func isOpen(_ q: Vec2) -> Bool {
+            distance(q, hero.pos) > 0.62 && isFree(q) && isClear(hero.pos, q) && !friends.contains { $0 !== d && $0.duty == .following && distance($0.pos, q) < 0.6 }
+        }
+        let first = free(place, from: hero.pos)
+        if isOpen(first) { return first }
+        let back = lead + .pi / 2
+        for reach in [1.25, 0.95, 0.7, 1.7, 2.3] {
+            for turn in [0.0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8, 2.4, -2.4, 3.1] {
+                let q = Vec2(hero.pos.x + cos(back + turn) * reach, hero.pos.z + sin(back + turn) * reach)
+                if isOpen(q) { return q }
+            }
+        }
+        return first
+    }
+
     /// Where he goes now: his place beside the hero, a nearer one in a narrow street, or the way that the hero went.
     private func look(_ d: Disciple, _ hero: Hero) -> (at: Vec2, isPlace: Bool) {
         for k in [1.0, 0.62, 0.3] {
@@ -307,8 +324,10 @@ public final class Calling {
         }
         // Nobody stands in his way, in that of another or in that of a passer-by.
         for (p, r, force) in [(hero.pos, 0.92, 2.6)] + friends.filter({ $0 !== d }).map({ ($0.pos, 0.78, 1.5) }) + ground.others(d.pos).map({ ($0, 0.8, 1.7) }) {
-            let ax = d.pos.x - p.x, az = d.pos.z - p.z, l = hypot(ax, az)
-            if l > 1e-6 && l < r { let k = force * (1 - l / r) / l; v = Vec2(v.x + ax * k, v.z + az * k) }
+            var ax = d.pos.x - p.x, az = d.pos.z - p.z, l = hypot(ax, az)
+            // On the very same spot, each has his own way out of it.
+            if l < 1e-3 { (ax, az, l) = (cos(Double(i) * 2.4) * 0.05, sin(Double(i) * 2.4) * 0.05, 0.05) }
+            if l < r { let k = force * (1 - l / r) / l; v = Vec2(v.x + ax * k, v.z + az * k) }
         }
         let l = hypot(v.x, v.z), top = 5.6
         if l > top { v = Vec2(v.x / l * top, v.z / l * top) } else if l < 0.16 { v = Vec2(0, 0) }
