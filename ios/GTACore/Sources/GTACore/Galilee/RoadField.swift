@@ -138,8 +138,14 @@ public struct RoadField: Sendable {
 extension Galilee {
     /// The same as segments, for the animals, without what lies inside the square of the village, which has its own list.
     func waysOutside(_ half: Double) -> [Segment] {
-        lanes.flatMap { l in zip(l.points, l.points.dropFirst()).map { Segment(ax: $0.x, az: $0.z, bx: $1.x, bz: $1.z, r: l.width / 2) } }
-            .filter { max(abs($0.ax + $0.bx), abs($0.az + $0.bz)) / 2 > half }
+        var out: [Segment] = []
+        for l in lanes {
+            for (a, b) in zip(l.points, l.points.dropFirst()) {
+                let x = abs(a.x + b.x) / 2, z = abs(a.z + b.z) / 2
+                if max(x, z) > half { out.append(Segment(ax: a.x, az: a.z, bx: b.x, bz: b.z, r: l.width / 2)) }
+            }
+        }
+        return out
     }
 
     /// Everything painted on the ground: roads, trails and the lanes of the towns.
