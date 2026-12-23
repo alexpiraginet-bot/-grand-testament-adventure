@@ -190,8 +190,10 @@ game.care(plan)
 Enquanto as mãos dele ajudam alguém, a câmera mostra os dois de lado, na rua ou num quarto pequeno, e volta sozinha. Se o
 jogador girar a vista, ela é dele. Nada disso precisa de código na missão (`CareCamera.swift`).
 
-Ele anda até o lado da pessoa, vira-se, dobra um joelho só se ela estiver no chão, e o tronco continua ereto. A luz do
-momento é fraca e quente, como a de uma lâmpada. Não acrescente brilho, faísca ou raio.
+Ele anda até o lado da pessoa, contorna quem estiver no caminho, vira-se, dobra um joelho só se ela estiver no chão, e o tronco
+continua ereto. Se ninguém deixar espaço, o jogo diz “Chegue um pouco mais perto.”: deixe um lado livre junto de cada pessoa a
+curar. Gente da cena dá passagem; quem está sentado, deitado ou no posto da rua (um vendedor, um vizinho à porta) não. A luz do momento é fraca e quente, vem de cima dos dois, e some perto de uma lâmpada acesa. Não acrescente brilho, faísca
+ou raio.
 
 ### Gente das ruas
 

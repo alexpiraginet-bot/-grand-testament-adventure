@@ -48,7 +48,7 @@ final class HouseOfSimonTests: XCTestCase {
         p.run(0.4)
         g.hero.heading = heading(from: g.hero.pos, to: p.who(next).pos)
         p.press(Self.healing[next]!)
-        XCTAssertTrue(p.run(14) { p.play.state.done.count == n || p.play.phase == .after }, "\(next) \(p.where)")
+        XCTAssertTrue(p.run(14) { p.play.state.done.contains(next) || p.play.phase == .after }, "\(next) \(p.where)")
         XCTAssertTrue(p.run(8) { !g.care.isActive }, p.where)
     }
 

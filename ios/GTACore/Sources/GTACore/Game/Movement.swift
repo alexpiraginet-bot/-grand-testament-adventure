@@ -60,6 +60,13 @@ extension GameSimulation {
             pilot(dt, bond.advance(hero, dt))
         } else if care.leads {
             pilot(dt, care.drive(hero.pos))
+            // Whoever stands before him on the way to somebody sick steps aside.
+            pressing = care.heldUp(hero.pos) == nil ? 0 : pressing + dt
+            if pressing >= 0.3, let way = care.heldUp(hero.pos) {
+                pressing = 0
+                _ = stage?.press(hero.pos, way)
+                if let bump = people?.crowd.press(hero.pos, way.x, way.z, height: motion.y) { meet(bump) }
+            }
         } else if cruise.isActive {
             stride(dt)
         } else if let visit, visit.isAssisted {

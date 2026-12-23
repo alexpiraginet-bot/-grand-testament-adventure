@@ -9,6 +9,8 @@ struct CareCamera {
         var ray: (Point3, Point3, Double) -> Double
         var floor: (Double, Double) -> Double
         var isHidden: (Point3, Point3) -> Bool
+        /// How much of the picture somebody takes who stands close before an eye that looks to a point, 0...1.
+        var isCrowded: (Point3, Point3) -> Double = { _, _ in 0 }
     }
     /// Those who are in the picture: a point and the room around it.
     typealias Subject = (at: Point3, room: Double)
@@ -88,7 +90,7 @@ struct CareCamera {
                     guard free * long > 0.85, eye.y > world.floor(eye.x, eye.z) + 0.35 else { continue }
                     let there = c + Self.way(yaw, up) * (long * min(1, free))
                     let blind = subjects.filter { world.ray($0.at, there, 0.02) < 1 }.count, hidden = subjects.filter { world.isHidden(there, $0.at) }.count
-                    let cost = price + high + 2.4 * max(0, 1 - free * Self.widest) + 0.5 * max(0, 1 - free) + 1.1 * Double(blind) + 0.7 * Double(hidden) + 0.16 * abs(turnBetween(usual, yaw))
+                    let cost = price + high + 2.4 * max(0, 1 - free * Self.widest) + 0.5 * max(0, 1 - free) + 1.1 * Double(blind) + 0.7 * Double(hidden) + 1.6 * world.isCrowded(there, c) + 0.16 * abs(turnBetween(usual, yaw))
                     if cost < best { (best, turn, rise, length) = (cost, yaw, up, long) }
                 }
             }

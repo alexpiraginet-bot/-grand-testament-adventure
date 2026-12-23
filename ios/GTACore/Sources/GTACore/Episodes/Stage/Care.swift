@@ -35,47 +35,125 @@ public final class Care {
     /// How strongly the light of the moment shows, 0...1, and where: a warm glow on hands and faces.
     public private(set) var glow = 0.0
     public private(set) var glowAt = Point3(x: 0, y: 0, z: 0)
+    /// The corners on his way there, the place itself last.
+    private var route: [Vec2] = []
     private var spot = Vec2(0, 0), age = 0.0, weight = 0.0, kneeGoal = 0.0
     /// How far he is down on one knee, 0...1, and the point that his hand goes to.
     private(set) var knee = 0.0
     var aim: Point3 { point }
-    private var point = Point3(x: 0, y: 0, z: 0), lastDistance = 9.0
+    private var point = Point3(x: 0, y: 0, z: 0)
 
     /// He is busy with it.
     public var isActive: Bool { phase != .off }
     /// He walks or stands as the act wants.
     var leads: Bool { phase == .approach || phase == .reach || phase == .hold }
 
-    /// `free` says whether he can stand at a place, `clear` whether nothing is between two.
-    func begin(_ plan: Plan, hero: Vec2, floor: Double, free: (Vec2) -> Bool, clear: (Vec2, Vec2) -> Bool) -> Bool {
+    /// What it has to know of the street. `free` says whether he can stand at a place, `isTaken` whether a neighbour is there,
+    /// `mayYield` whether somebody of the scene is there, who steps aside for him, and `clear` whether nothing is between two.
+    struct Street {
+        var free, isTaken, mayYield: (Vec2) -> Bool
+        var clear: (Vec2, Vec2) -> Bool
+    }
+    func begin(_ plan: Plan, hero: Vec2, _ street: Street) -> Bool {
         guard phase == .off else { return false }
         self.plan = plan
-        (age, kneeGoal) = (0, 0)
+        (age, kneeGoal, tries, nearest, still, ask) = (0, 0, 0, 99, 0, street)
+        route = []
         guard let who = plan.who else { spot = hero; phase = .reach; return true }
         let target = Self.target(plan.act, who), low = target.y - who.y < 0.98 && plan.act != .command
         kneeGoal = low ? 1 : 0
-        let at = plan.act == .raise || low ? Vec2(target.x, target.z) : who.pos
-        let far = plan.act == .command ? 1.9 : low ? 0.66 : 0.5
-        let own = heading(from: at, to: hero)
+        let at = plan.act == .raise || low ? Vec2(target.x, target.z) : who.pos, far = reach(plan.act)
+        if plan.act == .command { let d = distance(at, hero); if d > 1.2, d < 3.4, street.clear(hero, at) { (spot, route) = (hero, []); phase = .approach; return true } }
+        if go(plan.act, who, at, hero, but: nil) { phase = .approach; return true }
+        // Between people or furniture he stays where he is, if his hand comes that far.
+        if distance(at, hero) < far + 0.35 { (spot, route) = (hero, []); phase = .approach; return true }
+        self.plan = nil
+        return false
+    }
+    private var ask: Street?, tries = 0
+    /// The nearest that he has come to the place, and how long ago.
+    private var nearest = 99.0, still = 0.0
+    private func reach(_ act: Act) -> Double { act == .command ? 1.9 : kneeGoal > 0 ? 0.66 : 0.5 }
+
+    /// Where he stands for it, and how he comes there. First where nobody is in his way, then around those who are. In a throng
+    /// he goes straight, and they step aside. Not where he has just failed.
+    private func go(_ act: Act, _ who: StagedPerson, _ at: Vec2, _ hero: Vec2, but failed: Vec2?) -> Bool {
+        guard let ask else { return false }
+        let far = reach(act), own = heading(from: at, to: hero)
         // At the side of who lies there, otherwise from where he comes.
         let base = who.posture == .lying || who.posture == .propped ? who.heading + (sin(own - who.heading) >= 0 ? 1 : -1) * .pi / 2 : own
-        let dHero = distance(at, hero)
-        if plan.act == .command, dHero > 1.2, dHero < 3.4, clear(hero, at) { spot = hero; phase = .approach; return true }
+        var others: [Vec2] = []
         for r in [far, far + 0.1, far - 0.06] {
             for a in [0, 0.3, -0.3, 0.6, -0.6, 0.95, -0.95, 1.4, -1.4, .pi, 1.9, -1.9, 2.5, -2.5] {
                 let p = Vec2(at.x + sin(base + a) * r, at.z - cos(base + a) * r)
-                if free(p), Self.isBeside(p, who), clear(p, at) {
-                    spot = p
-                    phase = .approach
-                    lastDistance = 9
-                    return true
-                }
+                guard ask.free(p), Self.isBeside(p, who), ask.clear(p, at), failed.map({ distance($0, p) > 0.3 }) ?? true else { continue }
+                if !ask.isTaken(p), !ask.mayYield(p), isOpen(hero, p, who) { (spot, route) = (p, []); return true }
+                others.append(p)
             }
         }
-        // Between people or furniture he stays where he is, if his hand comes that far.
-        if dHero < far + 0.35 { spot = hero; phase = .approach; return true }
-        self.plan = nil
-        return false
+        others.removeAll { ask.isTaken($0) }
+        for yields in [false, true] {
+            let steps = field(from: hero, around: at, who, yields)
+            for p in others where yields || !ask.mayYield(p) {
+                if let way = way(steps, from: hero, to: p, who, yields) { (spot, route) = (p, way); return true }
+            }
+        }
+        guard failed == nil, let p = others.first else { return false }
+        (spot, route) = (p, [])
+        return true
+    }
+
+    /// The short way around people, jars and corners: a small grid around the two, laid out from him.
+    private static let cell = 0.2, half = 14
+    private func field(from hero: Vec2, around at: Vec2, _ who: StagedPerson, _ yields: Bool) -> [Int: Int] {
+        guard let ask else { return [:] }
+        var before = [Self.key(0, 0): Self.key(0, 0)], front = [(0, 0)]
+        while !front.isEmpty {
+            var next: [(Int, Int)] = []
+            for (i, j) in front {
+                for (di, dj) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                    let a = i + di, b = j + dj, k = Self.key(a, b)
+                    guard abs(a) <= Self.half, abs(b) <= Self.half, before[k] == nil else { continue }
+                    let p = Self.point(k, hero)
+                    guard distance(p, at) < 2.6, distance(p, who.pos) > 0.42, Self.isBeside(p, who), ask.free(p), !ask.isTaken(p), yields || !ask.mayYield(p), ask.clear(Self.point(Self.key(i, j), hero), p) else { continue }
+                    before[k] = Self.key(i, j)
+                    next.append((a, b))
+                }
+            }
+            front = next
+        }
+        return before
+    }
+    private static func key(_ i: Int, _ j: Int) -> Int { (i + 64) * 128 + j + 64 }
+    private static func point(_ k: Int, _ o: Vec2) -> Vec2 { Vec2(o.x + Double(k / 128 - 64) * cell, o.z + Double(k % 128 - 64) * cell) }
+    private func way(_ steps: [Int: Int], from hero: Vec2, to p: Vec2, _ who: StagedPerson, _ yields: Bool) -> [Vec2]? {
+        let i = Int(((p.x - hero.x) / Self.cell).rounded()), j = Int(((p.z - hero.z) / Self.cell).rounded())
+        guard var k = [(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)].map({ Self.key(i + $0.0, j + $0.1) }).first(where: { steps[$0] != nil }) else { return nil }
+        var all = [p]
+        while let b = steps[k], b != k { all.insert(Self.point(k, hero), at: 0); k = b }
+        // Straight over every corner that nobody stands in.
+        var out: [Vec2] = [], from = hero, n = 0
+        while n < all.count {
+            var m = all.count - 1
+            while m > n, !isOpen(from, all[m], who, yields) { m -= 1 }
+            out.append(all[m])
+            from = all[m]
+            n = m + 1
+        }
+        out.removeLast()
+        return out
+    }
+    /// Nobody and nothing stands on the straight way there. He himself may touch somebody where he begins.
+    private func isOpen(_ a: Vec2, _ b: Vec2, _ who: StagedPerson, _ yields: Bool = false) -> Bool {
+        guard let ask, ask.clear(a, b) else { return false }
+        let d = distance(a, b), dx = (b.x - a.x) / max(d, 0.01), dz = (b.z - a.z) / max(d, 0.01)
+        var s = 0.3
+        while s < d {
+            let p = Vec2(a.x + dx * s, a.z + dz * s)
+            if !ask.free(p) || ask.isTaken(p) || !yields && ask.mayYield(p) || distance(p, who.pos) < 0.42 || !Self.isBeside(p, who) { return false }
+            s += 0.18
+        }
+        return true
     }
     /// Not on the body of who lies there.
     private static func isBeside(_ p: Vec2, _ who: StagedPerson) -> Bool {
@@ -99,6 +177,12 @@ public final class Care {
         if phase == .approach { end() } else if phase == .hold, age > 0.8, plan?.act != .raise { (phase, age) = (.release, 0) }
     }
     func reset() { plan = nil; (phase, weight, knee, glow) = (.off, 0, 0, 0) }
+    /// He could not come near enough.
+    var onGiveUp: (() -> Void)?
+    private func giveUp() {
+        end()
+        onGiveUp?()
+    }
     private func end() {
         let done = plan?.onEnd
         phase = .off
@@ -109,9 +193,23 @@ public final class Care {
     /// Where the stick would have to be for him to come to the place.
     func drive(_ hero: Vec2) -> Drive {
         guard phase == .approach else { return Drive() }
+        let to = route.first ?? spot, d = distance(hero, to)
+        // Once he is there he stands still and turns to her.
+        guard d > 0.03, !isThere(hero) else { return Drive() }
+        return Drive(x: (to.x - hero.x) / d, z: (to.z - hero.z) / d, walkSpeed: route.isEmpty ? clamp(d * 2.6, 0.35, 1.35) : 1.2)
+    }
+
+    /// Between shoulders he is there as soon as he comes no nearer.
+    private func isThere(_ hero: Vec2) -> Bool {
         let d = distance(hero, spot)
-        guard d > 0.03 else { return Drive() }
-        return Drive(x: (spot.x - hero.x) / d, z: (spot.z - hero.z) / d, walkSpeed: clamp(d * 2.6, 0.35, 1.35))
+        return d < 0.05 || still > 0.4 && d < 0.35
+    }
+
+    /// Somebody stands before him on his way to her: into that direction.
+    func heldUp(_ hero: Vec2) -> Vec2? {
+        guard phase == .approach, still > 0.3, !isThere(hero) else { return nil }
+        let to = route.first ?? spot, d = distance(hero, to)
+        return d > 0.05 ? Vec2((to.x - hero.x) / d, (to.z - hero.z) / d) : nil
     }
 
     /// After he has moved.
@@ -131,10 +229,21 @@ public final class Care {
         }
         switch phase {
         case .approach:
+            if let corner = route.first, distance(hero.pos, corner) < 0.12 { route.removeFirst() }
             let d = distance(hero.pos, spot), faces = who == nil || abs(turnBetween(hero.heading, heading(from: hero.pos, to: Vec2(point.x, point.z)))) < 0.16
-            if d < 0.05 && faces || age > 5 || age > 1 && pace < 0.05 && d < 0.4 && faces {
-                if d > 0.75 { end(); return }
+            let left = zip([hero.pos] + route, route + [spot]).reduce(0) { $0 + distance($1.0, $1.1) }
+            if left < nearest - 0.03 { (nearest, still) = (left, 0) } else { still += dt }
+            if faces, isThere(hero.pos) {
                 (phase, age) = (.reach, 0)
+            } else if age > 9 {
+                giveUp()
+                return
+            } else if still > 1.2, d >= 0.35 {
+                // Somebody stood in his way and has stepped aside: he looks again, then at another side, and gives up after that.
+                let at = kneeGoal > 0 ? Vec2(point.x, point.z) : who?.pos ?? hero.pos
+                tries += 1
+                (nearest, still) = (99, 0)
+                guard tries < 4, let who, go(plan.act, who, at, hero.pos, but: tries == 1 ? nil : spot) else { giveUp(); return }
             }
         case .reach:
             weight = clamp(age / (kneeGoal > 0 ? 1.15 : 0.85))

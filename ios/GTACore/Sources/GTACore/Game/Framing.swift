@@ -93,8 +93,22 @@ extension GameSimulation {
         }
         careCamera.update(&pose, dt, aspect: aspect, isOn: isOn, isTurned: lookIdle < 0.62, axis: axis, isAlone: who == nil, subjects,
                           .init(ray: { [physics = world.physics] in physics.cameraRay($0, $1, radius: $2) }, floor: { [world] in max(world.floor($0, $1), 0) },
-                                isHidden: { [unowned self] in self.isHidden($0, $1, but: who) }))
+                                isHidden: { [unowned self] in self.isHidden($0, $1, but: who) }, isCrowded: { [unowned self] in self.isCrowded($0, $1) }))
         return pose
+    }
+    /// Somebody stands so close before the eye that he would fill a good part of the picture.
+    private func isCrowded(_ eye: Point3, _ to: Point3) -> Double {
+        let l = max(0.01, hypot(to.x - eye.x, to.z - eye.z)), f = Vec2((to.x - eye.x) / l, (to.z - eye.z) / l)
+        func part(_ q: Vec2, _ top: Double) -> Double {
+            let dx = q.x - eye.x, dz = q.z - eye.z, ahead = dx * f.x + dz * f.z, aside = abs(dx * f.z - dz * f.x)
+            guard ahead > -0.25, ahead < min(1.3, l - 0.2), aside < 0.35 + 0.5 * max(0, ahead), eye.y < top + 0.25 + 0.3 * max(0, ahead) else { return 0 }
+            return 1 - smoothstep(ahead, 0.55, 1.3)
+        }
+        var most = 0.0
+        for s in stage?.people ?? [] where !s.isLeaving { most = max(most, part(s.pos, s.posture.isLow ? s.y + 0.9 : s.y + s.height)) }
+        for f in calling?.present ?? [] { most = max(most, part(f.pos, motion.y + 1.78)) }
+        for r in people?.crowd.near.prefix(40) ?? [] { most = max(most, part(r.pos, motion.y + 1.75)) }
+        return most
     }
     /// Somebody stands between the eye and that point, and is not looked over.
     private func isHidden(_ eye: Point3, _ p: Point3, but who: StagedPerson?) -> Bool {

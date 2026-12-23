@@ -159,6 +159,11 @@ public final class Stage {
         if lamps.values.contains(where: { hypot($0.at.x - x, $0.at.z - z) < radius + StageLamp.radius }) { return true }
         return somebody(x, z, radius, who)
     }
+    /// A lamp, or somebody who sits, lies or is carried there and does not step aside.
+    func isFixed(_ x: Double, _ z: Double, radius: Double, but who: StagedPerson?) -> Bool {
+        lamps.values.contains { hypot($0.at.x - x, $0.at.z - z) < radius + StageLamp.radius }
+            || people.contains { p in p.isSolid && !p.isLeaving && p !== who && (p.posture.isLow || p.isCarried) && squared(p.pos, Vec2(x, z)) < (radius + 0.34) * (radius + 0.34) }
+    }
     private func somebody(_ x: Double, _ z: Double, _ radius: Double, _ who: StagedPerson?) -> Bool {
         people.contains { p in p.isSolid && !p.isLeaving && p !== who && squared(p.pos, Vec2(x, z)) < (radius + (p.posture.isLow ? 0.34 : 0.27)) * (radius + (p.posture.isLow ? 0.34 : 0.27)) }
     }

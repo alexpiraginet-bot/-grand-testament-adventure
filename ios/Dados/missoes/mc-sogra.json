@@ -12,6 +12,7 @@
     "porta": [-11.6, 242.57],
     "esteira": [-15.66, 246.08, 1.835],
     "luz-da-cama": [-17.02, 245.3],
+    "luz-do-patio": [-14.5, 245.75],
     "cabeceira": [-15.86, 244.71],
     "jarros": [-14.86, 240.72],
     "forno": [-13.76, 245.35],
@@ -119,7 +120,8 @@
       ],
       "quadro": [
         { "nome": "sogra", "em": "forno", "olha": "ele", "bracos": "oferece" },
-        { "nome": "filha", "em": "junto-da-mae", "olha": "sogra", "bracos": "gratidao" }
+        { "nome": "filha", "em": "junto-da-mae", "olha": "sogra", "bracos": "gratidao" },
+        { "lampada": "patio", "em": "luz-do-patio" }
       ]
     },
     {
@@ -236,7 +238,7 @@
       "raio": 1.8,
       "hora": "night",
       "objetivo": "Entre na casa de Simão",
-      "detalhe": "A lâmpada ficou acesa no quarto.",
+      "detalhe": "A lâmpada do pátio ficou acesa.",
       "falas": [
         { "narrativa": "A rua se esvazia devagar. Quem chegou apoiado em alguém volta andando ao lado dele." }
       ],
@@ -264,6 +266,7 @@
     { "nome": "enfermo", "rotulo": "Homem que veio na maca", "figura": ["oleiro"], "cor": 6, "em": "banco", "rumo": 80, "fala": "Vieram quatro para me trazer. Para voltar, não precisei de nenhum." },
     { "nome": "atormentado", "rotulo": "Homem que tremia", "figura": ["viajante"], "cor": 1, "em": "roda-1", "rumo": 300, "olha": "irmao", "fala": "Fazia muito tempo que eu não dormia uma noite inteira." },
     { "nome": "irmao", "rotulo": "Irmão dele", "figura": ["pescador"], "cor": 7, "em": "roda-2", "olha": "atormentado", "fala": "Trouxe meu irmão pelo braço. Agora é ele que me espera na esquina." },
-    { "lampada": "cama", "em": "luz-da-cama" }
+    { "lampada": "cama", "em": "luz-da-cama" },
+    { "lampada": "patio", "em": "luz-do-patio" }
   ]
 }
