@@ -1,0 +1,234 @@
+{
+  "id": "mc-sinagoga",
+  "titulo": "O sábado na sinagoga",
+  "ref": "Marcos 1:21-28",
+  "lugar": "Cafarnaum",
+  "resumo": "A cidade se reúne para ouvir. No canto mais escuro da sala, um homem não consegue ficar quieto.",
+  "ordem": 1,
+  "inicio": { "x": -27.5, "z": 189.5, "rumo": 282 },
+  "hora": "morning",
+  "tempo": "fair",
+  "lugares": {
+    "largo": [-64.05, 188.43],
+    "porta": [-63.54, 183.35],
+    "soleira": [-63.36, 181.56],
+    "mesa": [-62.27, 170.72],
+    "diante-da-mesa": [-62.39, 171.91],
+    "coluna-do-anciao": [-58.06, 173.85],
+    "anciao": [-56.85, 173.97],
+    "perto-da-porta": [-62.6, 178.02],
+    "chefe": [-60.82, 169.81],
+    "escriba-1": [-62.88, 166.82],
+    "escriba-2": [-60.99, 167.01],
+    "luz-1": [-64.25, 169.41],
+    "luz-2": [-59.64, 170.58],
+    "luz-3": [-65.51, 175.42],
+    "luz-4": [-60.03, 175.97],
+    "canto": [-68.35, 180.21],
+    "diante-do-canto": [-67.43, 179.04],
+    "pai": [-68.19, 172.43],
+    "ao-lado-do-pai": [-67.33, 172.52],
+    "banco-do-pai": [-66.47, 173.51],
+    "lado-1": [-59.63, 174.5],
+    "lado-2": [-58.82, 175.38],
+    "lado-3": [-59.72, 177.3],
+    "lado-4": [-58.74, 177.6],
+    "guarda-1": [-66.56, 180.39],
+    "guarda-2": [-68.42, 178.44],
+    "roda": [-64.89, 176.79],
+    "meio": [-62.52, 176.22],
+    "perto-da-soleira": [-61.57, 180.74],
+    "outro-lado": [-64.88, 180.71],
+    "rua-leste": [-34.5, 189.0],
+    "rua-oeste": [-79.5, 190.5],
+    "rua-norte": [-48.6, 172.0],
+    "rua-sul": [-51.0, 199.5],
+    "degrau": [-61.57, 184.76],
+    "degrau-2": [-66.11, 184.9]
+  },
+  "abertura": [
+    { "narrativa": "O sábado amanheceu sobre Cafarnaum. As redes ficaram dobradas nos barcos." }
+  ],
+  "passos": [
+    {
+      "id": "rua",
+      "tipo": "ir",
+      "ate": "largo",
+      "raio": 4.5,
+      "objetivo": "Vá até a sinagoga",
+      "detalhe": "Siga as famílias que sobem a rua.",
+      "discipulos": ["simao", "andre", "tiago", "joao"],
+      "falas": [
+        { "narrativa": "É aquela casa grande, de pedra preta. Aos sábados cabe ali quase toda a vizinhança.", "voz": "andre" }
+      ],
+      "quadro": [
+        { "nome": "chefe", "rotulo": "Chefe da sinagoga", "figura": ["mestre", "anciao"], "cor": 5, "em": "chefe", "olha": "ele", "bracos": "cruzados" },
+        { "nome": "homem", "rotulo": "Homem do canto", "figura": ["viajante"], "cor": 6, "em": "canto", "rumo": 170, "postura": "sentado", "bracos": "encolhido", "tremor": 0.45 },
+        { "nome": "pai", "rotulo": "Pai dele", "figura": ["anciao"], "cor": 2, "altura": 1.62, "em": "pai", "rumo": 95.7, "postura": "banco", "olha": "homem" },
+        { "nome": "anciao", "rotulo": "Ancião", "figura": ["anciao"], "cor": 5, "altura": 1.64, "em": "anciao", "rumo": 275.7, "postura": "banco", "olha": "ele" },
+        { "nome": "escriba-1", "rotulo": "Escriba", "figura": ["escriba"], "cor": 7, "em": "escriba-1", "rumo": 185.7, "postura": "banco", "olha": "ele" },
+        { "nome": "escriba-2", "rotulo": "Escriba", "figura": ["escriba"], "cor": 1, "altura": 1.7, "em": "escriba-2", "rumo": 185.7, "postura": "banco", "olha": "ele" },
+        { "grupo": "povo", "quantos": 9, "elenco": 4, "de": "rua-leste", "ordem": "livre", "olha": "ele", "passo": 1.2 },
+        { "lampada": "mesa-esquerda", "em": "luz-1" },
+        { "lampada": "mesa-direita", "em": "luz-2" },
+        { "lampada": "coluna-esquerda", "em": "luz-3" },
+        { "lampada": "coluna-direita", "em": "luz-4" }
+      ]
+    },
+    {
+      "id": "entrar",
+      "tipo": "ir",
+      "ate": "diante-da-mesa",
+      "raio": 1.5,
+      "objetivo": "Entre na sinagoga",
+      "detalhe": "O chefe da sinagoga espera junto da mesa do rolo.",
+      "falas": [
+        { "narrativa": "Entre. Hoje os bancos encheram cedo.", "voz": "chefe" }
+      ],
+      "depois": [
+        { "narrativa": "Se o senhor tem uma palavra para o povo, este lugar é seu.", "voz": "chefe" },
+        { "versiculo": "Mark.1.21" }
+      ]
+    },
+    {
+      "id": "ensinar",
+      "tipo": "cena",
+      "objetivo": "Ensine as três partes da sala",
+      "detalhe": "Nem todos ouvem do mesmo lugar.",
+      "depois": [
+        { "versiculo": "Mark.1.22", "trecho": "E ficavam admirados com o seu ensinamento" }
+      ]
+    },
+    {
+      "id": "grito",
+      "tipo": "escutar",
+      "objetivo": "Veja quem gritou",
+      "detalhe": "O grito veio do canto escuro, perto da porta.",
+      "segundos": 9,
+      "falas": [
+        { "versiculo": "Mark.1.23" },
+        { "versiculo": "Mark.1.24" }
+      ]
+    },
+    {
+      "id": "alcancar",
+      "tipo": "abrir",
+      "quem": "povo",
+      "ate": "diante-do-canto",
+      "raio": 1.9,
+      "limite": 38,
+      "objetivo": "Chegue até o homem",
+      "detalhe": "Dois homens querem pô-lo para fora. Peça passagem.",
+      "falhou": "Eles o puxaram até a porta, mas ele se soltou e voltou para o canto. Ainda dá tempo de chegar até ele.",
+      "falas": [
+        { "narrativa": "Tirem este homem daqui! Em pleno sábado!", "voz": "guarda-1" }
+      ],
+      "quadro": [
+        { "nome": "guarda-1", "rotulo": "Homem da porta", "figura": ["estivador", "cordoeiro"], "cor": 1, "de": "porta", "em": "guarda-1", "olha": "homem", "passo": 1.6 },
+        { "nome": "guarda-2", "rotulo": "Homem da porta", "figura": ["pescador"], "cor": 4, "de": "porta", "em": "guarda-2", "olha": "homem", "passo": 1.6 }
+      ]
+    },
+    {
+      "id": "ordem",
+      "tipo": "cuidar",
+      "quem": "homem",
+      "gesto": "ordem",
+      "segundos": 4.2,
+      "objetivo": "Livre o homem",
+      "detalhe": "Ponha-se diante dele. Os homens da porta já recuaram.",
+      "depois": [
+        { "versiculo": "Mark.1.25" },
+        { "versiculo": "Mark.1.26" }
+      ]
+    },
+    {
+      "id": "levantar",
+      "tipo": "levantar",
+      "quem": "homem",
+      "objetivo": "Tome o homem pela mão",
+      "detalhe": "Ele caiu, e agora está quieto.",
+      "fica": { "postura": "de-pe", "bracos": "gratidao", "olha": "ele" },
+      "falas": [
+        { "narrativa": "O silêncio volta à sala. O homem respira fundo e devagar, como quem acorda." }
+      ],
+      "depois": [
+        { "narrativa": "Faz tempo que eu não ouvia a minha própria voz.", "voz": "homem" }
+      ]
+    },
+    {
+      "id": "pai",
+      "tipo": "conduzir",
+      "quem": "homem",
+      "ate": "banco-do-pai",
+      "raio": 1.7,
+      "objetivo": "Leve o homem até o pai dele",
+      "detalhe": "Um velho no banco da parede não tira os olhos dele.",
+      "quadro": [
+        { "grupo": "povo", "em": "meio", "raio": 1.9, "aberto": 280 },
+        { "nome": "guarda-1", "em": "perto-da-soleira", "olha": "homem" },
+        { "nome": "guarda-2", "em": "outro-lado", "olha": "homem" },
+        { "nome": "pai", "postura": "de-pe", "bracos": "oferece", "em": "ao-lado-do-pai", "olha": "homem" },
+        { "nome": "simao", "em": "lado-1" },
+        { "nome": "andre", "em": "lado-2" },
+        { "nome": "tiago", "em": "lado-3" },
+        { "nome": "joao", "em": "lado-4" }
+      ],
+      "depois": [
+        { "narrativa": "Senta aqui do meu lado, meu filho. Este lugar ficou vazio tempo demais.", "voz": "pai" }
+      ]
+    },
+    {
+      "id": "pergunta",
+      "tipo": "escutar",
+      "objetivo": "Ouça o povo",
+      "detalhe": "Todos falam ao mesmo tempo.",
+      "segundos": 9,
+      "falas": [
+        { "versiculo": "Mark.1.27" }
+      ]
+    },
+    {
+      "id": "fama",
+      "tipo": "ir",
+      "ate": "largo",
+      "raio": 3.2,
+      "objetivo": "Saia para o largo",
+      "detalhe": "A notícia já corre na frente.",
+      "falas": [
+        { "narrativa": "Os que saem primeiro não vão para casa. Param em cada porta e contam." }
+      ],
+      "discipulos": ["simao", "andre", "tiago", "joao"],
+      "quadro": [
+        { "grupo": "povo", "sai": true, "em": "rua-leste", "passo": 1.7 },
+        { "nome": "homem", "em": "porta", "bracos": "soltos", "olha": "ele", "passo": 0.9 },
+        { "nome": "pai", "em": "soleira", "bracos": "soltos", "olha": "homem", "passo": 0.85 },
+        { "nome": "guarda-1", "em": "degrau", "olha": "ele", "bracos": "gratidao" },
+        { "nome": "guarda-2", "sai": true, "em": "rua-oeste", "passo": 1.7 }
+      ],
+      "depois": [
+        { "versiculo": "Mark.1.28" }
+      ]
+    }
+  ],
+  "fim": {
+    "texto": "O homem do canto voltou a ter lugar entre os vizinhos. Aos sábados é ele quem abre a porta da sinagoga.",
+    "versiculo": "Mark.1.28",
+    "trecho": "E logo sua fama se espalhou por toda a região da Galileia.",
+    "proxima": "mc-sogra"
+  },
+  "permanece": [
+    { "nome": "homem", "rotulo": "Homem da sinagoga", "figura": ["viajante"], "cor": 3, "em": "degrau", "rumo": 190, "olha": "ele", "fala": "Eu me escondia naquele canto. Agora sou eu quem abre a porta e diz a cada um: entre." },
+    {
+      "nome": "pai",
+      "rotulo": "Pai dele",
+      "figura": ["anciao"],
+      "cor": 2,
+      "altura": 1.62,
+      "em": "degrau-2",
+      "rumo": 150,
+      "olha": "homem",
+      "cajado": true,
+      "fala": "Meu filho dormiu a noite inteira. Eu é que fiquei acordado, só para ouvir a respiração dele."
+    }
+  ]
+}
