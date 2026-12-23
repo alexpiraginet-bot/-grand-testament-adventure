@@ -221,6 +221,13 @@ public final class VillagePhysics {
         }
     }
 
+    /// Under the slab of the rear rooms. The front of a house is an open court.
+    public func isRoofed(_ p: Vec2, feet y: Double) -> Bool {
+        guard let h = home(at: p), let slab = h.roofs.first else { return false }
+        let q = localPoint(h.plan, p.x, p.z)
+        return y < h.plan.y + slab.bottom && abs(q.x - slab.x) < slab.w / 2 && abs(q.z - slab.z) < slab.d / 2
+    }
+
     public func ground(_ x: Double, _ z: Double) -> Double { renderedGroundHeight(terrain, x, z, segments: segments) }
 
     public func heightAt(_ x: Double, _ z: Double) -> Double {

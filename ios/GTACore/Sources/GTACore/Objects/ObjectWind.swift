@@ -27,18 +27,19 @@ final class ObjectWind {
         guard let air else { return }
         for o in all.current where !o.anchored && !o.carried && o.water?.wet != true {
             let g = o.kind.goods, h = o.half, hold = g.friction * g.mass * 9.81
-            var v = air(o.ground, max(0, o.position.y - all.land.ground(o.position.x, o.position.z)))
+            let x = o.position.x, z = o.position.z, floor = max(all.land.ground(x, z), all.hands.deck(x, z) ?? -.infinity)
+            var v = air(o.ground, max(0, o.position.y - floor))
             let front = 0.6 * o.kind.drag * 4 * max(h.x, h.z) * h.y
             if o.settled && front * (v.x * v.x + v.z * v.z) <= hold { continue }
             let share = shelter(o, v, all)
             v = Vec2(v.x * share, v.z * share)
             var moving = Point3(x: 0, y: 0, z: 0)
             if !o.settled { moving = all.world.state(o.body!).velocity }
-            let x = v.x - moving.x, z = v.z - moving.z, size = hypot(x, z)
+            let dx = v.x - moving.x, dz = v.z - moving.z, size = hypot(dx, dz)
             let force = front * size
             if force * size <= hold && (o.settled || hypot(moving.x, moving.z) < 0.2) { continue }
             if o.settled { all.activate(o) }
-            pushes.append((o, Point3(x: force * x, y: 0, z: force * z)))
+            pushes.append((o, Point3(x: force * dx, y: 0, z: force * dz)))
         }
     }
 

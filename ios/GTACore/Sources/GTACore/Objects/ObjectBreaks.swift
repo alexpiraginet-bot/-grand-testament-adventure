@@ -27,9 +27,19 @@ final class ObjectBreaks {
     private var gone: [(thing: LooseObject, age: Double)] = []
     static let life = 75.0, refill = 110.0, unseen = 30.0
 
-    init(_ land: ObjectLand) {
+    init(_ land: ObjectLand, deck: ((Double, Double) -> Double?)? = nil) {
         weak let land = land
-        field = DebrisField(most: 5, cleanup: Self.life, floor: { x, z, y in land?.supportAt(x, z, feetY: y + 0.03, grounded: false) ?? 0 }) { x, z, r, y in
+        // A piece is small: past the edge of a table there is only the ground. The boards of a pier are not among the solids.
+        func floor(_ x: Double, _ z: Double, _ y: Double) -> Double {
+            guard let land else { return 0 }
+            var top = land.ground(x, z)
+            if let boards = deck?(x, z), boards <= y + 0.03 { top = max(top, boards) }
+            for b in land.surfaces(near: Vec2(x, z), within: 0.03) where b.hx > 0 && b.top.isFinite && b.top > top && b.top <= y + 0.03 {
+                if contact(x, z, b, 0.02) != nil { top = b.top }
+            }
+            return top
+        }
+        field = DebrisField(most: 5, cleanup: Self.life, floor: floor) { x, z, r, y in
             guard let land else { return true }
             return !land.surfaces(near: Vec2(x, z), within: r).contains { b in
                 b.hx > 0 && b.top > y + 0.12 && b.bottom < y + 0.1 && contact(x, z, b, r) != nil

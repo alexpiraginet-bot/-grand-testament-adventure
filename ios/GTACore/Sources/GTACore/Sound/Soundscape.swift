@@ -118,7 +118,7 @@ public final class Soundscape {
             started += 1
         }
         made(game)
-        air(dt, game, indoors: around.inside)
+        air(dt, game, indoors: game.world.physics.isRoofed(here, feet: game.motion.y))
         let ear = Point3(x: here.x, y: game.motion.y + 1.55, z: here.z)
         for e in wild.update(dt, ear: ear, yaw: yaw, habitats + (game.animals?.visible.map(\.emitter) ?? []), lengths: nature.mapValues(\.seconds)) {
             switch e {
@@ -145,12 +145,12 @@ public final class Soundscape {
                 loops[level.tone] = now
                 mixer.move(now.id, gain: level.gain, pan: nil, over: 0.35)
             } else {
-                let id = mixer.play(samples, gain: level.gain, rate: level.rate, fadeIn: Self.lap, fadeOut: Self.lap)
+                let id = mixer.play(samples, gain: level.gain, rate: level.rate, fadeIn: Self.lap, fadeOut: Self.lap, isNoise: true)
                 loops[level.tone] = (id, samples.seconds / level.rate)
                 started += 1
             }
         }
-        if let power = sky.struck(game.climate, dt), let samples = weather[.thunder] {
+        if let power = sky.struck(game.climate), let samples = weather[.thunder] {
             mixer.play(samples, gain: (0.24 + 0.4 * power) * (indoors ? 0.6 : 1), rate: 0.86 + 0.2 * power, fadeIn: 0.03)
             started += 1
         }

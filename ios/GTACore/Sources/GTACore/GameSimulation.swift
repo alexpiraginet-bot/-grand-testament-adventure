@@ -312,6 +312,7 @@ public final class GameSimulation {
         objects?.letBreak { [unowned self] in
             self.did(Deed(id: "work:crack", service: "jar", at: Vec2($0.place.x, $0.place.z)))
         }
+        life.hasWater = { [unowned self] in self.objects?.stands("house:\($0)") ?? true }
         objects?.hands.onRelease = { [unowned self] thrown in if thrown { self.did(Deed(id: "work:toss")) } }
         climbAndDraw()
         if world.quay != nil { setCalling() }
@@ -426,6 +427,10 @@ public final class GameSimulation {
         letGo()
         motion.reset(hero.pos, floor: world.floor(hero.pos.x, hero.pos.z))
         objects?.reset()
+        // It opens under a fair sky again, unless he chose another.
+        let chosen = climate.held
+        climate = Climate()
+        if let chosen { climate.held = chosen }
         talk.clear()
         neighbours?.clear()
         pin = nil
@@ -470,7 +475,7 @@ public final class GameSimulation {
         tasks.tick()
         market?.tick(dt)
         light.update(life.period, dt)
-        if hasWeather { climate.update(dt, mayTurn: missions.phase == .play && story?.isSpeaking != true) }
+        if hasWeather { climate.update(dt, mayTurn: hasFreeHands) }
         ride?.blow = climate.air.onSails
         people?.crowd.hurry = smoothstep(climate.air.rain, 0.1, 0.6)
         live(dt, input, playing)

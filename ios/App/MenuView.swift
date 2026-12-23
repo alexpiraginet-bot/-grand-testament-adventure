@@ -340,7 +340,7 @@ private struct SettingsPage: View {
             }
             Panel {
                 Text("Privacidade").font(.headline).foregroundStyle(Theme.ink)
-                Text("O jogo não coleta dados, não usa a internet e não tem anúncios nem rastreadores. O progresso e os ajustes ficam só neste aparelho. Se você apagar o jogo, eles são apagados junto.")
+                Text("O jogo não coleta dados, não usa a internet e não tem anúncios nem rastreadores. O progresso e os ajustes ficam neste aparelho e, se você faz backup do iPhone, também na sua cópia de segurança. Se você apagar o jogo, eles saem do aparelho junto.")
                     .font(.footnote).accessibilityIdentifier("privacidade")
             }
             Button(showsCredits ? "Fechar créditos" : "Créditos e licenças") { showsCredits.toggle() }

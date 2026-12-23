@@ -54,6 +54,24 @@ final class WeatherTests: XCTestCase {
         XCTAssertLessThan(jumps, 0.15)
     }
 
+    /// A walk without missions has its own weather, and a new game opens under a fair sky unless he chose another.
+    func testAVisitHasWeatherAndANewGameOpensFair() throws {
+        let game = GameSimulation(try Shared.world(), save: Save(now: 0, id: "teste"))
+        game.visit(resume: false, now: 0)
+        game.climate = Climate(first: 1)
+        var seen = Set<Weather>()
+        for _ in 0..<(40 * 60) { game.climate.update(1, mayTurn: game.hasFreeHands); seen.insert(game.climate.weather) }
+        XCTAssertGreaterThan(seen.count, 2)
+        game.climate.jump(to: .squall)
+        game.restart(now: 1)
+        XCTAssertEqual(game.climate.weather, .fair)
+        XCTAssertEqual(game.climate.air.rain, 0)
+        XCTAssertNil(game.climate.held)
+        game.climate.held = .rain
+        game.restart(now: 2)
+        XCTAssertEqual(game.climate.held, .rain)
+    }
+
     func testNothingTurnsWhileAWordIsSpokenAndAChosenWeatherStays() {
         var c = Climate(first: 5)
         for _ in 0..<600 { c.update(0.1, mayTurn: false) }
@@ -149,6 +167,74 @@ final class WeatherTests: XCTestCase {
         let up = still[0].rotation
         XCTAssertGreaterThan(1 - 2 * (up.x * up.x + up.z * up.z), 0.99)
         XCTAssertEqual(meet(4.6).1, 1)
+    }
+
+    /// The jar of a real house and the solid of that house are one: he who walks leaves both, he who runs in leaves neither.
+    func testTheJarOfAHouseTakesItsSolidWithIt() throws {
+        func meet(_ speed: Double) throws -> (tried: Int, broken: Int, solids: Int, standing: Int, away: Double) {
+            let land = VillagePhysics(Shared.terrain, homes: Shared.houses), sim = ObjectPhysics(land: land, layout: try ObjectLayout.cafarnaum())
+            var n = (tried: 0, broken: 0, solids: 0, standing: 0, away: 0.0), broken = 0
+            sim.letBreak { _ in broken += 1 }
+            for o in sim.items where o.kind == .amphora && n.tried < 14 {
+                let c = o.placement.center, y = c.y - o.half.y, before = broken
+                // From where in the room he can come at it.
+                let turn = stride(from: 0, to: 6.2, by: 0.4).first { a in
+                    let from = Vec2(c.x + 1.5 * cos(a), c.z + 1.5 * sin(a)), to = land.moveBody(from, dx: -0.8 * cos(a), dz: -0.8 * sin(a), feetY: y, grounded: true)
+                    return !land.blocked(from.x, from.z) && hypot(to.x - c.x, to.z - c.z) < 0.71
+                }
+                guard let a = turn else { continue }
+                n.tried += 1
+                var p = Vec2(c.x + 1.5 * cos(a), c.z + 1.5 * sin(a))
+                for i in 0..<300 {
+                    let v = i < Int(1.6 / speed * 60) ? speed : 0
+                    if v > 0 { sim.touch(p, feet: y, vx: -v * cos(a), vz: -v * sin(a)) }
+                    p = land.moveBody(p, dx: -v / 60 * cos(a), dz: -v / 60 * sin(a), feetY: y, grounded: true)
+                    sim.advance(1.0 / 60, hero: p, feet: y)
+                }
+                n.broken += broken - before
+                n.solids += land.surfaces(near: Vec2(c.x, c.z), within: 0.05).contains { $0.hx > 0.2 && $0.hx < 0.5 && hypot($0.x - c.x, $0.z - c.z) < 0.1 } ? 1 : 0
+                n.standing += sim.stands(o.id) ? 1 : 0
+                n.away = max(n.away, hypot(o.position.x - c.x, o.position.z - c.z))
+            }
+            return n
+        }
+        let walk = try meet(1.4), run = try meet(4.6)
+        XCTAssertGreaterThan(walk.tried, 8)
+        XCTAssertEqual(walk.broken, 0)
+        XCTAssertEqual(walk.standing, walk.tried)
+        XCTAssertEqual(walk.solids, walk.tried)
+        XCTAssertLessThan(walk.away, 0.1)
+        XCTAssertGreaterThan(Double(run.broken), 0.7 * Double(run.tried), "\(run)")
+        XCTAssertLessThanOrEqual(run.solids, run.tried - run.broken)
+        XCTAssertLessThanOrEqual(run.standing, run.tried - run.broken)
+    }
+
+    /// The pieces lie on the table or on the ground, never in the air beside it, and the boards of a pier hold them.
+    func testPiecesNeedSomethingUnderThem() throws {
+        let land = OpenLand()
+        land.walls = [Obstacle(x: 0, z: 0, hx: 0.45, hz: 0.3, rot: 0, bottom: 0, top: 0.8)]
+        let (sim, _) = field([placed(.jar, half: jar, at: 2.2)], land)
+        sim.letBreak { _ in }
+        sim.advance(1.0 / 60, hero: Vec2(1, 0))
+        sim.activate(sim.items[0])
+        for _ in 0..<360 { sim.advance(1.0 / 60, hero: Vec2(1.6, 0)) }
+        let parts = try XCTUnwrap(sim.breaks?.field.breaks.first).parts
+        XCTAssert(parts.allSatisfy(\.asleep))
+        for p in parts {
+            XCTAssertEqual(p.floor, abs(p.x) < 0.46 && abs(p.z) < 0.31 ? 0.8 : 0, "\(p.x) \(p.z)")
+        }
+        XCTAssert(parts.contains { $0.floor == 0 })
+
+        let village = VillagePhysics(Shared.terrain, homes: Shared.houses)
+        let above = ObjectPlacement(id: "jar", kind: .jar, center: Point3(x: -3.65, y: 0.61 + 2.4, z: 346), half: jar)
+        let pier = ObjectPhysics(land: village, layout: ObjectLayout(placements: [above], piers: try ObjectLayout.cafarnaum().piers))
+        pier.letBreak { _ in }
+        pier.advance(1.0 / 60, hero: Vec2(-3.65, 344.6))
+        pier.activate(pier.items[0])
+        for _ in 0..<360 { pier.advance(1.0 / 60, hero: Vec2(-3.65, 344.6)) }
+        let boards = try XCTUnwrap(pier.breaks?.field.breaks.first).parts.filter { abs($0.x + 3.65) < 1.3 }
+        XCTAssertGreaterThan(boards.count, 3)
+        for p in boards { near(p.floor, 0.61, 1e-9) }
     }
 }
 

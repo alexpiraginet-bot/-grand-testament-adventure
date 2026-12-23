@@ -65,7 +65,8 @@ public enum WeatherTone: CaseIterable, Sendable {
 public final class WeatherSound {
     public struct Level: Equatable, Sendable { public let tone: WeatherTone, gain, rate: Double }
 
-    private var due = false
+    /// The thunder that is still on its way.
+    private var coming: Double?
 
     /// Indoors the wind stays outside and the rain falls on the roof.
     public static func levels(_ air: Air, at p: Vec2, indoors: Bool) -> [Level] {
@@ -76,10 +77,10 @@ public final class WeatherSound {
     }
 
     /// The power of a thunder that is heard in this frame.
-    public func struck(_ climate: Climate, _ dt: Double) -> Double? {
-        guard let t = climate.thunder else { due = false; return nil }
-        if due || t.delay > dt { return nil }
-        due = true
-        return t.power
+    public func struck(_ climate: Climate) -> Double? {
+        if let t = climate.thunder { coming = t.power; return nil }
+        // The sky has let it go: now it arrives. A new game under a fair sky does not hear the old one.
+        defer { coming = nil }
+        return climate.air.rain > 0 ? coming : nil
     }
 }

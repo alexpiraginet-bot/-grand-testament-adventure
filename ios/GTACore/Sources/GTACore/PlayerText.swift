@@ -3,11 +3,13 @@
 import Foundation
 
 public enum PlayerText {
+    private static let ends = " O episódio termina aqui; a cidade e a Galileia continuam abertas."
     private static let changes: [(from: String, to: String)] = [
-        (" Esta cena ainda está em preparação.", ""),
-        (" A cena de lá ainda está em preparação.", ""),
-        (" A cena ainda está em preparação.", ""),
+        (" Esta cena ainda está em preparação.", ends),
+        (" A cena de lá ainda está em preparação.", ends),
+        (" A cena ainda está em preparação.", ends),
         ("A continuação da história ainda está em preparação.", "Caminhe livremente pela cidade e pela Galileia."),
+        (" não é encenado nesta versão.", " não é encenado no jogo."),
         (Journey.developmentNotice, "Alguns personagens não abriram neste aparelho."),
     ]
 

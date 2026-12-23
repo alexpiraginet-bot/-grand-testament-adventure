@@ -190,7 +190,7 @@ enum Resource {
     /// ios/tools/importar-corpo.mjs.
     static func hero(_ tier: QualityTier) throws -> Data {
         guard let own = try reviewed("corpos.json")(tier == .maximo ? "jesus-4096.glb" : tier == .essencial ? "jesus-medio.glb" : "jesus.glb")
-        else { throw LoadError("Não foi possível carregar o personagem principal. Feche o jogo e abra de novo. Se continuar, instale o jogo outra vez.") }
+        else { throw LoadError("Não foi possível carregar o personagem principal. Feche o jogo e abra de novo. Se continuar, reinicie o iPhone ou veja se há uma atualização do jogo.") }
         return own
     }
 

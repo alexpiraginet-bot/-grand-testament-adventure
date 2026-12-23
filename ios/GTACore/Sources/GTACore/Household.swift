@@ -178,6 +178,9 @@ public final class Household {
         }
     }
 
+    /// A house whose jar was broken has no water until another stands there.
+    var hasWater: (Int) -> Bool = { _ in true }
+
     func targets(_ p: Vec2) -> [ActionTarget] {
         physics.homesNear(p).flatMap { h -> [ActionTarget] in
             let b = h.plan, local = localPoint(b, p.x, p.z)
@@ -193,7 +196,7 @@ public final class Household {
                                          anchor: anchor, height: min(b.y, physics.heightAt(p.x, p.z) + 0.41)))
             }
             if abs(local.x) > b.w / 2 || abs(local.z) > b.d / 2 { return list }
-            for f in h.fixtures {
+            for f in h.fixtures where f.kind != .water || hasWater(h.id) {
                 var anchor = buildingPoint(b, f.x, f.z)
                 let d = distance(anchor, p)
                 if d > 1.5 + f.radius { continue }
@@ -225,6 +228,7 @@ public final class Household {
             bag.grain = min(limit, bag.grain + 3)
             say("Grãos guardados. Use o moinho ou alimente as galinhas.")
         case .water:
+            if !hasWater(house) { return false }
             if bag.water >= limit { return no("O cantil está cheio.") }
             bag.water = limit
             say("Cantil cheio. Você pode dar água ao jumento.")

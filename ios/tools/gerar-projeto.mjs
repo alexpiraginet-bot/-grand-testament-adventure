@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const ios = fileURLToPath(new URL('../', import.meta.url));
 const id = name => createHash('sha256').update('gta-ios:' + name).digest('hex').slice(0, 24).toUpperCase();
-const quote = v => /^[A-Za-z0-9_./]+$/.test(v) ? v : '"' + v.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
+const quote = v => /^[A-Za-z0-9_./]+$/.test(v) ? v : '"' + v.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n') + '"';
 const write = (v, d = 2) => {
   const pad = '\t'.repeat(d);
   if (Array.isArray(v)) return '(\n' + v.map(x => pad + '\t' + write(x, d + 1) + ',\n').join('') + pad + ')';
@@ -34,8 +34,8 @@ const resources = [
 for (const [path] of resources) if (!existsSync(join(ios, path))) throw new Error('Falta ' + path);
 
 // The whole folder goes into the app, so nothing else may be there.
-const listed = new Set(['corpos', 'discipulos', 'animais'].flatMap(f => Object.keys(JSON.parse(readFileSync(join(ios, `Dados/${f}.json`), 'utf8')))));
-const strange = readdirSync(join(ios, 'PrivateAssets')).filter(f => !listed.has(f) && f !== '.gitignore' && f !== 'LEIA-ME.md');
+const models = Object.assign({}, ...['corpos', 'discipulos', 'animais'].map(f => JSON.parse(readFileSync(join(ios, `Dados/${f}.json`), 'utf8')))), listed = new Set(Object.keys(models));
+const strange = readdirSync(join(ios, 'PrivateAssets')).filter(f => !listed.has(f) && !['.gitignore', 'LEIA-ME.md', '.DS_Store'].includes(f));
 if (strange.length) throw new Error('PrivateAssets entra inteira no app e só pode ter os arquivos das listas de Dados. Tire dali: ' + strange.join(', '));
 
 const objects = {};
@@ -62,6 +62,20 @@ const product = add('dependency GTACore', { isa: 'XCSwiftPackageProductDependenc
 const linked = add('build GTACore', { isa: 'PBXBuildFile', productRef: product });
 const phase = (isa, name, list) => add(name, { isa, buildActionMask: 2147483647, files: list, runOnlyForDeploymentPostprocessing: 0 });
 const project = id('project'), target = id('target app');
+// Git does not have the private models, and without them the game does not open. An archive is made to be sent, so it must have them all.
+const guard = add('app guard', {
+  isa: 'PBXShellScriptBuildPhase', name: 'Conferir modelos privados', buildActionMask: 2147483647, files: [], inputPaths: [], outputPaths: [],
+  alwaysOutOfDate: 1, runOnlyForDeploymentPostprocessing: 0, shellPath: '/bin/sh',
+  shellScript: `[ "$ACTION" = install ] || exit 0
+cd "$SRCROOT/PrivateAssets" || exit 1
+if shasum -a 256 -c - <<'LISTA'
+${Object.entries(models).map(([f, m]) => m.sha256 + '  ' + f).join('\n')}
+LISTA
+then exit 0; fi
+echo 'error: Faltam modelos privados em ios/PrivateAssets, ou eles não são os registrados em ios/Dados. Sem eles o jogo não abre.'
+exit 1
+`,
+});
 
 const common = {
   CODE_SIGN_STYLE: 'Automatic', CURRENT_PROJECT_VERSION: 1, MARKETING_VERSION: '0.1.0', GENERATE_INFOPLIST_FILE: 'YES',
@@ -72,6 +86,8 @@ add('target app', {
   buildConfigurationList: settings('app', () => ({
     ...common, PRODUCT_BUNDLE_IDENTIFIER: 'app.grandtestament.adventure', INFOPLIST_KEY_CFBundleDisplayName: 'Grand Testament',
     ASSETCATALOG_COMPILER_APPICON_NAME: 'AppIcon',
+    // The check of the private models reads their folder.
+    ENABLE_USER_SCRIPT_SANDBOXING: 'NO',
     // The only cryptography is SHA-256, to check its own files. The app has no network code.
     INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: 'NO',
     INFOPLIST_KEY_LSApplicationCategoryType: 'public.app-category.adventure-games', INFOPLIST_KEY_UILaunchScreen_Generation: 'YES',
@@ -79,7 +95,7 @@ add('target app', {
     INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: 'UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight',
     LD_RUNPATH_SEARCH_PATHS: ['$(inherited)', '@executable_path/Frameworks'],
   })),
-  buildPhases: [phase('PBXSourcesBuildPhase', 'app sources', []), phase('PBXFrameworksBuildPhase', 'app frameworks', [linked]), phase('PBXResourcesBuildPhase', 'app resources', resourceFiles)],
+  buildPhases: [guard, phase('PBXSourcesBuildPhase', 'app sources', []), phase('PBXFrameworksBuildPhase', 'app frameworks', [linked]), phase('PBXResourcesBuildPhase', 'app resources', resourceFiles)],
   buildRules: [], dependencies: [], fileSystemSynchronizedGroups: [appFolder], packageProductDependencies: [product],
 });
 const proxy = add('proxy', { isa: 'PBXContainerItemProxy', containerPortal: project, proxyType: 1, remoteGlobalIDString: target, remoteInfo: 'GrandTestament' });

@@ -12,11 +12,12 @@ final class PlayerTextTests: XCTestCase {
         XCTAssertTrue(book.steps.contains { $0.objective.contains("em preparação") })
         var shown = book.steps.map { $0.objective } + [Journey.developmentNotice, "A continuação da história ainda está em preparação.",
             "Esta é a casa que o jogo escolheu para o versículo. A cena ainda está em preparação.",
-            "O radar aponta a casa que o jogo escolheu para o versículo. A cena de lá ainda está em preparação."]
+            "O radar aponta a casa que o jogo escolheu para o versículo. A cena de lá ainda está em preparação.",
+            "O que ainda se passa na sinagoga (Marcos 1:23–28) não é encenado nesta versão."]
         shown = shown.map(PlayerText.settled)
         for text in shown {
             XCTAssertFalse(text.isEmpty)
-            for word in ["em preparação", "em desenvolvimento", "em breve", "provisóri"] { XCTAssertFalse(text.lowercased().contains(word), text) }
+            for word in ["em preparação", "em desenvolvimento", "em breve", "provisóri", "nesta versão"] { XCTAssertFalse(text.lowercased().contains(word), text) }
         }
         XCTAssertEqual(PlayerText.settled("Siga a trilha até a margem do lago."), "Siga a trilha até a margem do lago.")
         // The sentences of the original source are all covered.

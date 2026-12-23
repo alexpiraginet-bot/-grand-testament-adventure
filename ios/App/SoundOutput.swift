@@ -42,6 +42,9 @@ final class SoundOutput {
 
     func stop() { engine.pause() }
 
+    /// During a call nothing is played, and what would be heard then must not wait for its end.
+    var isRunning: Bool { engine.isRunning }
+
     /// Outside the main actor, because the audio thread runs the closure.
     private nonisolated static func node(_ mixer: SoundMixer, _ format: AVAudioFormat) -> AVAudioSourceNode {
         AVAudioSourceNode(format: format) { _, _, frames, list in

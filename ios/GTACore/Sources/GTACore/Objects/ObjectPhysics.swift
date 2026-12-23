@@ -72,6 +72,7 @@ final class LooseObject {
 
     init(_ p: ObjectPlacement, index: Int) {
         placement = p
+        box = p.box
         self.index = index
         position = p.center
         rotation = Rotation3(yaw: p.angle)
@@ -81,7 +82,8 @@ final class LooseObject {
     var id: String { placement.id }
     var kind: ObjectKind { placement.kind }
     var half: Point3 { placement.half }
-    var box: Obstacle? { placement.box }
+    /// What stops the feet of the hero there. It goes where the thing goes.
+    var box: Obstacle?
     var ground: Vec2 { Vec2(x: position.x, z: position.z) }
 }
 
@@ -163,11 +165,28 @@ public final class ObjectPhysics {
 
     /// From now on clay breaks, and a full amphora falls when somebody runs into it. Call it before anything enters.
     public func letBreak(_ notify: @escaping (ObjectBreak) -> Void) {
-        let made = ObjectBreaks(land)
+        let made = ObjectBreaks(land, deck: hands.deck)
         made.notify = notify
         breaks = made
-        for o in items where o.kind == .amphora { o.anchored = false }
+        for o in items where o.kind == .amphora {
+            o.anchored = false
+            // The house has a solid of its own for its jar. From now on the two go together.
+            guard o.box == nil, let solid = land.surfaces(near: o.ground, within: 0.1).first(where: {
+                $0.hx > 0 && $0.hx < 0.5 && hypot($0.x - o.position.x, $0.z - o.position.z) < 0.02
+            }) else { continue }
+            o.box = solid
+            keep(o, solid)
+        }
     }
+
+    /// The jar of a house stands where it was put, and holds its water.
+    public func stands(_ id: String) -> Bool {
+        if jars.isEmpty { for o in items where o.kind == .amphora { jars[o.id] = o } }
+        guard let o = jars[id] else { return true }
+        let q = o.rotation
+        return !o.isBroken && hypot(o.position.x - o.placement.center.x, o.position.z - o.placement.center.z) < 0.5 && 1 - 2 * (q.x * q.x + q.z * q.z) > 0.8
+    }
+    private var jars: [String: LooseObject] = [:]
 
     public func diagnostics() -> ObjectDiagnostics {
         var d = ObjectDiagnostics()
@@ -199,12 +218,15 @@ public final class ObjectPhysics {
         items.append(o)
         changedFlags.append(false)
         if let box = p.box {
-            ownBoxes.insert(ObjectIdentifier(box))
-            homes.append((o, Obstacle(x: box.x, z: box.z, hx: box.hx, hz: box.hz, rot: box.rot, bottom: box.bottom, top: box.top)))
+            keep(o, box)
             land.addObstacle(box)
         }
         store(o)
         return o
+    }
+    private func keep(_ o: LooseObject, _ box: Obstacle) {
+        ownBoxes.insert(ObjectIdentifier(box))
+        homes.append((o, Obstacle(x: box.x, z: box.z, hx: box.hx, hz: box.hz, rot: box.rot, bottom: box.bottom, top: box.top)))
     }
     /// The boxes as they were placed.
     private var homes: [(LooseObject, Obstacle)] = []

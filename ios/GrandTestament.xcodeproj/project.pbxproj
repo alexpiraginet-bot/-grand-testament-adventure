@@ -597,6 +597,7 @@
 			productReference = 4B4A3F09466E4C889DC1D323;
 			buildConfigurationList = F6EE1A5D6144EE0F119395AF;
 			buildPhases = (
+				5D50528249015BAEA89F8A5C,
 				05611724DE38B7EE23FCE67C,
 				4C06774ACA1ADD5C6DB59C0B,
 				DC0CAFA3C869CE51978A4CA0,
@@ -699,6 +700,21 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		5D50528249015BAEA89F8A5C = {
+			isa = PBXShellScriptBuildPhase;
+			name = "Conferir modelos privados";
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+			);
+			outputPaths = (
+			);
+			alwaysOutOfDate = 1;
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "[ \"$ACTION\" = install ] || exit 0\ncd \"$SRCROOT/PrivateAssets\" || exit 1\nif shasum -a 256 -c - <<'LISTA'\n6e9b333b450e0c7e24f708c649732dea2baacbc9ae0349cb31d94c612c99c2d6  jesus-4096.glb\n89dcb3c19b230e83fa7d3a9f580366075c1b77d643476ff5d025999bea70d386  jesus.glb\nb402d9cb1c7f1b91bba375f73a8eb66d08a615de3b008d19c4ebfe4831020539  jesus-medio.glb\nc199f4ff942a2a76bb80511d2ef546fcecc52d7504704f918c2f5af307345e29  simao-fina.glb\na11a3f7fc8eb60555e84dbf193301047f07b40f0e38957b8ad5789786987c3a7  simao-leve.glb\n40766a5d08a966934e157013fd658d3b3fc3ef7f2d82acf090c4bd31a7973799  andre-fina.glb\n4d6d88356cc7cdb75eacd0d69462845b4f2e157e4e7634e95e4bb29ae3833d7e  andre-leve.glb\nd7aacd5bfc1dfb26249b34ca44f31ebd32e3448612c8de4699f04548a5bac729  tiago-fina.glb\n93390434a6eac725ff5b244bbbfbd560757bc2f5f05cb08a9a0d0b137f2b9cbd  tiago-leve.glb\n3d5106ac7f6807a67b365143c4cce0a60bba0e3c8a57834081c58f096a1bbed8  joao-fina.glb\n35e6c75ba4f895c1231dffd1ec7f0b3f394983d096d8e15add3d48271859f4d4  joao-leve.glb\n68acfac44214863cad4252a4bda4a94fed142eec9bef043ce8bf338f7ffd978d  galinha-1024.glb\n33c5201a20851cb50fe8a6577bb5c94691969aa1c8cf1055df2da04e04098eb0  galinha-512.glb\nde6552cc3150efd81b75059bc95347d7a58c4bd54f54d683ff8a6121e42e034b  jumento-1024.glb\n25bd1f401968c7dcbfef983854004b7b009a434e574fc90d434e0c0229b3ac02  jumento-512.glb\nLISTA\nthen exit 0; fi\necho 'error: Faltam modelos privados em ios/PrivateAssets, ou eles não são os registrados em ios/Dados. Sem eles o jogo não abre.'\nexit 1\n";
+		};
 		05611724DE38B7EE23FCE67C = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -733,6 +749,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = app.grandtestament.adventure;
 				INFOPLIST_KEY_CFBundleDisplayName = "Grand Testament";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.adventure-games";
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -800,6 +817,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = app.grandtestament.adventure;
 				INFOPLIST_KEY_CFBundleDisplayName = "Grand Testament";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.adventure-games";
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -860,6 +878,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = app.grandtestament.adventure;
 				INFOPLIST_KEY_CFBundleDisplayName = "Grand Testament";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.adventure-games";
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;

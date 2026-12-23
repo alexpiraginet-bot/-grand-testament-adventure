@@ -33,7 +33,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ios/Assets/*.bin
-          key: vila-${{ hashFiles('src/**', 'public/**', 'ios/tools/assar-*.mjs', 'ios/tools/cenario/**', 'ios/Dados/galileia.json', 'ios/Dados/ruas.json', 'package-lock.json') }}
+          key: vila-${{ hashFiles('src/**', 'public/**', 'ios/tools/assar-*.mjs', 'ios/tools/cenario/**', 'ios/Dados/galileia.json', 'ios/Dados/ruas.json', 'ios/Dados/oficina/**', 'package-lock.json') }}
       # The generators below read the original modules, with the baked village at hand or not.
       - name: Bibliotecas dos módulos originais
         # With the development ones: gerar-objetos runs the original physics engine.
@@ -84,7 +84,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ios/Assets/*.bin
-          key: vila-${{ hashFiles('src/**', 'public/**', 'ios/tools/assar-*.mjs', 'ios/tools/cenario/**', 'ios/Dados/galileia.json', 'ios/Dados/ruas.json', 'package-lock.json') }}
+          key: vila-${{ hashFiles('src/**', 'public/**', 'ios/tools/assar-*.mjs', 'ios/tools/cenario/**', 'ios/Dados/galileia.json', 'ios/Dados/ruas.json', 'ios/Dados/oficina/**', 'package-lock.json') }}
       - name: Assar a vila e a região
         if: steps.vila.outputs.cache-hit != 'true'
         run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund && node ios/tools/assar-cenario.mjs && node ios/tools/assar-galileia.mjs && node ios/tools/assar-templo.mjs
@@ -127,7 +127,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ios/Assets/*.bin
-          key: vila-${{ hashFiles('src/**', 'public/**', 'ios/tools/assar-*.mjs', 'ios/tools/cenario/**', 'ios/Dados/galileia.json', 'ios/Dados/ruas.json', 'package-lock.json') }}
+          key: vila-${{ hashFiles('src/**', 'public/**', 'ios/tools/assar-*.mjs', 'ios/tools/cenario/**', 'ios/Dados/galileia.json', 'ios/Dados/ruas.json', 'ios/Dados/oficina/**', 'package-lock.json') }}
       - name: Assar a vila e a região
         if: steps.vila.outputs.cache-hit != 'true'
         run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund && node ios/tools/assar-cenario.mjs && node ios/tools/assar-galileia.mjs && node ios/tools/assar-templo.mjs

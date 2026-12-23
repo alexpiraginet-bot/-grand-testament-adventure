@@ -96,7 +96,7 @@ struct Diagnostics {
     /// `-diagnostico-menu Mapa` opens a page of the menu.
     static let page: MenuPage? = withoutHero ? arguments.firstIndex(of: "-diagnostico-menu")
         .flatMap { arguments.indices.contains($0 + 1) ? MenuPage(rawValue: arguments[$0 + 1]) : nil } : nil
-    /// `-diagnostico-usar "Pegar jarro|Arremessar"` presses the button for these labels, one after the other.
+    /// `-diagnostico-usar "Pegar jarro|Arremessar"` presses the button for these labels, one after the other. `Pousar+` holds it, which throws.
     static let uses: [String] = withoutHero ? arguments.firstIndex(of: "-diagnostico-usar")
         .flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1].split(separator: "|").map(String.init) : nil } ?? [] : []
     /// `-diagnostico-templo` opens the court of the Temple at once, at the place of `-diagnostico-em` when there is one.
@@ -193,6 +193,8 @@ final class GameModel: Thumbs {
     @ObservationIgnored private var seeking: Task<Void, Never>?
     /// How many of `Diagnostics.uses` are done.
     @ObservationIgnored private var used = 0
+    /// When a long press of `Diagnostics.uses` ends.
+    @ObservationIgnored private var release: Double?
     @ObservationIgnored private let store = LocalSaveStore(Diagnostics.isActive ? nil : DefaultsStore())
     @ObservationIgnored private var sinceSave = 0.0
     @ObservationIgnored private var narrativeLeft = 0.0
@@ -331,6 +333,7 @@ final class GameModel: Thumbs {
         if stage == .playing || game.missions.phase == .intro {
             if Diagnostics.walksRoute { followRoute(game) }
             if used < Diagnostics.uses.count, game.time > 1 + Double(used) * 0.8 { pressWanted(game) }
+            if let end = release, game.time > end { input.actionHeld = false; release = nil }
             // Once on the open water, he rows straight ahead for the photograph.
             if !Diagnostics.uses.isEmpty, game.ride?.pilot.phase == .free { input.moveY = 1 }
             let events = game.update(dt, stage == .playing ? input : GameInput(), now: Self.now)
@@ -338,7 +341,7 @@ final class GameModel: Thumbs {
             input.lookY = 0
             input.jump = false
             input.action = false
-            if stage == .playing { sound?.scene.update(dt, game, events) }
+            if stage == .playing, let sound, sound.isRunning { sound.scene.update(dt, game, events) }
             sinceSave += dt
             if events.contains(where: { if case .missionDone = $0 { return true } else { return false } }) || sinceSave > 10 { writeSave() }
             refresh(game, dt)
@@ -372,7 +375,12 @@ final class GameModel: Thumbs {
     /// Chooses the next wanted label among what is within reach, then presses.
     private func pressWanted(_ game: GameSimulation) {
         guard let label = game.target?.label else { return }
-        if label == Diagnostics.uses[used] { input.action = true; used += 1 } else if game.hasChoice { game.switchTarget() }
+        let wanted = Diagnostics.uses[used], long = wanted.hasSuffix("+")
+        if label == (long ? String(wanted.dropLast()) : wanted) {
+            input.action = true
+            if long { input.actionHeld = true; release = game.time + 0.5 }
+            used += 1
+        } else if game.hasChoice { game.switchTarget() }
     }
 
     private func followRoute(_ game: GameSimulation) {
@@ -408,7 +416,7 @@ final class GameModel: Thumbs {
             if let at = v.goal { h.bearing = degrees(game.bearing(at)) }
             h.line = v.line ?? v.announce
             if v.objective != narratedView { narratedView = v.objective; narrativeLeft = readingTime(v.narrative) } else { narrativeLeft = max(0, narrativeLeft - dt) }
-            if narrativeLeft > 0 && h.line == nil { h.narrative = v.narrative }
+            if narrativeLeft > 0 && h.line == nil { h.narrative = PlayerText.settled(v.narrative) }
             (goal, route) = (v.goal, v.route)
         }
         if let ride = game.ride, let hint = ride.hint {

@@ -39,6 +39,46 @@ final class WeatherSoundTests: XCTestCase {
         XCTAssertEqual(level(.roof, .squall), 0)
     }
 
+    /// The rear rooms are dry and hear the rain on the slab. The court and the terrace are outside.
+    func testOnlyTheRoomsHaveARoof() {
+        let land = VillagePhysics(Shared.terrain, homes: Shared.houses)
+        for h in Shared.houses {
+            let y = h.plan.y, room = buildingPoint(h.plan, 0, h.roofs[0].z), court = buildingPoint(h.plan, h.gate.x, h.gate.z - 0.9)
+            XCTAssert(land.isRoofed(room, feet: y), "\(h.id)")
+            XCTAssertFalse(land.isRoofed(room, feet: y + h.roofs[0].top), "\(h.id)")
+            XCTAssertFalse(land.isRoofed(court, feet: y), "\(h.id)")
+        }
+    }
+
+    /// Every flash has its thunder, also when the frames are not all of one length.
+    func testNoThunderIsLost() {
+        var climate = Climate(), flashes = 0, heard = 0, before = 0.0, random = SeededRandom(7)
+        let sky = WeatherSound()
+        climate.held = .squall
+        climate.jump(to: .squall)
+        for _ in 0..<90000 {
+            climate.update(random.next() > 0.5 ? 1.0 / 60 : 1.0 / 30)
+            if climate.air.flash > before + 0.2 { flashes += 1 }
+            before = climate.air.flash
+            if sky.struck(climate) != nil { heard += 1 }
+        }
+        XCTAssertGreaterThan(flashes, 50)
+        XCTAssertLessThanOrEqual(abs(flashes - heard), 1)
+    }
+
+    /// Where one turn of the rain gives way to the next it is as loud as before.
+    func testTheTurnOfALoopDoesNotDip() throws {
+        let rain = try XCTUnwrap(Self.tones[.rain]), rate = 24000.0, mixer = SoundMixer(rate: rate)
+        mixer.play(rain, gain: 0.5, fadeIn: 1, fadeOut: 1, isNoise: true)
+        mixer.play(rain, gain: 0.5, after: rain.seconds - 1, fadeIn: 1, fadeOut: 1, isNoise: true)
+        var out: [Float] = [], l = [Float](repeating: 0, count: 1200), r = l
+        for _ in 0..<Int(2 * rain.seconds * rate / 1200) { mixer.render(&l, &r, 1200); out += l }
+        func level(_ from: Double, _ to: Double) -> Double { loudness(out[Int(from * rate)..<Int(to * rate)]) }
+        let steady = level(3, 7), turn = level(rain.seconds - 0.7, rain.seconds - 0.3)
+        XCTAssertGreaterThan(turn / steady, 0.88)
+        XCTAssertLessThan(turn / steady, 1.13)
+    }
+
     /// A whole squall in the village: rain is heard all the time, thunder comes after its light, and nothing is cut off at the top.
     func testASquallIsHeard() throws {
         let game = try GameVillageTests.game(), sound = Soundscape(rate: 24000, habitats: [])

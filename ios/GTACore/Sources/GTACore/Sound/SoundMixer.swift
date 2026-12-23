@@ -35,6 +35,7 @@ public final class SoundMixer: @unchecked Sendable {
         /// Share of the way to the new level that each frame covers.
         var glide: Float
         let fadeIn, fadeOut: Double
+        let isNoise: Bool
         var cut: Float = 1, cutStep: Float = 0
     }
     private enum Change { case level(Int, Float, Float, Double), cut(Int, Double), silence(Bus) }
@@ -59,9 +60,10 @@ public final class SoundMixer: @unchecked Sendable {
     }
 
     /// Times in seconds of the recording. Returns a number to change or stop it.
+    /// Two noises that take turns keep their loudness only when their powers add up to one.
     @discardableResult
     public func play(_ samples: SoundSamples, from offset: Double = 0, lasting: Double? = nil, gain: Double, rate speed: Double = 1, pan: Double? = nil,
-                     after: Double = 0, bus: Bus = .world, fadeIn: Double = 0, fadeOut: Double = 0) -> Int {
+                     after: Double = 0, bus: Bus = .world, fadeIn: Double = 0, fadeOut: Double = 0, isNoise: Bool = false) -> Int {
         let start = max(0, offset * samples.rate), end = min(Double(samples.data.count) - 1, start + (lasting ?? .infinity) * samples.rate)
         let (l, r) = Self.ears(gain, pan)
         lock.lock()
@@ -69,7 +71,7 @@ public final class SoundMixer: @unchecked Sendable {
         next += 1
         guard end > start, speed > 0 else { return next }
         incoming.append(Voice(id: next, samples: samples, bus: bus, position: start, step: speed * samples.rate / rate, start: start, end: end, wait: Int(max(0, after) * rate),
-                              left: l, right: r, toLeft: l, toRight: r, glide: 1, fadeIn: fadeIn * samples.rate, fadeOut: fadeOut * samples.rate))
+                              left: l, right: r, toLeft: l, toRight: r, glide: 1, fadeIn: fadeIn * samples.rate, fadeOut: fadeOut * samples.rate, isNoise: isNoise))
         return next
     }
 
@@ -133,8 +135,10 @@ public final class SoundMixer: @unchecked Sendable {
                     let k = Int(v.position), part = Float(v.position - Double(k))
                     let a = data[k], b = data[min(k + 1, data.count - 1)]
                     var level = v.cut
-                    if v.position - v.start < v.fadeIn { level *= Float((v.position - v.start) / v.fadeIn) }
-                    if v.end - v.position < v.fadeOut { level *= Float((v.end - v.position) / v.fadeOut) }
+                    var fade = 1.0
+                    if v.position - v.start < v.fadeIn { fade = (v.position - v.start) / v.fadeIn }
+                    if v.end - v.position < v.fadeOut { fade *= (v.end - v.position) / v.fadeOut }
+                    if fade < 1 { level *= Float(v.isNoise ? fade.squareRoot() : fade) }
                     v.left += (v.toLeft - v.left) * v.glide
                     v.right += (v.toRight - v.right) * v.glide
                     bus += (to - bus) * glide
