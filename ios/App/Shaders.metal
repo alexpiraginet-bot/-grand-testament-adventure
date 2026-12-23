@@ -369,8 +369,9 @@ vertex LandVaryings landVertex(uint id [[vertex_id]], const device LandVertex *v
 
 /// How much road there is here, and in y how trodden the ground around the houses of a town: `roadMask` of src/galilee-land-surface.ts. The first picture says which page of the second one holds this square.
 static float2 roadAt(float2 xz, constant Frame &f, texture2d<float> lookup, texture2d<float> coverage) {
-    if (f.roads.x <= 0) return 0;
-    float2 square = clamp((xz + 15360) / f.roads.x, 0.0, f.roads.y - 0.0001f);
+    float half_ = f.roads.x * f.roads.y * 0.5;
+    if (f.roads.x <= 0 || any(abs(xz) > half_)) return 0;
+    float2 square = clamp((xz + half_) / f.roads.x, 0.0, f.roads.y - 0.0001f);
     float2 page = round(lookup.read(uint2(square)).rg * 255);
     float2 texel = page * f.roads.w + fract(square) * f.roads.z + 2;
     return coverage.sample(clampSampler, texel / float(coverage.get_width()), level(0)).rg;
@@ -502,11 +503,47 @@ static float between(float2 at, texture2d<float> heights) {
     return mix(mix(heights.read(i).g, heights.read(i + uint2(1, 0)).g, k.x), mix(heights.read(i + uint2(0, 1)).g, heights.read(i + uint2(1, 1)).g, k.x), k.y);
 }
 
+/// Side of the region and of the wider land, in metres, and of the squares in which both are drawn near the eye.
+constant float regionSide = 30720, widerSide = 61440, drawnSquare = 12;
+
+/// Height and metres to the water of one post (GTACore/Galilee/ReliefTexels.swift).
+static float2 postAt(uint2 i, texture2d<float> region) {
+    float v = region.read(i).r, high = floor(v / 256);
+    return float2(high * 0.025 - 60, (v - high * 256) * 1.6);
+}
+
+/// The four posts around a place, and where it lies between them.
+struct Posts { float2 a, b, c, d, k; float squares; };
+
+/// Beyond its edge the wider land goes on as its own mirror, as `fold` in GTACore/Galilee/WiderField.swift.
+static Posts postsAround(float2 p, bool beyond, texture2d<float> region) {
+    float side = beyond ? widerSide : regionSide, last = float(region.get_width()) - 1;
+    if (beyond && any(abs(p) > widerSide * 0.5)) {
+        float2 t = p + widerSide * 0.5;
+        t -= 2 * widerSide * floor(t / (2 * widerSide));
+        p = min(t, 2 * widerSide - t) - widerSide * 0.5;
+    }
+    float2 at = (p / side + 0.5) * last, cell = clamp(floor(at), 0.0f, last - 1);
+    uint2 i = uint2(cell) + uint2(0, beyond ? region.get_width() : 0);
+    Posts o;
+    o.a = postAt(i, region); o.b = postAt(i + uint2(1, 0), region); o.c = postAt(i + uint2(0, 1), region); o.d = postAt(i + uint2(1, 1), region);
+    o.k = saturate(at - cell);
+    o.squares = round(side / last / drawnSquare);
+    return o;
+}
+static float2 blend(Posts o, float2 k) { return mix(mix(o.a, o.b, k.x), mix(o.c, o.d, k.x), k.y); }
+
+/// Whether the wider land rules here, below the region in the same picture.
+static bool isBeyond(float2 p, texture2d<float> region) { return region.get_height() > region.get_width() && any(abs(p) > regionSide * 0.5); }
+
 /// Metres to the water of the lake (GTACore/Shore/Inland.swift).
 static float inlandAt(float2 p, constant Frame &f, texture2d<float> heights, texture2d<float> region) {
     float edge = f.skyLight.w * 0.5 - max(abs(p.x), abs(p.y)), near = 400, far = 400;
     if (edge > 0) near = between((p / f.skyLight.w + 0.5) * (f.groundLight.w - 1), heights);
-    if (edge < 36 && f.origin.w > 0) far = between((p / 30720 + 0.5) * float(region.get_width() - 1), region);
+    if (edge < 36 && f.origin.w > 0) {
+        Posts o = postsAround(p, isBeyond(p, region), region);
+        far = blend(o, o.k).y;
+    }
     return f.origin.w > 0 ? mix(far, near, smoothstep(0.0, 36.0, edge)) : near;
 }
 
@@ -1615,12 +1652,29 @@ static float triangleAt(float2 at, texture2d<float> heights) {
     return d - (1 - k.x) * (d - c) - (1 - k.y) * (d - b);
 }
 
-/// Metres of the ground above the lake: the village every 12 m, the region every 24 m around it.
+/// Between the posts, on the two triangles of each square of 12 m that is drawn.
+static float landAt(Posts o) {
+    float2 square = min(floor(o.k * o.squares), o.squares - 1), k = o.k * o.squares - square;
+    float2 low = square / o.squares, high = (square + 1) / o.squares;
+    float b = blend(o, float2(high.x, low.y)).x, c = blend(o, float2(low.x, high.y)).x;
+    if (k.x + k.y <= 1) { float a = blend(o, low).x; return a + k.x * (b - a) + k.y * (c - a); }
+    float d = blend(o, high).x;
+    return d - (1 - k.x) * (d - c) - (1 - k.y) * (d - b);
+}
+
+/// Metres of the ground above the lake: the village every 12 m, the region every 24 m around it, then the wider land every 48 m.
 static float groundAt(float2 p, constant Frame &f, texture2d<float> heights, texture2d<float> region) {
     if (all(abs(p) < f.skyLight.w * 0.5)) return triangleAt((p / f.skyLight.w + 0.5) * (f.groundLight.w - 1), heights);
-    float m = float(region.get_width());
-    float2 at = (p / 30720 + 0.5) * (m - 1);
-    return f.origin.w > 0 && all(at > 0) && all(at < m - 1) ? triangleAt(at, region) : -6;
+    bool beyond = isBeyond(p, region);
+    if (f.origin.w <= 0 || (!beyond && any(abs(p) >= regionSide * 0.5))) return -6;
+    float y = landAt(postsAround(p, beyond, region));
+    // The first 48 m bend to the edge of the region, which has twice as many posts.
+    float2 q = clamp(p, -regionSide * 0.5, regionSide * 0.5), away = abs(p - q) / 48;
+    if (beyond && all(away < 1)) {
+        Posts near = postsAround(q, false, region), far = postsAround(q, true, region);
+        y += (blend(near, near.k).x - blend(far, far.k).x) * (1 - away.x) * (1 - away.y);
+    }
+    return y;
 }
 
 // The grass of the spring around the eye. The processor only names the beds of eight by eight tufts that are in view: each square of a

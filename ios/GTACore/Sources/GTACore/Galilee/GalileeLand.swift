@@ -1,6 +1,8 @@
 // The ground of the region around the square of the village: port of src/galilee-land-grid.ts, galilee-land.ts and
 // galilee-land-scenery.ts. 1584 patches of 768 m in 100 sections, each patch with a cell of 12 to 192 m by its distance.
 // Neighbours meet without cracks or skirts, and a vertex slides to the coarser shape before its patch changes.
+// With the wider land there is no such square: 56 by 56 patches go with him, one level coarser at the far end, and what he leaves
+// behind is built again before him.
 import Foundation
 
 /// Seventy-two bytes, eighteen floats. Colours are linear.
@@ -22,11 +24,13 @@ public struct LandBand: Sendable {
             : [(310, 530, 656), (1040, 1550, 1740), (2580, 3750, 4060), (5900, 7900, 8300)]
         return v.map { LandBand(start: $0.0, end: $0.1, load: $0.2) }
     }
+    /// The far end of the wider land, where the haze already hides most of it.
+    static func last(mobile: Bool) -> LandBand { mobile ? LandBand(start: 7800, end: 9400, load: 9900) : LandBand(start: 11200, end: 13400, load: 14000) }
 }
 
 public final class GalileeLand {
     public static let half = 15360.0, core = 1536.0, patch = 768.0, scenery = 3072.0
-    static let steps = [12, 24, 48, 96, 192], rings = [72.0, 216, 432, 792, 1176, 1632, 2256, 3072], width = 40, group = 4
+    static let steps = [12, 24, 48, 96, 192, 384], rings = [72.0, 216, 432, 792, 1176, 1632, 2256, 3072], group = 4
 
     /// Sixteen patches, drawn at once. Upload it again when `revision` changes.
     public struct Section: Sendable {
@@ -41,7 +45,8 @@ public final class GalileeLand {
     }
 
     struct Patch {
-        let id, x, z, section: Int
+        let id, section: Int
+        var x, z: Int
         var level = 4, next = 4, sides = -1
         var vertices: [LandVertex] = [], indices: [UInt32] = []
         var bottom = Double.infinity, top = -Double.infinity
@@ -50,6 +55,10 @@ public final class GalileeLand {
     public private(set) var sections: [Section] = []
     public let bands: [LandBand]
     private let terrain: Terrain, hills: [[Int16]], budget: Int
+    /// Patches on a side, and whether they go with him.
+    private let width: Int, isEndless: Bool
+    /// Column and row of the first patch, counted from the middle of the world.
+    private var first = (x: 0, z: 0)
     private var rim: [Int: LandVertex] = [:]
     private(set) var grid: [Patch?] = []
     private var x = 0.0, z = 0.0, queue: [Int] = [], cursor = 0
@@ -61,14 +70,16 @@ public final class GalileeLand {
     public init(_ galilee: Galilee, village: [MeshChunk], mobile: Bool, at eye: Vec2 = Vec2(0, 0)) {
         terrain = galilee.terrain
         hills = galilee.hills
-        bands = LandBand.all(mobile: mobile)
+        isEndless = terrain.wider != nil
+        bands = LandBand.all(mobile: mobile) + (isEndless ? [LandBand.last(mobile: mobile)] : [])
         budget = mobile ? 550 : 980
+        width = isEndless ? 56 : 40
         readRim(village)
-        let w = Self.width
+        let w = width
+        first = isEndless ? (Self.first(eye.x, w), Self.first(eye.z, w)) : (-20, -20)
         for row in 0..<w { for col in 0..<w {
-            let x = col * 768 - 15360, z = row * 768 - 15360
-            let inner = x >= -1536 && z >= -1536 && x < 1536 && z < 1536
-            grid.append(inner ? nil : Patch(id: row * w + col, x: x, z: z, section: row / Self.group * (w / Self.group) + col / Self.group))
+            let x = Self.place(col, from: first.x, w) * 768, z = Self.place(row, from: first.z, w) * 768
+            grid.append(Self.isVillage(x, z) ? nil : Patch(id: row * w + col, section: row / Self.group * (w / Self.group) + col / Self.group, x: x, z: z))
         } }
         (x, z) = (eye.x, eye.z)
         var known: [Int: Int] = [:]
@@ -81,6 +92,11 @@ public final class GalileeLand {
                 sections.append(Section(id: t.section))
             }
             sections[known[t.section]!].tiles.append(i)
+        }
+        // A section that lies under the village now may lie elsewhere later.
+        if isEndless {
+            sections = (0..<w / Self.group * (w / Self.group)).map { Section(id: $0) }
+            for i in 0..<w * w { sections[i / w / Self.group * (w / Self.group) + i % w / Self.group].tiles.append(i) }
         }
         for i in grid.indices where grid[i] != nil { build(i, sides: edgeCode(i)) }
         for i in sections.indices { join(i) }
@@ -96,9 +112,10 @@ public final class GalileeLand {
             (t.vertices, t.indices, t.sides) = ([], [], -1)
             grid[i] = t
             touched.append(i)
-            for side in 0..<4 { if let o = Self.neighbour(i, side), grid[o] != nil { touched.append(o) } }
+            for side in 0..<4 { if let o = neighbour(i, side), grid[o] != nil { touched.append(o) } }
         }
-        if (x - p.x) * (x - p.x) + (z - p.z) * (z - p.z) >= 256 { select(p, change) }
+        let emptied = isEndless ? slide(p, &touched) : []
+        if !((x - p.x) * (x - p.x) + (z - p.z) * (z - p.z) < 256) { select(p, change) }
         var left = budget
         while cursor < queue.count {
             let i = queue[cursor], n = 768 / Self.steps[grid[i]!.next] + 1, cost = n * n
@@ -107,7 +124,8 @@ public final class GalileeLand {
             cursor += 1
             left -= cost
         }
-        if touched.isEmpty { return [] }
+        if touched.isEmpty && emptied.isEmpty { return [] }
+        dirty.formUnion(emptied)
         for i in Set(touched) {
             let sides = edgeCode(i)
             if grid[i]!.sides == sides { continue }
@@ -118,6 +136,45 @@ public final class GalileeLand {
         let changed = sections.indices.filter { dirty.contains(sections[$0].id) }
         for i in changed { join(i) }
         return changed
+    }
+
+    // MARK: The land that goes with him
+
+    /// Whole sections, so that one is drawn again only when all of it moved.
+    private static func first(_ v: Double, _ width: Int) -> Int { Int((v / (patch * Double(group))).rounded()) * group - width / 2 }
+    private static func wrap(_ v: Int, _ width: Int) -> Int { ((v % width) + width) % width }
+    /// The column of the world that a column of the grid holds: the same patch keeps its place while it is in reach.
+    private static func place(_ slot: Int, from first: Int, _ width: Int) -> Int { first + wrap(slot - width / 2 - first, width) }
+    private static func isVillage(_ x: Int, _ z: Int) -> Bool { x >= -1536 && z >= -1536 && x < 1536 && z < 1536 }
+
+    /// Gives the patches that he left behind their new places before him. Returns the sections that changed.
+    private func slide(_ p: Vec2, _ touched: inout [Int]) -> Set<Int> {
+        let w = width, next = (x: Self.first(p.x, w), z: Self.first(p.z, w))
+        // Half a section of play: walking to and fro over a border does not build it again each time.
+        let far = max(abs(p.x - Double(first.x + w / 2) * 768), abs(p.z - Double(first.z + w / 2) * 768))
+        if next == first || far < 2300 { return [] }
+        first = next
+        var moved = Set<Int>(), ids: [Int] = []
+        for row in 0..<w { for col in 0..<w {
+            let x = Self.place(col, from: next.x, w) * 768, z = Self.place(row, from: next.z, w) * 768, i = row * w + col
+            if let t = grid[i], t.x == x, t.z == z { continue }
+            if grid[i] == nil && Self.isVillage(x, z) { continue }
+            let section = row / Self.group * (w / Self.group) + col / Self.group
+            moved.insert(section)
+            ids.append(i)
+            guard !Self.isVillage(x, z) else { grid[i] = nil; continue }
+            var t = Patch(id: i, section: section, x: x, z: z)
+            t.level = level(distance(t, p.x, p.z))
+            t.next = t.level
+            grid[i] = t
+        } }
+        for i in ids {
+            if grid[i] != nil { touched.append(i) }
+            for side in 0..<4 { if let o = neighbour(i, side), grid[o] != nil { touched.append(o) } }
+        }
+        // What was waiting may be another place now.
+        x = .infinity
+        return moved
     }
 
     private func level(_ d: Double) -> Int { bands.firstIndex { d < $0.load } ?? bands.count }
@@ -146,7 +203,13 @@ public final class GalileeLand {
     // MARK: Patches
 
     /// West, south, east, north; nil beyond the map.
-    static func neighbour(_ id: Int, _ side: Int) -> Int? {
+    private func neighbour(_ id: Int, _ side: Int) -> Int? {
+        if isEndless {
+            // The two edges of the grid touch in memory, not in the world.
+            let col = Self.place(id % width, from: first.x, width) + [-1, 0, 1, 0][side], row = Self.place(id / width, from: first.z, width) + [0, 1, 0, -1][side]
+            guard col >= first.x, col < first.x + width, row >= first.z, row < first.z + width else { return nil }
+            return Self.wrap(row + width / 2, width) * width + Self.wrap(col + width / 2, width)
+        }
         switch side {
         case 0: return id % width > 0 ? id - 1 : nil
         case 1: return id < width * (width - 1) ? id + width : nil
@@ -159,7 +222,7 @@ public final class GalileeLand {
     private func edgeCode(_ i: Int) -> Int {
         var packed = 0
         for side in 0..<4 {
-            guard let o = Self.neighbour(i, side) else { continue }
+            guard let o = neighbour(i, side) else { continue }
             packed |= max(0, grid[i]!.level - (grid[o]?.level ?? 0)) << (side * 3)
         }
         return packed
@@ -213,7 +276,7 @@ public final class GalileeLand {
         } }
         // Beyond the surveyed square: eight rings of hills, only seen.
         let border = [t.x == -15360, t.z + 768 == 15360, t.x + 768 == 15360, t.z == -15360]
-        for side in 0..<4 where border[side] {
+        for side in 0..<4 where border[side] && !isEndless {
             let start = [0, n * row, row * row - 1, n][side], delta = [row, 1, -row, -1][side]
             var inner = start, stride = delta
             for ring in Self.rings.indices {
@@ -239,7 +302,8 @@ public final class GalileeLand {
         s.indices.removeAll(keepingCapacity: true)
         s.castsShadow = false
         for id in s.tiles {
-            let t = grid[id]!, first = UInt32(s.vertices.count)
+            guard let t = grid[id] else { continue }
+            let first = UInt32(s.vertices.count)
             s.vertices += t.vertices
             for k in t.indices { s.indices.append(k + first) }
             (bottom, top) = (min(bottom, t.bottom), max(top, t.top))
@@ -247,7 +311,7 @@ public final class GalileeLand {
             (x1, z1) = (max(x1, Double(t.x) + Self.patch), max(z1, Double(t.z) + Self.patch))
             s.castsShadow = s.castsShadow || t.level <= 1
         }
-        if x0 == -Self.half || z0 == -Self.half || x1 == Self.half || z1 == Self.half {
+        if !isEndless && (x0 == -Self.half || z0 == -Self.half || x1 == Self.half || z1 == Self.half) {
             let k = 1 + Self.scenery / Self.half
             (x0, z0, x1, z1) = (min(x0, x0 * k), min(z0, z0 * k), max(x1, x1 * k), max(z1, z1 * k))
         }
@@ -268,12 +332,13 @@ public final class GalileeLand {
         if edge, let own = rim[x + z * 65536] {
             v = own
         } else {
-            let dx = (east - west) / (abs(x) == 15360 ? 24 : 48), dz = (south - north) / (abs(z) == 15360 ? 24 : 48)
+            let dx = (east - west) / (abs(x) == 15360 && !isEndless ? 24 : 48), dz = (south - north) / (abs(z) == 15360 && !isEndless ? 24 : 48)
             v = Self.shade(px, y, pz, dx, dz, (west + east + north + south - 4 * y) / 96)
         }
         let gx = x / 12, gz = z / 12, q = gx | gz, b = q & -q
         (v.rise, v.start, v.end) = (0, 0, 1)
-        if edge || b == 0 || b >= 16 { return v }
+        // The coarsest points belong to every level: 192 m on the closed land, 384 m on the endless one.
+        if edge || b == 0 || b >= 1 << bands.count { return v }
         // Born at this step, the point is the middle of a coarser edge or of its diagonal.
         let step = Double(b * 12), band = bands[b.trailingZeroBitCount]
         let sx = gx & b != 0 ? step : 0, sz = gz & b != 0 ? step : 0

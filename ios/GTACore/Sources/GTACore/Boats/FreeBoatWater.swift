@@ -46,7 +46,8 @@ final class FreeBoatWater {
         self.terrain = terrain
         self.boats = boats
         contacts = BoatContacts(boats)
-        limit = terrain.size * 0.5 - 60
+        // The whole lake is open to a lent boat as soon as the region is there.
+        limit = terrain.wider != nil ? .infinity : terrain.extent * 0.5 - 60
         ships = Fleet.plans.indices.map { HullShape(HullShape.rim, .fleet, boat: $0) }
         // A lent boat never stops in the place of a tied one, even while that one is away.
         slips = ([Fleet.skiff] + Fleet.tied).map { let b = Fleet.plans[$0]; return HullShape(HullShape.rim, .pier).set(b.x, b.z, cos(b.rot), sin(b.rot), scale: b.scale) }

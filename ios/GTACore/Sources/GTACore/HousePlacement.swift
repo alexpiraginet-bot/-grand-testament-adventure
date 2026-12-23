@@ -7,9 +7,10 @@ public func renderedGroundHeight(_ t: Terrain, _ x: Double, _ z: Double, segment
     let wider = max(abs(x), abs(z)) > t.size / 2 && t.region != nil
     let size = wider ? t.extent : t.size
     let step = wider ? t.step : t.size / Double(segments ?? t.n - 1)
-    let limit = (wider ? size / step : Double(segments ?? t.n - 1)) - 1e-8
-    let gx = min(limit, max(0, (x + size / 2) / step))
-    let gz = min(limit, max(0, (z + size / 2) / step))
+    let isEndless = wider && t.wider != nil, first = isEndless ? -Double.infinity : 0
+    let limit = isEndless ? .infinity : (wider ? size / step : Double(segments ?? t.n - 1)) - 1e-8
+    let gx = min(limit, max(first, (x + size / 2) / step))
+    let gz = min(limit, max(first, (z + size / 2) / step))
     let ix = floor(gx), iz = floor(gz)
     let fx = gx - ix, fz = gz - iz
     let x0 = ix * step - size / 2, z0 = iz * step - size / 2

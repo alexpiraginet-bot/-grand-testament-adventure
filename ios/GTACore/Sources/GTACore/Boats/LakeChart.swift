@@ -38,7 +38,8 @@ final class LakeChart {
     init(_ terrain: Terrain, gate: Vec2, piers: [(x: Double, z: Double, length: Double, half: Double)], story: Vec2?, ports plans: [RegionalPort] = []) {
         self.terrain = terrain
         self.gate = gate
-        limit = terrain.extent * 0.5 - 65
+        // Where the land goes on, only the shore ends the water.
+        limit = terrain.wider != nil ? .infinity : terrain.extent * 0.5 - 65
         // The whole drift of a boat at work is kept free, with its length and its beam.
         var lanes = Fleet.plans.enumerated().filter { $0.offset != Fleet.skiff }.map { id, plan in
             let along = plan.drift + 3.08 * plan.scale

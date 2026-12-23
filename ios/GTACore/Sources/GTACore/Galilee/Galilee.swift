@@ -21,8 +21,10 @@ public final class Galilee {
     /// The stalls, wells and benches of the towns. Their ids continue those of the village.
     public let stations: [Station]
     public var homes: [Dwelling] { towns.flatMap(\.homes) }
-    /// Metres above the lake beyond the surveyed square, for `GalileeLand`: 8 rings of 4 sides.
+    /// Metres above the lake beyond the surveyed square, for `GalileeLand`: 8 rings of 4 sides. Not used with the wider land.
     let hills: [[Int16]]
+    /// Mountains, valleys and rivers of the wider land that have a name on the map.
+    public let landNames: [MapName]
 
     private struct File: Decodable {
         struct Town: Decodable {
@@ -42,25 +44,48 @@ public final class Galilee {
         }
         let firstHome, firstStation: Int, towns: [Town], stations: [Stall], hills: [[Int16]]
     }
+    /// ios/Dados/mundo.json, written by ios/tools/mundo/gerar-mundo.mjs.
+    private struct Beyond: Decodable {
+        struct Town: Decodable { let id: String, square: [Double], lots: [[Double]], streets: [File.Town.Street] }
+        struct Mark: Decodable { let id, name: String, at: [Double] }
+        let towns: [Town], trails: [GalileeRoad], marks: [Mark]
+    }
     public enum Problem: Error { case places(String) }
 
     /// `field` is public/world/galilee-r17.bin, `roads` is src/data/galilee-roads-r17.json, `places` is ios/Dados/galileia.json.
-    /// `terrain` is that of the village and stays extended.
-    public init(_ terrain: Terrain, field: Data, roads: Data, places: Data) throws {
-        terrain.extend(try GalileeField(field, core: terrain))
+    /// `terrain` is that of the village and stays extended. `relief` and `beyond` are ios/Dados/mundo.bin and mundo.json: with both the
+    /// land goes on around the region, with six more towns.
+    public init(_ terrain: Terrain, field: Data, roads: Data, places: Data, relief: Data? = nil, beyond: Data? = nil) throws {
+        let region = try GalileeField(field, core: terrain)
+        terrain.extend(region)
+        var wide: Beyond?
+        if let relief, let beyond {
+            wide = try JSONDecoder().decode(Beyond.self, from: beyond)
+            terrain.widen(try WiderField(relief, region: region))
+        }
         self.terrain = terrain
-        self.roads = try GalileeRoad.catalogue(roads)
+        self.roads = try GalileeRoad.catalogue(roads) + (wide?.trails ?? [])
         network = RoadNetwork(self.roads + GalileeRoad.access)
         let file = try JSONDecoder().decode(File.self, from: places)
         var id = file.firstHome
-        towns = try file.towns.map { town in
-            guard let site = GalileeSite.all.first(where: { $0.id == town.id }), town.lots.allSatisfy({ $0.count == 7 }) else { throw Problem.places(town.id) }
-            let homes = town.lots.map { v -> Dwelling in
+        func build(_ site: GalileeSite, _ lots: [[Double]], _ streets: [File.Town.Street]) throws -> GalileeTown {
+            guard lots.allSatisfy({ $0.count == 7 }) else { throw Problem.places(site.id) }
+            let homes = lots.map { v -> Dwelling in
                 defer { id += 1 }
                 return planDwelling(terrain, Building(x: v[0], z: v[1], w: v[2], d: v[3], h: v[4], rot: v[5], variant: Int(v[6])), id: id)
             }
-            return GalileeTown(site: site, homes: homes, streets: town.streets.map { ($0.width, $0.points.map { Vec2($0[0], $0[1]) }) })
+            return GalileeTown(site: site, homes: homes, streets: streets.map { ($0.width, $0.points.map { Vec2($0[0], $0[1]) }) })
         }
+        let near = try file.towns.map { town -> GalileeTown in
+            guard let site = GalileeSite.all.first(where: { $0.id == town.id }) else { throw Problem.places(town.id) }
+            return try build(site, town.lots, town.streets)
+        }
+        let far = try (wide?.towns ?? []).map { town -> GalileeTown in
+            guard let site = GalileeSite.beyond.first(where: { $0.id == town.id }), town.square == [site.square.x, site.square.z] else { throw Problem.places(town.id) }
+            return try build(site, town.lots, town.streets)
+        }
+        towns = near + far
+        landNames = (wide?.marks ?? []).filter { $0.at.count == 2 }.map { MapName(text: $0.name, at: Vec2($0.at[0], $0.at[1]), kind: .land) }
         stations = file.stations.enumerated().map { Self.station(file.firstStation + $0, $1) }
         guard file.hills.count == 32, file.hills.allSatisfy({ $0.count == 321 }) else { throw Problem.places("hills") }
         hills = file.hills

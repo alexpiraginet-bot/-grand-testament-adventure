@@ -5,8 +5,12 @@ import Foundation
 /// The files of the region, as the app bundles them.
 public struct RegionFiles: Sendable {
     public let field, roads, places: Data
+    /// The land around the region: mundo.bin and mundo.json. Without both the world ends where the survey does.
+    public let relief, beyond: Data?
     /// `field` is galilee-r17.bin, `roads` galilee-roads-r17.json and `places` galileia.json.
-    public init(field: Data, roads: Data, places: Data) { (self.field, self.roads, self.places) = (field, roads, places) }
+    public init(field: Data, roads: Data, places: Data, relief: Data? = nil, beyond: Data? = nil) {
+        (self.field, self.roads, self.places, self.relief, self.beyond) = (field, roads, places, relief, beyond)
+    }
 }
 
 public final class OpenRegion {

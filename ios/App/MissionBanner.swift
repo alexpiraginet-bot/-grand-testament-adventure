@@ -38,7 +38,7 @@ struct MissionPanel {
     private static func place(_ game: GameSimulation) -> String {
         let p = game.hero.pos, lake = game.world.episode.lugar
         if hypot(p.x, p.z) < 1200 || game.world.terrain.heightAt(p) < -0.5 { return lake }
-        return GalileeSite.all.first { hypot($0.square.x - p.x, $0.square.z - p.z) < 900 }?.name ?? "Galileia"
+        return GalileeSite.everywhere.first { hypot($0.square.x - p.x, $0.square.z - p.z) < 900 }?.name ?? landName(p)
     }
 }
 

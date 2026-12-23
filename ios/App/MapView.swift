@@ -7,8 +7,8 @@ struct MapSheet {
     let picture: Image?
     /// The village, and the whole square that can be walked.
     let size, extent: Double
-    /// Relief of the region, and its roads in runs of 24 points.
-    let relief: Image?
+    /// Relief of the region, that of the wider land around it, and the roads in runs of 24 points.
+    let relief, wider: Image?
     /// The whole region as old paper, for the small map of the play.
     let paper: Image?
     let roads: [(low: Vec2, high: Vec2, width: Double, path: [Vec2])]
@@ -16,6 +16,8 @@ struct MapSheet {
     let houses: [(at: Vec2, path: [Vec2])]
     let stalls: [(at: Vec2, path: [Vec2])]
     let routes: [Segment]
+    /// Mountains, valleys and rivers around the region.
+    let landNames: [MapName]
 
     init(_ game: GameSimulation) {
         let world = game.world
@@ -23,7 +25,9 @@ struct MapSheet {
         extent = world.terrain.extent
         let lanes = world.galilee?.lanes ?? [], drawn = ReliefMap(world.terrain, lanes: lanes)
         relief = world.terrain.region.flatMap { let p = $0.picture(); return Self.image(p.rgba, p.side) }
+        wider = world.terrain.wider.flatMap { let p = $0.picture(); return Self.image(p.rgba, p.side) }
         paper = Self.image(drawn.rgba, drawn.side)
+        landNames = world.galilee?.landNames ?? []
         roads = lanes.flatMap { lane in
             stride(from: 0, to: lane.points.count - 1, by: 24).map { i in
                 let run = Array(lane.points[i...min(i + 24, lane.points.count - 1)])
@@ -58,7 +62,10 @@ struct MapSheet {
         let near = f.world(0, 0), far = f.world(f.width, f.height)
         // The finer picture of the village only where nothing else is in sight, so that no seam shows.
         let isInside = max(abs(near.x), abs(near.z), abs(far.x), abs(far.z)) < size / 2
-        if let relief, !isInside { lay(relief, extent, c, f) } else if let picture { lay(picture, size, c, f) }
+        if let relief, !isInside {
+            if let wider { lay(wider, extent, c, f) }
+            lay(relief, min(extent, GalileeField.size), c, f)
+        } else if let picture { lay(picture, size, c, f) }
         let gap = 6 + 2 / ppm
         for border in [true, false] {
             let color = border ? Theme.ink.opacity(0.45) : Theme.onAction.opacity(ppm < 0.4 ? 1 : 0.8)
@@ -290,6 +297,12 @@ struct MapPage: View {
             marks.append(p)
             // The names of the towns help from afar, where the streets are too small to be read.
             if m.kind == .town, f.pointsPerMetre < 0.55 { labels.append((m.pin.label.replacingOccurrences(of: "Praça de ", with: ""), p)) }
+        }
+        if f.pointsPerMetre < 0.2 {
+            for name in sheet.landNames {
+                let p = point(f, name.at)
+                if isSeen(p) { labels.append((name.text, p)) }
+            }
         }
         if f.pointsPerMetre > 0.3 {
             for p in model.foundPlaces {

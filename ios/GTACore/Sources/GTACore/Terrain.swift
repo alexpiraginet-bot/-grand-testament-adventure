@@ -62,6 +62,8 @@ public final class Terrain {
     public let h: [Float]
     /// The open region around this square, when it has been loaded.
     public private(set) var region: GalileeField?
+    /// The land around the region, when it has been loaded. With it the world has no edge.
+    public private(set) var wider: WiderField?
 
     public convenience init(meta: WorldMeta, cm: [Int16]) throws {
         try self.init(meta: meta, n: meta.n, size: meta.size, step: meta.step, cm: cm)
@@ -79,13 +81,19 @@ public final class Terrain {
 
     /// Opens the region: heights outside the square and `inside` then come from it.
     public func extend(_ field: GalileeField) { region = field }
+    /// Opens the land around the region.
+    public func widen(_ field: WiderField) { wider = field }
 
-    /// Side of everything that can be walked.
-    public var extent: Double { region == nil ? size : GalileeField.size }
+    /// Side of the land that has its own shape and things. With `wider` one can go on beyond it.
+    public var extent: Double { wider != nil ? WiderField.size : region == nil ? size : GalileeField.size }
 
     /// Bilinear between grid points, clamped at the edge.
     public func heightAt(_ x: Double, _ z: Double) -> Double {
-        if max(abs(x), abs(z)) > size / 2, let region { return region.heightAt(x, z) }
+        let far = max(abs(x), abs(z))
+        if far > size / 2, let region {
+            if far > GalileeField.size / 2, let wider { return wider.heightAt(x, z) }
+            return region.heightAt(x, z)
+        }
         let limit = Double(n) - 1.0001
         let gx = min(limit, max(0, (x + size / 2) / step))
         let gz = min(limit, max(0, (z + size / 2) / step))
@@ -109,7 +117,9 @@ public final class Terrain {
         return hypot(dx, dz) / (2 * e)
     }
 
+    /// Whether there is ground to go on. Only a map without the wider land has an edge.
     public func inside(_ x: Double, _ z: Double, margin: Double = 0) -> Bool {
+        if wider != nil { return x.isFinite && z.isFinite }
         let r = extent / 2 - margin
         return abs(x) <= r && abs(z) <= r
     }

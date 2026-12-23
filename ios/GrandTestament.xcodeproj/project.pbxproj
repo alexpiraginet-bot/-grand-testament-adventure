@@ -41,6 +41,10 @@
 			isa = PBXBuildFile;
 			fileRef = AD9B5A1BA16D5F89B13C9B31;
 		};
+		3224CD4A883E2EAFCCDC16E8 = {
+			isa = PBXBuildFile;
+			fileRef = 332FA83EECAA3CE0CD3B1F14;
+		};
 		3B12B9A139D01F07B612EE85 = {
 			isa = PBXBuildFile;
 			fileRef = 3B8B9ECE571567505A47DCC4;
@@ -52,6 +56,10 @@
 		4C8B3EBEFCFE6277C3E494FE = {
 			isa = PBXBuildFile;
 			fileRef = FBD3524341ADFA8FF4D511C9;
+		};
+		4FD3318B156C9AAF88DFA710 = {
+			isa = PBXBuildFile;
+			fileRef = 18AB26F9432B595D5EE73F02;
 		};
 		535B46352CAFD7C3D12AB235 = {
 			isa = PBXBuildFile;
@@ -201,6 +209,13 @@
 			path = Materiais;
 			sourceTree = "<group>";
 		};
+		18AB26F9432B595D5EE73F02 = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.json;
+			name = mundo.json;
+			path = Dados/mundo.json;
+			sourceTree = "<group>";
+		};
 		223932945788B9D531FC65BE = {
 			isa = PBXFileReference;
 			lastKnownFileType = file;
@@ -227,6 +242,13 @@
 			lastKnownFileType = text.json;
 			name = templo.json;
 			path = ../src/data/templo.json;
+			sourceTree = "<group>";
+		};
+		332FA83EECAA3CE0CD3B1F14 = {
+			isa = PBXFileReference;
+			lastKnownFileType = file;
+			name = mundo.bin;
+			path = Dados/mundo.bin;
 			sourceTree = "<group>";
 		};
 		35345F41C922B8235B38FC86 = {
@@ -570,6 +592,8 @@
 				575BEB8FBEF4237CDE7106FE,
 				85FA4624E9AEC6A3C5DD7152,
 				D1785DC8909224567F95895B,
+				332FA83EECAA3CE0CD3B1F14,
+				18AB26F9432B595D5EE73F02,
 				87AF278CC13F6175BDFD4101,
 				304542C40B60321A42CDEB4C,
 				8F0CEDB8C2473064B3BDFAE0,
@@ -704,6 +728,8 @@
 				853EA72FEE2E1C98F466D869,
 				14F2DC036261009850F79D0B,
 				E08F07314468DBCCBDABC715,
+				3224CD4A883E2EAFCCDC16E8,
+				4FD3318B156C9AAF88DFA710,
 				F0521839BC29F737836876D7,
 				9C83E0670EC0F7AFBBE3303B,
 				D50354397358A4AB8AFDB655,

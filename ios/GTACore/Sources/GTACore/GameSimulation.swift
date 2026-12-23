@@ -36,7 +36,7 @@ public struct Cafarnaum {
         let solids = scenery?.solids
         self.solids = solids
         // The ground grows before anything asks for its edges.
-        let galilee = try region.map { try Galilee(t, field: $0.field, roads: $0.roads, places: $0.places) }
+        let galilee = try region.map { try Galilee(t, field: $0.field, roads: $0.roads, places: $0.places, relief: $0.relief, beyond: $0.beyond) }
         self.galilee = galilee
         // The feet of the ladders and the run over the low walls stay free of goods.
         let free = RoofLadder.yards(homes) + StoneWalls.lanes((solids?.stones ?? []).map(Obstacle.init(baked:)))
@@ -239,7 +239,9 @@ public final class GameSimulation {
         market = people.map { [life] in MarketPlay($0.market, life) }
         region = world.galilee.map { [market] in OpenRegion(world, $0, market: market, catalog: people?.catalog, isDetailed: isDetailed) }
         region?.journey?.bind(save.id, village)
-        kept = VisitCheckpoint(extent: world.terrain.extent, margin: Self.margin)
+        // The wider land came later: it keeps the places that were saved in the region.
+        let isEndless = world.terrain.wider != nil
+        kept = VisitCheckpoint(extent: isEndless ? GalileeField.size : world.terrain.extent, margin: Self.margin, isEndless: isEndless)
         kept.bind(save.id, village)
         // He is led around everything that a walker meets, except people: they move on.
         var isOffRoad: (Double, Double) -> Bool = { _, _ in false }

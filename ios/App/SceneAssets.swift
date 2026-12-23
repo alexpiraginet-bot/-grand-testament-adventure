@@ -115,7 +115,7 @@ final class SceneAssets: @unchecked Sendable {
         planted = world.dressing.planted()
         soft = try SoftAssets(scenery, awnings: world.dressing.awnings, buffer: copy)
         let mobile = settings.tier < .maximo
-        let field = world.galilee.flatMap { RoadField($0.lanes, yards: $0.yards, mobile: mobile) }
+        let field = world.galilee.flatMap { RoadField($0.lanes, yards: $0.yards, mobile: mobile, half: $0.terrain.extent / 2) }
         roads = field
         roadPages = try field.map { try images.bytes($0.lookup, .rg8Unorm, side: $0.count) } ?? images.plain([0, 0, 0, 0])
         roadMap = try field.map { try images.bytes($0.picture, .rg8Unorm, side: $0.size) } ?? images.plain([0, 0, 0, 0])
@@ -123,8 +123,7 @@ final class SceneAssets: @unchecked Sendable {
             let worn = max(abs(p.x), abs(p.z)) < world.terrain.size / 2 ? scenery.worn(p) : 0
             return max(worn, field?.mask(p.x, p.z) ?? 0, 1.25 * (field?.yard(p.x, p.z) ?? 0))
         }
-        let far = meadow.far
-        regionHeights = try world.terrain.region.map { try images.heights($0.h, inland: far, side: GalileeField.n) } ?? images.plain([0, 0, 0, 0])
+        regionHeights = try ReliefTexels.all(world.terrain, meadow).map { try images.relief($0.texels, width: $0.side, height: $0.rows) } ?? images.plain([0, 0, 0, 0])
         region = try world.galilee.flatMap { galilee in
             try towns.map { try RegionAssets($0, galilee, floor: floor, device: device, images: images, halfTextures: settings.tier == .essencial, mobile: mobile, buffer: copy) }
         }
@@ -178,7 +177,8 @@ enum Resource {
     static func region() -> (files: RegionFiles, towns: GalileeScenery)? {
         guard let field = try? data("galilee-r17.bin"), let roads = try? data("galilee-roads-r17.json"), let places = try? data("galileia.json"), let baked = try? data("galileia.bin"),
               let towns = try? GalileeScenery(baked, inflate: { packed, _ in try (packed as NSData).decompressed(using: .zlib) as Data }) else { return nil }
-        return (RegionFiles(field: field, roads: roads, places: places), towns)
+        // Without the wider land the region has its old edge.
+        return (RegionFiles(field: field, roads: roads, places: places, relief: try? data("mundo.bin"), beyond: try? data("mundo.json")), towns)
     }
 
     static func data(_ path: String) throws -> Data {
@@ -390,6 +390,13 @@ final class TextureLoader {
         for i in h.indices { both[2 * i] = high[i]; both[2 * i + 1] = far[i] }
         both.withUnsafeBytes { texture.replace(region: MTLRegionMake2D(0, 0, n, n), mipmapLevel: 0, withBytes: $0.baseAddress!, bytesPerRow: n * 4) }
         return texture
+    }
+
+    /// The region and the wider land, one number of 32 bits for each post. It is read without filtering.
+    func relief(_ list: [Float], width: Int, height: Int) throws -> MTLTexture {
+        let t = try make(.r32Float, width, height, mipmaps: false)
+        list.withUnsafeBytes { t.replace(region: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0, withBytes: $0.baseAddress!, bytesPerRow: width * 4) }
+        return t
     }
 
     private func halves(_ list: [Float], side n: Int) throws -> [UInt16] {

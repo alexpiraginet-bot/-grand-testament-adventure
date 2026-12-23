@@ -26,7 +26,7 @@ struct MiniMap: View {
     private var map: some View {
         let middle = ReliefMap.middle(state.at, extent: sheet.extent)
         return ZStack {
-            ReliefPiece(sheet: sheet, middle: middle, names: MapName.all(near: state.at)).equatable()
+            ReliefPiece(sheet: sheet, middle: middle, names: MapName.all(near: state.at, land: sheet.landNames)).equatable()
             Canvas { c, size in bearings(c, MapPiece(side: size.width, middle: middle, extent: sheet.extent)) }
         }
         .frame(width: layout.side, height: layout.side)
@@ -41,7 +41,8 @@ struct MiniMap: View {
 
     /// The way when it is long enough to be seen, where he goes and what he marked, and his arrow.
     private func bearings(_ c: GraphicsContext, _ f: MapPiece) {
-        let here = f.point(state.at)
+        // Where the picture ends the arrow stays on its edge: the land goes on.
+        let here = f.held(state.at)
         if let first = state.route.first, let last = state.route.last, hypot(first.x - last.x, first.z - last.z) > 1200 {
             var way = Path()
             way.addLines(state.route.map(f.point))
