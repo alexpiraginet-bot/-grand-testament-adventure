@@ -139,7 +139,9 @@ final class RegionView {
     /// from America.
     var shrubs: PlantView.Wild? {
         guard let buffer = growth[index].buffer else { return nil }
-        return PlantView.Wild(buffer: buffer, runs: zip(batches, growth[index].runs).filter { $0.0.kind == .brush || $0.0.kind == .rush }.map { ($0.0.kind == .rush, $0.0.tier, $0.1) })
+        var runs: [(isRush: Bool, tier: Int, run: Range<Int>)] = []
+        for (batch, run) in zip(batches, growth[index].runs) where batch.kind == .brush || batch.kind == .rush { runs.append((batch.kind == .rush, batch.tier, run)) }
+        return PlantView.Wild(buffer: buffer, runs: runs)
     }
 
     // MARK: Towns and piers
