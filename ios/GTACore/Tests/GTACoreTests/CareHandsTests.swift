@@ -44,6 +44,29 @@ final class CareHandsTests: XCTestCase {
         XCTAssertLessThan(far, 0.15)
     }
 
+    /// To command he comes face to face with the man, and stands upright: his head over his hips, whatever his arm does.
+    func testHeCommandsFaceToFaceAndUpright() throws {
+        let p = try MissionPlayer("mc-sogra", step: 9), g = p.g, who = p.who("atormentado")
+        _ = try wrist(g)
+        var ways = 0
+        for from in [Vec2(-9.15, 242.36), Vec2(-9.15, 241.5), Vec2(-7.6, 243.2)] where g.canStand(from) && g.stage?.occupied(from.x, from.z, radius: 0.25) != true {
+            g.put(at: from, heading: heading(from: from, to: who.pos))
+            var isDone = false, plan = Care.Plan(.command, for: who, hold: 1.5)
+            plan.onTouch = { isDone = true }
+            XCTAssertTrue(g.care(plan), "\(from)")
+            XCTAssertTrue(p.run(12) { isDone }, "\(from), he is at \(g.hero.pos)")
+            p.run(0.4)
+            ways += 1
+            XCTAssertLessThan(distance(g.hero.pos, who.pos), 2.2, "\(from)")
+            XCTAssertLessThan(abs(turnBetween(g.hero.heading, heading(from: g.hero.pos, to: who.pos))), 0.2)
+            let rig = try XCTUnwrap(g.body?.rig), head = try XCTUnwrap(rig["Head"]).livePosition, hips = try XCTUnwrap(rig["Hips"]).livePosition
+            XCTAssertLessThan(hypot(head.x - hips.x, head.z - hips.z), 0.1, "he leans")
+            XCTAssertGreaterThan(try wrist(g).y - g.motion.y, 1.15, "his arm is not raised")
+            p.run(4) { !g.care.isActive }
+        }
+        XCTAssertGreaterThan(ways, 1)
+    }
+
     /// In the crowd at the door people stand in his way. He finds a place beside the one who waits for him, and where he is
     /// shut in between jars and shoulders the player hears of it soon.
     func testHeFindsHisWayToSomebodyInTheCrowd() throws {

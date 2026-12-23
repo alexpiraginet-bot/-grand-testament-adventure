@@ -17,7 +17,7 @@ struct FrameUniforms {
     var origin = Float4(0, 0, 0, 0), roads = Float4(0, 0, 0, 0)
     /// The breeze under a clear sky, for which every loop was made.
     var air = Float4(1, 0, 1, 0), weather = Float4(0, 0, 0, 0), roof = Float4(0, 0, 0, 0)
-    var porch = Float4(0, 0, 0, 0), yard = Float4(0, 0, 0, 0), eaves = Float4(0, 0, 0, 0)
+    var porch = Float4(0, 0, 0, 0), yard = Float4(0, 0, 0, 0), eaves = Float4(0, 0, 0, 0), grace = Float4(0, 0, 0, 0)
 
     /// Metres from the hero to the edge of each map of shadows, as in `sunlight` of Shaders.metal.
     static let halves: [Float] = [24, 110]

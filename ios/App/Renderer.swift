@@ -225,12 +225,16 @@ struct FrameState {
         let place = Vec2(s.hero.position.x, s.hero.position.z), glow = Hearths.glow(day, time: s.time)
         u.glow = light(glow, 0)
         halos = assets.hearths.pierHalos(glow.z, hero: place)
-        if let fire = assets.hearths.light(s.life, hero: place, time: s.time, stands: s.stage.lamps) {
+        let fire = assets.hearths.light(s.life, hero: place, time: s.time, stands: s.stage.lamps)
+        if let fire {
             u.lamp = light(fire.at, fire.strength)
             halos.append(fire.halo)
-        } else if let grace = s.grace, grace.strength > 0.004 {
-            // Soft, from above both of them, so that it lies on the faces as on the hands and burns on neither. By day it is hardly seen.
-            u.lamp = light(grace.at.float3 + Float3(0, 0.78, 0), Float(1.15 * grace.strength))
+        }
+        if let grace = s.grace, grace.strength > 0.004 {
+            // Soft, from above both of them, so that it lies on the faces as on the hands and burns on neither. By day it is hardly
+            // seen, and close to a lamp that burns there is no need of it.
+            let at = grace.at.float3, away = fire.map { hypot(Double($0.at.x - at.x), Double($0.at.z - at.z)) } ?? 9
+            u.grace = light(at + Float3(0, 0.78, 0), Float(1.15 * grace.strength * smoothstep(away, 1.2, 2.8)))
         }
         let soil = assets.soil
         u.soil = Float4(Float(soil.x), Float(soil.z), Float(soil.width), Float(soil.depth))

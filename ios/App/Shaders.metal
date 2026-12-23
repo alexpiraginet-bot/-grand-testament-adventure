@@ -29,6 +29,7 @@ struct Frame {
     float4 porch;        // the same for its porch
     float4 yard;         // the same for the whole house
     float4 eaves;        // height of the underside of both slabs, of the floor, and of the terrace
+    float4 grace;        // the soft light over an act of care, and its strength
 };
 
 /// At ten kilometres from the village a float has steps of one millimetre. Both matrices start at `origin`, near the eye.
@@ -161,11 +162,14 @@ static float3 bounced(float3 albedo, float3 n, constant Frame &f) {
 }
 
 /// The fire of the room, as the point light of src/village-furnishings.ts: nothing beyond 4.6 m.
-static float3 hearth(float3 albedo, float3 n, float3 world, constant Frame &f) {
-    if (f.lamp.w <= 0) return 0;
-    float3 l = f.lamp.xyz - world;
+static float3 flame(float4 fire, float3 albedo, float3 n, float3 world) {
+    if (fire.w <= 0) return 0;
+    float3 l = fire.xyz - world;
     float d = max(length(l), 0.1), fade = saturate(1 - pow(d / 4.6f, 4.0f));
-    return albedo / M_PI_F * float3(1, 0.3712, 0.0823) * (f.lamp.w * saturate(dot(n, l / d)) * pow(d, -1.83f) * fade * fade);
+    return albedo / M_PI_F * float3(1, 0.3712, 0.0823) * (fire.w * saturate(dot(n, l / d)) * pow(d, -1.83f) * fade * fade);
+}
+static float3 hearth(float3 albedo, float3 n, float3 world, constant Frame &f) {
+    return flame(f.lamp, albedo, n, world) + flame(f.grace, albedo, n, world);
 }
 
 /// The air of the lake: haze over the hills and, by day, the dust of the streets, which glows towards the sun.
