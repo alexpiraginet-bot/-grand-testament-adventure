@@ -27,7 +27,7 @@ Também nesta pasta: [`ARQUITETURA.md`](ARQUITETURA.md), [`REFERENCIAS.md`](REFE
 ## Abrir no Xcode
 
 1. Num Mac com Xcode 26, clone o repositório.
-2. Ponha em `ios/PrivateAssets` as 15 malhas privadas listadas em `ios/Dados/corpos.json`, `discipulos.json` e `animais.json`.
+2. Ponha em `ios/PrivateAssets` as malhas privadas listadas em `ios/Dados/corpos.json`, `discipulos.json`, `animais.json` e `pessoas.json`.
    Só elas: a pasta entra inteira no app, e `gerar-projeto.mjs` recusa qualquer outra. Sem o herói o app abre, mostra o erro e
    oferece "Tentar novamente".
 3. Gere a vila, a região e o Templo a partir dos módulos originais, com o Node 24: `npm ci`, e depois `assar-cenario.mjs`,
@@ -71,7 +71,7 @@ wsl -d swift-gta -u root -- bash /mnt/d/BentoLabs/00-Ferramentas/swift-wsl/testa
 | `node ios/tools/gerar-projeto.mjs` | regrava o projeto do Xcode depois de mudar recursos ou ajustes de compilação |
 | `node ios/tools/mapear-modulos.mjs` | regrava o mapa e aponta módulo novo sem destino |
 | `node ios/tools/importar-corpo.mjs` | copia o corpo novo de Jesus, privado, com bytes e SHA-256 conferidos |
-| `node ios/tools/importar-discipulos.mjs`, `importar-animais.mjs` | idem para os quatro discípulos e os animais |
+| `node ios/tools/importar-discipulos.mjs`, `importar-pessoas.mjs`, `importar-animais.mjs` | idem para os quatro discípulos, os moradores novos e os animais |
 | `bash ios/tools/previa/previa.sh` | desenha o app neste PC, sem Mac: [`tools/previa`](tools/previa/LEIA-ME.md) |
 | `bash ios/tools/oficina/oficina.sh` | refaz peças, redes e tecidos no Blender: [`tools/oficina`](tools/oficina/LEIA-ME.md) |
 

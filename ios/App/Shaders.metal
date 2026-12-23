@@ -1508,7 +1508,11 @@ static float3 dressed(float3 texel, PersonVaryings in) {
     float edge = 0.0075, line = in.band.w * smoothstep(0.75, 1.0, in.cloth.z) * (1 - smoothstep(edge - width, edge + width, abs(abs(in.cloth.x) - 0.047)));
     // Folds are deeper in the dark textures than light wool shows them.
     float3 gain = mix(in.gain.rgb, in.band.rgb, line * 0.92f) * pow(max(ratio, 0.12f), -0.32f);
-    float3 out = mix(own(texel, in), texel * gain, amount);
+    // A deep dye has almost none of one colour: multiplied up to light wool, the little there is in a worn hem would glow.
+    float3 dye = in.mean.rgb;
+    float deep = smoothstep(0.6, 0.85, 1 - min(dye.r, min(dye.g, dye.b)) / max(dye.r, max(dye.g, dye.b)));
+    float3 wool = mix(texel, light * dye / dot(dye, float3(0.2126, 0.7152, 0.0722)), deep);
+    float3 out = mix(own(texel, in), wool * gain, amount);
     // The red scarf of one figure has another colour on each woman.
     float scarf = in.veil.w > 0 ? smoothstep(0.64, 0.76, hue.r) * smoothstep(0.004, 0.012, light) : 0;
     return mix(out, in.veil.rgb * pow(light / max(in.veil.w, 0.001f), 0.72f), scarf);

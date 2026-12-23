@@ -75,6 +75,34 @@ final class StreetCastingTests: XCTestCase {
         XCTAssertEqual(c.mean, 0.2 * 0.2126 + 0.15 * 0.7152 + 0.1 * 0.0722, accuracy: 1e-5)
         XCTAssertEqual(c.limb, 0.12)
         XCTAssertEqual(c.lift, 1.72, accuracy: 1e-4)
+        XCTAssertFalse((0..<40).contains { clothLook(figure: "mercador", palette: 2, male: true, id: $0, tones: try? JSONDecoder().decode(PersonTones.self, from: json)).hasBands })
+    }
+
+    func testTheDyeGoesDownToTheHemOfALongRobe() throws {
+        let rig = try XCTUnwrap(Self.catalog.people["mercador"]).rig, robe = PersonClothes(hem: 0.0966, neckline: 0.8503)
+        func strength(_ y: Double, _ clothes: PersonClothes?) -> Float {
+            PersonMesh.dyeStrength(SkinnedVertex(px: 0.04, py: Float(y * rig.height), pz: 0.1, nx: 0, ny: 0, nz: 1, u: 0, v: 0, joints: .zero,
+                                                 weights: Float4Packed(x: 1, y: 0, z: 0, w: 0)), rig, clothes)
+        }
+        for y in [0.105, 0.2, 0.3, 0.5, 0.8] { XCTAssertEqual(strength(y, robe), 1, "\(y)") }
+        for y in [0.05, 0.085, 0.86] { XCTAssertEqual(strength(y, robe), 0, "\(y)") }
+        XCTAssertEqual(strength(0.2, nil), 0, "the knee-length tunic of the web version")
+    }
+
+    func testTheSleeveIsMeasuredAlongTheArmAndAWideSkirtIsNoArm() throws {
+        let rig = try XCTUnwrap(Self.catalog.people["mercador"]).rig, robe = PersonClothes(hem: 0.0966, neckline: 0.8503, sleeve: [0.1, 0.1])
+        let sleeves = try XCTUnwrap(PersonSleeves(rig, robe)), hips = try XCTUnwrap(rig.joints.firstIndex { $0.name == "Hips" })
+        let elbow = try XCTUnwrap(rig.joints.firstIndex { $0.name == "LeftForeArm" }), hand = try XCTUnwrap(rig.joints.first { $0.name == "LeftHand" }).pivot
+        let from = rig.joints[elbow].pivot, length = zip(from, hand).map { ($0 - $1) * ($0 - $1) }.reduce(0, +).squareRoot()
+        func strength(_ p: [Double], _ joint: Int) -> Float {
+            PersonMesh.dyeStrength(SkinnedVertex(px: Float(p[0]), py: Float(p[1]), pz: Float(p[2]), nx: 0, ny: 0, nz: 1, u: 0, v: 0, joints: .init(UInt8(joint), 0, 0, 0),
+                                                 weights: Float4Packed(x: 1, y: 0, z: 0, w: 0)), rig, robe, sleeves)
+        }
+        func onForearm(_ up: Double) -> [Double] { zip(hand, from).map { $0 + ($1 - $0) * up / length } }
+        XCTAssertEqual(strength(onForearm(0.13), elbow), 1)
+        XCTAssertEqual(strength(onForearm(0.07), elbow), 0)
+        XCTAssertEqual(strength([0.3, 0.7, 0.05], hips), 1, "the side of a wide robe")
+        XCTAssertNil(PersonSleeves(rig, nil))
     }
 
     func testTheStreetDrawsThem() {

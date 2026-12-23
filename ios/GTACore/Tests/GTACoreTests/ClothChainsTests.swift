@@ -226,19 +226,23 @@ final class ClothChainsTests: XCTestCase {
     }
 
     /// The private models, where they are: names, order and parents are those that the layers know, and the new joints fit in the shader.
-    /// The friends also keep every place of the old skeleton; the hero has a new body and only the same bones.
+    /// All five have new bodies: the same bones in other proportions. The friends also rest with their arms at another angle.
     func testTheNewModelsKeepTheOldSkeleton() throws {
         for (new, old, clip) in [("heroi", "heroi", "walk"), ("andre", "andre-fina", "walk"), ("joao", "joao-fina", "walk"), ("tiago", "tiago-fina", "walk"), ("simao", "simao-fina", "simao-walk-r11")] {
             for far in ["", "-4096", "-medio", "-longe"] {
-                guard let data = try? Repo.data("ios/oficina-privada/novo/\(new)\(far).glb"), let before = try? Repo.data("ios/PrivateAssets/\(old).glb") else { continue }
+                let isHero = new == "heroi"
+                guard let data = try? Repo.data("ios/oficina-privada/novo/\(isHero ? "" : "discipulos/")\(new)\(far).glb"),
+                      let before = try? Repo.data(isHero ? "ios/PrivateAssets/heroi.glb" : "ios/oficina-privada/antigos/\(old).glb") else { continue }
                 let a = try SkinnedModel(glb: before, walk: clip), b = try SkinnedModel(glb: data, walk: clip)
                 XCTAssertLessThanOrEqual(b.jointCount, 256)
                 XCTAssertEqual(b.duration, a.duration, accuracy: 1e-3, new)
                 let was = a.makeRig(), now = b.makeRig()
                 for joint in was.joints where joint.name.hasPrefix("mixamorig") && !joint.name.contains("HandIndex") && !joint.name.contains("HandMiddle") && !joint.name.contains("HandRing") && !joint.name.contains("HandPinky") && !joint.name.contains("HandThumb") {
                     let same = try XCTUnwrap(now.joints.first { $0.name == joint.name }, "\(new) lost \(joint.name)")
-                    XCTAssertLessThan(same.world.position.distance(to: joint.world.position), new == "heroi" ? 0.16 : 1e-5, joint.name)
-                    XCTAssertEqual(same.parent?.name, joint.parent?.name)
+                    let isFree = ["Arm", "Hand", "_End"].contains { joint.name.contains($0) }
+                    if isHero || !isFree { XCTAssertLessThan(same.world.position.distance(to: joint.world.position), 0.16, "\(new) \(joint.name)") }
+                    // The node above the hips has the name of the file it came from.
+                    if joint.parent?.name.hasPrefix("mixamorig") == true { XCTAssertEqual(same.parent?.name, joint.parent?.name) }
                 }
                 XCTAssertNotNil(ClothChains(now, bind: b.makeRig()), new)
                 XCTAssertNotNil(Face(now, bind: b.makeRig()), new)

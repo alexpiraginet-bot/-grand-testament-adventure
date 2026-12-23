@@ -163,7 +163,7 @@ final class SceneAssets: @unchecked Sendable {
         }
         hero = try data.map { try body($0, size: settings.tier == .essencial ? 1024 : settings.tier == .maximo ? 4096 : 2048) }
         var bodies: [Disciple.Name: HeroAssets] = [:]
-        for (name, file) in called { bodies[name] = try body(file, walk: name.clip, size: Resource.friendSize(name, settings.tier)) }
+        for (name, file) in called { bodies[name] = try body(file, walk: name.clip, size: Resource.friendSize(settings.tier)) }
         friends = bodies
         animals = try AnimalAssets(files, size: Resource.animalSize(settings.tier), images: images, buffer: copy)
         try images.finish()
@@ -207,10 +207,10 @@ enum Resource {
     static func friends(_ tier: QualityTier) throws -> [Disciple.Name: Data] {
         let own = try reviewed("discipulos.json")
         var found: [Disciple.Name: Data] = [:]
-        for name in Disciple.Name.allCases { found[name] = own("\(name.rawValue)-\(tier >= .alto ? "fina" : "leve").glb") }
+        for name in Disciple.Name.allCases { found[name] = own(name.rawValue + (tier >= .ultra ? ".glb" : "-medio.glb")) }
         return found
     }
-    static func friendSize(_ name: Disciple.Name, _ tier: QualityTier) -> Int { tier < .alto ? 512 : name == .simao ? 1024 : tier == .maximo ? 2048 : 1024 }
+    static func friendSize(_ tier: QualityTier) -> Int { tier < .alto ? 512 : tier >= .ultra ? 2048 : 1024 }
 
     /// The private people of the streets. One comes with all the reviewed files or not at all, and the ten of the web version are always there.
     static func laterPeople() -> [PersonSpec] {

@@ -52,6 +52,47 @@ public struct PersonTones: Decodable, Sendable {
     public let skin: Skin
 }
 
+/// The cut of the tunic of a figure. The ten of the web version share one cut for men and one for women.
+public struct PersonClothes: Decodable, Sendable {
+    /// Where it ends and begins, in body heights.
+    public let hem, neckline: Double
+    /// How much of the left and of the right arm is bare, in metres from the wrist up.
+    public var sleeve: [Double]?
+}
+
+/// Where the arms of a figure are and how far its sleeves go down.
+struct PersonSleeves {
+    private let side: [Int: Int]
+    /// Shoulder, elbow and wrist of each arm.
+    private let bones: [[Double3]]
+    private let bare: [Double]
+
+    init?(_ rig: PersonRig, _ clothes: PersonClothes?) {
+        guard let bare = clothes?.sleeve, bare.count == 2 else { return nil }
+        var side: [Int: Int] = [:], bones: [[Double3]] = []
+        for (i, name) in ["Left", "Right"].enumerated() {
+            for (k, j) in rig.joints.enumerated() where j.name.hasPrefix(name + "Arm") || j.name.hasPrefix(name + "ForeArm") || j.name.hasPrefix(name + "Hand") { side[k] = i }
+            let own = [name + "Arm", name + "ForeArm", name + "Hand"].compactMap { n in rig.joints.first { $0.name == n } }
+            guard own.count == 3 else { return nil }
+            bones.append(own.map { Double3($0.pivot[0], $0.pivot[1], $0.pivot[2]) })
+        }
+        (self.side, self.bones, self.bare) = (side, bones, bare)
+    }
+
+    /// How much of this belongs to an arm, and how far above the end of the sleeve it is, in metres. Below 0 it is bare.
+    func place(_ v: SkinnedVertex) -> (arm: Double, above: Double) {
+        var weight = [0.0, 0.0]
+        for (j, w) in [(v.joints.x, v.weights.x), (v.joints.y, v.weights.y), (v.joints.z, v.weights.z), (v.joints.w, v.weights.w)] {
+            if let s = side[Int(j)] { weight[s] += Double(w) }
+        }
+        let s = weight[0] >= weight[1] ? 0 : 1, b = bones[s], p = Double3(Double(v.px), Double(v.py), Double(v.pz))
+        let lower = b[1] - b[2], upper = b[0] - b[1], length = (lower * lower).sum().squareRoot()
+        let onLower = ((p - b[2]) * lower).sum() / length, onUpper = ((p - b[1]) * upper).sum() / (upper * upper).sum().squareRoot()
+        let along = onLower < length ? onLower : length + max(0, onUpper)
+        return (smoothstep(weight[s], 0.3, 0.6), along - bare[s])
+    }
+}
+
 public struct PersonSpec: Decodable, Sendable {
     public let id: String
     public let rig: PersonRig
@@ -60,6 +101,7 @@ public struct PersonSpec: Decodable, Sendable {
     public let maps: PersonMaps
     /// Measured by the workshop. The ten of the web version have theirs in Cloth.swift.
     public var tones: PersonTones?
+    public var clothes: PersonClothes?
 
     /// Every file, for whoever has to check them.
     public var files: [(url: String, bytes: Int, sha256: String)] {
@@ -160,29 +202,35 @@ public struct PersonMesh: Sendable {
                 indices.append(i)
                 at += wide ? 4 : 2
             }
-            let body = part % 2 == 0
+            let body = part % 2 == 0, sleeves = body ? PersonSleeves(spec.rig, spec.clothes) : nil
             out.append(PersonSurface(part: body ? .body : .face, vertices: vertices, indices: indices,
-                                     dye: body ? vertices.map { dyeStrength($0, spec.rig) } : [],
-                                     cover: body ? vertices.map { dyeStrength($0, spec.rig) - bareArm($0, spec.rig) } : []))
+                                     dye: body ? vertices.map { dyeStrength($0, spec.rig, spec.clothes, sleeves) } : [],
+                                     cover: body ? vertices.map { dyeStrength($0, spec.rig, spec.clothes, sleeves) - bareArm($0, spec.rig, sleeves) } : []))
         }
         guard at == b.count else { throw ModelError.invalid("length of \(spec.id)") }
         return out
     }
 
     /// Beside the body and under the end of the sleeve.
-    private static func bareArm(_ v: SkinnedVertex, _ rig: PersonRig) -> Float {
+    private static func bareArm(_ v: SkinnedVertex, _ rig: PersonRig, _ sleeves: PersonSleeves?) -> Float {
+        if let sleeves {
+            let p = sleeves.place(v)
+            return Float(p.arm * (1 - smoothstep(p.above, -0.02, -0.005)))
+        }
         let x = Double(abs(v.px)) / rig.height, y = Double(v.py) / rig.height, sleeve = rig.male ? 0.682 : 0.598
         return Float(smoothstep(x, 0.135, 0.155) * (1 - smoothstep(y, sleeve - 0.03, sleeve - 0.005)) * smoothstep(y, 0.36, 0.42))
     }
 
-    private static func dyeStrength(_ v: SkinnedVertex, _ rig: PersonRig) -> Float {
+    static func dyeStrength(_ v: SkinnedVertex, _ rig: PersonRig, _ clothes: PersonClothes? = nil, _ own: PersonSleeves? = nil) -> Float {
         let h = rig.height, male = rig.male
         let x = Double(abs(v.px)) / h, y = Double(v.py) / h, z = Double(v.pz) / h
-        let sleeves = 1 - smoothstep(x, 0.105, 0.145) * (1 - smoothstep(y, male ? 0.682 : 0.598, male ? 0.72 : 0.636))
-        let collar = 1 - smoothstep(y, male ? 0.795 : 0.776, 0.832)
+        let sleeves = own.map { let p = $0.place(v); return 1 - p.arm * (1 - smoothstep(p.above, -0.005, 0.012)) }
+            ?? 1 - smoothstep(x, 0.105, 0.145) * (1 - smoothstep(y, male ? 0.682 : 0.598, male ? 0.72 : 0.636))
+        let collar = clothes.map { 1 - smoothstep(y, $0.neckline - 0.04, $0.neckline) } ?? 1 - smoothstep(y, male ? 0.795 : 0.776, 0.832)
+        let hem = clothes.map { smoothstep(y, $0.hem - 0.01, $0.hem + 0.005) } ?? smoothstep(y, male ? 0.304 : 0.11, male ? 0.35 : 0.16)
         let front = smoothstep(z, -0.073, -0.046)
         let veil = male ? 1 : front + (1 - front) * (1 - smoothstep(y, 0.56, 0.726))
-        return Float(smoothstep(y, male ? 0.304 : 0.11, male ? 0.35 : 0.16) * collar * sleeves * veil)
+        return Float(hem * collar * sleeves * veil)
     }
 }
 

@@ -6,7 +6,7 @@ final class DiscipleTests: XCTestCase {
     static let clips = ["simao": "simao-walk-r11", "andre": "walk", "tiago": "walk", "joao": "walk"]
 
     static func model(_ name: String) throws -> SkinnedModel {
-        guard let data = try? Repo.data("ios/PrivateAssets/\(name)-leve.glb") else { throw XCTSkip("sem o corpo privado de \(name)") }
+        guard let data = try? Repo.data("ios/PrivateAssets/\(name)-medio.glb") else { throw XCTSkip("sem o corpo privado de \(name)") }
         return try SkinnedModel(glb: data, walk: clips[name]!)
     }
 
