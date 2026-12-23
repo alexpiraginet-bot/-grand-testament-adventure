@@ -1643,3 +1643,24 @@ jogador possa ver, curar e libertar no dia a dia do mundo aberto. Pediu também 
   então ficou de fora.
 
 Em iPhone físico: **sem medição**. Horas e tokens: **sem medição**.
+
+## 23/12/2026 · iPhone em Swift: o caminho da primeira missão, o jumento preso e o roteiro do TestFlight (Claude, ramo `claude/ios-nativo-swift-250a68`)
+
+- **Mac do GitHub:** o commit `de6f738` passou inteiro ([execução](https://github.com/alexpiraginet-bot/-grand-testament-adventure/actions/runs/51327138603)):
+  427 testes, 22 pulados por falta das malhas, nenhuma falha; aplicativo de 156 MB sem o herói; toque no simulador aprovado.
+- **Do barco de Simão ao de Zebedeu:** era uma planície de areia vazia. Agora há uma trilha com relva até a borda, redes a secar, um barco em conserto,
+  tendas, cevada, oliveiras e gente no trabalho. Os dois lugares do chamado ficam livres num raio de 21 m. A primeira tentativa não pôs nada: a
+  língua de terra fica só 10 a 20 cm acima do lago, e a regra de "chão seco" recusava tudo ali.
+- **Plantas da época:** os arbustos e juncos da versão web tinham forma de figueira-da-índia, planta das Américas. Viraram pimpinela-espinhosa,
+  mostarda em flor e juncos finos.
+- **Braços:** com as mãos livres, pendiam abertos de 16 a 36 graus, conforme o corpo. Agora ficam entre 11 e 17.
+- **O jumento preso:** o teste da cavalgada falhou depois que a rua mudou de gente. A causa era antiga e grave: quem parasse encostado no jumento o
+  prendia para sempre, porque todo passo, até para longe, contava como pancada, e nem dava para descer. Corrigido. As pessoas também ganharam um segundo
+  lugar, mais perto, para abrir passagem: em quatro cavalgadas de 35 a 38 m, as paradas foram 1, 1, 3 e 6, contra 1, 1, 3 e 11. Uma versão anterior, que
+  as deixava passar a 76 cm do eixo, piorou para 30 e foi descartada. O cavaleiro do teste passou a tentar também seguir reto, como faz um jogador.
+- **Ponta do manto:** com os braços mais fechados, a mão jogava a ponta a 1,42 m numa meia-volta em 0,25 s. Ela agora sobe no máximo a 1,6 m/s e chega a 85 cm.
+- **Tinta na pele:** a cor da roupa manchava os braços de quem tem a pele do tom do pano. O pintor agora sabe, pela posição no corpo, onde só pode haver braço.
+- **TestFlight:** [`ios/TESTFLIGHT.md`](../ios/TESTFLIGHT.md) diz o que depende de Alex e o que rodar no Mac; `ios/tools/testflight.sh` confere, assina e só
+  envia com `--enviar`. **O script nunca rodou num Mac**; aqui só a sintaxe foi conferida. Nada foi enviado à Apple.
+
+Evidência local: `shots/ios-2026-12-23/margem-antes-e-agora.jpg`, da prévia neste PC. Em iPhone físico: **sem medição**. Horas e tokens: **sem medição**.
