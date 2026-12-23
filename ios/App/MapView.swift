@@ -154,6 +154,7 @@ struct MapPage: View {
                     sheet.draw(c, f)
                     places(c, f)
                     boats(c, f)
+                    names(c, f)
                     way(c, f)
                     marks(c, f, model.radar, scale: 1.2)
                 }
@@ -268,8 +269,6 @@ struct MapPage: View {
             }
             c.fill(shape, with: .color(m.kind == .fisher ? Theme.gold : Theme.onAction))
             c.stroke(shape, with: .color(Theme.action), lineWidth: 1.5)
-            // The names of the towns and of the ports help from afar, where the streets are too small to be read.
-            if m.kind == .town, f.pointsPerMetre < 0.55 { name(m.pin.label.replacingOccurrences(of: "Praça de ", with: ""), p, c) }
         }
     }
 
@@ -278,14 +277,38 @@ struct MapPage: View {
         for p in model.foundPlaces {
             let at = point(f, p.at)
             c.fill(Path(ellipseIn: CGRect(x: at.x - 4, y: at.y - 4, width: 8, height: 8)), with: .color(Theme.action))
-            name(p.name, at, c)
         }
     }
 
-    private func name(_ label: String, _ at: CGPoint, _ c: GraphicsContext) {
-        let text = c.resolve(Text(label).font(.caption.weight(.semibold)).foregroundStyle(Theme.onAction)), size = text.measure(in: CGSize(width: 190, height: 40))
-        let plate = CGRect(x: at.x - size.width / 2 - 8, y: at.y + 9, width: size.width + 16, height: size.height + 6)
-        c.fill(Path(roundedRect: plate, cornerRadius: 9), with: .color(Theme.action.opacity(0.92)))
-        c.draw(text, at: CGPoint(x: plate.midX, y: plate.midY))
+    /// The names of what is seen, each on its plate.
+    private func names(_ c: GraphicsContext, _ f: MapFrame) {
+        var labels: [(String, CGPoint)] = [], marks: [CGPoint] = []
+        func isSeen(_ p: CGPoint) -> Bool { p.x > -12 && p.y > -12 && p.x < f.width + 12 && p.y < f.height + 12 }
+        for m in model.lakeMarks {
+            let p = point(f, m.pin.at)
+            guard isSeen(p) else { continue }
+            marks.append(p)
+            // The names of the towns help from afar, where the streets are too small to be read.
+            if m.kind == .town, f.pointsPerMetre < 0.55 { labels.append((m.pin.label.replacingOccurrences(of: "Praça de ", with: ""), p)) }
+        }
+        if f.pointsPerMetre > 0.3 {
+            for p in model.foundPlaces {
+                let at = point(f, p.at)
+                guard isSeen(at) else { continue }
+                marks.append(at)
+                labels.append((p.name, at))
+            }
+        }
+        let texts = labels.map { c.resolve(Text($0.0).font(.caption.weight(.semibold)).foregroundStyle(Theme.onAction)) }
+        let tags = zip(labels, texts).map { label, text -> MapTag in
+            let size = text.measure(in: CGSize(width: 190, height: 40))
+            return MapTag(label.0, at: (Double(label.1.x), Double(label.1.y)), size: (Double(size.width) + 16, Double(size.height) + 6))
+        }
+        let plates = MapTag.lay(tags, marks: marks.map { (Double($0.x), Double($0.y)) }, width: Double(f.width), height: Double(f.height))
+        for (text, p) in zip(texts, plates) {
+            let plate = CGRect(x: p.x, y: p.y, width: p.w, height: p.h)
+            c.fill(Path(roundedRect: plate, cornerRadius: 9), with: .color(Theme.action.opacity(0.92)))
+            c.draw(text, at: CGPoint(x: plate.midX, y: plate.midY))
+        }
     }
 }

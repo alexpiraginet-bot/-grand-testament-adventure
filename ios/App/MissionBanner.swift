@@ -69,10 +69,11 @@ struct MissionBanner: View {
                 .font(.caption.weight(.semibold)).outlined()
             }
         }
+        .veiled()
     }
 
     private func label(_ text: String) -> some View {
-        Text(text.uppercased()).font(.system(.caption2, design: .monospaced).weight(.bold)).kerning(1.2).foregroundStyle(Theme.playGold).outlined()
+        Text(text.uppercased()).font(.system(.caption, design: .monospaced).weight(.bold)).kerning(1).foregroundStyle(Theme.playGold).outlined()
     }
 
     private var objective: some View {
@@ -94,7 +95,7 @@ struct MissionBanner: View {
 
     private var disciples: some View {
         HStack(spacing: 7) {
-            Text("DISCÍPULOS").font(.system(.caption2, design: .monospaced).weight(.bold)).kerning(1.2)
+            Text("DISCÍPULOS").font(.system(.caption, design: .monospaced).weight(.bold)).kerning(1)
             HStack(spacing: 5) {
                 ForEach(Array(hud.disciples.enumerated()), id: \.offset) { _, isWithHim in
                     ZStack {
@@ -124,6 +125,7 @@ struct OpeningTitle: View {
         }
         .multilineTextAlignment(.center)
         .outlined()
+        .veiled(0.42, reach: 40)
         .frame(maxWidth: 420)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)

@@ -66,11 +66,12 @@ struct MiniMap: View {
     private func words(_ side: HorizontalAlignment) -> some View {
         VStack(alignment: side, spacing: 3) {
             Text(hud.place.uppercased()).font(.system(size: 14, weight: .bold)).kerning(0.3)
-            Text(hud.coordinates).font(.system(size: 10, weight: .bold, design: .monospaced)).foregroundStyle(Theme.playGold)
-            if !hud.reference.isEmpty { Text(hud.reference.uppercased()).font(.system(size: 10, weight: .bold, design: .monospaced)) }
+            Text(hud.coordinates).font(.system(size: 11, weight: .bold, design: .monospaced)).foregroundStyle(Theme.playGold)
+            if !hud.reference.isEmpty { Text(hud.reference.uppercased()).font(.system(size: 11, weight: .bold, design: .monospaced)) }
         }
         .lineLimit(1).minimumScaleFactor(0.8)
         .outlined()
+        .veiled(0.55, reach: 20)
         .frame(width: layout.words.width, alignment: layout.isWide ? .trailing : .leading)
         .padding(.bottom, layout.wordsLift + PanelLayout.bar.space + PanelLayout.bar.height)
         .allowsHitTesting(false)

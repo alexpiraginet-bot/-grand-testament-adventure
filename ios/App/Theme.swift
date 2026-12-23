@@ -7,7 +7,7 @@ enum Theme {
     static let action = color(0x4b1e31), onAction = color(0xf8e6bc)
     static let accent = color(0x784b25), gold = color(0xc3a36a), danger = color(0x8e2a22)
     /// Over the world, while he plays: a brighter gold, and the dark ground of the mission.
-    static let playGold = color(0xf0c063), playBox = color(0x14100d).opacity(0.82)
+    static let playGold = color(0xffcf73), playBox = color(0x14100d).opacity(0.82)
 
     private static func color(_ hex: UInt32) -> Color {
         Color(.sRGB, red: Double(hex >> 16 & 255) / 255, green: Double(hex >> 8 & 255) / 255, blue: Double(hex & 255) / 255)
@@ -17,7 +17,15 @@ enum Theme {
 extension View {
     /// Letters with a dark edge, to be read over sand, water and sky.
     func outlined() -> some View {
-        shadow(color: .black.opacity(0.95), radius: 0.7).shadow(color: .black.opacity(0.75), radius: 2.5, y: 1)
+        shadow(color: .black.opacity(0.95), radius: 0.7).shadow(color: .black.opacity(0.85), radius: 2.2, y: 1)
+    }
+
+    /// A soft dark under small letters, for the hours when sand and sky are as bright as they are.
+    func veiled(_ strength: Double = 0.5, reach: CGFloat = 26) -> some View {
+        background {
+            EllipticalGradient(stops: [.init(color: .black.opacity(strength), location: 0), .init(color: .black.opacity(strength * 0.62), location: 0.55), .init(color: .clear, location: 1)])
+                .padding(-reach).allowsHitTesting(false).accessibilityHidden(true)
+        }
     }
 }
 
