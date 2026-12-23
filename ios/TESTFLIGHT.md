@@ -9,8 +9,9 @@ sintaxe foi conferida, porque assinar exige a conta.
 2. **A ficha do app no App Store Connect** (Apps > + > Novo app): plataforma iOS, nome, idioma português do Brasil, identificador
    `app.grandtestament.adventure` e um SKU qualquer.
 3. **Um Mac** com o Xcode 26 aberto uma vez com essa conta (Xcode > Ajustes > Contas) e com o Node 24.
-4. **A pasta `ios/PrivateAssets`** deste PC, levada por pendrive ou nuvem particular. São os corpos de Jesus, dos discípulos, do povo e dos animais.
-   Eles não vão para o GitHub. O projeto confere o SHA-256 de cada um e recusa a compilação se algum faltar.
+4. **A pasta `ios/PrivateAssets`** deste PC, levada por pendrive ou nuvem particular. São os corpos de Jesus, dos discípulos, do povo e dos animais:
+   15 arquivos `.glb` na raiz (54 MB) e 8 pastas em `pessoas/`, com 64 arquivos (22 MB). Copie a pasta inteira.
+   Eles não vão para o GitHub. O projeto confere o SHA-256 de cada um e recusa a compilação se algum faltar ou sobrar.
 
 ## No Mac
 

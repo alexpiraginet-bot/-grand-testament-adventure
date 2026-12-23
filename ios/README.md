@@ -7,7 +7,7 @@ Versão nativa em Swift e Metal. O primeiro episódio e a Galileia aberta já es
 
 | Item | Estado |
 | --- | --- |
-| Lógica em Swift | 425 testes em 74 classes no WSL, com as malhas privadas. No macOS, a última execução concluída é a do commit `de6f738`: 427 testes, 22 pulados, quase todos por falta das malhas, nenhuma falha |
+| Lógica em Swift | 429 testes em 75 classes no WSL, com as malhas privadas. No macOS, a última execução concluída é a do commit `99c29a1`: 431 testes, 23 pulados, quase todos por falta das malhas, nenhuma falha |
 | Porte comparado com o TypeScript | vila, corpo, poço, telhados, animais, barcos, Templo e região conferem com os números do original |
 | Primeiro episódio | descer à praia, chamar Simão e André, chamar Tiago e João; os quatro seguem Jesus |
 | Mundo | Cafarnaum, Magdala, Tiberíades, Corazim, Betsaida e Genesaré com casas de pedra, praças, feira, praia, estradas, gente e relva de primavera |
@@ -16,7 +16,7 @@ Versão nativa em Swift e Metal. O primeiro episódio e a Galileia aberta já es
 | Imagem nova | casas, relva, praças, poço, Templo, mapa e as cores novas das roupas e o cais de Magdala e a cor de filme **vistos no Metal do simulador** (commit `a4efc25`); a noite com lua, os seixos até a água e a luz que o chão devolve aos rostos, por enquanto, só em fotos da prévia do PC |
 | Herói e discípulos no app | **não executados** num iPhone nem no simulador: as malhas são privadas e o runner é público |
 | Ainda fora do app | mergulho livre, diário, modo foto, controle e as viagens regionais |
-| App para iPhone (arm64, sem assinatura) | compilou com o Xcode 26.6 no commit `c4f88b9`, 155 MB sem o herói |
+| App para iPhone (arm64, sem assinatura) | compilou com o Xcode 26.6 no commit `99c29a1`, 156 MB sem o herói |
 | MetalFX e memória de tile | **não executados**: compilam, mas o simulador não usa esse caminho |
 | FPS, calor, memória e bateria | **sem medição**: exigem um iPhone físico. O número de FPS do simulador não vale |
 | Assinatura, instalação e TestFlight | **não feitos**. Ícone, manifesto de privacidade e resposta sobre criptografia prontos; o que falta e o roteiro para o Mac estão em [`TESTFLIGHT.md`](TESTFLIGHT.md) |
