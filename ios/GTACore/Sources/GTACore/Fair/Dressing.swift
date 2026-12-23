@@ -113,7 +113,7 @@ public struct Dressing {
     private static let retired: Set<String> = ["Blocos da margem", "Seixos de basalto"]
     /// The loose stones of the fields have no name in the web version: black solids of twelve pentagons.
     private static func isFieldStone(_ c: SceneryChunk) -> Bool { c.name.isEmpty && c.indexCount == 108 }
-    public static func replaces(_ c: SceneryChunk) -> Bool { retired.contains(c.name) || isFieldStone(c) }
+    public static func replaces(_ c: SceneryChunk) -> Bool { retired.contains(c.name) || isFieldStone(c) || isShrub(c) }
 
     /// A rock of the workshop in the place, the size and the turn of each of those.
     private static func boulders(_ file: SceneryFile, _ known: [String: SceneryChunk]) -> [Shape: [SceneryInstance]] {
@@ -121,7 +121,7 @@ public struct Dressing {
         guard rocks.count == 4 else { return [:] }
         var out: [Shape: [SceneryInstance]] = [:]
         file.body.withUnsafeBytes { raw in
-            for c in file.chunks where replaces(c) {
+            for c in file.chunks where replaces(c) && !isShrub(c) {
                 let inField = isFieldStone(c)
                 for i in c.instanceStart..<c.instanceStart + c.instanceCount {
                     var one = raw.loadUnaligned(fromByteOffset: file.instances.lowerBound + i * SceneryFile.instanceStride, as: SceneryInstance.self)

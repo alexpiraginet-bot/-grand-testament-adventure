@@ -413,6 +413,7 @@ struct FrameState {
             houses.draw(e, .shadow, visible: volume.shows)
             hulls.draw(e, .shadow, visible: volume.shows)
             plants.draw(e, .shadow, eye: Float3(u.eye.x, u.eye.y, u.eye.z), visible: volume.shows)
+            if cascade == 0 { plants.drawWild(e, .shadow, region?.shrubs) }
             soft.draw(e, .shadow, visible: volume.shows) { [self] in e.setFragmentTexture(assets.village.maps[$0].color, index: 0) }
             e.endEncoding()
         }
@@ -558,6 +559,7 @@ struct FrameState {
         drawCover(e, buffer)
         meadow.draw(e, assets, eye: Float3(u.eye.x, u.eye.y, u.eye.z), visible: volume.shows)
         plants.draw(e, .scene, eye: Float3(u.eye.x, u.eye.y, u.eye.z), visible: volume.shows)
+        plants.drawWild(e, .scene, region?.shrubs)
         e.setCullMode(.back)
         e.setRenderPipelineState(landPipeline)
         bindGround(e, mirror: t.mirror?.color)

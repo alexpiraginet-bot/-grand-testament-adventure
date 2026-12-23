@@ -116,6 +116,7 @@ final class RegionView {
         guard let buffer = growth[index].buffer else { return }
         for (k, run) in growth[index].runs.enumerated() where !run.isEmpty {
             let batch = batches[k]
+            if batch.kind == .brush || batch.kind == .rush { continue }
             if stage == .shadow && !batch.castsShadow || stage == .mirror && !(batch.kind == .olive || batch.kind == .palm) { continue }
             for i in shapes[k] {
                 let d = assets.baked.all[i], leaf = d.pass == .cutout
@@ -132,6 +133,13 @@ final class RegionView {
                 assets.baked.encode(d, e, instances: run.count)
             }
         }
+    }
+
+    /// Where its shrubs and rushes stand now. `PlantView` draws them: the shape of the web version is that of the prickly pear, which came
+    /// from America.
+    var shrubs: PlantView.Wild? {
+        guard let buffer = growth[index].buffer else { return nil }
+        return PlantView.Wild(buffer: buffer, runs: zip(batches, growth[index].runs).filter { $0.0.kind == .brush || $0.0.kind == .rush }.map { ($0.0.kind == .rush, $0.0.tier, $0.1) })
     }
 
     // MARK: Towns and piers

@@ -158,7 +158,7 @@ extension Furnisher {
 
     mutating func tree(_ p: Vec2) -> Bool {
         let f = Footprint(x: p.x, z: p.z, hx: 0.42, hz: 0.42, rot: 0)
-        guard plot.isFree(f, 0.12), let g = Optional(plot.ground(f)), g.min > 0.6, g.max - g.min < 0.4 else { return false }
+        guard plot.isFree(f, 0.12), let g = Optional(plot.ground(f)), g.min > dry ?? 0.6, g.max - g.min < 0.4 else { return false }
         plot.take(f)
         let size = Float(1.08 + 0.3 * random.next()), at = Point3(p, y: terrain.heightAt(p)), turn = Rotation3(yaw: random.next() * 6.28)
         for (level, near, far) in [("detail", 0.0, 32.0), ("lane", 32, 105), ("ridge", 105, 620)] {

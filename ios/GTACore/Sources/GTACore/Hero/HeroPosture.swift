@@ -141,10 +141,22 @@ final class HeroPosture {
         for s in [-1.0, 1] {
             rotate(s == 1 ? .rightShoulder : .leftShoulder, .back, 0.6 * air * s)
             guard handsAreFree else { continue }
+            hang(s == 1 ? .rightArm : .leftArm, s == 1 ? .rightFore : .leftFore, side: s, s == 1 ? 1 - gesture : 1)
             let swing = b.arms * toDegrees * (s == 1 ? 1 - gesture : 1)
             rotate(s == 1 ? .rightArm : .leftArm, .right, -swing)
             rotate(s == 1 ? .rightFore : .leftFore, .right, -0.45 * swing)
         }
+    }
+
+    /// The clips were recorded on other shoulders: on a new body they hold the arms away from the ribs like a wrestler's. A free arm hangs
+    /// about nine degrees out; of what is more than that a third stays, so that its swing goes on.
+    private func hang(_ arm: Name, _ fore: Name, side: Double, _ amount: Double) {
+        let joint = parts[arm.rawValue].joint
+        joint.refreshFromTop()
+        joint.refresh()
+        let line = root.world.turn.inverse.turning(parts[fore.rawValue].joint.world.position - joint.world.position)
+        let out = atan2(line.x * side, -line.y) * 180 / .pi
+        rotate(arm, .back, -0.67 * max(0, out - 9) * side * amount)
     }
 
     func restore() { for part in parts { part.joint.turn = part.base } }

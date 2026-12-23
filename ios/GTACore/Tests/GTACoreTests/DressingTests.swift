@@ -59,10 +59,10 @@ final class DressingTests: XCTestCase {
 final class MonumentTests: XCTestCase {
     func testEveryTownHasItsOwnAndNobodyIsShutIn() throws {
         let world = try GameVillageTests.game(region: true).world, all = world.dressing.monuments, towns = try XCTUnwrap(world.galilee).towns
-        func home(_ m: Monument) -> String { towns.min { distance($0.center, Vec2(m.frame.x, m.frame.z)) < distance($1.center, Vec2(m.frame.x, m.frame.z)) }!.site.id }
+        func home(_ m: Monument) -> String { abs(m.frame.x) < 430 && abs(m.frame.z) < 600 ? "capernaum" : towns.min { distance($0.center, Vec2(m.frame.x, m.frame.z)) < distance($1.center, Vec2(m.frame.x, m.frame.z)) }!.site.id }
         let count = Dictionary(grouping: all, by: { "\(home($0)) \($0.kind)" }).mapValues(\.count)
         XCTAssertEqual(count, ["tiberias gate": 1, "tiberias hall": 1, "magdala hall": 1, "magdala vats": 3, "chorazin threshing": 2, "bethsaida racks": 4, "gennesaret watchtower": 3,
-                               "magdala quay": 1, "magdala tower": 1, "tiberias works": 2, "gennesaret garden": 16, "gennesaret vineyard": 10])
+                               "magdala quay": 1, "magdala tower": 1, "tiberias works": 2, "gennesaret garden": 16, "gennesaret vineyard": 10, "capernaum racks": 2])
         for m in all {
             // The steps of a quay are walked on.
             for o in m.solids where o.top - o.bottom > 2.7 || m.kind != .quay { XCTAssertTrue(world.physics.blocked(o.x, o.z), "\(m.kind)") }
@@ -118,7 +118,7 @@ final class MonumentTests: XCTestCase {
 
     /// GTACore/Fair/Plantings.swift: every plant in one bed that holds it, reeds at the water, and nothing that grows on a way.
     func testWhatIsPlantedStaysInItsPlace() throws {
-        let world = try GameVillageTests.game(region: true).world, (plants, beds) = world.dressing.planted(), lanes = try XCTUnwrap(world.galilee).lanes
+        let world = try GameVillageTests.game(region: true).world, (plants, beds) = world.dressing.planted(try XCTUnwrap(SceneryTests.file).get()), lanes = try XCTUnwrap(world.galilee).lanes
         XCTAssertEqual(beds.map(\.first), beds.indices.map { i in beds[..<i].reduce(0) { $0 + $1.count } })
         XCTAssertEqual(beds.reduce(0) { $0 + $1.count }, plants.count)
         XCTAssertEqual(Set(beds.map(\.kind)).count, PlantBed.Kind.allCases.count)
@@ -127,8 +127,9 @@ final class MonumentTests: XCTestCase {
                 let d = Float3(p.x, p.y, p.z) - b.center
                 XCTAssertLessThan(dot(d, d).squareRoot(), b.radius)
                 let ground = world.terrain.heightAt(Double(p.x), Double(p.z))
-                if b.kind == .reed { XCTAssertTrue(ground > -0.7 && ground < 0.3) } else { XCTAssertGreaterThan(ground, 0.7) }
-                XCTAssertLessThan(abs(Double(p.y) - ground), 0.45, "\(b.kind)")
+                if b.kind == .reed { XCTAssertTrue(ground > -0.7 && ground < 0.3) } else { XCTAssertGreaterThan(ground, 0.05, "\(b.kind)") }
+                // The shrubs of the web version stand on the foundations of the houses too.
+                XCTAssertLessThan(abs(Double(p.y) - ground), b.kind == .thorn || b.kind == .mustard ? 0.9 : 0.45, "\(b.kind)")
             }
         }
         let roads = lanes.flatMap { l in zip(l.points, l.points.dropFirst()).map { Segment(ax: $0.x, az: $0.z, bx: $1.x, bz: $1.z, r: 0) } }
@@ -141,7 +142,7 @@ final class MonumentTests: XCTestCase {
     /// The balls of the old shore give their places to rocks of the same size.
     func testRocksOfTheWorkshopReplaceTheBallsOfTheShore() throws {
         guard let baked = SceneryTests.file else { throw XCTSkip("run node ios/tools/assar-cenario.mjs first") }
-        let file = try baked.get(), old = file.chunks.filter(Dressing.replaces), count = old.reduce(0) { $0 + $1.instanceCount }
+        let file = try baked.get(), old = file.chunks.filter { Dressing.replaces($0) && !Dressing.isShrub($0) }, count = old.reduce(0) { $0 + $1.instanceCount }
         XCTAssertGreaterThan(count, 20)
         let bare = Dressing().chunks(file, first: 0), terrain = try DiscipleTests.game(mission: 0, at: Vec2(-9.1, 35.1), looking: 3).world.terrain
         XCTAssertGreaterThanOrEqual(bare.instances.count, count)

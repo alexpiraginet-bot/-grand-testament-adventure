@@ -17,7 +17,7 @@ extension Furnisher {
         return nil
     }
 
-    private mutating func stand(_ kind: Monument.Kind, _ p: Vec2, _ face: Double, _ room: (hx: Double, hz: Double, fall: Double)) -> Monument? {
+    mutating func stand(_ kind: Monument.Kind, _ p: Vec2, _ face: Double, _ room: (hx: Double, hz: Double, fall: Double)) -> Monument? {
         let f = Footprint(x: p.x, z: p.z, hx: room.hx, hz: room.hz, rot: face)
         guard plot.isFree(f, 0.7), plot.isFree(Self.approach(kind, f)) else { return nil }
         return settle(kind, f, room.fall)
@@ -29,7 +29,7 @@ extension Furnisher {
     }
     private mutating func settle(_ kind: Monument.Kind, _ f: Footprint, _ fall: Double) -> Monument? {
         let g = plot.ground(f)
-        guard g.min > 0.4, g.max - g.min <= fall else { return nil }
+        guard g.min > dry ?? 0.4, g.max - g.min <= fall else { return nil }
         var m = Monument(kind: kind, frame: Building(x: f.x, z: f.z, y: g.min, w: f.hx * 2, d: f.hz * 2, foundation: g.max - g.min, rot: f.rot))
         m.tilt = tilt(m.frame)
         dressing.raise(m)
@@ -176,7 +176,7 @@ extension Furnisher {
     }
 
     /// The hung net has its rope at 1.02 m; the rails are at 1.52.
-    private mutating func nets(over m: Monument) {
+    mutating func nets(over m: Monument) {
         for (i, z) in [-1.7, 0.2, 2.1].enumerated() {
             let p = buildingPoint(m.frame, i == 1 ? 0.4 : -0.3, z), scale = 1.47
             dressing.lay("Feira / rede no barco", at: Point3(p, y: m.frame.y + 1.53 - 1.05 * scale), Rotation3(yaw: m.frame.rot + (i % 2 == 0 ? 0 : .pi)), scale: scale, tone: [0xffffff, 0xe3c9a4, 0xf2e2c4][i], far: 70)

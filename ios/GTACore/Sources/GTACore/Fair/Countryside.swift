@@ -63,7 +63,7 @@ extension Furnisher {
         for i in 0..<count {
             let a = random.next() * 6.28, r = i == 0 ? 0 : 0.8 + random.next() * 2.4, q = Vec2(p.x + cos(a) * r, p.z + sin(a) * r), scale = i == 0 ? 0.7 + random.next() * 0.9 : 0.25 + random.next() * 0.45
             let f = Footprint(x: q.x, z: q.z, hx: 0.62 * scale, hz: 0.62 * scale, rot: a), h = terrain.heightAt(q)
-            guard h > 0.2, plot.isFree(f, 0.05) else { continue }
+            guard h > dry ?? 0.2, plot.isFree(f, 0.05) else { continue }
             plot.take(f)
             let turn = plot.slope(q, 0.6) * Rotation3(yaw: a) * .aroundX((random.next() - 0.5) * 0.4), tone: UInt32 = [0xf2e6d4, 0xffffff, 0xe4d8c6][i % 3]
             let own = Float(scale), size = Float3(own * Float(0.9 + 0.3 * random.next()), own, own)
@@ -73,7 +73,7 @@ extension Furnisher {
     }
 
     /// A tent of goat hair with what they carry. `rot` turns its open side to the road.
-    private mutating func camp(_ p: Vec2, _ rot: Double) -> Bool {
+    mutating func camp(_ p: Vec2, _ rot: Double) -> Bool {
         guard let g = claim(Footprint(x: p.x, z: p.z, hx: 2.9, hz: 2.4, rot: rot), top: 0, fall: 0.6) else { return false }
         let frame = Frame(x: p.x, z: p.z, rot: rot), y = (g.min + g.max) / 2
         dressing.layBoth("Feira / tenda", at: Point3(p, y: y), Rotation3(yaw: rot), size: Float3(1, 1, 1), change: 70, far: 420)

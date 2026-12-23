@@ -15,11 +15,11 @@ extension Furnisher {
 
     // MARK: Pieces
 
-    private enum Boat { case plain, spare, skiff, masted }
+    enum Boat { case plain, spare, skiff, masted }
 
     /// Aground: it leans on one side of its keel. `yaw` as in `BoatPose`: the bow points to +x.
     @discardableResult
-    private mutating func boat(_ kind: Boat, _ p: Vec2, yaw: Double, lean: Double, scale: Double = 0.9, tone: UInt32 = 0xffffff, drape: Double = 0) -> Bool {
+    mutating func boat(_ kind: Boat, _ p: Vec2, yaw: Double, lean: Double, scale: Double = 0.9, tone: UInt32 = 0xffffff, drape: Double = 0) -> Bool {
         let half = Fleet.length / 2 * scale, beam = Fleet.beam / 2 * scale, area = Footprint(x: p.x, z: p.z, hx: half * 0.96, hz: beam, rot: yaw)
         guard plot.isFree(area, 0.25) else { return false }
         let c = cos(yaw), s = sin(yaw)
@@ -57,7 +57,7 @@ extension Furnisher {
         return true
     }
 
-    private mutating func small(_ shape: String, _ p: Vec2, _ yaw: Double, scale: Double = 1, tone: UInt32 = 0xffffff, lift: Double = 0, far: Double = 48, radius: Double = 0, top: Double = 0.4) -> Bool {
+    mutating func small(_ shape: String, _ p: Vec2, _ yaw: Double, scale: Double = 1, tone: UInt32 = 0xffffff, lift: Double = 0, far: Double = 48, radius: Double = 0, top: Double = 0.4) -> Bool {
         if radius > 0 {
             guard plot.isFree(Footprint(x: p.x, z: p.z, hx: radius, hz: radius, rot: yaw), 0.05) else { return false }
             plot.take(Footprint(x: p.x, z: p.z, hx: radius, hz: radius, rot: yaw))
@@ -77,7 +77,7 @@ extension Furnisher {
         }
     }
 
-    private mutating func nets(_ p: Vec2, _ yaw: Double, _ scale: Double = 1, barked: Bool = false) {
+    mutating func nets(_ p: Vec2, _ yaw: Double, _ scale: Double = 1, barked: Bool = false) {
         let area = Footprint(x: p.x, z: p.z, hx: 0.95 * scale, hz: 0.6 * scale, rot: yaw)
         guard plot.isFree(area, 0.1) else { return }
         plot.take(area)
@@ -89,7 +89,7 @@ extension Furnisher {
         dressing.stop(Obstacle(x: p.x, z: p.z, hx: 0.72 * scale, hz: 0.42 * scale, rot: yaw, bottom: at.y - 0.3, top: at.y + 0.36 * scale))
     }
 
-    private mutating func sacks(_ p: Vec2, _ yaw: Double) {
+    mutating func sacks(_ p: Vec2, _ yaw: Double) {
         let c = cos(yaw), s = sin(yaw)
         func at(_ x: Double, _ z: Double) -> Vec2 { Vec2(p.x + x * c + z * s, p.z - x * s + z * c) }
         if random.next() < 0.5, small("Feira / pilha de sacos", p, yaw, far: 60, radius: 0.72, top: 0.66) { return }
