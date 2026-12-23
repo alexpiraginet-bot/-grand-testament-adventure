@@ -38,6 +38,17 @@ public struct RoofLadder: Equatable, Sendable {
         (46, 1), (7, -1), (11, 1), (136, -1), (97, 1), (236, 1), (337, 1), (338, -1), (64, -1), (33, 1), (73, -1), (396, 1), (397, -1), (40, -1), (433, -1),
     ]
 
+    /// The ground in front of the walls where a ladder may lean, for those who put things in the streets before the ladders stand.
+    static func yards(_ homes: [Dwelling]) -> [Segment] {
+        let byID = Dictionary(homes.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
+        return sites.compactMap { site in
+            guard let h = byID[site.home], let slab = h.roofs.first else { return nil }
+            func at(_ d: Double) -> Vec2 { buildingPoint(h.plan, site.side * (h.plan.w / 2 + d), slab.z) }
+            let wall = at(0.3), out = at(2.6)
+            return Segment(ax: wall.x, az: wall.z, bx: out.x, bz: out.z, r: 0.6)
+        }
+    }
+
     /// All the ladders that fit this town.
     public static func all(in physics: VillagePhysics) -> [RoofLadder] {
         let homes = Dictionary(physics.homes.map { ($0.id, $0) }, uniquingKeysWith: { $1 })

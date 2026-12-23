@@ -9,7 +9,7 @@ public final class GalileeScenery {
     private struct Extra: Decodable { let areas: [Area]; let surfaces: [String: Int] }
 
     public let file: SceneryFile
-    private let areas: [Area], surfaces: [String: Int], shapes: [String: Int]
+    private let areas: [Area], shapes: [String: Int]
     /// Material of the sailcloth, for the sail that the app moves.
     public let linen: Int
 
@@ -18,13 +18,11 @@ public final class GalileeScenery {
         let size = data.withUnsafeBytes { Int(UInt32(littleEndian: $0.loadUnaligned(fromByteOffset: 4, as: UInt32.self))) }
         let extra = try JSONDecoder().decode(Extra.self, from: data[16..<16 + size])
         guard extra.areas.allSatisfy({ $0.first >= 0 && $0.count > 0 && $0.first + $0.count <= file.chunks.count && $0.box.count == 4 }) else { throw SceneryError.damaged("lugares") }
-        guard (HouseSurface.allCases.map(\.rawValue) + ["linen"]).allSatisfy({ extra.surfaces[$0].map(file.materials.indices.contains) ?? false }) else { throw SceneryError.damaged("superfícies") }
+        guard let linen = extra.surfaces["linen"], file.materials.indices.contains(linen) else { throw SceneryError.damaged("superfícies") }
         var named: [String: Int] = [:]
         for (i, c) in file.chunks.enumerated() where c.isPlaced || c.isCover { named[c.name] = i }
-        (self.file, areas, surfaces, shapes, linen) = (file, extra.areas, extra.surfaces, named, extra.surfaces["linen"]!)
+        (self.file, areas, shapes, self.linen) = (file, extra.areas, named, linen)
     }
-
-    public func material(_ s: HouseSurface) -> Int { surfaces[s.rawValue]! }
 
     /// Chunks that can be seen from here, as `SceneryChunk.exists`. Only the squares around are asked, not all 25,000 chunks.
     public func visible(x: Float, z: Float, detail: Float) -> [Int] {
@@ -57,7 +55,7 @@ public final class LandingShapes {
         // Only the first yard lifts figs.
         loads = try (0..<4).map { i in try (["cesto", "estropos"] + (i == 0 ? ["figos"] : [])).map { try s.shape("Cais / carga \(i) \($0)") } }
         func boats(_ range: String) throws -> [Int: [Int]] {
-            Dictionary(uniqueKeysWithValues: try CargoBoat.ids.values.map { id in (id, try ["casco", "vela"].map { try s.shape("Cais / barca \(id) \(range) \($0)") }) })
+            Dictionary(uniqueKeysWithValues: try CargoBoat.ids.values.map { id in (id, try ["mastro", "vela"].map { try s.shape("Cais / barca \(id) \(range) \($0)") }) })
         }
         (near, far) = (try boats("perto"), try boats("longe"))
     }

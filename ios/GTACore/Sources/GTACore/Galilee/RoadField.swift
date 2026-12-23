@@ -12,17 +12,32 @@ public struct RoadField: Sendable {
     public private(set) var coverage: [UInt8]
     public let segments, pages: Int
     static let gutter = 2
+    /// Trodden bare up to `near` metres from a wall, and no more at `far`.
+    private static let yard = (near: 3.5, far: 13.0)
 
-    /// `lines` are the roads, the trails and the lanes of the towns. Nil when there are none.
-    public init?(_ lines: [(width: Double, points: [Vec2])], mobile: Bool) {
-        if let small = RoadField(lines, mobile, page: 64) { self = small }
-        else if let large = RoadField(lines, mobile, page: 192) { self = large }
+    /// Two bytes for each texel: road and trodden ground.
+    public var picture: [UInt8] {
+        guard !trodden.isEmpty else { return coverage.flatMap { [$0, 0] } }
+        return [UInt8](unsafeUninitializedCapacity: coverage.count * 2) { out, n in
+            for i in coverage.indices { (out[i * 2], out[i * 2 + 1]) = (coverage[i], trodden[i]) }
+            n = coverage.count * 2
+        }
+    }
+
+    /// Beside `coverage`, on the same pages: the ground trodden around the houses. Empty when no yards were given.
+    public private(set) var trodden: [UInt8] = []
+
+    /// `lines` are the roads, the trails and the lanes of the towns; `yards` what people live around, which the web version does not
+    /// have. Nil when there are no lines.
+    public init?(_ lines: [(width: Double, points: [Vec2])], yards: [Obstacle] = [], mobile: Bool) {
+        if let small = RoadField(lines, yards, mobile, page: 64) { self = small }
+        else if let large = RoadField(lines, yards, mobile, page: 192) { self = large }
         else { return nil }
     }
 
     private struct Span { let ax, az, bx, bz, r: Double }
 
-    private init?(_ lines: [(width: Double, points: [Vec2])], _ mobile: Bool, page: Int) {
+    private init?(_ lines: [(width: Double, points: [Vec2])], _ yards: [Obstacle], _ mobile: Bool, page: Int) {
         let half = GalileeLand.half, side = Double(page), count = Int(half * 2) / page
         var order: [Int] = [], spans: [Int: [Span]] = [:], segments = 0
         for line in lines where line.width.isFinite && line.width > 0 {
@@ -51,17 +66,28 @@ public struct RoadField: Sendable {
                 }
             }
         }
+        if order.isEmpty { return nil }
+        var around: [Int: [Obstacle]] = [:]
+        for y in yards {
+            let pad = hypot(y.hx, y.hz) + Self.yard.far + 4
+            func cell(_ v: Double) -> Int { min(count - 1, max(0, Int(((v + half) / side).rounded(.down)))) }
+            for z in cell(y.z - pad)...cell(y.z + pad) { for x in cell(y.x - pad)...cell(y.x + pad) {
+                let key = x + z * count
+                if spans[key] == nil && around[key] == nil { order.append(key) }
+                around[key, default: []].append(y)
+            } }
+        }
         let across = Int(Double(order.count + 1).squareRoot().rounded(.up))
-        if order.isEmpty || across > 240 { return nil }
+        if across > 240 { return nil }
         let stride = min((mobile ? page / 2 : page) + 2 * Self.gutter, (mobile ? 2048 : 4096) / across), size = stride * across, res = stride - 2 * Self.gutter
         let step = side / Double(res)
-        var lookup = [UInt8](repeating: 0, count: count * count * 2), coverage = [UInt8](repeating: 0, count: size * size)
+        var lookup = [UInt8](repeating: 0, count: count * count * 2), coverage = [UInt8](repeating: 0, count: size * size), trodden = [UInt8](repeating: 0, count: yards.isEmpty ? 0 : size * size)
         for (i, key) in order.enumerated() {
             let col = (i + 1) % across, row = (i + 1) / across
             lookup[key * 2] = UInt8(col)
             lookup[key * 2 + 1] = UInt8(row)
             let margin = Double(Self.gutter) * step, x0 = Double(key % count) * side - half - margin, z0 = Double(key / count) * side - half - margin
-            for s in spans[key]! {
+            for s in spans[key] ?? [] {
                 let dx = s.bx - s.ax, dz = s.bz - s.az, inv = 1 / (dx * dx + dz * dz), soft = max(0.72, step * 0.75), pad = s.r + soft
                 let left = max(0, Int(((min(s.ax, s.bx) - x0 - pad) / step).rounded(.down))), right = min(stride, Int(((max(s.ax, s.bx) - x0 + pad) / step).rounded(.up)))
                 let top = max(0, Int(((min(s.az, s.bz) - z0 - pad) / step).rounded(.down))), bottom = min(stride, Int(((max(s.az, s.bz) - z0 + pad) / step).rounded(.up)))
@@ -73,9 +99,20 @@ public struct RoadField: Sendable {
                     coverage[p] = max(coverage[p], UInt8((255 * value + 0.5).rounded(.down)))
                 } }
             }
+            for y in around[key] ?? [] {
+                let c = cos(y.rot), s = sin(y.rot), reach = hypot(y.hx, y.hz) + Self.yard.far
+                let left = max(0, Int((y.x - x0 - reach) / step)), right = min(stride, Int((y.x - x0 + reach) / step) + 1)
+                let top = max(0, Int((y.z - z0 - reach) / step)), bottom = min(stride, Int((y.z - z0 + reach) / step) + 1)
+                for j in top..<max(top, bottom) { for i in left..<max(left, right) {
+                    let x = x0 + (Double(i) + 0.5) * step - y.x, z = z0 + (Double(j) + 0.5) * step - y.z
+                    let d = hypot(max(0, abs(x * c - z * s) - y.hx), max(0, abs(x * s + z * c) - y.hz))
+                    let value = 1 - ease((d - Self.yard.near) / (Self.yard.far - Self.yard.near)), p = col * stride + row * stride * size + i + j * size
+                    trodden[p] = max(trodden[p], UInt8((255 * value + 0.5).rounded(.down)))
+                } }
+            }
         }
         (self.page, self.count, resolution, self.stride, self.size) = (page, count, res, stride, size)
-        (self.lookup, self.coverage, self.segments, pages) = (lookup, coverage, segments, order.count)
+        (self.lookup, self.coverage, self.trodden, self.segments, pages) = (lookup, coverage, trodden, segments, order.count)
     }
 
     /// What the shader reads at a place, from 0 to 1. The same steps as `roadMask` in the original.
@@ -95,5 +132,10 @@ extension Galilee {
     /// Everything painted on the ground: roads, trails and the lanes of the towns.
     public var lanes: [(width: Double, points: [Vec2])] {
         (roads + GalileeRoad.access).map { ($0.width, $0.points) } + towns.flatMap(\.streets)
+    }
+
+    /// What people live around: the houses and the squares where the streets meet.
+    public var yards: [Obstacle] {
+        towns.flatMap { t in t.homes.map { Obstacle(x: $0.plan.x, z: $0.plan.z, hx: $0.plan.w / 2, hz: $0.plan.d / 2, rot: $0.plan.rot) } + [Obstacle(x: t.center.x, z: t.center.z, hx: 9, hz: 9, rot: 0)] }
     }
 }

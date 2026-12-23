@@ -62,12 +62,21 @@ public struct RunningVault {
 extension StoneWalls {
     private static let front = cos(15 * Double.pi / 180)
 
+    /// The ground on both sides of the low walls, for those who put things in the streets: a running man needs it free.
+    static func lanes(_ stones: [Obstacle]) -> [Segment] {
+        stones.map { b in
+            let s = sin(b.rot) * 3.4, c = cos(b.rot) * 3.4
+            return Segment(ax: b.x - s, az: b.z - c, bx: b.x + s, bz: b.z + c, r: vaultRadius)
+        }
+    }
+
     /// The pass that this jump begins, nil when it is an ordinary jump.
     func vault(_ physics: VillagePhysics, _ p: Vec2, _ y: Double, _ heading: Double, _ drive: Drive, vx: Double, vz: Double,
                busy: @escaping (Double, Double) -> Bool) -> RunningVault? {
         guard drive.run, drive.jump, !drive.loaded, drive.walkSpeed == nil, y >= 0.15 else { return nil }
         let speed = hypot(vx, vz), power = hypot(drive.x, drive.z)
-        if speed < 3.85 || speed > 5.25 || power < 0.78 { return nil }
+        let least = drive.hasWeight ? 3.4 : 3.85
+        if speed < least || speed > 5.25 || power < 0.78 { return nil }
         let ux = vx / speed, uz = vz / speed
         if (drive.x * ux + drive.z * uz) / power < Self.front || sin(heading) * ux - cos(heading) * uz < Self.front { return nil }
         for b in walls {
@@ -81,7 +90,8 @@ extension StoneWalls {
             // The longest time a free jump could take to the stone. If it clears it, he just jumps.
             let approach = min(speed * dot, Motion.runSpeed * min(1, power) * toward)
             let t = (gap - bodyRadius) / approach + 0.75 * Motion.step
-            if Motion.launch * t - Motion.gravity * t * t * 0.5 >= rise { continue }
+            // A man who gathers speed step by step comes slower and would brush the stone: his hand helps him there too.
+            if Motion.launch * t - Motion.gravity * t * t * 0.5 >= rise + (drive.hasWeight ? 0.24 : 0) { continue }
             let middle = (gap + b.hz) / dot, x = q.x + middle * (ux * c - uz * s)
             if abs(x) > b.hx - 0.61 || abs(y - physics.ground(p.x, p.z)) > 0.024
                 || abs(y - physics.supportAt(p.x, p.z, feetY: y, grounded: false)) > 0.024 { continue }
@@ -99,7 +109,7 @@ extension StoneWalls {
             }
             if !isSafe { continue }
             // The stone is chipped at one end: the hand goes to the flat ridge.
-            let side: Double = sign > 0 ? -1 : 1, d = middle - 0.021, across = max(3.85, min(4.22, speed * 0.84))
+            let side: Double = sign > 0 ? -1 : 1, d = middle - 0.021, across = max(least, min(4.22, speed * 0.84))
             let hand = Point3(x: p.x + ux * d - uz * side * 0.345, y: b.top - 0.01, z: p.z + uz * d + ux * side * 0.345)
             return RunningVault(start: Point3(p, y: y), finish: Point3(end, y: low), entry: entry, exit: exit, distance: distance, duration: distance / across,
                                 top: b.top, point: hand, side: side, middle: d, ux: ux, uz: uz, speed: across, busy: busy) { physics.stoneLane($0, stop, b) }

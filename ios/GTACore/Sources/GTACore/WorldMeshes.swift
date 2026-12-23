@@ -160,6 +160,11 @@ public enum WorldMeshes {
     }
 }
 
+/// The surface that is drawn: the beach here falls one metre in sixty, so near it the swell is almost flat, or each wave would run for metres.
+public func lakeSurface(_ x: Double, _ z: Double, time t: Double, depth: Double) -> Double {
+    lakeElevation(x, z, time: t, depth: depth) * (0.3 + 0.7 * smoothstep(depth, 0.03, 1.1))
+}
+
 /// Analytic swell of src/lake-surface.ts, damped near the shore. Metres above the lake datum.
 public func lakeElevation(_ x: Double, _ z: Double, time t: Double, depth: Double) -> Double {
     let swell = 0.028 * sin(0.54 * x + 0.21 * z - 1.1 * t) + 0.017 * sin(-0.29 * x + 0.41 * z - 0.77 * t)

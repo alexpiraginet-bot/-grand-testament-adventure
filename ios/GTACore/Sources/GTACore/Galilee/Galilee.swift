@@ -101,6 +101,7 @@ extension StreetPlan {
         homes = village.homes + galilee.homes
         routes = village.routes
         market = village.market + galilee.stations
+        firstOfFair = market.count
         obstacles = village.obstacles + galilee.footprints + stalls
         exterior = village.exterior + stalls
         (work, worktops, story, harbor, teaching) = (village.work, village.worktops, village.story, village.harbor, village.teaching)

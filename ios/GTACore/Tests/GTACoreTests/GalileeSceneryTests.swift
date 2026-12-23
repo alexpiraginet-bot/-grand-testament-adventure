@@ -100,7 +100,6 @@ final class GalileeSceneryTests: XCTestCase {
             XCTAssert(parts.allSatisfy(\.isCover), b.name)
             if b.kind.isTree { XCTAssert(g.file.materials[parts[1].material].leaf && parts[0].size.y > 1, b.name) }
         }
-        for s in HouseSurface.allCases { XCTAssert(g.file.materials[g.material(s)].map >= 0, s.rawValue) }
         XCTAssert(g.file.materials[g.linen].twoSided)
 
         // The four yards with their boats: each piece is drawn once near it, and nothing far away.
@@ -110,7 +109,7 @@ final class GalileeSceneryTests: XCTestCase {
         for (i, q) in yards.quays.enumerated() {
             let near = shapes.drawn(yards, boats, hero: q.at, detail: 1, limit: 40), names = near.runs.map { g.file.chunks[$0.chunk].name }
             XCTAssertEqual(names.count, q.index == 0 ? 7 : 6, "\(names)")
-            XCTAssert(names.contains("Cais / barca \(boats[i].boat.id) perto casco"), "\(names)")
+            XCTAssert(names.contains("Cais / barca \(boats[i].boat.id) perto mastro"), "\(names)")
             // Of the buildings, either the full ones or their outline, never both.
             for away in [0.0, 100, 200, 340] {
                 let p = Vec2(q.at.x - q.port.forward.x * away, q.at.z - q.port.forward.z * away)
