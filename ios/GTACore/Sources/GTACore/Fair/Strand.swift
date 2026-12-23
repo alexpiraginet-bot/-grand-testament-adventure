@@ -137,7 +137,7 @@ extension Furnisher {
         func boulder(_ p: Vec2, _ y: Double, _ size: Double) {
             let turn = Rotation3(yaw: dice.next() * 6.28) * .aroundX((dice.next() - 0.5) * 0.3) * .aroundZ((dice.next() - 0.5) * 0.3)
             let wide = Float(size * (0.92 + 0.3 * dice.next())), high = Float(size * 0.78), deep = Float(size * (0.92 + 0.3 * dice.next()))
-            let shape = "Feira / rocha \(1 + Int(dice.next() * 3.99))", tone: UInt32 = [0xffffff, 0xe4e2de, 0xf4ece0][Int(dice.next() * 2.99)]
+            let shape = "Feira / rocha \(1 + Int(dice.next() * 3.99))", tone: UInt32 = [0x9da0a3, 0x86898d, 0xaba79f][Int(dice.next() * 2.99)]
             dressing.layBoth(shape, at: Point3(p, y: y), turn, size: Float3(wide, high, deep), tone: tone, change: 40, far: 420)
         }
         for i in 0...steps {
@@ -146,10 +146,10 @@ extension Furnisher {
                 let side = row * (0.74 - 0.12 * end) + (dice.next() - 0.5) * 0.22, q = middle(o + (dice.next() - 0.5) * 0.26)
                 let p = Vec2(q.x + stage.along.x * side, q.z + stage.along.z * side), bed = terrain.heightAt(p), size = 0.56 + 0.2 * dice.next()
                 // The tops make a path; the ones at the sides lie a little lower.
-                let top = 0.44 - 0.16 * abs(row) + 0.1 * dice.next(), y = max(bed - 0.1, top - 0.62 * size)
+                let top = 0.44 - 0.2 * abs(row) + 0.1 * dice.next(), y = max(bed - 0.1, top - 0.62 * size)
                 boulder(p, y, size)
                 // What carries them where the lake is deeper than one stone.
-                if row != 0, y - bed > 0.35 { boulder(Vec2(p.x + stage.along.x * row * 0.42, p.z + stage.along.z * row * 0.42), bed - 0.05, 0.8 + 0.3 * dice.next()) }
+                if y - bed > 0.2 { boulder(Vec2(p.x + stage.along.x * row * 0.42, p.z + stage.along.z * row * 0.42), bed - 0.05, 0.8 + 0.3 * dice.next()) }
             }
             guard i % 2 == 0 else { continue }
             let p = middle(o + 0.36), bed = terrain.heightAt(p), turn = atan2(-stage.out.z, stage.out.x)

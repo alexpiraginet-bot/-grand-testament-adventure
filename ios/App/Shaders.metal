@@ -740,6 +740,11 @@ fragment float4 sceneryFragment(SceneryVaryings in [[stage_in]], bool front [[fr
     }
     float3 albedo = texel.rgb * in.color * m.color.rgb;
     if (!(flags & 1)) return float4(withFog(albedo, in.world, f), alpha);
+    if (flags & 2) {
+        // The trees of a dry land: olive leaves are a dull green above and silver below.
+        float grey = dot(albedo, float3(0.2126, 0.7152, 0.0722));
+        albedo = front ? mix(grey * float3(1.03, 1.0, 0.84), albedo, 0.58) * 0.9 : mix(grey * float3(1.0, 1.0, 0.93), albedo, 0.4) * 1.12;
+    }
     float3 n = normalize(in.normal) * (front ? 1.0 : -1.0), v = normalize(f.eye.xyz - in.world);
     if (mirrored) {
         float light = dot(n, f.sun.xyz) > 0 ? sunlight(in.world, n, f, shadowMap, true) : 0;
