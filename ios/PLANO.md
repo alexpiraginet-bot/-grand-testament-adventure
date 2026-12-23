@@ -92,6 +92,7 @@ Estado em 22/12/2026. "Escrito" quer dizer: código no repositório, com testes 
 | 4 | Telhados, feira, ofícios, poço e objetos soltos | escrito | escadas externas das casas |
 | 5 | Animais, montaria, barcos e cais | escrito | mergulho livre; cordas do barco de carga |
 | 6 | Galileia aberta: seis lugares, estradas e campos | escrito | memória num iPhone; viagens regionais da web |
+| 6b | Mundo sem borda: 61 km de lado, Nazaré, Caná, Naim, Daberate, Gadara e Gergesa, e a terra continua depois disso | escrito | relevo medido fora dos 30 km ([`tools/mundo`](tools/mundo/LEIA-ME.md)); ovelhas e cabras; memória e tempo de abertura num iPhone |
 | 7 | Templo | escrito | decisões de narrativa que são de Alex |
 | 8 | Imagem máxima: Metal 4, MetalFX temporal, traçado de raios | não começou | um iPhone com A17 Pro ou mais novo para medir o ganho |
 | 9 | Distribuição: ícone, privacidade, acessibilidade, TestFlight | não começou | conta paga do Apple Developer, decisão de Alex |

@@ -204,7 +204,7 @@ public struct SceneryChunk: Sendable {
     }
 
     /// The same shape somewhere else, repeated: `list` begins at `start` in the instances of the renderer.
-    func laid(_ list: [SceneryInstance], start: Int, near: Float, far: Float, moves: Bool = false) -> SceneryChunk {
+    func laid(_ list: [SceneryInstance], start: Int, near: Float, far: Float, moves: Bool = false, light: Float = 1) -> SceneryChunk {
         var c = self, a = Float3(.infinity, .infinity, .infinity), b = -a, large: Float = 0
         for i in list {
             a = Float3(min(a.x, i.x), min(a.y, i.y), min(a.z, i.z))
@@ -215,7 +215,7 @@ public struct SceneryChunk: Sendable {
         let ends = low + size
         c.center = (a + b) * 0.5
         c.radius = length(b.x - a.x, b.y - a.y, b.z - a.z) / 2 + length(max(abs(low.x), abs(ends.x)), max(abs(low.y), abs(ends.y)), max(abs(low.z), abs(ends.z))) * large
-        (c.instanceStart, c.instanceCount, c.instanceBrightness, c.near, c.far, c.area) = (start, list.count, 1, near, far, nil)
+        (c.instanceStart, c.instanceCount, c.instanceBrightness, c.near, c.far, c.area) = (start, list.count, light, near, far, nil)
         (c.isMovable, c.isPlaced, c.isCover, c.isDoor, c.glow) = (moves, false, false, false, 0)
         return c
     }

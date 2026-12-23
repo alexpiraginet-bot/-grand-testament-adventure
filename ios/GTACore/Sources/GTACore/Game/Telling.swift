@@ -28,7 +28,7 @@ extension GameSimulation {
         v.distance = v.goal.map { at in cruise.isActive && walk.map { distance($0.to.at, at) < 0.01 } == true ? cruise.remaining : distance(at, hero.pos) }
         v.activity = task.map { "Rota · etapa \($0.leg) de \($0.total)" } ?? ""
         v.objective = task?.objective ?? (goal != nil ? "Entregue o jarro" : freeTitle)
-        v.narrative = task?.story ?? (region == nil ? "Aproxime-se de uma banca para negociar." : "As bancas de Cafarnaum recebem viajantes de toda a região.")
+        v.narrative = task?.story ?? (region == nil ? "Aproxime-se de uma banca para negociar." : countryTale(hero.pos))
         let climbs = motion.onStone && !motion.climbing
         v.guidance = climbs ? "Use Subir para apoiar as mãos na pedra e passar para o outro lado."
             : task?.detail ?? (goal != nil ? "Siga a marca de entrega no mapa." : region == nil ? "Visite uma casa ou converse com um morador." : "Abra Jornada no menu para começar uma rota.")

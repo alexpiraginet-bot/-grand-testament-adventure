@@ -1079,7 +1079,7 @@ fragment float4 houseFragment(HouseVaryings in [[stage_in]], constant Frame &f [
         float held = in.open.y - worn - ((patch - 0.5f) * 1.25f + (fine - 0.5f) * 0.42f + 0.5f) + (0.45f - m.height) * 0.3f + (o.height - 0.5f) * 0.08f;
         float soft = max(fwidth(held) * 0.7f, 0.018f), k = smoothstep(-soft, soft, held);
         lip = smoothstep(-0.03f, 0.09f, held) * (over == 1 ? 0.014f : 0.006f);
-        float3 plaster = over == 1 ? mix(float3(1), tint, 0.35f) : float3(0.95f);
+        float3 plaster = over == 1 ? mix(float3(1), min(tint, 1.5f), 0.35f) : float3(0.95f);
         m.color *= 1 - 0.45f * smoothstep(-0.16f, 0.0f, held) * (1 - k);
         m.color = mix(m.color * tint, o.color * plaster, k);
         m.relief = mix(m.relief, o.relief, k);

@@ -35,6 +35,26 @@ final class WiderTownsTests: XCTestCase {
         XCTAssertTrue(try XCTUnwrap(towns.first { $0.site.id == "gergesa" }).site.isAtTheLake)
     }
 
+    /// Nazareth, Cana, Daberath and Nain are built of pale limestone; around the lake and on its plateaus everything stays basalt.
+    func testTheHillTownsAreBuiltOfPaleStone() throws {
+        let g = try visit(), towns = try XCTUnwrap(g.world.galilee).towns, hills: Set = ["nazareth", "cana", "daberath", "nain"]
+        for t in towns {
+            let homes = t.homes, pale = homes.filter { Bedrock.isPale($0.plan.x, $0.plan.z) }.count
+            XCTAssertEqual(pale, hills.contains(t.site.id) ? homes.count : 0, t.site.id)
+            let one = try XCTUnwrap(homes.first), mesh = HouseBuilder.build([one], .plain)
+            if hills.contains(t.site.id) { XCTAssertGreaterThan(mesh.brightness, 3, t.site.id) } else { XCTAssertLessThan(mesh.brightness, 2.2, t.site.id) }
+        }
+        XCTAssertFalse(g.world.homes.contains { Bedrock.isPale($0.plan.x, $0.plan.z) && abs($0.plan.x) < WiderField.inner })
+        let walls = g.world.dressing.lists.filter { Bedrock.isStone($0.key.name) }
+        XCTAssertTrue(walls.contains { $0.key.light > 1 } && walls.contains { $0.key.light == 1 })
+    }
+
+    func testTheIdleTextNamesTheTownWhereHeStands() throws {
+        for t in try new(visit()) { XCTAssertEqual(countryTale(t.site.square), "As bancas de \(t.site.name) recebem quem vem pela estrada.") }
+        XCTAssertEqual(countryTale(Vec2(20, 100)), "As bancas de Cafarnaum recebem viajantes de toda a região.")
+        XCTAssertEqual(countryTale(Vec2(21_500, -13_800)), "A estrada segue entre campos, poços e aldeias.")
+    }
+
     /// Ovens, mills and jars are solid: what holds him in a room has to be there to see.
     func testNothingSolidInTheNewHousesIsInvisible() throws {
         let g = try visit()

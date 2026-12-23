@@ -24,8 +24,9 @@ Uma camada só conhece as de cima. A regra de jogo nunca importa Metal, por isso
 
 | Parte | Como fica | Estado em 22/12/2026 |
 | --- | --- | --- |
-| Relevo | 30 km × 30 km em grade, com a vila em grade mais fina no meio | pronto |
-| Cidades e estradas | Cafarnaum, Corazim, Betsaida, Magdala, Genesaré e Tiberíades, com casas, ruas e bosques | pronto, mas vazias de objetos |
+| Relevo | 30 km × 30 km medidos, com a vila em grade mais fina no meio; em volta, 61 km × 61 km modelados, que continuam como espelho de si mesmos | pronto; fora dos 30 km o relevo é modelado |
+| Cidades e estradas | Cafarnaum, Corazim, Betsaida, Magdala, Genesaré e Tiberíades; mais longe Nazaré, Caná, Naim, Daberate, Gadara e Gergesa | pronto; feira, casas mobiliadas, poços e gente em todas |
+| **Nenhuma parede invisível** | o que segura o herói é desenhado; `OpenWorldTests` anda para fora de todas as bordas e `testSurvey` mostra cada parada no mapa | pronto |
 | Peças assadas | cada forma existe uma vez na memória; cada lugar guarda só posição, giro, escala e cor (32 bytes) | pronto |
 | **Preenchimento** | regras colocam bancas, barcos, redes, cestos, lenha, cercas e pedras em qualquer cidade, estrada ou margem | **em construção**: `GTACore/Fair` |
 | Carga por células | o preenchimento e a gente de cada região nascem quando ele se aproxima e somem depois | gente: pronto; objetos: a fazer |

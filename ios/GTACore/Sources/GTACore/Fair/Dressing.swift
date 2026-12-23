@@ -4,7 +4,7 @@ import Foundation
 
 public struct Dressing {
     /// A shape and the distances between which it is drawn.
-    struct Shape: Hashable { let name: String; let near, far: Float; var moves = false }
+    struct Shape: Hashable { let name: String; let near, far: Float; var moves = false, light: Float = 1 }
     /// One of the shapes of a loose thing, from the ground it stands on.
     struct Part { let name: String; var lift = 0.0, spin = 0.0, scale = 1.0; var tone: UInt32 = 0xffffff; var far = 40.0 }
 
@@ -21,7 +21,9 @@ public struct Dressing {
         lists[Shape(name: name, near: Float(near), far: Float(far)), default: []].append(SceneryInstance(at: p, turn, scale: Float3(s, s, s), tone: tone))
     }
     mutating func lay(_ name: String, at p: Point3, _ turn: Rotation3, size: Float3, tone: UInt32 = 0xffffff, near: Double = 0, far: Double = 60) {
-        lists[Shape(name: name, near: Float(near), far: Float(far)), default: []].append(SceneryInstance(at: p, turn, scale: size, tone: tone))
+        let isPale = Bedrock.isStone(name) && Bedrock.isPale(p.x, p.z)
+        lists[Shape(name: name, near: Float(near), far: Float(far), light: isPale ? Bedrock.wallLight : 1), default: []]
+            .append(SceneryInstance(at: p, turn, scale: size, tone: isPale ? Bedrock.wallTone : tone))
     }
     /// A shape of the workshop, which has a plainer copy for the distance.
     mutating func layBoth(_ name: String, at p: Point3, _ turn: Rotation3, size: Float3, tone: UInt32 = 0xffffff, change: Double, far: Double) {
@@ -96,13 +98,14 @@ public struct Dressing {
         var chunks: [SceneryChunk] = [], all: [SceneryInstance] = []
         struct Cell: Hashable { let x, z: Int }
         let lists = lists.merging(Self.boulders(file, known)) { $0 + $1 }
-        for (shape, list) in lists.sorted(by: { ($0.key.name, $0.key.near, $0.key.far, $0.key.moves ? 1 : 0) < ($1.key.name, $1.key.near, $1.key.far, $1.key.moves ? 1 : 0) }) {
+        func order(_ s: Shape) -> (String, Float, Float, Float, Int) { (s.name, s.near, s.far, s.light, s.moves ? 1 : 0) }
+        for (shape, list) in lists.sorted(by: { order($0.key) < order($1.key) }) {
             guard let model = known[shape.name] else { continue }
             let size = min(120, max(26, Double(shape.far) * 0.8))
             let cells = Dictionary(grouping: list) { Cell(x: Int((Double($0.x) / size).rounded(.down)), z: Int((Double($0.z) / size).rounded(.down))) }
             for cell in cells.keys.sorted(by: { ($0.x, $0.z) < ($1.x, $1.z) }) {
                 let own = cells[cell]!
-                chunks.append(model.laid(own, start: first + all.count, near: shape.near, far: shape.far, moves: shape.moves))
+                chunks.append(model.laid(own, start: first + all.count, near: shape.near, far: shape.far, moves: shape.moves, light: shape.light))
                 all += own
             }
         }

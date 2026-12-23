@@ -38,11 +38,13 @@ struct Mason {
     let isFine: Bool
     private var x = 0.0, y = 0.0, z = 0.0, c = 1.0, s = 0.0
     private(set) var phase = Triple(), seed = 0.0
+    private var isPale = false
 
     init(fine: Bool) { isFine = fine }
 
     mutating func setFrame(_ b: Building, _ id: Int) {
         (x, y, z, c, s) = (b.x, b.y, b.z, cos(b.rot), sin(b.rot))
+        isPale = Bedrock.isPale(b.x, b.z)
         seed = Double(id) * 7.31
         phase = Triple(Double(id * 37 % 101) * 0.31, Double(id * 53 % 89) * 0.27, Double(id * 71 % 97) * 0.23)
     }
@@ -76,7 +78,8 @@ struct Mason {
         positions.append(Float3(Float(x + p.x * c + p.z * s), Float(y + p.y), Float(z - p.x * s + p.z * c)))
         normals.append(Float3(Float((n.x * c + n.z * s) * k), Float(n.y * k), Float((n.z * c - n.x * s) * k)))
         uvs.append(SIMD2(Float(u), Float(v)))
-        tints.append(Float3(Float(f.tint.x), Float(f.tint.y), Float(f.tint.z)))
+        let t = isPale && (f.matter == .basalt || f.matter == .dressed) ? Bedrock.pale(f.tint) : f.tint
+        tints.append(Float3(Float(t.x), Float(t.y), Float(t.z)))
         kinds.append(UInt16(f.matter.rawValue) | UInt16((f.over ?? f.matter).rawValue) << 4 | UInt16(clamp(sky) * 255 + 0.5) << 8)
         covers.append(Float(clamp(cover)))
     }
