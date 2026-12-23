@@ -42,7 +42,7 @@ private final class JoinSearch {
 
 /// Used like `WalkingGuide`. A mark without a way on foot at both ends stays a bearing on the compass.
 public final class RegionalGuide {
-    private let mesh: WalkMesh
+    let mesh: WalkMesh
     private let network: RoadNetwork
     private let local: WalkingGuide
     private var isNear = false

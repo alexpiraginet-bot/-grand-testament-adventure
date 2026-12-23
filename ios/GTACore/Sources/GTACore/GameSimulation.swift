@@ -103,13 +103,15 @@ public final class GameSimulation {
         case well(WellVisit.Action), rope(WellDraw.Action), roof(RoofVisit.Action), animal(AnimalAction)
         /// An errand between the towns at a counter, and the windlass of a pier, by their names.
         case journey(String), hoist(String)
+        /// Something of a mission or of somebody whom he meets in the streets, by the name that its scene gave it.
+        case scene(String)
     }
 
     public let world: Cafarnaum
     public let hero = Walker()
     public let motion = Traversal()
     public internal(set) var missions = MissionState()
-    public private(set) var save: Save
+    public internal(set) var save: Save
     public internal(set) var target: ActionTarget?
     public var action: Action? { target?.action }
     /// The things that can be pushed, taken and thrown, and the people of the streets. Tests of the bare world have neither.
@@ -166,6 +168,12 @@ public final class GameSimulation {
     var saddleTilt = 0.0, framedAt = 0.0
     var patCamera: PatCamera?
     public private(set) var storyEvents: [Story.Event] = []
+    /// The people of scenes, what his hands do for them, and the missions of the open world. Nil in tests of the bare world.
+    public private(set) var stage: Stage?
+    public let care = Care()
+    public private(set) var episodes: EpisodeDirector?
+    /// The clock of the save, as it was given with the last frame.
+    var now = 0.0
     /// A place he marked on the map. It goes away when he arrives.
     public var pin: MapPin? { get { waypoint.pin } set { waypoint.mark(newValue); judge(newValue) } }
     /// The region with its yards, woods and errands.
@@ -228,7 +236,8 @@ public final class GameSimulation {
     /// `bible` and `lesson` are the reading order and Mark 1:21–22, `place` is where the teaching happens.
     /// `isDetailed` shows the trees and the people of the region from farther away.
     public init(_ world: Cafarnaum, save: Save, objects: ObjectPhysics? = nil, people: Townspeople? = nil, village: KeyValueStore? = nil,
-                bible: BibleData? = nil, lesson: TeachingData? = nil, place: TeachingPlace? = nil, isDetailed: Bool = false) {
+                bible: BibleData? = nil, lesson: TeachingData? = nil, place: TeachingPlace? = nil, isDetailed: Bool = false,
+                missions book: [Episode] = []) {
         self.world = world
         self.save = save
         self.objects = objects
@@ -316,6 +325,21 @@ public final class GameSimulation {
         objects?.hands.onRelease = { [unowned self] thrown in if thrown { self.did(Deed(id: "work:toss")) } }
         climbAndDraw()
         if world.quay != nil { setCalling() }
+        setStage(book, village)
+    }
+
+    /// Ground, ways and sight for the people of scenes. They walk where he can be led, but not through other people.
+    private func setStage(_ book: [Episode], _ village: KeyValueStore?) {
+        guard let people else { return }
+        let physics = world.physics, world = world
+        var mesh = guide.mesh
+        mesh.blocked = { [unowned self] in self.isOffRoad($0, $1, people: false) || physics.blocked($0, $1, radius: 0.26) }
+        stage = Stage(people.catalog, StageGround(floor: { world.floor($0, $1) }, support: { physics.supportAt($0, $1, feetY: $2, grounded: true) }, move: { physics.moveBody($0, dx: $1, dz: $2, feetY: $3, grounded: true) }, mesh: mesh,
+                                                  sees: { physics.cameraRay($0, $1, radius: 0.02) > 0.98 }))
+        calling?.mesh = mesh
+        let director = EpisodeDirector(self, book: book, EpisodeRecord(village, save: save.id))
+        episodes = director
+        director.openStreets()
     }
 
     /// The four that he calls, from their private models. One without a model is not there.
@@ -381,6 +405,7 @@ public final class GameSimulation {
 
     /// Whatever he was in the middle of ends at once, because he is somewhere else now.
     func letGo() {
+        care.reset()
         cruise.cancel()
         walk = nil
         draw.reset()
@@ -415,6 +440,8 @@ public final class GameSimulation {
 
     /// A finished episode starts again; its record stays.
     public func restart(now: Double) {
+        leaveEpisode()
+        episodes?.closeEnd()
         save = save.restarting(world.episode.id, now: now)
         (isVisiting, shelved) = (false, nil)
         missions = MissionState()
@@ -460,6 +487,7 @@ public final class GameSimulation {
     public func update(_ dt: Double, _ input: GameInput, now: Double) -> [MissionEvent] {
         guard dt > 0, dt.isFinite else { return [] }
         time += dt
+        self.now = now
         deeds.removeAll(keepingCapacity: true)
         brushed = 0
         look(input, dt)
@@ -482,6 +510,7 @@ public final class GameSimulation {
         fishing?.update(time, hero.pos)
         animate(dt)
         accompany(dt)
+        perform(dt)
         stir(dt)
         neighbours?.float(time, dt, fleet, isWading: motion.wet && ride?.isActive != true) { waterHeight($0, $1) }
 
@@ -515,7 +544,7 @@ public final class GameSimulation {
         save.updatedAt = now
         handwork?.persist()
         // A visit has a place of its own. That of the mission waits for him.
-        if isVisiting { keepPlace(); return save }
+        if isVisiting { episodes?.play?.keep(); keepPlace(); return save }
         let open = missions.phase == .play || missions.phase == .line
         // On a roof or in the saddle the last place in the street stays.
         if open && (isAboveStreet || animals?.trip.isActive == true) { return save }

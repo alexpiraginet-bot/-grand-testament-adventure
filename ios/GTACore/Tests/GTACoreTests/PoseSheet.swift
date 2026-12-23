@@ -52,7 +52,7 @@ struct Sketch {
             var p = Float3(0, 0, 0), n = Float3(0, 0, 0)
             let w = [s.weights.x, s.weights.y, s.weights.z, s.weights.w]
             for k in 0..<4 where w[k] > 0 {
-                let j = Int(s.joints[k]), m = joints[j < PersonSurface.hem ? j : j - PersonSurface.hem + 31]
+                let j = Int(s.joints[k]), m = joints[j < PersonSurface.hem || joints.count > 40 ? j : j - PersonSurface.hem + 31]
                 p += m.point(Float3(s.px, s.py, s.pz)) * w[k]
                 n += (m.point(Float3(s.px + s.nx, s.py + s.ny, s.pz + s.nz)) - m.point(Float3(s.px, s.py, s.pz))) * w[k]
             }
@@ -78,6 +78,11 @@ struct Sketch {
                 }
             }
         }
+    }
+
+    /// The hero, whose joints already look north at the origin.
+    mutating func draw(_ v: View, _ model: SkinnedModel, _ joints: [Mat4]) {
+        draw(v, PersonSurface(part: .body, vertices: model.vertices, indices: model.indices, dye: []), root: .identity, joints: joints) { _, _ in SIMD3(212, 200, 186) }
     }
 
     func png() -> Data {
@@ -126,7 +131,7 @@ final class PoseSheet: XCTestCase {
 
     /// A stage on flat ground without a village.
     static func bare(_ catalog: PersonCatalog) -> Stage {
-        Stage(catalog, StageGround(floor: { _, _ in 0 }, move: { p, dx, dz, _ in Vec2(p.x + dx, p.z + dz) }, mesh: WalkMesh(blocked: { _, _ in false }, height: { _, _ in 0 }), sees: { _, _ in true }))
+        Stage(catalog, StageGround(floor: { _, _ in 0 }, support: { _, _, _ in 0 }, move: { p, dx, dz, _ in Vec2(p.x + dx, p.z + dz) }, mesh: WalkMesh(blocked: { _, _ in false }, height: { _, _ in 0 }), sees: { _, _ in true }))
     }
 
     /// Moments of a small scene: the seconds, and what is on the stage then.
@@ -177,6 +182,39 @@ final class PoseSheet: XCTestCase {
             sheet.draw(v, m.face, root: root, joints: joints) { _, _ in SIMD3(206, 152, 122) }
         }
         let tall = 270
+        if which == "jesus" {
+            guard let bytes = try? Data(contentsOf: Repo.root.appendingPathComponent("ios/PrivateAssets/jesus-medio.glb")) else { return print("RASTRO no private model") }
+            let model = try SkinnedModel(glb: bytes)
+            func ahead(_ y: Double, _ d: Double) -> Point3 { Point3(x: 0, y: y, z: -d) }
+            let list: [CareHold] = [
+                CareHold(.lay, weight: 1, point: ahead(1.62, 0.5), normal: Point3(x: 0, y: 0.3, z: 1)), CareHold(.lay, weight: 1, point: ahead(1.27, 0.46)),
+                CareHold(.lay, weight: 1, knee: 1, point: ahead(0.5, 0.68)), CareHold(.lay, weight: 1, knee: 1, point: ahead(0.95, 0.55)),
+                CareHold(.lay, weight: 0.5, knee: 0.5, point: ahead(0.5, 0.68)), CareHold(.lift, weight: 1, knee: 1, point: ahead(0.52, 0.6), normal: Point3(x: 0, y: -1, z: 0)),
+                CareHold(.lift, weight: 1, point: ahead(1.02, 0.45), normal: Point3(x: 0, y: -1, z: 0)), CareHold(.command, weight: 1, gaze: ahead(1.5, 3)),
+                CareHold(.bless, weight: 1, gaze: ahead(1.5, 3)), CareHold(.breakBread, weight: 1), CareHold(.pray, weight: 1)]
+            let cell = 230
+            var sheet = Sketch(list.count * cell, views.count * tall)
+            for (column, care) in list.enumerated() {
+                let body = try XCTUnwrap(HeroBody(model, bearing: .command, hasWeight: true) { _, _ in 0 })
+                var s = HeroPoseState()
+                for _ in 0..<40 { _ = body.pose(1.0 / 60, s) }
+                s.care = care
+                for i in 1...60 {
+                    s.care!.weight = care.weight * min(1, Double(i) / 30)
+                    s.care!.knee = care.knee * min(1, Double(i) / 30)
+                    s.care!.progress = Double(i) / 60
+                    _ = body.pose(1.0 / 60, s)
+                }
+                let joints = body.pose(1.0 / 60, s)
+                for (k, from) in views.enumerated() {
+                    let v = Sketch.View(x: column * cell, y: k * tall, width: cell, height: tall, scale: 118, from: from * .pi / 180)
+                    sheet.ground(v)
+                    sheet.draw(v, model, joints)
+                }
+            }
+            try sheet.png().write(to: URL(fileURLWithPath: out))
+            return
+        }
         if !["corpo", "bracos"].contains(which) {
             let cell = which == "maca" ? 420 : 230
             var sheet: Sketch?

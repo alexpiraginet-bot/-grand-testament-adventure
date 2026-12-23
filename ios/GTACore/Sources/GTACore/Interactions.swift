@@ -19,6 +19,8 @@ public struct ActionTarget: Equatable, Sendable {
     public var explicit = false
     /// Its own rules already said that he can reach it.
     public var reached = false
+    /// A symbol of its own for the button.
+    public var symbol: String?
 
     func off(_ hero: Walker) -> Double {
         guard distance(hero.pos, anchor) > 1e-6 else { return 0 }

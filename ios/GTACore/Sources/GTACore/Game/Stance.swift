@@ -65,6 +65,9 @@ extension GameSimulation {
             } else if let net = fishing?.gesture { s.gesture = HandGesture(reach: net.reach, lift: net.lift) }
         }
 
+        if !wet && !s.isClimbing { s.care = care.pose(hero, y: motion.y) }
+        if let at = s.care?.gaze, s.gaze == nil { s.gaze = at }
+
         s.motion = motion.pose
         s.motion.speed = pace
         s.motion.isLoaded = carrying
@@ -74,7 +77,7 @@ extension GameSimulation {
 
         let mayTurn = !isAboveStreet && !isRiding && !rest.isActive && !wet && !motion.wet && !onBoard
         s.courtesy = mayTurn ? talk.courtesy : nil
-        s.handsAreTaken = s.held != nil || s.gesture != nil || animals?.care.isGesturing == true || animals?.petting != nil || draw.hands != nil
+        s.handsAreTaken = s.held != nil || s.care != nil || s.gesture != nil || animals?.care.isGesturing == true || animals?.petting != nil || draw.hands != nil
         s.skipping = skipping.armTime
         s.job = life.job
         s.isBusy = isRiding || missions.phase == .line || onBoard || wet || carrying || s.gesture != nil || animals?.care.isGesturing == true

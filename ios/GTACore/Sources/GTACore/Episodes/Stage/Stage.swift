@@ -5,6 +5,8 @@ import Foundation
 /// What the people of a scene ask the world.
 public struct StageGround {
     var floor: (Double, Double) -> Double
+    /// What bears somebody whose feet are at a height, such as a roof.
+    var support: (Double, Double, Double) -> Double
     /// A body goes from one place some way on, and slides along what stands there.
     var move: (Vec2, Double, Double, Double) -> Vec2
     var mesh: WalkMesh
@@ -63,6 +65,7 @@ public final class Stage {
         while people.contains(where: { $0.id == number }) { number -= 1 }
         let p = Vec2(p.x, p.z), who = StagedPerson(name: name, id: number, look: look, figure: body, at: p, y: y ?? ground.floor(p.x, p.z), heading: heading, posture: posture, bearings: bearings)
         if posture == .stooped { who.upright = .stooped }
+        if let y { who.rests(on: y, over: ground.floor(p.x, p.z)) }
         if !isSudden { who.fade = 0 }
         people.append(who)
         return who
@@ -114,9 +117,38 @@ public final class Stage {
     /// Where they stand, for those who walk around them.
     var bodies: [Companion] { people.filter { $0.isSolid && !$0.isLeaving }.map { Companion(pos: $0.pos, radius: $0.posture.isLow ? 0.42 : 0.33) } }
     /// Somebody of a scene stands or lies there.
-    func occupied(_ x: Double, _ z: Double, radius: Double) -> Bool {
-        people.contains { p in p.isSolid && !p.isLeaving && squared(p.pos, Vec2(x, z)) < (radius + (p.posture.isLow ? 0.34 : 0.27)) * (radius + (p.posture.isLow ? 0.34 : 0.27)) }
+    func occupied(_ x: Double, _ z: Double, radius: Double, but who: StagedPerson? = nil) -> Bool {
+        people.contains { p in p.isSolid && !p.isLeaving && p !== who && squared(p.pos, Vec2(x, z)) < (radius + (p.posture.isLow ? 0.34 : 0.27)) * (radius + (p.posture.isLow ? 0.34 : 0.27)) }
     }
+    /// The hero cannot take this step, because somebody is there. Away from him he always can, and whoever gives way lets him pass.
+    func blocks(_ x: Double, _ z: Double, from q: Vec2, but who: StagedPerson?) -> Bool {
+        let to = Vec2(x, z)
+        return people.contains { p in
+            guard p.isSolid, !p.isLeaving, p !== who, p.yielding <= 0 else { return false }
+            let r = p.posture.isLow ? 0.6 : 0.52, d = squared(p.pos, to)
+            return d < r * r && d < squared(p.pos, q) - 1e-9
+        }
+    }
+    /// He pushes on against somebody, who steps aside. Who lies or is carried lets him by.
+    @discardableResult
+    func press(_ hero: Vec2, _ way: Vec2) -> Bool {
+        let near = people.filter { p in
+            let dx = p.pos.x - hero.x, dz = p.pos.z - hero.z, d = hypot(dx, dz)
+            return p.isSolid && d < 0.95 && dx * way.x + dz * way.z > 0.3 * d
+        }.min { distance($0.pos, hero) < distance($1.pos, hero) }
+        guard let p = near else { return false }
+        p.yielding = 1.5
+        guard !p.posture.isLow, !p.isCarried, !p.isGoing else { return true }
+        let side = (p.pos.x - hero.x) * -way.z + (p.pos.z - hero.z) * way.x >= 0 ? 1.0 : -1.0
+        for k in [side, -side] {
+            let q = Vec2(p.pos.x - way.z * k * 0.85, p.pos.z + way.x * k * 0.85)
+            if ground.isFree(q) { p.go(to: q, pace: 1.1); break }
+        }
+        return true
+    }
+
+    /// Nobody is there: nothing is drawn.
+    func rest() { if !picture.people.isEmpty || !picture.cords.isEmpty { picture = StagePicture() } }
 
     /// After the hero has moved. With `dt` 0 nobody moves.
     func update(_ dt: Double, hero: Point3, others: [Companion], eye: Point3) {
@@ -134,6 +166,7 @@ public final class Stage {
             for q in people where q !== p && q !== p.friend && q.isSolid && !q.isCarried && squared(q.pos, p.pos) < 1.7 { around.append(Companion(pos: q.pos, radius: 0.3)) }
             if p.step(dt, ground, hero: at, others: around, mayThink: !isThinking) { isThinking = true }
         }
+        for p in people where p.leavesAtGoal && !p.isGoing { leave(p) }
         people.removeAll { $0.isLeaving && $0.fade <= 0 }
         draw(dt, hero: hero, eye: eye, seen: seen)
     }
@@ -234,6 +267,8 @@ public final class Litter {
     public func go(to p: Vec2, pace: Double = 0.9) { (goal, self.pace, path, search) = (p, pace, [], nil) }
     public func stop() { (goal, path, search) = (nil, [], nil) }
     public var isGoing: Bool { goal != nil }
+    /// Stands there at once, for a scene that begins or comes back.
+    public func place(at p: Vec2, heading: Double?) { stop(); (pos, speed, y) = (p, 0, ground.floor(p.x, p.z)); if let heading { self.heading = heading }; update(0) }
     public func raise() { liftGoal = Self.carried; for b in bearers { b.take(.standing) } }
     public func lower() { stop(); liftGoal = 0.05; for b in bearers { b.take(.oneKnee) } }
     public var isDown: Bool { lift < 0.07 }

@@ -1,0 +1,8 @@
+// Scene code of the missions of group A: Marcos 1:21 a 2:12: mc-sinagoga, mc-sogra, mc-deserto, mc-leproso, mc-telhado.
+// A mission that its data can tell alone needs no line here: ios/Dados/missoes/<id>.json is enough. See ios/MISSOES.md.
+import Foundation
+
+enum GrupoA {
+    /// Which class plays which mission.
+    static let scenes: [String: EpisodeScene.Type] = [:]
+}

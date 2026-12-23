@@ -57,6 +57,8 @@ public final class StagedPerson {
     public let height: Double
 
     public internal(set) var pos: Vec2
+    /// He was put on something: a bed while he lies on it, or a roof.
+    private var perch: Double?
     public internal(set) var y: Double
     /// 0 is north, clockwise, as everywhere. Somebody who lies has his feet there.
     public internal(set) var heading: Double
@@ -88,6 +90,12 @@ public final class StagedPerson {
     /// The way to the place where he was sent.
     public private(set) var goal: Vec2?
     public private(set) var pace = 1.15
+    /// He waits on his way for somebody.
+    var isHalted = false
+    /// Seconds for which the hero may pass him, after he pressed against him.
+    var yielding = 0.0
+    /// He is on his way out of the world.
+    var leavesAtGoal = false
     /// He cannot reach the place where he was sent.
     public private(set) var isStuck = false
 
@@ -181,6 +189,13 @@ public final class StagedPerson {
     /// Turns on the spot.
     public func turn(to heading: Double) { (faces, turnGoal) = (.nobody, heading) }
 
+    /// The trembling goes away.
+    public func calm() { isCalming = true }
+    private var isCalming = false
+    private var later: [(left: Double, act: () -> Void)] = []
+    /// Something that he does after some seconds. A scene that begins again forgets it.
+    public func after(_ seconds: Double, _ act: @escaping () -> Void) { later.append((seconds, act)) }
+
     /// His mouth and head move as if he spoke.
     public func speak(_ seconds: Double) { talking = max(talking, seconds) }
 
@@ -211,12 +226,25 @@ public final class StagedPerson {
         return Point3(x: pos.x + r.x * k - f.x * 0.11, y: y + height * up, z: pos.z + r.z * k - f.z * 0.11)
     }
 
+    /// On a roof, and not in the streets.
+    private(set) var isAloft = false
+    /// `y` puts him on something that is higher than the ground.
+    func rests(on y: Double, over floor: Double) { (perch, isAloft) = (y > floor + 0.03 ? y : nil, y > floor + 1.2) }
+
     // MARK: Every frame
 
     /// `others` are places that nobody may enter: the hero and the people around.
     func step(_ dt: Double, _ ground: StageGround, hero: Vec2, others: [Companion], mayThink: Bool) -> Bool {
         time += dt
         talking = max(0, talking - dt)
+        yielding = max(0, yielding - dt)
+        if isCalming { tremble.approach(0, 1.7, dt); if tremble < 0.01 { (tremble, isCalming) = (0, false) } }
+        if !later.isEmpty {
+            for i in later.indices { later[i].left -= dt }
+            let due = later.filter { $0.left <= 0 }
+            later.removeAll { $0.left <= 0 }
+            for d in due { d.act() }
+        }
         fade = isLeaving ? max(0, fade - dt / 0.7) : min(1, fade + dt / 0.7)
         if share < 1 {
             share = min(1, share + dt / takes)
@@ -232,9 +260,10 @@ public final class StagedPerson {
 
     private func walk(_ dt: Double, _ ground: StageGround, others: [Companion], mayThink: Bool) -> Bool {
         var thought = false, want = Vec2(0, 0)
-        if let goal, isUp {
+        if let goal, isUp, !isHalted {
             if path.isEmpty {
-                if ground.mesh.canWalk(pos, goal) { path = [pos, goal]; next = 1 }
+                // Over a roof he goes straight. The streets below are not his way.
+                if isAloft || ground.mesh.canWalk(pos, goal) { path = [pos, goal]; next = 1 }
                 else if mayThink {
                     thought = true
                     let s = search ?? FootpathSearch(ground.mesh, from: ground.standing(near: pos), to: goal)
@@ -286,7 +315,10 @@ public final class StagedPerson {
             moved = distance(p, pos)
             pos = p
         }
-        y += (ground.floor(pos.x, pos.z) - y) * (1 - exp(-14 * dt))
+        let floor = ground.floor(pos.x, pos.z)
+        if perch != nil, isMoving, isAloft ? ground.support(pos.x, pos.z, y) < floor + 0.3 : !posture.isLow { perch = nil }
+        let under = perch.map { isAloft && !posture.isLow ? ground.support(pos.x, pos.z, y) : $0 } ?? floor
+        y += (under - y) * (1 - exp(-14 * dt))
         let now = dt > 0 ? moved / dt : 0
         speed += (now - speed) * (1 - exp(-10 * dt))
         if speed < 0.02 { speed = 0 }
@@ -303,7 +335,7 @@ public final class StagedPerson {
             heading += turnBetween(heading, atan2(velocity.x, -velocity.z)) * (1 - exp(-7 * dt))
             return
         }
-        guard goal == nil, let want = turnGoal ?? facing, posture != .lying, posture != .propped else { return }
+        guard goal == nil || isHalted, let want = turnGoal ?? facing, posture != .lying, posture != .propped else { return }
         let left = turnBetween(heading, want)
         if abs(left) < 0.02 { turnGoal = nil; return }
         let rate = posture.isLow ? 0.9 : 2.6, step = min(abs(left), rate * dt * min(1, abs(left) * 2.5 + 0.15))
@@ -323,7 +355,7 @@ public final class StagedPerson {
             case .place(let p): return p
             }
         }
-        facing = point(faces, eyes: false).flatMap { distance(Vec2($0.x, $0.z), pos) > 0.3 ? GTACore.heading(from: pos, to: Vec2($0.x, $0.z)) : nil }
+        facing = point(isHalted ? .hero : faces, eyes: false).flatMap { distance(Vec2($0.x, $0.z), pos) > 0.3 ? GTACore.heading(from: pos, to: Vec2($0.x, $0.z)) : nil }
         var side = 0.0, down = 0.0
         if let p = point(watches, eyes: true) {
             let d = max(0.35, distance(Vec2(p.x, p.z), pos)), eyes = self.point(.eyes)
@@ -381,6 +413,7 @@ public final class StagedPerson {
         stop()
         pos = p
         if let y { self.y = y }
+        (perch, isAloft) = (nil, false)
         if let heading { self.heading = heading }
         velocity = Vec2(0, 0)
         speed = 0

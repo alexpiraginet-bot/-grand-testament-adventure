@@ -1,0 +1,82 @@
+// What a mission or somebody of the streets adds in code to what data can say.
+import Foundation
+
+/// Something that the button does for a scene.
+public struct SceneOffer {
+    public let id: String
+    public let label: String
+    public let at: Vec2, height: Double
+    /// Metres from which it can be done.
+    public let reach: Double
+    /// A symbol of the system for the button.
+    public let symbol: String
+    /// He does it wherever he stands.
+    public let isHere: Bool
+    /// `at` and `height`: where it is, for the turn of his body and the line of sight.
+    public init(_ id: String, _ label: String, at: Vec2, height: Double, reach: Double = 1.9, symbol: String = "hand.raised.fill") {
+        (self.id, self.label, self.at, self.height, self.reach, self.symbol, isHere) = (id, label, at, height, reach, symbol, false)
+    }
+    /// For somebody of the stage.
+    public init(_ id: String, _ label: String, _ who: StagedPerson, reach: Double = 1.9, symbol: String = "hand.raised.fill") {
+        self.init(id, label, at: who.pos, height: who.y, reach: reach, symbol: symbol)
+    }
+    /// Wherever he is.
+    public init(_ id: String, _ label: String, symbol: String) {
+        (self.id, self.label, at, height, reach, self.symbol, isHere) = (id, label, Vec2(0, 0), 0, 0, symbol, true)
+    }
+}
+
+/// The scene code of a mission. Write a subclass only for what its data cannot say, and name it in the list of its group.
+/// Everything that it shows at the beginning of a step must follow from `play.state` alone, because a saved mission begins there again.
+open class EpisodeScene {
+    public unowned let game: GameSimulation
+    public unowned let play: EpisodePlay
+    public var stage: Stage { play.stage }
+    public required init(_ game: GameSimulation, _ play: EpisodePlay) { (self.game, self.play) = (game, play) }
+
+    /// The step begins. Its marks are already set. `isSudden`: the mission opens here, so everybody is in his place at once.
+    open func began(_ step: EpisodeStep, isSudden: Bool) {}
+    /// Every frame of the mission.
+    open func update(_ dt: Double, _ step: EpisodeStep) {}
+    /// Decides when the step is done. nil leaves it to the kind of the step; `cena` needs an answer.
+    open func isDone(_ step: EpisodeStep) -> Bool? { nil }
+    /// More for the button, before what the step offers.
+    open func offers(_ step: EpisodeStep) -> [SceneOffer] { [] }
+    /// The button was pressed for one of them.
+    open func took(_ offer: String, _ step: EpisodeStep) {}
+    /// He chose this in a step of the kind `escolher`.
+    open func chose(_ option: String, _ step: EpisodeStep) {}
+    /// Somebody was healed, raised or found: the moment of the touch.
+    open func touched(_ name: String, _ step: EpisodeStep) {}
+    /// The time of a step with `limite` is over, and it begins again.
+    open func failed(_ step: EpisodeStep) {}
+    /// The step is done, before its last words.
+    open func ended(_ step: EpisodeStep) {}
+    /// Whoever leaves the step for the next: where he walks to, how far and what the panel says. nil keeps what the step says.
+    open func goal(_ step: EpisodeStep) -> Vec2? { nil }
+    open func hint(_ step: EpisodeStep) -> String? { nil }
+    /// The mission is over, or he left it. Things of its own that are not people of the stage go away here.
+    open func closed() {}
+    /// The world after the mission, each time that he comes near again: an open door, a lamp. People are in `permanece`.
+    open class func remains(_ game: GameSimulation) {}
+}
+
+/// People of the open world beside any mission, such as the sick whom he meets on his way. One of each class lives as long as the game.
+open class StreetScene {
+    public unowned let game: GameSimulation
+    /// nil while the app has no bodies for people.
+    public var stage: Stage? { game.stage }
+    public required init(_ game: GameSimulation) { self.game = game }
+
+    /// Every frame, also during a mission. `isFree`: no mission is open and nothing of the story is being said, so people may come.
+    open func update(_ dt: Double, isFree: Bool) {}
+    open func offers() -> [SceneOffer] { [] }
+    open func took(_ offer: String) {}
+    /// Places for the map and the round radar.
+    open var pins: [MapPin] { [] }
+    /// The words of the moment: a verse, or the game. nil shows nothing.
+    open var line: SpokenWords? { nil }
+    /// What is remembered in the save. Begin the key with the name of the class.
+    public func recall(_ key: String) -> String? { game.episodes?.record[key] }
+    public func remember(_ key: String, _ value: String?) { game.episodes?.record[key] = value }
+}

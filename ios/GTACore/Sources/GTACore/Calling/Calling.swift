@@ -21,11 +21,14 @@ public final class Calling {
     public private(set) var friends: [Disciple] = []
     public let boat: ZebedeeBoat
     let shallows: CallingStage, beach: CallingStage
-    private let ground: Ground
+    let ground: Ground
     private let family: BoatFamily?
     private(set) var round = CastRound(), splash = RingSplash()
-    private var trail = HeroTrail(), lead = 0.0, heroVelocity = Vec2(0, 0), lastHero: Vec2?
+    private(set) var trail = HeroTrail()
+    private var lead = 0.0, heroVelocity = Vec2(0, 0), lastHero: Vec2?
     private var time = 0.0, isPlaced = false, callAge = 99.0
+    /// The ways between the houses, for somebody who is sent alone.
+    var mesh: WalkMesh?
     /// Water that they moved in this frame.
     var strike: (_ x: Double, _ z: Double, _ power: Double, _ age: Double) -> Void = { _, _, _, _ in }
     private(set) var mended: [CordSegment] = [], nets: [CordSegment] = []
@@ -58,8 +61,34 @@ public final class Calling {
     }
 
     subscript(_ name: Disciple.Name) -> Disciple? { friends.first { $0.name == name } }
+    /// Those who are here in this scene.
+    public var present: [Disciple] { friends.filter { !$0.isAway } }
+    /// Everybody beside him at once, for the beginning of a scene.
+    func regroup() { isPlaced = false; for d in friends { (d.errand, d.isAway) = (nil, false) } }
+    /// Only these go with him from now on.
+    func keep(_ names: [String], isSudden: Bool) {
+        for d in friends {
+            let stays = names.contains(d.name.rawValue)
+            if stays && d.isAway, let at = lastHero { join(d, at) }
+            d.isAway = !stays
+            if stays { d.errand = nil }
+        }
+    }
+    /// He comes back from behind the hero, where nobody looks.
+    func join(_ d: Disciple, _ hero: Vec2) {
+        let back = trail.behind(9)?.at ?? hero
+        put(d, at: isFree(back) ? back : hero, facing: nil)
+        (d.isAway, d.errand, d.duty, d.crumb) = (false, nil, .following, max(trail.first, trail.last - Int(9 / HeroTrail.step)))
+    }
+    /// Stands there at once.
+    func put(_ d: Disciple, at p: Vec2, facing: Double?) {
+        (d.pos, d.y, d.velocity, d.leap, d.air, d.duty) = (p, ground.floor(p.x, p.z), Vec2(0, 0), nil, (0, 0, 0), .following)
+        if let facing { d.heading = facing }
+        d.wake.clear()
+        isPlaced = true
+    }
     /// For the people of the street, who walk around them.
-    var bodies: [Companion] { friends.filter { $0.duty == .following || $0.duty == .coming }.map { Companion(pos: $0.pos, radius: 0.34) } }
+    var bodies: [Companion] { present.filter { $0.duty == .following || $0.duty == .coming }.map { Companion(pos: $0.pos, radius: 0.34) } }
 
     // MARK: Their places
 
@@ -127,13 +156,13 @@ public final class Calling {
             if !isLine { callAge = 99 }
         }
         cast(dt)
-        for (i, d) in friends.enumerated() {
+        for (i, d) in friends.enumerated() where !d.isAway {
             switch d.duty {
             case .working: work(d, dt, hero)
             case .called(let age): hear(d, age + dt, hero, dt)
             case .leaping(let age): fly(d, age + dt, dt)
             case .coming: come(d, hero, isLine: isLine, dt)
-            case .following: follow(d, i, hero, dt)
+            case .following: if let errand = d.errand { obey(d, errand, hero, dt) } else { follow(d, i, hero, dt) }
             }
             let depth = d.leap == nil ? max(0, ground.wave(d.pos.x, d.pos.z) - d.y) : 0, isWet = depth > 0.012 && ground.bed(d.pos.x, d.pos.z) < 0 && d.leap == nil && d.y < 0.05
             let away = distance(d.pos, eye)
@@ -343,7 +372,7 @@ public final class Calling {
         step(d, dt)
     }
 
-    private func step(_ d: Disciple, _ dt: Double) {
+    func step(_ d: Disciple, _ dt: Double) {
         if d.speed > 0 {
             let from = d.pos
             d.pos = ground.move(from, d.velocity.x * dt, d.velocity.z * dt, d.y)

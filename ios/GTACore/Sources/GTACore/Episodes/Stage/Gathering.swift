@@ -70,6 +70,15 @@ public final class Gathering {
         return out
     }
 
+    /// Everybody is in his place already, for a scene that begins or comes back.
+    public func settle() {
+        for p in members {
+            guard let slot = slots[ObjectIdentifier(p)] else { continue }
+            p.place(at: outOfTheWay(slot), y: ground.floor(slot.x, slot.z))
+            if case .around(let c, _, _) = order { p.heading = heading(from: p.pos, to: c) }
+        }
+    }
+
     /// They walk behind the hero, or behind `leader`.
     public func follow(_ leader: StagedPerson? = nil) {
         order = .following(leader)

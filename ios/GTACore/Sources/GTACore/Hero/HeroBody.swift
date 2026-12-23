@@ -38,6 +38,8 @@ public struct HeroPoseState {
     public var petting: PettingHand?
     /// A table or a seat of the Temple that he turns over.
     public var heave: Heave?
+    /// His hand on somebody, or a gesture of his arms.
+    public var care: CareHold?
     /// How loud he is just now, 0…1, and the place in the world he looks at.
     public var speech = 0.0, gaze: Point3?
     /// The air around him, metres a second, for his clothes.
@@ -66,7 +68,7 @@ public final class HeroBody {
     var showsWeight = true
     private let posture: HeroPosture?, feet: FootPlacement?, hands: HandworkPose?
     private let motion: MotionPose?, skip: SkippingPose?, polite: PolitePose?, home: DomesticPose?
-    private let saddle: RidingPose?, well: WellPose?, petting: PettingPose?, heave: HeavePose?
+    private let saddle: RidingPose?, well: WellPose?, petting: PettingPose?, care: CarePose?, heave: HeavePose?
     /// Only the bodies of the character workshop have joints in their clothes and in their face.
     private let cloth: ClothChains?, face: Face?
     private let named: (ankles: [Joint], balls: [Joint], wrists: [Joint], knuckles: [Joint], head: Joint, neck: Joint, hips: Joint)
@@ -109,6 +111,7 @@ public final class HeroBody {
         saddle = RidingPose(rig)
         well = WellPose(rig)
         petting = PettingPose(rig)
+        care = CarePose(rig)
         heave = HeavePose(rig)
         let bind = model?.makeRig()
         cloth = bind.flatMap { ClothChains(rig, bind: $0) }
@@ -143,6 +146,7 @@ public final class HeroBody {
     func update(_ dt: Double, _ s: HeroPoseState) {
         // From the last layer to the first, each gives back what it found. The rider and the heave also moved the root.
         heave?.restore()
+        care?.restore()
         well?.restore()
         petting?.restore()
         saddle?.restore()
@@ -169,6 +173,7 @@ public final class HeroBody {
         well?.apply(s.well)
         well?.brace(s.kerb)
         petting?.apply(s.petting)
+        care?.apply(s.care)
         heave?.apply(s.heave)
         // The clothes follow what the body did, the eyes where the head came to.
         cloth?.update(dt, wind: s.wind)
