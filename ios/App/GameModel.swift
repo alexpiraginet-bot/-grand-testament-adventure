@@ -254,6 +254,8 @@ final class GameModel: Thumbs {
             sheet = MapSheet(loaded.game)
             let speaker = SoundOutput(habitats: loaded.habitats)
             speaker.scene.muted = !soundOn
+            // Where the grass stands high, the steps sound like grass.
+            speaker.scene.meadow = loaded.assets.meadow
             sound = speaker
             stage = .start
             if Diagnostics.entersTemple { enterTemple() } else if Diagnostics.isActive { if Diagnostics.visits { visit(resume: false) } else { begin() } }

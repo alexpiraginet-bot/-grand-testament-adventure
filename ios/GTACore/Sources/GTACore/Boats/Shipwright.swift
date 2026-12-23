@@ -113,7 +113,9 @@ private extension Mason {
              size: { t in (1 - 0.45 * t, 1 - 0.42 * t * t) })
         // The last strakes climb along the stern post, and short ones close the bow.
         for side in [-1.0, 1] {
-            for (k, u) in (isFine ? [1.0, 0.93, 0.86] : [0.95]).enumerated() {
+            let strakes: [Double] = isFine ? [1.0, 0.93, 0.86] : [0.95]
+            for k in strakes.indices {
+                let u = strakes[k]
                 let a = Shipwright.at(-0.8, u, side), b = Shipwright.at(-0.93, u, side), rise = 1.5 - Double(k) * 0.14, wide = isFine ? 0.13 : 0.3
                 beam([a, b + Triple(0, 0.06, 0), Triple(-4.16 - 0.02 * Double(2 - k), (b.y + rise) / 2 + 0.02, side * 0.12), Triple(-4.27, rise, side * 0.05)], side: Triple(0, 1, 0), wide: wide, thick: 0.035,
                      Finish(.hull, Self.old * (1.12 - 0.1 * Double(k))))
