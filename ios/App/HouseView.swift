@@ -91,12 +91,17 @@ final class HouseView {
         }
     }
 
-    enum Stage { case scene, mirror, shadow }
+    enum Stage {
+        case scene, mirror, shadow, wideShadow
+        var isShadow: Bool { self == .shadow || self == .wideShadow }
+        /// The lake and the wide map of shadows, where a texel is as large as a hand, need no single stones.
+        var isCoarse: Bool { self == .mirror || self == .wideShadow }
+    }
 
     /// Outlines cast no shadow: they begin beyond the shadow map.
     func draw(_ e: MTLRenderCommandEncoder, _ stage: Stage, visible: (Float3, Float) -> Bool) {
         e.setRenderPipelineState(stage == .scene ? look.scene : stage == .mirror ? look.mirror : look.shadow)
-        if stage != .shadow {
+        if !stage.isShadow {
             e.setFragmentTexture(assets.colors, index: 0)
             e.setFragmentTexture(assets.forms, index: 1)
         }
@@ -108,13 +113,13 @@ final class HouseView {
         }
         for m in assets.monuments where visible(m.plain.center, m.plain.radius) {
             let away = hypot(Double(m.plain.center.x) - hero.x, Double(m.plain.center.z) - hero.z)
-            if away < (stage == .shadow ? 150 : assets.sectors.reach) { put(away < 60 && stage != .mirror ? m.fine : m.plain) }
+            if away < (stage.isShadow ? 150 : assets.sectors.reach) { put(away < 60 && !stage.isCoarse ? m.fine : m.plain) }
         }
         for (i, b) in assets.sectors.blocks.enumerated() {
-            guard let level = b.detail, stage != .shadow || level != .far else { continue }
+            guard let level = b.detail, !stage.isShadow || level != .far else { continue }
             func own(_ d: HouseDetail) -> HouseAssets.Mesh? { walls[.init(block: i, detail: d)] }
-            // The sun and the lake need no single stones, if the straight walls are there.
-            let mesh = level == .far ? assets.outlines[i] : level == .fine && stage != .mirror ? own(.fine) ?? own(.plain) ?? assets.outlines[i] : own(.plain) ?? own(.fine) ?? assets.outlines[i]
+            // One of the two is always there; the other may still be in the making.
+            let mesh = level == .far ? assets.outlines[i] : level == .fine && !stage.isCoarse ? own(.fine) ?? own(.plain) ?? assets.outlines[i] : own(.plain) ?? own(.fine) ?? assets.outlines[i]
             guard let mesh, visible(mesh.center, mesh.radius) else { continue }
             put(mesh)
         }

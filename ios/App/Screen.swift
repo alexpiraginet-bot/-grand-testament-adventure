@@ -82,6 +82,48 @@ struct Volume {
             return GTACore.dot(n, place) + p.w >= -radius * GTACore.dot(n, n).squareRoot()
         }
     }
+
+    /// The same for a sphere that sweeps along `way`: only what stays outside of one plane all the way is left out.
+    func shows(_ center: Float3, _ radius: Float, along way: Float3) -> Bool {
+        let place = center - origin
+        return planes.allSatisfy { p in
+            let n = Float3(p.x, p.y, p.z), here = GTACore.dot(n, place) + p.w
+            return max(here, here + GTACore.dot(n, way)) >= -radius * GTACore.dot(n, n).squareRoot()
+        }
+    }
+
+    /// Is the whole sphere inside this map of shadows, away from its rim? Nothing that reads the wider map needs it there:
+    /// a shadow has the same place in the map as what casts it, and `castLight` of Shaders.metal leaves this map only at 0.97 of the way to the rim.
+    func holds(_ center: Float3, _ radius: Float) -> Bool {
+        let place = center - origin
+        return planes.enumerated().allSatisfy { i, p in
+            let n = Float3(p.x, p.y, p.z)
+            return GTACore.dot(n, place) + p.w >= radius * GTACore.dot(n, n).squareRoot() + (i < 4 ? 0.06 : 0)
+        }
+    }
+}
+
+/// What has to be drawn into the maps of shadows: the wide one leaves out what the near one holds, and both what throws its shade where nobody looks.
+struct Shade {
+    private let maps, views: [Volume], fall: Float3, low: Float
+
+    /// `views` are the camera and, if there is one, its picture in the water. No ground around here lies below `low`.
+    init(_ u: FrameUniforms, views: [Volume], low: Float) {
+        (maps, self.views, self.low) = (u.shadows, views, low)
+        // For each metre down to the ground a shadow goes this far.
+        let up = max(u.sun.y, 0.02)
+        fall = Float3(-u.sun.x / up, -1, -u.sun.z / up)
+    }
+
+    var count: Int { maps.count }
+
+    func reaches(_ cascade: Int) -> (Float3, Float) -> Bool {
+        { center, radius in
+            guard maps[cascade].shows(center, radius), cascade == 0 || !maps[0].holds(center, radius) else { return false }
+            let way = fall * max(0, center.y + radius - low)
+            return views.contains { $0.shows(center, radius, along: way) }
+        }
+    }
 }
 
 /// Builds the pipelines of a renderer.

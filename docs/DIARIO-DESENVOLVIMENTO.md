@@ -1664,3 +1664,33 @@ Em iPhone físico: **sem medição**. Horas e tokens: **sem medição**.
   envia com `--enviar`. **O script nunca rodou num Mac**; aqui só a sintaxe foi conferida. Nada foi enviado à Apple.
 
 Evidência local: `shots/ios-2026-12-23/margem-antes-e-agora.jpg`, da prévia neste PC. Em iPhone físico: **sem medição**. Horas e tokens: **sem medição**.
+
+## 23/12/2026 · iPhone em Swift: gente nova, o tamanho do mundo e sombras pela metade (Claude, ramo `claude/ios-nativo-swift-250a68`)
+
+- **Mac do GitHub:** `c61cc1a` passou inteiro ([execução](https://github.com/alexpiraginet-bot/-grand-testament-adventure/actions/runs/51359874983)) e
+  `99c29a1` também ([execução](https://github.com/alexpiraginet-bot/-grand-testament-adventure/actions/runs/51370403101)): 431 testes, 23 pulados por falta
+  das malhas, nenhuma falha; aplicativo de 156 MB sem o herói; três testes de toque aprovados no simulador.
+- **Gente nova:** Simão, André, Tiago e João ganharam corpos próprios, e a rua ganhou oito pessoas diferentes. Cada uma nasceu de três vistas geradas no
+  Higgsfield, virou malha no Rodin 2.5 e recebeu esqueleto e pano na oficina local. As malhas são privadas e não estão no repositório. A tinta da roupa
+  desce agora até a barra de uma túnica longa e reconhece a manga pelo osso do braço. Restam pequenas frestas em quem corre: na cava de Tiago, na borda
+  do manto de João e no braço direito de Simão.
+- **O tamanho do mundo**, contado pelo próprio jogo com o ramo do mundo maior, ainda não juntado: 61,44 × 61,44 km (3.775 km²), 12 cidades e vilas,
+  2.599 casas (130.650 m²), 17.174 pessoas, 1.137 bancas e poços, 412 km de estradas, 6.574 objetos soltos e cerca de 365 milhões de triângulos sem a
+  vegetação. A vila sozinha tem 434 casas e 1.395 pessoas; a região antiga, 1.679 e 8.677. O relevo fora do quadrado antigo é modelado, não medido.
+- **Sombras:** a prévia passou a contar triângulos e chamadas (`"contar": true`). As duas camadas de sombra custavam mais que a cena: 3,7 contra 1,7 milhão
+  de triângulos na rua da feira, no nível alto. Três cortes: o que cabe inteiro na camada próxima não entra na distante; o que joga a sombra onde a câmera e
+  o reflexo não olham não é desenhado; pessoas projetam sombra com uma malha um passo mais leve, e casas distantes, com a parede lisa.
+
+| Cena, nível alto | Sombra antes | Agora | Chamadas de sombra | Diferença média da foto, de 0 a 255 |
+| --- | --- | --- | --- | --- |
+| Rua da feira | 3,71 M | 1,80 M | 1.001 → 450 | 0,012 |
+| Margem | 3,25 M | 1,67 M | 885 → 428 | 0,005 |
+| Noite | 3,87 M | 1,90 M | 1.043 → 488 | 0,018 |
+| Tarde | 3,49 M | 1,65 M | 904 → 451 | 0,013 |
+| Chuva | 3,71 M | 1,85 M | 1.001 → 468 | 0,001 |
+| Templo | 0,35 M | 0,27 M | 57 → 45 | 0,000 |
+| Magdala | 3,31 M | 1,86 M | 836 → 530 | 0,021 |
+| Perto da casa | 3,32 M | 2,30 M | 888 → 619 | 0,003 |
+
+A cena da rua, no nível alto, tem 1,7 milhão de triângulos visíveis: acima da meta de 0,8 milhão da `ios/ARQUITETURA.md`. Com chuva, o reflexo soma mais
+1,2 milhão. São os próximos cortes. Em iPhone físico: **sem medição**. Horas e tokens: **sem medição**.

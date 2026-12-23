@@ -102,15 +102,18 @@ struct TempleFrame {
     }
 
     private func drawShadows(_ commands: MTLCommandBuffer, _ buffer: MTLBuffer, _ u: FrameUniforms, _ runs: [LoosePieces.Run]) {
-        for (cascade, volume) in u.shadows.enumerated() {
+        // The court is flat, and its stairs go down less than this.
+        let shade = Shade(u, views: [u.view], low: -12)
+        for cascade in 0..<shade.count {
+            let reaches = shade.reaches(cascade)
             guard let e = Screen.shadowPass(commands, shadowMap, cascade: cascade) else { return }
             e.setDepthStencilState(shadowDepth)
             e.setVertexBuffer(buffer, offset: 0, index: 1)
-            scenery.cast(e, assets.court.draws, of: assets.court, into: volume, smallest: cascade == 0 ? 0 : 0.5)
+            scenery.cast(e, assets.court.draws, of: assets.court, smallest: cascade == 0 ? 0 : 0.5, reaches: reaches)
             scenery.draw(e, buffer, Self.piecesOffset, runs, of: assets.court, .shadow)
             if cascade == 0 {
-                people.draw(e, .shadow, in: volume)
-                living.draw(e, .shadow, visible: volume.shows)
+                people.draw(e, .shadow, visible: reaches)
+                living.draw(e, .shadow, visible: reaches)
             }
             e.endEncoding()
         }
@@ -129,7 +132,7 @@ struct TempleFrame {
         scenery.draw(e, shown.lazy.filter { $0.pass.isSolid }, of: assets.court)
         e.setDepthStencilState(scenery.writeDepth)
         scenery.draw(e, buffer, Self.piecesOffset, runs, of: assets.court)
-        people.draw(e, .scene, in: volume)
+        people.draw(e, .scene, visible: volume.shows)
 
         e.setCullMode(.none)
         e.setDepthStencilState(scenery.testDepth)

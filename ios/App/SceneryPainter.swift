@@ -63,13 +63,13 @@ struct SceneryPainter {
         }
     }
 
-    /// The pieces that keep the sun from others.
-    func cast(_ e: MTLRenderCommandEncoder, _ draws: [Village.Draw], of scene: Village, into volume: Volume, smallest: Float) {
+    /// The pieces that keep the sun from others, as far as `reaches` the map of shadows.
+    func cast(_ e: MTLRenderCommandEncoder, _ draws: [Village.Draw], of scene: Village, smallest: Float, reaches: (Float3, Float) -> Bool) {
         bind(scene, e)
         e.setRenderPipelineState(solidShadow)
         var cutting = false, material = -1
         for d in draws where d.chunk.castsShadow && d.pass.isSolid
-            && max(d.chunk.size.x, d.chunk.size.y, d.chunk.size.z) >= smallest && volume.shows(d.chunk.center, d.chunk.radius) {
+            && max(d.chunk.size.x, d.chunk.size.y, d.chunk.size.z) >= smallest && reaches(d.chunk.center, d.chunk.radius) {
             if d.pass == .cutout {
                 if !cutting { e.setRenderPipelineState(leafShadow); cutting = true }
                 if d.chunk.material != material { material = d.chunk.material; e.setFragmentTexture(scene.maps[material].color, index: 0) }

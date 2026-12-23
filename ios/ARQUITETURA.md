@@ -78,6 +78,9 @@ sombra de contato, e só com medição num iPhone.
 
 São **metas de projeto, sem medição** em aparelho. Um iPhone físico decide.
 
+Contado na prévia em 23/12/2026, na rua da feira: 1,4 milhão de triângulos visíveis no essencial, 1,7 no alto e 2,2 no máximo, mais 1,8 milhão nas
+sombras do nível alto. O essencial e o alto ainda passam da meta. `"contar": true` num pedido da prévia mostra os números de cada passe.
+
 | | alto | ultra | máximo |
 | --- | --- | --- | --- |
 | Triângulos visíveis | 0,8 milhão | 1,4 milhão | 2,2 milhões |
