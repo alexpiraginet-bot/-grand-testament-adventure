@@ -137,7 +137,10 @@ Cada item muda só o que diz; o resto fica como estava.
 - **Lâmpada**: `{ "lampada": "cama", "em": "luz-da-cama" }` põe um pedestal com a chama acesa. Ilumina quem está perto,
   dentro da casa ou na rua. O quarto de um doente, uma mesa à noite e uma vigília precisam dela: sem luz ninguém vê o rosto.
   `"sai": true` a tira. Dentro de casa, conte com ela até de dia.
-  Encoste-a numa parede e deixe livre o caminho até a porta: ele não atravessa o pedestal. `MissionBookTests` recusa lâmpada dentro de parede.
+  Encoste-a numa parede e deixe livre o caminho até a porta: ele não atravessa o pedestal. `MissionBookTests` recusa lâmpada
+  dentro de parede. Ninguém fica a menos de um metro da chama, ou a roupa aparece queimada de branco.
+- **Porta aberta**: a folha abre para dentro do pátio, esconde quem está atrás e encosta na câmera. Ponha quem recebe Jesus à
+  vista de quem entra.
 - **`"sai": true`** com `em` manda a pessoa embora andando. Ninguém some na frente do jogador.
 - Quem já está na cena e recebe um `em` novo vai andando de onde está. Quem é novo vem de `de`.
 
@@ -192,9 +195,10 @@ Enquanto as mãos dele ajudam alguém, a câmera mostra os dois de lado, na rua 
 jogador girar a vista, ela é dele. Nada disso precisa de código na missão (`CareCamera.swift`).
 
 Ele anda até o lado da pessoa, contorna quem estiver no caminho, vira-se, dobra um joelho só se ela estiver no chão, e o tronco
-continua ereto. Se ninguém deixar espaço, o jogo diz “Chegue um pouco mais perto.”: deixe um lado livre junto de cada pessoa a
-curar. Gente da cena dá passagem; quem está sentado, deitado ou no posto da rua (um vendedor, um vizinho à porta) não. A luz do momento é fraca e quente, vem de cima dos dois, e some perto de uma lâmpada acesa. Não acrescente brilho, faísca
-ou raio.
+continua ereto. Para ordenar, chega a um metro e meio, frente a frente. Se ninguém deixar espaço, o jogo diz “Chegue um pouco
+mais perto.”: deixe um lado livre junto de cada pessoa a curar. Gente da cena dá passagem; quem está sentado, deitado ou no
+posto da rua (um vendedor, um vizinho à porta) não. A luz do momento é fraca e quente, vem de cima dos dois, e some a menos de
+um metro de uma lâmpada acesa. Não acrescente brilho, faísca ou raio.
 
 ### Gente das ruas
 
