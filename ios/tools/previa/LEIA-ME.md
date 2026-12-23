@@ -1,0 +1,46 @@
+# Prévia do app neste PC
+
+Desenha o app do iPhone sem um Mac. O código Swift de `ios/App` e os shaders de `Shaders.metal` são compilados quase sem
+mudança; o que falta no Linux é trocado por versões simples. É uma **prova de imagem e de regra**, não um iPhone.
+
+| Peça | Papel |
+| --- | --- |
+| `gerar.mjs` | converte `Shaders.metal` em C++ e monta a tabela de funções |
+| `metal.hpp` | tipos, texturas e funções da linguagem do Metal em C++ |
+| `raster.cpp`, `raster.h` | placa de vídeo em software: triângulos, profundidade, mistura, MSAA, sombras |
+| `Metal.swift`, `SwiftUI.swift` | as partes de Metal, UIKit e SwiftUI que o app usa |
+| `Principal.swift` | abre o jogo, segue um pedido em JSON e grava as fotos |
+| `previa.sh` | monta e roda no WSL |
+
+## Uso
+
+```sh
+node ios/tools/previa/gerar.mjs ios/App/Shaders.metal PASTA     # grava functions.h
+FUNCOES=PASTA bash ios/tools/previa/previa.sh montar            # dentro do WSL, com Swift 6.4
+bash ios/tools/previa/previa.sh foto pedido.json SAIDA
+```
+
+Exemplo de pedido:
+
+```json
+{"nome": "praia", "em": [-190, 398, 0], "segundos": 2, "largura": 1280, "altura": 800}
+```
+
+| Campo | Efeito |
+| --- | --- |
+| `segundos` | tempo de jogo antes da primeira foto |
+| `quadros`, `intervalo` | várias fotos, com esse tempo entre elas |
+| `andar`, `olhar` | direção do analógico e arrasto da câmera |
+| `passos` | mudanças do analógico no tempo: `[[t, x, z, correr]]` |
+| `camera` | câmera de cinema em marcas: `[t, x, altura, z, alvo x, altura do alvo, alvo z, abertura]` |
+| `presa` | as marcas da câmera acompanham o personagem |
+| `PREVIA_MAOS=3` | usa só três núcleos, para filmar várias tomadas ao mesmo tempo |
+
+## O que ela não prova
+
+- FPS, calor, memória e bateria: nada aqui vale para um iPhone.
+- MetalFX e memória de bloco: não existem nesta placa.
+- O compilador da Apple: quem confirma é o workflow [`ios.yml`](../../../.github/workflows/ios.yml), no macOS.
+
+Um erro que só aparece no Mac já aconteceu mais de uma vez: função de vértice que chama outra função de vértice, `max`
+com tipos misturados e expressões Swift lentas demais. Por isso nenhuma mudança conta como pronta só com a prévia.
