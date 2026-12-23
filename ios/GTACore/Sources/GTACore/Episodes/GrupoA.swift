@@ -5,5 +5,5 @@ import Foundation
 enum GrupoA {
     /// Which class plays which mission.
     static let scenes: [String: EpisodeScene.Type] = ["mc-sinagoga": SabbathInTheHall.self, "mc-sogra": HouseOfSimon.self,
-                                                    "mc-deserto": BeforeDawn.self]
+                                                    "mc-deserto": BeforeDawn.self, "mc-leproso": OutsideTheTown.self]
 }

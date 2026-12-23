@@ -1,0 +1,214 @@
+{
+  "id": "mc-leproso",
+  "titulo": "Se quiseres",
+  "ref": "Marcos 1:40-45",
+  "lugar": "Estrada ao norte de Cafarnaum",
+  "resumo": "Chove na estrada das aldeias. Fora da cidade vive um homem de quem ninguém pode chegar perto.",
+  "ordem": 4,
+  "inicio": { "x": -16.2, "z": -141.5, "rumo": 20 },
+  "hora": "morning",
+  "tempo": "rain",
+  "lugares": {
+    "mulher": [-14.3, -144.2],
+    "cesto": [-15.3, -145.3],
+    "pedra": [-22.0, -190.0],
+    "abrigo": [-36.0, -212.0],
+    "abrigo-2": [-46.5, -221.0],
+    "parada": [-19.5, -178.5],
+    "espera-1": [-18.2, -179.5],
+    "espera-2": [-17.0, -177.8],
+    "espera-3": [-20.4, -176.6],
+    "espera-4": [-21.8, -178.2],
+    "casas": [-13.5, -139.0],
+    "casa-dele": [-12.6, -145.4],
+    "encosta-1": [-40, -150],
+    "encosta-2": [20, -190],
+    "encosta-3": [-70, -200],
+    "retiro": [-72.0, -236.0],
+    "roda": [-74.5, -238.5]
+  },
+  "abertura": [
+    { "narrativa": "Eles voltam das aldeias. Quando a última subida termina, começa a chover." }
+  ],
+  "passos": [
+    {
+      "id": "cesto",
+      "tipo": "levar",
+      "coisa": "frutas",
+      "de": "cesto",
+      "ate": "pedra",
+      "raio": 2.2,
+      "objetivo": "Leve o cesto até o lugar combinado",
+      "detalhe": "Siga a estrada para o norte e pouse o cesto na beira do caminho.",
+      "discipulos": ["simao", "andre", "tiago", "joao"],
+      "falas": [
+        { "narrativa": "O senhor vai para o norte? Então me ajude, por favor. Meu marido vive lá em cima, sozinho, fora da cidade.", "voz": "mulher" },
+        { "narrativa": "São figos, e um manto seco por baixo. Eu deixo na beira da estrada e vou embora. Hoje torci o pé na lama e não chego até lá.", "voz": "mulher" },
+        { "narrativa": "Só não chegue perto dele. Ninguém pode. Faz sete anos.", "voz": "mulher" }
+      ],
+      "quadro": [
+        { "nome": "mulher", "rotulo": "Mulher da última casa", "figura": ["moca", "tecela"], "cor": 6, "altura": 1.6, "em": "mulher", "rumo": 330, "olha": "ele", "bracos": "encolhido" },
+        { "nome": "homem", "rotulo": "Homem do abrigo", "figura": ["viajante"], "cor": 7, "em": "abrigo", "rumo": 150, "postura": "sentado", "bracos": "encolhido", "tremor": 0.2 },
+        { "grupo": "caminhantes", "rotulo": "Um dos que vieram", "quantos": 5, "elenco": 9, "de": "casas", "ordem": "segue", "olha": "ele", "passo": 1.5 }
+      ],
+      "depois": [
+        { "narrativa": "É aqui. Daqui para a frente ninguém vai.", "voz": "caminhantes#1" }
+      ]
+    },
+    {
+      "id": "medo",
+      "tipo": "escolher",
+      "objetivo": "Decida o que fazer com os que vieram",
+      "detalhe": "Os que andam com ele pararam na chuva e não querem dar mais um passo.",
+      "falas": [
+        { "narrativa": "Ele tem lepra. A lei manda que viva fora, e que grite para ninguém chegar perto.", "voz": "caminhantes#2" }
+      ],
+      "opcoes": [
+        {
+          "id": "todos",
+          "botao": "Ir com todos até ele",
+          "segue": false,
+          "falas": [
+            { "narrativa": "Não! Fiquem longe! Não quero que ninguém adoeça por minha causa!", "voz": "homem" },
+            { "narrativa": "Tanta gente junta o assustou. Ele recuou para mais longe." }
+          ]
+        },
+        {
+          "id": "chamar",
+          "botao": "Chamar o homem para descer",
+          "segue": false,
+          "falas": [
+            { "narrativa": "Eu não posso descer até aí! Ainda tem gente na estrada!", "voz": "homem" }
+          ]
+        },
+        {
+          "id": "sozinho",
+          "botao": "Pedir que esperem aqui",
+          "falas": [
+            { "narrativa": "Sozinho, na chuva, até um leproso? Está bem. A gente espera.", "voz": "caminhantes#1" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "perto",
+      "tipo": "cena",
+      "objetivo": "Chegue perto do homem",
+      "detalhe": "Ande sem correr. A alguns passos dele, pare e espere que ele venha.",
+      "quadro": [
+        { "nome": "simao", "em": "espera-1", "olha": "homem" },
+        { "nome": "andre", "em": "espera-2", "olha": "homem" },
+        { "nome": "tiago", "em": "espera-3", "olha": "homem" },
+        { "nome": "joao", "em": "espera-4", "olha": "homem" },
+        { "grupo": "caminhantes", "em": "parada", "raio": 1.4, "aberto": 330, "olha": "homem" }
+      ]
+    },
+    {
+      "id": "tocar",
+      "tipo": "cuidar",
+      "quem": "homem",
+      "gesto": "mao",
+      "parte": "testa",
+      "botao": "Estender a mão e tocá-lo",
+      "segundos": 4.4,
+      "objetivo": "Responda ao homem",
+      "detalhe": "Ele está de joelhos na lama, à distância de um braço.",
+      "depois": [
+        { "versiculo": "Mark.1.41" },
+        { "versiculo": "Mark.1.42" }
+      ]
+    },
+    {
+      "id": "manto",
+      "tipo": "levar",
+      "coisa": "frutas",
+      "de": "pedra",
+      "quem": "homem",
+      "botao": "Entregar nas mãos dele",
+      "objetivo": "Entregue o cesto na mão dele",
+      "detalhe": "Ficou na beira da estrada, onde sempre o deixavam.",
+      "falas": [
+        { "narrativa": "Olhe a minha mão. Olhe! É a mão que eu tinha antes.", "voz": "homem" }
+      ],
+      "fica": { "bracos": "gratidao", "olha": "ele" },
+      "depois": [
+        { "narrativa": "Faz sete anos que eu pego tudo do chão. O senhor pôs na minha mão.", "voz": "homem" }
+      ]
+    },
+    {
+      "id": "aviso",
+      "tipo": "escutar",
+      "objetivo": "Despeça o homem",
+      "detalhe": "Há uma coisa que ele precisa fazer primeiro.",
+      "segundos": 12,
+      "tempo": "windy",
+      "falas": [
+        { "versiculo": "Mark.1.43" },
+        { "versiculo": "Mark.1.44" }
+      ]
+    },
+    {
+      "id": "fama",
+      "tipo": "abrir",
+      "quem": "povo",
+      "ate": "retiro",
+      "raio": 3.5,
+      "objetivo": "Saia para um lugar deserto",
+      "detalhe": "A notícia já correu, e a estrada se encheu. Peça passagem e suba para o oeste.",
+      "discipulos": [],
+      "quadro": [
+        { "nome": "homem", "sai": true, "em": "casas", "passo": 2.2, "bracos": "soltos" },
+        { "grupo": "caminhantes", "sai": true, "em": "casas", "passo": 1.5 },
+        { "grupo": "povo", "quantos": 15, "elenco": 21, "de": "encosta-1", "ordem": "livre", "olha": "ele", "passo": 2.0 }
+      ],
+      "falas": [
+        { "versiculo": "Mark.1.45", "trecho": "Porém, quando ele saiu, começou a anunciar muitas coisas, e a divulgar a notícia" }
+      ]
+    },
+    {
+      "id": "deserto",
+      "tipo": "gesto",
+      "gesto": "ensinar",
+      "ate": "retiro",
+      "raio": 5,
+      "segundos": 6,
+      "botao": "Receber os que vieram",
+      "hora": "sunset",
+      "tempo": "fair",
+      "objetivo": "Receba os que vieram",
+      "detalhe": "Não há casa nem mercado aqui, e mesmo assim eles chegam.",
+      "discipulos": ["simao", "andre", "tiago", "joao"],
+      "quadro": [
+        { "grupo": "povo", "em": "roda", "raio": 2.6, "aberto": 135, "olha": "ele" },
+        { "grupo": "de-longe", "quantos": 6, "elenco": 40, "de": "encosta-3", "em": "roda", "raio": 4.4, "aberto": 135, "olha": "ele", "passo": 1.7 }
+      ],
+      "depois": [
+        { "versiculo": "Mark.1.45", "trecho": "Jesus já não podia entrar publicamente na cidade; em vez disso, ficava do lado de fora em lugares desertos, e pessoas de todas as partes vinham até ele." }
+      ]
+    }
+  ],
+  "fim": { "texto": "O homem que vivia fora voltou para casa. Quem o tocou é que ficou do lado de fora da cidade.", "versiculo": "Mark.1.41", "proxima": "mc-telhado" },
+  "permanece": [
+    {
+      "nome": "homem",
+      "rotulo": "Homem da última casa",
+      "figura": ["viajante"],
+      "cor": 3,
+      "em": "casa-dele",
+      "rumo": 330,
+      "olha": "ele",
+      "fala": "Fui ao sacerdote, como ele mandou. Olharam as minhas mãos, os pés, tudo, e não acharam nada. Dormi em casa. Sete anos, e a esteira ainda estava no mesmo lugar."
+    },
+    {
+      "nome": "mulher",
+      "rotulo": "Mulher da última casa",
+      "figura": ["moca", "tecela"],
+      "cor": 6,
+      "altura": 1.6,
+      "em": "mulher",
+      "rumo": 330,
+      "olha": "homem",
+      "fala": "Hoje eu mesma pus o pão na mão dele. Fiquei segurando a mão, e o pão caiu, e nós dois rimos."
+    }
+  ]
+}
