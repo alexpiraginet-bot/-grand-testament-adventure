@@ -14,6 +14,8 @@ public final class Gathering {
     }
     public private(set) var members: [StagedPerson]
     private let ground: StageGround
+    /// Where others of the scene stand or are going to, whose places the group leaves free.
+    private let taken: () -> [Vec2]
     private(set) var order = Order.free
     private var slots: [ObjectIdentifier: Vec2] = [:]
     /// The way of who is followed.
@@ -25,8 +27,8 @@ public final class Gathering {
     /// They look at the one in the middle, or at him whom they follow.
     public var watches: StageAim? = .hero
 
-    init(_ people: [StagedPerson], _ ground: StageGround) {
-        (members, self.ground) = (people, ground)
+    init(_ people: [StagedPerson], _ ground: StageGround, taken: @escaping () -> [Vec2] = { [] }) {
+        (members, self.ground, self.taken) = (people, ground, taken)
         for p in people { p.gathering?.remove(p); p.gathering = self }
     }
     public func add(_ p: StagedPerson) {
@@ -56,12 +58,14 @@ public final class Gathering {
     }
     private func ring(_ c: Vec2, _ radius: Double, _ open: Double?) -> [Vec2] {
         var out: [Vec2] = [], r = radius, row = 0
+        let others = taken()
         while out.count < members.count && row < 9 {
             let n = max(5, Int(2 * .pi * r / 0.86)), shift = Double(row % 2) * 0.5 + 0.13 * Double(row)
             for i in 0..<n {
                 let a = (Double(i) + shift) / Double(n) * 2 * .pi, wobble = sin(Double(i * 7 + row * 13) * 1.7)
                 if let open, abs(turnBetween(open, a)) < 0.62 { continue }
                 let q = Vec2(c.x + sin(a + wobble * 0.06) * (r + wobble * 0.14), c.z - cos(a + wobble * 0.06) * (r + wobble * 0.14))
+                if others.contains(where: { squared($0, q) < 0.42 }) { continue }
                 if ground.isFree(q), abs(ground.floor(q.x, q.z) - ground.floor(c.x, c.z)) < 1.2, ground.mesh.clearLine?(c, q) != false { out.append(q) }
             }
             r += 0.82

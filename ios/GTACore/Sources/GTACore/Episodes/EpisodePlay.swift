@@ -90,6 +90,8 @@ public final class EpisodePlay {
                 default: break
                 }
             }
+            // What he carried stands where he put it.
+            if p.tipo == .levar, p.quem == nil, let to = p.ate { bring(p, to: to) }
             if let who = p.quem, let m = p.fica { set(m.named(who), isSudden: true) }
         }
         for t in p.alvos where done.contains(t.quem) { if let m = t.fica { set(m.named(t.quem), isSudden: true) } }
@@ -108,7 +110,7 @@ public final class EpisodePlay {
         switch p.tipo {
         case .acompanhar: if let at = place(p.ate!) { performer(p.quem!)?.send(to: at, pace: p.passo ?? 1.15, facing: nil) }
         case .conduzir: lead(p.quem!)
-        case .levar: bring(p)
+        case .levar: bring(p, to: p.de!)
         default: break
         }
         scene.began(p, isSudden: isSudden)
@@ -361,10 +363,10 @@ public final class EpisodePlay {
         if phase == .play {
             out = scene.offers(p)
             switch p.tipo {
-            case .cuidar: if let who = self[p.quem!] { out.append(offer(p.quem!, p.botao ?? Self.verb(p.gesto, p.parte), who, p.gesto)) }
-            case .levantar: if let who = self[p.quem!] { out.append(offer(p.quem!, p.botao ?? "Tomar pela mão", who, .mao)) }
+            case .cuidar: if let who = within(p.quem!) { out.append(offer(p.quem!, p.botao ?? Self.verb(p.gesto, p.parte), who, p.gesto)) }
+            case .levantar: if let who = within(p.quem!) { out.append(offer(p.quem!, p.botao ?? "Tomar pela mão", who, .mao)) }
             case .cada:
-                for t in p.alvos where !state.done.contains(t.quem) { if let who = self[t.quem] { out.append(offer(t.quem, t.botao ?? p.botao ?? Self.verb(t.gesto ?? p.gesto, t.parte), who, t.gesto ?? p.gesto)) } }
+                for t in p.alvos where !state.done.contains(t.quem) { if let who = within(t.quem) { out.append(offer(t.quem, t.botao ?? p.botao ?? Self.verb(t.gesto ?? p.gesto, t.parte), who, t.gesto ?? p.gesto)) } }
             case .procurar:
                 for name in [p.quem!] + p.alvos.map(\.quem) where !state.done.contains(name) {
                     if let who = self[name] { out.append(SceneOffer("alvo:" + name, name == p.quem ? p.botao ?? "Falar com esta pessoa" : p.alvos.first { $0.quem == name }?.botao ?? p.botao ?? "Falar com esta pessoa", who, reach: 2.2, symbol: "bubble.left.fill")) }
@@ -381,6 +383,11 @@ public final class EpisodePlay {
         }
         if out.isEmpty, line != nil, lineAge > 1.1 { out.append(SceneOffer("seguir", "Continuar", symbol: "forward.fill")) }
         return out
+    }
+    /// Somebody whom his hands can reach. Whoever is being carried is set down first.
+    private func within(_ name: String) -> StagedPerson? {
+        guard let who = self[name], !litters.values.contains(where: { $0.patient === who && !$0.isResting }) else { return nil }
+        return who
     }
     private func offer(_ name: String, _ label: String, _ who: StagedPerson, _ g: EpisodeStep.Gesture?) -> SceneOffer {
         SceneOffer("alvo:" + name, label, who, reach: g == .ordem ? 3.3 : 1.9, symbol: Self.symbol(g))
@@ -505,7 +512,7 @@ public final class EpisodePlay {
 
     private func lead(_ name: String) {
         if let g = groups[name] { g.follow(); return }
-        if litters[name] != nil { return }
+        if let l = litters[name] { l.raise(); return }
         guard let who = self[name] else { performer(name)?.dismiss(); return }
         let g = stage.gather([who])
         groups[name] = g
@@ -531,14 +538,14 @@ public final class EpisodePlay {
     }
 
     /// The thing that he has to carry stands where the mission says. One like it leaves its place elsewhere for this.
-    private func bring(_ p: EpisodeStep) {
-        guard let objects = game.objects, let kind = p.coisa.flatMap(ObjectKind.init(named:)), let at = place(p.de!) else { return }
-        thing = objects.bring(kind, to: at, y: episode.height(p.de!) ?? game.world.floor(at.x, at.z), but: game.hero.pos)
+    private func bring(_ p: EpisodeStep, to name: String) {
+        guard let objects = game.objects, let kind = p.coisa.flatMap(ObjectKind.init(named:)), let at = place(name) else { return }
+        thing = objects.bring(kind, to: at, y: episode.height(name) ?? game.world.floor(at.x, at.z), but: game.hero.pos)
     }
     private func recover(_ p: EpisodeStep) {
         guard let thing, let o = game.objects?[thing], !o.carried else { return }
         // Broken, or in the lake: another one waits at the place.
-        if o.isBroken || game.world.floor(o.position.x, o.position.z) < -0.6 { bring(p) }
+        if o.isBroken || game.world.floor(o.position.x, o.position.z) < -0.6 { bring(p, to: p.de!) }
     }
     private func give(_ p: EpisodeStep) {
         guard let who = self[p.quem!], let thing, game.objects?.hands.carried == thing else { return }

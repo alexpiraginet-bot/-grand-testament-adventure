@@ -250,7 +250,15 @@ extension GameSimulation {
         if s.step > 0 { episodes.record.open = s }
         let here = (hero.pos, hero.heading)
         guard playEpisode(id, resumes: s.step > 0, moves: true) else { return false }
-        if !moves { put(at: here.0, heading: here.1) } else if s.step > 0, let to = episodes.play?.goal { put(at: stage!.ground.standing(near: to), heading: hero.heading) }
+        if !moves { put(at: here.0, heading: here.1) } else if s.step > 0, let to = episodes.play?.goal {
+            // Beside whoever is there, on the side from which the hands reach him.
+            var best = stage!.ground.standing(near: to)
+            search: for r in [0, 1.15, 1.4, 1.8] { for k in 0..<12 {
+                let a = Double(k) * .pi / 6, p = Vec2(to.x + sin(a) * r, to.z - cos(a) * r)
+                if canStand(p), stage!.ground.isFree(p), !stage!.occupied(p.x, p.z, radius: 0.35), r == 0 || world.physics.clearLine(p, to) { best = p; break search }
+            } }
+            put(at: best, heading: distance(best, to) > 0.2 ? heading(from: best, to: to) : hero.heading)
+        }
         return true
     }
 

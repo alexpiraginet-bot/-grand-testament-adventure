@@ -54,7 +54,7 @@ extension EpisodePlay {
         if let o = m.olha { who.watches = aim(o); if !who.posture.isLow || m.poses != nil { who.faces = aim(o) } }
         if !afterCare {
             if let p = m.poses { who.take(p, m.arms); if !p.isLow { who.upright = p } } else if let b = m.arms { who.hold(b) }
-        } else if m.poses.map({ !$0.isLow }) == true { who.upright = m.poses! }
+        } else if let p = m.poses { if !p.isLow { who.upright = p } } else if let b = m.arms { who.hold(b) }
         let facing = m.rumo.map { $0 * .pi / 180 }
         if m.sai == true {
             if isSudden { stage.leave(who, isSudden: true); return }
@@ -152,17 +152,20 @@ extension EpisodePlay {
     private func stretcher(_ name: String, _ m: EpisodeMark, _ isSudden: Bool) {
         if let l = litters[name] {
             if m.sai == true {
-                // The four take it up and go, and it leaves the world with them.
-                let men = l.bearers, to = m.em.flatMap(place)
-                stage.remove(l)
                 litters[name] = nil
-                for (i, p) in men.enumerated() {
-                    guard !isSudden, let to else { stage.leave(p, isSudden: isSudden); continue }
-                    p.after(0.4 * Double(i)) { [weak p] in p?.go(to: Vec2(to.x + 0.7 * Double(i % 2), to.z + 0.8 * Double(i / 2)), pace: m.passo ?? 1.15, within: 0.8); p?.leavesAtGoal = true }
-                }
+                if !isSudden, let to = m.em.flatMap(place) { stage.takeAway(l, to: to, pace: m.passo ?? 1.0); return }
+                let men = l.bearers
+                stage.remove(l)
+                for p in men { stage.leave(p, isSudden: isSudden) }
                 return
             }
-            if m.ordem == "livre" { l.lower() } else if let at = m.em.flatMap(place) { if !isSudden { l.raise(); l.go(to: at, pace: m.passo ?? 0.95) } else { l.place(at: at, heading: m.rumo.map { $0 * .pi / 180 }) } }
+            if m.ordem == "livre" {
+                if let at = m.em.flatMap(place) {
+                    if isSudden { l.place(at: at, heading: m.rumo.map { $0 * .pi / 180 }) } else { l.lower(at: at, pace: m.passo ?? 0.95); return }
+                }
+                l.lower()
+                if isSudden { l.settle() }
+            } else if let at = m.em.flatMap(place) { if !isSudden { l.raise(); l.go(to: at, pace: m.passo ?? 0.95) } else { l.place(at: at, heading: m.rumo.map { $0 * .pi / 180 }) } }
             return
         }
         guard let at = m.em.flatMap(place) else { return }

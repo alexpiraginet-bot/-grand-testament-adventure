@@ -86,13 +86,22 @@ public struct Episode: Sendable {
         try check(script.abertura)
         if let key = script.fim.versiculo { _ = try passage.line(key, part: script.fim.trecho) }
         for m in script.permanece { try mark(m) }
+        // Whom the steps know so far. A name that no mark brings into the world is a slip of the pen.
+        var known = Set(Self.four.keys)
+        func someone(_ name: String?) throws { if let name, !known.contains(name) { throw wrong("nobody brings “\(name)” before this step") } }
         if let t = script.tempo, Weather(rawValue: t) == nil { throw wrong("no weather “\(t)”") }
         for s in script.passos {
             try check(s.falas)
             try check(s.depois)
             try place(s.ate)
             try place(s.de)
-            for m in s.quadro { try mark(m) }
+            for m in s.quadro {
+                try mark(m)
+                known.formUnion([m.nome, m.grupo, m.maca].compactMap { $0 })
+                try someone(m.doente)
+            }
+            try someone(s.quem)
+            for t in s.alvos { try someone(t.quem) }
             if let m = s.fica { try mark(m, isNamed: true) }
             for t in s.alvos {
                 try check(t.depois ?? [])

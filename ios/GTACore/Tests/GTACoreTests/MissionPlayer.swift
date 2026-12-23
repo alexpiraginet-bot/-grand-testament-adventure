@@ -36,9 +36,12 @@ final class MissionPlayer {
 
     /// Opens the world and the mission, as the page of the missions does. `step` begins at a later one, everything before it done.
     /// The four are with him when this machine has their private bodies, and never when `isAlone`: a mission has to work without them.
-    init(_ id: String, step: Int = 1, memory: PhoneMemory = PhoneMemory(), resumes: Bool = false, region: Bool = false, isAlone: Bool = false) throws {
+    convenience init(_ id: String, step: Int = 1, memory: PhoneMemory = PhoneMemory(), resumes: Bool = false, region: Bool = false, isAlone: Bool = false) throws {
+        try self.init(book: Self.book(), id, step: step, memory: memory, resumes: resumes, region: region, isAlone: isAlone)
+    }
+    init(book: [Episode], _ id: String, step: Int = 1, memory: PhoneMemory = PhoneMemory(), resumes: Bool = false, region: Bool = false, isAlone: Bool = false) throws {
         self.memory = memory
-        g = try GameVillageTests.game(village: memory, region: region, missions: Self.book())
+        g = try GameVillageTests.game(village: memory, region: region, missions: book)
         g.bring([(AnimalKind.chicken, "galinha"), (.donkey, "jumento")].compactMap { kind, name in
             (try? Repo.data("ios/PrivateAssets/\(name)-512.glb")).flatMap { try? AnimalModel(kind, glb: $0) }
         })

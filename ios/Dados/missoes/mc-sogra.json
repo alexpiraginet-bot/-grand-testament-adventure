@@ -5,7 +5,7 @@
   "lugar": "Cafarnaum",
   "resumo": "Uma mulher arde em febre na casa de Simão. No fim da tarde, quem está doente vem bater à mesma porta.",
   "ordem": 2,
-  "inicio": { "x": -9.6, "z": 188.5, "rumo": 168 },
+  "inicio": { "x": -9, "z": 184.5, "rumo": 170 },
   "hora": "morning",
   "tempo": "fair",
   "lugares": {
@@ -20,14 +20,15 @@
     "canto-2": [-14.2, 240.75],
     "canto-3": [-13.6, 241.3],
     "canto-4": [-14.54, 244.72],
-    "praca": [-8.9, 242.1],
-    "diante": [-10.2, 242.0],
+    "praca": [-8.09, 241.92],
+    "diante": [-10.83, 243.03],
+    "maca-ao-chao": [-10.43, 241.33],
     "fundo": [-11.4, 232.6],
-    "parede-1": [-10.99, 244.38],
-    "parede-2": [-11.6, 240.2],
-    "parede-3": [-10.7, 239.2],
-    "roda-1": [-9.67, 244.96],
-    "roda-2": [-9.05, 245.6],
+    "parede-1": [-11.14, 244.41],
+    "parede-2": [-11.99, 239.99],
+    "parede-3": [-10.71, 245.65],
+    "roda-1": [-9.15, 244.45],
+    "roda-2": [-8.61, 245.17],
     "soleira": [-12.35, 241.65],
     "rua-norte": [-10.2, 219.5],
     "rua-sul": [-8.9, 262],
@@ -136,7 +137,7 @@
       "quadro": [
         { "nome": "sogra", "em": "canto-4", "olha": "porta", "bracos": "soltos" },
         { "nome": "simao", "em": "canto-1", "rumo": 80 },
-        { "grupo": "cidade", "rotulo": "Vizinho", "quantos": 16, "elenco": 3, "de": "rua-norte", "em": "praca", "raio": 2.9, "aberto": 259.7, "olha": "ele", "passo": 1.5 },
+        { "grupo": "cidade", "rotulo": "Vizinho", "quantos": 16, "elenco": 3, "de": "rua-norte", "em": "praca", "raio": 3.0, "aberto": 259.7, "olha": "ele", "passo": 1.5 },
         { "nome": "idosa", "rotulo": "Idosa", "figura": ["matriarca", "feirante"], "cor": 6, "altura": 1.52, "de": "rua-sul", "em": "parede-1", "postura": "curvado", "cajado": true, "olha": "ele", "passo": 1.3 },
         { "nome": "carregador", "rotulo": "Homem do braço ferido", "figura": ["estivador", "cordoeiro"], "cor": 2, "de": "rua-norte", "em": "parede-2", "bracos": "braco-doente", "olha": "ele", "passo": 1.5 },
         { "nome": "moca", "rotulo": "Moça", "figura": ["moca", "padeira"], "cor": 4, "de": "rua-norte", "em": "parede-3", "bracos": "cobre-rosto", "passo": 1.3 },
@@ -171,7 +172,7 @@
         { "narrativa": "Vamos atrás do senhor. Devagar, para ele não cair.", "voz": "padiola#2" }
       ],
       "quadro": [
-        { "grupo": "cidade", "em": "praca", "raio": 3.3, "aberto": 330 }
+        { "grupo": "cidade", "em": "praca", "raio": 3.1, "aberto": 290 }
       ]
     },
     {
@@ -222,8 +223,8 @@
         { "versiculo": "Mark.1.34" }
       ],
       "quadro": [
-        { "maca": "padiola", "ordem": "livre" },
-        { "grupo": "cidade", "em": "praca", "raio": 3.6, "aberto": 259.7 }
+        { "maca": "padiola", "ordem": "livre", "em": "maca-ao-chao", "rumo": 170 },
+        { "grupo": "cidade", "em": "praca", "raio": 3.1, "aberto": 275 }
       ]
     },
     {

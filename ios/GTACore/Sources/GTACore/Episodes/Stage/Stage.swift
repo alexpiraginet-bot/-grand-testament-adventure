@@ -81,7 +81,10 @@ public final class Stage {
     public func clear() { (people, gatherings, litters, mats, picture) = ([], [], [], [], StagePicture()) }
 
     public func gather(_ people: [StagedPerson]) -> Gathering {
-        let g = Gathering(people, ground)
+        let g = Gathering(people, ground) { [unowned self] in
+            let own = Set(self.gatherings.flatMap(\.members).map(ObjectIdentifier.init))
+            return self.people.filter { $0.isSolid && !$0.isLeaving && !$0.leavesAtGoal && !own.contains(ObjectIdentifier($0)) }.map { $0.goal ?? $0.pos }
+        }
         gatherings.append(g)
         return g
     }
@@ -100,6 +103,26 @@ public final class Stage {
     public func remove(_ l: Litter) {
         l.release()
         litters.removeAll { $0 === l }
+    }
+
+    /// The four take it up and carry it out of the scene. It leaves the world with them, at the place or when he is far away.
+    public func takeAway(_ l: Litter, to p: Vec2, pace: Double = 1.0) {
+        l.raise()
+        l.go(to: p, pace: pace)
+        l.leavesAtGoal = true
+    }
+
+    /// Whoever stands where the stretcher comes along takes a step to the side.
+    private func makeWay(for l: Litter) {
+        let f = Vec2(sin(l.heading), -cos(l.heading))
+        for p in people where p.isSolid && !p.isCarried && !p.isGoing && !p.posture.isLow {
+            let dx = p.pos.x - l.pos.x, dz = p.pos.z - l.pos.z, along = dx * f.x + dz * f.z, side = dz * f.x - dx * f.z
+            guard along > 0.2, along < 2.9, abs(side) < 1.05 else { continue }
+            for k in side >= 0 ? [1.0, -1.0] : [-1.0, 1.0] {
+                let step = 1.25 * k - side, q = Vec2(p.pos.x - f.z * step, p.pos.z + f.x * step)
+                if ground.isFree(q) { p.go(to: q, pace: 1.15); break }
+            }
+        }
     }
 
     /// Two who stand before each other fall into each other's arms. They let go when one of them gets another order for his arms.
@@ -157,6 +180,12 @@ public final class Stage {
         let at = Vec2(hero.x, hero.z), seen = Vec2(eye.x, eye.z)
         for g in gatherings { g.update(dt, hero: at) }
         for l in litters { l.update(dt) }
+        for l in litters where l.isGoing { makeWay(for: l) }
+        for l in litters where l.leavesAtGoal && (!l.isGoing || distance(l.pos, at) > 70) {
+            let men = l.bearers + [l.patient].compactMap { $0 }
+            remove(l)
+            for m in men { leave(m) }
+        }
         // One of them at a time looks for a way.
         var isThinking = false
         if !people.isEmpty { turn = (turn + 1) % people.count }
@@ -248,6 +277,7 @@ public final class Litter {
     public private(set) var heading: Double
     public private(set) var cords: [CordSegment] = []
     private var path: [Vec2] = [], next = 0, search: FootpathSearch?, goal: Vec2?, speed = 0.0, liftGoal: Double, pace = 0.9
+    var leavesAtGoal = false
     /// The bearers leave it: it hangs, stands or sinks where the scene puts it.
     public private(set) var isHeld = true
 
@@ -269,11 +299,18 @@ public final class Litter {
     public func go(to p: Vec2, pace: Double = 0.9) { (goal, self.pace, path, search) = (p, pace, [], nil) }
     public func stop() { (goal, path, search) = (nil, [], nil) }
     public var isGoing: Bool { goal != nil }
+    /// Carried there and set down.
+    public func lower(at p: Vec2, pace: Double = 0.9) { raise(); go(to: p, pace: pace); lowersAtGoal = true }
+    private var lowersAtGoal = false
+    /// It moves no more, and somebody can kneel beside it.
+    public var isResting: Bool { goal == nil && !lowersAtGoal && abs(lift - liftGoal) < 0.02 }
     /// Stands there at once, for a scene that begins or comes back.
     public func place(at p: Vec2, heading: Double?) { stop(); (pos, speed, y) = (p, 0, ground.floor(p.x, p.z)); if let heading { self.heading = heading }; update(0) }
-    public func raise() { liftGoal = Self.carried; for b in bearers { b.take(.standing) } }
+    public func raise() { lowersAtGoal = false; liftGoal = Self.carried; for b in bearers { b.take(.standing) } }
     public func lower() { stop(); liftGoal = 0.05; for b in bearers { b.take(.oneKnee) } }
     public var isDown: Bool { lift < 0.07 }
+    /// It is already as high as it should be.
+    func settle() { lift = liftGoal; for b in bearers { b.settle() }; update(0) }
     /// For a scene that lowers it by ropes, over a wall or through a roof: the bearers stay where they are.
     public func hang(at p: Vec2, y: Double, heading: Double) {
         if isHeld { isHeld = false; for b in bearers { b.isCarried = false } }
@@ -316,6 +353,7 @@ public final class Litter {
                 }
             }
         }
+        if lowersAtGoal, goal == nil, speed < 0.05 { lowersAtGoal = false; lower() }
         speed += (want - speed) * (1 - exp(-3.5 * dt))
         if want == 0 && speed < 0.03 { speed = 0 }
         pos = Vec2(pos.x + sin(heading) * speed * dt, pos.z - cos(heading) * speed * dt)

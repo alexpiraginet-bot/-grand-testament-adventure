@@ -33,6 +33,13 @@ final class HouseOfSimon: EpisodeScene {
         }
     }
 
+    /// He is at the door, and the town has come.
+    override func isDone(_ step: EpisodeStep) -> Bool? {
+        guard step.id == "porta", let town = play.group("cidade"), let at = play.place("praca"), let door = play.place("porta") else { return nil }
+        let isHere = distance(game.hero.pos, door) <= step.raio ?? 2
+        return isHere && (town.count(within: 6.5, of: at) * 3 >= town.members.count * 2 || play.clock > 50)
+    }
+
     override func touched(_ name: String, _ step: EpisodeStep) {
         guard name == "atormentado", let brother = play["irmao"] else { return }
         brother.after(1.9) { [weak self] in self?.reunite() }
