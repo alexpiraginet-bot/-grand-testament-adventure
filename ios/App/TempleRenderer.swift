@@ -42,7 +42,7 @@ struct TempleFrame {
     let joints: (Int) -> [Mat4]
 }
 
-final class TempleRenderer: NSObject, MTKViewDelegate {
+@MainActor final class TempleRenderer: NSObject, MTKViewDelegate {
     /// Furniture, goods, coins, leaves of the door and the shade under everybody.
     static let maxPieces = 512
     private static let piecesOffset = 1024

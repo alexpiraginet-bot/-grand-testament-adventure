@@ -34,7 +34,7 @@ struct FrameState {
     var sail: VoyageSail?
 }
 
-final class Renderer: NSObject, MTKViewDelegate {
+@MainActor final class Renderer: NSObject, MTKViewDelegate {
     private static let maxDoors = 96
     private static let doorOffset = 1024
     private static let maxCover = 8192, coverOffset = doorOffset + maxDoors * SceneryFile.instanceStride
