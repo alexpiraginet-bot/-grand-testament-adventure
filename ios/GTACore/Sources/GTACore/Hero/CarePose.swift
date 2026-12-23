@@ -17,6 +17,8 @@ public struct CareHold: Equatable, Sendable {
     public var fingers: Point3?
     /// Both hands go there, one beside the other.
     public var isBoth: Bool
+    /// Metres from the middle to each of them.
+    public var spread = 0.05
     /// How far a gesture of its own has gone on, such as the two halves of the bread.
     public var progress = 0.0
     public var gaze: Point3?
@@ -177,10 +179,12 @@ final class CarePose {
         chest.bend(pitch: -lean * 0.08, yaw: twist * 0.2, in: root)
         right.arm.shoulder.joint.bend(yaw: 0.12 * w, in: root)
         lift(gaze: care.gaze ?? care.point, up: 0, lean: lean, w)
+        // Around a head the palms look at each other.
+        let apart = care.isBoth && care.spread > 0.07
         for s in care.isBoth ? [right, left] : [right] {
-            let k = s.arm.side, beside = out.cross(fingers).unit * (care.isBoth ? k * 0.05 : 0)
+            let k = s.arm.side, beside = out.cross(fingers).unit * (care.isBoth ? k * care.spread : 0)
             let clear = out * (0.11 * (1 - w))
-            hand(s, at: point + beside + clear, fingers: fingers, palm: out * -1, pole: Triple(k * 0.62, -0.72, 0.35), care.gesture == .lift ? s.clasp : s.open, w)
+            hand(s, at: point + beside + clear, fingers: fingers, palm: apart ? (out * -0.5 + out.cross(fingers).unit * -k).unit : out * -1, pole: Triple(k * 0.62, -0.72, 0.35), care.gesture == .lift ? s.clasp : s.open, w)
         }
     }
 

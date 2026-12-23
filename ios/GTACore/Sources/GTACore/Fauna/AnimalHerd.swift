@@ -8,7 +8,7 @@ final class AnimalHerd {
     private static let size = 128.0, reach = 96.0, step = 16.0, seed = 92471, loadedSectors = 9, cachedSectors = 24, loadsPerUpdate = 2
 
     let ground: AnimalGround
-    let yards: [Yard]
+    private(set) var yards: [Yard]
     private let routes: [Segment], buildings: [Building], kinds: [AnimalKind], limit: Int
     private let world: Double
     private(set) var animals: [Animal] = []
@@ -28,6 +28,14 @@ final class AnimalHerd {
         (self.ground, self.routes, self.buildings, self.yards, self.limit) = (ground, routes, buildings, yards, limit)
         self.kinds = AnimalKind.allCases.filter(kinds.contains)
         world = ground.physics.terrain.size / 2 - GameSimulation.margin
+    }
+
+    /// Animals also live here from now on, such as those of people who camp away from any house.
+    func add(_ yard: Yard) {
+        if yards.contains(where: { $0.kind == yard.kind && distance($0.at, yard.at) < 0.1 }) { return }
+        yards.append(yard)
+        cache.removeAll { $0.sector == Sector(x: Self.floors(yard.at.x, Self.size), z: Self.floors(yard.at.z, Self.size)) }
+        cell = nil
     }
 
     private static func hash(_ s: String) -> UInt32 { s.utf16.reduce(2166136261) { ($0 ^ UInt32($1)) &* 16777619 } }

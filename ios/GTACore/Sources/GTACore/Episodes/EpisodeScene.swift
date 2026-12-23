@@ -41,6 +41,10 @@ open class EpisodeScene {
         guard let id = house(place)?.id, let door = game.world.physics.doors[id], door.open != open else { return }
         if isSudden { game.world.physics.set(id, open: open) } else { _ = game.world.physics.toggle(id, from: game.hero.pos) }
     }
+    /// Hens or donkeys of those who are here, away from the houses. They stay, as all animals do.
+    public func animals(_ kind: AnimalKind, _ place: String, radius: Double = 1.6, facing: Double = 0) {
+        if let at = play.place(place) { game.animals?.settle(kind, at: at, radius: radius, facing: facing) }
+    }
     public func lamp(_ place: String, isLit: Bool) { if let id = house(place)?.id { game.life.light(id, isLit) } }
 
     /// The step begins. Its marks are already set. `isSudden`: the mission opens here, so everybody is in his place at once.

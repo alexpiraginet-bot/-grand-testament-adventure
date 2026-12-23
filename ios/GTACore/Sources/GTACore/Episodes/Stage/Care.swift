@@ -20,6 +20,8 @@ public final class Care {
         /// Seconds that the gesture stays.
         public var hold: Double
         public var isBoth = false
+        /// He does it from a step or two away, as a command, and does not come near enough to touch.
+        public var isFromAfar = false
         /// What becomes of him after the touch. Nil: the scene decides.
         public var becomes: (posture: Posture, bearings: Bearings)?
         /// Where he looks without somebody.
@@ -59,16 +61,16 @@ public final class Care {
     func begin(_ plan: Plan, hero: Vec2, _ street: Street) -> Bool {
         guard phase == .off else { return false }
         self.plan = plan
-        (age, kneeGoal, tries, nearest, still, ask) = (0, 0, 0, 99, 0, street)
+        (age, kneeGoal, tries, nearest, still, ask, calls) = (0, 0, 0, 99, 0, street, plan.act == .command || plan.isFromAfar)
         route = []
         guard let who = plan.who, plan.act != .teach else { spot = hero; phase = .reach; return true }
-        let target = Self.target(plan.act, who), low = target.y - who.y < 0.98 && plan.act != .command
+        let target = Self.target(plan.act, who), low = target.y - who.y < 0.98 && !calls
         kneeGoal = low ? 1 : 0
         let at = plan.act == .raise || low ? Vec2(target.x, target.z) : who.pos, far = reach(plan.act)
         // A command needs no touch: he comes face to face, and where nobody lets him he gives it from where he is.
-        if plan.act == .command, distance(at, hero) < 1.75, isInCall(hero, at) { stay(hero); return true }
+        if calls, distance(at, hero) < 1.75, isInCall(hero, at) { stay(hero); return true }
         if go(plan.act, who, at, hero, but: nil) { phase = .approach; return true }
-        if plan.act == .command, isInCall(hero, at) { stay(hero); return true }
+        if calls, isInCall(hero, at) { stay(hero); return true }
         // Between people or furniture he stays where he is, if his hand comes that far.
         if distance(at, hero) < far + 0.35 { stay(hero); return true }
         self.plan = nil
@@ -76,10 +78,10 @@ public final class Care {
     }
     private func stay(_ hero: Vec2) { (spot, route, phase) = (hero, [], .approach) }
     private func isInCall(_ hero: Vec2, _ at: Vec2) -> Bool { let d = distance(at, hero); return d > 1.2 && d < 3.4 && ask?.clear(hero, at) == true }
-    private var ask: Street?, tries = 0
+    private var ask: Street?, tries = 0, calls = false
     /// The nearest that he has come to the place, and how long ago.
     private var nearest = 99.0, still = 0.0
-    private func reach(_ act: Act) -> Double { act == .command ? 1.55 : kneeGoal > 0 ? 0.66 : 0.5 }
+    private func reach(_ act: Act) -> Double { calls ? 1.55 : kneeGoal > 0 ? 0.66 : 0.5 }
 
     /// Where he stands for it, and how he comes there. First where nobody is in his way, then around those who are. In a throng
     /// he goes straight, and they step aside. Not where he has just failed.
@@ -104,7 +106,7 @@ public final class Care {
                 if let way = way(steps, from: hero, to: p, who, yields) { (spot, route) = (p, way); return true }
             }
         }
-        guard failed == nil, act != .command, let p = others.first else { return false }
+        guard failed == nil, !calls, let p = others.first else { return false }
         (spot, route) = (p, [])
         return true
     }
@@ -192,7 +194,7 @@ public final class Care {
     var onGiveUp: (() -> Void)?
     private func giveUp(_ hero: Vec2) {
         // His word carries as far as he can be seen.
-        if plan?.act == .command, let who = plan?.who, isInCall(hero, who.pos) { stay(hero); age = 0; return }
+        if calls, let who = plan?.who, isInCall(hero, who.pos) { stay(hero); age = 0; return }
         end()
         onGiveUp?()
     }
@@ -327,6 +329,7 @@ public final class Care {
             // The skin is a finger thick over the joint.
             p = Point3(x: p.x + n.x * 0.012, y: p.y + n.y * 0.012, z: p.z + n.z * 0.012)
             c = CareHold(.lay, weight: weight, point: p, normal: n, fingers: f, isBoth: plan.isBoth, gaze: who.point(.eyes))
+            if part == .ear, plan.isBoth { c.spread = 0.088 }
         case .raise:
             c = CareHold(.lift, weight: weight, point: hand, normal: Point3(x: 0, y: -1, z: 0), fingers: Point3(x: -back.x, y: 0.12, z: -back.z), gaze: who?.point(.eyes))
         case .command: c = CareHold(.command, weight: weight, gaze: who?.point(.eyes) ?? plan.gaze)
