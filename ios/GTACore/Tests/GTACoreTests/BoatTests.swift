@@ -198,9 +198,9 @@ final class BoatTests: XCTestCase {
     func testTheBakedShapesDrawEveryBoat() throws {
         let g = try onThePier(), shapes = try BoatShapes(XCTUnwrap(SceneryTests.file).get()), hero = g.hero.pos
         let drawn = shapes.drawn(g.boats, hero: hero, detail: 1, limit: 1024)
-        // Hulls and sails within 286 m, their foam within 152 m, and the plank at the skiff.
+        // Masts and sails within 286 m, their foam within 152 m, and the plank at the skiff. `HullView` draws the hulls.
         let seen = g.fleet.enumerated().filter { hypot($0.element.x - hero.x, $0.element.z - hero.z) < 286 }
-        let parts = seen.reduce(0) { $0 + (Fleet.plans[$1.offset].sail == .bare ? 1 : 2) }
+        let parts = seen.reduce(0) { $0 + (Fleet.plans[$1.offset].sail == .bare ? 0 : 2) }
         let foam = seen.filter { hypot($0.element.x - hero.x, $0.element.z - hero.z) < 152 }.count
         XCTAssertEqual(drawn.instances.count, parts + foam + 1)
         // Eight ropes of the boats, and the three between posts that come down to let him board.

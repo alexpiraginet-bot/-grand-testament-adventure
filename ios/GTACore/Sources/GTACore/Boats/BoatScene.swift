@@ -158,7 +158,8 @@ public final class BoatShapes {
             guard let i = named["Barco / " + name] else { throw SceneryError.damaged("Barco / " + name) }
             return i
         }
-        func parts(_ name: String, _ plan: BoatPlan) throws -> [Int] { [try find(name + " casco")] + (plan.sail == .bare ? [] : [try find(name + " vela")]) }
+        // The hulls themselves are in Shipwright.swift.
+        func parts(_ name: String, _ plan: BoatPlan) throws -> [Int] { plan.sail == .bare ? [] : [try find(name + " mastro"), try find(name + " vela")] }
         guard s.quay.far.count == Fleet.plans.count else { throw SceneryError.damaged("frota") }
         near = try Fleet.plans.enumerated().map { try parts("\($0)", $1) }
         far = try zip(Fleet.plans, s.quay.far).map { try parts("longe \($1)", $0) }
@@ -167,7 +168,8 @@ public final class BoatShapes {
         (creel, plainCreel, straps) = (try find("cesto"), try find("cesto ao longe"), try find("alças"))
     }
 
-    public func drawn(_ b: BoatPicture, hero: Vec2, detail: Double, limit: Int) -> (instances: [SceneryInstance], runs: [LoosePieces.Run]) {
+    /// `landed` is the boat of Zebedee, which is not of the fleet.
+    public func drawn(_ b: BoatPicture, landed: BoatPose? = nil, hero: Vec2, detail: Double, limit: Int) -> (instances: [SceneryInstance], runs: [LoosePieces.Run]) {
         var lists: [Int: [SceneryInstance]] = [:]
         let bright = UInt32((min(1, 0.018 + 1.23 * pow(b.light, 1.49)).squareRoot() * 255).rounded()), foam = bright | bright << 8 | bright << 16
         for (i, p) in b.poses.enumerated() {
@@ -179,6 +181,10 @@ public final class BoatShapes {
                 wash.color = foam
                 lists[water, default: []].append(wash)
             }
+        }
+        if let p = landed {
+            let s = Float(ZebedeeBoat.scale), near = hypot(p.x - hero.x, p.z - hero.z) < 34 * detail
+            for shape in near ? self.near[ZebedeeBoat.plan] : far[ZebedeeBoat.plan] { lists[shape, default: []].append(SceneryInstance(at: p.at, p.rotation, scale: Float3(s, s, s))) }
         }
         for o in b.oars { lists[gear[.oar]!, default: []].append(SceneryInstance(at: o.palm, o.turn)) }
         for p in b.gear { lists[gear[p.shape]!, default: []].append(SceneryInstance(at: p.at, p.turn, scale: p.scale)) }
