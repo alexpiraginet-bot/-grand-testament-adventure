@@ -9,7 +9,7 @@ if [ "$1" = montar ]; then
   put ${FUNCOES:-$at}/functions.h $at/pkg/Sources/SoftCard/functions.h; put $here/Metal.swift $at/pkg/Sources/Metal/Metal.swift; put $here/SwiftUI.swift $at/pkg/Sources/SwiftUI/SwiftUI.swift; put $here/Principal.swift $at/pkg/Sources/Previa/Principal.swift
   for f in $ios/App/*.swift; do n=$(basename $f); [ $n = GameView.swift ] && continue
     sed -E 's/^import (MetalKit|Accelerate|CoreGraphics|CryptoKit|ImageIO)$/import Metal/; s/^import (UIKit|AVFoundation|Observation)$/import SwiftUI/; s/^@main$//; s/@objc //; s/#selector\([a-zA-Z]*\)/Selector_/; s/NotificationCenter.default.addObserver\(self.*/_ = 0/
-      s/static let isActive = withoutHero/static let isActive = true/; s/= withoutHero \? /= true ? /; s/withoutHero \&\& //' $f > /tmp/app.swift; put /tmp/app.swift $at/pkg/Sources/Previa/$n; done
+      s/static let isActive = withoutHero/static let isActive = true/; s/= withoutHero \? /= true ? /; s/withoutHero \&\& //' $f > $at/arranjado.swift; put $at/arranjado.swift $at/pkg/Sources/Previa/$n; done
   echo 'import Metal
 import SwiftUI
 struct WorldView: View { init(device: MTLDevice, label: String, thumbs: any Thumbs, renderer: @escaping @MainActor (MTKView) throws -> AnyObject, failed: @escaping (String) -> Void) {}; var body: some View { Spacer() } }' > /tmp/cola.swift; put /tmp/cola.swift $at/pkg/Sources/Previa/Cola.swift
