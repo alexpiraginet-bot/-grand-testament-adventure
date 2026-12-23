@@ -4,32 +4,11 @@ import Metal
 
 /// The region around the village on the GPU, as it was loaded.
 final class RegionAssets: @unchecked Sendable {
-    /// Walls or outline of a few houses, built from their plans by the core.
-    struct House {
-        let vertices, indices: MTLBuffer
-        let count, material: Int
-        let center: Float3, radius: Float
-        let castsShadow: Bool
-        fileprivate let piece: Village.Piece
-
-        fileprivate init?(_ m: HouseMesh, material: Int, device: MTLDevice) {
-            guard let v = m.vertices.withUnsafeBytes({ device.makeBuffer(bytes: $0.baseAddress!, length: $0.count, options: .storageModeShared) }),
-                  let i = m.indices.withUnsafeBytes({ device.makeBuffer(bytes: $0.baseAddress!, length: $0.count, options: .storageModeShared) }) else { return nil }
-            (vertices, indices, count, self.material) = (v, i, m.indices.count, material)
-            (center, radius, castsShadow) = (m.center, m.radius, m.castsShadow)
-            piece = Village.Piece(low: Float4(m.low.x, m.low.y, m.low.z, 0), size: Float4(m.size.x, m.size.y, m.size.z, m.brightness), range: Float4(0, 0, 1, 1),
-                                  kind: [UInt32(material), 0, 0, 0])
-        }
-    }
-
     let scenery: GalileeScenery
     /// The things of the towns, the shapes of what grows and those of the piers.
     let baked: Village
     let landings: LandingShapes
     let land: GalileeLand
-    let houses: HouseSectors
-    /// Outlines of every block, seen from afar.
-    let outlines: [[House]]
     let sail: (indices: MTLBuffer, count: Int)
     let mobile: Bool
 
@@ -40,14 +19,6 @@ final class RegionAssets: @unchecked Sendable {
         baked = try Village(scenery.file, images: images, halfTextures: halfTextures, buffer: buffer)
         landings = try LandingShapes(scenery)
         land = GalileeLand(galilee, village: floor, mobile: mobile)
-        let sectors = HouseSectors(galilee.homes, mobile: mobile), lock = NSLock()
-        houses = sectors
-        var made = [[House]?](repeating: nil, count: sectors.blocks.count)
-        DispatchQueue.concurrentPerform(iterations: made.count) { i in
-            let list = sectors.blocks[i].silhouette().compactMap { House($0, material: scenery.material($0.surface), device: device) }
-            lock.withLock { made[i] = list }
-        }
-        outlines = made.map { $0 ?? [] }
         let faces = VoyageSail.indices(mobile: mobile)
         sail = (try faces.withUnsafeBytes(buffer), faces.count)
     }
@@ -69,8 +40,6 @@ final class RegionView {
     private var shapes: [[Int]] = []
     private var batches: [GalileeGrove.Batch] = []
     private var growth: [Growth]
-    private var whole: [Int: [RegionAssets.House]] = [:], building = Set<Int>()
-    private let builder = DispatchQueue(label: "casas da regiao", qos: .userInitiated)
     private var asked: Vec2?, seen: [Village.Draw] = []
     private var frame = 0, index = 0
     private let frames: Int
@@ -88,7 +57,6 @@ final class RegionView {
         self.index = index
         retired.removeAll { frame - $0.frame > frames }
         for i in assets.land.update(Vec2(eye.x, eye.z)) { upload(i) }
-        raise(hero)
         grow(region.grove)
         if asked.map({ distance($0, hero) > 2 }) ?? true {
             asked = hero
@@ -120,49 +88,6 @@ final class RegionView {
             }
             e.setVertexBuffer(v, offset: 0, index: 0)
             e.drawIndexedPrimitives(type: .triangle, indexCount: s.count, indexType: .uint32, indexBuffer: i, indexBufferOffset: 0, instanceCount: 1)
-        }
-    }
-
-    // MARK: Houses
-
-    /// The blocks that he can reach soon are built outside the frame. Until then their outline stays.
-    private func raise(_ hero: Vec2) {
-        guard let next = assets.houses.update(hero) else { return }
-        let needed = Set(next.needed)
-        for i in Array(whole.keys) where !needed.contains(i) && whole.count > assets.houses.limit {
-            if let old = whole.removeValue(forKey: i) { retired.append((frame, old.flatMap { [$0.vertices, $0.indices] })) }
-        }
-        for i in next.needed where whole[i] == nil && !building.contains(i) {
-            building.insert(i)
-            let block = assets.houses.blocks[i], assets = assets, device = device
-            let settle = { [weak self] (made: [RegionAssets.House]) in
-                self?.building.remove(i)
-                self?.whole[i] = made
-            }
-            builder.async {
-                let made = block.whole().compactMap { RegionAssets.House($0, material: assets.scenery.material($0.surface), device: device) }
-                DispatchQueue.main.async { settle(made) }
-            }
-        }
-    }
-
-    private func eachHouse(_ visible: (Float3, Float) -> Bool, _ use: (RegionAssets.House) -> Void) {
-        for (i, b) in assets.houses.blocks.enumerated() where b.isNear || b.isFar {
-            for h in (b.isNear ? whole[i] : nil) ?? assets.outlines[i] where visible(h.center, h.radius) { use(h) }
-        }
-    }
-
-    /// Needs the buffers of `baked` and one unmoved instance in slot 2. `maps` binds the pictures of a material.
-    func drawHouses(_ e: MTLRenderCommandEncoder, shadow: Bool = false, maps: (Int) -> Void, visible: (Float3, Float) -> Bool) {
-        var first = UInt32(0)
-        e.setVertexBytes(&first, length: 4, index: 4)
-        eachHouse(visible) { h in
-            if shadow && !h.castsShadow { return }
-            if !shadow { maps(h.material) }
-            var piece = h.piece
-            e.setVertexBytes(&piece, length: MemoryLayout<Village.Piece>.stride, index: 3)
-            e.setVertexBuffer(h.vertices, offset: 0, index: 0)
-            e.drawIndexedPrimitives(type: .triangle, indexCount: h.count, indexType: .uint32, indexBuffer: h.indices, indexBufferOffset: 0, instanceCount: 1)
         }
     }
 

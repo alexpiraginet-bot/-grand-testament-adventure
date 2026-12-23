@@ -9,6 +9,8 @@ struct MapSheet {
     let size, extent: Double
     /// Relief of the region, and its roads in runs of 24 points.
     let relief: Image?
+    /// The whole region as old paper, for the small map of the play.
+    let paper: Image?
     let roads: [(low: Vec2, high: Vec2, width: Double, path: [Vec2])]
     /// Corners and centre of each house and stall.
     let houses: [(at: Vec2, path: [Vec2])]
@@ -19,8 +21,10 @@ struct MapSheet {
         let world = game.world
         size = world.terrain.meta.size
         extent = world.terrain.extent
-        relief = world.terrain.region.flatMap(Self.image)
-        roads = (world.galilee?.lanes ?? []).flatMap { lane in
+        let lanes = world.galilee?.lanes ?? [], drawn = ReliefMap(world.terrain, lanes: lanes)
+        relief = world.terrain.region.flatMap { let p = $0.picture(); return Self.image(p.rgba, p.side) }
+        paper = Self.image(drawn.rgba, drawn.side)
+        roads = lanes.flatMap { lane in
             stride(from: 0, to: lane.points.count - 1, by: 24).map { i in
                 let run = Array(lane.points[i...min(i + 24, lane.points.count - 1)])
                 let xs = run.map(\.x), zs = run.map(\.z)
@@ -36,10 +40,9 @@ struct MapSheet {
         routes = world.routes
     }
 
-    private static func image(_ field: GalileeField) -> Image? {
-        let p = field.picture()
-        guard let data = CGDataProvider(data: NSData(data: Data(p.rgba)) as CFData),
-              let made = CGImage(width: p.side, height: p.side, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: p.side * 4, space: CGColorSpaceCreateDeviceRGB(),
+    private static func image(_ rgba: [UInt8], _ side: Int) -> Image? {
+        guard let data = CGDataProvider(data: NSData(data: Data(rgba)) as CFData),
+              let made = CGImage(width: side, height: side, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: side * 4, space: CGColorSpaceCreateDeviceRGB(),
                                  bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue), provider: data, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
         else { return nil }
         return Image(uiImage: UIImage(cgImage: made))
@@ -119,10 +122,7 @@ private func marks(_ c: GraphicsContext, _ f: MapFrame, _ r: RadarState, scale: 
     }
     for (place, color) in [(r.goal, Theme.gold), (r.pin, Theme.onAction)] {
         guard let place else { continue }
-        // Outside of the picture the mark stays on its edge.
-        var p = point(f, place)
-        let cx = f.width / 2, cy = f.height / 2, limit = min(cx, cy) - 9 * scale, away = hypot(p.x - cx, p.y - cy)
-        if scale < 1, away > limit { p = CGPoint(x: cx + (p.x - cx) * limit / away, y: cy + (p.y - cy) * limit / away) }
+        let p = point(f, place)
         let ring = Path(ellipseIn: CGRect(x: p.x - 7 * scale, y: p.y - 7 * scale, width: 14 * scale, height: 14 * scale))
         c.fill(ring, with: .color(color))
         c.stroke(ring, with: .color(Theme.ink), lineWidth: 2 * scale)
@@ -135,28 +135,6 @@ private func marks(_ c: GraphicsContext, _ f: MapFrame, _ r: RadarState, scale: 
         .concatenating(CGAffineTransform(translationX: here.x, y: here.y)))
     c.fill(turned, with: .color(.white))
     c.stroke(turned, with: .color(Theme.ink), lineWidth: 1.5)
-}
-
-/// The round map of the corner: north up, 65 m around him.
-struct RadarView: View {
-    let sheet: MapSheet
-    let state: RadarState
-
-    var body: some View {
-        Canvas { c, size in
-            var f = MapFrame(width: size.width, height: size.height, size: sheet.extent)
-            f.zoom = size.width / 130 / f.pointsPerMetre
-            f.center = state.at
-            sheet.draw(c, f)
-            marks(c, f, state, scale: 0.8)
-        }
-        .clipShape(Circle())
-        .overlay(Circle().stroke(Theme.gold, lineWidth: 2))
-        .overlay(alignment: .top) {
-            Text("N").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.onAction)
-                .frame(width: 16, height: 16).background(Theme.action, in: Circle()).offset(y: -6)
-        }
-    }
 }
 
 /// The whole region. One finger moves it, two change the scale and a tap marks a place.
@@ -205,6 +183,8 @@ struct MapPage: View {
                 Button("Seguir", action: model.follow).buttonStyle(PrimaryButton())
                     .accessibilityHint("Ele anda sozinho até a marca. Mova o analógico para parar.").accessibilityIdentifier("seguir")
             }
+            Button("Viajar a Jerusalém", action: model.enterTemple).buttonStyle(SecondaryButton())
+                .accessibilityHint("Outra região: Casa de oração, Mateus 21:12–13").accessibilityIdentifier("viajar-templo")
             if let favour = model.favour, model.pin?.label != favour.label {
                 Button("\(favour.objective) · marcar rumo") { model.setPin(favour.pin) }.buttonStyle(SecondaryButton())
                     .accessibilityHint(favour.guidance)

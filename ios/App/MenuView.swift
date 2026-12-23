@@ -109,6 +109,18 @@ private struct JourneyPage: View {
                 }
             }
             if let route = j.errand { errand(route) }
+            Panel {
+                Eyebrow("Episódios")
+                HStack {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Casa de oração").font(.headline).foregroundStyle(Theme.ink)
+                        Text("Jerusalém · Mateus 21:12–13").font(.caption).foregroundStyle(Theme.muted)
+                    }
+                    Spacer()
+                    if model.isTempleDone { Text("Concluído").font(.caption.weight(.bold)).foregroundStyle(Theme.accent) }
+                }
+                Button(model.isTempleDone ? "Jogar de novo" : "Jogar episódio", action: model.enterTemple).buttonStyle(SecondaryButton()).accessibilityIdentifier("templo")
+            }
             HStack(spacing: 10) {
                 fact("\(model.foundPlaces.count) de \(j.places)", "Lugares encontrados")
                 fact("\(j.delivered)", j.delivered == 1 ? "Jarro entregue" : "Jarros entregues")
@@ -214,10 +226,24 @@ private struct BiblePage: View {
                             }
                             .tint(Theme.action)
                         }
+                        // The passage that follows the arrival in Jerusalem has a phase of its own.
+                        if m.id == "entrada", let passage = model.templePassage { temple(passage) }
                     }
                 }
                 Text(model.bibleNotice).font(.caption2).foregroundStyle(Theme.muted)
             }
+        }
+    }
+
+    private func temple(_ passage: TempleData) -> some View {
+        Panel {
+            Eyebrow("Episódio jogável")
+            Text(passage.titulo).font(.headline).foregroundStyle(Theme.ink)
+            Text("Jerusalém · \(passage.ref_pt)").font(.caption).foregroundStyle(Theme.muted)
+            ForEach([12, 13], id: \.self) { n in if let text = passage.versiculos["Matt.21.\(n)"] { verse(n, text) } }
+            Text("Bíblia Livre · \(passage.ref_pt)").font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
+            if model.isTempleDone { Text("Esta passagem foi vivida até o fim.").font(.callout).foregroundStyle(Theme.secondary) }
+            Button("Jogar episódio", action: model.enterTemple).buttonStyle(SecondaryButton())
         }
     }
 

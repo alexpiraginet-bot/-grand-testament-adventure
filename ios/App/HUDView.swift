@@ -6,18 +6,23 @@ struct HUDView: View {
     @Environment(\.verticalSizeClass) private var height
 
     var body: some View {
-        let hud = model.hud, isWide = height == .compact
+        GeometryReader { box in play(model.hud, PanelLayout(width: box.size.width, height: box.size.height, isWide: height == .compact)) }
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+    }
+
+    private func play(_ hud: HUDState, _ layout: PanelLayout) -> some View {
         ZStack {
             VStack(spacing: 8) {
-                HStack(alignment: .top) {
-                    if !hud.objective.isEmpty { objective(hud) }
-                    Spacer(minLength: 118)
+                if !hud.objective.isEmpty {
+                    MissionBanner(hud: hud).frame(maxWidth: layout.bannerWidth(hasHaste: hud.canHaste), alignment: .leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    // The first line belongs to the menu.
+                    Spacer().frame(height: PanelLayout.small)
                 }
-                .frame(minHeight: 158, alignment: .top)
+                if hud.isOpening { OpeningTitle(title: model.episodeTitle, reference: model.episodeReference).padding(.top, 10).transition(.opacity) }
                 if !hud.found.isEmpty { found(hud.found) }
-                if !hud.narrative.isEmpty { caption(hud.narrative, source: "Narrativa do jogo") }
-                // Upright, the stick and the buttons take the whole width at the bottom.
-                if !isWide { speech(hud) }
+                if !hud.narrative.isEmpty { Caption(hud.narrative, source: "Narrativa do jogo") }
                 if !hud.house.isEmpty { household(hud) }
                 if !hud.notice.isEmpty {
                     Text(hud.notice).font(.footnote)
@@ -34,48 +39,35 @@ struct HUDView: View {
                         .padding(.horizontal, 12).padding(.vertical, 6)
                         .background(Theme.action.opacity(0.85), in: Capsule())
                 }
-                Spacer()
-                if isWide { speech(hud).padding(.horizontal, 150) }
+                Spacer(minLength: 0)
+                // On its side, the words stand between the stick and the buttons.
+                speech(hud).padding(.horizontal, layout.isWide ? 150 : 0)
                 if !model.measure.isEmpty { Text(model.measure).font(.caption2.monospaced()).background(.black.opacity(0.5)) }
             }
+            .padding(.bottom, layout.reserve)
+            .animation(.easeInOut(duration: 0.5), value: hud.isOpening)
             .allowsHitTesting(false)
-            corner(hud)
-            buttons(hud)
+            .padding(PanelLayout.margin)
+            map(hud, layout)
+            corner(hud).padding(PanelLayout.margin)
+            buttons(hud).padding(PanelLayout.margin)
         }
         .foregroundStyle(.white)
-        .padding(16)
     }
 
     @ViewBuilder private func speech(_ hud: HUDState) -> some View {
-        if let line = hud.line { caption(line.texto, source: "Bíblia Livre · \(line.ref)") }
-        else if let said = hud.talk { caption("\(said.speaker): \(said.text)", source: "Narrativa do jogo") }
+        if let line = hud.line { Verse(line: line) }
+        else if let said = hud.talk { Caption("\(said.speaker): \(said.text)", source: "Narrativa do jogo") }
     }
 
-    private func objective(_ hud: HUDState) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            if !hud.activity.isEmpty { Text(hud.activity).font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.onAction) }
-            Text(hud.objective).font(.headline)
-            if let metres = hud.distance {
-                HStack(spacing: 6) {
-                    Image(systemName: "location.north.fill").rotationEffect(.degrees(Double(hud.bearing)))
-                    Text("\(metres) m").monospacedDigit().accessibilityIdentifier("distancia")
-                }
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Theme.onAction)
-            }
-            if !hud.hint.isEmpty { Text(hud.hint).font(.footnote) }
-            if !hud.mark.isEmpty {
-                HStack(spacing: 6) {
-                    Image(systemName: "mappin")
-                    Image(systemName: "location.north.fill").rotationEffect(.degrees(Double(hud.markBearing)))
-                    Text("\(hud.mark) · \(hud.markDistance) m").monospacedDigit().lineLimit(1)
-                }
-                .font(.caption.weight(.semibold)).foregroundStyle(Theme.onAction)
-            }
+    /// Above the stick, or at the top when the phone lies on its side.
+    @ViewBuilder private func map(_ hud: HUDState, _ layout: PanelLayout) -> some View {
+        if let sheet = model.sheet {
+            MiniMap(sheet: sheet, state: model.radar, hud: hud, layout: layout) { model.openMenu(.map) }
+                .padding(.leading, layout.isWide ? 0 : PanelLayout.margin).padding(.bottom, layout.isWide ? 0 : layout.below)
+                .padding(.trailing, layout.isWide ? layout.beside : 0).padding(.top, layout.isWide ? PanelLayout.margin : 0)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: layout.isWide ? .topTrailing : .bottomLeading)
         }
-        .padding(12)
-        .background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 14))
-        .frame(maxWidth: 260, alignment: .leading)
     }
 
     private func found(_ name: String) -> some View {
@@ -89,40 +81,22 @@ struct HUDView: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// Map, menu and the count of those who were called.
+    /// The pace of a long journey and the menu.
     private func corner(_ hud: HUDState) -> some View {
-        VStack(alignment: .trailing, spacing: 8) {
-            if let sheet = model.sheet {
-                Button { model.openMenu(.map) } label: {
-                    RadarView(sheet: sheet, state: model.radar).frame(width: 106, height: 106)
-                }
-                .accessibilityLabel("Abrir o mapa").accessibilityIdentifier("radar")
+        HStack(spacing: PanelLayout.near) {
+            if hud.canHaste {
+                Button(hud.isHasty ? "1×" : "4×", action: model.togglePace)
+                    .font(.body.weight(.bold)).monospacedDigit()
+                    .frame(width: PanelLayout.haste, height: PanelLayout.small)
+                    .background((hud.isHasty ? Theme.gold : Theme.action).opacity(0.85), in: Capsule())
+                    .overlay(Capsule().stroke(Theme.gold.opacity(0.8)))
+                    .accessibilityLabel(hud.isHasty ? "Voltar ao passo normal" : "Acelerar a viagem")
+                    .accessibilityIdentifier("ritmo")
             }
-            HStack(spacing: 8) {
-                if !hud.counter.isEmpty {
-                    Text(hud.counter)
-                        .font(.caption.weight(.semibold)).monospacedDigit().lineLimit(1)
-                        .padding(.horizontal, 10).padding(.vertical, 8)
-                        .background(.black.opacity(0.45), in: Capsule())
-                        .allowsHitTesting(false)
-                }
-                if hud.canHaste {
-                    Button(hud.isHasty ? "1×" : "4×", action: model.togglePace)
-                        .font(.body.weight(.bold)).monospacedDigit()
-                        .frame(width: 52, height: 44)
-                        .background((hud.isHasty ? Theme.gold : Theme.action).opacity(0.85), in: Capsule())
-                        .overlay(Capsule().stroke(Theme.gold.opacity(0.8)))
-                        .accessibilityLabel(hud.isHasty ? "Voltar ao passo normal" : "Acelerar a viagem")
-                        .accessibilityIdentifier("ritmo")
-                }
-                Button { model.openMenu(.journey) } label: {
-                    Image(systemName: "line.3.horizontal").font(.body.weight(.semibold))
-                        .frame(width: 44, height: 44)
-                        .background(Theme.action.opacity(0.78), in: Circle())
-                        .overlay(Circle().stroke(Theme.gold.opacity(0.8)))
-                }
-                .accessibilityLabel("Menu").accessibilityIdentifier("menu")
+            Button { model.openMenu(.journey) } label: {
+                MenuSymbol()
             }
+            .accessibilityLabel("Menu").accessibilityIdentifier("menu")
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
     }
@@ -147,7 +121,39 @@ struct HUDView: View {
         .background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 14))
     }
 
-    private func caption(_ text: String, source: String) -> some View {
+    private func buttons(_ hud: HUDState) -> some View {
+        VStack(alignment: .trailing, spacing: PanelLayout.gap) {
+            Spacer()
+            if let action = hud.action {
+                RoundButton(action, symbol: hud.actionSymbol, id: "acao", press: {})
+                    .accessibilityAction { model.act() }
+                    .buttonStyle(HoldButton(hold: model.holdAction, press: model.act))
+                    // The button can go away under the finger.
+                    .onDisappear { model.holdAction(false) }
+            }
+            if hud.hasChoice {
+                Button("Trocar ação", action: model.switchAction)
+                    .font(.caption.weight(.semibold))
+                    .padding(.horizontal, 12).frame(minHeight: PanelLayout.small)
+                    .background(.black.opacity(0.5), in: Capsule())
+                    .overlay(Capsule().stroke(Theme.gold.opacity(0.7)))
+                    .accessibilityIdentifier("trocar")
+            }
+            if !hud.jump.isEmpty {
+                RoundButton(hud.jump, symbol: hud.jump == "Nadar" ? "figure.pool.swim" : "arrow.up", id: "pular", press: model.jump)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .trailing)
+        .padding(.bottom, PanelLayout.lift)
+    }
+}
+
+/// Words that somebody says, or that the game tells, with where they come from.
+struct Caption: View {
+    private let text, source: String
+    init(_ text: String, source: String) { (self.text, self.source) = (text, source) }
+
+    var body: some View {
         VStack(spacing: 4) {
             Text(text).font(.system(.body, design: .serif))
             Text(source).font(.caption.weight(.semibold)).foregroundStyle(Theme.onAction)
@@ -158,34 +164,13 @@ struct HUDView: View {
         .frame(maxWidth: 520)
         .padding(.bottom, 4)
     }
+}
 
-    private func buttons(_ hud: HUDState) -> some View {
-        VStack(alignment: .trailing, spacing: 14) {
-            Spacer()
-            if let action = hud.action {
-                round(action, symbol: hud.actionSymbol, id: "acao", press: {})
-                    .accessibilityAction { model.act() }
-                    .buttonStyle(HoldButton(hold: model.holdAction, press: model.act))
-                    // The button can go away under the finger.
-                    .onDisappear { model.holdAction(false) }
-            }
-            if hud.hasChoice {
-                Button("Trocar ação", action: model.switchAction)
-                    .font(.caption.weight(.semibold))
-                    .padding(.horizontal, 12).frame(minHeight: 44)
-                    .background(.black.opacity(0.5), in: Capsule())
-                    .overlay(Capsule().stroke(Theme.gold.opacity(0.7)))
-                    .accessibilityIdentifier("trocar")
-            }
-            if !hud.jump.isEmpty {
-                round(hud.jump, symbol: hud.jump == "Nadar" ? "figure.pool.swim" : "arrow.up", id: "pular", press: model.jump)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .trailing)
-        .padding(.bottom, 40)
-    }
+struct RoundButton: View {
+    private let label, symbol, id: String, press: @MainActor () -> Void
+    init(_ label: String, symbol: String, id: String, press: @escaping @MainActor () -> Void) { (self.label, self.symbol, self.id, self.press) = (label, symbol, id, press) }
 
-    private func round(_ label: String, symbol: String, id: String, press: @escaping () -> Void) -> some View {
+    var body: some View {
         Button(action: press) {
             VStack(spacing: 2) {
                 Image(systemName: symbol).font(.title3)
@@ -193,12 +178,21 @@ struct HUDView: View {
             }
             // The circle is narrower where the second line is.
             .padding(.horizontal, 9)
-            .frame(width: 82, height: 82)
+            .frame(width: PanelLayout.button, height: PanelLayout.button)
             .background(Theme.action.opacity(0.78), in: Circle())
             .overlay(Circle().stroke(Theme.gold.opacity(0.8)))
         }
         .accessibilityLabel(label)
         .accessibilityIdentifier(id)
+    }
+}
+
+struct MenuSymbol: View {
+    var body: some View {
+        Image(systemName: "line.3.horizontal").font(.body.weight(.semibold))
+            .frame(width: 44, height: 44)
+            .background(Theme.action.opacity(0.78), in: Circle())
+            .overlay(Circle().stroke(Theme.gold.opacity(0.8)))
     }
 }
 
@@ -219,7 +213,7 @@ private struct HoldButton: ButtonStyle {
 
 /// Drawn in the coordinates of the whole screen, the same as the touches.
 struct StickOverlay: View {
-    let model: GameModel
+    let model: any Thumbs
 
     var body: some View {
         let active = model.stick != nil
