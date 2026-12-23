@@ -1,0 +1,431 @@
+import GTACore
+import MetalKit
+#if canImport(MetalFX) && !targetEnvironment(simulator)
+import MetalFX
+#endif
+
+/// Same layout as `Frame` in Shaders.metal.
+struct FrameUniforms {
+    var viewProjection = Mat4.identity
+    var shadow = (Mat4.identity, Mat4.identity)
+    var eye = Float4(0, 0, 0, 0), sun = Float4(0, 0, 0, 0), sunColor = Float4(0, 0, 0, 0)
+    var skyLight = Float4(0, 0, 0, 0), groundLight = Float4(0, 0, 0, 0), fog = Float4(0, 0, 0, 0)
+    var right = Float4(0, 0, 0, 0), up = Float4(0, 0, 0, 0), forward = Float4(0, 0, 0, 0)
+    var soil = Float4(0, 0, 0, 0), cover = Float4(0, 0, 0, 0)
+    var rings = (Float4(0, 0, 0, 0), Float4(0, 0, 0, 0), Float4(0, 0, 0, 0), Float4(0, 0, 0, 0))
+    var sky = Float4(1, 0, 0, 0), lamp = Float4(0, 0, 0, 0), glow = Float4(0, 0, 0, 0), water = Float4(0, 0, 0, 0)
+    var origin = Float4(0, 0, 0, 0), roads = Float4(0, 0, 0, 0)
+
+    /// Metres from the hero to the edge of each map of shadows, as in `sunlight` of Shaders.metal.
+    static let halves: [Float] = [24, 110]
+
+    /// Camera, sun and time. `detail` stretches the distances at which the scenery changes.
+    init(_ c: CameraPose, aspect: Float, hero at: Point3, toSun: Float3, shadowMap: Int, time: Double, detail: Double) {
+        let eye = c.eye.float3, target = c.target.float3, hero = at.float3
+        let fov = Float(c.fov * .pi / 180), reach = tan(fov / 2)
+        let ahead = normalized(target - eye), side = normalized(GTACore.cross(ahead, Float3(0, 1, 0))), above = GTACore.cross(side, ahead) * reach
+        // The matrices start near the eye. The point changes every 256 m, so that the texels of the shadows stay where they are.
+        let start = Float3((eye.x / 256).rounded() * 256, 0, (eye.z / 256).rounded() * 256), across = side * (reach * aspect)
+        origin = Float4(start.x, start.y, start.z, 0)
+        viewProjection = Mat4.perspective(fovY: fov, aspect: aspect, near: 0.1) * Mat4.look(from: eye - start, to: target - start)
+        shadow = (Self.sunMatrix(toSun, around: hero - start, half: Self.halves[0], texels: shadowMap),
+                  Self.sunMatrix(toSun, around: hero - start, half: Self.halves[1], texels: shadowMap))
+        self.eye = Float4(eye.x, eye.y, eye.z, Float(time))
+        sun = Float4(toSun.x, toSun.y, toSun.z, Float(shadowMap))
+        right = Float4(across.x, across.y, across.z, hero.x)
+        up = Float4(above.x, above.y, above.z, hero.z)
+        forward = Float4(ahead.x, ahead.y, ahead.z, Float(detail))
+    }
+
+    /// Orthographic box that moves in whole texels, so the edges of the shadows do not crawl.
+    private static func sunMatrix(_ toSun: Float3, around p: Float3, half: Float, texels: Int) -> Mat4 {
+        let turn = Mat4.look(from: toSun, to: Float3(0, 0, 0)), texel = 2 * half / Float(texels)
+        var c = turn.point(p)
+        c.x = (c.x / texel).rounded() * texel
+        c.y = (c.y / texel).rounded() * texel
+        return Mat4.orthographic(halfWidth: half, halfHeight: half, near: 1, far: 300) * Mat4.translation(Float3(-c.x, -c.y, -c.z - 150)) * turn
+    }
+
+    /// Half width and half height of the picture at one metre, and the nearest plane: what `finish` of the screen needs.
+    var lens: Float4 {
+        func length(_ v: Float4) -> Float { (v.x * v.x + v.y * v.y + v.z * v.z).squareRoot() }
+        return Float4(length(right), length(up), 0.1, 0)
+    }
+
+    /// What the camera sees, and what each map of shadows holds.
+    var view: Volume { Volume(viewProjection, origin, reversed: true) }
+    var shadows: [Volume] { [shadow.0, shadow.1].map { Volume($0, origin, reversed: false) } }
+}
+
+extension Point3 { var float3: Float3 { Float3(Float(x), Float(y), Float(z)) } }
+
+/// The space inside a camera or a map of shadows, to leave out what is not there.
+struct Volume {
+    private let planes: [Float4], origin: Float3
+
+    init(_ m: Mat4, _ origin: Float4, reversed: Bool) {
+        func row(_ i: Int) -> Float4 { Float4(m.c0[i], m.c1[i], m.c2[i], m.c3[i]) }
+        let x = row(0), y = row(1), z = row(2), w = row(3)
+        planes = [w + x, w - x, w + y, w - y, w - z] + (reversed ? [] : [z])
+        self.origin = Float3(origin.x, origin.y, origin.z)
+    }
+
+    /// Is any part of the sphere inside?
+    func shows(_ center: Float3, _ radius: Float) -> Bool {
+        let place = center - origin
+        return planes.allSatisfy { p in
+            let n = Float3(p.x, p.y, p.z)
+            return GTACore.dot(n, place) + p.w >= -radius * GTACore.dot(n, n).squareRoot()
+        }
+    }
+}
+
+/// Builds the pipelines of a renderer.
+struct PipelineMaker {
+    let device: MTLDevice, samples: Int
+    private let library: MTLLibrary
+
+    init(_ device: MTLDevice, samples: Int) throws {
+        guard let library = device.makeDefaultLibrary() else { throw LoadError("Os shaders não estão no app.") }
+        (self.device, self.samples, self.library) = (device, samples, library)
+    }
+
+    /// `cutout`, `mirror`, `reflecting` and `shaded` are the function constants of Shaders.metal.
+    func make(_ vertex: String, _ fragment: String?, _ format: MTLPixelFormat, depth: MTLPixelFormat = .invalid, samples: Int = 1, blend: Bool = false,
+              add: Bool = false, cutout: Bool = false, mirror: Bool = false, reflecting: Bool = false, shaded: Bool = false) throws -> MTLRenderPipelineState {
+        let d = MTLRenderPipelineDescriptor()
+        d.label = fragment ?? vertex
+        d.vertexFunction = library.makeFunction(name: vertex)
+        if let fragment {
+            let constants = MTLFunctionConstantValues()
+            for (i, value) in [cutout, mirror, reflecting, shaded].enumerated() {
+                var value = value
+                constants.setConstantValue(&value, type: .bool, index: i)
+            }
+            d.fragmentFunction = try library.makeFunction(name: fragment, constantValues: constants)
+            d.isAlphaToCoverageEnabled = cutout && samples > 1
+        }
+        d.colorAttachments[0].pixelFormat = format
+        d.depthAttachmentPixelFormat = depth
+        d.rasterSampleCount = samples
+        if blend, let c = d.colorAttachments[0] {
+            c.isBlendingEnabled = true
+            c.sourceRGBBlendFactor = .sourceAlpha
+            c.destinationRGBBlendFactor = add ? .one : .oneMinusSourceAlpha
+            c.sourceAlphaBlendFactor = .one
+            c.destinationAlphaBlendFactor = .oneMinusSourceAlpha
+        }
+        return try device.makeRenderPipelineState(descriptor: d)
+    }
+
+    func scene(_ vertex: String, _ fragment: String, blend: Bool = false, add: Bool = false, cutout: Bool = false, reflecting: Bool = false) throws -> MTLRenderPipelineState {
+        try make(vertex, fragment, .rgba16Float, depth: .depth32Float, samples: samples, blend: blend, add: add, cutout: cutout, reflecting: reflecting)
+    }
+
+    /// For the reflection of the lake.
+    func mirror(_ vertex: String, _ fragment: String, cutout: Bool = false) throws -> MTLRenderPipelineState {
+        try make(vertex, fragment, .rgba16Float, depth: .depth32Float, cutout: cutout, mirror: true)
+    }
+
+    func shadow(_ vertex: String, _ fragment: String? = nil) throws -> MTLRenderPipelineState { try make(vertex, fragment, .invalid, depth: .depth32Float) }
+
+    func depth(_ compare: MTLCompareFunction, write: Bool) throws -> MTLDepthStencilState {
+        let d = MTLDepthStencilDescriptor()
+        d.depthCompareFunction = compare
+        d.isDepthWriteEnabled = write
+        guard let s = device.makeDepthStencilState(descriptor: d) else { throw LoadError("O Metal recusou o teste de profundidade.") }
+        return s
+    }
+
+    func shadowMap(_ size: Int) throws -> MTLTexture {
+        let map = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .depth32Float, width: size, height: size, mipmapped: false)
+        map.textureType = .type2DArray
+        map.arrayLength = FrameUniforms.halves.count
+        map.usage = [.renderTarget, .shaderRead]
+        map.storageMode = .private
+        guard let made = device.makeTexture(descriptor: map) else { throw LoadError("Memória insuficiente para a imagem.") }
+        return made
+    }
+
+    /// One for each frame that may be on its way.
+    func ring(_ length: Int) throws -> [MTLBuffer] {
+        let made = (0..<Screen.inFlight).compactMap { _ in device.makeBuffer(length: length, options: .storageModeShared) }
+        guard made.count == Screen.inFlight else { throw LoadError("Memória insuficiente para a imagem.") }
+        return made
+    }
+}
+
+/// Where a renderer draws: the pictures of the scene, the film curve, the scaler and the pace of the frames.
+@MainActor final class Screen: NSObject {
+    nonisolated static let inFlight = 3
+
+    struct Targets {
+        fileprivate let output: (width: Int, height: Int)
+        fileprivate let color, depth, resolved, screen: MTLTexture
+        fileprivate let shade: Shade?
+        let mirror: (color: MTLTexture, depth: MTLTexture)?
+        #if canImport(MetalFX) && !targetEnvironment(simulator)
+        fileprivate var scaler: MTLFXSpatialScaler?
+        fileprivate var upscaled: MTLTexture?
+        #endif
+    }
+
+    /// The depth of one sample and the light that reaches each place, before and after `gather`.
+    fileprivate struct Shade { let depth, raw, soft: MTLTexture }
+
+    private final class Timing: @unchecked Sendable {
+        private let lock = NSLock()
+        private var gpu = 0.0, frames = 0, since = CACurrentMediaTime()
+        func add(_ seconds: Double) -> (Double, Double)? {
+            lock.lock()
+            defer { lock.unlock() }
+            gpu += seconds
+            frames += 1
+            let now = CACurrentMediaTime()
+            guard now - since >= 1 else { return nil }
+            let result = (gpu / Double(frames) * 1000, Double(frames) / (now - since))
+            gpu = 0
+            frames = 0
+            since = now
+            return result
+        }
+    }
+
+    private let device: MTLDevice, queue: MTLCommandQueue
+    /// As chosen, and lowered while the phone is hot. Textures and shadows stay as loaded.
+    private let own: QualitySettings
+    private(set) var settings: QualitySettings
+    private let hasMirror: Bool
+    private let tone, shadedTone, occlusion, gather, copy: MTLRenderPipelineState
+    /// Only where the card cannot resolve depth by itself.
+    private let settle: MTLRenderPipelineState?
+    private let always: MTLDepthStencilState
+    private let gate = DispatchSemaphore(value: Screen.inFlight), timing = Timing()
+    private var last: CFTimeInterval?
+    private var targets: Targets?
+    private weak var view: MTKView?
+    /// Which buffer of each ring belongs to this frame.
+    private(set) var index = 0
+    private(set) var renderSize = (width: 0, height: 0)
+    /// Mean GPU milliseconds and frames per second of the last second.
+    private var onMeasure: ((_ gpu: Double, _ fps: Double) -> Void)?
+
+    init(_ view: MTKView, make: PipelineMaker, queue: MTLCommandQueue, settings: QualitySettings, mirror: Bool) throws {
+        (device, self.queue, own, self.settings, hasMirror) = (make.device, queue, settings, settings, mirror)
+        tone = try make.make("screenVertex", "toneFragment", .bgra8Unorm)
+        shadedTone = try make.make("screenVertex", "toneFragment", .bgra8Unorm, shaded: true)
+        occlusion = try make.make("screenVertex", "occlusionFragment", .rg16Float)
+        gather = try make.make("screenVertex", "gatherFragment", .rg16Float)
+        copy = try make.make("screenVertex", "copyFragment", .bgra8Unorm)
+        settle = make.device.supportsFamily(.apple3) ? nil : try make.make("screenVertex", "settleFragment", .invalid, depth: .depth32Float)
+        always = try make.depth(.always, write: true)
+        super.init()
+        view.device = device
+        view.colorPixelFormat = .bgra8Unorm
+        view.depthStencilPixelFormat = .invalid
+        view.framebufferOnly = true
+        NotificationCenter.default.addObserver(self, selector: #selector(heatChanged), name: ProcessInfo.thermalStateDidChangeNotification, object: nil)
+        self.view = view
+        cool()
+    }
+
+    @objc nonisolated private func heatChanged() { Task { @MainActor in self.cool() } }
+
+    private func cool() {
+        let heat = ProcessInfo.processInfo.thermalState
+        let hot = heat == .serious || heat == .critical
+        let next = QualitySettings(hot ? own.tier.lower : own.tier)
+        settings.tier = next.tier
+        settings.renderScale = next.renderScale
+        settings.maxPixels = next.maxPixels
+        view?.preferredFramesPerSecond = heat == .critical ? 30 : next.framesPerSecond
+        targets = nil
+    }
+
+    func resized() { targets = nil }
+
+    /// With `-medir`, tells the pace of the last second.
+    func report(_ show: @escaping (String) -> Void) {
+        guard Diagnostics.measures else { return }
+        onMeasure = { [weak self] gpu, fps in
+            guard let self else { return }
+            show(String(format: "%.0f FPS · GPU %.1f ms · %d×%d · %@", fps, gpu, self.renderSize.width, self.renderSize.height, String(describing: self.settings.tier)))
+        }
+    }
+
+    private func makeTargets(_ width: Int, _ height: Int) -> Targets? {
+        let size = settings.renderSize(width: width, height: height)
+        func texture(_ format: MTLPixelFormat, _ w: Int, _ h: Int, samples: Int = 1, usage: MTLTextureUsage = [.renderTarget, .shaderRead], kept: Bool = false) -> MTLTexture? {
+            let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: format, width: w, height: h, mipmapped: false)
+            d.usage = usage
+            d.storageMode = .private
+            if samples > 1 {
+                d.textureType = .type2DMultisample
+                d.sampleCount = samples
+                d.usage = kept ? [.renderTarget, .shaderRead] : .renderTarget
+                #if !targetEnvironment(simulator)
+                if !kept { d.storageMode = .memoryless }
+                #endif
+            }
+            return device.makeTexture(descriptor: d)
+        }
+        guard let color = texture(.rgba16Float, size.width, size.height, samples: own.msaaSamples),
+              let depth = texture(.depth32Float, size.width, size.height, samples: own.msaaSamples, kept: own.contactShade && settle != nil),
+              let resolved = texture(.rgba16Float, size.width, size.height),
+              let screen = texture(.bgra8Unorm, size.width, size.height) else { return nil }
+        var mirror: (color: MTLTexture, depth: MTLTexture)?
+        if hasMirror && own.mirrorScale > 0 {
+            let w = max(16, Int(Double(size.width) * own.mirrorScale)), h = max(16, Int(Double(size.height) * own.mirrorScale))
+            guard let color = texture(.rgba16Float, w, h), let depth = texture(.depth32Float, w, h, usage: .renderTarget) else { return nil }
+            mirror = (color, depth)
+        }
+        var shade: Shade?
+        if own.contactShade {
+            let w = (size.width + 1) / 2, h = (size.height + 1) / 2
+            guard let depth = texture(.depth32Float, size.width, size.height), let raw = texture(.rg16Float, w, h), let soft = texture(.rg16Float, w, h) else { return nil }
+            shade = Shade(depth: depth, raw: raw, soft: soft)
+        }
+        renderSize = size
+        #if canImport(MetalFX) && !targetEnvironment(simulator)
+        var made = Targets(output: (width, height), color: color, depth: depth, resolved: resolved, screen: screen, shade: shade, mirror: mirror)
+        if size.width < width, MTLFXSpatialScalerDescriptor.supportsDevice(device) {
+            let d = MTLFXSpatialScalerDescriptor()
+            d.inputWidth = size.width
+            d.inputHeight = size.height
+            d.outputWidth = width
+            d.outputHeight = height
+            d.colorTextureFormat = .bgra8Unorm
+            d.outputTextureFormat = .bgra8Unorm
+            d.colorProcessingMode = .perceptual
+            // Each scaler says which usage its textures need, so ask instead of assuming.
+            if let scaler = d.makeSpatialScaler(device: device),
+               let input = texture(.bgra8Unorm, size.width, size.height, usage: [scaler.colorTextureUsage, .renderTarget, .shaderRead]),
+               let output = texture(.bgra8Unorm, width, height, usage: [scaler.outputTextureUsage, .shaderRead]) {
+                made = Targets(output: (width, height), color: color, depth: depth, resolved: resolved, screen: input, shade: shade, mirror: mirror)
+                scaler.colorTexture = input
+                scaler.outputTexture = output
+                made.scaler = scaler
+                made.upscaled = output
+            }
+        }
+        return made
+        #else
+        return Targets(output: (width, height), color: color, depth: depth, resolved: resolved, screen: screen, shade: shade, mirror: mirror)
+        #endif
+    }
+
+    // MARK: A frame
+
+    /// Seconds since the last one.
+    func tick() -> Double {
+        let now = CACurrentMediaTime()
+        defer { last = now }
+        return last.map { min(0.1, now - $0) } ?? 1.0 / 60
+    }
+
+    /// Waits until the buffers of `index` are free.
+    func begin(_ width: Int, _ height: Int) -> (commands: MTLCommandBuffer, targets: Targets)? {
+        if targets?.output.width != width || targets?.output.height != height { targets = makeTargets(width, height) }
+        guard let targets, let commands = queue.makeCommandBuffer() else { return nil }
+        gate.wait()
+        let measure = onMeasure
+        commands.addCompletedHandler { [gate, timing] done in
+            if let (gpu, fps) = timing.add(done.gpuEndTime - done.gpuStartTime), let measure { DispatchQueue.main.async { measure(gpu, fps) } }
+            gate.signal()
+        }
+        index = (index + 1) % Self.inFlight
+        return (commands, targets)
+    }
+
+    /// The shade between things that touch, the colours of film, the full size of the screen, and out. `lens` is that of the camera.
+    func finish(_ commands: MTLCommandBuffer, _ targets: Targets, lens: Float4, in view: MTKView) {
+        if let shade = targets.shade {
+            if let settle { settleDepth(commands, settle, from: targets.depth, to: shade.depth) }
+            fullScreen(commands, occlusion, from: [shade.depth], to: shade.raw, lens: lens, label: "Contato")
+            fullScreen(commands, gather, from: [shade.raw], to: shade.soft, label: "Contato suave")
+            fullScreen(commands, shadedTone, from: [targets.resolved, shade.soft, shade.depth], to: targets.screen, lens: lens, label: "Tons")
+        } else {
+            fullScreen(commands, tone, from: [targets.resolved], to: targets.screen, label: "Tons")
+        }
+        var final = targets.screen
+        #if canImport(MetalFX) && !targetEnvironment(simulator)
+        if let scaler = targets.scaler, let output = targets.upscaled {
+            scaler.encode(commandBuffer: commands)
+            final = output
+        }
+        #endif
+        if let drawable = view.currentDrawable {
+            fullScreen(commands, copy, from: [final], to: drawable.texture, label: "Tela")
+            commands.present(drawable)
+        }
+        commands.commit()
+    }
+
+    /// The pass that draws the world. Depth is reversed.
+    func scenePass(_ commands: MTLCommandBuffer, _ t: Targets) -> MTLRenderCommandEncoder? {
+        let pass = MTLRenderPassDescriptor()
+        pass.colorAttachments[0].texture = t.color
+        pass.colorAttachments[0].resolveTexture = t.resolved
+        pass.colorAttachments[0].loadAction = .dontCare
+        pass.colorAttachments[0].storeAction = .multisampleResolve
+        pass.depthAttachment.texture = t.depth
+        pass.depthAttachment.loadAction = .clear
+        pass.depthAttachment.storeAction = .dontCare
+        if let shade = t.shade {
+            if settle == nil {
+                pass.depthAttachment.resolveTexture = shade.depth
+                pass.depthAttachment.storeAction = .multisampleResolve
+            } else {
+                pass.depthAttachment.storeAction = .store
+            }
+        }
+        pass.depthAttachment.clearDepth = 0
+        let e = commands.makeRenderCommandEncoder(descriptor: pass)
+        e?.label = "Cena"
+        e?.setFrontFacing(.counterClockwise)
+        return e
+    }
+
+    static func shadowPass(_ commands: MTLCommandBuffer, _ map: MTLTexture, cascade: Int) -> MTLRenderCommandEncoder? {
+        let pass = MTLRenderPassDescriptor()
+        pass.depthAttachment.texture = map
+        pass.depthAttachment.slice = cascade
+        pass.depthAttachment.loadAction = .clear
+        pass.depthAttachment.storeAction = .store
+        pass.depthAttachment.clearDepth = 1
+        guard let e = commands.makeRenderCommandEncoder(descriptor: pass) else { return nil }
+        e.label = "Sombra \(cascade)"
+        e.setDepthBias(1.2, slopeScale: 1.8, clamp: 0.01)
+        var c = UInt32(cascade)
+        e.setVertexBytes(&c, length: 4, index: 6)
+        return e
+    }
+
+    private func settleDepth(_ commands: MTLCommandBuffer, _ pipeline: MTLRenderPipelineState, from: MTLTexture, to: MTLTexture) {
+        let pass = MTLRenderPassDescriptor()
+        pass.depthAttachment.texture = to
+        pass.depthAttachment.loadAction = .dontCare
+        pass.depthAttachment.storeAction = .store
+        guard let e = commands.makeRenderCommandEncoder(descriptor: pass) else { return }
+        e.label = "Profundidade"
+        e.setRenderPipelineState(pipeline)
+        e.setDepthStencilState(always)
+        e.setFragmentTexture(from, index: 0)
+        e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        e.endEncoding()
+    }
+
+    private func fullScreen(_ commands: MTLCommandBuffer, _ pipeline: MTLRenderPipelineState, from: [MTLTexture], to: MTLTexture, lens: Float4? = nil, label: String) {
+        let pass = MTLRenderPassDescriptor()
+        pass.colorAttachments[0].texture = to
+        pass.colorAttachments[0].loadAction = .dontCare
+        pass.colorAttachments[0].storeAction = .store
+        guard let e = commands.makeRenderCommandEncoder(descriptor: pass) else { return }
+        e.label = label
+        e.setRenderPipelineState(pipeline)
+        for (i, t) in from.enumerated() { e.setFragmentTexture(t, index: i) }
+        if var lens { e.setFragmentBytes(&lens, length: 16, index: 0) }
+        e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        e.endEncoding()
+    }
+}

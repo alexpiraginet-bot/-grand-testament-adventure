@@ -22,7 +22,8 @@ struct RootView: View {
     var body: some View {
         ZStack {
             Theme.ground.ignoresSafeArea()
-            if let failure = renderFailure { failed(failure) }
+            if let temple = model.temple { TempleView(model: temple) }
+            else if let failure = renderFailure { failed(failure) }
             else {
                 switch model.stage {
                 case .loading:
@@ -40,13 +41,13 @@ struct RootView: View {
 
     @ViewBuilder private var play: some View {
         if let assets = model.assets {
-            GameView(model: model, assets: assets) { renderFailure = $0 }.ignoresSafeArea()
+            WorldView(device: assets.device, label: "Cafarnaum", thumbs: model, renderer: model.renderer) { renderFailure = $0 }.ignoresSafeArea()
             if model.stage == .playing {
                 StickOverlay(model: model)
                 HUDView(model: model)
             }
             if model.stage == .start { start }
-            if model.hud.finished && !model.endDismissed { end }
+            if model.hud.finished && !model.endDismissed { MissionEnd(model: model) }
             if model.menuOpen { MenuView(model: model) }
         }
     }
@@ -61,18 +62,9 @@ struct RootView: View {
             if model.canResumeVisit { Button("Retomar exploração") { model.visit(resume: true) }.buttonStyle(SecondaryButton()).accessibilityIdentifier("retomar-visita") }
             Button(model.canResumeVisit ? "Explorar a partir da praça" : model.hasRegion ? "Explorar a Galileia" : "Explorar Cafarnaum") { model.visit(resume: false) }
                 .buttonStyle(SecondaryButton()).accessibilityIdentifier("explorar")
+            Button("Casa de oração · Jerusalém", action: model.enterTemple).buttonStyle(SecondaryButton()).accessibilityIdentifier("templo")
             Text("Grand Testament Adventure · versão em desenvolvimento. Texto bíblico: Bíblia Livre (BLIVRE), CC BY 4.0 BR.")
                 .font(.caption2).foregroundStyle(Theme.muted)
-        }
-    }
-
-    private var end: some View {
-        Card(title: model.episodeTitle, subtitle: model.episodeReference) {
-            Text("Simão, André, Tiago e João deixaram as redes. Os personagens ainda estão em preparação.")
-                .font(.callout).foregroundStyle(Theme.secondary)
-            Text("Narrativa do jogo").font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
-            Button("Continuar explorando", action: model.explore).buttonStyle(PrimaryButton())
-            Button("Jogar de novo", action: model.startOver).buttonStyle(SecondaryButton())
         }
     }
 

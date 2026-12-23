@@ -1,0 +1,144 @@
+import GTACore
+import MetalKit
+
+/// The court of the Temple on the GPU. People and hero are the ones already loaded for Galilee.
+final class TempleAssets: @unchecked Sendable {
+    let device: MTLDevice, queue: MTLCommandQueue
+    let settings: QualitySettings
+    let court: Village
+    let shapes: TempleShapes
+    let sky, around: MTLTexture
+    let light: TempleLight
+    let people: PeopleAssets
+    let hero: HeroAssets?
+
+    init(_ file: SceneryFile, _ galilee: SceneAssets) throws {
+        (device, queue, settings, people, hero) = (galilee.device, galilee.queue, galilee.settings, galilee.people, galilee.hero)
+        let device = device, images = TextureLoader(device: device, queue: queue)
+        court = try Village(file, images: images, halfTextures: settings.tier == .essencial) { bytes in
+            guard let start = bytes.baseAddress, let b = device.makeBuffer(bytes: start, length: bytes.count, options: .storageModeShared)
+            else { throw LoadError("Memória insuficiente para o pátio do Templo.") }
+            return b
+        }
+        shapes = try TempleShapes(file)
+        let wide = settings.tier >= .ultra
+        sky = try images.texture(Resource.data("clouds-background.webp"), width: wide ? 4096 : 2048, height: wide ? 2048 : 1024, color: true)
+        let surroundings = try Resource.data("clouds-environment.webp"), small = (width: 64, height: 32)
+        around = try images.texture(surroundings, width: 512, height: 256, color: true)
+        light = TempleLight(around: try images.pixels(surroundings, width: small.width, height: small.height), width: small.width, height: small.height)
+        try images.finish()
+    }
+}
+
+/// What the court shows in one frame.
+struct TempleFrame {
+    let camera: CameraPose
+    let hero: FrameState.Hero?
+    /// Where he stands, even when he is not drawn.
+    let place: Point3
+    let time: Double
+    let pieces: (instances: [SceneryInstance], runs: [LoosePieces.Run])
+    let people: [DrawnPerson]
+    let joints: (Int) -> [Mat4]
+}
+
+final class TempleRenderer: NSObject, MTKViewDelegate {
+    /// Furniture, goods, coins, leaves of the door and the shade under everybody.
+    static let maxPieces = 512
+    private static let piecesOffset = 1024
+
+    let screen: Screen
+    private let assets: TempleAssets
+    private let frame: (Double, Double) -> TempleFrame?
+    private let scenery: SceneryPainter, people: CrowdPainter, living: LivingBodies
+    private let sky: MTLRenderPipelineState
+    private let shadowDepth: MTLDepthStencilState
+    private let shadowMap: MTLTexture
+    private let ring: [MTLBuffer]
+
+    init(view: MTKView, assets: TempleAssets, frame: @escaping (Double, Double) -> TempleFrame?) throws {
+        (self.assets, self.frame) = (assets, frame)
+        let settings = assets.settings, make = try PipelineMaker(assets.device, samples: settings.msaaSamples)
+        screen = try Screen(view, make: make, queue: assets.queue, settings: settings, mirror: false)
+        scenery = try SceneryPainter(make, reflecting: true)
+        people = try CrowdPainter(assets.people, make)
+        living = try LivingBodies(assets.device, hero: assets.hero, animals: nil, look: .init(
+            scene: make.scene("skinnedVertex", "heroFragment"), shadow: make.shadow("skinnedShadow"), mirror: make.mirror("skinnedVertex", "heroFragment"),
+            pad: make.scene("padVertex", "padFragment"), padMirror: make.mirror("padVertex", "padFragment")), frames: Screen.inFlight)
+        sky = try make.scene("screenVertex", "courtSkyFragment")
+        shadowDepth = try make.depth(.less, write: true)
+        shadowMap = try make.shadowMap(settings.shadowMapSize)
+        ring = try make.ring(Self.piecesOffset + Self.maxPieces * SceneryFile.instanceStride)
+        super.init()
+        view.delegate = self
+    }
+
+    func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) { screen.resized() }
+
+    func draw(in view: MTKView) {
+        let width = Int(view.drawableSize.width), height = Int(view.drawableSize.height), dt = screen.tick()
+        guard width > 0, height > 0, let state = frame(dt, Double(width) / Double(height)), let (commands, targets) = screen.begin(width, height) else { return }
+        let buffer = ring[screen.index], u = uniforms(state, aspect: Float(width) / Float(height))
+        buffer.contents().storeBytes(of: u, as: FrameUniforms.self)
+        state.pieces.instances.withUnsafeBytes { if $0.count > 0 { memcpy(buffer.contents() + Self.piecesOffset, $0.baseAddress!, $0.count) } }
+        people.write(state.people, frame: screen.index, joints: state.joints)
+        living.write(state.hero, [], [], frame: screen.index)
+        drawShadows(commands, buffer, u, state.pieces.runs)
+        drawScene(commands, buffer, u, targets, state.pieces.runs)
+        screen.finish(commands, targets, lens: u.lens, in: view)
+    }
+
+    private func uniforms(_ s: TempleFrame, aspect: Float) -> FrameUniforms {
+        let settings = assets.settings, light = assets.light, sun = TempleLight.sun
+        var u = FrameUniforms(s.camera, aspect: aspect, hero: s.place, toSun: TempleLight.toSun, shadowMap: settings.shadowMapSize, time: s.time, detail: 1)
+        u.sunColor = Float4(sun.x, sun.y, sun.z, Float(settings.shadowSamples).squareRoot())
+        u.skyLight = Float4(light.sky.x, light.sky.y, light.sky.z, 0)
+        u.groundLight = Float4(light.ground.x, light.ground.y, light.ground.z, 0)
+        // The haze of the hills, far beyond the walls.
+        let haze = linearColor(0xbfc9d2)
+        u.fog = Float4(haze.x, haze.y, haze.z, 0)
+        u.sky = Float4(TempleLight.turn, TempleLight.share, 0, 0)
+        return u
+    }
+
+    private func drawShadows(_ commands: MTLCommandBuffer, _ buffer: MTLBuffer, _ u: FrameUniforms, _ runs: [LoosePieces.Run]) {
+        for (cascade, volume) in u.shadows.enumerated() {
+            guard let e = Screen.shadowPass(commands, shadowMap, cascade: cascade) else { return }
+            e.setDepthStencilState(shadowDepth)
+            e.setVertexBuffer(buffer, offset: 0, index: 1)
+            scenery.cast(e, assets.court.draws, of: assets.court, into: volume, smallest: cascade == 0 ? 0 : 0.5)
+            scenery.draw(e, buffer, Self.piecesOffset, runs, of: assets.court, .shadow)
+            if cascade == 0 {
+                people.draw(e, .shadow, in: volume)
+                living.draw(e, .shadow, visible: volume.shows)
+            }
+            e.endEncoding()
+        }
+    }
+
+    private func drawScene(_ commands: MTLCommandBuffer, _ buffer: MTLBuffer, _ u: FrameUniforms, _ t: Screen.Targets, _ runs: [LoosePieces.Run]) {
+        guard let e = screen.scenePass(commands, t) else { return }
+        e.setCullMode(.back)
+        e.setDepthStencilState(scenery.writeDepth)
+        e.setVertexBuffer(buffer, offset: 0, index: 1)
+        e.setFragmentBuffer(buffer, offset: 0, index: 1)
+        e.setFragmentTexture(shadowMap, index: 2)
+        e.setFragmentTexture(assets.around, index: 4)
+        let volume = u.view, shown = assets.court.draws.filter { volume.shows($0.chunk.center, $0.chunk.radius) }
+        living.draw(e, .scene, visible: volume.shows)
+        scenery.draw(e, shown.lazy.filter { $0.pass.isSolid }, of: assets.court)
+        e.setDepthStencilState(scenery.writeDepth)
+        scenery.draw(e, buffer, Self.piecesOffset, runs, of: assets.court)
+        people.draw(e, .scene, in: volume)
+
+        e.setCullMode(.none)
+        e.setDepthStencilState(scenery.testDepth)
+        e.setRenderPipelineState(sky)
+        e.setFragmentTexture(assets.sky, index: 0)
+        e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        scenery.draw(e, shown.lazy.filter { !$0.pass.isSolid }, of: assets.court)
+        e.setDepthStencilState(scenery.testDepth)
+        scenery.draw(e, buffer, Self.piecesOffset, runs, of: assets.court, .blended)
+        e.endEncoding()
+    }
+}

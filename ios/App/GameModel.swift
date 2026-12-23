@@ -1,5 +1,5 @@
 import GTACore
-import Metal
+import MetalKit
 import Observation
 import UIKit
 
@@ -32,6 +32,11 @@ struct HUDState: Equatable {
     var finished = false
     /// The walk by itself: it goes on, it can be made faster and it is fast now.
     var walking = false, canHaste = false, isHasty = false
+    /// The panel of the mission: its number, how many there are, how much of them is done and who goes with him.
+    var step = 0, steps = 0, progress = 0.0, isDone = false, disciples: [Bool] = []
+    var place = "", coordinates = "", reference = ""
+    /// The title of the passage is on the screen.
+    var isOpening = false
 }
 
 /// What the pages of the menu show, read once when it opens and after each change.
@@ -59,11 +64,6 @@ struct WayState: Equatable {
     }
 }
 
-struct StickView: Equatable {
-    var origin: CGPoint
-    var knob: CGSize
-}
-
 /// Launch arguments used by the workflow and for measuring. None of them changes what is saved in a normal launch.
 struct Diagnostics {
     private static let arguments = ProcessInfo.processInfo.arguments
@@ -80,6 +80,8 @@ struct Diagnostics {
         let n = arguments.indices.contains($0 + 1) ? arguments[$0 + 1].split(separator: ",").compactMap { Double($0) } : []
         return withoutHero && n.count == 3 ? (Vec2(n[0], n[1]), n[2]) : nil
     }
+    /// `-diagnostico-missao 1` starts there with this step of the episode, those before it done.
+    static let mission = withoutHero ? arguments.firstIndex(of: "-diagnostico-missao").flatMap { arguments.indices.contains($0 + 1) ? Int(arguments[$0 + 1]) : nil } ?? 0 : 0
     /// `-diagnostico-hora sunset` starts the world alone at that time of day, with the lamps of the houses lit.
     static let period: SunPeriod? = withoutHero ? arguments.firstIndex(of: "-diagnostico-hora")
         .flatMap { arguments.indices.contains($0 + 1) ? SunPeriod(rawValue: arguments[$0 + 1]) : nil } : nil
@@ -89,6 +91,8 @@ struct Diagnostics {
     /// `-diagnostico-usar "Pegar jarro|Arremessar"` presses the button for these labels, one after the other.
     static let uses: [String] = withoutHero ? arguments.firstIndex(of: "-diagnostico-usar")
         .flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1].split(separator: "|").map(String.init) : nil } ?? [] : []
+    /// `-diagnostico-templo` opens the court of the Temple at once, at the place of `-diagnostico-em` when there is one.
+    static let entersTemple = withoutHero && arguments.contains("-diagnostico-templo")
     static let measures = arguments.contains("-medir")
     /// `-qualidade 0…3` forces a level.
     static let tier: QualityTier? = arguments.firstIndex(of: "-qualidade")
@@ -120,13 +124,12 @@ private enum Preferences {
 }
 
 @MainActor @Observable
-final class GameModel {
+final class GameModel: Thumbs {
     enum Stage: Equatable { case loading, start, playing, failed(String) }
 
     private(set) var stage = Stage.loading
     private(set) var hud = HUDState()
-    private(set) var stick: StickView?
-    /// Centre of the resting stick, from the bottom left corner of the safe area.
+    var stick: StickView?
     var stickRest = CGPoint(x: 88, y: 700)
     private(set) var measure = ""
     private(set) var savingWorks = true
@@ -137,6 +140,11 @@ final class GameModel {
     private(set) var hasRegion = false
     private(set) var canResumeVisit = false
     var endDismissed = false
+    /// The phase of the Temple, while he is there. Galilee waits.
+    private(set) var temple: TempleModel?
+    /// He has lived the passage of the Temple to the end.
+    private(set) var isTempleDone = false
+    private(set) var templePassage: TempleData?
     private(set) var assets: SceneAssets?
 
     // The menu
@@ -163,9 +171,11 @@ final class GameModel {
     /// -1 lets the device decide.
     var quality = Preferences.quality { didSet { Preferences.quality = quality } }
 
-    @ObservationIgnored private var game: GameSimulation?
+    /// The camera of a film instead of the one that follows him.
+    @ObservationIgnored var film: ((GameSimulation) -> CameraPose?)?
+    @ObservationIgnored private(set) var game: GameSimulation?
     @ObservationIgnored private var sound: SoundOutput?
-    @ObservationIgnored private var input = GameInput()
+    @ObservationIgnored var input = GameInput()
     @ObservationIgnored private var seeking: Task<Void, Never>?
     /// How many of `Diagnostics.uses` are done.
     @ObservationIgnored private var used = 0
@@ -174,6 +184,7 @@ final class GameModel {
     @ObservationIgnored private var narrativeLeft = 0.0
     @ObservationIgnored private var narratedMission = -1
     @ObservationIgnored private var narratedView = ""
+    @ObservationIgnored private var panel = MissionPanel()
 
     private struct Loaded: @unchecked Sendable {
         let game: GameSimulation
@@ -181,6 +192,7 @@ final class GameModel {
         let writable: Bool
         let habitats: [NatureEmitter]
         let bibleNotice, joltNotice: String
+        let templePassage: TempleData
     }
     private static var now: Double { (Date().timeIntervalSince1970 * 1000).rounded() }
 
@@ -190,26 +202,28 @@ final class GameModel {
     func load() async {
         stage = .loading
         var save = store.load(now: Self.now)
-        if let place = Diagnostics.place {
-            save.current = SavedPlace(episode: "mc-pescadores", mission: 0, pos: place.pos, heading: place.heading)
+        if let place = Diagnostics.place, !Diagnostics.entersTemple {
+            save.current = SavedPlace(episode: "mc-pescadores", mission: Diagnostics.mission, pos: place.pos, heading: place.heading)
+            save.episodes["mc-pescadores"] = EpisodeProgress(missionsDone: Diagnostics.mission)
         }
         let writable = Diagnostics.isActive ? false : store.ensureProfile(save)
         let chosen = Diagnostics.tier ?? QualityTier(rawValue: quality)
         do {
             let loaded = try await Task.detached(priority: .userInitiated) { [save, chosen] in
                 guard let device = MTLCreateSystemDefaultDevice() else { throw LoadError("Este aparelho não oferece Metal.") }
-                let hero = Diagnostics.withoutHero ? nil : try Resource.hero()
+                let hero = Diagnostics.withoutHero ? nil : try Resource.hero(chosen ?? QualityTier(appleFamily: Self.family(of: device)))
                 let scenery = try Resource.scenery(), around = Resource.region()
                 let world = try Cafarnaum(meta: Resource.data("cafarnaum.json"), heights: Resource.data("cafarnaum-heights.json"),
                                           episode: Resource.data("mc-pescadores.json"), scenery: scenery, region: around?.files)
                 let settings = QualitySettings(chosen ?? QualityTier(appleFamily: Self.family(of: device)))
                 let catalog = try PersonCatalog(json: Resource.data("portraits.json"))
-                let objects = ObjectPhysics(land: world.physics, layout: try ObjectLayout.cafarnaum(), budget: .phone)
+                let objects = ObjectPhysics(land: world.physics, layout: try ObjectLayout.everywhere(world), budget: .phone)
                 let village = try StreetPlan(json: Resource.data("ruas.json"), terrain: world.terrain, homes: world.homes, routes: world.routes)
-                let streets = world.galilee.map { StreetPlan(village, in: $0) } ?? village
+                let streets = StreetPlan(world.galilee.map { StreetPlan(village, in: $0) } ?? village, in: world)
                 let assets = try SceneAssets(device: device, settings: settings, world: world, scenery: scenery, objects: objects, catalog: catalog, wells: streets.market,
-                                             hero: hero, animals: Resource.animals(settings.tier), region: around?.towns)
-                let people = Townspeople(streets, catalog: catalog, physics: world.physics, activity: settings.tier >= .ultra ? .high : .light)
+                                             hero: hero, friends: Diagnostics.withoutHero ? [:] : Resource.friends(settings.tier), animals: Resource.animals(settings.tier), region: around?.towns)
+                let people = Townspeople(streets, catalog: catalog, physics: world.physics, activity: [.essencial: .light, .alto: .high, .ultra: .ultra, .maximo: .max][settings.tier] ?? .light)
+                people.crowd.favoursView = true
                 people.portraits = assets.people.portraits
                 let memory: KeyValueStore? = writable ? DefaultsStore() : nil
                 let decoder = JSONDecoder()
@@ -219,27 +233,30 @@ final class GameModel {
                                               isDetailed: settings.tier == .maximo)
                 if let model = assets.hero?.model, !game.wear(model) { throw LoadError("O esqueleto do herói não é o que o jogo conhece.") }
                 game.bring(assets.animals.models)
+                game.gather(assets.friends.mapValues(\.model))
                 if let period = Diagnostics.period { game.life.show(period) }
                 struct Notices: Decodable { let blivre: String }
                 return try Loaded(game: game, assets: assets, writable: writable, habitats: scenery.habitats,
                                   bibleNotice: decoder.decode(Notices.self, from: Resource.data("attribution.json")).blivre,
-                                  joltNotice: String(decoding: Resource.data("LICENSE-Jolt.txt"), as: UTF8.self))
+                                  joltNotice: String(decoding: Resource.data("LICENSE-Jolt.txt"), as: UTF8.self),
+                                  templePassage: decoder.decode(TempleData.self, from: Resource.data("templo.json")))
             }.value
             game = loaded.game
             assets = loaded.assets
             savingWorks = loaded.writable
-            (bibleNotice, joltNotice) = (loaded.bibleNotice, loaded.joltNotice)
+            (bibleNotice, joltNotice, templePassage) = (loaded.bibleNotice, loaded.joltNotice, loaded.templePassage)
             finishedBefore = loaded.game.isFinished
             resumable = loaded.game.missions.phase != .intro || save.current != nil || finishedBefore
             hasRegion = loaded.game.world.galilee != nil
             canResumeVisit = loaded.game.canResumeVisit
+            isTempleDone = loaded.game.save.progress(Self.templeEpisode).completions > 0
             loaded.game.sensitivity = sensitivity
             sheet = MapSheet(loaded.game)
             let speaker = SoundOutput(habitats: loaded.habitats)
             speaker.scene.muted = !soundOn
             sound = speaker
             stage = .start
-            if Diagnostics.isActive { if Diagnostics.visits { visit(resume: false) } else { begin() } }
+            if Diagnostics.entersTemple { enterTemple() } else if Diagnostics.isActive { if Diagnostics.visits { visit(resume: false) } else { begin() } }
             if let page = Diagnostics.page { openMenu(page) }
         } catch {
             stage = .failed(error.localizedDescription)
@@ -258,7 +275,7 @@ final class GameModel {
 
     func begin() {
         guard let game else { return }
-        if game.isFinished { endDismissed = true; game.explore() } else { game.begin() }
+        if game.isFinished { endDismissed = true; game.explore() } else { game.begin(); panel.open() }
         stage = .playing
         sound?.start()
     }
@@ -281,6 +298,7 @@ final class GameModel {
 
     func startOver() {
         game?.restart(now: Self.now)
+        panel.open()
         narratedMission = -1
         endDismissed = false
         stage = .playing
@@ -316,19 +334,21 @@ final class GameModel {
             if let leaf = game.world.physics.doors[h.id]?.leaf { doors.append(leaf) }
         }
         let fine = (assets?.settings.tier ?? .essencial) == .maximo
-        return FrameState(camera: game.camera(portrait: aspect < 1, aspect: aspect), time: game.time,
+        let own = game.camera(portrait: aspect < 1, aspect: aspect)
+        return FrameState(camera: film?(game) ?? own, time: game.time,
                           hero: .init(position: Point3(x: game.hero.pos.x, y: game.motion.y, z: game.hero.pos.z), heading: game.hero.heading, walkTime: game.walkTime,
                                       walkWeight: game.walkWeight, joints: game.joints, folds: game.folds),
                           doors: doors, rings: game.contacts.rings, objects: objects, people: people,
                           light: game.light, life: game.life, work: game.handwork, net: net(of: game), boats: game.boats, shore: game.shore, crew: game.neighbours?.crew,
-                          animals: game.animals?.figures.pictures ?? [], winch: game.draw.rig, lever: game.body?.millLever,
+                          animals: game.animals?.figures.pictures ?? [], friends: game.calling?.friends ?? [],
+                          calling: game.shownEye.flatMap { eye in game.calling?.picture(eye: eye, fine: (assets?.settings.tier ?? .essencial) >= .alto, net: assets?.soft.net) }, winch: game.draw.rig, lever: game.body?.millLever,
                           region: game.region, cargo: game.cargoBoats, ride: game.ride, sail: game.ride?.sail(game.hero, time: game.time, mobile: !fine))
     }
 
     private func net(of game: GameSimulation) -> NetPicture? {
         guard let act = game.fishing, act.isActive else { return nil }
         let terrain = game.world.terrain, t = game.time
-        return NetPicture(act, hero: game.hero.pos, time: t, fine: (assets?.settings.tier ?? .essencial) >= .ultra) { lakeElevation($0, $1, time: t, depth: -terrain.heightAt($0, $1)) }
+        return NetPicture(act, hero: game.hero.pos, time: t, fine: (assets?.settings.tier ?? .essencial) >= .ultra) { lakeSurface($0, $1, time: t, depth: -terrain.heightAt($0, $1)) }
     }
 
     /// Chooses the next wanted label among what is within reach, then presses.
@@ -353,7 +373,7 @@ final class GameModel {
         let playing = s.phase == .play || s.phase == .line
         if playing {
             if s.mission != narratedMission { narratedMission = s.mission; narrativeLeft = readingTime(Journey.narrative(s.mission)) }
-            narrativeLeft = max(0, narrativeLeft - dt)
+            if !hud.isOpening { narrativeLeft = max(0, narrativeLeft - dt) }
             h.objective = episode.missoes[s.mission].objetivo
             h.distance = away.map { Int($0.rounded()) }
             h.bearing = degrees(game.goalBearing ?? 0)
@@ -403,7 +423,7 @@ final class GameModel {
         h.isHasty = game.cruise.isAccelerated
         showRadar(game, goal, route)
         h.counter = game.isVisiting ? "" : "\(episode.contador.rotulo) \(s.filled)/\(episode.counterTotal)"
-        h.notice = !game.notice.isEmpty ? game.notice : game.isVisiting ? "" : Journey.sceneNotice(s, distance: away)
+        h.notice = !game.notice.isEmpty ? game.notice : game.isVisiting ? "" : Journey.sceneNotice(s, distance: away, castComplete: game.calling?.friends.count == 4)
         if let line = s.line { h.line = line }
         h.finished = !game.isVisiting && s.phase == .done && game.story?.roam.phase == .off
         h.talk = game.spoken
@@ -462,6 +482,7 @@ final class GameModel {
         case .object, nil: "hand.tap.fill"
         }
         h.jump = game.jumpLabel ?? ""
+        panel.fill(&h, game, dt)
         if h != hud { hud = h }
     }
 
@@ -496,6 +517,43 @@ final class GameModel {
             h.work = job.kind == .mill ? "Moendo os grãos" : "Assando o pão"
             h.workDone = ((1 - job.remaining / job.kind.seconds) * 50).rounded() / 50
         }
+    }
+
+    func renderer(in view: MTKView) throws -> AnyObject {
+        guard let assets else { throw LoadError("Cafarnaum ainda não abriu.") }
+        let renderer = try Renderer(view: view, assets: assets) { [weak self] dt, aspect in self?.frame(dt, aspect: aspect) }
+        renderer.screen.report { [weak self] in self?.measure = $0 }
+        return renderer
+    }
+
+    // MARK: The Temple
+
+    private static let templeEpisode = "mt-templo"
+
+    /// Leaves Galilee as it is and opens the court of the Temple.
+    func enterTemple() {
+        guard temple == nil, let game, let assets else { return }
+        letGo()
+        writeSave()
+        seeking?.cancel()
+        menuOpen = false
+        temple = TempleModel(assets, save: game.save, isVisiting: game.isVisiting, sensitivity: sensitivity, sound: sound,
+                             keep: { [weak self] in self?.keepTemple($0) ?? false }, leave: { [weak self] in self?.leaveTemple($0) })
+    }
+
+    private func keepTemple(_ save: Save) -> Bool {
+        guard let game else { return false }
+        game.adopt(Self.templeEpisode, from: save)
+        isTempleDone = true
+        guard savingWorks else { return false }
+        savingWorks = store.write(game.save)
+        return savingWorks
+    }
+
+    private func leaveTemple(_ way: TempleModel.Way) {
+        temple = nil
+        sound?.scene.leaveCourt()
+        if way == .episodes { openMenu(.journey) }
     }
 
     // MARK: The menu
@@ -616,11 +674,12 @@ final class GameModel {
 
     func leaving() {
         letGo()
+        temple?.letGo()
         sound?.stop()
         writeSave()
     }
 
-    func returning() { if stage == .playing { sound?.start() } }
+    func returning() { if stage == .playing || temple != nil { sound?.start() } }
 
     private func writeSave() {
         sinceSave = 0
@@ -638,28 +697,9 @@ final class GameModel {
     /// The finger is on the action button. Holding it throws what he carries.
     func holdAction(_ down: Bool) { input.actionHeld = down }
 
-    func moveStick(origin: ScreenPoint, touch: ScreenPoint) {
-        let s = Joystick.vector(origin: origin, touch: touch)
-        input.moveX = s.x
-        input.moveY = s.y
-        input.run = s.run
-        stick = StickView(origin: CGPoint(x: origin.x, y: origin.y), knob: CGSize(width: s.knob.x, height: s.knob.y))
-    }
-
-    func release() {
-        input.moveX = 0
-        input.moveY = 0
-        input.run = false
-        if stick != nil { stick = nil }
-    }
-
     func look(_ dx: Double, _ dy: Double) {
         guard stage == .playing else { return }
         input.lookX += dx
         input.lookY += dy
-    }
-
-    func measured(gpu: Double, fps: Double, size: (width: Int, height: Int), tier: QualityTier) {
-        measure = String(format: "%.0f FPS · GPU %.1f ms · %d×%d · %@", fps, gpu, size.width, size.height, String(describing: tier))
     }
 }

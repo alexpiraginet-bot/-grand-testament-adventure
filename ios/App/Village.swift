@@ -2,6 +2,20 @@ import Foundation
 import GTACore
 import Metal
 
+/// Changes that wait until no frame in flight reads the list. The scenery keeps them, because it outlives the renderer when he goes to the Temple.
+private final class LateChanges {
+    private var waiting: [(frame: Int, index: Int, instance: SceneryInstance)] = [], frame = 0
+
+    func add(_ changes: [(Int, SceneryInstance)], to list: MTLBuffer) {
+        frame += 1
+        waiting += changes.map { (frame, $0.0, $0.1) }
+        let baked = list.contents().bindMemory(to: SceneryInstance.self, capacity: list.length / SceneryFile.instanceStride)
+        let ready = waiting.prefix { frame - $0.frame >= Screen.inFlight }
+        for c in ready { baked[c.index] = c.instance }
+        waiting.removeFirst(ready.count)
+    }
+}
+
 /// A baked scene on the GPU, the village or the region around it: one buffer of each kind and a list of draws ordered by pass and material.
 struct Village {
     /// Same layout as `SceneryPiece` in Shaders.metal.
@@ -37,14 +51,33 @@ struct Village {
     let all: [Draw], order: [Int]
     let vertices, indices, instances, pieces, materials: MTLBuffer
     let maps: [(color: MTLTexture, normal: MTLTexture, roughness: MTLTexture)]
+    private let late = LateChanges()
 
-    init(_ file: SceneryFile, images: TextureLoader, halfTextures: Bool, buffer: (UnsafeRawBufferPointer) throws -> MTLBuffer) throws {
+    private static let side = 160.0
+    private static func cell(_ x: Double, _ z: Double) -> Int { Int((x / side).rounded(.down)) + Int((z / side).rounded(.down)) * 65536 }
+    private let laid: [Int: [Draw]], laidReach: Double
+
+    /// The draws that exist from there, in the order of drawing.
+    func near(x: Float, z: Float, detail: Float) -> [Draw] {
+        var out = draws.filter { $0.chunk.exists(x: x, z: z, detail: detail) }
+        guard !laid.isEmpty else { return out }
+        let n = Int((laidReach / Self.side).rounded(.up)), count = out.count
+        for j in -n...n { for i in -n...n {
+            for d in laid[Self.cell(Double(x) + Double(i) * Self.side, Double(z) + Double(j) * Self.side)] ?? [] where d.chunk.exists(x: x, z: z, detail: detail) { out.append(d) }
+        } }
+        if out.count > count { out.sort { order[$0.piece] < order[$1.piece] } }
+        return out
+    }
+
+    init(_ file: SceneryFile, dressing: Dressing = Dressing(), images: TextureLoader, halfTextures: Bool, buffer: (UnsafeRawBufferPointer) throws -> MTLBuffer) throws {
         (vertices, indices) = try file.body.withUnsafeBytes { raw in
             (try buffer(UnsafeRawBufferPointer(rebasing: raw[file.vertices])), try buffer(UnsafeRawBufferPointer(rebasing: raw[file.indices])))
         }
         // Pieces that are not repeated use one more instance, at the origin.
-        let alone = file.instances.count / SceneryFile.instanceStride
+        let baked = file.instances.count / SceneryFile.instanceStride, furniture = dressing.chunks(file, first: baked), alone = baked + furniture.instances.count
+        let chunks = file.chunks + furniture.chunks
         var list = file.body.subdata(in: file.instances)
+        furniture.instances.withUnsafeBytes { list.append(contentsOf: $0) }
         withUnsafeBytes(of: Instance(x: 0, y: 0, z: 0, turn: 0)) { list.append(contentsOf: $0) }
         instances = try list.withUnsafeBytes(buffer)
 
@@ -64,13 +97,13 @@ struct Village {
                             emissive: Float4(m.emissive[0], m.emissive[1], m.emissive[2], m.alphaTest),
                             surface: Float4(m.roughness, m.metalness, m.normalScale[0], m.normalScale[1]), flags: [flags, 0, 0, 0])
         }.withUnsafeBytes(buffer)
-        pieces = try file.chunks.map { c in
+        pieces = try chunks.map { c in
             let measured = c.area == nil && c.instanceCount > 0
             return Piece(low: Float4(c.low.x, c.low.y, c.low.z, c.sways ? c.wind : 0), size: Float4(c.size.x, c.size.y, c.size.z, c.brightness),
                          range: Float4(c.near, c.far, c.instanceBrightness, measured ? 0 : 1), kind: [UInt32(c.material), 0, UInt32(c.vertexStart), UInt32(c.glow)])
         }.withUnsafeBytes(buffer)
 
-        let all = file.chunks.enumerated().map { i, c in
+        let all = chunks.enumerated().map { i, c in
             let m = file.materials[c.material]
             let pass: Pass = m.blend == "add" ? .added : m.blend == "alpha" ? .blended : m.alphaTest > 0 ? .cutout : m.twoSided ? .twoSided : .opaque
             return Draw(piece: i, chunk: c, pass: pass, baseInstance: c.instanceCount > 0 ? c.instanceStart : alone, instances: max(1, c.instanceCount))
@@ -79,11 +112,21 @@ struct Village {
         movable = Dictionary(uniqueKeysWithValues: all.filter { $0.chunk.isMovable || $0.chunk.isPlaced }.map { ($0.piece, $0) })
         cover = CoverKind.allCases.compactMap { kind in all.first { $0.chunk.isCover && $0.chunk.name == "ground-cover-" + kind.name } }
         let sorted = all.sorted { ($0.pass.rawValue, $0.chunk.material, $0.piece) < ($1.pass.rawValue, $1.chunk.material, $1.piece) }
-        draws = sorted.filter { !$0.chunk.isDoor && !$0.chunk.isCover && !$0.chunk.isPlaced }
+        draws = sorted.filter { !$0.chunk.isDoor && !$0.chunk.isCover && !$0.chunk.isPlaced && $0.piece < file.chunks.count }
+        // The furniture of the whole region is looked up by place.
+        var cells: [Int: [Draw]] = [:], reach = 0.0
+        for d in all[file.chunks.count...] {
+            cells[Self.cell(Double(d.chunk.center.x), Double(d.chunk.center.z)), default: []].append(d)
+            reach = max(reach, Double(d.chunk.far + d.chunk.radius))
+        }
+        (laid, laidReach) = (cells, min(reach, 640))
         var order = [Int](repeating: 0, count: all.count)
         for (i, d) in sorted.enumerated() { order[d.piece] = i }
         (self.all, self.order) = (all, order)
     }
+
+    /// Once a frame: what the baked list of instances has to learn.
+    func rewrite(_ changes: [(Int, SceneryInstance)]) { late.add(changes, to: instances) }
 
     func encode(_ d: Draw, _ e: MTLRenderCommandEncoder, instances count: Int? = nil) {
         var piece = UInt32(d.piece)

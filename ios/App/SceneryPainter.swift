@@ -1,0 +1,108 @@
+import GTACore
+import Metal
+
+/// Draws baked scenes: the village, the region and the court of the Temple. The slots are the same in every pass.
+struct SceneryPainter {
+    let solid, leaf, blend, add, mirrorSolid, mirrorLeaf, solidShadow, leafShadow: MTLRenderPipelineState
+    let writeDepth, testDepth: MTLDepthStencilState
+
+    /// `reflecting` lets the photographed sky shine on stone and metal.
+    init(_ make: PipelineMaker, reflecting: Bool = false) throws {
+        func scene(blend: Bool = false, add: Bool = false, cutout: Bool = false) throws -> MTLRenderPipelineState {
+            try make.scene("sceneryVertex", "sceneryFragment", blend: blend, add: add, cutout: cutout, reflecting: reflecting)
+        }
+        solid = try scene()
+        leaf = try scene(cutout: true)
+        blend = try scene(blend: true)
+        add = try scene(blend: true, add: true)
+        mirrorSolid = try make.mirror("sceneryVertex", "sceneryFragment")
+        mirrorLeaf = try make.mirror("sceneryVertex", "sceneryFragment", cutout: true)
+        solidShadow = try make.shadow("sceneryShadow")
+        leafShadow = try make.shadow("sceneryShadow", "sceneryShadowCutout")
+        writeDepth = try make.depth(.greater, write: true)
+        testDepth = try make.depth(.greaterEqual, write: false)
+    }
+
+    func bind(_ v: Village, _ e: MTLRenderCommandEncoder) {
+        e.setVertexBuffer(v.vertices, offset: 0, index: 0)
+        e.setVertexBuffer(v.instances, offset: 0, index: 2)
+        e.setVertexBuffer(v.pieces, offset: 0, index: 3)
+        e.setVertexBuffer(v.materials, offset: 0, index: 5)
+        e.setFragmentBuffer(v.materials, offset: 0, index: 5)
+    }
+
+    /// One white instance at the origin, for what is built where it stands.
+    func bindStill(_ e: MTLRenderCommandEncoder, _ v: Village) {
+        e.setVertexBuffer(v.instances, offset: v.instances.length - SceneryFile.instanceStride, index: 2)
+    }
+
+    func bindMaps(_ e: MTLRenderCommandEncoder, _ material: Int, of scene: Village) {
+        let maps = scene.maps[material]
+        e.setFragmentTexture(maps.color, index: 0)
+        e.setFragmentTexture(maps.normal, index: 1)
+        e.setFragmentTexture(maps.roughness, index: 3)
+    }
+
+    func draw(_ e: MTLRenderCommandEncoder, _ draws: some Sequence<Village.Draw>, of scene: Village, mirror: Bool = false) {
+        bind(scene, e)
+        var pass: Village.Pass?, material = -1
+        for d in draws {
+            if d.pass != pass {
+                pass = d.pass
+                switch d.pass {
+                case .opaque, .twoSided: e.setRenderPipelineState(mirror ? mirrorSolid : solid)
+                case .cutout: e.setRenderPipelineState(mirror ? mirrorLeaf : leaf)
+                case .blended: e.setRenderPipelineState(blend)
+                case .added: e.setRenderPipelineState(add)
+                }
+                e.setCullMode(d.pass == .opaque ? .back : .none)
+                e.setDepthStencilState(d.pass.isSolid ? writeDepth : testDepth)
+            }
+            if d.chunk.material != material { material = d.chunk.material; bindMaps(e, material, of: scene) }
+            scene.encode(d, e)
+        }
+    }
+
+    /// The pieces that keep the sun from others.
+    func cast(_ e: MTLRenderCommandEncoder, _ draws: [Village.Draw], of scene: Village, into volume: Volume, smallest: Float) {
+        bind(scene, e)
+        e.setRenderPipelineState(solidShadow)
+        var cutting = false, material = -1
+        for d in draws where d.chunk.castsShadow && d.pass.isSolid
+            && max(d.chunk.size.x, d.chunk.size.y, d.chunk.size.z) >= smallest && volume.shows(d.chunk.center, d.chunk.radius) {
+            if d.pass == .cutout {
+                if !cutting { e.setRenderPipelineState(leafShadow); cutting = true }
+                if d.chunk.material != material { material = d.chunk.material; e.setFragmentTexture(scene.maps[material].color, index: 0) }
+            }
+            scene.encode(d, e)
+        }
+    }
+
+    enum Stage { case scene, blended, shadow, mirror }
+
+    /// Pieces out of their place, whose instances start at `offset` of `buffer`. Needs `bind` of the same scene before.
+    func draw(_ e: MTLRenderCommandEncoder, _ buffer: MTLBuffer, _ offset: Int, _ runs: [LoosePieces.Run], of scene: Village, _ stage: Stage = .scene) {
+        let shadow = stage == .shadow
+        for run in runs {
+            guard let d = scene.movable[run.chunk], !shadow || d.chunk.castsShadow, (d.pass == .blended) == (stage == .blended) else { continue }
+            switch stage {
+            case .mirror:
+                // Small things are not worth a second drawing.
+                if max(d.chunk.size.x, d.chunk.size.y, d.chunk.size.z) < 0.6 { continue }
+                e.setRenderPipelineState(d.pass == .cutout ? mirrorLeaf : mirrorSolid)
+            case .shadow: e.setRenderPipelineState(d.pass == .cutout ? leafShadow : solidShadow)
+            case .blended: e.setRenderPipelineState(blend)
+            case .scene: e.setRenderPipelineState(d.pass == .cutout ? leaf : solid)
+            }
+            if !shadow { e.setCullMode(d.pass == .opaque ? .back : .none) }
+            if !shadow { bindMaps(e, d.chunk.material, of: scene) } else if d.pass == .cutout { e.setFragmentTexture(scene.maps[d.chunk.material].color, index: 0) }
+            e.setVertexBuffer(buffer, offset: offset + run.instances.lowerBound * SceneryFile.instanceStride, index: 2)
+            scene.encode(d, e, instances: run.instances.count)
+        }
+    }
+}
+
+extension Village.Pass {
+    /// Drawn with depth, and part of what gives shade.
+    var isSolid: Bool { rawValue < Village.Pass.blended.rawValue }
+}

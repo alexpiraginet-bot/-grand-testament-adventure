@@ -35,15 +35,19 @@ final class SceneAssets: @unchecked Sendable {
     let distant: DrawMesh?
     let village: Village
     let region: RegionAssets?
+    let houses: HouseAssets
+    let soft: SoftAssets
     /// Pages and coverage of the roads, and the relief of the region. One pixel each while it is closed.
     let roadPages, roadMap, regionHeights: MTLTexture
     let roads: RoadField?
     let lake: DrawMesh
-    let albedo, detail, gravel, gravelNormal, gravelRoughness, soilMap, heights, sky, waves: MTLTexture
+    let albedo, detail, gravel, gravelNormal, gravelRoughness, stones, stoneRelief, soilMap, heights, sky, waves: MTLTexture
     let soil: SceneryFile.Soil
     let terrain: Terrain
     var terrainSize: Double { terrain.size }
     let hero: HeroAssets?
+    /// Those of the four whose private model is in this app.
+    let friends: [Disciple.Name: HeroAssets]
     let animals: AnimalAssets
     let food: AnimalFoodShapes
     let well: WellPicture
@@ -54,19 +58,21 @@ final class SceneAssets: @unchecked Sendable {
     let hearths: Hearths
     let crafts: CraftShapes?
     let boats: BoatShapes
+    /// Boats that never leave the sand.
+    let beached: [Shipwright.Beached]
     let shore: ShoreShapes
     /// Foam left by the bow, by the blades of the oars and by the arms and legs.
     let wake, swirl, strokes: MTLTexture
     let people: PeopleAssets
 
     init(device: MTLDevice, settings: QualitySettings, world: Cafarnaum, scenery: SceneryFile, objects: ObjectPhysics, catalog: PersonCatalog,
-         wells: [Station], hero data: Data?, animals files: [AnimalKind: Data], region towns: GalileeScenery? = nil) throws {
+         wells: [Station], hero data: Data?, friends called: [Disciple.Name: Data] = [:], animals files: [AnimalKind: Data], region towns: GalileeScenery? = nil) throws {
         guard let queue = device.makeCommandQueue() else { throw LoadError("O Metal não abriu a fila de comandos.") }
         self.device = device
         self.queue = queue
         self.settings = settings
         terrain = world.terrain
-        loose = try LoosePieces(scenery, objects)
+        loose = try LoosePieces(scenery, world.dressing, objects)
         hearths = try Hearths(scenery, homes: world.homes)
         crafts = try CraftShapes(scenery)
         boats = try BoatShapes(scenery)
@@ -99,23 +105,29 @@ final class SceneAssets: @unchecked Sendable {
 
         let images = TextureLoader(device: device, queue: queue)
         (albedo, detail) = try images.surfaces(size: settings.textureSize)
-        village = try Village(scenery, images: images, halfTextures: settings.tier == .essencial, buffer: copy)
+        village = try Village(scenery, dressing: world.dressing, images: images, halfTextures: settings.tier == .essencial, buffer: copy)
         guard village.cover.count == CoverKind.allCases.count else { throw LoadError("Falta a cobertura do solo no cenário.") }
+        beached = world.dressing.hulls
+        soft = try SoftAssets(scenery, awnings: world.dressing.awnings, buffer: copy)
         let mobile = settings.tier < .maximo
-        let field = world.galilee.flatMap { RoadField($0.lanes, mobile: mobile) }
+        let field = world.galilee.flatMap { RoadField($0.lanes, yards: $0.yards, mobile: mobile) }
         roads = field
         roadPages = try field.map { try images.bytes($0.lookup, .rg8Unorm, side: $0.count) } ?? images.plain([0, 0, 0, 0])
-        roadMap = try field.map { try images.bytes($0.coverage, .r8Unorm, side: $0.size) } ?? images.plain([0, 0, 0, 0])
-        regionHeights = try world.terrain.region.map { try images.heights($0.h, side: GalileeField.n) } ?? images.plain([0, 0, 0, 0])
+        roadMap = try field.map { try images.bytes($0.picture, .rg8Unorm, side: $0.size) } ?? images.plain([0, 0, 0, 0])
+        regionHeights = try world.terrain.region.map { try images.heights($0.h, side: GalileeField.n, step: GalileeField.size / Double(GalileeField.n - 1)) } ?? images.plain([0, 0, 0, 0])
         region = try world.galilee.flatMap { galilee in
             try towns.map { try RegionAssets($0, galilee, floor: floor, device: device, images: images, halfTextures: settings.tier == .essencial, mobile: mobile, buffer: copy) }
         }
+        houses = try HouseAssets(world.homes + (world.galilee?.homes ?? []), monuments: world.dressing.monuments, device: device, images: images, size: settings.tier < .ultra ? 512 : 1024, mobile: mobile)
         people = try PeopleAssets(tier: settings.tier, catalog: catalog, images: images, buffer: copy)
         // From the top: morning, sunset and night.
         let wide = settings.tier >= .ultra
         sky = try images.texture(Resource.data(wide ? "sky/galilee-desktop.webp" : "sky/galilee-mobile.webp"), width: wide ? 4096 : 2048, height: wide ? 3072 : 1536, color: true)
         heights = try images.heights(world.terrain)
         waves = try images.waves()
+        let laid = settings.tier == .essencial ? 512 : 1024, shingle = PebbleTile.texels(laid)
+        stones = try images.foam(shingle.color, width: laid, height: laid)
+        stoneRelief = try images.plain(shingle.relief, side: laid)
         wake = try images.foam(BoatWake.texels(), width: 128, height: 128)
         swirl = try images.foam(Oars.texels(), width: 160, height: 160)
         strokes = try images.foam(SwimWake.texels(), width: 64, height: 128)
@@ -127,18 +139,21 @@ final class SceneAssets: @unchecked Sendable {
         gravelNormal = try images.texture(Resource.data(folder + "rocky-gravel-normal.webp"), width: full ? 2048 : 1024, height: full ? 2048 : 1024, color: false)
         gravelRoughness = try images.texture(Resource.data(folder + "rocky-gravel-roughness.webp"), width: full ? 1024 : 512, height: full ? 1024 : 512, color: false)
 
-        if let data {
-            let model = try SkinnedModel(glb: data)
+        func body(_ data: Data, walk: String = "walk", size: Int) throws -> HeroAssets {
+            let model = try SkinnedModel(glb: data, walk: walk)
             guard let color = model.baseColor, let normal = model.normalMap, let rough = model.roughness
-            else { throw LoadError("O arquivo do herói está sem texturas.") }
-            let size = settings.tier == .essencial ? 1024 : 2048
-            hero = HeroAssets(model: model,
-                              mesh: DrawMesh(vertices: try buffer(model.vertices), indices: try buffer(model.indices), count: model.indices.count,
-                                             center: Float3(0, 1, 0), radius: 1.5),
+            else { throw LoadError("O arquivo de um personagem está sem texturas.") }
+            let mesh = DrawMesh(vertices: try buffer(model.vertices), indices: try buffer(model.indices), count: model.indices.count,
+                                center: Float3(0, 1, 0), radius: 1.5)
+            return HeroAssets(model: model, mesh: mesh,
                               baseColor: try images.texture(color, width: size, height: size, color: true),
                               normalMap: try images.texture(normal, width: size, height: size, color: false),
-                              roughness: try images.texture(rough, width: 1024, height: 1024, color: false))
-        } else { hero = nil }
+                              roughness: try images.texture(rough, width: size / 2, height: size / 2, color: false))
+        }
+        hero = try data.map { try body($0, size: settings.tier == .essencial ? 1024 : settings.tier == .maximo ? 4096 : 2048) }
+        var bodies: [Disciple.Name: HeroAssets] = [:]
+        for (name, file) in called { bodies[name] = try body(file, walk: name.clip, size: Resource.friendSize(name, settings.tier)) }
+        friends = bodies
         animals = try AnimalAssets(files, size: Resource.animalSize(settings.tier), images: images, buffer: copy)
         try images.finish()
     }
@@ -161,8 +176,10 @@ enum Resource {
         catch { throw LoadError("Falta um arquivo do jogo: \(path)") }
     }
 
-    /// The private hero, checked against the public manifest. No file means no hero, never another body.
-    static func hero() throws -> Data {
+    /// The private hero: the body of the workshop, or the older one where only that was imported. Both are checked against public
+    /// lists. No file means no hero, never another body.
+    static func hero(_ tier: QualityTier) throws -> Data {
+        if let made = try reviewed("corpos.json")(tier == .maximo ? "jesus-4096.glb" : tier == .essencial ? "jesus-medio.glb" : "jesus.glb") { return made }
         struct Manifest: Decodable { struct Asset: Decodable { let sha256: String; let bytes: Int }; let assets: [String: Asset] }
         guard let expected = try JSONDecoder().decode(Manifest.self, from: data("tripo-assets.json")).assets["heroi"]
         else { throw LoadError("O manifesto não descreve o herói.") }
@@ -177,16 +194,28 @@ enum Resource {
 
     /// The private hen and donkey. One that is missing or is not the reviewed file does not live in the village, and the game goes on.
     static func animals(_ tier: QualityTier) throws -> [AnimalKind: Data] {
-        struct Asset: Decodable { let bytes: Int, sha256: String }
-        let expected = try JSONDecoder().decode([String: Asset].self, from: data("animais.json"))
-        var found: [AnimalKind: Data] = [:]
-        for (kind, name) in [(AnimalKind.chicken, "galinha"), (.donkey, "jumento")] {
-            let file = "\(name)-\(animalSize(tier)).glb"
-            guard let own = expected[file], let bytes = try? data("PrivateAssets/" + file), bytes.count == own.bytes,
-                  SHA256.hash(data: bytes).map({ String(format: "%02x", $0) }).joined() == own.sha256 else { continue }
-            found[kind] = bytes
-        }
+        let own = try reviewed("animais.json")
+        return [AnimalKind.chicken: "galinha", .donkey: "jumento"].compactMapValues { own("\($0)-\(animalSize(tier)).glb") }
+    }
+
+    /// Simão, André, Tiago and João. As with the animals, who has no reviewed file is not there.
+    static func friends(_ tier: QualityTier) throws -> [Disciple.Name: Data] {
+        let own = try reviewed("discipulos.json")
+        var found: [Disciple.Name: Data] = [:]
+        for name in Disciple.Name.allCases { found[name] = own("\(name.rawValue)-\(tier >= .alto ? "fina" : "leve").glb") }
         return found
+    }
+    static func friendSize(_ name: Disciple.Name, _ tier: QualityTier) -> Int { tier < .alto ? 512 : name == .simao ? 1024 : tier == .maximo ? 2048 : 1024 }
+
+    /// The private files that a public list describes: only the very same bytes count.
+    private static func reviewed(_ list: String) throws -> (String) -> Data? {
+        struct Asset: Decodable { let bytes: Int, sha256: String }
+        let expected = try JSONDecoder().decode([String: Asset].self, from: data(list))
+        return { file in
+            guard let own = expected[file], let bytes = try? data("PrivateAssets/" + file), bytes.count == own.bytes,
+                  SHA256.hash(data: bytes).map({ String(format: "%02x", $0) }).joined() == own.sha256 else { return nil }
+            return bytes
+        }
     }
 }
 
@@ -244,6 +273,9 @@ final class TextureLoader {
         return t
     }
 
+    /// The picture itself, RGBA as it is in the file.
+    func pixels(_ data: Data, width: Int, height: Int) throws -> [UInt8] { try decode(data, width: width, height: height).pixels }
+
     /// Foam computed by the core, RGBA in sRGB.
     func foam(_ pixels: [UInt8], width: Int, height: Int) throws -> MTLTexture {
         let t = try make(.rgba8Unorm_srgb, width, height, mipmaps: true)
@@ -251,10 +283,10 @@ final class TextureLoader {
         return t
     }
 
-    /// One pixel, for materials without a picture.
-    func plain(_ pixel: [UInt8]) throws -> MTLTexture {
-        let t = try make(.rgba8Unorm, 1, 1, mipmaps: false)
-        fill(t, Bitmap(width: 1, height: 1, pixels: pixel))
+    /// Numbers of a square with mipmaps, or one pixel for materials without a picture.
+    func plain(_ pixels: [UInt8], side n: Int = 1) throws -> MTLTexture {
+        let t = try make(.rgba8Unorm, n, n, mipmaps: n > 1)
+        fill(t, Bitmap(width: n, height: n, pixels: pixels))
         return t
     }
 
@@ -273,6 +305,33 @@ final class TextureLoader {
         }
     }
 
+    /// The materials of ios/Materiais, one layer each: colour with height in alpha; slope of the relief, roughness and hollows.
+    func layers(_ names: [String], size: Int) throws -> (MTLTexture, MTLTexture) {
+        let colors = try make(.rgba8Unorm_srgb, size, size, layers: names.count, mipmaps: true), forms = try make(.rgba8Unorm, size, size, layers: names.count, mipmaps: true)
+        let lock = NSLock()
+        var results = [Result<(Bitmap, Bitmap), Error>?](repeating: nil, count: names.count)
+        DispatchQueue.concurrentPerform(iterations: names.count) { i in
+            let made = Result { () throws -> (Bitmap, Bitmap) in
+                func read(_ part: String) throws -> Bitmap { try decode(Resource.data("Materiais/\(names[i])-\(part).webp"), width: size, height: size) }
+                var color = try read("cor"), form = try read("relevo")
+                let mass = try read("massa")
+                for at in stride(from: 0, to: size * size * 4, by: 4) {
+                    color.pixels[at + 3] = mass.pixels[at + 2]
+                    form.pixels[at + 2] = mass.pixels[at + 1]
+                    form.pixels[at + 3] = mass.pixels[at]
+                }
+                return (color, form)
+            }
+            lock.withLock { results[i] = made }
+        }
+        for (i, result) in results.enumerated() {
+            let (color, form) = try result!.get()
+            fill(colors, layer: i, color)
+            fill(forms, layer: i, form)
+        }
+        return (colors, forms)
+    }
+
     /// Colour, and normal with roughness in alpha, of the soil and the sand.
     func surfaces(size: Int) throws -> (MTLTexture, MTLTexture) {
         let albedo = try make(.rgba8Unorm_srgb, size, size, layers: 2, mipmaps: true)
@@ -284,12 +343,19 @@ final class TextureLoader {
         return (albedo, detail)
     }
 
-    func heights(_ t: Terrain) throws -> MTLTexture { try heights(t.h, side: t.n) }
+    func heights(_ t: Terrain) throws -> MTLTexture { try heights(t.h, side: t.n, step: t.step) }
 
-    /// Metres above the lake, row by row from the north.
-    func heights(_ h: [Float], side n: Int) throws -> MTLTexture {
-        let texture = try make(.r16Float, n, n, mipmaps: false)
-        var source = h, half = [UInt16](repeating: 0, count: h.count)
+    /// Metres above the lake and, beside them, to its water, row by row from the north.
+    func heights(_ h: [Float], side n: Int, step: Double) throws -> MTLTexture {
+        let texture = try make(.rg16Float, n, n, mipmaps: false), high = try halves(h, side: n), far = try halves(metresInland(h, side: n, step: step), side: n)
+        var both = [UInt16](repeating: 0, count: h.count * 2)
+        for i in h.indices { both[2 * i] = high[i]; both[2 * i + 1] = far[i] }
+        both.withUnsafeBytes { texture.replace(region: MTLRegionMake2D(0, 0, n, n), mipmapLevel: 0, withBytes: $0.baseAddress!, bytesPerRow: n * 4) }
+        return texture
+    }
+
+    private func halves(_ list: [Float], side n: Int) throws -> [UInt16] {
+        var source = list, half = [UInt16](repeating: 0, count: list.count)
         let status = source.withUnsafeMutableBytes { from in
             half.withUnsafeMutableBytes { to -> vImage_Error in
                 var a = vImage_Buffer(data: from.baseAddress, height: vImagePixelCount(n), width: vImagePixelCount(n), rowBytes: n * 4)
@@ -298,8 +364,7 @@ final class TextureLoader {
             }
         }
         guard status == kvImageNoError else { throw LoadError("O relevo não foi convertido.") }
-        half.withUnsafeBytes { texture.replace(region: MTLRegionMake2D(0, 0, n, n), mipmapLevel: 0, withBytes: $0.baseAddress!, bytesPerRow: n * 2) }
-        return texture
+        return half
     }
 
     /// A square of plain bytes, without smaller levels.

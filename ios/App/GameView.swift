@@ -2,27 +2,23 @@ import GTACore
 import MetalKit
 import SwiftUI
 
-/// The rendered world and the two thumbs: left side walks, the rest looks around.
-struct GameView: UIViewRepresentable {
-    let model: GameModel
-    let assets: SceneAssets
+/// A rendered world and the two thumbs: left side walks, the rest looks around.
+struct WorldView: UIViewRepresentable {
+    let device: MTLDevice
+    let label: String
+    let thumbs: any Thumbs
+    /// Makes what draws in the view. It lives as long as the view does.
+    let renderer: @MainActor (MTKView) throws -> AnyObject
     let failed: (String) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIView(context: Context) -> TouchView {
-        let view = TouchView(frame: .zero, device: assets.device)
-        view.model = model
-        do {
-            let renderer = try Renderer(view: view, assets: assets) { [weak model] dt, aspect in model?.frame(dt, aspect: aspect) }
-            if Diagnostics.measures {
-                renderer.onMeasure = { [weak model, weak renderer] gpu, fps in
-                    guard let model, let renderer else { return }
-                    model.measured(gpu: gpu, fps: fps, size: renderer.renderSize, tier: renderer.tier)
-                }
-            }
-            context.coordinator.renderer = renderer
-        } catch {
+        let view = TouchView(frame: .zero, device: device)
+        view.accessibilityLabel = label
+        view.model = thumbs
+        do { context.coordinator.renderer = try renderer(view) }
+        catch {
             let text = error.localizedDescription
             DispatchQueue.main.async { failed(text) }
         }
@@ -31,11 +27,11 @@ struct GameView: UIViewRepresentable {
 
     func updateUIView(_ view: TouchView, context: Context) {}
 
-    @MainActor final class Coordinator { var renderer: Renderer? }
+    @MainActor final class Coordinator { var renderer: AnyObject? }
 }
 
 final class TouchView: MTKView {
-    weak var model: GameModel?
+    weak var model: (any Thumbs)?
     private var walking: (touch: UITouch, origin: ScreenPoint)?
     private var looking: (touch: UITouch, last: CGPoint)?
 
@@ -44,7 +40,6 @@ final class TouchView: MTKView {
         isMultipleTouchEnabled = true
         isAccessibilityElement = true
         accessibilityIdentifier = "mundo"
-        accessibilityLabel = "Cafarnaum"
         accessibilityTraits = .allowsDirectInteraction
     }
 
@@ -54,7 +49,7 @@ final class TouchView: MTKView {
         super.layoutSubviews()
         // Clear of the home indicator.
         let rest = CGPoint(x: safeAreaInsets.left + 88, y: bounds.height - safeAreaInsets.bottom - 96)
-        DispatchQueue.main.async { [weak model] in if model?.stickRest != rest { model?.stickRest = rest } }
+        DispatchQueue.main.async { [weak model] in if let model, model.stickRest != rest { model.stickRest = rest } }
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {

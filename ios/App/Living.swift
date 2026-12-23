@@ -44,10 +44,13 @@ final class LivingBodies {
     enum Stage { case scene, shadow, mirror }
     private struct Drawn { let slot: Int; let kind: AnimalAssets.Kind; let center: Float3; let rope: Double? }
 
-    private static let most = 24, maxJoints = 128, placeOffset = maxJoints * 64, stride = placeOffset + 256
+    private static let most = 24, maxJoints = 256, placeOffset = maxJoints * 64, stride = placeOffset + 256
 
     private let device: MTLDevice, look: Look
-    private let hero: HeroAssets?, animals: AnimalAssets
+    private let hero: HeroAssets?, friends: [Disciple.Name: HeroAssets], animals: AnimalAssets?
+    /// Which of the four this frame shows, and in which slot.
+    private var called: [(slot: Int, body: HeroAssets, center: Float3)] = []
+    private var showsHero = true
     private let ring: [MTLBuffer]
     /// Copies of the hero's vertices for the folds over the saddle, made when he first rides, and which vertices are out of their place there.
     private var cloth: [(buffer: MTLBuffer, moved: [Int])?]
@@ -56,32 +59,41 @@ final class LivingBodies {
     private var drawn: [Drawn] = []
     private var index = 0
 
-    init(_ assets: SceneAssets, look: Look, frames: Int) throws {
-        (device, self.look, hero, animals) = (assets.device, look, assets.hero, assets.animals)
-        ring = (0..<frames).compactMap { _ in assets.device.makeBuffer(length: Self.most * Self.stride, options: .storageModeShared) }
+    init(_ device: MTLDevice, hero: HeroAssets?, friends: [Disciple.Name: HeroAssets] = [:], animals: AnimalAssets?, look: Look, frames: Int) throws {
+        (self.device, self.look, self.hero, self.friends, self.animals) = (device, look, hero, friends, animals)
+        ring = (0..<frames).compactMap { _ in device.makeBuffer(length: Self.most * Self.stride, options: .storageModeShared) }
         guard ring.count == frames else { throw LoadError("Memória insuficiente para o herói e os animais.") }
         cloth = .init(repeating: nil, count: frames)
         pads = .init(repeating: nil, count: frames)
     }
 
-    func write(_ s: FrameState, frame: Int) {
+    /// Nobody is drawn as the hero while the camera looks through his eyes.
+    func write(_ hero: FrameState.Hero?, _ friends: [Disciple] = [], _ others: [AnimalPicture], frame: Int) {
         index = frame
         drawn.removeAll(keepingCapacity: true)
         isDraped = false
-        if let model = hero?.model {
-            let at = Float3(Float(s.hero.position.x), Float(s.hero.position.y), Float(s.hero.position.z))
-            if s.hero.joints.isEmpty {
+        showsHero = hero != nil
+        if let model = self.hero?.model, let hero {
+            let at = hero.position.float3
+            if hero.joints.isEmpty {
                 // Without the names that the poses need, he keeps his own walk. The mesh was delivered facing +Z; the game walks towards -Z at heading 0.
-                put(model.jointMatrices(time: Float(s.hero.walkTime.truncatingRemainder(dividingBy: Double(model.duration))), walk: Float(s.hero.walkWeight)),
-                    Mat4.translation(at + Float3(0, model.standingOffset, 0)) * Mat4.rotationY(.pi - Float(s.hero.heading)), slot: 0)
+                put(model.jointMatrices(time: Float(hero.walkTime.truncatingRemainder(dividingBy: Double(model.duration))), walk: Float(hero.walkWeight)),
+                    Mat4.translation(at + Float3(0, model.standingOffset, 0)) * Mat4.rotationY(.pi - Float(hero.heading)), slot: 0)
             } else {
-                put(s.hero.joints, Mat4.translation(at) * Mat4.rotationY(-Float(s.hero.heading)), slot: 0)
-                drape(model, s.hero.folds)
+                put(hero.joints, Mat4.translation(at) * Mat4.rotationY(-Float(hero.heading)), slot: 0)
+                drape(model, hero.folds)
             }
         }
-        for a in s.animals.prefix(Self.most - 1) {
-            guard let kind = animals.kinds[a.kind] else { continue }
-            let slot = drawn.count + 1, c = kind.mesh.center
+        called.removeAll(keepingCapacity: true)
+        for d in friends {
+            guard let body = self.friends[d.name], !d.joints.isEmpty else { continue }
+            let slot = called.count + 1, at = Point3(d.pos, y: d.y).float3
+            put(d.joints, Mat4.translation(at) * Mat4.rotationY(-Float(d.heading)), slot: slot)
+            called.append((slot, body, at + Float3(0, 0.9, 0)))
+        }
+        for a in others.prefix(Self.most - 1 - called.count) {
+            guard let kind = animals?.kinds[a.kind] else { continue }
+            let slot = drawn.count + called.count + 1, c = kind.mesh.center
             put(a.joints, a.place, slot: slot)
             let middle = a.place * Float4(c.x, c.y, c.z, 1)
             drawn.append(Drawn(slot: slot, kind: kind, center: Float3(middle.x, middle.y, middle.z), rope: a.rope))
@@ -125,10 +137,15 @@ final class LivingBodies {
     func draw(_ e: MTLRenderCommandEncoder, _ stage: Stage, visible: (Float3, Float) -> Bool) {
         let shadow = stage == .shadow
         e.setRenderPipelineState(shadow ? look.shadow : stage == .mirror ? look.mirror : look.scene)
-        if let hero {
+        if let hero, showsHero {
             bind(e, slot: 0)
             if !shadow { textures(e, hero.baseColor, hero.normalMap, hero.roughness) }
             draw(e, isDraped ? cloth[index]?.buffer ?? hero.mesh.vertices : hero.mesh.vertices, hero.mesh.indices, hero.mesh.count)
+        }
+        for d in called where visible(d.center, 1.3) {
+            bind(e, slot: d.slot)
+            if !shadow { textures(e, d.body.baseColor, d.body.normalMap, d.body.roughness) }
+            draw(e, d.body.mesh.vertices, d.body.mesh.indices, d.body.mesh.count)
         }
         let shown = drawn.filter { visible($0.center, $0.kind.mesh.radius) }
         for a in shown {

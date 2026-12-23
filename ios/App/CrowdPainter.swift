@@ -1,0 +1,100 @@
+import GTACore
+import Metal
+
+/// Draws people and the baskets in their hands.
+final class CrowdPainter {
+    enum Stage { case scene, shadow, mirror }
+    private static let most = 256, stride = 2304, place = 31 * 64, basketOffset = most * stride
+
+    private let assets: PeopleAssets
+    private let whole, fading, basket, mirrorWhole, mirrorBasket, shadow, basketShadow: MTLRenderPipelineState
+    private let ring: [MTLBuffer]
+    private var crowd: [DrawnPerson] = []
+    /// Where the matrices of each kind of basket start.
+    private var baskets: [(mesh: DrawMesh, start: Int, count: Int)] = []
+    private var index = 0
+
+    init(_ assets: PeopleAssets, _ make: PipelineMaker) throws {
+        self.assets = assets
+        whole = try make.scene("personVertex", "personFragment")
+        fading = try make.scene("personVertex", "personFragment", cutout: true)
+        basket = try make.scene("basketVertex", "basketFragment")
+        mirrorWhole = try make.mirror("personVertex", "personFragment")
+        mirrorBasket = try make.mirror("basketVertex", "basketFragment")
+        shadow = try make.shadow("skinnedShadow")
+        basketShadow = try make.shadow("staticShadow")
+        ring = try make.ring(Self.basketOffset + Self.most * 64)
+    }
+
+    /// `joints` gives the 31 matrices of each.
+    func write(_ people: [DrawnPerson], frame: Int, joints: (Int) -> [Mat4]) {
+        index = frame
+        crowd = Array(people.prefix(Self.most))
+        let start = ring[frame].contents()
+        var held: [Cargo: [[Mat4]]] = [:]
+        for (i, p) in crowd.enumerated() {
+            let at = start + i * Self.stride
+            joints(p.id).withUnsafeBytes { if let from = $0.baseAddress { at.copyMemory(from: from, byteCount: min($0.count, Self.place)) } }
+            at.storeBytes(of: p.root, toByteOffset: Self.place, as: Mat4.self)
+            let dye = personDye(palette: p.palette, male: assets.figures[p.figure]?.male ?? true)
+            at.storeBytes(of: Float4(dye.x, dye.y, dye.z, p.fade), toByteOffset: Self.place + 64, as: Float4.self)
+            if let b = p.basket { held[b.kind, default: [[], [], []]][b.level].append(b.transform) }
+        }
+        baskets = []
+        var count = 0
+        let all = (start + Self.basketOffset).bindMemory(to: Mat4.self, capacity: Self.most)
+        for kind in Cargo.allCases {
+            for (level, list) in (held[kind] ?? []).enumerated() where !list.isEmpty {
+                guard let mesh = assets.baskets[kind]?[level] else { continue }
+                for (i, m) in list.enumerated() { all[count + i] = m }
+                baskets.append((mesh, count, list.count))
+                count += list.count
+            }
+        }
+    }
+
+    /// Changes the culling, except in the shadows.
+    func draw(_ e: MTLRenderCommandEncoder, _ stage: Stage, in volume: Volume) {
+        if stage != .shadow { e.setCullMode(.none) }
+        e.setRenderPipelineState(stage == .shadow ? shadow : stage == .mirror ? mirrorWhole : whole)
+        draw(e, crowd.indices.filter { stage != .scene || crowd[$0].fade >= 1 }, stage, volume)
+        if stage == .scene {
+            let coming = crowd.indices.filter { crowd[$0].fade < 1 }
+            if !coming.isEmpty {
+                e.setRenderPipelineState(fading)
+                draw(e, coming, stage, volume)
+            }
+        }
+        if baskets.isEmpty { return }
+        e.setRenderPipelineState(stage == .shadow ? basketShadow : stage == .mirror ? mirrorBasket : basket)
+        for b in baskets {
+            e.setVertexBuffer(ring[index], offset: Self.basketOffset + b.start * 64, index: 2)
+            e.setVertexBuffer(b.mesh.vertices, offset: 0, index: 0)
+            e.drawIndexedPrimitives(type: .triangle, indexCount: b.mesh.count, indexType: .uint32, indexBuffer: b.mesh.indices, indexBufferOffset: 0, instanceCount: b.count)
+        }
+    }
+
+    private func draw(_ e: MTLRenderCommandEncoder, _ list: [Int], _ stage: Stage, _ volume: Volume) {
+        let isShadow = stage == .shadow
+        for i in list where !isShadow || crowd[i].castsShadow {
+            let p = crowd[i], c = p.position.float3 + Float3(0, 0.9, 0)
+            guard volume.shows(c, 1.3), let figure = assets.figures[p.figure], let level = figure.levels[p.level] else { continue }
+            let at = i * Self.stride
+            e.setVertexBuffer(ring[index], offset: at, index: 4)
+            if isShadow { e.setVertexBuffer(ring[index], offset: at + Self.place, index: 2) }
+            for (surface, isBody) in [(level.body, true), (level.face, false)] {
+                if !isShadow {
+                    var part = SIMD2<Float>(isBody ? 0.945 : 0.78, isBody ? 1 : 0)
+                    e.setVertexBytes(&part, length: 8, index: 6)
+                    e.setVertexBuffer(surface.dye, offset: 0, index: 5)
+                    e.setFragmentTexture(isBody ? figure.body : figure.face, index: 0)
+                    e.setFragmentTexture(isBody ? figure.normal : assets.flat, index: 1)
+                    e.setFragmentTexture(isBody ? figure.orm : assets.blank, index: 3)
+                }
+                e.setVertexBuffer(surface.vertices, offset: 0, index: 0)
+                e.drawIndexedPrimitives(type: .triangle, indexCount: surface.count, indexType: .uint32, indexBuffer: surface.indices,
+                                        indexBufferOffset: 0, instanceCount: 1)
+            }
+        }
+    }
+}
