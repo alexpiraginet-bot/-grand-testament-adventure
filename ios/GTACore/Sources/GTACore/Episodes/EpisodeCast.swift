@@ -6,13 +6,13 @@ extension EpisodeMark {
     /// Somebody at a place, for the end of a walk.
     init(_ name: String, em: String) { self.init(nome: name, em: em) }
     private init(nome: String, em: String) {
-        (self.nome, grupo, maca, doente, figura, cor, altura, quantos, elenco, self.em, de) = (nome, nil, nil, nil, nil, nil, nil, nil, nil, em, nil)
+        (self.nome, grupo, maca, lampada, doente, figura, cor, altura, quantos, elenco, self.em, de) = (nome, nil, nil, nil, nil, nil, nil, nil, nil, nil, em, nil)
         (rumo, olha, postura, bracos, tremor, cajado, passo, ordem, raio, aberto, sai, fala, rotulo) = (nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
     }
     /// The same for a person whose name the step says.
     func named(_ name: String) -> EpisodeMark { nome != nil || grupo != nil || maca != nil ? self : EpisodeMark(self, name) }
     private init(_ m: EpisodeMark, _ name: String) {
-        (nome, grupo, maca, doente, figura, cor, altura, quantos, elenco, em, de) = (name, nil, nil, nil, m.figura, m.cor, m.altura, nil, m.elenco, m.em, m.de)
+        (nome, grupo, maca, lampada, doente, figura, cor, altura, quantos, elenco, em, de) = (name, nil, nil, nil, nil, m.figura, m.cor, m.altura, nil, m.elenco, m.em, m.de)
         (rumo, olha, postura, bracos, tremor, cajado, passo, ordem, raio, aberto, sai, fala, rotulo) = (m.rumo, m.olha, m.postura, m.bracos, m.tremor, m.cajado, m.passo, nil, nil, nil, m.sai, m.fala, m.rotulo)
     }
 
@@ -34,6 +34,11 @@ extension EpisodePlay {
     func set(_ m: EpisodeMark, isSudden: Bool, afterCare: Bool = false) {
         if let name = m.grupo { crowd(name, m, isSudden); return }
         if let name = m.maca { stretcher(name, m, isSudden); return }
+        if let name = m.lampada {
+            let to = m.sai == true ? nil : m.em
+            stage.lamp(full(name), at: to.flatMap(place), y: to.flatMap(episode.height), heading: (m.rumo ?? 0) * .pi / 180)
+            return
+        }
         guard let name = m.nome else { return }
         if let four = Disciple.Name(rawValue: name) { if let d = game.calling?[four] { friend(d, m, isSudden) }; return }
         guard let who = self[name] ?? newcomer(name, m, isSudden) else { return }

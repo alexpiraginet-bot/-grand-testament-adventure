@@ -132,6 +132,11 @@ Cada item muda só o que diz; o resto fica como estava.
   do grupo é `cidade#3`, também em `voz`.
 - **Maca**: os quatro que a levam vêm com ela. `"ordem": "livre"` a põe no chão; com `em`, eles a levam até lá antes.
   Quem deita nela tem a sua marca antes da marca da maca.
+- **Quem deita numa esteira da casa** deita com os pés no rumo `rumo`. Ponha o meio do corpo uns 40 cm para os pés, para a
+  cabeça não cair atrás do travesseiro.
+- **Lâmpada**: `{ "lampada": "cama", "em": "luz-da-cama" }` põe um pedestal com a chama acesa. Ilumina quem está perto,
+  dentro da casa ou na rua. O quarto de um doente, uma mesa à noite e uma vigília precisam dela: sem luz ninguém vê o rosto.
+  `"sai": true` a tira. Dentro de casa, conte com ela até de dia.
 - **`"sai": true`** com `em` manda a pessoa embora andando. Ninguém some na frente do jogador.
 - Quem já está na cena e recebe um `em` novo vai andando de onde está. Quem é novo vem de `de`.
 
@@ -220,7 +225,8 @@ XCTAssertTrue(p.finish(), p.where)
 p.check()                                           // versículos literais, ninguém fora do mundo
 ```
 
-O teste de cada missão vai do começo ao fim, e confere o que ficou depois. `bash $K/monta.sh HouseOfSimonTests` acerta o
+O teste de cada missão vai do começo ao fim, e confere o que ficou depois. Faça mais dois: um que sai no meio e volta com a
+mesma `PhoneMemory` e `resumes: true`, e um com `isAlone: true`, sem os quatro. `bash $K/monta.sh HouseOfSimonTests` acerta o
 relógio, compila e roda.
 
 **Fotografar.** Depois de `bash $K/tudo.sh`:

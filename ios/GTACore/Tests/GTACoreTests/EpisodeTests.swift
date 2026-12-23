@@ -207,6 +207,22 @@ final class EpisodeTests: XCTestCase {
         XCTAssertEqual(p.g.missionCards(temple: nil).first { $0.id == "teste" }?.isLived, true)
     }
 
+    /// A lamp burns beside somebody, he goes around it, and it is gone with the scene.
+    func testALampOfTheScene() throws {
+        let p = try player(#"""
+        {"id":"um","tipo":"ir","ate":"b","raio":1,"objetivo":"Vá","quadro":[{"lampada":"luz","em":"d"}]},
+        """# + #"{"id":"fim","tipo":"cena","objetivo":"Fique aqui","quadro":[{"lampada":"luz","sai":true}]}"#)
+        let at = p.place("d")
+        XCTAssertEqual(p.g.stage?.picture.lamps.count ?? 0, 0)
+        p.run(0.2)
+        XCTAssertEqual(p.g.stage?.picture.lamps.count, 1)
+        XCTAssertFalse(p.go(to: at, within: 0.3, seconds: 6), "he stands in the lamp")
+        XCTAssertTrue(p.go(to: p.place("b"), within: 0.8), p.where)
+        XCTAssertTrue(p.reach("fim"), p.where)
+        p.run(0.2)
+        XCTAssertEqual(p.g.stage?.picture.lamps.count, 0)
+    }
+
     // MARK: What is refused
 
     func testScriptsThatBreakARuleAreRefused() throws {
@@ -233,7 +249,7 @@ final class MissionBookTests: XCTestCase {
     private static let keys: [String: Set<String>] = [
         "script": ["id", "titulo", "ref", "lugar", "resumo", "ordem", "inicio", "hora", "tempo", "lugares", "abertura", "passos", "fim", "permanece"],
         "step": ["id", "tipo", "objetivo", "detalhe", "quem", "ate", "de", "coisa", "raio", "falas", "depois", "hora", "tempo", "botao", "gesto", "parte", "segundos", "limite", "passo", "falhou", "fica", "alvos", "opcoes", "quadro", "discipulos"],
-        "mark": ["nome", "grupo", "maca", "doente", "figura", "cor", "altura", "quantos", "elenco", "em", "de", "rumo", "olha", "postura", "bracos", "tremor", "cajado", "passo", "ordem", "raio", "aberto", "sai", "fala", "rotulo"],
+        "mark": ["nome", "grupo", "maca", "lampada", "doente", "figura", "cor", "altura", "quantos", "elenco", "em", "de", "rumo", "olha", "postura", "bracos", "tremor", "cajado", "passo", "ordem", "raio", "aberto", "sai", "fala", "rotulo"],
         "target": ["quem", "botao", "gesto", "parte", "segundos", "fica", "depois"],
         "option": ["id", "botao", "falas", "segue"],
         "line": ["narrativa", "versiculo", "trecho", "voz"],

@@ -225,7 +225,7 @@ struct FrameState {
         let place = Vec2(s.hero.position.x, s.hero.position.z), glow = Hearths.glow(day, time: s.time)
         u.glow = light(glow, 0)
         halos = assets.hearths.pierHalos(glow.z, hero: place)
-        if let fire = assets.hearths.light(s.life, hero: place, time: s.time) {
+        if let fire = assets.hearths.light(s.life, hero: place, time: s.time, stands: s.stage.lamps) {
             u.lamp = light(fire.at, fire.strength)
             halos.append(fire.halo)
         } else if let grace = s.grace, grace.strength > 0.004 {
@@ -302,7 +302,7 @@ struct FrameState {
         assets.village.rewrite((assets.loose.follow(s.objects.takeChanges(), s.objects) + well.follow(s, frame: index)).map { ($0.index, $0.instance) })
         let now = assets.loose.drawn(s.objects, hero: Vec2(s.hero.position.x, s.hero.position.z), detail: settings.detail, limit: Self.maxMoved)
         let hero = Vec2(s.hero.position.x, s.hero.position.z)
-        let homes = assets.hearths.drawn(s.life, hero: hero, time: s.time, range: 39 * settings.detail, limit: Self.maxMoved - now.instances.count, lever: s.lever)
+        let homes = assets.hearths.drawn(s.life, hero: hero, time: s.time, range: 39 * settings.detail, limit: Self.maxMoved - now.instances.count, lever: s.lever, stands: s.stage.lamps)
         var all = now.instances + homes.instances
         moved = now.runs + homes.runs.map { $0.after(now.instances.count) }
         if let work = s.work, let shapes = assets.crafts {

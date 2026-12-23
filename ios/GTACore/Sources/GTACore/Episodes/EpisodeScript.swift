@@ -165,6 +165,8 @@ public struct EpisodeStep: Decodable, Sendable {
 public struct EpisodeMark: Decodable, Sendable {
     /// One person, one of the four, a group with `quantos` people of its own, or a stretcher with four who carry it.
     public let nome, grupo, maca: String?
+    /// A burning lamp on its stand, at `em`. `sai` takes it away.
+    public let lampada: String?
     /// Who lies on the stretcher. He has a mark of his own before it.
     public let doente: String?
     /// Keys of the figures, the best one first. A person needs them the first time.

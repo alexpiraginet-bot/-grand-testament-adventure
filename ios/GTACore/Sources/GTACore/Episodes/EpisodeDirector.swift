@@ -83,7 +83,12 @@ public final class EpisodeDirector {
         game.climate.held = skyBefore
         for d in game.calling?.friends ?? [] { d.errand = nil; if d.isAway { game.calling?.join(d, game.hero.pos) } }
     }
-    private func clear(_ id: String) { for p in game.stage?.people ?? [] where p.name.hasPrefix(id + "/") { game.stage?.leave(p, isSudden: true) } }
+    private func clear(_ id: String) {
+        for p in game.stage?.people ?? [] where p.name.hasPrefix(id + "/") { game.stage?.leave(p, isSudden: true) }
+        darken(id)
+    }
+    /// The lamps of its scene go with it.
+    private func darken(_ id: String) { for name in game.stage?.lamps.keys.filter({ $0.hasPrefix(id + "/") }) ?? [] { game.stage?.lamp(name, at: nil) } }
 
     func finished(_ p: EpisodePlay) {
         let id = p.episode.id
@@ -93,6 +98,7 @@ public final class EpisodeDirector {
         rest()
         let stay = Set(p.episode.script.permanece.compactMap(\.nome).map { id + "/" + $0 })
         p.scatter(but: stay)
+        darken(id)
         remain(p.episode, isSudden: false)
         game.keepPlace()
     }

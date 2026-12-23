@@ -10,7 +10,8 @@
   "tempo": "fair",
   "lugares": {
     "porta": [-11.6, 242.57],
-    "esteira": [-16.05, 246.15, 1.835],
+    "esteira": [-15.66, 246.08, 1.835],
+    "luz-da-cama": [-17.02, 245.3],
     "cabeceira": [-15.86, 244.71],
     "jarros": [-14.86, 240.72],
     "forno": [-13.76, 245.35],
@@ -54,6 +55,7 @@
       ],
       "quadro": [
         { "nome": "sogra", "rotulo": "Sogra de Simão", "figura": ["matriarca", "feirante"], "cor": 3, "altura": 1.56, "em": "esteira", "rumo": 79.7, "postura": "deitado" },
+        { "lampada": "cama", "em": "luz-da-cama" },
         { "nome": "filha", "rotulo": "Mulher da casa", "figura": ["tecela"], "cor": 5, "em": "junto-da-mae", "olha": "sogra", "bracos": "encolhido" }
       ]
     },
@@ -261,6 +263,7 @@
     { "nome": "sogra", "rotulo": "Sogra de Simão", "figura": ["matriarca", "feirante"], "cor": 3, "altura": 1.56, "em": "soleira", "rumo": 80, "bracos": "oferece", "fala": "Entre quando quiser. Há pão no forno e água fresca no pátio." },
     { "nome": "enfermo", "rotulo": "Homem que veio na maca", "figura": ["oleiro"], "cor": 6, "em": "banco", "rumo": 80, "fala": "Vieram quatro para me trazer. Para voltar, não precisei de nenhum." },
     { "nome": "atormentado", "rotulo": "Homem que tremia", "figura": ["viajante"], "cor": 1, "em": "roda-1", "rumo": 300, "olha": "irmao", "fala": "Fazia muito tempo que eu não dormia uma noite inteira." },
-    { "nome": "irmao", "rotulo": "Irmão dele", "figura": ["pescador"], "cor": 7, "em": "roda-2", "olha": "atormentado", "fala": "Trouxe meu irmão pelo braço. Agora é ele que me espera na esquina." }
+    { "nome": "irmao", "rotulo": "Irmão dele", "figura": ["pescador"], "cor": 7, "em": "roda-2", "olha": "atormentado", "fala": "Trouxe meu irmão pelo braço. Agora é ele que me espera na esquina." },
+    { "lampada": "cama", "em": "luz-da-cama" }
   ]
 }

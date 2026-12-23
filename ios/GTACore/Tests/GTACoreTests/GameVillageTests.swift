@@ -263,6 +263,16 @@ final class GameVillageTests: XCTestCase {
         let light = try XCTUnwrap(hearths.light(life, hero: at, time: 3))
         near(Double(light.at.y), home.plan.y + 1.017, 1e-4)
         XCTAssertNil(hearths.light(life, hero: Vec2(at.x + 60, at.z), time: 3), "through the walls")
+        // A lamp of a scene in the street: its stand, its flame and its light, but none of it in the house beside it.
+        let street = Vec2(-9, 189), one = StageLamp(at: Point3(Vec2(street.x + 1.5, street.z), y: 3), heading: 0)
+        let shown = hearths.drawn(life, hero: street, time: 3, range: 39, limit: 768, stands: [one])
+        XCTAssertEqual(shown.instances.count, hearths.drawn(life, hero: street, time: 3, range: 39, limit: 768).instances.count + 2)
+        XCTAssertEqual(shown.runs.first.map { scenery.chunks[$0.chunk].name }, "Casa / lamp")
+        XCTAssertNotNil(hearths.light(life, hero: street, time: 3, stands: [one]))
+        XCTAssertNil(hearths.light(life, hero: street, time: 3))
+        life.use(.lamp, home.id)
+        XCTAssertNil(hearths.light(life, hero: at, time: 3, stands: [one]))
+        life.use(.lamp, home.id)
 
         let miller = g.world.homes.first { h in h.fixtures.contains { $0.kind == .mill } }!, mill = miller.fixtures.first { $0.kind == .mill }!
         let stone = buildingPoint(miller.plan, mill.x, mill.z)

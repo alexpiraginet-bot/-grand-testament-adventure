@@ -74,7 +74,8 @@ public struct Episode: Sendable {
         }
         func place(_ name: String?) throws { if let name, at(name) == nil { throw wrong("no place “\(name)”") } }
         func mark(_ m: EpisodeMark, isNamed: Bool = false) throws {
-            guard isNamed || m.nome != nil || m.grupo != nil || m.maca != nil else { throw wrong("a mark without a name") }
+            guard isNamed || [m.nome, m.grupo, m.maca, m.lampada].contains(where: { $0 != nil }) else { throw wrong("a mark without a name") }
+            if let l = m.lampada, m.sai != true, m.em == nil { throw wrong("the lamp “\(l)” stands nowhere") }
             try place(m.em)
             try place(m.de)
             if let p = m.postura, m.poses == nil { throw wrong("no posture “\(p)”") }
