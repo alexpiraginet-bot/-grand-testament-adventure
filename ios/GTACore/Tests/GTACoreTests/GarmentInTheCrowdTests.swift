@@ -37,6 +37,19 @@ final class GarmentInTheCrowdTests: XCTestCase {
         XCTAssertTrue(p.arrives("quem"), p.where)
     }
 
+    /// She comes also when he stands where they left him.
+    func testWhoeverStandsStillIsTouched() throws {
+        let p = try MissionPlayer("mc-manto", step: 3)
+        var trace = ""
+        for _ in 0..<20 where !p.has("Marcos 5:28") {
+            p.run(2)
+            let her = p.who("mulher")
+            trace += " \(Int(p.g.time))s \((her.pos.x * 10).rounded() / 10),\((her.pos.z * 10).rounded() / 10) goal \(her.goal.map { "\($0.x),\($0.z)" } ?? "-") stuck \(her.isStuck);"
+        }
+        if !p.has("Marcos 5:28") { print("RASTRO", p.where, trace) }
+        XCTAssertTrue(p.has("Marcos 5:28"), p.where)
+    }
+
     private func ask(_ p: MissionPlayer, _ name: String) throws {
         p.press("Falar com esta pessoa", on: p.who(name))
         XCTAssertTrue(p.run(6) { p.play.state.done.contains(name) }, "\(name) \(p.where)")

@@ -4,5 +4,5 @@ import Foundation
 
 enum GrupoC {
     /// Which class plays which mission.
-    static let scenes: [String: EpisodeScene.Type] = ["mc-manto": GarmentInTheCrowd.self]
+    static let scenes: [String: EpisodeScene.Type] = ["mc-manto": GarmentInTheCrowd.self, "mc-betsaida": ManOfBethsaida.self]
 }
