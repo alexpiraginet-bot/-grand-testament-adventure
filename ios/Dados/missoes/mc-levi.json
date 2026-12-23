@@ -28,7 +28,7 @@
     "lugar-3": [-52.85, 302.45],
     "banco-simao": [-48, 304.07],
     "banco-joao": [-47.4, 304.07],
-    "canto-andre": [-49.05, 302.5],
+    "canto-andre": [-48.98, 304.2],
     "canto-tiago": [-46.95, 303.3],
     "fora-1": [-47.6, 298.8],
     "fora-2": [-52.3, 298.6],
@@ -152,7 +152,7 @@
         { "nome": "tropeiro", "olha": "ele" },
         { "nome": "simao", "em": "banco-simao", "rumo": 2 },
         { "nome": "joao", "em": "banco-joao", "rumo": 2 },
-        { "nome": "andre", "em": "canto-andre", "rumo": 200 },
+        { "nome": "andre", "em": "canto-andre", "rumo": 340 },
         { "nome": "tiago", "em": "canto-tiago", "rumo": 260 }
       ]
     },
