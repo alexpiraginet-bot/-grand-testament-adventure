@@ -12,6 +12,13 @@ struct HUDView: View {
 
     private func play(_ hud: HUDState, _ layout: PanelLayout) -> some View {
         ZStack {
+            if hud.isAsleep { NightView(veil: hud.veil, hour: hud.night, day: hud.day) } else { awake(hud, layout) }
+        }
+        .foregroundStyle(.white)
+    }
+
+    private func awake(_ hud: HUDState, _ layout: PanelLayout) -> some View {
+        ZStack {
             VStack(spacing: 8) {
                 if !hud.objective.isEmpty {
                     MissionBanner(hud: hud).frame(maxWidth: layout.bannerWidth(hasHaste: hud.canHaste), alignment: .leading)
@@ -52,7 +59,6 @@ struct HUDView: View {
             corner(hud).padding(PanelLayout.margin)
             buttons(hud).padding(PanelLayout.margin)
         }
-        .foregroundStyle(.white)
     }
 
     @ViewBuilder private func speech(_ hud: HUDState) -> some View {

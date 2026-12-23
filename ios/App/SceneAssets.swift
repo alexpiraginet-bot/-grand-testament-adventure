@@ -36,6 +36,8 @@ final class SceneAssets: @unchecked Sendable {
     let village: Village
     let region: RegionAssets?
     let houses: HouseAssets
+    /// Where he lives.
+    let home: Dwelling?
     let soft: SoftAssets
     /// Pages and coverage of the roads, and the relief of the region. One pixel each while it is closed.
     let roadPages, roadMap, regionHeights: MTLTexture
@@ -128,6 +130,7 @@ final class SceneAssets: @unchecked Sendable {
         region = try world.galilee.flatMap { galilee in
             try towns.map { try RegionAssets($0, galilee, floor: floor, device: device, images: images, halfTextures: settings.tier == .essencial, mobile: mobile, buffer: copy) }
         }
+        home = world.home
         houses = try HouseAssets(world.dressing.dwellings(world.homes + (world.galilee?.homes ?? [])), monuments: world.dressing.monuments, device: device, images: images, size: settings.tier < .ultra ? 512 : 1024, mobile: mobile)
         people = try PeopleAssets(tier: settings.tier, catalog: catalog, images: images, buffer: copy)
         // From the top: morning, sunset and night.

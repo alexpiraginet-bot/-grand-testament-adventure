@@ -321,6 +321,10 @@ private struct SettingsPage: View {
                 Slider(value: $model.sensitivity, in: 40...200, step: 5).tint(Theme.action)
             }
             Panel {
+                Toggle("O dia passa enquanto você joga", isOn: $model.dayPasses).tint(Theme.action).accessibilityIdentifier("dia")
+                Text("Manhã, tarde e noite se sucedem, e a vila acompanha a hora. Desligado, a luz fica parada e só muda quando você descansa.").font(.footnote).foregroundStyle(Theme.muted)
+            }
+            Panel {
                 Text("Tempo em Cafarnaum")
                 Picker("Tempo em Cafarnaum", selection: $model.weather) {
                     Text("Muda sozinho").tag("")
