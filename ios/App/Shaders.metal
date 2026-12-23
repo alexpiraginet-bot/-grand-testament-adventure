@@ -1474,9 +1474,51 @@ struct PersonVaryings {
     float4 mean [[flat]];
     float4 veil [[flat]];
     float4 body [[flat]];    // ClothLook.skin, .grey, .limb and .lift
+    float4 marks [[flat]];   // BodyMarks: a cold shade, the dust of the ground, patches of the skin, torn cloth
+    float depth;             // to the front, in body heights
     float roughness [[flat]];
     float fade [[flat]];
 };
+
+/// Where the picture shows skin: warm, and neither black nor pale.
+static float bare(float3 texel, PersonVaryings in) {
+    float sum = max(texel.r + texel.g + texel.b, 0.0008f), light = luminance(texel), side = abs(in.cloth.x), up = in.cloth.y;
+    float skin = smoothstep(0.37, 0.43, texel.r / sum) * (1 - smoothstep(0.36, 0.42, texel.g / sum)) * smoothstep(0.02, 0.06, light);
+    // On the body only the arms, the neck and the legs have any. A face is skin from below the hair on.
+    float place = max(max(smoothstep(0.1, 0.13, side) * step(0.3, up), smoothstep(0.03, 0.05, up) * (1 - smoothstep(0.26, 0.31, up))), smoothstep(0.8, 0.83, up)) * (1 - in.cloth.z);
+    return in.mean.w > 0 ? skin * place : skin;
+}
+
+/// What suffering has left on him (GTACore/Episodes/Stage/BodyMarks.swift): the dust of the ground in the cloth and on the skin, pale
+/// patches with a red edge, and for who is tormented a colour that the sun does not warm.
+static float3 worn(float3 albedo, float3 texel, PersonVaryings in) {
+    float3 p = float3(in.cloth.xy, in.depth);
+    float up = p.y, coarse = noise(p.xy * 21 + p.z * 13), fine = noise(p.xy * 74 + p.z * 47), light = luminance(albedo);
+    if (in.marks.z > 0.01) {
+        float grown = noise(p.xy * 58 + p.z * 41 + 3.7) * 0.68 + noise(p.xy * 133 + p.z * 90) * 0.32, skin = bare(texel, in) * in.marks.z;
+        float patch = smoothstep(0.5, 0.56, grown), edge = patch * (1 - smoothstep(0.58, 0.66, grown));
+        albedo = mix(albedo, float3(0.62, 0.47, 0.38) * (0.35 + 1.5 * light), patch * skin * 0.84);
+        albedo = mix(albedo, albedo * float3(1.1, 0.52, 0.42), edge * skin * 0.9);
+    }
+    if (in.marks.y > 0.01) {
+        // From below it is thickest, and wherever somebody lies or sits on the ground.
+        float low = 1 - smoothstep(0.04, 0.6, up), behind = smoothstep(0.0, 0.06, -p.z) * (1 - smoothstep(0.6, 0.8, up));
+        float dust = saturate((0.34 + 0.62 * low + 0.24 * behind) * in.marks.y * smoothstep(0.16, 0.78, coarse * 0.62 + fine * 0.38 + 0.2 * low));
+        albedo = mix(albedo, float3(0.205, 0.148, 0.095) * (0.62 + 1.1 * min(light, 0.6f)), dust * 0.86);
+        // Old stains in the cloth, without an edge.
+        albedo *= 1 - 0.3 * in.marks.y * in.cloth.z * smoothstep(0.45, 0.8, noise(p.xy * 8.5 + p.z * 6 + 2.1));
+    }
+    if (in.marks.x > 0.01) albedo = mix(albedo, luminance(albedo) * float3(0.74, 0.86, 1.0) * 0.72, 0.62 * in.marks.x);
+    return albedo;
+}
+
+/// Strips that are missing at the lower edge of the clothes, longer and wider ones between short ones.
+static bool isTornAway(PersonVaryings in) {
+    if (in.marks.w < 0.02 || in.mean.w <= 0 || in.cloth.z < 0.35 || in.cloth.y > 0.42) return false;
+    float turn = atan2(in.cloth.x, in.depth + 0.0001f) * 4.3 + 0.7 * noise(float2(in.cloth.y * 33, in.cloth.x * 9)), cell = floor(turn), across = abs(turn - cell - 0.5) * 2;
+    float top = 0.2 + 0.15 * hash(float2(cell, 7.3)) * in.marks.w, open = saturate((top - in.cloth.y) / 0.09);
+    return hash(float2(cell, 2.9)) < 0.72 * in.marks.w && across < open * (0.32 + 0.55 * hash(float2(cell, 5.1)));
+}
 
 /// The skin and the hair of this person, from the texture that many share.
 static float3 own(float3 texel, PersonVaryings in) {
@@ -1508,6 +1550,8 @@ static float3 dressed(float3 texel, PersonVaryings in) {
     float alike = 1 - smoothstep(0.13, 0.24, length(hue - in.mean.rgb)), pale = 1 - smoothstep(2.3, 4.2, ratio);
     // The hems and the shoulders of dark clothes, where the place alone does not tell.
     float dark = (1 - smoothstep(0.06, 0.1, in.mean.w)) * step(0.06, up) * (1 - smoothstep(0.81, 0.835, up)) * smoothstep(0.1, 0.25, ratio) * (1 - smoothstep(1.7, 2.6, ratio));
+    // The red wool of the old man has the hue of his own skin: past the sleeve and below the hem only the place tells them apart.
+    dark *= 1 - smoothstep(0.55, 0.62, in.mean.r) * (1 - smoothstep(0.02, 0.2, in.cloth.z)) * max(smoothstep(0.118, 0.138, abs(in.cloth.x) + 0.06 * (0.62 - up)), 1 - smoothstep(0.21, 0.25, up));
     float amount = max(in.cloth.z, dark) * alike * pale;
     float edge = 0.0075, line = in.band.w * smoothstep(0.75, 1.0, in.cloth.z) * (1 - smoothstep(edge - width, edge + width, abs(abs(in.cloth.x) - 0.047)));
     // Folds are deeper in the dark textures than light wool shows them.
@@ -1548,6 +1592,8 @@ vertex PersonVaryings personVertex(uint id [[vertex_id]], const device SkinnedVe
     out.mean = part.y > 0 ? look[2] : float4(0);
     out.veil = look[3];
     out.body = joints[33][1];
+    out.marks = joints[33][2];
+    out.depth = v[id].position[2] * joints[33][0].x;
     out.roughness = part.x;
     out.fade = look[0].w;
     return out;
@@ -1560,12 +1606,17 @@ fragment float4 personFragment(PersonVaryings in [[stage_in]], bool front [[fron
     // Far away he comes into view grain by grain, shared among the samples of the pixel.
     float seen = 1;
     if (cutout) {
-        seen = saturate(in.fade + (hash(floor(in.position.xy)) - 0.5) * 0.25);
-        if (seen < 0.02) discard_fragment();
+        if (in.fade < 1) seen = saturate(in.fade + (hash(floor(in.position.xy)) - 0.5) * 0.25);
+        if (seen < 0.02 || isTornAway(in)) discard_fragment();
     }
     float3 n = normalize(in.normal) * (front ? 1.0 : -1.0), v = normalize(f.eye.xyz - in.world);
-    float3 albedo = dressed(colorMap.sample(repeatSampler, in.uv).rgb, in);
+    float3 texel = colorMap.sample(repeatSampler, in.uv).rgb, albedo = dressed(texel, in);
     float light = dot(n, f.sun.xyz) > 0 ? sunlight(in.world, n, f, shadowMap, mirrored) : 0;
+    if (dot(in.marks, float4(1)) > 0) {
+        albedo = worn(albedo, texel, in);
+        // The shade goes over him like that of a cloud which no wind drives away.
+        light *= 1 - in.marks.x * (0.5 + 0.4 * noise(in.world.xy * 2.3 + in.world.z * 1.7 + float2(f.eye.w * 0.31, f.eye.w * -0.47)));
+    }
     if (mirrored) return float4(withFog(shade(albedo, in.roughness, n, v, light, f), in.world, f), 1);
     float3 relief = (normalMap.sample(repeatSampler, in.uv).xyz * 2 - 1) * float3(0.34, -0.34, 1);
     float2 surface = surfaceMap.sample(repeatSampler, in.uv).rg;
@@ -2061,6 +2112,73 @@ fragment float4 dustFragment(RainVaryings in [[stage_in]]) {
     float torn = noise(float2(in.uv.x * 2.6, in.uv.y * 3.4) + in.color.xy * 40 + in.position.xy * 0.004);
     float cloud = (1 - smoothstep(0.1, 1.0, length(p * float2(1.0, 0.8)) + (torn - 0.5) * 0.7)) * (0.55 + 0.75 * torn);
     return float4(in.color, in.alpha * cloud * smoothstep(0.0, 0.3, in.uv.y));
+}
+
+// MARK: The shade around who is tormented (GTACore/Episodes/Stage/BodyMarks.swift)
+
+struct Gloom {
+    float4 at;      // his feet, and how strong it is
+    float4 ground;  // how the ground rises to the east and to the south, a number of his own, his height
+};
+
+struct GloomVaryings {
+    float4 position [[position]];
+    float2 uv;
+    float3 color;
+    float4 look [[flat]];  // how much of it is seen, a number of its own, seconds
+};
+
+constant float2 gloomCorners[6] = { float2(-1, -1), float2(1, -1), float2(-1, 1), float2(-1, 1), float2(1, -1), float2(1, 1) };
+
+static float3 gloomGround(Gloom g, float2 away) { return g.at.xyz + float3(away.x, dot(away, g.ground.xy), away.y); }
+
+/// A cold shade on the ground about him, which crawls and never lies still.
+vertex GloomVaryings gloomVertex(uint id [[vertex_id]], uint instance [[instance_id]], constant Frame &f [[buffer(1)]], constant Gloom *glooms [[buffer(2)]]) {
+    GloomVaryings out;
+    Gloom g = glooms[instance];
+    float2 q = gloomCorners[id];
+    float3 world = gloomGround(g, q * 1.75) + float3(0, 0.035, 0);
+    out.position = seen(world, f);
+    out.uv = q;
+    out.color = float3(0.016, 0.022, 0.033) * f.skyLight.rgb / M_PI_F;
+    out.look = float4(g.at.w * (1 - smoothstep(55.0, 80.0, distance(world, f.eye.xyz))), g.ground.z, f.eye.w, 0);
+    return out;
+}
+
+fragment float4 gloomFragment(GloomVaryings in [[stage_in]]) {
+    float r = length(in.uv), turn = atan2(in.uv.y, in.uv.x), t = in.look.z, own = in.look.y;
+    float2 drift = float2(cos(turn + t * 0.23 + r * 2.1), sin(turn + t * 0.23 + r * 2.1)) * r;
+    float torn = noise(drift * 3.1 + own + t * 0.11) * 0.62 + noise(drift * 7.7 - own - t * 0.19) * 0.38;
+    float deep = 1 - smoothstep(0.3, 0.96, r + (torn - 0.5) * 0.7);
+    return float4(in.color, in.look.x * 0.86 * deep * (1 - 0.45 * torn));
+}
+
+/// Dust that goes round his feet although no wind blows. It rises in low veils and falls apart again.
+vertex GloomVaryings swirlVertex(uint id [[vertex_id]], uint instance [[instance_id]], constant Frame &f [[buffer(1)]], constant Gloom *glooms [[buffer(2)]]) {
+    GloomVaryings out;
+    Gloom g = glooms[instance / 16];
+    float k = float(instance % 16), own = g.ground.z + k * 3.1;
+    float2 q = gloomCorners[id];
+    float clock = f.eye.w / (1.9 + 1.5 * hash(float2(own, 1.7))) + hash(float2(own, 4.3)) * 9, turn = floor(clock), age = clock - turn;
+    float way = hash(float2(own, turn * 0.37)) * 2 * M_PI_F + age * (1.9 + 1.2 * hash(float2(own, 8.1))), out1 = 0.34 + 0.52 * hash(float2(own + turn, 2.2)) + 0.16 * age;
+    float high = (0.06 + 0.62 * age * hash(float2(own, turn + 6.6))) * min(g.ground.w, 1.8f) / 1.7, wide = (0.24 + 0.24 * hash(float2(own, 9.4))) * (0.65 + 0.8 * age);
+    float3 middle = gloomGround(g, float2(cos(way), sin(way)) * out1) + float3(0, high, 0);
+    float3 across = normalize(cross(float3(0, 1, 0), middle - f.eye.xyz + float3(0.001, 0, 0)));
+    float3 world = middle + across * q.x * wide + float3(0, q.y * wide * 0.46, 0);
+    float range = distance(world, f.eye.xyz);
+    out.position = seen(world, f);
+    out.uv = q;
+    // Less of the sun than any other dust has.
+    out.color = float3(0.34, 0.30, 0.26) * (f.skyLight.rgb * 0.8 + f.sunColor.rgb * 0.2) / M_PI_F;
+    out.look = float4(g.at.w * 0.8 * sin(age * M_PI_F) * smoothstep(0.9, 2.2, range) * (1 - smoothstep(38.0, 60.0, range)), own, f.eye.w, 0);
+    return out;
+}
+
+fragment float4 swirlFragment(GloomVaryings in [[stage_in]]) {
+    float2 p = in.uv;
+    float torn = noise(p * float2(2.3, 3.6) + in.look.y * 5.3 + float2(in.look.z * 0.8, 0)) * 0.6 + noise(p * float2(5.9, 8.3) - in.look.y) * 0.4;
+    float cloud = (1 - smoothstep(0.05, 1.0, length(p * float2(1.0, 1.12)) + (torn - 0.5) * 0.9)) * (0.4 + 0.9 * torn);
+    return float4(in.color, in.look.x * cloud);
 }
 
 // MARK: Contact shade

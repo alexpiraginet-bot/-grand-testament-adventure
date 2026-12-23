@@ -71,6 +71,8 @@ struct FrameState {
     private let houses: HouseView
     private let meadow: MeadowView
     private let plants: PlantView
+    private let gloom: GloomView
+    private var glooms: [Gloom] = []
     private let soft: SoftView
     private var hulls: HullView
     /// The moving things of the piers, in the buffer of `moved`, and the sail with the place of its instance there.
@@ -138,6 +140,7 @@ struct FrameState {
 
         meadow = try MeadowView(make, assets.settings)
         plants = try PlantView(make, assets.settings, assets.planted, device: assets.device)
+        gloom = try GloomView(make)
         houses = HouseView(assets.houses, device: device, look: .init(scene: try make.scene("houseVertex", "houseFragment"), mirror: try make.mirror("houseVertex", "houseFragment"),
                                                                       shadow: try make.shadow("houseShadow")), frames: Screen.inFlight)
         hulls = try HullView(device: device, look: .init(scene: make.scene("hullVertex", "houseFragment"), mirror: make.mirror("hullVertex", "houseFragment"), shadow: make.shadow("hullShadow")))
@@ -344,6 +347,7 @@ struct FrameState {
         }
         all.withUnsafeBytes { if $0.count > 0 { memcpy(buffer.contents() + Self.movedOffset, $0.baseAddress!, $0.count) } }
         ripples = s.net?.ripples
+        glooms = s.stage.glooms
         var lines = s.stage.cords
         for more in [s.net?.cords, s.calling?.nets, s.boats.ropes, s.sail?.sheets] { lines += more ?? [] }
         let net = lines.prefix(Self.maxCords)
@@ -629,6 +633,7 @@ struct FrameState {
             e.setVertexBytes(ripples, length: ripples.count * MemoryLayout<WaterRipple>.stride, index: 2)
             e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 54 * 6, instanceCount: ripples.count)
         }
+        gloom.draw(e, glooms, visible: volume.shows)
         if !halos.isEmpty {
             e.setCullMode(.none)
             e.setRenderPipelineState(haloPipeline)
