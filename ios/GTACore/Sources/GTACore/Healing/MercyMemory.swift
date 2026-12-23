@@ -51,10 +51,10 @@ struct MercyMemory: Codable, Equatable {
         pending.removeAll { $0 == n }
         waiting.append(Waiting(n: n, spot: spot))
     }
-    /// He was not met. He waits somewhere else another time.
+    /// He was not met. He waits somewhere else another time, after the others: not the same one again in the next town.
     mutating func release(_ n: Int) {
         waiting.removeAll { $0.n == n }
-        pending.insert(n, at: 0)
+        pending.append(n)
     }
     mutating func heal(_ n: Int, at p: Vec2) {
         waiting.removeAll { $0.n == n }
