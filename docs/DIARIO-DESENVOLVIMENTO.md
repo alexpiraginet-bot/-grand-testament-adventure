@@ -1637,7 +1637,8 @@ jogador possa ver, curar e libertar no dia a dia do mundo aberto. Pediu também 
 - **Estado:** em construção. Nada disso está no aplicativo ainda.
 
 - **Pedras do campo:** 1.300 pedras soltas eram sólidos pretos de doze faces, herdados da versão web. O aplicativo passou a pôr no lugar delas as
-  rochas da oficina, com o mesmo lugar, tamanho e giro, sem refazer o cenário nem tocar em `src/`. Conferido em foto; o teste das rochas passou.
+  rochas da oficina, com o mesmo lugar, tamanho e giro, sem refazer o cenário nem tocar em `src/`. Conferido em foto. O commit `2b6a046` saiu com
+  o teste das rochas quebrado: ele limitava a altura a 90 m, e há pedras a 112 m no morro. Eu tinha rodado outra classe. Agora ele compara cada pedra com o chão.
 - **Saco macio:** a peça com esqueleto existe, mas foi feita para braços por baixo, e Jesus segura o saco pelos lados. Ligá-la pioraria a pegada,
   então ficou de fora.
 

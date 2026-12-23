@@ -143,14 +143,15 @@ final class MonumentTests: XCTestCase {
         guard let baked = SceneryTests.file else { throw XCTSkip("run node ios/tools/assar-cenario.mjs first") }
         let file = try baked.get(), old = file.chunks.filter(Dressing.replaces), count = old.reduce(0) { $0 + $1.instanceCount }
         XCTAssertGreaterThan(count, 20)
-        let bare = Dressing().chunks(file, first: 0)
+        let bare = Dressing().chunks(file, first: 0), terrain = try DiscipleTests.game(mission: 0, at: Vec2(-9.1, 35.1), looking: 3).world.terrain
         XCTAssertGreaterThanOrEqual(bare.instances.count, count)
         XCTAssertTrue(bare.chunks.allSatisfy { $0.name.hasPrefix("Feira / rocha") })
         XCTAssertGreaterThan(old.filter { $0.name.isEmpty }.reduce(0) { $0 + $1.instanceCount }, 1000, "the black stones of the fields")
         // None of them is larger than a cart.
         for i in bare.instances {
             XCTAssertLessThan(max(halfValue(i.scale.x), halfValue(i.scale.z)), 3)
-            XCTAssertLessThan(abs(i.y), 90)
+            // On its ground or under the shore, also on the hills.
+            XCTAssertLessThan(abs(Double(i.y) - terrain.heightAt(Double(i.x), Double(i.z))), 2.5)
         }
     }
 }
