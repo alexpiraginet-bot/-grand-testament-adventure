@@ -110,6 +110,11 @@ static float3 shade(float3 albedo, float roughness, float3 n, float3 v, float li
     return diffuse(albedo, n, light, f, open) + f.sunColor.rgb * light * shine.x * mix(mirrorLike.x, mirrorLike.y, shine.y);
 }
 
+/// What the ground in the sun gives back to the side of a body that is turned away from it, so that a face against the light can be read.
+static float3 bounced(float3 albedo, float3 n, constant Frame &f) {
+    return albedo / M_PI_F * f.sunColor.rgb * float3(1.0, 0.86, 0.68) * (0.17 * f.sun.y * saturate(0.5 - 0.7 * dot(n, f.sun.xyz)));
+}
+
 /// The fire of the room, as the point light of src/village-furnishings.ts: nothing beyond 4.6 m.
 static float3 hearth(float3 albedo, float3 n, float3 world, constant Frame &f) {
     if (f.lamp.w <= 0) return 0;
@@ -1271,7 +1276,7 @@ fragment float4 heroFragment(Varyings in [[stage_in]], constant Frame &f [[buffe
     float3 albedo = baseColor.sample(repeatSampler, in.uv).rgb;
     float3 bent = bend(n, in.world, in.uv, normalMap.sample(repeatSampler, in.uv).xyz * 2 - 1);
     float roughness = max(roughnessMap.sample(repeatSampler, in.uv).g, 0.35);
-    return float4(withFog(shade(albedo, roughness, bent, v, sunlight(in.world, n, f, shadowMap), f) + hearth(albedo, bent, in.world, f), in.world, f), 1);
+    return float4(withFog(shade(albedo, roughness, bent, v, sunlight(in.world, n, f, shadowMap), f) + bounced(albedo, bent, f) + hearth(albedo, bent, in.world, f), in.world, f), 1);
 }
 
 /// The blanket and the bridle of the donkey. `shade` darkens the picture in the folds.
@@ -1416,7 +1421,7 @@ fragment float4 personFragment(PersonVaryings in [[stage_in]], bool front [[fron
     float3 relief = (normalMap.sample(repeatSampler, in.uv).xyz * 2 - 1) * float3(0.34, -0.34, 1);
     float2 surface = surfaceMap.sample(repeatSampler, in.uv).rg;
     float3 bent = bend(n, in.world, in.uv, relief);
-    return float4(withFog(shade(albedo, in.roughness * surface.g, bent, v, light, f, 1 + 0.42 * (surface.r - 1)) + hearth(albedo, bent, in.world, f), in.world, f), seen);
+    return float4(withFog(shade(albedo, in.roughness * surface.g, bent, v, light, f, 1 + 0.42 * (surface.r - 1)) + bounced(albedo, bent, f) * surface.r + hearth(albedo, bent, in.world, f), in.world, f), seen);
 }
 
 /// Baskets are stretched to the hands, so the normal turns with the inverse of each axis.

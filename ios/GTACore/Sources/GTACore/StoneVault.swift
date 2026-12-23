@@ -91,7 +91,7 @@ extension StoneWalls {
             let approach = min(speed * dot, Motion.runSpeed * min(1, power) * toward)
             let t = (gap - bodyRadius) / approach + 0.75 * Motion.step
             // A man who gathers speed step by step comes slower and would brush the stone: his hand helps him there too.
-            if Motion.launch * t - Motion.gravity * t * t * 0.5 >= rise + (drive.hasWeight ? 0.24 : 0) { continue }
+            if drive.launch(speed) * t - drive.gravity * t * t * 0.5 >= rise + (drive.hasWeight ? 0.24 : 0) { continue }
             let middle = (gap + b.hz) / dot, x = q.x + middle * (ux * c - uz * s)
             if abs(x) > b.hx - 0.61 || abs(y - physics.ground(p.x, p.z)) > 0.024
                 || abs(y - physics.supportAt(p.x, p.z, feetY: y, grounded: false)) > 0.024 { continue }

@@ -110,7 +110,7 @@ extension GameSimulation {
         space.move = { [unowned self] p, dx, dz, y, standing in
             if standing && motion.standing { objects?.touch(p, feet: y, vx: motion.vx, vz: motion.vz) }
             let herd = physics.isAboveStreet(p, y) ? nil : animals
-            let feet = AnimalSpace.Feet(y: y, isStanding: standing, vy: motion.vy, speed: hypot(motion.vx, motion.vz))
+            let feet = AnimalSpace.Feet(y: y, isStanding: standing, vy: motion.vy, speed: hypot(motion.vx, motion.vz), gravity: motion.gravity)
             let bend: (Vec2) -> Vec2 = { herd?.pass(p, dx: $0.x, dz: $0.z, feet) ?? $0 }
             let other: (Double, Double) -> Bool = { x, z in
                 if edge(x, z) || herd?.space.blocks(x, z, from: p, feet) == true || region?.blocked(x, z, ride) == true { return true }

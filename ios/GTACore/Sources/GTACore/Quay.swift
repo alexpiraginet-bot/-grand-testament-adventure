@@ -219,6 +219,8 @@ public final class Quay {
 /// hand over them is in StoneVault.swift.
 public struct StoneWalls {
     private static let facing = cos(24 * Double.pi / 180), reach = 0.615, rises = 0.6...1.6
+    /// A man leaps half a metre, so his hands begin where his leap ends.
+    private static let reachable = 0.44...1.6
     let walls: [Obstacle]
 
     /// The pass over a wall asks whether anything else stands in its lane, so each wall must be the very object of the physics.
@@ -232,11 +234,12 @@ public struct StoneWalls {
 
     func ledge(_ physics: VillagePhysics, _ p: Vec2, _ y: Double, _ heading: Double, _ drive: Drive, _ speed: Double, busy: (Double, Double) -> Bool) -> Grip? {
         if y < 0 || drive.run || drive.loaded || speed > 1.28 { return nil }
+        let rises = drive.hasWeight ? Self.reachable : Self.rises
         search: for b in walls {
             let radius = b.hx + b.hz + Self.reach
             if abs(p.x - b.x) > radius || abs(p.z - b.z) > radius { continue }
             let top = b.top, rise = top - y
-            if !Self.rises.contains(rise) || b.bottom > y + 0.24 { continue }
+            if !rises.contains(rise) || b.bottom > y + 0.24 { continue }
             let c = cos(b.rot), s = sin(b.rot), across = (p.x - b.x) * c - (p.z - b.z) * s, out = (p.x - b.x) * s + (p.z - b.z) * c
             let gap = abs(out) - b.hz
             // Two hands 51 cm apart, with room for the palms and the nearer elbow.

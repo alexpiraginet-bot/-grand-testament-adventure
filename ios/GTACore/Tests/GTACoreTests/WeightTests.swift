@@ -11,8 +11,8 @@ final class WeightTests: XCTestCase {
             m.reset(body.pos, floor: support(0, 0))
         }
         var speed: Double { hypot(m.vx, m.vz) }
-        func step(_ x: Double, _ z: Double, run: Bool = false, _ dt: Double = 1.0 / 60) {
-            var d = Drive(x: x, z: z, run: run)
+        func step(_ x: Double, _ z: Double, run: Bool = false, jump: Bool = false, _ dt: Double = 1.0 / 60) {
+            var d = Drive(x: x, z: z, run: run, jump: jump)
             d.hasWeight = true
             m.update(dt, body, d, space)
         }
@@ -35,6 +35,53 @@ final class WeightTests: XCTestCase {
         XCTAssertGreaterThan(when, 0.45)
         XCTAssertLessThan(when, 1.4)
         XCTAssertEqual(man.speed, 0, accuracy: 1e-9)
+    }
+
+    /// How high a man leaps and how long he stays up, on the spot and from a run.
+    func testALeapRisesAndFallsUnderTheGravityOfTheEarth() {
+        for (run, least, most) in [(false, 0.46, 0.52), (true, 0.54, 0.61)] {
+            let man = Man()
+            man.body.heading = .pi / 2
+            for _ in 0..<240 { man.step(run ? 1 : 0, 0, run: run) }
+            let from = man.body.pos.x
+            var top = 0.0, frames = 0, speeds: [Double] = []
+            man.step(run ? 1 : 0, 0, run: run, jump: true)
+            while man.m.airborne, frames < 200 {
+                top = max(top, man.m.y - 2)
+                speeds.append(man.m.vy)
+                frames += 1
+                man.step(run ? 1 : 0, 0, run: run)
+            }
+            XCTAssertGreaterThan(top, least)
+            XCTAssertLessThan(top, most)
+            for (a, b) in zip(speeds, speeds.dropFirst()) { XCTAssertEqual((a - b) * 60, 9.81, accuracy: 1e-6) }
+            XCTAssertEqual(Double(frames + 1) / 60, 2 * (2 * top / 9.81).squareRoot(), accuracy: 0.035)
+            XCTAssertLessThan(man.body.pos.x - from, 4)
+        }
+    }
+
+    /// Between what he steps over, leaps onto and climbs, no stone of the streets is left out.
+    func testNoStoneIsTooHighToLeapAndTooLowToClimb() {
+        let terrain = Street.village.terrain, x = 60.0, z = 140.0
+        let bare = VillagePhysics(terrain, homes: [])
+        for h in stride(from: 0.2, through: 1.5, by: 0.05) {
+            let hero = Walker(pos: Vec2(x, z + 1.12)), base = bare.heightAt(hero.pos.x, hero.pos.z), motion = Traversal()
+            let wall = Obstacle(x: x, z: z, hx: 1.4, hz: 0.62, rot: 0, bottom: base - 2, top: base + h)
+            let physics = VillagePhysics(terrain, homes: [], extras: [wall]), stones = StoneWalls([wall], in: physics)
+            var space = TravelSpace { physics.supportAt($0, $1, feetY: $2, grounded: $3) }
+            space.ceiling = { physics.ceilingAt($0, $1, feetY: $2) }
+            space.move = { physics.moveBody($0, dx: $1, dz: $2, feetY: $3, grounded: $4, other: { _, _ in false }) }
+            space.ledge = { stones.ledge(physics, $0, $1, $2, $3, $4, busy: { _, _ in false }) }
+            motion.reset(hero.pos, floor: base)
+            var top = base
+            for frame in 0..<150 {
+                var d = Drive(x: 0, z: top > base + h - 0.01 ? 0 : -0.6, jump: frame == 20)
+                d.hasWeight = true
+                motion.update(1.0 / 60, hero, d, space)
+                if motion.standing { top = max(top, motion.y) }
+            }
+            XCTAssertEqual(top, base + h, accuracy: 0.03, "a stone of \(Int((h * 100).rounded())) cm")
+        }
     }
 
     func testStoppingTakesTheWayOfTheSpeed() {

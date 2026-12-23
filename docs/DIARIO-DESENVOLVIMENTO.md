@@ -1442,7 +1442,15 @@ testes de toque no simulador. O commit `a5cd596`, com as cidades,
 as pessoas trabalhando, o véu das letras e os nomes do mapa, também passou inteiro: 371 testes, 16 pulados, nenhuma falha. O commit
 `48474b9`, com as cores das roupas, também: 372 testes, 16 pulados, nenhuma falha, e as fotos do simulador mostram as cores novas.
 O commit `806a8e7`, com ferramentas, espigas e água, também: 375 testes, 16 pulados, nenhuma falha, e a foto do simulador mostra o cais de
-Magdala com sua gente. **A cor de filme, a noite, os seixos e a câmera nova são posteriores e o Mac ainda não os viu.**
+Magdala com sua gente. O commit
+`a4efc25`, com a cor de filme, a noite, os seixos e a câmera nova, também: 376 testes, 17 pulados, nenhuma falha. As fotos do simulador
+mostram a cor nova de dia; a noite e os seixos não foram fotografados lá.
+
+**O pulo:** o original sobe 0,90 m sob 12,9 m/s². O herói com peso agora sobe 0,50 m parado e 0,58 m correndo, sob 9,81 m/s². Com isso, pedras
+de 55 e 60 cm ficavam altas demais para o pulo e baixas demais para as mãos; ele agora começa a escalar em 44 cm. Um teste sobe em pedras
+de 20 cm a 1,50 m, de 5 em 5, e falha sem esse ajuste. O salto do barco, a corrida entre telhados e a passagem sobre o muro seguem como no original.
+
+**Luz devolvida pelo chão:** quem está no contraluz recebe a claridade da areia no lado da sombra, e o rosto volta a ser lido.
 
 O Mac recusou o commit `3c2b5b1`: uma linha de `Works.swift` era lenta demais para o compilador da Apple, embora passasse no PC. As
 expressões foram divididas, e o medidor local agora procura a partir de 22 ms nos arquivos novos.

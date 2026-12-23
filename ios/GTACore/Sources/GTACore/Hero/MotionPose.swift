@@ -52,6 +52,8 @@ public struct HeroMotion {
     public var speed = 0.0, isLoaded = false
     public var swim = 0.0, stroke = 0.0, depth = 0.0
     public var air = 0.0, vy = 0.0, land = 0.0, stumble = 0.0
+    /// What pulls him down while he is in the air.
+    public var gravity = Motion.gravity
     /// Shoulder brush with a passer-by, signed.
     public var bump = 0.0
     public var dive: Dive?
@@ -236,11 +238,11 @@ final class MotionPose {
         let vy = isPlunging ? min(s.vy, -5 * smoothstep(-root.position.y, 0.015, 0.52)) : isDescending ? -down : s.vy
         // Time left until the feet reach what is really below them.
         var time = Double.infinity
-        if let h = s.clearance, h.isFinite, vy < 0 { time = 2 * h / ((vy * vy + 2 * Motion.gravity * h).squareRoot() - vy) }
+        if let h = s.clearance, h.isFinite, vy < 0 { time = 2 * h / ((vy * vy + 2 * s.gravity * h).squareRoot() - vy) }
         let brace = lands ? 1 : (1 - smoothstep(depth, 0.3, 0.61)) * (1 - smoothstep(time, 0.009, 0.148))
-        let rise = vy * vy / (2 * Motion.gravity)
+        let rise = vy * vy / (2 * s.gravity)
         let low = s.clearance == nil && !lands ? 1 : 1 - smoothstep((s.clearance ?? 0) + rise, 0.23, 0.55)
-        flight(vy, depth, brace, low, travel: airSpeed * (age - vy / Motion.gravity))
+        flight(vy, depth, brace, low, travel: airSpeed * (age - vy / s.gravity))
     }
 
     /// `low` is 1 on a short drop, `travel` how far he came since the edge of a step.

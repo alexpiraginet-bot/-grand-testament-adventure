@@ -5,9 +5,9 @@ import Foundation
 public final class AnimalSpace {
     /// His feet: the sole, whether they stand, and the speeds of a jump.
     public struct Feet {
-        public var y: Double, isStanding: Bool, vy: Double, speed: Double
-        public init(y: Double, isStanding: Bool = true, vy: Double = 0, speed: Double = 0) {
-            (self.y, self.isStanding, self.vy, self.speed) = (y, isStanding, vy, speed)
+        public var y: Double, isStanding: Bool, vy: Double, speed: Double, gravity: Double
+        public init(y: Double, isStanding: Bool = true, vy: Double = 0, speed: Double = 0, gravity: Double = Motion.gravity) {
+            (self.y, self.isStanding, self.vy, self.speed, self.gravity) = (y, isStanding, vy, speed, gravity)
         }
     }
 
@@ -39,12 +39,12 @@ public final class AnimalSpace {
         if a.kind != .chicken { return false }
         let gap = body.gap(p)
         if gap < 0 { return height >= 0.002 }
-        // Where he comes down, under the 12.9 m/s² of `Traversal`. An unsafe landing must not be discovered at the contact.
-        let travel = (dx * dx + dz * dz).squareRoot(), apex = feet.vy * feet.vy + 25.8 * (height - 0.002)
+        // Where he comes down, under the gravity of `Traversal`. An unsafe landing must not be discovered at the contact.
+        let travel = (dx * dx + dz * dz).squareRoot(), apex = feet.vy * feet.vy + 2 * feet.gravity * (height - 0.002)
         if travel == 0 || apex < 0 { return false }
         let crossing = apex.squareRoot()
-        if height < 0.002 && (!forecast || feet.vy <= 0 || gap < speed * (feet.vy - crossing) / 12.9) { return false }
-        let time = (feet.vy + crossing) / 12.9
+        if height < 0.002 && (!forecast || feet.vy <= 0 || gap < speed * (feet.vy - crossing) / feet.gravity) { return false }
+        let time = (feet.vy + crossing) / feet.gravity
         let landing = Vec2(p.x + speed * time * (dx / travel), p.z + speed * time * (dz / travel))
         // The whole disc in which he can still land, and how far the bird can go meanwhile.
         let drift = a.cue?.isLeading == true ? 0.82 : max(0.40, a.speed)

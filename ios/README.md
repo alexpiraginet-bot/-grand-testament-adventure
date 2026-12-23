@@ -7,12 +7,12 @@ Versão nativa em Swift e Metal. O primeiro episódio e a Galileia aberta já es
 
 | Item | Estado |
 | --- | --- |
-| Lógica em Swift | 388 testes em 69 classes no WSL, com as malhas privadas. No macOS, a última execução concluída é a do commit `806a8e7`: 375 testes, 16 pulados por falta das malhas, nenhuma falha |
+| Lógica em Swift | 390 testes em 69 classes no WSL, com as malhas privadas. No macOS, a última execução concluída é a do commit `a4efc25`: 376 testes, 17 pulados por falta das malhas, nenhuma falha |
 | Porte comparado com o TypeScript | vila, corpo, poço, telhados, animais, barcos, Templo e região conferem com os números do original |
 | Primeiro episódio | descer à praia, chamar Simão e André, chamar Tiago e João; os quatro seguem Jesus |
 | Mundo | Cafarnaum, Magdala, Tiberíades, Corazim, Betsaida e Genesaré com casas de pedra, praças, feira, praia, estradas, gente e relva de primavera |
 | Física | andar com peso e equilíbrio, objetos soltos no Jolt, tecido das roupas, toldos, redes e barcos |
-| Imagem nova | casas, relva, praças, poço, Templo, mapa e as cores novas das roupas e o cais de Magdala **vistos no Metal do simulador** (commit `806a8e7`); a cor de filme, a noite com lua, os seixos até a água e a câmera mais alta, por enquanto, só na prévia do PC |
+| Imagem nova | casas, relva, praças, poço, Templo, mapa e as cores novas das roupas e o cais de Magdala e a cor de filme **vistos no Metal do simulador** (commit `a4efc25`); a noite com lua, os seixos até a água e a luz que o chão devolve aos rostos, por enquanto, só em fotos da prévia do PC |
 | Herói e discípulos no app | **não executados** num iPhone nem no simulador: as malhas são privadas e o runner é público |
 | Ainda fora do app | mergulho livre, diário, modo foto, controle e as viagens regionais |
 | App para iPhone (arm64, sem assinatura) | compilou com o Xcode 26.6 no commit `6fe6f40` |

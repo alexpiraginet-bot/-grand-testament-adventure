@@ -37,6 +37,9 @@ public struct Drive: Equatable, Sendable {
     /// He moves as a man with a mass. Not for a walk that something leads to an exact place.
     public var hasWeight = false
     public var loaded: Bool
+    /// The leap of the original rises 0.90 m. A man's rises half a metre on the spot, a little more from a run, and falls as everything does.
+    var gravity: Double { hasWeight ? 9.81 : Motion.gravity }
+    func launch(_ speed: Double) -> Double { hasWeight ? 3.13 + 0.25 * smoothstep(speed, 1.5, 4.5) : Motion.launch }
     public init(x: Double = 0, z: Double = 0, run: Bool = false, jump: Bool = false, walkSpeed: Double? = nil, loaded: Bool = false) {
         self.x = x; self.z = z; self.run = run; self.jump = jump; self.walkSpeed = walkSpeed; self.loaded = loaded
     }
@@ -108,6 +111,8 @@ public final class Traversal {
     public var weight = Weight()
     public private(set) var turnRate = 0.0
     private var grade = 0.0
+    /// What pulls him down in this flight, the same from the ground to the ground.
+    public private(set) var gravity = Motion.gravity
 
     private var cooldown = 0.0, dismount = 0.0, launchHeading = 0.0
     private var aboard = false, platformY = 0.0, platformSpeed = 0.0
@@ -141,6 +146,7 @@ public final class Traversal {
         var m = HeroMotion()
         (m.swim, m.stroke, m.depth) = (swim, stroke, depth)
         (m.air, m.vy, m.land, m.stumble) = (air, vy, land, stumble)
+        m.gravity = gravity
         if let vault { m.vault = vault.pose; return m }
         if let c = climb {
             m.climb = max(0, c.time) / Motion.climbSeconds
@@ -279,6 +285,7 @@ public final class Traversal {
         let ux = moving ? drive.x / mag : 0, uz = moving ? drive.z / mag : 0
         let intent = moving ? min(1, mag) : 0
         running = drive.run && moving
+        if !airborne { gravity = drive.gravity }
         if drive.jump && climb == nil { press(body, drive, world) }
         if drive.hasWeight, standing, hypot(vx, vz) > 0.1 || moving {
             let p = body.pos, wx = moving ? ux : vx / hypot(vx, vz), wz = moving ? uz : vz / hypot(vx, vz)
@@ -382,7 +389,7 @@ public final class Traversal {
         let room = world.ceiling(p.x, p.z, y) - bodyHeight - y
         guard room > 0.065 else { return }
         let load = drive.loaded ? 0.77 : 1
-        vy = Motion.launch * load * (1 - 0.46 * ease(depth / Motion.swimStart)) + (aboard ? platformSpeed : 0)
+        vy = drive.launch(hypot(vx, vz)) * load * (1 - 0.46 * ease(depth / Motion.swimStart)) + (aboard ? platformSpeed : 0)
         vault = standing && !wet && !aboard && recovery == 0 && drive.jump ? world.vault?(p, y, body.heading, drive, vx, vz) : nil
         airborne = true
         fallFrom = y
@@ -463,7 +470,7 @@ public final class Traversal {
         if airborne {
             let headroom = world.ceiling(p.x, p.z, old) - bodyHeight
             let a = vy
-            vy = max(-Motion.fallLimit, a - Motion.gravity * h)
+            vy = max(-Motion.fallLimit, a - gravity * h)
             if old < -0.015 && vy < 0 { vy *= exp(-h * mix(0, 5.7, ease(-old / 0.62))) }
             y += 0.5 * (a + vy) * h
             if y > headroom && vy > 0 { y = max(old, headroom); vy = 0 }
