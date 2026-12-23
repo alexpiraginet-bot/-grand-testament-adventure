@@ -3,7 +3,8 @@
 import Foundation
 
 public enum PlayerText {
-    private static let ends = " O episódio termina aqui; a cidade e a Galileia continuam abertas."
+    /// The original stops before the house of Simão and André. Here that visit is a mission of its own (ios/Dados/missoes/mc-sogra.json).
+    private static let ends = " Você pode viver essa visita na página Missões do menu: “A cidade à porta”."
     private static let changes: [(from: String, to: String)] = [
         (" Esta cena ainda está em preparação.", ends),
         (" A cena de lá ainda está em preparação.", ends),

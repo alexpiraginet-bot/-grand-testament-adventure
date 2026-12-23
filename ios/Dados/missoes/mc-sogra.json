@@ -56,7 +56,7 @@
       "quadro": [
         { "nome": "sogra", "rotulo": "Sogra de Simão", "figura": ["matriarca", "feirante"], "cor": 3, "altura": 1.56, "em": "esteira", "rumo": 79.7, "postura": "deitado" },
         { "lampada": "cama", "em": "luz-da-cama" },
-        { "nome": "filha", "rotulo": "Mulher da casa", "figura": ["tecela"], "cor": 5, "em": "junto-da-mae", "olha": "sogra", "bracos": "encolhido" }
+        { "nome": "filha", "rotulo": "Mulher da casa", "figura": ["tecela"], "cor": 5, "em": "junto-da-mae", "olha": "sogra", "bracos": "cruzados" }
       ]
     },
     {
@@ -86,7 +86,7 @@
         { "narrativa": "Ela pede água. O jarro está ali no pátio, e eu não quero deixá-la sozinha.", "voz": "filha" }
       ],
       "quadro": [
-        { "nome": "filha", "em": "junto-da-mae", "olha": "sogra", "bracos": "encolhido" },
+        { "nome": "filha", "em": "junto-da-mae", "olha": "sogra", "bracos": "cruzados" },
         { "nome": "simao", "em": "canto-1", "rumo": 200 },
         { "nome": "andre", "em": "canto-3", "rumo": 230 },
         { "nome": "tiago", "em": "canto-2", "rumo": 210 },

@@ -229,8 +229,8 @@ struct FrameState {
             u.lamp = light(fire.at, fire.strength)
             halos.append(fire.halo)
         } else if let grace = s.grace, grace.strength > 0.004 {
-            // As if a small lamp were near his hands. By day it is hardly seen.
-            u.lamp = light(grace.at.float3 + Float3(0, 0.12, 0), Float(1.35 * grace.strength))
+            // Soft, from above both of them, so that it lies on the faces as on the hands and burns on neither. By day it is hardly seen.
+            u.lamp = light(grace.at.float3 + Float3(0, 0.78, 0), Float(1.15 * grace.strength))
         }
         let soil = assets.soil
         u.soil = Float4(Float(soil.x), Float(soil.z), Float(soil.width), Float(soil.depth))

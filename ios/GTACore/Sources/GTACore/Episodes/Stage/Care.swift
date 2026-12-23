@@ -146,9 +146,8 @@ public final class Care {
             }
         case .hold:
             if plan.act == .raise, let who {
-                // They rise together, he a little earlier.
-                let up = clamp((who.point(.chest).y - who.y) / (who.height * 0.72))
-                knee = min(knee, 1 - smoothstep(up, 0.42, 0.86))
+                // They rise together. As long as her hand is low he stays on his knee, or his own would not come down to it.
+                knee = max(min(knee, 1 - smoothstep(hand.y - y, 0.62, 0.9)), knee - 1.5 * dt)
                 if who.isSettled && age > 0.9 || age > 7 {
                     (phase, age) = (.release, 0)
                     who.letGo()
@@ -157,7 +156,7 @@ public final class Care {
             } else if age > plan.hold { (phase, age) = (.release, 0) }
         case .release:
             weight = 1 - clamp(age / 0.8)
-            knee = min(knee, kneeGoal * (1 - clamp(age / 1.0)))
+            knee = max(0, min(knee - 0.9 * dt, kneeGoal * (1 - clamp(age / 1.0))))
             if weight <= 0 && knee <= 0 { end() }
         case .off: break
         }
