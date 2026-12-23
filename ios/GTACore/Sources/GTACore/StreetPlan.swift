@@ -39,6 +39,8 @@ public struct StreetPlan {
     /// Streets full of people, and where their stalls begin in `market`. Not in the web version.
     var fairs: [Fairway] = []
     var firstOfFair: Int
+    /// Work away from the counters, and what people walk on besides the ground.
+    var labours: [Labour] = [], floors: [Obstacle] = []
 
     /// Houses and stalls only.
     public init(terrain: Terrain, homes: [Dwelling], routes: [Segment]) {

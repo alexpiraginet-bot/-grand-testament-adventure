@@ -11,6 +11,7 @@ extension RoutinePlanner {
     func throng() {
         for s in plan.market.suffix(plan.market.count - plan.firstOfFair) where s.merchant != nil { buyers(s) }
         for f in plan.fairs { passage(f) }
+        toil()
     }
 
     /// At both ends of the counter; its middle is left to the hero.

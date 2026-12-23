@@ -88,4 +88,4 @@ SHA-256 abreviado de cada par, na ordem GPT / Nano.
 | Barco | casco de tábuas com remendos, bancos, mastro e remos | vela recolhida |
 | Praia | seixo, areia molhada, redes, cestos; molhes de basalto empilhado | viveiros de peixe |
 | Magdala e Tiberíades | portão com torres, sinagoga, praça com lajes; cais de pedra com carga e torre em Magdala; duas obras com andaime e guindaste em Tiberíades | calçada larga de Tiberíades |
-| Betsaida, Corazim, Genesaré | praças, bosques e campos; juncos na beira do lago; terraços e trigo em Corazim; 16 hortas e 10 parreirais em Genesaré | gente trabalhando nas hortas |
+| Betsaida, Corazim, Genesaré | praças, bosques e campos; juncos na beira do lago; terraços e trigo em Corazim; 16 hortas e 10 parreirais em Genesaré | ferramentas nas mãos de quem trabalha |

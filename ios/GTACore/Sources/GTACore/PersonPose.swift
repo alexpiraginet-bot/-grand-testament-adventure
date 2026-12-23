@@ -33,7 +33,8 @@ private func matrix(_ q: Quat, _ t: Triple, _ s: Triple = Triple(1, 1, 1)) -> Ma
 }
 
 /// One leg in the sagittal plane, in units of body height. The planted foot does not slide.
-func solveStep(phase: Double, weight: Double, sink: Double) -> (thigh: Double, knee: Double, ankle: Double, toe: Double, offset: Double) {
+/// `ahead` is how far the feet stand before the hips.
+func solveStep(phase: Double, weight: Double, sink: Double, ahead: Double = 0) -> (thigh: Double, knee: Double, ankle: Double, toe: Double, offset: Double) {
     let cycle = phase / (2 * .pi), u = cycle - floor(cycle)
     let swing = u > 0.5
     let t = swing ? (u - 0.5) * 2 : u * 2
@@ -42,7 +43,7 @@ func solveStep(phase: Double, weight: Double, sink: Double) -> (thigh: Double, k
     let roll = weight * (swing ? 0.33 * sin(t * 2 * .pi) * rise : 0.215 * push * push)
     let offset = weight * 0.149 * (swing ? 2 * (t * t * (3 - 2 * t)) - 1 : 1 - 2 * t)
     let y = 0.471 - sink - weight * 0.047 * rise * rise - max(0, roll) * 0.061
-    let z = offset - 0.002
+    let z = offset - 0.002 + ahead
     let d = (y * y + z * z).squareRoot()
     let l1 = 0.23608, l2 = 0.23514
     let upper = atan2(z, y) + acos(clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1))
@@ -55,6 +56,8 @@ func solveStep(phase: Double, weight: Double, sink: Double) -> (thigh: Double, k
 struct BodyPose {
     var stride = 0.0, move = 0.0, time = 0.0, look = 0.0
     var greeting = 0.0, serve = 0.0, work = 0.0, carry = 0.0, talk = 0.0
+    /// Bent over the ground, with the hands at the plants.
+    var stoop = 0.0
 }
 
 private struct Skeleton {
@@ -67,21 +70,31 @@ private struct Skeleton {
         let sway = sin(stride) * move, fwd = cos(stride) * move
         let reach = p.serve + work, handling = carry + reach
         let wave = sin(time * 2 * .pi / 3.8), busy = 0.5 - 0.5 * cos(time * 2 * .pi / 2.8)
-        let sink = move * (0.005 + 0.0215 * pow(cos(stride), 2))
-        hips = Triple(0.012 * h * sway, (0.525 - sink + 0.00094 * move) * h, 0)
-        angle[0] = Triple(0, -0.067 * fwd, -0.019 * sway)
+        // The seat goes back as the chest comes down, so that the weight stays over the feet.
+        let bent = p.stoop, seat = 0.112 * bent, tilt = 0.56 * bent
+        let sink = move * (0.005 + 0.0215 * pow(cos(stride), 2)) + 0.092 * bent
+        hips = Triple(0.012 * h * sway, (0.525 - sink + 0.00094 * move) * h, -seat * h)
+        angle[0] = Triple(tilt, -0.067 * fwd, -0.019 * sway)
         angle[1] = Triple(0.017 + 0.024 * move + reach * (0.024 + 0.09 * busy), 0.066 * fwd + 0.11 * look, 0.018 * sway)
         angle[2] = Triple(-0.008 + 0.009 * wave + 0.045 * reach, 0.08 * fwd + 0.12 * look, 0.01 * sway)
         angle[3] = Triple(-0.006 + 0.004 * wave, 0.039 * fwd + 0.11 * look, -0.017 * sway)
         angle[4] = Triple(-0.014 - move * 0.018 + 0.062 * reach, 0.18 * look - 0.047 * fwd, 0.013 * sin(time * 1.38))
         let nod = 0.005 + 0.014 * sin(time * 2.3) + 0.04 * reach + 0.048 * talk * sin(time * 4.2)
         angle[5] = Triple(nod, 0.48 * look - 0.067 * fwd + 0.051 * sin(time * 1.57), -0.025 * cos(time * 1.36))
+        if bent > 0 {
+            let give = 0.035 * sin(time * 1.9)
+            angle[1].x += bent * (0.4 + give)
+            angle[2].x += bent * 0.27
+            angle[3].x += bent * 0.17
+            angle[4].x -= 0.13 * bent
+            angle[5].x -= bent * (0.16 + give)
+        }
         angle[6] = Triple(talk * (0.014 + 0.018 * (1 + sin(time * 16.1) * sin(time * 5.71))), 0, 0)
         for side in [1.0, -1.0] {
             let j = side > 0 ? 7 : 19
             let phase = stride + (side < 0 ? .pi : 0)
-            let step = solveStep(phase: phase, weight: move, sink: sink)
-            angle[j] = Triple(step.thigh, 0, -0.016 * side * move)
+            let step = solveStep(phase: phase, weight: move, sink: sink, ahead: seat + 0.045 * side * bent)
+            angle[j] = Triple(step.thigh - tilt, 0, -0.016 * side * move - 0.05 * side * bent)
             angle[j + 1] = Triple(step.knee, 0, 0)
             angle[j + 2] = Triple(step.ankle, 0, 0)
             angle[j + 3] = Triple(step.toe, 0, 0)
@@ -102,6 +115,16 @@ private struct Skeleton {
             angle[j + 7] = Triple(0.05 + 0.069 * reach, side * (0.06 + 0.16 * reach), side * (0.039 + 0.165 * hello * cos(time * 8.1)))
             angle[j + 8] = Triple(-0.022, 0.032, -side * (0.113 + 0.137 * handling - 0.14 * hello))
             angle[j + 9] = Triple(-0.065, 0.05, -side * 0.04)
+            if bent > 0 {
+                // One hand holds, the other pulls and lays aside.
+                let pull = 0.5 + 0.5 * sin(time * 2.6 + (side > 0 ? 0 : 1.9))
+                angle[j + 4].x -= 0.1 * bent
+                angle[j + 5].x -= bent * (1.16 + 0.17 * pull)
+                angle[j + 5].z += side * 0.1 * bent
+                angle[j + 6].x -= bent * (0.02 + 0.4 * pull)
+                angle[j + 6].y -= side * 0.2 * bent
+                angle[j + 7].x += 0.22 * bent
+            }
             // Front and back of a long tunic lift with the leading and trailing leg.
             let lag = sin(phase - 0.53) * move
             let open = male ? 0.29 : 0.43
@@ -235,7 +258,7 @@ public final class PersonActor {
     public let figure: PersonFigure
 
     private var skeleton = Skeleton()
-    private var move = 0.0, hello = 0.0, serve = 0.0, work = 0.0, carry = 0.0, talk = 0.0
+    private var move = 0.0, hello = 0.0, serve = 0.0, work = 0.0, carry = 0.0, talk = 0.0, stoop = 0.0
     private var elapsed = 0.0
     private var local = [Quat](repeating: still, count: 31)
     private var world = [Quat](repeating: still, count: 31)
@@ -266,11 +289,15 @@ public final class PersonActor {
         damp(&move, min(1, p.speed / 0.73))
         damp(&work, p.gesture == .work ? 1 : 0)
         damp(&serve, p.gesture == .serve ? 1 : 0)
+        // A back does not fold as fast as a hand rises.
+        let low = p.gesture == .tend ? 1.0 : 0
+        stoop = changed ? low : low + (stoop - low) * exp(-3.4 * elapsed)
+        if stoop < 0.0005 { stoop = 0 }
         damp(&carry, p.gesture == .carry ? 1 : 0)
         damp(&talk, p.gesture == .greet ? 1 : 0)
         damp(&hello, p.gesture == .greet && p.attention > 2.65 ? 1 : 0)
         skeleton.pose(rig, BodyPose(stride: p.stride, move: move, time: p.time + p.phase, look: -p.look, greeting: hello, serve: serve,
-                                    work: work, carry: carry, talk: talk))
+                                    work: work, carry: carry, talk: talk, stoop: stoop))
         if let reaction = p.reaction { skeleton.acknowledge(reaction) }
         elapsed = 0
         solve(load: p.load)

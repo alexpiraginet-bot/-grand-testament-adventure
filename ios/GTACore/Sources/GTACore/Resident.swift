@@ -1,8 +1,8 @@
 // The state of one inhabitant (src/residents.ts, src/resident-actor.ts, src/street-contact.ts).
 import Foundation
 
-public enum Gesture: String, Sendable { case idle, greet, serve, carry, work, pardon }
-public enum Purpose: String, Sendable { case vendor, shopper, traveller, neighbour, conversation, shore }
+public enum Gesture: String, Sendable { case idle, greet, serve, carry, work, tend, pardon }
+public enum Purpose: String, Sendable { case vendor, shopper, traveller, neighbour, conversation, shore, labour }
 
 /// A shoulder contact or a request for passage, while it lasts.
 public final class StreetReaction {
@@ -80,6 +80,8 @@ public final class Resident {
     public internal(set) var greeted = false
     public internal(set) var reaction: StreetReaction?
 
+    /// Works bent over the ground.
+    var isLow = false
     var passing: StreetReaction?
     var next: Int
     var wait: Double

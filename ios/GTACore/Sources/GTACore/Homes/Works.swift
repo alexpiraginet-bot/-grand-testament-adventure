@@ -15,15 +15,18 @@ extension Monument {
     static let quaySteps: [(z: Double, top: Double)] = [(-2.4, 0.42), (-2.72, 0.22)]
     /// Where the rows of a plot and of a vineyard run, along x.
     static func rows(_ k: Kind) -> [Double] {
-        k == .garden ? (0..<9).map { -2.96 + 0.74 * Double($0) } : (0..<4).map { -2.7 + 1.8 * Double($0) }
+        let (first, step, count): (Double, Double, Int) = k == .garden ? (-2.96, 0.74, 9) : (-2.7, 1.8, 4)
+        return (0..<count).map { (i: Int) -> Double in first + step * Double(i) }
     }
     /// The courses of the wall that grows, from the bottom, and where each of them ends on the side of the crane.
-    static let courses: [Double] = (0..<6).map { 1.3 - 0.72 * Double($0 * $0) / 4 }
+    static let courses: [Double] = [1.3, 1.12, 0.58, -0.32, -1.58, -3.2]
 
     static func waterfrontSolids(_ kind: Kind, _ frame: Building, _ solid: (Double, Double, Double, Double, Double, Double) -> Obstacle) -> [Obstacle] {
         switch kind {
         case .quay:
-            return [solid(0, 0.1, frame.w / 2, 2.35, quayTop, -quayDeep - 0.6)] + quaySteps.map { solid(0, $0.z, frame.w / 2 - 0.6, 0.18, $0.top, -0.8) }
+            var all = [solid(0, 0.1, frame.w / 2, 2.35, quayTop, -quayDeep - 0.6)]
+            for s in quaySteps { all.append(solid(0, s.z, frame.w / 2 - 0.6, 0.18, s.top, -0.8)) }
+            return all
         case .tower: return [solid(0, 0, 2.35, 2.35, 8.6 + frame.foundation, -0.8)]
         case .works:
             return [solid(-1.7, -0.6, 3.0, 0.5, 3.0 + frame.foundation, -0.6), solid(3.6, -0.6, 0.5, 1.2, 2.2, -0.6), solid(3.7, 1.7, 0.75, 0.6, 1.0, -0.6), solid(-3.4, 2.5, 0.9, 0.5, 0.55, -0.6)]

@@ -1597,10 +1597,11 @@ static MeadowVaryings planted(uint id, float4 plant, constant Planted &m, consta
     float2 way = float2(cos(turn), sin(turn)), foot = plant.xz + way * m.body.x * sqrt(a) * plant.w;
     float2 wind = leaning(foot, a, f, pressed) * m.bend.z;
 
-    // Two triangles for the lower part and one for the tip. A stalk is thin up to its head.
-    const float level[9] = { 0, 0, 1, 0, 1, 1, 1, 1, 2 }, side[9] = { -1, 1, -1, 1, 1, -1, -1, 1, 0 };
-    float k = level[corner] < 0.5 ? 0.0 : level[corner] < 1.5 ? (ear ? 0.82 : 0.5) : 1.0;
-    float girth = ear ? (corner >= 6 ? m.head.w : 0.5f) : flat ? (level[corner] < 0.5 ? 0.22 : 1.0) : level[corner] < 0.5 ? 1.0 : 0.8;
+    // A leaf: two triangles for the lower part and one for the tip. A stalk: one thin triangle, and two for the spindle of its head.
+    const float level[9] = { 0, 0, 1, 0, 1, 1, 1, 1, 2 }, leafSide[9] = { -1, 1, -1, 1, 1, -1, -1, 1, 0 };
+    const float stalk[9] = { 0, 0, 0.84, 0.78, 0.87, 0.87, 0.87, 0.87, 1.02 }, stalkSide[9] = { -1, 1, 0, 0, 1, -1, -1, 1, 0 };
+    float k = ear ? stalk[corner] : level[corner] * 0.5, side = ear ? stalkSide[corner] : leafSide[corner];
+    float girth = ear ? (corner > 2 ? m.head.w : 0.6f) : flat ? (level[corner] < 0.5 ? 0.22 : 1.0) : level[corner] < 0.5 ? 1.0 : 0.8;
     float wide = max(m.form.w * (0.72f + 0.56f * a) * plant.w, range * 0.0011f) * girth;
     float tall = (ear ? (m.form.y + m.form.z) * (0.94f + 0.16f * a) : m.form.y + m.form.z * a) * size * (1 - 0.6 * pressed);
     float start = mix(m.body.z, m.body.y, c * 0.93 + 0.07 * a) * size, lean = m.bend.x * (ear ? 0.35 : 0.55 + 0.9 * b), hang = m.bend.y * (ear ? 0.4 : 0.6 + 0.8 * a);
@@ -1614,12 +1615,12 @@ static MeadowVaryings planted(uint id, float4 plant, constant Planted &m, consta
     float3 across = flat ? float3(-way.y, 0, way.x) : float3(facing.x, 0, facing.y);
 
     MeadowVaryings out;
-    out.world = at + across * side[corner] * wide;
+    out.world = at + across * side * wide;
     float3 n = flat ? cross(rising, across) : float3(0, 1, 0) + float3(across.z, 0, -across.x) * 0.38 + rising * 0.2;
     out.normal = normalize(n.y < 0 ? -n : n);
     float dry = step(1 - m.tip.w, hash(seed + float(leaf) * 3.3 + 1.1)), patchy = 0.82 + 0.36 * noise(plant.xz * 0.41 + 9);
     float3 color = mix(m.root.rgb, m.tip.rgb, k) * mix(float3(1), float3(1.9, 1.35, 0.72), dry);
-    if (ear && k > 0.8) color = m.head.rgb;
+    if (ear && corner > 2) color = m.head.rgb;
     out.color = color * (0.78 + 0.44 * b) * patchy;
     out.open = mix(0.34, 1.0, saturate(high / max(whole * 0.72f, 0.05f)));
     out.position = seen(out.world, f);

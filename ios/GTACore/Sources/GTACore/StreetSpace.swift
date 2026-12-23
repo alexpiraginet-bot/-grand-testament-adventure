@@ -16,6 +16,7 @@ public let heroRadius = 0.26
 final class StreetSpace {
     private struct Bound { var x, z, hx, hz, c, s, radius2: Double; var reserved: Bool }
     let terrain: Terrain
+    private let floors: [Obstacle]
     private var bounds: [Bound] = []
     private var seen: [UInt32] = []
     private var grid: [Int: [Int32]] = [:]
@@ -25,7 +26,7 @@ final class StreetSpace {
     @inline(__always) private static func key(_ x: Int, _ z: Int) -> Int { x + 8192 * z }
 
     init(_ plan: StreetPlan) {
-        terrain = plan.terrain
+        (terrain, floors) = (plan.terrain, plan.floors)
         for o in plan.obstacles { box(o.x, o.z, o.hx + residentRadius, o.hz + residentRadius, o.rot, reserved: false) }
         // Room to stand in front of the door after the last step.
         for h in plan.homes { disk(buildingPoint(h.plan, h.gate.x, h.plan.d / 2 + 1.06), 0.83) }
@@ -94,7 +95,16 @@ final class StreetSpace {
         return max(enter, min(a, d)) <= min(leave, max(a, d))
     }
 
-    func height(_ p: Vec2) -> Double { renderedGroundHeight(terrain, p.x, p.z) }
+    func height(_ p: Vec2) -> Double { floor(p) ?? renderedGroundHeight(terrain, p.x, p.z) }
+
+    /// The top of a quay under the feet.
+    private func floor(_ p: Vec2) -> Double? {
+        for o in floors where abs(p.x - o.x) + abs(p.z - o.z) < 60 {
+            let dx = p.x - o.x, dz = p.z - o.z, c = cos(o.rot), s = sin(o.rot)
+            if abs(dx * c - dz * s) < o.hx, abs(dx * s + dz * c) < o.hz { return o.top }
+        }
+        return nil
+    }
 
     /// `vendor` ignores the places kept free for conversations, doors and the story.
     func blocked(_ a: Vec2, _ b: Vec2, vendor: Bool = false) -> Bool {
@@ -116,7 +126,7 @@ final class StreetSpace {
 
     /// Nothing in the way, dry, gentle and inside the map.
     func clear(_ a: Vec2, _ b: Vec2, vendor: Bool = false) -> Bool {
-        if blocked(a, b, vendor: vendor) || !terrain.inside(b.x, b.z, margin: 60) || terrain.slopeAt(b.x, b.z) >= 0.165 { return false }
+        if blocked(a, b, vendor: vendor) || !terrain.inside(b.x, b.z, margin: 60) || floor(b) == nil && terrain.slopeAt(b.x, b.z) >= 0.165 { return false }
         var y = height(a)
         if !(y > 0.06) { return false }
         let n = Int((squared(a, b).squareRoot() / 0.56).rounded(.up))

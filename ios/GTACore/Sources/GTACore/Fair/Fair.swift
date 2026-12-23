@@ -209,13 +209,14 @@ extension Furnisher {
 extension StreetPlan {
     /// The same street with the stalls of the fair, their merchants and buyers.
     public init(_ plan: StreetPlan, in world: Cafarnaum) {
-        let solids = world.dressing.footing
+        let floors = world.dressing.floors, solids = world.dressing.footing.filter { o in !floors.contains { $0.x == o.x && $0.z == o.z && $0.top == o.top } }
         (terrain, homes, routes) = (plan.terrain, plan.homes, plan.routes)
         market = plan.market + world.stalls.enumerated().map { $1.numbered(plan.market.count + $0) }
         obstacles = plan.obstacles + solids
         exterior = plan.exterior + solids
         (work, worktops, story, harbor, teaching, region) = (plan.work, plan.worktops, plan.story, plan.harbor, plan.teaching, plan.region)
         (fairs, firstOfFair) = (world.furnishing?.fairs ?? [], plan.market.count)
+        (labours, self.floors) = (world.dressing.labours, floors)
     }
 }
 

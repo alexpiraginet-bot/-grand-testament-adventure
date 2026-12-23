@@ -20,6 +20,7 @@ private func remainder(_ a: Double, _ b: Double) -> Double { a.truncatingRemaind
 private func backstep(_ r: Resident, _ q: Vec2, _ yaw: Double) -> Bool { squared(r.pos, q) < 1.44 * 1.44 && cos(yaw - r.heading) < 0.58 }
 
 private func pause(_ r: Resident, _ index: Int) -> Double {
+    if r.purpose == .labour { return 5.5 + remainder(r.phase * 3 + Double(index) * 2.7 + r.time * 0.21, 7) }
     if index == 0 {
         if r.partner != nil { return 7.2 + remainder(r.phase + r.time * 0.33, 6.8) }
         if r.purpose == .shopper { return 3.3 + remainder(r.phase + r.time * 0.25, 4.1) }
@@ -417,6 +418,7 @@ final class StreetMotion {
         if (focused || exchange != nil) && !walking { face = player }
         else if walking || yielding { face = target }
         else if talking { face = guest!.pos }
+        else if r.purpose == .labour { face = r.watch.map { Vec2(r.pos.x + $0.x - r.route[0].x, r.pos.z + $0.z - r.route[0].z) } }
         else if anchor { face = r.watch }
         if face == nil && r.wait > 0 && r.route.count > 2 && r.wait < 0.48 { face = target }
         var yaw = face.map { heading(from: r.pos, to: $0) } ?? r.heading
@@ -489,6 +491,7 @@ final class StreetMotion {
             let speaker = turn % 5 != 4 && turn % 2 == (r.id > guest.id ? 1 : 0)
             return speaker ? (r.model < 4 ? .greet : .serve) : .idle
         }
+        if !walking && r.purpose == .labour { return r.isLow ? .tend : remainder(r.time + r.phase, 9) < 6.6 ? .work : .idle }
         if !walking && r.purpose == .shore && remainder(r.time + r.phase, 6) < 2.3 { return .work }
         if !walking && anchor && r.purpose == .shopper && remainder(r.time + r.phase, 5) < 1.5 { return .serve }
         return .idle

@@ -73,23 +73,23 @@ extension Furnisher {
             _ = gate(roads, from: center)
             _ = raise(.hall, around: center, from: 24, to: 140)
             // Walls that still grow, near the gate and at the edge of the town.
-            for i in 0..<2 { _ = raise(.works, around: center, from: 18 + Double(i) * 16, to: 150, first: 0.6 + Double(i) * 2.4) }
+            for i in 0..<2 { if let w = raise(.works, around: center, from: 18 + Double(i) * 16, to: 150, first: 0.6 + Double(i) * 2.4) { hands(w) } }
         case "magdala":
             _ = raise(.hall, around: center, from: 22, to: 140)
             // Towards the lake, where the boats land.
-            for i in 0..<3 { if let v = raise(.vats, around: center, from: 13 + Double(i) * 2, to: 70, first: .pi / 2) { salted(v) } }
+            for i in 0..<3 { if let v = raise(.vats, around: center, from: 13 + Double(i) * 2, to: 70, first: .pi / 2) { salted(v); hands(v) } }
         case "chorazin", "corazim":
             for i in 0..<2 {
                 guard let t = raise(.threshing, around: center, from: 24 + Double(i) * 12, to: 110, first: 2.2) else { continue }
                 sheaves(t)
-                for k in 0..<3 { let p = buildingPoint(t.frame, [-15.0, 15, 2][k], [-3.0, -6, -17][k]); wheat(p, 7.5) }
+                for k in 0..<3 { let p = buildingPoint(t.frame, [-15.0, 15, 2][k], [-3.0, -6, -17][k]); wheat(p, 7.5); if k < 2 { reapers(p, 7.5) } }
             }
             terraces(center, from: 40, to: 190, count: 14)
         case "bethsaida", "betsaida":
-            for i in 0..<4 { if let r = raise(.racks, around: center, from: 11 + Double(i) * 3, to: 80, first: Double(i) * 1.7) { nets(over: r) } }
+            for i in 0..<4 { if let r = raise(.racks, around: center, from: 11 + Double(i) * 3, to: 80, first: Double(i) * 1.7) { nets(over: r); hands(r) } }
         case "gennesaret", "genesare":
             for i in 0..<3 { _ = raise(.watchtower, around: center, from: 58 + Double(i) * 9, to: 170, first: Double(i) * 2.1) }
-            for i in 0..<26 { if let g = raise(i % 5 < 3 ? .garden : .vineyard, around: center, from: 26 + Double(i) * 3, to: 190, first: Double(i) * 2.4) { sow(g) } }
+            for i in 0..<26 { if let g = raise(i % 5 < 3 ? .garden : .vineyard, around: center, from: 26 + Double(i) * 3, to: 190, first: Double(i) * 2.4) { sow(g); hands(g) } }
             for i in 0..<5 { let a = Double(i) * 1.26 + 0.5; wheat(Vec2(center.x + cos(a) * 92, center.z + sin(a) * 92), 11) }
         default: break
         }
@@ -117,6 +117,8 @@ extension Furnisher {
                 for o in m.solids { dressing.stop(o); plot.take(o, 0.1) }
                 plot.take(Footprint(x: c.x, z: c.z, hx: long / 2 + 0.5, hz: 4.4, rot: frame.rot))
                 freight(m, long)
+                hands(m)
+                dressing.pave(m.solids[0])
                 let end = buildingPoint(frame, long / 2 + 3, -8)
                 _ = raise(.tower, around: end, from: 0, to: 40, first: frame.rot)
                 return

@@ -29,6 +29,10 @@ public struct Dressing {
         lay(name + " longe", at: p, turn, size: size, tone: tone, near: change, far: far)
     }
 
+    /// Who works where (Labours.swift), and the solids that people walk on.
+    private(set) var labours: [Labour] = [], floors: [Obstacle] = []
+    mutating func labour(_ l: Labour) { labours.append(l) }
+    mutating func pave(_ o: Obstacle) { floors.append(o) }
     /// What was planted: x, y, z and size (Plantings.swift).
     private(set) var plants: [PlantBed.Kind: [SIMD4<Float>]] = [:]
     mutating func grow(_ kind: PlantBed.Kind, _ p: SIMD4<Float>) { plants[kind, default: []].append(p) }

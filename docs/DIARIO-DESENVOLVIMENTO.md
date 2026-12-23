@@ -1413,14 +1413,20 @@ mesmas casas e mudava só o terreno.
   das bolas facetadas da praia antiga; folhas de um verde mais seco.
 - **Tela:** letras pequenas com um véu escuro atrás, e nomes do mapa que não se cobrem mais.
 
+- **Gente trabalhando:** 78 pessoas em capina, ceifa, parreiras, obras, tanques e varais de rede, e um grupo no cais. Curvam-se com os
+  pés parados e as mãos na planta, passam à seguinte e se levantam para responder a quem as cumprimenta.
+
 As plantas são só lugares: a placa de vídeo faz crescer as folhas, com menos folhas e menos pés à distância.
 
 Como foi verificado: testes no WSL; tipos e sombreadores do app conferidos no PC; fotos de antes e depois com a mesma câmera, feitas
 por duas montagens da prévia lado a lado. No Mac do GitHub, o commit `6fe6f40` passou inteiro: 365 testes, app compilado e os três
 testes de toque no simulador. **As cidades, o véu das letras e os nomes do mapa são posteriores a ele e o Mac ainda não os viu.**
 
-Tentativas rejeitadas: trigo em todos os degraus de Corazim, que escondia os muros; trigo claro demais; hortas pequenas que sumiam
+O Mac recusou o commit `3c2b5b1`: uma linha de `Works.swift` era lenta demais para o compilador da Apple, embora passasse no PC. As
+expressões foram divididas, e o medidor local agora procura a partir de 22 ms nos arquivos novos.
+
+Tentativas rejeitadas: espigas em triângulo, que pareciam pontas de flecha; trigo em todos os degraus de Corazim, que escondia os muros; trigo claro demais; hortas pequenas que sumiam
 no capim. O passeio de jumento falhou com as escadas novas porque o teste ia reto contra as pessoas; o teste agora desvia, como um jogador.
 
-Limites: nas obras e nas hortas ainda não há gente trabalhando. Em iPhone físico, FPS, calor e memória: **sem medição**.
+Limites: quem trabalha não segura ferramenta. Em iPhone físico, FPS, calor e memória: **sem medição**.
 Horas e tokens: **sem medição**.
