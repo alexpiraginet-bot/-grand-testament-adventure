@@ -1,0 +1,34 @@
+{
+ "simao-fina.glb": {
+  "bytes": 1763628,
+  "sha256": "c199f4ff942a2a76bb80511d2ef546fcecc52d7504704f918c2f5af307345e29"
+ },
+ "simao-leve.glb": {
+  "bytes": 924912,
+  "sha256": "a11a3f7fc8eb60555e84dbf193301047f07b40f0e38957b8ad5789786987c3a7"
+ },
+ "andre-fina.glb": {
+  "bytes": 2446936,
+  "sha256": "40766a5d08a966934e157013fd658d3b3fc3ef7f2d82acf090c4bd31a7973799"
+ },
+ "andre-leve.glb": {
+  "bytes": 1369040,
+  "sha256": "4d6d88356cc7cdb75eacd0d69462845b4f2e157e4e7634e95e4bb29ae3833d7e"
+ },
+ "tiago-fina.glb": {
+  "bytes": 2382256,
+  "sha256": "d7aacd5bfc1dfb26249b34ca44f31ebd32e3448612c8de4699f04548a5bac729"
+ },
+ "tiago-leve.glb": {
+  "bytes": 1359768,
+  "sha256": "93390434a6eac725ff5b244bbbfbd560757bc2f5f05cb08a9a0d0b137f2b9cbd"
+ },
+ "joao-fina.glb": {
+  "bytes": 2647756,
+  "sha256": "3d5106ac7f6807a67b365143c4cce0a60bba0e3c8a57834081c58f096a1bbed8"
+ },
+ "joao-leve.glb": {
+  "bytes": 1413640,
+  "sha256": "35e6c75ba4f895c1231dffd1ec7f0b3f394983d096d8e15add3d48271859f4d4"
+ }
+}
