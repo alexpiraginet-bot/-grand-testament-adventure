@@ -29,7 +29,7 @@ final class WalkedRays {
         let g = game
         put(p, heading)
         var ray = WalkedRay(from: [p.x, p.z], heading: heading), clock = 0.0, mark = g.hero.pos, marked = 0.0
-        var turn = 0.0, until = 0.0, tries = 0, side = 1.0, best = 0.0
+        var turn = 0.0, until = 0.0, tries = 0, side = 1.0, best = 0.0, doubt = false
         ray.way = [[p.x, p.z]]
         while clock < seconds {
             clock += dt
@@ -42,7 +42,10 @@ final class WalkedRays {
             if along > best + 1.5 { (best, tries) = (along, 0) }
             guard clock - marked >= 0.6 else { continue }
             if distance(mark, g.hero.pos) < 0.18 {
-                if turn == 0 || tries > 6 { ray.stops.append(.init(x: g.hero.pos.x, z: g.hero.pos.z, seconds: clock, cause: cause(at: g.hero.pos, heading + turn))) }
+                let cause = turn == 0 || tries > 6 ? cause(at: g.hero.pos, heading + turn) : ""
+                // While he turns round he also stands for a moment. Only when nothing is there and he still does not get on is it a wall.
+                if cause == "nada", !doubt { (doubt, marked) = (true, clock); continue }
+                if !cause.isEmpty { ray.stops.append(.init(x: g.hero.pos.x, z: g.hero.pos.z, seconds: clock, cause: cause)) }
                 if tries >= 14 { ray.isTrapped = true; break }
                 // Wider each time, first to one hand and then to the other.
                 side = tries % 2 == 0 ? side : -side
@@ -50,7 +53,7 @@ final class WalkedRays {
                 until = clock + 1.4 + 0.35 * Double(tries)
                 tries += 1
             }
-            (mark, marked) = (g.hero.pos, clock)
+            (mark, marked, doubt) = (g.hero.pos, clock, false)
             ray.way.append([g.hero.pos.x, g.hero.pos.z])
         }
         ray.length = distance(p, g.hero.pos)

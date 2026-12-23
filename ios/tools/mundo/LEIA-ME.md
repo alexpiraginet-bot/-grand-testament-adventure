@@ -29,7 +29,8 @@ Ordem: `relevo.mjs` primeiro, `gerar-mundo.mjs` depois.
 ## Povoados
 
 `place` em `mundo.json` é o lugar documentado e `square` é a praça do jogo, no chão mais suave por perto (até 330 m).
-Casas, vielas e estradas são desenho do jogo, não reconstrução arqueológica.
+Casas, vielas e estradas são desenho do jogo, não reconstrução arqueológica. Nazaré, Caná, Naim e Daberate são de calcário claro
+(`Bedrock.swift`: a foto do basalto, clareada); em volta do lago e nos planaltos tudo é de basalto.
 
 | Povoado | Lugar usado | Certeza |
 | --- | --- | --- |
@@ -43,5 +44,10 @@ Casas, vielas e estradas são desenho do jogo, não reconstrução arqueológica
 ## Para trocar o modelo por dados reais
 
 As telhas públicas de elevação (AWS Terrain Tiles, formato terrarium, as mesmas de `tools/build_galilee.py`) cobrem toda a área.
-Baixá-las depende de autorização do Alex. Com elas em disco, `heights()` de `relevo.mjs` passa a ler as telhas em vez das alturas
+Baixá-las depende de autorização do Alex. O quadrado de 61,44 km vai de 32,6041° a 33,1581° N e de 35,2464° a 35,9036° L:
+
+- zoom 12 (32 m por ponto, basta para a grade de 48 m): `terrarium/12/x/y.png`, x de 2449 a 2456 e y de 1647 a 1655, 72 telhas;
+- zoom 13 (16 m por ponto, o do levantamento): x de 4898 a 4913 e y de 3295 a 3310, 256 telhas.
+
+Com elas em disco, `heights()` de `relevo.mjs` passa a ler as telhas em vez das alturas
 aproximadas, e `gerar-mundo.mjs` refaz estradas e casas sobre o chão novo.

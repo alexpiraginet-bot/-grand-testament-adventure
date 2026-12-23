@@ -68,6 +68,7 @@ wsl -d swift-gta -u root -- bash /mnt/d/BentoLabs/00-Ferramentas/swift-wsl/testa
 | `node ios/tools/gerar-referencias.mjs` | regrava os números do TypeScript original, usados nos testes |
 | `node ios/tools/assar-cenario.mjs` | monta a vila com os módulos originais e grava `ios/Assets/cenario.bin`, fora do Git |
 | `node ios/tools/gerar-objetos.mjs` | regrava onde ficam os objetos soltos e como o motor original os move |
+| `node ios/tools/mundo/gerar-mundo.mjs` | regrava povoados e estradas além dos 30 km ([`tools/mundo`](tools/mundo/LEIA-ME.md)) |
 | `node ios/tools/gerar-projeto.mjs` | regrava o projeto do Xcode depois de mudar recursos ou ajustes de compilação |
 | `node ios/tools/mapear-modulos.mjs` | regrava o mapa e aponta módulo novo sem destino |
 | `node ios/tools/importar-corpo.mjs` | copia o corpo novo de Jesus, privado, com bytes e SHA-256 conferidos |
