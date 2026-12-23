@@ -288,14 +288,20 @@ final class MissionBookTests: XCTestCase {
                 if let name = p.ate, e.height(name) == nil, let at = e.at(name) { XCTAssertLessThan(distance(stage.ground.standing(near: at), at), 0.9, "\(file): \(name)"); XCTAssertTrue(stage.ground.isFree(stage.ground.standing(near: at)), "\(file): \(name)") }
             }
             // A lamp stands on the ground and not in a wall, where nobody would see it.
-            for m in s.permanece + s.passos.flatMap({ $0.quadro ?? [] }) where m.lampada != nil {
+            for m in s.permanece + s.passos.flatMap(\.quadro) where m.lampada != nil {
                 if let name = m.em, let at = e.at(name) { XCTAssertFalse(g.world.physics.blocked(at.x, at.z, radius: 0.16), "\(file): the lamp at \(name) stands in something") }
             }
             // A beginning, something to play in the middle, the passage itself, and something that stays.
             XCTAssertGreaterThanOrEqual(s.passos.count, 4, file)
             XCTAssertGreaterThanOrEqual(Set(s.passos.map(\.tipo)).count, 3, "\(file): only one kind of step")
             XCTAssertFalse(s.permanece.isEmpty, "\(file): nothing stays")
-            let lines = s.abertura + s.passos.flatMap { p in p.falas + p.depois + p.alvos.flatMap { $0.depois ?? [] } + p.opcoes.flatMap { $0.falas ?? [] } }
+            var lines = s.abertura
+            for p in s.passos {
+                lines += p.falas
+                lines += p.depois
+                for a in p.alvos { lines += a.depois ?? [] }
+                for o in p.opcoes { lines += o.falas ?? [] }
+            }
             var verses = 0
             for l in lines {
                 let w = try e.words(l)
