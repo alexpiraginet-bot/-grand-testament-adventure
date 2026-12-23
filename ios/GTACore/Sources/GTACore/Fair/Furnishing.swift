@@ -91,7 +91,11 @@ struct Furnishing {
             f.households(homes, near: streets.flatMap { $0 }, share: 0.62, fishing: fishing)
         }
         // ---- the shores of the towns
-        for p in PortSite.all { f.shore(waterline(f.terrain, p.at), near: [Segment(ax: p.at.x, az: p.at.z, bx: p.at.x, bz: p.at.z, r: 0)], within: 90) }
+        for p in PortSite.all {
+            let line = waterline(f.terrain, p.at), harbour = [Segment(ax: p.at.x, az: p.at.z, bx: p.at.x, bz: p.at.z, r: 0)]
+            f.shore(line, near: harbour, within: 90)
+            f.moles(line, near: harbour, within: 110, every: 60)
+        }
         // ---- the roads
         let centers = g.towns.map(\.center), homes = g.homes.map { Vec2($0.plan.x, $0.plan.z) }
         var built = Set<Int>()

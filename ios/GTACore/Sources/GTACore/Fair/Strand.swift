@@ -8,7 +8,9 @@ extension Furnisher {
         guard stages.count == 2 else { return }
         simao(stages[0])
         zebedeu(stages[1])
-        shore(terrain.meta.shoreline.map { Vec2($0[0], $0[1]) }.filter { $0.x < arrival.x + 60 && $0.x > -440 && $0.z > 300 }, near: way, within: 34)
+        let line = terrain.meta.shoreline.map { Vec2($0[0], $0[1]) }.filter { $0.x < arrival.x + 60 && $0.x > -440 && $0.z > 300 }
+        shore(line, near: way, within: 34)
+        moles(line, near: way, within: 40, every: 70)
     }
 
     // MARK: Pieces
@@ -117,6 +119,64 @@ extension Furnisher {
         for i in 0..<count {
             let k = (Double(i) + random.next()) / Double(count), size = scale * (0.55 + 0.9 * random.next()) * (1 - 0.35 * k)
             rock(stage.place(mix(from.o, to.o, k) + (random.next() - 0.5) * 2.6, mix(from.a, to.a, k) + (random.next() - 0.5) * 2.6), size, random.next() * 6.28)
+        }
+    }
+
+    /// A mole of the first century: unworked boulders of basalt piled up from the bed of the lake, three across, low over the water.
+    /// Bent sideways by `bend` at its head. False where something else lies or the lake is not fit for it.
+    private mutating func mole(_ stage: CallingStage, length: Double, bend: Double) -> Bool {
+        let steps = Int(length / 0.72)
+        // Its own numbers, so that the rest of the beach stays where it was.
+        var dice = SeededRandom(UInt32(truncatingIfNeeded: Int(stage.at.x * 7) &* 73 &+ Int(stage.at.z * 7)))
+        func middle(_ o: Double) -> Vec2 { stage.place(o, bend * (o / length) * (o / length)) }
+        // All of it or nothing: half a mole would look like a wreck.
+        for i in 0...steps {
+            let p = middle(Double(i) * 0.72 - 0.6), bed = terrain.heightAt(p)
+            guard bed > -2.6, bed < 0.5, plot.isFree(Footprint(x: p.x, z: p.z, hx: 1.3, hz: 1.3, rot: 0), 0.2) else { return false }
+        }
+        func boulder(_ p: Vec2, _ y: Double, _ size: Double) {
+            let turn = Rotation3(yaw: dice.next() * 6.28) * .aroundX((dice.next() - 0.5) * 0.3) * .aroundZ((dice.next() - 0.5) * 0.3)
+            let wide = Float(size * (0.92 + 0.3 * dice.next())), high = Float(size * 0.78), deep = Float(size * (0.92 + 0.3 * dice.next()))
+            let shape = "Feira / rocha \(1 + Int(dice.next() * 3.99))", tone: UInt32 = [0xffffff, 0xe4e2de, 0xf4ece0][Int(dice.next() * 2.99)]
+            dressing.layBoth(shape, at: Point3(p, y: y), turn, size: Float3(wide, high, deep), tone: tone, change: 40, far: 420)
+        }
+        for i in 0...steps {
+            let o = Double(i) * 0.72 - 0.6, end = Double(i) / Double(steps)
+            for row in [-1.0, 0, 1] {
+                let side = row * (0.74 - 0.12 * end) + (dice.next() - 0.5) * 0.22, q = middle(o + (dice.next() - 0.5) * 0.26)
+                let p = Vec2(q.x + stage.along.x * side, q.z + stage.along.z * side), bed = terrain.heightAt(p), size = 0.56 + 0.2 * dice.next()
+                // The tops make a path; the ones at the sides lie a little lower.
+                let top = 0.44 - 0.16 * abs(row) + 0.1 * dice.next(), y = max(bed - 0.1, top - 0.62 * size)
+                boulder(p, y, size)
+                // What carries them where the lake is deeper than one stone.
+                if row != 0, y - bed > 0.35 { boulder(Vec2(p.x + stage.along.x * row * 0.42, p.z + stage.along.z * row * 0.42), bed - 0.05, 0.8 + 0.3 * dice.next()) }
+            }
+            guard i % 2 == 0 else { continue }
+            let p = middle(o + 0.36), bed = terrain.heightAt(p), turn = atan2(-stage.out.z, stage.out.x)
+            let body = Obstacle(x: p.x, z: p.z, hx: 0.78, hz: 1.02, rot: turn, bottom: bed - 1, top: max(bed, 0) + 0.46)
+            dressing.stop(body)
+            plot.take(Footprint(x: p.x, z: p.z, hx: 0.9, hz: 1.3, rot: turn))
+        }
+        return true
+    }
+
+    /// The moles of a shore, one for every so many metres where a way passes near. Asked for last: they take what the boats leave.
+    mutating func moles(_ line: [Vec2], near way: [Segment], within reach: Double, every gap: Double) {
+        var since = gap, k = 0
+        for (a, b) in zip(line, line.dropFirst()) {
+            let length = distance(a, b)
+            guard length > 0.5, length < 40 else { continue }
+            let tangent = Vec2((b.x - a.x) / length, (b.z - a.z) / length)
+            for step in 0..<max(1, Int(length / 2)) {
+                since += min(2, length)
+                guard since > gap else { continue }
+                let t = (Double(step) + 0.5) * 2, at = Vec2(a.x + tangent.x * min(t, length), a.z + tangent.z * min(t, length))
+                guard way.contains(where: { pathDistance($0, at) < reach }) else { continue }
+                let stage = CallingStage(terrain, at: at, tangent: tangent), long = 19 + Double(k * 7 % 8)
+                // Out there a boat has to float: the lake is shallow here for twenty metres.
+                guard terrain.heightAt(stage.place(long)) < -0.42 else { continue }
+                if mole(stage, length: long, bend: Double(k * 5 % 7) * 1.4 - 4) { since = 0; k += 1 }
+            }
         }
     }
 
