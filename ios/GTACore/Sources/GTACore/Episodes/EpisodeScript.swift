@@ -81,8 +81,8 @@ public struct EpisodeStep: Decodable, Sendable {
         case cena
     }
     /// `mao` and `maos` rest on `parte`; `erguer` takes a hand and raises whoever lies or sits; `ordem` is the arm that commands,
-    /// `convite` the open hand that calls somebody.
-    public enum Gesture: String, Decodable, Sendable { case mao, maos, erguer, ordem, convite, bencao, partir, orar }
+    /// `convite` the open hand that calls somebody; with `ensinar` his open hand goes with his words.
+    public enum Gesture: String, Decodable, Sendable { case mao, maos, erguer, ordem, convite, bencao, partir, orar, ensinar }
     /// Somebody of `cada` or of `procurar`.
     public struct Target: Decodable, Sendable {
         public let quem: String
