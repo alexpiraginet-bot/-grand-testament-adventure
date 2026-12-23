@@ -64,7 +64,10 @@ final class ManOfBethsaida: EpisodeScene {
         guard let man else { return }
         switch step.id {
         case "fora" where play.phase == .play: lead(man, dt)
-        case "arvores", "clareza": seen += dt
+        case "arvores", "clareza":
+            seen += dt
+            // From Jesus to the others, unless the player looks around himself.
+            if seen > (step.id == "arvores" ? 3.4 : 6.2), game.lookIdle > 0.8 { game.yaw += clamp(turnBetween(game.yaw, aside), -0.42 * dt, 0.42 * dt) }
         case "primeira" where !isApart && !game.care.isActive: if man.isUp { apart(man) }
         default: break
         }
@@ -142,17 +145,21 @@ final class ManOfBethsaida: EpisodeScene {
         let h = game.hero.pos, d = max(0.1, distance(man.pos, h)), k = 1.75 / d
         man.go(to: stage.ground.standing(near: Vec2(h.x + (man.pos.x - h.x) * k, h.z + (man.pos.z - h.z) * k)), pace: 0.5, within: 0.2, facing: heading(from: man.pos, to: h))
     }
-    /// The neighbours at the last house go up and down.
+    /// The neighbours have come nearer and go up and down on one side.
     private func wander() {
         guard let g = play.group("vizinhos"), let man else { return }
         g.rest()
         for (i, p) in g.members.enumerated() {
-            let side = i % 2 == 0 ? 1.0 : -1.0, far = 5.5 + Double(i % 5) * 1.5
-            let a = Vec2(man.pos.x - side * (2.6 + Double(i % 3)), man.pos.z - far), b = Vec2(man.pos.x + side * (3 + Double(i % 4)), man.pos.z - far - 0.6)
-            p.go(to: stage.ground.standing(near: a), pace: 1.3)
-            p.after(4.5) { [weak p, stage] in p?.go(to: stage.ground.standing(near: b), pace: 0.8) }
+            let far = 4.6 + Double(i % 4) * 1.3, turn = aside + (Double(i % 7) - 3) * 0.13, back = aside + (3 - Double(i % 7)) * 0.13
+            func at(_ a: Double, _ d: Double) -> Vec2 { stage.ground.standing(near: Vec2(man.pos.x + sin(a) * d, man.pos.z - cos(a) * d)) }
+            p.watches = .nobody
+            p.go(to: at(turn, far), pace: 1.6)
+            p.after(6) { [weak p] in p?.go(to: at(back, far + 0.4), pace: 0.8) }
+            p.after(11.5) { [weak p] in p?.go(to: at(turn, far + 0.2), pace: 0.8) }
         }
     }
+    /// Where the others are, seen by him: to the right of Jesus.
+    private var aside: Double { man.map { heading(from: $0.pos, to: game.hero.pos) + 0.85 } ?? 0 }
 
     override var senses: SceneSenses {
         guard play.step.id == "arvores" || play.step.id == "clareza", play.phase == .play, let man else { return SceneSenses() }
