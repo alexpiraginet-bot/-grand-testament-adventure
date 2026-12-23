@@ -1621,3 +1621,25 @@ Horas e tokens: **sem medição**.
 
 Evidências locais: `shots/ios-2026-12-23/` (`tunica-na-parede.jpg`, `discipulos-antes-agora.jpg`, `doze-novos.jpg`, `texturas-antes-e-agora.jpg`, `pocas-antes-e-agora.jpg`). Em iPhone físico: **sem medição**.
 Horas e tokens: **sem medição**.
+
+## 23/12/2026 · iPhone em Swift: a casa de Jesus, o dia que passa e o sono (Claude, ramo `claude/ios-casa`)
+
+Pedido de Alex: Jesus ter a própria casa, com cama e uma estrutura completa, onde possa dormir à noite para o dia recomeçar.
+
+- **A casa:** uma das moradas de Cafarnaum perto do começo, sem outro morador, marcada no mapa. Tem cama de madeira com palha, manta de lã e manto
+  enrolado como travesseiro, lamparina, mesa baixa com pão, arca, prateleira, bacia, talhas e um canto com bancada e ferramentas. O jogo diz uma vez,
+  como "Narrativa do jogo", que Mateus 4:13 e Marcos 2:1 falam de Cafarnaum e que ninguém sabe qual era a casa. Os versículos não são citados, porque
+  o texto deles ainda não está nos dados do repositório.
+- **O dia passa:** cerca de 29 minutos de jogo por dia inteiro. Sol, sombra, céu, lua e lamparinas seguem a hora. As bancas fecham ao pôr do sol e
+  recolhem a mercadoria; quem o jogador vê anda até uma porta, e ninguém some à vista. "O dia passa enquanto você joga", em Ajustes, desliga isso.
+- **O sono:** à noite, "Deitar-se". Ele senta na borda, deita de costas e puxa a manta, que toma a forma do corpo. A chama baixa, o céu gira sobre os
+  telhados em poucos segundos e ele se levanta ao amanhecer. O dia novo repõe vasos quebrados, coisas espalhadas, mercadoria e azeite, sorteia o
+  tempo e conta os dias no progresso. Um progresso antigo abre sem esse registro.
+- **Tentativas corrigidas:** a sala estava preta de dia, porque nada levava a luz do pátio para dentro; agora a passagem ilumina o quarto. Moradores
+  parados na frente do jogador nunca iam embora, e um que não achava caminho sumia. O baú e um cesto fechavam dois cantos do quarto. A câmera da noite
+  ficava atrás de uma palmeira.
+- **O que falta:** só a cama desta casa serve para dormir. Com a manta ainda baixa, a ponta do manto pende sobre a borda da cama.
+- **Falhas que já existiam no commit de partida** (`5b2dbca`), conferidas numa cópia dele: `testRocksOfTheWorkshopReplaceTheBallsOfTheShore` e
+  `testHeRidesTheDonkeyThroughTheStreet`. Não foram tratadas aqui.
+
+As imagens são da prévia do PC, não de um iPhone. Em iPhone físico: **sem medição**. Horas e tokens: **sem medição**.
