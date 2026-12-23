@@ -81,10 +81,14 @@ open class StreetScene {
     open func update(_ dt: Double, isFree: Bool) {}
     open func offers() -> [SceneOffer] { [] }
     open func took(_ offer: String) {}
+    /// What the button says while his hands are at work for this scene. As long as the finger stays on it, `game.isHolding` is true.
+    open var grip: SceneOffer? { nil }
     /// Places for the map and the round radar.
     open var pins: [MapPin] { [] }
     /// The words of the moment: a verse, or the game. nil shows nothing.
     open var line: SpokenWords? { nil }
+    /// What a neighbour of the streets answers to a greeting instead of his usual words. nil: he knows nothing.
+    open func hearsay(_ r: Resident) -> String? { nil }
     /// What is remembered in the save. Begin the key with the name of the class.
     public func recall(_ key: String) -> String? { game.episodes?.record[key] }
     public func remember(_ key: String, _ value: String?) { game.episodes?.record[key] = value }

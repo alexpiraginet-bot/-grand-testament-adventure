@@ -112,6 +112,8 @@ public final class GameSimulation {
     public let motion = Traversal()
     public internal(set) var missions = MissionState()
     public internal(set) var save: Save
+    /// The finger stays on the button.
+    public internal(set) var isHolding = false
     public internal(set) var target: ActionTarget?
     public var action: Action? { target?.action }
     /// The things that can be pushed, taken and thrown, and the people of the streets. Tests of the bare world have neither.
@@ -494,6 +496,7 @@ public final class GameSimulation {
         brushed = 0
         look(input, dt)
         let playing = missions.phase != .intro
+        isHolding = playing && input.actionHeld
         let jump = prepare(dt, input), space = travel(playing)
         seekPath()
         float(dt)
