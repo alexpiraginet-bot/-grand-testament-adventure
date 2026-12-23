@@ -32,7 +32,10 @@ public final class AnimalLife {
     public private(set) var petting: PettingHand?
     public private(set) var rider: RiderState?
 
-    private let herd: AnimalHerd, motion: AnimalMotion, isPerson: AnimalGround.Occupied
+    private let herd: AnimalHerd, isPerson: AnimalGround.Occupied
+    private var motion: AnimalMotion
+    /// Where somebody is whom the animals fear.
+    var frights: [Vec2] = []
     private var shown: [Animal] = [], seen: Set<String> = [], met: Set<String> = []
     private var sound = AnimalSound()
     /// Where he left the street or comes back to it, and where that was beside the donkey when this way began. Nil in the saddle.
@@ -152,6 +155,7 @@ public final class AnimalLife {
         care.tick(delta, hero.pos)
         let walker = hero.isOnFoot && !trip.isActive ? Passerby(pos: hero.pos, y: hero.y, vx: hero.vx, vz: hero.vz, reserved: bond.reserved, called: care.calling ?? bond.waiting) : nil
         let discs = trip.bodies()
+        motion.frights = frights
         motion.step(animals, around: hero.pos, hero: walker, ridden: trip.animal, delta) { [isPerson] x, z, r in
             isPerson(x, z, r) || discs.contains { squared($0.pos, Vec2(x, z)) < (r + $0.radius) * (r + $0.radius) }
         }

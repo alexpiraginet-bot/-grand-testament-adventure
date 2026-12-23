@@ -102,7 +102,8 @@ extension GameSimulation {
                 did(Deed(id: "work:take-prop"))
             }
         case .talk(let id):
-            if let r = people?.crowd.greet(id) { talk.greet(r, label: StreetCrowd.label(r)) }
+            guard let r = people?.crowd.greet(id) else { break }
+            if let news = episodes?.hearsay(r) { talk.tell(SpokenLine(speaker: StreetCrowd.label(r), text: news), r, readingTime(news)) } else { talk.greet(r, label: StreetCrowd.label(r)) }
         case .gift(let id):
             if let r = people?.crowd.greet(id), let line = market?.offer(StreetCrowd.label(r)) {
                 talk.thank(line, r, 4.1)
@@ -135,7 +136,7 @@ extension GameSimulation {
     /// What he can do here, with the people of the lake. The basket within reach comes first, an offer of help comes last.
     func candidates() -> [ActionTarget] {
         neighbours?.look(waterContext, ride?.others, time: time)
-        if care.isActive { return [] }
+        if care.isActive { return episodes?.grips() ?? [] }
         let scene: (first: [ActionTarget], last: [ActionTarget]) = hasFreeHands && !draw.isActive ? episodes?.targets() ?? ([], []) : ([], [])
         if let list = exclusive() { return scene.first + list + scene.last }
         return scene.first + around() + scene.last

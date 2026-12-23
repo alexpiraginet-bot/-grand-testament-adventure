@@ -186,6 +186,10 @@ public final class Care {
         if phase == .approach { end() } else if phase == .hold, age > 0.8, plan?.act != .raise { (phase, age) = (.release, 0) }
     }
     func reset() { plan = nil; (phase, weight, knee, glow) = (.off, 0, 0, 0) }
+    /// The gesture ends now, for a scene that holds it as long as the player does (`Plan.hold` without end).
+    public func finish() { if phase == .hold, plan?.act != .raise { (phase, age) = (.release, 0) } }
+    /// He touches him, or his word is heard: the gesture is there and stays.
+    public var isHolding: Bool { phase == .hold }
     /// He could not come near enough.
     var onGiveUp: (() -> Void)?
     private func giveUp(_ hero: Vec2) {

@@ -41,6 +41,8 @@ public struct StagePicture {
     public var joints: [Int: [Mat4]] = [:]
     public var cords: [CordSegment] = []
     public var lamps: [StageLamp] = []
+    /// The cold shade and the dust around those who are tormented.
+    public var glooms: [Gloom] = []
     public init() {}
 }
 
@@ -49,6 +51,8 @@ public struct StageLamp: Sendable {
     /// The ground under its foot.
     public let at: Point3
     public let heading: Double
+    /// 0 burns quietly, 1 is a flame that ducks and almost dies, as if somebody kept passing before it.
+    public var unrest = 0.0
     static let radius = 0.2
 }
 
@@ -64,6 +68,8 @@ public final class Stage {
     public private(set) var mats: [Mat] = []
     public private(set) var lamps: [String: StageLamp] = [:]
     public private(set) var props: [String: Mat] = [:]
+    /// Things of wood and reed that scenes leave on the ground or in the hands of somebody, made anew in every picture.
+    private var things: [String: () -> [CordSegment]] = [:]
     public private(set) var picture = StagePicture()
     /// The figures whose close-up is loaded.
     var portraits: Set<String> = []
@@ -85,7 +91,7 @@ public final class Stage {
         var number = -1001 - Int(name.utf8.reduce(UInt32(2_166_136_261)) { ($0 ^ UInt32($1)) &* 16_777_619 } % 900_000)
         while people.contains(where: { $0.id == number }) { number -= 1 }
         let p = Vec2(p.x, p.z), who = StagedPerson(name: name, id: number, look: look, figure: body, at: p, y: y ?? ground.floor(p.x, p.z), heading: heading, posture: posture, bearings: bearings)
-        if posture == .stooped { who.upright = .stooped }
+        if posture == .stooped || posture == .bent { who.upright = posture }
         if let y { who.rests(on: y, over: ground.floor(p.x, p.z)) }
         if !isSudden { who.fade = 0 }
         people.append(who)
@@ -98,7 +104,7 @@ public final class Stage {
         if isSudden { who.fade = 0 }
         if who.fade <= 0 { people.removeAll { $0 === who } }
     }
-    public func clear() { (people, gatherings, litters, mats, lamps, props, picture) = ([], [], [], [], [:], [:], StagePicture()) }
+    public func clear() { (people, gatherings, litters, mats, lamps, props, things, picture) = ([], [], [], [], [:], [:], [:], StagePicture()) }
 
     public func gather(_ people: [StagedPerson]) -> Gathering {
         let g = Gathering(people, ground) { [unowned self] in
@@ -120,6 +126,11 @@ public final class Stage {
     public func lamp(_ name: String, at p: Vec2?, y: Double? = nil, heading: Double = 0) {
         lamps[name] = p.map { StageLamp(at: Point3($0, y: y ?? ground.floor($0.x, $0.z)), heading: heading) }
     }
+    /// How restlessly a lamp burns.
+    public func disturb(_ name: String, _ unrest: Double) { lamps[name]?.unrest = clamp(unrest) }
+    /// A staff that was left, a mat under an arm. The closure is asked after the bodies of the picture stand; nil takes it away.
+    func put(_ name: String, _ thing: (() -> [CordSegment])?) { things[name] = thing }
+    func has(_ name: String) -> Bool { things[name] != nil }
     /// A stretcher with the four who carry it and the one who lies on it.
     public func litter(_ bearers: [StagedPerson], with patient: StagedPerson?, at p: Vec2, heading: Double, isUp: Bool) -> Litter {
         let l = Litter(bearers, patient, ground, at: p, heading: heading, isUp: isUp)
@@ -165,7 +176,7 @@ public final class Stage {
     }
 
     /// Where they stand, for those who walk around them.
-    var bodies: [Companion] { people.filter { $0.isSolid && !$0.isLeaving }.map { Companion(pos: $0.pos, radius: $0.posture.isLow ? 0.42 : 0.33) } }
+    var bodies: [Companion] { people.filter { $0.isSolid && !$0.isLeaving }.map { Companion(pos: $0.pos, radius: $0.berth ?? ($0.posture.isLow ? 0.42 : 0.33)) } }
     /// Somebody of a scene stands or lies there.
     func occupied(_ x: Double, _ z: Double, radius: Double, but who: StagedPerson? = nil) -> Bool {
         if lamps.values.contains(where: { hypot($0.at.x - x, $0.at.z - z) < radius + StageLamp.radius }) { return true }
@@ -212,8 +223,9 @@ public final class Stage {
 
     /// Nobody is there: nothing is drawn.
     func rest() {
-        if !picture.people.isEmpty || !picture.cords.isEmpty || picture.lamps.count != lamps.count { picture = StagePicture() }
+        if !picture.people.isEmpty || !picture.cords.isEmpty || !things.isEmpty || picture.lamps.count != lamps.count { picture = StagePicture() }
         picture.lamps = Array(lamps.values)
+        for t in things.values { picture.cords += t() }
     }
 
     /// After the hero has moved. With `dt` 0 nobody moves.
@@ -260,7 +272,9 @@ public final class Stage {
             picture.people.append(p.drawn)
             picture.joints[p.id] = p.actor.staged
             if p.hasStaff { picture.cords += staff(of: p) }
+            if p.marks.gloom > 0.02 { picture.glooms.append(Gloom(of: p, ground)) }
         }
+        for t in things.values { picture.cords += t() }
         for m in mats + Array(props.values) where distance(m.at, seen) < 45 { picture.cords += m.cords }
         picture.lamps = Array(lamps.values)
         for l in litters where distance(l.pos, seen) < 60 { picture.cords += l.cords }

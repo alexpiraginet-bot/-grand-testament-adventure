@@ -80,6 +80,10 @@ public final class StagedPerson {
     public var isSolid = true
     /// A staff from the hand of `.staff` to the ground.
     public var hasStaff = false
+    /// How much room the people of the streets leave around him, in metres. nil is that of anybody.
+    public var berth: Double?
+    /// What suffering has left on him: a cold shade, dust, torn cloth, sores.
+    public var marks = BodyMarks()
     /// The group that he belongs to moves him.
     weak var gathering: Gathering?
     /// Whom he holds in his arms: these two do not make room for each other.
@@ -435,6 +439,7 @@ public final class StagedPerson {
         if let cargo, let frame = actor.basket { basket = DrawnBasket(kind: cargo, level: actor.level < 3 ? 1 : 2, transform: actor.root * frame) }
         var p = DrawnPerson(id: id, figure: figure, palette: look.palette, position: Point3(pos, y: y), heading: heading, level: actor.level, root: actor.root, basket: basket)
         p.fade = Float(fade)
+        p.marks = marks
         return p
     }
 }
