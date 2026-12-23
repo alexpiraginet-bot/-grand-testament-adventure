@@ -370,7 +370,7 @@ vertex LandVaryings landVertex(uint id [[vertex_id]], const device LandVertex *v
 /// How much road there is here, and in y how trodden the ground around the houses of a town: `roadMask` of src/galilee-land-surface.ts. The first picture says which page of the second one holds this square.
 static float2 roadAt(float2 xz, constant Frame &f, texture2d<float> lookup, texture2d<float> coverage) {
     float half_ = f.roads.x * f.roads.y * 0.5;
-    if (f.roads.x <= 0 || any(abs(xz) > half_)) return 0;
+    if (f.roads.x <= 0 || !all(abs(xz) <= half_)) return 0;
     float2 square = clamp((xz + half_) / f.roads.x, 0.0, f.roads.y - 0.0001f);
     float2 page = round(lookup.read(uint2(square)).rg * 255);
     float2 texel = page * f.roads.w + fract(square) * f.roads.z + 2;
@@ -518,7 +518,7 @@ struct Posts { float2 a, b, c, d, k; float squares; };
 /// Beyond its edge the wider land goes on as its own mirror, as `fold` in GTACore/Galilee/WiderField.swift.
 static Posts postsAround(float2 p, bool beyond, texture2d<float> region) {
     float side = beyond ? widerSide : regionSide, last = float(region.get_width()) - 1;
-    if (beyond && any(abs(p) > widerSide * 0.5)) {
+    if (beyond && !all(abs(p) <= widerSide * 0.5)) {
         float2 t = p + widerSide * 0.5;
         t -= 2 * widerSide * floor(t / (2 * widerSide));
         p = min(t, 2 * widerSide - t) - widerSide * 0.5;
@@ -534,7 +534,7 @@ static Posts postsAround(float2 p, bool beyond, texture2d<float> region) {
 static float2 blend(Posts o, float2 k) { return mix(mix(o.a, o.b, k.x), mix(o.c, o.d, k.x), k.y); }
 
 /// Whether the wider land rules here, below the region in the same picture.
-static bool isBeyond(float2 p, texture2d<float> region) { return region.get_height() > region.get_width() && any(abs(p) > regionSide * 0.5); }
+static bool isBeyond(float2 p, texture2d<float> region) { return region.get_height() > region.get_width() && !all(abs(p) <= regionSide * 0.5); }
 
 /// Metres to the water of the lake (GTACore/Shore/Inland.swift).
 static float inlandAt(float2 p, constant Frame &f, texture2d<float> heights, texture2d<float> region) {
@@ -1666,7 +1666,7 @@ static float landAt(Posts o) {
 static float groundAt(float2 p, constant Frame &f, texture2d<float> heights, texture2d<float> region) {
     if (all(abs(p) < f.skyLight.w * 0.5)) return triangleAt((p / f.skyLight.w + 0.5) * (f.groundLight.w - 1), heights);
     bool beyond = isBeyond(p, region);
-    if (f.origin.w <= 0 || (!beyond && any(abs(p) >= regionSide * 0.5))) return -6;
+    if (f.origin.w <= 0 || (!beyond && !all(abs(p) < regionSide * 0.5))) return -6;
     float y = landAt(postsAround(p, beyond, region));
     // The first 48 m bend to the edge of the region, which has twice as many posts.
     float2 q = clamp(p, -regionSide * 0.5, regionSide * 0.5), away = abs(p - q) / 48;

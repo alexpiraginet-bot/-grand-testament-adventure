@@ -64,6 +64,9 @@ public final class LoosePieces {
     private let rest: [ObjectView]
     private var moved: Set<Int> = []
 
+    /// The pieces of the wells of the dressing that give way to the moving ones (WellPicture.swift).
+    let wells: [(index: Int, rest: SceneryInstance)]
+
     /// Call it before anything moves: the places of the objects now are where the drawing was made. `dressing` is what the
     /// renderer draws after the instances of the file.
     public init(_ s: SceneryFile, _ dressing: Dressing = Dressing(), _ objects: ObjectPhysics) throws {
@@ -80,6 +83,11 @@ public final class LoosePieces {
             }
         }
         let first = s.instances.count / SceneryFile.instanceStride, laid = dressing.chunks(s, first: first)
+        var wells: [(index: Int, rest: SceneryInstance)] = []
+        for chunk in laid.chunks where WellPicture.still.contains(chunk.name) {
+            for i in chunk.instanceStart..<chunk.instanceStart + chunk.instanceCount { wells.append((i, laid.instances[i - first])) }
+        }
+        self.wells = wells
         for (c, chunk) in laid.chunks.enumerated() where chunk.isMovable {
             for i in chunk.instanceStart..<chunk.instanceStart + chunk.instanceCount {
                 let own = laid.instances[i - first], link = Int(own.scale.w)

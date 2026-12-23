@@ -82,7 +82,7 @@ final class SceneAssets: @unchecked Sendable {
         boats = try BoatShapes(scenery)
         shore = try ShoreShapes(scenery)
         food = try AnimalFoodShapes(scenery)
-        well = try WellPicture(scenery, wells: wells)
+        well = try WellPicture(scenery, wells: wells, loose: loose)
         guard let rope = scenery.chunks.first(where: { $0.name == "Poço / volta" }) else { throw LoadError("Falta a corda do poço no cenário.") }
         wellRope = rope.material
         coverField = CoverField(world.terrain, scenery.solids.cover(world.routes), region: world.galilee)

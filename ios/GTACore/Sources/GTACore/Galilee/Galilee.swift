@@ -13,8 +13,9 @@ public struct GalileeTown: Sendable {
 public final class Galilee {
     /// The ground of the village, now with the region around it.
     public let terrain: Terrain
-    /// The roads between the towns.
+    /// The roads between the towns: first those of the lake, then those that lead into the wider land.
     public let roads: [GalileeRoad]
+    let roadsOfTheLake: Int
     /// The roads and the trails from the market, for walkers and the map.
     public let network: RoadNetwork
     public let towns: [GalileeTown]
@@ -64,7 +65,9 @@ public final class Galilee {
             terrain.widen(try WiderField(relief, region: region))
         }
         self.terrain = terrain
-        self.roads = try GalileeRoad.catalogue(roads) + (wide?.trails ?? [])
+        let around = try GalileeRoad.catalogue(roads)
+        roadsOfTheLake = around.count
+        self.roads = around + (wide?.trails ?? [])
         network = RoadNetwork(self.roads + GalileeRoad.access)
         let file = try JSONDecoder().decode(File.self, from: places)
         var id = file.firstHome
@@ -91,19 +94,22 @@ public final class Galilee {
         hills = file.hills
     }
 
-    /// The measures of `marketLayout`.
     private static func station(_ id: Int, _ s: File.Stall) -> Station {
-        let well = s.kind == .well, seat = s.kind == .seat, frame = s.frame
+        station(id, s.kind, s.frame, y: s.y, bottom: s.bottom, canopy: s.canopy, district: s.district)
+    }
+    /// The measures of `marketLayout`.
+    static func station(_ id: Int, _ kind: Service, _ frame: Frame, y: Double, bottom low: Double, canopy: Bool, district: String) -> Station {
+        let well = kind == .well, seat = kind == .seat
         func solid(_ x: Double, _ z: Double, _ hx: Double, _ hz: Double, _ bottom: Double, _ top: Double) -> Obstacle {
             let p = buildingPoint(frame, x, z)
             return Obstacle(x: p.x, z: p.z, hx: hx, hz: hz, rot: frame.rot, bottom: bottom, top: top)
         }
-        let foot = s.bottom + 0.09
-        var colliders = [solid(0, 0, well ? 0.832 : seat ? 0.858 : 1.107, well ? 0.832 : seat ? 0.24 : 0.464, s.bottom, s.y + (well ? 0.94 : seat ? 0.474 : 0.879))]
-        if s.canopy { for i in [-1.236, 1.236] { for j in [-0.94, 0.94] { colliders.append(solid(i, j, 0.069, 0.069, foot, s.y + 2.44)) } } }
-        if well { for i in [-0.823, 0.823] { colliders.append(solid(i, 0, 0.094, 0.094, foot, s.y + 2.29)) } }
-        return Station(id: id, kind: s.kind, frame: frame, y: s.y, merchant: well || seat ? nil : buildingPoint(frame, 0, -0.951),
-                       approach: buildingPoint(frame, 0, well ? 1.54 : seat ? 0.97 : 1.22), colliders: colliders, canopy: s.canopy, district: s.district)
+        let foot = low + 0.09
+        var colliders = [solid(0, 0, well ? 0.832 : seat ? 0.858 : 1.107, well ? 0.832 : seat ? 0.24 : 0.464, low, y + (well ? 0.94 : seat ? 0.474 : 0.879))]
+        if canopy { for i in [-1.236, 1.236] { for j in [-0.94, 0.94] { colliders.append(solid(i, j, 0.069, 0.069, foot, y + 2.44)) } } }
+        if well { for i in [-0.823, 0.823] { colliders.append(solid(i, 0, 0.094, 0.094, foot, y + 2.29)) } }
+        return Station(id: id, kind: kind, frame: frame, y: y, merchant: well || seat ? nil : buildingPoint(frame, 0, -0.951),
+                       approach: buildingPoint(frame, 0, well ? 1.54 : seat ? 0.97 : 1.22), colliders: colliders, canopy: canopy, district: district)
     }
 
     /// Footprints of the houses of the towns, then of their steps.

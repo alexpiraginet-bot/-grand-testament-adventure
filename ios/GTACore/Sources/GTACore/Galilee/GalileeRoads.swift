@@ -94,6 +94,7 @@ public struct GalileeSite: Equatable, Sendable {
     public static let everywhere = all + beyond
     /// Those that stand on this ground.
     static func known(on terrain: Terrain) -> [GalileeSite] { terrain.wider != nil ? everywhere : all }
+    var isBeyond: Bool { Self.beyond.contains { $0.id == id } }
     /// Fish and nets belong to the towns at the lake.
     var isAtTheLake: Bool { !["chorazin", "nazareth", "cana", "nain", "daberath", "gadara"].contains(id) }
 }

@@ -1,0 +1,117 @@
+// The places beyond the first region: they are furnished, people live there and somebody is on every road.
+import Foundation
+import XCTest
+@testable import GTACore
+
+final class WiderTownsTests: XCTestCase {
+    private static var shared: GameSimulation?
+    private func visit() throws -> GameSimulation {
+        if let g = Self.shared { return g }
+        let g = try GameVillageTests.game(region: true, wide: true, begins: false)
+        g.visit(resume: false, now: 1)
+        Self.shared = g
+        return g
+    }
+    private func new(_ g: GameSimulation) throws -> [GalileeTown] { try XCTUnwrap(g.world.galilee).towns.filter { $0.site.isBeyond } }
+    /// The roads into the wider land.
+    private func trails(_ g: GameSimulation) throws -> ArraySlice<GalileeRoad> { let l = try XCTUnwrap(g.world.galilee); return l.roads.dropFirst(l.roadsOfTheLake) }
+
+    func testEachNewTownHasItsMarketItsWorkAndItsPeople() throws {
+        let g = try visit(), people = try XCTUnwrap(g.people).crowd.people, towns = try new(g)
+        XCTAssertEqual(Set(towns.map(\.site.id)), ["nazareth", "cana", "nain", "daberath", "gadara", "gergesa"])
+        for t in towns {
+            let c = t.center, id = t.site.id
+            func count<T>(_ all: [T], _ reach: Double, _ at: (T) -> Vec2) -> Int { all.filter { distance(at($0), c) < reach }.count }
+            XCTAssertGreaterThan(count(g.world.stalls, 300) { Vec2($0.x, $0.z) }, 25, id)
+            XCTAssertGreaterThan(count(g.world.dressing.monuments, 400) { Vec2($0.frame.x, $0.frame.z) }, 5, id)
+            XCTAssertGreaterThan(count(people, 300) { $0.pos }, 300, id)
+            XCTAssertGreaterThan(count(people.filter { $0.purpose == .labour }, 400) { $0.pos }, 8, "\(id): nobody works in its fields")
+            XCTAssertEqual(g.world.stalls.filter { $0.kind == .well && distance(Vec2($0.x, $0.z), c) < 60 }.count, 1, "\(id) has one well in its square")
+        }
+        // Fish and nets are only for the town at the lake.
+        XCTAssertTrue(try XCTUnwrap(towns.first { $0.site.id == "gergesa" }).site.isAtTheLake)
+    }
+
+    /// Ovens, mills and jars are solid: what holds him in a room has to be there to see.
+    func testNothingSolidInTheNewHousesIsInvisible() throws {
+        let g = try visit()
+        var drawn: Set<SIMD3<Int>> = []
+        func key(_ p: Vec2, _ kind: Int) -> SIMD3<Int> { SIMD3(Int((p.x * 4).rounded()), Int((p.z * 4).rounded()), kind) }
+        let kinds = ["water", "grain", "oven", "mill", "lamp", "mat"]
+        for (shape, list) in g.world.dressing.lists { if let k = kinds.firstIndex(where: { shape.name == "Casa / " + $0 }) { for i in list { drawn.insert(key(Vec2(Double(i.x), Double(i.z)), k)) } } }
+        var seen = 0
+        for h in try new(g).flatMap(\.homes) {
+            for f in h.fixtures {
+                guard let k = kinds.firstIndex(of: f.kind.rawValue) else { XCTFail(f.kind.rawValue); continue }
+                let p = buildingPoint(h.plan, f.x, f.z), near = [-0.1, 0, 0.1].flatMap { x in [-0.1, 0, 0.1].map { Vec2(p.x + x, p.z + $0) } }
+                XCTAssertTrue(near.contains { drawn.contains(key($0, k)) }, "\(f.kind) at \(p)")
+                seen += 1
+            }
+        }
+        XCTAssertGreaterThan(seen, 3000)
+    }
+
+    /// He walks up to the well of every new square and to those on the way, and drinks from them.
+    func testHeDrawsWaterFromTheNewWells() throws {
+        let g = try visit(), towns = try new(g).map(\.center)
+        let wells = g.world.stalls.filter { $0.kind == .well }, squares = wells.filter { w in towns.contains { distance($0, Vec2(w.x, w.z)) < 60 } }, road = wells.filter { $0.district == "Estrada" }
+        XCTAssertEqual(squares.count, 6)
+        XCTAssertTrue(road.contains { distance(Vec2($0.x, $0.z), Vec2(-17248, 21640)) < 90 }, "water at the top of Mount Tabor")
+        XCTAssertGreaterThan(road.count, 40)
+        var filled = 0
+        for w in squares + road.enumerated().filter({ $0.offset % 9 == 4 }).map(\.element) {
+            g.life.bag.water = 0
+            let from = buildingPoint(w, 0.2, 2.6)
+            g.hero.pos = g.canStand(from) ? from : w.approach
+            g.hero.heading = heading(from: g.hero.pos, to: Vec2(w.x, w.z))
+            g.yaw = g.hero.heading
+            g.settle()
+            var pressed = false
+            for _ in 0..<60 * 26 where g.life.bag.water == 0 {
+                var input = GameInput()
+                if !pressed {
+                    if g.target?.label == "Tirar água" { input.action = true; pressed = true } else if distance(g.hero.pos, w.approach) > 0.5 { input.moveY = 0.6 } else { g.switchTarget() }
+                }
+                g.update(1.0 / 60, input, now: 1)
+            }
+            XCTAssertTrue(pressed, "no water at \(w.x), \(w.z): \(g.target?.label ?? "-")")
+            XCTAssertGreaterThan(g.life.bag.water, 0, "\(w.district) \(w.x), \(w.z)")
+            filled += g.life.bag.water > 0 ? 1 : 0
+            g.update(1.0 / 60, GameInput(), now: 1)
+        }
+        print("RASTRO poços", wells.count, "na estrada", road.count, "bebeu em", filled)
+    }
+
+    /// No long stretch of the new roads is empty, by day.
+    func testSomebodyIsAlwaysAheadOnTheNewRoads() throws {
+        let g = try visit(), people = try XCTUnwrap(g.people).crowd.people
+        var cells: [SIMD2<Int>: Int] = [:]
+        func cell(_ p: Vec2) -> SIMD2<Int> { SIMD2(Int((p.x / 60).rounded(.down)), Int((p.z / 60).rounded(.down))) }
+        for r in people { cells[cell(r.pos), default: 0] += 1 }
+        for r in try trails(g) {
+            var gap = 0.0, worst = 0.0, at = Vec2(0, 0), length = 0.0
+            for (a, b) in zip(r.points, r.points.dropFirst()) {
+                let c = cell(b), d = distance(a, b)
+                length += d
+                gap += d
+                if (-1...1).contains(where: { i in (-1...1).contains { cells[SIMD2(c.x + i, c.y + $0)] != nil } }) { gap = 0 }
+                if gap > worst { (worst, at) = (gap, b) }
+            }
+            print("RASTRO", r.from, r.to, Int(length), "maior vazio", Int(worst), at)
+            // The path up Mount Tabor climbs a quarter of its length: people wait at its foot and at the top.
+            XCTAssertLessThan(worst, r.width < 2.9 ? 2000 : 400, "\(r.from) – \(r.to) near \(at)")
+        }
+    }
+
+    /// Opening the wider land leaves the towns of the lake as full as they were. A new road may move a stall that stood in its way.
+    func testTheTownsOfTheLakeStayAsTheyWere() throws {
+        let wide = try visit().world, old = try GameVillageTests.game(region: true, begins: false).world
+        for t in try XCTUnwrap(old.galilee).towns {
+            func stalls(_ w: Cafarnaum) -> Int { w.stalls.filter { distance(Vec2($0.x, $0.z), t.center) < 300 }.count }
+            func works(_ w: Cafarnaum) -> [String] { w.dressing.monuments.filter { distance(Vec2($0.frame.x, $0.frame.z), t.center) < 300 }.map { "\($0.kind)" }.sorted() }
+            XCTAssertLessThan(abs(stalls(wide) - stalls(old)), 9, t.site.id)
+            XCTAssertEqual(works(wide), works(old), t.site.id)
+        }
+        XCTAssertLessThan(wide.dressing.loose.count, 60_000, "links are 16 bits")
+    }
+}

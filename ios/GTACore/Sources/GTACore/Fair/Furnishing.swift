@@ -73,10 +73,12 @@ struct Furnishing {
             for c in s.colliders { f.plot.take(c) }
             for p in [s.merchant, s.approach].compactMap({ $0 }) { f.plot.take(Footprint(x: p.x, z: p.z, hx: 0.55, hz: 0.55, rot: 0)) }
         }
-        for town in g.towns {
-            let homes = town.homes.map(\.plan), name = town.site.name, fishing = town.site.id != "corazim"
+        func furnish(_ town: GalileeTown, fishing: Bool) {
+            let homes = town.homes.map(\.plan), name = town.site.name
             let streets = town.streets.map { s in zip(s.points, s.points.dropFirst()).map { Segment(ax: $0.x, az: $0.z, bx: $1.x, bz: $1.z, r: min(1.5, s.width / 2)) } }
             f.landmarks(town.site.id, town.center, roads: g.lanes.map(\.points))
+            // The baked towns have wells that serve; the others get theirs here.
+            if town.site.isBeyond { f.fountain(town.center, district: "Praça de " + name) }
             fairs += f.square(town.center, district: name)
             f.heart(town.center, fishing: fishing)
             // The square is where the streets meet; each of them has its market near it.
@@ -94,6 +96,7 @@ struct Furnishing {
             }
             f.households(homes, near: streets.flatMap { $0 }, share: 0.62, fishing: fishing)
         }
+        for town in g.towns where !town.site.isBeyond { furnish(town, fishing: true) }
         // ---- the shores of the towns
         for p in PortSite.all {
             let line = waterline(f.terrain, p.at), harbour = [Segment(ax: p.at.x, az: p.at.z, bx: p.at.x, bz: p.at.z, r: 0)]
@@ -106,10 +109,20 @@ struct Furnishing {
         let centers = g.towns.map(\.center), homes = g.homes.map { Vec2($0.plan.x, $0.plan.z) }
         var built = Set<Int>()
         for h in homes { for i in -1...1 { for j in -1...1 { built.insert(Int((h.x / 24).rounded(.down)) + i + (Int((h.z / 24).rounded(.down)) + j) * 65536) } } }
-        for r in g.roads {
-            f.roadside(r.points, width: r.width) { p in
-                hypot(p.x, p.z - 100) < 330 || centers.contains { distance($0, p) < 30 } || built.contains(Int((p.x / 24).rounded(.down)) + Int((p.z / 24).rounded(.down)) * 65536)
-            }
+        let isTown: (Vec2) -> Bool = { p in
+            hypot(p.x, p.z - 100) < 330 || centers.contains { distance($0, p) < 30 } || built.contains(Int((p.x / 24).rounded(.down)) + Int((p.z / 24).rounded(.down)) * 65536)
+        }
+        for r in g.roads.prefix(g.roadsOfTheLake) { f.roadside(r.points, width: r.width, isTown: isTown) }
+        // ---- the wider land
+        for town in g.towns where town.site.isBeyond {
+            furnish(town, fishing: town.site.isAtTheLake)
+            for h in town.homes { f.dressing.furnish(h) }
+        }
+        let beyond = g.roads.dropFirst(g.roadsOfTheLake)
+        for r in beyond { f.halts(r.points, width: r.width, isTown: isTown) }
+        for r in beyond {
+            f.wayside(r.points, width: r.width, isTown: isTown)
+            f.roadside(r.points, width: r.width, isTown: isTown)
         }
         return fairs
     }

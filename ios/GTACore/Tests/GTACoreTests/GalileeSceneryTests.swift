@@ -21,13 +21,13 @@ final class GalileeSceneryTests: XCTestCase {
     }
     private static let bytes = try? Repo.data("ios/Assets/galileia.bin")
     private static let baked = bytes.map { data in Result { try GalileeScenery(data, inflate: inflate) } }
-    private func scenery() throws -> GalileeScenery {
-        guard let baked = Self.baked else { throw XCTSkip("run node ios/tools/assar-galileia.mjs first") }
+    static func scenery() throws -> GalileeScenery {
+        guard let baked = baked else { throw XCTSkip("run node ios/tools/assar-galileia.mjs first") }
         return try baked.get()
     }
 
     func testEveryChunkIsValid() throws {
-        let g = try scenery(), s = g.file
+        let g = try Self.scenery(), s = g.file
         XCTAssertGreaterThan(s.chunks.count, 20_000)
         XCTAssertLessThan(Self.bytes!.count, 60_000_000)
         XCTAssertLessThan(s.body.count, 60_000_000)
@@ -62,7 +62,7 @@ final class GalileeSceneryTests: XCTestCase {
 
     /// The index by place gives exactly what asking every chunk would give.
     func testOnlyWhatIsNearIsAsked() throws {
-        let g = try scenery(), all = g.file.chunks.indices.filter { !g.file.chunks[$0].isPlaced && !g.file.chunks[$0].isCover }
+        let g = try Self.scenery(), all = g.file.chunks.indices.filter { !g.file.chunks[$0].isPlaced && !g.file.chunks[$0].isCover }
         var most = 0
         for t in Lake.galilee.towns {
             for (dx, dz) in [(0.0, 0.0), (90, 40), (-300, 500)] {
@@ -81,7 +81,7 @@ final class GalileeSceneryTests: XCTestCase {
 
     /// Every room, stall and yard of the towns has something in it.
     func testTheTownsAreFurnished() throws {
-        let g = try scenery()
+        let g = try Self.scenery()
         var bare = 0
         for t in Lake.galilee.towns {
             for h in t.homes where !g.visible(x: Float(h.plan.x), z: Float(h.plan.z), detail: 1).contains(where: { g.file.chunks[$0].name.hasPrefix("Interior / ") }) { bare += 1 }
@@ -93,7 +93,7 @@ final class GalileeSceneryTests: XCTestCase {
     }
 
     func testEverythingThatTheAppPlacesHasItsShape() throws {
-        let g = try scenery(), grove = GalileeGrove(Lake.galilee, obstacles: [], mobile: false, fields: true) { _, _, _ in false }
+        let g = try Self.scenery(), grove = GalileeGrove(Lake.galilee, obstacles: [], mobile: false, fields: true) { _, _, _ in false }
         XCTAssertEqual(Set(grove.batches.map(\.kind)).count, GroveKind.allCases.count)
         for b in grove.batches {
             let parts = try g.shapes(of: b).map { g.file.chunks[$0] }
