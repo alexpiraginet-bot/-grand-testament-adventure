@@ -65,42 +65,43 @@ extension Point3 { var float3: Float3 { Float3(Float(x), Float(y), Float(z)) } }
 
 /// The space inside a camera or a map of shadows, to leave out what is not there.
 struct Volume {
-    private let planes: [Float4], origin: Float3
+    /// Up to six planes side by side, each with a normal of length 1. The lanes that are left hold everything.
+    private var x = SIMD8<Float>(repeating: 0), y = SIMD8<Float>(repeating: 0), z = SIMD8<Float>(repeating: 0), w = SIMD8<Float>(repeating: .infinity)
+    private var rim = SIMD8<Float>(repeating: 0)
+    /// The planes are measured from here: far from the middle of the world its numbers have no millimetres.
+    private let origin: Float3
 
     init(_ m: Mat4, _ origin: Float4, reversed: Bool) {
         func row(_ i: Int) -> Float4 { Float4(m.c0[i], m.c1[i], m.c2[i], m.c3[i]) }
-        let x = row(0), y = row(1), z = row(2), w = row(3)
-        planes = [w + x, w - x, w + y, w - y, w - z] + (reversed ? [] : [z])
+        let a = row(0), b = row(1), c = row(2), d = row(3)
         self.origin = Float3(origin.x, origin.y, origin.z)
+        for (i, p) in ([d + a, d - a, d + b, d - b, d - c] + (reversed ? [] : [c])).enumerated() {
+            let long = (p.x * p.x + p.y * p.y + p.z * p.z).squareRoot()
+            guard long > 0 else { continue }
+            (x[i], y[i], z[i]) = (p.x / long, p.y / long, p.z / long)
+            w[i] = p.w / long
+            if i < 4 { rim[i] = 0.06 / long }
+        }
+    }
+
+    /// How far inside each plane.
+    private func depth(_ center: Float3) -> SIMD8<Float> {
+        let c = center - origin
+        return x * c.x + y * c.y + z * c.z + w
     }
 
     /// Is any part of the sphere inside?
-    func shows(_ center: Float3, _ radius: Float) -> Bool {
-        let place = center - origin
-        return planes.allSatisfy { p in
-            let n = Float3(p.x, p.y, p.z)
-            return GTACore.dot(n, place) + p.w >= -radius * GTACore.dot(n, n).squareRoot()
-        }
-    }
+    func shows(_ center: Float3, _ radius: Float) -> Bool { all(depth(center) .>= -radius) }
 
     /// The same for a sphere that sweeps along `way`: only what stays outside of one plane all the way is left out.
     func shows(_ center: Float3, _ radius: Float, along way: Float3) -> Bool {
-        let place = center - origin
-        return planes.allSatisfy { p in
-            let n = Float3(p.x, p.y, p.z), here = GTACore.dot(n, place) + p.w
-            return max(here, here + GTACore.dot(n, way)) >= -radius * GTACore.dot(n, n).squareRoot()
-        }
+        let here = depth(center), there = here + x * way.x + y * way.y + z * way.z
+        return all(pointwiseMax(here, there) .>= -radius)
     }
 
     /// Is the whole sphere inside this map of shadows, away from its rim? Nothing that reads the wider map needs it there:
     /// a shadow has the same place in the map as what casts it, and `castLight` of Shaders.metal leaves this map only at 0.97 of the way to the rim.
-    func holds(_ center: Float3, _ radius: Float) -> Bool {
-        let place = center - origin
-        return planes.enumerated().allSatisfy { i, p in
-            let n = Float3(p.x, p.y, p.z)
-            return GTACore.dot(n, place) + p.w >= radius * GTACore.dot(n, n).squareRoot() + (i < 4 ? 0.06 : 0)
-        }
-    }
+    func holds(_ center: Float3, _ radius: Float) -> Bool { all(depth(center) .>= rim + radius) }
 }
 
 /// What has to be drawn into the maps of shadows: the wide one leaves out what the near one holds, and both what throws its shade where nobody looks.

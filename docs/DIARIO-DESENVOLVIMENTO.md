@@ -1694,3 +1694,25 @@ Evidência local: `shots/ios-2026-12-23/margem-antes-e-agora.jpg`, da prévia ne
 
 A cena da rua, no nível alto, tem 1,7 milhão de triângulos visíveis: acima da meta de 0,8 milhão da `ios/ARQUITETURA.md`. Com chuva, o reflexo soma mais
 1,2 milhão. São os próximos cortes. Em iPhone físico: **sem medição**. Horas e tokens: **sem medição**.
+
+### 23/12/2026, tarde: o crivo das peças repetidas, o Reels do mapa e a caminhada reprovada
+
+- **Mac do GitHub, commit `7d0b37d` (sombras):** execução 51380632142 aprovada; 431 testes, 23 pulados, nenhuma falha; app de 156 MB sem o herói.
+- **Crivo (`ios/App/Sieve.swift`):** vasos, bancas, panos e árvores são peças repetidas. A placa calculava todas as cópias e jogava fora as que não apareciam.
+  Agora cada passada recebe só as cópias que a câmera, a sombra ou o reflexo alcançam, por uma esfera em volta de cada uma, com folga para o vento mais forte.
+  As oito fotos de comparação saíram **idênticas, diferença zero em todos os pixels**.
+
+| Cena, nível alto | Sombra antes | Agora | Cena e reflexo antes | Agora |
+| --- | --- | --- | --- | --- |
+| Rua da feira | 1,80 M | 0,89 M | 1,66 M | 0,98 M |
+| Margem | 1,67 M | 0,83 M | 1,54 M | 1,05 M |
+| Noite | 1,90 M | 0,86 M | 1,51 M | 0,95 M |
+| Tarde | 1,65 M | 0,88 M | 1,74 M | 1,22 M |
+| Chuva | 1,85 M | 0,91 M | 2,91 M | 1,64 M |
+| Magdala | 1,86 M | 0,93 M | 1,63 M | 1,27 M |
+| Perto da casa | 2,30 M | 1,16 M | 1,70 M | 1,17 M |
+
+- **Reels do mapa:** 54 s, vertical, da vila ao mundo de 3.775 km², com making of. Cenas desenhadas no PC com o código do app. Não publicado.
+- **Reprovado por Alex no Reels:** a caminhada do herói e do povo, sem realismo nem naturalidade. Causas confirmadas no código em `ios/REVISAO-MOVIMENTO.md`.
+  Com autorização de Alex, foram baixados 30 arquivos (62 MB) da base de captura de movimento 100STYLE, CC BY 4.0, com CRC conferido.
+- Em iPhone físico: **sem medição**. Horas e tokens: **sem medição**.

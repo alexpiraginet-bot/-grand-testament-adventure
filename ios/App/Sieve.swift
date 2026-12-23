@@ -1,0 +1,46 @@
+import GTACore
+import Metal
+
+/// The copies of the repeated pieces that a pass can see, written one after the other.
+/// The GPU would otherwise work out every vertex of all of them, only to throw most away.
+final class Sieve {
+    private let lists: [MTLBuffer]
+    private var index = 0, used = 0, hero = Vec2(0, 0), detail: Float = 1
+
+    /// Room for this many copies in all the passes of a frame.
+    static let most = 48_000
+
+    init(_ lists: [MTLBuffer]) { self.lists = lists }
+
+    var list: MTLBuffer { lists[index] }
+
+    /// Once per frame, before anything is encoded.
+    func begin(_ frame: Int, hero: Vec2, detail: Double) { (index, used, self.hero, self.detail) = (frame, 0, hero, Float(detail)) }
+
+    /// Where those copies are in `list`. Nil if all of them have to be drawn: when all are seen, or when there is no more room.
+    func pick(_ d: Village.Draw, of scene: Village, visible: (Float3, Float) -> Bool) -> Range<Int>? {
+        let count = d.chunk.instanceCount
+        guard used + count <= Self.most else { return nil }
+        let from = scene.instances.contents().bindMemory(to: SceneryInstance.self, capacity: d.baseInstance + count) + d.baseInstance
+        let to = list.contents().bindMemory(to: SceneryInstance.self, capacity: Self.most), start = used
+        // The shader decides at the very edge, so this lets one centimetre more pass.
+        let measured = d.chunk.area == nil, x = Float(hero.x), z = Float(hero.z)
+        let near = max(0, d.chunk.near * detail - 0.01), far = d.chunk.far * detail + 0.01
+        scene.balls(of: d).withUnsafeBufferPointer { balls in
+            for i in 0..<count where balls[i].w > 0 {
+                if measured {
+                    let dx = from[i].x - x, dz = from[i].z - z, away = dx * dx + dz * dz
+                    if away < near * near || away > far * far { continue }
+                }
+                guard visible(Float3(balls[i].x, balls[i].y, balls[i].z), balls[i].w) else { continue }
+                to[used] = from[i]
+                used += 1
+            }
+        }
+        if used - start == count {
+            used = start
+            return nil
+        }
+        return start..<used
+    }
+}

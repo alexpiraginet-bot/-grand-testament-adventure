@@ -208,6 +208,26 @@ public struct SceneryChunk: Sendable {
         return c
     }
 
+    /// The ball around one copy of the shape, wherever the strongest wind bends it: its centre, and its radius as the last number.
+    /// The radius is 0 for a copy that is away, because its object moved.
+    public func ball(_ i: SceneryInstance) -> SIMD4<Float> {
+        let s = Float3(halfValue(i.scale[0]), halfValue(i.scale[1]), halfValue(i.scale[2]))
+        guard max(s.x, s.y, s.z) > 0 else { return SIMD4(i.x, i.y, i.z, 0) }
+        func length(_ x: Float, _ y: Float, _ z: Float) -> Float { (x * x + y * y + z * z).squareRoot() }
+        if hangs {
+            // A cloth swings round its rope.
+            let ends = low + size
+            return SIMD4(i.x, i.y, i.z, length(max(abs(low.x), abs(ends.x)) * s.x, max(abs(low.y), abs(ends.y)) * s.y, max(abs(low.z), abs(ends.z)) * s.z) * 1.15)
+        }
+        let half = Float3(size.x / 2 * s.x, size.y / 2 * s.y, size.z / 2 * s.z)
+        let middle = Float3(low.x * s.x + half.x, low.y * s.y + half.y, low.z * s.z + half.z)
+        let q = i.rotation, long = max(1, Double(length(Float(q.x), Float(q.y), Float(q.z)) * length(Float(q.x), Float(q.y), Float(q.z)) + Float(q.w) * Float(q.w)).squareRoot())
+        let turn = Rotation3(x: Double(q.x) / long, y: Double(q.y) / long, z: Double(q.z) / long, w: Double(q.w) / long)
+        let at = turn.turning(Point3(x: Double(middle.x), y: Double(middle.y), z: Double(middle.z)))
+        // `sceneryPlace` of Shaders.metal moves the tips by at most 9.1 times their wind, when `Air.sway` is at its most.
+        return SIMD4(i.x + Float(at.x), i.y + Float(at.y), i.z + Float(at.z), length(half.x, half.y, half.z) + (sways ? wind * 9.2 : 0) + 0.02)
+    }
+
     /// Instances are tested one by one while drawing, so here only the ones that cannot appear are left out.
     public func exists(x: Float, z: Float, detail: Float) -> Bool {
         if let a = area {

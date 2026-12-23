@@ -82,6 +82,7 @@ struct TempleFrame {
         buffer.contents().storeBytes(of: u, as: FrameUniforms.self)
         state.pieces.instances.withUnsafeBytes { if $0.count > 0 { memcpy(buffer.contents() + Self.piecesOffset, $0.baseAddress!, $0.count) } }
         people.write(state.people, frame: screen.index, joints: state.joints)
+        scenery.sieve.begin(screen.index, hero: Vec2(state.place.x, state.place.z), detail: 1)
         living.write(state.hero, [], [], frame: screen.index)
         drawShadows(commands, buffer, u, state.pieces.runs)
         drawScene(commands, buffer, u, targets, state.pieces.runs)
@@ -127,9 +128,9 @@ struct TempleFrame {
         e.setFragmentBuffer(buffer, offset: 0, index: 1)
         e.setFragmentTexture(shadowMap, index: 2)
         e.setFragmentTexture(assets.around, index: 4)
-        let volume = u.view, shown = assets.court.draws.filter { volume.shows($0.chunk.center, $0.chunk.radius) }
+        let volume = u.view
         living.draw(e, .scene, visible: volume.shows)
-        scenery.draw(e, shown.lazy.filter { $0.pass.isSolid }, of: assets.court)
+        scenery.draw(e, assets.court.draws.lazy.filter { $0.pass.isSolid }, of: assets.court, visible: volume.shows)
         e.setDepthStencilState(scenery.writeDepth)
         scenery.draw(e, buffer, Self.piecesOffset, runs, of: assets.court)
         people.draw(e, .scene, visible: volume.shows)
@@ -139,7 +140,7 @@ struct TempleFrame {
         e.setRenderPipelineState(sky)
         e.setFragmentTexture(assets.sky, index: 0)
         e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
-        scenery.draw(e, shown.lazy.filter { !$0.pass.isSolid }, of: assets.court)
+        scenery.draw(e, assets.court.draws.lazy.filter { !$0.pass.isSolid }, of: assets.court, visible: volume.shows)
         e.setDepthStencilState(scenery.testDepth)
         scenery.draw(e, buffer, Self.piecesOffset, runs, of: assets.court, .blended)
         e.endEncoding()
