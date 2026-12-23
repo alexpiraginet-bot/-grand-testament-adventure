@@ -1,0 +1,184 @@
+{
+  "id": "mc-manto",
+  "titulo": "A mão na roupa",
+  "ref": "Marcos 5:24-34",
+  "lugar": "Cafarnaum",
+  "resumo": "Uma multidão aperta Jesus na rua estreita. Alguém toca a roupa dele sem dizer nada, e só ele percebe.",
+  "ordem": 11,
+  "inicio": { "x": -9, "z": 322.5, "rumo": 0 },
+  "hora": "morning",
+  "tempo": "windy",
+  "lugares": {
+    "chegada": [-9.2, 318.6],
+    "atras": [-10, 325.5],
+    "praia": [-12, 331],
+    "ombro-1": [-11.4, 320.6],
+    "ombro-2": [-6.6, 321],
+    "ombro-3": [-11, 317.4],
+    "ombro-4": [-7, 317.6],
+    "esquina": [-6.6, 283.6],
+    "cesto-caido": [-6.1, 281.6],
+    "canto-do-idoso": [-7.5, 279.4],
+    "casa-do-idoso": [-9.4, 277.4],
+    "largo": [-9.6, 268.4],
+    "beirada": [-15.2, 268.9],
+    "lado-1": [-12.3, 266.6],
+    "lado-2": [-6.4, 266.4],
+    "lado-3": [-7.2, 270.3],
+    "lado-4": [-11.6, 270.9],
+    "diante": [-10.9, 268.3],
+    "porta-dela": [-4.75, 259.8],
+    "vizinha-1": [-5.3, 261.3],
+    "vizinha-2": [-5.7, 258.6],
+    "rua-norte": [-8.4, 246],
+    "rua-sul": [-8.6, 300]
+  },
+  "abertura": [
+    { "versiculo": "Mark.5.24", "trecho": "Uma grande multidão o seguia, e o apertavam." }
+  ],
+  "passos": [
+    {
+      "id": "subida",
+      "tipo": "conduzir",
+      "quem": "multidao",
+      "ate": "esquina",
+      "raio": 5.5,
+      "passo": 1.45,
+      "objetivo": "Suba a rua com a multidão",
+      "detalhe": "A rua é estreita e todos querem ficar perto. Vá devagar.",
+      "falas": [
+        { "narrativa": "Ele desceu do barco agora mesmo! Venham, venham depressa!", "voz": "multidao#2" },
+        { "narrativa": "Não empurre! Tem gente de idade aqui no meio.", "voz": "multidao#5" }
+      ],
+      "quadro": [
+        { "grupo": "multidao", "rotulo": "Gente da rua", "quantos": 19, "elenco": 21, "em": "chegada", "raio": 1.5, "olha": "ele", "passo": 1.55 },
+        { "nome": "carregador", "rotulo": "Carregador", "figura": ["estivador", "cordoeiro"], "cor": 5, "em": "ombro-1", "olha": "ele" },
+        { "nome": "padeira", "rotulo": "Padeira", "figura": ["forneira", "padeira"], "cor": 1, "em": "ombro-2", "olha": "ele" },
+        { "nome": "pescador", "rotulo": "Pescador", "figura": ["pescador"], "cor": 6, "em": "ombro-3", "olha": "ele" },
+        { "nome": "tecela", "rotulo": "Tecelã", "figura": ["tecela"], "cor": 0, "em": "ombro-4", "olha": "ele" },
+        { "nome": "mulher", "rotulo": "Mulher da multidão", "figura": ["hortela"], "cor": 2, "altura": 1.58, "em": "praia", "olha": "ele", "postura": "curvado", "bracos": "encolhido" },
+        { "nome": "idoso", "rotulo": "Homem idoso", "figura": ["anciao"], "cor": 4, "altura": 1.63, "em": "canto-do-idoso", "olha": "ele", "cajado": true }
+      ]
+    },
+    {
+      "id": "cesto",
+      "tipo": "levar",
+      "coisa": "frutas",
+      "de": "cesto-caido",
+      "quem": "idoso",
+      "botao": "Devolver o cesto",
+      "objetivo": "Pegue o cesto do homem idoso",
+      "detalhe": "Está no meio da rua, no caminho de quem empurra.",
+      "falas": [
+        { "narrativa": "No aperto, alguém esbarra num homem idoso. O cesto dele cai no meio da rua." },
+        { "narrativa": "As minhas frutas! Vão pisar em tudo, e eu não consigo me abaixar.", "voz": "idoso" }
+      ],
+      "depois": [
+        { "narrativa": "Ninguém tinha parado por minha causa. Muito obrigado.", "voz": "idoso" }
+      ]
+    },
+    {
+      "id": "toque",
+      "tipo": "cena",
+      "ate": "largo",
+      "objetivo": "Siga até o largo",
+      "detalhe": "A multidão fecha o espaço de novo. Vá devagar.",
+      "falas": [
+        { "versiculo": "Mark.5.25" },
+        { "versiculo": "Mark.5.27", "trecho": "Quando ela ouviu falar de Jesus, veio entre a multidão por detrás" }
+      ],
+      "depois": [
+        { "versiculo": "Mark.5.29" },
+        { "versiculo": "Mark.5.30" }
+      ],
+      "quadro": [
+        { "grupo": "multidao", "ordem": "segue", "passo": 1.45 }
+      ]
+    },
+    {
+      "id": "quem",
+      "tipo": "procurar",
+      "quem": "mulher",
+      "ate": "largo",
+      "raio": 8,
+      "objetivo": "Procure quem tocou a sua roupa",
+      "detalhe": "Fale com as pessoas. Repare nas mãos e no rosto de cada uma.",
+      "falas": [
+        { "versiculo": "Mark.5.31" },
+        { "versiculo": "Mark.5.32" }
+      ],
+      "alvos": [
+        { "quem": "carregador", "depois": [ { "narrativa": "Eu? Vim empurrado desde a praia, senhor. Mas as minhas mãos estavam nas costas do meu primo.", "voz": "carregador" } ] },
+        { "quem": "padeira", "depois": [ { "narrativa": "Não fui eu. Passou por mim uma mulher curvada, com pressa de sair daqui.", "voz": "padeira" } ] },
+        { "quem": "pescador", "depois": [ { "narrativa": "Encostei no senhor umas dez vezes, sem querer. Todo mundo encostou.", "voz": "pescador" } ] },
+        { "quem": "tecela", "depois": [ { "narrativa": "Vi uma mão pegar a beira da sua roupa. Ela foi para o lado do muro, longe de todos.", "voz": "tecela" } ] }
+      ],
+      "quadro": [
+        { "grupo": "multidao", "em": "largo", "raio": 3.4, "aberto": 270, "olha": "ele" },
+        { "nome": "carregador", "em": "lado-1", "olha": "ele" },
+        { "nome": "padeira", "em": "lado-2", "olha": "ele" },
+        { "nome": "pescador", "em": "lado-3", "olha": "ele" },
+        { "nome": "tecela", "em": "lado-4", "olha": "ele" },
+        { "nome": "mulher", "em": "beirada", "olha": "ele", "postura": "de-pe", "bracos": "cobre-rosto", "tremor": 0.55, "passo": 1.5 }
+      ]
+    },
+    {
+      "id": "verdade",
+      "tipo": "escutar",
+      "ate": "diante",
+      "raio": 5.5,
+      "objetivo": "Ouça toda a verdade",
+      "detalhe": "Fique perto dela.",
+      "falas": [
+        { "versiculo": "Mark.5.33" },
+        { "narrativa": "Fui eu. Sangro há doze anos. Já não tenho dinheiro nem médico, e ninguém se senta onde eu me sentei.", "voz": "mulher" },
+        { "narrativa": "Tive medo de falar na frente de todos. Pensei que bastava a beira da roupa. E bastou: acabou, eu senti.", "voz": "mulher" }
+      ],
+      "quadro": [
+        { "nome": "mulher", "em": "diante", "de": "beirada", "olha": "ele", "postura": "prostrado", "tremor": 0.7, "passo": 1.2 }
+      ]
+    },
+    {
+      "id": "filha",
+      "tipo": "levantar",
+      "quem": "mulher",
+      "objetivo": "Levante a mulher",
+      "detalhe": "Chegue perto e tome a mão dela.",
+      "fica": { "postura": "de-pe", "bracos": "gratidao", "tremor": 0, "olha": "ele" },
+      "depois": [
+        { "versiculo": "Mark.5.34" }
+      ]
+    },
+    {
+      "id": "casa",
+      "tipo": "acompanhar",
+      "quem": "mulher",
+      "ate": "porta-dela",
+      "raio": 3.4,
+      "passo": 1.25,
+      "objetivo": "Vá com ela até a porta de casa",
+      "detalhe": "Ela anda de cabeça erguida, no meio de todos.",
+      "falas": [
+        { "narrativa": "Ela não procura mais o muro. Anda pelo meio da rua, e as pessoas abrem espaço para olhar." },
+        { "narrativa": "Moro logo ali. Faz anos que eu só passo por esta rua quando não há ninguém.", "voz": "mulher" }
+      ],
+      "quadro": [
+        { "nome": "vizinha", "rotulo": "Vizinha", "figura": ["matriarca", "feirante"], "cor": 6, "altura": 1.55, "em": "vizinha-1", "olha": "mulher" },
+        { "nome": "fiandeira", "rotulo": "Fiandeira", "figura": ["moca", "padeira"], "cor": 3, "em": "vizinha-2", "olha": "mulher", "bracos": "cruzados" }
+      ],
+      "depois": [
+        { "narrativa": "Venha cá. Doze anos sem um abraço é tempo demais.", "voz": "vizinha" }
+      ]
+    }
+  ],
+  "fim": {
+    "texto": "No meio de tanta gente, ele parou por uma só pessoa e a chamou de filha. Ela voltou para casa pela rua cheia, sem se esconder de ninguém.",
+    "versiculo": "Mark.5.34",
+    "proxima": "mc-paes"
+  },
+  "permanece": [
+    { "nome": "mulher", "rotulo": "Mulher que tocou a roupa", "figura": ["hortela"], "cor": 2, "altura": 1.58, "em": "porta-dela", "rumo": 275, "bracos": "oferece", "fala": "Hoje fui ao poço na hora em que todas vão. Guardaram um lugar para mim." },
+    { "nome": "vizinha", "rotulo": "Vizinha", "figura": ["matriarca", "feirante"], "cor": 6, "altura": 1.55, "em": "vizinha-1", "olha": "mulher", "fala": "Doze anos morando ao lado, e só agora sei como é a risada dela." },
+    { "nome": "idoso", "rotulo": "Homem idoso", "figura": ["anciao"], "cor": 4, "altura": 1.63, "em": "casa-do-idoso", "rumo": 90, "cajado": true, "fala": "Leve uma fruta. São as mesmas daquele dia: nenhuma se perdeu." }
+  ]
+}
