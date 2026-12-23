@@ -93,6 +93,10 @@ Estado em 22/12/2026. "Escrito" quer dizer: código no repositório, com testes 
 | 5 | Animais, montaria, barcos e cais | escrito | mergulho livre; cordas do barco de carga |
 | 6 | Galileia aberta: seis lugares, estradas e campos | escrito | memória num iPhone; viagens regionais da web |
 | 7 | Templo | escrito | decisões de narrativa que são de Alex |
+| 7b | **Quinze missões novas de Marcos**, no mapa de hoje, com começo, meio jogável, virada e mudança que fica no mundo | em construção no ramo `claude/ios-missoes` | tudo; depois, junção e revisão |
+| 7c | **Curas e libertações no dia a dia**, em qualquer rua ou estrada | começa quando a base das missões ficar pronta | tudo |
+| 7d | **Casa de Jesus**, dia que passa, cama e um novo dia | em construção no ramo `claude/ios-casa` | tudo |
+| 7e | **Mundo maior e sem barreira invisível** | em construção no ramo `claude/ios-mundo` | tudo; relevo além dos 30 km pode depender de um arquivo que Alex autorize baixar |
 | 8 | Imagem máxima: Metal 4, MetalFX temporal, traçado de raios | não começou | um iPhone com A17 Pro ou mais novo para medir o ganho |
 | 9 | Distribuição: ícone, privacidade, acessibilidade, TestFlight | não começou | conta paga do Apple Developer, decisão de Alex |
 
