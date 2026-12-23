@@ -8,6 +8,15 @@ public final class Disciple {
         case simao, andre, tiago, joao
         /// The walk in his file.
         public var clip: String { self == .simao ? "simao-walk-r11" : "walk" }
+        /// How he walks: Simon broad and firm, his brother without anything to notice, James heavy, John light on his feet.
+        var manner: Manner {
+            switch self {
+            case .simao: return .broad
+            case .andre: return .common
+            case .tiago: return .heavy
+            case .joao: return .cheerful
+            }
+        }
     }
     enum Duty: Equatable {
         /// At his work, before he is called.
@@ -37,8 +46,8 @@ public final class Disciple {
     private let beat: Double
     private var sinceDrawn = 0.0
 
-    init?(_ name: Name, _ model: SkinnedModel, wake: SwimWake, ground: @escaping (Double, Double) -> Double) {
-        guard let body = HeroBody(model, hasWeight: true, ground: ground) else { return nil }
+    init?(_ name: Name, _ model: SkinnedModel, walks: WalkLibrary? = nil, wake: SwimWake, ground: @escaping (Double, Double) -> Double) {
+        guard let body = HeroBody(model, hasWeight: true, walks: walks, manner: name.manner, ground: ground) else { return nil }
         (self.name, self.body, self.wake) = (name, body, wake)
         beat = [0.0, 0.41, 0.77, 0.19][Name.allCases.firstIndex(of: name)!]
     }

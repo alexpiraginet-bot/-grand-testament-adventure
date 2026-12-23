@@ -428,7 +428,7 @@ public final class Traversal {
     private func stepWithWeight(_ body: Walker, _ drive: Drive, _ ux: Double, _ uz: Double, _ intent: Double, _ moving: Bool, _ h: Double) {
         let lost = running && vx * ux + vz * uz > 0 ? stumble : 0
         let deep = 1 - 0.49 * ease(clamp(-y))
-        var top = (drive.run ? weight.run : weight.walk) * intent * Weight.pace(grade: grade) * deep
+        var top = (drive.run ? weight.run * intent : weight.walking(intent)) * Weight.pace(grade: grade) * deep
         top *= (1 - 0.69 * ease(recovery)) * (1 - 0.46 * lost) * (drive.loaded ? 0.86 : 1)
         (vx, vz) = weight.step(vx, vz, to: ux * top, uz * top, heading: body.heading, runs: drive.run, h)
         let speed = hypot(vx, vz)

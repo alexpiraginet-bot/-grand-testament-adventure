@@ -2,10 +2,11 @@
 import Foundation
 
 extension GameSimulation {
-    /// Gives him the body of the private model. Without one he still walks, and the picture shows no hero.
+    /// Gives him the body of the private model. Without one he still walks, and the picture shows no hero. With `walks` he goes as a
+    /// person was recorded.
     @discardableResult
-    public func wear(_ model: SkinnedModel) -> Bool {
-        body = HeroBody(model, bearing: .command, hasWeight: true) { [unowned self] in self.shoeFloor($0, $1) }
+    public func wear(_ model: SkinnedModel, walks: WalkLibrary? = nil) -> Bool {
+        body = HeroBody(model, bearing: .command, hasWeight: true, walks: walks, manner: .upright) { [unowned self] in self.shoeFloor($0, $1) }
         tunic = body == nil ? nil : HeroTunic(model)
         skipping.hand = { [unowned self] in self.body?.stoneHand(at: $0) }
         return body != nil

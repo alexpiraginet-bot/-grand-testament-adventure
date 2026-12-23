@@ -247,9 +247,9 @@ final class GameModel: Thumbs {
                                               bible: decoder.decode(BibleData.self, from: Resource.data("biblia-cronologica.json")),
                                               lesson: decoder.decode(TeachingData.self, from: Resource.data("mc-ensino.json")), place: streets.teaching,
                                               isDetailed: settings.tier == .maximo)
-                if let model = assets.hero?.model, !game.wear(model) { throw LoadError("O esqueleto do herói não é o que o jogo conhece.") }
+                if let model = assets.hero?.model, !game.wear(model, walks: assets.walks) { throw LoadError("O esqueleto do herói não é o que o jogo conhece.") }
                 game.bring(assets.animals.models)
-                game.gather(assets.friends.mapValues(\.model))
+                game.gather(assets.friends.mapValues(\.model), walks: assets.walks)
                 if let period = Diagnostics.period { game.life.show(period) }
                 if let weather = Diagnostics.weather { game.climate.jump(to: weather); game.climate.held = weather }
                 struct Notices: Decodable { let blivre: String }
