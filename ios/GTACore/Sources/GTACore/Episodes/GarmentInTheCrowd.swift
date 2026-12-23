@@ -5,15 +5,26 @@ import Foundation
 final class GarmentInTheCrowd: EpisodeScene {
     /// They answer him in the square, and until then they are part of the crowd.
     private static let four = ["carregador", "padeira", "pescador", "tecela"]
-    private var from: Vec2?, think = 0.0, held = 0.0, isLost = false, isDrawn = false, waited = 0.0
+    private var from: Vec2?, think = 0.0, held = 0.0, isLost = false, isDrawn = false, isOpen = false, waited = 0.0
 
     override func began(_ step: EpisodeStep, isSudden: Bool) {
-        (from, held, isLost, isDrawn, waited) = (nil, 0, false, false, 0)
+        (from, held, isLost, isDrawn, isOpen, waited) = (nil, 0, false, false, false, 0)
         if ["subida", "cesto", "toque"].contains(step.id), let crowd = play.group("multidao") {
             for p in Self.four.compactMap({ play[$0] }) { crowd.add(p) }
             crowd.follow()
+            if isSudden, distance(game.hero.pos, play.place("chegada") ?? game.hero.pos) > 8 { bringNear(crowd) }
         }
         if step.id == "cesto" { play.group("multidao")?.rest() }
+    }
+
+    /// Who takes the mission up again on the way finds them behind him, and not at the beach.
+    private func bringNear(_ crowd: Gathering) {
+        let hero = game.hero.pos, back = Vec2(-sin(game.hero.heading), cos(game.hero.heading))
+        for (i, p) in (crowd.members + [play["mulher"]].compactMap { $0 }).enumerated() {
+            let far = 1.9 + Double(i / 3) * 0.95, side = (Double(i % 3) - 1) * 0.95
+            let at = Vec2(hero.x + back.x * far - back.z * side, hero.z + back.z * far + back.x * side)
+            p.place(at: stage.ground.standing(near: at), heading: game.hero.heading)
+        }
     }
 
     override func update(_ dt: Double, _ step: EpisodeStep) {
@@ -63,17 +74,28 @@ final class GarmentInTheCrowd: EpisodeScene {
         isLost = gap > 7
         // She waits for the moment when nobody looks at her: a few steps, or a while when he stands still.
         let isTime = distance(start, hero.pos) > 5 || waited > 9
+        // They stop with him, and the way behind him opens for her: only who looks there sees her come.
+        if isTime, !isOpen, gap < 6, game.pace < 0.15 {
+            isOpen = true
+            play.group("multidao")?.gather(around: hero.pos, radius: 1.9, open: hero.heading + .pi)
+        } else if isOpen, game.pace > 0.6 {
+            isOpen = false
+            play.group("multidao")?.follow()
+        }
         think -= dt
         if think <= 0 {
             think = 0.25
             let goal = isTime ? back : place(from: her.pos, to: hero.pos, short: 2.6)
             if distance(her.pos, goal) > 0.14 { her.go(to: goal, pace: gap > 5 ? 2.3 : 1.75, within: 0.12) }
         }
-        if isTime, distance(her.pos, back) < 0.42, game.pace < 2.7 {
+        // Behind his shoulder is near enough when somebody stands in her way.
+        let isBehind = gap < 1.15 && abs(turnBetween(hero.heading, heading(from: hero.pos, to: her.pos))) > 1.7
+        if isTime, distance(her.pos, back) < 0.42 || isBehind, game.pace < 2.7 {
             held = 0.01
             her.watches = .nobody
             her.take(.stooped)
             play.say([.verse("Mark.5.28", part: nil)])
+            if !isOpen { play.group("multidao")?.gather(around: hero.pos, radius: 1.9, open: hero.heading + .pi) }
         }
     }
 

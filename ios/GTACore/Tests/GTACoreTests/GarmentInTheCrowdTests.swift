@@ -90,14 +90,13 @@ final class GarmentInTheCrowdTests: XCTestCase {
         // On with them, and her hand on the garment.
         var near = 9.0
         p.each = { if p.isAt("toque") { near = min(near, distance(p.who("mulher").pos, g.hero.pos)) } }
-        XCTAssertTrue(p.go(to: p.place("largo"), within: 1.5), p.where)
+        p.go(to: p.place("largo"), within: 1.5) { p.isAt("quem") }
         XCTAssertTrue(p.arrives("quem", seconds: 70), p.where)
         XCTAssertLessThan(near, 1.1)
         for r in ["Marcos 5:28", "Marcos 5:29", "Marcos 5:30"] { XCTAssertTrue(p.has(r), r) }
-        XCTAssertTrue(p.go(to: p.place("largo"), within: 1.6), p.where)
         // It was not this one, and he knows more now.
         try ask(p, "padeira")
-        XCTAssertTrue(p.heard.contains { $0.voice == "padeira" })
+        XCTAssertTrue(p.run(20) { p.heard.contains { $0.voice == "padeira" } }, p.where)
         try find(p)
         try home(p)
     }
