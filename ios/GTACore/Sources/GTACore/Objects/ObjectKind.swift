@@ -3,6 +3,8 @@ import Foundation
 
 public enum ObjectKind: String, CaseIterable, Codable, Sendable {
     case basket, coil, jar, pitcher, bread, fruit, grain, fish, bench, stall, amphora, stone
+    /// Not in the web version.
+    case sack
 
     /// Kilograms, and kg/m³ with the trapped air included. `push` is how much of the walker's speed the thing takes.
     public struct Goods: Equatable, Sendable {
@@ -32,6 +34,7 @@ public enum ObjectKind: String, CaseIterable, Codable, Sendable {
         case .bench: Goods(name: "banco", mass: 14, friction: 0.52, bounce: 0.12, density: 690, push: 0.46)
         case .stall: Goods(name: "banca", mass: 94, friction: 0.8, bounce: 0.11, density: 720, push: 0.23)
         case .amphora: Goods(name: "ânfora cheia", mass: 32, friction: 0.7, bounce: 0.17, density: 1260, push: 0.31)
+        case .sack: Goods(name: "saco de grãos", mass: 4.9, friction: 0.86, bounce: 0.02, density: 640, push: 0.5)
         case .stone: Goods(name: "pedra", mass: 0.26, friction: 0.51, bounce: 0.35, density: 2660, push: 1.08)
         }
     }

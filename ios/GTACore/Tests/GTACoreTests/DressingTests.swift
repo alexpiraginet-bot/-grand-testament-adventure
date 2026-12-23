@@ -1,0 +1,100 @@
+import XCTest
+@testable import GTACore
+
+/// What fills the streets and the shore beyond the original: GTACore/Fair.
+final class DressingTests: XCTestCase {
+    func testEveryPieceExistsInTheScenery() throws {
+        guard let file = SceneryTests.file else { throw XCTSkip("run node ios/tools/assar-cenario.mjs first") }
+        let known = Set(try file.get().chunks.map(\.name)), dressing = try GameVillageTests.game().world.dressing
+        XCTAssertGreaterThan(dressing.lists.count, 40)
+        XCTAssertEqual(Set(dressing.lists.keys.map(\.name)).subtracting(known).sorted(), [])
+    }
+
+    private func reaches(_ o: Obstacle, _ p: Vec2) -> Bool {
+        let c = cos(o.rot), s = sin(o.rot), dx = p.x - o.x, dz = p.z - o.z
+        let x = abs(dx * c - dz * s), z = abs(dx * s + dz * c)
+        return x < o.hx + 0.35 && z < o.hz + 0.35
+    }
+
+    /// Nobody left a fish, a sack or a jar in the air: each one rests on the ground or on something that stands there.
+    func testNothingFloats() throws {
+        let world = try GameVillageTests.game().world, dressing = world.dressing
+        var lost: [String] = [], tops = dressing.solids.map { (id: "", solid: $0) }
+        for t in dressing.loose { if let box = t.box { tops.append((id: t.id, solid: box)) } }
+        for thing in dressing.loose {
+            let low = thing.center.y - thing.half.y, p = Vec2(thing.center.x, thing.center.z), gap = low - world.terrain.heightAt(p)
+            if gap < 0.16 { continue }
+            // Something with a top right under it.
+            var held = false
+            for o in tops where o.id != thing.id && abs(o.solid.top - low) < 0.3 && reaches(o.solid, p) { held = true }
+            if !held {
+                let height = (gap * 100).rounded() / 100, x = p.x.rounded(), z = p.z.rounded()
+                lost.append("\(thing.id) \(thing.kind) \(height) m, \(x) \(z)")
+            }
+        }
+        XCTAssertLessThan(lost.count, 1)
+        var baskets: [Vec2] = []
+        for (shape, list) in dressing.lists where shape.name == "Feira / cesto" { baskets += list.map { Vec2(Double($0.x), Double($0.z)) } }
+        for (shape, list) in dressing.lists where shape.name.hasPrefix("Mesa de pescados") && !shape.moves {
+            for i in list {
+                let p = Vec2(Double(i.x), Double(i.z)), gap = Double(i.y) - world.terrain.heightAt(p)
+                let basket = baskets.contains { distance($0, p) < 0.05 }
+                XCTAssertTrue(gap < 0.1 || gap > 0.45 || basket, "peixe no ar em \(p.x), \(p.z): \(gap)")
+            }
+        }
+    }
+
+    func testBeachedBoatsLieInTheSandAndApart() throws {
+        let world = try GameVillageTests.game().world, hulls = world.dressing.hulls
+        XCTAssertGreaterThan(hulls.count, 6)
+        for (i, a) in hulls.enumerated() {
+            let p = Vec2(Double(a.instance.x), Double(a.instance.z))
+            XCTAssertLessThan(abs(Double(a.instance.y) - world.terrain.heightAt(p)), 0.9)
+            for b in hulls.dropFirst(i + 1) { XCTAssertGreaterThan(hypot(Double(b.instance.x) - p.x, Double(b.instance.z) - p.z), 2) }
+        }
+    }
+}
+
+/// GTACore/Homes/Monument.swift and GTACore/Fair/Landmarks.swift.
+final class MonumentTests: XCTestCase {
+    func testEveryTownHasItsOwnAndNobodyIsShutIn() throws {
+        let world = try GameVillageTests.game(region: true).world, all = world.dressing.monuments, towns = try XCTUnwrap(world.galilee).towns
+        func home(_ m: Monument) -> String { towns.min { distance($0.center, Vec2(m.frame.x, m.frame.z)) < distance($1.center, Vec2(m.frame.x, m.frame.z)) }!.site.id }
+        let count = Dictionary(grouping: all, by: { "\(home($0)) \($0.kind)" }).mapValues(\.count)
+        XCTAssertEqual(count, ["tiberias gate": 1, "tiberias hall": 1, "magdala hall": 1, "magdala vats": 3, "chorazin threshing": 2, "bethsaida racks": 4, "gennesaret watchtower": 3])
+        for m in all {
+            for o in m.solids { XCTAssertTrue(world.physics.blocked(o.x, o.z), "\(m.kind)") }
+            let front = buildingPoint(m.frame, 0, Monument.room(m.kind).hz + (m.kind == .hall ? 3 : 0.7))
+            XCTAssertFalse(world.physics.blocked(front.x, front.z), "\(m.kind) sem frente")
+        }
+        // The stairs of the halls are climbed step by step.
+        for m in all where m.kind == .hall {
+            var feet = world.terrain.heightAt(buildingPoint(m.frame, 0.6, 10.2)), last = feet
+            for v in stride(from: 10.2, through: 5.2, by: -0.1) {
+                let p = buildingPoint(m.frame, 0.6, v)
+                feet = world.physics.supportAt(p.x, p.z, feetY: feet, grounded: true)
+                XCTAssertLessThan(feet - last, bodyStep + 0.001)
+                last = feet
+            }
+            near(feet, m.frame.y + 0.62 + m.frame.foundation, 0.02, "alto da escada")
+        }
+        // The way through the gate.
+        let gate = try XCTUnwrap(all.first { $0.kind == .gate })
+        for v in stride(from: -7.0, through: 7, by: 0.5) {
+            let p = buildingPoint(gate.frame, 0, v)
+            XCTAssertFalse(world.physics.blocked(p.x, p.z), "o portão fecha em \(v)")
+        }
+    }
+
+    func testMeshesStayWithinTheirBudgetAndTheirGround() {
+        for kind in Monument.Kind.allCases {
+            let room = Monument.room(kind), m = Monument(kind: kind, frame: Building(x: 0, z: 0, w: 1, d: 1, foundation: 0.4, rot: 0))
+            for (fine, limit) in [(true, 12500), (false, 1000)] {
+                let mesh = m.build(isFine: fine)
+                XCTAssertLessThan(mesh.triangles, limit, "\(kind)")
+                XCTAssertLessThan(Double(max(-mesh.low.x, mesh.low.x + mesh.size.x)), room.hx + 0.35, "\(kind)")
+                XCTAssertLessThan(Double(max(-mesh.low.z, mesh.low.z + mesh.size.z)), room.hz + (kind == .hall ? 1.2 : 0.35), "\(kind)")
+            }
+        }
+    }
+}

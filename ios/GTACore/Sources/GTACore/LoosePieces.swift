@@ -64,8 +64,9 @@ public final class LoosePieces {
     private let rest: [ObjectView]
     private var moved: Set<Int> = []
 
-    /// Call it before anything moves: the places of the objects now are where the drawing was made.
-    public init(_ s: SceneryFile, _ objects: ObjectPhysics) throws {
+    /// Call it before anything moves: the places of the objects now are where the drawing was made. `dressing` is what the
+    /// renderer draws after the instances of the file.
+    public init(_ s: SceneryFile, _ dressing: Dressing = Dressing(), _ objects: ObjectPhysics) throws {
         var list = [[Piece]](repeating: [], count: objects.count)
         try s.body.withUnsafeBytes { raw in
             for (c, chunk) in s.chunks.enumerated() where chunk.isMovable {
@@ -78,8 +79,15 @@ public final class LoosePieces {
                 }
             }
         }
+        let first = s.instances.count / SceneryFile.instanceStride, laid = dressing.chunks(s, first: first)
+        for (c, chunk) in laid.chunks.enumerated() where chunk.isMovable {
+            for i in chunk.instanceStart..<chunk.instanceStart + chunk.instanceCount {
+                let own = laid.instances[i - first], link = Int(own.scale.w)
+                if link > 0 && link <= list.count { list[link - 1].append(Piece(chunk: s.chunks.count + c, at: i, rest: own)) }
+            }
+        }
         pieces = list
-        ranges = s.chunks.map { (Double($0.near), Double($0.far)) }
+        ranges = (s.chunks + laid.chunks).map { (Double($0.near), Double($0.far)) }
         rest = (0..<objects.count).map { objects[$0] }
     }
 

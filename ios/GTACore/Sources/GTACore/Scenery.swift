@@ -148,24 +148,24 @@ public struct SceneryFile {
 
 /// One draw: a piece of geometry, alone or repeated, with the range of distances in which it exists.
 public struct SceneryChunk: Sendable {
-    public let name: String
-    public let material, vertexStart, vertexCount, indexStart, indexCount, instanceStart, instanceCount: Int
-    public let castsShadow, sways, isDoor: Bool
+    public private(set) var name: String
+    public private(set) var material, vertexStart, vertexCount, indexStart, indexCount, instanceStart, instanceCount: Int
+    public private(set) var castsShadow, sways, isDoor: Bool
     /// A shape of the ground cover, placed by the app.
-    public let isCover: Bool
+    public private(set) var isCover: Bool
     /// Some of its instances belong to loose objects: their last two bytes hold the index of the object plus one.
-    public let isMovable: Bool
+    public private(set) var isMovable: Bool
     /// A shape that the app places: fire, turning stone, crafts and boats.
-    public let isPlaced: Bool
+    public private(set) var isPlaced: Bool
     /// Burns at certain hours: 1 wick at a door, 2 its light on the wall, 3 lamp of a pier.
-    public let glow: Int
-    public let low, size: Float3
-    public let wind, brightness, instanceBrightness: Float
-    public let near, far: Float
-    public let center: Float3
-    public let radius: Float
+    public private(set) var glow: Int
+    public private(set) var low, size: Float3
+    public private(set) var wind, brightness, instanceBrightness: Float
+    public private(set) var near, far: Float
+    public private(set) var center: Float3
+    public private(set) var radius: Float
     /// Rectangle on the ground used for the distance, or nil when each instance measures its own.
-    public let area: (minX: Float, minZ: Float, maxX: Float, maxZ: Float)?
+    public private(set) var area: (minX: Float, minZ: Float, maxX: Float, maxZ: Float)?
 
     init(_ raw: UnsafeRawBufferPointer, at offset: Int, names: [String]) {
         func u(_ i: Int) -> Int { Int(UInt32(littleEndian: raw.loadUnaligned(fromByteOffset: offset + i * 4, as: UInt32.self))) }
@@ -186,6 +186,23 @@ public struct SceneryChunk: Sendable {
         area = f(23) <= f(25) ? (f(23), f(24), f(25), f(26)) : nil
         name = names.indices.contains(u(27)) ? names[u(27)] : ""
         glow = (["Pavios ao entardecer", "Reflexo nas fachadas", "Lamparinas a óleo"].firstIndex(where: name.hasPrefix) ?? -1) + 1
+    }
+
+    /// The same shape somewhere else, repeated: `list` begins at `start` in the instances of the renderer.
+    func laid(_ list: [SceneryInstance], start: Int, near: Float, far: Float, moves: Bool = false) -> SceneryChunk {
+        var c = self, a = Float3(.infinity, .infinity, .infinity), b = -a, large: Float = 0
+        for i in list {
+            a = Float3(min(a.x, i.x), min(a.y, i.y), min(a.z, i.z))
+            b = Float3(max(b.x, i.x), max(b.y, i.y), max(b.z, i.z))
+            for s in 0..<3 { large = max(large, halfValue(i.scale[s])) }
+        }
+        func length(_ x: Float, _ y: Float, _ z: Float) -> Float { (x * x + y * y + z * z).squareRoot() }
+        let ends = low + size
+        c.center = (a + b) * 0.5
+        c.radius = length(b.x - a.x, b.y - a.y, b.z - a.z) / 2 + length(max(abs(low.x), abs(ends.x)), max(abs(low.y), abs(ends.y)), max(abs(low.z), abs(ends.z))) * large
+        (c.instanceStart, c.instanceCount, c.instanceBrightness, c.near, c.far, c.area) = (start, list.count, 1, near, far, nil)
+        (c.isMovable, c.isPlaced, c.isCover, c.isDoor, c.glow) = (moves, false, false, false, 0)
+        return c
     }
 
     /// Instances are tested one by one while drawing, so here only the ones that cannot appear are left out.

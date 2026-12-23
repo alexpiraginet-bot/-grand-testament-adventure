@@ -113,6 +113,11 @@ public final class Hearths {
 }
 
 /// Positive numbers of ordinary size only.
+/// Of a half float that is not negative.
+func halfValue(_ h: UInt16) -> Float {
+    let exponent = Int32(h >> 10 & 31), fraction = Float(h & 1023) / 1024
+    return exponent == 0 ? fraction * Float(sign: .plus, exponent: -14, significand: 1) : Float(sign: .plus, exponent: Int(exponent) - 15, significand: 1 + fraction)
+}
 func halfFloat(_ v: Float) -> UInt16 {
     guard v > 6.2e-5 else { return 0 }
     let bits = v.bitPattern, exponent = Int(bits >> 23) - 127 + 15
