@@ -80,7 +80,8 @@ public struct EpisodeStep: Decodable, Sendable {
         /// The scene code says when it is done.
         case cena
     }
-    public enum Gesture: String, Decodable, Sendable { case mao, maos, ordem, bencao, partir, orar }
+    /// `mao` and `maos` rest on `parte`; `erguer` takes a hand and raises whoever lies or sits; `ordem` is the arm that commands.
+    public enum Gesture: String, Decodable, Sendable { case mao, maos, erguer, ordem, bencao, partir, orar }
     /// Somebody of `cada` or of `procurar`.
     public struct Target: Decodable, Sendable {
         public let quem: String
@@ -183,7 +184,7 @@ public struct EpisodeMark: Decodable, Sendable {
     public let tremor: Double?
     public let cajado: Bool?
     public let passo: Double?
-    /// Of a group: roda, segue, livre.
+    /// Of a group: roda, segue, fila, livre. Of a stretcher: livre sets it down.
     public let ordem: String?
     public let raio: Double?
     /// Of a group around a place: the heading where nobody stands.

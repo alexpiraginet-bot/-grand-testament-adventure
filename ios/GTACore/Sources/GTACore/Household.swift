@@ -133,6 +133,9 @@ public final class Household {
         lamps = now == .morning ? [] : Set(physics.doors.values.filter { $0.home.fixtures.contains { $0.kind == .lamp } }.map(\.home.id))
     }
 
+    /// Somebody of a scene lights or puts out the lamp of a house.
+    func light(_ house: Int, _ isLit: Bool) { if isLit { lamps.insert(house) } else { lamps.remove(house) } }
+
     func rest() {
         period = period.next
         say(period.label + (isRegional ? " na Galileia" : " em Cafarnaum"))

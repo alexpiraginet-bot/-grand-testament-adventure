@@ -5,6 +5,10 @@
 	};
 	objectVersion = 77;
 	objects = {
+		117A70C762F9A54C440FBDF8 = {
+			isa = PBXBuildFile;
+			fileRef = B130BE0CC2D08184F4C4BA47;
+		};
 		130CA1EDE86EAD97A62996DB = {
 			isa = PBXBuildFile;
 			fileRef = AA7B558C04EB4062FDD9C7E3;
@@ -410,6 +414,13 @@
 			path = "../src/data/mc-ensino.json";
 			sourceTree = "<group>";
 		};
+		B130BE0CC2D08184F4C4BA47 = {
+			isa = PBXFileReference;
+			lastKnownFileType = folder;
+			name = missoes;
+			path = Dados/missoes;
+			sourceTree = "<group>";
+		};
 		B2D31A362798C7CFABC78C55 = {
 			isa = PBXFileReference;
 			lastKnownFileType = folder;
@@ -546,6 +557,7 @@
 				2BC2BDF0A4549236250278CC,
 				893A9CCEAE90A572EC39346E,
 				84E65FD9A8CC63CE65400ECD,
+				B130BE0CC2D08184F4C4BA47,
 				060AEC77DBB2A84638E2A22F,
 				A5A7C2F7E84EF785D7149DC2,
 				79B2BC98A6E109BE77C4ADAF,
@@ -680,6 +692,7 @@
 				6F7658A79DE4295BDFBF6040,
 				535B46352CAFD7C3D12AB235,
 				A0C22C0E277D9E417ABB7FD3,
+				117A70C762F9A54C440FBDF8,
 				2A4E3366BB796F5F57F896C2,
 				EA9001DD1D2D8C3B2FA8EDC9,
 				258C02B84388D6FD54AC0DB8,

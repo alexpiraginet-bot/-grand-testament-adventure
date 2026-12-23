@@ -6,7 +6,7 @@ import XCTest
 final class GameVillageTests: XCTestCase {
     private func game() throws -> GameSimulation { try Self.game() }
     /// `region` opens the towns around the lake. `begins` starts the first mission.
-    static func game(village: KeyValueStore? = nil, region: Bool = false, begins: Bool = true) throws -> GameSimulation {
+    static func game(village: KeyValueStore? = nil, region: Bool = false, begins: Bool = true, missions: [Episode] = []) throws -> GameSimulation {
         guard let file = SceneryTests.file else { throw XCTSkip("run node ios/tools/assar-cenario.mjs first") }
         let world = try Cafarnaum(meta: Repo.data("public/world/cafarnaum.json"), heights: Repo.data("public/world/cafarnaum-heights.json"),
                                   episode: Repo.data("src/data/mc-pescadores.json"), scenery: file.get(), region: region ? Lake.files : nil)
@@ -19,7 +19,7 @@ final class GameVillageTests: XCTestCase {
         let decoder = JSONDecoder()
         let g = GameSimulation(world, save: Save(now: 0, id: "teste"), objects: objects, people: people, village: village,
                                bible: try decoder.decode(BibleData.self, from: Repo.data("src/data/biblia-cronologica.json")),
-                               lesson: try decoder.decode(TeachingData.self, from: Repo.data("src/data/mc-ensino.json")), place: plan.teaching)
+                               lesson: try decoder.decode(TeachingData.self, from: Repo.data("src/data/mc-ensino.json")), place: plan.teaching, missions: missions)
         if begins { g.begin() }
         return g
     }

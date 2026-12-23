@@ -4,7 +4,7 @@ import Metal
 /// Draws people and what they have in their hands.
 final class CrowdPainter {
     enum Stage { case scene, shadow, mirror }
-    private static let most = 256, stride = 2304, place = 31 * 64, basketOffset = most * stride
+    private static let most = 256, stride = 2560, place = 31 * 64, hem = PersonSurface.hem * 64, basketOffset = most * stride
 
     private let assets: PeopleAssets
     private let whole, fading, basket, mirrorWhole, mirrorBasket, shadow, basketShadow: MTLRenderPipelineState
@@ -26,7 +26,7 @@ final class CrowdPainter {
         ring = try make.ring(Self.basketOffset + Self.most * 64)
     }
 
-    /// `joints` gives the 31 matrices of each.
+    /// `joints` gives the 31 matrices of each. Who kneels or sits in a scene has four more, for the lower edge of the tunic.
     func write(_ people: [DrawnPerson], frame: Int, joints: (Int) -> [Mat4]) {
         index = frame
         crowd = Array(people.prefix(Self.most))
@@ -34,7 +34,11 @@ final class CrowdPainter {
         var held: [Cargo: [[Mat4]]] = [:], tools: [Tool: [Mat4]] = [:]
         for (i, p) in crowd.enumerated() {
             let at = start + i * Self.stride
-            joints(p.id).withUnsafeBytes { if let from = $0.baseAddress { at.copyMemory(from: from, byteCount: min($0.count, Self.place)) } }
+            let bones = joints(p.id)
+            bones.withUnsafeBytes { if let from = $0.baseAddress { at.copyMemory(from: from, byteCount: min($0.count, Self.place)) } }
+            if bones.count >= 31 {
+                for (k, j) in PersonSurface.skirt.enumerated() { at.storeBytes(of: bones.count >= 35 ? bones[31 + k] : bones[Int(j)], toByteOffset: Self.hem + k * 64, as: Mat4.self) }
+            }
             at.storeBytes(of: p.root, toByteOffset: Self.place, as: Mat4.self)
             // As `personVertex` of Shaders.metal reads them.
             let figure = assets.figures[p.figure], c = clothLook(figure: p.figure, palette: p.palette, male: figure?.male ?? true, id: p.id, tones: figure?.tones)

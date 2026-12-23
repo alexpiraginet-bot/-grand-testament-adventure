@@ -271,7 +271,9 @@ public final class ObjectPhysics {
 
     /// A thing of this kind from somewhere far from him stands at a place from now on. nil when the world has none to spare.
     func bring(_ kind: ObjectKind, to p: Vec2, y: Double, but hero: Vec2) -> Int? {
-        let spare = items.filter { $0.kind == kind && !$0.carried && !$0.anchored && !$0.isBroken && $0.box == nil }
+        let whole = items.filter { $0.kind == kind && !$0.carried && !$0.anchored && !$0.isBroken }
+        // One that stops nobody where it stands now, when there is one. Otherwise its obstacle moves with it.
+        let light = whole.filter { $0.box == nil }, spare = light.isEmpty ? whole : light
         guard let o = spare.max(by: { distance($0.ground, hero) < distance($1.ground, hero) }) else { return nil }
         move(o, to: Point3(p, y: y + o.half.y + 0.01))
         return o.index
@@ -292,7 +294,7 @@ public final class ObjectPhysics {
         (o.pending, o.water, o.sway) = (nil, nil, nil)
         o.position = p
         o.rotation = Rotation3(yaw: o.placement.angle)
-        mark(o)
+        moved(o)
         store(o)
     }
 

@@ -57,7 +57,9 @@ public struct Episode: Sendable {
     }
     /// The words after a colon are what somebody says, so a voice needs a name that can be read.
     private func label(_ name: String) -> String {
-        for s in script.passos { for m in s.quadro where m.nome == name { if let l = m.rotulo { return l } } }
+        // Somebody of a group speaks for it: “vizinhos#2”.
+        let whole = name.split(separator: "#").first.map(String.init) ?? name
+        for s in script.passos { for m in s.quadro where [m.nome, m.grupo, m.maca].contains(whole) { if let l = m.rotulo { return l } } }
         return name
     }
 
@@ -71,8 +73,8 @@ public struct Episode: Sendable {
             }
         }
         func place(_ name: String?) throws { if let name, at(name) == nil { throw wrong("no place “\(name)”") } }
-        func mark(_ m: EpisodeMark) throws {
-            guard m.nome != nil || m.grupo != nil || m.maca != nil else { throw wrong("a mark without a name") }
+        func mark(_ m: EpisodeMark, isNamed: Bool = false) throws {
+            guard isNamed || m.nome != nil || m.grupo != nil || m.maca != nil else { throw wrong("a mark without a name") }
             try place(m.em)
             try place(m.de)
             if let p = m.postura, m.poses == nil { throw wrong("no posture “\(p)”") }
@@ -91,10 +93,10 @@ public struct Episode: Sendable {
             try place(s.ate)
             try place(s.de)
             for m in s.quadro { try mark(m) }
-            if let m = s.fica { try mark(m) }
+            if let m = s.fica { try mark(m, isNamed: true) }
             for t in s.alvos {
                 try check(t.depois ?? [])
-                if let m = t.fica { try mark(m) }
+                if let m = t.fica { try mark(m, isNamed: true) }
                 if let p = t.parte, StagedPerson.Part(named: p) == nil { throw wrong("no part “\(p)”") }
             }
             for o in s.opcoes { try check(o.falas ?? []) }
@@ -117,7 +119,7 @@ public struct Episode: Sendable {
 
 extension ObjectKind {
     init?(named name: String) {
-        let all: [String: ObjectKind] = ["cesto": .basket, "jarro": .jar, "pao": .bread, "peixe": .fish, "frutas": .fruit, "graos": .grain, "corda": .coil, "saco": .sack]
+        let all: [String: ObjectKind] = ["cesto": .basket, "jarro": .pitcher, "pao": .bread, "peixe": .fish, "frutas": .fruit, "graos": .grain, "corda": .coil, "saco": .sack]
         guard let k = all[name] else { return nil }
         self = k
     }

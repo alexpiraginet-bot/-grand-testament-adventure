@@ -30,7 +30,9 @@ public final class EpisodePlay {
     var groups: [String: Gathering] = [:], litters: [String: Litter] = [:]
     /// Somebody of the four who has an errand of the mission.
     private var pinned: MapPin?
-    var title: Double = 0
+    /// Seconds for which the title of the passage is still on the screen.
+    private var title = 0.0
+    public var isOpening: Bool { title > 0 }
 
     init(_ game: GameSimulation, _ episode: Episode, _ stage: Stage, _ state: EpisodeState, scene: EpisodeScene.Type) {
         (self.game, self.episode, self.stage, self.state) = (game, episode, stage, state)
@@ -344,7 +346,7 @@ public final class EpisodePlay {
     }
 
     /// Writes how far he is.
-    func keep() {
+    public func keep() {
         guard phase != .done else { return }
         if game.canStand(game.hero.pos), game.motion.standing, game.ride?.isActive != true, !game.isAboveStreet { state.place = [game.hero.pos.x, game.hero.pos.z, game.hero.heading] }
         game.episodes?.record.open = state
@@ -389,6 +391,7 @@ public final class EpisodePlay {
         case .bencao: return "Abençoar"
         case .partir: return "Partir o pão"
         case .orar: return "Orar"
+        case .erguer: return "Tomar pela mão"
         case .mao, .maos, nil: return part == "mao-direita" || part == "mao-esquerda" ? "Tomar pela mão" : "Impor as mãos"
         }
     }
@@ -440,10 +443,11 @@ public final class EpisodePlay {
     private func tend(_ name: String, _ p: EpisodeStep) {
         guard let who = self[name] else { return }
         let t = p.alvos.first { $0.quem == name }, g = t?.gesto ?? p.gesto ?? .mao
-        var plan = Care.Plan(p.tipo == .levantar ? .raise : Self.act(g, t?.parte ?? p.parte), for: who, hold: t?.segundos ?? p.segundos ?? 2.4)
+        let isRaised = p.tipo == .levantar || g == .erguer
+        var plan = Care.Plan(isRaised ? .raise : Self.act(g, t?.parte ?? p.parte), for: who, hold: t?.segundos ?? p.segundos ?? 2.4)
         plan.isBoth = g == .maos
         let mark = (t?.fica ?? p.fica)?.named(name)
-        if p.tipo == .levantar { plan.becomes = (mark?.poses ?? .standing, mark?.arms ?? .rest) } else if let to = mark?.poses { plan.becomes = (to, mark?.arms ?? .rest) }
+        if isRaised { plan.becomes = (mark?.poses ?? .standing, mark?.arms ?? .rest) } else if let to = mark?.poses { plan.becomes = (to, mark?.arms ?? .rest) }
         plan.onTouch = { [weak self] in
             guard let self, self.caring?.name == name else { return }
             self.caring?.isTouched = true
@@ -459,6 +463,7 @@ public final class EpisodePlay {
     }
     static func act(_ g: EpisodeStep.Gesture, _ part: String?) -> Care.Act {
         switch g {
+        case .erguer: return .raise
         case .mao, .maos: return .lay(part.flatMap(StagedPerson.Part.init(named:)) ?? .head)
         case .ordem: return .command
         case .bencao: return .bless

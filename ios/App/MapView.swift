@@ -112,6 +112,9 @@ struct RadarState: Equatable {
     var goal: Vec2?
     var pin: Vec2?
     var route: [Vec2] = []
+    /// Where somebody has to be found, and who needs him in the streets.
+    var zone: Vec2?, zoneRadius = 0.0
+    var needs: [Vec2] = []
 }
 
 private func marks(_ c: GraphicsContext, _ f: MapFrame, _ r: RadarState, scale: Double) {
@@ -119,6 +122,12 @@ private func marks(_ c: GraphicsContext, _ f: MapFrame, _ r: RadarState, scale: 
         var way = Path()
         way.addLines(r.route.map { point(f, $0) })
         c.stroke(way, with: .color(Theme.action), style: StrokeStyle(lineWidth: 3 * scale, lineCap: .round, lineJoin: .round, dash: [1, 7 * scale]))
+    }
+    if let zone = r.zone {
+        let p = point(f, zone), size = max(9, r.zoneRadius * f.pointsPerMetre)
+        let ring = Path(ellipseIn: CGRect(x: p.x - size, y: p.y - size, width: 2 * size, height: 2 * size))
+        c.fill(ring, with: .color(Theme.gold.opacity(0.28)))
+        c.stroke(ring, with: .color(Theme.gold), lineWidth: 2)
     }
     for (place, color) in [(r.goal, Theme.gold), (r.pin, Theme.onAction)] {
         guard let place else { continue }
@@ -265,9 +274,13 @@ struct MapPage: View {
                 shape.addLines([CGPoint(x: p.x - 1, y: p.y - 3), CGPoint(x: p.x - 1, y: p.y - 11), CGPoint(x: p.x + 7, y: p.y - 3)])
                 shape.closeSubpath()
             case .board, .dock, .port: shape.addRoundedRect(in: CGRect(x: p.x - 6, y: p.y - 6, width: 12, height: 12), cornerSize: CGSize(width: 3, height: 3))
+            case .mission, .need:
+                let r = m.kind == .mission ? 8.0 : 6.5
+                shape.addLines([CGPoint(x: p.x, y: p.y - r), CGPoint(x: p.x + r, y: p.y), CGPoint(x: p.x, y: p.y + r), CGPoint(x: p.x - r, y: p.y)])
+                shape.closeSubpath()
             case .fisher, .mount, .town: shape.addEllipse(in: CGRect(x: p.x - 6, y: p.y - 6, width: 12, height: 12))
             }
-            c.fill(shape, with: .color(m.kind == .fisher ? Theme.gold : Theme.onAction))
+            c.fill(shape, with: .color(m.kind == .fisher || m.kind == .mission ? Theme.gold : Theme.onAction))
             c.stroke(shape, with: .color(Theme.action), lineWidth: 1.5)
         }
     }
@@ -289,6 +302,7 @@ struct MapPage: View {
             guard isSeen(p) else { continue }
             marks.append(p)
             // The names of the towns help from afar, where the streets are too small to be read.
+            if m.kind == .mission, f.pointsPerMetre > 0.3 { labels.append((m.pin.label, p)) }
             if m.kind == .town, f.pointsPerMetre < 0.55 { labels.append((m.pin.label.replacingOccurrences(of: "Praça de ", with: ""), p)) }
         }
         if f.pointsPerMetre > 0.3 {

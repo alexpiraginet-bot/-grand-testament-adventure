@@ -241,6 +241,19 @@ extension GameSimulation {
         calling?.regroup()
     }
 
+    /// Opens a mission at one of its steps, all before it done. Only for tests and pictures.
+    @discardableResult
+    public func rehearse(_ id: String, step: Int, moves: Bool = true) -> Bool {
+        guard let episodes, let e = episodes[id] else { return false }
+        var s = EpisodeState(id: id)
+        s.step = min(max(0, step - 1), e.script.passos.count - 1)
+        if s.step > 0 { episodes.record.open = s }
+        let here = (hero.pos, hero.heading)
+        guard playEpisode(id, resumes: s.step > 0, moves: true) else { return false }
+        if !moves { put(at: here.0, heading: here.1) } else if s.step > 0, let to = episodes.play?.goal { put(at: stage!.ground.standing(near: to), heading: hero.heading) }
+        return true
+    }
+
     public func choose(_ option: String) { episodes?.play?.choose(option) }
 
     /// Puts him somewhere at once, for the beginning of a scene.

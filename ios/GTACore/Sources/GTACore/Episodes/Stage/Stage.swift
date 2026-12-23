@@ -31,6 +31,7 @@ public struct StagePicture {
     public var people: [DrawnPerson] = []
     public var joints: [Int: [Mat4]] = [:]
     public var cords: [CordSegment] = []
+    public init() {}
 }
 
 public final class Stage {
@@ -237,7 +238,8 @@ public final class Mat {
 public final class Litter {
     static let half = 0.33, length = 2.5, carried = 0.74
     public let bearers: [StagedPerson]
-    public let patient: StagedPerson?
+    /// Who lies on it, until he rises.
+    public private(set) var patient: StagedPerson?
     private let ground: StageGround
     public private(set) var pos: Vec2
     /// Over the ground under it, and the ground itself.
@@ -327,6 +329,7 @@ public final class Litter {
                 b.reach(i % 2 == 0, to: corner(side * Self.half, end * 0.98, 0.0), fingers: SIMD3(0, -1, 0), elbow: SIMD3(0, 0, 1))
             }
         }
+        if let p = patient, !p.posture.isLow { p.isCarried = false; patient = nil }
         if let patient {
             let f = Vec2(sin(heading), -cos(heading))
             // His feet go first, his hips are a little behind the middle.

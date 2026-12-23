@@ -47,6 +47,20 @@ struct MiniMap: View {
             way.addLines(state.route.map(f.point))
             c.stroke(way, with: .color(Theme.action), style: StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round, dash: [1, 3]))
         }
+        if let zone = state.zone {
+            let p = f.held(zone), r = max(6, state.zoneRadius * f.scale), ring = Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r))
+            c.fill(ring, with: .color(Theme.playGold.opacity(0.35)))
+            c.stroke(ring, with: .color(Theme.playGold), lineWidth: 1.4)
+        }
+        for place in state.needs {
+            let p = f.point(place)
+            guard p.x > 4, p.y > 4, p.x < f.side - 4, p.y < f.side - 4 else { continue }
+            var mark = Path()
+            mark.addLines([CGPoint(x: p.x, y: p.y - 4), CGPoint(x: p.x + 4, y: p.y), CGPoint(x: p.x, y: p.y + 4), CGPoint(x: p.x - 4, y: p.y)])
+            mark.closeSubpath()
+            c.fill(mark, with: .color(Theme.onAction))
+            c.stroke(mark, with: .color(.black.opacity(0.75)), lineWidth: 1.2)
+        }
         for (place, color) in [(state.pin, Color.white), (state.goal, Theme.playGold)] {
             guard let place else { continue }
             // Outside of the picture the mark stays on its edge. When he is almost there the ring goes around him.

@@ -20,7 +20,7 @@ struct HUDView: View {
                     // The first line belongs to the menu.
                     Spacer().frame(height: PanelLayout.small)
                 }
-                if hud.isOpening { OpeningTitle(title: model.episodeTitle, reference: model.episodeReference).padding(.top, 10).transition(.opacity) }
+                if hud.isOpening { OpeningTitle(title: hud.title, reference: hud.reference).padding(.top, 10).transition(.opacity) }
                 if !hud.found.isEmpty { found(hud.found) }
                 if !hud.narrative.isEmpty { Caption(hud.narrative, source: "Narrativa do jogo") }
                 if !hud.house.isEmpty { household(hud) }
@@ -124,6 +124,7 @@ struct HUDView: View {
     private func buttons(_ hud: HUDState) -> some View {
         VStack(alignment: .trailing, spacing: PanelLayout.gap) {
             Spacer()
+            if !hud.choices.isEmpty { ChoiceList(choices: hud.choices, choose: model.choose) }
             if let action = hud.action {
                 RoundButton(action, symbol: hud.actionSymbol, id: "acao", press: {})
                     .accessibilityAction { model.act() }

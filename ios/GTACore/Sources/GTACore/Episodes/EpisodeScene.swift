@@ -34,6 +34,15 @@ open class EpisodeScene {
     public var stage: Stage { play.stage }
     public required init(_ game: GameSimulation, _ play: EpisodePlay) { (self.game, self.play) = (game, play) }
 
+    /// The house in which a place of the script is.
+    public func house(_ place: String) -> Dwelling? { play.place(place).flatMap { game.world.physics.home(at: $0) } }
+    /// The door of the house at a place of the script. It swings while he watches, and never through him.
+    public func door(_ place: String, open: Bool, isSudden: Bool = false) {
+        guard let id = house(place)?.id, let door = game.world.physics.doors[id], door.open != open else { return }
+        if isSudden { game.world.physics.set(id, open: open) } else { _ = game.world.physics.toggle(id, from: game.hero.pos) }
+    }
+    public func lamp(_ place: String, isLit: Bool) { if let id = house(place)?.id { game.life.light(id, isLit) } }
+
     /// The step begins. Its marks are already set. `isSudden`: the mission opens here, so everybody is in his place at once.
     open func began(_ step: EpisodeStep, isSudden: Bool) {}
     /// Every frame of the mission.

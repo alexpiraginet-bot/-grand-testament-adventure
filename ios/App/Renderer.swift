@@ -28,6 +28,10 @@ struct FrameState {
     var animals: [AnimalPicture]
     /// Those who were called or are at their nets, and the nets, the boat and the water around them.
     var friends: [Disciple] = [], calling: Calling.Picture?
+    /// The people of a mission, with the cords of what they carry.
+    var stage = StagePicture()
+    /// The light of the moment in which he heals: where, and how strong, 0...1.
+    var grace: (at: Point3, strength: Double)?
     /// The winch of the well while he works there.
     var winch: WellDraw.Rig?
     /// The lever of the mill that he holds.
@@ -224,6 +228,9 @@ struct FrameState {
         if let fire = assets.hearths.light(s.life, hero: place, time: s.time) {
             u.lamp = light(fire.at, fire.strength)
             halos.append(fire.halo)
+        } else if let grace = s.grace, grace.strength > 0.004 {
+            // As if a small lamp were near his hands. By day it is hardly seen.
+            u.lamp = light(grace.at.float3 + Float3(0, 0.12, 0), Float(1.35 * grace.strength))
         }
         let soil = assets.soil
         u.soil = Float4(Float(soil.x), Float(soil.z), Float(soil.width), Float(soil.depth))
@@ -285,8 +292,8 @@ struct FrameState {
 
     private func write(_ s: FrameState) {
         let street = s.people, crew = s.crew, yards = s.region?.yards
-        people.write((s.calling?.people ?? []) + (crew?.drawn ?? []) + (yards?.people ?? []) + street.drawn, frame: index) { id in
-            if let joints = s.calling?.joints[id] { return joints }
+        people.write(s.stage.people + (s.calling?.people ?? []) + (crew?.drawn ?? []) + (yards?.people ?? []) + street.drawn, frame: index) { id in
+            if let joints = s.stage.joints[id] ?? s.calling?.joints[id] { return joints }
             return (id < 0 ? crew?.joints(of: id) : id >= LakeQuays.firstPerson ? yards?.joints(of: id) : street.joints(of: id)) ?? []
         }
     }
@@ -333,7 +340,9 @@ struct FrameState {
         }
         all.withUnsafeBytes { if $0.count > 0 { memcpy(buffer.contents() + Self.movedOffset, $0.baseAddress!, $0.count) } }
         ripples = s.net?.ripples
-        let net = ((s.net?.cords ?? []) + (s.calling?.nets ?? []) + s.boats.ropes + (s.sail?.sheets ?? [])).prefix(Self.maxCords)
+        var lines = s.stage.cords
+        for more in [s.net?.cords, s.calling?.nets, s.boats.ropes, s.sail?.sheets] { lines += more ?? [] }
+        let net = lines.prefix(Self.maxCords)
         let light = SIMD4<Float>(repeating: Float(s.boats.light)), tint = s.shore.tint
         foam.removeAll(keepingCapacity: true)
         var room = Self.maxWake
