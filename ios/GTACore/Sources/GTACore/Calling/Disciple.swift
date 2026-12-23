@@ -1,0 +1,110 @@
+// One of the four that he calls. His body is the private model of src/npc-assets.ts and src/cast-assets.ts on the pose layers of
+// the hero, so his steps, his run and his hands come from the same code. Without his model he is not there, and nobody takes
+// his place.
+import Foundation
+
+public final class Disciple {
+    public enum Name: String, CaseIterable, Sendable {
+        case simao, andre, tiago, joao
+        /// The walk in his file.
+        public var clip: String { self == .simao ? "simao-walk-r11" : "walk" }
+    }
+    enum Duty: Equatable {
+        /// At his work, before he is called.
+        case working
+        /// He heard it: seconds since then.
+        case called(Double)
+        /// Over the rail of the boat, seconds since he left the boards.
+        case leaping(Double)
+        case coming, following
+    }
+
+    public let name: Name
+    let body: HeroBody
+    public internal(set) var pos = Vec2(0, 0), y = 0.0, heading = 0.0
+    /// The way his feet go now.
+    var velocity = Vec2(0, 0)
+    var speed: Double { hypot(velocity.x, velocity.z) }
+    var duty = Duty.working
+    var gesture: HandGesture?
+    var air = (weight: 0.0, vy: 0.0, land: 0.0)
+    /// The leap from the boat.
+    var leap: (from: Point3, to: Vec2, floor: Double)?
+    /// How long he has been standing, and how far along the way of the hero he is.
+    var rest = 0.0, crumb = 0, nextLook = 0.0, aim: Vec2?
+    var wake: SwimWake
+    public private(set) var joints: [Mat4] = []
+    private let beat: Double
+    private var sinceDrawn = 0.0
+
+    init?(_ name: Name, _ model: SkinnedModel, wake: SwimWake, ground: @escaping (Double, Double) -> Double) {
+        guard let body = HeroBody(model, hasWeight: true, ground: ground) else { return nil }
+        (self.name, self.body, self.wake) = (name, body, wake)
+        beat = [0.0, 0.41, 0.77, 0.19][Name.allCases.firstIndex(of: name)!]
+    }
+
+    var place: Point3 { Point3(pos, y: y) }
+    var ahead: Vec2 { Vec2(sin(heading), -cos(heading)) }
+
+    func turn(to goal: Double, rate: Double, _ dt: Double) { heading += turnBetween(heading, goal) * (1 - exp(-rate * dt)) }
+
+    /// Changes the way of his feet no faster than a body can, and turns him along it.
+    func steer(_ goal: Vec2, grip: Double, _ dt: Double) {
+        let dx = goal.x - velocity.x, dz = goal.z - velocity.z, d = hypot(dx, dz), k = d > 1e-9 ? min(1, grip * dt / d) : 1
+        velocity = Vec2(velocity.x + dx * k, velocity.z + dz * k)
+        if speed < 0.05 && hypot(goal.x, goal.z) < 0.01 { velocity = Vec2(0, 0) }
+        if speed > 0.18 { turn(to: atan2(velocity.x, -velocity.z), rate: 7.5, dt) }
+    }
+
+    /// `depth` of the water over his soles. Far away the body moves less often.
+    func animate(_ dt: Double, depth: Double, distance: Double) {
+        sinceDrawn += dt
+        if distance > 26 && sinceDrawn < 1.0 / 20 || distance > 55 && sinceDrawn < 1.0 / 9 { return }
+        var s = HeroPoseState()
+        s.position = place
+        s.heading = heading
+        s.motion.speed = air.weight > 0 ? 0 : speed
+        s.motion.depth = depth
+        (s.motion.air, s.motion.vy, s.motion.land) = (air.weight, air.vy, air.land)
+        if air.weight > 0 { s.motion.clearance = 0.4 }
+        s.gesture = speed < 0.2 ? gesture : nil
+        joints = body.pose(min(sinceDrawn, 0.1), s)
+        sinceDrawn = 0
+    }
+
+    /// The first step of each one falls at another moment.
+    func start() { for _ in 0..<6 { _ = body.pose(beat / 6, { var s = HeroPoseState(); (s.position, s.heading) = (place, heading); s.motion.speed = 1.1; return s }()) } }
+}
+
+/// The way the hero went: always free, because he walked it.
+struct HeroTrail {
+    static let step = 0.4, most = 900
+    private(set) var points: [Vec2] = []
+    /// Number of the first point that is still kept.
+    private(set) var first = 0
+    var last: Int { first + points.count - 1 }
+
+    mutating func clear() { (points, first) = ([], 0) }
+    mutating func note(_ p: Vec2) {
+        if let q = points.last, distance(p, q) < Self.step { return }
+        points.append(p)
+        if points.count > Self.most { points.removeFirst(Self.most / 4); first += Self.most / 4 }
+    }
+    subscript(_ i: Int) -> Vec2 { points[max(0, min(points.count - 1, i - first))] }
+
+    /// A place `d` metres behind the newest point, and the direction there.
+    func behind(_ d: Double) -> (at: Vec2, way: Vec2)? {
+        guard points.count > 1 else { return nil }
+        var left = d
+        for i in stride(from: points.count - 1, to: 0, by: -1) {
+            let a = points[i], b = points[i - 1], l = distance(a, b)
+            if l < 1e-6 { continue }
+            if left <= l || i == 1 {
+                let k = min(1, left / l)
+                return (Vec2(mix(a.x, b.x, k), mix(a.z, b.z, k)), Vec2((a.x - b.x) / l, (a.z - b.z) / l))
+            }
+            left -= l
+        }
+        return nil
+    }
+}
