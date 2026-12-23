@@ -39,13 +39,13 @@ Cada compasso dura 2,857 s.
 | 0:20–0:23 | A rua cheia, atrás de Jesus | perto do ombro | o passo dele manda no tambor | Você já leu esta história. |
 | 0:23–0:26 | O campo de primavera | rente à relva, de lado | o tambor abre espaço, vento | Agora, ande nela. |
 | 0:26–0:29 | A praia aparece | sobe e abre | só água e um último tambor | sem texto |
-| 0:29–0:34 | A rede no ar, em câmera lenta | de lado, parada | ar, corda grave, a queda | sem texto |
+| 0:29–0:34 | A rede no ar, em câmera lenta | primeiro atrás do pescador, depois da água: a rede cai diante de nós | ar, corda grave, a queda | sem texto |
 | 0:34–0:37 | A mão estendida | aproxima devagar | **silêncio** | Vinde após mim, e farei serdes pescadores de gente. |
 | 0:37–0:40 | A rede solta. Eles correm pela água | rente à água, recua | a rede cai, passos na água | Então logo deixaram suas redes, |
 | 0:40–0:43 | Simão chega diante dele | sobre o ombro | o ritmo volta | e o seguiram. |
 | 0:43–0:46 | Os cinco caminham juntos | de frente, recua | tema completo | sem texto |
 | 0:46–0:51 | Magdala, Tiberíades, Corazim, Betsaida | quatro planos firmes | um golpe grave por cidade | o nome de cada lugar |
-| 0:51–0:54 | A costa inteira | sobe até 120 m | tudo cresce e corta | Caminhe pela Galileia. |
+| 0:51–0:54 | O porto, os molhes e a cidade | voo de gaivota: sai da água e sobe | tudo cresce e corta | Caminhe pela Galileia. |
 | 0:54–1:00 | O lago dourado e o nome | quase parada | acorde aberto; por fim, dois passos na areia | GRAND TESTAMENT ADVENTURE · Pescadores de gente |
 
 As citações são literais da Bíblia Livre e levam a referência na tela. As outras frases são do filme, não da Bíblia.
@@ -56,9 +56,9 @@ As citações são literais da Bíblia Livre e levam a referência na tela. As o
 | --- | --- | --- | --- |
 | Principal | 60 s, 9:16 | Reels, Shorts, TikTok | tudo acima |
 | Tela larga | 60 s, 16:9 | YouTube, site | mesmos planos, refilmados na largura |
-| Chamada | 30 s | anúncios, stories | lua, três trabalhos, mão, corrida, nome |
-| Pergunta | 15 s | stories | lua com a pergunta, mão, rede caindo, nome |
-| Pausa | 6 s | abertura de outros vídeos | rede no ar e o nome |
+| Chamada | 30 s | anúncios, stories | lua com a pergunta, três trabalhos, rede, mão, corrida, os cinco, nome |
+| Pergunta | 15 s | stories | lua com a pergunta, rede caindo, mão, nome |
+| Pausa | 6 s | abertura de outros vídeos | rede caindo e o nome |
 | Bastidores | 45 s | Reels do diário | antes e depois lado a lado: corpo, movimento, relva, casas |
 
 ## Campanha
@@ -94,5 +94,5 @@ As datas dependem do jogo estar pronto no iPhone. Nenhuma foi marcada.
 - [ ] Alguém ouve a trilha inteira com fone e no celular
 - [ ] Refilmar com as mãos em primeiro plano quando os discípulos novos ficarem prontos
 - [ ] Trecho jogado no iPhone, com controles
-- [ ] Conferir as citações com a fonte
+- [x] Conferir as citações com a fonte: Marcos 1:17 e 1:18, palavra por palavra, com os dados da Bíblia Livre do jogo
 - [ ] Publicação feita ou autorizada por Alex
