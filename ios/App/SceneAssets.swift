@@ -132,7 +132,7 @@ final class SceneAssets: @unchecked Sendable {
         people = try PeopleAssets(tier: settings.tier, catalog: catalog, images: images, buffer: copy)
         // From the top: morning, sunset and night.
         let wide = settings.tier >= .ultra
-        sky = try images.texture(Resource.data(wide ? "sky/galilee-desktop.webp" : "sky/galilee-mobile.webp"), width: wide ? 4096 : 2048, height: wide ? 3072 : 1536, color: true)
+        sky = try images.texture(Resource.data(wide ? "sky/galilee-desktop.webp" : "sky/galilee-mobile.webp"), width: wide ? 4096 : 2048, height: wide ? 3072 : 1536, color: true, smooth: true)
         heights = try images.heights(world.terrain.h, inland: meadow.near, side: world.terrain.n)
         waves = try images.waves()
         let laid = settings.tier == .essencial ? 512 : 1024, shingle = PebbleTile.texels(laid)
@@ -211,13 +211,20 @@ enum Resource {
     }
     static func friendSize(_ name: Disciple.Name, _ tier: QualityTier) -> Int { tier < .alto ? 512 : name == .simao ? 1024 : tier == .maximo ? 2048 : 1024 }
 
+    /// The private people of the streets. One comes with all the reviewed files or not at all, and the ten of the web version are always there.
+    static func laterPeople() -> [PersonSpec] {
+        guard let list = try? JSONDecoder().decode([PersonSpec].self, from: data("pessoas.json")) else { return [] }
+        return list.filter { $0.files.allSatisfy { f in (try? data(f.url)).map { $0.count == f.bytes && hash($0) == f.sha256 } ?? false } }
+    }
+
+    private static func hash(_ bytes: Data) -> String { SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined() }
+
     /// The private files that a public list describes: only the very same bytes count.
     private static func reviewed(_ list: String) throws -> (String) -> Data? {
         struct Asset: Decodable { let bytes: Int, sha256: String }
         let expected = try JSONDecoder().decode([String: Asset].self, from: data(list))
         return { file in
-            guard let own = expected[file], let bytes = try? data("PrivateAssets/" + file), bytes.count == own.bytes,
-                  SHA256.hash(data: bytes).map({ String(format: "%02x", $0) }).joined() == own.sha256 else { return nil }
+            guard let own = expected[file], let bytes = try? data("PrivateAssets/" + file), bytes.count == own.bytes, hash(bytes) == own.sha256 else { return nil }
             return bytes
         }
     }
@@ -232,8 +239,10 @@ final class TextureLoader {
     private let device: MTLDevice
     private let queue: MTLCommandQueue
     private var pending: [MTLTexture] = []
+    /// Every iPhone reads blocks of 4 × 4 pixels, a quarter of the memory. Where nothing does, the pictures stay as they are.
+    private let packs: Bool
 
-    init(device: MTLDevice, queue: MTLCommandQueue) { self.device = device; self.queue = queue }
+    init(device: MTLDevice, queue: MTLCommandQueue) { self.device = device; self.queue = queue; packs = device.supportsFamily(.apple2) }
 
     /// RGBA8 without premultiplied alpha: some maps keep roughness there, and a CGContext would lose it.
     private func decode(_ data: Data, width: Int, height: Int) throws -> Bitmap {
@@ -271,9 +280,27 @@ final class TextureLoader {
         }
     }
 
-    func texture(_ data: Data, width: Int, height: Int, color: Bool, mipmaps: Bool = true) throws -> MTLTexture {
+    /// A picture without transparency in blocks, with all its smaller sizes. nil if it has to stay in RGBA8.
+    private func packed(_ b: Bitmap, color: Bool) throws -> MTLTexture? {
+        guard packs, BlockPacker.isOpaque(b.pixels) else { return nil }
+        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: color ? .astc_4x4_srgb : .astc_4x4_ldr, width: b.width, height: b.height, mipmapped: true)
+        d.usage = .shaderRead
+        d.storageMode = .shared
+        guard let t = device.makeTexture(descriptor: d) else { throw LoadError("Memória insuficiente para as texturas.") }
+        for (i, l) in BlockPacker.pack(b.pixels, width: b.width, height: b.height, color: color).enumerated() {
+            l.blocks.withUnsafeBytes {
+                t.replace(region: MTLRegionMake2D(0, 0, l.width, l.height), mipmapLevel: i, withBytes: $0.baseAddress!, bytesPerRow: l.bytesPerRow)
+            }
+        }
+        return t
+    }
+
+    /// `smooth` is for skies: their slow changes of colour would show the blocks.
+    func texture(_ data: Data, width: Int, height: Int, color: Bool, mipmaps: Bool = true, smooth: Bool = false) throws -> MTLTexture {
+        let picture = try decode(data, width: width, height: height)
+        if mipmaps, !smooth, let t = try packed(picture, color: color) { return t }
         let t = try make(color ? .rgba8Unorm_srgb : .rgba8Unorm, width, height, mipmaps: mipmaps)
-        fill(t, try decode(data, width: width, height: height))
+        fill(t, picture)
         return t
     }
 
@@ -294,18 +321,27 @@ final class TextureLoader {
         return t
     }
 
-    /// Decodes on every core: the village has dozens of pictures.
+    private enum Loaded { case ready(MTLTexture), bitmap(Bitmap) }
+
+    /// Decodes and packs on every core: the village has dozens of pictures. Each bitmap leaves the memory as soon as it is packed.
     func many(_ items: [(data: Data, width: Int, height: Int, color: Bool)]) throws -> [MTLTexture] {
         let lock = NSLock()
-        var results = [Result<Bitmap, Error>?](repeating: nil, count: items.count)
+        var results = [Result<Loaded, Error>?](repeating: nil, count: items.count)
         DispatchQueue.concurrentPerform(iterations: items.count) { i in
-            let r = Result { try decode(items[i].data, width: items[i].width, height: items[i].height) }
+            let r = Result { () throws -> Loaded in
+                let picture = try decode(items[i].data, width: items[i].width, height: items[i].height)
+                return try packed(picture, color: items[i].color).map { .ready($0) } ?? .bitmap(picture)
+            }
             lock.withLock { results[i] = r }
         }
         return try zip(items, results).map { item, result in
-            let t = try make(item.color ? .rgba8Unorm_srgb : .rgba8Unorm, item.width, item.height, mipmaps: true)
-            fill(t, try result!.get())
-            return t
+            switch try result!.get() {
+            case .ready(let t): return t
+            case .bitmap(let picture):
+                let t = try make(item.color ? .rgba8Unorm_srgb : .rgba8Unorm, item.width, item.height, mipmaps: true)
+                fill(t, picture)
+                return t
+            }
         }
     }
 

@@ -20,7 +20,7 @@ const write = (v, d = 2) => {
 const resources = [
   ['../public/world/cafarnaum.json', 'text.json'], ['../public/world/cafarnaum-heights.json', 'text.json'],
   ['../public/world/far-heights.json', 'text.json'], ['../src/data/mc-pescadores.json', 'text.json'],
-  ['../src/data/tripo-assets.json', 'text.json'], ['../src/data/portraits.json', 'text.json'], ['Dados/ruas.json', 'text.json'], ['Dados/corpos.json', 'text.json'], ['Dados/animais.json', 'text.json'], ['Dados/discipulos.json', 'text.json'],
+  ['../src/data/tripo-assets.json', 'text.json'], ['../src/data/portraits.json', 'text.json'], ['Dados/ruas.json', 'text.json'], ['Dados/corpos.json', 'text.json'], ['Dados/animais.json', 'text.json'], ['Dados/discipulos.json', 'text.json'], ['Dados/pessoas.json', 'text.json'],
   ['../public/residents-hd', 'folder'],
   ['../public/textures/ground', 'folder'], ['../public/textures/dwellings', 'folder'],
   ['../public/textures/facade-r13', 'folder'], ['../public/grove', 'folder'], ['../public/harbor/sky', 'folder'], ['PrivateAssets', 'folder'], ['Materiais', 'folder'], ['Dados/oficina/sons.json', 'text.json'], ['Dados/oficina/sons.wav', 'audio.wav'], ['Dados/oficina/moveis.json', 'text.json'], ['Dados/oficina/moveis.bin', 'file'],
@@ -34,8 +34,12 @@ const resources = [
 for (const [path] of resources) if (!existsSync(join(ios, path))) throw new Error('Falta ' + path);
 
 // The whole folder goes into the app, so nothing else may be there.
-const models = Object.assign({}, ...['corpos', 'discipulos', 'animais'].map(f => JSON.parse(readFileSync(join(ios, `Dados/${f}.json`), 'utf8')))), listed = new Set(Object.keys(models));
-const strange = readdirSync(join(ios, 'PrivateAssets')).filter(f => !listed.has(f) && !['.gitignore', 'LEIA-ME.md', '.DS_Store'].includes(f));
+const read = f => JSON.parse(readFileSync(join(ios, `Dados/${f}.json`), 'utf8'));
+const models = Object.assign({}, ...['corpos', 'discipulos', 'animais'].map(read));
+for (const p of read('pessoas')) for (const f of [p.full, p.street, ...Object.values(p.maps)]) models[f.url.replace('PrivateAssets/', '')] = f;
+const listed = new Set(Object.keys(models)), own = join(ios, 'PrivateAssets');
+const strange = readdirSync(own, { recursive: true, withFileTypes: true }).filter(e => !e.isDirectory()).map(e => join(e.parentPath, e.name).slice(own.length + 1).replaceAll('\\', '/'))
+  .filter(f => !listed.has(f) && !['.gitignore', 'LEIA-ME.md'].includes(f) && !f.endsWith('.DS_Store'));
 if (strange.length) throw new Error('PrivateAssets entra inteira no app e só pode ter os arquivos das listas de Dados. Tire dali: ' + strange.join(', '));
 
 const objects = {};

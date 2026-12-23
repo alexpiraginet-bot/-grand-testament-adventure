@@ -22,9 +22,9 @@ final class TempleAssets: @unchecked Sendable {
         }
         shapes = try TempleShapes(file)
         let wide = settings.tier >= .ultra
-        sky = try images.texture(Resource.data("clouds-background.webp"), width: wide ? 4096 : 2048, height: wide ? 2048 : 1024, color: true)
+        sky = try images.texture(Resource.data("clouds-background.webp"), width: wide ? 4096 : 2048, height: wide ? 2048 : 1024, color: true, smooth: true)
         let surroundings = try Resource.data("clouds-environment.webp"), small = (width: 64, height: 32)
-        around = try images.texture(surroundings, width: 512, height: 256, color: true)
+        around = try images.texture(surroundings, width: 512, height: 256, color: true, smooth: true)
         light = TempleLight(around: try images.pixels(surroundings, width: small.width, height: small.height), width: small.width, height: small.height)
         try images.finish()
     }

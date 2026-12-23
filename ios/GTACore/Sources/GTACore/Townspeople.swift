@@ -22,7 +22,7 @@ public struct DrawnPerson: Sendable {
     public let id: Int
     /// Key of the figure in `PersonCatalog.people`: which mesh and which pictures.
     public let figure: String
-    /// Colour of the clothes for `clothLook`.
+    /// Colour of the clothes for `clothLook`. −1 leaves them as the figure was made.
     public let palette: Int
     /// Feet, in the coordinates of the world: x east, y up, z south.
     public let position: Point3
@@ -54,7 +54,8 @@ public final class Townspeople {
 
     private struct Entry { let actor: PersonActor; var visible = true; var next = 0.0 }
     private let physics: VillagePhysics
-    private let figures: [PersonFigure]
+    private let figures: [PersonFigure], later: [String: PersonFigure]
+    private let costumes: [Int: Costume]?
     private var active: [Int: Entry] = [:]
     private var lastEye = Point3(x: .infinity, y: .infinity, z: .infinity)
     private var time = 0.0
@@ -69,6 +70,8 @@ public final class Townspeople {
         worktops = plan.worktops
         crowd = plan.region == nil ? StreetCrowd(plan, activity: activity) : StreetCrowd(region: plan, activity: activity)
         figures = PersonCatalog.cast.indices.map { PersonFigure(catalog.person(model: $0)) }
+        later = Dictionary(uniqueKeysWithValues: catalog.later.compactMap { id in catalog.people[id].map { (id, PersonFigure($0)) } })
+        costumes = StreetCasting.costumes(crowd.people, catalog)
         self.physics = physics
     }
 
@@ -85,7 +88,7 @@ public final class Townspeople {
         for id in active.keys where !wanted.contains(id) { active[id] = nil }
         drawn.removeAll(keepingCapacity: true)
         for r in crowd.near {
-            var e = active[r.id] ?? Entry(actor: PersonActor(figures[r.model]))
+            var e = active[r.id] ?? Entry(actor: PersonActor(figure(r)))
             // People within 8 m are always drawn: nobody may become an invisible obstacle.
             if squared(r.pos, player) < 8 * 8 {
                 e.visible = true
@@ -102,6 +105,11 @@ public final class Townspeople {
     /// 31 skinning matrices in the space of the mesh: world = root × Σ weight × joints[joint] × vertex.
     public func joints(of id: Int) -> [Mat4] { active[id]?.actor.joints ?? [] }
 
+    private func figure(_ r: Resident) -> PersonFigure {
+        guard let id = costumes?[r.id]?.figure else { return figures[r.model] }
+        return later[id] ?? PersonCatalog.cast.firstIndex(of: id).map { figures[$0] } ?? figures[r.model]
+    }
+
     private func sees(_ eye: Point3, _ r: Resident, _ up: Double) -> Bool { physics.ray(eye, Point3(r.pos, y: r.y + up), radius: 0.015) == 1 }
 
     private func pose(_ r: Resident, _ actor: PersonActor, _ dt: Double, _ distance: Double) -> DrawnPerson {
@@ -115,7 +123,8 @@ public final class Townspeople {
         var tool: DrawnTool?
         if let kind = r.tool, let frame = actor.tool, actor.level < 3 { tool = DrawnTool(kind: kind, transform: actor.root * frame) }
         // The first merchant of the opening scene keeps the undyed cloth.
-        return DrawnPerson(id: r.id, figure: figure, palette: r.station?.id == 0 ? 0 : r.palette, position: Point3(r.pos, y: r.y),
+        let palette = costumes?[r.id]?.isNatural == true ? -1 : r.station?.id == 0 ? 0 : r.palette
+        return DrawnPerson(id: r.id, figure: figure, palette: palette, position: Point3(r.pos, y: r.y),
                            heading: r.heading, level: actor.level, root: actor.root, basket: basket, tool: tool)
     }
 }

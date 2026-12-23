@@ -232,7 +232,7 @@ final class GameModel: Thumbs {
                 let world = try Cafarnaum(meta: Resource.data("cafarnaum.json"), heights: Resource.data("cafarnaum-heights.json"),
                                           episode: Resource.data("mc-pescadores.json"), scenery: scenery, region: around?.files)
                 let settings = QualitySettings(chosen ?? QualityTier(appleFamily: Self.family(of: device)))
-                let catalog = try PersonCatalog(json: Resource.data("portraits.json"))
+                let catalog = try PersonCatalog(json: Resource.data("portraits.json"), later: Resource.laterPeople())
                 let objects = ObjectPhysics(land: world.physics, layout: try ObjectLayout.everywhere(world), budget: .phone)
                 let village = try StreetPlan(json: Resource.data("ruas.json"), terrain: world.terrain, homes: world.homes, routes: world.routes)
                 let streets = StreetPlan(world.galilee.map { StreetPlan(village, in: $0) } ?? village, in: world)

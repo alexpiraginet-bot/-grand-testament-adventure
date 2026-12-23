@@ -51,6 +51,12 @@ public struct PersonSpec: Decodable, Sendable {
     /// `street` has three levels. `full` has one, for a person within about five metres.
     public let full, street: PersonArchive
     public let maps: PersonMaps
+
+    /// Every file, for whoever has to check them.
+    public var files: [(url: String, bytes: Int, sha256: String)] {
+        [full, street].map { ($0.url, $0.bytes, $0.sha256) }
+            + [maps.face, maps.smallFace, maps.light, maps.high, maps.ultra, maps.normal, maps.orm].map { ($0.url, $0.bytes, $0.sha256) }
+    }
 }
 
 public enum PersonDetail: Sendable { case street, portrait }
@@ -59,17 +65,20 @@ public struct PersonCatalog: Sendable {
     /// Which figure plays each of the ten wardrobes of the street plan (STREET_PORTRAITS in src/crowd-scene.ts).
     public static let cast = ["pescador", "padeira", "oleiro", "feirante", "cordoeiro", "tecela", "escriba", "viajante", "hortela", "anciao"]
     public let people: [String: PersonSpec]
+    /// Figures made after the web version, which only some apps have. See `StreetCasting`.
+    public let later: [String]
 
     /// `json` is src/data/portraits.json.
-    public init(json: Data) throws {
+    public init(json: Data, later added: [PersonSpec] = []) throws {
         let list: [PersonSpec]
         do { list = try JSONDecoder().decode([PersonSpec].self, from: json) } catch { throw ModelError.invalid("people catalogue") }
-        for s in list {
+        for s in list + added {
             guard s.rig.joints.count == 31, s.rig.height > 1,
                   s.rig.joints.enumerated().allSatisfy({ $1.pivot.count == 3 && $1.parent < $0 && ($1.parent >= 0) == ($0 > 0) })
             else { throw ModelError.invalid("rig of \(s.id)") }
         }
-        people = Dictionary(list.map { ($0.id, $0) }) { first, _ in first }
+        people = Dictionary((list + added).map { ($0.id, $0) }) { first, _ in first }
+        later = added.map(\.id).filter { !Self.cast.contains($0) }
         guard Self.cast.allSatisfy({ people[$0] != nil }) else { throw ModelError.invalid("missing people") }
     }
 

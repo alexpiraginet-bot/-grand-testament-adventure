@@ -1602,5 +1602,13 @@ Horas e tokens: **sem medição**.
   imagens de IA próprias, sem semelhança com pessoa real. **Ainda não estão no jogo:** falta esqueleto, versão leve e revisão em movimento.
   Defeito visto: a barra do vestido da tintureira veio rasgada. As malhas são privadas, como as anteriores.
 
-Evidências locais: `shots/ios-2026-12-23/` (`tunica-na-parede.jpg`, `discipulos-antes-agora.jpg`, `doze-novos.jpg`). Em iPhone físico: **sem medição**.
+- **Rua pronta para mais gente:** o jogo aceita oito moradores novos sem mudar o plano das ruas nem as rotinas, que são comparados com a versão web.
+  Cada um só aparece se todos os seus arquivos forem os revisados; sem eles, a rua continua com os dez. Medido no plano real da vila, com corpos
+  emprestados no lugar dos novos: quem tem um sósia a menos de 14 m cai de 36% para 12%; a menos de 8 m, de 2,3% para zero. O pátio do Templo usa a mesma regra.
+- **Memória:** as texturas sem transparência são comprimidas ao abrir (ASTC 4 × 4), com um quarto do tamanho. Cada pessoa da rua passa de 56 para 14 MB no
+  nível máximo, por conta. Em texturas reais a diferença ficou entre 40 e 47 dB, e a foto da mesma rua muda em média 0,1 em 255. Uma textura de
+  2048 leva 60 ms neste PC. A primeira versão, toda em Swift, levava 270 ms e a segunda, com SIMD do Swift, 337 ms; o miolo passou para C.
+  Falta o chip da Apple ler esses blocos: há um teste para isso, que só roda no Mac.
+
+Evidências locais: `shots/ios-2026-12-23/` (`tunica-na-parede.jpg`, `discipulos-antes-agora.jpg`, `doze-novos.jpg`, `texturas-antes-e-agora.jpg`). Em iPhone físico: **sem medição**.
 Horas e tokens: **sem medição**.

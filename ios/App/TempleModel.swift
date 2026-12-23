@@ -59,7 +59,7 @@ final class TempleModel: Thumbs {
                 let assets = try TempleAssets(file, galilee)
                 let game = try TempleSimulation(JSONDecoder().decode(TempleData.self, from: Resource.data("templo.json")), save: save)
                 if let model = assets.hero?.model, !game.wear(model) { throw LoadError("O esqueleto do herói não é o que o jogo conhece.") }
-                let crowd = try TempleCrowd(game, catalog: PersonCatalog(json: Resource.data("portraits.json")))
+                let crowd = TempleCrowd(game, catalog: assets.people.catalog)
                 crowd.portraits = assets.people.portraits
                 let tones = TempleCue.Tone.allCases.map { ($0, $0.samples) }
                 return Loaded(assets: assets, game: game, crowd: crowd, tones: Dictionary(uniqueKeysWithValues: tones))
@@ -139,11 +139,11 @@ final class TempleModel: Thumbs {
 
     /// The passage from the start, with everything standing again.
     func playAgain() {
-        guard let old = game, let assets, let catalog = try? PersonCatalog(json: Resource.data("portraits.json")) else { return }
+        guard let old = game, let assets else { return }
         let next = TempleSimulation(old.data, save: old.save)
         if let model = assets.hero?.model { next.wear(model) }
         (next.sensitivity, next.shakes) = (old.sensitivity, old.shakes)
-        let people = TempleCrowd(next, catalog: catalog)
+        let people = TempleCrowd(next, catalog: assets.people.catalog)
         people.portraits = assets.people.portraits
         (game, crowd) = (next, people)
         begin()

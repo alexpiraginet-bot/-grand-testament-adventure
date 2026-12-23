@@ -87,7 +87,7 @@ Estado em 22/12/2026. "Escrito" quer dizer: código no repositório, com testes 
 | # | Entrega | Estado | O que falta |
 | --- | --- | --- | --- |
 | 1 | **Cafarnaum a pé**: relevo, casas, portas, herói, câmera, toque, colisão, sol, água, missões e save | escrito; roda no simulador do GitHub | herói no simulador: a malha é privada |
-| 2 | Base: apoio do pé, nado, salto com apoio, som, reflexo na água | escrito | FPS, memória e calor num iPhone; controle; texturas ASTC |
+| 2 | Base: apoio do pé, nado, salto com apoio, som, reflexo na água | escrito | FPS, memória e calor num iPhone; controle |
 | 3 | Pessoas, encontros, Bíblia e mapa | escrito | diário; discípulos no simulador, pelo mesmo motivo do herói |
 | 4 | Telhados, feira, ofícios, poço e objetos soltos | escrito | escadas externas das casas |
 | 5 | Animais, montaria, barcos e cais | escrito | mergulho livre; cordas do barco de carga |
@@ -101,7 +101,7 @@ A reconstrução do mundo sobre a base da web (casas de pedra, preenchimento, te
 
 ### Limites conhecidos
 
-- Texturas em RGBA8, sem ASTC: gasto de memória maior que o necessário.
+- Texturas sem transparência viram ASTC 4 × 4 ao abrir o jogo, um quarto da memória. As que guardam dados na transparência e o céu continuam em RGBA8.
 - MetalFX compila, mas o simulador não usa esse caminho.
 - As malhas do herói e dos discípulos não estão no repositório. Sem elas o app abre e oferece "Tentar novamente".
 

@@ -2,7 +2,7 @@ import Foundation
 import GTACore
 import Metal
 
-/// The residents on the GPU: ten figures shared by everybody in the streets, and the baskets and the tools they carry.
+/// The residents on the GPU: the figures shared by everybody in the streets, and the baskets and the tools they carry.
 struct PeopleAssets {
     struct Surface {
         let vertices, indices, dye: MTLBuffer
@@ -18,6 +18,7 @@ struct PeopleAssets {
         let body, face, normal, orm: MTLTexture
     }
 
+    let catalog: PersonCatalog
     let figures: [String: Figure]
     /// By kind and level.
     let baskets: [Cargo: [DrawMesh]]
@@ -27,7 +28,8 @@ struct PeopleAssets {
     let portraits: Set<String>
 
     init(tier: QualityTier, catalog: PersonCatalog, images: TextureLoader, buffer: @escaping (UnsafeRawBufferPointer) throws -> MTLBuffer) throws {
-        let cast = PersonCatalog.cast.compactMap { catalog.people[$0] }, fine = tier >= .ultra
+        let cast = (PersonCatalog.cast + catalog.later).compactMap { catalog.people[$0] }, fine = tier >= .ultra
+        self.catalog = catalog
         let lock = NSLock()
         var meshes = [Result<[PersonLevel?], Error>?](repeating: nil, count: cast.count)
         DispatchQueue.concurrentPerform(iterations: cast.count) { i in

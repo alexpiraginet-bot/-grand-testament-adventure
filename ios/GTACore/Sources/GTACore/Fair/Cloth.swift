@@ -43,6 +43,10 @@ private let bands = [0x6E2F2A, 0x34465E, 0x4E3524].map { linearColor(UInt32($0))
 
 /// The clothes of somebody: `palette` is `DrawnPerson.palette`, and `id` tells apart those who share it.
 public func clothLook(figure: String, palette: Int, male: Bool, id: Int) -> ClothLook {
+    if palette < 0 {
+        return ClothLook(gain: Float3(1, 1, 1), hue: Float3(0, 0, 0), mean: 0, band: Float3(0, 0, 0), hasBands: false, scarf: Float3(0, 0, 0), scarfMean: 0,
+                         skin: 1, grey: 0, limb: 1, lift: 1)
+    }
     let base = woven[figure] ?? Float3(repeating: 0.25), seed = UInt32(truncatingIfNeeded: id &* 2_654_435_761)
     var dice = SeededRandom(seed)
     // Washed and worn differently.

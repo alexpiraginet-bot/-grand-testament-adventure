@@ -52,6 +52,7 @@ public final class TempleCrowd {
     /// Figures whose close-up mesh is on the GPU.
     public var portraits: Set<String> = []
     private let bodies: [(proxy: Resident, actor: PersonActor)]
+    private let costumes: [Int: Costume]
     private var seats: [Int: [Mat4]] = [:]
     /// A robe that hangs below the knee when its wearer sits: how much of its length is left, gathered on the lap, and how far its
     /// front and its back fall over the knees. More than this and the seat of a chair would show through; the weaver has a stool.
@@ -60,19 +61,23 @@ public final class TempleCrowd {
     ]
 
     public init(_ g: TempleSimulation, catalog: PersonCatalog) {
-        let figures = PersonCatalog.cast.indices.map { PersonFigure(catalog.person(model: $0)) }
-        func body(_ id: Int, _ model: Int, _ palette: Int, _ height: Double, _ build: Double, phase: Double) -> (Resident, PersonActor) {
-            (Resident(id: id, model: model, palette: palette % 8, occupation: 0, purpose: .neighbour, station: nil, watch: nil, deck: false, route: [],
-                      pos: Vec2(0, 0), y: 0, heading: 0, height: height, build: build, stride: 0, phase: phase, pace: 0, wait: 0), PersonActor(figures[model]))
+        let figures = catalog.people.mapValues(PersonFigure.init)
+        func body(_ id: Int, _ model: Int, _ palette: Int, _ height: Double, _ build: Double, at: Vec2, phase: Double) -> Resident {
+            Resident(id: id, model: model, palette: palette % 8, occupation: 0, purpose: .neighbour, station: nil, watch: nil, deck: false, route: [],
+                     pos: at, y: 0, heading: 0, height: height, build: build, stride: 0, phase: phase, pace: 0, wait: 0)
         }
         let court = g.people.people.enumerated().map { i, p in
-            body(i, p.spot.model, p.spot.palette, p.spot.height, p.spot.build, phase: Double(p.spot.model) * 1.3)
+            body(i, p.spot.model, p.spot.palette, p.spot.height, p.spot.build, at: p.pos, phase: Double(p.spot.model) * 1.3)
         }
         let outside = zip(GalleryPilgrim.places, g.pilgrims).enumerated().map { i, one in
             let (place, p) = one, seed = (place.side == .south ? 1 : 6) + place.index
-            return body(court.count + i, 3 * seed % figures.count, seed * 7 % 12, p.height, p.build, phase: 1.9 * Double(place.index))
+            return body(court.count + i, 3 * seed % PersonCatalog.cast.count, seed * 7 % 12, p.height, p.build, at: p.pos, phase: 1.9 * Double(place.index))
         }
-        bodies = court + outside
+        // Only the robes of the ten are measured for a seat.
+        let standing = zip(court, g.people.people).filter { !$1.spot.seated }.map(\.0) + outside
+        let worn = StreetCasting.costumes(standing, catalog) ?? [:]
+        costumes = worn
+        bodies = (court + outside).map { r in (r, PersonActor(figures[worn[r.id]?.figure ?? PersonCatalog.cast[r.model]]!)) }
     }
 
     /// Once a frame, after the simulation. `eye` is the camera.
@@ -84,7 +89,7 @@ public final class TempleCrowd {
             r.lod = distance(r.pos, g.hero.pos) < 9 ? 0 : 1
             actor.update(r, dt: dt, distance: hypot(r.pos.x - eye.x, r.pos.z - eye.z), portrait: portraits.contains(figure.id))
             seats[i] = seated > 0.001 ? Self.sit(actor.joints, figure, seated) : nil
-            drawn.append(DrawnPerson(id: r.id, figure: figure.id, palette: r.palette, position: Point3(r.pos, y: 0), heading: r.heading,
+            drawn.append(DrawnPerson(id: r.id, figure: figure.id, palette: costumes[r.id]?.isNatural == true ? -1 : r.palette, position: Point3(r.pos, y: 0), heading: r.heading,
                                      level: actor.level, root: actor.root, basket: nil))
         }
         for (i, p) in g.people.people.enumerated() where p.mode != .gone {

@@ -1,6 +1,7 @@
 // The part of Metal, MetalKit, Accelerate, ImageIO and CryptoKit that the app uses, over the software card in raster.cpp. See LEIA-ME.md.
 @_exported import Foundation
 @_exported import Glibc
+import GTACore
 import SoftCard
 
 public typealias CFTimeInterval = Double
@@ -13,7 +14,7 @@ public enum Preview {
     nonisolated(unsafe) public static var pictures = "", missing = 0
 }
 public func CACurrentMediaTime() -> Double { Preview.clock }
-public enum MTLPixelFormat: Int32 { case invalid, rgba16Float, depth32Float, bgra8Unorm, rgba8Unorm, rgba8Unorm_srgb, r16Float, r8Unorm, rg8Unorm, rg16Float, r32Float, bgra8Unorm_srgb, rgba32Float }
+public enum MTLPixelFormat: Int32 { case invalid, rgba16Float, depth32Float, bgra8Unorm, rgba8Unorm, rgba8Unorm_srgb, r16Float, r8Unorm, rg8Unorm, rg16Float, r32Float, bgra8Unorm_srgb, rgba32Float, astc_4x4_srgb, astc_4x4_ldr }
 public enum MTLTextureType { case type2D, type2DArray, type2DMultisample }
 public struct MTLTextureUsage: OptionSet { public let rawValue: UInt; public init(rawValue: UInt) { self.rawValue = rawValue }
     public static let renderTarget = Self(rawValue: 1), shaderRead = Self(rawValue: 2), shaderWrite = Self(rawValue: 4) }
@@ -121,13 +122,21 @@ private final class Memory: MTLBuffer {
     func contents() -> UnsafeMutableRawPointer { bytes }
 }
 public final class SoftPicture: MTLTexture {
-    public var label: String?; public let width, height: Int; let card: UnsafeMutablePointer<SoftTexture>
+    public var label: String?; public let width, height: Int; let card: UnsafeMutablePointer<SoftTexture>, packed: Bool
     init(_ d: MTLTextureDescriptor) {
         (width, height) = (d.width, d.height)
-        card = soft_texture(d.pixelFormat.rawValue, Int32(d.width), Int32(d.height), Int32(d.arrayLength), Int32(d.mipmapLevelCount))
+        packed = d.pixelFormat == .astc_4x4_srgb || d.pixelFormat == .astc_4x4_ldr
+        let format = d.pixelFormat == .astc_4x4_srgb ? .rgba8Unorm_srgb : d.pixelFormat == .astc_4x4_ldr ? .rgba8Unorm : d.pixelFormat
+        card = soft_texture(format.rawValue, Int32(d.width), Int32(d.height), Int32(d.arrayLength), Int32(d.mipmapLevelCount))
     }
     deinit { soft_texture_free(card) }
     public func replace(region r: MTLRegion, mipmapLevel: Int, slice: Int, withBytes b: UnsafeRawPointer, bytesPerRow: Int, bytesPerImage: Int) {
+        if packed {
+            // The software card has no blocks: they are opened here, with the loss that the chip would show.
+            let (w, h) = (r.size.width, r.size.height), blocks = UnsafeBufferPointer(start: b.assumingMemoryBound(to: SIMD2<UInt64>.self), count: bytesPerRow / 16 * ((h + 3) / 4))
+            BlockPacker.unpack(blocks, width: w, height: h).withUnsafeBytes { soft_texture_fill(card, 0, 0, Int32(w), Int32(h), Int32(mipmapLevel), Int32(slice), $0.baseAddress!, Int32(w * 4)) }
+            return
+        }
         soft_texture_fill(card, Int32(r.origin.x), Int32(r.origin.y), Int32(r.size.width), Int32(r.size.height), Int32(mipmapLevel), Int32(slice), b, Int32(bytesPerRow))
     }
     public func replace(region r: MTLRegion, mipmapLevel: Int, withBytes b: UnsafeRawPointer, bytesPerRow: Int) { replace(region: r, mipmapLevel: mipmapLevel, slice: 0, withBytes: b, bytesPerRow: bytesPerRow, bytesPerImage: 0) }
@@ -227,7 +236,7 @@ private final class Card: MTLDevice {
     func makeDepthStencilState(descriptor: MTLDepthStencilDescriptor) -> MTLDepthStencilState? { DepthTest(descriptor) }
 }
 public func MTLCreateSystemDefaultDevice() -> MTLDevice? { Card() }
-public struct MTLGPUFamily: RawRepresentable { public let rawValue: Int; public init?(rawValue: Int) { self.rawValue = rawValue }; public static let apple3 = MTLGPUFamily(rawValue: 1003)! }
+public struct MTLGPUFamily: RawRepresentable { public let rawValue: Int; public init?(rawValue: Int) { self.rawValue = rawValue }; public static let apple2 = MTLGPUFamily(rawValue: 1002)!, apple3 = MTLGPUFamily(rawValue: 1003)! }
 extension MTLDevice { public func supportsFamily(_ f: MTLGPUFamily) -> Bool { true } }
 
 @MainActor public protocol MTKViewDelegate: AnyObject { func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize); func draw(in view: MTKView) }
