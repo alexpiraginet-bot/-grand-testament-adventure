@@ -398,6 +398,7 @@ public final class EpisodePlay {
         case .bencao: return "Abençoar"
         case .partir: return "Partir o pão"
         case .orar: return "Orar"
+        case .ensinar: return "Ensinar"
         case .erguer: return "Tomar pela mão"
         case .mao, .maos, nil: return part == "mao-direita" || part == "mao-esquerda" ? "Tomar pela mão" : "Impor as mãos"
         }
@@ -406,6 +407,7 @@ public final class EpisodePlay {
         switch g {
         case .ordem: return "hand.raised.fill"
         case .orar: return "hands.sparkles.fill"
+        case .ensinar: return "text.bubble.fill"
         case .partir: return "takeoutbag.and.cup.and.straw.fill"
         default: return "hand.point.up.braille.fill"
         }
@@ -476,6 +478,7 @@ public final class EpisodePlay {
         case .bencao: return .bless
         case .partir: return .breakBread
         case .orar: return .pray
+        case .ensinar: return .teach
         }
     }
     private func gesture(_ p: EpisodeStep) {

@@ -28,7 +28,7 @@ public struct StageLook: Sendable {
     }
     private static func some(_ list: [String], _ n: Int) -> StageLook {
         var look = StageLook(palette: (n * 5 + 3) % 8, build: 0.96 + 0.09 * fraction(n * 7 + 1))
-        look.figures = [list[n % list.count], list[(n * 2 + 1) % 3]]
+        look.figures = [list[n % list.count], list[(n * 2 + 1) % 3], list[0]]
         return look
     }
     private static func fraction(_ n: Int) -> Double { let v = sin(Double(n) * 12.9898) * 43758.5453; return v - floor(v) }
