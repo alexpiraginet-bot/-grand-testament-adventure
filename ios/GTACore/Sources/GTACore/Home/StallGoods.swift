@@ -8,6 +8,8 @@ final class StallGoods {
     /// What each merchant took in. A thing that broke before belongs to the potter.
     private var kept: [Int: [LooseObject]] = [:]
     private var turn = 0
+    /// Who comes into the village at night, or wakes up in it, finds the counters as they are at that hour.
+    var isFresh = true
 
     /// Baskets, loaves and jars that lie on a counter. What stands on the ground beside it stays there by night.
     init(_ stations: [Station], _ all: ObjectPhysics) {
@@ -26,10 +28,12 @@ final class StallGoods {
 
     /// Looks at some of the counters in every frame. After a night in his bed everything was put back, and the next look sees that too.
     func keep(_ all: ObjectPhysics, isClosed: (Station) -> Bool, isSeen: (Point3) -> Bool) {
-        for _ in 0..<min(3, lots.count) {
+        let atOnce = isFresh
+        isFresh = false
+        for _ in 0..<(atOnce ? lots.count : min(3, lots.count)) {
             turn = (turn + 1) % lots.count
             let lot = lots[turn], away = (kept[turn] ?? []).filter(\.isBroken), closed = isClosed(lot.station)
-            guard closed == away.isEmpty, !isSeen(Point3(x: lot.station.x, y: lot.station.y + 1.1, z: lot.station.z)) else { continue }
+            guard closed == away.isEmpty, atOnce || !isSeen(Point3(x: lot.station.x, y: lot.station.y + 1.1, z: lot.station.z)) else { continue }
             if closed {
                 let here = lot.things.filter { !$0.isBroken && !$0.carried && squaredDistance($0.ground, Vec2(lot.station.x, lot.station.z)) < 9 }
                 for o in here { all.takeAway(o) }
@@ -45,7 +49,8 @@ final class StallGoods {
 extension GameSimulation {
     /// Once a frame, after the people.
     func keepStalls() {
-        guard let market, let objects else { return }
+        // First everybody is where the hour wants him.
+        guard let market, let objects, people?.isSettled == true else { return }
         let goods = home.goods ?? StallGoods(market.stations, objects)
         home.goods = goods
         let eye = shown?.eye ?? camera(portrait: true).eye, at = hero.pos

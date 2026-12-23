@@ -16,6 +16,7 @@ extension GameSimulation {
     func fallAsleep() {
         climate.redraw(home.clock.day + 1, slept: true)
         people?.isSettled = false
+        home.goods?.isFresh = true
     }
 }
 

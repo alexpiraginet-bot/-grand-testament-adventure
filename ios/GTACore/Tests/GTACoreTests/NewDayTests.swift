@@ -138,6 +138,14 @@ final class NewDayTests: XCTestCase {
         g.home.set(23)
         run(g, 3)
         XCTAssertFalse(missing().contains { distance(Vec2(objects[$0].position.x, objects[$0].position.z), Vec2(stall.x, stall.z)) < 1.4 })
+        // Who opens the game at night finds the counter empty, also in front of him.
+        let late = try GameVillageTests.game(begins: false)
+        late.visit(resume: false, now: 1)
+        late.home.set(23)
+        put(late, Vec2(stall.approach.x, stall.approach.z), facing: Vec2(stall.x, stall.z))
+        run(late, 0.3)
+        let things = try XCTUnwrap(late.objects)
+        XCTAssertTrue((0..<things.count).contains { things[$0].isBroken && distance(Vec2(things[$0].position.x, things[$0].position.z), Vec2(stall.x, stall.z)) < 1.4 })
     }
 
     func testAClosedStallSaysWhenItOpens() throws {

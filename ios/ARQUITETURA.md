@@ -46,6 +46,17 @@ mapa de passagem da multidão. Não existe objeto só pintado.
 - Detalhe por distância: corpo completo com dedos perto, malha média, silhueta animada longe.
 - Uma pessoa sem malha revisada não aparece. Nenhum corpo de primitivas ou em A-pose.
 
+### A hora da vila (`GTACore/Home`)
+
+- `DayClock` guarda dia e hora; `DayCourse` dá a luz de cada hora. Um dia inteiro sem dormir leva cerca de 29 minutos de jogo, e a opção
+  "O dia passa enquanto você joga", em Ajustes, devolve a luz fixa de antes.
+- Uma missão que precisa de uma hora escreve `game.home.hours = 17...18.5` e devolve `nil` no fim. Perto de um objetivo sem hora marcada, o dia
+  espera no fim da tarde.
+- `StreetHours` diz quem está na rua. Quem o jogador vê anda até uma porta (`WayHome`); quem ele não vê já está em casa. Nada some à vista.
+  `StreetCrowd.isClosed(banca)` responde se a banca está fechada, e `StallGoods` recolhe a mercadoria onde ninguém olha.
+- `BedRest` leva o corpo até a cama, `SleepPose` o deita e `BedCover` dá à manta a forma do que está embaixo dela. `greetMorning` traz o dia novo.
+- O registro da casa tem chave própria ao lado do da vila, e um progresso antigo abre sem ele.
+
 ## 4. Física
 
 | Sistema | Motor | Estado |
