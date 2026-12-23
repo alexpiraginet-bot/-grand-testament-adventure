@@ -38,7 +38,7 @@ public final class BenchRest {
 
     private func ease(_ t: Double) -> Double { t * t * (3 - 2 * t) }
 
-    func reset() { seat = nil }
+    func reset() { (seat, isOwn) = (nil, false) }
 
     func leave() {
         guard let now = seat else { return }
@@ -50,8 +50,8 @@ public final class BenchRest {
     }
 
     /// Two pieces of furniture in a corner: a few steps around them, at most.
-    private func detour(_ p: Vec2, _ to: Vec2) -> [Vec2]? {
-        let mesh = WalkMesh(blocked: { [physics, busy] in physics.blocked($0, $1) || physics.home(at: Vec2($0, $1)) != nil || busy($0, $1) },
+    private func detour(_ p: Vec2, _ to: Vec2, inside: Bool = false) -> [Vec2]? {
+        let mesh = WalkMesh(blocked: { [physics, busy] in physics.blocked($0, $1) || !inside && physics.home(at: Vec2($0, $1)) != nil || busy($0, $1) },
                             height: { [physics] in physics.heightAt($0, $1) })
         let path = FootpathSearch(mesh, from: p, to: to, budget: 10).finish().points
         var length = 0.0
@@ -91,6 +91,18 @@ public final class BenchRest {
             }
         }
         return false
+    }
+
+    /// It belongs to a scene: a bench in a house, a stone. He stays on it while his hands do something.
+    public private(set) var isOwn = false
+    /// A seat of a scene. `feet` is where he stands before it, `hip` the middle of the seat, 0.42 to 0.49 m behind them, and `top` its height in the world.
+    func begin(feet: Vec2, hip: Vec2, top: Double, heading: Double, _ body: Walker, _ m: Traversal) -> Bool {
+        let floor = physics.heightAt(feet.x, feet.z)
+        guard seat == nil, m.standing, !m.wet, (0.4...0.66).contains(top - floor), !busy(feet.x, feet.z), !physics.blocked(feet.x, feet.z), distance(body.pos, feet) < 2.8 else { return false }
+        guard let via = walks(body.pos, feet) ? [] : detour(body.pos, feet, inside: true) else { return false }
+        seat = Seat(id: -1, feet: feet, via: via, hip: hip, floor: floor, top: top, padded: false, heading: heading)
+        isOwn = true
+        return true
     }
 
     /// The steps he takes instead of the stick; any push of the stick or a jump gives him back at once.

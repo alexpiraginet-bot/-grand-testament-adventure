@@ -10,6 +10,8 @@ public final class Care {
         case raise
         /// The arm goes out towards him, with authority and without touching him.
         case command
+        /// The open hand towards somebody, who may come.
+        case invite
         case bless, breakBread, pray
     }
     public struct Plan {
@@ -60,13 +62,13 @@ public final class Care {
         (age, kneeGoal, tries, nearest, still, ask) = (0, 0, 0, 99, 0, street)
         route = []
         guard let who = plan.who else { spot = hero; phase = .reach; return true }
-        let target = Self.target(plan.act, who), low = target.y - who.y < 0.98 && plan.act != .command
+        let target = Self.target(plan.act, who), isCall = plan.act == .command || plan.act == .invite, low = target.y - who.y < 0.98 && !isCall
         kneeGoal = low ? 1 : 0
         let at = plan.act == .raise || low ? Vec2(target.x, target.z) : who.pos, far = reach(plan.act)
         // A command needs no touch: he comes face to face, and where nobody lets him he gives it from where he is.
-        if plan.act == .command, distance(at, hero) < 1.75, isInCall(hero, at) { stay(hero); return true }
+        if isCall, distance(at, hero) < (plan.act == .command ? 1.75 : 3.3), isInCall(hero, at) { stay(hero); return true }
         if go(plan.act, who, at, hero, but: nil) { phase = .approach; return true }
-        if plan.act == .command, isInCall(hero, at) { stay(hero); return true }
+        if isCall, isInCall(hero, at) { stay(hero); return true }
         // Between people or furniture he stays where he is, if his hand comes that far.
         if distance(at, hero) < far + 0.35 { stay(hero); return true }
         self.plan = nil
@@ -77,7 +79,7 @@ public final class Care {
     private var ask: Street?, tries = 0
     /// The nearest that he has come to the place, and how long ago.
     private var nearest = 99.0, still = 0.0
-    private func reach(_ act: Act) -> Double { act == .command ? 1.55 : kneeGoal > 0 ? 0.66 : 0.5 }
+    private func reach(_ act: Act) -> Double { act == .command || act == .invite ? 1.55 : kneeGoal > 0 ? 0.66 : 0.5 }
 
     /// Where he stands for it, and how he comes there. First where nobody is in his way, then around those who are. In a throng
     /// he goes straight, and they step aside. Not where he has just failed.
@@ -322,6 +324,7 @@ public final class Care {
         case .raise:
             c = CareHold(.lift, weight: weight, point: hand, normal: Point3(x: 0, y: -1, z: 0), fingers: Point3(x: -back.x, y: 0.12, z: -back.z), gaze: who?.point(.eyes))
         case .command: c = CareHold(.command, weight: weight, gaze: who?.point(.eyes) ?? plan.gaze)
+        case .invite: c = CareHold(.invite, weight: weight, gaze: who?.point(.eyes) ?? plan.gaze)
         case .bless: c = CareHold(.bless, weight: weight, gaze: who?.point(.eyes) ?? plan.gaze)
         case .breakBread:
             c = CareHold(.breakBread, weight: weight, gaze: nil)
@@ -329,7 +332,7 @@ public final class Care {
         case .pray: c = CareHold(.pray, weight: weight)
         }
         c.knee = knee
-        if plan.act == .command || plan.act == .bless { hand = Point3(x: hero.pos.x - back.x * 0.55, y: y + 1.38, z: hero.pos.z - back.z * 0.55) }
+        if [.command, .invite, .bless].contains(plan.act) { hand = Point3(x: hero.pos.x - back.x * 0.55, y: y + 1.38, z: hero.pos.z - back.z * 0.55) }
         return c
     }
 }

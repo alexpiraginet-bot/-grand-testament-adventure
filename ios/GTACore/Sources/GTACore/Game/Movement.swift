@@ -21,7 +21,7 @@ extension GameSimulation {
 
     /// Lets go of whatever his hand on the stick or the jump ends. Returns whether he jumps.
     func prepare(_ dt: Double, _ input: GameInput) -> Bool {
-        if rest.isActive && !isIdle { rest.reset() }
+        if rest.isActive && !isIdle && !(rest.isOwn && care.isActive) { rest.reset() }
         let jump = input.jump && hasFreeHands && !motion.climbing && !roofs.ascent.isActive
         let manual = jump || hypot(input.moveX, input.moveY) > 0.08, street = isInStreet, bond = animals?.bond
         if input.lookX != 0 || input.lookY != 0 { bond?.dismiss() }

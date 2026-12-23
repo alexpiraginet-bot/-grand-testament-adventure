@@ -174,17 +174,21 @@ public final class StagedPerson {
         goal = p
         isStuck = false
         (path, next, search) = ([], 0, nil)
+        (out, hasLeft) = (nil, false)
         turnGoal = nil
         if posture.isLow { take(upright) }
     }
     public func stop() {
         goal = nil
+        out = nil
         (path, next, search) = ([], 0, nil)
         slow = 0
     }
     /// He is on his way, or still has to rise for it.
     public var isGoing: Bool { goal != nil }
 
+    /// A place in the open from which a long way can be found, and whether he already went to one.
+    private var out: Vec2?, hasLeft = false
     private var turnGoal: Double?
     /// Turns on the spot.
     public func turn(to heading: Double) { (faces, turnGoal) = (.nobody, heading) }
@@ -266,19 +270,25 @@ public final class StagedPerson {
                 if isAloft || ground.mesh.canWalk(pos, goal) { path = [pos, goal]; next = 1 }
                 else if mayThink {
                     thought = true
-                    let s = search ?? FootpathSearch(ground.mesh, from: ground.standing(near: pos), to: goal)
+                    let s = search ?? FootpathSearch(ground.mesh, from: ground.standing(near: pos), to: out ?? goal)
                     search = s
                     for _ in 0..<10 where s.result == nil { s.advance() }
                     if let found = s.result {
                         search = nil
-                        if found.points.count > 1 { path = found.points; next = 1 } else { isStuck = true; stop() }
+                        if found.points.count > 1 { path = found.points; next = 1 } else if !hasLeft, distance(pos, goal) > 12 {
+                            // The wide steps of a long search do not fit between things that stand close together: first he gets out of there.
+                            (out, hasLeft) = (ground.open(from: pos, toward: goal), true)
+                            if out == nil { isStuck = true; stop() }
+                        } else { isStuck = true; stop() }
                     }
                 }
             }
             if next < path.count {
                 while next < path.count - 1, distance(pos, path[next]) < 0.42 { next += 1 }
                 let end = path[path.count - 1], left = distance(pos, end), aim = path[next], d = max(1e-6, distance(pos, aim))
-                if left <= arriveWithin {
+                if out != nil, left < 0.7 {
+                    (out, path, next, search) = (nil, [], 0, nil)
+                } else if left <= arriveWithin {
                     stop()
                     if let arrivalFacing { (faces, turnGoal) = (.nobody, arrivalFacing) }
                 } else {

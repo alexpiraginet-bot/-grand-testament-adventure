@@ -390,11 +390,12 @@ public final class EpisodePlay {
         return who
     }
     private func offer(_ name: String, _ label: String, _ who: StagedPerson, _ g: EpisodeStep.Gesture?) -> SceneOffer {
-        SceneOffer("alvo:" + name, label, who, reach: g == .ordem ? 3.3 : 1.9, symbol: Self.symbol(g))
+        SceneOffer("alvo:" + name, label, who, reach: g == .ordem ? 3.3 : g == .convite ? 3.2 : 1.9, symbol: Self.symbol(g))
     }
     private static func verb(_ g: EpisodeStep.Gesture?, _ part: String?) -> String {
         switch g {
         case .ordem: return "Ordenar que saia"
+        case .convite: return "Chamar"
         case .bencao: return "Abençoar"
         case .partir: return "Partir o pão"
         case .orar: return "Orar"
@@ -405,6 +406,7 @@ public final class EpisodePlay {
     private static func symbol(_ g: EpisodeStep.Gesture?) -> String {
         switch g {
         case .ordem: return "hand.raised.fill"
+        case .convite: return "hand.wave.fill"
         case .orar: return "hands.sparkles.fill"
         case .partir: return "takeoutbag.and.cup.and.straw.fill"
         default: return "hand.point.up.braille.fill"
@@ -473,6 +475,7 @@ public final class EpisodePlay {
         case .erguer: return .raise
         case .mao, .maos: return .lay(part.flatMap(StagedPerson.Part.init(named:)) ?? .head)
         case .ordem: return .command
+        case .convite: return .invite
         case .bencao: return .bless
         case .partir: return .breakBread
         case .orar: return .pray

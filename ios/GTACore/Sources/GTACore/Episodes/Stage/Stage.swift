@@ -24,6 +24,15 @@ public struct StageGround {
         }
         return p
     }
+    /// A place with room around it, eight metres away and as much as possible in the direction of `goal`.
+    func open(from p: Vec2, toward goal: Vec2) -> Vec2? {
+        let ahead = atan2(goal.x - p.x, -(goal.z - p.z))
+        for turn in [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.3, -2.3, 3.1] {
+            let q = Vec2(p.x + sin(ahead + turn) * 8, p.z - cos(ahead + turn) * 8)
+            if isFree(q), (0..<8).allSatisfy({ isFree(Vec2(q.x + cos(Double($0) * .pi / 4), q.z + sin(Double($0) * .pi / 4))) }) { return q }
+        }
+        return nil
+    }
 }
 
 /// What the stage gives to the picture.
@@ -54,6 +63,7 @@ public final class Stage {
     public private(set) var litters: [Litter] = []
     public private(set) var mats: [Mat] = []
     public private(set) var lamps: [String: StageLamp] = [:]
+    public private(set) var props: [String: Mat] = [:]
     public private(set) var picture = StagePicture()
     /// The figures whose close-up is loaded.
     var portraits: Set<String> = []
@@ -88,7 +98,7 @@ public final class Stage {
         if isSudden { who.fade = 0 }
         if who.fade <= 0 { people.removeAll { $0 === who } }
     }
-    public func clear() { (people, gatherings, litters, mats, lamps, picture) = ([], [], [], [], [:], StagePicture()) }
+    public func clear() { (people, gatherings, litters, mats, lamps, props, picture) = ([], [], [], [], [:], [:], StagePicture()) }
 
     public func gather(_ people: [StagedPerson]) -> Gathering {
         let g = Gathering(people, ground) { [unowned self] in
@@ -104,6 +114,8 @@ public final class Stage {
     }
     public func lay(_ mat: Mat) { mats.append(mat) }
     public func lift(_ mat: Mat) { mats.removeAll { $0 === mat } }
+    /// Small things of a scene that are drawn with cords: coins, a rope, a cushion. The same name is the same thing, and nil takes it away.
+    public func prop(_ name: String, _ thing: Mat?) { props[name] = thing }
     /// Puts a burning lamp there, or takes it away with nil.
     public func lamp(_ name: String, at p: Vec2?, y: Double? = nil, heading: Double = 0) {
         lamps[name] = p.map { StageLamp(at: Point3($0, y: y ?? ground.floor($0.x, $0.z)), heading: heading) }
@@ -249,7 +261,7 @@ public final class Stage {
             picture.joints[p.id] = p.actor.staged
             if p.hasStaff { picture.cords += staff(of: p) }
         }
-        for m in mats where distance(m.at, seen) < 45 { picture.cords += m.cords }
+        for m in mats + Array(props.values) where distance(m.at, seen) < 45 { picture.cords += m.cords }
         picture.lamps = Array(lamps.values)
         for l in litters where distance(l.pos, seen) < 60 { picture.cords += l.cords }
     }
@@ -270,6 +282,8 @@ public final class Mat {
         (self.at, self.y, self.heading) = (at, y, heading)
         cords = Self.reeds(Point3(at, y: y + 0.014), heading: heading, length: length, width: width)
     }
+    /// Another small thing, with cords of its own.
+    init(at p: Point3, heading: Double = 0, cords: [CordSegment]) { (at, y, self.heading, self.cords) = (Vec2(p.x, p.z), p.y, heading, cords) }
     static func reeds(_ c: Point3, heading: Double, length: Double, width: Double, sag: Double = 0) -> [CordSegment] {
         let f = Vec2(sin(heading), -cos(heading)), r = Vec2(cos(heading), sin(heading)), n = 27
         func p(_ u: Double, _ v: Double, _ up: Double) -> Point3 { Point3(x: c.x + f.x * v + r.x * u, y: c.y + up, z: c.z + f.z * v + r.z * u) }

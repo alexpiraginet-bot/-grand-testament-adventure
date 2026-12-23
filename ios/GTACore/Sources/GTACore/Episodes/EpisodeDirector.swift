@@ -87,8 +87,11 @@ public final class EpisodeDirector {
         for p in game.stage?.people ?? [] where p.name.hasPrefix(id + "/") { game.stage?.leave(p, isSudden: true) }
         darken(id)
     }
-    /// The lamps of its scene go with it.
-    private func darken(_ id: String) { for name in game.stage?.lamps.keys.filter({ $0.hasPrefix(id + "/") }) ?? [] { game.stage?.lamp(name, at: nil) } }
+    /// The lamps and the small things of its scene go with it.
+    private func darken(_ id: String) {
+        for name in game.stage?.lamps.keys.filter({ $0.hasPrefix(id + "/") }) ?? [] { game.stage?.lamp(name, at: nil) }
+        for name in game.stage?.props.keys.filter({ $0.hasPrefix(id + "/") }) ?? [] { game.stage?.prop(name, nil) }
+    }
 
     func finished(_ p: EpisodePlay) {
         let id = p.episode.id

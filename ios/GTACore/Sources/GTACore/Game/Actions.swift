@@ -5,7 +5,8 @@ extension GameSimulation {
     /// True when it was the call of the mission.
     func use(_ target: ActionTarget?, _ input: GameInput, now: Double) -> Bool {
         guard let target else { return false }
-        if target.action != .standUp { rest.reset() }
+        // On a seat of a scene he goes on with what the scene offers.
+        if case .scene = target.action, rest.isOwn {} else if target.action != .standUp { rest.reset() }
         if target.action.isAnimal != true { animals?.bond.dismiss() }
         switch target.action {
         case .call: return true
