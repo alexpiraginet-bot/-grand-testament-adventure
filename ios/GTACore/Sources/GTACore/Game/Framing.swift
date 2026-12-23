@@ -7,6 +7,10 @@ extension GameSimulation {
         // Touch gain 1.6 of input.ts, then the orbit rates of main.ts.
         let gain = 1.6 * sensitivity / 100
         yaw += input.lookX * gain * 0.0042
+        // Close behind him while he walks. It draws back when he runs, and to have those who follow him in the picture.
+        let followers = Double(calling?.friends.filter { $0.duty == .following }.count ?? 0)
+        let wanted = 0.75 * smoothstep(hypot(motion.vx, motion.vz), 2.2, 5) + 0.42 * followers
+        roomBehind += (wanted - roomBehind) * (1 - exp(-1.6 * dt))
         pitch = clamp(pitch + input.lookY * gain * 0.003, -0.25, 0.85)
     }
 
@@ -25,7 +29,7 @@ extension GameSimulation {
 
     private func orbit(portrait: Bool, aspect: Double) -> CameraPose {
         let physics = world.physics, trip = animals?.trip
-        let base = portrait ? 5.2 : 4.4
+        let base = (portrait ? 3.35 : 3.1) + roomBehind
         let fov = portrait ? 62.0 : 52.0
         let indoors = !isAboveStreet && physics.home(at: hero.pos) != nil
         let lift = trip?.cameraLift ?? 0

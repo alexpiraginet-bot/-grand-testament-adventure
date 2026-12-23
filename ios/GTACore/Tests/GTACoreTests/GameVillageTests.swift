@@ -12,9 +12,10 @@ final class GameVillageTests: XCTestCase {
                                   episode: Repo.data("src/data/mc-pescadores.json"), scenery: file.get(), region: region ? Lake.files : nil)
         var plan = try StreetPlan(json: Repo.data("ios/Dados/ruas.json"), terrain: world.terrain, homes: world.homes, routes: world.routes)
         if let galilee = world.galilee { plan = StreetPlan(plan, in: galilee) }
+        plan = StreetPlan(plan, in: world)
         let people = Townspeople(plan, catalog: People.catalog, physics: world.physics)
         people.portraits = Set(PersonCatalog.cast)
-        let objects = ObjectPhysics(land: world.physics, layout: try ObjectLayout.cafarnaum())
+        let objects = ObjectPhysics(land: world.physics, layout: try ObjectLayout.everywhere(world))
         let decoder = JSONDecoder()
         let g = GameSimulation(world, save: Save(now: 0, id: "teste"), objects: objects, people: people, village: village,
                                bible: try decoder.decode(BibleData.self, from: Repo.data("src/data/biblia-cronologica.json")),
@@ -173,7 +174,7 @@ final class GameVillageTests: XCTestCase {
     func testThePiecesOfAThingFollowItsBody() throws {
         let g = try game(), objects = try XCTUnwrap(g.objects), file = try XCTUnwrap(SceneryTests.file).get()
         XCTAssertEqual(MemoryLayout<SceneryInstance>.stride, SceneryFile.instanceStride)
-        let pieces = try LoosePieces(file, objects)
+        let pieces = try LoosePieces(file, g.world.dressing, objects)
         XCTAssert((0..<objects.count).allSatisfy { pieces.pieceCount($0) > 0 && pieces.nearest($0) == 0 })
         XCTAssertTrue(pieces.follow(objects.takeChanges(), objects).isEmpty)
         // Carried to another place, every piece keeps its place in the object.

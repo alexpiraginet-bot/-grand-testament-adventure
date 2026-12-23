@@ -44,6 +44,8 @@ public struct QualitySettings: Equatable, Sendable {
     public let plantRange, dryRange: Double
     /// Fraction of the rendered width and height for the reflection on the lake. Zero reflects only the sky.
     public let mirrorScale: Double
+    /// Shade between things that stand close to each other, from the depth of the picture.
+    public let contactShade: Bool
 
     public init(_ tier: QualityTier) {
         self.tier = tier
@@ -51,6 +53,7 @@ public struct QualitySettings: Equatable, Sendable {
         plantRange = [.essencial: 8.5, .alto: 13.5, .ultra: 17, .maximo: 24][tier]!
         dryRange = [.essencial: 6.5, .alto: 10, .ultra: 12.5, .maximo: 18][tier]!
         mirrorScale = [.essencial: 0, .alto: 0.35, .ultra: 0.45, .maximo: 0.5][tier]!
+        contactShade = tier > .essencial
         switch tier {
         case .essencial:
             (renderScale, shadowMapSize, shadowSamples, textureSize, framesPerSecond, msaaSamples, maxPixels) = (0.6, 1024, 4, 512, 30, 4, 1.1e6)

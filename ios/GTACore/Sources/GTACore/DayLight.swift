@@ -4,7 +4,11 @@ import Foundation
 
 public struct DayLight: Sendable {
     private struct Hour { let toSun: Float3, sun: UInt32, power: Float, ambient, environment: Float, zenith, bounce, haze, water: UInt32 }
-    private static func hour(_ p: SunPeriod) -> Hour {
+    /// The day of the reference film: the sun in the west, low and warm, so that whoever comes out of the lake has it in the face.
+    private static let filmed = Hour(toSun: Float3(-0.760, 0.560, -0.204), sun: 0xffcf96, power: 5.7, ambient: 2.05, environment: 1.0, zenith: 0xdbe0f0,
+                                     bounce: 0xbd9058, haze: 0xdcc8aa, water: 0x6d8b9c)
+    private static func hour(_ p: SunPeriod, asWeb: Bool) -> Hour {
+        if p == .morning && !asWeb { return filmed }
         switch p {
         case .morning: return Hour(toSun: Float3(0.68, 0.86, 0.45), sun: 0xffe8c7, power: 3.24, ambient: 1.36, environment: 0.74, zenith: 0xdce8ff, bounce: 0x968061, haze: 0xbbbdbe, water: 0x657f93)
         case .sunset: return Hour(toSun: Float3(-0.88, 0.231, 0.33), sun: 0xffbd82, power: 3.96, ambient: 1.07, environment: 0.48, zenith: 0xd1c8ef, bounce: 0xaf6d4c, haze: 0xe69d79, water: 0x9a8071)
@@ -20,9 +24,12 @@ public struct DayLight: Sendable {
     public private(set) var sky: Float3
     private var period: SunPeriod
     private var left = 0.0
+    /// The morning of src/village-light.ts instead of the day of the film.
+    private let asWeb: Bool
 
-    public init(_ period: SunPeriod = .morning) {
-        let h = Self.hour(period)
+    public init(_ period: SunPeriod = .morning, asWeb: Bool = false) {
+        let h = Self.hour(period, asWeb: asWeb)
+        self.asWeb = asWeb
         direction = normalized(h.toSun)
         (sun, zenith, bounce, haze) = (linearColor(h.sun), linearColor(h.zenith), linearColor(h.bounce), linearColor(h.haze))
         water = linearColor(h.water)
@@ -37,7 +44,7 @@ public struct DayLight: Sendable {
         if next != period { left = 2.1 } else if left == 0 { return }
         period = next
         left = max(0, left - dt)
-        let f = Float(left > 0 ? 1 - exp(-dt * 3.15) : 1), h = Self.hour(next)
+        let f = Float(left > 0 ? 1 - exp(-dt * 3.15) : 1), h = Self.hour(next, asWeb: asWeb)
         func to(_ a: Float3, _ b: Float3) -> Float3 { a + (b - a) * f }
         direction = normalized(to(direction, normalized(h.toSun)))
         sun = to(sun, linearColor(h.sun))
@@ -52,8 +59,8 @@ public struct DayLight: Sendable {
     }
 
     /// Turns each photographed sky so that its bright spot stands where the light comes from.
-    public static func phase(_ p: SunPeriod) -> Double {
-        let d = hour(p).toSun
+    public static func phase(_ p: SunPeriod, asWeb: Bool = false) -> Double {
+        let d = hour(p, asWeb: asWeb).toSun
         return (p == .sunset ? 0.607 : 0.6) - 0.5 + atan2(Double(d.z), Double(d.x)) / (2 * .pi)
     }
 }

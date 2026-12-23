@@ -13,6 +13,7 @@ public final class Soundscape {
     private let habitats: [NatureEmitter]
     private let town = TownSound(), wild = NatureSound(), street = StreetVoices()
     private var chimes: [Chime: SoundSamples] = [:]
+    private var court: [TempleCue.Tone: SoundSamples] = [:]
     private var calls: [String: Int] = [:]
     private let rope = WellSound()
     private var speech: Int?, winch: Int?, yard: Int?
@@ -43,6 +44,24 @@ public final class Soundscape {
     }
 
     public func play(_ chime: Chime) { mixer.play(chimes[chime]!, gain: 1, bus: .interface) }
+
+    /// The sounds of the village end and those of the court of the Temple begin. They take a moment to compute, so make them before.
+    public func enterCourt(_ tones: [TempleCue.Tone: SoundSamples]) {
+        clear()
+        court = tones
+    }
+    public func leaveCourt() {
+        clear()
+        court = [:]
+    }
+    private func clear() { pause(true); pause(false) }
+
+    public func play(_ cues: [TempleCue]) {
+        for c in cues {
+            guard let tone = court[c.tone] else { continue }
+            mixer.play(tone, gain: c.gain, rate: c.rate, after: c.after, fadeIn: c.fade, fadeOut: c.fade)
+        }
+    }
 
     /// After each update of the game.
     public func update(_ dt: Double, _ game: GameSimulation, _ events: [MissionEvent]) {

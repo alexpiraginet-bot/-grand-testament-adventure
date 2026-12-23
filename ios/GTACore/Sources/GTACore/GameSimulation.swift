@@ -16,6 +16,8 @@ public struct Cafarnaum {
     let solids: SceneryFile.Solids?
     /// The region around the village and the piers of its towns. The village alone has neither.
     public let galilee: Galilee?
+    /// The market of the street and the gear on the beach, with the baked village only.
+    let furnishing: Furnishing?
     public let ports: [RegionalPort]
 
     /// `scenery`: stalls, walls, trees and the harbour, which only the baked village knows. The loose objects are not here:
@@ -36,8 +38,11 @@ public struct Cafarnaum {
         // The ground grows before anything asks for its edges.
         let galilee = try region.map { try Galilee(t, field: $0.field, roads: $0.roads, places: $0.places) }
         self.galilee = galilee
+        // The feet of the ladders and the run over the low walls stay free of goods.
+        let free = RoofLadder.yards(homes) + StoneWalls.lanes((solids?.stones ?? []).map(Obstacle.init(baked:)))
+        furnishing = solids.map { [galilee] in Furnishing(t, $0, homes: lots, routes: routes, free: free, galilee: galilee) }
         let physics = VillagePhysics(t, homes: homes + (galilee?.homes ?? []), extras: ((solids?.village ?? []) + (solids?.trees ?? [])).map(Obstacle.init(baked:))
-            + (galilee?.stations.flatMap(\.colliders) ?? []))
+            + (galilee?.stations.flatMap(\.colliders) ?? []) + (furnishing?.dressing.solids ?? []))
         self.physics = physics
         ports = galilee == nil ? [] : RegionalPort.plans(height: { t.heightAt($0, $1) }, blocked: { physics.blocked($0, $1) },
                                                          seatOffset: Floatation.station * SkiffPilot.berth.scale)
@@ -47,7 +52,13 @@ public struct Cafarnaum {
         for box in (solids?.bodies ?? []).map(Obstacle.init(baked:)) + (quay?.bodies ?? []) { physics.addBody(box) }
         for box in (solids?.screens ?? []).map(Obstacle.init(baked:)) { physics.addScreen(box) }
         for box in quay?.sight ?? [] { physics.addRail(box) }
+        for box in dressing.screens { physics.addScreen(box) }
     }
+
+    /// What the app lays in the baked village.
+    public var dressing: Dressing { furnishing?.dressing ?? Dressing() }
+    /// The stalls of the fairs, numbered from 0.
+    public var stalls: [Station] { furnishing?.stations ?? [] }
 
     /// The boards of the piers of the village and of the region, nil beside them.
     public func deck(_ x: Double, _ z: Double) -> Double? {
@@ -77,6 +88,8 @@ public struct CameraPose: Equatable, Sendable {
     public var target: Point3
     /// Vertical field of view in degrees.
     public var fov: Double
+
+    public init(eye: Point3, target: Point3, fov: Double) { self.eye = eye; self.target = target; self.fov = fov }
 }
 
 public final class GameSimulation {
@@ -124,6 +137,8 @@ public final class GameSimulation {
     public internal(set) var afloat = 0.0
     /// Seconds since he last turned the camera.
     var lookIdle = 9.0
+    /// Metres that the camera stays farther behind him than on a quiet walk alone.
+    var roomBehind = 0.0
     /// The button of the jump offered the water on this side.
     var offeredSide = 0.0
     /// The region, the way back, the teaching and the reading. Tests of the bare world have none.
@@ -136,8 +151,12 @@ public final class GameSimulation {
     public private(set) var animals: AnimalLife?
     /// His body, once the private model has been given to `wear`, and its joints in this frame.
     public internal(set) var body: HeroBody?
+    /// False gives the steps of the web version back, which begin and end at once, to compare the two.
+    public var hasWeight = true { didSet { body?.showsWeight = hasWeight } }
     public internal(set) var joints: [Mat4] = []
     var tunic: HeroTunic?
+    /// The two callings of the passage, once the baked village is there. The four appear when `gather` has given them their bodies.
+    public private(set) var calling: Calling?
     /// His speed over the ground as his feet have to show it.
     public internal(set) var pace = 0.0
     /// The shoulder of a passer-by against his: how hard, to the right when positive, and how long ago.
@@ -193,6 +212,8 @@ public final class GameSimulation {
     public let skipping: StoneSkipping
 
     var shown: CameraPose?
+    /// Where the camera of the last picture was, on the ground plan.
+    public var shownEye: Vec2? { shown.map { Vec2($0.eye.x, $0.eye.z) } }
     static let margin = 60.0
 
     /// `village` keeps what he did in the houses and at the stalls.
@@ -233,7 +254,7 @@ public final class GameSimulation {
         rest = BenchRest(world.physics)
         skipping = StoneSkipping(world.terrain)
         skipping.bind(village)
-        wake = SwimWake(world.terrain) { lakeElevation($0, $1, time: $2, depth: -world.terrain.heightAt($0, $1)) }
+        wake = SwimWake(world.terrain) { lakeSurface($0, $1, time: $2, depth: -world.terrain.heightAt($0, $1)) }
         handwork = people.map { [life] in Handwork(life, $0.worktops) }
         handwork?.bind(save.id, village)
         story = bible.map { Story(world, bible: $0, lesson: lesson, place: place, save: save.id, store: village, margin: Self.margin) }
@@ -281,6 +302,26 @@ public final class GameSimulation {
         }
         objects?.hands.onRelease = { [unowned self] thrown in if thrown { self.did(Deed(id: "work:toss")) } }
         climbAndDraw()
+        if world.quay != nil { setCalling() }
+    }
+
+    /// The four that he calls, from their private models. One without a model is not there.
+    public func gather(_ models: [Disciple.Name: SkinnedModel]) {
+        for name in Disciple.Name.allCases { if let model = models[name] { calling?.add(name, model, terrain: world.terrain) } }
+    }
+
+    private func setCalling() {
+        let physics = world.physics, world = world, crowd = people?.crowd
+        let calling = Calling(world, catalog: people?.catalog, .init(
+            floor: { world.floor($0, $1) }, bed: { world.terrain.heightAt($0, $1) }, wave: { [unowned self] in self.waterHeight($0, $1) },
+            move: { physics.moveBody($0, dx: $1, dz: $2, feetY: $3, grounded: true) },
+            isBlocked: { [unowned self] x, z in physics.blocked(x, z) || world.quay?.occupied(x, z) == true || self.region?.blocked(x, z, self.ride) == true || self.calling?.boat.holds(x, z) == true },
+            others: { p in crowd?.near.prefix(24).compactMap { squared($0.pos, p) < 1.4 ? $0.pos : nil } ?? [] }))
+        calling.strike = { [unowned self] in self.touches.append(($0, $1, $2, $3)) }
+        // The hull stops his feet and the camera, as those at the piers do.
+        physics.addBody(calling.boat.solid)
+        physics.addScreen(calling.boat.solid)
+        self.calling = calling
     }
 
     /// The well, the way to it and the roofs, which need everything else to exist.
@@ -339,7 +380,7 @@ public final class GameSimulation {
 
     public func canStand(_ p: Vec2) -> Bool {
         p.x.isFinite && p.z.isFinite && world.terrain.inside(p.x, p.z, margin: Self.margin) && !world.physics.blocked(p.x, p.z)
-            && world.quay?.occupied(p.x, p.z) != true && world.quay?.hull(p.x, p.z, from: p) != true && region?.blocked(p.x, p.z, ride) != true
+            && world.quay?.occupied(p.x, p.z) != true && world.quay?.hull(p.x, p.z, from: p) != true && region?.blocked(p.x, p.z, ride) != true && calling?.boat.holds(p.x, p.z) != true
     }
 
     public func begin() { _ = missions.start() }
@@ -394,7 +435,7 @@ public final class GameSimulation {
     public var goalBearing: Double? { distanceToGoal.map { _ in bearing(world.goals[missions.mission].at) } }
 
     public func waterHeight(_ x: Double, _ z: Double) -> Double {
-        lakeElevation(x, z, time: time, depth: -world.terrain.heightAt(x, z))
+        lakeSurface(x, z, time: time, depth: -world.terrain.heightAt(x, z))
     }
 
     @discardableResult
@@ -419,6 +460,7 @@ public final class GameSimulation {
         live(dt, input, playing)
         fishing?.update(time, hero.pos)
         animate(dt)
+        accompany(dt)
         stir(dt)
         neighbours?.float(time, dt, fleet, isWading: motion.wet && ride?.isActive != true) { waterHeight($0, $1) }
 
@@ -439,6 +481,12 @@ public final class GameSimulation {
         if playing && !isVisiting { save.playSeconds += dt }
         target = playing ? availableTarget() : nil
         return events
+    }
+
+    /// Another passage was lived in its own phase. His place here stays as it was.
+    public func adopt(_ episode: String, from other: Save) {
+        save.episodes[episode] = other.episodes[episode]
+        save.updatedAt = other.updatedAt
     }
 
     /// The save with the current place, ready to be written.

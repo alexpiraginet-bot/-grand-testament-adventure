@@ -19,7 +19,7 @@ extension GameSimulation {
         talk.tick(dt, hero, isBlocked: !hasFreeHands || onBoard || isRiding || motion.wet || isAboveStreet)
         if let people {
             let eye = shown?.eye ?? camera(portrait: true).eye
-            people.update(player: hero.pos, feetY: motion.y, dt: dt, eye: eye, companions: animals?.bodies ?? [])
+            people.update(player: hero.pos, feetY: motion.y, dt: dt, eye: eye, companions: (animals?.bodies ?? []) + (calling?.bodies ?? []), way: animals?.trip.way)
         }
         animals?.update(dt, .init(hero, y: motion.y, vx: motion.vx, vz: motion.vz, isOnFoot: !onBoard && !motion.wet && !isAboveStreet,
                                   isVisiting: hasFreeHands))
@@ -27,9 +27,19 @@ extension GameSimulation {
         objects.people.begin(around: hero.pos)
         for r in people?.crowd.near ?? [] where distance(r.pos, hero.pos) < ObjectPeople.range { objects.people.add(String(r.id), at: r.pos, ground: r.y) }
         for a in animals?.visible ?? [] where distance(a.pos, hero.pos) < ObjectPeople.range { objects.people.add(a.id, at: a.pos, ground: a.y) }
+        for d in calling?.friends ?? [] where distance(d.pos, hero.pos) < ObjectPeople.range { objects.people.add(d.name.rawValue, at: d.pos, ground: d.y) }
         objects.people.end()
         objects.hands.button(hero, feet: motion.y, dt, down: playing && input.actionHeld)
         objects.advance(dt, hero: hero.pos, feet: motion.y)
+    }
+
+    /// The four, before the water shows what they stirred.
+    func accompany(_ dt: Double) {
+        guard let calling else { return }
+        let open = shelved ?? missions, isLine = missions.phase == .line, eye = shown?.eye ?? Point3(hero.pos, y: 0)
+        let isWalking = motion.standing && !isAboveStreet && ride?.isActive != true && motion.depth < 0.75 && world.physics.home(at: hero.pos) == nil
+        calling.portraits = people?.portraits ?? []
+        calling.update(dt, time: time, hero: .init(pos: hero.pos, y: motion.y, heading: hero.heading, isWalking: isWalking), called: open.followers, isLine: isLine, eye: Vec2(eye.x, eye.z))
     }
 
     /// The lake around him, and the stone that he throws over it.

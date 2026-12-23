@@ -5,7 +5,7 @@ import XCTest
 
 final class WholeGameTests: XCTestCase {
     /// With the private models when this machine has them. Everything else must work without.
-    private func game() throws -> GameSimulation {
+    static func game() throws -> GameSimulation {
         let g = try GameVillageTests.game()
         if let glb = try? Repo.data("ios/PrivateAssets/heroi.glb") { XCTAssertTrue(g.wear(try SkinnedModel(glb: glb))) }
         g.bring([(AnimalKind.chicken, "galinha"), (.donkey, "jumento")].compactMap { kind, name in
@@ -56,7 +56,7 @@ final class WholeGameTests: XCTestCase {
     }
 
     func testHeDrawsWaterWithHisOwnHands() throws {
-        let g = try game(), well = try XCTUnwrap(g.market?.stations.first { $0.kind == .well })
+        let g = try Self.game(), well = try XCTUnwrap(g.market?.stations.first { $0.kind == .well })
         g.life.bag.water = 0
         put(g, well.approach, facing: Vec2(well.x, well.z))
         press(g, "Tirar água")
@@ -78,9 +78,11 @@ final class WholeGameTests: XCTestCase {
     }
 
     func testANeighbourShowsTheWayToTheWell() throws {
-        let g = try game(), crowd = try XCTUnwrap(g.people?.crowd), guide = crowd.guide
+        let g = try Self.game(), crowd = try XCTUnwrap(g.people?.crowd), guide = crowd.guide
         let r = try XCTUnwrap(crowd.people.filter(guide.canGuide).min { distance($0.pos, g.hero.pos) < distance($1.pos, g.hero.pos) })
-        put(g, Vec2(r.pos.x + 1.1, r.pos.z), facing: r.pos)
+        // Not every side is open: many stand at a counter.
+        let sides = (0..<8).map { Vec2(r.pos.x + 1.1 * cos(Double($0) * .pi / 4), r.pos.z + 1.1 * sin(Double($0) * .pi / 4)) }
+        put(g, try XCTUnwrap(sides.first { g.canStand($0) && !guide.space.blocked(r.pos, $0, vendor: true) }), facing: r.pos)
         press(g, "Pedir o caminho do poço")
         XCTAssertTrue(guide.actor === r)
         var phases: [WellGuide.Phase] = []
@@ -93,7 +95,7 @@ final class WholeGameTests: XCTestCase {
     }
 
     func testHeClimbsToATerraceAndComesBackDown() throws {
-        let g = try game(), ladder = try XCTUnwrap(g.roofs.ladders.first)
+        let g = try Self.game(), ladder = try XCTUnwrap(g.roofs.ladders.first)
         let foot = Vec2(ladder.start.x, ladder.start.z)
         put(g, foot, facing: Vec2(ladder.end.x, ladder.end.z))
         XCTAssertEqual(g.checkpoint(now: 1).current?.pos, g.hero.pos)
@@ -119,17 +121,17 @@ final class WholeGameTests: XCTestCase {
     }
 
     func testHePassesALowWallOnOneHand() throws {
-        let g = try game()
+        let g = try Self.game()
         var tried = 0, hand = 9.0
         // Along the front of the house beside it, where the wall leaves the yard.
         search: for wall in g.world.walls.walls {
             for (side, across) in [(1.0, 0.0), (-1, 0), (1, 0.6), (-1, 0.6), (1, -0.6), (-1, -0.6)] {
                 let s = sin(wall.rot) * side, c = cos(wall.rot) * side
-                let at = Vec2(wall.x + cos(wall.rot) * across, wall.z - sin(wall.rot) * across), from = Vec2(at.x + s * 3.2, at.z + c * 3.2)
+                let at = Vec2(wall.x + cos(wall.rot) * across, wall.z - sin(wall.rot) * across), from = Vec2(at.x + s * 4.4, at.z + c * 4.4)
                 guard g.canStand(from), g.isClearRun(from, Vec2(at.x + s * 0.6, at.z + c * 0.6)) else { continue }
                 tried += 1
                 put(g, from, facing: at)
-                for _ in 0..<90 where g.motion.totals.vaults == 0 {
+                for _ in 0..<130 where g.motion.totals.vaults == 0 {
                     let gap = (g.hero.pos.x - wall.x) * s + (g.hero.pos.z - wall.z) * c - wall.hz
                     run(g, 1.0 / 60, Vec2(0, 1), runs: true, jump: gap < 1.15 && gap > 0.7)
                     if let v = g.motion.pose.vault, v.weight > 0.98, let b = g.body {
@@ -145,7 +147,7 @@ final class WholeGameTests: XCTestCase {
     }
 
     func testHeRidesTheDonkeyThroughTheStreet() throws {
-        let g = try game()
+        let g = try Self.game()
         guard let animals = g.animals else { throw XCTSkip("the private animals were not imported") }
         run(g, 0.1)
         let donkey = try XCTUnwrap(animals.visible.first { $0.kind == .donkey })
@@ -167,6 +169,8 @@ final class WholeGameTests: XCTestCase {
                 if let seat = animals.figures.seat, let b = g.body, animals.trip.mount >= 1 { gap = max(gap, b.points.hips.away(seat.place.point(seat.grip.seat).point)) }
             }) { animals.trip.status?.objective == "Passagem ocupada" && distance(start, g.hero.pos) > 0.3 }
             far = max(far, distance(from, g.hero.pos))
+            // As the words on the screen say: he pulls back before he tries another way.
+            if animals.trip.isBlocked { run(g, 1.3, Vec2(0, -1)) }
         }
         XCTAssertGreaterThan(far, 6)
         XCTAssertGreaterThan(high, 2.4)
@@ -182,7 +186,7 @@ final class WholeGameTests: XCTestCase {
     }
 
     func testAHenEatsFromHisHandAndTheDonkeyIsStroked() throws {
-        let g = try game()
+        let g = try Self.game()
         guard let animals = g.animals else { throw XCTSkip("the private animals were not imported") }
         run(g, 0.1)
         g.life.bag.grain = 4

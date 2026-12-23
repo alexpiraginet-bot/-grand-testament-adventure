@@ -59,7 +59,7 @@ final class SimulationTests: XCTestCase {
         XCTAssertEqual(g.action, .closeDoor(h.id))
         input = GameInput()
         input.moveY = 1
-        for _ in 0..<70 { g.update(1.0 / 60, input, now: 1) }
+        for _ in 0..<110 { g.update(1.0 / 60, input, now: 1) }
         XCTAssertEqual(g.world.physics.home(at: g.hero.pos)?.id, h.id)
         near(g.motion.y, b.y, 1e-6)
         let c = g.camera(portrait: true)

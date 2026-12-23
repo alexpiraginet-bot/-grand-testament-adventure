@@ -40,7 +40,6 @@ final class OpenRegionTests: XCTestCase {
         }
         XCTAssertEqual(g.cruise.status, .arrived, "\(pin.label) at \(g.hero.pos): \(g.life.notice)", file: file, line: line)
         XCTAssertLessThan(distance(g.hero.pos, pin.at), 1, pin.label, file: file, line: line)
-        print("RASTRO caminho: \(pin.label), \(Int(length)) m em \(Int(seconds)) s, até \(String(format: "%.1f", fastest)) m/s")
     }
 
     func testAVisitLeavesTheMissionAsItWas() throws {
@@ -101,7 +100,6 @@ final class OpenRegionTests: XCTestCase {
             run(g, 0.2)
             let label = try XCTUnwrap(g.region?.journey?.offer(g.hero.pos)?.target.label, "\(task.objective) at \(g.hero.pos)")
             press(g, label)
-            print("RASTRO encomenda: \(task.objective) → \(label): \(g.life.notice)")
             XCTAssertNotEqual(g.errand, task)
             XCTAssertEqual(g.pin, g.errand?.pin)
             run(g, 1)
@@ -168,6 +166,5 @@ final class OpenRegionTests: XCTestCase {
             run(g, 1.0 / 60)
             worst = max(worst, Date().timeIntervalSince(t))
         }
-        print("RASTRO quadro da região: média \(String(format: "%.2f", Date().timeIntervalSince(start) / 1.2)) ms, pior \(String(format: "%.1f", worst * 1000)) ms (sem otimização, neste PC)")
     }
 }
