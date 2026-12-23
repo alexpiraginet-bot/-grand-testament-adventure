@@ -82,6 +82,8 @@ public final class Resident {
 
     /// Works bent over the ground.
     var isLow = false
+    /// In the right hand for the whole day.
+    public internal(set) var tool: Tool?
     var passing: StreetReaction?
     var next: Int
     var wait: Double

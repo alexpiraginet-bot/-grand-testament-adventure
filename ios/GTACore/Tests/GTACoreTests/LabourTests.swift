@@ -55,4 +55,103 @@ final class LabourTests: XCTestCase {
             XCTAssertLessThan(bent.joint(5).y, upright.joint(5).y - 0.3, spec.id)
         }
     }
+
+    /// A tool stays in the fist through the whole stroke, does not go into the ground, and nobody waves with it.
+    func testAToolStaysInTheHandThroughTheStroke() throws {
+        for tool in Tool.allCases {
+            let mesh = ToolMesh(tool)
+            XCTAssertEqual(mesh.positions.count, mesh.normals.count)
+            XCTAssertLessThan(mesh.indices.count / 3, 220)
+            XCTAssertTrue(mesh.normals.allSatisfy { abs(dot($0, $0) - 1) < 0.01 })
+            for spec in try PersonCatalog(json: Repo.data("src/data/portraits.json")).people.values {
+                let actor = PersonActor(PersonFigure(spec))
+                var state = FigureState(at: Point3(x: 0, y: 0, z: 0), height: 1.7, build: 1, heading: 0), lowest = Float(9), highest = Float(-9)
+                state.tool = tool
+                state.gesture = tool == .mallet ? .work : .tend
+                for i in 0..<90 {
+                    state.time = Double(i) / 30
+                    actor.update(state, dt: 1.0 / 30, distance: 3, portrait: false)
+                    let frame = actor.root * (try XCTUnwrap(actor.tool)), fist = frame.point(Float3(0, 0, 0)), wrist = actor.joint(26)
+                    let gap = Point3(x: Double(fist.x) - wrist.x, y: Double(fist.y) - wrist.y, z: Double(fist.z) - wrist.z)
+                    XCTAssertLessThan((gap.x * gap.x + gap.y * gap.y + gap.z * gap.z).squareRoot(), 0.13, spec.id)
+                    if i < 40 { continue }
+                    for p in mesh.positions { lowest = min(lowest, frame.point(p).y); highest = max(highest, fist.y) }
+                }
+                XCTAssertGreaterThan(lowest, -0.06, "\(spec.id) \(tool)")
+                XCTAssertLessThan(highest, 1.75, "\(spec.id) \(tool)")
+            }
+        }
+        // Over a block of 55 cm that begins 42 cm before him, the mallet comes down on the stone.
+        for spec in try PersonCatalog(json: Repo.data("src/data/portraits.json")).people.values {
+            let actor = PersonActor(PersonFigure(spec))
+            var state = FigureState(at: Point3(x: 0, y: 0, z: 0), height: 1.7, build: 1, heading: 0), low = Float3(0, 9, 0)
+            (state.tool, state.gesture) = (.mallet, .tend)
+            for i in 0..<120 {
+                state.time = Double(i) / 30
+                actor.update(state, dt: 1.0 / 30, distance: 3, portrait: false)
+                let head = (actor.root * (try XCTUnwrap(actor.tool))).point(Float3(0, -0.06, 0.196))
+                if i > 60 && head.y < low.y { low = head }
+            }
+            if ProcessInfo.processInfo.environment["RASTRO"] != nil { print("RASTRO", spec.id, low) }
+            XCTAssertTrue(low.y > 0.45 && low.y < 0.8 && low.z < -0.4 && low.z > -0.95, "\(spec.id) \(low)")
+        }
+        let people = try XCTUnwrap(GameVillageTests.game(region: true).people).crowd.people.filter { $0.tool != nil }
+        XCTAssertGreaterThan(people.count, 25)
+        XCTAssertTrue(people.allSatisfy { $0.tool != .mallet || !Wardrobe.all[$0.model].female })
+        XCTAssertTrue(people.allSatisfy { cargo(for: $0) == nil })
+    }
+
+    /// Each stroke is heard once, as the hand comes down, softer from afar and from the side where the builder is.
+    func testAStrokeIsHeardWhenItLands() {
+        for tool in Tool.allCases {
+            var before = tool.landed(0), blows = 0
+            for i in 1...600 {
+                let t = Double(i) / 60, now = tool.landed(t)
+                if now != before { blows += 1; XCTAssertLessThan(tool.stroke(t), tool == .sickle ? 1.01 : 0.12, "\(tool)") }
+                before = now
+            }
+            XCTAssertTrue(blows > 3 && blows < 10, "\(tool): \(blows)")
+        }
+        func heard(_ away: Double, _ tool: Tool) -> [SoundCue] {
+            let town = TownSound()
+            var mix = TownMix(), all: [SoundCue] = []
+            for i in 0..<300 {
+                var p = TownMix.Passer(id: 3, pos: Vec2(away, 0), speed: 0, stride: 0, stall: nil)
+                (p.tool, p.strokes) = (tool, tool.landed(Double(i) / 60))
+                mix.people = [p]
+                town.begin(1.0 / 60)
+                town.world(1.0 / 60, mix)
+                all += town.cues
+            }
+            return all
+        }
+        let near = heard(4, .mallet), far = heard(15, .mallet)
+        XCTAssertTrue((3...5).contains(near.count))
+        XCTAssertEqual(near.count, far.count)
+        XCTAssertTrue(near.allSatisfy { $0.kind == .wood && ($0.pan ?? 0) > 0.5 })
+        XCTAssertGreaterThan(near[0].gain, 2 * far[0].gain)
+        XCTAssertTrue(heard(30, .mallet).isEmpty && heard(15, .sickle).isEmpty)
+    }
+
+    /// No finger sticks out of the fist: in each of the ten figures the skin of the fingers stays around the handle.
+    func testTheFistCloses() throws {
+        for spec in try PersonCatalog(json: Repo.data("src/data/portraits.json")).people.values {
+            let actor = PersonActor(PersonFigure(spec)), mesh = try PersonMesh(file: Repo.data("public/" + spec.street.url), spec: spec, detail: .street)
+            var state = FigureState(at: Point3(x: 0, y: 0, z: 0), height: 1.7, build: 1, heading: 0)
+            (state.tool, state.gesture) = (.hoe, .work)
+            for _ in 0..<40 { actor.update(state, dt: 1.0 / 30, distance: 3, portrait: false) }
+            let hand = try XCTUnwrap(actor.tool), middle = hand.point(Float3(0, 0, 0)), along = hand.point(Float3(0, 0, 1)) - middle
+            var far: Float = 0
+            for v in mesh.levels[0].body.vertices {
+                let w = [v.weights.x, v.weights.y, v.weights.z, v.weights.w], k = [v.joints.x, v.joints.y, v.joints.z, v.joints.w]
+                let part = zip(w, k).reduce(Float(0)) { $0 + ($1.1 == 27 || $1.1 == 28 ? $1.0 : 0) }
+                guard part > 0.9 else { continue }
+                var p = Float3(0, 0, 0)
+                for (a, j) in zip(w, k) where a > 0 { p += actor.joints[Int(j)].point(Float3(v.px, v.py, v.pz)) * a }
+                let off = p - middle, side = off - along * dot(off, along)
+                far = max(far, dot(side, side).squareRoot())
+            }
+            XCTAssertLessThan(far, 0.095, "\(spec.id) \(far)")
+        }
+    }
 }

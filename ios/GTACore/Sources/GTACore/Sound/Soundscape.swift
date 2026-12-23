@@ -168,8 +168,10 @@ public final class Soundscape {
                 s.onMat = abs(q.x - mat.x) < 0.61 && abs(q.z - mat.z) < 0.786
             }
         }
-        for r in game.people?.crowd.near ?? [] where squared(r.pos, p) < 196 {
-            s.people.append(.init(id: r.id, pos: r.pos, speed: r.speed, stride: r.stride, stall: r.station?.kind))
+        for r in game.people?.crowd.near ?? [] where squared(r.pos, p) < (r.tool == nil ? 196 : 676) {
+            var one = TownMix.Passer(id: r.id, pos: r.pos, speed: r.speed, stride: r.stride, stall: r.station?.kind)
+            if let tool = r.tool, r.gesture == .work || r.gesture == .tend { one.tool = tool; one.strokes = tool.landed(r.time + r.phase) }
+            s.people.append(one)
         }
         s.movement.wet = m.wet
         s.movement.airborne = m.airborne

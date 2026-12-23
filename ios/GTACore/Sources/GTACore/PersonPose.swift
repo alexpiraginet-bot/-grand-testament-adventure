@@ -58,6 +58,8 @@ struct BodyPose {
     var greeting = 0.0, serve = 0.0, work = 0.0, carry = 0.0, talk = 0.0
     /// Bent over the ground, with the hands at the plants.
     var stoop = 0.0
+    /// In the right hand.
+    var tool: Tool?
 }
 
 private struct Skeleton {
@@ -124,6 +126,25 @@ private struct Skeleton {
                 angle[j + 6].x -= bent * (0.02 + 0.4 * pull)
                 angle[j + 6].y -= side * 0.2 * bent
                 angle[j + 7].x += 0.22 * bent
+            }
+            if let tool = p.tool, side < 0 {
+                let on = max(bent, min(1, work)) * (1 - move), k = tool.stroke(time) * on
+                switch tool {
+                case .hoe:
+                    // Out of the way of the face, and down to the soil.
+                    angle[j + 5].x += 0.1 * on - 0.34 * k
+                    angle[j + 5].z -= 0.2 * k
+                    angle[j + 6].x += 0.12 * on - 0.62 * k
+                case .mallet:
+                    // Bent, he reaches out to the block before him.
+                    angle[j + 5].x -= 0.22 * on + 0.44 * k + 0.5 * bent
+                    angle[j + 6].x -= 0.18 * on + 0.92 * k + 0.12 * bent
+                case .sickle:
+                    angle[j + 5].y += 0.34 * on - 0.62 * k
+                    angle[j + 6].x -= 0.22 * k
+                }
+                // The fingers close on the handle.
+                angle[j + 8].z += 1.78
             }
             // Front and back of a long tunic lift with the leading and trailing leg.
             let lag = sin(phase - 0.53) * move
@@ -208,6 +229,10 @@ public final class PersonFigure {
     fileprivate let parents: [Int]
     fileprivate let pivots, offsets: [Triple]
     fileprivate let grip: BasketGrip?
+    /// From the space of `ToolMesh` to the right hand of the mesh at rest.
+    fileprivate let fist: Mat4
+    /// Each finger is moved by one joint, so in a fist they are drawn shorter: the rest is folded in.
+    fileprivate let fold: Mat4
 
     public init(_ spec: PersonSpec) {
         self.spec = spec
@@ -217,6 +242,15 @@ public final class PersonFigure {
         pivots = points
         offsets = joints.enumerated().map { $1.parent < 0 ? points[$0] : points[$0] - points[$1.parent] }
         grip = BasketGrip(spec)
+        func single(_ v: Triple) -> Float3 { Float3(Float(v.x), Float(v.y), Float(v.z)) }
+        let wrist = single(points[26]), knuckle = single(points[27]) - wrist, thumb = single(points[28]) - wrist
+        let along = normalized(knuckle), ahead = normalized(thumb - along * dot(thumb, along)), palm = cross(ahead, along)
+        let at = wrist + knuckle * 0.86 + palm * 0.024 - ahead * 0.026
+        fist = Mat4(Float4(palm, 0), Float4(-along, 0), Float4(ahead, 0), Float4(at, 1))
+        // About the knuckle: 0.46 of the length, and 0.66 of what they bend at rest, which is not the same in all the figures.
+        let root = single(points[27])
+        func folded(_ v: Float3) -> Float3 { v - along * (0.54 * dot(v, along)) - palm * (0.34 * dot(v, palm)) }
+        fold = Mat4(Float4(folded(Float3(1, 0, 0)), 0), Float4(folded(Float3(0, 1, 0)), 0), Float4(folded(Float3(0, 0, 1)), 0), Float4(root - folded(root), 1))
     }
 }
 
@@ -231,6 +265,7 @@ struct FigureState {
     var isNear = false
     var reaction: StreetReaction?
     var load = false
+    var tool: Tool?
 }
 
 /// As three.js turns one rotation into another: the short way, at an even rate.
@@ -255,6 +290,8 @@ public final class PersonActor {
     public private(set) var joints = [Mat4](repeating: .identity, count: 31)
     /// Places the shared basket mesh in model space, when the person carries one.
     public private(set) var basket: Mat4?
+    /// Places the mesh of what he holds in model space.
+    public private(set) var tool: Mat4?
     public let figure: PersonFigure
 
     private var skeleton = Skeleton()
@@ -269,7 +306,8 @@ public final class PersonActor {
     /// `distance` is from the camera, on the ground plane. `portrait` says that the close-up mesh is loaded.
     public func update(_ p: Resident, dt: Double, distance: Double, portrait: Bool) {
         update(FigureState(at: Point3(p.pos, y: p.y), height: p.height, build: p.build, heading: p.heading, speed: p.speed, stride: p.stride, time: p.time,
-                           phase: p.phase, look: p.look, gesture: p.gesture, attention: p.attention, isNear: p.lod == 0, reaction: p.reaction, load: cargo(for: p) != nil),
+                           phase: p.phase, look: p.look, gesture: p.gesture, attention: p.attention, isNear: p.lod == 0, reaction: p.reaction, load: cargo(for: p) != nil,
+                           tool: p.tool),
                dt: dt, distance: distance, portrait: portrait)
     }
 
@@ -295,12 +333,19 @@ public final class PersonActor {
         if stoop < 0.0005 { stoop = 0 }
         damp(&carry, p.gesture == .carry ? 1 : 0)
         damp(&talk, p.gesture == .greet ? 1 : 0)
-        damp(&hello, p.gesture == .greet && p.attention > 2.65 ? 1 : 0)
+        // Nobody waves with a sickle: he nods.
+        damp(&hello, p.gesture == .greet && p.attention > 2.65 && p.tool == nil ? 1 : 0)
         skeleton.pose(rig, BodyPose(stride: p.stride, move: move, time: p.time + p.phase, look: -p.look, greeting: hello, serve: serve,
-                                    work: work, carry: carry, talk: talk, stoop: stoop))
+                                    work: work, carry: carry, talk: talk, stoop: stoop, tool: p.tool))
         if let reaction = p.reaction { skeleton.acknowledge(reaction) }
         elapsed = 0
         solve(load: p.load)
+        tool = p.tool == nil ? nil : joints[26] * figure.fist
+        if tool != nil {
+            // In eight of the ten figures the joint of the thumb holds some of the fingers too, so the two close as one.
+            joints[27] = joints[27] * figure.fold
+            joints[28] = joints[27]
+        }
     }
 
     // MARK: An answer from the boat (src/harbor-ride-crew.ts)

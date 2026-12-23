@@ -23,6 +23,8 @@ public struct TownMix {
         public var pos: Vec2
         public var speed, stride: Double
         public var stall: Service?
+        /// What he works with, and the strokes that have landed.
+        public var tool: Tool?, strokes = 0
         public init(id: Int, pos: Vec2, speed: Double, stride: Double, stall: Service?) {
             self.id = id; self.pos = pos; self.speed = speed; self.stride = stride; self.stall = stall
         }
@@ -155,6 +157,7 @@ public final class TownSound {
     private var stroke: Double?
     private var contactAt = 0.0, splashAt = 0.0, riseAt = 0.0, bladeAt = -1.0, streetAt = 0.0, marketAt = 1.1
     private var residentStride: [Int: Int] = [:]
+    private var strokes: [Int: Int] = [:]
     private var netPhase = Fishing.Phase.idle, casts = 0
 
     public init() {}
@@ -351,6 +354,14 @@ public final class TownSound {
 
     // MARK: The street
 
+    /// The mallet, the hoe and the sickle are heard as they land, each from its place.
+    private func strike(_ p: TownMix.Passer, _ tool: Tool, _ d: Double, _ s: TownMix, _ level: Double) {
+        let before = strokes.updateValue(p.strokes, forKey: p.id), sound = tool.sound, away = d.squareRoot()
+        guard let before, p.strokes == before + 1, away < sound.range else { return }
+        let near = 1 - away / sound.range, turn = Double((p.strokes &* 7 &+ p.id) % 5) - 2
+        play(sound.kind, sound.gain * level * near * near, pan: s.pan(p.pos), rate: sound.rate * (1 + 0.035 * turn), ambient: true)
+    }
+
     private func street(_ s: TownMix) {
         let level = (s.inside ? 0.17 : 1) * (s.night ? 0.46 : 1) * (s.dialogue ? 0.34 : 1)
         var foot: TownMix.Passer?, stand: TownMix.Passer?
@@ -358,6 +369,7 @@ public final class TownSound {
         for p in s.people {
             let d = squared(s.pos, p.pos)
             if p.stall != nil && d < marketRange { stand = p; marketRange = d }
+            if let tool = p.tool { strike(p, tool, d, s, level) }
             if p.speed <= 0.08 || d >= 64 { continue }
             // The sole lands at the end of every half stride. Only the nearest landing is heard.
             let index = Int(((p.stride + .pi * 0.5) / .pi).rounded(.down)), previous = residentStride[p.id]
@@ -366,6 +378,7 @@ public final class TownSound {
             if let previous, previous != index, d < range { foot = p; range = d }
         }
         if walkers == 0 || residentStride.count > 128 { residentStride.removeAll(keepingCapacity: true) }
+        if strokes.count > 64 { strokes.removeAll(keepingCapacity: true) }
         if let foot, time >= streetAt {
             let near = 1 - range.squareRoot() / 8
             play(.dirt, 0.072 * level * near * near.squareRoot(), pan: s.pan(foot.pos), rate: 0.89 + 0.24 * random(), ambient: true)

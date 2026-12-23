@@ -1,7 +1,7 @@
 import GTACore
 import Metal
 
-/// Draws people and the baskets in their hands.
+/// Draws people and what they have in their hands.
 final class CrowdPainter {
     enum Stage { case scene, shadow, mirror }
     private static let most = 256, stride = 2304, place = 31 * 64, basketOffset = most * stride
@@ -10,7 +10,7 @@ final class CrowdPainter {
     private let whole, fading, basket, mirrorWhole, mirrorBasket, shadow, basketShadow: MTLRenderPipelineState
     private let ring: [MTLBuffer]
     private var crowd: [DrawnPerson] = []
-    /// Where the matrices of each kind of basket start.
+    /// Where the matrices of each kind of basket and of tool start. Nobody has both.
     private var baskets: [(mesh: DrawMesh, start: Int, count: Int)] = []
     private var index = 0
 
@@ -31,7 +31,7 @@ final class CrowdPainter {
         index = frame
         crowd = Array(people.prefix(Self.most))
         let start = ring[frame].contents()
-        var held: [Cargo: [[Mat4]]] = [:]
+        var held: [Cargo: [[Mat4]]] = [:], tools: [Tool: [Mat4]] = [:]
         for (i, p) in crowd.enumerated() {
             let at = start + i * Self.stride
             joints(p.id).withUnsafeBytes { if let from = $0.baseAddress { at.copyMemory(from: from, byteCount: min($0.count, Self.place)) } }
@@ -44,18 +44,21 @@ final class CrowdPainter {
             at.storeBytes(of: Float4(c.scarf.x, c.scarf.y, c.scarf.z, c.scarfMean), toByteOffset: Self.place + 112, as: Float4.self)
             at.storeBytes(of: 1 / Float(figure?.height ?? 1.7), toByteOffset: Self.place + 128, as: Float.self)
             if let b = p.basket { held[b.kind, default: [[], [], []]][b.level].append(b.transform) }
+            else if let t = p.tool { tools[t.kind, default: []].append(t.transform) }
         }
         baskets = []
         var count = 0
         let all = (start + Self.basketOffset).bindMemory(to: Mat4.self, capacity: Self.most)
-        for kind in Cargo.allCases {
-            for (level, list) in (held[kind] ?? []).enumerated() where !list.isEmpty {
-                guard let mesh = assets.baskets[kind]?[level] else { continue }
-                for (i, m) in list.enumerated() { all[count + i] = m }
-                baskets.append((mesh, count, list.count))
-                count += list.count
-            }
+        func add(_ mesh: DrawMesh?, _ list: [Mat4]) {
+            guard let mesh, !list.isEmpty else { return }
+            for (i, m) in list.enumerated() { all[count + i] = m }
+            baskets.append((mesh, count, list.count))
+            count += list.count
         }
+        for kind in Cargo.allCases {
+            for (level, list) in (held[kind] ?? []).enumerated() { add(assets.baskets[kind]?[level], list) }
+        }
+        for kind in Tool.allCases { add(assets.tools[kind], tools[kind] ?? []) }
     }
 
     /// Changes the culling, except in the shadows.

@@ -9,6 +9,13 @@ public struct DrawnBasket: Sendable {
     public let transform: Mat4
 }
 
+/// What somebody at work holds.
+public struct DrawnTool: Sendable {
+    public let kind: Tool
+    /// `ToolMesh` to world.
+    public let transform: Mat4
+}
+
 /// One person to draw in this frame.
 public struct DrawnPerson: Sendable {
     /// The same person in every session.
@@ -26,6 +33,7 @@ public struct DrawnPerson: Sendable {
     /// Model to world. The mesh faces +z and is scaled to the height and breadth of the person.
     public let root: Mat4
     public let basket: DrawnBasket?
+    public var tool: DrawnTool?
     /// Below 1 while he comes into view from far away.
     public var fade: Float = 1
     /// The original drops the shadow of the farthest level.
@@ -104,8 +112,10 @@ public final class Townspeople {
             let level = actor.level == 0 && crowd.activity != .light ? 0 : actor.level < 3 ? 1 : 2
             basket = DrawnBasket(kind: kind, level: level, transform: actor.root * frame)
         }
+        var tool: DrawnTool?
+        if let kind = r.tool, let frame = actor.tool, actor.level < 3 { tool = DrawnTool(kind: kind, transform: actor.root * frame) }
         // The first merchant of the opening scene keeps the undyed cloth.
         return DrawnPerson(id: r.id, figure: figure, palette: r.station?.id == 0 ? 0 : r.palette, position: Point3(r.pos, y: r.y),
-                           heading: r.heading, level: actor.level, root: actor.root, basket: basket)
+                           heading: r.heading, level: actor.level, root: actor.root, basket: basket, tool: tool)
     }
 }

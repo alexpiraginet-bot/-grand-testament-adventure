@@ -31,6 +31,8 @@ struct Job {
     var route: [Vec2]?
     var deck = false
     var preferred: Int?
+    /// A craft of men, such as the mason's.
+    var men = false
 }
 
 private let vendors: [Service: Int] = [.bakery: 1, .fish: 0, .potter: 2, .fruit: 3, .grains: 4]
@@ -64,7 +66,7 @@ final class RoutinePlanner {
             dyes[other.palette] = Float(Double(dyes[other.palette]) + 24 / (1 + squared(other.pos, p)))
         }
         if fixed == nil {
-            for m in models {
+            for m in models where !(job.men && m.female) {
                 var score = styles.next() + (job.preferred == m.id ? 2 : 0)
                 for r in nearby where r.model == m.id && squared(r.pos, p) < 144 { score -= 44 / (0.3 + squared(r.pos, p)) }
                 if score > best { best = score; model = m }

@@ -1420,13 +1420,20 @@ mesmas casas e mudava só o terreno.
   as dobras e a cor vem de uma paleta de lã e linho (crua, garança, pastel, nogueira), com cinto de couro, barra e véu separados pela cor
   original, e duas listras verticais em parte das túnicas. `ios/tools/oficina/roupas.py` mede a cor de cada textura.
 
+- **Ferramentas:** foice na ceifa e nas parreiras, enxada nas hortas, maço nas obras. A mão fecha no cabo, o golpe sobe devagar e desce
+  rápido, e o som sai do lugar de cada um na hora da batida, até 26 m. Quem corta pedra agora é homem e está ao alcance da pedra.
+- **Trigo e junco:** as espigas eram lâminas lisas de perto; ganharam duas fileiras de grãos e ponta fina.
+- **Lago visto do alto:** o ladrilho das ondas aparecia como uma grade, com riscos retos até o horizonte. As fileiras agora se curvam e
+  uma segunda camada, maior e girada, entra em manchas. São mais duas leituras de textura por ponto da água.
+
 As plantas são só lugares: a placa de vídeo faz crescer as folhas, com menos folhas e menos pés à distância.
 
 Como foi verificado: testes no WSL; tipos e sombreadores do app conferidos no PC; fotos de antes e depois com a mesma câmera, feitas
 por duas montagens da prévia lado a lado. No Mac do GitHub, o commit `6fe6f40` passou inteiro: 365 testes, app compilado e os três
 testes de toque no simulador. O commit `a5cd596`, com as cidades,
-as pessoas trabalhando, o véu das letras e os nomes do mapa, também passou inteiro: 371 testes, 16 pulados, nenhuma falha. **As cores das
-roupas são posteriores e o Mac ainda não as viu.**
+as pessoas trabalhando, o véu das letras e os nomes do mapa, também passou inteiro: 371 testes, 16 pulados, nenhuma falha. O commit
+`48474b9`, com as cores das roupas, também: 372 testes, 16 pulados, nenhuma falha, e as fotos do simulador mostram as cores novas.
+**Ferramentas, espigas e água são posteriores e o Mac ainda não as viu.**
 
 O Mac recusou o commit `3c2b5b1`: uma linha de `Works.swift` era lenta demais para o compilador da Apple, embora passasse no PC. As
 expressões foram divididas, e o medidor local agora procura a partir de 22 ms nos arquivos novos.
@@ -1434,5 +1441,12 @@ expressões foram divididas, e o medidor local agora procura a partir de 22 ms n
 Tentativas rejeitadas: espigas em triângulo, que pareciam pontas de flecha; trigo em todos os degraus de Corazim, que escondia os muros; trigo claro demais; hortas pequenas que sumiam
 no capim. O passeio de jumento falhou com as escadas novas porque o teste ia reto contra as pessoas; o teste agora desvia, como um jogador.
 
-Limites: quem trabalha não segura ferramenta. Em iPhone físico, FPS, calor e memória: **sem medição**.
+Também rejeitados: enxada que subia até o rosto; dedos esticados, porque em oito das dez figuras a junta do polegar move outros dedos;
+maço que batia no ar, a meio metro da pedra.
+
+**Filme de lançamento, versão deitada (16:9, 60 s):** 23 tomadas da prévia deste PC, com as cidades e as roupas novas. Duas tomadas saíram com
+Tiago todo verde, porque sete filmagens ao mesmo tempo leram uma imagem pela metade e guardaram a cópia ruim. O leitor agora confere o tamanho,
+e as duas foram refeitas. Os letreiros que cobriam o rosto de Jesus foram para o lado. Ninguém ouviu a trilha ainda. Nada foi publicado.
+
+Limites: em iPhone físico, FPS, calor e memória: **sem medição**.
 Horas e tokens: **sem medição**.

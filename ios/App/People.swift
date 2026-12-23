@@ -2,7 +2,7 @@ import Foundation
 import GTACore
 import Metal
 
-/// The residents on the GPU: ten figures shared by everybody in the streets, and the baskets they carry.
+/// The residents on the GPU: ten figures shared by everybody in the streets, and the baskets and the tools they carry.
 struct PeopleAssets {
     struct Surface {
         let vertices, indices, dye: MTLBuffer
@@ -21,6 +21,7 @@ struct PeopleAssets {
     let figures: [String: Figure]
     /// By kind and level.
     let baskets: [Cargo: [DrawMesh]]
+    let tools: [Tool: DrawMesh]
     let blank, flat: MTLTexture
     /// Figures whose nearest people are drawn with the portrait mesh.
     let portraits: Set<String>
@@ -67,6 +68,15 @@ struct PeopleAssets {
                 return DrawMesh(vertices: try vertices.withUnsafeBytes(buffer), indices: try b.indices.withUnsafeBytes(buffer), count: b.indices.count,
                                 center: Float3(0, 0, 0), radius: 1)
             })
+        })
+        tools = Dictionary(uniqueKeysWithValues: try Tool.allCases.map { kind in
+            let t = ToolMesh(kind)
+            let vertices = t.positions.indices.map { i in
+                let p = t.positions[i], n = t.normals[i], c = t.colors[i]
+                return StaticVertex(px: p.x, py: p.y, pz: p.z, nx: n.x, ny: n.y, nz: n.z, u: 0, v: 0, r: c.x, g: c.y, b: c.z, surface: 0)
+            }
+            return (kind, DrawMesh(vertices: try vertices.withUnsafeBytes(buffer), indices: try t.indices.withUnsafeBytes(buffer), count: t.indices.count,
+                                   center: Float3(0, 0, 0), radius: 0.4))
         })
     }
 }

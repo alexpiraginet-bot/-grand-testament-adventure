@@ -1486,6 +1486,7 @@ struct MeadowVaryings {
     float3 normal;
     float3 color;
     float open;
+    float2 grain;        // along an ear of wheat or of reed, over 0, and across it
 };
 
 /// The place of one tuft, the same for the grass and for the flowers.
@@ -1533,6 +1534,7 @@ static float2 leaning(float2 root, float a, constant Frame &f, thread float &pre
 
 static MeadowVaryings nothing() {
     MeadowVaryings out;
+    out.grain = 0;
     out.position = float4(0, 0, -1, 1);
     out.world = 0; out.normal = float3(0, 1, 0); out.color = 0; out.open = 1;
     return out;
@@ -1556,6 +1558,7 @@ vertex MeadowVaryings meadowVertex(uint id [[vertex_id]], uint tuft [[instance_i
     float2 across = normalize(float2(-o.off.y, o.off.x) + float2(cos(turn), sin(turn)) * o.range * 0.7);
     float3 blown = float3(lean.x, 0, lean.y);
     MeadowVaryings out;
+    out.grain = 0;
     out.world = float3(root.x, o.height + dot(o.grade, root - o.at), root.y) + float3(across.x, 0, across.y) * wide[corner] * w
               + o.up * tall * k * (1 - 0.18 * k) + blown * tall * k * k;
     out.position = seen(out.world, f);
@@ -1582,6 +1585,7 @@ vertex MeadowVaryings flowerVertex(uint id [[vertex_id]], uint tuft [[instance_i
     bool red = kind < 0.62 * drift;
     float3 petal = red ? float3(0.56, 0.017, 0.010) : a > 0.45 ? float3(0.74, 0.47, 0.030) : float3(0.66, 0.62, 0.54);
     MeadowVaryings out;
+    out.grain = 0;
     if (id < 3) {
         float2 across = normalize(float2(-o.off.y, o.off.x)) * max(0.0022f, o.range * 0.0005f);
         out.world = id == 2 ? top : root + float3(across.x, 0, across.y) * (id == 0 ? -1.0 : 1.0);
@@ -1627,7 +1631,7 @@ static MeadowVaryings planted(uint id, float4 plant, constant Planted &m, consta
 
     // A leaf: two triangles for the lower part and one for the tip. A stalk: one thin triangle, and two for the spindle of its head.
     const float level[9] = { 0, 0, 1, 0, 1, 1, 1, 1, 2 }, leafSide[9] = { -1, 1, -1, 1, 1, -1, -1, 1, 0 };
-    const float stalk[9] = { 0, 0, 0.84, 0.78, 0.87, 0.87, 0.87, 0.87, 1.02 }, stalkSide[9] = { -1, 1, 0, 0, 1, -1, -1, 1, 0 };
+    const float stalk[9] = { 0, 0, 0.84, 0.80, 0.88, 0.88, 0.88, 0.88, 1.05 }, stalkSide[9] = { -1, 1, 0, 0, 1, -1, -1, 1, 0 };
     float k = ear ? stalk[corner] : level[corner] * 0.5, side = ear ? stalkSide[corner] : leafSide[corner];
     float girth = ear ? (corner > 2 ? m.head.w : 0.6f) : flat ? (level[corner] < 0.5 ? 0.22 : 1.0) : level[corner] < 0.5 ? 1.0 : 0.8;
     float wide = max(m.form.w * (0.72f + 0.56f * a) * plant.w, range * 0.0011f) * girth;
@@ -1643,12 +1647,13 @@ static MeadowVaryings planted(uint id, float4 plant, constant Planted &m, consta
     float3 across = flat ? float3(-way.y, 0, way.x) : float3(facing.x, 0, facing.y);
 
     MeadowVaryings out;
+    out.grain = 0;
     out.world = at + across * side * wide;
     float3 n = flat ? cross(rising, across) : float3(0, 1, 0) + float3(across.z, 0, -across.x) * 0.38 + rising * 0.2;
     out.normal = normalize(n.y < 0 ? -n : n);
     float dry = step(1 - m.tip.w, hash(seed + float(leaf) * 3.3 + 1.1)), patchy = 0.82 + 0.36 * noise(plant.xz * 0.41 + 9);
     float3 color = mix(m.root.rgb, m.tip.rgb, k) * mix(float3(1), float3(1.9, 1.35, 0.72), dry);
-    if (ear && corner > 2) color = m.head.rgb;
+    if (ear && corner > 2) { color = m.head.rgb; out.grain = float2(0.02f + (k - 0.80f) / 0.25f, side); }
     out.color = color * (0.78 + 0.44 * b) * patchy;
     out.open = mix(0.34, 1.0, saturate(high / max(whole * 0.72f, 0.05f)));
     out.position = seen(out.world, f);
@@ -1672,6 +1677,12 @@ fragment float4 meadowFragment(MeadowVaryings in [[stage_in]], constant Frame &f
     float light = sunlight(in.world + float3(0, 0.04, 0), float3(0, 1, 0), f, shadowMap);
     // Thin blades let the sun through: against the light the field glows.
     float through = pow(saturate(dot(-v, f.sun.xyz)), 3.0) * 0.9 + 0.16;
+    // The grains of an ear lie in two rows, one above the other, and end in thin bristles.
+    if (in.grain.x > 0) {
+        float row = fract(in.grain.x * 13 + abs(in.grain.y) * 0.7), grains = 1 - smoothstep(0.55, 0.8, in.grain.x), near = 1 - saturate(fwidth(in.grain.x) * 13);
+        in.color *= mix(1.0, (0.5 + 0.75 * smoothstep(0.0, 0.45, row) * (1 - 0.5 * smoothstep(0.7, 1.0, row))) * (0.72 + 0.4 * smoothstep(0.02, 0.3, abs(in.grain.y))), near * grains);
+        n = normalize(n + float3(0, 0.5 - row, 0) * near * grains * 0.8);
+    }
     float3 color = shade(in.color, 0.86, n, v, light, f, in.open) + in.color * f.sunColor.rgb * light * through * in.open * 0.32;
     return float4(throughAir(color, in.world, 0, f), 1);
 }
@@ -1705,9 +1716,19 @@ fragment float4 lakeFragment(LakeVaryings in [[stage_in]], constant Frame &f [[b
     float3 v = toEye / range;
     float angle = saturate(v.y);
 
-    float3 a = waves.sample(repeatSampler, uv / 18 + float2(t * 0.005, t * 0.0018)).xyz * 2 - 1;
+    // Seen from a roof or a hill the square of ripples would show as a net. There a second laying, wider and turned, takes its place in patches.
+    float aloft = smoothstep(9.0, 34.0, range), patch = smoothstep(0.36, 0.64, noise(uv * 0.043 + 5.3)) * aloft;
+    // The rows also bend, by an amount that belongs to the place, so that nothing swims as he walks.
+    float2 bent = uv + (float2(noise(p * 0.029 + 3.1), noise(p * 0.029 + 17.7)) - 0.5) * 15 + (float2(noise(p * 0.09 + 8.4), noise(p * 0.09 + 1.9)) - 0.5) * 3.4;
+    float2 turned = float2(bent.x * 0.7986 - bent.y * 0.6018, bent.x * 0.6018 + bent.y * 0.7986);
+    float3 a = waves.sample(repeatSampler, bent / 18 + float2(t * 0.005, t * 0.0018)).xyz * 2 - 1;
+    float3 a2 = waves.sample(repeatSampler, turned / 31.3 + float2(t * -0.0021, t * 0.0034) + 0.37).xyz * 2 - 1;
+    a.xy = mix(a.xy, float2(a2.x * 0.7986 + a2.y * 0.6018, a2.y * 0.7986 - a2.x * 0.6018), patch);
     float2 fine = float2(uv.x * 0.61 + uv.y * 0.7924, uv.y * 0.61 - uv.x * 0.7924);
-    float3 b = waves.sample(repeatSampler, fine / 4.6 + float2(t * -0.008, t * 0.0031)).xyz * 2 - 1;
+    float2 fineBent = float2(bent.x * 0.61 + bent.y * 0.7924, bent.y * 0.61 - bent.x * 0.7924);
+    float3 b = waves.sample(repeatSampler, fineBent / 4.6 + float2(t * -0.008, t * 0.0031)).xyz * 2 - 1;
+    float3 b2 = waves.sample(repeatSampler, turned / 7.9 + float2(t * 0.0047, t * -0.0052) + 0.61).xyz * 2 - 1;
+    b.xy = mix(b.xy, b2.yx, patch);
     float2 crossed = float2(b.x * 0.61 - b.y * 0.7924, b.x * 0.7924 + b.y * 0.61), pulse = 0;
     float chop = a.x * 0.046 + b.y * 0.017, froth = 0;
     for (int i = 0; i < 4; i++) {
@@ -1719,7 +1740,8 @@ fragment float4 lakeFragment(LakeVaryings in [[stage_in]], constant Frame &f [[b
     }
     // From far away the ripples repeat in rows: there only their light stays, and the wind draws its own wide patches.
     float distant = smoothstep(38.0, 210.0, range);
-    float3 local = normalize(float3((a.xy * 0.59 + crossed * 0.4) * (1 - 0.86 * distant) + pulse, 1)), n = float3(local.x, local.z, -local.y);
+    float gust = 1 - aloft * (0.62 - 0.9 * noise(p * 0.019 + t * 0.03));
+    float3 local = normalize(float3((a.xy * 0.59 + crossed * 0.4) * (1 - 0.86 * distant) * gust + pulse, 1)), n = float3(local.x, local.z, -local.y);
 
     float fresnel = 0.02 + 0.98 * pow(1 - angle, 5);
     const float3 shallow = float3(0.150, 0.372, 0.352), middle = float3(0.058, 0.222, 0.262), deep = float3(0.0210, 0.0860, 0.1300);

@@ -12,6 +12,8 @@ struct Labour: Sendable {
     var watch: Vec2?
     /// A number of `StreetCrowd.label`.
     var trade = 1
+    var tool: Tool?
+    var men = false
 }
 
 extension Furnisher {
@@ -25,17 +27,17 @@ extension Furnisher {
             let first = Int(dice.next() * 3)
             for i in 0..<2 + Int(dice.next() * 1.6) {
                 let z = rows[min(rows.count - 2, first + i * 3)] + 0.37, x = -3.8 + dice.next() * 1.6
-                dressing.labour(Labour(kind: .low, route: [at(x, z), at(x + 1.75, z), at(x + 3.5, z), at(x + 5.25, z)]))
+                dressing.labour(Labour(kind: .low, route: [at(x, z), at(x + 1.75, z), at(x + 3.5, z), at(x + 5.25, z)], tool: i % 2 == 0 ? .hoe : nil))
             }
         case .vineyard:
             for i in 0..<1 + Int(dice.next() * 1.7) {
                 let z = rows[i * 2] + 0.9, x = -3.6 + dice.next() * 2
-                dressing.labour(Labour(kind: .upright, route: [at(x, z), at(x + 2.1, z), at(x + 4.2, z)], watch: at(x, z + 0.9)))
+                dressing.labour(Labour(kind: .upright, route: [at(x, z), at(x + 2.1, z), at(x + 4.2, z)], watch: at(x, z + 0.9), tool: .sickle))
             }
         case .works:
-            dressing.labour(Labour(kind: .upright, route: [at(-1.2, 0.95), at(-3.3, 0.95)], watch: at(-1.2, -0.6), trade: 3))
-            dressing.labour(Labour(kind: .low, route: [at(-3.4, 3.65)], watch: at(-3.4, 2.5), trade: 3))
-            dressing.labour(Labour(kind: .upright, route: [at(2.2, 1.7)], watch: at(3.7, 1.7), trade: 3))
+            dressing.labour(Labour(kind: .upright, route: [at(-1.2, 0.95), at(-3.3, 0.95)], watch: at(-1.2, -0.6), trade: 3, tool: .mallet, men: true))
+            dressing.labour(Labour(kind: .low, route: [at(-3.4, 3.42)], watch: at(-3.4, 2.5), trade: 3, tool: .mallet, men: true))
+            dressing.labour(Labour(kind: .upright, route: [at(2.2, 1.7)], watch: at(3.7, 1.7), trade: 3, men: true))
         case .vats, .racks:
             let room = Monument.room(m.kind)
             for s in [-0.5, 0.45] { dressing.labour(Labour(kind: .upright, route: [at(s * room.hx, room.hz + 0.55)], watch: at(s * room.hx, 0), trade: 6)) }
@@ -54,7 +56,7 @@ extension Furnisher {
         let from = c.z - radius * 0.5
         for i in -1...1 {
             let x = c.x + Double(i) * 2.4
-            dressing.labour(Labour(kind: .low, route: [Vec2(x, from), Vec2(x, from + 2.3), Vec2(x, from + 4.6)]))
+            dressing.labour(Labour(kind: .low, route: [Vec2(x, from), Vec2(x, from + 2.3), Vec2(x, from + 4.6)], tool: .sickle))
         }
     }
 }
@@ -71,8 +73,9 @@ extension RoutinePlanner {
                 if route.count > 1 { add(p, heading(from: p, to: route[1]), Job(purpose: .traveller, occupation: 1, wait: 0, route: route)) }
                 continue
             }
-            let who = add(p, heading(from: p, to: l.watch ?? (route.count > 1 ? route[1] : Vec2(p.x + 1, p.z))), Job(purpose: .labour, watch: l.watch, occupation: l.trade, wait: 1 + r() * 9, route: route))
+            let who = add(p, heading(from: p, to: l.watch ?? (route.count > 1 ? route[1] : Vec2(p.x + 1, p.z))), Job(purpose: .labour, watch: l.watch, occupation: l.trade, wait: 1 + r() * 9, route: route, men: l.men))
             who.isLow = l.kind == .low
+            who.tool = l.tool
         }
     }
 }
