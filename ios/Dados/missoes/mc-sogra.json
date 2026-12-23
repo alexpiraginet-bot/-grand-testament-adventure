@@ -13,6 +13,7 @@
     "esteira": [-15.66, 246.08, 1.835],
     "luz-da-cama": [-17.02, 245.3],
     "luz-do-patio": [-14.5, 245.75],
+    "luz-da-porta": [-12.03, 243.72],
     "cabeceira": [-15.86, 244.71],
     "jarros": [-14.86, 240.72],
     "forno": [-13.76, 245.35],
@@ -140,6 +141,7 @@
       ],
       "quadro": [
         { "nome": "sogra", "em": "canto-4", "olha": "porta", "bracos": "soltos" },
+        { "lampada": "porta", "em": "luz-da-porta" },
         { "nome": "simao", "em": "canto-1", "rumo": 80 },
         { "grupo": "cidade", "rotulo": "Vizinho", "quantos": 16, "elenco": 3, "de": "rua-norte", "em": "praca", "raio": 3.0, "aberto": 259.7, "olha": "ele", "passo": 1.5 },
         { "nome": "idosa", "rotulo": "Idosa", "figura": ["matriarca", "feirante"], "cor": 6, "altura": 1.52, "de": "rua-sul", "em": "parede-1", "postura": "curvado", "cajado": true, "olha": "ele", "passo": 1.3 },

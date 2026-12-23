@@ -287,6 +287,10 @@ final class MissionBookTests: XCTestCase {
             for p in s.passos where [.ir, .acompanhar, .conduzir, .abrir, .escutar, .levar].contains(p.tipo) {
                 if let name = p.ate, e.height(name) == nil, let at = e.at(name) { XCTAssertLessThan(distance(stage.ground.standing(near: at), at), 0.9, "\(file): \(name)"); XCTAssertTrue(stage.ground.isFree(stage.ground.standing(near: at)), "\(file): \(name)") }
             }
+            // A lamp stands on the ground and not in a wall, where nobody would see it.
+            for m in s.permanece + s.passos.flatMap({ $0.quadro ?? [] }) where m.lampada != nil {
+                if let name = m.em, let at = e.at(name) { XCTAssertFalse(g.world.physics.blocked(at.x, at.z, radius: 0.16), "\(file): the lamp at \(name) stands in something") }
+            }
             // A beginning, something to play in the middle, the passage itself, and something that stays.
             XCTAssertGreaterThanOrEqual(s.passos.count, 4, file)
             XCTAssertGreaterThanOrEqual(Set(s.passos.map(\.tipo)).count, 3, "\(file): only one kind of step")

@@ -137,6 +137,7 @@ Cada item muda só o que diz; o resto fica como estava.
 - **Lâmpada**: `{ "lampada": "cama", "em": "luz-da-cama" }` põe um pedestal com a chama acesa. Ilumina quem está perto,
   dentro da casa ou na rua. O quarto de um doente, uma mesa à noite e uma vigília precisam dela: sem luz ninguém vê o rosto.
   `"sai": true` a tira. Dentro de casa, conte com ela até de dia.
+  Encoste-a numa parede e deixe livre o caminho até a porta: ele não atravessa o pedestal. `MissionBookTests` recusa lâmpada dentro de parede.
 - **`"sai": true`** com `em` manda a pessoa embora andando. Ninguém some na frente do jogador.
 - Quem já está na cena e recebe um `em` novo vai andando de onde está. Quem é novo vem de `de`.
 

@@ -73,7 +73,8 @@ struct CareCamera {
         return clamp(need.max() ?? 2, 1.25, 4.2)
     }
 
-    /// From the side if there is room, otherwise from wherever both can be seen.
+    /// From the side if there is room, otherwise from wherever both can be seen. Two who stand apart are seen along the line
+    /// between them, or they would be small and at the edges.
     private mutating func choose(_ pose: CameraPose, _ aspect: Double, _ axis: Double, _ isAlone: Bool, _ c: Point3, _ subjects: [Subject], _ world: World) {
         focus = c
         let usual = atan2(pose.eye.x - c.x, -(pose.eye.z - c.z))
@@ -90,7 +91,7 @@ struct CareCamera {
                     guard free * long > 0.85, eye.y > world.floor(eye.x, eye.z) + 0.35 else { continue }
                     let there = c + Self.way(yaw, up) * (long * min(1, free))
                     let blind = subjects.filter { world.ray($0.at, there, 0.02) < 1 }.count, hidden = subjects.filter { world.isHidden(there, $0.at) }.count
-                    let cost = price + high + 2.4 * max(0, 1 - free * Self.widest) + 0.5 * max(0, 1 - free) + 1.1 * Double(blind) + 0.7 * Double(hidden) + 1.6 * world.isCrowded(there, c) + 0.16 * abs(turnBetween(usual, yaw))
+                    let cost = price + high + 2.4 * max(0, 1 - free * Self.widest) + 0.5 * max(0, 1 - free) + 1.1 * Double(blind) + 0.7 * Double(hidden) + 1.6 * world.isCrowded(there, c) + 0.16 * abs(turnBetween(usual, yaw)) + 0.45 * max(0, long - 2.5)
                     if cost < best { (best, turn, rise, length) = (cost, yaw, up, long) }
                 }
             }
