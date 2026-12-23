@@ -16,6 +16,7 @@ struct PeopleAssets {
         /// Indexed by `DrawnPerson.level`: the portrait, if this level of quality has it, then the three of the street.
         let levels: [(body: Surface, face: Surface)?]
         let body, face, normal, orm: MTLTexture
+        let tones: PersonTones?
     }
 
     let catalog: PersonCatalog
@@ -57,7 +58,7 @@ struct PeopleAssets {
         figures = Dictionary(uniqueKeysWithValues: try cast.enumerated().map { i, spec in
             let levels = try meshes[i]!.get().map { l in try l.map { (body: try upload($0.body), face: try upload($0.face)) } }
             return (spec.id, Figure(male: spec.rig.male, height: spec.rig.height, levels: levels, body: pictures[i * each], face: pictures[i * each + 1],
-                                    normal: fine ? pictures[i * each + 2] : flat, orm: fine ? pictures[i * each + 3] : blank))
+                                    normal: fine ? pictures[i * each + 2] : flat, orm: fine ? pictures[i * each + 3] : blank, tones: spec.tones))
         })
         portraits = fine ? Set(figures.keys) : []
         (self.blank, self.flat) = (blank, flat)

@@ -72,7 +72,9 @@ enum StreetCasting {
             }
             let few = roles.map { used[$0.id] ?? 0 }.min() ?? 0
             var best = -Double.infinity, chosen = roles[r.model]
-            for role in roles where role.female == wardrobe.female && role.senior == wardrobe.senior {
+            // Only the ten have a measured grip for a basket.
+            let carries = cargo(for: r) != nil
+            for role in roles where role.female == wardrobe.female && role.senior == wardrobe.senior && !(carries && catalog.later.contains(role.id)) {
                 var score = 0.6 * dice.next() + 1.4 * role.suits(r) - 0.02 * Double((used[role.id] ?? 0) - few)
                 if let d = near[role.id] { score -= 60 / (4 + d) + 1 }
                 if let company = r.travellingWith ?? r.partner, out[company]?.figure == role.id { score -= 20 }

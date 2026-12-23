@@ -45,12 +45,21 @@ public struct PersonMaps: Decodable, Sendable {
     public let normal, orm: PersonPicture
 }
 
+/// Linear colours of a person's own texture: the mean of the great cloth, and how bright the skin is (10, 50 and 90 % of its area, and the mean).
+public struct PersonTones: Decodable, Sendable {
+    public struct Skin: Decodable, Sendable { public let face: [Float]; public let arms, shins, hands: [Float]? }
+    public let tunic: [Float]?
+    public let skin: Skin
+}
+
 public struct PersonSpec: Decodable, Sendable {
     public let id: String
     public let rig: PersonRig
     /// `street` has three levels. `full` has one, for a person within about five metres.
     public let full, street: PersonArchive
     public let maps: PersonMaps
+    /// Measured by the workshop. The ten of the web version have theirs in Cloth.swift.
+    public var tones: PersonTones?
 
     /// Every file, for whoever has to check them.
     public var files: [(url: String, bytes: Int, sha256: String)] {

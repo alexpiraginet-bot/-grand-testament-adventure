@@ -53,6 +53,7 @@ import SwiftUI
         Preview.pictures = arguments[arguments.firstIndex(of: "-imagens")! + 1]
         let shot = try JSONDecoder().decode(Shot.self, from: Data(contentsOf: URL(fileURLWithPath: arguments[arguments.firstIndex(of: "-foto")! + 1])))
         let out = arguments[arguments.firstIndex(of: "-saida")! + 1]
+        if let i = arguments.firstIndex(of: "-passe") { Preview.pass = (arguments[i + 1].replacingOccurrences(of: "_", with: " "), out + "/" + shot.nome) }
         let start = Date()
         func say(_ s: String) { print(String(format: "%5.1f s  ", Date().timeIntervalSince(start)) + s); fflush(stdout) }
         let model = GameModel()

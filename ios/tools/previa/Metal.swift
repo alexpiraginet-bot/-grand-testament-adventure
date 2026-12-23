@@ -12,6 +12,7 @@ public enum Preview {
     nonisolated(unsafe) public static var draws = true
     /// Pictures already decoded, by the hash of the file, and where to leave the ones that are missing.
     nonisolated(unsafe) public static var pictures = "", missing = 0
+    nonisolated(unsafe) public static var pass = (name: "", path: "")
 }
 public func CACurrentMediaTime() -> Double { Preview.clock }
 public enum MTLPixelFormat: Int32 { case invalid, rgba16Float, depth32Float, bgra8Unorm, rgba8Unorm, rgba8Unorm_srgb, r16Float, r8Unorm, rg8Unorm, rg16Float, r32Float, bgra8Unorm_srgb, rgba32Float, astc_4x4_srgb, astc_4x4_ldr }
@@ -160,11 +161,11 @@ private final class DepthTest: MTLDepthStencilState { let compare: Int32, writes
 
 private final class Encoder: MTLRenderCommandEncoder {
     var label: String?
-    private var d = SoftDraw(), kept: [AnyObject] = [], resolve: [(from: SoftPicture, to: SoftPicture)] = []
+    private var d = SoftDraw(), kept: [AnyObject] = [], seen: SoftPicture?, resolve: [(from: SoftPicture, to: SoftPicture)] = []
     init(_ pass: MTLRenderPassDescriptor) {
         d.vertexFunction = -1; d.fragmentFunction = -1; d.compare = MTLCompareFunction.always.rawValue; d.clockwise = 1
         if let color = pass.colorAttachments[0], let t = color.texture as? SoftPicture {
-            d.color = t.card; kept.append(t)
+            d.color = t.card; kept.append(t); seen = t
             if color.loadAction == .clear, Preview.draws { let c = color.clearColor; soft_clear(t.card, Int32(color.slice), Float(c.red), Float(c.green), Float(c.blue), Float(c.alpha)) }
             if let to = color.resolveTexture as? SoftPicture { resolve.append((t, to)) }
         }
@@ -209,7 +210,12 @@ private final class Encoder: MTLRenderCommandEncoder {
         precondition(type == .triangle)
         draw(indexCount, 0, instanceCount, UnsafeRawPointer(indexBuffer.contents() + indexBufferOffset), wide: indexType == .uint32, baseVertex, baseInstance)
     }
-    func endEncoding() { if Preview.draws { for r in resolve { soft_copy(r.from.card, r.to.card) } }; kept.removeAll() }
+    func endEncoding() {
+        if Preview.draws { for r in resolve { soft_copy(r.from.card, r.to.card) } }
+        // -passe NAME keeps the picture of the pass with that label, as 16-bit floats, to see what a mirror saw.
+        if Preview.draws, let seen, let label, label == Preview.pass.name { try? seen.bytes.write(to: URL(fileURLWithPath: Preview.pass.path + "-\(seen.width)x\(seen.height).passe")) }
+        kept.removeAll()
+    }
 }
 private final class Blit: MTLBlitCommandEncoder { func generateMipmaps(for t: MTLTexture) { soft_texture_mipmaps((t as! SoftPicture).card) }; func endEncoding() {} }
 private final class Commands: MTLCommandBuffer {

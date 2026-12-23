@@ -37,7 +37,7 @@ final class CrowdPainter {
             joints(p.id).withUnsafeBytes { if let from = $0.baseAddress { at.copyMemory(from: from, byteCount: min($0.count, Self.place)) } }
             at.storeBytes(of: p.root, toByteOffset: Self.place, as: Mat4.self)
             // As `personVertex` of Shaders.metal reads them.
-            let figure = assets.figures[p.figure], c = clothLook(figure: p.figure, palette: p.palette, male: figure?.male ?? true, id: p.id)
+            let figure = assets.figures[p.figure], c = clothLook(figure: p.figure, palette: p.palette, male: figure?.male ?? true, id: p.id, tones: figure?.tones)
             at.storeBytes(of: Float4(c.gain.x, c.gain.y, c.gain.z, p.fade), toByteOffset: Self.place + 64, as: Float4.self)
             at.storeBytes(of: Float4(c.band.x, c.band.y, c.band.z, c.hasBands ? 1 : 0), toByteOffset: Self.place + 80, as: Float4.self)
             at.storeBytes(of: Float4(c.hue.x, c.hue.y, c.hue.z, c.mean), toByteOffset: Self.place + 96, as: Float4.self)

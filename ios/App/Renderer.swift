@@ -16,8 +16,9 @@ struct FrameState {
     /// The light of the hour under the clouds of now.
     var light: DayLight
     var air = Air()
-    /// The house where he is: no rain falls inside.
+    /// The house where he is, with its open court, and whether a roof is over him there.
     var roof: Dwelling?
+    var isCovered = false
     var life: Household
     var work: Handwork?
     var net: NetPicture?
@@ -75,6 +76,8 @@ struct FrameState {
     private let lakePipeline, skyPipeline, mirrorSky, coverPipeline, contactPipeline, coverShadow: MTLRenderPipelineState
     private let rainPipeline, splashPipeline, dustPipeline: MTLRenderPipelineState
     private let shore: LakeShore
+    /// How much of the street shows in its puddles.
+    private var puddles = 0.0
     /// The things out of their place.
     private var moved: [LoosePieces.Run] = []
     private let cover: GroundCover
@@ -164,20 +167,39 @@ struct FrameState {
         soft.pose(Vec2(state.hero.position.x, state.hero.position.z), eye: state.camera.eye, detail: settings.detail, air: state.air, cast: state.calling?.cast)
         if let open = state.region { region?.follow(open, hero: Vec2(state.hero.position.x, state.hero.position.z), eye: state.camera.eye, detail: settings.detail, index: index) }
         living.write(state.hero, state.friends, state.animals, frame: index)
-        let mirror = targets.mirror != nil && state.camera.eye.y > 0.05 && state.camera.eye.y < LakeShore.range && shore.near(state.camera.eye.x, state.camera.eye.z)
+        let mirror = targets.mirror == nil ? nil : water(state, dt)
         let uniforms = write(state, doors: doors, aspect: Float(width) / Float(height), mirror: mirror, to: buffer)
 
         let x = Float(state.hero.position.x), z = Float(state.hero.position.z), detail = Float(settings.detail)
         let near = assets.village.near(x: x, z: z, detail: detail).filter { $0.chunk.glow == 0 || state.light.sky.x < 0.98 }
         drawShadows(commands, buffer, uniforms, near, doors: doors)
-        if mirror { drawMirror(commands, buffer, uniforms, targets, near) }
+        if mirror != nil { drawMirror(commands, buffer, uniforms, targets, near, doors: doors) }
         drawScene(commands, buffer, uniforms, targets, near, doors: doors)
         screen.finish(commands, targets, lens: uniforms.lens, film: SIMD2(state.light.sky.x + 0.55 * state.light.sky.y, state.light.sky.z), in: view)
     }
 
     // MARK: Frame data
 
-    private func write(_ s: FrameState, doors: Int, aspect: Float, mirror: Bool, to buffer: MTLBuffer) -> FrameUniforms {
+    /// The height of the water that shows the world in this frame: the lake, or else the puddles before him while the streets are wet.
+    /// `street` is 0 for the lake and otherwise how much of the street shows in them, from almost nothing to 1.
+    private func water(_ s: FrameState, _ dt: Double) -> (height: Double, street: Float)? {
+        let eye = s.camera.eye, isWet = s.air.wet > 0.3
+        let toHero = Vec2(s.hero.position.x - eye.x, s.hero.position.z - eye.z), far = max(hypot(toHero.x, toHero.z), 0.01)
+        func ahead(_ d: Double) -> Vec2 { Vec2(s.hero.position.x + toHero.x / far * d, s.hero.position.z + toHero.z / far * d) }
+        var ground = 0.0, isStreet = false
+        if isWet || puddles > 0 {
+            let p = ahead(3)
+            ground = renderedGroundHeight(assets.terrain, p.x, p.z)
+            // The lake itself gives up its mirror from 47 m on, so further inland the puddles may have it.
+            isStreet = isWet && !s.isCovered && eye.y > ground + 0.3 && eye.y < ground + 8 && assets.meadow.inland(Vec2(eye.x, eye.z)) > 47
+                && [3.0, 12, 25].contains { let q = ahead($0); return assets.meadow.grown(q) < 0.4 && assets.terrain.slopeAt(q.x, q.z) < 0.19 }
+        }
+        puddles = min(1, max(0, puddles + (isStreet ? dt : -dt) / 0.5))
+        if puddles > 0 { return (ground, Float(puddles)) }
+        return eye.y > 0.05 && eye.y < LakeShore.range && shore.near(eye.x, eye.z) ? (0, 0) : nil
+    }
+
+    private func write(_ s: FrameState, doors: Int, aspect: Float, mirror: (height: Double, street: Float)?, to buffer: MTLBuffer) -> FrameUniforms {
         let settings = assets.settings, day = s.light, first = DayLight(.morning, asWeb: true)
         var u = FrameUniforms(s.camera, aspect: aspect, hero: s.hero.position, toSun: day.direction, shadowMap: settings.shadowMapSize, time: s.time, detail: settings.detail)
         u.origin.w = s.region == nil ? 0 : 1
@@ -193,8 +215,8 @@ struct FrameState {
         }
         u.skyLight = light(tinted(0xcfe0f5, day.zenith, first.zenith, 1.36 * fill), Float(assets.terrainSize))
         u.groundLight = light(tinted(0x7d6c4f, day.bounce, first.bounce, 1.36 * fill), Float(assets.heights.width))
-        u.fog = light(tinted(0x9daab9, day.haze, first.haze, 1), mirror ? 1 : 0)
-        u.sky = light(day.sky, 0)
+        u.fog = light(tinted(0x9daab9, day.haze, first.haze, 1), mirror.map { $0.street > 0 ? 2 + $0.street : 1 } ?? 0)
+        u.sky = light(day.sky, Float(mirror?.height ?? 0))
         u.water = light(day.water, settings.mirrorScale > 0 ? 1 : 0)
         let place = Vec2(s.hero.position.x, s.hero.position.z), glow = Hearths.glow(day, time: s.time)
         u.glow = light(glow, 0)
@@ -224,7 +246,7 @@ struct FrameState {
             }
         }
         buffer.contents().storeBytes(of: u, as: FrameUniforms.self)
-        if mirror { buffer.contents().storeBytes(of: mirrored(u), toByteOffset: Self.mirrorOffset, as: FrameUniforms.self) }
+        if mirror != nil { buffer.contents().storeBytes(of: mirrored(u), toByteOffset: Self.mirrorOffset, as: FrameUniforms.self) }
 
         let leaves = (buffer.contents() + Self.doorOffset).bindMemory(to: Village.Instance.self, capacity: Self.maxDoors)
         for i in 0..<doors {
@@ -234,11 +256,14 @@ struct FrameState {
         return u
     }
 
-    /// The same view with the world upside down under the lake.
+    /// The same view with the world upside down under the water.
     private func mirrored(_ u: FrameUniforms) -> FrameUniforms {
         var m = u
+        m.viewProjection.c3 = m.viewProjection.c3 + m.viewProjection.c1 * (2 * (u.sky.w - u.origin.y))
         m.viewProjection.c1 = m.viewProjection.c1 * -1
-        m.eye.y *= -1
+        m.eye.y = 2 * u.sky.w - m.eye.y
+        // The puddles down the street show feet that stand lower than the mirror.
+        if u.fog.w > 1.5 { m.sky.w -= 1.6 }
         m.right.y *= -1
         m.up.y *= -1
         m.forward.y *= -1
@@ -393,8 +418,8 @@ struct FrameState {
         }
     }
 
-    /// What the lake reflects: the shore within its range, the hero, the land and the sky.
-    private func drawMirror(_ commands: MTLCommandBuffer, _ buffer: MTLBuffer, _ u: FrameUniforms, _ t: Screen.Targets, _ near: [Village.Draw]) {
+    /// What the lake or a wet street reflects: the shore within its range, the hero, the land and the sky.
+    private func drawMirror(_ commands: MTLCommandBuffer, _ buffer: MTLBuffer, _ u: FrameUniforms, _ t: Screen.Targets, _ near: [Village.Draw], doors: Int) {
         guard let mirror = t.mirror else { return }
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = mirror.color
@@ -405,7 +430,7 @@ struct FrameState {
         pass.depthAttachment.storeAction = .dontCare
         pass.depthAttachment.clearDepth = 0
         guard let e = commands.makeRenderCommandEncoder(descriptor: pass) else { return }
-        e.label = "Reflexo do lago"
+        e.label = "Reflexo da água"
         // Turned over, every triangle winds the other way.
         e.setFrontFacing(.clockwise)
         e.setCullMode(.back)
@@ -424,6 +449,14 @@ struct FrameState {
         }
         scenery.draw(e, near.lazy.filter(reflected), of: assets.village, mirror: true)
         scenery.bind(assets.village, e)
+        if doors > 0, let door = assets.village.door {
+            e.setRenderPipelineState(scenery.mirrorSolid)
+            e.setCullMode(.none)
+            scenery.bindMaps(e, door.chunk.material, of: assets.village)
+            e.setVertexBuffer(buffer, offset: Self.doorOffset, index: 2)
+            assets.village.encode(door, e, instances: doors)
+            e.setCullMode(.back)
+        }
         scenery.draw(e, buffer, Self.movedOffset, moved, of: assets.village, .mirror)
         if let region {
             let scene = region.assets.baked

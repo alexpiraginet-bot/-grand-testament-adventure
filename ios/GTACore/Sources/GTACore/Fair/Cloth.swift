@@ -42,12 +42,13 @@ private let scarves = [0xE2D5B8, 0x8F4C3E, 0x7F8C63, 0x7C93A6, 0xD9C6A0, 0x8E6F5
 private let bands = [0x6E2F2A, 0x34465E, 0x4E3524].map { linearColor(UInt32($0)) }
 
 /// The clothes of somebody: `palette` is `DrawnPerson.palette`, and `id` tells apart those who share it.
-public func clothLook(figure: String, palette: Int, male: Bool, id: Int) -> ClothLook {
+public func clothLook(figure: String, palette: Int, male: Bool, id: Int, tones: PersonTones? = nil) -> ClothLook {
     if palette < 0 {
         return ClothLook(gain: Float3(1, 1, 1), hue: Float3(0, 0, 0), mean: 0, band: Float3(0, 0, 0), hasBands: false, scarf: Float3(0, 0, 0), scarfMean: 0,
                          skin: 1, grey: 0, limb: 1, lift: 1)
     }
-    let base = woven[figure] ?? Float3(repeating: 0.25), seed = UInt32(truncatingIfNeeded: id &* 2_654_435_761)
+    let own = tones?.tunic.flatMap { $0.count == 3 && $0.min()! > 0 ? Float3($0[0], $0[1], $0[2]) : nil }
+    let measured = woven[figure] ?? own, base = measured ?? Float3(repeating: 0.25), seed = UInt32(truncatingIfNeeded: id &* 2_654_435_761)
     var dice = SeededRandom(seed)
     // Washed and worn differently.
     let worn = Float(0.84 + 0.26 * dice.next()), goal = (male ? forMen : forWomen)[palette % 8] * worn
@@ -58,6 +59,11 @@ public func clothLook(figure: String, palette: Int, male: Bool, id: Int) -> Clot
     let tone = Float(dice.next()), aged = dice.next(), lightest: Float = figure == "viajante" ? 1.05 : 1.2
     let skin = 0.7 + (lightest - 0.7) * tone, grey = aged > 0.72 ? Float(0.3 + 0.55 * (aged - 0.72) / 0.28) : 0
     // A little under the face: the sun and the work are on them.
-    let limb = bare[figure]?.limb ?? 1, lift = bare[figure].map { max(1, 0.86 * $0.face / $0.limb) } ?? 1
-    return ClothLook(gain: gain, hue: base / (base.x + base.y + base.z), mean: light, band: band, hasBands: hasBands, scarf: scarf, scarfMean: figure == "hortela" ? 0.0441 : 0, skin: skin, grey: grey, limb: limb, lift: lift)
+    let skins = tones.flatMap { t -> (limb: Float, face: Float)? in
+        guard let limb = t.skin.arms ?? t.skin.shins ?? t.skin.hands, limb.count > 1, t.skin.face.count > 1, limb[1] > 0 else { return nil }
+        return (limb[1], t.skin.face[1])
+    }
+    let bare = bare[figure] ?? skins, limb = bare?.limb ?? 1, lift = bare.map { max(1, 0.86 * $0.face / $0.limb) } ?? 1
+    // Who was never measured keeps the clothes of the texture: with mean 0 the painter dyes nothing.
+    return ClothLook(gain: gain, hue: base / (base.x + base.y + base.z), mean: measured == nil || bare == nil ? 0 : light, band: band, hasBands: hasBands, scarf: scarf, scarfMean: figure == "hortela" ? 0.0441 : 0, skin: skin, grey: grey, limb: limb, lift: lift)
 }

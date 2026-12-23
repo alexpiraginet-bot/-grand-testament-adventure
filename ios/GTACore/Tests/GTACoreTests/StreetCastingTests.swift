@@ -62,6 +62,21 @@ final class StreetCastingTests: XCTestCase {
         XCTAssertEqual(clothLook(figure: "moca", palette: -1, male: false, id: 3).mean, 0)
     }
 
+    func testBasketsStayInHandsThatCanHoldThem() {
+        let porters = Self.crowd.people.filter { cargo(for: $0) != nil }
+        XCTAssertGreaterThan(porters.count, 20)
+        for r in porters { XCTAssertTrue(PersonCatalog.cast.contains(Self.costumes[r.id]!.figure), "\(r.id)") }
+    }
+
+    func testALaterFigureIsDyedOnlyByItsOwnMeasures() throws {
+        XCTAssertEqual(clothLook(figure: "moca", palette: 2, male: false, id: 3).mean, 0, "nobody measured her: she keeps her clothes")
+        let json = Data(#"{"tunic": [0.2, 0.15, 0.1], "skin": {"face": [0.1, 0.24, 0.3, 0.2], "arms": [0.05, 0.12, 0.2, 0.13]}}"#.utf8)
+        let c = clothLook(figure: "moca", palette: 2, male: false, id: 3, tones: try JSONDecoder().decode(PersonTones.self, from: json))
+        XCTAssertEqual(c.mean, 0.2 * 0.2126 + 0.15 * 0.7152 + 0.1 * 0.0722, accuracy: 1e-5)
+        XCTAssertEqual(c.limb, 0.12)
+        XCTAssertEqual(c.lift, 1.72, accuracy: 1e-4)
+    }
+
     func testTheStreetDrawsThem() {
         let people = Townspeople(Street.complete, catalog: Self.catalog, physics: Street.physics), here = Vec2(-3.6, 77)
         var seen = Set<String>()

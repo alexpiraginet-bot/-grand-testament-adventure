@@ -1610,5 +1610,14 @@ Horas e tokens: **sem medição**.
   2048 leva 60 ms neste PC. A primeira versão, toda em Swift, levava 270 ms e a segunda, com SIMD do Swift, 337 ms; o miolo passou para C.
   Falta o chip da Apple ler esses blocos: há um teste para isso, que só roda no Mac.
 
-Evidências locais: `shots/ios-2026-12-23/` (`tunica-na-parede.jpg`, `discipulos-antes-agora.jpg`, `doze-novos.jpg`, `texturas-antes-e-agora.jpg`). Em iPhone físico: **sem medição**.
+- **Mac do GitHub:** o commit `f960c48` passou inteiro em 23/12 (execução 51319258719): 413 testes de lógica, 22 pulados, nenhuma falha; aplicativo para
+  iPhone de 156 MB sem o herói, com ícone, privacidade e criptografia conferidos; toque no simulador aprovado.
+- **Poças que refletem a rua:** antes eram manchas brancas, com um céu que não era o daquele lugar. Agora o espelho do lago serve também à rua molhada:
+  muros, toldos, portas e pessoas aparecem na poça, na altura de cada uma, e as gotas misturam um pouco de céu. A primeira versão ficou apagada, e a
+  segunda, preta. A prévia ganhou `-passe`, que salva a imagem de uma etapa do desenho, e ela mostrou que o espelho estava certo: ali ele refletia o muro
+  de basalto. O custo num iPhone segue sem medição; o espelho só é desenhado com chão molhado, plano e pisado à frente.
+- **Revisão independente** da compressão, do elenco e do espelho: seis defeitos reais, todos corrigidos antes do envio. Os principais: moradores novos
+  perderiam o cesto que carregam, roupas não medidas seriam tingidas com a cor errada, o espelho mudava de repente a 160 m do lago e as portas faltavam nele.
+
+Evidências locais: `shots/ios-2026-12-23/` (`tunica-na-parede.jpg`, `discipulos-antes-agora.jpg`, `doze-novos.jpg`, `texturas-antes-e-agora.jpg`, `pocas-antes-e-agora.jpg`). Em iPhone físico: **sem medição**.
 Horas e tokens: **sem medição**.

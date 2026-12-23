@@ -17,7 +17,7 @@ struct Frame {
     float4 soil;         // north-west corner of the map of worn soil, width and depth
     float4 cover;        // where the hero stepped a moment ago, range of the plants and of the dry pieces
     float4 rings[4];     // where the water was touched, when and how hard
-    float4 sky;          // how much of the morning, sunset and night skies
+    float4 sky;          // how much of the morning, sunset and night skies; height of the water that is mirrored
     float4 lamp;         // the fire of the room he is in, and its strength
     float4 glow;         // lamps of the doors, their light on the walls, lamps of the piers
     float4 water;        // tint of the lake far away, 1 when this level draws its mirror
@@ -331,7 +331,7 @@ vertex Varyings staticVertex(uint id [[vertex_id]], uint instance [[instance_id]
 
 /// The hills around the village while the region is closed.
 fragment float4 distantFragment(Varyings in [[stage_in]], constant Frame &f [[buffer(1)]]) {
-    if (mirrored && in.world.y < -0.01) discard_fragment();
+    if (mirrored && in.world.y < f.sky.w - 0.01) discard_fragment();
     float half_ = f.skyLight.w * 0.5 - 1;
     if (abs(in.world.x) < half_ && abs(in.world.z) < half_) discard_fragment();
     return float4(withFog(shade(in.color, 0.95, normalize(in.normal), normalize(f.eye.xyz - in.world), 1, f), in.world, f), 1);
@@ -536,7 +536,7 @@ fragment float4 landFragment(LandVaryings in [[stage_in]], constant Frame &f [[b
                              texture2d<float> sky [[texture(12)]], texture2d<float> mirror [[texture(13)]],
                              texture2d_array<float> matters [[texture(14)]], texture2d_array<float> forms [[texture(15)]],
                              texture2d<float> heights [[texture(16)]], texture2d<float> region [[texture(17)]]) {
-    if (mirrored && in.world.y < -0.01) discard_fragment();
+    if (mirrored && in.world.y < f.sky.w - 0.01) discard_fragment();
     float3 n = normalize(in.normal), v = normalize(f.eye.xyz - in.world);
     // The maps of the original start at the south; the rows of the files, at the north. So v is z here.
     float2 xz = in.world.xz;
@@ -690,12 +690,12 @@ fragment float4 landFragment(LandVaryings in [[stage_in]], constant Frame &f [[b
     float pools = 0;
     if (f.weather.y > 0.3 && !mirrored && range < 70 && below <= 0) {
         float hollow = noise(xz * 0.31 + 3.7) * 0.56 + noise(xz * 1.07 + 9.1) * 0.32 + noise(xz * 3.9) * 0.12;
-        pools = smoothstep(0.55, 0.62, hollow - 0.16 * (1 - f.weather.y)) * smoothstep(0.982, 0.996, n.y) * smoothstep(0.3, 0.9, f.weather.y)
+        pools = smoothstep(0.55, 0.585, hollow - 0.16 * (1 - f.weather.y)) * smoothstep(0.982, 0.996, n.y) * smoothstep(0.3, 0.9, f.weather.y)
               * (1 - smoothstep(0.1, 0.4, meadow)) * (1 - smoothstep(42.0, 70.0, range)) * smoothstep(0.35, 0.7, open);
         float2 rings = drops(xz, f.eye.w) * f.air.w * (1 - smoothstep(6.0, 20.0, range));
         bent = normalize(mix(bent, normalize(float3(rings.x * 0.5, 1, rings.y * 0.5)), pools * 0.96));
         roughness = mix(roughness, 0.09, pools);
-        albedo *= 1 - 0.5 * pools;
+        albedo *= 1 - 0.3 * pools;
         gloss = max(gloss, pools);
     }
 
@@ -710,11 +710,20 @@ fragment float4 landFragment(LandVaryings in [[stage_in]], constant Frame &f [[b
         // The film of water on the sand shows the sky and who stands there.
         float3 smooth = normalize(float3(bent.x * (0.12 + 0.3 * pools), 1, bent.z * (0.12 + 0.3 * pools))), bounce = reflect(-v, smooth);
         float3 seenThere = skyColor(float3(bounce.x, abs(bounce.y), bounce.z), f, sky, 3, false);
-        if (f.fog.w > 0.5 && pools < 0.01) {
-            float4 q = seen(float3(in.world.x, 0, in.world.z), f);
-            seenThere = mirror.sample(clampSampler, float2(q.x, -q.y) / q.w * 0.5 + 0.5 + smooth.xz * 0.12).rgb;
+        // The mirror is that of the lake, 1, or that of the streets in the rain, 2 to 3: walls, awnings and people stand in the puddles.
+        if (f.fog.w > 0.5 && (f.fog.w > 1.5) == (pools >= 0.01)) {
+            // The street slopes. What stands behind a puddle at another height than the mirror is shifted by twice the difference.
+            float lower = f.fog.w > 1.5 ? f.sky.w - in.world.y : -in.world.y;
+            float3 at = f.fog.w > 1.5 ? in.world - v * 1.6 + float3(0, 2 * lower, 0) : float3(in.world.x, 0, in.world.z);
+            float4 q = seen(at, f);
+            float3 there = mirror.sample(clampSampler, float2(q.x, -q.y) / q.w * 0.5 + 0.5 + smooth.xz * 0.12).rgb;
+            // Falling drops tilt the water everywhere, so some of the sky is always in it. The part over 2 is how much of the street shows.
+            if (f.fog.w > 1.5) there = mix(there, seenThere, max(0.3f * f.air.w, 1 - saturate(f.fog.w - 2) * (1 - smoothstep(1.2f, 2.0f, abs(lower)))));
+            seenThere = there;
         }
-        color = mix(color, seenThere * float3(0.8, 0.76, 0.7), gloss * (0.03 + 0.8 * pow(1 - saturate(v.y), 3.6)));
+        // Still water over dark mud gives back more than the film on the sand, also to somebody who looks down at it.
+        float grazing = 1 - saturate(v.y);
+        color = mix(color, seenThere * mix(float3(0.8, 0.76, 0.7), float3(0.9), pools), gloss * mix(0.03 + 0.8 * pow(grazing, 3.6), 0.34 + 0.6 * pow(grazing, 2.0), pools));
     }
     return float4(throughAir(color, in.world, smoothstep(400.0, 16000.0, haze), f), 1);
 }
@@ -833,7 +842,7 @@ fragment float4 sceneryFragment(SceneryVaryings in [[stage_in]], bool front [[fr
                                 const device SceneryMaterial *materials [[buffer(5)]], texture2d<float> colorMap [[texture(0)]],
                                 texture2d<float> normalMap [[texture(1)]], depth2d_array<float> shadowMap [[texture(2)]],
                                 texture2d<float> roughnessMap [[texture(3)]], texture2d<float> around [[texture(4), function_constant(reflecting)]]) {
-    if (mirrored && in.world.y < -0.01) discard_fragment();
+    if (mirrored && in.world.y < f.sky.w - 0.01) discard_fragment();
     SceneryMaterial m = materials[in.material];
     uint flags = m.flags.x;
     float4 texel = surfaceSample(colorMap, in.uv, flags);
@@ -1016,7 +1025,7 @@ vertex float4 houseShadow(uint id [[vertex_id]], const device HouseCorner *v [[b
 
 fragment float4 houseFragment(HouseVaryings in [[stage_in]], constant Frame &f [[buffer(1)]], texture2d_array<float> colors [[texture(0)]],
                               texture2d_array<float> forms [[texture(1)]], depth2d_array<float> shadowMap [[texture(2)]]) {
-    if (mirrored && in.world.y < -0.01) discard_fragment();
+    if (mirrored && in.world.y < f.sky.w - 0.01) discard_fragment();
     uint under = in.matter & 15, over = in.matter >> 4 & 15;
     float3 n = normalize(in.normal), v = normalize(f.eye.xyz - in.world);
     float away = distance(in.world, f.eye.xyz), upright = 1 - abs(n.y);
@@ -1371,7 +1380,7 @@ vertex Varyings skinnedVertex(uint id [[vertex_id]], const device SkinnedVertex 
 fragment float4 heroFragment(Varyings in [[stage_in]], constant Frame &f [[buffer(1)]], texture2d<float> baseColor [[texture(0)]],
                              texture2d<float> normalMap [[texture(1)]], depth2d_array<float> shadowMap [[texture(2)]],
                              texture2d<float> roughnessMap [[texture(3)]]) {
-    if (mirrored && in.world.y < -0.01) discard_fragment();
+    if (mirrored && in.world.y < f.sky.w - 0.01) discard_fragment();
     float3 n = normalize(in.normal), v = normalize(f.eye.xyz - in.world);
     float3 albedo = baseColor.sample(repeatSampler, in.uv).rgb;
     float3 bent = bend(n, in.world, in.uv, normalMap.sample(repeatSampler, in.uv).xyz * 2 - 1);
@@ -1389,7 +1398,7 @@ vertex Varyings padVertex(uint id [[vertex_id]], const device SkinnedVertex *v [
 
 fragment float4 padFragment(Varyings in [[stage_in]], bool front [[front_facing]], constant Frame &f [[buffer(1)]], texture2d<float> picture [[texture(0)]],
                             depth2d_array<float> shadowMap [[texture(2)]]) {
-    if (mirrored && in.world.y < -0.01) discard_fragment();
+    if (mirrored && in.world.y < f.sky.w - 0.01) discard_fragment();
     float3 n = normalize(in.normal) * (front ? 1.0 : -1.0), v = normalize(f.eye.xyz - in.world);
     float3 albedo = picture.sample(repeatSampler, in.uv).rgb * in.color;
     float light = dot(n, f.sun.xyz) > 0 ? sunlight(in.world, n, f, shadowMap, mirrored) : 0;
@@ -1543,7 +1552,7 @@ vertex PersonVaryings personVertex(uint id [[vertex_id]], const device SkinnedVe
 fragment float4 personFragment(PersonVaryings in [[stage_in]], bool front [[front_facing]], constant Frame &f [[buffer(1)]],
                                texture2d<float> colorMap [[texture(0)]], texture2d<float> normalMap [[texture(1)]],
                                depth2d_array<float> shadowMap [[texture(2)]], texture2d<float> surfaceMap [[texture(3)]]) {
-    if (mirrored && in.world.y < -0.01) discard_fragment();
+    if (mirrored && in.world.y < f.sky.w - 0.01) discard_fragment();
     // Far away he comes into view grain by grain, shared among the samples of the pixel.
     float seen = 1;
     if (cutout) {
@@ -1577,7 +1586,7 @@ vertex Varyings basketVertex(uint id [[vertex_id]], uint instance [[instance_id]
 
 fragment float4 basketFragment(Varyings in [[stage_in]], bool front [[front_facing]], constant Frame &f [[buffer(1)]],
                                depth2d_array<float> shadowMap [[texture(2)]]) {
-    if (mirrored && in.world.y < -0.01) discard_fragment();
+    if (mirrored && in.world.y < f.sky.w - 0.01) discard_fragment();
     float3 n = normalize(in.normal) * (front ? 1.0 : -1.0), v = normalize(f.eye.xyz - in.world);
     float light = dot(n, f.sun.xyz) > 0 ? sunlight(in.world, n, f, shadowMap, mirrored) : 0;
     return float4(withFog(shadeIn(in.world, in.color, 0.91, n, v, light, f), in.world, f), 1);
@@ -1813,7 +1822,7 @@ vertex float4 plantedShadow(uint id [[vertex_id]], uint plant [[instance_id]], c
 }
 
 fragment float4 meadowFragment(MeadowVaryings in [[stage_in]], constant Frame &f [[buffer(1)]], depth2d_array<float> shadowMap [[texture(2)]]) {
-    if (mirrored && in.world.y < 0) discard_fragment();
+    if (mirrored && in.world.y < f.sky.w) discard_fragment();
     float3 n = normalize(in.normal), v = normalize(f.eye.xyz - in.world);
     float light = sunlight(in.world + float3(0, 0.04, 0), float3(0, 1, 0), f, shadowMap);
     // Thin blades let the sun through: against the light the field glows.
@@ -1922,7 +1931,7 @@ fragment float4 lakeFragment(LakeVaryings in [[stage_in]], constant Frame &f [[b
     float3 bounce = reflect(-v, n);
     bounce.y = abs(bounce.y);
     float3 reflected = skyColor(bounce, f, sky, 2, false);
-    if (f.fog.w > 0.5) {
+    if (f.fog.w > 0.5 && f.fog.w < 1.5) {
         float2 at = float2(in.screen.x, -in.screen.y) / in.screen.w * 0.5 + 0.5 + local.xy * float2(0.042, -0.069) / (range * 0.031 + 1);
         // Broken water gives back the sky, not the shape of what floats on it.
         reflected = mix(mirror.sample(clampSampler, at).rgb, reflected, 0.8 * rough);
