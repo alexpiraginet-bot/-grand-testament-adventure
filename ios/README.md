@@ -3,11 +3,11 @@
 Versão nativa em Swift e Metal. O primeiro episódio e a Galileia aberta já estão no código. Decisões e etapas em
 [`PLANO.md`](PLANO.md); destino de cada módulo da web em [`MAPA-MODULOS.md`](MAPA-MODULOS.md).
 
-## Situação em 22/12/2026
+## Situação em 23/12/2026
 
 | Item | Estado |
 | --- | --- |
-| Lógica em Swift | 390 testes em 69 classes no WSL, com as malhas privadas. No macOS, a última execução concluída é a do commit `a4efc25`: 376 testes, 17 pulados por falta das malhas, nenhuma falha |
+| Lógica em Swift | 390 testes em 68 classes no WSL, com as malhas privadas. No macOS, a última execução concluída é a do commit `1966c5f`: 378 testes, 17 pulados por falta das malhas, nenhuma falha |
 | Porte comparado com o TypeScript | vila, corpo, poço, telhados, animais, barcos, Templo e região conferem com os números do original |
 | Primeiro episódio | descer à praia, chamar Simão e André, chamar Tiago e João; os quatro seguem Jesus |
 | Mundo | Cafarnaum, Magdala, Tiberíades, Corazim, Betsaida e Genesaré com casas de pedra, praças, feira, praia, estradas, gente e relva de primavera |

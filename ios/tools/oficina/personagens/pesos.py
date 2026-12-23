@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
+from mathutils.kdtree import KDTree
 import malha, ossos, pano
 from corpo import pieces
 from malha import gather, step
@@ -81,6 +82,14 @@ def weigh(L, J, fig, P, F, W, face, own, arm, tag):
     for s in sheets: on = (robe if s.closed else tag == s.tag) & (np.abs(y - s.top) < .03 * u); carriers[s.name] = 'Hips' if s.closed else names[int(base[on].sum(0).argmax())]
     print('PANOS', [(s.name, s.C, s.R, carriers[s.name]) for s in sheets]); tree, locks = joints(L, J, fig, P, W, face, sheets, carriers); total = len(fig.skin) + len(tree.extra); S = tree.slot; full = np.zeros((n, total))
     for i, b in enumerate(names): full[:, S(b)] = base[:, i]
+    # The web under the arm that the hanging end covers goes more with the trunk: an arm that swings far back would push it through the mantle.
+    back = np.flatnonzero(tag == pano.BACK)
+    if len(back):
+        behind = KDTree(len(back)); [behind.insert(P[i], k) for k, i in enumerate(back)]; behind.balance(); cover = np.zeros(n); top_ = P[back, 1].max()
+        for i in np.flatnonzero(dress & (tag == 0) & (y > belly) & (y < top_ + .05 * u) & (arm.max(1) < .03 * u)): cover[i] = np.clip(1.6 - behind.find(P[i])[2] / (.035 * u), 0, 1)
+        cover = net.smooth(cover, 6) * .75
+        for s in ('Left', 'Right'):
+            for b in (s + 'Arm', s + 'ForeArm'): part = full[:, S(b)] * cover; full[:, S(b)] -= part; full[:, S('Spine1')] += part * .6; full[:, S('Spine')] += part * .4
     # The hollow of the sleeve hangs from the forearm.
     for s, k in SIDES:
         A, B = J[s + 'ForeArm'], J[s + 'Hand']; d = B - A; t = (P - A) @ d / (d @ d); q = A + np.clip(t, 0, 1.2)[:, None] * d; under = (q[:, 1] - y) / u; on = dress & (full[:, S(s + 'ForeArm')] > .2) & (x * k > .2 * u); g = on * step(t, .15, .8) * step(under, .012, .060) * .6; fa = S(s + 'ForeArm'); part = full[:, fa] * net.smooth(g * 1.0, 3) * on; full[:, fa] -= part; full[:, S(f'cloth_sleeve_{s[0]}')] += part
@@ -104,7 +113,7 @@ def weigh(L, J, fig, P, F, W, face, own, arm, tag):
 
 def moved(L, dense, table, kind, robe, sheets, tree, P, F):
     """The table for the vertices of a level. Legs look only at legs, the ends of the mantle only at themselves and the robe only at the robe, however close they lie; the cloth is measured again."""
-    mine = pano.kinds_of_level(L, dense, kind, P, F); got = pano.carry(dense, kind, np.concatenate([table, robe[:, None]], 1), P, F, mine); return pano.hang(sheets, slots(sheets, tree), P, mine, np.where(mine == 0, got[:, -1], 0), got[:, :-1])
+    mine = pano.kinds_of_level(L, dense, kind, P, F); got = pano.carry(dense, kind, np.concatenate([table, robe[:, None]], 1), P, F, mine); at = slots(sheets, tree); full = pano.hang(sheets, at, P, mine, np.where(mine == 0, got[:, -1], 0), got[:, :-1]); pano.held(sheets, at, full, P, f'{len(P)} pontos'); return full
 
 
 def slots(sheets, tree): return {s.name: np.array([tree.slot(n) for n in s.names()]) for s in sheets}

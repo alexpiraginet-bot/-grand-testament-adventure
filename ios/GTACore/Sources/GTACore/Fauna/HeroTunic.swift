@@ -8,7 +8,8 @@ public struct HeroTunic {
     private let vertices: [SkinnedVertex], panel: [Int]
 
     public init(_ model: SkinnedModel) {
-        let isLower = model.jointNames.map { name in ["Hips", "UpLeg", "Leg"].contains { name.hasSuffix($0) } }
+        let cloth = ["cloth_tunic", "cloth_mantle"], body = ["Hips", "UpLeg", "Leg"]
+        let isLower = model.jointNames.map { name in cloth.contains { name.hasPrefix($0) } || body.contains { name.hasSuffix($0) } }
         let all = model.vertices
         vertices = all
         panel = all.indices.filter { isLower[Int(all[$0].joints[0])] }

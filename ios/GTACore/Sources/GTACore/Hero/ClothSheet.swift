@@ -1,0 +1,510 @@
+// The robe as woven cloth. The character workshop gives skirt and hanging ends of the mantle as grids of joints,
+// `cloth_tunic_CC_R` and `cloth_mantle_back_CC_R`: column CC around the body, row R from the belt down. Between them this
+// file holds the threads: stiff along the cloth, soft across a cell, hardly any against bending, with the weight of wool and
+// the pleats of a tunic that is a straight tube gathered by the belt. Nothing pulls the cloth to a shape: it hangs, lies on
+// his legs, is dragged by the air and slides. Fixed steps of 1/60 s in eight parts and no functions but the root: the same
+// frames give the same cloth on every machine. `ios/tools/oficina/personagens/pano.py` is the twin that bakes the clips.
+import Foundation
+
+final class ClothSheet {
+    private typealias Reals = UnsafeMutablePointer<Double>
+    private typealias Places = UnsafeMutablePointer<Int>
+    /// One grid. Row 0 is held by `carrier` and has no joint; `first` is its first node.
+    private struct Sheet { let first, columns, rows: Int, closed: Bool, carrier: Joint, back: Placement }
+    /// A part of the body under the cloth: a tapered capsule between two joints or a step from one, and the joint that turns it.
+    private struct Part { let a, b: Joint, stepA, stepB: Triple, ra, rb: Double, turner: Joint, unturn: Rotation3, isFoot: Bool }
+
+    /// Wool. Lengths in metres, masses in kilograms, compliances in metres a newton.
+    private enum Wool {
+        static let area = 0.35, air = 1.2, windward = 0.40, lee = 0.14, own = 1.1, bow = 0.76, wake = 0.36, grip = 0.20
+        static let warp = 2e-6, weft = 2e-5, squeeze = 1e-2, shear = 1e-2, drape = 2e-1, bend = 0.3, round = 0.15
+        static let loss = 4.4, margin = 0.012, tether = 1.03, pleatTop = 0.06, pleat = 0.60, half = 0.6, back = 0.003, lap = 0.03
+    }
+    static let step = 1.0 / 60, parts = 8
+    private static let legParts = 9, trunkParts = 10
+
+    private let sheets: [Sheet], nodes: Int, skirt: Int, body: [Part], scale: Double
+    private let joints: [(joint: Joint, parent: Joint, node: Int, base: Rotation3)]
+    private let block: Reals, whole: Places
+    // Nodes: place, speed, place before the step, what is kept while a frame is shown, both ways of the held row, bind pose.
+    private let x, v, old, keepX, keepV, held, heldNow, still: Reals
+    private let light, mass, long, push, more, calm, sign: Reals
+    private let up, down, left, right, top, near: Places
+    private let lie: Reals
+    // Threads.
+    private let threads: Int, ti, tj: Places, low, far, short, wide: Reals
+    // Middles of threads, those of the skirt first.
+    private let middles, skirtMiddles: Int, mi, mj: Places
+    // For each sample and each part of the body: how near it was cut, and on which side.
+    private let samples: Int, room, out: Reals
+    // Parts of the body at the last step, now, and within a step: ends, radii, turn (3 + 3 + 9), and the way of both ends in this part of a step.
+    private let was, now, cap, spare: Reals
+    /// Both ends of each part in the bind pose.
+    private let bindPart: [(a: Triple, b: Triple)]
+    private var rest = 0.0, isFresh = true, facing = Rotation3(), hips = Triple(), base = Triple(), floor = 0.0
+
+    /// Nil when the model has no grid: older models keep their chains.
+    init?(_ rig: Rig, bind: Rig) {
+        guard rig["cloth_tunic_00_3"] != nil, rig.joints.count == bind.joints.count else { return nil }
+        bind.root.refresh()
+        var made: [Sheet] = [], place: [Triple] = [], shown: [(Joint, Joint, Int, Rotation3)] = []
+        for name in ["cloth_tunic", "cloth_mantle_back", "cloth_mantle_front"] {
+            func joint(_ r: Rig, _ c: Int, _ row: Int) -> Joint? { r[String(format: "\(name)_%02d_%d", c, row)] }
+            var columns = 0, rows = 0
+            while joint(rig, columns, 1) != nil { columns += 1 }
+            while joint(rig, 0, rows + 1) != nil { rows += 1 }
+            guard columns > 2, rows > 1, let carrier = joint(rig, 0, 1)?.parent, let kept = joint(bind, 0, 1)?.parent else { continue }
+            let first = place.count
+            var grid: [Triple] = []
+            for r in 1...rows {
+                for c in 0..<columns {
+                    guard let j = joint(rig, c, r), let b = joint(bind, c, r), let p = j.parent else { return nil }
+                    shown.append((j, p, first + r * columns + c, b.world.turn))
+                    grid.append(b.world.position)
+                }
+            }
+            // The held row goes on where the first two rows point.
+            place += (0..<columns).map { grid[$0] * 2 - grid[$0 + columns] } + grid
+            made.append(Sheet(first: first, columns: columns, rows: rows, closed: name == "cloth_tunic", carrier: carrier, back: kept.world.inverse))
+        }
+        guard let robe = made.first, robe.closed, robe.columns % 4 == 0 else { return nil }
+        // The body. Sizes are those of a man with a thigh of 40 cm.
+        guard let hipL = bind["LeftUpLeg"], let kneeL = bind["LeftLeg"], let hipR = bind["RightUpLeg"] else { return nil }
+        let size = hipL.world.position.distance(to: kneeL.world.position) / 0.40
+        var ahead = Triple()
+        for side in ["Left", "Right"] { if let a = bind[side + "Foot"], let t = bind[side + "ToeBase"] { ahead += (t.world.position - a.world.position).across(.up).unit } }
+        ahead = ahead.length > 0.1 ? ahead.unit : .back
+        var body: [Part] = []
+        func part(_ a: String, _ b: String, _ ra: Double, _ rb: Double, by turner: String, from: Triple = Triple(), to: Triple = Triple(), foot: Bool = false) -> Bool {
+            guard let ja = rig[a], let jb = rig[b], let t = rig[turner], let ba = bind[a], let bb = bind[b], let bt = bind[turner] else { return false }
+            body.append(Part(a: ja, b: jb, stepA: ba.world.turn.inverse.turning(from), stepB: bb.world.turn.inverse.turning(to), ra: ra * size, rb: rb * size,
+                             turner: t, unturn: bt.world.turn.inverse, isFoot: foot))
+            return true
+        }
+        for s in ["Left", "Right"] {
+            let heel = (ahead * -0.045 - .up * 0.050) * size, ball = (ahead * 0.105 - .up * 0.060) * size
+            guard part(s + "UpLeg", s + "Leg", 0.086, 0.068, by: s + "UpLeg"), part(s + "Leg", s + "Foot", 0.068, 0.056, by: s + "Leg"),
+                  part(s + "Foot", s + "Foot", 0.054, 0.042, by: s + "Leg", to: heel, foot: true),
+                  part(s + "Foot", s + "Foot", 0.036, 0.034, by: s + "Leg", from: heel, to: ball, foot: true) else { return nil }
+        }
+        guard hipR.parent != nil, part("LeftUpLeg", "RightUpLeg", 0.100, 0.100, by: "Hips") else { return nil }
+        guard part("Spine", "Spine2", 0.105, 0.115, by: "Spine1") || part("Hips", "Hips", 0.105, 0.105, by: "Hips", to: .up * 0.3 * size) else { return nil }
+        for s in ["Left", "Right"] {
+            guard let elbow = bind[s + "ForeArm"], let wrist = bind[s + "Hand"], part(s + "Arm", s + "ForeArm", 0.052, 0.046, by: s + "Arm"), part(s + "ForeArm", s + "Hand", 0.046, 0.040, by: s + "ForeArm"),
+                  part(s + "Hand", s + "Hand", 0.038, 0.028, by: s + "Hand", to: (wrist.world.position - elbow.world.position) * 0.55) else { return nil }
+        }
+
+        // Neighbours, lengths, threads: groups in which no node comes twice, so that the order within a group says nothing.
+        let n = place.count
+        var above = Array(0..<n), below = above, before = above, after = above, tops = above, reach = Array(repeating: 0.0, count: n)
+        var list: [(Int, Int, Double, Double, Double, Double)] = [], pairs: [(Int, Int)] = [], tailPairs: [(Int, Int)] = []
+        func span(_ i: Int, _ j: Int) -> Double { place[i].distance(to: place[j]) }
+        for s in made {
+            let (C, R) = (s.columns, s.rows), last = s.closed ? C : C - 1
+            func at(_ r: Int, _ c: Int) -> Int { s.first + r * C + c % C }
+            func pleat(_ r: Int) -> Double {
+                let k = min(1, Double(r) / 3)
+                return s.closed ? Wool.pleatTop + (Wool.pleat - Wool.pleatTop) * k * k * (3 - 2 * k) : Wool.pleatTop
+            }
+            func arc(_ r: Int, _ c: Int, _ many: Int) -> Double { (0..<many).reduce(0) { $0 + span(at(r, c + $1), at(r, c + $1 + 1)) } }
+            for r in 0...R {
+                for c in 0..<C {
+                    let i = at(r, c)
+                    tops[i] = at(0, c)
+                    if r > 0 { above[i] = at(r - 1, c); reach[i] = reach[at(r - 1, c)] + span(i, at(r - 1, c)) }
+                    if r < R { below[i] = at(r + 1, c) }
+                    if s.closed || c > 0 { before[i] = at(r, c + C - 1) }
+                    if s.closed || c < C - 1 { after[i] = at(r, c + 1) }
+                }
+            }
+            func thread(_ i: Int, _ j: Int, open: Double = 0, _ wide: Double, _ short: Double) { let k = span(i, j); list.append((i, j, k, k * (1 + open), wide, short)) }
+            func limit(_ i: Int, _ j: Int, _ far: Double, _ wide: Double) { list.append((i, j, 0, far, wide, wide)) }
+            for p in 0..<2 { for r in stride(from: p, to: R, by: 2) { for c in 0..<C { thread(at(r, c), at(r + 1, c), Wool.warp, Wool.squeeze) } } }
+            for p in 0..<2 { for r in 1...R { for c in stride(from: p, to: last, by: 2) { thread(at(r, c), at(r, c + 1), open: pleat(r), Wool.weft, Wool.squeeze) } } }
+            let askew = s.closed ? Wool.shear : Wool.drape   // the narrow ends of the mantle are looser on the bias: as firm as the robe they fly up like a board at a run
+            for (a, b) in [(0, 1), (1, 0)] { for p in 0..<2 { for r in stride(from: p, to: R, by: 2) { for c in 0..<last { thread(at(r, c + a), at(r + 1, c + b), askew, askew) } } } }
+            for p in 0..<2 { for r in 0..<(R - 1) where r / 2 % 2 == p { for c in 0..<C { thread(at(r, c), at(r + 2, c), Wool.bend, Wool.bend) } } }
+            for p in 0..<2 { for r in 1...R { for c in 0..<(s.closed ? C : C - 2) where c / 2 % 2 == p { thread(at(r, c), at(r, c + 2), open: pleat(r), Wool.round * 4, Wool.round) } } }
+            // Long threads pull only when all the pleats between their ends are open: they carry a pull around the body at once.
+            for many in s.closed ? [5, 2] : [2] {
+                for p in 0..<2 { for r in 1...R { for c in 0..<(s.closed ? C : C - many) where c / many % 2 == p { limit(at(r, c), at(r, c + many), arc(r, c, many) * (1 + pleat(r)), Wool.weft) } } }
+            }
+            for p in 0..<2 { for r in 0..<(R - 1) where r / 2 % 2 == p { for c in 0..<C { limit(at(r, c), at(r + 2, c), span(at(r, c), at(r + 1, c)) + span(at(r + 1, c), at(r + 2, c)), Wool.warp) } } }
+            var own: [(Int, Int)] = []
+            for r in 0..<R { for c in 0..<C { own.append((at(r, c), at(r + 1, c))) } }
+            for r in 1...R { for c in 0..<last { own.append((at(r, c), at(r, c + 1))) } }
+            if s.closed { pairs += own } else { tailPairs += own }
+        }
+
+        // One block for all numbers.
+        let m = pairs.count + tailPairs.count, k = n + m, parts = body.count, tn = list.count
+        let sizes = [3 * n, 3 * n, 3 * n, 3 * n, 3 * n, 3 * n, 3 * n, 3 * n, n, n, n, 3 * n, 3 * n, 3 * n, made.count, n, tn, tn, tn, tn, k * parts, 3 * k * parts, 17 * parts, 17 * parts, 23 * parts, 6]
+        block = .allocate(capacity: sizes.reduce(0, +))
+        block.initialize(repeating: 0, count: sizes.reduce(0, +))
+        var at = block, cut: [Reals] = []
+        for s in sizes { cut.append(at); at += s }
+        (x, v, old, keepX, keepV, held, heldNow, still) = (cut[0], cut[1], cut[2], cut[3], cut[4], cut[5], cut[6], cut[7])
+        (light, mass, long, push, more, calm, sign, lie) = (cut[8], cut[9], cut[10], cut[11], cut[12], cut[13], cut[14], cut[15])
+        (low, far, short, wide, room, out, was, now, cap, spare) = (cut[16], cut[17], cut[18], cut[19], cut[20], cut[21], cut[22], cut[23], cut[24], cut[25])
+        whole = .allocate(capacity: 6 * n + 2 * tn + 2 * m)
+        whole.initialize(repeating: 0, count: 6 * n + 2 * tn + 2 * m)
+        (up, down, left, right, top, near) = (whole, whole + n, whole + 2 * n, whole + 3 * n, whole + 4 * n, whole + 5 * n)
+        (ti, tj, mi, mj) = (whole + 6 * n, whole + 6 * n + tn, whole + 6 * n + 2 * tn, whole + 6 * n + 2 * tn + m)
+        (nodes, skirt, threads, middles, skirtMiddles, samples) = (n, robe.columns * (robe.rows + 1), tn, m, pairs.count, k)
+        (sheets, self.body, scale) = (made, body, size)
+        for i in 0..<n {
+            (up[i], down[i], left[i], right[i], top[i], long[i]) = (above[i], below[i], before[i], after[i], tops[i], reach[i])
+            Self.put(place[i], still, i); Self.put(place[i], x, i)
+        }
+        for (i, e) in list.enumerated() { (ti[i], tj[i], low[i], far[i], wide[i], short[i]) = e }
+        for (i, e) in (pairs + tailPairs).enumerated() { (mi[i], mj[i]) = e }
+        // Mass, the side that looks outwards, and the turn of each joint against its place in the cloth.
+        for (q, s) in made.enumerated() {
+            let own = s.first..<(s.first + s.columns * (s.rows + 1))
+            let middle = own.reduce(Triple()) { $0 + place[$1] } * (1 / Double(own.count))
+            var outwards = 0.0
+            for i in own {
+                let c = (place[below[i]] - place[above[i]]).cross(place[after[i]] - place[before[i]])
+                outwards += c.unit.dot((place[i] - middle).across(.up)) > 0 ? 1 : -1
+                mass[i] = max(1e-4, c.length * 0.5) * Wool.area
+                light[i] = i < s.first + s.columns ? 0 : 1 / mass[i]
+            }
+            sign[q] = outwards > 0 ? 1 : -1
+        }
+        var links: [(joint: Joint, parent: Joint, node: Int, base: Rotation3)] = []
+        for (j, p, i, turn) in shown {
+            let q = made.lastIndex { $0.first <= i }!
+            links.append((j, p, i, Self.frame(still, above[i], below[i], before[i], after[i], sign[q]).inverse * turn))
+        }
+        joints = links
+        // How near and on which side of each part every sample was cut.
+        var cutParts: [(a: Triple, b: Triple)] = []
+        for (c, e) in body.enumerated() {
+            let ba = bind.joints[rig.joints.firstIndex { $0 === e.a }!].world, bb = bind.joints[rig.joints.firstIndex { $0 === e.b }!].world
+            let a = ba.position + ba.turn.turning(e.stepA), b = bb.position + bb.turn.turning(e.stepB), way = b - a
+            cutParts.append((a, b))
+            for i in 0..<k {
+                let p = i < n ? place[i] : (place[mi[i - n]] + place[mj[i - n]]) * 0.5
+                let f = clamp((p - a).dot(way) / max(1e-9, way.dot(way))), off = p - (a + way * f), flat = (e.isFoot ? p - a : off).across(.up)
+                room[i * parts + c] = min(e.ra + (e.rb - e.ra) * f + Wool.margin, off.length - 0.002)
+                Self.put(flat * (1 / (flat.length + 1e-9)), out, i * parts + c)
+            }
+        }
+        bindPart = cutParts
+        for i in skirt..<max(skirt, n) {
+            near[i] = nearest(i)
+            var normal = Triple()
+            lie[i] = min(0.03, max(0.006, gap(i, &normal)))
+        }
+    }
+
+    deinit { block.deallocate(); whole.deallocate() }
+
+    /// Forget what moved before: after a jump to another place.
+    func reset() { isFresh = true }
+
+    var names: [String] { joints.map(\.joint.name) }
+    /// Where the cloth was last shown.
+    var places: [Triple] { joints.map { $0.joint.world.position } }
+
+    // MARK: a frame
+
+    /// The rig stands as this frame shows it, and is refreshed. `wind` in the world, metres a second.
+    func update(_ dt: Double, wind: Triple) {
+        measure()
+        let turn = sheets[0].carrier.world.turn, place = sheets[0].carrier.world.position
+        let alike = abs(turn.x * facing.x + turn.y * facing.y + turn.z * facing.z + turn.w * facing.w)
+        if isFresh || place.distance(to: hips) > 0.9 || alike < 0.82 { settle() }
+        (facing, isFresh) = (turn, false)
+        rest = min(rest + max(0, dt), 6 * Self.step)
+        let count = Int(rest / Self.step + 1e-9), whole = rest
+        if whole > 0 { base = (place - hips) * (1 / whole) }
+        if count > 0 {
+            for s in 0..<count { advance(Double(s) * Self.step / whole, min(1, Double(s + 1) * Self.step / whole), Self.step, Self.parts, wind) }
+            let gone = min(1, Double(count) * Self.step / whole)
+            for i in 0..<(17 * body.count) { was[i] += (now[i] - was[i]) * gone }
+            for s in sheets { for i in (3 * s.first)..<(3 * (s.first + s.columns)) { held[i] += (heldNow[i] - held[i]) * gone } }
+            hips += (place - hips) * gone
+            rest = max(0, whole - Double(count) * Self.step)
+        }
+        // A frame is seldom shown at the end of a step. What is left of the time is shown and then forgotten.
+        if rest > 1e-6 {
+            keepX.update(from: x, count: 3 * nodes); keepV.update(from: v, count: 3 * nodes)
+            advance(0, 1, rest, max(1, Int(rest / Self.step * Double(Self.parts) + 0.999)), wind)
+            write()
+            x.update(from: keepX, count: 3 * nodes); v.update(from: keepV, count: 3 * nodes)
+        } else {
+            write()
+        }
+    }
+
+    /// Where the body is now.
+    private func measure() {
+        floor = .infinity
+        for (c, e) in body.enumerated() {
+            let a = e.a.world.position + e.a.world.turn.turning(e.stepA), b = e.b.world.position + e.b.world.turn.turning(e.stepB), turn = e.turner.world.turn * e.unturn, p = now + 17 * c
+            Self.put(a, p, 0); Self.put(b, p, 1)
+            Self.put(turn.turning(.right), p, 2); Self.put(turn.turning(.up), p, 3); Self.put(turn.turning(.back), p, 4)
+            (p[15], p[16]) = (e.ra, e.rb)
+            if e.isFoot { floor = min(floor, min(a.y - e.ra, b.y - e.rb)) }
+        }
+        for s in sheets {
+            let to = s.carrier.world * s.back
+            for i in s.first..<(s.first + s.columns) { Self.put(to.point(Self.get(still, i)), heldNow, i) }
+        }
+    }
+
+    /// The robe as it was cut, on legs that go from there to where they are, until it hangs.
+    private func settle() {
+        for s in sheets {
+            let to = s.carrier.world * s.back
+            for i in s.first..<(s.first + s.columns * (s.rows + 1)) { Self.put(to.point(Self.get(still, i)), x, i) }
+        }
+        for i in 0..<(3 * nodes) { v[i] = 0 }
+        held.update(from: heldNow, count: 3 * nodes)
+        let robe = sheets[0], to = robe.carrier.world * robe.back
+        for (c, e) in body.enumerated() {
+            let p = was + 17 * c, q = bindPart[c]
+            Self.put(to.point(q.a), p, 0); Self.put(to.point(q.b), p, 1)
+            Self.put(to.turn.turning(.right), p, 2); Self.put(to.turn.turning(.up), p, 3); Self.put(to.turn.turning(.back), p, 4)
+            (p[15], p[16]) = (e.ra, e.rb)
+        }
+        (base, rest) = (Triple(), 0)
+        for s in 0..<48 { advance(min(1, Double(s) / 24), min(1, Double(s + 1) / 24), Self.step, 4, Triple()) }
+        was.update(from: now, count: 17 * body.count)
+        hips = robe.carrier.world.position
+    }
+
+    private func write() {
+        for s in sheets.indices {
+            let e = sheets[s], up0 = e.carrier.world.inverse, first = e.first + e.columns
+            for j in joints where j.node >= first && j.node < e.first + e.columns * (e.rows + 1) {
+                let i = j.node, turn = Self.frame(x, up[i], down[i], left[i], right[i], sign[s]) * j.base
+                j.joint.position = up0.point(Self.get(x, i))
+                j.joint.turn = (up0.turn * turn).normalized
+                j.joint.refreshAlone()
+            }
+        }
+    }
+
+    private static func put(_ p: Triple, _ to: Reals, _ i: Int) { (to[3 * i], to[3 * i + 1], to[3 * i + 2]) = (p.x, p.y, p.z) }
+    private static func get(_ from: Reals, _ i: Int) -> Triple { Triple(from[3 * i], from[3 * i + 1], from[3 * i + 2]) }
+    /// The turn of the cloth at a node: up along its threads, back out of its face.
+    private static func frame(_ x: Reals, _ u: Int, _ d: Int, _ l: Int, _ r: Int, _ sign: Double) -> Rotation3 {
+        let a = get(x, u) - get(x, d), n = (a.cross(get(x, r) - get(x, l)) * sign).unit, up = a.unit
+        return Rotation3(right: up.cross(n), up: up, back: n)
+    }
+
+    // MARK: a step
+
+    /// The node of the skirt under a node of the mantle.
+    private func nearest(_ i: Int) -> Int {
+        var best = Double.infinity, found = 0
+        let (px, py, pz) = (x[3 * i], x[3 * i + 1], x[3 * i + 2])
+        var j = 0
+        while j < skirt {
+            let dx = x[3 * j] - px, dy = x[3 * j + 1] - py, dz = x[3 * j + 2] - pz, l = dx * dx + dy * dy + dz * dz
+            if l < best { best = l; found = j }
+            j += 1
+        }
+        return found
+    }
+
+    /// How far a node of the mantle is outside the skirt, and which way out is.
+    private func gap(_ i: Int, _ normal: inout Triple) -> Double {
+        let k = near[i], u = 3 * up[k], d = 3 * down[k], l = 3 * left[k], r = 3 * right[k]
+        let ax = x[d] - x[u], ay = x[d + 1] - x[u + 1], az = x[d + 2] - x[u + 2], bx = x[r] - x[l], by = x[r + 1] - x[l + 1], bz = x[r + 2] - x[l + 2]
+        var nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx
+        let m = sign[0] / ((nx * nx + ny * ny + nz * nz).squareRoot() + 1e-12)
+        nx *= m; ny *= m; nz *= m
+        normal = Triple(nx, ny, nz)
+        return (x[3 * i] - x[3 * k]) * nx + (x[3 * i + 1] - x[3 * k + 1]) * ny + (x[3 * i + 2] - x[3 * k + 2]) * nz
+    }
+
+    /// The part of a frame between two shares of it, in `many` small steps: air and weight, threads, mantle on skirt, body, ground.
+    private func advance(_ from: Double, _ to: Double, _ dt: Double, _ many: Int, _ wind: Triple) {
+        let h = dt / Double(many), hh = 1 / (h * h), slow = 1 - Wool.loss * h, parts = body.count
+        for i in skirt..<max(skirt, nodes) { near[i] = nearest(i) }
+        for s in 0..<many {
+            let t0 = from + (to - from) * Double(s) / Double(many), t1 = from + (to - from) * Double(s + 1) / Double(many)
+            blow(h, slow, wind)
+            old.update(from: x, count: 3 * nodes)
+            var i = 0
+            while i < 3 * nodes { x[i] += v[i] * h; i += 1 }
+            for e in sheets {
+                i = 3 * e.first
+                while i < 3 * (e.first + e.columns) { x[i] = held[i] + (heldNow[i] - held[i]) * t1; i += 1 }
+            }
+            pull(hh)
+            i = 0
+            while i < 3 * nodes { calm[i] = 0; i += 1 }
+            if nodes > skirt { lay() }
+            for c in 0..<parts {
+                let a = was + 17 * c, b = now + 17 * c, p = cap + 23 * c
+                for k in 0..<17 { p[k] = a[k] + (b[k] - a[k]) * t1 }
+                for k in 0..<6 { p[17 + k] = (b[k] - a[k]) * (t1 - t0) }
+            }
+            touch()
+            i = 0
+            while i < nodes {
+                if light[i] == 0 {
+                    (v[3 * i], v[3 * i + 1], v[3 * i + 2]) = (0, 0, 0)
+                } else {
+                    x[3 * i + 1] = max(x[3 * i + 1], floor + Wool.margin)
+                    for k in (3 * i)..<(3 * i + 3) { v[k] = (x[k] - old[k] - calm[k]) / h }
+                }
+                i += 1
+            }
+        }
+    }
+
+    /// Weight, and the air: what blows on the cloth and what it has to push aside when it swings.
+    private func blow(_ h: Double, _ slow: Double, _ wind: Triple) {
+        let (gx, gy, gz) = (base.x, base.y, base.z)
+        for (q, e) in sheets.enumerated() {
+            let side = sign[q], free = !e.closed
+            var i = e.first + e.columns
+            let end = e.first + e.columns * (e.rows + 1)
+            while i < end {
+                let u = 3 * up[i], d = 3 * down[i], l = 3 * left[i], r = 3 * right[i], k = 3 * i
+                let ax = x[d] - x[u], ay = x[d + 1] - x[u + 1], az = x[d + 2] - x[u + 2], bx = x[r] - x[l], by = x[r + 1] - x[l + 1], bz = x[r + 2] - x[l + 2]
+                var nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx
+                let m = (nx * nx + ny * ny + nz * nz).squareRoot() + 1e-12, f = side / m
+                nx *= f; ny *= f; nz *= f
+                // Near the ground the wind is weaker. What he makes himself by walking is not.
+                let low = 0.25 + 0.35 * clamp((x[k + 1] - floor) / 1.5)
+                let ox = wind.x * low - gx, oy = wind.y * low - gy, oz = wind.z * low - gz
+                let flow = ox * nx + oy * ny + oz * nz, own = -((v[k] - gx) * nx + (v[k + 1] - gy) * ny + (v[k + 2] - gz) * nz)
+                var force = own * abs(own) * Wool.own + flow * abs(flow) * (flow < 0 ? Wool.windward : Wool.lee)
+                if free {   // an end of the mantle meets the air of his way and of its own swing at once, and less of it behind the body
+                    let met = own + flow * (flow < 0 ? Wool.bow : Wool.wake)
+                    force = met * abs(met) * Wool.own
+                }
+                let most = abs(flow + own) * 0.5
+                let dv = max(-most, min(most, 0.5 * Wool.air * m * 0.5 * force * light[i] * h))
+                v[k] = gx + (v[k] + nx * dv - gx) * slow
+                v[k + 1] = gy + (v[k + 1] + ny * dv - 9.81 * h - gy) * slow
+                v[k + 2] = gz + (v[k + 2] + nz * dv - gz) * slow
+                i += 1
+            }
+        }
+    }
+
+    /// Every thread once: too long is pulled, too short is pushed a little.
+    private func pull(_ hh: Double) {
+        var e = 0
+        while e < threads {
+            let i = 3 * ti[e], j = 3 * tj[e], dx = x[i] - x[j], dy = x[i + 1] - x[j + 1], dz = x[i + 2] - x[j + 2]
+            let ll = dx * dx + dy * dy + dz * dz
+            // The root only for those that pull or push.
+            if ll > far[e] * far[e] || ll < low[e] * low[e] {
+                let l = ll.squareRoot() + 1e-12, isLong = l > far[e], c = isLong ? l - far[e] : l - low[e]
+                let wi = light[ti[e]], wj = light[tj[e]], k = c / ((wi + wj + (isLong ? wide[e] : short[e]) * hh) * l)
+                x[i] -= dx * k * wi; x[i + 1] -= dy * k * wi; x[i + 2] -= dz * k * wi
+                x[j] += dx * k * wj; x[j + 1] += dy * k * wj; x[j + 2] += dz * k * wj
+            }
+            e += 1
+        }
+        // No place is farther from the belt than the cloth above it is long.
+        var i = 0
+        while i < nodes {
+            if light[i] > 0 {
+                let t = 3 * top[i], k = 3 * i, most = long[i] * Wool.tether, dx = x[k] - x[t], dy = x[k + 1] - x[t + 1], dz = x[k + 2] - x[t + 2], ll = dx * dx + dy * dy + dz * dz
+                if ll > most * most { let f = most / ll.squareRoot(); x[k] = x[t] + dx * f; x[k + 1] = x[t + 1] + dy * f; x[k + 2] = x[t + 2] + dz * f }
+            }
+            i += 1
+        }
+    }
+
+    /// The ends of the mantle lie on the skirt, and the skirt feels them.
+    private func lay() {
+        for i in skirt..<nodes where light[i] > 0 {
+            var n = Triple()
+            let deep = min(lie[i] - gap(i, &n), Wool.back)
+            guard deep > 0 else { continue }
+            let j = near[i], k = deep / (light[i] + light[j])
+            for a in 0..<3 {
+                x[3 * i + a] += n[a] * k * light[i]
+                x[3 * j + a] -= n[a] * k * light[j] * 0.5
+                calm[3 * i + a] = n[a] * k * light[i] * 0.9
+            }
+        }
+    }
+
+    /// Nodes and middles of threads stay outside the body and slide on it with friction. Skirt: legs and hips; mantle: the arms too.
+    private func touch() {
+        for i in 0..<(3 * nodes) { more[i] = 0 }
+        var i = 0
+        while i < nodes {
+            push[3 * i] = 0; push[3 * i + 1] = 0; push[3 * i + 2] = 0
+            if light[i] > 0 { reach(i, 3 * i, 3 * i, i < skirt, push + 3 * i, calm + 3 * i) }
+            i += 1
+        }
+        // A middle that is still inside moves both its ends.
+        i = 0
+        let half = spare, idle = spare + 3
+        while i < middles {
+            let a = 3 * mi[i], b = 3 * mj[i]
+            half[0] = 0; half[1] = 0; half[2] = 0
+            reach(nodes + i, a, b, i < skirtMiddles, half, idle)
+            if half[0] != 0 || half[1] != 0 || half[2] != 0 {
+                let nx = half[0] - (push[a] + push[b]) * 0.5, ny = half[1] - (push[a + 1] + push[b + 1]) * 0.5, nz = half[2] - (push[a + 2] + push[b + 2]) * 0.5
+                if nx * half[0] + ny * half[1] + nz * half[2] > 0 {
+                    if light[mi[i]] > 0 { more[a] += nx * Wool.half; more[a + 1] += ny * Wool.half; more[a + 2] += nz * Wool.half }
+                    if light[mj[i]] > 0 { more[b] += nx * Wool.half; more[b + 1] += ny * Wool.half; more[b + 2] += nz * Wool.half }
+                }
+            }
+            i += 1
+        }
+        i = 0
+        while i < 3 * nodes { x[i] += push[i] + more[i]; i += 1 }
+    }
+
+    /// One sample, between the places `a` and `b`, against the parts of the body: how far it has to move, and how much of that must not become speed.
+    private func reach(_ sample: Int, _ a: Int, _ b: Int, _ isSkirt: Bool, _ push: Reals, _ calm: Reals) {
+        let ax = (x[a] + x[b]) * 0.5, ay = (x[a + 1] + x[b + 1]) * 0.5, az = (x[a + 2] + x[b + 2]) * 0.5
+        var qx = ax, qy = ay, qz = az, c = 0
+        let count = isSkirt ? Self.legParts : body.count, stride = body.count
+        while c < count {
+            let p = cap + 23 * c, limit = room[sample * stride + c]
+            let wx = p[3] - p[0], wy = p[4] - p[1], wz = p[5] - p[2], ww = wx * wx + wy * wy + wz * wz + 1e-9
+            let t = max(0, min(1, ((qx - p[0]) * wx + (qy - p[1]) * wy + (qz - p[2]) * wz) / ww))
+            var dx = qx - p[0] - wx * t, dy = qy - p[1] - wy * t, dz = qz - p[2] - wz * t
+            let ll = dx * dx + dy * dy + dz * dz, wide = limit + (isSkirt ? 0.05 : 0)
+            if ll < wide * wide {
+                let l = ll.squareRoot() + 1e-12
+                var deep = limit - l, isLost = false
+                dx /= l; dy /= l; dz /= l
+                if isSkirt {
+                    // Cloth that a fast leg has passed comes back to the side that it was cut for.
+                    let o = out + 3 * (sample * stride + c), o0 = o[0], o1 = o[1], o2 = o[2]
+                    var sx = p[6] * o0 + p[9] * o1 + p[12] * o2, sy = p[7] * o0 + p[10] * o1 + p[13] * o2, sz = p[8] * o0 + p[11] * o1 + p[14] * o2
+                    let along = (sx * wx + sy * wy + sz * wz) / ww
+                    sx -= wx * along; sy -= wy * along; sz -= wz * along
+                    let clear = (sx * sx + sy * sy + sz * sz).squareRoot(), side = (dx * sx + dy * sy + dz * sz) * l / (clear + 1e-12)
+                    if clear > 0.4, side < 0 {
+                        isLost = true
+                        deep = min(limit - side, Wool.back)
+                        dx = sx / clear; dy = sy / clear; dz = sz / clear
+                    }
+                }
+                // An arm moves the mantle gently, and a hand that lies on his knee has it underneath: what is so deep stays where it is.
+                if c >= Self.trunkParts { deep = deep > Wool.lap ? 0 : min(deep, Wool.back) }
+                if deep > 0 {
+                    qx += dx * deep; qy += dy * deep; qz += dz * deep
+                    // What it slides against the skin in this step, less the grip.
+                    var gx = qx - (old[a] + old[b]) * 0.5 - (p[17] + (p[20] - p[17]) * t), gy = qy - (old[a + 1] + old[b + 1]) * 0.5 - (p[18] + (p[21] - p[18]) * t)
+                    var gz = qz - (old[a + 2] + old[b + 2]) * 0.5 - (p[19] + (p[22] - p[19]) * t)
+                    let n = gx * dx + gy * dy + gz * dz
+                    gx -= n * dx; gy -= n * dy; gz -= n * dz
+                    let g = (gx * gx + gy * gy + gz * gz).squareRoot() + 1e-12, f = min(Wool.grip * deep / g, 1)
+                    qx -= gx * f; qy -= gy * f; qz -= gz * f
+                    // An arm moves the cloth aside, it does not throw it; and what comes back to its side comes without a jerk.
+                    if isLost || c >= Self.trunkParts { calm[0] += dx * deep * 0.9; calm[1] += dy * deep * 0.9; calm[2] += dz * deep * 0.9 }
+                }
+            }
+            c += 1
+        }
+        push[0] = qx - ax; push[1] = qy - ay; push[2] = qz - az
+    }
+}

@@ -1,6 +1,7 @@
 // The hanging parts of a figure: skirt, free end of the mantle, sleeves and hair. Each is a chain of joints `cloth_…` or
 // `hair_…` that the character workshop put below the old skeleton. They are the last layer: they read where the body is
 // after all the others, and lag, swing and lie on his legs. The same frames give the same cloth on every machine.
+// Models whose robe is a grid of joints get woven cloth for skirt and mantle instead (`ClothSheet`); sleeves and hair stay here.
 import Foundation
 
 public final class ClothChains {
@@ -40,6 +41,8 @@ public final class ClothChains {
     }
 
     static let step = 1.0 / 60
+    /// Skirt and mantle as woven cloth, when the model has the joints for it.
+    private let sheet: ClothSheet?
     private let rig: Rig, links: [Link], legs: [Leg], hips: Joint?, middle: Double, half: Double
     /// How much the cloth lies on raised thighs instead of hanging from the belt, 0…1.
     private var lap = 0.0
@@ -54,8 +57,12 @@ public final class ClothChains {
     public init?(_ rig: Rig, bind: Rig) {
         guard rig.joints.count == bind.joints.count else { return nil }
         bind.root.refresh()
-        let own = rig.joints.indices.filter { Self.feel(rig.joints[$0].name) != nil }
-        guard !own.isEmpty else { return nil }
+        let woven = ClothSheet(rig, bind: bind)
+        let own = rig.joints.indices.filter {
+            let name = rig.joints[$0].name
+            return Self.feel(name) != nil && !(woven != nil && (name.hasPrefix("cloth_tunic") || name.hasPrefix("cloth_mantle")))
+        }
+        guard !own.isEmpty || woven != nil else { return nil }
         let level = bind["Hips"]?.world.turn.inverse ?? Rotation3(), floor = bind["Hips"]?.world.position ?? Triple()
         var made: [Link] = [], shown: [(Triple, Triple)] = [], place: [ObjectIdentifier: Int] = [:]
         func number(_ name: String) -> Int? {
@@ -109,6 +116,7 @@ public final class ClothChains {
             return Bed(a: a.link, b: b.link, ta: a.down, tb: b.down, share: share, step: level.turning(end - under))
         }
         self.rig = rig
+        sheet = woven
         links = made
         let base = bind["Hips"], unturn = base?.world.turn.inverse ?? Rotation3(), origin = base?.world.position ?? Triple()
         hips = rig["Hips"]
@@ -154,7 +162,7 @@ public final class ClothChains {
     }
 
     /// Forget what moved before: after a jump to another place.
-    public func reset() { isFresh = true }
+    public func reset() { isFresh = true; sheet?.reset() }
 
     /// After every other layer has posed the body. `wind` in the world, metres a second. The caller refreshes the rig.
     public func update(_ dt: Double, wind: Point3 = Point3(x: 0, y: 0, z: 0)) {
@@ -171,7 +179,7 @@ public final class ClothChains {
         for i in guards.indices { outs[i] = capsules[i / 4 % capsules.count].turn.turning(guards[i].out) }
         measureLap()
         // Nobody turns so far within a frame: he was put there, and the robe with him.
-        let facing = links[0].carrier.world.turn
+        let facing = links.first?.carrier.world.turn ?? oldFacing
         let turned = abs(facing.x * oldFacing.x + facing.y * oldFacing.y + facing.z * oldFacing.z + facing.w * oldFacing.w) < 0.82
         oldFacing = facing
         var jumped = isFresh || turned
@@ -197,6 +205,7 @@ public final class ClothChains {
         for i in links.indices { states[i].shift = links[i].above < 0 ? states[i].anchor - states[i].oldAnchor : states[links[i].above].shift }
         isFresh = false
         write()
+        sheet?.update(dt, wind: Triple(wind))
     }
 
     private func measureLap() {
@@ -329,7 +338,7 @@ public final class ClothChains {
     }
 
     /// Ends of all links in the world, for tests and pictures.
-    var ends: [Triple] { states.map { $0.end + $0.shift } }
-    var names: [String] { links.map(\.joint.name) }
+    var ends: [Triple] { states.map { $0.end + $0.shift } + (sheet?.places ?? []) }
+    var names: [String] { links.map(\.joint.name) + (sheet?.names ?? []) }
 }
 

@@ -3,7 +3,7 @@
 import json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
-import corpo, figura, malha, manto
+import corpo, figura, malha, manto, remendo
 from malha import step
 
 BALL, LID, HALF, UP, LOW = .0145, .0011, .0128, .0049, .0040   # of a man of 1.78 m: ball, thickness of the lid, opening
@@ -98,6 +98,15 @@ def apart(s, L, J):
     d = sides(s.P, s.F, s.V, L, J); s.V = np.concatenate([s.V, d], 1); return s
 
 
+def closed(s, L):
+    """Freeing an end leaves holes in the tunic that the robe under it does not reach: beside the belt and in the web under the arm. They lie in one cloth, far from hem and rims."""
+    u = L["height"] / 1.78
+    for row in loops(s.F):
+        q = np.array(row); size = np.ptp(s.P[q], axis=0)
+        if len(q) < 8 or size.max() > .16 * u or s.P[q, 1].min() < L["hem"] + .1 * u or s.P[q, 1].max() > L["neckline"] - .05 * u or (s.V[q, -2] > .5).any(): continue
+        remendo.mend(s, row, (s.V[:, 2] + s.V[:, 4] > .5) & (s.V[:, -2] < .5), "túnica")
+
+
 def almond(x, y, e, k, u):
     """Place inside the opening: along the eye (to the temple is +), up; edge of the two lids there."""
     a = (x - e[0]) * k - .0006 * u; v = y - e[1] - a * .035; t = np.clip(np.abs(a) / (HALF * u), 0, 1); up = UP * u * (1 - t ** 2.3) ** .9; low = LOW * u * (1 - t ** 2.0) ** .95; return a, v, up, low
@@ -168,6 +177,6 @@ if __name__ == '__main__':
     import esqueleto
     a = sys.argv[sys.argv.index('--') + 1:]; path, folder, name = a[:3]; P, F, UV, N0, N, V, C, W, on_face, beard, L, maps, view = corpo.study(path, folder, name, float(a[3]) if len(a) > 3 else 1.78); L['source'] = os.path.abspath(path); L['maps'] = {k: os.path.basename(v) for k, v in maps.items()}
     J = esqueleto.places(L, P); fields = np.concatenate([W, on_face[:, None], beard[:, None], np.zeros((len(P), 1)), V], 1)   # 0-5 materials, 6 face, 7 beard, 8 own colour, 9-11 colour
-    corpo.draw(os.path.join(folder, f'{name}-marcas.png'), P, F, W, L, view, esqueleto.bones(J)); s = Skin(P, F, np.concatenate([UV, N0], 2), fields); open_robe(s, L); legs(s, L); apart(s, L, J); manto.free_ends(s, L); far = s.copy(); eyes(s, L)
+    corpo.draw(os.path.join(folder, f'{name}-marcas.png'), P, F, W, L, view, esqueleto.bones(J)); s = Skin(P, F, np.concatenate([UV, N0], 2), fields); open_robe(s, L); legs(s, L); apart(s, L, J); manto.free_ends(s, L); closed(s, L); far = s.copy(); eyes(s, L)
     for kind, q in (('perto', s), ('longe', far)): np.savez(os.path.join(folder, f'{name}-preparado-{kind}.npz'), P=q.P, F=q.F, UV=q.C[:, :, :2], N=q.C[:, :, 2:], W=np.maximum(q.V[:, :6], 0), face=q.V[:, 6], beard=q.V[:, 7], own=q.V[:, 8], tint=q.V[:, 9:12], arm=q.V[:, 12:14], end=np.round(q.V[:, 14]).astype(int), dim=q.V[:, 15])
     L['joints'] = {k: v.tolist() for k, v in J.items()}; json.dump(corpo.plain(L), open(os.path.join(folder, f'{name}-marcas.json'), 'w'), indent=0); print('PREPARADO', name, len(s.P), 'v', len(s.F), 't')

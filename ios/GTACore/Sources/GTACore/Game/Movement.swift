@@ -65,6 +65,7 @@ extension GameSimulation {
         } else {
             drive.hasWeight = hasWeight && drive.walkSpeed == nil
             pilot(dt, rest.guide(hero, motion, drive, dt))
+            press(dt, drive, from: before)
             bond?.releaseTurn(hero, from: turned, dt)
             draw.releaseTurn(hero, before: turned, dt)
         }
@@ -83,6 +84,19 @@ extension GameSimulation {
             if distance(goal, hero.pos) > 0.1 { hero.heading += turnBetween(hero.heading, heading(from: hero.pos, to: goal)) * min(1, dt * 7) }
         }
         if let heading = skipping.heading, pace < 0.16, motion.standing { hero.heading += turnBetween(hero.heading, heading) * (1 - exp(-14 * dt)) }
+    }
+
+    /// Nobody holds him between a wall and a shoulder: whoever stands there gives way.
+    private func press(_ dt: Double, _ drive: Drive, from p: Vec2) {
+        let wish = hypot(drive.x, drive.z)
+        guard wish > 0.35, motion.standing, !motion.wet, hasFreeHands, !isAboveStreet, distance(p, hero.pos) < 0.5 * dt, let crowd = people?.crowd else {
+            pressing = 0
+            return
+        }
+        pressing += dt
+        if pressing < 0.4 { return }
+        pressing = 0
+        if let bump = crowd.press(hero.pos, drive.x / wish, drive.z / wish, height: motion.y) { meet(bump) }
     }
 
     /// Behind the neighbour who shows him the way the camera turns by itself.

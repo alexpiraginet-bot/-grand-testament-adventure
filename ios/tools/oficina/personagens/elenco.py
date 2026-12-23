@@ -45,7 +45,7 @@ def fisher(name, scale, neck, depth, belt, hem, traits, rope, tunic, leather, ha
     return Person(_p(name + '-fina'), _s(f'pescador-{name}-r1-source'), scale, neck, (traits['middle'], traits['eye'][1], depth), front=-1, wrist=.62, triangles=29000, walk=walk, idle=idle, belt=belt, hem=hem, traits=traits,
         hair={} if hair else dict(back=(0, neck + .13, .055), L=(-.09, neck + .13, 0), R=(.09, neck + .13, 0)), share=(.2, .22, .13, .09),
         seeds=dict(skin=skin, hair=[(0, neck + .20, 'c'), (.05, neck + .14, 'c'), (-.05, neck + .14, 'c'), (0, traits['brow'] + .10, 'f')], tunic=tunic, rope=rope, leather=leather),
-        where=dict(hair=lambda x, y, z: y > neck - .02, leather=lambda x, y, z: y < .14, rope=lambda x, y, z: (y > belt - .37) & (y < belt + .06) & (abs(x) < .25), tunic=lambda x, y, z: (y > hem - .04) & (y < neck + .06) & (abs(x) < .43), mantle=lambda x, y, z: y > 9,
+        where=dict(hair=lambda x, y, z: y > neck - .02, leather=lambda x, y, z: y < .14, rope=lambda x, y, z: (y > min(belt - .37, hem + .06)) & (y < belt + .06) & (abs(x) < .25), tunic=lambda x, y, z: (y > hem - .04) & (y < neck + .06) & (abs(x) < .43) & ~((y > traits['chin'] - .05) & (-z > depth - .075) & (abs(x) < .09)), mantle=lambda x, y, z: y > 9,   # a chin is never woven, whatever the colour of the beard
                    skin=lambda x, y, z: (y > neck - .17) & (abs(x) < .12) | (y < hem + .04) | (abs(x) > .26)), **more)
 
 
@@ -63,5 +63,5 @@ CAST = dict(
     tiago=fisher('tiago', 1.842019, 1.498, .0894, 1.03, .640, dict(middle=.0088, eye=(.0352, 1.6773, .0132, .0042), brow=1.6899, nostril=1.6334, wing=.0172, mouth=(1.5995, .0260), chin=1.5520, iris=(.070, .036, .018)),
         rope=[(0, 1.02, 'f'), (-.097, .85, 'f'), (.0, 1.055, 'c'), (.08, 1.025, 'f')], tunic=[(.1, 1.35, 'f'), (-.1, 1.25, 'f'), (.1, .75, 'f'), (.0, .9, 'f'), (0, 1.3, 'c'), (.08, .8, 'c'), (.3, 1.36, 'f'), (-.3, 1.36, 'f')], leather=[(.21, .03, 'f'), (-.21, .03, 'f'), (.21, .066, 'f'), (-.21, .066, 'f'), (.2, .02, 'c')], hair=1),
     simao=fisher('simao', 1.0, 1.437, .0957, 1.0, .510, dict(middle=.0061, eye=(.0350, 1.6152, .0122, .0045), brow=1.6260, nostril=1.5677, wing=.0185, mouth=(1.5376, .0270), chin=1.4900, iris=(.060, .030, .014)),
-        rope=[(0, .985, 'f'), (-.125, .8, 'f'), (.0, 1.015, 'c'), (.08, .99, 'f')], tunic=[(.1, 1.3, 'f'), (-.1, 1.2, 'f'), (.1, .7, 'f'), (.0, .85, 'f'), (0, 1.3, 'c'), (.08, .8, 'c'), (.3, 1.36, 'f'), (-.3, 1.36, 'f')], leather=[(.21, .012, 'f'), (-.21, .012, 'f'), (.21, .066, 'f'), (-.21, .066, 'f'), (.2, .02, 'c')], hair=1, walk='simao-walk-r11', idle='simao-idle-r11', fingers=True, skin=(.84, 1.03, 1.5), cloth=(1.6, 1.55, 1.5)),
+        rope=[(0, .985, 'f'), (-.125, .8, 'f'), (.0, 1.015, 'c'), (.08, .99, 'f')], tunic=[(.1, 1.3, 'f'), (-.1, 1.2, 'f'), (.1, .7, 'f'), (.0, .85, 'f'), (0, 1.3, 'c'), (.08, .8, 'c'), (.3, 1.36, 'f'), (-.3, 1.36, 'f')], leather=[(.21, .012, 'f'), (-.21, .012, 'f'), (.21, .066, 'f'), (-.21, .066, 'f'), (.2, .02, 'c')], hair=1, walk='simao-walk-r11', idle='simao-idle-r11', fingers=True, skin=(.84, .97, 1.26), cloth=(1.6, 1.55, 1.5)),
 )

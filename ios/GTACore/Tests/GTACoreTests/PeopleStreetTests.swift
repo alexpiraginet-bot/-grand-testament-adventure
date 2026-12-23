@@ -139,4 +139,25 @@ final class PeopleStreetTests: XCTestCase {
             }
         }
     }
+
+    /// Between a bench and a neighbour of the lower street he used to stand still for as long as the stick was held.
+    func testWhoeverStandsInHisWayBetweenTwoWallsLetsHimPass() throws {
+        let game = try GameVillageTests.game(begins: true), end = Vec2(-19.6, 188)
+        game.hero.pos = Vec2(-8.8, 138)
+        game.hero.heading = .pi
+        game.motion.reset(game.hero.pos, floor: game.world.floor(game.hero.pos.x, game.hero.pos.z))
+        var held = 0, longest = 0, frames = 0
+        while distance(end, game.hero.pos) > 3, frames < 60 * 60 {
+            let p = game.hero.pos, goal = p.z < 143 ? Vec2(-10.2, 145) : Vec2(end.x - 1.2, end.z)
+            game.yaw = atan2(goal.x - p.x, -(goal.z - p.z))
+            var input = GameInput()
+            input.moveY = 1
+            game.update(1.0 / 60, input, now: 1)
+            held = distance(p, game.hero.pos) < 0.01 ? held + 1 : 0
+            longest = max(longest, held)
+            frames += 1
+        }
+        XCTAssertLessThan(distance(end, game.hero.pos), 3.01, "stands at \(game.hero.pos)")
+        XCTAssertLessThan(longest, 60 * 4, "nobody waits longer than a few steps of the other")
+    }
 }

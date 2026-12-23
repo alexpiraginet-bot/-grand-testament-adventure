@@ -69,17 +69,17 @@ def shifted(s, L, mid, robe, own, lo, hi, low):
         a, b = (here[:, d:], there[:, :len(A) - d]) if d >= 0 else (here[:, :d], there[:, -d:]); ok = ~np.isnan(a) & ~np.isnan(b)
         if ok.sum() > 60: best = min(best, (float(np.abs(a[ok] - b[ok]).mean()) + .02 * abs(d * .02), d * .02))
     print('LISTRAS', 'diferença de matiz', round(best[0], 3), 'giro', round(best[1], 2)); turn = best[1]
-    # And where a stripe of the other side would end in the plain cloth below, its place is taken by the nearest cloth that looks like what hangs there.
+    # A stripe that comes from the other side must go on in what hangs below. One that would end there in plain cloth is left out.
     def column(X): c = np.array([np.median(q[~np.isnan(q)]) if (~np.isnan(q)).sum() > 2 else np.nan for q in X.T]); k = ~np.isnan(c); return np.interp(np.arange(len(c)), np.flatnonzero(k), c[k]) if k.any() else c
-    want, have = column(here), np.interp(A - turn, A, column(there)); fits = lambda i, j: abs(have[j] - want[i]) < .25; step_ = np.zeros(len(A))
-    for i in range(len(A)): step_[i] = min((j - i for j in range(1, len(A) - 1) if fits(i, j - 1) and fits(i, j) and fits(i, j + 1)), key=abs, default=0) if not fits(i, i) else 0
-    near = lambda a: int(np.clip(round((a - A[0]) / .02), 0, len(A) - 1)); return turn, (lambda a: step_[near(a)] * .02), (lambda a, k: abs(hue[s.F[k]].mean() - want[near(a)]) < .4)
+    want, have = column(here), np.interp(A - turn, A, column(there)); plain = float(np.median(hue[s.V[:, 2] > .9])); inside = np.flatnonzero((A > lo + .18) & (A < hi - .18) & (have > plain + .2)); met = [want[max(0, i - 3):i + 4].max() > plain + .2 for i in inside]; clean = len(met) > 0 and np.mean(met) < .5; L['plain'] = bool(clean)
+    print('LISTRAS que não continuam' if clean else 'LISTRAS seguem', len(met)); near = lambda a: int(np.clip(round((a - A[0]) / .02), 0, len(A) - 1)); pure = lambda k: s.V[s.F[k], 3].max() < .2 and s.V[s.F[k], -1].max() < .5
+    return turn, (lambda k, d: pure(k) and (not (clean or d) or hue[s.F[k]].max() < plain + .15)), (lambda a, k: pure(k) and abs(hue[s.F[k]].mean() - want[near(a)]) < .4)
 
 
 def under(s, L, mid, mine, others):
     """The robe behind one end. `mine`: triangles of that end. `others`: triangles of robe and belt that can be seen."""
     u = L['height'] / 1.78; P, F = s.P, s.F; ids = np.unique(F[mine]); q = P[ids]; ang, _ = around(q, mid); turn = np.median(ang); ang = turn + np.angle(np.exp(1j * (ang - turn))); lo, hi = np.percentile(ang, .5) - .18, np.percentile(ang, 99.5) + .18; top, low = q[:, 1].max() + .012 * u, np.percentile(q[:, 1], .5) - .07 * u
-    A = np.arange(lo, hi, np.radians(2.6)); Y = np.arange(low, top, .0125 * u); robe, tail = (BVHTree.FromPolygons([tuple(p) for p in P], F[k].tolist()) for k in (others, mine)); far = .34 * u; own = np.flatnonzero(others); turn, aside, alike = shifted(s, L, mid, robe, own, lo, hi, low + .07 * u); R, M, T = (np.full((len(Y), len(A)), np.nan) for _ in range(3)); tri = np.full(R.shape, -1)
+    A = np.arange(lo, hi, np.radians(2.6)); Y = np.arange(low, top, .0125 * u); robe, tail = (BVHTree.FromPolygons([tuple(p) for p in P], F[k].tolist()) for k in (others, mine)); far = .34 * u; own = np.flatnonzero(others); turn, good, alike = shifted(s, L, mid, robe, own, lo, hi, low + .07 * u); R, M, T = (np.full((len(Y), len(A)), np.nan) for _ in range(3)); tri = np.full(R.shape, -1)
     for i, y in enumerate(Y):
         for j, a in enumerate(A):
             R[i, j] = shell(robe, F, None, mid, a, y, far, .45)[0]; M[i, j], k, _ = shell(robe, F, None, mid, turn - a, y, far); tri[i, j] = own[k] if k >= 0 else -1; o, _, inner = shell(tail, F, None, mid, a, y, far)
@@ -105,12 +105,15 @@ def under(s, L, mid, mine, others):
     Z = Z - np.clip(deep, 0, 3) * .0012 * u; grid = (A.copy(), Y.copy(), skin); fine = 3; yy, aa = np.arange((len(Y) - 1) * fine + 1) / fine, np.arange((len(A) - 1) * fine + 1) / fine
     def between(X):
         i, j = np.minimum(yy.astype(int), len(Y) - 2), np.minimum(aa.astype(int), len(A) - 2); p, q = (yy - i)[:, None], (aa - j)[None]; return X[i][:, j] * (1 - p) * (1 - q) + X[i + 1][:, j] * p * (1 - q) + X[i][:, j + 1] * (1 - p) * q + X[i + 1][:, j + 1] * p * q
-    need = between(need.astype(float)) > .999; own_ = between((deep > 0).astype(float)) > .999; Z, M0 = between(Z), between(M0); Y, A = np.interp(yy, np.arange(len(Y)), Y), np.interp(aa, np.arange(len(A)), A); tri = np.full(Z.shape, -1)
+    need = between(need.astype(float)) > .999; own_ = between((deep > 0).astype(float)) > .999; Z, M0 = between(Z), between(M0); Y, A = np.interp(yy, np.arange(len(Y)), Y), np.interp(aa, np.arange(len(A)), A); tri = np.full(Z.shape, -1); off = np.zeros(Z.shape)
     for i, y in enumerate(Y):
         for j, a in enumerate(A):
             if need[i, j]:
                 k = shell(robe, F, None, mid, a, y, far, .45)[1] if own_[i, j] else -1; own_[i, j] &= k >= 0 and alike(a, own[k])   # beside the end it goes on wearing the picture of its own side
-                if not own_[i, j]: k = shell(robe, F, None, mid, turn - a - aside(a), y, far)[1]
+                if not own_[i, j]: 
+                    for d in sorted(np.arange(-15, 16) * .03, key=abs):
+                        k = shell(robe, F, None, mid, turn - a - d, y, far)[1]
+                        if k >= 0 and good(own[k], abs(d) > .01): off[i, j] = d; break
                 tri[i, j] = own[k] if k >= 0 else -1
     m = mid(Y); X = np.stack([m[:, None, 0] + np.sin(A) * Z, np.repeat(Y[:, None], len(A), 1), m[:, None, 1] + np.cos(A) * Z], -1).reshape(-1, 3); w = len(A); faces = []
     for i in range(len(Y) - 1):
@@ -122,7 +125,7 @@ def under(s, L, mid, mine, others):
     # Each triangle wears the picture that lies at its mirrored place on the other side.
     uv = np.zeros((len(faces), 3, s.C.shape[2])); flat = np.repeat(np.arange(len(faces)), 3); back = {}
     for f, t in enumerate(faces):
-        i, j = np.divmod(t, w); g = (int(round(i.mean())), int(round(j.mean()))); k, same, more = tri[g], own_[g], aside(A[g[1]])
+        i, j = np.divmod(t, w); g = (int(round(i.mean())), int(round(j.mean()))); k, same, more = tri[g], own_[g], off[g]
         if k < 0: k = tri[tri >= 0][np.abs(np.flatnonzero(tri.reshape(-1) >= 0) - t[0]).argmin()]
         a, b, c = P[F[k]]; e1, e2 = b - a, c - a; g = np.array([[e1 @ e1, e1 @ e2], [e1 @ e2, e2 @ e2]]); inv = np.linalg.pinv(g)
         for v in range(3): q = X[t[v]]; m1 = mid(np.array(q[1])); h, way = (Z.reshape(-1)[t[v]], A[j[v]]) if same else (M0.reshape(-1)[t[v]], turn - A[j[v]] - more); q = np.array([m1[0] + np.sin(way) * h, q[1], m1[1] + np.cos(way) * h]); x, y = inv @ [e1 @ (q - a), e2 @ (q - a)]; uv[f, v, :2] = s.C[k, 0, :2] * (1 - x - y) + s.C[k, 1, :2] * x + s.C[k, 2, :2] * y
@@ -189,9 +192,9 @@ def free_ends(s, L):
         for i in np.flatnonzero(low & warm & ~taken): more[i] = tree.ray_cast(Vector(c[i] + way[i] * .0005), Vector(way[i]), .05 * u)[0] is not None
         chosen[q] |= more; taken |= more; dim = [i for i in np.flatnonzero(low & shade & ~taken) if tree.ray_cast(Vector(c[i] + way[i] * .0005), Vector(way[i]), .05 * u)[0] is not None]; ids = np.setdiff1d(np.unique(s.F[dim]), np.unique(s.F[taken])); s.V[ids, -1] = 1; s.V[ids, 9:12] = dull   # shade of the end that was painted on the robe
         print('SULCO DO MANTO', int(more.sum()), 'triângulos')
-    robe = np.where(s.V[:, 2] + s.V[:, 4] > .5, True, False); seen = ~np.any([*chosen.values(), np.zeros(len(s.F), bool)], 0) & robe[s.F].any(1) & ~on & (s.V[:, 12:14].max(1)[s.F].max(1) < 0); fresh = []
+    robe = np.where(s.V[:, 2] + s.V[:, 4] > .5, True, False); seen = ~np.any([*chosen.values(), np.zeros(len(s.F), bool)], 0) & robe[s.F].any(1) & ~on & (s.V[:, 12:14].max(1)[s.F].max(1) < 0); fresh, bare = [], {}
     for tag, k in chosen.items():
-        got = under(s, L, mid, k, seen); fresh.append((tag, got)) if got else None
+        got = under(s, L, mid, k, seen); bare[tag] = L.pop('plain', False); fresh.append((tag, got)) if got else None
     gone, seams = np.any([*chosen.values(), np.zeros(len(s.F), bool)], 0), {}; cloth = (s.V[:, 2] + s.V[:, 4] > .5) & (s.V[:, 12:14].max(1) < 0)
     for tag, got in fresh: k = chosen[tag]; both = np.intersect1d(np.unique(s.F[k]), np.unique(s.F[~gone])); both = both[s.P[both, 1] < pins[tag] - .004 * u]; seams[tag] = s.P[both].copy()
     for tag, got in fresh:
@@ -199,7 +202,7 @@ def free_ends(s, L):
         chosen = {q: k[o] for q, k in chosen.items()}; gone = gone[o]; cut = np.zeros(len(o), bool) if tag == fresh[0][0] else cut[o]; cut |= ~keep & ~gone & whole[o]; cloth = (s.V[:, 2] + s.V[:, 4] > .5) & (s.V[:, 12:14].max(1) < 0)
         print('BEIRA APARADA', int(cut.sum()), 'triângulos')
     for tag, k in chosen.items():
-        both = np.intersect1d(np.unique(s.F[k]), np.unique(s.F[~k])); both = both[s.P[both, 1] < pins[tag] - .004 * u]; new = np.arange(len(s.P)); new[both] = len(s.P) + np.arange(len(both)); s.P = np.concatenate([s.P, s.P[both]]); s.V = np.concatenate([s.V, s.V[both]]); s.F[k] = new[s.F[k]]; ids = np.unique(s.F[k]); ids = ids[s.P[ids, 1] < pins[tag]]; s.V[ids, -2] = tag; s.V[ids, :6] = [0, 0, 0, 1, 0, 0]; L['ends'][tag] = dict(pin=pins[tag], low=float(np.percentile(s.P[ids, 1], 1.5)), slit=slits.get(tag)); print('PONTA DO MANTO', {1: 'costas', 2: 'frente'}[tag], int(k.sum()), 'triângulos, solta em', len(both), 'pontos, y', round(L['ends'][tag]['low'], 3), 'a', round(pins[tag], 3))
+        both = np.intersect1d(np.unique(s.F[k]), np.unique(s.F[~k])); both = both[s.P[both, 1] < pins[tag] - .004 * u]; new = np.arange(len(s.P)); new[both] = len(s.P) + np.arange(len(both)); s.P = np.concatenate([s.P, s.P[both]]); s.V = np.concatenate([s.V, s.V[both]]); s.F[k] = new[s.F[k]]; ids = np.unique(s.F[k]); ids = ids[s.P[ids, 1] < pins[tag]]; s.V[ids, -2] = tag; s.V[ids, :6] = [0, 0, 0, 1, 0, 0]; L['ends'][tag] = dict(pin=pins[tag], low=float(np.percentile(s.P[ids, 1], 1.5)), slit=slits.get(tag), plain=bare.get(tag, False)); print('PONTA DO MANTO', {1: 'costas', 2: 'frente'}[tag], int(k.sum()), 'triângulos, solta em', len(both), 'pontos, y', round(L['ends'][tag]['low'], 3), 'a', round(pins[tag], 3))
     if fresh: s.F, s.C = s.F[~cut], s.C[~cut]
     for tag, (X, faces, uv, _) in fresh:
         field = np.zeros((len(X), s.V.shape[1])); field[:, 2] = 1; field[:, 9:12] = np.median(s.V[(s.V[:, 2] > .9), 9:12], 0); field[:, 12:14] = -1; field[:, -2] = UNDER; s.add(X, field, faces + len(s.P), uv)

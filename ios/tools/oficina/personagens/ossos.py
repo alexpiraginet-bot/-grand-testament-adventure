@@ -74,11 +74,13 @@ def curl(full, S, lines, P):
     return full
 
 
-def build(e, fig, P, N, W, face, old_P, old_F, old_J, old_W, near):
-    """`P` in metres in the bind pose. Gives the new joints, and four joints and weights for each vertex."""
+def build(e, fig, P, N, W, face, old_P, old_F, old_J, old_W, near, sheets=()):
+    """`P` in metres in the bind pose. Gives the new joints, and four joints and weights for each vertex. With `sheets` the skirt is a grid (pano.py), without them it is chains."""
     k = e.traits; f = e.front; tree = Tree(fig); w = tree.world; at = lambda name: w[fig.find(name)][:3, 3].copy(); x, y, z = P.T; n = len(P); a = np.abs(x)
     belly, hem = e.belt, e.hem; cloth = W[:, 2:5].sum(1); rows, mid, ring = skirt(P, cloth, e); k_len = (belly - hem) / .915; drops = [belly - .035, belly - .30 * k_len, belly - .60 * k_len]   # a short tunic has short links
-    for c in range(CHAINS):
+    for q in sheets:
+        for name, p in zip(q.names(), q.X[1:].reshape(-1, 3)): tree.add(name, 'Hips', p)
+    for c in range(0 if sheets else CHAINS):
         ang = (c + .5) * 2 * np.pi / CHAINS; parent = 'Hips'
         for l in range(LINKS):
             Y = drops[l]; m = np.array([np.interp(-Y, -rows, mid[:, i]) for i in (0, 1)]); R = np.array([np.interp(-Y, -rows, ring[:, i]) for i in range(CHAINS * 4)]); r = np.interp(ang, np.arange(CHAINS * 4 + 1) * np.pi / (CHAINS * 2), np.append(R, R[0])) * (.8 if l == 0 else .92); tree.add(f'cloth_tunic_{c:02d}_{l}', parent, [m[0] + np.sin(ang) * r, Y, m[1] + np.cos(ang) * r * f]); parent = f'cloth_tunic_{c:02d}_{l}'
@@ -114,12 +116,15 @@ def build(e, fig, P, N, W, face, old_P, old_F, old_J, old_W, near):
     lv = [step(-y, -knots[0], -knots[1]), step(-y, -(drops[1] + soft), -(drops[1] - soft)), step(-y, -(drops[2] + soft), -(drops[2] - soft))]
     share = [lv[0] * (1 - lv[1]), lv[1] * (1 - lv[2]), lv[2]]
     for side, q in ((c0 % CHAINS, 1 - fr), ((c0 + 1) % CHAINS, fr)):
-        for l in range(LINKS): np.add.at(T, (np.arange(n), np.array([S(f'cloth_tunic_{i:02d}_{l}') for i in range(CHAINS)])[side]), q * share[l])
+        for l in range(0 if sheets else LINKS): np.add.at(T, (np.arange(n), np.array([S(f'cloth_tunic_{i:02d}_{l}') for i in range(CHAINS)])[side]), q * share[l])
     if ends:   # the free end of the mantle
         free = e.mantle_free(x, y, z * f) * step(W[:, 3], .4, .7); M = np.zeros((n, total)); ys = [p[1] for p in ends]; q = [step(-y, -(ys[1] + .08), -(ys[1] - .08)), step(-y, -(ys[2] + .08), -(ys[2] - .08))]
         for l, v in enumerate((1 - q[0], q[0] * (1 - q[1]), q[1])): M[:, S(f'cloth_mantle_{l}')] = v
         T = T * (1 - free[:, None]) + M * free[:, None] * T.sum(1, keepdims=True)
     lean = lean * T.sum(1); full = full * (1 - lean[:, None]) + T / np.maximum(T.sum(1, keepdims=True), 1e-9) * lean[:, None]
+    if sheets:
+        import pano
+        arms_ = full[:, uppers + fores + [S('cloth_sleeve_L'), S('cloth_sleeve_R')]].sum(1); full = pano.hang(sheets, {q.name: np.array([S(m) for m in q.names()]) for q in sheets}, P, np.zeros(n, int), dress & (a < e.wrist * .86) & (arms_ < .3), full)
     # Hair hangs from the skull.
     hair = W[:, 1] * (1 - face); H = S(head)
     if e.hair:

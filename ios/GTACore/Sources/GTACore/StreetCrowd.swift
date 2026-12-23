@@ -247,4 +247,19 @@ public final class StreetCrowd {
         plan.r.retry = 0.58
         return contact.ask(plan.r, plan.dx, plan.dz, plan.side)
     }
+
+    /// He keeps walking against somebody. Whoever can steps aside without a button, with a word if there was none just now.
+    func press(_ p: Vec2, _ dx: Double, _ dz: Double, height: Double) -> StreetBump? {
+        guard (p.x + p.z + dx + dz + height).isFinite, height > 0.06 else { return nil }
+        var found: Resident?, first = 1.05
+        for a in near where a !== guide.actor && a.station == nil && !a.deck && !a.loop && a.detour == nil && abs(a.y - height) <= 0.31 {
+            let d = distance(a.pos, p)
+            if d < first, (a.pos.x - p.x) * dx + (a.pos.z - p.z) * dz > 0.15 * d { first = d; found = a }
+        }
+        guard let r = found, let step = motion.aside(r, p, dx, dz) else { return nil }
+        r.detour = .init(at: step.q)
+        r.stuck = 0
+        r.retry = 0.58
+        return cargo(for: r) == nil && contact.canAsk(r) ? contact.ask(r, dx, dz, step.side) : nil
+    }
 }

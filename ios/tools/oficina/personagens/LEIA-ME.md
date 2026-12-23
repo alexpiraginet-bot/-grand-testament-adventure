@@ -15,22 +15,46 @@ de túnica com cinto, com um material de cor, normal e aspereza. Cerca de 40 min
 
 | Etapa | Script | O que faz |
 |---|---|---|
-| preparar | `preparar.py`, `corpo.py` | mede o corpo, 1,78 m, pés em y = 0; fecha a perna sob a túnica; separa mangas do tronco; põe globos oculares e pálpebras |
+| preparar | `preparar.py`, `corpo.py`, `manto.py`, `remendo.py` | mede o corpo, 1,78 m, pés em y = 0; fecha a perna sob a túnica; separa mangas do tronco; solta as pontas do manto e refaz a túnica que elas escondiam; fecha os furos que sobram (`remendo.py`); põe globos oculares e pálpebras |
 | níveis | `niveis.py`, `reduzir.py` | perto (~45 mil triângulos), médio (~15 mil), longe (~4 mil), com mais malha em rosto, mãos e cabelo |
-| assar | `assar_nivel.py` | cor sem luz pintada, normal e aspereza a partir da escultura; 4096, 2048 e 1024 |
-| montar | `esqueleto.py`, `pesos.py`, `passos.py`, `andar.py`, `montar.py` | 65 juntas do `heroi.glb` nas proporções novas, postura lida de `HeroPosture.swift`, correntes de pano, rosto, clipes, medidas |
+| assar | `assar_nivel.py` | cor sem luz pintada, normal e aspereza a partir da escultura; cada pano só recebe a cor do seu próprio lado e os retalhos de cor do outro são limpos; 4096, 2048 e 1024 |
+| montar | `esqueleto.py`, `pesos.py`, `pano.py`, `passos.py`, `andar.py`, `montar.py` | 65 juntas do `heroi.glb` nas proporções novas, postura lida de `HeroPosture.swift`, malha de pano, rosto, clipes, medidas |
 
 Saem `heroi-4096.glb`, `heroi.glb`, `heroi-medio.glb`, `heroi-longe.glb` e, em `ios/PrivateAssets/novo/oficina/`, `NOME-medidas.json` e `NOME-poses.glb`.
 
 ## Uma malha antiga, já com esqueleto → a mesma pessoa, melhor
 
-`armar.py` com `elenco.py` (quem é quem): alisa a silhueta, dá relevo às pregas pintadas, refaz mapas e pesos e acrescenta as juntas de pano, rosto e dedos.
+Nesta ordem, cada uma com `-- PESSOA PASTA`: `esculpir.py`, `vestir.py`, `reduzir.py`, `assar.py … 4096`, `pintar.py … 4096`, `armar.py … SAIDA.glb perto 2048`. `elenco.py` diz quem é quem.
+Alisa a silhueta, dá relevo às pregas pintadas, refaz mapas e pesos e acrescenta as juntas de pano, rosto e dedos. A saia usa a mesma malha de pano (`pano.py`).
+De longe: `longe.py -- PESSOA PASTA 6000` e `armar.py … SAIDA-longe.glb longe 1024` (mesmos mapas e os mesmos clipes já simulados).
+
+Três coisas que as malhas antigas exigem, todas em `armar.py`:
+- **Tampa da saia** (`outer`): a túnica curta é fechada por baixo. Essa tampa não entra na medida das filas, senão a barra abre como um sino.
+- **Bainha** (`SEWN`): a malha de pano termina onde começa a dobra costurada, 1,5 cm acima da barra.
+- **Coxa** (`with_the_leg`, `drawn_in`): a pele escondida segue a perna, não a bacia, e não é mais grossa que a perna que o pano conhece (`parts` em `pano.py`).
+
+## Pano que vira com o braço
+
+`avesso.py` roda sozinho no fim das duas linhas. Entre a manga e o tronco ficam retalhos feitos para a pose A; com o braço para baixo eles viram,
+a normal aponta para dentro do corpo e o retalho sai preto. O script troca só as normais desses vértices pelas da postura de caminhar.
 
 ## Ver e medir
 
 `mostrar.py antes-depois|poses|filme` desenha com Cycles; `medir.py` mede tronco, cabeça e joelho; `ver.py` mostra um GLB em qualquer pose.
 
+## O pano
+
+`pano.py` simula a saia e as pontas do manto como tecido de lã: nós com massa (0,35 kg/m²), fios que quase não esticam, pregas que abrem, ar, peso,
+atrito e colisão com quadril, coxas, canelas, pés e, para o manto, tronco, braços e a própria saia. 60 passos por segundo, 8 subpassos.
+O motor roda o mesmo cálculo em `Hero/ClothSheet.swift`: **o que mudar num lado tem de mudar no outro** (`WOOL` = `Wool`, `parts` = `part`).
+A túnica foi modelada como um tubo reto preso pelo cinto: junto ao cinto as pregas abrem 6 %, da terceira fila para baixo até 60 %. Sem isso o passo não caberia na barra.
+A montagem para com erro se alguma fila de uma malha de pano não segurar tecido nenhum (`pano.held`); `ClothSheetTests` confere o mesmo nos GLB.
+As pontas do manto recebem o ar dos dois lados (`bow`, `wake`); a saia, encostada no corpo, menos (`front`, `lee`).
+Enviesado: a saia é firme (`shear`), as pontas do manto são mais soltas (`drape`); firmes como a saia, voam feito tábua na corrida.
+Medir o caimento sempre **em metros**: cada arquivo conta nas suas próprias unidades (no herói, uma unidade da bacia são 1,796 m).
+
 ## Juntas novas
 
-`cloth_tunic_CC_L` (8 correntes × 3, a partir da frente esquerda), `cloth_mantle_front_L`, `cloth_mantle_back_L`, `cloth_sleeve_L/R`, `hair_back/L/R`,
-`face_jaw`, `face_lid_L/R`, `face_eye_L/R`, `face_brow_L/R`, `face_mouth_L/R`. Movem-se em `Hero/ClothChains.swift` e `Hero/Face.swift`.
+`cloth_tunic_CC_R` (20 colunas a partir da frente, para a esquerda dele; filas 1 a 6 do cinto à barra), `cloth_mantle_back_CC_R` (5 × 6), `cloth_mantle_front_CC_R` (4 × 5),
+`cloth_sleeve_L/R`, `hair_back/L/R`, `face_jaw`, `face_lid_L/R`, `face_eye_L/R`, `face_brow_L/R`, `face_mouth_L/R`.
+Movem-se em `Hero/ClothSheet.swift` (malha), `Hero/ClothChains.swift` (mangas, cabelo e os modelos antigos de 8 correntes) e `Hero/Face.swift`.

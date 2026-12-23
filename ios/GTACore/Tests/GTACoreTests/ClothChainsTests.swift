@@ -88,6 +88,7 @@ final class ClothChainsTests: XCTestCase {
             for name in ["heroi", "andre", "joao", "tiago", "simao"] {
                 guard let data = try? Repo.data("ios/PrivateAssets/novo/\(name).glb") else { continue }
                 let model = try SkinnedModel(glb: data, walk: name == "simao" ? "simao-walk-r11" : "walk"), bind = model.makeRig()
+                guard bind["cloth_tunic_00_3"] == nil else { continue }   // woven: ClothSheetTests measures those, in metres
                 guard let still = ClothChains(model.makeRig(), bind: bind) else { continue }
                 still.update(0)
                 for air in airs {
@@ -96,7 +97,7 @@ final class ClothChainsTests: XCTestCase {
                     var s = HeroPoseState()
                     s.heading = heading; s.wind = air
                     for _ in 0..<180 { body.update(1 / 60, s); cloth.update(1 / 60, wind: air) }
-                    let limit = air.x == 0 && air.z == 0 ? 0.04 : 0.065
+                    let woven = bind["cloth_tunic_00_3"] != nil, limit = woven || (air.x == 0 && air.z == 0) ? 0.04 : 0.065
                     let b = try bulge(body.rig, cloth, bind, still.ends)
                     XCTAssertLessThan(max(b.left, b.right), limit, "\(name), \(b.where), heading \(heading), wind \(air)")
                 }
@@ -231,7 +232,7 @@ final class ClothChainsTests: XCTestCase {
             for far in ["", "-4096", "-medio", "-longe"] {
                 guard let data = try? Repo.data("ios/PrivateAssets/novo/\(new)\(far).glb"), let before = try? Repo.data("ios/PrivateAssets/\(old).glb") else { continue }
                 let a = try SkinnedModel(glb: before, walk: clip), b = try SkinnedModel(glb: data, walk: clip)
-                XCTAssertLessThanOrEqual(b.jointCount, 128)
+                XCTAssertLessThanOrEqual(b.jointCount, 256)
                 XCTAssertEqual(b.duration, a.duration, accuracy: 1e-3, new)
                 let was = a.makeRig(), now = b.makeRig()
                 for joint in was.joints where joint.name.hasPrefix("mixamorig") && !joint.name.contains("HandIndex") && !joint.name.contains("HandMiddle") && !joint.name.contains("HandRing") && !joint.name.contains("HandPinky") && !joint.name.contains("HandThumb") {

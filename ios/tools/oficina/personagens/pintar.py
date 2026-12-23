@@ -69,11 +69,16 @@ def paint(e, folder, who, size):
     n = base; Tt = figura.unit(T[t] - n * (T[t] * n).sum(1, keepdims=True)).astype(np.float32); Bt = B[t] - n * (B[t] * n).sum(1, keepdims=True); Bt = figura.unit(Bt - Tt * (Bt * Tt).sum(1, keepdims=True)).astype(np.float32)
     # -- light that was painted into the old picture
     opened = s.blur(A['open'], 3); a1, a2, a3 = np.clip(opened, .03, 1).T; X5 = np.stack([np.log(a1), np.log(a2), np.log(a3), slope[:, 1], np.maximum(-slope[:, 1], 0)], 1).astype(np.float32); colour = np.clip(A['colour'], 1e-4, 1).astype(np.float32); keep = rng.random(len(t)) < .06
-    def lit(c, w, most=.55):
-        L = np.log(c @ LUM + 1e-5); k = fit(L[keep], X5[keep], w[keep] + 1e-6); k[:3] = np.clip(k[:3], 0, 1.2); d = X5 @ k; free = w[keep] * (a2[keep] > .8) * (a3[keep] > .55) + 1e-6; d -= (d[keep] * free).sum() / free.sum(); return c * np.exp(-np.clip(d, -most, most) * .85)[:, None]
-    tone = {2: lit(np.clip(A['tunic'], 1e-4, 1), W[:, 2] ** 2), 3: lit(np.clip(A['mantle'], 1e-4, 1), W[:, 3] ** 2)}
-    for k, soft in ((2, .55), (3, .45)):   # what is left of the painted folds, half gone
+    def lit(c, w, most=.55, share=.85):
+        L = np.log(c @ LUM + 1e-5); k = fit(L[keep], X5[keep], w[keep] + 1e-6); k[:3] = np.clip(k[:3], 0, 1.2); d = X5 @ k; free = w[keep] * (a2[keep] > .8) * (a3[keep] > .55) + 1e-6; d -= (d[keep] * free).sum() / free.sum(); return c * np.exp(-np.clip(d, -most, most) * share)[:, None]
+    tone = {2: lit(np.clip(A['tunic'], 1e-4, 1), W[:, 2] ** 2, share=.45), 3: lit(np.clip(A['mantle'], 1e-4, 1), W[:, 3] ** 2, share=.45)}
+    for k, soft in ((2, .92), (3, .85)):   # the wool keeps its own spots and most of its folds: without them it looks like plastic
         w = W[:, k] ** 2 + 1e-9; mean = np.exp((np.log(tone[k][keep]) * w[keep, None]).sum(0) / w[keep].sum()); tone[k] = np.exp(np.log(tone[k]) * soft + np.log(mean) * (1 - soft)).astype(np.float32)
+    # That tone has one value on each point of the sculpture. Seams, spots and stitches are finer: they come from the old picture itself, where it is cloth without doubt.
+    fine = np.log(np.maximum(colour @ LUM, .004)); sure = step(W[:, 2] + W[:, 3], .90, .995) * (hair < .02); body = s.blur(np.stack([fine * sure, sure], 1), max(2, 36 * size // 4096)); fine = np.clip(fine - body[:, 0] / np.maximum(body[:, 1], .05), -.42, .42) * sure
+    for k in (2, 3): tone[k] = tone[k] * np.exp(fine * .80)[:, None]
+    # A beard goes on under the chin, where the sculpture has no face any more: there it is told by how dark the old picture is.
+    if e.traits: bright = colour @ LUM; bare0 = (skin > .8) & (beard < .05); dusk = step(-np.log(np.maximum(bright, 1e-4) / np.median(bright[bare0])), .75, 1.35) * (skin > .3) * step(Y, e.traits['chin'] - .085, e.traits['chin'] - .06) * step(-Y, -e.traits['nostril'], -e.traits['mouth'][0]) * step(-np.abs(X - e.traits['middle']), -.095, -.080); beard = np.maximum(beard, s.blur(dusk, max(2, 10 * size // 4096)))
     tone[2] = np.clip(tone[2] * np.asarray(e.cloth, np.float32), 0, 1); flesh = lit(np.clip(colour * np.asarray(e.skin, np.float32), 1e-4, 1), skin * (1 - beard)); locks = colour.copy(); w = hair * (hair > .8); mean = np.exp((np.log(locks[keep]) * w[keep, None]).sum(0) / w[keep].sum()); locks = np.exp(np.log(locks) * .55 + np.log(mean) * .45); rest = lit(colour, rope + leather + 1e-4, .3)
     h = np.zeros(len(t), np.float32)   # relief in metres
     # -- woven wool: threads down and across, thick and thin as they were spun. The threads follow each piece of the picture, turned so that the warp hangs.
@@ -86,10 +91,10 @@ def paint(e, folder, who, size):
     furry = (hair > .12) | (beard > .06); noise = rng.standard_normal(len(t)).astype(np.float32); fine1 = strands(s, way, charts, furry, noise, 26); n2 = s.blur(rng.standard_normal(len(t)).astype(np.float32), 1); fine2 = strands(s, way, charts, furry, n2, 60); fine2 = np.clip(fine2, -2.5, 2.5); fine1 = np.clip(fine1, -2.5, 2.5)
     fur = np.clip(hair + 0, 0, 1); h += fur * (fine1 * .000035 + fine2 * .000085); tint = np.exp(fur * (fine1 * .10 + fine2 * .17)); locks = locks * tint[:, None] * np.exp(np.outer(np.maximum(fine2 - .6, 0) * fur, [.16, .12, .08]))
     # -- beard and brows: single hairs over the skin
-    bush = step(beard, .10, .75) * (1 - fur); hairs = fine1 * .6 + fine2 * .5; over_skin = np.clip(bush * 1.15 + (hairs - .35) * bush * (1 - bush) * 3.2, 0, 1); dark = np.exp((np.log(locks[keep]) * w[keep, None]).sum(0) / w[keep].sum()) * .80; black = dark[None] * np.exp(hairs * .24)[:, None]; grown = flesh * (1 - over_skin[:, None] * .82) + black * over_skin[:, None] * .82; h += bush * (hairs * .00006) * (1 - fur)
+    edge = s.blur(beard, max(2, 14 * size // 4096)); bush = step(edge, .18, .92) * (1 - fur) * (1 - .30 * step(Y, e.eyes[1] - .006, e.eyes[1] + .004)); hairs = fine1 * .6 + fine2 * .5; over_skin = np.clip(bush * 1.15 + (hairs - .35) * bush * (1 - bush) * 3.2, 0, 1); dark = np.exp((np.log(locks[keep]) * w[keep, None]).sum(0) / w[keep].sum()) * .95; black = dark[None] * np.exp(hairs * .24)[:, None]; grown = flesh * (1 - over_skin[:, None] * .76) + black * over_skin[:, None] * .76; h += bush * (hairs * .00006) * (1 - fur)
     # -- skin: pores, faint veins of colour
     s1 = np.stack([lattice(X * 2600, Y * 2600 + Z * 1700, 11), lattice(X * 900 + Z * 700, Y * 900, 12), lattice(X * 90, Y * 90 + Z * 90, 13)], 1).astype(np.float32); bare = skin * (1 - over_skin * .8); h += bare * (-np.maximum(s1[:, 0] - .25, 0) * .000040 + s1[:, 1] * .000012); grown = grown * np.exp(bare * (s1[:, 1] * .018 + s1[:, 2] * .035))[:, None]
-    rough_skin = .56 + .05 * s1[:, 1]; k = e.traits
+    rough_skin = .62 + .05 * s1[:, 1]; k = e.traits
     if k: grown, h, rough_skin = features(e, k, X, Y, Z, n, face, grown, h, rough_skin, dark)
     # -- together
     out = grown * skin[:, None] + locks * hair[:, None] + tone[2] * tunic[:, None] * wool[:, None] + tone[3] * mantle[:, None] * wool[:, None] + rest * (rope + leather)[:, None]

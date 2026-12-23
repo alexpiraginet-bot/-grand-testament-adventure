@@ -1471,3 +1471,18 @@ e as duas foram refeitas. Os letreiros que cobriam o rosto de Jesus foram para o
 
 Limites: em iPhone físico, FPS, calor e memória: **sem medição**.
 Horas e tokens: **sem medição**.
+
+## 23/12/2026 · iPhone em Swift: corpo novo e passagem na rua (Claude, ramo `claude/ios-nativo-swift-250a68`)
+
+- **Corpo de Jesus:** Alex estranhou o volume do quadril. A causa era o pano: a túnica e o manto eram cadeias soltas que se cruzavam e
+  estufavam ali. O pano agora é uma folha só, com as cadeias ligadas entre si, e o corpo foi refeito a partir do modelo que Alex aprovou.
+  Medido no PC: parado, a folga maior é de 2,3 cm; em 3.536 amostras a 1,4 e a 4,6 m/s, a perna não saiu da túnica; 0,27 ms por quadro.
+  A malha é privada: o repositório guarda só o tamanho e o resumo SHA-256 em `ios/Dados/corpos.json`.
+- **Ninguém o prende contra a parede:** andando contra alguém entre a pessoa e um muro, ele ficava parado. Agora a pessoa cede: vai para o
+  lado ou, sem espaço, anda à frente até achar lugar. O teste novo falha quando essa regra é desligada.
+
+O commit anterior, `1966c5f`, passou inteiro no Mac do GitHub: 378 testes, 17 pulados por falta das malhas, nenhuma falha.
+Defeitos ainda visíveis no corpo: um entalhe escuro na borda do manto atrás do braço esquerdo, pano amassado sob essa axila, manga
+esquerda esticada com o braço todo erguido, e a ponta da frente do manto que voa demais na corrida.
+
+Em iPhone físico, FPS, calor e memória: **sem medição**. Horas e tokens: **sem medição**.

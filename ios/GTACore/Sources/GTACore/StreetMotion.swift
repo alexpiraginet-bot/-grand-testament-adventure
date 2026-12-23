@@ -193,6 +193,24 @@ final class StreetMotion {
         return nil
     }
 
+    /// Out of the way of somebody who keeps walking against him from any side, also into the space beside a wall.
+    func aside(_ r: Resident, _ p: Vec2, _ dx: Double, _ dz: Double) -> (q: Vec2, side: Double)? {
+        proximity(r, planning: true)
+        let lateral = (r.pos.z - p.z) * dx - (r.pos.x - p.x) * dz, near: Double = lateral < 0 ? -1 : 1
+        let end = Vec2(p.x + 1.5 * dx, p.z + 1.5 * dz)
+        for gap in [1.0, 0.76] { for side in [near, -near] { for far in [0.35, 0.6, 0.9] { for turn in [1.57, 1.05, 2.1, 0.6] {
+            let ahead = far * cos(turn), out = far * sin(turn) * side
+            let q = Vec2(r.pos.x + dx * ahead - dz * out, r.pos.z + dz * ahead + dx * out)
+            if segmentDistance2(q, p, end) >= gap * gap, safeSide(r, q, narrow: true, hero: p) { return (q, -side) }
+        } } } }
+        // Walls on both sides: he goes ahead of him until there is room.
+        for far in [1.4, 1.0, 0.7] { for turn in [0, 0.35 * near, -0.35 * near, 0.7 * near] {
+            let ahead = far * cos(turn), out = far * sin(turn), q = Vec2(r.pos.x + dx * ahead - dz * out, r.pos.z + dz * ahead + dx * out)
+            if safeSide(r, q, narrow: true, hero: p) { return (q, -near) }
+        } }
+        return nil
+    }
+
     /// An occupied destination needs a pause, not a passing manoeuvre.
     private func stopBusy(_ target: Vec2) -> Bool {
         if inLane && squared(target, player) < 0.96 * 0.96 { return true }

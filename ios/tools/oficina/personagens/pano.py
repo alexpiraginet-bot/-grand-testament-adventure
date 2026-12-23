@@ -76,7 +76,10 @@ def end(L, P, tag, info):
     s.coordinate = coordinate
     if info.get('slit'):   # beside the part that the belt holds, an end is held as well: the two stay together
         edge, side = info['slit']; belt = L['belt']
-        def loose(Q): b, _ = manto.around(Q, mid); way = -side * np.angle(np.exp(1j * (b - edge))); f = np.clip(way / .30, 0, 1); g = np.clip((belt + .012 * u - Q[:, 1]) / (.07 * u), 0, 1); return np.maximum(f * f * (3 - 2 * f), g * g * (3 - 2 * g))
+        def loose(Q):
+            """The line where it is held climbs from the belt, at the slit, to the shoulder side, and the cloth comes free over a hand below it: a shorter way tears it open at a run."""
+            b, _ = manto.around(Q, mid); way = np.clip(-side * np.angle(np.exp(1j * (b - edge))) / .9, 0, 1); line = belt - .005 * u + (info['pin'] - belt) * way * way * (3 - 2 * way)
+            f = np.clip((line - Q[:, 1]) / (.18 * u), 0, 1); return f * f * (3 - 2 * f)
         s.loose = loose
     return s
 
@@ -106,7 +109,8 @@ def kinds_of_level(L, dense, kind, P, F):
     for t in (BACK, FRONT):
         info = L['ends'].get(str(t), L['ends'].get(t))
         if not info: continue
-        under = P[:, 1] < info['pin'] - .002 * u; T = F[under[F].all(1)]; lab = corpo.pieces(T, len(P)); used = np.unique(T); count = np.bincount(lab[used], minlength=len(P)); mine = np.bincount(lab[used], weights=(out[used] == t) * 1.0, minlength=len(P)); whole = mine > .5 * np.maximum(count, 1); put = used[whole[lab[used]]]; lost = used[~whole[lab[used]] & (out[used] == t)]; out[lost] = 0; out[put] = t
+        # The cut between an end and the robe stops a few millimetres below the line where the end is held. Looking for loose pieces any higher finds the two still joined, and the whole end would go with the robe.
+        under = P[:, 1] < info['pin'] - .012 * u; T = F[under[F].all(1)]; lab = corpo.pieces(T, len(P)); used = np.unique(T); count = np.bincount(lab[used], minlength=len(P)); mine = np.bincount(lab[used], weights=(out[used] == t) * 1.0, minlength=len(P)); whole = mine > .5 * np.maximum(count, 1); put = used[whole[lab[used]]]; lost = used[~whole[lab[used]] & (out[used] == t)]; out[lost] = 0; out[put] = t
     return out
 
 
@@ -119,6 +123,13 @@ def carry(dense, kind, fields, P, F, mine):
     return out
 
 
+def held(sheets, slots, full, P, where):
+    """Every grid must carry cloth in every row: a sheet that nothing hangs from moves unseen while its cloth goes with the body."""
+    for s in sheets:
+        rows = [int((full[:, slots[s.name][s.C * r:s.C * (r + 1)]].sum(1) > .3).sum()) for r in range(s.R)]; print("PRESOS", where, s.name, rows)
+        if min(rows) == 0: raise RuntimeError(f"{where}: no cloth hangs from a row of {s.name}: {rows}")
+
+
 def hang(sheets, slots, P, kind, robe, full):
     """Gives the free cloth to the grids. `robe`: how far a place is skirt (0…1); `full`: the weights of the body, changed in place."""
     for s in sheets:
@@ -129,7 +140,7 @@ def hang(sheets, slots, P, kind, robe, full):
 
 # ---------------------------------------------------------------- the net
 
-WOOL = SimpleNamespace(area=.35, air=1.2, front=.40, lee=.14, own=1.1, grip=.20, warp=2e-6, weft=2e-5, squeeze=1e-2, shear=2e-1, bend=.3, round=.15, loss=4.4, open=(.06, .60), tether=1.03, margin=.012, half=.6, passes=1, feet=True, skip=(), back=.003, lap=.03, calm=.9)
+WOOL = SimpleNamespace(area=.35, air=1.2, front=.40, lee=.14, own=1.1, bow=.76, wake=.36, grip=.20, warp=2e-6, weft=2e-5, squeeze=1e-2, shear=1e-2, drape=2e-1, bend=.3, round=.15, loss=4.4, open=(.06, .60), tether=1.03, margin=.012, half=.6, passes=1, feet=True, skip=(), back=.003, lap=.03, calm=.9)
 STEP, SUB = 1 / 60, 8
 
 
@@ -146,7 +157,7 @@ class Net:
             last = C if s.closed else C - 1
             for p in (0, 1): c = np.arange(p, last, 2); self.group(I[1:, c].ravel(), I[1:, (c + 1) % C].ravel(), wool.weft, wool.squeeze, np.repeat(self.pleat(s)[1:], len(c)))
             for a, b in ((0, 1), (1, 0)):
-                for p in (0, 1): c = np.arange(last); self.group(I[p:-1:2][:, (c + a) % C].ravel(), I[p + 1::2][:, (c + b) % C].ravel()[:len(I[p:-1:2][:, c].ravel())], wool.shear, wool.shear, 0)
+                for p in (0, 1): c = np.arange(last); self.group(I[p:-1:2][:, (c + a) % C].ravel(), I[p + 1::2][:, (c + b) % C].ravel()[:len(I[p:-1:2][:, c].ravel())], *[wool.shear if s.closed else wool.drape] * 2, 0)
             for p in (0, 1): r = np.array([k for k in range(R - 1) if k // 2 % 2 == p]); r.size and self.group(I[r].ravel(), I[r + 2].ravel(), wool.bend, wool.bend, 0)
             for p in (0, 1): c = np.array([k for k in range(C if s.closed else C - 2) if k // 2 % 2 == p]); c.size and self.group(I[1:, c].ravel(), I[1:, (c + 2) % C].ravel(), wool.round * 4, wool.round, np.repeat(self.pleat(s)[1:], len(c)))
             # Long threads that only pull when all the pleats between their ends are open: they carry a pull around the body at once.
@@ -188,7 +199,7 @@ def parts(b, f=1.0):
     def fixed(joint, step_): i = b.f.find(joint); return (b.w[i] @ np.linalg.inv(still[i]) @ np.append(still[i][:3, 3] + step_, 1))[:3]
     def way(joint): i = b.f.find(joint); return (b.w[i] @ np.linalg.inv(still[i]))[:3, :3]
     for s in ('Left', 'Right'):
-        H, K, A = b.at(s + 'UpLeg'), b.at(s + 'Leg'), b.at(s + 'Foot'); heel, ball = fixed(s + 'Foot', [0, -.050 * size, -.045 * f * size]), fixed(s + 'Foot', [0, -.060 * size, .105 * f * size]); out += [(H, K, .086 * size, .060 * size, way(s + 'UpLeg')), (K, A, .060 * size, .046 * size, way(s + 'Leg')), (A, heel, .046 * size, .036 * size, way(s + 'Leg')), (heel, ball, .036 * size, .034 * size, way(s + 'Leg'))]
+        H, K, A = b.at(s + 'UpLeg'), b.at(s + 'Leg'), b.at(s + 'Foot'); heel, ball = fixed(s + 'Foot', [0, -.050 * size, -.045 * f * size]), fixed(s + 'Foot', [0, -.060 * size, .105 * f * size]); out += [(H, K, .086 * size, .068 * size, way(s + 'UpLeg')), (K, A, .068 * size, .056 * size, way(s + 'Leg')), (A, heel, .054 * size, .042 * size, way(s + 'Leg')), (heel, ball, .036 * size, .034 * size, way(s + 'Leg'))]
     out.append((b.at('LeftUpLeg'), b.at('RightUpLeg'), .100 * size, .100 * size, way('Hips')))
     out.append((b.at('Spine'), b.at('Spine2'), .105 * size, .115 * size, way('Spine1')))
     for s in ('Left', 'Right'): A, B, C = b.at(s + 'Arm'), b.at(s + 'ForeArm'), b.at(s + 'Hand'); out += [(A, B, .052 * size, .046 * size, way(s + 'Arm')), (B, C, .046 * size, .040 * size, way(s + 'ForeArm')), (C, C + (C - B) * .55, .038 * size, .028 * size, way(s + 'Hand'))]
@@ -204,7 +215,7 @@ def simulate(net, frames, dt, loops=2, wind=(0, 0, 0), floor=0.0, before=60, sub
         near = net.nearest(X) if len(net.tail) else None; x = X; P0, P1 = put(M0), put(M1)
         for s in range(sub):
             t0, t1 = k0 + (k1 - k0) * s / sub, k0 + (k1 - k0) * (s + 1) / sub; caps = [(a0 + (a1 - a0) * t1, b0 + (b1 - b0) * t1, ra, rb, (a1 - a0) * (t1 - t0), (b1 - b0) * (t1 - t0), g0 + (g1 - g0) * t1) for (a0, b0, ra, rb, g0), (a1, b1, _, _, g1) in zip(c0, c1)]
-            N, A = net.normals(x); out_ = N * net.sign[:, None]; rel = air - V; flow = (air * out_).sum(1); share = np.where(flow < 0, w.front, w.lee); vn = (out_ * (air * share[:, None])).sum(1) * np.abs(flow); own = -(V * out_).sum(1); vv = own * np.abs(own) * w.own + vn; dv = .5 * w.air * A * vv * net.W * h; lim = np.abs((rel * out_).sum(1)) * .5; dv = np.clip(dv, -lim, lim); V = V + out_ * dv[:, None]; V[:, 1] -= 9.81 * h; V *= 1 - w.loss * h
+            N, A = net.normals(x); out_ = N * net.sign[:, None]; rel = air - V; flow = (air * out_).sum(1); share = np.where(flow < 0, w.front, w.lee); vn = (out_ * (air * share[:, None])).sum(1) * np.abs(flow); own = -(V * out_).sum(1); vv = own * np.abs(own) * w.own + vn; met = own + flow * np.where(flow < 0, w.bow, w.wake); vv = np.where(skirt_nodes, vv, met * np.abs(met) * w.own); dv = .5 * w.air * A * vv * net.W * h; lim = np.abs((rel * out_).sum(1)) * .5; dv = np.clip(dv, -lim, lim); V = V + out_ * dv[:, None]; V[:, 1] -= 9.81 * h; V *= 1 - w.loss * h
             old = x; x = x + V * h; x[net.pin] = (P0 + (P1 - P0) * t1)[net.pin]
             for i, j, l, far, cs, cl, wi, wj in net.groups * w.passes:
                 d = x[i] - x[j]; m = np.linalg.norm(d, axis=1) + 1e-12; over, less = m - far, m - l; C = np.where(over > 0, over, np.where(less < 0, less, 0)); a = np.where(over > 0, cl, cs) / (h * h); q = (C / ((wi + wj + a) * m))[:, None] * d; x[i] -= q * wi[:, None]; x[j] += q * wj[:, None]
