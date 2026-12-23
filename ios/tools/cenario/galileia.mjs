@@ -1,5 +1,5 @@
 // Assembles the towns around the lake with the original modules, for ios/tools/assar-galileia.mjs. The shells of the houses are
-// not here: the app builds them from the plans (Galilee/HouseShell.swift), as the web version does while the player walks.
+// not here: the app builds them from the plans (Homes/HouseBuilder.swift), as the web version does while the player walks.
 import {homes as core, market, coreStations, boxes, thresholds, terrain, towns} from '../gerar-galileia.mjs';
 import {root} from './gancho.mjs';
 

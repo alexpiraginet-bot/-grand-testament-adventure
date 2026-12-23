@@ -7,6 +7,7 @@ import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {isMainThread, parentPort, Worker, workerData} from 'node:worker_threads';
 import {crc32, deflateRawSync, deflateSync, inflateRawSync} from 'node:zlib';
 
+const RAISED = {casas: /^(Basalto|Terra batida e reboco|Vigas, vergas e ombreiras|Ramos e palha|Lajes dos pátios|Quarteirões distantes)/, any: /^(Cantos de basalto|Embasamento de pedra|Umbreiras talhadas|Postigos abertos)/};
 const PARTS = ['casas', 'porto', 'interior', 'feira', 'bairro', 'telhados', 'escadas', 'plantas', 'praia', 'seixos', 'oficios', 'chao'], MOVABLE = ['casas', 'porto', 'interior', 'feira', 'seixos'];
 const VERTEX = 24, INSTANCE = 32, CHUNK = 32;            // bytes, bytes, 32-bit words
 const FLAG = {casts: 1, receives: 2, sways: 4, door: 16, cover: 32, movable: 64, placed: 128};
@@ -106,6 +107,8 @@ async function bake(part) {
   const EDGE = 37, REACH = 670;
 
   for (const e of pieces) {
+    // The app raises the houses itself from the plans (GTACore/Homes).
+    if (RAISED[part]?.test(e.name) || RAISED.any.test(e.name)) continue;
     if (/^Casa \/ (rotor|lever|flame|embers|kernels)$/.test(e.name)) continue;
     if (BURNS.test(e.name)) {
       // Full strength here: the shader applies the hour and the flicker.

@@ -77,8 +77,7 @@ for (const [name, object] of await plants()) { const {mat, pack, flags} = read(o
 
 // The materials of what the app builds by itself: the shells of the houses and the cloth of the sail.
 const plain = (await import(new URL('src/village-geometry.ts', root).href)).material;
-const surfaces = Object.fromEntries([['stone', .9], ['wood', .64], ['earth', .37], ['reed', .69], ['paving', .83]].map(([key, strength]) => [key, material(plain(scene.maps[key], strength)).index]));
-surfaces.linen = material(linen).index;
+const surfaces = {linen: material(linen).index};
 
 /** Neighbours are kept together, so that the app only asks the chunks of the squares near the player. */
 const SQUARE = 128, bounds = c => { const f = new Float32Array(c.table.buffer), [x, z, r] = [f[19], f[21], f[22]]; return f[23] <= f[25] ? [...f.subarray(23, 27)] : [x - r, z - r, x + r, z + r]; };

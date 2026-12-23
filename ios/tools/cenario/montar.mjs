@@ -3,9 +3,11 @@ import {readFileSync} from 'node:fs';
 import {THREE, root} from './gancho.mjs';
 import {AT_THE_WELL, well} from './poco.mjs';
 import {animalFood} from './animais.mjs';
+import {fairground} from './feira.mjs';
 import {inTheWind} from './telhados.mjs';
 
 const load = name => import(new URL('src/' + name, root).href);
+const {rigging} = await import('./barcos.mjs');
 const FLEET = await load('harbor-fleet.ts');
 const json = path => JSON.parse(readFileSync(new URL(path, root)));
 
@@ -130,7 +132,7 @@ export async function assemble() {
       work.begin(p);
       work.end();
     }},
-  }, crafts: [...await crafts(work.group), ...boats(shore, harbor), ...await helmGear(shore, maps), ...await pastimes(town.terrain ?? terrain), ...await well(maps), ...await animalFood()]};
+  }, crafts: [...await crafts(work.group), ...boats(shore, harbor), ...await helmGear(shore, maps), ...await pastimes(town.terrain ?? terrain), ...await well(maps), ...await animalFood(), ...await fairground(maps)]};
 }
 
 /** The shapes that the app places itself: what stands on the workshop tables, each fragment of what breaks, and the catch of the net. */
@@ -168,18 +170,23 @@ async function pastimes(terrain) {
 function boats(shore, harbor) {
   const {BOATS, boatPose, SKIFF} = FLEET, found = [], m = new THREE.Matrix4(), kinds = new Map();
   const own = name => ({name: 'Barco / ' + name, object: shore.getObjectByName({remo: 'Remo com pá de cedro', prancha: 'Prancha de embarque', água: 'Contato dos cascos com a água'}[name])});
-  const part = o => /Velame/.test(o.name) ? 'vela' : 'casco', beside = (x, z, p) => Math.hypot(x - p.x, z - p.z) < .01;
+  const beside = (x, z, p) => Math.hypot(x - p.x, z - p.z) < .01;
   BOATS.forEach((plan, i) => {
     const pose = boatPose(plan, 0, i), key = plan.sail + plan.ink;
+    // The app builds the hulls (GTACore/Boats/Shipwright.swift): only mast, ropes and sail come from here.
+    const keep = (name, o, detail) => {
+      if (/Velame/.test(o.name)) found.push({name: name + ' vela', object: o});
+      else if (plan.sail !== 'bare') found.push({name: name + ' mastro', object: rigging(o, plan, detail)});
+    };
     harbor.update(0, pose);
     shore.updateMatrixWorld();
-    shore.traverse(o => { if (/^(Pranchas, remos|Velame)/.test(o.name) && beside(o.matrixWorld.elements[12], o.matrixWorld.elements[14], pose)) found.push({name: `Barco / ${i} ${part(o)}`, object: o}); });
+    shore.traverse(o => { if (/^(Pranchas, remos|Velame)/.test(o.name) && beside(o.matrixWorld.elements[12], o.matrixWorld.elements[14], pose)) keep(`Barco / ${i}`, o, true); });
     if (kinds.has(key)) return;
     kinds.set(key, i);
     harbor.update(0, {x: pose.x, z: pose.z + 80});
     shore.traverse(o => {
       if (!/^Frota ao longe/.test(o.name) || !o.visible) return;
-      for (let k = 0; k < o.count; k++) if (o.getMatrixAt(k, m), beside(m.elements[12], m.elements[14], pose)) found.push({name: `Barco / longe ${i} ${part(o)}`, object: o});
+      for (let k = 0; k < o.count; k++) if (o.getMatrixAt(k, m), beside(m.elements[12], m.elements[14], pose)) keep(`Barco / longe ${i}`, o, false);
     });
   });
   found.push(own('remo'), own('prancha'), own('água'));
@@ -189,7 +196,7 @@ function boats(shore, harbor) {
   found.push({name: 'Barco / cesto', object: harbor.basket.model(true)}, {name: 'Barco / cesto ao longe', object: harbor.basket.model(false)});
   harbor.carrier.update(0, 0, {x: 0, z: 0}, 'returned', new THREE.Group(), null, boatPose(BOATS[SKIFF], 0, SKIFF));
   found.push({name: 'Barco / alças', object: shore.getObjectByName('Alças de junco')});
-  if (found.length < BOATS.length + kinds.size || !BOATS[SKIFF]) throw Error('Faltam barcos no cenário: ' + found.map(f => f.name).join());
+  if (found.length < 2 * BOATS.filter(p => p.sail !== 'bare').length || !BOATS[SKIFF]) throw Error('Faltam barcos no cenário: ' + found.map(f => f.name).join());
   return found;
 }
 /** Tiller, forks and pole of the boats that he can borrow, and one board of the plank of the first pier. */

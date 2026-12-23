@@ -4,6 +4,7 @@ import {accessTrails} from '../../../src/galilee-access.ts';
 import {pierPlans} from '../../../src/lake-voyage-ports.ts';
 import {quayLayout} from '../../../src/lake-quay-layout.ts';
 import {roads, terrain, towns} from '../gerar-galileia.mjs';
+import {rigging} from './barcos.mjs';
 import {THREE, root} from './gancho.mjs';
 
 const load = name => import(new URL('src/' + name, root).href), away = {x: 9e4, z: 9e4};
@@ -57,7 +58,7 @@ export async function landings(maps, physics) {
     }
     const id = regionalBoatId(port), plan = regionalBoatPlan(port);
     for (const [detail, range] of [[true, 'perto'], [false, 'longe']]) for (const o of boatGeometry(plan, mats, detail, 379 + id - 41).children)
-      place(`Cais / barca ${id} ${range} ${/Velame/.test(o.name) ? 'vela' : 'casco'}`, o);
+      /Velame/.test(o.name) ? place(`Cais / barca ${id} ${range} vela`, o) : place(`Cais / barca ${id} ${range} mastro`, rigging(o, plan, detail));
 
     rig.update(port.site, pilot, {...port.site, y: 0, roll: 0, yaw: 0, pitch: 0}, 0);
     const dock = water.getObjectByName(port.site.label);
