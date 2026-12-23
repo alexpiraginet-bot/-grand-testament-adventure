@@ -94,7 +94,8 @@ public final class Hearths {
         let wick = m.kind == .lamp, out = wick ? 0 : 0.48, up = (wick ? 0.797 : 0.21) + 0.08
         let halo = Float3(Float(m.x + sin(m.rot) * out), Float(m.y + up), Float(m.z + cos(m.rot) * out))
         let at = wick ? halo + Float3(0, 0.14, 0) : halo + Float3(Float(sin(m.rot) * 0.31), 0, Float(cos(m.rot) * 0.31))
-        return (at, Float((wick ? 3.4 : 1.8) * Self.flicker(m, time)), Halo(at: halo, size: 0.56, look: [0, 0.6, 0, 0]))
+        let height = wick ? life.flame : 1
+        return (at, Float((wick ? 3.4 : 1.8) * height * Self.flicker(m, time)), Halo(at: halo, size: Float(0.56 * (0.35 + 0.65 * height)), look: [0, 0.6, 0, 0]))
     }
 
     /// How strongly the lamps of the doors, their light on the walls and the lamps of the piers burn.

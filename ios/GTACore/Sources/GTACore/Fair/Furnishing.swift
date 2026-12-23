@@ -5,7 +5,7 @@ import Foundation
 struct Furnishing {
     let stations: [Station], dressing: Dressing, boats: [Vec2], fairs: [Fairway]
 
-    init(_ t: Terrain, _ s: SceneryFile.Solids, homes: [Building], routes: [Segment], free: [Segment] = [], dwellings: [Dwelling] = [], galilee: Galilee?) {
+    init(_ t: Terrain, _ s: SceneryFile.Solids, homes: [Building], routes: [Segment], free: [Segment] = [], dwellings: [Dwelling] = [], galilee: Galilee?, home: Dwelling? = nil) {
         var f = Furnisher(t, seed: 1163)
         let points = t.meta.points, start = WorldMeta.point(points.start), beach = WorldMeta.point(points.beach)
         func boxes(_ lists: [[[Double]]]) -> [Obstacle] { lists.flatMap { $0.map(Obstacle.init(baked:)) } }
@@ -66,6 +66,8 @@ struct Furnishing {
         for t in galilee?.towns ?? [] { f.flights(t.homes, every: 3) }
         // Fewer on the way of the fishermen than in the market.
         fairs = [Fairway(way: way, length: 320)] + towns + [Fairway(way: beyond, length: 440, gap: 5.5, clear: calls.map(\.at))]
+        // Last, so that the numbers of all other loose things stay.
+        if let home { HomeHouse.furnish(home, &f.dressing) }
         (stations, dressing, boats) = (f.stations, f.dressing, f.boats)
     }
 

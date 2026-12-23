@@ -94,6 +94,9 @@ public struct Climate {
         left = w.length.1
     }
 
+    /// It will change within these seconds.
+    mutating func hasten(_ seconds: Double) { left = min(left, seconds) }
+
     private mutating func turn() {
         var share = random.next()
         let list = weather.next

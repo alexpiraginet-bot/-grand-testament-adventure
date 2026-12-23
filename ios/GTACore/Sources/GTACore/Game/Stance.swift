@@ -70,9 +70,11 @@ extension GameSimulation {
         s.motion.isLoaded = carrying
         s.motion.bump = shove.power * max(0, 1 - shove.age / 0.5)
         s.motion.seat = rest.pose.map { .init(weight: $0.weight, surface: $0.surface, inset: $0.inset, isPadded: $0.padded) }
+        if let p = bed?.pose { s.motion.seat = .init(weight: p.weight, surface: p.surface, inset: p.inset, isPadded: p.padded) }
+        s.lying = bed?.lying
         s.motion.roof = roofs.ascent.pose.map(Self.rungs)
 
-        let mayTurn = !isAboveStreet && !isRiding && !rest.isActive && !wet && !motion.wet && !onBoard
+        let mayTurn = !isAboveStreet && !isRiding && !rest.isActive && bed?.isActive != true && !wet && !motion.wet && !onBoard
         s.courtesy = mayTurn ? talk.courtesy : nil
         s.handsAreTaken = s.held != nil || s.gesture != nil || animals?.care.isGesturing == true || animals?.petting != nil || draw.hands != nil
         s.skipping = skipping.armTime

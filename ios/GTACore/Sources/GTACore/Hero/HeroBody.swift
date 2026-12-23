@@ -38,6 +38,8 @@ public struct HeroPoseState {
     public var petting: PettingHand?
     /// A table or a seat of the Temple that he turns over.
     public var heave: Heave?
+    /// On the bed of his house.
+    public var lying: Lying?
     /// How loud he is just now, 0…1, and the place in the world he looks at.
     public var speech = 0.0, gaze: Point3?
     /// The air around him, metres a second, for his clothes.
@@ -66,7 +68,7 @@ public final class HeroBody {
     var showsWeight = true
     private let posture: HeroPosture?, feet: FootPlacement?, hands: HandworkPose?
     private let motion: MotionPose?, skip: SkippingPose?, polite: PolitePose?, home: DomesticPose?
-    private let saddle: RidingPose?, well: WellPose?, petting: PettingPose?, heave: HeavePose?
+    private let saddle: RidingPose?, well: WellPose?, petting: PettingPose?, heave: HeavePose?, sleep: SleepPose?
     /// Only the bodies of the character workshop have joints in their clothes and in their face.
     private let cloth: ClothChains?, face: Face?
     private let named: (ankles: [Joint], balls: [Joint], wrists: [Joint], knuckles: [Joint], head: Joint, neck: Joint, hips: Joint)
@@ -110,6 +112,7 @@ public final class HeroBody {
         well = WellPose(rig)
         petting = PettingPose(rig)
         heave = HeavePose(rig)
+        sleep = SleepPose(rig)
         let bind = model?.makeRig()
         cloth = bind.flatMap { ClothChains(rig, bind: $0) }
         face = bind.flatMap { Face(rig, bind: $0) }
@@ -142,6 +145,7 @@ public final class HeroBody {
 
     func update(_ dt: Double, _ s: HeroPoseState) {
         // From the last layer to the first, each gives back what it found. The rider and the heave also moved the root.
+        sleep?.restore()
         heave?.restore()
         well?.restore()
         petting?.restore()
@@ -170,11 +174,12 @@ public final class HeroBody {
         well?.brace(s.kerb)
         petting?.apply(s.petting)
         heave?.apply(s.heave)
+        sleep?.apply(dt, s.lying)
         // The clothes follow what the body did, the eyes where the head came to.
         cloth?.update(dt, wind: s.wind)
         if let face {
             rig.root.refresh()
-            face.update(dt, speech: s.speech, gaze: s.gaze)
+            face.update(dt, speech: s.speech, closed: s.lying?.sleep ?? 0, gaze: s.gaze)
         }
         mark()
     }

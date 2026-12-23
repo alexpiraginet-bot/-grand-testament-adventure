@@ -79,6 +79,10 @@ struct Village {
         var list = file.body.subdata(in: file.instances)
         furniture.instances.withUnsafeBytes { list.append(contentsOf: $0) }
         withUnsafeBytes(of: Instance(x: 0, y: 0, z: 0, turn: 0)) { list.append(contentsOf: $0) }
+        // What his house replaces leaves the baked list.
+        for c in dressing.cleared(file) {
+            withUnsafeBytes(of: c.instance) { list.replaceSubrange(c.index * SceneryFile.instanceStride..<(c.index + 1) * SceneryFile.instanceStride, with: $0) }
+        }
         instances = try list.withUnsafeBytes(buffer)
 
         let blank = try images.plain([255, 255, 255, 255]), flat = try images.plain([128, 128, 255, 255])

@@ -273,8 +273,13 @@ struct MapPage: View {
                 shape.closeSubpath()
             case .board, .dock, .port: shape.addRoundedRect(in: CGRect(x: p.x - 6, y: p.y - 6, width: 12, height: 12), cornerSize: CGSize(width: 3, height: 3))
             case .fisher, .mount, .town: shape.addEllipse(in: CGRect(x: p.x - 6, y: p.y - 6, width: 12, height: 12))
+            case .home:
+                // A house with its door.
+                shape.addLines([CGPoint(x: p.x - 9, y: p.y - 1), CGPoint(x: p.x, y: p.y - 10), CGPoint(x: p.x + 9, y: p.y - 1), CGPoint(x: p.x + 6, y: p.y - 1), CGPoint(x: p.x + 6, y: p.y + 8),
+                                CGPoint(x: p.x - 6, y: p.y + 8), CGPoint(x: p.x - 6, y: p.y - 1)])
+                shape.closeSubpath()
             }
-            c.fill(shape, with: .color(m.kind == .fisher ? Theme.gold : Theme.onAction))
+            c.fill(shape, with: .color(m.kind == .fisher || m.kind == .home ? Theme.gold : Theme.onAction))
             c.stroke(shape, with: .color(Theme.action), lineWidth: 1.5)
         }
     }
@@ -296,6 +301,7 @@ struct MapPage: View {
             guard isSeen(p) else { continue }
             marks.append(p)
             // The names of the towns help from afar, where the streets are too small to be read.
+            if m.kind == .home, f.pointsPerMetre > 0.3 { labels.append((m.pin.label, p)) }
             if m.kind == .town, f.pointsPerMetre < 0.55 { labels.append((m.pin.label.replacingOccurrences(of: "Praça de ", with: ""), p)) }
         }
         if f.pointsPerMetre < 0.2 {

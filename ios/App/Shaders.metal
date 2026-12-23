@@ -29,6 +29,11 @@ struct Frame {
     float4 porch;        // the same for its porch
     float4 yard;         // the same for the whole house
     float4 eaves;        // height of the underside of both slabs, of the floor, and of the terrace
+    float4 noon;         // where the bright spot of the day's sky stands
+    float4 dusk;         // the same for the low sun; 1 when it is that of the morning
+    float4 moon;         // the same for the night
+    float4 doorway;      // where the light of the day enters the room he is in, and its strength
+    float4 daylight;     // its colour
 };
 
 /// At ten kilometres from the village a float has steps of one millimetre. Both matrices start at `origin`, near the eye.
@@ -160,12 +165,21 @@ static float3 bounced(float3 albedo, float3 n, constant Frame &f) {
     return albedo / M_PI_F * f.sunColor.rgb * float3(1.0, 0.86, 0.68) * (0.17 * f.sun.y * saturate(0.5 - 0.7 * dot(n, f.sun.xyz)));
 }
 
-/// The fire of the room, as the point light of src/village-furnishings.ts: nothing beyond 4.6 m.
+/// What the open passage gives to the room behind it. It is wide, so its light also reaches a little around a corner.
+static float3 throughDoor(float3 albedo, float3 n, float3 world, constant Frame &f) {
+    if (f.doorway.w <= 0 || world.y > f.eaves.x || !within(world.xz, f.roof, f)) return 0;
+    float3 l = f.doorway.xyz - world;
+    float d = max(length(l), 0.6);
+    return albedo / M_PI_F * f.daylight.rgb * (f.doorway.w * saturate(dot(n, l / d) * 0.7 + 0.3) * pow(d, -1.4f));
+}
+
+/// The fire of the room, as the point light of src/village-furnishings.ts: nothing beyond 4.6 m. By day also the passage.
 static float3 hearth(float3 albedo, float3 n, float3 world, constant Frame &f) {
-    if (f.lamp.w <= 0) return 0;
+    float3 day = throughDoor(albedo, n, world, f);
+    if (f.lamp.w <= 0) return day;
     float3 l = f.lamp.xyz - world;
     float d = max(length(l), 0.1), fade = saturate(1 - pow(d / 4.6f, 4.0f));
-    return albedo / M_PI_F * float3(1, 0.3712, 0.0823) * (f.lamp.w * saturate(dot(n, l / d)) * pow(d, -1.83f) * fade * fade);
+    return day + albedo / M_PI_F * float3(1, 0.3712, 0.0823) * (f.lamp.w * saturate(dot(n, l / d)) * pow(d, -1.83f) * fade * fade);
 }
 
 /// The air of the lake: haze over the hills and, by day, the dust of the streets, which glows towards the sun.
@@ -247,7 +261,7 @@ static float3 beforeFilm(float3 c) {
 /// `panoramicSky` of src/harbor-sky.ts: three skies in one picture, night below, each turned so that its own light
 /// stands where the scene is lit from.
 static float3 skyColor(float3 d, constant Frame &f, texture2d<float> atlas, float softness, bool stars) {
-    const float3 noon = normalize(float3(-0.760, 0.560, -0.204)), dusk = normalize(float3(-0.88, 0.231, 0.33)), moonward = normalize(float3(0.58, 0.234, 0.71));
+    const float3 noon = f.noon.xyz, dusk = f.dusk.xyz, moonward = f.moon.xyz;
     const float turn = 2 * M_PI_F;
     float y = saturate(d.y), edge = pow(1 - y, 7), u = atan2(d.z, -d.x) / turn;
     float latitude = clamp(asin(clamp(d.y, -1.0, 1.0)) * 2 / M_PI_F, 0.004, 0.996);
@@ -265,7 +279,8 @@ static float3 skyColor(float3 d, constant Frame &f, texture2d<float> atlas, floa
         float2 at = float2(u + 0.107 + atan2(dusk.z, dusk.x) / turn, 1 - (latitude + 1) / 3);
         float3 low = atlas.sample(skySampler, at, level(softness)).rgb;
         float sun = saturate(dot(d, dusk));
-        color += f.sky.y * (low * mix(float3(1.22, 0.62, 0.41), float3(0.77, 0.55, 0.81), smoothstep(0.07, 0.83, y))
+        float3 near = mix(float3(1.22, 0.62, 0.41), float3(1.14, 0.78, 0.62), f.dusk.w), high = mix(float3(0.77, 0.55, 0.81), float3(0.70, 0.70, 0.98), f.dusk.w);
+        color += f.sky.y * (low * mix(near, high, smoothstep(0.07, 0.83, y))
                             + float3(1, 0.365, 0.085) * (pow(sun, 8) * 0.24 + pow(sun, 105) * 0.36) + float3(0.72, 0.28, 0.06) * edge * 0.27
                             + float3(1, 0.63, 0.29) * pow(sun, 2800) * 0.32 + float3(1, 0.84, 0.64) * smoothstep(0.99998, 0.999995, sun));
     }

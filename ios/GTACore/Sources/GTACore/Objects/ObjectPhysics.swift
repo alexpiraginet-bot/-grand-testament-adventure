@@ -264,10 +264,13 @@ public final class ObjectPhysics {
     private static func key(_ i: Int, _ j: Int) -> Int { i + 65536 * j }
     private static func cell(_ v: Double) -> Int { Int(floor(v / enterRange)) }
 
-    private func store(_ o: LooseObject) {
+    func store(_ o: LooseObject) {
         cells[Self.key(Self.cell(o.position.x), Self.cell(o.position.z)), default: []].append(o)
         dirty = true
     }
+
+    /// Takes it out of the list of its place, before it is put somewhere else.
+    func forget(_ o: LooseObject) { cells[Self.key(Self.cell(o.position.x), Self.cell(o.position.z))]?.removeAll { $0 === o } }
 
     /// It broke: nothing of it is left in the engine, nor in the way of the hero.
     func takeAway(_ o: LooseObject) {

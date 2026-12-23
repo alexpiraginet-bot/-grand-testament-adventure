@@ -22,8 +22,8 @@ extension Fixture.Kind {
 public enum VillageMap {
     /// The playable side of a counter.
     static func pin(_ s: Station, delivery: Bool = false) -> MapPin { MapPin(at: Vec2(s.approach.x, s.approach.z), label: (delivery ? "Entrega · " : "") + s.name) }
-    static func pin(_ h: Dwelling) -> MapPin { MapPin(at: buildingPoint(h.plan, h.gate.x, h.plan.d / 2 + 0.62), label: "Casa \(h.id + 1)") }
-    static func pin(_ h: Dwelling, _ f: Fixture) -> MapPin { MapPin(at: buildingPoint(h.plan, f.x, f.z), label: "\(f.kind.name) · Casa \(h.id + 1)") }
+    static func pin(_ h: Dwelling) -> MapPin { MapPin(at: buildingPoint(h.plan, h.gate.x, h.plan.d / 2 + 0.62), label: h.name) }
+    static func pin(_ h: Dwelling, _ f: Fixture) -> MapPin { MapPin(at: buildingPoint(h.plan, f.x, f.z), label: "\(h.isHis && f.kind == .mat ? "Mesa" : f.kind.name) · \(h.name)") }
 
     /// The house of a tapped roof, the stall or the ground.
     public static func pick(_ p: Vec2, _ game: GameSimulation, pointsPerMetre: Double) -> MapPin? {
@@ -45,7 +45,7 @@ public enum VillageMap {
         let here = game.hero.pos
         func nearest(_ list: [MapPin]) -> MapPin? { list.min { distance($0.at, here) < distance($1.at, here) } }
         func stall(_ kind: Service) -> MapPin? { nearest((game.market?.stations ?? []).filter { $0.kind == kind }.map { pin($0) }) }
-        func fixture(_ kind: Fixture.Kind) -> MapPin? { nearest(game.world.physics.homes.flatMap { h in h.fixtures.filter { $0.kind == kind }.map { pin(h, $0) } }) }
+        func fixture(_ kind: Fixture.Kind) -> MapPin? { nearest(game.world.physics.homes.flatMap { h in h.fixtures.filter { $0.kind == kind && !(kind == .mat && h.isHis) }.map { pin(h, $0) } }) }
         switch to {
         case .grains: return stall(.grains)
         case .well: return stall(.well)

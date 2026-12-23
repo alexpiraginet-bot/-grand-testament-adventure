@@ -12,6 +12,7 @@ Versão nativa em Swift e Metal. O primeiro episódio e a Galileia aberta já es
 | Primeiro episódio | descer à praia, chamar Simão e André, chamar Tiago e João; os quatro seguem Jesus |
 | Mundo | Cafarnaum, Magdala, Tiberíades, Corazim, Betsaida e Genesaré com casas de pedra, praças, feira, praia, estradas, gente e relva de primavera |
 | Física | andar com peso e equilíbrio, objetos soltos no Jolt, vasos que quebram, tecido das roupas, panos, toldos, redes e barcos |
+| Casa e dia | casa de Jesus em Cafarnaum com cama, mesa, bacia e ferramentas; o dia corre de manhã a noite, as bancas fecham, as ruas esvaziam, ele dorme e a vila recomeça. Visto só em fotos da prévia do PC |
 | Tempo | bom, vento, nublado, chuva e temporal; um só vento move plantas, panos, lago, velas, objetos leves e som |
 | Imagem nova | casas, relva, praças, poço, Templo, mapa e as cores novas das roupas e o cais de Magdala e a cor de filme **vistos no Metal do simulador** (commit `a4efc25`); a noite com lua, os seixos até a água e a luz que o chão devolve aos rostos, por enquanto, só em fotos da prévia do PC |
 | Herói e discípulos no app | **não executados** num iPhone nem no simulador: as malhas são privadas e o runner é público |

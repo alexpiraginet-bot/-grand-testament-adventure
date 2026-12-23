@@ -144,7 +144,7 @@ public final class RoofVisit {
                     "A subida e a descida são automáticas. Use a ação para voltar.")
         }
         guard let terrace else { return nil }
-        return (town, "Casa \(terrace.home + 1)", crossing.available(hero.pos, motion) != nil
+        return (town, physics.doors[terrace.home]?.home.name ?? "Casa \(terrace.home + 1)", crossing.available(hero.pos, motion) != nil
             ? "Para saltar até a casa em frente, corra e pule da beirada ou escolha Cruzar o vão."
             : "Aproxime-se do alto da escada para descer. Você também pode pular da borda.")
     }

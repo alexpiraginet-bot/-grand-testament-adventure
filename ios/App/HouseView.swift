@@ -53,6 +53,8 @@ final class HouseView {
     private var retired: [(frame: Int, mesh: HouseAssets.Mesh)] = []
     private let builder = DispatchQueue(label: "casas", qos: .userInitiated)
     private var frame = 0, isFirst = true, hero = Vec2(0, 0)
+    /// The blanket of his bed, which changes its shape.
+    var blanket: HouseAssets.Mesh? { didSet { if let oldValue { retired.append((frame, oldValue)) } } }
 
     init(_ assets: HouseAssets, device: MTLDevice, look: Look, frames: Int) { (self.assets, self.device, self.look, self.frames) = (assets, device, look, frames) }
 
@@ -110,6 +112,7 @@ final class HouseView {
             let away = hypot(Double(m.plain.center.x) - hero.x, Double(m.plain.center.z) - hero.z)
             if away < (stage == .shadow ? 150 : assets.sectors.reach) { put(away < 60 && stage != .mirror ? m.fine : m.plain) }
         }
+        if stage != .mirror, let blanket, hypot(Double(blanket.center.x) - hero.x, Double(blanket.center.z) - hero.z) < 24, visible(blanket.center, blanket.radius) { put(blanket) }
         for (i, b) in assets.sectors.blocks.enumerated() {
             guard let level = b.detail, stage != .shadow || level != .far else { continue }
             func own(_ d: HouseDetail) -> HouseAssets.Mesh? { walls[.init(block: i, detail: d)] }

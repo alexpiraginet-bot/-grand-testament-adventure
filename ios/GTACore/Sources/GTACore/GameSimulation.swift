@@ -18,6 +18,8 @@ public struct Cafarnaum {
     public let galilee: Galilee?
     /// The market of the street and the gear on the beach, with the baked village only.
     let furnishing: Furnishing?
+    /// Where he lives, with the baked village only.
+    public let home: Dwelling?
     public let ports: [RegionalPort]
 
     /// `scenery`: stalls, walls, trees and the harbour, which only the baked village knows. The loose objects are not here:
@@ -32,15 +34,19 @@ public struct Cafarnaum {
         terrain = t
         self.episode = try decoder.decode(EpisodeData.self, from: episode)
         self.routes = routes
-        homes = lots.enumerated().map { planDwelling(t, $0.element, id: $0.offset) }
+        var homes = lots.enumerated().map { planDwelling(t, $0.element, id: $0.offset) }
         let solids = scenery?.solids
         self.solids = solids
+        let own = solids == nil ? nil : HomeHouse.choose(homes, start: WorldMeta.point(world.points.start))
+        if let own { homes[own] = HomeHouse.settled(homes[own]) }
+        self.homes = homes
+        home = own.map { homes[$0] }
         // The ground grows before anything asks for its edges.
         let galilee = try region.map { try Galilee(t, field: $0.field, roads: $0.roads, places: $0.places, relief: $0.relief, beyond: $0.beyond) }
         self.galilee = galilee
         // The feet of the ladders and the run over the low walls stay free of goods.
         let free = RoofLadder.yards(homes) + StoneWalls.lanes((solids?.stones ?? []).map(Obstacle.init(baked:)))
-        furnishing = solids.map { [galilee, homes] in Furnishing(t, $0, homes: lots, routes: routes, free: free, dwellings: homes, galilee: galilee) }
+        furnishing = solids.map { [galilee, homes, home] in Furnishing(t, $0, homes: lots, routes: routes, free: free, dwellings: homes, galilee: galilee, home: home) }
         let physics = VillagePhysics(t, homes: homes + (galilee?.homes ?? []), extras: ((solids?.village ?? []) + (solids?.trees ?? [])).map(Obstacle.init(baked:))
             + (galilee?.stations.flatMap(\.colliders) ?? []) + (furnishing?.dressing.solids ?? []))
         self.physics = physics
@@ -103,6 +109,8 @@ public final class GameSimulation {
         case well(WellVisit.Action), rope(WellDraw.Action), roof(RoofVisit.Action), animal(AnimalAction)
         /// An errand between the towns at a counter, and the windlass of a pier, by their names.
         case journey(String), hoist(String)
+        /// The bed of his house.
+        case bed(BedAction)
     }
 
     public let world: Cafarnaum
@@ -183,7 +191,9 @@ public final class GameSimulation {
     var footing = SafeFooting(), keptAt = Vec2(0, 0), sinceKept = 0.0
     /// The place of the visit was written.
     public internal(set) var isKept = true
-    public private(set) var light = DayLight()
+    public internal(set) var light = DayLight()
+    /// The hour, the days and his house.
+    public let home: HomeLife
     /// Wind, clouds and rain. With `hasWeather` off it is always the breeze for which the original was made.
     public var climate = Climate() { didSet { swell.chop = climate.air.chop } }
     /// Height of the waves now, for what was made before the weather.
@@ -217,6 +227,7 @@ public final class GameSimulation {
     public internal(set) var wake: SwimWake
     /// Sitting on a bench, and skipping a stone over the lake.
     public let rest: BenchRest
+    public let bed: BedRest?
     public let skipping: StoneSkipping
 
     var shown: CameraPose?
@@ -235,8 +246,12 @@ public final class GameSimulation {
         self.people = people
         life = Household(world.physics, isRegional: world.galilee != nil)
         life.bind(save.id, village)
-        light = DayLight(life.period)
+        home = HomeLife(world.home)
+        home.bind(save.id, village, period: life.period)
+        light = DayCourse.light(at: home.clock.hour)
         market = people.map { [life] in MarketPlay($0.market, life) }
+        market?.isClosed = { [weak people] in people?.crowd.isClosed($0) == true }
+        market?.day = home.clock.day
         region = world.galilee.map { [market] in OpenRegion(world, $0, market: market, catalog: people?.catalog, isDetailed: isDetailed) }
         region?.journey?.bind(save.id, village)
         // The wider land came later: it keeps the places that were saved in the region.
@@ -262,6 +277,7 @@ public final class GameSimulation {
         rig = world.quay?.piers.first.map { HelmRig(.init(x: $0.x, z: $0.z, length: $0.length, half: $0.half, top: $0.top)) }
         ride?.busy = { [weak people] in people?.crowd.occupied($0, $1, radius: 0.3) == true }
         rest = BenchRest(world.physics)
+        bed = world.home.map { [physics = world.physics] in BedRest($0, physics) }
         skipping = StoneSkipping(world.terrain)
         skipping.bind(village)
         wake = SwimWake(world.terrain) { [swell] in lakeSurface($0, $1, time: $2, depth: -world.terrain.heightAt($0, $1), chop: swell.chop) }
@@ -292,6 +308,7 @@ public final class GameSimulation {
         }
         let edge: (Double, Double) -> Bool = { !world.terrain.inside($0, $1, margin: Self.margin) }
         rest.busy = { [weak people, quay = world.quay, unowned self] x, z in edge(x, z) || self.region?.blocked(x, z, self.ride) == true || quay?.occupied(x, z) == true || people?.crowd.occupied(x, z, radius: 0.34) == true }
+        bed?.busy = { [weak people] x, z in people?.crowd.occupied(x, z, radius: bodyRadius) == true }
         skipping.clear = { [weak self, weak people, quay = world.quay, physics = world.physics] x, z in
             if edge(x, z) || physics.blocked(x, z, radius: 0.32) || people?.crowd.occupied(x, z, radius: 0.68) == true { return false }
             return world.deck(x, z) == nil && self?.region?.blocked(x, z, self?.ride) != true && quay.map { !$0.occupied(x, z) && !$0.hull(x, z, from: Vec2(1e6, 0)) } ?? true
@@ -393,6 +410,7 @@ public final class GameSimulation {
         wellCamera.reset()
         patCamera?.reset()
         rest.reset()
+        bed?.reset()
     }
 
     public func canStand(_ p: Vec2) -> Bool {
@@ -477,7 +495,7 @@ public final class GameSimulation {
         life.tick(dt, hero.pos)
         tasks.tick()
         market?.tick(dt)
-        light.update(life.period, dt)
+        passTime(dt)
         if hasWeather { climate.update(dt, mayTurn: hasFreeHands) }
         ride?.blow = climate.air.onSails
         people?.crowd.hurry = smoothstep(climate.air.rain, 0.1, 0.6)
@@ -517,6 +535,7 @@ public final class GameSimulation {
     public func checkpoint(now: Double) -> Save {
         save.updatedAt = now
         handwork?.persist()
+        home.persist()
         // A visit has a place of its own. That of the mission waits for him.
         if isVisiting { keepPlace(); return save }
         let open = missions.phase == .play || missions.phase == .line

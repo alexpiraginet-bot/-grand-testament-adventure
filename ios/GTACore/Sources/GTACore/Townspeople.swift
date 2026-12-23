@@ -52,6 +52,12 @@ public final class Townspeople {
     /// In the order of `crowd.near`, nearest first, without the ones hidden behind walls.
     public private(set) var drawn: [DrawnPerson] = []
 
+    /// The hour that the people live by, and who was asked last. Nil: always the hours of the day.
+    var hour: Double?, turn = 0
+    /// False until everybody is where the hour wants him.
+    var isSettled = false
+    private(set) lazy var wayHome = WayHome(physics)
+
     private struct Entry { let actor: PersonActor; var visible = true; var next = 0.0 }
     private let physics: VillagePhysics
     private let figures: [PersonFigure], later: [String: PersonFigure]
@@ -83,6 +89,7 @@ public final class Townspeople {
         let dx = eye.x - lastEye.x, dy = eye.y - lastEye.y, dz = eye.z - lastEye.z
         let cut = dx * dx + dy * dy + dz * dz > (dt == 0 ? 0.03 * 0.03 : 1)
         lastEye = eye
+        if let hour, dt > 0 { keepHours(hour, dt, player: player, eye: eye) }
         crowd.update(player: player, dt: dt, companions: companions, eye: Vec2(eye.x, eye.z), inLane: !crowd.isAbove(physics, player, feetY), way: way)
         let wanted = Set(crowd.near.map(\.id))
         for id in active.keys where !wanted.contains(id) { active[id] = nil }
@@ -97,7 +104,10 @@ public final class Townspeople {
                 e.visible = sees(eye, r, r.height) || sees(eye, r, 0.79)
             }
             active[r.id] = e
-            if e.visible { drawn.append(pose(r, e.actor, dt, hypot(r.pos.x - eye.x, r.pos.z - eye.z))) }
+            if e.visible {
+                drawn.append(pose(r, e.actor, dt, hypot(r.pos.x - eye.x, r.pos.z - eye.z)))
+                if let fade = wayHome.fade(r.id) { drawn[drawn.count - 1].fade = Float(fade) }
+            }
         }
         return drawn
     }
@@ -110,7 +120,7 @@ public final class Townspeople {
         return later[id] ?? PersonCatalog.cast.firstIndex(of: id).map { figures[$0] } ?? figures[r.model]
     }
 
-    private func sees(_ eye: Point3, _ r: Resident, _ up: Double) -> Bool { physics.ray(eye, Point3(r.pos, y: r.y + up), radius: 0.015) == 1 }
+    func sees(_ eye: Point3, _ r: Resident, _ up: Double) -> Bool { physics.ray(eye, Point3(r.pos, y: r.y + up), radius: 0.015) == 1 }
 
     private func pose(_ r: Resident, _ actor: PersonActor, _ dt: Double, _ distance: Double) -> DrawnPerson {
         let figure = actor.figure.spec.id

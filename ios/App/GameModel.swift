@@ -37,6 +37,8 @@ struct HUDState: Equatable {
     var place = "", coordinates = "", reference = ""
     /// The title of the passage is on the screen.
     var isOpening = false
+    /// He sleeps: how dark it is between the room and the sky, the hour that goes by and the day it belongs to.
+    var isAsleep = false, veil = 0.0, night = "", day = ""
 }
 
 /// What the pages of the menu show, read once when it opens and after each change.
@@ -90,6 +92,9 @@ struct Diagnostics {
     /// `-diagnostico-hora sunset` starts the world alone at that time of day, with the lamps of the houses lit.
     static let period: SunPeriod? = withoutHero ? arguments.firstIndex(of: "-diagnostico-hora")
         .flatMap { arguments.indices.contains($0 + 1) ? SunPeriod(rawValue: arguments[$0 + 1]) : nil } : nil
+    /// `-diagnostico-hora 13.5` starts at that hour and lets the day go on. Without a number the light stands still, for pictures that can be compared.
+    static let hour: Double? = withoutHero ? arguments.firstIndex(of: "-diagnostico-hora")
+        .flatMap { arguments.indices.contains($0 + 1) ? Double(arguments[$0 + 1]) : nil } : nil
     /// `-diagnostico-tempo squall` keeps this weather: fair, windy, overcast, rain or squall.
     static let weather: Weather? = withoutHero ? arguments.firstIndex(of: "-diagnostico-tempo")
         .flatMap { arguments.indices.contains($0 + 1) ? Weather(rawValue: arguments[$0 + 1]) : nil } : nil
@@ -128,6 +133,10 @@ private enum Preferences {
     static var weather: String {
         get { store?.string(forKey: "gta:ios:tempo") ?? "" }
         set { store?.set(newValue, forKey: "gta:ios:tempo") }
+    }
+    static var dayPasses: Bool {
+        get { store?.object(forKey: "gta:ios:dia") as? Bool ?? (!Diagnostics.isActive || Diagnostics.hour != nil) }
+        set { store?.set(newValue, forKey: "gta:ios:dia") }
     }
     static var quality: Int {
         get { store?.object(forKey: "gta:ios:qualidade") as? Int ?? -1 }
@@ -183,6 +192,8 @@ final class GameModel: Thumbs {
     /// -1 lets the device decide.
     /// The weather that the player chose, or none: then it turns by itself.
     var weather = Preferences.weather { didSet { Preferences.weather = weather; game?.climate.held = Weather(rawValue: weather) } }
+    /// Off, only a rest leads from the morning to the sunset and the night.
+    var dayPasses = Preferences.dayPasses { didSet { Preferences.dayPasses = dayPasses; game?.home.isFixed = !dayPasses } }
     var quality = Preferences.quality { didSet { Preferences.quality = quality } }
 
     /// The camera of a film instead of the one that follows him.
@@ -251,6 +262,7 @@ final class GameModel: Thumbs {
                 game.bring(assets.animals.models)
                 game.gather(assets.friends.mapValues(\.model))
                 if let period = Diagnostics.period { game.life.show(period) }
+                if let hour = Diagnostics.hour { game.home.set(hour) }
                 if let weather = Diagnostics.weather { game.climate.jump(to: weather); game.climate.held = weather }
                 struct Notices: Decodable { let blivre: String }
                 return try Loaded(game: game, assets: assets, writable: writable, habitats: scenery.habitats,
@@ -268,6 +280,7 @@ final class GameModel: Thumbs {
             canResumeVisit = loaded.game.canResumeVisit
             isTempleDone = loaded.game.save.progress(Self.templeEpisode).completions > 0
             loaded.game.sensitivity = sensitivity
+            loaded.game.home.isFixed = !dayPasses
             if Diagnostics.weather == nil, let weather = Weather(rawValue: weather) { loaded.game.climate.held = weather }
             sheet = MapSheet(loaded.game)
             let speaker = SoundOutput(habitats: loaded.habitats)
@@ -360,7 +373,7 @@ final class GameModel: Thumbs {
                           hero: .init(position: Point3(x: game.hero.pos.x, y: game.motion.y, z: game.hero.pos.z), heading: game.hero.heading, walkTime: game.walkTime,
                                       walkWeight: game.walkWeight, joints: game.joints, folds: game.folds),
                           doors: doors, rings: game.contacts.rings, objects: objects, people: people,
-                          light: game.light.under(game.climate.air), air: game.climate.air, roof: game.world.physics.home(at: game.hero.pos), isCovered: game.world.physics.isRoofed(game.hero.pos, feet: game.motion.y), life: game.life, work: game.handwork, net: net(of: game), boats: game.boats, shore: game.shore, crew: game.neighbours?.crew,
+                          light: game.light.under(game.climate.air), air: game.climate.air, roof: game.world.physics.home(at: game.hero.pos), isCovered: game.world.physics.isRoofed(game.hero.pos, feet: game.motion.y), life: game.life, bed: game.bed, work: game.handwork, net: net(of: game), boats: game.boats, shore: game.shore, crew: game.neighbours?.crew,
                           animals: game.animals?.figures.pictures ?? [], friends: game.calling?.friends ?? [],
                           calling: game.shownEye.flatMap { eye in game.calling?.picture(eye: eye, fine: (assets?.settings.tier ?? .essencial) >= .alto, net: assets?.soft.net) }, winch: game.draw.rig, lever: game.body?.millLever,
                           region: game.region, cargo: game.cargoBoats, ride: game.ride, sail: game.ride?.sail(game.hero, time: game.time, mobile: !fine))
@@ -437,6 +450,10 @@ final class GameModel: Thumbs {
             h.distance = nil
             (goal, route) = (nil, [])
         }
+        if let tale = game.homeTale, h.line == nil { h.narrative = tale }
+        if let bed = game.bed, bed.isAsleep {
+            (h.isAsleep, h.veil, h.night, h.day) = (true, (bed.veil * 40).rounded() / 40, game.home.clock.label, "\(game.home.clock.day)º dia em Cafarnaum")
+        }
         h.found = game.story?.found?.name ?? ""
         if let p = game.pin {
             h.mark = p.label
@@ -476,7 +493,9 @@ final class GameModel: Thumbs {
         case .teach: "text.bubble.fill"
         case .net: "fish.fill"
         case .skipStone: "circle.dotted"
-        case .standUp: "figure.stand"
+        case .standUp, .bed(.leave): "figure.stand"
+        case .bed(.sit): "chair.fill"
+        case .bed(.lie): "bed.double.fill"
         case .work(let action):
             switch action {
             case .take, .sweep: "hand.tap.fill"
@@ -535,8 +554,8 @@ final class GameModel: Thumbs {
             h.deliveryBearing = degrees(game.bearing(to))
         }
         guard home != nil || life.job != nil || near || h.delivery != nil else { return }
-        let coins = life.trade.coins, place = home.map { "Casa \($0.id + 1)" } ?? "Cafarnaum"
-        h.house = "\(place) · \(life.period.label) · \(coins) \(coins == 1 ? "moeda" : "moedas")"
+        let coins = life.trade.coins, place = home?.name ?? "Cafarnaum"
+        h.house = "\(place) · \(game.hourLabel) · \(coins) \(coins == 1 ? "moeda" : "moedas")"
         h.bag = "Grãos \(life.bag.grain)   Água \(life.bag.water)   Farinha \(life.bag.flour)   Pão \(life.bag.bread)"
         if life.trade.figs > 0 { h.bag += "   Figos \(life.trade.figs)" }
         if let job = life.job {
@@ -609,7 +628,7 @@ final class GameModel: Thumbs {
         j.guidance = PlayerText.settled(view?.guidance ?? Journey.hint(s, distance: away))
         j.places = story?.region.places.count ?? 0
         j.delivered = life.trade.delivered
-        j.period = life.period.label
+        j.period = game.home.isFixed ? life.period.label : "\(game.home.clock.day)º dia · \(game.hourLabel)"
         j.bag = [("coin", "Moedas", life.trade.coins), ("wheat", "Grãos", life.bag.grain), ("water", "Água", life.bag.water),
                  ("flour", "Farinha", life.bag.flour), ("bread", "Pão", life.bag.bread), ("figs", "Figos", life.trade.figs)].map { Journal.Item(id: $0.0, name: $0.1, count: $0.2) }
         j.errand = game.errands
@@ -620,7 +639,7 @@ final class GameModel: Thumbs {
         foundPlaces = story.map { t in t.region.places.filter { t.region.found.contains($0.id) } } ?? []
         readingStep = game.readingStep
         favour = game.favour
-        lakeMarks = game.lakeMarks + game.yardMarks + game.regionMarks
+        lakeMarks = game.lakeMarks + game.yardMarks + game.regionMarks + game.homeMarks
     }
 
     /// Marks what was tapped on the map. False when nobody can stand there.

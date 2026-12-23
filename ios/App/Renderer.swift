@@ -20,6 +20,8 @@ struct FrameState {
     var roof: Dwelling?
     var isCovered = false
     var life: Household
+    /// His bed, when his house is there.
+    var bed: BedRest?
     var work: Handwork?
     var net: NetPicture?
     var boats: BoatPicture
@@ -64,7 +66,7 @@ struct FrameState {
     private var foam: [(count: Int, light: SIMD4<Float>)] = []
     private let living: LivingBodies, well: WellView
     private let region: RegionView?
-    private let houses: HouseView
+    private let houses: HouseView, bed: BedView?
     private let meadow: MeadowView
     private let plants: PlantView
     private let soft: SoftView
@@ -136,6 +138,7 @@ struct FrameState {
         plants = try PlantView(make, assets.settings, assets.planted, device: assets.device)
         houses = HouseView(assets.houses, device: device, look: .init(scene: try make.scene("houseVertex", "houseFragment"), mirror: try make.mirror("houseVertex", "houseFragment"),
                                                                       shadow: try make.shadow("houseShadow")), frames: Screen.inFlight)
+        bed = BedView(assets.home, hero: assets.hero?.model, device: device)
         hulls = try HullView(device: device, look: .init(scene: make.scene("hullVertex", "houseFragment"), mirror: make.mirror("hullVertex", "houseFragment"), shadow: make.shadow("hullShadow")))
         soft = SoftView(assets.soft, look: .init(
             cloth: try make.scene("softVertex", "sceneryFragment"), net: try make.scene("softVertex", "sceneryFragment", cutout: true),
@@ -163,6 +166,7 @@ struct FrameState {
         write(state)
         writeMoved(state, to: buffer)
         houses.follow(Vec2(state.hero.position.x, state.hero.position.z))
+        if let made = bed?.update(state) { houses.blanket = made }
         hulls.follow(Shipwright.inSight(state.boats, landed: state.calling?.boat, cargo: state.cargo, beached: assets.beached, hero: Vec2(state.hero.position.x, state.hero.position.z), detail: settings.detail))
         soft.pose(Vec2(state.hero.position.x, state.hero.position.z), eye: state.camera.eye, detail: settings.detail, air: state.air, cast: state.calling?.cast)
         if let open = state.region { region?.follow(open, hero: Vec2(state.hero.position.x, state.hero.position.z), eye: state.camera.eye, detail: settings.detail, index: index) }
@@ -218,6 +222,7 @@ struct FrameState {
         u.fog = light(tinted(0x9daab9, day.haze, first.haze, 1), mirror.map { $0.street > 0 ? 2 + $0.street : 1 } ?? 0)
         u.sky = light(day.sky, Float(mirror?.height ?? 0))
         u.water = light(day.water, settings.mirrorScale > 0 ? 1 : 0)
+        (u.noon, u.dusk, u.moon) = (light(day.noon, 0), light(day.dusk, day.dawn), light(day.moon, 0))
         let place = Vec2(s.hero.position.x, s.hero.position.z), glow = Hearths.glow(day, time: s.time)
         u.glow = light(glow, 0)
         halos = assets.hearths.pierHalos(glow.z, hero: place)
@@ -236,6 +241,12 @@ struct FrameState {
             let plan = home.plan, slabs = home.roofs.map { solid(plan, $0) }
             u.yard = Float4(Float(plan.x), Float(plan.z), Float(plan.w / 2), Float(plan.d / 2))
             u.eaves.z = Float(plan.y)
+            if let door = home.doorway(for: place) {
+                // The sky over the yard, and its walls in the sun.
+                // The first sun comes in low and reaches the bed.
+                u.doorway = light(door.float3, 1.9 * (1 + 1.3 * day.dawn * day.sky.y))
+                u.daylight = (u.skyLight + u.groundLight) * 0.5 + u.sunColor * (0.12 * max(0.2, day.direction.y))
+            }
             if let o = slabs.first {
                 u.roof = Float4(Float(o.x), Float(o.z), Float(o.hx), Float(o.hz))
                 (u.eaves.x, u.eaves.w) = (Float(o.bottom), Float(o.top))

@@ -41,6 +41,9 @@ public struct Dressing {
 
     public private(set) var monuments: [Monument] = []
     mutating func raise(_ m: Monument) { monuments.append(m) }
+    /// The house where he lives (Home/HomeHouse.swift).
+    private(set) var house: Dwelling?
+    mutating func settle(_ h: Dwelling) { house = h }
 
     /// Stairs that lead to terraces. Their stones are drawn with the house.
     public private(set) var flights: [Flight] = []

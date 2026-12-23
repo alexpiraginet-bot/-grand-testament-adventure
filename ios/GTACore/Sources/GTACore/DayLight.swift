@@ -19,12 +19,16 @@ public struct DayLight: Sendable {
         }
     }
 
-    public private(set) var direction, sun, zenith, bounce, haze: Float3
+    public internal(set) var direction, sun, zenith, bounce, haze: Float3
     /// Tint of the lake at the horizon, which the foam takes too.
-    public private(set) var water: Float3
-    public private(set) var power, ambient, environment: Float
+    public internal(set) var water: Float3
+    public internal(set) var power, ambient, environment: Float
     /// How much of the morning, sunset and night skies is in view.
-    public private(set) var sky: Float3
+    public internal(set) var sky: Float3
+    /// Where each photographed sky has its bright spot. Only a passing day moves them.
+    public internal(set) var noon = normalized(Float3(-0.760, 0.560, -0.204)), dusk = normalized(Float3(-0.88, 0.231, 0.33)), moon = normalized(Float3(0.58, 0.234, 0.71))
+    /// 1 while the low sun is that of the morning, whose sky is paler.
+    public internal(set) var dawn: Float = 0
     private var period: SunPeriod
     private var left = 0.0
     /// The morning of src/village-light.ts instead of the day of the film.
@@ -56,10 +60,16 @@ public struct DayLight: Sendable {
         haze = to(haze, linearColor(h.haze))
         water = to(water, linearColor(h.water))
         sky = to(sky, Self.weights(next))
+        let still = DayLight()
+        (noon, dusk, moon) = (normalized(to(noon, still.noon)), normalized(to(dusk, still.dusk)), normalized(to(moon, still.moon)))
+        dawn += (0 - dawn) * f
         power += (h.power - power) * f
         ambient += (h.ambient - ambient) * f
         environment += (h.environment - environment) * f
     }
+
+    /// From whatever light there is now to that of its hour.
+    mutating func ease() { left = 2.1 }
 
     /// The same hour under these clouds: the sun goes, the sky lights everything from all sides, and the colours lose their warmth.
     public func under(_ air: Air) -> DayLight {

@@ -46,6 +46,15 @@ public final class StreetCrowd {
     private let travellers: Travellers?
     /// The people of the streets, without the travellers behind them in `people`.
     private let residents: Int
+    /// Who is at home at this hour (Home/StreetHours.swift): nobody meets, sees or walks around him. Not in the web version.
+    private var atHome: Set<Int> = []
+    /// Who walks home or comes from there (Home/WayHome.swift).
+    var onTheWay: Set<Int> = []
+    /// The hour that the streets live by.
+    var hour: Double?
+    /// Who sells at each stall.
+    private(set) lazy var keepers = Dictionary(people.prefix(residents).compactMap { r in r.station.map { ($0.id, r.id) } }) { a, _ in a }
+    var villagers: Int { residents }
     private var last = Vec2(.infinity, .infinity)
     private var neighbours: [Resident] = [], ranked: [Resident] = []
     private var distances: [Double]
@@ -95,7 +104,7 @@ public final class StreetCrowd {
         let range = activity.range
         if squared(last, player) > 2.8 * 2.8 || !last.x.isFinite {
             last = player
-            neighbours = people.prefix(residents).filter { squared(player, $0.pos) < (range + 14) * (range + 14) }
+            neighbours = people.prefix(residents).filter { !atHome.contains($0.id) && squared(player, $0.pos) < (range + 14) * (range + 14) }
         }
         ranked.removeAll(keepingCapacity: true)
         for r in neighbours {
@@ -134,11 +143,23 @@ public final class StreetCrowd {
             near.append(r)
             selection.on[r.id] = true
             r.lod = d2 < 100 && i < 12 ? 0 : d2 < 23 * 23 && i < 40 ? 1 : 2
-            if step > 0 && r !== guided { motion.update(r, step, distance2: d2) }
+            if step > 0 && r !== guided && !onTheWay.contains(r.id) { motion.update(r, step, distance2: d2) }
         }
         // The travellers just outside the visible range walk on.
         if step > 0, let travellers { for r in travellers.active where !selection.on[r.id] { motion.update(r, step, distance2: distances[r.id]) } }
     }
+
+    public func isHome(_ id: Int) -> Bool { atHome.contains(id) }
+
+    /// Home for the night, or out again. It waits while somebody stands where he would come out.
+    func send(_ r: Resident, home: Bool) {
+        guard home != atHome.contains(r.id), home || !bodies.blocked(r.pos.x, r.pos.z, 0) else { return }
+        if home { atHome.insert(r.id); bodies.remove(r); neighbours.removeAll { $0 === r } } else { atHome.remove(r.id); bodies.add(r); last = Vec2(.infinity, .infinity) }
+    }
+
+    func place(_ r: Resident, at p: Vec2) { if atHome.contains(r.id) { r.pos = p } else { bodies.move(r, to: p) } }
+    func isTaken(_ p: Vec2) -> Bool { bodies.blocked(p.x, p.z, 0) }
+    func around(_ p: Vec2, _ range: Double, except r: Resident, into list: inout [Resident]) { bodies.collect(p, range, except: r, into: &list) }
 
     // MARK: Contact with the hero
 
