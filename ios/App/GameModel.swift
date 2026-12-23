@@ -65,8 +65,13 @@ struct WayState: Equatable {
 }
 
 /// Launch arguments used by the workflow and for measuring. None of them changes what is saved in a normal launch.
+/// The build of the store hears none of them.
 struct Diagnostics {
+    #if LOJA
+    private static let arguments: [String] = []
+    #else
     private static let arguments = ProcessInfo.processInfo.arguments
+    #endif
     /// The world alone, labelled on screen, for machines that do not have the private mesh.
     static let withoutHero = arguments.contains("-diagnostico-sem-heroi")
     /// Starts at once and saves nothing, so a test never touches the player's journey.
@@ -398,7 +403,7 @@ final class GameModel: Thumbs {
         if let v = game.view {
             h.objective = v.objective
             h.activity = v.activity
-            h.hint = v.guidance
+            h.hint = PlayerText.settled(v.guidance)
             h.distance = v.distance.map { Int($0.rounded()) }
             if let at = v.goal { h.bearing = degrees(game.bearing(at)) }
             h.line = v.line ?? v.announce
@@ -436,7 +441,7 @@ final class GameModel: Thumbs {
         h.isHasty = game.cruise.isAccelerated
         showRadar(game, goal, route)
         h.counter = game.isVisiting ? "" : "\(episode.contador.rotulo) \(s.filled)/\(episode.counterTotal)"
-        h.notice = !game.notice.isEmpty ? game.notice : game.isVisiting ? "" : Journey.sceneNotice(s, distance: away, castComplete: game.calling?.friends.count == 4)
+        h.notice = !game.notice.isEmpty ? game.notice : game.isVisiting ? "" : PlayerText.settled(Journey.sceneNotice(s, distance: away, castComplete: game.calling?.friends.count == 4))
         if let line = s.line { h.line = line }
         h.finished = !game.isVisiting && s.phase == .done && game.story?.roam.phase == .off
         h.talk = game.spoken
@@ -593,7 +598,7 @@ final class GameModel: Thumbs {
         let view = game.view
         var j = Journal()
         j.objective = view?.objective ?? (s.phase == .done ? game.world.episode.titulo : game.world.episode.missoes[min(s.mission, game.world.episode.missoes.count - 1)].objetivo)
-        j.guidance = view?.guidance ?? Journey.hint(s, distance: away)
+        j.guidance = PlayerText.settled(view?.guidance ?? Journey.hint(s, distance: away))
         j.places = story?.region.places.count ?? 0
         j.delivered = life.trade.delivered
         j.period = life.period.label

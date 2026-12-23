@@ -1539,7 +1539,15 @@ Defeito achado e ainda aberto: quando ele bate correndo numa parede e para de um
    Também fora do Git, mas refeitos no Mac pelos scripts `assar-*.mjs`: `cenario.bin` (12.078.114), `galileia.bin` (16.020.890) e `templo.bin` (975.875).
 
 O material de trabalho da oficina (4 GB) saiu de `PrivateAssets`, que entra inteira no app; `gerar-projeto.mjs` agora recusa qualquer arquivo fora
-das listas. O Mac do GitHub confere ícone, manifesto e criptografia dentro do app pronto. Ficam para a App Store: textos provisórios, política
-de privacidade em Ajustes e os argumentos `-diagnostico-*` fora do build da loja. Nada foi enviado à Apple.
+das listas. O Mac do GitHub confere ícone, manifesto e criptografia dentro do app pronto. Nada foi enviado à Apple.
+
+**Itens que podiam esperar a App Store, feitos no commit seguinte:**
+
+- **Textos provisórios:** saíram da tela. O texto portado do original continua igual, porque os testes o comparam; `PlayerText.swift` troca as
+  frases na hora de mostrar, e um teste falha se o original ganhar outra frase do tipo.
+- **Privacidade em Ajustes:** diz que o jogo não coleta dados, não usa a internet e guarda o progresso só no aparelho. Conferido no código: não há
+  rede, câmera, localização nem rastreio. Falta o endereço público da política, que o App Store Connect pede.
+- **Configuração `Loja`:** igual à Release, mas ignora os argumentos `-diagnostico-*`, `-medir` e `-qualidade`. *Product › Archive* usa essa
+  configuração, e o Mac do GitHub passa a compilar o app de iPhone com ela.
 
 Em iPhone físico, FPS, calor e memória: **sem medição**. Horas e tokens: **sem medição**.

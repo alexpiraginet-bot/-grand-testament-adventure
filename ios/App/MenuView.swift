@@ -185,7 +185,7 @@ private struct BiblePage: View {
                         let step = book.steps[current]
                         Text(step.ref).font(.headline).foregroundStyle(Theme.accent)
                         ForEach(step.verses, id: \.self) { k in if let v = texts[k] { verse(v.number, v.text) } }
-                        Text("No jogo: \(step.objective)").font(.callout.weight(.semibold)).foregroundStyle(Theme.action)
+                        Text("No jogo: \(PlayerText.settled(step.objective))").font(.callout.weight(.semibold)).foregroundStyle(Theme.action)
                     } else {
                         Text("Esta passagem foi vivida até o fim.").font(.callout).foregroundStyle(Theme.secondary)
                     }
@@ -218,7 +218,7 @@ private struct BiblePage: View {
                                 .padding(.top, 8)
                             } label: {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Eyebrow(before ? "Antes desta passagem" : "Ainda não jogável")
+                                    Eyebrow(before ? "Antes desta passagem" : "Para ler")
                                     Text(m.titulo).font(.headline).foregroundStyle(Theme.ink)
                                     Text("\(m.fase) · \(m.lugar) · \(m.ref)").font(.caption).foregroundStyle(Theme.muted)
                                 }
@@ -337,6 +337,11 @@ private struct SettingsPage: View {
                 }
                 .pickerStyle(.menu).tint(Theme.action)
                 Text("Vale na próxima vez que o jogo abrir. A automática escolhe pelo processador do aparelho.").font(.footnote).foregroundStyle(Theme.muted)
+            }
+            Panel {
+                Text("Privacidade").font(.headline).foregroundStyle(Theme.ink)
+                Text("O jogo não coleta dados, não usa a internet e não tem anúncios nem rastreadores. O progresso e os ajustes ficam só neste aparelho. Se você apagar o jogo, eles são apagados junto.")
+                    .font(.footnote).accessibilityIdentifier("privacidade")
             }
             Button(showsCredits ? "Fechar créditos" : "Créditos e licenças") { showsCredits.toggle() }
                 .buttonStyle(SecondaryButton()).accessibilityIdentifier("creditos")

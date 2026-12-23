@@ -35,6 +35,8 @@ final class ToqueTests: XCTestCase {
             XCTAssert(tab.waitForExistence(timeout: 10), page)
             tab.tap()
             XCTAssert(tab.isSelected, page)
+            // What the game keeps about the player can be read inside it.
+            if page == "Ajustes" { XCTAssert(app.staticTexts["privacidade"].waitForExistence(timeout: 5)) }
         }
         app.buttons["Onde estou"].tap()
         app.descendants(matching: .any)["mapa"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()

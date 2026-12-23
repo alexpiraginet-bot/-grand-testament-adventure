@@ -40,9 +40,10 @@ if (strange.length) throw new Error('PrivateAssets entra inteira no app e só po
 
 const objects = {};
 const add = (name, value) => { objects[id(name)] = value; return id(name); };
+// Loja is Release without the launch arguments of the tests. It is what Product > Archive builds.
 const settings = (name, build, base) => add(`list ${name}`, {
   isa: 'XCConfigurationList', defaultConfigurationIsVisible: 0, defaultConfigurationName: 'Release',
-  buildConfigurations: ['Debug', 'Release'].map(c => add(`${name} ${c}`, { isa: 'XCBuildConfiguration', name: c, ...(base && { baseConfigurationReference: base }), buildSettings: build(c === 'Debug') })),
+  buildConfigurations: ['Debug', 'Release', 'Loja'].map(c => add(`${name} ${c}`, { isa: 'XCBuildConfiguration', name: c, ...(base && { baseConfigurationReference: base }), buildSettings: build(c === 'Debug', c === 'Loja') })),
 });
 
 // Shared settings. It reads the team of whoever signs from a file that Git ignores.
@@ -91,12 +92,12 @@ const testTarget = add('target tests', {
 });
 add('project', {
   isa: 'PBXProject', attributes: { BuildIndependentTargetsInParallel: 1, LastSwiftUpdateCheck: 2600, LastUpgradeCheck: 2600, TargetAttributes: { [testTarget]: { TestTargetID: target } } },
-  buildConfigurationList: settings('project', debug => ({
+  buildConfigurationList: settings('project', (debug, store) => ({
     ALWAYS_SEARCH_USER_PATHS: 'NO', CLANG_ENABLE_MODULES: 'YES', ENABLE_USER_SCRIPT_SANDBOXING: 'YES', IPHONEOS_DEPLOYMENT_TARGET: '17.0', SDKROOT: 'iphoneos',
     SUPPORTED_PLATFORMS: 'iphoneos iphonesimulator', SUPPORTS_MACCATALYST: 'NO', MTL_FAST_MATH: 'YES',
     ...(debug
       ? { ENABLE_TESTABILITY: 'YES', ONLY_ACTIVE_ARCH: 'YES', DEBUG_INFORMATION_FORMAT: 'dwarf', MTL_ENABLE_DEBUG_INFO: 'INCLUDE_SOURCE', SWIFT_ACTIVE_COMPILATION_CONDITIONS: 'DEBUG', SWIFT_OPTIMIZATION_LEVEL: '-Onone' }
-      : { DEBUG_INFORMATION_FORMAT: 'dwarf-with-dsym', MTL_ENABLE_DEBUG_INFO: 'NO', SWIFT_COMPILATION_MODE: 'wholemodule', VALIDATE_PRODUCT: 'YES' }),
+      : { DEBUG_INFORMATION_FORMAT: 'dwarf-with-dsym', MTL_ENABLE_DEBUG_INFO: 'NO', SWIFT_COMPILATION_MODE: 'wholemodule', VALIDATE_PRODUCT: 'YES', ...(store && { SWIFT_ACTIVE_COMPILATION_CONDITIONS: 'LOJA' }) }),
   }), config),
   developmentRegion: 'pt-BR', hasScannedForEncodings: 0, knownRegions: ['pt-BR', 'Base'], mainGroup: main, minimizedProjectReferenceProxies: 1,
   packageReferences: [core], preferredProjectObjectVersion: 77, productRefGroup: products, projectDirPath: '', projectRoot: '', targets: [target, testTarget],
@@ -139,7 +140,7 @@ const scheme = `<?xml version="1.0" encoding="UTF-8"?>
     </BuildableProductRunnable>
   </ProfileAction>
   <AnalyzeAction buildConfiguration="Debug"/>
-  <ArchiveAction buildConfiguration="Release" revealArchiveInOrganizer="YES"/>
+  <ArchiveAction buildConfiguration="Loja" revealArchiveInOrganizer="YES"/>
 </Scheme>
 `;
 const workspace = `<?xml version="1.0" encoding="UTF-8"?>

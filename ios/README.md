@@ -39,6 +39,8 @@ Também nesta pasta: [`ARQUITETURA.md`](ARQUITETURA.md), [`REFERENCIAS.md`](REFE
 
 Se o Xcode avisar que falta o Metal Toolchain, aceite o download ou rode `xcodebuild -downloadComponent MetalToolchain`.
 
+*Product › Archive* usa a configuração `Loja`: a Release sem os argumentos de diagnóstico.
+
 O esquema roda em Release, porque em Debug a lógica fica lenta demais para julgar a imagem. Para depurar passo a
 passo, troque em *Product › Scheme › Edit Scheme*.
 

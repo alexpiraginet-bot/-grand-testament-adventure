@@ -1,0 +1,32 @@
+// No text of the app promises what is not there yet.
+import Foundation
+import XCTest
+@testable import GTACore
+
+final class PlayerTextTests: XCTestCase {
+    func testNothingOnTheScreenIsProvisional() throws {
+        let decoder = JSONDecoder(), lesson = try decoder.decode(TeachingData.self, from: Repo.data("src/data/mc-ensino.json"))
+        let bible = try decoder.decode(BibleData.self, from: Repo.data("src/data/biblia-cronologica.json")), episode = Shared.episode
+        let book = BibleReading(episode, goals: Street.village.goals, home: "Cafarnaum", data: bible, teaching: lesson)
+        // The originals of the port say it, so the test would notice if they changed their words.
+        XCTAssertTrue(book.steps.contains { $0.objective.contains("em preparação") })
+        var shown = book.steps.map { $0.objective } + [Journey.developmentNotice, "A continuação da história ainda está em preparação.",
+            "Esta é a casa que o jogo escolheu para o versículo. A cena ainda está em preparação.",
+            "O radar aponta a casa que o jogo escolheu para o versículo. A cena de lá ainda está em preparação."]
+        shown = shown.map(PlayerText.settled)
+        for text in shown {
+            XCTAssertFalse(text.isEmpty)
+            for word in ["em preparação", "em desenvolvimento", "em breve", "provisóri"] { XCTAssertFalse(text.lowercased().contains(word), text) }
+        }
+        XCTAssertEqual(PlayerText.settled("Siga a trilha até a margem do lago."), "Siga a trilha até a margem do lago.")
+        // The sentences of the original source are all covered.
+        for file in ["teaching-journey.ts", "teaching-bible.ts", "journey.ts"] {
+            let source = String(decoding: try Repo.data("src/" + file), as: UTF8.self)
+            for line in source.split(separator: "\n") where line.contains("em preparação") || line.contains("em desenvolvimento") {
+                for part in line.split(whereSeparator: { "\"'".contains($0) }) where part.contains("em preparação") {
+                    XCTAssertFalse(PlayerText.settled(String(part)).contains("em preparação"), String(part))
+                }
+            }
+        }
+    }
+}

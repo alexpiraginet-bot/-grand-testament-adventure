@@ -63,7 +63,7 @@ struct RootView: View {
             Button(model.canResumeVisit ? "Explorar a partir da praça" : model.hasRegion ? "Explorar a Galileia" : "Explorar Cafarnaum") { model.visit(resume: false) }
                 .buttonStyle(SecondaryButton()).accessibilityIdentifier("explorar")
             Button("Casa de oração · Jerusalém", action: model.enterTemple).buttonStyle(SecondaryButton()).accessibilityIdentifier("templo")
-            Text("Grand Testament Adventure · versão em desenvolvimento. Texto bíblico: Bíblia Livre (BLIVRE), CC BY 4.0 BR.")
+            Text("Texto bíblico: Bíblia Livre (BLIVRE), CC BY 4.0 BR.")
                 .font(.caption2).foregroundStyle(Theme.muted)
         }
     }
