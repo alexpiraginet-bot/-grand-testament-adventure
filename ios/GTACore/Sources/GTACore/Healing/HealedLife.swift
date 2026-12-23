@@ -175,7 +175,7 @@ final class HealedLife {
         return all.flatMap { one -> [SceneOffer] in
             guard one.encounter == nil || one.pause < 3, one.who.isUp || one.who.isGoing else { return [] }
             var list = [SceneOffer("\(one.n)/conversar", "Conversar · \(one.name)", one.who, reach: 2.3, symbol: "bubble.left.fill")]
-            if hasBread(one) { list.insert(SceneOffer("\(one.n)/pao", "Receber o pão · \(one.name)", one.who, reach: 2.3, symbol: "takeoutbag.and.cup.and.straw.fill"), at: 0) }
+            if hasBread(one) { list.insert(SceneOffer("\(one.n)/pao", "Receber o pão · \(one.name)", one.who, reach: 2.3, symbol: "basket.fill"), at: 0) }
             return list
         }
     }
