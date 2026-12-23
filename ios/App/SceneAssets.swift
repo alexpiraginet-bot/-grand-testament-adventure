@@ -186,18 +186,12 @@ enum Resource {
         catch { throw LoadError("Falta um arquivo do jogo: \(path)") }
     }
 
-    /// The private hero: the body of the workshop, or the older one where only that was imported. Both are checked against public
-    /// lists. No file means no hero, never another body.
+    /// The private hero, checked against a public list. No file means no hero, never another body. Who builds the app brings it with
+    /// ios/tools/importar-corpo.mjs.
     static func hero(_ tier: QualityTier) throws -> Data {
-        if let made = try reviewed("corpos.json")(tier == .maximo ? "jesus-4096.glb" : tier == .essencial ? "jesus-medio.glb" : "jesus.glb") { return made }
-        struct Manifest: Decodable { struct Asset: Decodable { let sha256: String; let bytes: Int }; let assets: [String: Asset] }
-        guard let expected = try JSONDecoder().decode(Manifest.self, from: data("tripo-assets.json")).assets["heroi"]
-        else { throw LoadError("O manifesto não descreve o herói.") }
-        guard let file = try? Data(contentsOf: Bundle.main.bundleURL.appendingPathComponent("PrivateAssets/heroi.glb"))
-        else { throw LoadError("O herói não está neste app. Rode ios/tools/importar-heroi.mjs e compile de novo.") }
-        let hash = SHA256.hash(data: file).map { String(format: "%02x", $0) }.joined()
-        guard file.count == expected.bytes, hash == expected.sha256 else { throw LoadError("O arquivo do herói não confere com o manifesto.") }
-        return file
+        guard let own = try reviewed("corpos.json")(tier == .maximo ? "jesus-4096.glb" : tier == .essencial ? "jesus-medio.glb" : "jesus.glb")
+        else { throw LoadError("Não foi possível carregar o personagem principal. Feche o jogo e abra de novo. Se continuar, instale o jogo outra vez.") }
+        return own
     }
 
     static func animalSize(_ tier: QualityTier) -> Int { tier >= .alto ? 1024 : 512 }

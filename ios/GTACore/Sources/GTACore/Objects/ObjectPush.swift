@@ -55,7 +55,9 @@ final class ObjectPush {
                 o.sway = s
             } else {
                 let velocity = all.world.state(o.body!).velocity
-                let delta = amount * g.push - max(0, velocity.x * nx + velocity.z * nz)
+                // Nobody walks a full amphora off its place.
+                let firm = o.kind == .amphora && approach < 2.2 ? 0.3 : 1
+                let delta = amount * g.push * firm - max(0, velocity.x * nx + velocity.z * nz)
                 if delta <= 0 { continue }
                 all.activate(o)
                 let impulse = delta * g.mass

@@ -33,16 +33,15 @@ def level(folder, name, kind, L):
     if share[4]: part[lids] = 5
     soft = H; t = Nearest(H, HF)
     if kind != 'perto': net = malha.Net(HF, len(H)); soft = net.smooth(H, 4 if kind == 'medio' else 12, .5, np.clip(W[:, 1] - face, 0, 1))
-    # The modifier adds length × weight × factor to the error of the shape: small numbers bend the choice, large ones would forget the shape.
-    there = np.bincount(part[HF[:, 0]], minlength=7) / many; aim = np.array([0, *share]); aim = np.minimum(aim, there * .97); aim[0] = 1 - aim.sum();   # no part can have more than the source gives it
-    live = aim > 0; best = None; dear = np.full(7, -13.0); dear[6] = -16
-    for r in range(16):
-        top = np.exp(dear.max()); P, F = reduce(soft, HF, many, np.maximum(np.exp(dear - dear.max()), .0)[part], float(top), fine=True); mine = np.array([part[HF[t.tree.find_nearest(Vector(p))[2]][0]] for p in P[F].mean(1)]); have = np.bincount(mine, minlength=7) / len(F); off = np.abs(np.log(np.maximum(have[live], 1e-4) / aim[live])).max()
-        print('  ', (have * len(F)).astype(int).tolist(), dear.round(1).tolist())
-        if best is None or off < best[0]: best = (off, P, F, have, dear.copy())
-        if off < .12: break
-        dear = np.clip(dear + (2.2 if r < 5 else 1.1) * np.log(np.clip(aim / np.maximum(have, 1e-4), .2, 5)), -22, -4); dear[~live] = -22
-    _, P, F, have, keep = best; print('NÍVEL', kind, len(P), 'v', len(F), 't', dict(zip(('corpo', 'rosto', 'cabelo', 'mãos', 'pés', 'pálpebras', 'canelas'), (have * len(F)).astype(int).tolist())))
+    there = np.bincount(part[HF[:, 0]], minlength=7) / many; aim = np.array([0, *share]); bare = L.get('short') and share[5]
+    if bare: aim[4], aim[6] = aim[4] * .8, max(aim[6], .035)   # knees and shins that everybody sees
+    aim = np.minimum(aim, there * .97); aim[0] = 1 - aim.sum(); P, F, _ = malha.manifold(soft, HF)   # no part can have more than the source gives it
+    # One part after the other gives up its triangles, while a large weight holds the others: every part ends with its share, whatever the sculpture looks like.
+    for q in [*np.argsort(-(there - aim))] * 2:
+        mine = np.array([part[HF[t.tree.find_nearest(Vector(p))[2]][0]] for p in P[F].mean(1)]); extra = int((mine == q).sum() - aim[q] * many)
+        if extra < 20: continue
+        held = np.ones(len(P)); free = np.unique(F[mine == q]); held[free] = 0; P, F = reduce(P, F, len(F) - extra, held, 100.0)
+    mine = np.array([part[HF[t.tree.find_nearest(Vector(p))[2]][0]] for p in P[F].mean(1)]); have = np.bincount(mine, minlength=7) / len(F); print('NÍVEL', kind, len(P), 'v', len(F), 't', dict(zip(('corpo', 'rosto', 'cabelo', 'mãos', 'pés', 'pálpebras', 'canelas'), (have * len(F)).astype(int).tolist())), 'pedido', (aim * many).astype(int).tolist())
     a = malha.area(P, F); F = F[a > 1e-10]; n0 = malha.normals(P, F); QW, Qf, Qb, Qo = t(P, W, face[:, None], beard[:, None], own[:, None], N=n0); label = QW[F].mean(1).argmax(1); one = (Qf[F, 0].mean(1) > .5) & (label != 1); label[one] = 0; u3 = figura.unit(malha.cross(P, F)); c = P[F].mean(1); open_ = seen(P, F); fixed = np.zeros(len(F), int)
     front = one & (u3[:, 2] > -.10) & (Qo[F, 0].mean(1) < .6); fixed[grown(F, front, np.flatnonzero(front)[np.argmax(c[front, 2])])] = 1; chart = fewer(P, F, charts(P, F, label, count, fixed), fixed, 70 if kind == 'perto' else 30 if kind == 'medio' else 12)
     wrist = np.zeros(len(F), bool)

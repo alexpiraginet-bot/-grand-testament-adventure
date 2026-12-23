@@ -45,8 +45,8 @@ final class SoftView {
     init(_ assets: SoftAssets, look: Look) { (self.assets, self.look, awnings) = (assets, look, Awnings(assets.cloth, assets.awnings)) }
 
     /// Once per frame. `cast` is the net that is being thrown.
-    func pose(_ hero: Vec2, eye: Point3, detail: Double, time: Double, cast: SoftCast?) {
-        items = awnings.now(hero, detail: detail, time: time).map { body, at in
+    func pose(_ hero: Vec2, eye: Point3, detail: Double, air: Air, cast: SoftCast?) {
+        items = awnings.now(hero, detail: detail, air: air).map { body, at in
             Item(mesh: assets.clothMesh, isNet: false, body: body, instance: at, center: Float3(at.x, at.y + 2.6, at.z), radius: 4.6)
         }
         guard let c = cast else { return }

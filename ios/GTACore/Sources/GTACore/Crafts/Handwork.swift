@@ -119,13 +119,17 @@ public final class Handwork {
     }
 
     /// The pieces of what broke, which shrink into the ground when their time is over.
-    func shards(around hero: Vec2, within far: Double) -> [(kind: ClayKind, shape: Int, instance: SceneryInstance, contact: SceneryInstance?)] {
-        bench.debris.breaks.filter { hypot($0.x - hero.x, $0.z - hero.z) <= far }.flatMap { b in
-            let fade = ease(min(1, DebrisField.cleanup - b.time)), kit = Clay.kits[b.kind]!
+    static func shards(_ field: DebrisField, around hero: Vec2, within far: Double) -> [(kind: ClayKind, shape: Int, instance: SceneryInstance, contact: SceneryInstance?)] {
+        field.breaks.filter { hypot($0.x - hero.x, $0.z - hero.z) <= far }.flatMap { b in
+            let fade = ease(min(1, b.life - b.time)), kit = Clay.kits[b.kind]!
             return b.parts.map { v in
                 let at = Point3(x: v.x, y: v.floor + (v.y - v.floor) * fade, z: v.z)
-                let turn = Rotation3.aroundX(v.normalX) * .aroundZ(v.normalZ) * Rotation3(yaw: v.yaw) * .aroundX(v.tilt), s = Float(fade)
-                let pad = v.asleep ? Self.contact(Point3(x: v.x, y: v.floor, z: v.z), kit[v.shape].radius * 3.1 * fade, Vec2(v.normalX, v.normalZ)) : nil
+                let turn = Rotation3.aroundX(v.normalX) * .aroundZ(v.normalZ) * Rotation3(yaw: v.yaw) * .aroundX(v.tilt), s = Float(fade * b.scale)
+                var pad = v.asleep ? Self.contact(Point3(x: v.x, y: v.floor, z: v.z), kit[v.shape].radius * 3.1 * fade * b.scale, Vec2(v.normalX, v.normalZ)) : nil
+                // The water runs out on the ground and dries.
+                if b.spill > 0 && v.shape == 0 {
+                    pad = Self.contact(Point3(x: b.x, y: v.floor + 0.004, z: b.z), 2 * b.spill * ease(min(1, b.time / 1.6)) * ease(min(1, (b.life - b.time) / 20)), Vec2(v.normalX, v.normalZ))
+                }
                 return (b.kind, v.shape, SceneryInstance(at: at, turn, scale: Float3(s, s, s), tone: Self.tones[b.id % Self.tones.count]), pad)
             }
         }
@@ -155,7 +159,7 @@ public final class CraftShapes {
         (contact, float, fish) = (try find("Ofício / Contato"), try find("Pesca / Flutuadores de cortiça"), try find("Pesca / Captura da rede"))
     }
 
-    public func drawn(_ work: Handwork, _ net: NetPicture?, hero: Vec2, detail: Double, limit: Int) -> (instances: [SceneryInstance], runs: [LoosePieces.Run]) {
+    public func drawn(_ work: Handwork, _ net: NetPicture?, _ objects: ObjectPhysics? = nil, hero: Vec2, detail: Double, limit: Int) -> (instances: [SceneryInstance], runs: [LoosePieces.Run]) {
         let near = 14 * detail
         var lists: [Int: [SceneryInstance]] = [:]
         for p in work.drawn(around: hero, within: 62 * detail) {
@@ -163,7 +167,8 @@ public final class CraftShapes {
             lists[away < near ? shape.near : shape.far, default: []].append(p.instance)
             if p.resting && away < near * 2.0.squareRoot() { lists[contact, default: []].append(Handwork.contact(p.at, p.kind.shape.radius * 3.1, p.normal)) }
         }
-        for v in work.shards(around: hero, within: near * 3.0.squareRoot()) {
+        let far = near * 3.0.squareRoot(), village = objects?.breaks.map { Handwork.shards($0.field, around: hero, within: far * 1.6) } ?? []
+        for v in Handwork.shards(work.bench.debris, around: hero, within: far) + village {
             lists[shards[v.kind]![v.shape], default: []].append(v.instance)
             if let pad = v.contact { lists[contact, default: []].append(pad) }
         }

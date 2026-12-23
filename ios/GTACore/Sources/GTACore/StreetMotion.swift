@@ -61,6 +61,8 @@ final class StreetMotion {
     private var near: [Resident] = [], touching: [Resident] = []
     private var others: [Companion] = []
     private var pace = 0.0
+    /// From an easy walk, 0, to the haste of who is caught by the rain, 1.
+    var hurry = 0.0
     /// Half of the strip before him that people leave free, and where they go. A rider needs more than a walker.
     private var strip = 0.93, aside = 1.13, isRidden = false
 
@@ -473,7 +475,7 @@ final class StreetMotion {
 
     private func advance(_ r: Resident, _ dt: Double, target: Vec2, yaw: Double, retreat: Bool, requested: Bool, d2: Double) {
         let d = range(r.pos, target)
-        var pace = r.pace
+        var pace = min(max(r.pace, 1.7), r.pace * (1 + 0.55 * hurry))
         if requested { pace = 1.26 }
         else if retreat { pace = d < 0.27 ? 0.79 : 1.26 }
         else if r.detour != nil && self.pace > 1 && d2 < 1.9 * 1.9 { pace = 1.57 }

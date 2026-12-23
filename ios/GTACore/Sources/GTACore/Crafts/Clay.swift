@@ -11,6 +11,9 @@ struct ShardShape {
 }
 
 enum Clay {
+    /// Height of the jar whose pieces these are.
+    static let height = 0.394
+
     private static let sections: [ClayKind: [(radius: Double, height: Double)]] = [
         .jar: [(0.0004, 0), (0.091, 0), (0.096, 0.006), (0.096, 0.014), (0.089, 0.02), (0.095, 0.026), (0.116, 0.055), (0.146, 0.105), (0.158, 0.139),
                (0.162, 0.167), (0.162, 0.191), (0.157, 0.221), (0.149, 0.244), (0.143, 0.258), (0.131, 0.271), (0.105, 0.29), (0.081, 0.302), (0.062, 0.316),

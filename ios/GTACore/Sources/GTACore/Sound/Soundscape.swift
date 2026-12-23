@@ -6,6 +6,7 @@ public final class Soundscape {
     /// The recordings, as they become ready. A missing one is silence, never an error.
     public var tape: SoundSamples?, effects: SoundSamples?, voices: SoundSamples?
     public var nature: [NatureKind: SoundSamples] = [:]
+    public var weather: [WeatherTone: SoundSamples] = [:]
     /// More takes of the short sounds, computed in the workshop, and where his steps fall on grass.
     public var workshop: WorkshopTakes?, meadow: Meadow?
     public var muted = false { didSet { if muted != oldValue { applyLevel() } } }
@@ -19,6 +20,8 @@ public final class Soundscape {
     private var calls: [String: Int] = [:]
     private let rope = WellSound()
     private var speech: Int?, winch: Int?, yard: Int?
+    private let sky = WeatherSound()
+    private var loops: [WeatherTone: (id: Int, left: Double)] = [:]
     private var paused = false
 
     public init(rate: Double, habitats: [NatureEmitter]) {
@@ -40,6 +43,7 @@ public final class Soundscape {
             mixer.silence(.world)
             town.stop(); wild.stop(); street.clear()
             calls.removeAll()
+            loops.removeAll()
             (speech, winch, yard) = (nil, nil, nil)
         }
         applyLevel()
@@ -114,6 +118,7 @@ public final class Soundscape {
             started += 1
         }
         made(game)
+        air(dt, game, indoors: around.inside)
         let ear = Point3(x: here.x, y: game.motion.y + 1.55, z: here.z)
         for e in wild.update(dt, ear: ear, yaw: yaw, habitats + (game.animals?.visible.map(\.emitter) ?? []), lengths: nature.mapValues(\.seconds)) {
             switch e {
@@ -126,6 +131,31 @@ public final class Soundscape {
             }
         }
     }
+
+    /// Wind, rain and thunder. A loop that ends is followed by another of the same, one over the other for a moment.
+    private func air(_ dt: Double, _ game: GameSimulation, indoors: Bool) {
+        for level in WeatherSound.levels(game.climate.air, at: game.hero.pos, indoors: indoors) {
+            guard let samples = weather[level.tone] else { continue }
+            if level.gain < 0.004 {
+                if let now = loops.removeValue(forKey: level.tone) { mixer.stop(now.id, over: 0.8) }
+                continue
+            }
+            if var now = loops[level.tone], now.left > Self.lap {
+                now.left -= dt
+                loops[level.tone] = now
+                mixer.move(now.id, gain: level.gain, pan: nil, over: 0.35)
+            } else {
+                let id = mixer.play(samples, gain: level.gain, rate: level.rate, fadeIn: Self.lap, fadeOut: Self.lap)
+                loops[level.tone] = (id, samples.seconds / level.rate)
+                started += 1
+            }
+        }
+        if let power = sky.struck(game.climate, dt), let samples = weather[.thunder] {
+            mixer.play(samples, gain: (0.24 + 0.4 * power) * (indoors ? 0.6 : 1), rate: 0.86 + 0.2 * power, fadeIn: 0.03)
+            started += 1
+        }
+    }
+    private static let lap = 1.0
 
     /// The rope of the well and the two sounds of the donkey, which are computed and not recorded.
     private func made(_ game: GameSimulation) {

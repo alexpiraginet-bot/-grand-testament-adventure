@@ -1,7 +1,7 @@
-// Copies the private hero into ios/PrivateAssets after checking its size and SHA-256. Nothing is downloaded or published.
+// Copies the first private hero, whose skeleton the workshop and the tests use, into ios/oficina-privada/molde after checking its size and SHA-256. Nothing is downloaded or published.
 //   node ios/tools/importar-heroi.mjs [--de CAMINHO_DO_GLB]
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, readFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -23,5 +23,6 @@ if (data.length !== bytes || found !== sha256) {
   console.error(`Arquivo recusado: ${data.length} bytes, SHA-256 ${found}.\nEsperado: ${bytes} bytes, SHA-256 ${sha256}.`);
   process.exit(1);
 }
-copyFileSync(source, join(root, 'ios/PrivateAssets/heroi.glb'));
+mkdirSync(join(root, 'ios/oficina-privada/molde'), { recursive: true });
+copyFileSync(source, join(root, 'ios/oficina-privada/molde/heroi.glb'));
 console.log(`Herói conferido e copiado: ${bytes} bytes, SHA-256 ${found}`);

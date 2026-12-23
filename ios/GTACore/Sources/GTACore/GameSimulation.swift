@@ -184,6 +184,12 @@ public final class GameSimulation {
     /// The place of the visit was written.
     public internal(set) var isKept = true
     public private(set) var light = DayLight()
+    /// Wind, clouds and rain. With `hasWeather` off it is always the breeze for which the original was made.
+    public var climate = Climate() { didSet { swell.chop = climate.air.chop } }
+    /// Height of the waves now, for what was made before the weather.
+    private final class Swell { var chop = 1.0 }
+    private let swell = Swell()
+    public var hasWeather = true
     /// What he did in this frame that makes a sound, named as in the web version.
     public struct Deed: Equatable, Sendable { public let id: String; public var service = ""; public var coins = 0
         /// Where it was and how hard, for what happens away from him.
@@ -256,7 +262,7 @@ public final class GameSimulation {
         rest = BenchRest(world.physics)
         skipping = StoneSkipping(world.terrain)
         skipping.bind(village)
-        wake = SwimWake(world.terrain) { lakeSurface($0, $1, time: $2, depth: -world.terrain.heightAt($0, $1)) }
+        wake = SwimWake(world.terrain) { [swell] in lakeSurface($0, $1, time: $2, depth: -world.terrain.heightAt($0, $1), chop: swell.chop) }
         handwork = people.map { [life] in Handwork(life, $0.worktops) }
         handwork?.bind(save.id, village)
         story = bible.map { Story(world, bible: $0, lesson: lesson, place: place, save: save.id, store: village, margin: Self.margin) }
@@ -302,6 +308,10 @@ public final class GameSimulation {
             if $0.mass >= 10 { self.motion.catchStep(.load, speed: $0.speed) }
             if $0.speed > 1.2 { self.did(Deed(id: "work:land", service: $0.kind.sound)) }
         }
+        objects?.air = { [unowned self] in self.climate.air.velocity(at: $0, height: $1) }
+        objects?.letBreak { [unowned self] in
+            self.did(Deed(id: "work:crack", service: "jar", at: Vec2($0.place.x, $0.place.z)))
+        }
         objects?.hands.onRelease = { [unowned self] thrown in if thrown { self.did(Deed(id: "work:toss")) } }
         climbAndDraw()
         if world.quay != nil { setCalling() }
@@ -318,6 +328,7 @@ public final class GameSimulation {
             floor: { world.floor($0, $1) }, bed: { world.terrain.heightAt($0, $1) }, wave: { [unowned self] in self.waterHeight($0, $1) },
             move: { physics.moveBody($0, dx: $1, dz: $2, feetY: $3, grounded: true) },
             isBlocked: { [unowned self] x, z in physics.blocked(x, z) || world.quay?.occupied(x, z) == true || self.region?.blocked(x, z, self.ride) == true || self.calling?.boat.holds(x, z) == true },
+            chop: { [swell] in swell.chop },
             others: { p in crowd?.near.prefix(24).compactMap { squared($0.pos, p) < 1.4 ? $0.pos : nil } ?? [] }))
         calling.strike = { [unowned self] in self.touches.append(($0, $1, $2, $3)) }
         // The hull stops his feet and the camera, as those at the piers do.
@@ -437,7 +448,7 @@ public final class GameSimulation {
     public var goalBearing: Double? { distanceToGoal.map { _ in bearing(world.goals[missions.mission].at) } }
 
     public func waterHeight(_ x: Double, _ z: Double) -> Double {
-        lakeSurface(x, z, time: time, depth: -world.terrain.heightAt(x, z))
+        lakeSurface(x, z, time: time, depth: -world.terrain.heightAt(x, z), chop: climate.air.chop)
     }
 
     @discardableResult
@@ -459,6 +470,9 @@ public final class GameSimulation {
         tasks.tick()
         market?.tick(dt)
         light.update(life.period, dt)
+        if hasWeather { climate.update(dt, mayTurn: missions.phase == .play && story?.isSpeaking != true) }
+        ride?.blow = climate.air.onSails
+        people?.crowd.hurry = smoothstep(climate.air.rain, 0.1, 0.6)
         live(dt, input, playing)
         fishing?.update(time, hero.pos)
         animate(dt)

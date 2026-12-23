@@ -97,6 +97,8 @@ def weigh(L, J, fig, P, F, W, face, own, arm, tag):
     # Hair goes with the skull; what hangs below the ears a little by itself.
     hair = W[:, 1] * (1 - step(face, .3, .8)); H = S('Head'); up = np.clip(hair * 1.3, 0, 1)
     for b in ('Neck', 'Spine2', 'Spine1', 'LeftShoulder', 'RightShoulder', 'LeftArm', 'RightArm'): part = full[:, S(b)] * up; full[:, S(b)] -= part; full[:, H] += part
+    if L.get('veil'):   # a veil turns with the head at the neck and lies on the back lower down
+        turn = net.smooth(W[:, 3] * step(y, L['neckline'] - .17 * u, L['neckline'] + .02 * u) * (arm.max(1) < 0), 4)[:, None]; part = full * turn; full = full - part; full[:, H] += part.sum(1)
     ey = np.mean([q[1] for q in f['eyes']]); ez = np.mean([q[2] for q in f['eyes']]); mx = f['middle']
     if locks:
         l = step(-y, -(ey - .005 * u), -(ey - .090 * u)) * hair * .7; pts = np.array(list(locks.values())); d = np.stack([np.hypot(x - p[0], z - p[2]) for p in pts], 1); q = np.exp(-(d / (.055 * u)) ** 2) + 1e-9; q /= q.sum(1, keepdims=True); part = full[:, H] * l; full[:, H] -= part

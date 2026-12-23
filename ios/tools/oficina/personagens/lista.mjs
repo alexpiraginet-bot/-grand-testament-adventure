@@ -5,7 +5,7 @@ import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const folder = process.argv[2] ?? join(dirname(fileURLToPath(import.meta.url)), '../../../PrivateAssets/novo'), out = {}
+const folder = process.argv[2] ?? join(dirname(fileURLToPath(import.meta.url)), '../../../oficina-privada/novo'), out = {}
 for (const file of readdirSync(folder).filter(f => f.endsWith('.glb')).sort()) {
   const data = readFileSync(join(folder, file)), doc = JSON.parse(data.subarray(20, 20 + data.readUInt32LE(12))), part = doc.meshes[0].primitives[0], binary = 28 + data.readUInt32LE(12)
   const images = doc.images.map(i => { const v = doc.bufferViews[i.bufferView]; return { nome: i.name, tipo: i.mimeType, bytes: v.byteLength, lado: side(data.subarray(binary + (v.byteOffset ?? 0), binary + (v.byteOffset ?? 0) + v.byteLength)) } })

@@ -200,7 +200,7 @@ final class ClothSheetTests: XCTestCase {
     /// The private models that have a grid. Without any the test says that it did not run, instead of passing.
     private func models(_ level: String = "") throws -> [(String, SkinnedModel)] {
         let all: [(String, SkinnedModel)] = try ["heroi", "andre", "joao", "tiago", "simao"].compactMap { name in
-            guard let data = try? Repo.data("ios/PrivateAssets/novo/\(name)\(level).glb") else { return nil }
+            guard let data = try? Repo.data("ios/oficina-privada/novo/\(name)\(level).glb") else { return nil }
             let model = try SkinnedModel(glb: data, walk: name == "simao" ? "simao-walk-r11" : "walk")
             return model.makeRig()["cloth_tunic_00_3"] == nil ? nil : (name, model)
         }

@@ -249,7 +249,7 @@ final class HeroBodyTests: XCTestCase {
 
     /// The same scripts on the hero of the game, whose mesh is private and may not be here.
     private func realHero() throws -> SkinnedModel {
-        let url = Repo.root.appendingPathComponent("ios/PrivateAssets/heroi.glb")
+        let url = Repo.root.appendingPathComponent("ios/oficina-privada/molde/heroi.glb")
         guard let data = try? Data(contentsOf: url) else { throw XCTSkip("private mesh not imported") }
         return try SkinnedModel(glb: data)
     }

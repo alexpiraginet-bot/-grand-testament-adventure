@@ -135,7 +135,7 @@ final class RiderBodyTests: XCTestCase {
     /// The bones of the mesh itself: hips, head, elbows, hands, fingers, knees and feet, and how far his skin reaches with the
     /// tunic on the saddle. Only these two layers, on the standing pose.
     func testHisOwnBonesStrokeTheNeckAndSitOnTheBack() throws {
-        guard let glb = try? Repo.data("ios/PrivateAssets/heroi.glb") else { throw XCTSkip("the private hero was not imported") }
+        guard let glb = try? Repo.data("ios/oficina-privada/molde/heroi.glb") else { throw XCTSkip("the private hero was not imported") }
         let model = try SkinnedModel(glb: glb), rig = model.makeRig(), tunic = HeroTunic(model)
         rig.visual.turn = Rotation3(yaw: .pi)
         rig.visual.position.y = Double(model.standingOffset)
@@ -180,7 +180,7 @@ final class RiderBodyTests: XCTestCase {
     /// With the real meshes, as the app runs it: his hand on the neck, then up, a stretch of the street, and down again. His body
     /// never jumps, sits on the blanket with both hands on the rope, and goes back to his own walk.
     func testTheMeshesCarryHimThroughAWholeRide() throws {
-        guard let glb = try? Repo.data("ios/PrivateAssets/heroi.glb") else { throw XCTSkip("the private hero was not imported") }
+        guard let glb = try? Repo.data("ios/oficina-privada/molde/heroi.glb") else { throw XCTSkip("the private hero was not imported") }
         let model = try SkinnedModel(glb: glb), yards = Yards(models: [try FaunaTests.model(.donkey), try FaunaTests.model(.chicken)])
         let body = try XCTUnwrap(HeroBody(model) { yards.physics.supportAt($0, $1, feetY: .infinity, grounded: false) }), tunic = HeroTunic(model)
         let animals = yards.animals, trip = animals.trip, dt = 1.0 / 60, player = Walker(pos: yards.start), feet = Traversal()

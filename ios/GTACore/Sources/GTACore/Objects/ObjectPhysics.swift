@@ -31,6 +31,8 @@ public struct ObjectView: Equatable, Sendable {
     public let rotation: Rotation3
     public let half: Point3
     public let carried: Bool
+    /// Only its pieces are left.
+    public let isBroken: Bool
 
     /// Unit model with its origin in the middle, to world.
     public var transform: Mat4 {
@@ -59,6 +61,9 @@ final class LooseObject {
     var primed = false
     var settled = true
     var carried = false
+    var isBroken = false
+    /// Too heavy to leave its place: it only rocks.
+    var anchored: Bool
     var pending: (v: Point3, w: Point3)?
     var water: ObjectWater.Contact?
     var cooldown = 0.0
@@ -70,13 +75,13 @@ final class LooseObject {
         self.index = index
         position = p.center
         rotation = Rotation3(yaw: p.angle)
+        anchored = p.kind.anchored
     }
 
     var id: String { placement.id }
     var kind: ObjectKind { placement.kind }
     var half: Point3 { placement.half }
     var box: Obstacle? { placement.box }
-    var anchored: Bool { kind.anchored }
     var ground: Vec2 { Vec2(x: position.x, z: position.z) }
 }
 
@@ -94,6 +99,9 @@ public final class ObjectPhysics {
     /// Waves and bed of the lake. Without it nothing floats.
     public let water = ObjectWater()
     let push = ObjectPush()
+    private let wind = ObjectWind()
+    /// Nil while nothing can break, as in the original.
+    private(set) var breaks: ObjectBreaks?
     let land: ObjectLand
     let world = SolidWorld()
     private let ground: ObjectGround
@@ -133,7 +141,7 @@ public final class ObjectPhysics {
     /// In the order of the placements, which never changes.
     public subscript(index: Int) -> ObjectView {
         let o = items[index]
-        return ObjectView(index: index, id: o.id, kind: o.kind, position: o.position, rotation: o.rotation, half: o.half, carried: o.carried)
+        return ObjectView(index: index, id: o.id, kind: o.kind, position: o.position, rotation: o.rotation, half: o.half, carried: o.carried, isBroken: o.isBroken)
     }
     /// Indices of the things that moved since the last call, each one once. Everything else is where it was.
     public func takeChanges() -> [Int] {
@@ -145,6 +153,20 @@ public final class ObjectPhysics {
     public var onHit: ((ObjectHit) -> Void)? {
         get { push.onHit }
         set { push.onHit = newValue }
+    }
+
+    /// The air around the things: velocity at a place and a height over the ground.
+    public var air: ((Vec2, Double) -> Vec2)? {
+        get { wind.air }
+        set { wind.air = newValue }
+    }
+
+    /// From now on clay breaks, and a full amphora falls when somebody runs into it. Call it before anything enters.
+    public func letBreak(_ notify: @escaping (ObjectBreak) -> Void) {
+        let made = ObjectBreaks(land)
+        made.notify = notify
+        breaks = made
+        for o in items where o.kind == .amphora { o.anchored = false }
     }
 
     public func diagnostics() -> ObjectDiagnostics {
@@ -191,6 +213,7 @@ public final class ObjectPhysics {
     public func reset() {
         hands.forget()
         push.forget()
+        breaks?.forget()
         for o in current { world.remove(o.body!) }
         current = []
         cells = [:]
@@ -199,6 +222,8 @@ public final class ObjectPhysics {
             o.primed = false
             o.settled = true
             o.carried = false
+            if o.isBroken { mark(o) }
+            o.isBroken = false
             o.pending = nil
             o.water = nil
             o.cooldown = 0
@@ -222,6 +247,26 @@ public final class ObjectPhysics {
         dirty = true
     }
 
+    /// It broke: nothing of it is left in the engine, nor in the way of the hero.
+    func takeAway(_ o: LooseObject) {
+        if let body = o.body { world.remove(body) }
+        current.removeAll { $0 === o }
+        o.body = nil
+        (o.primed, o.settled, o.isBroken) = (false, true, true)
+        (o.pending, o.water, o.sway) = (nil, nil, nil)
+        moved(o)
+    }
+
+    /// Another one like it stands where it was placed.
+    func bringBack(_ o: LooseObject) {
+        o.isBroken = false
+        o.position = o.placement.center
+        o.rotation = Rotation3(yaw: o.placement.angle)
+        if let home = homes.first(where: { $0.0 === o }) { land.replaceObstacle(home.0.box!, with: home.1) }
+        mark(o)
+        store(o)
+    }
+
     func mark(_ o: LooseObject) {
         if changedFlags[o.index] { return }
         changedFlags[o.index] = true
@@ -229,7 +274,7 @@ public final class ObjectPhysics {
     }
 
     private func enter(_ o: LooseObject) {
-        let body = world.addObject(o.kind, half: o.half, at: o.position, o.rotation, tag: o.index)
+        let body = world.addObject(o.kind, half: o.half, at: o.position, o.rotation, tag: o.index, fixed: o.anchored)
         o.body = body
         current.append(o)
         if o.anchored { return }
@@ -355,6 +400,7 @@ public final class ObjectPhysics {
         remainder = max(0, remainder - Double(count) * Motion.step)
         if let at { focus(at) }
         enforceBudget()
+        wind.gather(self)
         ground.update(current, ownBoxes: ownBoxes)
         let still = dormant
         let goal = at.flatMap { p in feet.map { Point3(p, y: $0 + bodyHeight / 2) } }
@@ -367,6 +413,7 @@ public final class ObjectPhysics {
         }
         for i in 1...count {
             push.step(self, Motion.step)
+            breaks?.step(Motion.step)
             ticks += 1
             if still { continue }
             let u = Double(i) / Double(count)
@@ -376,13 +423,17 @@ public final class ObjectPhysics {
                 world.movePerson(hero.body, to: Point3(x: mix(a.x, b.x, u), y: mix(a.y, b.y, u), z: mix(a.z, b.z, u)), Motion.step)
             }
             water.step(self, Motion.step)
+            wind.step(self, Motion.step)
+            breaks?.watch(self)
             overflowed = !world.step(Motion.step)
             people.stop(items, world)
+            breaks?.judge(self)
             settleNew()
             enforceBudget()
         }
         for o in current { sync(o) }
         if let hero { releaseCleared(hero.at) }
+        if let at { breaks?.renew(Double(count) * Motion.step, hero: at, self) }
         return count
     }
 

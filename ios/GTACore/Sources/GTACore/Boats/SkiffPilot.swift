@@ -30,6 +30,8 @@ public final class SkiffPilot: MovingHull {
     /// Angle and strength of the oars.
     public private(set) var stroke = 0.0, effort = 0.0
     public private(set) var elapsed = 0.0, time = 0.0
+    /// Strength of the wind of the lake, 1 in the breeze.
+    var blow = 1.0
     public private(set) var travelled = 0.0, trips = 0
     public private(set) var alert: Alert?
     /// The port where it lies or to which it goes, and how often he arrived at one.
@@ -331,7 +333,7 @@ public final class SkiffPilot: MovingHull {
     /// The speed that the wind gives on this bearing. Who steers trims the yard; tacking is part of the number.
     private func windSpeed() -> Double {
         if !canvas && hoist == 0 { windHeel = 0; return 0 }
-        let w = LakeWind.drive(time, heading, hoist)
+        let w = LakeWind.drive(time, heading, hoist, blow)
         windHeel = w.heel
         return w.speed
     }

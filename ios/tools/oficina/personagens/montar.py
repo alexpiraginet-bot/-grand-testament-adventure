@@ -81,13 +81,14 @@ if __name__ == '__main__':
     full = figura.grown(fig, tree.extra); print('JUNTAS', len(full.skin)); dense = (d['P'], d['F'])
     tick('pesos')
     # Clips.
-    poses, base = passos.all_clips(full, old, 'walk');
+    passos.roomy(L, J0, d['P'], d['arm']); poses, base = passos.all_clips(full, old, 'walk');
     g = np.load(at('nivel-perto.npz')); I, V = level(g); soles = np.flatnonzero((g['P'][:, 1] < .03 * u)); low = passos.ground(poses, full, soles, I, V, g['P'])
     for k, v in low.items():   # nobody sinks: the hips follow what the soles say, softly
         lift = np.maximum(-v, 0) if k == 'walk' else np.full(len(v), -v.min() if k != 'run' else max(-v.min(), 0)); lift = andar.looped(lift, 2) if k == 'walk' else lift
         for b, h in zip(poses[k][1], lift): b.move('Hips', b.at('Hips') + [0, h, 0])
         print('CHÃO', k, 'sola mais baixa mm', (v * 1000).min().round(1), (v * 1000).max().round(1))
     lengths = {k: float(old.length('walk')) if k == 'walk' else float(t[-1] + t[1]) for k, (t, _) in poses.items()}; dress = Dress(full, tree, sheets, carriers); clips = {k: dress.go(k, t, b, lengths[k], dict(walk=1.35, run=4.2).get(k, 0), 2 if k == 'idle' else 3, pano.EVERY[k]) for k, (t, b) in poses.items()}
+    alias = dict(simao={'simao-walk-r11': 'walk', 'simao-idle-r11': 'idle'}).get(who, {})   # the game asks for Simon's clips by the names of his first file
     tick('clipes'); still = settled(full, dress, clips)
     tick('poses'); space = fig.space; inv_space = np.linalg.inv(space); inv = [np.linalg.inv(m) for m in (lambda r: [r[j] for j in full.skin])(full.world(full.rest()))]; os.makedirs(target, exist_ok=True); report = dict(niveis={}, juntas=len(full.skin), influencias=4)
     for kind, tail, size in (('perto', '-4096', 4096), ('perto', '', 2048), ('medio', '-medio', 2048), ('longe', '-longe', 1024)):
@@ -96,7 +97,7 @@ if __name__ == '__main__':
         W6 = g['W'][where]; inner = (W6[:, 2:5].sum(1) > .5) & (PV[:, 1] < L['hem'] + .34 * u); T = FV[inner[FV].all(1)] if kind != 'longe' else FV[:0]; ids = np.unique(T); new = np.full(len(PV), -1); new[ids] = len(PV) + np.arange(len(ids)); PV2, UV2, NV2, JV2, WV2 = np.concatenate([PV, PV[ids] - NV[ids] * .003 * u]), np.concatenate([UV, UV[ids]]), np.concatenate([NV, -NV[ids]]), np.concatenate([JV, JV[ids]]), np.concatenate([WV, WV[ids]]); FV2 = np.concatenate([FV, new[T][:, ::-1]])
         files = [at(f'{kind}-{size}-{k}.webp') for k in ('colour', 'normal', 'orm')]
         if not all(os.path.exists(f) for f in files): print('SEM MAPAS', kind, size); continue
-        pictures = [(open(f, 'rb').read(), 'image/webp') for f in files]; path = os.path.join(target, who + tail + '.glb'); r = figura.write(path, fig, (inv_space[:3, :3] @ PV2.T).T + inv_space[:3, 3], figura.unit((inv_space[:3, :3] @ NV2.T).T), UV2, FV2, JV2, WV2, pictures, clips, tree.extra, who); r['mapas'] = size; report['niveis'][who + tail] = r; print('ESCRITO', path, json.dumps(r)); avesso.mend(path)
+        pictures = [(open(f, 'rb').read(), 'image/webp') for f in files]; path = os.path.join(target, who + tail + '.glb'); r = figura.write(path, fig, (inv_space[:3, :3] @ PV2.T).T + inv_space[:3, 3], figura.unit((inv_space[:3, :3] @ NV2.T).T), UV2, FV2, JV2, WV2, pictures, {**clips, **{k: clips[v] for k, v in alias.items()}}, tree.extra, who); r['mapas'] = size; report['niveis'][who + tail] = r; print('ESCRITO', path, json.dumps(r)); avesso.mend(path)
         if (kind, size) == ('perto', 2048): figura.write(at('poses.glb'), fig, (inv_space[:3, :3] @ PV2.T).T + inv_space[:3, 3], figura.unit((inv_space[:3, :3] @ NV2.T).T), UV2, FV2, JV2, WV2, pictures, {'walk': clips['walk'], **still}, tree.extra, who)
     # Measures on the near level, as the file plays.
     g = np.load(at('nivel-perto.npz')); P, F = g['P'], g['F']; I, V = level(g); part = g['W'].argmax(1); full.clips = clips; worst = {}; poke = {}

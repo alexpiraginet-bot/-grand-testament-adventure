@@ -2,7 +2,7 @@
 //   node ios/tools/gerar-projeto.mjs [--conferir]
 // Swift and Metal files need nothing: Xcode 16 or later follows the folders App and UITests.
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -33,13 +33,20 @@ const resources = [
 ];
 for (const [path] of resources) if (!existsSync(join(ios, path))) throw new Error('Falta ' + path);
 
+// The whole folder goes into the app, so nothing else may be there.
+const listed = new Set(['corpos', 'discipulos', 'animais'].flatMap(f => Object.keys(JSON.parse(readFileSync(join(ios, `Dados/${f}.json`), 'utf8')))));
+const strange = readdirSync(join(ios, 'PrivateAssets')).filter(f => !listed.has(f) && f !== '.gitignore' && f !== 'LEIA-ME.md');
+if (strange.length) throw new Error('PrivateAssets entra inteira no app e só pode ter os arquivos das listas de Dados. Tire dali: ' + strange.join(', '));
+
 const objects = {};
 const add = (name, value) => { objects[id(name)] = value; return id(name); };
-const settings = (name, build) => add(`list ${name}`, {
+const settings = (name, build, base) => add(`list ${name}`, {
   isa: 'XCConfigurationList', defaultConfigurationIsVisible: 0, defaultConfigurationName: 'Release',
-  buildConfigurations: ['Debug', 'Release'].map(c => add(`${name} ${c}`, { isa: 'XCBuildConfiguration', name: c, buildSettings: build(c === 'Debug') })),
+  buildConfigurations: ['Debug', 'Release'].map(c => add(`${name} ${c}`, { isa: 'XCBuildConfiguration', name: c, ...(base && { baseConfigurationReference: base }), buildSettings: build(c === 'Debug') })),
 });
 
+// Shared settings. It reads the team of whoever signs from a file that Git ignores.
+const config = add('file Projeto.xcconfig', { isa: 'PBXFileReference', lastKnownFileType: 'text.xcconfig', path: 'Projeto.xcconfig', sourceTree: '<group>' });
 const files = resources.map(([path, type]) => add('file ' + path, { isa: 'PBXFileReference', lastKnownFileType: type, name: path.split('/').pop(), path, sourceTree: '<group>' }));
 const resourceFiles = resources.map(([path], i) => add('build ' + path, { isa: 'PBXBuildFile', fileRef: files[i] }));
 const app = add('product app', { isa: 'PBXFileReference', explicitFileType: 'wrapper.application', includeInIndex: 0, path: 'GrandTestament.app', sourceTree: 'BUILT_PRODUCTS_DIR' });
@@ -48,7 +55,7 @@ const appFolder = add('folder App', { isa: 'PBXFileSystemSynchronizedRootGroup',
 const testFolder = add('folder UITests', { isa: 'PBXFileSystemSynchronizedRootGroup', path: 'UITests', sourceTree: '<group>' });
 const products = add('group Products', { isa: 'PBXGroup', children: [app, tests], name: 'Products', sourceTree: '<group>' });
 const shared = add('group Resources', { isa: 'PBXGroup', children: files, name: 'Recursos compartilhados', sourceTree: '<group>' });
-const main = add('group main', { isa: 'PBXGroup', children: [appFolder, testFolder, shared, products], sourceTree: '<group>' });
+const main = add('group main', { isa: 'PBXGroup', children: [config, appFolder, testFolder, shared, products], sourceTree: '<group>' });
 const core = add('package GTACore', { isa: 'XCLocalSwiftPackageReference', relativePath: 'GTACore' });
 const product = add('dependency GTACore', { isa: 'XCSwiftPackageProductDependency', productName: 'GTACore' });
 const linked = add('build GTACore', { isa: 'PBXBuildFile', productRef: product });
@@ -63,6 +70,9 @@ add('target app', {
   isa: 'PBXNativeTarget', name: 'GrandTestament', productName: 'GrandTestament', productType: 'com.apple.product-type.application', productReference: app,
   buildConfigurationList: settings('app', () => ({
     ...common, PRODUCT_BUNDLE_IDENTIFIER: 'app.grandtestament.adventure', INFOPLIST_KEY_CFBundleDisplayName: 'Grand Testament',
+    ASSETCATALOG_COMPILER_APPICON_NAME: 'AppIcon',
+    // The only cryptography is SHA-256, to check its own files. The app has no network code.
+    INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: 'NO',
     INFOPLIST_KEY_LSApplicationCategoryType: 'public.app-category.adventure-games', INFOPLIST_KEY_UILaunchScreen_Generation: 'YES',
     INFOPLIST_KEY_UIApplicationSceneManifest_Generation: 'YES', INFOPLIST_KEY_UIStatusBarHidden: 'YES', INFOPLIST_KEY_UIRequiresFullScreen: 'YES',
     INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: 'UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight',
@@ -87,7 +97,7 @@ add('project', {
     ...(debug
       ? { ENABLE_TESTABILITY: 'YES', ONLY_ACTIVE_ARCH: 'YES', DEBUG_INFORMATION_FORMAT: 'dwarf', MTL_ENABLE_DEBUG_INFO: 'INCLUDE_SOURCE', SWIFT_ACTIVE_COMPILATION_CONDITIONS: 'DEBUG', SWIFT_OPTIMIZATION_LEVEL: '-Onone' }
       : { DEBUG_INFORMATION_FORMAT: 'dwarf-with-dsym', MTL_ENABLE_DEBUG_INFO: 'NO', SWIFT_COMPILATION_MODE: 'wholemodule', VALIDATE_PRODUCT: 'YES' }),
-  })),
+  }), config),
   developmentRegion: 'pt-BR', hasScannedForEncodings: 0, knownRegions: ['pt-BR', 'Base'], mainGroup: main, minimizedProjectReferenceProxies: 1,
   packageReferences: [core], preferredProjectObjectVersion: 77, productRefGroup: products, projectDirPath: '', projectRoot: '', targets: [target, testTarget],
 });

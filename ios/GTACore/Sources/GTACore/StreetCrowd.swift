@@ -37,6 +37,8 @@ public final class StreetCrowd {
     private let bodies = StreetNeighbours()
     private let space: StreetSpace
     private let motion: StreetMotion
+    /// How much the rain hurries those who walk, from 0 to 1.
+    var hurry: Double { get { motion.hurry } set { motion.hurry = newValue } }
     private let contact: StreetContact
     private let selection: Selection
     /// Whoever of them shows the hero the way to a well.

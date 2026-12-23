@@ -8,6 +8,15 @@ from figura import around, between, qinv, qmul, qturn, slerp, unit
 SPINE = ('Spine', 'Spine1', 'Spine2', 'Neck', 'Head'); SIDES = (('Left', 1), ('Right', -1)); OUT = dict(Arm=19.0, ForeArm=13.0)   # degrees that the arm stands away from a robe
 
 
+def roomy(L, J, P, arm):
+    """The arms of a stout body hang farther out: as far as belly, hips and skirt ask at the height of elbow and hand, and never closer than on the hero."""
+    u = L['height'] / 1.78; need = 0
+    for s, k in SIDES:
+        S, E, H = J[s + 'Arm'], J[s + 'ForeArm'], J[s + 'Hand']; low = S[1] - np.linalg.norm(E - S) - np.linalg.norm(H - E)
+        for y in np.linspace(low, S[1] - .5 * np.linalg.norm(E - S), 8): q = P[(np.abs(P[:, 1] - y) < .015 * u) & (arm.max(1) < 0) & (P[:, 0] * k > 0), 0] * k; need = max(need, np.degrees(np.arctan2(np.percentile(q, 98) + .045 * u - S[0] * k, S[1] - y)) if len(q) > 5 else 0)
+    OUT['Arm'] = float(np.clip(need, 19, 42)); OUT['ForeArm'] = OUT['Arm'] - 6; print('BRAÇO afastado', round(OUT['Arm'], 1), 'graus, pedido', round(need, 1))
+
+
 def length(b, s): return np.linalg.norm(b.at(s + 'UpLeg') - b.at(s + 'Leg')) + np.linalg.norm(b.at(s + 'Leg') - b.at(s + 'Foot'))
 
 

@@ -1,12 +1,12 @@
 # Oficina de personagens
 
 Scripts de Blender 5.2 (só CPU, sem rede, sem serviços) que dão esqueleto, pesos, pano, rosto e níveis de detalhe aos personagens.
-As malhas são **privadas**: entradas e saídas ficam em `ios/PrivateAssets/` (ignorado pelo Git). Nenhum script contém dados de malha.
+As malhas são **privadas**: entradas e saídas ficam em `ios/oficina-privada/` (ignorada pelo Git e fora do aplicativo; `ios/PrivateAssets/` entra inteira no aplicativo e só guarda o que ele usa). Nenhum script contém dados de malha.
 
 ## Um corpo esculpido em pose A → herói pronto
 
 ```bash
-bash ios/tools/oficina/personagens/novo-heroi.sh ios/PrivateAssets/novo/higgs/jesus-rodin.glb rodin
+bash ios/tools/oficina/personagens/novo-heroi.sh ios/oficina-privada/novo/higgs/jesus-rodin.glb rodin
 # malha, nome de trabalho, [pasta de saída], [nome da figura], [primeira etapa: preparar niveis assar montar]
 ```
 
@@ -20,7 +20,7 @@ de túnica com cinto, com um material de cor, normal e aspereza. Cerca de 40 min
 | assar | `assar_nivel.py` | cor sem luz pintada, normal e aspereza a partir da escultura; cada pano só recebe a cor do seu próprio lado e os retalhos de cor do outro são limpos; 4096, 2048 e 1024 |
 | montar | `esqueleto.py`, `pesos.py`, `pano.py`, `passos.py`, `andar.py`, `montar.py` | 65 juntas do `heroi.glb` nas proporções novas, postura lida de `HeroPosture.swift`, malha de pano, rosto, clipes, medidas |
 
-Saem `heroi-4096.glb`, `heroi.glb`, `heroi-medio.glb`, `heroi-longe.glb` e, em `ios/PrivateAssets/novo/oficina/`, `NOME-medidas.json` e `NOME-poses.glb`.
+Saem `heroi-4096.glb`, `heroi.glb`, `heroi-medio.glb`, `heroi-longe.glb` e, em `ios/oficina-privada/novo/oficina/`, `NOME-medidas.json` e `NOME-poses.glb`.
 
 ## Uma malha antiga, já com esqueleto → a mesma pessoa, melhor
 

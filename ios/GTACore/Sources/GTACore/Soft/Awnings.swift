@@ -16,13 +16,13 @@ public struct Awnings {
     private static func cell(_ x: Double, _ z: Double) -> Int { Int((x / side).rounded(.down)) + Int((z / side).rounded(.down)) * 65536 }
 
     /// Those that are nearer than the distance at which the still shape takes their place, with their joints now. `detail` as in the scenery.
-    public mutating func now(_ hero: Vec2, detail: Double, time: Double) -> [(body: SoftBody, instance: SceneryInstance)] {
+    public mutating func now(_ hero: Vec2, detail: Double, air: Air) -> [(body: SoftBody, instance: SceneryInstance)] {
         if last.map({ distance($0, hero) > Self.margin * 0.8 }) ?? true { gather(hero, detail) }
         return close.compactMap { index, wind in
             let a = all[index], at = Vec2(Double(a.instance.x), Double(a.instance.z))
             guard distance(at, hero) < a.change * detail else { return nil }
             var body = SoftBody(piece)
-            let (from, to, share) = wind.play(SoftWind.strength(mean: Self.wind, at: at, time: time), time: time)
+            let (from, to, share) = wind.play(SoftWind.strength(mean: Self.wind * air.sway, at: at, time: air.clock), time: air.clock)
             body.pose(from, to, share: share)
             return (body, a.instance)
         }

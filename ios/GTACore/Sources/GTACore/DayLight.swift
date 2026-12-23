@@ -61,6 +61,27 @@ public struct DayLight: Sendable {
         environment += (h.environment - environment) * f
     }
 
+    /// The same hour under these clouds: the sun goes, the sky lights everything from all sides, and the colours lose their warmth.
+    public func under(_ air: Air) -> DayLight {
+        let c = Float(air.cloud), r = Float(air.rain), flash = Float(air.flash)
+        if c <= 0 && r <= 0 && flash <= 0 { return self }
+        var d = self
+        func grey(_ v: Float3, _ tint: Float3, _ part: Float) -> Float3 {
+            let l = 0.2126 * v.x + 0.7152 * v.y + 0.0722 * v.z
+            return v + (tint * l - v) * part
+        }
+        let cool = Float3(0.95, 1.0, 1.07)
+        d.power *= 1 - 0.93 * c
+        // By night the clouds also take the moon. The eye gets used to it, or the street could not be seen on a phone.
+        d.ambient *= (1 + (0.62 + 0.75 * sky.z) * c - 0.26 * r) * (1 + 1.1 * flash)
+        d.environment *= 1 - 0.1 * c
+        d.zenith = grey(zenith, cool, 0.75 * c)
+        d.bounce = grey(bounce, Float3(1.0, 0.98, 0.95), 0.6 * c)
+        d.haze = grey(haze, cool, 0.9 * c) * ((1 - 0.2 * c - 0.2 * r) * (1 + 0.8 * flash))
+        d.water = grey(water, Float3(0.9, 1.02, 1.05), 0.6 * c) * (1 - 0.3 * c)
+        return d
+    }
+
     /// Turns each photographed sky so that its bright spot stands where the light comes from.
     public static func phase(_ p: SunPeriod, asWeb: Bool = false) -> Double {
         let d = hour(p, asWeb: asWeb).toSun

@@ -11,6 +11,8 @@ public final class Calling {
         var wave: (Double, Double) -> Double
         var move: (_ from: Vec2, _ dx: Double, _ dz: Double, _ y: Double) -> Vec2
         var isBlocked: (Double, Double) -> Bool
+        /// Height of the waves now, 1 in the breeze.
+        var chop: () -> Double = { 1 }
         /// People in the street near a place.
         var others: (Vec2) -> [Vec2] = { _ in [] }
     }
@@ -39,7 +41,7 @@ public final class Calling {
 
     /// Gives one of them his body.
     func add(_ name: Disciple.Name, _ model: SkinnedModel, terrain: Terrain) {
-        var wake = SwimWake(terrain) { lakeSurface($0, $1, time: $2, depth: -terrain.heightAt($0, $1)) }
+        var wake = SwimWake(terrain) { [ground] in lakeSurface($0, $1, time: $2, depth: -terrain.heightAt($0, $1), chop: ground.chop()) }
         wake.strike = { [unowned self] in self.strike($0, $1, $2, $3) }
         let ground = ground, deck = boat.deck
         weak var own: Disciple?

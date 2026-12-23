@@ -15,6 +15,8 @@ struct FrameUniforms {
     var rings = (Float4(0, 0, 0, 0), Float4(0, 0, 0, 0), Float4(0, 0, 0, 0), Float4(0, 0, 0, 0))
     var sky = Float4(1, 0, 0, 0), lamp = Float4(0, 0, 0, 0), glow = Float4(0, 0, 0, 0), water = Float4(0, 0, 0, 0)
     var origin = Float4(0, 0, 0, 0), roads = Float4(0, 0, 0, 0)
+    /// The breeze under a clear sky, for which every loop was made.
+    var air = Float4(1, 0, 1, 0), weather = Float4(0, 0, 0, 0), roof = Float4(0, 0, 0, 0)
 
     /// Metres from the hero to the edge of each map of shadows, as in `sunlight` of Shaders.metal.
     static let halves: [Float] = [24, 110]
@@ -31,6 +33,7 @@ struct FrameUniforms {
         shadow = (Self.sunMatrix(toSun, around: hero - start, half: Self.halves[0], texels: shadowMap),
                   Self.sunMatrix(toSun, around: hero - start, half: Self.halves[1], texels: shadowMap))
         self.eye = Float4(eye.x, eye.y, eye.z, Float(time))
+        air.y = Float(time)
         sun = Float4(toSun.x, toSun.y, toSun.z, Float(shadowMap))
         right = Float4(across.x, across.y, across.z, hero.x)
         up = Float4(above.x, above.y, above.z, hero.z)

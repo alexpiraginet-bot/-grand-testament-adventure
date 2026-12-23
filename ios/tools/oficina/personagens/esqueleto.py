@@ -6,7 +6,8 @@ import figura
 from figura import between, qinv, qmul, qturn, unit
 from malha import step
 
-MODEL = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../../PrivateAssets/heroi.glb'))
+IOS = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../..'))
+MODEL = next((p for p in (os.path.join(IOS, q, 'heroi.glb') for q in ('oficina-privada/molde', 'PrivateAssets')) if os.path.exists(p)), os.path.join(IOS, 'PrivateAssets', 'heroi.glb'))   # the first hero: his 65 joints and his walk are the mould of every figure
 CHILD = dict(Hips='Spine', Spine='Spine1', Spine1='Spine2', Spine2='Neck', Neck='Head', Head='HeadTop_End', **{s + a: s + b for s in ('Left', 'Right') for a, b in (('Shoulder', 'Arm'), ('Arm', 'ForeArm'), ('ForeArm', 'Hand'), ('Hand', 'HandMiddle1'), ('UpLeg', 'Leg'), ('Leg', 'Foot'), ('Foot', 'ToeBase'), ('ToeBase', 'Toe_End'))}, **{f'{s}Hand{q}{i}': f'{s}Hand{q}{i + 1}' for s in ('Left', 'Right') for q in ('Thumb', 'Index', 'Middle', 'Ring', 'Pinky') for i in (1, 2, 3)})
 POSTURE = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../../GTACore/Sources/GTACore/Hero/HeroPosture.swift'))
 
@@ -39,7 +40,7 @@ def places(L, P):
     for q, t in (('Spine', 0), ('Spine1', .29), ('Spine2', .58)): k = t / .58; J[q] = np.array([mx, base + (ny - base) * t, z0 + (z2 - z0) * k])
     J['Hips'][2] = J['Spine'][2] * .5 + hz * .5 + .008 * u   # under the neck when he stands
     for s, k in (('Left', 1), ('Right', -1)):
-        A = L[s]; way, mid, w = np.array(A['way']), np.array(A['mid']), np.array(A['wrist']); sx = mx + k * .0985 * H; line = lambda x: mid + way * (x - mid[0]) / way[0]; sh = np.array([sx, ay, line(sx)[2] * .5 + (nz + .004) * .5]); J[s + 'Arm'] = sh; J[s + 'Shoulder'] = np.array([mx + k * .028 * H, ay + .010 * u, sh[2] + .012 * u]); t = .180 / (.180 + .146); e = sh * (1 - t) + w * t; q = mid + way * ((e - mid) @ way); up = unit(np.array([0, 1.0, 0]) - way * way[1]); q = q + up * .010 * u; e = e * .45 + q * .55; e[2] -= .012 * u; J[s + 'ForeArm'] = e; J[s + 'Hand'] = w; hand = fingers(L, s, k, J, u); J.update(hand)
+        A = L[s]; way, mid, w = np.array(A['way']), np.array(A['mid']), np.array(A['wrist']); sx = mx + k * .0985 * H; line = lambda x: mid + way * (x - mid[0]) / way[0]; sh = np.array([sx, ay, nz + float(np.clip(line(sx)[2] * .5 + (nz + .004) * .5 - nz, -.030 * u, .020 * u))]); J[s + 'Arm'] = sh; J[s + 'Shoulder'] = np.array([mx + k * .028 * H, ay + .010 * u, sh[2] + .012 * u]); t = .180 / (.180 + .146); e = sh * (1 - t) + w * t; q = mid + way * ((e - mid) @ way); up = unit(np.array([0, 1.0, 0]) - way * way[1]); q = q + up * .010 * u; e = e * .45 + q * .55; e[2] -= .012 * u; J[s + 'ForeArm'] = e; J[s + 'Hand'] = w; hand = fingers(L, s, k, J, u); J.update(hand)
     return J
 
 

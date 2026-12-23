@@ -86,7 +86,7 @@ final class ClothChainsTests: XCTestCase {
                 if air.x == 0, air.z == 0 { XCTAssertEqual(b.left, b.right, accuracy: 0.005, "one side hangs otherwise than the other") }
             }
             for name in ["heroi", "andre", "joao", "tiago", "simao"] {
-                guard let data = try? Repo.data("ios/PrivateAssets/novo/\(name).glb") else { continue }
+                guard let data = try? Repo.data("ios/oficina-privada/novo/\(name).glb") else { continue }
                 let model = try SkinnedModel(glb: data, walk: name == "simao" ? "simao-walk-r11" : "walk"), bind = model.makeRig()
                 guard bind["cloth_tunic_00_3"] == nil else { continue }   // woven: ClothSheetTests measures those, in metres
                 guard let still = ClothChains(model.makeRig(), bind: bind) else { continue }
@@ -230,7 +230,7 @@ final class ClothChainsTests: XCTestCase {
     func testTheNewModelsKeepTheOldSkeleton() throws {
         for (new, old, clip) in [("heroi", "heroi", "walk"), ("andre", "andre-fina", "walk"), ("joao", "joao-fina", "walk"), ("tiago", "tiago-fina", "walk"), ("simao", "simao-fina", "simao-walk-r11")] {
             for far in ["", "-4096", "-medio", "-longe"] {
-                guard let data = try? Repo.data("ios/PrivateAssets/novo/\(new)\(far).glb"), let before = try? Repo.data("ios/PrivateAssets/\(old).glb") else { continue }
+                guard let data = try? Repo.data("ios/oficina-privada/novo/\(new)\(far).glb"), let before = try? Repo.data("ios/PrivateAssets/\(old).glb") else { continue }
                 let a = try SkinnedModel(glb: before, walk: clip), b = try SkinnedModel(glb: data, walk: clip)
                 XCTAssertLessThanOrEqual(b.jointCount, 256)
                 XCTAssertEqual(b.duration, a.duration, accuracy: 1e-3, new)

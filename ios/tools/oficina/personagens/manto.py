@@ -13,6 +13,11 @@ ROWS = 96
 BLADE = .15   # so far over the belt the back end hangs free: from the shoulder blade, so that an elbow can push it
 
 
+def tone(V, L):
+    """One number for the hue of each vertex: low on the tunic, high on the mantle. Shade hardly changes it."""
+    a, b = np.log((V[:, 9] + .01) / (V[:, 10] + .01)), np.log((V[:, 10] + .01) / (V[:, 11] + .01)); w = L.get('hue'); return a if w is None else w[0] * a + w[1] * b
+
+
 def axis(P, W, arm, L):
     """Middle of the robe for every height, x and z, from its outline."""
     u = L['height'] / 1.78; hs = np.linspace(L['hem'] + .01 * u, L['belt'] + .06 * u, 24); on = (W[:, 2:5].sum(1) > .5) & (arm.max(1) < 0); out = []
@@ -58,7 +63,7 @@ def shell(tree, F, mark, mid, a, y, far, least=.08):
 
 def shifted(s, L, mid, robe, own, lo, hi, low):
     """The stripes of the two sides do not stand at quite the same angle. By how much, told from the strip of robe that shows below the end."""
-    u = L['height'] / 1.78; A = np.arange(lo - .5, hi + .5, .02); rows = np.arange(max(low - .16 * u, L['hem'] + .05 * u), low - .01 * u, .012 * u); hue = np.log((s.V[:, 9] + .01) / (s.V[:, 10] + .01)); far = .34 * u
+    u = L['height'] / 1.78; A = np.arange(lo - .5, hi + .5, .02); rows = np.arange(max(low - .16 * u, L['hem'] + .05 * u), low - .01 * u, .012 * u); hue = tone(s.V, L); far = .34 * u
     def seen(sign):
         out = np.full((len(rows), len(A)), np.nan)
         for i, y in enumerate(rows):
@@ -154,7 +159,7 @@ def trimmed(s, L, mid, seam, grid, robe, gone):
 def turned_edge(s, L, mid, red):
     """The edge of an end that turns inwards lies in its own shadow, and there the red was taken for robe. Told by the hue, which a shadow mostly keeps, and by standing across
     the outline of the robe, which the red stripes of the robe never do. What looks inwards is no robe at all: of the robe there is only the outside."""
-    u = L['height'] / 1.78; hue = lambda V: np.log((V[:, 9] + .01) / (V[:, 10] + .01)); h = hue(s.V); robe = s.V[:, 2] > .5; a, b = np.median(h[red > .8]), np.median(h[robe])
+    u = L['height'] / 1.78; h = tone(s.V, L); robe = s.V[:, 2] > .5; a, b = np.median(h[red > .8]), np.median(h[robe])
     n = np.zeros_like(s.P); fn = malha.cross(s.P, s.F)
     for k in range(3): np.add.at(n, s.F[:, k], fn)
     n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-20; m = mid(s.P[:, 1]); d = s.P - np.stack([m[:, 0], s.P[:, 1], m[:, 1]], 1); d /= np.linalg.norm(d, axis=1, keepdims=True) + 1e-20
@@ -165,7 +170,9 @@ def turned_edge(s, L, mid, red):
 
 def free_ends(s, L):
     """Changes the skin and adds a last field: which end a vertex belongs to, or that it is new robe under one."""
-    u = L['height'] / 1.78; W, arm = s.V[:, :6], s.V[:, 12:14]; mid = axis(s.P, W, arm, L); net = malha.Net(s.F, len(s.P)); red = s.V[:, 3] * (arm.max(1) < .02); red = np.maximum(red, turned_edge(s, L, mid, red)); g = net.smooth(red, 6) - .5; on = sliced(s, g); s.V = np.concatenate([s.V, np.zeros((len(s.P), 2))], 1); L['ends'] = {}; belt = L['belt']; pins = {BACK: belt + BLADE * u, FRONT: belt - .022 * u}; c = s.P[s.F].mean(1); a = around(c, mid)[0]; behind = np.abs(a) > np.pi / 2; pin = np.where(behind, pins[BACK], pins[FRONT]); low = c[:, 1] < pin; size = malha.area(s.P, s.F); lab = groups(s.F, len(s.P), on & low); chosen = {}
+    u = L['height'] / 1.78; W, arm = s.V[:, :6], s.V[:, 12:14]; mid = axis(s.P, W, arm, L); high = np.linspace(L['hem'], L['belt'] + .06 * u, 24)
+    if not L.get('mantle', True): s.V = np.concatenate([s.V, np.zeros((len(s.P), 2))], 1); L['ends'] = {}; L['axis'] = [[float(h), *map(float, mid(np.array(h)))] for h in high]; print('SEM MANTO'); return s   # a veil stays on the head and is no end
+    net = malha.Net(s.F, len(s.P)); red = s.V[:, 3] * (arm.max(1) < .02); red = np.maximum(red, turned_edge(s, L, mid, red)); g = net.smooth(red, 6) - .5; on = sliced(s, g); s.V = np.concatenate([s.V, np.zeros((len(s.P), 2))], 1); L['ends'] = {}; belt = L['belt']; pins = {BACK: belt + BLADE * u, FRONT: belt - .022 * u}; c = s.P[s.F].mean(1); a = around(c, mid)[0]; behind = np.abs(a) > np.pi / 2; pin = np.where(behind, pins[BACK], pins[FRONT]); low = c[:, 1] < pin; size = malha.area(s.P, s.F); lab = groups(s.F, len(s.P), on & low); chosen = {}
     for k in np.unique(lab[lab >= 0]):
         t = lab == k; ys = s.P[s.F[t]][:, :, 1]; tag = BACK if (size[t] * behind[t]).sum() > size[t].sum() / 2 else FRONT
         if size[t].sum() > .012 * u * u and ys.max() > pins[tag] - .03 * u and np.ptp(ys) > .15 * u: chosen.setdefault(tag, np.zeros(len(s.F), bool)); chosen[tag] |= t
@@ -186,7 +193,7 @@ def free_ends(s, L):
         if extra < .12: continue
         edge = h[1] if side > 0 else h[0]; slits[q] = [float(base + edge), side]; chosen[q] = k & ~((side * (w - edge) > 0) & (c[:, 1] > belt + .004 * u)); print('PRESO NO CINTO', int((k & ~chosen[q]).sum()), 'triângulos do manto além de', round(float(edge), 2))
     # And so does what has its hue and lies hidden under it: the groove between the two cloths.
-    hue = np.log((s.V[:, 9] + .01) / (s.V[:, 10] + .01)); pale, red = np.median(hue[s.V[:, 2] > .5]), np.median(hue[s.V[:, 3] > .8]); warm, shade = (hue[s.F].mean(1) > pale + k * (red - pale) for k in (.22, .06)); dull = np.median(s.V[s.V[:, 2] > .9, 9:12], 0); taken = np.any([*chosen.values(), np.zeros(len(s.F), bool)], 0); c = s.P[s.F].mean(1); m = mid(c[:, 1]); way = c - np.stack([m[:, 0], c[:, 1], m[:, 1]], 1); way /= np.linalg.norm(way, axis=1, keepdims=True) + 1e-20
+    hue = tone(s.V, L); pale, red = np.median(hue[s.V[:, 2] > .5]), np.median(hue[s.V[:, 3] > .8]); warm, shade = (hue[s.F].mean(1) > pale + k * (red - pale) for k in (.22, .06)); dull = np.median(s.V[s.V[:, 2] > .9, 9:12], 0); taken = np.any([*chosen.values(), np.zeros(len(s.F), bool)], 0); c = s.P[s.F].mean(1); m = mid(c[:, 1]); way = c - np.stack([m[:, 0], c[:, 1], m[:, 1]], 1); way /= np.linalg.norm(way, axis=1, keepdims=True) + 1e-20
     for q in chosen:
         tree = BVHTree.FromPolygons([tuple(p) for p in s.P], s.F[chosen[q]].tolist()); more = np.zeros(len(s.F), bool)
         for i in np.flatnonzero(low & warm & ~taken): more[i] = tree.ray_cast(Vector(c[i] + way[i] * .0005), Vector(way[i]), .05 * u)[0] is not None

@@ -6,9 +6,10 @@ enum LakeWind {
     /// A breeze from the west with slow gusts, the same for every sail: where it blows to, clockwise from north.
     static func at(_ time: Double) -> (direction: Double, gust: Double) { (.pi * 0.5 + 0.23 * sin(0.053 * time), 0.94 + 0.06 * sin(time * 0.27)) }
 
-    static func drive(_ time: Double, _ heading: Double, _ trim: Double) -> (heel: Double, speed: Double) {
+    /// `blow` is how much stronger than the breeze it is today.
+    static func drive(_ time: Double, _ heading: Double, _ trim: Double, _ blow: Double = 1) -> (heel: Double, speed: Double) {
         let w = at(time), relative = w.direction - heading, s = sin(relative)
-        return (0.038 * trim * w.gust * s, (5.95 + 1.18 * cos(relative) + 0.64 * s * s) * w.gust)
+        return (0.038 * trim * w.gust * s * blow * blow, (5.95 + 1.18 * cos(relative) + 0.64 * s * s) * w.gust * blow)
     }
 }
 
@@ -21,7 +22,7 @@ public final class FreeBoatPilot: MovingHull {
     public internal(set) var speed = 0.0, sway = 0.0, turn = 0.0
     /// Angle and strength of the oars, and how much of the sail is hauled in.
     public internal(set) var stroke = 0.0, effort = 0.0, trim = 0.0
-    var windHeel = 0.0
+    var windHeel = 0.0, blow = 1.0
     public internal(set) var time: Double
     public internal(set) var travelled = 0.0
     var hit: HullContact?
@@ -177,7 +178,7 @@ public final class FreeBoatPilot: MovingHull {
             turn = Self.near(turn, h.turning(speed, rudder), 3.85 * h.damping, dt)
             let a = Self.angle(heading + turn * dt)
             trim = Self.near(trim, desired, desired > trim ? 1.84 : 6.9, dt)
-            let wind = LakeWind.drive(time, a, trim)
+            let wind = LakeWind.drive(time, a, trim, blow)
             windHeel = wind.heel
             let pull = power > 0 ? trim * wind.speed * (0.277 + 0.179 * wind.speed) * h.scale * h.scale : 0
             let force = power * (power > 0 ? (input.run ? 3.55 : 2.3) : 1.46) * (1 - trim), brake = power * speed < 0 ? 1.65 : power != 0 ? 0 : 0.97

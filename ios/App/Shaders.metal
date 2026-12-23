@@ -23,6 +23,9 @@ struct Frame {
     float4 water;        // tint of the lake far away, 1 when this level draws its mirror
     float4 origin;       // where the matrices above are built around; 1 when the region is open
     float4 roads;        // metres and number of the squares of the map of the roads on each side, texels of a page without and with its margin
+    float4 air;          // how far plants and cloth bend, seconds of the wind, height of the waves, rain; 1, the time, 1 and 0 in the breeze
+    float4 weather;      // clouds, wet ground, light of a flash; turn of the house below
+    float4 roof;         // the house where he is: middle and half sizes, or nothing
 };
 
 /// At ten kilometres from the village a float has steps of one millimetre. Both matrices start at `origin`, near the eye.
@@ -71,7 +74,10 @@ constant bool shaded [[function_constant(3)]];
 
 static float luminance(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)); }
 
-static float sunlight(float3 world, float3 normal, constant Frame &f, depth2d_array<float> map, bool simple = false) {
+static float hash(float2 p);
+static float noise(float2 p);
+
+static float castLight(float3 world, float3 normal, constant Frame &f, depth2d_array<float> map, bool simple) {
     const float halves[2] = { 24.0, 110.0 };
     for (uint c = 0; c < 2; c++) {
         float texel = 2 * halves[c] / f.sun.w;
@@ -90,6 +96,16 @@ static float sunlight(float3 world, float3 normal, constant Frame &f, depth2d_ar
     return 1;
 }
 
+/// The sun that reaches a place: between broken clouds their shades cross the land with the wind.
+static float sunlight(float3 world, float3 normal, constant Frame &f, depth2d_array<float> map, bool simple = false) {
+    float light = castLight(world, normal, f, map, simple);
+    float broken = 4 * f.weather.x * (1 - f.weather.x);
+    if (broken < 0.02 || light <= 0) return light;
+    float2 p = world.xz - float2(0.894, 0.447) * f.air.y * 5.5;
+    float shade = smoothstep(0.42, 0.62, noise(p * 0.0115) * 0.66 + noise(p * 0.031 + 7.3) * 0.34);
+    return light * (1 - 0.78 * broken * shade);
+}
+
 /// Highlight of the sun: the part that comes back whatever the colour of the surface, and in y how much of it glances off.
 static float2 highlight(float roughness, float3 n, float3 v, constant Frame &f) {
     float3 l = f.sun.xyz, h = normalize(l + v);
@@ -105,9 +121,18 @@ static float3 diffuse(float3 albedo, float3 n, float light, constant Frame &f, f
     return albedo / M_PI_F * (f.sunColor.rgb * saturate(dot(n, f.sun.xyz)) * light + hemisphere * open);
 }
 
-static float3 shade(float3 albedo, float roughness, float3 n, float3 v, float light, constant Frame &f, float open = 1, float2 mirrorLike = float2(0.04, 1)) {
+static float3 shadeDry(float3 albedo, float roughness, float3 n, float3 v, float light, constant Frame &f, float open = 1, float2 mirrorLike = float2(0.04, 1)) {
     float2 shine = highlight(roughness, n, v, f);
     return diffuse(albedo, n, light, f, open) + f.sunColor.rgb * light * shine.x * mix(mirrorLike.x, mirrorLike.y, shine.y);
+}
+
+/// The same in the rain: what looks up is dark and smooth, and shows the sky at a low angle. `open` keeps the rooms dry.
+static float3 shade(float3 albedo, float roughness, float3 n, float3 v, float light, constant Frame &f, float open = 1, float2 mirrorLike = float2(0.04, 1)) {
+    float soaked = f.weather.y * saturate(n.y * 1.3 + 0.22) * smoothstep(0.28, 0.72, open);
+    if (soaked < 0.004) return shadeDry(albedo, roughness, n, v, light, f, open, mirrorLike);
+    // Clods and tufts hide most of that light from each other: only a smooth surface mirrors the sky.
+    float film = pow(1 - saturate(dot(n, v)), 5) * soaked * saturate(n.y) * (1 - 0.78 * smoothstep(0.35, 0.85, roughness));
+    return shadeDry(albedo * (1 - 0.44 * soaked), mix(roughness, max(0.14f, roughness * 0.45f), soaked), n, v, light, f, open, mirrorLike) + f.skyLight.rgb / M_PI_F * film * 0.42;
 }
 
 /// What the ground in the sun gives back to the side of a body that is turned away from it, so that a face against the light can be read.
@@ -127,8 +152,10 @@ static float3 hearth(float3 albedo, float3 n, float3 world, constant Frame &f) {
 static float3 throughAir(float3 color, float3 world, float far, constant Frame &f) {
     float3 ray = world - f.eye.xyz;
     float range = length(ray), glow = saturate(dot(ray, f.sun.xyz) / max(range, 0.01f) * 0.5f + 0.5f);
-    float dust = 0.3f * f.sky.x * (1 - exp(-range * 0.0034f)) * (0.55f + 0.45f * glow);
-    return mix(color, f.fog.rgb * (1 + 0.5f * f.sky.x * glow * glow * (1 - far)), max(dust, far));
+    float dust = 0.3f * f.sky.x * (1 - f.weather.x) * (1 - exp(-range * 0.0034f)) * (0.55f + 0.45f * glow);
+    float3 seen = mix(color, f.fog.rgb * (1 + 0.5f * f.sky.x * (1 - f.weather.x) * glow * glow * (1 - far)), max(dust, far));
+    // Rain hides the far shore.
+    return mix(seen, f.fog.rgb, 1 - exp(-range * (0.0005f * f.weather.x * f.weather.x + 0.0034f * f.air.w)));
 }
 
 static float3 withFog(float3 color, float3 world, constant Frame &f) {
@@ -155,6 +182,34 @@ static float noise(float2 p) {
     float2 i = floor(p), f = p - i;
     f = f * f * (3 - 2 * f);
     return mix(mix(hash(i), hash(i + float2(1, 0)), f.x), mix(hash(i + float2(0, 1)), hash(i + 1), f.x), f.y);
+}
+
+/// Rings of the drops on still water: how much they tilt it.
+static float2 drops(float2 p, float t) {
+    float2 sum = 0;
+    for (int k = 0; k < 2; k++) {
+        float2 q = p * (k == 0 ? 5.5 : 8.7) + float(k) * 7.7, cell = floor(q);
+        float clock = t * 1.7 + hash(cell + float(k) * 13.0) * 9, turn = floor(clock), age = clock - turn;
+        float2 at = q - cell - 0.5 - (float2(hash(cell + turn * 0.37 + 5.3), hash(cell + turn * 0.61 + 9.1)) - 0.5) * 0.5;
+        float r = length(at);
+        sum += at / max(r, 0.01f) * (1 - smoothstep(0.0, 0.07, abs(r - age * 0.36))) * (1 - age);
+    }
+    return sum;
+}
+
+/// Clouds over the photographed sky, from the first ones to a closed cover. `fine` draws them; the light around needs only their colour.
+static float3 clouded(float3 color, float3 d, constant Frame &f, bool fine) {
+    float c = f.weather.x;
+    if (c < 0.003) return color;
+    float y = saturate(d.y), body = 0.5;
+    float3 tone = f.sky.x * float3(0.62, 0.655, 0.70) + f.sky.y * float3(0.53, 0.44, 0.44) + f.sky.z * float3(0.045, 0.060, 0.095);
+    if (fine) {
+        float2 p = d.xz / (y + 0.17), drift = float2(0.894, 0.447) * f.air.y * 0.013;
+        body = noise(p * 0.8 - drift) * 0.48 + noise(p * 1.9 - drift * 1.6 + 4.1) * 0.27 + noise(p * 4.3 - drift * 2.3 + 9.3) * 0.16 + noise(p * 9.7 - drift * 3.1 + 2.7) * 0.09;
+    }
+    tone *= mix(1.24, 0.70, smoothstep(0.28, 0.74, body)) * mix(1.06, 0.84, y) * (1 - 0.32 * f.air.w);
+    tone += f.weather.z * float3(0.42, 0.45, 0.52) * (0.4 + body) * (f.sky.x + f.sky.y + 0.55 * f.sky.z);
+    return mix(color, tone, smoothstep(0.80 - 0.92 * c, 1.02 - 0.72 * c, body));
 }
 
 constexpr sampler skySampler(filter::linear, mip_filter::linear, s_address::repeat, t_address::clamp_to_edge);
@@ -202,7 +257,7 @@ static float3 skyColor(float3 d, constant Frame &f, texture2d<float> atlas, floa
         if (stars) shine += max(night.r - atlas.sample(skySampler, at, level(softness + 1.85)).r - 0.002f, 0.0f) * (1 - smoothstep(0.94, 0.993, moon)) * smoothstep(0.11, 0.54, y);
         color += f.sky.z * (night * float3(0.063, 0.092, 0.155) + float3(0.77, 0.85, 0.97) * shine);
     }
-    return beforeFilm(color);
+    return beforeFilm(clouded(color, d, f, stars));
 }
 
 /// The sky of the court goes all around, turned by the angle in `sky.x`: `dome` of src/templo/main.ts.
@@ -611,6 +666,19 @@ fragment float4 landFragment(LandVaryings in [[stage_in]], constant Frame &f [[b
     albedo = mix(albedo, float3(0.075, 0.124, 0.168) * wide, air);
     float haze = distance(in.world, f.eye.xyz) * (1 - 0.78 * smoothstep(0.0, 1550.0, radius - f.skyLight.w * 0.5));
 
+    // Water stays where the ground is hollow and trodden.
+    float pools = 0;
+    if (f.weather.y > 0.3 && !mirrored && range < 70 && below <= 0) {
+        float hollow = noise(xz * 0.31 + 3.7) * 0.56 + noise(xz * 1.07 + 9.1) * 0.32 + noise(xz * 3.9) * 0.12;
+        pools = smoothstep(0.55, 0.62, hollow - 0.16 * (1 - f.weather.y)) * smoothstep(0.982, 0.996, n.y) * smoothstep(0.3, 0.9, f.weather.y)
+              * (1 - smoothstep(0.1, 0.4, meadow)) * (1 - smoothstep(42.0, 70.0, range)) * smoothstep(0.35, 0.7, open);
+        float2 rings = drops(xz, f.eye.w) * f.air.w * (1 - smoothstep(6.0, 20.0, range));
+        bent = normalize(mix(bent, normalize(float3(rings.x * 0.5, 1, rings.y * 0.5)), pools * 0.96));
+        roughness = mix(roughness, 0.09, pools);
+        albedo *= 1 - 0.5 * pools;
+        gloss = max(gloss, pools);
+    }
+
     float light = dot(n, f.sun.xyz) > 0 ? sunlight(in.world, n, f, shadowMap, mirrored) * lit : 0;
     float3 color = shade(albedo, roughness, bent, v, light, f, (1 - contact * 0.78) * open) + hearth(albedo, bent, in.world, f);
     if (sand > 0.02) {
@@ -620,9 +688,9 @@ fragment float4 landFragment(LandVaryings in [[stage_in]], constant Frame &f [[b
     }
     if (!mirrored && gloss > 0.01) {
         // The film of water on the sand shows the sky and who stands there.
-        float3 smooth = normalize(float3(bent.x * 0.12, 1, bent.z * 0.12)), bounce = reflect(-v, smooth);
+        float3 smooth = normalize(float3(bent.x * (0.12 + 0.3 * pools), 1, bent.z * (0.12 + 0.3 * pools))), bounce = reflect(-v, smooth);
         float3 seenThere = skyColor(float3(bounce.x, abs(bounce.y), bounce.z), f, sky, 3, false);
-        if (f.fog.w > 0.5) {
+        if (f.fog.w > 0.5 && pools < 0.01) {
             float4 q = seen(float3(in.world.x, 0, in.world.z), f);
             seenThere = mirror.sample(clampSampler, float2(q.x, -q.y) / q.w * 0.5 + 0.5 + smooth.xz * 0.12).rgb;
         }
@@ -652,7 +720,7 @@ struct SceneryPiece {
     float4 low;              // corner of the box, strongest wind
     float4 size;             // size of the box, brightest colour
     float4 range;            // nearest and farthest distance, brightest instance colour
-    uint4 kind;              // material, nothing, first vertex (the simulator leaves the base vertex out of `vertex_id`), hours in which it burns
+    uint4 kind;              // material, 1 for a cloth on a rope, first vertex (the simulator leaves the base vertex out of `vertex_id`), hours in which it burns
 };
 
 struct SceneryMaterial {
@@ -693,12 +761,24 @@ static float3 sceneryPlace(SceneryVertex v, SceneryInstance i, SceneryPiece piec
     normal = turned(octahedral(max(float2(short2(v.normal)) / 32767, -1)) / scale, q);
     float away = distance(at.xz, float2(f.right.w, f.up.w));
     exists = piece.range.w > 0 || (away >= piece.range.x * f.forward.w && away < piece.range.y * f.forward.w);
-    float t = f.eye.w;
+    float t = f.air.y;
     if (piece.low.w > 0.0001) {
         // The gusts of src/grove.ts.
         float swell = sin(p.x * 0.27 + p.z * 0.31 + t * 1.34), wave = sin(p.x * 1.44 - p.z * 2.82 + t * 3.32);
         float gust = swell * 0.55 + wave * 0.29 + sin(p.x * 5.46 + p.z * 8.51 - t * 6.58) * 0.11 + 0.48;
-        p += float3(gust, wave * 0.13, gust * 0.5 + wave * 0.25) * place.w * piece.low.w;
+        // A strong wind also holds them bent to its side.
+        p += float3(gust + 0.8 * max(f.air.x - 1, 0.0f), wave * 0.13, gust * 0.5 + wave * 0.25 + 0.4 * max(f.air.x - 1, 0.0f)) * place.w * piece.low.w * f.air.x;
+    }
+    if (piece.kind.y == 1) {
+        // A cloth on its rope: the push of the air on its face against its weight, about 250 g a square metre. The lower half is freer.
+        float3 along = turned(float3(1, 0, 0), q), face = turned(float3(0, 0, 1), q), from = p - at;
+        float hang = max(-from.y, 0.0f), side = dot(from, along), thick = dot(from, face), into = dot(float2(0.894, 0.447), face.xz);
+        float breath = 0.66 + 0.26 * sin(t * 0.83 + at.x * 0.27 + at.z * 0.31) + 0.17 * sin(t * 2.1 + at.x * 1.7 - at.z * 1.1), speed = 1.26 * f.air.z * breath;
+        float lean = atan(0.25 * into * speed * speed) * (0.8 + 0.2 * saturate(hang)), loose = hang * min(0.016f * speed * speed + 0.012f, 0.11f);
+        float ripple = loose * (sin(hang * 5.2 - t * 5.4 + side * 1.9 + at.x * 3.1) + 0.45 * sin(hang * 2.3 - t * 3.3 - side * 5.1 + at.z * 2.3));
+        float c = cos(lean), s = sin(lean);
+        p = at + along * side + face * (thick * c + hang * s + ripple) + float3(0, thick * s - hang * c + max(from.y, 0.0f), 0);
+        normal = normalize(along * dot(normal, along) + face * (dot(normal, face) * c + normal.y * s) + float3(0, normal.y * c - dot(normal, face) * s, 0));
     }
     return p;
 }
@@ -1134,9 +1214,9 @@ static float3 coverPlace(SceneryVertex v, CoverInstance i, SceneryPiece piece, b
     float range = plant ? f.cover.z : f.cover.w;
     world.y -= smoothstep(range - (plant ? 3.2 : 2.7), range, length(delta)) * (plant ? 0.68 : 0.09);
     if (!plant) return world;
-    float t = f.eye.w, swell = sin(world.x * 0.27 + world.z * 0.31 + t * 1.34), gust = sin(world.x * 1.44 - world.z * 2.82 + t * 3.32);
+    float t = f.air.y, swell = sin(world.x * 0.27 + world.z * 0.31 + t * 1.34), gust = sin(world.x * 1.44 - world.z * 2.82 + t * 3.32);
     float flex = swell * 0.55 + gust * 0.29 + 0.43;
-    float3 wind = float3(flex, -0.13 * flex, flex * 0.49 + gust * 0.16);
+    float3 wind = float3(flex, -0.13 * flex, flex * 0.49 + gust * 0.16) * f.air.x;
     float2 swath = hero - f.cover.xy;
     float along = saturate(-dot(delta, swath) / (dot(swath, swath) + 0.018));
     float2 side = delta + swath * along;
@@ -1163,7 +1243,7 @@ vertex CoverVaryings coverVertex(uint id [[vertex_id]], uint instance [[instance
 static float3 grovePlace(SceneryVertex v, CoverInstance i, SceneryPiece piece, constant Frame &f, thread float3 &normal) {
     float4 place = float4(ushort4(v.place)) / 65535;
     float3 p = piece.low.xyz + piece.size.xyz * place.xyz, size = float3(i.size);
-    float c = cos(i.heading), s = sin(i.heading), t = f.eye.w;
+    float c = cos(i.heading), s = sin(i.heading), t = f.air.y;
     float2 slope = float2(i.slope);
     float3 x = size.x * float3(c, slope.x * c - slope.y * s, -s), y = float3(0, size.y, 0), z = size.z * float3(s, slope.x * s + slope.y * c, c);
     float3 n = octahedral(max(float2(short2(v.normal)) / 32767, -1));
@@ -1172,7 +1252,7 @@ static float3 grovePlace(SceneryVertex v, CoverInstance i, SceneryPiece piece, c
     if (piece.low.w > 0.0001) {
         float swell = sin(world.x * 0.27 + world.z * 0.31 + t * 1.34), wave = sin(world.x * 1.44 - world.z * 2.82 + t * 3.32);
         float gust = swell * 0.55 + wave * 0.29 + sin(world.x * 5.46 + world.z * 8.51 - t * 6.58) * 0.11 + 0.48;
-        world += float3(gust, wave * 0.13, gust * 0.5 + wave * 0.25) * place.w * piece.low.w;
+        world += float3(gust + 0.8 * max(f.air.x - 1, 0.0f), wave * 0.13, gust * 0.5 + wave * 0.25 + 0.4 * max(f.air.x - 1, 0.0f)) * place.w * piece.low.w * f.air.x;
     }
     return world;
 }
@@ -1530,11 +1610,11 @@ static Tuft tuftAt(uint tuft, constant Meadow &m, constant float2 *beds, constan
 
 /// The wind comes over the field in waves; who walks through it bends the plants away.
 static float2 leaning(float2 root, float a, constant Frame &f, thread float &pressed) {
-    float t = f.eye.w, gust = noise(root * 0.13 - float2(t * 0.62, t * 0.27)), quiver = sin(t * 3.1 + root.x * 2.3 + root.y * 1.7 + a * 6);
+    float t = f.air.y, gust = noise(root * 0.13 - float2(t * 0.62, t * 0.27)), quiver = sin(t * 3.1 + root.x * 2.3 + root.y * 1.7 + a * 6);
     float2 from = root - float2(f.right.w, f.up.w);
     float near = length(from);
     pressed = 1 - smoothstep(0.16, 0.62, near);
-    return float2(0.84, 0.36) * (gust * 0.44 + quiver * 0.055) + from / max(near, 0.05f) * pressed * 1.5;
+    return float2(0.84, 0.36) * (gust * 0.44 + quiver * 0.055) * min(f.air.x, 2.2f) + from / max(near, 0.05f) * pressed * 1.5;
 }
 
 static MeadowVaryings nothing() {
@@ -1688,13 +1768,13 @@ fragment float4 meadowFragment(MeadowVaryings in [[stage_in]], constant Frame &f
         in.color *= mix(1.0, (0.5 + 0.75 * smoothstep(0.0, 0.45, row) * (1 - 0.5 * smoothstep(0.7, 1.0, row))) * (0.72 + 0.4 * smoothstep(0.02, 0.3, abs(in.grain.y))), near * grains);
         n = normalize(n + float3(0, 0.5 - row, 0) * near * grains * 0.8);
     }
-    float3 color = shade(in.color, 0.86, n, v, light, f, in.open) + in.color * f.sunColor.rgb * light * through * in.open * 0.32;
+    float3 color = shadeDry(in.color * (1 - 0.26 * f.weather.y), 0.86, n, v, light, f, in.open) + in.color * f.sunColor.rgb * light * through * in.open * 0.32;
     return float4(throughAir(color, in.world, 0, f), 1);
 }
 
 /// Same swell as lakeSurface() in GTACore, so a swimmer rides the drawn surface.
-static float lakeSurface(float2 p, float t, float depth) {
-    float swell = 0.028 * sin(0.54 * p.x + 0.21 * p.y - 1.1 * t) + 0.017 * sin(-0.29 * p.x + 0.41 * p.y - 0.77 * t);
+static float lakeSurface(float2 p, float t, float depth, float chop) {
+    float swell = chop * (0.028 * sin(0.54 * p.x + 0.21 * p.y - 1.1 * t) + 0.017 * sin(-0.29 * p.x + 0.41 * p.y - 0.77 * t));
     return swell * (0.39 + 0.61 * smoothstep(0.0, 1.0, (depth + 0.08) / 0.163)) * (0.3 + 0.7 * smoothstep(0.03, 1.1, depth));
 }
 
@@ -1702,7 +1782,7 @@ vertex LakeVaryings lakeVertex(uint id [[vertex_id]], const device float2 *grid 
                                texture2d<float> heights [[texture(0)]], texture2d<float> region [[texture(5)]]) {
     LakeVaryings out;
     float2 p = floor(f.eye.xz) + grid[id];
-    out.world = float3(p.x, lakeSurface(p, f.eye.w, -groundAt(p, f, heights, region)), p.y);
+    out.world = float3(p.x, lakeSurface(p, f.eye.w, -groundAt(p, f, heights, region), f.air.z), p.y);
     out.position = seen(out.world, f);
     out.screen = out.position;
     return out;
@@ -1743,10 +1823,25 @@ fragment float4 lakeFragment(LakeVaryings in [[stage_in]], constant Frame &f [[b
         pulse += float2(offset.x, -offset.y) / d * slope * 0.48;
         froth += weight * abs(slope);
     }
+    // A wind that raises the lake shows the sides of its waves, roughens them, and breaks the highest.
+    float rough = saturate((f.air.z - 1) / 3), caps = 0;
+    if (rough > 0.01) {
+        float s1 = cos(0.54 * p.x + 0.21 * p.y - 1.1 * t), s2 = cos(-0.29 * p.x + 0.41 * p.y - 0.77 * t);
+        float2 side = f.air.z * (0.028 * s1 * float2(0.54, 0.21) + 0.017 * s2 * float2(-0.29, 0.41)) * smoothstep(0.03, 1.1, depth);
+        // Shorter seas run before the wind.
+        float2 run = float2(dot(p, float2(0.894, 0.447)), dot(p, float2(-0.447, 0.894)));
+        float bend = noise(p * 0.16 + 2.2) * 5, phase = run.x * 1.9 + bend + noise(p * 0.55) * 1.6 - f.air.y * 2.3, steep = cos(phase) * rough * smoothstep(0.2, 1.4, depth);
+        side += float2(0.894, 0.447) * steep * 0.27;
+        pulse += float2(-side.x, side.y);
+        float crest = smoothstep(0.3, 1.0, sin(phase)) * noise(run * float2(0.5, 0.16) - float2(f.air.y * 0.5, 0) + 6.1);
+        caps = smoothstep(0.3, 0.9, rough) * smoothstep(0.42, 0.66, crest) * smoothstep(0.30, 0.62, noise(p * 5.3 - f.air.y * 0.9) * 0.6 + noise(p * 13.0) * 0.4) * smoothstep(0.5, 1.6, depth);
+    }
+    if (f.air.w > 0.01) pulse += drops(p, t) * (0.34 * f.air.w * (1 - smoothstep(5.0, 24.0, range)));
+
     // From far away the ripples repeat in rows: there only their light stays, and the wind draws its own wide patches.
     float distant = smoothstep(38.0, 210.0, range);
     float gust = 1 - aloft * (0.62 - 0.9 * noise(p * 0.019 + t * 0.03));
-    float3 local = normalize(float3((a.xy * 0.59 + crossed * 0.4) * (1 - 0.86 * distant) * gust + pulse, 1)), n = float3(local.x, local.z, -local.y);
+    float3 local = normalize(float3((a.xy * 0.59 + crossed * 0.4) * (1 - 0.86 * distant) * gust * (1 + 0.55 * rough) + pulse, 1)), n = float3(local.x, local.z, -local.y);
 
     float fresnel = 0.02 + 0.98 * pow(1 - angle, 5);
     const float3 shallow = float3(0.150, 0.372, 0.352), middle = float3(0.058, 0.222, 0.262), deep = float3(0.0210, 0.0860, 0.1300);
@@ -1758,11 +1853,11 @@ fragment float4 lakeFragment(LakeVaryings in [[stage_in]], constant Frame &f [[b
     float lace = smoothstep(-0.13, 0.94, sin(swash * 113 - t * 1.53 + cloud * 3));
     float foam = smoothstep(-0.006, 0.012, swash) * (1 - smoothstep(0.019, 0.087, swash)) * (lace + 0.26)
                * smoothstep(0.26, 0.66, detail.a + grain.y * 0.37 + b.x * 0.18);
-    float trail = saturate(froth * 0.31 * smoothstep(0.0, 0.054, depth) + foam * 0.58);
+    float trail = saturate(froth * 0.31 * smoothstep(0.0, 0.054, depth) + foam * 0.58 + caps * 0.8);
     float lens = (1 - smoothstep(0.01, 0.13, abs(a.y + b.x + grain.y * 0.33))) * (1 - smoothstep(0.13, 1.4, depth)) * 0.28 * (1 - distant);
     float breeze = noise(p * float2(0.011, 0.023) + t * 0.021) * 0.6 + noise(p * 0.057 - t * 0.043) * 0.4 - 0.5;
     float3 albedo = mix(body * (lens + 1 + breeze * 0.34 * distant), float3(0.6867, 0.7682, 0.6795), trail);
-    float roughness = mix(0.11, 0.255, mix(abs(b.x), 0.45, distant)) + trail * 0.46;
+    float roughness = mix(0.11, 0.255, mix(abs(b.x), 0.45, distant)) + trail * 0.46 + 0.07 * rough + 0.08 * f.air.w;
     // Light crosses more water at a grazing angle, at most 1.51 times the depth.
     float loss = 1 - exp2(max(depth, 0.0) * -2 / sqrt(angle * angle * 0.5625 + 0.4375));
     float opacity = saturate(mix(mix(0.03, 0.945, max(loss * 0.82, smoothstep(0.02, 1.36, depth))), 0.97, fresnel) * smoothstep(-0.008, 0.045, depth) + trail);
@@ -1773,12 +1868,13 @@ fragment float4 lakeFragment(LakeVaryings in [[stage_in]], constant Frame &f [[b
     float3 reflected = skyColor(bounce, f, sky, 2, false);
     if (f.fog.w > 0.5) {
         float2 at = float2(in.screen.x, -in.screen.y) / in.screen.w * 0.5 + 0.5 + local.xy * float2(0.042, -0.069) / (range * 0.031 + 1);
-        reflected = mirror.sample(clampSampler, at).rgb;
+        // Broken water gives back the sky, not the shape of what floats on it.
+        reflected = mix(mirror.sample(clampSampler, at).rgb, reflected, 0.8 * rough);
     }
     // Far away the mirror gives way to the colour that the lake has at this hour.
     reflected = mix(reflected * float3(0.53, 0.65, 0.76), f.water.rgb, f.water.w * smoothstep(47.0, 144.0, range));
     float light = sunlight(in.world, float3(0, 1, 0), f, shadowMap);
-    float3 color = shade(albedo * (1 - amount), roughness, n, v, light, f, 1, float2(0.0204 * 0.64, 0.64)) + reflected * amount;
+    float3 color = shadeDry(albedo * (1 - amount), roughness, n, v, light, f, 1, float2(0.0204 * 0.64, 0.64)) + reflected * amount;
     return float4(withFog(color, in.world, f), opacity);
 }
 
@@ -1806,6 +1902,71 @@ fragment float4 skyFragment(ScreenVaryings in [[stage_in]], constant Frame &f [[
 fragment float4 courtSkyFragment(ScreenVaryings in [[stage_in]], constant Frame &f [[buffer(1)]], texture2d<float> sky [[texture(0)]]) {
     float2 p = float2(in.uv.x * 2 - 1, 1 - in.uv.y * 2);
     return float4(beforeFilm(aroundCourt(normalize(f.forward.xyz + f.right.xyz * p.x + f.up.xyz * p.y), f, sky, 0)), 1);
+}
+
+// MARK: Rain
+
+struct RainVaryings {
+    float4 position [[position]];
+    float2 uv;
+    float3 color;
+    float alpha [[flat]];
+};
+
+constant float2 rainCorners[6] = { float2(-1, 0), float2(1, 0), float2(-1, 1), float2(-1, 1), float2(1, 0), float2(1, 1) };
+
+static bool underRoof(float2 p, constant Frame &f) {
+    if (f.roof.z <= 0) return false;
+    float c = cos(f.weather.w), s = sin(f.weather.w);
+    float2 d = p - f.roof.xy;
+    return abs(c * d.x - s * d.y) < f.roof.z && abs(s * d.x + c * d.y) < f.roof.w;
+}
+
+/// A drop is a short line along its fall, as the eye sees it. The box of drops goes with the eye, each drop stays where it is in the world.
+vertex RainVaryings rainVertex(uint id [[vertex_id]], uint instance [[instance_id]], constant Frame &f [[buffer(1)]]) {
+    RainVaryings out;
+    float2 q = rainCorners[id], seed = float2(float(instance % 97), float(instance / 97));
+    float a = hash(seed + 0.31), b = hash(seed + 5.77), c = hash(seed + 11.93), deep = hash(seed + 17.1);
+    float3 box = float3(15, 10, 15) * (0.45 + 1.15 * deep);
+    float fall = 7.6 + 1.6 * b, across = 3.1;
+    float3 gone = float3(0.894 * across * f.air.y, -fall * f.eye.w, 0.447 * across * f.air.y);
+    float3 at = f.eye.xyz + (fract(float3(a, b, c) + (gone - f.eye.xyz) / box) - 0.5) * box;
+    float blow = across * clamp(0.55 + 0.45 * f.air.z, 0.6, 1.9);
+    float3 way = normalize(float3(0.894 * blow, -fall, 0.447 * blow)), ray = at - f.eye.xyz;
+    float range = length(ray);
+    float3 side = normalize(cross(way, ray / max(range, 0.01f)));
+    at += way * (q.y - 0.5) * (0.17 + 0.09 * a) + side * q.x * (0.0011 + range * 0.00058);
+    bool hidden = range < 0.9 || underRoof(at.xz, f);
+    out.position = hidden ? float4(0, 0, -1, 1) : seen(at, f);
+    out.uv = q;
+    out.color = f.skyLight.rgb / M_PI_F * 0.95 + f.sunColor.rgb * 0.03;
+    out.alpha = 0.27 * smoothstep(0.9, 3.4, range) * (1 - smoothstep(6.0, 13.0, range) * 0.6);
+    return out;
+}
+
+fragment float4 rainFragment(RainVaryings in [[stage_in]]) {
+    return float4(in.color, in.alpha * (1 - in.uv.x * in.uv.x) * smoothstep(0.0, 0.25, in.uv.y) * (1 - smoothstep(0.75, 1.0, in.uv.y)));
+}
+
+/// The small crown of a drop that strikes the ground around him.
+vertex RainVaryings splashVertex(uint id [[vertex_id]], uint instance [[instance_id]], constant Frame &f [[buffer(1)]], texture2d<float> heights [[texture(0)]],
+                                 texture2d<float> region [[texture(5)]]) {
+    RainVaryings out;
+    float2 q = rainCorners[id], seed = float2(float(instance % 89), float(instance / 89)), hero = float2(f.right.w, f.up.w);
+    float clock = f.eye.w / 0.24 + hash(seed) * 31, turn = floor(clock), age = clock - turn;
+    float2 spot = float2(hash(seed + turn * 0.071 + 3.3), hash(seed + turn * 0.113 + 8.9)), at = hero + (fract(spot - hero / 17) - 0.5) * 17;
+    float ground = max(groundAt(at, f, heights, region), 0.0f), range = distance(float3(at.x, ground, at.y), f.eye.xyz), size = 0.018 + 0.05 * age;
+    float3 across = normalize(cross(float3(0, 1, 0), f.forward.xyz)), world = float3(at.x, ground + 0.004, at.y) + across * q.x * size + float3(0, q.y * size * 1.1 * (1 - 0.5 * age), 0);
+    out.position = underRoof(at, f) ? float4(0, 0, -1, 1) : seen(world, f);
+    out.uv = float2(q.x, q.y);
+    out.color = f.skyLight.rgb / M_PI_F * 1.1 + f.sunColor.rgb * 0.05;
+    out.alpha = 0.5 * (1 - age) * (1 - smoothstep(7.0, 12.0, range));
+    return out;
+}
+
+fragment float4 splashFragment(RainVaryings in [[stage_in]]) {
+    float bowl = in.uv.x * in.uv.x, edge = abs(in.uv.y - bowl * 0.85);
+    return float4(in.color, in.alpha * (1 - smoothstep(0.02, 0.24, edge)) * (1 - smoothstep(0.8, 1.0, abs(in.uv.x))));
 }
 
 // MARK: Contact shade

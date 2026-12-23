@@ -50,7 +50,7 @@ extension GameSimulation {
             let near = calling?.friends.min { distance($0.pos, hero.pos) < distance($1.pos, hero.pos) }
             s.gaze = near.flatMap { distance($0.pos, hero.pos) < 24 ? Point3($0.pos, y: $0.y + 1.6) : nil }
         }
-        s.wind = Self.breeze(time, hero.pos)
+        s.wind = climate.air.onCloth(time, hero.pos)
 
         // His hands.
         if !wet && !s.isClimbing, let load = hold { (s.held, s.heldRadius) = load }
@@ -85,12 +85,6 @@ extension GameSimulation {
             s.kerb = WellGuard(spot: Self.spot(rig), floor: rig.frame.floor, isWalking: walking)
         }
         return s
-    }
-
-    /// The air from the lake, which comes and goes.
-    static func breeze(_ t: Double, _ p: Vec2) -> Point3 {
-        let k = 0.55 + 0.35 * sin(t * 0.71 + p.x * 0.05) + 0.2 * sin(t * 1.93 + p.z * 0.07)
-        return Point3(x: 0.9 * k, y: 0, z: -0.55 * k)
     }
 
     /// A piece of the workshop or the jar of an order, otherwise the loose thing, held like the piece that is most like it.

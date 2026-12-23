@@ -13,7 +13,11 @@ struct FrameState {
     var rings: [Float4]
     var objects: ObjectPhysics
     var people: Townspeople
+    /// The light of the hour under the clouds of now.
     var light: DayLight
+    var air = Air()
+    /// The house where he is: no rain falls inside.
+    var roof: Dwelling?
     var life: Household
     var work: Handwork?
     var net: NetPicture?
@@ -69,6 +73,7 @@ struct FrameState {
     private var sail: (cloth: SailCloth, instance: Int)?
     private let landPipeline, mirrorLand, distantPipeline, mirrorDistant: MTLRenderPipelineState
     private let lakePipeline, skyPipeline, mirrorSky, coverPipeline, contactPipeline, coverShadow: MTLRenderPipelineState
+    private let rainPipeline, splashPipeline: MTLRenderPipelineState
     private let shore: LakeShore
     /// The things out of their place.
     private var moved: [LoosePieces.Run] = []
@@ -101,6 +106,8 @@ struct FrameState {
         cordShadow = try make.shadow("cordShadow")
         ripplePipeline = try make.scene("rippleVertex", "rippleFragment", blend: true)
         wakePipeline = try make.scene("wakeVertex", "wakeFragment", blend: true)
+        rainPipeline = try make.scene("rainVertex", "rainFragment", blend: true)
+        splashPipeline = try make.scene("splashVertex", "splashFragment", blend: true)
         contactPipeline = try make.scene("contactVertex", "contactFragment", blend: true)
         coverShadow = try make.shadow("coverShadow")
         cover = GroundCover(assets.coverField, plantRange: assets.settings.plantRange, dryRange: assets.settings.dryRange)
@@ -153,7 +160,7 @@ struct FrameState {
         writeMoved(state, to: buffer)
         houses.follow(Vec2(state.hero.position.x, state.hero.position.z))
         hulls.follow(Shipwright.inSight(state.boats, landed: state.calling?.boat, cargo: state.cargo, beached: assets.beached, hero: Vec2(state.hero.position.x, state.hero.position.z), detail: settings.detail))
-        soft.pose(Vec2(state.hero.position.x, state.hero.position.z), eye: state.camera.eye, detail: settings.detail, time: state.time, cast: state.calling?.cast)
+        soft.pose(Vec2(state.hero.position.x, state.hero.position.z), eye: state.camera.eye, detail: settings.detail, air: state.air, cast: state.calling?.cast)
         if let open = state.region { region?.follow(open, hero: Vec2(state.hero.position.x, state.hero.position.z), eye: state.camera.eye, detail: settings.detail, index: index) }
         living.write(state.hero, state.friends, state.animals, frame: index)
         let mirror = targets.mirror != nil && state.camera.eye.y > 0.05 && state.camera.eye.y < LakeShore.range && shore.near(state.camera.eye.x, state.camera.eye.z)
@@ -199,6 +206,9 @@ struct FrameState {
         u.soil = Float4(Float(soil.x), Float(soil.z), Float(soil.width), Float(soil.depth))
         u.cover = Float4(Float(cover.wake.x), Float(cover.wake.z), Float(cover.plantRange), Float(cover.dryRange))
         if s.rings.count == 4 { u.rings = (s.rings[0], s.rings[1], s.rings[2], s.rings[3]) }
+        u.air = Float4(Float(s.air.sway), Float(s.air.clock), Float(s.air.chop), Float(s.air.rain))
+        u.weather = Float4(Float(s.air.cloud), Float(s.air.wet), Float(s.air.flash), Float(s.roof?.plan.rot ?? 0))
+        if let plan = s.roof?.plan { u.roof = Float4(Float(plan.x), Float(plan.z), Float(plan.w / 2), Float(plan.d / 2)) }
         buffer.contents().storeBytes(of: u, as: FrameUniforms.self)
         if mirror { buffer.contents().storeBytes(of: mirrored(u), toByteOffset: Self.mirrorOffset, as: FrameUniforms.self) }
 
@@ -250,7 +260,7 @@ struct FrameState {
         var all = now.instances + homes.instances
         moved = now.runs + homes.runs.map { $0.after(now.instances.count) }
         if let work = s.work, let shapes = assets.crafts {
-            let crafts = shapes.drawn(work, s.net, hero: hero, detail: settings.detail, limit: Self.maxMoved - all.count)
+            let crafts = shapes.drawn(work, s.net, s.objects, hero: hero, detail: settings.detail, limit: Self.maxMoved - all.count)
             moved += crafts.runs.map { $0.after(all.count) }
             all += crafts.instances
         }
@@ -565,7 +575,20 @@ struct FrameState {
             e.setVertexBytes(halos, length: min(halos.count, 100) * MemoryLayout<Hearths.Halo>.stride, index: 2)
             e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6, instanceCount: min(halos.count, 100))
         }
+        if u.air.w > 0.01 { drawRain(e, u.air.w) }
         e.endEncoding()
+    }
+
+    /// Drops in the air around the eye, and where they strike the ground around him. Everything comes from their numbers.
+    private func drawRain(_ e: MTLRenderCommandEncoder, _ rain: Float) {
+        let most = Float(settings.raindrops)
+        e.setCullMode(.none)
+        e.setVertexTexture(assets.heights, index: 0)
+        e.setVertexTexture(assets.regionHeights, index: 5)
+        e.setRenderPipelineState(splashPipeline)
+        e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6, instanceCount: Int(most * 0.16 * rain) + 1)
+        e.setRenderPipelineState(rainPipeline)
+        e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6, instanceCount: Int(most * rain) + 1)
     }
 
     private func draw(_ e: MTLRenderCommandEncoder, _ m: DrawMesh, instances: Int = 1) {

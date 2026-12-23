@@ -46,6 +46,8 @@ public struct QualitySettings: Equatable, Sendable {
     public let mirrorScale: Double
     /// Shade between things that stand close to each other, from the depth of the picture.
     public let contactShade: Bool
+    /// Drops in the air around the eye in a downpour.
+    public let raindrops: Int
 
     public init(_ tier: QualityTier) {
         self.tier = tier
@@ -54,6 +56,7 @@ public struct QualitySettings: Equatable, Sendable {
         dryRange = [.essencial: 6.5, .alto: 10, .ultra: 12.5, .maximo: 18][tier]!
         mirrorScale = [.essencial: 0, .alto: 0.35, .ultra: 0.45, .maximo: 0.5][tier]!
         contactShade = tier > .essencial
+        raindrops = [.essencial: 1100, .alto: 2200, .ultra: 3400, .maximo: 5200][tier]!
         switch tier {
         case .essencial:
             (renderScale, shadowMapSize, shadowSamples, textureSize, framesPerSecond, msaaSamples, maxPixels) = (0.6, 1024, 4, 512, 30, 4, 1.1e6)

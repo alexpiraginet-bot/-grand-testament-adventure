@@ -72,24 +72,35 @@ def pieces(F, n, keep=None):
 # ---- what is where
 
 def arm(P, F, s, H, graph):
-    """From the tip of the hand inwards: middle line, wrist, elbow, shoulder. `s` is +1 for his left."""
-    out = P[:, 0] * s > .20 * H; tip = int(np.argmax(np.where(out, P @ [.5 * s, -.86, 0], -9))); d = graph.far([tip], .78 * H / 1.78 * 1.0); on = np.isfinite(d); r = np.arange(.01, .74, .01); line = []
+    """From the tip of the hand inwards: middle line, wrist, elbow, shoulder. `s` is +1 for his left. The hand is what reaches out farthest beside the body, however near it hangs."""
+    u = H / 1.78; x, y = P[:, 0] * s, P[:, 1]; far = int(np.argmax(np.where((y > .30 * H) & (y < .86 * H), x, -9))); down = figura.unit(P[far] - np.array([.10 * H * s, .80 * H, P[far, 2]])); hand = (graph.far([far], .20 * u) < .20 * u) & (x > x[far] - .14 * u); tip = int(np.argmax(np.where(hand, P @ down, -9))); d = graph.far([tip], .78 * u); on = np.isfinite(d); r = np.arange(.01, .74, .01); line = []
     for k in r:
-        i = np.flatnonzero(on & (np.abs(d - k) < .008) & (P[:, 0] * s > .10))
+        i = np.flatnonzero(on & (np.abs(d - k) < .008) & (x > .05 * H))
         if len(i) < 4: break
         q = P[i]; line.append(np.r_[(q.min(0) + q.max(0)) / 2, np.linalg.norm(np.ptp(q, axis=0))])
     line = np.array(line); size = line[:, 3]; n = len(line)
     # The sleeve ends where the ring suddenly grows to the width of the chest: only what is before counts.
-    stop = next((i for i in range(int(.24 * H / .01), n) if size[i] > 1.55 * np.median(size[max(0, i - 14):i - 4])), n - 1); fit = line[int(.10 / .01):max(stop - 3, 20), :3]; fit = fit[np.abs(fit[:, 0]) > .22 * H / 1.78]; mid = fit.mean(0); way = np.linalg.svd(fit - mid)[2][0]; way *= -np.sign(way[1]) or 1   # downwards
-    end = P[tip]; along = lambda p: (np.asarray(p) - mid) @ way; reach = along(P[on & (P[:, 0] * s > .15)]).max(); hand = reach - HAND * H
+    stop = next((i for i in range(int(.24 * H / .01), n) if size[i] > 1.55 * np.median(size[max(0, i - 14):i - 4])), n - 1); fit = line[int(.10 / .01):max(stop - 3, 20), :3]; out = np.abs(fit[:, 0]) > .22 * u; fit = fit[out] if out.sum() > 8 else fit; mid = fit.mean(0); way = np.linalg.svd(fit - mid)[2][0]; way *= -np.sign(way[1]) or 1   # downwards
+    end = P[tip]; along = lambda p: (np.asarray(p) - mid) @ way; reach = along(P[on & (x > .15 * u)]).max(); hand = reach - HAND * H
     # The wrist is the narrowest place of the skin near where people have it.
     i = np.arange(max(int((HAND * H - .03) / .01), 0), min(int((HAND * H + .035) / .01), n)); w = line[i[np.argmin(size[i] + .4 * np.abs(r[i] - HAND * H))], :3]
     return dict(tip=end, wrist=w, way=way, mid=mid, line=line, stop=float(r[stop]))
 
 
-def cap(P, F, H):
-    """The flat floor inside the robe: its height and its area."""
-    c = P[F].mean(1); n = malha.cross(P, F); a = np.linalg.norm(n, axis=1) / 2; ny = n[:, 1] / (2 * a + 1e-20); low = (ny < -.6) & (c[:, 1] > .05 * H) & (c[:, 1] < .45 * H); q = np.histogram(c[low, 1], bins=np.arange(.05 * H, .45 * H, .01), weights=a[low]); m = q[0]; wide = np.convolve(m, np.ones(3), 'same'); k = int(np.argmax(wide)); y = float(q[1][k] + .005); return y, float(wide[k])
+def lowest(P, F, H, middle):
+    """The edge of what is worn, in front and behind. Under it there is air between the legs, over it the middle of the body is closed: true for a dress to the ankle and for a tunic to
+    the knee, whatever their colours."""
+    u = H / 1.78; t, b = sprinkle(P, F, .005 * u); q = np.einsum('nk,nkj->nj', b, P[F[t]]); n = malha.cross(P, F)[t]; nz = n[:, 2] / (np.linalg.norm(n, axis=1) + 1e-20); on = np.abs(q[:, 0] - middle) < .022 * u; bins = np.arange(0, .58 * H, .008 * u); out = []
+    for s in (1, -1):
+        full = np.histogram(q[on & (nz * s > .2), 1], bins)[0] > 0; k = len(full) - 1
+        while k > 1 and (full[k - 1] or full[k - 2]): k -= 1
+        out.append(float(bins[k]))
+    return out
+
+
+def cap(P, F, H, hem):
+    """The flat floor inside the robe, near its edge: height and area."""
+    u = H / 1.78; c = P[F].mean(1); n = malha.cross(P, F); a = np.linalg.norm(n, axis=1) / 2; ny = n[:, 1] / (2 * a + 1e-20); lo, hi = max(hem - .05 * u, .045 * H), hem + .17 * u; low = (ny < -.6) & (c[:, 1] > lo) & (c[:, 1] < hi); m, at = np.histogram(c[low, 1], bins=np.arange(lo, hi, .01), weights=a[low]); wide = np.convolve(m, np.ones(3), 'same'); k = int(np.argmax(wide)); return float(at[k] + .005), float(wide[k])
 
 
 def face(P, F, C, top, H):
@@ -148,23 +159,74 @@ def fingers(P, F, A, s, H, graph):
     T = np.array([l[0] for l in lines]); L = np.array([d[k] for k in tips]); thumb = int(np.argmin(L - .5 * np.array([np.sort(np.linalg.norm(T - T[i], axis=1))[1] for i in range(5)]))); rest = [i for i in range(5) if i != thumb]; ax = T[rest].mean(0) - T[thumb]; rest.sort(key=lambda i: (T[i] - T[thumb]) @ np.linalg.svd(T[rest] - T[rest].mean(0))[2][0] * np.sign(np.linalg.svd(T[rest] - T[rest].mean(0))[2][0] @ ax)); return [lines[i] for i in [thumb] + rest]
 
 
+def tint(c):
+    """A colour as a place where shade counts little and hue much: distances are alike for wool, linen, skin and hair."""
+    l = np.log(np.maximum(c, .004)); return np.stack([1.5 * (l[..., 0] - l[..., 1]), 1.2 * (l[..., 1] - l[..., 2]), .45 * (l @ [.3, .6, .1])], -1)
+
+
+def gap(X, refs): return np.min([np.linalg.norm(X - r, axis=1) for r in np.atleast_2d(refs)], 0)
+
+
+def palette(X, w, k=6, apart=.24):
+    """The few colours that clothes are made of, the one with most cloth first."""
+    c = [np.median(X, 0)]
+    while len(c) < k: d = gap(X, c); c.append(X[np.argsort(d)[int(.985 * len(d))]])
+    c = np.array(c)
+    for _ in range(14): j = np.argmin([np.linalg.norm(X - q, axis=1) for q in c], 0); c = np.array([np.average(X[j == i], 0, w[j == i]) if (j == i).sum() > 5 else c[i] for i in range(len(c))])
+    m = np.array([w[j == i].sum() for i in range(len(c))])
+    while len(c) > 1:
+        d = np.linalg.norm(c[:, None] - c[None], axis=2) + np.eye(len(c)) * 9; i, q = np.unravel_index(d.argmin(), d.shape)
+        if d[i, q] > apart: break
+        c[i] = (c[i] * m[i] + c[q] * m[q]) / max(m[i] + m[q], 1e-9); m[i] += m[q]; c, m = np.delete(c, q, 0), np.delete(m, q)
+    o = np.argsort(-m); return c[o], m[o] / m.sum()
+
+
+def sleeve(t, sure, w, u):
+    """How well each cut along an arm, metres from the wrist to the shoulder, agrees with skin below it and cloth above it, by the colours of all rings."""
+    cut = np.arange(-.06, .34, .01) * u; bins = np.digitize(t, cut); s = np.bincount(bins, weights=np.clip(sure, -.5, .5) * w, minlength=len(cut) + 1); below = np.cumsum(s)[:-1]; return cut, below - (s.sum() - below)
+
+
 def cloths(P, F, C, N, net, L, H):
-    """Share of skin, hair, tunic, mantle, belt, leather for each vertex, and the hair of the face."""
-    u = H / 1.78; x, y, z = P.T; c = np.maximum(net.smooth(C, 2), .004); lum = c @ [.3, .6, .1]; lg = np.log(c); red = lg[:, 0] - lg[:, 1]; warm = lg[:, 0] - lg[:, 2]; f = L['face']; hem, belt = L['hem'], L['belt']; n = len(P); ex = np.abs(x - f['middle']); W = np.zeros((n, 6)); head = y > f['chin'] - .02 * u
-    q = np.median(lg[(np.hypot(ex - .030 * u, y - f['nose'][1] - .004 * u) < .009 * u) & (z > f['nose'][2] - .06 * u)], 0); cheek = q; bright = np.exp(q) @ [.3, .6, .1]
-    armlike = np.zeros(n, bool)
-    for A, s in ((L['Left'], 1), (L['Right'], -1)): armlike |= ((P - np.array(A['wrist'])) @ np.array(A['way']) > -.05 * u) & (x * s > .2 * u) & (np.linalg.norm(P - np.array(A['wrist']), axis=1) < .24 * u)
-    # Head: dark is hair. Its beard is hair on skin.
-    dark = step(-np.log(lum / bright), .85, 1.45); neckline = L['neckline']; W[:, 1] = np.where(y > neckline - .01 * u, dark, 0); frontal = (z > f['nose'][2] - .085 * u) & (ex < .068 * u) & (y < f['brow'] + .045 * u) & (y > f['chin'] - .03 * u) & (N[:, 2] > -.35)
-    # Cloth against skin below the head: what is lighter and paler than the skin, or far redder.
-    near = np.linalg.norm((lg - cheek) * [.6, .6, .6], axis=1); paler = (red < cheek[0] - cheek[1] - .10) & (lum > bright * .9); mantle = step(red, .80, 1.10)
-    ref = np.median(lg[(np.abs(y - (belt + .18 * u)) < .08 * u) & (x < -.02 * u) & (x > -.12 * u) & (z > 0) & (red < .7)], 0) if ((np.abs(y - (belt + .18 * u)) < .08 * u) & (x < -.02 * u) & (x > -.12 * u) & (z > 0) & (red < .7)).any() else np.log([.6, .5, .4])
-    wool = np.linalg.norm(lg - ref, axis=1) < np.linalg.norm(lg - cheek, axis=1); body = (y < neckline + .035 * u) & (y > hem) & ~armlike; bare = (y > f['chin'] - .16 * u) & (~wool) & (mantle < .5) & (np.hypot(x - f['middle'], z - L['neck'][2]) < .115 * u); flesh = np.zeros(n); flesh[head & ~body] = 1; flesh[armlike & ~wool] = 1; flesh[body & bare] = 1; flesh[(y > neckline + .035 * u)] = 1; flesh = net.smooth(flesh, 6)
-    # Narrow stripes belong to the tunic, wide red cloth is a mantle.
-    m = net.smooth(np.where(y > hem, mantle, 0) * (1 - flesh), 4); core = m.copy(); g = Graph(P, F); edge = np.flatnonzero((m < .5) & (y > hem)); deep = g.far(edge, .06 * u); seeds = np.flatnonzero((deep > .030 * u) & (m > .5)); keep = np.zeros(n)
-    if len(seeds): keep[(g.far(seeds, .5, m > .45) < .5)] = 1
-    W[:, 3] = np.clip(net.smooth(keep, 2), 0, 1) * (1 - W[:, 1]); W[:, 0] = flesh * (1 - W[:, 1]) * (1 - W[:, 3]); low = y < hem + .004 * u; leather = low * step(-np.log(lum / bright), .30, .75); leather = np.where(y < .022 * u, np.maximum(leather, step(-y, -.022 * u, -.012 * u)), leather); W[low] = 0; W[low, 5] = leather[low]; W[low, 0] = 1 - leather[low]
-    rest = np.clip(1 - W.sum(1), 0, 1); girdle = rest * (y > belt - .004 * u) * (y < belt + 2 * L['belt_half']) * (np.hypot(x, z) < .22 * u); W[:, 4] = girdle; W[:, 2] = rest - girdle; W = np.maximum(net.smooth(W, 2), 0); W /= W.sum(1, keepdims=True); on_face = net.smooth(frontal.astype(float), 3); return W, on_face, np.clip(dark, 0, 1) * on_face
+    """Share of skin, hair or veil, tunic, mantle, belt, leather for each vertex, and the hair of the face. All colours are learnt from this body: cheek and hands say what skin is, the
+    crown what hair or veil is, trunk and skirt what the clothes are."""
+    u = H / 1.78; x, y, z = P.T; f = L['face']; hem, belt, neckline = L['hem'], L['belt'], L['neckline']; n = len(P); ex = np.abs(x - f['middle']); W = np.zeros((n, 6)); size = gather(n, F.reshape(-1), np.repeat(malha.area(P, F) / 3, 3)); nz = L['neck'][2]
+    c = np.maximum(net.smooth(C, 2), .004); lum = c @ [.3, .6, .1]; lg = np.log(c); S = tint(np.maximum(net.smooth(C, 5), .004)); k = (np.hypot(ex - .030 * u, y - f['nose'][1] - .004 * u) < .009 * u) & (z > f['nose'][2] - .06 * u); cheek = np.median(S[k], 0); bright = np.exp(np.median(lg[k], 0)) @ [.3, .6, .1]; skins = [cheek]; arms = []
+    for A, s in ((L['Left'], 1), (L['Right'], -1)):
+        w, way = np.array(A['wrist']), np.array(A['way']); t = (w - P) @ way; off = np.linalg.norm(P - w + t[:, None] * way, axis=1); on = (off < .12 * u) & (t > -.26 * u) & (t < .42 * u) & (x * s > .055 * H + .10 * np.clip(t, 0, .3)); arms.append((on, t)); k = on & (t < -.03 * u); skins.append(np.median(S[k], 0)) if k.sum() > 20 else None
+    armlike = arms[0][0] | arms[1][0]; trunk = (y > hem + .02 * u) & (y < neckline - .09 * u) & ~armlike & ((y < belt) | (ex < .12 * u)); colours, share = palette(S[trunk], size[trunk]); real = (gap(colours, skins) > .42) | (share > .16); real[0] = True; print('CORES', np.round(share, 2).tolist(), 'da pele', np.round(gap(colours, skins), 2).tolist()); colours, share = colours[real], share[real]   # a patch of bare chest or a hand on the skirt is no cloth
+    ds, dc = gap(S, skins), gap(S, colours); sure = np.clip(dc - ds, -1, 1)   # over 0: skin
+    low = trunk & (y < hem + .14 * u); kind = np.argmin([np.linalg.norm(S - q, axis=1) for q in colours], 0); tunic = int(np.argmax(np.bincount(kind[low], weights=size[low], minlength=len(colours))))
+    # Head: hair, or what covers it. The crown says its colour; where the crown is as the cheek he is bald, and only what is dark is hair.
+    back = (y > H - .13 * u) & (z < nz + .02 * u); crown = np.median(S[back], 0); bald = float(np.linalg.norm(crown - cheek)) < .20; D = float(np.clip(np.log(bright / max(np.median(lum[back]), 1e-3)), .7, 2.0)); frontal = (z > f['nose'][2] - .085 * u) & (ex < .068 * u) & (y < f['brow'] + .045 * u) & (y > f['chin'] - .03 * u) & (N[:, 2] > -.35); shade = -np.log(lum / bright); dark = np.where(frontal, step(shade, .85, 1.45), step(shade, .425 * D, .725 * D)); like = gap(S, crown); veilish = np.zeros(n) if bald else step(ds / (ds + like + 1e-6), .50, .68) * np.where(frontal, step(-like, -.55, -.25), 1);   # a shadow on a face is no hair
+    hair = np.maximum(dark, veilish); W[:, 1] = np.where(y > neckline - .01 * u, hair, 0)
+    behind = trunk & (y > belt) & (z < nz) & (N[:, 2] < 0) & (y < neckline - .05 * u); veil = behind & (like < .30) & (like < np.linalg.norm(S - colours[tunic], axis=1)); veiled = not bald and size[veil].sum() > .22 * size[behind].sum()
+    # Skin on the arms ends at one ring, the sleeve; around the neck colour decides, with the place as a hint.
+    flesh = np.zeros(n); ends = []
+    votes = []
+    for on, t in arms:   # a belt may be as brown as an arm: here only the great cloths count, and what covers the upper arm
+        top = on & (t > .35 * u); own = palette(S[top], size[top], 2)[0] if top.sum() > 30 else colours[:0]; own = own[gap(own, skins) > .60] if len(own) else own; votes.append(sleeve(t[on], (gap(S[on], np.concatenate([colours[share > .16], own])) - ds[on]), size[on], u))
+    for k, (on, t) in enumerate(arms): cut = float(votes[k][0][int(np.argmax(votes[k][1] + .6 * votes[1 - k][1]))]); ends.append(cut); flesh[on & (sure + .4 * np.clip((cut - t) / (.05 * u), -1, 1) > 0) & (t < cut + .05 * u)] = 1
+    throat = (y > neckline - .13 * u) & (np.hypot(x - f['middle'], z - nz) < .115 * u) & ~armlike; flesh[throat & (sure + .30 * np.clip((y - neckline + .01 * u) / (.05 * u), -1, 1) > 0)] = 1; flesh[(y > f['chin'] - .02 * u) & (ex < .12 * u)] = 1; flesh = net.smooth(flesh, 6)
+    # A mantle is a second cloth that is broad, lies on a shoulder and hangs below the belt. Stripes are narrow, an apron starts at the belt, a veil comes from the head. In doubt there is none: then
+    # what may be a mantle moves with the tunic, which is never wrong to look at.
+    g = Graph(P, F); best = (0, None); body = (y > hem) & (flesh < .5) & (W[:, 1] < .5)
+    for i, q in enumerate(colours):
+        if i == tunic or np.linalg.norm(q - colours[tunic]) < .34: continue
+        m = net.smooth(((kind == i) & body) * 1.0, 4); own = m * ~armlike; deep = g.far(np.flatnonzero((own < .5) & (y > hem)), .06 * u); seeds = np.flatnonzero((deep > .030 * u) & (own > .5))
+        if len(seeds) < 20: continue
+        on = g.far(seeds, .5, m > .45) < .5; body_ = m > .45; lab = pieces(F[body_[F].all(1)], n); mass = gather(n, lab, size * (on & ~armlike)); up = np.unique(lab[on & (y > neckline - .07 * u)]); up = up[mass[up] > .05 * u ** 2]
+        if len(up) == 0: continue   # trims at neck and hem of one colour are no mantle: one great piece must lie on a shoulder
+        other = [c for c, p in zip(colours, share) if p > .10 and np.linalg.norm(c - q) > .34]
+        # Its edge lies in its own shadow, which darkens but keeps the hue.
+        if other: hue = lambda c: np.linalg.norm(S[:, :2] - c[:2], axis=1); on = g.far(np.flatnonzero(on), .045 * u, body & (hue(q) < .8 * np.min([hue(c) for c in other], 0))) < .045 * u
+        a = float(size[on & ~armlike].sum()) / u ** 2; high, deepest = np.percentile(y[on], 99), np.percentile(y[on], 2); print('PANO', i, 'área', round(a, 2), 'de', round(deepest / H, 2), 'a', round(high / H, 2), 'distância', round(float(np.linalg.norm(q - colours[tunic])), 2))
+        L_hue = q - colours[tunic]
+        if a > .12 and high > neckline - .07 * u and deepest < belt - .10 * u and not (veiled and np.linalg.norm(q - crown) < .30) and a > best[0]: best = (a, on); L['hue'] = None if L_hue[0] / 1.5 > .5 and L_hue[0] > abs(L_hue[1]) else (L_hue[:2] / (L_hue[:2] @ L_hue[:2] + 1e-9) * [1.5, 1.2]).tolist()   # how to tell the two cloths apart: by red, or by the way from one colour to the other
+    keep = best[1] * 1.0 if best[1] is not None else np.zeros(n)
+    if veiled: m = net.smooth((veil | ((like < .30) & (y > belt - .3 * u) & (y < neckline + .02 * u) & ~armlike)) * 1.0, 4); keep = np.maximum(keep, (m > .5) * 1.0)
+    W[:, 3] = np.clip(net.smooth(keep, 2), 0, 1) * (1 - W[:, 1]); W[:, 0] = np.clip(flesh, 0, 1) * (1 - W[:, 1]) * (1 - W[:, 3]); under = y < hem + .004 * u; legs = under & (y > .09 * u); leg = [np.median(S[legs], 0)] if hem > .15 * H and legs.sum() > 40 else []; shoe = np.maximum(step(-np.log(lum / bright), .30, .75), 0) if not leg else step(gap(S, leg), .22, .5); leather = under * shoe * (y < .10 * u); leather = np.where(y < .022 * u, np.maximum(leather, step(-y, -.022 * u, -.012 * u)), leather); W[under] = 0; W[under, 5] = leather[under]; W[under, 0] = 1 - leather[under]
+    rest = np.clip(1 - W.sum(1), 0, 1); girdle = rest * (y > belt - .004 * u) * (y < belt + 2 * L['belt_half']) * ((np.hypot(x, z) < .22 * u) | ~armlike & (np.hypot(x, z) < .34 * u)) ; W[:, 4] = girdle; W[:, 2] = rest - girdle; W = np.maximum(net.smooth(W, 2), 0); W /= W.sum(1, keepdims=True); on_face = net.smooth(frontal.astype(float), 3)
+    L.update(veil=bool(veiled), bald=bool(bald), mantle=best[1] is not None, sleeve=ends); print('ROUPA', json.dumps(dict(veu=L['veil'], calvo=L['bald'], manto=L['mantle'], cores=len(colours), manga=[round(e, 2) for e in ends], coroa=round(float(np.linalg.norm(crown - cheek)), 2), costas_veu=round(float(size[veil].sum() / max(size[behind].sum(), 1e-9)), 2), area={k: round(float((W[:, i] * size).sum()), 2) for i, k in enumerate(('pele', 'cabelo', 'tunica', 'manto', 'corda', 'couro'))}))); return W, on_face, np.clip(hair if not veiled else dark, 0, 1) * on_face
 
 
 def find(path, height=1.78):
@@ -173,6 +235,8 @@ def find(path, height=1.78):
     # Crumbs away.
     lab = pieces(F, len(Q)); name, n = np.unique(lab[F[:, 0]], return_counts=True); big = name[n > .002 * len(F)]; keep = np.isin(lab[F[:, 0]], big); F, UV, N0 = F[keep], UV[keep], N0[keep]; used = np.unique(F); new = np.full(len(Q), -1); new[used] = np.arange(len(used)); Q, F = Q[used], new[F]
     # He looks to where his toes point.
+    e = malha.edges(F); long = np.linalg.norm(Q[e[:, 0]] - Q[e[:, 1]], axis=1)
+    if np.percentile(long, 95) > .020 * height / 1.78: q = np.concatenate([UV, N0], 2); Q, F, q, _ = malha.refine(Q, F, q, .012 * height / 1.78); UV, N0 = q[:, :, :2], figura.unit(q[:, :, 2:]); print('MALHA rala: refinada para', len(F), 'triângulos')   # rings and ways need vertices
     foot = Q[Q[:, 1] < .035 * height]; heel = Q[(Q[:, 1] > .055 * height) & (Q[:, 1] < .075 * height)]; front = 1 if (foot[:, 2].min() + foot[:, 2].max()) / 2 > np.median(heel[:, 2]) else -1
     if front < 0: Q = Q * [-1, 1, -1]; N0 = N0 * [-1, 1, -1]
     return g, Q, F, UV, N0, dict(height=height, scale=float(k), turned=front < 0)
@@ -183,18 +247,20 @@ def study(path, folder, name, height=1.78):
     g, P, F, UV, N0, L = find(path, height); H = height; u = H / 1.78; maps = {}
     for k in ('colour', 'normal', 'orm'): b, e = g.picture(k); p = os.path.join(folder, f'{name}-fonte-{k}{e}'); open(p, 'wb').write(b); maps[k] = p
     A = malha.read(maps['colour'], True); C = np.stack([malha.sample(A, UV * (1 - 1e-6) * .94 + UV.mean(1, keepdims=True) * .06)[:, k] for k in range(3)], 1).astype(float); N = malha.normals(P, F); net = malha.Net(F, len(P)); V = gather(len(P), F.reshape(-1), C.reshape(-1, 3)) / np.bincount(F.reshape(-1), minlength=len(P))[:, None]; graph = Graph(P, F)
-    hem, floor = cap(P, F, H); hem = hem if floor > .015 else .1 * H; feet = P[(P[:, 1] < .05 * H)]; legs = [np.median(P[(np.abs(P[:, 1] - .055 * H) < .01 * H) & (P[:, 0] * s > 0)][:, [0, 2]], 0) for s in (1, -1)]; wide = np.min([np.hypot(P[:, 0] - q[0], P[:, 2] - q[1]) for q in legs], 0) > .075 * u; edge = P[wide & (P[:, 1] < hem + .03 * u) & (P[:, 1] > .062 * H), 1]; L.update(hem=float(np.percentile(edge, 4)) if len(edge) > 20 else hem, floor_at=hem, floor=floor); L['face'], view = face(P, F, C, H, H); f = L['face']
+    legs = [np.median(P[(np.abs(P[:, 1] - .055 * H) < .01 * H) & (P[:, 0] * s > 0)][:, [0, 2]], 0) for s in (1, -1)]; seen = lowest(P, F, H, (legs[0][0] + legs[1][0]) / 2); hem = min(seen); at, floor = cap(P, F, H, hem); wide = np.min([np.hypot(P[:, 0] - q[0], P[:, 2] - q[1]) for q in legs], 0) > .075 * u; edge = P[wide & (P[:, 1] < hem + .04 * u) & (P[:, 1] > max(.062 * H, hem - .05 * u)), 1]
+    L.update(hem=float(np.percentile(edge, 4)) if hem < .15 * H and len(edge) > 20 else hem, floor_at=at, floor=floor, short=hem > .20 * H); L['face'], view = face(P, F, C, H, H); f = L['face']
     for side, s in (('Left', 1), ('Right', -1)): L[side] = arm(P, F, s, H, graph)
     # Belt: the narrowest place of the trunk where people wear it.
     ys = np.arange(.50, .68, .004) * H; trunk = lambda y: P[(np.abs(P[:, 1] - y) < .004 * u) & (np.abs(P[:, 0]) < .20 * u)]; wide = np.array([np.ptp(q[:, 0]) if len(q := trunk(y)) > 5 else 9 for y in ys]); wide = np.convolve(np.pad(wide, 2, 'edge'), np.ones(5) / 5, 'valid'); L['belt'] = float(ys[int(np.argmin(wide + .25 * np.abs(ys - .60 * H)))]); L['belt_half'] = .030 * u
     # Neck: the narrowest ring under the chin. Neckline: where the cloth begins in front.
-    ys = np.arange(f['chin'] - .10 * u, f['chin'] + .005 * u, .004 * u); skin = np.linalg.norm(np.log(V + .004) - np.log(np.median(V[(np.hypot(np.abs(P[:, 0] - f['middle']) - .03 * u, P[:, 1] - f['nose'][1]) < .009 * u) & (P[:, 2] > 0)], 0) + .004), axis=1) < .75; q = [P[(np.abs(P[:, 1] - y) < .004 * u) & skin & (np.abs(P[:, 0]) < .10 * u)] for y in ys]; q = [k if len(k) > 6 else np.zeros((1, 3)) for k in q]; width = np.array([np.ptp(k[:, 0]) if len(k) > 6 else 9 for k in q]); i = int(np.argmin(width)); L['neck'] = [float((q[i][:, 0].min() + q[i][:, 0].max()) / 2), float(ys[i]), float((q[i][:, 2].min() + q[i][:, 2].max()) / 2)]
-    ring = P[(np.abs(P[:, 0]) < .16 * u) & (P[:, 1] < f['chin'] - .02 * u) & (P[:, 1] > f['chin'] - .16 * u)]; shoulders = [ring[np.abs(ring[:, 0] - s * .12 * u) < .012 * u][:, 1].max() for s in (1, -1)]; L['shoulders'] = [float(v) for v in shoulders]; L['neckline'] = float(min(shoulders) + .012 * u)
+    ys = np.arange(f['chin'] - .10 * u, f['chin'] + .005 * u, .004 * u); skin = np.linalg.norm(np.log(V + .004) - np.log(np.median(V[(np.hypot(np.abs(P[:, 0] - f['middle']) - .03 * u, P[:, 1] - f['nose'][1]) < .009 * u) & (P[:, 2] > 0)], 0) + .004), axis=1) < .75; q = [P[(np.abs(P[:, 1] - y) < .004 * u) & skin & (np.abs(P[:, 0]) < .10 * u)] for y in ys]; q = [k if len(k) > 6 else np.zeros((1, 3)) for k in q]; shut = sum(len(k) > 6 for k in q) < 4; width = np.array([np.ptp(k[:, 0]) if len(k) > 6 else 9 for k in q]); i = int(np.argmin(width)); L['neck'] = [float((q[i][:, 0].min() + q[i][:, 0].max()) / 2), float(ys[i]), float((q[i][:, 2].min() + q[i][:, 2].max()) / 2)]
+    deep = np.mean([e[2] for e in f['eyes']]); L['neck'] = [f['middle'], f['chin'] - .03 * u, float(deep - .078 * u)] if shut else [*L['neck'][:2], float(np.clip(L['neck'][2], deep - .105 * u, deep - .045 * u))]   # a veil or a long beard hides the neck: it stands that far behind the eyes
+    ring = P[(np.abs(P[:, 0]) < .16 * u) & (P[:, 1] < f['chin'] - .02 * u) & (P[:, 1] > f['chin'] - .16 * u)]; shoulders = [ring[np.abs(ring[:, 0] - s * .12 * u) < .012 * u][:, 1].max() for s in (1, -1)]; shoulders = [float(np.clip(v, .800 * H, .846 * H)) for v in shoulders]; L['shoulders'] = shoulders; L['neckline'] = float(min(shoulders) + .012 * u)   # a veil lies high on them
     # Feet: heel, toes, ankle.
     for side, s in (('Left', 1), ('Right', -1)):
         q = P[(P[:, 1] < .10 * u) & (P[:, 0] * s > .0)]; q0 = q[q[:, 1] < .05 * u]; m = q0[:, [0, 2]].mean(0); way = np.linalg.svd(q0[:, [0, 2]] - m)[2][0]; way *= np.sign(way[1]); t = (q0[:, [0, 2]] - m) @ way; an = P[(np.abs(P[:, 1] - .098 * u) < .010 * u) & (P[:, 0] * s > 0)]; an = an if len(an) > 5 else q; L[side].update(heel=(m + way * t.min()).tolist(), toe=(m + way * t.max()).tolist(), foot_way=way.tolist(), ankle=((an.min(0) + an.max(0)) / 2).tolist())
         L[side]['fingers'] = fingers(P, F, L[side], s, H, graph)
-    W, on_face, beard = cloths(P, F, V, N, net, L, H); print('MARCAS', json.dumps(dict(altura=H, frente=-1 if L['turned'] else 1, barra=round(L['hem'], 3), tampa_cm2=round(floor * 1e4), cinto=round(L['belt'], 3), pescoco=np.round(L['neck'], 3).tolist(), gola=round(L['neckline'], 3), rosto={k: np.round(v, 4).tolist() for k, v in f.items()}, punhos=[np.round(L[s]['wrist'], 3).tolist() for s in ('Left', 'Right')], braco=[np.round(L[s]['way'], 2).tolist() for s in ('Left', 'Right')], dedos=[L[s]['fingers'] and [len(l) for l in L[s]['fingers']] for s in ('Left', 'Right')], tornozelo=[np.round(L[s]['ankle'], 3).tolist() for s in ('Left', 'Right')]), ensure_ascii=False)); return P, F, UV, N0, N, V, C, W, on_face, beard, L, maps, view
+    W, on_face, beard = cloths(P, F, V, N, net, L, H); L['neck'][2] = float(deep - .078 * u) if L['veil'] else L['neck'][2]; print('MARCAS', json.dumps(dict(altura=H, curta=bool(L['short']), frente=-1 if L['turned'] else 1, barra=round(L['hem'], 3), tampa_cm2=round(floor * 1e4), cinto=round(L['belt'], 3), pescoco=np.round(L['neck'], 3).tolist(), gola=round(L['neckline'], 3), rosto={k: np.round(v, 4).tolist() for k, v in f.items()}, punhos=[np.round(L[s]['wrist'], 3).tolist() for s in ('Left', 'Right')], braco=[np.round(L[s]['way'], 2).tolist() for s in ('Left', 'Right')], dedos=[L[s]['fingers'] and [len(l) for l in L[s]['fingers']] for s in ('Left', 'Right')], tornozelo=[np.round(L[s]['ankle'], 3).tolist() for s in ('Left', 'Right')]), ensure_ascii=False)); return P, F, UV, N0, N, V, C, W, on_face, beard, L, maps, view
 
 
 def plain(v): return {k: plain(x) for k, x in v.items()} if isinstance(v, dict) else [plain(x) for x in v] if isinstance(v, (list, tuple)) else v.tolist() if isinstance(v, np.ndarray) else v.item() if isinstance(v, np.generic) else v

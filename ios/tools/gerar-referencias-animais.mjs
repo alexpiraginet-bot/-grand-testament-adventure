@@ -13,7 +13,7 @@ import {createRiderPose} from '../../src/rider-pose.ts';
 import {riderApproach, riderTransfer} from '../../src/rider-transfer.ts';
 import {requireHero} from '../../src/character-quality.ts';
 
-const file = name => new URL(`ios/PrivateAssets/${name}-1024.glb`, root), hero = new URL('ios/PrivateAssets/heroi.glb', root), list = v => v.map(x => +x.toFixed(5));
+const file = name => new URL(`ios/PrivateAssets/${name}-1024.glb`, root), hero = new URL('ios/oficina-privada/molde/heroi.glb', root), list = v => v.map(x => +x.toFixed(5));
 if (![file('galinha'), file('jumento'), hero].every(f => existsSync(f))) { console.log('Sem as malhas privadas: nada a medir.'); process.exit(0); }
 
 /** Without its pictures, which Node cannot open. */

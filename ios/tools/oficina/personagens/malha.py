@@ -63,6 +63,17 @@ def refine(P, F, C, size, rounds=12):
     return P, F, C, origin
 
 
+def manifold(P, F):
+    """The same surface with every edge between two triangles at most: where three or more meet, the sheets come apart (their places stay the same). Gives also where each vertex came from."""
+    n = len(F); e = np.stack([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]], 1).reshape(-1, 2); c = np.stack([np.arange(n * 3).reshape(n, 3)[:, q] for q in ([0, 1], [1, 2], [2, 0])], 1).reshape(-1, 2); turn = e[:, 0] > e[:, 1]; e[turn], c[turn] = e[turn][:, ::-1], c[turn][:, ::-1]; o = np.lexsort((e[:, 1], e[:, 0])); e, c = e[o], c[o]; first = np.append(True, (e[1:] != e[:-1]).any(1)); many = np.bincount(np.cumsum(first) - 1); at = np.flatnonzero(first)[many == 2]
+    a, b = c[at].reshape(-1), c[at + 1].reshape(-1); lab = np.arange(n * 3)
+    while True:
+        m = np.minimum(lab[a], lab[b]); new = lab.copy(); np.minimum.at(new, a, m); np.minimum.at(new, b, m); new = new[new]
+        if (new == lab).all(): break
+        lab = new
+    u, G = np.unique(lab, return_inverse=True); src = F.reshape(-1)[u]; return P[src], G.reshape(n, 3), src
+
+
 def solve(apply, b, x, diagonal, rounds=400, tol=1e-5):
     """Conjugate gradients with the diagonal in front."""
     r = b - apply(x); z = r / diagonal; p = z.copy(); s = (r * z).sum(); first = np.sqrt((b * b).sum()) + 1e-30

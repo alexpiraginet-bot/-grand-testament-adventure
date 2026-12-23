@@ -85,6 +85,9 @@ struct Diagnostics {
     /// `-diagnostico-hora sunset` starts the world alone at that time of day, with the lamps of the houses lit.
     static let period: SunPeriod? = withoutHero ? arguments.firstIndex(of: "-diagnostico-hora")
         .flatMap { arguments.indices.contains($0 + 1) ? SunPeriod(rawValue: arguments[$0 + 1]) : nil } : nil
+    /// `-diagnostico-tempo squall` keeps this weather: fair, windy, overcast, rain or squall.
+    static let weather: Weather? = withoutHero ? arguments.firstIndex(of: "-diagnostico-tempo")
+        .flatMap { arguments.indices.contains($0 + 1) ? Weather(rawValue: arguments[$0 + 1]) : nil } : nil
     /// `-diagnostico-menu Mapa` opens a page of the menu.
     static let page: MenuPage? = withoutHero ? arguments.firstIndex(of: "-diagnostico-menu")
         .flatMap { arguments.indices.contains($0 + 1) ? MenuPage(rawValue: arguments[$0 + 1]) : nil } : nil
@@ -116,6 +119,10 @@ private enum Preferences {
     static var sensitivity: Double {
         get { clamp(store?.object(forKey: "gta:ios:camera") as? Double ?? 100, 40, 200) }
         set { store?.set(newValue, forKey: "gta:ios:camera") }
+    }
+    static var weather: String {
+        get { store?.string(forKey: "gta:ios:tempo") ?? "" }
+        set { store?.set(newValue, forKey: "gta:ios:tempo") }
     }
     static var quality: Int {
         get { store?.object(forKey: "gta:ios:qualidade") as? Int ?? -1 }
@@ -169,6 +176,8 @@ final class GameModel: Thumbs {
     var soundOn = Preferences.sound { didSet { Preferences.sound = soundOn; sound?.scene.muted = !soundOn } }
     var sensitivity = Preferences.sensitivity { didSet { Preferences.sensitivity = sensitivity; game?.sensitivity = sensitivity } }
     /// -1 lets the device decide.
+    /// The weather that the player chose, or none: then it turns by itself.
+    var weather = Preferences.weather { didSet { Preferences.weather = weather; game?.climate.held = Weather(rawValue: weather) } }
     var quality = Preferences.quality { didSet { Preferences.quality = quality } }
 
     /// The camera of a film instead of the one that follows him.
@@ -235,6 +244,7 @@ final class GameModel: Thumbs {
                 game.bring(assets.animals.models)
                 game.gather(assets.friends.mapValues(\.model))
                 if let period = Diagnostics.period { game.life.show(period) }
+                if let weather = Diagnostics.weather { game.climate.jump(to: weather); game.climate.held = weather }
                 struct Notices: Decodable { let blivre: String }
                 return try Loaded(game: game, assets: assets, writable: writable, habitats: scenery.habitats,
                                   bibleNotice: decoder.decode(Notices.self, from: Resource.data("attribution.json")).blivre,
@@ -251,6 +261,7 @@ final class GameModel: Thumbs {
             canResumeVisit = loaded.game.canResumeVisit
             isTempleDone = loaded.game.save.progress(Self.templeEpisode).completions > 0
             loaded.game.sensitivity = sensitivity
+            if Diagnostics.weather == nil, let weather = Weather(rawValue: weather) { loaded.game.climate.held = weather }
             sheet = MapSheet(loaded.game)
             let speaker = SoundOutput(habitats: loaded.habitats)
             speaker.scene.muted = !soundOn
@@ -341,7 +352,7 @@ final class GameModel: Thumbs {
                           hero: .init(position: Point3(x: game.hero.pos.x, y: game.motion.y, z: game.hero.pos.z), heading: game.hero.heading, walkTime: game.walkTime,
                                       walkWeight: game.walkWeight, joints: game.joints, folds: game.folds),
                           doors: doors, rings: game.contacts.rings, objects: objects, people: people,
-                          light: game.light, life: game.life, work: game.handwork, net: net(of: game), boats: game.boats, shore: game.shore, crew: game.neighbours?.crew,
+                          light: game.light.under(game.climate.air), air: game.climate.air, roof: game.world.physics.home(at: game.hero.pos), life: game.life, work: game.handwork, net: net(of: game), boats: game.boats, shore: game.shore, crew: game.neighbours?.crew,
                           animals: game.animals?.figures.pictures ?? [], friends: game.calling?.friends ?? [],
                           calling: game.shownEye.flatMap { eye in game.calling?.picture(eye: eye, fine: (assets?.settings.tier ?? .essencial) >= .alto, net: assets?.soft.net) }, winch: game.draw.rig, lever: game.body?.millLever,
                           region: game.region, cargo: game.cargoBoats, ride: game.ride, sail: game.ride?.sail(game.hero, time: game.time, mobile: !fine))
@@ -350,7 +361,7 @@ final class GameModel: Thumbs {
     private func net(of game: GameSimulation) -> NetPicture? {
         guard let act = game.fishing, act.isActive else { return nil }
         let terrain = game.world.terrain, t = game.time
-        return NetPicture(act, hero: game.hero.pos, time: t, fine: (assets?.settings.tier ?? .essencial) >= .ultra) { lakeSurface($0, $1, time: t, depth: -terrain.heightAt($0, $1)) }
+        return NetPicture(act, hero: game.hero.pos, time: t, fine: (assets?.settings.tier ?? .essencial) >= .ultra) { [chop = game.climate.air.chop] in lakeSurface($0, $1, time: t, depth: -terrain.heightAt($0, $1), chop: chop) }
     }
 
     /// Chooses the next wanted label among what is within reach, then presses.

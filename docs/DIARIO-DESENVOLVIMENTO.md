@@ -1486,3 +1486,60 @@ Defeitos ainda visíveis no corpo: um entalhe escuro na borda do manto atrás do
 esquerda esticada com o braço todo erguido, e a ponta da frente do manto que voa demais na corrida.
 
 Em iPhone físico, FPS, calor e memória: **sem medição**. Horas e tokens: **sem medição**.
+
+## 23/12/2026 · iPhone em Swift: tempo, vento e coisas que quebram; preparo para o TestFlight (Claude, ramo `claude/ios-nativo-swift-250a68`)
+
+- **Um só ar para tudo:** tempo bom, vento, nublado, chuva e temporal. O mesmo valor de vento dobra as plantas, empurra os toldos e a roupa de
+  Jesus, levanta o lago, enche as velas, arrasta o que é leve e dá o volume do som. O tempo muda sozinho, nunca durante uma fala, e os cinco
+  primeiros minutos são sempre de tempo bom. Em Ajustes, o jogador pode fixar o tempo.
+- **Panos das ruas:** eram peças paradas; o original os mexia e o app não. Agora pendem da corda e o vento os empurra contra o peso do tecido.
+- **Chuva:** gotas com lugar no mundo, respingos, chão molhado, poças com céu refletido e telhado que protege dentro das casas. No temporal há
+  clarões suaves dentro das nuvens, com 16 s ou mais entre um e outro, e o trovão chega depois, pela distância. Quem anda na rua aperta o passo.
+- **Coisas que quebram:** jarros e ânforas partem quando a pancada passa do limite. Empurrada ao andar, a ânfora só balança; na corrida, cai
+  e rola; a 4,6 m/s ou mais, quebra. Os cacos caem com peso, a água escorre, e um vaso novo aparece ali quando ele já está longe.
+- **Som:** vento, chuva, chuva no telhado e trovão são calculados no próprio app, sem gravação de terceiros. Ninguém os ouviu ainda; os testes
+  medem emenda, volume e corte.
+
+Tentativas rejeitadas: ordem trocada de três campos entre o Swift e a placa de vídeo, que embaralhou as cores; chuva que continuava com o céu já
+aberto; riscos de chuva longos e grossos, que pareciam arranhões; anéis de gota grandes demais; ânfora que tombava com um esbarrão; capim e terra molhados que brilhavam como neve; noite de temporal em que não se via a rua.
+
+Defeito achado e ainda aberto: quando ele bate correndo numa parede e para de uma vez, a túnica infla até a cintura.
+
+### Para o TestFlight
+
+1. **Commit estável anterior:** `d9d98a3`. No Mac do GitHub: 391 testes, 20 pulados por falta das malhas, nenhuma falha; app de iPhone
+   compilado sem assinatura, com 155 MB sem o herói; os três testes de toque no simulador passaram. O resultado do commit desta entrada vai na próxima.
+2. **O que um build assinado pede:**
+
+| Item | Estado |
+| --- | --- |
+| Identificador | `app.grandtestament.adventure` no projeto; falta registrar na conta de Alex |
+| Ícone | feito: 1024×1024, sem transparência nem cantos, a partir de `public/images/lago.svg` |
+| Versão | 0.1.0 (1); cada envio pede um número de build maior |
+| Manifesto de privacidade | feito: sem rastreio, sem coleta, `UserDefaults` com o motivo CA92.1 |
+| Textos de permissão | nenhum: o app não usa câmera, microfone, localização, fotos, movimento nem rede |
+| Criptografia | declarado que não usa a que exige licença; só confere os próprios arquivos com SHA-256 |
+| Equipe da Apple | falta. Fica em `ios/Equipe.xcconfig`, que o Git ignora; nunca no projeto público |
+| Conta, certificado e ficha no App Store Connect | faltam; são de Alex |
+| Aparelho físico | falta: o app nunca rodou num iPhone, e o Mac nunca compilou com as malhas privadas |
+
+3. **Arquivos privados que o build precisa** (em `ios/PrivateAssets`, fora do Git; bytes):
+
+| Arquivo | Bytes | Arquivo | Bytes |
+| --- | ---: | --- | ---: |
+| `jesus-4096.glb` | 8.492.848 | `tiago-fina.glb` | 2.382.256 |
+| `jesus.glb` | 4.934.568 | `tiago-leve.glb` | 1.359.768 |
+| `jesus-medio.glb` | 3.647.452 | `joao-fina.glb` | 2.647.756 |
+| `simao-fina.glb` | 1.763.628 | `joao-leve.glb` | 1.413.640 |
+| `simao-leve.glb` | 924.912 | `jumento-1024.glb` | 1.807.872 |
+| `andre-fina.glb` | 2.446.936 | `jumento-512.glb` | 1.095.040 |
+| `andre-leve.glb` | 1.369.040 | `galinha-1024.glb` | 1.250.520 |
+| | | `galinha-512.glb` | 687.972 |
+
+   Também fora do Git, mas refeitos no Mac pelos scripts `assar-*.mjs`: `cenario.bin` (12.078.114), `galileia.bin` (16.020.890) e `templo.bin` (975.875).
+
+O material de trabalho da oficina (4 GB) saiu de `PrivateAssets`, que entra inteira no app; `gerar-projeto.mjs` agora recusa qualquer arquivo fora
+das listas. O Mac do GitHub confere ícone, manifesto e criptografia dentro do app pronto. Ficam para a App Store: textos provisórios, política
+de privacidade em Ajustes e os argumentos `-diagnostico-*` fora do build da loja. Nada foi enviado à Apple.
+
+Em iPhone físico, FPS, calor e memória: **sem medição**. Horas e tokens: **sem medição**.

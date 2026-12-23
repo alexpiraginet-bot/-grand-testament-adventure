@@ -100,7 +100,7 @@ public final class Workshop {
         self.tables = tables
         items = Self.initial(tables)
         weak var me: Workshop?
-        debris = DebrisField(floor: { me?.floor($0, $1) ?? 0 }, pass: { me?.pass($0, $1, $2, $3) ?? false })
+        debris = DebrisField(floor: { x, z, _ in me?.floor(x, z) ?? 0 }, pass: { me?.pass($0, $1, $2, $3) ?? false })
         me = self
     }
 

@@ -103,7 +103,12 @@ jobs:
           }
           app=build-iphone/Build/Products/Release-iphoneos/GrandTestament.app
           test -z "$(ls "$app/PrivateAssets" | grep glb)"
-          echo "::notice title=App para iPhone::$(du -sm "$app" | cut -f1) MB sem o herói"
+          # O que a Apple confere no envio: ícone, manifesto de privacidade e a resposta sobre criptografia.
+          campo() { /usr/libexec/PlistBuddy -c "Print :$1" "$app/Info.plist"; }
+          test -f "$app/Assets.car" && plutil -lint "$app/PrivacyInfo.xcprivacy"
+          test "$(campo CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconName)" = AppIcon
+          test "$(campo ITSAppUsesNonExemptEncryption)" = false
+          echo "::notice title=App para iPhone::$(du -sm "$app" | cut -f1) MB sem o herói · $(campo CFBundleIdentifier) $(campo CFBundleShortVersionString) ($(campo CFBundleVersion)) · ícone, privacidade e criptografia conferidos"
 
   app:
     name: App no simulador

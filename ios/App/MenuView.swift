@@ -321,6 +321,15 @@ private struct SettingsPage: View {
                 Slider(value: $model.sensitivity, in: 40...200, step: 5).tint(Theme.action)
             }
             Panel {
+                Text("Tempo em Cafarnaum")
+                Picker("Tempo em Cafarnaum", selection: $model.weather) {
+                    Text("Muda sozinho").tag("")
+                    ForEach(Weather.allCases, id: \.rawValue) { Text($0.label).tag($0.rawValue) }
+                }
+                .pickerStyle(.menu).tint(Theme.action).accessibilityIdentifier("tempo")
+                Text("O vento move os panos, as árvores e o lago. No temporal há clarões suaves dentro das nuvens.").font(.footnote).foregroundStyle(Theme.muted)
+            }
+            Panel {
                 Text("Qualidade gráfica")
                 Picker("Qualidade gráfica", selection: $model.quality) {
                     Text("Automática").tag(-1)

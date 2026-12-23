@@ -47,20 +47,21 @@ def open_robe(s, L):
 
 def legs(s, L):
     """The shins go on inside the robe as far as a long step can show them. Nobody ever sees more, and what is not there cannot come through the cloth: they
-    end below the knee and grow thin on the way."""
+    end above the knee and grow thin on the way. Under a short tunic they begin at the knee, or higher, and go on along the thigh."""
     u = L['height'] / 1.78; P = s.P; lab = corpo.pieces(s.F, len(P))
     for side, k in (('Left', 1), ('Right', -1)):
         a = np.array(L[side]['ankle']); foot = np.flatnonzero((P[:, 1] < .05 * u) & (P[:, 0] * k > 0)); own = np.bincount(lab[foot]).argmax(); knee = np.array(L[side]['knee']); hip = np.array(L[side]['hip']); best = None
+        def bone(h): return a + (knee - a) * np.clip((h - a[1]) / (knee[1] - a[1]), 0, 1) + (hip - knee) * max(h - knee[1], 0) / (hip[1] - knee[1])
         for row in loops(s.F):
             if lab[row[0]] != own or len(row) < 8: continue
             q = P[row]; m = (q.min(0) + q.max(0)) / 2
-            if m[0] * k > 0 and np.hypot(*(m - a)[[0, 2]]) < .09 * u and (best is None or len(row) > len(best)): best = row
+            if m[0] * k > 0 and np.hypot(*(m - bone(m[1]))[[0, 2]]) < .09 * u and m[1] < L['hem'] + .25 * u and np.ptp(q[:, 0]) < .20 * u and (best is None or len(row) > len(best)): best = row
         loose = best is None   # the leg is one piece with the robe there: the shin starts inside the skin, just below the hem
-        if loose: near = np.hypot(P[:, 0] - a[0], P[:, 2] - a[2]) < .075 * u; best = np.flatnonzero(near & (np.abs(P[:, 1] - (L['hem'] - .016 * u)) < .006 * u)).tolist()
+        if loose: c = bone(L['hem']); near = np.hypot(P[:, 0] - c[0], P[:, 2] - c[2]) < (.105 if L.get('short') else .075) * u; best = np.flatnonzero(near & (np.abs(P[:, 1] - (L['hem'] - .016 * u)) < .006 * u)).tolist()
         if len(best) < 6: print('PERNA', side, 'não encontrada'); continue
-        q = P[best]; m = (q.min(0) + q.max(0)) / 2; g = np.arctan2(q[:, 0] - m[0], q[:, 2] - m[2]); r0 = np.hypot(q[:, 0] - m[0], q[:, 2] - m[2]) * (.94 if loose else 1); y0 = m[1]; n = 20; ang = np.arange(n) * 2 * np.pi / n; o = np.argsort(g); r1 = np.interp(ang, np.r_[g[o] - 2 * np.pi, g[o], g[o] + 2 * np.pi], np.r_[r0[o], r0[o], r0[o]]); top = knee[1] + .11 * u; hs = np.linspace(y0 + .006 * u, top, 18); rings = []
+        q = P[best]; m = (q.min(0) + q.max(0)) / 2; g = np.arctan2(q[:, 0] - m[0], q[:, 2] - m[2]); r0 = np.hypot(q[:, 0] - m[0], q[:, 2] - m[2]) * (.94 if loose else 1); y0 = m[1]; n = 20; ang = np.arange(n) * 2 * np.pi / n; o = np.argsort(g); r1 = np.interp(ang, np.r_[g[o] - 2 * np.pi, g[o], g[o] + 2 * np.pi], np.r_[r0[o], r0[o], r0[o]]); top = max(knee[1] + .11 * u, y0 + .13 * u); hs = np.linspace(y0 + .006 * u, top, 18); rings = []
         for h in hs:
-            t = (h - a[1]) / (knee[1] - a[1]); c = a + (knee - a) * min(t, 1) + (hip - knee) * max(h - knee[1], 0) / (hip[1] - knee[1]); w = step(h, y0, y0 + .09 * u); c = np.r_[m[0], h, m[2]] * (1 - w) + np.r_[c[0], h, c[2] + 0] * w; calf = (.043 + .017 * np.exp(-((t - .68) / .24) ** 2) + .012 * step(t, .85, 1.02)) * u; back = 1 + .22 * np.exp(-((t - .68) / .22) ** 2) * np.maximum(-np.cos(ang), 0); rr = (r1 * (1 - w) + calf * back * w) * (1 - .30 * step(h, knee[1] + .03 * u, top)); rings.append(np.stack([c[0] + np.sin(ang) * rr, np.full(n, h), c[2] + np.cos(ang) * rr], 1))
+            t = (h - a[1]) / (knee[1] - a[1]); c = bone(h); w = step(h, y0, y0 + .09 * u); c = np.r_[m[0], h, m[2]] * (1 - w) + np.r_[c[0], h, c[2] + 0] * w; calf = (.043 + .017 * np.exp(-((t - .68) / .24) ** 2) + .012 * step(t, .85, 1.02)) * u; calf = calf if not L.get('short') else min(r0.mean(), .085 * u); back = 1 + .22 * np.exp(-((t - .68) / .22) ** 2) * np.maximum(-np.cos(ang), 0); rr = (r1 * (1 - w) + calf * back * w) * (1 - .30 * step(h, max(knee[1], y0) + .03 * u, top)); rings.append(np.stack([c[0] + np.sin(ang) * rr, np.full(n, h), c[2] + np.cos(ang) * rr], 1))
         # From the open edge to the first even ring, then ring to ring, then a lid out of sight.
         base = len(s.P); new = np.concatenate(rings + [np.array([[rings[-1][:, 0].mean(), top, rings[-1][:, 2].mean()]])]); F = []; row = best[::-1]; ga = np.arctan2(P[row][:, 0] - m[0], P[row][:, 2] - m[2]); i0 = int(np.argmin(np.abs(np.angle(np.exp(1j * (ga - ang[0])))))); row = row[i0:] + row[:i0]; ga = np.unwrap(np.arctan2(P[row][:, 0] - m[0], P[row][:, 2] - m[2])); turn = np.sign(ga[-1] - ga[0]) or 1
         ga = (ga - ga[0]) * turn; i = j = 0; N = len(row); idx = lambda j: base + int(turn * j) % n

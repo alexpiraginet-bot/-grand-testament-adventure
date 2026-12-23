@@ -98,7 +98,7 @@ public final class LoosePieces {
     /// Instances of the baked list to write again, because their object left its place or came back to it.
     public func follow(_ changes: [Int], _ objects: ObjectPhysics) -> [(index: Int, instance: SceneryInstance)] {
         changes.flatMap { i -> [(index: Int, instance: SceneryInstance)] in
-            let now = objects[i], home = now.position == rest[i].position && now.rotation == rest[i].rotation && !now.carried
+            let now = objects[i], home = now.position == rest[i].position && now.rotation == rest[i].rotation && !now.carried && !now.isBroken
             if home { return moved.remove(i) == nil ? [] : pieces[i].map { ($0.at, $0.rest) } }
             return moved.insert(i).inserted ? pieces[i].map { ($0.at, $0.rest.hidden) } : []
         }
@@ -109,6 +109,7 @@ public final class LoosePieces {
         var found: [Int: [SceneryInstance]] = [:]
         for i in moved.sorted() {
             let now = objects[i], away = hypot(now.position.x - hero.x, now.position.z - hero.z)
+            if now.isBroken { continue }
             for p in pieces[i] where away >= ranges[p.chunk].near * detail && away < ranges[p.chunk].far * detail {
                 found[p.chunk, default: []].append(p.rest.carried(from: rest[i], to: now))
             }

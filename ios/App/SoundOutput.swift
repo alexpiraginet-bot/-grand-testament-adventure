@@ -60,6 +60,7 @@ final class SoundOutput {
         scene.effects = await effects
         scene.voices = await voices
         if let wave = await Self.wave("sons.wav"), let list = try? Resource.data("sons.json") { scene.workshop = WorkshopTakes(list, wave) }
+        scene.weather = await Task.detached(priority: .utility) { Dictionary(uniqueKeysWithValues: WeatherTone.allCases.map { ($0, $0.samples) }) }.value
         for kind in [NatureKind.birds, .lake, .chicken, .donkey, .sheep] {
             if let samples = await Self.recording("audio/fauna/\(kind.rawValue).mp3") { scene.nature[kind] = samples }
         }

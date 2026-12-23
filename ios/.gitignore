@@ -5,5 +5,11 @@ DerivedData/
 xcuserdata/
 *.xcuserstate
 
+# The Apple team of whoever signs
+Equipe.xcconfig
+
+# The private workshop: sources, drafts and moulds of the characters
+oficina-privada/
+
 # Written by tools/assar-*.mjs from src and public
 Assets/*.bin

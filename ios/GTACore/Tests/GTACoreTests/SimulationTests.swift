@@ -216,7 +216,7 @@ final class SkinnedModelTests: XCTestCase {
 
     /// Runs only where the private mesh was imported (ios/tools/importar-heroi.mjs). It is not in the repository.
     func testRealHeroWhenImported() throws {
-        let url = Repo.root.appendingPathComponent("ios/PrivateAssets/heroi.glb")
+        let url = Repo.root.appendingPathComponent("ios/oficina-privada/molde/heroi.glb")
         guard let data = try? Data(contentsOf: url) else { throw XCTSkip("private hero not imported on this machine") }
         let m = try SkinnedModel(glb: data)
         XCTAssert(m.vertices.count == 13003 && m.indices.count == 52443 && m.jointCount == 65)

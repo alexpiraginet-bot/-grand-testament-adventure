@@ -61,6 +61,7 @@ public final class FreeBoats {
         }
         poses[boat.id] = pose
     }
+    var blow = 1.0 { didSet { active?.blow = blow } }
     /// The place at its helm.
     func point(_ id: Int) -> Point3 { seat(id, pose(id)) }
     func pose(_ id: Int) -> BoatPose { poses[id] ?? original(id) }
@@ -137,6 +138,7 @@ public final class FreeBoats {
             helm = FreeBoatPilot(id, water, at: Vec2(q.x, q.z), yaw: q.yaw, time: time)
             pool.add(helm)
         }
+        helm.blow = blow
         (latest, active) = (id, helm)
         refresh(helm)
         return true

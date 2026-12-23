@@ -50,6 +50,8 @@ public final class BoatRide {
     public let pilot: SkiffPilot
     public let others: FreeBoats
     let helm: PierHelm
+    /// Strength of the wind of the lake for every sail, 1 in the breeze.
+    var blow = 1.0 { didSet { pilot.blow = blow; others.blow = blow } }
     public private(set) var deck = DeckWalk() { didSet { others.deck = deck } }
     /// The skiff, and the place of its rower.
     public private(set) var pose: BoatPose

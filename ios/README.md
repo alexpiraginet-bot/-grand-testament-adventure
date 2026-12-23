@@ -7,18 +7,19 @@ Versão nativa em Swift e Metal. O primeiro episódio e a Galileia aberta já es
 
 | Item | Estado |
 | --- | --- |
-| Lógica em Swift | 390 testes em 68 classes no WSL, com as malhas privadas. No macOS, a última execução concluída é a do commit `1966c5f`: 378 testes, 17 pulados por falta das malhas, nenhuma falha |
+| Lógica em Swift | 402 testes em 70 classes no WSL, com as malhas privadas. No macOS, a última execução concluída é a do commit `d9d98a3`: 391 testes, 20 pulados por falta das malhas, nenhuma falha |
 | Porte comparado com o TypeScript | vila, corpo, poço, telhados, animais, barcos, Templo e região conferem com os números do original |
 | Primeiro episódio | descer à praia, chamar Simão e André, chamar Tiago e João; os quatro seguem Jesus |
 | Mundo | Cafarnaum, Magdala, Tiberíades, Corazim, Betsaida e Genesaré com casas de pedra, praças, feira, praia, estradas, gente e relva de primavera |
-| Física | andar com peso e equilíbrio, objetos soltos no Jolt, tecido das roupas, toldos, redes e barcos |
+| Física | andar com peso e equilíbrio, objetos soltos no Jolt, vasos que quebram, tecido das roupas, panos, toldos, redes e barcos |
+| Tempo | bom, vento, nublado, chuva e temporal; um só vento move plantas, panos, lago, velas, objetos leves e som |
 | Imagem nova | casas, relva, praças, poço, Templo, mapa e as cores novas das roupas e o cais de Magdala e a cor de filme **vistos no Metal do simulador** (commit `a4efc25`); a noite com lua, os seixos até a água e a luz que o chão devolve aos rostos, por enquanto, só em fotos da prévia do PC |
 | Herói e discípulos no app | **não executados** num iPhone nem no simulador: as malhas são privadas e o runner é público |
 | Ainda fora do app | mergulho livre, diário, modo foto, controle e as viagens regionais |
-| App para iPhone (arm64, sem assinatura) | compilou com o Xcode 26.6 no commit `6fe6f40` |
+| App para iPhone (arm64, sem assinatura) | compilou com o Xcode 26.6 no commit `d9d98a3`, 155 MB sem o herói |
 | MetalFX e memória de tile | **não executados**: compilam, mas o simulador não usa esse caminho |
 | FPS, calor, memória e bateria | **sem medição**: exigem um iPhone físico. O número de FPS do simulador não vale |
-| Assinatura, instalação e TestFlight | **não feitos** |
+| Assinatura, instalação e TestFlight | **não feitos**. Ícone, manifesto de privacidade e resposta sobre criptografia prontos; o que falta está no diário de 23/12/2026 |
 
 Também nesta pasta: [`ARQUITETURA.md`](ARQUITETURA.md), [`REFERENCIAS.md`](REFERENCIAS.md) e o plano do filme,
 [`LANCAMENTO.md`](LANCAMENTO.md).
@@ -26,11 +27,14 @@ Também nesta pasta: [`ARQUITETURA.md`](ARQUITETURA.md), [`REFERENCIAS.md`](REFE
 ## Abrir no Xcode
 
 1. Num Mac com Xcode 26, clone o repositório.
-2. Traga o herói privado: `node ios/tools/importar-heroi.mjs --de CAMINHO/heroi-2fe504810710.glb`. Sem ele o app
-   abre, mostra o erro e oferece "Tentar novamente".
-3. Gere a vila a partir dos módulos originais: `npm ci && node ios/tools/assar-cenario.mjs`. Precisa do Node 24.
+2. Ponha em `ios/PrivateAssets` as 15 malhas privadas listadas em `ios/Dados/corpos.json`, `discipulos.json` e `animais.json`.
+   Só elas: a pasta entra inteira no app, e `gerar-projeto.mjs` recusa qualquer outra. Sem o herói o app abre, mostra o erro e
+   oferece "Tentar novamente".
+3. Gere a vila, a região e o Templo a partir dos módulos originais, com o Node 24: `npm ci`, e depois `assar-cenario.mjs`,
+   `assar-galileia.mjs` e `assar-templo.mjs`, de `ios/tools`.
 4. Abra `ios/GrandTestament.xcodeproj` e escolha um simulador. Rode com ⌘R.
-5. Para um iPhone de verdade, escolha sua equipe em *Signing & Capabilities*. Um Apple ID comum serve. Se o
+5. Para um iPhone de verdade, crie `ios/Equipe.xcconfig` com `DEVELOPMENT_TEAM = código da sua equipe`. O Git ignora esse
+   arquivo; não escolha a equipe em *Signing & Capabilities*, que a gravaria no projeto público. Um Apple ID comum serve. Se o
    identificador já estiver em uso, troque `app.grandtestament.adventure` pelo seu.
 
 Se o Xcode avisar que falta o Metal Toolchain, aceite o download ou rode `xcodebuild -downloadComponent MetalToolchain`.

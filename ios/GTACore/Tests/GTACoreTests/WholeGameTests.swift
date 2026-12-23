@@ -7,7 +7,7 @@ final class WholeGameTests: XCTestCase {
     /// With the private models when this machine has them. Everything else must work without.
     static func game() throws -> GameSimulation {
         let g = try GameVillageTests.game()
-        if let glb = try? Repo.data("ios/PrivateAssets/heroi.glb") { XCTAssertTrue(g.wear(try SkinnedModel(glb: glb))) }
+        if let glb = try? Repo.data("ios/oficina-privada/molde/heroi.glb") { XCTAssertTrue(g.wear(try SkinnedModel(glb: glb))) }
         g.bring([(AnimalKind.chicken, "galinha"), (.donkey, "jumento")].compactMap { kind, name in
             (try? Repo.data("ios/PrivateAssets/\(name)-512.glb")).flatMap { try? AnimalModel(kind, glb: $0) }
         })

@@ -54,9 +54,9 @@ final class SolidWorld {
         return shape
     }
 
-    func addObject(_ kind: ObjectKind, half: Point3, at p: Point3, _ q: Rotation3, tag: Int) -> cj_body {
+    func addObject(_ kind: ObjectKind, half: Point3, at p: Point3, _ q: Rotation3, tag: Int, fixed: Bool) -> cj_body {
         let g = kind.goods
-        if kind.anchored { return cj_add_fixture(world, shape(kind, half), vec(p), quat(q), Float(g.friction), Float(g.bounce)) }
+        if fixed { return cj_add_fixture(world, shape(kind, half), vec(p), quat(q), Float(g.friction), Float(g.bounce)) }
         let material = cj_material(mass: Float(g.mass), friction: Float(g.friction), restitution: Float(g.bounce),
                                    linear_damping: 0.14, angular_damping: 0.82)
         return cj_add_object(world, shape(kind, half), vec(p), quat(q), material, UInt32(tag))

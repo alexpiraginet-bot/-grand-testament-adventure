@@ -1,4 +1,4 @@
-// Copies the bodies that the character workshop finished (ios/tools/oficina/personagens) from ios/PrivateAssets/novo to the folder
+// Copies the bodies that the character workshop finished (ios/tools/oficina/personagens) from ios/oficina-privada/novo to the folder
 // that goes into the app. Nothing is downloaded or published, and Git ignores both folders.
 //   node ios/tools/importar-corpo.mjs              checks size and SHA-256 against ios/Dados/corpos.json and copies
 //   node ios/tools/importar-corpo.mjs --registrar  writes that list, after somebody has looked at the new bodies
@@ -10,7 +10,7 @@ const at = path => fileURLToPath(new URL('../' + path, import.meta.url)), list =
 const names = { 'heroi-4096.glb': 'jesus-4096.glb', 'heroi.glb': 'jesus.glb', 'heroi-medio.glb': 'jesus-medio.glb' };
 const known = existsSync(list) ? JSON.parse(readFileSync(list, 'utf8')) : {}, register = process.argv.includes('--registrar'), next = {}, ready = [];
 for (const [from, to] of Object.entries(names)) {
-  const source = at('PrivateAssets/novo/' + from);
+  const source = at('oficina-privada/novo/' + from);
   if (!existsSync(source)) { console.error(`Não encontrei ${source}. A oficina de personagens gera esse arquivo.`); process.exit(1); }
   const data = readFileSync(source), sha256 = createHash('sha256').update(data).digest('hex');
   next[to] = { bytes: data.length, sha256 };

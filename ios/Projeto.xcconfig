@@ -1,0 +1,3 @@
+// Ajustes que valem para o projeto inteiro. A equipe da Apple fica fora do repositório público: no Mac, crie ao lado
+// deste arquivo um Equipe.xcconfig, que o Git ignora, com uma linha: DEVELOPMENT_TEAM = código da sua equipe
+#include? "Equipe.xcconfig"
