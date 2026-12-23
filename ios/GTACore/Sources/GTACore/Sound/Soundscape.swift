@@ -6,6 +6,8 @@ public final class Soundscape {
     /// The recordings, as they become ready. A missing one is silence, never an error.
     public var tape: SoundSamples?, effects: SoundSamples?, voices: SoundSamples?
     public var nature: [NatureKind: SoundSamples] = [:]
+    /// More takes of the short sounds, computed in the workshop, and where his steps fall on grass.
+    public var workshop: WorkshopTakes?, meadow: Meadow?
     public var muted = false { didSet { if muted != oldValue { applyLevel() } } }
     /// Counts what was started, for measuring.
     public private(set) var started = 0
@@ -99,7 +101,13 @@ public final class Soundscape {
         let around = mix(game)
         town.world(dt, around)
         if let animals = game.animals { town.animals(animals.sounds(dt, around)) }
+        let grass = town.cues.contains { $0.kind == .dirt } && (meadow?.grown(here) ?? 0) > 0.3
         for c in town.cues {
+            if let own = workshop?.next(for: c.kind, onGrass: grass) {
+                mixer.play(own.samples, from: own.from, lasting: own.lasting, gain: c.gain, rate: c.rate, pan: c.pan, after: c.after, fadeOut: 0.004)
+                started += 1
+                continue
+            }
             guard let samples = c.source == .tape ? tape : effects else { continue }
             let first = Double(c.offset) / samples.rate, length = Double(c.length) / samples.rate
             mixer.play(samples, from: first, lasting: length, gain: c.gain, rate: c.rate, pan: c.pan, after: c.after, fadeOut: 0.004)

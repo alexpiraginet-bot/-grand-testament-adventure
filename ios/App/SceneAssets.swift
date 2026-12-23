@@ -44,6 +44,8 @@ final class SceneAssets: @unchecked Sendable {
     let albedo, detail, gravel, gravelNormal, gravelRoughness, stones, stoneRelief, soilMap, heights, sky, waves: MTLTexture
     let soil: SceneryFile.Soil
     let terrain: Terrain
+    /// Where the spring grass grows.
+    let meadow: Meadow
     var terrainSize: Double { terrain.size }
     let hero: HeroAssets?
     /// Those of the four whose private model is in this app.
@@ -114,7 +116,11 @@ final class SceneAssets: @unchecked Sendable {
         roads = field
         roadPages = try field.map { try images.bytes($0.lookup, .rg8Unorm, side: $0.count) } ?? images.plain([0, 0, 0, 0])
         roadMap = try field.map { try images.bytes($0.picture, .rg8Unorm, side: $0.size) } ?? images.plain([0, 0, 0, 0])
-        regionHeights = try world.terrain.region.map { try images.heights($0.h, side: GalileeField.n, step: GalileeField.size / Double(GalileeField.n - 1)) } ?? images.plain([0, 0, 0, 0])
+        meadow = Meadow(world.terrain) { p in
+            let worn = max(abs(p.x), abs(p.z)) < world.terrain.size / 2 ? scenery.worn(p) : 0
+            return max(worn, field?.mask(p.x, p.z) ?? 0, 1.25 * (field?.yard(p.x, p.z) ?? 0))
+        }
+        regionHeights = try world.terrain.region.map { try images.heights($0.h, inland: meadow.far, side: GalileeField.n) } ?? images.plain([0, 0, 0, 0])
         region = try world.galilee.flatMap { galilee in
             try towns.map { try RegionAssets($0, galilee, floor: floor, device: device, images: images, halfTextures: settings.tier == .essencial, mobile: mobile, buffer: copy) }
         }
@@ -123,7 +129,7 @@ final class SceneAssets: @unchecked Sendable {
         // From the top: morning, sunset and night.
         let wide = settings.tier >= .ultra
         sky = try images.texture(Resource.data(wide ? "sky/galilee-desktop.webp" : "sky/galilee-mobile.webp"), width: wide ? 4096 : 2048, height: wide ? 3072 : 1536, color: true)
-        heights = try images.heights(world.terrain)
+        heights = try images.heights(world.terrain.h, inland: meadow.near, side: world.terrain.n)
         waves = try images.waves()
         let laid = settings.tier == .essencial ? 512 : 1024, shingle = PebbleTile.texels(laid)
         stones = try images.foam(shingle.color, width: laid, height: laid)
@@ -343,11 +349,9 @@ final class TextureLoader {
         return (albedo, detail)
     }
 
-    func heights(_ t: Terrain) throws -> MTLTexture { try heights(t.h, side: t.n, step: t.step) }
-
     /// Metres above the lake and, beside them, to its water, row by row from the north.
-    func heights(_ h: [Float], side n: Int, step: Double) throws -> MTLTexture {
-        let texture = try make(.rg16Float, n, n, mipmaps: false), high = try halves(h, side: n), far = try halves(metresInland(h, side: n, step: step), side: n)
+    func heights(_ h: [Float], inland: [Float], side n: Int) throws -> MTLTexture {
+        let texture = try make(.rg16Float, n, n, mipmaps: false), high = try halves(h, side: n), far = try halves(inland, side: n)
         var both = [UInt16](repeating: 0, count: h.count * 2)
         for i in h.indices { both[2 * i] = high[i]; both[2 * i + 1] = far[i] }
         both.withUnsafeBytes { texture.replace(region: MTLRegionMake2D(0, 0, n, n), mipmapLevel: 0, withBytes: $0.baseAddress!, bytesPerRow: n * 4) }

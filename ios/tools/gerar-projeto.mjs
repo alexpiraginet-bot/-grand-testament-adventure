@@ -23,7 +23,7 @@ const resources = [
   ['../src/data/tripo-assets.json', 'text.json'], ['../src/data/portraits.json', 'text.json'], ['Dados/ruas.json', 'text.json'], ['Dados/corpos.json', 'text.json'], ['Dados/animais.json', 'text.json'], ['Dados/discipulos.json', 'text.json'],
   ['../public/residents-hd', 'folder'],
   ['../public/textures/ground', 'folder'], ['../public/textures/dwellings', 'folder'],
-  ['../public/textures/facade-r13', 'folder'], ['../public/grove', 'folder'], ['../public/harbor/sky', 'folder'], ['PrivateAssets', 'folder'], ['Materiais', 'folder'], ['Dados/oficina/moveis.json', 'text.json'], ['Dados/oficina/moveis.bin', 'file'],
+  ['../public/textures/facade-r13', 'folder'], ['../public/grove', 'folder'], ['../public/harbor/sky', 'folder'], ['PrivateAssets', 'folder'], ['Materiais', 'folder'], ['Dados/oficina/sons.json', 'text.json'], ['Dados/oficina/sons.wav', 'audio.wav'], ['Dados/oficina/moveis.json', 'text.json'], ['Dados/oficina/moveis.bin', 'file'],
   ['../public/world/radar.png', 'image.png'], ['../public/inventory', 'folder'], ['../public/audio', 'folder'], ['Dados/efeitos.wav', 'audio.wav'],
   ['../src/data/biblia-cronologica.json', 'text.json'], ['../src/data/mc-ensino.json', 'text.json'], ['../src/data/attribution.json', 'text.json'],
   ['Dados/LICENSE-Jolt.txt', 'text'], ['Assets/cenario.bin', 'file'],

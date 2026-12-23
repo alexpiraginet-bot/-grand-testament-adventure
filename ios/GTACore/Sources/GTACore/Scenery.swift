@@ -104,6 +104,18 @@ public struct SceneryFile {
     public let instances, vertices, indices, soilTexels, rockFaces: Range<Int>
     private let images: Data
 
+    /// Worn soil at a place, from 0 to 1, as the shader reads it.
+    public func worn(_ p: Vec2) -> Double {
+        let u = (p.x - soil.x) / soil.width * Double(soil.columns) - 0.5, v = (p.z - soil.z) / soil.depth * Double(soil.rows) - 0.5
+        let i = Int(u.rounded(.down)), j = Int(v.rounded(.down))
+        func texel(_ i: Int, _ j: Int) -> Double {
+            let k = min(soil.rows - 1, max(0, j)) * soil.columns + min(soil.columns - 1, max(0, i))
+            return Double(body[body.startIndex + soilTexels.lowerBound + 2 * k])
+        }
+        let fx = u - Double(i), north = mix(texel(i, j), texel(i + 1, j), fx), south = mix(texel(i, j + 1), texel(i + 1, j + 1), fx)
+        return clamp(mix(north, south, v - Double(j)) / 127)
+    }
+
     /// `inflate` receives a raw deflate stream and the size of its contents.
     public init(_ file: Data, inflate: (Data, Int) throws -> Data) throws {
         let file = Data(file)

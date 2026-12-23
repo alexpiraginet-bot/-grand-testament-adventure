@@ -36,7 +36,8 @@ extension Furnisher {
     mutating func market(_ homes: [Building], along way: [Segment], dense: Double, district: String) {
         let kinds: [Service] = [.fish, .bakery, .fruit, .fish, .grains, .potter, .fish, .fruit, .bakery]
         // From the beginning of the way, so that the first ones choose first.
-        let near = homes.map { (b: $0, side: beside(way, Vec2($0.x, $0.z))) }.filter { $0.side.away < 11 }.sorted { $0.side.along < $1.side.along }
+        let all = homes.map { (b: $0, side: beside(way, Vec2($0.x, $0.z))) }
+        let near = all.filter { $0.side.away < 11 }.sorted { $0.side.along < $1.side.along }
         var step = 0
         for (b, side) in near {
             // Dense at first, then in groups down to the lake.

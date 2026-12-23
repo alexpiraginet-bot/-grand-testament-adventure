@@ -1,0 +1,20 @@
+{
+ "comment": "What Earshot computes for the game. 'como' is the sound of the original that gives the level; 'tom' moves the pitch by semitones, with the length; 'junto' keeps the recording of the original among the takes.",
+ "materiais": {
+  "relva": {"sound": "step/lawn", "want": "a footstep on a grass lawn", "n": 8, "como": "dirt", "junto": false},
+  "clay": {"sound": "plate/ceramic", "want": "a clay jar knocked lightly", "n": 5, "tom": -7, "como": "clay", "junto": false},
+  "brush": {"sound": "cloth/rustle", "want": "clothing rustling as someone brushes past", "n": 5, "como": "brush", "junto": false},
+  "linen": {"sound": "cloth/rustle", "want": "a linen tunic moving", "n": 5, "tom": 2, "como": "linen", "junto": true},
+  "settle": {"sound": "drop/sack", "want": "a soft weight coming to rest on earth", "n": 4, "como": "settle", "junto": false},
+  "plunge": {"sound": "splash/plunge", "want": "a body going into water", "n": 5, "tom": -5, "como": "plunge", "junto": false},
+  "pull": {"sound": "step/puddle", "want": "an arm pulling through water", "n": 6, "tom": -4, "como": "pull", "junto": false},
+  "skip": {"sound": "splash/small", "want": "a pebble touching the water", "n": 5, "tom": 6, "dur": 0.3, "como": "skip", "junto": false},
+  "warp": {"sound": "floor/creak", "want": "a hull creaking on its rope", "n": 5, "como": "warp", "junto": false},
+  "gangway": {"sound": "step/floorboard", "want": "a step on a gangway of planks", "n": 5, "como": "gangway", "junto": false},
+  "hitch": {"sound": "whoosh/rope", "want": "a rope swung and made fast", "n": 4, "como": "hitch", "junto": false},
+  "wood": {"sound": "knock/hollow", "want": "a knock on hollow wood", "n": 5, "como": "wood", "junto": true},
+  "hoof": {"sound": "knock/hollow", "want": "a hoof on packed earth", "n": 5, "tom": -5, "como": "hoof", "junto": true},
+  "basket": {"sound": "step/twigs", "want": "a reed basket pressed by a hand", "n": 5, "tom": 3, "como": "basket", "junto": true},
+  "net": {"sound": "whoosh/cloth", "want": "a wet net shaken", "n": 4, "tom": -3, "como": "net", "junto": true}
+ }
+}

@@ -9,6 +9,10 @@
 			isa = PBXBuildFile;
 			fileRef = AA7B558C04EB4062FDD9C7E3;
 		};
+		13225D5561095476C7127180 = {
+			isa = PBXBuildFile;
+			fileRef = 48C670A6D0B69081E4F30338;
+		};
 		14F2DC036261009850F79D0B = {
 			isa = PBXBuildFile;
 			fileRef = 85FA4624E9AEC6A3C5DD7152;
@@ -16,6 +20,10 @@
 		220FB90C793E3781BF4D2D3D = {
 			isa = PBXBuildFile;
 			fileRef = D1F9BB2BC8EC1B0C398A8342;
+		};
+		22D31AC1EFC663CFF2BCFE66 = {
+			isa = PBXBuildFile;
+			fileRef = 50056AB92B6F2F267F859D10;
 		};
 		258C02B84388D6FD54AC0DB8 = {
 			isa = PBXBuildFile;
@@ -238,12 +246,26 @@
 			path = GrandTestamentUITests.xctest;
 			sourceTree = BUILT_PRODUCTS_DIR;
 		};
+		48C670A6D0B69081E4F30338 = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.json;
+			name = sons.json;
+			path = Dados/oficina/sons.json;
+			sourceTree = "<group>";
+		};
 		4B4A3F09466E4C889DC1D323 = {
 			isa = PBXFileReference;
 			explicitFileType = wrapper.application;
 			includeInIndex = 0;
 			path = GrandTestament.app;
 			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		50056AB92B6F2F267F859D10 = {
+			isa = PBXFileReference;
+			lastKnownFileType = audio.wav;
+			name = sons.wav;
+			path = Dados/oficina/sons.wav;
+			sourceTree = "<group>";
 		};
 		575BEB8FBEF4237CDE7106FE = {
 			isa = PBXFileReference;
@@ -513,6 +535,8 @@
 				F7A6DD78E863D03B53B1FE29,
 				07EEF264968312F403D2192F,
 				11235EFDE28E2CD8396831D8,
+				48C670A6D0B69081E4F30338,
+				50056AB92B6F2F267F859D10,
 				B4146CFF99A391989C1C73D9,
 				9EFB8175E1B434431A87BEA2,
 				B63836C1CF36E19F87E36608,
@@ -643,6 +667,8 @@
 				628E9C8E1A024BC264D47AC8,
 				CE07F17127F9CC2E19BCB318,
 				D3035D6B95D763D7C9977945,
+				13225D5561095476C7127180,
+				22D31AC1EFC663CFF2BCFE66,
 				D94044FC51C6379263E5F79C,
 				7F01BBA6A0767B88C543B80A,
 				2833B1C49D91118765635090,

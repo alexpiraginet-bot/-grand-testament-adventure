@@ -6,6 +6,7 @@ import Foundation
 public struct SoundCue: Equatable, Sendable {
     public enum Source: Sendable { case tape, effects }
     public let source: Source
+    public let kind: Foley
     /// First sample and length in its recording.
     public let offset, length: Int
     public let gain, rate: Double
@@ -206,7 +207,7 @@ public final class TownSound {
         let speed = rate * (0.969 + 0.062 * random())
         let gain = clamp(amp * 1.48, 0, 0.3) * (0.91 + 0.09 * random())
         voices.append(clock + after + Double(length) / SoundTables.rate / speed)
-        cues.append(SoundCue(source: source, offset: offset, length: length, gain: gain, rate: speed, pan: pan.map { clamp($0, -1, 1) }, after: after))
+        cues.append(SoundCue(source: source, kind: kind, offset: offset, length: length, gain: gain, rate: speed, pan: pan.map { clamp($0, -1, 1) }, after: after))
         return true
     }
 

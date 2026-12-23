@@ -116,13 +116,17 @@ public struct RoadField: Sendable {
     }
 
     /// What the shader reads at a place, from 0 to 1. The same steps as `roadMask` in the original.
-    public func mask(_ x: Double, _ z: Double) -> Double {
+    public func mask(_ x: Double, _ z: Double) -> Double { read(coverage, x, z) }
+    /// The same for the ground trodden around the houses.
+    public func yard(_ x: Double, _ z: Double) -> Double { trodden.isEmpty ? 0 : read(trodden, x, z) }
+
+    private func read(_ list: [UInt8], _ x: Double, _ z: Double) -> Double {
         let limit = Double(count) - 0.0001, u = clamp((x + GalileeLand.half) / Double(page), 0, limit), v = clamp((z + GalileeLand.half) / Double(page), 0, limit)
         let key = (Int(u) + Int(v) * count) * 2, g = Double(Self.gutter)
         let s = Double(Int(lookup[key]) * stride) + (u - u.rounded(.down)) * Double(resolution) + g - 0.5
         let t = Double(Int(lookup[key + 1]) * stride) + (v - v.rounded(.down)) * Double(resolution) + g - 0.5
         let i = Int(s.rounded(.down)), j = Int(t.rounded(.down))
-        func texel(_ i: Int, _ j: Int) -> Double { Double(coverage[min(size - 1, max(0, i)) + min(size - 1, max(0, j)) * size]) / 255 }
+        func texel(_ i: Int, _ j: Int) -> Double { Double(list[min(size - 1, max(0, i)) + min(size - 1, max(0, j)) * size]) / 255 }
         let fx = s - Double(i), fz = t - Double(j)
         return mix(mix(texel(i, j), texel(i + 1, j), fx), mix(texel(i, j + 1), texel(i + 1, j + 1), fx), fz)
     }
