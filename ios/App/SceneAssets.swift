@@ -125,7 +125,7 @@ final class SceneAssets: @unchecked Sendable {
         region = try world.galilee.flatMap { galilee in
             try towns.map { try RegionAssets($0, galilee, floor: floor, device: device, images: images, halfTextures: settings.tier == .essencial, mobile: mobile, buffer: copy) }
         }
-        houses = try HouseAssets(world.homes + (world.galilee?.homes ?? []), monuments: world.dressing.monuments, device: device, images: images, size: settings.tier < .ultra ? 512 : 1024, mobile: mobile)
+        houses = try HouseAssets(world.dressing.dwellings(world.homes + (world.galilee?.homes ?? [])), monuments: world.dressing.monuments, device: device, images: images, size: settings.tier < .ultra ? 512 : 1024, mobile: mobile)
         people = try PeopleAssets(tier: settings.tier, catalog: catalog, images: images, buffer: copy)
         // From the top: morning, sunset and night.
         let wide = settings.tier >= .ultra

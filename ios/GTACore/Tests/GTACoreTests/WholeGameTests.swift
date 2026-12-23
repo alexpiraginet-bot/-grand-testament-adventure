@@ -160,19 +160,30 @@ final class WholeGameTests: XCTestCase {
         XCTAssertEqual(g.jumpLabel, "Frear")
         let from = g.hero.pos
         var high = 0.0, gap = 0.0, far = 0.0
-        // Out of the yard: another way whenever something stands before them.
-        for turn in 0..<18 where far < 8 {
-            let start = g.hero.pos
-            g.yaw = donkey.heading + [0, 0.7, -0.7, 1.4, -1.4, 2.4][turn % 6]
-            run(g, 2, Vec2(0.2, 1), each: {
+        // Out of the yard and down the street, as a player would: towards the next bit of the way, to one side when somebody stands there.
+        let way = g.world.routes.prefix { !($0.ax == $0.bx && $0.az == $0.bz) }.flatMap { l -> [Vec2] in
+            let n = max(1, Int(hypot(l.bx - l.ax, l.bz - l.az) / 2))
+            return (0..<n).map { Vec2(mix(l.ax, l.bx, Double($0) / Double(n)), mix(l.az, l.bz, Double($0) / Double(n))) }
+        }
+        var k = try XCTUnwrap(way.indices.min { squared(way[$0], from) < squared(way[$1], from) }), stops = 0, aside = 0.0
+        let first = k
+        for _ in 0..<160 where k < first + 20 {
+            while k < first + 20, distance(way[k], g.hero.pos) < 3.2 { k += 1 }
+            g.yaw = heading(from: g.hero.pos, to: way[k]) + aside
+            run(g, 0.5, Vec2(0, 1), each: {
                 high = max(high, g.camera(portrait: true).eye.y - g.motion.y)
                 if let seat = animals.figures.seat, let b = g.body, animals.trip.mount >= 1 { gap = max(gap, b.points.hips.away(seat.place.point(seat.grip.seat).point)) }
-            }) { animals.trip.status?.objective == "Passagem ocupada" && distance(start, g.hero.pos) > 0.3 }
+            })
             far = max(far, distance(from, g.hero.pos))
             // As the words on the screen say: he pulls back before he tries another way.
-            if animals.trip.isBlocked { run(g, 1.3, Vec2(0, -1)) }
+            if animals.trip.isBlocked {
+                stops += 1
+                aside = [0.6, -0.6, 1.1, -1.1][stops % 4]
+                run(g, 0.9, Vec2(0, -1))
+            } else { aside *= 0.4 }
         }
-        XCTAssertGreaterThan(far, 6)
+        XCTAssertGreaterThan(far, 25, "the street is closed to a rider")
+        XCTAssertLessThan(stops, 9, "people do not make way")
         XCTAssertGreaterThan(high, 2.4)
         XCTAssertLessThan(gap, 0.14, "he leaves the saddle")
         XCTAssertFalse(g.folds.isEmpty)

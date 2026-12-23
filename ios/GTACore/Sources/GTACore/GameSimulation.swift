@@ -40,7 +40,7 @@ public struct Cafarnaum {
         self.galilee = galilee
         // The feet of the ladders and the run over the low walls stay free of goods.
         let free = RoofLadder.yards(homes) + StoneWalls.lanes((solids?.stones ?? []).map(Obstacle.init(baked:)))
-        furnishing = solids.map { [galilee] in Furnishing(t, $0, homes: lots, routes: routes, free: free, galilee: galilee) }
+        furnishing = solids.map { [galilee, homes] in Furnishing(t, $0, homes: lots, routes: routes, free: free, dwellings: homes, galilee: galilee) }
         let physics = VillagePhysics(t, homes: homes + (galilee?.homes ?? []), extras: ((solids?.village ?? []) + (solids?.trees ?? [])).map(Obstacle.init(baked:))
             + (galilee?.stations.flatMap(\.colliders) ?? []) + (furnishing?.dressing.solids ?? []))
         self.physics = physics

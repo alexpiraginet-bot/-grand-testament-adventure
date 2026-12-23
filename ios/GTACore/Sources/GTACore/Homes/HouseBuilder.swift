@@ -58,10 +58,28 @@ extension Mason {
             tread.bottom = max(s.bottom, s.top - 0.62)
             stone(tread, Finish(.dressed, over: .earth, look.trim), sky: (0.55, 1), askew: 0.02, round: 0.025, cover: 0.3)
         }
+        flight(h, look)
         guard isFine else { return }
         coping(h, &look)
         corners(h, look, w, d)
         footing(h, &look, w, d)
+    }
+
+    /// Stairs outside: a long worn stone for each step over a solid body of basalt, which shows at the open side.
+    private mutating func flight(_ h: Dwelling, _ look: HouseLook) {
+        guard let first = h.stair.first, let last = h.stair.last else { return }
+        let side = first.x > 0 ? 1.0 : -1
+        for (k, s) in h.stair.enumerated() {
+            let slab = 0.17 + 0.03 * swell(Triple(Double(h.id), Double(k), 0) * 1.3, 1), light = 0.72 + 0.28 * clamp(s.top / 2)
+            var body = s, tread = s
+            body.w -= 0.06; body.x -= side * 0.03
+            body.top = s.top - slab + 0.01
+            // Each step reaches under the next one, so that no gap opens between two worn edges.
+            tread.d += 0.05; tread.z += (last.z > first.z ? 1 : -1) * 0.012
+            tread.bottom = s.top - slab
+            stone(body, Finish(.basalt, over: .plaster, look.rock), sky: (0.42, light), askew: 0.02)
+            stone(tread, Finish(.dressed, over: .earth, look.trim), sky: (light * 0.85, 1), askew: 0.03, round: 0.03, cover: 0.22)
+        }
     }
 
     // MARK: Light and mud of a place
@@ -329,6 +347,15 @@ extension Mason {
             func at(_ p: Triple) -> (Double, Double) { flat ? (p.x, -p.z) : ((u.x != 0 ? p.x : p.z) * (u.x + u.z > 0 ? 1 : -1) + shift, p.y) }
             let p = [a, a + u, a + u + v, a + v]
             quad(p, uv: p.map(at), f, sky: [low, low, high, high], cover: [cover, cover, cover, cover])
+        }
+        if let a = h.stair.first, let e = h.stair.last {
+            // From afar, the slope that the steps make.
+            let x = a.x + (a.x > 0 ? a.w : -a.w) / 2, east = a.x > 0, foot = min(a.bottom, e.bottom)
+            let p = [Triple(x, foot, a.z), Triple(x, foot, e.z), Triple(x, e.top, e.z), Triple(x, a.top, a.z)], ends = (e.z < a.z) == east ? p : [p[1], p[0], p[3], p[2]]
+            quad(ends, uv: ends.map { ($0.z, $0.y) }, Finish(.basalt, look.rock), sky: [0.6, 0.6, 0.9, 0.9], cover: [0, 0, 0, 0])
+            let inner = x - (east ? a.w : -a.w), top = [Triple(x, a.top, a.z), Triple(x, e.top, e.z), Triple(inner, e.top, e.z), Triple(inner, a.top, a.z)]
+            let up = (e.z < a.z) == east ? top : [top[1], top[0], top[3], top[2]]
+            quad(up, uv: up.map { ($0.x, $0.z) }, Finish(.dressed, look.trim), sky: [0.95, 0.95, 0.95, 0.95], cover: [0, 0, 0, 0])
         }
         let bare = finish(.outside, look), dark = Finish(.earth, Triple(0.05, 0.04, 0.03)), top = h.walls.first { $0.z == h.gate.z }!.top, deep = b.foundation
         for q in h.walls where abs(q.x) > 0.01 || q.d == wallThickness {

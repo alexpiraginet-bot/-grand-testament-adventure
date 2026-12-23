@@ -39,6 +39,8 @@ public struct Dwelling: Sendable {
     public let gate: Opening
     public let partition: Double
     public let steps: [Block]
+    /// Stairs outside, up to the terrace: given by `Dressing.dwellings`.
+    public var stair: [Block] = []
 }
 
 public func solid(_ b: Building, _ p: Block) -> Obstacle {

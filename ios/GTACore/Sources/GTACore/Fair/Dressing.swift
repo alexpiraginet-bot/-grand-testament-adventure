@@ -32,6 +32,13 @@ public struct Dressing {
     public private(set) var monuments: [Monument] = []
     mutating func raise(_ m: Monument) { monuments.append(m) }
 
+    /// Stairs that lead to terraces. Their stones are drawn with the house.
+    public private(set) var flights: [Flight] = []
+    mutating func climb(_ f: Flight) {
+        flights.append(f)
+        solids += f.steps.map { solid(f.home, $0) }
+    }
+
     /// Boats on the sand, whose hulls Shipwright.swift builds.
     public private(set) var hulls: [Shipwright.Beached] = []
     mutating func beach(_ kind: Shipwright.Kind, at p: Point3, _ turn: Rotation3, scale: Double, tone: UInt32) {
