@@ -2154,10 +2154,10 @@ static float openAt(float2 uv, float2 pixel, constant float4 &lens, texture2d<fl
 static float3 veiled(texture2d<float> scene, float2 uv, float haze, float3 clear) {
     float wide = float(scene.get_width()) / float(scene.get_height());
     float2 reach = float2(0.017f / wide, 0.05f) * haze;
-    float3 sum = clear * 0.4f;
-    float all = 0.4f;
-    for (int i = 0; i < 44; i++) {
-        float r = sqrt((float(i) + 0.5f) / 44.0f), a = float(i) * 2.3999632f, w = 1.0f - 0.55f * r;
+    float3 sum = clear * 0.8f;
+    float all = 0.8f;
+    for (int i = 0; i < 84; i++) {
+        float r = sqrt((float(i) + 0.5f) / 84.0f), a = float(i) * 2.3999632f, w = 1.0f - 0.55f * r;
         sum += scene.sample(clampSampler, uv + reach * float2(cos(a), sin(a)) * r).rgb * w;
         all += w;
     }

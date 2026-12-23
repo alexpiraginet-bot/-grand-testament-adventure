@@ -71,6 +71,9 @@ public final class AnimalLife {
         hasMet = { [unowned self] in self.hasMet($0) }
     }
 
+    /// Some more live here from now on, away from the houses.
+    func settle(_ kind: AnimalKind, at p: Vec2, radius: Double, facing: Double) { herd.add(.init(at: p, radius: radius, kind: kind, facing: facing)) }
+
     /// He has been near enough for this donkey to be touched and saddled.
     func hasMet(_ a: Animal) -> Bool { met.contains(a.id) && visible.contains { $0 === a } }
 
