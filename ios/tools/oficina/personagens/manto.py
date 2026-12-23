@@ -81,7 +81,7 @@ def shifted(s, L, mid, robe, own, lo, hi, low):
     return turn, (lambda k, d: pure(k) and (not (clean or d) or hue[s.F[k]].max() < plain + .15)), (lambda a, k: pure(k) and abs(hue[s.F[k]].mean() - want[near(a)]) < .4)
 
 
-def under(s, L, mid, mine, others):
+def under(s, L, mid, mine, others, pin):
     """The robe behind one end. `mine`: triangles of that end. `others`: triangles of robe and belt that can be seen."""
     u = L['height'] / 1.78; P, F = s.P, s.F; ids = np.unique(F[mine]); q = P[ids]; ang, _ = around(q, mid); turn = np.median(ang); ang = turn + np.angle(np.exp(1j * (ang - turn))); lo, hi = np.percentile(ang, .5) - .18, np.percentile(ang, 99.5) + .18; top, low = q[:, 1].max() + .012 * u, np.percentile(q[:, 1], .5) - .07 * u
     A = np.arange(lo, hi, np.radians(2.6)); Y = np.arange(low, top, .0125 * u); robe, tail = (BVHTree.FromPolygons([tuple(p) for p in P], F[k].tolist()) for k in (others, mine)); far = .34 * u; own = np.flatnonzero(others); turn, good, alike = shifted(s, L, mid, robe, own, lo, hi, low + .07 * u); R, M, T = (np.full((len(Y), len(A)), np.nan) for _ in range(3)); tri = np.full(R.shape, -1)
@@ -102,7 +102,7 @@ def under(s, L, mid, mine, others):
     # A deep hit is the far wall of a fold and no part of the outline.
     M0 = fill(M); low_ = lambda X: np.nanmedian(np.stack([np.roll(np.roll(np.pad(X, 3, constant_values=np.nan), a, 0), b, 1) for a in range(-3, 4) for b in range(-3, 4)]), 0)[3:-3, 3:-3]
     for _ in range(2): known &= ~(np.abs(R - M0 - low_(np.where(known, R - M0, np.nan))) > .014 * u)
-    D = fill(np.where(known, R - M0, np.nan)); Z = np.where(known, R, M0 + D); T = np.maximum(T, Z - .010 * u)
+    D = fill(np.where(known, R - M0, np.nan)); Z = np.where(known, R, M0 + D); T = np.maximum(T, Z - (.010 + .022 * step(Y, pin - .034 * u, pin - .012 * u))[:, None] * u)   # close to the belt, where the folds cannot be lifted, the robe goes in deeper
     for _ in range(3): Z = np.where(np.isnan(T), Z, np.minimum(Z, T)); E = np.pad(Z, 1, mode='edge'); Z = np.where(known, Z, (E[:-2, 1:-1] + E[2:, 1:-1] + E[1:-1, :-2] + E[1:-1, 2:] + 4 * Z) / 8)
     skin = Z.copy(); deep = np.full(Z.shape, 9.0); need = ~known; deep[need] = 0
     for ring in range(3): E = np.pad(deep < 9, 1); grown = E[:-2, 1:-1] | E[2:, 1:-1] | E[1:-1, :-2] | E[1:-1, 2:]; deep[grown & (deep == 9)] = ring + 1
@@ -168,11 +168,27 @@ def turned_edge(s, L, mid, red):
     print('DOBRA DO MANTO', int((on & (red <= .5)).sum()), 'pontos; matiz', round(float(a), 2), round(float(b), 2)); return on.astype(float)
 
 
+def lifted(s, L, mid, ids, faces, grid, pin):
+    """The bottom of a deep fold may lie behind the new robe, which would show there in stripes: it comes out until it lies just over the robe."""
+    u = L['height'] / 1.78; A, Y, Z = grid; q = s.P[ids]; a, r = around(q, mid); a = A.mean() + np.angle(np.exp(1j * (a - A.mean()))); x, y = np.clip((a - A[0]) / (A[1] - A[0]), 0, len(A) - 1.001), np.clip((q[:, 1] - Y[0]) / (Y[1] - Y[0]), 0, len(Y) - 1.001); j, i = x.astype(int), y.astype(int); x, y = x - j, y - i
+    z = Z[i, j] * (1 - y) * (1 - x) + Z[i, j + 1] * (1 - y) * x + Z[i + 1, j] * y * (1 - x) + Z[i + 1, j + 1] * y * x; up = np.zeros(len(s.P)); up[ids] = np.clip(z + .005 * u - r, 0, .05 * u) * step(pin - q[:, 1], 0, .012 * u); soft = malha.Net(faces, len(s.P)).smooth(up, 6, .5); up = np.maximum(up, soft)[ids]; m = mid(q[:, 1]); way = (q[:, [0, 2]] - m) / (r[:, None] + 1e-9)
+    s.P[ids, 0] += way[:, 0] * up; s.P[ids, 2] += way[:, 1] * up; print('PREGAS ERGUIDAS sobre a túnica', int((up > .001).sum()), 'pontos, até mm', round(float(up.max()) * 1000, 1))
+
+
+def tucked(s, L, mid):
+    """Whether the cloth on the back goes in under the belt instead of hanging over it: then the belt is seen all along its width."""
+    u = L['height'] / 1.78; y = s.P[:, 1] - L['belt']; a = around(s.P, mid)[0]; back = (np.abs(a) > np.pi / 2) & (s.V[:, 12:14].max(1) < 0); part = (np.mod(a, 2 * np.pi) / (2 * np.pi) * 48).astype(int) % 48; got = []
+    for k in np.unique(part[back]):
+        on = back & (part == k); over, at = on & (y > .05 * u) & (y < .10 * u), on & (np.abs(y) < .016 * u)
+        if over.sum() > 5 and at.sum() > 5 and (s.V[over, 3] > .5).mean() > .6: got.append((s.V[at, 4] > .5).mean())
+    print('MANTO NO CINTO das costas', len(got), 'partes, cinto à vista', np.round(got, 2).tolist()); return len(got) > 2 and np.median(got) > .2
+
+
 def free_ends(s, L):
     """Changes the skin and adds a last field: which end a vertex belongs to, or that it is new robe under one."""
     u = L['height'] / 1.78; W, arm = s.V[:, :6], s.V[:, 12:14]; mid = axis(s.P, W, arm, L); high = np.linspace(L['hem'], L['belt'] + .06 * u, 24)
-    if not L.get('mantle', True): s.V = np.concatenate([s.V, np.zeros((len(s.P), 2))], 1); L['ends'] = {}; L['axis'] = [[float(h), *map(float, mid(np.array(h)))] for h in high]; print('SEM MANTO'); return s   # a veil stays on the head and is no end
-    net = malha.Net(s.F, len(s.P)); red = s.V[:, 3] * (arm.max(1) < .02); red = np.maximum(red, turned_edge(s, L, mid, red)); g = net.smooth(red, 6) - .5; on = sliced(s, g); s.V = np.concatenate([s.V, np.zeros((len(s.P), 2))], 1); L['ends'] = {}; belt = L['belt']; pins = {BACK: belt + BLADE * u, FRONT: belt - .022 * u}; c = s.P[s.F].mean(1); a = around(c, mid)[0]; behind = np.abs(a) > np.pi / 2; pin = np.where(behind, pins[BACK], pins[FRONT]); low = c[:, 1] < pin; size = malha.area(s.P, s.F); lab = groups(s.F, len(s.P), on & low); chosen = {}
+    if not L.get('mantle', True) or 'manto-preso' in L.get('hints', ()): s.V = np.concatenate([s.V, np.zeros((len(s.P), 2))], 1); L['ends'] = {}; L['axis'] = [[float(h), *map(float, mid(np.array(h)))] for h in high]; print('SEM MANTO'); return s   # a veil stays on the head and is no end; in the street nothing moves cloth by itself, and a mantle that stays on the robe cannot tear
+    net = malha.Net(s.F, len(s.P)); red = s.V[:, 3] * (arm.max(1) < .02); red = np.maximum(red, turned_edge(s, L, mid, red)); g = net.smooth(red, 6) - .5; on = sliced(s, g); s.V = np.concatenate([s.V, np.zeros((len(s.P), 2))], 1); L['ends'] = {}; belt = L['belt']; pins = {BACK: belt + (-.022 if tucked(s, L, mid) else BLADE) * u, FRONT: belt - .022 * u}; c = s.P[s.F].mean(1); a = around(c, mid)[0]; behind = np.abs(a) > np.pi / 2; pin = np.where(behind, pins[BACK], pins[FRONT]); low = c[:, 1] < pin; size = malha.area(s.P, s.F); lab = groups(s.F, len(s.P), on & low); chosen = {}
     for k in np.unique(lab[lab >= 0]):
         t = lab == k; ys = s.P[s.F[t]][:, :, 1]; tag = BACK if (size[t] * behind[t]).sum() > size[t].sum() / 2 else FRONT
         if size[t].sum() > .012 * u * u and ys.max() > pins[tag] - .03 * u and np.ptp(ys) > .15 * u: chosen.setdefault(tag, np.zeros(len(s.F), bool)); chosen[tag] |= t
@@ -201,7 +217,7 @@ def free_ends(s, L):
         print('SULCO DO MANTO', int(more.sum()), 'triângulos')
     robe = np.where(s.V[:, 2] + s.V[:, 4] > .5, True, False); seen = ~np.any([*chosen.values(), np.zeros(len(s.F), bool)], 0) & robe[s.F].any(1) & ~on & (s.V[:, 12:14].max(1)[s.F].max(1) < 0); fresh, bare = [], {}
     for tag, k in chosen.items():
-        got = under(s, L, mid, k, seen); bare[tag] = L.pop('plain', False); fresh.append((tag, got)) if got else None
+        got = under(s, L, mid, k, seen, pins[tag]); bare[tag] = L.pop('plain', False); fresh.append((tag, got)) if got else None
     gone, seams = np.any([*chosen.values(), np.zeros(len(s.F), bool)], 0), {}; cloth = (s.V[:, 2] + s.V[:, 4] > .5) & (s.V[:, 12:14].max(1) < 0)
     for tag, got in fresh: k = chosen[tag]; both = np.intersect1d(np.unique(s.F[k]), np.unique(s.F[~gone])); both = both[s.P[both, 1] < pins[tag] - .004 * u]; seams[tag] = s.P[both].copy()
     for tag, got in fresh:
@@ -209,7 +225,10 @@ def free_ends(s, L):
         chosen = {q: k[o] for q, k in chosen.items()}; gone = gone[o]; cut = np.zeros(len(o), bool) if tag == fresh[0][0] else cut[o]; cut |= ~keep & ~gone & whole[o]; cloth = (s.V[:, 2] + s.V[:, 4] > .5) & (s.V[:, 12:14].max(1) < 0)
         print('BEIRA APARADA', int(cut.sum()), 'triângulos')
     for tag, k in chosen.items():
-        both = np.intersect1d(np.unique(s.F[k]), np.unique(s.F[~k])); both = both[s.P[both, 1] < pins[tag] - .004 * u]; new = np.arange(len(s.P)); new[both] = len(s.P) + np.arange(len(both)); s.P = np.concatenate([s.P, s.P[both]]); s.V = np.concatenate([s.V, s.V[both]]); s.F[k] = new[s.F[k]]; ids = np.unique(s.F[k]); ids = ids[s.P[ids, 1] < pins[tag]]; s.V[ids, -2] = tag; s.V[ids, :6] = [0, 0, 0, 1, 0, 0]; L['ends'][tag] = dict(pin=pins[tag], low=float(np.percentile(s.P[ids, 1], 1.5)), slit=slits.get(tag), plain=bare.get(tag, False)); print('PONTA DO MANTO', {1: 'costas', 2: 'frente'}[tag], int(k.sum()), 'triângulos, solta em', len(both), 'pontos, y', round(L['ends'][tag]['low'], 3), 'a', round(pins[tag], 3))
+        both = np.intersect1d(np.unique(s.F[k]), np.unique(s.F[~k])); both = both[s.P[both, 1] < pins[tag] - .004 * u]; new = np.arange(len(s.P)); new[both] = len(s.P) + np.arange(len(both)); s.P = np.concatenate([s.P, s.P[both]]); s.V = np.concatenate([s.V, s.V[both]]); s.F[k] = new[s.F[k]]; ids = np.unique(s.F[k]); ids = ids[s.P[ids, 1] < pins[tag]]; s.V[ids, -2] = tag; s.V[ids, :6] = [0, 0, 0, 1, 0, 0]
+        for q, got in fresh:
+            if q == tag: lifted(s, L, mid, ids, s.F[k], got[3], pins[tag])
+        L['ends'][tag] = dict(pin=pins[tag], low=float(np.percentile(s.P[ids, 1], 1.5)), slit=slits.get(tag), plain=bare.get(tag, False)); print('PONTA DO MANTO', {1: 'costas', 2: 'frente'}[tag], int(k.sum()), 'triângulos, solta em', len(both), 'pontos, y', round(L['ends'][tag]['low'], 3), 'a', round(pins[tag], 3))
     if fresh: s.F, s.C = s.F[~cut], s.C[~cut]
     for tag, (X, faces, uv, _) in fresh:
         field = np.zeros((len(X), s.V.shape[1])); field[:, 2] = 1; field[:, 9:12] = np.median(s.V[(s.V[:, 2] > .9), 9:12], 0); field[:, 12:14] = -1; field[:, -2] = UNDER; s.add(X, field, faces + len(s.P), uv)

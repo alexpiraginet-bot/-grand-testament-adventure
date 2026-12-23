@@ -103,7 +103,7 @@ def cap(P, F, H, hem):
     u = H / 1.78; c = P[F].mean(1); n = malha.cross(P, F); a = np.linalg.norm(n, axis=1) / 2; ny = n[:, 1] / (2 * a + 1e-20); lo, hi = max(hem - .05 * u, .045 * H), hem + .17 * u; low = (ny < -.6) & (c[:, 1] > lo) & (c[:, 1] < hi); m, at = np.histogram(c[low, 1], bins=np.arange(lo, hi, .01), weights=a[low]); wide = np.convolve(m, np.ones(3), 'same'); k = int(np.argmax(wide)); return float(at[k] + .005), float(wide[k])
 
 
-def face(P, F, C, top, H):
+def face(P, F, C, top, H, seen=None):
     """Landmarks of the face from its relief and its colour, seen from the front."""
     u = H / 1.78; px = .0005 * u; win = (-.09 * u, .09 * u, top - .32 * u, top); V, D = picture(P, F, C, win, px); D = box(fill(D), 2); V = np.stack([box(fill(np.where(np.isnan(D), np.nan, V[..., k])), 1) for k in range(3)], 2); h, w = D.shape; X = win[0] + (np.arange(w) + .5) * px; Y = win[3] - (np.arange(h) + .5) * px; L = V @ [.3, .6, .1]; at = lambda x, y: (np.clip(((win[3] - np.asarray(y)) / px).astype(int), 0, h - 1), np.clip(((np.asarray(x) - win[0]) / px).astype(int), 0, w - 1))
     # Tip of the nose: what stands out most against its two sides.
@@ -120,7 +120,7 @@ def face(P, F, C, top, H):
     _, y, half, m = best; eyes = []
     for s in (1, -1):   # each one for itself, a little
         g = [(S[at(nose[0] + m + s * half + dx, y + dy)] - (dx * dx + dy * dy) * 9e4 / u ** 2, dx, dy) for dx in np.arange(-6, 7) * px for dy in np.arange(-5, 6) * px]; _, dx, dy = max(g); eyes.append([nose[0] + m + s * half + dx, y + dy])
-    eyes = np.array(eyes); mid = eyes[:, 0].mean(); ey = eyes[:, 1].mean()
+    eyes = np.array(eyes) if seen is None else np.array(seen); mid = eyes[:, 0].mean(); ey = eyes[:, 1].mean()   # sculptors paint pale, blurred irises, and a dark brow can win: then an eye must say it
     # Mouth: the reddest band under the nose; its line is the darkest row in it.
     red = np.log(np.maximum(V[..., 0], .01)) - np.log(np.maximum(V[..., 1], .01)); rows = (Y < nose[1] - .012 * u) & (Y > nose[1] - .058 * u); col = np.abs(X - mid) < .012 * u; band = np.nanmean(np.where(col, red, np.nan), 1); band = np.convolve(np.nan_to_num(band, nan=0), np.ones(9) / 9, 'same'); prior = -np.abs(Y - (nose[1] - .034 * u)) * 6 / u; k = int(np.argmax(np.where(rows, band + prior, -9))); dark = np.convolve(np.nan_to_num(np.nanmean(np.where(col, L, np.nan), 1), nan=1), np.ones(3) / 3, 'same'); near = (np.abs(np.arange(h) - k) < .006 * u / px) & (band > band[k] - .35 * np.ptp(band[rows])); line = int(np.argmin(np.where(near, dark + 1.5 * np.abs(np.arange(h) - k) * px / u, 9))); mouth = Y[line]
     skinred = np.nanmedian(red[at(np.r_[eyes[:, 0]], np.full(2, nose[1]))]); r = np.nanmean(red[max(line - 6, 0):line + 7], 0); wide = [x for x in np.arange(.012, .034, .0005) * u if np.mean([r[at(mid + s * x, mouth)[1]] for s in (1, -1)]) > skinred + .35 * (band[k] - skinred)]; mw = float(np.clip(max(wide, default=.024 * u), .020 * u, .030 * u))
@@ -199,15 +199,20 @@ def cloths(P, F, C, N, net, L, H):
     # Head: hair, or what covers it. The crown says its colour; where the crown is as the cheek he is bald, and only what is dark is hair.
     back = (y > H - .13 * u) & (z < nz + .02 * u); crown = np.median(S[back], 0); bald = float(np.linalg.norm(crown - cheek)) < .20; D = float(np.clip(np.log(bright / max(np.median(lum[back]), 1e-3)), .7, 2.0)); frontal = (z > f['nose'][2] - .085 * u) & (ex < .068 * u) & (y < f['brow'] + .045 * u) & (y > f['chin'] - .03 * u) & (N[:, 2] > -.35); shade = -np.log(lum / bright); dark = np.where(frontal, step(shade, .85, 1.45), step(shade, .425 * D, .725 * D)); like = gap(S, crown); veilish = np.zeros(n) if bald else step(ds / (ds + like + 1e-6), .50, .68) * np.where(frontal, step(-like, -.55, -.25), 1);   # a shadow on a face is no hair
     hair = np.maximum(dark, veilish); W[:, 1] = np.where(y > neckline - .01 * u, hair, 0)
-    behind = trunk & (y > belt) & (z < nz) & (N[:, 2] < 0) & (y < neckline - .05 * u); veil = behind & (like < .30) & (like < np.linalg.norm(S - colours[tunic], axis=1)); veiled = not bald and size[veil].sum() > .22 * size[behind].sum()
+    behind = trunk & (y > belt) & (z < nz) & (N[:, 2] < 0) & (y < neckline - .05 * u); veil = behind & (like < .30) & (like < np.linalg.norm(S - colours[tunic], axis=1)); veiled = not bald and size[veil].sum() > .22 * size[behind].sum(); veiled = (veiled or 'veu' in L.get('hints', ())) and 'sem-veu' not in L.get('hints', ())
     # Skin on the arms ends at one ring, the sleeve; around the neck colour decides, with the place as a hint.
     flesh = np.zeros(n); ends = []
     votes = []
     for on, t in arms:   # a belt may be as brown as an arm: here only the great cloths count, and what covers the upper arm
         top = on & (t > .35 * u); own = palette(S[top], size[top], 2)[0] if top.sum() > 30 else colours[:0]; own = own[gap(own, skins) > .60] if len(own) else own; votes.append(sleeve(t[on], (gap(S[on], np.concatenate([colours[share > .16], own])) - ds[on]), size[on], u))
     for k, (on, t) in enumerate(arms): cut = float(votes[k][0][int(np.argmax(votes[k][1] + .6 * votes[1 - k][1]))]); ends.append(cut); flesh[on & (sure + .4 * np.clip((cut - t) / (.05 * u), -1, 1) > 0) & (t < cut + .05 * u)] = 1
+    if 'braco-nu' in L.get('hints', ()):
+        # No sleeve: the skin goes up to the shoulder, wherever its colour is nearer than that of the great cloths. A shoulder is redder than a hand.
+        for k, (on, t) in enumerate(arms):
+            A, s = (L['Left'], L['Right'])[k], (1, -1)[k]; w, way = np.array(A['wrist']), np.array(A['way']); t = (w - P) @ way; up = (t > .16 * u) & (t < .66 * u) & (np.linalg.norm(P - w + t[:, None] * way, axis=1) < .13 * u) & (x * s > .10 * u) & (y < neckline + .02 * u); most = on & (t > .18 * u) & (t < .36 * u)
+            skin = palette(S[most], size[most], 3)[0]; great = colours[(share > .16) & (gap(colours, skin) > .35)]; great = great if len(great) else colours[:1]; flesh[up & (gap(S, great) > gap(S, [*skins, *skin]))] = 1; flesh[on & (t < .36 * u)] = 1; ends[k] = .5 * u
     throat = (y > neckline - .13 * u) & (np.hypot(x - f['middle'], z - nz) < .115 * u) & ~armlike; flesh[throat & (sure + .30 * np.clip((y - neckline + .01 * u) / (.05 * u), -1, 1) > 0)] = 1; flesh[(y > f['chin'] - .02 * u) & (ex < .12 * u)] = 1; flesh = net.smooth(flesh, 6)
-    # A mantle is a second cloth that is broad, lies on a shoulder and hangs below the belt. Stripes are narrow, an apron starts at the belt, a veil comes from the head. In doubt there is none: then
+    # A mantle is a second cloth that is broad, lies on one shoulder more than on the other and hangs below the belt. Stripes are narrow, an apron starts at the belt, a veil comes from the head. In doubt there is none: then
     # what may be a mantle moves with the tunic, which is never wrong to look at.
     g = Graph(P, F); best = (0, None); body = (y > hem) & (flesh < .5) & (W[:, 1] < .5)
     for i, q in enumerate(colours):
@@ -219,9 +224,9 @@ def cloths(P, F, C, N, net, L, H):
         other = [c for c, p in zip(colours, share) if p > .10 and np.linalg.norm(c - q) > .34]
         # Its edge lies in its own shadow, which darkens but keeps the hue.
         if other: hue = lambda c: np.linalg.norm(S[:, :2] - c[:2], axis=1); on = g.far(np.flatnonzero(on), .045 * u, body & (hue(q) < .8 * np.min([hue(c) for c in other], 0))) < .045 * u
-        a = float(size[on & ~armlike].sum()) / u ** 2; high, deepest = np.percentile(y[on], 99), np.percentile(y[on], 2); print('PANO', i, 'área', round(a, 2), 'de', round(deepest / H, 2), 'a', round(high / H, 2), 'distância', round(float(np.linalg.norm(q - colours[tunic])), 2))
+        a = float(size[on & ~armlike].sum()) / u ** 2; high, deepest = np.percentile(y[on], 99), np.percentile(y[on], 2); side = [float(size[on & ~armlike & (y > belt) & ((x - f['middle']) * k > .02 * u)].sum()) for k in (1, -1)]; tilt = abs(side[0] - side[1]) / max(sum(side), 1e-9); print('PANO', i, 'área', round(a, 2), 'de um lado só', round(tilt, 2), 'de', round(deepest / H, 2), 'a', round(high / H, 2), 'distância', round(float(np.linalg.norm(q - colours[tunic])), 2))
         L_hue = q - colours[tunic]
-        if a > .12 and high > neckline - .07 * u and deepest < belt - .10 * u and not (veiled and np.linalg.norm(q - crown) < .30) and a > best[0]: best = (a, on); L['hue'] = None if L_hue[0] / 1.5 > .5 and L_hue[0] > abs(L_hue[1]) else (L_hue[:2] / (L_hue[:2] @ L_hue[:2] + 1e-9) * [1.5, 1.2]).tolist()   # how to tell the two cloths apart: by red, or by the way from one colour to the other
+        if a > .12 and tilt > .60 and 'sem-manto' not in L.get('hints', ()) and high > neckline - .07 * u and deepest < belt - .10 * u and not (veiled and np.linalg.norm(q - crown) < .30) and a > best[0]: best = (a, on); L['hue'] = None if L_hue[0] / 1.5 > .5 and L_hue[0] > abs(L_hue[1]) else (L_hue[:2] / (L_hue[:2] @ L_hue[:2] + 1e-9) * [1.5, 1.2]).tolist()   # how to tell the two cloths apart: by red, or by the way from one colour to the other
     keep = best[1] * 1.0 if best[1] is not None else np.zeros(n)
     if veiled: m = net.smooth((veil | ((like < .30) & (y > belt - .3 * u) & (y < neckline + .02 * u) & ~armlike)) * 1.0, 4); keep = np.maximum(keep, (m > .5) * 1.0)
     W[:, 3] = np.clip(net.smooth(keep, 2), 0, 1) * (1 - W[:, 1]); W[:, 0] = np.clip(flesh, 0, 1) * (1 - W[:, 1]) * (1 - W[:, 3]); under = y < hem + .004 * u; legs = under & (y > .09 * u); leg = [np.median(S[legs], 0)] if hem > .15 * H and legs.sum() > 40 else []; shoe = np.maximum(step(-np.log(lum / bright), .30, .75), 0) if not leg else step(gap(S, leg), .22, .5); leather = under * shoe * (y < .10 * u); leather = np.where(y < .022 * u, np.maximum(leather, step(-y, -.022 * u, -.012 * u)), leather); W[under] = 0; W[under, 5] = leather[under]; W[under, 0] = 1 - leather[under]
@@ -242,13 +247,15 @@ def find(path, height=1.78):
     return g, Q, F, UV, N0, dict(height=height, scale=float(k), turned=front < 0)
 
 
-def study(path, folder, name, height=1.78):
+def study(path, folder, name, height=1.78, hints=()):
+    """`hints`: what an eye sees at once and colours do not say: braco-nu (no sleeves), sem-manto, veu, sem-veu, and olhos=X:Y:X:Y, the middle of the
+    left and of the right eye of the person in millimetres (sideways, above the ground)."""
     import tempfile
-    g, P, F, UV, N0, L = find(path, height); H = height; u = H / 1.78; maps = {}
+    g, P, F, UV, N0, L = find(path, height); L['hints'] = sorted(hints); H = height; u = H / 1.78; maps = {}
     for k in ('colour', 'normal', 'orm'): b, e = g.picture(k); p = os.path.join(folder, f'{name}-fonte-{k}{e}'); open(p, 'wb').write(b); maps[k] = p
     A = malha.read(maps['colour'], True); C = np.stack([malha.sample(A, UV * (1 - 1e-6) * .94 + UV.mean(1, keepdims=True) * .06)[:, k] for k in range(3)], 1).astype(float); N = malha.normals(P, F); net = malha.Net(F, len(P)); V = gather(len(P), F.reshape(-1), C.reshape(-1, 3)) / np.bincount(F.reshape(-1), minlength=len(P))[:, None]; graph = Graph(P, F)
     legs = [np.median(P[(np.abs(P[:, 1] - .055 * H) < .01 * H) & (P[:, 0] * s > 0)][:, [0, 2]], 0) for s in (1, -1)]; seen = lowest(P, F, H, (legs[0][0] + legs[1][0]) / 2); hem = min(seen); at, floor = cap(P, F, H, hem); wide = np.min([np.hypot(P[:, 0] - q[0], P[:, 2] - q[1]) for q in legs], 0) > .075 * u; edge = P[wide & (P[:, 1] < hem + .04 * u) & (P[:, 1] > max(.062 * H, hem - .05 * u)), 1]
-    L.update(hem=float(np.percentile(edge, 4)) if hem < .15 * H and len(edge) > 20 else hem, floor_at=at, floor=floor, short=hem > .20 * H); L['face'], view = face(P, F, C, H, H); f = L['face']
+    L.update(hem=float(np.percentile(edge, 4)) if hem < .15 * H and len(edge) > 20 else hem, floor_at=at, floor=floor, short=hem > .20 * H); told = next((q.split('=')[1].split(':') for q in L['hints'] if q.startswith('olhos=')), None); L['face'], view = face(P, F, C, H, H, np.array(told, float).reshape(2, 2) / 1000 if told else None); f = L['face']
     for side, s in (('Left', 1), ('Right', -1)): L[side] = arm(P, F, s, H, graph)
     # Belt: the narrowest place of the trunk where people wear it.
     ys = np.arange(.50, .68, .004) * H; trunk = lambda y: P[(np.abs(P[:, 1] - y) < .004 * u) & (np.abs(P[:, 0]) < .20 * u)]; wide = np.array([np.ptp(q[:, 0]) if len(q := trunk(y)) > 5 else 9 for y in ys]); wide = np.convolve(np.pad(wide, 2, 'edge'), np.ones(5) / 5, 'valid'); L['belt'] = float(ys[int(np.argmin(wide + .25 * np.abs(ys - .60 * H)))]); L['belt_half'] = .030 * u
@@ -287,4 +294,4 @@ def draw(path, P, F, W, L, view, joints=None):
 
 
 if __name__ == '__main__':
-    a = sys.argv[sys.argv.index('--') + 1:]; path, folder, name = a[:3]; P, F, UV, N0, N, V, C, W, on_face, beard, L, maps, view = study(path, folder, name, float(a[3]) if len(a) > 3 else 1.78); draw(os.path.join(folder, f'{name}-marcas.png'), P, F, W, L, view)
+    a = sys.argv[sys.argv.index('--') + 1:]; path, folder, name = a[:3]; P, F, UV, N0, N, V, C, W, on_face, beard, L, maps, view = study(path, folder, name, float(a[3]) if len(a) > 3 else 1.78, a[4].split(',') if len(a) > 4 else ()); draw(os.path.join(folder, f'{name}-marcas.png'), P, F, W, L, view)

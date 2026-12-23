@@ -7,10 +7,17 @@ As malhas são **privadas**: entradas e saídas ficam em `ios/oficina-privada/` 
 
 ```bash
 bash ios/tools/oficina/personagens/novo-heroi.sh ios/oficina-privada/novo/higgs/jesus-rodin.glb rodin
-# malha, nome de trabalho, [pasta de saída], [nome da figura], [primeira etapa: preparar niveis assar montar]
+# um discípulo: altura em metros, nome dos arquivos que saem e o que o olho vê e a cor esconde
+bash ios/tools/oficina/personagens/novo-heroi.sh MALHA.glb tiago --altura 1.81 --figura tiago --saida ios/oficina-privada/novo/discipulos
+# um morador da rua
+bash ios/tools/oficina/personagens/novo-heroi.sh MALHA.glb pastor --altura 1.73 --dicas sem-veu --rua homem
 ```
 
-Nada é ajustado à mão: cinto, barra, gola, juntas, olhos e boca são achados na própria malha. Pede uma pessoa em pé, pose A, de frente para +z,
+`--dicas` (separadas por vírgula): `braco-nu` (separa o braço da túnica na cava; serviu para o estivador da rua, mas no Tiago a beira do braço ficou parecendo uma almofada, e uma superfície só com `axila.py` ficou melhor), `sem-manto`, `manto-preso` (o manto não solta pontas), `veu`, `sem-veu`, `olhos=X:Y:X:Y` (olho esquerdo e direito da pessoa,
+em milímetros para o lado e acima do chão). Elas só valem na etapa `preparar`. Olhe sempre `NOME-marcas.png` depois dela: olhos no lugar errado aparecem ali, em um minuto, e não no fim.
+`--desde ETAPA` recomeça de uma etapa posterior.
+
+Fora isso, nada é ajustado à mão: cinto, barra, gola, juntas, olhos e boca são achados na própria malha. Pede uma pessoa em pé, pose A, de frente para +z,
 de túnica com cinto, com um material de cor, normal e aspereza. Cerca de 40 minutos em dez núcleos.
 
 | Etapa | Script | O que faz |
@@ -19,8 +26,22 @@ de túnica com cinto, com um material de cor, normal e aspereza. Cerca de 40 min
 | níveis | `niveis.py`, `reduzir.py` | perto (~45 mil triângulos), médio (~15 mil), longe (~4 mil), com mais malha em rosto, mãos e cabelo |
 | assar | `assar_nivel.py` | cor sem luz pintada, normal e aspereza a partir da escultura; cada pano só recebe a cor do seu próprio lado e os retalhos de cor do outro são limpos; 4096, 2048 e 1024 |
 | montar | `esqueleto.py`, `pesos.py`, `pano.py`, `passos.py`, `andar.py`, `montar.py` | 65 juntas do `heroi.glb` nas proporções novas, postura lida de `HeroPosture.swift`, malha de pano, rosto, clipes, medidas |
+| axila | `axila.py` | muda só os pesos, nos arquivos prontos: onde um clipe estica ou vira o pano perto do ombro, a diferença é repartida com o tecido em volta |
+| rua | `rua.py` | no lugar de montar, com `--rua`: 31 juntas e o formato `.mesh` |
 
 Saem `heroi-4096.glb`, `heroi.glb`, `heroi-medio.glb`, `heroi-longe.glb` e, em `ios/oficina-privada/novo/oficina/`, `NOME-medidas.json` e `NOME-poses.glb`.
+
+## Um morador da rua
+
+`rua.py` escreve em `ios/oficina-privada/novo/pessoas/ID/` e acrescenta a pessoa ao `pessoas.json` ao lado, na forma de `src/data/portraits.json` e na leitura de `PersonMesh.swift`:
+as 31 juntas com os mesmos nomes; um nível cheio (cerca de 45 mil triângulos) e três de rua (31.000, 8.300 e 2.050), cada um com corpo e rosto; vértice de 22 bytes, 12.000 unidades por metro, comprimido com gzip.
+Mapas: rosto 1024 e 512, cor 1024 e 2048, normal 2048, aspereza 1024; `ultra` repete `high`. O `v` dos mapas conta de baixo para cima.
+A mais que nas antigas: `clothes` (barra, cinto, gola, manga, em partes da altura) e `tones` (cor linear média da túnica e do manto; pele de rosto, mãos, braços e canelas em quatro números: 10 %, metade, 90 % e média).
+Uma prega reta perde todos os pontos quando a malha é reduzida, e um triângulo do quadril à barra não acompanha o joelho: atravessa o pano de trás. `bendable` põe pontos no meio das arestas compridas da saia,
+dentro do mesmo limite de triângulos nos níveis de rua (no nível cheio eles somam: a tintureira tem 60 mil).
+As pernas escondidas pela roupa saem da malha, porque na rua não há física de pano. Quem carrega cesto precisa da pegada medida, e as pessoas novas ainda não a têm.
+
+`saia.py` conserta antes de tudo uma escultura cuja saia comprida veio rasgada embaixo: corta o pano acima do rasgo e fecha a barra com um cone que continua as pregas.
 
 ## Uma malha antiga, já com esqueleto → a mesma pessoa, melhor
 
@@ -37,6 +58,12 @@ Três coisas que as malhas antigas exigem, todas em `armar.py`:
 
 `avesso.py` roda sozinho no fim das duas linhas. Entre a manga e o tronco ficam retalhos feitos para a pose A; com o braço para baixo eles viram,
 a normal aponta para dentro do corpo e o retalho sai preto. O script troca só as normais desses vértices pelas da postura de caminhar.
+
+`axila.py` cuida do resto: atrás da axila o peso do braço caía de tudo a nada em dois ou três centímetros, e a corrida rasgava ali a manga ou o manto.
+O arquivo de perto vai primeiro: os leves tentam também os pesos dele, já consertados, e fica o que esticar e virar menos.
+A medida (esticado, pano virado) escolhe, mas não decide: num ensaio do Tiago ela melhorou e abriu um furo pequeno que se via andando. Olhar sempre de costas, andando e correndo.
+
+O nível `-longe` (4 mil triângulos) mostra manchas cor de pele na frente da saia curta do Tiago, e a causa não foi achada. O `-medio` serve no lugar dele.
 
 ## Ver e medir
 

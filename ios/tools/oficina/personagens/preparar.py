@@ -34,9 +34,40 @@ def loops(F):
     return out
 
 
+def thighs(s, L):
+    """Some sculptures have no floor under the skirt: it is hollow, with a lining and with the thighs in it. There the hem stays as it is. Leg is what looks away from the bone and hangs
+    together with the foot; where a thread or a fold touches it the two are parted, and above the height where both thighs still stand free they are cut off, out of sight."""
+    u = L['height'] / 1.78; P, F = s.P, s.F; n = len(P); hem = L['hem']; N = malha.normals(P, F); side = (P[:, 0] > L['face']['middle']).astype(int); hs = np.arange(hem - .04 * u, hem + .17 * u, .02 * u); far, out, wide = np.zeros(n), np.zeros(n), np.zeros(n); top = 9.0
+    for i, name in enumerate(('Right', 'Left')):
+        A, K, H = (np.array(L[name][k]) for k in ('ankle', 'knee', 'hip')); m = side == i; y = P[m, 1]; b = A + (K - A) * np.clip((y - A[1]) / (K[1] - A[1]), 0, 1)[:, None] + (H - K) * (np.maximum(y - K[1], 0) / (H[1] - K[1]))[:, None]; q = (P[m] - b)[:, [0, 2]]; far[m] = np.hypot(*q.T); out[m] = (q * N[m][:, [0, 2]]).sum(1) / (far[m] + 1e-9); turn = np.zeros(n, int); turn[m] = ((np.arctan2(q[:, 0], q[:, 1]) + np.pi) / (2 * np.pi) * 16).astype(int) % 16; high = hem - .04 * u; w = []   # the leg's own radius per height and direction
+        for y in hs:
+            on = m & (np.abs(P[:, 1] - y) < .01 * u) & (out > .5) & (far < .11 * u); r = np.array([far[on & (turn == t)].min() if (on & (turn == t)).any() else np.nan for t in range(16)]); w.append(np.where(np.isnan(r), np.nanmedian(r) if np.isfinite(r).any() else .06 * u, r))
+            if np.isnan(r).sum() > 1: break
+            high = y
+        w = np.array(w); w = np.maximum(w, np.maximum(np.roll(w, 1, 1), np.roll(w, -1, 1))); w = np.maximum(w, np.maximum(np.r_[w[1:], w[-1:]], np.r_[w[:1], w[:-1]])); j = np.clip(np.round((P[m, 1] - hs[0]) / (.02 * u)).astype(int), 0, len(w) - 1); wide[m] = w[j, turn[m]]; top = min(top, high)
+    if top < hem + .055 * u: return False
+    y = P[:, 1]; low = y < hem - .045 * u; band = ~low & (y < top + .06 * u); sure = low | (band & (out > .5) & (far < wide + .008 * u)); cloth = ~low & (~band | (out < .1) | (far > wide + .016 * u)); lab = corpo.pieces(F[sure[F].all(1)], n); feet = [np.bincount(lab[(y < .05 * u) & (side == i)]).argmax() for i in (0, 1)]; leg = sure & np.isin(lab, feet)
+    for _ in range(12):   # what is neither goes to the leg if it hangs on it
+        f = F[leg[F].any(1)]; more = np.unique(f); more = more[~leg[more] & ~cloth[more]]
+        if not len(more): break
+        leg[more] = True
+    over = y > top; part = leg[F].any(1) & ~leg[F].all(1) & (~over[F]).any(1); high = (leg & over)[F].any(1); lab = corpo.pieces(F[over[F].all(1)], n); pocket = np.unique(lab[F[high & over[F].all(1)]]); hidden = np.isin(lab[F[:, 0]], pocket) & over[F].all(1) if lab[y.argmax()] not in pocket else np.zeros(len(F), bool); gone = part | high | hidden
+    lab = corpo.pieces(F[~gone], n); robe = np.bincount(lab[(y > hem + .02 * u) & ~leg & (s.V[:, 0] < .5)]).argmax(); own = [np.bincount(lab[(y < .05 * u) & (side == i)]).argmax() for i in (0, 1)]
+    if robe in own: print('COXAS presas ao pano'); return False
+    s.drop(gone); lab = corpo.pieces(s.F, n); many = np.bincount(lab[s.F[:, 0]], minlength=n); s.drop(many[lab[s.F[:, 0]]] < 60).tidy(); print('COXAS livres até', round(float(top - hem), 3), 'm acima da barra; contatos', int(part.sum()), 'escondidos', int((high | hidden).sum()), 'triângulos')
+    # The places where cloth touched the leg are closed again.
+    lab = corpo.pieces(s.F, len(s.P)); own = {np.bincount(lab[(s.P[:, 1] < .05 * u) & ((s.P[:, 0] > L['face']['middle']) == bool(i))]).argmax() for i in (0, 1)}
+    for row in loops(s.F):
+        q = s.P[row]
+        if lab[row[0]] not in own or len(row) < 3 or np.ptp(q, axis=0).max() > .06 * u or q[:, 1].max() > top - .012 * u: continue
+        k = len(s.P); m = len(row); wanted = set(row); at = {v: x for f, cs in zip(s.F.tolist(), s.C) for v, x in zip(f, cs) if v in wanted}; tri = np.stack([np.roll(row, -1), row, np.full(m, k)], 1); c = np.zeros((m, 3, 5)); c[:, :, :2] = np.mean([at[v][:2] for v in row], 0); v = s.V[row].mean(0, keepdims=True); v[:, 8] = 1; s.add(q.mean(0, keepdims=True), v, tri, c); print('  furo na perna fechado', m, 'pontos', np.ptp(q, axis=0).round(3).tolist())
+    return True
+
+
 def open_robe(s, L):
     """Takes away the floor between hem and legs, and gives back which piece is legs."""
-    if L['floor'] < .015: return
+    if L.get('short') and thighs(s, L): return
+    if L['floor'] < .008 * (L['height'] / 1.78) ** 2: return
     u = L['height'] / 1.78; P, F = s.P, s.F; n = malha.cross(P, F); ny = n[:, 1] / (np.linalg.norm(n, axis=1) + 1e-20); c = P[F].mean(1); y = L['floor_at']; can = (ny < -.25) & (c[:, 1] < y + .035 * u) & (c[:, 1] > y - .022 * u); seed = can & (ny < -.75) & (np.abs(c[:, 1] - y) < .012 * u); on = np.zeros(len(P), bool); on[F[seed]] = True; gone = seed
     for _ in range(400):
         more = can & on[F].any(1)
@@ -91,7 +122,7 @@ def apart(s, L, J):
     around the shoulder is no bridge, however low the web under the arm hangs: only pieces of line that do not reach the shoulder are. The last two fields say who belongs to which arm."""
     u = L['height'] / 1.78; top = min(J['LeftArm'][1], J['RightArm'][1])
     for turn in range(6):
-        d = sides(s.P, s.F, s.V, L, J); y = s.P[:, 1]; bridge = np.zeros(len(s.F), bool)
+        d = sides(s.P, s.F, s.V, L, J); y = s.P[:, 1]; bridge = np.zeros(len(s.F), bool); y = np.where((s.V[:, 3] > .5) & (y > top - .17 * u), 9, y)   # a seam that goes in under the mantle reaches the shoulder too
         for i in (0, 1):
             q = d[s.F, i]; line = (q.min(1) < 0) & (q.max(1) >= 0); lab = corpo.pieces(s.F[line], len(s.P)); high = np.full(len(s.P), -9.0); on = np.unique(s.F[line]); np.maximum.at(high, lab[on], y[on]); bridge[np.flatnonzero(line)[high[lab[s.F[line][:, 0]]] < top - .06 * u]] = True
         if not bridge.any(): break
@@ -99,11 +130,39 @@ def apart(s, L, J):
     d = sides(s.P, s.F, s.V, L, J); s.V = np.concatenate([s.V, d], 1); return s
 
 
+def bowl(s, row, k, deep, rings, colour, uv):
+    """Closes a round rim with skin that goes `deep` to the inside: the end of an arm, or the side of the trunk that an armhole shows. Gives the middle, the way in and the new vertices."""
+    q = s.P[row]; nxt = np.roll(q, -1, 0); w = np.linalg.norm(nxt - q, axis=1) + np.linalg.norm(q - np.roll(q, 1, 0), axis=1); c = (q * w[:, None]).sum(0) / w.sum(); n = np.cross(q - c, nxt - c).sum(0); n /= np.linalg.norm(n); n = n if n[0] * k < 0 else -n; m = len(row); base = len(s.P); lines = [c + (q - c) * np.cos(t) + n * deep * np.sin(t) for t in rings]; F = []
+    for r in range(len(lines)):
+        a0 = np.array(row) if r == 0 else base + (r - 1) * m + np.arange(m); a1, b0 = np.roll(a0, -1), base + r * m + np.arange(m); b1 = np.roll(b0, -1); F += [np.stack([a1, a0, b0], 1), np.stack([a1, b0, b1], 1)]
+    top = base + len(lines) * m; e = top - m + np.arange(m); F = np.concatenate([*F, np.stack([np.roll(e, -1), e, np.full(m, top)], 1)]); field = np.repeat(s.V[row[:1]], len(lines) * m + 1, 0); field[:, :6] = [1, 0, 0, 0, 0, 0]; field[:, 8] = 1; field[:, 9:12] = colour; field[:, -2:] = -1
+    corner = np.zeros((len(F), 3, s.C.shape[2])); corner[:, :, :2] = uv; s.add(np.concatenate([*lines, [c + n * deep]]), field, F, corner); return c, n, np.arange(base, len(s.P))
+
+
+def arms(s, L, J):
+    """Without sleeves the sculpture still makes one skin of tunic and arm. It is cut along the armhole: the tunic stays on the trunk, and the shoulder goes on inside it as a dome, so that
+    an arm that swings shows skin and not a hole."""
+    if 'braco-nu' not in L.get('hints', ()): return
+    u = L['height'] / 1.78; mid = L['face']['middle']; s.V[:, -2:] = -1
+    for i, (side, k) in enumerate((('Left', 1), ('Right', -1))):
+        A, E, H = (J[side + n] for n in ('Arm', 'ForeArm', 'Hand')); P = s.P; far = np.full(len(P), 9.0)
+        for a, b in ((A, E), (E, H), (H, H + (H - E) * .8)): d = b - a; t = np.clip((P - a) @ d / (d @ d), 0, 1); far = np.minimum(far, np.linalg.norm(P - a - t[:, None] * d, axis=1))
+        skin = (s.V[:, 0] > .5) & (far < .14 * u) & ((P[:, 0] - mid) * k > .09 * u) & (P[:, 1] < L['neckline'] + .02 * u); lab = corpo.pieces(s.F[skin[s.F].all(1)], len(P)); near = np.flatnonzero(skin & (np.linalg.norm(P - H, axis=1) < .06 * u)); on = skin & (lab == np.bincount(lab[near]).argmax())
+        rest = corpo.pieces(s.F[~on[s.F].any(1)], len(P)); many = np.bincount(rest[~on], minlength=len(P)); on |= ~on & (many[rest] < 400) & (far < .14 * u) & ((P[:, 0] - mid) * k > .12 * u)   # crumbs of cloth on the arm
+        g = malha.Net(s.F, len(P)).smooth(on * 1.0, 10) - .5; g[np.abs(g) < 1e-6] = 1e-6; arm = s.copy(); cut(arm, g); arm.tidy(); cut(s, -g); s.tidy(); lab = corpo.pieces(arm.F, len(arm.P)); arm.drop(lab[arm.F[:, 0]] != np.bincount(lab).argmax()).tidy()
+        t = (arm.P - A) @ (E - A) / ((E - A) @ (E - A)); near = (t > .4) & (t < .9); lum = arm.V[:, 9:12] @ [.2126, .7152, .0722]; lo, hi = np.percentile(lum[near], [62, 88]); near &= (lum >= lo) & (lum <= hi); tone = np.median(arm.V[near, 9:12], 0); best = int(np.where(near, np.linalg.norm(arm.V[:, 9:12] - tone, axis=1), 9).argmin()); f, v = np.argwhere(arm.F == best)[0]; uv = arm.C[f, v, :2].copy(); turns = np.array([.12, .35, .65, .95, 1.25])   # one true place of its skin lends the colour, of the side in the light: the inner side and the rim are grey with shade
+        row = max(loops(arm.F), key=len); size = np.ptp(arm.P[row], axis=0); c, n, _ = bowl(arm, row, k, .055 * u, turns, tone, uv); arm.V[:, -2:] = -1; arm.V[:, -2 + i] = 1
+        # The trunk goes on behind the armhole: without it one looks between arm and tunic into an empty robe.
+        hole = min((r for r in loops(s.F) if len(r) > 40), key=lambda r: np.linalg.norm(s.P[r].mean(0) - c)); bowl(s, hole, k, .055 * u, turns, tone, uv)
+        print('BRAÇO NU', side, 'cava de', len(row), 'e', len(hole), 'pontos, tamanho', size.round(3).tolist(), 'centro', c.round(3).tolist(), 'para dentro', n.round(2).tolist(), len(arm.F), 'triângulos'); start = len(s.P); s.add(arm.P, arm.V, arm.F + start, arm.C)
+
+
 def closed(s, L):
     """Freeing an end leaves holes in the tunic that the robe under it does not reach: beside the belt and in the web under the arm. They lie in one cloth, far from hem and rims."""
     u = L["height"] / 1.78
     for row in loops(s.F):
         q = np.array(row); size = np.ptp(s.P[q], axis=0)
+        if 'braco-nu' in L.get('hints', ()) and s.P[q, 1].mean() > L['neckline'] - .30 * u and abs(s.P[q, 0].mean()) > .10 * u: continue   # an armhole
         if len(q) < 8 or size.max() > .16 * u or s.P[q, 1].min() < L["hem"] + .1 * u or s.P[q, 1].max() > L["neckline"] - .05 * u or (s.V[q, -2] > .5).any(): continue
         remendo.mend(s, row, (s.V[:, 2] + s.V[:, 4] > .5) & (s.V[:, -2] < .5), "túnica")
 
@@ -176,8 +235,8 @@ def tjoints(s):
 if __name__ == '__main__':
     sys.stdout.reconfigure(line_buffering=True)
     import esqueleto
-    a = sys.argv[sys.argv.index('--') + 1:]; path, folder, name = a[:3]; P, F, UV, N0, N, V, C, W, on_face, beard, L, maps, view = corpo.study(path, folder, name, float(a[3]) if len(a) > 3 else 1.78); L['source'] = os.path.abspath(path); L['maps'] = {k: os.path.basename(v) for k, v in maps.items()}
+    a = sys.argv[sys.argv.index('--') + 1:]; path, folder, name = a[:3]; P, F, UV, N0, N, V, C, W, on_face, beard, L, maps, view = corpo.study(path, folder, name, float(a[3]) if len(a) > 3 else 1.78, [q for q in a[4].split(',') if q] if len(a) > 4 else ()); L['source'] = os.path.abspath(path); L['maps'] = {k: os.path.basename(v) for k, v in maps.items()}
     J = esqueleto.places(L, P); fields = np.concatenate([W, on_face[:, None], beard[:, None], np.zeros((len(P), 1)), V], 1)   # 0-5 materials, 6 face, 7 beard, 8 own colour, 9-11 colour
-    corpo.draw(os.path.join(folder, f'{name}-marcas.png'), P, F, W, L, view, esqueleto.bones(J)); s = Skin(P, F, np.concatenate([UV, N0], 2), fields); open_robe(s, L); legs(s, L); apart(s, L, J); manto.free_ends(s, L); closed(s, L); far = s.copy(); eyes(s, L)
+    corpo.draw(os.path.join(folder, f'{name}-marcas.png'), P, F, W, L, view, esqueleto.bones(J)); s = Skin(P, F, np.concatenate([UV, N0], 2), fields); open_robe(s, L); legs(s, L); apart(s, L, J); arms(s, L, J); manto.free_ends(s, L); closed(s, L); far = s.copy(); eyes(s, L)
     for kind, q in (('perto', s), ('longe', far)): np.savez(os.path.join(folder, f'{name}-preparado-{kind}.npz'), P=q.P, F=q.F, UV=q.C[:, :, :2], N=q.C[:, :, 2:], W=np.maximum(q.V[:, :6], 0), face=q.V[:, 6], beard=q.V[:, 7], own=q.V[:, 8], tint=q.V[:, 9:12], arm=q.V[:, 12:14], end=np.round(q.V[:, 14]).astype(int), dim=q.V[:, 15])
     L['joints'] = {k: v.tolist() for k, v in J.items()}; json.dump(corpo.plain(L), open(os.path.join(folder, f'{name}-marcas.json'), 'w'), indent=0); print('PREPARADO', name, len(s.P), 'v', len(s.F), 't')

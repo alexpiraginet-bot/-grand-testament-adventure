@@ -21,6 +21,22 @@ def balls(g):
     return out
 
 
+MOVES = dict(walk=10, run=12, haul=5, talk=3)
+
+
+def parted(full, inv, clips, P, F, I, V, u, tag=''):
+    """Which triangles stay. A sculpt is one skin: where fingers touch the skirt, a shin the hem, or a lid closes the skirt from below, tiny triangles join two things that walk
+    apart, and he would draw them out like threads. They are cut. Under the arm a cut would be seen: what hangs from arm and trunk stays."""
+    names = [full.name(j) for j in full.skin]; sort = lambda n: 1 if 'Hand' in n else 2 if n.endswith(('Leg', 'Foot', 'ToeBase')) else 3 if n.startswith('cloth_') and 'sleeve' not in n else 0
+    of = np.array([sort(n) for n in names]); weight = np.zeros((len(P), 4)); [np.add.at(weight, (np.arange(len(P)), of[I[:, k]]), V[:, k]) for k in range(I.shape[1])]; kind = weight.argmax(1); E = [(0, 1), (1, 2), (2, 0)]; long = lambda X: np.stack([np.linalg.norm(X[F[:, a]] - X[F[:, b]], axis=1) for a, b in E]).max(0)
+    rest = long(P); most = rest.copy(); had = full.clips; full.clips = clips
+    for k, n in MOVES.items():
+        for t in np.linspace(0, full.length(k), n, endpoint=False): most = np.maximum(most, long(placed(full, inv, full.world(full.at(k, t)), P, I, V)))
+    full.clips = had; free = (kind[F] > 0).any(1); torn = free & (most > .035 * u) & (most > 4 * np.maximum(rest, .004 * u)) & (rest < .07 * u)
+    if torn.any(): a = malha.area(P, F); print('SEPARADO', tag, int(torn.sum()), 'de', len(F), 'triângulos, em repouso cm2', round(float(a[torn].sum()) * 1e4, 1), 'maior aresta cm', round(float(rest[torn].max()) * 100, 1), '-> esticava até', round(float(most[torn].max()) * 100, 1), '| ficam esticados', int(((most > .06 * u) & (most > 4 * np.maximum(rest, .004 * u)) & ~torn).sum()))
+    return ~torn
+
+
 HARD = ('bracos', 'aberto', 'carregando', 'correndo', 'sentado', 'ajoelhado')
 
 
@@ -92,7 +108,7 @@ if __name__ == '__main__':
     tick('clipes'); still = settled(full, dress, clips)
     tick('poses'); space = fig.space; inv_space = np.linalg.inv(space); inv = [np.linalg.inv(m) for m in (lambda r: [r[j] for j in full.skin])(full.world(full.rest()))]; os.makedirs(target, exist_ok=True); report = dict(niveis={}, juntas=len(full.skin), influencias=4)
     for kind, tail, size in (('perto', '-4096', 4096), ('perto', '', 2048), ('medio', '-medio', 2048), ('longe', '-longe', 1024)):
-        g = np.load(at(f'nivel-{kind}.npz')); P, F = g['P'], g['F']; N = malha.normals(P, F); I, V = level(g); PV, UV, FV, where = split(P, F, g['UV']); UV = UV.copy(); UV[:, 1] = 1 - UV[:, 1]; NV = N[where]; JV, WV = I[where], V[where]
+        g = np.load(at(f'nivel-{kind}.npz')); P, F = g['P'], g['F']; N = malha.normals(P, F); I, V = level(g); stay = parted(full, inv, clips, P, F, I, V, u, kind + tail); F = F[stay]; PV, UV, FV, where = split(P, F, g['UV'][stay]); UV = UV.copy(); UV[:, 1] = 1 - UV[:, 1]; NV = N[where]; JV, WV = I[where], V[where]
         # The robe has an inner side too: the lowest part once more, turned around and three millimetres inside.
         W6 = g['W'][where]; inner = (W6[:, 2:5].sum(1) > .5) & (PV[:, 1] < L['hem'] + .34 * u); T = FV[inner[FV].all(1)] if kind != 'longe' else FV[:0]; ids = np.unique(T); new = np.full(len(PV), -1); new[ids] = len(PV) + np.arange(len(ids)); PV2, UV2, NV2, JV2, WV2 = np.concatenate([PV, PV[ids] - NV[ids] * .003 * u]), np.concatenate([UV, UV[ids]]), np.concatenate([NV, -NV[ids]]), np.concatenate([JV, JV[ids]]), np.concatenate([WV, WV[ids]]); FV2 = np.concatenate([FV, new[T][:, ::-1]])
         files = [at(f'{kind}-{size}-{k}.webp') for k in ('colour', 'normal', 'orm')]
