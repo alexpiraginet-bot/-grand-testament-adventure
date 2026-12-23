@@ -60,9 +60,11 @@ final class MonumentTests: XCTestCase {
     func testEveryTownHasItsOwnAndNobodyIsShutIn() throws {
         let world = try GameVillageTests.game(region: true).world, all = world.dressing.monuments, towns = try XCTUnwrap(world.galilee).towns
         func home(_ m: Monument) -> String { towns.min { distance($0.center, Vec2(m.frame.x, m.frame.z)) < distance($1.center, Vec2(m.frame.x, m.frame.z)) }!.site.id }
-        let count = Dictionary(grouping: all, by: { "\(home($0)) \($0.kind)" }).mapValues(\.count)
+        let count = Dictionary(grouping: all.filter { $0.kind != .home }, by: { "\(home($0)) \($0.kind)" }).mapValues(\.count)
         XCTAssertEqual(count, ["tiberias gate": 1, "tiberias hall": 1, "magdala hall": 1, "magdala vats": 3, "chorazin threshing": 2, "bethsaida racks": 4, "gennesaret watchtower": 3,
                                "magdala quay": 1, "magdala tower": 1, "tiberias works": 2, "gennesaret garden": 16, "gennesaret vineyard": 10])
+        // The things of his house stand in Capernaum, which is not one of these towns.
+        XCTAssertEqual(all.filter { $0.kind == .home }.count, 1)
         for m in all {
             // The steps of a quay are walked on.
             for o in m.solids where o.top - o.bottom > 2.7 || m.kind != .quay { XCTAssertTrue(world.physics.blocked(o.x, o.z), "\(m.kind)") }

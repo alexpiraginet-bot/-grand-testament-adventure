@@ -243,7 +243,8 @@ struct FrameState {
             u.eaves.z = Float(plan.y)
             if let door = home.doorway(for: place) {
                 // The sky over the yard, and its walls in the sun.
-                u.doorway = light(door.float3, 1.9)
+                // The first sun comes in low and reaches the bed.
+                u.doorway = light(door.float3, 1.9 * (1 + 1.3 * day.dawn * day.sky.y))
                 u.daylight = (u.skyLight + u.groundLight) * 0.5 + u.sunColor * (0.12 * max(0.2, day.direction.y))
             }
             if let o = slabs.first {

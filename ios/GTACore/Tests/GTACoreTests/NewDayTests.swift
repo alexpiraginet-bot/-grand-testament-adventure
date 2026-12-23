@@ -111,6 +111,35 @@ final class NewDayTests: XCTestCase {
         }
     }
 
+    /// The counters are cleared where nobody looks, and nothing is missing the next day.
+    func testTheGoodsAreTakenInAtNight() throws {
+        let g = try GameVillageTests.game(begins: false)
+        g.visit(resume: false, now: 1)
+        let objects = try XCTUnwrap(g.objects), house = try XCTUnwrap(g.home.house)
+        put(g, buildingPoint(house.plan, 0.5, -1.4), facing: buildingPoint(house.plan, 0.5, -3))
+        func missing() -> [Int] { (0..<objects.count).filter { objects[$0].isBroken } }
+        g.home.set(12)
+        run(g, 3)
+        XCTAssertEqual(missing(), [])
+        g.home.set(23)
+        run(g, 6)
+        let taken = missing()
+        XCTAssertGreaterThan(taken.count, 60)
+        XCTAssertTrue(taken.allSatisfy { objects[$0].kind != .stone })
+        let before = taken.map { objects[$0].position }
+        g.home.set(9)
+        // One of the merchants comes out of his door in sight and has to walk first.
+        run(g, 90, until: { missing().isEmpty })
+        XCTAssertEqual(missing(), [])
+        for (i, p) in zip(taken, before) { XCTAssertLessThan(abs(objects[i].position.y - p.y), 0.05) }
+        // Before his eyes nothing moves.
+        let market = try XCTUnwrap(g.market), stall = try XCTUnwrap(market.stations.first { $0.merchant != nil })
+        put(g, Vec2(stall.approach.x, stall.approach.z), facing: Vec2(stall.x, stall.z))
+        g.home.set(23)
+        run(g, 3)
+        XCTAssertFalse(missing().contains { distance(Vec2(objects[$0].position.x, objects[$0].position.z), Vec2(stall.x, stall.z)) < 1.4 })
+    }
+
     func testAClosedStallSaysWhenItOpens() throws {
         let g = try GameVillageTests.game(begins: false)
         g.visit(resume: false, now: 1)

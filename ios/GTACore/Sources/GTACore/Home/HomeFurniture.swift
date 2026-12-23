@@ -53,7 +53,7 @@ extension Mason {
     private mutating func roll(_ c: Triple, _ r: Double, _ long: Double, _ f: Finish, _ light: Double) {
         let sides = isFine ? 16 : 7, rings = isFine ? 9 : 2
         let rows = (0...rings).map { i -> [Triple] in
-            let t = Double(i) / Double(rings) * 2 - 1, sag = 1 - 0.14 * exp(-t * t * 6), tight = i == 0 || i == rings ? 0.72 : 1.0
+            let t = Double(i) / Double(rings) * 2 - 1, sag = 1 - 0.14 * exp(-t * t * 6)
             return (0...sides).map { k -> Triple in
                 let a = Double(k % sides) / Double(sides) * 2 * .pi, w = 1 + (isFine ? 0.09 * swell(Triple(t * 3, cos(a) * 1.6, sin(a) * 1.6), 1) : 0)
                 return Triple(c.x + cos(a) * r * 1.3 * w, c.y + sin(a) * r * 0.86 * w * sag, c.z + t * long / 2)
@@ -97,7 +97,7 @@ extension Mason {
     private mutating func pegs() {
         let z = -0.372, light = 0.46
         beam([Triple(1.75, 1.72, z), Triple(3.05, 1.72, z)], side: Triple(0, 0, 1), wide: 0.025, thick: 0.09, wood(), sky: (light, light))
-        for k in 0..<4 { trunk(Triple(1.88 + 0.35 * Double(k), 1.72, z), Triple(1.88 + 0.35 * Double(k), 1.75, z - 0.09), 0.011, wood(), sides: 5, sky: (light, light)) }
+        if isFine { for k in 0..<4 { trunk(Triple(1.88 + 0.35 * Double(k), 1.72, z), Triple(1.88 + 0.35 * Double(k), 1.75, z - 0.09), 0.011, wood(), sides: 5, sky: (light, light)) } }
         hanging(Triple(2.23, 1.74, z - 0.055), wide: 0.4, tall: 1.12, Finish(.wool, Triple(1.02, 0.42, 0.3)), light, out: -1)
         hanging(Triple(2.93, 1.74, z - 0.055), wide: 0.26, tall: 0.62, Finish(.wool, Self.linen), light, out: -1)
         trunk(Triple(3.32, 0, -0.44), Triple(3.4, 1.68, -0.375), 0.017, wood(Self.old), sides: isFine ? 7 : 4, taper: 1.12, sky: (light, light))
@@ -182,6 +182,8 @@ extension Mason {
 
     /// On the wall over the bench and beside the yoke: a frame saw, an adze, a square, a plumb line; a mallet and chisels.
     private mutating func tools() {
+        // Nobody sees them over the wall of the yard from afar.
+        guard isFine else { return }
         let wall = -3.835, iron = Finish(.dressed, Self.iron), sides = isFine ? 7 : 4
         beam([Triple(wall + 0.015, 1.74, 0.14), Triple(wall + 0.015, 1.74, 1.5)], side: Triple(1, 0, 0), wide: 0.03, thick: 0.08, wood(), sky: (0.55, 0.55))
         for z in [0.28, 0.62, 0.95, 1.2, 1.4] { trunk(Triple(wall + 0.02, 1.74, z), Triple(wall + 0.1, 1.765, z), 0.01, wood(), sides: 5, sky: (0.55, 0.55)) }

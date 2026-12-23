@@ -25,6 +25,8 @@ public final class HomeLife {
     public internal(set) var oil = 1.0
     static let burning = 11.0
     public internal(set) var wasTold = false
+    /// What lies on the counters of the market, once somebody has looked.
+    var goods: StallGoods?
     /// Seconds that the words about the house still stand on the screen.
     var taleLeft = 0.0
     /// What the village showed at the end of the last frame. Something else means that he rested.

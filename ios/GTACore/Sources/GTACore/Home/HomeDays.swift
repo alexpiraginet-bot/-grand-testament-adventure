@@ -25,6 +25,7 @@ extension GameSimulation {
         life.flame = isHome ? (0.35 + 0.65 * smoothstep(home.oil, 0, 0.12)) * (bed?.lampLight ?? 1) : 1
         if home.clock.day != before.day { greetMorning() }
         people?.hour = home.clock.hour
+        if dt > 0 { keepStalls() }
         tellOfHome(dt)
         if Int(home.clock.hour) != Int(before.hour) && !home.clock.isRunning { home.persist() }
         // The end of a night or of a rest.
