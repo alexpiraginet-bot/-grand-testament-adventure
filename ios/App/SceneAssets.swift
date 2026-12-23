@@ -85,7 +85,9 @@ final class SceneAssets: @unchecked Sendable {
         well = try WellPicture(scenery, wells: wells)
         guard let rope = scenery.chunks.first(where: { $0.name == "Poço / volta" }) else { throw LoadError("Falta a corda do poço no cenário.") }
         wellRope = rope.material
-        coverField = CoverField(world.terrain, scenery.solids.cover(world.routes), region: world.galilee)
+        var site = scenery.solids.cover(world.routes)
+        site.obstacles += world.physics.halls.flatMap(\.cover)
+        coverField = CoverField(world.terrain, site, region: world.galilee)
         func copy(_ bytes: UnsafeRawBufferPointer) throws -> MTLBuffer {
             guard let start = bytes.baseAddress, let b = device.makeBuffer(bytes: start, length: bytes.count, options: .storageModeShared)
             else { throw LoadError("Memória insuficiente para o cenário.") }
@@ -121,14 +123,14 @@ final class SceneAssets: @unchecked Sendable {
         roadMap = try field.map { try images.bytes($0.picture, .rg8Unorm, side: $0.size) } ?? images.plain([0, 0, 0, 0])
         meadow = Meadow(world.terrain) { p in
             let worn = max(abs(p.x), abs(p.z)) < world.terrain.size / 2 ? scenery.worn(p) : 0
-            return max(worn, field?.mask(p.x, p.z) ?? 0, 1.25 * (field?.yard(p.x, p.z) ?? 0))
+            return max(worn, world.physics.halls.reduce(0) { max($0, $1.worn(p)) }, field?.mask(p.x, p.z) ?? 0, 1.25 * (field?.yard(p.x, p.z) ?? 0))
         }
         let far = meadow.far
         regionHeights = try world.terrain.region.map { try images.heights($0.h, inland: far, side: GalileeField.n) } ?? images.plain([0, 0, 0, 0])
         region = try world.galilee.flatMap { galilee in
             try towns.map { try RegionAssets($0, galilee, floor: floor, device: device, images: images, halfTextures: settings.tier == .essencial, mobile: mobile, buffer: copy) }
         }
-        houses = try HouseAssets(world.dressing.dwellings(world.homes + (world.galilee?.homes ?? [])), monuments: world.dressing.monuments, device: device, images: images, size: settings.tier < .ultra ? 512 : 1024, mobile: mobile)
+        houses = try HouseAssets(world.dressing.dwellings(world.homes + (world.galilee?.homes ?? [])), monuments: world.dressing.monuments, halls: world.dressing.halls, device: device, images: images, size: settings.tier < .ultra ? 512 : 1024, mobile: mobile)
         people = try PeopleAssets(tier: settings.tier, catalog: catalog, images: images, buffer: copy)
         // From the top: morning, sunset and night.
         let wide = settings.tier >= .ultra
@@ -142,7 +144,7 @@ final class SceneAssets: @unchecked Sendable {
         swirl = try images.foam(Oars.texels(), width: 160, height: 160)
         strokes = try images.foam(SwimWake.texels(), width: 64, height: 128)
         soil = scenery.soil
-        soilMap = try images.soil(scenery)
+        soilMap = try images.soil(scenery, world.physics.halls)
         // The full photographs only for the two highest levels.
         let full = settings.tier.rawValue >= QualityTier.ultra.rawValue, folder = full ? "ground/" : "ground/mobile/"
         gravel = try images.texture(Resource.data(folder + "rocky-gravel-albedo.webp"), width: full ? 2048 : 1024, height: full ? 2048 : 1024, color: true)
@@ -423,11 +425,11 @@ final class TextureLoader {
         return t
     }
 
-    func soil(_ file: SceneryFile) throws -> MTLTexture {
+    func soil(_ file: SceneryFile, _ halls: [Hall]) throws -> MTLTexture {
         let (w, h) = (file.soil.columns, file.soil.rows), texture = try make(.rg8Unorm, w, h, mipmaps: true)
-        file.body.withUnsafeBytes {
-            texture.replace(region: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0, withBytes: $0.baseAddress! + file.soilTexels.lowerBound, bytesPerRow: w * 2)
-        }
+        var texels = [UInt8](file.body.dropFirst(file.soilTexels.lowerBound).prefix(w * h * 2))
+        Hall.tread(halls, into: &texels, x: file.soil.x, z: file.soil.z, width: file.soil.width, depth: file.soil.depth, columns: w, rows: h)
+        texels.withUnsafeBytes { texture.replace(region: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0, withBytes: $0.baseAddress!, bytesPerRow: w * 2) }
         return texture
     }
 

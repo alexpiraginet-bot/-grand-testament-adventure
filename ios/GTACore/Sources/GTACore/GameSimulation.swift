@@ -42,7 +42,7 @@ public struct Cafarnaum {
         let free = RoofLadder.yards(homes) + StoneWalls.lanes((solids?.stones ?? []).map(Obstacle.init(baked:)))
         furnishing = solids.map { [galilee, homes] in Furnishing(t, $0, homes: lots, routes: routes, free: free, dwellings: homes, galilee: galilee) }
         let physics = VillagePhysics(t, homes: homes + (galilee?.homes ?? []), extras: ((solids?.village ?? []) + (solids?.trees ?? [])).map(Obstacle.init(baked:))
-            + (galilee?.stations.flatMap(\.colliders) ?? []) + (furnishing?.dressing.solids ?? []))
+            + (galilee?.stations.flatMap(\.colliders) ?? []) + (furnishing?.dressing.solids ?? []), halls: furnishing?.dressing.halls ?? [])
         self.physics = physics
         ports = galilee == nil ? [] : RegionalPort.plans(height: { t.heightAt($0, $1) }, blocked: { physics.blocked($0, $1) },
                                                          seatOffset: Floatation.station * SkiffPilot.berth.scale)
@@ -385,7 +385,7 @@ public final class GameSimulation {
         }, notice: { [unowned self] in self.life.say($0, $1) }, hold: { [unowned self] in self.visit?.drawing($0) }))
         visit = crowd.map { crowd in
             WellVisit(hero, crowd.people, crowd.guide, .init(clear: { physics.clearLine($0, $1) }, free: { [unowned self] p in
-                !physics.blocked(p.x, p.z) && physics.home(at: p) == nil && world.deck(p.x, p.z) == nil && self.region?.blocked(p.x, p.z, self.ride) != true && self.animals?.occupied(p.x, p.z, radius: 0.34) != true
+                !physics.blocked(p.x, p.z) && !physics.isInside(p) && world.deck(p.x, p.z) == nil && self.region?.blocked(p.x, p.z, self.ride) != true && self.animals?.occupied(p.x, p.z, radius: 0.34) != true
             }, notice: { [unowned self] in self.life.say($0, $1) }, say: { [unowned self] in self.talk.say($0, $1, self.hero) }, hush: { [unowned self] in self.talk.clear() }))
         }
         wellCamera = WellCamera(.init(ray: { [unowned self] in min(physics.cameraRay($0, $1, radius: $2), self.handwork?.bench.ray($0, $1, $2) ?? 1) },
