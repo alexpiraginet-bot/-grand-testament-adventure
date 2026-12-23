@@ -24,10 +24,17 @@ final class AnimalHerd {
          Yard(at: Vec2(start.x - 4.3, start.z + 9.9), radius: 1.7, kind: .donkey, facing: 1.14)]
     }
 
+    /// The donkey of whoever rests at a well of the long roads.
+    static func yards(at stations: [Station]) -> [Yard] {
+        stations.filter { $0.kind == .well && $0.district == "Estrada" }.map { Yard(at: tether((Vec2($0.x, $0.z), $0.rot)), radius: 1.2, kind: .donkey, facing: $0.rot + 2.1) }
+    }
+    static func tether(_ well: (at: Vec2, rot: Double)) -> Vec2 { buildingPoint(Frame(x: well.at.x, z: well.at.z, rot: well.rot), 5.2, 1.2) }
+
     init(_ ground: AnimalGround, routes: [Segment], buildings: [Building], yards: [Yard], kinds: Set<AnimalKind>, limit: Int = 24) {
         (self.ground, self.routes, self.buildings, self.yards, self.limit) = (ground, routes, buildings, yards, limit)
         self.kinds = AnimalKind.allCases.filter(kinds.contains)
-        world = ground.physics.terrain.size / 2 - GameSimulation.margin
+        // With the region around it the village has no edge: every town has its hens and its donkeys.
+        world = ground.physics.terrain.region != nil ? .infinity : ground.physics.terrain.size / 2 - GameSimulation.margin
     }
 
     private static func hash(_ s: String) -> UInt32 { s.utf16.reduce(2166136261) { ($0 ^ UInt32($1)) &* 16777619 } }

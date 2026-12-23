@@ -157,7 +157,10 @@ extension Furnisher {
             return g.min > 0.5 && g.max - g.min < 0.6 && plot.isFree(f)
         }), well(place.at, place.rot, district: "Estrada") else { return false }
         let frame = Frame(x: place.at.x, z: place.at.z, rot: place.rot)
-        _ = tree(buildingPoint(frame, random.next() < 0.5 ? -3.6 : 3.6, -1.9))
+        // Room for a donkey and for whoever mounts it (AnimalHerd.yards).
+        let tether = AnimalHerd.tether(place)
+        plot.take(Footprint(x: tether.x, z: tether.z, hx: 2.6, hz: 2.6, rot: place.rot))
+        _ = tree(buildingPoint(frame, -3.6, -1.9))
         for (shape, u, v, scale) in [("Talhas no terraço", -1.7, 0.5, 0.86), ("Feira / saco", 1.75, 0.2, 0.9), ("Feira / cesto", 1.6, 0.95, 1.05)] {
             rest(shape, buildingPoint(frame, u, v), place.rot + random.next() - 0.5, scale: scale, far: 50)
         }

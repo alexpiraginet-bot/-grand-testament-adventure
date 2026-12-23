@@ -40,17 +40,17 @@ public final class AnimalLife {
 
     /// Without `models` there are no animals. `isPerson` answers for the people in the street, `isTaken` for what lies there now
     /// and is not in `ground`, and `isShore` for the planks, the moored boats and the quays, where no donkey goes.
-    public convenience init(_ models: [AnimalModel], _ life: Household, ground: AnimalGround, routes: [Segment], buildings: [Building], start: Vec2,
+    public convenience init(_ models: [AnimalModel], _ life: Household, ground: AnimalGround, routes: [Segment], buildings: [Building], start: Vec2, wells: [Station] = [],
                             isPerson: @escaping (Double, Double, Double) -> Bool, isTaken: @escaping (Double, Double, Double) -> Bool = { _, _, _ in false },
                             isShore: @escaping (Double, Double) -> Bool = { _, _ in false }) {
-        self.init(kinds: Set(models.map(\.kind)), AnimalFigures(models), life, ground: ground, routes: routes, buildings: buildings, start: start,
+        self.init(kinds: Set(models.map(\.kind)), AnimalFigures(models), life, ground: ground, routes: routes, buildings: buildings, start: start, wells: wells,
                   isPerson: isPerson, isTaken: isTaken, isShore: isShore)
     }
 
-    init(kinds: Set<AnimalKind>, _ figures: AnimalFigures, _ life: Household, ground: AnimalGround, routes: [Segment], buildings: [Building], start: Vec2,
+    init(kinds: Set<AnimalKind>, _ figures: AnimalFigures, _ life: Household, ground: AnimalGround, routes: [Segment], buildings: [Building], start: Vec2, wells: [Station] = [],
          isPerson: @escaping AnimalGround.Occupied, isTaken: @escaping AnimalGround.Occupied, isShore: @escaping (Double, Double) -> Bool) {
         let physics = ground.physics, care = AnimalCare(life), motion = AnimalMotion(ground)
-        let herd = AnimalHerd(ground, routes: routes, buildings: buildings, yards: AnimalHerd.yards(start: start), kinds: kinds)
+        let herd = AnimalHerd(ground, routes: routes, buildings: buildings, yards: AnimalHerd.yards(start: start) + AnimalHerd.yards(at: wells), kinds: kinds)
         (self.ground, self.care, self.figures, self.herd, self.motion, self.isPerson) = (ground, care, figures, herd, motion, isPerson)
         space = AnimalSpace { p in physics.blocked(p.x, p.z) || ground.isTree(p.x, p.z, bodyRadius) || isTaken(p.x, p.z, bodyRadius) || isPerson(p.x, p.z, bodyRadius) }
         var hasMet: (Animal) -> Bool = { _ in false }

@@ -8,6 +8,9 @@ final class WiderTownsTests: XCTestCase {
     private func visit() throws -> GameSimulation {
         if let g = Self.shared { return g }
         let g = try GameVillageTests.game(region: true, wide: true, begins: false)
+        g.bring([(AnimalKind.chicken, "galinha"), (.donkey, "jumento")].compactMap { kind, name in
+            (try? Repo.data("ios/PrivateAssets/\(name)-512.glb")).flatMap { try? AnimalModel(kind, glb: $0) }
+        })
         g.visit(resume: false, now: 1)
         Self.shared = g
         return g
@@ -67,9 +70,10 @@ final class WiderTownsTests: XCTestCase {
             g.yaw = g.hero.heading
             g.settle()
             var pressed = false
-            for _ in 0..<60 * 26 where g.life.bag.water == 0 {
+            // Somebody may stand at the rim: then he waits and tries again, as a player does.
+            for i in 0..<60 * 50 where g.life.bag.water == 0 {
                 var input = GameInput()
-                if !pressed {
+                if !g.draw.isBusy, i % 20 == 0 || !pressed {
                     if g.target?.label == "Tirar água" { input.action = true; pressed = true } else if distance(g.hero.pos, w.approach) > 0.5 { input.moveY = 0.6 } else { g.switchTarget() }
                 }
                 g.update(1.0 / 60, input, now: 1)
@@ -80,6 +84,69 @@ final class WiderTownsTests: XCTestCase {
             g.update(1.0 / 60, GameInput(), now: 1)
         }
         print("RASTRO poços", wells.count, "na estrada", road.count, "bebeu em", filled)
+    }
+
+    private func stand(_ g: GameSimulation, _ p: Vec2, facing q: Vec2) {
+        g.hero.pos = p
+        g.hero.heading = heading(from: p, to: q)
+        g.yaw = g.hero.heading
+        g.settle()
+        for _ in 0..<12 { g.update(1.0 / 60, GameInput(), now: 1) }
+    }
+
+    /// Hens and donkeys live in every town, and he rides away from a well of the road over the old edge of the world.
+    func testAnimalsLiveInTheTownsAndADonkeyCarriesHimOn() throws {
+        let g = try visit()
+        guard let animals = g.animals else { throw XCTSkip("the private animals were not imported") }
+        for t in try XCTUnwrap(g.world.galilee).towns {
+            var kinds: Set<AnimalKind> = []
+            for h in t.homes.prefix(60) where kinds.count < 2 {
+                let p = buildingPoint(h.plan, 0, h.plan.d / 2 + 5)
+                if g.canStand(p) { stand(g, p, facing: t.center); kinds.formUnion(animals.visible.map(\.kind)) }
+            }
+            XCTAssertEqual(kinds.count, 2, "\(t.site.id) has only \(kinds)")
+        }
+        let wells = g.world.stalls.filter { $0.district == "Estrada" }
+        // From the well where the old world ended, along its road and across that line.
+        let nearest = wells.sorted { abs(max(abs($0.x), abs($0.z)) - 15360) < abs(max(abs($1.x), abs($1.z)) - 15360) }
+        var found: [Animal?] = []
+        for w in nearest.prefix(24) {
+            stand(g, w.approach, facing: Vec2(w.x, w.z))
+            found.append(animals.visible.first { $0.kind == .donkey })
+        }
+        print("RASTRO jumentos em", found.compactMap { $0 }.count, "de", found.count, "poços")
+        XCTAssertGreaterThan(found.compactMap { $0 }.count, 14)
+        let first = try XCTUnwrap(found.firstIndex { $0 != nil }), start = nearest[first]
+        stand(g, start.approach, facing: Vec2(start.x, start.z))
+        let donkey = try XCTUnwrap(animals.visible.first { $0.kind == .donkey }), way = Vec2(cos(donkey.heading), sin(donkey.heading))
+        let beside = [1.0, -1.0].map { Vec2(donkey.pos.x + way.x * 1.15 * $0, donkey.pos.z + way.z * 1.15 * $0) }.first { g.canStand($0) }
+        stand(g, try XCTUnwrap(beside), facing: donkey.pos)
+        for _ in 0..<12 where g.target?.label != "Montar jumento" { g.switchTarget(); g.update(1.0 / 60, GameInput(), now: 1) }
+        XCTAssertEqual(g.target?.label, "Montar jumento")
+        var input = GameInput()
+        input.action = true
+        g.update(1.0 / 60, input, now: 1)
+        var said = ""
+        for _ in 0..<600 where !animals.trip.isSeated { g.update(1.0 / 60, GameInput(), now: 1); if !g.notice.isEmpty { said = g.notice } }
+        XCTAssertTrue(animals.trip.isSeated, "\(said) \(g.target?.label ?? "-") at \(g.hero.pos), slope \(g.world.terrain.slopeAt(g.hero.pos.x, g.hero.pos.z))")
+        let from = g.hero.pos, road = try XCTUnwrap(try trails(g).min { a, b in a.points.map { squared($0, from) }.min()! < b.points.map { squared($0, from) }.min()! }).points
+        let near = try XCTUnwrap(road.indices.min { squared(road[$0], from) < squared(road[$1], from) }), inward = max(abs(road[0].x), abs(road[0].z)) < max(abs(road.last!.x), abs(road.last!.z)) ? 1 : -1
+        // To the side of the line where he does not begin.
+        let isOutside = max(abs(from.x), abs(from.z)) > 15360, step = isOutside ? -inward : inward
+        var k = near, stops = 0, aside = 0.0, crossed = false
+        for _ in 0..<900 where !crossed {
+            while road.indices.contains(k + step), distance(road[k], g.hero.pos) < 4 { k += step }
+            g.yaw = heading(from: g.hero.pos, to: road[k]) + aside
+            var stick = GameInput()
+            (stick.moveY, stick.run) = (1, true)
+            if animals.trip.isBlocked { stops += 1; aside = [0.6, -0.6, 1.1, -1.1][stops % 4]; stick.moveY = -1 } else { aside *= 0.4 }
+            for _ in 0..<(stick.moveY < 0 ? 50 : 30) { g.update(1.0 / 60, stick, now: 1) }
+            crossed = (max(abs(g.hero.pos.x), abs(g.hero.pos.z)) > 15360) != isOutside
+        }
+        print("RASTRO montado de", from, "a", g.hero.pos, "paradas", stops)
+        XCTAssertTrue(crossed, "he stopped at \(g.hero.pos)")
+        XCTAssertTrue(animals.trip.isActive)
+        animals.reset()
     }
 
     /// No long stretch of the new roads is empty, by day.

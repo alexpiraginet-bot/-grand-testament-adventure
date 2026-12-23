@@ -375,8 +375,9 @@ public final class GameSimulation {
         guard !models.isEmpty, let solids = world.solids else { return }
         let physics = world.physics, quay = world.quay, crowd = people?.crowd
         let ground = AnimalGround(physics, solids: solids)
-        animals = AnimalLife(models, life, ground: ground, routes: world.routes, buildings: world.homes.map(\.plan),
-                             start: WorldMeta.point(world.terrain.meta.points.start), isPerson: { crowd?.occupied($0, $1, radius: $2) == true },
+        let homes = world.homes + (world.galilee?.homes ?? []), ways = world.routes + (world.galilee?.waysOutside(world.terrain.size / 2) ?? [])
+        animals = AnimalLife(models, life, ground: ground, routes: ways, buildings: homes.map(\.plan),
+                             start: WorldMeta.point(world.terrain.meta.points.start), wells: world.stalls, isPerson: { crowd?.occupied($0, $1, radius: $2) == true },
                              isShore: { [world, unowned self] x, z in world.deck(x, z) != nil || self.region?.blocked(x, z, self.ride) == true || quay?.occupied(x, z) == true || quay?.hull(x, z, from: Vec2(1e6, 0)) == true })
         patCamera = PatCamera(physics, ground: ground)
     }
