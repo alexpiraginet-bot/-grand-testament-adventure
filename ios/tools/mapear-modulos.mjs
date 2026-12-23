@@ -83,7 +83,8 @@ const count = rows => modules.filter(m => rows.some(([names]) => w(names).includ
 let text = `# Mapa dos ${modules.length} módulos de \`src/\` para Swift
 
 Gerado por \`node ios/tools/mapear-modulos.mjs\`. O script falha se um módulo novo ficar sem destino.
-Os arquivos Swift das etapas 2 em diante são o destino planejado e ainda não existem.
+As etapas são as do [PLANO.md](PLANO.md), que diz o que já está escrito em cada uma. Os nomes de arquivo são os do plano
+inicial: o código das etapas 2 a 7 ficou nas pastas de GTACore, com outros nomes.
 
 | Situação | Módulos |
 | --- | ---: |

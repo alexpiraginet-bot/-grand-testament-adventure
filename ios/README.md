@@ -7,7 +7,7 @@ Versão nativa em Swift e Metal. O primeiro episódio e a Galileia aberta já es
 
 | Item | Estado |
 | --- | --- |
-| Lógica em Swift | 361 testes em 64 classes no WSL, com as malhas privadas. No macOS, a última execução concluída é a do commit `93b14c8`: 292 testes, 11 pulados por falta das malhas |
+| Lógica em Swift | 362 testes em 65 classes no WSL, com as malhas privadas. No macOS, a última execução concluída é a do commit `93b14c8`: 292 testes, 11 pulados por falta das malhas |
 | Porte comparado com o TypeScript | vila, corpo, poço, telhados, animais, barcos, Templo e região conferem com os números do original |
 | Primeiro episódio | descer à praia, chamar Simão e André, chamar Tiago e João; os quatro seguem Jesus |
 | Mundo | Cafarnaum, Magdala, Tiberíades, Corazim, Betsaida e Genesaré com casas de pedra, praças, feira, praia, estradas, gente e relva de primavera |

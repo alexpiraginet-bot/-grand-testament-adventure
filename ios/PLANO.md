@@ -82,24 +82,28 @@ O destino de **cada módulo** está em [`MAPA-MODULOS.md`](MAPA-MODULOS.md), tam
 
 ## Etapas
 
-| # | Entrega | Pronto quando | Precisa de |
+Estado em 22/12/2026. "Escrito" quer dizer: código no repositório, com testes neste PC. Nada foi medido num iPhone.
+
+| # | Entrega | Estado | O que falta |
 | --- | --- | --- | --- |
-| 1 | **Cafarnaum a pé**: relevo, casas, portas, herói, câmera, toque, colisão, sol, água, missões e save | testes verdes e app compilado | runner macOS |
-| 2 | Base medida: apoio do pé, nado, salto com apoio, som, controle, texturas ASTC, oclusão | FPS, memória e calor anotados por aparelho | Mac e iPhone |
-| 3 | Pessoas e encontros com malhas revisadas, Bíblia, diário e mapa | Simão anda e responde no aparelho | Mac, iPhone e malhas privadas |
-| 4 | Interiores, telhados, feira, ofícios, poço e objetos soltos | paridade com a web nos testes de cada módulo | Mac |
-| 5 | Animais, montaria, barcos, cais e mergulho | idem | Mac e iPhone |
-| 6 | Galileia aberta, carregada por partes | sem passar do limite de memória | iPhone |
-| 7 | Templo | depende do escopo aprovado na web | Mac |
-| 8 | Imagem máxima: Metal 4, MetalFX temporal, traçado de raios | ganho medido contra a etapa 2 | iPhone com A17 Pro ou mais novo |
-| 9 | Distribuição: ícone, privacidade, acessibilidade, TestFlight | decisão de Alex sobre a conta paga | conta Apple Developer |
+| 1 | **Cafarnaum a pé**: relevo, casas, portas, herói, câmera, toque, colisão, sol, água, missões e save | escrito; roda no simulador do GitHub | herói no simulador: a malha é privada |
+| 2 | Base: apoio do pé, nado, salto com apoio, som, reflexo na água | escrito | FPS, memória e calor num iPhone; controle; texturas ASTC |
+| 3 | Pessoas, encontros, Bíblia e mapa | escrito | diário; discípulos no simulador, pelo mesmo motivo do herói |
+| 4 | Telhados, feira, ofícios, poço e objetos soltos | escrito | escadas externas das casas |
+| 5 | Animais, montaria, barcos e cais | escrito | mergulho livre; cordas do barco de carga |
+| 6 | Galileia aberta: seis lugares, estradas e campos | escrito | memória num iPhone; viagens regionais da web |
+| 7 | Templo | escrito | decisões de narrativa que são de Alex |
+| 8 | Imagem máxima: Metal 4, MetalFX temporal, traçado de raios | não começou | um iPhone com A17 Pro ou mais novo para medir o ganho |
+| 9 | Distribuição: ícone, privacidade, acessibilidade, TestFlight | não começou | conta paga do Apple Developer, decisão de Alex |
 
-### Limites conhecidos da primeira fatia
+A reconstrução do mundo sobre a base da web (casas de pedra, preenchimento, tecido, relva, corpo do herói) segue
+[`ARQUITETURA.md`](ARQUITETURA.md).
 
-- Sem pose de nado, apoio do pé nos degraus, salto com apoio, mergulho, barcos, feira, muros, vegetação e pessoas.
-- Sem oclusão de ambiente nem reflexo do cenário na água. O céu reflete pelo gradiente.
-- Texturas em RGBA8, sem ASTC: cerca de 150 MB nos níveis altos, por conta de tamanho e não por medição.
-- A cena dos encontros mostra "Cena em desenvolvimento · personagens em preparação.", como na web.
+### Limites conhecidos
+
+- Texturas em RGBA8, sem ASTC: gasto de memória maior que o necessário.
+- MetalFX compila, mas o simulador não usa esse caminho.
+- As malhas do herói e dos discípulos não estão no repositório. Sem elas o app abre e oferece "Tentar novamente".
 
 ## O que exige Mac ou iPhone
 
