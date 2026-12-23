@@ -1,0 +1,206 @@
+{
+ "basalto": {
+  "foto": "pedra-gpt",
+  "sha256": "811a6ffa86da66dc7dc5828de113b5fac5b821e3db69790d93c02d7110e2cdc9",
+  "metros": 2.4,
+  "lado": 2048,
+  "relevo": 0.05,
+  "media": [
+   0.1576,
+   0.1263,
+   0.0993
+  ],
+  "arquivos": {
+   "cor": "cd0eec2c992310a5288d0f85aa327224e98ff0121442433eddd87c32076410c2",
+   "relevo": "85026db5f0ece3c1f5ed3fe2f9907ef8e67ad18e7a001fb4be18726f9a63ccd9",
+   "massa": "e5b0e59c8d93f32ddabd2ec002afcfa28116806062de4e00303ba0b47f4e56bf"
+  }
+ },
+ "reboco": {
+  "foto": "barro-nano",
+  "sha256": "9bf6e0ffcb3651510b3a4fbae0abc4f6fa84e237bcb912edd27d563d4c584152",
+  "metros": 2.4,
+  "lado": 1024,
+  "relevo": 0.016,
+  "media": [
+   0.6143,
+   0.4752,
+   0.3299
+  ],
+  "arquivos": {
+   "cor": "ae9a997a46c27190230dd03c28cdd00dac01722439e5e01b5e57820182068e6a",
+   "relevo": "9e5bca7b4d76d5b236e1c9153fe5c314154d32bb720f0dcb3071aff887f9ed5c",
+   "massa": "da6d91dc3a567e130dbc0dbbcda101e250f8eb844c62d513a0872df9e27c8f4b"
+  }
+ },
+ "terra": {
+  "foto": "rua-gpt",
+  "sha256": "5b818a3307fe08fc231a65ab4b541ef97a163c6544fdcbcfbfaf5cf1fdc89772",
+  "metros": 3.0,
+  "lado": 1024,
+  "relevo": 0.02,
+  "media": [
+   0.3855,
+   0.2526,
+   0.155
+  ],
+  "arquivos": {
+   "cor": "fddf3073bc7ea0e91f0df1ebdaa864e1d926339a1e2dcaf1cb1b2a214d156f56",
+   "relevo": "735d8d1c9ea8be6097d94bcddac7a7d51927a5b99ded1d934a5775e8d8e5e8d7",
+   "massa": "e66b177ebc9b841c5bab7fd00b70bfe2cfd5c6672fdc2a745620e42417711a41"
+  }
+ },
+ "telhado": {
+  "foto": "telhado-nano",
+  "sha256": "476e1010947bdcf4dc5e1b567afc7c9b67e5e6b14d5232521d169cfbc1ca637a",
+  "metros": 3.0,
+  "lado": 1024,
+  "relevo": 0.014,
+  "media": [
+   0.396,
+   0.2751,
+   0.179
+  ],
+  "arquivos": {
+   "cor": "faa0a28be4bc3c43dd5cd0dad8963bbb0c22bef58c810430240b1cdb988c6b5f",
+   "relevo": "fe31eb5b18ac77a1b4dbe539ec5894c07b85c27f6c31af9fcbab85e3de499aa3",
+   "massa": "2324689b151bab5f1449ffdd9fb6c0a0d47d1fd6610b6b4c407ceaabf79e0214"
+  }
+ },
+ "patio": {
+  "foto": "patio-gpt",
+  "sha256": "f711d6ee2b7ef2eba52c25a2d677b3212c309862fc918542add10069df6713b6",
+  "metros": 2.4,
+  "lado": 1024,
+  "relevo": 0.04,
+  "media": [
+   0.1459,
+   0.1155,
+   0.0922
+  ],
+  "arquivos": {
+   "cor": "9c8a2dc472a5556197e6fad6e59d2f849ab016d167e383e3775f5a0c25255799",
+   "relevo": "38a91add851bed0695f28507492018dfeeabe428fa78cf63de3979a05e93f41e",
+   "massa": "f092b9b62b37f2c3cfe8a0ea93d0ff0a44aebcd23a9eca461f54bac30c1ecfe7"
+  }
+ },
+ "junco": {
+  "foto": "junco-gpt",
+  "sha256": "9e6855075aecbd057829af493a8d0cec5efffe2dd54031af8e94b360dffc5d07",
+  "metros": 1.2,
+  "lado": 1024,
+  "relevo": 0.016,
+  "media": [
+   0.4303,
+   0.2622,
+   0.1254
+  ],
+  "arquivos": {
+   "cor": "5d9fe03bca39bd2be1c473e618338446689debd2e43da885b9ffd58ede9f1310",
+   "relevo": "5d600cfc87e4ab3610052c423b8cb7f40bf9973a87d15adf7eea146802b5b85f",
+   "massa": "b23e01c0d8e837067e354415f3e6f8cdfa25c0dd9f9366f809d53bc8b1f791ad"
+  }
+ },
+ "praia": {
+  "foto": "praia-gpt",
+  "sha256": "f3b224bc6d90bded67c2ac413ad5236cea4979a83005946e0ae0194ed1f75580",
+  "metros": 2.4,
+  "lado": 1024,
+  "relevo": 0.045,
+  "media": [
+   0.1528,
+   0.128,
+   0.1078
+  ],
+  "arquivos": {
+   "cor": "034d810407b4c1a29c294f1d2e262a1417bb10cda65a356aff041ba29186aa4e",
+   "relevo": "f2144d642647df6c5366d2502636b0c400fb5b1a18a4b5e121b88c2a44af9d78",
+   "massa": "1fe5924956b84fe90ae1e5b8e8dba3b61d50cb3abf6acca030ae62714a1aade1"
+  }
+ },
+ "casco": {
+  "foto": "casco-gpt",
+  "sha256": "8146bac267411fd8a7826b913b7ba3405da8f4542119ed6b8b785be42d2ad121",
+  "metros": 2.0,
+  "lado": 1024,
+  "relevo": 0.012,
+  "media": [
+   0.197,
+   0.1409,
+   0.1033
+  ],
+  "arquivos": {
+   "cor": "eb790576472b27eea590ae569f4f94b6a12b3f6e2269f98dc89294e47a882cb6",
+   "relevo": "0d792a632c7cc7d6de4ef6f1922b310934d5cf29575964daa91a7abd9f5b4373",
+   "massa": "bf1c5626b339dbba313dbc1885356b14e2b6a61f4b6c8c6f66b1be4215ceecf9"
+  }
+ },
+ "calcada": {
+  "foto": "calcada-gpt",
+  "sha256": "193efaad8014aa6f8f7a0adbfb128af5d5f2e2435ac8688d9a69a7eb250710d2",
+  "metros": 3.0,
+  "lado": 1024,
+  "relevo": 0.04,
+  "media": [
+   0.2085,
+   0.1653,
+   0.1292
+  ],
+  "arquivos": {
+   "cor": "f9b8e37f4a388df2fa2bd3201a967d964dfda62dec2a0669d544bd27bca61a2f",
+   "relevo": "b2ec85bbdc344750c9588ea8cb126a6072da4276caa8183b36ba84512c1e1054",
+   "massa": "116c6c727006cb978d2ed157d64dbbd39287371f56587cfd09f9e71fbee571f8"
+  }
+ },
+ "cantaria": {
+  "foto": "cantaria-gpt",
+  "sha256": "2fa6c35b465b77e55cd5c91eef8187c763a05ed6881c46e5b6d27d0776dd6f76",
+  "metros": 1.2,
+  "lado": 1024,
+  "relevo": 0.012,
+  "media": [
+   0.1135,
+   0.1049,
+   0.096
+  ],
+  "arquivos": {
+   "cor": "82626fa786389b53a4be060d3eab6866ff0f716c7d171d69ce1fc2c9a25c48a6",
+   "relevo": "485bb7318d6dad47c98545bbe7626d3da6540f4aaba07400c736d36cc680255a",
+   "massa": "4619f209fc4078fe452b78571c0e7eae2507545cc7ad9cc1e9202d96d5b99187"
+  }
+ },
+ "madeira": {
+  "foto": "madeira-gpt",
+  "sha256": "fdcb9ae1a369f4ca14ab9bba1cbc5b89d94b3c27b1271be1684a582511da5b7f",
+  "metros": 1.2,
+  "lado": 1024,
+  "relevo": 0.014,
+  "media": [
+   0.2581,
+   0.1855,
+   0.1308
+  ],
+  "arquivos": {
+   "cor": "b4da9bc9165c3a05fccd4d9547b4af7fa33a5854b719838704042656b91bfe7e",
+   "relevo": "3e8ab1780f8be182da968d32c78b17a5403f8a43b6551cc4a564c7928f8d6af5",
+   "massa": "8322c72b2212abd2585f0f9890211bc7b08de65864088cdc10efc71d04a392d0"
+  }
+ },
+ "la": {
+  "foto": "la-gpt",
+  "sha256": "805c3e997bab0cbcc5edf96cfef4866cf2087961d83ebb434fff23c3459035b4",
+  "metros": 0.6,
+  "lado": 1024,
+  "relevo": 0.002,
+  "media": [
+   0.5275,
+   0.4001,
+   0.2571
+  ],
+  "arquivos": {
+   "cor": "0605013293e8923672ee24a021c6e703df5457b15b71d15bc5edd6d8ee587988",
+   "relevo": "ab8e7e7d35ba9f33171d8e6894520aaca4405976c55f421a775d197a38197304",
+   "massa": "fe1609fa2801ce082aec503c06c868a6f0ffd2c69f213e513c5459a43fcba76b"
+  }
+ }
+}
