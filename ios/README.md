@@ -7,12 +7,12 @@ Versão nativa em Swift e Metal. O primeiro episódio e a Galileia aberta já es
 
 | Item | Estado |
 | --- | --- |
-| Lógica em Swift | 383 testes em 69 classes no WSL, com as malhas privadas. No macOS, a última execução concluída é a do commit `6fe6f40`: 365 testes, 16 pulados por falta das malhas, nenhuma falha |
+| Lógica em Swift | 384 testes em 69 classes no WSL, com as malhas privadas. No macOS, a última execução concluída é a do commit `a5cd596`: 371 testes, 16 pulados por falta das malhas, nenhuma falha |
 | Porte comparado com o TypeScript | vila, corpo, poço, telhados, animais, barcos, Templo e região conferem com os números do original |
 | Primeiro episódio | descer à praia, chamar Simão e André, chamar Tiago e João; os quatro seguem Jesus |
 | Mundo | Cafarnaum, Magdala, Tiberíades, Corazim, Betsaida e Genesaré com casas de pedra, praças, feira, praia, estradas, gente e relva de primavera |
 | Física | andar com peso e equilíbrio, objetos soltos no Jolt, tecido das roupas, toldos, redes e barcos |
-| Imagem nova | materiais, casas, cascos, tecido, relva e Templo **vistos só na prévia do PC**; no Metal de verdade, ainda não |
+| Imagem nova | casas, relva, praças, poço, Templo e mapa **vistos no Metal do simulador** (commit `a5cd596`); as cores novas das roupas e o cais, por enquanto, só na prévia do PC |
 | Herói e discípulos no app | **não executados** num iPhone nem no simulador: as malhas são privadas e o runner é público |
 | Ainda fora do app | mergulho livre, diário, modo foto, controle e as viagens regionais |
 | App para iPhone (arm64, sem assinatura) | compilou com o Xcode 26.6 no commit `6fe6f40` |

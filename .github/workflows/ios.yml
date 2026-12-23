@@ -189,6 +189,8 @@ jobs:
           foto menu-oficios 7 -diagnostico-sem-heroi -diagnostico-em -9.1,33.5,2.55 -diagnostico-menu Ofícios -qualidade 3
           foto vila-essencial 9 -diagnostico-sem-heroi -diagnostico-em 0.2,107.2,3.38 -qualidade 0 -medir
           foto betsaida 14 -diagnostico-sem-heroi -diagnostico-visita -diagnostico-em 5219.5,-3252.7,0.4 -qualidade 3 -medir
+          foto cais-magdala 14 -diagnostico-sem-heroi -diagnostico-visita -diagnostico-em -5234.0,5980.4,-0.3 -qualidade 3 -medir
+          foto rua 14 -diagnostico-sem-heroi -diagnostico-visita -diagnostico-em -9.1,44,0 -qualidade 3 -medir
           foto porto 14 -diagnostico-sem-heroi -diagnostico-visita -diagnostico-em -4310,3750,2.35 -qualidade 3 -medir
           foto tiberias 14 -diagnostico-sem-heroi -diagnostico-visita -diagnostico-em -2570,11785,0.78 -qualidade 3 -medir
           foto magdala-essencial 14 -diagnostico-sem-heroi -diagnostico-visita -diagnostico-em -5744.5,6014.1,1.2 -qualidade 0 -medir
@@ -202,15 +204,15 @@ jobs:
       - name: Foto betsaida
         if: always()
         run: bash ios/tools/miniatura.sh fotos/betsaida.png betsaida
-      - name: Foto poco
+      - name: Foto rua
         if: always()
-        run: bash ios/tools/miniatura.sh fotos/poco.png poco
+        run: bash ios/tools/miniatura.sh fotos/rua.png rua
       - name: Foto templo
         if: always()
         run: bash ios/tools/miniatura.sh fotos/templo.png templo
-      - name: Foto porto
+      - name: Foto cais-magdala
         if: always()
-        run: bash ios/tools/miniatura.sh fotos/porto.png porto
+        run: bash ios/tools/miniatura.sh fotos/cais-magdala.png cais-magdala
       - name: Foto mapa-galileia
         if: always()
         run: bash ios/tools/miniatura.sh fotos/mapa-galileia.png mapa-galileia

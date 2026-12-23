@@ -60,6 +60,23 @@ enum People {
     }
 }
 
+/// As the web version turns sRGB into light, in double precision.
+private func webLinear(_ hex: UInt32) -> SIMD3<Double> {
+    func channel(_ shift: UInt32) -> Double {
+        let c = Double(hex >> shift & 255) / 255
+        return c < 0.04045 ? c * 0.0773993808 : pow(c * 0.9478672986 + 0.0521327014, 2.4)
+    }
+    return SIMD3(channel(16), channel(8), channel(0))
+}
+private let maleDyes = [0xF8F2DE, 0xAF7850, 0x839087, 0xA47D6E, 0x778595, 0xCCC5B2, 0x884930, 0xC1A766].map { webLinear($0) * 1.07 }
+private let femaleDyes = [0xFFB2A4, 0xA5E5FD, 0xF1C888, 0xDBB790, 0xCCDFBF, 0xF3D8B6, 0xDBC3D0, 0xA0AC89].map { webLinear($0) * 1.18 }
+
+/// The dyes of the web version, only to compare how much of them each vertex takes.
+private func personDye(palette: Int, male: Bool) -> Float3 {
+    let c = (male ? maleDyes : femaleDyes)[palette % 8]
+    return Float3(Float(c.x), Float(c.y), Float(c.z))
+}
+
 final class PeopleMeshTests: XCTestCase {
     private func checksum<T>(_ list: [T]) -> Int { list.withUnsafeBytes { Int(crc32([UInt8]($0))) } }
 
@@ -92,6 +109,24 @@ final class PeopleMeshTests: XCTestCase {
                     for c in 0..<3 { near(Double(rgb[c]), s[c + 1], 1e-5, "\(e.id) dye \(dye.palette)") }
                 }
             }
+        }
+    }
+
+    /// GTACore/Fair/Cloth.swift: nobody is left in black, and those who share a dye are not all alike.
+    func testClothesHaveTheColourOfWoolAndLinen() throws {
+        for id in PersonCatalog.cast {
+            let male = try XCTUnwrap(People.catalog.people[id]).rig.male
+            var seen = Set<Int>(), banded = 0
+            for k in 0..<80 {
+                let c = clothLook(figure: id, palette: k % 8, male: male, id: k), mid = clothLook(figure: "", palette: k % 8, male: male, id: k).gain * 0.25
+                let light = mid.x * 0.2126 + mid.y * 0.7152 + mid.z * 0.0722
+                XCTAssertTrue(light > 0.13 && light < 0.75, "\(id) \(k): \(light)")
+                XCTAssertTrue(c.gain.x > 0 && c.gain.x < 40 && c.mean > 0.02)
+                seen.insert(Int(light * 1000))
+                if c.hasBands { banded += 1 }
+            }
+            XCTAssertGreaterThan(seen.count, 40)
+            XCTAssertTrue(banded > 15 && banded < 65)
         }
     }
 

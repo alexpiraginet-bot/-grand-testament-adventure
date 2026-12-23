@@ -1350,12 +1350,35 @@ struct PersonVaryings {
     float3 world;
     float3 normal;
     float2 uv;
-    float3 dye;
+    float3 cloth;            // to the side and up, in body heights, and how much of this can only be cloth
+    float4 gain [[flat]];    // ClothLook of GTACore/Fair/Cloth.swift
+    float4 band [[flat]];
+    float4 mean [[flat]];
+    float4 veil [[flat]];
     float roughness [[flat]];
     float fade [[flat]];
 };
 
-/// `joints` holds the 31 of the skeleton, then the place in the world, then the colour of the cloth and how much of him is seen.
+/// The texture with the colour of his clothes. Cloth is told from leather, skin and hair by its place and by its colour in the texture.
+static float3 dressed(float3 texel, PersonVaryings in) {
+    float width = fwidth(in.cloth.x), sum = max(texel.r + texel.g + texel.b, 0.0008f), up = in.cloth.y;
+    if (in.mean.w <= 0) return texel;
+    float light = dot(texel, float3(0.2126, 0.7152, 0.0722)), ratio = light / in.mean.w;
+    float3 hue = texel / sum;
+    float alike = 1 - smoothstep(0.13, 0.24, length(hue - in.mean.rgb)), pale = 1 - smoothstep(2.3, 4.2, ratio);
+    // The hems and the shoulders of dark clothes, where the place alone does not tell.
+    float dark = (1 - smoothstep(0.06, 0.1, in.mean.w)) * step(0.06, up) * (1 - smoothstep(0.81, 0.835, up)) * smoothstep(0.1, 0.25, ratio) * (1 - smoothstep(1.7, 2.6, ratio));
+    float amount = max(in.cloth.z, dark) * alike * pale;
+    float edge = 0.0075, line = in.band.w * smoothstep(0.75, 1.0, in.cloth.z) * (1 - smoothstep(edge - width, edge + width, abs(abs(in.cloth.x) - 0.047)));
+    // Folds are deeper in the dark textures than light wool shows them.
+    float3 gain = mix(in.gain.rgb, in.band.rgb, line * 0.92f) * pow(max(ratio, 0.12f), -0.32f);
+    float3 out = texel * mix(float3(1), gain, amount);
+    // The red scarf of one figure has another colour on each woman.
+    float scarf = in.veil.w > 0 ? smoothstep(0.64, 0.76, hue.r) * smoothstep(0.004, 0.012, light) : 0;
+    return mix(out, in.veil.rgb * pow(light / max(in.veil.w, 0.001f), 0.72f), scarf);
+}
+
+/// `joints` holds the 31 of the skeleton, then the place in the world, then the colours of the clothes, how much of him is seen, and one over his height.
 vertex PersonVaryings personVertex(uint id [[vertex_id]], const device SkinnedVertex *v [[buffer(0)]], constant Frame &f [[buffer(1)]],
                                    const device float4x4 *joints [[buffer(4)]], const device float *strength [[buffer(5)]],
                                    constant float2 &part [[buffer(6)]]) {
@@ -1365,9 +1388,14 @@ vertex PersonVaryings personVertex(uint id [[vertex_id]], const device SkinnedVe
     out.position = seen(out.world, f);
     out.normal = (m * float4(float3(v[id].normal), 0)).xyz;
     out.uv = float2(v[id].uv[0], 1 - v[id].uv[1]);
-    out.dye = part.y > 0 ? 1 + (joints[32][0].rgb - 1) * strength[id] : float3(1);
+    float4x4 look = joints[32];
+    out.cloth = float3(v[id].position[0] * joints[33][0].x, v[id].position[1] * joints[33][0].x, part.y > 0 ? strength[id] : 0);
+    out.gain = look[0];
+    out.band = look[1];
+    out.mean = part.y > 0 ? look[2] : float4(0);
+    out.veil = look[3];
     out.roughness = part.x;
-    out.fade = joints[32][0].w;
+    out.fade = look[0].w;
     return out;
 }
 
@@ -1382,7 +1410,7 @@ fragment float4 personFragment(PersonVaryings in [[stage_in]], bool front [[fron
         if (seen < 0.02) discard_fragment();
     }
     float3 n = normalize(in.normal) * (front ? 1.0 : -1.0), v = normalize(f.eye.xyz - in.world);
-    float3 albedo = colorMap.sample(repeatSampler, in.uv).rgb * in.dye;
+    float3 albedo = dressed(colorMap.sample(repeatSampler, in.uv).rgb, in);
     float light = dot(n, f.sun.xyz) > 0 ? sunlight(in.world, n, f, shadowMap, mirrored) : 0;
     if (mirrored) return float4(withFog(shade(albedo, in.roughness, n, v, light, f), in.world, f), 1);
     float3 relief = (normalMap.sample(repeatSampler, in.uv).xyz * 2 - 1) * float3(0.34, -0.34, 1);

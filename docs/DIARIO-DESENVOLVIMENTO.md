@@ -1416,11 +1416,17 @@ mesmas casas e mudava só o terreno.
 - **Gente trabalhando:** 78 pessoas em capina, ceifa, parreiras, obras, tanques e varais de rede, e um grupo no cais. Curvam-se com os
   pés parados e as mãos na planta, passam à seguinte e se levantam para responder a quem as cumprimenta.
 
+- **Roupas da rua:** metade das figuras saía quase preta, porque a textura já era escura e a tinta só multiplicava. Agora a textura dá
+  as dobras e a cor vem de uma paleta de lã e linho (crua, garança, pastel, nogueira), com cinto de couro, barra e véu separados pela cor
+  original, e duas listras verticais em parte das túnicas. `ios/tools/oficina/roupas.py` mede a cor de cada textura.
+
 As plantas são só lugares: a placa de vídeo faz crescer as folhas, com menos folhas e menos pés à distância.
 
 Como foi verificado: testes no WSL; tipos e sombreadores do app conferidos no PC; fotos de antes e depois com a mesma câmera, feitas
 por duas montagens da prévia lado a lado. No Mac do GitHub, o commit `6fe6f40` passou inteiro: 365 testes, app compilado e os três
-testes de toque no simulador. **As cidades, o véu das letras e os nomes do mapa são posteriores a ele e o Mac ainda não os viu.**
+testes de toque no simulador. O commit `a5cd596`, com as cidades,
+as pessoas trabalhando, o véu das letras e os nomes do mapa, também passou inteiro: 371 testes, 16 pulados, nenhuma falha. **As cores das
+roupas são posteriores e o Mac ainda não as viu.**
 
 O Mac recusou o commit `3c2b5b1`: uma linha de `Works.swift` era lenta demais para o compilador da Apple, embora passasse no PC. As
 expressões foram divididas, e o medidor local agora procura a partir de 22 ms nos arquivos novos.

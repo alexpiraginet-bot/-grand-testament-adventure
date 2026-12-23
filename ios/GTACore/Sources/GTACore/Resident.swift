@@ -44,7 +44,7 @@ public final class Resident {
     public let id: Int
     /// Wardrobe and figure, 0...9. See `PersonCatalog.person(model:)`.
     public let model: Int
-    /// Cloth dye, 0...7. See `personDye`.
+    /// Cloth dye, 0...7. See `clothLook`.
     public let palette: Int
     public let occupation: Int
     public let purpose: Purpose

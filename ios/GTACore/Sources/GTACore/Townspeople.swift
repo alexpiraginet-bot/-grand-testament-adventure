@@ -15,7 +15,7 @@ public struct DrawnPerson: Sendable {
     public let id: Int
     /// Key of the figure in `PersonCatalog.people`: which mesh and which pictures.
     public let figure: String
-    /// Cloth dye for `personDye(palette:male:)`.
+    /// Colour of the clothes for `clothLook`.
     public let palette: Int
     /// Feet, in the coordinates of the world: x east, y up, z south.
     public let position: Point3

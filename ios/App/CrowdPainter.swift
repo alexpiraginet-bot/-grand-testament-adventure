@@ -36,8 +36,13 @@ final class CrowdPainter {
             let at = start + i * Self.stride
             joints(p.id).withUnsafeBytes { if let from = $0.baseAddress { at.copyMemory(from: from, byteCount: min($0.count, Self.place)) } }
             at.storeBytes(of: p.root, toByteOffset: Self.place, as: Mat4.self)
-            let dye = personDye(palette: p.palette, male: assets.figures[p.figure]?.male ?? true)
-            at.storeBytes(of: Float4(dye.x, dye.y, dye.z, p.fade), toByteOffset: Self.place + 64, as: Float4.self)
+            // As `personVertex` of Shaders.metal reads them.
+            let figure = assets.figures[p.figure], c = clothLook(figure: p.figure, palette: p.palette, male: figure?.male ?? true, id: p.id)
+            at.storeBytes(of: Float4(c.gain.x, c.gain.y, c.gain.z, p.fade), toByteOffset: Self.place + 64, as: Float4.self)
+            at.storeBytes(of: Float4(c.band.x, c.band.y, c.band.z, c.hasBands ? 1 : 0), toByteOffset: Self.place + 80, as: Float4.self)
+            at.storeBytes(of: Float4(c.hue.x, c.hue.y, c.hue.z, c.mean), toByteOffset: Self.place + 96, as: Float4.self)
+            at.storeBytes(of: Float4(c.scarf.x, c.scarf.y, c.scarf.z, c.scarfMean), toByteOffset: Self.place + 112, as: Float4.self)
+            at.storeBytes(of: 1 / Float(figure?.height ?? 1.7), toByteOffset: Self.place + 128, as: Float.self)
             if let b = p.basket { held[b.kind, default: [[], [], []]][b.level].append(b.transform) }
         }
         baskets = []

@@ -85,7 +85,7 @@ public struct PersonSurface: Sendable {
     public let vertices: [SkinnedVertex]
     public let indices: [UInt32]
     /// How much of the cloth dye each vertex takes, 0...1. Skin, hair and sleeves' ends stay 0. Empty for a face.
-    /// Final colour = texture × (1 + (dye − 1) × strength), all linear, with `dye` from `personDye`.
+    /// The web version multiplies the texture by 1 + (dye − 1) × strength; here `clothLook` gives the colour.
     public let dye: [Float]
 }
 
@@ -164,20 +164,4 @@ public struct PersonMesh: Sendable {
     if x >= hi { return 1 }
     let t = (x - lo) / (hi - lo)
     return t * t * (3 - 2 * t)
-}
-
-private func linear(_ hex: UInt32) -> SIMD3<Double> {
-    func channel(_ shift: UInt32) -> Double {
-        let c = Double(hex >> shift & 255) / 255
-        return c < 0.04045 ? c * 0.0773993808 : pow(c * 0.9478672986 + 0.0521327014, 2.4)
-    }
-    return SIMD3(channel(16), channel(8), channel(0))
-}
-private let maleDyes = [0xF8F2DE, 0xAF7850, 0x839087, 0xA47D6E, 0x778595, 0xCCC5B2, 0x884930, 0xC1A766].map { linear($0) * 1.07 }
-private let femaleDyes = [0xFFB2A4, 0xA5E5FD, 0xF1C888, 0xDBB790, 0xCCDFBF, 0xF3D8B6, 0xDBC3D0, 0xA0AC89].map { linear($0) * 1.18 }
-
-/// Linear RGB of the cloth for `palette` (`DrawnPerson.palette`, 0...7). Some channels are slightly above 1.
-public func personDye(palette: Int, male: Bool) -> Float3 {
-    let c = (male ? maleDyes : femaleDyes)[palette % 8]
-    return Float3(Float(c.x), Float(c.y), Float(c.z))
 }
