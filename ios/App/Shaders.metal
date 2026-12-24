@@ -1374,18 +1374,30 @@ static Varyings skinned(const device SkinnedVertex &v, constant Frame &f, const 
 
 vertex Varyings skinnedVertex(uint id [[vertex_id]], const device SkinnedVertex *v [[buffer(0)]], constant Frame &f [[buffer(1)]],
                               const device float4x4 *model [[buffer(2)]], const device float4x4 *joints [[buffer(4)]]) {
-    return skinned(v[id], f, model, joints);
+    Varyings out = skinned(v[id], f, model, joints);
+    // Below the knees a face that looks to the middle of the body is the inner wall of the robe, or the leg in it.
+    float2 around = float2(v[id].position[0], v[id].position[2]), facing = float2(v[id].normal[0], v[id].normal[2]);
+    float height = v[id].position[1];
+    out.color.x = smoothstep(0.1, 0.4, -dot(around, facing) / max(length(around), 0.02f)) * smoothstep(0.06, 0.08, height) * (1 - smoothstep(0.30, 0.36, height));
+    return out;
 }
 
-fragment float4 heroFragment(Varyings in [[stage_in]], constant Frame &f [[buffer(1)]], texture2d<float> baseColor [[texture(0)]],
+fragment float4 heroFragment(Varyings in [[stage_in]], bool front [[front_facing]], constant Frame &f [[buffer(1)]], texture2d<float> baseColor [[texture(0)]],
                              texture2d<float> normalMap [[texture(1)]], depth2d_array<float> shadowMap [[texture(2)]],
                              texture2d<float> roughnessMap [[texture(3)]]) {
     if (mirrored && in.world.y < f.sky.w - 0.01) discard_fragment();
     float3 n = normalize(in.normal), v = normalize(f.eye.xyz - in.world);
+    // The inside of a cloth. A scrap under the arm that turned over has its normal mended already (avesso.py).
+    bool turned = !front && dot(n, v) < 0;
+    if (turned) n = -n;
+    float inside = turned ? 1 - in.color.x : in.color.x;
     float3 albedo = baseColor.sample(repeatSampler, in.uv).rgb;
     float3 bent = bend(n, in.world, in.uv, normalMap.sample(repeatSampler, in.uv).xyz * 2 - 1);
     float roughness = max(roughnessMap.sample(repeatSampler, in.uv).g, 0.35);
-    return float4(withFog(shade(albedo, roughness, bent, v, sunlight(in.world, n, f, shadowMap), f) + bounced(albedo, bent, f) + hearth(albedo, bent, in.world, f), in.world, f), 1);
+    // Wool and linen let some of the sun through: under a robe it is dim, never black. Whether he stands in the sun is asked beside him.
+    float light = sunlight(in.world + f.sun.xyz * (0.8 * inside), n, f, shadowMap);
+    float3 through = albedo / M_PI_F * f.sunColor.rgb * (0.32 * light * inside);
+    return float4(withFog(shade(albedo, roughness, bent, v, light * (1 - inside), f) + through + bounced(albedo, bent, f) + hearth(albedo, bent, in.world, f), in.world, f), 1);
 }
 
 /// The blanket and the bridle of the donkey. `shade` darkens the picture in the folds.

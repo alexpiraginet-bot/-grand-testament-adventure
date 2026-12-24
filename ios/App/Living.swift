@@ -137,6 +137,8 @@ final class LivingBodies {
     func draw(_ e: MTLRenderCommandEncoder, _ stage: Stage, visible: (Float3, Float) -> Bool) {
         let shadow = stage == .shadow
         e.setRenderPipelineState(shadow ? look.shadow : stage == .mirror ? look.mirror : look.scene)
+        // Hanging cloth has two sides, and their mantle was made with hardly any lining: a swing or a turn shows the inside.
+        if !shadow { e.setCullMode(.none) }
         if let hero, showsHero {
             bind(e, slot: 0)
             if !shadow { textures(e, hero.baseColor, hero.normalMap, hero.roughness) }
@@ -147,6 +149,7 @@ final class LivingBodies {
             if !shadow { textures(e, d.body.baseColor, d.body.normalMap, d.body.roughness) }
             draw(e, d.body.mesh.vertices, d.body.mesh.indices, d.body.mesh.count)
         }
+        if !shadow { e.setCullMode(.back) }
         let shown = drawn.filter { visible($0.center, $0.kind.mesh.radius) }
         for a in shown {
             bind(e, slot: a.slot)
