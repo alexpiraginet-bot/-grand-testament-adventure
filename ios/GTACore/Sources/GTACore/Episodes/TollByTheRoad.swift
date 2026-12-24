@@ -18,7 +18,7 @@ final class TollByTheRoad: EpisodeScene {
     static let his = SeatPlace(Vec2(-51.68, 304.525), 0), levis = SeatPlace(Vec2(-52.32, 304.525), 0)
 
     private lazy var seating = Seating(stage)
-    private var isSitting = false, called: [String] = [], away = 0.0, warmth = 0.0
+    private var isSitting = false, called: [String] = [], away = 0.0, warmth = 0.0, late = 0.0
 
     // MARK: The steps
 
@@ -57,7 +57,11 @@ final class TollByTheRoad: EpisodeScene {
         case "volta" where play.phase == .after: sit("carregador", "lugar-1", isSudden: false)
         default: friends(dt)
         }
-        if ["lugares", "mesa"].contains(step.id) { settleGuests(isSudden: false) }
+        if ["lugares", "mesa"].contains(step.id) {
+            settleGuests(isSudden: false)
+            late += dt
+            if late > 1.6 { late = 0; play.group("fila")?.urge() }
+        }
     }
 
     /// The people of the beach sit down in the sand, one after the other, those in front first.
@@ -69,10 +73,10 @@ final class TollByTheRoad: EpisodeScene {
         }
     }
 
-    /// Those who came along from the toll sit around the mat.
+    /// Those who came along from the toll sit around the mat. Nobody sits down before he has reached it: the door is narrow.
     private func settleGuests(isSudden: Bool) {
         guard let guests = play.group("fila") else { return }
-        for (i, p) in guests.members.enumerated() where !p.posture.isLow && (isSudden || p.isUp && !p.isGoing && distance(p.pos, Self.mat) < 2.1) {
+        for (i, p) in guests.members.enumerated() where !p.posture.isLow && (isSudden || p.isUp && !p.isGoing && distance(p.pos, Self.mat) < 1.3) {
             p.take(i % 2 == 0 ? .sitting : .onHeels, .rest)
             if isSudden { p.settle() }
         }
@@ -94,7 +98,8 @@ final class TollByTheRoad: EpisodeScene {
             who.take(name == "malvista" ? .onHeels : .sitting, .rest)
             who.settle()
         } else if !who.posture.isLow, who.isUp, !who.isGoing {
-            if distance(who.pos, at) < 0.7 { who.take(name == "malvista" ? .onHeels : .sitting, .rest) } else if let g = who.gathering { g.remove(who) } else { who.go(to: at, pace: 1.0, within: 0.25, facing: .pi) }
+            // Who sat down now would shut him in between the mats and the table.
+            if distance(who.pos, at) < 0.7 { if isInTheirWay(at) { return }; who.take(name == "malvista" ? .onHeels : .sitting, .rest) } else if let g = who.gathering { g.remove(who) } else { who.go(to: at, pace: 1.0, within: 0.25, facing: .pi) }
         }
     }
 
@@ -158,7 +163,11 @@ final class TollByTheRoad: EpisodeScene {
         default: return nil
         }
     }
-    override func hint(_ step: EpisodeStep) -> String? { step.id == "lugares" ? "\(step.detalhe) \(called.count) de \(Self.shy.count)." : nil }
+    override func hint(_ step: EpisodeStep) -> String? {
+        guard step.id == "lugares" else { return nil }
+        let waits = Self.shy.contains { s in called.contains(s.name) && play[s.name]?.posture.isLow == false && play.place(s.place).map { isInTheirWay($0) } == true }
+        return waits ? "Dê um passo para o lado: é ali que eles vão se sentar." : "\(step.detalhe) \(called.count) de \(Self.shy.count)."
+    }
 
     override func touched(_ name: String, _ step: EpisodeStep) {
         guard name == "levi", step.id == "chamado", let levi = play["levi"] else { return }
@@ -166,6 +175,8 @@ final class TollByTheRoad: EpisodeScene {
         seating.rise(levi)
         play["cobrador"]?.watches = .person(levi)
     }
+
+    private func isInTheirWay(_ at: Vec2) -> Bool { distance(game.hero.pos, at) < 0.95 }
 
     override func ended(_ step: EpisodeStep) {
         // He puts the bread down and goes, before anybody can say a word to him.

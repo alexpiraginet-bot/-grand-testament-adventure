@@ -95,6 +95,10 @@ final class TollByTheRoadTests: XCTestCase {
         XCTAssertTrue(p.go(to: TollByTheRoad.his.front, within: 0.8), p.where)
         p.press("Sentar-se à mesa")
         XCTAssertTrue(p.run(8) { g.rest.stage == .sit }, p.where)
+        // Everybody who came along has got through the door and sits at the mat, and the door is free.
+        let guests = try XCTUnwrap(p.play.group("fila")).members
+        XCTAssertTrue(p.run(25) { guests.allSatisfy { $0.posture.isLow && distance($0.pos, TollByTheRoad.mat) < 1.6 } }, "\(guests.map { "\($0.pos.x) \($0.pos.z) \($0.posture) \($0.isGoing)" })")
+        XCTAssertTrue(p.run(12) { g.calling!.present.allSatisfy { $0.errand?.isThere == true } }, "\(g.calling!.present.map { "\($0.name) \($0.pos)" })")
         // He breaks the bread sitting, and still sits when it is broken.
         p.press("Partir o pão")
         XCTAssertTrue(p.run(8) { p.play.fact("pao") != nil }, p.where)
