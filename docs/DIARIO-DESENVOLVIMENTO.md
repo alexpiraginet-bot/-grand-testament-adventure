@@ -1789,3 +1789,36 @@ fez a base e **uma** missão. As outras catorze e as curas nas ruas ainda não e
 - **Limites:** com a porta aberta para dentro, a câmera fica colada quando ele encosta na folha (o cálculo da câmera da casa não mudou nesta etapa). Os menus só tiveram os tipos conferidos.
 
 Imagens desta etapa: prévia neste PC. Em iPhone físico: **sem medição**. Horas e tokens: **sem medição**.
+
+## 23/12/2026 · iPhone em Swift: cinco missões de Marcos 1 a 3 (Claude, ramo `claude/ios-fases-a`)
+
+Pedido de Alex: fases completas, diferentes entre si, com gente, jogo no meio e uma mudança que fica. Esta etapa escreveu cinco e melhorou a que já existia.
+
+| Missão | Onde e quando | O que as mãos fazem | O que fica no mundo |
+| --- | --- | --- | --- |
+| 1:21-28, "O sábado na sinagoga" | sala de basalto, de manhã | ensinam, ordenam, levantam o homem do chão | ele abre a porta da sinagoga; o pai conta que o filho dormiu a noite inteira |
+| 1:35-39, "Ainda escuro" | casa que dorme, vila no escuro, morro ao amanhecer | carregam um cesto, oram | o vigia do campo e a filha dele |
+| 1:40-45, "Se quiseres" | estrada acima da última casa, na chuva | tocam primeiro, depois lhe entregam a comida que ninguém punha na mão dele | ele mora de novo na última casa, com a mulher que lhe levava o cesto |
+| 2:1-12, "Pelo telhado" | casa cheia, de manhã, com a lamparina acesa | ensinam, recebem a maca que desce, ordenam | o homem amassa o barro do remendo com os amigos que abriram o buraco |
+| 3:13-19, "Os doze" | encosta com vento, pôr do sol, fogueira à noite | chamam com a mão aberta, pousam no ombro de cada um, partem o pão | o fogo do monte e o do acampamento, com quem os guarda |
+
+- **Sinagoga:** o edifício novo tem bancos, colunas, mesa do rolo e janelas altas, e a palavra na sinagoga da jornada antiga (Marcos 1:21-22) agora acontece lá dentro.
+- **O homem do canto** é mostrado só pelo que sofre: fica longe, treme, a roupa está rasgada, uma sombra fria e poeira o cercam e depois vão embora.
+  Enquanto sofre, só diz o que está no versículo. Doença comum nunca recebe essa sombra.
+- **O telhado:** os quatro abrem o vão entre as vigas, o barro cai na sala, e o jogador firma o leito que desce. Se ele virar, puxam de volta e tentam outra vez.
+- **Quem fica para trás:** em cada missão algo pode dar errado sem castigo. Quem passa sem ver Tadeu parado na pedra ouve que falta um e volta.
+- **Fogueira:** a primeira versão usava cinco chamas de lamparina ampliadas e saía como dentes brancos. Agora é uma chama pintada, com línguas, fagulhas, pedras em volta e estalo da lenha.
+  Ela também foi para a rua de "A cidade à porta", onde os rostos ao anoitecer mal se viam.
+- **Corrigido no motor:** o que fica de uma missão só aparecia perto do primeiro lugar da lista; quem ficava longe dali, como no alto do monte, nunca era visto.
+  Quem retomava a oração de antes do sol via a cena em pleno dia, porque a luz ia devagar demais até a noite; agora a retomada já abre na hora certa.
+  E o dia clareava dois segundos depois de ele começar a orar; agora fica escuro enquanto o versículo é lido, porque o texto diz "ainda escuro", e só então amanhece devagar.
+  Na mesma missão, a rua de madrugada estava cheia de feirantes conversando ao lado de quem dormia no chão; agora ali só há quem dorme e dois pescadores a caminho dos barcos.
+  Moitas da vila antiga atravessavam o chão da sinagoga, construída depois; foram retiradas dali.
+- **Rejeitado:** quadros da sala com uma coluna na frente; luz da cura sobre quem só ensina.
+- **Limites:** o vão do telhado não existe para os pés nem para a chuva; os quatro discípulos ainda não sabem se sentar e ficam de pé na roda.
+  O que é incerto em cada lugar está em `ios/REFERENCIAS.md`.
+
+Testes: 471 passaram e 1 falhou. O que falhou é o das pedras da margem (`MonumentTests`), que já falhava no ramo de origem.
+Cada missão é jogada do começo ao fim pelos testes, também sem os corpos dos quatro discípulos, e retomada no meio.
+
+Imagens desta etapa: prévia neste PC. Em iPhone físico: **sem medição**. Horas e tokens: **sem medição**.

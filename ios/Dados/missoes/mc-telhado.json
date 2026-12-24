@@ -1,0 +1,309 @@
+{
+  "id": "mc-telhado",
+  "titulo": "Pelo telhado",
+  "ref": "Marcos 2:1-12",
+  "lugar": "Uma casa de Cafarnaum perto da praia",
+  "resumo": "A casa está tão cheia que ninguém mais entra. Quatro homens trazem um amigo que não anda.",
+  "ordem": 5,
+  "inicio": { "x": 24.3, "z": 353, "rumo": 0 },
+  "hora": "morning",
+  "tempo": "fair",
+  "lugares": {
+    "inicio": [24.3, 353],
+    "praia": [24.2, 344],
+    "cais-lado": [25.6, 350.5],
+    "redes": [14.6, 333.2],
+    "vila-1": [10, 322],
+    "vila-2": [4, 312],
+    "rua": [-10.37, 320.62],
+    "fora": [-11.76, 320.46],
+    "porta": [-12.85, 320.34],
+    "patio": [-15.33, 319.97],
+    "passagem": [-16.93, 319.89],
+    "lugar-dele": [-18.52, 321.12],
+    "sob-1": [-19.0, 319.1],
+    "sob-2": [-17.73, 318.54],
+    "sob-3": [-18.8, 317.72],
+    "sob-4": [-17.64, 317.24],
+    "sai-1": [-19.51, 320.26],
+    "sai-2": [-17.55, 320.77],
+    "sai-3": [-16.1, 319.23],
+    "sai-4": [-17.04, 317.11],
+    "esq-1": [-19.6, 322.16],
+    "esq-2": [-18.75, 323.16],
+    "esq-3": [-17.88, 322.55],
+    "escriba-1": [-17.28, 316.28],
+    "escriba-2": [-18.12, 316.13],
+    "escriba-3": [-18.93, 316.14],
+    "leito": [-18.34, 318.52],
+    "beira": [-18.52, 320.47],
+    "de-longe": [-8.24, 330.41],
+    "esquina": [-7.5, 321.04],
+    "dela": [-15.99, 322.31],
+    "dele-1": [-17.67, 321.57],
+    "dele-2": [-15.08, 322.31],
+    "dele-3": [-14.71, 318.93],
+    "dele-4": [-15.86, 321.11],
+    "fim-dele": [-8.27, 319.84],
+    "amigos": [-7.95, 321.49],
+    "escada": [-18.06, 326.4],
+    "escada-2": [-20.05, 326.28],
+    "telhado": [-17.7, 319.6, 3.68],
+    "dona-fica": [-11.89, 318.94],
+    "soleira-1": [-13.29, 320.17],
+    "soleira-2": [-12.77, 320.95],
+    "longe-1": [-10.28, 318.01],
+    "longe-2": [-11.09, 323.46]
+  },
+  "abertura": [
+    { "versiculo": "Mark.2.1", "trecho": "Dias depois, Jesus entrou outra vez em Cafarnaum," }
+  ],
+  "passos": [
+    {
+      "id": "chegar",
+      "tipo": "ir",
+      "ate": "rua",
+      "raio": 3.2,
+      "discipulos": ["simao", "andre", "tiago", "joao"],
+      "objetivo": "Volte para casa",
+      "detalhe": "A notícia corre na sua frente.",
+      "quadro": [
+        { "nome": "simao", "ordem": "segue" },
+        { "nome": "andre", "ordem": "segue" },
+        { "nome": "tiago", "ordem": "segue" },
+        { "nome": "joao", "ordem": "segue" },
+        { "nome": "pescador", "rotulo": "Pescador do cais", "figura": ["estivador", "pescador"], "cor": 3, "em": "cais-lado", "rumo": 300, "olha": "ele" },
+        { "grupo": "vindos", "quantos": 6, "elenco": 21, "rotulo": "Um do cais", "em": "praia", "raio": 2.4, "olha": "ele" },
+        { "grupo": "corte", "quantos": 8, "elenco": 3, "rotulo": "Homem da porta", "de": "vila-1", "em": "patio", "raio": 1.35, "passo": 1.6 },
+        { "grupo": "rua", "quantos": 7, "elenco": 11, "rotulo": "Vizinho", "de": "vila-2", "em": "fora", "raio": 2.0, "passo": 1.5 }
+      ],
+      "falas": [
+        { "narrativa": "Olhem quem voltou! Corram, avisem a rua de cima!", "voz": "pescador" }
+      ],
+      "depois": [
+        { "versiculo": "Mark.2.1", "trecho": "e ouviu-se que estava em casa." }
+      ]
+    },
+    {
+      "id": "entrar",
+      "tipo": "abrir",
+      "quem": "corte",
+      "ate": "lugar-dele",
+      "raio": 1.3,
+      "objetivo": "Entre na casa",
+      "detalhe": "O pátio está cheio. Peça passagem.",
+      "quadro": [
+        { "nome": "simao", "em": "dele-1" },
+        { "nome": "andre", "em": "dele-2" },
+        { "nome": "tiago", "em": "dele-3" },
+        { "nome": "joao", "em": "dele-4" },
+        { "nome": "pescador", "sai": true },
+        { "grupo": "vindos", "em": "rua", "raio": 2.6, "ordem": "roda" },
+        { "grupo": "rua", "em": "fora", "raio": 1.9, "olha": "ele" },
+        { "grupo": "corte", "em": "patio", "raio": 1.35, "olha": "ele" },
+        { "nome": "sob-1", "rotulo": "Velho pescador", "figura": ["anciao"], "cor": 2, "altura": 1.64, "em": "sob-1", "rumo": 167, "postura": "sentado", "olha": "ele" },
+        { "nome": "sob-2", "rotulo": "Moço de Corazim", "figura": ["estivador", "cordoeiro"], "cor": 4, "altura": 1.72, "em": "sob-2", "rumo": 197, "postura": "sentado", "olha": "ele" },
+        { "nome": "sob-3", "rotulo": "Mulher de Betsaida", "figura": ["matriarca", "hortela"], "cor": 1, "altura": 1.58, "em": "sob-3", "rumo": 175, "postura": "sentado", "olha": "ele" },
+        { "nome": "sob-4", "rotulo": "Vizinha", "figura": ["moca", "tecela"], "cor": 6, "altura": 1.6, "em": "sob-4", "rumo": 193, "postura": "sentado", "olha": "ele" },
+        { "nome": "esq-1", "rotulo": "Pescador de Magdala", "figura": ["pescador"], "cor": 5, "altura": 1.71, "em": "esq-1", "rumo": 46, "postura": "sentado", "olha": "ele" },
+        { "nome": "esq-2", "rotulo": "Oleiro", "figura": ["oleiro"], "cor": 2, "altura": 1.7, "em": "esq-2", "rumo": 6, "postura": "sentado", "olha": "ele" },
+        { "nome": "esq-3", "rotulo": "Mulher de Genesaré", "figura": ["matriarca", "feirante"], "cor": 3, "altura": 1.57, "em": "esq-3", "rumo": 336, "postura": "sentado", "olha": "ele" },
+        { "nome": "escriba-1", "rotulo": "Escriba", "figura": ["escriba"], "cor": 1, "em": "escriba-1", "rumo": 194, "postura": "sentado", "olha": "ele" },
+        { "nome": "escriba-2", "rotulo": "Escriba mais velho", "figura": ["anciao"], "cor": 4, "altura": 1.67, "em": "escriba-2", "rumo": 185, "postura": "sentado", "olha": "ele" },
+        { "nome": "escriba-3", "rotulo": "Escriba de Jerusalém", "figura": ["viajante", "escriba"], "cor": 2, "em": "escriba-3", "rumo": 175, "postura": "sentado", "olha": "ele" },
+        { "nome": "dona", "rotulo": "Dona da casa", "figura": ["feirante"], "cor": 4, "altura": 1.6, "em": "dela", "rumo": 339, "olha": "ele" }
+      ],
+      "depois": [
+        { "narrativa": "Entre, entre! Onde cabem trinta, cabem trinta e um.", "voz": "dona" },
+        { "versiculo": "Mark.2.2", "trecho": "Logo juntaram-se tantos, que nem mesmo perto da porta cabiam;" }
+      ]
+    },
+    {
+      "id": "ensinar",
+      "tipo": "cena",
+      "ate": "lugar-dele",
+      "raio": 2.2,
+      "objetivo": "Ensine os que vieram",
+      "detalhe": "Todos se calam para ouvir.",
+      "quadro": [
+        { "nome": "soleira-1", "rotulo": "Homem na porta", "figura": ["pescador"], "cor": 2, "altura": 1.76, "de": "fora", "em": "soleira-1", "rumo": 278 },
+        { "nome": "soleira-2", "rotulo": "Mulher na porta", "figura": ["hortela"], "cor": 5, "altura": 1.6, "de": "rua", "em": "soleira-2", "rumo": 278 },
+        { "nome": "paralitico", "rotulo": "Homem do leito", "figura": ["cordoeiro"], "cor": 5, "altura": 1.7, "em": "de-longe", "postura": "deitado" },
+        { "maca": "leito", "rotulo": "Um dos quatro", "doente": "paralitico", "em": "de-longe", "rumo": 5, "elenco": 2 }
+      ]
+    },
+    {
+      "id": "espaco",
+      "tipo": "cena",
+      "ate": "leito",
+      "raio": 2.6,
+      "limite": 55,
+      "objetivo": "Tire dali quem está embaixo do buraco",
+      "detalhe": "Cai terra do teto.",
+      "falas": [
+        { "narrativa": "Meu telhado!", "voz": "dona" },
+        { "narrativa": "Perdão, dona! Amanhã a gente conserta!", "voz": "leito#1" }
+      ],
+      "falhou": "Um torrão grande caiu no meio da sala e se desfez no chão. Ninguém se feriu. Ainda há gente embaixo do buraco.",
+      "depois": [
+        { "versiculo": "Mark.2.4", "trecho": "Como não podiam se aproximar dele por causa da multidão, descobriram o telhado onde ele estava, fizeram um buraco," }
+      ]
+    },
+    {
+      "id": "cordas",
+      "tipo": "cena",
+      "ate": "leito",
+      "raio": 2.6,
+      "objetivo": "Ajude o leito a descer sem virar",
+      "detalhe": "Quatro cordas, quatro homens.",
+      "falas": [
+        { "narrativa": "Devagar agora. Todos juntos. Ele não pode se segurar.", "voz": "leito#2" }
+      ],
+      "depois": [
+        { "versiculo": "Mark.2.4", "trecho": "e baixaram por ele o leito em que jazia o paralítico." }
+      ]
+    },
+    {
+      "id": "perdao",
+      "tipo": "gesto",
+      "gesto": "ensinar",
+      "quem": "paralitico",
+      "ate": "leito",
+      "raio": 2.6,
+      "segundos": 4.2,
+      "botao": "Falar ao homem do leito",
+      "objetivo": "Fale ao homem do leito",
+      "detalhe": "Ele não pede nada. Só olha.",
+      "falas": [
+        { "narrativa": "Quatro rostos aparecem no buraco, sujos de barro. Nenhum deles diz nada. Esperam." }
+      ],
+      "depois": [
+        { "versiculo": "Mark.2.5" }
+      ]
+    },
+    {
+      "id": "rostos",
+      "tipo": "procurar",
+      "quem": "escriba-2",
+      "ate": "leito",
+      "raio": 4.5,
+      "botao": "Olhar para ele",
+      "objetivo": "Veja quem ficou calado",
+      "detalhe": "Nem todos os rostos mudaram do mesmo jeito.",
+      "alvos": [
+        {
+          "quem": "sob-1",
+          "botao": "Olhar para o velho",
+          "depois": [
+            { "narrativa": "Perdoados? Ele disse perdoados?", "voz": "sob-1" }
+          ]
+        },
+        {
+          "quem": "esq-3",
+          "botao": "Olhar para a mulher",
+          "depois": [
+            { "narrativa": "Eu queria que ele dissesse isso para mim também.", "voz": "esq-3" }
+          ]
+        }
+      ],
+      "depois": [
+        { "versiculo": "Mark.2.6" },
+        { "versiculo": "Mark.2.7" },
+        { "narrativa": "Nenhum dos três disse isso em voz alta." }
+      ]
+    },
+    {
+      "id": "pergunta",
+      "tipo": "gesto",
+      "gesto": "ensinar",
+      "quem": "escriba-2",
+      "ate": "leito",
+      "raio": 4.5,
+      "segundos": 4.2,
+      "botao": "Perguntar aos escribas",
+      "objetivo": "Responda ao que eles não disseram",
+      "detalhe": "Os escribas estão sentados do outro lado do leito.",
+      "depois": [
+        { "versiculo": "Mark.2.8" },
+        { "versiculo": "Mark.2.9" }
+      ]
+    },
+    {
+      "id": "levanta",
+      "tipo": "cuidar",
+      "quem": "paralitico",
+      "gesto": "ordem",
+      "segundos": 2.6,
+      "botao": "Mandar que se levante",
+      "objetivo": "Mande que ele se levante",
+      "detalhe": "Fique perto do leito.",
+      "fica": { "postura": "de-pe", "bracos": "soltos" },
+      "falas": [
+        { "versiculo": "Mark.2.10" }
+      ],
+      "depois": [
+        { "versiculo": "Mark.2.11" }
+      ]
+    },
+    {
+      "id": "saida",
+      "tipo": "acompanhar",
+      "quem": "paralitico",
+      "ate": "fim-dele",
+      "raio": 3.6,
+      "passo": 1.05,
+      "objetivo": "Saia com ele",
+      "detalhe": "Abrem caminho para o homem que não andava.",
+      "quadro": [
+        { "grupo": "corte", "em": "patio", "raio": 1.35, "olha": "paralitico", "bracos": "louvor" },
+        { "grupo": "rua", "em": "fora", "raio": 2.1, "olha": "paralitico" },
+        { "grupo": "vindos", "em": "rua", "raio": 3.0, "ordem": "roda", "olha": "paralitico" },
+        { "nome": "sob-1", "postura": "de-pe", "olha": "paralitico", "bracos": "gratidao" },
+        { "nome": "sob-2", "postura": "de-pe", "olha": "paralitico", "bracos": "louvor" },
+        { "nome": "sob-3", "postura": "de-pe", "olha": "paralitico", "bracos": "gratidao" },
+        { "nome": "sob-4", "postura": "de-pe", "olha": "paralitico", "bracos": "louvor" },
+        { "nome": "esq-1", "postura": "de-pe", "olha": "paralitico" },
+        { "nome": "esq-2", "postura": "de-pe", "olha": "paralitico" },
+        { "nome": "esq-3", "postura": "de-pe", "olha": "paralitico" },
+        { "nome": "soleira-1", "em": "longe-1", "olha": "paralitico" },
+        { "nome": "soleira-2", "em": "longe-2", "olha": "paralitico" },
+        { "nome": "dona", "olha": "paralitico", "bracos": "gratidao" }
+      ],
+      "falas": [
+        { "versiculo": "Mark.2.12", "trecho": "E logo ele se levantou, tomou o leito, e saiu na presença de todos," }
+      ],
+      "depois": [
+        { "versiculo": "Mark.2.12", "trecho": "de tal maneira, que todos ficaram admirados, e glorificaram a Deus, dizendo: Nunca vimos algo assim." },
+        { "narrativa": "Vocês carregaram o leito até aqui. Para casa, quem carrega sou eu.", "voz": "paralitico" },
+        { "narrativa": "E amanhã a gente volta. Tem um telhado para consertar.", "voz": "leito#1" }
+      ]
+    }
+  ],
+  "fim": { "texto": "Naquela tarde ele desceu a rua com o leito nas costas, e quem estava na porta de casa se levantou para ver.", "versiculo": "Mark.2.12", "trecho": "Nunca vimos algo assim.", "proxima": "mc-levi" },
+  "permanece": [
+    {
+      "nome": "paralitico",
+      "rotulo": "Homem do leito",
+      "figura": ["cordoeiro"],
+      "cor": 5,
+      "altura": 1.7,
+      "em": "escada",
+      "rumo": 273,
+      "olha": "ele",
+      "fala": "Quem fez o buraco conserta o buraco. Eu amasso o barro, olhe: com os pés. Faz oito anos que eu não sentia barro nos pés."
+    },
+    { "nome": "amigo-1", "rotulo": "Um dos quatro", "figura": ["estivador", "pescador"], "cor": 2, "em": "escada-2", "rumo": 93, "olha": "paralitico", "fala": "A ideia do telhado foi minha. A dona da casa já me perdoou. Quase." },
+    { "nome": "amigo-2", "rotulo": "Outro dos quatro", "figura": ["oleiro"], "cor": 3, "em": "telhado", "rumo": 329, "postura": "um-joelho" },
+    {
+      "nome": "dona",
+      "rotulo": "Dona da casa",
+      "figura": ["feirante"],
+      "cor": 4,
+      "altura": 1.6,
+      "em": "dona-fica",
+      "rumo": 138,
+      "olha": "ele",
+      "fala": "Todo mundo que passa pergunta pelo buraco. Eu mostro o remendo e conto a história inteira. Outra vez."
+    }
+  ]
+}

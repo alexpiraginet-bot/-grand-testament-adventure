@@ -148,7 +148,7 @@ final class RidingWorld {
         if !y.isFinite || y < Self.dry || abs(y - root) > along * Self.slope + Self.tolerance { return false }
         let low = min(root, y), high = max(root, y) + max(bodyHeight, tall)
         if fixed(x, z, r).contains(where: { $0.top > low && $0.bottom < high && contact(x, z, $0, r) != nil }) { return false }
-        if physics.home(at: Vec2(x, z)) != nil || physics.ceilingAt(x, z, feetY: low) < high { return false }
+        if physics.isInside(Vec2(x, z)) || physics.ceilingAt(x, z, feetY: low) < high { return false }
         // Swinging doors, beams of the market, foundations and ladders, over the whole height.
         let layers = max(1, Int(((high - low) / (2 * r)).rounded(.up)))
         for i in 0..<layers {

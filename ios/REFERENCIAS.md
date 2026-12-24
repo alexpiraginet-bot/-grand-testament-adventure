@@ -29,6 +29,19 @@ composição. **Quem decide o que existe é a tabela de fatos abaixo, não a ima
 de Cafarnaum do século I. O jogo escolhe uma leitura simples e não a apresenta como certeza. Sobre os tecidos, nenhuma
 fonte foi achada nesta pesquisa; as roupas seguem uma escolha de arte.
 
+## Onde cada missão acontece, e o que é incerto
+
+O texto de Marcos vem primeiro. O que ele não diz é escolha do jogo. As notas de arqueologia desta tabela foram escritas do
+que é de conhecimento geral, **sem consulta nova nesta etapa**; confira na fonte antes de publicá-las fora do jogo.
+
+| Passagem | O que o texto diz | O que o jogo escolheu |
+| --- | --- | --- |
+| Marcos 1:21-28, a sinagoga | em Cafarnaum, num sábado | Sala de basalto com bancos nas paredes e duas fileiras de colunas. Debaixo da sinagoga branca, que é posterior, há piso e muros de basalto; muitos os ligam ao século I, e há quem discorde. A sala do jogo é menor que a branca (cerca de 24 × 18 m) e fica a uns 80 m da casa de Simão, não a uns 30 m, por falta de espaço no plano da vila. Bancos e colunas seguem Gamla e Magdala. |
+| Marcos 1:35-39, o lugar deserto | "um lugar deserto", ainda escuro | O alto do morro a noroeste da vila, com o lago à vista. A tradição aponta a encosta de Tabgha; o texto não dá nome. |
+| Marcos 1:40-45, o leproso | nenhum lugar | A estrada ao norte da vila, na chuva. "Lepra" na Bíblia cobre várias doenças da pele; por isso o corpo mostra manchas pálidas e pano rasgado, e nada que assuste. |
+| Marcos 2:1-12, o telhado | "em casa", em Cafarnaum; os quatro abriram o telhado | Uma casa perto da praia, com vigas, junco e barro. O texto não diz como subiram: a escada de fora é escolha do jogo. Que o telhado foi remendado depois também. |
+| Marcos 3:13-19, o monte | "subiu ao monte", sem nome | Um ombro do morro a noroeste, com o lago inteiro à frente. A tradição fala do monte perto de Tabgha. Os nomes são os da passagem; o ofício e as frases de cada um são narrativa do jogo, e nada se diz do futuro de Judas além do próprio versículo. |
+
 ## Como os pedidos foram escritos
 
 Cada cena recebeu quatro blocos: o lugar com medidas, as pessoas e roupas, a luz e a lista do que **não** pode aparecer:

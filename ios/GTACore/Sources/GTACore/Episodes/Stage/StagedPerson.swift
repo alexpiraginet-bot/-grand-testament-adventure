@@ -28,7 +28,7 @@ public struct StageLook: Sendable {
     }
     private static func some(_ list: [String], _ n: Int) -> StageLook {
         var look = StageLook(palette: (n * 5 + 3) % 8, build: 0.96 + 0.09 * fraction(n * 7 + 1))
-        look.figures = [list[n % list.count], list[(n * 2 + 1) % 3]]
+        look.figures = [list[n % list.count], list[(n * 2 + 1) % 3], list[0]]
         return look
     }
     private static func fraction(_ n: Int) -> Double { let v = sin(Double(n) * 12.9898) * 43758.5453; return v - floor(v) }
@@ -80,6 +80,12 @@ public final class StagedPerson {
     public var isSolid = true
     /// A staff from the hand of `.staff` to the ground.
     public var hasStaff = false
+    /// How much room the people of the streets leave around him, in metres. nil is that of anybody.
+    public var berth: Double?
+    /// He lies on something that leans: how much lower his right side and his feet are, for each metre.
+    var slant = (side: 0.0, end: 0.0)
+    /// What suffering has left on him: a cold shade, dust, torn cloth, sores.
+    public var marks = BodyMarks()
     /// The group that he belongs to moves him.
     weak var gathering: Gathering?
     /// Whom he holds in his arms: these two do not make room for each other.
@@ -400,6 +406,7 @@ public final class StagedPerson {
         }
         var f = FigureState(at: Point3(pos, y: y), height: height, build: look.build, heading: heading, speed: isCarried ? speed : speed, stride: stride, time: time, look: gaze)
         f.isNear = isNear
+        f.slant = slant
         f.gesture = cargo != nil ? .carry : isBusy && speed < 0.2 ? .work : talking > 0 ? .greet : .idle
         f.load = cargo != nil
         f.manner = manner
@@ -444,6 +451,7 @@ public final class StagedPerson {
         if let cargo, let frame = actor.basket { basket = DrawnBasket(kind: cargo, level: actor.level < 3 ? 1 : 2, transform: actor.root * frame) }
         var p = DrawnPerson(id: id, figure: figure, palette: look.palette, position: Point3(pos, y: y), heading: heading, level: actor.level, root: actor.root, basket: basket)
         p.fade = Float(fade)
+        p.marks = marks
         return p
     }
 }

@@ -36,6 +36,8 @@ public struct DrawnPerson: Sendable {
     public var tool: DrawnTool?
     /// Below 1 while he comes into view from far away.
     public var fade: Float = 1
+    /// What suffering has left on the body and the clothes of somebody of a scene.
+    public var marks = BodyMarks()
     /// The original drops the shadow of the farthest level.
     public var castsShadow: Bool { level < 3 }
 }

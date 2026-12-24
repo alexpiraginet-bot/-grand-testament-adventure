@@ -91,6 +91,15 @@ public final class StreetTalk {
         if old == nil || familiar { fresh.append(voice(familiar ? "recognise" : "greet", r)) }
     }
 
+    /// Instead of his usual words he has something to tell.
+    func tell(_ line: SpokenLine, _ r: Resident, _ seconds: Double) {
+        let isNew = met[r.id] == nil
+        met[r.id] = now
+        queue = [(line, now, now + seconds)]
+        answer = nil
+        fresh.append(voice(isNew ? "greet" : "recognise", r))
+    }
+
     /// The answer to a gift.
     func thank(_ line: SpokenLine, _ r: Resident, _ seconds: Double) {
         met[r.id] = now

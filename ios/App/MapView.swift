@@ -39,7 +39,7 @@ struct MapSheet {
         houses = world.physics.homes.map { h in
             let b = h.plan
             return (Vec2(b.x, b.z), Self.corners(b, b.w / 2, b.d / 2))
-        }
+        } + world.physics.halls.map { (Vec2($0.plan.x, $0.plan.z), Self.corners($0.plan, $0.plan.w / 2, $0.plan.d / 2)) }
         stalls = (game.market?.stations ?? []).filter { $0.kind != .seat }.map { s in (Vec2(s.x, s.z), Self.corners(s, 1.1, 0.8)) }
         routes = world.routes
     }

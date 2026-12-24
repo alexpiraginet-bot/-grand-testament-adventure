@@ -6,16 +6,21 @@ final class HouseOfSimon: EpisodeScene {
     /// Whom she serves, one after the other, and the oven between them.
     private static let round = ["simao", "joao", "andre", "tiago"]
     private var served = 0, pause = 2.5, isBack = true
+    /// What his torment has left on the man whom the brother brings: a cold shade, dust, torn cloth.
+    private static let bound = BodyMarks(gloom: 0.6, dirt: 0.5, torn: 0.55), freed = BodyMarks(dirt: 0.3, torn: 0.55)
+    private var isFreed: Bool { play.state.done.contains("atormentado") }
 
     override func began(_ step: EpisodeStep, isSudden: Bool) {
         // Shut until somebody of the house hears them. The later steps go in and out of it.
         if step.id != "caminho" { door("esteira", open: true, isSudden: isSudden) }
         if step.id == "noite" || step.id == "porta" { lamp("esteira", isLit: true) }
         // The two are together again after the mission has been taken up in the middle.
-        if isSudden, play.state.done.contains("atormentado") { reunite() }
+        if isSudden, isFreed { reunite() }
+        if isSudden || step.id == "porta" { play["atormentado"]?.marks = isFreed ? Self.freed : Self.bound }
     }
 
     override func update(_ dt: Double, _ step: EpisodeStep) {
+        if isFreed, let man = play["atormentado"] { man.marks = man.marks.mixed(with: Self.freed, 1 - exp(-dt * 0.8)) }
         guard step.id == "mesa", play.phase == .play, let her = play["sogra"], her.isUp, !her.isGoing else { return }
         pause -= dt
         guard pause <= 0 else { return }

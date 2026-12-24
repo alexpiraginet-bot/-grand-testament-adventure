@@ -58,6 +58,22 @@ public final class EpisodePlay {
     public func choice(_ step: String) -> String? { state.facts["escolha:" + step] }
     /// Puts lines after those that are waiting.
     public func say(_ more: [EpisodeLine]) { lines += more.compactMap { try? episode.words($0) } }
+    /// For some seconds the picture shows something else than him, seen from there. Whoever turns the camera has it back at once.
+    public func show(from eye: Point3, to target: Point3, fov: Double = 46, seconds: Double) { shot = (CameraPose(eye: eye, target: target, fov: fov), seconds, 0) }
+    public func endShot() { shot = nil }
+    private var shot: (pose: CameraPose, left: Double, age: Double)?
+    /// What the scene shows now. In an upright picture the same width is seen.
+    func sight(aspect: Double) -> CameraPose? {
+        guard var pose = shot?.pose else { return nil }
+        if aspect < 1 { pose.fov = min(84, 2 * atan(tan(pose.fov * .pi / 360) * 1.75) * 180 / .pi) }
+        return pose
+    }
+    private func watch(_ dt: Double) {
+        guard var s = shot else { return }
+        s.age += dt
+        s.left -= dt
+        shot = s.left <= 0 || s.age > 0.35 && game.lookIdle < 0.05 ? nil : s
+    }
     /// Everything has been said.
     public var isQuiet: Bool { line == nil && lines.isEmpty }
     /// The step is done now.
@@ -76,6 +92,7 @@ public final class EpisodePlay {
         for i in 0..<state.step { replay(s.passos[i], done: s.passos[i].alvos.map(\.quem), isPast: true) }
         if isNew { say(s.abertura); title = 4.6 }
         begin(isSudden: true, moves: moves)
+        if !isNew { game.settleLight() }
     }
 
     private func replay(_ p: EpisodeStep, done: [String], isPast: Bool) {
@@ -203,6 +220,7 @@ public final class EpisodePlay {
 
     func update(_ dt: Double) {
         title = max(0, title - dt)
+        watch(dt)
         speak(dt)
         let p = step
         scene.update(dt, p)
@@ -325,6 +343,7 @@ public final class EpisodePlay {
         close()
     }
     private func close() {
+        shot = nil
         if let pinned, game.pin == pinned { game.pin = nil }
         if caring != nil { game.care.reset() }
         for l in litters.values { stage.remove(l) }
@@ -398,6 +417,7 @@ public final class EpisodePlay {
         case .bencao: return "Abençoar"
         case .partir: return "Partir o pão"
         case .orar: return "Orar"
+        case .ensinar: return "Ensinar"
         case .erguer: return "Tomar pela mão"
         case .mao, .maos, nil: return part == "mao-direita" || part == "mao-esquerda" ? "Tomar pela mão" : "Impor as mãos"
         }
@@ -406,6 +426,7 @@ public final class EpisodePlay {
         switch g {
         case .ordem: return "hand.raised.fill"
         case .orar: return "hands.sparkles.fill"
+        case .ensinar: return "text.bubble.fill"
         case .partir: return "takeoutbag.and.cup.and.straw.fill"
         default: return "hand.point.up.braille.fill"
         }
@@ -476,6 +497,7 @@ public final class EpisodePlay {
         case .bencao: return .bless
         case .partir: return .breakBread
         case .orar: return .pray
+        case .ensinar: return .teach
         }
     }
     private func gesture(_ p: EpisodeStep) {

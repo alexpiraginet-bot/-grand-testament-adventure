@@ -41,6 +41,10 @@ open class EpisodeScene {
         guard let id = house(place)?.id, let door = game.world.physics.doors[id], door.open != open else { return }
         if isSudden { game.world.physics.set(id, open: open) } else { _ = game.world.physics.toggle(id, from: game.hero.pos) }
     }
+    /// Hens or donkeys of those who are here, away from the houses. They stay, as all animals do.
+    public func animals(_ kind: AnimalKind, _ place: String, radius: Double = 1.6, facing: Double = 0) {
+        if let at = play.place(place) { game.animals?.settle(kind, at: at, radius: radius, facing: facing) }
+    }
     public func lamp(_ place: String, isLit: Bool) { if let id = house(place)?.id { game.life.light(id, isLit) } }
 
     /// The step begins. Its marks are already set. `isSudden`: the mission opens here, so everybody is in his place at once.
@@ -81,10 +85,14 @@ open class StreetScene {
     open func update(_ dt: Double, isFree: Bool) {}
     open func offers() -> [SceneOffer] { [] }
     open func took(_ offer: String) {}
+    /// What the button says while his hands are at work for this scene. As long as the finger stays on it, `game.isHolding` is true.
+    open var grip: SceneOffer? { nil }
     /// Places for the map and the round radar.
     open var pins: [MapPin] { [] }
     /// The words of the moment: a verse, or the game. nil shows nothing.
     open var line: SpokenWords? { nil }
+    /// What a neighbour of the streets answers to a greeting instead of his usual words. nil: he knows nothing.
+    open func hearsay(_ r: Resident) -> String? { nil }
     /// What is remembered in the save. Begin the key with the name of the class.
     public func recall(_ key: String) -> String? { game.episodes?.record[key] }
     public func remember(_ key: String, _ value: String?) { game.episodes?.record[key] = value }

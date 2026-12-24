@@ -19,7 +19,7 @@ struct FrameUniforms {
     var air = Float4(1, 0, 1, 0), weather = Float4(0, 0, 0, 0), roof = Float4(0, 0, 0, 0)
     var porch = Float4(0, 0, 0, 0), yard = Float4(0, 0, 0, 0), eaves = Float4(0, 0, 0, 0)
     var noon = Float4(-0.7869, 0.5798, -0.2112, 0), dusk = Float4(-0.9094, 0.2387, 0.3410, 0), moon = Float4(0.6130, 0.2473, 0.7504, 0)
-    var doorway = Float4(0, 0, 0, 0), daylight = Float4(0, 0, 0, 0), grace = Float4(0, 0, 0, 0)
+    var doorway = Float4(0, 0, 0, 0), daylight = Float4(0, 0, 0, 0), grace = Float4(0, 0, 0, 0), blaze = Float4(0, 0, 0, 0)
 
     /// Metres from the hero to the edge of each map of shadows, as in `sunlight` of Shaders.metal.
     static let halves: [Float] = [24, 110]

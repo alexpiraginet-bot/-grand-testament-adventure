@@ -32,6 +32,10 @@ public struct StagePicture {
     public var joints: [Int: [Mat4]] = [:]
     public var cords: [CordSegment] = []
     public var lamps: [StageLamp] = []
+    /// The cold shade and the dust around those who are tormented.
+    public var glooms: [Gloom] = []
+    /// The roof that is open now, or was mended.
+    public var hatch: RoofHatch?
     public init() {}
 }
 
@@ -40,7 +44,32 @@ public struct StageLamp: Sendable {
     /// The ground under its foot.
     public let at: Point3
     public let heading: Double
-    static let radius = 0.2
+    /// 0 burns quietly, 1 is a flame that ducks and almost dies, as if somebody kept passing before it.
+    public var unrest = 0.0
+    /// A fire of wood on the ground instead of a lamp on its stand.
+    public var isFire = false
+    var radius: Double { isFire ? 0.4 : 0.2 }
+
+    /// The stones around a fire and the wood in it.
+    var hearth: [CordSegment] {
+        let stones: [UInt32] = [0x77716a, 0x625d58, 0x8a837a], wood: [UInt32] = [0x3a2c22, 0x54402f, 0x2a211b]
+        func at(_ a: Double, _ r: Double, _ up: Double) -> Point3 { Point3(x: self.at.x + sin(a) * r, y: self.at.y + up, z: self.at.z - cos(a) * r) }
+        // Each stone is thick in the middle and thin at both ends, so that none of them looks sawn.
+        var out = (0..<11).flatMap { i -> [CordSegment] in
+            let a = Double(i) * 2 * .pi / 11 + 0.05 * sin(Double(i) * 5.1), r = 0.37 + 0.025 * sin(Double(i) * 3.3), thick = 0.056 + 0.016 * sin(Double(i) * 7.7)
+            let half = 0.2 + 0.03 * sin(Double(i) * 2.9)
+            let color = colorBytes(stones[i % 3]), far = r + 0.02 * sin(Double(i) * 4.1)
+            func piece(_ from: Double, _ to: Double, _ size: Double) -> CordSegment {
+                CordSegment(at(a + half * from, mix(r, far, from / 2 + 0.5), thick * 0.45), at(a + half * to, mix(r, far, to / 2 + 0.5), thick * 0.5), thick * size, color: color)
+            }
+            return [piece(-0.95, -0.4, 0.62), piece(-0.7, 0.2, 0.88), piece(-0.45, 0.5, 1), piece(0.1, 0.75, 0.85), piece(0.45, 0.96, 0.58)]
+        }
+        for i in 0..<7 {
+            let a = Double(i) * 2.39 + 0.4, long = 0.25 + 0.05 * sin(Double(i) * 4.3)
+            out.append(CordSegment(at(a, long, 0.03 + 0.012 * Double(i % 3)), at(a + .pi + 0.5, 0.07, 0.13 + 0.016 * Double(i)), 0.019 + 0.006 * Double(i % 3), color: colorBytes(wood[i % 3])))
+        }
+        return out
+    }
 }
 
 public final class Stage {
@@ -54,6 +83,10 @@ public final class Stage {
     public private(set) var litters: [Litter] = []
     public private(set) var mats: [Mat] = []
     public private(set) var lamps: [String: StageLamp] = [:]
+    /// A scene opens the roof of a house, and has it mended. Feet and rain do not know it.
+    public var hatch: RoofHatch?
+    /// Things of wood and reed that scenes leave on the ground or in the hands of somebody, made anew in every picture.
+    private var things: [String: () -> [CordSegment]] = [:]
     public private(set) var picture = StagePicture()
     /// The figures whose close-up is loaded.
     var portraits: Set<String> = []
@@ -75,7 +108,7 @@ public final class Stage {
         var number = -1001 - Int(name.utf8.reduce(UInt32(2_166_136_261)) { ($0 ^ UInt32($1)) &* 16_777_619 } % 900_000)
         while people.contains(where: { $0.id == number }) { number -= 1 }
         let p = Vec2(p.x, p.z), who = StagedPerson(name: name, id: number, look: look, figure: body, at: p, y: y ?? ground.floor(p.x, p.z), heading: heading, posture: posture, bearings: bearings)
-        if posture == .stooped { who.upright = .stooped }
+        if posture == .stooped || posture == .bent { who.upright = posture }
         if let y { who.rests(on: y, over: ground.floor(p.x, p.z)) }
         if !isSudden { who.fade = 0 }
         people.append(who)
@@ -88,7 +121,7 @@ public final class Stage {
         if isSudden { who.fade = 0 }
         if who.fade <= 0 { people.removeAll { $0 === who } }
     }
-    public func clear() { (people, gatherings, litters, mats, lamps, picture) = ([], [], [], [], [:], StagePicture()) }
+    public func clear() { (people, gatherings, litters, mats, lamps, things, picture) = ([], [], [], [], [:], [:], StagePicture()) }
 
     public func gather(_ people: [StagedPerson]) -> Gathering {
         let g = Gathering(people, ground) { [unowned self] in
@@ -104,10 +137,16 @@ public final class Stage {
     }
     public func lay(_ mat: Mat) { mats.append(mat) }
     public func lift(_ mat: Mat) { mats.removeAll { $0 === mat } }
-    /// Puts a burning lamp there, or takes it away with nil.
+    /// Puts a burning lamp there, or takes it away with nil. A name of a script that begins with “fogo” is a fire of wood.
     public func lamp(_ name: String, at p: Vec2?, y: Double? = nil, heading: Double = 0) {
         lamps[name] = p.map { StageLamp(at: Point3($0, y: y ?? ground.floor($0.x, $0.z)), heading: heading) }
+        lamps[name]?.isFire = name.split(separator: "/").last?.hasPrefix("fogo") == true
     }
+    /// How restlessly a lamp burns.
+    public func disturb(_ name: String, _ unrest: Double) { lamps[name]?.unrest = clamp(unrest) }
+    /// A staff that was left, a mat under an arm. The closure is asked after the bodies of the picture stand; nil takes it away.
+    func put(_ name: String, _ thing: (() -> [CordSegment])?) { things[name] = thing }
+    func has(_ name: String) -> Bool { things[name] != nil }
     /// A stretcher with the four who carry it and the one who lies on it.
     public func litter(_ bearers: [StagedPerson], with patient: StagedPerson?, at p: Vec2, heading: Double, isUp: Bool) -> Litter {
         let l = Litter(bearers, patient, ground, at: p, heading: heading, isUp: isUp)
@@ -153,15 +192,19 @@ public final class Stage {
     }
 
     /// Where they stand, for those who walk around them.
-    var bodies: [Companion] { people.filter { $0.isSolid && !$0.isLeaving }.map { Companion(pos: $0.pos, radius: $0.posture.isLow ? 0.42 : 0.33) } }
+    /// What the people of the streets walk around: those of the scenes and the fires on the ground.
+    var bodies: [Companion] {
+        people.filter { $0.isSolid && !$0.isLeaving }.map { Companion(pos: $0.pos, radius: $0.berth ?? ($0.posture.isLow ? 0.42 : 0.33)) }
+            + lamps.values.filter(\.isFire).map { Companion(pos: Vec2($0.at.x, $0.at.z), radius: 0.5) }
+    }
     /// Somebody of a scene stands or lies there.
     func occupied(_ x: Double, _ z: Double, radius: Double, but who: StagedPerson? = nil) -> Bool {
-        if lamps.values.contains(where: { hypot($0.at.x - x, $0.at.z - z) < radius + StageLamp.radius }) { return true }
+        if lamps.values.contains(where: { hypot($0.at.x - x, $0.at.z - z) < radius + $0.radius }) { return true }
         return somebody(x, z, radius, who)
     }
     /// A lamp, or somebody who sits, lies or is carried there and does not step aside.
     func isFixed(_ x: Double, _ z: Double, radius: Double, but who: StagedPerson?) -> Bool {
-        lamps.values.contains { hypot($0.at.x - x, $0.at.z - z) < radius + StageLamp.radius }
+        lamps.values.contains { hypot($0.at.x - x, $0.at.z - z) < radius + $0.radius }
             || people.contains { p in p.isSolid && !p.isLeaving && p !== who && (p.posture.isLow || p.isCarried) && squared(p.pos, Vec2(x, z)) < (radius + 0.34) * (radius + 0.34) }
     }
     private func somebody(_ x: Double, _ z: Double, _ radius: Double, _ who: StagedPerson?) -> Bool {
@@ -171,7 +214,7 @@ public final class Stage {
     func blocks(_ x: Double, _ z: Double, from q: Vec2, but who: StagedPerson?) -> Bool {
         let to = Vec2(x, z)
         for l in lamps.values {
-            let foot = Vec2(l.at.x, l.at.z), d = squared(foot, to), r = StageLamp.radius + 0.26
+            let foot = Vec2(l.at.x, l.at.z), d = squared(foot, to), r = l.radius + 0.26
             if d < r * r && d < squared(foot, q) - 1e-9 { return true }
         }
         return people.contains { p in
@@ -200,8 +243,11 @@ public final class Stage {
 
     /// Nobody is there: nothing is drawn.
     func rest() {
-        if !picture.people.isEmpty || !picture.cords.isEmpty || picture.lamps.count != lamps.count { picture = StagePicture() }
+        if !picture.people.isEmpty || !picture.cords.isEmpty || !things.isEmpty || picture.lamps.count != lamps.count { picture = StagePicture() }
         picture.lamps = Array(lamps.values)
+        for l in lamps.values where l.isFire { picture.cords += l.hearth }
+        picture.hatch = hatch
+        for t in things.values { picture.cords += t() }
     }
 
     /// After the hero has moved. With `dt` 0 nobody moves.
@@ -219,7 +265,7 @@ public final class Stage {
         // One of them at a time looks for a way.
         var isThinking = false
         if !people.isEmpty { turn = (turn + 1) % people.count }
-        let near = others + [Companion(pos: at, radius: 0.42)] + lamps.values.map { Companion(pos: Vec2($0.at.x, $0.at.z), radius: StageLamp.radius) }
+        let near = others + [Companion(pos: at, radius: 0.42)] + lamps.values.map { Companion(pos: Vec2($0.at.x, $0.at.z), radius: $0.radius) }
         for k in people.indices {
             let p = people[(k + turn) % people.count]
             var around = near.filter { squared($0.pos, p.pos) < 2.6 }
@@ -248,9 +294,13 @@ public final class Stage {
             picture.people.append(p.drawn)
             picture.joints[p.id] = p.actor.staged
             if p.hasStaff { picture.cords += staff(of: p) }
+            if p.marks.gloom > 0.02 { picture.glooms.append(Gloom(of: p, ground)) }
         }
+        for t in things.values { picture.cords += t() }
         for m in mats where distance(m.at, seen) < 45 { picture.cords += m.cords }
         picture.lamps = Array(lamps.values)
+        for l in lamps.values where l.isFire { picture.cords += l.hearth }
+        picture.hatch = hatch
         for l in litters where distance(l.pos, seen) < 60 { picture.cords += l.cords }
     }
 
@@ -311,6 +361,8 @@ public final class Litter {
     var leavesAtGoal = false
     /// The bearers leave it: it hangs, stands or sinks where the scene puts it.
     public private(set) var isHeld = true
+    /// On ropes one corner may sink: metres that the edge of its right side and its front end are lower for each metre from the middle.
+    public var tilt = (side: 0.0, end: 0.0)
 
     init(_ bearers: [StagedPerson], _ patient: StagedPerson?, _ ground: StageGround, at p: Vec2, heading: Double, isUp: Bool) {
         (self.bearers, self.patient, self.ground, pos, self.heading) = (bearers, patient, ground, p, heading)
@@ -345,6 +397,7 @@ public final class Litter {
     /// For a scene that lowers it by ropes, over a wall or through a roof: the bearers stay where they are.
     public func hang(at p: Vec2, y: Double, heading: Double) {
         if isHeld { isHeld = false; for b in bearers { b.isCarried = false } }
+        (goal, path, search, lowersAtGoal, speed) = (nil, [], nil, false, 0)
         (pos, self.y, self.heading, lift, liftGoal) = (p, y, heading, 0, 0)
     }
     /// Who carried it is free again, and who lay on it lies on the ground.
@@ -353,9 +406,12 @@ public final class Litter {
         patient?.isCarried = false
     }
 
+    /// Where a rope is tied: 0 and 1 at the feet, right and left, 2 and 3 at the head.
+    func knot(_ i: Int) -> Point3 { corner(i % 2 == 0 ? Self.half : -Self.half, i < 2 ? 0.92 : -0.92, 0.02) }
+
     private func corner(_ side: Double, _ end: Double, _ up: Double = 0) -> Point3 {
         let f = Vec2(sin(heading), -cos(heading)), r = Vec2(cos(heading), sin(heading))
-        return Point3(x: pos.x + r.x * side + f.x * end, y: y + lift + up, z: pos.z + r.z * side + f.z * end)
+        return Point3(x: pos.x + r.x * side + f.x * end, y: y + lift + up - tilt.side * side - tilt.end * end, z: pos.z + r.z * side + f.z * end)
     }
 
     func update(_ dt: Double) {
@@ -398,15 +454,26 @@ public final class Litter {
                 b.reach(i % 2 == 0, to: corner(side * Self.half, end * 0.98, 0.0), fingers: SIMD3(0, -1, 0), elbow: SIMD3(0, 0, 1))
             }
         }
-        if let p = patient, !p.posture.isLow { p.isCarried = false; patient = nil }
+        if let p = patient, !p.posture.isLow { p.isCarried = false; p.slant = (0, 0); patient = nil }
         if let patient {
             let f = Vec2(sin(heading), -cos(heading))
             // His feet go first, his hips are a little behind the middle.
+            patient.slant = tilt
             patient.carry(to: Vec2(pos.x - f.x * 0.02, pos.z - f.z * 0.02), y: y + lift + 0.012, heading: heading, dt)
         }
         let wood = colorBytes(0x7d6141)
         cords = [-1.0, 1.0].map { CordSegment(corner($0 * Self.half, -Self.length / 2), corner($0 * Self.half, Self.length / 2), 0.024, color: wood) }
         cords += [-0.86, 0.86].map { CordSegment(corner(-Self.half, $0), corner(Self.half, $0), 0.017, color: wood) }
-        cords += Mat.reeds(corner(0, 0, 0.012), heading: heading, length: 1.8, width: 0.62, sag: lift > 0.1 ? 0.035 : 0.004)
+        cords += Mat.reeds(corner(0, 0, 0.012), heading: heading, length: 1.8, width: 0.62, sag: lift > 0.1 ? 0.035 : 0.004).map { c in
+            guard tilt.side != 0 || tilt.end != 0 else { return c }
+            func sunk(_ x: Float, _ z: Float) -> Float {
+                let dx = Double(x) - pos.x, dz = Double(z) - pos.z
+                return Float(tilt.side * (dx * cos(heading) + dz * sin(heading)) + tilt.end * (dx * sin(heading) - dz * cos(heading)))
+            }
+            var c = c
+            c.ay -= sunk(c.ax, c.az)
+            c.by -= sunk(c.bx, c.bz)
+            return c
+        }
     }
 }

@@ -48,7 +48,7 @@ public struct Cafarnaum {
         let free = RoofLadder.yards(homes) + StoneWalls.lanes((solids?.stones ?? []).map(Obstacle.init(baked:)))
         furnishing = solids.map { [galilee, homes, home] in Furnishing(t, $0, homes: lots, routes: routes, free: free, dwellings: homes, galilee: galilee, home: home) }
         let physics = VillagePhysics(t, homes: homes + (galilee?.homes ?? []), extras: ((solids?.village ?? []) + (solids?.trees ?? [])).map(Obstacle.init(baked:))
-            + (galilee?.stations.flatMap(\.colliders) ?? []) + (furnishing?.dressing.solids ?? []))
+            + (galilee?.stations.flatMap(\.colliders) ?? []) + (furnishing?.dressing.solids ?? []), halls: furnishing?.dressing.halls ?? [])
         self.physics = physics
         ports = galilee == nil ? [] : RegionalPort.plans(height: { t.heightAt($0, $1) }, blocked: { physics.blocked($0, $1) },
                                                          seatOffset: Floatation.station * SkiffPilot.berth.scale)
@@ -120,6 +120,8 @@ public final class GameSimulation {
     public let motion = Traversal()
     public internal(set) var missions = MissionState()
     public internal(set) var save: Save
+    /// The finger stays on the button.
+    public internal(set) var isHolding = false
     public internal(set) var target: ActionTarget?
     public var action: Action? { target?.action }
     /// The things that can be pushed, taken and thrown, and the people of the streets. Tests of the bare world have neither.
@@ -203,6 +205,15 @@ public final class GameSimulation {
     public internal(set) var light = DayLight()
     /// The hour, the days and his house.
     public let home: HomeLife
+    /// How fast the light goes over to the next hour. 1 takes two seconds; a scene can let the day break slowly.
+    var dayPace = 1.0
+    /// The light of this hour at once, when he opens the game in the middle of a scene.
+    func settleLight() {
+        if home.isFixed { light = DayLight(life.period); return }
+        if home.clock.isRunning || home.clock.period != life.period { home.clock.skip(to: DayClock.hour(of: life.period)) }
+        home.known = life.period
+        light = DayCourse.light(at: home.clock.hour)
+    }
     /// Wind, clouds and rain. With `hasWeather` off it is always the breeze for which the original was made.
     public var climate = Climate() { didSet { swell.chop = climate.air.chop } }
     /// Height of the waves now, for what was made before the weather.
@@ -404,7 +415,7 @@ public final class GameSimulation {
         }, notice: { [unowned self] in self.life.say($0, $1) }, hold: { [unowned self] in self.visit?.drawing($0) }))
         visit = crowd.map { crowd in
             WellVisit(hero, crowd.people, crowd.guide, .init(clear: { physics.clearLine($0, $1) }, free: { [unowned self] p in
-                !physics.blocked(p.x, p.z) && physics.home(at: p) == nil && world.deck(p.x, p.z) == nil && self.region?.blocked(p.x, p.z, self.ride) != true && self.animals?.occupied(p.x, p.z, radius: 0.34) != true
+                !physics.blocked(p.x, p.z) && !physics.isInside(p) && world.deck(p.x, p.z) == nil && self.region?.blocked(p.x, p.z, self.ride) != true && self.animals?.occupied(p.x, p.z, radius: 0.34) != true
             }, notice: { [unowned self] in self.life.say($0, $1) }, say: { [unowned self] in self.talk.say($0, $1, self.hero) }, hush: { [unowned self] in self.talk.clear() }))
         }
         wellCamera = WellCamera(.init(ray: { [unowned self] in min(physics.cameraRay($0, $1, radius: $2), self.handwork?.bench.ray($0, $1, $2) ?? 1) },
@@ -515,6 +526,7 @@ public final class GameSimulation {
         brushed = 0
         look(input, dt)
         let playing = missions.phase != .intro
+        isHolding = playing && input.actionHeld
         let jump = prepare(dt, input), space = travel(playing)
         seekPath()
         float(dt)

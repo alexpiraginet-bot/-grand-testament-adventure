@@ -25,6 +25,7 @@
     "canto-3": [-13.6, 241.3],
     "canto-4": [-13.72, 244.72],
     "praca": [-8.09, 241.92],
+    "fogo-da-rua": [-7.3, 246.9],
     "diante": [-10.83, 243.03],
     "maca-ao-chao": [-10.43, 241.33],
     "fundo": [-11.4, 232.6],
@@ -143,6 +144,7 @@
       "quadro": [
         { "nome": "sogra", "em": "canto-4", "olha": "porta", "bracos": "soltos" },
         { "lampada": "porta", "em": "luz-da-porta" },
+        { "lampada": "fogo-da-rua", "em": "fogo-da-rua" },
         { "nome": "simao", "em": "canto-1", "rumo": 80 },
         { "grupo": "cidade", "rotulo": "Vizinho", "quantos": 16, "elenco": 3, "de": "rua-norte", "em": "praca", "raio": 3.0, "aberto": 259.7, "olha": "ele", "passo": 1.5 },
         { "nome": "idosa", "rotulo": "Idosa", "figura": ["matriarca", "feirante"], "cor": 6, "altura": 1.52, "de": "rua-sul", "em": "parede-1", "postura": "curvado", "cajado": true, "olha": "ele", "passo": 1.3 },

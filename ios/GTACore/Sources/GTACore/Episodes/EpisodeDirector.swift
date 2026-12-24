@@ -21,6 +21,8 @@ public final class EpisodeDirector {
     private var skyBefore: Weather?
     /// The four are with him from the first mission of a visit on.
     private(set) var isTogether = false
+    /// The verses on which the healings of the streets rest: ios/Dados/missoes/textos/ruas.json. Without them the streets quote nothing.
+    public var words: Passage?
 
     init(_ game: GameSimulation, book: [Episode], _ record: EpisodeRecord) { (self.game, self.book, self.record) = (game, book, record) }
     func openStreets() { streets = Ruas.scenes.map { $0.init(game) } }
@@ -120,7 +122,10 @@ public final class EpisodeDirector {
         keepers[id] = nil
         clear(id)
     }
-    private func center(_ e: Episode) -> Vec2 { e.script.permanece.lazy.compactMap { $0.em.flatMap(e.at) }.first ?? e.script.inicio.at }
+    /// How far he is from the nearest place where something of this mission has stayed: some have people in two villages or on a hill.
+    private func away(_ e: Episode) -> Double {
+        e.script.permanece.compactMap { $0.em.flatMap(e.at) }.map { distance($0, game.hero.pos) }.min() ?? distance(e.script.inicio.at, game.hero.pos)
+    }
 
     // MARK: Every frame
 
@@ -134,7 +139,7 @@ public final class EpisodeDirector {
         if looked > 0 { return }
         looked = 0.6
         for e in book where isLived(e.id) && play?.episode.id != e.id {
-            let away = distance(center(e), game.hero.pos)
+            let away = self.away(e)
             if keepers[e.id] == nil, away < 78 { remain(e, isSudden: away > 20) } else if keepers[e.id] != nil, away > 105 { dismiss(e.id) }
         }
     }
@@ -182,6 +187,11 @@ public final class EpisodeDirector {
         return (first, last)
     }
 
+    /// While his hands are at work: the scene of the streets that they serve may keep the button.
+    func grips() -> [ActionTarget] {
+        streets.enumerated().compactMap { i, s in s.grip.flatMap { here($0, "r\(i):") } }
+    }
+
     func use(_ id: String) {
         guard let cut = id.firstIndex(of: ":") else { return }
         let kind = id[..<cut], rest = String(id[id.index(after: cut)...])
@@ -202,6 +212,8 @@ public final class EpisodeDirector {
 
     /// The words of the moment, of the mission or of the streets.
     public var line: SpokenWords? { play?.line ?? streets.lazy.compactMap(\.line).first }
+    /// What somebody of the streets has heard, for him who greets him.
+    func hearsay(_ r: Resident) -> String? { streets.lazy.compactMap { $0.hearsay(r) }.first }
     /// Where missions begin, for the map.
     public var starts: [(episode: Episode, isLived: Bool)] { book.map { ($0, isLived($0.id)) } }
     /// Marks of the people of the streets.

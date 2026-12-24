@@ -103,7 +103,8 @@ extension GameSimulation {
                 did(Deed(id: "work:take-prop"))
             }
         case .talk(let id):
-            if let r = people?.crowd.greet(id) { talk.greet(r, label: StreetCrowd.label(r)) }
+            guard let r = people?.crowd.greet(id) else { break }
+            if let news = episodes?.hearsay(r) { talk.tell(SpokenLine(speaker: StreetCrowd.label(r), text: news), r, readingTime(news)) } else { talk.greet(r, label: StreetCrowd.label(r)) }
         case .gift(let id):
             if let r = people?.crowd.greet(id), let line = market?.offer(StreetCrowd.label(r)) {
                 talk.thank(line, r, 4.1)
@@ -136,7 +137,7 @@ extension GameSimulation {
     /// What he can do here, with the people of the lake. The basket within reach comes first, an offer of help comes last.
     func candidates() -> [ActionTarget] {
         neighbours?.look(waterContext, ride?.others, time: time)
-        if care.isActive { return [] }
+        if care.isActive { return episodes?.grips() ?? [] }
         let scene: (first: [ActionTarget], last: [ActionTarget]) = hasFreeHands && !draw.isActive ? episodes?.targets() ?? ([], []) : ([], [])
         if let list = exclusive() { return scene.first + list + scene.last }
         return scene.first + around() + scene.last
@@ -190,6 +191,10 @@ extension GameSimulation {
         if let label = rest.leaveLabel { targets.insert(here(.standUp, label), at: 0) }
         targets += bedTargets(alone: false)
         targets += life.targets(hero.pos) + (market?.targets(hero.pos) ?? []).filter { t in rest.station.map { t.action != .station($0) } ?? true }
+        // Nobody sells while the street sleeps. The well and the benches are there all night.
+        if let market, people?.crowd.isAsleep == true {
+            targets.removeAll { if case .station(let id) = $0.action { return ![.well, .seat].contains(market.stations[id].kind) } else { return false } }
+        }
         targets += (handwork?.targets(hero, speed: pace) ?? []) + (fishing?.targets(hero.pos) ?? [])
         if fishing?.isActive != true { targets += (ride?.targets(hero.pos) ?? []).map { here(.ride($0.action), $0.label) } }
         targets += hoists.map { ActionTarget(action: .hoist($0.id), kind: .act, label: $0.label, anchor: Vec2($0.at.x, $0.at.z), height: feet, reached: true) }

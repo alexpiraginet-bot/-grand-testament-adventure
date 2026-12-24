@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The passages of the fifteen missions, copied whole from the Bíblia Livre.
+"""The passages of the sixteen missions, copied whole from the Bíblia Livre.
 
     python -I ios/tools/gerar-missoes.py [path-to-biblia-conectada] [--conferir]
 
@@ -25,7 +25,8 @@ BOOKS = {"Mark": ("MAR", "marcos")}
 MISSIONS = [
     ("mc-sinagoga", "Mark", 1, 21, 28), ("mc-sogra", "Mark", 1, 29, 34), ("mc-deserto", "Mark", 1, 35, 39),
     ("mc-leproso", "Mark", 1, 40, 45), ("mc-telhado", "Mark", 2, 1, 12),
-    ("mc-levi", "Mark", 2, 13, 17), ("mc-mao", "Mark", 3, 1, 6), ("mc-semeador", "Mark", 4, 1, 20),
+    ("mc-levi", "Mark", 2, 13, 17), ("mc-mao", "Mark", 3, 1, 6), ("mc-monte", "Mark", 3, 13, 19),
+    ("mc-semeador", "Mark", 4, 1, 20),
     ("mc-tempestade", "Mark", 4, 35, 41), ("mc-sepulcros", "Mark", 5, 1, 20),
     ("mc-manto", "Mark", 5, 24, 34), ("mc-paes", "Mark", 6, 30, 44), ("mc-sobre-o-mar", "Mark", 6, 45, 52),
     ("mc-decapolis", "Mark", 7, 31, 37), ("mc-betsaida", "Mark", 8, 22, 26),

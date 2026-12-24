@@ -116,8 +116,8 @@ public struct StagePose: Equatable, Sendable {
 /// What legs and back do.
 public enum Posture: Equatable, Sendable {
     case standing
-    /// On his feet with a bent back: weak, old or in pain.
-    case stooped
+    /// On his feet with a bent back: weak, old or in pain. `bent`: folded at the hips, and he cannot straighten.
+    case stooped, bent
     /// Halfway between the ground and his feet.
     case crouching
     case oneKnee, kneeling, onHeels
@@ -128,7 +128,7 @@ public enum Posture: Equatable, Sendable {
     case lying, propped
 
     /// On the ground: he needs time to rise and has no legs to walk with.
-    public var isLow: Bool { self != .standing && self != .stooped }
+    public var isLow: Bool { self != .standing && self != .stooped && self != .bent }
 
     /// `height` is that of the body in metres.
     func pose(height: Double) -> StagePose {
@@ -146,6 +146,10 @@ public enum Posture: Equatable, Sendable {
         case .stooped:
             (p.tilt, p.back, p.neck, p.hipsZ, p.hipsY) = (0.2, 0.42, -0.12, -0.035, 0.508)
             p.left = Leg(z: 0.03)
+            p.right = Leg(z: -0.03)
+        case .bent:
+            (p.tilt, p.back, p.neck, p.hipsZ, p.hipsY) = (0.62, 0.74, -0.24, -0.085, 0.496)
+            p.left = Leg(z: 0.045)
             p.right = Leg(z: -0.03)
         case .crouching:
             (p.hipsY, p.hipsZ, p.tilt, p.back, p.neck) = (0.27, -0.06, 0.6, 0.3, -0.34)
@@ -203,7 +207,7 @@ public enum Posture: Equatable, Sendable {
     static func way(from a: Posture, to b: Posture) -> [(Posture, Double)] {
         func rank(_ p: Posture) -> Int {
             switch p {
-            case .standing, .stooped: return 0
+            case .standing, .stooped, .bent: return 0
             case .crouching, .oneKnee, .seated: return 1
             case .kneeling, .onHeels, .bowed, .sitting: return 2
             case .propped: return 3
@@ -211,6 +215,8 @@ public enum Posture: Equatable, Sendable {
             }
         }
         if a == b { return [(b, 0.4)] }
+        // A back that was bent for years comes up slowly.
+        if a == .bent, b == .standing { return [(.stooped, 1.5), (b, 1.7)] }
         let from = rank(a), to = rank(b)
         var steps: [(Posture, Double)] = []
         let isOnBack = from >= 3 || to >= 3 || a == .sitting || b == .sitting
@@ -255,6 +261,20 @@ public enum Bearings: Equatable, Sendable {
     case embrace
     /// The hands folded before the breast.
     case folded
+    /// The mouth covered with the cloth of a sleeve, and the other hand held out: come no nearer.
+    case coverMouth
+    /// The right hand on a staff, the other one feels what is ahead, and the face looks at nothing.
+    case grope
+    /// Leans on a crutch under the right arm.
+    case crutch
+    /// Both hands pressed against the head.
+    case clutchHead
+    /// Looks at his own hand before him, open.
+    case showHand
+    /// Something long under the left arm, such as a mat that is rolled up.
+    case armful
+    /// The right hand goes up with an open palm, to call or to greet somebody.
+    case hail
 
     func dress(_ p: inout StagePose) {
         typealias Arm = StagePose.Arm
@@ -305,7 +325,8 @@ public enum Bearings: Equatable, Sendable {
             p.neck += 0.36
             p.twist += 0.14
         case .staff:
-            p.rightArm = Arm(upper: V(-0.68, -0.06, 0.1), fore: V(-1.0, -0.12, 0), hand: V(0, 0, 0), curl: -1.1)
+            // The arm hangs from the trunk: over a bent back it has to come up as far as the back went down.
+            p.rightArm = Arm(upper: V(-0.68 - max(0, p.tilt + p.back - 0.35) * 0.86, -0.06, 0.1), fore: V(-1.0, -0.12, 0), hand: V(0, 0, 0), curl: -1.1)
         case .pole(let isLeft):
             let arm = Arm(upper: V(0.06, 0, 0.05), fore: V(-0.16, 0, 0), curl: -1.2)
             if isLeft { p.leftArm = arm } else { p.rightArm = arm }
@@ -322,6 +343,34 @@ public enum Bearings: Equatable, Sendable {
         case .folded:
             both(Spot(.chest, V(0.004, -0.012, 0.095), fingers: V(-0.12, 1, 0.42), palm: V(-1, 0, 0), pole: V(0.8, -1, -0.1)), curl: -0.05)
             p.neck += 0.14
+        case .coverMouth:
+            p.rightArm = Arm(Spot(.head, V(-0.016, -0.028, 0.066), fingers: V(1, 0.1, -0.12), palm: V(0.1, 0.1, -1), pole: V(-0.7, -1, 0.1)), curl: -0.35)
+            p.leftArm = Arm(upper: V(-0.92, 0.05, 0.2), fore: V(-0.5, 0.25, 0), hand: V(-0.95, 0, 0), curl: -0.08)
+            p.back += 0.12
+            p.neck += 0.14
+            p.aside += 0.22
+        case .grope:
+            p.rightArm = Arm(upper: V(-0.68 - max(0, p.tilt + p.back - 0.35) * 0.86, -0.06, 0.1), fore: V(-1.0, -0.12, 0), hand: V(0, 0, 0), curl: -1.1)
+            p.leftArm = Arm(upper: V(-0.72, 0.02, 0.12), fore: V(-0.62, 0.05, 0), hand: V(-0.22, 0.1, 0), curl: -0.12)
+            p.neck -= 0.16
+        case .crutch:
+            p.rightArm = Arm(upper: V(0.05, 0, 0.3), fore: V(-0.62, 0.1, 0), hand: V(0, 0, 0), curl: -1.15)
+            p.roll -= 0.05
+            p.lean -= 0.1
+            p.left = StagePose.Leg(y: 0.028, z: 0.055, sole: 0.42, toe: -0.3)
+        case .clutchHead:
+            both(Spot(.head, V(0.05, 0.075, 0.018), fingers: V(-0.4, 1, -0.35), palm: V(-1, 0, 0), pole: V(1, -0.45, 0.25)), curl: -0.45)
+            p.back += 0.26
+            p.neck += 0.24
+        case .showHand:
+            p.leftArm = Arm(upper: V(-0.8, -0.1, 0.1), fore: V(-0.95, 0.25, 0), hand: V(-0.12, 0.5, 0), curl: 0.06)
+            p.neck += 0.2
+            p.aside += 0.12
+        case .armful:
+            p.leftArm = Arm(upper: V(0.1, 0, 0.2), fore: V(-1.1, -0.15, 0), curl: -0.8)
+        case .hail:
+            p.rightArm = Arm(upper: V(-1.5, 0.05, 0.42), fore: V(-1.12, 0.2, 0), hand: V(-0.12, 0.1, 0), curl: -0.05)
+            p.neck -= 0.05
         }
     }
 }

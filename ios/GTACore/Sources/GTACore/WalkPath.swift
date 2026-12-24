@@ -60,7 +60,7 @@ extension Dwelling {
     /// In front of the entrance, on the street.
     public var doorstep: Vec2 { buildingPoint(plan, gate.x, plan.d / 2 + 0.62) }
     /// Within reach of the handle from inside, clear of the swing of the leaf.
-    fileprivate var insideHandle: Vec2 { buildingPoint(plan, gate.x + 0.84, gate.z - 1.28) }
+    var insideHandle: Vec2 { buildingPoint(plan, gate.x + 0.84, gate.z - 1.28) }
 }
 
 public struct Footpath: Equatable, Sendable {

@@ -48,6 +48,7 @@ final class CrowdPainter {
             at.storeBytes(of: Float4(c.scarf.x, c.scarf.y, c.scarf.z, c.scarfMean), toByteOffset: Self.place + 112, as: Float4.self)
             at.storeBytes(of: Float4(1 / Float(figure?.height ?? 1.7), 0, 0, 0), toByteOffset: Self.place + 128, as: Float4.self)
             at.storeBytes(of: Float4(c.skin, c.grey, c.limb, c.lift), toByteOffset: Self.place + 144, as: Float4.self)
+            at.storeBytes(of: p.marks.packed, toByteOffset: Self.place + 160, as: Float4.self)
             if let b = p.basket { held[b.kind, default: [[], [], []]][b.level].append(b.transform) }
             else if let t = p.tool { tools[t.kind, default: []].append(t.transform) }
         }
@@ -70,9 +71,11 @@ final class CrowdPainter {
     func draw(_ e: MTLRenderCommandEncoder, _ stage: Stage, visible: (Float3, Float) -> Bool) {
         if stage != .shadow { e.setCullMode(.none) }
         e.setRenderPipelineState(stage == .shadow ? shadow : stage == .mirror ? mirrorWhole : whole)
-        draw(e, crowd.indices.filter { stage != .scene || crowd[$0].fade >= 1 }, stage, visible)
+        // Who comes into view and who wears torn clothes need the shader that can leave out a part of them.
+        func isWhole(_ p: DrawnPerson) -> Bool { p.fade >= 1 && p.marks.torn < 0.02 }
+        draw(e, crowd.indices.filter { stage != .scene || isWhole(crowd[$0]) }, stage, visible)
         if stage == .scene {
-            let coming = crowd.indices.filter { crowd[$0].fade < 1 }
+            let coming = crowd.indices.filter { !isWhole(crowd[$0]) }
             if !coming.isEmpty {
                 e.setRenderPipelineState(fading)
                 draw(e, coming, stage, visible)

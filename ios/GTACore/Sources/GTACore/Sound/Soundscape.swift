@@ -191,6 +191,7 @@ public final class Soundscape {
         s.night = game.life.period == .night
         s.net = game.fishing.map { ($0.phase, $0.casts, $0.elapsed) }
         s.dialogue = game.missions.phase == .line || street.speaking
+        s.fire = game.stage?.lamps.values.filter(\.isFire).map { Vec2($0.at.x, $0.at.z) }.min { squared($0, p) < squared($1, p) }
         if let home = world.physics.home(at: p) {
             s.inside = true
             if let mat = home.fixtures.first(where: { $0.kind == .mat }) {

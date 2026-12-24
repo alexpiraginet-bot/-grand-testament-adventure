@@ -274,6 +274,8 @@ public final class ObjectPhysics {
     /// A thing of this kind from somewhere far from him stands at a place from now on. nil when the world has none to spare.
     func bring(_ kind: ObjectKind, to p: Vec2, y: Double, but hero: Vec2) -> Int? {
         let whole = items.filter { $0.kind == kind && !$0.carried && !$0.anchored && !$0.isBroken }
+        // The one that was put down there before.
+        if let known = whole.first(where: { distance($0.ground, p) < 2.5 && abs($0.position.y - y) < 1 }) { return known.index }
         // One that stops nobody where it stands now, when there is one. Otherwise its obstacle moves with it.
         let light = whole.filter { $0.box == nil }, spare = light.isEmpty ? whole : light
         guard let o = spare.max(by: { distance($0.ground, hero) < distance($1.ground, hero) }) else { return nil }

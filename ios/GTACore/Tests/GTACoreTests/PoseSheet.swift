@@ -113,10 +113,11 @@ struct Sketch {
 }
 
 final class PoseSheet: XCTestCase {
-    static let postures: [(String, Posture)] = [("standing", .standing), ("stooped", .stooped), ("crouching", .crouching), ("oneKnee", .oneKnee), ("kneeling", .kneeling), ("onHeels", .onHeels),
+    static let postures: [(String, Posture)] = [("standing", .standing), ("stooped", .stooped), ("bent", .bent), ("crouching", .crouching), ("oneKnee", .oneKnee), ("kneeling", .kneeling), ("onHeels", .onHeels),
         ("bowed", .bowed), ("sitting", .sitting), ("seated", .seated(0.42)), ("propped", .propped), ("lying", .lying)]
     static let bearings: [(String, Bearings)] = [("rest", .rest), ("sickArm", .sickArm), ("coverFace", .coverFace), ("coverEar", .coverEar), ("pain", .pain), ("plead", .plead), ("thanks", .thanks),
-        ("praise", .praise), ("wrapped", .wrapped), ("staff", .staff), ("pole", .pole(isLeft: false)), ("point", .point), ("offer", .offer), ("embrace", .embrace), ("folded", .folded)]
+        ("praise", .praise), ("wrapped", .wrapped), ("staff", .staff), ("pole", .pole(isLeft: false)), ("point", .point), ("offer", .offer), ("embrace", .embrace), ("folded", .folded),
+        ("coverMouth", .coverMouth), ("grope", .grope), ("crutch", .crutch), ("clutchHead", .clutchHead), ("showHand", .showHand), ("armful", .armful)]
 
     static func poses(_ which: String, height: Double) -> [(String, StageBody)] {
         if which == "bracos" {
@@ -124,6 +125,14 @@ final class PoseSheet: XCTestCase {
                 var p = Posture.standing.pose(height: height)
                 b.dress(&p)
                 return (name, StageBody(pose: p))
+            }
+        }
+        if which == "doentes" {
+            let list: [(Posture, Bearings)] = [(.bent, .rest), (.bent, .staff), (.standing, .grope), (.stooped, .crutch), (.stooped, .coverMouth), (.stooped, .clutchHead), (.crouching, .clutchHead), (.standing, .sickArm), (.standing, .showHand), (.standing, .armful), (.standing, .coverEar), (.lying, .rest)]
+            return list.map { q, b in
+                var p = q.pose(height: height)
+                b.dress(&p)
+                return ("\(q) \(b)", StageBody(pose: p))
             }
         }
         return postures.map { name, q in (name, StageBody(pose: q.pose(height: height))) }
@@ -215,7 +224,7 @@ final class PoseSheet: XCTestCase {
             try sheet.png().write(to: URL(fileURLWithPath: out))
             return
         }
-        if !["corpo", "bracos"].contains(which) {
+        if !["corpo", "bracos", "doentes"].contains(which) {
             let cell = which == "maca" ? 420 : 230
             var sheet: Sketch?
             for (row, id) in who.enumerated() {

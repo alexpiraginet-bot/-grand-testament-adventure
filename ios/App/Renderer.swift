@@ -73,6 +73,8 @@ struct FrameState {
     private let houses: HouseView, bed: BedView?
     private let meadow: MeadowView
     private let plants: PlantView
+    private let gloom: GloomView
+    private var glooms: [Gloom] = []
     private let soft: SoftView
     private var hulls: HullView
     /// The moving things of the piers, in the buffer of `moved`, and the sail with the place of its instance there.
@@ -142,6 +144,7 @@ struct FrameState {
 
         meadow = try MeadowView(make, assets.settings)
         plants = try PlantView(make, assets.settings, assets.planted, device: assets.device)
+        gloom = try GloomView(make)
         houses = HouseView(assets.houses, device: device, look: .init(scene: try make.scene("houseVertex", "houseFragment"), mirror: try make.mirror("houseVertex", "houseFragment"),
                                                                       shadow: try make.shadow("houseShadow")), frames: Screen.inFlight)
         bed = BedView(assets.home, hero: assets.hero?.model, device: device)
@@ -171,7 +174,7 @@ struct FrameState {
         writeCover(to: buffer)
         write(state)
         writeMoved(state, to: buffer)
-        houses.follow(Vec2(state.hero.position.x, state.hero.position.z))
+        houses.follow(Vec2(state.hero.position.x, state.hero.position.z), hatch: state.stage.hatch)
         if let made = bed?.update(state) { houses.blanket = made }
         hulls.follow(Shipwright.inSight(state.boats, landed: state.calling?.boat, cargo: state.cargo, beached: assets.beached, hero: Vec2(state.hero.position.x, state.hero.position.z), detail: settings.detail))
         soft.pose(Vec2(state.hero.position.x, state.hero.position.z), eye: state.camera.eye, detail: settings.detail, air: state.air, cast: state.calling?.cast)
@@ -239,10 +242,20 @@ struct FrameState {
             u.lamp = light(fire.at, fire.strength)
             halos.append(fire.halo)
         }
+        let blaze = assets.hearths.blaze(s.life, s.stage.lamps, hero: place, time: s.time)
+        if let blaze {
+            u.blaze = light(blaze.at, blaze.strength)
+            halos.append(blaze.halo)
+        }
+        halos += assets.hearths.fires(s.stage.lamps, hero: place, time: s.time)
         if let grace = s.grace, grace.strength > 0.004 {
             // Soft, from above both of them, so that it lies on the faces as on the hands and burns on neither. By day it is hardly
             // seen, and close to a lamp that burns there is no need of it.
-            let at = grace.at.float3, away = fire.map { hypot(Double($0.at.x - at.x), Double($0.at.z - at.z)) } ?? 9
+            let at: Float3 = grace.at.float3
+            var away = 9.0
+            for flame: Float3? in [fire?.at, blaze?.at] {
+                if let flame { away = min(away, hypot(Double(flame.x - at.x), Double(flame.z - at.z))) }
+            }
             u.grace = light(at + Float3(0, 0.78, 0), Float(1.15 * grace.strength * smoothstep(away, 1.2, 2.8)))
         }
         let soil = assets.soil
@@ -359,6 +372,7 @@ struct FrameState {
         }
         all.withUnsafeBytes { if $0.count > 0 { memcpy(buffer.contents() + Self.movedOffset, $0.baseAddress!, $0.count) } }
         ripples = s.net?.ripples
+        glooms = s.stage.glooms
         var lines = s.stage.cords
         for more in [s.net?.cords, s.calling?.nets, s.boats.ropes, s.sail?.sheets] { lines += more ?? [] }
         let net = lines.prefix(Self.maxCords)
@@ -655,6 +669,7 @@ struct FrameState {
             e.setVertexBytes(ripples, length: ripples.count * MemoryLayout<WaterRipple>.stride, index: 2)
             e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 54 * 6, instanceCount: ripples.count)
         }
+        gloom.draw(e, glooms, visible: volume.shows)
         if !halos.isEmpty {
             e.setCullMode(.none)
             e.setRenderPipelineState(haloPipeline)

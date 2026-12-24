@@ -9,6 +9,8 @@ extension GameSimulation {
     /// Who comes there at night finds the night.
     private var hours: ClosedRange<Double>? {
         if let asked = home.hours { return asked }
+        // A scene is lived in one light. It says itself when the hour changes.
+        if episodes?.play != nil { return home.clock.hour...home.clock.hour }
         guard !isVisiting, bed?.isNear(hero.pos) != true, missions.phase == .line || missions.phase == .play && (distanceToGoal ?? .infinity) < 90 else { return nil }
         return DayClock.dawn...DayClock.filmed
     }
@@ -46,7 +48,8 @@ extension GameSimulation {
             }
         }
         // Whoever sits down to rest does not count the hours.
-        home.clock.tick(bed?.isSitting == true && !isBedtime ? dt * 18 : dt, hold: hours)
+        let pace = home.clock.isRunning ? dayPace : bed?.isSitting == true && !isBedtime ? 18 : 1
+        home.clock.tick(dt * pace, hold: hours)
         if !home.clock.isRunning { life.follow(home.clock.period) }
         light = DayCourse.light(at: home.clock.hour)
     }
@@ -55,7 +58,7 @@ extension GameSimulation {
         if !home.wasFixed { light = DayLight(life.period) }
         // The count of the days goes on with every rest.
         if life.period != home.clock.period { home.clock.skip(to: DayClock.hour(of: life.period)) }
-        light.update(life.period, dt)
+        light.update(life.period, dt * dayPace)
     }
 
     /// Inside his own walls.
