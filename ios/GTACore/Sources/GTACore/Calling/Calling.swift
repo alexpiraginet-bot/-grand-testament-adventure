@@ -99,7 +99,7 @@ public final class Calling {
 
     private static let post: [Disciple.Name: Double] = [.simao: -0.75, .andre: 1.15]
     private var depthOut: Double { 9.1 }
-    private var target: Vec2 { shallows.place(depthOut + 4.35, -0.35) }
+    var target: Vec2 { shallows.place(depthOut + 4.35, -0.35) }
     private var front: Vec2 { shallows.place(depthOut + 1.0, 0.1) }
     /// Beside him or right behind, where the camera sees them. Metres to his right and behind him.
     private static let slots: [Disciple.Name: Vec2] = [.simao: Vec2(-1.2, -0.1), .andre: Vec2(1.25, 0.25), .tiago: Vec2(-0.98, 1.6), .joao: Vec2(1.02, 1.85)]

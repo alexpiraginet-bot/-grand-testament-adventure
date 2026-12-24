@@ -197,7 +197,7 @@ final class RecordedGait {
     private func runningLean(_ speed: Double) -> Double {
         let isHis = bearing == .command, steady = (isHis ? 5.8 : running.lean) * (0.35 + 0.65 * smoothstep(speed, 0.8, 3.4))
         // The others throw themselves ahead, the more so where the water holds their feet back. He stays upright.
-        return steady + (isHis ? 2 * burst : 7 * burst + 3 * wade) - (walk.kind == .stop ? (isHis ? 1.5 : 3) : 0)
+        return steady + (isHis ? 2 * burst : 5 * burst + 3 * wade) - (walk.kind == .stop ? (isHis ? 1.5 : 3) : 0)
     }
 
     /// The recordings went on somewhere else. What that changes in his body settles within a moment, with the speed that it had, so that nobody sees the seam.
@@ -264,7 +264,13 @@ final class RecordedGait {
             // They ran in tight suits. Under a robe as much turning of the shoulders against the hips does not show.
             if isRunning, part == .waist || part == .chest { var spin = off.spin; spin.y *= 1.3; off = Rotation3(spin: spin) }
             if part == .head, isRunning { off = off.slerp(to: Rotation3(), bearing == .command ? 0.55 : 0.35) }
-            turns[i] = (off * goal).normalized.part
+            var turn = off * goal
+            // The recorded men set off bent, and that is more than their mean. He stays upright also then.
+            if isRunning, bearing == .command, part != .neck, part != .head {
+                let up = turn.turning(.up), over = atan2(up.z, up.y) - (part == .hips ? 5 : 8.5).radians
+                turn = .aroundX(-0.4 * (over + (over * over + 0.0016).squareRoot())) * turn
+            }
+            turns[i] = turn.normalized.part
             if part == .chest { chest = goal * m.inverse }
         }
         // The arms of who runs stay as they were recorded, bent at the elbow, each ahead with the other leg. They hang from the ribs, and by as much as

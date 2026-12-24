@@ -149,7 +149,7 @@ final class SceneAssets: @unchecked Sendable {
         wake = try images.foam(BoatWake.texels(), width: 128, height: 128)
         swirl = try images.foam(Oars.texels(), width: 160, height: 160)
         strokes = try images.foam(SwimWake.texels(), width: 64, height: 128)
-        lace = try images.foam(FootSplash.texels(), width: 128, height: 128)
+        lace = try images.foam(FootSplash.texels(), width: FootSplash.side, height: FootSplash.side)
         soil = scenery.soil
         soilMap = try images.soil(ground, world.physics.halls)
         // The full photographs only for the two highest levels.

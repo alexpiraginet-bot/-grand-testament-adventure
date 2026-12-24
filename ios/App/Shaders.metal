@@ -1286,7 +1286,9 @@ fragment float4 wakeFragment(WakeVaryings in [[stage_in]], constant Frame &f [[b
 fragment float4 laceFragment(WakeVaryings in [[stage_in]], constant Frame &f [[buffer(1)]], constant float4 &light [[buffer(2)]],
                              texture2d<float> foam [[texture(0)]]) {
     float4 texel = foam.sample(repeatSampler, in.uv);
-    float left = saturate(in.strength), alpha = smoothstep(0.92f - 0.92f * left, 1.22f - 0.82f * left, texel.a) * min(left * 2.4f, 0.94f);
+    float left = saturate(in.strength), alpha = smoothstep(0.76f - 0.7f * left, 1.1f - 0.42f * left, texel.a) * min(left * 2.0f, 0.78f);
+    // Between the strands the stirred water stays milky.
+    alpha = max(alpha, 0.3f * left * (0.45f + texel.a));
     if (alpha < 0.0039f) discard_fragment();
     return float4(withFog(texel.rgb * light.rgb, in.world, f), alpha);
 }
@@ -1327,11 +1329,12 @@ fragment float4 sprayFragment(SprayVaryings in [[stage_in]], constant Frame &f [
     float body = 1 - dot(in.uv, in.uv);
     if (body <= 0) discard_fragment();
     float2 p = float2(in.uv.x * 2.6f + in.seed * 7.31f, in.uv.y * 1.5f - in.seed * 3.17f);
-    float torn = noise(p) * 0.62f + noise(p * 3.1f + 5.7f) * 0.38f;
-    float mist = smoothstep(0.28f, 0.95f, torn + 0.5f * body - 0.34f * (1 - in.thick)) * body;
-    float2 cell = float2(in.uv.x * 7 + in.seed, in.uv.y * 4.5f), middle = floor(cell) + 0.5f;
+    float torn = noise(p) * 0.5f + noise(p * 3.1f + 5.7f) * 0.3f + noise(p * 8.3f + 1.9f) * 0.2f;
+    float mist = smoothstep(0.42f, 1.15f, torn + 0.45f * body - 0.4f * (1 - in.thick)) * body;
+    float2 cell = float2(in.uv.x * 9 + in.seed, in.uv.y * 6), middle = floor(cell) + 0.5f;
     float pick = hash(middle + in.seed), drop = pick > 0.72f ? smoothstep(0.32f, 0.1f, length(cell - middle)) * body : 0.0f;
-    float alpha = saturate(mist * 0.85f + drop * 0.7f) * saturate(in.thick * 1.6f);
+    // It has no edge where it goes under the lake, whose level is 0.
+    float alpha = saturate(mist * 0.62f + drop * 0.5f) * saturate(in.thick * 1.6f) * smoothstep(-0.02f, 0.07f, in.world.y);
     if (alpha < 0.0039f) discard_fragment();
     return float4(withFog(light.rgb * float3(0.93f, 0.97f, 0.97f), in.world, f), alpha);
 }
