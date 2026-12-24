@@ -192,6 +192,9 @@ mexe na câmera a tem de volta na hora. Vale um plano por passo, e só quando o 
 **A luz do dia** muda devagar com `hora` (uns dois segundos). `game.dayPace = 0.045` a estica para meio minuto, como em
 [`TheTwelve.swift`](GTACore/Sources/GTACore/Episodes/TheTwelve.swift); `closed()` devolve `1`.
 
+**A rua que dorme:** `game.people?.crowd.isAsleep = true` tira da rua o povo do dia e fecha as bancas, para uma cena de madrugada como a de
+"Ainda escuro". Devolva `false` em `closed()` e quando ele já estiver longe da vila, para ninguém surgir à vista.
+
 **Bichos de quem está ali**: `animals(.chicken, "fogo", radius: 3)` e `animals(.donkey, "arvore", facing: 1.2)` trazem galinhas ou um
 burro para longe das casas. Ficam depois da missão, como todo animal.
 
