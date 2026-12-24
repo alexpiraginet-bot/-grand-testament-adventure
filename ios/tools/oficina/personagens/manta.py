@@ -10,16 +10,26 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import figura, linho
 from linho import ease, noise, raster
 
-SIZE = dict(perto=(8, 40, 26), medio=(4, 22, 14), longe=(2, 11, 7))   # corners to a fold, rows behind, rows in front
+SIZE = dict(perto=(80, 40, 26), medio=(40, 22, 14), longe=(20, 11, 7))   # faces across, rows behind, rows in front
 CORE = np.array([0, 1.33, -.02])                                       # everything is seen from here: below in rings, above as a ball
 COLUMNS, ROWS = 9, 7                                                    # joints of the hanging part
 FRONT = (4, 5)
 # Where the hanging part leaves the body: degrees from the middle of his back, his right is plus, and metres.
 HELD = np.array([[-66, 1.375], [-35, 1.315], [0, 1.220], [30, 1.130], [62, 1.075]])
 STRIP = 704 / 4096
-# The folds across the cloth, from the edge at his neck to the one on his left arm: none is like the next.
-WIDE = np.array([.85, 1.10, .80, 1.05, 1.05, .80, 1.20, .85, 1.25, .95]); WIDE = np.concatenate([WIDE[:4] / WIDE[:4].sum() * .38, WIDE[4:] / WIDE[4:].sum() * .62])
-DEEP = np.array([.75, 1.10, .80, 1.15, 1.10, .80, 1.20, .80, 1.20, .90])
+# The folds, from the edge at his neck to the one on his left arm: few, deep and none like the next, with quiet cloth between them. Where it lies across
+# the cloth, metres that it stands up, half its foot on the gentle side, how much of that the steep side has (minus: the steep one is towards the
+# neck), and from where to where on the way down it is there.
+RIDGES = np.array([
+    [.020, .009, .020,  .8, -.2, 2.0],
+    [.120, .026, .028, -.5, -.2, 2.0],
+    [.212, .040, .036, -.42, -.2, 2.0],
+    [.326, .056, .044, -.40, -.2, 2.0],
+    [.436, .026, .032,  .6,  .38, 2.0],
+    [.560, .064, .044, -.36, -.2, 2.0],
+    [.655, .016, .030, -.7,  .45, 2.0],
+    [.780, .052, .044,  .42, -.2, 2.0],
+    [.950, .042, .036, -.5, -.2, 2.0]])
 TURN = .38                                                              # the folds before it go round to the right hip, those after it hang free
 
 
@@ -79,13 +89,13 @@ EDGE = np.array([[-.176, 1.122, -.014], [-.182, 1.050, -.060], [-.165, .945, -.1
 IN = np.array([[-.176, 1.122, -.014], [-.150, 1.108, .050], [-.085, 1.106, .105], [.005, 1.106, .125], [.090, 1.106, .100], [.145, 1.106, .055], [.165, 1.106, .020]])
 # On the shoulder: the angle over the horizon, from the neck to the arm.
 RIDGE = np.array([[0, 69.], [.25, 60.], [.5, 49.], [.75, 36.], [1, 20.]])
-SAG = np.array([[0, .012], [.13, .058], [.26, .110], [TURN, .160], [.50, .200], [.62, .195], [.76, .140], [.88, .065], [1.0, .0]])   # how far a thread hangs below the straight way behind
+SAG = np.array([[0, .012], [.13, .058], [.26, .130], [TURN, .185], [.50, .215], [.62, .200], [.76, .140], [.88, .065], [1.0, .0]])   # how far a thread hangs below the straight way behind
 
 
 class Mantle:
     """The cloth as a function of u, from the neck to the arm, and s, from -1 at the belt in front over 0 on the shoulder to 1 at the lower edge."""
     def __init__(self, hull, arm=None):
-        self.hull = hull; self.edge = np.concatenate([[0], np.cumsum(WIDE)]); self.n = len(WIDE); y = hull.heights(); th = hull.angles()
+        self.hull = hull; y = hull.heights(); th = hull.angles()
         # The old mantle is as thick as a blanket. Under the new one he has the form that his right side shows.
         D = hull.soft(np.where(y[:, None] > 1.0, np.minimum(hull.D, hull.D[:, ::-1] + .008), hull.D), 5, 8)
         self.plain = D
@@ -119,14 +129,15 @@ class Mantle:
         return X[a, b] * (1 - p) * (1 - q) + X[a + 1, b] * p * (1 - q) + X[a, b + 1] * (1 - p) * q + X[a + 1, b + 1] * p * q
 
     def fold(self, u, s):
-        """How high the cloth stands over the ground of its folds, metres, and the share of the full height."""
+        """How high the cloth stands over the body, metres, and the height that counts as a full fold there."""
         # The folds wander a little, and those of the front are not quite those of the back.
-        u = np.clip(u + .012 * np.sin(5.2 * s + 9 * u) * ease(np.abs(s), .05, .4) * (1 - ease(np.abs(s), .75, .97)) * np.sin(np.pi * np.clip(u, 0, 1)), 0, 1); k = np.clip(np.searchsorted(self.edge, u, side='right') - 1, 0, self.n - 1); f = (u - self.edge[k]) / WIDE[k]; wide = self.grid(self.spread, u, s) * WIDE[k]
-        lean = .5 + .10 * np.sin(2.4 * k + 1) + .06 * np.sin(4 * np.abs(s) + k); x = np.where(f < lean, f / lean * .5, .5 + (f - lean) / (1 - lean) * .5); crest = (.5 - .5 * np.cos(2 * np.pi * x)); crest = crest ** (1.25 + .35 * np.sin(1.7 * k))
-        # Each fold is deepest somewhere else along its way.
-        own = DEEP[k] * (.80 + .20 * np.sin(3.1 * np.abs(s) + 2.2 * k)); high = np.minimum(.052, .54 * wide) * own * (1 - .68 * ease(-s, .25, .85))
-        second = np.maximum(0, np.cos(2 * np.pi * (f * 2 + .22 * np.sin(k + 3 * s)))) ** 2 * (1 - crest) * np.clip((wide - .05) / .05, 0, 1) * .010 * ease(np.sin(1.9 * k + 2.6 * s), -.2, .7) * ease(f, 0, .16) * (1 - ease(f, .84, 1))
-        flat = ease(u, 0, .022) * (1 - ease(u, .985, 1)); return high * crest * flat + second, high
+        a = np.abs(s); u = np.clip(u + .012 * np.sin(5.2 * s + 9 * u) * ease(a, .05, .4) * (1 - ease(a, .75, .97)) * np.sin(np.pi * np.clip(u, 0, 1)), 0, 1); room = self.grid(self.spread, u, s); full = .32 + .68 * ease(a, -.05, .55) ** .9; out = np.zeros_like(u)
+        for k, (c, high, foot, lean, start, end) in enumerate(RIDGES):
+            # On the shoulder they lie close together: a fold takes no more than its share of the cloth there.
+            foot = np.minimum(foot * (.75 + .6 * a), .080 * room); d = (u - c) * room; x = np.where(d * lean > 0, d / abs(lean), d) / foot; own = .86 + .14 * np.sin(3.1 * a + 2.2 * k)
+            out = np.maximum(out, 0) + np.minimum(high * full * own, 1.25 * foot) * ease(a, start, start + .25) * np.exp(-1.7 * np.abs(x) ** 1.7)
+        # And the quiet cloth is not a board.
+        out += .0035 * ease(a, .1, .5) * (1 + np.sin(23 * u + 5 * s + 1.3 * np.sin(7 * s)) * np.sin(9 * a + 11 * u)); flat = ease(u, 0, .022) * (1 - ease(u, .985, 1)); return out * (1 - .68 * ease(-s, .25, .85)) * flat, .036 * full * (1 - .6 * ease(-s, .25, .85))
 
     def at(self, u, s):
         th, h = self.grid(self.TH, u, s), self.grid(self.HH, u, s); f, high = self.fold(u, s)
@@ -168,10 +179,14 @@ def wool(seed, high, mm, edge):
     """Colour, normal and roughness of a piece: `high` is how far each place stands up in its fold (0 to 1), `mm` millimetres of a pixel, `edge` metres to the next free edge."""
     h, w = high.shape; rng = np.random.default_rng(seed); g = lambda tall, wide: noise(rng, h, w, max(1.2, tall / mm[1]), max(1.2, wide / mm[0]))
     warp = g(1.6, 26) + .6 * g(3, 90); weft = g(26, 1.6) + .6 * g(80, 3); slub = np.maximum(0, g(2.4, 24) - 1.6) + np.maximum(0, g(20, 2.4) - 1.7); thread = .5 * warp + .5 * weft + slub; crush = g(26, 60) + .7 * g(16, 24) + .6 * g(40, 170); age = .6 * g(160, 220) + .4 * g(50, 70)
+    # Against the cloth around it: a crest stands over it, a fold lies under it, and quiet cloth does neither.
+    n = max(2, int(17 / mm[1])); round_ = high
+    for _ in range(3): q = np.concatenate([np.repeat(round_[:1], n + 1, 0), round_, np.repeat(round_[-1:], n, 0)]).cumsum(0); round_ = (q[2 * n + 1:] - q[:-2 * n - 1]) / (2 * n + 1)
+    over = high - round_
     c = RUST[None, None] * (1 + .045 * thread + .055 * age - .03 * crush)[..., None]
     # Worn and bleached where the cloth stands out and at its edges; deep and a little darker where it lies in.
-    worn = np.clip(ease(high, .55, 1.05) * (.75 + .25 * age), 0, 1.2); rim = np.exp(-(edge / .010) ** 2) * (.7 + .3 * weft.clip(-1, 1)); pale = np.clip(.34 * worn + .55 * rim, 0, 1)[..., None]; c = c * (1 - pale) + WORN * (1 + .05 * thread)[..., None] * pale
-    valley = ease(1 - high, .45, 1.); c = c * (1 - .20 * valley)[..., None] ** np.array([.9, 1., 1.1])
+    worn = np.clip(ease(over, .06, .42) * (.75 + .25 * age), 0, 1.2); rim = np.exp(-(edge / .010) ** 2) * (.7 + .3 * weft.clip(-1, 1)); pale = np.clip(.34 * worn + .55 * rim, 0, 1)[..., None]; c = c * (1 - pale) + WORN * (1 + .05 * thread)[..., None] * pale
+    valley = ease(-over, .04, .34); c = c * (1 - .34 * valley)[..., None] ** np.array([.9, 1., 1.1])
     lie = thread * .10e-3 + crush * .75e-3 + rim * .5e-3; gx = (np.roll(lie, -1, 1) - np.roll(lie, 1, 1)) / (2e-3 * mm[0]); gy = np.gradient(lie, axis=0) / (1e-3 * mm[1]); n = np.stack([-gx, gy, np.ones_like(gx)], -1); n /= np.linalg.norm(n, axis=-1, keepdims=True)
     r = np.clip(222 + 6 * thread + 4 * age, 0, 255); orm = np.stack([255 * (1 - .35 * valley), r, np.zeros_like(r)], -1); return [np.clip(v, 0, 255).astype(np.uint8) for v in (c, n * 127.5 + 127.5, orm)]
 
@@ -199,10 +214,10 @@ def on(at, u, s, S):
 
 class End:
     """The end that hangs from the belt in front of his left thigh, gathered at the top: u across, s down."""
-    LONG, FOLDS = .52, 3
+    LONG = .52; RIDGES = np.array([[.16, .014, .035], [.56, .026, .050], [.86, .012, .030]])
     def __init__(self, hull, cloth): self.hull, self.cloth = hull, cloth; self.D = hull.soft(hull.D, 6, 7)
     def fold(self, u, s):
-        k = np.clip(np.floor(u * self.FOLDS).astype(int), 0, self.FOLDS - 1); f = u * self.FOLDS - k; high = (.007 + .017 * ease(s, .05, .8)) * np.array([1., .8, 1.1])[k]; return high * (.5 - .5 * np.cos(2 * np.pi * f)) ** 1.3, high
+        full = .30 + .70 * ease(s, .05, .8); wide = .105 + .080 * ease(s, 0, .9); return sum(h * full * np.exp(-1.7 * np.abs((u - c) * wide / (f * (.55 + .45 * s))) ** 1.7) for c, h, f in self.RIDGES) + .002, .024 * full
     def at(self, u, s):
         x = .012 + u * .105 + (u - .42) * .080 * ease(s, 0, .9) + .010 * np.sin(3 * s); y = 1.112 - s * self.LONG * (.90 + .16 * u); th = np.pi - np.arcsin(np.clip(x / .15, -1, 1)); th = np.where(th > np.pi, th - 2 * np.pi, th)
         th = -np.pi + np.arcsin(np.clip(x / .165, -1, 1)); r = self.hull.at(self.D, th, y); belt = self.hull.at(self.hull.D, th, np.full_like(y, 1.106)) - .010; k = ease(-y, -1.100, -1.04); return place(th, y, np.where(y > 1.04, np.minimum(belt, r + .004) * (1 - k) + (r + .009) * k, r + .009) + self.fold(u, s)[0])
@@ -228,11 +243,11 @@ def weave(source, target, level, pictures, end='webp'):
     solid = (limb[F].max(1) < .2) & (head[F].max(1) < .5) & (ends[F].max(1) < .02) & (P[F][:, :, 1].max(1) > .3)
     hull = Hull(P, F[solid & (upper[F].max(1) < .97)]); arm = Hull(P, F[(P[F][:, :, 0].min(1) > .12) & (P[F][:, :, 1].min(1) > 1.10) & (P[F][:, :, 2].mean(1) < -.02) & (head[F].max(1) < .2) & (ends[F].max(1) < .02)]); arm.D = np.where(arm.seen, arm.D, 0); cloth = Mantle(hull, arm); front = End(hull, cloth)
 
-    across, behind, ahead = SIZE[level]; u = np.unique(np.concatenate([cloth.edge[k] + WIDE[k] * np.arange(across + 1) / across for k in range(cloth.n)]).round(9)); sb, sf = np.linspace(0, 1, behind + 1) ** .92, np.linspace(0, 1, ahead + 1); s = np.concatenate([-sf[:0:-1], sb]); U, V = np.meshgrid(u, s, indexing='ij')
+    across, behind, ahead = SIZE[level]; e = np.linspace(0, 1, 2001); dense = 1 + sum(2.4 * min(1, k[1] / .034) * np.exp(-((e - k[0]) / .034) ** 2) for k in RIDGES); dense = np.concatenate([[0], np.cumsum(dense[1:] + dense[:-1])]); u = np.interp(np.linspace(0, 1, across + 1), dense / dense[-1], e); sb, sf = np.linspace(0, 1, behind + 1) ** .92, np.linspace(0, 1, ahead + 1); s = np.concatenate([-sf[:0:-1], sb]); U, V = np.meshgrid(u, s, indexing='ij')
     def faced(at, U, V, lo, d=.004): return figura.unit(np.cross(at(np.clip(U + d, 0, 1), V) - at(np.clip(U - d, 0, 1), V), at(U, np.clip(V + d, lo, 1)) - at(U, np.clip(V - d, lo, 1))))
     def outwards(X, n): out = figura.unit(X - place(*cap(X)[:2], cap(X)[2] - .01)); return n * np.sign((n * out).sum(-1).mean())
     X = cloth.at(U, V); normal = outwards(X, faced(cloth.at, U, V, -1))
-    UE, VE = np.meshgrid(np.linspace(0, 1, End.FOLDS * across + 1), np.linspace(0, 1, dict(perto=15, medio=8, longe=4)[level]), indexing='ij'); XE = front.at(UE, VE); NE = outwards(XE, faced(front.at, UE, VE, 0))
+    UE, VE = np.meshgrid(np.linspace(0, 1, 3 * across // 10 + 1), np.linspace(0, 1, dict(perto=15, medio=8, longe=4)[level]), indexing='ij'); XE = front.at(UE, VE); NE = outwards(XE, faced(front.at, UE, VE, 0))
     print('  manto', X.shape, 'comprimento', np.round(cloth.length[::48], 2))
 
     # What the new cloth covers of the old figure goes, what lies near its edge goes in under it.

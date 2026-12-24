@@ -37,7 +37,7 @@ public final class ClothChains {
         if name.hasPrefix("cloth_tunic") { return Feel(stiffness: 26, drag: 1.5, weight: 1, touchesLegs: true, thickness: 0.028) }
         if name.hasPrefix("cloth_mantle") { return Feel(stiffness: 34, drag: 1.2, weight: 1, touchesLegs: true, thickness: 0.05) }
         if name.hasPrefix("cloth_sleeve") { return Feel(stiffness: 90, drag: 5, weight: 0.35, touchesLegs: false, thickness: 0) }
-        if name.hasPrefix("hair_lock") { return Feel(stiffness: 95, drag: 0.55, weight: 0.3, touchesLegs: false, thickness: 0, calm: 7) }
+        if name.hasPrefix("hair_lock") { return Feel(stiffness: 120, drag: 0.55, weight: 0.3, touchesLegs: false, thickness: 0, calm: 14) }
         if name.hasPrefix("hair_") { return Feel(stiffness: 190, drag: 7, weight: 0.12, touchesLegs: false, thickness: 0) }
         return nil
     }
