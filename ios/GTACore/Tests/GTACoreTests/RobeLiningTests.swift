@@ -53,4 +53,19 @@ final class RobeLiningTests: XCTestCase {
         XCTAssertNil(found["RightLeg"])
         XCTAssertTrue(RobeLining.legs(cloth + shin(0), names: names, places: still, bones: bones()).isEmpty)
     }
+
+    /// The joint matrices take along how deep the folds of the robe are. Whoever lays the robe over a saddle must not take that for a place:
+    /// far from the middle of the world the robe of a rider was thrown away and stayed inside the donkey.
+    func testTheRobeOfARiderLiesOverTheSaddleWhateverItsFolds() {
+        let grip = PadGrip(seat: Double3(0, 1.05, 0), leftHand: Double3(0.1, 1.1, 0.4), rightHand: Double3(-0.1, 1.1, 0.4), leftKnee: Double3(0.3, 0.9, 0.2), rightKnee: Double3(-0.3, 0.9, 0.2))
+        let place = Frame3(at: Double3(-300, 1.2, 392), turn: Rotation3(yaw: -0.7), size: 1)
+        let rider = RidingSeat(place: place, grip: grip, stride: DonkeyStride(phase: 0, speed: 1, turn: 0, trot: 0)).rider(mount: 1, from: nil)
+        let saddle = place * Frame3(at: Double3(rider.seat), turn: SaddleFrame.saddle(rider))
+        let cloth = (-6...6).flatMap { x in (-6...2).map { y in vertex(Double(x) * 0.04, Double(y) * 0.04, 0.1, on: 2) } }, tunic = HeroTunic(cloth, names: names)
+        let plain = tunic.drape(still, saddle.matrix, over: rider)
+        XCTAssertGreaterThan(plain.count, 20)
+        var folded = still
+        for i in folded.indices { (folded[i].c0.w, folded[i].c2.w) = (0.02, 0.1) }
+        XCTAssertEqual(tunic.drape(folded, saddle.matrix, over: rider), plain)
+    }
 }
