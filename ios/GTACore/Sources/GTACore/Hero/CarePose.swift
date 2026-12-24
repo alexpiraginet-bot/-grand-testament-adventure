@@ -5,7 +5,7 @@ import Foundation
 
 /// What his arms show now. Places are in the world.
 public struct CareHold: Equatable, Sendable {
-    public enum Gesture: Equatable, Sendable { case lay, lift, command, invite, bless, breakBread, pray, teach }
+    public enum Gesture: Equatable, Sendable { case lay, lift, command, invite, bless, breakBread, pray, teach, look }
     public var gesture: Gesture
     /// 0 with the arms at his sides, 1 in the gesture.
     public var weight: Double
@@ -127,6 +127,7 @@ final class CarePose {
                 let k = s.arm.side
                 hand(s, at: sunk + Triple(k * 0.3, 1.2, -0.31), fingers: Triple(k * 0.22, 0.45, -0.85), palm: Triple(-k * 0.3, 0.85, -0.12), pole: Triple(k * 0.5, -1, 0.3), s.open, w)
             }
+        case .look: lift(gaze: care.gaze, up: 0, w)
         case .teach:
             // The open hand goes with the words, never faster than they are said.
             let t = care.progress, up = 0.035 * sin(t * 1.9), out = 0.03 * sin(t * 1.1 + 0.6)

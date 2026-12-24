@@ -1,0 +1,229 @@
+{
+  "id": "mc-mao",
+  "titulo": "A mão que ele escondia",
+  "ref": "Marcos 3:1-6",
+  "lugar": "Cafarnaum",
+  "resumo": "Fim de tarde de sábado na sinagoga. No banco da parede, um pedreiro cobre a mão direita com a esquerda para que ninguém pergunte.",
+  "ordem": 7,
+  "inicio": { "x": -42.5, "z": 190.4, "rumo": 285 },
+  "hora": "sunset",
+  "tempo": "fair",
+  "lugares": {
+    "rua": [-44.4, 189.6],
+    "fora": [-63.8, 186.9],
+    "porta": [-63.4, 182.0],
+    "ate-mestre": [-67.34, 174.13],
+    "lugar-mestre": [-68.35, 174.03],
+    "lugar-homem": [-56.97, 175.17],
+    "meio": [-62.64, 174.4],
+    "lugar-tecelao": [-57.25, 177.95],
+    "lugar-velho": [-68.63, 176.81],
+    "lugar-chefe": [-60.7, 167.04],
+    "lugar-1": [-67.95, 170.05],
+    "lugar-2": [-64.28, 166.68],
+    "lugar-3": [-56.57, 171.19],
+    "atras-1": [-64.73, 179.21],
+    "atras-2": [-61.57, 179.73],
+    "atras-3": [-65.83, 180.11],
+    "atras-4": [-60.66, 180.73],
+    "luz-1": [-61.16, 170.12],
+    "luz-2": [-63.25, 169.92],
+    "luz-3": [-60.17, 176.00],
+    "luz-4": [-65.38, 175.48],
+    "luz-5": [-59.81, 172.47],
+    "luz-6": [-65.03, 171.95],
+    "rua-leste": [-34.5, 189],
+    "rua-oeste": [-79.5, 190.5],
+    "jarro": [-55.2, 189.4],
+    "obra": [-47.5, 180.5],
+    "obra-mestre": [-48.9, 179.6],
+    "degrau": [-60.9, 186.6],
+    "a-caminho": [-53.2, 187.2],
+    "a-caminho-2": [-54.6, 188]
+  },
+  "abertura": [
+    { "narrativa": "Sábado, perto do fim da tarde. A oficina está calada, os barcos estão na areia, e a rua anda devagar para a sinagoga." }
+  ],
+  "passos": [
+    {
+      "id": "rua",
+      "tipo": "acompanhar",
+      "quem": "construtor",
+      "ate": "fora",
+      "raio": 3.4,
+      "passo": 0.8,
+      "objetivo": "Acompanhe o velho construtor até a sinagoga",
+      "detalhe": "Ele anda devagar. Fique ao lado dele.",
+      "falas": [
+        { "narrativa": "Levantei metade das paredes desta rua, senhor. Agora mal levanto os pés.", "voz": "construtor" },
+        { "narrativa": "Tive um bom aprendiz. As mãos dele achavam o lugar da pedra antes dos olhos. Faz tempo que não o vejo rir.", "voz": "construtor" }
+      ],
+      "quadro": [
+        { "nome": "construtor", "rotulo": "Velho construtor", "figura": ["anciao"], "cor": 5, "altura": 1.64, "em": "rua", "rumo": 270, "cajado": true },
+        { "nome": "homem", "rotulo": "Pedreiro", "figura": ["estivador", "cordoeiro"], "cor": 1, "em": "lugar-homem", "rumo": 275.7, "postura": "banco:0.42", "bracos": "esconde-mao" },
+        { "nome": "tecelao", "rotulo": "Tecelão", "figura": ["viajante"], "cor": 7, "em": "lugar-tecelao", "rumo": 275.7, "postura": "banco:0.42" },
+        { "nome": "velho", "rotulo": "Pescador", "figura": ["pescador"], "cor": 4, "em": "lugar-velho", "rumo": 95.7, "postura": "banco:0.42" },
+        { "nome": "chefe", "rotulo": "Chefe da sinagoga", "figura": ["mestre", "escriba"], "cor": 0, "em": "lugar-chefe", "rumo": 185.7, "postura": "banco:0.42" },
+        { "nome": "calado-1", "rotulo": "Fariseu", "figura": ["escriba"], "cor": 2, "em": "lugar-1", "rumo": 95.7, "postura": "banco:0.42" },
+        { "nome": "calado-2", "rotulo": "Fariseu", "figura": ["mercador", "anciao"], "cor": 6, "em": "lugar-2", "rumo": 185.7, "postura": "banco:0.42" },
+        { "nome": "calado-3", "rotulo": "Fariseu", "figura": ["mestre", "oleiro"], "cor": 3, "em": "lugar-3", "rumo": 275.7, "postura": "banco:0.42" },
+        { "lampada": "mesa-1", "em": "luz-1" },
+        { "lampada": "mesa-2", "em": "luz-2" },
+        { "lampada": "lado-1", "em": "luz-3" },
+        { "lampada": "lado-2", "em": "luz-4" },
+        { "lampada": "lado-3", "em": "luz-5" },
+        { "lampada": "lado-4", "em": "luz-6" }
+      ]
+    },
+    {
+      "id": "degraus",
+      "tipo": "cuidar",
+      "quem": "construtor",
+      "gesto": "mao",
+      "parte": "ombro",
+      "botao": "Amparar o velho construtor",
+      "segundos": 1.8,
+      "objetivo": "Ampare o velho construtor nos degraus",
+      "detalhe": "Ele parou diante do primeiro degrau.",
+      "fica": { "postura": "de-pe", "cajado": true, "olha": "ele" },
+      "falas": [
+        { "narrativa": "Fui eu que assentei estes degraus. Crescem um dedo a cada sábado.", "voz": "construtor" }
+      ]
+    },
+    {
+      "id": "banco",
+      "tipo": "conduzir",
+      "quem": "construtor",
+      "ate": "ate-mestre",
+      "raio": 1.8,
+      "passo": 0.95,
+      "objetivo": "Leve o velho construtor ao lugar dele",
+      "detalhe": "O lugar fica no banco da esquerda, entre as colunas.",
+      "depois": [
+        { "versiculo": "Mark.3.1" }
+      ],
+      "quadro": [
+        { "nome": "simao", "em": "atras-1", "rumo": 0 },
+        { "nome": "andre", "em": "atras-2", "rumo": 0 },
+        { "nome": "tiago", "em": "atras-3", "rumo": 0 },
+        { "nome": "joao", "em": "atras-4", "rumo": 0 }
+      ]
+    },
+    {
+      "id": "homem",
+      "tipo": "procurar",
+      "quem": "homem",
+      "ate": "meio",
+      "raio": 9,
+      "botao": "Falar com ele",
+      "objetivo": "Encontre o homem da mão definhada",
+      "detalhe": "Todos têm as duas mãos sobre os joelhos. Menos um.",
+      "alvos": [
+        { "quem": "tecelao", "depois": [{ "narrativa": "As minhas estão aqui, manchadas de tinta. O senhor procura outra pessoa. Olhe as mãos, que elas contam.", "voz": "tecelao" }] },
+        { "quem": "velho", "depois": [{ "narrativa": "O pedreiro? Chega antes de todos e senta do outro lado, ao pé da coluna. Assim ninguém pergunta.", "voz": "velho" }] },
+        { "quem": "chefe", "depois": [{ "narrativa": "Seja bem-vindo, mestre. Falta pouco para o sol se pôr. Quem precisa de ajuda pode esperar o sábado passar.", "voz": "chefe" }] }
+      ],
+      "depois": [
+        { "narrativa": "Esta mão assentava pedra. Um dia secou, e eu aprendi a sentar no canto. Por favor, não mostre a eles.", "voz": "homem" },
+        { "versiculo": "Mark.3.2" }
+      ]
+    },
+    {
+      "id": "meio",
+      "tipo": "cena",
+      "objetivo": "Chame o pedreiro para o meio",
+      "detalhe": "Todos os olhos estão nele. Ande devagar e fique por perto.",
+      "quadro": [
+        { "nome": "homem", "olha": "ele" }
+      ]
+    },
+    {
+      "id": "pergunta",
+      "tipo": "cena",
+      "objetivo": "Pergunte a quem observa",
+      "detalhe": "Fale do meio da sala.",
+      "depois": [
+        { "versiculo": "Mark.3.4", "trecho": "E mantiveram-se calados." }
+      ]
+    },
+    {
+      "id": "mao",
+      "tipo": "cuidar",
+      "quem": "homem",
+      "gesto": "ordem",
+      "botao": "Estende a tua mão",
+      "segundos": 3.4,
+      "objetivo": "Volte ao homem que espera no meio",
+      "detalhe": "Ele ainda cobre a mão.",
+      "depois": [
+        { "versiculo": "Mark.3.5" }
+      ]
+    },
+    {
+      "id": "calados",
+      "tipo": "escutar",
+      "ate": "meio",
+      "raio": 8,
+      "objetivo": "Fique com ele",
+      "detalhe": "Uns se levantam para sair. Outro se levanta para chegar perto.",
+      "falas": [
+        { "versiculo": "Mark.3.6" },
+        { "narrativa": "Fui eu que pus a primeira pedra nessa mão. Deixe ver. Feche. Abra. Feche de novo!", "voz": "construtor" }
+      ],
+      "depois": [
+        { "narrativa": "As duas. Eu tenho as duas! Amanhã cedo eu termino o muro do pátio.", "voz": "homem" }
+      ]
+    },
+    {
+      "id": "noite",
+      "tipo": "esperar",
+      "ate": "fora",
+      "raio": 3.2,
+      "hora": "morning",
+      "botao": "Esperar o dia nascer",
+      "segundos": 5,
+      "objetivo": "Saia da sinagoga e espere o dia nascer",
+      "detalhe": "O sábado acabou.",
+      "quadro": [
+        { "nome": "homem", "em": "a-caminho", "postura": "de-pe", "bracos": "soltos", "olha": "ninguem", "passo": 1.2 },
+        { "nome": "construtor", "em": "a-caminho-2", "postura": "de-pe", "cajado": true, "olha": "homem", "passo": 1.0 },
+        { "nome": "simao", "ordem": "segue" },
+        { "nome": "andre", "ordem": "segue" },
+        { "nome": "tiago", "ordem": "segue" },
+        { "nome": "joao", "ordem": "segue" }
+      ]
+    },
+    {
+      "id": "agua",
+      "tipo": "levar",
+      "coisa": "jarro",
+      "de": "jarro",
+      "quem": "homem",
+      "botao": "Entregar a água",
+      "hora": "morning",
+      "objetivo": "Leve água para a massa do muro",
+      "detalhe": "O jarro está na rua, em frente à sinagoga. O pedreiro trabalha do lado leste.",
+      "falas": [
+        { "narrativa": "Do lado da sinagoga vem um som que a rua não ouvia havia muito tempo: pedra batendo em pedra." }
+      ],
+      "depois": [
+        { "narrativa": "Pode soltar, senhor. Eu seguro. Com as duas.", "voz": "homem" }
+      ],
+      "quadro": [
+        { "nome": "homem", "em": "obra", "de": "obra", "rumo": 0, "postura": "um-joelho", "bracos": "assenta" },
+        { "nome": "construtor", "em": "obra-mestre", "de": "obra-mestre", "cajado": true, "olha": "homem" }
+      ]
+    }
+  ],
+  "fim": {
+    "texto": "O pedreiro voltou ao muro do pátio, e o velho construtor voltou a reclamar do prumo dele. O Evangelho não conta o ofício do homem: isso é do jogo.",
+    "versiculo": "Mark.3.5",
+    "trecho": "Estende a tua mão. E ele estendeu; e sua mão foi restaurada, sã como a outra.",
+    "proxima": "mc-semeador"
+  },
+  "permanece": [
+    { "nome": "homem", "rotulo": "Pedreiro", "figura": ["estivador", "cordoeiro"], "cor": 1, "em": "obra", "rumo": 0, "postura": "um-joelho", "bracos": "assenta", "fala": "Esta fiada vai ficar reta. Olhe só: uma mão de cada lado da pedra." },
+    { "nome": "construtor", "rotulo": "Velho construtor", "figura": ["anciao"], "cor": 5, "altura": 1.64, "em": "obra-mestre", "olha": "homem", "cajado": true, "fala": "Ele erra o prumo e eu reclamo. Que alegria poder reclamar de novo!" },
+    { "nome": "calado-1", "rotulo": "Fariseu", "figura": ["escriba"], "cor": 2, "em": "degrau", "rumo": 200, "bracos": "baixa-olhos", "fala": "Eu estava naquele banco e não respondi. Ainda penso na pergunta." }
+  ]
+}

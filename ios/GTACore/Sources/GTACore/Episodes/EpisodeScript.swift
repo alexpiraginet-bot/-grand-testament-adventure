@@ -219,7 +219,8 @@ public extension Posture {
 public extension Bearings {
     init?(named name: String) {
         let all: [String: Bearings] = ["soltos": .rest, "braco-doente": .sickArm, "cobre-rosto": .coverFace, "cobre-ouvido": .coverEar, "dor": .pain, "suplica": .plead, "gratidao": .thanks,
-                                       "louvor": .praise, "encolhido": .wrapped, "cajado": .staff, "aponta": .point, "oferece": .offer, "cruzados": .folded]
+                                       "louvor": .praise, "encolhido": .wrapped, "cajado": .staff, "aponta": .point, "oferece": .offer, "cruzados": .folded,
+                                       "esconde-mao": .hiddenHand, "estende-mao": .stretch, "mostra-maos": .bothHands, "assenta": .lay, "baixa-olhos": .ashamed]
         guard let b = all[name] else { return nil }
         self = b
     }

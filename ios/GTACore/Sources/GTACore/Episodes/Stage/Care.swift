@@ -15,6 +15,8 @@ public final class Care {
         case bless, breakBread, pray
         /// He speaks to them from where he stands, and his open hand goes with the words.
         case teach
+        /// He only looks at somebody, in silence and long enough to be understood.
+        case look
     }
     public struct Plan {
         public var act: Act
@@ -63,7 +65,7 @@ public final class Care {
         self.plan = plan
         (age, kneeGoal, tries, nearest, still, ask) = (0, 0, 0, 99, 0, street)
         route = []
-        guard let who = plan.who, plan.act != .teach else { spot = hero; phase = .reach; return true }
+        guard let who = plan.who, plan.act != .teach, plan.act != .look else { spot = hero; phase = .reach; return true }
         let target = Self.target(plan.act, who), isCall = plan.act == .command || plan.act == .invite, low = target.y - who.y < 0.98 && !isCall
         kneeGoal = low ? 1 : 0
         let at = plan.act == .raise || low ? Vec2(target.x, target.z) : who.pos, far = reach(plan.act)
@@ -284,8 +286,8 @@ public final class Care {
             if weight <= 0 && knee <= 0 { end() }
         case .off: break
         }
-        // Teaching is no healing: nothing shines.
-        let shines = phase == .hold && plan.act != .teach
+        // Teaching and a look are no healing: nothing shines.
+        let shines = phase == .hold && plan.act != .teach && plan.act != .look
         glow.approach(shines ? 1 : 0, shines ? 1.6 : 1.1, dt)
         if plan.act == .raise, let who, phase == .reach || phase == .hold { meet(hero.pos, y, who) }
         glowAt = plan.who == nil ? Point3(x: hero.pos.x + sin(hero.heading) * 0.4, y: y + 1.3, z: hero.pos.z - cos(hero.heading) * 0.4) : hand
@@ -341,6 +343,7 @@ public final class Care {
         case .teach:
             c = CareHold(.teach, weight: weight, gaze: who?.point(.eyes) ?? plan.gaze)
             c.progress = phase == .hold ? age : phase == .release ? plan.hold : 0
+        case .look: c = CareHold(.look, weight: weight, gaze: who?.point(.eyes) ?? plan.gaze)
         }
         c.knee = knee
         if [.command, .invite, .bless].contains(plan.act) { hand = Point3(x: hero.pos.x - back.x * 0.55, y: y + 1.38, z: hero.pos.z - back.z * 0.55) }

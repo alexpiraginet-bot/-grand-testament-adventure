@@ -47,10 +47,10 @@ final class Seating {
     }
     func isSeated(_ who: StagedPerson?) -> Bool { guests.contains { $0.who === who && !$0.isComing && $0.share >= 1 } }
     /// He gets up and stands before his place.
-    func rise(_ who: StagedPerson?) {
+    func rise(_ who: StagedPerson?, _ bearings: Bearings = .rest) {
         guard let i = guests.firstIndex(where: { $0.who === who }), let who else { return }
         guests[i].isComing = false
-        if who.posture.isLow { who.take(who.upright, .rest) }
+        if who.posture.isLow { who.take(who.upright, bearings) }
     }
 
     func update(_ dt: Double) {

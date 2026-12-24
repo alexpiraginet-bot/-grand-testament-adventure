@@ -4,13 +4,14 @@ import Foundation
 
 enum GrupoB {
     /// Which class plays which mission.
-    static let scenes: [String: EpisodeScene.Type] = ["mc-levi": TollByTheRoad.self]
+    static let scenes: [String: EpisodeScene.Type] = ["mc-levi": TollByTheRoad.self, "mc-mao": WitheredHand.self]
 }
 
 extension Furnisher {
     /// The places of these missions stand in the world for everybody, also before and after they are played.
     mutating func placesOfGroupB(_ homes: [Dwelling]) {
         tollByTheRoad(homes)
+        wallOfTheYard()
     }
 
     /// A bench of a scene, its boards 0.5 m high. `y` is the ground or the floor under it.
