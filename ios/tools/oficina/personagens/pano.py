@@ -142,7 +142,7 @@ def hang(sheets, slots, P, kind, robe, full):
 
 # ---------------------------------------------------------------- the net
 
-WOOL = SimpleNamespace(area=.35, air=1.2, front=.40, lee=.14, own=1.1, bow=.76, wake=.36, grip=.20, warp=2e-6, weft=2e-5, squeeze=1e-2, shear=1e-2, drape=2e-1, bend=.3, round=.15, fold=.03, flute=.03, crease=.12, loss=4.4, open=(.06, .60), tether=1.03, margin=.012, half=.6, passes=1, feet=True, skip=(), back=.003, lap=.03, calm=.9)
+WOOL = SimpleNamespace(area=.35, air=1.2, front=.40, lee=.14, own=1.1, bow=.76, wake=.36, grip=.20, warp=2e-6, weft=2e-5, squeeze=1e-2, shear=1e-2, drape=2e-1, bend=.3, round=.15, fold=.02, flute=.03, crease=.12, droop=3., press=.012, loss=4.4, open=(.06, .60), tether=1.03, margin=.012, half=.6, passes=1, feet=True, skip=(), back=.003, lap=.03, calm=.9)
 STEP, SUB = 1 / 60, 8
 
 
@@ -181,7 +181,7 @@ class Net:
         """The pleats of the skirt hang as straight as they were cut, each place between the one above and the one below, and give way where they are bent sharply."""
         for q in range(1, len(self.beam) - 1):
             u, m, d = self.beam[q - 1:q + 2]; e = x[u] + x[d] - 2 * x[m] - turned[q - 1]; wu, wm, wd = self.W[u], 2 * self.W[m], self.W[d]
-            k = (1 / ((wu + wd + 2 * wm + self.w.flute * hh) * (1 + (e * e).sum(1) / self.w.crease ** 2)))[:, None] * e; x[u] -= k * wu[:, None]; x[m] += k * wm[:, None]; x[d] -= k * wd[:, None]
+            k = (1 / ((wu + wd + 2 * wm + self.w.flute * hh * (1 + self.w.droop * ((q - 1) / max(1, len(self.beam) - 3)) ** 2)) * (1 + (e * e).sum(1) / self.w.crease ** 2)))[:, None] * e; x[u] -= k * wu[:, None]; x[m] += k * wm[:, None]; x[d] -= k * wd[:, None]
     def normals(self, X):
         """Normal of the cloth at each node and the area that it stands for."""
         u, d, l, r = self.nb; a, b = X[d] - X[u], X[r] - X[l]; n = np.cross(a, b); k = np.linalg.norm(n, axis=1) + 1e-12; rows = np.where((u == np.arange(len(X))) | (d == np.arange(len(X))), .5, .5); return n / k[:, None], k * rows * .5
@@ -232,7 +232,7 @@ def simulate(net, frames, dt, loops=2, wind=(0, 0, 0), floor=0.0, before=60, sub
             d = x - x[net.first]; m = np.linalg.norm(d, axis=1) + 1e-12; k = (m > net.long * w.tether) & ~net.pin; x[k] = x[net.first[k]] + d[k] * (net.long[k] * w.tether / m[k])[:, None]
             aside = np.zeros_like(x)
             if near is not None:
-                g, nn = net.above(x, near); deep = np.clip(net.lie - g, 0, w.back); wt, ws = net.W[net.tail], net.W[near]; k = deep / (wt + ws + 1e-12); x[net.tail] += nn * (k * wt)[:, None]; aside[net.tail] = nn * (k * wt)[:, None] * .9; np.add.at(x, near, -nn * (k * ws)[:, None] * .5)
+                g, nn = net.above(x, near); deep = np.clip(net.lie - g, 0, w.press); wt, ws = net.W[net.tail], net.W[near]; k = deep / (wt + ws + 1e-12); x[net.tail] += nn * (k * wt)[:, None]; aside[net.tail] = nn * (k * wt)[:, None] * .9; np.add.at(x, near, -nn * (k * ws)[:, None] * .5)
             Q = net.samples(x); push = np.zeros_like(Q); calm = np.zeros_like(Q); nq = len(x)
             for c, cap in enumerate(caps):
                 if c in w.skip: continue

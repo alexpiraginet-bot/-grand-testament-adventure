@@ -52,10 +52,12 @@ final class ClothSheet {
         static let area = 0.35, air = 1.2, windward = 0.40, lee = 0.14, own = 1.1, bow = 0.76, wake = 0.36, grip = 0.20
         static let warp = 2e-6, weft = 2e-5, squeeze = 1e-2, shear = 1e-2, drape = 2e-1, bend = 0.3, round = 0.15
         /// A pleat of the skirt that a stride has opened closes again: without this the robe stays as wide as the longest step, a balloon around legs that pass each other.
-        static let fold = 0.03
-        /// A pleat is a small beam from belt to hem, as straight as it was cut: below the knee that pushes it, it falls and takes the hem along. Bent by `crease` metres more it gives way.
-        static let flute = 0.03, crease = 0.12
+        static let fold = 0.02
+        /// A pleat is a small beam from belt to hem, as straight as it was cut: below the knee that pushes it, it falls and takes the hem along. Bent by `crease` metres more it gives way, and at the hem it is `droop` times softer: that swings after the rest.
+        static let flute = 0.03, crease = 0.12, droop = 3.0
         static let loss = 4.4, margin = 0.012, tether = 1.03, pleatTop = 0.06, pleat = 0.60, half = 0.6, back = 0.003, lap = 0.03
+        /// Metres that an end of the mantle is lifted off the skirt at once: with less, a knee that comes forward pokes the tunic through it.
+        static let press = 0.012
     }
     static let step = 1.0 / 60, parts = 8
     private static let legParts = 9, trunkParts = 10
@@ -513,9 +515,13 @@ final class ClothSheet {
 
     /// The pleats of the skirt hang as straight as they were cut, each place between the one above and the one below.
     private func hang(_ hh: Double) {
-        let columns = sheets[0].columns, stiff = Wool.flute * hh, give = 1 / (Wool.crease * Wool.crease)
-        var i = columns
+        let columns = sheets[0].columns, give = 1 / (Wool.crease * Wool.crease)
+        var i = columns, stiff = 0.0
         while i < skirt - columns {
+            if i % columns == 0 {
+                let low = Double(i / columns - 1) / Double(max(1, sheets[0].rows - 2))
+                stiff = Wool.flute * hh * (1 + Wool.droop * low * low)
+            }
             let u = 3 * (i - columns), m = 3 * i, d = 3 * (i + columns), wu = light[i - columns], wm = 2 * light[i], wd = light[i + columns]
             let ex = x[u] + x[d] - 2 * x[m] - bend[m], ey = x[u + 1] + x[d + 1] - 2 * x[m + 1] - bend[m + 1], ez = x[u + 2] + x[d + 2] - 2 * x[m + 2] - bend[m + 2]
             let k = 1 / ((wu + wd + 2 * wm + stiff) * (1 + (ex * ex + ey * ey + ez * ez) * give))
@@ -530,7 +536,7 @@ final class ClothSheet {
     private func lay() {
         for i in skirt..<nodes where light[i] > 0 {
             var n = Triple()
-            let deep = min(lie[i] - gap(i, &n), Wool.back)
+            let deep = min(lie[i] - gap(i, &n), Wool.press)
             guard deep > 0 else { continue }
             let j = near[i], k = deep / (light[i] + light[j])
             for a in 0..<3 {

@@ -135,8 +135,8 @@ final class ClothGirthTests: XCTestCase {
             for speed in [1.1, 1.5, 2.5] {
                 let body = try XCTUnwrap(HeroBody(model, bearing: name == "heroi" ? .command : .recorded, ground: { _, _ in 0 }))
                 var s = HeroPoseState()
-                // At the fastest walk the robe of Simão, cut the widest, is still 15 % over the legs: the goal is 12.
-                let limit = name == "simao" && speed > 2 ? 1.16 : 1.13
+                // At the fastest walk the robe of Simão, cut the widest, is still 14 % over the legs: the goal is 12.
+                let limit = name == "simao" && speed > 2 ? 1.15 : 1.13
                 check("\(name) a \(speed) m/s", measure(body.rig, standing: model.makeRig()) { i in
                     s.motion.speed = min(speed, Double(i) * 0.1)
                     s.position = Point3(x: 0, y: 0, z: s.position.z - s.motion.speed / 60)
