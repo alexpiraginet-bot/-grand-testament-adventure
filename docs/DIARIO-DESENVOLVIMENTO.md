@@ -1968,3 +1968,36 @@ Imagens: prévia neste PC. Em iPhone físico: **sem medição**. Horas e tokens:
 - **Do ramo `claude/ios-junto`:** as duas mãos de Jesus nas orelhas do surdo, e os quatro discípulos sobre as tábuas do cais, ao lado dele.
 - **Verificação:** neste PC, commit `fbd7fcb`: 117 classes, 621 testes aprovados, nenhum reprovado. No Mac do GitHub: ainda não rodou com estas mudanças.
 - **Limites:** o exame olha o meio de cada coisa, não as bordas. Em iPhone físico: **sem medição**. Horas e tokens: **sem medição**.
+
+## 24/12/2026 · iPhone em Swift: missões, casa, noite e curas num mundo só (Claude, ramo `claude/ios-junto`)
+
+Os seis ramos pedidos (`ios-fases-a`, `ios-fases-b`, `ios-fases-c`, `ios-curas`, `ios-casa`, `ios-mundo`) existem e estão inteiros neste ramo, junto com o que
+`ios-missoes` recebeu até o commit `846df20`. Juntar o código foi a parte menor. O trabalho foi fazer as partes valerem ao mesmo tempo.
+
+- **A hora:** cada missão guarda a sua hora no relógio da vila. Dormir no meio de uma missão não a perde: ao acordar, o passo, as pessoas e os objetos dela estão lá.
+- **A tarde à porta** acontece na casa de Simão, como no texto (Marcos 1:29-33). A casa de Jesus é outra, e nenhuma cena usa as duas.
+- **Os curados** das missões e das ruas são guardados do mesmo jeito e voltam para casa à noite pelo mesmo relógio.
+- **O menu** mostra as missões na ordem das passagens de Marcos, com a do Templo (Mateus 21) no fim, e uma só "próxima missão".
+- **O mundo maior:** todo lugar de missão a que se vai a pé foi conferido no terreno novo.
+- **Ajudantes repetidos** (contas de vetor, curvas, leitura de bytes, conversões para o motor de física) viraram um de cada.
+
+**O que as fotos mostraram e os testes não viam:**
+
+- **O surdo de Decápolis:** os braços de Jesus se cruzavam sempre que as duas mãos tocavam alguém, e as mãos paravam a 23 e 31 cm das orelhas. Havia duas causas: o lado
+  de cada mão estava trocado, e quem passava perto empurrava o homem para trás durante o gesto. Agora quem está entre as duas mãos não é empurrado, os dedos chegam às
+  orelhas (menos de 5 cm, medidos no corpo) e Jesus fica reto, a cabeça sobre o quadril.
+- **O cais:** os quatro discípulos se amontoavam em cima de Jesus, dois deles a 41 cm do centro do corpo dele. Eles liam o fundo do lago em vez das tábuas e achavam que todo cais
+  era água funda. Agora ficam de 0,87 a 1,27 m dele.
+- **Tentativas rejeitadas no cais:** dar a cada um um lugar livre em volta de Jesus sem corrigir o chão, e fazê-los contornar quem está no caminho da prancha. As distâncias
+  medidas não mudaram um centímetro, porque a causa era outra.
+
+**Verificação neste PC:**
+
+- Commit `a2991e0`, código otimizado: 117 classes, 628 testes aprovados, nenhum reprovado, 4 pulados: três só rodam a pedido (filmes, exame
+  por raios, peças para fotos) e um espera modelos de longe com pano, que esta cópia não tem.
+- Commit `456d570`, conferência completa com código de depuração: 117 classes, 619 aprovados, nenhum reprovado, 10 pulados. Sete deles esperavam os modelos de pano da oficina,
+  que faltavam nesta cópia e depois foram trazidos. Shaders e tipos do app sem erro; restam dois avisos antigos do Metal sobre concorrência e uma variável sem uso.
+- Projeto do Xcode e textos bíblicos: iguais às fontes (17 passagens). No Mac do GitHub este ramo **não rodou**.
+
+**Limites:** ninguém jogou isto com o dedo; menus e telas finais só tiveram os tipos conferidos; na chuva, a cena do surdo é escura longe do rosto dele; o salão da sinagoga
+parece vazio nas partes sem povo. Imagens: prévia neste PC. Em iPhone físico: **sem medição**. Horas e tokens: **sem medição**.
