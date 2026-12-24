@@ -217,6 +217,9 @@ final class LoavesOnTheGrass: EpisodeScene {
         case "grama":
             // The disciples do the same at another round.
             if helped > 0 { helped -= dt; if helped <= 0, let far = (1...Self.rounds).last(where: { !seated.contains($0) }) { sit(far, isSudden: false) } }
+        case "ceu":
+            // He took the loaves before he lifted up his eyes.
+            if game.care.isActive { game.care.hasBread = true }
         case "partir":
             if game.care.phase == .hold { broken -= dt; if broken <= 0 { broken = 1; fillNext() } }
         case "repartir":

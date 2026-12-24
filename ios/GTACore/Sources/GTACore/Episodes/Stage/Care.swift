@@ -39,7 +39,9 @@ public final class Care {
     public private(set) var glowAt = Point3(x: 0, y: 0, z: 0)
     /// The corners on his way there, the place itself last.
     private var route: [Vec2] = []
-    private var spot = Vec2(0, 0), age = 0.0, weight = 0.0, kneeGoal = 0.0
+    private var spot = Vec2(0, 0), age = 0.0, kneeGoal = 0.0
+    /// How far his arms are in the gesture, 0...1.
+    private(set) var weight = 0.0
     /// How far he is down on one knee, 0...1, and the point that his hand goes to.
     private(set) var knee = 0.0
     var aim: Point3 { point }
@@ -56,6 +58,10 @@ public final class Care {
 
     /// He is busy with it.
     public var isActive: Bool { phase != .off }
+    /// How far the gesture itself has gone on.
+    var progress: Double { phase == .hold ? clamp(age / max(0.1, plan?.hold ?? 1)) : phase == .release ? 1 : 0 }
+    /// There is bread in his hands: always when he breaks it, and in a prayer when the scene says so.
+    public var hasBread = false
     /// He walks or stands as the act wants.
     var leads: Bool { phase == .approach || phase == .reach || phase == .hold }
 
@@ -68,6 +74,7 @@ public final class Care {
     func begin(_ plan: Plan, hero: Vec2, _ street: Street) -> Bool {
         guard phase == .off else { return false }
         self.plan = plan
+        hasBread = plan.act == .breakBread
         (age, kneeGoal, tries, nearest, still, ask, calls) = (0, 0, 0, 99, 0, street, plan.act == .command || plan.isFromAfar)
         route = []
         guard let who = plan.who else { spot = hero; phase = .reach; return true }
@@ -350,7 +357,7 @@ public final class Care {
         case .bless: c = CareHold(.bless, weight: weight, gaze: who?.point(.eyes) ?? plan.gaze)
         case .breakBread:
             c = CareHold(.breakBread, weight: weight, gaze: nil)
-            c.progress = phase == .hold ? clamp(age / max(0.1, plan.hold)) : phase == .release ? 1 : 0
+            c.progress = progress
         case .pray: c = CareHold(.pray, weight: weight)
         }
         c.knee = knee

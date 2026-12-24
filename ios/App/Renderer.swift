@@ -30,6 +30,8 @@ struct FrameState {
     var friends: [Disciple] = [], calling: Calling.Picture?
     /// The people of a mission, with the cords of what they carry.
     var stage = StagePicture()
+    /// The halves of the loaf in his hands.
+    var bread: [Mat4] = []
     /// The light of the moment in which he heals: where, and how strong, 0...1.
     var grace: (at: Point3, strength: Double)?
     /// How little the eyes see through which the player looks, 0...1.
@@ -304,7 +306,7 @@ struct FrameState {
 
     private func write(_ s: FrameState) {
         let street = s.people, crew = s.crew, yards = s.region?.yards
-        people.write(s.stage.people + (s.calling?.people ?? []) + (crew?.drawn ?? []) + (yards?.people ?? []) + street.drawn, frame: index) { id in
+        people.write(s.stage.people + (s.calling?.people ?? []) + (crew?.drawn ?? []) + (yards?.people ?? []) + street.drawn, bread: s.bread, frame: index) { id in
             if let joints = s.stage.joints[id] ?? s.calling?.joints[id] { return joints }
             return (id < 0 ? crew?.joints(of: id) : id >= LakeQuays.firstPerson ? yards?.joints(of: id) : street.joints(of: id)) ?? []
         }

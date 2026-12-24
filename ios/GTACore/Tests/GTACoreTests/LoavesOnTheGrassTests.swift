@@ -34,6 +34,40 @@ final class LoavesOnTheGrassTests: XCTestCase {
         try end(p)
     }
 
+    /// One loaf in both hands, then half of it on each palm, and nothing in them before and afterwards.
+    func testHeBreaksTheLoafInHisHands() throws {
+        let p = try player(step: 7), g = p.g
+        guard g.body != nil else { throw XCTSkip("the private hero was not imported") }
+        XCTAssertEqual(p.play.step.id, "partir")
+        XCTAssertTrue(g.breadInHands.isEmpty)
+        p.press("Partir os pães")
+        XCTAssertTrue(p.run(3) { g.care.phase == .hold }, p.where)
+        func gap() -> Double { let b = g.breadInHands; return b.count == 2 ? size(b[0].point(Float3(0, 0, 0)) - b[1].point(Float3(0, 0, 0))) : .infinity }
+        XCTAssertLessThan(gap(), 0.004, "the loaf is whole")
+        XCTAssertTrue(p.run(7) { g.care.progress > 0.8 }, p.where)
+        XCTAssertGreaterThan(gap(), 0.09, "it is broken")
+        let points = try XCTUnwrap(g.body?.points)
+        for (i, half) in g.breadInHands.enumerated() {
+            // The middle of the half over the knuckles, on the skin and not in the hand.
+            let c = half.point(Float3(LoafMesh.radius * 0.45, 0, 0)), k = points.knuckles[i]
+            XCTAssertLessThan(hypot(Double(c.x) - k.x, Double(c.z) - k.z), 0.05, "side \(i)")
+            XCTAssertTrue((0.0...0.05).contains(Double(c.y) - k.y), "side \(i): \(Double(c.y) - k.y)")
+        }
+        XCTAssertTrue(p.run(6) { !g.care.isActive }, p.where)
+        XCTAssertTrue(g.breadInHands.isEmpty)
+    }
+    func testTheTwoHalvesFit() {
+        let m = LoafMesh()
+        XCTAssertTrue(m.positions.count == m.normals.count && m.positions.count == m.colors.count)
+        XCTAssertLessThan(m.indices.count / 3, 900)
+        XCTAssertTrue(m.normals.allSatisfy { abs(size($0) - 1) < 0.01 })
+        XCTAssertTrue(m.positions.allSatisfy { $0.x > -0.012 && $0.x < 0.1 && abs($0.z) < 0.1 && $0.y > -0.001 && $0.y < 0.031 })
+        // The torn edge of one half, turned around, lies on the edge of the other.
+        let edge = m.positions.filter { abs($0.x) < 0.0075 && $0.y > 0.01 }
+        XCTAssertGreaterThan(edge.count, 12)
+        XCTAssertLessThan(m.positions.map(\.x).min()!, -0.003)
+    }
+
     /// Whoever runs with the bread loses it on the way, and picks it up again.
     func testBreadDoesNotLikeARun() throws {
         let p = try player(step: 8), g = p.g
@@ -64,6 +98,8 @@ final class LoavesOnTheGrassTests: XCTestCase {
     }
 
     // MARK: The parts
+
+    private func size(_ v: Float3) -> Double { Double(dot(v, v).squareRoot()) }
 
     private func seat(_ p: MissionPlayer) throws {
         for _ in 0..<6 where p.isAt("grama") {

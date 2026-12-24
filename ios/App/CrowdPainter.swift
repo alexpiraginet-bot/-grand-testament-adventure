@@ -4,6 +4,8 @@ import Metal
 /// Draws people and what they have in their hands.
 final class CrowdPainter {
     enum Stage { case scene, shadow, mirror }
+    /// Two whole loaves in his hands are four halves.
+    private static let mostBread = 4
     private static let most = 256, stride = 2560, place = 31 * 64, hem = PersonSurface.hem * 64, basketOffset = most * stride
 
     private let assets: PeopleAssets
@@ -23,11 +25,12 @@ final class CrowdPainter {
         mirrorBasket = try make.mirror("basketVertex", "basketFragment")
         shadow = try make.shadow("skinnedShadow")
         basketShadow = try make.shadow("staticShadow")
-        ring = try make.ring(Self.basketOffset + Self.most * 64)
+        ring = try make.ring(Self.basketOffset + (Self.most + Self.mostBread) * 64)
     }
 
     /// `joints` gives the 31 matrices of each. Who kneels or sits in a scene has four more, for the lower edge of the tunic.
-    func write(_ people: [DrawnPerson], frame: Int, joints: (Int) -> [Mat4]) {
+    /// `bread` places the halves of the loaf that he holds.
+    func write(_ people: [DrawnPerson], bread: [Mat4] = [], frame: Int, joints: (Int) -> [Mat4]) {
         index = frame
         crowd = Array(people.prefix(Self.most))
         let start = ring[frame].contents()
@@ -53,7 +56,7 @@ final class CrowdPainter {
         }
         baskets = []
         var count = 0
-        let all = (start + Self.basketOffset).bindMemory(to: Mat4.self, capacity: Self.most)
+        let all = (start + Self.basketOffset).bindMemory(to: Mat4.self, capacity: Self.most + Self.mostBread)
         func add(_ mesh: DrawMesh?, _ list: [Mat4]) {
             guard let mesh, !list.isEmpty else { return }
             for (i, m) in list.enumerated() { all[count + i] = m }
@@ -64,6 +67,7 @@ final class CrowdPainter {
             for (level, list) in (held[kind] ?? []).enumerated() { add(assets.baskets[kind]?[level], list) }
         }
         for kind in Tool.allCases { add(assets.tools[kind], tools[kind] ?? []) }
+        add(assets.loaf, Array(bread.prefix(Self.mostBread)))
     }
 
     /// Changes the culling, except in the shadows.
