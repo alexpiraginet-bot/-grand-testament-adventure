@@ -325,29 +325,34 @@ static Worn worn(SkinnedVertex v, const device float4x4 *joints) {
 static float2 spun(float2 a, float2 b) { return float2(a.x * b.x - a.y * b.y, a.x * b.y + a.y * b.x); }
 
 /// The folds of a skirt between its few joints, nine and fourteen around him: two that do not go together, so that no fold is like the next.
-/// Returns how far the cloth stands out here, in metres, and gives back its normal turned with the fold and how deep between two folds this is.
-static float3 folded(SkinnedVertex v, Worn w, thread float3 &normal, thread float &valley) {
-    valley = 0;
-    if (w.fold < 0.0002) return 0;
-    float3 arm = (w.at * float4(v.position[0], 0, v.position[2], 0)).xyz, aside = (w.at * float4(-v.position[2], 0, v.position[0], 0)).xyz;
-    float wide = max(length(arm), 0.02f);
-    float2 a = normalize(float2(v.position[0], v.position[2]) + 1e-5f), b = spun(a, a), d = spun(b, b), h = spun(d, d);
+/// `a` is a way from the middle of him. Gives how far the cloth stands out and how that changes around him, both in depths of a fold.
+static float2 waves(float2 a) {
+    float2 b = spun(a, a), d = spun(b, b), h = spun(d, d);
     float2 nine = spun(spun(h, a), float2(0.45, 0.893)), more = spun(spun(spun(h, d), b), float2(-0.6, 0.8));
-    float3 out = arm / wide, along = aside / wide;
-    float slope = -(5.4 * nine.y + 5.6 * more.y) * w.fold / wide;
-    normal -= along * (dot(normal, out) * slope);
-    float wave = 0.6 * nine.x + 0.4 * more.x;
-    valley = saturate(0.55 - 0.65 * wave) * saturate(w.fold / 0.018);
-    return out * (w.fold * (wave + 0.35));
+    return float2(0.6 * nine.x + 0.4 * more.x, -5.4 * nine.y - 5.6 * more.y);
+}
+
+/// How far a fold moves the cloth here, in metres. `lie` is the way from the middle of him, as long as the fold is deep beside its distance.
+static float3 folded(SkinnedVertex v, Worn w, float3 normal, thread float2 &lie) {
+    lie = 0;
+    if (w.fold < 0.0002) return 0;
+    float3 arm = (w.at * float4(v.position[0], 0, v.position[2], 0)).xyz;
+    float wide = max(length(arm), 0.02f);
+    float2 a = normalize(float2(v.position[0], v.position[2]) + 1e-5f);
+    float3 out = arm / wide;
+    lie = a * (w.fold / wide);
+    // The lining lies three millimetres under the robe on other corners: with the fold it would come out between them.
+    float lining = saturate(-2 * dot(normal, out) / max(length(normal), 1e-4f));
+    return out * (w.fold * (waves(a).x + 0.35 - 0.35 * lining));
 }
 
 vertex float4 skinnedShadow(uint id [[vertex_id]], const device SkinnedVertex *v [[buffer(0)]], constant Frame &f [[buffer(1)]],
                             const device float4x4 *model [[buffer(2)]], constant uint &cascade [[buffer(6)]],
                             const device float4x4 *joints [[buffer(4)]]) {
     Worn w = worn(v[id], joints);
-    float3 normal = 0;
-    float valley;
-    float3 place = (w.at * float4(float3(v[id].position), 1)).xyz + folded(v[id], w, normal, valley);
+    float3 normal = (w.at * float4(float3(v[id].normal), 0)).xyz;
+    float2 lie;
+    float3 place = (w.at * float4(float3(v[id].position), 1)).xyz + folded(v[id], w, normal, lie);
     return sunSide((model[0] * float4(place, 1)).xyz, cascade, f);
 }
 
@@ -1401,14 +1406,14 @@ static Varyings skinned(const device SkinnedVertex &v, constant Frame &f, const 
     Varyings out;
     Worn w = worn(v, joints);
     float3 normal = (w.at * float4(float3(v.normal), 0)).xyz;
-    float valley;
-    float3 fold = folded(v, w, normal, valley);
+    float2 lie;
+    float3 fold = folded(v, w, normal, lie);
     float4 world = model[0] * float4((w.at * float4(float3(v.position), 1)).xyz + fold, 1);
     out.position = seen(world.xyz, f);
     out.world = world.xyz;
     out.normal = (model[0] * float4(normal, 0)).xyz;
     out.uv = float2(v.uv);
-    out.color = float3(w.hem, valley, 0);
+    out.color = float3(w.hem, lie);
     out.surface = 0;
     return out;
 }
@@ -1433,13 +1438,19 @@ fragment float4 heroFragment(Varyings in [[stage_in]], bool front [[front_facing
     bool turned = !front && dot(n, v) < 0;
     if (turned) n = -n;
     float inside = turned ? 1 - in.color.x : in.color.x;
+    // The corners of the mesh are too few for a fold: its light is found at every point.
+    float depth = length(in.color.yz), open = 1;
+    if (depth > 0.001) {
+        float2 wave = waves(in.color.yz / depth);
+        n = normalize(n - cross(n, float3(0, 1, 0)) * (wave.y * depth));
+        // Between two folds the sky is a narrow strip.
+        open = 1 - 0.42 * saturate(0.55 - 0.65 * wave.x) * saturate(depth * 10);
+    }
     float3 albedo = baseColor.sample(repeatSampler, in.uv).rgb;
     float3 bent = bend(n, in.world, in.uv, normalMap.sample(repeatSampler, in.uv).xyz * 2 - 1);
     float roughness = max(roughnessMap.sample(repeatSampler, in.uv).g, 0.35);
     // Wool and linen let some of the sun through: under a robe it is dim, never black. Whether he stands in the sun is asked beside him.
     float light = sunlight(in.world + f.sun.xyz * (0.8 * inside), n, f, shadowMap);
-    // Between two folds the sky is a narrow strip.
-    float open = 1 - 0.55 * in.color.y;
     float3 through = albedo / M_PI_F * f.sunColor.rgb * (0.32 * light * inside);
     return float4(withFog(shade(albedo, roughness, bent, v, light * (1 - inside), f, open) + through + bounced(albedo, bent, f) * open + hearth(albedo, bent, in.world, f), in.world, f), 1);
 }
