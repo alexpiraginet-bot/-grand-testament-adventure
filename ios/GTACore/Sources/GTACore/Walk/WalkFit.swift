@@ -50,6 +50,9 @@ public struct WalkFit: Sendable {
         leg = (length(thigh[0]) + length(thigh[1]) + length(shin[0]) + length(shin[1])) / 2
     }
 
+    /// For somebody who gives a part a direction of his own: a turn of the recorded person times this is the turn of the same part of this body.
+    func atRest(_ part: WalkPose.Part) -> Rotation3 { let q = rest[part.rawValue]; return Rotation3(x: q.x, y: q.y, z: q.z, w: q.w) }
+
     /// The body in that moment, with its own legs reaching the ground where those of the recordings did.
     public func body(_ pose: WalkPose) -> Body {
         var world = pose.world

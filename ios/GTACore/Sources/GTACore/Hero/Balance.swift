@@ -15,12 +15,15 @@ final class Balance {
     private var last: Triple?, heading = 0.0, vx = 0.0, vz = 0.0, ax = 0.0, az = 0.0
     private var forwardRate = 0.0, sideRate = 0.0, armRate = 0.0, turning = 0.0
     private var clock = 0.0, air = 0.0, standing = 0.0, leg = 1.0, change = 6.0
-    private let most: (walk: Double, run: Double), swing: Double
+    private let most: (walk: Double, run: Double), back, fling: Double, swing: Double
 
     /// `walksCalmly` for the recorded walk: at 1.5 m/s nobody braces himself against a stop, and his hands do not fly ahead of him.
     init(_ bearing: Bearing, walksCalmly: Bool = false) {
-        most = bearing == .command ? (walksCalmly ? 0.05 : 0.10, 0.22) : (walksCalmly ? 0.07 : 0.14, 0.27)
+        most = bearing == .command ? (walksCalmly ? 0.04 : 0.10, walksCalmly ? 0.11 : 0.22) : (walksCalmly ? 0.07 : 0.14, walksCalmly ? 0.18 : 0.27)
+        // Quick steps take the way out of him who stops. He need not lean back and stretch out his hands.
+        back = walksCalmly ? 0.3 : 1
         swing = walksCalmly ? 0.16 : 0.55
+        fling = walksCalmly ? 0.16 : 0.55
     }
 
     /// `weight` is how much his feet carry him: 0 in the water, in the air, on a seat, a ladder or a boat.
@@ -40,14 +43,14 @@ final class Balance {
 
         // The line from the feet to the centre of mass points along gravity and what pushes him, as far as a man lets it.
         let fx = sin(now), fz = -cos(now), pace = hypot(vx, vz), limit = mix(most.walk, most.run, smoothstep(pace, 2, 4.6))
-        let hang = mix(swing, 0.55, smoothstep(pace, 2, 4.6))
+        let hang = mix(swing, fling, smoothstep(pace, 2, 4.6))
         let g = 9.81, along = (ax * fx + az * fz) / g, across = (ax * -fz + az * fx) / g
         // To the side the hips give way before the head does: the figure keeps its line even in a sharp bend.
         func soft(_ a: Double, _ limit: Double) -> Double { limit * tanh(0.8 * a / limit) * weight }
         // An inverted pendulum held by the ankles: a little late, and once past its goal before it rests.
         let steps = max(1, Int((dt * 120).rounded(.up))), h = dt / Double(steps)
         for _ in 0..<steps {
-            forwardRate += ((soft(along, limit) - forward) * 92 - forwardRate * 13.5) * h
+            forwardRate += ((soft(along, along < 0 ? limit * back : limit) - forward) * 92 - forwardRate * 13.5) * h
             forward += forwardRate * h
             sideRate += ((soft(across, limit * 0.6) - sideways) * 92 - sideRate * 14.5) * h
             sideways += sideRate * h

@@ -8,7 +8,7 @@ public struct Weight: Equatable, Sendable {
     /// Metres a second squared. A push grows weaker the faster he already is, because the foot has less time on the ground.
     public var start = 4.4, sprint = 6.2, brake = 5.4, side = 5.6
     /// Radians a second, standing and at a run, and how fast that builds up.
-    public var turn = 7.6, runningTurn = 3.4, twist = 62.0
+    public var turn = 4.4, runningTurn = 3.2, twist = 32.0
 
     public init() {}
 
@@ -34,12 +34,12 @@ public struct Weight: Equatable, Sendable {
         // Hardly moving, his way is where he looks.
         let fx = speed > 0.15 ? vx / speed : sin(heading), fz = speed > 0.15 ? vz / speed : -cos(heading)
         let along = dx * fx + dz * fz, across = dx * -fz + dz * fx
-        // The first step waits until the body faces the way.
+        // The first step waits until the body faces the way: until then his feet step round on the spot.
         let goal = hypot(tx, tz), faces = goal > 0.01 ? (tx * sin(heading) - tz * cos(heading)) / goal : 1
-        let ready = mix(0.22, 1, smoothstep(faces, -0.2, 0.75))
+        let ready = mix(0.02, 1, smoothstep(faces, 0.1, 0.8)), brakes = along <= 0 && (speed > 0.15 || goal <= 0.01)
         // Who only walks stops with his last step and does not brace himself.
-        let ahead = along > 0 ? max(1.1, push(speed, runs: runs)) * ready : brake * mix(0.68, 1, smoothstep(speed, 1.9, 3.6))
-        let need = hypot(along / ahead, across / side), k = min(1, h / max(need, 1e-9))
+        let ahead = brakes ? brake * mix(0.68, 1, smoothstep(speed, 1.9, 3.6)) : max(1.1, push(speed, runs: runs)) * ready
+        let need = hypot(along / ahead, across / (side * mix(ready, 1, smoothstep(speed, 0.15, 1)))), k = min(1, h / max(need, 1e-9))
         return (vx + dx * k, vz + dz * k)
     }
 
