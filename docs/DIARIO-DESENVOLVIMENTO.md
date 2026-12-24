@@ -1670,4 +1670,7 @@ Pedido de Alex: fases completas, diferentes entre si, com gente, jogo no meio e 
 - **Limites:** o vão do telhado não existe para os pés nem para a chuva; os quatro discípulos ainda não sabem se sentar e ficam de pé na roda.
   O que é incerto em cada lugar está em `ios/REFERENCIAS.md`.
 
+Testes: 471 passaram e 1 falhou. O que falhou é o das pedras da margem (`MonumentTests`), que já falhava no ramo de origem.
+Cada missão é jogada do começo ao fim pelos testes, também sem os corpos dos quatro discípulos, e retomada no meio.
+
 Imagens desta etapa: prévia neste PC. Em iPhone físico: **sem medição**. Horas e tokens: **sem medição**.
