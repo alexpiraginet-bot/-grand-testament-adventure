@@ -1662,7 +1662,7 @@ ao fim, e outra vez a partir de um jogo salvo no meio. Todas falam por versícul
 lugar de Betsaida, ainda discutido. Marcos não diz de onde vinha o vento, e a chegada em Genesaré está em 6:53, fora da passagem: a praia do oeste é escolha do jogo.
 
 **O que foi refeito:** a mão nos lábios cobria o rosto do homem, e agora são as pontas dos dedos; ele se inclinava para alcançar os ouvidos, e a pessoa agora fica
-perto e ele, ereto; o cesto das sobras era posto debaixo dos pés dele; a oliveira da praça ficava no meio da cena da mulher; os quatro discípulos seguiam os dois
+perto e ele, ereto; o cesto das sobras era posto debaixo dos pés dele; a oliveira da praça ficava no meio da cena da mulher; a multidão se sentava já ao pôr do sol, a grama saía parda e os rostos escuros, e agora senta de dia, na grama verde, e o sol se põe enquanto comem; os quatro discípulos seguiam os dois
 quando deviam ficar com a multidão; no primeiro teste do lago o barco partia antes de todos embarcarem, e eles o seguiam a pé pela água; do monte, a luz do barco
 não aparecia; os remos passavam ao lado da mão; a palavra dele aos discípulos saía sem gesto nenhum e antes do grito deles, e agora vem depois, frente a frente.
 

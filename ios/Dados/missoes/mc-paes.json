@@ -78,7 +78,6 @@
       "raio": 4,
       "botao": "Ensinar",
       "segundos": 7,
-      "hora": "sunset",
       "objetivo": "Ensine a multidão",
       "detalhe": "Ninguém tem pressa de ir embora.",
       "falas": [
@@ -161,6 +160,7 @@
     },
     {
       "id": "partir",
+      "hora": "sunset",
       "tipo": "gesto",
       "gesto": "partir",
       "ate": "mesa",
