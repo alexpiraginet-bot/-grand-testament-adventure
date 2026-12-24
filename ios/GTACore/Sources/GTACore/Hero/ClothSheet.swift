@@ -113,6 +113,8 @@ final class ClothSheet {
 
     private let weave: Weave
     private let sheets: [Sheet], nodes: Int, skirt: Int, body: [Part], scale: Double
+    /// The first node of the end in front of his thigh.
+    private let apron: Int
     private let joints: [(joint: Joint, parent: Joint, node: Int, base: Rotation3)]
     private let block: Reals, whole: Places
     // Nodes: place, speed, place before the step, what is kept while a frame is shown, both ways of the held row, bind pose.
@@ -289,6 +291,7 @@ final class ClothSheet {
         whole.initialize(repeating: 0, count: 6 * n + 2 * tn + 2 * m)
         (up, down, left, right, top, near) = (whole, whole + n, whole + 2 * n, whole + 3 * n, whole + 4 * n, whole + 5 * n)
         (ti, tj, mi, mj) = (whole + 6 * n, whole + 6 * n + tn, whole + 6 * n + 2 * tn, whole + 6 * n + 2 * tn + m)
+        apron = made.count > 2 ? made[2].first : n
         (nodes, skirt, threads, middles, skirtMiddles, samples) = (n, robe.columns * (robe.rows + 1), tn, m, pairs.count, k)
         (sheets, self.body, scale, folds, self.weave) = (made, body, size, pleated, weave)
         (around, cutFar, knees) = ([pleated, arcs], list.map { $0.3 }, (rigKneeL, rigKneeR))
@@ -340,7 +343,9 @@ final class ClothSheet {
         for i in skirt..<max(skirt, n) {
             near[i] = nearest(i)
             var normal = Triple()
-            lie[i] = min(weave.lie, max(0.006, gap(i, &normal)))
+            // The end in front of his thigh keeps off it: his knee comes up under it with every step.
+            let row = weave.heel >= 0 && i >= apron ? (i - apron) / made[2].columns : 0
+            lie[i] = min(weave.lie, max(row > 0 ? min(0.024, 0.014 + 0.005 * Double(row - 1)) : 0.006, gap(i, &normal)))
         }
     }
 
@@ -550,14 +555,15 @@ final class ClothSheet {
     }
 
     /// How far a node of the mantle is outside the skirt, and which way out is.
-    private func gap(_ i: Int, _ normal: inout Triple) -> Double {
-        let k = near[i], u = 3 * up[k], d = 3 * down[k], l = 3 * left[k], r = 3 * right[k]
+    private func gap(_ i: Int, _ normal: inout Triple) -> Double { gap(Self.get(x, i), near[i], &normal) }
+    private func gap(_ p: Triple, _ k: Int, _ normal: inout Triple) -> Double {
+        let u = 3 * up[k], d = 3 * down[k], l = 3 * left[k], r = 3 * right[k]
         let ax = x[d] - x[u], ay = x[d + 1] - x[u + 1], az = x[d + 2] - x[u + 2], bx = x[r] - x[l], by = x[r + 1] - x[l + 1], bz = x[r + 2] - x[l + 2]
         var nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx
         let m = sign[0] / ((nx * nx + ny * ny + nz * nz).squareRoot() + 1e-12)
         nx *= m; ny *= m; nz *= m
         normal = Triple(nx, ny, nz)
-        return (x[3 * i] - x[3 * k]) * nx + (x[3 * i + 1] - x[3 * k + 1]) * ny + (x[3 * i + 2] - x[3 * k + 2]) * nz
+        return (p.x - x[3 * k]) * nx + (p.y - x[3 * k + 1]) * ny + (p.z - x[3 * k + 2]) * nz
     }
 
     /// The part of a frame between two shares of it, in `many` small steps: air and weight, threads, mantle on skirt, body, ground.
@@ -739,6 +745,27 @@ final class ClothSheet {
                 calm[3 * i + a] = n[a] * k * light[i] * 0.9
             }
         }
+        if weave.heel >= 0 && sheets.count > 2 { layMiddles(sheets[2]) }
+    }
+
+    /// Between two joints of the end in front there is room for a knee, and under the belt for a hip.
+    private func layMiddles(_ s: Sheet) {
+        for i in (s.first + s.columns)..<(s.first + s.columns * s.rows) {
+            let b = i + s.columns, p = (Self.get(x, i) + Self.get(x, b)) * 0.5
+            var n = Triple(), k = near[b], best = Double.infinity
+            for j in [near[b], up[near[b]], near[i], down[near[i]]] {
+                let l = (Self.get(x, j) - p).length
+                if l < best { best = l; k = j }
+            }
+            let deep = min(0.5 * (lie[i] + lie[b]) - gap(p, k, &n), Wool.press)
+            guard deep > 0 else { continue }
+            let q = deep / (0.25 * (light[i] + light[b]) + light[k])
+            for a in 0..<3 {
+                x[3 * i + a] += n[a] * q * light[i] * 0.5
+                x[3 * b + a] += n[a] * q * light[b] * 0.5
+                x[3 * k + a] -= n[a] * q * light[k] * 0.5
+            }
+        }
     }
 
     /// Nodes and middles of threads stay outside the body and slide on it with friction. Skirt: legs and hips; mantle: the arms too.
@@ -812,8 +839,8 @@ final class ClothSheet {
                     // Arms hang outside the mantle and move it gently. What a hand has overtaken goes back in, to the side of the body, and never out through the fingers.
                     let belt = cap + 26 * (Self.legParts - 1)
                     var sx = (belt[0] + belt[3]) * 0.5 - p[0] - wx * t, sz = (belt[2] + belt[5]) * 0.5 - p[2] - wz * t
-                    // His own mantle lies over the left shoulder and the back of that arm: there it goes back behind the arm.
-                    if weave.sleeve > 0 && c < Self.trunkParts + 3 { sx = -belt[12]; sz = -belt[14] }
+                    // His own mantle lies over the left shoulder and the back of that arm: there it goes back behind the arm. The end in front does not.
+                    if weave.sleeve > 0 && c < Self.trunkParts + 3 && a < 3 * apron { sx = -belt[12]; sz = -belt[14] }
                     let far = (sx * sx + sz * sz).squareRoot() + 1e-9, side = (dx * sx + dz * sz) * l / far
                     sx /= far; sz /= far
                     if side < 0 { deep = limit - side; dx = sx; dz = sz }

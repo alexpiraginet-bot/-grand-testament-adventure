@@ -28,8 +28,8 @@ final class HeroDressTests: XCTestCase {
     /// The mantle leaves his body on a slant, from the ribs to the hip. Held by one joint only it would come loose from the waist when the hips turn under the chest.
     func testEveryColumnOfHisMantleGoesWithThePartOfHimUnderIt() throws {
         let (body, cut) = try him(), rig = body.rig
-        let tops = rig.joints.filter { $0.name.hasPrefix("cloth_mantle") && $0.name.hasSuffix("_1") }
-        guard tops.count > 10 else { throw XCTSkip("his mantle is not woven in this file") }
+        let tops = rig.joints.filter { $0.name.hasPrefix("cloth_mantle_back") && $0.name.hasSuffix("_1") }
+        guard tops.count > 7 else { throw XCTSkip("his mantle is not woven in this file") }
         XCTAssertGreaterThan(Set(tops.compactMap { $0.parent?.name }).count, 1, "one part of him holds all of it")
         var worst = (0.0, "")
         play(body) { t in

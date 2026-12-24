@@ -247,7 +247,7 @@ def weave(source, target, level, pictures, end='webp'):
     def faced(at, U, V, lo, d=.004): return figura.unit(np.cross(at(np.clip(U + d, 0, 1), V) - at(np.clip(U - d, 0, 1), V), at(U, np.clip(V + d, lo, 1)) - at(U, np.clip(V - d, lo, 1))))
     def outwards(X, n): out = figura.unit(X - place(*cap(X)[:2], cap(X)[2] - .01)); return n * np.sign((n * out).sum(-1).mean())
     X = cloth.at(U, V); normal = outwards(X, faced(cloth.at, U, V, -1))
-    UE, VE = np.meshgrid(np.linspace(0, 1, 3 * across // 10 + 1), np.linspace(0, 1, dict(perto=15, medio=8, longe=4)[level]), indexing='ij'); XE = front.at(UE, VE); NE = outwards(XE, faced(front.at, UE, VE, 0))
+    UE, VE = np.meshgrid(np.linspace(0, 1, 3 * across // 10 + 1), np.linspace(0, 1, dict(perto=15, medio=8, longe=6)[level]), indexing='ij'); XE = front.at(UE, VE); NE = outwards(XE, faced(front.at, UE, VE, 0))
     print('  manto', X.shape, 'comprimento', np.round(cloth.length[::48], 2))
 
     # What the new cloth covers of the old figure goes, what lies near its edge goes in under it.
@@ -331,7 +331,12 @@ def weave(source, target, level, pictures, end='webp'):
         for dc, dr, w in ((0, 0, (1 - cf) * (1 - rf)), (1, 0, cf * (1 - rf)), (0, 1, (1 - cf) * rf), (1, 1, cf * rf)): np.add.at(A, (q, first + (c0 + dc) * R + r0 + dr - 1), w * dyn)
         return A
     vt, vh, _ = cap(T); sv = V.reshape(-1); row = (heldAt(vt) - vh) / np.maximum(heldAt(vt) - hemAt(vt), .05) * ROWS; dyn = ease(row, .0, 1.) * ease(sv, .02, .12) * (1 - ease(np.degrees(vt), HELD[-1, 0], HELD[-1, 0] + 26)) * (sv > 0); A = spread(W0, dyn, M, COLUMNS, ROWS, (vt - lo) / (hi - lo) * (COLUMNS - 1), row)
-    w = np.zeros((UE.size, len(kinds))); w[:, list(kinds).index('Hips')] = 1; rowE = (VE.reshape(-1) - .16) / .84 * fr; AE = spread(w, ease(rowE, 0, 1), M + COLUMNS * ROWS, fc, fr, UE.reshape(-1) * (fc - 1), rowE)
+    w = np.zeros((UE.size, len(kinds))); w[:, list(kinds).index('Hips')] = 1; rowE = (VE.reshape(-1) - .16) / .84 * fr; loose = ease(rowE, 0, 1); AE = spread(w, loose, M + COLUMNS * ROWS, fc, fr, UE.reshape(-1) * (fc - 1), rowE)
+    # Just under the belt the end lies on the skirt and goes where that goes: held by the hips alone, the skirt would swell through it.
+    skirt = np.nonzero(robe > .5)[0]; I, near_ = closest(XE.reshape(-1, 3), P[skirt]); under = np.zeros_like(AE); q = np.arange(len(I))
+    for a in range(I.shape[1]):
+        for b in range(4): np.add.at(under, (q, slots[fig.J[skirt[I[:, a]], b]]), near_[:, a] * fig.W[skirt[I[:, a]], b])
+    AE[:, to] -= w * (1 - loose)[:, None]; AE += under * (1 - loose)[:, None]
 
     pieces = Pieces(); pieces.add(X, normal, on(GREAT, U, (V + 1) / 2, S), A, G); pieces.add(XE, NE, on(END, UE, VE, S), AE, strip(*UE.shape))
     AS = np.zeros((XS.size // 3, every)); AS[:, to] = carried(XS, XS.shape[:2]).reshape(-1, len(kinds)); pieces.add(XS, NS, on(SASH, np.linspace(0, 1, ring + 1)[:, None] * np.ones(len(prof)), np.linspace(0, 1, len(prof))[None] * np.ones((ring + 1, 1)), S), AS, strip(*XS.shape[:2]))

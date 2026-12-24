@@ -16,12 +16,12 @@ EAR = 1.655                                           # above it hair lies on th
 STRIP, CAP = 448 / 4096, 128 / 4096                   # share of the maps for the hair, and of that for the cap
 CELLS = (8, 4)                                        # pictures of locks, below and beside each other
 # locks, places along each, single hairs, places along those, cap around and down
-SIZE = dict(perto=(176, 17, 120, 12, 36, 16), medio=(84, 10, 40, 7, 22, 10), longe=(40, 6, 0, 0, 14, 7))
+SIZE = dict(perto=(168, 22, 110, 14, 36, 16), medio=(80, 13, 36, 9, 22, 10), longe=(40, 6, 0, 0, 14, 7))
 OUT = np.radians(88)                                  # how far to the front it reaches at the ears; 0 is behind
 CHAINS, LINKS = 5, 2
 PIVOTS = (1.640, 1.565, 1.490)                        # heights of the joints of a chain and of its end
-DARK, BASE, LIGHT = np.array([31, 21, 15.]), np.array([64, 44, 32.]), np.array([108, 82, 61.])   # the print of the game darkens what is dark: brown needs this much
-TRESSES = 23                                          # locks gather in so many tresses towards the ends, and each has its own wave
+DARK, BASE, LIGHT = np.array([36, 26, 20.]), np.array([70, 51, 38.]), np.array([114, 89, 69.])   # the print of the game darkens what is dark: brown needs this much
+TRESSES = 15                                          # locks gather in so many tresses towards the ends, and each has its own wave
 
 
 def stops(n):
@@ -48,7 +48,7 @@ class Head:
         # Seen from behind his crown is round: the furrow of the parting is only for the front.
         D = self.D
         for _ in range(3): D = sum(np.roll(D, b, 1) for b in range(-9, 10)) / 19; D = sum(D[np.clip(np.arange(self.H) + a, 0, self.H - 1)] for a in range(-5, 6)) / 11
-        top = ease(np.pi / 2 - (np.arange(self.H) + .5) / self.H * np.pi, .5, .9)[:, None]; self.D = self.D + top * np.maximum(0, D + .003 - self.D); self.ground, self.normals = ground, normals
+        top = ease(np.pi / 2 - (np.arange(self.H) + .5) / self.H * np.pi, .5, .9)[:, None]; self.D = self.D + top * np.maximum(0, D + .007 - self.D); self.ground, self.normals = ground, normals
     def radius(self, d):
         d = figura.unit(d); x = ((np.arctan2(d[..., 0], -d[..., 2]) + np.pi) / (2 * np.pi) * self.W - .5) % self.W; y = np.clip((np.pi / 2 - np.arcsin(np.clip(d[..., 1], -1, 1))) / np.pi * self.H - .5, 0, self.H - 1.001)
         i, j = y.astype(int), x.astype(int); a, b = y - i, x - j; k = (j + 1) % self.W; return (self.D[i, j] * (1 - b) + self.D[i, k] * b) * (1 - a) + (self.D[i + 1, j] * (1 - b) + self.D[i + 1, k] * b) * a
@@ -58,12 +58,14 @@ class Head:
         side = np.abs(a) / OUT; s = np.sign(a) + (a == 0); root = np.stack([s * .003, .115 + 0 * a, -.045 + .100 * side ** 1.4], -1); root = figura.unit(root)
         low = figura.unit(way(a) + [0, -.08, 0]); w = np.arccos(np.clip((root * low).sum(-1), -1, 1)); over = w * .118; down = np.maximum(EAR - long, .02); way_ = t[:, None] * (over + down); k = np.clip(way_ / over, 0, 1)
         # On the skull it goes first aside and then down: the crown is full, and the hair of the temples is swept back over the ears.
-        k = k + .10 * np.sin(np.pi * k) * side; d = (root * np.sin((1 - k) * w)[..., None] + low * np.sin(k * w)[..., None]) / np.sin(w)[:, None]; d = figura.unit(d + way(a) * 0); rise = ease(way_, 0, .035); X = CORE + d * (self.radius(d) - .003 * (1 - rise) - .005 + lift * rise)[..., None]
-        fall = np.maximum(way_ - over, 0); hang = CORE + low * (self.radius(low) - .005 + lift)[:, None]; flat = hang * [1, 0, 1]; size = np.linalg.norm(flat, axis=-1, keepdims=True); shrink = 1 - .13 * ease(fall, .02, .13); Y = flat * shrink[..., None]; Y[..., 1] = hang[:, 1] - fall
+        k = k + .10 * np.sin(np.pi * k) * side; d = (root * np.sin((1 - k) * w)[..., None] + low * np.sin(k * w)[..., None]) / np.sin(w)[:, None]; d = figura.unit(d + way(a) * 0); rise = ease(way_, 0, .035); X = CORE + d * (self.radius(d) - .003 * (1 - rise) - .005 + lift * rise + .009 * rise * (1 - ease(way_, .05, .13)) * (1 - side ** 2))[..., None]   # from behind the crown hides the furrow of the parting
+        fall = np.maximum(way_ - over, 0); hang = CORE + low * (self.radius(low) - .005 + lift)[:, None]; flat = hang * [1, 0, 1]; size = np.linalg.norm(flat, axis=-1, keepdims=True); shrink = 1 - .045 * ease(fall, .02, .13); Y = flat * shrink[..., None]; Y[..., 1] = hang[:, 1] - fall
         X = np.where((fall > 0)[..., None], Y, X)
         out = figura.unit(np.where((X[..., 1] > EAR)[..., None], X - CORE, X * [1, 0, 1] + [0, 0, .01])); T = figura.unit(np.gradient(X, axis=0)); B = figura.unit(np.cross(T, out))
         if wave is not None:
-            phase, much, long_, aside = wave; grow = ease(way_, .05, .20); turn = way_ / long_ * 2 * np.pi + phase; X = X + B * (much * grow * np.sin(turn) + aside * .115 * .72 * ease(way_, .08, .32))[..., None] + out * (.45 * much * grow * np.cos(turn))[..., None]
+            phase, much, long_, aside, bend = wave; grow = ease(way_, .03, .15) * (.75 + .5 * t[:, None]); turn = way_ / long_ * 2 * np.pi + phase; X = X + B * (much * grow * np.sin(turn) + aside * .115 * .46 * ease(way_, .06, .28))[..., None] + out * (.60 * much * grow * np.cos(turn))[..., None]
+            # The last inches turn aside and up a little: a curl, not a spike.
+            end = ease(t, .62, 1.)[:, None] ** 1.6; X = X + B * (bend * .034 * end)[..., None] + np.array([0, 1., 0]) * (np.abs(bend) * .016 * end)[..., None] + out * (.008 * np.abs(bend) * end)[..., None]
         return X + out * (tip * ease(t, .80, 1.)[:, None])[..., None]
 
     def rest(self, X, clear):
@@ -132,9 +134,9 @@ def grow(source, target, level, pictures, end='webp'):
             for l, x in ((0, one), (1, two)): np.put_along_axis(full, (1 + q * LINKS + l)[..., None], np.take_along_axis(full, (1 + q * LINKS + l)[..., None], -1) + (x * w)[..., None], -1)
         return full
 
-    centre = (np.arange(TRESSES) + .5 + rng.uniform(-.3, .3, TRESSES)) / TRESSES * 2 * OUT - OUT; sway = np.interp(centre / OUT, grid, turn) * 1.3 + rng.normal(0, .5, TRESSES); strong = rng.uniform(.0075, .0135, TRESSES) * (1 + .45 * (np.abs(centre) / OUT) ** 2); period = rng.uniform(.118, .158, TRESSES); curl = rng.normal(.003, .006, TRESSES); short = rng.normal(0, .010, TRESSES)
+    centre = (np.arange(TRESSES) + .5 + rng.uniform(-.3, .3, TRESSES)) / TRESSES * 2 * OUT - OUT; sway = np.interp(centre / OUT, grid, turn) * 1.3 + rng.normal(0, .45, TRESSES); strong = rng.uniform(.0105, .0165, TRESSES); period = rng.uniform(.098, .132, TRESSES); bend = rng.choice([-1, 1], TRESSES) * rng.uniform(.45, 1.1, TRESSES); curl = rng.normal(.003, .006, TRESSES); short = rng.normal(0, .010, TRESSES)
     def waves(a, loose):
-        g = np.argmin(np.abs(a[:, None] + rng.normal(0, .03, len(a))[:, None] - centre[None]), 1); n = len(a); return g, (sway[g] + rng.normal(0, loose, n), strong[g] * rng.uniform(.75, 1.25, n), period[g] * rng.uniform(.97, 1.03, n), centre[g] - a)
+        g = np.argmin(np.abs(a[:, None] + rng.normal(0, .03, len(a))[:, None] - centre[None]), 1); n = len(a); return g, (sway[g] + rng.normal(0, loose, n), strong[g] * rng.uniform(.75, 1.25, n), period[g] * rng.uniform(.97, 1.03, n), centre[g] - a, bend[g] + rng.normal(0, .30, n))
 
     # The cap: dark, closed, a little shorter than the locks.
     a = np.linspace(-1, 1, around + 1) * OUT * .985; t = np.linspace(0, 1, downC + 1); X = head.rest(head.fall(a, t, ends(a) + .028, -.003), .006); uv = np.stack(np.broadcast_arrays((a / OUT * .5 + .5)[None], 1 - linho.STRIP - manta.STRIP - STRIP + 1.5 / S + t[:, None] * (CAP - 3 / S)), -1)
@@ -146,11 +148,13 @@ def grow(source, target, level, pictures, end='webp'):
     width = rng.uniform(.0125, .0205, locks) * (dict(perto=1., medio=1.45, longe=2.1)[level]); profile = (.50 + .50 * ease(t, 0, .30))[:, None] * (1 - .90 * ease(t[:, None], rng.uniform(.70, .84, locks)[None], 1.03) ** 1.5)
     n = outward(X); T = figura.unit(np.gradient(X, axis=0)); n = figura.unit(n - (n * T).sum(-1, keepdims=True) * T); B = np.cross(T, n); tilt = np.radians(rng.normal(0, 11, locks))[None] + np.radians(12) * np.sin(t[:, None] * 5 + phase); half = (width * profile / 2)[..., None]; flat = B * np.cos(tilt)[..., None] + n * np.sin(tilt)[..., None]
     for i in range(locks):
-        x = np.stack([X[:, i] - flat[:, i] * half[:, i] - n[:, i] * half[:, i] * .28, X[:, i] + n[:, i] * half[:, i] * .16, X[:, i] + flat[:, i] * half[:, i] - n[:, i] * half[:, i] * .28], 1); m = np.stack([n[:, i] * .86 - B[:, i] * .5, n[:, i] + .25 * np.sin(tilt[:, i])[:, None] * B[:, i], n[:, i] * .86 + B[:, i] * .5], 1)
+        if layer[i] == 0:   # the lowest are hardly seen: flat
+            pieces.add(np.stack([X[:, i] - flat[:, i] * half[:, i], X[:, i] + flat[:, i] * half[:, i]], 1), np.stack([n[:, i] * .93 - B[:, i] * .36, n[:, i] * .93 + B[:, i] * .36], 1), cell(np.full((along, 2), picture(a[i])), t[:, None] * np.ones(2), np.array([[.02, .98]]) * np.ones((along, 1)), S), hold(X[:, i, None] * np.ones((1, 2, 1)), np.full((along, 2), a[i])), strip(along, 2)); continue
+        x = np.stack([X[:, i] - flat[:, i] * half[:, i] - n[:, i] * half[:, i] * .28, X[:, i] + n[:, i] * half[:, i] * .16, X[:, i] + flat[:, i] * half[:, i] - n[:, i] * half[:, i] * .28], 1); m = np.stack([n[:, i] * .93 - B[:, i] * .36, n[:, i] + .25 * np.sin(tilt[:, i])[:, None] * B[:, i], n[:, i] * .93 + B[:, i] * .36], 1)
         pieces.add(x, m, cell(np.full((along, 3), picture(a[i])), t[:, None] * np.ones(3), np.array([[.02, .5, .98]]) * np.ones((along, 1)), S), hold(x, np.full(x.shape[:2], a[i])), strip(along, 3))
     # Single hairs, most of them where one sees the outline, some standing off.
     if single:
-        t = stops(alongS); a = strands(single, 1.); a = np.where(rng.random(single) < .55, np.sign(a) * OUT * rng.uniform(.72, 1.0, single), a); g, wave = waves(a, .8); long = ends(a) + short[g] + rng.uniform(-.002, .11, single); wave = (wave[0], wave[1] * 1.25, wave[2], wave[3] * .8)
+        t = stops(alongS); a = strands(single, 1.); a = np.where(rng.random(single) < .55, np.sign(a) * OUT * rng.uniform(.72, 1.0, single), a); g, wave = waves(a, .8); long = ends(a) + short[g] + rng.uniform(-.002, .11, single); wave = (wave[0], wave[1] * 1.25, wave[2], wave[3] * .8, wave[4])
         X = head.rest(head.fall(a, t, long, rng.uniform(.005, .009, single), wave, curl[g] + rng.normal(.003, .005, single)), .012); n = outward(X); T = figura.unit(np.gradient(X, axis=0)); B = figura.unit(np.cross(T, n)); half = (rng.uniform(.0011, .0026, single) * (1 - .9 * ease(t[:, None], .5, 1.)) / 2)[..., None]
         for i in range(single): x = np.stack([X[:, i] - B[:, i] * half[:, i], X[:, i] + B[:, i] * half[:, i]], 1); pieces.add(x, np.stack([n[:, i]] * 2, 1), cell(np.full((alongS, 2), picture(a[i])), t[:, None] * np.ones(2), np.array([[.42, .58]]) * np.ones((alongS, 1)), S), hold(x, np.full(x.shape[:2], a[i])), strip(alongS, 2))
 
