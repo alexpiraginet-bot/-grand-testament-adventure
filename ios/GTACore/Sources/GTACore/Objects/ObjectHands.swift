@@ -31,6 +31,8 @@ public final class ObjectHands {
     private var followThrough = 0.0
     /// Height of boards that `ObjectLand` does not know, nil where there are none. The piers of the layout to begin with.
     public var deck: (_ x: Double, _ z: Double) -> Double? = { _, _ in nil }
+    /// Somebody stands or lies there, so that he sets nothing down on them.
+    public var isTaken: (_ at: Vec2, _ radius: Double) -> Bool = { _, _ in false }
     /// True for a throw, false when it was set down.
     public var onRelease: ((_ thrown: Bool) -> Void)?
 
@@ -118,11 +120,19 @@ public final class ObjectHands {
 
     private func lower(_ hero: Walker, _ y: Double) {
         guard var l = load else { return }
-        var goal = Self.forward(hero, 0.57 + l.item.half.x, y)
-        let floor = max(deck(goal.x, goal.z) ?? -.infinity, all.land.supportAt(goal.x, goal.z, feetY: y + 1.08, grounded: false))
-        // Over a high edge it goes as low as the hands and falls from there.
-        goal.y = max(y - 0.14, min(y + 1.08, floor)) + l.item.half.y + 0.048
-        l.lower = all.land.clip(l.item.position, goal, l.item)
+        let r = l.item.half.x
+        func spot(_ turn: Double) -> Point3 {
+            var goal = Self.forward(Walker(pos: hero.pos, heading: hero.heading + turn), 0.57 + r, y)
+            let floor = max(deck(goal.x, goal.z) ?? -.infinity, all.land.supportAt(goal.x, goal.z, feetY: y + 1.08, grounded: false))
+            // Over a high edge it goes as low as the hands and falls from there.
+            goal.y = max(y - 0.14, min(y + 1.08, floor)) + l.item.half.y + 0.048
+            return all.land.clip(l.item.position, goal, l.item)
+        }
+        // Before him. Where a wall or somebody is there, to one of his sides: neither against his own body nor on their feet.
+        l.lower = [0, 0.5, -0.5, 1, -1, 1.5, -1.5].lazy.map(spot).first {
+            let at = Vec2($0.x, $0.z)
+            return distance(at, hero.pos) > bodyRadius + r + 0.06 && !self.isTaken(at, r + 0.1)
+        } ?? spot(0)
         l.start = (l.item.position, l.item.rotation)
         l.elapsed = 0
         load = l
