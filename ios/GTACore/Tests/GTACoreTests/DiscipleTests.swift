@@ -121,6 +121,21 @@ final class DiscipleTests: XCTestCase {
         }
     }
 
+    /// In the owner's film they wade out before they run: water at the knee takes a third of the speed, a wet sole nothing.
+    func testWaterSlowsWhoeverRunsInIt() throws {
+        let g = try Self.game(mission: 2, at: Vec2(-204.5, 433.8), looking: 1.67), d = try XCTUnwrap(g.calling?[.simao])
+        func speed(in water: Double) -> Double {
+            (d.water, d.velocity) = (water, Vec2(0, 0))
+            for _ in 0..<120 { d.steer(Vec2(4.35, 0), grip: 7, 1.0 / 60) }
+            return d.speed
+        }
+        XCTAssertEqual(speed(in: 0), 4.35, accuracy: 0.01)
+        XCTAssertGreaterThan(speed(in: 0.03), 4.3)
+        XCTAssertGreaterThan(speed(in: 0.45), 2.6)
+        XCTAssertLessThan(speed(in: 0.45), 3.2)
+        XCTAssertLessThan(speed(in: 0.9), 2.2)
+    }
+
     /// Mark 1:20: over the rail of the boat, while their father and the hired men stay.
     func testSonsOfZebedeeLeaveTheBoat() throws {
         let p = Vec2(-366.4, 531.9), g = try Self.game(mission: 2, at: p, looking: -0.8), calling = try XCTUnwrap(g.calling)

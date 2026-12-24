@@ -188,7 +188,7 @@ final class RecordedGait {
 
     /// Degrees. The recorded runners lean by 8 to 17 on the mean, and by 30 when they set off.
     private func runningLean(_ speed: Double) -> Double {
-        let isHis = bearing == .command, steady = (isHis ? 5.0 : running.lean) * (0.35 + 0.65 * smoothstep(speed, 0.8, 3.4))
+        let isHis = bearing == .command, steady = (isHis ? 6.5 : running.lean) * (0.35 + 0.65 * smoothstep(speed, 0.8, 3.4))
         return steady + (walk.kind == .start ? (isHis ? 2 : 6) : walk.kind == .stop ? (isHis ? -1.5 : -3) : 0)
     }
 

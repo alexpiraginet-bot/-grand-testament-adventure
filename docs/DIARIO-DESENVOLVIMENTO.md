@@ -2164,3 +2164,23 @@ difere do seguinte em 2,6 a 4 graus. A procura custa 0,001 ms por quadro neste P
 
 **O que ainda não está bom:** o andar segue mais contido que o do vídeo, e o manto ao vento esconde parte do movimento dos ombros. A corrida ainda é a construída. Começar, parar e virar ainda não têm
 gravação própria. O povo da rua continua com a passada média. Em iPhone físico: sem medição. Horas e tokens: sem medição.
+
+## 24/12/2026 · iPhone em Swift: andar como gente, parte 3, a corrida de gravações (Claude, ramo `claude/ios-movimento`)
+
+**O que mudou:**
+
+- **A corrida construída acabou:** quem corre agora toca gravações da Carnegie Mellon University: 22 de trote, 7 de corrida, 5 de quem parte e 7 de quem para. São de pessoas diferentes, e nenhum passo repete o outro.
+- **Parar de correr:** solto o direcional a 5,2 m/s, Jesus dá três passos, junta o pé e fica. Leva 1,2 segundo e 2,7 metros. Antes ele escorregava até parar.
+- **Jesus corre ereto:** tronco 6 graus à frente, queixo a menos de 3 graus de quando está de pé, cotovelos em ângulo reto, mãos meio fechadas na altura das costelas.
+- **Cada um dos quatro corre do seu jeito:** Simão pesado e inclinado, André com os cotovelos longe do corpo, Tiago apressado, João leve.
+- **A água segura quem corre:** com água no joelho, os quatro perdem um terço da velocidade, como no vídeo do Alex.
+- **No andar:** a mão esquerda termina mais baixa e mais perto do corpo, e os cotovelos dobram um pouco mais (31 e 36 graus).
+
+**Tentativas rejeitadas:**
+
+- Tocar as gravações como vieram: numa pessoa o marcador do calcanhar sumia e o pé virava ao contrário; outra corria agachada; uma levava a mão ao queixo a cada passo; uma batia o calcanhar com força, de tênis.
+- Prender o pé no chão até o fim da passada: o quadril afundava 15 cm no impulso. Agora o pé se solta quando a perna estica até a ponta dos dedos.
+- Endurecer o impulso do pé: o joelho estalava, a 9 m/s de um quadro para o outro.
+
+**Velocidade natural:** as gravações de corrida foram feitas a cerca de 4,2 m/s e as de trote a 3,4. Para chegar aos 5,2 m/s do jogo o tempo delas acelera 18 por cento, com 203 passos por minuto. Baixar a
+velocidade do jogo é decisão do Alex.
