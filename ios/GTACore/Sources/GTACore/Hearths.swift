@@ -112,19 +112,26 @@ public final class Hearths {
     /// The square that a fire is painted on, in metres. The tongues take the lower half of it.
     private static let fireSize = 1.5
 
-    /// The nearest fire of the house he is in. It never shines through the walls of another one. Outside only the lamps of a scene count.
+    /// The light of the nearest fire of wood. It reaches the faces of those who stand around it (13 m in the shader) and grows as he
+    /// comes near. Like a lamp it does not shine into the houses.
+    public func blaze(_ life: Household, _ stands: [StageLamp], hero: Vec2, time: Double) -> (at: Float3, strength: Float, halo: Halo)? {
+        func away(_ l: StageLamp) -> Double { hypot(l.at.x - hero.x, l.at.z - hero.z) }
+        let home = life.physics.home(at: hero)?.id
+        guard let l = stands.filter({ $0.isFire && away($0) < 30 && life.physics.home(at: Vec2($0.at.x, $0.at.z))?.id == home }).min(by: { away($0) < away($1) }) else { return nil }
+        let m = Self.mount(l), glow = Float3(Float(m.x), Float(m.y + 0.42), Float(m.z)), near = 1 - smoothstep(away(l), 18, 30)
+        let wave = near * (Self.flicker(m, time) + 0.09 * sin(time * 9.7) * sin(time * 3.1))
+        return (glow + Float3(0, 0.3, 0), Float(7.6 * wave), Halo(at: glow, size: 2.2, look: [0, Float(0.4 * near), 0, 0]))
+    }
+
+    /// The nearest lamp or oven of the house he is in. It never shines through the walls of another one. Outside only the lamps of a scene count.
     public func light(_ life: Household, hero: Vec2, time: Double, stands: [StageLamp] = []) -> (at: Float3, strength: Float, halo: Halo)? {
         let home = life.physics.home(at: hero)?.id
-        let near = stands.filter { hypot($0.at.x - hero.x, $0.at.z - hero.z) < ($0.isFire ? 16 : 9) && life.physics.home(at: Vec2($0.at.x, $0.at.z))?.id == home }.map(Self.mount)
+        let near = stands.filter { !$0.isFire && hypot($0.at.x - hero.x, $0.at.z - hero.z) < 9 && life.physics.home(at: Vec2($0.at.x, $0.at.z))?.id == home }.map(Self.mount)
         guard let here = home ?? (near.isEmpty ? nil : -1) else { return nil }
         let baking = life.job.map { $0.house == here && $0.kind == .oven } ?? false, burning = life.lamps.contains(here)
         let lit = mounts.filter { $0.house == here && (($0.kind == .lamp && burning) || ($0.kind == .oven && baking)) } + near
         func away(_ m: Mount) -> Double { hypot(m.x - hero.x, m.z - hero.z) }
         guard let m = lit.min(by: { away($0) < away($1) }) else { return nil }
-        if m.isFire {
-            let glow = Float3(Float(m.x), Float(m.y + 0.42), Float(m.z)), wave = Self.flicker(m, time) + 0.09 * sin(time * 9.7) * sin(time * 3.1)
-            return (glow + Float3(0, 0.3, 0), Float(7.6 * wave), Halo(at: glow, size: 2.2, look: [0, 0.4, 0, 0]))
-        }
         let wick = m.kind == .lamp, out = wick ? 0 : 0.48, up = (wick ? 0.797 : 0.21) + 0.08
         let halo = Float3(Float(m.x + sin(m.rot) * out), Float(m.y + up), Float(m.z + cos(m.rot) * out))
         let at = wick ? halo + Float3(0, 0.14, 0) : halo + Float3(Float(sin(m.rot) * 0.31), 0, Float(cos(m.rot) * 0.31))

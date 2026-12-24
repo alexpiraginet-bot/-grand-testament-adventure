@@ -27,11 +27,12 @@ final class WoodFireTests: XCTestCase {
         let hearths = try Hearths(file.get(), homes: g.world.homes), lamps = Array(stage.lamps.values)
         XCTAssertEqual(hearths.fires(lamps, hero: Vec2(at.x + 120, at.z), time: 3).count, lamps.filter(\.isFire).count)
         XCTAssertTrue(hearths.fires(lamps, hero: Vec2(at.x + 400, at.z), time: 3).isEmpty)
-        let light = try XCTUnwrap(hearths.light(g.life, hero: Vec2(at.x + 6, at.z), time: 3, stands: lamps))
-        // From 5 on the shader lets it reach far, and it must not fall below that when it flickers.
-        XCTAssertGreaterThan(light.strength, 5)
-        for t in stride(from: 0.0, to: 20, by: 0.07) { XCTAssertGreaterThan(hearths.light(g.life, hero: Vec2(at.x + 6, at.z), time: t, stands: lamps)?.strength ?? 0, 5) }
-        XCTAssertNil(hearths.light(g.life, hero: Vec2(at.x + 30, at.z), time: 3, stands: lamps))
+        // Its light is there beside that of a lamp, flickers without going out, and fades when he goes away.
+        func strength(_ away: Double, _ time: Double) -> Float { hearths.blaze(g.life, lamps, hero: Vec2(at.x + away, at.z), time: time)?.strength ?? 0 }
+        for t in stride(from: 0.0, to: 20, by: 0.07) { XCTAssertGreaterThan(strength(6, t), 5) }
+        XCTAssertLessThan(strength(26, 3), 0.5 * strength(6, 3))
+        XCTAssertEqual(strength(31, 3), 0)
+        XCTAssertNil(hearths.light(g.life, hero: Vec2(at.x + 6, at.z), time: 3, stands: lamps), "a fire is not a lamp")
         // He walks at it and comes to stand before the stones.
         _ = p.go(to: at, within: 0.1, seconds: 14)
         XCTAssertGreaterThan(distance(g.hero.pos, at), 0.55)

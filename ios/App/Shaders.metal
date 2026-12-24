@@ -30,6 +30,7 @@ struct Frame {
     float4 yard;         // the same for the whole house
     float4 eaves;        // height of the underside of both slabs, of the floor, and of the terrace
     float4 grace;        // the soft light over an act of care, and its strength
+    float4 blaze;        // the nearest fire of wood of a scene, and its strength
 };
 
 /// At ten kilometres from the village a float has steps of one millimetre. Both matrices start at `origin`, near the eye.
@@ -161,16 +162,16 @@ static float3 bounced(float3 albedo, float3 n, constant Frame &f) {
     return albedo / M_PI_F * f.sunColor.rgb * float3(1.0, 0.86, 0.68) * (0.17 * f.sun.y * saturate(0.5 - 0.7 * dot(n, f.sun.xyz)));
 }
 
-/// The fire of the room, as the point light of src/village-furnishings.ts: nothing beyond 4.6 m. A fire of wood, which is stronger
-/// than any lamp (Hearths.light), reaches the faces of those who stand around it.
-static float3 flame(float4 fire, float3 albedo, float3 n, float3 world) {
+/// The fire of the room, as the point light of src/village-furnishings.ts: nothing beyond 4.6 m. A fire of wood (Hearths.blaze)
+/// reaches the faces of those who stand around it.
+static float3 flame(float4 fire, float reach, float3 albedo, float3 n, float3 world) {
     if (fire.w <= 0) return 0;
     float3 l = fire.xyz - world;
-    float d = max(length(l), 0.1), fade = saturate(1 - pow(d / (fire.w > 5 ? 13.0f : 4.6f), 4.0f));
+    float d = max(length(l), 0.1), fade = saturate(1 - pow(d / reach, 4.0f));
     return albedo / M_PI_F * float3(1, 0.3712, 0.0823) * (fire.w * saturate(dot(n, l / d)) * pow(d, -1.83f) * fade * fade);
 }
 static float3 hearth(float3 albedo, float3 n, float3 world, constant Frame &f) {
-    return flame(f.lamp, albedo, n, world) + flame(f.grace, albedo, n, world);
+    return flame(f.lamp, 4.6f, albedo, n, world) + flame(f.grace, 4.6f, albedo, n, world) + flame(f.blaze, 13.0f, albedo, n, world);
 }
 
 /// The air of the lake: haze over the hills and, by day, the dust of the streets, which glows towards the sun.
@@ -1216,8 +1217,8 @@ vertex HaloVaryings haloVertex(uint id [[vertex_id]], uint instance [[instance_i
 static float3 burning(float2 p, float t, float own) {
     float high = (p.y + 1) * 1.06f, side = p.x + (noise(float2(own, high * 1.6f - t * 1.3f)) - 0.5f) * 0.34f * high;
     float rise = noise(float2(side * 7 + own, high * 3.4f - t * 2.9f)) * 0.6f + noise(float2(side * 15 - own, high * 7.5f - t * 5.1f)) * 0.4f;
-    float body = 1 - abs(side) / max(0.42f - 0.27f * high, 0.05f);
-    float heat = saturate(body * 1.05f + (rise - 0.52f) * 1.7f - high * 0.9f) * smoothstep(0.0f, 0.07f, high);
+    float body = 1 - abs(side) / max(0.42f - 0.27f * high, 0.09f);
+    float heat = saturate(body * 1.05f + (rise - 0.52f) * 1.7f - high * 0.9f - max(high - 0.95f, 0.0f) * 2.2f) * smoothstep(0.0f, 0.07f, high);
     float3 color = float3(1.5, 0.27, 0.03) * smoothstep(0.02f, 0.34f, heat) + float3(1.0, 0.72, 0.13) * smoothstep(0.26f, 0.72f, heat) + float3(0.35, 0.42, 0.3) * smoothstep(0.7f, 1.0f, heat);
     for (int i = 0; i < 6; i++) {
         float n = hash(float2(float(i), own)), life = fract(t * (0.24f + 0.2f * n) + n * 7), x = (n - 0.5f) * 0.3f + (noise(float2(life * 3 + n * 40, own)) - 0.5f) * 0.9f * life;
