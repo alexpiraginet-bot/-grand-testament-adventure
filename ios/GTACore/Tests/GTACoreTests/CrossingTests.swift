@@ -77,7 +77,8 @@ final class CrossingTests: XCTestCase {
         }
         try start(p)
         try embark(p)
-        XCTAssertEqual(p.g.episodes?.street(BoatCrew.self)?.all.count, 4)
+        // Without the private bodies of the four, those who come along are fewer.
+        if p.g.calling?[.simao] != nil { XCTAssertEqual(p.g.episodes?.street(BoatCrew.self)?.all.count, 4) }
         try row(p)
         try rest(p)
         // First across the waves, so that it fills: nothing is lost by that.
@@ -130,5 +131,17 @@ final class CrossingTests: XCTestCase {
         hold(p) { p.play.step.id == "acordar" || p.play.phase == .after }
         try calm(p)
         p.check()
+    }
+
+    /// Who stopped after the word finds the lake as it was left: calm.
+    func testAfterTheWordTheLakeStaysCalm() throws {
+        let p = try MissionPlayer("mc-tempestade", step: 9)
+        try embark(p)
+        XCTAssertEqual(p.g.climate.weather, .fair)
+        XCTAssertLessThan(p.g.climate.air.chop, 1.5)
+        try must(p.run(20) { p.offers("Falar aos seus") }, p.where)
+        XCTAssertTrue(p.run(12) { p.g.climate.swell < 0.45 }, "\(p.g.climate.swell)")
+        p.press("Falar aos seus")
+        try must(p.finish(seconds: 80), p.where)
     }
 }

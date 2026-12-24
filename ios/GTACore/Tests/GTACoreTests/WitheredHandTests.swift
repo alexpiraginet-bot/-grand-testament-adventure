@@ -85,7 +85,8 @@ final class WitheredHandTests: XCTestCase {
         p.press("Chamar para o meio")
         try must(p.run(12) { man.isUp && !man.posture.isLow && !g.care.isActive }, p.where)
         try must(p.heard.contains { $0.text.contains("Levanta-te, e vem para o meio") })
-        try must(p.go(to: hall.at(-3, -5), within: 1.2, runs: true), p.where)
+        // All at once, because on foot the man keeps up with him as far as the middle.
+        g.put(at: hall.at(-3, -5), heading: 0)
         try must(p.run(25) { man.posture.isLow }, "ele volta para o banco \(p.where)")
         XCTAssertEqual(p.play.step.id, "meio", "nada se perde")
         try must(p.go(to: Vec2(man.pos.x - 1.6, man.pos.z - 0.1), within: 0.9), p.where)

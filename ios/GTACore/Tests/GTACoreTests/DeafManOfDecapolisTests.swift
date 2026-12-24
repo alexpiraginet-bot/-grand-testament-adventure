@@ -38,6 +38,8 @@ final class DeafManOfDecapolisTests: XCTestCase {
             tries += 1
             let back = Vec2(man.pos.x - sin(man.heading) * 1.9, man.pos.z + cos(man.heading) * 1.9)
             p.go(to: back, within: 0.5, seconds: 6)
+            // Nothing is offered to who still walks.
+            p.run(0.6)
             g.hero.heading = heading(from: g.hero.pos, to: man.pos)
             if abs(turnBetween(man.heading, heading(from: man.pos, to: g.hero.pos))) > 1.3, p.offers("Acenar para ele") { p.press("Acenar para ele"); p.run(3) }
         }

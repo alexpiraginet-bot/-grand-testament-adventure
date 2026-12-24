@@ -87,6 +87,28 @@ final class TollByTheRoadTests: XCTestCase {
         try finish(p)
     }
 
+    /// Wherever the button is there, he gets to his seat.
+    func testHeSitsDownFromWhereverItIsOffered() throws {
+        let p = try MissionPlayer("mc-levi", step: 7), g = p.g, end = TollByTheRoad.end
+        XCTAssertTrue(p.reach("mesa", seconds: 90), p.where)
+        XCTAssertTrue(p.run(25) { p.who("levi").posture.isLow }, p.where)
+        var tried = 0, failed: [String] = []
+        for r in [0.0, 0.35, 0.7, 1.05, 1.5] { for k in 0..<(r == 0 ? 1 : 12) {
+            let at = Vec2(end.x + cos(Double(k) * .pi / 6) * r, end.z + sin(Double(k) * .pi / 6) * r)
+            guard !g.world.physics.blocked(at.x, at.z), !g.rest.busy(at.x, at.z) else { continue }
+            g.put(at: at, heading: Double(k))
+            p.run(0.3)
+            guard distance(g.hero.pos, at) < 0.05, p.offers("Sentar-se à mesa") else { continue }
+            tried += 1
+            p.run(1.0 / 30, action: true)
+            if !p.run(7, until: { g.rest.stage == .sit }) { failed.append("\((at.x * 100).rounded() / 100) \((at.z * 100).rounded() / 100) \(g.rest.stage.map { "\($0)" } ?? "-")") }
+            g.rest.leave()
+            p.run(1.5)
+        } }
+        XCTAssertGreaterThan(tried, 9)
+        XCTAssertEqual(failed, [], "of \(tried)")
+    }
+
     /// From the court with its places to the end, and what stays.
     private func finish(_ p: MissionPlayer) throws {
         let g = p.g
@@ -95,6 +117,10 @@ final class TollByTheRoadTests: XCTestCase {
         XCTAssertTrue(p.go(to: TollByTheRoad.his.front, within: 0.8), p.where)
         p.press("Sentar-se à mesa")
         XCTAssertTrue(p.run(8) { g.rest.stage == .sit }, p.where)
+        // Everybody who came along has got through the door and sits at the mat, and the door is free.
+        let guests = try XCTUnwrap(p.play.group("fila")).members
+        XCTAssertTrue(p.run(25) { guests.allSatisfy { $0.posture.isLow && distance($0.pos, TollByTheRoad.mat) < 1.6 } }, "\(guests.map { "\($0.pos.x) \($0.pos.z) \($0.posture) \($0.isGoing)" })")
+        XCTAssertTrue(p.run(12) { g.calling!.present.allSatisfy { $0.errand?.isThere == true } }, "\(g.calling!.present.map { "\($0.name) \($0.pos)" })")
         // He breaks the bread sitting, and still sits when it is broken.
         p.press("Partir o pão")
         XCTAssertTrue(p.run(8) { p.play.fact("pao") != nil }, p.where)

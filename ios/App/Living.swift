@@ -40,7 +40,8 @@ struct AnimalAssets {
 
 /// The meshes that bones move and only this app may carry: the hero and the animals. All use the shader of the hero.
 final class LivingBodies {
-    struct Look { let scene, shadow, mirror, pad, padMirror: MTLRenderPipelineState }
+    /// `leaving` is `scene` for who stands in front of the lens.
+    struct Look { let scene, leaving, shadow, mirror, pad, padMirror: MTLRenderPipelineState }
     enum Stage { case scene, shadow, mirror }
     private struct Drawn { let slot: Int; let kind: AnimalAssets.Kind; let center: Float3; let rope: Double? }
 
@@ -49,7 +50,7 @@ final class LivingBodies {
     private let device: MTLDevice, look: Look
     private let hero: HeroAssets?, friends: [Disciple.Name: HeroAssets], animals: AnimalAssets?
     /// Which of the four this frame shows, and in which slot.
-    private var called: [(slot: Int, body: HeroAssets, center: Float3)] = []
+    private var called: [(slot: Int, body: HeroAssets, center: Float3, seen: Float)] = []
     private var showsHero = true
     private let ring: [MTLBuffer]
     /// Copies of the hero's vertices for the folds over the saddle, made when he first rides, and which vertices are out of their place there.
@@ -68,7 +69,7 @@ final class LivingBodies {
     }
 
     /// Nobody is drawn as the hero while the camera looks through his eyes.
-    func write(_ hero: FrameState.Hero?, _ friends: [Disciple] = [], _ others: [AnimalPicture], frame: Int) {
+    func write(_ hero: FrameState.Hero?, _ friends: [Disciple] = [], _ others: [AnimalPicture], camera: CameraPose? = nil, frame: Int) {
         index = frame
         drawn.removeAll(keepingCapacity: true)
         isDraped = false
@@ -89,7 +90,7 @@ final class LivingBodies {
             guard let body = self.friends[d.name], !d.joints.isEmpty else { continue }
             let slot = called.count + 1, at = Point3(d.pos, y: d.y).float3
             put(d.joints, Mat4.translation(at) * Mat4.rotationY(-Float(d.heading)), slot: slot)
-            called.append((slot, body, at + Float3(0, 0.9, 0)))
+            called.append((slot, body, at + Float3(0, 0.9, 0), camera.map { Float(1.13 * $0.seen(Point3(d.pos, y: d.y)) - 0.13) } ?? 1))
         }
         for a in others.prefix(Self.most - 1 - called.count) {
             guard let kind = animals?.kinds[a.kind] else { continue }
@@ -137,16 +138,25 @@ final class LivingBodies {
     func draw(_ e: MTLRenderCommandEncoder, _ stage: Stage, visible: (Float3, Float) -> Bool) {
         let shadow = stage == .shadow
         e.setRenderPipelineState(shadow ? look.shadow : stage == .mirror ? look.mirror : look.scene)
+        // Hanging cloth has two sides, and their mantle was made with hardly any lining: a swing or a turn shows the inside.
+        if !shadow { e.setCullMode(.none) }
         if let hero, showsHero {
             bind(e, slot: 0)
             if !shadow { textures(e, hero.baseColor, hero.normalMap, hero.roughness) }
             draw(e, isDraped ? cloth[index]?.buffer ?? hero.mesh.vertices : hero.mesh.vertices, hero.mesh.indices, hero.mesh.count)
         }
-        for d in called where visible(d.center, 1.3) {
+        for d in called where visible(d.center, 1.3) && (stage != .scene || d.seen > -0.1) {
+            if stage == .scene, d.seen < 1 {
+                var seen = d.seen
+                e.setRenderPipelineState(look.leaving)
+                e.setFragmentBytes(&seen, length: 4, index: 6)
+            }
             bind(e, slot: d.slot)
             if !shadow { textures(e, d.body.baseColor, d.body.normalMap, d.body.roughness) }
             draw(e, d.body.mesh.vertices, d.body.mesh.indices, d.body.mesh.count)
+            if stage == .scene, d.seen < 1 { e.setRenderPipelineState(look.scene) }
         }
+        if !shadow { e.setCullMode(.back) }
         let shown = drawn.filter { visible($0.center, $0.kind.mesh.radius) }
         for a in shown {
             bind(e, slot: a.slot)

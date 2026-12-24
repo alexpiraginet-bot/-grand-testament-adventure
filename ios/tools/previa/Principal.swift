@@ -173,6 +173,8 @@ import SwiftUI
                     if now.count > 4, now[4] > 0, pressed != i { model.input.jump = true; pressed = i }
                 }
                 if let turn = shot.olhar, i < 10 { model.input.lookX = turn[0] / 10; model.input.lookY = turn[1] / 10 }
+                // The court of the Temple has a stick of its own.
+                if let temple = model.temple { (temple.input.moveX, temple.input.moveY, temple.input.run) = (model.input.moveX, model.input.moveY, model.input.run) }
                 view.delegate?.draw(in: view)
             }
         }

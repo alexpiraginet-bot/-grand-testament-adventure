@@ -50,6 +50,8 @@ final class CrossingAtEvening: EpisodeScene {
             crew?.muster(isSudden: isAfloat)
             if step.id == "temporal" { (clock, bails, water, lull) = (0, 0, 0.06, 0) }
             if isAfloat, isSudden { settle() }
+            // Who stopped after the word finds the lake as it was left.
+            if step.id == "palavra", isSudden { game.climate.held = .fair; game.climate.jump(to: .fair) }
         default: break
         }
     }
@@ -83,7 +85,7 @@ final class CrossingAtEvening: EpisodeScene {
         guard isAfloat else { (way, sitting, lying, water) = (0, 0, 0, 0); (ride.berth, ride.isRowedForHim, crew.sea) = (nil, false, nil); return }
         move(dt, ride)
         orders(ride, crew)
-        if isStorm { rage(dt, ride, crew, step) } else { crew.sea = has("ordem") ? 0.32 : nil; water = max(0, water - dt * 0.05) }
+        if isStorm { rage(dt, ride, crew, step) } else { crew.sea = has("ordem") || step.id == "palavra" ? 0.32 : nil; water = max(0, water - dt * 0.05) }
         if step.id == "acordar" { wake(dt, crew) }
         if step.id == "palavra", has("dito"), !has("palavra"), play.isQuiet, !game.care.isActive { note("palavra") }
         if hurry > 0 {

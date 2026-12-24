@@ -40,6 +40,7 @@ os corpos privados.
 
 ## Texto para "O que testar"
 
-> Caminhe com Jesus por Cafarnaum e pela margem do lago da Galileia. Chame os pescadores, converse com o povo, ajude quem pede. Conte se o
+> Caminhe com Jesus por Cafarnaum e pela margem do lago da Galileia. Chame os pescadores, converse com o povo, cure quem sofre pelo caminho,
+> jogue as missões do Evangelho de Marcos na ordem que quiser e volte para dormir em casa. Conte se alguma missão não termina, se o
 > jogo travou, esquentou o aparelho ou ficou lento, em que lugar, e qual é o seu iPhone. Citações da Bíblia Livre aparecem com a referência;
 > falas criadas para o jogo aparecem como "Narrativa do jogo".
