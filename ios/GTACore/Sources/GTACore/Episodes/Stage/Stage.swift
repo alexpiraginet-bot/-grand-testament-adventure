@@ -46,7 +46,24 @@ public struct StageLamp: Sendable {
     public let heading: Double
     /// 0 burns quietly, 1 is a flame that ducks and almost dies, as if somebody kept passing before it.
     public var unrest = 0.0
-    static let radius = 0.2
+    /// A fire of wood on the ground instead of a lamp on its stand.
+    public var isFire = false
+    var radius: Double { isFire ? 0.4 : 0.2 }
+
+    /// The stones around a fire and the wood in it.
+    var hearth: [CordSegment] {
+        let stones: [UInt32] = [0x5d5a56, 0x4c4946, 0x6d6861], wood: [UInt32] = [0x3a2c22, 0x54402f, 0x2a211b]
+        func at(_ a: Double, _ r: Double, _ up: Double) -> Point3 { Point3(x: self.at.x + sin(a) * r, y: self.at.y + up, z: self.at.z - cos(a) * r) }
+        var out = (0..<11).map { i -> CordSegment in
+            let a = Double(i) * 2 * .pi / 11 + 0.09 * sin(Double(i) * 5.1), r = 0.36 + 0.02 * sin(Double(i) * 3.3), thick = 0.062 + 0.018 * sin(Double(i) * 7.7)
+            return CordSegment(at(a - 0.08, r, thick * 0.55), at(a + 0.08, r + 0.012, thick * 0.6), thick, color: colorBytes(stones[i % 3]))
+        }
+        for i in 0..<7 {
+            let a = Double(i) * 2.39 + 0.4, long = 0.25 + 0.05 * sin(Double(i) * 4.3)
+            out.append(CordSegment(at(a, long, 0.03 + 0.012 * Double(i % 3)), at(a + .pi + 0.5, 0.07, 0.13 + 0.016 * Double(i)), 0.019 + 0.006 * Double(i % 3), color: colorBytes(wood[i % 3])))
+        }
+        return out
+    }
 }
 
 public final class Stage {
@@ -114,9 +131,10 @@ public final class Stage {
     }
     public func lay(_ mat: Mat) { mats.append(mat) }
     public func lift(_ mat: Mat) { mats.removeAll { $0 === mat } }
-    /// Puts a burning lamp there, or takes it away with nil.
+    /// Puts a burning lamp there, or takes it away with nil. A name of a script that begins with “fogo” is a fire of wood.
     public func lamp(_ name: String, at p: Vec2?, y: Double? = nil, heading: Double = 0) {
         lamps[name] = p.map { StageLamp(at: Point3($0, y: y ?? ground.floor($0.x, $0.z)), heading: heading) }
+        lamps[name]?.isFire = name.split(separator: "/").last?.hasPrefix("fogo") == true
     }
     /// How restlessly a lamp burns.
     public func disturb(_ name: String, _ unrest: Double) { lamps[name]?.unrest = clamp(unrest) }
@@ -171,12 +189,12 @@ public final class Stage {
     var bodies: [Companion] { people.filter { $0.isSolid && !$0.isLeaving }.map { Companion(pos: $0.pos, radius: $0.berth ?? ($0.posture.isLow ? 0.42 : 0.33)) } }
     /// Somebody of a scene stands or lies there.
     func occupied(_ x: Double, _ z: Double, radius: Double, but who: StagedPerson? = nil) -> Bool {
-        if lamps.values.contains(where: { hypot($0.at.x - x, $0.at.z - z) < radius + StageLamp.radius }) { return true }
+        if lamps.values.contains(where: { hypot($0.at.x - x, $0.at.z - z) < radius + $0.radius }) { return true }
         return somebody(x, z, radius, who)
     }
     /// A lamp, or somebody who sits, lies or is carried there and does not step aside.
     func isFixed(_ x: Double, _ z: Double, radius: Double, but who: StagedPerson?) -> Bool {
-        lamps.values.contains { hypot($0.at.x - x, $0.at.z - z) < radius + StageLamp.radius }
+        lamps.values.contains { hypot($0.at.x - x, $0.at.z - z) < radius + $0.radius }
             || people.contains { p in p.isSolid && !p.isLeaving && p !== who && (p.posture.isLow || p.isCarried) && squared(p.pos, Vec2(x, z)) < (radius + 0.34) * (radius + 0.34) }
     }
     private func somebody(_ x: Double, _ z: Double, _ radius: Double, _ who: StagedPerson?) -> Bool {
@@ -186,7 +204,7 @@ public final class Stage {
     func blocks(_ x: Double, _ z: Double, from q: Vec2, but who: StagedPerson?) -> Bool {
         let to = Vec2(x, z)
         for l in lamps.values {
-            let foot = Vec2(l.at.x, l.at.z), d = squared(foot, to), r = StageLamp.radius + 0.26
+            let foot = Vec2(l.at.x, l.at.z), d = squared(foot, to), r = l.radius + 0.26
             if d < r * r && d < squared(foot, q) - 1e-9 { return true }
         }
         return people.contains { p in
@@ -217,6 +235,7 @@ public final class Stage {
     func rest() {
         if !picture.people.isEmpty || !picture.cords.isEmpty || !things.isEmpty || picture.lamps.count != lamps.count { picture = StagePicture() }
         picture.lamps = Array(lamps.values)
+        for l in lamps.values where l.isFire { picture.cords += l.hearth }
         picture.hatch = hatch
         for t in things.values { picture.cords += t() }
     }
@@ -236,7 +255,7 @@ public final class Stage {
         // One of them at a time looks for a way.
         var isThinking = false
         if !people.isEmpty { turn = (turn + 1) % people.count }
-        let near = others + [Companion(pos: at, radius: 0.42)] + lamps.values.map { Companion(pos: Vec2($0.at.x, $0.at.z), radius: StageLamp.radius) }
+        let near = others + [Companion(pos: at, radius: 0.42)] + lamps.values.map { Companion(pos: Vec2($0.at.x, $0.at.z), radius: $0.radius) }
         for k in people.indices {
             let p = people[(k + turn) % people.count]
             var around = near.filter { squared($0.pos, p.pos) < 2.6 }
@@ -270,6 +289,7 @@ public final class Stage {
         for t in things.values { picture.cords += t() }
         for m in mats where distance(m.at, seen) < 45 { picture.cords += m.cords }
         picture.lamps = Array(lamps.values)
+        for l in lamps.values where l.isFire { picture.cords += l.hearth }
         picture.hatch = hatch
         for l in litters where distance(l.pos, seen) < 60 { picture.cords += l.cords }
     }

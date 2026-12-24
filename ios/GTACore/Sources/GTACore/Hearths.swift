@@ -6,7 +6,7 @@ public final class Hearths {
     private enum Shape: String, CaseIterable { case rotor, lever, flame, embers, kernels }
     /// The stand of a lamp, which the houses have in fixed places and a scene puts where it needs one.
     private let stand: Int?
-    private struct Mount { let house: Int, kind: Fixture.Kind, x, y, z, rot: Double; var unrest = 0.0 }
+    private struct Mount { let house: Int, kind: Fixture.Kind; var x, y, z, rot: Double; var unrest = 0.0, isFire = false }
 
     /// A round glow that always faces the camera. Same layout as `Halo` in Shaders.metal.
     public struct Halo: Sendable {
@@ -81,8 +81,20 @@ public final class Hearths {
             }
         }
         var all: [SceneryInstance] = [], runs: [LoosePieces.Run] = []
-        let near = stands.filter { hypot($0.at.x - hero.x, $0.at.z - hero.z) < range }.map(Self.mount)
+        let near = stands.filter { !$0.isFire && hypot($0.at.x - hero.x, $0.at.z - hero.z) < range }.map(Self.mount)
         for m in near { put(.flame, m, up: 0.797, turn: m.rot, scale: Self.flicker(m, time)) }
+        // A fire of wood is seen from far away in the evening: tongues of their own height, and the embers under them.
+        for m in stands.filter({ $0.isFire && hypot($0.at.x - hero.x, $0.at.z - hero.z) < range * 3 }).map(Self.mount) {
+            put(.embers, m, up: 0.05, turn: m.rot, scale: 0.9 + 0.12 * Self.flicker(m, time))
+            for i in 0..<5 {
+                var tongue = m
+                let a = Double(i) * 2.51, own = Double(i) * 1.7, lick = 0.72 + 0.28 * sin(time * (6.1 + own) + own * 2.3)
+                let away = i == 0 ? 0 : 0.085, high = i == 0 ? Self.tongue : Self.tongue * 0.66
+                tongue.x += away * sin(a)
+                tongue.z += away * cos(a)
+                put(.flame, tongue, up: 0.07, turn: a, scale: high * lick)
+            }
+        }
         if let stand, !near.isEmpty {
             all = near.prefix(limit).map { SceneryInstance(x: Float($0.x), y: Float($0.y), z: Float($0.z), turn: Float(remainder($0.rot, 2 * .pi))) }
             runs.append(LoosePieces.Run(chunk: stand, instances: 0..<all.count))
@@ -96,17 +108,23 @@ public final class Hearths {
         return (all, runs)
     }
 
-    private static func mount(_ l: StageLamp) -> Mount { Mount(house: -1, kind: .lamp, x: l.at.x, y: l.at.y, z: l.at.z, rot: .pi - l.heading, unrest: l.unrest) }
+    private static func mount(_ l: StageLamp) -> Mount { Mount(house: -1, kind: .lamp, x: l.at.x, y: l.at.y, z: l.at.z, rot: .pi - l.heading, unrest: l.unrest, isFire: l.isFire) }
+    /// How many times higher the middle tongue of a fire is than the flame of a lamp.
+    private static let tongue = 6.0
 
     /// The nearest fire of the house he is in. It never shines through the walls of another one. Outside only the lamps of a scene count.
     public func light(_ life: Household, hero: Vec2, time: Double, stands: [StageLamp] = []) -> (at: Float3, strength: Float, halo: Halo)? {
         let home = life.physics.home(at: hero)?.id
-        let near = stands.filter { hypot($0.at.x - hero.x, $0.at.z - hero.z) < 9 && life.physics.home(at: Vec2($0.at.x, $0.at.z))?.id == home }.map(Self.mount)
+        let near = stands.filter { hypot($0.at.x - hero.x, $0.at.z - hero.z) < ($0.isFire ? 16 : 9) && life.physics.home(at: Vec2($0.at.x, $0.at.z))?.id == home }.map(Self.mount)
         guard let here = home ?? (near.isEmpty ? nil : -1) else { return nil }
         let baking = life.job.map { $0.house == here && $0.kind == .oven } ?? false, burning = life.lamps.contains(here)
         let lit = mounts.filter { $0.house == here && (($0.kind == .lamp && burning) || ($0.kind == .oven && baking)) } + near
         func away(_ m: Mount) -> Double { hypot(m.x - hero.x, m.z - hero.z) }
         guard let m = lit.min(by: { away($0) < away($1) }) else { return nil }
+        if m.isFire {
+            let glow = Float3(Float(m.x), Float(m.y + 0.42), Float(m.z)), wave = Self.flicker(m, time) + 0.09 * sin(time * 9.7) * sin(time * 3.1)
+            return (glow + Float3(0, 0.3, 0), Float(6.4 * wave), Halo(at: glow, size: 1.35, look: [0, 0.75, 0, 0]))
+        }
         let wick = m.kind == .lamp, out = wick ? 0 : 0.48, up = (wick ? 0.797 : 0.21) + 0.08
         let halo = Float3(Float(m.x + sin(m.rot) * out), Float(m.y + up), Float(m.z + cos(m.rot) * out))
         let at = wick ? halo + Float3(0, 0.14, 0) : halo + Float3(Float(sin(m.rot) * 0.31), 0, Float(cos(m.rot) * 0.31))
