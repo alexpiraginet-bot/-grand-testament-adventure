@@ -71,7 +71,7 @@ extension StoneWalls {
     }
 
     /// The pass that this jump begins, nil when it is an ordinary jump.
-    func vault(_ physics: VillagePhysics, _ p: Vec2, _ y: Double, _ heading: Double, _ drive: Drive, vx: Double, vz: Double,
+    func vault(_ physics: VillagePhysics, _ p: Vec2, _ y: Double, _ heading: Double, _ drive: Drive, vx: Double, vz: Double, runSpeed: Double = Motion.runSpeed,
                busy: @escaping (Double, Double) -> Bool) -> RunningVault? {
         guard drive.run, drive.jump, !drive.loaded, drive.walkSpeed == nil, y >= 0.15 else { return nil }
         let speed = hypot(vx, vz), power = hypot(drive.x, drive.z)
@@ -88,7 +88,7 @@ extension StoneWalls {
             if dot < Self.front || toward < Self.front || gap < 0.755 || gap > 1.24 { continue }
             let entry = (gap - bodyRadius - 0.01) / dot, exit = (gap + 2 * b.hz + bodyRadius + 0.01) / dot
             // The longest time a free jump could take to the stone. If it clears it, he just jumps.
-            let approach = min(speed * dot, Motion.runSpeed * min(1, power) * toward)
+            let approach = min(speed * dot, runSpeed * min(1, power) * toward)
             let t = (gap - bodyRadius) / approach + 0.75 * Motion.step
             // A man who gathers speed step by step comes slower and would brush the stone: his hand helps him there too.
             if drive.launch(speed) * t - drive.gravity * t * t * 0.5 >= rise + (drive.hasWeight ? 0.24 : 0) { continue }

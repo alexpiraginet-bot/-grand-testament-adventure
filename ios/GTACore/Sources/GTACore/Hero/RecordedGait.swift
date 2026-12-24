@@ -253,6 +253,8 @@ final class RecordedGait {
             let i = part.rawValue, rest = fit.atRest(part), m = Rotation3(part: mean[i]) * rest, goal = Rotation3.aroundX(lean * degrees.radians).slerp(to: Rotation3(part: held[i]) * rest, own.trunk)
             var off = Rotation3(part: turns[i]) * m.inverse
             // The runners were filmed without anywhere to look at. He keeps his eyes on where he goes.
+            // They ran in tight suits. Under a robe as much turning of the shoulders against the hips does not show.
+            if isRunning, part == .waist || part == .chest { var spin = off.spin; spin.y *= 1.3; off = Rotation3(spin: spin) }
             if part == .head, isRunning { off = off.slerp(to: Rotation3(), bearing == .command ? 0.55 : 0.35) }
             turns[i] = (off * goal).normalized.part
             if part == .chest { chest = goal * m.inverse }
@@ -279,7 +281,7 @@ final class RecordedGait {
     /// would go through the cloth. When he runs the cloth streams behind him and leaves more room: there it is the same swing, smaller and farther ahead.
     private func holdMantle() {
         let arm = WalkPose.Part.leftArm.rawValue, line = (turns[arm] * fit.atRest(.leftArm).inverse).turning(.right), least = mix(mantleArm, -22, run).radians
-        let was = atan2(line.z, -line.y), angle = mix(was + 0.05, 0.62 * was + 0.28, run), free = 0.5 * (angle + least + ((angle - least) * (angle - least) + 0.006).squareRoot())
+        let was = atan2(line.z, -line.y), angle = mix(was + 0.05, 0.67 * was + 0.28, run), free = 0.5 * (angle + least + ((angle - least) * (angle - least) + 0.006).squareRoot())
         // Neither does it go ahead farther than the other one.
         let most = mix(16, 34, run).radians, over = free - most, calm = free - 0.35 * (over + (over * over + 0.006).squareRoot())
         let aside = Rotation3.aroundZ(0.05 * (1 - smoothstep(angle, least, least + 0.3))), give = calm - was

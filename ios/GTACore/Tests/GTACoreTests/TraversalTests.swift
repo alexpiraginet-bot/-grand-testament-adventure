@@ -6,6 +6,9 @@ private let idle = Drive()
 private let sprint = Drive(x: 1, run: true)
 private let leap = Drive(jump: true)
 
+/// How fast the web version runs. What is compared with it runs like it.
+let webRunSpeed = 5.2
+
 private func free(_ support: @escaping (Double) -> Double = { _ in 2 }) -> TravelSpace { TravelSpace { x, _, _, _ in support(x) } }
 
 private final class Pilot {
@@ -13,6 +16,7 @@ private final class Pilot {
     var space: TravelSpace
     init(_ space: TravelSpace = free(), at floor: Double? = nil) {
         self.space = space
+        m.runSpeed = webRunSpeed
         m.reset(body.pos, floor: floor ?? space.support(0, 0, 0, true))
     }
     func step(_ dt: Double, _ drive: Drive = idle) { m.update(dt, body, drive, space) }
@@ -239,7 +243,7 @@ final class TraversalTests: XCTestCase {
         let stairs = free { 2 + ($0 > 1.75 ? 0.16 : 0) + ($0 > 2.04 ? 0.16 : 0) }
         for hz in [15, 30, 60, 120, 144] {
             let p = Pilot(stairs), dt = 1 / Double(hz)
-            var lowest = Motion.runSpeed, peak = 0.0, start = -1
+            var lowest = webRunSpeed, peak = 0.0, start = -1
             for i in 0..<(hz * 2) {
                 p.step(dt, sprint)
                 if p.m.tripped { start = i }
@@ -251,7 +255,7 @@ final class TraversalTests: XCTestCase {
             XCTAssertEqual(p.m.caughtOn, .step)
             XCTAssertEqual(p.m.totals.falls + p.m.totals.jumps + p.m.totals.landings, 0)
             XCTAssert(peak > 0.65 && lowest > 1.7 && lowest < 4.3)
-            near(p.m.vx, Motion.runSpeed, 1e-10)
+            near(p.m.vx, webRunSpeed, 1e-10)
             let walk = Pilot(stairs)
             for _ in 0..<hz { walk.step(dt, Drive(x: 1)) }
             XCTAssertEqual(walk.m.stumbles, 0)

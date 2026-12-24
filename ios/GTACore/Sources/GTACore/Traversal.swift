@@ -18,7 +18,8 @@ public enum Motion {
     public static let climbSeconds = 1.02
     public static let climbReach = 0.418
     public static let walkSpeed = 2.5
-    public static let runSpeed = 5.2
+    /// How fast he runs in this game, wherever he runs. The web version runs at 5.2, which on his short stride is a scurry.
+    public static let runSpeed = 4.6
     public static let swimSpeed = 1.62
     public static let swimFast = 2.48
     static let overboardSpeed = 4.25
@@ -111,6 +112,8 @@ public final class Traversal {
     public private(set) var recovery = 0.0
     public private(set) var boost = 0.0
 
+    /// How fast he runs without weight. Whoever compares him with the web version gives him its speed.
+    public var runSpeed = Motion.runSpeed
     /// How he starts, brakes and turns when his steps have weight, and the turn of his body now in radians a second.
     public var weight = Weight()
     public private(set) var turnRate = 0.0
@@ -414,7 +417,7 @@ public final class Traversal {
         if drive.hasWeight && !swimming && !airborne && dismount <= 0 { return stepWithWeight(body, drive, ux, uz, intent, moving, h) }
         let slow = drive.walkSpeed ?? (drive.hasWeight ? weight.walk : Motion.walkSpeed)
         let lost = running && vx * ux + vz * uz > 0 ? stumble : 0
-        let walking = (drive.run ? Motion.runSpeed : slow) * (1 - 0.69 * ease(recovery)) * (1 - 0.46 * lost)
+        let walking = (drive.run ? runSpeed : slow) * (1 - 0.69 * ease(recovery)) * (1 - 0.46 * lost)
         let rate = drive.run ? Motion.swimFast : Motion.swimSpeed
         let drag = 1 - 0.49 * ease(clamp(-y))
         let stride = swimming ? rate * (1 + 0.095 * cos(stroke)) : walking * drag

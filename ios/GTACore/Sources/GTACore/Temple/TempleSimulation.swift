@@ -172,7 +172,7 @@ public final class TempleSimulation {
     /// The velocity that his mass allows him on the way to what the stick asks.
     private func driven(_ input: GameInput, _ dt: Double) -> Vec2 {
         guard let weight, state.phase != .windup, state.phase != .intro else { velocity = Vec2(0, 0); return velocity }
-        let push = min(1, hypot(input.moveX, input.moveY)), top = input.run ? Self.run * push : weight.walking(push)
+        let push = min(1, hypot(input.moveX, input.moveY)), top = input.run ? weight.run * push : weight.walking(push)
         let k = push > 0.001 ? top / hypot(input.moveX, input.moveY) : 0
         let to = Vec2((cos(yaw) * input.moveX + sin(yaw) * input.moveY) * k, (sin(yaw) * input.moveX - cos(yaw) * input.moveY) * k)
         let next = weight.step(velocity.x, velocity.z, to: to.x, to.z, heading: hero.heading, runs: input.run, dt)

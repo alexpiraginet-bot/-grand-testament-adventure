@@ -127,7 +127,7 @@ final class GalileeTests: XCTestCase {
     func testTheWalkGivesWayToPeople() { for walk in reference.walks where walk.people { play(walk) } }
 
     private func play(_ walk: GalileeReference.Walk) {
-        let guide = RegionalGuide(Lake.mesh, roads: Lake.galilee.network), cruise = RoadCruise(), line = Waypoint(), dt = walk.dt
+        let guide = RegionalGuide(Lake.mesh, roads: Lake.galilee.network), cruise = RoadCruise(run: webRunSpeed), line = Waypoint(), dt = walk.dt
         let crowd = walk.people ? StreetCrowd(region: Lake.plan) : nil
         var p = point(walk.legs[0].from), now = 0.0
         crowd?.update(player: p, dt: 0)
@@ -147,7 +147,7 @@ final class GalileeTests: XCTestCase {
                 if i == walk.fast || i == walk.slow { cruise.togglePace() }
                 crowd?.update(player: p, dt: dt, companions: [], eye: p)
                 let people = crowd?.near.map(\.pos) ?? standing
-                p = cruise.step(p, dt: dt, speed: 5.2, move: { from, dx, dz in
+                p = cruise.step(p, dt: dt, speed: webRunSpeed, move: { from, dx, dz in
                     Lake.physics.move(from, dx: dx, dz: dz) { x, z in
                         Lake.outside(x, z) || crowd?.blocks(x, z, from: from) == true || standing.contains { hypot($0.x - x, $0.z - z) < 0.6 }
                     }

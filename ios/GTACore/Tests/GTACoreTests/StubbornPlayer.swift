@@ -88,8 +88,8 @@ extension MissionPlayer {
             if !sought.isEmpty { let who = sought[turn % sought.count]; go(to: who.pos, within: 1.3, seconds: 25) { !self.isStill(id) }; stand(); g.hero.heading = heading(from: g.hero.pos, to: who.pos); run(0.3); _ = takeAnOffer(0) }
             else if let at = p.goal, distance(at, before) > 0.9 { go(to: self.g.episodes?.play?.goal ?? at, within: 0.9, seconds: 3) { !self.isStill(id) } } else { run(1) { !self.isStill(id) } }
             stuck = distance(before, g.hero.pos) < 0.4 ? stuck + 1 : 0
-            // Perhaps he stands in the way himself.
-            if stuck % 6 == 5 { let k = Double(turn) * 2.4; go(to: g.stage!.ground.standing(near: Vec2(before.x + 4 * sin(k), before.z - 4 * cos(k))), within: 0.8, seconds: 4) { !self.isStill(id) }; run(5) { !self.isStill(id) } }
+            // Perhaps he stands in the way himself. Between somebody's shoulders the way that was looked up is none: he tries the stick all around.
+            if stuck % 6 == 5 { let k = Double(turn) * 2.4; for i in 0..<5 { g.yaw = k + 1.26 * Double(i); run(1.2, stick: Vec2(0, 1)) { distance(before, self.g.hero.pos) > 1.5 } }; go(to: g.stage!.ground.standing(near: Vec2(before.x + 4 * sin(k), before.z - 4 * cos(k))), within: 0.8, seconds: 4) { !self.isStill(id) }; run(5) { !self.isStill(id) } }
             if stuck % 4 == 3 { _ = use { if case .openDoor = $0 { return true } else { return false } } }
         }
         return !isStill(id)

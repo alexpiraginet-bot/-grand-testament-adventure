@@ -56,7 +56,7 @@ struct GuidedWalk {
 }
 
 extension GameSimulation {
-    static let walkSpeed = 5.2
+    static let walkSpeed = Motion.runSpeed
 
     // MARK: The path
 

@@ -25,7 +25,8 @@ final class VaultTests: XCTestCase {
             space.riser = { physics.riserAt($0, $1, feetY: $2) }
             space.move = { physics.moveBody($0, dx: $1, dz: $2, feetY: $3, grounded: $4, other: { _, _ in false }) }
             space.ledge = { stones.ledge(physics, $0, $1, $2, $3, $4, busy: busy) }
-            space.vault = { stones.vault(physics, $0, $1, $2, $3, vx: $4, vz: $5, busy: busy) }
+            space.vault = { stones.vault(physics, $0, $1, $2, $3, vx: $4, vz: $5, runSpeed: webRunSpeed, busy: busy) }
+            motion.runSpeed = webRunSpeed
             motion.reset(hero.pos, floor: physics.heightAt(hero.pos.x, hero.pos.z))
             for frame in 0..<r.frames {
                 somebody = r.stop.count == 4 && Double(frame) >= r.stop[3]

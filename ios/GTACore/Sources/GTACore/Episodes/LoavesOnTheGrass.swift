@@ -188,7 +188,7 @@ final class LoavesOnTheGrass: EpisodeScene {
     private var isCarrying: Bool { game.objects?.hands.carried.map { game.objects![$0].kind == .bread } ?? false }
     /// Bread does not like a run.
     private func watchHaste(_ dt: Double) {
-        haste = isCarrying && game.pace > 3.6 ? haste + dt : 0
+        haste = isCarrying && game.pace > 3 ? haste + dt : 0
         guard haste > 0.7, let o = game.objects, o.hands.ready else { return }
         haste = 0
         if let i = o.hands.carried, !stock.contains(i) { stock.append(i) }

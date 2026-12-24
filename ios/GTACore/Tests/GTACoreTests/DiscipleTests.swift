@@ -111,6 +111,8 @@ final class DiscipleTests: XCTestCase {
                 for (a, b) in zip(last, now) { XCTAssertLessThan(distance(a, b), 0.12, "nobody jumps") }
                 last = now
             }
+            // At full speed they stay with him.
+            if running { for d in last { XCTAssertLessThan(distance(d, g.hero.pos), 2.4) } }
         }
         run(g, 4)
         for name in [Disciple.Name.simao, .andre] {

@@ -98,8 +98,8 @@ final class HeroWalkTests: XCTestCase {
         for man in Self.men {
             var (body, s) = try standing(man)
             let parts: [(String, Double, (Double) -> (Double, Double))] = [
-                ("parte", 1.5, { (min(1.45, 4.4 * $0), 0) }), ("acelera", 1.5, { (min(5.2, 1.45 + 6.2 * $0), 0) }), ("corre", 2, { _ in (5.2, 0) }),
-                ("volta a andar", 1.5, { (max(1.45, 5.2 - 5.4 * $0), 0) }), ("para", 1.5, { (max(0, 1.45 - 3.7 * $0), 0) }),
+                ("parte", 1.5, { (min(1.45, 4.4 * $0), 0) }), ("acelera", 1.5, { (min(Motion.runSpeed, 1.45 + 6.2 * $0), 0) }), ("corre", 2, { _ in (Motion.runSpeed, 0) }),
+                ("volta a andar", 1.5, { (max(1.45, Motion.runSpeed - 5.4 * $0), 0) }), ("para", 1.5, { (max(0, 1.45 - 3.7 * $0), 0) }),
             ]
             for (name, seconds, drive) in parts {
                 let f = Self.film(body, seconds: seconds, state: &s, drive)
@@ -223,7 +223,7 @@ final class HeroWalkTests: XCTestCase {
     /// One of the recordings nods over one leg only. Nobody here may, and he stays upright also in a run.
     func testTheTrunkDoesNotNod() throws {
         for man in Self.men {
-            for v in [1.45, 1.9, 5.2] {
+            for v in [1.45, 1.9, Motion.runSpeed] {
                 var (body, s) = try standing(man)
                 _ = Self.film(body, seconds: 2, state: &s) { _ in (v, 0) }
                 var leans: [Double] = []

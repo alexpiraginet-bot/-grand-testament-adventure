@@ -15,7 +15,7 @@ public func walkingRestriction(visiting: Bool, aboard: Bool, carrying: Bool, del
 public final class RoadCruise {
     public enum Status: String { case idle, moving, arrived, blocked, invalid }
 
-    private static let wait = 1.6, run = 5.2, fast = 4.0, minRoute = 200.0, walkIn = 90.0, ramp = 24.0, eps = 1e-6
+    private static let wait = 1.6, fast = 4.0, minRoute = 200.0, walkIn = 90.0, ramp = 24.0, eps = 1e-6
 
     /// The plan is made backwards from the end. At constant acceleration the square of the pace is linear in the distance.
     /// `normal` is the distance that he would cover in the same time without haste.
@@ -27,10 +27,13 @@ public final class RoadCruise {
     /// How often he has walked around someone.
     public private(set) var passes = 0
     private var path: [Vec2] = [], suffix: [Double] = [], clock: [Key] = []
-    private var target = 0, best = 0.0, stalled = 0.0, speed = RoadCruise.run, pending = 0.0, retry = 0.0, initial = 0.0
+    private var target = 0, best = 0.0, stalled = 0.0, speed: Double, pending = 0.0, retry = 0.0, initial = 0.0
     private var wide = false
 
-    public init() {}
+    /// The pace that he does not exceed.
+    private let run: Double
+
+    public init(run: Double = Motion.runSpeed) { (self.run, speed) = (run, run) }
 
     public var isActive: Bool { status == .moving }
     public var isWaiting: Bool { isActive && pending > 0 }
@@ -51,7 +54,7 @@ public final class RoadCruise {
 
     public func cancel() {
         (status, path, suffix, clock) = (.idle, [], [], [])
-        (speed, pending, passes, retry, initial, target, remaining, best, stalled, wide) = (Self.run, 0, 0, 0, 0, 0, 0, 0, 0, false)
+        (speed, pending, passes, retry, initial, target, remaining, best, stalled, wide) = (run, 0, 0, 0, 0, 0, 0, 0, 0, false)
     }
 
     /// The first point is normally where he stands. If it is not, that approach obeys the same collisions as the road.
@@ -83,7 +86,7 @@ public final class RoadCruise {
         guard p.isFinite else { status = .invalid; return p }
         guard dt.isFinite, dt > 0, asked.isFinite, asked > 0 else { return p }
         let seconds = min(0.1, dt)
-        speed = min(Self.run, asked)
+        speed = min(run, asked)
         let slice = speed * seconds
         var budget = slice
         if isAccelerated {

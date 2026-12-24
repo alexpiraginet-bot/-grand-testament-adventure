@@ -108,13 +108,18 @@ final class MotionRunTests: XCTestCase {
         }
     }
 
-    /// A runner is carried by one foot after the other, and none of them slides.
+    /// A runner is carried by one foot after the other, and none of them slides. The skin of the heel hangs in part on the shin, which draws it along by some
+    /// millimetres while the foot stands still.
     func testNoFootOfARunnerSlides() throws {
         for man in HeroWalkTests.men {
             for (name, stick) in [("corre", Self.ahead), ("curvas", { t in (0.6 * sin(t * 0.8), 0.8, true) })] as [(String, (Double) -> (Double, Double, Bool))] {
                 let body = try HeroWalkTests.body(man.0, man.1, man.2), walker = Walker(), motion = Traversal(), space = TravelSpace { _, _, _, _ in 0 }
                 motion.reset(walker.pos, floor: 0)
-                var s = HeroPoseState(), slid = [0.0, 0.0], held = [(SoleVertex, Triple)?](repeating: nil, count: 2), worst = 0.0, sum = 0.0, steps = 0.0
+                var s = HeroPoseState(), slid = [0.0, 0.0], skin = [0.0, 0.0], held = [(SoleVertex, Triple, Triple)?](repeating: nil, count: 2), worst = 0.0, thick = 0.0, sum = 0.0, steps = 0.0
+                func foot(_ v: SoleVertex, _ isLeft: Bool) -> Triple {
+                    let bones = [body.rig[isLeft ? "LeftFoot" : "RightFoot"]!, body.rig[isLeft ? "LeftToeBase" : "RightToeBase"]!], parts = v.parts.filter { p in bones.contains { $0 === p.joint } }
+                    return parts.reduce(Triple()) { $0 + $1.joint.world.point($1.point) * $1.weight } * (1 / parts.reduce(0) { $0 + $1.weight })
+                }
                 for f in 0..<540 {
                     let (x, y, run) = f < 60 ? (0, 0, false) : stick(Double(f - 60) / 60)
                     var d = Drive(x: x, z: -y, run: run)
@@ -127,19 +132,24 @@ final class MotionRunTests: XCTestCase {
                     body.rig.root.refresh()
                     for (i, leg) in body.feet!.legs.enumerated() {
                         if leg.isStance {
-                            if let (v, p) = held[i] { slid[i] += hypot(v.place.x - p.x, v.place.z - p.z) }
+                            if let (v, p, q) = held[i] {
+                                let now = foot(v, leg.isLeft)
+                                slid[i] += hypot(now.x - q.x, now.z - q.z)
+                                skin[i] += hypot(v.place.x - p.x, v.place.z - p.z)
+                            }
                             let low = leg.fine.min { $0.place.y < $1.place.y }!
-                            held[i] = (low, low.place)
+                            held[i] = (low, low.place, foot(low, leg.isLeft))
                         } else {
-                            if held[i] != nil, f > 180 { (worst, sum, steps) = (max(worst, slid[i]), sum + slid[i], steps + 1) }
-                            (held[i], slid[i]) = (nil, 0)
+                            if held[i] != nil, f > 180 { (worst, thick, sum, steps) = (max(worst, slid[i]), max(thick, skin[i]), sum + slid[i], steps + 1) }
+                            (held[i], slid[i], skin[i]) = (nil, 0, 0)
                         }
                     }
                 }
-                if numbers { print("NUMEROS corre \(man.0) \(name) desliza \(worst) no pior passo, \(sum / max(1, steps)) na média de \(Int(steps))") }
+                if numbers { print("NUMEROS corre \(man.0) \(name) desliza \(worst) no pior passo, com a pele \(thick), \(sum / max(1, steps)) na média de \(Int(steps))") }
                 XCTAssertGreaterThan(steps, 15)
-                XCTAssertLessThan(sum / max(1, steps), 0.01, "\(man.0) \(name)")
-                XCTAssertLessThan(worst, 0.015, "\(man.0) \(name)")
+                XCTAssertLessThan(sum / max(1, steps), 0.002, "\(man.0) \(name)")
+                XCTAssertLessThan(worst, 0.005, "\(man.0) \(name)")
+                XCTAssertLessThan(thick, 0.025, "\(man.0) \(name), com a pele")
             }
         }
     }
@@ -148,7 +158,7 @@ final class MotionRunTests: XCTestCase {
     func testHowFarTheRunIsBent() throws {
         let library = try XCTUnwrap(try Walks.library.get().motions)
         for m in [Manner.upright, .heavy, .common, .hurried, .cheerful] {
-            for v in [3, 3.6, 4.4, 5.2] {
+            for v in [3, 3.6, 4.4, Motion.runSpeed, 5.2] {
                 var w = try XCTUnwrap(MotionWalk(library, m.recordings, seed: 3)), rate = 0.0, reach = 0.0
                 w.begin(left: true, done: 0, speed: v, leg: 0.87)
                 for i in 0..<900 {
