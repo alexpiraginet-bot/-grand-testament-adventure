@@ -113,4 +113,33 @@ final class StreetWalkTests: XCTestCase {
         // Only somebody in the way, or a wall, stops a person at once.
         XCTAssertLessThan(Double(sudden), Double(stops) * 0.8, "\(sudden) sudden stops and \(stops) soft ones")
     }
+
+    func testSomebodyHealedOnTheWayWalksAnotherWayWithoutAJump() throws {
+        let spec = Self.specs[3]
+        for (before, after) in [(Manner.lame, Manner.common), (.bent, .cheerful), (.groping, .common)] {
+            for speed in [0.0, 0.5] {
+                var w = try Walker(spec, before), last: [Point3]?, fastest = 0.0, heights: [Double] = []
+                for i in 0..<360 {
+                    if i == 180 { w.state.manner = after }
+                    w.step(1 / 60, speed)
+                    let at = [10, 22, 14, 26, 5].map { w.actor.joint($0) }
+                    if let last, i > 60 {
+                        for (a, b) in zip(at, last) { fastest = max(fastest, ((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) + (a.z - b.z) * (a.z - b.z)).squareRoot() * 60) }
+                    }
+                    last = at
+                    heights.append(at[4].y)
+                }
+                XCTAssertLessThan(fastest, 5.2 * speed + 1.1, "\(before) to \(after): something jumps at \(fastest) m/s")
+                // In the end he is as if he had always walked so.
+                var always = try Walker(spec, after)
+                var others: [Double] = []
+                for _ in 0..<360 {
+                    always.step(1 / 60, speed)
+                    others.append(always.actor.joint(5).y)
+                }
+                let a = heights.suffix(90).reduce(0, +) / 90, b = others.suffix(90).reduce(0, +) / 90
+                XCTAssertEqual(a, b, accuracy: 0.012)
+            }
+        }
+    }
 }

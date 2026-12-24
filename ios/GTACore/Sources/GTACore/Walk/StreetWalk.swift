@@ -27,12 +27,23 @@ struct StreetWalk {
     /// 0 for somebody who stands, 1 for somebody who walks.
     private(set) var weight = 0.0
     private(set) var speed = 0.0
+    /// How he walked before, and how much of that is left: 1 at the change, 0 when it is gone.
+    private(set) var former: Stride?, rest = 0.0
     private var last: Point3?, heading = 0.0, turning = 0.0
 
     init(_ manner: Manner, seed: Double) { stride = Stride(manner, phase: seed) }
 
+    /// He takes another manner from this step on, as somebody does who is healed on the way.
+    mutating func become(_ manner: Manner) {
+        guard manner != stride.manner else { return }
+        (former, rest) = (stride, 1)
+        stride = Stride(manner, phase: stride.phase)
+    }
+
     mutating func update(_ dt: Double, at p: Point3, heading h: Double, leg: Double, in library: WalkLibrary) {
         defer { (last, heading) = (p, h) }
+        rest = max(0, rest - dt / 1.1)
+        if rest == 0 { former = nil }
         guard let last, dt > 0 else { return }
         let dx = p.x - last.x, dz = p.z - last.z, way = hypot(dx, dz)
         // Put somewhere else, not walked.
@@ -42,6 +53,7 @@ struct StreetWalk {
         weight.approach(smoothstep(way / dt, 0.03, 0.28), way > 0 ? 9 : 4.5, dt)
         turning.approach(-remainder(h - heading, 2 * .pi) / dt, 5, dt)
         stride.advance(dt, speed: speed, moved: moved, turning: clamp(turning, -2.5, 2.5), leg: leg, in: library)
+        former?.advance(dt, speed: speed, moved: moved, turning: clamp(turning, -2.5, 2.5), leg: leg, in: library)
     }
 
     /// As `Resident.stride` counts: half a turn for each step, and a sound at every strike of a heel.

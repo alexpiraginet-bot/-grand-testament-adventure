@@ -350,6 +350,7 @@ public final class PersonActor {
         if let walks = figure.walks {
             body.move = 0
             var g = gait ?? StreetWalk(p.manner, seed: p.phase * 0.37)
+            g.become(p.manner)
             g.update(elapsed, at: p.at, heading: p.heading, leg: walks.fit.leg * scale, in: walks.library)
             gait = g
             recorded(g, walks, body, reaction: p.reaction, dt: changed ? 0 : elapsed)
@@ -392,8 +393,18 @@ public final class PersonActor {
             }
             pelvis = share >= 1 ? b.pelvis : pelvis + (b.pelvis - pelvis) * share
         }
-        if w < 0.999 { take(walks.library.waiting(g.stride.manner.waiting, at: body.time * 0.93), 1) }
-        if w > 0.001 { take(g.stride.pose(), w < 0.999 ? w : 1) }
+        /// `share` 1 begins with this stride; less brings it over what is there already.
+        func add(_ stride: Stride, _ share: Double) {
+            let walking = w > 0.999 ? share : w < 0.001 ? 0 : share * w
+            if w <= 0.999 { take(walks.library.waiting(stride.manner.waiting, at: body.time * 0.93), share >= 1 ? 1 : 1 - (1 - share) / (1 - walking)) }
+            if walking > 0 { take(stride.pose(), walking) }
+        }
+        if let former = g.former, g.rest > 0 {
+            add(former, 1)
+            add(g.stride, 1 - ease(g.rest))
+        } else {
+            add(g.stride, 1)
+        }
 
         // What the formulas do with somebody at rest, and what they add for his gestures.
         skeleton.pose(figure.spec.rig, body)
