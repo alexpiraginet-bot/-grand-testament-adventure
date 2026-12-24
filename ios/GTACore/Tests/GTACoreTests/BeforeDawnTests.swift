@@ -36,6 +36,7 @@ final class BeforeDawnTests: XCTestCase {
         let p = try MissionPlayer("mc-deserto", memory: memory, resumes: true)
         XCTAssertEqual(p.play.step.id, "subir")
         XCTAssertEqual(p.g.life.period, .night)
+        XCTAssertEqual(p.g.light.power, DayLight(.night).power, accuracy: 0.001, "still dark from the first picture on")
         XCTAssertLessThan(distance(p.g.hero.pos, p.place("deserto")), 62)
         XCTAssertNil(p.play["dorme-1"])
         XCTAssertNotNil(p.play["vigia"])

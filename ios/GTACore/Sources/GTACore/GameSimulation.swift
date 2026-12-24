@@ -197,6 +197,8 @@ public final class GameSimulation {
     public private(set) var light = DayLight()
     /// How fast the light goes over to the next hour. 1 takes two seconds; a scene can let the day break slowly.
     var dayPace = 1.0
+    /// The light of this hour at once, when he opens the game in the middle of a scene.
+    func settleLight() { light = DayLight(life.period) }
     /// Wind, clouds and rain. With `hasWeather` off it is always the breeze for which the original was made.
     public var climate = Climate() { didSet { swell.chop = climate.air.chop } }
     /// Height of the waves now, for what was made before the weather.

@@ -92,6 +92,7 @@ public final class EpisodePlay {
         for i in 0..<state.step { replay(s.passos[i], done: s.passos[i].alvos.map(\.quem), isPast: true) }
         if isNew { say(s.abertura); title = 4.6 }
         begin(isSudden: true, moves: moves)
+        if !isNew { game.settleLight() }
     }
 
     private func replay(_ p: EpisodeStep, done: [String], isPast: Bool) {
