@@ -117,6 +117,10 @@ final class Encounter {
             attend(d)
             if mayBegin, !hasCalled, d < Self.notice, d > 1.5, road.isQuiet, isSeen { call() }
             progress = max(0, progress - dt / 14)
+            still = spot.house != nil && d < 2.5 && game.pace < 0.15 ? still + dt : 0
+            hush = road.isQuiet ? hush + dt : 0
+            lastStep -= dt
+            if hush > 1.4 || game.pace > 0.35 && lastStep <= 0 { talk = nil }
         case .caring: hold(dt)
         case .changed:
             clock += dt
@@ -202,8 +206,17 @@ final class Encounter {
 
     /// The picture stays with him while the hands are on him and until everybody has seen the change, unless the player goes on.
     private var isShown = true
+    /// Seconds that he has stood still before the bed in a court. There the walls press the usual picture against his neck, and
+    /// whoever lies at his feet would not be in it.
+    private var still = 0.0
+    /// He to whom Jesus listens, close enough for both to be in the picture. Otherwise the back of Jesus would hide him.
+    private weak var talk: StagedPerson?
+    /// Seconds since nobody speaks any more, and seconds that he may still take his last step.
+    private var hush = 0.0, lastStep = 0.0
     var beheld: [StagedPerson] {
         switch phase {
+        case .waiting where talk != nil && still == 0: return talk.map { [$0] } ?? []
+        case .waiting where still > 0.5: return [who] + (kin.map { distance($0.pos, who.pos) < 1.6 ? [$0] : [] } ?? [])
         case .caring: return [who]
         case .changed where isShown && clock < lasts - 1.6: return [who] + (kin.map { distance($0.pos, who.pos) < 1.6 ? [$0] : [] } ?? [])
         default: return []
@@ -235,6 +248,7 @@ final class Encounter {
             hasCalled = true
             road.heard(n)
             v.by.watches = .hero
+            (talk, hush, lastStep) = (distance(v.by.pos, game.hero.pos) < 2.2 ? v.by : nil, 0, 0.6)
             if !v.by.posture.isLow, kind != .tormented || v.by !== who { v.by.faces = .hero }
             // Now one knows how he is called.
             road.say(SpokenWords(text: v.words.text, ref: nil, speaker: v.by === who ? name : v.words.speaker, voice: nil), by: v.by)

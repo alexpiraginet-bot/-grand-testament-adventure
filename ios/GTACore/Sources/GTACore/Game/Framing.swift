@@ -83,7 +83,7 @@ extension GameSimulation {
         var pose = usual
         // In the streets the picture stays with somebody until everybody has seen what became of him.
         let beheld = episodes?.beheld ?? [], who = care.plan?.who ?? beheld.first
-        let isOn = care.phase == .reach || care.phase == .hold || care.phase == .release || !care.isActive && !beheld.isEmpty
+        let isOn = care.phase == .reach || care.phase == .hold || care.phase == .release || (!care.isActive || careCamera.share > 0.5) && !beheld.isEmpty
         let way = Vec2(sin(hero.heading), -cos(hero.heading)), head = Point3(hero.pos, y: motion.y + 1.62 - 0.45 * care.knee)
         var subjects: [CareCamera.Subject] = [(head, 0.2)], axis = hero.heading
         if let who {

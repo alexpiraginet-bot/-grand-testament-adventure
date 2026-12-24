@@ -136,6 +136,32 @@ final class HealingTests: XCTestCase {
         }
     }
 
+    /// Whoever speaks to him is in the picture, and so is the bed in a court, where the walls press the usual picture to his neck.
+    func testHeSeesWhoSpeaksAndWhoLiesThere() throws {
+        func isSeen(_ p: WayPlayer, _ who: StagedPerson) -> Bool {
+            CareCameraTests.shown(who.point(.head), p.g.camera(portrait: true), 0.46).map { abs($0.x) < 0.98 && abs($0.z) < 0.95 } ?? false
+        }
+        let p = try WayPlayer(at: Self.street), e = try XCTUnwrap(p.road.bring(.withered))
+        XCTAssertTrue(p.go(to: e.who.pos, within: 1.5), p.where)
+        p.run(9) { p.road.isQuiet }
+        let label = try XCTUnwrap(e.offers().first { $0.label.hasPrefix("Ouvir") }).label
+        XCTAssertTrue(p.press(label), p.where)
+        XCTAssertTrue(p.run(2) { p.g.careCamera.share == 1 }, p.where)
+        XCTAssertTrue(isSeen(p, e.who))
+        XCTAssertTrue(p.run(20) { p.g.careCamera.share == 0 }, "the usual picture does not come back")
+
+        let f = try WayPlayer(at: Self.street), ill = try XCTUnwrap(f.road.bring(.fever, within: 60))
+        XCTAssertTrue(f.go(to: ill.who.pos, within: 1.6), f.where)
+        XCTAssertTrue(f.run(4) { f.g.careCamera.share == 1 }, f.where)
+        XCTAssertTrue(isSeen(f, ill.who))
+        // From there on to the healing without a swing back and forth.
+        f.press(ill.next!.label, holds: true)
+        var least = 1.0
+        f.run(6) { least = min(least, f.g.careCamera.share); return false }
+        XCTAssertGreaterThan(least, 0.9)
+        f.isDown = false
+    }
+
     func testWhoWasHealedStaysHealed() throws {
         let memory = PhoneMemory()
         var healed = 0, waits = 0, at = Vec2(0, 0)
