@@ -1,4 +1,4 @@
-// Marcos 3:1-6, the scene code of mc-mao: the benches of the synagogue on a late sabbath, the man who has to be called to the middle
+// Marcos 3:1-6, the scene code of mc-mao: the benches of the synagogue on a sabbath of rain, the man who has to be called to the middle
 // and may lose heart on the way, the three who are asked and look away, and the hand. The words are in ios/Dados/missoes/mc-mao.json.
 //
 // Uncertain: the text names neither the town nor the trade of the man. Cafarnaum follows from "outra vez" and Mark 1:21; that he laid
@@ -51,6 +51,8 @@ final class WitheredHand: EpisodeScene {
         case "noite":
             for p in [man, play["construtor"]] { p?.letGo() }
             if isSudden { goHome(Self.silent) }
+            // They were together the whole afternoon: the sun is low when he comes out.
+            if !isSudden || game.life.period == .morning { game.life.show(.sunset) }
         case "agua":
             seating.clear()
             clearBenches()

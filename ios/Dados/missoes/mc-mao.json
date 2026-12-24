@@ -3,11 +3,11 @@
   "titulo": "A mão que ele escondia",
   "ref": "Marcos 3:1-6",
   "lugar": "Cafarnaum",
-  "resumo": "Fim de tarde de sábado na sinagoga. No banco da parede, um pedreiro cobre a mão direita com a esquerda para que ninguém pergunte.",
+  "resumo": "Sábado de chuva na sinagoga. No banco da parede, um pedreiro cobre a mão direita com a esquerda para que ninguém pergunte.",
   "ordem": 7,
   "inicio": { "x": -42.5, "z": 190.4, "rumo": 285 },
-  "hora": "sunset",
-  "tempo": "fair",
+  "hora": "morning",
+  "tempo": "rain",
   "lugares": {
     "rua": [-44.4, 189.6],
     "fora": [-63.8, 186.9],
@@ -28,10 +28,10 @@
     "atras-4": [-60.66, 180.73],
     "luz-1": [-61.16, 170.12],
     "luz-2": [-63.25, 169.92],
-    "luz-3": [-60.17, 176.00],
-    "luz-4": [-65.38, 175.48],
-    "luz-5": [-59.81, 172.47],
-    "luz-6": [-65.03, 171.95],
+    "luz-3": [-60.78, 173.43],
+    "luz-4": [-64.27, 173.08],
+    "luz-5": [-58.95, 176.73],
+    "luz-6": [-66.25, 171.27],
     "rua-leste": [-34.5, 189],
     "rua-oeste": [-79.5, 190.5],
     "jarro": [-55.2, 189.4],
@@ -42,7 +42,7 @@
     "a-caminho-2": [-54.6, 188]
   },
   "abertura": [
-    { "narrativa": "Sábado, perto do fim da tarde. A oficina está calada, os barcos estão na areia, e a rua anda devagar para a sinagoga." }
+    { "narrativa": "Sábado de chuva. As oficinas estão fechadas, os barcos ficaram na areia, e quem pode anda para a sinagoga." }
   ],
   "passos": [
     {
@@ -84,10 +84,10 @@
       "botao": "Amparar o velho construtor",
       "segundos": 1.8,
       "objetivo": "Ampare o velho construtor nos degraus",
-      "detalhe": "Ele parou diante do primeiro degrau.",
+      "detalhe": "Ele parou diante do primeiro degrau. A pedra está molhada.",
       "fica": { "postura": "de-pe", "cajado": true, "olha": "ele" },
       "falas": [
-        { "narrativa": "Fui eu que assentei estes degraus. Crescem um dedo a cada sábado.", "voz": "construtor" }
+        { "narrativa": "Fui eu que assentei estes degraus. Com chuva, nem eu confio neles.", "voz": "construtor" }
       ]
     },
     {
@@ -121,7 +121,7 @@
       "alvos": [
         { "quem": "tecelao", "depois": [{ "narrativa": "As minhas estão aqui, manchadas de tinta. O senhor procura outra pessoa. Olhe as mãos, que elas contam.", "voz": "tecelao" }] },
         { "quem": "velho", "depois": [{ "narrativa": "O pedreiro? Chega antes de todos e senta do outro lado, ao pé da coluna. Assim ninguém pergunta.", "voz": "velho" }] },
-        { "quem": "chefe", "depois": [{ "narrativa": "Seja bem-vindo, mestre. Falta pouco para o sol se pôr. Quem precisa de ajuda pode esperar o sábado passar.", "voz": "chefe" }] }
+        { "quem": "chefe", "depois": [{ "narrativa": "Seja bem-vindo, mestre. O sábado acaba quando o sol se põe. Quem precisa de ajuda pode esperar até lá.", "voz": "chefe" }] }
       ],
       "depois": [
         { "narrativa": "Esta mão assentava pedra. Um dia secou, e eu aprendi a sentar no canto. Por favor, não mostre a eles.", "voz": "homem" },
@@ -183,7 +183,8 @@
       "botao": "Esperar o dia nascer",
       "segundos": 5,
       "objetivo": "Saia da sinagoga e espere o dia nascer",
-      "detalhe": "O sábado acabou.",
+      "detalhe": "A chuva parou, e o sábado termina com o sol.",
+      "tempo": "fair",
       "quadro": [
         { "nome": "homem", "em": "a-caminho", "postura": "de-pe", "bracos": "soltos", "olha": "ninguem", "passo": 1.2 },
         { "nome": "construtor", "em": "a-caminho-2", "postura": "de-pe", "cajado": true, "olha": "homem", "passo": 1.0 },

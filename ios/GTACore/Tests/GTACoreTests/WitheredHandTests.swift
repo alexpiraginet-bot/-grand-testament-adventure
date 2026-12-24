@@ -1,4 +1,4 @@
-// Marcos 3:1-6 on a late sabbath in the synagogue, played with the stick and the button.
+// Marcos 3:1-6 on a sabbath of rain in the synagogue, played with the stick and the button.
 import Foundation
 import XCTest
 @testable import GTACore
@@ -35,7 +35,7 @@ final class WitheredHandTests: XCTestCase {
         try must(p.who("homem").isUp && !p.who("homem").posture.isLow, "ele espera no meio")
         XCTAssertLessThan(distance(p.who("homem").pos, p.place("meio")), 0.6)
         try must(p.who("construtor").posture.isLow)
-        XCTAssertEqual(p.g.life.period, .sunset)
+        XCTAssertEqual(p.g.life.period, .morning)
         for name in ["calado-2", "calado-3"] { try look(p, name) }
         try finish(p)
     }
@@ -50,7 +50,7 @@ final class WitheredHandTests: XCTestCase {
     private func play(_ p: MissionPlayer) throws {
         let g = p.g
         XCTAssertEqual(p.play.step.id, "rua")
-        XCTAssertEqual(g.life.period, .sunset)
+        XCTAssertEqual(g.life.period, .morning)
         let old = p.who("construtor"), man = p.who("homem")
         try must(man.posture.isLow)
         let hall = try XCTUnwrap(g.world.physics.halls.first)
@@ -85,7 +85,7 @@ final class WitheredHandTests: XCTestCase {
         p.press("Chamar para o meio")
         try must(p.run(12) { man.isUp && !man.posture.isLow && !g.care.isActive }, p.where)
         try must(p.heard.contains { $0.text.contains("Levanta-te, e vem para o meio") })
-        try must(p.go(to: hall.at(-3, -5), within: 1.2), p.where)
+        try must(p.go(to: hall.at(-3, -5), within: 1.2, runs: true), p.where)
         try must(p.run(25) { man.posture.isLow }, "ele volta para o banco \(p.where)")
         XCTAssertEqual(p.play.step.id, "meio", "nada se perde")
         try must(p.go(to: Vec2(man.pos.x - 1.6, man.pos.z - 0.1), within: 0.9), p.where)
@@ -123,6 +123,7 @@ final class WitheredHandTests: XCTestCase {
 
         try must(p.go(to: p.place("porta"), within: 0.8), p.where)
         try must(p.go(to: p.place("fora"), within: 1.4), p.where)
+        XCTAssertEqual(g.life.period, .sunset, "o sábado termina com o sol")
         p.press("Esperar o dia nascer")
         try must(p.reach("agua"), p.where)
         XCTAssertEqual(g.life.period, .morning)
