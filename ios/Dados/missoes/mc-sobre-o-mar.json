@@ -23,7 +23,7 @@
     "estrada-1": [-2010, 1068],
     "estrada-2": [-2040, 1056],
     "estrada-3": [-2076, 1064],
-    "monte": [-2217, 1057],
+    "monte": [-2221, 1056],
     "praia-do-oeste": [-2310, 1345],
     "areia": [-2328, 1340],
     "rede": [-2332, 1335.6]
@@ -124,10 +124,7 @@
     },
     {
       "id": "falar",
-      "tipo": "gesto",
-      "gesto": "bencao",
-      "botao": "Falar com eles",
-      "segundos": 3.4,
+      "tipo": "cena",
       "objetivo": "Fale com eles",
       "detalhe": "Eles não sabem quem vem ali.",
       "falas": [

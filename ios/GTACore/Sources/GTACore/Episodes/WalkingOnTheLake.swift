@@ -214,8 +214,13 @@ final class WalkingOnTheLake: EpisodeScene {
         let lift = effort * (0.5 + 0.5 * sin(stroke))
         return Point3(x: side * (0.187 + 0.021 * lift), y: 1.094 + 0.227 * lift, z: -0.335 + 0.115 * cos(stroke) * effort)
     }
-    private func palm(_ m: Mate, _ side: Double) -> Point3 {
+    private func palm(_ m: Mate, _ side: Double, _ f: HullFrame? = nil) -> Point3 {
         let w = wrist(side), s = Self.plan.scale
+        // Where the hand of his body is in this frame, unless he is far away and moves less often.
+        if let f, let hands = m.friend?.body.points.oars, hands.count == 2 {
+            let p = f.local(hands[side < 0 ? 0 : 1]), x = m.spot.x - w.z / s
+            if hypot(p.x - x, p.z - m.spot.z - w.x / s) < 0.3 { return p }
+        }
         return Point3(x: m.spot.x - w.z / s, y: Self.deck + (w.y - 0.031) / s, z: m.spot.z + w.x / s)
     }
     private func row(_ f: HullFrame) {
@@ -225,7 +230,7 @@ final class WalkingOnTheLake: EpisodeScene {
             let x = Self.posts[m.post].x + 0.493, narrow = Fleet.hull(x / (Fleet.length / 2), 1, 1).z / reach
             game.crewGear.append(.init(shape: .forks, at: f.world(Point3(x: x - 0.093, y: 0, z: 0)), turn: f.turn, scale: size * Float3(1, 1, Float(narrow))))
             for side in [-1.0, 1] {
-                let hand = palm(m, side), pin = Point3(x: x, y: 1.066, z: 0.971 * narrow * side), way = (pin - hand).unit
+                let hand = palm(m, side, f), pin = Point3(x: x, y: 1.066, z: 0.971 * narrow * side), way = (pin - hand).unit
                 let feather = smoothstep(-sin(stroke), 0.02, 0.87) * effort * side * 1.16
                 game.crewGear.append(.init(shape: .oar, at: f.world(hand), turn: f.turn * PierTools.aim(way, feather), scale: Float3(1, 1, 1)))
                 // A ring where the blade goes in.
@@ -249,9 +254,13 @@ final class WalkingOnTheLake: EpisodeScene {
         if isSteering, play.number >= 6 { hasBoarded = true }
         if (6...9).contains(play.number), !hasBoarded { game.lakeHold = .yes } else if case .yes = game.lakeHold { game.lakeHold = .no }
         guard play.phase == .play else { return }
+        // Face to face with them while he speaks.
+        if game.care.isActive, step.id == "barco" || step.id == "falar" { game.hero.heading += turnBetween(game.hero.heading, GTACore.heading(from: game.hero.pos, to: at)) * (1 - exp(-5 * dt)) }
         switch step.id {
         case "ver" where looked >= 0: looked += dt
         case "andar": walk(dt)
+        // Whoever climbs aboard without a word says it there.
+        case "falar" where isSteering && play.isQuiet: speak()
         case "terra": disembark(f)
         default: break
         }
@@ -343,6 +352,8 @@ final class WalkingOnTheLake: EpisodeScene {
         switch step.id {
         case "barco" where sent < 0 && distance(game.hero.pos, spot("beira")) < 9: return [SceneOffer("barco", "Mandar que subam no barco", symbol: "hand.point.right.fill")]
         case "ver" where looked < 0: return [SceneOffer("olhar", "Olhar para o lago", symbol: "eye.fill")]
+        // First what they saw and cried, then his word.
+        case "falar" where !hasSaid && play.isQuiet: return [SceneOffer("falar", "Falar com eles", symbol: "hand.raised.fill")]
         default: return []
         }
     }
@@ -352,10 +363,16 @@ final class WalkingOnTheLake: EpisodeScene {
             play.say([.verse("Mark.6.48", part: "E viu que se cansavam muito remando, porque o vento lhes era contrário.")])
             return
         }
-        var plan = Care.Plan(.command, for: nil, hold: 2.2)
-        plan.gaze = Point3(at, y: 1)
-        plan.onTouch = { [weak self] in self?.send() }
+        let speaks = offer == "falar"
+        var plan = Care.Plan(speaks ? .bless : .command, for: nil, hold: speaks ? 4.2 : 2.2)
+        plan.gaze = Point3(at, y: speaks ? 1.5 : 1)
+        plan.onTouch = { [weak self] in if speaks { self?.speak() } else { self?.send() } }
         _ = game.care(plan)
+    }
+    private func speak() {
+        guard !hasSaid else { return }
+        hasSaid = true
+        play.say([.verse("Mark.6.50", part: "Então logo falou com eles, dizendo: Tende coragem! Sou eu, não tenhais medo.")])
     }
     private func send() {
         guard sent < 0 else { return }
@@ -369,7 +386,6 @@ final class WalkingOnTheLake: EpisodeScene {
     }
 
     override func touched(_ name: String, _ step: EpisodeStep) {
-        if step.id == "falar" { play.say([.verse("Mark.6.50", part: "Então logo falou com eles, dizendo: Tende coragem! Sou eu, não tenhais medo.")]) }
         guard step.id == "despedir", let g = play.group("casa-" + name), let to = play.place(["avo": "estrada-1", "pai": "estrada-2"][name] ?? "estrada-3") else { return }
         // The whole house goes with the one who spoke.
         g.rest()
@@ -388,6 +404,7 @@ final class WalkingOnTheLake: EpisodeScene {
         case "barco": return crew.isEmpty ? sent >= 0 && play.isQuiet : sent >= 0 && isGoing && distance(at, spot("barco-na-praia")) > 9 && play.isQuiet
         case "ver": return looked > Self.glide * 2 + Self.gazes && play.isQuiet
         case "andar": return isSteering || refuge == nil && distance(game.hero.pos, at) < 17 && game.pace < 3.2 && hasSaid && play.isQuiet
+        case "falar": return hasSaid && !game.care.isActive && play.isQuiet
         case "subir": return isSteering
         // All of them set foot on it.
         case "terra": return distance(game.hero.pos, spot("areia")) < 5 && !game.motion.wet && crew.allSatisfy { !$0.isLed }
