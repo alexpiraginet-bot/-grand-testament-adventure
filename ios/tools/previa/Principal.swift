@@ -168,7 +168,7 @@ import SwiftUI
             for i in 0..<n {
                 Preview.clock += step
                 Preview.draws = i == n - 1
-                if i == n - 1 { Preview.tally = [:]; Preview.counts = shot.contar == true }
+                if i == n - 1 { (Preview.tally, Preview.vain) = ([:], [:]); Preview.counts = shot.contar == true }
                 if i == n - 1 && k > 0 { filmed = Double(k) * (shot.intervalo ?? 0.5) }
                 if let walk = shot.andar { model.input.moveX = walk[0]; model.input.moveY = walk[1] }
                 let clock = k == 0 ? Double(i - n) * step : Double(k - 1) * (shot.intervalo ?? 0.5) + Double(i) * step
@@ -200,6 +200,7 @@ import SwiftUI
             run(k, k == 0 ? shot.segundos ?? 1 : shot.intervalo ?? 0.5)
             let picture = view.currentDrawable!.texture as! SoftPicture
             try picture.bytes.write(to: URL(fileURLWithPath: out + "/" + shot.nome + (frames > 1 ? "-\(k)" : "") + ".bgra"))
+            if shot.contar == true, frames > 1 { say("conta \(k): " + Count.short(Preview.tally)) }
             if let game = model.game {
                 let hero = game.hero, aspect = Double(picture.width) / Double(picture.height), own = game.camera(portrait: aspect < 1, aspect: aspect)
                 say(String(format: "em %.2f, %.2f, rumo %.2f, olho %.2f, %.2f, %.2f para %.2f, %.2f, %.2f", hero.pos.x, hero.pos.z, hero.heading, own.eye.x, own.eye.y, own.eye.z, own.target.x, own.target.y, own.target.z))

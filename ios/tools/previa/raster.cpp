@@ -148,6 +148,11 @@ static inline float factor(int kind, float alpha) { return kind == 0 ? 1 : kind 
 static inline bool passes(int compare, float z, float was) { switch (compare) { case 0: return z < was; case 1: return z <= was; case 2: return z > was; case 3: return z >= was; case 5: return z == was; default: return true; } }
 enum { tile = 64, words = mostWords };
 
+// The drawing whose depth stands at each point, for the count of what is drawn in vain.
+static std::vector<int> owners; static int ownersWide = 0, drawing = -1;
+void soft_watch(int w, int h) { owners.assign((size_t)w * h, -1); ownersWide = w; drawing = -1; }
+void soft_shown(int *points, int draws) { for (int o : owners) if (o >= 0 && o < draws) points[o]++; }
+
 static void drawBatch(const SoftDraw &d, const Function &vf, const Function *ff, const std::vector<float> &points, int stride, const std::vector<Triangle> &triangles) {
     const SoftTexture *size = d.color ? d.color : d.depth; const int width = size->width, height = size->height;
     const int across = (width + tile - 1) / tile, down = (height + tile - 1) / tile;
@@ -219,7 +224,7 @@ static void drawBatch(const SoftDraw &d, const Function &vf, const Function *ff,
                 }
                 for (int lane = 0; lane < 4; lane++) if (covered >> lane & 1) {
                     int px = x + (lane & 1), py = y + (lane >> 1);
-                    if (d.depth && d.writesDepth) memcpy(place(d.depth, px, py, d.depthSlice, 0), &z[lane], 4);
+                    if (d.depth && d.writesDepth) { memcpy(place(d.depth, px, py, d.depthSlice, 0), &z[lane], 4); if (ownersWide) owners[(size_t)py * ownersWide + px] = drawing; }
                     if (!d.color || !ff) continue;
                     unsigned char *at = place(d.color, px, py, 0, 0); float4 c = out[lane];
                     if (d.blends) { float4 was = load(d.color, at); float a = c.w, s = factor(d.source, a), t = factor(d.target, a), sa = factor(d.sourceAlpha, a), ta = factor(d.targetAlpha, a);
@@ -232,7 +237,7 @@ static void drawBatch(const SoftDraw &d, const Function &vf, const Function *ff,
 }
 
 void soft_draw(const SoftDraw *draw) {
-    const SoftDraw &d = *draw; if (d.vertexFunction < 0 || d.count < 3 || d.instances < 1) return;
+    const SoftDraw &d = *draw; drawing++; if (d.vertexFunction < 0 || d.count < 3 || d.instances < 1) return;
     const Function &vf = functions[d.vertexFunction]; const Function *ff = d.fragmentFunction >= 0 ? &functions[d.fragmentFunction] : nullptr;
     setConstants(d.constants);
     auto index = [&](int i) { return !d.indices ? d.start + i : d.wideIndices ? (int)((const uint32_t *)d.indices)[i] : (int)((const uint16_t *)d.indices)[i]; };

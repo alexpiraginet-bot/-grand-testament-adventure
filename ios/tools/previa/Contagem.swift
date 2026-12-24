@@ -46,6 +46,13 @@ enum Count {
     /// The passes that draw the world; the others lay one triangle over the screen.
     private static let passes = ["Cena", "Sombra 0", "Sombra 1", "Reflexo da água"]
 
+    /// One line for a frame of a film: triangles of the scene, of the shadows and of the reflection, and all calls.
+    static func short(_ tally: [Preview.Drawer: (calls: Int, triangles: Int)]) -> String {
+        var sums = [0, 0, 0], calls = 0
+        for (d, n) in tally { sums[d.pass.hasPrefix("Sombra") ? 1 : d.pass.hasPrefix("Reflexo") ? 2 : 0] += n.triangles; calls += n.calls }
+        return "cena \(sums[0]) sombras \(sums[1]) reflexo \(sums[2]) chamadas \(calls)"
+    }
+
     static func lines(_ tally: [Preview.Drawer: (calls: Int, triangles: Int)], to file: String) -> [String] {
         typealias Sum = (calls: Int, triangles: Int)
         func summed(_ key: (Preview.Drawer) -> String) -> [(key: String, sum: Sum)] {
@@ -62,7 +69,11 @@ enum Count {
             }
             out.append("grupo: \(name): \(n.calls) chamadas, \(n.triangles) triângulos (\(parts.joined(separator: ", ")))")
         }
-        let list = tally.map { ["passe": $0.key.pass, "função": $0.key.function, "mostra": $0.key.shown, "grupo": group($0.key), "chamadas": $0.value.calls, "triângulos": $0.value.triangles] as [String: Any] }
+        for pass in passes {
+            let vain = Preview.vain.filter { $0.key.pass == pass }.values.reduce((0, 0)) { ($0.0 + $1.calls, $0.1 + $1.triangles) }
+            if vain.0 > 0 { out.append("em vão: \(pass): \(vain.0) chamadas, \(vain.1) triângulos de que nada ficou à vista") }
+        }
+        let list = tally.map { ["em vão": Preview.vain[$0.key]?.triangles ?? 0, "passe": $0.key.pass, "função": $0.key.function, "mostra": $0.key.shown, "grupo": group($0.key), "chamadas": $0.value.calls, "triângulos": $0.value.triangles] as [String: Any] }
         try? JSONSerialization.data(withJSONObject: list, options: [.prettyPrinted, .sortedKeys]).write(to: URL(fileURLWithPath: file))
         return out
     }

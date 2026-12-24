@@ -10,6 +10,8 @@ public enum Preview {
     /// What the last frame asked of the card, by pass, by the function of the vertices and by what `note` of the app said of the draw.
     public struct Drawer: Hashable { public let pass, function, shown: String }
     nonisolated(unsafe) public static var tally: [Drawer: (calls: Int, triangles: Int)] = [:]
+    /// The triangles of the drawings of which no point is left at the end of the pass.
+    nonisolated(unsafe) public static var vain: [Drawer: (calls: Int, triangles: Int)] = [:]
     nonisolated(unsafe) public static var counts = false, shown = ""
     /// Told at every turn of a frame: the commands begin, a pass begins or ends, all is sent. For the times on the processor.
     nonisolated(unsafe) public static var lap: ((String) -> Void)?
@@ -193,6 +195,7 @@ private final class DepthTest: MTLDepthStencilState { let compare: Int32, writes
 private final class Encoder: MTLRenderCommandEncoder {
     var label: String?
     private var drawer = ""
+    private var made: [(who: Preview.Drawer, triangles: Int, solid: Bool)] = []
     private var d = SoftDraw(), kept: [AnyObject] = [], seen: SoftPicture?, resolve: [(from: SoftPicture, to: SoftPicture)] = []
     init(_ pass: MTLRenderPassDescriptor) {
         d.vertexFunction = -1; d.fragmentFunction = -1; d.compare = MTLCompareFunction.always.rawValue; d.clockwise = 1
@@ -236,6 +239,7 @@ private final class Encoder: MTLRenderCommandEncoder {
         if Preview.counts {
             let who = Preview.Drawer(pass: label ?? "", function: drawer, shown: Preview.shown), was = Preview.tally[who] ?? (0, 0)
             Preview.tally[who] = (was.calls + 1, was.triangles + count / 3 * instances)
+            if d.depth != nil { if made.isEmpty { soft_watch(d.depth.pointee.width, d.depth.pointee.height) }; made.append((who, count / 3 * instances, d.writesDepth == 1)) }
             Preview.shown = ""
         }
         (d.count, d.start, d.instances, d.indices, d.wideIndices, d.baseVertex, d.baseInstance) = (Int32(count), Int32(start), Int32(instances), indices, wide ? 1 : 0, Int32(baseVertex), Int32(baseInstance))
@@ -251,6 +255,12 @@ private final class Encoder: MTLRenderCommandEncoder {
         draw(indexCount, 0, instanceCount, UnsafeRawPointer(indexBuffer.contents() + indexBufferOffset), wide: indexType == .uint32, baseVertex, baseInstance)
     }
     func endEncoding() {
+        if !made.isEmpty {
+            var points = [Int32](repeating: 0, count: made.count)
+            soft_shown(&points, Int32(made.count))
+            for (i, m) in made.enumerated() where m.solid && points[i] == 0 { let was = Preview.vain[m.who] ?? (0, 0); Preview.vain[m.who] = (was.calls + 1, was.triangles + m.triangles) }
+            made = []; soft_watch(0, 0)
+        }
         if Preview.draws { for r in resolve { soft_copy(r.from.card, r.to.card) } }
         // -passe NAME keeps the picture of the pass with that label, as 16-bit floats, to see what a mirror saw.
         if Preview.draws, let seen, let label, label == Preview.pass.name { try? seen.bytes.write(to: URL(fileURLWithPath: Preview.pass.path + "-\(seen.width)x\(seen.height).passe")) }

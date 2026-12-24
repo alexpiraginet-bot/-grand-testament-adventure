@@ -27,6 +27,9 @@ void soft_copy(const SoftTexture *from, SoftTexture *to);
 /// -1 when there is none with this name.
 int soft_function(const char *name);
 void soft_draw(const SoftDraw *d);
+/// From here on every point remembers which of `draws` drawings it shows; 0 forgets them. `soft_shown` counts the points of each.
+void soft_watch(int width, int height);
+void soft_shown(int *points, int draws);
 void soft_level_bias(float bias);
 void soft_sha256(const void *bytes, size_t length, unsigned char *out);
 long soft_inflate(const void *bytes, size_t length, void *out, size_t room);
