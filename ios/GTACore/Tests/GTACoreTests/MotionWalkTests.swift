@@ -1,8 +1,8 @@
 import XCTest
 @testable import GTACore
 
-/// The recordings that go on and on, and the bodies that walk with them. The limits come from the raw recordings (Proud, Heavyset and Rushed of 100STYLE):
-/// ranges within one stride, median of all.
+/// The recordings that go on and on, and the bodies that walk with them. The limits come from the raw recordings, ranges within one stride, median of all:
+/// Proud and Heavyset of 100STYLE for a slow walk, the people of the Carnegie Mellon files above 0.9 m/s. Those bend and stretch the elbow by 12 to 19 degrees.
 final class MotionWalkTests: XCTestCase {
     private let numbers = ProcessInfo.processInfo.environment["NUMEROS"] != nil
     private func walk(_ choices: [MotionChoice] = Manner.upright.recordings, seed: UInt32 = 1) throws -> MotionWalk {
@@ -12,6 +12,9 @@ final class MotionWalkTests: XCTestCase {
     /// What an eye sees in a walk: degrees and centimetres, each as the range within a stride.
     struct Life {
         var strides = 0, twist = 0.0, hipRoll = 0.0, shoulderRoll = 0.0, sway = 0.0, bob = 0.0, heel = 0.0, head = 0.0, nod = 0.0, lean = 0.0
+        /// From the side: the least lean of the trunk, and the mean one of the line from the hips to the head.
+        var least = 0.0, ear = 0.0
+        var thumb = [0.0, 0.0]
         /// Left and right: the swing of the upper arm, how far the elbow is bent on the mean, and how much that changes.
         var arm = [0.0, 0.0], elbow = [0.0, 0.0], elbowMoves = [0.0, 0.0]
         /// Degrees between two strides that follow each other, over the turns of hips, shoulders, arms and elbows.
@@ -45,6 +48,19 @@ final class MotionWalkTests: XCTestCase {
             let trunk = part.map { m in let d = at(m, "Neck") - at(m, "Hips"); return Look.degrees(d.z, d.y) }
             nod = range(trunk)
             lean = trunk.reduce(0, +) / Double(trunk.count)
+            least = trunk.min()!
+            ear = part.reduce(0) { let d = at($1, "Head") - at($1, "Hips"); return $0 + Look.degrees(d.z, d.y) } / Double(part.count)
+            for (i, side) in ["Left", "Right"].enumerated() {
+                // Across the hand to the side of the thumb, without what goes along it. Some hands have the names of their fingers the other way round.
+                let ways = part.map { m -> Triple in
+                    let wrist = at(m, side + "Hand"), along = (at(m, side + "HandMiddle1") - wrist).unit
+                    var d = at(m, side + "HandIndex1") - at(m, side + "HandPinky1")
+                    if d.dot(at(m, side + "HandThumb1") - wrist) < 0 { d = d * -1 }
+                    return (d - along * d.dot(along)).unit
+                }
+                let sum = ways.reduce(Triple()) { $0 + $1 }
+                thumb[i] = Look.degrees(i == 0 ? sum.x : -sum.x, sum.z)
+            }
             for i in 0..<2 {
                 arm[i] = range(turns[4 + i])
                 elbow[i] = turns[6 + i].reduce(0, +) / Double(part.count)
@@ -61,7 +77,7 @@ final class MotionWalkTests: XCTestCase {
         }
         var text: String {
             func f(_ x: Double) -> String { String(format: "%.1f", x) }
-            return "twist \(f(twist)) roll \(f(hipRoll))/\(f(shoulderRoll)) sway \(f(sway)) bob \(f(bob)) heel \(f(heel)) head \(f(head)) nod \(f(nod)) lean \(f(lean)) arm \(f(arm[0]))/\(f(arm[1])) elbow \(f(elbow[0]))/\(f(elbow[1])) moves \(f(elbowMoves[0]))/\(f(elbowMoves[1])) differs \(f(differs)) strides \(strides)"
+            return "twist \(f(twist)) roll \(f(hipRoll))/\(f(shoulderRoll)) sway \(f(sway)) bob \(f(bob)) heel \(f(heel)) head \(f(head)) nod \(f(nod)) lean \(f(lean)) arm \(f(arm[0]))/\(f(arm[1])) elbow \(f(elbow[0]))/\(f(elbow[1])) moves \(f(elbowMoves[0]))/\(f(elbowMoves[1])) thumb \(f(thumb[0]))/\(f(thumb[1])) least \(f(least)) ear \(f(ear)) differs \(f(differs)) strides \(strides)"
         }
     }
 
@@ -74,19 +90,28 @@ final class MotionWalkTests: XCTestCase {
             XCTAssertGreaterThan(life.differs, 2, "nenhum passo repete o outro, " + name)
             XCTAssertGreaterThan(life.twist, 14, "ombros contra o quadril, " + name)
             XCTAssertGreaterThan(life.hipRoll, 3.5, name)
-            XCTAssertGreaterThan(life.shoulderRoll, 4, name)
-            XCTAssertGreaterThan(life.sway, 2, name)
+            XCTAssertGreaterThan(life.shoulderRoll, 5, name)
+            // The weight is seen to go from leg to leg.
+            XCTAssertGreaterThan(life.sway, 3.6, name)
             XCTAssertLessThan(life.sway, 7, name)
             XCTAssertGreaterThan(life.bob, 2.5, name)
             XCTAssertLessThan(life.bob, 7, name)
             XCTAssertGreaterThan(life.heel, 11, "calcanhar atrás, " + name)
             for i in 0..<2 {
                 XCTAssertGreaterThan(life.arm[i], 13, name)
-                XCTAssertGreaterThan(life.elbow[i], 14, "cotovelos dobrados, " + name)
-                XCTAssertGreaterThan(life.elbowMoves[i], 15, name)
+                XCTAssertGreaterThan(life.elbow[i], 27, "cotovelos dobrados, " + name)
+                XCTAssertLessThan(life.elbow[i], 42, name)
+                XCTAssertGreaterThan(life.elbowMoves[i], 12, name)
+                // The thumb ahead and the palm to the thigh: 0 is straight ahead, more turns the back of the hand ahead, less opens the palm that way.
+                XCTAssertGreaterThan(life.thumb[i], 0, "palma aberta para a frente, " + name)
+                XCTAssertLessThan(life.thumb[i], 35, name)
             }
-            // Upright and in command, with a calm head.
-            XCTAssertLessThan(abs(life.lean), 4, name)
+            // Upright and in command, with a calm head: from the side the neck stands over the hips or a hair ahead of them, never behind, and so do the ears.
+            XCTAssertGreaterThan(life.lean, 1, name)
+            XCTAssertLessThan(life.lean, 4, name)
+            XCTAssertGreaterThan(life.least, -1, "inclinado para trás, " + name)
+            XCTAssertGreaterThan(life.ear, 0, name)
+            XCTAssertLessThan(life.ear, 5, name)
             XCTAssertLessThan(life.nod, 5, name)
             XCTAssertLessThan(life.head, 12, name)
         }
@@ -169,8 +194,7 @@ final class MotionWalkTests: XCTestCase {
         #endif
     }
 
-    /// Length gives way by little. Time gives more than the 15 percent that were wanted: between 1.3 and 1.7 m/s there is only a hurried recording of
-    /// about 2 m/s, played up to a third slower. With a recording of a brisk walk this limit has to come down to 0.15.
+    /// Neither time nor length gives way by more than 15 percent.
     func testHowFarTheRecordingsAreBent() throws {
         for m in [Manner.upright, .heavy, .common, .hurried, .cheerful] {
             for v in [0.9, 1.2, 1.45, 1.7, 1.9] {
@@ -182,8 +206,8 @@ final class MotionWalkTests: XCTestCase {
                     if i >= 300 { rate += w.rate / 600; reach += w.reach / 600 }
                 }
                 if numbers { print("NUMEROS \(m) \(v): tempo \(String(format: "%.2f", rate)) passo \(String(format: "%.2f", reach)) \(w.take)") }
-                XCTAssertEqual(rate, 1, accuracy: 0.32, "\(m) a \(v): tempo")
-                XCTAssertEqual(reach, 1, accuracy: 0.16, "\(m) a \(v): passo")
+                XCTAssertEqual(rate, 1, accuracy: 0.15, "\(m) a \(v): tempo")
+                XCTAssertEqual(reach, 1, accuracy: 0.15, "\(m) a \(v): passo")
             }
         }
     }

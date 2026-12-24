@@ -97,9 +97,9 @@ final class RecordedGait {
         let isHis = bearing == .command
         var ways = [(before: Rotation3, after: Rotation3)](repeating: (Rotation3(), Rotation3()), count: WalkPose.Part.allCases.count)
         for (arm, fore, side) in [(WalkPose.Part.leftArm, WalkPose.Part.leftFore, 1.0), (.rightArm, .rightFore, -1)] where isHis {
-            let ahead = side > 0 ? -0.14 : 0.04
-            ways[arm.rawValue].before = .aroundZ(0.06 * side) * .aroundX(ahead)
-            ways[fore.rawValue] = (.aroundX(ahead - 0.08), .aroundX(0.45))
+            let ahead = side > 0 ? -0.10 : 0.04
+            ways[arm.rawValue].before = .aroundZ(0.12 * side) * .aroundX(ahead)
+            ways[fore.rawValue] = (.aroundX(side > 0 ? -0.10 : -0.04), .aroundX(0.45))
         }
         self.ways = ways
         self.rig = rig
@@ -176,8 +176,8 @@ final class RecordedGait {
         walk.sample(ahead: ahead, into: &pose)
         fit.put(pose, into: &moment.body)
         // A sole that carries has its ankle lower than the joint of who stands in the mesh. The hips come down with it, or both legs would be straight all the way.
-        moment.body.pelvis.y -= max(0, fit.ankle - 0.103)
-        hold(&moment.body.turns, leaning: 0.9 * min(speed, 2.2) + brakes + (bearing == .command ? 2.6 : 0) * smoothstep(speed, 0.2, 1.1))
+        moment.body.pelvis.y -= max(0, fit.ankle - 0.103) * (1 - run)
+        hold(&moment.body.turns, leaning: 0.9 * min(speed, 2.2) + brakes + (bearing == .command ? 1.6 : 0) * smoothstep(speed, 0.2, 1.1))
         for i in 0..<2 {
             let p = i == 0 ? pose.left : pose.right
             moment.feet[i] = Triple(p.x * fit.leg, fit.ankle + p.y * fit.leg - WalkPose.ankle / WalkPose.leg * fit.leg, p.z * fit.leg * walk.reach)
@@ -456,7 +456,7 @@ extension Manner {
     var bearing: String {
         switch self {
         case .heavy, .broad: return "largo"
-        case .hurried: return "pressa"
+        case .hurried: return "ligeiro"
         default: return "firme"
         }
     }

@@ -16,9 +16,8 @@ RATE = 60
 def cmu(person, a, b): return [f'cmu/{person}{i:02}' for i in range(a, b)]
 TAKES = {'largo': (['Heavyset_FW'], 0.55, dict(Arm=1.2, trunk=(0.6, 1, 1.4))), 'firme': (['Proud_FW'], 0.6, dict(Arm=1.7, Fore=0.45, trunk=(0.6, 1, 1.2))),
          # People who just walk, three seconds at a time, from one end of a hall to the other: nothing of them is `made`.
-         'passeio': (cmu('35_', 1, 17) + cmu('35_', 28, 35) + cmu('16_', 11, 17) + ['cmu/16_47', 'cmu/16_58', 'cmu/16_31', 'cmu/16_32'], 0.95, dict(Arm=1.35, Fore=1.2, ribs=(1, 1.45, 2.1), made=False, head=0.6)),
-         'ligeiro': (cmu('16_', 21, 27) + ['cmu/16_30'], 1.6, dict(Arm=1.2, ribs=(1, 1.3, 2.1), made=False, head=0.6)),
-         'pressa': (['Rushed_FW'], 0.9, dict(Fore=0.42, trunk=(0.4, 1, 1)))}
+         'passeio': (cmu('35_', 1, 17) + cmu('35_', 28, 35) + cmu('16_', 11, 17) + ['cmu/16_47', 'cmu/16_58', 'cmu/16_31', 'cmu/16_32'], 0.95, dict(Arm=1.35, Fore=1.5, trunk=(1, 1.3, 1), ribs=(1, 1.45, 2.1), made=False, head=0.6)),
+         'ligeiro': (cmu('16_', 21, 27) + ['cmu/16_30'], 1.6, dict(Arm=1.2, Fore=1.35, ribs=(1, 1.3, 2.1), made=False, head=0.6))}
 # Whoever goes somewhere keeps his head calm; this actor swings his.
 HEAD = 0.5
 # How much of the difference between the places where his feet come down is kept.
@@ -130,7 +129,12 @@ class Take:
                 for a, b in e:
                     if b - a < least * RATE and a > 0 and b < len(still): still[a:b] = 1 - value
             out.append(still)
-        return np.stack(out, 1)
+        out = np.stack(out, 1)
+        # The first pictures of a short file tremble: nobody who walks hangs in the air there and lands right after.
+        if self.short and not out[0].any():
+            i = int(np.argmax(out.any(1)))
+            if i < 5: out[:i, out[i] == 1] = 1
+        return out
 
     def plant(self, down):
         """Markers and floor give, and a foot that bears seems to creep by some centimetres. It stands where it was for most of that time; only the
