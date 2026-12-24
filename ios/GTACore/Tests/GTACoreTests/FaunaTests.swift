@@ -82,6 +82,7 @@ final class FaunaTests: XCTestCase {
     func testHisVisitToTheYardsIsTheOneOfTheOriginal() {
         let visit = reference.visit, yards = Yards(), life = yards.life, animals = yards.animals, bond = animals.bond, dt = 1.0 / 60
         let player = Walker(pos: yards.start), m = Traversal(), world = yards.world(m), mix = TownMix()
+        m.runSpeed = webRunSpeed
         m.reset(player.pos, floor: yards.physics.heightAt(yards.start.x, yards.start.z))
         var camera = PatCamera(yards.physics, ground: animals.ground), random = SeededRandom(551)
         var frame = 0, said = "", samples = visit.samples[...], notes = visit.notes[...], noises = visit.noises[...], cues: [YardCue] = []

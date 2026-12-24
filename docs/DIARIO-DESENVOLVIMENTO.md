@@ -2197,3 +2197,33 @@ costas e de frente, a parada, os quatro na rua e a saída da água ao lado do v�
 - Partir, parar e virar andando ainda não vêm de gravações. As pessoas da rua também não.
 
 **Em iPhone físico:** sem medição. **Horas e tokens:** sem medição.
+
+## 24/12/2026 · iPhone em Swift: andar como gente, parte 4, a saída da água (Claude, ramo `claude/ios-movimento`)
+
+**O que mudou:**
+
+- **Correr mais devagar:** Jesus corre a 4,6 m/s no iPhone, e não mais a 5,2. É um valor só no jogo inteiro. A comparação com a versão web continua a usar os 5,2 dela.
+- **Trabalho de verdade na rede:** Simão e André ficam curvados sobre a rede, cerca de 30 e 26 graus, e só se erguem para lançar. Quando são chamados, levantam primeiro o rosto.
+- **Arrancada:** saem da água inclinados, em média 22 graus Simão e 18 André no primeiro segundo, com o quadril baixo e os braços abertos para o equilíbrio. Endireitam conforme a água fica rasa, passam para o andar e então param.
+- **A fundura manda:** quanto mais funda a água, mais alto sobe o joelho e mais abrem os braços.
+- **A água responde ao pé:** cada pé que entra levanta respingo para a frente e para os lados, conforme a velocidade dele. Onde bateu fica espuma por cerca de dois segundos, e onde a pessoa estava parada abre um anel largo. Vale para Jesus também.
+- **O barco de Simão** está ao lado deles, encalhado na água rasa (Lucas 5:3). É sólido, e ninguém atravessa o casco.
+- **Jesus continua ereto:** ao partir correndo ele chegava a 13,5 graus de inclinação. Agora não passa de 10,4 dentro da água.
+
+**Tentativas rejeitadas:**
+
+- A primeira espuma parecia pele de girafa: malhas grandes, brancas e de borda dura. A segunda tem fios finos e curvos, com água leitosa entre eles.
+- O primeiro respingo parecia algodão e terminava num corte reto na linha da água. Agora é névoa rasgada, que some antes de tocar o lago.
+- O primeiro teste da inclinação passava também sem a mudança, então não provava nada. O limite ficou mais apertado, e aí ele falhou sem ela.
+
+**Como verifiquei:** bateria completa no Linux: 661 testes passaram e nenhum falhou. Na primeira passada a bateria pegou um teste de fauna que ainda comparava com a web na velocidade nova; ele agora usa os 5,2 da web. Vi falhar sem a mudança os testes da rede, da arrancada, do joelho e dos braços na água, do respingo, da postura de Jesus e do lugar do barco. Filmei a cena com o enquadramento do vídeo do Alex, de 11 a 14,5 segundos, e comparei quadro a quadro.
+
+**O que ainda não está bom:**
+
+- A corrida até Jesus é curta, cerca de dois segundos e meio, porque o chamado só acontece perto dele. No vídeo do Alex eles correm mais.
+- André ainda corre mais ereto que os pescadores do vídeo, e a túnica comprida esconde o joelho dele.
+- No instante do chamado eles podem estar em qualquer ponto do trabalho. Se for na hora de lançar a rede, estão quase de pé.
+- De costas, com o braço direito atrás, o rasgo claro na manga continua. É da malha, que outro grupo está refazendo.
+- Partir, parar e virar andando ainda não vêm de gravações. As pessoas da rua também não.
+
+**Em iPhone físico:** sem medição, e o aplicativo ainda não foi compilado no Xcode com esta mudança. **Horas e tokens:** sem medição.
