@@ -253,7 +253,10 @@ def simulate(net, frames, dt, loops=2, wind=(0, 0, 0), floor=0.0, before=60, sub
             Q = net.samples(x); push = np.zeros_like(Q); calm = np.zeros_like(Q); nq = len(x)
             for c, cap in enumerate(caps):
                 if c in w.skip: continue
-                on = both | True if c < legs else ~both; p, r, t = reach(Q, cap); d = Q - p; m = np.linalg.norm(d, axis=1) + 1e-12; deep = net.room[c] - m; own = net.out[c] @ cap[6].T; ax = (cap[1] - cap[0]) / (np.linalg.norm(cap[1] - cap[0]) + 1e-12); own = own - (own @ ax)[:, None] * ax; clear = np.linalg.norm(own, axis=1); own /= clear[:, None] + 1e-12; side = np.where(clear > .4, (d * own).sum(1), 1)
+                on = both | True if c < legs else ~both; p, r, t = reach(Q, cap); d = Q - p
+                # Between the hips and the belt is his belly. Without it the two upper rings, dragged over the hips by a leg, would lie down on them and stay there.
+                if c == legs - 1: k = 3 * net.S[0].C; d[:k, 1] = np.minimum(d[:k, 1], 0)
+                m = np.linalg.norm(d, axis=1) + 1e-12; deep = net.room[c] - m; own = net.out[c] @ cap[6].T; ax = (cap[1] - cap[0]) / (np.linalg.norm(cap[1] - cap[0]) + 1e-12); own = own - (own @ ax)[:, None] * ax; clear = np.linalg.norm(own, axis=1); own /= clear[:, None] + 1e-12; side = np.where(clear > .4, (d * own).sum(1), 1)
                 # Cloth that a fast leg has passed comes back to the side that it was cut for.
                 lost = (side < 0) & (deep > -.05) & both & (w.feet or c not in (2, 3, 6, 7)); deep = np.where(lost, np.minimum(net.room[c] - side, w.back), deep); d = np.where(lost[:, None], own, d); m = np.where(lost, 1, m)
                 if c > legs:   # an arm moves the mantle aside and never up, and what a hand has overtaken goes back in, to the side of the body

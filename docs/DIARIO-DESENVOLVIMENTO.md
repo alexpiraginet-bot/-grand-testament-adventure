@@ -1968,3 +1968,67 @@ Imagens: prévia neste PC. Em iPhone físico: **sem medição**. Horas e tokens:
 - **Do ramo `claude/ios-junto`:** as duas mãos de Jesus nas orelhas do surdo, e os quatro discípulos sobre as tábuas do cais, ao lado dele.
 - **Verificação:** neste PC, commit `fbd7fcb`: 117 classes, 621 testes aprovados, nenhum reprovado. No Mac do GitHub: ainda não rodou com estas mudanças.
 - **Limites:** o exame olha o meio de cada coisa, não as bordas. Em iPhone físico: **sem medição**. Horas e tokens: **sem medição**.
+
+## 24/12/2026 · iPhone em Swift: missões, casa, noite e curas num mundo só (Claude, ramo `claude/ios-junto`)
+
+Os seis ramos pedidos (`ios-fases-a`, `ios-fases-b`, `ios-fases-c`, `ios-curas`, `ios-casa`, `ios-mundo`) existem e estão inteiros neste ramo, junto com o que
+`ios-missoes` recebeu até o commit `846df20`. Juntar o código foi a parte menor. O trabalho foi fazer as partes valerem ao mesmo tempo.
+
+- **A hora:** cada missão guarda a sua hora no relógio da vila. Dormir no meio de uma missão não a perde: ao acordar, o passo, as pessoas e os objetos dela estão lá.
+- **A tarde à porta** acontece na casa de Simão, como no texto (Marcos 1:29-33). A casa de Jesus é outra, e nenhuma cena usa as duas.
+- **Os curados** das missões e das ruas são guardados do mesmo jeito e voltam para casa à noite pelo mesmo relógio.
+- **O menu** mostra as missões na ordem das passagens de Marcos, com a do Templo (Mateus 21) no fim, e uma só "próxima missão".
+- **O mundo maior:** todo lugar de missão a que se vai a pé foi conferido no terreno novo.
+- **Ajudantes repetidos** (contas de vetor, curvas, leitura de bytes, conversões para o motor de física) viraram um de cada.
+
+**O que as fotos mostraram e os testes não viam:**
+
+- **O surdo de Decápolis:** os braços de Jesus se cruzavam sempre que as duas mãos tocavam alguém, e as mãos paravam a 23 e 31 cm das orelhas. Havia duas causas: o lado
+  de cada mão estava trocado, e quem passava perto empurrava o homem para trás durante o gesto. Agora quem está entre as duas mãos não é empurrado, os dedos chegam às
+  orelhas (menos de 5 cm, medidos no corpo) e Jesus fica reto, a cabeça sobre o quadril.
+- **O cais:** os quatro discípulos se amontoavam em cima de Jesus, dois deles a 41 cm do centro do corpo dele. Eles liam o fundo do lago em vez das tábuas e achavam que todo cais
+  era água funda. Agora ficam de 0,87 a 1,27 m dele.
+- **Tentativas rejeitadas no cais:** dar a cada um um lugar livre em volta de Jesus sem corrigir o chão, e fazê-los contornar quem está no caminho da prancha. As distâncias
+  medidas não mudaram um centímetro, porque a causa era outra.
+
+**Verificação neste PC:**
+
+- Commit `a2991e0`, código otimizado: 117 classes, 628 testes aprovados, nenhum reprovado, 4 pulados: três só rodam a pedido (filmes, exame
+  por raios, peças para fotos) e um espera modelos de longe com pano, que esta cópia não tem.
+- Commit `456d570`, conferência completa com código de depuração: 117 classes, 619 aprovados, nenhum reprovado, 10 pulados. Sete deles esperavam os modelos de pano da oficina,
+  que faltavam nesta cópia e depois foram trazidos. Shaders e tipos do app sem erro; restam dois avisos antigos do Metal sobre concorrência e uma variável sem uso.
+- Projeto do Xcode e textos bíblicos: iguais às fontes (17 passagens). No Mac do GitHub este ramo **não rodou**.
+
+**Limites:** ninguém jogou isto com o dedo; menus e telas finais só tiveram os tipos conferidos; na chuva, a cena do surdo é escura longe do rosto dele; o salão da sinagoga
+parece vazio nas partes sem povo. Imagens: prévia neste PC. Em iPhone físico: **sem medição**. Horas e tokens: **sem medição**.
+
+## 24/12/2026 · iPhone em Swift: a túnica de quem monta, o jeito de esperar dos quatro e a sinagoga cheia (Claude, ramo `claude/ios-missoes`)
+
+**Resultados do Mac do GitHub** (`macos-26`, Xcode 26.6, simulador de iPhone):
+
+- `a735531`: aprovado, 572 testes e 55 pulados (execução 51551834638). Traz a queda de quem ficava perto da banca à noite; não usar.
+- `59c83f4`: aprovado, 576 testes e 57 pulados, os quatro testes de toque passaram (execução 51559638940). **É o ponto estável enviado.** Tem um defeito visível conhecido: em
+  cerca de uma montaria em três, a túnica fica presa na cintura.
+
+**O que mudou depois dele:**
+
+- **A túnica de quem monta:** a perna, ao passar por cima da sela, puxava a saia para dentro do quadril. Em 12 de 32 montarias Jesus cavalgava de pernas nuas; agora em nenhuma das 32.
+  A primeira correção, conferida em uma foto só, parecia boa e não bastava: o defeito dependia do lado e do passo em que ele montava.
+- **O jeito de esperar dos quatro:** parados, Simão, André, Tiago e João ficavam iguais, de braços abertos e palmas para a frente. Agora cada um tem os seus hábitos: a mão no
+  cinto, uma mão sobre a outra, a mão no manto, os braços soltos. O olhar passeia, o peso fica numa perna e o quadril acompanha. As mãos seguem a roupa do corpo de cada um, medida na malha.
+  Jesus não usa isto: continua ereto, em postura de comando.
+- **Tentativa rejeitada:** Tiago com a mão no peito. Na foto a mão pairava longe da roupa e parecia continência; ele ficou com as mãos juntas.
+- **Defeito achado pela suíte, não pela foto:** em quatro mãos de três discípulos (as duas de André, a esquerda de Simão e a de João) os ossos dos dedos têm os nomes ao contrário, do mínimo
+  ao indicador. A palma era calculada para o lado errado. Agora o indicador é o dedo ao lado do polegar, seja qual for o nome.
+- **Quem passa na frente:** um morador entre a câmera e Jesus agora some aos poucos em toda a distância até ele, e não só perto da lente. Quem fala com Jesus continua visível.
+- **A sinagoga no sábado:** os bancos tinham 12 pessoas e o salão parecia vazio. Agora são 52, em duas fileiras e três paredes, e 67 pessoas na sala. Os lugares de que a cena precisa ficam livres.
+
+- **A câmera:** no vídeo de referência do Alex, Jesus ocupa 56% da altura da tela; no jogo eram 47%, e com os quatro atrás a câmera recuava até 2,4 m a mais. Agora ela fica a 2,46 m dele
+  (eram 2,95) e recua no máximo meio metro na corrida e 12 cm por discípulo.
+
+**Reprovação do Alex em 24/12, e o que ela mostrou:** o andar e o correr continuam sem naturalidade. A causa está no método: as gravações eram resumidas em oito ondas de uma passada
+média, os dois lados eram igualados, e a corrida é toda construída. Nenhum passo gravado chegava à tela. Em andamento, ainda **não entregue**: tocar gravações contínuas e escolher
+o trecho conforme o direcional (*motion matching*, escrito por nós), e refazer o caimento da túnica, do manto, das mangas e do cabelo. A prova passa a ser o filme de costas ao lado do vídeo dele.
+
+**Verificação neste PC**, commit `5926f43`: 119 classes, 627 aprovados, nenhum reprovado. Cópia limpa, sem os modelos privados: 577 aprovados, nenhum reprovado, 61 pulados.
+Tipos do app sem erro; ficam os dois avisos antigos do Metal sobre concorrência. **Limites:** imagens da prévia neste PC; em iPhone físico, **sem medição**. Horas e tokens: **sem medição**.

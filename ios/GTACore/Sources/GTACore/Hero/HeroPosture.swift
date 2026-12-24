@@ -125,6 +125,12 @@ final class HeroPosture {
     private func carry(_ b: Balance, handsAreFree: Bool, gesture: Double, leaning: Double) {
         turn = root.liveTurn
         let toDegrees = 180 / Double.pi, forward = b.forward * toDegrees * leaning, side = b.sideways * toDegrees
+        if bearing == .recorded, b.sideStep > 0.02 {
+            // The hip over the free leg sinks, and the back takes it up again.
+            let tilt = 4 * b.shift / b.sideStep
+            rotate(.hips, .back, tilt)
+            rotate(.spine, .back, -1.3 * tilt)
+        }
         if leaning > 0 { rotate(.spine, .right, -0.45 * forward) }
         rotate(.spine, .back, -0.2 * side)
         rotate(.neck, .back, 0.5 * side)

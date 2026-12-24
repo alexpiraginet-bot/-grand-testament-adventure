@@ -3,13 +3,14 @@
 Versão nativa em Swift e Metal. O primeiro episódio e a Galileia aberta já estão no código. Decisões e etapas em
 [`PLANO.md`](PLANO.md); destino de cada módulo da web em [`MAPA-MODULOS.md`](MAPA-MODULOS.md).
 
-## Situação em 23/12/2026
+## Situação em 24/12/2026
 
 | Item | Estado |
 | --- | --- |
-| Lógica em Swift | 429 testes em 75 classes no WSL, com as malhas privadas. No macOS, a última execução concluída é a do commit `99c29a1`: 431 testes, 23 pulados, quase todos por falta das malhas, nenhuma falha |
+| Lógica em Swift | 628 testes em 117 classes no WSL, em código otimizado e com as malhas privadas, nenhuma falha. No macOS, a última execução registrada no diário é a do commit `b5df048`: 558 aprovados, 53 pulados por falta das malhas, nenhuma falha |
 | Porte comparado com o TypeScript | vila, corpo, poço, telhados, animais, barcos, Templo e região conferem com os números do original |
 | Primeiro episódio | descer à praia, chamar Simão e André, chamar Tiago e João; os quatro seguem Jesus |
+| Missões | a jornada original e dezesseis de Marcos começam no mesmo mundo aberto, cada uma na sua hora; dormir no meio não as perde; os curados voltam para casa à noite. Jogadas por teste do começo ao fim; ninguém as jogou com o dedo |
 | Mundo | Cafarnaum, Magdala, Tiberíades, Corazim, Betsaida e Genesaré com casas de pedra, praças, feira, praia, estradas, gente e relva de primavera |
 | Física | andar com peso e equilíbrio, objetos soltos no Jolt, vasos que quebram, tecido das roupas, panos, toldos, redes e barcos |
 | Casa e dia | casa de Jesus em Cafarnaum com cama, mesa, bacia e ferramentas; o dia corre de manhã a noite, as bancas fecham, as ruas esvaziam, ele dorme e a vila recomeça. Visto só em fotos da prévia do PC |
