@@ -142,7 +142,7 @@ def hang(sheets, slots, P, kind, robe, full):
 
 # ---------------------------------------------------------------- the net
 
-WOOL = SimpleNamespace(area=.35, air=1.2, front=.40, lee=.14, own=1.1, bow=.76, wake=.36, grip=.20, warp=2e-6, weft=2e-5, squeeze=1e-2, shear=1e-2, drape=2e-1, bend=.3, round=.15, loss=4.4, open=(.06, .60), tether=1.03, margin=.012, half=.6, passes=1, feet=True, skip=(), back=.003, lap=.03, calm=.9)
+WOOL = SimpleNamespace(area=.35, air=1.2, front=.40, lee=.14, own=1.1, bow=.76, wake=.36, grip=.20, warp=2e-6, weft=2e-5, squeeze=1e-2, shear=1e-2, drape=2e-1, bend=.3, round=.15, fold=.02, flute=.03, crease=.12, press=.012, loss=4.4, open=(.06, .60), tether=1.03, margin=.012, half=.6, passes=1, feet=True, skip=(), back=.003, lap=.03, calm=.9)
 STEP, SUB = 1 / 60, 8
 
 
@@ -157,24 +157,31 @@ class Net:
             else: left[I[:, 1:]], right[I[:, :-1]] = I[:, :-1], I[:, 1:]
             for p in (0, 1): self.group(I[p:-1:2].ravel(), I[p + 1::2].ravel()[:len(I[p:-1:2].ravel())], wool.warp, wool.squeeze, 0)
             last = C if s.closed else C - 1
-            for p in (0, 1): c = np.arange(p, last, 2); self.group(I[1:, c].ravel(), I[1:, (c + 1) % C].ravel(), wool.weft, wool.squeeze, np.repeat(self.pleat(s)[1:], len(c)))
+            for p in (0, 1): c = np.arange(p, last, 2); self.group(I[1:, c].ravel(), I[1:, (c + 1) % C].ravel(), wool.weft, wool.squeeze, np.repeat(self.pleat(s)[1:], len(c)), wool.fold if s.closed else np.inf)   # a pleat of the skirt that a stride has opened closes again
             for a, b in ((0, 1), (1, 0)):
                 for p in (0, 1): c = np.arange(last); self.group(I[p:-1:2][:, (c + a) % C].ravel(), I[p + 1::2][:, (c + b) % C].ravel()[:len(I[p:-1:2][:, c].ravel())], *[wool.shear if s.closed else wool.drape] * 2, 0)
-            for p in (0, 1): r = np.array([k for k in range(R - 1) if k // 2 % 2 == p]); r.size and self.group(I[r].ravel(), I[r + 2].ravel(), wool.bend, wool.bend, 0)
+            if s.closed: self.beam = I; self.cut = X[:-2] + X[2:] - 2 * X[1:-1]   # the pleats of the skirt are beams, the ends of the mantle are soft
+            else:
+                for p in (0, 1): r = np.array([k for k in range(R - 1) if k // 2 % 2 == p]); r.size and self.group(I[r].ravel(), I[r + 2].ravel(), wool.bend, wool.bend, 0)
             for p in (0, 1): c = np.array([k for k in range(C if s.closed else C - 2) if k // 2 % 2 == p]); c.size and self.group(I[1:, c].ravel(), I[1:, (c + 2) % C].ravel(), wool.round * 4, wool.round, np.repeat(self.pleat(s)[1:], len(c)))
             # Long threads that only pull when all the pleats between their ends are open: they carry a pull around the body at once.
             for far in (5, 2) if s.closed else (2,):
                 for p in (0, 1): c = np.array([k for k in range(C if s.closed else C - far) if k // far % 2 == p]); c.size and self.limit(I[1:, c].ravel(), I[1:, (c + far) % C].ravel(), np.stack([np.linalg.norm(X[1:, (c + q) % C] - X[1:, (c + q + 1) % C], axis=2) for q in range(far)]).sum(0).ravel() * (1 + np.repeat(self.pleat(s)[1:], len(c))), wool.weft)
             for p in (0, 1): r = np.array([k for k in range(R - 1) if k // 2 % 2 == p]); r.size and self.limit(I[r].ravel(), I[r + 2].ravel(), (d[r] + d[r + 1]).ravel(), wool.warp)
-        self.nb = up, down, left, right; self.free = np.flatnonzero(~self.pin); N, A = self.normals(self.X0); self.mass = np.maximum(A, 1e-4) * wool.area; self.W = np.where(self.pin, 0, 1 / self.mass); self.groups = [(i, j, l, far, cs, cl, self.W[i], self.W[j]) for i, j, l, far, cs, cl in self.groups]
+        self.nb = up, down, left, right; self.free = np.flatnonzero(~self.pin); N, A = self.normals(self.X0); self.mass = np.maximum(A, 1e-4) * wool.area; self.W = np.where(self.pin, 0, 1 / self.mass); self.groups = [(i, j, l, far, cs, cl, cf, self.W[i], self.W[j]) for i, j, l, far, cs, cl, cf in self.groups]
         out = self.X0 - np.repeat([s.X.mean((0, 1)) for s in sheets], np.diff(self.at), 0) * [1, 0, 1]; self.sign = np.sign((N * out * [1, 0, 1]).sum(1)); self.sign[self.sign == 0] = 1
         for q, s in enumerate(sheets): k = self.sheet == q; self.sign[k] = 1 if (self.sign[k] > 0).mean() > .5 else -1
         self.warp = np.array([(i, down[i]) for i in range(n) if down[i] != i]); self.mids = np.concatenate([self.warp, [(i, right[i]) for i in range(n) if right[i] != i and not self.pin[i]]]); self.body = body
     def pleat(self, s):
         """How far each row can open beyond the way it lies before the thread itself is pulled. A tunic is a straight tube, some 1.9 m around, gathered by the belt: the rest is in its pleats."""
         a, b = self.w.open; return a + (b - a) * step(np.arange(s.R + 1.0), 0, 3) if s.closed else np.full(s.R + 1, a)
-    def group(self, i, j, long, short, open_): l = np.linalg.norm(self.X0[i] - self.X0[j], axis=1); self.groups.append((i, j, l, l * (1 + open_), short, long))
-    def limit(self, i, j, far, long): self.groups.append((i, j, np.zeros(len(i)), far, long, long))
+    def group(self, i, j, long, short, open_, fold=np.inf): l = np.linalg.norm(self.X0[i] - self.X0[j], axis=1); self.groups.append((i, j, l, l * (1 + open_), short, long, fold))
+    def limit(self, i, j, far, long): self.groups.append((i, j, np.zeros(len(i)), far, long, long, np.inf))
+    def straighten(self, x, turned, hh):
+        """The pleats of the skirt hang as straight as they were cut, each place between the one above and the one below, and give way where they are bent sharply."""
+        for q in range(1, len(self.beam) - 1):
+            u, m, d = self.beam[q - 1:q + 2]; e = x[u] + x[d] - 2 * x[m] - turned[q - 1]; wu, wm, wd = self.W[u], 2 * self.W[m], self.W[d]
+            k = (1 / ((wu + wd + 2 * wm + self.w.flute * hh) * (1 + (e * e).sum(1) / self.w.crease ** 2)))[:, None] * e; x[u] -= k * wu[:, None]; x[m] += k * wm[:, None]; x[d] -= k * wd[:, None]
     def normals(self, X):
         """Normal of the cloth at each node and the area that it stands for."""
         u, d, l, r = self.nb; a, b = X[d] - X[u], X[r] - X[l]; n = np.cross(a, b); k = np.linalg.norm(n, axis=1) + 1e-12; rows = np.where((u == np.arange(len(X))) | (d == np.arange(len(X))), .5, .5); return n / k[:, None], k * rows * .5
@@ -214,17 +221,18 @@ def simulate(net, frames, dt, loops=2, wind=(0, 0, 0), floor=0.0, before=60, sub
     w = net.w; n = len(frames); put = lambda M: np.concatenate([net.X0[a:b] @ m[:3, :3].T + m[:3, 3] for m, a, b in zip(M, net.at[:-1], net.at[1:])]); net.guards(net.body); net.beds(); X = put(frames[0][0]); V = np.zeros_like(X); many = max(1, int(round(dt / STEP))); h = dt / many / sub; wind = np.asarray(wind, float); out = []; seen = dict(warp=0.0, weft=0.0); legs = len(net.body) - 6; skirt_nodes = net.sheet == 0; both = np.concatenate([skirt_nodes, net.sheet[net.mids[:, 0]] == 0]); W2 = net.W[net.mids[:, 1]]; W1 = net.W[net.mids[:, 0]]
     def advance(X, V, M0, M1, c0, c1, air, k0, k1):
         nonlocal seen
-        near = net.nearest(X) if len(net.tail) else None; x = X; P0, P1 = put(M0), put(M1)
+        near = net.nearest(X) if len(net.tail) else None; f = M1[0][:3, 2] / np.linalg.norm(M1[0][[0, 2], 2]); turned = net.cut @ np.array([[f[2], 0, -f[0]], [0, 1, 0], [f[0], 0, f[2]]]); x = X; P0, P1 = put(M0), put(M1)
         for s in range(sub):
             t0, t1 = k0 + (k1 - k0) * s / sub, k0 + (k1 - k0) * (s + 1) / sub; caps = [(a0 + (a1 - a0) * t1, b0 + (b1 - b0) * t1, ra, rb, (a1 - a0) * (t1 - t0), (b1 - b0) * (t1 - t0), g0 + (g1 - g0) * t1) for (a0, b0, ra, rb, g0), (a1, b1, _, _, g1) in zip(c0, c1)]
             N, A = net.normals(x); out_ = N * net.sign[:, None]; rel = air - V; flow = (air * out_).sum(1); share = np.where(flow < 0, w.front, w.lee); vn = (out_ * (air * share[:, None])).sum(1) * np.abs(flow); own = -(V * out_).sum(1); vv = own * np.abs(own) * w.own + vn; met = own + flow * np.where(flow < 0, w.bow, w.wake); vv = np.where(skirt_nodes, vv, met * np.abs(met) * w.own); dv = .5 * w.air * A * vv * net.W * h; lim = np.abs((rel * out_).sum(1)) * .5; dv = np.clip(dv, -lim, lim); V = V + out_ * dv[:, None]; V[:, 1] -= 9.81 * h; V *= 1 - w.loss * h
             old = x; x = x + V * h; x[net.pin] = (P0 + (P1 - P0) * t1)[net.pin]
-            for i, j, l, far, cs, cl, wi, wj in net.groups * w.passes:
-                d = x[i] - x[j]; m = np.linalg.norm(d, axis=1) + 1e-12; over, less = m - far, m - l; C = np.where(over > 0, over, np.where(less < 0, less, 0)); a = np.where(over > 0, cl, cs) / (h * h); q = (C / ((wi + wj + a) * m))[:, None] * d; x[i] -= q * wi[:, None]; x[j] += q * wj[:, None]
+            for i, j, l, far, cs, cl, cf, wi, wj in net.groups * w.passes:
+                d = x[i] - x[j]; m = np.linalg.norm(d, axis=1) + 1e-12; over, less = m - far, m - l; soft = np.isfinite(cf); C = np.where(over > 0, over, np.where((less < 0) | soft, less, 0)); a = np.where(over > 0, cl, np.where(less < 0, cs, cf if soft else 0)) / (h * h); q = (C / ((wi + wj + a) * m))[:, None] * d; x[i] -= q * wi[:, None]; x[j] += q * wj[:, None]
+            net.straighten(x, turned, 1 / (h * h))
             d = x - x[net.first]; m = np.linalg.norm(d, axis=1) + 1e-12; k = (m > net.long * w.tether) & ~net.pin; x[k] = x[net.first[k]] + d[k] * (net.long[k] * w.tether / m[k])[:, None]
             aside = np.zeros_like(x)
             if near is not None:
-                g, nn = net.above(x, near); deep = np.clip(net.lie - g, 0, w.back); wt, ws = net.W[net.tail], net.W[near]; k = deep / (wt + ws + 1e-12); x[net.tail] += nn * (k * wt)[:, None]; aside[net.tail] = nn * (k * wt)[:, None] * .9; np.add.at(x, near, -nn * (k * ws)[:, None] * .5)
+                g, nn = net.above(x, near); deep = np.clip(net.lie - g, 0, w.press); wt, ws = net.W[net.tail], net.W[near]; k = deep / (wt + ws + 1e-12); x[net.tail] += nn * (k * wt)[:, None]; aside[net.tail] = nn * (k * wt)[:, None] * .9; np.add.at(x, near, -nn * (k * ws)[:, None] * .5)
             Q = net.samples(x); push = np.zeros_like(Q); calm = np.zeros_like(Q); nq = len(x)
             for c, cap in enumerate(caps):
                 if c in w.skip: continue
