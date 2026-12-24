@@ -12,6 +12,8 @@ final class AmongTheTombs: EpisodeScene {
     static let bound = BodyMarks(gloom: 0.85, dirt: 0.6, torn: 0.75), freed = BodyMarks(dirt: 0.38, torn: 0.75), washed = BodyMarks(dirt: 0.12, torn: 0.75), clothed = BodyMarks(dirt: 0.06)
     /// He runs when somebody comes nearer than `near` or runs at him within `far`, and sees who stands still within `sight`.
     static let near = 8.0, far = 27.0, sight = 23.0, patience = 3.2
+    /// The dye of the tunic that his sister folded for him.
+    static let newTunic = 0
     private static let traces = ["ferros", "jarro", "pano"]
 
     private var man: StagedPerson? { play["homem"] }
@@ -30,7 +32,10 @@ final class AmongTheTombs: EpisodeScene {
         stage.put(play.full("ferros"), TombThings.iron(game.world.terrain))
         stage.put(play.full("pano"), TombThings.rag(game.world.terrain))
         let name = play.full("trouxa")
-        stage.place(name) { [weak self] in self?.bundle ?? [] }
+        stage.place(name) { [weak self] in (self?.bundle.map { [TombThings.sack($0.at, $0.yaw)] } ?? []) + (self?.jar ?? []) }
+        stage.put(name) { [weak self] in self?.bundle.map { TombThings.cord($0.at, $0.yaw) } ?? [] }
+        stage.place(play.full("tira"), TombThings.strip(game.world.terrain))
+        if ["povo", "barco", "casa", "irma"].contains(step.id) { man?.look.palette = Self.newTunic }
         goal = marks(at: step.id)
         if isSudden { man?.marks = goal }
 
@@ -91,24 +96,28 @@ final class AmongTheTombs: EpisodeScene {
     }
 
     /// Tied to the ear of the jar as long as it is on its way, beside him when he drinks, and gone when he wears the tunic.
-    private var bundle: [StageGood] {
+    private var bundle: (at: Point3, yaw: Double)? {
         let floor: (Double, Double) -> Double = game.world.terrain.heightAt
-        func tied(_ p: Point3, _ yaw: Double) -> [StageGood] { [StageGood("Feira / saco", at: p, Rotation3(yaw: yaw), scale: Float3(0.36, 0.42, 0.42), tone: 0xf4ead6)] }
         switch play.step.id {
         case "aviso", "rastros", "encontro", "ordem", "levanta", "agua":
             if play.step.id == "agua", play.phase != .play { break }
             if play.step.id == "agua", let k = game.objects?.hands.carried, let o = game.objects?[k] {
-                return tied(Point3(x: o.position.x, y: o.position.y - 0.24, z: o.position.z), game.hero.heading)
+                return (Point3(x: o.position.x, y: o.position.y - 0.24, z: o.position.z), game.hero.heading)
             }
-            guard let at = play.place("jarro") else { return [] }
-            return tied(Point3(x: at.x + 0.42, y: floor(at.x + 0.42, at.z - 0.1), z: at.z - 0.1), 0.5)
+            guard let at = play.place("jarro") else { return nil }
+            return (Point3(x: at.x + 0.3, y: floor(at.x + 0.3, at.z - 0.12), z: at.z - 0.12), 0.5)
         case "tunica":
-            if isDressed { return [] }
-        default: return []
+            if isDressed { return nil }
+        default: return nil
         }
-        guard let man else { return [] }
+        guard let man else { return nil }
         let p = Vec2(man.pos.x + 0.55 * cos(man.heading), man.pos.z + 0.55 * sin(man.heading))
-        return tied(Point3(p, y: floor(p.x, p.z)), 1.1)
+        return (Point3(p, y: floor(p.x, p.z)), 1.1)
+    }
+    /// The jar on its place until the step in which he can take it: then it is a thing of the world.
+    private var jar: [StageGood] {
+        guard ["aviso", "rastros", "encontro", "ordem", "levanta"].contains(play.step.id), let at = play.place("jarro") else { return [] }
+        return [StageGood("Ofício / jar próximo", at: Point3(at, y: game.world.terrain.heightAt(at) - 0.01), Rotation3(yaw: 0.9))]
     }
     private var isDressed = false
 
@@ -309,6 +318,7 @@ final class AmongTheTombs: EpisodeScene {
         if step.id == "tunica" {
             isDressed = true
             goal = Self.clothed
+            man.look.palette = Self.newTunic
             man.after(3) { [weak man] in man?.hold(.thanks) }
         }
         if step.id == "casa" { man.after(4.5) { [weak man] in man?.hold(.thanks) } }
@@ -400,18 +410,44 @@ enum TombThings {
         return { out }
     }
 
-    /// A strip of his tunic on the thorns: threads side by side, its lower edge torn.
-    static func rag(_ terrain: Terrain) -> (() -> [CordSegment]) {
-        let c = EasternTombs.bush, top = Point3(x: c.x - 0.36, y: terrain.heightAt(c) + 1.02, z: c.z - 0.3)
+    /// The bundle with the clean tunic: a small sack, and the cord around it both ways with its knot on top.
+    static func sack(_ p: Point3, _ yaw: Double) -> StageGood { StageGood("Feira / saco", at: p, Rotation3(yaw: yaw), scale: Float3(0.36, 0.48, 0.4), tone: 0xe6dcc4) }
+    static func cord(_ at: Point3, _ yaw: Double) -> [CordSegment] {
+        let color = colorBytes(0x7d6242), wide = 0.165, deep = 0.143, high = 0.2
+        func p(_ u: Double, _ h: Double, _ v: Double) -> Point3 { Point3(x: at.x + u * cos(yaw) + v * sin(yaw), y: at.y + h, z: at.z - u * sin(yaw) + v * cos(yaw)) }
         var out: [CordSegment] = []
-        for i in 0..<17 {
-            let u = (Double(i) - 8) * 0.0125, torn = 0.34 + 0.12 * sin(Double(i) * 2.7) + 0.07 * sin(Double(i) * 5.9)
-            var last = Point3(x: top.x + u * 0.5, y: top.y - abs(u) * 0.5, z: top.z + u)
-            for k in 1...5 {
-                let t = Double(k) / 5, p = Point3(x: top.x + u * (0.5 + 0.4 * t) - 0.05 * sin(t * 2.6 + u * 14), y: top.y - abs(u) * 0.5 - torn * t, z: top.z + u * (1 + 0.35 * t) + 0.03 * sin(t * 4))
-                out.append(CordSegment(last, p, 0.0078, color: colorBytes(i % 4 == 0 ? 0x8c7f6c : i % 3 == 0 ? 0xa1937d : 0x978a75)))
-                last = p
+        for isAcross in [true, false] {
+            func q(_ i: Int) -> Point3 {
+                let t = Double(i) / 12 * .pi, side = cos(t) * (abs(cos(t)) > 0.8 ? 0.97 : 1.02), h = high * sin(t).squareRoot()
+                return isAcross ? p(side * wide, h, 0.01) : p(0.01, h, side * deep)
             }
+            for i in 0..<12 { out.append(CordSegment(q(i), q(i + 1), 0.0055, color: color)) }
+        }
+        // The two ears of the knot.
+        for k in [-1.0, 1.0] {
+            let a = p(0, high, 0), m = p(0.035 * k, high + 0.035, 0.012 * k), b = p(0.062 * k, high + 0.004, 0.02 * k)
+            out += [CordSegment(a, m, 0.0065, color: color), CordSegment(m, b, 0.0055, color: color)]
+        }
+        return out
+    }
+
+    /// A strip of his tunic on the thorns, as wide as a hand is long, and the threads that came loose at its lower edge.
+    static func strip(_ terrain: Terrain) -> (() -> [StageGood]) {
+        let cloth = StageGood("Panos tingidos 1", at: caught(terrain), Rotation3(yaw: 1.2), scale: Float3(0.24, 0.34, 0.3), tone: 0xa9b4ba)
+        return { [cloth] }
+    }
+    private static func caught(_ terrain: Terrain) -> Point3 {
+        let c = EasternTombs.bush
+        return Point3(x: c.x - 0.36, y: terrain.heightAt(c) + 0.86, z: c.z - 0.3)
+    }
+    static func rag(_ terrain: Terrain) -> (() -> [CordSegment]) {
+        let top = caught(terrain)
+        var out: [CordSegment] = []
+        for i in 0..<11 {
+            let u = (Double(i) - 5) * 0.021, long = 0.05 + 0.05 * abs(sin(Double(i) * 2.7))
+            let a = Point3(x: top.x + u * cos(1.2), y: top.y - 0.35, z: top.z - u * sin(1.2)), m = Point3(x: a.x + 0.012 * sin(Double(i) * 3.1), y: a.y - long * 0.55, z: a.z + 0.01)
+            out.append(CordSegment(a, m, 0.0026, color: colorBytes(0x9aa3a8)))
+            out.append(CordSegment(m, Point3(x: m.x + 0.014 * sin(Double(i) * 5.3), y: m.y - long * 0.45, z: m.z), 0.0021, color: colorBytes(0x8b9499)))
         }
         return { out }
     }

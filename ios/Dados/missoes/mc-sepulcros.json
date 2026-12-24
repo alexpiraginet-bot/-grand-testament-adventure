@@ -219,7 +219,7 @@
     "proxima": "mc-manto"
   },
   "permanece": [
-    { "nome": "homem", "rotulo": "Homem de Decápolis", "figura": ["estivador", "cordoeiro"], "cor": 4, "em": "depois", "rumo": 270, "bracos": "aponta", "fala": "Amanhã eu vou a Hipos, depois a Gádara. Eu conto o que ele fez comigo, e ninguém vai embora no meio." },
+    { "nome": "homem", "rotulo": "Homem de Decápolis", "figura": ["estivador", "cordoeiro"], "cor": 0, "em": "depois", "rumo": 270, "bracos": "aponta", "fala": "Amanhã eu vou a Hipos, depois a Gádara. Eu conto o que ele fez comigo, e ninguém vai embora no meio." },
     { "nome": "ouve-1", "rotulo": "Viajante", "figura": ["viajante"], "cor": 2, "em": "ouve-1", "olha": "homem", "fala": "Eu passei por aqui no outono e fugi dele. Hoje vim ouvi-lo falar." },
     { "nome": "ouve-2", "rotulo": "Barqueiro", "figura": ["mercador", "pescador"], "cor": 7, "em": "ouve-2", "olha": "homem", "bracos": "cruzados", "fala": "Já ouvi três vezes. Cada vez trago mais alguém no barco." },
     { "nome": "irma", "rotulo": "Mulher do jarro", "figura": ["moca", "tecela"], "cor": 1, "em": "irma-3", "olha": "homem", "fala": "O jarro agora fica em casa. Quem vai buscar água é ele." }

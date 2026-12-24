@@ -56,7 +56,7 @@ public struct StageGood: Sendable {
         (self.shape, instance) = (shape, SceneryInstance(at: p, turn, scale: scale, tone: tone))
     }
     /// What scenes put out of its place although the houses have it in fixed ones: the painter has to know it. Everything of the fair can be put anywhere.
-    public static let shapes: Set<String> = ["Casa / lamp", "Casa / mat", "Casa / grain"]
+    public static let shapes: Set<String> = ["Casa / lamp", "Casa / mat", "Casa / grain", "Panos tingidos 1"]
 }
 
 /// A lamp on its stand that belongs to a scene: beside a bed, at a table, at a door in the evening. It burns as long as it is there.

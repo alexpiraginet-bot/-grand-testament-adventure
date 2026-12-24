@@ -51,7 +51,8 @@ public final class StagedPerson {
     public let name: String
     /// For the painter. Below −1000, so that it is never that of somebody of the streets, of the boats or of the quays.
     public let id: Int
-    public let look: StageLook
+    /// Somebody who is given other clothes changes the palette.
+    public internal(set) var look: StageLook
     public let figure: String
     public let isMale: Bool
     public let height: Double

@@ -252,8 +252,9 @@ final class CrossingAtEvening: EpisodeScene {
         case "popa": return has("popa") ? [] : [SceneOffer("popa", "Entregar os remos", symbol: "hands.sparkles.fill")]
         case "temporal": return bailing <= 0 && lying >= 1 && water > 0.1 ? [SceneOffer("agua", "Tirar água", symbol: "drop.fill")] : []
         case "acordar": return has("chamado") || lying < 1 ? [] : [SceneOffer("chamar", "Acordar o Mestre", symbol: "bell.fill")]
-        case "ordem": return has("ordem") || sitting > 0 || game.care.isActive ? [] : [SceneOffer("ordem", "Repreender o vento e o mar", symbol: "hand.raised.fill")]
-        case "palavra": return has("palavra") || game.care.isActive ? [] : [SceneOffer("palavra", "Falar aos seus", symbol: "text.bubble.fill")]
+        // Not on the way aft, when somebody goes on from here: his hands are taken until he stands in the stern.
+        case "ordem": return has("ordem") || sitting > 0 || way < 1 || game.care.isActive ? [] : [SceneOffer("ordem", "Repreender o vento e o mar", symbol: "hand.raised.fill")]
+        case "palavra": return has("palavra") || way < 1 || game.care.isActive ? [] : [SceneOffer("palavra", "Falar aos seus", symbol: "text.bubble.fill")]
         default: return []
         }
     }
