@@ -99,7 +99,7 @@ final class RecordedGait {
         var links: [(Joint, Double)] = []
         for side in ["Left", "Right"] {
             for (i, finger) in ["Index", "Middle", "Ring", "Pinky"].enumerated() {
-                for (k, curl) in [30.0, 42, 26].enumerated() {
+                for (k, curl) in [46.0, 60, 38].enumerated() {
                     if let j = rig["\(side)Hand\(finger)\(k + 1)"] { links.append((j, (curl + 4 * Double(i)).radians)) }
                 }
             }
@@ -126,8 +126,8 @@ final class RecordedGait {
         default: longer = 0.08
         }
         let reach = 1 + longer * smoothstep(speed, 0.8, 1.4), steep = 1 - 0.35 * smoothstep(abs(grade), 0.2, 0.48)
-        // Nobody sets off with a whole step.
-        fresh.approach(0, 1.5, dt)
+        // Nobody sets off with a whole step, also when he has turned on the spot before.
+        fresh.approach(0, 1.5 * min(1, speed / 1.2), dt)
         let walk = max(0.25, stride.length * reach * steep * (1 - 0.24 * fresh)), rate = cadence(speed, grade: grade, load: load)
         length = mix(walk, rate > 0 ? speed * strideSeconds / rate : walk, run)
         // Whoever stops or has to become much slower does it with quick steps that grow shorter, so that his feet are together when he stands.
@@ -197,7 +197,7 @@ final class RecordedGait {
         for side in [1.0, -1] {
             // 1 ahead, -1 behind; the forearm follows a moment later.
             let swing = -side * cos(2 * .pi * (phase + 0.02)), late = -side * cos(2 * .pi * (phase - 0.03))
-            let upper = (-9 + (22 + 8 * k) * swing).radians, bend = upper + (84 + 9 * late).radians
+            let upper = (-9 + (22 + 8 * k) * swing).radians, bend = upper + (79 + 9 * late).radians
             let a = yaw.turning(Triple(side * 0.17, -cos(upper), sin(upper)).unit), b = yaw.turning(Triple(side * (0.02 - 0.10 * late), -cos(bend), sin(bend)).unit)
             // The elbow is a hinge: both bones turn around the line across them.
             let hinge = (b.cross(a) * side).unit, arm = side == 1 ? WalkPose.Part.leftArm : .rightArm, fore = side == 1 ? WalkPose.Part.leftFore : .rightFore
@@ -205,7 +205,7 @@ final class RecordedGait {
                 turns[part.rawValue] = Rotation3(right: way * side, up: hinge, back: (way * side).cross(hinge)) * fit.atRest(part)
             }
             // The palms face each other and the ground.
-            turns[fore.rawValue] = Rotation3(axis: b, 0.6 * side) * turns[fore.rawValue]
+            turns[fore.rawValue] = Rotation3(axis: b, -0.4 * side) * turns[fore.rawValue]
         }
     }
 
