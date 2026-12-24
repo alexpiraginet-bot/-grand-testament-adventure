@@ -52,11 +52,17 @@ public struct StageLamp: Sendable {
 
     /// The stones around a fire and the wood in it.
     var hearth: [CordSegment] {
-        let stones: [UInt32] = [0x5d5a56, 0x4c4946, 0x6d6861], wood: [UInt32] = [0x3a2c22, 0x54402f, 0x2a211b]
+        let stones: [UInt32] = [0x77716a, 0x625d58, 0x8a837a], wood: [UInt32] = [0x3a2c22, 0x54402f, 0x2a211b]
         func at(_ a: Double, _ r: Double, _ up: Double) -> Point3 { Point3(x: self.at.x + sin(a) * r, y: self.at.y + up, z: self.at.z - cos(a) * r) }
-        var out = (0..<11).map { i -> CordSegment in
-            let a = Double(i) * 2 * .pi / 11 + 0.09 * sin(Double(i) * 5.1), r = 0.36 + 0.02 * sin(Double(i) * 3.3), thick = 0.062 + 0.018 * sin(Double(i) * 7.7)
-            return CordSegment(at(a - 0.08, r, thick * 0.55), at(a + 0.08, r + 0.012, thick * 0.6), thick, color: colorBytes(stones[i % 3]))
+        // Each stone is thick in the middle and thin at both ends, so that none of them looks sawn.
+        var out = (0..<11).flatMap { i -> [CordSegment] in
+            let a = Double(i) * 2 * .pi / 11 + 0.05 * sin(Double(i) * 5.1), r = 0.37 + 0.025 * sin(Double(i) * 3.3), thick = 0.056 + 0.016 * sin(Double(i) * 7.7)
+            let half = 0.2 + 0.03 * sin(Double(i) * 2.9)
+            let color = colorBytes(stones[i % 3]), far = r + 0.02 * sin(Double(i) * 4.1)
+            func piece(_ from: Double, _ to: Double, _ size: Double) -> CordSegment {
+                CordSegment(at(a + half * from, mix(r, far, from / 2 + 0.5), thick * 0.45), at(a + half * to, mix(r, far, to / 2 + 0.5), thick * 0.5), thick * size, color: color)
+            }
+            return [piece(-0.95, -0.4, 0.62), piece(-0.7, 0.2, 0.88), piece(-0.45, 0.5, 1), piece(0.1, 0.75, 0.85), piece(0.45, 0.96, 0.58)]
         }
         for i in 0..<7 {
             let a = Double(i) * 2.39 + 0.4, long = 0.25 + 0.05 * sin(Double(i) * 4.3)
@@ -186,7 +192,11 @@ public final class Stage {
     }
 
     /// Where they stand, for those who walk around them.
-    var bodies: [Companion] { people.filter { $0.isSolid && !$0.isLeaving }.map { Companion(pos: $0.pos, radius: $0.berth ?? ($0.posture.isLow ? 0.42 : 0.33)) } }
+    /// What the people of the streets walk around: those of the scenes and the fires on the ground.
+    var bodies: [Companion] {
+        people.filter { $0.isSolid && !$0.isLeaving }.map { Companion(pos: $0.pos, radius: $0.berth ?? ($0.posture.isLow ? 0.42 : 0.33)) }
+            + lamps.values.filter(\.isFire).map { Companion(pos: Vec2($0.at.x, $0.at.z), radius: 0.5) }
+    }
     /// Somebody of a scene stands or lies there.
     func occupied(_ x: Double, _ z: Double, radius: Double, but who: StagedPerson? = nil) -> Bool {
         if lamps.values.contains(where: { hypot($0.at.x - x, $0.at.z - z) < radius + $0.radius }) { return true }

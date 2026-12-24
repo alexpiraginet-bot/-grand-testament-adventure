@@ -233,6 +233,7 @@ struct FrameState {
             u.lamp = light(fire.at, fire.strength)
             halos.append(fire.halo)
         }
+        halos += assets.hearths.fires(s.stage.lamps, hero: place, time: s.time)
         if let grace = s.grace, grace.strength > 0.004 {
             // Soft, from above both of them, so that it lies on the faces as on the hands and burns on neither. By day it is hardly
             // seen, and close to a lamp that burns there is no need of it.

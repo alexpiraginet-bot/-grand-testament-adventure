@@ -44,6 +44,8 @@ public struct TownMix {
     /// Where he is on the mat of the house.
     public var onMat = false
     public var people: [Passer] = []
+    /// The nearest fire of wood that a scene has lit.
+    public var fire: Vec2?
     /// The cast net: what it does, how many times it was thrown and the seconds since the last throw.
     public var net: (phase: Fishing.Phase, casts: Int, elapsed: Double)?
     public var movement = Movement()
@@ -164,7 +166,7 @@ public final class TownSound {
     private var clock = 0.0, time = 0.0, walk = 0.0
     private var standingOn: Foley?
     private var stroke: Double?
-    private var contactAt = 0.0, splashAt = 0.0, riseAt = 0.0, bladeAt = -1.0, streetAt = 0.0, marketAt = 1.1
+    private var contactAt = 0.0, splashAt = 0.0, riseAt = 0.0, bladeAt = -1.0, streetAt = 0.0, marketAt = 1.1, fireAt = 0.0
     private var residentStride: [Int: Int] = [:]
     private var strokes: [Int: Int] = [:]
     private var netPhase = Fishing.Phase.idle, casts = 0
@@ -371,7 +373,18 @@ public final class TownSound {
         play(sound.kind, sound.gain * level * near * near, pan: s.pan(p.pos), rate: sound.rate * (1 + 0.035 * turn), ambient: true)
     }
 
+    /// Wood that burns: a low hiss and, now and then, a crack. The night does not make it quieter.
+    private func burn(_ s: TownMix) {
+        guard let fire = s.fire, time >= fireAt else { return }
+        let near = 1 - distance(fire, s.pos) / 14, level = near * near * (s.inside ? 0.2 : 1) * (s.dialogue ? 0.6 : 1)
+        guard near > 0 else { return }
+        play(.ember, 0.062 * level, pan: s.pan(fire), rate: 0.78 + 0.3 * random(), ambient: true)
+        if random() < 0.42 { play(.wood, 0.034 * level, pan: s.pan(fire), after: 0.1 + 0.2 * random(), rate: 1.7 + 0.7 * random(), ambient: true) }
+        fireAt = time + 0.45 + 1.1 * random()
+    }
+
     private func street(_ s: TownMix) {
+        burn(s)
         let level = (s.inside ? 0.17 : 1) * (s.night ? 0.46 : 1) * (s.dialogue ? 0.34 : 1)
         var foot: TownMix.Passer?, stand: TownMix.Passer?
         var range = 64.0, marketRange = 196.0, walkers = 0

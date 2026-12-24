@@ -161,11 +161,12 @@ static float3 bounced(float3 albedo, float3 n, constant Frame &f) {
     return albedo / M_PI_F * f.sunColor.rgb * float3(1.0, 0.86, 0.68) * (0.17 * f.sun.y * saturate(0.5 - 0.7 * dot(n, f.sun.xyz)));
 }
 
-/// The fire of the room, as the point light of src/village-furnishings.ts: nothing beyond 4.6 m.
+/// The fire of the room, as the point light of src/village-furnishings.ts: nothing beyond 4.6 m. A fire of wood, which is stronger
+/// than any lamp (Hearths.light), reaches the faces of those who stand around it.
 static float3 flame(float4 fire, float3 albedo, float3 n, float3 world) {
     if (fire.w <= 0) return 0;
     float3 l = fire.xyz - world;
-    float d = max(length(l), 0.1), fade = saturate(1 - pow(d / 4.6f, 4.0f));
+    float d = max(length(l), 0.1), fade = saturate(1 - pow(d / (fire.w > 5 ? 13.0f : 4.6f), 4.0f));
     return albedo / M_PI_F * float3(1, 0.3712, 0.0823) * (fire.w * saturate(dot(n, l / d)) * pow(d, -1.83f) * fade * fade);
 }
 static float3 hearth(float3 albedo, float3 n, float3 world, constant Frame &f) {
@@ -1189,27 +1190,45 @@ struct Halo {
     float pad;
     float size;
     float pad2[3];
-    float4 look;             // 0 room, 1 pier; strength
+    float4 look;             // 0 room, 1 pier, 2 a fire of wood; strength; time and a number of its own for the fire
 };
 
 struct HaloVaryings {
     float4 position [[position]];
     float2 uv;
-    float2 look [[flat]];
+    float4 look [[flat]];
 };
 
 vertex HaloVaryings haloVertex(uint id [[vertex_id]], uint instance [[instance_id]], constant Frame &f [[buffer(1)]], constant Halo *halos [[buffer(2)]]) {
     const float2 corners[6] = { float2(-1, -1), float2(1, -1), float2(-1, 1), float2(-1, 1), float2(1, -1), float2(1, 1) };
     HaloVaryings out;
     float2 q = corners[id] * halos[instance].size * 0.5;
-    float3 at = float3(halos[instance].at) + normalize(f.right.xyz) * q.x + normalize(f.up.xyz) * q.y;
+    float3 up = halos[instance].look.x > 1.5 ? float3(0, 1, 0) : normalize(f.up.xyz);
+    float3 at = float3(halos[instance].at) + normalize(f.right.xyz) * q.x + up * q.y;
     out.position = seen(at, f);
     out.uv = corners[id];
-    out.look = halos[instance].look.xy;
+    out.look = halos[instance].look;
     return out;
 }
 
+/// Tongues that rise, bend and tear off, red at the edge and pale yellow only low in the middle, and some sparks. `p` is -1...1, with
+/// the wood at the lower edge.
+static float3 burning(float2 p, float t, float own) {
+    float high = (p.y + 1) * 1.06f, side = p.x + (noise(float2(own, high * 1.6f - t * 1.3f)) - 0.5f) * 0.34f * high;
+    float rise = noise(float2(side * 7 + own, high * 3.4f - t * 2.9f)) * 0.6f + noise(float2(side * 15 - own, high * 7.5f - t * 5.1f)) * 0.4f;
+    float body = 1 - abs(side) / max(0.42f - 0.27f * high, 0.05f);
+    float heat = saturate(body * 1.05f + (rise - 0.52f) * 1.7f - high * 0.9f) * smoothstep(0.0f, 0.07f, high);
+    float3 color = float3(1.5, 0.27, 0.03) * smoothstep(0.02f, 0.34f, heat) + float3(1.0, 0.72, 0.13) * smoothstep(0.26f, 0.72f, heat) + float3(0.35, 0.42, 0.3) * smoothstep(0.7f, 1.0f, heat);
+    for (int i = 0; i < 6; i++) {
+        float n = hash(float2(float(i), own)), life = fract(t * (0.24f + 0.2f * n) + n * 7), x = (n - 0.5f) * 0.3f + (noise(float2(life * 3 + n * 40, own)) - 0.5f) * 0.9f * life;
+        float2 away = p - float2(x, life * 1.7f - 0.9f);
+        color += float3(1.6, 0.6, 0.12) * exp(-dot(away, away) * 9000) * (1 - life);
+    }
+    return color;
+}
+
 fragment float4 haloFragment(HaloVaryings in [[stage_in]]) {
+    if (in.look.x > 1.5) return float4(burning(in.uv, in.look.z, in.look.w), in.look.y);
     float r = length(in.uv), soft = saturate(1 - r * r);
     if (in.look.x < 0.5) return float4(1, 0.4678, 0.0976, soft * soft * soft * in.look.y);
     return float4(1, 0.4452, 0.1356, max(exp(-r * 5) * 0.72f + exp(-r * r * 72) * 0.28f - 0.006f, 0.0f) * in.look.y);

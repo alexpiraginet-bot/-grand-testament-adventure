@@ -12,7 +12,7 @@ public final class Hearths {
     public struct Halo: Sendable {
         public var at: Float3
         public var size: Float
-        /// 0 for a room, 1 for a lamp of the piers; then its strength.
+        /// 0 for a room, 1 for a lamp of the piers, 2 for a fire of wood; then its strength; for the fire also the time and a number of its own.
         public var look: SIMD4<Float>
     }
 
@@ -83,17 +83,9 @@ public final class Hearths {
         var all: [SceneryInstance] = [], runs: [LoosePieces.Run] = []
         let near = stands.filter { !$0.isFire && hypot($0.at.x - hero.x, $0.at.z - hero.z) < range }.map(Self.mount)
         for m in near { put(.flame, m, up: 0.797, turn: m.rot, scale: Self.flicker(m, time)) }
-        // A fire of wood is seen from far away in the evening: tongues of their own height, and the embers under them.
+        // A fire of wood: the embers. Its flames are painted (`fires`).
         for m in stands.filter({ $0.isFire && hypot($0.at.x - hero.x, $0.at.z - hero.z) < range * 3 }).map(Self.mount) {
             put(.embers, m, up: 0.05, turn: m.rot, scale: 0.9 + 0.12 * Self.flicker(m, time))
-            for i in 0..<5 {
-                var tongue = m
-                let a = Double(i) * 2.51, own = Double(i) * 1.7, lick = 0.72 + 0.28 * sin(time * (6.1 + own) + own * 2.3)
-                let away = i == 0 ? 0 : 0.085, high = i == 0 ? Self.tongue : Self.tongue * 0.66
-                tongue.x += away * sin(a)
-                tongue.z += away * cos(a)
-                put(.flame, tongue, up: 0.07, turn: a, scale: high * lick)
-            }
         }
         if let stand, !near.isEmpty {
             all = near.prefix(limit).map { SceneryInstance(x: Float($0.x), y: Float($0.y), z: Float($0.z), turn: Float(remainder($0.rot, 2 * .pi))) }
@@ -109,8 +101,16 @@ public final class Hearths {
     }
 
     private static func mount(_ l: StageLamp) -> Mount { Mount(house: -1, kind: .lamp, x: l.at.x, y: l.at.y, z: l.at.z, rot: .pi - l.heading, unrest: l.unrest, isFire: l.isFire) }
-    /// How many times higher the middle tongue of a fire is than the flame of a lamp.
-    private static let tongue = 6.0
+
+    /// The flames of the fires of wood, which are seen from far away in the evening.
+    public func fires(_ stands: [StageLamp], hero: Vec2, time: Double) -> [Halo] {
+        stands.filter { $0.isFire && hypot($0.at.x - hero.x, $0.at.z - hero.z) < 160 }.map(Self.mount).map { m in
+            let own = Float(abs(m.x * 3.7 + m.z * 1.9).truncatingRemainder(dividingBy: 31)), t = Float(time.truncatingRemainder(dividingBy: 900))
+            return Halo(at: Float3(Float(m.x), Float(m.y + 0.04 + Self.fireSize / 2), Float(m.z)), size: Float(Self.fireSize), look: [2, Float(0.8 + 0.2 * Self.flicker(m, time)), t, own])
+        }
+    }
+    /// The square that a fire is painted on, in metres. The tongues take the lower half of it.
+    private static let fireSize = 1.5
 
     /// The nearest fire of the house he is in. It never shines through the walls of another one. Outside only the lamps of a scene count.
     public func light(_ life: Household, hero: Vec2, time: Double, stands: [StageLamp] = []) -> (at: Float3, strength: Float, halo: Halo)? {
@@ -123,7 +123,7 @@ public final class Hearths {
         guard let m = lit.min(by: { away($0) < away($1) }) else { return nil }
         if m.isFire {
             let glow = Float3(Float(m.x), Float(m.y + 0.42), Float(m.z)), wave = Self.flicker(m, time) + 0.09 * sin(time * 9.7) * sin(time * 3.1)
-            return (glow + Float3(0, 0.3, 0), Float(6.4 * wave), Halo(at: glow, size: 1.35, look: [0, 0.75, 0, 0]))
+            return (glow + Float3(0, 0.3, 0), Float(7.6 * wave), Halo(at: glow, size: 2.2, look: [0, 0.4, 0, 0]))
         }
         let wick = m.kind == .lamp, out = wick ? 0 : 0.48, up = (wick ? 0.797 : 0.21) + 0.08
         let halo = Float3(Float(m.x + sin(m.rot) * out), Float(m.y + up), Float(m.z + cos(m.rot) * out))
