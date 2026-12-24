@@ -312,7 +312,8 @@ public final class Stage {
             // Whoever sits or lies makes room for nobody, and nobody pushes him out of the hands of Jesus.
             let isStill = p.isHeldClose || p.posture.isLow && !p.isGoing
             var around = isStill ? [] : near.filter { squared($0.pos, p.pos) < 2.6 }
-            if !isStill { for q in people where q !== p && q !== p.friend && q.isSolid && !q.isCarried && squared(q.pos, p.pos) < 1.7 { around.append(Companion(pos: q.pos, radius: 0.3)) } }
+            // Those with the poles of a stretcher on their shoulders stand there as well, although it moves them.
+            if !isStill { for q in people where q !== p && q !== p.friend && q.isSolid && (!q.isCarried || q.posture == .standing) && squared(q.pos, p.pos) < 1.7 { around.append(Companion(pos: q.pos, radius: 0.3)) } }
             if p.step(dt, ground, hero: at, others: around, mayThink: !isThinking) { isThinking = true }
         }
         for p in people where (p.leavesAtGoal || p.goesHome) && !p.isGoing { leave(p) }

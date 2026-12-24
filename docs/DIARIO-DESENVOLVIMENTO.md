@@ -2001,3 +2001,40 @@ Os seis ramos pedidos (`ios-fases-a`, `ios-fases-b`, `ios-fases-c`, `ios-curas`,
 
 **Limites:** ninguém jogou isto com o dedo; menus e telas finais só tiveram os tipos conferidos; na chuva, a cena do surdo é escura longe do rosto dele; o salão da sinagoga
 parece vazio nas partes sem povo. Imagens: prévia neste PC. Em iPhone físico: **sem medição**. Horas e tokens: **sem medição**.
+
+### 24/12/2026: outra pessoa tenta quebrar o jogo junto (Claude, mesmo ramo, commits `67bd131` a `8737243`)
+
+Quem não escreveu o código jogou como um jogador teimoso: um robô de teste passou pelos passos das dezesseis missões de Marcos e, no meio de cada um, saiu andando, fechou e
+reabriu o jogo, foi para longe, dormiu, chegou de noite, pegou chuva forte, encheu as mãos, apertou tudo cedo demais ou pulou do barco. O que travava foi
+reproduzido antes de ser chamado de defeito, corrigido num commit pequeno e ganhou teste.
+
+**O que quebrava, e agora não quebra:**
+
+- **Falas deixadas no meio:** quem se afastava enquanto alguém falava e voltava depois ficava esperando para sempre uma fala que já não vinha. Oito passos de oito missões.
+- **Gente presa:** Levi dentro da própria banca de impostos depois de reabrir o jogo; um convidado que ia e vinha sem fim entre os quatro; a mulher do manto posta dentro de uma casa
+  de porta fechada. Agora cada um acha a saída, e ninguém é posto do outro lado de uma parede.
+- **O que foi feito fica feito:** fechar o jogo logo depois de uma cura devolvia o homem doente, e o botão "Mandar que se levante" continuava aceso enquanto ele já enrolava o leito.
+- **Duas missões em aberto:** começar a segunda apagava o ponto da primeira, embora a página diga "Deixar para depois". Agora cada uma espera a sua vez. Registros antigos
+  continuam valendo.
+- **Um saco de grãos prendia Jesus:** posto no chão entre uma parede e uma pessoa, encostava no peito dele e nenhum passo era aceito até o fim do jogo.
+- **Mãos ocupadas:** com uma talha nas mãos, o botão da missão não fazia nada e não dizia por quê. Agora ele pousa o que leva e atende.
+- **A maca numa viela:** os quatro que carregam o paralítico só andavam onde havia espaço dos dois lados e podiam não sair do lugar.
+- **O barco largado no lago:** quem pulava na água no meio do semeador ou da tempestade não tinha mais como continuar. O painel agora leva ao barco, onde quer que ele esteja.
+- **Mostarda no piso da sinagoga:** três plantas ocupavam o lugar de arbustos da versão web que ficaram embaixo do prédio; uma saía pelas pedras justamente onde está o homem de
+  Marcos 1:23. A poeira em volta dele também brilhava como se estivesse na rua. Foto de antes e depois guardada na oficina.
+
+**O que foi conferido e estava certo:** todos os versículos (missões, textos em Swift, Templo e Bíblia cronológica) são iguais ao arquivo da Bíblia Livre; 544 linhas autorais lidas,
+nenhuma fala inventada na boca de Jesus, nenhuma criança em cena, nenhum desrespeito aos doentes; a sigla do nome do jogo não aparece em tela nenhuma; nenhum modelo privado nem
+segredo no Git; Jesus ereto, visto de dois lados, em nove missões.
+
+**Suspeitas que não eram defeito:** gente "dentro da pedra" no cais de Magdala estava em pé sobre ele; dois passos da caminhada sobre o mar pareciam travados porque o robô não usa o
+botão de pular a bordo; um lugar fechado de menos de um metro quadrado só foi alcançado porque o teste pôs Jesus ali.
+
+**Verificação neste PC:** RESULTADO
+
+**Custo de um quadro da simulação** neste PC, código otimizado: 0,18 a 0,34 ms nas ruas e na praia, 1,6 a 1,9 ms nas missões com multidão, pior quadro medido 6,2 ms. Não é
+medida de iPhone.
+
+**Limites:** na tarde à porta, quem estiver a menos de um metro e meio de Jesus pode esconder metade dele até o jogador girar a câmera. A câmera pode entrar na copa de uma oliveira da
+vila: 2 de 264 olhares medidos nas ruas. "Repartir", nos pães, é longo: mais de cinco minutos com o robô teimoso. Ninguém jogou com o dedo. No Mac do GitHub este ramo **não rodou**.
+Em iPhone físico: **sem medição**. Horas e tokens: **sem medição**.

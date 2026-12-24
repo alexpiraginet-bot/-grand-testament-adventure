@@ -224,6 +224,7 @@ public final class ObjectPhysics {
     }
     private func keep(_ o: LooseObject, _ box: Obstacle) {
         ownBoxes.insert(ObjectIdentifier(box))
+        box.isLoose = true
         homes.append((o, Obstacle(x: box.x, z: box.z, hx: box.hx, hz: box.hz, rot: box.rot, bottom: box.bottom, top: box.top)))
     }
     /// The boxes as they were placed.
