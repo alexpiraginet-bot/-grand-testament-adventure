@@ -219,7 +219,7 @@ class End:
     def fold(self, u, s):
         full = .30 + .70 * ease(s, .05, .8); wide = .092 + .062 * ease(s, 0, .9); return sum(h * full * np.exp(-1.7 * np.abs((u - c) * wide / (f * (.55 + .45 * s))) ** 1.7) for c, h, f in self.RIDGES) + .002, .024 * full
     def at(self, u, s):
-        x = -.022 + u * .092 + (u - .42) * .062 * ease(s, 0, .9) + .008 * np.sin(3 * s); y = 1.112 - s * self.LONG * (.90 + .16 * u); th = np.pi - np.arcsin(np.clip(x / .15, -1, 1)); th = np.where(th > np.pi, th - 2 * np.pi, th)
+        x = -.022 + u * .092 + (u - .42) * .062 * ease(s, 0, .9) + .008 * np.sin(3 * s); y = 1.100 - s * self.LONG * (.90 + .16 * u); th = np.pi - np.arcsin(np.clip(x / .15, -1, 1)); th = np.where(th > np.pi, th - 2 * np.pi, th)
         th = -np.pi + np.arcsin(np.clip(x / .165, -1, 1)); r = self.hull.at(self.D, th, y); belt = self.hull.at(self.hull.D, th, np.full_like(y, 1.106)) - .010; k = ease(-y, -1.100, -1.04); return place(th, y, np.where(y > 1.04, np.minimum(belt, r + .004) * (1 - k) + (r + .009) * k, r + .009) + self.fold(u, s)[0])
 
 
@@ -258,7 +258,9 @@ def weave(source, target, level, pictures, end='webp'):
     i, j = np.clip(((hull.hi - h) / (hull.hi - hull.lo) * hull.H).astype(int), 0, hull.H - 1), ((th + np.pi) / (2 * np.pi) * hull.W).astype(int) % hull.W; least = D.copy(); least[~cover] = 9
     for _ in range(2): least = np.min([least] + [np.roll(least, a, b) for a, b in ((1, 0), (-1, 0), (1, 1), (-1, 1))], 0)
     skull = share('Head', 'hair_', 'face_'); trunk = (limb < .05) & (np.where(cover[i, j], skull, head) < .5) & (robe < .02) & (h > .9); red = (look[:, 0] > 1.75 * look[:, 1]) & (robe[F].max(1) < .02) & (limb[F].max(1) < .3) & (head[F].max(1) < .5) & (P[F][:, :, 1].min(1) > .3) & (P[F][:, :, 0].mean(1) > -.01); own = np.zeros(len(P), bool); own[F[red]] = True
-    held = np.interp(np.degrees(th), HELD[:, 0], HELD[:, 1]) + .04; low = np.minimum(r, least[i, j] - np.where(own | (np.abs(th - 1.5) < .5) | (upper > .2), .018, .007)); move = trunk & (low < r) & (least[i, j] < 9) & (r - low < .09); low = np.where(move, np.maximum(low, .06), r); P2 = P.copy(); P2[move] = place(th[move], h[move], low[move])
+    # His left arm swings forward under the front edge: there the sleeve lies a thumb deep, or it comes out through the cloth.
+    swings = (upper > .2) & cover[i, j] & (np.abs(th + 1.65) < .40) & (h > 1.29)
+    held = np.interp(np.degrees(th), HELD[:, 0], HELD[:, 1]) + .04; low = np.minimum(r, least[i, j] - np.where(swings, .042, np.where(own | (np.abs(th - 1.5) < .5) | (upper > .2), .018, .007))); move = trunk & (low < r) & (least[i, j] < 9) & (r - low < .09); low = np.where(move, np.maximum(low, .06), r); P2 = P.copy(); P2[move] = place(th[move], h[move], low[move])
     # His old faces are long: between corners that lie deep enough they can still cross a valley of the cloth.
     many = F[trunk[F].all(1) & cover[i, j][F].any(1) & (upper[F].max(1) < .6)]; dots = np.array([(a, b, 5 - a - b) for a in range(6) for b in range(6 - a)]) / 5
     for _ in range(12):
@@ -269,6 +271,8 @@ def weave(source, target, level, pictures, end='webp'):
     pokes = own & cover[i, j] & (r > least[i, j] - .010) & ~move; gone = (ends[F].max(1) > .02) | red & (pokes[F].any(1) | (h[F].max(1) > 1.50)) | red & deep[i, j][F].all(1) | red & (P[F][:, :, 1].max(1) < 1.095) | (trunk[F].all(1) & deep[i, j][F].all(1) & (h[F].min(1) > held[F].max(1) - np.where(th[F].min(1) > .35, .035, 0)) & (upper[F].max(1) < .85))
     # Behind his right armpit, where the arm stirs both, one corner deep under the cloth is enough.
     gone |= trunk[F].all(1) & cover[i, j][F].all(1) & deep[i, j][F].any(1) & (th[F].min(1) > .45) & (th[F].max(1) < 1.25) & (h[F].min(1) > 1.19) & (upper[F].max(1) < .5)
+    # In his left armpit pieces of the old tunic stand on edge before the shirt that is made below, and catch no light.
+    gone |= trunk[F].all(1) & (th[F].max(1) < -1.40) & (th[F].min(1) > -2.15) & (h[F].min(1) > 1.08) & (h[F].max(1) < 1.36) & (upper[F].max(1) < .55)
     # At the neck there are scraps of it that go with his head, and would come up through the cloth when he looks round.
     side = (P[F][:, :, 0].min(1) > .03) & (P[F][:, :, 1].max(1) < 1.54); under = (cover[i, j] & ((r < least[i, j] + .002) | move))[F]; gone |= side & (under.all(1) & deep[i, j][F].all(1) | under.any(1) & (look[:, 0] > 1.5 * look[:, 1])); gone |= (look[:, 0] > 1.6 * look[:, 1]) & (robe[F].max(1) < .02) & (hands[F].max(1) < .02) & (share('hair_', 'face_')[F].max(1) < .3) & (P[F][:, :, 0].mean(1) > .02) & (P[F][:, :, 1].min(1) > 1.09) & (P[F][:, :, 1].max(1) < 1.56) & cover[i, j][F].any(1)
     gone &= ~(fig.UV[F][:, :, 1] > 1 - linho.STRIP).all(1)   # the skirt stays whole: the mantle swings away from it when he turns
