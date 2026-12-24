@@ -64,7 +64,7 @@ final class MotionRunTests: XCTestCase {
         }
     }
 
-    /// The elbow goes back behind him, but not up to the shoulder: there the sleeve is torn open under the arm.
+    /// The elbow goes back behind him, but not up to the shoulder, as it did in some of the recordings (82 to 91 degrees).
     func testNoElbowFliesUpBehind() throws {
         for man in HeroWalkTests.men {
             for v in [0.6, 1.0] {
