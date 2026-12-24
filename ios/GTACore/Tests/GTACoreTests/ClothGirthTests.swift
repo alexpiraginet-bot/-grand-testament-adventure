@@ -26,15 +26,17 @@ final class ClothGirthTests: XCTestCase {
         return hull.indices.reduce(0) { sum, i in let d = hull[(i + 1) % hull.count] - hull[i]; return sum + (d.x * d.x + d.y * d.y).squareRoot() }
     }
 
-    /// The skin of a man's legs, as places. `size` is one for a thigh of 40 cm.
-    private func skin(_ rig: Rig, _ size: Double) -> [Triple] {
+    /// The skin of a man's legs, as places. `size` is one for a thigh of 40 cm. Legs that lie beside their bones in the mesh are taken where they are.
+    private func skin(_ rig: Rig, _ bind: Rig, _ size: Double) -> [Triple] {
         var out: [Triple] = []
         for s in ["Left", "Right"] {
             let at = ["UpLeg", "Leg", "Foot"].map { rig[s + $0]!.world.position }, thick = [[0.090, 0.060], [0.060, 0.040]]
             for part in 0..<2 {
-                let way = (at[part + 1] - at[part]).unit, u = way.cross(.back).unit, v = way.cross(u)
+                let way = (at[part + 1] - at[part]).unit, u = way.cross(.back).unit, v = way.cross(u), name = s + ["UpLeg", "Leg"][part]
+                let own = rig.legs[name], aside = own.map { (rig[name]!.world.turn * bind[name]!.world.turn.inverse).turning($0.aside) } ?? Triple()
                 for i in 0...20 {
-                    let t = Double(i) / 20, r = (thick[part][0] + (thick[part][1] - thick[part][0]) * t) * size, middle = at[part].mixed(with: at[part + 1], t)
+                    let t = Double(i) / 20, wide = own.map { $0.upper + ($0.lower - $0.upper) * t } ?? 1
+                    let r = (thick[part][0] + (thick[part][1] - thick[part][0]) * t) * size * wide, middle = at[part].mixed(with: at[part + 1], t) + aside
                     for k in 0..<16 { let a = Double(k) * .pi / 8; out.append(middle + (u * cos(a) + v * sin(a)) * r) }
                 }
             }
@@ -94,7 +96,7 @@ final class ClothGirthTests: XCTestCase {
             let left = rig["LeftLeg"]!.world.position, right = rig["RightLeg"]!.world.position, ahead = rig["LeftToeBase"]!.world.position - rig["LeftFoot"]!.world.position
             let height = (left - right).dot(ahead.across(.up)) > 0 ? left.y : right.y
             let cloth = around(ring(rig, at: height)), hem = around((0..<20).map { let p = rig[String(format: "cloth_tunic_%02d_6", $0)]!.world.position; return Flat(p.x, p.z) })
-            let legs = draped(skin(rig, size), at: height, hem: hemHeight, top: rig["LeftUpLeg"]!.world.position.y)
+            let legs = draped(skin(rig, bind, size), at: height, hem: hemHeight, top: rig["LeftUpLeg"]!.world.position.y)
             worst.overLegs = max(worst.overLegs, cloth / max(cut, legs + ease))
             worst.overHem = max(worst.overHem, cloth / hem)
             worst.widest = max(worst.widest, cloth)
@@ -102,9 +104,9 @@ final class ClothGirthTests: XCTestCase {
         return worst
     }
 
-    private func check(_ name: String, _ g: Girth, limit: Double = 1.13, _ line: UInt = #line) {
+    private func check(_ name: String, _ g: Girth, _ line: UInt = #line) {
         print("MEDIDA \(name): volta no joelho", String(format: "%.1f cm, %.2f das pernas com folga, %.2f da barra", g.widest * 100, g.overLegs, g.overHem))
-        XCTAssertLessThan(g.overLegs, limit, "\(name): a balloon around the knees", line: line)
+        XCTAssertLessThan(g.overLegs, 1.13, "\(name): a balloon around the knees", line: line)
         XCTAssertLessThan(g.overHem, 1.12, "\(name): the hem is drawn in under the knees", line: line)
     }
 
@@ -135,13 +137,11 @@ final class ClothGirthTests: XCTestCase {
             for speed in [1.1, 1.5, 2.5] {
                 let body = try XCTUnwrap(HeroBody(model, bearing: name == "heroi" ? .command : .recorded, ground: { _, _ in 0 }))
                 var s = HeroPoseState()
-                // At the fastest walk the robe of Simão, cut the widest, is still 14 % over the legs: the goal is 12.
-                let limit = name == "simao" && speed > 2 ? 1.15 : 1.13
                 check("\(name) a \(speed) m/s", measure(body.rig, standing: model.makeRig()) { i in
                     s.motion.speed = min(speed, Double(i) * 0.1)
                     s.position = Point3(x: 0, y: 0, z: s.position.z - s.motion.speed / 60)
                     body.update(1 / 60, s)
-                }, limit: limit)
+                })
             }
         }
         if seen == 0 { throw XCTSkip("no private model with a cloth grid here") }
