@@ -102,7 +102,9 @@ Depois `node ios/tools/importar-corpo.mjs --registrar`, senão o aplicativo recu
 **Manto:** a faixa esculpida sai. Entra um pano só, que cobre as costas em poucas pregas fundas e desiguais (`RIDGES`), abre do ombro para baixo e cede em curva até o quadril direito.
 O que encosta nas costelas e no ombro acompanha o corpo; o que pende tem malha de juntas própria, 9 por 7. A fila de cima é presa em parte pelo tronco e em parte pela bacia:
 presa num lado só, ela se solta da cintura quando o quadril gira sob o peito. A ponta da frente usa, sob o cinto, os pesos da saia que está embaixo dela; rígida com a bacia, abria um buraco ali.
-**Cabelo:** o rosto, a barba e o cabelo da testa ficam os esculpidos. Atrás das orelhas entram uma touca escura e mechas finas em 15 madeixas, cada uma com a sua onda, e fios soltos no contorno.
+Ela tem uma face de dentro própria, porque o shader escurece o avesso de qualquer pano, e no motor não se afasta mais de 4,5 cm da saia (`cling`): solta, aparecia de costas ao lado da mão esquerda.
+Sob o manto, a manga e a túnica ficam afundadas (`swings`, 4 cm na axila esquerda); mais rasas, saem pela beira quando o braço vai à frente.
+**Cabelo:** o rosto, a barba e o cabelo da testa ficam os esculpidos. Atrás das orelhas entram uma touca escura e mechas em 15 madeixas, cada uma com a sua onda desde o alto da cabeça, pontas cheias e poucos fios soltos no contorno. A cor é fosca de propósito (`painted(205)` na aspereza).
 O shader do herói não tem recorte por transparência: cada fio é geometria. A impressão do jogo escurece muito os tons escuros, por isso o castanho é pintado bem mais claro do que se vê.
 
 As duas beiras de uma costura precisam ser iguais até o último bit. Com um fio de cabelo de distância, a emenda vira uma linha pontilhada na imagem.

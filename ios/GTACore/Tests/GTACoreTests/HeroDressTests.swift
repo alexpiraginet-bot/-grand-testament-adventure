@@ -25,6 +25,34 @@ final class HeroDressTests: XCTestCase {
         }
     }
 
+    /// The player sees him from behind. The end of the mantle that hangs before him once stood out beside his left hand there, a dark flap that belonged to nothing.
+    func testNobodySeesTheFrontEndOfHisMantleFromBehind() throws {
+        let (body, _) = try him(), rig = body.rig
+        let front = rig.joints.filter { $0.name.hasPrefix("cloth_mantle_front") }, others = rig.joints.filter { $0.name.hasPrefix("cloth_tunic") || $0.name.hasPrefix("cloth_mantle_back") }
+        guard rig.joints.contains(where: { $0.name == "cloth_mantle_back_08_1" }) else { throw XCTSkip("his mantle is not woven in this file") }
+        var most = -Double.infinity, turning = -Double.infinity, seen = 0, moments = 0
+        play(body) { t in
+            guard t > 0.5 else { return }
+            let heading = moment(t).1, x = cos(heading), z = sin(heading), hips = rig["Hips"]!.world.position
+            // How far each place is to his left, as the camera behind him has it.
+            func left(_ j: Joint) -> Double { let p = j.world.position - hips; return -(p.x * x + p.z * z) }
+            var out = -Double.infinity
+            for j in front {
+                let high = j.world.position.y
+                var edge = -Double.infinity
+                for o in others where abs(o.world.position.y - high) < 0.08 { edge = max(edge, left(o)) }
+                out = max(out, left(j) - edge)
+            }
+            // In the half turn it swings out for a moment, as any loose end does: measured, not forbidden.
+            guard t < 4.5 else { turning = max(turning, out); return }
+            most = max(most, out)
+            moments += 1
+            if out > 0.01 { seen += 1 }
+        }
+        print(String(format: "MEDIDA heroi ponta da frente vista de costas, andando e correndo: %.1f cm fora da roupa no pior momento, em %d de %d quadros; na meia volta %.1f cm", most * 100, seen, moments, turning * 100))
+        XCTAssertLessThan(Double(seen) / Double(moments), 0.02, "the front end of the mantle shows from behind")
+    }
+
     /// The mantle leaves his body on a slant, from the ribs to the hip. Held by one joint only it would come loose from the waist when the hips turn under the chest.
     /// It swings by as much as that in any case, so what counts is whose turns it follows: those of its own part, or those of the other one.
     func testEveryColumnOfHisMantleGoesWithThePartOfHimUnderIt() throws {
