@@ -2250,3 +2250,44 @@ costas e de frente, a parada, os quatro na rua e a saída da água ao lado do v�
 - Partir, parar e virar andando ainda não vêm de gravações. As pessoas da rua também não.
 
 **Em iPhone físico:** sem medição. **Horas e tokens:** sem medição.
+
+## 24/12/2026 · iPhone em Swift: as mangas de Jesus e a túnica inteira (Claude, ramo `claude/ios-roupa`)
+
+Terceira etapa da roupa, pontos 1 e 2. Quando ele levantava o braço esquerdo, abria um rasgo na axila e a túnica furava o manto.
+
+**O que mudou:**
+
+- **Mangas:** duas mangas novas, largas, do ombro ao antebraço, abertas na ponta. As pregas descem ao longo do braço. Com o braço na horizontal, o pano pende numa prega funda; com o antebraço para cima, a manga escorrega até o cotovelo.
+- **Túnica:** inteira nas costelas, no flanco e sob o manto, no mesmo linho das mangas. O antebraço, que era oco, ganhou pele.
+- **Ombro esquerdo:** a manga nasce debaixo do manto. Ela é calculada depois dele e se recolhe onde ele está; o braço também empurra o manto mais cedo. Na corrida gravada o cotovelo vai mais para trás, e a manga ainda o furava.
+- **Punhos:** saíram os restos do punho antigo, que ficaram à mostra quando a manga encurtou.
+- **Custo:** o cálculo do pano foi reescrito e ficou mais leve, também para os quatro discípulos.
+
+**Tentativas rejeitadas:**
+
+- Pregas atravessadas no braço: no filme, de costas, a manga parecia um casaco acolchoado.
+- Pregas com alturas diferentes na frente e atrás: a manga ficava rasgada por baixo, da axila ao punho, em até 15 mm. O teste das oito vistas não via, porque só conta aberturas da largura de um dedo; o rasgo apareceu no filme ampliado.
+- Dobrar a manga para dentro abaixo do braço, sem olhar para o manto: não tirava o furo e abria a manga por baixo.
+- Engrossar só o braço que empurra o manto: resolvia o salto do muro, não a corrida.
+- Manga esquerda com pesos próprios sob o manto: um pano furava o outro quando o braço subia.
+- Remendo do ombro direito preso às costelas: fazia uma corcova na escada.
+- Contas em blocos de quatro números (SIMD): mais lentas que as simples neste compilador.
+
+**Custo neste PC,** correndo, por quadro: 0,49 a 0,50 ms agora, 0,54 na etapa anterior, 0,24 antes de toda a troca, com limite de 0,60. O pano de cada discípulo, no mesmo momento: André de 0,17 para 0,15; Simão de 0,16 para 0,14; Tiago de 0,16 para 0,15; João de 0,23 para 0,21. Perto da câmera, Jesus tem 64.370 triângulos (limite 65 mil); no tamanho médio, 18.994; de longe, 5.738.
+
+**Testes novos, todos vistos falhar antes:**
+
+- `HeroShirtTests` olha a túnica de oito lados em nove movimentos, no andar, na corrida gravada e em cinco gestos. A malha da etapa anterior mostrava até 106 cm² de avesso na escada; agora o pior momento tem 4,6 cm², no nado. A primeira versão só vigiava o manto no ombro, e o filme da corrida mostrou uma mancha de túnica do tamanho de uma mão no meio das costas. O teste passou a vigiar o manto inteiro e reprovou: 18,7 cm² na corrida, 21,8 no salto do muro, 6,2 no nado. Agora, 0,2, 1,9 e 3,8. O limite é 5.
+- `testHisSleevesAreSewnUpUnderTheArm` conta beiras abertas na manga: eram 30 em cada braço, agora nenhuma.
+- `testCostOfHisRobe` reprova acima de 0,60 ms: compara com uma conta de referência e usa a mediana de 30 medidas, para que um PC ocupado não o faça falhar. Com metade a mais de trabalho deu 0,65 e reprovou.
+
+**Como verifiquei:** suíte inteira com 671 testes aprovados e nenhuma falha (os que dependem de pedido próprio ficam de fora). Dez tomadas novas na prévia do aplicativo (andar e correr de costas, de lado e de frente, parar, virar, montar) e uma foto dele deitado, vistas quadro a quadro ao lado do vídeo do Alex.
+
+**O que ainda não está bom:**
+
+- Na corrida, a saia faz um arco à frente do joelho e o manto infla para a esquerda; ao sair da escada, o joelho atravessa a saia. No mergulho de cabeça, as pernas ficam nuas. São as próximas etapas.
+- O cabelo, de perto, parece feito de rolos grossos, com a ponta serrilhada.
+- No ombro esquerdo, correndo, aparece por instantes uma ponta de 2 a 3 cm do próprio manto; no salto do muro, uma fenda escura do tamanho de um dedo.
+- A manga vai quase até o punho. No vídeo, cerca de um terço do antebraço fica à mostra.
+
+**Limites:** só a prévia deste PC. Não foi aberto no Xcode, no Mac nem no iPhone; o custo no telefone não foi medido. Horas e tokens: sem medição.
