@@ -98,7 +98,7 @@ Todo passo tem `id`, `tipo`, `objetivo` (o que fazer) e pode ter `detalhe`, `fal
 
 `coisa`: `cesto`, `jarro`, `pao`, `peixe`, `frutas`, `graos`, `corda`, `saco`.
 `gesto`: `mao`, `maos`, `erguer`, `ordem`, `bencao`, `partir`, `orar`.
-`parte`: `cabeca`, `testa`, `ombro`, `olhos`, `ouvido`, `mao-esquerda`, `mao-direita`, `peito`.
+`parte`: `cabeca`, `testa`, `ombro`, `olhos`, `ouvido`, `boca`, `mao-esquerda`, `mao-direita`, `peito`.
 `fica` diz como a pessoa fica depois do toque.
 
 Nenhum passo prende o jogador. Ele pode sair andando, abrir a Bíblia, voltar depois ou deixar a missão pelo menu.
@@ -199,6 +199,18 @@ continua ereto. Para ordenar, chega a um metro e meio, frente a frente. Se ningu
 mais perto.”: deixe um lado livre junto de cada pessoa a curar. Gente da cena dá passagem; quem está sentado, deitado ou no
 posto da rua (um vendedor, um vizinho à porta) não. A luz do momento é fraca e quente, vem de cima dos dois, e some a menos de
 um metro de uma lâmpada acesa. Não acrescente brilho, faísca ou raio.
+
+### Mais do que as mãos
+
+- **Ver e ouvir por outra pessoa**: a cena devolve `senses` (`eye`, a câmera dela; `haze`, de 0 a 1, a névoa em que tudo é vulto alto;
+  `hush`, de 0 a 1, o mundo ao longe). Vale enquanto a cena devolver. Exemplos: `ManOfBethsaida.swift`, `DeafManOfDecapolis.swift`.
+- **Levar pela mão**: `game.care.led = pessoa`, e nil para soltar. O braço dele fica baixo ao lado do corpo; a pessoa alcança `Care.hands(of:y:)`.
+- **Sinal a alguns passos**: `plan.isFromAfar = true`. **As duas mãos na cabeça**: `isBoth` com `.lay(.ear)`; a pessoa deixa que ele chegue perto, e ele fica ereto.
+- **Passo mais lento**: quem leva alguém pela mão anda devagar; se correr, solta.
+- **Água que sustenta**: `game.lakeHold = .yes` só enquanto o texto pede, e `.untilLand` no fim. **Barco da cena**: `game.ride?.others.put(id, at:heading:)`
+  e a tripulação como `Errand` com `isAboard`. Exemplo: `WalkingOnTheLake.swift`. Os remos passam pela palma (`body.points.oars`), não pelo pulso.
+- **Animais de quem acampa**: `animals(.donkey, "lugar")`, longe das casas.
+- **Uma lâmpada de cena** aparece de longe à noite, ao ar livre.
 
 ### Gente das ruas
 

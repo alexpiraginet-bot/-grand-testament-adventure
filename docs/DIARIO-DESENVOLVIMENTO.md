@@ -1641,3 +1641,38 @@ fez a base e **uma** missão. As outras catorze e as curas nas ruas ainda não e
 - **Limites:** com a porta aberta para dentro, a câmera fica colada quando ele encosta na folha (o cálculo da câmera da casa não mudou nesta etapa). Os menus só tiveram os tipos conferidos.
 
 Imagens desta etapa: prévia neste PC. Em iPhone físico: **sem medição**. Horas e tokens: **sem medição**.
+
+## 23/12/2026 · iPhone em Swift: cinco missões de Marcos, da mão na roupa ao caminho sobre o lago (Claude, ramo `claude/ios-fases-c`)
+
+Um reinício do PC cortou a sessão no meio da primeira. O trabalho continuou da mesma cópia, sem refazer nada. As cinco são jogadas inteiras por teste, do começo
+ao fim, e outra vez a partir de um jogo salvo no meio. Todas falam por versículos literais da Bíblia Livre; o resto leva a etiqueta "Narrativa do jogo".
+
+- **"A mão na roupa", Marcos 5:24-34:** rua de Cafarnaum numa manhã de vento, no aperto da multidão. Uma mulher toca a roupa dele, e quem joga procura quem foi.
+  O cesto de um homem idoso está no meio do aperto, e alguém tem de tirá-lo dali. Ela conta a verdade, ele a levanta, e no fim ela mora na rua e cumprimenta. A filha de Jairo, na outra parte do relato, ficou de fora: o jogo só mostra adultos.
+- **"Grama verde", Marcos 6:30-44:** encosta de Tabgha, da manhã ao pôr do sol. A multidão se senta em rodas, os cinco pães são contados, partidos e levados
+  em cestos de verdade, de roda em roda, e as sobras enchem os doze cestos. O texto fala de cinco mil homens; o jogo mostra só algumas das rodas.
+- **"Contra o vento", Marcos 6:45-52:** ele manda os discípulos embarcarem, despede três casas, ora no monte, vê a luz do barco no lago e vai até eles andando sobre
+  a água. Quem corre os assusta: eles remam para longe, e basta voltar a andar com calma. Depois sobe, o vento para e o barco vai até a praia do oeste, onde fica.
+- **"Abre-te", Marcos 7:31-37:** chuva na margem abaixo de Hipos. O homem não ouve, então ele o chama por sinais, pede que os outros esperem e o leva para longe da
+  multidão. Os dedos nos ouvidos e na língua, os olhos no céu, e só então o som da chuva volta aos ouvidos de quem joga.
+- **"Pela mão, para fora da aldeia", Marcos 8:22-26:** ele conduz o cego pela mão. A vista volta em dois tempos, e a imagem mostra os dois pelos olhos dele:
+  primeiro vultos altos como árvores, depois tudo nítido.
+
+**O que é incerto, e a tela diz:** o lugar dos pães (Tabgha é memória do século IV; Lucas fala de Betsaida), o ponto da margem na Decápolis, que o texto não dá, e o
+lugar de Betsaida, ainda discutido. Marcos não diz de onde vinha o vento, e a chegada em Genesaré está em 6:53, fora da passagem: a praia do oeste é escolha do jogo.
+
+**O que foi refeito:** a mão nos lábios cobria o rosto do homem, e agora são as pontas dos dedos; ele se inclinava para alcançar os ouvidos, e a pessoa agora fica
+perto e ele, ereto; o cesto das sobras era posto debaixo dos pés dele; a oliveira da praça ficava no meio da cena da mulher; os quatro discípulos seguiam os dois
+quando deviam ficar com a multidão; no primeiro teste do lago o barco partia antes de todos embarcarem, e eles o seguiam a pé pela água; do monte, a luz do barco
+não aparecia; os remos passavam ao lado da mão; a palavra dele aos discípulos saía sem gesto nenhum e antes do grito deles, e agora vem depois, frente a frente.
+
+**Mudanças na base:** ver e ouvir por outra pessoa (névoa, silêncio, câmera), conduzir pela mão, sinal a alguns passos, as duas mãos em volta de uma cabeça, animais de
+quem acampa, água que sustenta os passos só enquanto uma missão pede, gente que anda sobre as tábuas de um barco em movimento, e lâmpadas de cena vistas de longe.
+
+**Testes:** cada missão tem um teste que a joga inteira por `GameSimulation` e outro que salva e continua no meio. A bateria completa deu 86 classes, 462 testes aprovados
+e 1 reprovado: `MonumentTests.testRocksOfTheWorkshopReplaceTheBallsOfTheShore`, que já falhava em `claude/ios-missoes`, a base deste ramo, e não foi tocado aqui.
+
+**Limites:** cenas de chuva e de noite são escuras longe de uma lâmpada; no barco, algumas mãos seguram o remo com os dedos abertos; o pão nos cestos é o mesmo modelo
+em todos, e os doze cestos de sobras parecem iguais; menus e faixa de passo só tiveram os tipos conferidos.
+
+Imagens desta etapa: prévia neste PC. Em iPhone físico: **sem medição**. Horas e tokens: **sem medição**.
