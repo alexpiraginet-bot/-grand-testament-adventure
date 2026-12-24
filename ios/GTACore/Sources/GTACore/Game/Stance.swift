@@ -75,7 +75,7 @@ extension GameSimulation {
         s.motion.seat = rest.pose.map { .init(weight: $0.weight, surface: $0.surface, inset: $0.inset, isPadded: $0.padded) }
         if let ride, ride.isPlaced, let b = ride.berth {
             if b.sit > 0 { s.motion.seat = .init(weight: b.sit, surface: b.seat, inset: 0.457) }
-            (s.repose, s.isAsleep) = (b.lie, b.sleeps)
+            (s.repose, s.isAsleep, s.slope) = (b.lie, b.sleeps, ride.pose.pitch * cos(b.facing))
         }
         s.motion.roof = roofs.ascent.pose.map(Self.rungs)
 

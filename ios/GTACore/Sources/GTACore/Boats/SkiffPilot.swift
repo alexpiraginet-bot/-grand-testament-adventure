@@ -189,7 +189,7 @@ public final class SkiffPilot: MovingHull {
     /// Back on its ropes at once, at home or at a port: only for a new beginning.
     func secure(at id: String? = nil) {
         (speed, turn, sway, effort, stroke, time) = (0, 0, 0, 0, 0, 0)
-        (hoist, windHeel, pace, canvas, mooring, deep) = (0, 0, 1, false, nil, nil)
+        (hoist, windHeel, pace, canvas, mooring, deep, waits) = (0, 0, 1, false, nil, nil, false)
         (x, z, heading, path, ahead, port) = (Self.berth.x, Self.berth.z, Self.tiedHeading, [Leg(Self.gate)], [], nil)
         change(.tied)
         if let id { _ = restore(at: id) }
@@ -237,7 +237,7 @@ public final class SkiffPilot: MovingHull {
             let before = pos
             var desired = 0.0
             switch phase {
-            case .board: if elapsed >= crossingSeconds { change(.launch) }
+            case .board: if elapsed >= crossingSeconds, !waits { change(.launch) }
             case .launch: desired = channel(outward: true, dt)
             case .free, .brake: desired = moor(dt) ?? manual(input, dt)
             case .return, .voyage: desired = home(dt)
@@ -255,6 +255,8 @@ public final class SkiffPilot: MovingHull {
         }
     }
 
+    /// Somebody else is still on his way into the boat: the ropes stay on until he is in it.
+    var waits = false
     /// Where a scene wants the boat to lie, nearer to the land than he may row. Without it the boat goes back to deep water by itself.
     var mooring: (at: Vec2, heading: Double)?
     /// The last place in deep water on that way.

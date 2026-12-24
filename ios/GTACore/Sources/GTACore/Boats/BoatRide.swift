@@ -217,6 +217,9 @@ public final class BoatRide {
             let yaw = .pi / 2 - pilot.heading + sway, water = BoatPose.plane(pilot.x, pilot.z, yaw, berth.scale, wave)
             let m = buoyancy.update(pilot, min(0.5, dt), y: water.y, tilt: water.pitch, bank: water.roll, open: channel ? ease((pilot.z - berth.z) / 3.2) : 1)
             pose = BoatPose(x: pilot.x, y: m.y, z: pilot.z, yaw: yaw, pitch: m.pitch, roll: m.roll)
+            // Over a steep crest the hull goes up before the lake shows above its boards.
+            let over = [-2.3, 0, 2.3].map { a -> Double in let p = point(a, 0.1); return wave(p.x, p.z) - p.y }.max()!
+            if over > 0 { pose.y += over }
         }
         let walks = pilot.isActive && deck.isActive
         if walks { pose.roll += deck.roll; pose.pitch += deck.pitch }

@@ -164,7 +164,7 @@ public final class Calling {
             case .coming: come(d, hero, isLine: isLine, dt)
             case .following: if let errand = d.errand { obey(d, errand, hero, dt) } else { follow(d, i, hero, dt) }
             }
-            let depth = d.leap == nil ? max(0, ground.wave(d.pos.x, d.pos.z) - d.y) : 0, isWet = depth > 0.012 && ground.bed(d.pos.x, d.pos.z) < 0 && d.leap == nil && d.y < 0.05
+            let depth = d.leap == nil ? max(0, ground.wave(d.pos.x, d.pos.z) - d.y) : 0, isWet = depth > 0.012 && ground.bed(d.pos.x, d.pos.z) < 0 && d.leap == nil && d.y < 0.05 && d.errand?.isAboard != true
             let away = distance(d.pos, eye)
             d.animate(dt, depth: isWet ? depth : 0, distance: away)
             guard away < 60 else { d.wake.clear(); continue }
