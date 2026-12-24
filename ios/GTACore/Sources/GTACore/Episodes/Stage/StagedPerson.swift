@@ -84,6 +84,8 @@ public final class StagedPerson {
     weak var gathering: Gathering?
     /// Whom he holds in his arms: these two do not make room for each other.
     weak var friend: StagedPerson?
+    /// Two hands go around his head: he lets him come that near.
+    var isHeldClose = false
 
     public private(set) var posture: Posture
     public private(set) var bearings: Bearings

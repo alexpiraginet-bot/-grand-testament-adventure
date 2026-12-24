@@ -71,6 +71,7 @@ public final class Care {
         (age, kneeGoal, tries, nearest, still, ask, calls) = (0, 0, 0, 99, 0, street, plan.act == .command || plan.isFromAfar)
         route = []
         guard let who = plan.who else { spot = hero; phase = .reach; return true }
+        who.isHeldClose = plan.isBoth && plan.act == .lay(.ear)
         let target = Self.target(plan.act, who), low = target.y - who.y < 0.98 && !calls
         kneeGoal = low ? 1 : 0
         let at = plan.act == .raise || low ? Vec2(target.x, target.z) : who.pos, far = reach(plan.act)
@@ -80,6 +81,7 @@ public final class Care {
         if calls, isInCall(hero, at) { stay(hero); return true }
         // Between people or furniture he stays where he is, if his hand comes that far.
         if distance(at, hero) < far + 0.35 { stay(hero); return true }
+        who.isHeldClose = false
         self.plan = nil
         return false
     }
@@ -192,7 +194,7 @@ public final class Care {
     func interrupt() {
         if phase == .approach { end() } else if phase == .hold, age > 0.8, plan?.act != .raise { (phase, age) = (.release, 0) }
     }
-    func reset() { plan = nil; led = nil; grip = 0; (phase, weight, knee, glow) = (.off, 0, 0, 0) }
+    func reset() { plan?.who?.isHeldClose = false; plan = nil; led = nil; grip = 0; (phase, weight, knee, glow) = (.off, 0, 0, 0) }
     /// He could not come near enough.
     var onGiveUp: (() -> Void)?
     private func giveUp(_ hero: Vec2) {
@@ -203,6 +205,7 @@ public final class Care {
     }
     private func end() {
         let done = plan?.onEnd
+        plan?.who?.isHeldClose = false
         phase = .off
         plan = nil
         done?()
