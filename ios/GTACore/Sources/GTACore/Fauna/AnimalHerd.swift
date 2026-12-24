@@ -45,14 +45,6 @@ final class AnimalHerd {
         cell = nil
     }
 
-    /// Animals also live here from now on, such as those of people who camp away from any house.
-    func add(_ yard: Yard) {
-        if yards.contains(where: { $0.kind == yard.kind && distance($0.at, yard.at) < 0.1 }) { return }
-        yards.append(yard)
-        cache.removeAll { $0.sector == Sector(x: Self.floors(yard.at.x, Self.size), z: Self.floors(yard.at.z, Self.size)) }
-        cell = nil
-    }
-
     private static func hash(_ s: String) -> UInt32 { s.utf16.reduce(2166136261) { ($0 ^ UInt32($1)) &* 16777619 } }
     private static func floors(_ v: Double, _ step: Double) -> Int { Int((v / step).rounded(.down)) }
 
