@@ -11,7 +11,7 @@ public final class BenchRest {
         let hip: Vec2
         var floor: Double
         let top: Double, padded: Bool, heading: Double
-        var stage = Stage.walk, time = 0.0, turn = 0.0, from = 0.0, progress = 0.0, inset = 0.457, jump = false, quick = false
+        var stage = Stage.walk, time = 0.0, turning = 0.0, turn = 0.0, from = 0.0, progress = 0.0, inset = 0.457, jump = false, quick = false
     }
 
     /// What the drawn body needs: how far he is down, how high the boards are over his feet, how far back his hips go.
@@ -58,6 +58,16 @@ public final class BenchRest {
         return path.isEmpty ? nil : Array(path.dropFirst().dropLast())
     }
 
+    /// Between a table and its bench there is less room than a map of the floor shows: into the line of the bench first, then along it.
+    private func along(_ p: Vec2, _ feet: Vec2, _ heading: Double) -> [Vec2]? {
+        let side = Vec2(cos(heading), sin(heading)), off = (p.x - feet.x) * side.x + (p.z - feet.z) * side.z
+        for u in [off, off + 0.3, off - 0.3, 0.9, -0.9, 1.3, -1.3, 1.7, -1.7] {
+            let corner = Vec2(feet.x + side.x * u, feet.z + side.z * u)
+            if distance(p, corner) + abs(u) < 3.4, physics.walks(p, corner, busy), physics.walks(corner, feet, busy) { return [corner] }
+        }
+        return nil
+    }
+
     func begin(_ s: Station, _ body: Walker, _ m: Traversal) -> Bool {
         guard seat == nil, s.kind == .seat, m.standing, !m.wet, m.air <= 0.02, (m.y + body.heading).isFinite,
               abs(m.y - physics.heightAt(body.pos.x, body.pos.z)) <= 0.025 else { return false }
@@ -95,7 +105,7 @@ public final class BenchRest {
     func begin(feet: Vec2, hip: Vec2, top: Double, heading: Double, _ body: Walker, _ m: Traversal) -> Bool {
         let floor = physics.heightAt(feet.x, feet.z)
         guard seat == nil, m.standing, !m.wet, (0.4...0.66).contains(top - floor), !busy(feet.x, feet.z), !physics.blocked(feet.x, feet.z), distance(body.pos, feet) < 2.8 else { return false }
-        guard let via = physics.walks(body.pos, feet, busy) ? [] : detour(body.pos, feet, inside: true) else { return false }
+        guard let via = physics.walks(body.pos, feet, busy) ? [] : along(body.pos, feet, heading) ?? detour(body.pos, feet, inside: true) else { return false }
         seat = Seat(id: -1, feet: feet, via: via, hip: hip, floor: floor, top: top, padded: false, heading: heading)
         isOwn = true
         return true
@@ -127,10 +137,11 @@ public final class BenchRest {
             return free
         }
         if a.stage == .walk {
-            a.time += dt
-            if a.time > 2.72 { reset(); return drive }
             if let next = a.via.first, distance(p, next) < 0.055 { a.via.removeFirst() }
             let target = a.via.first ?? a.feet, left = distance(p, target)
+            // The time that he needs to turn his body around is not the time of the way.
+            if left > 0.25, hypot(m.vx, m.vz) < 0.3, abs(turnBetween(body.heading, GTACore.heading(from: p, to: target))) > 0.5 { a.turning += dt } else { a.time += dt }
+            if a.time > 2.72 || a.turning > 2.5 { reset(); return drive }
             if left > 0.006 {
                 return Drive(x: (target.x - p.x) / left, z: (target.z - p.z) / left, walkSpeed: min(1.55, left / (dt + 0.028), (18 * left).squareRoot()))
             }

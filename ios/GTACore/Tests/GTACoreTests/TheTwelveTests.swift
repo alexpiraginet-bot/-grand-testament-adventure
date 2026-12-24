@@ -108,10 +108,10 @@ final class TheTwelveTests: XCTestCase {
             // They shift about while he comes, so he looks for them again and turns to them, as a player does.
             for _ in 0..<4 where !p.offers(label) {
                 p.go(to: d.pos, within: 1.5, seconds: 20)
+                p.stand()
                 p.g.hero.heading = heading(from: p.g.hero.pos, to: d.pos)
                 p.run(0.5)
             }
-            if !p.offers(label) { print("RASTRO", label, d.pos, d.y, p.g.hero.pos, p.g.motion.y, p.g.world.physics.clearLine(p.g.hero.pos, d.pos)) }
             p.press(label)
             XCTAssertTrue(p.run(12) { !p.g.care.isActive }, p.where)
         }

@@ -63,7 +63,7 @@ final class ThroughTheRoofTests: XCTestCase {
         // He stands upright while he commands.
         p.press("Mandar que se levante")
         XCTAssertTrue(p.reach("saida"), p.where)
-        XCTAssertTrue(man.isUp)
+        XCTAssertTrue(p.run(3) { man.isUp }, "he comes up from the bed that he has rolled")
         XCTAssertNil(bed(p), "he has taken it up himself")
         XCTAssertEqual(g.stage?.has("leito-nas-costas"), true)
         XCTAssertTrue(p.go(to: man.pos, within: 2.2, seconds: 60) { p.play.phase == .after }, p.where)
