@@ -97,10 +97,11 @@ final class RecordedGait {
         moved = all
         kept = KeptTurns(all.map(\.0))
         var links: [(Joint, Double)] = []
-        for side in ["Left", "Right"] {
+        // The two hands are mirrored: what closes the right one bends the fingers of the left one backwards.
+        for (side, sign) in [("Left", -1.0), ("Right", 1.0)] {
             for (i, finger) in ["Index", "Middle", "Ring", "Pinky"].enumerated() {
                 for (k, curl) in [46.0, 60, 38].enumerated() {
-                    if let j = rig["\(side)Hand\(finger)\(k + 1)"] { links.append((j, (curl + 4 * Double(i)).radians)) }
+                    if let j = rig["\(side)Hand\(finger)\(k + 1)"] { links.append((j, sign * (curl + 4 * Double(i)).radians)) }
                 }
             }
         }
@@ -204,8 +205,8 @@ final class RecordedGait {
             for (part, way) in [(arm, a), (fore, b)] {
                 turns[part.rawValue] = Rotation3(right: way * side, up: hinge, back: (way * side).cross(hinge)) * fit.atRest(part)
             }
-            // The palms face each other and the ground.
-            turns[fore.rawValue] = Rotation3(axis: b, -0.4 * side) * turns[fore.rawValue]
+            // The palms face each other and a little the ground.
+            turns[fore.rawValue] = Rotation3(axis: b, 0.7 * side) * turns[fore.rawValue]
         }
     }
 
