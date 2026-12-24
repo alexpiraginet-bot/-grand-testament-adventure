@@ -174,7 +174,7 @@ final class BeforeDawn: EpisodeScene {
     private func gather(_ isSudden: Bool, pace: Double = 1.5) {
         let hero = game.hero.pos
         for (i, name) in ["simao", "andre", "tiago", "joao"].enumerated() {
-            let a = [0.9, 2.1, 0.1, 3.0][i], r = [1.7, 2.1, 2.4, 2.6][i], at = stage.ground.standing(near: Vec2(hero.x + sin(a) * r, hero.z - cos(a) * r))
+            let a = [0.9, 2.1, 0.1, 3.0][i], r = [1.7, 2.1, 2.4, 2.6][i], at = stage.ground.standing(near: Vec2(hero.x + sin(a) * r, hero.z - cos(a) * r), beside: hero)
             if isSudden, let four = Disciple.Name(rawValue: name), let d = game.calling?[four] { game.calling?.put(d, at: at, facing: nil); d.isAway = false }
             play.performer(name)?.send(to: at, pace: pace, facing: nil)
         }

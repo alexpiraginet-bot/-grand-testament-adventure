@@ -24,6 +24,15 @@ public struct StageGround {
         }
         return p
     }
+    /// A free place near `p` in the same street or room as `other` and not in the lake: with him, and not behind a wall or a shut door.
+    func standing(near p: Vec2, beside other: Vec2) -> Vec2 {
+        let home = mesh.home(at: other)?.id, shore = min(-0.3, floor(other.x, other.z) + 0.02)
+        for i in 0..<8 {
+            let k = 1 - Double(i) * 0.125, q = standing(near: Vec2(mix(other.x, p.x, k), mix(other.z, p.z, k)))
+            if isFree(q), mesh.home(at: q)?.id == home, floor(q.x, q.z) > shore { return q }
+        }
+        return standing(near: other)
+    }
     /// A place with room around it, eight metres away and as much as possible in the direction of `goal`.
     func open(from p: Vec2, toward goal: Vec2) -> Vec2? {
         let ahead = atan2(goal.x - p.x, -(goal.z - p.z))

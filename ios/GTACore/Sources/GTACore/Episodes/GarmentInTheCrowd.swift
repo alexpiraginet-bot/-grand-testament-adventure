@@ -23,7 +23,7 @@ final class GarmentInTheCrowd: EpisodeScene {
         for (i, p) in (crowd.members + [play["mulher"]].compactMap { $0 }).enumerated() {
             let far = 1.9 + Double(i / 3) * 0.95, side = (Double(i % 3) - 1) * 0.95
             let at = Vec2(hero.x + back.x * far - back.z * side, hero.z + back.z * far + back.x * side)
-            p.place(at: stage.ground.standing(near: at), heading: game.hero.heading)
+            p.place(at: stage.ground.standing(near: at, beside: hero), heading: game.hero.heading)
         }
     }
 
@@ -46,7 +46,7 @@ final class GarmentInTheCrowd: EpisodeScene {
     }
     private func place(from a: Vec2, to b: Vec2, short: Double) -> Vec2 {
         let k = max(0, 1 - short / max(0.01, distance(a, b)))
-        return stage.ground.standing(near: Vec2(mix(a.x, b.x, k), mix(a.z, b.z, k)))
+        return stage.ground.standing(near: Vec2(mix(a.x, b.x, k), mix(a.z, b.z, k)), beside: b)
     }
 
     /// Behind his back through the crowd, a hand on the edge of the cloth, and away again. Whoever runs leaves her behind, and she

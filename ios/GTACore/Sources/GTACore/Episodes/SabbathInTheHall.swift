@@ -79,7 +79,7 @@ final class SabbathInTheHall: EpisodeScene {
     private func street() {
         guard let g = play.group("povo") else { return }
         for (i, p) in g.members.enumerated() {
-            let at = stage.ground.standing(near: Vec2(-35.5 - 2.7 * Double(i), 189.2 + 1.1 * sin(Double(i) * 2.2)))
+            let at = stage.ground.standing(near: Vec2(-35.5 - 2.7 * Double(i), 189.2 + 1.1 * sin(Double(i) * 2.2)), beside: Vec2(-35.5, 189.2))
             p.place(at: at, heading: 1.5 * .pi)
         }
         stand(isSudden: false)
