@@ -54,14 +54,22 @@ final class HouseView {
     private var retired: [(frame: Int, mesh: HouseAssets.Mesh)] = []
     private let builder = DispatchQueue(label: "casas", qos: .userInitiated)
     private var frame = 0, isFirst = true, hero = Vec2(0, 0)
+    /// A roof that a scene has opened, as it is drawn now.
+    private var hatch: RoofHatch?
 
     init(_ assets: HouseAssets, device: MTLDevice, look: Look, frames: Int) { (self.assets, self.device, self.look, self.frames) = (assets, device, look, frames) }
 
     /// Once per frame, before anything is encoded. What he may reach soon is built outside the frame; until then the coarser walls stay.
-    func follow(_ hero: Vec2) {
+    func follow(_ hero: Vec2, hatch: RoofHatch? = nil) {
         frame += 1
         self.hero = hero
         retired.removeAll { frame - $0.frame > frames }
+        if hatch != self.hatch {
+            let changed = [hatch?.home, self.hatch?.home]
+            self.hatch = hatch
+            // The house as it was is drawn until the new one is ready.
+            for need in walls.keys where !building.contains(need) && assets.sectors.blocks[need.block].homes.contains(where: { changed.contains($0.id) }) { build(need) }
+        }
         guard let needs = assets.sectors.update(hero) else { return }
         let wanted = Set(needs), blocks = assets.sectors.blocks, device = device
         for need in Array(walls.keys) where !wanted.contains(need) && walls.count > assets.sectors.limit {
@@ -73,22 +81,28 @@ final class HouseView {
             isFirst = false
             let lock = NSLock()
             DispatchQueue.concurrentPerform(iterations: missing.count) { i in
-                let made = HouseAssets.Mesh(HouseBuilder.build(blocks[missing[i].block].homes, missing[i].detail), device)
+                let made = HouseAssets.Mesh(HouseBuilder.build(blocks[missing[i].block].homes, missing[i].detail, hatch: hatch), device)
                 lock.withLock { walls[missing[i]] = made }
             }
             return
         }
-        for need in missing {
-            building.insert(need)
-            let homes = blocks[need.block].homes
-            let settle = { [weak self] (made: HouseAssets.Mesh?) in
-                self?.building.remove(need)
-                self?.walls[need] = made
-            }
-            builder.async {
-                let made = HouseAssets.Mesh(HouseBuilder.build(homes, need.detail), device)
-                DispatchQueue.main.async { settle(made) }
-            }
+        for need in missing { build(need) }
+    }
+
+    /// Outside the frame. A roof that was opened meanwhile is built once more.
+    private func build(_ need: HouseSectors.Need) {
+        building.insert(need)
+        let homes = assets.sectors.blocks[need.block].homes, device = device, hatch = homes.contains { $0.id == self.hatch?.home } ? self.hatch : nil
+        let settle = { [weak self] (made: HouseAssets.Mesh?) in
+            guard let self else { return }
+            building.remove(need)
+            if let old = walls[need] { retired.append((frame, old)) }
+            walls[need] = made
+            if (homes.contains { $0.id == self.hatch?.home } ? self.hatch : nil) != hatch { build(need) }
+        }
+        builder.async {
+            let made = HouseAssets.Mesh(HouseBuilder.build(homes, need.detail, hatch: hatch), device)
+            DispatchQueue.main.async { settle(made) }
         }
     }
 

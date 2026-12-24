@@ -103,6 +103,12 @@ func deedCues(_ id: String, service: String = "", coins: Int = 0) -> [DeedCue] {
     case "lamp": add(.ember, 0.064)
     case "mat": add(.straw, 0.088)
     case "gift": add(.linen, 0.084)
+    // Feet, hands and a rope on the roof over him, and the dry mud that falls into the room.
+    case "roof":
+        if code == "knock" { add(.wood, 0.112, 0, 0.72); add(.dirt, 0.094, 0.31, 0.78) }
+        else if code == "clod" { add(.dirt, 0.131, 0, 0.82); add(.stone, 0.052, 0.05, 1.3); add(.grain, 0.071, 0.12, 0.9) }
+        else if code == "reeds" { add(.straw, 0.118, 0, 0.86); add(.straw, 0.081, 0.28, 1.12) }
+        else if code == "rope" { add(.pull, 0.047, 0, 0.8) }
     // The sleeve and the cloth of who is touched, nothing more.
     case "care": add(.linen, 0.071, 0, 0.88); add(.linen, 0.045, 0.34, 1.12)
     case "passage": add(.linen, 0.058, 0, 0.94); add(.dirt, 0.052, 0.2, 1.05)

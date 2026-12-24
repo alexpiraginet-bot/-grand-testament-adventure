@@ -166,7 +166,7 @@ struct FrameState {
         writeCover(to: buffer)
         write(state)
         writeMoved(state, to: buffer)
-        houses.follow(Vec2(state.hero.position.x, state.hero.position.z))
+        houses.follow(Vec2(state.hero.position.x, state.hero.position.z), hatch: state.stage.hatch)
         hulls.follow(Shipwright.inSight(state.boats, landed: state.calling?.boat, cargo: state.cargo, beached: assets.beached, hero: Vec2(state.hero.position.x, state.hero.position.z), detail: settings.detail))
         soft.pose(Vec2(state.hero.position.x, state.hero.position.z), eye: state.camera.eye, detail: settings.detail, air: state.air, cast: state.calling?.cast)
         if let open = state.region { region?.follow(open, hero: Vec2(state.hero.position.x, state.hero.position.z), eye: state.camera.eye, detail: settings.detail, index: index) }

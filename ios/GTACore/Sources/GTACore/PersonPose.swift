@@ -266,6 +266,8 @@ struct FigureState {
     var reaction: StreetReaction?
     var load = false
     var tool: Tool?
+    /// What he lies on leans: how much lower his right side and his front are, for each metre.
+    var slant = (side: 0.0, end: 0.0)
 }
 
 /// As three.js turns one rotation into another: the short way, at an even rate.
@@ -496,7 +498,8 @@ public final class PersonActor {
         let changed = next != level || level < 0
         level = next
         let scale = p.height / h
-        root = matrix(about(y: .pi - p.heading), Triple(p.at.x, p.at.y, p.at.z), Triple(scale * p.build, scale, scale * p.build))
+        let lean = p.slant.side == 0 && p.slant.end == 0 ? still : multiply(about(x: atan(p.slant.end)), about(z: atan(p.slant.side)))
+        root = matrix(multiply(about(y: .pi - p.heading), lean), Triple(p.at.x, p.at.y, p.at.z), Triple(scale * p.build, scale, scale * p.build))
         elapsed += dt
         if !changed && next == 3 && elapsed < 1.0 / 18 { return }
         let blend = changed && move == 0 ? 1 : 1 - exp(-8 * elapsed)

@@ -82,6 +82,8 @@ public final class StagedPerson {
     public var hasStaff = false
     /// How much room the people of the streets leave around him, in metres. nil is that of anybody.
     public var berth: Double?
+    /// He lies on something that leans: how much lower his right side and his feet are, for each metre.
+    var slant = (side: 0.0, end: 0.0)
     /// What suffering has left on him: a cold shade, dust, torn cloth, sores.
     public var marks = BodyMarks()
     /// The group that he belongs to moves him.
@@ -401,6 +403,7 @@ public final class StagedPerson {
         }
         var f = FigureState(at: Point3(pos, y: y), height: height, build: look.build, heading: heading, speed: isCarried ? speed : speed, stride: stride, time: time, look: gaze)
         f.isNear = isNear
+        f.slant = slant
         f.gesture = cargo != nil ? .carry : isBusy && speed < 0.2 ? .work : talking > 0 ? .greet : .idle
         f.load = cargo != nil
         actor.act(f, body, dt: dt, distance: distance, portrait: portrait)
