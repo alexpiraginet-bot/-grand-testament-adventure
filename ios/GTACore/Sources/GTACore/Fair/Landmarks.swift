@@ -148,8 +148,9 @@ extension Furnisher {
         dressing.lay(shape, at: Point3(buildingPoint(m.frame, u, v), y: m.frame.y + h), Rotation3(yaw: m.frame.rot + yaw), scale: scale, tone: tone, far: far)
     }
     private mutating func ground(_ shape: String, _ m: Monument, _ u: Double, _ v: Double, yaw: Double = 0, scale: Double = 1, far: Double = 60) {
-        let p = buildingPoint(m.frame, u, v)
-        dressing.lay(shape, at: Point3(p, y: terrain.heightAt(p)), Rotation3(yaw: m.frame.rot + yaw), scale: scale, far: far)
+        let p = buildingPoint(m.frame, u, v), h = terrain.heightAt(p), r = 0.25 * scale, top = shape.hasSuffix("feixe") ? 1.0 : shape.hasSuffix("cesto") ? 0.34 : 0.52
+        dressing.lay(shape, at: Point3(p, y: h), Rotation3(yaw: m.frame.rot + yaw), scale: scale, far: far)
+        dressing.stop(Obstacle(x: p.x, z: p.z, hx: r, hz: r, rot: m.frame.rot + yaw, bottom: h - 0.3, top: h + top * scale))
     }
 
     /// Fish between layers of salt.

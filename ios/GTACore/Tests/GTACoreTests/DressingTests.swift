@@ -67,6 +67,31 @@ final class DressingTests: XCTestCase {
         }
     }
 
+    /// Whatever is drawn over his knee is there for him too. Left out is what he may walk through, or under, or what the bench of the potter keeps itself.
+    func testNothingOverTheKneeIsOnlyAPicture() throws {
+        guard let file = try SceneryTests.file?.get() else { throw XCTSkip("run node ios/tools/assar-cenario.mjs first") }
+        let world = try GameVillageTests.game(region: true).world
+        let open = ["grass-", "herb-", "bush-", "reed-", "Madeiramento", "Feira / estacas", "Casa / mat", "Interior / bedding", "trestle"]
+        var ghosts: [String: [String]] = [:], seen = 0
+        func ask(_ c: SceneryChunk, _ i: SceneryInstance) {
+            let p = Vec2(Double(i.x), Double(i.z)), ground = world.terrain.heightAt(p), k = Double(halfValue(i.scale.y))
+            let high = Double(i.y) + Double(c.low.y + c.size.y) * k - ground, low = Double(i.y) + Double(c.low.y) * k - ground
+            // Loose things have their body in the physics of the objects.
+            guard i.scale.w == 0, high > 0.45, low < 0.35, ground > 0.05, !open.contains(where: { c.name.hasPrefix($0) }) else { return }
+            seen += 1
+            if !world.physics.blocked(p.x, p.z) { ghosts[c.name, default: []].append("\(p.x.rounded()) \(p.z.rounded())") }
+        }
+        file.body.withUnsafeBytes { raw in
+            for c in file.chunks where c.near == 0 && !Dressing.replaces(c) {
+                for k in c.instanceStart..<c.instanceStart + c.instanceCount { ask(c, raw.loadUnaligned(fromByteOffset: file.instances.lowerBound + k * SceneryFile.instanceStride, as: SceneryInstance.self)) }
+            }
+        }
+        let drawn = world.dressing.chunks(file, first: 0)
+        for c in drawn.chunks where c.near == 0 { for i in drawn.instances[c.instanceStart..<c.instanceStart + c.instanceCount] { ask(c, i) } }
+        XCTAssertGreaterThan(seen, 5000)
+        XCTAssertEqual(ghosts.map { "\($0.key): \($0.value.count), \($0.value.prefix(4).joined(separator: ", "))" }.sorted(), [], "of \(seen)")
+    }
+
     func testBeachedBoatsLieInTheSandAndApart() throws {
         let world = try GameVillageTests.game().world, hulls = world.dressing.hulls
         XCTAssertGreaterThan(hulls.count, 6)

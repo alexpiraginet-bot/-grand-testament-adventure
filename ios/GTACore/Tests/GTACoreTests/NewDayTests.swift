@@ -148,6 +148,31 @@ final class NewDayTests: XCTestCase {
         XCTAssertTrue((0..<things.count).contains { things[$0].isBroken && distance(Vec2(things[$0].position.x, things[$0].position.z), Vec2(stall.x, stall.z)) < 1.4 })
     }
 
+    /// Whoever walks past a cleared counter by night meets nothing there, and by day everything is there once.
+    func testWhatWasTakenInIsNotThereUnseen() throws {
+        let g = try GameVillageTests.game(begins: false)
+        g.visit(resume: false, now: 1)
+        let objects = try XCTUnwrap(g.objects), house = try XCTUnwrap(g.home.house)
+        let stall = try XCTUnwrap(g.market?.stations.first { $0.merchant != nil }), away = buildingPoint(house.plan, 0.5, -1.4)
+        func enters() { put(g, away, facing: buildingPoint(house.plan, 0.5, -3)); run(g, 6) }
+        func comes() { put(g, Vec2(stall.approach.x, stall.approach.z), facing: Vec2(stall.x, stall.z)); run(g, 1) }
+        enters()
+        g.home.set(23)
+        run(g, 6)
+        let taken = objects.items.filter(\.isBroken)
+        XCTAssertGreaterThan(taken.count, 60)
+        comes()
+        XCTAssertEqual(taken.filter { $0.body != nil }.count, 0, "taken in, and yet solid")
+        enters()
+        g.home.set(9)
+        run(g, 90, until: { objects.items.allSatisfy { !$0.isBroken } })
+        for _ in 0..<2 {
+            comes()
+            XCTAssertEqual(Set(objects.current.map(\.index)).count, objects.current.count, "twice in the engine")
+            enters()
+        }
+    }
+
     func testAClosedStallSaysWhenItOpens() throws {
         let g = try GameVillageTests.game(begins: false)
         g.visit(resume: false, now: 1)

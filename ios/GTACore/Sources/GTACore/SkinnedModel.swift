@@ -349,6 +349,15 @@ public final class SkinnedModel {
     }
 }
 
+extension Mat4 {
+    /// A joint matrix without what its lowest row takes along of a robe (`SkinnedModel.jointMatrices`), for whoever multiplies it.
+    var withoutCloth: Mat4 {
+        var m = self
+        (m.c0.w, m.c2.w) = (0, 0)
+        return m
+    }
+}
+
 /// The hero was delivered looking along +Z, and the body turns him to the north. The four were delivered the other way round.
 private func faceSouth(_ nodes: inout [Rig.Node]) {
     let rig = Rig(nodes)
