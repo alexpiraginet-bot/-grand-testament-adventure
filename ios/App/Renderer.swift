@@ -30,6 +30,10 @@ struct FrameState {
     var animals: [AnimalPicture]
     /// Those who were called or are at their nets, and the nets, the boat and the water around them.
     var friends: [Disciple] = [], calling: Calling.Picture?
+    /// The people of a mission, with the cords of what they carry.
+    var stage = StagePicture()
+    /// The light of the moment in which he heals: where, and how strong, 0...1.
+    var grace: (at: Point3, strength: Double)?
     /// The winch of the well while he works there.
     var winch: WellDraw.Rig?
     /// The lever of the mill that he holds.
@@ -230,9 +234,16 @@ struct FrameState {
         let place = Vec2(s.hero.position.x, s.hero.position.z), glow = Hearths.glow(day, time: s.time)
         u.glow = light(glow, 0)
         halos = assets.hearths.pierHalos(glow.z, hero: place)
-        if let fire = assets.hearths.light(s.life, hero: place, time: s.time) {
+        let fire = assets.hearths.light(s.life, hero: place, time: s.time, stands: s.stage.lamps)
+        if let fire {
             u.lamp = light(fire.at, fire.strength)
             halos.append(fire.halo)
+        }
+        if let grace = s.grace, grace.strength > 0.004 {
+            // Soft, from above both of them, so that it lies on the faces as on the hands and burns on neither. By day it is hardly
+            // seen, and close to a lamp that burns there is no need of it.
+            let at = grace.at.float3, away = fire.map { hypot(Double($0.at.x - at.x), Double($0.at.z - at.z)) } ?? 9
+            u.grace = light(at + Float3(0, 0.78, 0), Float(1.15 * grace.strength * smoothstep(away, 1.2, 2.8)))
         }
         let soil = assets.soil
         u.soil = Float4(Float(soil.x), Float(soil.z), Float(soil.width), Float(soil.depth))
@@ -300,8 +311,8 @@ struct FrameState {
 
     private func write(_ s: FrameState) {
         let street = s.people, crew = s.crew, yards = s.region?.yards
-        people.write((s.calling?.people ?? []) + (crew?.drawn ?? []) + (yards?.people ?? []) + street.drawn, frame: index) { id in
-            if let joints = s.calling?.joints[id] { return joints }
+        people.write(s.stage.people + (s.calling?.people ?? []) + (crew?.drawn ?? []) + (yards?.people ?? []) + street.drawn, frame: index) { id in
+            if let joints = s.stage.joints[id] ?? s.calling?.joints[id] { return joints }
             return (id < 0 ? crew?.joints(of: id) : id >= LakeQuays.firstPerson ? yards?.joints(of: id) : street.joints(of: id)) ?? []
         }
     }
@@ -310,7 +321,7 @@ struct FrameState {
         assets.village.rewrite((assets.loose.follow(s.objects.takeChanges(), s.objects) + well.follow(s, frame: index)).map { ($0.index, $0.instance) })
         let now = assets.loose.drawn(s.objects, hero: Vec2(s.hero.position.x, s.hero.position.z), detail: settings.detail, limit: Self.maxMoved)
         let hero = Vec2(s.hero.position.x, s.hero.position.z)
-        let homes = assets.hearths.drawn(s.life, hero: hero, time: s.time, range: 39 * settings.detail, limit: Self.maxMoved - now.instances.count, lever: s.lever)
+        let homes = assets.hearths.drawn(s.life, hero: hero, time: s.time, range: 39 * settings.detail, limit: Self.maxMoved - now.instances.count, lever: s.lever, stands: s.stage.lamps)
         var all = now.instances + homes.instances
         moved = now.runs + homes.runs.map { $0.after(now.instances.count) }
         if let work = s.work, let shapes = assets.crafts {
@@ -348,7 +359,9 @@ struct FrameState {
         }
         all.withUnsafeBytes { if $0.count > 0 { memcpy(buffer.contents() + Self.movedOffset, $0.baseAddress!, $0.count) } }
         ripples = s.net?.ripples
-        let net = ((s.net?.cords ?? []) + (s.calling?.nets ?? []) + s.boats.ropes + (s.sail?.sheets ?? [])).prefix(Self.maxCords)
+        var lines = s.stage.cords
+        for more in [s.net?.cords, s.calling?.nets, s.boats.ropes, s.sail?.sheets] { lines += more ?? [] }
+        let net = lines.prefix(Self.maxCords)
         let light = SIMD4<Float>(repeating: Float(s.boats.light)), tint = s.shore.tint
         foam.removeAll(keepingCapacity: true)
         var room = Self.maxWake

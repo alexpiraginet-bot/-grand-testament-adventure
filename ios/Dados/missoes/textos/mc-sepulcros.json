@@ -1,0 +1,29 @@
+{
+ "id": "mc-sepulcros",
+ "ref_pt": "Marcos 5:1–20",
+ "versiculos": {
+  "Mark.5.1": "E chegaram ao outro lado do mar, à terra dos Gadarenos.",
+  "Mark.5.2": "Assim que Jesus saiu do barco, veio das sepulturas ao seu encontro um homem com um espírito imundo,",
+  "Mark.5.3": "que morava nas sepulturas, e nem mesmo com correntes conseguiam prendê-lo;",
+  "Mark.5.4": "pois muitas vezes fora preso com grilhões e correntes; mas as correntes eram por ele feitas em pedaços, os grilhões eram esmigalhados, e ninguém o conseguia controlar.",
+  "Mark.5.5": "E sempre dia e noite andava gritando pelos montes e pelas sepulturas, e ferindo-se com pedras.",
+  "Mark.5.6": "Quando ele viu Jesus de longe, correu e prostrou-se diante dele.",
+  "Mark.5.7": "E gritou em alta voz: Que tenho eu contigo Jesus, Filho do Deus Altíssimo? Imploro-te por Deus que não me atormentes.",
+  "Mark.5.8": "(Pois Jesus havia lhe dito: “Sai deste homem, espírito imundo”.)",
+  "Mark.5.9": "Então perguntou-lhe: Qual é o teu nome? E respondeu: Legião é o meu nome, porque somos muitos.",
+  "Mark.5.10": "E rogava-lhe muito que não os expulsasse daquela terra.",
+  "Mark.5.11": "Havia ali perto dos montes uma grande manada de porcos pastando.",
+  "Mark.5.12": "E todos aqueles demônios rogaram-lhe, dizendo: Manda-nos para aqueles porcos, para que entremos neles.",
+  "Mark.5.13": "Imediatamente Jesus lhes permitiu. Então aqueles espíritos imundos saíram para entrar nos porcos; e a manada lançou-se abaixo no mar; (eram quase dois mil) e afogaram-se no mar.",
+  "Mark.5.14": "Os que apascentavam os porcos fugiram, e avisaram na cidade e nos campos; e as pessoas foram ver o que havia acontecido.",
+  "Mark.5.15": "Então aproximaram-se de Jesus, e viram o endemoninhado sentado, vestido, e em sã consciência o que tivera a legião; e ficaram apavorados.",
+  "Mark.5.16": "E os que haviam visto contaram-lhes o que acontecera ao endemoninhado, e sobre os porcos.",
+  "Mark.5.17": "Então começaram a rogar-lhe que saísse do território deles.",
+  "Mark.5.18": "Quando Jesus entrava no barco, o que fora endemoninhado rogou-lhe que estivesse com ele.",
+  "Mark.5.19": "Jesus se recusou, porém lhe disse: Vai para a tua casa, aos teus, e anuncia-lhes quão grandes coisas o Senhor fez contigo, e como teve misericórdia de ti.",
+  "Mark.5.20": "Então ele foi embora, e começou a anunciar em Decápolis quão grandes coisas Jesus havia feito com ele; e todos se admiravam."
+ },
+ "fonte_texto": "Bíblia Livre (BLIVRE), CC BY 4.0 BR",
+ "texto_sha256": "99b62593c3cc6387bbd4aa6aff11103a5c3f5bda87d6257155bdb6576e3e1231",
+ "alteracao": "colchetes da BLIVRE retirados e espaços junto à pontuação acertados; as palavras ficam"
+}

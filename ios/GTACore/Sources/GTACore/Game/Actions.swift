@@ -10,6 +10,9 @@ extension GameSimulation {
         if target.action.isAnimal != true { animals?.bond.dismiss() }
         switch target.action {
         case .call: return true
+        case .scene(let id):
+            episodes?.use(id)
+            focus = nil
         case .teach: teaching = true
         case .openDoor(let id), .closeDoor(let id):
             if life.toggleDoor(id, hero.pos) {
@@ -133,7 +136,14 @@ extension GameSimulation {
     /// What he can do here, with the people of the lake. The basket within reach comes first, an offer of help comes last.
     func candidates() -> [ActionTarget] {
         neighbours?.look(waterContext, ride?.others, time: time)
-        if let list = exclusive() { return list }
+        if care.isActive { return [] }
+        let scene: (first: [ActionTarget], last: [ActionTarget]) = hasFreeHands && !draw.isActive ? episodes?.targets() ?? ([], []) : ([], [])
+        if let list = exclusive() { return scene.first + list + scene.last }
+        return scene.first + around() + scene.last
+    }
+
+    /// Everything that is not of a mission.
+    private func around() -> [ActionTarget] {
         var list = ashore()
         guard let neighbours, list.first?.action != .call else { return list }
         func over(_ action: Action, _ label: String, _ at: Vec2, _ y: Double, _ kind: ActionTarget.Kind) -> ActionTarget {
@@ -171,7 +181,7 @@ extension GameSimulation {
         guard motion.standing, missions.phase != .line, story?.isSpeaking != true else { return [] }
         if missions.phase == .play, case .call(let at, let radius, _) = world.goals[missions.mission], distance(hero.pos, at) <= radius { return [here(.call, "Chamar")] }
         let wet = motion.depth > 0
-        var targets = story?.offersTeaching == true ? [here(.teach, Teaching.action)] : []
+        var targets = story?.offersTeaching == true && episodes?.isRunning != true ? [here(.teach, Teaching.action)] : []
         if wet && motion.depth <= 0.82 && life.bag.water < Satchel.limit { targets.append(here(.fillAtShore, "Encher cantil")) }
         if pace < 0.16, talk.current == nil, !carrying, fishing?.isActive != true, skipping.canStart(hero.pos, feet: feet, yaw: yaw) {
             targets.append(here(.skipStone, StoneSkipping.action))

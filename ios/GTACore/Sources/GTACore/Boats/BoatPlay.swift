@@ -4,7 +4,7 @@ import Foundation
 
 /// A boat, a boarding place or a fisherman on the map.
 public struct LakeMark: Equatable, Sendable {
-    public enum Kind: Sendable { case vessel, board, dock, fisher, mount, port, town, home }
+    public enum Kind: Sendable { case vessel, board, dock, fisher, mount, port, town, home, mission, need }
     public let kind: Kind
     public let pin: MapPin
     /// What can be done there.

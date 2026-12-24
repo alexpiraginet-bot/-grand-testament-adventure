@@ -34,6 +34,7 @@ struct Frame {
     float4 moon;         // the same for the night
     float4 doorway;      // where the light of the day enters the room he is in, and its strength
     float4 daylight;     // its colour
+    float4 grace;        // the soft light over an act of care, and its strength
 };
 
 /// At ten kilometres from the village a float has steps of one millimetre. Both matrices start at `origin`, near the eye.
@@ -173,13 +174,16 @@ static float3 throughDoor(float3 albedo, float3 n, float3 world, constant Frame 
     return albedo / M_PI_F * f.daylight.rgb * (f.doorway.w * saturate(dot(n, l / d) * 0.7 + 0.3) * pow(d, -1.4f));
 }
 
-/// The fire of the room, as the point light of src/village-furnishings.ts: nothing beyond 4.6 m. By day also the passage.
-static float3 hearth(float3 albedo, float3 n, float3 world, constant Frame &f) {
-    float3 day = throughDoor(albedo, n, world, f);
-    if (f.lamp.w <= 0) return day;
-    float3 l = f.lamp.xyz - world;
+/// The fire of the room, as the point light of src/village-furnishings.ts: nothing beyond 4.6 m.
+static float3 flame(float4 fire, float3 albedo, float3 n, float3 world) {
+    if (fire.w <= 0) return 0;
+    float3 l = fire.xyz - world;
     float d = max(length(l), 0.1), fade = saturate(1 - pow(d / 4.6f, 4.0f));
-    return day + albedo / M_PI_F * float3(1, 0.3712, 0.0823) * (f.lamp.w * saturate(dot(n, l / d)) * pow(d, -1.83f) * fade * fade);
+    return albedo / M_PI_F * float3(1, 0.3712, 0.0823) * (fire.w * saturate(dot(n, l / d)) * pow(d, -1.83f) * fade * fade);
+}
+/// The fire of the room and the soft light over an act of care. By day also the passage.
+static float3 hearth(float3 albedo, float3 n, float3 world, constant Frame &f) {
+    return throughDoor(albedo, n, world, f) + flame(f.lamp, albedo, n, world) + flame(f.grace, albedo, n, world);
 }
 
 /// The air of the lake: haze over the hills and, by day, the dust of the streets, which glows towards the sun.

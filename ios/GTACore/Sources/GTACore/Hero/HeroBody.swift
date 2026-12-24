@@ -40,6 +40,8 @@ public struct HeroPoseState {
     public var heave: Heave?
     /// On the bed of his house.
     public var lying: Lying?
+    /// His hand on somebody, or a gesture of his arms.
+    public var care: CareHold?
     /// How loud he is just now, 0…1, and the place in the world he looks at.
     public var speech = 0.0, gaze: Point3?
     /// The air around him, metres a second, for his clothes.
@@ -72,7 +74,7 @@ public final class HeroBody {
     let gait: RecordedGait?
     private var heading: Double?
     private let motion: MotionPose?, skip: SkippingPose?, polite: PolitePose?, home: DomesticPose?
-    private let saddle: RidingPose?, well: WellPose?, petting: PettingPose?, heave: HeavePose?, sleep: SleepPose?
+    private let saddle: RidingPose?, well: WellPose?, petting: PettingPose?, care: CarePose?, heave: HeavePose?, sleep: SleepPose?
     /// Only the bodies of the character workshop have joints in their clothes and in their face.
     private let cloth: ClothChains?, face: Face?
     private let named: (ankles: [Joint], balls: [Joint], wrists: [Joint], knuckles: [Joint], head: Joint, neck: Joint, hips: Joint)
@@ -116,6 +118,7 @@ public final class HeroBody {
         saddle = RidingPose(rig)
         well = WellPose(rig)
         petting = PettingPose(rig)
+        care = CarePose(rig)
         heave = HeavePose(rig)
         sleep = SleepPose(rig)
         // The recorded walk starts from how he stands in the end, with his posture.
@@ -160,6 +163,7 @@ public final class HeroBody {
         // From the last layer to the first, each gives back what it found. The rider and the heave also moved the root.
         sleep?.restore()
         heave?.restore()
+        care?.restore()
         well?.restore()
         petting?.restore()
         saddle?.restore()
@@ -186,6 +190,7 @@ public final class HeroBody {
         well?.apply(s.well)
         well?.brace(s.kerb)
         petting?.apply(s.petting)
+        care?.apply(s.care)
         heave?.apply(s.heave)
         sleep?.apply(dt, s.lying)
         // The clothes follow what the body did, the eyes where the head came to.

@@ -193,6 +193,11 @@ enum Resource {
         catch { throw LoadError("Falta um arquivo do jogo: \(path)") }
     }
 
+    /// The missions of the open world. One whose files break a rule is not in the list, and the rest of the game goes on.
+    static func missions() -> [Episode] {
+        Episode.all(in: Bundle.main.bundleURL.appendingPathComponent("missoes").resolvingSymlinksInPath()) { print("Missão fora do jogo: \($0)") }
+    }
+
     /// The private hero, checked against a public list. No file means no hero, never another body. Who builds the app brings it with
     /// ios/tools/importar-corpo.mjs.
     static func hero(_ tier: QualityTier) throws -> Data {

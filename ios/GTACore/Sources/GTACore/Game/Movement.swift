@@ -9,7 +9,7 @@ extension GameSimulation {
     /// Nothing in his hands and nothing that he is in the middle of.
     var isIdle: Bool {
         hasFreeHands && ride?.isActive != true && !carrying && fishing?.isActive != true && !skipping.isBusy
-            && !cruise.isActive && (animals.map { !$0.trip.isActive && $0.care.walkSpeed == nil && !$0.care.isGesturing } ?? true)
+            && !cruise.isActive && !care.isActive && (animals.map { !$0.trip.isActive && $0.care.walkSpeed == nil && !$0.care.isGesturing } ?? true)
     }
     /// On a ladder or on a roof. The street below neither blocks nor greets him.
     var isAboveStreet: Bool { ride?.isActive != true && animals?.trip.isActive != true && roofs.isAbove }
@@ -25,6 +25,7 @@ extension GameSimulation {
         let jump = input.jump && hasFreeHands && !motion.climbing && !roofs.ascent.isActive
         let manual = jump || hypot(input.moveX, input.moveY) > 0.08, street = isInStreet, bond = animals?.bond
         if input.lookX != 0 || input.lookY != 0 { bond?.dismiss() }
+        if manual && care.isActive { care.interrupt() }
         draw.prepare(dt, allowed: street && motion.standing, manual: manual, jump: jump)
         bond?.prepare(dt, allowed: street && motion.standing && visit?.isActive != true && !draw.isBusy, manual: manual)
         visit?.prepare(dt, allowed: street && bond?.isActive != true, manual: manual)
@@ -57,6 +58,15 @@ extension GameSimulation {
             pilot(dt, draw.advance(hero, y: motion.y, dt))
         } else if let bond, bond.isActive {
             pilot(dt, bond.advance(hero, dt))
+        } else if care.leads {
+            pilot(dt, care.drive(hero.pos))
+            // Whoever stands before him on the way to somebody sick steps aside.
+            pressing = care.heldUp(hero.pos) == nil ? 0 : pressing + dt
+            if pressing >= 0.3, let way = care.heldUp(hero.pos) {
+                pressing = 0
+                _ = stage?.press(hero.pos, way)
+                if let bump = people?.crowd.press(hero.pos, way.x, way.z, height: motion.y) { meet(bump) }
+            }
         } else if cruise.isActive {
             stride(dt)
         } else if let bed, bed.isActive {
@@ -81,6 +91,7 @@ extension GameSimulation {
         pace = distance(before, hero.pos) / dt
         if let ride, ride.isActive, !ride.isCrossing { pace = ride.deck.isActive ? ride.deck.speed : 0 }
         if isSteppingOnRungs || (animals?.trip.mount ?? 0) > 0 { pace = 0 }
+        care.update(dt, hero: hero, y: motion.y, pace: pace)
         if let bond, bond.waiting != nil, pace < 0.08, isInStreet, motion.standing { bond.look(hero, dt) }
         if missions.phase == .line, pace < 0.06 {
             let goal = calling?.framed?.at ?? world.goals[missions.mission].at
@@ -99,6 +110,7 @@ extension GameSimulation {
         pressing += dt
         if pressing < 0.4 { return }
         pressing = 0
+        if stage?.press(hero.pos, Vec2(drive.x / wish, drive.z / wish)) == true { return }
         if let bump = crowd.press(hero.pos, drive.x / wish, drive.z / wish, height: motion.y) { meet(bump) }
     }
 
@@ -123,14 +135,14 @@ extension GameSimulation {
         space.riser = { physics.riserAt($0, $1, feetY: $2) }
         space.wave = { [unowned self] in self.waterHeight($0, $1) }
         let edge: (Double, Double) -> Bool = { !terrain.inside($0, $1, margin: Self.margin) }
-        let animals = animals, speaks = playing && hasFreeHands
+        let animals = animals, speaks = playing && hasFreeHands, stage = stage, tended = care.plan?.who
         space.move = { [unowned self] p, dx, dz, y, standing in
             if standing && motion.standing { objects?.touch(p, feet: y, vx: motion.vx, vz: motion.vz) }
             let herd = physics.isAboveStreet(p, y) ? nil : animals
             let feet = AnimalSpace.Feet(y: y, isStanding: standing, vy: motion.vy, speed: hypot(motion.vx, motion.vz), gravity: motion.gravity)
             let bend: (Vec2) -> Vec2 = { herd?.pass(p, dx: $0.x, dz: $0.z, feet) ?? $0 }
             let other: (Double, Double) -> Bool = { x, z in
-                if edge(x, z) || herd?.space.blocks(x, z, from: p, feet) == true || region?.holds(x, z, from: p, feet: y, world.ports, ride) == true { return true }
+                if edge(x, z) || herd?.space.blocks(x, z, from: p, feet) == true || region?.holds(x, z, from: p, feet: y, world.ports, ride) == true || stage?.blocks(x, z, from: p, but: tended) == true { return true }
                 guard let quay else { return false }
                 return quay.hull(x, z, from: p) || quay.height(x, z) > y + (standing ? bodyStep : 0.001) || quay.steep(x, z, from: p, limit: y + bodyStep)
             }

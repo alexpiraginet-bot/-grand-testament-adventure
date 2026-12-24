@@ -37,7 +37,7 @@ extension GameSimulation {
     func keepBed() {
         guard let bed, let house = home.house?.id else { return }
         // Blown out once it is down, for good.
-        if bed.lampLight == 0 && life.lamps.contains(house) { life.setLamp(house, false) }
+        if bed.lampLight == 0 && life.lamps.contains(house) { life.light(house, false) }
         guard bed.hasFallenAsleep else { return }
         bed.hasFallenAsleep = false
         fallAsleep()

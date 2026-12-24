@@ -30,7 +30,7 @@ final class ToqueTests: XCTestCase {
         app.launch()
         XCTAssert(app.buttons["menu"].waitForExistence(timeout: 120), "the world did not load")
         app.buttons["menu"].tap()
-        for page in ["Jornada", "Bíblia", "Ofícios", "Ajustes", "Mapa"] {
+        for page in ["Jornada", "Missões", "Bíblia", "Ofícios", "Ajustes", "Mapa"] {
             let tab = app.buttons["aba-\(page)"]
             XCTAssert(tab.waitForExistence(timeout: 10), page)
             tab.tap()
@@ -43,6 +43,26 @@ final class ToqueTests: XCTestCase {
         XCTAssert(app.buttons["Remover marca"].waitForExistence(timeout: 10))
         app.buttons["fechar"].tap()
         XCTAssert(app.buttons["pular"].waitForExistence(timeout: 10))
+    }
+
+    /// Any mission can be opened from its page, and left again.
+    @MainActor func testAMissionOpensFromItsPageAndCanBeLeft() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-diagnostico-sem-heroi", "-qualidade", "0"]
+        app.launch()
+        XCTAssert(app.buttons["menu"].waitForExistence(timeout: 120), "the world did not load")
+        app.buttons["menu"].tap()
+        app.buttons["aba-Missões"].tap()
+        let play = app.buttons["jogar-mc-sogra"]
+        XCTAssert(play.waitForExistence(timeout: 10))
+        play.tap()
+        XCTAssert(app.descendants(matching: .any)["Vá com Simão até a casa dele"].firstMatch.waitForExistence(timeout: 20))
+        app.buttons["menu"].tap()
+        app.buttons["aba-Missões"].tap()
+        let leave = app.buttons["deixar-missao"]
+        XCTAssert(leave.waitForExistence(timeout: 10))
+        leave.tap()
+        XCTAssertFalse(leave.waitForExistence(timeout: 2))
     }
 
     @MainActor func testMissingHeroIsAnErrorWithRetryAndNoSubstitute() throws {

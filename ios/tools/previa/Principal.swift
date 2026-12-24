@@ -21,6 +21,8 @@ import SwiftUI
         var intervalo: Double?
         var largura, altura: Int?
         var missao: Int?
+        /// A mission and one of its steps, everything before it done: "mc-sogra:4".
+        var episodio: String?
         /// The camera of a film: time after the start, eye and target as x, height over the ground, z, and the field of view in degrees.
         var camera: [[Double]]?
         /// The marks of the camera are measured from him, in the axes of the world.

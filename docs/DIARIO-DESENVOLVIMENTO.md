@@ -1770,3 +1770,22 @@ A cena da rua, no nível alto, tem 1,7 milhão de triângulos visíveis: acima d
 - **Refeito:** a primeira filmagem "de frente" e "de costas" tinha a câmera no lugar errado, e numa delas dentro de uma parede.
 - **Falta:** a ponta de trás do manto abria em tiras num momento do passo; rever em filme. Alex ainda não avaliou o andar novo. Em iPhone físico: **sem medição**.
   Horas e tokens: **sem medição**.
+## 23/12/2026 · iPhone em Swift: a base das missões e a primeira inteira (Claude, ramo `claude/ios-missoes`)
+
+Pedido de Alex: de 10 a 15 fases bem completas de Jesus, e poder curar doentes e libertar endemoniados também no dia a dia, no mundo aberto. Esta etapa
+fez a base e **uma** missão. As outras catorze e as curas nas ruas ainda não existem.
+
+- **Versículos:** `ios/tools/gerar-missoes.py` copia as quinze passagens de Marcos da Bíblia Livre, com o hash da fonte conferido. O jogo recusa um trecho
+  que não esteja no versículo, e recusa fala inventada com o nome de Jesus.
+- **Missões em dados:** cada uma é um JSON com lugares, passos, pessoas e textos. Há dezesseis tipos de passo, entre eles acompanhar, conduzir, abrir
+  caminho, cuidar, levantar, levar, navegar e escolher. O andamento fica salvo no meio. Quem escreve começa por `ios/MISSOES.md`.
+- **Gente de cena:** com os mesmos corpos da rua, posturas em código, multidão que se abre, maca com quatro carregadores e lâmpadas.
+- **As mãos de Jesus:** pôr a mão, tomar pela mão e erguer, ordenar, abençoar, partir o pão e orar, sempre ereto. Medido no corpo real, ao erguer a mulher:
+  os punhos ficam a no máximo 9,6 cm um do outro em 103 quadros. A câmera vai para o lado nesse momento e volta quando a pessoa mexe nela.
+- **Marcos 1:29-34, "A cidade à porta":** da rua de manhã à lâmpada da noite, jogada inteira por teste em cerca de quatro minutos de jogo.
+- **O que foi refeito:** ele se levantava antes da mão dela chegar; no aperto da multidão ficava preso ou tocava de longe, e agora contorna e as pessoas dão
+  passagem; a luz da cura queimava as mãos; para ordenar, ficava a dois metros e pequeno na tela, e agora chega frente a frente; uma lâmpada foi posta dentro
+  da parede, e o teste de todas as missões passou a recusar isso.
+- **Limites:** com a porta aberta para dentro, a câmera fica colada quando ele encosta na folha (o cálculo da câmera da casa não mudou nesta etapa). Os menus só tiveram os tipos conferidos.
+
+Imagens desta etapa: prévia neste PC. Em iPhone físico: **sem medição**. Horas e tokens: **sem medição**.

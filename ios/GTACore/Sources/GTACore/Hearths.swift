@@ -4,6 +4,8 @@ import Foundation
 
 public final class Hearths {
     private enum Shape: String, CaseIterable { case rotor, lever, flame, embers, kernels }
+    /// The stand of a lamp, which the houses have in fixed places and a scene puts where it needs one.
+    private let stand: Int?
     private struct Mount { let house: Int, kind: Fixture.Kind, x, y, z, rot: Double }
 
     /// A round glow that always faces the camera. Same layout as `Halo` in Shaders.metal.
@@ -25,6 +27,7 @@ public final class Hearths {
         }
         guard found.count == Shape.allCases.count else { throw SceneryError.damaged("fogo e moinho") }
         chunks = found
+        stand = s.chunks.firstIndex { $0.name == "Casa / lamp" }
         piers = s.quay.lamps.map { Float3(Float($0[0]), Float($0[1]), Float($0[2])) }
         mounts = homes.flatMap { h in
             h.fixtures.filter { [.mill, .oven, .lamp].contains($0.kind) }.map { f in
@@ -46,7 +49,7 @@ public final class Hearths {
     }
 
     /// Everything within `range`, chunk by chunk, for the list that is written in every frame. `lever` is the one he holds, and where it points.
-    public func drawn(_ life: Household, hero: Vec2, time: Double, range: Double, limit: Int, lever held: (house: Int, axis: Point3)? = nil) -> (instances: [SceneryInstance], runs: [LoosePieces.Run]) {
+    public func drawn(_ life: Household, hero: Vec2, time: Double, range: Double, limit: Int, lever held: (house: Int, axis: Point3)? = nil, stands: [StageLamp] = []) -> (instances: [SceneryInstance], runs: [LoosePieces.Run]) {
         var lists: [Shape: [SceneryInstance]] = [:]
         func put(_ shape: Shape, _ m: Mount, up: Double, out: Double = 0, turn: Double, scale: Double = 1) {
             var i = SceneryInstance(x: Float(m.x + sin(m.rot) * out), y: Float(m.y + up), z: Float(m.z + cos(m.rot) * out), turn: Float(remainder(turn, 2 * .pi)))
@@ -75,6 +78,12 @@ public final class Hearths {
             }
         }
         var all: [SceneryInstance] = [], runs: [LoosePieces.Run] = []
+        let near = stands.filter { hypot($0.at.x - hero.x, $0.at.z - hero.z) < range }.map(Self.mount)
+        for m in near { put(.flame, m, up: 0.797, turn: m.rot, scale: Self.flicker(m, time)) }
+        if let stand, !near.isEmpty {
+            all = near.prefix(limit).map { SceneryInstance(x: Float($0.x), y: Float($0.y), z: Float($0.z), turn: Float(remainder($0.rot, 2 * .pi))) }
+            runs.append(LoosePieces.Run(chunk: stand, instances: 0..<all.count))
+        }
         for shape in Shape.allCases {
             let list = (lists[shape] ?? []).prefix(max(0, limit - all.count))
             if list.isEmpty { continue }
@@ -84,11 +93,15 @@ public final class Hearths {
         return (all, runs)
     }
 
-    /// The nearest fire of the house he is in. It never shines through the walls of another one.
-    public func light(_ life: Household, hero: Vec2, time: Double) -> (at: Float3, strength: Float, halo: Halo)? {
-        guard let here = life.physics.home(at: hero)?.id else { return nil }
+    private static func mount(_ l: StageLamp) -> Mount { Mount(house: -1, kind: .lamp, x: l.at.x, y: l.at.y, z: l.at.z, rot: .pi - l.heading) }
+
+    /// The nearest fire of the house he is in. It never shines through the walls of another one. Outside only the lamps of a scene count.
+    public func light(_ life: Household, hero: Vec2, time: Double, stands: [StageLamp] = []) -> (at: Float3, strength: Float, halo: Halo)? {
+        let home = life.physics.home(at: hero)?.id
+        let near = stands.filter { hypot($0.at.x - hero.x, $0.at.z - hero.z) < 9 && life.physics.home(at: Vec2($0.at.x, $0.at.z))?.id == home }.map(Self.mount)
+        guard let here = home ?? (near.isEmpty ? nil : -1) else { return nil }
         let baking = life.job.map { $0.house == here && $0.kind == .oven } ?? false, burning = life.lamps.contains(here)
-        let lit = mounts.filter { $0.house == here && (($0.kind == .lamp && burning) || ($0.kind == .oven && baking)) }
+        let lit = mounts.filter { $0.house == here && (($0.kind == .lamp && burning) || ($0.kind == .oven && baking)) } + near
         func away(_ m: Mount) -> Double { hypot(m.x - hero.x, m.z - hero.z) }
         guard let m = lit.min(by: { away($0) < away($1) }) else { return nil }
         let wick = m.kind == .lamp, out = wick ? 0 : 0.48, up = (wick ? 0.797 : 0.21) + 0.08

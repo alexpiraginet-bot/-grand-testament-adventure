@@ -1,0 +1,17 @@
+{
+ "id": "mc-sinagoga",
+ "ref_pt": "Marcos 1:21–28",
+ "versiculos": {
+  "Mark.1.21": "Eles entraram em Cafarnaum; e assim que chegou o sábado, Jesus entrou na sinagoga e começou a ensinar.",
+  "Mark.1.22": "E ficavam admirados com o seu ensinamento, pois, diferentemente dos escribas, ele os ensinava como quem temautoridade.",
+  "Mark.1.23": "E havia na sinagoga deles um homem com um espírito imundo, que gritou,",
+  "Mark.1.24": "dizendo: Ah, que temos contigo, Jesus Nazareno? Vieste para nos destruir? Bem sei quem és: o Santo de Deus.",
+  "Mark.1.25": "Jesus o repreendeu, dizendo: Cala-te, e sai dele.",
+  "Mark.1.26": "E o espírito imundo, provocando convulsão nele, e gritando em alta voz, saiu dele.",
+  "Mark.1.27": "Assim todos ficaram admirados, e perguntavam entre si: Que é isto? Que novo ensinamento é este que, com autoridade, ordena até aos espíritos imundos, e eles lhe obedecem?",
+  "Mark.1.28": "E logo sua fama se espalhou por toda a região da Galileia."
+ },
+ "fonte_texto": "Bíblia Livre (BLIVRE), CC BY 4.0 BR",
+ "texto_sha256": "99b62593c3cc6387bbd4aa6aff11103a5c3f5bda87d6257155bdb6576e3e1231",
+ "alteracao": "colchetes da BLIVRE retirados e espaços junto à pontuação acertados; as palavras ficam"
+}

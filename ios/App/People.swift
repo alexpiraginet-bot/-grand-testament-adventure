@@ -56,7 +56,7 @@ struct PeopleAssets {
         }
         let each = fine ? 4 : 2
         figures = Dictionary(uniqueKeysWithValues: try cast.enumerated().map { i, spec in
-            let levels = try meshes[i]!.get().map { l in try l.map { (body: try upload($0.body), face: try upload($0.face)) } }
+            let levels = try meshes[i]!.get().map { l in try l.map { (body: try upload($0.body.hemmed(spec.rig)), face: try upload($0.face)) } }
             return (spec.id, Figure(male: spec.rig.male, height: spec.rig.height, levels: levels, body: pictures[i * each], face: pictures[i * each + 1],
                                     normal: fine ? pictures[i * each + 2] : flat, orm: fine ? pictures[i * each + 3] : blank, tones: spec.tones))
         })

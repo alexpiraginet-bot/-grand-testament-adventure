@@ -408,6 +408,14 @@ public final class VillagePhysics {
 
     public var openDoors: [Int] { homes.map(\.id).filter { doors[$0]?.open == true } }
 
+    /// The leaf stands open or shut at once, for a scene that begins there.
+    func set(_ id: Int, open: Bool) {
+        guard let door = doors[id] else { return }
+        moving.removeAll { $0 === door }
+        (door.open, door.moving, door.fraction) = (open, false, open ? 1 : 0)
+        door.leaf.assign(doorPose(door.home, door.fraction))
+    }
+
     public func restore(open: [Int]? = nil) {
         let state = open.map(Set.init) ?? initialOpen
         moving = []

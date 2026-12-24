@@ -138,7 +138,8 @@ public final class Household {
     /// The hour of the village has gone on by itself.
     func follow(_ now: SunPeriod) { period = now }
 
-    func setLamp(_ house: Int, _ isLit: Bool) { if isLit { lamps.insert(house) } else { lamps.remove(house) } }
+    /// Somebody of a scene lights or puts out the lamp of a house.
+    func light(_ house: Int, _ isLit: Bool) { if isLit { lamps.insert(house) } else { lamps.remove(house) } }
 
     func rest() {
         period = period.next

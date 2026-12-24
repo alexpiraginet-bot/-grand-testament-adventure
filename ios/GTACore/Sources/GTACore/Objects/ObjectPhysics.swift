@@ -271,6 +271,34 @@ public final class ObjectPhysics {
 
     /// Takes it out of the list of its place, before it is put somewhere else.
     func forget(_ o: LooseObject) { cells[Self.key(Self.cell(o.position.x), Self.cell(o.position.z))]?.removeAll { $0 === o } }
+    /// A thing of this kind from somewhere far from him stands at a place from now on. nil when the world has none to spare.
+    func bring(_ kind: ObjectKind, to p: Vec2, y: Double, but hero: Vec2) -> Int? {
+        let whole = items.filter { $0.kind == kind && !$0.carried && !$0.anchored && !$0.isBroken }
+        // One that stops nobody where it stands now, when there is one. Otherwise its obstacle moves with it.
+        let light = whole.filter { $0.box == nil }, spare = light.isEmpty ? whole : light
+        guard let o = spare.max(by: { distance($0.ground, hero) < distance($1.ground, hero) }) else { return nil }
+        move(o, to: Point3(p, y: y + o.half.y + 0.01))
+        return o.index
+    }
+    /// Out of his hands and out of sight, back to where it belongs.
+    func putAway(_ i: Int) {
+        guard items.indices.contains(i) else { return }
+        if hands.carried == i { hands.forget() }
+        move(items[i], to: items[i].placement.center)
+    }
+    private func move(_ o: LooseObject, to p: Point3) {
+        if let body = o.body { world.remove(body); current.removeAll { $0 === o } } else {
+            let k = Self.key(Self.cell(o.position.x), Self.cell(o.position.z))
+            cells[k]?.removeAll { $0 === o }
+        }
+        o.body = nil
+        (o.primed, o.settled, o.carried, o.clearingHero) = (false, true, false, false)
+        (o.pending, o.water, o.sway) = (nil, nil, nil)
+        o.position = p
+        o.rotation = Rotation3(yaw: o.placement.angle)
+        moved(o)
+        store(o)
+    }
 
     /// It broke: nothing of it is left in the engine, nor in the way of the hero.
     func takeAway(_ o: LooseObject) {

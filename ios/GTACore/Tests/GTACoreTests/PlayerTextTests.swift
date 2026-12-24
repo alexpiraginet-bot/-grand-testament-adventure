@@ -20,6 +20,9 @@ final class PlayerTextTests: XCTestCase {
             for word in ["em preparação", "em desenvolvimento", "em breve", "provisóri", "nesta versão"] { XCTAssertFalse(text.lowercased().contains(word), text) }
         }
         XCTAssertEqual(PlayerText.settled("Siga a trilha até a margem do lago."), "Siga a trilha até a margem do lago.")
+        // The mission that it names is there, under that name.
+        let door = PlayerText.settled("Esta é a casa que o jogo escolheu para o versículo. A cena ainda está em preparação.")
+        XCTAssertTrue(door.contains("“\(try XCTUnwrap(MissionPlayer.book().first { $0.id == "mc-sogra" }).title)”"), door)
         // The sentences of the original source are all covered.
         for file in ["teaching-journey.ts", "teaching-bible.ts", "journey.ts"] {
             let source = String(decoding: try Repo.data("src/" + file), as: UTF8.self)

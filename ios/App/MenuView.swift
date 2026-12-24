@@ -2,11 +2,12 @@ import GTACore
 import SwiftUI
 
 enum MenuPage: String, CaseIterable, Identifiable {
-    case journey = "Jornada", map = "Mapa", bible = "Bíblia", crafts = "Ofícios", settings = "Ajustes"
+    case journey = "Jornada", missions = "Missões", map = "Mapa", bible = "Bíblia", crafts = "Ofícios", settings = "Ajustes"
     var id: Self { self }
     var symbol: String {
         switch self {
         case .journey: return "figure.walk"
+        case .missions: return "flag.fill"
         case .map: return "map.fill"
         case .bible: return "book.fill"
         case .crafts: return "basket.fill"
@@ -35,6 +36,7 @@ struct MenuView: View {
             Group {
                 switch model.page {
                 case .journey: scroll { JourneyPage(model: model) }
+                case .missions: scroll { MissionsPage(model: model) }
                 case .map: if let sheet = model.sheet { MapPage(model: model, sheet: sheet).padding(16) }
                 case .bible: scroll { BiblePage(model: model) }
                 case .crafts: scroll { CraftsPage(model: model) }
@@ -110,16 +112,10 @@ private struct JourneyPage: View {
             }
             if let route = j.errand { errand(route) }
             Panel {
-                Eyebrow("Episódios")
-                HStack {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("Casa de oração").font(.headline).foregroundStyle(Theme.ink)
-                        Text("Jerusalém · Mateus 21:12–13").font(.caption).foregroundStyle(Theme.muted)
-                    }
-                    Spacer()
-                    if model.isTempleDone { Text("Concluído").font(.caption.weight(.bold)).foregroundStyle(Theme.accent) }
-                }
-                Button(model.isTempleDone ? "Jogar de novo" : "Jogar episódio", action: model.enterTemple).buttonStyle(SecondaryButton()).accessibilityIdentifier("templo")
+                Eyebrow("Missões")
+                Text("\(model.missions.filter(\.isLived).count) de \(model.missions.count) passagens vividas").font(.headline).foregroundStyle(Theme.ink)
+                if let next = model.missions.first(where: { !$0.isLived }) { Text("Ainda por viver: \(next.title) · \(next.reference)").font(.callout).foregroundStyle(Theme.secondary) }
+                Button("Ver todas as missões") { model.page = .missions }.buttonStyle(SecondaryButton()).accessibilityIdentifier("ver-missoes")
             }
             HStack(spacing: 10) {
                 fact("\(model.foundPlaces.count) de \(j.places)", "Lugares encontrados")

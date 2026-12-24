@@ -36,6 +36,10 @@ public final class Disciple {
     var speed: Double { hypot(velocity.x, velocity.z) }
     var duty = Duty.working
     var gesture: HandGesture?
+    /// Something that a scene has him do instead of following.
+    public internal(set) var errand: Errand?
+    /// He is somewhere else in this scene, and nobody sees him.
+    public internal(set) var isAway = false
     var air = (weight: 0.0, vy: 0.0, land: 0.0)
     /// The leap from the boat.
     var leap: (from: Point3, to: Vec2, floor: Double)?
@@ -76,7 +80,8 @@ public final class Disciple {
         s.motion.depth = depth
         (s.motion.air, s.motion.vy, s.motion.land) = (air.weight, air.vy, air.land)
         if air.weight > 0 { s.motion.clearance = 0.4 }
-        s.gesture = speed < 0.2 ? gesture : nil
+        s.gesture = speed < 0.2 ? errand?.gesture ?? gesture : nil
+        if let errand { (s.motion.seat, s.care) = (errand.seat, errand.care) }
         joints = body.pose(min(sinceDrawn, 0.1), s)
         sinceDrawn = 0
     }
