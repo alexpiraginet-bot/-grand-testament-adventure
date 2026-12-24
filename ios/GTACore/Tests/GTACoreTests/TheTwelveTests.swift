@@ -63,9 +63,9 @@ final class TheTwelveTests: XCTestCase {
         try bread(q)
     }
 
-    private func call(_ p: MissionPlayer, _ list: [(String, String)]) throws {
+    private func call(_ p: MissionPlayer, _ list: [(String, String)], runs: Bool = false) throws {
         for (name, id) in list {
-            XCTAssertTrue(p.go(to: p.who(id).pos, within: 2.3, seconds: 120), "\(name) \(p.where)")
+            XCTAssertTrue(p.go(to: p.who(id).pos, within: 2.3, seconds: 120, runs: runs), "\(name) \(p.where)")
             p.press("Chamar " + name)
             XCTAssertTrue(p.run(12) { p.heard.last?.voice == id }, "\(name) answers \(p.where)")
         }
@@ -134,11 +134,15 @@ final class TheTwelveTests: XCTestCase {
         XCTAssertTrue(p.run(14) { p.play.choices.count == 2 }, p.where)
         p.play.choose("fogo")
         XCTAssertTrue(p.reach("subida"), p.where)
-        try call(p, Self.slope)
-        XCTAssertTrue(p.go(to: p.place("ombro"), within: 2, seconds: 150), p.where)
+        print("RASTRO", "subida", g.time)
+        // Up the hill he runs, as most players will.
+        try call(p, Self.slope, runs: true)
+        XCTAssertTrue(p.go(to: p.place("ombro"), within: 2, seconds: 150, runs: true), p.where)
         XCTAssertTrue(p.reach("falta"), p.where)
+        print("RASTRO", "falta", g.time)
         try fetch(p)
         try lead(p)
+        print("RASTRO", "nomes", g.time)
         XCTAssertTrue(p.heard.contains { $0.text == "então vieram a ele." })
         try name(p, Self.hands)
         try four(p)
@@ -151,7 +155,9 @@ final class TheTwelveTests: XCTestCase {
         try bread(p)
         p.check()
         g.episodes?.closeEnd()
-        // The man whom he left at the fire keeps it, and it burns.
+        // At the top one of them keeps the fire after the others have gone down.
+        XCTAssertTrue(p.run(6) { g.stage?["mc-monte/zelote"] != nil && g.stage?.lamps.values.contains { $0.isFire && $0.at.y > 40 } == true }, "the fire at the top")
+        // The man whom he left at the fire of the camp keeps it, and it burns.
         XCTAssertTrue(p.go(to: Vec2(-225, -130), within: 3.4, seconds: 200, runs: true), "\(g.hero.pos)")
         let man = try XCTUnwrap(g.stage?["mc-monte/homem"])
         XCTAssertTrue(p.go(to: man.pos, within: 1.5, seconds: 40), "\(g.hero.pos)")

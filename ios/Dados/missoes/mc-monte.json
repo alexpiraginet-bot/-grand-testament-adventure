@@ -159,13 +159,13 @@
         { "nome": "andre", "em": "r-4", "rumo": 93 },
         { "nome": "tiago", "em": "r-2", "rumo": 40 },
         { "nome": "joao", "em": "r-3", "rumo": 66 },
-        { "nome": "filipe", "em": "r-5", "rumo": 119, "olha": "ele" },
-        { "nome": "bartolomeu", "em": "r-6", "rumo": 146, "olha": "ele" },
-        { "nome": "mateus", "em": "r-7", "rumo": 172, "olha": "ele" },
-        { "nome": "tome", "em": "r-8", "rumo": 199, "olha": "ele" },
-        { "nome": "tiago-de-alfeu", "em": "r-9", "rumo": 225, "olha": "ele" },
-        { "nome": "zelote", "em": "r-11", "rumo": 278, "olha": "ele" },
-        { "nome": "judas", "em": "r-12", "rumo": 305, "olha": "ele" }
+        { "nome": "filipe", "em": "r-5", "rumo": 119, "olha": "ele", "postura": "de-pe", "bracos": "soltos" },
+        { "nome": "bartolomeu", "em": "r-6", "rumo": 146, "olha": "ele", "postura": "de-pe", "bracos": "soltos" },
+        { "nome": "mateus", "em": "r-7", "rumo": 172, "olha": "ele", "postura": "de-pe", "bracos": "soltos" },
+        { "nome": "tome", "em": "r-8", "rumo": 199, "olha": "ele", "postura": "de-pe", "bracos": "soltos" },
+        { "nome": "tiago-de-alfeu", "em": "r-9", "rumo": 225, "olha": "ele", "postura": "de-pe", "bracos": "soltos" },
+        { "nome": "zelote", "em": "r-11", "rumo": 278, "olha": "ele", "postura": "de-pe", "bracos": "soltos" },
+        { "nome": "judas", "em": "r-12", "rumo": 305, "olha": "ele", "postura": "de-pe", "bracos": "soltos" }
       ],
       "depois": [
         { "versiculo": "Mark.3.13", "trecho": "então vieram a ele." }
@@ -180,7 +180,7 @@
       "objetivo": "Ponha a mão no ombro de cada um",
       "detalhe": "O vento parou.",
       "quadro": [
-        { "nome": "tadeu", "em": "r-10", "rumo": 252, "olha": "ele", "passo": 0.9 }
+        { "nome": "tadeu", "em": "r-10", "rumo": 252, "olha": "ele", "postura": "de-pe", "passo": 0.9 }
       ],
       "falas": [
         { "versiculo": "Mark.3.14" },
@@ -220,6 +220,19 @@
   "fim": { "texto": "Ele podia ter mandado os doze para longe naquela mesma noite. Primeiro quis que ficassem com ele.", "versiculo": "Mark.3.14", "trecho": "E constituiu doze para que estivessem com ele,", "proxima": "mc-semeador" },
   "permanece": [
     { "lampada": "fogo-do-acampamento", "em": "fogo" },
+    { "lampada": "fogo-do-monte", "em": "fogueira" },
+    {
+      "nome": "zelote",
+      "rotulo": "Simão, o zelote",
+      "figura": ["cordoeiro"],
+      "cor": 7,
+      "altura": 1.8,
+      "em": "r-11",
+      "rumo": 224,
+      "olha": "ele",
+      "bracos": "cruzados",
+      "fala": "Já acendi fogo em monte para chamar homens para a briga. Este aqui fica aceso para quem se perdeu no caminho."
+    },
     {
       "nome": "homem",
       "rotulo": "Homem da beira do Jordão",

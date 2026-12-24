@@ -122,7 +122,10 @@ public final class EpisodeDirector {
         keepers[id] = nil
         clear(id)
     }
-    private func center(_ e: Episode) -> Vec2 { e.script.permanece.lazy.compactMap { $0.em.flatMap(e.at) }.first ?? e.script.inicio.at }
+    /// How far he is from the nearest place where something of this mission has stayed: some have people in two villages or on a hill.
+    private func away(_ e: Episode) -> Double {
+        e.script.permanece.compactMap { $0.em.flatMap(e.at) }.map { distance($0, game.hero.pos) }.min() ?? distance(e.script.inicio.at, game.hero.pos)
+    }
 
     // MARK: Every frame
 
@@ -136,7 +139,7 @@ public final class EpisodeDirector {
         if looked > 0 { return }
         looked = 0.6
         for e in book where isLived(e.id) && play?.episode.id != e.id {
-            let away = distance(center(e), game.hero.pos)
+            let away = self.away(e)
             if keepers[e.id] == nil, away < 78 { remain(e, isSudden: away > 20) } else if keepers[e.id] != nil, away > 105 { dismiss(e.id) }
         }
     }
