@@ -13,13 +13,17 @@ final class BeforeDawn: EpisodeScene {
     private var mats: [Mat] = []
     /// Seconds since he raised his hand, or since they saw him.
     private var seen: Double?
+    /// Seconds of the prayer. The night stays while the verse is read, because it was still dark.
+    private var prayed: Double?
+    private static let darkness = 7.0
 
     private var sleepers: [StagedPerson] { Self.murmurs.keys.sorted().compactMap { play[$0] } }
     private var four: [Performer] { ["simao", "andre", "tiago", "joao"].compactMap { play.performer($0) } }
 
     override func began(_ step: EpisodeStep, isSudden: Bool) {
         if play.state.step < 3 { layMats() } else { roll() }
-        game.dayPace = step.id == "orar" ? 0.15 : 1
+        game.dayPace = step.id == "orar" || step.id == "procuram" ? 0.12 : 1
+        prayed = nil
         switch step.id {
         case "sair": (unrest, awake, stillness, last) = ([:], nil, 0, nil)
         case "padeira": if !isSudden { fishermen() }
@@ -53,6 +57,7 @@ final class BeforeDawn: EpisodeScene {
         switch step.id {
         case "sair": listen(dt, step)
         case "padeira": greet()
+        case "orar": pray(dt)
         case "procuram": search(dt)
         default: break
         }
@@ -127,7 +132,12 @@ final class BeforeDawn: EpisodeScene {
     override func touched(_ name: String, _ step: EpisodeStep) {
         guard step.id == "orar" else { return }
         play.say([.verse("Mark.1.35", part: nil)])
-        game.life.show(.morning)
+        prayed = 0
+    }
+    private func pray(_ dt: Double) {
+        guard let t = prayed else { return }
+        prayed = t + dt
+        if t < Self.darkness, t + dt >= Self.darkness { game.life.show(.morning) }
     }
 
     // MARK: They look for him

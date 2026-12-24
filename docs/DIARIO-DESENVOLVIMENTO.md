@@ -1663,6 +1663,7 @@ Pedido de Alex: fases completas, diferentes entre si, com gente, jogo no meio e 
   Ela também foi para a rua de "A cidade à porta", onde os rostos ao anoitecer mal se viam.
 - **Corrigido no motor:** o que fica de uma missão só aparecia perto do primeiro lugar da lista; quem ficava longe dali, como no alto do monte, nunca era visto.
   Quem retomava a oração de antes do sol via a cena em pleno dia, porque a luz ia devagar demais até a noite; agora a retomada já abre na hora certa.
+  E o dia clareava dois segundos depois de ele começar a orar; agora fica escuro enquanto o versículo é lido, porque o texto diz "ainda escuro", e só então amanhece devagar.
   Moitas da vila antiga atravessavam o chão da sinagoga, construída depois; foram retiradas dali.
 - **Rejeitado:** quadros da sala com uma coluna na frente; luz da cura sobre quem só ensina.
 - **Limites:** o vão do telhado não existe para os pés nem para a chuva; os quatro discípulos ainda não sabem se sentar e ficam de pé na roda.

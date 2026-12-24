@@ -70,15 +70,20 @@ final class BeforeDawnTests: XCTestCase {
         XCTAssertGreaterThan(g.world.floor(g.hero.pos.x, g.hero.pos.z), 9, "above the lake")
         p.press("Orar")
         XCTAssertTrue(p.run(6) { p.heard.contains { $0.ref == "Marcos 1:35" } }, p.where)
-        // The day breaks while he prays, and does not jump.
+        // It is still dark while the verse is read. Then the day breaks while he prays, and does not jump.
+        p.run(4)
+        XCTAssertEqual(g.life.period, .night)
+        XCTAssertGreaterThan(g.light.sky.z, 0.95)
+        var steepest: Float = 0, before = g.light.sky.x
+        XCTAssertTrue(p.run(24) { steepest = max(steepest, g.light.sky.x - before); before = g.light.sky.x; return p.play.step.id == "procuram" }, p.where)
         XCTAssertEqual(g.life.period, .morning)
-        XCTAssertGreaterThan(g.light.sky.z, 0.6)
-        XCTAssertTrue(p.reach("procuram"), p.where)
+        XCTAssertLessThan(steepest, 0.05)
+        XCTAssertGreaterThan(g.light.sky.x, 0.5)
+        p.run(6)
         XCTAssertGreaterThan(g.light.sky.x, 0.9)
 
         if g.calling?[.simao] != nil {
             XCTAssertGreaterThan(distance(p.play.performer("simao")!.pos, g.hero.pos), 25)
-            p.run(5)
             p.press("Erguer a mão")
             XCTAssertTrue(p.reach("acharam", seconds: 50), p.where)
             XCTAssertLessThan(distance(p.play.performer("simao")!.pos, g.hero.pos), 6)
