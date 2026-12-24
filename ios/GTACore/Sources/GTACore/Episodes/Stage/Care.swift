@@ -330,8 +330,10 @@ public final class Care {
             case .brow, .eyes:
                 if who.posture == .lying || who.posture == .propped { (n, f) = (Point3(x: back.x * 0.35, y: 1, z: back.z * 0.35), Point3(x: -back.x, y: 0, z: -back.z)) }
             case .ear: (n, f) = (Point3(x: back.x, y: 0.1, z: back.z), Point3(x: -back.x * 0.3, y: 1, z: -back.z * 0.3))
-            // One finger on the lips.
-            case .mouth: (n, f) = (Point3(x: back.x * 0.5, y: -0.1, z: back.z * 0.5), Point3(x: -back.x, y: 0.35, z: -back.z))
+            // The tips of his fingers on the lips, and not the palm before the face.
+            case .mouth:
+                (n, f) = (Point3(x: back.x * 0.25, y: 1, z: back.z * 0.25), Point3(x: -back.x, y: 0.12, z: -back.z))
+                p = Point3(x: p.x + back.x * 0.105, y: p.y - 0.012, z: p.z + back.z * 0.105)
             case .leftHand, .rightHand, .chest: (n, f) = (Point3(x: back.x * 0.6, y: 0.8, z: back.z * 0.6), Point3(x: -back.x, y: -0.1, z: -back.z))
             }
             hand = p
