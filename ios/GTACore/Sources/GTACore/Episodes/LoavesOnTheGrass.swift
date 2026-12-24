@@ -117,9 +117,15 @@ final class LoavesOnTheGrass: EpisodeScene {
 
     // MARK: Bread for everybody
 
-    /// The basket stands in the middle of the round.
+    /// The basket stands in the middle of the round, and beside him when he stands there.
     private func give(_ n: Int) {
-        if middle[n] == nil, let i = thing(.bread, place(n)) { middle[n] = i }
+        var at = place(n)
+        let h = game.hero.pos, d = distance(at, h)
+        if d < 0.95 {
+            let way = d > 0.1 ? Vec2((at.x - h.x) / d, (at.z - h.z) / d) : Vec2(sin(game.hero.heading), -cos(game.hero.heading))
+            at = Vec2(h.x + way.x, h.z + way.z)
+        }
+        if middle[n] == nil, let i = thing(.bread, at) { middle[n] = i }
         if !served.contains(n) { note("servidos", n) }
     }
     private func eat(_ dt: Double) {
