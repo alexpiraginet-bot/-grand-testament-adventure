@@ -6,6 +6,7 @@ enum GrupoB {
     /// Which class plays which mission.
     static let scenes: [String: EpisodeScene.Type] = [
         "mc-levi": TollByTheRoad.self, "mc-mao": WitheredHand.self, "mc-semeador": SowerOnTheShore.self, "mc-tempestade": CrossingAtEvening.self,
+        "mc-sepulcros": AmongTheTombs.self,
     ]
     /// Those who live beside the missions: whoever goes out in the boat with him gets off with him, also when the mission is over.
     static let streets: [StreetScene.Type] = [BoatCrew.self]
@@ -17,6 +18,7 @@ extension Furnisher {
         tollByTheRoad(homes)
         wallOfTheYard()
         fieldOfTheSower()
+        tombsOfTheEast()
     }
 
     /// A bench of a scene, its boards 0.5 m high. `y` is the ground or the floor under it.
