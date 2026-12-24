@@ -309,7 +309,7 @@ struct FrameState {
         assets.village.rewrite((assets.loose.follow(s.objects.takeChanges(), s.objects) + well.follow(s, frame: index)).map { ($0.index, $0.instance) })
         let now = assets.loose.drawn(s.objects, hero: Vec2(s.hero.position.x, s.hero.position.z), detail: settings.detail, limit: Self.maxMoved)
         let hero = Vec2(s.hero.position.x, s.hero.position.z)
-        let homes = assets.hearths.drawn(s.life, hero: hero, time: s.time, range: 39 * settings.detail, limit: Self.maxMoved - now.instances.count, lever: s.lever, stands: s.stage.lamps)
+        let homes = assets.hearths.drawn(s.life, hero: hero, time: s.time, range: 39 * settings.detail, limit: Self.maxMoved - now.instances.count, lever: s.lever, stands: s.stage.lamps, goods: s.stage.goods)
         var all = now.instances + homes.instances
         moved = now.runs + homes.runs.map { $0.after(now.instances.count) }
         if let work = s.work, let shapes = assets.crafts {

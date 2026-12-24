@@ -41,9 +41,22 @@ public struct StagePicture {
     public var joints: [Int: [Mat4]] = [:]
     public var cords: [CordSegment] = []
     public var lamps: [StageLamp] = []
+    /// Things of the scenery that the scene has put somewhere: a sack, a bed mat, a heap of nets.
+    public var goods: [StageGood] = []
     /// The cold shade and the dust around those who are tormented.
     public var glooms: [Gloom] = []
     public init() {}
+}
+
+/// A shape of the scenery in a place that a scene chooses, also on something that moves, such as a boat.
+public struct StageGood: Sendable {
+    public let shape: String
+    public let instance: SceneryInstance
+    public init(_ shape: String, at p: Point3, _ turn: Rotation3 = Rotation3(), scale: Float3 = Float3(1, 1, 1), tone: UInt32 = 0xffffff) {
+        (self.shape, instance) = (shape, SceneryInstance(at: p, turn, scale: scale, tone: tone))
+    }
+    /// What scenes put out of its place although the houses have it in fixed ones: the painter has to know it. Everything of the fair can be put anywhere.
+    public static let shapes: Set<String> = ["Casa / lamp", "Casa / mat", "Casa / grain"]
 }
 
 /// A lamp on its stand that belongs to a scene: beside a bed, at a table, at a door in the evening. It burns as long as it is there.
@@ -70,6 +83,7 @@ public final class Stage {
     public private(set) var props: [String: Mat] = [:]
     /// Things of wood and reed that scenes leave on the ground or in the hands of somebody, made anew in every picture.
     private var things: [String: () -> [CordSegment]] = [:]
+    private var goods: [String: () -> [StageGood]] = [:]
     public private(set) var picture = StagePicture()
     /// The figures whose close-up is loaded.
     var portraits: Set<String> = []
@@ -104,7 +118,7 @@ public final class Stage {
         if isSudden { who.fade = 0 }
         if who.fade <= 0 { people.removeAll { $0 === who } }
     }
-    public func clear() { (people, gatherings, litters, mats, lamps, props, things, picture) = ([], [], [], [], [:], [:], [:], StagePicture()) }
+    public func clear() { (people, gatherings, litters, mats, lamps, props, things, goods, picture) = ([], [], [], [], [:], [:], [:], [:], StagePicture()) }
 
     public func gather(_ people: [StagedPerson]) -> Gathering {
         let g = Gathering(people, ground) { [unowned self] in
@@ -130,6 +144,8 @@ public final class Stage {
     public func disturb(_ name: String, _ unrest: Double) { lamps[name]?.unrest = clamp(unrest) }
     /// A staff that was left, a mat under an arm. The closure is asked after the bodies of the picture stand; nil takes it away.
     func put(_ name: String, _ thing: (() -> [CordSegment])?) { things[name] = thing }
+    /// The same for shapes of the scenery.
+    func place(_ name: String, _ thing: (() -> [StageGood])?) { goods[name] = thing }
     func has(_ name: String) -> Bool { things[name] != nil }
     /// A stretcher with the four who carry it and the one who lies on it.
     public func litter(_ bearers: [StagedPerson], with patient: StagedPerson?, at p: Vec2, heading: Double, isUp: Bool) -> Litter {
@@ -223,8 +239,9 @@ public final class Stage {
 
     /// Nobody is there: nothing is drawn.
     func rest() {
-        if !picture.people.isEmpty || !picture.cords.isEmpty || !things.isEmpty || picture.lamps.count != lamps.count { picture = StagePicture() }
+        if !picture.people.isEmpty || !picture.cords.isEmpty || !things.isEmpty || !picture.goods.isEmpty || picture.lamps.count != lamps.count { picture = StagePicture() }
         picture.lamps = Array(lamps.values)
+        picture.goods = goods.values.flatMap { $0() }
         for t in things.values { picture.cords += t() }
     }
 
@@ -275,6 +292,7 @@ public final class Stage {
             if p.marks.gloom > 0.02 { picture.glooms.append(Gloom(of: p, ground)) }
         }
         for t in things.values { picture.cords += t() }
+        picture.goods = goods.values.flatMap { $0() }
         for m in mats + Array(props.values) where distance(m.at, seen) < 45 { picture.cords += m.cords }
         picture.lamps = Array(lamps.values)
         for l in litters where distance(l.pos, seen) < 60 { picture.cords += l.cords }

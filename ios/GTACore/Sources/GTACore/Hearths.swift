@@ -4,8 +4,9 @@ import Foundation
 
 public final class Hearths {
     private enum Shape: String, CaseIterable { case rotor, lever, flame, embers, kernels }
-    /// The stand of a lamp, which the houses have in fixed places and a scene puts where it needs one: the painter has to know it.
-    public static let stand = "Casa / lamp"
+    /// The stand of a lamp, which the houses have in fixed places and a scene puts where it needs one.
+    private static let stand = "Casa / lamp"
+    private let shapes: [String: Int]
     private let stand: Int?
     private struct Mount { let house: Int, kind: Fixture.Kind, x, y, z, rot: Double; var unrest = 0.0 }
 
@@ -29,6 +30,7 @@ public final class Hearths {
         guard found.count == Shape.allCases.count else { throw SceneryError.damaged("fogo e moinho") }
         chunks = found
         stand = s.chunks.firstIndex { $0.name == Self.stand }
+        shapes = Dictionary(s.chunks.enumerated().filter { $0.element.isPlaced || $0.element.isMovable || StageGood.shapes.contains($0.element.name) }.map { ($0.element.name, $0.offset) }) { a, _ in a }
         piers = s.quay.lamps.map { Float3(Float($0[0]), Float($0[1]), Float($0[2])) }
         mounts = homes.flatMap { h in
             h.fixtures.filter { [.mill, .oven, .lamp].contains($0.kind) }.map { f in
@@ -53,7 +55,7 @@ public final class Hearths {
     }
 
     /// Everything within `range`, chunk by chunk, for the list that is written in every frame. `lever` is the one he holds, and where it points.
-    public func drawn(_ life: Household, hero: Vec2, time: Double, range: Double, limit: Int, lever held: (house: Int, axis: Point3)? = nil, stands: [StageLamp] = []) -> (instances: [SceneryInstance], runs: [LoosePieces.Run]) {
+    public func drawn(_ life: Household, hero: Vec2, time: Double, range: Double, limit: Int, lever held: (house: Int, axis: Point3)? = nil, stands: [StageLamp] = [], goods: [StageGood] = []) -> (instances: [SceneryInstance], runs: [LoosePieces.Run]) {
         var lists: [Shape: [SceneryInstance]] = [:]
         func put(_ shape: Shape, _ m: Mount, up: Double, out: Double = 0, turn: Double, scale: Double = 1) {
             var i = SceneryInstance(x: Float(m.x + sin(m.rot) * out), y: Float(m.y + up), z: Float(m.z + cos(m.rot) * out), turn: Float(remainder(turn, 2 * .pi)))
@@ -87,6 +89,12 @@ public final class Hearths {
         if let stand, !near.isEmpty {
             all = near.prefix(limit).map { SceneryInstance(x: Float($0.x), y: Float($0.y), z: Float($0.z), turn: Float(remainder($0.rot, 2 * .pi))) }
             runs.append(LoosePieces.Run(chunk: stand, instances: 0..<all.count))
+        }
+        for (shape, list) in Dictionary(grouping: goods, by: \.shape).sorted(by: { $0.key < $1.key }) {
+            let near = list.filter { hypot(Double($0.instance.x) - hero.x, Double($0.instance.z) - hero.z) < 1.6 * range }.prefix(max(0, limit - all.count))
+            guard let chunk = shapes[shape], !near.isEmpty else { continue }
+            runs.append(LoosePieces.Run(chunk: chunk, instances: all.count..<all.count + near.count))
+            all += near.map(\.instance)
         }
         for shape in Shape.allCases {
             let list = (lists[shape] ?? []).prefix(max(0, limit - all.count))

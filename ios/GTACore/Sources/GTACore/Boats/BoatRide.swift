@@ -53,6 +53,29 @@ public final class BoatRide {
     /// Strength of the wind of the lake for every sail, 1 in the breeze.
     var blow = 1.0 { didSet { pilot.blow = blow; others.blow = blow } }
     public private(set) var deck = DeckWalk() { didSet { others.deck = deck } }
+
+    /// Where a scene puts him in the skiff instead of at the oars, in metres from the middle of the hull: towards the bow, up, to
+    /// starboard. `facing` is clockwise from the bow.
+    public struct Berth: Equatable, Sendable {
+        public var ahead, up, aside, facing: Double
+        /// How far he sits, and how high the seat is over his feet.
+        public var sit = 0.0, seat = 0.45
+        /// How far he lies on his back, his feet where he stood, and whether he sleeps.
+        public var lie = 0.0, sleeps = false
+        public init(ahead: Double, up: Double, aside: Double = 0, facing: Double = 0) { self.ahead = ahead; self.up = up; self.aside = aside; self.facing = facing }
+    }
+    /// Counts on the open water only. Whoever sits there does not steer, unless somebody else rows for him.
+    public var berth: Berth?
+    /// Somebody else stands at the oars, and the stick is his.
+    public var isRowedForHim = false
+    public var isPlaced: Bool { berth != nil && pilot.phase == .free && others.active == nil }
+    /// The place of the rower, for somebody who takes the oars.
+    public var thwart: (at: Point3, heading: Double) { (bench, .pi / 2 - pose.yaw) }
+    /// A point of the skiff in the world, in metres from the middle of its hull: towards the bow, up, to starboard.
+    public func point(_ ahead: Double, _ up: Double, _ aside: Double = 0) -> Point3 {
+        let p = pose.rotation.turning(Point3(x: ahead, y: up, z: aside))
+        return Point3(x: p.x + pose.x, y: p.y + pose.y, z: p.z + pose.z)
+    }
     /// The skiff, and the place of its rower.
     public private(set) var pose: BoatPose
     private var bench = Point3(x: 0, y: 0, z: 0)
@@ -143,7 +166,10 @@ public final class BoatRide {
     public var helmPose: BoatPose { others.activePose ?? pose }
     public var helmScale: Double { others.active?.plan.scale ?? Self.plan.scale }
     /// Where he stands or sits.
-    public var seat: Point3 { others.active == nil ? bench : others.seat }
+    public var seat: Point3 {
+        if isPlaced, let b = berth { return point(b.ahead, b.up, b.aside) }
+        return others.active == nil ? bench : others.seat
+    }
     public var velocity: Vec2 { others.active?.velocity ?? pilot.velocity }
     /// He has the helm and nothing moves the boat for him.
     public var isManual: Bool { others.active != nil ? others.channel == nil : pilot.phase == .free }
@@ -165,7 +191,7 @@ public final class BoatRide {
     public var isAway: Bool { !pilot.isSecured }
     /// 0 on land, 1 at the oars: the camera draws back.
     public var zoom: Double { helm.isBoarding ? 0.12 : others.active != nil ? 1 : ease(pilot.progress) }
-    public var canHop: Bool { others.active != nil ? others.channel == nil : pilot.canHop }
+    public var canHop: Bool { isPlaced ? false : others.active != nil ? others.channel == nil : pilot.canHop }
     public var canSwim: Bool { others.active != nil ? others.landing != nil : pilot.canSwim }
     /// The plank and the rope that is lowered for it.
     public var bridge: PierGangway.Bridge? { helm.gangway.bridge }
@@ -259,6 +285,8 @@ public final class BoatRide {
     }
 
     public func targets(_ p: Vec2) -> [(action: Action, label: String)] {
+        // The scene that took him from the oars also says how he gets back to them.
+        if isPlaced || pilot.isMoored { return [] }
         var list: [(Action, String)] = deck.isActive ? [] : helm.targets(p)
         if !deck.isActive && list.isEmpty && !helm.isBoarding && others.active == nil {
             switch pilot.phase {
@@ -362,6 +390,7 @@ public final class BoatRide {
     /// Back on its ropes at once, at home or at a port.
     func secure(at port: String? = nil) {
         deck.reset()
+        (berth, isRowedForHim) = (nil, false)
         helm.reset()
         others.secure()
         pilot.secure(at: port)
@@ -387,8 +416,8 @@ public final class BoatRide {
     /// He is on board. `yaw` is the camera, which follows the hull when he does not look around. Returns whether an oar splashed.
     func tick(_ hero: Walker, _ yaw: inout Double, _ input: Helm, idle: Double, _ dt: Double, time t: Double, _ wave: @escaping BoatPose.Wave) -> Bool {
         guard dt.isFinite, dt > 0, isActive else { return false }
-        if deck.isActive && !deckAvailable { deck.reset() }
-        let drive = deck.tick(input, dt, scale: helmScale, isRaised: others.active == nil)
+        if deck.isActive && (!deckAvailable || isPlaced) { deck.reset() }
+        let drive = isPlaced && !isRowedForHim ? Helm() : deck.tick(input, dt, scale: helmScale, isRaised: others.active == nil)
         if others.active != nil || helm.isBoarding {
             helm.tick(hero, &yaw, drive, follows: !deck.isActive && idle > 1.05, dt, time: t, wave)
             return false
@@ -406,7 +435,8 @@ public final class BoatRide {
             yaw += angle(target - yaw) * (1 - exp(-dt * 2.28))
         }
         wake.update(active: pilot.isActive, speed: pilot.speed, travelled: pilot.travelled, pose, time: t)
-        let dipped = oars.update(pilot, deck.isActive ? nil : pose, hero, y: seat.y, time: t, wave)
+        let rower = isPlaced ? Walker(pos: Vec2(bench.x, bench.z), heading: thwart.heading) : hero
+        let dipped = oars.update(pilot, deck.isActive || isPlaced && !isRowedForHim ? nil : pose, rower, y: bench.y, time: t, wave)
         guard dipped, t - lastSplash > 0.32 else { return false }
         lastSplash = t
         return true
@@ -433,6 +463,11 @@ public final class BoatRide {
         func angle(_ a: Double) -> Double { atan2(sin(a), cos(a)) }
         let seat = Vec2(bench.x, bench.z)
         guard pilot.isCrossing || !pilot.isActive else {
+            if isPlaced, let b = berth {
+                let p = point(b.ahead, b.up, b.aside)
+                (hero.pos, hero.heading) = (Vec2(p.x, p.z), .pi / 2 - pose.yaw + b.facing)
+                return
+            }
             hero.pos = seat
             hero.heading = .pi / 2 - pose.yaw + deck.facing
             return
@@ -526,6 +561,7 @@ public final class BoatRide {
 
     /// Where the wrists of the rower should be, in his own frame. While the yard fills they go over from the oars to the sheets.
     public var wrists: [Point3]? {
+        if isPlaced { return nil }
         guard pilot.hoist > 0.025, others.active == nil, !helm.isBoarding, !deck.isActive, pilot.isActive, !pilot.isSecured, !pilot.isBoardingAway else { return oars.wrists }
         let trim = ease((pilot.hoist - 0.025) / 0.295), tug = 0.032 * sin(time * 1.61)
         return [-1.0, 1.0].map { side -> Point3 in
