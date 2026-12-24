@@ -161,7 +161,7 @@ class Pieces:
 
 # ---- maps
 
-RUST, WORN = np.array([148, 80, 57.]), np.array([184, 118, 90.])
+RUST, WORN = np.array([172, 86, 57.]), np.array([202, 128, 94.])
 
 
 def wool(seed, high, mm, edge):
@@ -243,8 +243,17 @@ def weave(source, target, level, pictures, end='webp'):
     i, j = np.clip(((hull.hi - h) / (hull.hi - hull.lo) * hull.H).astype(int), 0, hull.H - 1), ((th + np.pi) / (2 * np.pi) * hull.W).astype(int) % hull.W; least = D.copy(); least[~cover] = 9
     for _ in range(2): least = np.min([least] + [np.roll(least, a, b) for a, b in ((1, 0), (-1, 0), (1, 1), (-1, 1))], 0)
     skull = share('Head', 'hair_', 'face_'); trunk = (limb < .05) & (np.where(cover[i, j], skull, head) < .5) & (robe < .02) & (h > .9); red = (look[:, 0] > 1.75 * look[:, 1]) & (robe[F].max(1) < .02) & (limb[F].max(1) < .3) & (head[F].max(1) < .5) & (P[F][:, :, 1].min(1) > .3) & (P[F][:, :, 0].mean(1) > -.01); own = np.zeros(len(P), bool); own[F[red]] = True
-    held = np.interp(np.degrees(th), HELD[:, 0], HELD[:, 1]) + .04; low = np.minimum(r, least[i, j] - np.where(own | (np.abs(th - 1.5) < .5), .016, .007)); move = trunk & (low < r) & (least[i, j] < 9) & (r - low < .09); P2 = P.copy(); P2[move] = place(th[move], h[move], np.maximum(low[move], .06))
-    pokes = own & cover[i, j] & (r > least[i, j] - .010) & ~move; gone = (ends[F].max(1) > .02) | red & (pokes[F].any(1) | (h[F].max(1) > 1.50)) | red & deep[i, j][F].all(1) | red & (P[F][:, :, 1].max(1) < 1.095) | (trunk[F].all(1) & deep[i, j][F].all(1) & (h[F].min(1) > held[F].max(1)) & (upper[F].max(1) < .5))
+    held = np.interp(np.degrees(th), HELD[:, 0], HELD[:, 1]) + .04; low = np.minimum(r, least[i, j] - np.where(own | (np.abs(th - 1.5) < .5), .016, .007)); move = trunk & (low < r) & (least[i, j] < 9) & (r - low < .09); low = np.where(move, np.maximum(low, .06), r); P2 = P.copy(); P2[move] = place(th[move], h[move], low[move])
+    # His old faces are long: between corners that lie deep enough they can still cross a valley of the cloth.
+    many = F[trunk[F].all(1) & cover[i, j][F].any(1) & (upper[F].max(1) < .6)]; dots = np.array([(a, b, 5 - a - b) for a in range(6) for b in range(6 - a)]) / 5
+    for _ in range(12):
+        q = np.einsum('dk,fkx->fdx', dots, P2[many]); tq, hq, rq = cap(q); iq, jq = np.clip(((hull.hi - hq) / (hull.hi - hull.lo) * hull.H).astype(int), 0, hull.H - 1), ((tq + np.pi) / (2 * np.pi) * hull.W).astype(int) % hull.W
+        much = np.clip(rq - least[iq, jq] + .008, 0, .03) * (least[iq, jq] < 9) * (rq - least[iq, jq] < .06); need = np.zeros(len(P)); [np.maximum.at(need, many[:, k], (much * (dots[None, :, k] > .15)).max(1)) for k in range(3)]; need *= cover[i, j]
+        if need.max() < .001: break
+        low = np.maximum(low - need, .06); move = move | (need > 0); P2[move] = place(th[move], h[move], low[move])
+    pokes = own & cover[i, j] & (r > least[i, j] - .010) & ~move; gone = (ends[F].max(1) > .02) | red & (pokes[F].any(1) | (h[F].max(1) > 1.50)) | red & deep[i, j][F].all(1) | red & (P[F][:, :, 1].max(1) < 1.095) | (trunk[F].all(1) & deep[i, j][F].all(1) & (h[F].min(1) > held[F].max(1) - np.where(th[F].min(1) > .35, .035, 0)) & (upper[F].max(1) < .85))
+    # Behind his right armpit, where the arm stirs both, one corner deep under the cloth is enough.
+    gone |= trunk[F].all(1) & cover[i, j][F].all(1) & deep[i, j][F].any(1) & (th[F].min(1) > .45) & (th[F].max(1) < 1.25) & (h[F].min(1) > 1.19) & (upper[F].max(1) < .5)
     # At the neck there are scraps of it that go with his head, and would come up through the cloth when he looks round.
     side = (P[F][:, :, 0].min(1) > .03) & (P[F][:, :, 1].max(1) < 1.54); under = (cover[i, j] & ((r < least[i, j] + .002) | move))[F]; gone |= side & (under.all(1) & deep[i, j][F].all(1) | under.any(1) & (look[:, 0] > 1.5 * look[:, 1])); gone |= (look[:, 0] > 1.6 * look[:, 1]) & (robe[F].max(1) < .02) & (hands[F].max(1) < .02) & (share('hair_', 'face_')[F].max(1) < .3) & (P[F][:, :, 0].mean(1) > .02) & (P[F][:, :, 1].min(1) > 1.09) & (P[F][:, :, 1].max(1) < 1.56) & cover[i, j][F].any(1)
     gone |= scraps(P, F, gone) & (P[F][:, :, 0].mean(1) > .02) & (P[F][:, :, 1].min(1) > 1.09) & (P[F][:, :, 1].max(1) < 1.56); print('  velho manto fora', int((gone & red).sum()), 'de', int(red.sum()), 'faces; túnica coberta', int((gone & ~red).sum()), 'empurrados', int(move.sum()))
@@ -255,16 +264,22 @@ def weave(source, target, level, pictures, end='webp'):
     full = np.zeros((len(P), len(kinds)))
     for k in range(4): ok = at[fig.J[:, k]] >= 0; full[np.nonzero(ok)[0], at[fig.J[ok, k]]] += fig.W[ok, k]
     base = np.nonzero(trunk & (ends < .02) & (full.sum(1) > .9))[0]
-    def carried(X, grid, arm=True):
+    def carried(X, grid=None, arm=True):
         I, w = closest(X.reshape(-1, 3), P[base]); W = (full[base][I] * w[..., None]).sum(1); _, h, _ = cap(X.reshape(-1, 3)); spine = list(kinds).index('Spine2')
         for n, k in (('RightArm', 0 * h), ('RightShoulder', 0 * h), ('LeftArm', .6 * ease(h, 1.30, 1.43)), ('Neck', 0 * h), ('Head', 0 * h)):
             if n in kinds: q = list(kinds).index(n); W[:, spine] += W[:, q] * (1 - k); W[:, q] *= k
         W = W / W.sum(1, keepdims=True)
         # Under his right arm the cloth goes a part of the way with it: left behind, its folds would come out through the sleeve that swings back.
         if arm and 'RightArm' in kinds: th, h, _ = cap(X.reshape(-1, 3)); k = (.38 * ease(np.degrees(th), 5, 62) * (1 - ease(np.degrees(th), 66, 92)) * ease(h, 1.06, 1.20))[:, None]; W = W * (1 - k); W[:, list(kinds).index('RightArm')] += k[:, 0]
+        if grid is None: return W
         W = W.reshape(*grid, -1)
         for _ in range(int(3 * (across / 4) ** 2) + 1): W = np.pad(W, ((1, 1), (1, 1), (0, 0)), mode='edge'); W = (W[1:-1, 1:-1] * 2 + W[:-2, 1:-1] + W[2:, 1:-1] + W[1:-1, :-2] + W[1:-1, 2:]) / 6
         return W
+
+    # The tunic just under the cloth goes where the cloth goes: held by his arm it would come through at the armpit.
+    inner, ring_ = np.zeros(cover.shape), cover.copy()
+    for _ in range(6): ring_ = ring_ & np.roll(ring_, 1, 1) & np.roll(ring_, -1, 1) & np.roll(ring_, 1, 0) & np.roll(ring_, -1, 0); inner += ring_ / 6
+    like = np.nonzero(trunk & (inner[i, j] > 0) & (h > held) & (r < least[i, j] + .03) & (full.sum(1) > .9))[0]; k = inner[i[like], j[like]][:, None]; both, there = four(full[like] * (1 - k) + carried(P2[like]) * k); spot = np.array([next(q for q, n in enumerate(names) if n == e) for e in kinds]); JF, WF = fig.J.copy(), fig.W.copy(); JF[like], WF[like] = spot[both], there; print('  túnica que vai com o manto', len(like))
 
     linen = np.median(look[trunk[F].all(1) & ~red & (h[F].min(1) > 1.2)], 0); print('  linho', linen.round())
     ring = dict(perto=44, medio=24, longe=12)[level]; prof = np.array([[1.131, -.008], [1.127, .005], [1.117, .010], [1.107, .005], [1.097, .010], [1.086, .006], [1.081, -.008]])[slice(None) if level == 'perto' else [0, 1, 5, 6]]; ta, pk = np.meshgrid(np.linspace(-np.pi, np.pi, ring + 1), np.arange(len(prof)), indexing='ij'); tb = ta % (2 * np.pi) - np.pi; around = hull.soft(hull.D, 3, 6)
@@ -330,8 +345,8 @@ def weave(source, target, level, pictures, end='webp'):
     # Back to the bind pose, into the space of the file.
     full_ = figura.grown(body, extra); bones = full_.bones({**{i: (q['t'], q['r'], q['s']) for i, q in enumerate(full_.nodes)}, **stand}); m = np.linalg.inv(np.einsum('vk,vkij->vij', WN, bones[JN])); XX = XX - [0, lift, 0]; PN = np.einsum('vij,vj->vi', m[:, :3, :3], XX) + m[:, :3, 3]; NN = figura.unit(np.einsum('vij,vj->vi', m[:, :3, :3], NN))
     # What was pushed in of the old one goes the same way back.
-    old = figura.unit(fig.N); m = np.linalg.inv(np.einsum('vk,vkij->vij', fig.W[move], fig.bones(fig.standing('walk'))[fig.J[move]])); PO = fig.P.copy(); PO[move] = np.einsum('vij,vj->vi', m[:, :3, :3], P2[move] - [0, lift, 0]) + m[:, :3, 3]
-    F1 = F[~gone]; used = np.unique(F1); to_ = np.full(len(P), -1); to_[used] = np.arange(len(used)); F1 = to_[F1]; J1 = slots[fig.J[used]]; J1 = np.where(J1 < 0, body.slot('Hips'), J1); UV1 = fig.UV[used]; skirt = UV1[:, 1] > 1 - linho.STRIP
+    old = figura.unit(fig.N); m = np.linalg.inv(np.einsum('vk,vkij->vij', WF[move], fig.bones(fig.standing('walk'))[JF[move]])); PO = fig.P.copy(); PO[move] = np.einsum('vij,vj->vi', m[:, :3, :3], P2[move] - [0, lift, 0]) + m[:, :3, 3]
+    F1 = F[~gone]; used = np.unique(F1); to_ = np.full(len(P), -1); to_[used] = np.arange(len(used)); F1 = to_[F1]; J1 = slots[JF[used]]; J1 = np.where(J1 < 0, body.slot('Hips'), J1); UV1 = fig.UV[used]; skirt = UV1[:, 1] > 1 - linho.STRIP
 
     # Maps: the scraps of the old mantle that still show are linen like the tunic, the islands move together, and the strips go below them.
     rest = np.zeros((S, S), bool); keepRed = (F[red & ~gone])
@@ -342,7 +357,7 @@ def weave(source, target, level, pictures, end='webp'):
     own = ~skirt[F1].any(1); room = int(np.floor(512 * (1 - linho.STRIP - STRIP))) - 1; moved, copies = linho.packed(UV1, F1[own], room=room); UV2 = np.where(skirt[:, None], UV1, moved); out = []; paint = painted(cloth, front, linen)
     for old_, strip_, fill, quality in zip(maps, paint, ((200, 178, 150), (128, 128, 255), (255, 220, 0)), (95, 97, 92)):
         a = linho.moved(old_, copies, fill); n = int(round(S * linho.STRIP)); a[S - n:] = old_[S - n:]; k = 4096 // S; tall = int(round(S * STRIP)); q = strip_ if k == 1 else strip_[:tall * k].reshape(tall, k, S, k, 3).astype(float).mean((1, 3)).round().astype(np.uint8); a[S - n - tall:S - n] = q; out.append(pictures.webp(a, quality) if end == 'webp' else pictures.png(a))
-    info = figura.write(target, body, np.concatenate([PO[used], PN]), np.concatenate([old[used], NN]), np.concatenate([UV2, UVN]), np.concatenate([F1, FN + len(used)]), np.concatenate([J1, JN]), np.concatenate([fig.W[used], WN]), [(d, 'image/' + end) for d in out], extra=extra, name='heroi'); print(' ', os.path.basename(target), info, 'manto', len(FN), 'triângulos')
+    info = figura.write(target, body, np.concatenate([PO[used], PN]), np.concatenate([old[used], NN]), np.concatenate([UV2, UVN]), np.concatenate([F1, FN + len(used)]), np.concatenate([J1, JN]), np.concatenate([WF[used], WN]), [(d, 'image/' + end) for d in out], extra=extra, name='heroi'); print(' ', os.path.basename(target), info, 'manto', len(FN), 'triângulos')
 
 
 if __name__ == '__main__':
