@@ -120,6 +120,7 @@ final class Encounter {
         case .caring: hold(dt)
         case .changed:
             clock += dt
+            if game.lookIdle < 0.3 || game.pace > 0.35 { isShown = false }
             change(dt)
         case .over: break
         }
@@ -199,6 +200,16 @@ final class Encounter {
     }
     private var mayAsk = true
 
+    /// The picture stays with him while the hands are on him and until everybody has seen the change, unless the player goes on.
+    private var isShown = true
+    var beheld: [StagedPerson] {
+        switch phase {
+        case .caring: return [who]
+        case .changed where isShown && clock < lasts - 1.6: return [who] + (kin.map { distance($0.pos, who.pos) < 1.6 ? [$0] : [] } ?? [])
+        default: return []
+        }
+    }
+
     // MARK: The button
 
     /// What he can do here, the most fitting first.
@@ -254,6 +265,8 @@ final class Encounter {
         who.watches = kind == .blind ? .nobody : .hero
         if !who.posture.isLow { who.faces = .hero }
         if who.posture == .crouching { who.take(.stooped, .clutchHead) }
+        // Room for him to come close.
+        if who.hasStaff { who.hold(.staffBeside) }
         var plan = Care.Plan(s.act, for: who, hold: s.hold > 0 ? .infinity : 0)
         plan.isBoth = s.isBoth
         if s.act == .raise { plan.becomes = (.standing, .rest) }
@@ -405,7 +418,7 @@ final class Encounter {
         }
     }
     private func seeing() {
-        at(0.2) { e in e.who.hold(e.who.hasStaff ? .staff : .rest) }
+        at(0.2) { e in e.who.hold(e.who.hasStaff ? .staffBeside : .rest) }
         drop(1.9, isCrutch: false)
         at(2.0, .coverFace)
         own(3.6, 2.6)
@@ -473,7 +486,7 @@ final class Encounter {
     }
     private func straight() {
         if who.hasStaff { drop(2.4, isCrutch: false) }
-        at(0.3) { $0.who.take(.standing, $0.who.hasStaff ? .staff : .rest) }
+        at(0.3) { $0.who.take(.standing, $0.who.hasStaff ? .staffBeside : .rest) }
         at(3.0, .rest)
         sky(3.2)
         at(5.6) { $0.who.watches = .hero }

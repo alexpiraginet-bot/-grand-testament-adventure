@@ -112,7 +112,8 @@ struct Diagnostics {
         let bits = arguments.indices.contains($0 + 1) ? arguments[$0 + 1].split(separator: ":").map(String.init) : []
         return bits.isEmpty ? nil : (bits[0], bits.count > 1 ? Int(bits[1]) ?? 1 : 1)
     } : nil
-    /// `-diagnostico-cura blind,2.5` puts him at that distance from somebody with this trouble, face to face.
+    /// `-diagnostico-cura blind,2.5` puts him at that distance from somebody with this trouble, face to face. `porta` with the hour
+    /// `sunset` brings the town to the door of Simon.
     static let healing: (ailment: String, far: Double)? = withoutHero ? arguments.firstIndex(of: "-diagnostico-cura").flatMap {
         let bits = arguments.indices.contains($0 + 1) ? arguments[$0 + 1].split(separator: ",").map(String.init) : []
         return bits.isEmpty ? nil : (bits[0], bits.count > 1 ? Double(bits[1]) ?? 2 : 2)

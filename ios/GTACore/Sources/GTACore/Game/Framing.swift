@@ -81,13 +81,21 @@ extension GameSimulation {
     /// His hands and whoever they help, while they do it.
     private func hands(_ usual: CameraPose, _ dt: Double, _ aspect: Double) -> CameraPose {
         var pose = usual
-        let isOn = care.phase == .reach || care.phase == .hold || care.phase == .release, who = care.plan?.who
+        // In the streets the picture stays with somebody until everybody has seen what became of him.
+        let beheld = episodes?.beheld ?? [], who = care.plan?.who ?? beheld.first
+        let isOn = care.phase == .reach || care.phase == .hold || care.phase == .release || !care.isActive && !beheld.isEmpty
         let way = Vec2(sin(hero.heading), -cos(hero.heading)), head = Point3(hero.pos, y: motion.y + 1.62 - 0.45 * care.knee)
         var subjects: [CareCamera.Subject] = [(head, 0.2)], axis = hero.heading
         if let who {
             let other = who.point(.head)
-            subjects += [(care.aim, 0.13), (other, 0.2)]
-            axis = heading(from: hero.pos, to: Vec2(care.aim.x, care.aim.z))
+            let aim = care.isActive ? care.aim : who.point(.chest)
+            subjects += [(aim, 0.13), (other, 0.2)]
+            axis = heading(from: hero.pos, to: Vec2(aim.x, aim.z))
+            if beheld.first === who {
+                // How he stands says more than his face.
+                subjects.append((Point3(who.pos, y: who.y + (who.posture.isLow ? 0.32 : 0.6)), 0.32))
+                subjects += beheld.dropFirst().map { ($0.point(.head), 0.2) }
+            }
         } else {
             subjects.append((Point3(x: hero.pos.x + way.x * 0.3, y: motion.y + 1.18, z: hero.pos.z + way.z * 0.3), 0.24))
         }

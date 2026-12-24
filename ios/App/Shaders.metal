@@ -1088,16 +1088,17 @@ struct CordSegment {
     packed_uchar4 color;     // square root of the linear colour
 };
 
-/// Corner of the thin prism around a segment: three flat sides of two triangles.
+/// Corner of the thin prism around a segment: three sides of two triangles, one of them straight up. The light goes around it as
+/// around a round thing: a mat of reeds has no side that all of them turn to the sun.
 static float3 cordPlace(uint id, CordSegment c, thread float3 &normal) {
     const uint2 corners[6] = { uint2(0, 0), uint2(1, 0), uint2(1, 1), uint2(0, 0), uint2(1, 1), uint2(0, 1) };
     float3 a = float3(c.a), b = float3(c.b), along = normalize(b - a);
     float3 side = normalize(cross(along, abs(along.y) > 0.92f ? float3(1, 0, 0) : float3(0, 1, 0))), up = cross(side, along);
     uint face = id / 6;
     uint2 corner = corners[id % 6];
-    float turn = float(face + corner.x) * 2.0943951f, middle = (float(face) + 0.5f) * 2.0943951f;
-    normal = side * cos(middle) + up * sin(middle);
-    return mix(a, b, float(corner.y)) + (side * cos(turn) + up * sin(turn)) * c.radius;
+    float turn = float(face + corner.x) * 2.0943951f + 0.5235988f;
+    normal = side * cos(turn) + up * sin(turn);
+    return mix(a, b, float(corner.y)) + normal * c.radius;
 }
 
 vertex Varyings cordVertex(uint id [[vertex_id]], uint instance [[instance_id]], const device CordSegment *cords [[buffer(0)]], constant Frame &f [[buffer(1)]]) {
@@ -1644,6 +1645,16 @@ fragment float4 basketFragment(Varyings in [[stage_in]], bool front [[front_faci
     if (mirrored && in.world.y < f.sky.w - 0.01) discard_fragment();
     float3 n = normalize(in.normal) * (front ? 1.0 : -1.0), v = normalize(f.eye.xyz - in.world);
     float light = dot(n, f.sun.xyz) > 0 ? sunlight(in.world, n, f, shadowMap, mirrored) : 0;
+    return float4(withFog(shadeIn(in.world, in.color, 0.91, n, v, light, f), in.world, f), 1);
+}
+
+/// Ropes, staffs and the reeds of a mat. They are thinner than a point of the shadow map: asked at their own surface, every reed
+/// would lie in the shade of the next one. So the sun is asked a little way towards it.
+fragment float4 cordFragment(Varyings in [[stage_in]], bool front [[front_facing]], constant Frame &f [[buffer(1)]],
+                             depth2d_array<float> shadowMap [[texture(2)]]) {
+    if (mirrored && in.world.y < f.sky.w - 0.01) discard_fragment();
+    float3 n = normalize(in.normal) * (front ? 1.0 : -1.0), v = normalize(f.eye.xyz - in.world);
+    float light = dot(n, f.sun.xyz) > 0 ? sunlight(in.world + f.sun.xyz * 0.045f, float3(0, 1, 0), f, shadowMap, mirrored) : 0;
     return float4(withFog(shadeIn(in.world, in.color, 0.91, n, v, light, f), in.world, f), 1);
 }
 

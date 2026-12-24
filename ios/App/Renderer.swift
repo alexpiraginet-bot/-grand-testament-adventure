@@ -111,7 +111,7 @@ struct FrameState {
         shore = LakeShore(assets.terrain)
         coverPipeline = try make.scene("coverVertex", "coverFragment")
         haloPipeline = try make.scene("haloVertex", "haloFragment", blend: true, add: true)
-        cordPipeline = try make.scene("cordVertex", "basketFragment")
+        cordPipeline = try make.scene("cordVertex", "cordFragment")
         cordShadow = try make.shadow("cordShadow")
         ripplePipeline = try make.scene("rippleVertex", "rippleFragment", blend: true)
         wakePipeline = try make.scene("wakeVertex", "wakeFragment", blend: true)

@@ -27,8 +27,8 @@ final class SunsetCrowd {
             wait -= dt
             guard isFree, isExpected, game.life.period == .sunset, away < 130, wait <= 0 else { return }
             wait = 1.5
-            // They are there before he turns the corner.
-            if road.places.isUnseen(home.doorstep) { gather(home, stage) }
+            // They are there before he turns the corner, or when the game opens at this hour.
+            if !road.isBegun || road.places.isUnseen(home.doorstep) { gather(home, stage) }
             return
         }
         for e in sick { e.update(dt, mayBegin: isFree) }

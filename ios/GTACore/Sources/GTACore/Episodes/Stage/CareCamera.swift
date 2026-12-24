@@ -20,6 +20,8 @@ struct CareCamera {
     private var turn: Double?, rise = 0.0, length = 0.0, focus = Point3(x: 0, y: 0, z: 0)
     /// Nothing better than the usual picture was found for this act.
     private(set) var isRefused = false
+    /// The player has turned it during this act. From then on it is his.
+    private var isHis = false
     private static let widest = 1.42
 
     mutating func reset() { self = CareCamera() }
@@ -35,8 +37,9 @@ struct CareCamera {
                 if let turn { length += (fit(turn, rise, pose.fov, aspect, subjects) - length) * k }
             }
         }
-        let goes = isOn && !isTurned && turn != nil
-        share = clamp(share + (goes ? dt / 0.95 : -dt / (isTurned ? 0.4 : 1.05)))
+        if isOn, isTurned, share > 0 { isHis = true }
+        let goes = isOn && !isHis && turn != nil
+        share = clamp(share + (goes ? dt / 0.95 : -dt / (isHis ? 0.4 : 1.05)))
         guard share > 0, let turn else { return }
 
         // On an arc around what both pictures look at, never straight through the two.

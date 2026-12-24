@@ -13,7 +13,12 @@ final class HealingTests: XCTestCase {
             let p = try WayPlayer(at: Self.street)
             let e = try XCTUnwrap(p.road.bring(kind), "\(kind) has no place")
             XCTAssertFalse(e.who.marks.isNone, "\(kind) shows nothing")
+            // The staff is at the side of who leans on it, and not in the robe of Jesus.
+            var staff = 9.0
+            p.each = { if e.progress > 0.1, e.who.hasStaff { let h = e.who.actor.part(27, up: 0, ahead: 0); staff = min(staff, distance(Vec2(h.x, h.z), p.g.hero.pos)) } }
             p.heal(e)
+            if staff < 9 { print("RASTRO staff", kind, staff) }
+            XCTAssertGreaterThan(staff, 0.34, "\(kind)")
             p.isDown = false
             XCTAssertTrue(p.run(45) { e.phase == .over }, "\(kind) \(p.where)")
             XCTAssertTrue(e.who.marks.dirt < 0.02 && e.who.marks.gloom < 0.02 && e.who.marks.sores < 0.02 && e.who.marks.torn < 0.02, "\(kind) \(e.who.marks)")
@@ -101,6 +106,36 @@ final class HealingTests: XCTestCase {
     }
 
     /// He closes the game while one waits and one is healed, and finds both.
+    /// The picture stays with both of them until the change is over: head and knees of him who is freed are in it, not hidden behind
+    /// the back of Jesus. As soon as the player goes on it is the usual one.
+    func testThePictureStaysForTheChange() throws {
+        for (kind, aspect) in [(Ailment.tormented, 0.46), (.tormented, 2.17), (.bent, 2.17), (.lame, 0.46)] {
+            let p = try WayPlayer(at: Self.street), e = try XCTUnwrap(p.road.bring(kind, within: 60))
+            p.heal(e)
+            p.isDown = false
+            p.run(1.2)
+            var seconds = 0.0, lost = 0.0
+            while e.phase == .changed, !e.beheld.isEmpty {
+                p.run(1.0 / 30)
+                seconds += 1.0 / 30
+                let pose = p.g.camera(portrait: aspect < 1, aspect: aspect), head = CareCameraTests.shown(e.who.point(.head), pose, aspect), knee = CareCameraTests.shown(Point3(e.who.pos, y: e.who.y + 0.5), pose, aspect)
+                if head.map({ abs($0.x) < 0.98 && abs($0.z) < 0.98 }) != true || knee.map({ abs($0.x) < 1 && abs($0.z) < 1 }) != true || p.g.careCamera.share < 0.9 { lost += 1.0 / 30 }
+            }
+            print("RASTRO", kind, aspect, "shown", seconds, "lost", lost)
+            XCTAssertGreaterThan(seconds, 6, "\(kind)")
+            XCTAssertLessThan(lost, seconds * 0.15, "\(kind) \(aspect)")
+
+            let q = try WayPlayer(at: Self.street), o = try XCTUnwrap(q.road.bring(kind, within: 60))
+            q.heal(o)
+            q.isDown = false
+            q.run(1.2)
+            XCTAssertFalse(o.beheld.isEmpty)
+            q.run(1.6, stick: Vec2(0, 1))
+            XCTAssertTrue(o.beheld.isEmpty)
+            XCTAssertEqual(q.g.careCamera.share, 0)
+        }
+    }
+
     func testWhoWasHealedStaysHealed() throws {
         let memory = PhoneMemory()
         var healed = 0, waits = 0, at = Vec2(0, 0)
@@ -264,6 +299,18 @@ final class HealingTests: XCTestCase {
         // They go home, and the door is free again.
         p.run(60)
         XCTAssertLessThanOrEqual((p.g.stage?.people ?? []).filter { $0.name.hasPrefix("ruas/porta/") && distance($0.pos, Vec2(-11.9, 242.6)) < 8 }.count, 1)
+        p.check()
+    }
+
+    /// Whoever opens the game before the door at that hour finds them there.
+    func testTheTownIsThereWhenTheGameOpens() throws {
+        let p = try WayPlayer(at: Vec2(-9, 236))
+        XCTAssertNil(p.g.rehearseHealing("porta"))
+        p.g.life.show(.sunset)
+        p.run(0.1)
+        XCTAssertEqual(p.road.evenings.count, 3)
+        XCTAssertEqual(Set(p.road.evenings.map(\.story.kind)).count, 3)
+        for e in p.road.evenings { XCTAssertGreaterThan(distance(e.who.pos, p.g.hero.pos), 0.8) }
         p.check()
     }
 

@@ -94,4 +94,41 @@ final class HealingRegionTests: XCTestCase {
         p.isDown = false
         XCTAssertTrue(p.run(8) { p.g.stage!.picture.glooms.isEmpty }, "the shade stays \(p.where)")
     }
+
+    /// Hens and donkeys do not stay near him, and once he is free they mind him no more than anybody.
+    func testAnimalsKeepAwayFromHim() throws {
+        let p = try WayPlayer(at: Self.street), animals = try XCTUnwrap(p.g.animals)
+        p.run(1)
+        // Beside the nearest of them stands somebody, first tormented, then well.
+        let a = try XCTUnwrap(animals.animals.min { distance($0.pos, p.g.hero.pos) < distance($1.pos, p.g.hero.pos) })
+        let near = try XCTUnwrap((0..<12).map { i -> Vec2 in let h = Double(i) * .pi / 6; return Vec2(a.pos.x + sin(h) * 2.4, a.pos.z - cos(h) * 2.4) }.first { p.g.canStand($0) && p.g.stage!.ground.isFree($0) })
+        p.g.put(at: p.g.stage!.ground.standing(near: Vec2(near.x + 9, near.z + 4)), heading: 0)
+        let who = try XCTUnwrap(p.g.stage!.enter("ruas/teste", .man(3), at: near, heading: 0))
+        who.marks = Ailment.tormented.marks
+        var least = 99.0
+        p.run(14) { if p.clock > 9 { least = min(least, distance(a.pos, near)) }; return false }
+        XCTAssertFalse(animals.frights.isEmpty)
+        XCTAssertGreaterThan(least, 3.6, "\(a.kind) stays beside him")
+        who.marks = .init()
+        p.run(0.5)
+        XCTAssertTrue(animals.frights.isEmpty)
+        print("RASTRO", a.kind, "keeps", least)
+    }
+
+    /// In the evening a lamp stands near him. Its flame has no rest until he has.
+    func testTheLampBesideHimFindsRest() throws {
+        let p = try WayPlayer(at: Self.street)
+        p.run(0.1)
+        p.g.life.show(.sunset)
+        p.run(0.2)
+        let e = try XCTUnwrap(p.road.bring(.tormented, within: 45)), name = "ruas/\(e.n)/lamparina"
+        let lamp = try XCTUnwrap(p.g.stage?.lamps[name], "no room for a lamp")
+        XCTAssertEqual(lamp.unrest, 1)
+        XCTAssertGreaterThan(distance(Vec2(lamp.at.x, lamp.at.z), e.spot.at), 2)
+        p.heal(e)
+        p.isDown = false
+        p.run(8)
+        XCTAssertLessThan(p.g.stage?.lamps[name]?.unrest ?? 0, 0.02, p.where)
+        p.check()
+    }
 }

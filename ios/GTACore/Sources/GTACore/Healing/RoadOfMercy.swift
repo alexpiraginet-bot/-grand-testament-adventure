@@ -230,10 +230,16 @@ public final class RoadOfMercy: StreetScene {
         if let e = everybody.first(where: { $0.n == n && ($0.phase == .waiting || $0.phase == .caring) }) { e.took(bits[1]) } else { life.took(n, bits[1]) }
     }
     public override var grip: SceneOffer? { everybody.lazy.compactMap(\.grip).first }
+    public override var beheld: [StagedPerson] { everybody.lazy.map(\.beheld).first { !$0.isEmpty } ?? [] }
 
     // MARK: Tests and pictures
 
-    /// Somebody with this trouble waits near him at once, whether he sees it or not. Only for tests and pictures.
+    /// So many have been healed already that the whole town talks about it.
+    func spreadRumour() {
+        remind()
+        for n in 0..<SunsetCrowd.rumour { memory.heal(200 + n, at: Vec2(300 + Double(n) * 10, 300)) }
+    }
+    /// Somebody with this trouble waits near him at once, whether he sees it or not.
     @discardableResult
     func bring(_ kind: Ailment, within far: Double = 30) -> Encounter? {
         guard game.stage != nil else { return nil }
@@ -268,8 +274,10 @@ extension GameSimulation {
     /// The healings of the streets. nil while the app has no bodies for people.
     var mercy: RoadOfMercy? { episodes?.streets.lazy.compactMap { $0 as? RoadOfMercy }.first }
     /// Only for pictures: somebody with this trouble is near him now. `ailment` as in `Ailment`. Gives the places of the two.
+    /// With "porta" so many have been healed before that the town comes to the door of Simon at sunset, and there is no place to give.
     @discardableResult
     public func rehearseHealing(_ ailment: String, within far: Double = 30) -> (at: Vec2, lane: Vec2)? {
+        if ailment == "porta" { mercy?.spreadRumour(); return nil }
         guard let kind = Ailment(rawValue: ailment), let e = mercy?.bring(kind, within: far) else { return nil }
         return (e.spot.at, e.spot.lane)
     }

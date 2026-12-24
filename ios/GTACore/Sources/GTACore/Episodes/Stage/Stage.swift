@@ -301,7 +301,7 @@ public final class Mat {
         for v in [-0.44, -0.22, 0, 0.22, 0.44] {
             for (a, b) in [(-0.5, -0.17), (-0.17, 0.17), (0.17, 0.5)] {
                 func low(_ s: Double) -> Double { -sag * (1 - 4 * s * s) * (abs(v) > 0.3 ? 0.45 : 1) + 0.013 }
-                out.append(CordSegment(p(a * width, v * length, low(a)), p(b * width, v * length, low(b)), 0.006, color: colorBytes(0x7c6238)))
+                out.append(CordSegment(p(a * width, v * length, low(a)), p(b * width, v * length, low(b)), 0.006, color: colorBytes(0x9b7f4e)))
             }
         }
         return out

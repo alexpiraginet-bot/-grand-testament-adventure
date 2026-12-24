@@ -5,7 +5,7 @@ import XCTest
 
 final class CareCameraTests: XCTestCase {
     /// Where a point is in the picture: -1...1 across and up, nil behind the eye.
-    private func shown(_ p: Point3, _ c: CameraPose, _ aspect: Double) -> Vec2? {
+    static func shown(_ p: Point3, _ c: CameraPose, _ aspect: Double) -> Vec2? {
         let to = c.target - c.eye, l = to.size, f = to * (1 / l), flat = max(1e-6, hypot(f.x, f.z))
         let right = Point3(x: -f.z / flat, y: 0, z: f.x / flat), up = Point3(x: right.y * f.z - right.z * f.y, y: right.z * f.x - right.x * f.z, z: right.x * f.y - right.y * f.x)
         func dot(_ a: Point3, _ b: Point3) -> Double { a.x * b.x + a.y * b.y + a.z * b.z }
@@ -21,7 +21,7 @@ final class CareCameraTests: XCTestCase {
         XCTAssertGreaterThan(g.careCamera.share, 0.9, name)
         let pose = g.camera(portrait: true), body = Point3(g.hero.pos, y: g.motion.y + 1.5 - 0.45 * g.care.knee)
         for at in [body, who.point(.head)] {
-            let s = try XCTUnwrap(shown(at, pose, 0.46), name)
+            let s = try XCTUnwrap(Self.shown(at, pose, 0.46), name)
             XCTAssertLessThan(abs(s.x), 1, name)
             XCTAssertLessThan(abs(s.z), 0.85, name)
         }
@@ -56,6 +56,9 @@ final class CareCameraTests: XCTestCase {
             g.update(1.0 / 30, input, now: 1)
             _ = g.camera(portrait: true)
         }
+        XCTAssertEqual(g.careCamera.share, 0)
+        // It does not come back by itself in the middle of the act.
+        p.run(1.2)
         XCTAssertEqual(g.careCamera.share, 0)
         XCTAssertTrue(p.run(12) { !g.care.isActive }, p.where)
     }

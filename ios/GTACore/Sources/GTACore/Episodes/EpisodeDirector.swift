@@ -207,6 +207,8 @@ public final class EpisodeDirector {
         }
     }
 
+    /// Those of the streets whom the picture shows now.
+    var beheld: [StagedPerson] { play == nil ? streets.lazy.map(\.beheld).first { !$0.isEmpty } ?? [] : [] }
     /// The words of the moment, of the mission or of the streets.
     public var line: SpokenWords? { play?.line ?? streets.lazy.compactMap(\.line).first }
     /// What somebody of the streets has heard, for him who greets him.

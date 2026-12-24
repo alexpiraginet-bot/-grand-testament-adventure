@@ -248,6 +248,8 @@ public enum Bearings: Equatable, Sendable {
     case wrapped
     /// The hand on a staff before him, or on the pole of a stretcher at his right or left side.
     case staff, pole(isLeft: Bool)
+    /// The staff at his own side, out of the way of somebody who has come close.
+    case staffBeside
     /// The arm stretched towards a place.
     case point
     /// Both hands forward at the height of the belt, with something to give.
@@ -321,6 +323,8 @@ public enum Bearings: Equatable, Sendable {
         case .staff:
             // The arm hangs from the trunk: over a bent back it has to come up as far as the back went down.
             p.rightArm = Arm(upper: V(-0.68 - max(0, p.tilt + p.back - 0.35) * 0.86, -0.06, 0.1), fore: V(-1.0, -0.12, 0), hand: V(0, 0, 0), curl: -1.1)
+        case .staffBeside:
+            p.rightArm = Arm(upper: V(0.34 - max(0, p.tilt + p.back - 0.35) * 0.4, 0.1, 0.52), fore: V(-0.92, 0.5, 0), hand: V(0, 0, 0), curl: -1.1)
         case .pole(let isLeft):
             let arm = Arm(upper: V(0.06, 0, 0.05), fore: V(-0.16, 0, 0), curl: -1.2)
             if isLeft { p.leftArm = arm } else { p.rightArm = arm }
