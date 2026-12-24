@@ -99,7 +99,7 @@ final class RecordedGait {
         for (arm, fore, side) in [(WalkPose.Part.leftArm, WalkPose.Part.leftFore, 1.0), (.rightArm, .rightFore, -1)] where isHis {
             let ahead = side > 0 ? -0.14 : 0.04
             ways[arm.rawValue].before = .aroundZ(0.06 * side) * .aroundX(ahead)
-            ways[fore.rawValue] = (.aroundX(ahead - 0.15), .aroundX(0.45))
+            ways[fore.rawValue] = (.aroundX(ahead - 0.08), .aroundX(0.45))
         }
         self.ways = ways
         self.rig = rig
@@ -412,7 +412,9 @@ final class RecordedGait {
             bone.joint.turn = (bone.joint.parent!.world.turn.inverse * goal).normalized
             bone.joint.refreshAlone()
         }
-        for (joint, curl) in fingers where run > 0.001 { joint.turn = Rotation3.aroundX(curl * run * weight) * joint.turn }
+        // A hand that hangs is half closed; the flat one of the mesh looks as if it asked for something.
+        let grip = mix(bearing == .command ? 0.34 : 0.22, 1, run) * weight
+        for (joint, curl) in fingers { joint.turn = Rotation3.aroundX(curl * grip) * joint.turn }
         rig.root.refresh()
     }
 }

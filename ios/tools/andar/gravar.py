@@ -11,12 +11,13 @@ CMU = os.environ.get('CMU_BVH', 'D:/BentoLabs/00-Ferramentas/pacotes-ia/cmu/bvh'
 RATE = 60
 # Name in the game: the recordings, the slowest speed in legs per second that is of use, and how much of the movement of some parts around their mean is
 # kept. The person plays a manner now and then: his forearms pump as nobody's do, or his upper arms hang still.
-# `trunk` does the same with how pelvis and back nod, turn and tip to the sides.
+# `trunk` does the same with how pelvis and back nod, turn and tip to the sides, `ribs` with the back alone: people in a laboratory walk with less of it than
+# somebody in a film, whom one sees from behind and from afar.
 def cmu(person, a, b): return [f'cmu/{person}{i:02}' for i in range(a, b)]
 TAKES = {'largo': (['Heavyset_FW'], 0.55, dict(Arm=1.2, trunk=(0.6, 1, 1.4))), 'firme': (['Proud_FW'], 0.6, dict(Arm=1.7, Fore=0.45, trunk=(0.6, 1, 1.2))),
          # People who just walk, three seconds at a time, from one end of a hall to the other: nothing of them is `made`.
-         'passeio': (cmu('35_', 1, 17) + cmu('35_', 28, 35) + cmu('16_', 11, 17) + ['cmu/16_47', 'cmu/16_58', 'cmu/16_31', 'cmu/16_32'], 0.95, dict(Arm=1.35, made=False, head=0.8)),
-         'ligeiro': (cmu('16_', 21, 27) + ['cmu/16_30'], 1.6, dict(Arm=1.2, made=False, head=0.8)),
+         'passeio': (cmu('35_', 1, 17) + cmu('35_', 28, 35) + cmu('16_', 11, 17) + ['cmu/16_47', 'cmu/16_58', 'cmu/16_31', 'cmu/16_32'], 0.95, dict(Arm=1.35, Fore=1.2, ribs=(1, 1.45, 2.1), made=False, head=0.6)),
+         'ligeiro': (cmu('16_', 21, 27) + ['cmu/16_30'], 1.6, dict(Arm=1.2, ribs=(1, 1.3, 2.1), made=False, head=0.6)),
          'pressa': (['Rushed_FW'], 0.9, dict(Fore=0.42, trunk=(0.4, 1, 1)))}
 # Whoever goes somewhere keeps his head calm; this actor swings his.
 HEAD = 0.5
@@ -71,7 +72,9 @@ class Take:
         # the ankle stands as high as in the others.
         self.sole = (0.128, 0.012)
         if self.short: self.sole = (0.146, 0.146 - np.mean([(m.place[0, m.of(a + 'Foot')] - m.place[0, m.of(a + 'ToeBase')])[1] for a in ('Left', 'Right')]) / self.leg)
-        self.n = len(self.w); self.level()
+        self.n = len(self.w); self.jumps = np.zeros(self.n, bool)
+        if self.short: self.clean()
+        self.level()
 
     def standing(self, m, idx):
         """The turns of the joints in the T of the first frame, whose arms hang by some degrees: here they lie level, and the legs straight down."""
@@ -81,6 +84,18 @@ class Take:
             if line is None: continue
             d = m.place[0, idx[i + 1]] - m.place[0, idx[i]]; d /= np.linalg.norm(d); q = np.append(np.cross(d, line), 1 + d @ line); rest[i] = quat_mul(q / np.linalg.norm(q), rest[i])
         return rest
+
+    def clean(self):
+        """Those files are as the markers were seen: they tremble, and where one was lost a part jumps for some pictures. A median takes the jumps, a short mean
+        the trembling, and `jumps` marks what is left of them."""
+        def calm(x, seconds):
+            y = np.pad(x, ((3, 3),) + ((0, 0),) * (x.ndim - 1), 'edge'); return smooth(np.median(np.stack([y[i:i + self.n] for i in range(7)]), 0), seconds)
+        q = self.w.copy()
+        for i in range(1, self.n): q[i] *= np.where((q[i] * q[i - 1]).sum(-1, keepdims=True) < 0, -1, 1)
+        legs = [i for i, p in enumerate(PARTS) if any(k in p for k in ('Thigh', 'Shin', 'Foot', 'Toes'))]; soft = calm(q, 0.13); soft[:, legs] = calm(q[:, legs], 0.08)
+        self.w = soft / np.linalg.norm(soft, axis=-1, keepdims=True); self.p = {k: calm(v, 0.13 if k == 'hips' else 0.08) for k, v in self.p.items()}
+        d = quat_mul(self.w[1:], quat_inv(self.w[:-1])); d = d[..., :3] * np.where(d[..., 3:] < 0, -2, 2) * RATE; jerk = np.linalg.norm(np.diff(d, axis=0), axis=-1); up = [i for i in range(len(PARTS)) if i not in legs and 'Hand' not in PARTS[i]]
+        for i in np.flatnonzero((jerk[:, up] > 2.5).any(1)): self.jumps[max(0, i - 3):i + 6] = True
 
     def points(self, s):
         q, a, b = self.w[:, PARTS.index(s + 'Foot')], self.p[s + 'Foot'], self.p[s + 'Toes']; t = self.w[:, PARTS.index(s + 'Toes')]
@@ -195,7 +210,7 @@ class Take:
         trunk = [i for i, p in enumerate(PARTS) if not any(k in p for k in ('Thigh', 'Shin', 'Foot', 'Toes'))]; use = speed > 0.5; mean = middle(w[use])
         for i in trunk[:5]:
             q = w[:, i] * np.where((w[:, i] * mean[i]).sum(-1, keepdims=True) < 0, -1, 1); q = self.slow(q); q /= np.linalg.norm(q, axis=1)[:, None]; to = quat_mul(mean[i], quat_inv(q)); w[:, i] = quat_mul(to, w[:, i])
-            calm = quat_mul(quat_mul(scaled(quat_mul(w[:, i], quat_inv(mean[i])), tone.get('trunk', (1, 1, 1)) if i < 3 else (tone.get('head', HEAD),) * 3), mean[i]), quat_inv(w[:, i]))
+            calm = quat_mul(quat_mul(scaled(quat_mul(w[:, i], quat_inv(mean[i])), tone.get('ribs' if i else 'trunk', tone.get('trunk', (1, 1, 1))) if i < 3 else (tone.get('head', HEAD),) * 3), mean[i]), quat_inv(w[:, i]))
             to = quat_mul(calm, to); w[:, i] = quat_mul(calm, w[:, i])
             if i == 2: arms = to
         w[:, trunk[5:]] = quat_mul(arms[:, None], w[:, trunk[5:]])
@@ -260,7 +275,7 @@ class Take:
 
     def pieces(self, slowest):
         """What is of use: he goes ahead, and not round a corner. The rest of the hall is left out."""
-        b = self.data; near = 0 if self.short else 0.12 * RATE; use = (np.abs(b['bend']) < 1.35) & (b['speed'] > slowest) & (self.span < 2)
+        b = self.data; near = 0 if self.short else 0.12 * RATE; use = (np.abs(b['bend']) < 1.35) & (b['speed'] > slowest) & (self.span < 2) & ~self.jumps
         e = np.flatnonzero(np.diff(np.concatenate([[0], use.astype(int), [0]]))).reshape(-1, 2); return [(int(a), int(c)) for a, c in e if c - a > 0.9 * RATE and a > near - 1]
 
 
