@@ -145,7 +145,7 @@ final class RecordedGait {
     }
 
     /// The next moment, `speed` over the ground and `turning` to the left in radians a second.
-    func advance(_ dt: Double, speed: Double, turning: Double, grade: Double, load: Double) {
+    func advance(_ dt: Double, speed: Double, turning: Double, grade: Double, load: Double, aim: Double? = nil) {
         guard dt > 0 else { return settle(0, speed) }
         run.approach(isRunning ? 1 : 0, 10, dt)
         // Nobody sets off with a whole step, also when he has turned on the spot before.
@@ -156,7 +156,7 @@ final class RecordedGait {
         pace = speed
         let steep = 1 - 0.35 * smoothstep(abs(grade), 0.2, 0.48), calm = quick * MotionWalk.cadence(max(speed, 1.1 * fresh), leg: fit.leg, runs: isRunning) / steep / (1 - 0.24 * fresh)
         if speed > 0.06 {
-            if walk.seek(dt, speed: speed, turning: turning, leg: fit.leg) { hide(speed) }
+            if walk.seek(dt, speed: speed, turning: turning, leg: fit.leg, aim: aim) { hide(speed) }
             walk.advance(dt, speed: speed, strideRate: isRunning ? calm : mix(calm, max(calm, 1.2), brakes), leg: fit.leg, fresh: fresh)
         }
         settle(dt, speed)
@@ -188,7 +188,7 @@ final class RecordedGait {
 
     /// Degrees. The recorded runners lean by 8 to 17 on the mean, and by 30 when they set off.
     private func runningLean(_ speed: Double) -> Double {
-        let isHis = bearing == .command, steady = (isHis ? 6.5 : running.lean) * (0.35 + 0.65 * smoothstep(speed, 0.8, 3.4))
+        let isHis = bearing == .command, steady = (isHis ? 5.8 : running.lean) * (0.35 + 0.65 * smoothstep(speed, 0.8, 3.4))
         return steady + (walk.kind == .start ? (isHis ? 2 : 6) : walk.kind == .stop ? (isHis ? -1.5 : -3) : 0)
     }
 
@@ -257,10 +257,12 @@ final class RecordedGait {
         // The arms of who runs stay as they were recorded, bent at the elbow, each ahead with the other leg. They hang from the ribs, and by as much as
         // those are held more upright the arms come forward with them.
         if isRunning {
-            for i in WalkPose.Part.leftCollar.rawValue..<WalkPose.Part.leftThigh.rawValue {
-                // The elbows stand a little off a body that wears this much cloth.
-                let isLeft = i < WalkPose.Part.rightCollar.rawValue, aside = i % 4 == 1 ? 0 : running.elbows
-                turns[i] = (Rotation3.aroundZ(isLeft ? aside : -aside) * chest * Rotation3(part: turns[i])).normalized.part
+            for (collar, side) in [(WalkPose.Part.leftCollar.rawValue, 1.0), (WalkPose.Part.rightCollar.rawValue, -1)] {
+                // The elbows stand a little off a body that wears this much cloth, but an arm that he lets down when he stops hangs at his side.
+                let out = Triple.right * side, upper = (Rotation3(part: turns[collar + 1]) * fit.atRest(WalkPose.Part(rawValue: collar + 1)!).inverse).turning(out)
+                let lower = (Rotation3(part: turns[collar + 2]) * fit.atRest(WalkPose.Part(rawValue: collar + 2)!).inverse).turning(out)
+                let aside = mix(-0.12, running.elbows, smoothstep(acos(clamp(upper.dot(lower), -1, 1)), 0.45, 1.35))
+                for i in collar..<collar + 4 { turns[i] = (Rotation3.aroundZ(i == collar ? 0 : side * aside) * chest * Rotation3(part: turns[i])).normalized.part }
             }
             return
         }

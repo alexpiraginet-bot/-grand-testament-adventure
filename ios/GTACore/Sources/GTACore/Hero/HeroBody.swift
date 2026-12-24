@@ -242,7 +242,7 @@ public final class HeroBody {
             // Trunk and arms start and come to rest more slowly than the feet.
             going = clamp(going + (isGoing ? dt / 0.36 : -dt / 0.62))
             let share = ease(going)
-            gait.advance(dt, speed: speed, turning: clamp(turning, -4, 4), grade: feet.grade, load: load)
+            gait.advance(dt, speed: speed, turning: clamp(turning, -4, 4), grade: feet.grade, load: load, aim: m.aim)
             walkTime = gait.clock
             hands?.restore()
             resting?.restore()

@@ -39,7 +39,7 @@ struct MotionWalk: Sendable {
     private var clock = 0.0, look = 0.0, since = 0.0, began = 0, noise: UInt32
     private var asked = (speed: 0.0, turning: 0.0)
     /// `push` is `change` as it is right now.
-    private var pace = 0.0, change = 0.0, push = 0.0
+    private var pace = 0.0, change = 0.0, push = 0.0, aim: Double?
     /// Seconds since a foot came down.
     private var walked = 0.0
     /// Strides a second that were wanted last.
@@ -89,8 +89,9 @@ struct MotionWalk: Sendable {
 
     /// Decides whether another moment of the recordings fits better from here on, `speed` in metres per second and `turning` in radians per second to the left.
     /// True when the body jumped there, which the caller hides.
-    mutating func seek(_ dt: Double, speed: Double, turning: Double, leg: Double) -> Bool {
+    mutating func seek(_ dt: Double, speed: Double, turning: Double, leg: Double, aim: Double? = nil) -> Bool {
         clock += dt
+        self.aim = aim
         look -= dt
         if dt > 0 { let now = clamp((speed - pace) / dt, -8, 8); change.approach(now, 9, dt); push.approach(now, 22, dt) }
         pace = speed
@@ -100,11 +101,12 @@ struct MotionWalk: Sendable {
         if isNew { asked = (v, turning) }
         since += dt
         // Near the end of a piece he leaves at the first moment that allows it: right before a foot comes down nothing else looks like him.
-        let isOver = left < Self.leave(kind)
-        guard look <= 0 || isOver || isNew && look < 0.10 else { return false }
+        let isOver = left < Self.leave(kind), next = suited(v)
+        // Who breaks into a run does it with the first step.
+        let breaksOut = choices[next].kind == .start && kind != .start
+        guard look <= 0 || isOver || isNew && look < 0.10 || breaksOut else { return false }
         // Not while a foot is about to come down or to leave: that moment belongs to the recording that led to it.
         guard left < 3 || feet.allSatisfy({ $0.done > ($0.isDown ? 0.04 : 0.02) && $0.done < ($0.isDown ? 0.86 : 0.80) }) else { return false }
-        let next = suited(v)
         // Until both have the same feet on the ground he asks again soon.
         look = next == choice ? 0.15 : 0.03
         let goal = way(v, turning, next)
@@ -124,10 +126,11 @@ struct MotionWalk: Sendable {
 
     /// The first step from standing: that foot is in the air already.
     mutating func begin(left: Bool, done: Double, speed: Double, leg: Double) {
+        // How he stopped before is over.
+        choice = choice < choices.count && kind == .walk ? choice : 0
+        (pace, change, push, look, rhythm, walked) = (0, 0, 0, 0.3, 0, 0)
         let v = speed / (leg / WalkPose.leg).squareRoot(), next = suited(v)
         feet = [Foot(isDown: !left, done: left ? done : 0.3), Foot(isDown: left, done: left ? 0.3 : done)]
-        (pace, change, push, look, rhythm, walked) = (speed, 0, 0, 0.3, 0, 0)
-        choice = choice < choices.count && kind == .walk ? choice : 0
         // Both feet under him, and nothing that moves.
         var query = MotionLibrary.Feature()
         let ankle = Float(WalkPose.ankle / WalkPose.leg), aside = Float(0.11)
@@ -140,12 +143,14 @@ struct MotionWalk: Sendable {
     }
 
     private func steady(_ i: Int) -> Bool { choices[i].kind == .walk || choices[i].kind == .run }
+    /// A run, if it is known what he wants.
+    private func means(_ v: Double, _ looksLike: Bool) -> Bool { looksLike && aim.map { $0 > max(2.3, v + 0.3) } ?? true }
     /// The choice for that speed. The present one holds a little longer.
     private func suited(_ v: Double) -> Int {
         let c = choices[choice]
         // Nobody pushes off like this who only wants to walk, and nobody who walks brakes like that.
         let hard = 5.1 - (v < 1.9 ? 1.2 * v : 1.4 * v - 0.38)
-        if let i = choices.firstIndex(where: { $0.kind == .start }), i == choice ? change > 0.9 && v < c.to : push > hard && v < choices[i].to - 0.9 { return i }
+        if let i = choices.firstIndex(where: { $0.kind == .start }), means(v, i == choice ? change > 0.9 && v < c.to : push > (aim == nil ? hard : 1.5) && v < choices[i].to - 0.9) { return i }
         if let i = choices.firstIndex(where: { $0.kind == .stop }), i == choice ? push < -1 : push < -2.8 && v > 2.2 { return i }
         if steady(choice), v > c.from - 0.08, v < c.to + 0.08 { return choice }
         return choices.firstIndex { ($0.kind == .walk || $0.kind == .run) && v < $0.to } ?? 0

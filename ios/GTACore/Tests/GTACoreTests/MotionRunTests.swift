@@ -77,6 +77,23 @@ final class MotionRunTests: XCTestCase {
         }
     }
 
+    /// When he has stopped he lets his arms down to his sides. They do not stay off the body as they were in the run.
+    func testTheArmsComeDownWhenHeStops() throws {
+        for man in HeroWalkTests.men {
+            let film = try HeroFilmTests.film(man, seconds: 6) { $0 < 3 ? (0, 1, true) : (0, 0, false) }
+            // Hanging: the elbow is nearly straight.
+            for (i, (side, sign)) in [("Left", -1.0), ("Right", 1)].enumerated() {
+                let hangs: [Double] = film.filter { $0.time > 3 }.compactMap { m in
+                    let a = Look.local(m, Look.joint(m, side + "Arm")), b = Look.local(m, Look.joint(m, side + "ForeArm")), c = Look.local(m, Look.joint(m, side + "Hand"))
+                    return (b - a).unit.dot((c - b).unit) > 0.77 ? Look.degrees((c.x - a.x) * sign, hypot(c.y - a.y, c.z - a.z)) : nil
+                }
+                if numbers { print("NUMEROS braço ao lado \(man.0) \(side): \(hangs.max() ?? 0) em \(hangs.count) quadros") }
+                XCTAssertGreaterThan(hangs.count, 10)
+                XCTAssertLessThan(hangs.max() ?? 90, 18, "\(man.0) \(side)")
+            }
+        }
+    }
+
     /// A runner is carried by one foot after the other, and none of them slides.
     func testNoFootOfARunnerSlides() throws {
         for man in HeroWalkTests.men {

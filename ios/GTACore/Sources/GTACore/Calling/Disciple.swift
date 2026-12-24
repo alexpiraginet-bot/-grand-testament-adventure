@@ -43,6 +43,8 @@ public final class Disciple {
     /// He is somewhere else in this scene, and nobody sees him.
     public internal(set) var isAway = false
     var air = (weight: 0.0, vy: 0.0, land: 0.0)
+    /// The speed that he is after.
+    private var after = 0.0
     /// The water over his soles. Up to the knee it takes a third of his speed.
     var water = 0.0
     /// The leap from the boat.
@@ -67,7 +69,10 @@ public final class Disciple {
 
     /// Changes the way of his feet no faster than a body can, and turns him along it.
     func steer(_ goal: Vec2, grip: Double, _ dt: Double) {
-        let free = 1 - 0.52 * ease(clamp(water * 1.25)), dx = goal.x * free - velocity.x, dz = goal.z * free - velocity.z, d = hypot(dx, dz), k = d > 1e-9 ? min(1, grip * dt / d) : 1
+        let free = 1 - 0.52 * ease(clamp(water * 1.25)), dx = goal.x * free - velocity.x, dz = goal.z * free - velocity.z, d = hypot(dx, dz)
+        // Who only walks off does not leap forward like a runner.
+        let wanted = hypot(goal.x, goal.z) * free, push = wanted < 2.3 && wanted > speed ? min(grip, 3.2) : grip, k = d > 1e-9 ? min(1, push * dt / d) : 1
+        after = wanted
         velocity = Vec2(velocity.x + dx * k, velocity.z + dz * k)
         if speed < 0.05 && hypot(goal.x, goal.z) < 0.01 { velocity = Vec2(0, 0) }
         if speed > 0.18 { turn(to: atan2(velocity.x, -velocity.z), rate: 7.5, dt) }
@@ -81,6 +86,7 @@ public final class Disciple {
         s.position = place
         s.heading = heading
         s.motion.speed = air.weight > 0 ? 0 : speed
+        s.motion.aim = after
         s.motion.depth = depth
         (s.motion.air, s.motion.vy, s.motion.land) = (air.weight, air.vy, air.land)
         if air.weight > 0 { s.motion.clearance = 0.4 }

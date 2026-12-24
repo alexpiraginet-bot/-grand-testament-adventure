@@ -50,6 +50,8 @@ public struct HeroMotion {
     }
 
     public var speed = 0.0, isLoaded = false
+    /// The speed that he is after, where somebody knows it. Otherwise it is guessed from how he gains speed.
+    public var aim: Double?
     public var swim = 0.0, stroke = 0.0, depth = 0.0
     public var air = 0.0, vy = 0.0, land = 0.0, stumble = 0.0
     /// What pulls him down while he is in the air.
