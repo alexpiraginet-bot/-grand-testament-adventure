@@ -660,11 +660,14 @@ final class ClothSheet {
         let ax = (x[a] + x[b]) * 0.5, ay = (x[a + 1] + x[b + 1]) * 0.5, az = (x[a + 2] + x[b + 2]) * 0.5
         var qx = ax, qy = ay, qz = az, c = 0
         let count = isSkirt ? Self.legParts : body.count, stride = body.count
+        // Between the hips and the belt is his belly. Without it the upper rings, dragged over the hips by a leg, would lie down on them and stay there.
+        let hips = sample < 3 * sheets[0].columns ? Self.legParts - 1 : -1
         while c < count {
             let p = cap + 24 * c, limit = room[sample * stride + c]
             let wx = p[3] - p[0], wy = p[4] - p[1], wz = p[5] - p[2], perLength = p[23]
             let t = max(0, min(1, ((qx - p[0]) * wx + (qy - p[1]) * wy + (qz - p[2]) * wz) * perLength))
             var dx = qx - p[0] - wx * t, dy = qy - p[1] - wy * t, dz = qz - p[2] - wz * t
+            if c == hips && dy > 0 { dy = 0 }
             let ll = dx * dx + dy * dy + dz * dz, wide = limit + (isSkirt ? 0.05 : 0)
             if ll < wide * wide {
                 let l = ll.squareRoot() + 1e-12

@@ -164,4 +164,33 @@ final class ClothStopTests: XCTestCase {
             XCTAssertLessThan(ahead, 9, "at \(top) m/s the end of the mantle flies ahead of the knee")
         }
     }
+
+    /// The leg that swings over the donkey takes the skirt along. In one mount of three it was dragged over his hips, lay down on them under the belt,
+    /// and he rode with the whole robe a hand too high and bare legs.
+    func testTheRobeOfARiderHangsFromTheBelt() throws {
+        guard let data = try? Repo.data("ios/oficina-privada/novo/heroi-medio.glb"), let beast = try? Repo.data("ios/PrivateAssets/jumento-512.glb") else { throw XCTSkip("no private model here") }
+        let model = try SkinnedModel(glb: data), donkey = try AnimalModel(.donkey, glb: beast), walks = try Walks.library.get()
+        for (wait, heading, back) in [(60, 2.71, 0.0), (66, 2.71, 0), (78, 2.71, 0), (84, 2.71, 1), (90, -0.43, 0), (102, 2.71, 1)] {
+            let g = try GameVillageTests.game(), at = Vec2(-13.4 - sin(heading) * 1.15, 45 + cos(heading) * 1.15)
+            XCTAssertTrue(g.wear(model, walks: walks))
+            g.bring([donkey])
+            (g.hero.pos, g.hero.heading, g.yaw) = (at, heading, heading)
+            g.motion.reset(at, floor: g.world.floor(at.x, at.z))
+            let rig = try XCTUnwrap(g.body?.rig), ring = (0..<20).compactMap { rig[String(format: "cloth_tunic_%02d_1", $0)] }, hips = try XCTUnwrap(rig["Hips"])
+            XCTAssertEqual(ring.count, 20)
+            var seated = 0
+            for i in 0..<(wait + 330) where seated < 90 {
+                var input = GameInput()
+                if i < 40 { input.moveY = back }
+                if i > wait, g.animals?.trip.isActive != true { if g.target?.label == "Montar jumento" { input.action = true } else { g.switchTarget() } }
+                g.update(1.0 / 60, input, now: 1)
+                _ = g.camera(portrait: true)
+                if let r = g.animals?.rider, r.mount > 0.99 { seated += 1 }
+            }
+            XCTAssertEqual(seated, 90, "he never sat, \(wait) \(heading)")
+            let high = ring.map { $0.world.position.y - hips.world.position.y }.max()!
+            print("MEDIDA rider \(wait) \(heading): the first ring at most \(high) over the hips")
+            XCTAssertLessThan(high, 0.09, "\(wait) \(heading)")
+        }
+    }
 }
