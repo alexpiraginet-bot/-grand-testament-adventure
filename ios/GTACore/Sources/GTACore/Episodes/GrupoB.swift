@@ -4,7 +4,7 @@ import Foundation
 
 enum GrupoB {
     /// Which class plays which mission.
-    static let scenes: [String: EpisodeScene.Type] = ["mc-levi": TollByTheRoad.self, "mc-mao": WitheredHand.self]
+    static let scenes: [String: EpisodeScene.Type] = ["mc-levi": TollByTheRoad.self, "mc-mao": WitheredHand.self, "mc-semeador": SowerOnTheShore.self]
 }
 
 extension Furnisher {
@@ -12,6 +12,7 @@ extension Furnisher {
     mutating func placesOfGroupB(_ homes: [Dwelling]) {
         tollByTheRoad(homes)
         wallOfTheYard()
+        fieldOfTheSower()
     }
 
     /// A bench of a scene, its boards 0.5 m high. `y` is the ground or the floor under it.
