@@ -133,7 +133,7 @@ final class RecordedGait {
         if run > 0.001, let jog = library.walks["trote"] {
             // Of the slow run only the time and the size of its movement change with the speed.
             let k = smoothstep(speed, 2, 5)
-            var running = jog.pose(phase, swing: 1 + 0.25 * k, arms: 1.6 + 1.6 * k, fores: 1 + 0.6 * k)
+            var running = jog.pose(phase, swing: 1 + 0.25 * k, arms: 1.6 + 1.1 * k, fores: 1 + 0.2 * k)
             // The side of the leg that swings ahead goes with it, the ribs against it.
             let twist = 9 * cos(2 * .pi * (phase + 0.04))
             turn(&running, .hips, -twist)

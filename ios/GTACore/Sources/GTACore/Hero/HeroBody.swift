@@ -103,7 +103,7 @@ public final class HeroBody {
         clip.pose(rig, time: 0, walk: 0)
         rig.root.refresh()
         // Every layer measures the standing figure once.
-        balance = hasWeight ? Balance(bearing) : nil
+        balance = hasWeight ? Balance(bearing, walksCalmly: walks != nil) : nil
         posture = HeroPosture(rig, bearing)
         motion = MotionPose(rig)
         feet = FootPlacement(rig, soles: soles, bearing: bearing, ground: ground)
