@@ -25,7 +25,9 @@ public final class EpisodeDirector {
     public var words: Passage?
 
     init(_ game: GameSimulation, book: [Episode], _ record: EpisodeRecord) { (self.game, self.book, self.record) = (game, book, record) }
-    func openStreets() { streets = Ruas.scenes.map { $0.init(game) } }
+    func openStreets() { streets = (Ruas.scenes + GrupoB.streets).map { $0.init(game) } }
+    /// The one of a kind.
+    func street<S: StreetScene>(_ kind: S.Type) -> S? { streets.lazy.compactMap { $0 as? S }.first }
 
     public subscript(_ id: String) -> Episode? { book.first { $0.id == id } }
     /// It was lived to the end at least once.
@@ -83,7 +85,10 @@ public final class EpisodeDirector {
     }
     private func rest() {
         game.climate.held = skyBefore
-        for d in game.calling?.friends ?? [] { d.errand = nil; if d.isAway { game.calling?.join(d, game.hero.pos) } }
+        for d in game.calling?.friends ?? [] {
+            if d.errand?.isAboard != true { d.errand = nil }
+            if d.isAway { game.calling?.join(d, game.hero.pos) }
+        }
     }
     private func clear(_ id: String) {
         for p in game.stage?.people ?? [] where p.name.hasPrefix(id + "/") { game.stage?.leave(p, isSudden: true) }

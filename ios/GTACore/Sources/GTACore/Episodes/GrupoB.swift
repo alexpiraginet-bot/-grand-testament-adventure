@@ -4,7 +4,11 @@ import Foundation
 
 enum GrupoB {
     /// Which class plays which mission.
-    static let scenes: [String: EpisodeScene.Type] = ["mc-levi": TollByTheRoad.self, "mc-mao": WitheredHand.self, "mc-semeador": SowerOnTheShore.self]
+    static let scenes: [String: EpisodeScene.Type] = [
+        "mc-levi": TollByTheRoad.self, "mc-mao": WitheredHand.self, "mc-semeador": SowerOnTheShore.self, "mc-tempestade": CrossingAtEvening.self,
+    ]
+    /// Those who live beside the missions: whoever goes out in the boat with him gets off with him, also when the mission is over.
+    static let streets: [StreetScene.Type] = [BoatCrew.self]
 }
 
 extension Furnisher {
