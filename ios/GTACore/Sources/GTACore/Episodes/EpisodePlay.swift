@@ -380,7 +380,10 @@ public final class EpisodePlay {
     public func keep() {
         guard phase != .done else { return }
         if game.canStand(game.hero.pos), game.motion.standing, !game.motion.onLake, game.ride?.isActive != true, !game.isAboveStreet { state.place = [game.hero.pos.x, game.hero.pos.z, game.hero.heading] }
-        game.episodes?.record.open = state
+        // What is done stays done, also while they still speak of it: nobody whom he healed is ill again when the game opens.
+        var kept = state
+        if phase == .after, state.step + 1 < count { (kept.step, kept.done) = (state.step + 1, []) }
+        game.episodes?.record.keep(kept)
     }
 
     // MARK: The button
