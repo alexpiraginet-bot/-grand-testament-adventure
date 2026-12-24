@@ -142,4 +142,33 @@ final class StreetWalkTests: XCTestCase {
             }
         }
     }
+
+    func testWhoStopsOrTurnsOnTheSpotStepsInsteadOfSliding() throws {
+        for (n, spec) in Self.specs.enumerated() {
+            for turning in [0.0, 1.3] {
+                var w = try Walker(spec, [Manner.common, .old, .broad][n % 3]), feet: [[Point3]] = []
+                for i in 0..<420 {
+                    // He walks, stops with his mass and waits; or he waits and turns by a good quarter.
+                    let speed = turning > 0 ? 0 : 0.95 * clamp(Double(150 - i) / 22)
+                    w.step(1 / 60, speed, turning: turning > 0 && i > 200 && i < 275 ? turning : 0)
+                    feet.append([10, 22].map { w.actor.joint($0) })
+                }
+                var slides = 0, hangs = 0, steps = 0, count = 0
+                for i in (turning > 0 ? 201 : 152)..<330 {
+                    for k in 0...1 {
+                        let at = feet[i][k], v = hypot(at.x - feet[i - 1][k].x, at.z - feet[i - 1][k].z) * 60, up = at.y - feet[419][k].y
+                        count += 1
+                        if v > 0.12 { steps += 1 }
+                        if v > 0.12 && up < 0.004 { slides += 1 }
+                        if v < 0.02 && up > 0.009 { hangs += 1 }
+                    }
+                }
+                XCTAssertLessThan(Double(slides) / Double(count), 0.03, "\(spec.id), turning \(turning): feet slide in \(slides) of \(count) moments")
+                XCTAssertLessThan(Double(hangs) / Double(count), 0.04, "\(spec.id), turning \(turning): a resting foot hangs in \(hangs) of \(count) moments")
+                if turning > 0 { XCTAssertGreaterThan(steps, 12, "\(spec.id) turns like a top") }
+                let end = feet[419]
+                XCTAssertLessThan(abs(end[0].y - end[1].y), 0.012, "\(spec.id): one foot hangs in the end")
+            }
+        }
+    }
 }

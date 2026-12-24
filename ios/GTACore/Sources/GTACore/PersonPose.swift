@@ -303,8 +303,11 @@ public final class PersonActor {
     private var elapsed = 0.0
     private var gait: StreetWalk?
     /// Where the ball of each foot is held, and how far that is from where the recording has it.
-    private struct Grip { var anchor: Vec2?, off = Vec2(0, 0) }
+    /// `step` is 0…1 while somebody who stands puts it somewhere else, from `from`, and `lift` how far it is off the ground then, in metres.
+    private struct Grip { var anchor: Vec2?, off = Vec2(0, 0), step: Double?, from = Vec2(0, 0), lift = 0.0 }
     private var grips = [Grip(), Grip()]
+    /// How far the hips come down so that both feet reach the ground, and how much is still missing.
+    private var sink = 0.0, short = -1.0
     /// Angle and its rate of the cloth before and behind the left and the right leg.
     private var hems = [(Double, Double)](repeating: (0, 0), count: 4)
     private var local = [Quat](repeating: still, count: 31)
@@ -425,10 +428,14 @@ public final class PersonActor {
             local[j] = multiply(base, multiply(inverse(from), goal))
         }
         skeleton.hips = pelvis + (skeleton.hips - pelvis) * bent
+        if dt <= 0 || bent > 0.05 { sink = 0 }
+        skeleton.hips.y -= sink
+        short = -1
         for (i, j) in [7, 19].enumerated() {
             plant(i, j, g, dt, isBent: bent > 0.05)
             drape(i, j, dt)
         }
+        sink.approach(clamp(sink + max(short, -sink), 0, 0.06), 16, dt)
     }
     /// Holds the ball of a foot where it came down until the foot rolls off, and bends the leg to it. What the recording and the way of the body differ by would slide.
     private func plant(_ i: Int, _ j: Int, _ g: StreetWalk, _ dt: Double, isBent: Bool) {
@@ -437,23 +444,31 @@ public final class PersonActor {
         let at = root.point(Float3(Float(ball.x), Float(ball.y), Float(ball.z))), here = Vec2(Double(at.x), Double(at.z))
         let phase = g.stride.phase - (i == 0 ? 0 : g.stride.other), p = phase - floor(phase)
         if dt <= 0 { grips[i] = Grip() }
-        if g.weight > 0.6, !isBent, p > 0.07, p < 0.55 {
+        let stands = g.weight <= 0.6 && !isBent && dt > 0
+        if !stands {
+            grips[i].step = nil
+            grips[i].lift *= exp(-14 * dt)
+        }
+        if stands {
+            stand(i, here, dt)
+        } else if g.weight > 0.6, !isBent, p > 0.07, p < 0.55 {
             let anchor = grips[i].anchor ?? Vec2(here.x + grips[i].off.x, here.z + grips[i].off.z), off = Vec2(anchor.x - here.x, anchor.z - here.z)
             // Pushed or put somewhere else: he takes a new hold.
-            if hypot(off.x, off.z) < 0.13 { grips[i] = Grip(anchor: anchor, off: off) } else { grips[i].anchor = nil }
+            if hypot(off.x, off.z) < 0.13 { (grips[i].anchor, grips[i].off) = (anchor, off) } else { grips[i].anchor = nil }
         } else {
             grips[i].anchor = nil
         }
-        if grips[i].anchor == nil {
+        if grips[i].anchor == nil, !stands {
             let fade = exp(-11 * dt)
             grips[i].off = Vec2(grips[i].off.x * fade, grips[i].off.z * fade)
         }
-        let off = grips[i].off
-        guard abs(off.x) + abs(off.z) > 0.0004 else { return }
+        let off = grips[i].off, lift = grips[i].lift
+        guard abs(off.x) + abs(off.z) + lift + sink > 0.0004 else { return }
         // The same way in the axes of the model.
         let x = root.c0, z = root.c2, dx = Double(x.x * x.x + x.z * x.z), dz = Double(z.x * z.x + z.z * z.z)
-        let goal = ankle + Triple((Double(x.x) * off.x + Double(x.z) * off.z) / dx, 0, (Double(z.x) * off.x + Double(z.z) * off.z) / dz)
+        let goal = ankle + Triple((Double(x.x) * off.x + Double(x.z) * off.z) / dx, lift / Double(root.c1.y) + sink, (Double(z.x) * off.x + Double(z.z) * off.z) / dz)
         let l1 = (a * a).sum().squareRoot(), l2 = (b * b).sum().squareRoot(), way = goal - hip, long = (way * way).sum().squareRoot()
+        if g.weight < 0.95 || grips[i].anchor != nil { short = max(short, (long - 0.998 * (l1 + l2)) * long / max(0.3 * long, abs(way.y))) }
         let d = min(long, 0.9993 * (l1 + l2)), axis = way / long, along = (l1 * l1 - l2 * l2 + d * d) / (2 * d), out = max(0, l1 * l1 - along * along).squareRoot()
         let ahead = turn(foot, Triple(0, 0, 1)), side = a - axis * (a * axis).sum() + (ahead - axis * (ahead * axis).sum()) * 0.02
         let knee = axis * along + side * (out / max(1e-9, (side * side).sum().squareRoot()))
@@ -461,6 +476,33 @@ public final class PersonActor {
         local[j] = multiply(inverse(local[0]), upper)
         local[j + 1] = multiply(inverse(upper), lower)
         local[j + 2] = multiply(inverse(lower), foot)
+    }
+
+    /// The feet of somebody who comes to rest, turns on the spot or is moved a little: each stays where it is until it is too far from where it
+    /// belongs, and then it takes a small step, never both at once.
+    private func stand(_ i: Int, _ here: Vec2, _ dt: Double) {
+        var grip = grips[i]
+        let other = grips[1 - i], now = Vec2(here.x + grip.off.x, here.z + grip.off.z)
+        if grip.step == nil {
+            // One that was in the air as he stopped goes on to its place.
+            let anchor = grip.anchor ?? now, far = hypot(anchor.x - here.x, anchor.z - here.z)
+            if grip.anchor == nil || (far > 0.055 && (other.step == nil || far > 0.19)) {
+                (grip.step, grip.from, grip.anchor) = (0, anchor, anchor)
+            } else {
+                grip.off = Vec2(anchor.x - here.x, anchor.z - here.z)
+                grip.lift = 0
+            }
+        }
+        if let step = grip.step {
+            let far = hypot(grip.from.x - here.x, grip.from.z - here.z), t = min(1, step + dt / (0.24 + 0.5 * min(0.3, far))), k = ease(t)
+            // Put somewhere else, not stepped.
+            if far > 0.9 { grip = Grip(anchor: here) } else {
+                let at = Vec2(mix(grip.from.x, here.x, k), mix(grip.from.z, here.z, k))
+                (grip.step, grip.anchor, grip.off) = (t < 1 ? t : nil, at, Vec2(at.x - here.x, at.z - here.z))
+                grip.lift = t < 1 ? min(0.034, 0.012 + 0.12 * far) * sin(.pi * t) : 0
+            }
+        }
+        grips[i] = grip
     }
 
     /// The cloth before and behind a leg. The leg pushes it, never through it, and what is pushed swings back in its own time.
