@@ -154,6 +154,9 @@ final class HealingTests: XCTestCase {
         XCTAssertTrue(f.go(to: ill.who.pos, within: 1.6), f.where)
         XCTAssertTrue(f.run(4) { f.g.careCamera.share == 1 }, f.where)
         XCTAssertTrue(isSeen(f, ill.who))
+        // Never out of the room behind, through the curtain of the passage.
+        let house = try XCTUnwrap(f.g.world.physics.home(at: f.g.hero.pos)), eye = f.g.camera(portrait: true).eye
+        XCTAssertGreaterThan(localPoint(house.plan, eye.x, eye.z).z, house.partition + 0.3)
         // From there on to the healing without a swing back and forth.
         f.press(ill.next!.label, holds: true)
         var least = 1.0

@@ -51,7 +51,7 @@ enum HandThings {
     }
     static func roll(at c: Point3, along way: Point3, length: Double) -> [CordSegment] {
         let l = max(0.01, way.size), d = way * (1 / l), side = Point3(x: -d.z, y: 0, z: d.x), up = Point3(x: 0, y: 1, z: 0)
-        let tones: [UInt32] = [0xc2a468, 0xb39457, 0xcbb077, 0xa98a50, 0xbd9f63]
+        let tones: [UInt32] = [0xbba77c, 0xab966b, 0xc6b48a, 0xa18c61, 0xb5a073]
         var out: [CordSegment] = []
         for (n, r) in [(1, 0.0), (6, 0.031), (12, 0.061)] {
             for i in 0..<n {

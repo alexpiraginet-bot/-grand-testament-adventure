@@ -287,7 +287,7 @@ public final class Mat {
     static func reeds(_ c: Point3, heading: Double, length: Double, width: Double, sag: Double = 0) -> [CordSegment] {
         let f = Vec2(sin(heading), -cos(heading)), r = Vec2(cos(heading), sin(heading)), n = 27
         func p(_ u: Double, _ v: Double, _ up: Double) -> Point3 { Point3(x: c.x + f.x * v + r.x * u, y: c.y + up, z: c.z + f.z * v + r.z * u) }
-        let tones: [UInt32] = [0xc2a468, 0xb39457, 0xcbb077, 0xa98a50, 0xbd9f63]
+        let tones: [UInt32] = [0xbba77c, 0xab966b, 0xc6b48a, 0xa18c61, 0xb5a073]
         var out: [CordSegment] = []
         for i in 0..<n {
             let s = Double(i) / Double(n - 1) * 2 - 1, u = s * width / 2, low = -sag * (1 - s * s), end = length / 2 - 0.03 * abs(sin(Double(i) * 2.4))
@@ -301,7 +301,7 @@ public final class Mat {
         for v in [-0.44, -0.22, 0, 0.22, 0.44] {
             for (a, b) in [(-0.5, -0.17), (-0.17, 0.17), (0.17, 0.5)] {
                 func low(_ s: Double) -> Double { -sag * (1 - 4 * s * s) * (abs(v) > 0.3 ? 0.45 : 1) + 0.013 }
-                out.append(CordSegment(p(a * width, v * length, low(a)), p(b * width, v * length, low(b)), 0.006, color: colorBytes(0x9b7f4e)))
+                out.append(CordSegment(p(a * width, v * length, low(a)), p(b * width, v * length, low(b)), 0.006, color: colorBytes(0x907b54)))
             }
         }
         return out

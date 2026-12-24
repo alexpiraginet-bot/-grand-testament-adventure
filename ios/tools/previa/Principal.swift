@@ -115,7 +115,10 @@ import SwiftUI
             run(k, k == 0 ? shot.segundos ?? 1 : shot.intervalo ?? 0.5)
             let picture = view.currentDrawable!.texture as! SoftPicture
             try picture.bytes.write(to: URL(fileURLWithPath: out + "/" + shot.nome + (frames > 1 ? "-\(k)" : "") + ".bgra"))
-            if let hero = model.game?.hero { say(String(format: "em %.2f, %.2f, rumo %.2f", hero.pos.x, hero.pos.z, hero.heading)) }
+            if let game = model.game {
+                let hero = game.hero, aspect = Double(picture.width) / Double(picture.height), own = game.camera(portrait: aspect < 1, aspect: aspect)
+                say(String(format: "em %.2f, %.2f, rumo %.2f, olho %.2f, %.2f, %.2f para %.2f, %.2f, %.2f", hero.pos.x, hero.pos.z, hero.heading, own.eye.x, own.eye.y, own.eye.z, own.target.x, own.target.y, own.target.z))
+            }
             say("\(shot.nome) \(k): \(picture.width)×\(picture.height) · \(model.hud.objective) · \(model.hud.action ?? "sem ação") · \(model.hud.line?.texto ?? model.hud.narrative)")
         }
         _ = renderer

@@ -204,7 +204,8 @@ um metro de uma lâmpada acesa. Não acrescente brilho, faísca ou raio.
 
 Para quem cura no caminho, fora das missões: uma subclasse de `StreetScene` na lista `Ruas.scenes`. Vive o tempo todo.
 `update(dt, isFree:)` diz se pode chamar gente agora (nenhuma missão aberta). `offers`, `took`, `pins` (mapa e radar),
-`line` (versículo ou narrativa do momento), `recall`/`remember` (memória no save, com o nome da classe no começo da chave).
+`line` (versículo ou narrativa do momento), `beheld` (quem a câmera mostra de lado com Jesus, de corpo inteiro, depois que a mão
+já voltou: a cura só acaba quando todos viram a mudança; se o jogador andar ou girar a vista, ela volta a ser dele), `recall`/`remember` (memória no save, com o nome da classe no começo da chave).
 As pessoas são as mesmas do palco: `stage?.enter("ruas/cego", StageLook("viajante"), at: p, .sitting, .plead, isSudden: false)`.
 Use nomes que comecem por `ruas/`. Traga-as longe dos olhos dele, a mais de 40 m, e tire-as com `stage.leave`.
 
@@ -226,7 +227,8 @@ Os sinais do corpo (`who.marks`: sombra, pó, manchas na pele, pano rasgado) val
 criatura, voz ou olhos que brilham. `berth` faz os outros passarem longe, e `stage.disturb` agita a chama de uma lâmpada.
 
 Para ver uma cura na prévia: `-diagnostico-cura blind,2.2` põe Jesus a essa distância de alguém com esse mal, frente a frente, e
-`-diagnostico-usar "Tocar os olhos+8"` segura o botão por oito segundos. Em `foto.sh`, a chave é `cura`.
+`-diagnostico-usar "Tocar os olhos+8"` segura o botão por oito segundos. `-diagnostico-cura porta` com `-diagnostico-hora sunset`
+mostra a cidade à porta. Em `foto.sh`, a chave é `cura`.
 
 ## 5. Ver e testar
 

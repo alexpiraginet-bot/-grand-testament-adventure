@@ -99,9 +99,13 @@ extension GameSimulation {
         } else {
             subjects.append((Point3(x: hero.pos.x + way.x * 0.3, y: motion.y + 1.18, z: hero.pos.z + way.z * 0.3), 0.24))
         }
+        // Metres from the wall of the rooms into the court. In its passage hangs a curtain.
+        let depth = { (h: Dwelling, x: Double, z: Double) in localPoint(h.plan, x, z).z - h.partition }
+        let court = world.physics.home(at: hero.pos).flatMap { depth($0, hero.pos.x, hero.pos.z) > 0 ? $0 : nil }
         careCamera.update(&pose, dt, aspect: aspect, isOn: isOn, isTurned: lookIdle < 0.62, axis: axis, isAlone: who == nil, subjects,
                           .init(ray: { [physics = world.physics] in physics.cameraRay($0, $1, radius: $2) }, floor: { [world] in max(world.floor($0, $1), 0) },
-                                isHidden: { [unowned self] in self.isHidden($0, $1, but: who) }, isCrowded: { [unowned self] in self.isCrowded($0, $1) }))
+                                isHidden: { [unowned self] in self.isHidden($0, $1, but: who) }, isCrowded: { [unowned self] in self.isCrowded($0, $1) },
+                                isNextDoor: { [world] eye in court.map { world.physics.home(at: Vec2(eye.x, eye.z))?.id == $0.id && depth($0, eye.x, eye.z) < 0.45 } ?? false }))
         return pose
     }
     /// Somebody stands so close before the eye that he would fill a good part of the picture.
