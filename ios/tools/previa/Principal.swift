@@ -39,7 +39,7 @@ import SwiftUI
         var multidao: Bool?
         /// With `presa`: in his own axes when the pictures begin, to his right and before him.
         var dele: Bool?
-        /// What the player does: time from the first picture on, less than zero before it, stick to the right and forward, 1 to run, and 1 to press the other button once.
+        /// What the player does: time from the first picture on, less than zero before it, stick to the right and forward, 1 to run, and 1 to press the other button once or 2 for the action.
         var passos: [[Double]]?
         /// False shows the steps of the web version, without mass.
         var peso: Bool?
@@ -170,7 +170,7 @@ import SwiftUI
                 let clock = k == 0 ? Double(i - n) * step : Double(k - 1) * (shot.intervalo ?? 0.5) + Double(i) * step
                 if let i = shot.passos?.lastIndex(where: { $0[0] <= clock }), let now = shot.passos?[i] {
                     model.input.moveX = now[1]; model.input.moveY = now[2]; model.input.run = now[3] > 0
-                    if now.count > 4, now[4] > 0, pressed != i { model.input.jump = true; pressed = i }
+                    if now.count > 4, now[4] > 0, pressed != i { if now[4] > 1 { model.input.action = true } else { model.input.jump = true }; pressed = i }
                 }
                 if let turn = shot.olhar, i < 10 { model.input.lookX = turn[0] / 10; model.input.lookY = turn[1] / 10 }
                 // The court of the Temple has a stick of its own.

@@ -182,6 +182,7 @@ final class ReferenceTests: XCTestCase {
             space.ceiling = { physics.ceilingAt($0, $1, feetY: $2) }
             space.move = { physics.moveBody($0, dx: $1, dz: $2, feetY: $3, grounded: $4) }
             space.wave = { 0.028 * sin(0.54 * $0 + 0.21 * $1) }
+            motion.runSpeed = webRunSpeed
             motion.reset(body.pos, floor: space.support(body.pos.x, body.pos.z, .infinity, false))
             var next = 1, row = 0
             for i in 0..<want.frames {

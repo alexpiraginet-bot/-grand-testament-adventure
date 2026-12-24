@@ -75,7 +75,7 @@ public struct MotionLibrary: Sendable {
             for i in stride(from: (p.start + 1) / 2 * 2, to: p.start + p.count - 1, by: Self.hop) {
                 features[i / Self.hop] = feature(i, p)
                 let b = beat(i, mirrored: false)
-                states[i / Self.hop] = (b.isDown(0) ? 1 : 0) | (b.isDown(1) ? 2 : 0) | (i + 30 > p.start + p.count ? 4 : 0)
+                states[i / Self.hop] = (b.isDown(0) ? 1 : 0) | (b.isDown(1) ? 2 : 0) | (i + 20 > p.start + p.count ? 4 : 0)
             }
         }
         (self.features, self.states) = (features, states)

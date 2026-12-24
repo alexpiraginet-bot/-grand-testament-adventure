@@ -2134,3 +2134,110 @@ no simulador; app para iPhone montado sem assinatura, 165 MB sem os personagens 
 **O que ela traz:** a primeira versão do andar de gravações contínuas, a saia de linho e as missões revisadas. **Não traz:** a segunda versão do andar, a corrida de gravações, o manto e o cabelo novos.
 
 **Limites:** o simulador público roda sem Jesus e sem os quatro, que são privados. Em iPhone físico, **sem medição**: ninguém instalou o jogo num aparelho ainda. Horas e tokens: **sem medição**.
+
+## 24/12/2026 · iPhone em Swift: andar como gente, parte 1, gravações contínuas no lugar da passada média (Claude, ramo `claude/ios-movimento`)
+
+**Por quê:** Alex reprovou três vezes o andar e o correr ("não tá muito natural"). A referência é um vídeo dele, de 22 segundos. A causa estava no código: as gravações viravam uma
+passada média de 8 harmônicos, igual dos dois lados e repetida para sempre. Um passo diferia do seguinte em 0,4 grau. Ninguém via um passo gravado de verdade.
+
+**O que mudou** (`f45e632`):
+
+- **Gravações inteiras:** `tools/andar/gravar.py` lê arquivos de captura, traz cada corpo às 21 partes do jogo, acha quando cada pé apoia e grava `Dados/movimento.bin`.
+- **O jogo escolhe o trecho:** poucas vezes por segundo, e na hora em que o direcional muda, procura-se o momento gravado que melhor continua o que os pés fazem (a técnica de Simon Clavet,
+  de 2016, com código nosso). A emenda não aparece, porque a diferença se desfaz com a velocidade que o corpo já tinha.
+- **O controle não muda:** velocidade e direção continuam as do jogo. Só o tempo e o comprimento do passo cedem um pouco, e o pé que apoia não desliza.
+
+**O que ficou ruim nesta parte:** de lado o quadril ia à frente do peito, como um arco; a palma esquerda abria para a frente; cotovelos quase retos; pouco balanço do quadril (2,5 cm); entre 1,3
+e 1,7 m/s a única gravação era de alguém com pressa, tocada a 0,77 da velocidade. Três limites de teste foram afrouxados. A corrida continuava construída.
+
+## 24/12/2026 · iPhone em Swift: andar como gente, parte 2, o corpo de lado, os braços e o peso (Claude, ramo `claude/ios-movimento`)
+
+**O que mudou:**
+
+- **Gente que só anda:** Alex autorizou baixar gravações da Carnegie Mellon University. Quarenta delas, curtas, de duas pessoas que simplesmente andam de 1 a 2 m/s, tomaram o lugar do ator da 100STYLE
+  acima de 0,92 m/s. O tempo cede no máximo 9 por cento e o comprimento 7 (antes, 23 por cento no tempo).
+- **De lado:** o tronco fica de pé, o pescoço um pouco à frente do quadril e a cabeça por cima.
+- **Braços:** cotovelos mais dobrados e longe das costelas, polegar para a frente, mão meio fechada. A palma aberta para a frente acabou.
+- **Peso:** o quadril balança 5,6 cm de uma perna para a outra e a bacia inclina com a perna que apoia, como nas gravações.
+- **Os três limites afrouxados voltaram ao que eram:** pés a 25 cm na parada, quadril até 8,5 cm mais baixo na meia-volta, sola que não anda mais de 2 cm.
+
+**Tentativas rejeitadas:**
+
+- Um jeito animado da 100STYLE para o passo de 1,45 m/s: tinha balanço, mas o ator representava, e os ombros iam junto com o quadril.
+- Usar as gravações novas como vieram: tremiam, marcadores perdidos davam saltos no ombro, o chão da sala é inclinado até 2 cm por metro e o osso do quadril fica 10 cm acima do nosso.
+  Sem corrigir isso, o corpo subia e descia 7 cm.
+- Sair de uma gravação só no último instante: perto de um pé tocar o chão nada mais se parece com ele, e um passo saía com 107 cm e os dois pés no ar. O teste não via; apareceu na lista de
+  passos medidos. Agora ele sai 0,4 s antes do fim, assim que os pés permitem.
+
+**Medido no corpo de Jesus a 1,45 m/s, antes (parte 1) e agora:** do quadril ao pescoço −0,2 → 1,6 grau à frente; cotovelos 26/27 → 29/32 graus; balanço do quadril 2,5 → 5,6 cm; inclinação da
+bacia 6,7 → 11,4 graus; polegar para fora da linha do caminho 21/23 graus; pé apoiado que anda no máximo 0,16 cm; 116 passos por minuto, de 74,6 cm, com variação de 3,5 cm de um para o outro. Um passo
+difere do seguinte em 2,6 a 4 graus. A procura custa 0,001 ms por quadro neste PC.
+
+**Verificação neste PC:** suíte completa sobre o código de `917ddc5`: 120 classes, 632 aprovados, nenhum reprovado. Com o código da parte 1 os testes novos reprovam em 18 pontos.
+`gravar.py --conferir` confere. Filmes de costas, de lado, de frente e pela câmera do jogo, comparados quadro a quadro com o vídeo do Alex.
+
+**O que ainda não está bom:** o andar segue mais contido que o do vídeo, e o manto ao vento esconde parte do movimento dos ombros. A corrida ainda é a construída. Começar, parar e virar ainda não têm
+gravação própria. O povo da rua continua com a passada média. Em iPhone físico: sem medição. Horas e tokens: sem medição.
+
+## 24/12/2026 · iPhone em Swift: andar como gente, parte 3, a corrida de gravações (Claude, ramo `claude/ios-movimento`)
+
+**O que mudou:**
+
+- **A corrida construída acabou:** quem corre agora toca gravações da Carnegie Mellon University: 22 de trote, 7 de corrida, 5 de quem parte e 7 de quem para. São de pessoas diferentes, e nenhum passo repete o outro.
+- **Parar de correr:** solto o direcional a 5,2 m/s, Jesus dá três passos, junta o pé e fica. Leva 1,2 segundo e 2,7 metros. Antes ele escorregava até parar.
+- **Jesus corre ereto:** tronco 5 graus à frente, queixo a menos de 3 graus de quando está de pé, cotovelos em ângulo reto, mãos meio fechadas na altura das costelas.
+- **Cada um dos quatro corre do seu jeito:** Simão pesado e inclinado, André com os cotovelos longe do corpo, Tiago apressado, João leve.
+- **Os quatro partem no primeiro passo:** chamados, já saem correndo; antes andavam por 0,4 segundo já em velocidade de corrida. Depois de parar, voltam a andar como quem anda e deixam os braços descer.
+- **A água segura quem corre:** com água no joelho, os quatro perdem um terço da velocidade, como no vídeo do Alex.
+- **No andar:** a mão esquerda termina mais baixa e mais perto do corpo, e os cotovelos dobram um pouco mais (31 e 36 graus).
+
+**Tentativas rejeitadas:**
+
+- Tocar as gravações como vieram: numa pessoa o marcador do calcanhar sumia e o pé virava ao contrário; outra corria agachada; uma levava a mão ao queixo a cada passo; uma batia o calcanhar com força, de tênis.
+- Prender o pé no chão até o fim da passada: o quadril afundava 15 cm no impulso. Agora o pé se solta quando a perna estica até a ponta dos dedos.
+- Endurecer o impulso do pé: o joelho estalava, a 9 m/s de um quadro para o outro.
+- O cotovelo como veio nas gravações: subia atrás até a altura do ombro, 82 a 91 graus. Agora fica em 56 graus em Jesus e até 61 nos quatro.
+
+**Velocidade natural:** as gravações de corrida foram feitas a cerca de 4,2 m/s e as de trote a 3,4. Para chegar aos 5,2 m/s do jogo o tempo delas acelera 18 por cento, com 203 passos por minuto. Baixar a
+velocidade do jogo é decisão do Alex.
+
+**Como verifiquei:** bateria completa no Linux: 655 testes passaram e nenhum falhou. Vi falhar sem a mudança os testes novos da corrida, da parada, da partida dos quatro, dos braços que descem e do cotovelo. Filmei Jesus de lado, de
+costas e de frente, a parada, os quatro na rua e a saída da água ao lado do vídeo do Alex, e olhei quadro a quadro. O pé apoiado escorrega em média de 0,4 a 0,7 centímetro por passo, 1,4 no pior.
+
+**O que ainda não está bom:**
+
+- De costas, com o braço direito atrás, aparece um rasgo claro na manga, debaixo do braço. É da malha da túnica, não do movimento.
+- Saindo da água, Simão e André correm mais eretos, com os braços mais juntos do corpo e com menos respingo que no vídeo do Alex.
+- Partir, parar e virar andando ainda não vêm de gravações. As pessoas da rua também não.
+
+**Em iPhone físico:** sem medição. **Horas e tokens:** sem medição.
+
+## 24/12/2026 · iPhone em Swift: andar como gente, parte 4, a saída da água (Claude, ramo `claude/ios-movimento`)
+
+**O que mudou:**
+
+- **Correr mais devagar:** Jesus corre a 4,6 m/s no iPhone, e não mais a 5,2. É um valor só no jogo inteiro. A comparação com a versão web continua a usar os 5,2 dela.
+- **Trabalho de verdade na rede:** Simão e André ficam curvados sobre a rede, cerca de 30 e 26 graus, e só se erguem para lançar. Quando são chamados, levantam primeiro o rosto.
+- **Arrancada:** saem da água inclinados, em média 22 graus Simão e 18 André no primeiro segundo, com o quadril baixo e os braços abertos para o equilíbrio. Endireitam conforme a água fica rasa, passam para o andar e então param.
+- **A fundura manda:** quanto mais funda a água, mais alto sobe o joelho e mais abrem os braços.
+- **A água responde ao pé:** cada pé que entra levanta respingo para a frente e para os lados, conforme a velocidade dele. Onde bateu fica espuma por cerca de dois segundos, e onde a pessoa estava parada abre um anel largo. Vale para Jesus também.
+- **O barco de Simão** está ao lado deles, encalhado na água rasa (Lucas 5:3). É sólido, e ninguém atravessa o casco.
+- **Jesus continua ereto:** ao partir correndo ele chegava a 13,5 graus de inclinação. Agora não passa de 10,4 dentro da água.
+
+**Tentativas rejeitadas:**
+
+- A primeira espuma parecia pele de girafa: malhas grandes, brancas e de borda dura. A segunda tem fios finos e curvos, com água leitosa entre eles.
+- O primeiro respingo parecia algodão e terminava num corte reto na linha da água. Agora é névoa rasgada, que some antes de tocar o lago.
+- O primeiro teste da inclinação passava também sem a mudança, então não provava nada. O limite ficou mais apertado, e aí ele falhou sem ela.
+
+**Como verifiquei:** bateria completa no Linux: 661 testes passaram e nenhum falhou. Na primeira passada a bateria pegou um teste de fauna que ainda comparava com a web na velocidade nova; ele agora usa os 5,2 da web. Vi falhar sem a mudança os testes da rede, da arrancada, do joelho e dos braços na água, do respingo, da postura de Jesus e do lugar do barco. Filmei a cena com o enquadramento do vídeo do Alex, de 11 a 14,5 segundos, e comparei quadro a quadro.
+
+**O que ainda não está bom:**
+
+- A corrida até Jesus é curta, cerca de dois segundos e meio, porque o chamado só acontece perto dele. No vídeo do Alex eles correm mais.
+- André ainda corre mais ereto que os pescadores do vídeo, e a túnica comprida esconde o joelho dele.
+- No instante do chamado eles podem estar em qualquer ponto do trabalho. Se for na hora de lançar a rede, estão quase de pé.
+- De costas, com o braço direito atrás, o rasgo claro na manga continua. É da malha, que outro grupo está refazendo.
+- Partir, parar e virar andando ainda não vêm de gravações. As pessoas da rua também não.
+
+**Em iPhone físico:** sem medição, e o aplicativo ainda não foi compilado no Xcode com esta mudança. **Horas e tokens:** sem medição.

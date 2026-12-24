@@ -107,6 +107,7 @@ final class RoofTests: XCTestCase {
     func testHeStopsOrStepsBackWhenTheWayCloses() {
         for c in RoofReference.shared.closed {
             let l = ladders[c.ladder], hero = Walker(pos: Vec2(l.end.x, l.end.z), heading: 1), motion = Traversal(), space = Play.space(physics) { _, _ in false }
+            motion.runSpeed = webRunSpeed
             motion.reset(hero.pos, floor: l.end.y, free: false)
             var time = 0.0, states: [(Int, String)] = [], path: [[Double]] = [], i = 0
             let run = RoofRun(ladders) { q in
@@ -127,6 +128,31 @@ final class RoofTests: XCTestCase {
             XCTAssertEqual(path.count, c.rows.count, what)
             for (a, b) in zip(path, c.rows) { compare(a, b, 1e-4, what) }
         }
+    }
+
+    /// The lanes were jumped at the speed of the web version. At his own, a little slower, he still lands on the far terrace.
+    func testAtHisOwnSpeedHeStillCrossesEveryAlley() {
+        var lanes = 0
+        for l in ladders {
+            for fps in [30, 60, 120] {
+                let hero = Walker(pos: Vec2(l.end.x, l.end.z), heading: 1), motion = Traversal(), space = Play.space(physics) { _, _ in false }
+                motion.reset(hero.pos, floor: l.end.y, free: false)
+                let run = RoofRun(ladders) { _ in true }
+                guard run.begin(hero.pos, motion, id: l.id) else { continue }
+                let other = run.destination!
+                var i = 0, fastest = 0.0
+                while run.isActive, i < fps * 8 {
+                    run.update(1 / Double(fps), hero, motion) { motion.update($0, hero, $1, space) }
+                    fastest = max(fastest, hypot(motion.vx, motion.vz))
+                    i += 1
+                }
+                XCTAssertEqual(run.outcome, .arrived, "from \(l.home + 1) at \(fps) Hz, at \(hero.pos), \(motion.y)")
+                XCTAssertLessThan(fastest, Motion.runSpeed + 0.01)
+                XCTAssertEqual(motion.y, other.end.y, accuracy: 0.02)
+                lanes += 1
+            }
+        }
+        XCTAssertEqual(lanes, 12)
     }
 
     func testTheCameraIsFreeOnceHeStandsOnTheTerrace() {
@@ -197,6 +223,7 @@ private final class Play {
         space = Self.space(physics) { x, z in !physics.isAboveStreet(Vec2(x, z), motion.y) && busy(Vec2(x, z)) }
         busy = { [unowned self] p in self.crowd.map { distance(p, $0.at) < $0.radius } ?? false }
         let floor = physics.supportAt(at[0], at[1], feetY: at.count > 3 ? at[3] : physics.heightAt(at[0], at[1]) + 0.1, grounded: true)
+        motion.runSpeed = webRunSpeed
         motion.reset(hero.pos, floor: floor, free: false)
         step()
     }

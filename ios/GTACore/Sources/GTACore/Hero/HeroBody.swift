@@ -78,6 +78,7 @@ public final class HeroBody {
     let gait: RecordedGait?
     /// How he waits. Nil for Jesus, who stands upright.
     let resting: RestingPose?
+    private let stoop: StoopPose?
     private var heading: Double?
     private let motion: MotionPose?, skip: SkippingPose?, polite: PolitePose?, home: DomesticPose?
     private let saddle: RidingPose?, well: WellPose?, petting: PettingPose?, care: CarePose?, heave: HeavePose?, sleep: SleepPose?
@@ -137,8 +138,8 @@ public final class HeroBody {
             }
             posture.restore()
             rig.root.refresh()
-            (gait, resting) = (made, waits)
-        } else { (gait, resting) = (nil, nil) }
+            (gait, resting, stoop) = (made, waits, StoopPose(rig))
+        } else { (gait, resting, stoop) = (nil, nil, nil) }
         let bind = model?.makeRig()
         cloth = bind.flatMap { ClothChains(rig, bind: $0) }
         face = bind.flatMap { Face(rig, bind: $0) }
@@ -242,21 +243,23 @@ public final class HeroBody {
             // Trunk and arms start and come to rest more slowly than the feet.
             going = clamp(going + (isGoing ? dt / 0.36 : -dt / 0.62))
             let share = ease(going)
-            gait.advance(dt, speed: speed, turning: clamp(turning, -4, 4), grade: feet.grade, load: load)
+            gait.advance(dt, speed: speed, turning: clamp(turning, -4, 4), grade: feet.grade, load: load, aim: m.aim, depth: m.depth)
             walkTime = gait.clock
             hands?.restore()
             resting?.restore()
+            stoop?.restore()
             gait.restore()
             posture.restore()
             feet.restore()
             clip.pose(rig, time: 0, walk: 0)
             posture.apply(speed, dt, walking: share, isInviting: s.isInviting, balance: showsWeight ? balance : nil,
                           handsAreFree: !s.handsAreTaken && s.held == nil && s.skipping == nil) { gait.apply(share) }
+            stoop?.apply(dt, to: isCarried ? 0 : m.stoop, isUp: m.looksUp || isGoing)
             feet.apply(speed, dt, weight: walkWeight, clock: walkTime, load: load, boarding: s.boarding, gait: gait,
                        isCarried: isCarried || m.swim > 0.3 || m.air > 0.3 || (m.seat?.weight ?? 0) > 0.05)
             if let resting {
                 let isTaken = s.handsAreTaken || s.isBusy || s.held != nil || s.gesture != nil || s.care != nil || s.courtesy != nil || s.skipping != nil || s.lying != nil || s.heave != nil
-                resting.apply(dt / s.strideRate, allowed: !isTaken && !isCarried && !isGoing && m.swim < 0.05 && m.air < 0.05 && (m.seat?.weight ?? 0) < 0.01 && s.repose == 0, free: 1 - share)
+                resting.apply(dt / s.strideRate, allowed: !isTaken && !isCarried && !isGoing && stoop?.bend ?? 0 < 0.05 && m.swim < 0.05 && m.air < 0.05 && (m.seat?.weight ?? 0) < 0.01 && s.repose == 0, free: 1 - share)
             }
             return
         }

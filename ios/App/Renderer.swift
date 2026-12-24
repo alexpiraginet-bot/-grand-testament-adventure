@@ -61,8 +61,9 @@ struct FrameState {
     private static let maxCover = 8192, coverOffset = doorOffset + maxDoors * SceneryFile.instanceStride
     private static let maxMoved = 1024, movedOffset = (coverOffset + maxCover * MemoryLayout<CoverInstance>.stride + 255) & ~255
     private static let maxCords = 4096, cordOffset = movedOffset + maxMoved * SceneryFile.instanceStride
-    private static let maxWake = 2048 + 4 * SwimWake.mostVertices, wakeOffset = (cordOffset + maxCords * MemoryLayout<CordSegment>.stride + 255) & ~255
-    private static let mirrorOffset = (wakeOffset + maxWake * MemoryLayout<BoatWake.Vertex>.stride + 255) & ~255
+    private static let maxWake = 2048 + 4 * SwimWake.mostVertices + 5 * FootSplash.mostVertices, wakeOffset = (cordOffset + maxCords * MemoryLayout<CordSegment>.stride + 255) & ~255
+    private static let maxSpray = 5 * FootSplash.mostSpray, sprayOffset = (wakeOffset + maxWake * MemoryLayout<BoatWake.Vertex>.stride + 255) & ~255
+    private static let mirrorOffset = (sprayOffset + maxSpray * MemoryLayout<WaterPuff>.stride + 255) & ~255
     private static let clothOffset = mirrorOffset + 1024, clothRoom = 16384
 
     private let assets: SceneAssets
@@ -72,12 +73,12 @@ struct FrameState {
     private let scenery: SceneryPainter, people: CrowdPainter
     /// Seconds since the last picture, and width by height of this one.
     private let frame: (Double, Double) -> FrameState?
-    private let haloPipeline, cordPipeline, cordShadow, ripplePipeline, wakePipeline: MTLRenderPipelineState
+    private let haloPipeline, cordPipeline, cordShadow, ripplePipeline, wakePipeline, lacePipeline, sprayPipeline: MTLRenderPipelineState
     private var cords = 0
     private var halos: [Hearths.Halo] = []
     private var ripples: [WaterRipple]?
     /// Foam on the lake: vertices of the bow, of the oars and of the swimmer, and the light on each.
-    private var foam: [(count: Int, light: SIMD4<Float>)] = []
+    private var foam: [(count: Int, light: SIMD4<Float>)] = [], puffs = 0
     private let living: LivingBodies, well: WellView
     private let region: RegionView?
     private let houses: HouseView, bed: BedView?
@@ -129,6 +130,8 @@ struct FrameState {
         cordShadow = try make.shadow("cordShadow")
         ripplePipeline = try make.scene("rippleVertex", "rippleFragment", blend: true)
         wakePipeline = try make.scene("wakeVertex", "wakeFragment", blend: true)
+        lacePipeline = try make.scene("wakeVertex", "laceFragment", blend: true)
+        sprayPipeline = try make.scene("sprayVertex", "sprayFragment", blend: true)
         rainPipeline = try make.scene("rainVertex", "rainFragment", blend: true)
         splashPipeline = try make.scene("splashVertex", "splashFragment", blend: true)
         dustPipeline = try make.scene("dustVertex", "dustFragment", blend: true)
@@ -186,7 +189,7 @@ struct FrameState {
         writeMoved(state, to: buffer)
         houses.follow(Vec2(state.hero.position.x, state.hero.position.z), hatch: state.stage.hatch)
         if let made = bed?.update(state) { houses.blanket = made }
-        hulls.follow(Shipwright.inSight(state.boats, landed: state.calling?.boat, cargo: state.cargo, beached: assets.beached, hero: Vec2(state.hero.position.x, state.hero.position.z), detail: settings.detail))
+        hulls.follow(Shipwright.inSight(state.boats, landed: state.calling?.boats ?? [], cargo: state.cargo, beached: assets.beached, hero: Vec2(state.hero.position.x, state.hero.position.z), detail: settings.detail))
         soft.pose(Vec2(state.hero.position.x, state.hero.position.z), eye: state.camera.eye, detail: settings.detail, air: state.air, cast: state.calling?.cast)
         if let open = state.region { region?.follow(open, hero: Vec2(state.hero.position.x, state.hero.position.z), eye: state.camera.eye, detail: settings.detail, index: index) }
         living.write(state.hero, state.friends, state.animals, camera: state.camera, frame: index)
@@ -353,7 +356,7 @@ struct FrameState {
             moved += crafts.runs.map { $0.after(all.count) }
             all += crafts.instances
         }
-        let boats = assets.boats.drawn(s.boats, landed: s.calling?.boat, hero: s.middle, detail: settings.detail, limit: Self.maxMoved - all.count)
+        let boats = assets.boats.drawn(s.boats, landed: s.calling?.boats ?? [], hero: s.middle, detail: settings.detail, limit: Self.maxMoved - all.count)
         moved += boats.runs.map { $0.after(all.count) }
         all += boats.instances
         var beach = s.shore
@@ -390,12 +393,15 @@ struct FrameState {
         let light = SIMD4<Float>(repeating: Float(s.boats.light)), tint = s.shore.tint
         foam.removeAll(keepingCapacity: true)
         var room = Self.maxWake
-        for (strip, tone) in [(s.boats.wake, 0.15 + 1.26 * light), (s.boats.swirls, 0.18 + 1.28 * light), (s.shore.foam + (s.calling?.foam ?? []), SIMD4(tint.x, tint.y, tint.z, 0))] {
+        for (strip, tone) in [(s.boats.wake, 0.15 + 1.26 * light), (s.boats.swirls, 0.18 + 1.28 * light), (s.shore.foam + (s.calling?.foam ?? []), SIMD4(tint.x, tint.y, tint.z, 0)), (s.shore.lace + (s.calling?.lace ?? []), SIMD4(tint.x, tint.y, tint.z, 0))] {
             let n = min(strip.count, room), start = Self.wakeOffset + (Self.maxWake - room) * MemoryLayout<BoatWake.Vertex>.stride
             strip.withUnsafeBytes { if n > 0 { memcpy(buffer.contents() + start, $0.baseAddress!, n * MemoryLayout<BoatWake.Vertex>.stride) } }
             foam.append((n, tone))
             room -= n
         }
+        let mist = (s.shore.spray + (s.calling?.spray ?? [])).prefix(Self.maxSpray)
+        puffs = mist.count
+        mist.withUnsafeBytes { if $0.count > 0 { memcpy(buffer.contents() + Self.sprayOffset, $0.baseAddress!, $0.count) } }
         cords = net.count
         net.withUnsafeBytes { if $0.count > 0 { memcpy(buffer.contents() + Self.cordOffset, $0.baseAddress!, $0.count) } }
     }
@@ -666,13 +672,21 @@ struct FrameState {
             e.setRenderPipelineState(wakePipeline)
             e.setVertexBuffer(buffer, offset: Self.wakeOffset, index: 0)
             var start = 0
-            for (strip, texture) in zip(foam, [assets.wake, assets.swirl, assets.strokes]) {
+            for (i, (strip, texture)) in zip(foam, [assets.wake, assets.swirl, assets.strokes, assets.lace]).enumerated() {
+                if i == 3 { e.setRenderPipelineState(lacePipeline) }
                 var light = strip.light
                 e.setFragmentBytes(&light, length: 16, index: 2)
                 e.setFragmentTexture(texture, index: 0)
                 if strip.count > 0 { e.drawPrimitives(type: .triangle, vertexStart: start, vertexCount: strip.count) }
                 start += strip.count
             }
+        }
+        if puffs > 0, var light = foam.last?.light {
+            e.setCullMode(.none)
+            e.setRenderPipelineState(sprayPipeline)
+            e.setVertexBuffer(buffer, offset: Self.sprayOffset, index: 0)
+            e.setFragmentBytes(&light, length: 16, index: 2)
+            e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6, instanceCount: puffs)
         }
         if let ripples, !ripples.isEmpty {
             e.setCullMode(.none)

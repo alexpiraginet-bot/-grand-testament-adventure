@@ -3,6 +3,8 @@ import Foundation
 
 public struct ShorePicture {
     public var foam: [BoatWake.Vertex] = []
+    /// Where feet struck the water, and the spray that they threw up.
+    public var lace: [BoatWake.Vertex] = [], spray: [WaterPuff] = []
     /// Colour of the foam in the light of the hour, from the tint of the lake (src/swim-wake.ts).
     public var tint = Float3(1, 1, 1)
     public var drops: [SceneryInstance] = []
@@ -12,7 +14,7 @@ public struct ShorePicture {
 extension GameSimulation {
     public var shore: ShorePicture {
         let w = light.water
-        return ShorePicture(foam: wake.foam, tint: Float3(min(1.22, 0.021 + w.x * 6.2), min(1, 0.033 + w.y * 4.35), min(1, 0.042 + w.z * 3.2)),
+        return ShorePicture(foam: wake.foam, lace: wake.lace, spray: wake.spray, tint: Float3(min(1.22, 0.021 + w.x * 6.2), min(1, 0.033 + w.y * 4.35), min(1, 0.042 + w.z * 3.2)),
                             drops: wake.droplets, stone: skipping.stone.map { SceneryInstance(at: $0, skipping.turn) })
     }
 }

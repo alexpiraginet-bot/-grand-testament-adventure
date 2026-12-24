@@ -21,7 +21,7 @@ public struct SwimWake {
     private struct Mark { var x, z, fx, fz, power, time, distance: Double }
     private struct Drop { var birth = 0.0, x = 0.0, y = 0.0, z = 0.0, vx = 0.0, vy = 0.0, vz = 0.0, r = 0.0, drag = 1.0 }
 
-    static let segments = 24, history = 26, drops = 66, life = 1.52
+    static let segments = 24, history = 26, drops = 66, beads = 44, life = 1.52
     /// Rows of three vertices at most, and so the most vertices of its triangles.
     static let mostRows = (segments + 1) * 10 + 2 * history
     public static let mostVertices = mostRows * 12
@@ -36,8 +36,10 @@ public struct SwimWake {
     private var rings = [Ring](repeating: Ring(), count: 10), ring = 0
     /// The newest first.
     private var trail: [Mark] = []
-    private var spray = [Drop](repeating: Drop(), count: drops), nextDrop = 0
+    private var air = [Drop](repeating: Drop(), count: drops + beads), nextDrop = 0, nextBead = 0
     private var limbs: (now: Limbs, before: Limbs)?
+    /// What the feet of a drawn body do, which the web version does not have.
+    private var feet = FootSplash()
     private var last: (at: Vec2, heading: Double, wet: Bool, swimming: Bool, stroke: Double, foot: Double, power: Double)?
     private var now = 0.0, clock = 0.0, lastEntry = -10.0, nextSample = 0.0, travelled = 0.0
 
@@ -45,6 +47,10 @@ public struct SwimWake {
     /// Triangles of the foam and the drops in the air, ready to draw.
     public private(set) var foam: [BoatWake.Vertex] = []
     public private(set) var droplets: [SceneryInstance] = []
+    /// Foam that lies where his feet struck, and the fine spray over it.
+    public var lace: [BoatWake.Vertex] { feet.foam }
+    public var spray: [WaterPuff] { feet.spray }
+    var splashed: Int { feet.entries }
 
     init(_ terrain: Terrain, wave: @escaping (Double, Double, Double) -> Double) {
         self.terrain = terrain
@@ -53,9 +59,10 @@ public struct SwimWake {
 
     mutating func clear() {
         for i in rings.indices { rings[i].life = 0 }
-        for i in spray.indices { spray[i].r = 0 }
+        for i in air.indices { air[i].r = 0 }
         (trail, foam, droplets, last, limbs) = ([], [], [], nil, nil)
         (lastEntry, travelled) = (-10, 0)
+        feet.clear()
     }
 
     private static func phase(_ v: Double) -> Double { v - v.rounded(.down) }
@@ -112,18 +119,34 @@ public struct SwimWake {
             p.vy = (0.61 + chance.next() * 0.55) * (0.53 + (entry ? 3.5 : 2.42) * strength)
             p.r = (0.004 + 0.011 * chance.next()) * (0.68 + 0.8 * strength)
             p.drag = 0.39 + 0.008 / p.r
-            spray[nextDrop] = p
-            nextDrop = (nextDrop + 1) % spray.count
+            air[nextDrop] = p
+            nextDrop = (nextDrop + 1) % Self.drops
+        }
+    }
+
+    /// The water that his feet threw up and left behind in this frame.
+    private mutating func splash(_ dt: Double, _ p: State, isWading: Bool) {
+        let (wave, clock, terrain) = (wave, clock, terrain)
+        feet.update(dt, balls: limbs?.now.toes ?? [], heading: p.heading, speed: p.speed, depth: p.depth, isWet: isWading, wave: { wave($0, $1, clock) }, bed: { terrain.heightAt($0, $1) })
+        for f in feet.flung {
+            air[Self.drops + nextBead] = Drop(birth: now, x: f.at.x, y: max(f.at.y, wave(f.at.x, f.at.z, clock) + 0.012), z: f.at.z, vx: f.way.x, vy: f.way.y, vz: f.way.z, r: f.radius, drag: 0.39 + 0.008 / f.radius)
+            nextBead = (nextBead + 1) % Self.beads
+        }
+        // He was standing still, so that the ring goes out to all sides, as from a stone but wide.
+        for r in feet.rung {
+            rings[ring] = Ring(at: r.at, dir: p.heading, span: 2 * .pi, birth: now, life: 1.9, power: 0.42 + 0.3 * r.power, seed: random.next() * 2 * .pi, entry: true)
+            ring = (ring + 1) % rings.count
+            strike(r.at.x, r.at.z, 0.6 * r.power, 0)
         }
     }
 
     /// Exact solution of a fall with drag, so the arcs do not depend on the frame rate.
     private mutating func fall() {
         droplets.removeAll(keepingCapacity: true)
-        for i in spray.indices where spray[i].r > 0 {
-            let p = spray[i], age = now - p.birth, decay = exp(-age * p.drag), travel = (1 - decay) / p.drag, g = 9.81 / p.drag
+        for i in air.indices where air[i].r > 0 {
+            let p = air[i], age = now - p.birth, decay = exp(-age * p.drag), travel = (1 - decay) / p.drag, g = 9.81 / p.drag
             let x = p.x + p.vx * travel, z = p.z + p.vz * travel, y = p.y + (p.vy + g) * travel - g * age
-            if y <= wave(x, z, clock) || y <= terrain.heightAt(x, z) || age >= 1 { spray[i].r = 0; continue }
+            if y <= wave(x, z, clock) || y <= terrain.heightAt(x, z) || age >= 1 { air[i].r = 0; continue }
             let v = Point3(x: p.vx * decay, y: (p.vy + g) * decay - g, z: p.vz * decay), speed = (v.x * v.x + v.y * v.y + v.z * v.z).squareRoot()
             let stretch = 1 + min(2.4, speed * 0.54), r = p.r / stretch.squareRoot()
             // The baked drop is long in z.
@@ -233,6 +256,7 @@ public struct SwimWake {
         clock = time
         let wet = p.wet && p.depth > 0 && terrain.heightAt(p.at) < 0, swimming = wet && p.swim > 0.45
         limbs = body.map { ($0, limbs?.now ?? $0) }
+        if limbs != nil { splash(dt, p, isWading: wet && !swimming) }
         let foot = Self.phase((p.walkTime - 0.256) / (7.0 / 6)), stroke = Self.phase(p.stroke / (2 * .pi))
         if p.splash > 0 && now - lastEntry > 0.23 {
             if wet && p.kick {

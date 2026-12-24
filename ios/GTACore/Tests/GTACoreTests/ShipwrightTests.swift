@@ -49,7 +49,7 @@ final class ShipwrightTests: XCTestCase {
 
     func testEveryBoatInSightHasItsHull() {
         let poses = Fleet.plans.map { BoatPose(x: $0.x, y: 0, z: $0.z, yaw: $0.rot, pitch: 0, roll: 0) }, beach = Vec2(0, 350)
-        let all = Shipwright.inSight(BoatPicture(poses: poses), landed: poses[0], cargo: [], beached: [], hero: beach, detail: 1)
+        let all = Shipwright.inSight(BoatPicture(poses: poses), landed: [poses[0]], cargo: [], beached: [], hero: beach, detail: 1)
         XCTAssertEqual(all.count, Fleet.plans.filter { hypot($0.x - beach.x, $0.z - beach.z) <= 286 }.count + 1)
         XCTAssertEqual(all.filter { $0.kind == .skiff }.count, 1)
         XCTAssertTrue(all.contains { $0.isFine } && all.contains { !$0.isFine })
