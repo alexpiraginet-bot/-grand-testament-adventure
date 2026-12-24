@@ -282,7 +282,8 @@ public final class Calling {
         let s = Self.slots[name]!, x = s.x * narrow, back = s.z + (1 - narrow) * 1.1
         return Vec2(hero.pos.x + cos(lead) * x - sin(lead) * back, hero.pos.z + sin(lead) * x + cos(lead) * back)
     }
-    private func isFree(_ p: Vec2) -> Bool { !ground.isBlocked(p.x, p.z) && ground.bed(p.x, p.z) > -0.75 }
+    /// What bears him counts: the boards of a pier lie over deep water.
+    private func isFree(_ p: Vec2) -> Bool { !ground.isBlocked(p.x, p.z) && ground.floor(p.x, p.z) > -0.75 }
     /// Straight ahead without a wall, deep water or an edge too high.
     private func isClear(_ a: Vec2, _ b: Vec2) -> Bool {
         let n = max(1, Int((distance(a, b) / 0.28).rounded(.up)))
@@ -317,12 +318,29 @@ public final class Calling {
         return first
     }
 
+    /// On a pier or in a corner there is no room for their places. Each of them stays where he stands, or takes the nearest free
+    /// place around him, an arm's length from everybody.
+    private func aside(_ d: Disciple, _ hero: Hero) -> Vec2? {
+        let taken = friends.filter { $0 !== d && $0.duty == .following }.flatMap { [$0.pos, $0.aim ?? $0.pos] }
+        func isOpen(_ q: Vec2) -> Bool { distance(q, hero.pos) > 0.85 && taken.allSatisfy { distance($0, q) > 0.75 } && !ground.others(q).contains { distance($0, q) < 0.7 } }
+        if isOpen(d.pos) { return d.pos }
+        var best: Vec2?
+        for reach in [1.0, 1.4, 1.9, 2.5] {
+            for k in 0..<16 {
+                let a = Double(k) * .pi / 8, q = Vec2(hero.pos.x + sin(a) * reach, hero.pos.z - cos(a) * reach)
+                if best.map({ distance($0, d.pos) > distance(q, d.pos) }) ?? true, isOpen(q), isFree(q), isClear(d.pos, q) { best = q }
+            }
+        }
+        return best
+    }
+
     /// Where he goes now: his place beside the hero, a nearer one in a narrow street, or the way that the hero went.
     private func look(_ d: Disciple, _ hero: Hero) -> (at: Vec2, isPlace: Bool) {
         for k in [1.0, 0.62, 0.3] {
             let p = slot(d.name, hero, narrow: k)
             if isFree(p) && isClear(d.pos, p) { return (p, true) }
         }
+        if hypot(heroVelocity.x, heroVelocity.z) < 0.3, distance(d.pos, hero.pos) < 3, let p = aside(d, hero) { return (p, true) }
         guard !trail.points.isEmpty else { return (d.pos, true) }
         // The newest point of the trail that he can walk to, first near the end and then from where he was.
         let end = trail.last - Int(abs(Self.slots[d.name]!.z) / HeroTrail.step) - 2
