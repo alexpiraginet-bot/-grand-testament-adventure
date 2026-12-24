@@ -1747,5 +1747,7 @@ A cena da rua, no nível alto, tem 1,7 milhão de triângulos visíveis: acima d
   cotovelo. A tinta agora segue o contorno do pescoço, e cada figura tem o comprimento da própria manga, medido na textura (`ios/tools/oficina/mangas.py`).
 - **Verificado:** 451 testes no PC, nenhuma falha. Filmes de antes e agora, de lado, de frente, de costas, começando e parando, desenhados no PC com o código do app.
 - **Refeito:** a primeira filmagem "de frente" e "de costas" tinha a câmera no lugar errado, e numa delas dentro de uma parede.
+- **Mac do GitHub, commit `c752f85` (herói, discípulos, túnica, golas):** execução 51490058517 aprovada; 453 testes, 31 pulados, nenhuma falha; compilou para iPhone e passou nos
+  testes de toque do simulador. Os testes pulados precisam de arquivos privados, que não vão para o Mac público. App de 156 MB sem o herói.
 - **Falta:** a ponta de trás do manto abria em tiras num momento do passo; rever em filme. Alex ainda não avaliou o andar novo. Em iPhone físico: **sem medição**.
   Horas e tokens: **sem medição**.
