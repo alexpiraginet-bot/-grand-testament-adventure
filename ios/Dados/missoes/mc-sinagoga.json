@@ -95,6 +95,12 @@
       "tipo": "cena",
       "objetivo": "Ensine as três partes da sala",
       "detalhe": "Nem todos ouvem do mesmo lugar.",
+      "quadro": [
+        { "nome": "simao", "em": "lado-1" },
+        { "nome": "andre", "em": "lado-2" },
+        { "nome": "tiago", "em": "lado-3" },
+        { "nome": "joao", "em": "lado-4" }
+      ],
       "depois": [
         { "versiculo": "Mark.1.22", "trecho": "E ficavam admirados com o seu ensinamento" }
       ]

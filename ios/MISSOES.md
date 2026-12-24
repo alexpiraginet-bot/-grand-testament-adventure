@@ -12,7 +12,7 @@ Várias mãos escrevem ao mesmo tempo. Cada uma só mexe nos seus arquivos:
 
 | Grupo | Missões | Arquivos só dele |
 | --- | --- | --- |
-| A | `mc-sinagoga`, `mc-deserto`, `mc-leproso`, `mc-telhado` | `Episodes/GrupoA.swift`, os JSON, as cenas e os testes das missões A, `PlayerText.swift` |
+| A | `mc-sinagoga`, `mc-deserto`, `mc-leproso`, `mc-telhado`, `mc-monte` | `Episodes/GrupoA.swift`, os JSON, as cenas e os testes das missões A, `PlayerText.swift` |
 | B | `mc-levi`, `mc-mao`, `mc-semeador`, `mc-tempestade`, `mc-sepulcros` | `Episodes/GrupoB.swift`, os JSON, as cenas e os testes das missões B |
 | C | `mc-manto`, `mc-paes`, `mc-sobre-o-mar`, `mc-decapolis`, `mc-betsaida` | `Episodes/GrupoC.swift`, os JSON, as cenas e os testes das missões C |
 | Ruas | curas no caminho | `Episodes/Ruas.swift`, as cenas e os testes das ruas |
@@ -63,7 +63,7 @@ Bíblia Livre. Uma passagem nova entra na lista do próprio script.
 - **Medidas** em metros: x para leste, z para sul. `rumo` em graus: 0 norte, 90 leste. O terceiro número de um lugar é a
   altura, para cama, terraço ou barco; sem ele vale o chão.
 - **`ordem`** segue o Evangelho e não se repete. Os números reservados: sinagoga 1, sogra 2, deserto 3, leproso 4,
-  telhado 5, levi 6, mao 7, semeador 8, tempestade 9, sepulcros 10, manto 11, paes 12, sobre-o-mar 13, decapolis 14,
+  telhado 5, levi 6, mao 7, monte 7.5, semeador 8, tempestade 9, sepulcros 10, manto 11, paes 12, sobre-o-mar 13, decapolis 14,
   betsaida 15.
 - **`hora`**: `morning`, `sunset`, `night`. **`tempo`**: `fair`, `windy`, `rain`, `squall`. Um passo também pode mudá-los.
 - **`permanece`** é a mudança que fica no mundo. Quem está ali continua no lugar depois da missão, em todas as visitas, e
@@ -87,7 +87,7 @@ Todo passo tem `id`, `tipo`, `objetivo` (o que fazer) e pode ter `detalhe`, `fal
 | `cuidar` | toca ou ordena, com `gesto` e `parte` | `quem` |
 | `levantar` | toma pela mão e levanta quem está no chão | `quem` |
 | `cada` | cuida de várias pessoas, em qualquer ordem | `alvos` |
-| `gesto` | um gesto sem outra pessoa: `orar`, `partir`, `bencao`, `ordem` | `gesto` |
+| `gesto` | um gesto sem outra pessoa: `orar`, `partir`, `bencao`, `ordem`, `ensinar` | `gesto` |
 | `levar` | pega `coisa` em `de` e pousa em `ate`, ou entrega a `quem` | `coisa`, `de`, `ate` ou `quem` |
 | `escutar` | fica perto até ouvir tudo; se sair, a fala espera | `ate` |
 | `escolher` | escolhe entre ações; com `"segue": false` a opção responde e o passo continua | `opcoes` |
@@ -97,7 +97,7 @@ Todo passo tem `id`, `tipo`, `objetivo` (o que fazer) e pode ter `detalhe`, `fal
 | `cena` | o código da cena decide quando acabou | uma classe |
 
 `coisa`: `cesto`, `jarro`, `pao`, `peixe`, `frutas`, `graos`, `corda`, `saco`.
-`gesto`: `mao`, `maos`, `erguer`, `ordem`, `bencao`, `partir`, `orar`.
+`gesto`: `mao`, `maos`, `erguer`, `ordem`, `bencao`, `partir`, `orar`, `ensinar` (a mão aberta acompanha a palavra, sem luz).
 `parte`: `cabeca`, `testa`, `ombro`, `olhos`, `ouvido`, `mao-esquerda`, `mao-direita`, `peito`.
 `fica` diz como a pessoa fica depois do toque.
 
@@ -129,7 +129,7 @@ Cada item muda só o que diz; o resto fica como estava.
 - **`tremor`** 0 a 1 e **`cajado`** para apoiar-se.
 - **`olha`**: `ele`, o nome de alguém ou de um lugar.
 - **Grupo**: `ordem` é `roda` (em volta de `em`, com a abertura no rumo `aberto`), `segue`, `fila` ou `livre`. Uma pessoa
-  do grupo é `cidade#3`, também em `voz`.
+  do grupo é `cidade#3`, também em `voz`; um grupo em que alguém fala precisa de `rotulo`.
 - **Maca**: os quatro que a levam vêm com ela. `"ordem": "livre"` a põe no chão; com `em`, eles a levam até lá antes.
   Quem deita nela tem a sua marca antes da marca da maca.
 - **Quem deita numa esteira da casa** deita com os pés no rumo `rumo`. Ponha o meio do corpo uns 40 cm para os pés, para a
@@ -139,6 +139,8 @@ Cada item muda só o que diz; o resto fica como estava.
   `"sai": true` a tira. Dentro de casa, conte com ela até de dia.
   Encoste-a numa parede e deixe livre o caminho até a porta: ele não atravessa o pedestal. `MissionBookTests` recusa lâmpada
   dentro de parede. Ninguém fica a menos de um metro da chama, ou a roupa aparece queimada de branco.
+- **Fogueira**: uma lâmpada cujo nome começa por `fogo` (`{ "lampada": "fogo", "em": "fogueira" }`) é lenha acesa no chão, com
+  pedras em volta, e ilumina até uns 16 m. O lugar de quem se senta em roda fica a mais de 1,6 m dela.
 - **Porta aberta**: a folha abre para dentro do pátio, esconde quem está atrás e encosta na câmera. Ponha quem recebe Jesus à
   vista de quem entra.
 - **`"sai": true`** com `em` manda a pessoa embora andando. Ninguém some na frente do jogador.
@@ -170,6 +172,8 @@ final class HouseOfSimon: EpisodeScene {
 | `isDone(step)` | decide o fim do passo; `nil` deixa a regra do tipo; obrigatório em `cena` |
 | `offers(step)` / `took(id, step)` | botões próprios, com `SceneOffer` |
 | `touched(nome, step)` | o instante do toque, do encontro ou da entrega |
+| `grip` | o texto do botão enquanto as mãos dele trabalham; com o dedo no botão, `game.isHolding` |
+| `hearsay(morador)` | o que um vizinho da rua responde a uma saudação durante a missão |
 | `chose`, `failed`, `ended`, `goal`, `hint`, `closed` | escolha, prazo vencido, fim do passo, alvo, texto de ajuda, fim da missão |
 | `class remains(game)` | o mundo depois da missão, a cada visita: porta aberta, lâmpada acesa |
 
@@ -182,10 +186,27 @@ Uma pessoa (`StagedPerson`) entende `go(to:pace:facing:)`, `take(postura, bracos
 `embrace(a, b)`, `gather([...])`, `lay(Mat(...))`, `litter(...)`; a maca pode ser descida por cordas com
 `hang(at:y:heading:)`, para o telhado de Marcos 2.
 
+**Mostrar outra coisa** por alguns segundos, como quem vira o rosto: `play.show(from: olho, to: alvo, fov: 50, seconds: 4)`. Quem
+mexe na câmera a tem de volta na hora. Vale um plano por passo, e só quando o jogador perderia o que importa.
+
+**A luz do dia** muda devagar com `hora` (uns dois segundos). `game.dayPace = 0.045` a estica para meio minuto, como em
+[`TheTwelve.swift`](GTACore/Sources/GTACore/Episodes/TheTwelve.swift); `closed()` devolve `1`.
+
+**Bichos de quem está ali**: `animals(.chicken, "fogo", radius: 3)` e `animals(.donkey, "arvore", facing: 1.2)` trazem galinhas ou um
+burro para longe das casas. Ficam depois da missão, como todo animal.
+
+**O que o sofrimento deixa no corpo** é pintado, nunca encenado: `pessoa.marks = BodyMarks(gloom:, dirt:, sores:, torn:)`, de 0 a 1.
+`dirt` é poeira no pano, `torn` a barra rasgada, `sores` manchas pálidas na pele. `gloom` é a sombra fria no chão, e só vale para
+quem o texto diz atormentado; os animais se afastam dela. Na cura, misture até `.none` devagar.
+
+**O telhado** (`stage.hatch = RoofHatch(...)`) abre um vão entre as vigas de uma casa. A maca desce com `hang(at:y:heading:)`,
+`tilt` a inclina e `knot(0...3)` diz onde a corda está presa. Os pés e a chuva não conhecem o vão: não ponha ninguém para andar
+em cima dele.
+
 As mãos de Jesus fora dos passos prontos:
 
 ```swift
-var plan = Care.Plan(.lay(.eyes), for: who, hold: 2.4)     // .raise, .command, .bless, .breakBread, .pray
+var plan = Care.Plan(.lay(.eyes), for: who, hold: 2.4)     // .raise, .command, .bless, .breakBread, .pray, .teach
 plan.becomes = (.standing, .thanks)
 plan.onTouch = { … }
 game.care(plan)
