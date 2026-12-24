@@ -14,7 +14,7 @@ final class CrossingAtEvening: EpisodeScene {
     /// Where the waves come from.
     static let windward = heading(from: Air.heading, to: Vec2(0, 0))
     /// Water in the hull that is worth a word, and the waves of the storm against those that the wind alone makes.
-    private static let deep = 0.42, high = 2.4
+    private static let deep = 0.42, high = 3.4
 
     /// 0 at the oars, 1 before the last thwart; how far he sits and how far he lies.
     private var way = 0.0, sitting = 0.0, lying = 0.0
@@ -222,7 +222,7 @@ final class CrossingAtEvening: EpisodeScene {
         return [
             StageGood("Feira / monte de rede", at: ride.point(-2.12, 0.17), turn * Rotation3(yaw: .pi / 2), scale: Float3(0.62, 0.95, 0.5), tone: 0xd8c9a4),
             StageGood("Casa / mat", at: ride.point(-2.42, 0.555), turn * Rotation3(yaw: .pi / 2), scale: Float3(0.5, 0.5, 0.86), tone: 0xd9c39a),
-            StageGood("Feira / saco", at: ride.point(-3.2, 0.6), turn, scale: Float3(0.34, 0.36, 0.62), tone: 0xe6d6b4),
+            StageGood("Feira / saco", at: ride.point(-3.2, 0.6), turn, scale: Float3(0.42, 0.38, 0.78), tone: 0xfff2d6),
         ]
     }
     /// The water in the hull. It stays almost level while the boat rolls around it.
@@ -230,7 +230,7 @@ final class CrossingAtEvening: EpisodeScene {
         guard water > 0.02 else { return [] }
         let p = ride.pose, level = Rotation3(yaw: p.yaw) * .aroundZ(p.pitch * 0.45), up = 0.13 + 0.23 * water, half = 2.35 + 0.1 * water, wide = 0.7 + 0.16 * water
         let at = ride.point(0, up)
-        return [StageGood("Bicho / Água", at: at, level, scale: Float3(Float(half / 0.15), 1, Float(wide / 0.15)), tone: 0xb9c9c4)]
+        return [StageGood("Bicho / Água", at: at, level, scale: Float3(Float(half / 0.15), 1, Float(wide / 0.15)), tone: 0x5d6664)]
     }
     /// The jar in the hands of those who bail, or on the boards beside the thwart.
     private func vessels(_ ride: BoatRide) -> [StageGood] {

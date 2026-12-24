@@ -1892,10 +1892,20 @@ fragment float4 meadowFragment(MeadowVaryings in [[stage_in]], constant Frame &f
     return float4(throughAir(color, in.world, 0, f), 1);
 }
 
+/// Short steep seas with narrow crests that run before the wind, as in GTACore: their height, and its slope to the east and to the south.
+static float3 shortSea(float2 p, float t) {
+    float run = 0.894 * p.x + 0.447 * p.y, across = 0.894 * p.y - 0.447 * p.x, bow = 0.23 * across + 0.11 * t;
+    float phase = 0.98 * run + 0.9 * sin(bow) - 2.1 * t, rise = sin(phase), crest = 0.72 + 0.28 * sin(0.37 * across - 0.16 * run + 0.3 * t);
+    float steep = 0.019 * cos(phase) * (1 + 0.8 * rise) * crest, bend = 0.207 * cos(bow);
+    return float3(0.019 * (rise + 0.4 * rise * rise - 0.2) * crest, steep * (0.98 * 0.894 - 0.447 * bend), steep * (0.98 * 0.447 + 0.894 * bend));
+}
+
 /// Same swell as lakeSurface() in GTACore, so a swimmer rides the drawn surface.
 static float lakeSurface(float2 p, float t, float depth, float chop) {
     float swell = chop * (0.028 * sin(0.54 * p.x + 0.21 * p.y - 1.1 * t) + 0.017 * sin(-0.29 * p.x + 0.41 * p.y - 0.77 * t));
-    return swell * (0.39 + 0.61 * smoothstep(0.0, 1.0, (depth + 0.08) / 0.163)) * (0.3 + 0.7 * smoothstep(0.03, 1.1, depth));
+    swell *= 0.39 + 0.61 * smoothstep(0.0, 1.0, (depth + 0.08) / 0.163);
+    if (chop > 4.2) swell += (chop - 4.2) * shortSea(p, t).x;
+    return swell * (0.3 + 0.7 * smoothstep(0.03, 1.1, depth));
 }
 
 vertex LakeVaryings lakeVertex(uint id [[vertex_id]], const device float2 *grid [[buffer(0)]], constant Frame &f [[buffer(1)]],
@@ -1944,7 +1954,7 @@ fragment float4 lakeFragment(LakeVaryings in [[stage_in]], constant Frame &f [[b
         froth += weight * abs(slope);
     }
     // A wind that raises the lake shows the sides of its waves, roughens them, and breaks the highest.
-    float rough = saturate((f.air.z - 1) / 3), caps = 0;
+    float rough = saturate((f.air.z - 1) / 3), caps = 0, storm = 0;
     if (rough > 0.01) {
         float s1 = cos(0.54 * p.x + 0.21 * p.y - 1.1 * t), s2 = cos(-0.29 * p.x + 0.41 * p.y - 0.77 * t);
         float2 side = f.air.z * (0.028 * s1 * float2(0.54, 0.21) + 0.017 * s2 * float2(-0.29, 0.41)) * smoothstep(0.03, 1.1, depth);
@@ -1955,6 +1965,16 @@ fragment float4 lakeFragment(LakeVaryings in [[stage_in]], constant Frame &f [[b
         pulse += float2(-side.x, side.y);
         float crest = smoothstep(0.3, 1.0, sin(phase)) * noise(run * float2(0.5, 0.16) - float2(f.air.y * 0.5, 0) + 6.1);
         caps = smoothstep(0.3, 0.9, rough) * smoothstep(0.42, 0.66, crest) * smoothstep(0.30, 0.62, noise(p * 5.3 - f.air.y * 0.9) * 0.6 + noise(p * 13.0) * 0.4) * smoothstep(0.5, 1.6, depth);
+        // In a storm the short seas break along their crests, and the wind draws the foam out into long streaks.
+        storm = saturate((f.air.z - 4.2) / 4) * smoothstep(0.5, 1.6, depth);
+        if (storm > 0.01) {
+            float3 sea = shortSea(p, t);
+            pulse += float2(-sea.y, sea.z) * (f.air.z - 4.2);
+            float lace = noise(p * 4.1 - float2(t * 1.1, t * 0.6)) * 0.55 + noise(p * 11.0 + t * 0.7) * 0.45;
+            float broken = smoothstep(0.008, 0.018, sea.x) * smoothstep(0.40, 0.62, noise(run * float2(0.21, 0.34) - float2(t * 0.42, 0) + 3.7)) * smoothstep(0.34, 0.66, lace);
+            float drawn = smoothstep(0.52, 0.78, noise(run * float2(0.17, 2.3) - float2(t * 0.2, 0) + 11.0)) * smoothstep(0.25, 0.70, noise(p * 6.7 + 2.0)) * 0.42;
+            caps = mix(caps, max(caps * 0.7, max(broken, drawn * (1 - aloft))), storm);
+        }
     }
     if (f.air.w > 0.01) pulse += drops(p, t) * (0.34 * f.air.w * (1 - smoothstep(5.0, 24.0, range)));
 
@@ -1966,6 +1986,8 @@ fragment float4 lakeFragment(LakeVaryings in [[stage_in]], constant Frame &f [[b
     float fresnel = 0.02 + 0.98 * pow(1 - angle, 5);
     const float3 shallow = float3(0.150, 0.372, 0.352), middle = float3(0.058, 0.222, 0.262), deep = float3(0.0210, 0.0860, 0.1300);
     float3 body = mix(mix(shallow, middle, smoothstep(0.2, 1.9, depth)), deep, smoothstep(1.9, 7.0, depth));
+    // Light goes through the thin top of a high sea, and not into the trough before it.
+    if (storm > 0.01) body = mix(body, mix(deep * 0.55, shallow * 0.8, smoothstep(-0.45, 0.65, in.world.y)), 0.8 * storm);
     float4 detail = waves.sample(repeatSampler, fine / 3.4 + float2(t * 0.022, t * -0.057));
     float2 grain = detail.xy * 2 - 1;
     float cloud = detail.a - 0.5, surge = sin(uv.x * 1.18 + uv.y * 0.37 + t * 0.97 + cloud * 0.71);
