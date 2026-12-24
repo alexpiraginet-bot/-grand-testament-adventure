@@ -222,8 +222,10 @@ public final class Stage {
         let near = others + [Companion(pos: at, radius: 0.42)] + lamps.values.map { Companion(pos: Vec2($0.at.x, $0.at.z), radius: StageLamp.radius) }
         for k in people.indices {
             let p = people[(k + turn) % people.count]
-            var around = near.filter { squared($0.pos, p.pos) < 2.6 }
-            for q in people where q !== p && q !== p.friend && q.isSolid && !q.isCarried && squared(q.pos, p.pos) < 1.7 { around.append(Companion(pos: q.pos, radius: 0.3)) }
+            // Whoever sits or lies makes room for nobody.
+            let isStill = p.posture.isLow && !p.isGoing
+            var around = isStill ? [] : near.filter { squared($0.pos, p.pos) < 2.6 }
+            if !isStill { for q in people where q !== p && q !== p.friend && q.isSolid && !q.isCarried && squared(q.pos, p.pos) < 1.7 { around.append(Companion(pos: q.pos, radius: 0.3)) } }
             if p.step(dt, ground, hero: at, others: around, mayThink: !isThinking) { isThinking = true }
         }
         for p in people where p.leavesAtGoal && !p.isGoing { leave(p) }

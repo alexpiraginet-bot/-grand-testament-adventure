@@ -25,9 +25,15 @@ final class ManOfBethsaida: EpisodeScene {
             play.group("vizinhos")?.pace = 1.2
         case "primeira", "arvores", "segunda", "clareza":
             if isSudden { apart(man) }
+            // The four stand on the other side, so that the people of the village are seen.
+            for (i, d) in (game.calling?.present ?? []).enumerated() {
+                let a = aside - 1.75 - 0.22 * Double(i), r = 3.4 + 0.5 * Double(i % 2)
+                d.errand = Errand(.walk(to: stage.ground.standing(near: Vec2(man.pos.x + sin(a) * r, man.pos.z - cos(a) * r)), pace: 1.3, facing: nil))
+            }
             if step.id == "arvores" || step.id == "clareza" { look(man) }
             if step.id == "arvores" { wander() }
         case "casa":
+            for d in game.calling?.present ?? [] { d.errand = nil }
             man.hasStaff = false
             man.hold(.rest)
         default: break
@@ -150,7 +156,7 @@ final class ManOfBethsaida: EpisodeScene {
         guard let g = play.group("vizinhos"), let man else { return }
         g.rest()
         for (i, p) in g.members.enumerated() {
-            let far = 4.6 + Double(i % 4) * 1.3, turn = aside + (Double(i % 7) - 3) * 0.13, back = aside + (3 - Double(i % 7)) * 0.13
+            let far = 5.4 + Double(i % 4) * 1.3, turn = aside + (Double(i % 7) - 3) * 0.13, back = aside + (3 - Double(i % 7)) * 0.13
             func at(_ a: Double, _ d: Double) -> Vec2 { stage.ground.standing(near: Vec2(man.pos.x + sin(a) * d, man.pos.z - cos(a) * d)) }
             p.watches = .nobody
             p.go(to: at(turn, far), pace: 1.6)
@@ -193,6 +199,7 @@ final class ManOfBethsaida: EpisodeScene {
         game.care.led = nil
         for i in things { game.objects?.putAway(i) }
         things = []
+        for d in game.calling?.present ?? [] { d.errand = nil }
         if let yaw = before { game.yaw = yaw; before = nil }
     }
 }
