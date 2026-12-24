@@ -6,7 +6,7 @@ import XCTest
 
 /// What happens to him in the middle of a step.
 enum Trouble: String, CaseIterable {
-    case none, leave, reopen, faraway, night, storm, loaded, impatient, asleep, roof, donkey
+    case none, leave, reopen, faraway, night, storm, loaded, impatient, asleep, overboard, roof, donkey
 }
 
 extension MissionPlayer {
@@ -54,6 +54,11 @@ extension MissionPlayer {
             if g.animals?.trip.isActive == true { _ = use { if case .animal = $0 { return true } else { return false } }; run(1); continue }
             if g.isAboveStreet || g.roofs.isActive, p.step.tipo != .subir { _ = use { if case .roof = $0 { return true } else { return false } }; run(2); continue }
             if !p.choices.isEmpty { g.choose(p.choices[turn % p.choices.count].id); run(0.8); continue }
+            // In somebody else's boat he rows to his own, and goes over the side there.
+            if let ride = g.ride, ride.others.active != nil, let far = ride.strayed?.at, distance(far, g.hero.pos) < 9 { plunge(); swim(to: far, seconds: 6); continue }
+            // The boat that he left on the lake: he swims to it, from the beach as well.
+            if g.ride?.isActive != true, let at = p.goal, let far = g.ride?.strayed?.at, distance(at, far) < 3 { swim(to: at, seconds: 3); continue }
+            if g.motion.swimming, let at = p.goal { swim(to: at, seconds: 3); continue }
             if takeAnOffer(turn) { continue }
             if let ride = g.ride, ride.isActive || p.step.tipo == .navegar || p.step.tipo == .cena && g.target.map({ $0.label == "Embarcar" }) == true {
                 if !ride.isActive { if use({ if case .ride = $0 { return true } else { return false } }) { run(12) { ride.pilot.phase == .free }; continue } }
@@ -88,6 +93,29 @@ extension MissionPlayer {
             if stuck % 4 == 3 { _ = use { if case .openDoor = $0 { return true } else { return false } } }
         }
         return !isStill(id)
+    }
+
+    /// Over the side of the boat. False where nobody can jump.
+    @discardableResult
+    func plunge() -> Bool {
+        if use({ if case .ride(.off) = $0 { return true } else { return false } }) { run(4) { self.g.motion.swimming } }
+        var input = GameInput()
+        input.moveX = 1
+        for i in 0..<400 where !g.motion.swimming { input.jump = i % 20 == 5 && g.jumpLabel == "Nadar"; g.update(1.0 / 30, input, now: 1) }
+        return g.motion.swimming
+    }
+    /// Straight on in the water, and over the rail of a boat where he can.
+    func swim(to at: Vec2, seconds: Double) {
+        var before = g.hero.pos, turn = 0.0
+        for i in 0..<Int(seconds * 30) where g.ride?.isActive != true {
+            var input = GameInput()
+            // Against the bow he does not get on. He swims around it to the side.
+            if i % 30 == 29 { (turn, before) = (distance(before, g.hero.pos) < 0.3 ? 1.4 : 0, g.hero.pos) }
+            g.yaw = heading(from: g.hero.pos, to: at) + turn
+            (input.moveY, input.jump) = (1, i % 15 == 0 && (g.jumpLabel == "Subir" && distance(at, g.hero.pos) < 2.4 || g.jumpLabel == "Nadar"))
+            g.update(1.0 / 30, input, now: 1)
+        }
+        run(0.5)
     }
 
     /// Puts him somewhere else for a while. Nobody is moved but him.
@@ -129,6 +157,19 @@ extension MissionPlayer {
             guard onFoot else { return nil }
             run(1.2)
             g.episodes?.sleptOver()
+        case .overboard:
+            // Over the side in the middle of the lake, and away from the boat.
+            let step = play.step
+            guard let ride = g.ride, step.tipo == .navegar || step.tipo == .cena else { return nil }
+            for _ in 0..<12 where !ride.isActive && isStill(step.id) {
+                if let at = play.goal, distance(at, g.hero.pos) > 0.9 { go(to: at, within: 0.9, seconds: 4) }
+                _ = use { if case .ride = $0 { return true } else { return false } }
+            }
+            guard ride.isActive, isStill(step.id), run(20, until: { ride.pilot.phase == .free || ride.others.active != nil }) else { return nil }
+            run(1.2)
+            guard plunge() else { return nil }
+            let from = g.hero.pos
+            swim(to: Vec2(from.x - 60, from.z - 60), seconds: 12)
         case .roof, .donkey: return nil
         }
         return self

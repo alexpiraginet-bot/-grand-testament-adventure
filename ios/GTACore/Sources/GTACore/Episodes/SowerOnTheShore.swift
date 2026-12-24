@@ -48,6 +48,7 @@ final class SowerOnTheShore: EpisodeScene {
 
     override func began(_ step: EpisodeStep, isSudden: Bool) {
         openField()
+        if ["saco", "margem", "aperto"].contains(step.id) { fetchSkiff() }
         switch step.id {
         case "saco": sower?.hasStaff = false
         case "margem", "aperto":
@@ -186,7 +187,12 @@ final class SowerOnTheShore: EpisodeScene {
 
     /// To the bow, down on the thwart, and at the end back to the oars.
     private func teach(_ dt: Double) {
-        guard let ride = game.ride, isAfloat else { (way, sitting, isLeaving) = (0, 0, false); return }
+        guard let ride = game.ride, isAfloat else {
+            (way, sitting, isLeaving) = (0, 0, false)
+            // Without him the skiff is not held before the people. The buttons of every other boat would be off as well.
+            game.ride?.pilot.mooring = nil
+            return
+        }
         if !isLeaving, ride.pilot.mooring == nil { ride.pilot.mooring = Self.mooring }
         let isDown = ride.pilot.isThere && !isLeaving
         if isDown { way = min(1, way + dt / 2.1) } else if sitting <= 0 { way = max(0, way - dt / 2.1) }
@@ -331,8 +337,8 @@ final class SowerOnTheShore: EpisodeScene {
 
     override func goal(_ step: EpisodeStep) -> Vec2? {
         switch step.id {
-        case "aperto": return Self.pier
-        case "remar", "parabola": return isOnBoard ? play.place("largo") : Self.pier
+        case "aperto": return game.ride?.strayed?.at ?? Self.pier
+        case "remar", "parabola": return isOnBoard ? play.place("largo") : game.ride?.strayed?.at ?? Self.pier
         case "volta": return Self.pier
         case "terras": return Soil.allCases.filter { !seen.contains($0.rawValue) }.map(\.at).min { distance($0, game.hero.pos) < distance($1, game.hero.pos) }
         case "punhado": return hasSeed ? Soil.good.at : sower?.pos
@@ -340,10 +346,12 @@ final class SowerOnTheShore: EpisodeScene {
         }
     }
     override func hint(_ step: EpisodeStep) -> String? {
+        let back = game.ride?.strayed?.hint
         switch step.id {
-        case "remar": return isOnBoard ? nil : "Embarque outra vez no segundo cais."
+        case "aperto": return isOnBoard ? nil : back
+        case "remar": return isOnBoard ? nil : back ?? "Embarque outra vez no segundo cais."
         case "parabola":
-            guard isAfloat, let ride = game.ride else { return "Embarque outra vez no segundo cais." }
+            guard isAfloat, let ride = game.ride else { return back ?? "Embarque outra vez no segundo cais." }
             if !ride.pilot.isThere || sitting < 1 { return isLeaving ? "O barco volta à água funda." : nil }
             guard told < Self.parts.count, let soil = Self.parts[told].soil else { return "Todos olham para o barco." }
             let name = [Soil.path: "ao caminho", .stones: "às pedras", .thorns: "aos espinhos", .good: "à terra boa"][soil]!

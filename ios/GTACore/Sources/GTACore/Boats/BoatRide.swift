@@ -188,6 +188,11 @@ public final class BoatRide {
     /// Where he boards the skiff.
     public var landing: Vec2 { landed?.site.at ?? spot }
     public var isAnchored: Bool { pilot.phase == .floating }
+    /// Where the skiff is when he has left it somewhere else than on its ropes at home, and how he gets on board there.
+    public var strayed: (at: Vec2, hint: String)? {
+        if isAnchored { return (Vec2(pose.x, pose.z), "O barco ficou no lago. Nade até o meio da lateral dele e toque em Subir.") }
+        return landed.map { ($0.site.at, "O barco ficou no \($0.site.label). Embarque lá.") }
+    }
     public var isCrossing: Bool { pilot.isCrossing || helm.isBoarding }
     /// It left its ropes, so its place at the pier is free.
     public var isAway: Bool { !pilot.isSecured }
