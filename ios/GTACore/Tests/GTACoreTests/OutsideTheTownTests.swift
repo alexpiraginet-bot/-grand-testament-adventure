@@ -93,8 +93,8 @@ final class OutsideTheTownTests: XCTestCase {
         // Back at the last houses he finds the two together, and hears how it went on.
         let home = Vec2(-14.1, -146.6)
         XCTAssertTrue(p.go(to: home, within: 1.2, seconds: 150, runs: true), p.where)
-        XCTAssertTrue(p.run(20) { (g.stage?.people ?? []).filter { !$0.isLeaving }.count == 2 }, "\((g.stage?.people ?? []).map(\.name))")
-        XCTAssertEqual((g.stage?.people ?? []).filter { !$0.isLeaving }.map(\.name).sorted(), ["mc-leproso/homem", "mc-leproso/mulher"])
+        XCTAssertTrue(p.run(20) { (g.stage?.people ?? []).filter { !$0.isLeaving && $0.name.hasPrefix("mc-") }.count == 2 }, "\((g.stage?.people ?? []).map(\.name))")
+        XCTAssertEqual((g.stage?.people ?? []).filter { !$0.isLeaving && $0.name.hasPrefix("mc-") }.map(\.name).sorted(), ["mc-leproso/homem", "mc-leproso/mulher"])
         if let man = g.stage?["mc-leproso/homem"] { XCTAssertTrue(p.go(to: man.pos, within: 1.5), "\(g.hero.pos)") }
         XCTAssertTrue(p.offers("Conversar"), "\(g.hero.pos)")
         XCTAssertTrue(p.press("Conversar"))

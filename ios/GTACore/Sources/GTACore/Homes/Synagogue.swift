@@ -164,7 +164,11 @@ public struct Hall: Sendable {
     /// Where no blade grows: middle, half sizes, turn, bottom and top.
     public var cover: [[Double]] { footprint.map { [$0.x, $0.z, $0.hx, $0.hz, $0.rot, plan.y - plan.foundation, plan.y + 3] } }
 
-    var solids: [Obstacle] { (walls + columns + benches + things + roofs).map { solid(plan, $0) } }
+    var solids: [Obstacle] { (walls + columns + benches + things + leaves + roofs).map { solid(plan, $0) } }
+    /// The two leaves of its door, open into the room. Nobody goes through them, and the camera does not look at their planks.
+    var leaves: [Block] {
+        [-1.0, 1].map { s in Block(x: s * (Self.door.width / 2 + 0.06), z: Self.deep / 2 - Self.wall - 0.62, w: 0.08, d: 1.14, bottom: 0.05, top: Self.door.top - 0.06) }
+    }
     /// Its ground and that of its steps, for what must not stand or grow there.
     var footprint: [Footprint] {
         let long = stepRun * Double(steps.count) / 2, p = at(0, plan.d / 2 + long + 0.5)

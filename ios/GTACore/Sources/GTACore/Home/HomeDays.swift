@@ -10,7 +10,7 @@ extension GameSimulation {
     private var hours: ClosedRange<Double>? {
         if let asked = home.hours { return asked }
         // A scene is lived in one light. It says itself when the hour changes.
-        if episodes?.play != nil { return home.clock.hour...home.clock.hour }
+        if episodes?.play != nil || mercy?.evening.holdsTheSun == true { return home.clock.hour...home.clock.hour }
         guard !isVisiting, bed?.isNear(hero.pos) != true, missions.phase == .line || missions.phase == .play && (distanceToGoal ?? .infinity) < 90 else { return nil }
         return DayClock.dawn...DayClock.filmed
     }
@@ -36,6 +36,14 @@ extension GameSimulation {
             home.persist()
             life.persist()
         }
+    }
+
+    /// A scene of the last hours of the night: the next one, when it is another time.
+    func goToTheEndOfTheNight() {
+        guard !home.isFixed else { return }
+        home.clock.skip(to: DayClock.dawn - 0.8)
+        home.known = .night
+        light = DayCourse.light(at: home.clock.hour)
     }
 
     private func goOn(_ dt: Double) {

@@ -12,7 +12,7 @@ public final class RoadOfMercy: StreetScene {
 
     private(set) lazy var places = MercyPlaces(game)
     private lazy var life = HealedLife(self)
-    private lazy var evening = SunsetCrowd(self)
+    private(set) lazy var evening = SunsetCrowd(self)
     var memory = MercyMemory()
     private(set) var open: [Encounter] = []
     /// The three who were brought to the door at sunset.
@@ -278,7 +278,9 @@ extension GameSimulation {
     @discardableResult
     public func rehearseHealing(_ ailment: String, within far: Double = 30) -> (at: Vec2, lane: Vec2)? {
         if ailment == "porta" { mercy?.spreadRumour(); return nil }
-        guard let kind = Ailment(rawValue: ailment), let e = mercy?.bring(kind, within: far) else { return nil }
+        guard let kind = Ailment(rawValue: ailment) else { return nil }
+        // Who needs much room may be farther away.
+        guard let e = [far, 2 * far, 4 * far].lazy.compactMap({ self.mercy?.bring(kind, within: $0) }).first else { return nil }
         return (e.spot.at, e.spot.lane)
     }
 }

@@ -278,7 +278,11 @@ public final class ObjectPhysics {
         if let known = whole.first(where: { distance($0.ground, p) < 2.5 && abs($0.position.y - y) < 1 }) { return known.index }
         // One that stops nobody where it stands now, when there is one. Otherwise its obstacle moves with it.
         let light = whole.filter { $0.box == nil }, spare = light.isEmpty ? whole : light
-        guard let o = spare.max(by: { distance($0.ground, hero) < distance($1.ground, hero) }) else { return nil }
+        func farthest(_ all: [LooseObject]) -> LooseObject? { all.max { distance($0.ground, hero) < distance($1.ground, hero) } }
+        // By night the merchants have taken theirs in: one of those.
+        let taken = spare.isEmpty ? farthest(items.filter { $0.kind == kind && $0.isBroken && $0.box == nil }) : nil
+        if let taken { forget(taken); bringBack(taken) }
+        guard let o = taken ?? farthest(spare) else { return nil }
         move(o, to: Point3(p, y: y + o.half.y + 0.01))
         return o.index
     }

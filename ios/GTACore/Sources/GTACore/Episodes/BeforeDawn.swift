@@ -22,6 +22,7 @@ final class BeforeDawn: EpisodeScene {
 
     override func began(_ step: EpisodeStep, isSudden: Bool) {
         if play.state.step < 3 { layMats() } else { roll() }
+        if isSudden, game.life.period == .night { game.goToTheEndOfTheNight() }
         // Until he is alone on the hill the street sleeps too. There the crowd of the day is too far away to be seen when it is back.
         game.people?.crowd.isAsleep = ["sair", "padeira", "cesto", "subir"].contains(step.id)
         game.dayPace = step.id == "orar" || step.id == "procuram" ? 0.12 : 1

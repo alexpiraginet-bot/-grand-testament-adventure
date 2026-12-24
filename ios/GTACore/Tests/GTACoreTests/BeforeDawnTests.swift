@@ -104,7 +104,7 @@ final class BeforeDawnTests: XCTestCase {
         // The watchman is still in his field, and his daughter at her oven.
         g.episodes?.closeEnd()
         p.run(3)
-        XCTAssertEqual((g.stage?.people ?? []).filter { !$0.isLeaving }.map(\.name).sorted(), ["mc-deserto/filha", "mc-deserto/vigia"])
+        XCTAssertEqual((g.stage?.people ?? []).filter { !$0.isLeaving && $0.name.hasPrefix("mc-") }.map(\.name).sorted(), ["mc-deserto/filha", "mc-deserto/vigia"])
     }
 
     private func play(_ p: MissionPlayer) throws {

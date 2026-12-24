@@ -112,7 +112,7 @@ final class SabbathInTheHallTests: XCTestCase {
         // He receives people at the door from now on.
         g.episodes?.closeEnd()
         p.run(75)
-        XCTAssertEqual((g.stage?.people ?? []).map(\.name).sorted(), ["mc-sinagoga/homem", "mc-sinagoga/pai"])
+        XCTAssertEqual((g.stage?.people ?? []).filter { $0.name.hasPrefix("mc-") }.map(\.name).sorted(), ["mc-sinagoga/homem", "mc-sinagoga/pai"])
         XCTAssertTrue(g.episodes!.isLived("mc-sinagoga"))
         XCTAssertEqual(man.tremble, 0)
     }

@@ -19,6 +19,8 @@ final class SunsetCrowd {
     var isExpected: Bool { home != nil && road.memory.count - road.memory.evening >= Self.rumour }
     var door: Vec2? { home?.doorstep }
     var isOn: Bool { town != nil }
+    /// The sun does not go down over them while he is there and some of them still wait.
+    var holdsTheSun: Bool { town != nil && !isOver && home.map { distance($0.doorstep, game.hero.pos) < 45 } == true }
 
     func update(_ dt: Double, isFree: Bool) {
         guard let home, let stage = road.stage else { return }
