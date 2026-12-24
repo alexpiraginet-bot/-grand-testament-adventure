@@ -432,8 +432,8 @@ enum TombThings {
 
     /// A strip of his tunic on the thorns, with the woven edge that it had once. The wind plays with it.
     static func strip(_ terrain: Terrain) -> (() -> [StageGood]) {
-        let c = EasternTombs.bush, at = Point3(x: c.x - 0.3, y: terrain.heightAt(c) + 0.74, z: c.z - 0.22)
-        let cloth = StageGood("Panos tingidos 1", at: at, Rotation3(yaw: 0.9), scale: Float3(0.26, 0.4, 0.3), tone: 0xa2b1bd)
+        let c = EasternTombs.bush, at = Point3(x: c.x - 0.3, y: terrain.heightAt(c) + 0.63, z: c.z - 0.22)
+        let cloth = StageGood("Panos tingidos 1", at: at, Rotation3(yaw: 0.9) * .aroundZ(0.5), scale: Float3(0.2, 0.36, 0.3), tone: 0xa2b1bd)
         return { [cloth] }
     }
 }
