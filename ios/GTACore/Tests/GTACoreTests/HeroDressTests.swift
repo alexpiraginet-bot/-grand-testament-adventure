@@ -63,15 +63,22 @@ final class HeroDressTests: XCTestCase {
             let rows = model.jointNames.map { $0.hasPrefix("cloth_tunic") ? Double($0.split(separator: "_").last!)! : -1 }
             guard let last = rows.max(), rows.filter({ $0 == last }).count > 24 else { throw XCTSkip("his skirt is not woven in this file") }
             let hangs = model.vertices.map { v -> Double? in
-                let all = [(v.joints[0], v.weights.x), (v.joints[1], v.weights.y), (v.joints[2], v.weights.z), (v.joints[3], v.weights.w)].filter { $0.1 > 0.001 }
-                return all.allSatisfy { rows[Int($0.0)] > 0 } ? all.reduce(0) { $0 + rows[Int($1.0)] * Double($1.1) } : nil
+                let weights: [Float] = [v.weights.x, v.weights.y, v.weights.z, v.weights.w]
+                var at = 0.0
+                for k in 0..<4 where weights[k] > 0.001 {
+                    let row: Double = rows[Int(v.joints[k])]
+                    guard row > 0 else { return nil }
+                    at += row * Double(weights[k])
+                }
+                return at
             }
             // Corners at one place are one, on both sides of a seam.
             struct Place: Hashable { let x, y, z: Int }
             struct Edge: Hashable { let a, b: Int }
             var place: [Place: Int] = [:], uses: [Edge: Int] = [:], row: [Int: Double] = [:]
             let one = model.vertices.map { v -> Int in
-                let k = Place(x: Int((v.px * 1e5).rounded()), y: Int((v.py * 1e5).rounded()), z: Int((v.pz * 1e5).rounded()))
+                let x: Float = v.px * 1e5, y: Float = v.py * 1e5, z: Float = v.pz * 1e5
+                let k = Place(x: Int(x.rounded()), y: Int(y.rounded()), z: Int(z.rounded()))
                 if let i = place[k] { return i }
                 place[k] = place.count
                 return place.count - 1
@@ -80,9 +87,16 @@ final class HeroDressTests: XCTestCase {
                 let c = (0..<3).map { Int(model.indices[t + $0]) }
                 guard c.allSatisfy({ hangs[$0] != nil }) else { continue }
                 for i in c { row[one[i]] = hangs[i]! }
-                for (i, j) in [(0, 1), (1, 2), (2, 0)] { uses[Edge(a: min(one[c[i]], one[c[j]]), b: max(one[c[i]], one[c[j]])), default: 0] += 1 }
+                for i in 0..<3 {
+                    let p = one[c[i]], q = one[c[(i + 1) % 3]]
+                    uses[Edge(a: min(p, q), b: max(p, q)), default: 0] += 1
+                }
             }
-            let open = uses.filter { $0.value == 1 && row[$0.key.a]! > 1.5 && row[$0.key.b]! > 1.5 && min(row[$0.key.a]!, row[$0.key.b]!) < last - 0.5 }.count
+            var open = 0
+            for (edge, faces) in uses where faces == 1 {
+                let p = row[edge.a]!, q = row[edge.b]!
+                if min(p, q) > 1.5 && min(p, q) < last - 0.5 { open += 1 }
+            }
             print("MEDIDA saia \(file): beiras abertas no meio do pano", open, "de", uses.count)
             XCTAssertGreaterThan(uses.count, 1000)
             XCTAssertEqual(open, 0, "\(file): a hole in the skirt")

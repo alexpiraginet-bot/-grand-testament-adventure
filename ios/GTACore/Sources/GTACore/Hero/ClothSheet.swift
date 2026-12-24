@@ -87,6 +87,8 @@ final class ClothSheet {
         var squeeze = Wool.squeeze, shear = Wool.shear, flute = Wool.flute, crimp = Wool.crimp
         /// Share of the speed lost in a second.
         var loss = Wool.loss, own = Wool.own, grip = Wool.grip
+        /// How much of a jolt the skirt has still to feel when it is over (`Carriage.late`). All of its cloth swings ahead of him at a wall, and wide as it is it then stands open.
+        var late = Carriage.late
         /// Folds that the cut gets beside those of the mesh, metres at the hem, and how deep the ones are that only the picture has.
         var deep = Wool.deep, ripple = Wool.ripple
         /// Rows from the belt that lie on his belly. Rows from the hem up whose threads are felt in the middle too, down the cloth and around it, since a heel is small enough to come out between two joints. In a coarse grid (-1) all of them are.
@@ -98,13 +100,17 @@ final class ClothSheet {
         var limp = 0.0
         /// How much of the air the mantle feels, and how much thicker his arms are under it: a sleeve is wider than an arm.
         var sail = 1.0, sleeve = 0.0
+        /// The same as `loss` for the end in front of his thigh: it hangs free from the belt, and at a run or at a wall it would fly out level.
+        var apron = Wool.loss
+        /// How far that end may stand off the skirt before the cloth clings to it again. Without this it swings out beside him, and one sees it from behind.
+        var cling = Double.infinity
         /// Metres that a joint of the mantle may lie above the skirt. Folds that are in the mesh go down as far as that between two joints.
         var lie = 0.03
         /// The share of its length that every place keeps from the belt towards his feet; 0 is no such rule.
         var fall = 0.0
         static let wool = Weave()
         /// Firm around him, so that a fold stays a fold when the knee pushes, and it clings to the heel a little before it falls. A variable only for the film of the workshop, which tries others.
-        static nonisolated(unsafe) var linen = Weave(pleatTop: 0.3, pleat: 0, open: 4, fold: 0.01, squeeze: 1e-2, shear: 1e-2, flute: 0.02, crimp: 0.1, loss: 4, own: 1.1, grip: 0.5, deep: 0, ripple: 0, belly: 4, heel: 4, toe: 1, astride: 0.6, limp: 40, sail: 0.3, sleeve: 0.030, lie: 0.05, fall: 0.3)
+        static nonisolated(unsafe) var linen = Weave(pleatTop: 0.3, pleat: 0, open: 4, fold: 0.015, squeeze: 1e-2, shear: 5e-3, flute: 0.02, crimp: 0.1, loss: 4, own: 1.1, grip: 0.5, late: 1, deep: 0, ripple: 0, belly: 4, heel: 4, toe: 1, astride: 0.6, limp: 40, sail: 0.3, sleeve: 0.030, apron: 9, cling: 0.045, lie: 0.05, fall: 0.3)
     }
     /// Of twenty pleats, those that stand out, and how deep the fold after each is cut. Not even: no two folds of a robe are.
     private static let crests = [0, 4, 9, 13, 16, 20], folded = [1.0, 0.8, 1.1, 0.75, 0.9]
@@ -477,12 +483,12 @@ final class ClothSheet {
             Self.put(to.turn.turning(.right), p, 2); Self.put(to.turn.turning(.up), p, 3); Self.put(to.turn.turning(.back), p, 4)
             (p[15], p[16]) = (e.ra, e.rb)
         }
-        (carriage, tails) = (Carriage(), Self.loose())
+        (carriage, tails) = (Carriage(late: weave.late), Self.loose())
         rest = 0
         for s in 0..<48 { advance(min(1, Double(s) / 24), min(1, Double(s + 1) / 24), Self.step, 4, Triple()) }
         // Turned round in one frame he goes on, and the robe with him.
         for i in 0..<nodes where light[i] > 0 { v[3 * i] += way.x; v[3 * i + 1] += way.y; v[3 * i + 2] += way.z }
-        (carriage, tails) = (Carriage(way), Self.loose(way))
+        (carriage, tails) = (Carriage(way, late: weave.late), Self.loose(way))
         yaw = Carriage.yaw(robe.carrier.world.turn)
         was.update(from: now, count: 17 * body.count)
         hips = robe.carrier.world.position
@@ -616,7 +622,7 @@ final class ClothSheet {
     private func blow(_ h: Double, _ ends: Double, _ robe: Double, _ wind: Triple) {
         let (gx, gy, gz) = (carriage.way.x, carriage.way.y, carriage.way.z)
         for (q, e) in sheets.enumerated() {
-            let side = sign[q], free = !e.closed, felt = free ? tails.felt : carriage.felt, slow = free ? ends : robe
+            let side = sign[q], free = !e.closed, felt = free ? tails.felt : carriage.felt, slow = e.first == apron ? 1 - weave.apron * h : free ? ends : robe
             var i = e.first + e.columns
             let end = e.first + e.columns * (e.rows + 1)
             while i < end {
@@ -737,6 +743,10 @@ final class ClothSheet {
                 for j in [left[k], right[k], left[left[k]], right[right[k]], up[k], down[k]] { over = max(over, (Self.get(x, j) - Self.get(x, k)).dot(n)) }
             }
             let deep = min(space + over, Wool.press)
+            if i >= apron, space < -weave.cling {
+                let back = min(0.15 * (-space - weave.cling), 0.004)
+                for a in 0..<3 { x[3 * i + a] -= n[a] * back }
+            }
             guard deep > 0 else { continue }
             let j = near[i], k = deep / (light[i] + light[j])
             for a in 0..<3 {

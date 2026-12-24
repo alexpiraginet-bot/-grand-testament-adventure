@@ -11,7 +11,7 @@ final class ClothStopTests: XCTestCase {
         /// How high each end of a thread of the mantle comes, where there is one. One by one: those at his right hip are tucked in at the belt and would hide the others.
         var mantle: [Double] = []
         mutating func take(_ h: Hem) { (high, highest, open, widest, mantle) = (max(high, h.high), max(highest, h.highest), max(open, h.open), max(widest, h.widest), mantle.isEmpty ? h.mantle : zip(mantle, h.mantle).map { max($0, $1) }) }
-        var text: String { String(format: "barra a %.1f cm (um ponto a %.1f), abertura %.1f cm (um ponto %.1f), ponta mais baixa do manto a %.1f", high * 100, highest * 100, open * 100, widest * 100, (mantle.min() ?? 0) * 100) }
+        var text: String { String(format: "barra a %.1f cm (um ponto a %.1f), abertura %.1f cm (um ponto %.1f), pontas do manto a ", high * 100, highest * 100, open * 100, widest * 100) + mantle.map { String(Int(($0 * 100).rounded())) }.joined(separator: " ") }
     }
     private enum End: String, CaseIterable {
         case wall = "parede em um passo", tenth = "parada em 0,1 s", about = "meia-volta em um passo", quarter = "meia-volta em 0,25 s"
