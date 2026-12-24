@@ -2461,9 +2461,24 @@ static float3 veiled(texture2d<float> scene, float2 uv, float haze, float3 clear
     return mix(clear, soft * (1.0f - 0.2f * haze) + float3(0.055f, 0.053f, 0.05f) * haze, saturate(haze * 6.0f));
 }
 
+/// How bright the place is to the eye, as a power of two, from 96 points of the picture. Those in the middle count most.
+/// `pace` holds how much of the way the eye goes in this frame when it opens for the dark, and when it closes for the light.
+fragment float4 meterFragment(ScreenVaryings in [[stage_in]], constant float4 &pace [[buffer(0)]], texture2d<float> scene [[texture(0)]], texture2d<float> before [[texture(1)]]) {
+    float sum = 0, all = 0;
+    for (int i = 0; i < 96; i++) {
+        float r = sqrt((float(i) + 0.5f) / 96.0f), a = float(i) * 2.3999632f, w = 1.0f - 0.6f * r;
+        sum += log2(max(luminance(scene.sample(clampSampler, float2(0.5f) + float2(cos(a), sin(a)) * (0.48f * r)).rgb), 0.0005f)) * w;
+        all += w;
+    }
+    float now = sum / all, was = before.sample(clampSampler, float2(0.5f)).x;
+    // Exactly 0 is an eye that has not seen anything yet.
+    return float4(was == 0 ? now : mix(was, now, now < was ? pace.x : pace.y), 0, 0, 1);
+}
+
 /// ACES fit used by three.js, then the sRGB curve: the targets here are plain 8-bit.
 fragment float4 toneFragment(ScreenVaryings in [[stage_in]], constant float4 &lens [[buffer(0), function_constant(shaded)]], constant float4 &grade [[buffer(1)]], texture2d<float> scene [[texture(0)]],
-                             texture2d<float> open [[texture(1), function_constant(shaded)]], depth2d<float> depth [[texture(2), function_constant(shaded)]]) {
+                             texture2d<float> open [[texture(1), function_constant(shaded)]], depth2d<float> depth [[texture(2), function_constant(shaded)]],
+                             texture2d<float> meter [[texture(3)]]) {
     const float3x3 toFilm = float3x3(float3(0.59719, 0.07600, 0.02840), float3(0.35458, 0.90834, 0.13383), float3(0.04823, 0.01566, 0.83777));
     const float3x3 toScreen = float3x3(float3(1.60475, -0.10208, -0.00327), float3(-0.53108, 1.10813, -0.07276), float3(-0.07367, -0.00605, 1.07602));
     float3 light = scene.sample(clampSampler, in.uv).rgb;
@@ -2474,6 +2489,10 @@ fragment float4 toneFragment(ScreenVaryings in [[stage_in]], constant float4 &le
         float o = openAt(in.uv, in.position.xy, lens, open, depth);
         light *= pow(float3(mix(o, 1.0f, 0.42 * saturate(luminance(light) * 1.5))), float3(1.22, 1.3, 1.36));
     }
+    // A street by day measures -2.5, the lake in a storm -3.8, the hall of the synagogue -4.4 and a room at night -5.9.
+    // In a dark place the eye opens. By the moon it opens less, so that the night stays night.
+    float place = meter.sample(clampSampler, float2(0.5f)).x;
+    light *= exp2(clamp((-3.0f - place) * 0.68f, 0.0f, mix(1.35f, 0.95f, grade.y)));
     float3 c = toFilm * (light * 1.16 / 0.6);
     c = (c * (c + 0.0245786) - 0.000090537) / (c * (0.983729 * c + 0.4329510) + 0.238081);
     c = saturate(toScreen * c);

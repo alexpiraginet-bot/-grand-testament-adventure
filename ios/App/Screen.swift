@@ -245,7 +245,9 @@ struct PipelineMaker {
     private let own: QualitySettings
     private(set) var settings: QualitySettings
     private let hasMirror: Bool
-    private let tone, shadedTone, occlusion, gather, copy: MTLRenderPipelineState
+    private let tone, shadedTone, occlusion, gather, copy, metering: MTLRenderPipelineState
+    /// How bright the place was to the eye in the frame before, and in this one.
+    private var meters: [MTLTexture] = [], isDazzled = true, step = 1.0 / 60
     /// Only where the card cannot resolve depth by itself.
     private let settle: MTLRenderPipelineState?
     private let always: MTLDepthStencilState
@@ -266,6 +268,12 @@ struct PipelineMaker {
         occlusion = try make.make("screenVertex", "occlusionFragment", .rg16Float)
         gather = try make.make("screenVertex", "gatherFragment", .rg16Float)
         copy = try make.make("screenVertex", "copyFragment", .bgra8Unorm)
+        metering = try make.make("screenVertex", "meterFragment", .r16Float)
+        let one = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .r16Float, width: 1, height: 1, mipmapped: false)
+        one.usage = [.renderTarget, .shaderRead]
+        one.storageMode = .private
+        meters = (0..<2).compactMap { _ in make.device.makeTexture(descriptor: one) }
+        guard meters.count == 2 else { throw LoadError("Memória insuficiente para a imagem.") }
         settle = make.device.supportsFamily(.apple3) ? nil : try make.make("screenVertex", "settleFragment", .invalid, depth: .depth32Float)
         always = try make.depth(.always, write: true)
         super.init()
@@ -369,7 +377,8 @@ struct PipelineMaker {
     func tick() -> Double {
         let now = CACurrentMediaTime()
         defer { last = now }
-        return last.map { min(0.1, now - $0) } ?? 1.0 / 60
+        step = last.map { min(0.1, now - $0) } ?? 1.0 / 60
+        return step
     }
 
     /// Waits until the buffers of `index` are free.
@@ -389,13 +398,18 @@ struct PipelineMaker {
     /// The shade between things that touch, the colours of film, the full size of the screen, and out. `lens` is that of the camera, and
     /// `film` how much the picture takes of the deep print of the day, of what the eye sees by the moon, and of the veil before eyes that hardly see.
     func finish(_ commands: MTLCommandBuffer, _ targets: Targets, lens: Float4, film: SIMD3<Float>, in view: MTKView) {
+        // The eye takes a second to open for the dark, and closes faster. The first picture finds it ready.
+        let pace = isDazzled ? Float4(1, 1, 0, 0) : Float4(Float(1 - exp(-step / 0.8)), Float(1 - exp(-step / 0.35)), 0, 0)
+        isDazzled = false
+        fullScreen(commands, metering, from: [targets.resolved, meters[0]], to: meters[1], lens: pace, label: "Olho")
+        meters.swapAt(0, 1)
         if let shade = targets.shade {
             if let settle { settleDepth(commands, settle, from: targets.depth, to: shade.depth) }
             fullScreen(commands, occlusion, from: [shade.depth], to: shade.raw, lens: lens, label: "Contato")
             fullScreen(commands, gather, from: [shade.raw], to: shade.soft, label: "Contato suave")
-            fullScreen(commands, shadedTone, from: [targets.resolved, shade.soft, shade.depth], to: targets.screen, lens: lens, film: film, label: "Tons")
+            fullScreen(commands, shadedTone, from: [targets.resolved, shade.soft, shade.depth], to: targets.screen, lens: lens, film: film, meter: meters[0], label: "Tons")
         } else {
-            fullScreen(commands, tone, from: [targets.resolved], to: targets.screen, film: film, label: "Tons")
+            fullScreen(commands, tone, from: [targets.resolved], to: targets.screen, film: film, meter: meters[0], label: "Tons")
         }
         var final = targets.screen
         #if canImport(MetalFX) && !targetEnvironment(simulator)
@@ -465,7 +479,7 @@ struct PipelineMaker {
         e.endEncoding()
     }
 
-    private func fullScreen(_ commands: MTLCommandBuffer, _ pipeline: MTLRenderPipelineState, from: [MTLTexture], to: MTLTexture, lens: Float4? = nil, film: SIMD3<Float>? = nil, label: String) {
+    private func fullScreen(_ commands: MTLCommandBuffer, _ pipeline: MTLRenderPipelineState, from: [MTLTexture], to: MTLTexture, lens: Float4? = nil, film: SIMD3<Float>? = nil, meter: MTLTexture? = nil, label: String) {
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = to
         pass.colorAttachments[0].loadAction = .dontCare
@@ -474,6 +488,7 @@ struct PipelineMaker {
         e.label = label
         e.setRenderPipelineState(pipeline)
         for (i, t) in from.enumerated() { e.setFragmentTexture(t, index: i) }
+        if let meter { e.setFragmentTexture(meter, index: 3) }
         if var lens { e.setFragmentBytes(&lens, length: 16, index: 0) }
         if let film { var grade = Float4(film.x, film.y, film.z, 0); e.setFragmentBytes(&grade, length: 16, index: 1) }
         e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
