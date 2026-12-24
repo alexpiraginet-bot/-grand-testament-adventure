@@ -240,7 +240,7 @@ final class CrossingAtEvening: EpisodeScene {
                 out.append(StageGood(i == 0 ? "Ofício / jar próximo" : "Poço / balde", at: Point3(x: p.x, y: p.y - 0.12, z: p.z), Rotation3(yaw: -m.heading) * .aroundX(-m.pour * 1.1), scale: Float3(0.72, 0.72, 0.72)))
             }
         }
-        if out.isEmpty { out.append(StageGood("Ofício / jar próximo", at: ride.point(-0.75, 0.17, -0.82), ride.pose.rotation, scale: Float3(0.72, 0.72, 0.72))) }
+        if out.isEmpty { out.append(StageGood("Ofício / jar próximo", at: ride.point(-1.2, 0.17, 0.55), ride.pose.rotation, scale: Float3(0.72, 0.72, 0.72))) }
         return out
     }
 

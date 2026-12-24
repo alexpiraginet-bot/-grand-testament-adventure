@@ -30,11 +30,10 @@ final class AmongTheTombs: EpisodeScene {
     override func began(_ step: EpisodeStep, isSudden: Bool) {
         // The iron, the rag and the bundle are there from the beginning of the way.
         stage.put(play.full("ferros"), TombThings.iron(game.world.terrain))
-        stage.put(play.full("pano"), TombThings.rag(game.world.terrain))
         let name = play.full("trouxa")
         stage.place(name) { [weak self] in (self?.bundle.map { [TombThings.sack($0.at, $0.yaw)] } ?? []) + (self?.jar ?? []) }
         stage.put(name) { [weak self] in self?.bundle.map { TombThings.cord($0.at, $0.yaw) } ?? [] }
-        stage.place(play.full("tira"), TombThings.strip(game.world.terrain))
+        stage.place(play.full("pano"), TombThings.strip(game.world.terrain))
         if ["povo", "barco", "casa", "irma"].contains(step.id) { man?.look.palette = Self.newTunic }
         goal = marks(at: step.id)
         if isSudden { man?.marks = goal }
@@ -372,7 +371,7 @@ final class AmongTheTombs: EpisodeScene {
         }
     }
 
-    override func closed() { for name in ["ferros", "pano"] { stage.put(play.full(name), nil) }; stage.place(play.full("trouxa"), nil); stage.drift(play.full("po"), nil) }
+    override func closed() { stage.put(play.full("ferros"), nil); stage.place(play.full("pano"), nil); stage.place(play.full("trouxa"), nil); stage.put(play.full("trouxa"), nil); stage.drift(play.full("po"), nil) }
 
     /// The iron stays on its rock. Nobody needs it any more.
     override class func remains(_ game: GameSimulation) {
@@ -431,24 +430,10 @@ enum TombThings {
         return out
     }
 
-    /// A strip of his tunic on the thorns, as wide as a hand is long, and the threads that came loose at its lower edge.
+    /// A strip of his tunic on the thorns, with the woven edge that it had once. The wind plays with it.
     static func strip(_ terrain: Terrain) -> (() -> [StageGood]) {
-        let cloth = StageGood("Panos tingidos 1", at: caught(terrain), Rotation3(yaw: 1.2), scale: Float3(0.24, 0.34, 0.3), tone: 0xa9b4ba)
+        let c = EasternTombs.bush, at = Point3(x: c.x - 0.3, y: terrain.heightAt(c) + 0.74, z: c.z - 0.22)
+        let cloth = StageGood("Panos tingidos 1", at: at, Rotation3(yaw: 0.9), scale: Float3(0.26, 0.4, 0.3), tone: 0xa2b1bd)
         return { [cloth] }
-    }
-    private static func caught(_ terrain: Terrain) -> Point3 {
-        let c = EasternTombs.bush
-        return Point3(x: c.x - 0.36, y: terrain.heightAt(c) + 0.86, z: c.z - 0.3)
-    }
-    static func rag(_ terrain: Terrain) -> (() -> [CordSegment]) {
-        let top = caught(terrain)
-        var out: [CordSegment] = []
-        for i in 0..<11 {
-            let u = (Double(i) - 5) * 0.021, long = 0.05 + 0.05 * abs(sin(Double(i) * 2.7))
-            let a = Point3(x: top.x + u * cos(1.2), y: top.y - 0.35, z: top.z - u * sin(1.2)), m = Point3(x: a.x + 0.012 * sin(Double(i) * 3.1), y: a.y - long * 0.55, z: a.z + 0.01)
-            out.append(CordSegment(a, m, 0.0026, color: colorBytes(0x9aa3a8)))
-            out.append(CordSegment(m, Point3(x: m.x + 0.014 * sin(Double(i) * 5.3), y: m.y - long * 0.45, z: m.z), 0.0021, color: colorBytes(0x8b9499)))
-        }
-        return { out }
     }
 }
