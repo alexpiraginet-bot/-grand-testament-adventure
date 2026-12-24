@@ -1662,7 +1662,7 @@ algo no lugar depois. Os versículos são os da Bíblia Livre, com referência; 
   lados e em cima; as ondas do temporal pareciam as de um dia de brisa; o discípulo ficava dentro da folha da porta; a lâmpada de pé flutuava sem o pé; o jarro
   da irmã não estava lá, embora o botão mandasse olhar; o pano no espinheiro parecia um pente; o homem vestido continuava com a túnica velha; o jarro de tirar
   água atravessava o casco.
-- **O que os testes acharam:** a irmã parava a 70 cm e o abraço nunca vinha quando alguém estava no caminho; retomando no temporal, o botão de repreender o vento
+- **O que os testes e as fotos acharam:** a irmã parava a 70 cm e o abraço nunca vinha quando alguém estava no caminho; retomando no temporal, o botão de repreender o vento
   aparecia antes de ele chegar à popa e não fazia nada.
 - **Limites:** à noite e no temporal a imagem é escura, e rostos longe da luz se leem mal. A bainha do homem das sepulturas é esfiapada na própria malha, mesmo com a túnica
   nova. Menus e tela final só tiveram os tipos conferidos.
