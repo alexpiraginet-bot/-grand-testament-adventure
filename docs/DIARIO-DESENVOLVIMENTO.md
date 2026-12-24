@@ -1665,4 +1665,8 @@ Mateus 8:16-17, Marcos 6:56 e Mateus 11:5. As pessoas e as falas são do jogo, c
 - **Corrigido pelos testes:** quem ele deixava para trás era o primeiro a aparecer de novo na cidade seguinte. Agora espera a vez depois dos outros.
 - **Tentativa rejeitada:** manchas da pele e do pó com contorno nítido, que pareciam mapa desenhado no corpo. Ficaram manchas de borda suave.
 
+- **No pátio da febre** a câmera olhava de dentro da casa, através da cortina da passagem, e a cortina tapava a cena. Agora ela fica do lado do pátio.
+- **Conferido no commit `d898248`:** 83 classes de teste, 465 testes passaram e 1 falhou (`MonumentTests`, pedras da margem, que já falhava na base deste ramo).
+- **Limites:** cenas na sombra e ao entardecer ficam escuras, com rostos difíceis de ler longe da lâmpada. Menus e avisos na tela não aparecem na prévia.
+
 Imagens desta etapa: prévia neste PC. Em iPhone físico: **sem medição**. Horas e tokens: **sem medição**.
