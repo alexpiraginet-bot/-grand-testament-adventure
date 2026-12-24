@@ -306,7 +306,7 @@ final class ClothSheetTests: XCTestCase {
             let bind = model.makeRig(), names = model.jointNames   // of the skin: the rig counts all nodes of the file
             let shin = names.map { ($0.hasSuffix("Leg") && !$0.hasSuffix("UpLeg")) || $0.hasSuffix("Foot") }, leg = names.map { $0.hasSuffix("Leg") || $0.hasSuffix("Foot") }, robe = names.map { $0.hasPrefix("cloth_tunic") }
             func weight(_ v: SkinnedVertex, _ of: [Bool]) -> Float {
-                let pairs: [(UInt8, Float)] = [(v.joints.x, v.weights.x), (v.joints.y, v.weights.y), (v.joints.z, v.weights.z), (v.joints.w, v.weights.w)]
+                let pairs: [(UInt16, Float)] = [(v.joints.x, v.weights.x), (v.joints.y, v.weights.y), (v.joints.z, v.weights.z), (v.joints.w, v.weights.w)]
                 return pairs.reduce(Float(0)) { $0 + (of[Int($1.0)] ? $1.1 : 0) }
             }
             let vertices = model.vertices, cloth = vertices.map { weight($0, robe) > 0.5 }
@@ -316,7 +316,7 @@ final class ClothSheetTests: XCTestCase {
             let rest = model.jointMatrices(of: bind, seenFrom: Placement())
             func put(_ v: SkinnedVertex, _ m: [Mat4], _ way: SIMD4<Float>) -> Triple {
                 var p = SIMD4<Float>()
-                let pairs: [(UInt8, Float)] = [(v.joints.x, v.weights.x), (v.joints.y, v.weights.y), (v.joints.z, v.weights.z), (v.joints.w, v.weights.w)]
+                let pairs: [(UInt16, Float)] = [(v.joints.x, v.weights.x), (v.joints.y, v.weights.y), (v.joints.z, v.weights.z), (v.joints.w, v.weights.w)]
                 for (j, w) in pairs where w > 0 {
                     let k = m[Int(j)]
                     let x: SIMD4<Float> = k.c0 * way.x, y: SIMD4<Float> = k.c1 * way.y, z: SIMD4<Float> = k.c2 * way.z, o: SIMD4<Float> = k.c3 * way.w
@@ -345,9 +345,10 @@ final class ClothSheetTests: XCTestCase {
                 let c = (still[t.0] + still[t.1] + still[t.2]) * (1.0 / 3)
                 return (Int(((atan2(c.x, c.z - axisZ) / (2 * .pi) + 1) * 40).rounded()) % 40, c.y, (c.x * c.x + (c.z - axisZ) * (c.z - axisZ)).squareRoot())
             }
-            let rings = triangles.map(ring), all = triangles.count
+            // His linen is one layer in deep folds: there what lies further in is a valley and not a lining.
+            let rings = triangles.map(ring), all = triangles.count, folded = ClothGirthTests.pleats(bind).count > 24
             triangles = triangles.indices.filter { i in
-                !rings.contains { [0, 1, 39].contains(($0.turn - rings[i].turn + 40) % 40) && abs($0.y - rings[i].y) < 0.03 && $0.r * 0.80 > rings[i].r }
+                folded || !rings.contains { [0, 1, 39].contains(($0.turn - rings[i].turn + 40) % 40) && abs($0.y - rings[i].y) < 0.03 && $0.r * 0.80 > rings[i].r }
             }.map { triangles[$0] }
             XCTAssertGreaterThan(triangles.count, all * 7 / 10, "\(name): the outer layer is nearly all of it")
             // The legs of Tiago are the thickest and his robe is the narrowest: four in a thousand places of his shins still touch it from inside, all of them near the hem.
@@ -418,6 +419,47 @@ final class ClothSheetTests: XCTestCase {
         print("MEDIDA pano ms por quadro", best)
 #if !DEBUG
         XCTAssertLessThan(best, 0.5)
+#endif
+    }
+
+    /// Under water head down, and over a wall with his knees drawn in: the skirt stays on the side of his feet and does not turn inside out over the belt.
+    func testHisRobeDoesNotTurnInsideOut() throws {
+        for script in try BodyFile.load("body").scripts where ["swim", "knot", "plunge", "vault", "left vault"].contains(script.name) {
+            let body = try HeroWalkTests.body(ground: BodyFile.Figure.grounds[script.ground]!), rig = body.rig
+            let columns = (0...).prefix { rig[String(format: "cloth_tunic_%02d_1", $0)] != nil }.count, rows = (1...).prefix { rig["cloth_tunic_00_\($0)"] != nil }.count
+            var over = 0, all = 0
+            for f in 0...script.frames {
+                body.update(script.value("dt", f)!, script.state(f))
+                rig.root.refresh()
+                let hips = rig["Hips"]!.world.position, way = (rig["LeftFoot"]!.world.position + rig["RightFoot"]!.world.position) * 0.5 - hips
+                for c in 0..<columns {
+                    let long = rig[String(format: "cloth_tunic_%02d_\(rows)", c)]!.world.position - rig[String(format: "cloth_tunic_%02d_1", c)]!.world.position
+                    (over, all) = (over + (long.dot(way) < 0 ? 1 : 0), all + 1)
+                }
+            }
+            print("MEDIDA \(script.name): pregas viradas", over, "de", all)
+            XCTAssertLessThan(Double(over) / Double(all), 0.01, script.name)
+        }
+    }
+
+    /// His own cloth alone, at a run: the sheet is worked a second time on the body that has just moved.
+    func testCostOfHisRobe() throws {
+        let name = ProcessInfo.processInfo.environment["HEROI"] ?? "jesus-medio", body = try HeroWalkTests.body(name), still = try HeroWalkTests.body(name)
+        let cloth = try XCTUnwrap(ClothSheet(body.rig, bind: still.rig))
+        var best = Double.infinity, spent = 0.0, s = HeroPoseState()
+        for i in 0..<900 {
+            s.motion.speed = 4.6
+            s.position = Point3(x: 0, y: 0, z: -Double(i) / 60 * 4.6)
+            body.update(1 / 60, s)
+            body.rig.root.refresh()
+            let began = DispatchTime.now().uptimeNanoseconds
+            cloth.update(1 / 60, wind: Triple(1, 0, 0))
+            spent += Double(DispatchTime.now().uptimeNanoseconds - began) / 1e6
+            if i % 60 == 59 { best = min(best, spent / 60); spent = 0 }
+        }
+        print("MEDIDA pano dele ms por quadro", best)
+#if !DEBUG
+        XCTAssertLessThan(best, 0.6)
 #endif
     }
 }

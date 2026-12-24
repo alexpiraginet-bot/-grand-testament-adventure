@@ -108,7 +108,7 @@ final class MeshTests: XCTestCase {
 
     func testLayoutsMatchTheShaders() {
         XCTAssertEqual(MemoryLayout<StaticVertex>.stride, 48)
-        XCTAssertEqual(MemoryLayout<SkinnedVertex>.stride, 52)
+        XCTAssertEqual(MemoryLayout<SkinnedVertex>.stride, 56)
         XCTAssertEqual(MemoryLayout<Mat4>.stride, 64)
     }
 

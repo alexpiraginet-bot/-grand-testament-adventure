@@ -1,4 +1,4 @@
-// What is kept of the missions beside the save: the one that is open, how far it is, and what the people of the streets remember.
+// What is kept of the missions beside the save: those that he left in the middle, how far each of them is, and what the people of the streets remember.
 // That a mission was lived to the end is also in the save itself, as in the web version.
 import Foundation
 
@@ -13,10 +13,12 @@ public struct EpisodeState: Codable, Equatable, Sendable {
     /// Where he stood: x, z, heading.
     public internal(set) var place: [Double] = []
     init(id: String) { self.id = id }
+    var isBegun: Bool { step > 0 || !done.isEmpty }
 }
 
 final class EpisodeRecord {
-    private struct Record: Codable { var v = 1; var aberta: EpisodeState?; var vividas: [String] = []; var ruas: [String: String] = [:] }
+    /// `aberta` is the one that he played last. Those that he left before it are in `abertas`, which older records do not have.
+    private struct Record: Codable, Equatable { var v = 1; var aberta: EpisodeState?; var abertas: [String: EpisodeState]?; var vividas: [String] = []; var ruas: [String: String] = [:] }
     private static let largest = 65536
     private let store: KeyValueStore?, key: String
     private var record = Record()
@@ -33,7 +35,24 @@ final class EpisodeRecord {
         } else { isForeign = false }
     }
 
-    var open: EpisodeState? { get { record.aberta } set { if record.aberta != newValue { record.aberta = newValue; write() } } }
+    /// The one that he played last.
+    var open: EpisodeState? { record.aberta }
+    func open(_ id: String) -> EpisodeState? { record.aberta.flatMap { $0.id == id ? $0 : nil } ?? record.abertas?[id] }
+    /// How far he is in this one. Another that he left in the middle stays there until he comes back to it.
+    func keep(_ s: EpisodeState) {
+        var r = record
+        if let last = r.aberta, last.id != s.id, last.isBegun { r.abertas = (r.abertas ?? [:]).merging([last.id: last]) { $1 } }
+        r.abertas?[s.id] = nil
+        r.aberta = s
+        change(r)
+    }
+    func close(_ id: String) {
+        var r = record
+        if r.aberta?.id == id { r.aberta = nil }
+        r.abertas?[id] = nil
+        change(r)
+    }
+    private func change(_ r: Record) { if r != record { record = r; write() } }
     var lived: Set<String> { Set(record.vividas) }
     func live(_ id: String) { if !record.vividas.contains(id) { record.vividas.append(id); write() } }
     subscript(_ key: String) -> String? { get { record.ruas[key] } set { if record.ruas[key] != newValue { record.ruas[key] = newValue; write() } } }

@@ -27,6 +27,7 @@ de túnica com cinto, com um material de cor, normal e aspereza. Cerca de 40 min
 | assar | `assar_nivel.py` | cor sem luz pintada, normal e aspereza a partir da escultura; cada pano só recebe a cor do seu próprio lado e os retalhos de cor do outro são limpos; 4096, 2048 e 1024 |
 | montar | `esqueleto.py`, `pesos.py`, `pano.py`, `passos.py`, `andar.py`, `montar.py` | 65 juntas do `heroi.glb` nas proporções novas, postura lida de `HeroPosture.swift`, malha de pano, rosto, clipes, medidas |
 | axila | `axila.py` | muda só os pesos, nos arquivos prontos: onde um clipe estica ou vira o pano perto do ombro, a diferença é repartida com o tecido em volta |
+| linho | `linho.py` | só para Jesus, nos quatro arquivos prontos: troca a saia em tubo por linho largo em pregas (abaixo, "A saia de linho") |
 | rua | `rua.py` | no lugar de montar, com `--rua`: 31 juntas e o formato `.mesh` |
 
 Saem `heroi-4096.glb`, `heroi.glb`, `heroi-medio.glb`, `heroi-longe.glb` e, em `ios/oficina-privada/novo/oficina/`, `NOME-medidas.json` e `NOME-poses.glb`.
@@ -80,8 +81,19 @@ As pontas do manto recebem o ar dos dois lados (`bow`, `wake`); a saia, encostad
 Enviesado: a saia é firme (`shear`), as pontas do manto são mais soltas (`drape`); firmes como a saia, voam feito tábua na corrida.
 Medir o caimento sempre **em metros**: cada arquivo conta nas suas próprias unidades (no herói, uma unidade da bacia são 1,796 m).
 
+## A saia de linho
+
+A saia esculpida é um tubo estreito, e um tubo não balança. `linho.py ENTRADA.glb SAIDA.glb perto|medio|longe` (com o Python do Blender) a corta sob o cinto
+e tece outra: uma malha só, 1,90 m de pano na barra em volta de um corpo que pede cerca de 1,3 m, em dez pregas desiguais. São 40 colunas por 9 filas de juntas, quatro
+colunas por prega, para que a prega seja da malha e não só do desenho. É uma camada só: o lado de dentro é o mesmo pano, escurecido no shader.
+As outras ilhas do mapa são reunidas em blocos inteiros e a saia ganha uma faixa própria embaixo. Sempre a partir do arquivo de antes da troca, nunca de um já trocado.
+Com ela o herói passa de 256 juntas: `JOINTS_0` é de 16 bits.
+O motor reconhece a malha fina (mais de 24 colunas) e usa `Weave.linen`; as túnicas de 20 colunas continuam em `Weave.wool`, com os números de `pano.py`.
+`pano.py` não conhece o linho: os clipes assados não têm faixas da saia, quem a move é só o motor.
+Para experimentar números sem tocar no jogo: `ClothFilm` (teste que só roda com `PANO=pasta`) lê `trama.json` e grava as matrizes de cada quadro.
+
 ## Juntas novas
 
-`cloth_tunic_CC_R` (20 colunas a partir da frente, para a esquerda dele; filas 1 a 6 do cinto à barra), `cloth_mantle_back_CC_R` (5 × 6), `cloth_mantle_front_CC_R` (4 × 5),
+`cloth_tunic_CC_R` (20 colunas a partir da frente, para a esquerda dele; filas 1 a 6 do cinto à barra; em Jesus 40 por 9), `cloth_mantle_back_CC_R` (5 × 6), `cloth_mantle_front_CC_R` (4 × 5),
 `cloth_sleeve_L/R`, `hair_back/L/R`, `face_jaw`, `face_lid_L/R`, `face_eye_L/R`, `face_brow_L/R`, `face_mouth_L/R`.
 Movem-se em `Hero/ClothSheet.swift` (malha), `Hero/ClothChains.swift` (mangas, cabelo e os modelos antigos de 8 correntes) e `Hero/Face.swift`.

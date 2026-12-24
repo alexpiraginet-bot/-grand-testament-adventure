@@ -100,7 +100,7 @@ final class CrossingTests: XCTestCase {
         p.g.episodes?.closeEnd()
         XCTAssertNil(p.g.ride?.berth)
         p.run(2)
-        p.press("Voltar ao cais")
+        p.press(p.g.ride!.homeward)
         try must(p.run(240) { p.g.ride?.pilot.phase == .moored }, "\(p.g.ride!.pilot.phase)")
         p.press("Desembarcar")
         try must(p.run(20) { p.g.ride?.pilot.phase == .tied }, "\(p.g.ride!.pilot.phase)")

@@ -37,10 +37,12 @@ public final class EpisodeDirector {
     public subscript(_ id: String) -> Episode? { book.first { $0.id == id } }
     /// It was lived to the end at least once.
     public func isLived(_ id: String) -> Bool { record.lived.contains(id) || game.save.progress(id).completions > 0 }
-    /// A mission that he left in the middle: its id, the step and how many there are.
-    public var open: (id: String, step: Int, steps: Int)? {
-        guard let s = record.open, let e = self[s.id], s.step > 0 || !s.done.isEmpty else { return nil }
-        return (s.id, min(s.step, e.script.passos.count - 1) + 1, e.script.passos.count)
+    /// The mission that he left in the middle last: its id, the step and how many there are.
+    public var open: (id: String, step: Int, steps: Int)? { record.open.flatMap { s in open(s.id).map { (s.id, $0.step, $0.steps) } } }
+    /// How far he came in this one before he left it.
+    public func open(_ id: String) -> (step: Int, steps: Int)? {
+        guard let s = record.open(id), let e = self[id], s.isBegun, e.script.passos.indices.contains(s.step) else { return nil }
+        return (s.step + 1, e.script.passos.count)
     }
     /// It is being lived now, and its end page is not shown yet.
     public var isRunning: Bool { play != nil && play?.phase != .done }
@@ -55,7 +57,7 @@ public final class EpisodeDirector {
         game.care.reset()
         dismiss(id)
         var state = EpisodeState(id: id)
-        if resumes, let old = record.open, old.id == id, old.step < e.script.passos.count { state = old }
+        if resumes, let old = record.open(id), e.script.passos.indices.contains(old.step) { state = old }
         let isNew = state == EpisodeState(id: id)
         isTogether = true
         skyBefore = game.climate.held
@@ -109,7 +111,7 @@ public final class EpisodeDirector {
     func finished(_ p: EpisodePlay) {
         let id = p.episode.id
         game.lived(id, steps: p.count)
-        record.open = nil
+        record.close(id)
         record.live(id)
         rest()
         let stay = Set(p.episode.script.permanece.compactMap(\.nome).map { id + "/" + $0 })
@@ -167,6 +169,11 @@ public final class EpisodeDirector {
     // MARK: Every frame
 
     func update(_ dt: Double) {
+        if let (id, left) = after {
+            after = left > dt ? (id, left - dt) : nil
+            // His hands are free now, and it is still offered.
+            if !game.carrying { after = nil; let all = targets(); if (all.first + all.last).contains(where: { $0.action == .scene(id) }) { use(id) } }
+        }
         play?.update(dt)
         let isFree = play == nil && game.hasFreeHands
         for s in streets { s.update(dt, isFree: isFree) }
@@ -218,7 +225,7 @@ public final class EpisodeDirector {
         }
         if play == nil, game.isFree, game.motion.standing {
             for e in book where !isLived(e.id) && distance(e.script.inicio.at, hero.pos) < Self.start {
-                if let t = here(SceneOffer(e.id, record.open?.id == e.id ? "Continuar: \(e.title)" : "Começar: \(e.title)", symbol: "book.fill"), "i:") { first.append(t) }
+                if let t = here(SceneOffer(e.id, open(e.id) != nil ? "Continuar: \(e.title)" : "Começar: \(e.title)", symbol: "book.fill"), "i:") { first.append(t) }
             }
         }
         return (first, last)
@@ -229,12 +236,18 @@ public final class EpisodeDirector {
         streets.enumerated().compactMap { i, s in s.grip.flatMap { here($0, "r\(i):") } }
     }
 
+    /// What the button does now, and what it does again as soon as he has set down what he carried, with the seconds that are left for it.
+    private var using: String?, after: (id: String, left: Double)?
+    func again() { if let using { after = (using, 2.5) } }
+
     func use(_ id: String) {
         guard let cut = id.firstIndex(of: ":") else { return }
+        using = id
+        defer { using = nil }
         let kind = id[..<cut], rest = String(id[id.index(after: cut)...])
         switch kind {
         case "m": play?.use(rest)
-        case "i": game.playEpisode(rest, resumes: record.open?.id == rest, moves: false)
+        case "i": game.playEpisode(rest, resumes: open(rest) != nil, moves: false)
         case "c":
             let bits = rest.split(separator: "/", maxSplits: 1).map(String.init)
             guard bits.count == 2, let k = keepers[bits[0]], let who = k[bits[1]], let m = k.episode.script.permanece.first(where: { $0.nome == bits[1] }), let words = m.fala else { return }
@@ -307,7 +320,7 @@ extension GameSimulation {
         var s = EpisodeState(id: id)
         s.step = min(max(0, step - 1), e.script.passos.count - 1)
         episodes.leave()
-        if s.step > 0 { episodes.record.open = s }
+        if s.step > 0 { episodes.record.keep(s) }
         let here = (hero.pos, hero.heading)
         guard playEpisode(id, resumes: s.step > 0, moves: true) else { return false }
         if !moves { put(at: here.0, heading: here.1) } else if s.step > 0, let to = episodes.play?.goal {
@@ -336,6 +349,7 @@ extension GameSimulation {
     /// His hands go to somebody. False when he cannot come near enough from where he stands.
     @discardableResult
     public func care(_ plan: Care.Plan) -> Bool {
+        if freesHands() { return false }
         // On board only where the scene has given him a place: at the oars his hands are taken.
         guard isIdle || care.isActive || (ride?.isPlaced == true && hasFreeHands), motion.standing || ride?.isActive == true else { return false }
         let who = plan.who
@@ -350,5 +364,14 @@ extension GameSimulation {
         care.onGiveUp = ask
         if !isDone { ask() }
         return isDone
+    }
+
+    /// True when his hands are full. He sets down beside him what he carries, and then does what he was asked for.
+    func freesHands() -> Bool {
+        guard carrying else { return false }
+        guard let hands = objects?.hands, hands.carrying else { life.say("Deixe antes o que leva nas mãos.", 2.6); return true }
+        hands.use(.place, hero, feet: motion.y)
+        episodes?.again()
+        return true
     }
 }

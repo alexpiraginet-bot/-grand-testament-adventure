@@ -102,10 +102,10 @@ final class ObjectGround {
         walls.append(Wall(source: o, body: body, y: (top + bottom) / 2, x: o.x, z: o.z, rot: o.rot))
     }
 
-    /// The rectangle that stops the hero follows the thing, and is gone while he carries it.
+    /// The rectangle that stops the hero follows the thing, and is gone while he carries it and until he is clear of it.
     func track(_ o: LooseObject) {
         guard let box = o.box else { return }
-        let next = o.carried || o.isBroken ? Obstacle(x: box.x, z: box.z, hx: 0, hz: 0, rot: box.rot, bottom: -100, top: -100) : footprint(o)
+        let next = o.carried || o.isBroken || o.clearingHero ? Obstacle(x: box.x, z: box.z, hx: 0, hz: 0, rot: box.rot, bottom: -100, top: -100) : footprint(o)
         land.replaceObstacle(box, with: next)
     }
 }

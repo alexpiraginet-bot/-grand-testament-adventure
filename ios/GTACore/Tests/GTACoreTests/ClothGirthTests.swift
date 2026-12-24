@@ -70,11 +70,16 @@ final class ClothGirthTests: XCTestCase {
         return sum
     }
 
-    /// The tunic at a height: where each of its twenty pleats passes it.
+    /// The columns of the skirt, each from the belt to the hem. His linen has more of them than the wool of the four.
+    static func pleats(_ rig: Rig) -> [[Joint]] {
+        (0..<99).prefix { rig[String(format: "cloth_tunic_%02d_1", $0)] != nil }.map { c in (1..<20).compactMap { rig[String(format: "cloth_tunic_%02d_%d", c, $0)] } }
+    }
+
+    /// The tunic at a height: where each of its columns passes it.
     private func ring(_ rig: Rig, at y: Double) -> [Flat] {
-        (0..<20).compactMap { c in
-            let pleat = (1...6).map { rig[String(format: "cloth_tunic_%02d_%d", c, $0)]!.world.position }
-            for r in 0..<5 where pleat[r].y >= y && pleat[r + 1].y <= y {
+        Self.pleats(rig).compactMap { column in
+            let pleat = column.map(\.world.position)
+            for r in 0..<(pleat.count - 1) where pleat[r].y >= y && pleat[r + 1].y <= y {
                 let p = pleat[r].mixed(with: pleat[r + 1], (pleat[r].y - y) / max(1e-9, pleat[r].y - pleat[r + 1].y))
                 return Flat(p.x, p.z)
             }
@@ -86,7 +91,7 @@ final class ClothGirthTests: XCTestCase {
     private func measure(_ rig: Rig, standing bind: Rig, _ pose: (Int) -> Void) -> Girth {
         bind.root.refresh()
         let size = bind["LeftUpLeg"]!.world.position.distance(to: bind["LeftLeg"]!.world.position) / 0.40, knee = bind["LeftLeg"]!.world.position.y
-        let hemHeight = (0..<20).map { bind[String(format: "cloth_tunic_%02d_6", $0)]!.world.position.y }.min()!, ease = 2 * .pi * 0.012, cut = around(ring(bind, at: knee))
+        let hemHeight = Self.pleats(bind).map { $0.last!.world.position.y }.min()!, ease = 2 * .pi * 0.012, cut = around(ring(bind, at: knee))
         var worst = Girth()
         for frame in 0..<360 {
             pose(frame)
@@ -95,7 +100,7 @@ final class ClothGirthTests: XCTestCase {
             // The knee that is in front: that is the one that pushes.
             let left = rig["LeftLeg"]!.world.position, right = rig["RightLeg"]!.world.position, ahead = rig["LeftToeBase"]!.world.position - rig["LeftFoot"]!.world.position
             let height = (left - right).dot(ahead.across(.up)) > 0 ? left.y : right.y
-            let cloth = around(ring(rig, at: height)), hem = around((0..<20).map { let p = rig[String(format: "cloth_tunic_%02d_6", $0)]!.world.position; return Flat(p.x, p.z) })
+            let cloth = around(ring(rig, at: height)), hem = around(Self.pleats(rig).map { let p = $0.last!.world.position; return Flat(p.x, p.z) })
             let legs = draped(skin(rig, bind, size), at: height, hem: hemHeight, top: rig["LeftUpLeg"]!.world.position.y)
             worst.overLegs = max(worst.overLegs, cloth / max(cut, legs + ease))
             worst.overHem = max(worst.overHem, cloth / hem)

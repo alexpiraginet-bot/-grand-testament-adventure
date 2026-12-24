@@ -30,7 +30,11 @@ final class SowerTests: XCTestCase {
         try must(p.reach("volta", seconds: 90), p.where)
     }
     private func land(_ p: MissionPlayer) throws {
-        p.press("Voltar ao cais")
+        // What the panel says is what the button says, and it comes first.
+        let home = p.g.ride!.homeward
+        XCTAssertEqual(p.play.hint, "Escolha \(home).")
+        XCTAssertTrue(p.run(3) { p.g.target?.label == home }, p.where)
+        p.press(home)
         try must(p.run(120) { p.g.ride?.pilot.phase == .moored }, p.where)
         p.press("Desembarcar")
         try must(p.reach("terras", seconds: 60), p.where)

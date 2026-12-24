@@ -84,6 +84,7 @@ public final class Calling {
     /// Stands there at once.
     func put(_ d: Disciple, at p: Vec2, facing: Double?) {
         (d.pos, d.y, d.velocity, d.leap, d.air, d.duty) = (p, ground.floor(p.x, p.z), Vec2(0, 0), nil, (0, 0, 0), .following)
+        (d.detour, d.held, d.aim) = (nil, 0, nil)
         if let facing { d.heading = facing }
         d.wake.clear()
         isPlaced = true
@@ -163,7 +164,7 @@ public final class Calling {
             case .called(let age): hear(d, age + dt, hero, dt)
             case .leaping(let age): fly(d, age + dt, dt)
             case .coming: come(d, hero, isLine: isLine, dt)
-            case .following: if let errand = d.errand { obey(d, errand, hero, dt) } else { follow(d, i, hero, dt) }
+            case .following: if let errand = d.errand { (d.detour, d.held) = (nil, 0); obey(d, errand, hero, dt) } else { follow(d, i, hero, dt) }
             }
             let depth = d.leap == nil && d.errand?.isAboard != true ? max(0, ground.wave(d.pos.x, d.pos.z) - d.y) : 0, isWet = depth > 0.012 && ground.bed(d.pos.x, d.pos.z) < 0 && d.leap == nil && d.y < 0.05
             let away = distance(d.pos, eye)
@@ -353,6 +354,15 @@ public final class Calling {
     }
 
     private func follow(_ d: Disciple, _ i: Int, _ hero: Hero, _ dt: Double) {
+        if let way = d.detour {
+            // As soon as his place beside him is free and open, or the way is done, he follows again.
+            if time >= d.nextLook {
+                d.nextLook = time + 0.3 + 0.021 * Double(i)
+                let p = slot(d.name, hero)
+                if way.isThere || distance(d.pos, p) < 16 && isFree(p) && isClear(d.pos, p) { (d.detour, d.held, d.aim, d.crumb) = (nil, 0, nil, max(trail.first, d.mark)) }
+            }
+            if d.detour != nil { obey(d, way, hero, dt); return }
+        }
         d.air.land = max(0, d.air.land - dt * 3.4)
         let pace = hypot(heroVelocity.x, heroVelocity.z)
         if time >= d.nextLook || d.aim == nil {
@@ -388,7 +398,15 @@ public final class Calling {
             let to = GTACore.heading(from: d.pos, to: hero.pos)
             if d.rest > 0.8, abs(turnBetween(d.heading, to)) > 0.75 { d.turn(to: to, rate: 2.4, dt) }
         } else { d.rest = 0 }
+        let isPressing = !isPlace && gap > 0.5
         step(d, dt)
+        // Behind a table or between benches the way of the hero is not his. After a while he looks for one of his own.
+        d.held = isPressing && d.speed < 0.25 ? d.held + dt : max(0, d.held - dt * 2)
+        if d.held > 1.2, mesh != nil, !trail.points.isEmpty {
+            d.held = 0
+            d.mark = max(trail.first, trail.last - 4)
+            d.detour = Errand(.walk(to: trail[d.mark], pace: clamp(distance(d.pos, hero.pos) / 5, 1.6, 4.4), facing: nil))
+        }
     }
 
     func step(_ d: Disciple, _ dt: Double) {

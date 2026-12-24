@@ -262,7 +262,7 @@ public final class SkiffPilot: MovingHull {
     /// The last place in deep water on that way.
     private var deep: Vec2?
     /// It is on such a way, or lies there.
-    public var isMoored: Bool { deep != nil }
+    public var isMoored: Bool { phase == .free && deep != nil }
     /// It lies still where it was meant to.
     public var isThere: Bool { mooring.map { distance($0.at, pos) < 0.12 && abs(Self.angle($0.heading - heading)) < 0.04 } ?? false }
 

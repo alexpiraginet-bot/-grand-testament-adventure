@@ -123,8 +123,8 @@ enum RobeLining {
         for (j, w) in pairs(a) where w > 0 { sum[j, default: 0] += w * (1 - much) }
         for (j, w) in pairs(b) where w > 0 { sum[j, default: 0] += w * much }
         let kept = sum.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }.prefix(4), all = kept.reduce(Float(0)) { $0 + $1.value }
-        var v = a, joints = SIMD4<UInt8>(), weights = SIMD4<Float>()
-        for (k, e) in kept.enumerated() { joints[k] = UInt8(e.key); weights[k] = e.value / all }
+        var v = a, joints = SIMD4<UInt16>(), weights = SIMD4<Float>()
+        for (k, e) in kept.enumerated() { joints[k] = UInt16(e.key); weights[k] = e.value / all }
         v.joints = joints
         v.weights = Float4Packed(x: weights.x, y: weights.y, z: weights.z, w: weights.w)
         return v

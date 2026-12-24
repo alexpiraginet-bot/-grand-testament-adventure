@@ -224,6 +224,7 @@ public final class ObjectPhysics {
     }
     private func keep(_ o: LooseObject, _ box: Obstacle) {
         ownBoxes.insert(ObjectIdentifier(box))
+        box.isLoose = true
         homes.append((o, Obstacle(x: box.x, z: box.z, hx: box.hx, hz: box.hz, rot: box.rot, bottom: box.bottom, top: box.top)))
     }
     /// The boxes as they were placed.
@@ -515,13 +516,13 @@ public final class ObjectPhysics {
         }
     }
 
-    /// What leaves his hands starts inside his capsule. It meets him again once it is clear.
+    /// What leaves his hands starts inside his capsule. It meets him again once it is clear of him, and a tilted sack is wider than a level one.
     private func releaseCleared(_ at: Point3) {
         for o in current where o.clearingHero && !o.carried {
-            let reach = bodyRadius + max(o.half.x, o.half.z) + 0.02
-            if squared(Vec2(x: at.x, z: at.z), o.ground) > reach * reach || abs(o.position.y - at.y) > bodyHeight / 2 + o.half.y + 0.02 {
+            if contact(at.x, at.z, footprint(o), bodyRadius + 0.02) == nil || abs(o.position.y - at.y) > bodyHeight / 2 + o.half.y + 0.02 {
                 o.clearingHero = false
                 world.ignoreHero(o.body!, false)
+                ground.track(o)
             }
         }
     }

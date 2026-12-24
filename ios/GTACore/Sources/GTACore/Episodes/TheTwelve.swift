@@ -138,7 +138,7 @@ final class TheTwelve: EpisodeScene {
         let hero = game.hero.pos, back = game.hero.heading + .pi
         for (i, who) in ids.compactMap({ play[$0] }).enumerated() {
             let side = back + (Double(i % 3) - 1) * 0.55, far = 1.9 + 1.1 * Double(i / 3)
-            who.place(at: stage.ground.standing(near: Vec2(hero.x + sin(side) * far, hero.z - cos(side) * far)), heading: game.hero.heading)
+            who.place(at: stage.ground.standing(near: Vec2(hero.x + sin(side) * far, hero.z - cos(side) * far), beside: hero), heading: game.hero.heading)
             who.take(.standing, .rest)
             who.settle()
             join(who)

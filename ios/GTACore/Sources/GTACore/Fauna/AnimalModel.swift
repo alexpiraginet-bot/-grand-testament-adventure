@@ -185,7 +185,7 @@ public final class AnimalModel {
         vertices = (0..<count).map { i in
             let a = 3 * i, c = 4 * i
             return SkinnedVertex(px: p[a], py: p[a + 1], pz: p[a + 2], nx: n[a], ny: n[a + 1], nz: n[a + 2], u: uv[2 * i], v: uv[2 * i + 1],
-                                 joints: SIMD4(UInt8(j[c]), UInt8(j[c + 1]), UInt8(j[c + 2]), UInt8(j[c + 3])),
+                                 joints: SIMD4(UInt16(j[c]), UInt16(j[c + 1]), UInt16(j[c + 2]), UInt16(j[c + 3])),
                                  weights: Float4Packed(x: w[c], y: w[c + 1], z: w[c + 2], w: w[c + 3]))
         }
         inverseBind = try g.inverseBinds(file)

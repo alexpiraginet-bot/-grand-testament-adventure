@@ -73,13 +73,13 @@ public final class DonkeyPad {
     init?(_ model: AnimalModel) {
         guard model.kind == .donkey, model.vertices.count == 11073, model.indices.count == 53064 else { return nil }
         let fit = Self.tailor(model)
-        var points: [Double3] = [], images: [(Float, Float)] = [], skin: [(SIMD4<UInt8>, Float4Packed)] = [], shade: [Float] = [], index: [UInt32] = []
+        var points: [Double3] = [], images: [(Float, Float)] = [], skin: [(SIMD4<UInt16>, Float4Packed)] = [], shade: [Float] = [], index: [UInt32] = []
         func vertex(_ f: Fit, _ u: Double, _ v: Double, _ light: Double = 1) -> Int {
             // The four strongest influences, as on the coat.
             let used = f.weights.indices.filter { f.weights[$0] > 1e-7 }.sorted { f.weights[$0] > f.weights[$1] }.prefix(4)
             let total = used.reduce(0) { $0 + f.weights[$1] }
-            var ids = SIMD4<UInt8>(), share = SIMD4<Float>()
-            for (k, i) in used.enumerated() { ids[k] = UInt8(i); share[k] = Float(f.weights[i] / total) }
+            var ids = SIMD4<UInt16>(), share = SIMD4<Float>()
+            for (k, i) in used.enumerated() { ids[k] = UInt16(i); share[k] = Float(f.weights[i] / total) }
             points.append(f.p)
             images.append((Float(u), Float(v)))
             skin.append((ids, Float4Packed(x: share[0], y: share[1], z: share[2], w: share[3])))
