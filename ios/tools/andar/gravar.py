@@ -118,11 +118,13 @@ class Take:
 
     def contacts(self):
         """1 while a foot bears on the ground: from the strike of the heel until the ball leaves. The tip rolls on for a moment longer."""
+        # Whoever runs comes down on a foot that is still quick, and leaves from its tip.
+        pace = np.linalg.norm(np.gradient(smooth(self.p['hips'][:, [0, 2]], 0.4), axis=0), axis=1) * RATE * self.leg; k = np.clip((pace - 2.1) / 0.6, 0, 1); k = k * k * (3 - 2 * k)
         out = []
         for s in ('left', 'right'):
             q = self.points(s); v = np.linalg.norm(np.gradient(smooth(q, 0.05), axis=0), axis=2) * RATE * self.leg; h = q[:, :, 1] * self.leg
             tilt = turn(self.w[:, PARTS.index(s + 'Foot')], np.array([0, 0, 1.0]))[:, 1]
-            still = (((v < 0.6) & (h < 0.035)).any(1) & ~((tilt < -0.45) & (h[:, 1] > 0.014)) & (tilt > -0.80)).astype(int)
+            still = (((v < (0.6 + 1.5 * k)[:, None]) & (h < 0.035)).any(1) & ~((tilt < -0.45 - 0.33 * k) & (h[:, 1] > 0.014)) & (tilt > -0.80)).astype(int)
             for value, least in ((0, 0.10), (1, 0.12)):
                 # Neither a moment in the air nor one on the ground that is too short to be one.
                 e = np.flatnonzero(np.diff(np.concatenate([[1 - value], still, [1 - value]]) == value)); e = e.reshape(-1, 2)
