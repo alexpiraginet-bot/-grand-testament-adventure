@@ -101,7 +101,7 @@ final class Encounter {
     }
 
     /// Far enough, or out of his sight: he can come and go.
-    var isUnseen: Bool { road.places.isUnseen(who.pos) && (kin.map { road.places.isUnseen($0.pos) } ?? true) }
+    var isUnseen: Bool { game.isUnseen(who.pos) && (kin.map { game.isUnseen($0.pos) } ?? true) }
     /// How he is called before and after one knows him.
     var title: String { said > 0 ? name : story.seen.prefix(1).uppercased() + story.seen.dropFirst() }
 

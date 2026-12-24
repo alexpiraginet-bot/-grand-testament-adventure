@@ -4,7 +4,7 @@
   "ref": "Marcos 5:24-34",
   "lugar": "Cafarnaum",
   "resumo": "Uma multidão aperta Jesus na rua estreita. Alguém toca a roupa dele sem dizer nada, e só ele percebe.",
-  "ordem": 11,
+  "ordem": 11, "cura": true,
   "inicio": { "x": -9, "z": 322.5, "rumo": 0 },
   "hora": "morning",
   "tempo": "windy",
@@ -173,8 +173,7 @@
   ],
   "fim": {
     "texto": "No meio de tanta gente, ele parou por uma só pessoa e a chamou de filha. Ela voltou para casa pela rua cheia, sem se esconder de ninguém.",
-    "versiculo": "Mark.5.34",
-    "proxima": "mc-paes"
+    "versiculo": "Mark.5.34"
   },
   "permanece": [
     { "nome": "mulher", "rotulo": "Mulher que tocou a roupa", "figura": ["hortela"], "cor": 2, "altura": 1.58, "em": "porta-dela", "rumo": 275, "bracos": "oferece", "fala": "Hoje fui ao poço na hora em que todas vão. Guardaram um lugar para mim." },

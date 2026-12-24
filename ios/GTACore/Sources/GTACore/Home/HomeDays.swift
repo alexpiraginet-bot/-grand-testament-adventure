@@ -9,14 +9,42 @@ extension GameSimulation {
     /// Who comes there at night finds the night.
     private var hours: ClosedRange<Double>? {
         if let asked = home.hours { return asked }
-        // A scene is lived in one light. It says itself when the hour changes.
-        if episodes?.play != nil || mercy?.evening.holdsTheSun == true { return home.clock.hour...home.clock.hour }
+        // A scene is lived in one light. It says itself when the hour changes. After a sleep or a rest the day goes on until he is back in it,
+        // and on his bed the hours are his own.
+        if bed?.isActive == true { return nil }
+        let now = home.clock.hour...home.clock.hour
+        if let play = episodes?.play { return play.hour.map { DayClock.suits(home.clock.hour, $0) } == false ? nil : now }
+        if mercy?.evening.holdsTheSun == true { return now }
         guard !isVisiting, bed?.isNear(hero.pos) != true, missions.phase == .line || missions.phase == .play && (distanceToGoal ?? .infinity) < 90 else { return nil }
         return DayClock.dawn...DayClock.filmed
     }
 
+    /// A scene wants this time of the day, or this hour of it. The hours fly there, as when he rests. `isCut`: it is there at once,
+    /// streets and all. While he sleeps nobody asks for anything.
+    func turn(to p: SunPeriod, at hour: Double? = nil, isCut: Bool = false) {
+        guard bed?.isAsleep != true else { return }
+        let isAnother = life.period != p || !home.clock.isRunning && !DayClock.suits(home.clock.hour, p)
+        if life.period != p { life.show(p) }
+        if isAnother, !home.isFixed {
+            home.known = p
+            home.clock.run(to: hour ?? DayClock.hour(of: p), in: 2.6)
+        }
+        guard isCut else { return }
+        if isAnother { people?.isSettled = false }
+        settleLight()
+    }
+
+    /// He slept or rested in the middle of a mission. It waits for him, and where it goes on the hours pass until it is its time again.
+    private func returnToScene() {
+        guard let play = episodes?.play, play.phase == .play, let p = play.hour, life.period != p, !home.clock.isRunning, bed?.isActive != true, !rest.isActive,
+              play.goal.map({ distance($0, hero.pos) < 40 }) ?? true else { return }
+        turn(to: p, at: play.scene.darkHour)
+        life.say(p == .morning ? "As horas passam até a manhã seguinte." : p == .sunset ? "As horas passam até o entardecer." : "As horas passam até a noite.", 4)
+    }
+
     /// Once a frame, after the houses.
     func passTime(_ dt: Double) {
+        returnToScene()
         let before = home.clock
         // A night in his bed goes by under the sky, even where the light stands still by day.
         if home.isFixed && !home.clock.isRunning { standStill(dt) } else { goOn(dt) }
@@ -25,7 +53,7 @@ extension GameSimulation {
         // In the daylight he puts it out.
         if let house = home.house?.id, before.hour < DayClock.lampless, home.clock.hour >= DayClock.lampless { life.light(house, false) }
         life.flame = isHome ? (0.35 + 0.65 * smoothstep(home.oil, 0, 0.12)) * (bed?.lampLight ?? 1) : 1
-        if home.clock.day != before.day { greetMorning() }
+        greetMorning()
         people?.hour = home.clock.hour
         if dt > 0 { keepStalls() }
         tellOfHome(dt)
@@ -41,6 +69,7 @@ extension GameSimulation {
     /// A scene of the last hour of full darkness: the next one, when it is another time.
     func goToTheEndOfTheNight() {
         guard !home.isFixed else { return }
+        people?.isSettled = false
         home.clock.skip(to: DayClock.dark)
         home.known = .night
         light = DayCourse.light(at: home.clock.hour)

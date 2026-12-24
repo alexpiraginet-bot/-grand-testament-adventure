@@ -126,7 +126,7 @@ final class TollByTheRoadTests: XCTestCase {
         XCTAssertTrue(p.go(to: p.place("mesa"), within: 1), p.where)
         XCTAssertTrue(p.run(30) { p.play.phase == .after || p.play.phase == .done }, p.where)
         XCTAssertTrue(p.finish(), p.where)
-        let end = try XCTUnwrap(g.episodes?.ending)
+        let end = try XCTUnwrap(g.ending(temple: nil))
         XCTAssertEqual(end.verse?.texto, "Eu não vim para chamar os justos, mas sim, os pecadores, ao arrependimento.")
         p.check()
 

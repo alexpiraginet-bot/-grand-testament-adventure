@@ -306,7 +306,7 @@ public final class Stage {
             if !isStill { for q in people where q !== p && q !== p.friend && q.isSolid && !q.isCarried && squared(q.pos, p.pos) < 1.7 { around.append(Companion(pos: q.pos, radius: 0.3)) } }
             if p.step(dt, ground, hero: at, others: around, mayThink: !isThinking) { isThinking = true }
         }
-        for p in people where p.leavesAtGoal && !p.isGoing { leave(p) }
+        for p in people where (p.leavesAtGoal || p.goesHome) && !p.isGoing { leave(p) }
         people.removeAll { $0.isLeaving && $0.fade <= 0 }
         draw(dt, hero: hero, eye: eye, seen: seen)
     }

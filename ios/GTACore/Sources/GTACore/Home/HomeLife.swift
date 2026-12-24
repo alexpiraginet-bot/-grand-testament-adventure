@@ -31,6 +31,8 @@ public final class HomeLife {
     var taleLeft = 0.0
     /// What the village showed at the end of the last frame. Something else means that he rested.
     var known = SunPeriod.morning
+    /// The last morning that the village has greeted (NewDay.swift).
+    var greeted = 1
     var wasFixed = false
     private var store: KeyValueStore?, key = ""
 
@@ -40,6 +42,7 @@ public final class HomeLife {
     func bind(_ save: String, _ store: KeyValueStore?, period: SunPeriod) {
         (self.store, key, known) = (store, "gta.casa.i1." + save, period)
         (clock, oil, wasTold) = (DayClock(hour: DayClock.hour(of: period)), 1, false)
+        defer { greeted = clock.day }
         guard let raw = try? store?.getItem(key), raw.utf8.count < 1000, let r = try? JSONDecoder().decode(Record.self, from: Data(raw.utf8)), r.isValid else { return }
         clock = DayClock(day: r.day, hour: r.hour)
         (oil, wasTold) = (r.oil ?? 1, r.told ?? false)

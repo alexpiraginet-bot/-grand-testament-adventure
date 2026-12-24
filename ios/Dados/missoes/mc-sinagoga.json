@@ -4,7 +4,7 @@
   "ref": "Marcos 1:21-28",
   "lugar": "Cafarnaum",
   "resumo": "A cidade se reúne para ouvir. No canto mais escuro da sala, um homem não consegue ficar quieto.",
-  "ordem": 1,
+  "ordem": 1, "cura": true,
   "inicio": { "x": -27.5, "z": 189.5, "rumo": 282 },
   "hora": "morning",
   "tempo": "fair",
@@ -219,8 +219,7 @@
   "fim": {
     "texto": "O homem do canto voltou a ter lugar entre os vizinhos. Aos sábados é ele quem abre a porta da sinagoga.",
     "versiculo": "Mark.1.28",
-    "trecho": "E logo sua fama se espalhou por toda a região da Galileia.",
-    "proxima": "mc-sogra"
+    "trecho": "E logo sua fama se espalhou por toda a região da Galileia."
   },
   "permanece": [
     { "nome": "homem", "rotulo": "Homem da sinagoga", "figura": ["viajante"], "cor": 3, "em": "degrau", "rumo": 190, "olha": "ele", "fala": "Eu me escondia naquele canto. Agora sou eu quem abre a porta e diz a cada um: entre." },

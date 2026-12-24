@@ -126,8 +126,7 @@
   ],
   "fim": {
     "texto": "O barco é seu: reme, ou volte ao cais. O Evangelho não diz de que praia saíram nem onde o vento os alcançou. O barco do jogo tem quase o tamanho do que foi achado na lama do lago, em Ginosar, em 1986.",
-    "versiculo": "Mark.4.41",
-    "proxima": "mc-sepulcros"
+    "versiculo": "Mark.4.41"
   },
   "permanece": [
     { "nome": "vigia", "rotulo": "Velho pescador", "figura": ["anciao"], "cor": 1, "altura": 1.64, "em": "vigia", "rumo": 200, "olha": "ele", "fala": "Eu vi do cais. Vento de temporal vai cansando aos poucos. Aquele parou no meio, como quem ouve chamar o nome." },

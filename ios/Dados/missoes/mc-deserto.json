@@ -222,12 +222,11 @@
   "fim": {
     "texto": "Ele não voltou para onde já o esperavam. Foi para onde ainda não o conheciam.",
     "versiculo": "Mark.1.38",
-    "trecho": "Vamos para as aldeias vizinhas, para que eu também pregue ali, pois vim para isso.",
-    "proxima": "mc-leproso"
+    "trecho": "Vamos para as aldeias vizinhas, para que eu também pregue ali, pois vim para isso."
   },
   "permanece": [
     {
-      "nome": "vigia",
+      "nome": "vigia", "noite": true,
       "rotulo": "Vigia do campo",
       "figura": ["pastor", "anciao"],
       "cor": 6,

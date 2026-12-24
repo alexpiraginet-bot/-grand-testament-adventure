@@ -76,6 +76,13 @@ public final class EpisodePlay {
     }
     /// Everything has been said.
     public var isQuiet: Bool { line == nil && lines.isEmpty }
+    /// The time of day in which this step is lived. He may sleep in between: the scene keeps it for him.
+    private(set) var hour: SunPeriod?
+    /// From now on the scene is lived at this time of day.
+    func ask(_ hour: SunPeriod, isCut: Bool = false) {
+        self.hour = hour
+        game.turn(to: hour, isCut: isCut)
+    }
     /// The step is done now.
     public func finishStep() { if phase == .play { complete() } }
 
@@ -87,12 +94,13 @@ public final class EpisodePlay {
         if let t = s.tempo, let w = Weather(rawValue: t) { game.climate.held = w; game.climate.jump(to: w) }
         var hour = s.hora
         for i in 0...min(state.step, s.passos.count - 1) { hour = s.passos[i].hora ?? hour }
-        if let hour, game.life.period != hour { game.life.show(hour) }
+        if let hour { ask(hour, isCut: moves || !isNew) }
         // Everything that was done before has already happened.
         for i in 0..<state.step { replay(s.passos[i], done: s.passos[i].alvos.map(\.quem), isPast: true) }
         if isNew { say(s.abertura); title = 4.6 }
         begin(isSudden: true, moves: moves)
-        if !isNew { game.settleLight() }
+        // The scene code may have asked for another one.
+        if moves || !isNew, game.bed?.isAsleep != true { game.settleLight() }
     }
 
     private func replay(_ p: EpisodeStep, done: [String], isPast: Bool) {
@@ -121,7 +129,7 @@ public final class EpisodePlay {
             for m in p.quadro { set(m, isSudden: false) }
             if let t = p.tempo, let w = Weather(rawValue: t) { game.climate.held = w }
         }
-        if let hour = p.hora, p.tipo != .esperar, game.life.period != hour { game.life.show(hour) }
+        if let hour = p.hora, p.tipo != .esperar { ask(hour) }
         if let names = p.discipulos { game.calling?.keep(names, isSudden: isSudden) }
         say(p.falas)
         switch p.tipo {
@@ -513,7 +521,7 @@ public final class EpisodePlay {
     }
     private func wait(_ p: EpisodeStep) {
         (isWaiting, clock) = (true, 0)
-        if let hour = p.hora { game.life.show(hour) }
+        if let hour = p.hora { ask(hour) }
         // Resting for a while is not the way to stand in the street.
         scene.touched("esperar", p)
     }

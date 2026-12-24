@@ -195,8 +195,6 @@ final class OutsideTheTown: EpisodeScene {
         g.gather(around: hero, radius: 1.5)
     }
 
-    override class func remains(_ game: GameSimulation) {
-        // He works beside his own door.
-        game.stage?["mc-leproso/homem"]?.isBusy = true
-    }
+    /// He works beside his own door.
+    override class func welcome(_ who: StagedPerson) { if who.name == "mc-leproso/homem" { who.isBusy = true } }
 }

@@ -2,12 +2,18 @@
 import Foundation
 
 extension GameSimulation {
-    /// What every new day brings. Who slept finds everything done. Who stayed awake sees nothing move: only what is far from him changes.
+    /// What every new day brings. Who slept finds everything done. Who stayed awake sees nothing move: only what is far from him changes,
+    /// and nothing as long as a mission has things of its own there.
     func greetMorning() {
+        guard home.clock.day != home.greeted else { return }
+        home.greeted = home.clock.day
         let slept = bed?.isActive == true
         home.oil = 1
         market?.day = home.clock.day
-        if slept { objects?.reset() } else { objects?.tidy(awayFrom: hero.pos); climate.redraw(home.clock.day, slept: false) }
+        if slept { objects?.reset(); episodes?.sleptOver() } else {
+            if episodes?.isRunning != true { objects?.tidy(awayFrom: hero.pos) }
+            climate.redraw(home.clock.day, slept: false)
+        }
         home.persist()
         life.persist()
     }

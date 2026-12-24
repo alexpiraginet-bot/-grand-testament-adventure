@@ -4,7 +4,7 @@
   "ref": "Marcos 5:1-20",
   "lugar": "Margem leste do lago",
   "resumo": "Do outro lado do mar, um homem vive entre sepulturas. Já tentaram prendê-lo com ferro. Ninguém tentou parar e esperar por ele.",
-  "ordem": 10,
+  "ordem": 10, "cura": true,
   "inicio": { "x": 6404.6, "z": 7237.4, "rumo": 84 },
   "hora": "morning",
   "tempo": "windy",
@@ -215,8 +215,7 @@
   "fim": {
     "texto": "Ele quis entrar no barco e foi mandado para casa, com o que contar. A irmã é do jogo. O lugar também é uma escolha: os manuscritos dizem Gadarenos, Gerasenos ou Gergesenos, e o jogo segue a tradição antiga de Kursi.",
     "versiculo": "Mark.5.19",
-    "trecho": "Vai para a tua casa, aos teus, e anuncia-lhes quão grandes coisas o Senhor fez contigo, e como teve misericórdia de ti.",
-    "proxima": "mc-manto"
+    "trecho": "Vai para a tua casa, aos teus, e anuncia-lhes quão grandes coisas o Senhor fez contigo, e como teve misericórdia de ti."
   },
   "permanece": [
     { "nome": "homem", "rotulo": "Homem de Decápolis", "figura": ["estivador", "cordoeiro"], "cor": 0, "em": "depois", "rumo": 270, "bracos": "aponta", "fala": "Amanhã eu vou a Hipos, depois a Gádara. Eu conto o que ele fez comigo, e ninguém vai embora no meio." },

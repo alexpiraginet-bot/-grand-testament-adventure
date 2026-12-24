@@ -132,8 +132,7 @@
   ],
   "fim": {
     "texto": "O punhado ficou na terra boa. Volte daqui a uns dias e veja o que nasceu. O Evangelho diz apenas que foi junto ao mar: este campo e esta praia são escolhas do jogo.",
-    "versiculo": "Mark.4.14",
-    "proxima": "mc-tempestade"
+    "versiculo": "Mark.4.14"
   },
   "permanece": [
     { "nome": "semeador", "rotulo": "Semeador", "figura": ["pastor", "anciao"], "cor": 3, "altura": 1.68, "em": "campo", "rumo": 190, "bracos": "oferece", "fala": "Nas pedras nasceu primeiro e já amarelou. Na terra boa demorou, e olhe como está. O seu punhado é aquele canto mais verde." },

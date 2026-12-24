@@ -105,6 +105,8 @@ public final class StagedPerson {
     var yielding = 0.0
     /// He is on his way out of the world.
     var leavesAtGoal = false
+    /// It is late, and he goes to a door. Whoever talks to him keeps him for a moment.
+    var goesHome = false
     /// How often he looked for another way from the same place.
     private var tries = 0, triedAt = Vec2(0, 0)
     /// He cannot reach the place where he was sent.
@@ -190,6 +192,7 @@ public final class StagedPerson {
         if posture.isLow { take(upright) }
     }
     public func stop() {
+        goesHome = goesHome && distance(pos, goal ?? pos) <= arriveWithin + 0.6
         goal = nil
         out = nil
         (path, next, search) = ([], 0, nil)
@@ -354,7 +357,7 @@ public final class StagedPerson {
             tries = distance(pos, triedAt) < 0.5 ? tries + 1 : 1
             triedAt = pos
             // Every way ends at the same thing: whoever was leaving is gone. The others try as long as they are wanted there.
-            if tries > 6, leavesAtGoal { tries = 0; isStuck = true; stop() }
+            if tries > 6, leavesAtGoal || goesHome { tries = 0; isStuck = true; stop() }
         }
         face(dt, now)
         return thought

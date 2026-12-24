@@ -4,7 +4,7 @@
   "ref": "Marcos 7:31-37",
   "lugar": "Margem de Decápolis",
   "resumo": "Do outro lado do lago, um homem que não ouve espera no meio de gente que fala por ele. O Evangelho não diz em que ponto da margem foi; o jogo o põe abaixo de Hipos.",
-  "ordem": 14,
+  "ordem": 14, "cura": true,
   "inicio": { "x": 5694, "z": 10898, "rumo": 247 },
   "hora": "morning",
   "tempo": "rain",
@@ -174,8 +174,7 @@
   "fim": {
     "texto": "Ele pediu silêncio, e a notícia correu a margem inteira. Quem passar por ali vai ouvir aquele homem de longe.",
     "versiculo": "Mark.7.37",
-    "trecho": "Ele faz tudo bem! Aos surdos faz ouvir, e aos mudos falar.",
-    "proxima": "mc-betsaida"
+    "trecho": "Ele faz tudo bem! Aos surdos faz ouvir, e aos mudos falar."
   },
   "permanece": [
     { "nome": "homem", "rotulo": "Homem que voltou a ouvir", "figura": ["cordoeiro"], "cor": 5, "em": "estrada", "rumo": 60, "fala": "Reconheci os seus passos antes de ver o senhor. Os seus passos! Eu nem sabia que passos tinham som." },

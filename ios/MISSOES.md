@@ -55,7 +55,7 @@ Bíblia Livre. Uma passagem nova entra na lista do próprio script.
   "lugares": { "porta": [-11.6, 242.57], "esteira": [-16.05, 246.15, 1.835] },
   "abertura": [ { "versiculo": "Mark.1.29" } ],
   "passos": [ … ],
-  "fim": { "texto": "…", "versiculo": "Mark.1.34", "trecho": "…", "proxima": "mc-deserto" },
+  "fim": { "texto": "…", "versiculo": "Mark.1.34", "trecho": "…" },
   "permanece": [ … ]
 }
 ```

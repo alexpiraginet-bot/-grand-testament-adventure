@@ -30,10 +30,13 @@ final class WayHome {
     /// False when there is no door that he can reach, or enough others are on their way.
     func begin(_ r: Resident, goesHome: Bool) -> Bool {
         guard walks.count < Self.most, time > refused[r.id] ?? 0, !r.deck, !isWalking(r.id), let from = freed(r.pos) else { return false }
-        let doors = physics.homes.filter { !$0.isHis }.map { ($0, squared($0.doorstep, r.pos)) }
-        guard let door = doors.min(by: { $0.1 < $1.1 }), door.1 < Self.farthest * Self.farthest else { return false }
-        walks.append(Walk(r, isGoing: goesHome, door.0, FootpathSearch(mesh, from: from, to: door.0.doorstep, budget: 5200)))
+        guard let door = Self.door(near: r.pos, physics) else { return false }
+        walks.append(Walk(r, isGoing: goesHome, door, FootpathSearch(mesh, from: from, to: door.doorstep, budget: 5200)))
         return true
+    }
+    /// The nearest door that is not his.
+    static func door(near p: Vec2, _ physics: VillagePhysics) -> Dwelling? {
+        physics.homes.filter { !$0.isHis && distance($0.doorstep, p) < farthest }.min { squared($0.doorstep, p) < squared($1.doorstep, p) }
     }
 
     /// Behind a counter he first takes a step into the open.
@@ -135,5 +138,28 @@ final class WayHome {
         r.y = physics.heightAt(r.pos.x, r.pos.z)
         r.stride += v * 2 * .pi / (1.03 * r.height / 1.73)
         return true
+    }
+}
+
+/// People of the stage who live on in the streets, after a mission or after a healing, keep the hours of the residents.
+extension GameSimulation {
+    /// Nobody whose eyes are there sees somebody come or go at `p`.
+    func isUnseen(_ p: Vec2) -> Bool {
+        guard let stage else { return false }
+        let eye = shown?.eye ?? Point3(hero.pos, y: motion.y + 1.7), y = world.floor(p.x, p.z), d = distance(Vec2(eye.x, eye.z), p)
+        if d > Stage.sight - 4 { return true }
+        return d > 14 && ![1.75, 0.9].contains { stage.ground.sees(eye, Point3(p, y: y + $0)) }
+    }
+
+    /// His day is over. Behind the back of the player he is at home at once, and whoever is seen walks to the nearest door. Without a way
+    /// he stays until nobody looks.
+    func sendHome(_ who: StagedPerson) {
+        guard let stage, !who.isCarried else { return }
+        if isUnseen(who.pos) { stage.leave(who, isSudden: true); return }
+        guard !who.goesHome, !who.isAloft, !who.isStuck, let door = WayHome.door(near: who.pos, world.physics) else { return }
+        (who.isBusy, who.watches, who.faces) = (false, .nobody, .nobody)
+        who.hold(who.hasStaff ? .staff : .rest)
+        who.go(to: door.doorstep, pace: WayHome.pace, within: 0.6)
+        who.goesHome = true
     }
 }

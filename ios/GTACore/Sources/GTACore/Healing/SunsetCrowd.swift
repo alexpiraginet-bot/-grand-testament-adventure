@@ -16,7 +16,7 @@ final class SunsetCrowd {
     init(_ road: RoadOfMercy) { self.road = road }
 
     /// The town talks about him, and the evening has not come yet.
-    var isExpected: Bool { home != nil && road.memory.count - road.memory.evening >= Self.rumour }
+    var isExpected: Bool { home != nil && road.healings - road.memory.evening >= Self.rumour }
     var door: Vec2? { home?.doorstep }
     var isOn: Bool { town != nil }
     /// The sun does not go down over them while he is there and some of them still wait.
@@ -30,16 +30,18 @@ final class SunsetCrowd {
             guard isFree, isExpected, game.life.period == .sunset, away < 130, wait <= 0 else { return }
             wait = 1.5
             // They are there before he turns the corner, or when the game opens at this hour.
-            if !road.isBegun || road.places.isUnseen(home.doorstep) { gather(home, stage) }
+            if !road.isBegun || game.isUnseen(home.doorstep) { gather(home, stage) }
             return
         }
+        // A mission has people of its own. The town comes back another evening.
+        if game.episodes?.isRunning == true { close(stage); return }
         for e in sick { e.update(dt, mayBegin: isFree) }
         // Before the first of them calls him.
         if !isRead, away < Encounter.notice + 5 { isRead = true; road.quote("Mark.1.32"); road.quote("Mark.1.33") }
         let isDone = sick.allSatisfy { $0.phase == .over }
         if isDone, !isOver {
             isOver = true
-            road.memory.evening = road.memory.count
+            road.memory.evening = road.healings
             road.keep()
             road.quote("Mark.1.34", part: "Ele curou muitos que se achavam mal de diversas enfermidades, e expulsou muitos demônios.")
             for (i, p) in (town ?? []).enumerated() {
@@ -98,7 +100,7 @@ final class SunsetCrowd {
         for e in sick where e.phase != .over { e.leave() }
         sick = []
         town = nil
-        for p in stage.people where p.name.hasPrefix(Encounter.prefix + "porta/") { stage.leave(p, isSudden: road.places.isUnseen(p.pos)) }
+        for p in stage.people where p.name.hasPrefix(Encounter.prefix + "porta/") { stage.leave(p, isSudden: game.isUnseen(p.pos)) }
         for i in 0..<2 { stage.lamp(Encounter.prefix + "porta/luz\(i)", at: nil) }
         // Who did not see it to the end finds them there another evening.
         wait = 4

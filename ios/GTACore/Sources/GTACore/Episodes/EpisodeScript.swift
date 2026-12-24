@@ -9,8 +9,6 @@ public struct EpisodeScript: Decodable, Sendable {
         public let texto: String
         public let versiculo: String?
         public let trecho: String?
-        /// The mission that the end page offers next.
-        public let proxima: String?
     }
     public let id, titulo, ref: String
     /// The town or the place, for the list.
@@ -19,6 +17,8 @@ public struct EpisodeScript: Decodable, Sendable {
     public let resumo: String
     /// Its place in the list, which follows the order of the Gospel.
     public let ordem: Double
+    /// Somebody is healed in it, and the town talks about that as about the healings of the streets.
+    public let cura: Bool
     public let inicio: Start
     public let hora: SunPeriod?
     /// fair, windy, rain or squall. Without it the sky stays as it is.
@@ -31,7 +31,7 @@ public struct EpisodeScript: Decodable, Sendable {
     /// Who stays in the world, and how, once the mission is done.
     public let permanece: [EpisodeMark]
 
-    private enum Key: String, CodingKey { case id, titulo, ref, lugar, resumo, ordem, inicio, hora, tempo, lugares, abertura, passos, fim, permanece }
+    private enum Key: String, CodingKey { case id, titulo, ref, lugar, resumo, ordem, cura, inicio, hora, tempo, lugares, abertura, passos, fim, permanece }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Key.self)
         id = try c.decode(String.self, forKey: .id)
@@ -40,6 +40,7 @@ public struct EpisodeScript: Decodable, Sendable {
         lugar = try c.decode(String.self, forKey: .lugar)
         resumo = try c.decode(String.self, forKey: .resumo)
         ordem = try c.decode(Double.self, forKey: .ordem)
+        cura = try c.decodeIfPresent(Bool.self, forKey: .cura) ?? false
         inicio = try c.decode(Start.self, forKey: .inicio)
         hora = try c.decodeIfPresent(SunPeriod.self, forKey: .hora)
         tempo = try c.decodeIfPresent(String.self, forKey: .tempo)
@@ -196,6 +197,8 @@ public struct EpisodeMark: Decodable, Sendable {
     public let sai: Bool?
     /// What he says when he is greeted afterwards, and how the game calls him. Only in `permanece`.
     public let fala, rotulo: String?
+    /// He is still there in the dark, beside a fire or on watch. The others who stay go home at night. Only in `permanece`.
+    public let noite: Bool?
 
     var poses: Posture? { postura.flatMap(Posture.init(named:)) }
     var arms: Bearings? { bracos.flatMap(Bearings.init(named:)) }

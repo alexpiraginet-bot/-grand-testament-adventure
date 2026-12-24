@@ -217,12 +217,12 @@
       ]
     }
   ],
-  "fim": { "texto": "Ele podia ter mandado os doze para longe naquela mesma noite. Primeiro quis que ficassem com ele.", "versiculo": "Mark.3.14", "trecho": "E constituiu doze para que estivessem com ele,", "proxima": "mc-semeador" },
+  "fim": { "texto": "Ele podia ter mandado os doze para longe naquela mesma noite. Primeiro quis que ficassem com ele.", "versiculo": "Mark.3.14", "trecho": "E constituiu doze para que estivessem com ele," },
   "permanece": [
     { "lampada": "fogo-do-acampamento", "em": "fogo" },
     { "lampada": "fogo-do-monte", "em": "fogueira" },
     {
-      "nome": "zelote",
+      "nome": "zelote", "noite": true,
       "rotulo": "Simão, o zelote",
       "figura": ["cordoeiro"],
       "cor": 7,
@@ -234,7 +234,7 @@
       "fala": "Já acendi fogo em monte para chamar homens para a briga. Este aqui fica aceso para quem se perdeu no caminho."
     },
     {
-      "nome": "homem",
+      "nome": "homem", "noite": true,
       "rotulo": "Homem da beira do Jordão",
       "figura": ["pastor", "oleiro"],
       "cor": 6,
@@ -246,7 +246,7 @@
       "fala": "O fogo não apagou nenhuma noite. Quem chega de longe já vê a fumaça e sabe onde dormir."
     },
     {
-      "nome": "velha",
+      "nome": "velha", "noite": true,
       "rotulo": "Velha da Judeia",
       "figura": ["matriarca", "feirante"],
       "cor": 2,

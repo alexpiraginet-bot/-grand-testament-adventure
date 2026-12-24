@@ -117,6 +117,8 @@ final class MercyPlaces {
     private func stands(_ p: Vec2, _ y: Double, _ rise: Double = 0.3) -> Bool {
         abs(game.world.floor(p.x, p.z) - y) < rise && game.stage?.ground.isFree(p) != false && game.canStand(p)
     }
+    /// Nobody of the stage is there or on his way there: those of a mission live on beside its door.
+    private func isAlone(_ p: Vec2) -> Bool { game.stage?.people.contains { $0.isSolid && !$0.isLeaving && distance($0.goal ?? $0.pos, p) < 1.15 } != true }
     /// No door, counter, well, bench or place of a mission is hindered.
     private func isClear(_ p: Vec2) -> Bool {
         if kept.contains(where: { squared($0.at, p) < $0.room * $0.room }) { return false }
@@ -141,7 +143,7 @@ final class MercyPlaces {
     /// Room for one more before a door where many come together. Only the ground is asked, and not the ways or the missions.
     func isRoomy(_ p: Vec2, from door: Vec2) -> Bool {
         let y = game.world.floor(door.x, door.z)
-        return stands(p, y, 0.7) && game.world.physics.clearLine(door, p) && near(p, 4).allSatisfy { distance($0.a, $0.b) < 1 || away(p, $0) > 0.9 } && [0.0, .pi / 2, .pi, -.pi / 2].allSatisfy { stands(Vec2(p.x + sin($0) * 0.6, p.z - cos($0) * 0.6), y, 0.8) }
+        return isAlone(p) && stands(p, y, 0.7) && game.world.physics.clearLine(door, p) && near(p, 4).allSatisfy { distance($0.a, $0.b) < 1 || away(p, $0) > 0.9 } && [0.0, .pi / 2, .pi, -.pi / 2].allSatisfy { stands(Vec2(p.x + sin($0) * 0.6, p.z - cos($0) * 0.6), y, 0.8) }
     }
     /// Where people stand who came to see: at the sides of the ways, who sees the door, and not on each other's feet.
     func around(_ door: Vec2, from: Double, to: Double, _ others: [Vec2], _ count: Int) -> [Vec2] {
@@ -151,7 +153,7 @@ final class MercyPlaces {
             for i in 0..<18 where out.count < count {
                 let a = Double(i) / 18 * 2 * .pi + r, q = Vec2(door.x + sin(a) * r, door.z - cos(a) * r)
                 if (out + others).contains(where: { distance($0, q) < 1.15 }) || near(q, 4).contains(where: { distance($0.a, $0.b) >= 1 && away(q, $0) < 1 }) { continue }
-                if stands(q, y, 0.8), game.world.physics.clearLine(door, q) { out.append(q) }
+                if isAlone(q), stands(q, y, 0.8), game.world.physics.clearLine(door, q) { out.append(q) }
             }
         }
         return out
@@ -177,19 +179,11 @@ final class MercyPlaces {
     /// Streets, and not only a road between the towns.
     func isTown(_ p: Vec2) -> Bool { near(p, 60).contains { !$0.isRoad && away(p, $0) < 60 } }
 
-    /// Nobody whose eyes are there sees somebody come or go at `p`.
-    func isUnseen(_ p: Vec2) -> Bool {
-        guard let stage = game.stage else { return false }
-        let eye = game.shown?.eye ?? Point3(game.hero.pos, y: game.motion.y + 1.7), y = game.world.floor(p.x, p.z), d = distance(Vec2(eye.x, eye.z), p)
-        if d > Stage.sight - 4 { return true }
-        return d > 14 && ![1.75, 0.9].contains { stage.ground.sees(eye, Point3(p, y: y + $0)) }
-    }
-
     /// Houses of this ring in which nobody of a mission lives, those ahead of him first.
     func courts(around hero: Vec2, from low: Double, to high: Double, ahead: Vec2) -> [Dwelling] {
         game.world.physics.homes.compactMap { h -> (Dwelling, Double)? in
             let p = h.doorstep, d = distance(p, hero)
-            guard d > low, d < high, h.style == .court, !taken.contains(h.id), isUnseen(p) else { return nil }
+            guard d > low, d < high, h.style == .court, !taken.contains(h.id), game.isUnseen(p) else { return nil }
             return (h, ((p.x - hero.x) * ahead.x + (p.z - hero.z) * ahead.z) / d - abs(d - 60) / 60)
         }.sorted { $0.1 > $1.1 }.map(\.0)
     }

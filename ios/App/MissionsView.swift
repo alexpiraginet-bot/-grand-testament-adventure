@@ -115,8 +115,8 @@ struct EpisodeEnd: View {
             Rectangle().fill(Theme.playGold).frame(width: 48, height: 3)
             Text(end.text).font(.callout).foregroundStyle(.white).outlined()
             Text("Narrativa do jogo").font(.caption.weight(.semibold)).foregroundStyle(Theme.onAction).outlined()
-            if end.next != nil {
-                Button("Próxima: \(end.nextTitle)", action: model.playNext).buttonStyle(PrimaryButton()).accessibilityIdentifier("proxima-missao")
+            if let next = end.next {
+                Button("Próxima: \(next.title)", action: model.playNext).buttonStyle(PrimaryButton()).accessibilityIdentifier("proxima-missao")
                 Button("Continuar explorando", action: model.closeEnding).buttonStyle(SecondaryButton()).accessibilityIdentifier("explorar-depois")
             } else {
                 Button("Continuar explorando", action: model.closeEnding).buttonStyle(PrimaryButton()).accessibilityIdentifier("explorar-depois")

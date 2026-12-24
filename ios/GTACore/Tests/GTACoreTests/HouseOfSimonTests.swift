@@ -4,7 +4,7 @@ import XCTest
 @testable import GTACore
 
 final class HouseOfSimonTests: XCTestCase {
-    private static let healing = ["enfermo": "Tomar pela mão", "idosa": "Pôr as mãos sobre ela", "carregador": "Tocar o ombro dele", "moca": "Pôr a mão sobre ela", "atormentado": "Ordenar que saia"]
+    static let healing = ["enfermo": "Tomar pela mão", "idosa": "Pôr as mãos sobre ela", "carregador": "Tocar o ombro dele", "moca": "Pôr a mão sobre ela", "atormentado": "Ordenar que saia"]
 
     func testItIsPlayedFromTheStreetToTheLastLamp() throws {
         let p = try MissionPlayer("mc-sogra")
@@ -20,7 +20,7 @@ final class HouseOfSimonTests: XCTestCase {
         let memory = PhoneMemory(), first = try MissionPlayer("mc-sogra", step: 9, memory: memory)
         XCTAssertEqual(first.play.step.id, "doentes")
         XCTAssertNotNil(first.play.litter("padiola")?.patient)
-        for n in 1...2 { try heal(first, n) }
+        for _ in 1...2 { try Self.heal(first) }
         let healed = first.play.state.done
         XCTAssertEqual(healed.count, 2)
 
@@ -33,7 +33,7 @@ final class HouseOfSimonTests: XCTestCase {
             XCTAssertFalse([.sickArm, .coverFace, .pain, .plead].contains(p.who(t).bearings), t)
         }
         XCTAssertGreaterThanOrEqual(try XCTUnwrap(p.play.group("cidade")).members.count, 12)
-        for n in 3...5 { try heal(p, n) }
+        for _ in 3...5 { try Self.heal(p) }
         XCTAssertTrue(p.reach("noite"), p.where)
         XCTAssertTrue(p.go(to: p.place("patio"), within: 1), p.where)
         XCTAssertTrue(p.finish(), p.where)
@@ -41,13 +41,13 @@ final class HouseOfSimonTests: XCTestCase {
     }
 
     /// The nearest of those who still wait.
-    private func heal(_ p: MissionPlayer, _ n: Int) throws {
+    static func heal(_ p: MissionPlayer) throws {
         let g = p.g, left = p.play.step.alvos.map(\.quem).filter { !p.play.state.done.contains($0) }
         let next = try XCTUnwrap(left.min { distance(p.who($0).pos, g.hero.pos) < distance(p.who($1).pos, g.hero.pos) })
         XCTAssertTrue(p.go(to: p.who(next).pos, within: next == "atormentado" ? 2.4 : 1.35), "\(next) \(p.where)")
         p.run(0.4)
         g.hero.heading = heading(from: g.hero.pos, to: p.who(next).pos)
-        p.press(Self.healing[next]!)
+        p.press(healing[next]!)
         XCTAssertTrue(p.run(14) { p.play.state.done.contains(next) || p.play.phase == .after }, "\(next) \(p.where)")
         XCTAssertTrue(p.run(8) { !g.care.isActive }, p.where)
     }
@@ -121,7 +121,7 @@ final class HouseOfSimonTests: XCTestCase {
         XCTAssertLessThan(distance(litter.pos, p.place("diante")), 6)
 
         // Each of them, in the order that is nearest.
-        for n in 1...5 { try heal(p, n) }
+        for _ in 1...5 { try Self.heal(p) }
         XCTAssertTrue(ill.isUp)
         XCTAssertNil(litter.patient)
         XCTAssertEqual(p.who("atormentado").tremble, 0)
@@ -133,7 +133,7 @@ final class HouseOfSimonTests: XCTestCase {
         XCTAssertTrue(p.go(to: p.place("patio"), within: 1), p.where)
         XCTAssertTrue(p.finish(), p.where)
         XCTAssertTrue(g.life.lamps.contains(home))
-        let end = try XCTUnwrap(g.episodes?.ending)
+        let end = try XCTUnwrap(g.ending(temple: nil))
         XCTAssertEqual(end.verse?.texto, "Ele curou muitos que se achavam mal de diversas enfermidades, e expulsou muitos demônios.")
         p.check()
 

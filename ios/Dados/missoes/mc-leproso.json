@@ -4,7 +4,7 @@
   "ref": "Marcos 1:40-45",
   "lugar": "Estrada ao norte de Cafarnaum",
   "resumo": "Chove na estrada das aldeias. Fora da cidade vive um homem de quem ninguém pode chegar perto.",
-  "ordem": 4,
+  "ordem": 4, "cura": true,
   "inicio": { "x": -16.2, "z": -141.5, "rumo": 20 },
   "hora": "morning",
   "tempo": "rain",
@@ -187,7 +187,7 @@
       ]
     }
   ],
-  "fim": { "texto": "O homem que vivia fora voltou para casa. Quem o tocou é que ficou do lado de fora da cidade.", "versiculo": "Mark.1.41", "proxima": "mc-telhado" },
+  "fim": { "texto": "O homem que vivia fora voltou para casa. Quem o tocou é que ficou do lado de fora da cidade.", "versiculo": "Mark.1.41" },
   "permanece": [
     {
       "nome": "homem",

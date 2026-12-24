@@ -4,7 +4,7 @@
   "ref": "Marcos 2:1-12",
   "lugar": "Uma casa de Cafarnaum perto da praia",
   "resumo": "A casa está tão cheia que ninguém mais entra. Quatro homens trazem um amigo que não anda.",
-  "ordem": 5,
+  "ordem": 5, "cura": true,
   "inicio": { "x": 24.3, "z": 353, "rumo": 0 },
   "hora": "morning",
   "tempo": "fair",
@@ -65,7 +65,7 @@
       "ate": "rua",
       "raio": 3.2,
       "discipulos": ["simao", "andre", "tiago", "joao"],
-      "objetivo": "Volte para casa",
+      "objetivo": "Suba até a casa onde o esperam",
       "detalhe": "A notícia corre na sua frente.",
       "quadro": [
         { "nome": "simao", "ordem": "segue" },
@@ -279,7 +279,7 @@
       ]
     }
   ],
-  "fim": { "texto": "Naquela tarde ele desceu a rua com o leito nas costas, e quem estava na porta de casa se levantou para ver.", "versiculo": "Mark.2.12", "trecho": "Nunca vimos algo assim.", "proxima": "mc-levi" },
+  "fim": { "texto": "Naquela tarde ele desceu a rua com o leito nas costas, e quem estava na porta de casa se levantou para ver. O Evangelho não diz de quem era a casa cheia: esta, perto da praia, é uma escolha do jogo.", "versiculo": "Mark.2.12", "trecho": "Nunca vimos algo assim." },
   "permanece": [
     {
       "nome": "paralitico",
