@@ -6,28 +6,28 @@ import XCTest
 /// The game shows the inner side of cloth dark: where one sees it from outside, there is a hole. A small camera of its own finds that.
 final class HeroShirtTests: XCTestCase {
     private enum Kind { case tunic, mantle, other }
-    /// What one camera saw, in square centimetres: the inner side of the tunic, and tunic that has come out through the mantle on his shoulder.
+    /// What one camera saw, in square centimetres: the inner side of the tunic, and tunic that has come out through the mantle.
     private struct Look { var inside = 0.0, through = 0.0, insideAt = Triple(), throughAt = Triple() }
 
     /// Share of the maps in which the workshop paints the great cloth of the mantle (`STRIP` of linho.py and manta.py, `GREAT`).
     private static let skirt = 672 / 4096.0, mantle = 704 / 4096.0, great = 3128 / 4096.0
     private static let movements = ["oars", "swim", "wading", "jumps", "drop", "bench", "vault", "ladder", "boarding"]
 
-    /// Eight moments of each movement, sixteen of the walk and of the recorded run, four of each gesture: joint matrices, and the rig as it stood then.
+    /// Eight moments of each movement, sixteen of the walk, forty-five of the run from its first steps on, four of each gesture: joint matrices, and the rig as it stood then.
     private func play(_ model: SkinnedModel, _ look: (String, Int, [Mat4], Rig, Placement) -> Void) throws {
         let only = ProcessInfo.processInfo.environment["GESTO"]
-        for (name, speed) in [("walk", 1.4), ("run", 4.6)] where only == nil || only == name {
+        for (name, speed, every) in [("walk", 1.4, 13), ("run", 5.2, 6)] where only == nil || only == name {
             let body = try XCTUnwrap(HeroBody(model, bearing: .command, hasWeight: true, walks: Walks.library.get(), ground: { _, _ in 0 }))
             var s = HeroPoseState()
             for f in 1...300 {
                 s.motion.speed = min(speed, Double(f) / 60 * 4)
                 s.position.z -= s.motion.speed / 60
                 body.update(1 / 60, s)
-                // Not in step with him: the moments fall on every part of the stride.
-                guard f > 90, f % 13 == 0 else { continue }
+                // Not in step with him: the moments fall on every part of the stride. Cloth comes through cloth for a tenth of a second.
+                guard f > (every < 13 ? 30 : 90), f % every == 0 else { continue }
                 body.rig.root.refresh()
                 let home = Placement(position: Triple(s.position), turn: Rotation3(yaw: -s.heading))
-                look(name, f / 13 - 6, model.jointMatrices(of: body.rig, seenFrom: home), body.rig, home)
+                look(name, f / every, model.jointMatrices(of: body.rig, seenFrom: home), body.rig, home)
             }
         }
         let scripts = try ["body", "body-deeds", "body-company"].flatMap { try BodyFile.load($0).scripts }
@@ -87,11 +87,11 @@ final class HeroShirtTests: XCTestCase {
         return of.indices.map { t in of[t] == .tunic && (0..<3).allSatisfy { isUnder(corner(t, $0)) } }
     }
 
-    private func kinds(_ model: SkinnedModel) -> (of: [Kind], shoulder: [Bool]) {
+    private func kinds(_ model: SkinnedModel) -> [Kind] {
         // In a wide sleeve the forearm is skin.
         let isWide = model.jointNames.contains { $0.hasPrefix("cloth_sleeve_L_") }, cloth = ["Spine", "Shoulder", "LeftArm", "RightArm", "cloth_sleeve"] + (isWide ? [] : ["ForeArm"])
-        let upper = model.jointNames.map { n in cloth.contains { n.contains($0) } }, hangs = model.jointNames.map { $0.hasPrefix("cloth_mantle") }
-        var kinds: [Kind] = [], shoulder: [Bool] = []
+        let upper = model.jointNames.map { n in cloth.contains { n.contains($0) } }
+        var kinds: [Kind] = []
         for t in stride(from: 0, to: model.indices.count, by: 3) {
             let v = (0..<3).map { model.vertices[Int(model.indices[t + $0])] }
             func share(_ of: [Bool]) -> Double {
@@ -105,13 +105,12 @@ final class HeroShirtTests: XCTestCase {
             let low = v.map { Double($0.v) }.min()!, high = v.map { Double($0.v) }.max()!, across = v.map { Double($0.u) }.max()!
             let isGreat = low > 1 - Self.skirt - Self.mantle - 1e-4 && high < 1 - Self.skirt + 1e-4 && across < Self.great
             kinds.append(isGreat ? .mantle : share(upper) > 0.75 ? .tunic : .other)
-            shoulder.append(isGreat && share(hangs) < 0.02)
         }
-        return (kinds, shoulder)
+        return kinds
     }
 
     /// The figure from eight sides, a little from above as the player has him, in pixels of 4 mm.
-    private func looks(_ model: SkinnedModel, _ kinds: (of: [Kind], shoulder: [Bool]), _ under: [Bool], _ places: [Triple], ways: [[Triple]], middle: Triple) -> [Look] {
+    private func looks(_ model: SkinnedModel, _ kinds: [Kind], _ under: [Bool], _ places: [Triple], ways: [[Triple]], middle: Triple) -> [Look] {
         let cell = 0.004, wide = 300, tall = 300, high = 0.20
         var out: [Look] = []
         for d in 0..<8 {
@@ -138,7 +137,7 @@ final class HeroShirtTests: XCTestCase {
             for t in 0..<(model.indices.count / 3) {
                 let p = flat[Int(model.indices[3 * t])], q = flat[Int(model.indices[3 * t + 1])], r = flat[Int(model.indices[3 * t + 2])]
                 draw(p, q, r) { i, z in if z > front[i] { front[i] = z; who[i] = t } }
-                if kinds.shoulder[t], !isBack(t) { draw(p, q, r) { i, z in cover[i] = max(cover[i], z) } }
+                if kinds[t] == .mantle, !isBack(t) { draw(p, q, r) { i, z in cover[i] = max(cover[i], z) } }
             }
             // Neck and cuffs are open by right: what one sees through them counts nothing.
             for w in ways {
@@ -153,20 +152,20 @@ final class HeroShirtTests: XCTestCase {
                     for _ in 0..<40 {
                         (x, y) = (x + dx, y + dy)
                         guard x >= 0, x < wide, y >= 0, y < tall, who[y * wide + x] >= 0 else { break }
-                        if kinds.of[who[y * wide + x]] == .mantle { sides += 1; break }
+                        if kinds[who[y * wide + x]] == .mantle { sides += 1; break }
                     }
                 }
                 return sides == 8
             }
             // A line of pixels is the edge of a fold. What is as wide as a finger is a hole.
-            func isInner(_ i: Int) -> Bool { who[i] >= 0 && kinds.of[who[i]] == .tunic && isBack(who[i]) }
+            func isInner(_ i: Int) -> Bool { who[i] >= 0 && kinds[who[i]] == .tunic && isBack(who[i]) }
             func isWide(_ i: Int) -> Bool {
                 let x = i % wide, y = i / wide
                 return x > 0 && x < wide - 1 && y > 0 && y < tall - 1 && (-1...1).allSatisfy { dy in (-1...1).allSatisfy { isInner(i + dy * wide + $0) } }
             }
             var look = Look(), one = 0.0, two = 0.0
             let area = cell * cell * 1e4
-            for i in who.indices where who[i] >= 0 && kinds.of[who[i]] == .tunic {
+            for i in who.indices where who[i] >= 0 && kinds[who[i]] == .tunic {
                 let v = model.vertices[Int(model.indices[3 * who[i]])], at = Triple(Double(v.px), Double(v.py), Double(v.pz))
                 if isBack(who[i]) { if isWide(i) { look.insideAt += at; one += 1 } } else if under[who[i]], front[i] - cover[i] < 0.03, isEnclosed(i) { look.throughAt += at; two += 1 }
             }
@@ -205,7 +204,7 @@ final class HeroShirtTests: XCTestCase {
     func testHisTunicIsWholeInEveryMovement() throws {
         for file in ProcessInfo.processInfo.environment["CAMISA"].map({ $0.split(separator: ",").map(String.init) }) ?? ["jesus-medio", "jesus"] {
             guard let data = try? Repo.data("ios/PrivateAssets/\(file).glb") else { throw XCTSkip("no private model here") }
-            let model = try SkinnedModel(glb: data, walk: "walk"), kinds = kinds(model), under = try covered(model, kinds.of)
+            let model = try SkinnedModel(glb: data, walk: "walk"), kinds = kinds(model), under = try covered(model, kinds)
             guard model.jointNames.contains("cloth_mantle_back_08_1") else { throw XCTSkip("his mantle is not woven in this file") }
             struct Worst { var inside = 0.0, through = 0.0, insideAt = "", throughAt = "" }
             var worst: [String: Worst] = [:], order: [String] = []

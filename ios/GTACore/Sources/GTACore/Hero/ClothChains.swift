@@ -245,8 +245,8 @@ public final class ClothChains {
         for i in links.indices { states[i].shift = links[i].above < 0 ? states[i].anchor - states[i].oldAnchor : states[links[i].above].shift }
         isFresh = false
         write()
-        sleeves?.write()
         sheet?.update(dt, wind: Triple(wind))
+        sleeves?.write()
     }
 
     private func measureLap() {

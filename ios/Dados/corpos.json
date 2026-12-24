@@ -1,14 +1,14 @@
 {
  "jesus-4096.glb": {
-  "bytes": 6637252,
-  "sha256": "aa3a71cef540686704d79c8ff40c08b3db48464c7aee4b8fc7be089e2328ba23"
+  "bytes": 6578248,
+  "sha256": "0eeba65b4c53cf61eda3e08bc41d0be27888c13cd37fe3be0ae57fc7fee16547"
  },
  "jesus.glb": {
-  "bytes": 4392564,
-  "sha256": "1710c4456cb219ae97060ca723f9c4e0deed9140ff79b25d2f9ddd9728a30648"
+  "bytes": 4346152,
+  "sha256": "6d5c516269b0880e332b33ec44adfc669c673b3fc35c37f5dd23e97a6d994485"
  },
  "jesus-medio.glb": {
-  "bytes": 2470380,
-  "sha256": "839eacbc2121d594120f76d3a34f2a513a4086922808d83064544902de0447e6"
+  "bytes": 2441940,
+  "sha256": "5738a149c38830700b33ca8bf9e5c7cc0effa489040d5053562348c61291fc0d"
  }
 }

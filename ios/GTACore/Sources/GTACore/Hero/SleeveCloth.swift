@@ -24,14 +24,22 @@ final class SleeveCloth {
     private struct Line { var s = Triple(), e = Triple(), w = Triple(), a = Triple(), b = Triple(), top = Triple() }
     private struct Bob { var at = Triple(), before = Triple() }
 
-    private static let steps = 48, bend = 0.06
-    private let arms: [Arm], rings: [Ring], chest: Joint?
+    /// The mantle over his left arm as it hangs: its grid of joints, and above that two rows that lie on his back.
+    /// Hips, spine and shoulder carry those together, so that the mantle does not turn as far as his chest does.
+    private struct Veil { let columns: Int, joints: [Joint], carriers: [(joint: Joint, share: Double, lying: [Triple])] }
+
+    /// Between its joints the mantle falls in folds, and their valleys lie this far within the plane through the joints.
+    private static let steps = 48, bend = 0.06, valley = 0.055
+    private let arms: [Arm], rings: [Ring], chest: Joint?, veil: Veil?
+    /// Side, height and depth of the corners of the veil, seen from behind him.
+    private var seen: [Triple] = []
     private var lines: [Line], oldLines: [Line], bobs: [Bob]
 
     init?(_ rig: Rig, bind: Rig) {
         var arms: [Arm] = [], rings: [Ring] = [], lines: [Line] = []
         let isUnder = bind.joints.contains { $0.name.hasPrefix("cloth_mantle") }
         chest = rig["Spine2"]
+        veil = Self.veil(rig, bind)
         for (letter, name, side) in [("L", "Left", 1.0), ("R", "Right", -1.0)] {
             guard let s = rig[name + "Arm"], let e = rig[name + "ForeArm"], let w = rig[name + "Hand"],
                   let s0 = bind[name + "Arm"]?.world, let e0 = bind[name + "ForeArm"]?.world, let w0 = bind[name + "Hand"]?.world,
@@ -62,6 +70,25 @@ final class SleeveCloth {
         guard !rings.isEmpty else { return nil }
         (self.arms, self.rings, self.lines, oldLines) = (arms, rings, lines, lines)
         bobs = Array(repeating: Bob(), count: rings.count)
+    }
+
+    private static func veil(_ rig: Rig, _ bind: Rig) -> Veil? {
+        func name(_ c: Int, _ r: Int) -> String { String(format: "cloth_mantle_back_%02d_%d", c, r) }
+        var columns = 0, joints: [Joint] = [], r = 1
+        while columns < 6, bind[name(columns, 1)] != nil { columns += 1 }
+        guard columns > 1, bind[name(0, 2)] != nil else { return nil }
+        while let own = Optional((0..<columns).compactMap({ rig[name($0, r)] })), own.count == columns { joints += own; r += 1 }
+        let lying = [2.0, 1].flatMap { k in (0..<columns).map { c -> Triple in
+            let a = bind[name(c, 1)]!.world.position, b = bind[name(c, 2)]!.world.position
+            // Straight up from there: it follows the shoulder blade and does not lean out as the hanging part does.
+            return Triple(a.x + (a.x - b.x) * k, a.y + (a.y - b.y) * k, a.z)
+        } }
+        // As manta.py wove it.
+        let carriers = [("Hips", 0.27), ("Spine", 0.27), ("LeftShoulder", 0.26), ("Spine1", 0.10), ("Spine2", 0.10)].compactMap { name, share -> (joint: Joint, share: Double, lying: [Triple])? in
+            guard let j = rig[name], let home = bind[name]?.world else { return nil }
+            return (j, share, lying.map { home.turn.inverse.turning($0 - home.position) })
+        }
+        return carriers.count == 5 ? Veil(columns: columns, joints: joints, carriers: carriers) : nil
     }
 
     // MARK: shape
@@ -180,7 +207,41 @@ final class SleeveCloth {
         }
     }
 
+    /// How far this place has to go in, against `out`, to lie under the mantle. What is far outside it has come out at its edge.
+    private func under(_ p: Triple, _ columns: Int) -> Double {
+        var most = 0.0
+        for r in 0..<(seen.count / columns - 1) {
+            for c in 0..<(columns - 1) {
+                let i = r * columns + c, a = seen[i], b = seen[i + 1], d = seen[i + columns], e = seen[i + columns + 1]
+                if p.y > max(a.y, b.y, d.y, e.y) || p.y < min(a.y, b.y, d.y, e.y) || p.x > max(a.x, b.x, d.x, e.x) || p.x < min(a.x, b.x, d.x, e.x) { continue }
+                for (o, u, v) in [(a, b, d), (e, d, b)] {
+                    let ux = u.x - o.x, uy = u.y - o.y, vx = v.x - o.x, vy = v.y - o.y, area = ux * vy - uy * vx
+                    guard abs(area) > 1e-8 else { continue }
+                    let s = ((p.x - o.x) * vy - (p.y - o.y) * vx) / area, t = (ux * (p.y - o.y) - uy * (p.x - o.x)) / area
+                    guard s >= 0, t >= 0, s + t <= 1 else { continue }
+                    let deep = p.z + Self.valley - (o.z + (u.z - o.z) * s + (v.z - o.z) * t)
+                    if deep > 0 { most = max(most, deep * (1 - smoothstep(deep, 0.07, 0.11))) }
+                }
+            }
+        }
+        return most
+    }
+
+    /// After the mantle, which it lies under.
     func write() {
+        var out = Triple(), side = Triple(), rise = Triple(), middle = Triple()
+        if let v = veil, let c = chest, let m = arms.first?.mantle {
+            let at = c.world
+            middle = at.position; out = at.turn.turning(m); side = Triple.up.cross(out).unit; rise = out.cross(side)
+            func look(_ p: Triple) -> Triple { let q = p - middle; return Triple(q.dot(side), q.dot(rise), q.dot(out)) }
+            seen.removeAll(keepingCapacity: true)
+            for i in v.carriers[0].lying.indices {
+                var p = Triple()
+                for c in v.carriers { p += (c.joint.world.position + c.joint.world.turn.turning(c.lying[i])) * c.share }
+                seen.append(look(p))
+            }
+            for j in v.joints { seen.append(look(j.world.position)) }
+        }
         for i in rings.indices {
             let r = rings[i], arm = arms[r.arm], l = lines[r.arm], old = Self.axis(oldLines[r.arm], arm.long, r.along).at
             let hang = (bobs[i].at - old).unit, up = smoothstep(-hang.dot(l.b), 0.15, 0.85)
@@ -192,6 +253,10 @@ final class SleeveCloth {
                 var f = Self.on(r, g, p, k.angle)
                 let over = (f.at - p).dot(press) - room
                 if over > 0 { f.at -= press * over }
+                if let v = veil, arm.mantle != nil {
+                    let q = f.at - middle
+                    f.at -= out * under(Triple(q.dot(side), q.dot(rise), q.dot(out)), v.columns)
+                }
                 let turn = Self.frame(d, f.out), parent = k.parent.world, back = parent.turn.inverse
                 k.joint.position = back.turning(f.at + turn.turning(k.step) - parent.position) * (1 / parent.scale)
                 k.joint.turn = (back * turn * k.fix).normalized

@@ -96,17 +96,18 @@ def sew(source, target, level, pictures, end='webp'):
 
     # The old sleeves go, down to the skin of the wrist.
     skin = (look[:, 0] > 1.25 * look[:, 2]) & (look[:, 0] > 1.17 * look[:, 1]); gone = np.zeros(len(F), bool); reach = np.zeros(len(F)); off = np.zeros(len(F))
+    # The shaded inside of the old cuff has the colour of skin: no face with a corner before .226 along the forearm is his.
     for arm, side in zip(arms, ('Left', 'Right')):
         own = C[:, 0] * arm.s > .06; d = C - arm.S; u = d @ arm.a; v = (C - arm.E) @ arm.b; s = np.where(v > 0, arm.L + v, np.minimum(u, arm.L)); r = np.where(v > 0, np.linalg.norm(C - arm.E - np.outer(v, arm.b), axis=1), np.linalg.norm(d - np.outer(u, arm.a), axis=1)); reach = np.where(own, s, reach); off = np.where(own, r, off)
         far = own & ~woven & (np.maximum(np.maximum(upper, limb), hand)[F].max(1) > .1)
-        gone |= far & (s > arm.L) & (v < .30) & ~(skin & (r < .046) & (v > .170)) & ((v < .235) | ~skin)
+        gone |= far & (s > arm.L) & (v < .30) & ~(skin & (r < .046) & (((P[F] - arm.E) @ arm.b).min(1) > .226)) & ((v < .235) | ~skin)
         gone |= far & (s <= arm.L) & (s > .052)
     left = (C[:, 0] > .085) & (C[:, 1] > 1.09) & (C[:, 1] < 1.56) & ~woven & (hand[F].max(1) < .3) & (limb[F].max(1) < .3) & (head[F].max(1) < .5); gone |= left
     right = (C[:, 0] < -.06) & ~woven & (C[:, 1] < 1.42) & (C[:, 1] > 1.10) & (upper[F].max(1) > .05); gone |= right
     if level == 'perto': gone |= linho.scraps(P, F, ~gone & ~woven, 30) & ~woven & (np.abs(C[:, 0]) > .06) & (C[:, 1] > 1.09) & (C[:, 1] < 1.56) & (hand[F].max(1) < .3)
     print('  velhas mangas fora', int(gone.sum()), 'faces')
 
-    trunk = ~woven & ~gone & (head[F].max(1) < .3) & (hand[F].max(1) < .1) & (C[:, 1] > 1.0) & (C[:, 1] < 1.56); linen = np.median(look[trunk & (look[:, 0] < 1.3 * look[:, 1]) & (C[:, 1] > 1.36) & (C[:, 0] < -.05)], 0); flesh = np.median(look[skin & (hand[F].max(1) > .3) & (reach > arms[0].L + .20) & (reach < arms[0].L + .27)], 0); print('  linho', linen.round(), 'pele', flesh.round())
+    trunk = ~woven & ~gone & (head[F].max(1) < .3) & (hand[F].max(1) < .1) & (C[:, 1] > 1.0) & (C[:, 1] < 1.56); linen = np.median(look[trunk & (look[:, 0] < 1.3 * look[:, 1]) & (C[:, 1] > 1.36) & (C[:, 0] < -.05)], 0); flesh = np.median(look[skin & (hand[F].max(1) > .3) & (reach > arms[0].L + .235) & (reach < arms[0].L + .27)], 0); print('  linho', linen.round(), 'pele', flesh.round())
 
     # Joints: rings around the arm, each place a child of the bone that it hangs from.
     body, slots = linho.without(fig, {n for n in (fig.nodes[j]['name'] for j in fig.skin) if n.startswith('cloth_sleeve')}); world = body.world(body.rest()); extra = []; grids = []
@@ -128,7 +129,7 @@ def sew(source, target, level, pictures, end='webp'):
     def cell(X): t, y, r = cap(X); return np.clip(((H.hi - y) / (H.hi - H.lo) * H.H).astype(int), 0, H.H - 1), ((t + np.pi) / (2 * np.pi) * H.W).astype(int) % H.W, r
     depth = np.where(cover, 99, 0)
     for k in range(1, 14): edge = np.min([np.roll(depth, *a) for a in ((1, 0), (-1, 0), (1, 1), (-1, 1))], 0); depth = np.where((depth == 99) & (edge < 99), k, depth)
-    coarse = dict(perto=0, medio=.008, longe=.014)[level]                # the longer a face, the farther its middle is from the cloth that its corners follow
+    coarse = dict(perto=.008, medio=.008, longe=.014)[level]                # the longer a face, the farther its middle is from the cloth that its corners follow
     def under(X, W, room, reach=.05):
         """Cloth under the mantle: below it by so much, and moved by what moves the mantle there."""
         i, j, rr = cell(X); c, w = closest(X, PS[lies], 8, .02); gap = np.linalg.norm(X - (PS[lies][c] * w[..., None]).sum(1), axis=1); room = room + coarse; k = ease(depth[i, j], 1, 10) * (1 - ease(gap, reach, 2 * reach)); hit = cover[i, j] & (rr > least[i, j] - room) & (rr < least[i, j] + .06); t, y, _ = cap(X); Y = X.copy(); Y[hit] = place(t[hit], y[hit], (least[i, j] - room)[hit]); return Y, W * (1 - k[:, None]) + (old[lies][c] * w[..., None]).sum(1) @ np.eye(M, W.shape[1]) * k[:, None], k
@@ -164,9 +165,13 @@ def sew(source, target, level, pictures, end='webp'):
         for (p0, n0), (p1, n1) in zip(rows[:-1], rows[1:]): deep = p1 is rows[-1][0] and level != 'longe'; pieces.add(np.stack([p0, p1]), np.stack([n1, n1]), np.stack([uv[:, -1], uv[:, -1] - [0, .035 if deep else .004]]), np.stack([g[:, -1], hung(aa, np.full(around + 1, END - .045)) if deep else g[:, -1]]), strip(2, around + 1))
 
         # The forearm: from the skin of the wrist up to the elbow.
-        k = np.linspace(.0, .240, dict(perto=7, medio=5, longe=3)[level]); ring = dict(perto=16, medio=10, longe=7)[level]; f0 = far0 = None; own = np.unique(F[skin & ~gone & ~woven & (off < .045) & (C[:, 0] * arm.s > .1) & (reach > arm.L + .225) & (reach < arm.L + .250)]); p, dd = arm.axis(np.full(1, arm.L + .240)); q = P[own] - p[0]; q = q - np.outer(q @ dd[0], dd[0]); e, ff = arm.ring(np.array(arm.L + .240))[2:4]; x, y = q @ e, q @ ff; (x0, x1), (y0, y1) = np.percentile(x, (4, 96)), np.percentile(y, (4, 96)); cx, cy, rx, ry = (x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2; print('  punho', side, 'meio', round(cx, 3), round(cy, 3), 'raios', round(rx, 3), round(ry, 3))
-        a, z = np.meshgrid(np.linspace(0, 2 * np.pi, ring + 1), k, indexing='ij'); p, dd, e, ff, _, _ = arm.ring(arm.L + z); g_ = ease(z, .04, .240); wx, wy = .037 * (1 - g_) + (rx - .001) * g_, .037 * (1 - g_) + (ry - .001) * g_; Y = p + e * (cx * g_ + wx * np.cos(a))[..., None] + ff * (cy * g_ + wy * np.sin(a))[..., None]; NY = figura.unit(e * (np.cos(a) / wx)[..., None] + ff * (np.sin(a) / wy)[..., None])
-        W = np.zeros((a.size, every)); w = .5 * ease(z.reshape(-1), .17, .25); W[:, body.slot(side + 'ForeArm')] = 1 - w; W[:, body.slot(side + 'Hand')] = w; pieces.add(Y, NY, on(SKIN, a / (2 * np.pi), z / .240, S), W, strip(*a.shape))
+        k = np.append(np.linspace(.0, .242, dict(perto=7, medio=5, longe=3)[level]), .254); ring = dict(perto=16, medio=10, longe=7)[level]; f0 = far0 = None; own = np.unique(F[skin & ~gone & ~woven & (off < .045) & (C[:, 0] * arm.s > .1) & (reach > arm.L + .225) & (reach < arm.L + .242)]); p, dd = arm.axis(np.full(1, arm.L + .240)); q = P[own] - p[0]; q = q - np.outer(q @ dd[0], dd[0]); e, ff = arm.ring(np.array(arm.L + .240))[2:4]; x, y = q @ e, q @ ff; (x0, x1), (y0, y1) = np.percentile(x, (4, 96)), np.percentile(y, (4, 96)); cx, cy, rx, ry = (x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2; print('  punho', side, 'meio', round(cx, 3), round(cy, 3), 'raios', round(rx, 3), round(ry, 3)); wrist = p[0], dd[0], e, ff
+        a, z = np.meshgrid(np.linspace(0, 2 * np.pi, ring + 1), k, indexing='ij'); p, dd, e, ff, _, _ = arm.ring(arm.L + z); g_ = ease(z, .04, .235); bear = np.arctan2(y - cy, x - cx); rim = np.hypot(x - cx, y - cy)
+        # At the wrist the outline of his own skin, so that its edge lies on the forearm and nobody looks into it.
+        edge = np.array([np.median(rim[k_]) if (k_ := np.abs((bear - t + np.pi) % (2 * np.pi) - np.pi) < .30).sum() > 2 else np.hypot(rx * np.cos(t), ry * np.sin(t)) for t in a[:, 0]]); edge[-1] = edge[0]
+        loose = own[((P[own] - arm.E) @ arm.b) < .246]; o_, d_, e_, f_ = wrist; q = P[loose] - o_; q = q - np.outer(q @ d_, d_); x, y = q @ e_ - cx, q @ f_ - cy; high = np.maximum(np.hypot(x, y), 1e-6); low = np.minimum(high, np.interp(np.arctan2(y, x) % (2 * np.pi), a[:, 0], edge) + .0004); fig.P[loose] -= (np.outer(x, e_) + np.outer(y, f_)) * (1 - low / high)[:, None]
+        wx = wy = .037 * (1 - g_) + (edge[:, None] - .0004) * g_ - .0045 * ease(z, .242, .254); Y = p + e * (cx * g_ + wx * np.cos(a))[..., None] + ff * (cy * g_ + wy * np.sin(a))[..., None]; NY = figura.unit(e * (np.cos(a) / wx)[..., None] + ff * (np.sin(a) / wy)[..., None])
+        W = np.zeros((a.size, every)); w = .5 * ease(z.reshape(-1), .17, .25); W[:, body.slot(side + 'ForeArm')] = 1 - w; W[:, body.slot(side + 'Hand')] = w; pieces.add(Y, NY, on(SKIN, a / (2 * np.pi), z / .254, S), W, strip(*a.shape))
 
     # A whole shirt on ribs and flank of his right side, just under what is left of the old one.
     ribs = trunk & (upper[F].max(1) < .5); D = manta.Hull(PS, F[ribs]); D0 = D.soft(D.D, 4, 6); wide, tall = dict(perto=(17, 13), medio=(10, 8), longe=(6, 5))[level]; tp, hp = np.meshgrid(np.radians(np.linspace(30, 158, wide)), np.linspace(1.095, 1.46, tall), indexing='ij'); Y = place(tp, hp, D.at(D0, tp, hp) - .004 - .008 * np.maximum(ease(hp, 1.32, 1.40), 1 - ease(np.degrees(tp), 40, 56))); i, j, rr = cell(Y); rr = np.where(least[i, j] < 9, np.minimum(rr, least[i, j] - .012), rr); Y = place(tp, hp, rr); NY = figura.unit(Y - place(tp, hp, np.full_like(tp, .02)))

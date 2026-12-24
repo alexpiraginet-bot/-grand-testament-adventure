@@ -80,6 +80,8 @@ final class ClothSheet {
         static let tailPush = 2.0, tailLate = 0.5, tailSpin = 1.0
         /// Metres that an arm moves the mantle in one part of a step.
         static let brush = 0.003
+        /// His own left arm swings further back in the run, and the mantle has to be gone before it.
+        static let shove = 0.006
     }
     /// What two skirts have different. The robes of the four are wool on a coarse grid. His is linen: a fine grid with all of its cloth in it,
     /// four columns to a fold, so that the folds are those of the mesh and every one of them moves.
@@ -113,7 +115,7 @@ final class ClothSheet {
         var fall = 0.0
         static let wool = Weave()
         /// Firm around him, so that a fold stays a fold when the knee pushes, and it clings to the heel a little before it falls. A variable only for the film of the workshop, which tries others.
-        static nonisolated(unsafe) var linen = Weave(pleatTop: 0.3, pleat: 0, open: 4, fold: 0.015, squeeze: 1e-2, shear: 5e-3, flute: 0.02, crimp: 0.1, loss: 4, own: 1.1, grip: 0.5, late: 1, deep: 0, ripple: 0, belly: 4, heel: 4, toe: 1, astride: 0.6, limp: 40, sail: 0.3, sleeve: 0.030, apron: 9, cling: 0.045, lie: 0.05, fall: 0.3)
+        static nonisolated(unsafe) var linen = Weave(pleatTop: 0.3, pleat: 0, open: 4, fold: 0.015, squeeze: 1e-2, shear: 5e-3, flute: 0.02, crimp: 0.1, loss: 4, own: 1.1, grip: 0.5, late: 1, deep: 0, ripple: 0, belly: 4, heel: 4, toe: 1, astride: 0.6, limp: 40, sail: 0.3, sleeve: 0.040, apron: 9, cling: 0.045, lie: 0.05, fall: 0.3)
     }
     /// Of twenty pleats, those that stand out, and how deep the fold after each is cut. Not even: no two folds of a robe are.
     private static let crests = [0, 4, 9, 13, 16, 20], folded = [1.0, 0.8, 1.1, 0.75, 0.9]
@@ -919,7 +921,7 @@ final class ClothSheet {
             if side < 0 { deep = limit - side; dx = sx; dz = sz }
             // Aside, not up: a hand that comes from below would lift the end to its own height.
             dy = 0
-            deep = min(deep, Wool.brush)
+            deep = min(deep, weave.sleeve > 0 ? Wool.shove : Wool.brush)
         }
         guard deep > 0 else { return }
         qx += dx * deep; qy += dy * deep; qz += dz * deep
