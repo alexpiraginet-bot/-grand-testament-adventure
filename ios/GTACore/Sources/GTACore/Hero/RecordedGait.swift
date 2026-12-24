@@ -239,7 +239,11 @@ final class RecordedGait {
         // The arms of who runs stay as they were recorded, bent at the elbow, each ahead with the other leg. They hang from the ribs, and by as much as
         // those are held more upright the arms come forward with them.
         if isRunning {
-            for i in WalkPose.Part.leftCollar.rawValue..<WalkPose.Part.leftThigh.rawValue { turns[i] = (chest * Rotation3(part: turns[i])).normalized.part }
+            for i in WalkPose.Part.leftCollar.rawValue..<WalkPose.Part.leftThigh.rawValue {
+                // The elbows stand a little off a body that wears this much cloth.
+                let isLeft = i < WalkPose.Part.rightCollar.rawValue, aside = i % 4 == 1 ? 0 : 0.10
+                turns[i] = (Rotation3.aroundZ(isLeft ? aside : -aside) * chest * Rotation3(part: turns[i])).normalized.part
+            }
             return
         }
         for i in WalkPose.Part.leftCollar.rawValue..<WalkPose.Part.leftThigh.rawValue {
@@ -268,16 +272,20 @@ final class RecordedGait {
         let own = walk.feet[i]
         s.phase = own.isDown ? s.duty * min(0.9999, own.done) : s.duty + (1 - s.duty) * max(0.0001, own.done)
         let sole = Rotation3(part: shown.body.turns[foot]), ahead = sole.turning(.back), tip = Rotation3(part: shown.body.turns[foot + 1]).turning(.back)
-        var pitch = max(-1.3, asin(clamp(ahead.y, -1, 1)))
-        let across = sole.turning(.right), toes = asin(clamp(tip.y, -1, 1)), ankle = shown.feet[i]
+        // Not from where the foot points, which nobody can tell while it hangs straight down.
+        let across = sole.turning(.right), ankle = shown.feet[i]
+        s.turn = atan2(-across.z, across.x)
+        let onward = Rotation3(yaw: s.turn).turning(.back)
+        // The heel of a runner goes up behind him until the toes point back.
+        func steep(_ v: Triple) -> Double { let a = atan2(v.y, v.dot(onward)); return a > 1.9 ? a - 2 * .pi : a }
+        var pitch = max(s.isDown ? -1.3 : -2.4, steep(ahead))
+        let toes = steep(tip)
         // At the end the heel is so high that the foot rolls on from the ball over the tip of the toes.
         let over = smoothstep(-pitch, 0.6, 0.95)
         s.toes = mix(max(-0.085, toes), toes, s.isDown ? over : max(over, ease(s.swing / 0.3)))
         // A foot that carries lies flat until it rolls over the ball.
         if s.isDown { pitch = min(pitch * smoothstep(abs(pitch), 0.01, 0.13), toesUp[i]) }
         s.pitch = pitch
-        // Not from where the foot points, which nobody can tell while it hangs straight down.
-        s.turn = atan2(-across.z, across.x)
         // Where the leg ahead of him ends: he puts the foot down there and does not sink after it.
         let hip = fit.hip(i, of: shown.body), high = hip.y - ankle.y - 0.010, long = 0.987 * fit.leg, room = hip.z + max(0.05, long * long - high * high).squareRoot()
         let far = 0.5 * (ankle.z + room - ((ankle.z - room) * (ankle.z - room) + 0.0002).squareRoot())

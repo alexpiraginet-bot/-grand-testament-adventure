@@ -12,18 +12,18 @@ RATE = 60
 # Name in the game: the recordings, the slowest speed in legs per second that is of use, and how much of the movement of some parts around their mean is
 # kept. The person plays a manner now and then: his forearms pump as nobody's do, or his upper arms hang still.
 # `trunk` does the same with how pelvis and back nod, turn and tip to the sides, `ribs` with the back alone: people in a laboratory walk with less of it than
-# somebody in a film, whom one sees from behind and from afar.
+# somebody in a film, whom one sees from behind and from afar. `high` lifts the hips of whoever ran with bent knees to that mean height, in lengths of the leg.
 def cmu(person, a, b): return [f'cmu/{person}{i:02}' for i in range(a, b)]
 TAKES = {'largo': (['Heavyset_FW'], 0.55, dict(Arm=1.2, trunk=(0.6, 1, 1.4))), 'firme': (['Proud_FW'], 0.6, dict(Arm=1.7, Fore=0.45, trunk=(0.6, 1, 1.2))),
          # People who just walk, three seconds at a time, from one end of a hall to the other: nothing of them is `made`.
          'passeio': (cmu('35_', 1, 17) + cmu('35_', 28, 35) + cmu('16_', 11, 17) + ['cmu/16_47', 'cmu/16_58', 'cmu/16_31', 'cmu/16_32'], 0.95, dict(Arm=1.35, Fore=1.5, trunk=(1, 1.3, 1), ribs=(1, 1.45, 2.1), made=False, head=0.6)),
          'ligeiro': (cmu('16_', 21, 27) + ['cmu/16_30'], 1.6, dict(Arm=1.2, Fore=1.35, ribs=(1, 1.3, 2.1), made=False, head=0.6)),
          # People who run, as they were recorded: easily at about 3 m/s, and at 4 and more.
-         'trote': (cmu('35_', 17, 27) + ['cmu/16_35', 'cmu/16_36'] + cmu('09_', 1, 10) + ['cmu/09_11'], 2.5, dict(made=False, head=0.6, wild=4)),
-         'corrida': (['cmu/16_45', 'cmu/16_46', 'cmu/104_37', 'cmu/104_48', 'cmu/127_06', 'cmu/127_07', 'cmu/127_08'], 4.1, dict(made=False, head=0.6, wild=4)),
+         'trote': (cmu('35_', 17, 27) + ['cmu/16_35', 'cmu/16_36'] + cmu('09_', 1, 10) + ['cmu/09_11'], 2.5, dict(made=False, head=0.6, trunk=(0.7, 1, 1), wild=4)),
+         'corrida': (['cmu/16_45', 'cmu/16_46', 'cmu/104_37', 'cmu/104_48', 'cmu/127_06', 'cmu/127_07', 'cmu/127_08'], 4.1, dict(made=False, head=0.6, trunk=(0.7, 1, 1), high=1.09, wild=4)),
          # From standing into a run, and from a run until he stands.
-         'partida': (['cmu/104_53', 'cmu/104_54', 'cmu/127_03', 'cmu/127_04', 'cmu/16_55', 'cmu/16_56'], 0.35, dict(made=False, head=0.6, changes=True, wild=4)),
-         'parada': (['cmu/16_08', 'cmu/16_57', 'cmu/104_56', 'cmu/104_57', 'cmu/104_09', 'cmu/104_10', 'cmu/127_16'], 0.35, dict(made=False, head=0.6, changes=True, wild=4))}
+         'partida': (['cmu/104_53', 'cmu/127_03', 'cmu/127_04', 'cmu/16_55', 'cmu/16_56'], 0.35, dict(made=False, head=0.6, trunk=(0.7, 1, 1), high=1.055, changes=True, wild=4)),
+         'parada': (['cmu/16_08', 'cmu/16_57', 'cmu/104_56', 'cmu/104_57', 'cmu/104_09', 'cmu/104_10', 'cmu/127_16'], 0.35, dict(made=False, head=0.6, trunk=(0.7, 1, 1), high=1.08, changes=True, wild=4))}
 # Whoever goes somewhere keeps his head calm; this actor swings his.
 HEAD = 0.5
 # How much of the difference between the places where his feet come down is kept.
@@ -77,7 +77,7 @@ class Take:
         # the ankle stands as high as in the others.
         self.sole = (0.128, 0.012)
         if self.short: self.sole = (0.146, 0.146 - np.mean([(m.place[0, m.of(a + 'Foot')] - m.place[0, m.of(a + 'ToeBase')])[1] for a in ('Left', 'Right')]) / self.leg)
-        self.n = len(self.w); self.jumps = np.zeros(self.n, bool); self.bends = 4
+        self.n = len(self.w); self.jumps = np.zeros(self.n, bool); self.bends = 4; self.mended = {}
         if self.short: self.clean(wild)
         self.level()
 
@@ -90,13 +90,29 @@ class Take:
             d = m.place[0, idx[i + 1]] - m.place[0, idx[i]]; d /= np.linalg.norm(d); q = np.append(np.cross(d, line), 1 + d @ line); rest[i] = quat_mul(q / np.linalg.norm(q), rest[i])
         return rest
 
+    def ankles(self):
+        """In some files a heel hides behind the runner, and his foot turns right over for some pictures. No ankle points the toes down by more than 55 degrees
+        or up by more than 40: where the file says so the foot goes on from the last good picture to the next one."""
+        for s in ('left', 'right'):
+            shin, foot, toes = (PARTS.index(s + k) for k in ('Shin', 'Foot', 'Toes')); q = quat_mul(quat_inv(self.w[:, shin]), self.w[:, foot]); q *= np.where(q[:, 3:] < 0, -1, 1)
+            bent = np.degrees(2 * np.arctan2(q[:, 0], q[:, 3])); bad = np.flatnonzero((bent > 55) | (bent < -40)); tip = quat_mul(quat_inv(self.w[:, foot]), self.w[:, toes]); self.mended[s] = len(bad)
+            if not len(bad): continue
+            out = np.zeros(self.n, bool)
+            for i in bad: out[max(0, i - 4):i + 5] = True
+            good = np.flatnonzero(~out); t = np.arange(self.n)
+            for k in (q, tip):
+                for i in range(1, len(good)): k[good[i]] *= 1 if k[good[i]] @ k[good[i - 1]] > 0 else -1
+                new = np.stack([np.interp(t, good, k[good, c]) for c in range(4)], 1); k[:] = new / np.linalg.norm(new, axis=1)[:, None]
+            ball = np.median(turn(quat_inv(self.w[good, foot]), self.p[s + 'Toes'][good] - self.p[s + 'Foot'][good]), 0)
+            self.w[:, foot] = quat_mul(self.w[:, shin], q); self.w[:, toes] = quat_mul(self.w[:, foot], tip); self.p[s + 'Toes'] = np.where(out[:, None], self.p[s + 'Foot'] + turn(self.w[:, foot], ball), self.p[s + 'Toes'])
+
     def clean(self, wild):
         """Those files are as the markers were seen: they tremble, and where one was lost a part jumps for some pictures. A median takes the jumps, a short mean
         the trembling, and `jumps` marks what is left of them: a part that changes its turn by more than `wild` radians a second from one picture to the next.
         The forearms of a runner do that by up to 3.6."""
         def calm(x, seconds):
             y = np.pad(x, ((3, 3),) + ((0, 0),) * (x.ndim - 1), 'edge'); return smooth(np.median(np.stack([y[i:i + self.n] for i in range(7)]), 0), seconds)
-        q = self.w.copy()
+        self.ankles(); q = self.w.copy()
         for i in range(1, self.n): q[i] *= np.where((q[i] * q[i - 1]).sum(-1, keepdims=True) < 0, -1, 1)
         legs = [i for i, p in enumerate(PARTS) if any(k in p for k in ('Thigh', 'Shin', 'Foot', 'Toes'))]; soft = calm(q, 0.13); soft[:, legs] = calm(q[:, legs], 0.08)
         self.w = soft / np.linalg.norm(soft, axis=-1, keepdims=True); self.p = {k: calm(v, 0.13 if k == 'hips' else 0.08) for k, v in self.p.items()}
@@ -320,16 +336,20 @@ def middle(q):
     o = m[MIRRORED] * [1, -1, -1, 1]; o = o * np.where((o * m).sum(-1, keepdims=True) < 0, -1, 1); m = m + o; return m / np.linalg.norm(m, axis=-1, keepdims=True)
 
 
-def alike(takes, slowest):
-    """Trunk and arms of everybody in one take are held as they all are on the mean: only that is changed, and all that moves around it stays his."""
+def alike(takes, slowest, high=None):
+    """Trunk and arms of everybody in one take are held as they all are on the mean: only that is changed, and all that moves around it stays his.
+    With `high` the same goes for the pelvis, and nobody runs lower than that."""
     people = {}
     for t in takes: people.setdefault(t.name.split('_')[0], []).append(t)
     own = {k: middle(np.concatenate([t.world[a:c] for t in v for a, c in t.pieces(slowest)])) for k, v in people.items() if any(t.pieces(slowest) for t in v)}
     mean = middle(np.stack(list(own.values()))); up = [i for i, p in enumerate(PARTS) if not any(k in p for k in ('Thigh', 'Shin', 'Foot', 'Toes'))]
     for k, v in people.items():
+        if k not in own: continue
+        rise = max(0, high - np.mean(np.concatenate([t.data['hips'][a:c, 1] for t in v for a, c in t.pieces(slowest)]))) if high else 0
         for t in v:
-            if k not in own: continue
-            w = t.world.copy(); w[:, up] = quat_mul(quat_mul(w[:, up], quat_inv(own[k][up])), mean[up]); w[:, PARTS.index('hips')] = t.world[:, PARTS.index('hips')]
+            t.data['hips'][:, 1] += rise
+            w = t.world.copy(); w[:, up] = quat_mul(quat_mul(w[:, up], quat_inv(own[k][up])), mean[up])
+            if not high: w[:, 0] = t.world[:, 0]
             local = np.stack([w[:, i] if a < 0 else quat_mul(quat_inv(w[:, a]), w[:, i]) for i, a in enumerate(ABOVE)], 1); t.world = w; t.data['turns'] = local * np.where(local[..., 3:] < 0, -1, 1)
 
 
@@ -339,7 +359,7 @@ def make():
     for name, (files, slowest, tone) in TAKES.items():
         worlds, all_pieces, takes = [], [], []
         for f in files: t = Take(f, tone.get('wild', 2.5)); t.data = t.bake(tone, slowest); takes.append(t)
-        if len(files) > 1: alike(takes, slowest)
+        if len(files) > 1: alike(takes, slowest, tone.get('high'))
         for t in takes:
             b = t.data
             for a, c in t.pieces(slowest):
