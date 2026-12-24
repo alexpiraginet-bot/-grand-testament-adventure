@@ -68,6 +68,8 @@ public struct WalkLibrary: Sendable {
 
     public let walks: [String: Walk]
     let stands: [String: Stand]
+    /// The recordings as they went on, for whoever is near enough that his steps are seen one by one.
+    public let motions: MotionLibrary?
     /// How the parts of that person are turned when he just stands, the same on both sides.
     let neutral: [SIMD4<Double>]
 
@@ -77,7 +79,9 @@ public struct WalkLibrary: Sendable {
         let version, harmonics: Int, scale: Double, joints: [String], above: [Int], leg, ankle: Double, walks: [String: Walk], stands: [String: Stand]
     }
 
-    public init(_ data: Data) throws {
+    /// `motions` is the file of the continuous recordings.
+    public init(_ data: Data, motions: Data? = nil) throws {
+        self.motions = try motions.map { try MotionLibrary($0) }
         let file = try JSONDecoder().decode(File.self, from: data), scale = Float(1 / file.scale), wide = 2 * Self.harmonics + 1
         guard file.version == 1, file.harmonics == Self.harmonics, file.above == WalkPose.above, file.leg == WalkPose.leg, file.ankle == WalkPose.ankle else { throw Broken("Os passos gravados são de outra versão.") }
         func numbers(_ text: String, _ count: Int) throws -> [Float] {
