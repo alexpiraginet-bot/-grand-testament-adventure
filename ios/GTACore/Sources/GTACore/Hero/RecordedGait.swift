@@ -227,10 +227,13 @@ final class RecordedGait {
         if bearing == .command { holdMantle() }
     }
 
-    /// Some of the recorded runners brought a hand up to the chin with every step. A little over a right angle the elbow gives way, and the hand stays at the ribs.
+    /// Some of the recorded runners threw an elbow up behind them as high as the shoulder, and brought a hand up to the chin with every step. Both give way
+    /// softly: the elbow stays under the shoulder, bends little more than a right angle, and the hand stays at the ribs.
     private func calmElbows() {
         for (arm, along) in [(WalkPose.Part.leftArm, Triple.right), (.rightArm, Triple.right * -1)] {
             let i = arm.rawValue, fore = WalkPose.Part(rawValue: i + 1)!
+            let line = (turns[i] * fit.atRest(arm).inverse).turning(along), high = atan2(-line.z, -line.y) - 0.75, down = -0.4 * (high + (high * high + 0.02).squareRoot()) * run
+            for k in i...i + 2 { turns[k] = .aroundX(k == i ? down : 0.8 * down) * turns[k] }
             let upper = (turns[i] * fit.atRest(arm).inverse).turning(along), lower = (turns[i + 1] * fit.atRest(fore).inverse).turning(along)
             let across = upper.cross(lower), sine = across.length
             guard sine > 0.05 else { continue }

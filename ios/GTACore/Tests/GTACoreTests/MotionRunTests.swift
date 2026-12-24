@@ -64,6 +64,20 @@ final class MotionRunTests: XCTestCase {
         }
     }
 
+    /// The elbow goes back behind him, but not up to the shoulder: there the sleeve is torn open under the arm.
+    func testNoElbowFliesUpBehind() throws {
+        for man in HeroWalkTests.men {
+            for v in [0.6, 1.0] {
+                let run = try HeroFilmTests.film(man, seconds: 14) { _ in (0, v, true) }.filter { $0.time > 0 }
+                for side in ["Left", "Right"] {
+                    let behind = run.map { m in let d = Look.local(m, Look.joint(m, side + "ForeArm")) - Look.local(m, Look.joint(m, side + "Arm")); return Look.degrees(-d.z, -d.y) }
+                    if numbers { print("NUMEROS cotovelo atrás \(man.0) \(v) \(side): \(behind.min()!) a \(behind.max()!)") }
+                    XCTAssertLessThan(behind.max()!, 62, "\(man.0) \(v) \(side)")
+                }
+            }
+        }
+    }
+
     /// Whoever lets go of the stick at full speed catches himself with a few real steps, and then he stands.
     func testHeStopsInAFewSteps() throws {
         for release in [3.0, 3.1, 3.2, 3.3] {
