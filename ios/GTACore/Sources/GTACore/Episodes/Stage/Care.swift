@@ -363,7 +363,7 @@ public final class Care {
             // The skin is a finger thick over the joint.
             p = Point3(x: p.x + n.x * 0.012, y: p.y + n.y * 0.012, z: p.z + n.z * 0.012)
             c = CareHold(.lay, weight: weight, point: p, normal: n, fingers: f, isBoth: plan.isBoth, gaze: who.point(.eyes))
-            if part == .ear, plan.isBoth { c.spread = 0.088 }
+            if part == .ear, plan.isBoth { c.spread = 0.074 }
         case .raise:
             c = CareHold(.lift, weight: weight, point: hand, normal: Point3(x: 0, y: -1, z: 0), fingers: Point3(x: -back.x, y: 0.12, z: -back.z), gaze: who?.point(.eyes))
         case .command: c = CareHold(.command, weight: weight, gaze: who?.point(.eyes) ?? plan.gaze)
