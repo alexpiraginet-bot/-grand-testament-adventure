@@ -1955,3 +1955,16 @@ Imagens: prévia neste PC. Em iPhone físico: **sem medição**. Horas e tokens:
 - **Evidência:** filme lado a lado do andar reprovado em 23/12 e do atual, na pasta local de evidências. Prévia neste PC, com o código do app.
 - **Limites:** a corrida ainda é um movimento construído, não uma gravação: a base usada não passa de 1,9 m/s, e ele corre a 5,2. A saia ainda arredonda à frente do joelho na corrida.
   Desempenho, calor e memória num iPhone: **sem medição**. Horas e tokens: **sem medição**.
+
+### 24/12/2026, 06h30: tudo o que passa do joelho tem corpo, e uma queda do jogo a menos
+
+- **Pedras:** 1.020 das 1.037 pedras soltas herdadas da versão web eram só desenho, e Jesus as atravessava ou ficava com os pés dentro delas. Agora toda pedra acima de 24 cm tem corpo
+  e ele a contorna; as mais baixas ficaram rasas o bastante para pisar por cima. O mesmo vale para o terreno do semeador e para as sepulturas do outro lado do lago.
+- **O resto do mundo:** um exame de 102.861 coisas desenhadas acima do joelho achou outras sem corpo: talhas e lenha dos 218 acampamentos, remos encostados, bancos sob cobertas de
+  caniço, feixes e sacos das eiras. Todas ganharam o seu. O exame virou teste permanente (`DressingTests.testNothingOverTheKneeIsOnlyAPicture`).
+  Ficam de fora, de propósito, plantas, armações e estacas por baixo das quais se passa, esteiras, camas estendidas e os cavaletes das bancas de ofício.
+- **Queda do jogo, achada pela suíte:** o que o mercador recolhia à noite continuava na lista do lugar. Quem passasse ali encontrava objetos invisíveis e sólidos; de manhã eles existiam
+  duas vezes, e o jogo fechava quando Jesus se afastava. Corrigido em `ObjectPhysics.takeAway`. O teste novo falha sem a correção (3 objetos sólidos já recolhidos, 35 corpos para 32 coisas) e passa com ela.
+- **Do ramo `claude/ios-junto`:** as duas mãos de Jesus nas orelhas do surdo, e os quatro discípulos sobre as tábuas do cais, ao lado dele.
+- **Verificação:** neste PC, commit `fbd7fcb`: 117 classes, 621 testes aprovados, nenhum reprovado. No Mac do GitHub: ainda não rodou com estas mudanças.
+- **Limites:** o exame olha o meio de cada coisa, não as bordas. Em iPhone físico: **sem medição**. Horas e tokens: **sem medição**.
