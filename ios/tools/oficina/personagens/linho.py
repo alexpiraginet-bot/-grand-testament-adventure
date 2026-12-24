@@ -224,7 +224,7 @@ def scraps(P, F, use, least=60):
     size = np.bincount(p[H[:, 0]], minlength=len(p)); return use & (size[p[G[:, 0]]] < least)
 
 
-def sew(source, target, level, pictures):
+def sew(source, target, level, pictures, end='webp'):
     fig = figura.Figure(source); names = np.array([fig.name(j) for j in fig.skin]); rest = fig.rest(); P, N = fig.posed(rest); maps = [pictures.read(*fig.picture(k)) for k in ('colour', 'normal', 'orm')]; S = maps[0].shape[0]
     def classes():
         """Of each vertex the share of the mantle, of each face whether it is the old skirt, and the red ones."""
@@ -311,7 +311,7 @@ def sew(source, target, level, pictures):
     UV2, copies = packed(UV1, F1); old_uv = mid[old & ~red & (tunic[F].min(1) > .5)]; tone = np.median(seen(old_uv), 0); orm = maps[2]; rough = float(np.median(orm[(old_uv[:, 1] * orm.shape[0]).astype(int), (old_uv[:, 0] * orm.shape[1]).astype(int), 1])); print('  cor', tone, 'aspereza', rough)
     strips = linen(skirt, tone, rough); out = []
     for m, strip, fill, quality in zip(maps, strips, (tone, (128, 128, 255), (255, rough, 0)), (95, 97, 92)):
-        s = m.shape[0]; m2 = moved(m, copies, fill); t = strips_to(strip, s, pictures); m2[s - t.shape[0]:] = t; out.append((pictures.webp(m2, quality), 'image/webp'))
+        s = m.shape[0]; m2 = moved(m, copies, fill); t = strips_to(strip, s, pictures); m2[s - t.shape[0]:] = t; out.append((pictures.webp(m2, quality) if end == 'webp' else pictures.png(m2), 'image/' + end))
     n1 = len(P1); info = figura.write(target, body, np.concatenate([P1, G]), np.concatenate([N1, GN]), np.concatenate([UV2, uv.reshape(-1, 2)]), np.concatenate([F1, faces + n1]), np.concatenate([J1, GJ.reshape(-1, 4)]), np.concatenate([W1, GW.reshape(-1, 4)]), out, extra=[(n, hips0, t, r) for n, t, r in extra], name='heroi')
     print(' ', os.path.basename(target), info)
 
@@ -322,4 +322,4 @@ def strips_to(strip, side, pictures):
 
 
 if __name__ == '__main__':
-    a = argparse.ArgumentParser(); a.add_argument('entrada'); a.add_argument('saida'); a.add_argument('nivel', choices=list(SIZE)); o = a.parse_args(); sew(o.entrada, o.saida, o.nivel, Pictures())
+    a = argparse.ArgumentParser(); a.add_argument('entrada'); a.add_argument('saida'); a.add_argument('nivel', choices=list(SIZE)); a.add_argument('--mapas', default='webp', choices=('webp', 'png')); o = a.parse_args(); sew(o.entrada, o.saida, o.nivel, Pictures(), o.mapas)

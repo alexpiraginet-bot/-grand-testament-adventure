@@ -243,7 +243,7 @@ def weave(source, target, level, pictures, end='webp'):
     i, j = np.clip(((hull.hi - h) / (hull.hi - hull.lo) * hull.H).astype(int), 0, hull.H - 1), ((th + np.pi) / (2 * np.pi) * hull.W).astype(int) % hull.W; least = D.copy(); least[~cover] = 9
     for _ in range(2): least = np.min([least] + [np.roll(least, a, b) for a, b in ((1, 0), (-1, 0), (1, 1), (-1, 1))], 0)
     skull = share('Head', 'hair_', 'face_'); trunk = (limb < .05) & (np.where(cover[i, j], skull, head) < .5) & (robe < .02) & (h > .9); red = (look[:, 0] > 1.75 * look[:, 1]) & (robe[F].max(1) < .02) & (limb[F].max(1) < .3) & (head[F].max(1) < .5) & (P[F][:, :, 1].min(1) > .3) & (P[F][:, :, 0].mean(1) > -.01); own = np.zeros(len(P), bool); own[F[red]] = True
-    held = np.interp(np.degrees(th), HELD[:, 0], HELD[:, 1]) + .04; low = np.minimum(r, least[i, j] - np.where(own, .014, .007)); move = trunk & (low < r) & (least[i, j] < 9) & (r - low < .09); P2 = P.copy(); P2[move] = place(th[move], h[move], np.maximum(low[move], .06))
+    held = np.interp(np.degrees(th), HELD[:, 0], HELD[:, 1]) + .04; low = np.minimum(r, least[i, j] - np.where(own | (np.abs(th - 1.5) < .5), .016, .007)); move = trunk & (low < r) & (least[i, j] < 9) & (r - low < .09); P2 = P.copy(); P2[move] = place(th[move], h[move], np.maximum(low[move], .06))
     pokes = own & cover[i, j] & (r > least[i, j] - .010) & ~move; gone = (ends[F].max(1) > .02) | red & (pokes[F].any(1) | (h[F].max(1) > 1.50)) | red & deep[i, j][F].all(1) | red & (P[F][:, :, 1].max(1) < 1.095) | (trunk[F].all(1) & deep[i, j][F].all(1) & (h[F].min(1) > held[F].max(1)) & (upper[F].max(1) < .5))
     # At the neck there are scraps of it that go with his head, and would come up through the cloth when he looks round.
     side = (P[F][:, :, 0].min(1) > .03) & (P[F][:, :, 1].max(1) < 1.54); under = (cover[i, j] & ((r < least[i, j] + .002) | move))[F]; gone |= side & (under.all(1) & deep[i, j][F].all(1) | under.any(1) & (look[:, 0] > 1.5 * look[:, 1])); gone |= (look[:, 0] > 1.6 * look[:, 1]) & (robe[F].max(1) < .02) & (hands[F].max(1) < .02) & (share('hair_', 'face_')[F].max(1) < .3) & (P[F][:, :, 0].mean(1) > .02) & (P[F][:, :, 1].min(1) > 1.09) & (P[F][:, :, 1].max(1) < 1.56) & cover[i, j][F].any(1)
@@ -261,7 +261,7 @@ def weave(source, target, level, pictures, end='webp'):
             if n in kinds: q = list(kinds).index(n); W[:, spine] += W[:, q] * (1 - k); W[:, q] *= k
         W = W / W.sum(1, keepdims=True)
         # Under his right arm the cloth goes a part of the way with it: left behind, its folds would come out through the sleeve that swings back.
-        if arm and 'RightArm' in kinds: th, h, _ = cap(X.reshape(-1, 3)); k = (.34 * ease(np.degrees(th), 5, 62) * (1 - ease(np.degrees(th), 66, 92)) * ease(h, 1.12, 1.26))[:, None]; W = W * (1 - k); W[:, list(kinds).index('RightArm')] += k[:, 0]
+        if arm and 'RightArm' in kinds: th, h, _ = cap(X.reshape(-1, 3)); k = (.38 * ease(np.degrees(th), 5, 62) * (1 - ease(np.degrees(th), 66, 92)) * ease(h, 1.06, 1.20))[:, None]; W = W * (1 - k); W[:, list(kinds).index('RightArm')] += k[:, 0]
         W = W.reshape(*grid, -1)
         for _ in range(int(3 * (across / 4) ** 2) + 1): W = np.pad(W, ((1, 1), (1, 1), (0, 0)), mode='edge'); W = (W[1:-1, 1:-1] * 2 + W[:-2, 1:-1] + W[2:, 1:-1] + W[1:-1, :-2] + W[1:-1, 2:]) / 6
         return W
