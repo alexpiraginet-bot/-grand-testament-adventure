@@ -393,13 +393,12 @@ public final class GameSimulation {
         let calling = Calling(world, catalog: people?.catalog, .init(
             floor: { world.floor($0, $1) }, bed: { world.terrain.heightAt($0, $1) }, wave: { [unowned self] in self.waterHeight($0, $1) },
             move: { physics.moveBody($0, dx: $1, dz: $2, feetY: $3, grounded: true) },
-            isBlocked: { [unowned self] x, z in physics.blocked(x, z) || world.quay?.occupied(x, z) == true || self.region?.blocked(x, z, self.ride) == true || self.calling?.boat.holds(x, z) == true },
+            isBlocked: { [unowned self] x, z in physics.blocked(x, z) || world.quay?.occupied(x, z) == true || self.region?.blocked(x, z, self.ride) == true || self.calling?.boats.contains { $0.holds(x, z) } == true },
             chop: { [swell] in swell.chop },
             others: { p in crowd?.near.prefix(24).compactMap { squared($0.pos, p) < 1.4 ? $0.pos : nil } ?? [] }))
         calling.strike = { [unowned self] in self.touches.append(($0, $1, $2, $3)) }
         // The hull stops his feet and the camera, as those at the piers do.
-        physics.addBody(calling.boat.solid)
-        physics.addScreen(calling.boat.solid)
+        for b in calling.boats { physics.addBody(b.solid); physics.addScreen(b.solid) }
         self.calling = calling
     }
 
@@ -463,7 +462,7 @@ public final class GameSimulation {
 
     public func canStand(_ p: Vec2) -> Bool {
         p.x.isFinite && p.z.isFinite && world.terrain.inside(p.x, p.z, margin: Self.margin) && !world.physics.blocked(p.x, p.z)
-            && world.quay?.occupied(p.x, p.z) != true && world.quay?.hull(p.x, p.z, from: p) != true && region?.blocked(p.x, p.z, ride) != true && calling?.boat.holds(p.x, p.z) != true
+            && world.quay?.occupied(p.x, p.z) != true && world.quay?.hull(p.x, p.z, from: p) != true && region?.blocked(p.x, p.z, ride) != true && calling?.boats.contains { $0.holds(p.x, p.z) } != true
     }
 
     public func begin() { _ = missions.start() }

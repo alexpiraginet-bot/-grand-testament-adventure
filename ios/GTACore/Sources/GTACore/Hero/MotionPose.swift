@@ -53,6 +53,8 @@ public struct HeroMotion {
     /// The speed that he is after, where somebody knows it. Otherwise it is guessed from how he gains speed.
     public var aim: Double?
     public var swim = 0.0, stroke = 0.0, depth = 0.0
+    /// 0…1 how far he bends over work in the water, and whether he looks up from it at somebody.
+    public var stoop = 0.0, looksUp = false
     public var air = 0.0, vy = 0.0, land = 0.0, stumble = 0.0
     /// What pulls him down while he is in the air.
     public var gravity = Motion.gravity

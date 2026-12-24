@@ -19,7 +19,8 @@ public final class Calling {
     struct Hero { var pos: Vec2, y, heading: Double, isWalking: Bool }
 
     public private(set) var friends: [Disciple] = []
-    public let boat: ZebedeeBoat
+    public let boat: ZebedeeBoat, own: ZebedeeBoat
+    var boats: [ZebedeeBoat] { [boat, own] }
     let shallows: CallingStage, beach: CallingStage
     let ground: Ground
     private let family: BoatFamily?
@@ -39,6 +40,8 @@ public final class Calling {
         func stage(_ p: [Double]) -> CallingStage { let at = WorldMeta.point(p); return CallingStage(world.terrain, at: at, tangent: meta.shoreline(at: at)) }
         (shallows, beach) = (stage(points.simao), stage(points.barco_margem))
         boat = ZebedeeBoat(world.terrain, beach)
+        // Its bow out in the lake towards the two, clear of the net.
+        own = ZebedeeBoat(world.terrain, shallows, aside: 6.3, turn: .pi + 0.54)
         family = catalog.map { BoatFamily($0) }
     }
 
@@ -216,9 +219,11 @@ public final class Calling {
         switch d.name {
         case .simao:
             d.gesture = round.thrower
+            (d.stoop, d.looksUp) = (round.stoop, round.clock > CastRound.hold && round.clock < CastRound.pull)
             d.turn(to: GTACore.heading(from: d.pos, to: target) + round.windup, rate: round.clock > CastRound.hold && round.clock < CastRound.thrown ? 16 : 6, dt)
         case .andre:
             d.gesture = round.helper
+            (d.stoop, d.looksUp) = (round.helperStoop, round.clock < CastRound.landed)
             d.turn(to: GTACore.heading(from: d.pos, to: target) - 0.12, rate: 4, dt)
         case .tiago, .joao:
             // Both draw a mesh together, look and draw the next one.
@@ -232,6 +237,9 @@ public final class Calling {
         d.duty = .called(age)
         let delay: [Disciple.Name: Double] = [.simao: 0.3, .andre: 0.48, .tiago: 0.34, .joao: 0.62], late = delay[d.name]!
         let inBoat = Self.berth[d.name] != nil
+        d.looksUp = age > late * 0.6
+        // The head comes up first. Then he drops the net where he is and goes off out of his bent knees.
+        if !inBoat, age > late { d.stoop = max(d.stoop, 0.8) }
         if age > late { d.turn(to: GTACore.heading(from: d.pos, to: hero.pos), rate: 6.5, dt) }
         if age > late + 0.35 {
             d.gesture = nil
@@ -271,8 +279,8 @@ public final class Calling {
             d.turn(to: GTACore.heading(from: d.pos, to: hero.pos), rate: 6, dt)
             if !isLine { d.duty = .following; d.crumb = trail.last }
         } else {
-            // As fast as the space to stop allows.
-            let v = min(4.35, (2 * 4.6 * max(0, gap - 0.2)).squareRoot() + 0.25)
+            // As fast as the space before him allows: the last steps he walks, as somebody who has arrived.
+            let walk = 1.45, near = 1.35, v = gap > near ? min(4.35, (walk * walk + 2 * 4.2 * (gap - near)).squareRoot()) : min(walk, (2 * 1.9 * max(0, gap - 0.2)).squareRoot() + 0.25)
             d.steer(Vec2((goal.x - d.pos.x) / gap * v, (goal.z - d.pos.z) / gap * v), grip: 7, dt)
         }
         step(d, dt)
@@ -428,8 +436,8 @@ public final class Calling {
     public struct Picture {
         /// The net that Simão throws, for the piece with a skeleton.
         public var cast: SoftCast?
-        public var nets: [CordSegment] = [], foam: [BoatWake.Vertex] = [], drops: [SceneryInstance] = [], people: [DrawnPerson] = []
-        public var boat: BoatPose?
+        public var nets: [CordSegment] = [], foam: [BoatWake.Vertex] = [], lace: [BoatWake.Vertex] = [], spray: [WaterPuff] = [], drops: [SceneryInstance] = [], people: [DrawnPerson] = []
+        public var boats: [BoatPose] = []
         /// The 31 joints of each of the people.
         public var joints: [Int: [Mat4]] = [:]
     }
@@ -437,7 +445,7 @@ public final class Calling {
     /// `net` is the piece with a skeleton. Without it the net is woven of threads.
     public func picture(eye: Vec2, fine: Bool, net: SoftPiece? = nil) -> Picture {
         var p = Picture()
-        if distance(eye, Vec2(boat.pose.x, boat.pose.z)) < 240 { p.boat = boat.pose }
+        for b in [boat, own] where distance(eye, Vec2(b.pose.x, b.pose.z)) < 240 { p.boats.append(b.pose) }
         if let simao = self[.simao], distance(eye, target) < 90 {
             let f = form(simao), grip = simao.body.points.grip
             if let net {
@@ -457,7 +465,10 @@ public final class Calling {
             p.foam += splash.foam(surface: ground.wave)
             p.drops += splash.droplets(surface: ground.wave)
         }
-        for d in friends where distance(d.pos, eye) < 60 { p.foam += d.wake.foam; p.drops += d.wake.droplets }
+        for d in friends where distance(d.pos, eye) < 60 {
+            p.foam += d.wake.foam; p.drops += d.wake.droplets
+            p.lace += d.wake.lace; p.spray += d.wake.spray
+        }
         if let family {
             p.nets += family.net(boat, beach, time: time, fine: fine, brothers: friends, eye: eye)
             p.people = family.drawn

@@ -1280,6 +1280,62 @@ fragment float4 wakeFragment(WakeVaryings in [[stage_in]], constant Frame &f [[b
     return float4(withFog(texel.rgb * light.rgb * (1 - in.shade), in.world, f), alpha);
 }
 
+// MARK: Feet in the water (GTACore/Shore/FootSplash.swift)
+
+/// Foam that lies on the lake: as it gets thinner its bubbles go first and the strands between them stay longest.
+fragment float4 laceFragment(WakeVaryings in [[stage_in]], constant Frame &f [[buffer(1)]], constant float4 &light [[buffer(2)]],
+                             texture2d<float> foam [[texture(0)]]) {
+    float4 texel = foam.sample(repeatSampler, in.uv);
+    float left = saturate(in.strength), alpha = smoothstep(0.92f - 0.92f * left, 1.22f - 0.82f * left, texel.a) * min(left * 2.4f, 0.94f);
+    if (alpha < 0.0039f) discard_fragment();
+    return float4(withFog(texel.rgb * light.rgb, in.world, f), alpha);
+}
+
+struct WaterPuff {
+    packed_float3 at;
+    float size;
+    packed_float3 way;       // metres a second
+    float look;              // a number of its own, and behind the point how thick it still is
+};
+
+struct SprayVaryings {
+    float4 position [[position]];
+    float3 world;
+    float2 uv;
+    float thick, seed;
+};
+
+/// Drawn out along the way that it flies.
+vertex SprayVaryings sprayVertex(uint id [[vertex_id]], uint instance [[instance_id]], const device WaterPuff *puffs [[buffer(0)]], constant Frame &f [[buffer(1)]]) {
+    const float2 corners[6] = { float2(-1, -1), float2(1, -1), float2(-1, 1), float2(-1, 1), float2(1, -1), float2(1, 1) };
+    float3 right = normalize(f.right.xyz), up = normalize(f.up.xyz), way = float3(puffs[instance].way);
+    float2 q = corners[id], flat = float2(dot(way, right), dot(way, up));
+    float fast = length(flat);
+    float2 along = fast > 0.05f ? flat / fast : float2(0, 1), across = float2(along.y, -along.x);
+    float2 o = (along * q.y * (1 + min(fast * 0.42f, 1.5f)) + across * q.x) * puffs[instance].size;
+    SprayVaryings out;
+    out.world = float3(puffs[instance].at) + right * o.x + up * o.y;
+    out.position = seen(out.world, f);
+    out.uv = q;
+    out.thick = fract(puffs[instance].look);
+    out.seed = floor(puffs[instance].look);
+    return out;
+}
+
+/// Torn sheets of water that become mist, with single drops in it.
+fragment float4 sprayFragment(SprayVaryings in [[stage_in]], constant Frame &f [[buffer(1)]], constant float4 &light [[buffer(2)]]) {
+    float body = 1 - dot(in.uv, in.uv);
+    if (body <= 0) discard_fragment();
+    float2 p = float2(in.uv.x * 2.6f + in.seed * 7.31f, in.uv.y * 1.5f - in.seed * 3.17f);
+    float torn = noise(p) * 0.62f + noise(p * 3.1f + 5.7f) * 0.38f;
+    float mist = smoothstep(0.28f, 0.95f, torn + 0.5f * body - 0.34f * (1 - in.thick)) * body;
+    float2 cell = float2(in.uv.x * 7 + in.seed, in.uv.y * 4.5f), middle = floor(cell) + 0.5f;
+    float pick = hash(middle + in.seed), drop = pick > 0.72f ? smoothstep(0.32f, 0.1f, length(cell - middle)) * body : 0.0f;
+    float alpha = saturate(mist * 0.85f + drop * 0.7f) * saturate(in.thick * 1.6f);
+    if (alpha < 0.0039f) discard_fragment();
+    return float4(withFog(light.rgb * float3(0.93f, 0.97f, 0.97f), in.world, f), alpha);
+}
+
 // MARK: Glow of the lamps (GTACore/Hearths.swift)
 
 struct Halo {

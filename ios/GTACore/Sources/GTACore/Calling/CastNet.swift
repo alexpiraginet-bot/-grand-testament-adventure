@@ -125,6 +125,13 @@ struct CastRound {
         let k = smoothstep(clock, Self.landed + 0.7, Self.pull)
         return clock < Self.pull ? HandGesture(reach: 0.62 * k, lift: 0.22 * k) : hauling(.pi)
     }
+    /// How far the thrower bends: over the net that he gathers, upright to throw it, and low over the line and the net that he hauls in.
+    var stoop: Double {
+        let gathers = 0.55 * (1 - smoothstep(clock, 0.9, Self.hold)), hauls = smoothstep(clock, Self.landed + 0.5, Self.pull + 0.4)
+        return max(gathers, hauls * mix(0.55, 1, 1 - smoothstep(clock, Self.gathered, Self.whole)))
+    }
+    /// The other one stands ready with his knees bent, and hauls as low.
+    var helperStoop: Double { mix(0.4, 0.95, smoothstep(clock, Self.landed + 0.3, Self.pull)) - 0.5 * smoothstep(clock, Self.gathered, Self.whole) }
     private func hauling(_ phase: Double) -> HandGesture {
         let k = 1 - smoothstep(clock, Self.gathered, Self.whole), beat = 2 * .pi * (clock - Self.pull) / 1.1 + phase
         return HandGesture(reach: mix(0.34, 0.6 + 0.26 * cos(beat), k), lift: mix(0.2, 0.17 + 0.3 * pow(sin(beat / 2), 2), k))
