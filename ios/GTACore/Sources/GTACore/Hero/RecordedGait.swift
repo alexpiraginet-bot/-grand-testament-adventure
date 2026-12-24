@@ -233,7 +233,10 @@ final class RecordedGait {
         var chest = Rotation3()
         for (part, lean) in Self.trunk {
             let i = part.rawValue, rest = fit.atRest(part), m = Rotation3(part: mean[i]) * rest, goal = Rotation3.aroundX(lean * degrees.radians).slerp(to: Rotation3(part: held[i]) * rest, own.trunk)
-            turns[i] = (Rotation3(part: turns[i]) * m.inverse * goal).normalized.part
+            var off = Rotation3(part: turns[i]) * m.inverse
+            // The runners were filmed without anywhere to look at. He keeps his eyes on where he goes.
+            if part == .head, isRunning { off = off.slerp(to: Rotation3(), bearing == .command ? 0.55 : 0.35) }
+            turns[i] = (off * goal).normalized.part
             if part == .chest { chest = goal * m.inverse }
         }
         // The arms of who runs stay as they were recorded, bent at the elbow, each ahead with the other leg. They hang from the ribs, and by as much as
