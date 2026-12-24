@@ -52,6 +52,9 @@ struct StandingArm {
             }
             digits.append(row)
         }
+        // One body has the names of the four fingers the other way round on one hand. The index is the one beside the thumb.
+        let thumb = digits[4][1].point
+        if digits[0][0].point.distance(to: thumb) > digits[3][0].point.distance(to: thumb) { digits[0...3].reverse() }
         let a = lower.point - upper.point, b = hand.point - lower.point
         self.side = side
         self.shoulder = shoulder; self.upper = upper; self.lower = lower; self.hand = hand

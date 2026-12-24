@@ -67,4 +67,17 @@ final class RestingPoseTests: XCTestCase {
         let jesus = try HeroWalkTests.body("jesus-medio", .upright, .command)
         XCTAssertNil(jesus.resting)
     }
+
+    /// Whatever the fingers are called, the thumb is beside the index, and the palms of a waiting man look at his thighs.
+    func testThePalmsOfWaitingMenLookInward() throws {
+        for man in HeroWalkTests.men {
+            let body = try HeroWalkTests.body(man.0, man.1, man.2), figure = StandingFigure(body.rig)
+            for side in [-1.0, 1] {
+                let arm = try XCTUnwrap(StandingArm(figure, side: side)), name = side > 0 ? "Right" : "Left"
+                let named = try XCTUnwrap(body.rig[name + "HandIndex1"]) === arm.digits[0][0].joint
+                XCTAssertLessThan(arm.digits[0][0].point.distance(to: arm.digits[4][1].point), arm.digits[3][0].point.distance(to: arm.digits[4][1].point), man.0)
+                print("DEDOS", man.0, name, named ? "na ordem dos nomes" : "com os nomes trocados")
+            }
+        }
+    }
 }

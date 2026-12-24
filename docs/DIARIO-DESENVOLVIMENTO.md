@@ -2018,6 +2018,8 @@ parece vazio nas partes sem povo. Imagens: prévia neste PC. Em iPhone físico: 
   cinto, uma mão sobre a outra, a mão no manto, os braços soltos. O olhar passeia, o peso fica numa perna e o quadril acompanha. As mãos seguem a roupa do corpo de cada um, medida na malha.
   Jesus não usa isto: continua ereto, em postura de comando.
 - **Tentativa rejeitada:** Tiago com a mão no peito. Na foto a mão pairava longe da roupa e parecia continência; ele ficou com as mãos juntas.
+- **Defeito achado pela suíte, não pela foto:** em quatro mãos de três discípulos (as duas de André, a esquerda de Simão e a de João) os ossos dos dedos têm os nomes ao contrário, do mínimo
+  ao indicador. A palma era calculada para o lado errado. Agora o indicador é o dedo ao lado do polegar, seja qual for o nome.
 - **Quem passa na frente:** um morador entre a câmera e Jesus agora some aos poucos em toda a distância até ele, e não só perto da lente. Quem fala com Jesus continua visível.
 - **A sinagoga no sábado:** os bancos tinham 12 pessoas e o salão parecia vazio. Agora são 52, em duas fileiras e três paredes, e 67 pessoas na sala. Os lugares de que a cena precisa ficam livres.
 
