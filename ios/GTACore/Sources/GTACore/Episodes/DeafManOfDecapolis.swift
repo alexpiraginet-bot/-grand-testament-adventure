@@ -19,12 +19,13 @@ final class DeafManOfDecapolis: EpisodeScene {
         guard let man else { return }
         switch step.id {
         case "chamar": crowd?.watches = .person(man)
+        case "volta": for d in game.calling?.present ?? [] { d.errand = nil }
         case "aparte":
             if isSudden { near(man, 1.7) }
             isCalled = true
             if isWaited { crowd?.rest() } else { crowd?.pace = 1.6; crowd?.follow(man) }
         case "ouvidos", "lingua", "ceu", "ouvir":
-            if isSudden { near(man, 1.1) }
+            if isSudden { near(man, 1.1); stay() }
             man.stop()
             (man.faces, man.watches) = (.hero, .hero)
         case "silencio":
@@ -40,6 +41,11 @@ final class DeafManOfDecapolis: EpisodeScene {
         for (kind, name) in [(ObjectKind.sack, "fardo-1"), (.basket, "fardo-2"), (.basket, "fardo-3"), (.jar, "fardo-4")] {
             if let at = play.place(name), let i = game.objects?.bring(kind, to: at, y: game.world.floor(at.x, at.z), but: game.hero.pos) { things.append(i) }
         }
+    }
+    /// The four wait with the crowd, too.
+    private func stay() {
+        guard let home = play.place("diante") else { return }
+        for (i, d) in (game.calling?.present ?? []).enumerated() { d.errand = Errand(.walk(to: stage.ground.standing(near: Vec2(home.x - 9 - 1.1 * Double(i % 2), home.z + 5 + 1.2 * Double(i))), pace: 1.6, facing: nil)) }
     }
     private func near(_ man: StagedPerson, _ d: Double) {
         let h = game.hero, at = stage.ground.standing(near: Vec2(h.pos.x + sin(h.heading) * d, h.pos.z - cos(h.heading) * d))
@@ -123,6 +129,7 @@ final class DeafManOfDecapolis: EpisodeScene {
         } else if let near = nearest, let crowd {
             play.set("esperam", "sim")
             trouble = nil
+            stay()
             crowd.rest()
             crowd.watches = .hero
             for p in crowd.members { p.stop() }
@@ -168,6 +175,7 @@ final class DeafManOfDecapolis: EpisodeScene {
     }
     override func closed() {
         for i in things { game.objects?.putAway(i) }
+        for d in game.calling?.present ?? [] { d.errand = nil }
         things = []
     }
 }
