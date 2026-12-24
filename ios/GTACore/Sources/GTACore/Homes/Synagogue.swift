@@ -174,6 +174,14 @@ public struct Hall: Sendable {
         let long = stepRun * Double(steps.count) / 2, p = at(0, plan.d / 2 + long + 0.5)
         return [Footprint(x: plan.x, z: plan.z, hx: plan.w / 2 + 0.25, hz: plan.d / 2 + 0.25, rot: plan.rot), Footprint(x: p.x, z: p.z, hx: Self.stepWide / 2 + 0.3, hz: long + 0.6, rot: plan.rot)]
     }
+    /// Whether something grew where one of them stands now, or a hand's breadth beside its walls: that is gone.
+    static func cover(of halls: [Hall]) -> (Vec2) -> Bool {
+        let grounds = halls.flatMap(\.footprint)
+        return { p in grounds.contains { b in
+            let q = localPoint(b, p.x, p.z)
+            return abs(q.x) < b.hx + 0.3 && abs(q.z) < b.hz + 0.3
+        } }
+    }
 
     // MARK: Its picture
 

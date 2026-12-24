@@ -18,12 +18,13 @@ public struct PlantBed: Sendable {
 extension Dressing {
     /// The place and the size of every plant, and the beds in that order. The neighbours of a bed are shuffled, so that any first part
     /// of them is spread over all of it: from afar fewer are drawn.
-    /// `file`: the shrubs of the web version, whose places the wild plants take.
+    /// `file`: the shrubs of the web version, whose places the wild plants take, except where a synagogue stands now.
     public func planted(_ file: SceneryFile? = nil) -> (plants: [SIMD4<Float>], beds: [PlantBed]) {
         struct Cell: Hashable { let kind, x, z: Int }
         var cells: [Cell: [SIMD4<Float>]] = [:]
+        let isUnder = Hall.cover(of: halls)
         for (kind, list) in plants.merging(file.map(Self.shrubs) ?? [:], uniquingKeysWith: +) {
-            for p in list { cells[Cell(kind: kind.rawValue, x: Int((p.x / 14).rounded(.down)), z: Int((p.z / 14).rounded(.down))), default: []].append(p) }
+            for p in list where !isUnder(Vec2(Double(p.x), Double(p.z))) { cells[Cell(kind: kind.rawValue, x: Int((p.x / 14).rounded(.down)), z: Int((p.z / 14).rounded(.down))), default: []].append(p) }
         }
         var all: [SIMD4<Float>] = [], beds: [PlantBed] = []
         for (cell, own) in cells.sorted(by: { ($0.key.kind, $0.key.x, $0.key.z) < ($1.key.kind, $1.key.x, $1.key.z) }) {
