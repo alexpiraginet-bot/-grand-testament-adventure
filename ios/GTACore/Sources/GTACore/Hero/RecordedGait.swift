@@ -139,7 +139,7 @@ final class RecordedGait {
             turn(&running, .hips, -twist)
             turn(&running, .waist, 1.1 * twist)
             let fast = fit.body(running)
-            let calm = fit.body(jog.pose(0, swing: 0)), other = upright(fast.turns, calm.turns, leaning: 8)
+            let calm = fit.body(jog.pose(0, swing: 0)), other = upright(fast.turns, calm.turns, leaning: bearing == .command ? 3 : 8)
             for i in turns.indices { turns[i] = turns[i].slerp(to: other[i], run) }
             body.pelvis = body.pelvis.mixed(with: fast.pelvis, run)
         }
