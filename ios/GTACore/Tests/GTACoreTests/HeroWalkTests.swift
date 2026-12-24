@@ -218,6 +218,27 @@ final class HeroWalkTests: XCTestCase {
         }
     }
 
+    /// One of the recordings nods over one leg only. Nobody here may, and he stays upright also in a run.
+    func testTheTrunkDoesNotNod() throws {
+        for man in Self.men {
+            for v in [1.45, 1.9, 5.2] {
+                var (body, s) = try standing(man)
+                _ = Self.film(body, seconds: 2, state: &s) { _ in (v, 0) }
+                var leans: [Double] = []
+                for _ in 0..<130 {
+                    s.motion.speed = v
+                    s.position.z -= v / 60
+                    body.update(1 / 60, s)
+                    body.rig.root.refresh()
+                    let back = body.rig["Neck"]!.world.position - body.rig["Hips"]!.world.position
+                    leans.append(atan2(-back.z, back.y) * 180 / .pi)
+                }
+                XCTAssertLessThan(leans.max()! - leans.min()!, 6, "\(man.0) \(v)")
+                XCTAssertLessThan(leans.max()!, man.2 == .command ? 7 : 15, "\(man.0) \(v)")
+            }
+        }
+    }
+
     func testTheStickRestsOnACalmWalk() {
         let w = Weight()
         XCTAssertEqual(w.walking(0), 0, accuracy: 1e-9)
