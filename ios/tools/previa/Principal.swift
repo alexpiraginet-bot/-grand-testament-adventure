@@ -27,7 +27,7 @@ import SwiftUI
         var camera: [[Double]]?
         /// The marks of the camera are measured from him, in the axes of the world.
         var presa: Bool?
-        /// What the player does: time from the first picture on, less than zero before it, stick to the right and forward, and 1 to run.
+        /// What the player does: time from the first picture on, less than zero before it, stick to the right and forward, 1 to run, and 1 to press the other button once.
         var passos: [[Double]]?
         /// False shows the steps of the web version, without mass.
         var peso: Bool?
@@ -70,7 +70,7 @@ import SwiftUI
         let renderer: AnyObject = try model.temple != nil ? model.temple!.renderer(in: view) : model.renderer(in: view)
         if model.stage == .start { model.begin() }
         if shot.peso == false { model.game?.hasWeight = false }
-        var filmed = 0.0
+        var filmed = 0.0, pressed = -1
         if let marks = shot.camera, let world = model.game?.world {
             // The heights are over the ground of the marks, so that the way between them stays smooth.
             let isHeld = shot.presa == true
@@ -95,8 +95,9 @@ import SwiftUI
                 if i == n - 1 && k > 0 { filmed = Double(k) * (shot.intervalo ?? 0.5) }
                 if let walk = shot.andar { model.input.moveX = walk[0]; model.input.moveY = walk[1] }
                 let clock = k == 0 ? Double(i - n) * step : Double(k - 1) * (shot.intervalo ?? 0.5) + Double(i) * step
-                if let now = shot.passos?.last(where: { $0[0] <= clock }) {
+                if let i = shot.passos?.lastIndex(where: { $0[0] <= clock }), let now = shot.passos?[i] {
                     model.input.moveX = now[1]; model.input.moveY = now[2]; model.input.run = now[3] > 0
+                    if now.count > 4, now[4] > 0, pressed != i { model.input.jump = true; pressed = i }
                 }
                 if let turn = shot.olhar, i < 10 { model.input.lookX = turn[0] / 10; model.input.lookY = turn[1] / 10 }
                 view.delegate?.draw(in: view)
