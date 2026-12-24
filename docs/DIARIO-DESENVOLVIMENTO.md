@@ -2001,3 +2001,24 @@ Os seis ramos pedidos (`ios-fases-a`, `ios-fases-b`, `ios-fases-c`, `ios-curas`,
 
 **Limites:** ninguém jogou isto com o dedo; menus e telas finais só tiveram os tipos conferidos; na chuva, a cena do surdo é escura longe do rosto dele; o salão da sinagoga
 parece vazio nas partes sem povo. Imagens: prévia neste PC. Em iPhone físico: **sem medição**. Horas e tokens: **sem medição**.
+
+## 24/12/2026 · iPhone em Swift: a túnica de quem monta, o jeito de esperar dos quatro e a sinagoga cheia (Claude, ramo `claude/ios-missoes`)
+
+**Resultados do Mac do GitHub** (`macos-26`, Xcode 26.6, simulador de iPhone):
+
+- `a735531`: aprovado, 572 testes e 55 pulados (execução 51551834638). Traz a queda de quem ficava perto da banca à noite; não usar.
+- `59c83f4`: aprovado, 576 testes e 57 pulados, os quatro testes de toque passaram (execução 51559638940). **É o ponto estável enviado.** Tem um defeito visível conhecido: em
+  cerca de uma montaria em três, a túnica fica presa na cintura.
+
+**O que mudou depois dele:**
+
+- **A túnica de quem monta:** a perna, ao passar por cima da sela, puxava a saia para dentro do quadril. Em 12 de 32 montarias Jesus cavalgava de pernas nuas; agora em nenhuma das 32.
+  A primeira correção, conferida em uma foto só, parecia boa e não bastava: o defeito dependia do lado e do passo em que ele montava.
+- **O jeito de esperar dos quatro:** parados, Simão, André, Tiago e João ficavam iguais, de braços abertos e palmas para a frente. Agora cada um tem os seus hábitos: a mão no
+  cinto, uma mão sobre a outra, a mão no manto, os braços soltos. O olhar passeia, o peso fica numa perna e o quadril acompanha. As mãos seguem a roupa do corpo de cada um, medida na malha.
+  Jesus não usa isto: continua ereto, em postura de comando.
+- **Tentativa rejeitada:** Tiago com a mão no peito. Na foto a mão pairava longe da roupa e parecia continência; ele ficou com as mãos juntas.
+- **Quem passa na frente:** um morador entre a câmera e Jesus agora some aos poucos em toda a distância até ele, e não só perto da lente. Quem fala com Jesus continua visível.
+- **A sinagoga no sábado:** os bancos tinham 12 pessoas e o salão parecia vazio. Agora são 52, em duas fileiras e três paredes, e 67 pessoas na sala. Os lugares de que a cena precisa ficam livres.
+
+**Verificação neste PC:** commit `19bf79b`, conferência completa: 118 classes, 623 aprovados, nenhum reprovado.

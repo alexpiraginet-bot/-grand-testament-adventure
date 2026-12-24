@@ -11,7 +11,15 @@ final class SabbathInTheHallTests: XCTestCase {
     func testItGoesOnWhereHeLeftIt() throws {
         let memory = PhoneMemory(), first = try MissionPlayer("mc-sinagoga", step: 3, memory: memory)
         XCTAssertEqual(first.play.step.id, "ensinar")
-        XCTAssertEqual((first.g.stage?.people ?? []).map(\.name).filter { $0.contains("banco#") }.count, 12, "\((first.g.stage?.people ?? []).map(\.name))")
+        let seated = (first.g.stage?.people ?? []).filter { $0.name.contains("banco#") }
+        // The benches are full, nobody sits in the lap of another, and nobody where the scene needs the room.
+        XCTAssertGreaterThan(seated.count, 44)
+        XCTAssertLessThan(seated.count, 66)
+        for (i, a) in seated.enumerated() {
+            for b in seated[(i + 1)...] { XCTAssertGreaterThan(distance(a.pos, b.pos), abs(a.y - b.y) > 0.2 ? 0.4 : 0.66, "\(a.name) \(b.name)") }
+            for o in first.g.stage?.people ?? [] where !o.name.contains("banco#") { XCTAssertGreaterThan(distance(a.pos, o.pos), 0.6, "\(a.name) \(o.name)") }
+        }
+        print("BANCOS", seated.count, "sentados,", first.g.stage?.people.count ?? 0, "ao todo")
         try teach(first, "Ensinar os da frente", "diante-da-mesa", 1)
         try teach(first, "Ensinar perto do ancião", "coluna-do-anciao", 2)
 
@@ -19,7 +27,7 @@ final class SabbathInTheHallTests: XCTestCase {
         XCTAssertEqual(p.play.step.id, "ensinar")
         XCTAssertEqual(p.play.fact("ouviram"), "frente anciao")
         XCTAssertGreaterThan(p.who("homem").tremble, 0.6)
-        XCTAssertEqual(p.g.stage?.people.filter { $0.name.contains("banco#") }.count, 12)
+        XCTAssertEqual(p.g.stage?.people.filter { $0.name.contains("banco#") }.count, seated.count)
         try teach(p, "Ensinar os que estão de pé", "perto-da-porta", 3)
         XCTAssertTrue(p.reach("grito"), p.where)
         try fromTheCry(p)

@@ -334,8 +334,8 @@ struct FrameState {
 
     private func write(_ s: FrameState) {
         let street = s.people, crew = s.crew, yards = s.region?.yards
-        let all = s.stage.people + (s.calling?.people ?? []) + (crew?.drawn ?? []) + (yards?.people ?? []) + street.drawn
-        people.write(all.clear(of: s.camera), bread: s.bread, frame: index) { id in
+        let own = s.stage.people + (s.calling?.people ?? []) + (crew?.drawn ?? []) + (yards?.people ?? [])
+        people.write(own.clear(of: s.camera) + street.drawn.clear(of: s.camera, passes: true), bread: s.bread, frame: index) { id in
             if let joints = s.stage.joints[id] ?? s.calling?.joints[id] { return joints }
             return (id < 0 ? crew?.joints(of: id) : id >= LakeQuays.firstPerson ? yards?.joints(of: id) : street.joints(of: id)) ?? []
         }

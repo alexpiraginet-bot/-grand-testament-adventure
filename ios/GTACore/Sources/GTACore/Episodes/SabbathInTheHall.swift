@@ -10,10 +10,6 @@ final class SabbathInTheHall: EpisodeScene {
         ("anciao", "Ensinar perto do ancião", "coluna-do-anciao", "anciao", "Ouvi cada palavra. Faz anos que eu venho aqui e só finjo que ouço."),
         ("fundo", "Ensinar os que estão de pé", "perto-da-porta", "pai", "Meu filho está pior hoje. Fique longe dele, por favor. Ele não faz por mal."),
     ]
-    /// Along the benches of the walls, in metres of the hall: across, along, and the row.
-    private static let seats: [(u: Double, v: Double, row: Int)] = [
-        (-5.72, -4.6, 0), (-5.72, -3.5, 0), (-6.15, -2.5, 1), (-5.72, 2.4, 0), (5.72, -5.0, 0), (5.72, -3.9, 0), (6.15, -2.9, 1), (5.72, 0.9, 0), (5.72, 2.1, 0), (6.15, 3.1, 1), (-2.6, -7.12, 0), (3.6, -7.12, 0),
-    ]
     /// Who came later stands on both sides of the way in.
     private static let rows = [Vec2(-1.9, 2.6), Vec2(1.9, 2.9), Vec2(-2.2, 3.7), Vec2(2.3, 4.0), Vec2(-1.8, 4.8), Vec2(2.0, 5.2), Vec2(-2.6, 5.9), Vec2(2.7, 6.3), Vec2(-1.7, 6.4)]
 
@@ -63,17 +59,7 @@ final class SabbathInTheHall: EpisodeScene {
 
     // MARK: Who is there
 
-    private func fillBenches() {
-        guard let hall else { return }
-        func sit(_ name: String, _ look: StageLook, _ u: Double, _ v: Double, row: Int) {
-            let p = hall.at(u, v), local: Double = v < -6.5 ? .pi : u < 0 ? .pi / 2 : -.pi / 2
-            // The upper row has its feet on the lower bench.
-            let y = game.world.floor(p.x, p.z) + (row == 1 ? Hall.seats[0].top : 0)
-            let who = stage.enter(play.full(name), look, at: p, y: y, heading: local - hall.plan.rot, .seated(Hall.seats[0].top), .rest)
-            who?.watches = .hero
-        }
-        for (i, s) in Self.seats.enumerated() { sit("banco#\(i + 1)", i % 5 == 3 ? .old(i) : i % 3 == 1 ? .woman(i + 2) : .man(i + 1), s.u, s.v, row: s.row) }
-    }
+    private func fillBenches() { if let hall { seatNeighbours(hall) } }
 
     /// The last families walk up the street in front of him.
     private func street() {

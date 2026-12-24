@@ -9,10 +9,6 @@ final class WitheredHand: EpisodeScene {
     /// The wall of the yard that he works on, east of the synagogue: the middle of each two metres, and the end that is not built yet.
     static let wall = [Vec2(-47.5, 174.6), Vec2(-47.5, 176.6), Vec2(-47.5, 178.6)]
     static let silent = ["calado-1", "calado-2", "calado-3"]
-    /// Who sits on the other benches, in metres of the hall: across, along, and the row.
-    private static let seats: [(u: Double, v: Double, row: Int)] = [
-        (-6.15, -4.7, 1), (-5.72, -1.7, 0), (-6.15, 2.2, 1), (-5.72, 4.6, 0), (5.72, -4.9, 0), (6.15, -2.0, 1), (5.72, 1.9, 0), (6.15, 4.3, 1), (3.5, -7.12, 0), (-0.6, -7.12, 0),
-    ]
     /// What the three do instead of an answer.
     private static let replies = [
         "calado-1": "Ele abre a boca para responder. Não responde.",
@@ -64,16 +60,7 @@ final class WitheredHand: EpisodeScene {
 
     private var listeners: [StagedPerson] { stage.people.filter { $0.name.hasPrefix(play.full("banco#")) } + ["tecelao", "velho", "chefe", "construtor"].compactMap { play[$0] } }
 
-    private func fillBenches() {
-        guard let hall else { return }
-        for (i, s) in Self.seats.enumerated() {
-            let p = hall.at(s.u, s.v), local: Double = s.v < -6.5 ? .pi : s.u < 0 ? .pi / 2 : -.pi / 2
-            // The upper row has its feet on the lower bench.
-            let y = game.world.floor(p.x, p.z) + (s.row == 1 ? Hall.seats[0].top : 0)
-            let who = stage.enter(play.full("banco#\(i + 1)"), i % 4 == 2 ? .old(i + 3) : i % 3 == 1 ? .woman(i + 4) : .man(i + 5), at: p, y: y, heading: local - hall.plan.rot, .seated(Hall.seats[0].top), .rest)
-            who?.watches = .hero
-        }
-    }
+    private func fillBenches() { if let hall { seatNeighbours(hall) } }
     private func clearBenches() { for p in stage.people where p.name.hasPrefix(play.full("banco#")) { stage.leave(p, isSudden: true) } }
 
     private func goHome(_ names: [String]) { for name in names { play[name].map { stage.leave($0, isSudden: true) } } }
