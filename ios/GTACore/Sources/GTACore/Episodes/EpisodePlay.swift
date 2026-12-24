@@ -251,7 +251,9 @@ public final class EpisodePlay {
             if lineLeft > 0 { return }
             line = nil
         }
-        guard !lines.isEmpty, isListening || phase != .play else { return }
+        guard isListening || phase != .play else { return }
+        // Nothing more is said, and he stays as long as the step wants.
+        guard !lines.isEmpty else { if step.tipo == .escutar, phase == .play { heard += dt }; return }
         let next = lines.removeFirst()
         (line, lineLeft, lineAge) = (next, next.seconds, 0)
         if let voice = next.voice { self[voice]?.speak(next.seconds * 0.8) }
@@ -444,7 +446,8 @@ public final class EpisodePlay {
 
     func use(_ id: String) {
         let p = step
-        if id == "seguir" { lineLeft = 0; if step.tipo == .escutar { heard += max(0, (line?.seconds ?? 0) - lineAge) }; return }
+        // What he passes over counts as heard, however long he was away from it.
+        if id == "seguir" { if step.tipo == .escutar { heard += max(0, lineLeft) }; lineLeft = 0; return }
         guard phase == .play else { return }
         if id == "gesto" { gesture(p); return }
         if id == "esperar" { wait(p); return }
