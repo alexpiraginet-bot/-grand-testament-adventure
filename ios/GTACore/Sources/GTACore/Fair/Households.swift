@@ -35,7 +35,7 @@ extension Furnisher {
         case 8: return Thing(hx: 0.92, hz: 0.42, top: 0.75, pieces: [
             Piece(shape: "trestle distante", far: 56), Piece(shape: "Ofício / jar distante", u: -0.4, h: 0.745, tone: clay), Piece(shape: "Ofício / bowl distante", u: 0.1, h: 0.745, tone: clay),
             Piece(shape: "Ofício / basket distante", u: 0.52, h: 0.745)])
-        case 9 where fishing: return Thing(hx: 0.4, hz: 0.4, top: 0, pieces: [Piece(shape: "Rolos de corda", h: 0.03, scale: 1.3), Piece(shape: "Feira / remos", u: 0.2, v: -0.2, far: 56)])
+        case 9 where fishing: return Thing(hx: 0.4, hz: 0.4, top: 0.5, pieces: [Piece(shape: "Rolos de corda", h: 0.03, scale: 1.3), Piece(shape: "Feira / remos", u: 0.2, v: -0.2, far: 56)])
         case 9, 10: return Thing(hx: 0.7, hz: 0.34, top: 0.6, pieces: [
             Piece(shape: "Oficina de cerâmica · 1", u: -0.42, tone: clay), Piece(shape: "Oficina de cerâmica · 2", u: 0.04, v: 0.04, tone: clay), Piece(shape: "Oficina de cerâmica · 3", u: 0.48, tone: clay)])
         case 11: return Thing(hx: 0.36, hz: 0.36, top: 0.6, pieces: [Piece(shape: "Casa / grain", scale: 1.05)])
@@ -68,6 +68,8 @@ extension Furnisher {
             let q = buildingPoint(frame, piece.u, piece.v), tall = piece.shape.hasPrefix("Pano") || piece.shape.hasPrefix("Coberta") || piece.shape.hasPrefix("Madeira") || piece.shape.hasPrefix("Estacas")
             let y = (thing.stands && tall ? (g.min + g.max) / 2 : terrain.heightAt(q)) + piece.h
             let turn = Rotation3(yaw: rot + piece.yaw)
+            // The bench under a roof of reeds: the roof is open, and the bench is not.
+            if thing.top == 0, piece.shape == "Mercado / seat" { dressing.stop(Obstacle(x: q.x, z: q.z, hx: 0.8, hz: 0.2, rot: rot + piece.yaw, bottom: y - 0.3, top: y + 0.48)) }
             dressing.lay(piece.shape, at: Point3(q, y: y), isFlat ? plot.slope(q, 0.5) * turn : turn, scale: piece.scale, tone: piece.tone, far: piece.far)
         }
         if thing.top > 0.2 { shade(p, rot, thing.hx * 2.5, thing.hz * 2.9) }
