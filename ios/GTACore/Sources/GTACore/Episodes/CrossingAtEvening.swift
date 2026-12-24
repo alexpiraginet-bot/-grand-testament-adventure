@@ -40,6 +40,7 @@ final class CrossingAtEvening: EpisodeScene {
 
     override func began(_ step: EpisodeStep, isSudden: Bool) {
         crew?.meet()
+        if ["convite", "jarro", "embarcar"].contains(step.id) { fetchSkiff() }
         switch step.id {
         case "jarro":
             guard !isSudden, let crowd = play.group("povo") else { return }
@@ -322,18 +323,21 @@ final class CrossingAtEvening: EpisodeScene {
 
     override func goal(_ step: EpisodeStep) -> Vec2? {
         switch step.id {
-        case "embarcar": return Self.pier
-        case "largo": return isAfloat ? nil : Self.pier
+        case "embarcar": return pier
+        case "largo": return isAfloat ? nil : pier
         case "temporal":
-            guard isAfloat, let ride else { return Self.pier }
+            guard isAfloat, let ride else { return pier }
             // The mark lies where the bow belongs.
             return Vec2(ride.pose.x + sin(Self.windward) * 60, ride.pose.z - cos(Self.windward) * 60)
-        case "popa", "acordar", "ordem", "palavra": return isAfloat ? nil : Self.pier
+        case "popa", "acordar", "ordem", "palavra": return isAfloat ? nil : pier
         default: return nil
         }
     }
+    /// Where he boards, wherever he has left the boat.
+    private var pier: Vec2 { ride?.strayed?.at ?? Self.pier }
     override func hint(_ step: EpisodeStep) -> String? {
         let isOut = ["largo", "popa", "temporal", "acordar", "ordem", "palavra"].contains(step.id)
+        if isOut || step.id == "embarcar", let back = ride?.strayed?.hint { return back }
         if isOut && ride?.pilot.phase == .tied { return "Embarque outra vez no segundo cais." }
         switch step.id {
         case "embarcar": return ride?.pilot.phase == .board ? "Eles sobem pela prancha, um de cada vez." : nil

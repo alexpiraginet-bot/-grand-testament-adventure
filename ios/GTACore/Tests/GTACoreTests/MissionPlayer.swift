@@ -35,11 +35,12 @@ final class MissionPlayer {
     }
 
     /// Opens the world and the mission, as the page of the missions does. `step` begins at a later one, everything before it done.
+    /// The land is the wide one of the app; `region: false` is the first village alone.
     /// The four are with him when this machine has their private bodies, and never when `isAlone`: a mission has to work without them.
-    convenience init(_ id: String, step: Int = 1, memory: PhoneMemory = PhoneMemory(), resumes: Bool = false, region: Bool = false, isAlone: Bool = false) throws {
+    convenience init(_ id: String, step: Int = 1, memory: PhoneMemory = PhoneMemory(), resumes: Bool = false, region: Bool = true, isAlone: Bool = false) throws {
         try self.init(book: Self.book(), id, step: step, memory: memory, resumes: resumes, region: region, isAlone: isAlone)
     }
-    init(book: [Episode], _ id: String, step: Int = 1, memory: PhoneMemory = PhoneMemory(), resumes: Bool = false, region: Bool = false, isAlone: Bool = false) throws {
+    init(book: [Episode], _ id: String, step: Int = 1, memory: PhoneMemory = PhoneMemory(), resumes: Bool = false, region: Bool = true, isAlone: Bool = false) throws {
         self.memory = memory
         g = try GameVillageTests.game(village: memory, region: region, wide: region, missions: book)
         g.bring([(AnimalKind.chicken, "galinha"), (.donkey, "jumento")].compactMap { kind, name in

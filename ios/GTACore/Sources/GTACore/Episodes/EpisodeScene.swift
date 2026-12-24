@@ -56,6 +56,11 @@ open class EpisodeScene {
     public func animals(_ kind: AnimalKind, _ place: String, radius: Double = 1.6, facing: Double = 0) {
         if let at = play.place(place) { game.animals?.settle(kind, at: at, radius: radius, facing: facing) }
     }
+    /// Before a mission that sails with the skiff: somebody has brought it back to its ropes, if he left it far away. Not under his eyes.
+    public func fetchSkiff() {
+        guard let ride = game.ride, !ride.isActive, let far = ride.strayed else { return }
+        if distance(far.at, game.hero.pos) > 90, distance(ride.spot, game.hero.pos) > 25 { ride.secure() }
+    }
     public func lamp(_ place: String, isLit: Bool) { if let id = house(place)?.id { game.life.light(id, isLit) } }
 
     /// The step begins. Its marks are already set. `isSudden`: the mission opens here, so everybody is in his place at once.

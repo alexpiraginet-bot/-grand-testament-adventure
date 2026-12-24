@@ -360,8 +360,9 @@ public final class VillagePhysics {
 
         func leaving(_ o: Obstacle, _ push: Vec2) -> Bool {
             guard let before = contact(out.x, out.z, o, bodyRadius) else { return false }
-            return before.x * push.x + before.z * push.z >= 0 &&
-                before.x * before.x + before.z * before.z > push.x * push.x + push.z * push.z + 1e-12
+            let deep = before.x * before.x + before.z * before.z, then = push.x * push.x + push.z * push.z
+            // A thing came to lie against him: past it is a way out as well, or the wall on his other side would hold him there.
+            return before.x * push.x + before.z * push.z >= 0 && (deep > then + 1e-12 || o.isLoose && deep > 1e-6 && deep > then - 1e-12)
         }
         func tryStep(_ mx: Double, _ mz: Double) -> Bool {
             var x = out.x + mx, z = out.z + mz

@@ -50,6 +50,21 @@ final class GarmentInTheCrowdTests: XCTestCase {
         XCTAssertTrue(p.has("Marcos 5:28"), p.where)
     }
 
+    /// The game is closed on the way up, where houses stand close on both sides, and opened again there. The crowd and the woman are
+    /// behind him in the street, not in a house whose door is shut, and she reaches him.
+    func testTheyAreBehindHimInTheStreetWhenTheGameOpensAgain() throws {
+        let p = try MissionPlayer("mc-manto", step: 3)
+        p.run(1)
+        for z in [272.0, 268.4, 264] {
+            p.g.put(at: Vec2(-8.4, z), heading: 0.1)
+            p.g.checkpoint(now: 2)
+            let q = try MissionPlayer("mc-manto", memory: p.memory, resumes: true)
+            XCTAssertEqual(q.play.step.id, "toque")
+            for w in q.g.stage!.people where w.name.hasPrefix("mc-manto") { XCTAssertNil(q.g.stage!.ground.mesh.home(at: w.pos), "\(z): \(w.name) \(w.pos)") }
+            XCTAssertTrue(q.run(30) { q.has("Marcos 5:28") }, "\(z): \(q.who("mulher").pos) \(q.where)")
+        }
+    }
+
     private func ask(_ p: MissionPlayer, _ name: String) throws {
         p.press("Falar com esta pessoa", on: p.who(name))
         XCTAssertTrue(p.run(6) { p.play.state.done.contains(name) }, "\(name) \(p.where)")

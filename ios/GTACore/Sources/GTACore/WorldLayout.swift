@@ -37,6 +37,8 @@ public struct Building: Placed, Equatable, Sendable {
 /// Missing bottom or top of the original are infinities here.
 public final class Obstacle: Placed {
     public var x, z, hx, hz, rot, bottom, top: Double
+    /// A thing that may come to lie against somebody, and not a wall. It keeps this when it moves.
+    var isLoose = false
     public init(x: Double, z: Double, hx: Double, hz: Double, rot: Double,
                 bottom: Double = -.infinity, top: Double = .infinity) {
         self.x = x; self.z = z; self.hx = hx; self.hz = hz; self.rot = rot

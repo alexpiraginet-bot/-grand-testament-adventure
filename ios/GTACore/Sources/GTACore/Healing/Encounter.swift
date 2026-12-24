@@ -272,7 +272,7 @@ final class Encounter {
     private static let surges = [1.25, 3.15, 5.0], surge = 1.05
 
     private func begin() {
-        if game.carrying { game.life.say("Deixe antes o que leva nas mãos.", 2.6); return }
+        if game.freesHands() { return }
         let s = steps[step]
         if s.act == .command, game.pace > 1.9 { game.life.say("Chegue com calma. Pare diante dele.".genderedFor(story.isWoman), 2.8); return }
         who.stop()

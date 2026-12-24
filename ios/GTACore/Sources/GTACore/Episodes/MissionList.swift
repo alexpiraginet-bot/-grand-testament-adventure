@@ -31,7 +31,7 @@ extension GameSimulation {
         var list = [MissionCard(id: first.id, kind: .first, title: first.titulo, place: first.lugar, reference: first.ref_pt,
                                 summary: "Jesus anda pela praia e chama Simão, André, Tiago e João.", isLived: isLived, step: isOpen ? done.mission + 1 : 0, steps: first.missoes.count)]
         for e in episodes?.book ?? [] {
-            let open = episodes?.open.flatMap { $0.id == e.id ? $0 : nil }
+            let open = episodes?.open(e.id)
             list.append(MissionCard(id: e.id, kind: .episode, title: e.title, place: e.place, reference: e.reference, summary: e.script.resumo, isLived: episodes?.isLived(e.id) == true,
                                     step: open?.step ?? 0, steps: e.script.passos.count))
         }
