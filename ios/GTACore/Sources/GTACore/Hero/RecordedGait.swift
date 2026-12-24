@@ -129,17 +129,19 @@ final class RecordedGait {
         body = fit.body(pose)
         feet = [pose.left, pose.right].map { Triple($0.x * fit.leg, fit.ankle + $0.y * fit.leg - WalkPose.ankle / WalkPose.leg * fit.leg, $0.z * fit.leg) }
         let mean = fit.body(stride.middle)
-        turns = upright(body.turns, mean.turns, leaning: 1.2 * min(speed, 2.2))
+        let nod = nodding(pose, stride.pose(later: phase - stride.phase + 0.5))
+        turns = upright(body.turns, mean.turns, leaning: 1.2 * min(speed, 2.2), nod)
         if run > 0.001, let jog = library.walks["trote"] {
             // Of the slow run only the time and the size of its movement change with the speed.
             let k = smoothstep(speed, 2, 5)
             var running = jog.pose(phase, swing: 1 + 0.25 * k, arms: 1.6 + 1.1 * k, fores: 1 + 0.2 * k)
+            let nod = nodding(running, jog.pose(phase + 0.5, swing: 1 + 0.25 * k))
             // The side of the leg that swings ahead goes with it, the ribs against it.
             let twist = 9 * cos(2 * .pi * (phase + 0.04))
             turn(&running, .hips, -twist)
             turn(&running, .waist, 1.1 * twist)
             let fast = fit.body(running)
-            let calm = fit.body(jog.pose(0, swing: 0)), other = upright(fast.turns, calm.turns, leaning: bearing == .command ? 3 : 8)
+            let calm = fit.body(jog.pose(0, swing: 0)), other = upright(fast.turns, calm.turns, leaning: bearing == .command ? 3 : 8, nod)
             for i in turns.indices { turns[i] = turns[i].slerp(to: other[i], run) }
             body.pelvis = body.pelvis.mixed(with: fast.pelvis, run)
         }
@@ -177,15 +179,27 @@ final class RecordedGait {
         return q / (q * q).sum().squareRoot()
     }
 
+    /// The person of the recordings bent forward over one leg and not over the other, up to eight degrees when he hurried, which looks like
+    /// a limp. This is how far each part of the trunk is from what both steps share.
+    private func nodding(_ now: WalkPose, _ halfAStrideLater: WalkPose) -> [Double] {
+        func leans(_ pose: WalkPose) -> [Double] {
+            pose.world.prefix(WalkPose.Part.leftCollar.rawValue).map { q in
+                let up = Rotation3(part: q).turning(.up)
+                return atan2(up.z, up.y)
+            }
+        }
+        return zip(leans(now), leans(halfAStrideLater)).map { ($0 - $1) / 2 }
+    }
+
     /// Takes away how the recorded person held himself on the whole and keeps all that moves: Jesus walks as upright as he stands.
-    private func upright(_ now: [SIMD4<Double>], _ mean: [SIMD4<Double>], leaning degrees: Double) -> [Rotation3] {
+    private func upright(_ now: [SIMD4<Double>], _ mean: [SIMD4<Double>], leaning degrees: Double, _ nod: [Double]) -> [Rotation3] {
         var out = now.map { Rotation3(part: $0) }
         // How much of the recorded bearing the others keep.
         let own = bearing == .command ? 0 : 0.4
         for (part, lean) in [(WalkPose.Part.hips, 0.3), (.waist, 1), (.chest, 1), (.neck, 0.6), (.head, 0)] {
             let i = part.rawValue, m = Rotation3(part: mean[i])
             let goal = Rotation3.aroundX(lean * degrees.radians).slerp(to: m, own)
-            out[i] = (out[i] * m.inverse * goal).normalized
+            out[i] = (Rotation3.aroundX(-nod[i]) * out[i] * m.inverse * goal).normalized
             // Whoever runs keeps his eyes on one point.
             if part == .head { out[i] = out[i].slerp(to: goal, 0.75 * run) }
             if part == .neck { out[i] = out[i].slerp(to: goal, 0.4 * run) }
