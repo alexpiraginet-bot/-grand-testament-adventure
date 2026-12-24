@@ -1,0 +1,181 @@
+{
+  "id": "mc-sobre-o-mar",
+  "titulo": "Contra o vento",
+  "ref": "Marcos 6:45-52",
+  "lugar": "Lago da Galileia",
+  "resumo": "Despeça a multidão, suba ao monte para orar e vá até os discípulos, que remam contra o vento. Marcos fala de Betsaida e não diz de onde o vento soprava: no jogo ele vem do oeste, e a praia da chegada é escolha do jogo.",
+  "ordem": 13,
+  "inicio": { "x": -2046, "z": 1121, "rumo": 200 },
+  "hora": "sunset",
+  "tempo": "fair",
+  "lugares": {
+    "beira": [-2046, 1127],
+    "barco-na-praia": [-2047, 1143],
+    "barco-no-mar": [-2150, 1310],
+    "remador-1": [-2049.4, 1125.6],
+    "remador-2": [-2043, 1126.4],
+    "avo": [-2037.6, 1111.4],
+    "roda-avo": [-2036.4, 1108.6],
+    "pai": [-2050.2, 1103.4],
+    "roda-pai": [-2051.8, 1100.6],
+    "tecela": [-2062.4, 1112.6],
+    "roda-tecela": [-2065, 1110.6],
+    "estrada-1": [-2010, 1068],
+    "estrada-2": [-2040, 1056],
+    "estrada-3": [-2076, 1064],
+    "monte": [-2217, 1057],
+    "praia-do-oeste": [-2310, 1345],
+    "areia": [-2328, 1340],
+    "rede": [-2332, 1335.6]
+  },
+  "abertura": [
+    { "narrativa": "A tarde acaba na praia. Os cestos estão cheios, e ninguém quer ir embora." }
+  ],
+  "passos": [
+    {
+      "id": "barco",
+      "tipo": "cena",
+      "ate": "beira",
+      "raio": 9,
+      "objetivo": "Mande os discípulos subirem no barco",
+      "detalhe": "Eles vão adiante. Você fica para despedir a multidão.",
+      "discipulos": ["simao", "andre", "tiago", "joao"],
+      "falas": [
+        { "narrativa": "O barco está pronto. Cabe todo mundo, se o senhor vier na popa.", "voz": "andre" }
+      ],
+      "quadro": [
+        { "nome": "remador-1", "rotulo": "Discípulo", "figura": ["viajante"], "cor": 4, "em": "remador-1", "olha": "ele" },
+        { "nome": "remador-2", "rotulo": "Discípulo", "figura": ["cordoeiro"], "cor": 2, "em": "remador-2", "olha": "ele" },
+        { "nome": "avo", "rotulo": "Mulher idosa", "figura": ["matriarca", "feirante"], "cor": 5, "altura": 1.54, "em": "avo", "olha": "ele", "cajado": true },
+        { "nome": "pai", "rotulo": "Lavrador", "figura": ["estivador", "oleiro"], "cor": 6, "em": "pai", "olha": "ele" },
+        { "nome": "tecela", "rotulo": "Tecelã", "figura": ["tecela"], "cor": 1, "em": "tecela", "olha": "ele" },
+        { "grupo": "casa-avo", "rotulo": "Gente da multidão", "quantos": 5, "elenco": 310, "em": "roda-avo", "raio": 1.7, "aberto": 170, "olha": "ele" },
+        { "grupo": "casa-pai", "rotulo": "Gente da multidão", "quantos": 7, "elenco": 330, "em": "roda-pai", "raio": 1.9, "aberto": 160, "olha": "ele" },
+        { "grupo": "casa-tecela", "rotulo": "Gente da multidão", "quantos": 6, "elenco": 350, "em": "roda-tecela", "raio": 1.8, "aberto": 120, "olha": "ele" }
+      ]
+    },
+    {
+      "id": "despedir",
+      "tipo": "cada",
+      "objetivo": "Despeça a multidão",
+      "detalhe": "Ninguém vai embora sem uma palavra.",
+      "falas": [
+        { "narrativa": "Três casas ainda esperam na praia." }
+      ],
+      "alvos": [
+        {
+          "quem": "avo", "botao": "Despedir-se dela", "gesto": "maos", "parte": "ombro", "segundos": 2.2,
+          "fica": { "em": "estrada-1", "sai": true, "passo": 0.95 },
+          "depois": [ { "narrativa": "Levo pão para a vizinha que não anda. Vou contar de onde veio, e ela não vai acreditar.", "voz": "avo" } ]
+        },
+        {
+          "quem": "pai", "botao": "Abençoar esta casa", "gesto": "bencao", "segundos": 2.6,
+          "fica": { "em": "estrada-2", "sai": true, "passo": 1.2 },
+          "depois": [ { "narrativa": "Vim com fome e com pressa. Volto sem nenhuma das duas.", "voz": "pai" } ]
+        },
+        {
+          "quem": "tecela", "botao": "Tomar a mão dela", "gesto": "mao", "parte": "mao-direita", "segundos": 2.2,
+          "fica": { "em": "estrada-3", "sai": true, "passo": 1.15 },
+          "depois": [ { "narrativa": "O caminho é escuro, mas somos muitos. Quem fica sozinho é o senhor.", "voz": "tecela" } ]
+        }
+      ],
+      "depois": [
+        { "versiculo": "Mark.6.46" }
+      ]
+    },
+    {
+      "id": "monte",
+      "tipo": "ir",
+      "ate": "monte",
+      "raio": 4,
+      "objetivo": "Suba ao monte",
+      "detalhe": "Fica a oeste da praia. Lá de cima se vê o lago inteiro.",
+      "falas": []
+    },
+    {
+      "id": "orar",
+      "tipo": "gesto",
+      "gesto": "orar",
+      "ate": "monte",
+      "raio": 9,
+      "botao": "Orar",
+      "segundos": 7,
+      "tempo": "windy",
+      "objetivo": "Ore, sozinho no monte",
+      "detalhe": "O vento começa a virar.",
+      "falas": []
+    },
+    {
+      "id": "ver",
+      "tipo": "cena",
+      "hora": "night",
+      "objetivo": "Procure o barco no lago",
+      "detalhe": "Há uma luz pequena no meio do mar.",
+      "falas": [
+        { "versiculo": "Mark.6.47" }
+      ]
+    },
+    {
+      "id": "andar",
+      "tipo": "cena",
+      "objetivo": "Vá até eles",
+      "detalhe": "Desça até a margem e continue andando.",
+      "falas": []
+    },
+    {
+      "id": "falar",
+      "tipo": "gesto",
+      "gesto": "bencao",
+      "botao": "Falar com eles",
+      "segundos": 3.4,
+      "objetivo": "Fale com eles",
+      "detalhe": "Eles não sabem quem vem ali.",
+      "falas": [
+        { "versiculo": "Mark.6.49" },
+        { "versiculo": "Mark.6.50", "trecho": "pois todos o viam, e ficaram perturbados." }
+      ]
+    },
+    {
+      "id": "subir",
+      "tipo": "cena",
+      "objetivo": "Suba no barco com eles",
+      "detalhe": "Chegue ao lado do barco e toque em Subir.",
+      "falas": []
+    },
+    {
+      "id": "margem",
+      "tipo": "navegar",
+      "ate": "praia-do-oeste",
+      "raio": 13,
+      "tempo": "fair",
+      "objetivo": "Leve o barco até a praia",
+      "detalhe": "O vento parou. Eles remam, e você segura o leme.",
+      "falas": [
+        { "versiculo": "Mark.6.51" },
+        { "versiculo": "Mark.6.52" },
+        { "narrativa": "Doze cestos sobraram ontem, e esta noite eu só pensava no tamanho das ondas.", "voz": "simao" }
+      ]
+    },
+    {
+      "id": "terra",
+      "tipo": "ir",
+      "ate": "areia",
+      "raio": 5,
+      "hora": "morning",
+      "objetivo": "Desça à praia",
+      "detalhe": "Está amanhecendo. Encoste, saia do barco e pise na areia.",
+      "falas": [
+        { "narrativa": "Terra. Nunca gostei tanto de areia molhada.", "voz": "tiago" }
+      ]
+    }
+  ],
+  "fim": {
+    "texto": "Eles remaram a noite inteira contra o vento, e ele foi até eles andando. O barco ficou na praia do oeste: você pode voltar a usá-lo quando quiser.",
+    "versiculo": "Mark.6.50",
+    "trecho": "Tende coragem! Sou eu, não tenhais medo.",
+    "proxima": "mc-decapolis"
+  },
+  "permanece": [
+    { "nome": "pescador-do-oeste", "rotulo": "Pescador da praia", "figura": ["pescador"], "cor": 3, "em": "rede", "rumo": 120, "fala": "Esse barco amanheceu aqui. Perguntei a eles como atravessaram com aquele vento, e cada um começou a contar por um pedaço diferente." }
+  ]
+}
