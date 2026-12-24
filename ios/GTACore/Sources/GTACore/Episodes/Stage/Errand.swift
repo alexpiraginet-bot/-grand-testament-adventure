@@ -24,6 +24,8 @@ public final class Errand {
     /// He waits on the way.
     public var isHalted = false
     var path: [Vec2] = [], next = 0, search: FootpathSearch?, isLost = false
+    /// How long he has stood where his way ends short of the place, and after how long he looks for another one.
+    var idle = 0.0, patience = 1.0
     init(_ order: Order) { self.order = order }
 }
 
@@ -76,6 +78,12 @@ extension Calling {
                 d.turn(to: facing ?? GTACore.heading(from: d.pos, to: hero.pos), rate: 3, dt)
             } else {
                 errand.isThere = false
+                // The way was found while a door was still shut: he looks again, each time after a longer wait.
+                if errand.isLost || errand.path.last.map({ distance($0, goal) > 0.9 && distance($0, d.pos) < 0.9 }) == true { errand.idle += dt }
+                if errand.idle > errand.patience {
+                    (errand.path, errand.next, errand.search, errand.isLost) = ([], 0, nil, false)
+                    (errand.idle, errand.patience) = (0, min(16, errand.patience * 2))
+                }
                 if errand.path.isEmpty, let mesh { look(errand, mesh, d.pos, goal) }
                 if errand.next < errand.path.count {
                     while errand.next < errand.path.count - 1, distance(d.pos, errand.path[errand.next]) < 0.5 { errand.next += 1 }

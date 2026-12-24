@@ -129,6 +129,13 @@ public final class Gathering {
         }
     }
 
+    /// Whoever stopped on the way, behind somebody in a door, tries again. Those who sit already stay down.
+    public func urge() {
+        for p in members where p.isUp && !p.isGoing && !p.posture.isLow {
+            if let slot = slots[ObjectIdentifier(p)], distance(p.pos, slot) > 0.6 { p.go(to: outOfTheWay(slot), pace: pace, within: 0.3) }
+        }
+    }
+
     func update(_ dt: Double, hero: Vec2) {
         if let watches { for p in members where p.watches == .nobody { p.watches = watches } }
         guard case .following(let leader) = order else { return }
