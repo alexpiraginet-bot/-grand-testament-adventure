@@ -1904,7 +1904,8 @@ algo no lugar depois. Os versículos são os da Bíblia Livre, com referência; 
   da irmã não estava lá, embora o botão mandasse olhar; o pano no espinheiro parecia um pente; o homem vestido continuava com a túnica velha; o jarro de tirar
   água atravessava o casco.
 - **O que os testes e as fotos acharam:** a irmã parava a 70 cm e o abraço nunca vinha quando alguém estava no caminho; retomando no temporal, o botão de repreender o vento
-  aparecia antes de ele chegar à popa e não fazia nada.
+  aparecia antes de ele chegar à popa e não fazia nada; retomando depois da palavra, o temporal voltava. Na casa de Levi, um convidado se sentava no vão da
+  porta e os quatro companheiros, que tinham achado o caminho com a porta ainda fechada, ficavam do lado de fora a refeição inteira. Agora procuram de novo.
 - **Limites:** à noite e no temporal a imagem é escura, e rostos longe da luz se leem mal. A bainha do homem das sepulturas é esfiapada na própria malha, mesmo com a túnica
   nova. Menus e tela final só tiveram os tipos conferidos.
 

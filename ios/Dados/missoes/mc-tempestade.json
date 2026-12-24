@@ -117,6 +117,7 @@
     {
       "id": "palavra",
       "tipo": "cena",
+      "tempo": "fair",
       "objetivo": "Fale aos que estão no barco",
       "depois": [
         { "narrativa": "Ele volta aos remos. O lago está tão liso que o barco parece parado no céu." }
