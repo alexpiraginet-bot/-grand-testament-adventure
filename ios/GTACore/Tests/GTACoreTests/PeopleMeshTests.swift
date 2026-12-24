@@ -89,7 +89,7 @@ final class PeopleMeshTests: XCTestCase {
             XCTAssertEqual(checksum(v.flatMap { [$0.px, $0.py, $0.pz] }), e[2], "\(id) positions")
             XCTAssertEqual(checksum(v.flatMap { [$0.nx, $0.ny, $0.nz] }), e[3], "\(id) normals")
             XCTAssertEqual(checksum(v.flatMap { [UInt16(($0.u * 65535).rounded()), UInt16(($0.v * 65535).rounded())] }), e[4], "\(id) uv")
-            XCTAssertEqual(checksum(v.flatMap { [$0.joints.x, $0.joints.y, $0.joints.z, $0.joints.w] }), e[5], "\(id) joints")
+            XCTAssertEqual(checksum(v.flatMap { [$0.joints.x, $0.joints.y, $0.joints.z, $0.joints.w].map { UInt8($0) } }), e[5], "\(id) joints")
             XCTAssertEqual(checksum(v.flatMap { [$0.weights.x, $0.weights.y, $0.weights.z, $0.weights.w].map { UInt8(($0 * 255).rounded()) } }), e[6], "\(id) weights")
             XCTAssertEqual(checksum(s.indices), e[7], "\(id) indices")
         }

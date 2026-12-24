@@ -35,10 +35,11 @@ private struct GLTF: Decodable {
 
 public struct SkinnedVertex: Sendable {
     public var px, py, pz, nx, ny, nz, u, v: Float
-    public var joints: SIMD4<UInt8>
+    /// Wide enough for a robe of some hundred joints.
+    public var joints: SIMD4<UInt16>
     public var weights: Float4Packed
 }
-/// Four floats with 4-byte alignment, so the vertex stays at 52 bytes.
+/// Four floats with 4-byte alignment, so the vertex stays at 56 bytes.
 public struct Float4Packed: Sendable { public var x, y, z, w: Float }
 
 /// Keyframes of a walk, and the standing pose that the original derives from it: the running mean of 24 samples.
@@ -213,7 +214,7 @@ public final class SkinnedModel {
         else { throw ModelError.invalid("index range") }
         vertices.reserveCapacity(count)
         for i in 0..<count {
-            let bones = SIMD4<UInt8>(UInt8(j[4 * i]), UInt8(j[4 * i + 1]), UInt8(j[4 * i + 2]), UInt8(j[4 * i + 3]))
+            let bones = SIMD4<UInt16>(UInt16(j[4 * i]), UInt16(j[4 * i + 1]), UInt16(j[4 * i + 2]), UInt16(j[4 * i + 3]))
             let weights = Float4Packed(x: w[4 * i], y: w[4 * i + 1], z: w[4 * i + 2], w: w[4 * i + 3])
             vertices.append(SkinnedVertex(px: p[3 * i], py: p[3 * i + 1], pz: p[3 * i + 2], nx: n[3 * i], ny: n[3 * i + 1], nz: n[3 * i + 2],
                                           u: uv[2 * i], v: uv[2 * i + 1], joints: bones, weights: weights))
@@ -306,7 +307,7 @@ public final class SkinnedModel {
             return (1..<4).contains { hand[Int(v.joints[$0])] && weight(v, $0) > 0 }
         }
         guard panel.count == 515 else { return }
-        for i in panel { for k in 1..<4 where hand[Int(vertices[i].joints[k])] { vertices[i].joints[k] = UInt8(thigh) } }
+        for i in panel { for k in 1..<4 where hand[Int(vertices[i].joints[k])] { vertices[i].joints[k] = UInt16(thigh) } }
         repairedVertices = panel.count
     }
 

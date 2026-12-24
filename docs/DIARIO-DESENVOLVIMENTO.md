@@ -2035,3 +2035,31 @@ Tipos do app sem erro; ficam os dois avisos antigos do Metal sobre concorrência
 
 **Mac do GitHub, commit `a529ffb`** (execução 51582639227): aprovado, 578 testes, nenhuma falha, 61 pulados; app para iPhone montado, 163 MB sem o herói; os quatro testes de toque passaram.
 É o novo ponto estável, no lugar de `59c83f4`. Ainda **sem** o andar novo.
+
+## 24/12/2026 · iPhone em Swift: a saia de linho de Jesus (Claude, ramo `claude/ios-roupa`)
+
+Alex achou o andar e o correr pouco naturais, e a referência é um filme dele. Visto de costas, parte da diferença era da roupa: na referência a túnica é linho largo e pesado, na nossa era um tubo estreito.
+
+**O que mudou:**
+
+- **A saia foi tecida de novo:** 1,90 m de pano na barra, em dez pregas desiguais que são da malha, e não só do desenho. Cada prega se move: a panturrilha de trás leva a barra, e ela cai depois.
+  São 40 colunas por 9 filas de juntas. O rosto, o tronco, as mangas, o manto e o cabelo são os mesmos.
+- **Os quatro discípulos e a multidão** continuam com a túnica de antes.
+- **Quem monta:** com a barra mais justa nos joelhos, uma perna saía por fora do pano e ficava nua. O pano agora cede enquanto os joelhos estão afastados e volta devagar quando ele desce.
+- **Na cama:** a saia ficava em pé sobre ele como uma caixa. Eram duas causas: a barriga que segura a túnica na sela apontava sempre para o céu, também com ele deitado, e as pregas ficavam firmes demais.
+  Agora a barriga acompanha o tronco e o pano amolece quando ele se deita de costas.
+
+**Tentativas rejeitadas:**
+
+- Sombra das pregas pintada na cor: de lado virava listra de zebra quando a prega se abria. Ficou bem mais fraca.
+- Um vento que puxava o pano para trás dele: nenhum ganho visível, e o manto saía do lugar.
+- Amolecer o pano sempre que o tronco se inclina: no mergulho as pernas apareciam mais. Ficou só para quem está deitado de costas.
+
+**Verificação neste PC:** suíte completa, 120 classes, 636 aprovados e 2 reprovados, os dois na soma de conferência das malhas dos moradores, que contava os índices das juntas em 8 bits; os
+valores são os mesmos, agora guardados em 16. Corrigido o teste, a classe passa. Testes novos: pernas dentro da túnica ao montar, túnica deitada na cama, saia que não vira do avesso e custo do pano dele.
+Cada um foi visto falhar sem a correção, menos o de custo, que é um limite.
+
+**Custo neste PC:** o pano dele passou de 0,20 para 0,41 ms por quadro, correndo; perto da câmera ele tem 51 mil triângulos, antes 48 mil. O pano dos outros custa o mesmo.
+
+**Limites:** visto na prévia deste PC, ainda não no Mac nem num iPhone. O manto continua uma faixa lisa, as mangas estreitas e o cabelo em cordas: são as próximas etapas. Na corrida, vista de costas, o pano ainda entra entre
+as pernas e lembra uma calça em quatro ou cinco de cada doze quadros.

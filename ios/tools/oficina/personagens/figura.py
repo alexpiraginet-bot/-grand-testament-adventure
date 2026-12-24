@@ -146,7 +146,7 @@ def write(path, figure, P, N, UV, F, J, W, pictures, clips=None, extra=(), name=
         accs.append(e); return len(accs) - 1
 
     short = len(P) < 65536
-    at = dict(POSITION=acc(P.astype(np.float32), 5126, 'VEC3', 34962, True), NORMAL=acc(unit(N).astype(np.float32), 5126, 'VEC3', 34962), TEXCOORD_0=acc(UV.astype(np.float32), 5126, 'VEC2', 34962), JOINTS_0=acc(J.astype(np.uint8), 5121, 'VEC4', 34962), WEIGHTS_0=acc(W.astype(np.float32), 5126, 'VEC4', 34962))
+    at = dict(POSITION=acc(P.astype(np.float32), 5126, 'VEC3', 34962, True), NORMAL=acc(unit(N).astype(np.float32), 5126, 'VEC3', 34962), TEXCOORD_0=acc(UV.astype(np.float32), 5126, 'VEC2', 34962), JOINTS_0=acc(J.astype(np.uint8 if len(joints) <= 256 else np.uint16), 5121 if len(joints) <= 256 else 5123, 'VEC4', 34962), WEIGHTS_0=acc(W.astype(np.float32), 5126, 'VEC4', 34962))
     index = acc(F.reshape(-1).astype(np.uint16 if short else np.uint32), 5123 if short else 5125, 'SCALAR', 34963)
     binds = acc(np.stack(IB).transpose(0, 2, 1).reshape(-1, 16).astype(np.float32), 5126, 'MAT4')
     images = [dict(bufferView=view(d), mimeType=m, name=f'{name}_{k}') for (d, m), k in zip(pictures, ('colour', 'normal', 'orm'))]; webp = any(m == 'image/webp' for _, m in pictures)
