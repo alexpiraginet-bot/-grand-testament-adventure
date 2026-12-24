@@ -2421,13 +2421,33 @@ static float openAt(float2 uv, float2 pixel, constant float4 &lens, texture2d<fl
 
 // MARK: Screen
 
+/// What eyes see that hardly see: soft light, and shapes that run upwards, so that people are tall and thin like trunks.
+static float3 veiled(texture2d<float> scene, float2 uv, float haze, float3 clear) {
+    float wide = float(scene.get_width()) / float(scene.get_height());
+    float2 reach = float2(0.017f / wide, 0.05f) * haze;
+    float3 sum = clear * 0.8f;
+    float all = 0.8f;
+    for (int i = 0; i < 84; i++) {
+        float r = sqrt((float(i) + 0.5f) / 84.0f), a = float(i) * 2.3999632f, w = 1.0f - 0.55f * r;
+        sum += scene.sample(clampSampler, uv + reach * float2(cos(a), sin(a)) * r).rgb * w;
+        all += w;
+    }
+    float3 soft = sum / all;
+    // A pale glare lies over it, and the colours are weak.
+    float l = luminance(soft);
+    soft = mix(soft, float3(l), 0.35f * haze);
+    return mix(clear, soft * (1.0f - 0.2f * haze) + float3(0.055f, 0.053f, 0.05f) * haze, saturate(haze * 6.0f));
+}
+
 /// ACES fit used by three.js, then the sRGB curve: the targets here are plain 8-bit.
 fragment float4 toneFragment(ScreenVaryings in [[stage_in]], constant float4 &lens [[buffer(0), function_constant(shaded)]], constant float4 &grade [[buffer(1)]], texture2d<float> scene [[texture(0)]],
                              texture2d<float> open [[texture(1), function_constant(shaded)]], depth2d<float> depth [[texture(2), function_constant(shaded)]]) {
     const float3x3 toFilm = float3x3(float3(0.59719, 0.07600, 0.02840), float3(0.35458, 0.90834, 0.13383), float3(0.04823, 0.01566, 0.83777));
     const float3x3 toScreen = float3x3(float3(1.60475, -0.10208, -0.00327), float3(-0.53108, 1.10813, -0.07276), float3(-0.07367, -0.00605, 1.07602));
     float3 light = scene.sample(clampSampler, in.uv).rgb;
-    if (shaded) {
+    float haze = grade.z;
+    if (haze > 0.002f) light = veiled(scene, in.uv, haze, light);
+    if (shaded && haze < 0.4f) {
         // The sun is not held back by what stands close, so bright places keep most of theirs.
         float o = openAt(in.uv, in.position.xy, lens, open, depth);
         light *= pow(float3(mix(o, 1.0f, 0.42 * saturate(luminance(light) * 1.5))), float3(1.22, 1.3, 1.36));

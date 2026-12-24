@@ -35,7 +35,8 @@ final class FreeBoatWater {
     let terrain: Terrain
     let boats: BoatPool
     let contacts: BoatContacts
-    private let limit: Double
+    /// The whole lake once the region is there.
+    private var limit: Double { terrain.extent * 0.5 - 60 }
     private var fixed: [HullShape] = [], slips: [HullShape] = []
     let ships: [HullShape]
     private let body = HullShape(HullShape.rim, .fleet)

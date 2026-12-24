@@ -32,8 +32,12 @@ struct FrameState {
     var friends: [Disciple] = [], calling: Calling.Picture?
     /// The people of a mission, with the cords of what they carry.
     var stage = StagePicture()
+    /// The halves of the loaf in his hands.
+    var bread: [Mat4] = []
     /// The light of the moment in which he heals: where, and how strong, 0...1.
     var grace: (at: Point3, strength: Double)?
+    /// How little the eyes see through which the player looks, 0...1.
+    var haze = 0.0
     /// The winch of the well while he works there.
     var winch: WellDraw.Rig?
     /// The lever of the mill that he holds.
@@ -43,6 +47,12 @@ struct FrameState {
     var cargo: [(boat: CargoBoat, pose: BoatPose)] = []
     var ride: BoatRide?
     var sail: VoyageSail?
+
+    /// The middle of what is drawn finely: he, or what the camera shows while it looks at something far away from him.
+    var middle: Vec2 {
+        let at = Vec2(hero.position.x, hero.position.z)
+        return hypot(camera.eye.x - at.x, camera.eye.z - at.z) > 40 ? Vec2(camera.target.x, camera.target.z) : at
+    }
 }
 
 @MainActor final class Renderer: NSObject, MTKViewDelegate {
@@ -190,7 +200,7 @@ struct FrameState {
         drawShadows(commands, buffer, shade, uniforms, near, doors: doors)
         if mirror != nil { drawMirror(commands, buffer, uniforms, targets, near, doors: doors) }
         drawScene(commands, buffer, uniforms, targets, near, doors: doors)
-        screen.finish(commands, targets, lens: uniforms.lens, film: SIMD2(state.light.sky.x + 0.55 * state.light.sky.y, state.light.sky.z), in: view)
+        screen.finish(commands, targets, lens: uniforms.lens, film: SIMD3(state.light.sky.x + 0.55 * state.light.sky.y, state.light.sky.z, Float(state.haze)), in: view)
     }
 
     // MARK: Frame data
@@ -236,8 +246,8 @@ struct FrameState {
         (u.noon, u.dusk, u.moon) = (light(day.noon, 0), light(day.dusk, day.dawn), light(day.moon, 0))
         let place = Vec2(s.hero.position.x, s.hero.position.z), glow = Hearths.glow(day, time: s.time)
         u.glow = light(glow, 0)
-        halos = assets.hearths.pierHalos(glow.z, hero: place)
-        let fire = assets.hearths.light(s.life, hero: place, time: s.time, stands: s.stage.lamps)
+        halos = assets.hearths.pierHalos(glow.z, hero: place) + assets.hearths.farHalos(glow.z, s.stage.lamps, eye: Vec2(s.camera.eye.x, s.camera.eye.z))
+        let fire = assets.hearths.light(s.life, hero: s.middle, time: s.time, stands: s.stage.lamps)
         if let fire {
             u.lamp = light(fire.at, fire.strength)
             halos.append(fire.halo)
@@ -324,7 +334,7 @@ struct FrameState {
 
     private func write(_ s: FrameState) {
         let street = s.people, crew = s.crew, yards = s.region?.yards
-        people.write(s.stage.people + (s.calling?.people ?? []) + (crew?.drawn ?? []) + (yards?.people ?? []) + street.drawn, frame: index) { id in
+        people.write(s.stage.people + (s.calling?.people ?? []) + (crew?.drawn ?? []) + (yards?.people ?? []) + street.drawn, bread: s.bread, frame: index) { id in
             if let joints = s.stage.joints[id] ?? s.calling?.joints[id] { return joints }
             return (id < 0 ? crew?.joints(of: id) : id >= LakeQuays.firstPerson ? yards?.joints(of: id) : street.joints(of: id)) ?? []
         }
@@ -334,7 +344,7 @@ struct FrameState {
         assets.village.rewrite((assets.loose.follow(s.objects.takeChanges(), s.objects) + well.follow(s, frame: index)).map { ($0.index, $0.instance) })
         let now = assets.loose.drawn(s.objects, hero: Vec2(s.hero.position.x, s.hero.position.z), detail: settings.detail, limit: Self.maxMoved)
         let hero = Vec2(s.hero.position.x, s.hero.position.z)
-        let homes = assets.hearths.drawn(s.life, hero: hero, time: s.time, range: 39 * settings.detail, limit: Self.maxMoved - now.instances.count, lever: s.lever, stands: s.stage.lamps)
+        let homes = assets.hearths.drawn(s.life, hero: s.middle, time: s.time, range: 39 * settings.detail, limit: Self.maxMoved - now.instances.count, lever: s.lever, stands: s.stage.lamps)
         var all = now.instances + homes.instances
         moved = now.runs + homes.runs.map { $0.after(now.instances.count) }
         if let work = s.work, let shapes = assets.crafts {
@@ -342,7 +352,7 @@ struct FrameState {
             moved += crafts.runs.map { $0.after(all.count) }
             all += crafts.instances
         }
-        let boats = assets.boats.drawn(s.boats, landed: s.calling?.boat, hero: hero, detail: settings.detail, limit: Self.maxMoved - all.count)
+        let boats = assets.boats.drawn(s.boats, landed: s.calling?.boat, hero: s.middle, detail: settings.detail, limit: Self.maxMoved - all.count)
         moved += boats.runs.map { $0.after(all.count) }
         all += boats.instances
         var beach = s.shore

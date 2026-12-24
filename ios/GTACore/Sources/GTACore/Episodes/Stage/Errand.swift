@@ -16,6 +16,14 @@ public final class Errand {
     public var gesture: HandGesture?
     /// On one knee, a hand on somebody, in prayer.
     public var care: CareHold?
+    /// Where he looks.
+    public var gaze: Point3?
+    /// While he is held: his feet go the way that he is led. Otherwise they stand still.
+    public var isOnFoot = false
+    /// While he is held: he stands on boards, over whatever ground.
+    public var isAboard = false
+    /// While he is held: in the air between the water and the boards.
+    public var leap: (weight: Double, vy: Double)?
     public internal(set) var isThere = false
     /// He waits on the way.
     public var isHalted = false
@@ -60,8 +68,9 @@ extension Calling {
         d.air.land = max(0, d.air.land - dt * 3.4)
         switch errand.order {
         case .held(let place):
-            let p = place(), v = Vec2(0, 0)
+            let p = place(), v = !errand.isOnFoot || dt <= 0 ? Vec2(0, 0) : Vec2((p.at.x - d.pos.x) / dt, (p.at.z - d.pos.z) / dt)
             (d.pos, d.y, d.heading, d.velocity, errand.isThere) = (Vec2(p.at.x, p.at.z), p.at.y, p.heading, v, true)
+            if let l = errand.leap { d.air = (l.weight, l.vy, 0) } else if d.air.weight > 0 { d.air = (0, 0, 1) }
         case .walk(let goal, let pace, let facing):
             var want = Vec2(0, 0)
             let left = distance(d.pos, goal)

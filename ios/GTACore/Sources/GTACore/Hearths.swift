@@ -126,7 +126,8 @@ public final class Hearths {
     /// The nearest lamp or oven of the house he is in. It never shines through the walls of another one. Outside only the lamps of a scene count.
     public func light(_ life: Household, hero: Vec2, time: Double, stands: [StageLamp] = []) -> (at: Float3, strength: Float, halo: Halo)? {
         let home = life.physics.home(at: hero)?.id
-        let near = stands.filter { !$0.isFire && hypot($0.at.x - hero.x, $0.at.z - hero.z) < 9 && life.physics.home(at: Vec2($0.at.x, $0.at.z))?.id == home }.map(Self.mount)
+        // Out in the open a lamp shows the faces around it from farther away.
+        let near = stands.filter { !$0.isFire && hypot($0.at.x - hero.x, $0.at.z - hero.z) < (home == nil ? 26 : 9) && life.physics.home(at: Vec2($0.at.x, $0.at.z))?.id == home }.map(Self.mount)
         guard let here = home ?? (near.isEmpty ? nil : -1) else { return nil }
         let baking = life.job.map { $0.house == here && $0.kind == .oven } ?? false, burning = life.lamps.contains(here)
         let lit = mounts.filter { $0.house == here && (($0.kind == .lamp && burning) || ($0.kind == .oven && baking)) } + near
@@ -153,6 +154,16 @@ public final class Hearths {
     public func pierHalos(_ strength: Float, hero: Vec2) -> [Halo] {
         guard strength > 0.005, hypot(hero.x - 23, hero.z - 351) < 178 else { return [] }
         return piers.map { Halo(at: $0, size: 0.99, look: [1, min(1, 1.36 * strength), 0, 0]) }
+    }
+
+    /// The lamps of a scene from far away in the dark, when only their light is left to see, such as a boat out on the lake.
+    public func farHalos(_ strength: Float, _ stands: [StageLamp], eye: Vec2) -> [Halo] {
+        guard strength > 0.005 else { return [] }
+        return stands.compactMap { l in
+            let d = hypot(l.at.x - eye.x, l.at.z - eye.z), k = smoothstep(d, 16, 40) * (1 - smoothstep(d, 420, 620))
+            guard k > 0 else { return nil }
+            return Halo(at: Float3(Float(l.at.x), Float(l.at.y + 0.88), Float(l.at.z)), size: Float(0.6 + 0.017 * d), look: [1, min(1, 1.8 * strength) * Float(k), 0, 0])
+        }
     }
 }
 

@@ -277,7 +277,8 @@ final class MissionBookTests: XCTestCase {
         let book = try MissionPlayer.book()
         XCTAssertFalse(book.isEmpty)
         XCTAssertEqual(Set(book.map(\.script.ordem)).count, book.count, "two missions with one “ordem”")
-        let g = try GameVillageTests.game(missions: book), stage = try XCTUnwrap(g.stage), known = Set(EpisodeDirector.scenes.keys)
+        // With the land around the lake, where some of them are.
+        let g = try GameVillageTests.game(region: true, missions: book), stage = try XCTUnwrap(g.stage), known = Set(EpisodeDirector.scenes.keys)
         XCTAssertTrue(known.isSubset(of: Set(book.map(\.id))), "scene code without a mission: \(known.subtracting(book.map(\.id)))")
         for e in book {
             let s = e.script, file = e.id

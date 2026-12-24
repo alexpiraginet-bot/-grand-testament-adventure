@@ -41,14 +41,29 @@ public final class Care {
     public private(set) var glowAt = Point3(x: 0, y: 0, z: 0)
     /// The corners on his way there, the place itself last.
     private var route: [Vec2] = []
-    private var spot = Vec2(0, 0), age = 0.0, weight = 0.0, kneeGoal = 0.0
+    private var spot = Vec2(0, 0), age = 0.0, kneeGoal = 0.0
+    /// How far his arms are in the gesture, 0...1.
+    private(set) var weight = 0.0
     /// How far he is down on one knee, 0...1, and the point that his hand goes to.
     private(set) var knee = 0.0
     var aim: Point3 { point }
     private var point = Point3(x: 0, y: 0, z: 0)
 
+    /// Whom he leads by the hand while he walks. His arm stays low at his side, and the other one gives him the nearer hand.
+    public weak var led: StagedPerson?
+    private var grip = 0.0
+    /// Where the two hands are on the way: at his right side, a little behind him.
+    public static func hands(of hero: Walker, y: Double) -> Point3 {
+        let f = Vec2(sin(hero.heading), -cos(hero.heading)), r = Vec2(cos(hero.heading), sin(hero.heading))
+        return Point3(x: hero.pos.x + r.x * 0.33 - f.x * 0.1, y: y + 0.88, z: hero.pos.z + r.z * 0.33 - f.z * 0.1)
+    }
+
     /// He is busy with it.
     public var isActive: Bool { phase != .off }
+    /// How far the gesture itself has gone on.
+    var progress: Double { phase == .hold ? clamp(age / max(0.1, plan?.hold ?? 1)) : phase == .release ? 1 : 0 }
+    /// There is bread in his hands: always when he breaks it, and in a prayer when the scene says so.
+    public var hasBread = false
     /// He walks or stands as the act wants.
     var leads: Bool { phase == .approach || phase == .reach || phase == .hold }
 
@@ -61,9 +76,11 @@ public final class Care {
     func begin(_ plan: Plan, hero: Vec2, _ street: Street) -> Bool {
         guard phase == .off else { return false }
         self.plan = plan
+        hasBread = plan.act == .breakBread
         (age, kneeGoal, tries, nearest, still, ask, calls) = (0, 0, 0, 99, 0, street, plan.act == .command || plan.isFromAfar)
         route = []
         guard let who = plan.who, plan.act != .teach else { spot = hero; phase = .reach; return true }
+        who.isHeldClose = plan.isBoth && plan.act == .lay(.ear)
         let target = Self.target(plan.act, who), low = target.y - who.y < 0.98 && !calls
         kneeGoal = low ? 1 : 0
         let at = plan.act == .raise || low ? Vec2(target.x, target.z) : who.pos, far = reach(plan.act)
@@ -73,6 +90,7 @@ public final class Care {
         if calls, isInCall(hero, at) { stay(hero); return true }
         // Between people or furniture he stays where he is, if his hand comes that far.
         if distance(at, hero) < far + 0.35 { stay(hero); return true }
+        who.isHeldClose = false
         self.plan = nil
         return false
     }
@@ -185,7 +203,7 @@ public final class Care {
     func interrupt() {
         if phase == .approach { end() } else if phase == .hold, age > 0.8, plan?.act != .raise { (phase, age) = (.release, 0) }
     }
-    func reset() { plan = nil; (phase, weight, knee, glow) = (.off, 0, 0, 0) }
+    func reset() { plan?.who?.isHeldClose = false; plan = nil; led = nil; grip = 0; (phase, weight, knee, glow) = (.off, 0, 0, 0) }
     /// The gesture ends now, for a scene that holds it as long as the player does (`Plan.hold` without end).
     public func finish() { if phase == .hold, plan?.act != .raise { (phase, age) = (.release, 0) } }
     /// He touches him, or his word is heard: the gesture is there and stays.
@@ -200,6 +218,7 @@ public final class Care {
     }
     private func end() {
         let done = plan?.onEnd
+        plan?.who?.isHeldClose = false
         phase = .off
         plan = nil
         done?()
@@ -229,6 +248,7 @@ public final class Care {
 
     /// After he has moved.
     func update(_ dt: Double, hero: Walker, y: Double, pace: Double) {
+        grip.approach(led != nil && phase == .off ? 1 : 0, 4, dt)
         guard phase != .off, let plan else {
             glow.approach(0, 2, dt)
             weight.approach(0, 9, dt)
@@ -310,7 +330,12 @@ public final class Care {
 
     /// For the pose of his body.
     func pose(_ hero: Walker, y: Double) -> CareHold? {
-        guard let plan, weight > 0 || knee > 0 else { return nil }
+        guard let plan, weight > 0 || knee > 0 else {
+            guard grip > 0.01 else { return nil }
+            let f = Vec2(sin(hero.heading), -cos(hero.heading))
+            return CareHold(.lift, weight: grip, point: Self.hands(of: hero, y: y), normal: Point3(x: 0, y: -1, z: 0), fingers: Point3(x: -f.x * 0.35, y: -0.9, z: -f.z * 0.35),
+                            gaze: Point3(x: hero.pos.x + f.x * 7, y: y + 1.45, z: hero.pos.z + f.z * 7))
+        }
         let who = plan.who, back = Vec2(-sin(hero.heading), cos(hero.heading))
         var c: CareHold
         switch plan.act {
@@ -323,6 +348,10 @@ public final class Care {
             case .brow, .eyes:
                 if who.posture == .lying || who.posture == .propped { (n, f) = (Point3(x: back.x * 0.35, y: 1, z: back.z * 0.35), Point3(x: -back.x, y: 0, z: -back.z)) }
             case .ear: (n, f) = (Point3(x: back.x, y: 0.1, z: back.z), Point3(x: -back.x * 0.3, y: 1, z: -back.z * 0.3))
+            // The tips of his fingers on the lips, and not the palm before the face.
+            case .mouth:
+                (n, f) = (Point3(x: back.x * 0.25, y: 1, z: back.z * 0.25), Point3(x: -back.x, y: 0.12, z: -back.z))
+                p = Point3(x: p.x + back.x * 0.105, y: p.y - 0.012, z: p.z + back.z * 0.105)
             case .leftHand, .rightHand, .chest: (n, f) = (Point3(x: back.x * 0.6, y: 0.8, z: back.z * 0.6), Point3(x: -back.x, y: -0.1, z: -back.z))
             }
             hand = p
@@ -336,7 +365,7 @@ public final class Care {
         case .bless: c = CareHold(.bless, weight: weight, gaze: who?.point(.eyes) ?? plan.gaze)
         case .breakBread:
             c = CareHold(.breakBread, weight: weight, gaze: nil)
-            c.progress = phase == .hold ? clamp(age / max(0.1, plan.hold)) : phase == .release ? 1 : 0
+            c.progress = progress
         case .pray: c = CareHold(.pray, weight: weight)
         case .teach:
             c = CareHold(.teach, weight: weight, gaze: who?.point(.eyes) ?? plan.gaze)

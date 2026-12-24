@@ -369,7 +369,7 @@ public final class EpisodePlay {
     /// Writes how far he is.
     public func keep() {
         guard phase != .done else { return }
-        if game.canStand(game.hero.pos), game.motion.standing, game.ride?.isActive != true, !game.isAboveStreet { state.place = [game.hero.pos.x, game.hero.pos.z, game.hero.heading] }
+        if game.canStand(game.hero.pos), game.motion.standing, !game.motion.onLake, game.ride?.isActive != true, !game.isAboveStreet { state.place = [game.hero.pos.x, game.hero.pos.z, game.hero.heading] }
         game.episodes?.record.open = state
     }
 

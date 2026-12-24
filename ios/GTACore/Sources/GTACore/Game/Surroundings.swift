@@ -5,6 +5,7 @@ extension GameSimulation {
     /// The boats as they are drawn now.
     public var boats: BoatPicture {
         var picture = BoatPicture(fleet, ride, rig, moorings, gates, hero: hero.pos, light: Double(light.environment)) { [unowned self] in self.waterHeight($0, $1) }
+        picture.gear += crewGear
         if let neighbours {
             let creel = neighbours.creel
             picture.ropes += neighbours.crew.lines + (creel.cord.map { [CordSegment($0.from, $0.to, 0.009, color: colorBytes(0xd3b376))] } ?? [])
@@ -40,7 +41,11 @@ extension GameSimulation {
         guard let calling else { return }
         // From a mission of the open world on, all four are with him.
         let open = episodes?.isTogether == true ? missions : shelved ?? missions, isLine = missions.phase == .line, eye = shown?.eye ?? Point3(hero.pos, y: 0)
-        let isWalking = motion.standing && !isAboveStreet && ride?.isActive != true && motion.depth < 0.75 && world.physics.home(at: hero.pos) == nil
+        let isWalking = motion.standing && !isAboveStreet && ride?.isActive != true && motion.depth < 0.75 && !motion.onLake && world.physics.home(at: hero.pos) == nil
+        if isWalking, world.floor(hero.pos.x, hero.pos.z) > -0.2 {
+            if lakeHold == .untilLand { lakeHold = .no }
+            if isAwaited, episodes?.play == nil { isAwaited = false; for d in calling.friends where d.isAway { calling.join(d, hero.pos) } }
+        }
         calling.portraits = people?.portraits ?? []
         calling.update(dt, time: time, hero: .init(pos: hero.pos, y: motion.y, heading: hero.heading, isWalking: isWalking), called: open.followers, isLine: isLine, eye: Vec2(eye.x, eye.z))
     }
@@ -65,8 +70,18 @@ extension GameSimulation {
         wake.update(dt, .init(at: hero.pos, heading: hero.heading, speed: hypot(motion.vx, motion.vz), depth: motion.depth, wet: motion.wet && !onBoard,
                               swim: motion.swim, stroke: motion.stroke, splash: motion.splash, kick: motion.kick, walkTime: walkTime), time: time,
                     limbs: body.map { .init(fingers: $0.points.knuckles, toes: $0.points.balls) })
+        if motion.onLake { ring(dt) }
         for t in touches { contacts.strike(t.x, t.z, strength: t.power, time: time - t.age) }
         touches.removeAll(keepingCapacity: true)
+    }
+
+    /// Where the lake carries him, a ring under each of his steps.
+    private func ring(_ dt: Double) {
+        tread.way += pace * dt
+        guard tread.way > 0.64 else { return }
+        tread = (0, !tread.isLeft)
+        let side = tread.isLeft ? -0.1 : 0.1
+        touches.append((hero.pos.x + cos(hero.heading) * side, hero.pos.z + sin(hero.heading) * side, 0.2, 0))
     }
 
     /// The fishermen, and the basket in the hands that have it now.

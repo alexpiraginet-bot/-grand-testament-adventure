@@ -30,6 +30,8 @@ public struct TownMix {
         }
     }
     public struct Movement {
+        /// He walks on the water.
+        public var onLake = false
         public var wet = false, airborne = false, climbing = false, grabbed = false, stone = false, terrace = false, leap = false
         public var swim = 0.0, stroke = 0.0, depth = 0.0, land = 0.0, splash = 0.0
         /// Signed in the stereo field of the camera.
@@ -55,7 +57,7 @@ public struct TownMix {
         if deck { return .deck }
         if movement.terrace { return .stone }
         if inside { return onMat ? .straw : .stone }
-        return movement.wet ? .wade : height < 0.2 ? .mud : height < 0.8 ? .shore : .dirt
+        return movement.wet || movement.onLake ? .wade : height < 0.2 ? .mud : height < 0.8 ? .shore : .dirt
     }
     func pan(_ q: Vec2) -> Double {
         let x = q.x - pos.x, z = q.z - pos.z

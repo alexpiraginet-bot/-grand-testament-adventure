@@ -127,6 +127,7 @@ extension GameSimulation {
     func shoeFloor(_ x: Double, _ z: Double) -> Double {
         let y = motion.y
         if motion.inMotion || roofs.ascent.isActive || animals?.trip.isActive == true || ride?.isActive == true { return y }
+        if motion.onLake { return waterHeight(x, z) }
         // Small patches on loose boulders, the whole foot at the masonry of a pier.
         let atPier = world.quay?.piers.contains { p in
             hero.pos.z > p.z - 1.2 && hero.pos.z < p.z + (p.masonry ?? 10) + 1.5 && abs(hero.pos.x - p.x) < p.half + 1.75

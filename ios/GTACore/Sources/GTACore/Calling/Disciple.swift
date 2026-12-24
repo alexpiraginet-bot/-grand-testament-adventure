@@ -81,7 +81,7 @@ public final class Disciple {
         (s.motion.air, s.motion.vy, s.motion.land) = (air.weight, air.vy, air.land)
         if air.weight > 0 { s.motion.clearance = 0.4 }
         s.gesture = speed < 0.2 ? errand?.gesture ?? gesture : nil
-        if let errand { (s.motion.seat, s.care) = (errand.seat, errand.care) }
+        if let errand { (s.motion.seat, s.care, s.gaze) = (errand.seat, errand.care, errand.gaze) }
         joints = body.pose(min(sinceDrawn, 0.1), s)
         sinceDrawn = 0
     }
