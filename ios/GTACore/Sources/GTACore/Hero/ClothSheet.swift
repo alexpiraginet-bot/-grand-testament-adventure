@@ -39,8 +39,15 @@ struct Carriage {
 final class ClothSheet {
     private typealias Reals = UnsafeMutablePointer<Double>
     private typealias Places = UnsafeMutablePointer<Int>
-    /// One grid. Row 0 is held by `carrier` and has no joint; `first` is its first node.
-    private struct Sheet { let first, columns, rows: Int, closed: Bool, carrier: Joint, back: Placement }
+    /// What holds some columns of a grid: a joint of the body, and its way back to the bind pose.
+    private struct Holder { let joint: Joint, back: Placement, columns: Range<Int> }
+    /// One grid. Row 0 is held by the body and has no joint; `first` is its first node. A wide mantle leaves the body on a slant,
+    /// from the ribs to the hip, and each of its columns goes with the joint that is the parent of its own.
+    private struct Sheet {
+        let first, columns, rows: Int, closed: Bool, holders: [Holder]
+        var carrier: Joint { holders[0].joint }
+        var back: Placement { holders[0].back }
+    }
     /// A part of the body under the cloth: a tapered capsule between two joints or a step from one, and the joint that turns it.
     private struct Part { let a, b: Joint, stepA, stepB: Triple, ra, rb: Double, turner: Joint, unturn: Rotation3, isFoot: Bool }
 
@@ -89,11 +96,15 @@ final class ClothSheet {
         var astride = 0.0
         /// How much easier its folds give way on a man who lies.
         var limp = 0.0
+        /// How much of the air the mantle feels, and how much thicker his arms are under it: a sleeve is wider than an arm.
+        var sail = 1.0, sleeve = 0.0
+        /// Metres that a joint of the mantle may lie above the skirt. Folds that are in the mesh go down as far as that between two joints.
+        var lie = 0.03
         /// The share of its length that every place keeps from the belt towards his feet; 0 is no such rule.
         var fall = 0.0
         static let wool = Weave()
         /// Firm around him, so that a fold stays a fold when the knee pushes, and it clings to the heel a little before it falls. A variable only for the film of the workshop, which tries others.
-        static nonisolated(unsafe) var linen = Weave(pleatTop: 0.3, pleat: 0, open: 4, fold: 0.01, squeeze: 1e-2, shear: 1e-2, flute: 0.02, crimp: 0.1, loss: 4, own: 1.1, grip: 0.5, deep: 0, ripple: 0, belly: 4, heel: 4, toe: 1, astride: 0.6, limp: 40, fall: 0.3)
+        static nonisolated(unsafe) var linen = Weave(pleatTop: 0.3, pleat: 0, open: 4, fold: 0.01, squeeze: 1e-2, shear: 1e-2, flute: 0.02, crimp: 0.1, loss: 4, own: 1.1, grip: 0.5, deep: 0, ripple: 0, belly: 4, heel: 4, toe: 1, astride: 0.6, limp: 40, sail: 0.45, sleeve: 0.030, lie: 0.05, fall: 0.3)
     }
     /// Of twenty pleats, those that stand out, and how deep the fold after each is cut. Not even: no two folds of a robe are.
     private static let crests = [0, 4, 9, 13, 16, 20], folded = [1.0, 0.8, 1.1, 0.75, 0.9]
@@ -151,9 +162,14 @@ final class ClothSheet {
             var columns = 0, rows = 0
             while joint(rig, columns, 1) != nil { columns += 1 }
             while joint(rig, 0, rows + 1) != nil { rows += 1 }
-            guard columns > 2, rows > 1, let carrier = joint(rig, 0, 1)?.parent, let kept = joint(bind, 0, 1)?.parent else { continue }
+            guard columns > 2, rows > 1 else { continue }
             let first = place.count
-            var grid: [Triple] = []
+            var grid: [Triple] = [], holders: [Holder] = []
+            for c in 0..<columns {
+                guard let held = joint(rig, c, 1)?.parent, let kept = joint(bind, c, 1)?.parent else { return nil }
+                if let last = holders.last, last.joint === held { holders[holders.count - 1] = Holder(joint: held, back: last.back, columns: last.columns.lowerBound..<(c + 1)) }
+                else { holders.append(Holder(joint: held, back: kept.world.inverse, columns: c..<(c + 1))) }
+            }
             for r in 1...rows {
                 for c in 0..<columns {
                     guard let j = joint(rig, c, r), let b = joint(bind, c, r), let p = j.parent else { return nil }
@@ -163,7 +179,7 @@ final class ClothSheet {
             }
             // The held row goes on where the first two rows point.
             place += (0..<columns).map { grid[$0] * 2 - grid[$0 + columns] } + grid
-            made.append(Sheet(first: first, columns: columns, rows: rows, closed: name == "cloth_tunic", carrier: carrier, back: kept.world.inverse))
+            made.append(Sheet(first: first, columns: columns, rows: rows, closed: name == "cloth_tunic", holders: holders))
         }
         guard let robe = made.first, robe.closed, robe.columns % 4 == 0 else { return nil }
         let weave = robe.columns > 24 ? Weave.linen : .wool
@@ -190,7 +206,7 @@ final class ClothSheet {
         guard hipR.parent != nil, part("LeftUpLeg", "RightUpLeg", 0.100, 0.100, by: "Hips") else { return nil }
         guard part("Spine", "Spine2", 0.105, 0.115, by: "Spine1") || part("Hips", "Hips", 0.105, 0.105, by: "Hips", to: .up * 0.3 * size) else { return nil }
         for s in ["Left", "Right"] {
-            guard let elbow = bind[s + "ForeArm"], let wrist = bind[s + "Hand"], part(s + "Arm", s + "ForeArm", 0.052, 0.046, by: s + "Arm"), part(s + "ForeArm", s + "Hand", 0.046, 0.040, by: s + "ForeArm"),
+            guard let elbow = bind[s + "ForeArm"], let wrist = bind[s + "Hand"], part(s + "Arm", s + "ForeArm", 0.052 + weave.sleeve, 0.046 + weave.sleeve, by: s + "Arm"), part(s + "ForeArm", s + "Hand", 0.046 + weave.sleeve, 0.040 + weave.sleeve, by: s + "ForeArm"),
                   part(s + "Hand", s + "Hand", 0.038, 0.028, by: s + "Hand", to: (wrist.world.position - elbow.world.position) * 0.72) else { return nil }
         }
 
@@ -324,7 +340,7 @@ final class ClothSheet {
         for i in skirt..<max(skirt, n) {
             near[i] = nearest(i)
             var normal = Triple()
-            lie[i] = min(0.03, max(0.006, gap(i, &normal)))
+            lie[i] = min(weave.lie, max(0.006, gap(i, &normal)))
         }
     }
 
@@ -428,8 +444,10 @@ final class ClothSheet {
             }
         }
         for s in sheets {
-            let to = s.carrier.world * s.back
-            for i in s.first..<(s.first + s.columns) { Self.put(to.point(Self.get(still, i)), heldNow, i) }
+            for h in s.holders {
+                let to = h.joint.world * h.back
+                for i in (s.first + h.columns.lowerBound)..<(s.first + h.columns.upperBound) { Self.put(to.point(Self.get(still, i)), heldNow, i) }
+            }
         }
         // Cloth hangs plumb: its cut turns with him and does not lean.
         let robe = sheets[0], level = Rotation3(yaw: Carriage.yaw(robe.carrier.world.turn * robe.back.turn))
@@ -440,8 +458,10 @@ final class ClothSheet {
     /// The robe as it was cut, on legs that go from there to where they are, until it hangs.
     private func settle(going way: Triple) {
         for s in sheets {
-            let to = s.carrier.world * s.back
-            for i in s.first..<(s.first + s.columns * (s.rows + 1)) { Self.put(to.point(Self.get(still, i)), x, i) }
+            for h in s.holders {
+                let to = h.joint.world * h.back
+                for r in 0...s.rows { for c in h.columns { let i = s.first + r * s.columns + c; Self.put(to.point(Self.get(still, i)), x, i) } }
+            }
         }
         for i in 0..<(3 * nodes) { v[i] = 0 }
         held.update(from: heldNow, count: 3 * nodes)
@@ -465,8 +485,10 @@ final class ClothSheet {
 
     private func write() {
         for s in sheets.indices {
-            let e = sheets[s], up0 = e.carrier.world.inverse, first = e.first + e.columns
+            let e = sheets[s], first = e.first + e.columns
+            var holder = e.carrier, up0 = holder.world.inverse
             for j in joints where j.node >= first && j.node < e.first + e.columns * (e.rows + 1) {
+                if j.parent !== holder { holder = j.parent; up0 = holder.world.inverse }
                 let i = j.node, turn = Self.frame(x, up[i], down[i], left[i], right[i], sign[s]) * j.base
                 j.joint.position = up0.point(Self.get(x, i))
                 j.joint.turn = (up0.turn * turn).normalized
@@ -513,6 +535,20 @@ final class ClothSheet {
         return found
     }
 
+    /// The same on the fine grid, where to look at all of it costs more than all threads of the mantle: only around the place of the step before.
+    private func nearby(_ i: Int) -> Int {
+        let C = sheets[0].columns, R = sheets[0].rows, r0 = near[i] / C, c0 = near[i] % C
+        let (px, py, pz) = (x[3 * i], x[3 * i + 1], x[3 * i + 2])
+        var best = Double.infinity, found = near[i]
+        for r in max(0, r0 - 1)...min(R, r0 + 1) {
+            for c in (c0 - 3)...(c0 + 3) {
+                let j = r * C + (c + C) % C, dx = x[3 * j] - px, dy = x[3 * j + 1] - py, dz = x[3 * j + 2] - pz, l = dx * dx + dy * dy + dz * dz
+                if l < best { best = l; found = j }
+            }
+        }
+        return found
+    }
+
     /// How far a node of the mantle is outside the skirt, and which way out is.
     private func gap(_ i: Int, _ normal: inout Triple) -> Double {
         let k = near[i], u = 3 * up[k], d = 3 * down[k], l = 3 * left[k], r = 3 * right[k]
@@ -527,7 +563,7 @@ final class ClothSheet {
     /// The part of a frame between two shares of it, in `many` small steps: air and weight, threads, mantle on skirt, body, ground.
     private func advance(_ from: Double, _ to: Double, _ dt: Double, _ many: Int, _ wind: Triple, spin: (robe: Double, ends: Double) = (0, 0), to place: Triple = Triple()) {
         let h = dt / Double(many), hh = 1 / (h * h), slow = 1 - Wool.loss * h, robe = 1 - weave.loss * h, parts = body.count
-        for i in skirt..<max(skirt, nodes) { near[i] = nearest(i) }
+        if weave.heel >= 0 && !isFresh { for i in skirt..<max(skirt, nodes) { near[i] = nearby(i) } } else { for i in skirt..<max(skirt, nodes) { near[i] = nearest(i) } }
         for s in 0..<many {
             let t0 = from + (to - from) * Double(s) / Double(many), t1 = from + (to - from) * Double(s + 1) / Double(many)
             if spin.ends != 0 {
@@ -590,7 +626,7 @@ final class ClothSheet {
                 var force = own * abs(own) * weave.own + flow * abs(flow) * (flow < 0 ? Wool.windward : Wool.lee)
                 if free {   // an end of the mantle meets the air of his way and of its own swing at once, and less of it behind the body
                     let met = own + flow * (flow < 0 ? Wool.bow : Wool.wake)
-                    force = met * abs(met) * Wool.own
+                    force = met * abs(met) * Wool.own * weave.sail
                 }
                 let most = abs(flow + own) * 0.5
                 let dv = max(-most, min(most, 0.5 * Wool.air * m * 0.5 * force * light[i] * h))
@@ -599,7 +635,7 @@ final class ClothSheet {
                     let rx = ox - (v[k] - gx), ry = oy - (v[k + 1] - gy), rz = oz - (v[k + 2] - gz), speed = (rx * rx + ry * ry + rz * rz).squareRoot()
                     let against = -(ax * rx + ay * ry + az * rz) / ((ax * ax + ay * ay + az * az).squareRoot() * speed + 1e-9)
                     if against > 0 {
-                        let across = rx * nx + ry * ny + rz * nz, share = min(0.5, 0.5 * Wool.air * m * 0.5 * Wool.buckle * against * speed * light[i] * h)
+                        let across = rx * nx + ry * ny + rz * nz, share = min(0.5, 0.5 * Wool.air * m * 0.5 * Wool.buckle * weave.sail * against * speed * light[i] * h)
                         v[k] += (rx - across * nx) * share; v[k + 1] += (ry - across * ny) * share; v[k + 2] += (rz - across * nz) * share
                     }
                 }
@@ -687,7 +723,14 @@ final class ClothSheet {
     private func lay() {
         for i in skirt..<nodes where light[i] > 0 {
             var n = Triple()
-            let deep = min(lie[i] - gap(i, &n), Wool.press)
+            let space = lie[i] - gap(i, &n)
+            var over = 0.0
+            // A fold of the skirt beside the node under it can stand out farther.
+            if weave.heel >= 0 {
+                let k = near[i]
+                for j in [left[k], right[k], left[left[k]], right[right[k]], up[k], down[k]] { over = max(over, (Self.get(x, j) - Self.get(x, k)).dot(n)) }
+            }
+            let deep = min(space + over, Wool.press)
             guard deep > 0 else { continue }
             let j = near[i], k = deep / (light[i] + light[j])
             for a in 0..<3 {
@@ -769,6 +812,8 @@ final class ClothSheet {
                     // Arms hang outside the mantle and move it gently. What a hand has overtaken goes back in, to the side of the body, and never out through the fingers.
                     let belt = cap + 26 * (Self.legParts - 1)
                     var sx = (belt[0] + belt[3]) * 0.5 - p[0] - wx * t, sz = (belt[2] + belt[5]) * 0.5 - p[2] - wz * t
+                    // His own mantle lies over the left shoulder and the back of that arm: there it goes back behind the arm.
+                    if weave.sleeve > 0 && c < Self.trunkParts + 3 { sx = -belt[12]; sz = -belt[14] }
                     let far = (sx * sx + sz * sz).squareRoot() + 1e-9, side = (dx * sx + dz * sz) * l / far
                     sx /= far; sz /= far
                     if side < 0 { deep = limit - side; dx = sx; dz = sz }

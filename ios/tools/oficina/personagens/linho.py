@@ -45,6 +45,12 @@ class Pictures:
         p = os.path.join(tempfile.mkdtemp(), 'out.webp'); h, w = a.shape[:2]; b = o.ImageBuf(o.ImageSpec(w, h, 3, o.UINT8)); b.set_pixels(o.ROI(0, w, 0, h, 0, 1, 0, 3), np.ascontiguousarray(a)); b.specmod().attribute('compression', f'webp:{quality}')
         if not b.write(p): raise SystemExit(b.geterror())
         d = open(p, 'rb').read(); os.remove(p); return d
+    def png(self, a):
+        """Without loss, for the steps in between."""
+        import OpenImageIO as o
+        p = os.path.join(tempfile.mkdtemp(), 'out.png'); h, w = a.shape[:2]; b = o.ImageBuf(o.ImageSpec(w, h, 3, o.UINT8)); b.set_pixels(o.ROI(0, w, 0, h, 0, 1, 0, 3), np.ascontiguousarray(a))
+        if not b.write(p): raise SystemExit(b.geterror())
+        d = open(p, 'rb').read(); os.remove(p); return d
 
 
 # ---- the form of the skirt
