@@ -2030,7 +2030,7 @@ segredo no Git; Jesus ereto, visto de dois lados, em nove missões.
 **Suspeitas que não eram defeito:** gente "dentro da pedra" no cais de Magdala estava em pé sobre ele; dois passos da caminhada sobre o mar pareciam travados porque o robô não usa o
 botão de pular a bordo; um lugar fechado de menos de um metro quadrado só foi alcançado porque o teste pôs Jesus ali.
 
-**Verificação neste PC:** RESULTADO
+**Verificação neste PC:** a rodada final foi interrompida por queda da internet. Feita depois da junção em `claude/ios-missoes`, no registro de 12h27 abaixo.
 
 **Custo de um quadro da simulação** neste PC, código otimizado: 0,18 a 0,34 ms nas ruas e na praia, 1,6 a 1,9 ms nas missões com multidão, pior quadro medido 6,2 ms. Não é
 medida de iPhone.
@@ -2100,3 +2100,23 @@ Cada um foi visto falhar sem a correção, menos o de custo, que é um limite.
 
 **Limites:** visto na prévia deste PC, ainda não no Mac nem num iPhone. O manto continua uma faixa lisa, as mangas estreitas e o cabelo em cordas: são as próximas etapas. Na corrida, vista de costas, o pano ainda entra entre
 as pernas e lembra uma calça em quatro ou cinco de cada doze quadros.
+
+## 24/12/2026, 12h27 · iPhone em Swift: andar de gravações contínuas, saia de linho e missões revisadas, juntos (Claude, ramo `claude/ios-missoes`)
+
+**O andar** (`f45e632`): Jesus e os quatro tocam trechos contínuos de gravações de gente real, escolhidos conforme o direcional (*motion matching*, código nosso; dados 100STYLE, CC BY 4.0).
+A 1,45 m/s, a diferença entre um passo e o seguinte foi de 0,4° para 4,9°, os braços balançam 26/33° (eram 19/25°) e os cotovelos dobram 26/27° (eram 13/15°). **Ainda ruim:** de lado o quadril vai à
+frente do peito, o quadril balança menos que na gravação (2,5 contra 3,6 cm), a gravação toca a 0,77 da velocidade e a palma esquerda abre para a frente. A corrida continua a antiga, construída.
+
+**Três defeitos que só o mundo grande mostrou**, quando os testes das missões deixaram a vila pequena e passaram ao mapa do app:
+
+- André seguia Jesus para um canto atrás da banca de impostos e nunca mais saía: encostado no banco, o lugar dele contava como ocupado, e a busca de caminho desistia na hora. Agora a busca
+  começa do lugar livre ao lado, e quem segue e não consegue passar procura um caminho próprio. Sem teletransporte. O teste novo foi visto falhar sem a correção.
+- Quem esperava a mão de Jesus no ombro recuava quando ele chegava perto, como todo o povo faz para ele passar, e a mão ficava 2 cm curta. Agora quem espera o toque fica parado.
+- Uma pessoa podia parar a 23 cm do carregador ajoelhado ao lado da maca. Agora os carregadores também ocupam lugar.
+
+**Dados de movimento:** com o sim do Alex ("Pode baixar o que precisar"), 143 arquivos BVH da Universidade Carnegie Mellon (43 MB, cópia `una-dinosauria/cmu-mocap`, soma de cada um conferida) e
+2 pacotes da UFSC (19 MB). Ficam fora do Git. Servem à corrida, ainda **não feita**.
+
+**Teste no aparelho:** Alex quer testar no iPhone dele. Passo a passo em `ios/TESTE-NO-IPHONE.md`, com `ios/tools/preparar-mac.sh`; **nunca executado num Mac**.
+
+**Verificação neste PC:** 122 classes, 646 aprovados, nenhum reprovado; tipos do app sem erro. **Limites:** imagens da prévia neste PC. Em iPhone físico, **sem medição**. Horas e tokens: **sem medição**.

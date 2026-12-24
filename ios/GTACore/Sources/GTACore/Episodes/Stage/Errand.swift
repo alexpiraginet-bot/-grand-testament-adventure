@@ -30,6 +30,8 @@ public final class Errand {
     /// He waits on the way.
     public var isHalted = false
     var path: [Vec2] = [], next = 0, search: FootpathSearch?, isLost = false
+    /// An open place where he goes first, out of the corner where the search found no way.
+    var out: Vec2?
     /// How long he has stood where his way ends short of the place, and after how long he looks for another one.
     var idle = 0.0, patience = 1.0
     init(_ order: Order) { self.order = order }
@@ -87,9 +89,10 @@ extension Calling {
             } else {
                 errand.isThere = false
                 // The way was found while a door was still shut: he looks again, each time after a longer wait.
-                if errand.isLost || errand.path.last.map({ distance($0, goal) > 0.9 && distance($0, d.pos) < 0.9 }) == true { errand.idle += dt }
+                if let out = errand.out, distance(d.pos, out) < 0.7 { (errand.out, errand.path, errand.next, errand.search) = (nil, [], 0, nil) }
+                if errand.isLost || errand.out == nil && errand.path.last.map({ distance($0, goal) > 0.9 && distance($0, d.pos) < 0.9 }) == true { errand.idle += dt }
                 if errand.idle > errand.patience {
-                    (errand.path, errand.next, errand.search, errand.isLost) = ([], 0, nil, false)
+                    (errand.path, errand.next, errand.search, errand.isLost, errand.out) = ([], 0, nil, false, nil)
                     (errand.idle, errand.patience) = (0, min(16, errand.patience * 2))
                 }
                 if errand.path.isEmpty, let mesh { look(errand, mesh, d.pos, goal) }
@@ -112,12 +115,15 @@ extension Calling {
 
     private func look(_ e: Errand, _ mesh: WalkMesh, _ from: Vec2, _ goal: Vec2) {
         if e.isLost { return }
-        if mesh.canWalk(from, goal) { (e.path, e.next) = ([from, goal], 1); return }
-        let s = e.search ?? FootpathSearch(mesh, from: from, to: goal)
+        let start = mesh.standing(near: from), first = start == from ? 1 : 0
+        if mesh.canWalk(start, goal) { (e.path, e.next, e.out) = ([start, goal], first, nil); return }
+        let s = e.search ?? FootpathSearch(mesh, from: start, to: e.out ?? goal)
         e.search = s
         for _ in 0..<12 where s.result == nil { s.advance() }
         guard let found = s.result else { return }
         e.search = nil
-        if found.points.count > 1 { (e.path, e.next) = (found.points, 1) } else { e.isLost = true }
+        if found.points.count > 1 { (e.path, e.next) = (found.points, first) }
+        else if e.out == nil, distance(from, goal) > 12, let out = mesh.open(from: from, toward: goal) { e.out = out }
+        else { e.isLost = true }
     }
 }

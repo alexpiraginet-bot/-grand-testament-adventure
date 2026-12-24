@@ -93,6 +93,8 @@ public final class StagedPerson {
     weak var friend: StagedPerson?
     /// Two hands go around his head: he lets him come that near.
     var isHeldClose = false
+    /// Jesus comes to lay his hand on him: he waits for it, and does not make room for him as for one who passes by.
+    var awaitsHand = false
 
     public private(set) var posture: Posture
     public private(set) var bearings: Bearings

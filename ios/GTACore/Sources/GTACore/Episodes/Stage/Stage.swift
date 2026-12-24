@@ -14,16 +14,7 @@ public struct StageGround {
 
     public func isFree(_ p: Vec2) -> Bool { !mesh.blocked(p.x, p.z) }
     /// The place itself, or a free one beside it.
-    func standing(near p: Vec2) -> Vec2 {
-        if isFree(p) { return p }
-        for r in [0.15, 0.3, 0.5, 0.8, 1.2] {
-            for i in 0..<12 {
-                let a = Double(i) * .pi / 6, q = Vec2(p.x + cos(a) * r, p.z + sin(a) * r)
-                if isFree(q) { return q }
-            }
-        }
-        return p
-    }
+    func standing(near p: Vec2) -> Vec2 { mesh.standing(near: p) }
     /// A free place near `p` in the same street or room as `other` and not in the lake: with him, and not behind a wall or a shut door.
     func standing(near p: Vec2, beside other: Vec2) -> Vec2 {
         let home = mesh.home(at: other)?.id, shore = min(-0.3, floor(other.x, other.z) + 0.02)
@@ -33,12 +24,28 @@ public struct StageGround {
         }
         return standing(near: other)
     }
-    /// A place with room around it, eight metres away and as much as possible in the direction of `goal`.
+    func open(from p: Vec2, toward goal: Vec2) -> Vec2? { mesh.open(from: p, toward: goal) }
+}
+
+extension WalkMesh {
+    /// The place itself, or a free one beside it: whoever leans on something stands in no free place, and no search starts there.
+    func standing(near p: Vec2) -> Vec2 {
+        if !blocked(p.x, p.z) { return p }
+        for r in [0.15, 0.3, 0.5, 0.8, 1.2] {
+            for i in 0..<12 {
+                let a = Double(i) * .pi / 6, q = Vec2(p.x + cos(a) * r, p.z + sin(a) * r)
+                if !blocked(q.x, q.z) { return q }
+            }
+        }
+        return p
+    }
+    /// A place with room around it, eight metres away and as much as possible in the direction of `goal`. The wide steps of a long
+    /// search do not fit between things that stand close together: who is shut in there goes to such a place first.
     func open(from p: Vec2, toward goal: Vec2) -> Vec2? {
         let ahead = atan2(goal.x - p.x, -(goal.z - p.z))
         for turn in [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.3, -2.3, 3.1] {
             let q = Vec2(p.x + sin(ahead + turn) * 8, p.z - cos(ahead + turn) * 8)
-            if isFree(q), (0..<8).allSatisfy({ isFree(Vec2(q.x + cos(Double($0) * .pi / 4), q.z + sin(Double($0) * .pi / 4))) }) { return q }
+            if !blocked(q.x, q.z), (0..<8).allSatisfy({ !blocked(q.x + cos(Double($0) * .pi / 4), q.z + sin(Double($0) * .pi / 4)) }) { return q }
         }
         return nil
     }
@@ -311,9 +318,9 @@ public final class Stage {
             let p = people[(k + turn) % people.count]
             // Whoever sits or lies makes room for nobody, and nobody pushes him out of the hands of Jesus.
             let isStill = p.isHeldClose || p.posture.isLow && !p.isGoing
-            var around = isStill ? [] : near.filter { squared($0.pos, p.pos) < 2.6 }
-            // Those with the poles of a stretcher on their shoulders stand there as well, although it moves them.
-            if !isStill { for q in people where q !== p && q !== p.friend && q.isSolid && (!q.isCarried || q.posture == .standing) && squared(q.pos, p.pos) < 1.7 { around.append(Companion(pos: q.pos, radius: 0.3)) } }
+            var around = isStill ? [] : near.dropFirst(p.awaitsHand ? 1 : 0).filter { squared($0.pos, p.pos) < 2.6 }
+            // Those with the poles of a stretcher stand or kneel there as well, although it moves them.
+            if !isStill { for q in people where q !== p && q !== p.friend && q.isSolid && squared(q.pos, p.pos) < 1.7 { around.append(Companion(pos: q.pos, radius: 0.3)) } }
             if p.step(dt, ground, hero: at, others: around, mayThink: !isThinking) { isThinking = true }
         }
         for p in people where (p.leavesAtGoal || p.goesHome) && !p.isGoing { leave(p) }

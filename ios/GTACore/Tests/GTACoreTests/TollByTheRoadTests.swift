@@ -109,6 +109,26 @@ final class TollByTheRoadTests: XCTestCase {
         XCTAssertEqual(failed, [], "of \(tried)")
     }
 
+    /// Behind the bench of the toll the way of Jesus is not his own way. He finds one, whether he follows or is sent somewhere.
+    func testNobodyOfTheFourStaysBehindTheTable() throws {
+        for isSent in [false, true] {
+            let p = try MissionPlayer("mc-levi", step: 4), g = p.g, calling = try XCTUnwrap(g.calling), d = try XCTUnwrap(calling[.andre])
+            let corner = Vec2(2.7782, 319.4033)
+            calling.put(d, at: corner, facing: nil)
+            XCTAssertTrue(g.world.physics.solids(at: corner.x, corner.z).contains { contact(corner.x, corner.z, $0, bodyRadius + 0.05) != nil }, "nothing holds him there any more")
+            if isSent {
+                let to = Vec2(-37, 299)
+                DisciplePerformer(d).send(to: to, pace: 1.6, facing: nil)
+                XCTAssertTrue(p.run(60) { d.errand?.isThere == true }, "sent: \(d.pos)")
+            } else {
+                XCTAssertTrue(p.go(to: Vec2(20, 310), within: 1), p.where)
+                XCTAssertTrue(p.run(14) { distance(d.pos, g.hero.pos) < 3.5 }, "follows: \(d.pos), he is at \(g.hero.pos)")
+                p.run(3)
+                XCTAssertNil(d.detour)
+            }
+        }
+    }
+
     /// From the court with its places to the end, and what stays.
     private func finish(_ p: MissionPlayer) throws {
         let g = p.g
