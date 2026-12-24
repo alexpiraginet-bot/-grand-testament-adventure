@@ -42,8 +42,8 @@ extension ObjectPhysics {
     func tidy(awayFrom hero: Vec2, _ far: Double = 34) {
         for o in items where o.body == nil && !o.carried && !o.isBroken {
             let home = o.placement.center, goal = Rotation3(yaw: o.placement.angle)
-            guard o.position != home || o.rotation != goal, squaredDistance(hero, o.ground) > far * far,
-                  squaredDistance(hero, Vec2(home.x, home.z)) > far * far else { continue }
+            guard o.position != home || o.rotation != goal, squared(hero, o.ground) > far * far,
+                  squared(hero, Vec2(home.x, home.z)) > far * far else { continue }
             forget(o)
             bringBack(o)
         }

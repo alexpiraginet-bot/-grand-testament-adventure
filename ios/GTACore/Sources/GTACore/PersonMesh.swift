@@ -291,6 +291,8 @@ public struct PersonMesh: Sendable {
     }
 }
 
+/// Up between `a` and `b`, down between `c` and `d`.
+func pulse(_ t: Double, _ a: Double, _ b: Double, _ c: Double, _ d: Double) -> Double { smoothstep(t, a, b) * (1 - smoothstep(t, c, d)) }
 @inlinable public func smoothstep(_ x: Double, _ lo: Double, _ hi: Double) -> Double {
     if x <= lo { return 0 }
     if x >= hi { return 1 }

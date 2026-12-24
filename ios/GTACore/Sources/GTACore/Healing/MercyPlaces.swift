@@ -105,7 +105,7 @@ final class MercyPlaces {
         for a in [0.0, 0.8, -0.8, 1.45, -1.45] where !stands(Vec2(p.x + sin(h + a) * 0.75, p.z - cos(h + a) * 0.75), y, 0.24) { return false }
         for a in [0.0, 0.5, -0.5] where !stands(Vec2(p.x + sin(h + a) * 1.5, p.z - cos(h + a) * 1.5), y, 0.4) { return false }
         // Not on a jar that somebody rolled there.
-        if game.objects?.items.contains(where: { !$0.carried && squaredDistance($0.ground, p) < 0.36 && abs($0.position.y - y) < 1 }) == true { return false }
+        if game.objects?.items.contains(where: { !$0.carried && squared($0.ground, p) < 0.36 && abs($0.position.y - y) < 1 }) == true { return false }
         // Every way near him stays open.
         for l in near(p, 6) where distance(l.a, l.b) > 1 && away(p, l) < min(max(l.half, 1.1), 1.2) { return false }
         return true

@@ -17,15 +17,12 @@ private final class CourtWorld {
     }
     deinit { cc_destroy(court) }
 
-    private static func vec(_ p: Point3) -> cj_vec3 { cj_vec3(x: Float(p.x), y: Float(p.y), z: Float(p.z)) }
-    private static func quat(_ q: Rotation3) -> cj_quat { cj_quat(x: Float(q.x), y: Float(q.y), z: Float(q.z), w: Float(q.w)) }
-    private static func point(_ v: cj_vec3) -> Point3 { Point3(x: Double(v.x), y: Double(v.y), z: Double(v.z)) }
     private static func plain(_ p: Part) -> cc_part {
         switch p.shape {
         case .box(let x, let y, let z):
-            return cc_part(round: false, half: vec(Point3(x: x / 2, y: y / 2, z: z / 2)), at: vec(p.at), density: Float(p.density))
+            return cc_part(round: false, half: cj_vec3(Point3(x: x / 2, y: y / 2, z: z / 2)), at: cj_vec3(p.at), density: Float(p.density))
         case .drum(let radius, let height):
-            return cc_part(round: true, half: vec(Point3(x: radius, y: height / 2, z: radius)), at: vec(p.at), density: Float(p.density))
+            return cc_part(round: true, half: cj_vec3(Point3(x: radius, y: height / 2, z: radius)), at: cj_vec3(p.at), density: Float(p.density))
         }
     }
 
@@ -35,20 +32,20 @@ private final class CourtWorld {
     }
     func stone(_ shape: Shape, at p: Point3) { cc_add_stone(court, Self.plain(Part(shape: shape, at: p, density: 1)), 0.85) }
     func body(_ layer: cc_layer, _ parts: [Part], at p: Point3, yaw: Double, _ material: cc_material) -> cj_body {
-        let made = cc_add_body(court, layer, parts.map(Self.plain), UInt32(parts.count), Self.vec(p), Self.quat(Rotation3(yaw: -yaw)), material)
+        let made = cc_add_body(court, layer, parts.map(Self.plain), UInt32(parts.count), cj_vec3(p), cj_quat(Rotation3(yaw: -yaw)), material)
         precondition(made != CJ_NO_BODY)
         return made
     }
-    func feet(radius: Double, at p: Point3) -> cj_body { cc_add_feet(court, Float(radius), Self.vec(p), 0.3) }
-    func moveFeet(_ b: cj_body, to p: Point3) { cc_move_feet(court, b, Self.vec(p)) }
-    func centre(_ b: cj_body) -> Point3 { Self.point(cc_centre_of_mass(court, b)) }
-    func place(_ b: cj_body, _ p: Point3, _ q: Rotation3) { cc_place(court, b, Self.vec(p), Self.quat(q)) }
-    func push(_ b: cj_body, _ v: Point3, spin: Point3) { cc_push(court, b, Self.vec(v), Self.vec(spin)) }
+    func feet(radius: Double, at p: Point3) -> cj_body { cc_add_feet(court, Float(radius), cj_vec3(p), 0.3) }
+    func moveFeet(_ b: cj_body, to p: Point3) { cc_move_feet(court, b, cj_vec3(p)) }
+    func centre(_ b: cj_body) -> Point3 { Point3(cc_centre_of_mass(court, b)) }
+    func place(_ b: cj_body, _ p: Point3, _ q: Rotation3) { cc_place(court, b, cj_vec3(p), cj_quat(q)) }
+    func push(_ b: cj_body, _ v: Point3, spin: Point3) { cc_push(court, b, cj_vec3(v), cj_vec3(spin)) }
     func damp(_ b: cj_body, _ linear: Double, _ angular: Double) { cc_set_damping(court, b, Float(linear), Float(angular)) }
     subscript(_ b: cj_body) -> SolidWorld.State {
         let s = cc_get(court, b)
         let q = s.rotation, turn = Rotation3(x: Double(q.x), y: Double(q.y), z: Double(q.z), w: Double(q.w))
-        return SolidWorld.State(position: Self.point(s.position), velocity: Self.point(s.velocity), spin: Self.point(s.spin), rotation: turn, awake: s.awake)
+        return SolidWorld.State(position: Point3(s.position), velocity: Point3(s.velocity), spin: Point3(s.spin), rotation: turn, awake: s.awake)
     }
 }
 

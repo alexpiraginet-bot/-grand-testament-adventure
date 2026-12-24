@@ -3,6 +3,11 @@ import Foundation
 
 public enum GunzipError: Error, Equatable { case header, truncated, corrupt, size, checksum }
 
+extension Array<UInt8> {
+    /// The four bytes from here on, the lowest first.
+    func word(_ o: Int) -> Int { Int(self[o]) | Int(self[o + 1]) << 8 | Int(self[o + 2]) << 16 | Int(self[o + 3]) << 24 }
+}
+
 /// Inflates one gzip member whose final size is known. Anything else, including a wrong checksum, is an error.
 public func gunzip(_ data: Data, size: Int) throws -> [UInt8] {
     let input = [UInt8](data)
@@ -27,10 +32,9 @@ public func gunzip(_ data: Data, size: Int) throws -> [UInt8] {
             return try inflater.run()
         }
     }
-    func u32(_ o: Int) -> UInt32 { UInt32(input[o]) | UInt32(input[o + 1]) << 8 | UInt32(input[o + 2]) << 16 | UInt32(input[o + 3]) << 24 }
     guard end + 8 <= input.count else { throw GunzipError.truncated }
-    guard u32(end + 4) == UInt32(truncatingIfNeeded: size) else { throw GunzipError.size }
-    guard u32(end) == crc32(out) else { throw GunzipError.checksum }
+    guard input.word(end + 4) == Int(UInt32(truncatingIfNeeded: size)) else { throw GunzipError.size }
+    guard input.word(end) == Int(crc32(out)) else { throw GunzipError.checksum }
     return out
 }
 

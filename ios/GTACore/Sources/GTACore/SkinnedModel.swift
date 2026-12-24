@@ -157,14 +157,13 @@ public final class SkinnedModel {
     /// `walk` is the name of the walk clip. A skeleton without fingers gets joints for them, which move no vertex.
     public init(glb: Data, walk wanted: String = "walk") throws {
         let b = [UInt8](glb)
-        func u32(_ o: Int) -> Int { Int(b[o]) | Int(b[o + 1]) << 8 | Int(b[o + 2]) << 16 | Int(b[o + 3]) << 24 }
-        guard b.count > 28, u32(0) == 0x4654_6C67, u32(4) == 2, u32(8) == b.count else { throw ModelError.invalid("GLB header") }
-        let jsonLength = u32(12)
-        guard u32(16) == 0x4E4F_534A, 28 + jsonLength <= b.count, u32(24 + jsonLength) == 0x004E_4942 else { throw ModelError.invalid("GLB chunks") }
+        guard b.count > 28, b.word(0) == 0x4654_6C67, b.word(4) == 2, b.word(8) == b.count else { throw ModelError.invalid("GLB header") }
+        let jsonLength = b.word(12)
+        guard b.word(16) == 0x4E4F_534A, 28 + jsonLength <= b.count, b.word(24 + jsonLength) == 0x004E_4942 else { throw ModelError.invalid("GLB chunks") }
         let g: GLTF
         do { g = try JSONDecoder().decode(GLTF.self, from: Data(b[20..<(20 + jsonLength)])) } catch { throw ModelError.invalid("glTF JSON") }
         let base = 28 + jsonLength
-        guard base + u32(20 + jsonLength) <= b.count else { throw ModelError.invalid("GLB buffer") }
+        guard base + b.word(20 + jsonLength) <= b.count else { throw ModelError.invalid("GLB buffer") }
 
         func read(_ index: Int, _ width: Int) throws -> [Float] {
             guard g.accessors.indices.contains(index), let vi = g.accessors[index].bufferView, g.bufferViews.indices.contains(vi)
@@ -184,8 +183,8 @@ public final class SkinnedModel {
                     switch a.componentType {
                     case 5121: out.append(Float(b[o]))
                     case 5123: out.append(Float(Int(b[o]) | Int(b[o + 1]) << 8))
-                    case 5125: out.append(Float(u32(o)))
-                    default: out.append(Float(bitPattern: UInt32(u32(o))))
+                    case 5125: out.append(Float(b.word(o)))
+                    default: out.append(Float(bitPattern: UInt32(b.word(o))))
                     }
                 }
             }
@@ -216,10 +215,7 @@ public final class SkinnedModel {
         }
         let m = try read(g.skins[si].inverseBindMatrices, 16)
         guard m.count == jointCount * 16 else { throw ModelError.invalid("inverse binds") }
-        inverseBind = (0..<jointCount).map { i in
-            func column(_ c: Int) -> Float4 { let o = i * 16 + c * 4; return Float4(m[o], m[o + 1], m[o + 2], m[o + 3]) }
-            return Mat4(column(0), column(1), column(2), column(3))
-        }
+        inverseBind = Mat4.list(m)
         var parents = [Int](repeating: -2, count: g.nodes.count)
         let sceneIndex = g.scene ?? 0
         guard g.scenes.indices.contains(sceneIndex) else { throw ModelError.invalid("scene") }

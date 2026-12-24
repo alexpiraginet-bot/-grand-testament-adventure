@@ -25,11 +25,7 @@ final class SkippingPose {
         kept = KeptTurns(trunk.map(\.joint) + [arm, fore, hand] + [left, balance, thumb].compactMap { $0 } + fingers.map(\.joint))
     }
 
-    func restore() {
-        guard isActive else { return }
-        kept.giveBack()
-        isActive = false
-    }
+    func restore() { kept.giveBack(&isActive) }
 
     /// `t` seconds since the throw began. Returns where the stone lies in his hand, in the world.
     func apply(_ t: Double) -> Point3? {

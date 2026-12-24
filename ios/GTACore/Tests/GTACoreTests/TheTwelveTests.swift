@@ -105,7 +105,13 @@ final class TheTwelveTests: XCTestCase {
         for (label, name) in [("Dar o nome a Simão", Disciple.Name.simao), ("Dar o nome aos filhos de Zebedeu", .tiago), ("Abençoar André", .andre)] {
             guard let d = p.g.calling?[name] else { continue }
             p.go(to: p.place("alto"), within: 0.9, seconds: 12)
-            XCTAssertTrue(p.go(to: d.pos, within: 1.7, seconds: 20), "\(label) \(p.where)")
+            // They shift about while he comes, so he looks for them again and turns to them, as a player does.
+            for _ in 0..<4 where !p.offers(label) {
+                p.go(to: d.pos, within: 1.5, seconds: 20)
+                p.g.hero.heading = heading(from: p.g.hero.pos, to: d.pos)
+                p.run(0.5)
+            }
+            if !p.offers(label) { print("RASTRO", label, d.pos, d.y, p.g.hero.pos, p.g.motion.y, p.g.world.physics.clearLine(p.g.hero.pos, d.pos)) }
             p.press(label)
             XCTAssertTrue(p.run(12) { !p.g.care.isActive }, p.where)
         }

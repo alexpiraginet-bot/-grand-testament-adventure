@@ -27,6 +27,13 @@ extension MissionPlayer {
     func press(_ label: String, on who: StagedPerson, within d: Double = 1.4, file: StaticString = #filePath, line: UInt = #line) -> Bool {
         XCTAssertTrue(go(to: who.pos, within: d, seconds: 60), "\(who.name) \(self.where)", file: file, line: line)
         g.hero.heading = heading(from: g.hero.pos, to: who.pos)
+        // Several people around him may offer the same button. The mark stands over the one it speaks of.
+        run(6) { self.offers(label) }
+        for _ in 0..<12 {
+            if let t = g.target, t.label == label, distance(t.anchor, who.pos) < 0.5 { break }
+            g.switchTarget()
+            run(1.0 / 30)
+        }
         return press(label, file: file, line: line)
     }
     func has(_ ref: String) -> Bool { heard.contains { $0.ref == ref } }

@@ -65,31 +65,30 @@ final class PolitePose {
         restore()
         guard let e = event, e.t >= 0, e.t < e.kind.seconds, e.strength > 0, (e.strength + e.turn).isFinite else { return }
         let t = e.t, amount = clamp(e.strength), turn = clamp(e.turn, -.pi, .pi)
-        func pulse(_ a: Double, _ b: Double, _ c: Double, _ d: Double) -> Double { smoothstep(t, a, b) * (1 - smoothstep(t, c, d)) }
         // The gaze lets go before the other person passes behind him.
-        let side = clamp(turn, -1, 1) * (1 - smoothstep(abs(turn), 2.14, .pi)), beat = pulse(0.31, 0.68, 0.86, 1.32)
+        let side = clamp(turn, -1, 1) * (1 - smoothstep(abs(turn), 2.14, .pi)), beat = pulse(t, 0.31, 0.68, 0.86, 1.32)
         var focus: Double, arm: Double, nod: Double
         let tilt: Double
         switch e.kind {
         case .excuse:
-            focus = pulse(0, 0.17, 0.44, 0.89)
-            arm = pulse(0.015, 0.405, 0.44, 0.90)
-            nod = 0.116 * pulse(0.06, 0.28, 0.31, 0.63)
+            focus = pulse(t, 0, 0.17, 0.44, 0.89)
+            arm = pulse(t, 0.015, 0.405, 0.44, 0.90)
+            nod = 0.116 * pulse(t, 0.06, 0.28, 0.31, 0.63)
             tilt = 0.024
         case .sorry:
-            focus = pulse(0.12, 0.39, 0.61, 1.10)
-            arm = pulse(0.12, 0.55, 0.63, 1.10)
-            nod = 0.158 * pulse(0.18, 0.49, 0.54, 0.87)
+            focus = pulse(t, 0.12, 0.39, 0.61, 1.10)
+            arm = pulse(t, 0.12, 0.55, 0.63, 1.10)
+            nod = 0.158 * pulse(t, 0.18, 0.49, 0.54, 0.87)
             tilt = 0.031
         case .ask:
-            focus = pulse(0, 0.27, 1.15, 1.63)
-            arm = pulse(0.105, 0.59, 1.02, 1.65)
-            nod = 0.058 * pulse(0.075, 0.30, 0.34, 0.59) - 0.042 * beat
+            focus = pulse(t, 0, 0.27, 1.15, 1.63)
+            arm = pulse(t, 0.105, 0.59, 1.02, 1.65)
+            nod = 0.058 * pulse(t, 0.075, 0.30, 0.34, 0.59) - 0.042 * beat
             tilt = -0.04
         case .thanks:
-            focus = pulse(0, 0.28, 1.41, 1.89)
-            arm = pulse(0.065, 0.61, 1.19, 1.90)
-            nod = 0.244 * pulse(0.43, 0.88, 0.98, 1.51) - 0.022 * pulse(1.39, 1.56, 1.60, 1.86)
+            focus = pulse(t, 0, 0.28, 1.41, 1.89)
+            arm = pulse(t, 0.065, 0.61, 1.19, 1.90)
+            nod = 0.244 * pulse(t, 0.43, 0.88, 0.98, 1.51) - 0.022 * pulse(t, 1.39, 1.56, 1.60, 1.86)
             tilt = 0.016
         }
         if isLoaded { arm = 0 }
