@@ -69,6 +69,12 @@ public struct StagePose: Equatable, Sendable {
     public var leftArm = Arm(), rightArm = Arm()
     public init() {}
 
+    /// How much of his legs and trunk this pose needs: 0 for somebody who merely stands, 1 for one who kneels, sits, lies or cannot stand upright.
+    var holds: Double {
+        func leg(_ l: Leg) -> Double { abs(l.y) + abs(l.z) + 0.3 * abs(l.sole) + 0.4 * abs(l.out) }
+        return smoothstep(4 * abs(hipsY - 0.525) + 2 * abs(hipsX) + 2 * abs(hipsZ) + abs(tilt) + abs(roll) + leg(left) + leg(right), 0.08, 0.34)
+    }
+
     public func mixed(with b: StagePose, _ t: Double) -> StagePose {
         if t <= 0 { return self }
         if t >= 1 { return b }

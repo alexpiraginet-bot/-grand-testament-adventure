@@ -287,7 +287,8 @@ extension GameSimulation {
         let isDone = care.begin(plan, hero: hero.pos, .init(free: { [unowned self] p in
             self.canStand(p) && abs(self.world.floor(p.x, p.z) - self.motion.y) < 0.5 && self.stage?.isFixed(p.x, p.z, radius: 0.26, but: who) != true
         }, isTaken: { [unowned self] p in
-            self.people?.crowd.occupied(p.x, p.z, radius: heroRadius) == true || self.calling?.present.contains { distance($0.pos, p) < 0.5 } == true
+            // A hand wider than he is: a place that only just touches a neighbour cannot be reached.
+            self.people?.crowd.occupied(p.x, p.z, radius: heroRadius + 0.05) == true || self.calling?.present.contains { distance($0.pos, p) < 0.5 } == true
         }, mayYield: { [unowned self] p in self.stage?.occupied(p.x, p.z, radius: 0.26, but: who) == true },
            clear: { [physics = world.physics] in physics.clearLine($0, $1) }))
         let ask = { [unowned self] in self.life.say("Chegue um pouco mais perto.", 2.2) }

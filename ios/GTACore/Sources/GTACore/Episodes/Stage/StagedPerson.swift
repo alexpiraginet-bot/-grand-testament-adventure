@@ -381,6 +381,9 @@ public final class StagedPerson {
         }
     }
 
+    /// The manner that a scene asks for, over what `manner` finds.
+    public var asked: Manner?
+
     /// The body in this frame.
     func animate(_ dt: Double, distance: Double, isNear: Bool, portrait: Bool) {
         holdFriend()
@@ -399,7 +402,23 @@ public final class StagedPerson {
         f.isNear = isNear
         f.gesture = cargo != nil ? .carry : isBusy && speed < 0.2 ? .work : talking > 0 ? .greet : .idle
         f.load = cargo != nil
+        f.manner = manner
         actor.act(f, body, dt: dt, distance: distance, portrait: portrait)
+    }
+
+    /// How he walks: as the scene says, or as his body and what ails him make him walk. Whoever is healed goes on in his own manner.
+    public var manner: Manner {
+        if let asked { return asked }
+        switch bearings {
+        case .staff: return .staff
+        case .pain: return .dragging
+        default: break
+        }
+        let isOld = figure == "anciao" || figure == "matriarca"
+        if posture == .stooped { return isOld ? .old : .bowed }
+        if isOld { return .old }
+        let list: [Manner] = isMale ? [.common, .broad, .hurried, .heavy, .common, .quiet] : [.common, .quiet, .hurried, .common, .cheerful, .heavy]
+        return list[abs(id &* 7) % list.count]
     }
 
     /// Moved by something else, with the steps of `speed` when he walks along with it.

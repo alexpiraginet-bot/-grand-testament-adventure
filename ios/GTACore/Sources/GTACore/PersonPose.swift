@@ -378,7 +378,8 @@ public final class PersonActor {
     var steps: Double? { gait?.sound }
 
     /// The recorded body as he walks or waits, and on it what the formulas make of his hands, his back and his gaze.
-    private func recorded(_ g: StreetWalk, _ walks: (library: WalkLibrary, fit: WalkFit), _ body: BodyPose, reaction: StreetReaction?, dt: Double) {
+    /// `scene` is the pose of somebody in a scene, and `own` how much of his legs and trunk it has: 0 while he walks or merely stands.
+    private func recorded(_ g: StreetWalk, _ walks: (library: WalkLibrary, fit: WalkFit), _ body: BodyPose, reaction: StreetReaction?, scene: StageBody? = nil, own: Double = 0, dt: Double) {
         let w = g.weight
         var pelvis = Triple(), turns = [Quat](repeating: still, count: 31)
         func take(_ pose: WalkPose, _ share: Double) {
@@ -411,19 +412,24 @@ public final class PersonActor {
 
         // What the formulas do with somebody at rest, and what they add for his gestures.
         skeleton.pose(figure.spec.rig, body)
-        let bent = body.stoop, hands = min(1, body.carry + body.serve + body.work + body.greeting)
+        let bent = max(body.stoop, own), hands = min(1, body.carry + body.serve + body.work + body.greeting)
         // Most people only walk or wait, and then there is nothing to add.
-        let isIdle = reaction == nil && bent == 0 && hands < 0.002 && body.talk < 0.002 && abs(body.look) < 0.002
+        let isIdle = reaction == nil && scene == nil && bent == 0 && hands < 0.002 && body.talk < 0.002 && abs(body.look) < 0.002
         var calm = skeleton
         if !isIdle {
             calm.pose(figure.spec.rig, BodyPose(time: body.time))
             if let reaction { skeleton.acknowledge(reaction) }
+            if let scene {
+                skeleton.act(figure.spec.rig, scene.pose, still: own)
+                if scene.tremble > 0 { skeleton.shake(scene.tremble, body.time) }
+            }
         }
+        let left = scene?.pose.leftArm.hold ?? 0, right = scene?.pose.rightArm.hold ?? 0
         for j in 0..<31 {
             guard Self.isRecorded[j] else { local[j] = quaternion(skeleton.angle[j]); continue }
             if isIdle { local[j] = turns[j]; continue }
             let goal = quaternion(skeleton.angle[j])
-            let from = quaternion(calm.angle[j]), share = Self.isArm[j] ? max(bent, hands) : bent
+            let from = quaternion(calm.angle[j]), share = Self.isArm[j] ? max(bent, hands, j < 19 ? left : right) : bent
             let base = share > 0 ? slerp(turns[j], from, share) : turns[j]
             local[j] = multiply(base, multiply(inverse(from), goal))
         }
@@ -434,6 +440,8 @@ public final class PersonActor {
         for (i, j) in [7, 19].enumerated() {
             plant(i, j, g, dt, isBent: bent > 0.05)
             drape(i, j, dt)
+            // On the ground the cloth lies as the pose has it.
+            if own > 0 { for k in [j + 10, j + 11] { local[k] = slerp(local[k], quaternion(skeleton.angle[k]), own) } }
         }
         sink.approach(clamp(sink + max(short, -sink), 0, 0.06), 16, dt)
     }
@@ -476,6 +484,15 @@ public final class PersonActor {
         local[j] = multiply(inverse(local[0]), upper)
         local[j + 1] = multiply(inverse(upper), lower)
         local[j + 2] = multiply(inverse(lower), foot)
+    }
+
+    /// The ground under him went along.
+    private func shiftGrips(_ by: Vec2) {
+        guard abs(by.x) + abs(by.z) > 0 else { return }
+        for i in grips.indices {
+            grips[i].anchor = grips[i].anchor.map { Vec2($0.x + by.x, $0.z + by.z) }
+            grips[i].from = Vec2(grips[i].from.x + by.x, grips[i].from.z + by.z)
+        }
     }
 
     /// The feet of somebody who comes to rest, turns on the spot or is moved a little: each stays where it is until it is too far from where it
@@ -685,6 +702,7 @@ public final class PersonActor {
         elapsed += dt
         if !changed && next == 3 && elapsed < 1.0 / 18 { return }
         let blend = changed && move == 0 ? 1 : 1 - exp(-8 * elapsed)
+        let passed = elapsed
         elapsed = 0
         move += (min(1, p.speed / 0.73) - move) * blend
         if move < 0.0005 { move = 0 }
@@ -693,11 +711,37 @@ public final class PersonActor {
         carry += ((p.gesture == .carry ? 1 : 0) - carry) * blend
         talk += ((p.gesture == .greet ? 1 : 0) - talk) * blend
         hello += ((p.gesture == .greet && p.attention > 0 ? 1 : 0) - hello) * blend
-        let firm = 1 - move
-        skeleton.pose(rig, BodyPose(stride: p.stride, move: move, time: p.time + p.phase, look: -p.look, greeting: hello, serve: serve, work: work, carry: carry, talk: talk))
-        skeleton.act(rig, s.pose, still: firm)
-        if s.tremble > 0 { skeleton.shake(s.tremble, p.time + p.phase) }
-        for j in 0..<31 { local[j] = quaternion(skeleton.angle[j]) }
+        var firm = 1 - move
+        var body = BodyPose(stride: p.stride, move: move, time: p.time + p.phase, look: -p.look, greeting: hello, serve: serve, work: work, carry: carry, talk: talk)
+        if let walks = figure.walks {
+            // Whoever walks or merely stands does it as he was recorded. The pose has his legs when they carry him in another way.
+            body.move = 0
+            firm = s.pose.holds * (1 - smoothstep(move, 0.06, 0.42))
+            var g = gait ?? StreetWalk(p.manner, seed: p.phase * 0.37)
+            g.become(p.manner)
+            if p.speed > 0.02 {
+                g.update(passed, at: p.at, heading: p.heading, leg: walks.fit.leg * scale, in: walks.library)
+            } else {
+                // In a boat or on a mat that others carry he is moved without a step.
+                shiftGrips(g.shift(passed, to: p.at, heading: p.heading))
+            }
+            gait = g
+            // The recorded steps of an old or ailing person have their own bent back: the pose adds only a little to it.
+            var scene = s
+            if s.pose.tilt > 0.1, s.pose.hipsY > 0.45 {
+                let goes = smoothstep(move, 0.06, 0.42)
+                scene.pose.tilt *= 1 - goes
+                scene.pose.back *= 1 - 0.7 * goes
+                scene.pose.neck *= 1 - 0.7 * goes
+            }
+            recorded(g, walks, body, reaction: nil, scene: scene, own: firm, dt: changed ? 0 : passed)
+        } else {
+            skeleton.pose(rig, body)
+            skeleton.act(rig, s.pose, still: firm)
+            if s.tremble > 0 { skeleton.shake(s.tremble, p.time + p.phase) }
+            for j in 0..<31 { local[j] = quaternion(skeleton.angle[j]) }
+        }
+        let bare = local
         solve(load: p.load)
         // Whatever is lowest rests on the ground.
         if firm > 0 {
@@ -707,7 +751,7 @@ public final class PersonActor {
         }
         // The arms are asked where hips, chest and head are now.
         let arms = reaches(s, at: p, scale: scale)
-        for j in 0..<31 { local[j] = quaternion(skeleton.angle[j]) }
+        local = bare
         solve(load: p.load, reach: arms)
         hang()
         tool = nil
