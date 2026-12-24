@@ -127,6 +127,8 @@ struct DonkeyGait {
         }
         let previous = isNew ? 0 : speed
         turn = isNew ? 0 : clamp(atan2(sin(angle), cos(angle)) / dt, -3, 3)
+        // On a straight way only the rounding of the numbers is left, and its sign must not move a hoof.
+        if abs(turn) < 1e-9 { turn = 0 }
         heading = yaw
         speed = isNew ? 0 : clamp((movement.x * sin(yaw) - movement.z * cos(yaw)) / dt, -2, 4.5)
         last = root.at
@@ -159,7 +161,7 @@ struct DonkeyGait {
                 // Steps in the air end first. Then the two diagonals come home one after the other.
                 if isWalking {
                     let end = landing(l, 0, floor)
-                    (l.takeoff, l.lift, l.park, l.parkTurn) = (l.sole, l.orientation, end.at, end.turn)
+                    (l.takeoff, l.lift, l.park, l.parkTurn) = (l.sole, l.orientation.unit, end.at, end.turn)
                     l.delay = l.isGrounded ? recovery + (i == 0 || i == 3 ? 0 : 0.19) : 0
                     l.duration = l.isGrounded ? 0.17 : 0.14
                 }
@@ -187,7 +189,7 @@ struct DonkeyGait {
         if !isWalking {
             // A short stop can end while a leg comes home: that landing is completed first.
             l.rejoin = !l.isGrounded && f < 0.4 ? 0.082 : 0
-            if l.rejoin != 0 { (l.takeoff, l.lift) = (l.sole, l.orientation) }
+            if l.rejoin != 0 { (l.takeoff, l.lift) = (l.sole, l.orientation.unit) }
         }
         if l.rejoin > 0 {
             l.rejoin -= dt
@@ -197,7 +199,8 @@ struct DonkeyGait {
             land(&l, i, landing(l, lead - f / cadence, floor))
         } else if !l.isEarly && (!l.isGrounded || f >= duty || isTrailing || isClosing) {
             if l.isGrounded || !isWalking {
-                (l.takeoff, l.lift) = (l.sole, l.orientation)
+                // Swift 6.4.4 with -O on x86 copies only x and z of a turn here: computed anew it arrives whole. FaunaTests finds it.
+                (l.takeoff, l.lift) = (l.sole, l.orientation.unit)
                 l.launch = isWalking && !isCrossing ? max(l.lastPhase, min(duty, f - cadence * dt * 0.3)) : max(0, f - cadence * dt)
             }
             let u = clamp((f - l.launch) / max(0.0001, 1 - l.launch))
