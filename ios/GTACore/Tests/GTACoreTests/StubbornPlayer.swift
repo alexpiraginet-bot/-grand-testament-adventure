@@ -122,7 +122,12 @@ extension MissionPlayer {
     private func away(_ seconds: Double, dx: Double = 170, dz: Double = -90) {
         let at = g.hero.pos, ground = g.stage!.ground
         // In the open: nobody walks into a house and shuts himself in there.
-        let there = (0..<40).lazy.map { ground.standing(near: Vec2(at.x + dx + 4 * Double($0 % 8), at.z + dz + 4 * Double($0 / 8))) }.first { ground.mesh.home(at: $0) == nil && ground.isFree($0) }
+        var there: Vec2?
+        for k in 0..<40 where there == nil {
+            let across = 4 * Double(k % 8), along = 4 * Double(k / 8)
+            let q = ground.standing(near: Vec2(at.x + dx + across, at.z + dz + along))
+            if ground.mesh.home(at: q) == nil, ground.isFree(q) { there = q }
+        }
         g.put(at: there!, heading: 0)
         run(seconds)
     }
