@@ -31,6 +31,8 @@ import SwiftUI
         /// people of that figure.
         var gente: [Double]?
         var figura: String?
+        /// Films somebody of a mission who walks, with the places of `gente`: a part of his name, or "" for the nearest.
+        var cena: String?
         /// Takes only people who walk in this manner.
         var jeito: String?
         /// Leaves the others in the picture.
@@ -96,7 +98,23 @@ import SwiftUI
                 return CameraPose(eye: Point3(x: p[0], y: p[1], z: p[2]), target: Point3(x: p[3], y: p[4], z: p[5]), fov: p[6])
             }
         }
-        if let side = shot.gente, let game = model.game {
+        if let name = shot.cena, let side = shot.gente {
+            var chosen: StagedPerson?, heading = 0.0
+            model.film = { game in
+                if chosen == nil || !Preview.draws && chosen?.isGoing != true, let stage = game.stage {
+                    let here = game.hero.pos
+                    let walking = stage.people.filter { $0.speed > 0.45 && $0.isGoing && (name.isEmpty || $0.name.contains(name)) }
+                        .sorted { hypot($0.pos.x - here.x, $0.pos.z - here.z) < hypot($1.pos.x - here.x, $1.pos.z - here.z) }
+                    let index = side.count > 2 ? Int(side[2]) : 0
+                    if index < walking.count { chosen = walking[index]; heading = walking[index].heading }
+                    if Preview.draws { say(chosen.map { "cena: \($0.name), jeito \($0.manner), \(String(format: "%.2f m/s, em %.1f %.1f", $0.speed, $0.pos.x, $0.pos.z))" } ?? "ninguém da cena anda aqui") }
+                }
+                guard let r = chosen else { return nil }
+                heading += remainder(r.heading - heading, 2 * .pi) * 0.02
+                let s = sin(heading), c = cos(heading), x = r.pos.x + c * side[0] + s * side[1], z = r.pos.z + s * side[0] - c * side[1]
+                return CameraPose(eye: Point3(x: x, y: r.y + 1.25, z: z), target: Point3(x: r.pos.x, y: r.y + 0.9, z: r.pos.z), fov: 34)
+            }
+        } else if let side = shot.gente, let game = model.game {
             var chosen: Resident?, heading = 0.0
             model.film = { game in
                 if chosen == nil, let people = game.people {
