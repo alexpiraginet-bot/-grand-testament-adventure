@@ -1731,3 +1731,21 @@ A cena da rua, no nível alto, tem 1,7 milhão de triângulos visíveis: acima d
 - **Tintas:** quatro cores de roupa eram quase a cor da pele, e uma mulher de túnica marrom parecia despida de longe. Foram trocadas, com teste.
 - **Falta:** o herói e os discípulos com passos gravados e a túnica do herói, em ramos próprios. Quem para ainda junta os pés deslizando por uma fração de segundo.
 - Filmes desenhados no PC com o código do app. Em iPhone físico: **sem medição**. Horas e tokens: **sem medição**.
+
+### 23/12/2026, fim da noite: Jesus e os discípulos andam com passos gravados, e a túnica cai reta
+
+- **Mac do GitHub, commit `decf5e8` (povo andando):** execução 51476936294 aprovada; 442 testes, 23 pulados, nenhuma falha; compilou para iPhone e passou nos testes de
+  toque do simulador. App de 156 MB sem o herói.
+- **Herói e discípulos (`RecordedGait.swift`, `FootPlacement.swift`):** bacia, tronco, braços e joelhos vêm das gravações da 100STYLE, um jeito para cada um dos cinco. O pé fica
+  onde pisou. Quem começa a andar sai com o pé de trás, e quem para pousa o pé que está no ar. Antes era um clipe só, acelerado para qualquer velocidade.
+- **Velocidades (`Game/Weight.swift`):** passo calmo de 1,45 m/s e passo firme de 1,9 m/s; antes, "andar" era 2,5 m/s com 173 passos por minuto. Agora são 100 a 125.
+- **Túnica (`Hero/ClothSheet.swift`):** as pregas abriam a cada passo e nada as fechava. Parada, a túnica tem 114 cm de volta no joelho; andando, ficava perto de 140 cm. Agora
+  a prega fecha devagar e o pano desce reto. O manto deixa a túnica aparecer menos: o ponto mais fundo caiu de cerca de 100 para 59 mm, e ainda não é zero.
+- **Povo:** quem para ou vira dá um passo pequeno em vez de juntar os pés deslizando. O primeiro teste disso passava mesmo sem a correção; foi refeito e agora falha sem ela.
+  Custo medido no PC, com otimização: 9 milionésimos de segundo por pessoa andando; a fórmula antiga custava 4.
+- **Golas e mangas:** a tinta da roupa seguia uma altura única. Nas dez figuras antigas sobrava uma faixa cor de pele nos ombros, e o ancião tinha uma mancha vermelha no
+  cotovelo. A tinta agora segue o contorno do pescoço, e cada figura tem o comprimento da própria manga, medido na textura (`ios/tools/oficina/mangas.py`).
+- **Verificado:** 451 testes no PC, nenhuma falha. Filmes de antes e agora, de lado, de frente, de costas, começando e parando, desenhados no PC com o código do app.
+- **Refeito:** a primeira filmagem "de frente" e "de costas" tinha a câmera no lugar errado, e numa delas dentro de uma parede.
+- **Falta:** a ponta de trás do manto abria em tiras num momento do passo; rever em filme. Alex ainda não avaliou o andar novo. Em iPhone físico: **sem medição**.
+  Horas e tokens: **sem medição**.
