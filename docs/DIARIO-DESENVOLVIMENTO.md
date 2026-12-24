@@ -1929,3 +1929,16 @@ Os ramos da casa, do mundo maior, das curas e dos três grupos de missões foram
 - **Limites:** o interior da sinagoga é escuro longe das lâmpadas e da porta; ninguém jogou essas missões com o dedo; menus e tela final só tiveram os tipos conferidos.
 
 Imagens: prévia neste PC. Em iPhone físico: **sem medição**. Horas e tokens: **sem medição**.
+
+### 24/12/2026, madrugada: o Mac recebe as 17 missões, a câmera se acostuma ao escuro e o andar é refeito
+
+- **Mac do GitHub, commit `d38d22c`:** execução 51524174086. O app compilou para iPhone (163 MB sem o herói) e passou nos testes de toque do simulador, inclusive abrir e deixar
+  uma missão. A lógica teve 555 testes aprovados, 45 pulados e **2 reprovados**: os dois dependiam dos corpos privados, que não estão no Mac público. Corrigidos depois.
+- **A câmera se acostuma ao escuro (`meterFragment`):** sinagoga, quarto de noite e temporal estavam escuros demais. O brilho da imagem é medido em 96 pontos e a exposição abre até
+  um limite, menor de noite. Medidas, em potências de dois: rua de dia -2,5; lago no temporal -3,8; sinagoga -4,4; quarto de noite -5,9. De dia nada muda.
+- **Discípulos na frente da câmera** também somem aos poucos.
+- **O andar de Jesus, refeito depois de uma crítica dos filmes:** dois passos iguais, balanço claro da perna e peso sobre o pé que apoia; corrida mais alta, sem agachar; parada em
+  passos curtos, sem se jogar para trás; meia-volta dando passos, em vez de girar no lugar em meio segundo. O braço esquerdo já não corta o manto a cada passada.
+- **O que isso quebrou:** quatro testes de missão. O jogador de teste desviava das pessoas trocando de lado a cada 0,7 s, menos do que ele agora leva para virar.
+  Numa missão, a oferta só aparece para quem parou, e o teste não esperava.
+- **Falta:** as pontas do manto e a barra da túnica, ainda em correção. Alex ainda não avaliou o andar novo. Em iPhone físico: **sem medição**. Horas e tokens: **sem medição**.
