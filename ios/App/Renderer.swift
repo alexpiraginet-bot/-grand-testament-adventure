@@ -242,7 +242,11 @@ struct FrameState {
         if let grace = s.grace, grace.strength > 0.004 {
             // Soft, from above both of them, so that it lies on the faces as on the hands and burns on neither. By day it is hardly
             // seen, and close to a lamp that burns there is no need of it.
-            let at = grace.at.float3, away = [fire?.at, blaze?.at].compactMap { $0 }.map { hypot(Double($0.x - at.x), Double($0.z - at.z)) }.min() ?? 9
+            let at: Float3 = grace.at.float3
+            var away = 9.0
+            for flame: Float3? in [fire?.at, blaze?.at] {
+                if let flame { away = min(away, hypot(Double(flame.x - at.x), Double(flame.z - at.z))) }
+            }
             u.grace = light(at + Float3(0, 0.78, 0), Float(1.15 * grace.strength * smoothstep(away, 1.2, 2.8)))
         }
         let soil = assets.soil
