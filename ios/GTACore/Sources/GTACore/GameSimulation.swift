@@ -213,6 +213,7 @@ public final class GameSimulation {
         if home.clock.isRunning || home.clock.period != life.period { home.clock.skip(to: DayClock.hour(of: life.period)) }
         home.known = life.period
         light = DayCourse.light(at: home.clock.hour)
+        greetMorning()
     }
     /// Wind, clouds and rain. With `hasWeather` off it is always the breeze for which the original was made.
     public var climate = Climate() { didSet { swell.chop = climate.air.chop } }

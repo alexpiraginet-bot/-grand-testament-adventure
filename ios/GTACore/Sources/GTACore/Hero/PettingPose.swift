@@ -51,12 +51,7 @@ final class PettingPose {
         below = KeptTurns([spine, mid, chest, neck, head] + left.arm.joints + right.arm.joints)
     }
 
-    func restore() {
-        guard isActive else { return }
-        below.giveBack()
-        root.refresh()
-        isActive = false
-    }
+    func restore() { below.giveBack(&isActive, under: root) }
 
     func apply(_ hand: PettingHand?) {
         restore()

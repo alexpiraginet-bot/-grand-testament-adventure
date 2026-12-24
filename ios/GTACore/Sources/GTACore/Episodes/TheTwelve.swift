@@ -82,7 +82,7 @@ final class TheTwelve: EpisodeScene {
         if step.id == "nomes", play.phase == .play, named.count >= present.count - 4, game.life.period != .night {
             // The light goes while he comes to the last of them.
             game.dayPace = 0.045
-            game.life.show(.night)
+            play.ask(.night)
         }
     }
 

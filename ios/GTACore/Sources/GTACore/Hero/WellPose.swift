@@ -102,8 +102,6 @@ final class WellPose {
     }
 
     private func rise(_ t: Double, _ a: Double, _ b: Double) -> Double { smoothstep(t, a, b) }
-    /// Up between `a` and `b`, down between `c` and `d`.
-    private func pulse(_ t: Double, _ a: Double, _ b: Double, _ c: Double, _ d: Double) -> Double { smoothstep(t, a, b) * (1 - smoothstep(t, c, d)) }
 
     func apply(_ hold: WellHold?) {
         restore()

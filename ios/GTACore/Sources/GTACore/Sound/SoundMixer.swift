@@ -12,10 +12,9 @@ public final class SoundSamples: @unchecked Sendable {
     /// A WAV of 16 bit mono samples.
     public convenience init?(wav: Data) {
         let b = [UInt8](wav)
-        func u32(_ i: Int) -> Int { Int(b[i]) | Int(b[i + 1]) << 8 | Int(b[i + 2]) << 16 | Int(b[i + 3]) << 24 }
         guard b.count > 44, b[0...3].elementsEqual("RIFF".utf8), b[8...11].elementsEqual("WAVE".utf8), b[36...39].elementsEqual("data".utf8),
-              b[20] == 1, b[22] == 1, b[34] == 16, u32(40) == b.count - 44 else { return nil }
-        self.init((0..<(b.count - 44) / 2).map { Float(Int16(bitPattern: UInt16(b[44 + $0 * 2]) | UInt16(b[45 + $0 * 2]) << 8)) / 32768 }, rate: Double(u32(24)))
+              b[20] == 1, b[22] == 1, b[34] == 16, b.word(40) == b.count - 44 else { return nil }
+        self.init((0..<(b.count - 44) / 2).map { Float(Int16(bitPattern: UInt16(b[44 + $0 * 2]) | UInt16(b[45 + $0 * 2]) << 8)) / 32768 }, rate: Double(b.word(24)))
     }
 }
 

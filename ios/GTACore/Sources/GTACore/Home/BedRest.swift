@@ -111,19 +111,15 @@ public final class BedRest {
 
     private func enter(_ next: Stage) { (stage, time) = (next, 0) }
 
-    private func walks(_ a: Vec2, _ b: Vec2) -> Bool {
-        distance(physics.moveBody(a, dx: b.x - a.x, dz: b.z - a.z, feetY: physics.heightAt(a.x, a.z), grounded: true, other: busy), b) < 0.002
-    }
-
     /// A few steps around the furniture of the room.
     private func path(_ p: Vec2) -> [Vec2]? {
-        if walks(p, feet) { return [] }
+        if physics.walks(p, feet, busy) { return [] }
         let mesh = WalkMesh(blocked: { [physics, busy] in physics.blocked($0, $1) || busy($0, $1) }, height: { [physics] in physics.heightAt($0, $1) })
         let steps = FootpathSearch(mesh, from: p, to: feet, budget: 24).finish().points
         var length = 0.0
         for (a, b) in zip(steps, steps.dropFirst()) {
             length += distance(a, b)
-            if length > 6 || !walks(a, b) { return nil }
+            if length > 6 || !physics.walks(a, b, busy) { return nil }
         }
         return steps.isEmpty ? nil : Array(steps.dropFirst().dropLast())
     }

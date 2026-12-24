@@ -197,8 +197,9 @@ final class EpisodeTests: XCTestCase {
         let p = try player(#"{"id":"um","tipo":"ir","ate":"b","objetivo":"Vá"}"#, stays: #"{"nome":"ana","rotulo":"Ana","figura":["tecela"],"em":"b","fala":"Eu estive aqui."}"#)
         XCTAssertTrue(p.go(to: p.place("b"), within: 1), p.where)
         XCTAssertTrue(p.finish(), p.where)
-        XCTAssertEqual(p.g.episodes?.ending?.text, "Acabou.")
-        XCTAssertNil(p.g.episodes?.ending?.next)
+        XCTAssertEqual(p.g.ending(temple: nil)?.text, "Acabou.")
+        // All of the book is lived; what is left in the list is the first passage.
+        XCTAssertEqual(p.g.ending(temple: nil)?.next?.kind, .first)
         p.g.episodes?.closeEnd()
         p.run(1)
         XCTAssertTrue(p.offers("Conversar"), p.where)
@@ -247,13 +248,13 @@ final class EpisodeTests: XCTestCase {
 /// What every file of ios/Dados/missoes has to keep. Three hands write them at the same time, and this reads them all.
 final class MissionBookTests: XCTestCase {
     private static let keys: [String: Set<String>] = [
-        "script": ["id", "titulo", "ref", "lugar", "resumo", "ordem", "inicio", "hora", "tempo", "lugares", "abertura", "passos", "fim", "permanece"],
+        "script": ["id", "titulo", "ref", "lugar", "resumo", "ordem", "cura", "inicio", "hora", "tempo", "lugares", "abertura", "passos", "fim", "permanece"],
         "step": ["id", "tipo", "objetivo", "detalhe", "quem", "ate", "de", "coisa", "raio", "falas", "depois", "hora", "tempo", "botao", "gesto", "parte", "segundos", "limite", "passo", "falhou", "fica", "alvos", "opcoes", "quadro", "discipulos"],
-        "mark": ["nome", "grupo", "maca", "lampada", "doente", "figura", "cor", "altura", "quantos", "elenco", "em", "de", "rumo", "olha", "postura", "bracos", "tremor", "cajado", "passo", "ordem", "raio", "aberto", "sai", "fala", "rotulo"],
+        "mark": ["nome", "grupo", "maca", "lampada", "doente", "figura", "cor", "altura", "quantos", "elenco", "em", "de", "rumo", "olha", "postura", "bracos", "tremor", "cajado", "passo", "ordem", "raio", "aberto", "sai", "fala", "rotulo", "noite"],
         "target": ["quem", "botao", "gesto", "parte", "segundos", "fica", "depois"],
         "option": ["id", "botao", "falas", "segue"],
         "line": ["narrativa", "versiculo", "trecho", "voz"],
-        "end": ["texto", "versiculo", "trecho", "proxima"],
+        "end": ["texto", "versiculo", "trecho"],
         "start": ["x", "z", "rumo"],
     ]
     private func check(_ o: Any?, _ kind: String, _ file: String) {

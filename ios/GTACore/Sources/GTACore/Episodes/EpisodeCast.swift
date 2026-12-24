@@ -7,13 +7,13 @@ extension EpisodeMark {
     init(_ name: String, em: String) { self.init(nome: name, em: em) }
     private init(nome: String, em: String) {
         (self.nome, grupo, maca, lampada, doente, figura, cor, altura, quantos, elenco, self.em, de) = (nome, nil, nil, nil, nil, nil, nil, nil, nil, nil, em, nil)
-        (rumo, olha, postura, bracos, tremor, cajado, passo, ordem, raio, aberto, sai, fala, rotulo) = (nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+        (rumo, olha, postura, bracos, tremor, cajado, passo, ordem, raio, aberto, sai, fala, rotulo, noite) = (nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
     }
     /// The same for a person whose name the step says.
     func named(_ name: String) -> EpisodeMark { nome != nil || grupo != nil || maca != nil ? self : EpisodeMark(self, name) }
     private init(_ m: EpisodeMark, _ name: String) {
         (nome, grupo, maca, lampada, doente, figura, cor, altura, quantos, elenco, em, de) = (name, nil, nil, nil, nil, m.figura, m.cor, m.altura, nil, m.elenco, m.em, m.de)
-        (rumo, olha, postura, bracos, tremor, cajado, passo, ordem, raio, aberto, sai, fala, rotulo) = (m.rumo, m.olha, m.postura, m.bracos, m.tremor, m.cajado, m.passo, nil, nil, nil, m.sai, m.fala, m.rotulo)
+        (rumo, olha, postura, bracos, tremor, cajado, passo, ordem, raio, aberto, sai, fala, rotulo, noite) = (m.rumo, m.olha, m.postura, m.bracos, m.tremor, m.cajado, m.passo, nil, nil, nil, m.sai, m.fala, m.rotulo, m.noite)
     }
 
     /// The body: the figures that the script names, or somebody of the crowd by his number.
@@ -56,7 +56,7 @@ extension EpisodePlay {
     private func dress(_ who: StagedPerson, _ m: EpisodeMark, _ isSudden: Bool, afterCare: Bool) {
         if let t = m.tremor { if t < who.tremble && !isSudden { who.calm() } else { who.tremble = t } }
         if let s = m.cajado { who.hasStaff = s; if s && m.arms == nil { who.hold(.staff) } }
-        if let o = m.olha { who.watches = aim(o); if !who.posture.isLow || m.poses != nil { who.faces = aim(o) } }
+        look(who, m)
         if !afterCare {
             if let p = m.poses { who.take(p, m.arms); if !p.isLow { who.upright = p } } else if let b = m.arms { who.hold(b) }
         } else if let p = m.poses { if !p.isLow { who.upright = p } } else if let b = m.arms { who.hold(b) }
@@ -87,6 +87,12 @@ extension EpisodePlay {
                 rest(who, low, m.arms, at: to)
             } else { who.go(to: to, pace: m.passo ?? 1.15, facing: facing) }
         }
+    }
+    /// Whom he looks at may have come later than he.
+    func look(_ who: StagedPerson, _ m: EpisodeMark) {
+        guard let o = m.olha else { return }
+        who.watches = aim(o)
+        if !who.posture.isLow || m.poses != nil { who.faces = aim(o) }
     }
     private func rest(_ who: StagedPerson, _ low: Posture, _ arms: Bearings?, at: Vec2, tries: Int = 40) {
         who.after(0.5) { [weak self, weak who] in

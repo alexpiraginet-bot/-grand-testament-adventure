@@ -18,7 +18,7 @@ final class WayPlayer {
     /// The world is open and he stands at `at`.
     init(memory: PhoneMemory = PhoneMemory(), at: Vec2? = nil, heading: Double = 0, region: Bool = false, resume: Bool = false, missions: [Episode] = []) throws {
         self.memory = memory
-        g = try GameVillageTests.game(village: memory, region: region, missions: missions)
+        g = try GameVillageTests.game(village: memory, region: region, wide: region, missions: missions)
         g.bring([(AnimalKind.chicken, "galinha"), (.donkey, "jumento")].compactMap { kind, name in
             (try? Repo.data("ios/PrivateAssets/\(name)-512.glb")).flatMap { try? AnimalModel(kind, glb: $0) }
         })

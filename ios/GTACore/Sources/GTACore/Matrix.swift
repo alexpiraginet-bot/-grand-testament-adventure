@@ -8,6 +8,7 @@ public func dot(_ a: Float3, _ b: Float3) -> Float { a.x * b.x + a.y * b.y + a.z
 public func cross(_ a: Float3, _ b: Float3) -> Float3 {
     Float3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x)
 }
+func cross(_ a: Triple, _ b: Triple) -> Triple { Triple(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x) }
 public func normalized(_ a: Float3) -> Float3 {
     let l = dot(a, a).squareRoot()
     return l > 1e-12 ? a / l : Float3(0, 1, 0)
@@ -16,6 +17,13 @@ public func normalized(_ a: Float3) -> Float3 {
 public struct Mat4: Equatable, Sendable {
     public var c0, c1, c2, c3: Float4
     public init(_ c0: Float4, _ c1: Float4, _ c2: Float4, _ c3: Float4) { self.c0 = c0; self.c1 = c1; self.c2 = c2; self.c3 = c3 }
+    /// The matrices of a file, each of 16 numbers, column after column.
+    static func list(_ m: [Float]) -> [Mat4] {
+        stride(from: 0, to: m.count - 15, by: 16).map { o in
+            func column(_ c: Int) -> Float4 { Float4(m[o + c], m[o + c + 1], m[o + c + 2], m[o + c + 3]) }
+            return Mat4(column(0), column(4), column(8), column(12))
+        }
+    }
     public static let identity = Mat4(Float4(1, 0, 0, 0), Float4(0, 1, 0, 0), Float4(0, 0, 1, 0), Float4(0, 0, 0, 1))
 
     public static func * (m: Mat4, v: Float4) -> Float4 {

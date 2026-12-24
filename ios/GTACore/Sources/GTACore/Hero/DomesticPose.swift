@@ -117,11 +117,7 @@ final class DomesticPose {
         last = KeptTurns(all)
     }
 
-    func restore() {
-        guard isApplied else { return }
-        below.giveBack()
-        isApplied = false
-    }
+    func restore() { below.giveBack(&isApplied) }
 
     private static func angle(_ v: Triple) -> Double { atan2(v.x, -v.z) }
     private static func wrap(_ a: Double) -> Double { atan2(sin(a), cos(a)) }

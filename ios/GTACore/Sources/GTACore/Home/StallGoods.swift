@@ -19,7 +19,7 @@ final class StallGoods {
             let place = Vec2(s.x, s.z)
             let things = raised.filter { o in
                 let c = o.placement.center
-                return c.y - o.half.y > s.y + 0.45 && c.y < s.y + 1.8 && squaredDistance(place, Vec2(c.x, c.z)) < 1.45 * 1.45
+                return c.y - o.half.y > s.y + 0.45 && c.y < s.y + 1.8 && squared(place, Vec2(c.x, c.z)) < 1.45 * 1.45
             }
             if !things.isEmpty { lots.append(Lot(station: s, things: things)) }
         }
@@ -35,7 +35,7 @@ final class StallGoods {
             let lot = lots[turn], away = (kept[turn] ?? []).filter(\.isBroken), closed = isClosed(lot.station)
             guard closed == away.isEmpty, atOnce || !isSeen(Point3(x: lot.station.x, y: lot.station.y + 1.1, z: lot.station.z)) else { continue }
             if closed {
-                let here = lot.things.filter { !$0.isBroken && !$0.carried && squaredDistance($0.ground, Vec2(lot.station.x, lot.station.z)) < 9 }
+                let here = lot.things.filter { !$0.isBroken && !$0.carried && squared($0.ground, Vec2(lot.station.x, lot.station.z)) < 9 }
                 for o in here { all.takeAway(o) }
                 kept[turn] = here
             } else {
@@ -55,7 +55,7 @@ extension GameSimulation {
         home.goods = goods
         let eye = shown?.eye ?? camera(portrait: true).eye, at = hero.pos
         goods.keep(objects, isClosed: market.isClosed) { [physics = world.physics] p in
-            let d = squaredDistance(at, Vec2(p.x, p.z))
+            let d = squared(at, Vec2(p.x, p.z))
             return d < 7 * 7 || d < 95 * 95 && physics.ray(eye, p, radius: 0.015) == 1
         }
     }

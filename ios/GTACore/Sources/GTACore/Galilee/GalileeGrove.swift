@@ -449,7 +449,7 @@ public final class GalileeGrove {
     @discardableResult public func update(_ eye: Vec2) -> Bool {
         guard eye.isFinite, field.terrain.region != nil else { return false }
         frames += 1
-        if square(eye, origin) > 23 * 23 { select(eye) }
+        if squared(eye, origin) > 23 * 23 { select(eye) }
         var budget = mobile ? 3 : 6, low = mobile ? 1 : 2
         while cursor < queue.count {
             let job = queue[cursor]
@@ -462,7 +462,7 @@ public final class GalileeGrove {
             budget -= 1
             changed = true
         }
-        if square(eye, last) <= 2.5 * 2.5 && (!changed || (cursor < queue.count && frames % 4 != 0)) { return false }
+        if squared(eye, last) <= 2.5 * 2.5 && (!changed || (cursor < queue.count && frames % 4 != 0)) { return false }
         last = eye
         changed = false
         for i in batches.indices { batches[i].pieces.removeAll(keepingCapacity: true) }
@@ -477,7 +477,6 @@ public final class GalileeGrove {
         return true
     }
 
-    private func square(_ a: Vec2, _ b: Vec2) -> Double { (a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z) }
     private func reach(_ p: Vec2, _ ix: Int, _ iz: Int) -> Double {
         let dx = max(0, abs(p.x - (Double(ix) + 0.5) * 96) - 48), dz = max(0, abs(p.z - (Double(iz) + 0.5) * 96) - 48)
         return (dx * dx + dz * dz).squareRoot()
@@ -508,7 +507,7 @@ public final class GalileeGrove {
     }
 
     private func show(_ p: Stand, _ eye: Vec2) {
-        let d = square(p.at, eye).squareRoot()
+        let d = squared(p.at, eye).squareRoot()
         guard let tier = ranges[p.kind.rawValue].firstIndex(where: { d < $0 }) else { return }
         batches[first[p.kind.rawValue] + tier].pieces.append(piece(p, d, batches[first[p.kind.rawValue] + tier].limit, shade: false))
         if p.radius > 0 && d < ranges[GroveKind.contact.rawValue][0] {

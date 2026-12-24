@@ -96,7 +96,7 @@ final class ObjectBreaks {
         for i in gone.indices { gone[i].age += dt }
         gone.removeAll { g in
             let home = g.thing.placement.center
-            guard g.age > Self.refill, squaredDistance(hero, Vec2(home.x, home.z)) > Self.unseen * Self.unseen else { return false }
+            guard g.age > Self.refill, squared(hero, Vec2(home.x, home.z)) > Self.unseen * Self.unseen else { return false }
             all.bringBack(g.thing)
             return true
         }

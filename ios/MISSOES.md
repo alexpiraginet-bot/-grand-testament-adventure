@@ -55,7 +55,7 @@ Bíblia Livre. Uma passagem nova entra na lista do próprio script.
   "lugares": { "porta": [-11.6, 242.57], "esteira": [-16.05, 246.15, 1.835] },
   "abertura": [ { "versiculo": "Mark.1.29" } ],
   "passos": [ … ],
-  "fim": { "texto": "…", "versiculo": "Mark.1.34", "trecho": "…", "proxima": "mc-deserto" },
+  "fim": { "texto": "…", "versiculo": "Mark.1.34", "trecho": "…" },
   "permanece": [ … ]
 }
 ```
@@ -66,8 +66,13 @@ Bíblia Livre. Uma passagem nova entra na lista do próprio script.
   telhado 5, levi 6, mao 7, monte 7.5, semeador 8, tempestade 9, sepulcros 10, manto 11, paes 12, sobre-o-mar 13, decapolis 14,
   betsaida 15.
 - **`hora`**: `morning`, `sunset`, `night`. **`tempo`**: `fair`, `windy`, `rain`, `squall`. Um passo também pode mudá-los.
+  Aberta pela lista, a missão já começa na sua hora, com a rua e o dia novos. Perto do objetivo o relógio espera; longe dele, o dia anda.
+  Quem dorme ou descansa no meio não perde nada: o passo e quem já foi cuidado ficam guardados, e a hora da cena volta quando ele chega perto.
 - **`permanece`** é a mudança que fica no mundo. Quem está ali continua no lugar depois da missão, em todas as visitas, e
-  com `fala` e `rotulo` responde a quem conversa.
+  com `fala` e `rotulo` responde a quem conversa. À noite vai para casa andando, como os moradores e os curados das ruas, e de manhã está de volta.
+  `"noite": true` deixa ali quem vigia ou se senta à fogueira.
+- **`"cura": true`** diz que a passagem tem uma cura ou uma libertação. Ela conta, junto com as das ruas, para a tarde em que a cidade vem à porta de Simão.
+- **A missão seguinte** não se escreve: a página do fim oferece a próxima da lista que ainda não foi vivida.
 
 Toda missão tem um começo, um meio com jogo de verdade, uma virada e algo que fica. O teste `MissionBookTests` confere os
 arquivos: chaves desconhecidas, lugares onde não se pode pisar, gente sem nome, falta do versículo.

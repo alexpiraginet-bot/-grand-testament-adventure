@@ -16,12 +16,7 @@ final class HeavePose {
         below = KeptTurns(Array(joints.values))
     }
 
-    func restore() {
-        guard isActive else { return }
-        below.giveBack()
-        root.refresh()
-        isActive = false
-    }
+    func restore() { below.giveBack(&isActive, under: root) }
 
     /// Lowers the root too, so that the feet stay on the floor while the knees bend. The original lowers it by `heave.drop`, which
     /// leaves the soles of this body 6 cm inside the floor, so the feet themselves say how much.

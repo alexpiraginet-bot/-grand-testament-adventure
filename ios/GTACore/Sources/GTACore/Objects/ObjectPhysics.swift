@@ -87,8 +87,6 @@ final class LooseObject {
     var ground: Vec2 { Vec2(x: position.x, z: position.z) }
 }
 
-func squaredDistance(_ a: Vec2, _ b: Vec2) -> Double { (a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z) }
-
 public final class ObjectPhysics {
     public static let enterRange = 12.0, leaveRange = 20.0
     private static let maxFrame = 1.0 / 12
@@ -365,7 +363,7 @@ public final class ObjectPhysics {
         var left = false
         for o in current {
             if o.carried || (!moved && !dirty && o.settled) { continue }
-            let r2 = squaredDistance(at, o.ground)
+            let r2 = squared(at, o.ground)
             if r2 <= Self.leaveRange * Self.leaveRange { continue }
             // A throw lands before it is put away. Travelling further keeps its motion for later.
             if !o.settled && r2 < 4 * Self.leaveRange * Self.leaveRange && !water.atRest(o, world) { continue }
@@ -380,9 +378,9 @@ public final class ObjectPhysics {
             for i in Self.cell(at.x - Self.enterRange)...Self.cell(at.x + Self.enterRange) {
                 let k = Self.key(i, j)
                 guard let row = cells[k] else { continue }
-                let near = row.filter { squaredDistance(at, $0.ground) <= Self.enterRange * Self.enterRange }
+                let near = row.filter { squared(at, $0.ground) <= Self.enterRange * Self.enterRange }
                 if near.isEmpty { continue }
-                cells[k] = row.filter { squaredDistance(at, $0.ground) > Self.enterRange * Self.enterRange }
+                cells[k] = row.filter { squared(at, $0.ground) > Self.enterRange * Self.enterRange }
                 for o in near { enter(o) }
             }
         }
@@ -422,7 +420,7 @@ public final class ObjectPhysics {
         if current.count <= limit { return }
         let awake = current.filter { !$0.anchored && !$0.carried && world.state($0.body!).awake }
         if awake.count <= limit { return }
-        let sorted = awake.map { ($0, squaredDistance(focusPoint, $0.ground)) }.sorted { ($0.1, $0.0.index) < ($1.1, $1.0.index) }
+        let sorted = awake.map { ($0, squared(focusPoint, $0.ground)) }.sorted { ($0.1, $0.0.index) < ($1.1, $1.0.index) }
         for (o, _) in sorted[limit...] { world.sleep(o.body!) }
     }
 
@@ -507,7 +505,7 @@ public final class ObjectPhysics {
             return
         }
         // A cut in the journey does not sweep the streets in between.
-        let d = squaredDistance(Vec2(x: old.at.x, z: old.at.z), Vec2(x: goal.x, z: goal.z)) + (old.at.y - goal.y) * (old.at.y - goal.y)
+        let d = squared(Vec2(x: old.at.x, z: old.at.z), Vec2(x: goal.x, z: goal.z)) + (old.at.y - goal.y) * (old.at.y - goal.y)
         if d > 1.44 {
             world.remove(old.body)
             hero = (world.addPerson(hero: true, radius: bodyRadius, height: bodyHeight, at: goal, tag: 0), goal)
@@ -520,7 +518,7 @@ public final class ObjectPhysics {
     private func releaseCleared(_ at: Point3) {
         for o in current where o.clearingHero && !o.carried {
             let reach = bodyRadius + max(o.half.x, o.half.z) + 0.02
-            if squaredDistance(Vec2(x: at.x, z: at.z), o.ground) > reach * reach || abs(o.position.y - at.y) > bodyHeight / 2 + o.half.y + 0.02 {
+            if squared(Vec2(x: at.x, z: at.z), o.ground) > reach * reach || abs(o.position.y - at.y) > bodyHeight / 2 + o.half.y + 0.02 {
                 o.clearingHero = false
                 world.ignoreHero(o.body!, false)
             }

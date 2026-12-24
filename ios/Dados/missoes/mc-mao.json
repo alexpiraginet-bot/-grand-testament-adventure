@@ -4,7 +4,7 @@
   "ref": "Marcos 3:1-6",
   "lugar": "Cafarnaum",
   "resumo": "Sábado de chuva na sinagoga. No banco da parede, um pedreiro cobre a mão direita com a esquerda para que ninguém pergunte.",
-  "ordem": 7,
+  "ordem": 7, "cura": true,
   "inicio": { "x": -42.5, "z": 190.4, "rumo": 285 },
   "hora": "morning",
   "tempo": "rain",
@@ -219,8 +219,7 @@
   "fim": {
     "texto": "O pedreiro voltou ao muro do pátio, e o velho construtor voltou a reclamar do prumo dele. O Evangelho não conta o ofício do homem: isso é do jogo.",
     "versiculo": "Mark.3.5",
-    "trecho": "Estende a tua mão. E ele estendeu; e sua mão foi restaurada, sã como a outra.",
-    "proxima": "mc-semeador"
+    "trecho": "Estende a tua mão. E ele estendeu; e sua mão foi restaurada, sã como a outra."
   },
   "permanece": [
     { "nome": "homem", "rotulo": "Pedreiro", "figura": ["estivador", "cordoeiro"], "cor": 1, "em": "obra", "rumo": 0, "postura": "um-joelho", "bracos": "assenta", "fala": "Esta fiada vai ficar reta. Olhe só: uma mão de cada lado da pedra." },

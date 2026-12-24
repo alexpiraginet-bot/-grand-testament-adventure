@@ -345,6 +345,11 @@ public final class VillagePhysics {
         return ceiling
     }
 
+    /// From here to there in one straight line, without a wall or somebody in between.
+    func walks(_ a: Vec2, _ b: Vec2, _ busy: @escaping (Double, Double) -> Bool) -> Bool {
+        distance(moveBody(a, dx: b.x - a.x, dz: b.z - a.z, feetY: heightAt(a.x, a.z), grounded: true, other: busy), b) < 0.002
+    }
+
     /// Horizontal motion of an upright body, in slices of at most 6 cm.
     public func moveBody(_ start: Vec2, dx: Double, dz: Double, feetY: Double, grounded: Bool,
                          other: (Double, Double) -> Bool = { _, _ in false }) -> Vec2 {

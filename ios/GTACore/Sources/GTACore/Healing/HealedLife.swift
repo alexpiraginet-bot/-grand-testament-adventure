@@ -88,18 +88,27 @@ final class HealedLife {
         watch -= dt
         if watch > 0 { return }
         watch = 0.7
-        for one in all where distance(one.who.pos, hero) > 70 {
-            let isSeen = [one.who, one.kin].contains { $0.map { !road.places.isUnseen($0.pos) } ?? false }
-            if !isSeen, distance(one.who.pos, hero) > 100 || period == .night { leave(one) }
+        let hour = game.home.clock.hour
+        for one in all {
+            // He is through the door, and whoever came with him is on the way there.
+            if one.who.isLeaving { if one.kin.map({ $0.isLeaving || game.isUnseen($0.pos) }) ?? true { leave(one) }; continue }
+            let isSeen = [one.who, one.kin].contains { $0.map { !game.isUnseen($0.pos) } ?? false }
+            if !isSeen, distance(one.who.pos, hero) > 100 { leave(one); continue }
+            // In the evening they go home, as the residents and the people of the missions do. Whoever is talking to him finishes first.
+            guard !StreetHours.isOut(one.n, hour), one.turned == 0, !one.who.goesHome else { continue }
+            if companions?.group.members.contains(where: { $0 === one.who }) == true { goBack(); continue }
+            putAway(one)
+            (one.who.cargo, one.pause) = (nil, 2)
+            for p in [one.who, one.kin] { if let p, !p.isLeaving { game.sendHome(p) } }
         }
-        if mayCome, period != .night { bring(hero) }
+        if mayCome { bring(hero, hour) }
     }
 
     /// The nearest of them who are not here yet, where he cannot see them come.
-    private func bring(_ hero: Vec2) {
+    private func bring(_ hero: Vec2, _ hour: Double) {
         guard let stage = road.stage, all.count < Self.most else { return }
-        let near = road.memory.healed.filter { h in distance(h.at, hero) < 84 && distance(h.at, hero) > 16 && !isHere(h.n) && !road.isOpen(h.n) }
-        guard let h = near.min(by: { distance($0.at, hero) < distance($1.at, hero) }), !road.isBegun || road.places.isUnseen(h.at), stage.ground.isFree(h.at),
+        let near = road.memory.healed.filter { h in StreetHours.isOut(h.n, hour) && distance(h.at, hero) < 84 && distance(h.at, hero) > 16 && !isHere(h.n) && !road.isOpen(h.n) }
+        guard let h = near.min(by: { distance($0.at, hero) < distance($1.at, hero) }), !road.isBegun || game.isUnseen(h.at), stage.ground.isFree(h.at),
               !stage.people.contains(where: { distance($0.pos, h.at) < 2.5 }) else { return }
         let (story, _) = LifeStory.number(h.n)
         guard let who = stage.enter(Encounter.prefix + String(h.n), Encounter.look(h.n, story), at: h.at, heading: road.places.lane(near: h.at).map { heading(from: h.at, to: $0) } ?? 0) else { return }
@@ -111,7 +120,7 @@ final class HealedLife {
         let who = one.who, d = distance(who.pos, game.hero.pos)
         if companions?.group.members.contains(where: { $0 === who }) == true { return }
         one.turned = max(0, one.turned - dt)
-        if one.turned > 0 { return }
+        if one.turned > 0 || who.goesHome || who.isLeaving { return }
         if !one.hasGreeted, d < 4.6, d > 0.8, who.isUp, road.isQuiet, game.hasFreeHands, game.episodes?.play == nil {
             one.hasGreeted = true
             one.turned = 4.2
@@ -173,7 +182,7 @@ final class HealedLife {
     func offers() -> [SceneOffer] {
         guard road.isQuiet else { return [] }
         return all.flatMap { one -> [SceneOffer] in
-            guard one.encounter == nil || one.pause < 3, one.who.isUp || one.who.isGoing else { return [] }
+            guard one.encounter == nil || one.pause < 3, one.who.isUp || one.who.isGoing, !one.who.isLeaving else { return [] }
             var list = [SceneOffer("\(one.n)/conversar", "Conversar · \(one.name)", one.who, reach: 2.3, symbol: "bubble.left.fill")]
             if hasBread(one) { list.insert(SceneOffer("\(one.n)/pao", "Receber o pão · \(one.name)", one.who, reach: 2.3, symbol: "basket.fill"), at: 0) }
             return list

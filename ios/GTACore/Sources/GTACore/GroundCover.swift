@@ -144,13 +144,7 @@ public final class CoverField {
     private static let blade: [UInt32] = [0x78783e, 0x858142, 0x6d7334, 0x928d4a, 0x77773b]
     private static let herb: [UInt32] = [0x787c45, 0x5e683a, 0x70783e, 0x696e3b, 0x5d6537, 0x7d7c42]
 
-    private static func smooth(_ a: Double, _ b: Double, _ t: Double) -> Double {
-        if t <= a { return 0 }
-        if t >= b { return 1 }
-        let f = (t - a) / (b - a)
-        return f * f * (3 - 2 * f)
-    }
-    private static func fades(_ a: Double, _ b: Double, _ t: Double) -> Double { 1 - smooth(a, b, t) }
+    private static func fades(_ a: Double, _ b: Double, _ t: Double) -> Double { 1 - smoothstep(t, a, b) }
 
     public func tile(_ ix: Int, _ iz: Int) -> [CoverSample] {
         typealias F = CoverField
@@ -190,15 +184,15 @@ public final class CoverField {
                 }
                 // Changes along the wind and across it break up the apron of every building.
                 let wave = sin(0.94 * x + 0.66 * z) + 0.63 * sin(2.18 * z - 0.71 * x) + 0.35 * sin(x * 3.9 + 4.77 * z)
-                let patch = F.smooth(-0.79, 0.96, wave)
+                let patch = smoothstep(wave, -0.79, 0.96)
                 let shore = F.fades(0.21, 0.96, floor_.y), wash = F.fades(0.055, 0.33, floor_.y)
                 let verge = F.fades(0.35, 1.82, abs(pathway - 0.49))
                 let root = F.fades(0.25, 3.35, tree), wall = F.fades(0.17, 1.32, frontage), stall = F.fades(0.36, 2.14, post)
-                let rural = F.smooth(2, 7.4, frontage) * (1 - stall)
+                let rural = smoothstep(frontage, 2, 7.4) * (1 - stall)
                 let sheltered = max(wall, root, stall * 0.7)
                 let drift = 0.23 + 0.77 * patch
-                let edge = F.smooth(-0.45, 0.48, pathway)
-                let growth = F.smooth(0.18, 0.68, pathway) * F.smooth(0.29, 0.86, floor_.y)
+                let edge = smoothstep(pathway, -0.45, 0.48)
+                let growth = smoothstep(pathway, 0.18, 0.68) * smoothstep(floor_.y, 0.29, 0.86)
                 let broken = edge * 0.039 + 0.195 * sheltered + 0.23 * shore + 0.19 * verge
                 let stones = 0.028 + broken * (0.48 + 0.52 * patch)
                 let stalks = (0.014 + 0.285 * stall + 0.081 * wall + 0.079 * verge + 0.143 * shore) * drift * (1 - wash)

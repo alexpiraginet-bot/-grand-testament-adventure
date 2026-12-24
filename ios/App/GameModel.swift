@@ -396,8 +396,7 @@ final class GameModel: Thumbs {
     }
 
     func playNext() {
-        guard let next = game?.episodes?.ending?.next else { return }
-        game?.playEpisode(next)
+        if let next = game?.ending(temple: templePassage)?.next { play(next, resumes: next.isOpen) }
     }
     func closeEnding() { game?.episodes?.closeEnd() }
     /// It stays open where he left it.
@@ -435,7 +434,7 @@ final class GameModel: Thumbs {
             if stage == .playing, let sound, sound.isRunning { sound.scene.update(dt, game, events) }
             sinceSave += dt
             if events.contains(where: { if case .missionDone = $0 { return true } else { return false } }) || sinceSave > 10 { writeSave() }
-            let ending = game.episodes?.ending
+            let ending = game.ending(temple: templePassage)
             if ending != written { written = ending; if ending != nil { keepLived(game) } }
             refresh(game, dt)
         }
@@ -557,7 +556,7 @@ final class GameModel: Thumbs {
         if let line = s.line { h.line = line }
         h.finished = !game.isVisiting && s.phase == .done && game.story?.roam.phase == .off
         h.talk = game.episodes?.said ?? game.spoken
-        h.ending = game.episodes?.ending
+        h.ending = game.ending(temple: templePassage)
         h.choices = (game.episodes?.play?.choices ?? []).map { HUDState.Choice(id: $0.id, label: $0.label) }
         h.action = game.target?.label
         h.hasChoice = game.hasChoice

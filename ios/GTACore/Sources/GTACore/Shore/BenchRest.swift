@@ -45,10 +45,6 @@ public final class BenchRest {
         if now.progress == 0 { reset() } else { seat?.stage = .rise }
     }
 
-    private func walks(_ a: Vec2, _ b: Vec2) -> Bool {
-        distance(physics.moveBody(a, dx: b.x - a.x, dz: b.z - a.z, feetY: physics.heightAt(a.x, a.z), grounded: true, other: busy), b) < 0.002
-    }
-
     /// Two pieces of furniture in a corner: a few steps around them, at most.
     private func detour(_ p: Vec2, _ to: Vec2, inside: Bool = false) -> [Vec2]? {
         let mesh = WalkMesh(blocked: { [physics, busy] in physics.blocked($0, $1) || !inside && physics.home(at: Vec2($0, $1)) != nil || busy($0, $1) },
@@ -57,7 +53,7 @@ public final class BenchRest {
         var length = 0.0
         for (a, b) in zip(path, path.dropFirst()) {
             length += distance(a, b)
-            if length > 3.02 || !walks(a, b) { return nil }
+            if length > 3.02 || !physics.walks(a, b, busy) { return nil }
         }
         return path.isEmpty ? nil : Array(path.dropFirst().dropLast())
     }
@@ -67,7 +63,7 @@ public final class BenchRest {
         let side = Vec2(cos(heading), sin(heading)), off = (p.x - feet.x) * side.x + (p.z - feet.z) * side.z
         for u in [off, off + 0.3, off - 0.3, 0.9, -0.9, 1.3, -1.3, 1.7, -1.7] {
             let corner = Vec2(feet.x + side.x * u, feet.z + side.z * u)
-            if distance(p, corner) + abs(u) < 3.4, walks(p, corner), walks(corner, feet) { return [corner] }
+            if distance(p, corner) + abs(u) < 3.4, physics.walks(p, corner, busy), physics.walks(corner, feet, busy) { return [corner] }
         }
         return nil
     }
@@ -83,7 +79,7 @@ public final class BenchRest {
         for side in abs(q.x) > box.hx + bodyRadius - 0.08 ? [near, -near] : [near] {
             let end: Double = q.x > 0 ? 1 : q.x < 0 ? -1 : 0
             let corner = side * q.z < box.hz + bodyRadius ? buildingPoint(s, end * (side == near ? min(abs(q.x), edge) : edge), side * 0.567) : nil
-            let easy = corner.map { walks(p, $0) } ?? true
+            let easy = corner.map { physics.walks(p, $0, busy) } ?? true
             // Three boards, and a folded cloth over one half: the hips stay on one level.
             for x in q.x < 0.025 ? [-0.26, 0.31] : [0.31, -0.26] {
                 let feet = buildingPoint(s, x, side * 0.552), hip = buildingPoint(s, x, side * 0.095)
@@ -92,7 +88,7 @@ public final class BenchRest {
                 if abs(physics.supportAt(hip.x, hip.z, feetY: box.top, grounded: false) - box.top) > 0.002 { continue }
                 if physics.ceilingAt(feet.x, feet.z, feetY: floor) < floor + bodyHeight + 0.02 { continue }
                 let short = corner.map { distance(p, $0) + distance($0, feet) < 2.8 } ?? true
-                let direct = easy && short && walks(corner ?? p, feet)
+                let direct = easy && short && physics.walks(corner ?? p, feet, busy)
                 guard let via = direct ? (corner.map { [$0] } ?? []) : detour(p, feet) else { continue }
                 let lean = physics.moveBody(feet, dx: hip.x - feet.x, dz: hip.z - feet.z, feetY: box.top, grounded: false, other: busy)
                 if distance(lean, hip) > 0.002 { continue }
@@ -109,7 +105,7 @@ public final class BenchRest {
     func begin(feet: Vec2, hip: Vec2, top: Double, heading: Double, _ body: Walker, _ m: Traversal) -> Bool {
         let floor = physics.heightAt(feet.x, feet.z)
         guard seat == nil, m.standing, !m.wet, (0.4...0.66).contains(top - floor), !busy(feet.x, feet.z), !physics.blocked(feet.x, feet.z), distance(body.pos, feet) < 2.8 else { return false }
-        guard let via = walks(body.pos, feet) ? [] : along(body.pos, feet, heading) ?? detour(body.pos, feet, inside: true) else { return false }
+        guard let via = physics.walks(body.pos, feet, busy) ? [] : along(body.pos, feet, heading) ?? detour(body.pos, feet, inside: true) else { return false }
         seat = Seat(id: -1, feet: feet, via: via, hip: hip, floor: floor, top: top, padded: false, heading: heading)
         isOwn = true
         return true

@@ -15,9 +15,12 @@ public final class EpisodeDirector {
     public private(set) var play: EpisodePlay?
     private(set) var streets: [StreetScene] = []
     private var keepers: [String: EpisodePlay] = [:], looked = 0.0
+    /// Missions that ended just now, and on which day: their people stay late, until he goes.
+    private var fresh: [String: Int] = [:]
     /// What somebody of a finished mission answered.
     public private(set) var said: SpokenLine?
     private var saidLeft = 0.0
+    private weak var speaker: StagedPerson?
     private var skyBefore: Weather?
     /// The four are with him from the first mission of a visit on.
     private(set) var isTogether = false
@@ -29,6 +32,8 @@ public final class EpisodeDirector {
     /// The one of a kind.
     func street<S: StreetScene>(_ kind: S.Type) -> S? { streets.lazy.compactMap { $0 as? S }.first }
 
+    /// So many missions in which somebody was healed have been lived.
+    var healings: Int { book.filter { $0.script.cura && isLived($0.id) }.count }
     public subscript(_ id: String) -> Episode? { book.first { $0.id == id } }
     /// It was lived to the end at least once.
     public func isLived(_ id: String) -> Bool { record.lived.contains(id) || game.save.progress(id).completions > 0 }
@@ -39,13 +44,6 @@ public final class EpisodeDirector {
     }
     /// It is being lived now, and its end page is not shown yet.
     public var isRunning: Bool { play != nil && play?.phase != .done }
-    /// The mission that follows in the Gospel, or that the script names, and that he has not lived yet if there is one.
-    public func next(after id: String) -> Episode? {
-        if let name = self[id]?.script.fim.proxima, let e = self[name], !isLived(name) { return e }
-        guard let i = book.firstIndex(where: { $0.id == id }) else { return book.first }
-        let rest = Array(book[(i + 1)...]) + Array(book[..<i])
-        return rest.first { !isLived($0.id) } ?? rest.first
-    }
 
     // MARK: Opening and closing
 
@@ -72,6 +70,14 @@ public final class EpisodeDirector {
         play = p
         p.open(isNew: isNew, moves: moves)
         return true
+    }
+
+    /// A night went by with a mission open, and every thing of the village is back in its place. The scene is laid again from what is
+    /// remembered of it, as when the game opens: nothing of it is lost, and nobody of it was near his bed.
+    func sleptOver() {
+        guard let id = play?.episode.id, isRunning else { return }
+        play?.keep()
+        begin(id, resumes: true, moves: false)
     }
 
     /// He does something else. How far he came is kept.
@@ -109,6 +115,7 @@ public final class EpisodeDirector {
         let stay = Set(p.episode.script.permanece.compactMap(\.nome).map { id + "/" + $0 })
         p.scatter(but: stay)
         darken(id)
+        fresh[id] = game.home.clock.day
         remain(p.episode, isSudden: false)
         game.keepPlace()
     }
@@ -121,13 +128,35 @@ public final class EpisodeDirector {
         guard let stage = game.stage, keepers[e.id] == nil else { return }
         let k = EpisodePlay(game, e, stage, EpisodeState(id: e.id), scene: EpisodeScene.self)
         keepers[e.id] = k
-        for m in e.script.permanece { k.set(m, isSudden: isSudden) }
+        for m in e.script.permanece where isOut(m, e) { k.set(m, isSudden: isSudden); welcome(m, k) }
         (Self.scenes[e.id] ?? EpisodeScene.self).remains(game)
+    }
+    /// The people of a mission go home when the residents do, and come back in the morning. After the mission itself they stay late.
+    private func isOut(_ m: EpisodeMark, _ e: Episode) -> Bool {
+        m.nome == nil || m.noite == true || fresh[e.id] != nil || StreetHours.isOut(Int(e.script.ordem.rounded()), game.home.clock.hour)
+    }
+    private func welcome(_ m: EpisodeMark, _ k: EpisodePlay) {
+        if let who = m.nome.flatMap({ k[$0] }) { (Self.scenes[k.episode.id] ?? EpisodeScene.self).welcome(who) }
+    }
+    private func keepHours(_ e: Episode, _ k: EpisodePlay, away: Double) {
+        if let day = fresh[e.id], away > 40 || day != game.home.clock.day { fresh[e.id] = nil }
+        var isNew = false
+        for m in e.script.permanece {
+            guard let name = m.nome else { continue }
+            if let who = k[name] {
+                if !isOut(m, e), said == nil || who !== speaker { game.sendHome(who) }
+            } else if isOut(m, e), let at = m.em.flatMap(k.place), game.isUnseen(at) {
+                k.set(m, isSudden: true)
+                welcome(m, k)
+                isNew = true
+            }
+        }
+        if isNew { for m in e.script.permanece { if let who = m.nome.flatMap({ k[$0] }), !who.goesHome { k.look(who, m) } } }
     }
     private func dismiss(_ id: String) {
         guard let k = keepers[id] else { return }
         for g in k.groups.values { game.stage?.dismiss(g) }
-        keepers[id] = nil
+        (keepers[id], fresh[id]) = (nil, nil)
         clear(id)
     }
     /// How far he is from the nearest place where something of this mission has stayed: some have people in two villages or on a hill.
@@ -148,7 +177,7 @@ public final class EpisodeDirector {
         looked = 0.6
         for e in book where isLived(e.id) && play?.episode.id != e.id {
             let away = self.away(e)
-            if keepers[e.id] == nil, away < 78 { remain(e, isSudden: away > 20) } else if keepers[e.id] != nil, away > 105 { dismiss(e.id) }
+            if let k = keepers[e.id] { if away > 105 { dismiss(e.id) } else { keepHours(e, k, away: away) } } else if away < 78 { remain(e, isSudden: away > 20) }
         }
     }
 
@@ -211,6 +240,8 @@ public final class EpisodeDirector {
             guard bits.count == 2, let k = keepers[bits[0]], let who = k[bits[1]], let m = k.episode.script.permanece.first(where: { $0.nome == bits[1] }), let words = m.fala else { return }
             said = SpokenLine(speaker: m.rotulo ?? "Alguém", text: words)
             saidLeft = readingTime(words)
+            speaker = who
+            if who.goesHome { who.stop() }
             who.watches = .hero
             who.faces = .hero
             who.speak(saidLeft * 0.8)
@@ -275,6 +306,7 @@ extension GameSimulation {
         guard let episodes, let e = episodes[id] else { return false }
         var s = EpisodeState(id: id)
         s.step = min(max(0, step - 1), e.script.passos.count - 1)
+        episodes.leave()
         if s.step > 0 { episodes.record.open = s }
         let here = (hero.pos, hero.heading)
         guard playEpisode(id, resumes: s.step > 0, moves: true) else { return false }

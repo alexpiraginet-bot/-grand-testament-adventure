@@ -79,12 +79,16 @@ open class EpisodeScene {
     /// Whoever leaves the step for the next: where he walks to, how far and what the panel says. nil keeps what the step says.
     open func goal(_ step: EpisodeStep) -> Vec2? { nil }
     open func hint(_ step: EpisodeStep) -> String? { nil }
+    /// The hour of its night, when that is not the evening.
+    var darkHour: Double? { nil }
     /// The eyes and ears of somebody else, for as long as the scene wants it.
     open var senses: SceneSenses { SceneSenses() }
     /// The mission is over, or he left it. Things of its own that are not people of the stage go away here.
     open func closed() {}
     /// The world after the mission, each time that he comes near again: an open door, a lamp. People are in `permanece`.
     open class func remains(_ game: GameSimulation) {}
+    /// One of those who stay is there: right after the mission, when he comes back to the place, and every morning.
+    class func welcome(_ who: StagedPerson) {}
 }
 
 /// People of the open world beside any mission, such as the sick whom he meets on his way. One of each class lives as long as the game.

@@ -14,6 +14,8 @@ public final class RoadOfMercy: StreetScene {
     private lazy var life = HealedLife(self)
     private(set) lazy var evening = SunsetCrowd(self)
     var memory = MercyMemory()
+    /// What the town has heard of: those whom he healed on his way, and the missions in which somebody was healed.
+    var healings: Int { memory.count + (game.episodes?.healings ?? 0) }
     private(set) var open: [Encounter] = []
     /// The three who were brought to the door at sunset.
     var evenings: [Encounter] { evening.sick }
@@ -67,7 +69,7 @@ public final class RoadOfMercy: StreetScene {
     private func tend(_ stage: Stage, _ hero: Vec2, _ isMission: Bool) {
         for w in memory.waiting where !isOpen(w.n) && !isMission && !life.isHere(w.n) {
             let away = distance(w.spot.at, hero)
-            guard away < 108, !isBegun || places.isUnseen(w.spot.at) else { continue }
+            guard away < 108, !isBegun || game.isUnseen(w.spot.at) else { continue }
             if let e = Encounter(self, w.n, w.spot, isHeard: w.isHeard) { open.append(e) }
         }
         for e in open where e.phase == .waiting && e.isUnseen && (isMission || distance(e.spot.at, hero) > 128) { e.leave() }
@@ -94,7 +96,7 @@ public final class RoadOfMercy: StreetScene {
         // A house first, when somebody lies ill in one.
         if let sick = coming.prefix(2).first(where: { LifeStory.number($0).story.kind == .fever }), !houses.isEmpty {
             let h = houses.removeFirst()
-            if isAlone(h.doorstep), places.gatepost(h) != nil, places.isUnseen(h.doorstep), let spot = places.court(h) { settle(sick, spot) }
+            if isAlone(h.doorstep), places.gatepost(h) != nil, game.isUnseen(h.doorstep), let spot = places.court(h) { settle(sick, spot) }
             return
         }
         guard let one = [n, coming.dropFirst().first].compactMap({ $0 }).first(where: { LifeStory.number($0).story.kind != .fever }) else { sites = []; rest = 3; return }
@@ -102,7 +104,7 @@ public final class RoadOfMercy: StreetScene {
         for _ in 0..<2 {
             guard !sites.isEmpty else { rest = 2.5; return }
             let site = sites.removeFirst()
-            guard var spot = places.spot(site, apart: story.kind.apart, room: story.kind == .tormented ? 2.4 : 0), isAlone(spot.at), distance(spot.at, hero) > 26, places.isUnseen(spot.at) else { continue }
+            guard var spot = places.spot(site, apart: story.kind.apart, room: story.kind == .tormented ? 2.4 : 0), isAlone(spot.at), distance(spot.at, hero) > 26, game.isUnseen(spot.at) else { continue }
             if story.kin != nil {
                 guard let p = places.beside(spot.at, toward: spot.lane, story.kind == .tormented ? 3.6...5.4 : 0.85...1.3) else { continue }
                 spot.beside = p

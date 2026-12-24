@@ -146,6 +146,13 @@ struct KeptTurns {
     mutating func keep() { for i in turns.indices { turns[i].turn = turns[i].joint.turn } }
     var kept: [Rotation3] { turns.map(\.turn) }
     func giveBack() { for (joint, turn) in turns { joint.turn = turn } }
+    /// For a pose that lies over another one: what was there before, if it is on.
+    func giveBack(_ isOn: inout Bool, under root: Joint? = nil) {
+        guard isOn else { return }
+        giveBack()
+        root?.refresh()
+        isOn = false
+    }
     /// Moves every joint back towards the kept turn: all the way with 1.
     func pull(_ amount: Double) { for (joint, turn) in turns { joint.turn = joint.turn.slerp(to: turn, amount) } }
 }
