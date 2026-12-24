@@ -4,7 +4,8 @@ import Foundation
 
 public final class Hearths {
     private enum Shape: String, CaseIterable { case rotor, lever, flame, embers, kernels }
-    /// The stand of a lamp, which the houses have in fixed places and a scene puts where it needs one.
+    /// The stand of a lamp, which the houses have in fixed places and a scene puts where it needs one: the painter has to know it.
+    public static let stand = "Casa / lamp"
     private let stand: Int?
     private struct Mount { let house: Int, kind: Fixture.Kind, x, y, z, rot: Double; var unrest = 0.0 }
 
@@ -27,7 +28,7 @@ public final class Hearths {
         }
         guard found.count == Shape.allCases.count else { throw SceneryError.damaged("fogo e moinho") }
         chunks = found
-        stand = s.chunks.firstIndex { $0.name == "Casa / lamp" }
+        stand = s.chunks.firstIndex { $0.name == Self.stand }
         piers = s.quay.lamps.map { Float3(Float($0[0]), Float($0[1]), Float($0[2])) }
         mounts = homes.flatMap { h in
             h.fixtures.filter { [.mill, .oven, .lamp].contains($0.kind) }.map { f in
