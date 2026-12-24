@@ -81,7 +81,8 @@ final class BeforeDawnTests: XCTestCase {
         XCTAssertLessThan(steepest, 0.05)
         XCTAssertGreaterThan(g.light.sky.x, 0.5)
         p.run(6)
-        XCTAssertGreaterThan(g.light.sky.x, 0.9)
+        // The sky of half past seven.
+        XCTAssertGreaterThan(g.light.sky.x, 0.85)
 
         if g.calling?[.simao] != nil {
             XCTAssertGreaterThan(distance(p.play.performer("simao")!.pos, g.hero.pos), 25)

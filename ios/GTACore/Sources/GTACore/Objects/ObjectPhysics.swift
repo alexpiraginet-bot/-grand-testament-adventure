@@ -272,10 +272,10 @@ public final class ObjectPhysics {
     /// Takes it out of the list of its place, before it is put somewhere else.
     func forget(_ o: LooseObject) { cells[Self.key(Self.cell(o.position.x), Self.cell(o.position.z))]?.removeAll { $0 === o } }
     /// A thing of this kind from somewhere far from him stands at a place from now on. nil when the world has none to spare.
-    func bring(_ kind: ObjectKind, to p: Vec2, y: Double, but hero: Vec2) -> Int? {
+    /// `known`: one that already lies so near the place is the one that was meant.
+    func bring(_ kind: ObjectKind, to p: Vec2, y: Double, but hero: Vec2, known: Double = 0) -> Int? {
         let whole = items.filter { $0.kind == kind && !$0.carried && !$0.anchored && !$0.isBroken }
-        // The one that was put down there before.
-        if let known = whole.first(where: { distance($0.ground, p) < 2.5 && abs($0.position.y - y) < 1 }) { return known.index }
+        if known > 0, let there = whole.first(where: { distance($0.ground, p) < known && abs($0.position.y - y) < 1 }) { return there.index }
         // One that stops nobody where it stands now, when there is one. Otherwise its obstacle moves with it.
         let light = whole.filter { $0.box == nil }, spare = light.isEmpty ? whole : light
         func farthest(_ all: [LooseObject]) -> LooseObject? { all.max { distance($0.ground, hero) < distance($1.ground, hero) } }

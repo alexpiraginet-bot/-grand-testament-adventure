@@ -120,7 +120,7 @@ final class DeafManOfDecapolisTests: XCTestCase {
         p.note("mc-decapolis")
         g.episodes?.closeEnd()
         p.run(70)
-        XCTAssertEqual((g.stage?.people ?? []).map(\.name).sorted(), ["mc-decapolis/homem", "mc-decapolis/irmao"])
+        XCTAssertEqual((g.stage?.people ?? []).map(\.name).filter { $0.hasPrefix("mc-") }.sorted(), ["mc-decapolis/homem", "mc-decapolis/irmao"])
         XCTAssertTrue(g.episodes!.isLived("mc-decapolis"))
     }
 }

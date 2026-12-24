@@ -86,7 +86,7 @@ final class GarmentInTheCrowd: EpisodeScene {
         if think <= 0 {
             think = 0.25
             let goal = isTime ? back : place(from: her.pos, to: hero.pos, short: 2.6)
-            if distance(her.pos, goal) > 0.14 { her.go(to: goal, pace: gap > 5 ? 2.3 : 1.75, within: 0.12) }
+            if distance(her.pos, goal) > 0.14 { her.go(to: goal, pace: gap > 24 ? 3.2 : gap > 5 ? 2.3 : 1.75, within: 0.12) }
         }
         // Behind his shoulder is near enough when somebody stands in her way.
         let isBehind = gap < 1.15 && abs(turnBetween(hero.heading, heading(from: hero.pos, to: her.pos))) > 1.7

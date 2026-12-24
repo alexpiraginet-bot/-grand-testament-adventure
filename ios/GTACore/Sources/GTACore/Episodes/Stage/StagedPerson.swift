@@ -104,6 +104,8 @@ public final class StagedPerson {
     var yielding = 0.0
     /// He is on his way out of the world.
     var leavesAtGoal = false
+    /// How often he looked for another way from the same place.
+    private var tries = 0, triedAt = Vec2(0, 0)
     /// He cannot reach the place where he was sent.
     public private(set) var isStuck = false
 
@@ -285,7 +287,8 @@ public final class StagedPerson {
                 }
             }
             if next < path.count {
-                while next < path.count - 1, distance(pos, path[next]) < 0.42 { next += 1 }
+                // A corner is rounded early only where nothing stands between him and the point behind it.
+                while next < path.count - 1, distance(pos, path[next]) < 0.42, isAloft || distance(pos, path[next]) < 0.1 || ground.mesh.canWalk(pos, path[next + 1]) { next += 1 }
                 let end = path[path.count - 1], left = distance(pos, end), aim = path[next], d = max(1e-6, distance(pos, aim))
                 if left <= arriveWithin {
                     stop()
@@ -334,7 +337,14 @@ public final class StagedPerson {
         stride += moved * 2 * .pi / (1.03 * height / 1.73)
         // Something stands in his way: he looks for another way after a while.
         if isMoving && now < 0.18 * hypot(want.x, want.z) { slow += dt } else { slow = max(0, slow - dt * 2) }
-        if slow > 1.6 { slow = 0; (path, next, search) = ([], 0, nil) }
+        if slow > 1.6 {
+            slow = 0
+            (path, next, search) = ([], 0, nil)
+            tries = distance(pos, triedAt) < 0.5 ? tries + 1 : 1
+            triedAt = pos
+            // Every way ends at the same thing: whoever was leaving is gone. The others try as long as they are wanted there.
+            if tries > 6, leavesAtGoal { tries = 0; isStuck = true; stop() }
+        }
         face(dt, now)
         return thought
     }

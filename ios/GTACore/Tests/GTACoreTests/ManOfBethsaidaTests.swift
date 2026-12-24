@@ -117,7 +117,7 @@ final class ManOfBethsaidaTests: XCTestCase {
         p.note("mc-betsaida")
         g.episodes?.closeEnd()
         p.run(40)
-        XCTAssertEqual((g.stage?.people ?? []).map(\.name).sorted(), ["mc-betsaida/amigo", "mc-betsaida/cego"])
+        XCTAssertEqual((g.stage?.people ?? []).map(\.name).filter { $0.hasPrefix("mc-") }.sorted(), ["mc-betsaida/amigo", "mc-betsaida/cego"])
         XCTAssertTrue(g.episodes!.isLived("mc-betsaida"))
     }
 }

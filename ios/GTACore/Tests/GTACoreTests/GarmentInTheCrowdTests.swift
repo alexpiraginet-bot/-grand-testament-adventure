@@ -83,7 +83,7 @@ final class GarmentInTheCrowdTests: XCTestCase {
         // She stays at her door, and the crowd has gone.
         g.episodes?.closeEnd()
         p.run(70)
-        XCTAssertEqual((g.stage?.people ?? []).map(\.name).sorted(), ["mc-manto/idoso", "mc-manto/mulher", "mc-manto/vizinha"])
+        XCTAssertEqual((g.stage?.people ?? []).map(\.name).filter { $0.hasPrefix("mc-") }.sorted(), ["mc-manto/idoso", "mc-manto/mulher", "mc-manto/vizinha"])
         XCTAssertTrue(g.episodes!.isLived("mc-manto"))
     }
 

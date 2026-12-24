@@ -38,10 +38,10 @@ extension GameSimulation {
         }
     }
 
-    /// A scene of the last hours of the night: the next one, when it is another time.
+    /// A scene of the last hour of full darkness: the next one, when it is another time.
     func goToTheEndOfTheNight() {
         guard !home.isFixed else { return }
-        home.clock.skip(to: DayClock.dawn - 0.8)
+        home.clock.skip(to: DayClock.dark)
         home.known = .night
         light = DayCourse.light(at: home.clock.hour)
     }

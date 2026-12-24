@@ -562,7 +562,7 @@ public final class EpisodePlay {
     /// The thing that he has to carry stands where the mission says. One like it leaves its place elsewhere for this.
     private func bring(_ p: EpisodeStep, to name: String) {
         guard let objects = game.objects, let kind = p.coisa.flatMap(ObjectKind.init(named:)), let at = place(name) else { return }
-        thing = objects.bring(kind, to: at, y: episode.height(name) ?? game.world.floor(at.x, at.z), but: game.hero.pos)
+        thing = objects.bring(kind, to: at, y: episode.height(name) ?? game.world.floor(at.x, at.z), but: game.hero.pos, known: 2.5)
     }
     private func recover(_ p: EpisodeStep) {
         guard let thing, let o = game.objects?[thing], !o.carried else { return }
