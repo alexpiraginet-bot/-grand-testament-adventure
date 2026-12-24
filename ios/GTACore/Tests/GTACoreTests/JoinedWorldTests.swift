@@ -260,4 +260,18 @@ final class JoinedWorldTests: XCTestCase {
         }
         XCTAssertEqual(wrong, [])
     }
+
+    /// The boards of a pier are firm ground for the four, too: they keep their places beside him there, and nobody stands in him.
+    func testOnThePierTheFourStandApart() throws {
+        let p = try MissionPlayer("mc-semeador", step: 5), g = p.g, four = g.calling?.present ?? []
+        try XCTSkipIf(four.isEmpty, "the private bodies were not imported")
+        p.run(3)
+        XCTAssertGreaterThan(g.motion.y, 0.4, "he is not on the pier")
+        for _ in 0..<8 {
+            p.run(0.5)
+            let all = [g.hero.pos] + four.map(\.pos)
+            for i in all.indices { for j in all.indices where j > i { XCTAssertGreaterThan(distance(all[i], all[j]), 0.62, "\(i) and \(j)") } }
+            for d in four { XCTAssertEqual(d.y, g.motion.y, accuracy: 0.1, "\(d.name) is not on the boards") }
+        }
+    }
 }
