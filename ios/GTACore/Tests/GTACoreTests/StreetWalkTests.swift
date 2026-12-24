@@ -91,4 +91,26 @@ final class StreetWalkTests: XCTestCase {
         for r in walkers where !r.loop { XCTAssertLessThanOrEqual(r.pace, Manner.fitting(r).fastest) }
         XCTAssertNil(kinds[.lame], "nobody limps without a reason")
     }
+
+    func testNobodyStartsOrStandsWithinOneFrame() throws {
+        var catalog = People.catalog
+        catalog.walks = try Walks.library.get()
+        let people = Townspeople(Street.complete, catalog: catalog, physics: Street.physics), here = Vec2(-3.6, 77), space = StreetSpace(Street.complete)
+        var speeds: [Int: Double] = [:], sudden = 0, stops = 0
+        for i in 0..<1800 {
+            people.update(player: here, feetY: Street.physics.supportAt(here.x, here.z, feetY: .infinity, grounded: false), dt: 1 / 60, eye: Point3(here, y: 4))
+            for r in people.crowd.near where !r.loop && !r.deck {
+                if let v = speeds[r.id], i > 60 {
+                    if v > 0.12 && r.speed == 0 { sudden += 1 }
+                    if v > 0 && v <= 0.12 && r.speed == 0 { stops += 1 }
+                    XCTAssertLessThan(r.speed - v, 0.04, "\(r.id) starts like a machine")
+                }
+                speeds[r.id] = r.speed
+                XCTAssertFalse(r.walks && r.speed > 0 && space.blocked(r.pos, r.pos, vendor: true), "\(r.id) walks into a wall")
+            }
+        }
+        XCTAssertGreaterThan(stops, 10)
+        // Only somebody in the way, or a wall, stops a person at once.
+        XCTAssertLessThan(Double(sudden), Double(stops) * 0.8, "\(sudden) sudden stops and \(stops) soft ones")
+    }
 }

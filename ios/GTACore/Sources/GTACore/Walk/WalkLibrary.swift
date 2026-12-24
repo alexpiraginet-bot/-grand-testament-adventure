@@ -195,6 +195,8 @@ public struct Stride: Sendable {
     public private(set) var other = 0.5
     private var curves = [WalkLibrary.Curve](repeating: .init(), count: WalkLibrary.channels), swing: Float = 1
     private var bend = 0.0
+    /// The walks of the manner, looked up once.
+    private var steps: [WalkLibrary.Walk] = []
 
     public init(_ manner: Manner, phase: Double = 0) { (self.manner, self.phase) = (manner, phase - floor(phase)) }
 
@@ -203,7 +205,7 @@ public struct Stride: Sendable {
     public mutating func advance(_ dt: Double, speed: Double, moved: Double? = nil, turning: Double = 0, leg: Double, in library: WalkLibrary) {
         // Bodies of another size walk alike when speed grows with the root of the leg, and the time of a stride too.
         let size = (leg / WalkPose.leg).squareRoot(), v = clamp(speed, 0, manner.fastest) / size
-        let steps = manner.steps.map { library.walks[$0]! }
+        if steps.isEmpty { steps = manner.steps.map { library.walks[$0]! } }
         var i = 0
         while i + 2 < steps.count, v > steps[i + 1].speed { i += 1 }
         let a = steps[i], b = i + 1 < steps.count ? steps[i + 1] : a

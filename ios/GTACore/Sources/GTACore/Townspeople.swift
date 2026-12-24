@@ -76,7 +76,10 @@ public final class Townspeople {
         costumes = StreetCasting.costumes(crowd.people, catalog)
         self.physics = physics
         // Nobody is sent faster than his legs go.
-        if catalog.walks != nil { for r in crowd.people where !r.loop { r.pace = Manner.fitting(r).pace(r.pace) } }
+        if catalog.walks != nil {
+            crowd.hasMass = true
+            for r in crowd.people where !r.loop { r.pace = Manner.fitting(r).pace(r.pace) }
+        }
     }
 
     /// Once per frame, after the hero has moved. `eye` is the camera. With `dt` 0 nobody moves, as in a pause.

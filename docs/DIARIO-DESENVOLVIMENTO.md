@@ -1716,3 +1716,18 @@ A cena da rua, no nível alto, tem 1,7 milhão de triângulos visíveis: acima d
 - **Reprovado por Alex no Reels:** a caminhada do herói e do povo, sem realismo nem naturalidade. Causas confirmadas no código em `ios/REVISAO-MOVIMENTO.md`.
   Com autorização de Alex, foram baixados 30 arquivos (62 MB) da base de captura de movimento 100STYLE, CC BY 4.0, com CRC conferido.
 - Em iPhone físico: **sem medição**. Horas e tokens: **sem medição**.
+
+### 23/12/2026, noite: o povo anda como gente
+
+- **Corte:** o PC reiniciou por volta das 14:45 e o trabalho só recomeçou às 19:36. Nada gravado se perdeu; as frentes em paralelo continuaram do ponto salvo.
+- **Passos gravados (`ios/tools/andar`, `ios/GTACore/Sources/GTACore/Walk`):** 23 gravações da base 100STYLE (CC BY 4.0, Ian Mason, Sebastian Starke, Taku Komura) viraram
+  16 jeitos de andar e 7 de esperar, em 280 KB. Cada passada é descrita por harmônicos, com todas as passadas de cada gravação, e o efeito da curva e da
+  velocidade é separado. O corpo de cada figura recebe os ângulos nos próprios ossos, e as pernas alcançam o chão com o próprio comprimento.
+- **Povo da rua (`PersonPose.swift`, `StreetWalk.swift`):** cada pessoa tem sempre o mesmo jeito; idosos andam mais devagar. A planta do pé fica presa no chão até o
+  pé rolar. A perna empurra a frente e as costas da túnica, que voltam com atraso próprio. O som do passo acompanha o calcanhar desenhado. As fórmulas
+  da versão web continuam disponíveis, e os testes comparados com o TypeScript passam sem mudança.
+- **Medido nas 18 figuras:** o pé de apoio se move menos de 2 cm/s no meio da passada; antes da trava, 11 a 17 cm/s. Nenhuma junta salta ao começar, virar e parar.
+- **Rejeitado no caminho, visto em filme:** cabeça caída no peito de quem parava, mão cruzando a barriga, braços abertos do jeito "pesado", barra que só seguia a coxa.
+- **Tintas:** quatro cores de roupa eram quase a cor da pele, e uma mulher de túnica marrom parecia despida de longe. Foram trocadas, com teste.
+- **Falta:** o herói e os discípulos com passos gravados e a túnica do herói, em ramos próprios. Quem para ainda junta os pés deslizando por uma fração de segundo.
+- Filmes desenhados no PC com o código do app. Em iPhone físico: **sem medição**. Horas e tokens: **sem medição**.

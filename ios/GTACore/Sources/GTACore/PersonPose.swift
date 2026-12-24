@@ -396,14 +396,19 @@ public final class PersonActor {
         if w > 0.001 { take(g.stride.pose(), w < 0.999 ? w : 1) }
 
         // What the formulas do with somebody at rest, and what they add for his gestures.
-        var calm = Skeleton()
-        calm.pose(figure.spec.rig, BodyPose(time: body.time))
         skeleton.pose(figure.spec.rig, body)
-        if let reaction { skeleton.acknowledge(reaction) }
         let bent = body.stoop, hands = min(1, body.carry + body.serve + body.work + body.greeting)
+        // Most people only walk or wait, and then there is nothing to add.
+        let isIdle = reaction == nil && bent == 0 && hands < 0.002 && body.talk < 0.002 && abs(body.look) < 0.002
+        var calm = skeleton
+        if !isIdle {
+            calm.pose(figure.spec.rig, BodyPose(time: body.time))
+            if let reaction { skeleton.acknowledge(reaction) }
+        }
         for j in 0..<31 {
+            guard Self.isRecorded[j] else { local[j] = quaternion(skeleton.angle[j]); continue }
+            if isIdle { local[j] = turns[j]; continue }
             let goal = quaternion(skeleton.angle[j])
-            guard Self.isRecorded[j] else { local[j] = goal; continue }
             let from = quaternion(calm.angle[j]), share = Self.isArm[j] ? max(bent, hands) : bent
             let base = share > 0 ? slerp(turns[j], from, share) : turns[j]
             local[j] = multiply(base, multiply(inverse(from), goal))
