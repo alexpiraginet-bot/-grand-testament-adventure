@@ -336,7 +336,7 @@ public final class StagedPerson {
         let now = dt > 0 ? moved / dt : 0
         speed += (now - speed) * (1 - exp(-10 * dt))
         if speed < 0.02 { speed = 0 }
-        stride += moved * 2 * .pi / (1.03 * height / 1.73)
+        stride += moved * 2 * .pi / (1.03 * height / 1.73 * (1 + 0.6 * PersonActor.haste(speed)))
         // Something stands in his way: he looks for another way after a while.
         if isMoving && now < 0.18 * hypot(want.x, want.z) { slow += dt } else { slow = max(0, slow - dt * 2) }
         if slow > 1.6 { slow = 0; (path, next, search) = ([], 0, nil) }

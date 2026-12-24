@@ -84,6 +84,7 @@ public final class Stage {
     /// Things of wood and reed that scenes leave on the ground or in the hands of somebody, made anew in every picture.
     private var things: [String: () -> [CordSegment]] = [:]
     private var goods: [String: () -> [StageGood]] = [:]
+    private var drifts: [String: () -> [Gloom]] = [:]
     public private(set) var picture = StagePicture()
     /// The figures whose close-up is loaded.
     var portraits: Set<String> = []
@@ -118,7 +119,7 @@ public final class Stage {
         if isSudden { who.fade = 0 }
         if who.fade <= 0 { people.removeAll { $0 === who } }
     }
-    public func clear() { (people, gatherings, litters, mats, lamps, props, things, goods, picture) = ([], [], [], [], [:], [:], [:], [:], StagePicture()) }
+    public func clear() { (people, gatherings, litters, mats, lamps, props, things, goods, drifts, picture) = ([], [], [], [], [:], [:], [:], [:], [:], StagePicture()) }
 
     public func gather(_ people: [StagedPerson]) -> Gathering {
         let g = Gathering(people, ground) { [unowned self] in
@@ -146,6 +147,8 @@ public final class Stage {
     func put(_ name: String, _ thing: (() -> [CordSegment])?) { things[name] = thing }
     /// The same for shapes of the scenery.
     func place(_ name: String, _ thing: (() -> [StageGood])?) { goods[name] = thing }
+    /// Dust and shade on the ground where nobody stands.
+    func drift(_ name: String, _ thing: (() -> [Gloom])?) { drifts[name] = thing }
     func has(_ name: String) -> Bool { things[name] != nil }
     /// A stretcher with the four who carry it and the one who lies on it.
     public func litter(_ bearers: [StagedPerson], with patient: StagedPerson?, at p: Vec2, heading: Double, isUp: Bool) -> Litter {
@@ -293,6 +296,7 @@ public final class Stage {
         }
         for t in things.values { picture.cords += t() }
         picture.goods = goods.values.flatMap { $0() }
+        picture.glooms += drifts.values.flatMap { $0() }
         for m in mats + Array(props.values) where distance(m.at, seen) < 45 { picture.cords += m.cords }
         picture.lamps = Array(lamps.values)
         for l in litters where distance(l.pos, seen) < 60 { picture.cords += l.cords }

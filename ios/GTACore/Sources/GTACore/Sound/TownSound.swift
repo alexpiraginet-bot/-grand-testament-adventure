@@ -105,6 +105,11 @@ func deedCues(_ id: String, service: String = "", coins: Int = 0) -> [DeedCue] {
     case "gift": add(.linen, 0.084)
     // The sleeve and the cloth of who is touched, nothing more.
     case "care": add(.linen, 0.071, 0, 0.88); add(.linen, 0.045, 0.34, 1.12)
+    // A hoarse breath, iron on stone, and the gust that goes away over dry grass.
+    case "tomb":
+        if code == "breath" { add(.inhale, 0.15, 0, 0.63); add(.inhale, 0.085, 0.74, 0.5) }
+        if code == "iron" { add(.coin, 0.05, 0, 0.55); add(.stone, 0.05, 0.03, 1.2); add(.coin, 0.036, 0.16, 0.47) }
+        if code == "gust" { add(.brush, 0.13, 0, 0.62); add(.linen, 0.09, 0.3, 0.6); add(.brush, 0.08, 0.8, 0.55) }
     case "passage": add(.linen, 0.058, 0, 0.94); add(.dirt, 0.052, 0.2, 1.05)
     case "animal":
         if code == "0grain" || code == "0water" { add(.basket, 0.059) } else { add(.linen, 0.065, 0, code == "3release" ? 0.91 : 1.08) }

@@ -33,16 +33,16 @@ private func matrix(_ q: Quat, _ t: Triple, _ s: Triple = Triple(1, 1, 1)) -> Ma
 }
 
 /// One leg in the sagittal plane, in units of body height. The planted foot does not slide.
-/// `ahead` is how far the feet stand before the hips.
-func solveStep(phase: Double, weight: Double, sink: Double, ahead: Double = 0) -> (thigh: Double, knee: Double, ankle: Double, toe: Double, offset: Double) {
+/// `ahead` is how far the feet stand before the hips; with `haste` the steps are those of a run, longer and higher.
+func solveStep(phase: Double, weight: Double, sink: Double, ahead: Double = 0, haste: Double = 0) -> (thigh: Double, knee: Double, ankle: Double, toe: Double, offset: Double) {
     let cycle = phase / (2 * .pi), u = cycle - floor(cycle)
     let swing = u > 0.5
     let t = swing ? (u - 0.5) * 2 : u * 2
     let rise = swing ? sin(t * .pi) : 0
     let push = max(0, (t - 0.7) / 0.3)
     let roll = weight * (swing ? 0.33 * sin(t * 2 * .pi) * rise : 0.215 * push * push)
-    let offset = weight * 0.149 * (swing ? 2 * (t * t * (3 - 2 * t)) - 1 : 1 - 2 * t)
-    let y = 0.471 - sink - weight * 0.047 * rise * rise - max(0, roll) * 0.061
+    let offset = weight * 0.149 * (1 + 0.6 * haste) * (swing ? 2 * (t * t * (3 - 2 * t)) - 1 : 1 - 2 * t)
+    let y = 0.471 - sink - weight * (0.047 + 0.1 * haste) * rise * rise - max(0, roll) * 0.061
     let z = offset - 0.002 + ahead
     let d = (y * y + z * z).squareRoot()
     let l1 = 0.23608, l2 = 0.23514
@@ -58,6 +58,8 @@ struct BodyPose {
     var greeting = 0.0, serve = 0.0, work = 0.0, carry = 0.0, talk = 0.0
     /// Bent over the ground, with the hands at the plants.
     var stoop = 0.0
+    /// 1 when he runs.
+    var haste = 0.0
     /// In the right hand.
     var tool: Tool?
 }
@@ -73,8 +75,8 @@ private struct Skeleton {
         let reach = p.serve + work, handling = carry + reach
         let wave = sin(time * 2 * .pi / 3.8), busy = 0.5 - 0.5 * cos(time * 2 * .pi / 2.8)
         // The seat goes back as the chest comes down, so that the weight stays over the feet.
-        let bent = p.stoop, seat = 0.112 * bent, tilt = 0.56 * bent
-        let sink = move * (0.005 + 0.0215 * pow(cos(stride), 2)) + 0.092 * bent
+        let bent = p.stoop, seat = 0.112 * bent, haste = p.haste * move, tilt = 0.56 * bent + 0.2 * haste
+        let sink = move * (0.005 + 0.0215 * pow(cos(stride), 2)) + 0.092 * bent + haste * (0.034 - 0.02 * pow(sin(stride), 2))
         hips = Triple(0.012 * h * sway, (0.525 - sink + 0.00094 * move) * h, -seat * h)
         angle[0] = Triple(tilt, -0.067 * fwd, -0.019 * sway)
         angle[1] = Triple(0.017 + 0.024 * move + reach * (0.024 + 0.09 * busy), 0.066 * fwd + 0.11 * look, 0.018 * sway)
@@ -91,11 +93,12 @@ private struct Skeleton {
             angle[4].x -= 0.13 * bent
             angle[5].x -= bent * (0.16 + give)
         }
+        angle[5].x -= 0.13 * haste
         angle[6] = Triple(talk * (0.014 + 0.018 * (1 + sin(time * 16.1) * sin(time * 5.71))), 0, 0)
         for side in [1.0, -1.0] {
             let j = side > 0 ? 7 : 19
             let phase = stride + (side < 0 ? .pi : 0)
-            let step = solveStep(phase: phase, weight: move, sink: sink, ahead: seat + 0.045 * side * bent)
+            let step = solveStep(phase: phase, weight: move, sink: sink, ahead: seat + 0.045 * side * bent, haste: haste)
             angle[j] = Triple(step.thigh - tilt, 0, -0.016 * side * move - 0.05 * side * bent)
             angle[j + 1] = Triple(step.knee, 0, 0)
             angle[j + 2] = Triple(step.ankle, 0, 0)
@@ -105,12 +108,12 @@ private struct Skeleton {
             let sweep = side * work * sin(time * 2 * .pi / 2.8)
             let natural = 1 - min(1, handling + hello)
             angle[j + 4] = Triple(-0.07 * reach - 0.071 * hello, side * (0.048 * handling + 0.027 * wave), side * 0.052 * hello)
-            let swing = 0.075 + 0.245 * turn * natural - 0.32 * carry
+            let swing = 0.075 + (0.245 + 0.36 * haste) * turn * natural - 0.32 * carry
             let ease = rig.armEase ?? (male ? 0.23 : 0.166)
             angle[j + 5] = Triple(swing - (0.36 + 0.07 * busy) * reach - 0.135 * sweep - 0.82 * hello,
                                   -side * (0.012 + 0.103 * handling + 0.11 * hello),
                                   side * (-ease + 0.014 * wave + 0.4 * hello + 0.045 * handling))
-            let elbow = -0.227 - 0.1 * move * (1 - turn) - 0.71 * carry - reach * (0.44 + 0.29 * busy) + 0.14 * sweep
+            let elbow = -0.227 - 0.1 * move * (1 - turn) - 0.95 * haste * natural - 0.71 * carry - reach * (0.44 + 0.29 * busy) + 0.14 * sweep
             angle[j + 6] = Triple(elbow - hello * (1.43 + 0.064 * sin(time * 5.2)),
                                   -side * (0.055 + 0.217 * handling + 0.23 * hello),
                                   side * ((male ? -0.126 : -0.086) - 0.14 * handling + 0.177 * hello * sin(time * 6.7)))
@@ -488,6 +491,8 @@ public final class PersonActor {
         return list
     }
 
+    /// From a brisk walk to a run. A run of a scene takes steps that are up to 1.6 times as long.
+    static func haste(_ speed: Double) -> Double { smoothstep(speed, 1.75, 2.5) }
     /// The pose of a scene over the walk: hips, legs, back and arms, resting on the ground with whatever is lowest.
     func act(_ p: FigureState, _ s: StageBody, dt: Double, distance: Double, portrait: Bool) {
         let rig = figure.spec.rig, h = rig.height
@@ -509,7 +514,7 @@ public final class PersonActor {
         talk += ((p.gesture == .greet ? 1 : 0) - talk) * blend
         hello += ((p.gesture == .greet && p.attention > 0 ? 1 : 0) - hello) * blend
         let firm = 1 - move
-        skeleton.pose(rig, BodyPose(stride: p.stride, move: move, time: p.time + p.phase, look: -p.look, greeting: hello, serve: serve, work: work, carry: carry, talk: talk))
+        skeleton.pose(rig, BodyPose(stride: p.stride, move: move, time: p.time + p.phase, look: -p.look, greeting: hello, serve: serve, work: work, carry: carry, talk: talk, haste: Self.haste(p.speed)))
         skeleton.act(rig, s.pose, still: firm)
         if s.tremble > 0 { skeleton.shake(s.tremble, p.time + p.phase) }
         solve(load: p.load)
