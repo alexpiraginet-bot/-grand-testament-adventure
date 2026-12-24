@@ -68,6 +68,7 @@ final class BeforeDawnTests: XCTestCase {
         XCTAssertTrue(p.go(to: p.place("deserto"), within: 3, seconds: 160), p.where)
         XCTAssertTrue(p.reach("orar"), p.where)
         XCTAssertGreaterThan(g.world.floor(g.hero.pos.x, g.hero.pos.z), 9, "above the lake")
+        XCTAssertEqual(g.people?.crowd.near.count, 0)
         p.press("Orar")
         XCTAssertTrue(p.run(6) { p.heard.contains { $0.ref == "Marcos 1:35" } }, p.where)
         // It is still dark while the verse is read. Then the day breaks while he prays, and does not jump.
@@ -99,6 +100,7 @@ final class BeforeDawnTests: XCTestCase {
         XCTAssertTrue(p.heard.contains { $0.ref == "Marcos 1:39" })
         p.check()
         XCTAssertEqual(g.dayPace, 1)
+        XCTAssertEqual(g.people?.crowd.isAsleep, false)
         // The watchman is still in his field, and his daughter at her oven.
         g.episodes?.closeEnd()
         p.run(3)
@@ -109,6 +111,7 @@ final class BeforeDawnTests: XCTestCase {
         XCTAssertEqual(p.play.step.id, "sair")
         XCTAssertEqual(p.g.life.period, .night)
         XCTAssertEqual(p.g.calling?.present.count ?? 0, 0, "the four sleep on the roof")
+        XCTAssertEqual(p.g.people?.crowd.near.count, 0, "nobody is in the street but those who sleep there")
         try out(p)
         XCTAssertTrue(p.go(to: p.place("esquina"), within: 2), p.where)
         XCTAssertTrue(p.reach("padeira"), p.where)

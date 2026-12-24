@@ -96,7 +96,7 @@
       "detalhe": "Ele está no campo, junto de uma lamparina, acima da última casa.",
       "fica": { "bracos": "gratidao", "olha": "ele" },
       "depois": [
-        { "narrativa": "Ainda está quente! Aquela menina nunca esquece do pai.", "voz": "vigia" },
+        { "narrativa": "Ainda está quente! Minha filha nunca se esquece do pai.", "voz": "vigia" },
         { "narrativa": "Lá para cima não mora ninguém. Só capim, pedra e vento. É isso que o senhor procura?", "voz": "vigia" }
       ]
     },

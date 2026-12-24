@@ -31,6 +31,9 @@ public final class StreetCrowd {
         didSet { if activity != oldValue { last = Vec2(.infinity, .infinity) } }
     }
 
+    /// A scene in the dead of night sends the street to bed: nobody is seen, heard or stands in the way.
+    var isAsleep = false
+
     /// Whoever is behind the camera gives way to those before it when there are too many. Not in the web version.
     public var favoursView = false
 
@@ -116,6 +119,7 @@ public final class StreetCrowd {
                 if d < range * range { ranked.append(r) }
             }
         }
+        if isAsleep { ranked.removeAll(keepingCapacity: true) }
         if favoursView, let eye {
             let dx = player.x - eye.x, dz = player.z - eye.z
             for r in ranked where distances[r.id] > 64 && (r.pos.x - eye.x) * dx + (r.pos.z - eye.z) * dz < 0 { distances[r.id] *= 6 }
@@ -155,7 +159,7 @@ public final class StreetCrowd {
     }
 
     /// Any inhabitant, near or not. Ask before placing something in the street.
-    public func occupied(_ x: Double, _ z: Double, radius: Double) -> Bool { bodies.blocked(x, z, radius) }
+    public func occupied(_ x: Double, _ z: Double, radius: Double) -> Bool { !isAsleep && bodies.blocked(x, z, radius) }
 
     /// Takes the place of `physics.moveBody` in the hero's movement: the same walls plus the people. `bend` leads the step around
     /// others who stand in the street.

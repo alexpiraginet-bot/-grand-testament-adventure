@@ -187,6 +187,10 @@ extension GameSimulation {
         if world.floor(hero.pos.x, hero.pos.z) < -0.52 { return targets }
         if let label = rest.leaveLabel { targets.insert(here(.standUp, label), at: 0) }
         targets += life.targets(hero.pos) + (market?.targets(hero.pos) ?? []).filter { t in rest.station.map { t.action != .station($0) } ?? true }
+        // Nobody sells while the street sleeps. The well and the benches are there all night.
+        if let market, people?.crowd.isAsleep == true {
+            targets.removeAll { if case .station(let id) = $0.action { return ![.well, .seat].contains(market.stations[id].kind) } else { return false } }
+        }
         targets += (handwork?.targets(hero, speed: pace) ?? []) + (fishing?.targets(hero.pos) ?? [])
         if fishing?.isActive != true { targets += (ride?.targets(hero.pos) ?? []).map { here(.ride($0.action), $0.label) } }
         targets += hoists.map { ActionTarget(action: .hoist($0.id), kind: .act, label: $0.label, anchor: Vec2($0.at.x, $0.at.z), height: feet, reached: true) }
