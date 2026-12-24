@@ -15,9 +15,13 @@ final class Balance {
     private var last: Triple?, heading = 0.0, vx = 0.0, vz = 0.0, ax = 0.0, az = 0.0
     private var forwardRate = 0.0, sideRate = 0.0, armRate = 0.0, turning = 0.0
     private var clock = 0.0, air = 0.0, standing = 0.0, leg = 1.0, change = 6.0
-    private let most: (walk: Double, run: Double)
+    private let most: (walk: Double, run: Double), swing: Double
 
-    init(_ bearing: Bearing) { most = bearing == .command ? (0.10, 0.22) : (0.14, 0.27) }
+    /// `walksCalmly` for the recorded walk: at 1.5 m/s nobody braces himself against a stop, and his hands do not fly ahead of him.
+    init(_ bearing: Bearing, walksCalmly: Bool = false) {
+        most = bearing == .command ? (walksCalmly ? 0.05 : 0.10, 0.22) : (walksCalmly ? 0.07 : 0.14, 0.27)
+        swing = walksCalmly ? 0.16 : 0.55
+    }
 
     /// `weight` is how much his feet carry him: 0 in the water, in the air, on a seat, a ladder or a boat.
     func update(_ dt: Double, _ place: Triple, heading now: Double, speed: Double, weight: Double) {
@@ -36,6 +40,7 @@ final class Balance {
 
         // The line from the feet to the centre of mass points along gravity and what pushes him, as far as a man lets it.
         let fx = sin(now), fz = -cos(now), pace = hypot(vx, vz), limit = mix(most.walk, most.run, smoothstep(pace, 2, 4.6))
+        let hang = mix(swing, 0.55, smoothstep(pace, 2, 4.6))
         let g = 9.81, along = (ax * fx + az * fz) / g, across = (ax * -fz + az * fx) / g
         // To the side the hips give way before the head does: the figure keeps its line even in a sharp bend.
         func soft(_ a: Double, _ limit: Double) -> Double { limit * tanh(0.8 * a / limit) * weight }
@@ -47,7 +52,7 @@ final class Balance {
             sideRate += ((soft(across, limit * 0.6) - sideways) * 92 - sideRate * 14.5) * h
             sideways += sideRate * h
             // An arm of 0.6 m swings with 4 radians a second; the elbow and the sleeve take the swing away.
-            armRate += (-arms * 16.4 - armRate * 4.6 + clamp(along, -0.6, 0.6) * 16.4 * 0.55 * weight) * h
+            armRate += (-arms * 16.4 - armRate * 4.6 + clamp(along, -0.6, 0.6) * 16.4 * hang * weight) * h
             arms += armRate * h
         }
         lead.approach(clamp(turning * 0.13, -0.5, 0.5) * weight, 9, dt)
