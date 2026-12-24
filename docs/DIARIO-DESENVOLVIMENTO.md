@@ -2023,4 +2023,12 @@ parece vazio nas partes sem povo. Imagens: prévia neste PC. Em iPhone físico: 
 - **Quem passa na frente:** um morador entre a câmera e Jesus agora some aos poucos em toda a distância até ele, e não só perto da lente. Quem fala com Jesus continua visível.
 - **A sinagoga no sábado:** os bancos tinham 12 pessoas e o salão parecia vazio. Agora são 52, em duas fileiras e três paredes, e 67 pessoas na sala. Os lugares de que a cena precisa ficam livres.
 
-**Verificação neste PC:** commit `19bf79b`, conferência completa: 118 classes, 623 aprovados, nenhum reprovado.
+- **A câmera:** no vídeo de referência do Alex, Jesus ocupa 56% da altura da tela; no jogo eram 47%, e com os quatro atrás a câmera recuava até 2,4 m a mais. Agora ela fica a 2,46 m dele
+  (eram 2,95) e recua no máximo meio metro na corrida e 12 cm por discípulo.
+
+**Reprovação do Alex em 24/12, e o que ela mostrou:** o andar e o correr continuam sem naturalidade. A causa está no método: as gravações eram resumidas em oito ondas de uma passada
+média, os dois lados eram igualados, e a corrida é toda construída. Nenhum passo gravado chegava à tela. Em andamento, ainda **não entregue**: tocar gravações contínuas e escolher
+o trecho conforme o direcional (*motion matching*, escrito por nós), e refazer o caimento da túnica, do manto, das mangas e do cabelo. A prova passa a ser o filme de costas ao lado do vídeo dele.
+
+**Verificação neste PC**, commit `5926f43`: 119 classes, 627 aprovados, nenhum reprovado. Cópia limpa, sem os modelos privados: 577 aprovados, nenhum reprovado, 61 pulados.
+Tipos do app sem erro; ficam os dois avisos antigos do Metal sobre concorrência. **Limites:** imagens da prévia neste PC; em iPhone físico, **sem medição**. Horas e tokens: **sem medição**.
