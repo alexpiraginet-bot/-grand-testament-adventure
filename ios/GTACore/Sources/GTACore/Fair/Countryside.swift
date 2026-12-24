@@ -69,7 +69,7 @@ extension Furnisher {
             let turn = plot.slope(q, 0.6) * Rotation3(yaw: a) * .aroundX((random.next() - 0.5) * 0.4), tone: UInt32 = [0xf2e6d4, 0xffffff, 0xe4d8c6][i % 3]
             let own = Float(scale), size = Float3(own * Float(0.9 + 0.3 * random.next()), own, own)
             dressing.layBoth("Feira / rocha \(1 + Int(random.next() * 3.99))", at: Point3(q, y: h), turn, size: size, tone: tone, change: 40, far: scale > 0.5 ? 380 : 90)
-            dressing.stop(Obstacle(x: q.x, z: q.z, hx: 0.55 * scale, hz: 0.55 * scale, rot: a, bottom: h - 1, top: h + 0.8 * scale))
+            dressing.stop(Obstacle(x: q.x, z: q.z, hx: 0.55 * scale, hz: 0.55 * scale, rot: a, bottom: h - 1, top: h + max(bodyStep + 0.04, 0.8 * scale)))
         }
     }
 

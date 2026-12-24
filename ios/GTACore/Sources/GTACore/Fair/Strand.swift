@@ -104,7 +104,7 @@ extension Furnisher {
         let y = terrain.heightAt(p), turn = Rotation3(yaw: yaw) * .aroundX((random.next() - 0.5) * 0.36) * .aroundZ((random.next() - 0.5) * 0.36)
         guard plot.isFree(Footprint(x: p.x, z: p.z, hx: 0.7 * scale, hz: 0.7 * scale, rot: yaw), 0.3) else { return }
         dressing.layBoth("Feira / rocha \(1 + Int(random.next() * 3.99))", at: Point3(p, y: y), turn, size: Float3(Float(scale * (0.9 + 0.5 * random.next())), Float(scale * 0.86), Float(scale)), tone: 0xe9dac4, change: 60, far: 420)
-        if y > -1.1 { dressing.stop(Obstacle(x: p.x, z: p.z, hx: 0.62 * scale, hz: 0.6 * scale, rot: yaw, bottom: y - 1, top: y + 0.7 * scale)) }
+        if y > -1.1 { dressing.stop(Obstacle(x: p.x, z: p.z, hx: 0.62 * scale, hz: 0.6 * scale, rot: yaw, bottom: y - 1, top: y + max(bodyStep + 0.04, 0.7 * scale))) }
     }
 
     /// Flat rock that comes out of the ground.

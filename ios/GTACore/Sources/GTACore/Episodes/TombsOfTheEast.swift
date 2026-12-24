@@ -97,7 +97,7 @@ extension Furnisher {
                 let p = buildingPoint(m.frame, u, v), k = Float(s * (0.9 + 0.2 * dice.next()))
                 dressing.layBoth("Feira / rocha \(1 + Int(dice.next() * 3.99))", at: Point3(p, y: terrain.heightAt(p) + lift), Rotation3(yaw: dice.next() * 6.28) * .aroundX((dice.next() - 0.5) * 0.5),
                                  size: Float3(k * 1.15, k * 1.15, k), tone: tones[Int(dice.next() * 2.99)], change: 40, far: 420)
-                if s > 0.8 { dressing.stop(Obstacle(x: p.x, z: p.z, hx: 0.75 * s, hz: 0.6 * s, rot: yaw, bottom: y - 1, top: terrain.heightAt(p) + 1.1)) }
+                dressing.stop(Obstacle(x: p.x, z: p.z, hx: 0.75 * s, hz: 0.6 * s, rot: yaw, bottom: y - 1, top: terrain.heightAt(p) + min(1.1, 1.2 * s)))
             }
             for (u, v, s) in [(-2.3, 1.35, 1.0), (-1.0, 1.05, 0.75), (0.2, 1.3, 1.15), (1.4, 1.0, 0.8), (2.5, 1.3, 1.05), (-1.7, -0.3, 1.3), (0.6, -0.2, 1.25), (2.2, -0.4, 1.35), (-0.4, -1.5, 1.4), (1.6, -1.8, 1.2)] {
                 let p = buildingPoint(m.frame, u, v), k = Float(s * (0.9 + 0.2 * dice.next()))
@@ -110,7 +110,7 @@ extension Furnisher {
                 dressing.lay(i % 2 == 0 ? "bush-lane" : "grass-lane", at: Point3(p, y: y + 3.0), Rotation3(yaw: dice.next() * 6.28), size: Float3(s, s, s) * (i % 2 == 0 ? 1 : 3), tone: 0xfff2c4, far: 150)
             }
             for i in 0..<14 {
-                let p = buildingPoint(m.frame, (dice.next() * 2 - 1) * 3.6, 2.6 + 2.6 * dice.next()), s = Float(0.07 + 0.15 * dice.next() * dice.next())
+                let p = buildingPoint(m.frame, (dice.next() * 2 - 1) * 3.6, 2.6 + 2.6 * dice.next()), s = Float(0.05 + 0.06 * dice.next() * dice.next())
                 rock(p, Float3(s * 1.2, s, s), tone: tones[i % 3], far: 50)
             }
         }
@@ -123,13 +123,13 @@ extension Furnisher {
             rock(Vec2(h.x + 0.7, h.z), Float3(0.26, 0.86, 0.34), tone: 0xf2e6d4, lift: 0.3, tilt: 0.15, far: 260)
             shade(h, 0, 3.4, 3)
             plot.take(Footprint(x: h.x, z: h.z, hx: 1.3, hz: 1.1, rot: 0))
-            dressing.stop(Obstacle(x: h.x, z: h.z, hx: 1, hz: 0.8, rot: 0, bottom: terrain.heightAt(h) - 0.5, top: terrain.heightAt(h) + 0.6))
+            dressing.stop(Obstacle(x: h.x, z: h.z, hx: 1.2, hz: 1, rot: 0, bottom: terrain.heightAt(h) - 0.5, top: terrain.heightAt(h) + 0.6))
         }
         // The rock with the iron, a flat stone, and thorns between everything.
         let iron = EasternTombs.iron, flat = EasternTombs.jar
         rock(Vec2(iron.x + 0.5, iron.z), Float3(0.95, 0.62, 0.8), tone: 0xe4d8c6, lift: -0.1, tilt: 0, far: 300)
         dressing.stop(Obstacle(x: iron.x + 0.5, z: iron.z, hx: 0.75, hz: 0.6, rot: 0, bottom: terrain.heightAt(iron) - 0.5, top: terrain.heightAt(iron) + 0.5))
-        dressing.layBoth("Feira / afloramento 1", at: Point3(flat, y: terrain.heightAt(flat) - 0.02), plot.slope(flat, 0.8) * Rotation3(yaw: 0.4), size: Float3(0.3, 0.26, 0.46), tone: 0xfff4e2, change: 40, far: 200)
+        dressing.layBoth("Feira / afloramento 1", at: Point3(flat, y: terrain.heightAt(flat) - 0.02), plot.slope(flat, 0.8) * Rotation3(yaw: 0.4), size: Float3(0.3, 0.12, 0.46), tone: 0xfff4e2, change: 40, far: 200)
         for i in 0..<60 {
             let isAtBush = i < 3, p = isAtBush ? Vec2(EasternTombs.bush.x + 0.5 * Double(i), EasternTombs.bush.z + 0.35 * sin(Double(i) * 2)) : Vec2(6428 + 68 * dice.next(), 7208 + 62 * dice.next())
             // The way from the shore to the middle tomb stays open.
