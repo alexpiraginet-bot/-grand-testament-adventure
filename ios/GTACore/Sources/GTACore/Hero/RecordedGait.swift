@@ -50,6 +50,8 @@ final class RecordedGait {
     private var turns: [Rotation3], pelvis = Triple()
     /// How a person of his manner holds the parts, whichever recording moves them just now, and how much of that he takes over.
     private let held: [SIMD4<Double>], own: (trunk: Double, arms: Double)
+    /// What is his own in how he holds each part: a turn in the axes of the way before that of the recording, and one around the line of the bone after it.
+    private let ways: [(before: Rotation3, after: Rotation3)]
     /// Strides per second against those of others of his size.
     private let quick: Double
 
@@ -90,6 +92,16 @@ final class RecordedGait {
         own = bearing == .command ? (0, 0.8) : (0.4, 0.8)
         held = motions.takes[motions.take(manner.bearing) ?? 0].mean
         quick = manner.quick
+        // Elbows are soft and stand a little off the ribs. The arm that carries the mantle is held ahead, so that it has room to swing. The bodies stand in a T
+        // with the palms down, and a turn around that line brings the thumb ahead and the palm to the thigh.
+        let isHis = bearing == .command
+        var ways = [(before: Rotation3, after: Rotation3)](repeating: (Rotation3(), Rotation3()), count: WalkPose.Part.allCases.count)
+        for (arm, fore, side) in [(WalkPose.Part.leftArm, WalkPose.Part.leftFore, 1.0), (.rightArm, .rightFore, -1)] where isHis {
+            let ahead = side > 0 ? -0.14 : 0.04
+            ways[arm.rawValue].before = .aroundZ(0.06 * side) * .aroundX(ahead)
+            ways[fore.rawValue] = (.aroundX(ahead - 0.15), .aroundX(0.45))
+        }
+        self.ways = ways
         self.rig = rig
         self.library = library
         self.bearing = bearing
@@ -163,7 +175,7 @@ final class RecordedGait {
     private func read(_ ahead: Double, _ speed: Double, into moment: inout Moment) {
         walk.sample(ahead: ahead, into: &pose)
         fit.put(pose, into: &moment.body)
-        hold(&moment.body.turns, leaning: 0.9 * min(speed, 2.2) + brakes)
+        hold(&moment.body.turns, leaning: 0.9 * min(speed, 2.2) + brakes + (bearing == .command ? 2.6 : 0) * smoothstep(speed, 0.2, 1.1))
         for i in 0..<2 {
             let p = i == 0 ? pose.left : pose.right
             moment.feet[i] = Triple(p.x * fit.leg, fit.ankle + p.y * fit.leg - WalkPose.ankle / WalkPose.leg * fit.leg, p.z * fit.leg * walk.reach)
@@ -226,14 +238,13 @@ final class RecordedGait {
 
     /// The recorded person held himself in his way, and now and then as an actor does. Only this mean is changed, and all that moves around it stays.
     private func hold(_ turns: inout [SIMD4<Double>], leaning degrees: Double) {
-        // The arm that carries the mantle is held a little ahead, so that it has room to swing.
-        let mean = walk.mean, underMantle = bearing == .command ? Rotation3.aroundX(-0.14) : Rotation3()
+        let mean = walk.mean
         for (part, lean) in Self.trunk {
             let i = part.rawValue, rest = fit.atRest(part), m = Rotation3(part: mean[i]) * rest, goal = Rotation3.aroundX(lean * degrees.radians).slerp(to: Rotation3(part: held[i]) * rest, own.trunk)
             turns[i] = (Rotation3(part: turns[i]) * m.inverse * goal).normalized.part
         }
         for i in WalkPose.Part.leftCollar.rawValue..<WalkPose.Part.leftThigh.rawValue {
-            let rest = fit.atRest(WalkPose.Part(rawValue: i)!), m = Rotation3(part: mean[i]), goal = (i == WalkPose.Part.leftArm.rawValue || i == WalkPose.Part.leftFore.rawValue ? underMantle : Rotation3()) * Rotation3(part: library.neutral[i]).slerp(to: Rotation3(part: held[i]), own.arms)
+            let rest = fit.atRest(WalkPose.Part(rawValue: i)!), m = Rotation3(part: mean[i]), goal = ways[i].before * Rotation3(part: library.neutral[i]).slerp(to: Rotation3(part: held[i]), own.arms) * ways[i].after
             turns[i] = (Rotation3(part: turns[i]) * rest.inverse * m.inverse * goal * rest).normalized.part
         }
     }
@@ -432,10 +443,10 @@ private extension Rotation3 {
 }
 
 extension Manner {
-    /// The recordings that somebody of that manner walks with, from slow to fast. Above 1.2 m/s only the one who hurried went as fast.
+    /// The recordings that somebody of that manner walks with, from slow to fast, each where it was recorded.
     var recordings: [MotionChoice] {
         let slow = self == .heavy || self == .broad ? "largo" : "firme"
-        return [MotionChoice(take: slow, from: 0, to: self == .hurried ? 1.05 : 1.2), MotionChoice(take: "pressa", from: self == .hurried ? 1.05 : 1.2, to: 9)]
+        return [MotionChoice(take: slow, from: 0, to: 1.22), MotionChoice(take: "vivo", from: 1.22, to: 1.72), MotionChoice(take: "pressa", from: 1.72, to: 9)]
     }
     /// The recording whose person holds himself as he does.
     var bearing: String {

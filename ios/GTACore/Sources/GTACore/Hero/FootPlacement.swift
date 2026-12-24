@@ -631,7 +631,8 @@ final class FootPlacement {
     private func pushOff(_ leg: Leg, _ share: Double, _ dt: Double) {
         let hip = leg.hip.world.position, whole = (leg.thigh + leg.shin) * 0.992, pitch = leg.pose.pitch, back = Rotation3(yaw: leg.spotTurn).turning(.back)
         func ankle(_ push: Double) -> Triple {
-            let p = pitch - push, roll = heelRoll(p) - heelRoll(pitch), high = p < 0 ? 0.103 * cos(p) - 0.12 * sin(p) : 0.103
+            // The real sole gives less height than the straight line to the ball that `aim` starts from: without this the hips sink before every step.
+            let p = pitch - push, roll = heelRoll(p) - heelRoll(pitch), high = p < 0 ? 0.103 * cos(p) - 0.098 * sin(p) : 0.103
             return leg.goal + back * roll + Triple(0, high - (pitch < 0 ? 0.103 * cos(pitch) - 0.12 * sin(pitch) : 0.103), 0)
         }
         let behind = (leg.goal - hip).dot(back), hold = leg.isStance ? 1 : 1 - ease(leg.swing / 0.4)

@@ -7,7 +7,7 @@ final class HeroFilmTests: XCTestCase {
     struct Moment {
         var time = 0.0, speed = 0.0, heading = 0.0, place = Vec2(0, 0), at: [Triple] = [], stands = [false, false], low = [Triple(), Triple()]
     }
-    static let watched = ["Hips", "Spine2", "Neck", "Head", "HeadTop_End"] + ["Left", "Right"].flatMap { s in ["Arm", "ForeArm", "Hand", "HandMiddle1", "UpLeg", "Leg", "Foot", "ToeBase"].map { s + $0 } }
+    static let watched = ["Hips", "Spine2", "Neck", "Head", "HeadTop_End"] + ["Left", "Right"].flatMap { s in ["Arm", "ForeArm", "Hand", "HandMiddle1", "HandIndex1", "HandPinky1", "HandThumb1", "UpLeg", "Leg", "Foot", "ToeBase"].map { s + $0 } }
     static let stillFor = 1.0
 
     /// `stick` gives the push to the right and ahead and the run button at a time. Before 0 he stands.

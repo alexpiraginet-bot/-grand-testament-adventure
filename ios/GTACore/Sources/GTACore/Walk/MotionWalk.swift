@@ -38,6 +38,8 @@ struct MotionWalk: Sendable {
     /// Strides a second that were wanted last.
     private var rhythm = 0.0
     private static let evens = 0.85
+    /// How much time may give way on a steady walk.
+    private static let bend = 0.13
 
     var mean: [SIMD4<Double>] { library.takes[choices[choice].take].mean }
     var take: String { library.takes[choices[choice].take].name }
@@ -205,7 +207,9 @@ struct MotionWalk: Sendable {
         let next = phase < 0.5 ? 1 : 0, even = beat.strike[next] / max(0.1, 0.5 / max(0.3, strideRate) - walked), usual = strideRate * beat.stride
         walked += dt
         rhythm = isBraking ? 0 : strideRate
-        let wanted = clamp(mix(usual, clamp(even, 0.75 * usual, 1.3 * usual), isBraking ? 0 : Self.evens), faster / 1.07, faster / (isBraking ? 0.45 : 0.8 - 0.45 * fresh))
+        // Slower or faster than this a recorded body looks heavy or hasty, and the length of the steps gives way first.
+        let calm = isBraking || fresh > 0.3 ? usual : clamp(usual, 1 - Self.bend, 1 + Self.bend)
+        let wanted = clamp(mix(calm, clamp(even, 0.75 * calm, 1.3 * calm), isBraking ? 0 : Self.evens), faster / 1.10, faster / (isBraking ? 0.45 : 0.8 - 0.45 * fresh))
         rate.approach(clamp(wanted, 0.6 + 0.4 * fresh, 1.4), 10, dt)
         // Whoever slows down makes his steps shorter at once, so that his feet are together when he stands.
         let long = clamp(faster / max(0.3, rate), 0.3, 1.3)
