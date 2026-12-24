@@ -57,6 +57,8 @@ final class ClothSheet {
         /// A pleat is a small beam from belt to hem, as straight as it was cut: below the knee that pushes it, it falls and takes the hem along. Bent by `crease` metres more it gives way. A softer hem swings no later and only lets the heels through.
         static let flute = 0.03, crease = 0.12
         static let loss = 4.4, margin = 0.012, tether = 1.03, pleatTop = 0.06, pleat = 0.60, half = 0.6, back = 0.003
+        /// Metres beyond its reach at which a leg that has passed through the skirt is still felt.
+        static let passed = 0.05
         /// Metres that an end of the mantle is lifted off the skirt at once: with less, a knee that comes forward pokes the tunic through it.
         static let press = 0.012
         /// The skirt is wider than the way around him, and the belt lays what is over in folds: so deep at the hem, metres, and nothing at the belt.
@@ -96,8 +98,10 @@ final class ClothSheet {
     private let middles, skirtMiddles: Int, mi, mj: Places
     // For each sample and each part of the body: how near it was cut, and on which side.
     private let samples: Int, room, out: Reals
-    // Parts of the body at the last step, now, and within a step: ends, radii, turn (3 + 3 + 9), the way of both ends in this part of a step, and one over the length squared.
+    // Parts of the body at the last step, now, and within a step: ends, radii, turn (3 + 3 + 9), the way of both ends in this part of a step, one over the length squared, and between which heights it can be felt.
     private let was, now, cap, spare: Reals
+    /// From how far each part can be felt at most.
+    private let grasp: Reals
     /// Both ends of each part in the bind pose.
     private let bindPart: [(a: Triple, b: Triple)]
     private var rest = 0.0, isFresh = true, facing = Rotation3(), hips = Triple(), floor = 0.0
@@ -219,7 +223,7 @@ final class ClothSheet {
 
         // One block for all numbers.
         let m = pairs.count + tailPairs.count, k = n + m, parts = body.count, tn = list.count
-        let sizes = [3 * n, 3 * n, 3 * n, 3 * n, 3 * n, 3 * n, 3 * n, 3 * n, n, n, n, 3 * n, 3 * n, 3 * n, made.count, n, tn, tn, tn, tn, k * parts, 3 * k * parts, 17 * parts, 17 * parts, 24 * parts, 6, 3 * n, 3 * n, 3 * n, 3 * n, n, n]
+        let sizes = [3 * n, 3 * n, 3 * n, 3 * n, 3 * n, 3 * n, 3 * n, 3 * n, n, n, n, 3 * n, 3 * n, 3 * n, made.count, n, tn, tn, tn, tn, k * parts, 3 * k * parts, 17 * parts, 17 * parts, 26 * parts, 6, 3 * n, 3 * n, 3 * n, 3 * n, n, n, parts]
         block = .allocate(capacity: sizes.reduce(0, +))
         block.initialize(repeating: 0, count: sizes.reduce(0, +))
         var at = block, piece: [Reals] = []
@@ -227,7 +231,7 @@ final class ClothSheet {
         (x, v, old, keepX, keepV, held, heldNow, still) = (piece[0], piece[1], piece[2], piece[3], piece[4], piece[5], piece[6], piece[7])
         (light, mass, long, push, more, calm, sign, lie) = (piece[8], piece[9], piece[10], piece[11], piece[12], piece[13], piece[14], piece[15])
         (low, far, short, wide, room, out, was, now, cap, spare) = (piece[16], piece[17], piece[18], piece[19], piece[20], piece[21], piece[22], piece[23], piece[24], piece[25])
-        (cutBend, bend, cutBow, bow, girth, smooth) = (piece[26], piece[27], piece[28], piece[29], piece[30], piece[31])
+        (cutBend, bend, cutBow, bow, girth, smooth, grasp) = (piece[26], piece[27], piece[28], piece[29], piece[30], piece[31], piece[32])
         whole = .allocate(capacity: 6 * n + 2 * tn + 2 * m)
         whole.initialize(repeating: 0, count: 6 * n + 2 * tn + 2 * m)
         (up, down, left, right, top, near) = (whole, whole + n, whole + 2 * n, whole + 3 * n, whole + 4 * n, whole + 5 * n)
@@ -274,6 +278,7 @@ final class ClothSheet {
                 let p = i < n ? place[i] : (place[mi[i - n]] + place[mj[i - n]]) * 0.5
                 let f = clamp((p - a).dot(way) / max(1e-9, way.dot(way))), off = p - (a + way * f), flat = (e.isFoot ? p - a : off).across(.up)
                 room[i * parts + c] = min(e.ra + (e.rb - e.ra) * f + Wool.margin, off.length - 0.002)
+                grasp[c] = max(grasp[c], room[i * parts + c] + Wool.passed)
                 Self.put(flat * (1 / (flat.length + 1e-9)), out, i * parts + c)
             }
         }
@@ -488,11 +493,12 @@ final class ClothSheet {
             while i < 3 * nodes { calm[i] = 0; i += 1 }
             if nodes > skirt { lay() }
             for c in 0..<parts {
-                let a = was + 17 * c, b = now + 17 * c, p = cap + 24 * c
+                let a = was + 17 * c, b = now + 17 * c, p = cap + 26 * c
                 for k in 0..<17 { p[k] = a[k] + (b[k] - a[k]) * t1 }
                 for k in 0..<6 { p[17 + k] = (b[k] - a[k]) * (t1 - t0) }
                 let wx = p[3] - p[0], wy = p[4] - p[1], wz = p[5] - p[2]
                 p[23] = 1 / (wx * wx + wy * wy + wz * wz + 1e-9)   // once here, not for every sample
+                (p[24], p[25]) = (min(p[1], p[4]) - grasp[c], max(p[1], p[4]) + grasp[c])
             }
             touch()
             i = 0
@@ -663,12 +669,15 @@ final class ClothSheet {
         // Between the hips and the belt is his belly. Without it the upper rings, dragged over the hips by a leg, would lie down on them and stay there.
         let hips = sample < 3 * sheets[0].columns ? Self.legParts - 1 : -1
         while c < count {
-            let p = cap + 24 * c, limit = room[sample * stride + c]
+            let p = cap + 26 * c
+            // The feet are far below the belt and the hips far above the hem: most parts are out of reach for most of the cloth.
+            if qy < p[24] || (qy > p[25] && c != hips) { c += 1; continue }
+            let limit = room[sample * stride + c]
             let wx = p[3] - p[0], wy = p[4] - p[1], wz = p[5] - p[2], perLength = p[23]
             let t = max(0, min(1, ((qx - p[0]) * wx + (qy - p[1]) * wy + (qz - p[2]) * wz) * perLength))
             var dx = qx - p[0] - wx * t, dy = qy - p[1] - wy * t, dz = qz - p[2] - wz * t
             if c == hips && dy > 0 { dy = 0 }
-            let ll = dx * dx + dy * dy + dz * dz, wide = limit + (isSkirt ? 0.05 : 0)
+            let ll = dx * dx + dy * dy + dz * dz, wide = limit + (isSkirt ? Wool.passed : 0)
             if ll < wide * wide {
                 let l = ll.squareRoot() + 1e-12
                 var deep = limit - l, isLost = false
@@ -688,7 +697,7 @@ final class ClothSheet {
                 }
                 if c >= Self.trunkParts {
                     // Arms hang outside the mantle and move it gently. What a hand has overtaken goes back in, to the side of the body, and never out through the fingers.
-                    let belt = cap + 24 * (Self.legParts - 1)
+                    let belt = cap + 26 * (Self.legParts - 1)
                     var sx = (belt[0] + belt[3]) * 0.5 - p[0] - wx * t, sz = (belt[2] + belt[5]) * 0.5 - p[2] - wz * t
                     let far = (sx * sx + sz * sz).squareRoot() + 1e-9, side = (dx * sx + dz * sz) * l / far
                     sx /= far; sz /= far
