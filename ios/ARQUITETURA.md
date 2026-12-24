@@ -51,8 +51,9 @@ mapa de passagem da multidão. Não existe objeto só pintado.
 
 - `DayClock` guarda dia e hora; `DayCourse` dá a luz de cada hora. Um dia inteiro sem dormir leva cerca de 29 minutos de jogo, e a opção
   "O dia passa enquanto você joga", em Ajustes, devolve a luz fixa de antes.
-- Uma missão que precisa de uma hora escreve `game.home.hours = 17...18.5` e devolve `nil` no fim. Perto de um objetivo sem hora marcada, o dia
-  espera no fim da tarde.
+- Uma missão pede a hora com `play.ask(.sunset)`, que chama `game.turn(to:)`. Enquanto a cena dura, `HomeDays.hours` segura o relógio. Dormir ou descansar solta as horas,
+  e `returnToScene` as devolve perto do objetivo. Perto de um objetivo sem hora marcada, o dia espera no fim da tarde.
+- `sendHome` leva para casa, à noite, quem ficou de uma missão e quem foi curado na rua. `StreetHours.isOut` decide por um número da pessoa, e não por sorteio.
 - `StreetHours` diz quem está na rua. Quem o jogador vê anda até uma porta (`WayHome`); quem ele não vê já está em casa. Nada some à vista.
   `StreetCrowd.isClosed(banca)` responde se a banca está fechada, e `StallGoods` recolhe a mercadoria onde ninguém olha.
 - `BedRest` leva o corpo até a cama, `SleepPose` o deita e `BedCover` dá à manta a forma do que está embaixo dela. `greetMorning` traz o dia novo.

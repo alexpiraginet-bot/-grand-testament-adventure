@@ -18,9 +18,6 @@ public final class HomeLife {
     public internal(set) var clock = DayClock()
     /// The light of before: morning, sunset and night, and only a rest leads from one to the next.
     public var isFixed = false
-    /// The hours in which a mission wants to be lived. If it is another time, the hours go by until then, and the last of them waits.
-    /// Nil gives the day back.
-    public var hours: ClosedRange<Double>?
     /// What is left in his lamp, from 0 to 1. It burns through one night, and every morning it is filled.
     public internal(set) var oil = 1.0
     static let burning = 11.0

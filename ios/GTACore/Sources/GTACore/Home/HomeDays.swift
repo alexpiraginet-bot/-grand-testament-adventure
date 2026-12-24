@@ -8,7 +8,6 @@ extension GameSimulation {
     /// A passage that names no hour is not lived in the dark: near its place the day waits in the light of the late afternoon.
     /// Who comes there at night finds the night.
     private var hours: ClosedRange<Double>? {
-        if let asked = home.hours { return asked }
         // A scene is lived in one light. It says itself when the hour changes. After a sleep or a rest the day goes on until he is back in it,
         // and on his bed the hours are his own.
         if bed?.isActive == true { return nil }
@@ -78,11 +77,7 @@ extension GameSimulation {
     private func goOn(_ dt: Double) {
         // A mat, a bench or the way of a mission: the hours fly to the time that was asked for.
         if !home.clock.isRunning {
-            if life.period != home.known {
-                home.clock.run(to: DayClock.hour(of: life.period), in: 2.6)
-            } else if let asked = home.hours, !asked.contains(home.clock.hour) {
-                home.clock.run(to: asked.lowerBound, in: 6)
-            }
+            if life.period != home.known { home.clock.run(to: DayClock.hour(of: life.period), in: 2.6) }
         }
         // Whoever sits down to rest does not count the hours.
         let pace = home.clock.isRunning ? dayPace : bed?.isSitting == true && !isBedtime ? 18 : 1
