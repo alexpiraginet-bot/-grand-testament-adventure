@@ -16,12 +16,15 @@ final class Balance {
     private var forwardRate = 0.0, sideRate = 0.0, armRate = 0.0, turning = 0.0
     private var clock = 0.0, air = 0.0, standing = 0.0, leg = 1.0, change = 6.0
     private let most: (walk: Double, run: Double), back, fling: Double, swing: Double
+    /// How far the hips go over the leg that carries him while he waits. Jesus stands on both.
+    let sideStep: Double
 
     /// `walksCalmly` for the recorded walk: at 1.5 m/s nobody braces himself against a stop, and his hands do not fly ahead of him.
     init(_ bearing: Bearing, walksCalmly: Bool = false) {
         most = bearing == .command ? (walksCalmly ? 0.04 : 0.10, walksCalmly ? 0.11 : 0.22) : (walksCalmly ? 0.07 : 0.14, walksCalmly ? 0.18 : 0.27)
         // Quick steps take the way out of him who stops. He need not lean back and stretch out his hands.
         back = walksCalmly ? 0.3 : 1
+        sideStep = walksCalmly && bearing == .recorded ? 0.030 : 0.017
         swing = walksCalmly ? 0.16 : 0.55
         fling = walksCalmly ? 0.16 : 0.55
     }
@@ -70,7 +73,7 @@ final class Balance {
         standing.approach(speed < 0.06 ? weight : 0, speed < 0.06 ? 1.4 : 9, dt)
         change -= speed < 0.06 ? dt : 0
         if change <= 0 { leg = -leg; change = 6.5 + 5.5 * abs(sin(clock * 1.7)) }
-        shift.approach(leg * 0.017 * standing, 1.6, dt)
+        shift.approach(leg * sideStep * standing, 1.6, dt)
     }
 
     /// Small and never twice the same, in radians.
