@@ -20,7 +20,7 @@ const write = (v, d = 2) => {
 const resources = [
   ['../public/world/cafarnaum.json', 'text.json'], ['../public/world/cafarnaum-heights.json', 'text.json'],
   ['../public/world/far-heights.json', 'text.json'], ['../src/data/mc-pescadores.json', 'text.json'],
-  ['../src/data/tripo-assets.json', 'text.json'], ['../src/data/portraits.json', 'text.json'], ['Dados/ruas.json', 'text.json'], ['Dados/andares.json', 'text.json'], ['Dados/corpos.json', 'text.json'], ['Dados/animais.json', 'text.json'], ['Dados/discipulos.json', 'text.json'], ['Dados/pessoas.json', 'text.json'], ['Dados/missoes', 'folder'],
+  ['../src/data/tripo-assets.json', 'text.json'], ['../src/data/portraits.json', 'text.json'], ['Dados/ruas.json', 'text.json'], ['Dados/andares.json', 'text.json'], ['Dados/movimento.bin', 'file'], ['Dados/corpos.json', 'text.json'], ['Dados/animais.json', 'text.json'], ['Dados/discipulos.json', 'text.json'], ['Dados/pessoas.json', 'text.json'], ['Dados/missoes', 'folder'],
   ['../public/residents-hd', 'folder'],
   ['../public/textures/ground', 'folder'], ['../public/textures/dwellings', 'folder'],
   ['../public/textures/facade-r13', 'folder'], ['../public/grove', 'folder'], ['../public/harbor/sky', 'folder'], ['PrivateAssets', 'folder'], ['Materiais', 'folder'], ['Dados/oficina/sons.json', 'text.json'], ['Dados/oficina/sons.wav', 'audio.wav'], ['Dados/oficina/moveis.json', 'text.json'], ['Dados/oficina/moveis.bin', 'file'],

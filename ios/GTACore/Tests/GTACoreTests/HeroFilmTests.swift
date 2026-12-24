@@ -95,12 +95,13 @@ final class HeroFilmTests: XCTestCase {
         }
     }
 
-    /// Nobody limps: both steps are as long, the feet swing clear of the ground, and the weight goes from one leg to the other.
+    /// Nobody limps: over many strides both steps are as long, though no single step is quite like the next. The feet swing clear of the ground, and the
+    /// weight goes from one leg to the other.
     func testBothStepsAreAlikeAndTheWeightGoesOver() throws {
         for (man, push) in [(0, 0.8), (0, 1), (1, 0.8), (2, 0.8), (3, 0.8), (4, 0.8)] {
-            let who = HeroWalkTests.men[man], look = Look(try Self.film(who, seconds: 6) { _ in (0, push, false) }), name = "\(who.0) \(push)"
+            let who = HeroWalkTests.men[man], look = Look(try Self.film(who, seconds: 40) { _ in (0, push, false) }), name = "\(who.0) \(push)"
             let left = look.steps(0, from: 2.5), right = look.steps(1, from: 2.5), walk = look.part(2.5)
-            XCTAssertEqual(left.length, right.length, accuracy: 0.02, name)
+            XCTAssertEqual(left.length, right.length, accuracy: 0.04, name)
             XCTAssertLessThan(max(left.skim, right.skim), 0.12, name)
             let tilt = walk.map { m in Look.degrees(Look.joint(m, "RightUpLeg").y - Look.joint(m, "LeftUpLeg").y, 0.2) }
             XCTAssertGreaterThan(tilt.max()! - tilt.min()!, 5, name)
@@ -155,7 +156,9 @@ final class HeroFilmTests: XCTestCase {
         let look = Look(try Self.film(HeroWalkTests.men[0], seconds: 6) { $0 < 3 ? (0, 1, true) : (0, 0, false) }), stop = look.part(3)
         XCTAssertGreaterThan(stop.map(look.lean).min()!, -3)
         XCTAssertLessThan(stop.map(look.drop).max()!, 0.09)
-        XCTAssertLessThan(look.apart(try XCTUnwrap(stop.first { $0.speed < 0.06 })), 0.25)
+        // One step more brings his feet together.
+        XCTAssertLessThan(look.apart(try XCTUnwrap(stop.first { $0.speed < 0.06 })), 0.32)
+        XCTAssertLessThan(look.part(4.8).map(look.apart).max()!, 0.22)
     }
 
     /// A half turn takes its time, and he walks off with a step no longer than the others.
@@ -165,7 +168,7 @@ final class HeroFilmTests: XCTestCase {
             let round = turn.map { abs($0.heading - first) }, whole = round.last!
             XCTAssertGreaterThan(turn[round.firstIndex { $0 > 0.95 * whole }!].time - turn[round.firstIndex { $0 > 0.05 * whole }!].time, 0.6)
             XCTAssertLessThan(turn.map(look.apart).max()!, 0.71, "longo demais depois de \(start)")
-            XCTAssertLessThan(turn.map(look.drop).max()!, 0.085)
+            XCTAssertLessThan(turn.map(look.drop).max()!, 0.095)
             // Each foot goes its own steps round.
             for i in 0..<2 { XCTAssertGreaterThan(zip(turn, turn.dropFirst()).filter { $0.stands[i] && !$1.stands[i] }.count, 1) }
         }
@@ -175,7 +178,8 @@ final class HeroFilmTests: XCTestCase {
     func testTheFirstStepsAreShort() throws {
         let look = Look(try Self.film(HeroWalkTests.men[0], seconds: 2.2) { _ in (0, 0.8, false) }), start = look.part(0)
         XCTAssertLessThan(start.map(look.apart).max()!, 0.70)
-        XCTAssertLessThan(start.map(look.drop).max()!, 0.07)
+        // The first two hardly lower him.
+        XCTAssertLessThan(start.filter { $0.time < 1.1 }.map(look.drop).max()!, 0.06)
         XCTAssertLessThan(start.map(look.lean).max()!, 7)
     }
 

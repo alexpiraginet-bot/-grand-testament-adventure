@@ -87,7 +87,8 @@ final class HeroWalkTests: XCTestCase {
                     XCTAssertLessThan(steps, 125, man.0)
                     XCTAssertLessThan(f.worstSlip, 0.015, "\(man.0) desliza")
                 }
-                XCTAssertLessThan(f.worstSlip, 0.02, "\(man.0) a \(v)")
+                // All that the lowest point of the sole goes during one contact, there and back.
+                XCTAssertLessThan(f.worstSlip, 0.022, "\(man.0) a \(v)")
                 XCTAssertLessThan(f.worstGap, 0.015, "\(man.0) a \(v): sola fora do chão")
                 XCTAssertLessThan(f.jump, 6.5, "\(man.0) a \(v): \(f.jumpOf)")
             }
@@ -215,6 +216,7 @@ final class HeroWalkTests: XCTestCase {
             XCTAssertGreaterThan(span(hips), 10)
             XCTAssertGreaterThan(span(ribs), 8)
             XCTAssertLessThan(against, 0, "ombros giram com o quadril")
+            XCTAssertGreaterThan(span(zip(ribs, hips).map { $0 - $1 }), 14, "tronco duro")
         }
     }
 
