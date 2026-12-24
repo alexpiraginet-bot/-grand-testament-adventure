@@ -48,7 +48,7 @@ public struct Cafarnaum {
         let free = RoofLadder.yards(homes) + StoneWalls.lanes((solids?.stones ?? []).map(Obstacle.init(baked:)))
         furnishing = solids.map { [galilee, homes, home] in Furnishing(t, $0, homes: lots, routes: routes, free: free, dwellings: homes, galilee: galilee, home: home) }
         let physics = VillagePhysics(t, homes: homes + (galilee?.homes ?? []), extras: ((solids?.village ?? []) + (solids?.trees ?? [])).map(Obstacle.init(baked:))
-            + (galilee?.stations.flatMap(\.colliders) ?? []) + (furnishing?.dressing.solids ?? []), halls: furnishing?.dressing.halls ?? [])
+            + (scenery.map { Dressing.bodies($0, t) } ?? []) + (galilee?.stations.flatMap(\.colliders) ?? []) + (furnishing?.dressing.solids ?? []), halls: furnishing?.dressing.halls ?? [])
         self.physics = physics
         ports = galilee == nil ? [] : RegionalPort.plans(height: { t.heightAt($0, $1) }, blocked: { physics.blocked($0, $1) },
                                                          seatOffset: Floatation.station * SkiffPilot.berth.scale)

@@ -1942,3 +1942,16 @@ Imagens: prévia neste PC. Em iPhone físico: **sem medição**. Horas e tokens:
 - **O que isso quebrou:** quatro testes de missão. O jogador de teste desviava das pessoas trocando de lado a cada 0,7 s, menos do que ele agora leva para virar.
   Numa missão, a oferta só aparece para quem parou, e o teste não esperava.
 - **Falta:** as pontas do manto e a barra da túnica, ainda em correção. Alex ainda não avaliou o andar novo. Em iPhone físico: **sem medição**. Horas e tokens: **sem medição**.
+
+### 24/12/2026, 05h30: ponto estável com as 17 missões, e a túnica nova
+
+- **Ponto estável: commit `b5df048`, execução 51539951842 do Mac do GitHub, toda verde.** Lógica: 558 testes aprovados, nenhum reprovado, 53 pulados (dependem dos corpos privados).
+  App para iPhone: 163 MB sem o herói; ícone, privacidade e criptografia conferidos. Simulador: os quatro testes de toque passaram. Nada foi enviado à Apple.
+- **Sentar à mesa de Levi:** em 7 dos 16 pontos em que o botão aparecia, ele não fazia nada. Entre a mesa e o banco há 14 cm para passar, e do outro lado estão a mesa e os joelhos de Levi.
+  Agora o botão fica na ponta livre do banco e Jesus entra primeiro na linha dele. Um teste senta a partir de todos os pontos em que o botão aparece (12 de 12).
+- **Bancos em geral:** Jesus passou a virar o corpo antes de andar, e isso gastava o tempo do caminho até um banco às suas costas. O tempo de virar já não conta.
+- **Túnica:** a saia é cortada mais larga e o cinto a deita em pregas; o manto fica baixo nas voltas, e o braço o afasta em vez de atravessá-lo.
+- **Uma missão guarda a sua hora** mesmo depois de uma noite de sono, e curados de missões e de ruas voltam para casa pelo mesmo relógio.
+- **Evidência:** filme lado a lado do andar reprovado em 23/12 e do atual, na pasta local de evidências. Prévia neste PC, com o código do app.
+- **Limites:** a corrida ainda é um movimento construído, não uma gravação: a base usada não passa de 1,9 m/s, e ele corre a 5,2. A saia ainda arredonda à frente do joelho na corrida.
+  Desempenho, calor e memória num iPhone: **sem medição**. Horas e tokens: **sem medição**.

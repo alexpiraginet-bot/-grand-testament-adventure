@@ -62,15 +62,17 @@ extension Furnisher {
             rest("Feira / rocha \(1 + Int(dice.next() * 3.99))", p, dice.next() * 6.28, Float3(s, s, s), tone: Self.earth[Int(dice.next() * 3.99)], lift: 0.005, far: 26)
         }
 
-        // Flat rock close under the ground, broken stones, and what came up last year and dried.
+        // Flat rock close under the ground, so low that a foot stands on it and not in it; broken stones, and what came up last year and dried.
         let stones = Soil.stones
         for (i, k) in [(-1.5, 0.3, 0.3), (1.3, -0.8, 2.6), (0.3, 1.5, 1.4)].enumerated() {
             let p = Vec2(stones.at.x + k.0, stones.at.z + k.1)
-            rest("Feira / afloramento \(1 + i % 2)", p, k.2, Float3(0.52, 0.2, 0.62), tone: 0xe0d2bd, lift: -0.02, far: 110)
+            rest("Feira / afloramento \(1 + i % 2)", p, k.2, Float3(0.52, 0.11, 0.62), tone: 0xe0d2bd, lift: -0.035, far: 110)
         }
         for i in 0..<58 {
-            let p = round(stones, 1.12), s = Float(i % 7 == 0 ? 0.2 + 0.1 * dice.next() : 0.05 + 0.1 * dice.next())
-            rest("Feira / rocha \(1 + i % 4)", p, dice.next() * 6.28, Float3(s * 1.2, s, s), tone: [0xf2e6d4, 0xd9cfc0, 0xe8dcc8][i % 3], far: s > 0.18 ? 90 : 42)
+            let p = round(stones, 1.12), s = Float(i % 7 == 0 ? 0.3 + 0.08 * dice.next() : 0.04 + 0.07 * dice.next())
+            let yaw = dice.next() * 6.28, d = Double(s)
+            rest("Feira / rocha \(1 + i % 4)", p, yaw, Float3(s * 1.2, s, s), tone: [0xf2e6d4, 0xd9cfc0, 0xe8dcc8][i % 3], far: s > 0.18 ? 90 : 42)
+            if s > 0.18 { let y = terrain.heightAt(p); dressing.stop(Obstacle(x: p.x, z: p.z, hx: 0.66 * d, hz: 0.55 * d, rot: yaw, bottom: y - 0.5, top: y + 0.3)) }
         }
         for _ in 0..<16 { rest("Lascas de basalto", round(stones, 1), dice.next() * 6.28, Float3(1, 1, 1), tone: 0xf0e6d6, lift: 0.012, far: 40) }
         for _ in 0..<20 { let s = Float(0.34 + 0.3 * dice.next()); rest("grass-lane", round(stones, 1), dice.next() * 6.28, Float3(s, s, s), tone: 0xffd27a, far: 45) }

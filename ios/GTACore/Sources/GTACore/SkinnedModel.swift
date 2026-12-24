@@ -141,6 +141,8 @@ public final class SkinnedModel {
     public let baseColor, normalMap, roughness: Data?
     /// Vertices whose stray finger weights were redirected to the thigh (freeTunic of the original).
     public private(set) var repairedVertices = 0
+    /// Vertices of a lining that hung on the legs and now hangs with the robe.
+    public private(set) var linedVertices = 0
     /// Lifts the neutral pose until its lowest vertex touches the ground.
     public private(set) var standingOffset: Float = 0
     public private(set) var standingHeight: Float = 0
@@ -153,6 +155,9 @@ public final class SkinnedModel {
     var jointNames: [String] { joints.map { nodes[$0].name } }
     private let nodes: [Rig.Node]
     private let own: Rig
+    private(set) var legs: [String: RobeLining.Limb] = [:]
+    /// Where a woven robe ends, as high as the file has it, and 0 for who wears none.
+    private(set) var hem: Float = 0
 
     /// `walk` is the name of the walk clip. A skeleton without fingers gets joints for them, which move no vertex.
     public init(glb: Data, walk wanted: String = "walk") throws {
@@ -278,6 +283,10 @@ public final class SkinnedModel {
         normalMap = image(material?.normalTexture)
 
         freeTunic(names: joints.map { g.nodes[$0].name ?? "" })
+        let lined = RobeLining.mended(vertices, names: joints.map { list[$0].name }, places: jointMatrices(of: own), bones: own)
+        (vertices, linedVertices) = (lined.vertices, lined.moved)
+        legs = RobeLining.legs(vertices, names: joints.map { list[$0].name }, places: jointMatrices(of: own), bones: own)
+        hem = RobeLining.hem(vertices, names: joints.map { list[$0].name })
         let standing = jointMatrices(time: 0, walk: 0)
         var low = Float.infinity, high = -Float.infinity
         for v in vertices { let y = Self.skin(v, standing).y; low = min(low, y); high = max(high, y) }
@@ -302,14 +311,24 @@ public final class SkinnedModel {
     }
 
     /// A skeleton of its own for one figure, in the pose of the file.
-    public func makeRig() -> Rig { Rig(nodes) }
+    public func makeRig() -> Rig {
+        let rig = Rig(nodes)
+        rig.legs = legs
+        return rig
+    }
 
     /// What the vertex shader needs for a posed rig. The figure stands at the origin and looks where its root looks at turn 0.
     public func jointMatrices(of rig: Rig) -> [Mat4] { jointMatrices(of: rig, seenFrom: rig.root.world) }
     /// The same for a layer that moved the root: `place` is where the caller draws the figure.
     func jointMatrices(of rig: Rig, seenFrom place: Placement) -> [Mat4] {
         let home = place.inverse
-        return zip(joints, inverseBind).map { (home * rig.joints[$0].world).matrix * $1 }
+        return zip(joints, inverseBind).map {
+            let joint = rig.joints[$0]
+            var m = (home * joint.world).matrix * $1
+            // The lowest row of such a matrix is always 0 0 0 1. For who wears a robe it takes along what the picture has to know of the cloth.
+            (m.c0.w, m.c2.w) = (joint.fold, hem)
+            return m
+        }
     }
 
     /// `walk` 0 stands, 1 walks. The model faces +Z; the caller turns it by π.
