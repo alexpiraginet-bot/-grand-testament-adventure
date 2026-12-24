@@ -175,6 +175,8 @@ final class RecordedGait {
     private func read(_ ahead: Double, _ speed: Double, into moment: inout Moment) {
         walk.sample(ahead: ahead, into: &pose)
         fit.put(pose, into: &moment.body)
+        // A sole that carries has its ankle lower than the joint of who stands in the mesh. The hips come down with it, or both legs would be straight all the way.
+        moment.body.pelvis.y -= max(0, fit.ankle - 0.103)
         hold(&moment.body.turns, leaning: 0.9 * min(speed, 2.2) + brakes + (bearing == .command ? 2.6 : 0) * smoothstep(speed, 0.2, 1.1))
         for i in 0..<2 {
             let p = i == 0 ? pose.left : pose.right
@@ -343,7 +345,7 @@ final class RecordedGait {
         // Not from where the foot points, which nobody can tell while it hangs straight down.
         s.turn = atan2(-across.z, across.x)
         // Where the leg ahead of him ends: he puts the foot down there and does not sink after it.
-        let hip = fit.hip(i, of: shown.body), high = hip.y - ankle.y, long = 0.987 * fit.leg, room = hip.z + max(0.05, long * long - high * high).squareRoot()
+        let hip = fit.hip(i, of: shown.body), high = hip.y - ankle.y - 0.010, long = 0.987 * fit.leg, room = hip.z + max(0.05, long * long - high * high).squareRoot()
         let far = 0.5 * (ankle.z + room - ((ankle.z - room) * (ankle.z - room) + 0.0002).squareRoot())
         s.side = -ankle.x
         s.roll = heelRoll(pitch)
@@ -446,7 +448,7 @@ extension Manner {
     /// The recordings that somebody of that manner walks with, from slow to fast, each where it was recorded.
     var recordings: [MotionChoice] {
         let slow = self == .heavy || self == .broad ? "largo" : "firme"
-        return [MotionChoice(take: slow, from: 0, to: 1.22), MotionChoice(take: "vivo", from: 1.22, to: 1.72), MotionChoice(take: "pressa", from: 1.72, to: 9)]
+        return [MotionChoice(take: slow, from: 0, to: 0.92), MotionChoice(take: "passeio", from: 0.92, to: 1.56), MotionChoice(take: "ligeiro", from: 1.56, to: 9)]
     }
     /// The recording whose person holds himself as he does.
     var bearing: String {
