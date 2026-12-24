@@ -4,16 +4,20 @@
 # capture database of Carnegie Mellon University (mocap.cs.cmu.edu, free for all uses). Folders: CEM_ESTILOS and CMU_BVH.
 import glob, json, os, struct, sys
 import numpy as np
+HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 from bvh import *
-
-HERE = os.path.dirname(os.path.abspath(__file__)); OUT = f'{HERE}/../../Dados/movimento.bin'
+OUT = f'{HERE}/../../Dados/movimento.bin'
 CMU = os.environ.get('CMU_BVH', 'D:/BentoLabs/00-Ferramentas/pacotes-ia/cmu/bvh')
 RATE = 60
 # Name in the game: the recordings, the slowest speed in legs per second that is of use, and how much of the movement of some parts around their mean is
 # kept. The person plays a manner now and then: his forearms pump as nobody's do, or his upper arms hang still.
-# `trunk` does the same with how pelvis and back nod, turn and tip to the sides.
+# `trunk` does the same with how pelvis and back nod, turn and tip to the sides, `ribs` with the back alone: people in a laboratory walk with less of it than
+# somebody in a film, whom one sees from behind and from afar.
+def cmu(person, a, b): return [f'cmu/{person}{i:02}' for i in range(a, b)]
 TAKES = {'largo': (['Heavyset_FW'], 0.55, dict(Arm=1.2, trunk=(0.6, 1, 1.4))), 'firme': (['Proud_FW'], 0.6, dict(Arm=1.7, Fore=0.45, trunk=(0.6, 1, 1.2))),
-         'pressa': (['Rushed_FW'], 0.9, dict(Fore=0.42, trunk=(0.4, 1, 1)))}
+         # People who just walk, three seconds at a time, from one end of a hall to the other: nothing of them is `made`.
+         'passeio': (cmu('35_', 1, 17) + cmu('35_', 28, 35) + cmu('16_', 11, 17) + ['cmu/16_47', 'cmu/16_58', 'cmu/16_31', 'cmu/16_32'], 0.95, dict(Arm=1.35, Fore=1.5, trunk=(1, 1.3, 1), ribs=(1, 1.45, 2.1), made=False, head=0.6)),
+         'ligeiro': (cmu('16_', 21, 27) + ['cmu/16_30'], 1.6, dict(Arm=1.2, Fore=1.35, ribs=(1, 1.3, 2.1), made=False, head=0.6))}
 # Whoever goes somewhere keeps his head calm; this actor swings his.
 HEAD = 0.5
 # How much of the difference between the places where his feet come down is kept.
@@ -51,41 +55,88 @@ class Take:
     """A recording on the 21 parts: `w` their turns against how the person stands in a T, in the world; places in lengths of the leg."""
 
     def __init__(self, name):
-        m = Motion(name); kind = '100style' if 'Chest2' in m.joints else 'cmu'; names = SKELETONS[kind]; idx = [m.of(j) for j in names]
-        rest = np.array([0, 0, 0, 1.0]) if kind == '100style' else m.world[0, idx]
+        m = Motion(f'{CMU}/{name[4:]}.bvh' if name.startswith('cmu/') else name); kind = '100style' if 'Chest2' in m.joints else 'cmu'; names = SKELETONS[kind]; idx = [m.of(j) for j in names]
+        rest = np.array([0, 0, 0, 1.0]) if kind == '100style' else self.standing(m, idx)
+        # The units of that database: an inch by 0.45.
+        if kind == 'cmu': m.place = m.place * 5.6444
         skip = 0 if kind == '100style' else 1; hop = max(1, round(1 / m.step / RATE)); at = slice(skip, None, hop)
-        self.name = name.split('/')[-1]; self.w = quat_mul(m.world[at][:, idx], quat_inv(rest)); p = {q: m.place[at][:, i] for q, i in zip(PARTS, idx)}
+        self.short = kind == 'cmu'; self.name = name.split('/')[-1]; self.w = quat_mul(m.world[at][:, idx], quat_inv(rest)); p = {q: m.place[at][:, i] for q, i in zip(PARTS, idx)}
         def bone(a, b): return np.median(np.linalg.norm(p[a] - p[b], axis=1))
         self.leg = np.mean([bone(s + 'Thigh', s + 'Shin') + bone(s + 'Shin', s + 'Foot') for s in ('left', 'right')])
         self.p = {k: v / self.leg for k, v in p.items()}
+        # The game has its pelvis between the hip joints. The root of the short recordings lies a hand higher, in the loins.
+        if kind == 'cmu': self.p['hips'] = (self.p['leftThigh'] + self.p['rightThigh']) / 2
         # Heel, ball and tip of each foot, seen from the ankle of somebody who stands.
-        low = np.percentile(np.concatenate([self.p['leftFoot'][:, 1], self.p['rightFoot'][:, 1]]), 5); self.ankle = low - np.percentile(self.p['leftToes'][:, 1], 3) + 0.02
-        self.level(); self.n = len(self.w)
+        # Those of the short recordings have an ankle and a ball that lie lower than the joints of the bodies of the game: the sole is put as far below them that
+        # the ankle stands as high as in the others.
+        self.sole = (0.128, 0.012)
+        if self.short: self.sole = (0.146, 0.146 - np.mean([(m.place[0, m.of(a + 'Foot')] - m.place[0, m.of(a + 'ToeBase')])[1] for a in ('Left', 'Right')]) / self.leg)
+        self.n = len(self.w); self.jumps = np.zeros(self.n, bool)
+        if self.short: self.clean()
+        self.level()
+
+    def standing(self, m, idx):
+        """The turns of the joints in the T of the first frame, whose arms hang by some degrees: here they lie level, and the legs straight down."""
+        rest = m.world[0, idx].copy()
+        for i, p in enumerate(PARTS):
+            line = (np.array([1.0 if 'left' in p else -1, 0, 0]) if any(k in p for k in ('Arm', 'Fore')) else np.array([0, -1.0, 0]) if 'Thigh' in p or 'Shin' in p else None)
+            if line is None: continue
+            d = m.place[0, idx[i + 1]] - m.place[0, idx[i]]; d /= np.linalg.norm(d); q = np.append(np.cross(d, line), 1 + d @ line); rest[i] = quat_mul(q / np.linalg.norm(q), rest[i])
+        return rest
+
+    def clean(self):
+        """Those files are as the markers were seen: they tremble, and where one was lost a part jumps for some pictures. A median takes the jumps, a short mean
+        the trembling, and `jumps` marks what is left of them."""
+        def calm(x, seconds):
+            y = np.pad(x, ((3, 3),) + ((0, 0),) * (x.ndim - 1), 'edge'); return smooth(np.median(np.stack([y[i:i + self.n] for i in range(7)]), 0), seconds)
+        q = self.w.copy()
+        for i in range(1, self.n): q[i] *= np.where((q[i] * q[i - 1]).sum(-1, keepdims=True) < 0, -1, 1)
+        legs = [i for i, p in enumerate(PARTS) if any(k in p for k in ('Thigh', 'Shin', 'Foot', 'Toes'))]; soft = calm(q, 0.13); soft[:, legs] = calm(q[:, legs], 0.08)
+        self.w = soft / np.linalg.norm(soft, axis=-1, keepdims=True); self.p = {k: calm(v, 0.13 if k == 'hips' else 0.08) for k, v in self.p.items()}
+        d = quat_mul(self.w[1:], quat_inv(self.w[:-1])); d = d[..., :3] * np.where(d[..., 3:] < 0, -2, 2) * RATE; jerk = np.linalg.norm(np.diff(d, axis=0), axis=-1); up = [i for i in range(len(PARTS)) if i not in legs and 'Hand' not in PARTS[i]]
+        for i in np.flatnonzero((jerk[:, up] > 2.5).any(1)): self.jumps[max(0, i - 3):i + 6] = True
 
     def points(self, s):
         q, a, b = self.w[:, PARTS.index(s + 'Foot')], self.p[s + 'Foot'], self.p[s + 'Toes']; t = self.w[:, PARTS.index(s + 'Toes')]
-        return np.stack([a + turn(q, np.array([0, -0.128, -0.063])), b + turn(q, np.array([0, -0.012, 0])), b + turn(t, np.array([0, -0.012, 0.075]))], 1)
+        heel, ball = self.sole; under = turn(q, np.array([0, -ball, 0])) if not self.short else np.array([0, -ball, 0])
+        return np.stack([a + turn(q, np.array([0, -heel, -0.063])), b + under, b + (turn(t, np.array([0, -ball, 0.075])) if not self.short else under + turn(t, np.array([0, 0, 0.075])))], 1)
 
     def level(self):
         """The floor of the hall is not even: the lowest point of the feet tells where it was."""
         y = np.minimum(self.points('left')[:, :, 1].min(1), self.points('right')[:, :, 1].min(1)); n = int(0.9 * RATE)
+        if self.short:
+            # That hall leans by up to two centimetres a metre.
+            way = self.p['hips'][:, [0, 2]]; far = np.linalg.norm(way - way[0], axis=1); m = RATE // 2; at = range(0, self.n - m + 1, 10)
+            lows = np.array([(far[a:a + m][k], y[a:a + m][k]) for a in at for k in [np.argsort(y[a:a + m])[m // 8]]]); slope = np.polyfit(lows[:, 0], lows[:, 1], 1)[0] if np.ptp(far) > 1.5 else 0
+            floor = slope * far
+            # A foot that bears has its ankle as high as in the long recordings.
+            floor = floor + np.percentile(np.minimum(self.p['leftFoot'][:, 1], self.p['rightFoot'][:, 1]) - floor, 12) - 0.148
+            for v in self.p.values(): v[:, 1] -= floor
+            return
         low = np.array([np.percentile(y[max(0, i - n):i + n + 1], 12) for i in range(0, len(y), 6)]); floor = smooth(np.interp(np.arange(len(y)), np.arange(0, len(y), 6), low), 1.5)
         for v in self.p.values(): v[:, 1] -= floor
 
     def contacts(self):
         """1 while a foot bears on the ground: from the strike of the heel until the ball leaves. The tip rolls on for a moment longer."""
+        # Whoever runs comes down on a foot that is still quick, and leaves from its tip.
+        pace = np.linalg.norm(np.gradient(smooth(self.p['hips'][:, [0, 2]], 0.4), axis=0), axis=1) * RATE * self.leg; k = np.clip((pace - 2.1) / 0.6, 0, 1); k = k * k * (3 - 2 * k)
         out = []
         for s in ('left', 'right'):
             q = self.points(s); v = np.linalg.norm(np.gradient(smooth(q, 0.05), axis=0), axis=2) * RATE * self.leg; h = q[:, :, 1] * self.leg
             tilt = turn(self.w[:, PARTS.index(s + 'Foot')], np.array([0, 0, 1.0]))[:, 1]
-            still = (((v < 0.6) & (h < 0.035)).any(1) & ~((tilt < -0.45) & (h[:, 1] > 0.014)) & (tilt > -0.80)).astype(int)
+            still = (((v < (0.6 + 1.5 * k)[:, None]) & (h < 0.035)).any(1) & ~((tilt < -0.45 - 0.33 * k) & (h[:, 1] > 0.014)) & (tilt > -0.80)).astype(int)
             for value, least in ((0, 0.10), (1, 0.12)):
                 # Neither a moment in the air nor one on the ground that is too short to be one.
                 e = np.flatnonzero(np.diff(np.concatenate([[1 - value], still, [1 - value]]) == value)); e = e.reshape(-1, 2)
                 for a, b in e:
                     if b - a < least * RATE and a > 0 and b < len(still): still[a:b] = 1 - value
             out.append(still)
-        return np.stack(out, 1)
+        out = np.stack(out, 1)
+        # The first pictures of a short file tremble: nobody who walks hangs in the air there and lands right after.
+        if self.short and not out[0].any():
+            i = int(np.argmax(out.any(1)))
+            if i < 5: out[:i, out[i] == 1] = 1
+        return out
 
     def plant(self, down):
         """Markers and floor give, and a foot that bears seems to creep by some centimetres. It stands where it was for most of that time; only the
@@ -101,13 +152,43 @@ class Take:
             off = np.nan_to_num(off)
             for q in ('Foot', 'Toes'): self.p[s + q][:, [0, 2]] += off
 
+    def settle(self, down):
+        """Somebody who springs goes up on the toes of the foot that carries him while the other one passes. The heel stays down here until the foot begins to
+        push off, and hips, trunk and head come down by as much as that ankle does: the leg keeps the bend that was recorded."""
+        fall = np.zeros((self.n, 2))
+        for i, s in enumerate(('left', 'right')):
+            foot = PARTS.index(s + 'Foot'); ahead = turn(self.w[:, foot], np.array([0, 0, 1.0])); pitch = np.arcsin(np.clip(ahead[:, 1], -1, 1)); share = np.ones(self.n)
+            for a, b in np.flatnonzero(np.diff(np.concatenate([[0], down[:, i], [0]]))).reshape(-1, 2):
+                u = np.clip((np.linspace(0, 1, b - a) - 0.5) / 0.35, 0, 1); share[a:b] = 0.12 + 0.88 * u * u * (3 - 2 * u)
+            less = np.where(pitch < 0, -pitch * (1 - share), 0); flat = np.stack([ahead[:, 2], 0 * pitch, -ahead[:, 0]], 1); flat /= np.linalg.norm(flat, axis=1)[:, None]
+            # Around the ball, which stays. A turn around the line to his left brings the tip of the foot down, so this one goes the other way.
+            q = np.concatenate([-flat * np.sin(less / 2)[:, None], np.cos(less / 2)[:, None]], 1); ball = self.p[s + 'Toes']; old = self.p[s + 'Foot']; new = ball + turn(q, old - ball)
+            fall[:, i] = np.where(down[:, i] == 1, new[:, 1] - old[:, 1], 0); self.p[s + 'Foot'] = new; self.w[:, foot] = quat_mul(q, self.w[:, foot])
+        drop = smooth(fall.min(1), 0.1)
+        for k, v in self.p.items():
+            if k not in ('leftFoot', 'rightFoot', 'leftToes', 'rightToes'): v[:, 1] += drop
+
     def path(self, down):
         """The way without the sway: the mean over exactly the stride of that moment, moved back out of the bends where a mean cuts them short."""
         strikes = [np.flatnonzero(np.diff(down[:, i]) == 1) + 1 for i in (0, 1)]; t = np.arange(self.n); spans = []
         for e in strikes:
             if len(e) > 1: d = np.diff(e); ok = (d > 0.45 * RATE) & (d < 2.2 * RATE); spans.append(np.interp(t, ((e[1:] + e[:-1]) / 2)[ok], d[ok]))
+        if self.short: return self.way_of_short(strikes)
         span = smooth(np.median(spans, 0) if len(spans) == 1 else np.mean(spans, 0), 0.8); self.span = span / RATE; mean = self.slow(self.p['hips'][:, [0, 2]])
         bent = smooth(np.gradient(np.gradient(mean, axis=0), axis=0), 0.5); return mean - bent * (span ** 2 / 24)[:, None]
+
+    def way_of_short(self, strikes):
+        """Three seconds have no room for a mean over a stride. The way is a soft curve in time, and what comes back with every stride is taken off it. The
+        stride is counted from foot to foot, so that it may grow quicker."""
+        at = sorted([(e, 0.5 * i) for i in (0, 1) for e in strikes[i]]); t = np.arange(self.n); count = []
+        for e, half in at:
+            n = np.round((count[-1][1] + 0.5 - half) if count else 0) + half
+            if not count or e > count[-1][0]: count.append((e, n))
+        x, y = np.array([c[0] for c in count], float), np.array([c[1] for c in count], float)
+        first, last = (y[1] - y[0]) / (x[1] - x[0]), (y[-1] - y[-2]) / (x[-1] - x[-2])
+        self.phase = np.where(t < x[0], y[0] + (t - x[0]) * first, np.where(t > x[-1], y[-1] + (t - x[-1]) * last, np.interp(t, x, y)))
+        self.phase = smooth(self.phase, 0.35); self.span = 1 / np.maximum(0.2, smooth(np.gradient(self.phase), 0.4) * RATE)
+        return self.slow(self.p['hips'][:, [0, 2]])
 
     def along(self, p, s, v):
         """A place as somebody on the way counts it: metres ahead of him along the bend, and beside it. The outer foot of a bend goes farther than the inner
@@ -118,7 +199,9 @@ class Take:
         return np.stack([d[:, 0] * np.cos(y) - d[:, 1] * np.sin(y), p[:, 1], at - far], 1)
 
     def bake(self, tone, slowest):
-        down = self.contacts(); self.plant(down); s = self.path(down); v = smooth(np.gradient(s, axis=0) * RATE, 0.3); speed = np.linalg.norm(v, axis=1)
+        down = self.contacts()
+        if tone.get('springs'): self.settle(down)
+        self.plant(down); s = self.path(down); v = smooth(np.gradient(s, axis=0) * RATE, 0.3); speed = np.linalg.norm(v, axis=1)
         face = turn(self.w[:, 0], np.array([0, 0, 1.0])) + turn(self.w[:, 2], np.array([0, 0, 1.0])); face = smooth(np.unwrap(np.arctan2(face[:, 0], face[:, 2])), 0.9)
         # Who hardly moves goes where he looks.
         k = np.clip((speed - 0.25) / 0.35, 0, 1); off = np.arctan2(v[:, 0], v[:, 1]) - face; off = (off + np.pi) % (2 * np.pi) - np.pi; yaw = smooth(face + off * k * (np.abs(off) < 1.2), 0.25)
@@ -126,22 +209,24 @@ class Take:
         v = smooth(np.gradient(s, axis=0) * RATE, 0.2); back = quat_inv(about(1, yaw)); w = quat_mul(back[:, None], self.w)
         def over(p): d = p.copy(); d[:, [0, 2]] -= s; return turn(back, d)
         hips, feet = over(self.p['hips']), np.stack([self.along(self.p[k], s, v) for k in ('leftFoot', 'rightFoot')], 1)
+        if 'springs' in tone: rise = self.slow(hips[:, 1]); hips[:, 1] = rise + tone['springs'] * (hips[:, 1] - rise)
         # In a bend a body leans inwards, its feet go outside of it and it looks ahead round the corner. On the straight ways of the game all this would be
         # a man who hangs to one side: what lasts longer than a stride goes back to the middle, what happens within one stays.
-        aside = self.slow(feet[:, :, 0].mean(1)); feet[:, :, 0] -= aside[:, None]; hips[:, 0] -= self.slow(hips[:, 0]); speed = np.linalg.norm(v, axis=1); self.even(feet, down, speed, slowest)
+        aside = self.slow(feet[:, :, 0].mean(1)); feet[:, :, 0] -= aside[:, None]; hips[:, 0] -= self.slow(hips[:, 0]); speed = np.linalg.norm(v, axis=1); self.short or self.even(feet, down, speed, slowest)
         trunk = [i for i, p in enumerate(PARTS) if not any(k in p for k in ('Thigh', 'Shin', 'Foot', 'Toes'))]; use = speed > 0.5; mean = middle(w[use])
         for i in trunk[:5]:
             q = w[:, i] * np.where((w[:, i] * mean[i]).sum(-1, keepdims=True) < 0, -1, 1); q = self.slow(q); q /= np.linalg.norm(q, axis=1)[:, None]; to = quat_mul(mean[i], quat_inv(q)); w[:, i] = quat_mul(to, w[:, i])
-            calm = quat_mul(quat_mul(scaled(quat_mul(w[:, i], quat_inv(mean[i])), tone.get('trunk', (1, 1, 1)) if i < 3 else (HEAD,) * 3), mean[i]), quat_inv(w[:, i]))
+            calm = quat_mul(quat_mul(scaled(quat_mul(w[:, i], quat_inv(mean[i])), tone.get('ribs' if i else 'trunk', tone.get('trunk', (1, 1, 1))) if i < 3 else (tone.get('head', HEAD),) * 3), mean[i]), quat_inv(w[:, i]))
             to = quat_mul(calm, to); w[:, i] = quat_mul(calm, w[:, i])
             if i == 2: arms = to
         w[:, trunk[5:]] = quat_mul(arms[:, None], w[:, trunk[5:]])
         local = np.stack([w[:, i] if a < 0 else quat_mul(quat_inv(w[:, a]), w[:, i]) for i, a in enumerate(ABOVE)], 1); local *= np.where(local[..., 3:] < 0, -1, 1)
         for i, p in enumerate(PARTS):
-            for name, share in tone.items():
-                if name in p: m = middle(local[use])[i]; local[:, i] = quat_mul(m, power(quat_mul(quat_inv(m), local[:, i]), share))
+            for name in ('Arm', 'Fore'):
+                if name in p and name in tone:
+                    share = tone[name]; m = middle(local[use])[i]; local[:, i] = quat_mul(m, power(quat_mul(quat_inv(m), local[:, i]), share))
         for i, a in enumerate(ABOVE): w[:, i] = local[:, i] if a < 0 else quat_mul(w[:, a], local[:, i])
-        self.time_as_walkers_do(w, feet, down, (speed > slowest) & (np.abs(bend) < 1.35) & (self.span < 2), tone.get('swing', {}))
+        if tone.get('made', True): self.time_as_walkers_do(w, feet, down, (speed > slowest) & (np.abs(bend) < 1.35) & (self.span < 2), tone.get('swing', {}))
         local = np.stack([w[:, i] if a < 0 else quat_mul(quat_inv(w[:, a]), w[:, i]) for i, a in enumerate(ABOVE)], 1)
         local *= np.where(local[..., 3:] < 0, -1, 1); self.world = w
         return dict(turns=local, hips=hips, feet=feet, speed=speed, bend=bend, down=down)
@@ -174,7 +259,12 @@ class Take:
 
     def slow(self, x):
         """What lasts longer than a stride."""
-        y = np.asarray(x, float).reshape(self.n, -1); n = self.span * RATE; r = int(n.max()) + 2; big = np.pad(y, ((r, r), (0, 0)), 'reflect', reflect_type='odd'); total = np.concatenate([np.zeros((1, y.shape[1])), np.cumsum((big[1:] + big[:-1]) / 2, 0)]); t = np.arange(self.n) + r
+        y = np.asarray(x, float).reshape(self.n, -1)
+        if self.short:
+            u = np.linspace(-1, 1, self.n); bend = np.stack([u ** k for k in range(4)], 1); f = 2 * np.pi * self.phase
+            waves = np.stack([g(k * f) for k in (1, 2, 3) for g in (np.cos, np.sin)], 1); a = np.linalg.lstsq(np.concatenate([bend, waves], 1), y, rcond=None)[0]
+            return (bend @ a[:4]).reshape(np.shape(x))
+        n = self.span * RATE; r = int(n.max()) + 2; big = np.pad(y, ((r, r), (0, 0)), 'reflect', reflect_type='odd'); total = np.concatenate([np.zeros((1, y.shape[1])), np.cumsum((big[1:] + big[:-1]) / 2, 0)]); t = np.arange(self.n) + r
         def upto(a): i = np.floor(a).astype(int); f = (a - i)[:, None]; return total[i] * (1 - f) + total[np.minimum(i + 1, len(total) - 1)] * f
         return smooth(((upto(t + n / 2) - upto(t - n / 2)) / n[:, None]), 0.25).reshape(np.shape(x))
 
@@ -183,13 +273,15 @@ class Take:
         out = []
         for i in (0, 1):
             for change in (1, -1):
-                at = np.flatnonzero(np.diff(down[:, i]) == change) + 1; k = np.searchsorted(at, np.arange(self.n), 'right'); t = np.append(at, self.n + RATE)[k] - np.arange(self.n)
+                at = np.flatnonzero(np.diff(down[:, i]) == change) + 1; k = np.searchsorted(at, np.arange(self.n), 'right')
+                # Behind the end he goes on as he went.
+                t = np.append(at, max(self.n, at[-1] + self.span[at[-1]] * RATE) if self.short and len(at) else self.n + RATE)[k] - np.arange(self.n)
                 out.append(np.minimum(t / RATE, 3))
         return np.stack(out, 1)
 
     def pieces(self, slowest):
         """What is of use: he goes ahead, and not round a corner. The rest of the hall is left out."""
-        b = self.data; near = 0.12 * RATE; use = (np.abs(b['bend']) < 1.35) & (b['speed'] > slowest) & (self.span < 2)
+        b = self.data; near = 0 if self.short else 0.12 * RATE; use = (np.abs(b['bend']) < 1.35) & (b['speed'] > slowest) & (self.span < 2) & ~self.jumps
         e = np.flatnonzero(np.diff(np.concatenate([[0], use.astype(int), [0]]))).reshape(-1, 2); return [(int(a), int(c)) for a, c in e if c - a > 0.9 * RATE and a > near - 1]
 
 
@@ -212,22 +304,37 @@ def middle(q):
     o = m[MIRRORED] * [1, -1, -1, 1]; o = o * np.where((o * m).sum(-1, keepdims=True) < 0, -1, 1); m = m + o; return m / np.linalg.norm(m, axis=-1, keepdims=True)
 
 
+def alike(takes, slowest):
+    """Trunk and arms of everybody in one take are held as they all are on the mean: only that is changed, and all that moves around it stays his."""
+    people = {}
+    for t in takes: people.setdefault(t.name.split('_')[0], []).append(t)
+    own = {k: middle(np.concatenate([t.world[a:c] for t in v for a, c in t.pieces(slowest)])) for k, v in people.items() if any(t.pieces(slowest) for t in v)}
+    mean = middle(np.stack(list(own.values()))); up = [i for i, p in enumerate(PARTS) if not any(k in p for k in ('Thigh', 'Shin', 'Foot', 'Toes'))]
+    for k, v in people.items():
+        for t in v:
+            if k not in own: continue
+            w = t.world.copy(); w[:, up] = quat_mul(quat_mul(w[:, up], quat_inv(own[k][up])), mean[up]); w[:, PARTS.index('hips')] = t.world[:, PARTS.index('hips')]
+            local = np.stack([w[:, i] if a < 0 else quat_mul(quat_inv(w[:, a]), w[:, i]) for i, a in enumerate(ABOVE)], 1); t.world = w; t.data['turns'] = local * np.where(local[..., 3:] < 0, -1, 1)
+
+
 def make():
     """The file: 'PMOV', the length of a text in JSON, that text, and the frames as numbers of 16 bits in the order that it tells."""
     head, blocks, start = [], [], 0
     for name, (files, slowest, tone) in TAKES.items():
-        worlds, all_pieces = [], []
-        for f in files:
-            t = Take(f); t.data = b = t.bake(tone, slowest)
+        worlds, all_pieces, takes = [], [], []
+        for f in files: t = Take(f); t.data = t.bake(tone, slowest); takes.append(t)
+        if len(files) > 1: alike(takes, slowest)
+        for t in takes:
+            b = t.data
             for a, c in t.pieces(slowest):
                 q = b['turns'][a:c][:, KEPT]
                 rows = [q[..., :3].reshape(c - a, -1) * 32767, b['hips'][a:c] * 10000, b['feet'][a:c].reshape(c - a, -1) * 10000, b['speed'][a:c, None] * 4096, b['bend'][a:c, None] * 4096, t.span[a:c, None] * 4096,
                         t.events(b['down'])[a:c] * 1000]
                 blocks.append(np.clip(np.round(np.concatenate(rows, 1)), -32767, 32767).astype('<i2')); worlds.append(t.world[a:c]); all_pieces.append([start, c - a]); start += c - a
         w = np.concatenate(worlds); head.append(dict(name=name, source=files, pieces=all_pieces, mean=np.round(middle(w), 5).tolist())); n = sum(p[1] for p in all_pieces)
-        print(f"{name:8} {'+'.join(files):24} {len(all_pieces):3} trechos {n / RATE:6.1f} s")
+        print(f"{name:8} {files[0] + (f' +{len(files) - 1}' if len(files) > 1 else ''):24} {len(all_pieces):3} trechos {n / RATE:6.1f} s")
     text = json.dumps(dict(version=1, rate=RATE, parts=KEPT, columns=blocks[0].shape[1], frames=start, takes=head,
-                           source='The 100STYLE Dataset - Ian Mason, Sebastian Starke, Taku Komura. CC BY 4.0. https://zenodo.org/records/8127870'), separators=(',', ':')).encode()
+                           source='The 100STYLE Dataset - Ian Mason, Sebastian Starke, Taku Komura. CC BY 4.0. https://zenodo.org/records/8127870 | Carnegie Mellon University, mocap.cs.cmu.edu, created with funding from NSF EIA-0196217'), separators=(',', ':')).encode()
     text += b' ' * (-len(text) % 4); return b'PMOV' + struct.pack('<I', len(text)) + text + np.concatenate(blocks).tobytes()
 
 

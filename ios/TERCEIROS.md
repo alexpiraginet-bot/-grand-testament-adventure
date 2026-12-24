@@ -22,9 +22,13 @@ app distribuído. A tela de créditos do app ainda não o mostra.
 | Movimento | Origem | Licença | Onde |
 | --- | --- | --- | --- |
 | 16 jeitos de andar e 7 de esperar | [The 100STYLE Dataset](https://zenodo.org/records/8127870), de Ian Mason, Sebastian Starke e Taku Komura | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | `Dados/andares.json` |
-| Três gravações contínuas de caminhada, cortadas, espelhadas e adaptadas (`tools/andar/LEIA-ME.md` diz o que mudou) | [The 100STYLE Dataset](https://zenodo.org/records/8127870), de Ian Mason, Sebastian Starke e Taku Komura | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | `Dados/movimento.bin` |
+| Duas gravações contínuas de caminhada devagar, cortadas, espelhadas e adaptadas (`tools/andar/LEIA-ME.md` diz o que mudou) | [The 100STYLE Dataset](https://zenodo.org/records/8127870), de Ian Mason, Sebastian Starke e Taku Komura | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | `Dados/movimento.bin` |
+| Quarenta gravações curtas de pessoas que andam, com o mesmo tratamento | [CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu), sujeitos listados em `tools/andar/gravar.py`; conversão para BVH de Bruce Hahne ([cgspeed.com](http://www.cgspeed.com)) | livre para pesquisa e para produtos, com o agradecimento abaixo | `Dados/movimento.bin` |
 
 Mudanças: as gravações foram descritas por harmônicos, separadas do efeito da curva e da velocidade, e adaptadas aos corpos do jogo. O crédito acompanha o app.
+
+Agradecimento pedido pela Carnegie Mellon University, também na tela de créditos do jogo: *The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with
+funding from NSF EIA-0196217.* Os arquivos BVH ficam fora do repositório.
 
 ## Imagens de matéria
 

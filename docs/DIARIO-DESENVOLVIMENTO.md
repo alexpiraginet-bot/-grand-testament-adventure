@@ -2120,3 +2120,47 @@ frente do peito, o quadril balança menos que na gravação (2,5 contra 3,6 cm),
 **Teste no aparelho:** Alex quer testar no iPhone dele. Passo a passo em `ios/TESTE-NO-IPHONE.md`, com `ios/tools/preparar-mac.sh`; **nunca executado num Mac**.
 
 **Verificação neste PC:** 122 classes, 646 aprovados, nenhum reprovado; tipos do app sem erro. **Limites:** imagens da prévia neste PC. Em iPhone físico, **sem medição**. Horas e tokens: **sem medição**.
+
+## 24/12/2026 · iPhone em Swift: andar como gente, parte 1, gravações contínuas no lugar da passada média (Claude, ramo `claude/ios-movimento`)
+
+**Por quê:** Alex reprovou três vezes o andar e o correr ("não tá muito natural"). A referência é um vídeo dele, de 22 segundos. A causa estava no código: as gravações viravam uma
+passada média de 8 harmônicos, igual dos dois lados e repetida para sempre. Um passo diferia do seguinte em 0,4 grau. Ninguém via um passo gravado de verdade.
+
+**O que mudou** (`f45e632`):
+
+- **Gravações inteiras:** `tools/andar/gravar.py` lê arquivos de captura, traz cada corpo às 21 partes do jogo, acha quando cada pé apoia e grava `Dados/movimento.bin`.
+- **O jogo escolhe o trecho:** poucas vezes por segundo, e na hora em que o direcional muda, procura-se o momento gravado que melhor continua o que os pés fazem (a técnica de Simon Clavet,
+  de 2016, com código nosso). A emenda não aparece, porque a diferença se desfaz com a velocidade que o corpo já tinha.
+- **O controle não muda:** velocidade e direção continuam as do jogo. Só o tempo e o comprimento do passo cedem um pouco, e o pé que apoia não desliza.
+
+**O que ficou ruim nesta parte:** de lado o quadril ia à frente do peito, como um arco; a palma esquerda abria para a frente; cotovelos quase retos; pouco balanço do quadril (2,5 cm); entre 1,3
+e 1,7 m/s a única gravação era de alguém com pressa, tocada a 0,77 da velocidade. Três limites de teste foram afrouxados. A corrida continuava construída.
+
+## 24/12/2026 · iPhone em Swift: andar como gente, parte 2, o corpo de lado, os braços e o peso (Claude, ramo `claude/ios-movimento`)
+
+**O que mudou:**
+
+- **Gente que só anda:** Alex autorizou baixar gravações da Carnegie Mellon University. Quarenta delas, curtas, de duas pessoas que simplesmente andam de 1 a 2 m/s, tomaram o lugar do ator da 100STYLE
+  acima de 0,92 m/s. O tempo cede no máximo 9 por cento e o comprimento 7 (antes, 23 por cento no tempo).
+- **De lado:** o tronco fica de pé, o pescoço um pouco à frente do quadril e a cabeça por cima.
+- **Braços:** cotovelos mais dobrados e longe das costelas, polegar para a frente, mão meio fechada. A palma aberta para a frente acabou.
+- **Peso:** o quadril balança 5,6 cm de uma perna para a outra e a bacia inclina com a perna que apoia, como nas gravações.
+- **Os três limites afrouxados voltaram ao que eram:** pés a 25 cm na parada, quadril até 8,5 cm mais baixo na meia-volta, sola que não anda mais de 2 cm.
+
+**Tentativas rejeitadas:**
+
+- Um jeito animado da 100STYLE para o passo de 1,45 m/s: tinha balanço, mas o ator representava, e os ombros iam junto com o quadril.
+- Usar as gravações novas como vieram: tremiam, marcadores perdidos davam saltos no ombro, o chão da sala é inclinado até 2 cm por metro e o osso do quadril fica 10 cm acima do nosso.
+  Sem corrigir isso, o corpo subia e descia 7 cm.
+- Sair de uma gravação só no último instante: perto de um pé tocar o chão nada mais se parece com ele, e um passo saía com 107 cm e os dois pés no ar. O teste não via; apareceu na lista de
+  passos medidos. Agora ele sai 0,4 s antes do fim, assim que os pés permitem.
+
+**Medido no corpo de Jesus a 1,45 m/s, antes (parte 1) e agora:** do quadril ao pescoço −0,2 → 1,6 grau à frente; cotovelos 26/27 → 29/32 graus; balanço do quadril 2,5 → 5,6 cm; inclinação da
+bacia 6,7 → 11,4 graus; polegar para fora da linha do caminho 21/23 graus; pé apoiado que anda no máximo 0,16 cm; 116 passos por minuto, de 74,6 cm, com variação de 3,5 cm de um para o outro. Um passo
+difere do seguinte em 2,6 a 4 graus. A procura custa 0,001 ms por quadro neste PC.
+
+**Verificação neste PC:** suíte completa sobre o código de `917ddc5`: 120 classes, 632 aprovados, nenhum reprovado. Com o código da parte 1 os testes novos reprovam em 18 pontos.
+`gravar.py --conferir` confere. Filmes de costas, de lado, de frente e pela câmera do jogo, comparados quadro a quadro com o vídeo do Alex.
+
+**O que ainda não está bom:** o andar segue mais contido que o do vídeo, e o manto ao vento esconde parte do movimento dos ombros. A corrida ainda é a construída. Começar, parar e virar ainda não têm
+gravação própria. O povo da rua continua com a passada média. Em iPhone físico: sem medição. Horas e tokens: sem medição.

@@ -38,6 +38,10 @@ struct MotionWalk: Sendable {
     /// Strides a second that were wanted last.
     private var rhythm = 0.0
     private static let evens = 0.85
+    /// How much time may give way on a steady walk.
+    private static let bend = 0.13
+    /// Frames before the end of a piece from which on he looks for a way out, and into which nobody comes in any more.
+    private static let leave = 24.0, enter = 44
 
     var mean: [SIMD4<Double>] { library.takes[choices[choice].take].mean }
     var take: String { library.takes[choices[choice].take].name }
@@ -79,9 +83,11 @@ struct MotionWalk: Sendable {
         let isNew = abs(v - asked.speed) > 0.25 || abs(turning - asked.turning) > 0.9
         if isNew { asked = (v, turning) }
         since += dt
-        guard look <= 0 || left < 6 || isNew && look < 0.10 else { return false }
+        // Near the end of a piece he leaves at the first moment that allows it: right before a foot comes down nothing else looks like him.
+        let isOver = left < Self.leave
+        guard look <= 0 || isOver || isNew && look < 0.10 else { return false }
         // Not while a foot is about to come down or to leave: that moment belongs to the recording that led to it.
-        guard left < 6 || feet.allSatisfy({ $0.done > ($0.isDown ? 0.04 : 0.02) && $0.done < ($0.isDown ? 0.86 : 0.80) }) else { return false }
+        guard left < 3 || feet.allSatisfy({ $0.done > ($0.isDown ? 0.04 : 0.02) && $0.done < ($0.isDown ? 0.86 : 0.80) }) else { return false }
         look = 0.15
         let next = suited(v)
         let goal = way(v, turning, next)
@@ -92,8 +98,8 @@ struct MotionWalk: Sendable {
         query.way = goal
         query.body[15] = Float(1 / max(0.5, Self.cadence(v, leg: WalkPose.leg))) * MotionLibrary.bodyScale[15]
         // To go on is worth something, because every seam costs a little life, and right after one most of all. Before a piece ends he looks for the best way out.
-        let grain = library.takes[choices[next].take].grain, ends = Float(max(0, 1 - left / 32)) * 12 * grain, worth = (2 + 8 * Float(max(0, 1 - since))) * grain
-        let stay = left < 6 || next != choice ? Float.infinity : MotionLibrary.distance(here, query) + ends + (penalty(now, isMirrored) * 0.5 + haste(now, isMirrored)) * grain - (isNew ? grain : worth)
+        let grain = library.takes[choices[next].take].grain, ends = Float(max(0, 1 - (left - Self.leave) / 24)) * 6 * grain, worth = (2 + 8 * Float(max(0, 1 - since))) * grain
+        let stay = isOver || next != choice ? Float.infinity : MotionLibrary.distance(here, query) + ends + (penalty(now, isMirrored) * 0.5 + haste(now, isMirrored)) * grain - (isNew ? grain : worth)
         guard let best = search(query, next, below: stay) else { return false }
         jump(to: best.index, best.isMirrored, next)
         return true
@@ -150,7 +156,7 @@ struct MotionWalk: Sendable {
             library.states.withUnsafeBufferPointer { states in
                 for p in library.takes[choices[next].take].pieces {
                     let q = library.pieces[p]
-                    for i in (q.start + 1) / 2..<(q.start + q.count - 1) / 2 {
+                    for i in (q.start + 1) / 2..<max((q.start + 1) / 2, (q.start + q.count - Self.enter) / 2) {
                         let state = states[i]
                         if state & 4 != 0 { continue }
                         if state == need {
@@ -205,8 +211,11 @@ struct MotionWalk: Sendable {
         let next = phase < 0.5 ? 1 : 0, even = beat.strike[next] / max(0.1, 0.5 / max(0.3, strideRate) - walked), usual = strideRate * beat.stride
         walked += dt
         rhythm = isBraking ? 0 : strideRate
-        let wanted = clamp(mix(usual, clamp(even, 0.75 * usual, 1.3 * usual), isBraking ? 0 : Self.evens), faster / 1.07, faster / (isBraking ? 0.45 : 0.8 - 0.45 * fresh))
-        rate.approach(clamp(wanted, 0.6 + 0.4 * fresh, 1.4), 10, dt)
+        // Slower or faster than this a recorded body looks heavy or hasty, and the length of the steps gives way first.
+        let calm = isBraking || fresh > 0.3 ? usual : clamp(usual, 1 - Self.bend, 1 + Self.bend)
+        let wanted = clamp(mix(calm, clamp(even, 0.75 * calm, 1.3 * calm), isBraking ? 0 : Self.evens), faster / 1.10, faster / (isBraking ? 0.45 : 0.8 - 0.45 * fresh))
+        // Much faster than anything that was recorded only the count of the steps is used, and that one follows what is asked for.
+        rate.approach(faster > 1.6 ? clamp(usual, 0.6, 2) : clamp(wanted, 0.6 + 0.4 * fresh, 1.4), 10, dt)
         // Whoever slows down makes his steps shorter at once, so that his feet are together when he stands.
         let long = clamp(faster / max(0.3, rate), 0.3, 1.3)
         reach.approach(long, long < reach && isBraking ? 14 : 4, dt)
