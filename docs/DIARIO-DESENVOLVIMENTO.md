@@ -1907,3 +1907,22 @@ algo no lugar depois. Os versículos são os da Bíblia Livre, com referência; 
   nova. Menus e tela final só tiveram os tipos conferidos.
 
 Imagens desta etapa: prévia neste PC. Em iPhone físico: **sem medição**. Horas e tokens: **sem medição**.
+
+## 24/12/2026 · iPhone em Swift: as 17 missões num jogo só (Claude, ramo `claude/ios-missoes`)
+
+Os ramos da casa, do mundo maior, das curas e dos três grupos de missões foram juntados. A jornada original e as dezesseis missões de Marcos agora começam no mesmo mundo aberto.
+
+- **O que quebrou ao juntar e foi corrigido:** os doze cestos de sobras devolviam sempre o mesmo cesto; um vizinho de Betsaida ficava preso contra uma quina e a cena nunca
+  acabava; ele desistia do gesto a 3 cm do lugar, depois de dar a volta na maca; o relógio do dia corria durante cenas que seguram o pôr do sol; a borda antiga do lago ainda
+  parava o barco; gente das cenas nascia por cima de um animal.
+- **Quem para entre a câmera e Jesus sai da imagem:** na sinagoga cheia, a cabeça de um homem tapava a parte de baixo da tela. Agora ele some aos poucos e volta quando
+  sai da frente. A sombra dele fica. Os discípulos ainda não têm isso.
+- **Um defeito que só existe no código otimizado:** o casco do burro girava errado no começo de cada passo. O compilador (Swift 6.4.4, `-O`, x86) copiava só dois dos quatro
+  números da rotação. A compilação de depuração, a única que os testes usavam, nunca mostrou isso, e o app da loja é otimizado. Não sabemos se o mesmo erro existia no
+  ARM do iPhone. O giro agora é recalculado na cópia, e **os testes do pacote no Mac do GitHub passam a rodar otimizados** (`ios/tools/testar-pacote.sh`).
+- **Tentativas que não resolveram o casco:** ignorar giros menores que um bilionésimo e separar a cópia em duas linhas.
+- **Testes:** neste PC, em código otimizado, 114 classes. Na primeira passada, 589 aprovados e 1 reprovado: o teste que mede o tempo do pano, com 14 processos ao mesmo tempo
+  (0,51 ms contra o limite de 0,50). Ele agora usa o melhor segundo de dez e mediu 0,30 ms. O teste de duas horas seguidas de tecido passou em 274 s e, no dia a dia, roda dez minutos.
+- **Limites:** o interior da sinagoga é escuro longe das lâmpadas e da porta; ninguém jogou essas missões com o dedo; menus e tela final só tiveram os tipos conferidos.
+
+Imagens: prévia neste PC. Em iPhone físico: **sem medição**. Horas e tokens: **sem medição**.

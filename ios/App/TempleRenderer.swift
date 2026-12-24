@@ -81,7 +81,7 @@ struct TempleFrame {
         let buffer = ring[screen.index], u = uniforms(state, aspect: Float(width) / Float(height))
         buffer.contents().storeBytes(of: u, as: FrameUniforms.self)
         state.pieces.instances.withUnsafeBytes { if $0.count > 0 { memcpy(buffer.contents() + Self.piecesOffset, $0.baseAddress!, $0.count) } }
-        people.write(state.people, frame: screen.index, joints: state.joints)
+        people.write(state.people.clear(of: state.camera), frame: screen.index, joints: state.joints)
         scenery.sieve.begin(screen.index, hero: Vec2(state.place.x, state.place.z), detail: 1)
         living.write(state.hero, [], [], frame: screen.index)
         drawShadows(commands, buffer, u, state.pieces.runs)

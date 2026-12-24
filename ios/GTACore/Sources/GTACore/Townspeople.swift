@@ -150,3 +150,33 @@ public final class Townspeople {
                            heading: r.heading, level: actor.level, root: actor.root, basket: basket, tool: tool)
     }
 }
+
+extension CameraPose {
+    /// How much is seen of somebody with his feet there. Who comes between the eye and what it looks at leaves the picture, and at 0 nothing is left of him.
+    public func seen(_ feet: Point3, height: Double = 1.75) -> Double {
+        let dx = target.x - eye.x, dz = target.z - eye.z, far = hypot(dx, dz)
+        guard far > 0.6 else { return 1 }
+        let x = feet.x - eye.x, z = feet.z - eye.z, along = (x * dx + z * dz) / far, side = abs(x * dz - z * dx) / far
+        guard along > -0.5, along < 3.6, side < 1.2 else { return 1 }
+        let way = clamp(along / far), wide = 0.3 + 0.32 * way
+        // The eye looks down on who is short enough. A head at the lower edge of the picture, before his feet, is too much already.
+        let lowest = eye.y + (target.y - 1.6 - eye.y) * way - 0.25
+        let between = (1 - ease((side - wide) / 0.34)) * (1 - ease((along - 2.4) / 1.1)) * (1 - ease((along - far + 1.4) / 0.5)) * ease((feet.y + height - lowest) / 0.25)
+        let close = (1 - ease((hypot(x, z) - 0.5) / 0.4)) * ease((feet.y + height + 0.3 - eye.y) / 0.25)
+        return 1 - max(between * ease((along + 0.1) / 0.3), close)
+    }
+}
+
+extension [DrawnPerson] {
+    /// Without those who stand in front of the lens.
+    public func clear(of camera: CameraPose) -> [DrawnPerson] {
+        map { p in
+            let seen = camera.seen(p.position)
+            guard seen < 1 else { return p }
+            var q = p
+            // The grain of the shader reaches an eighth to both sides.
+            q.fade = Swift.min(p.fade, Float(1.13 * seen - 0.13))
+            return q
+        }
+    }
+}

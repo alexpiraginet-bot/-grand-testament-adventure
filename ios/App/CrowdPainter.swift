@@ -52,6 +52,7 @@ final class CrowdPainter {
             at.storeBytes(of: Float4(1 / Float(figure?.height ?? 1.7), 0, 0, 0), toByteOffset: Self.place + 128, as: Float4.self)
             at.storeBytes(of: Float4(c.skin, c.grey, c.limb, c.lift), toByteOffset: Self.place + 144, as: Float4.self)
             at.storeBytes(of: p.marks.packed, toByteOffset: Self.place + 160, as: Float4.self)
+            if p.fade < 0.4 { continue }
             if let b = p.basket { held[b.kind, default: [[], [], []]][b.level].append(b.transform) }
             else if let t = p.tool { tools[t.kind, default: []].append(t.transform) }
         }
@@ -79,7 +80,7 @@ final class CrowdPainter {
         func isWhole(_ p: DrawnPerson) -> Bool { p.fade >= 1 && p.marks.torn < 0.02 }
         draw(e, crowd.indices.filter { stage != .scene || isWhole(crowd[$0]) }, stage, visible)
         if stage == .scene {
-            let coming = crowd.indices.filter { !isWhole(crowd[$0]) }
+            let coming = crowd.indices.filter { !isWhole(crowd[$0]) && crowd[$0].fade > -0.1 }
             if !coming.isEmpty {
                 e.setRenderPipelineState(fading)
                 draw(e, coming, stage, visible)

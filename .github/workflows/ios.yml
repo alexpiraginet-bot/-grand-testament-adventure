@@ -22,7 +22,7 @@ jobs:
     # A branch of this repository already ran on push.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork
     runs-on: macos-26
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
@@ -59,13 +59,8 @@ jobs:
         # Also after a generated file that differs: they tell more about it.
         if: ${{ !cancelled() && hashFiles('ios/Assets/galileia.bin') != '' }}
         run: |
-          set -o pipefail
           swift --version
-          swift test --package-path ios/GTACore 2>&1 | tee testes.log || {
-            grep -E "error:|warning: unre" testes.log | head -9 | cut -c1-900 | sed 's/^/::error::/'
-            exit 1
-          }
-          echo "::notice title=Testes do pacote::$(grep -E 'Executed [0-9]+ tests' testes.log | tail -1)"
+          bash ios/tools/testar-pacote.sh 4
 
   iphone:
     name: App para iPhone
