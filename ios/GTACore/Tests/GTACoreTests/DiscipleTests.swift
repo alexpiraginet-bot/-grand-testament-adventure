@@ -39,9 +39,9 @@ final class DiscipleTests: XCTestCase {
     }
 
     /// The game with the four and `mission` missions behind him.
-    static func game(mission: Int, at p: Vec2, looking h: Double) throws -> GameSimulation {
+    static func game(mission: Int, at p: Vec2, looking h: Double, walks: WalkLibrary? = nil) throws -> GameSimulation {
         let g = try GameVillageTests.game(region: false, begins: true)
-        g.gather(try Dictionary(uniqueKeysWithValues: Disciple.Name.allCases.map { ($0, try model($0.rawValue)) }))
+        g.gather(try Dictionary(uniqueKeysWithValues: Disciple.Name.allCases.map { ($0, try model($0.rawValue)) }), walks: walks)
         g.missions = MissionState(restoring: g.world.episode, goals: g.world.goals, missionsDone: mission)
         g.hero.pos = p
         g.hero.heading = h
@@ -119,6 +119,45 @@ final class DiscipleTests: XCTestCase {
             XCTAssertGreaterThan(gap, 0.7, name.rawValue)
             XCTAssertEqual(d.speed, 0, accuracy: 0.05)
         }
+    }
+
+    /// In the owner's film they wade out before they run: water at the knee takes a third of the speed, a wet sole nothing.
+    func testWaterSlowsWhoeverRunsInIt() throws {
+        let g = try Self.game(mission: 2, at: Vec2(-204.5, 433.8), looking: 1.67), d = try XCTUnwrap(g.calling?[.simao])
+        func speed(in water: Double) -> Double {
+            (d.water, d.velocity) = (water, Vec2(0, 0))
+            for _ in 0..<120 { d.steer(Vec2(4.35, 0), grip: 7, 1.0 / 60) }
+            return d.speed
+        }
+        XCTAssertEqual(speed(in: 0), 4.35, accuracy: 0.01)
+        XCTAssertGreaterThan(speed(in: 0.03), 4.3)
+        XCTAssertGreaterThan(speed(in: 0.45), 2.6)
+        XCTAssertLessThan(speed(in: 0.45), 3.2)
+        XCTAssertLessThan(speed(in: 0.9), 2.2)
+    }
+
+    /// Called, they break into a run with the first step. Having stopped, they set off again as walkers, not with the recording of the stop.
+    func testTheySetOffAsTheyMean() throws {
+        let g = try Self.game(mission: 1, at: Vec2(-204.5, 433.8), looking: 1.67, walks: try Walks.library.get()), calling = try XCTUnwrap(g.calling), two = [calling[.simao]!, calling[.andre]!]
+        run(g, 1)
+        var press = GameInput(), walk = GameInput()
+        press.action = true
+        walk.moveY = 0.8
+        run(g, 1.0 / 60, press)
+        var ran = [false, false]
+        func each(_ look: (Int, Disciple, MotionChoice.Kind) -> Void) { for (i, d) in two.enumerated() { if let gait = d.body.gait { look(i, d, gait.walk.kind) } } }
+        run(g, 5) {
+            each { i, d, kind in
+                if ran[i] || d.speed < 1.4 { return }
+                ran[i] = true
+                XCTAssertEqual(kind, .start, "\(d.name)")
+            }
+        }
+        XCTAssertEqual(ran, [true, true])
+        // They came up to him, and he waits until they stand.
+        run(g, 4)
+        run(g, 3, walk) { each { _, d, kind in if d.speed > 0.1 { XCTAssertEqual(kind, .walk, "\(d.name) \(d.speed)") } } }
+        XCTAssertGreaterThan(two[0].speed, 1)
     }
 
     /// Mark 1:20: over the rail of the boat, while their father and the hired men stay.

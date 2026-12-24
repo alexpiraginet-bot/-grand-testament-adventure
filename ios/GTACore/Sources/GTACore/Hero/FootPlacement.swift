@@ -327,7 +327,7 @@ final class FootPlacement {
             // A recorded leg asks for its room before it lands, so that the hips do not drop with the strike.
             let free = isRecorded ? 1 - ease((leg.swing - 0.35) / 0.5) : 1
             // Whoever runs flies over it: a leg in the air does not pull him down until it is about to land.
-            let flies = isRecorded && !leg.isStance ? 0.2 * run * (1 - ease((leg.swing - 0.4) / 0.5)) : 0
+            let flies = isRecorded && !leg.isStance ? run * (1 - ease((leg.swing - 0.7) / 0.3)) : 0
             offset = min(offset, g.y + drop - hip.y + min(0.10, leg.pose.lift * (3 - 1.9 * run)) * free + flies)
         }
         return offset
@@ -413,7 +413,7 @@ final class FootPlacement {
     // MARK: The feet of a recorded walk
 
     /// A foot that carries stays where it came down. In the air it goes back to where the recording has it.
-    private func follow(_ leg: Leg, _ step: RecordedGait.Step, _ dt: Double, begins: Bool) {
+    private func follow(_ leg: Leg, _ step: RecordedGait.Step, _ dt: Double, begins: Bool, _ run: Double) {
         let flat = right * step.side - way * step.back + rear * clamp(grade * 0.29, -0.074, 0.074), last = leg.pose
         if step.phase < leg.phase - 0.5 || begins { leg.isReleased = false; leg.early = nil }
         // The body slows down or speeds up while he stands on it: the leg only reaches so far.
@@ -421,7 +421,10 @@ final class FootPlacement {
             var place = leg.plant - origin
             place.y = 0
             // And a foot that stands as steep as this on its toes has nothing left to push with.
-            if place.length < 1, place.dot(rear) > 0.1, place.length > 0.49 || last.pitch < -0.9 { leg.isReleased = true; leg.early = step.phase }
+            if place.length < 1, place.dot(rear) > 0.1, place.length > mix(0.49, 0.66, run) || last.pitch < mix(-0.9, -1.25, run) { leg.isReleased = true; leg.early = step.phase }
+            // Who runs leaves the ground when his leg is stretched up to the tip of the foot, and does not go down after it.
+            let hip = leg.hip.world.position, back = place.dot(rear) + heelRoll(-1.25)
+            if run > 0.5, back > 0.1, hypot(back, hip.y - leg.floor - 0.146) > leg.thigh + leg.shin { leg.isReleased = true; leg.early = step.phase }
         }
         leg.swing = leg.early.map { clamp((step.phase - $0) / max(0.05, 1 - $0)) } ?? step.swing
         if begins {
@@ -444,7 +447,7 @@ final class FootPlacement {
             var place = leg.plant - origin
             place.y = 0
             let l = place.length
-            leg.away = l > 1 ? Triple() : place * min(1, 0.62 / max(0.001, l)) - flat
+            leg.away = l > 1 ? Triple() : place * min(1, mix(0.62, 0.74, run) / max(0.001, l)) - flat
             leg.awayTurn = clamp(turnBetween(angle + step.turn, leg.plantTurn), -0.7, 0.7)
             leg.plant = origin + flat + leg.away
             leg.plantTurn = angle + step.turn + leg.awayTurn
@@ -567,12 +570,12 @@ final class FootPlacement {
             let off = went > 0.1 && went < 9 ? turnBetween(atan2(rear.x, rear.z), atan2(-moved.x, -moved.z)) * smoothstep(went, 0.1, 0.5) : 0
             way = Rotation3(yaw: off).turning(-rear)
         }
-        let steps = gait.map { gait in legs.map { gait.step(isLeft: $0.isLeft, g) } }
+        let steps = gait.map { gait in legs.map { gait.step(isLeft: $0.isLeft) } }
         isRecorded = gait != nil
         if gait != nil, !isWalking { stand(dt, isCarried: isCarried) }
         for (i, leg) in legs.enumerated() {
             if let step = steps?[i] {
-                if isWalking { follow(leg, step, dt, begins: !wasWalking) }
+                if isWalking { follow(leg, step, dt, begins: !wasWalking, gait?.run ?? 0) }
                 if step.phase < leg.phase || !isWalking { leg.lowest = nil; leg.drift = Triple() }
                 leg.retain = 1 - ease((isWalking ? leg.swing : step.swing) / 0.16)
                 leg.phase = step.phase
@@ -592,14 +595,13 @@ final class FootPlacement {
         (wasWalking, hasStood) = (isWalking, true)
         let run = (gait?.run ?? g.run) * weight
         // The hips are lowest in the middle of a contact and highest between two, not as in the clip.
-        if run > 0.0001 {
+        if run > 0.0001, gait == nil {
             let wave = cos(4 * .pi * (legs[1].phase - g.duty * 0.49))
-            // A recorded body runs less crouched.
-            let low = gait == nil ? 0.068 + 0.031 * wave : 0.004 + 0.022 * wave
+            let low = 0.068 + 0.031 * wave
             sink(run * (hipHeight - low - 0.008 * load - middleOfHips))
         }
         if tread > 0 { sink(tread * (hipHeight - 0.032 - middleOfHips)) }
-        if isRecorded, isWalking, tread == 0 { for leg in legs { pushOff(leg, (1 - run) * weight, dt) } }
+        if isRecorded, isWalking, tread == 0 { for leg in legs { pushOff(leg, weight, dt, gait?.run ?? 0) } }
         let up = rise * (1 - tread) * (gait == nil ? 1 : 1 - weight), slack = isRecorded && isWalking ? mix(0.004, 0.0105, weight * (1 - run)) : rise > 0 ? 0.0012 + 0.0022 * weight : 0.004
         let flex = gait != nil ? up : up - (0.023 * (1 - run) + 0.12 * abs(grade)) * weight * ease((pace - 0.55) / 1.7)
         let required = clamp(requiredOffset(run, most: up, slack: slack), -0.16, up)
@@ -628,7 +630,7 @@ final class FootPlacement {
     }
 
     /// A step that is longer than the recorded one would draw the hips down to the foot behind him. The heel goes up instead, over the ball that stays.
-    private func pushOff(_ leg: Leg, _ share: Double, _ dt: Double) {
+    private func pushOff(_ leg: Leg, _ share: Double, _ dt: Double, _ run: Double) {
         let hip = leg.hip.world.position, whole = (leg.thigh + leg.shin) * 0.992, pitch = leg.pose.pitch, back = Rotation3(yaw: leg.spotTurn).turning(.back)
         func ankle(_ push: Double) -> Triple {
             // The real sole gives less height than the straight line to the ball that `aim` starts from: without this the hips sink before every step.
@@ -637,10 +639,14 @@ final class FootPlacement {
         }
         let behind = (leg.goal - hip).dot(back), hold = leg.isStance ? 1 : 1 - ease(leg.swing / 0.4)
         var low = 0.0, high = 0.0
-        if behind > 0.1, hold > 0, ankle(0).distance(to: hip) > whole {
-            high = clamp(1.25 + pitch, 0, 0.42)
-            for _ in 0..<7 { let m = (low + high) / 2; if ankle(m).distance(to: hip) > whole { low = m } else { high = m } }
+        // The heel of a runner begins to rise before the leg is stretched, or it would shoot up in a single picture.
+        let far = ankle(0).distance(to: hip), soft = 0.08 * run, most = 0.5 * (far + whole - ((far - whole) * (far - whole) + soft * soft).squareRoot())
+        if behind > 0.1, hold > 0, far > most + 1e-6 {
+            high = clamp(1.25 + pitch, 0, mix(0.42, 0.9, run))
+            for _ in 0..<7 { let m = (low + high) / 2; if ankle(m).distance(to: hip) > most { low = m } else { high = m } }
         }
+        // A heel that would have to shoot up within a picture has left the ground already.
+        if run > 0.5, leg.isStance, high > leg.push + 0.32 { leg.isReleased = true; leg.early = leg.phase; leg.isStance = false; high = leg.push }
         leg.push = max(high * share * smoothstep(behind, 0.1, 0.2) * hold, leg.isStance ? 0 : leg.push * exp(-13 * dt))
         guard leg.push > 0.0005 else { return }
         let goal = ankle(leg.push)

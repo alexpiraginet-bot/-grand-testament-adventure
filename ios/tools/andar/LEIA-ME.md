@@ -17,6 +17,9 @@ Aqui nenhum passo é uma média. `python gravar.py --conferir` compara com o arq
 - Devagar, até 0,92 m/s: `largo` (Heavyset_FW, 69,7 s) e `firme` (Proud_FW, 56,2 s), da 100STYLE.
 - `passeio`, de 0,92 a 1,56 m/s: 33 gravações curtas da Carnegie Mellon University, de duas pessoas que só andam (35_01 a 16, 35_28 a 34, 16_11 a 16, 16_31, 16_32, 16_47, 16_58).
 - `ligeiro`, acima disso: sete gravações de passo vivo da mesma base (16_21 a 26, 16_30).
+- `trote`, de 2,12 a 3,9 m/s: 22 gravações de quem corre devagar (35_17 a 26, 16_35, 16_36, 09_01 a 09, 09_11).
+- `corrida`, acima disso: sete gravações (16_45, 16_46, 104_37, 104_48, 127_06 a 08). Essas pessoas corriam a 4,2 m/s, no máximo 4,8.
+- `partida`: cinco de parado a correndo (104_53, 127_03, 127_04, 16_55, 16_56). `parada`: sete de correndo a parado (16_08, 16_57, 104_09, 104_10, 104_56, 104_57, 127_16).
 - O lado espelhado é feito no jogo.
 
 O que muda em relação à gravação, tudo no começo de `gravar.py`:
@@ -26,6 +29,8 @@ O que muda em relação à gravação, tudo no começo de `gravar.py`:
   média do tronco e dos braços é refeita (`WALKERS`), porque o ator andava devagar e representava.
 - Só na Carnegie Mellon: um filtro tira o tremor e os saltos de marcador perdido (`clean`), o chão torto da sala é endireitado (`level`), o quadril passa a ser o meio das duas
   coxas (o osso `Hips` fica 10 cm acima) e a postura média de tronco e braços é a mesma entre as pessoas (`alike`).
+- Só em quem corre: o pé que a gravação virou ao contrário, porque um marcador do calcanhar sumiu, volta a seguir a canela (`ankles`, pessoa 104); quem corria agachado sobe até a altura
+  média dos outros (`high`); e o tronco cai para a frente a cada passo 0,7 do gravado (`trunk`).
 
 Fonte das gravações curtas: CMU Graphics Lab Motion Capture Database, http://mocap.cs.cmu.edu, na conversão para BVH de Bruce Hahne. *The data used in this project was obtained from
 mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.* A pasta pode ser trocada pela variável `CMU_BVH`. **Nenhum BVH entra no repositório.**

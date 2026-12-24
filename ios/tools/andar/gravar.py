@@ -12,12 +12,18 @@ RATE = 60
 # Name in the game: the recordings, the slowest speed in legs per second that is of use, and how much of the movement of some parts around their mean is
 # kept. The person plays a manner now and then: his forearms pump as nobody's do, or his upper arms hang still.
 # `trunk` does the same with how pelvis and back nod, turn and tip to the sides, `ribs` with the back alone: people in a laboratory walk with less of it than
-# somebody in a film, whom one sees from behind and from afar.
+# somebody in a film, whom one sees from behind and from afar. `high` lifts the hips of whoever ran with bent knees to that mean height, in lengths of the leg.
 def cmu(person, a, b): return [f'cmu/{person}{i:02}' for i in range(a, b)]
 TAKES = {'largo': (['Heavyset_FW'], 0.55, dict(Arm=1.2, trunk=(0.6, 1, 1.4))), 'firme': (['Proud_FW'], 0.6, dict(Arm=1.7, Fore=0.45, trunk=(0.6, 1, 1.2))),
          # People who just walk, three seconds at a time, from one end of a hall to the other: nothing of them is `made`.
          'passeio': (cmu('35_', 1, 17) + cmu('35_', 28, 35) + cmu('16_', 11, 17) + ['cmu/16_47', 'cmu/16_58', 'cmu/16_31', 'cmu/16_32'], 0.95, dict(Arm=1.35, Fore=1.5, trunk=(1, 1.3, 1), ribs=(1, 1.45, 2.1), made=False, head=0.6)),
-         'ligeiro': (cmu('16_', 21, 27) + ['cmu/16_30'], 1.6, dict(Arm=1.2, Fore=1.35, ribs=(1, 1.3, 2.1), made=False, head=0.6))}
+         'ligeiro': (cmu('16_', 21, 27) + ['cmu/16_30'], 1.6, dict(Arm=1.2, Fore=1.35, ribs=(1, 1.3, 2.1), made=False, head=0.6)),
+         # People who run, as they were recorded: easily at about 3 m/s, and at 4 and more.
+         'trote': (cmu('35_', 17, 27) + ['cmu/16_35', 'cmu/16_36'] + cmu('09_', 1, 10) + ['cmu/09_11'], 2.5, dict(made=False, head=0.6, trunk=(0.7, 1, 1), wild=4)),
+         'corrida': (['cmu/16_45', 'cmu/16_46', 'cmu/104_37', 'cmu/104_48', 'cmu/127_06', 'cmu/127_07', 'cmu/127_08'], 4.1, dict(made=False, head=0.6, trunk=(0.7, 1, 1), high=1.09, wild=4)),
+         # From standing into a run, and from a run until he stands.
+         'partida': (['cmu/104_53', 'cmu/127_03', 'cmu/127_04', 'cmu/16_55', 'cmu/16_56'], 0.35, dict(made=False, head=0.6, trunk=(0.7, 1, 1), high=1.055, changes=True, wild=4)),
+         'parada': (['cmu/16_08', 'cmu/16_57', 'cmu/104_56', 'cmu/104_57', 'cmu/104_09', 'cmu/104_10', 'cmu/127_16'], 0.35, dict(made=False, head=0.6, trunk=(0.7, 1, 1), high=1.08, changes=True, wild=4))}
 # Whoever goes somewhere keeps his head calm; this actor swings his.
 HEAD = 0.5
 # How much of the difference between the places where his feet come down is kept.
@@ -54,7 +60,7 @@ def roll(pitch):
 class Take:
     """A recording on the 21 parts: `w` their turns against how the person stands in a T, in the world; places in lengths of the leg."""
 
-    def __init__(self, name):
+    def __init__(self, name, wild=2.5):
         m = Motion(f'{CMU}/{name[4:]}.bvh' if name.startswith('cmu/') else name); kind = '100style' if 'Chest2' in m.joints else 'cmu'; names = SKELETONS[kind]; idx = [m.of(j) for j in names]
         rest = np.array([0, 0, 0, 1.0]) if kind == '100style' else self.standing(m, idx)
         # The units of that database: an inch by 0.45.
@@ -71,8 +77,8 @@ class Take:
         # the ankle stands as high as in the others.
         self.sole = (0.128, 0.012)
         if self.short: self.sole = (0.146, 0.146 - np.mean([(m.place[0, m.of(a + 'Foot')] - m.place[0, m.of(a + 'ToeBase')])[1] for a in ('Left', 'Right')]) / self.leg)
-        self.n = len(self.w); self.jumps = np.zeros(self.n, bool)
-        if self.short: self.clean()
+        self.n = len(self.w); self.jumps = np.zeros(self.n, bool); self.bends = 4; self.mended = {}
+        if self.short: self.clean(wild)
         self.level()
 
     def standing(self, m, idx):
@@ -84,17 +90,34 @@ class Take:
             d = m.place[0, idx[i + 1]] - m.place[0, idx[i]]; d /= np.linalg.norm(d); q = np.append(np.cross(d, line), 1 + d @ line); rest[i] = quat_mul(q / np.linalg.norm(q), rest[i])
         return rest
 
-    def clean(self):
+    def ankles(self):
+        """In some files a heel hides behind the runner, and his foot turns right over for some pictures. No ankle points the toes down by more than 55 degrees
+        or up by more than 40: where the file says so the foot goes on from the last good picture to the next one."""
+        for s in ('left', 'right'):
+            shin, foot, toes = (PARTS.index(s + k) for k in ('Shin', 'Foot', 'Toes')); q = quat_mul(quat_inv(self.w[:, shin]), self.w[:, foot]); q *= np.where(q[:, 3:] < 0, -1, 1)
+            bent = np.degrees(2 * np.arctan2(q[:, 0], q[:, 3])); bad = np.flatnonzero((bent > 55) | (bent < -40)); tip = quat_mul(quat_inv(self.w[:, foot]), self.w[:, toes]); self.mended[s] = len(bad)
+            if not len(bad): continue
+            out = np.zeros(self.n, bool)
+            for i in bad: out[max(0, i - 4):i + 5] = True
+            good = np.flatnonzero(~out); t = np.arange(self.n)
+            for k in (q, tip):
+                for i in range(1, len(good)): k[good[i]] *= 1 if k[good[i]] @ k[good[i - 1]] > 0 else -1
+                new = np.stack([np.interp(t, good, k[good, c]) for c in range(4)], 1); k[:] = new / np.linalg.norm(new, axis=1)[:, None]
+            ball = np.median(turn(quat_inv(self.w[good, foot]), self.p[s + 'Toes'][good] - self.p[s + 'Foot'][good]), 0)
+            self.w[:, foot] = quat_mul(self.w[:, shin], q); self.w[:, toes] = quat_mul(self.w[:, foot], tip); self.p[s + 'Toes'] = np.where(out[:, None], self.p[s + 'Foot'] + turn(self.w[:, foot], ball), self.p[s + 'Toes'])
+
+    def clean(self, wild):
         """Those files are as the markers were seen: they tremble, and where one was lost a part jumps for some pictures. A median takes the jumps, a short mean
-        the trembling, and `jumps` marks what is left of them."""
+        the trembling, and `jumps` marks what is left of them: a part that changes its turn by more than `wild` radians a second from one picture to the next.
+        The forearms of a runner do that by up to 3.6."""
         def calm(x, seconds):
             y = np.pad(x, ((3, 3),) + ((0, 0),) * (x.ndim - 1), 'edge'); return smooth(np.median(np.stack([y[i:i + self.n] for i in range(7)]), 0), seconds)
-        q = self.w.copy()
+        self.ankles(); q = self.w.copy()
         for i in range(1, self.n): q[i] *= np.where((q[i] * q[i - 1]).sum(-1, keepdims=True) < 0, -1, 1)
         legs = [i for i, p in enumerate(PARTS) if any(k in p for k in ('Thigh', 'Shin', 'Foot', 'Toes'))]; soft = calm(q, 0.13); soft[:, legs] = calm(q[:, legs], 0.08)
         self.w = soft / np.linalg.norm(soft, axis=-1, keepdims=True); self.p = {k: calm(v, 0.13 if k == 'hips' else 0.08) for k, v in self.p.items()}
         d = quat_mul(self.w[1:], quat_inv(self.w[:-1])); d = d[..., :3] * np.where(d[..., 3:] < 0, -2, 2) * RATE; jerk = np.linalg.norm(np.diff(d, axis=0), axis=-1); up = [i for i in range(len(PARTS)) if i not in legs and 'Hand' not in PARTS[i]]
-        for i in np.flatnonzero((jerk[:, up] > 2.5).any(1)): self.jumps[max(0, i - 3):i + 6] = True
+        for i in np.flatnonzero((jerk[:, up] > wild).any(1)): self.jumps[max(0, i - 3):i + 6] = True
 
     def points(self, s):
         q, a, b = self.w[:, PARTS.index(s + 'Foot')], self.p[s + 'Foot'], self.p[s + 'Toes']; t = self.w[:, PARTS.index(s + 'Toes')]
@@ -193,12 +216,21 @@ class Take:
     def along(self, p, s, v):
         """A place as somebody on the way counts it: metres ahead of him along the bend, and beside it. The outer foot of a bend goes farther than the inner
         one; counted like this both go as far, and a foot that bears goes back exactly as fast as he goes ahead."""
-        far = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(s, axis=0), axis=1) + 1e-7)]); flat = p[:, [0, 2]]; at = far.copy(); yaw = smooth(np.unwrap(np.arctan2(v[:, 0], v[:, 1])), 0.1)
+        far = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(s, axis=0), axis=1) + 1e-7)]); flat = p[:, [0, 2]]; own = far; at = far.copy(); yaw = smooth(np.unwrap(np.arctan2(v[:, 0], v[:, 1])), 0.1)
+        # Before the first picture and after the last one he went on as he went: a foot reaches farther than the way that was recorded.
+        def on(i): return 2 * np.array([np.sin(yaw[i]), np.cos(yaw[i])])
+        s = np.concatenate([[s[0] - on(0)], s, [s[-1] + on(-1)]]); far = np.concatenate([[-2], far, [far[-1] + 2]]); yaw = np.concatenate([yaw[:1], yaw, yaw[-1:]])
         for _ in range(12):
             q = np.stack([np.interp(at, far, s[:, i]) for i in (0, 1)], 1); y = np.interp(at, far, yaw); d = flat - q; at = at + 0.7 * (d[:, 0] * np.sin(y) + d[:, 1] * np.cos(y))
-        return np.stack([d[:, 0] * np.cos(y) - d[:, 1] * np.sin(y), p[:, 1], at - far], 1)
+        return np.stack([d[:, 0] * np.cos(y) - d[:, 1] * np.sin(y), p[:, 1], at - own], 1)
+
+    def cut(self, slowest):
+        """Of who sets off or stops only the part in which he moves: his way is no soft curve while he just stands there."""
+        pace = np.linalg.norm(np.gradient(smooth(self.p['hips'][:, [0, 2]], 0.3), axis=0), axis=1) * RATE; use = np.flatnonzero(pace > slowest); a, b = max(0, use[0] - 9), min(self.n, use[-1] + 10)
+        self.w = self.w[a:b]; self.p = {k: v[a:b] for k, v in self.p.items()}; self.jumps = self.jumps[a:b]; self.n = b - a; self.bends = 6
 
     def bake(self, tone, slowest):
+        if tone.get('changes'): self.cut(slowest)
         down = self.contacts()
         if tone.get('springs'): self.settle(down)
         self.plant(down); s = self.path(down); v = smooth(np.gradient(s, axis=0) * RATE, 0.3); speed = np.linalg.norm(v, axis=1)
@@ -261,9 +293,9 @@ class Take:
         """What lasts longer than a stride."""
         y = np.asarray(x, float).reshape(self.n, -1)
         if self.short:
-            u = np.linspace(-1, 1, self.n); bend = np.stack([u ** k for k in range(4)], 1); f = 2 * np.pi * self.phase
+            u = np.linspace(-1, 1, self.n); bend = np.stack([u ** k for k in range(self.bends)], 1); f = 2 * np.pi * self.phase
             waves = np.stack([g(k * f) for k in (1, 2, 3) for g in (np.cos, np.sin)], 1); a = np.linalg.lstsq(np.concatenate([bend, waves], 1), y, rcond=None)[0]
-            return (bend @ a[:4]).reshape(np.shape(x))
+            return (bend @ a[:self.bends]).reshape(np.shape(x))
         n = self.span * RATE; r = int(n.max()) + 2; big = np.pad(y, ((r, r), (0, 0)), 'reflect', reflect_type='odd'); total = np.concatenate([np.zeros((1, y.shape[1])), np.cumsum((big[1:] + big[:-1]) / 2, 0)]); t = np.arange(self.n) + r
         def upto(a): i = np.floor(a).astype(int); f = (a - i)[:, None]; return total[i] * (1 - f) + total[np.minimum(i + 1, len(total) - 1)] * f
         return smooth(((upto(t + n / 2) - upto(t - n / 2)) / n[:, None]), 0.25).reshape(np.shape(x))
@@ -304,16 +336,20 @@ def middle(q):
     o = m[MIRRORED] * [1, -1, -1, 1]; o = o * np.where((o * m).sum(-1, keepdims=True) < 0, -1, 1); m = m + o; return m / np.linalg.norm(m, axis=-1, keepdims=True)
 
 
-def alike(takes, slowest):
-    """Trunk and arms of everybody in one take are held as they all are on the mean: only that is changed, and all that moves around it stays his."""
+def alike(takes, slowest, high=None):
+    """Trunk and arms of everybody in one take are held as they all are on the mean: only that is changed, and all that moves around it stays his.
+    With `high` the same goes for the pelvis, and nobody runs lower than that."""
     people = {}
     for t in takes: people.setdefault(t.name.split('_')[0], []).append(t)
     own = {k: middle(np.concatenate([t.world[a:c] for t in v for a, c in t.pieces(slowest)])) for k, v in people.items() if any(t.pieces(slowest) for t in v)}
     mean = middle(np.stack(list(own.values()))); up = [i for i, p in enumerate(PARTS) if not any(k in p for k in ('Thigh', 'Shin', 'Foot', 'Toes'))]
     for k, v in people.items():
+        if k not in own: continue
+        rise = max(0, high - np.mean(np.concatenate([t.data['hips'][a:c, 1] for t in v for a, c in t.pieces(slowest)]))) if high else 0
         for t in v:
-            if k not in own: continue
-            w = t.world.copy(); w[:, up] = quat_mul(quat_mul(w[:, up], quat_inv(own[k][up])), mean[up]); w[:, PARTS.index('hips')] = t.world[:, PARTS.index('hips')]
+            t.data['hips'][:, 1] += rise
+            w = t.world.copy(); w[:, up] = quat_mul(quat_mul(w[:, up], quat_inv(own[k][up])), mean[up])
+            if not high: w[:, 0] = t.world[:, 0]
             local = np.stack([w[:, i] if a < 0 else quat_mul(quat_inv(w[:, a]), w[:, i]) for i, a in enumerate(ABOVE)], 1); t.world = w; t.data['turns'] = local * np.where(local[..., 3:] < 0, -1, 1)
 
 
@@ -322,8 +358,8 @@ def make():
     head, blocks, start = [], [], 0
     for name, (files, slowest, tone) in TAKES.items():
         worlds, all_pieces, takes = [], [], []
-        for f in files: t = Take(f); t.data = t.bake(tone, slowest); takes.append(t)
-        if len(files) > 1: alike(takes, slowest)
+        for f in files: t = Take(f, tone.get('wild', 2.5)); t.data = t.bake(tone, slowest); takes.append(t)
+        if len(files) > 1: alike(takes, slowest, tone.get('high'))
         for t in takes:
             b = t.data
             for a, c in t.pieces(slowest):
@@ -332,6 +368,7 @@ def make():
                         t.events(b['down'])[a:c] * 1000]
                 blocks.append(np.clip(np.round(np.concatenate(rows, 1)), -32767, 32767).astype('<i2')); worlds.append(t.world[a:c]); all_pieces.append([start, c - a]); start += c - a
         w = np.concatenate(worlds); head.append(dict(name=name, source=files, pieces=all_pieces, mean=np.round(middle(w), 5).tolist())); n = sum(p[1] for p in all_pieces)
+        if '--trechos' in sys.argv: print(' '.join(f'{t.name}:{a}-{c}/{t.n}' for t in takes for a, c in t.pieces(slowest)))
         print(f"{name:8} {files[0] + (f' +{len(files) - 1}' if len(files) > 1 else ''):24} {len(all_pieces):3} trechos {n / RATE:6.1f} s")
     text = json.dumps(dict(version=1, rate=RATE, parts=KEPT, columns=blocks[0].shape[1], frames=start, takes=head,
                            source='The 100STYLE Dataset - Ian Mason, Sebastian Starke, Taku Komura. CC BY 4.0. https://zenodo.org/records/8127870 | Carnegie Mellon University, mocap.cs.cmu.edu, created with funding from NSF EIA-0196217'), separators=(',', ':')).encode()

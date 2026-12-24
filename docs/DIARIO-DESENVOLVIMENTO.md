@@ -2217,3 +2217,36 @@ Mudou a regra de um teste: `ClothStopTests` compara a altura do manto em cada po
 - Na meia volta, a ponta da frente se solta por um instante, até 5 cm.
 
 **Limites:** visto na prévia deste PC; não foi aberto no Xcode, no Mac nem num iPhone. Horas e tokens: **sem medição**.
+
+## 24/12/2026 · iPhone em Swift: andar como gente, parte 3, a corrida de gravações (Claude, ramo `claude/ios-movimento`)
+
+**O que mudou:**
+
+- **A corrida construída acabou:** quem corre agora toca gravações da Carnegie Mellon University: 22 de trote, 7 de corrida, 5 de quem parte e 7 de quem para. São de pessoas diferentes, e nenhum passo repete o outro.
+- **Parar de correr:** solto o direcional a 5,2 m/s, Jesus dá três passos, junta o pé e fica. Leva 1,2 segundo e 2,7 metros. Antes ele escorregava até parar.
+- **Jesus corre ereto:** tronco 5 graus à frente, queixo a menos de 3 graus de quando está de pé, cotovelos em ângulo reto, mãos meio fechadas na altura das costelas.
+- **Cada um dos quatro corre do seu jeito:** Simão pesado e inclinado, André com os cotovelos longe do corpo, Tiago apressado, João leve.
+- **Os quatro partem no primeiro passo:** chamados, já saem correndo; antes andavam por 0,4 segundo já em velocidade de corrida. Depois de parar, voltam a andar como quem anda e deixam os braços descer.
+- **A água segura quem corre:** com água no joelho, os quatro perdem um terço da velocidade, como no vídeo do Alex.
+- **No andar:** a mão esquerda termina mais baixa e mais perto do corpo, e os cotovelos dobram um pouco mais (31 e 36 graus).
+
+**Tentativas rejeitadas:**
+
+- Tocar as gravações como vieram: numa pessoa o marcador do calcanhar sumia e o pé virava ao contrário; outra corria agachada; uma levava a mão ao queixo a cada passo; uma batia o calcanhar com força, de tênis.
+- Prender o pé no chão até o fim da passada: o quadril afundava 15 cm no impulso. Agora o pé se solta quando a perna estica até a ponta dos dedos.
+- Endurecer o impulso do pé: o joelho estalava, a 9 m/s de um quadro para o outro.
+- O cotovelo como veio nas gravações: subia atrás até a altura do ombro, 82 a 91 graus. Agora fica em 56 graus em Jesus e até 61 nos quatro.
+
+**Velocidade natural:** as gravações de corrida foram feitas a cerca de 4,2 m/s e as de trote a 3,4. Para chegar aos 5,2 m/s do jogo o tempo delas acelera 18 por cento, com 203 passos por minuto. Baixar a
+velocidade do jogo é decisão do Alex.
+
+**Como verifiquei:** bateria completa no Linux: 655 testes passaram e nenhum falhou. Vi falhar sem a mudança os testes novos da corrida, da parada, da partida dos quatro, dos braços que descem e do cotovelo. Filmei Jesus de lado, de
+costas e de frente, a parada, os quatro na rua e a saída da água ao lado do vídeo do Alex, e olhei quadro a quadro. O pé apoiado escorrega em média de 0,4 a 0,7 centímetro por passo, 1,4 no pior.
+
+**O que ainda não está bom:**
+
+- De costas, com o braço direito atrás, aparece um rasgo claro na manga, debaixo do braço. É da malha da túnica, não do movimento.
+- Saindo da água, Simão e André correm mais eretos, com os braços mais juntos do corpo e com menos respingo que no vídeo do Alex.
+- Partir, parar e virar andando ainda não vêm de gravações. As pessoas da rua também não.
+
+**Em iPhone físico:** sem medição. **Horas e tokens:** sem medição.

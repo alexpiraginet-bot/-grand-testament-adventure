@@ -115,8 +115,9 @@ final class HeroFilmTests: XCTestCase {
     /// He runs as upright as he walks: high on his legs, with an arm on each side of him and moments in the air.
     func testHeRunsHighAndUpright() throws {
         let look = Look(try Self.film(HeroWalkTests.men[0], seconds: 5) { _ in (0, 1, true) }), run = look.part(3)
-        XCTAssertLessThan(run.map(look.drop).max()!, 0.085)
-        XCTAssertLessThan(run.map { abs(look.lean($0)) }.max()!, 7)
+        // The recorded runners come down by 9 to 10 centimetres of his size in the middle of a step, and rise again by 7 to 11.
+        XCTAssertLessThan(run.map(look.drop).max()!, 0.10)
+        XCTAssertLessThan(run.map { abs(look.lean($0)) }.max()!, 9)
         XCTAssertGreaterThan(Double(run.filter { $0.stands == [false, false] }.count) / Double(run.count), 0.3)
         for (side, sign) in [("Left", -1.0), ("Right", 1)] {
             XCTAssertGreaterThan(run.map { Look.local($0, Look.joint($0, side + "Hand")).x * sign }.min()!, 0.15, side)
@@ -156,7 +157,7 @@ final class HeroFilmTests: XCTestCase {
     func testHeStopsARunOnShortSteps() throws {
         let look = Look(try Self.film(HeroWalkTests.men[0], seconds: 6) { $0 < 3 ? (0, 1, true) : (0, 0, false) }), stop = look.part(3)
         XCTAssertGreaterThan(stop.map(look.lean).min()!, -3)
-        XCTAssertLessThan(stop.map(look.drop).max()!, 0.09)
+        XCTAssertLessThan(stop.map(look.drop).max()!, 0.105)
         XCTAssertLessThan(look.apart(try XCTUnwrap(stop.first { $0.speed < 0.06 })), 0.25)
         XCTAssertLessThan(look.part(4.8).map(look.apart).max()!, 0.22)
     }
@@ -183,11 +184,11 @@ final class HeroFilmTests: XCTestCase {
         XCTAssertLessThan(start.map(look.lean).max()!, 7)
     }
 
-    /// The mantle lies on the back of his left arm. It would go through the cloth if it swung behind him.
+    /// The mantle lies on the back of his left arm. It would go through the cloth if it swung behind him, except in a run, where the cloth streams.
     func testTheArmUnderTheMantleStaysAhead() throws {
         for (push, run) in [(0.8, false), (1, false), (1, true)] {
             let look = Look(try Self.film(HeroWalkTests.men[0], seconds: 5) { _ in (0, push, run) }), arm = look.part(3).map { look.arm($0, "Left") }
-            XCTAssertGreaterThan(arm.min()!, -5)
+            XCTAssertGreaterThan(arm.min()!, run ? -24 : -5)
             XCTAssertGreaterThan(arm.max()! - arm.min()!, 12, "braço parado")
         }
     }

@@ -23,7 +23,7 @@ enum Credits {
         ]),
         Section(id: "Movimento", text: [
             "O modo de andar e de esperar das pessoas parte de gravações de uma pessoa real: The 100STYLE Dataset, de Ian Mason, Sebastian Starke e Taku Komura, CC BY 4.0, zenodo.org/records/8127870. As gravações foram cortadas, resumidas e adaptadas aos corpos do jogo.",
-            "O andar usa também gravações de várias pessoas da Carnegie Mellon University, na conversão de Bruce Hahne. The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.",
+            "O andar e o correr usam também gravações de várias pessoas da Carnegie Mellon University, na conversão de Bruce Hahne. The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.",
         ]),
         Section(id: "Materiais e céus", text: [
             "Chão, pedra, madeira e palha: materiais do Poly Haven, CC0, usados como referência de superfície. Não são escaneamentos de Cafarnaum.",
