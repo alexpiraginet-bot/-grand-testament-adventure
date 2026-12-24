@@ -224,4 +224,50 @@ final class ObjectVillageTests: XCTestCase {
         near(-box.bottom / (box.top - box.bottom), 0.88, 0.05)
         XCTAssertEqual(sim.diagnostics().afloat, 1)
     }
+
+    /// Close before a wall there is no room between it and him. He sets the sack down at his side, and where people stand on both sides
+    /// too he still walks away from it.
+    func testWhatHeSetsDownNeverHoldsHim() throws {
+        for isCrowded in [false, true] {
+            let world = try Shared.world(), objects = ObjectPhysics(land: world.physics, layout: ObjectLayout(placements: []))
+            let game = GameSimulation(world, save: Save(now: 0, id: "teste"), objects: objects)
+            game.begin()
+            func wait(_ seconds: Double, walks: Bool = false) {
+                for _ in 0..<Int(seconds * 60) {
+                    var input = GameInput()
+                    input.moveY = walks ? 1 : 0
+                    game.update(1.0 / 60, input, now: 1)
+                }
+            }
+            let house = try XCTUnwrap(Shared.houses.map(\.plan).first { b in
+                [-1.6, -0.8, 0, 0.8, 1.6].allSatisfy { game.canStand(buildingPoint(b, $0, -b.d / 2 - 0.4)) && game.canStand(buildingPoint(b, $0, -b.d / 2 - 1)) }
+            })
+            func before(_ x: Double, _ gap: Double) -> Vec2 { buildingPoint(house, x, -house.d / 2 - gap) }
+            let at = before(0, 0.4), beside = before(0.6, 0.6), half = Point3(x: 0.26, y: 0.28, z: 0.26), y = world.physics.ground(beside.x, beside.z) + 0.29
+            let sack = objects.add(ObjectPlacement(id: "sack", kind: .sack, center: Point3(beside, y: y), half: half,
+                                                   box: Obstacle(x: beside.x, z: beside.z, hx: 0.26, hz: 0.26, rot: 0, bottom: y - 0.28, top: y + 0.28)))
+            game.put(at: at, heading: heading(from: at, to: beside))
+            wait(0.2)
+            XCTAssertTrue(objects.hands.use(.take(sack.index), game.hero, feet: game.motion.y))
+            wait(1)
+            game.hero.heading = heading(from: game.hero.pos, to: before(0, -1))
+            // Nowhere a free place: it slides down between the wall and his chest.
+            if isCrowded { objects.hands.isTaken = { _, _ in true } }
+            XCTAssertTrue(objects.hands.use(.place, game.hero, feet: game.motion.y))
+            wait(2)
+            XCTAssertFalse(objects.hands.carrying)
+            let from = game.hero.pos
+            if !isCrowded { XCTAssertTrue(game.canStand(from), "it stands against him") }
+            // Again and again, also from inside it once it is solid for him: one of the ways along the wall is always open.
+            for _ in 0..<2 {
+                let ways = [-1.0, 1].map { side -> Double in
+                    game.put(at: from, heading: 0)
+                    game.yaw = heading(from: from, to: before(side, 0.4))
+                    wait(1.5, walks: true)
+                    return distance(from, game.hero.pos)
+                }
+                XCTAssertGreaterThan(ways.max()!, 1, "\(isCrowded) \(ways) \(objects[sack.index].position) \(from)")
+            }
+        }
+    }
 }

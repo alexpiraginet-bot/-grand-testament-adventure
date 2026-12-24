@@ -380,7 +380,10 @@ public final class EpisodePlay {
     public func keep() {
         guard phase != .done else { return }
         if game.canStand(game.hero.pos), game.motion.standing, !game.motion.onLake, game.ride?.isActive != true, !game.isAboveStreet { state.place = [game.hero.pos.x, game.hero.pos.z, game.hero.heading] }
-        game.episodes?.record.open = state
+        // What is done stays done, also while they still speak of it: nobody whom he healed is ill again when the game opens.
+        var kept = state
+        if phase == .after, state.step + 1 < count { (kept.step, kept.done) = (state.step + 1, []) }
+        game.episodes?.record.keep(kept)
     }
 
     // MARK: The button
@@ -391,7 +394,8 @@ public final class EpisodePlay {
         var out: [SceneOffer] = []
         if phase == .play {
             out = scene.offers(p)
-            switch p.tipo {
+            // What his hands have done is not asked of him again while the scene still shows what comes of it.
+            if !isMet { switch p.tipo {
             case .cuidar: if let who = within(p.quem!) { out.append(offer(p.quem!, p.botao ?? Self.verb(p.gesto, p.parte), who, p.gesto)) }
             case .levantar: if let who = within(p.quem!) { out.append(offer(p.quem!, p.botao ?? "Tomar pela mão", who, .mao)) }
             case .cada:
@@ -408,7 +412,7 @@ public final class EpisodePlay {
                 }
             case .levar: if let name = p.quem, let who = self[name], let thing, game.objects?.hands.carried == thing { out.append(SceneOffer("entregar", p.botao ?? "Entregar", who, reach: 1.8, symbol: "gift.fill")) }
             default: break
-            }
+            } }
         }
         if out.isEmpty, line != nil, lineAge > 1.1 { out.append(SceneOffer("seguir", "Continuar", symbol: "forward.fill")) }
         return out
@@ -560,7 +564,7 @@ public final class EpisodePlay {
         guard let l = litters[name] else { return }
         dragged -= dt
         let hero = game.hero.pos, away = distance(l.pos, hero)
-        if away < 2.6 { l.stop() } else if dragged < 0 {
+        if away < 2.6 { l.stop() } else if dragged < 0, !l.isSeeking {
             dragged = 0.8
             let k = 1 - 2.2 / away
             l.go(to: stage.ground.standing(near: Vec2(mix(l.pos.x, hero.x, k), mix(l.pos.z, hero.z, k))), pace: step.passo ?? 0.95)

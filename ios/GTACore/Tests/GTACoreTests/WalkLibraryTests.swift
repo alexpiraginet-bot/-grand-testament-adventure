@@ -1,7 +1,7 @@
 import XCTest
 @testable import GTACore
 
-enum Walks { static let library = Result { try WalkLibrary(Repo.data("ios/Dados/andares.json")) } }
+enum Walks { static let library = Result { try WalkLibrary(Repo.data("ios/Dados/andares.json"), motions: Repo.data("ios/Dados/movimento.bin")) } }
 
 /// The recorded walks as numbers: a person's cadence and step, feet that stay on the ground, and no jump anywhere.
 final class WalkLibraryTests: XCTestCase {

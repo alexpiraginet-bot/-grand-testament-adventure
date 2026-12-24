@@ -85,6 +85,7 @@ public final class Care {
         route = []
         guard let who = plan.who, plan.act != .teach, plan.act != .look else { spot = hero; phase = .reach; return true }
         who.isHeldClose = plan.isBoth && plan.act == .lay(.ear)
+        who.awaitsHand = !calls
         let target = Self.target(plan.act, who), low = target.y - who.y < 0.98 && !calls
         kneeGoal = low ? 1 : 0
         let at = plan.act == .raise || low ? Vec2(target.x, target.z) : who.pos, far = reach(plan.act)
@@ -94,7 +95,7 @@ public final class Care {
         if calls, isInCall(hero, at) { stay(hero); return true }
         // Between people or furniture he stays where he is, if his hand comes that far.
         if distance(at, hero) < far + 0.35 { stay(hero); return true }
-        who.isHeldClose = false
+        who.isHeldClose = false; who.awaitsHand = false
         self.plan = nil
         return false
     }
@@ -207,7 +208,7 @@ public final class Care {
     func interrupt() {
         if phase == .approach { end() } else if phase == .hold, age > 0.8, plan?.act != .raise { (phase, age) = (.release, 0) }
     }
-    func reset() { plan?.who?.isHeldClose = false; plan = nil; led = nil; grip = 0; (phase, weight, knee, glow) = (.off, 0, 0, 0) }
+    func reset() { plan?.who?.isHeldClose = false; plan?.who?.awaitsHand = false; plan = nil; led = nil; grip = 0; (phase, weight, knee, glow) = (.off, 0, 0, 0) }
     /// The gesture ends now, for a scene that holds it as long as the player does (`Plan.hold` without end).
     public func finish() { if phase == .hold, plan?.act != .raise { (phase, age) = (.release, 0) } }
     /// He touches him, or his word is heard: the gesture is there and stays.
@@ -222,7 +223,7 @@ public final class Care {
     }
     private func end() {
         let done = plan?.onEnd
-        plan?.who?.isHeldClose = false
+        plan?.who?.isHeldClose = false; plan?.who?.awaitsHand = false
         phase = .off
         plan = nil
         done?()

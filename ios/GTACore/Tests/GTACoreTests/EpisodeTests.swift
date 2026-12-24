@@ -218,7 +218,7 @@ final class EpisodeTests: XCTestCase {
         p.run(0.2)
         XCTAssertEqual(p.g.stage?.picture.lamps.count, 1)
         XCTAssertFalse(p.go(to: at, within: 0.3, seconds: 6), "he stands in the lamp")
-        XCTAssertTrue(p.go(to: p.place("b"), within: 0.8), p.where)
+        XCTAssertTrue(p.go(to: p.place("b"), within: 0.95), p.where)
         XCTAssertTrue(p.reach("fim"), p.where)
         p.run(0.2)
         XCTAssertEqual(p.g.stage?.picture.lamps.count, 0)

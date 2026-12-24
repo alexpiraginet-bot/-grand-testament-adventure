@@ -38,6 +38,8 @@ public final class Disciple {
     var gesture: HandGesture?
     /// Something that a scene has him do instead of following.
     public internal(set) var errand: Errand?
+    /// His way out of a corner where he could not follow any more, the point of the trail where it ends, and how long he has pressed on there.
+    var detour: Errand?, mark = 0, held = 0.0
     /// He is somewhere else in this scene, and nobody sees him.
     public internal(set) var isAway = false
     var air = (weight: 0.0, vy: 0.0, land: 0.0)

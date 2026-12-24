@@ -3,7 +3,7 @@ import XCTest
 @testable import GTACore
 
 /// Plays the scripts of ios/tools/gerar-referencias-corpo.mjs, which ran the original layers on a made-up skeleton.
-private struct BodyFile: Decodable {
+struct BodyFile: Decodable {
     struct Figure: Decodable { let nodes: [[Value]]; let tracks: [[Value]]; let soles: [[Double]]; let standingOffset: Double }
     struct Row: Decodable { let f: Int; let turns, visual, walk, grip: [Double]; let places, stone, lever, root: [Double]? }
     struct Script: Decodable { let name, ground: String; let every, frames: Int; let starts: [[Value]]?; let tracks: [String: [Double?]]; let rows: [Row] }
@@ -25,7 +25,7 @@ private struct BodyFile: Decodable {
     }
 }
 
-private extension BodyFile.Figure {
+extension BodyFile.Figure {
     func body(ground: String) throws -> HeroBody {
         let rig = Rig(nodes.map { n in
             let v = n.dropFirst().map(\.number)
@@ -57,7 +57,7 @@ private extension BodyFile.Figure {
     ]
 }
 
-private extension BodyFile.Script {
+extension BodyFile.Script {
     /// Straight lines between the keys; nil before the first one and after an empty one.
     func value(_ name: String, _ f: Int) -> Double? {
         guard let track = tracks[name] else { return nil }

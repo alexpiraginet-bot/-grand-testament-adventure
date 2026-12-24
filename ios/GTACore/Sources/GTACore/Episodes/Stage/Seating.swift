@@ -95,6 +95,7 @@ extension GameSimulation {
     /// He takes a seat that a scene has for him, as on a bench of the streets. The stick raises him again.
     @discardableResult
     func sit(_ s: SeatPlace) -> Bool {
-        rest.begin(feet: s.front, hip: s.hip, top: world.physics.heightAt(s.front.x, s.front.z) + s.height, heading: s.heading, hero, motion)
+        if freesHands() { return false }
+        return rest.begin(feet: s.front, hip: s.hip, top: world.physics.heightAt(s.front.x, s.front.z) + s.height, heading: s.heading, hero, motion)
     }
 }

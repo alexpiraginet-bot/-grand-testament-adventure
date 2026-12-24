@@ -2002,6 +2002,43 @@ Os seis ramos pedidos (`ios-fases-a`, `ios-fases-b`, `ios-fases-c`, `ios-curas`,
 **Limites:** ninguém jogou isto com o dedo; menus e telas finais só tiveram os tipos conferidos; na chuva, a cena do surdo é escura longe do rosto dele; o salão da sinagoga
 parece vazio nas partes sem povo. Imagens: prévia neste PC. Em iPhone físico: **sem medição**. Horas e tokens: **sem medição**.
 
+### 24/12/2026: outra pessoa tenta quebrar o jogo junto (Claude, mesmo ramo, commits `67bd131` a `8737243`)
+
+Quem não escreveu o código jogou como um jogador teimoso: um robô de teste passou pelos passos das dezesseis missões de Marcos e, no meio de cada um, saiu andando, fechou e
+reabriu o jogo, foi para longe, dormiu, chegou de noite, pegou chuva forte, encheu as mãos, apertou tudo cedo demais ou pulou do barco. O que travava foi
+reproduzido antes de ser chamado de defeito, corrigido num commit pequeno e ganhou teste.
+
+**O que quebrava, e agora não quebra:**
+
+- **Falas deixadas no meio:** quem se afastava enquanto alguém falava e voltava depois ficava esperando para sempre uma fala que já não vinha. Oito passos de oito missões.
+- **Gente presa:** Levi dentro da própria banca de impostos depois de reabrir o jogo; um convidado que ia e vinha sem fim entre os quatro; a mulher do manto posta dentro de uma casa
+  de porta fechada. Agora cada um acha a saída, e ninguém é posto do outro lado de uma parede.
+- **O que foi feito fica feito:** fechar o jogo logo depois de uma cura devolvia o homem doente, e o botão "Mandar que se levante" continuava aceso enquanto ele já enrolava o leito.
+- **Duas missões em aberto:** começar a segunda apagava o ponto da primeira, embora a página diga "Deixar para depois". Agora cada uma espera a sua vez. Registros antigos
+  continuam valendo.
+- **Um saco de grãos prendia Jesus:** posto no chão entre uma parede e uma pessoa, encostava no peito dele e nenhum passo era aceito até o fim do jogo.
+- **Mãos ocupadas:** com uma talha nas mãos, o botão da missão não fazia nada e não dizia por quê. Agora ele pousa o que leva e atende.
+- **A maca numa viela:** os quatro que carregam o paralítico só andavam onde havia espaço dos dois lados e podiam não sair do lugar.
+- **O barco largado no lago:** quem pulava na água no meio do semeador ou da tempestade não tinha mais como continuar. O painel agora leva ao barco, onde quer que ele esteja.
+- **Mostarda no piso da sinagoga:** três plantas ocupavam o lugar de arbustos da versão web que ficaram embaixo do prédio; uma saía pelas pedras justamente onde está o homem de
+  Marcos 1:23. A poeira em volta dele também brilhava como se estivesse na rua. Foto de antes e depois guardada na oficina.
+
+**O que foi conferido e estava certo:** todos os versículos (missões, textos em Swift, Templo e Bíblia cronológica) são iguais ao arquivo da Bíblia Livre; 544 linhas autorais lidas,
+nenhuma fala inventada na boca de Jesus, nenhuma criança em cena, nenhum desrespeito aos doentes; a sigla do nome do jogo não aparece em tela nenhuma; nenhum modelo privado nem
+segredo no Git; Jesus ereto, visto de dois lados, em nove missões.
+
+**Suspeitas que não eram defeito:** gente "dentro da pedra" no cais de Magdala estava em pé sobre ele; dois passos da caminhada sobre o mar pareciam travados porque o robô não usa o
+botão de pular a bordo; um lugar fechado de menos de um metro quadrado só foi alcançado porque o teste pôs Jesus ali.
+
+**Verificação neste PC:** a rodada final foi interrompida por queda da internet. Feita depois da junção em `claude/ios-missoes`, no registro de 12h27 abaixo.
+
+**Custo de um quadro da simulação** neste PC, código otimizado: 0,18 a 0,34 ms nas ruas e na praia, 1,6 a 1,9 ms nas missões com multidão, pior quadro medido 6,2 ms. Não é
+medida de iPhone.
+
+**Limites:** na tarde à porta, quem estiver a menos de um metro e meio de Jesus pode esconder metade dele até o jogador girar a câmera. A câmera pode entrar na copa de uma oliveira da
+vila: 2 de 264 olhares medidos nas ruas. "Repartir", nos pães, é longo: mais de cinco minutos com o robô teimoso. Ninguém jogou com o dedo. No Mac do GitHub este ramo **não rodou**.
+Em iPhone físico: **sem medição**. Horas e tokens: **sem medição**.
+
 ## 24/12/2026 · iPhone em Swift: a túnica de quem monta, o jeito de esperar dos quatro e a sinagoga cheia (Claude, ramo `claude/ios-missoes`)
 
 **Resultados do Mac do GitHub** (`macos-26`, Xcode 26.6, simulador de iPhone):
@@ -2032,3 +2069,54 @@ o trecho conforme o direcional (*motion matching*, escrito por nós), e refazer 
 
 **Verificação neste PC**, commit `5926f43`: 119 classes, 627 aprovados, nenhum reprovado. Cópia limpa, sem os modelos privados: 577 aprovados, nenhum reprovado, 61 pulados.
 Tipos do app sem erro; ficam os dois avisos antigos do Metal sobre concorrência. **Limites:** imagens da prévia neste PC; em iPhone físico, **sem medição**. Horas e tokens: **sem medição**.
+
+**Mac do GitHub, commit `a529ffb`** (execução 51582639227): aprovado, 578 testes, nenhuma falha, 61 pulados; app para iPhone montado, 163 MB sem o herói; os quatro testes de toque passaram.
+É o novo ponto estável, no lugar de `59c83f4`. Ainda **sem** o andar novo.
+
+## 24/12/2026 · iPhone em Swift: a saia de linho de Jesus (Claude, ramo `claude/ios-roupa`)
+
+Alex achou o andar e o correr pouco naturais, e a referência é um filme dele. Visto de costas, parte da diferença era da roupa: na referência a túnica é linho largo e pesado, na nossa era um tubo estreito.
+
+**O que mudou:**
+
+- **A saia foi tecida de novo:** 1,90 m de pano na barra, em dez pregas desiguais que são da malha, e não só do desenho. Cada prega se move: a panturrilha de trás leva a barra, e ela cai depois.
+  São 40 colunas por 9 filas de juntas. O rosto, o tronco, as mangas, o manto e o cabelo são os mesmos.
+- **Os quatro discípulos e a multidão** continuam com a túnica de antes.
+- **Quem monta:** com a barra mais justa nos joelhos, uma perna saía por fora do pano e ficava nua. O pano agora cede enquanto os joelhos estão afastados e volta devagar quando ele desce.
+- **Na cama:** a saia ficava em pé sobre ele como uma caixa. Eram duas causas: a barriga que segura a túnica na sela apontava sempre para o céu, também com ele deitado, e as pregas ficavam firmes demais.
+  Agora a barriga acompanha o tronco e o pano amolece quando ele se deita de costas.
+
+**Tentativas rejeitadas:**
+
+- Sombra das pregas pintada na cor: de lado virava listra de zebra quando a prega se abria. Ficou bem mais fraca.
+- Um vento que puxava o pano para trás dele: nenhum ganho visível, e o manto saía do lugar.
+- Amolecer o pano sempre que o tronco se inclina: no mergulho as pernas apareciam mais. Ficou só para quem está deitado de costas.
+
+**Verificação neste PC:** suíte completa, 120 classes, 636 aprovados e 2 reprovados, os dois na soma de conferência das malhas dos moradores, que contava os índices das juntas em 8 bits; os
+valores são os mesmos, agora guardados em 16. Corrigido o teste, a classe passa. Testes novos: pernas dentro da túnica ao montar, túnica deitada na cama, saia que não vira do avesso e custo do pano dele.
+Cada um foi visto falhar sem a correção, menos o de custo, que é um limite.
+
+**Custo neste PC:** o pano dele passou de 0,20 para 0,41 ms por quadro, correndo; perto da câmera ele tem 51 mil triângulos, antes 48 mil. O pano dos outros custa o mesmo.
+
+**Limites:** visto na prévia deste PC, ainda não no Mac nem num iPhone. O manto continua uma faixa lisa, as mangas estreitas e o cabelo em cordas: são as próximas etapas. Na corrida, vista de costas, o pano ainda entra entre
+as pernas e lembra uma calça em quatro ou cinco de cada doze quadros.
+
+## 24/12/2026, 12h27 · iPhone em Swift: andar de gravações contínuas, saia de linho e missões revisadas, juntos (Claude, ramo `claude/ios-missoes`)
+
+**O andar** (`f45e632`): Jesus e os quatro tocam trechos contínuos de gravações de gente real, escolhidos conforme o direcional (*motion matching*, código nosso; dados 100STYLE, CC BY 4.0).
+A 1,45 m/s, a diferença entre um passo e o seguinte foi de 0,4° para 4,9°, os braços balançam 26/33° (eram 19/25°) e os cotovelos dobram 26/27° (eram 13/15°). **Ainda ruim:** de lado o quadril vai à
+frente do peito, o quadril balança menos que na gravação (2,5 contra 3,6 cm), a gravação toca a 0,77 da velocidade e a palma esquerda abre para a frente. A corrida continua a antiga, construída.
+
+**Três defeitos que só o mundo grande mostrou**, quando os testes das missões deixaram a vila pequena e passaram ao mapa do app:
+
+- André seguia Jesus para um canto atrás da banca de impostos e nunca mais saía: encostado no banco, o lugar dele contava como ocupado, e a busca de caminho desistia na hora. Agora a busca
+  começa do lugar livre ao lado, e quem segue e não consegue passar procura um caminho próprio. Sem teletransporte. O teste novo foi visto falhar sem a correção.
+- Quem esperava a mão de Jesus no ombro recuava quando ele chegava perto, como todo o povo faz para ele passar, e a mão ficava 2 cm curta. Agora quem espera o toque fica parado.
+- Uma pessoa podia parar a 23 cm do carregador ajoelhado ao lado da maca. Agora os carregadores também ocupam lugar.
+
+**Dados de movimento:** com o sim do Alex ("Pode baixar o que precisar"), 143 arquivos BVH da Universidade Carnegie Mellon (43 MB, cópia `una-dinosauria/cmu-mocap`, soma de cada um conferida) e
+2 pacotes da UFSC (19 MB). Ficam fora do Git. Servem à corrida, ainda **não feita**.
+
+**Teste no aparelho:** Alex quer testar no iPhone dele. Passo a passo em `ios/TESTE-NO-IPHONE.md`, com `ios/tools/preparar-mac.sh`; **nunca executado num Mac**.
+
+**Verificação neste PC:** 122 classes, 646 aprovados, nenhum reprovado; tipos do app sem erro. **Limites:** imagens da prévia neste PC. Em iPhone físico, **sem medição**. Horas e tokens: **sem medição**.
