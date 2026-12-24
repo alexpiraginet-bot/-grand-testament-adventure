@@ -72,7 +72,7 @@ final class MotionRunTests: XCTestCase {
             var strikes = 0
             for i in 0..<2 { strikes += zip(brakes, brakes.dropFirst()).filter { !$0.stands[i] && $1.stands[i] }.count }
             if numbers { print("NUMEROS para em \(still.time - release) s com \(strikes) passos, \(hypot(still.place.x - brakes[0].place.x, still.place.z - brakes[0].place.z)) m") }
-            XCTAssertGreaterThan(strikes, 1)
+            XCTAssertGreaterThan(strikes, 2)
             XCTAssertLessThan(strikes, 6)
         }
     }
