@@ -106,6 +106,8 @@ final class TheTwelveTests: XCTestCase {
             guard let d = p.g.calling?[name] else { continue }
             p.go(to: p.place("alto"), within: 0.9, seconds: 12)
             XCTAssertTrue(p.go(to: d.pos, within: 1.7, seconds: 20), "\(label) \(p.where)")
+            p.stand()
+            p.g.hero.heading = heading(from: p.g.hero.pos, to: d.pos)
             p.press(label)
             XCTAssertTrue(p.run(12) { !p.g.care.isActive }, p.where)
         }

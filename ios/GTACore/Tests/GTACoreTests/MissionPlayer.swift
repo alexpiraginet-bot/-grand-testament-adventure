@@ -101,9 +101,16 @@ final class MissionPlayer {
         return until() || distance(g.hero.pos, goal()) < d
     }
 
+    /// Lets go of the stick until he stands. What the button offers changes while he still walks out his last step.
+    func stand() {
+        var last = Vec2(.infinity, 0)
+        run(1.5) { defer { last = self.g.hero.pos }; return distance(last, self.g.hero.pos) < 0.002 }
+    }
+
     /// Turns the choice beside the button until it shows this, and presses it.
     @discardableResult
     func press(_ label: String, file: StaticString = #filePath, line: UInt = #line) -> Bool {
+        stand()
         run(6) { self.offers(label) }
         for _ in 0..<12 where g.target?.label != label { g.switchTarget(); run(1.0 / 30) }
         XCTAssertEqual(g.target?.label, label, self.where, file: file, line: line)
