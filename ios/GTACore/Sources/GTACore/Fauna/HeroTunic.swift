@@ -7,10 +7,11 @@ public struct HeroTunic {
     public struct Fold: Equatable, Sendable { public let vertex: Int, position: Float3 }
     private let vertices: [SkinnedVertex], panel: [Int]
 
-    public init(_ model: SkinnedModel) {
+    public init(_ model: SkinnedModel) { self.init(model.vertices, names: model.jointNames) }
+
+    init(_ all: [SkinnedVertex], names: [String]) {
         let cloth = ["cloth_tunic", "cloth_mantle"], body = ["Hips", "UpLeg", "Leg"]
-        let isLower = model.jointNames.map { name in cloth.contains { name.hasPrefix($0) } || body.contains { name.hasSuffix($0) } }
-        let all = model.vertices
+        let isLower = names.map { name in cloth.contains { name.hasPrefix($0) } || body.contains { name.hasSuffix($0) } }
         vertices = all
         panel = all.indices.filter { isLower[Int(all[$0].joints[0])] }
     }
@@ -24,7 +25,7 @@ public struct HeroTunic {
         let radius: Float = 0.252 + 0.015 * gather, height: Float = 0.296
         let donkey = Frame3(at: Double3(rider.position), turn: rider.turn, size: rider.scale)
         let saddle = donkey * Frame3(at: Double3(rider.seat), turn: SaddleFrame.saddle(rider)), inside = saddle.inverse.matrix * place
-        let maps = joints.map { inside * $0 }
+        let maps = joints.map { inside * $0.withoutCloth }
         func step(_ x: Float, _ a: Float, _ b: Float) -> Float { let t = min(1, max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
         var out: [Fold] = []
         for i in panel {
