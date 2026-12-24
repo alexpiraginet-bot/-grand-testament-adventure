@@ -7,7 +7,7 @@ ClothChains.swift) let the lower half swing. Run it with the Python of Blender."
 import argparse, os, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import figura, linho, manta
+import figura, linho, manga
 from linho import ease, noise, raster
 from manta import Pieces, closest, four, strip
 
@@ -101,7 +101,7 @@ def painted(rough):
 
 def cell(k, u, v, S):
     """A place on a lock as map coordinates: u from root to tip, v across it."""
-    top = 1 - linho.STRIP - manta.STRIP - STRIP + CAP; hi, wi = (STRIP - CAP) / CELLS[0], 1 / CELLS[1]; i, j = k % CELLS[0], k // CELLS[0] % CELLS[1]; m = 1.2 / S; return np.stack([j * wi + m + u * (wi - 2 * m), top + i * hi + m + v * (hi - 2 * m)], -1)
+    top = 1 - manga.UNDER - STRIP + CAP; hi, wi = (STRIP - CAP) / CELLS[0], 1 / CELLS[1]; i, j = k % CELLS[0], k // CELLS[0] % CELLS[1]; m = 1.2 / S; return np.stack([j * wi + m + u * (wi - 2 * m), top + i * hi + m + v * (hi - 2 * m)], -1)
 
 
 # ---- the figure
@@ -139,7 +139,7 @@ def grow(source, target, level, pictures, end='webp'):
         g = np.argmin(np.abs(a[:, None] + rng.normal(0, .03, len(a))[:, None] - centre[None]), 1); n = len(a); return g, (sway[g] + rng.normal(0, loose, n), strong[g] * rng.uniform(.75, 1.25, n), period[g] * rng.uniform(.97, 1.03, n), centre[g] - a, bend[g] + rng.normal(0, .18, n))
 
     # The cap: dark, closed, a little shorter than the locks.
-    a = np.linspace(-1, 1, around + 1) * OUT * .985; t = np.linspace(0, 1, downC + 1); X = head.rest(head.fall(a, t, ends(a) + .028, -.014 if level == 'longe' else -.003), .006); uv = np.stack(np.broadcast_arrays((a / OUT * .5 + .5)[None], 1 - linho.STRIP - manta.STRIP - STRIP + 1.5 / S + t[:, None] * (CAP - 3 / S)), -1)
+    a = np.linspace(-1, 1, around + 1) * OUT * .985; t = np.linspace(0, 1, downC + 1); X = head.rest(head.fall(a, t, ends(a) + .028, -.014 if level == 'longe' else -.003), .006); uv = np.stack(np.broadcast_arrays((a / OUT * .5 + .5)[None], 1 - manga.UNDER - STRIP + 1.5 / S + t[:, None] * (CAP - 3 / S)), -1)
     pieces.add(X, outward(X), uv, hold(X, np.broadcast_to(a, X.shape[:2])), strip(*X.shape[:2]))
     # Locks: long ones first, then two layers of shorter ones that lie higher.
     t = stops(along)
@@ -175,8 +175,8 @@ def grow(source, target, level, pictures, end='webp'):
             m = np.eye(4); m[:3, 3] = places[c, l] - [0, lift, 0]; extra.append((f'hair_lock_{c:02d}_{l}', parent, *inside(np.linalg.inv(frame) @ m))); parent = base + len(extra) - 1; frame = m
     M = len(body.skin); every = np.zeros((len(XX), M + len(extra))); every[:, body.slot('Head')] = WW[:, 0]; every[:, M:] = WW[:, 1:]; JN, WN = four(every)
     full = figura.grown(body, extra); bones = full.bones({**{i: (q['t'], q['r'], q['s']) for i, q in enumerate(full.nodes)}, **stand}); m = np.linalg.inv(np.einsum('vk,vkij->vij', WN, bones[JN])); XX = XX - [0, lift, 0]; PN = np.einsum('vij,vj->vi', m[:, :3, :3], XX) + m[:, :3, 3]; NN = figura.unit(np.einsum('vij,vj->vi', m[:, :3, :3], NN))
-    F1 = F[~gone]; used = np.unique(F1); to = np.full(len(P), -1); to[used] = np.arange(len(used)); F1 = to[F1]; J1 = slots[fig.J[used]]; J1 = np.where(J1 < 0, body.slot('Head'), J1); W1 = fig.W[used]; UV1 = fig.UV[used]; woven = UV1[:, 1] > 1 - linho.STRIP - manta.STRIP
-    own = ~woven[F1].any(1); room = int(np.floor(512 * (1 - linho.STRIP - manta.STRIP - STRIP))) - 1; moved, copies = linho.packed(UV1, F1[own], room=room); UV2 = np.where(woven[:, None], UV1, moved); out = []; low = int(round(S * linho.STRIP)) + int(round(S * manta.STRIP))
+    F1 = F[~gone]; used = np.unique(F1); to = np.full(len(P), -1); to[used] = np.arange(len(used)); F1 = to[F1]; J1 = slots[fig.J[used]]; J1 = np.where(J1 < 0, body.slot('Head'), J1); W1 = fig.W[used]; UV1 = fig.UV[used]; woven = UV1[:, 1] > 1 - manga.UNDER
+    own = ~woven[F1].any(1); room = int(np.floor(512 * (1 - manga.UNDER - STRIP))) - 1; moved, copies = linho.packed(UV1, F1[own], room=room); UV2 = np.where(woven[:, None], UV1, moved); out = []; low = int(round(S * manga.UNDER))
     for old, new, fill, quality in zip(maps, painted(205), ((62, 42, 29), (128, 128, 255), (230, 168, 0)), (95, 97, 92)):
         b = linho.moved(old, copies, fill); b[S - low:] = old[S - low:]; k = 4096 // S; tall = int(round(S * STRIP)); q = new if k == 1 else new[:tall * k].reshape(tall, k, S, k, 3).astype(float).mean((1, 3)).round().astype(np.uint8); b[S - low - tall:S - low] = q; out.append(pictures.webp(b, quality) if end == 'webp' else pictures.png(b))
     info = figura.write(target, body, np.concatenate([fig.P[used], PN]), np.concatenate([fig.N[used], NN]), np.concatenate([UV2, UVN]), np.concatenate([F1, FN + len(used)]), np.concatenate([J1, JN]), np.concatenate([W1, WN]), [(d, 'image/' + end) for d in out], extra=extra, name='heroi'); print(' ', os.path.basename(target), info, 'cabelo', len(FN), 'triângulos')

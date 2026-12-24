@@ -1,7 +1,8 @@
 // The hanging parts of a figure: skirt, free end of the mantle, sleeves and hair. Each is a chain of joints `cloth_…` or
 // `hair_…` that the character workshop put below the old skeleton. They are the last layer: they read where the body is
 // after all the others, and lag, swing and lie on his legs. The same frames give the same cloth on every machine.
-// Models whose robe is a grid of joints get woven cloth for skirt and mantle instead (`ClothSheet`); sleeves and hair stay here.
+// Models whose robe is a grid of joints get woven cloth for skirt and mantle instead (`ClothSheet`), and wide sleeves that hang
+// from the arm (`SleeveCloth`); hair stays here.
 import Foundation
 
 public final class ClothChains {
@@ -45,6 +46,7 @@ public final class ClothChains {
     static let step = 1.0 / 60
     /// Skirt and mantle as woven cloth, when the model has the joints for it.
     private let sheet: ClothSheet?
+    private let sleeves: SleeveCloth?
     private let rig: Rig, links: [Link], legs: [Leg], hips: Joint?, middle: Double, half: Double
     /// How much the cloth lies on raised thighs instead of hanging from the belt, 0…1.
     private var lap = 0.0
@@ -65,12 +67,12 @@ public final class ClothChains {
     public init?(_ rig: Rig, bind: Rig) {
         guard rig.joints.count == bind.joints.count else { return nil }
         bind.root.refresh()
-        let woven = ClothSheet(rig, bind: bind)
+        let woven = ClothSheet(rig, bind: bind), wide = SleeveCloth(rig, bind: bind)
         let own = rig.joints.indices.filter {
             let name = rig.joints[$0].name
-            return Self.feel(name) != nil && !(woven != nil && (name.hasPrefix("cloth_tunic") || name.hasPrefix("cloth_mantle")))
+            return Self.feel(name) != nil && !(woven != nil && (name.hasPrefix("cloth_tunic") || name.hasPrefix("cloth_mantle"))) && !(wide != nil && name.hasPrefix("cloth_sleeve"))
         }
-        guard !own.isEmpty || woven != nil else { return nil }
+        guard !own.isEmpty || woven != nil || wide != nil else { return nil }
         let level = bind["Hips"]?.world.turn.inverse ?? Rotation3(), floor = bind["Hips"]?.world.position ?? Triple()
         var made: [Link] = [], shown: [(Triple, Triple)] = [], place: [ObjectIdentifier: Int] = [:]
         func number(_ name: String) -> Int? {
@@ -144,6 +146,7 @@ public final class ClothChains {
             }
         }
         sheet = woven
+        sleeves = wide
         links = made
         let base = bind["Hips"], unturn = base?.world.turn.inverse ?? Rotation3(), origin = base?.world.position ?? Triple()
         hips = rig["Hips"]
@@ -219,6 +222,7 @@ public final class ClothChains {
             states[i].anchor = l.above < 0 ? l.joint.world.position : Triple()
             if l.above < 0, states[i].anchor.distance(to: states[i].oldAnchor) > 0.9 { jumped = true }
         }
+        if sleeves?.look() == true { jumped = true }
         if jumped { settle() }
         rest = min(rest + max(0, dt), 6 * Self.step)
         let count = Int(rest / Self.step + 1e-9), place = hips?.world.position ?? Triple(), ahead = hips.map { Carriage.yaw($0.world.turn) } ?? 0
@@ -235,11 +239,13 @@ public final class ClothChains {
             for i in links.indices { (states[i].oldAnchor, states[i].oldGoal) = (states[i].anchor, states[i].goal) }
             for i in capsules.indices { oldCapsules[i] = capsules[i] }
             for i in outs.indices { oldOuts[i] = outs[i] }
+            sleeves?.keep()
         }
         // A frame shorter than a step still goes with the body: the cloth is shown there, and the next step finds the whole way.
         for i in links.indices { states[i].shift = links[i].above < 0 ? states[i].anchor - states[i].oldAnchor : states[links[i].above].shift }
         isFresh = false
         write()
+        sleeves?.write()
         sheet?.update(dt, wind: Triple(wind))
     }
 
@@ -279,6 +285,7 @@ public final class ClothChains {
         }
         for i in capsules.indices { oldCapsules[i] = capsules[i] }
             for i in outs.indices { oldOuts[i] = outs[i] }
+        sleeves?.settle()
         for _ in 0..<24 { advance(1, 1, Triple()) }
         for i in links.indices { states[i].before = states[i].end }
     }
@@ -292,10 +299,12 @@ public final class ClothChains {
             states[i].end = c + turn.turning(states[i].end - c)
             states[i].before = states[i].end - (g + turn.turning(v - g)) * h
         }
+        sleeves?.carry(push, turn, around: c, g, h)
     }
 
     private func advance(_ from: Double, _ to: Double, _ wind: Triple) {
         let h = Self.step, late = carriage.felt - carriage.way
+        sleeves?.advance(from, to, wind, late, h)
         for i in links.indices {
             let l = links[i], f = l.feel
             let a = l.above < 0 ? states[i].oldAnchor.mixed(with: states[i].anchor, to) : states[l.above].end
