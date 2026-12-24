@@ -20,6 +20,20 @@ final class SynagogueTests: XCTestCase {
         XCTAssertLessThanOrEqual(h.steps.count, 7)
     }
 
+    /// Bushes and grass of the baked village stood there before it was built.
+    func testNothingGrowsOnItsFloor() throws {
+        guard let file = SceneryTests.file else { throw XCTSkip("run node ios/tools/assar-cenario.mjs first") }
+        let s = try file.get(), world = try game().world, h = try XCTUnwrap(world.physics.halls.first), gone = s.cleared(under: world.physics.halls)
+        XCTAssertGreaterThan(gone.count, 6)
+        XCTAssertLessThan(gone.count, 60, "only what is under the building")
+        for (_, piece) in gone {
+            XCTAssertEqual(piece.scale, [0, 0, 0, piece.scale.w])
+            XCTAssertLessThan(distance(Vec2(Double(piece.x), Double(piece.z)), Vec2(h.plan.x, h.plan.z)), 16)
+        }
+        for p in world.dressing.planted().plants { XCTAssertFalse(h.contains(Vec2(Double(p.x), Double(p.z)))) }
+        XCTAssertTrue(s.cleared(under: []).isEmpty)
+    }
+
     /// With the stick alone: from the square up the steps, through the door and between the columns to the scroll.
     func testHeGoesInByTheDoorOnly() throws {
         let g = try game(), h = try XCTUnwrap(g.world.physics.halls.first), mesh = { (p: Vec2) in !g.world.physics.blocked(p.x, p.z) }

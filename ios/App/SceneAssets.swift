@@ -112,6 +112,7 @@ final class SceneAssets: @unchecked Sendable {
         let images = TextureLoader(device: device, queue: queue)
         (albedo, detail) = try images.surfaces(size: settings.textureSize)
         village = try Village(scenery, dressing: world.dressing, images: images, halfTextures: settings.tier == .essencial, buffer: copy)
+        village.rewrite(scenery.cleared(under: world.physics.halls))
         guard village.cover.count == CoverKind.allCases.count else { throw LoadError("Falta a cobertura do solo no cenário.") }
         beached = world.dressing.hulls
         planted = world.dressing.planted()

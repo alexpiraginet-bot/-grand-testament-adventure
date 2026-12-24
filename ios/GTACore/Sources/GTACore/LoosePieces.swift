@@ -42,6 +42,26 @@ public struct SceneryInstance: Equatable, Sendable {
     }
 }
 
+extension SceneryFile {
+    /// Grass, bushes and stones that were baked where a synagogue stands now, as pieces of no size at their places in the list.
+    public func cleared(under halls: [Hall]) -> [(Int, SceneryInstance)] {
+        let grounds = halls.flatMap(\.footprint)
+        guard !grounds.isEmpty else { return [] }
+        return body.withUnsafeBytes { raw in
+            chunks.filter { !$0.isMovable && !$0.isCover && !$0.isPlaced }.flatMap { c in
+                (c.instanceStart..<c.instanceStart + c.instanceCount).compactMap { i in
+                    let own = raw.loadUnaligned(fromByteOffset: instances.lowerBound + i * Self.instanceStride, as: SceneryInstance.self)
+                    let isUnder = grounds.contains { b in
+                        let q = localPoint(b, Double(own.x), Double(own.z))
+                        return abs(q.x) < b.hx + 0.3 && abs(q.z) < b.hz + 0.3
+                    }
+                    return isUnder ? (i, own.hidden) : nil
+                }
+            }
+        }
+    }
+}
+
 /// A colour of the web, as four bytes whose squares are the linear channels.
 func colorBytes(_ hex: UInt32) -> UInt32 {
     let c = linearColor(hex)
