@@ -173,17 +173,18 @@ final class HeroPosture {
         if bearing == .command { standTall(running: 0, still: 1, lean: (balance?.forward ?? 0) * 180 / .pi) }
         walk()
         if let balance { carry(balance, handsAreFree: handsAreFree, gesture: gesture, leaning: bearing == .recorded ? 1 : clamp(walking)) }
-        if handsAreFree, walking > 0.001 { for side in [-1.0, 1] { clear(side, clamp(walking)) } }
+        if handsAreFree, walking > 0.001 { for side in [-1.0, 1] { clear(side, clamp(walking), run: smoothstep(speed, 2.1, 3.3)) } }
     }
 
     /// The person of the recordings wore tight clothes, and his hands came in front of him. Beside a robe they pass at its side.
-    private func clear(_ side: Double, _ amount: Double) {
+    /// Those of a runner are higher, where he is narrower.
+    private func clear(_ side: Double, _ amount: Double, run: Double) {
         guard wrists.count == 2 else { return }
         let fore = parts[(side == 1 ? Name.rightFore : .leftFore).rawValue].joint, wrist = wrists[side == 1 ? 1 : 0]
         fore.refreshFromTop()
         wrist.refreshAlone()
         let away = root.world.turn.inverse, elbow = away.turning(fore.world.position - root.world.position), hand = away.turning(wrist.world.position - root.world.position)
-        let line = hand - elbow, long = line.length, out = hand.x * side, least = 0.245
+        let line = hand - elbow, long = line.length, out = hand.x * side, least = 0.245 - 0.055 * run
         // Evenly from free to held, so that nothing knocks against the limit.
         let free = 0.5 * (out + least + ((out - least) * (out - least) + 0.0016).squareRoot())
         let x = clamp((mix(out, free, amount) - elbow.x * side) / long, -0.9, 0.9), rest = (line.y * line.y + line.z * line.z).squareRoot()

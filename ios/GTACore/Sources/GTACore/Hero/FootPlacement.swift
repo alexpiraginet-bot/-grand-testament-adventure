@@ -215,6 +215,12 @@ final class FootPlacement {
             coarse = low.map(\.0)
             fine = dense.map(\.0)
         }
+        /// Where a vertex would be if only the foot moved it. On some sandals the shin has a part in it, and pulled the foot along with every step.
+        fileprivate func grip(_ v: SoleVertex) -> Triple {
+            var p = Triple(), sum = 0.0
+            for part in v.parts where part.joint === ankle || part.joint === toe { p += part.joint.world.point(part.point) * part.weight; sum += part.weight }
+            return sum > 0 ? p * (1 / sum) : v.place
+        }
         fileprivate func turn(_ node: Joint, along tip: Joint, to target: Triple) {
             let away = node.parent!.world.turn.inverse, now = node.turn.turning(tip.position.unit).unit
             node.turnBy(Rotation3(from: now, to: away.turning((target - node.world.position).unit)))
@@ -313,12 +319,14 @@ final class FootPlacement {
     private func requiredOffset(_ run: Double, most: Double = 0, slack: Double = 0.004) -> Double {
         var offset = most
         for leg in legs {
-            let hip = leg.hip.world.position, g = leg.goal, whole = leg.thigh + leg.shin - slack - 0.007 * run
+            let hip = leg.hip.world.position, g = leg.goal, whole = leg.thigh + leg.shin - slack - (isRecorded ? 0.013 : 0.007) * run
             let dx = hip.x - g.x, dz = hip.z - g.z
             let drop = max(0, whole * whole - dx * dx - dz * dz).squareRoot()
             // A recorded leg asks for its room before it lands, so that the hips do not drop with the strike.
             let free = isRecorded ? 1 - ease((leg.swing - 0.35) / 0.5) : 1
-            offset = min(offset, g.y + drop - hip.y + min(0.10, leg.pose.lift * (3 - 1.9 * run)) * free)
+            // Whoever runs flies over it: a leg in the air does not pull him down until it is about to land.
+            let flies = isRecorded && !leg.isStance ? 0.2 * run * (1 - ease((leg.swing - 0.4) / 0.5)) : 0
+            offset = min(offset, g.y + drop - hip.y + min(0.10, leg.pose.lift * (3 - 1.9 * run)) * free + flies)
         }
         return offset
     }
@@ -571,7 +579,8 @@ final class FootPlacement {
         // The hips are lowest in the middle of a contact and highest between two, not as in the clip.
         if run > 0.0001 {
             let wave = cos(4 * .pi * (legs[1].phase - g.duty * 0.49))
-            sink(run * (hipHeight - 0.068 - 0.031 * wave - 0.008 * load - middleOfHips))
+            // A recorded body runs less crouched.
+            sink(run * (hipHeight - (gait == nil ? 0.068 : 0.052) - 0.031 * wave - 0.008 * load - middleOfHips))
         }
         if tread > 0 { sink(tread * (hipHeight - 0.032 - middleOfHips)) }
         let up = rise * (1 - tread) * (gait == nil ? 1 : 1 - weight), slack = rise > 0 ? 0.0012 + 0.0022 * weight : 0.004
@@ -584,8 +593,15 @@ final class FootPlacement {
         let extra = clamp(requiredOffset(run, slack: slack), min(0, -0.16 - pelvis), 0)
         if extra < -0.0001 { pelvis += extra; sink(extra) }
         for leg in legs {
+            if gait != nil, run > 0.001, !leg.isStance {
+                // His leg behind and ahead of him stays a little bent.
+                let hip = leg.hip.world.position, way = leg.goal - hip, l = way.length, whole = leg.thigh + leg.shin
+                let most = whole * mix(0.99, 0.962, smoothstep(leg.swing, 0, 0.12) * (1 - smoothstep(leg.swing, 0.8, 1)))
+                let near = 0.5 * (l + most - ((l - most) * (l - most) + 0.0004).squareRoot())
+                leg.goal = hip + way * (mix(l, near, run) / l)
+            }
             leg.solve()
-            if let v = leg.lowest { leg.anchor = v.place }
+            if let v = leg.lowest { leg.anchor = isRecorded ? leg.grip(v) : v.place }
             // A steep edge can move from heel to toe when the leg is too short.
             if leg.isRough {
                 let gap = clearance(leg).gap
@@ -611,7 +627,7 @@ final class FootPlacement {
         leg.solve()
         let isHeld = leg.isStance && leg.isLocked && held > 0.001 && !leg.isRough
         if isHeld, let v = leg.lowest {
-            var drift = leg.anchor - v.place
+            var drift = leg.anchor - (isRecorded ? leg.grip(v) : v.place)
             drift.y = 0
             let l = drift.length
             leg.drift = l * l > 0.0081 ? Triple() : l > 0.053 ? drift * (0.053 / l) : drift

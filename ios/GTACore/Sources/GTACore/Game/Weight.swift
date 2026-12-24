@@ -37,7 +37,8 @@ public struct Weight: Equatable, Sendable {
         // The first step waits until the body faces the way.
         let goal = hypot(tx, tz), faces = goal > 0.01 ? (tx * sin(heading) - tz * cos(heading)) / goal : 1
         let ready = mix(0.22, 1, smoothstep(faces, -0.2, 0.75))
-        let ahead = along > 0 ? max(1.1, push(speed, runs: runs)) * ready : brake
+        // Who only walks stops with his last step and does not brace himself.
+        let ahead = along > 0 ? max(1.1, push(speed, runs: runs)) * ready : brake * mix(0.68, 1, smoothstep(speed, 1.9, 3.6))
         let need = hypot(along / ahead, across / side), k = min(1, h / max(need, 1e-9))
         return (vx + dx * k, vz + dz * k)
     }

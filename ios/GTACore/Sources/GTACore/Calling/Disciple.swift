@@ -8,12 +8,12 @@ public final class Disciple {
         case simao, andre, tiago, joao
         /// The walk in his file.
         public var clip: String { self == .simao ? "simao-walk-r11" : "walk" }
-        /// How he walks: Simon broad and firm, his brother without anything to notice, James heavy, John light on his feet.
+        /// How he walks: Simon with weight, his brother without anything to notice, James as if he were late, John light on his feet.
         var manner: Manner {
             switch self {
-            case .simao: return .broad
+            case .simao: return .heavy
             case .andre: return .common
-            case .tiago: return .heavy
+            case .tiago: return .hurried
             case .joao: return .cheerful
             }
         }
