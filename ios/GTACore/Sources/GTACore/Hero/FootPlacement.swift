@@ -413,7 +413,7 @@ final class FootPlacement {
     // MARK: The feet of a recorded walk
 
     /// A foot that carries stays where it came down. In the air it goes back to where the recording has it.
-    private func follow(_ leg: Leg, _ step: RecordedGait.Step, _ dt: Double, begins: Bool) {
+    private func follow(_ leg: Leg, _ step: RecordedGait.Step, _ dt: Double, begins: Bool, _ run: Double) {
         let flat = right * step.side - way * step.back + rear * clamp(grade * 0.29, -0.074, 0.074), last = leg.pose
         if step.phase < leg.phase - 0.5 || begins { leg.isReleased = false; leg.early = nil }
         // The body slows down or speeds up while he stands on it: the leg only reaches so far.
@@ -421,7 +421,7 @@ final class FootPlacement {
             var place = leg.plant - origin
             place.y = 0
             // And a foot that stands as steep as this on its toes has nothing left to push with.
-            if place.length < 1, place.dot(rear) > 0.1, place.length > 0.49 || last.pitch < -0.9 { leg.isReleased = true; leg.early = step.phase }
+            if place.length < 1, place.dot(rear) > 0.1, place.length > mix(0.49, 0.66, run) || last.pitch < mix(-0.9, -1.25, run) { leg.isReleased = true; leg.early = step.phase }
         }
         leg.swing = leg.early.map { clamp((step.phase - $0) / max(0.05, 1 - $0)) } ?? step.swing
         if begins {
@@ -444,7 +444,7 @@ final class FootPlacement {
             var place = leg.plant - origin
             place.y = 0
             let l = place.length
-            leg.away = l > 1 ? Triple() : place * min(1, 0.62 / max(0.001, l)) - flat
+            leg.away = l > 1 ? Triple() : place * min(1, mix(0.62, 0.74, run) / max(0.001, l)) - flat
             leg.awayTurn = clamp(turnBetween(angle + step.turn, leg.plantTurn), -0.7, 0.7)
             leg.plant = origin + flat + leg.away
             leg.plantTurn = angle + step.turn + leg.awayTurn
@@ -567,12 +567,12 @@ final class FootPlacement {
             let off = went > 0.1 && went < 9 ? turnBetween(atan2(rear.x, rear.z), atan2(-moved.x, -moved.z)) * smoothstep(went, 0.1, 0.5) : 0
             way = Rotation3(yaw: off).turning(-rear)
         }
-        let steps = gait.map { gait in legs.map { gait.step(isLeft: $0.isLeft, g) } }
+        let steps = gait.map { gait in legs.map { gait.step(isLeft: $0.isLeft) } }
         isRecorded = gait != nil
         if gait != nil, !isWalking { stand(dt, isCarried: isCarried) }
         for (i, leg) in legs.enumerated() {
             if let step = steps?[i] {
-                if isWalking { follow(leg, step, dt, begins: !wasWalking) }
+                if isWalking { follow(leg, step, dt, begins: !wasWalking, gait?.run ?? 0) }
                 if step.phase < leg.phase || !isWalking { leg.lowest = nil; leg.drift = Triple() }
                 leg.retain = 1 - ease((isWalking ? leg.swing : step.swing) / 0.16)
                 leg.phase = step.phase
@@ -592,14 +592,13 @@ final class FootPlacement {
         (wasWalking, hasStood) = (isWalking, true)
         let run = (gait?.run ?? g.run) * weight
         // The hips are lowest in the middle of a contact and highest between two, not as in the clip.
-        if run > 0.0001 {
+        if run > 0.0001, gait == nil {
             let wave = cos(4 * .pi * (legs[1].phase - g.duty * 0.49))
-            // A recorded body runs less crouched.
-            let low = gait == nil ? 0.068 + 0.031 * wave : 0.004 + 0.022 * wave
+            let low = 0.068 + 0.031 * wave
             sink(run * (hipHeight - low - 0.008 * load - middleOfHips))
         }
         if tread > 0 { sink(tread * (hipHeight - 0.032 - middleOfHips)) }
-        if isRecorded, isWalking, tread == 0 { for leg in legs { pushOff(leg, (1 - run) * weight, dt) } }
+        if isRecorded, isWalking, tread == 0 { for leg in legs { pushOff(leg, weight, dt) } }
         let up = rise * (1 - tread) * (gait == nil ? 1 : 1 - weight), slack = isRecorded && isWalking ? mix(0.004, 0.0105, weight * (1 - run)) : rise > 0 ? 0.0012 + 0.0022 * weight : 0.004
         let flex = gait != nil ? up : up - (0.023 * (1 - run) + 0.12 * abs(grade)) * weight * ease((pace - 0.55) / 1.7)
         let required = clamp(requiredOffset(run, most: up, slack: slack), -0.16, up)
