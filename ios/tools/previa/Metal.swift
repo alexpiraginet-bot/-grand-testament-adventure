@@ -7,8 +7,17 @@ import SoftCard
 public typealias CFTimeInterval = Double
 /// The clock of the preview: it moves only when the preview says so.
 public enum Preview {
-    /// What the last frame asked of the card: draw calls and triangles, by pass.
-    nonisolated(unsafe) public static var tally: [String: (calls: Int, triangles: Int)] = [:]
+    /// What the last frame asked of the card, by pass, by the function of the vertices and by what `note` of the app said of the draw.
+    public struct Drawer: Hashable { public let pass, function, shown: String }
+    nonisolated(unsafe) public static var tally: [Drawer: (calls: Int, triangles: Int)] = [:]
+    nonisolated(unsafe) public static var counts = false, shown = ""
+    /// Told at every turn of a frame: the commands begin, a pass begins or ends, all is sent. For the times on the processor.
+    nonisolated(unsafe) public static var lap: ((String) -> Void)?
+    /// The buffers and pictures that exist, with the bytes that they would take on a phone.
+    nonisolated(unsafe) public static var living: [ObjectIdentifier: Int] = [:]
+    private static let door = NSLock()
+    static func born(_ o: AnyObject, _ bytes: Int) { let id = ObjectIdentifier(o); door.withLock { living[id] = bytes } }
+    static func gone(_ id: ObjectIdentifier) { _ = door.withLock { living.removeValue(forKey: id) } }
     nonisolated(unsafe) public static var clock = 0.0
     /// False while the game runs towards the wanted moment: nothing is drawn.
     nonisolated(unsafe) public static var draws = true
@@ -120,19 +129,39 @@ public protocol MTLDevice: AnyObject {
 private struct Refused: LocalizedError { let errorDescription: String? }
 private final class Memory: MTLBuffer {
     var label: String?; let length: Int, bytes: UnsafeMutableRawPointer
-    init(_ n: Int) { length = n; bytes = .allocate(byteCount: max(n, 16), alignment: 256); memset(bytes, 0, max(n, 16)) }
-    deinit { bytes.deallocate() }
+    init(_ n: Int) { length = n; bytes = .allocate(byteCount: max(n, 16), alignment: 256); memset(bytes, 0, max(n, 16)); Preview.born(self, n) }
+    deinit { bytes.deallocate(); Preview.gone(ObjectIdentifier(self)) }
     func contents() -> UnsafeMutableRawPointer { bytes }
 }
 public final class SoftPicture: MTLTexture {
     public var label: String?; public let width, height: Int; let card: UnsafeMutablePointer<SoftTexture>, packed: Bool
+    /// Format, size, layers and levels, for the list of the memory.
+    public let kind: String
     init(_ d: MTLTextureDescriptor) {
         (width, height) = (d.width, d.height)
         packed = d.pixelFormat == .astc_4x4_srgb || d.pixelFormat == .astc_4x4_ldr
         let format = d.pixelFormat == .astc_4x4_srgb ? .rgba8Unorm_srgb : d.pixelFormat == .astc_4x4_ldr ? .rgba8Unorm : d.pixelFormat
         card = soft_texture(format.rawValue, Int32(d.width), Int32(d.height), Int32(d.arrayLength), Int32(d.mipmapLevelCount))
+        kind = "\(d.pixelFormat) \(d.width)×\(d.height)" + (d.arrayLength > 1 ? " ×\(d.arrayLength)" : "") + (d.mipmapLevelCount > 1 ? " com níveis" : "") + (d.sampleCount > 1 ? ", \(d.sampleCount) amostras" : "") + (d.storageMode == .memoryless ? ", sem memória" : "")
+        Preview.born(self, d.storageMode == .memoryless ? 0 : Self.bytes(d))
     }
-    deinit { soft_texture_free(card) }
+    deinit { soft_texture_free(card); Preview.gone(ObjectIdentifier(self)) }
+    /// As the chip keeps it, but for its own padding: 16 bytes for each block of 4 × 4 pixels, or the pixels as they are.
+    private static func bytes(_ d: MTLTextureDescriptor) -> Int {
+        let pixel: Int
+        switch d.pixelFormat {
+        case .rgba32Float: pixel = 16
+        case .rgba16Float: pixel = 8
+        case .r16Float, .rg8Unorm: pixel = 2
+        case .r8Unorm: pixel = 1
+        default: pixel = 4
+        }
+        let isPacked = d.pixelFormat == .astc_4x4_srgb || d.pixelFormat == .astc_4x4_ldr
+        return (0..<d.mipmapLevelCount).reduce(0) { sum, l in
+            let w = max(1, d.width >> l), h = max(1, d.height >> l)
+            return sum + (isPacked ? (w + 3) / 4 * ((h + 3) / 4) * 16 : w * h * pixel)
+        } * d.arrayLength * d.sampleCount
+    }
     public func replace(region r: MTLRegion, mipmapLevel: Int, slice: Int, withBytes b: UnsafeRawPointer, bytesPerRow: Int, bytesPerImage: Int) {
         if packed {
             // The software card has no blocks: they are opened here, with the loss that the chip would show.
@@ -178,7 +207,9 @@ private final class Encoder: MTLRenderCommandEncoder {
             if let to = depth.resolveTexture as? SoftPicture { resolve.append((t, to)) }
         }
     }
+    // While nothing is drawn the encoder does nothing, so that the times are those of the app.
     func setRenderPipelineState(_ s: MTLRenderPipelineState) {
+        guard Preview.draws else { return }
         let p = s as! Pipeline
         drawer = p.vertex?.name ?? ""
         d.vertexFunction = p.vertex?.at ?? -1; d.fragmentFunction = p.fragment?.at ?? -1; d.constants = p.fragment?.bits ?? 0
@@ -191,19 +222,22 @@ private final class Encoder: MTLRenderCommandEncoder {
         withUnsafeMutableBytes(of: &list) { $0.bindMemory(to: UnsafeRawPointer?.self)[i] = p }
     }
     private func copy(_ b: UnsafeRawPointer, _ n: Int) -> UnsafeRawPointer { let m = Memory(n); memcpy(m.bytes, b, n); kept.append(m); return UnsafeRawPointer(m.bytes) }
-    func setVertexBuffer(_ b: MTLBuffer?, offset: Int, index: Int) { put(b.map { UnsafeRawPointer($0.contents() + offset) }, index, &d.vertexBuffers) }
-    func setFragmentBuffer(_ b: MTLBuffer?, offset: Int, index: Int) { put(b.map { UnsafeRawPointer($0.contents() + offset) }, index, &d.fragmentBuffers) }
-    func setVertexBytes(_ b: UnsafeRawPointer, length: Int, index: Int) { put(copy(b, length), index, &d.vertexBuffers) }
-    func setFragmentBytes(_ b: UnsafeRawPointer, length: Int, index: Int) { put(copy(b, length), index, &d.fragmentBuffers) }
-    func setVertexTexture(_ t: MTLTexture?, index: Int) { let card = (t as? SoftPicture)?.card; withUnsafeMutableBytes(of: &d.vertexTextures) { $0.bindMemory(to: UnsafePointer<SoftTexture>?.self)[index] = card.map { UnsafePointer($0) } } }
-    func setFragmentTexture(_ t: MTLTexture?, index: Int) { let card = (t as? SoftPicture)?.card; withUnsafeMutableBytes(of: &d.fragmentTextures) { $0.bindMemory(to: UnsafePointer<SoftTexture>?.self)[index] = card.map { UnsafePointer($0) } } }
+    func setVertexBuffer(_ b: MTLBuffer?, offset: Int, index: Int) { if Preview.draws { put(b.map { UnsafeRawPointer($0.contents() + offset) }, index, &d.vertexBuffers) } }
+    func setFragmentBuffer(_ b: MTLBuffer?, offset: Int, index: Int) { if Preview.draws { put(b.map { UnsafeRawPointer($0.contents() + offset) }, index, &d.fragmentBuffers) } }
+    func setVertexBytes(_ b: UnsafeRawPointer, length: Int, index: Int) { if Preview.draws { put(copy(b, length), index, &d.vertexBuffers) } }
+    func setFragmentBytes(_ b: UnsafeRawPointer, length: Int, index: Int) { if Preview.draws { put(copy(b, length), index, &d.fragmentBuffers) } }
+    func setVertexTexture(_ t: MTLTexture?, index: Int) { guard Preview.draws else { return }; let card = (t as? SoftPicture)?.card; withUnsafeMutableBytes(of: &d.vertexTextures) { $0.bindMemory(to: UnsafePointer<SoftTexture>?.self)[index] = card.map { UnsafePointer($0) } } }
+    func setFragmentTexture(_ t: MTLTexture?, index: Int) { guard Preview.draws else { return }; let card = (t as? SoftPicture)?.card; withUnsafeMutableBytes(of: &d.fragmentTextures) { $0.bindMemory(to: UnsafePointer<SoftTexture>?.self)[index] = card.map { UnsafePointer($0) } } }
     func setCullMode(_ m: MTLCullMode) { d.cull = m.rawValue }
     func setFrontFacing(_ w: MTLWinding) { d.clockwise = w == .clockwise ? 1 : 0 }
     func setViewport(_ v: MTLViewport) {}
     private func draw(_ count: Int, _ start: Int, _ instances: Int, _ indices: UnsafeRawPointer? = nil, wide: Bool = false, _ baseVertex: Int = 0, _ baseInstance: Int = 0) {
         guard Preview.draws else { return }
-        let who = (label ?? "") + " · " + drawer, was = Preview.tally[who] ?? (0, 0)
-        Preview.tally[who] = (was.calls + 1, was.triangles + count / 3 * instances)
+        if Preview.counts {
+            let who = Preview.Drawer(pass: label ?? "", function: drawer, shown: Preview.shown), was = Preview.tally[who] ?? (0, 0)
+            Preview.tally[who] = (was.calls + 1, was.triangles + count / 3 * instances)
+            Preview.shown = ""
+        }
         (d.count, d.start, d.instances, d.indices, d.wideIndices, d.baseVertex, d.baseInstance) = (Int32(count), Int32(start), Int32(instances), indices, wide ? 1 : 0, Int32(baseVertex), Int32(baseInstance))
         soft_draw(&d)
     }
@@ -221,20 +255,21 @@ private final class Encoder: MTLRenderCommandEncoder {
         // -passe NAME keeps the picture of the pass with that label, as 16-bit floats, to see what a mirror saw.
         if Preview.draws, let seen, let label, label == Preview.pass.name { try? seen.bytes.write(to: URL(fileURLWithPath: Preview.pass.path + "-\(seen.width)x\(seen.height).passe")) }
         kept.removeAll()
+        Preview.lap?(label ?? "")
     }
 }
 private final class Blit: MTLBlitCommandEncoder { func generateMipmaps(for t: MTLTexture) { soft_texture_mipmaps((t as! SoftPicture).card) }; func endEncoding() {} }
 private final class Commands: MTLCommandBuffer {
     let error: Error? = nil, gpuStartTime = 0.0, gpuEndTime = 0.0
     private var after: [@Sendable (MTLCommandBuffer) -> Void] = []
-    func makeRenderCommandEncoder(descriptor: MTLRenderPassDescriptor) -> MTLRenderCommandEncoder? { Encoder(descriptor) }
+    func makeRenderCommandEncoder(descriptor: MTLRenderPassDescriptor) -> MTLRenderCommandEncoder? { Preview.lap?("preparo"); return Encoder(descriptor) }
     func makeBlitCommandEncoder() -> MTLBlitCommandEncoder? { Blit() }
     func addCompletedHandler(_ f: @escaping @Sendable (MTLCommandBuffer) -> Void) { after.append(f) }
     func present(_ d: MTLDrawable) {}
-    func commit() { after.forEach { $0(self) } }
+    func commit() { after.forEach { $0(self) }; Preview.lap?("envio") }
     func waitUntilCompleted() {}
 }
-private final class Queue: MTLCommandQueue { func makeCommandBuffer() -> MTLCommandBuffer? { Commands() } }
+private final class Queue: MTLCommandQueue { func makeCommandBuffer() -> MTLCommandBuffer? { Preview.lap?("jogo"); return Commands() } }
 private final class Card: MTLDevice {
     func makeCommandQueue() -> MTLCommandQueue? { Queue() }
     func makeDefaultLibrary() -> MTLLibrary? { Library() }

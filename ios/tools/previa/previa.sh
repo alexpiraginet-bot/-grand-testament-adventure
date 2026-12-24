@@ -6,7 +6,7 @@ if [ "$1" = montar ]; then
   mkdir -p $at/pkg/Sources/{SoftCard/include,Metal,SwiftUI,Previa} $at/imagens
   put() { cmp -s "$1" "$2" || cp "$1" "$2"; }   # keeps the date of what did not change, so that only the rest is compiled
   put $here/Package.swift $at/pkg/Package.swift; put $here/raster.cpp $at/pkg/Sources/SoftCard/raster.cpp; put $here/metal.hpp $at/pkg/Sources/SoftCard/metal.hpp; put $here/raster.h $at/pkg/Sources/SoftCard/include/raster.h
-  put ${FUNCOES:-$at}/functions.h $at/pkg/Sources/SoftCard/functions.h; put $here/Metal.swift $at/pkg/Sources/Metal/Metal.swift; put $here/SwiftUI.swift $at/pkg/Sources/SwiftUI/SwiftUI.swift; put $here/Principal.swift $at/pkg/Sources/Previa/Principal.swift
+  put ${FUNCOES:-$at}/functions.h $at/pkg/Sources/SoftCard/functions.h; put $here/Metal.swift $at/pkg/Sources/Metal/Metal.swift; put $here/SwiftUI.swift $at/pkg/Sources/SwiftUI/SwiftUI.swift; put $here/Principal.swift $at/pkg/Sources/Previa/Principal.swift; put $here/Contagem.swift $at/pkg/Sources/Previa/Contagem.swift
   for f in $ios/App/*.swift; do n=$(basename $f); [ $n = GameView.swift ] && continue
     sed -E 's/^import (MetalKit|Accelerate|CoreGraphics|CryptoKit|ImageIO)$/import Metal/; s/^import (UIKit|AVFoundation|Observation)$/import SwiftUI/; s/^@main$//; s/@objc //; s/#selector\([a-zA-Z]*\)/Selector_/; s/NotificationCenter.default.addObserver\(self.*/_ = 0/
       s/static let isActive = withoutHero/static let isActive = true/; s/= withoutHero \? /= true ? /; s/withoutHero \&\& //' $f > $at/arranjado.swift; put $at/arranjado.swift $at/pkg/Sources/Previa/$n; done

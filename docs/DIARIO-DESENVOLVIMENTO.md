@@ -2134,3 +2134,31 @@ no simulador; app para iPhone montado sem assinatura, 165 MB sem os personagens 
 **O que ela traz:** a primeira versão do andar de gravações contínuas, a saia de linho e as missões revisadas. **Não traz:** a segunda versão do andar, a corrida de gravações, o manto e o cabelo novos.
 
 **Limites:** o simulador público roda sem Jesus e sem os quatro, que são privados. Em iPhone físico, **sem medição**: ninguém instalou o jogo num aparelho ainda. Horas e tokens: **sem medição**.
+
+## 24/12/2026, 16h20 · iPhone em Swift: contagem por grupo, memória e tempo do processador (Claude, ramo `claude/ios-junto`)
+
+Só medição: nada muda para quem joga. A prévia agora diz **quem** gasta os triângulos, e não só em que passagem. O aviso de cada desenho (`note`) só existe na prévia; o app é montado sem ele.
+
+| Lugar, nível alto | Cena | Sombras | Reflexo | Chamadas |
+| --- | --- | --- | --- | --- |
+| rua do mercado | 985 mil | 889 mil | 0 | 679 |
+| a mesma, na chuva | 957 mil | 918 mil | 661 mil | 985 |
+| praia | 506 mil | 445 mil | 332 mil | 308 |
+| noite | 701 mil | 673 mil | 0 | 499 |
+| tarde | 1.298 mil | 944 mil | 0 | 864 |
+| Magdala | 1.198 mil | 909 mil | 0 | 775 |
+| perto da casa | 1.260 mil | 1.228 mil | 0 | 935 |
+| pães | 524 mil | 227 mil | 259 mil | 320 |
+| sinagoga | 1.042 mil | 478 mil | 325 mil | 696 |
+
+A meta do nível alto é 800 mil na cena, 700 chamadas e 250 MB. Seis destes nove lugares passam dos 800 mil, e quatro passam das 700 chamadas.
+
+**Memória, estimada na rua do mercado:** 443 MB no essencial, 602 no alto e 1.062 no ultra, mais uns 375 MB de listas no processador. São os bytes de cada buffer e textura que o app criou, contados como no aparelho (ASTC 4×4).
+
+**Processador deste PC, nível alto, 600 quadros, com outras tarefas rodando:** mediana de 4,1 a 5,6 ms por quadro e 95% entre 7,8 e 9,8 ms, em quatro lugares. Na rua, um quadro em cada sete custa uns 5 ms a mais: os quatro
+discípulos, a mais de 55 m, movem o corpo todos no mesmo quadro.
+
+**Achados:** o capim manda de 43 a 106 mil triângulos por quadro e, nos cinco lugares conferidos (rua, casa, tarde, Magdala e praia), nenhum aparece, porque ali não cresce nada; as folhas das portas são desenhadas todas, vistas ou não;
+um cesto de perto tem 32.590 triângulos; as casas com todas as pedras entram também na sombra, com 12,7 vezes os triângulos das paredes lisas.
+
+**Verificação:** 16 fotos com e sem a contagem, idênticas byte a byte; a da praia só foi tirada com ela. Tipos do app sem erro na montagem final. **Limites:** números deste PC; em iPhone físico, **sem medição**. Horas e tokens: **sem medição**.

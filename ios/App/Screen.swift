@@ -129,6 +129,15 @@ struct Shade {
     }
 }
 
+extension MTLRenderCommandEncoder {
+    /// Says what the next draw shows, for the count of ios/tools/previa. The app itself is built without a word of it.
+    @inline(__always) func note(_ what: @autoclosure () -> String) {
+        #if PREVIA
+        if Preview.counts { Preview.shown = what() }
+        #endif
+    }
+}
+
 /// Builds the pipelines of a renderer.
 struct PipelineMaker {
     let device: MTLDevice, samples: Int

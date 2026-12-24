@@ -143,6 +143,7 @@ final class LivingBodies {
         if let hero, showsHero {
             bind(e, slot: 0)
             if !shadow { textures(e, hero.baseColor, hero.normalMap, hero.roughness) }
+            e.note("Jesus")
             draw(e, isDraped ? cloth[index]?.buffer ?? hero.mesh.vertices : hero.mesh.vertices, hero.mesh.indices, hero.mesh.count)
         }
         for d in called where visible(d.center, 1.3) && (stage != .scene || d.seen > -0.1) {
@@ -153,6 +154,7 @@ final class LivingBodies {
             }
             bind(e, slot: d.slot)
             if !shadow { textures(e, d.body.baseColor, d.body.normalMap, d.body.roughness) }
+            e.note("discípulo")
             draw(e, d.body.mesh.vertices, d.body.mesh.indices, d.body.mesh.count)
             if stage == .scene, d.seen < 1 { e.setRenderPipelineState(look.scene) }
         }
@@ -161,6 +163,7 @@ final class LivingBodies {
         for a in shown {
             bind(e, slot: a.slot)
             if !shadow { textures(e, a.kind.baseColor, a.kind.normalMap, a.kind.roughness) }
+            e.note("animal")
             draw(e, a.kind.mesh.vertices, a.kind.mesh.indices, a.kind.mesh.count)
         }
         let padded = shown.filter { $0.rope != nil && $0.kind.pad != nil }
@@ -176,6 +179,7 @@ final class LivingBodies {
                 e.setVertexBuffer(pad.shades, offset: 0, index: 5)
                 e.setFragmentTexture(pad.picture, index: 0)
             }
+            e.note("animal")
             draw(e, a.rope ?? 0 > 0 ? pads[index]?.buffer ?? pad.vertices : pad.vertices, pad.indices, pad.source.indices.count)
         }
         if !shadow { e.setCullMode(.back) }

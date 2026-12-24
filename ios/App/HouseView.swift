@@ -122,24 +122,25 @@ final class HouseView {
             e.setFragmentTexture(assets.colors, index: 0)
             e.setFragmentTexture(assets.forms, index: 1)
         }
-        func put(_ mesh: HouseAssets.Mesh) {
+        func put(_ mesh: HouseAssets.Mesh, _ what: @autoclosure () -> String) {
             var piece = mesh.piece
+            e.note(what())
             e.setVertexBytes(&piece, length: MemoryLayout<HouseAssets.Piece>.stride, index: 3)
             e.setVertexBuffer(mesh.vertices, offset: 0, index: 0)
             e.drawIndexedPrimitives(type: .triangle, indexCount: mesh.count, indexType: .uint32, indexBuffer: mesh.indices, indexBufferOffset: 0, instanceCount: 1)
         }
         for m in assets.monuments where visible(m.plain.center, m.plain.radius) {
             let away = hypot(Double(m.plain.center.x) - hero.x, Double(m.plain.center.z) - hero.z)
-            if away < (stage.isShadow ? 150 : assets.sectors.reach) { put(away < 60 && !stage.isCoarse ? m.fine : m.plain) }
+            if away < (stage.isShadow ? 150 : assets.sectors.reach) { put(away < 60 && !stage.isCoarse ? m.fine : m.plain, "muro") }
         }
-        if stage != .mirror, let blanket, hypot(Double(blanket.center.x) - hero.x, Double(blanket.center.z) - hero.z) < 24, visible(blanket.center, blanket.radius) { put(blanket) }
+        if stage != .mirror, let blanket, hypot(Double(blanket.center.x) - hero.x, Double(blanket.center.z) - hero.z) < 24, visible(blanket.center, blanket.radius) { put(blanket, "manta") }
         for (i, b) in assets.sectors.blocks.enumerated() {
             guard let level = b.detail, !stage.isShadow || level != .far else { continue }
             func own(_ d: HouseDetail) -> HouseAssets.Mesh? { walls[.init(block: i, detail: d)] }
             // One of the two is always there; the other may still be in the making.
             let mesh = level == .far ? assets.outlines[i] : level == .fine && !stage.isCoarse ? own(.fine) ?? own(.plain) ?? assets.outlines[i] : own(.plain) ?? own(.fine) ?? assets.outlines[i]
             guard let mesh, visible(mesh.center, mesh.radius) else { continue }
-            put(mesh)
+            put(mesh, "casa/\(level)")
         }
     }
 }

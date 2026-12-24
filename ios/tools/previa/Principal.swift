@@ -45,8 +45,12 @@ import SwiftUI
         var peso: Bool?
         /// Seconds between two steps of the game, for slow motion.
         var passo: Double?
-        /// Says how many triangles and draw calls the last picture took, by pass and by the object that drew them.
+        /// Says how many triangles and draw calls the last picture took, by pass and by what they show, and keeps the whole list in NAME.conta.json.
         var contar: Bool?
+        /// Says what is in the memory of the card and of the processor once the place is open. The size of the picture counts: take that of a phone.
+        var memoria: Bool?
+        /// Times so many frames on the processor, after `segundos` and with nothing drawn, before the pictures.
+        var medir: Int?
     }
 
     /// Where the camera of the film is, on a smooth way through its marks.
@@ -164,7 +168,7 @@ import SwiftUI
             for i in 0..<n {
                 Preview.clock += step
                 Preview.draws = i == n - 1
-                if i == n - 1 { Preview.tally = [:] }
+                if i == n - 1 { Preview.tally = [:]; Preview.counts = shot.contar == true }
                 if i == n - 1 && k > 0 { filmed = Double(k) * (shot.intervalo ?? 0.5) }
                 if let walk = shot.andar { model.input.moveX = walk[0]; model.input.moveY = walk[1] }
                 let clock = k == 0 ? Double(i - n) * step : Double(k - 1) * (shot.intervalo ?? 0.5) + Double(i) * step
@@ -178,6 +182,19 @@ import SwiftUI
                 view.delegate?.draw(in: view)
             }
         }
+        if let many = shot.medir {
+            Preview.draws = false
+            let meter = Meter()
+            for i in 0..<many + max(1, Int((shot.segundos ?? 1) * 60)) {
+                Preview.clock += 1.0 / 60
+                if let walk = shot.andar { model.input.moveX = walk[0]; model.input.moveY = walk[1] }
+                if let turn = shot.olhar { model.input.lookX = turn[0] / 60; model.input.lookY = turn[1] / 60 }
+                if i == max(1, Int((shot.segundos ?? 1) * 60)) { meter.begin() }
+                meter.frame { view.delegate?.draw(in: view) }
+            }
+            for line in meter.end(to: out + "/" + shot.nome + ".tempos.json") { say(line) }
+            say("gente na rua \(model.game?.people?.drawn.count ?? 0), na cena \(model.game?.stage?.people.count ?? 0)")
+        }
         for k in 0..<frames {
             filmed = k == 0 ? 0 : Double(k - 1) * (shot.intervalo ?? 0.5)
             run(k, k == 0 ? shot.segundos ?? 1 : shot.intervalo ?? 0.5)
@@ -189,7 +206,8 @@ import SwiftUI
             }
             say("\(shot.nome) \(k): \(picture.width)×\(picture.height) · \(model.hud.objective) · \(model.hud.action ?? "sem ação") · \(model.hud.line?.texto ?? model.hud.narrative)")
         }
-        if shot.contar == true { for (pass, sum) in Preview.tally.sorted(by: { $0.value.triangles > $1.value.triangles }) { say("quadro: \(pass.isEmpty ? "sem nome" : pass): \(sum.calls) chamadas, \(sum.triangles) triângulos") } }
+        if shot.contar == true { for line in Count.lines(Preview.tally, to: out + "/" + shot.nome + ".conta.json") { say(line) } }
+        if shot.memoria == true { for line in Ledger.lines(["modelo": model, "desenho": renderer], to: out + "/" + shot.nome + ".memoria.json") { say(line) } }
         _ = renderer
     }
 }

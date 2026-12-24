@@ -157,6 +157,7 @@ final class RegionView {
         e.setVertexBytes(&piece, length: MemoryLayout<Village.Piece>.stride, index: 3)
         e.setVertexBuffer(buffer, offset: cloth, index: 0)
         e.setVertexBuffer(buffer, offset: instance, index: 2)
+        e.note("vela")
         e.drawIndexedPrimitives(type: .triangle, indexCount: assets.sail.count, indexType: .uint16, indexBuffer: assets.sail.indices, indexBufferOffset: 0, instanceCount: 1)
     }
 }

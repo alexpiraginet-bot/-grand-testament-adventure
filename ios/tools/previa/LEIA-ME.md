@@ -10,6 +10,7 @@ mudança; o que falta no Linux é trocado por versões simples. É uma **prova d
 | `raster.cpp`, `raster.h` | placa de vídeo em software: triângulos, profundidade, mistura, MSAA, sombras |
 | `Metal.swift`, `SwiftUI.swift` | as partes de Metal, UIKit e SwiftUI que o app usa |
 | `Principal.swift` | abre o jogo, segue um pedido em JSON e grava as fotos |
+| `Contagem.swift` | conta triângulos e chamadas, lista a memória e mede o tempo do processador |
 | `previa.sh` | monta e roda no WSL |
 
 ## Uso
@@ -36,6 +37,9 @@ Exemplo de pedido:
 | `presa` | as marcas da câmera acompanham o personagem |
 | `dele` | com `presa`: as marcas são medidas à direita e à frente dele, no rumo em que estava na primeira foto |
 | `PREVIA_MAOS=3` | usa só três núcleos, para filmar várias tomadas ao mesmo tempo |
+| `contar` | triângulos e chamadas de cada passagem e de cada grupo (gente, casas, plantas...), também em `NOME.conta.json` |
+| `memoria` | cada buffer e textura que o app criou, com os bytes que teria no aparelho, em `NOME.memoria.json`; leva uns 3 minutos |
+| `medir` | tempo do processador em tantos quadros, sem desenhar: mediana, 95% e pior, em `NOME.tempos.json` |
 
 ## O que ela não prova
 

@@ -115,6 +115,7 @@ final class CrowdPainter {
                     e.setFragmentTexture(isBody ? figure.orm : assets.blank, index: 3)
                 }
                 e.setVertexBuffer(surface.vertices, offset: 0, index: 0)
+                e.note("gente/\(p.level)")
                 e.drawIndexedPrimitives(type: .triangle, indexCount: surface.count, indexType: .uint32, indexBuffer: surface.indices,
                                         indexBufferOffset: 0, instanceCount: 1)
             }

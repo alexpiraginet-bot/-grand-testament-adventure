@@ -154,6 +154,7 @@ struct Village {
     func encode(_ d: Draw, _ e: MTLRenderCommandEncoder, instances count: Int? = nil, first: Int = 0) {
         var piece = UInt32(d.piece)
         e.setVertexBytes(&piece, length: 4, index: 4)
+        e.note("peça/" + (d.chunk.name.isEmpty ? "material \(d.chunk.material)" : d.chunk.name))
         e.drawIndexedPrimitives(type: .triangle, indexCount: d.chunk.indexCount, indexType: .uint16, indexBuffer: indices,
                                 indexBufferOffset: d.chunk.indexStart * 2, instanceCount: count ?? d.instances,
                                 baseVertex: 0, baseInstance: count == nil ? d.baseInstance : first)
