@@ -38,8 +38,9 @@ final class DressingTests: XCTestCase {
         for (shape, list) in dressing.lists where shape.name.hasPrefix("Mesa de pescados") && !shape.moves {
             for i in list {
                 let p = Vec2(Double(i.x), Double(i.z)), gap = Double(i.y) - world.terrain.heightAt(p)
-                let basket = baskets.contains { distance($0, p) < 0.05 }
-                XCTAssertTrue(gap < 0.1 || gap > 0.45 || basket, "peixe no ar em \(p.x), \(p.z): \(gap)")
+                // In a basket, or on a low table where people eat.
+                let basket = baskets.contains { distance($0, p) < 0.05 }, table = dressing.solids.contains { abs($0.top - Double(i.y)) < 0.03 && reaches($0, p) }
+                XCTAssertTrue(gap < 0.1 || gap > 0.45 || basket || table, "peixe no ar em \(p.x), \(p.z): \(gap)")
             }
         }
     }
