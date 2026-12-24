@@ -62,7 +62,7 @@ struct FootPath {
     }
 }
 /// How far the ankle moves back when the foot rolls over its heel or its ball.
-private func heelRoll(_ pitch: Double) -> Double { 0.102 * sin(pitch) + (pitch > 0 ? 0.052 : -0.137) * (1 - cos(pitch)) }
+func heelRoll(_ pitch: Double) -> Double { 0.102 * sin(pitch) + (pitch > 0 ? 0.052 : -0.137) * (1 - cos(pitch)) }
 
 /// The way between a pier and the helm: eight points in the world, `phase` counting the spans between them.
 public struct BoardingSteps {
@@ -165,7 +165,8 @@ final class FootPlacement {
         fileprivate var base: Triple
         fileprivate let shoe: Rotation3, tip: Rotation3
         /// Lowest vertices of a coarse grid, and of a fine one for edges.
-        fileprivate let coarse, fine: [SoleVertex]
+        fileprivate let coarse: [SoleVertex]
+        let fine: [SoleVertex]
         fileprivate var pose, brake: Contact
         fileprivate var isSecond = false, duty = 1.0, phase = -1.0, retain = 0.0
         fileprivate var goal = Triple(), pole = Triple(), targetAnkle = Rotation3(), targetToe = Rotation3()
@@ -173,6 +174,13 @@ final class FootPlacement {
         fileprivate var lowest: SoleVertex?, anchor = Triple(), drift = Triple()
         fileprivate var floor = 0.0, gx = 0.0, gz = 0.0, isRough = false
         fileprivate(set) var isStance = false
+        /// For a recorded walk. How far the foot is from where the recording has it, in the axes of the world, radians to the left; how
+        /// much of that the swing has given back; what is left of an attitude from before the walk began.
+        fileprivate var away = Triple(), awayTurn = 0.0, given = 1.0, left = Contact(), plantTurn = 0.0, isReleased = false
+        /// When it had to leave the ground before its time, because the body was already too far ahead.
+        fileprivate var early: Double?, swing = 0.0
+        /// Where it stands, from the point under the body, and its turn in the world. A step to a better place goes from 0 to 1.
+        fileprivate var spot = Triple(), spotTurn = 0.0, step = 1.0, seconds = 0.3, from = (Triple(), 0.0, Contact())
 
         fileprivate init?(_ rig: Rig, isLeft: Bool, _ soles: [SoleVertex], home: Placement) {
             let side = isLeft ? "Left" : "Right"
@@ -207,6 +215,12 @@ final class FootPlacement {
             coarse = low.map(\.0)
             fine = dense.map(\.0)
         }
+        /// Where a vertex would be if only the foot moved it. On some sandals the shin has a part in it, and pulled the foot along with every step.
+        fileprivate func grip(_ v: SoleVertex) -> Triple {
+            var p = Triple(), sum = 0.0
+            for part in v.parts where part.joint === ankle || part.joint === toe { p += part.joint.world.point(part.point) * part.weight; sum += part.weight }
+            return sum > 0 ? p * (1 / sum) : v.place
+        }
         fileprivate func turn(_ node: Joint, along tip: Joint, to target: Triple) {
             let away = node.parent!.world.turn.inverse, now = node.turn.turning(tip.position.unit).unit
             node.turnBy(Rotation3(from: now, to: away.turning((target - node.world.position).unit)))
@@ -233,8 +247,11 @@ final class FootPlacement {
     /// How far the hips may go above the clip, as long as both legs reach the ground: with it they carry him straight.
     private let rise: Double
     private var saved: [(Joint, Rotation3)]
-    private var pace = 0.0, pelvis = 0.0, grade = 0.0, braking = 1.0, restart = 1.0, isActive = false
+    private(set) var grade = 0.0
+    private var pace = 0.0, pelvis = 0.0, braking = 1.0, restart = 1.0, isActive = false
     private var origin = Triple(), yaw = Rotation3(), right = Triple.right, rear = Triple.back
+    /// To the left, and whether he went on foot in the frame before.
+    private var angle = 0.0, wasWalking = false, hasStood = false, isRecorded = false
 
     /// On the standing pose, with a refreshed rig.
     init?(_ rig: Rig, soles: [SoleVertex], bearing: Bearing = .recorded, ground: @escaping Ground) {
@@ -255,6 +272,9 @@ final class FootPlacement {
 
     /// Playback rate of the walk, slower or faster with the slope under him.
     func rate(_ speed: Double, load: Double) -> Double { cadence(speed, grade: grade, load: load) }
+
+    /// The foot that is farther back, or has less to do, takes the first step.
+    var leadsWithLeft: Bool { legs[0].pose.z + 6 * legs[0].pose.lift >= legs[1].pose.z + 6 * legs[1].pose.lift }
 
     func restore() {
         guard isActive else { return }
@@ -299,10 +319,14 @@ final class FootPlacement {
     private func requiredOffset(_ run: Double, most: Double = 0, slack: Double = 0.004) -> Double {
         var offset = most
         for leg in legs {
-            let hip = leg.hip.world.position, g = leg.goal, whole = leg.thigh + leg.shin - slack - 0.007 * run
+            let hip = leg.hip.world.position, g = leg.goal, whole = leg.thigh + leg.shin - slack - (isRecorded ? 0.013 : 0.007) * run
             let dx = hip.x - g.x, dz = hip.z - g.z
             let drop = max(0, whole * whole - dx * dx - dz * dz).squareRoot()
-            offset = min(offset, g.y + drop - hip.y + min(0.10, leg.pose.lift * (3 - 1.9 * run)))
+            // A recorded leg asks for its room before it lands, so that the hips do not drop with the strike.
+            let free = isRecorded ? 1 - ease((leg.swing - 0.35) / 0.5) : 1
+            // Whoever runs flies over it: a leg in the air does not pull him down until it is about to land.
+            let flies = isRecorded && !leg.isStance ? 0.2 * run * (1 - ease((leg.swing - 0.4) / 0.5)) : 0
+            offset = min(offset, g.y + drop - hip.y + min(0.10, leg.pose.lift * (3 - 1.9 * run)) * free + flies)
         }
         return offset
     }
@@ -384,6 +408,108 @@ final class FootPlacement {
         leg.isStance = path.isStance
     }
 
+    // MARK: The feet of a recorded walk
+
+    /// A foot that carries stays where it came down. In the air it goes back to where the recording has it.
+    private func follow(_ leg: Leg, _ step: RecordedGait.Step, _ dt: Double, begins: Bool) {
+        let flat = right * step.side + rear * (step.back + clamp(grade * 0.29, -0.074, 0.074)), last = leg.pose
+        if step.phase < leg.phase - 0.5 || begins { leg.isReleased = false; leg.early = nil }
+        // The body slows down or speeds up while he stands on it: the leg only reaches so far.
+        if leg.isLocked, step.isDown, !leg.isReleased {
+            var place = leg.plant - origin
+            place.y = 0
+            if place.length > 0.56, place.length < 1, place.dot(rear) > 0 { leg.isReleased = true; leg.early = step.phase }
+        }
+        leg.swing = leg.early.map { clamp((step.phase - $0) / max(0.05, 1 - $0)) } ?? step.swing
+        if begins {
+            leg.away = leg.spot - flat - rear * step.roll
+            leg.awayTurn = turnBetween(angle + step.turn, leg.spotTurn)
+            leg.left = Contact(pitch: last.pitch - step.pitch, toe: last.toe - step.toes, lift: last.lift - step.lift)
+            leg.given = ease(step.swing / 0.85)
+            leg.swing = step.swing
+            leg.isLocked = false
+            if !hasStood { (leg.away, leg.awayTurn, leg.left) = (Triple(), 0, Contact()) }
+        }
+        leg.isStance = step.isDown && !leg.isReleased
+        if leg.isStance {
+            if !leg.isLocked {
+                leg.plant = origin + flat + leg.away
+                leg.plantTurn = angle + step.turn + leg.awayTurn
+                leg.isLocked = true
+            }
+            // It gives way where the leg ends, and stays behind when the body is somewhere else at once.
+            var place = leg.plant - origin
+            place.y = 0
+            let l = place.length
+            leg.away = l > 1 ? Triple() : place * min(1, 0.62 / max(0.001, l)) - flat
+            leg.awayTurn = clamp(turnBetween(angle + step.turn, leg.plantTurn), -0.7, 0.7)
+            leg.plant = origin + flat + leg.away
+            leg.plantTurn = angle + step.turn + leg.awayTurn
+            leg.given = 0
+        } else {
+            if leg.isLocked { leg.isReleased = true }
+            leg.isLocked = false
+            let share = ease(leg.swing / 0.85), rest = leg.given < 1 ? clamp((1 - share) / (1 - leg.given)) : 0
+            leg.away *= rest
+            leg.awayTurn *= rest
+            leg.given = max(leg.given, share)
+        }
+        let fade = exp(-11 * dt)
+        leg.left = Contact(pitch: leg.left.pitch * fade, toe: leg.left.toe * fade, lift: leg.left.lift * fade)
+        leg.spot = flat + leg.away + rear * step.roll
+        leg.spotTurn = angle + step.turn + leg.awayTurn
+        leg.pose = Contact(x: leg.spot.dot(right), z: leg.spot.dot(rear), pitch: step.pitch + leg.left.pitch, toe: step.toes + leg.left.toe,
+                           lift: max(0, step.lift + leg.left.lift, leg.early == nil ? 0 : 0.05 * sin(.pi * leg.swing)))
+        leg.step = 1
+    }
+
+    /// Nobody slides into his stance: one foot after the other steps to it, and also when he turns on the spot.
+    private func stand(_ dt: Double, isCarried: Bool) {
+        func goal(_ leg: Leg) -> Triple { right * leg.base.x + rear * leg.base.z }
+        func need(_ leg: Leg) -> Double {
+            // A foot that is still in the air comes down before the other one leaves the ground.
+            if leg.pose.lift > 0.004 { return 1 + leg.pose.lift }
+            return leg.spot.distance(to: goal(leg)) + 0.16 * abs(turnBetween(angle, leg.spotTurn)) + (abs(leg.pose.pitch) > 0.12 ? 0.06 : 0)
+        }
+        for leg in legs {
+            // What held the sole in its place goes with him into the stance.
+            if wasWalking, leg.isStance { leg.spot += Triple(leg.drift.x, 0, leg.drift.z) * leg.retain }
+            leg.isLocked = false
+            leg.isReleased = false
+            if isCarried || !hasStood {
+                // What carries him takes his feet along.
+                let share = hasStood ? 1 - exp(-12 * dt) : 1
+                leg.spot = leg.spot.mixed(with: goal(leg), share)
+                leg.spotTurn += turnBetween(leg.spotTurn, angle) * share
+                leg.pose.lift *= 1 - share; leg.pose.pitch *= 1 - share; leg.pose.toe *= 1 - share
+                leg.step = 1
+            } else if leg.step < 1 {
+                leg.step = min(1, leg.step + dt / leg.seconds)
+                let t = leg.step, u = ease(t), way = leg.from.0.distance(to: goal(leg)), arch = sin(.pi * t)
+                leg.spot = leg.from.0.mixed(with: goal(leg), u)
+                leg.spotTurn = leg.from.1 + turnBetween(leg.from.1, angle) * u
+                leg.pose.lift = leg.from.2.lift * (1 - u) + min(0.05, 0.018 + way * 0.12) * arch
+                leg.pose.pitch = leg.from.2.pitch * (1 - u) - min(0.3, way) * 0.9 * sin(.pi * min(1, t * 1.25))
+                leg.pose.toe = leg.from.2.toe * (1 - u)
+            }
+        }
+        hasStood = true
+        // The next foot leaves when the first is almost down.
+        if !isCarried, legs.allSatisfy({ $0.step > 0.85 }), let leg = legs.filter({ $0.step >= 1 }).max(by: { need($0) < need($1) }), need(leg) > 0.055 {
+            leg.from = (leg.spot, leg.spotTurn, leg.pose)
+            leg.seconds = clamp(0.22 + 0.4 * leg.spot.distance(to: goal(leg)), 0.24, 0.38)
+            leg.step = 0
+        }
+        for leg in legs {
+            // Never farther round than a hip turns.
+            let round = turnBetween(angle, leg.spotTurn)
+            if abs(round) > 0.8 { leg.spotTurn = angle + clamp(round, -0.8, 0.8) }
+            leg.pose.x = leg.spot.dot(right)
+            leg.pose.z = leg.spot.dot(rear)
+            leg.isStance = leg.step >= 1 && leg.pose.lift < 0.004
+        }
+    }
+
     private func board(_ leg: Leg, _ steps: BoardingSteps, _ w: Double) {
         let s = steps.tread(sign: leg.sign), gx = -s.normal.x / s.normal.y, gz = -s.normal.z / s.normal.y
         // The middle of the sandal is 66 mm ahead of the ankle.
@@ -413,7 +539,8 @@ final class FootPlacement {
     private var middleOfHips: Double { (legs[0].hip.world.position.y + legs[1].hip.world.position.y) * 0.5 - origin.y }
 
     /// `weight` 1 walks, 0 stands. `clock` is the time in the clip.
-    func apply(_ speed: Double, _ dt: Double, weight: Double, clock: Double, load: Double, boarding: BoardingSteps?) {
+    /// With `gait` the feet go as it was recorded. `isCarried` when something else than the ground moves him.
+    func apply(_ speed: Double, _ dt: Double, weight: Double, clock: Double, load: Double, boarding: BoardingSteps?, gait: RecordedGait? = nil, isCarried: Bool = false) {
         for i in saved.indices { saved[i].1 = saved[i].0.turn }
         isActive = true
         rig.root.refresh()
@@ -424,42 +551,57 @@ final class FootPlacement {
         let isWalking = speed > 0.06
         pass(speed, dt)
         let g = GaitFrame(pace, grade: grade, load: load), tread = boarding?.weight ?? 0
-        for leg in legs {
+        angle = atan2(rear.x, rear.z)
+        let steps = gait.map { gait in legs.map { gait.step(isLeft: $0.isLeft, g) } }
+        isRecorded = gait != nil
+        if gait != nil, !isWalking { stand(dt, isCarried: isCarried) }
+        for (i, leg) in legs.enumerated() {
+            if let step = steps?[i] {
+                if isWalking { follow(leg, step, dt, begins: !wasWalking) }
+                if step.phase < leg.phase || !isWalking { leg.lowest = nil; leg.drift = Triple() }
+                leg.retain = 1 - ease((isWalking ? leg.swing : step.swing) / 0.16)
+                leg.phase = step.phase
+                aim(leg, boarding, tread, facing: Rotation3(yaw: leg.spotTurn))
+                leg.pole = yaw.turning(isWalking ? step.knee : Triple(leg.sign * 0.16, 0, -1))
+                continue
+            }
             let path = FootPath(clock, isLeft: leg.isLeft, g, release: leg.duty)
             leg.duty = !isWalking || weight < 0.86 || path.phase > 0.8 ? 1 : min(leg.duty, g.duty)
             if isWalking { stride(leg, path, speed, dt, weight) } else { settle(leg) }
             if path.phase < leg.phase || !isWalking { leg.lowest = nil; leg.drift = Triple() }
             leg.retain = 1 - ease(path.swing / 0.16)
             leg.phase = path.phase
-            leg.goal = origin + right * leg.pose.x + rear * leg.pose.z
-            var tilt = feel(leg)
-            if tread > 0, let boarding { board(leg, boarding, tread); tilt = Self.tilt(leg) }
-            leg.goal.y = leg.floor + 0.103 + leg.pose.lift + max(leg.pose.pitch * 0.05, -leg.pose.pitch * 0.103)
-            // The ball stays down while the heel rises, then the toes flex freely.
-            let local = tilt * yaw * .aroundZ(leg.sign * 0.047)
-            leg.targetAnkle = local * .aroundX(0.1396 + leg.pose.pitch) * leg.shoe
-            leg.targetToe = local * .aroundX(0.0698 + leg.pose.toe) * leg.tip
+            aim(leg, boarding, tread, facing: yaw)
             leg.pole = yaw.turning(Triple(leg.sign * 0.16, 0, -1))
         }
-        let run = g.run * weight
+        (wasWalking, hasStood) = (isWalking, true)
+        let run = (gait?.run ?? g.run) * weight
         // The hips are lowest in the middle of a contact and highest between two, not as in the clip.
         if run > 0.0001 {
             let wave = cos(4 * .pi * (legs[1].phase - g.duty * 0.49))
-            sink(run * (hipHeight - 0.068 - 0.031 * wave - 0.008 * load - middleOfHips))
+            // A recorded body runs less crouched.
+            sink(run * (hipHeight - (gait == nil ? 0.068 : 0.052) - 0.031 * wave - 0.008 * load - middleOfHips))
         }
         if tread > 0 { sink(tread * (hipHeight - 0.032 - middleOfHips)) }
-        let up = rise * (1 - tread), slack = rise > 0 ? 0.0012 + 0.0022 * weight : 0.004
-        let flex = up - (0.023 * (1 - run) + 0.12 * abs(grade)) * weight * ease((pace - 0.55) / 1.7)
+        let up = rise * (1 - tread) * (gait == nil ? 1 : 1 - weight), slack = rise > 0 ? 0.0012 + 0.0022 * weight : 0.004
+        let flex = gait != nil ? up : up - (0.023 * (1 - run) + 0.12 * abs(grade)) * weight * ease((pace - 0.55) / 1.7)
         let required = clamp(requiredOffset(run, most: up, slack: slack), -0.16, up)
         pelvis.approach(min(required, flex), 13, dt)
         pelvis = min(required, pelvis)
         sink(pelvis)
-        for leg in legs { plant(leg, run) }
+        for leg in legs { plant(leg, gait == nil ? run : 1) }
         let extra = clamp(requiredOffset(run, slack: slack), min(0, -0.16 - pelvis), 0)
         if extra < -0.0001 { pelvis += extra; sink(extra) }
         for leg in legs {
+            if gait != nil, run > 0.001, !leg.isStance {
+                // His leg behind and ahead of him stays a little bent.
+                let hip = leg.hip.world.position, way = leg.goal - hip, l = way.length, whole = leg.thigh + leg.shin
+                let most = whole * mix(0.99, 0.962, smoothstep(leg.swing, 0, 0.12) * (1 - smoothstep(leg.swing, 0.8, 1)))
+                let near = 0.5 * (l + most - ((l - most) * (l - most) + 0.0004).squareRoot())
+                leg.goal = hip + way * (mix(l, near, run) / l)
+            }
             leg.solve()
-            if let v = leg.lowest { leg.anchor = v.place }
+            if let v = leg.lowest { leg.anchor = isRecorded ? leg.grip(v) : v.place }
             // A steep edge can move from heel to toe when the leg is too short.
             if leg.isRough {
                 let gap = clearance(leg).gap
@@ -468,12 +610,24 @@ final class FootPlacement {
         }
     }
 
+    /// Where the ankle goes and how foot and toes lie, on the ground that is there.
+    private func aim(_ leg: Leg, _ boarding: BoardingSteps?, _ tread: Double, facing: Rotation3) {
+        leg.goal = origin + right * leg.pose.x + rear * leg.pose.z
+        var tilt = feel(leg)
+        if tread > 0, let boarding { board(leg, boarding, tread); tilt = Self.tilt(leg) }
+        leg.goal.y = leg.floor + 0.103 + leg.pose.lift + max(leg.pose.pitch * 0.05, -leg.pose.pitch * 0.103)
+        // The ball stays down while the heel rises, then the toes flex freely.
+        let local = tilt * facing * .aroundZ(leg.sign * 0.047)
+        leg.targetAnkle = local * .aroundX(0.1396 + leg.pose.pitch) * leg.shoe
+        leg.targetToe = local * .aroundX(0.0698 + leg.pose.toe) * leg.tip
+    }
+
     /// First solution, then what the real sole says about it: its gap to the ground, and how far its lowest point has slid.
-    private func plant(_ leg: Leg, _ run: Double) {
+    private func plant(_ leg: Leg, _ held: Double) {
         leg.solve()
-        let isHeld = leg.isStance && leg.isLocked && run > 0.001 && !leg.isRough
+        let isHeld = leg.isStance && leg.isLocked && held > 0.001 && !leg.isRough
         if isHeld, let v = leg.lowest {
-            var drift = leg.anchor - v.place
+            var drift = leg.anchor - (isRecorded ? leg.grip(v) : v.place)
             drift.y = 0
             let l = drift.length
             leg.drift = l * l > 0.0081 ? Triple() : l > 0.053 ? drift * (0.053 / l) : drift
@@ -481,8 +635,8 @@ final class FootPlacement {
         let low = clearance(leg)
         leg.lowest = isHeld ? low.vertex : nil
         leg.goal.y = leg.ankle.world.position.y + clamp(leg.pose.lift + 0.001 - low.gap, -0.065, leg.isRough ? 0.20 : 0.06)
-        if leg.retain != 0 && run != 0 && !leg.isRough {
-            let dx = leg.drift.x * leg.retain * run, dz = leg.drift.z * leg.retain * run
+        if leg.retain != 0 && held != 0 && !leg.isRough {
+            let dx = leg.drift.x * leg.retain * held, dz = leg.drift.z * leg.retain * held
             leg.goal += Triple(dx, dx * leg.gx + dz * leg.gz, dz)
         }
     }

@@ -197,6 +197,10 @@ public struct Stride: Sendable {
     private var bend = 0.0
     /// The walks of the manner, looked up once.
     private var steps: [WalkLibrary.Walk] = []
+    /// How fast one recorded walk passes into the next when the speed changes, per second; 0 at once. Somebody who starts quickly would
+    /// otherwise cross from one to the other within three pictures.
+    public var easing = 0.0
+    private var hasWalked = false
 
     public init(_ manner: Manner, phase: Double = 0) { (self.manner, self.phase) = (manner, phase - floor(phase)) }
 
@@ -221,15 +225,23 @@ public struct Stride: Sendable {
         swing = Float(clamp(v * seconds / own, 0, 1.35))
         other = mix(a.other, b.other, k)
         bend.approach(clamp(turning * time, -1.1, 1.1), 7, dt)
-        let wa = Float(1 - k), wb = Float(k), turn = Float(bend)
+        let wa = Float(1 - k), wb = Float(k), turn = Float(bend), before = easing > 0 ? curves : []
         for c in 0..<curves.count {
             var sum = a.mean[c] * wa + a.bend[c] * (turn * wa) + a.bySpeed[c] * da
             if wb > 0 { sum = sum + b.mean[c] * wb + b.bend[c] * (turn * wb) + b.bySpeed[c] * db }
             curves[c] = sum
         }
+        if easing > 0 {
+            let share = Float(1 - exp(-easing * dt))
+            if hasWalked { for c in 0..<curves.count { curves[c] = before[c] * (1 - share) + curves[c] * share } }
+            hasWalked = true
+        }
         phase += moved.map { length > 0.05 ? $0 / length : 0 } ?? dt / max(0.3, time)
         phase -= floor(phase)
     }
+
+    /// The body in the middle of all that moves: how somebody of that manner holds himself while he walks.
+    public var middle: WalkPose { WalkPose { Double(curves[$0].mean) } }
 
     /// The body at the present phase, or `later` parts of a stride from it.
     public func pose(later: Double = 0) -> WalkPose {

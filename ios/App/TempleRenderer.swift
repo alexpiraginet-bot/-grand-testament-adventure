@@ -10,10 +10,10 @@ final class TempleAssets: @unchecked Sendable {
     let sky, around: MTLTexture
     let light: TempleLight
     let people: PeopleAssets
-    let hero: HeroAssets?
+    let hero: HeroAssets?, walks: WalkLibrary
 
     init(_ file: SceneryFile, _ galilee: SceneAssets) throws {
-        (device, queue, settings, people, hero) = (galilee.device, galilee.queue, galilee.settings, galilee.people, galilee.hero)
+        (device, queue, settings, people, hero, walks) = (galilee.device, galilee.queue, galilee.settings, galilee.people, galilee.hero, galilee.walks)
         let device = device, images = TextureLoader(device: device, queue: queue)
         court = try Village(file, images: images, halfTextures: settings.tier == .essencial) { bytes in
             guard let start = bytes.baseAddress, let b = device.makeBuffer(bytes: start, length: bytes.count, options: .storageModeShared)

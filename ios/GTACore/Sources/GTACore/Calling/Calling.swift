@@ -40,12 +40,12 @@ public final class Calling {
     }
 
     /// Gives one of them his body.
-    func add(_ name: Disciple.Name, _ model: SkinnedModel, terrain: Terrain) {
+    func add(_ name: Disciple.Name, _ model: SkinnedModel, walks: WalkLibrary? = nil, terrain: Terrain) {
         var wake = SwimWake(terrain) { [ground] in lakeSurface($0, $1, time: $2, depth: -terrain.heightAt($0, $1), chop: ground.chop()) }
         wake.strike = { [unowned self] in self.strike($0, $1, $2, $3) }
         let ground = ground, deck = boat.deck
         weak var own: Disciple?
-        guard let friend = Disciple(name, model, wake: wake, ground: { x, z in
+        guard let friend = Disciple(name, model, walks: walks, wake: wake, ground: { x, z in
             guard let own else { return 0 }
             // In the boat and in the air his soles follow him, not the bed below.
             if own.leap != nil || own.duty == .working && (name == .tiago || name == .joao) { return own.y }
