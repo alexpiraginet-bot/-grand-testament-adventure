@@ -136,7 +136,7 @@ struct FrameState {
         coverShadow = try make.shadow("coverShadow")
         cover = GroundCover(assets.coverField, plantRange: assets.settings.plantRange, dryRange: assets.settings.dryRange)
         living = try LivingBodies(device, hero: assets.hero, friends: assets.friends, animals: assets.animals, look: .init(
-            scene: make.scene("skinnedVertex", "heroFragment"), shadow: make.shadow("skinnedShadow"), mirror: make.mirror("skinnedVertex", "heroFragment"),
+            scene: make.scene("skinnedVertex", "heroFragment"), leaving: make.scene("skinnedVertex", "heroFragment", cutout: true), shadow: make.shadow("skinnedShadow"), mirror: make.mirror("skinnedVertex", "heroFragment"),
             pad: make.scene("padVertex", "padFragment"), padMirror: make.mirror("padVertex", "padFragment")), frames: Screen.inFlight)
         well = try WellView(assets, look: .init(
             rope: make.scene("wellRopeVertex", "sceneryFragment"),
@@ -189,7 +189,7 @@ struct FrameState {
         hulls.follow(Shipwright.inSight(state.boats, landed: state.calling?.boat, cargo: state.cargo, beached: assets.beached, hero: Vec2(state.hero.position.x, state.hero.position.z), detail: settings.detail))
         soft.pose(Vec2(state.hero.position.x, state.hero.position.z), eye: state.camera.eye, detail: settings.detail, air: state.air, cast: state.calling?.cast)
         if let open = state.region { region?.follow(open, hero: Vec2(state.hero.position.x, state.hero.position.z), eye: state.camera.eye, detail: settings.detail, index: index) }
-        living.write(state.hero, state.friends, state.animals, frame: index)
+        living.write(state.hero, state.friends, state.animals, camera: state.camera, frame: index)
         let mirror = targets.mirror == nil ? nil : water(state, dt)
         let uniforms = write(state, doors: doors, aspect: Float(width) / Float(height), mirror: mirror, to: buffer)
 
