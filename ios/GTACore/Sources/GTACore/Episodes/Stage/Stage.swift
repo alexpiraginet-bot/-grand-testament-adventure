@@ -426,8 +426,12 @@ public final class Litter {
     }
 
     /// Carries it there at a careful pace.
-    public func go(to p: Vec2, pace: Double = 0.9) { (goal, self.pace, path, search) = (p, pace, [], nil) }
-    public func stop() { (goal, path, search) = (nil, [], nil) }
+    public func go(to p: Vec2, pace: Double = 0.9) { (goal, self.pace, path, search, isTight) = (p, pace, [], nil, false) }
+    public func stop() { (goal, path, search, isTight) = (nil, [], nil, false) }
+    /// They look for the way there. Whoever asks for another goal every moment has to wait for this, or a long way is never found.
+    var isSeeking: Bool { goal != nil && search != nil }
+    /// There is no wide way from here: they take one on which a single man has room.
+    private var isTight = false
     public var isGoing: Bool { goal != nil }
     /// Carried there and set down.
     public func lower(at p: Vec2, pace: Double = 0.9) { raise(); go(to: p, pace: pace); lowersAtGoal = true }
@@ -444,7 +448,8 @@ public final class Litter {
     /// For a scene that lowers it by ropes, over a wall or through a roof: the bearers stay where they are.
     public func hang(at p: Vec2, y: Double, heading: Double) {
         if isHeld { isHeld = false; for b in bearers { b.isCarried = false } }
-        (goal, path, search, lowersAtGoal, speed) = (nil, [], nil, false, 0)
+        stop()
+        (lowersAtGoal, speed) = (false, 0)
         (pos, self.y, self.heading, lift, liftGoal) = (p, y, heading, 0, 0)
     }
     /// Who carried it is free again, and who lay on it lies on the ground.
@@ -471,10 +476,13 @@ public final class Litter {
                 let narrow = wide.blocked
                 wide.blocked = { x, z in narrow(x, z) || narrow(x + 0.5, z) || narrow(x - 0.5, z) || narrow(x, z + 0.5) || narrow(x, z - 0.5) }
                 if ground.mesh.canWalk(pos, goal) { path = [pos, goal]; next = 1 } else {
-                    let s = search ?? FootpathSearch(wide, from: pos, to: goal)
+                    let s = search ?? FootpathSearch(isTight ? ground.mesh : wide, from: isTight ? ground.standing(near: pos) : pos, to: goal)
                     search = s
                     for _ in 0..<10 where s.result == nil { s.advance() }
-                    if let found = s.result { search = nil; if found.points.count > 1 { (path, next) = (found.points, 1) } else { stop() } }
+                    if let found = s.result {
+                        search = nil
+                        if found.points.count > 1 { (path, next) = (found.points, 1) } else if isTight { stop() } else { isTight = true }
+                    }
                 }
             }
             if next < path.count {

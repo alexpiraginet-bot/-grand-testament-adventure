@@ -169,6 +169,11 @@ public final class EpisodeDirector {
     // MARK: Every frame
 
     func update(_ dt: Double) {
+        if let (id, left) = after {
+            after = left > dt ? (id, left - dt) : nil
+            // His hands are free now, and it is still offered.
+            if !game.carrying { after = nil; let all = targets(); if (all.first + all.last).contains(where: { $0.action == .scene(id) }) { use(id) } }
+        }
         play?.update(dt)
         let isFree = play == nil && game.hasFreeHands
         for s in streets { s.update(dt, isFree: isFree) }
@@ -231,8 +236,14 @@ public final class EpisodeDirector {
         streets.enumerated().compactMap { i, s in s.grip.flatMap { here($0, "r\(i):") } }
     }
 
+    /// What the button does now, and what it does again as soon as he has set down what he carried, with the seconds that are left for it.
+    private var using: String?, after: (id: String, left: Double)?
+    func again() { if let using { after = (using, 2.5) } }
+
     func use(_ id: String) {
         guard let cut = id.firstIndex(of: ":") else { return }
+        using = id
+        defer { using = nil }
         let kind = id[..<cut], rest = String(id[id.index(after: cut)...])
         switch kind {
         case "m": play?.use(rest)
@@ -338,6 +349,7 @@ extension GameSimulation {
     /// His hands go to somebody. False when he cannot come near enough from where he stands.
     @discardableResult
     public func care(_ plan: Care.Plan) -> Bool {
+        if freesHands() { return false }
         // On board only where the scene has given him a place: at the oars his hands are taken.
         guard isIdle || care.isActive || (ride?.isPlaced == true && hasFreeHands), motion.standing || ride?.isActive == true else { return false }
         let who = plan.who
@@ -352,5 +364,14 @@ extension GameSimulation {
         care.onGiveUp = ask
         if !isDone { ask() }
         return isDone
+    }
+
+    /// True when his hands are full. He sets down beside him what he carries, and then does what he was asked for.
+    func freesHands() -> Bool {
+        guard carrying else { return false }
+        guard let hands = objects?.hands, hands.carrying else { life.say("Deixe antes o que leva nas mãos.", 2.6); return true }
+        hands.use(.place, hero, feet: motion.y)
+        episodes?.again()
+        return true
     }
 }

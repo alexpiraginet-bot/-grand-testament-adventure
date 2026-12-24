@@ -55,6 +55,38 @@ final class InterruptedMissionTests: XCTestCase {
         }
     }
 
+    /// He comes with a jar in his hands. The button does what it says: the jar stands beside him, and he takes her by the hand.
+    func testHeSetsDownWhatHeCarriesFirst() throws {
+        let p = try MissionPlayer("mc-sogra"), g = p.g
+        let i = try XCTUnwrap(p.play.episode.script.passos.firstIndex { $0.tipo == .levantar })
+        XCTAssertTrue(g.rehearse("mc-sogra", step: i + 1))
+        p.run(4)
+        let objects = try XCTUnwrap(g.objects), jar = try XCTUnwrap(objects.bring(.jar, to: Vec2(g.hero.pos.x + 0.6 * sin(g.hero.heading), g.hero.pos.z - 0.6 * cos(g.hero.heading)), y: g.motion.y, but: g.hero.pos))
+        p.run(0.6)
+        XCTAssertTrue(p.use { $0 == .object(.take(jar)) }, p.where)
+        p.run(1)
+        XCTAssertEqual(objects.hands.carried, jar)
+        p.press(p.play.step.botao ?? "Tomar pela mão")
+        XCTAssertTrue(p.run(3) { g.care.isActive }, p.where)
+        XCTAssertNil(objects.hands.carried)
+        let at = objects[jar].position, who = p.who(p.play.step.quem!)
+        XCTAssertGreaterThan(distance(Vec2(at.x, at.z), who.pos), 0.6, "not on her")
+        XCTAssertTrue(p.run(40) { p.play.step.tipo != .levantar || p.play.phase == .after }, p.where)
+    }
+
+    /// Steps that stood still for ever after he had walked to the other end of the town: the bearers found no way out of a narrow lane,
+    /// and the sack that he set down between a wall and a baker held him there.
+    func testHeComesBackFromTheOtherEndOfTheTown() throws {
+        for (id, step) in [("mc-sogra", "maca"), ("mc-levi", "lugares")] {
+            let p = try MissionPlayer(id)
+            let i = try XCTUnwrap(p.play.episode.script.passos.firstIndex { $0.id == step })
+            XCTAssertTrue(p.g.rehearse(id, step: i + 1))
+            let q = try XCTUnwrap(try p.meet(.faraway))
+            XCTAssertTrue(q.fumble(seconds: 400), "\(id)/\(step) \(q.where)")
+            XCTAssertEqual(q.faults, [])
+        }
+    }
+
     /// He leaves one mission in the middle, begins another and leaves that one too. Neither forgets how far he came, and the end of
     /// one does not close the other.
     func testHeLeavesTwoMissionsInTheMiddle() throws {
@@ -135,11 +167,16 @@ final class InterruptedMissionTests: XCTestCase {
             guard let q = try p.meet(t) else { print("RASTRO \(id)/\(s.id) \(s.tipo) \(t) nao cabe"); continue }
             if let name = env["QUEM"] {
                 var last = 0.0
-                q.each = { if q.g.time - last > 3, let w = q.g.episodes?.play?[name] { last = q.g.time; print("  RASTRO \(Int(last)) s \(name) \(w.pos) vai \(w.goal.map { "\($0)" } ?? "-") \(w.speed) ele \(q.g.hero.pos) \(q.g.hero.heading) \(q.g.pace) \(q.stepID)") } }
+                q.each = { if q.g.time - last > 3, let w = q.g.episodes?.play?[name] { last = q.g.time; print("  RASTRO \(Int(last)) s [\(q.g.target?.label ?? "-")] \(q.play.hint) | \(name) \(w.pos) vai \(w.goal.map { "\($0)" } ?? "-") \(w.speed) ele \(q.g.hero.pos) \(q.g.hero.heading) \(q.g.pace) \(q.stepID)") } }
             }
             let from = q.g.time, was = q.stepID, isOn = q.isStill(s.id)
             let ok = !isOn || q.fumble(seconds: Double(env["TEMPO"] ?? "") ?? 120)
             print("RASTRO \(id)/\(s.id) \(s.tipo) \(t) \(ok ? "passa" : "PRESO") \(Int(q.g.time - from)) s \(isOn ? "" : "ja em \(was)") \(ok ? "" : q.where) \(q.faults.prefix(2))")
+            if !ok, env["QUEM"] != nil {
+                let at = q.g.hero.pos
+                let moved = (0..<8).map { k -> String in q.g.put(at: at, heading: 0); q.g.yaw = Double(k) * .pi / 4; q.run(1.5, stick: Vec2(0, 1)); return "\(k * 45): \((distance(at, q.g.hero.pos) * 10).rounded() / 10)" }
+                print("  RASTRO empurra \(at) livre \(q.g.stage!.ground.isFree(at)) pode \(q.g.canStand(at)) \(moved) gente \(q.g.people!.crowd.near.filter { distance($0.pos, at) < 2 }.map { "\(StreetCrowd.label($0)) \(distance($0.pos, at))" })")
+            }
             if !ok || !q.faults.isEmpty { for w in (q.g.stage?.people ?? []).filter({ $0.name.hasPrefix(id) && ($0.goal != nil || distance($0.pos, q.g.hero.pos) < 3) }).prefix(8) { print("  RASTRO \(w.name) \(w.pos) \(w.posture) vai \(w.goal.map { "\($0)" } ?? "-") preso \(w.isStuck) halted \(w.isHalted) livre \(q.g.stage!.ground.isFree(w.pos)) perto \(q.g.stage!.ground.standing(near: w.pos)) caminho \(w.goal.map { FootpathSearch(q.g.stage!.ground.mesh, from: q.g.stage!.ground.standing(near: w.pos), to: $0).finish().points.count } ?? -1) aberto \(w.goal.flatMap { q.g.stage!.ground.open(from: w.pos, toward: $0) } as Any)") } }
         }
     }

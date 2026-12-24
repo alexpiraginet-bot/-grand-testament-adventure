@@ -564,7 +564,7 @@ public final class EpisodePlay {
         guard let l = litters[name] else { return }
         dragged -= dt
         let hero = game.hero.pos, away = distance(l.pos, hero)
-        if away < 2.6 { l.stop() } else if dragged < 0 {
+        if away < 2.6 { l.stop() } else if dragged < 0, !l.isSeeking {
             dragged = 0.8
             let k = 1 - 2.2 / away
             l.go(to: stage.ground.standing(near: Vec2(mix(l.pos.x, hero.x, k), mix(l.pos.z, hero.z, k))), pace: step.passo ?? 0.95)

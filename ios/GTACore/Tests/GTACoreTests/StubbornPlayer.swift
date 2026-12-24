@@ -33,7 +33,7 @@ extension MissionPlayer {
         return true
     }
     /// Turns the button until it does this.
-    private func use(_ fits: (GameSimulation.Action) -> Bool) -> Bool {
+    func use(_ fits: (GameSimulation.Action) -> Bool) -> Bool {
         for _ in 0..<12 {
             if let a = g.target?.action, fits(a) { run(1.0 / 30, action: true); run(0.6); return true }
             g.switchTarget()
@@ -92,8 +92,10 @@ extension MissionPlayer {
 
     /// Puts him somewhere else for a while. Nobody is moved but him.
     private func away(_ seconds: Double, dx: Double = 170, dz: Double = -90) {
-        let at = g.hero.pos
-        g.put(at: g.stage!.ground.standing(near: Vec2(at.x + dx, at.z + dz)), heading: 0)
+        let at = g.hero.pos, ground = g.stage!.ground
+        // In the open: nobody walks into a house and shuts himself in there.
+        let there = (0..<40).lazy.map { ground.standing(near: Vec2(at.x + dx + 4 * Double($0 % 8), at.z + dz + 4 * Double($0 / 8))) }.first { ground.mesh.home(at: $0) == nil && ground.isFree($0) }
+        g.put(at: there!, heading: 0)
         run(seconds)
     }
 
