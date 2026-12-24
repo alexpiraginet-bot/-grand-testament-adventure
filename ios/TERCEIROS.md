@@ -22,6 +22,7 @@ app distribuído. A tela de créditos do app ainda não o mostra.
 | Movimento | Origem | Licença | Onde |
 | --- | --- | --- | --- |
 | 16 jeitos de andar e 7 de esperar | [The 100STYLE Dataset](https://zenodo.org/records/8127870), de Ian Mason, Sebastian Starke e Taku Komura | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | `Dados/andares.json` |
+| Três gravações contínuas de caminhada, cortadas, espelhadas e adaptadas (`tools/andar/LEIA-ME.md` diz o que mudou) | [The 100STYLE Dataset](https://zenodo.org/records/8127870), de Ian Mason, Sebastian Starke e Taku Komura | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | `Dados/movimento.bin` |
 
 Mudanças: as gravações foram descritas por harmônicos, separadas do efeito da curva e da velocidade, e adaptadas aos corpos do jogo. O crédito acompanha o app.
 

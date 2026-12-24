@@ -53,21 +53,31 @@ public struct WalkFit: Sendable {
     /// For somebody who gives a part a direction of his own: a turn of the recorded person times this is the turn of the same part of this body.
     func atRest(_ part: WalkPose.Part) -> Rotation3 { let q = rest[part.rawValue]; return Rotation3(x: q.x, y: q.y, z: q.z, w: q.w) }
 
+    /// The joint of the left or the right hip.
+    func hip(_ i: Int, of body: Body) -> SIMD3<Double> { body.pelvis + turned(body.turns[0], side[i]) }
+
     /// The body in that moment, with its own legs reaching the ground where those of the recordings did.
     public func body(_ pose: WalkPose) -> Body {
-        var world = pose.world
-        for j in world.indices { world[j] = times(world[j], rest[j]) }
+        var out = Body(turns: pose.turns, pelvis: SIMD3(0, 0, 0))
+        put(pose, into: &out)
+        return out
+    }
+    /// The same into a body that is there already.
+    func put(_ pose: WalkPose, into body: inout Body) {
+        for j in pose.turns.indices { body.turns[j] = WalkPose.above[j] < 0 ? pose.turns[j] : times(body.turns[WalkPose.above[j]], pose.turns[j]) }
+        for j in pose.turns.indices { body.turns[j] = times(body.turns[j], rest[j]) }
         // The pelvis is as high over the ankles as the legs are long, and its hips come to where the recorded ones were.
         let source = WalkPose.ankle / WalkPose.leg
         var middle = pose.hips * leg
         middle.y = ankle + (pose.hips.y - source) * leg
-        let pelvis = middle - turned(world[0], seat)
-        for (i, foot) in [pose.left, pose.right].enumerated() {
+        let pelvis = middle - turned(body.turns[0], seat)
+        for i in 0..<2 {
+            let foot = i == 0 ? pose.left : pose.right
             var goal = foot * leg
             goal.y = ankle + (foot.y - source) * leg
-            reach(&world, i, from: pelvis + turned(world[0], side[i]), to: goal)
+            reach(&body.turns, i, from: pelvis + turned(body.turns[0], side[i]), to: goal)
         }
-        return Body(turns: world, pelvis: pelvis)
+        body.pelvis = pelvis
     }
 
     /// Bends one leg so that its ankle comes to `goal`, with the knee on the side where it is.

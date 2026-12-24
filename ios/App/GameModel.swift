@@ -268,7 +268,7 @@ final class GameModel: Thumbs {
                                           episode: Resource.data("mc-pescadores.json"), scenery: scenery, region: around?.files)
                 let settings = QualitySettings(chosen ?? QualityTier(appleFamily: Self.family(of: device)))
                 var catalog = try PersonCatalog(json: Resource.data("portraits.json"), later: Resource.laterPeople())
-                if !Diagnostics.oldSteps { catalog.walks = try WalkLibrary(Resource.data("andares.json")) }
+                if !Diagnostics.oldSteps { catalog.walks = try WalkLibrary(Resource.data("andares.json"), motions: Resource.data("movimento.bin")) }
                 let objects = ObjectPhysics(land: world.physics, layout: try ObjectLayout.everywhere(world), budget: .phone)
                 let village = try StreetPlan(json: Resource.data("ruas.json"), terrain: world.terrain, homes: world.homes, routes: world.routes)
                 let streets = StreetPlan(world.galilee.map { StreetPlan(village, in: $0) } ?? village, in: world)

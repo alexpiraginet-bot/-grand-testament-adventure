@@ -22,7 +22,7 @@ enum Credits {
             "Cascas das árvores: Bark Willow 02, de Charlotte Baglioni, e Palm Tree Bark, de Dimitrios Savva e Rico Cilliers. Poly Haven, CC0.",
         ]),
         Section(id: "Movimento", text: [
-            "O modo de andar e de esperar das pessoas parte de gravações de uma pessoa real: The 100STYLE Dataset, de Ian Mason, Sebastian Starke e Taku Komura, CC BY 4.0, zenodo.org/records/8127870. As gravações foram resumidas e adaptadas aos corpos do jogo.",
+            "O modo de andar e de esperar das pessoas parte de gravações de uma pessoa real: The 100STYLE Dataset, de Ian Mason, Sebastian Starke e Taku Komura, CC BY 4.0, zenodo.org/records/8127870. As gravações foram cortadas, resumidas e adaptadas aos corpos do jogo.",
         ]),
         Section(id: "Materiais e céus", text: [
             "Chão, pedra, madeira e palha: materiais do Poly Haven, CC0, usados como referência de superfície. Não são escaneamentos de Cafarnaum.",

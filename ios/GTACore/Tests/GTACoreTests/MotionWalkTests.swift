@@ -1,0 +1,190 @@
+import XCTest
+@testable import GTACore
+
+/// The recordings that go on and on, and the bodies that walk with them. The limits come from the raw recordings (Proud, Heavyset and Rushed of 100STYLE):
+/// ranges within one stride, median of all.
+final class MotionWalkTests: XCTestCase {
+    private let numbers = ProcessInfo.processInfo.environment["NUMEROS"] != nil
+    private func walk(_ choices: [MotionChoice] = Manner.upright.recordings, seed: UInt32 = 1) throws -> MotionWalk {
+        try XCTUnwrap(MotionWalk(XCTUnwrap(try Walks.library.get().motions), choices, seed: seed))
+    }
+
+    /// What an eye sees in a walk: degrees and centimetres, each as the range within a stride.
+    struct Life {
+        var strides = 0, twist = 0.0, hipRoll = 0.0, shoulderRoll = 0.0, sway = 0.0, bob = 0.0, heel = 0.0, head = 0.0, nod = 0.0, lean = 0.0
+        /// Left and right: the swing of the upper arm, how far the elbow is bent on the mean, and how much that changes.
+        var arm = [0.0, 0.0], elbow = [0.0, 0.0], elbowMoves = [0.0, 0.0]
+        /// Degrees between two strides that follow each other, over the turns of hips, shoulders, arms and elbows.
+        var differs = 0.0
+
+        init(_ film: [HeroFilmTests.Moment], from: Double) {
+            typealias Look = HeroFilmTests.Look
+            let part = film.filter { $0.time >= from }
+            func at(_ m: HeroFilmTests.Moment, _ n: String) -> Triple { Look.local(m, Look.joint(m, n)) }
+            /// Yaw and roll of the line from the right one to the left one.
+            func line(_ m: HeroFilmTests.Moment, _ n: String) -> (Double, Double) { let d = at(m, "Right" + n) - at(m, "Left" + n); return (Look.degrees(d.z, d.x), Look.degrees(d.y, hypot(d.x, d.z))) }
+            func bend(_ m: HeroFilmTests.Moment, _ s: String) -> Double {
+                let u = (at(m, s + "ForeArm") - at(m, s + "Arm")).unit, v = (at(m, s + "Hand") - at(m, s + "ForeArm")).unit
+                return acos(clamp(u.dot(v), -1, 1)) * 180 / .pi
+            }
+            func swing(_ m: HeroFilmTests.Moment, _ s: String) -> Double { let d = at(m, s + "ForeArm") - at(m, s + "Arm"); return Look.degrees(d.z, -d.y) }
+            let hips = part.map { line($0, "UpLeg") }, ribs = part.map { line($0, "Arm") }
+            let turns: [[Double]] = [hips.map(\.0), ribs.map(\.0), hips.map(\.1), ribs.map(\.1), part.map { swing($0, "Left") }, part.map { swing($0, "Right") }, part.map { bend($0, "Left") }, part.map { bend($0, "Right") }]
+            let begins = part.indices.dropFirst().filter { part[$0].stands[0] && !part[$0 - 1].stands[0] }
+            let whole = zip(begins, begins.dropFirst()).filter { $0.1 - $0.0 > 30 }.map { $0.0..<$0.1 }
+            strides = whole.count
+            guard !whole.isEmpty else { return }
+            func median(_ x: [Double]) -> Double { x.sorted()[x.count / 2] }
+            func range(_ x: [Double]) -> Double { median(whole.map { x[$0].max()! - x[$0].min()! }) }
+            twist = range(zip(ribs, hips).map { $0.0 - $1.0 })
+            (hipRoll, shoulderRoll) = (range(turns[2]), range(turns[3]))
+            sway = range(part.map { (at($0, "LeftUpLeg").x + at($0, "RightUpLeg").x) * 50 })
+            bob = range(part.map { Look.hips($0) * 100 })
+            heel = range(part.map { Look.joint($0, "LeftFoot").y * 100 })
+            head = range(part.map { at($0, "Head").x * 100 })
+            let trunk = part.map { m in let d = at(m, "Neck") - at(m, "Hips"); return Look.degrees(d.z, d.y) }
+            nod = range(trunk)
+            lean = trunk.reduce(0, +) / Double(trunk.count)
+            for i in 0..<2 {
+                arm[i] = range(turns[4 + i])
+                elbow[i] = turns[6 + i].reduce(0, +) / Double(part.count)
+                elbowMoves[i] = range(turns[6 + i])
+            }
+            var sum = 0.0, count = 0.0
+            for (a, b) in zip(whole, whole.dropFirst()) {
+                for k in 0..<40 {
+                    let u = Double(k) / 40, i = a.lowerBound + Int(u * Double(a.count)), j = b.lowerBound + Int(u * Double(b.count))
+                    for t in turns { sum += (t[i] - t[j]) * (t[i] - t[j]); count += 1 }
+                }
+            }
+            differs = count > 0 ? (sum / count).squareRoot() : 0
+        }
+        var text: String {
+            func f(_ x: Double) -> String { String(format: "%.1f", x) }
+            return "twist \(f(twist)) roll \(f(hipRoll))/\(f(shoulderRoll)) sway \(f(sway)) bob \(f(bob)) heel \(f(heel)) head \(f(head)) nod \(f(nod)) lean \(f(lean)) arm \(f(arm[0]))/\(f(arm[1])) elbow \(f(elbow[0]))/\(f(elbow[1])) moves \(f(elbowMoves[0]))/\(f(elbowMoves[1])) differs \(f(differs)) strides \(strides)"
+        }
+    }
+
+    /// He walks as a person was recorded. The even loop that was here before stood out by steps that were all the same: 0.4 degrees apart.
+    func testHeWalksAsAPersonWasRecorded() throws {
+        for (push, steps) in [(0.8, "calmo"), (1, "cheio")] {
+            let film = try HeroFilmTests.film(HeroWalkTests.men[0], seconds: 14) { _ in (0, push, false) }, life = Life(film, from: 3), name = "\(steps): \(life.text)"
+            if numbers { print("NUMEROS jesus", name) }
+            XCTAssertGreaterThan(life.strides, 8, name)
+            XCTAssertGreaterThan(life.differs, 2, "nenhum passo repete o outro, " + name)
+            XCTAssertGreaterThan(life.twist, 14, "ombros contra o quadril, " + name)
+            XCTAssertGreaterThan(life.hipRoll, 3.5, name)
+            XCTAssertGreaterThan(life.shoulderRoll, 4, name)
+            XCTAssertGreaterThan(life.sway, 2, name)
+            XCTAssertLessThan(life.sway, 7, name)
+            XCTAssertGreaterThan(life.bob, 2.5, name)
+            XCTAssertLessThan(life.bob, 7, name)
+            XCTAssertGreaterThan(life.heel, 11, "calcanhar atrás, " + name)
+            for i in 0..<2 {
+                XCTAssertGreaterThan(life.arm[i], 13, name)
+                XCTAssertGreaterThan(life.elbow[i], 14, "cotovelos dobrados, " + name)
+                XCTAssertGreaterThan(life.elbowMoves[i], 15, name)
+            }
+            // Upright and in command, with a calm head.
+            XCTAssertLessThan(abs(life.lean), 4, name)
+            XCTAssertLessThan(life.nod, 5, name)
+            XCTAssertLessThan(life.head, 12, name)
+        }
+    }
+
+    /// The four walk each in his own manner, and nobody in step with the next one.
+    func testTheFourWalkEachInHisOwnWay() throws {
+        var films: [(String, [HeroFilmTests.Moment], Life)] = []
+        for man in HeroWalkTests.men {
+            let film = try HeroFilmTests.film(man, seconds: 14) { _ in (0, 0.8, false) }, life = Life(film, from: 3)
+            if numbers { print("NUMEROS", man.0, life.text) }
+            XCTAssertGreaterThan(life.differs, 2, "\(man.0) \(life.text)")
+            XCTAssertGreaterThan(life.twist, 12, "\(man.0) \(life.text)")
+            XCTAssertGreaterThan(max(life.arm[0], life.arm[1]), 12, "\(man.0) \(life.text)")
+            XCTAssertLessThan(life.bob, 7.5, "\(man.0) \(life.text)")
+            films.append((man.0, film, life))
+        }
+        for i in films.indices {
+            for j in films.indices where j > i {
+                // Moments at which both have the same feet on the ground. In step that would be nearly all of them.
+                let a = films[i].1.filter { $0.time > 6 }, b = films[j].1.filter { $0.time > 6 }, same = zip(a, b).filter { $0.stands == $1.stands }.count
+                XCTAssertLessThan(Double(same) / Double(a.count), 0.85, "\(films[i].0) e \(films[j].0) em passo igual")
+            }
+        }
+    }
+
+    /// Whatever the stick does, every foot stays where it came down, and nothing of the body jumps when the recording goes on somewhere else.
+    func testNoFootSlidesAndNoSeamShows() throws {
+        for man in HeroWalkTests.men {
+            for (name, stick) in [("anda", { _ in (0, 0.8, false) }), ("muda", { t in (0, 0.72 + 0.28 * sin(t * 0.8), false) }), ("curvas", { t in (0.6 * sin(t * 0.7), 0.7, false) })] as [(String, (Double) -> (Double, Double, Bool))] {
+                let film = try HeroFilmTests.film(man, seconds: 12, stick), joints = HeroFilmTests.watched
+                var worst = 0.0, when = 0.0
+                for i in 0..<2 {
+                    let ball = joints.firstIndex(of: ["Left", "Right"][i] + "ToeBase")!, ankle = joints.firstIndex(of: ["Left", "Right"][i] + "Foot")!
+                    var from: Triple?, low = 0.0
+                    for (a, b) in zip(film, film.dropFirst()) where b.time > 0.5 {
+                        guard a.stands[i], b.stands[i] else { from = nil; continue }
+                        // From where the ball lies still until the heel is up. Then the foot rolls over the sole of its toes, which carries this joint on
+                        // without a slide: what the sole itself does is measured in HeroWalkTests.
+                        if from == nil, abs(b.at[ball].y - a.at[ball].y) < 0.0005 { (from, low) = (b.at[ball], b.at[ankle].y) }
+                        guard let f = from, b.at[ankle].y < low + 0.045 else { continue }
+                        let slid = hypot(b.at[ball].x - f.x, b.at[ball].z - f.z)
+                        if slid > worst { (worst, when) = (slid, b.time) }
+                    }
+                }
+                if numbers { print("NUMEROS \(man.0) \(name) desliza \(worst) em \(when)") }
+                XCTAssertLessThan(worst, name == "curvas" ? 0.03 : 0.015, "\(man.0) \(name) desliza em \(when)")
+                // How suddenly a joint changes its speed. A knee that folds under the lifted heel is quick, the body above it never is.
+                var knees = (0.0, ""), body = (0.0, "")
+                for (a, b, c) in zip(zip(film, film.dropFirst()), film.dropFirst(2)).map({ ($0.0, $0.1, $1) }) where b.time > 0.5 {
+                    for (k, joint) in joints.enumerated() where !joint.contains("Foot") && !joint.contains("Toe") {
+                        let u = HeroFilmTests.Look.local(b, b.at[k]) - HeroFilmTests.Look.local(a, a.at[k]), v = HeroFilmTests.Look.local(c, c.at[k]) - HeroFilmTests.Look.local(b, b.at[k]), jump = (v - u).length * 60
+                        let isKnee = joint == "LeftLeg" || joint == "RightLeg", at = "\(joint) em \(String(format: "%.2f", b.time))"
+                        if isKnee, jump > knees.0 { knees = (jump, at) }
+                        if !isKnee, jump > body.0 { body = (jump, at) }
+                    }
+                }
+                if numbers { print("NUMEROS \(man.0) \(name) joelho \(knees) corpo \(body)") }
+                XCTAssertLessThan(knees.0, 4.5, "\(man.0) \(name): \(knees.1)")
+                XCTAssertLessThan(body.0, 1.8, "\(man.0) \(name): \(body.1)")
+            }
+        }
+    }
+
+    /// The search has to be cheap: many walk at the same time.
+    func testTheSearchIsCheap() throws {
+        var w = try walk(), jumps = 0
+        w.begin(left: true, done: 0, speed: 1.45, leg: 0.87)
+        let before = DispatchTime.now().uptimeNanoseconds, frames = 6000
+        for i in 0..<frames {
+            let v = 1.45 + 0.4 * sin(Double(i) / 90)
+            if w.seek(1 / 60, speed: v, turning: 0, leg: 0.87) { jumps += 1 }
+            w.advance(1 / 60, speed: v, strideRate: MotionWalk.cadence(v, leg: 0.87), leg: 0.87)
+        }
+        let each = Double(DispatchTime.now().uptimeNanoseconds - before) / Double(frames) / 1e6
+        if numbers { print("NUMEROS busca \(each) ms por quadro, \(jumps) emendas em 100 s") }
+        XCTAssertGreaterThan(jumps, 20)
+        #if !DEBUG
+        XCTAssertLessThan(each, 0.05)
+        #endif
+    }
+
+    /// Length gives way by little. Time gives more than the 15 percent that were wanted: between 1.3 and 1.7 m/s there is only a hurried recording of
+    /// about 2 m/s, played up to a third slower. With a recording of a brisk walk this limit has to come down to 0.15.
+    func testHowFarTheRecordingsAreBent() throws {
+        for m in [Manner.upright, .heavy, .common, .hurried, .cheerful] {
+            for v in [0.9, 1.2, 1.45, 1.7, 1.9] {
+                var w = try walk(m.recordings), rate = 0.0, reach = 0.0
+                w.begin(left: true, done: 0, speed: v, leg: 0.87)
+                for i in 0..<900 {
+                    _ = w.seek(1 / 60, speed: v, turning: 0, leg: 0.87)
+                    w.advance(1 / 60, speed: v, strideRate: MotionWalk.cadence(v, leg: 0.87), leg: 0.87)
+                    if i >= 300 { rate += w.rate / 600; reach += w.reach / 600 }
+                }
+                if numbers { print("NUMEROS \(m) \(v): tempo \(String(format: "%.2f", rate)) passo \(String(format: "%.2f", reach)) \(w.take)") }
+                XCTAssertEqual(rate, 1, accuracy: 0.32, "\(m) a \(v): tempo")
+                XCTAssertEqual(reach, 1, accuracy: 0.16, "\(m) a \(v): passo")
+            }
+        }
+    }
+}

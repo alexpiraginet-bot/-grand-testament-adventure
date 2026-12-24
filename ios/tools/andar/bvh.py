@@ -1,4 +1,4 @@
-# Reads BVH files of the 100STYLE set (CC BY 4.0, Ian Mason, Sebastian Starke, Taku Komura): joints, world places and turns.
+# Reads BVH files, those of the 100STYLE set (CC BY 4.0, Ian Mason, Sebastian Starke, Taku Komura) by their name and others by their path: joints, world places and turns.
 import csv, os
 import numpy as np
 
@@ -27,8 +27,8 @@ class Motion:
     """`local` are the turns of the joints against their parents, `place` and `world` in metres and in the axes of the file (y up, z forward)."""
 
     def __init__(self, name, cut=True):
-        self.name = name
-        with open(f'{HOME}/bvh/{name}.bvh') as f: lines = f.read().split('\n')
+        self.name = name; own = '/' not in name
+        with open(f'{HOME}/bvh/{name}.bvh' if own else name) as f: lines = f.read().split('\n')
         self.joints, self.parent, self.offset, order, stack, ends = [], [], [], [], [], {}
         i, at_end = 0, False
         while not lines[i].startswith('MOTION'):
@@ -47,7 +47,7 @@ class Motion:
             elif w[0] == 'CHANNELS': order.append([c[0] for c in w[2:] if c.endswith('rotation')])
         n = int(lines[i + 1].split()[1]); self.step = float(lines[i + 2].split()[2]); i += 3
         data = np.array([np.fromstring(l, sep=' ') for l in lines[i:i + n]])
-        if cut:
+        if cut and own:
             style, kind = name.rsplit('_', 1)
             with open(f'{HOME}/Frame_Cuts.csv') as f: row = next(r for r in csv.DictReader(f) if r['STYLE_NAME'] == style)
             data = data[int(row[kind + '_START']):int(row[kind + '_STOP'])]

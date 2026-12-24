@@ -122,7 +122,7 @@ final class HeroPosture {
 
     /// What the mass of the body does to its parts: the trunk takes its share of the lean, the head stays level and turns first,
     /// the ribs breathe and the arms hang behind. `leaning` is how much of its share the trunk does not have yet.
-    private func carry(_ b: Balance, handsAreFree: Bool, gesture: Double, leaning: Double) {
+    private func carry(_ b: Balance, handsAreFree: Bool, gesture: Double, leaning: Double, walking: Double = 0) {
         turn = root.liveTurn
         let toDegrees = 180 / Double.pi, forward = b.forward * toDegrees * leaning, side = b.sideways * toDegrees
         if bearing == .recorded, b.sideStep > 0.02 {
@@ -148,7 +148,7 @@ final class HeroPosture {
         for s in [-1.0, 1] {
             rotate(s == 1 ? .rightShoulder : .leftShoulder, .back, 0.6 * air * s)
             guard handsAreFree else { continue }
-            hang(s == 1 ? .rightArm : .leftArm, s == 1 ? .rightFore : .leftFore, side: s, s == 1 ? 1 - gesture : 1)
+            hang(s == 1 ? .rightArm : .leftArm, s == 1 ? .rightFore : .leftFore, side: s, s == 1 ? 1 - gesture : 1, free: 9 + 8 * walking)
             let swing = b.arms * toDegrees * (s == 1 ? 1 - gesture : 1)
             rotate(s == 1 ? .rightArm : .leftArm, .right, -swing)
             rotate(s == 1 ? .rightFore : .leftFore, .right, -0.45 * swing)
@@ -157,13 +157,13 @@ final class HeroPosture {
 
     /// The clips were recorded on other shoulders: on a new body they hold the arms away from the ribs like a wrestler's. A free arm hangs
     /// about nine degrees out; of what is more than that a third stays, so that its swing goes on.
-    private func hang(_ arm: Name, _ fore: Name, side: Double, _ amount: Double) {
+    private func hang(_ arm: Name, _ fore: Name, side: Double, _ amount: Double, free: Double) {
         let joint = parts[arm.rawValue].joint
         joint.refreshFromTop()
         joint.refresh()
         let line = root.world.turn.inverse.turning(parts[fore.rawValue].joint.world.position - joint.world.position)
         let out = atan2(line.x * side, -line.y) * 180 / .pi
-        rotate(arm, .back, -0.67 * max(0, out - 9) * side * amount)
+        rotate(arm, .back, -0.67 * max(0, out - free) * side * amount)
     }
 
     /// For somebody who walks as a person was recorded: he stands upright, `walk` moves him from there by `walking`, and over both
@@ -178,7 +178,7 @@ final class HeroPosture {
         }
         if bearing == .command { standTall(running: 0, still: 1, lean: (balance?.forward ?? 0) * 180 / .pi) }
         walk()
-        if let balance { carry(balance, handsAreFree: handsAreFree, gesture: gesture, leaning: bearing == .recorded ? 1 : clamp(walking)) }
+        if let balance { carry(balance, handsAreFree: handsAreFree, gesture: gesture, leaning: bearing == .recorded ? 1 : clamp(walking), walking: clamp(walking)) }
         if handsAreFree, walking > 0.001 { for side in [-1.0, 1] { clear(side, clamp(walking), run: smoothstep(speed, 2.1, 3.3)) } }
     }
 

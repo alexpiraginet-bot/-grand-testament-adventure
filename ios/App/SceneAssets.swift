@@ -172,7 +172,7 @@ final class SceneAssets: @unchecked Sendable {
         var bodies: [Disciple.Name: HeroAssets] = [:]
         for (name, file) in called { bodies[name] = try body(file, walk: name.clip, size: Resource.friendSize(settings.tier)) }
         friends = bodies
-        walks = try WalkLibrary(Resource.data("andares.json"))
+        walks = try catalog.walks ?? WalkLibrary(Resource.data("andares.json"), motions: Resource.data("movimento.bin"))
         animals = try AnimalAssets(files, size: Resource.animalSize(settings.tier), images: images, buffer: copy)
         try images.finish()
     }
