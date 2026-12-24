@@ -168,6 +168,7 @@ public final class Calling {
             }
             let depth = d.leap == nil && d.errand?.isAboard != true ? max(0, ground.wave(d.pos.x, d.pos.z) - d.y) : 0, isWet = depth > 0.012 && ground.bed(d.pos.x, d.pos.z) < 0 && d.leap == nil && d.y < 0.05
             let away = distance(d.pos, eye)
+            d.water = isWet ? depth : 0
             d.animate(dt, depth: isWet ? depth : 0, distance: away)
             guard away < 60 else { d.wake.clear(); continue }
             d.wake.update(dt, .init(at: d.pos, heading: d.heading, speed: d.speed, depth: depth, wet: isWet, splash: d.air.land > 0.6 ? 0.42 : 0, walkTime: d.body.walkTime), time: t,

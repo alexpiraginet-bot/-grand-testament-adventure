@@ -43,6 +43,8 @@ public final class Disciple {
     /// He is somewhere else in this scene, and nobody sees him.
     public internal(set) var isAway = false
     var air = (weight: 0.0, vy: 0.0, land: 0.0)
+    /// The water over his soles. Up to the knee it takes a third of his speed.
+    var water = 0.0
     /// The leap from the boat.
     var leap: (from: Point3, to: Vec2, floor: Double)?
     /// How long he has been standing, and how far along the way of the hero he is.
@@ -65,7 +67,7 @@ public final class Disciple {
 
     /// Changes the way of his feet no faster than a body can, and turns him along it.
     func steer(_ goal: Vec2, grip: Double, _ dt: Double) {
-        let dx = goal.x - velocity.x, dz = goal.z - velocity.z, d = hypot(dx, dz), k = d > 1e-9 ? min(1, grip * dt / d) : 1
+        let free = 1 - 0.52 * ease(clamp(water * 1.25)), dx = goal.x * free - velocity.x, dz = goal.z * free - velocity.z, d = hypot(dx, dz), k = d > 1e-9 ? min(1, grip * dt / d) : 1
         velocity = Vec2(velocity.x + dx * k, velocity.z + dz * k)
         if speed < 0.05 && hypot(goal.x, goal.z) < 0.01 { velocity = Vec2(0, 0) }
         if speed > 0.18 { turn(to: atan2(velocity.x, -velocity.z), rate: 7.5, dt) }

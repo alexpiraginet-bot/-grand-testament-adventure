@@ -56,6 +56,7 @@ final class RecordedGait {
     private let ways: [(before: Rotation3, after: Rotation3)]
     /// Strides per second against those of others of his size.
     private let quick: Double
+    private let running: (lean: Double, elbows: Double, low: Double)
 
     /// The time in the delivered walk at which it has the same foot in front, for the sound of the steps, the prints and the wake.
     var clock: Double { (0.256 + strideSeconds * (phase + 0.5 + Double(walk.strides % 2))).truncatingRemainder(dividingBy: 2 * strideSeconds) }
@@ -94,6 +95,7 @@ final class RecordedGait {
         own = bearing == .command ? (0, 0.8) : (0.4, 0.8)
         held = motions.takes[motions.take(manner.bearing) ?? 0].mean
         quick = manner.quick
+        running = manner.running
         // Elbows are soft and stand a little off the ribs. The arm that carries the mantle is held ahead, so that it has room to swing. The bodies stand in a T
         // with the palms down, and a turn around that line brings the thumb ahead and the palm to the thigh.
         let isHis = bearing == .command
@@ -176,7 +178,7 @@ final class RecordedGait {
         walk.sample(ahead: ahead, into: &pose)
         fit.put(pose, into: &moment.body)
         // A sole that carries has its ankle lower than the joint of who stands in the mesh. The hips come down with it, or both legs would be straight all the way.
-        moment.body.pelvis.y -= max(0, fit.ankle - 0.103)
+        moment.body.pelvis.y -= max(0, fit.ankle - 0.103) + (isRunning ? running.low * smoothstep(speed, 0.5, 3) : 0)
         hold(&moment.body.turns, leaning: isRunning ? runningLean(speed) : 0.9 * min(speed, 2.2) + brakes + (bearing == .command ? 1.6 : 0) * smoothstep(speed, 0.2, 1.1))
         for i in 0..<2 {
             let p = i == 0 ? pose.left : pose.right
@@ -186,7 +188,7 @@ final class RecordedGait {
 
     /// Degrees. The recorded runners lean by 8 to 17 on the mean, and by 30 when they set off.
     private func runningLean(_ speed: Double) -> Double {
-        let isHis = bearing == .command, steady = (isHis ? 5.0 : 9) * (0.35 + 0.65 * smoothstep(speed, 0.8, 3.4))
+        let isHis = bearing == .command, steady = (isHis ? 5.0 : running.lean) * (0.35 + 0.65 * smoothstep(speed, 0.8, 3.4))
         return steady + (walk.kind == .start ? (isHis ? 2 : 6) : walk.kind == .stop ? (isHis ? -1.5 : -3) : 0)
     }
 
@@ -221,7 +223,20 @@ final class RecordedGait {
             let ahead = Rotation3(part: shown.body.turns[WalkPose.Part.leftFoot.rawValue + 4 * i]).turning(.back)
             toesUp[i] = walk.feet[i].isDown ? min(toesUp[i], max(0, asin(clamp(ahead.y, -1, 1)))) : 1
         }
+        if run > 0 { calmElbows() }
         if bearing == .command { holdMantle() }
+    }
+
+    /// Some of the recorded runners brought a hand up to the chin with every step. A little over a right angle the elbow gives way, and the hand stays at the ribs.
+    private func calmElbows() {
+        for (arm, along) in [(WalkPose.Part.leftArm, Triple.right), (.rightArm, Triple.right * -1)] {
+            let i = arm.rawValue, fore = WalkPose.Part(rawValue: i + 1)!
+            let upper = (turns[i] * fit.atRest(arm).inverse).turning(along), lower = (turns[i + 1] * fit.atRest(fore).inverse).turning(along)
+            let across = upper.cross(lower), sine = across.length
+            guard sine > 0.05 else { continue }
+            let over = atan2(sine, upper.dot(lower)) - 1.72, give = -0.35 * (over + (over * over + 0.01).squareRoot()) * run, back = Rotation3(spin: across * (give / sine))
+            for k in i + 1...i + 2 { turns[k] = back * turns[k] }
+        }
     }
 
     /// How much of the lean each part of the trunk takes. Written out once, because it is read in every picture.
@@ -244,7 +259,7 @@ final class RecordedGait {
         if isRunning {
             for i in WalkPose.Part.leftCollar.rawValue..<WalkPose.Part.leftThigh.rawValue {
                 // The elbows stand a little off a body that wears this much cloth.
-                let isLeft = i < WalkPose.Part.rightCollar.rawValue, aside = i % 4 == 1 ? 0 : 0.10
+                let isLeft = i < WalkPose.Part.rightCollar.rawValue, aside = i % 4 == 1 ? 0 : running.elbows
                 turns[i] = (Rotation3.aroundZ(isLeft ? aside : -aside) * chest * Rotation3(part: turns[i])).normalized.part
             }
             return
@@ -281,8 +296,10 @@ final class RecordedGait {
         let onward = Rotation3(yaw: s.turn).turning(.back)
         // The heel of a runner goes up behind him until the toes point back.
         func steep(_ v: Triple) -> Double { let a = atan2(v.y, v.dot(onward)); return a > 1.9 ? a - 2 * .pi : a }
-        var pitch = max(s.isDown ? -1.3 : -2.4, steep(ahead))
-        let toes = steep(tip)
+        // And who runs in sandals does not land hard on his heel, as one of the recorded runners did in his shoes: that foot would slide while it rolls down.
+        func soft(_ a: Double) -> Double { mix(a, 0.5 * (a + 0.2 - ((a - 0.2) * (a - 0.2) + 0.004).squareRoot()), run * smoothstep(a, 0, 0.1)) }
+        var pitch = max(s.isDown ? -1.3 : -2.4, soft(steep(ahead)))
+        let toes = soft(steep(tip))
         // At the end the heel is so high that the foot rolls on from the ball over the tip of the toes.
         let over = smoothstep(-pitch, 0.6, 0.95)
         s.toes = mix(max(-0.085, toes), toes, s.isDown ? over : max(over, ease(s.swing / 0.3)))
@@ -377,6 +394,16 @@ extension Manner {
         case .heavy, .broad: return "largo"
         case .hurried: return "ligeiro"
         default: return "firme"
+        }
+    }
+    /// How he runs: degrees that his trunk leans ahead, how far his elbows stand off his body, and by how much he sits lower on bent knees.
+    var running: (lean: Double, elbows: Double, low: Double) {
+        switch self {
+        case .heavy, .broad: return (13, 0.30, 0.022)
+        case .common: return (15, 0.36, 0.010)
+        case .hurried: return (9, 0.17, 0)
+        case .cheerful: return (7, 0.24, 0)
+        default: return (9, 0.19, 0)
         }
     }
     /// Heavy men take fewer and longer steps than others at the same speed, lively ones more.
