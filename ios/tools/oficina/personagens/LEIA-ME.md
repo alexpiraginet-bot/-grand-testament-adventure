@@ -117,6 +117,7 @@ No ombro direito o tubo nasce por cima do pano velho e é costurado nele; no esq
 O que sobra da túnica velha sob o manto faz o mesmo. As costelas e o flanco ganham uma camisa inteira, que acompanha o tronco e não o braço, no mesmo linho. O antebraço, que era oco, ganha pele até o cotovelo.
 Nos tamanhos leves o pano fica mais fundo sob o manto (`coarse`): o meio de uma face comprida se afasta do pano que os cantos seguem.
 No motor quem move é `Hero/SleeveCloth.swift`: cinco anéis de dez juntas por braço. O anel deita sobre o braço, e o que sobra pende para onde um peso num fio curto penderia, com atraso e com ar.
+As pregas descem ao longo do braço (`FALLS`, `LONG`). Atravessadas, de costas pareciam um casaco acolchoado. A altura delas tem de ser a mesma em -pi e pi: enquanto não era, a manga ficava rasgada por baixo, até 15 mm (`HeroDressTests` confere a costura).
 Braço baixo, manga redonda; braço na horizontal, uma prega funda embaixo; antebraço para cima, a bainha escorrega até o cotovelo. O braço esquerdo, sob o manto, é achatado contra ele.
 `HeroShirtTests` olha a túnica de oito lados em nove movimentos, na corrida, no andar e em cinco gestos: nenhuma abertura com a largura de um dedo e nenhum pano da túnica na frente do manto.
 

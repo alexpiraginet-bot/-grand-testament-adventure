@@ -82,52 +82,73 @@ final class HeroDressTests: XCTestCase {
         for i in tops.indices { XCTAssertLessThan((own[i] / other[i]).squareRoot(), 1.2, "\(tops[i].name) goes with the other part") }
     }
 
+    /// Edges with cloth on one side only, away from the first and the last row of a woven piece, and how many edges it has.
+    private func openEdges(_ model: SkinnedModel, _ piece: String) -> (open: Int, of: Int, columns: Int) {
+        // The row of the piece that a corner hangs from, where it hangs from nothing else.
+        let rows = model.jointNames.map { $0.hasPrefix(piece) ? Double($0.split(separator: "_").last!)! : -1 }
+        guard let last = rows.max(), last > 0 else { return (0, 0, 0) }
+        let hangs = model.vertices.map { v -> Double? in
+            let weights: [Float] = [v.weights.x, v.weights.y, v.weights.z, v.weights.w]
+            var at = 0.0
+            for k in 0..<4 where weights[k] > 0.001 {
+                let row: Double = rows[Int(v.joints[k])]
+                guard row > 0 else { return nil }
+                at += row * Double(weights[k])
+            }
+            return at
+        }
+        // Corners at one place are one, on both sides of a seam.
+        struct Place: Hashable { let x, y, z: Int }
+        struct Edge: Hashable { let a, b: Int }
+        var place: [Place: Int] = [:], uses: [Edge: Int] = [:], row: [Int: Double] = [:]
+        let one = model.vertices.map { v -> Int in
+            let x: Float = v.px * 1e5, y: Float = v.py * 1e5, z: Float = v.pz * 1e5
+            let k = Place(x: Int(x.rounded()), y: Int(y.rounded()), z: Int(z.rounded()))
+            if let i = place[k] { return i }
+            place[k] = place.count
+            return place.count - 1
+        }
+        for t in stride(from: 0, to: model.indices.count, by: 3) {
+            let c = (0..<3).map { Int(model.indices[t + $0]) }
+            guard c.allSatisfy({ hangs[$0] != nil }) else { continue }
+            for i in c { row[one[i]] = hangs[i]! }
+            for i in 0..<3 {
+                let p = one[c[i]], q = one[c[(i + 1) % 3]]
+                uses[Edge(a: min(p, q), b: max(p, q)), default: 0] += 1
+            }
+        }
+        var open = 0
+        for (edge, faces) in uses where faces == 1 {
+            let p = row[edge.a]!, q = row[edge.b]!
+            if min(p, q) > 1.5 && min(p, q) < last - 0.5 { open += 1 }
+        }
+        return (open, uses.count, rows.filter { $0 == last }.count)
+    }
+
     /// The mantle swings away from the skirt when he turns, and what the workshop once cut out under it was a window on his leg.
     func testHisSkirtIsWholeUnderTheMantle() throws {
         for file in ["jesus-4096", "jesus", "jesus-medio"] {
             guard let data = try? Repo.data("ios/PrivateAssets/\(file).glb") else { throw XCTSkip("no private model here") }
+            let e = openEdges(try SkinnedModel(glb: data), "cloth_tunic")
+            guard e.columns > 24 else { throw XCTSkip("his skirt is not woven in this file") }
+            print("MEDIDA saia \(file): beiras abertas no meio do pano", e.open, "de", e.of)
+            XCTAssertGreaterThan(e.of, 1000)
+            XCTAssertEqual(e.open, 0, "\(file): a hole in the skirt")
+        }
+    }
+
+    /// A sleeve is a tube that is closed under the arm. Its folds once came out there at two heights, and it stood open from armpit to cuff.
+    func testHisSleevesAreSewnUpUnderTheArm() throws {
+        for file in ["jesus-4096", "jesus", "jesus-medio"] {
+            guard let data = try? Repo.data("ios/PrivateAssets/\(file).glb") else { throw XCTSkip("no private model here") }
             let model = try SkinnedModel(glb: data)
-            // The row of the skirt that a corner hangs from, where it hangs from nothing else.
-            let rows = model.jointNames.map { $0.hasPrefix("cloth_tunic") ? Double($0.split(separator: "_").last!)! : -1 }
-            guard let last = rows.max(), rows.filter({ $0 == last }).count > 24 else { throw XCTSkip("his skirt is not woven in this file") }
-            let hangs = model.vertices.map { v -> Double? in
-                let weights: [Float] = [v.weights.x, v.weights.y, v.weights.z, v.weights.w]
-                var at = 0.0
-                for k in 0..<4 where weights[k] > 0.001 {
-                    let row: Double = rows[Int(v.joints[k])]
-                    guard row > 0 else { return nil }
-                    at += row * Double(weights[k])
-                }
-                return at
+            for side in ["L", "R"] {
+                let e = openEdges(model, "cloth_sleeve_\(side)_")
+                guard e.columns > 4 else { throw XCTSkip("his sleeves are not woven in this file") }
+                print("MEDIDA manga \(side) \(file): beiras abertas no meio do pano", e.open, "de", e.of)
+                XCTAssertGreaterThan(e.of, 300)
+                XCTAssertEqual(e.open, 0, "\(file), \(side): the sleeve is slit open")
             }
-            // Corners at one place are one, on both sides of a seam.
-            struct Place: Hashable { let x, y, z: Int }
-            struct Edge: Hashable { let a, b: Int }
-            var place: [Place: Int] = [:], uses: [Edge: Int] = [:], row: [Int: Double] = [:]
-            let one = model.vertices.map { v -> Int in
-                let x: Float = v.px * 1e5, y: Float = v.py * 1e5, z: Float = v.pz * 1e5
-                let k = Place(x: Int(x.rounded()), y: Int(y.rounded()), z: Int(z.rounded()))
-                if let i = place[k] { return i }
-                place[k] = place.count
-                return place.count - 1
-            }
-            for t in stride(from: 0, to: model.indices.count, by: 3) {
-                let c = (0..<3).map { Int(model.indices[t + $0]) }
-                guard c.allSatisfy({ hangs[$0] != nil }) else { continue }
-                for i in c { row[one[i]] = hangs[i]! }
-                for i in 0..<3 {
-                    let p = one[c[i]], q = one[c[(i + 1) % 3]]
-                    uses[Edge(a: min(p, q), b: max(p, q)), default: 0] += 1
-                }
-            }
-            var open = 0
-            for (edge, faces) in uses where faces == 1 {
-                let p = row[edge.a]!, q = row[edge.b]!
-                if min(p, q) > 1.5 && min(p, q) < last - 0.5 { open += 1 }
-            }
-            print("MEDIDA saia \(file): beiras abertas no meio do pano", open, "de", uses.count)
-            XCTAssertGreaterThan(uses.count, 1000)
-            XCTAssertEqual(open, 0, "\(file): a hole in the skirt")
         }
     }
 

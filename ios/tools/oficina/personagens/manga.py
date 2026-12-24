@@ -18,11 +18,12 @@ COLUMNS, ROWS = 10, np.array([.10, .19, .28, .375, .465])           # joints: ar
 UNDER = linho.STRIP + manta.STRIP + STRIP                # of the maps that is woven: skirt, mantle, sleeves, from below
 END = .472                                            # of the cuff; his wrist is at .54
 # Metres from the shoulder: how wide the tube is (its radius), and how far over the middle of the arm it lies on top.
-WIDE = np.array([[-.03, .040, .010], [0, .048, .024], [.03, .055, .034], [.06, .061, .039], [.10, .067, .042], [.19, .075, .045], [.28, .081, .049], [.375, .084, .052], [.465, .087, .055], [.50, .087, .055]])
-# Folds that fall from the arm: metres from the shoulder on top, how much farther down the arm they come out below in front and behind, height, half foot.
-FALLS = np.array([[.075, .055, .030, .0075, .015], [.125, .030, .065, .0085, .017], [.185, .060, .020, .0095, .018], [.238, .010, .050, .0100, .016], [.285, .035, -.015, .0110, .018], [.335, .050, .030, .0085, .017], [.395, .020, .045, .0080, .018]])
+WIDE = np.array([[-.03, .040, .010], [0, .048, .024], [.03, .055, .034], [.06, .061, .039], [.10, .067, .042], [.19, .075, .045], [.28, .082, .049], [.375, .091, .052], [.465, .100, .055], [.50, .103, .055]])
+# Folds that run down from the arm: metres from the shoulder on top, how much farther down the arm they come out below, how much of that in front only,
+# height, half foot. Steep, because an arm mostly hangs, and then its cloth is pulled along it: folds across it look like a quilted coat.
+FALLS = np.array([[.040, .200, .020, .0080, .027], [.125, .220, -.030, .0090, .028], [.215, .190, .025, .0100, .028], [.290, .200, -.020, .0095, .027], [.375, .170, .015, .0070, .025]])
 # And along it: angle from the top (front is plus), height, half foot in radians, from where.
-LONG = np.array([[52, .0045, .20, .05], [-64, .0050, .22, .06], [118, .0060, .24, .16], [-128, .0065, .25, .14]])
+LONG = np.array([[48, .0060, .22, .05], [-58, .0070, .24, .06], [108, .0080, .26, .13], [-112, .0085, .27, .10], [168, .0075, .26, .20]])
 
 
 class Arm:
@@ -44,9 +45,9 @@ class Arm:
 def folds(a, s):
     """How high the cloth of a sleeve stands, metres, and the height of a full fold there. `a` from -pi to pi, 0 on top, plus in front."""
     k = np.abs(a) / np.pi; much = .22 + .78 * ease(k, .10, .65); here = ease(s, .03, .11); out = np.zeros(np.broadcast(a, s).shape)
-    for i, (at, front, back, high, foot) in enumerate(FALLS):
-        x = s - at - np.where(a > 0, front, back) * k ** 1.3 - .006 * np.sin(5 * a + 2 * i); x = np.where(x > 0, x / .55, x) / foot; out = np.maximum(out, 0) + high * much * (.85 + .15 * np.sin(2 * a + i)) * np.exp(-1.7 * np.abs(x) ** 1.7)
-    for at, high, foot, start in LONG: x = (a - np.radians(at) - .35 * (s - .25)) / foot; out = out + high * ease(s, start, start + .12) * np.exp(-1.5 * np.abs(x) ** 1.8)
+    for i, (at, drop, front, high, foot) in enumerate(FALLS):                     # the same at -pi and pi, or the sleeve is slit open under the arm
+        x = s - at - drop * (1 - np.cos(a)) / 2 - front * np.sin(a) - .006 * np.sin(5 * a + 2 * i); x = np.where(x > 0, x / .55, x) / foot; out = np.maximum(out, 0) + high * much * (.85 + .15 * np.sin(2 * a + i)) * np.exp(-1.7 * np.abs(x) ** 1.7)
+    for at, high, foot, start in LONG: x = ((a - np.radians(at) - .35 * (s - .25) - .10 * np.sin(17 * s + at) + np.pi) % (2 * np.pi) - np.pi) / foot; out = out + high * ease(s, start, start + .12) * np.exp(-1.5 * np.abs(x) ** 1.8)
     return (out - .0025) * here, .0025 + .0095 * much
 
 
@@ -146,6 +147,7 @@ def sew(source, target, level, pictures, end='webp'):
             # Over the shoulder it lies on the old cloth, and its edge is sewn into it.
             p = arm.axis(q)[0]; d = X - p; r = np.linalg.norm(d, axis=-1); on_ = (1 - ease(np.degrees(np.abs(a)), 95, 130)) * (1 - ease(q, .10, .145)); return p + d * (1 + on_ * (np.maximum(0, shoulder_at(a, q) + .0035 - r) - .008 * (1 - ease(q, .030, .040))) / r)[..., None]
         X = tube(A, Q); d = .004; T = tube((A + d + np.pi) % (2 * np.pi) - np.pi, Q) - tube((A - d + np.pi) % (2 * np.pi) - np.pi, Q); B = tube(A, Q + d) - tube(A, Q - d); normal = figura.unit(np.cross(T, B)); out = X - arm.axis(Q)[0]; normal = normal * np.sign((normal * out).sum(-1).mean())
+        X[-1] = X[0]; normal[-1] = normal[0]                                        # one seam, to the last bit
         first = M + n * COLUMNS * R_
         def hung(a, q):
             col = (a / (2 * np.pi) * COLUMNS).reshape(-1) % COLUMNS; row = np.interp(q.reshape(-1), ROWS, np.arange(R_)); c0 = np.floor(col).astype(int) % COLUMNS; cf = col - np.floor(col); r0 = np.clip(np.floor(row).astype(int), 0, R_ - 2); rf = row - r0; W = np.zeros((a.size, every)); i = np.arange(a.size)
