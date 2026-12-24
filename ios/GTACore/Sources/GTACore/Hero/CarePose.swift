@@ -176,8 +176,10 @@ final class CarePose {
         let away = root.world.inverse, point = away.point(Triple(care.point)), out = away.turn.turning(Triple(care.normal)).unit
         var fingers = care.fingers.map { away.turn.turning(Triple($0)).unit } ?? Triple(-0.12, 0.16, -1)
         fingers = fingers.across(out).unit
+        // Around a head the palms look at each other, and the tips of the fingers come to the ears.
+        let apart = care.isBoth && care.spread > 0.07, side = fingers.cross(out).unit, tips = apart ? (fingers * 0.8 - out * 0.6).unit : fingers
         // As far forward as the arm is short, from the hips up, with a straight back.
-        let start = away.point(right.arm.upper.joint.livePosition), wrist = point + out * 0.036 - fingers * 0.078
+        let start = away.point(right.arm.upper.joint.livePosition), wrist = apart ? point + side * (care.spread + 0.036) - tips * 0.198 : point + out * 0.036 - fingers * 0.078
         let lacks = (wrist - start).length - (right.arm.upperLength + right.arm.lowerLength - 0.012)
         let lean = clamp(lacks / 0.44, 0, 0.46) * w, twist = 0.1 * w
         spine.bend(pitch: -lean * 0.68, yaw: twist * 0.4, in: root)
@@ -185,12 +187,10 @@ final class CarePose {
         chest.bend(pitch: -lean * 0.08, yaw: twist * 0.2, in: root)
         right.arm.shoulder.joint.bend(yaw: 0.12 * w, in: root)
         lift(gaze: care.gaze ?? care.point, up: 0, lean: lean, w)
-        // Around a head the palms look at each other.
-        let apart = care.isBoth && care.spread > 0.07
         for s in care.isBoth ? [right, left] : [right] {
-            let k = s.arm.side, beside = out.cross(fingers).unit * (care.isBoth ? k * care.spread : 0)
+            let k = s.arm.side, beside = side * (care.isBoth ? k * care.spread : 0) - tips * (apart ? 0.12 : 0)
             let clear = out * (0.11 * (1 - w))
-            hand(s, at: point + beside + clear, fingers: fingers, palm: apart ? (out * -0.5 + out.cross(fingers).unit * -k).unit : out * -1, pole: Triple(k * 0.62, -0.72, 0.35), care.gesture == .lift ? s.clasp : s.open, w)
+            hand(s, at: point + beside + clear, fingers: tips, palm: apart ? side * -k : out * -1, pole: Triple(k * 0.62, -0.72, 0.35), care.gesture == .lift ? s.clasp : s.open, w)
         }
     }
 

@@ -306,7 +306,8 @@ public final class ObjectPhysics {
 
     /// It broke: nothing of it is left in the engine, nor in the way of the hero.
     func takeAway(_ o: LooseObject) {
-        if let body = o.body { world.remove(body) }
+        // Out of the list of its place as well, or it would come back unseen when he walks by, and twice in the morning.
+        if let body = o.body { world.remove(body) } else { forget(o) }
         current.removeAll { $0 === o }
         o.body = nil
         (o.primed, o.settled, o.isBroken) = (false, true, true)

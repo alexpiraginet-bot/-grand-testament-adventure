@@ -124,6 +124,25 @@ public struct Dressing {
     private static func isFieldStone(_ c: SceneryChunk) -> Bool { c.name.isEmpty && c.indexCount == 108 }
     public static func replaces(_ c: SceneryChunk) -> Bool { retired.contains(c.name) || isFieldStone(c) || isShrub(c) }
 
+    /// From this height on a stone has a body. It is more than a step, or he would hop up and down over a field.
+    private static let lowest: Float = 0.24
+    /// The bodies of those stones, which the web version only drew.
+    static func bodies(_ file: SceneryFile, _ t: Terrain) -> [Obstacle] {
+        var known: [String: SceneryChunk] = [:]
+        for c in file.chunks where known[c.name] == nil { known[c.name] = c }
+        var out: [Obstacle] = []
+        for (shape, list) in boulders(file, known) where shape.near == 0 {
+            guard let rock = known[shape.name] else { continue }
+            for one in list {
+                let p = Vec2(Double(one.x), Double(one.z)), ground = t.heightAt(p), high = Double(one.y + (rock.low.y + rock.size.y) * halfValue(one.scale.y)) - ground
+                guard high > Double(lowest) * 0.9, ground > -1 else { continue }
+                let half = 0.2 * Double(rock.size.x * halfValue(one.scale.x) + rock.size.z * halfValue(one.scale.z))
+                out.append(Obstacle(x: p.x, z: p.z, hx: half, hz: half, rot: 0, bottom: ground - 0.6, top: ground + max(bodyStep + 0.04, high * 0.92)))
+            }
+        }
+        return out.sorted { ($0.x, $0.z) < ($1.x, $1.z) }
+    }
+
     /// A rock of the workshop in the place, the size and the turn of each of those.
     private static func boulders(_ file: SceneryFile, _ known: [String: SceneryChunk]) -> [Shape: [SceneryInstance]] {
         let rocks = (1...4).compactMap { known["Feira / rocha \($0)"] }
@@ -138,7 +157,9 @@ public struct Dressing {
                     let half = Float3(halfValue(one.scale.x), halfValue(one.scale.y), halfValue(one.scale.z))
                     // As wide as the ball was, and its middle where the ball had it.
                     let was = inField ? c.size : Float3(2, 2, 2)
-                    let s = Float3(half.x * was.x / rock.size.x, half.y * was.y / rock.size.y, half.z * was.z / rock.size.z)
+                    var s = Float3(half.x * was.x / rock.size.x, half.y * was.y / rock.size.y, half.z * was.z / rock.size.z)
+                    // Nothing between a pebble and a stone that he walks around: a foot goes over the one and not through the other.
+                    if inField, rock.size.y * s.y < lowest { s.y = min(s.y, 0.1 / rock.size.y) }
                     // The stones of the fields stand on the ground instead.
                     one.y += inField ? c.low.y * half.y - rock.low.y * s.y : -(rock.low.y + ends.y) / 2 * s.y
                     one.scale = [halfFloat(s.x), halfFloat(s.y), halfFloat(s.z), 0]

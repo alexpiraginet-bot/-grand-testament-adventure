@@ -69,7 +69,7 @@ extension Furnisher {
             let turn = plot.slope(q, 0.6) * Rotation3(yaw: a) * .aroundX((random.next() - 0.5) * 0.4), tone: UInt32 = [0xf2e6d4, 0xffffff, 0xe4d8c6][i % 3]
             let own = Float(scale), size = Float3(own * Float(0.9 + 0.3 * random.next()), own, own)
             dressing.layBoth("Feira / rocha \(1 + Int(random.next() * 3.99))", at: Point3(q, y: h), turn, size: size, tone: tone, change: 40, far: scale > 0.5 ? 380 : 90)
-            dressing.stop(Obstacle(x: q.x, z: q.z, hx: 0.55 * scale, hz: 0.55 * scale, rot: a, bottom: h - 1, top: h + 0.8 * scale))
+            dressing.stop(Obstacle(x: q.x, z: q.z, hx: 0.55 * scale, hz: 0.55 * scale, rot: a, bottom: h - 1, top: h + max(bodyStep + 0.04, 0.8 * scale)))
         }
     }
 
@@ -79,8 +79,11 @@ extension Furnisher {
         let frame = Frame(x: p.x, z: p.z, rot: rot), y = (g.min + g.max) / 2
         dressing.layBoth("Feira / tenda", at: Point3(p, y: y), Rotation3(yaw: rot), size: Float3(1, 1, 1), change: 70, far: 420)
         dressing.stop(Obstacle(x: p.x, z: p.z, hx: 1.9, hz: 1.3, rot: rot, bottom: y - 0.4, top: y + 1.5))
-        for (shape, u, v, scale) in [("Feira / saco", -1.7, 1.95, 0.9), ("Feira / cesto", 1.5, 1.9, 1.1), ("Talhas no terraço", 0.7, 1.9, 0.86), ("Feira / lenha", -0.5, 2.05, 0.7)] {
-            rest(shape, buildingPoint(frame, u, v), rot + (random.next() - 0.5), scale: scale, far: 50)
+        for (shape, u, v, scale, hx, hz, top) in [("Feira / saco", -1.7, 1.95, 0.9, 0.3, 0.26, 0.56), ("Feira / cesto", 1.5, 1.9, 1.1, 0.26, 0.26, 0.32), ("Talhas no terraço", 0.7, 1.9, 0.86, 0.6, 0.3, 0.68),
+                                                  ("Feira / lenha", -0.5, 2.05, 0.7, 0.5, 0.22, 0.48)] {
+            let q = buildingPoint(frame, u, v), turn = rot + (random.next() - 0.5), h = terrain.heightAt(q)
+            rest(shape, q, turn, scale: scale, far: 50)
+            dressing.stop(Obstacle(x: q.x, z: q.z, hx: hx, hz: hz, rot: turn, bottom: h - 0.3, top: h + top))
         }
         return true
     }
