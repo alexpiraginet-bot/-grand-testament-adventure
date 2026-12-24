@@ -108,11 +108,12 @@ struct Volume {
 
 /// What has to be drawn into the maps of shadows: the wide one leaves out what the near one holds, and both what throws its shade where nobody looks.
 struct Shade {
-    private let maps, views: [Volume], fall: Float3, low: Float
+    private let maps, views: [Volume], fall: Float3, low: Float, veils: [Veil]
 
-    /// `views` are the camera and, if there is one, its picture in the water. No ground around here lies below `low`.
-    init(_ u: FrameUniforms, views: [Volume], low: Float) {
-        (maps, self.views, self.low) = (u.shadows, views, low)
+    /// `views` are the camera and, if there is one, its picture in the water. No ground around here lies below `low`. `veils` tell for each map
+    /// what stands in the shadow of a wall and adds nothing to it.
+    init(_ u: FrameUniforms, views: [Volume], low: Float, veils: [Veil] = []) {
+        (maps, self.views, self.low, self.veils) = (u.shadows, views, low, veils)
         // For each metre down to the ground a shadow goes this far.
         let up = max(u.sun.y, 0.02)
         fall = Float3(-u.sun.x / up, -1, -u.sun.z / up)
@@ -124,7 +125,7 @@ struct Shade {
         { center, radius in
             guard maps[cascade].shows(center, radius), cascade == 0 || !maps[0].holds(center, radius) else { return false }
             let way = fall * max(0, center.y + radius - low)
-            return views.contains { $0.shows(center, radius, along: way) }
+            return views.contains { $0.shows(center, radius, along: way) } && !(cascade < veils.count && veils[cascade].hides(center, radius))
         }
     }
 }
@@ -458,6 +459,9 @@ struct PipelineMaker {
         e?.setFrontFacing(.counterClockwise)
         return e
     }
+
+    /// How much further than it stands `shadowPass` writes a wall into the map, for each unit of slope over the map, and the most of it.
+    static func shadowSlack(_ texels: Int) -> (slope: Float, most: Float) { (1.8 * 2 / Float(texels), 0.01) }
 
     static func shadowPass(_ commands: MTLCommandBuffer, _ map: MTLTexture, cascade: Int) -> MTLRenderCommandEncoder? {
         let pass = MTLRenderPassDescriptor()

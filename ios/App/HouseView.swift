@@ -10,6 +10,14 @@ final class HouseAssets: @unchecked Sendable {
         let vertices, indices: MTLBuffer
         let count: Int, center: Float3, radius: Float
         let piece: Piece
+        /// What nothing shows through.
+        var blinds: [Blind] = []
+
+        /// The walls of a block of houses, as `detail` shows them.
+        init?(_ homes: [Dwelling], _ detail: HouseDetail, hatch: RoofHatch? = nil, _ device: MTLDevice) {
+            self.init(HouseBuilder.build(homes, detail, hatch: hatch), device)
+            blinds = homes.flatMap { Blind.of($0.walls, in: $0.plan) }
+        }
 
         init?(_ m: HouseMesh, _ device: MTLDevice) {
             guard !m.indices.isEmpty, let v = m.vertices.withUnsafeBytes({ device.makeBuffer(bytes: $0.baseAddress!, length: $0.count, options: .storageModeShared) }),
@@ -39,7 +47,11 @@ final class HouseAssets: @unchecked Sendable {
             guard let plain = Mesh(build(false), device), let fine = Mesh(build(true), device) else { return nil }
             return (plain, fine)
         }
-        monuments = built.compactMap { m in pair { m.build(isFine: $0) } } + halls.compactMap { h in pair { h.build(isFine: $0) } }
+        monuments = built.compactMap { m in pair { m.build(isFine: $0) } } + halls.compactMap { h in
+            guard var made = pair({ h.build(isFine: $0) }) else { return nil }
+            made.plain.blinds = h.blinds
+            return made
+        }
         (colors, forms) = try images.layers(Matter.allCases.map(\.file), size: size)
     }
 }
@@ -83,7 +95,7 @@ final class HouseView {
             isFirst = false
             let lock = NSLock()
             DispatchQueue.concurrentPerform(iterations: missing.count) { i in
-                let made = HouseAssets.Mesh(HouseBuilder.build(blocks[missing[i].block].homes, missing[i].detail, hatch: hatch), device)
+                let made = HouseAssets.Mesh(blocks[missing[i].block].homes, missing[i].detail, hatch: hatch, device)
                 lock.withLock { walls[missing[i]] = made }
             }
             return
@@ -103,7 +115,7 @@ final class HouseView {
             if (homes.contains { $0.id == self.hatch?.home } ? self.hatch : nil) != hatch { build(need) }
         }
         builder.async {
-            let made = HouseAssets.Mesh(HouseBuilder.build(homes, need.detail, hatch: hatch), device)
+            let made = HouseAssets.Mesh(homes, need.detail, hatch: hatch, device)
             DispatchQueue.main.async { settle(made) }
         }
     }
@@ -113,6 +125,19 @@ final class HouseView {
         var isShadow: Bool { self == .shadow || self == .wideShadow }
         /// The lake and the wide map of shadows, where a texel is as large as a hand, need no single stones.
         var isCoarse: Bool { self == .mirror || self == .wideShadow }
+    }
+
+    /// The walls that stand up to `far` metres from him and that this pass shows, which hide what is behind them.
+    func fill(_ veil: Veil, within far: Double, shows: (Float3, Float) -> Bool) {
+        for m in assets.monuments where !m.plain.blinds.isEmpty && hypot(Double(m.plain.center.x) - hero.x, Double(m.plain.center.z) - hero.z) < far && shows(m.plain.center, m.plain.radius) {
+            for b in m.plain.blinds { veil.add(b) }
+        }
+        for (i, b) in assets.sectors.blocks.enumerated() where b.distance < far && b.detail != nil && b.detail != .far {
+            // Where only the outlines are ready, nothing is hidden yet.
+            guard let mesh = walls[.init(block: i, detail: .plain)] ?? walls[.init(block: i, detail: .fine)], shows(mesh.center, mesh.radius) else { continue }
+            for b in mesh.blinds { veil.add(b) }
+        }
+        veil.close()
     }
 
     /// Outlines cast no shadow: they begin beyond the shadow map.

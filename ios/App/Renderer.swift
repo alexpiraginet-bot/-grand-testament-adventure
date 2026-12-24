@@ -81,6 +81,7 @@ struct FrameState {
     private let living: LivingBodies, well: WellView
     private let region: RegionView?
     private let houses: HouseView, bed: BedView?
+    private let veils = (eye: Veil(), water: Veil(), near: Veil(), wide: Veil())
     private let meadow: MeadowView
     private let plants: PlantView
     private let gloom: GloomView
@@ -196,7 +197,8 @@ struct FrameState {
         let x = Float(state.hero.position.x), z = Float(state.hero.position.z), detail = Float(settings.detail)
         scenery.sieve.begin(index, hero: Vec2(state.hero.position.x, state.hero.position.z), detail: settings.detail)
         let near = assets.village.near(x: x, z: z, detail: detail).filter { $0.chunk.glow == 0 || state.light.sky.x < 0.98 }
-        let shade = Shade(uniforms, views: [uniforms.view] + (mirror == nil ? [] : [mirrored(uniforms).view]), low: lowest(x, z))
+        raiseVeils(uniforms, width: width, height: height, mirrored: mirror != nil)
+        let shade = Shade(uniforms, views: [uniforms.view] + (mirror == nil ? [] : [mirrored(uniforms).view]), low: lowest(x, z), veils: [veils.near, veils.wide])
         drawShadows(commands, buffer, shade, uniforms, near, doors: doors)
         if mirror != nil { drawMirror(commands, buffer, uniforms, targets, near, doors: doors) }
         drawScene(commands, buffer, uniforms, targets, near, doors: doors)
@@ -433,6 +435,24 @@ struct FrameState {
 
     // MARK: Passes
 
+    /// What the walls hide from the eye, from its picture in the water and from the sun.
+    private func raiseVeils(_ u: FrameUniforms, width: Int, height: Int, mirrored isMirrored: Bool) {
+        let long = 256, wide = width >= height ? long : max(64, long * width / height), high = width >= height ? max(64, long * height / width) : long
+        let start = Float3(u.origin.x, u.origin.y, u.origin.z)
+        veils.eye.begin(u.viewProjection, origin: start, columns: wide, rows: high)
+        houses.fill(veils.eye, within: 70, shows: u.view.shows)
+        if isMirrored {
+            let m = mirrored(u)
+            // Of a wall that stands in the water only what is over it shows there.
+            veils.water.begin(m.viewProjection, origin: start, columns: wide, rows: high, over: m.sky.w)
+            houses.fill(veils.water, within: 50, shows: m.view.shows)
+        }
+        for (veil, map, volume, far) in [(veils.near, u.shadow.0, u.shadows[0], 34.0), (veils.wide, u.shadow.1, u.shadows[1], 70)] {
+            veil.begin(map, origin: start, columns: 384, rows: 384, slack: Screen.shadowSlack(settings.shadowMapSize))
+            houses.fill(veil, within: far, shows: volume.shows)
+        }
+    }
+
     /// The lowest ground that a map of shadows can hold around him.
     private func lowest(_ x: Float, _ z: Float) -> Float {
         if let hollow, hypot(hollow.x - x, hollow.z - z) < 12 { return hollow.low }
@@ -503,14 +523,15 @@ struct FrameState {
         e.setVertexBuffer(buffer, offset: Self.mirrorOffset, index: 1)
         e.setFragmentBuffer(buffer, offset: Self.mirrorOffset, index: 1)
         e.setFragmentTexture(shadowMap, index: 2)
-        let volume = mirrored(u).view, eye = Float3(u.eye.x, u.eye.y, u.eye.z)
-        living.draw(e, .mirror, visible: volume.shows)
-        people.draw(e, .mirror, visible: volume.shows)
-        plants.draw(e, .mirror, eye: eye, visible: volume.shows)
+        let volume = mirrored(u).view, veil = veils.water, eye = Float3(u.eye.x, u.eye.y, u.eye.z)
+        func shows(_ center: Float3, _ radius: Float) -> Bool { volume.shows(center, radius) && !veil.hides(center, radius) }
+        living.draw(e, .mirror, visible: shows)
+        people.draw(e, .mirror, visible: shows)
+        plants.draw(e, .mirror, eye: eye, visible: shows)
         func isWorthIt(_ d: Village.Draw) -> Bool { d.pass.isSolid && max(d.chunk.size.x, d.chunk.size.y, d.chunk.size.z) > 0.6 }
         func reflected(_ center: Float3, _ radius: Float) -> Bool {
             let away = center - eye, reach = Float(LakeShore.range) + radius
-            return GTACore.dot(away, away) < reach * reach && volume.shows(center, radius)
+            return GTACore.dot(away, away) < reach * reach && shows(center, radius)
         }
         scenery.draw(e, near.lazy.filter(isWorthIt), of: assets.village, mirror: true, visible: reflected)
         scenery.bind(assets.village, e)
@@ -540,17 +561,17 @@ struct FrameState {
         e.setDepthStencilState(scenery.writeDepth)
         houses.draw(e, .mirror) { c, r in
             let d = c - eye, reach = Float(LakeShore.range) + r
-            return GTACore.dot(d, d) < reach * reach && volume.shows(c, r)
+            return GTACore.dot(d, d) < reach * reach && shows(c, r)
         }
-        hulls.draw(e, .mirror, visible: volume.shows)
+        hulls.draw(e, .mirror, visible: shows)
         e.setFragmentBuffer(assets.village.materials, offset: 0, index: 5)
-        soft.draw(e, .mirror, visible: volume.shows) { [self] in scenery.bindMaps(e, $0, of: assets.village) }
+        soft.draw(e, .mirror, visible: shows) { [self] in scenery.bindMaps(e, $0, of: assets.village) }
         e.setCullMode(.back)
         e.setDepthStencilState(scenery.writeDepth)
         e.setRenderPipelineState(mirrorLand)
         bindGround(e, mirror: nil)
-        for m in assets.ground where volume.shows(m.center, m.radius) { draw(e, m) }
-        region?.drawLand(e, near: eye, visible: volume.shows)
+        for m in assets.ground where shows(m.center, m.radius) { draw(e, m) }
+        region?.drawLand(e, near: eye, visible: shows)
         if let distant = assets.distant {
             e.setRenderPipelineState(mirrorDistant)
             draw(e, distant)
@@ -580,9 +601,10 @@ struct FrameState {
         e.setFragmentBuffer(buffer, offset: 0, index: 1)
         e.setFragmentTexture(shadowMap, index: 2)
 
-        let volume = u.view
-        living.draw(e, .scene, visible: volume.shows)
-        scenery.draw(e, near.lazy.filter { $0.pass.isSolid }, of: assets.village, visible: volume.shows)
+        let volume = u.view, veil = veils.eye
+        func shows(_ center: Float3, _ radius: Float) -> Bool { volume.shows(center, radius) && !veil.hides(center, radius) }
+        living.draw(e, .scene, visible: shows)
+        scenery.draw(e, near.lazy.filter { $0.pass.isSolid }, of: assets.village, visible: shows)
         if doors > 0, let door = assets.village.door {
             e.setRenderPipelineState(scenery.solid)
             e.setCullMode(.none)
@@ -596,7 +618,7 @@ struct FrameState {
         well.drawRopes(e) { [self] in scenery.bindMaps(e, $0, of: assets.village) }
         if let region {
             let scene = region.assets.baked
-            scenery.draw(e, region.draws.lazy.filter { $0.pass.isSolid }, of: scene, visible: volume.shows)
+            scenery.draw(e, region.draws.lazy.filter { $0.pass.isSolid }, of: scene, visible: shows)
             e.setDepthStencilState(scenery.writeDepth)
             scenery.draw(e, buffer, Self.movedOffset, landed, of: scene)
             e.setRenderPipelineState(scenery.solid)
@@ -610,25 +632,25 @@ struct FrameState {
             region.drawGrove(e, .solid) { [self] in scenery.bindMaps(e, $0, of: scene) }
         }
         e.setCullMode(.back)
-        houses.draw(e, .scene, visible: volume.shows)
-        hulls.draw(e, .scene, visible: volume.shows)
+        houses.draw(e, .scene, visible: shows)
+        hulls.draw(e, .scene, visible: shows)
         e.setFragmentBuffer(assets.village.materials, offset: 0, index: 5)
-        soft.draw(e, .scene, visible: volume.shows) { [self] in scenery.bindMaps(e, $0, of: assets.village) }
+        soft.draw(e, .scene, visible: shows) { [self] in scenery.bindMaps(e, $0, of: assets.village) }
         e.setCullMode(.back)
-        people.draw(e, .scene, visible: volume.shows)
+        people.draw(e, .scene, visible: shows)
         drawCords(e, buffer, cordPipeline)
         e.setRenderPipelineState(coverPipeline)
         drawCover(e, buffer)
-        meadow.draw(e, assets, eye: Float3(u.eye.x, u.eye.y, u.eye.z), visible: volume.shows)
-        plants.draw(e, .scene, eye: Float3(u.eye.x, u.eye.y, u.eye.z), visible: volume.shows)
+        meadow.draw(e, assets, eye: Float3(u.eye.x, u.eye.y, u.eye.z), visible: shows)
+        plants.draw(e, .scene, eye: Float3(u.eye.x, u.eye.y, u.eye.z), visible: shows)
         plants.drawWild(e, .scene, region?.shrubs)
         e.setCullMode(.back)
         e.setRenderPipelineState(landPipeline)
         bindGround(e, mirror: t.mirror?.color)
         let eye = Float3(u.eye.x, u.eye.y, u.eye.z)
         func away(_ m: DrawMesh) -> Float { GTACore.dot(m.center - eye, m.center - eye) }
-        for m in assets.ground.filter({ volume.shows($0.center, $0.radius) }).sorted(by: { away($0) < away($1) }) { draw(e, m) }
-        region?.drawLand(e, near: eye, visible: volume.shows)
+        for m in assets.ground.filter({ shows($0.center, $0.radius) }).sorted(by: { away($0) < away($1) }) { draw(e, m) }
+        region?.drawLand(e, near: eye, visible: shows)
         if let distant = assets.distant {
             e.setRenderPipelineState(distantPipeline)
             draw(e, distant)
@@ -655,10 +677,10 @@ struct FrameState {
             let scene = region.assets.baked
             scenery.bind(scene, e)
             region.drawGrove(e, .blended) { [self] in scenery.bindMaps(e, $0, of: scene) }
-            scenery.draw(e, region.draws.lazy.filter { !$0.pass.isSolid }, of: scene, visible: volume.shows)
+            scenery.draw(e, region.draws.lazy.filter { !$0.pass.isSolid }, of: scene, visible: shows)
             scenery.draw(e, buffer, Self.movedOffset, landed, of: scene, .blended)
         }
-        scenery.draw(e, near.lazy.filter { !$0.pass.isSolid }, of: assets.village, visible: volume.shows)
+        scenery.draw(e, near.lazy.filter { !$0.pass.isSolid }, of: assets.village, visible: shows)
         scenery.draw(e, buffer, Self.movedOffset, moved, of: assets.village, .blended)
         well.drawWater(e)
         if foam.contains(where: { $0.count > 0 }) {
@@ -680,7 +702,7 @@ struct FrameState {
             e.setVertexBytes(ripples, length: ripples.count * MemoryLayout<WaterRipple>.stride, index: 2)
             e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 54 * 6, instanceCount: ripples.count)
         }
-        gloom.draw(e, glooms, visible: volume.shows)
+        gloom.draw(e, glooms, visible: shows)
         if !halos.isEmpty {
             e.setCullMode(.none)
             e.setRenderPipelineState(haloPipeline)
