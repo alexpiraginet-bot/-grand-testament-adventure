@@ -26,7 +26,7 @@ public struct Monument: Sendable {
         case .works: return (5.0, 2.95, 0.5)
         case .garden: return (5.3, 3.4, 0.9)
         case .vineyard: return (5.1, 3.1, 1.2)
-        case .tomb: return (3.1, 2.6, 1.6)
+        case .tomb: return (3.1, 3.2, 1.6)
         }
     }
 

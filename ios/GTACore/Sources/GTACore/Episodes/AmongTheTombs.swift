@@ -20,7 +20,7 @@ final class AmongTheTombs: EpisodeScene {
     private var words: Int { play.fact("ordem").flatMap(Int.init) ?? 0 }
     private var isFree: Bool { words >= 3 || ["levanta", "agua", "tunica", "povo", "barco", "casa", "irma"].contains(play.step.id) }
 
-    private var tomb = 1, still = 0.0, rest = 0.0, breath = 2.0, isComing = false, order = 0.0, quiet = 0.0, goal = AmongTheTombs.bound
+    private var tomb = 1, still = 0.0, rest = 0.0, breath = 2.0, isComing = false, order = 0.0, quiet = 0.0, held = 0.0, since = 0.0, goal = AmongTheTombs.bound
     private var gone: (from: Vec2, age: Double)?
 
     // MARK: The steps
@@ -57,6 +57,7 @@ final class AmongTheTombs: EpisodeScene {
             if isSudden { man.settle() }
         case "irma":
             guard let man, let sister = play["irma"] else { break }
+            (held, since) = (0, 0)
             sister.hold(.rest)
             sister.watches = .person(man)
             meet(sister, man)
@@ -188,6 +189,7 @@ final class AmongTheTombs: EpisodeScene {
         switch step.id {
         case "aviso", "rastros": hide(man)
         case "encontro": if play.phase == .play { isComing ? come(man) : wait(dt, man) }
+        case "irma": (since, held) = (since + dt, man.bearings == .embrace ? held + dt : 0)
         case "ordem": quiet = words >= 3 && !game.care.isActive && play.isQuiet ? quiet + dt : 0
         default: break
         }
@@ -315,14 +317,17 @@ final class AmongTheTombs: EpisodeScene {
     /// She comes the last steps by herself, and they fall into each other's arms.
     private func meet(_ sister: StagedPerson, _ man: StagedPerson) {
         let way = heading(from: man.pos, to: sister.pos)
-        sister.go(to: Vec2(man.pos.x + sin(way) * 0.95, man.pos.z - cos(way) * 0.95), pace: 0.9, within: 0.25)
+        sister.go(to: Vec2(man.pos.x + sin(way) * 0.95, man.pos.z - cos(way) * 0.95), pace: 1.05, within: 0.25)
         man.after(1.2) { [weak man, weak sister] in if let sister { man?.faces = .person(sister); man?.watches = .person(sister) } }
         embrace(sister, man, tries: 40)
     }
     private func embrace(_ sister: StagedPerson, _ man: StagedPerson, tries: Int) {
         sister.after(1) { [weak self, weak sister, weak man] in
             guard let self, let sister, let man, tries > 0 else { return }
-            if sister.isGoing || distance(sister.pos, man.pos) > 1.5 || !man.isUp { self.embrace(sister, man, tries: tries - 1) } else { sister.after(2.6) { [weak self] in self?.stage.embrace(sister, man) } }
+            // Near enough is enough: people who stand around may keep her from the exact place.
+            guard distance(sister.pos, man.pos) < 1.35, man.isUp else { self.embrace(sister, man, tries: tries - 1); return }
+            sister.stop()
+            sister.after(1.8) { [weak self] in self?.stage.embrace(sister, man) }
         }
     }
 
@@ -333,6 +338,8 @@ final class AmongTheTombs: EpisodeScene {
         case "rastros": return seen.count == Self.traces.count && !game.care.isActive && play.isQuiet
         case "encontro": return man.map { isComing && $0.posture == .bowed && $0.isSettled } ?? true && play.isQuiet
         case "ordem": return words >= 3 && quiet > 1.2
+        // Not before they hold each other. When somebody stands between them, it goes on all the same.
+        case "irma": return play.isQuiet && (held > 2.4 || since > 26)
         default: return nil
         }
     }
