@@ -290,7 +290,7 @@ extension GameSimulation {
     @discardableResult
     public func keepPlace() -> Bool {
         guard isVisiting else { return false }
-        let aboard = ride?.isActive == true, isHeld = !aboard && (isAboveStreet || animals?.trip.isActive == true || !motion.standing || motion.depth > 0.5)
+        let aboard = ride?.isActive == true, isHeld = !aboard && (isAboveStreet || animals?.trip.isActive == true || !motion.standing || motion.depth > 0.5 || motion.onLake)
         let back = isHeld ? footing.latest : nil
         sinceKept = 0
         guard !aboard, !isHeld || back != nil else { return false }

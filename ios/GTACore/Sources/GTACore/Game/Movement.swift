@@ -133,6 +133,7 @@ extension GameSimulation {
         space.riser = { physics.riserAt($0, $1, feetY: $2) }
         space.wave = { [unowned self] in self.waterHeight($0, $1) }
         let edge: (Double, Double) -> Bool = { !terrain.inside($0, $1, margin: Self.margin) }
+        if lakeHold != .no { space.carries = { [unowned self] in self.waterHeight($0, $1) } }
         let animals = animals, speaks = playing && hasFreeHands, stage = stage, tended = care.plan?.who
         space.move = { [unowned self] p, dx, dz, y, standing in
             if standing && motion.standing { objects?.touch(p, feet: y, vx: motion.vx, vz: motion.vz) }
@@ -167,7 +168,7 @@ extension GameSimulation {
         func busy(_ x: Double, _ z: Double, _ r: Double) -> Bool { edge(x, z) || crowd?.occupied(x, z, radius: r) == true }
         func onWall(_ x: Double, _ z: Double) -> Bool { busy(x, z, 0.33) || world.deck(x, z) != nil || quay?.occupied(x, z) == true }
         space.ledge = { p, y, heading, drive, speed in
-            if y < 0.04, let boat = ride?.ledge(p, heading, within: 1.64) { return boat.grip }
+            if y < 0.04 || motion.onLake, let boat = ride?.ledge(p, heading, within: 1.64) { return boat.grip }
             if y < 0.2, let grip = quay?.ledge(p, y, heading, busy: { busy($0, $1, 0.31) || physics.blocked($0, $1) }) { return grip }
             return walls.ledge(physics, p, y, heading, drive, speed, busy: onWall)
         }

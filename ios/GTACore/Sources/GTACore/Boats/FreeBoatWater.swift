@@ -35,7 +35,8 @@ final class FreeBoatWater {
     let terrain: Terrain
     let boats: BoatPool
     let contacts: BoatContacts
-    private let limit: Double
+    /// The whole lake once the region is there.
+    private var limit: Double { terrain.extent * 0.5 - 60 }
     private var fixed: [HullShape] = [], slips: [HullShape] = []
     let ships: [HullShape]
     private let body = HullShape(HullShape.rim, .fleet)
@@ -46,7 +47,6 @@ final class FreeBoatWater {
         self.terrain = terrain
         self.boats = boats
         contacts = BoatContacts(boats)
-        limit = terrain.size * 0.5 - 60
         ships = Fleet.plans.indices.map { HullShape(HullShape.rim, .fleet, boat: $0) }
         // A lent boat never stops in the place of a tied one, even while that one is away.
         slips = ([Fleet.skiff] + Fleet.tied).map { let b = Fleet.plans[$0]; return HullShape(HullShape.rim, .pier).set(b.x, b.z, cos(b.rot), sin(b.rot), scale: b.scale) }

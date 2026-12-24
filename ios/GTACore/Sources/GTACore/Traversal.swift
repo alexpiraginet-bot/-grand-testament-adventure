@@ -75,6 +75,8 @@ public struct TravelSpace {
     }
     public var riser: ((_ x: Double, _ z: Double, _ y: Double) -> Double)?
     public var wave: ((_ x: Double, _ z: Double) -> Double)?
+    /// Height of water that holds him up as ground does, where it does.
+    public var carries: ((_ x: Double, _ z: Double) -> Double?)?
     public var ledge: ((_ p: Vec2, _ y: Double, _ heading: Double, _ drive: Drive, _ speed: Double) -> Grip?)?
     public var climbEnd: ((Grip) -> Void)?
     /// Asked at a running take-off from the ground.
@@ -95,6 +97,8 @@ public final class Traversal {
     public private(set) var y = 0.0, vy = 0.0, vx = 0.0, vz = 0.0
     public private(set) var ground = 0.0, depth = 0.0
     public private(set) var wet = false, swimming = false, airborne = false
+    /// He stands on the water.
+    public private(set) var onLake = false
     public private(set) var swim = 0.0, air = 0.0, land = 0.0, stroke = 0.0
     /// Impulses of the last update.
     public private(set) var leap = false, kick = false, grabbed = false, tripped = false
@@ -207,10 +211,18 @@ public final class Traversal {
         y = free ? max(floor, -Motion.waterline) : floor
         airborne = false
         wet = depth > 0.025
+        onLake = false
         swimming = depth >= Motion.swimStart
         swim = swimming ? 1 : 0
         last = p
         fallFrom = y
+    }
+
+    /// What is under his feet: ground, or water that carries him.
+    private func under(_ world: TravelSpace, _ x: Double, _ z: Double, _ y: Double, _ standing: Bool) -> (floor: Double, isLake: Bool) {
+        let bed = world.support(x, z, y, standing)
+        guard let lake = world.carries?(x, z), lake > bed else { return (bed, false) }
+        return (lake, true)
     }
 
     /// A moving deck: the pilot supplies the horizontal displacement.
@@ -273,7 +285,7 @@ public final class Traversal {
     public func update(_ dt: Double, _ body: Walker, _ drive: Drive, _ world: TravelSpace) {
         clearEvents()
         if !initialized || distance(last, body.pos) > 0.002 {
-            reset(body.pos, floor: world.support(body.pos.x, body.pos.z, -.infinity, false))
+            reset(body.pos, floor: under(world, body.pos.x, body.pos.z, -.infinity, false).floor)
         }
         guard dt > 0, dt.isFinite else { return }
         if dismount == 0.47 { leap = true; totals.jumps += 1 }
@@ -289,7 +301,7 @@ public final class Traversal {
         if drive.jump && climb == nil { press(body, drive, world) }
         if drive.hasWeight, standing, hypot(vx, vz) > 0.1 || moving {
             let p = body.pos, wx = moving ? ux : vx / hypot(vx, vz), wz = moving ? uz : vz / hypot(vx, vz)
-            let slope = (world.support(p.x + wx * 0.45, p.z + wz * 0.45, y, true) - world.support(p.x - wx * 0.45, p.z - wz * 0.45, y, true)) / 0.9
+            let slope = (under(world, p.x + wx * 0.45, p.z + wz * 0.45, y, true).floor - under(world, p.x - wx * 0.45, p.z - wz * 0.45, y, true).floor) / 0.9
             grade = mix(grade, abs(slope) < 0.6 ? slope : 0, 1 - exp(-8 * elapsed))
         } else { grade = 0 }
         if !drive.hasWeight { turnRate = 0 }
@@ -455,9 +467,10 @@ public final class Traversal {
 
     private func vertical(_ world: TravelSpace, _ p: Vec2, _ h: Double) {
         let old = y, wasWet = wet
-        let floor = world.support(p.x, p.z, old, standing)
+        let floor: Double
+        (floor, onLake) = under(world, p.x, p.z, old, standing)
         ground = floor
-        depth = max(0, -floor)
+        depth = onLake ? 0 : max(0, -floor)
         let waves = depth > 0.65 ? world.wave?(p.x, p.z) ?? 0 : 0
         let bob = 0.017 * cos(stroke - 0.42) + 0.011 * sin(clock * 2.05)
         let upright = max(floor, -Motion.waterline + waves + bob)
@@ -481,7 +494,7 @@ public final class Traversal {
             y = upright
             vy = 0
         }
-        wet = y < (wasWet ? -0.006 : -0.025) && floor < 0
+        wet = y < (wasWet ? -0.006 : -0.025) && floor < 0 && !onLake
         if wet && !wasWet {
             totals.entries += 1
             let rush = hypot(vx, vz)

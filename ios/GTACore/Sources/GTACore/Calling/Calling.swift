@@ -50,6 +50,7 @@ public final class Calling {
         weak var own: Disciple?
         guard let friend = Disciple(name, model, wake: wake, ground: { x, z in
             guard let own else { return 0 }
+            if let e = own.errand, e.isAboard || e.leap != nil { return own.y }
             // In the boat and in the air his soles follow him, not the bed below.
             if own.leap != nil || own.duty == .working && (name == .tiago || name == .joao) { return own.y }
             if case .called = own.duty, name == .tiago || name == .joao { return deck }
@@ -164,7 +165,7 @@ public final class Calling {
             case .coming: come(d, hero, isLine: isLine, dt)
             case .following: if let errand = d.errand { obey(d, errand, hero, dt) } else { follow(d, i, hero, dt) }
             }
-            let depth = d.leap == nil ? max(0, ground.wave(d.pos.x, d.pos.z) - d.y) : 0, isWet = depth > 0.012 && ground.bed(d.pos.x, d.pos.z) < 0 && d.leap == nil && d.y < 0.05
+            let depth = d.leap == nil && d.errand?.isAboard != true ? max(0, ground.wave(d.pos.x, d.pos.z) - d.y) : 0, isWet = depth > 0.012 && ground.bed(d.pos.x, d.pos.z) < 0 && d.leap == nil && d.y < 0.05
             let away = distance(d.pos, eye)
             d.animate(dt, depth: isWet ? depth : 0, distance: away)
             guard away < 60 else { d.wake.clear(); continue }

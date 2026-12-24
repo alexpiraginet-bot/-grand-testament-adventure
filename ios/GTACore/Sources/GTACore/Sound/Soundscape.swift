@@ -205,6 +205,7 @@ public final class Soundscape {
             s.people.append(one)
         }
         s.movement.wet = m.wet
+        s.movement.onLake = m.onLake
         s.movement.airborne = m.airborne
         s.movement.climbing = m.mode == .climb || game.roofs?.ascent.isActive == true
         s.movement.rung = game.roofs?.rung ?? 0

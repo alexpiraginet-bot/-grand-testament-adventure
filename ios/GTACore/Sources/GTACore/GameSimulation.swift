@@ -214,6 +214,14 @@ public final class GameSimulation {
     public internal(set) var hasChoice = false
     var focus: Action?
     var touches: [(x: Double, z: Double, power: Double, age: Double)] = []
+    /// Whether the lake carries his steps, as in Mark 6:48. Only a mission says so. When he leaves it, the lake holds until he is on land.
+    enum LakeHold { case no, yes, untilLand }
+    var lakeHold = LakeHold.no
+    /// The four were left in a boat. They come along the shore as soon as he is on land.
+    var isAwaited = false
+    var tread = (way: 0.0, isLeft: false)
+    /// Oars in the hands of a crew that a scene leads.
+    var crewGear: [HelmRig.Piece] = []
     var teaching = false
     public private(set) var time = 0.0
     public var yaw = 0.0, pitch = GameSimulation.restingPitch
@@ -550,7 +558,7 @@ public final class GameSimulation {
         let open = missions.phase == .play || missions.phase == .line
         // On a roof or in the saddle the last place in the street stays.
         if open && (isAboveStreet || animals?.trip.isActive == true) { return save }
-        save.current = open && canStand(hero.pos) && motion.standing && ride?.isActive != true
+        save.current = open && canStand(hero.pos) && motion.standing && !motion.onLake && ride?.isActive != true
             ? SavedPlace(episode: world.episode.id, mission: missions.mission, pos: hero.pos, heading: hero.heading)
             : missions.phase == .done ? nil : save.current
         return save
