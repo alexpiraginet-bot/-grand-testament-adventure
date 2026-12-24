@@ -43,6 +43,12 @@ struct FrameState {
     var cargo: [(boat: CargoBoat, pose: BoatPose)] = []
     var ride: BoatRide?
     var sail: VoyageSail?
+
+    /// The middle of what is drawn finely: he, or what the camera shows while it looks at something far away from him.
+    var middle: Vec2 {
+        let at = Vec2(hero.position.x, hero.position.z)
+        return hypot(camera.eye.x - at.x, camera.eye.z - at.z) > 40 ? Vec2(camera.target.x, camera.target.z) : at
+    }
 }
 
 @MainActor final class Renderer: NSObject, MTKViewDelegate {
@@ -226,8 +232,8 @@ struct FrameState {
         u.water = light(day.water, settings.mirrorScale > 0 ? 1 : 0)
         let place = Vec2(s.hero.position.x, s.hero.position.z), glow = Hearths.glow(day, time: s.time)
         u.glow = light(glow, 0)
-        halos = assets.hearths.pierHalos(glow.z, hero: place)
-        let fire = assets.hearths.light(s.life, hero: place, time: s.time, stands: s.stage.lamps)
+        halos = assets.hearths.pierHalos(glow.z, hero: place) + assets.hearths.farHalos(glow.z, s.stage.lamps, eye: Vec2(s.camera.eye.x, s.camera.eye.z))
+        let fire = assets.hearths.light(s.life, hero: s.middle, time: s.time, stands: s.stage.lamps)
         if let fire {
             u.lamp = light(fire.at, fire.strength)
             halos.append(fire.halo)
@@ -308,7 +314,7 @@ struct FrameState {
         assets.village.rewrite((assets.loose.follow(s.objects.takeChanges(), s.objects) + well.follow(s, frame: index)).map { ($0.index, $0.instance) })
         let now = assets.loose.drawn(s.objects, hero: Vec2(s.hero.position.x, s.hero.position.z), detail: settings.detail, limit: Self.maxMoved)
         let hero = Vec2(s.hero.position.x, s.hero.position.z)
-        let homes = assets.hearths.drawn(s.life, hero: hero, time: s.time, range: 39 * settings.detail, limit: Self.maxMoved - now.instances.count, lever: s.lever, stands: s.stage.lamps)
+        let homes = assets.hearths.drawn(s.life, hero: s.middle, time: s.time, range: 39 * settings.detail, limit: Self.maxMoved - now.instances.count, lever: s.lever, stands: s.stage.lamps)
         var all = now.instances + homes.instances
         moved = now.runs + homes.runs.map { $0.after(now.instances.count) }
         if let work = s.work, let shapes = assets.crafts {
@@ -316,7 +322,7 @@ struct FrameState {
             moved += crafts.runs.map { $0.after(all.count) }
             all += crafts.instances
         }
-        let boats = assets.boats.drawn(s.boats, landed: s.calling?.boat, hero: hero, detail: settings.detail, limit: Self.maxMoved - all.count)
+        let boats = assets.boats.drawn(s.boats, landed: s.calling?.boat, hero: s.middle, detail: settings.detail, limit: Self.maxMoved - all.count)
         moved += boats.runs.map { $0.after(all.count) }
         all += boats.instances
         var beach = s.shore
