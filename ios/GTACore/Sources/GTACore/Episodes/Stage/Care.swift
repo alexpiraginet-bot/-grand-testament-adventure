@@ -270,7 +270,8 @@ public final class Care {
             if left < nearest - 0.03 { (nearest, still) = (left, 0) } else { still += dt }
             if faces, isThere(hero.pos) {
                 (phase, age) = (.reach, 0)
-            } else if age > 9 {
+            } else if age > 9, still > 0.8 || age > 18 {
+                // Not while he still comes nearer: the way around a stretcher and the four who carry it is long.
                 giveUp(hero.pos)
                 return
             } else if still > 1.2, d >= 0.35 {
