@@ -63,7 +63,7 @@ struct TempleFrame {
         scenery = try SceneryPainter(make, reflecting: true)
         people = try CrowdPainter(assets.people, make)
         living = try LivingBodies(assets.device, hero: assets.hero, animals: nil, look: .init(
-            scene: make.scene("skinnedVertex", "heroFragment"), shadow: make.shadow("skinnedShadow"), mirror: make.mirror("skinnedVertex", "heroFragment"),
+            scene: make.scene("skinnedVertex", "heroFragment"), leaving: make.scene("skinnedVertex", "heroFragment", cutout: true), shadow: make.shadow("skinnedShadow"), mirror: make.mirror("skinnedVertex", "heroFragment"),
             pad: make.scene("padVertex", "padFragment"), padMirror: make.mirror("padVertex", "padFragment")), frames: Screen.inFlight)
         sky = try make.scene("screenVertex", "courtSkyFragment")
         shadowDepth = try make.depth(.less, write: true)

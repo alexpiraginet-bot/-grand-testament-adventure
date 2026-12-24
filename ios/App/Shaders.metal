@@ -1459,10 +1459,17 @@ vertex Varyings skinnedVertex(uint id [[vertex_id]], const device SkinnedVertex 
     return out;
 }
 
-fragment float4 heroFragment(Varyings in [[stage_in]], bool front [[front_facing]], constant Frame &f [[buffer(1)]], texture2d<float> baseColor [[texture(0)]],
+/// `shown` is how much is left of somebody who stands in front of the lens.
+fragment float4 heroFragment(Varyings in [[stage_in]], bool front [[front_facing]], constant Frame &f [[buffer(1)]],
+                             constant float &shown [[buffer(6), function_constant(cutout)]], texture2d<float> baseColor [[texture(0)]],
                              texture2d<float> normalMap [[texture(1)]], depth2d_array<float> shadowMap [[texture(2)]],
                              texture2d<float> roughnessMap [[texture(3)]]) {
     if (mirrored && in.world.y < f.sky.w - 0.01) discard_fragment();
+    float left = 1;
+    if (cutout) {
+        left = saturate(shown + (hash(floor(in.position.xy)) - 0.5) * 0.25);
+        if (left < 0.02) discard_fragment();
+    }
     float3 n = normalize(in.normal), v = normalize(f.eye.xyz - in.world);
     // The inside of a cloth. A scrap under the arm that turned over has its normal mended already (avesso.py).
     bool turned = !front && dot(n, v) < 0;
@@ -1474,7 +1481,7 @@ fragment float4 heroFragment(Varyings in [[stage_in]], bool front [[front_facing
     // Wool and linen let some of the sun through: under a robe it is dim, never black. Whether he stands in the sun is asked beside him.
     float light = sunlight(in.world + f.sun.xyz * (0.8 * inside), n, f, shadowMap);
     float3 through = albedo / M_PI_F * f.sunColor.rgb * (0.32 * light * inside);
-    return float4(withFog(shade(albedo, roughness, bent, v, light * (1 - inside), f) + through + bounced(albedo, bent, f) + hearth(albedo, bent, in.world, f), in.world, f), 1);
+    return float4(withFog(shade(albedo, roughness, bent, v, light * (1 - inside), f) + through + bounced(albedo, bent, f) + hearth(albedo, bent, in.world, f), in.world, f), left);
 }
 
 /// The blanket and the bridle of the donkey. `shade` darkens the picture in the folds.

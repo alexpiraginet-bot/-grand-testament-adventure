@@ -93,10 +93,10 @@ final class MissionPlayer {
             while next < way.count - 1, distance(g.hero.pos, way[next]) < 0.45 { next += 1 }
             g.yaw = heading(from: g.hero.pos, to: way[min(next, way.count - 1)]) + aside
             run(1.0 / 30, stick: Vec2(0, 1), runs: runs)
-            // Somebody in the way: a little to one side, then to the other.
+            // Somebody in the way: a little to one side, then to the other, with time to turn that way.
             stuck = distance(last, g.hero.pos) < 0.012 ? stuck + 1.0 / 30 : max(0, stuck - 0.1)
             last = g.hero.pos
-            aside = stuck > 0.35 ? (Int(clock * 1.4) % 2 == 0 ? 1.1 : -1.1) : aside * 0.9
+            aside = stuck > 0.35 ? (Int(clock * 0.6) % 2 == 0 ? 1.1 : -1.1) : aside * 0.9
         }
         return until() || distance(g.hero.pos, goal()) < d
     }
