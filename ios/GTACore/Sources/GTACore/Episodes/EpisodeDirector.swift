@@ -294,7 +294,8 @@ extension GameSimulation {
     /// His hands go to somebody. False when he cannot come near enough from where he stands.
     @discardableResult
     public func care(_ plan: Care.Plan) -> Bool {
-        guard isIdle || care.isActive, motion.standing || ride?.isActive == true else { return false }
+        // On board only where the scene has given him a place: at the oars his hands are taken.
+        guard isIdle || care.isActive || (ride?.isPlaced == true && hasFreeHands), motion.standing || ride?.isActive == true else { return false }
         let who = plan.who
         let isDone = care.begin(plan, hero: hero.pos, .init(free: { [unowned self] p in
             self.canStand(p) && abs(self.world.floor(p.x, p.z) - self.motion.y) < 0.5 && self.stage?.isFixed(p.x, p.z, radius: 0.26, but: who) != true

@@ -62,6 +62,8 @@ public final class BoatRide {
         public var sit = 0.0, seat = 0.45
         /// How far he lies on his back, his feet where he stood, and whether he sleeps.
         public var lie = 0.0, sleeps = false
+        /// Metres a second of his own steps, while the scene moves him along the boat.
+        public var pace = 0.0
         public init(ahead: Double, up: Double, aside: Double = 0, facing: Double = 0) { self.ahead = ahead; self.up = up; self.aside = aside; self.facing = facing }
     }
     /// Counts on the open water only. Whoever sits there does not steer, unless somebody else rows for him.

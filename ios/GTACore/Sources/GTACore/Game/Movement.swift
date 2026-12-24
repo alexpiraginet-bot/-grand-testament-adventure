@@ -86,7 +86,7 @@ extension GameSimulation {
 
         // The real way of his feet: against a wall he does not walk in place.
         pace = distance(before, hero.pos) / dt
-        if let ride, ride.isActive, !ride.isCrossing { pace = ride.deck.isActive ? ride.deck.speed : 0 }
+        if let ride, ride.isActive, !ride.isCrossing { pace = ride.deck.isActive ? ride.deck.speed : ride.isPlaced ? ride.berth?.pace ?? 0 : 0 }
         if isSteppingOnRungs || (animals?.trip.mount ?? 0) > 0 { pace = 0 }
         care.update(dt, hero: hero, y: motion.y, pace: pace)
         if let bond, bond.waiting != nil, pace < 0.08, isInStreet, motion.standing { bond.look(hero, dt) }
