@@ -230,7 +230,7 @@ public final class StagedPerson {
         switch part {
         case .head: return p(5, 0.125, -0.012)
         case .brow, .eyes: return p(5, 0.07, 0.062)
-        case .ear: return p(5, 0.045, 0)
+        case .ear: return p(5, 0.045, -0.048)
         case .mouth: return p(5, 0.012, 0.066)
         case .shoulder: return p(24, 0.03, 0)
         case .chest: return p(3, 0, 0.07)

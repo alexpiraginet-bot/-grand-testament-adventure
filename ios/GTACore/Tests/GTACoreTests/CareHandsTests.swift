@@ -44,6 +44,31 @@ final class CareHandsTests: XCTestCase {
         XCTAssertLessThan(far, 0.15)
     }
 
+    /// With both hands his right one is on the right: on the ears of the deaf man they lie on both sides of the head, and his arms never cross.
+    func testBothHandsLieOnTheirOwnSide() throws {
+        for (id, step, name, label) in [("mc-decapolis", 5, "homem", "Tocar os ouvidos dele"), ("mc-sogra", 9, "idosa", "Pôr as mãos sobre ela")] {
+            let p = try MissionPlayer(id, step: step, region: id == "mc-decapolis"), g = p.g, who = p.who(name)
+            _ = try wrist(g)
+            p.press(label, on: who)
+            XCTAssertTrue(p.run(12) { g.care.phase == .hold }, p.where)
+            p.run(0.6)
+            let rig = try XCTUnwrap(g.body?.rig), side = Vec2(cos(g.hero.heading), sin(g.hero.heading)), ahead = Vec2(sin(g.hero.heading), -cos(g.hero.heading))
+            func palm(_ s: String) throws -> Triple { try XCTUnwrap(rig[s + "HandMiddle1"] ?? rig[s + "Hand"]).livePosition }
+            let r = try palm("Right"), l = try palm("Left"), apart = (r.x - l.x) * side.x + (r.z - l.z) * side.z
+            XCTAssertGreaterThan(apart, 0.06, "\(id): his arms cross")
+            guard id == "mc-decapolis" else { continue }
+            let head = try XCTUnwrap(rig["Head"]).livePosition, hips = try XCTUnwrap(rig["Hips"]).livePosition
+            XCTAssertLessThan(hypot(head.x - hips.x, head.z - hips.z), 0.12, "he leans")
+            let ear = who.point(.ear)
+            for s in ["Right", "Left"] {
+                let tip = try XCTUnwrap(rig[s + "HandMiddle4"] ?? rig[s + "HandMiddle3"]).livePosition, off = Vec2(tip.x - ear.x, tip.z - ear.z)
+                XCTAssertLessThan(abs(off.x * ahead.x + off.z * ahead.z), 0.05, "\(s): before his face, and not at his ears")
+                XCTAssertLessThan(abs(tip.y - ear.y), 0.06, s)
+                XCTAssertLessThan(abs(off.x * side.x + off.z * side.z), 0.12, "\(s): in the air")
+            }
+        }
+    }
+
     /// To command he comes face to face with the man, and stands upright: his head over his hips, whatever his arm does.
     func testHeCommandsFaceToFaceAndUpright() throws {
         let p = try MissionPlayer("mc-sogra", step: 9), g = p.g, who = p.who("atormentado")
