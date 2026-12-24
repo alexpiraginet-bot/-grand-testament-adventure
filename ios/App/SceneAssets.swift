@@ -201,6 +201,9 @@ enum Resource {
         Episode.all(in: Bundle.main.bundleURL.appendingPathComponent("missoes").resolvingSymlinksInPath()) { print("Missão fora do jogo: \($0)") }
     }
 
+    /// The verses on which the healings of the streets rest. Without them the streets quote nothing, and everything else goes on.
+    static func streetWords() -> Passage? { try? JSONDecoder().decode(Passage.self, from: data("missoes/textos/ruas.json")) }
+
     /// The private hero, checked against a public list. No file means no hero, never another body. Who builds the app brings it with
     /// ios/tools/importar-corpo.mjs.
     static func hero(_ tier: QualityTier) throws -> Data {

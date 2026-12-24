@@ -11,6 +11,8 @@ struct CareCamera {
         var isHidden: (Point3, Point3) -> Bool
         /// How much of the picture somebody takes who stands close before an eye that looks to a point, 0...1.
         var isCrowded: (Point3, Point3) -> Double = { _, _ in 0 }
+        /// The eye would look out of a room into the court, past the posts and the curtain of the passage.
+        var isNextDoor: (Point3) -> Bool = { _ in false }
     }
     /// Those who are in the picture: a point and the room around it.
     typealias Subject = (at: Point3, room: Double)
@@ -18,8 +20,11 @@ struct CareCamera {
     /// 0 the usual picture, 1 the one of the hands.
     private(set) var share = 0.0
     private var turn: Double?, rise = 0.0, length = 0.0, focus = Point3(x: 0, y: 0, z: 0)
-    /// Nothing better than the usual picture was found for this act.
+    /// Nothing better than the usual picture was found for this act, or not yet: people walk on, so it is asked again after a moment.
     private(set) var isRefused = false
+    private var again = 0.0
+    /// The player has turned it during this act. From then on it is his.
+    private var isHis = false
     private static let widest = 1.42
 
     mutating func reset() { self = CareCamera() }
@@ -27,6 +32,7 @@ struct CareCamera {
     /// `axis` is the heading from him to the other one, or his own when he is alone.
     mutating func update(_ pose: inout CameraPose, _ dt: Double, aspect: Double, isOn: Bool, isTurned: Bool, axis: Double, isAlone: Bool, _ subjects: [Subject], _ world: World) {
         guard isOn || share > 0 else { if turn != nil || isRefused { reset() }; return }
+        if isRefused { again -= dt; if again <= 0 { isRefused = false } }
         if isOn, !subjects.isEmpty {
             let c = Self.middle(subjects)
             if turn == nil, !isRefused, !isTurned { choose(pose, aspect, axis, isAlone, c, subjects, world) } else {
@@ -35,8 +41,9 @@ struct CareCamera {
                 if let turn { length += (fit(turn, rise, pose.fov, aspect, subjects) - length) * k }
             }
         }
-        let goes = isOn && !isTurned && turn != nil
-        share = clamp(share + (goes ? dt / 0.95 : -dt / (isTurned ? 0.4 : 1.05)))
+        if isOn, isTurned, share > 0 { isHis = true }
+        let goes = isOn && !isHis && turn != nil
+        share = clamp(share + (goes ? dt / 0.95 : -dt / (isHis ? 0.4 : 1.05)))
         guard share > 0, let turn else { return }
 
         // On an arc around what both pictures look at, never straight through the two.
@@ -91,11 +98,12 @@ struct CareCamera {
                     guard free * long > 0.85, eye.y > world.floor(eye.x, eye.z) + 0.35 else { continue }
                     let there = c + Self.way(yaw, up) * (long * min(1, free))
                     let blind = subjects.filter { world.ray($0.at, there, 0.02) < 1 }.count, hidden = subjects.filter { world.isHidden(there, $0.at) }.count
-                    let cost = price + high + 2.4 * max(0, 1 - free * Self.widest) + 0.5 * max(0, 1 - free) + 1.1 * Double(blind) + 0.7 * Double(hidden) + 1.6 * world.isCrowded(there, c) + 0.16 * abs(turnBetween(usual, yaw)) + 0.45 * max(0, long - 2.5)
+                    let cost = price + high + 2.4 * max(0, 1 - free * Self.widest) + 0.5 * max(0, 1 - free) + 1.1 * Double(blind) + 0.7 * Double(hidden) + 1.6 * world.isCrowded(there, c) + (world.isNextDoor(there) ? 2.4 : 0) + 0.16 * abs(turnBetween(usual, yaw)) + 0.45 * max(0, long - 2.5)
                     if cost < best { (best, turn, rise, length) = (cost, yaw, up, long) }
                 }
             }
         }
         isRefused = turn == nil
+        again = 0.7
     }
 }

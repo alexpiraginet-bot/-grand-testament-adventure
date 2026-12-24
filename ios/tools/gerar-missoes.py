@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The passages of the sixteen missions, copied whole from the Bíblia Livre.
+"""The passages of the sixteen missions, and of the healings in the streets, copied whole from the Bíblia Livre.
 
     python -I ios/tools/gerar-missoes.py [path-to-biblia-conectada] [--conferir]
 
@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 OUT = ROOT / "ios/Dados/missoes/textos"
 SOURCE = "fontes/blivre/porbr2018_vpl.zip"
 SHA256 = "99b62593c3cc6387bbd4aa6aff11103a5c3f5bda87d6257155bdb6576e3e1231"
-BOOKS = {"Mark": ("MAR", "marcos")}
+BOOKS = {"Mark": ("MAR", "marcos"), "Matt": ("MAT", "mateus")}
 # Mission, book, chapter, first and last verse.
 MISSIONS = [
     ("mc-sinagoga", "Mark", 1, 21, 28), ("mc-sogra", "Mark", 1, 29, 34), ("mc-deserto", "Mark", 1, 35, 39),
@@ -31,6 +31,8 @@ MISSIONS = [
     ("mc-manto", "Mark", 5, 24, 34), ("mc-paes", "Mark", 6, 30, 44), ("mc-sobre-o-mar", "Mark", 6, 45, 52),
     ("mc-decapolis", "Mark", 7, 31, 37), ("mc-betsaida", "Mark", 8, 22, 26),
 ]
+# What the people of the streets rest on (Healing/): not a mission, but verses of several places in one file.
+STREETS = ("ruas", [("Matt", 4, 23, 24), ("Matt", 8, 16, 17), ("Matt", 11, 5, 5), ("Mark", 1, 32, 34), ("Mark", 6, 56, 56)])
 
 
 def find(args):
@@ -64,15 +66,17 @@ def build(source):
             verses[m[1], int(m[2]), int(m[3])] = m[4].rstrip("\r")
     gospels = json.loads((ROOT / "src/data/biblia-cronologica.json").read_text(encoding="utf-8"))["evangelhos"]
     names, files = {g["id"]: g["nome"] for g in gospels}, {}
-    for mission, book, chapter, first, last in MISSIONS:
-        code, gospel = BOOKS[book]
-        texts = {}
-        for n in range(first, last + 1):
-            if not verses.get((code, chapter, n)):
-                sys.exit(f"The BLIVRE has no text for {code} {chapter}:{n}")
-            texts[f"{book}.{chapter}.{n}"] = tidy(verses[code, chapter, n])
+    for mission, places in [(m[0], [m[1:]]) for m in MISSIONS] + [STREETS]:
+        texts, refs = {}, []
+        for book, chapter, first, last in places:
+            code, gospel = BOOKS[book]
+            for n in range(first, last + 1):
+                if not verses.get((code, chapter, n)):
+                    sys.exit(f"The BLIVRE has no text for {code} {chapter}:{n}")
+                texts[f"{book}.{chapter}.{n}"] = tidy(verses[code, chapter, n])
+            refs.append(f"{names[gospel]} {chapter}:{first}" + (f"–{last}" if last > first else ""))
         files[mission + ".json"] = json.dumps(dict(
-            id=mission, ref_pt=f"{names[gospel]} {chapter}:{first}–{last}", versiculos=texts,
+            id=mission, ref_pt="; ".join(refs), versiculos=texts,
             fonte_texto="Bíblia Livre (BLIVRE), CC BY 4.0 BR", texto_sha256=SHA256,
             alteracao="colchetes da BLIVRE retirados e espaços junto à pontuação acertados; as palavras ficam",
         ), ensure_ascii=False, indent=1) + "\n"

@@ -34,6 +34,7 @@ Exemplo de pedido:
 | `passos` | mudanças do analógico no tempo: `[[t, x, z, correr]]` |
 | `camera` | câmera de cinema em marcas: `[t, x, altura, z, alvo x, altura do alvo, alvo z, abertura]` |
 | `presa` | as marcas da câmera acompanham o personagem |
+| `dele` | com `presa`: as marcas são medidas à direita e à frente dele, no rumo em que estava na primeira foto |
 | `PREVIA_MAOS=3` | usa só três núcleos, para filmar várias tomadas ao mesmo tempo |
 
 ## O que ela não prova

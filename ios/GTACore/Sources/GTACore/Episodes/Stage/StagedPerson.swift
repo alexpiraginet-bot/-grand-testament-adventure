@@ -417,10 +417,14 @@ public final class StagedPerson {
     public var manner: Manner {
         if let asked { return asked }
         switch bearings {
-        case .staff: return .staff
-        case .pain: return .dragging
+        case .staff, .staffBeside: return posture == .bent ? .bent : .staff
+        case .crutch: return .lame
+        case .grope: return .groping
+        case .pain, .clutchHead: return .dragging
+        case .sickArm, .wrapped, .coverMouth: return posture == .stooped ? .bowed : .quiet
         default: break
         }
+        if posture == .bent { return .bent }
         let isOld = figure == "anciao" || figure == "matriarca"
         if posture == .stooped { return isOld ? .old : .bowed }
         if isOld { return .old }

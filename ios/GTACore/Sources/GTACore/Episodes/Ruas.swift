@@ -3,5 +3,5 @@ import Foundation
 
 enum Ruas {
     /// Scenes that live as long as the world does, beside whatever mission is open.
-    static let scenes: [StreetScene.Type] = []
+    static let scenes: [StreetScene.Type] = [RoadOfMercy.self]
 }

@@ -1821,4 +1821,31 @@ Pedido de Alex: fases completas, diferentes entre si, com gente, jogo no meio e 
 Testes: 471 passaram e 1 falhou. O que falhou é o das pedras da margem (`MonumentTests`), que já falhava no ramo de origem.
 Cada missão é jogada do começo ao fim pelos testes, também sem os corpos dos quatro discípulos, e retomada no meio.
 
+## 23/12/2026 · iPhone em Swift: os doentes e os atormentados do caminho (Claude, ramo `claude/ios-curas`)
+
+Pedido de Alex: ver na rua pessoas doentes e endemoniadas e poder curá-las no dia a dia, no mundo aberto. Base no texto: Mateus 4:23-24, Marcos 1:32-34,
+Mateus 8:16-17, Marcos 6:56 e Mateus 11:5. As pessoas e as falas são do jogo, com a etiqueta "Narrativa do jogo"; os versículos são literais.
+
+- **Quem se encontra:** cego com bastão, quem não anda (na esteira ou de muleta), febre no pátio com alguém da casa ao lado, mão ferida, costas
+  encurvadas, doença de pele, surdez e o tormento. São 34 vidas escritas, cada uma com nome, duas falas e o que diz nos dias seguintes. Só adultos.
+- **O tormento** aparece no que a pessoa sofre: anda de um lado para o outro, treme, leva as mãos à cabeça, tem a roupa rasgada, uma sombra fria no chão e
+  pó que gira aos pés. Os vizinhos passam longe, galinhas e burros se afastam e a chama da lâmpada não sossega. Não há criatura nem voz própria.
+- **O gesto** é outro para cada mal, e o botão fica apertado enquanto a mão repousa. Quem solta cedo ouve um pedido de calma. Ao atormentado, Jesus fala de
+  pé, frente a frente; a sombra resiste três vezes e depois deixa a pessoa em paz. Sem barra, pontos ou lista de troféus.
+- **Depois:** o corpo se endireita, a roupa e a pele ficam limpas, o bastão cai de lado, a esteira é enrolada, os parentes abraçam e quem passa para e olha.
+  A pessoa fica curada no save, mora ali, cumprimenta de dia, às vezes traz pão, conta de outros e uma em cada três o acompanha por um trecho.
+- **Ritmo:** até duas pessoas à espera por perto numa cidade e uma numa estrada, a mais de 55 m uma da outra e nunca com o mesmo mal. Num passeio de 330 s
+  pela vila, o teste encontrou sete. No mapa só entra quem alguém contou onde está. Depois de cinco curas, a cidade vem à porta de Simão ao pôr do sol.
+- **A câmera:** voltava para trás de Jesus logo depois do gesto, e as costas dele escondiam a pessoa no momento da mudança. Agora os dois ficam na imagem, de
+  lado e de corpo inteiro, até a mudança acabar; também quando ele ouve alguém de perto e quando para diante da cama num pátio. Quem anda ou gira a vista
+  recebe a câmera de volta na hora. Medido em quatro curas (tormento com o celular em pé e deitado, costas encurvadas, esteira): cabeça e joelhos na imagem em todos os quadros.
+- **Corrigido ao olhar as imagens:** o bastão do cego atravessava a túnica de Jesus durante a cura, e agora fica ao lado do corpo; a esteira parecia tábua escura,
+  porque todas as varas viravam o mesmo lado para longe do sol; o ancião tinha tinta de roupa nos antebraços; quem cobre a boca cobria os olhos.
+- **Corrigido pelos testes:** quem ele deixava para trás era o primeiro a aparecer de novo na cidade seguinte. Agora espera a vez depois dos outros.
+- **Tentativa rejeitada:** manchas da pele e do pó com contorno nítido, que pareciam mapa desenhado no corpo. Ficaram manchas de borda suave.
+
+- **No pátio da febre** a câmera olhava de dentro da casa, através da cortina da passagem, e a cortina tapava a cena. Agora ela fica do lado do pátio.
+- **Conferido no commit `d898248`:** 83 classes de teste, 465 testes passaram e 1 falhou (`MonumentTests`, pedras da margem, que já falhava na base deste ramo).
+- **Limites:** cenas na sombra e ao entardecer ficam escuras, com rostos difíceis de ler longe da lâmpada. Menus e avisos na tela não aparecem na prévia.
+
 Imagens desta etapa: prévia neste PC. Em iPhone físico: **sem medição**. Horas e tokens: **sem medição**.

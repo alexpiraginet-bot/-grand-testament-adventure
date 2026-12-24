@@ -87,6 +87,9 @@ open class StreetScene {
     open func took(_ offer: String) {}
     /// What the button says while his hands are at work for this scene. As long as the finger stays on it, `game.isHolding` is true.
     open var grip: SceneOffer? { nil }
+    /// Those whom the picture shows while his hands are on the first of them, and afterwards as long as they are named here: until
+    /// the change is over. The player gets his own picture back as soon as he turns it.
+    open var beheld: [StagedPerson] { [] }
     /// Places for the map and the round radar.
     open var pins: [MapPin] { [] }
     /// The words of the moment: a verse, or the game. nil shows nothing.

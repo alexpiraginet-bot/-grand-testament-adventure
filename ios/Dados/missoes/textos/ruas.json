@@ -1,0 +1,18 @@
+{
+ "id": "ruas",
+ "ref_pt": "Mateus 4:23–24; Mateus 8:16–17; Mateus 11:5; Marcos 1:32–34; Marcos 6:56",
+ "versiculos": {
+  "Matt.4.23": "E Jesus rodeava toda a Galileia, ensinando em suas sinagogas, pregando o Evangelho do Reino, e curando toda enfermidade e toda doença no povo.",
+  "Matt.4.24": "Sua fama corria por toda a Síria, e traziam-lhe todos que sofriam de algum mal, tendo diversas enfermidades e tormentos, e os endemoninhados, epiléticos, e paralíticos; e ele os curava.",
+  "Matt.8.16": "Quando chegou o anoitecer, trouxeram-lhe muitos endemoninhados. Ele expulsou-lhes os espíritos com a palavra, e curou todos os que estavam doentes,",
+  "Matt.8.17": "Para que se cumprisse o que havia sido dito pelo profeta Isaías, que disse: Ele tomou sobre si as nossas enfermidades, e levou as nossas doenças.",
+  "Matt.11.5": "Os cegos veem, e os mancos andam; os leprosos são limpos, e os surdos ouvem; os mortos são ressuscitados, e aos pobres é anunciado o Evangelho;",
+  "Mark.1.32": "Ao entardecer, quando o sol já se punha, trouxeram-lhe todos os doentes e endemoninhados;",
+  "Mark.1.33": "e toda a cidade se juntou à porta.",
+  "Mark.1.34": "Ele curou muitos que se achavam mal de diversas enfermidades, e expulsou muitos demônios. Ele não deixava os demônios falarem, porque o conheciam.",
+  "Mark.6.56": "E aonde quer que ele entrava, em povoados, cidades, ou aldeias, colocavam os enfermos nas praças, e rogavam-lhe que ao menos tocassem a borda de sua roupa; e todos os que o tocavam ficavam sarados."
+ },
+ "fonte_texto": "Bíblia Livre (BLIVRE), CC BY 4.0 BR",
+ "texto_sha256": "99b62593c3cc6387bbd4aa6aff11103a5c3f5bda87d6257155bdb6576e3e1231",
+ "alteracao": "colchetes da BLIVRE retirados e espaços junto à pontuação acertados; as palavras ficam"
+}

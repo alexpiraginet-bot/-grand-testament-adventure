@@ -2,7 +2,7 @@
 // only names it. What the game tells in its own words is another kind of line, and the two never mix.
 import Foundation
 
-/// The verses of one mission: ios/Dados/missoes/textos/<id>.json.
+/// The verses of one mission: ios/Dados/missoes/textos/<id>.json. Those of the healings in the streets are in ruas.json.
 public struct Passage: Decodable, Sendable {
     public let id: String
     public let ref_pt: String
@@ -18,13 +18,16 @@ public struct Passage: Decodable, Sendable {
         }
     }
 
+    /// The books as ios/tools/gerar-missoes.py writes them, and as the reader knows them.
+    private static let books = ["Mark": "Marcos", "Matt": "Mateus"]
+
     /// A verse, or a clause of it that keeps its sense. Anything that is not letter by letter in the source is refused.
     public func line(_ key: String, part: String? = nil) throws -> Fala {
         guard let whole = versiculos[key] else { throw Fault.unknown(key) }
         if let part, part.isEmpty || !whole.contains(part) { throw Fault.notLiteral(key, part) }
         let bits = key.split(separator: ".")
-        guard bits.count == 3, bits[0] == "Mark" else { throw Fault.unknown(key) }
-        return Fala(texto: part ?? whole, ref: "Marcos \(bits[1]):\(bits[2])")
+        guard bits.count == 3, let book = Self.books[String(bits[0])] else { throw Fault.unknown(key) }
+        return Fala(texto: part ?? whole, ref: "\(book) \(bits[1]):\(bits[2])")
     }
 }
 
