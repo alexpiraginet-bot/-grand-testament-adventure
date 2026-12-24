@@ -7,6 +7,8 @@ import SoftCard
 public typealias CFTimeInterval = Double
 /// The clock of the preview: it moves only when the preview says so.
 public enum Preview {
+    /// What the last frame asked of the card: draw calls and triangles, by pass.
+    nonisolated(unsafe) public static var tally: [String: (calls: Int, triangles: Int)] = [:]
     nonisolated(unsafe) public static var clock = 0.0
     /// False while the game runs towards the wanted moment: nothing is drawn.
     nonisolated(unsafe) public static var draws = true
@@ -144,13 +146,13 @@ public final class SoftPicture: MTLTexture {
     /// The bytes of the largest level.
     public var bytes: Data { Data(bytes: card.pointee.data, count: width * height * Int(card.pointee.bytes)) }
 }
-private final class Function: MTLFunction { let at, bits: Int32; init(_ at: Int32, _ bits: Int32) { (self.at, self.bits) = (at, bits) } }
+private final class Function: MTLFunction { let at, bits: Int32, name: String; init(_ at: Int32, _ bits: Int32, _ name: String) { (self.at, self.bits, self.name) = (at, bits, name) } }
 private final class Library: MTLLibrary {
-    func makeFunction(name: String) -> MTLFunction? { let i = soft_function(name); return i < 0 ? nil : Function(i, 0) }
+    func makeFunction(name: String) -> MTLFunction? { let i = soft_function(name); return i < 0 ? nil : Function(i, 0, name) }
     func makeFunction(name: String, constantValues c: MTLFunctionConstantValues) throws -> MTLFunction {
         let i = soft_function(name)
         guard i >= 0 else { throw Refused(errorDescription: "Falta a função " + name) }
-        return Function(i, c.bits)
+        return Function(i, c.bits, name)
     }
 }
 private final class Pipeline: MTLRenderPipelineState {
@@ -161,6 +163,7 @@ private final class DepthTest: MTLDepthStencilState { let compare: Int32, writes
 
 private final class Encoder: MTLRenderCommandEncoder {
     var label: String?
+    private var drawer = ""
     private var d = SoftDraw(), kept: [AnyObject] = [], seen: SoftPicture?, resolve: [(from: SoftPicture, to: SoftPicture)] = []
     init(_ pass: MTLRenderPassDescriptor) {
         d.vertexFunction = -1; d.fragmentFunction = -1; d.compare = MTLCompareFunction.always.rawValue; d.clockwise = 1
@@ -177,6 +180,7 @@ private final class Encoder: MTLRenderCommandEncoder {
     }
     func setRenderPipelineState(_ s: MTLRenderPipelineState) {
         let p = s as! Pipeline
+        drawer = p.vertex?.name ?? ""
         d.vertexFunction = p.vertex?.at ?? -1; d.fragmentFunction = p.fragment?.at ?? -1; d.constants = p.fragment?.bits ?? 0
         d.blends = p.blend.isBlendingEnabled ? 1 : 0; d.source = p.blend.sourceRGBBlendFactor.rawValue; d.target = p.blend.destinationRGBBlendFactor.rawValue
         d.sourceAlpha = p.blend.sourceAlphaBlendFactor.rawValue; d.targetAlpha = p.blend.destinationAlphaBlendFactor.rawValue; d.cutsByAlpha = p.cuts ? 1 : 0
@@ -198,6 +202,8 @@ private final class Encoder: MTLRenderCommandEncoder {
     func setViewport(_ v: MTLViewport) {}
     private func draw(_ count: Int, _ start: Int, _ instances: Int, _ indices: UnsafeRawPointer? = nil, wide: Bool = false, _ baseVertex: Int = 0, _ baseInstance: Int = 0) {
         guard Preview.draws else { return }
+        let who = (label ?? "") + " · " + drawer, was = Preview.tally[who] ?? (0, 0)
+        Preview.tally[who] = (was.calls + 1, was.triangles + count / 3 * instances)
         (d.count, d.start, d.instances, d.indices, d.wideIndices, d.baseVertex, d.baseInstance) = (Int32(count), Int32(start), Int32(instances), indices, wide ? 1 : 0, Int32(baseVertex), Int32(baseInstance))
         soft_draw(&d)
     }

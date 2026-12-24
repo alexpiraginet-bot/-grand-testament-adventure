@@ -90,6 +90,9 @@ sombra de contato, e só com medição num iPhone.
 
 São **metas de projeto, sem medição** em aparelho. Um iPhone físico decide.
 
+Contado na prévia em 23/12/2026, na rua da feira, no nível alto: 1,0 milhão de triângulos na cena e 0,9 milhão nas sombras. Na chuva, o reflexo leva a
+cena a 1,6 milhão. A meta ainda não foi alcançada. `"contar": true` num pedido da prévia mostra os números de cada passe.
+
 | | alto | ultra | máximo |
 | --- | --- | --- | --- |
 | Triângulos visíveis | 0,8 milhão | 1,4 milhão | 2,2 milhões |

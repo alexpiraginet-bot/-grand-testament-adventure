@@ -21,6 +21,9 @@ enum Credits {
             "Os moradores são personagens adultos com esqueleto, criados para o jogo a partir de estudos de figura e rosto gerados com IA. Têm condições de uso separadas da licença MIT do código.",
             "Cascas das árvores: Bark Willow 02, de Charlotte Baglioni, e Palm Tree Bark, de Dimitrios Savva e Rico Cilliers. Poly Haven, CC0.",
         ]),
+        Section(id: "Movimento", text: [
+            "O modo de andar e de esperar das pessoas parte de gravações de uma pessoa real: The 100STYLE Dataset, de Ian Mason, Sebastian Starke e Taku Komura, CC BY 4.0, zenodo.org/records/8127870. As gravações foram resumidas e adaptadas aos corpos do jogo.",
+        ]),
         Section(id: "Materiais e céus", text: [
             "Chão, pedra, madeira e palha: materiais do Poly Haven, CC0, usados como referência de superfície. Não são escaneamentos de Cafarnaum.",
             "Céu da manhã: Kloofendal 48d Partly Cloudy, de Greg Zaal e Jarod Guest. Entardecer: Evening Road 01, de Jarod Guest e Sergej Majboroda. Noite: Qwantani Moonrise, de Greg Zaal e Jarod Guest. Poly Haven, CC0.",

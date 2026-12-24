@@ -3,14 +3,19 @@
 import Foundation
 
 public struct Weight: Equatable, Sendable {
-    /// Metres a second at a full stick and with the run button.
-    public var walk = 1.95, run = 5.2
+    /// Metres a second: the calm walk that most of the stick gives, the quick one of a stick pushed all the way, and with the run button.
+    public var calm = 1.45, walk = 1.9, run = 5.2
     /// Metres a second squared. A push grows weaker the faster he already is, because the foot has less time on the ground.
     public var start = 4.4, sprint = 6.2, brake = 5.4, side = 5.6
     /// Radians a second, standing and at a run, and how fast that builds up.
     public var turn = 7.6, runningTurn = 3.4, twist = 62.0
 
     public init() {}
+
+    /// How fast the stick lets him walk. It rests on the calm walk around four fifths of its way, so that a thumb holds that pace by itself.
+    func walking(_ push: Double) -> Double {
+        push < 0.8 ? calm * sin(.pi / 2 * max(0, push) / 0.8) : mix(calm, walk, smoothstep(push, 0.8, 0.95))
+    }
 
     /// How a slope changes his pace: after Tobler's walks, a little faster on a light way down.
     static func pace(grade: Double) -> Double { clamp(exp(-3.5 * abs(grade + 0.05)) / exp(-3.5 * 0.05), 0.42, 1.06) }
@@ -32,7 +37,8 @@ public struct Weight: Equatable, Sendable {
         // The first step waits until the body faces the way.
         let goal = hypot(tx, tz), faces = goal > 0.01 ? (tx * sin(heading) - tz * cos(heading)) / goal : 1
         let ready = mix(0.22, 1, smoothstep(faces, -0.2, 0.75))
-        let ahead = along > 0 ? max(1.1, push(speed, runs: runs)) * ready : brake
+        // Who only walks stops with his last step and does not brace himself.
+        let ahead = along > 0 ? max(1.1, push(speed, runs: runs)) * ready : brake * mix(0.68, 1, smoothstep(speed, 1.9, 3.6))
         let need = hypot(along / ahead, across / side), k = min(1, h / max(need, 1e-9))
         return (vx + dx * k, vz + dz * k)
     }

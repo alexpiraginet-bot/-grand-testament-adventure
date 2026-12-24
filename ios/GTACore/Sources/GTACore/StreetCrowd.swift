@@ -33,6 +33,8 @@ public final class StreetCrowd {
 
     /// Whoever is behind the camera gives way to those before it when there are too many. Not in the web version.
     public var favoursView = false
+    /// They need a moment to start and to stop, as `StreetMotion.hasMass`.
+    var hasMass: Bool { get { motion.hasMass } set { motion.hasMass = newValue } }
 
     private let bodies = StreetNeighbours()
     private let space: StreetSpace

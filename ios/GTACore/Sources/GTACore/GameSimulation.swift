@@ -338,8 +338,8 @@ public final class GameSimulation {
     }
 
     /// The four that he calls, from their private models. One without a model is not there.
-    public func gather(_ models: [Disciple.Name: SkinnedModel]) {
-        for name in Disciple.Name.allCases { if let model = models[name] { calling?.add(name, model, terrain: world.terrain) } }
+    public func gather(_ models: [Disciple.Name: SkinnedModel], walks: WalkLibrary? = nil) {
+        for name in Disciple.Name.allCases { if let model = models[name] { calling?.add(name, model, walks: walks, terrain: world.terrain) } }
     }
 
     private func setCalling() {

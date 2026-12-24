@@ -25,12 +25,22 @@ import SwiftUI
         var camera: [[Double]]?
         /// The marks of the camera are measured from him, in the axes of the world.
         var presa: Bool?
+        /// Films somebody who walks near by: how far to his right and before him the camera goes along, and which of them, the nearest being 0. `figura` takes only
+        /// people of that figure.
+        var gente: [Double]?
+        var figura: String?
+        /// Takes only people who walk in this manner.
+        var jeito: String?
+        /// Leaves the others in the picture.
+        var multidao: Bool?
         /// What the player does: time from the first picture on, less than zero before it, stick to the right and forward, and 1 to run.
         var passos: [[Double]]?
         /// False shows the steps of the web version, without mass.
         var peso: Bool?
         /// Seconds between two steps of the game, for slow motion.
         var passo: Double?
+        /// Says how many triangles and draw calls the last picture took, by pass and by the object that drew them.
+        var contar: Bool?
     }
 
     /// Where the camera of the film is, on a smooth way through its marks.
@@ -84,12 +94,49 @@ import SwiftUI
                 return CameraPose(eye: Point3(x: p[0], y: p[1], z: p[2]), target: Point3(x: p[3], y: p[4], z: p[5]), fov: p[6])
             }
         }
+        if let side = shot.gente, let game = model.game {
+            var chosen: Resident?, heading = 0.0
+            model.film = { game in
+                if chosen == nil, let people = game.people {
+                    func range(_ a: Vec2, _ b: Vec2) -> Double { hypot(a.x - b.x, a.z - b.z) }
+                    let drawn = Set(people.drawn.filter { shot.figura == nil || $0.figure == shot.figura }.map(\.id)), here = Vec2(game.hero.pos.x, game.hero.pos.z)
+                    var walking = [(range: Double, who: Resident)]()
+                    for r in people.crowd.near where drawn.contains(r.id) && r.speed > (shot.jeito == "old" ? 0.2 : 0.4) && r.walks {
+                        if let kind = shot.jeito, kind != Manner.fitting(r).rawValue { continue }
+                        // Nobody and no wall between the camera and him, now and for the next steps.
+                        let s = sin(r.heading), c = cos(r.heading)
+                        func isClear(_ later: Double) -> Bool {
+                            let at = Vec2(r.pos.x + s * later, r.pos.z - c * later), eye = Vec2(at.x + c * side[0] + s * side[1], at.z + s * side[0] - c * side[1])
+                            let wall = game.world.physics.ray(Point3(eye, y: r.y + 1.25), Point3(at, y: r.y + 0.9), radius: 0.2) < 1
+                            if wall { return false }
+                            for o in people.crowd.near where o.id != r.id && shot.multidao == true {
+                                let dx = at.x - eye.x, dz = at.z - eye.z, t = max(0, min(1.3, ((o.pos.x - eye.x) * dx + (o.pos.z - eye.z) * dz) / (dx * dx + dz * dz)))
+                                if hypot(o.pos.x - eye.x - dx * t, o.pos.z - eye.z - dz * t) < 1.1 { return false }
+                            }
+                            return true
+                        }
+                        if isClear(0), isClear(0.7), isClear(1.4) { walking.append((range(r.pos, here), r)) }
+                    }
+                    walking.sort { $0.range < $1.range }
+                    let index = side.count > 2 ? Int(side[2]) : 0
+                    chosen = index < walking.count ? walking[index].who : nil
+                    heading = chosen?.heading ?? 0
+                    if shot.multidao != true { people.alone = chosen?.id }
+                    if Preview.draws { say(chosen.map { "gente: \($0.id), jeito \(Manner.fitting($0)), \(String(format: "%.2f m/s, em %.1f %.1f", $0.speed, $0.pos.x, $0.pos.z))" } ?? "ninguém anda aqui") }
+                }
+                guard let r = chosen else { return nil }
+                let s = sin(heading), c = cos(heading), x = r.pos.x + c * side[0] + s * side[1], z = r.pos.z + s * side[0] - c * side[1]
+                return CameraPose(eye: Point3(x: x, y: r.y + (side.count > 3 ? side[3] + 0.1 : 1.25), z: z), target: Point3(x: r.pos.x, y: r.y + (side.count > 3 ? side[3] : 0.9), z: r.pos.z), fov: 34)
+            }
+            _ = game
+        }
         let step = shot.passo ?? 1.0 / 30, frames = shot.quadros ?? 1
         func run(_ k: Int, _ seconds: Double) {
             let n = max(1, Int((seconds / step).rounded()))
             for i in 0..<n {
                 Preview.clock += step
                 Preview.draws = i == n - 1
+                if i == n - 1 { Preview.tally = [:] }
                 if i == n - 1 && k > 0 { filmed = Double(k) * (shot.intervalo ?? 0.5) }
                 if let walk = shot.andar { model.input.moveX = walk[0]; model.input.moveY = walk[1] }
                 let clock = k == 0 ? Double(i - n) * step : Double(k - 1) * (shot.intervalo ?? 0.5) + Double(i) * step
@@ -107,6 +154,7 @@ import SwiftUI
             try picture.bytes.write(to: URL(fileURLWithPath: out + "/" + shot.nome + (frames > 1 ? "-\(k)" : "") + ".bgra"))
             say("\(shot.nome) \(k): \(picture.width)×\(picture.height) · \(model.hud.objective) · \(model.hud.action ?? "sem ação") · \(model.hud.line?.texto ?? model.hud.narrative)")
         }
+        if shot.contar == true { for (pass, sum) in Preview.tally.sorted(by: { $0.value.triangles > $1.value.triangles }) { say("quadro: \(pass.isEmpty ? "sem nome" : pass): \(sum.calls) chamadas, \(sum.triangles) triângulos") } }
         _ = renderer
     }
 }

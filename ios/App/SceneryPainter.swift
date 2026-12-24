@@ -5,6 +5,7 @@ import Metal
 struct SceneryPainter {
     let solid, leaf, blend, add, mirrorSolid, mirrorLeaf, solidShadow, leafShadow: MTLRenderPipelineState
     let writeDepth, testDepth: MTLDepthStencilState
+    let sieve: Sieve
 
     /// `reflecting` lets the photographed sky shine on stone and metal.
     init(_ make: PipelineMaker, reflecting: Bool = false) throws {
@@ -21,6 +22,7 @@ struct SceneryPainter {
         leafShadow = try make.shadow("sceneryShadow", "sceneryShadowCutout")
         writeDepth = try make.depth(.greater, write: true)
         testDepth = try make.depth(.greaterEqual, write: false)
+        sieve = Sieve(try make.ring(Sieve.most * SceneryFile.instanceStride))
     }
 
     func bind(_ v: Village, _ e: MTLRenderCommandEncoder) {
@@ -43,10 +45,22 @@ struct SceneryPainter {
         e.setFragmentTexture(maps.roughness, index: 3)
     }
 
-    func draw(_ e: MTLRenderCommandEncoder, _ draws: some Sequence<Village.Draw>, of scene: Village, mirror: Bool = false) {
+    /// Draws a piece, and of a repeated one only the copies that this pass can see. `sieved` tells which of both lists is bound.
+    private func encode(_ d: Village.Draw, _ copies: Range<Int>?, _ e: MTLRenderCommandEncoder, of scene: Village, _ sieved: inout Bool) {
+        if sieved != (copies != nil) {
+            sieved = copies != nil
+            e.setVertexBuffer(sieved ? sieve.list : scene.instances, offset: 0, index: 2)
+        }
+        scene.encode(d, e, instances: copies?.count, first: copies?.lowerBound ?? 0)
+    }
+
+    /// What `visible` tells of a ball holds for the pieces and for each copy of the repeated ones.
+    func draw(_ e: MTLRenderCommandEncoder, _ draws: some Sequence<Village.Draw>, of scene: Village, mirror: Bool = false, visible: (Float3, Float) -> Bool) {
         bind(scene, e)
-        var pass: Village.Pass?, material = -1
-        for d in draws {
+        var pass: Village.Pass?, material = -1, sieved = false
+        for d in draws where visible(d.chunk.center, d.chunk.radius) {
+            let copies = d.chunk.instanceCount > 0 ? sieve.pick(d, of: scene, visible: visible) : nil
+            if copies?.isEmpty == true { continue }
             if d.pass != pass {
                 pass = d.pass
                 switch d.pass {
@@ -59,23 +73,27 @@ struct SceneryPainter {
                 e.setDepthStencilState(d.pass.isSolid ? writeDepth : testDepth)
             }
             if d.chunk.material != material { material = d.chunk.material; bindMaps(e, material, of: scene) }
-            scene.encode(d, e)
+            encode(d, copies, e, of: scene, &sieved)
         }
+        if sieved { e.setVertexBuffer(scene.instances, offset: 0, index: 2) }
     }
 
-    /// The pieces that keep the sun from others.
-    func cast(_ e: MTLRenderCommandEncoder, _ draws: [Village.Draw], of scene: Village, into volume: Volume, smallest: Float) {
+    /// The pieces that keep the sun from others, as far as `reaches` the map of shadows.
+    func cast(_ e: MTLRenderCommandEncoder, _ draws: [Village.Draw], of scene: Village, smallest: Float, reaches: (Float3, Float) -> Bool) {
         bind(scene, e)
         e.setRenderPipelineState(solidShadow)
-        var cutting = false, material = -1
+        var cutting = false, material = -1, sieved = false
         for d in draws where d.chunk.castsShadow && d.pass.isSolid
-            && max(d.chunk.size.x, d.chunk.size.y, d.chunk.size.z) >= smallest && volume.shows(d.chunk.center, d.chunk.radius) {
+            && max(d.chunk.size.x, d.chunk.size.y, d.chunk.size.z) >= smallest && reaches(d.chunk.center, d.chunk.radius) {
+            let copies = d.chunk.instanceCount > 0 ? sieve.pick(d, of: scene, visible: reaches) : nil
+            if copies?.isEmpty == true { continue }
             if d.pass == .cutout {
                 if !cutting { e.setRenderPipelineState(leafShadow); cutting = true }
                 if d.chunk.material != material { material = d.chunk.material; e.setFragmentTexture(scene.maps[material].color, index: 0) }
             }
-            scene.encode(d, e)
+            encode(d, copies, e, of: scene, &sieved)
         }
+        if sieved { e.setVertexBuffer(scene.instances, offset: 0, index: 2) }
     }
 
     enum Stage { case scene, blended, shadow, mirror }

@@ -13,6 +13,8 @@ public final class TempleSimulation {
 
     public static let bodyRadius = 0.32
     private static let walk = 2.3, run = 4.4
+    /// Who walks as a person was recorded also starts, stops and turns as in Galilee. Nil moves at once, as the web version.
+    private var weight: Weight?, velocity = Vec2(0, 0)
     /// A seller gets up when the one turning seats over comes this near.
     private static let noticed = 3.6
 
@@ -77,8 +79,9 @@ public final class TempleSimulation {
 
     /// Gives him the body of the private model, as in Galilee.
     @discardableResult
-    public func wear(_ model: SkinnedModel) -> Bool {
-        body = HeroBody(model, bearing: .command, hasWeight: true) { _, _ in 0 }
+    public func wear(_ model: SkinnedModel, walks: WalkLibrary? = nil) -> Bool {
+        body = HeroBody(model, bearing: .command, hasWeight: true, walks: walks, manner: .upright) { _, _ in 0 }
+        weight = walks == nil || body == nil ? nil : Weight()
         animate(0)
         return body != nil
     }
@@ -137,7 +140,7 @@ public final class TempleSimulation {
             looksOut = false
         }
         if offersJourney(eastward: v.x) { ask(.gate); return [] }
-        travel(v, dt)
+        travel(weight == nil ? v : driven(input, dt), dt)
         let events = play(dt, action: input.action && !isAtLookout && !isAtExit, now: now)
         door.update(dt, people.people)
         animate(dt)
@@ -166,16 +169,31 @@ public final class TempleSimulation {
         }
     }
 
+    /// The velocity that his mass allows him on the way to what the stick asks.
+    private func driven(_ input: GameInput, _ dt: Double) -> Vec2 {
+        guard let weight, state.phase != .windup, state.phase != .intro else { velocity = Vec2(0, 0); return velocity }
+        let push = min(1, hypot(input.moveX, input.moveY)), top = input.run ? Self.run * push : weight.walking(push)
+        let k = push > 0.001 ? top / hypot(input.moveX, input.moveY) : 0
+        let to = Vec2((cos(yaw) * input.moveX + sin(yaw) * input.moveY) * k, (sin(yaw) * input.moveX - cos(yaw) * input.moveY) * k)
+        let next = weight.step(velocity.x, velocity.z, to: to.x, to.z, heading: hero.heading, runs: input.run, dt)
+        velocity = Vec2(next.vx, next.vz)
+        return velocity
+    }
+
     /// Walks by a velocity, sliding along walls, columns, furniture and people.
     private func travel(_ v: Vec2, _ dt: Double) {
         let wanted = state.phase == .windup || state.phase == .intro ? 0 : hypot(v.x, v.z), blend = 1 - exp(-dt * 12)
-        if wanted <= 0 { speed *= 1 - blend; return }
+        if wanted <= 0 { speed = weight == nil ? speed * (1 - blend) : 0; return }
         let from = hero.pos, around = physics.obstacles() + people.bodies
         let n = max(1, (wanted * dt / 0.12).rounded(.up)), span = dt / n
         for _ in 0..<Int(n) { advance(v.x * span, v.z * span, around) }
         // The feet follow what he really walked: a stick held against a wall does not leave them running in place.
         let dx = hero.pos.x - from.x, dz = hero.pos.z - from.z, moved = min(wanted, hypot(dx, dz) / dt)
-        speed += (moved - speed) * blend
+        if weight == nil { speed += (moved - speed) * blend } else {
+            speed = moved
+            // A wall takes what of his way goes into it.
+            velocity = Vec2(dx / dt, dz / dt)
+        }
         if moved > 0.05 { hero.heading = atan2(dx, -dz) }
     }
 

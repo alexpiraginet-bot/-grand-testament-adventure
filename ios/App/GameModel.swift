@@ -106,6 +106,8 @@ struct Diagnostics {
         .flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1].split(separator: "|").map(String.init) : nil } ?? [] : []
     /// `-diagnostico-templo` opens the court of the Temple at once, at the place of `-diagnostico-em` when there is one.
     static let entersTemple = withoutHero && arguments.contains("-diagnostico-templo")
+    /// `-diagnostico-passos-antigos` lets the people walk by the formulas of the web version, to compare.
+    static let oldSteps = arguments.contains("-diagnostico-passos-antigos")
     static let measures = arguments.contains("-medir")
     /// `-qualidade 0…3` forces a level.
     static let tier: QualityTier? = arguments.firstIndex(of: "-qualidade")
@@ -243,7 +245,8 @@ final class GameModel: Thumbs {
                 let world = try Cafarnaum(meta: Resource.data("cafarnaum.json"), heights: Resource.data("cafarnaum-heights.json"),
                                           episode: Resource.data("mc-pescadores.json"), scenery: scenery, region: around?.files)
                 let settings = QualitySettings(chosen ?? QualityTier(appleFamily: Self.family(of: device)))
-                let catalog = try PersonCatalog(json: Resource.data("portraits.json"), later: Resource.laterPeople())
+                var catalog = try PersonCatalog(json: Resource.data("portraits.json"), later: Resource.laterPeople())
+                if !Diagnostics.oldSteps { catalog.walks = try WalkLibrary(Resource.data("andares.json")) }
                 let objects = ObjectPhysics(land: world.physics, layout: try ObjectLayout.everywhere(world), budget: .phone)
                 let village = try StreetPlan(json: Resource.data("ruas.json"), terrain: world.terrain, homes: world.homes, routes: world.routes)
                 let streets = StreetPlan(world.galilee.map { StreetPlan(village, in: $0) } ?? village, in: world)
@@ -258,9 +261,9 @@ final class GameModel: Thumbs {
                                               bible: decoder.decode(BibleData.self, from: Resource.data("biblia-cronologica.json")),
                                               lesson: decoder.decode(TeachingData.self, from: Resource.data("mc-ensino.json")), place: streets.teaching,
                                               isDetailed: settings.tier == .maximo)
-                if let model = assets.hero?.model, !game.wear(model) { throw LoadError("O esqueleto do herói não é o que o jogo conhece.") }
+                if let model = assets.hero?.model, !game.wear(model, walks: assets.walks) { throw LoadError("O esqueleto do herói não é o que o jogo conhece.") }
                 game.bring(assets.animals.models)
-                game.gather(assets.friends.mapValues(\.model))
+                game.gather(assets.friends.mapValues(\.model), walks: assets.walks)
                 if let period = Diagnostics.period { game.life.show(period) }
                 if let hour = Diagnostics.hour { game.home.set(hour) }
                 if let weather = Diagnostics.weather { game.climate.jump(to: weather); game.climate.held = weather }

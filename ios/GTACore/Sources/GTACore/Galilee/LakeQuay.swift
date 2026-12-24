@@ -275,7 +275,7 @@ public final class LakeQuays {
         let lanes = galilee.lanes
         quays = ports.map { LakeQuay(galilee.terrain, $0, lanes: lanes, blocked: blocked) }
         staff = quays.map { q in
-            q.crew.enumerated().map { i, k in Staff(k, id: Self.firstPerson + q.index * 16 + i, in: q, PersonFigure(catalog.people[k.role]!)) }
+            q.crew.enumerated().map { i, k in Staff(k, id: Self.firstPerson + q.index * 16 + i, in: q, PersonFigure(catalog.people[k.role]!, walks: catalog.walks)) }
         }
     }
 

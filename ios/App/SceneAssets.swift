@@ -54,6 +54,8 @@ final class SceneAssets: @unchecked Sendable {
     let hero: HeroAssets?
     /// Those of the four whose private model is in this app.
     let friends: [Disciple.Name: HeroAssets]
+    /// How people really walk, for him and for the four.
+    let walks: WalkLibrary
     let animals: AnimalAssets
     let food: AnimalFoodShapes
     let well: WellPicture
@@ -167,6 +169,7 @@ final class SceneAssets: @unchecked Sendable {
         var bodies: [Disciple.Name: HeroAssets] = [:]
         for (name, file) in called { bodies[name] = try body(file, walk: name.clip, size: Resource.friendSize(settings.tier)) }
         friends = bodies
+        walks = try WalkLibrary(Resource.data("andares.json"))
         animals = try AnimalAssets(files, size: Resource.animalSize(settings.tier), images: images, buffer: copy)
         try images.finish()
     }

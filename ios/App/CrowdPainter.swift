@@ -63,15 +63,15 @@ final class CrowdPainter {
     }
 
     /// Changes the culling, except in the shadows.
-    func draw(_ e: MTLRenderCommandEncoder, _ stage: Stage, in volume: Volume) {
+    func draw(_ e: MTLRenderCommandEncoder, _ stage: Stage, visible: (Float3, Float) -> Bool) {
         if stage != .shadow { e.setCullMode(.none) }
         e.setRenderPipelineState(stage == .shadow ? shadow : stage == .mirror ? mirrorWhole : whole)
-        draw(e, crowd.indices.filter { stage != .scene || crowd[$0].fade >= 1 }, stage, volume)
+        draw(e, crowd.indices.filter { stage != .scene || crowd[$0].fade >= 1 }, stage, visible)
         if stage == .scene {
             let coming = crowd.indices.filter { crowd[$0].fade < 1 }
             if !coming.isEmpty {
                 e.setRenderPipelineState(fading)
-                draw(e, coming, stage, volume)
+                draw(e, coming, stage, visible)
             }
         }
         if baskets.isEmpty { return }
@@ -83,11 +83,13 @@ final class CrowdPainter {
         }
     }
 
-    private func draw(_ e: MTLRenderCommandEncoder, _ list: [Int], _ stage: Stage, _ volume: Volume) {
+    private func draw(_ e: MTLRenderCommandEncoder, _ list: [Int], _ stage: Stage, _ visible: (Float3, Float) -> Bool) {
         let isShadow = stage == .shadow
         for i in list where !isShadow || crowd[i].castsShadow {
             let p = crowd[i], c = p.position.float3 + Float3(0, 0.9, 0)
-            guard volume.shows(c, 1.3), let figure = assets.figures[p.figure], let level = figure.levels[p.level] else { continue }
+            // The map of shadows shows no fold of the cloth: one step coarser than what the eye sees, and never the portrait.
+            let detail = isShadow ? min(3, max(p.level, 1) + 1) : p.level
+            guard visible(c, 1.3), let figure = assets.figures[p.figure], let level = figure.levels[detail] else { continue }
             let at = i * Self.stride
             e.setVertexBuffer(ring[index], offset: at, index: 4)
             if isShadow { e.setVertexBuffer(ring[index], offset: at + Self.place, index: 2) }

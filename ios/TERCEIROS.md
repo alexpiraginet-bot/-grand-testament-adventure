@@ -17,6 +17,14 @@ app distribuído. A tela de créditos do app ainda não o mostra.
 | Efeitos calculados do jogo original | código do próprio projeto | a do projeto | `Dados/efeitos.wav` |
 | 76 tomadas novas: relva, barro, linho, corda, casco, mergulho e outras | calculadas pelo [Earshot](https://github.com/Leonxlnx/earshot) `613c867` a partir de um pedido e de uma semente; nada foi gravado | o programa é MIT; os sons são nossos | `Dados/oficina/sons.wav`, refeito por `tools/oficina/sons/sons.py` |
 
+## Movimento
+
+| Movimento | Origem | Licença | Onde |
+| --- | --- | --- | --- |
+| 16 jeitos de andar e 7 de esperar | [The 100STYLE Dataset](https://zenodo.org/records/8127870), de Ian Mason, Sebastian Starke e Taku Komura | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | `Dados/andares.json` |
+
+Mudanças: as gravações foram descritas por harmônicos, separadas do efeito da curva e da velocidade, e adaptadas aos corpos do jogo. O crédito acompanha o app.
+
 ## Imagens de matéria
 
 As doze matérias de [`Materiais/`](Materiais) partem de imagens geradas no Higgsfield com a conta de Alex. O pedido, o hash de

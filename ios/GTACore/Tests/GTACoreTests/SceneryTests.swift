@@ -64,6 +64,45 @@ final class SceneryTests: XCTestCase {
         XCTAssertThrowsError(try SceneryFile(bytes) { _, _ in Data() })
     }
 
+    /// The app draws a copy only if its ball is in sight, so nothing of the copy may ever lie outside of it.
+    func testTheBallAroundACopyHoldsAllOfItInAnyWind() throws {
+        let file = try scenery(), stride = SceneryFile.instanceStride, sway: Float = 2.8
+        let copies = file.body.subdata(in: file.instances).withUnsafeBytes { Array($0.bindMemory(to: SceneryInstance.self)) }
+        XCTAssertEqual(copies.count, file.instances.count / stride)
+        var strongest = Air()
+        strongest.wind = 60
+        XCTAssertEqual(Float(strongest.sway), sway, "the ball is made for this sway")
+        var checked = 0, swaying = 0
+        for c in file.chunks where c.instanceCount > 0 {
+            for k in Swift.stride(from: 0, to: c.instanceCount, by: max(1, c.instanceCount / 5)) {
+                let i = copies[c.instanceStart + k], ball = c.ball(i)
+                guard ball.w > 0 else { continue }
+                let l = (0..<4).reduce(Float(0)) { $0 + Float(i.rotation[$1]) * Float(i.rotation[$1]) }.squareRoot()
+                let q = Rotation3(x: Double(Float(i.rotation.x) / l), y: Double(Float(i.rotation.y) / l), z: Double(Float(i.rotation.z) / l), w: Double(Float(i.rotation.w) / l))
+                for corner in 0..<8 {
+                    let x = (c.low.x + (corner & 1 == 0 ? 0 : c.size.x)) * halfValue(i.scale.x), y = (c.low.y + (corner & 2 == 0 ? 0 : c.size.y)) * halfValue(i.scale.y)
+                    let z = (c.low.z + (corner & 4 == 0 ? 0 : c.size.z)) * halfValue(i.scale.z)
+                    let turned = q.turning(Point3(x: Double(x), y: Double(y), z: Double(z)))
+                    var p = Float3(i.x + Float(turned.x), i.y + Float(turned.y), i.z + Float(turned.z))
+                    if c.sways, corner & 2 != 0 {
+                        // The gust of `sceneryPlace`, at one moment of the clock for each corner.
+                        let t = Float(corner) * 1.7 + Float(k), swell = sin(p.x * 0.27 + p.z * 0.31 + t * 1.34), wave = sin(p.x * 1.44 - p.z * 2.82 + t * 3.32)
+                        let gust = swell * 0.55 + wave * 0.29 + sin(p.x * 5.46 + p.z * 8.51 - t * 6.58) * 0.11 + 0.48, lean = 0.8 * (sway - 1)
+                        p = p + Float3(gust + lean, wave * 0.13, gust * 0.5 + wave * 0.25 + lean / 2) * (c.wind * sway)
+                        swaying += 1
+                    }
+                    let d = p - Float3(ball.x, ball.y, ball.z)
+                    XCTAssertLessThanOrEqual((d.x * d.x + d.y * d.y + d.z * d.z).squareRoot(), ball.w + 0.001, "\(c.name), copy \(k), corner \(corner)")
+                }
+                checked += 1
+            }
+        }
+        XCTAssertGreaterThan(checked, 200)
+        XCTAssertGreaterThan(swaying, 40)
+        let c = try XCTUnwrap(file.chunks.first { $0.instanceCount > 0 && !$0.hangs })
+        XCTAssertEqual(c.ball(copies[c.instanceStart].hidden).w, 0, "what has left its place is not drawn there")
+    }
+
     /// The number of draws decides what a phone can do, so it may only grow on purpose.
     func testDrawsAroundTheRoute() throws {
         let s = try scenery(), world = try Shared.world()

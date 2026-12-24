@@ -63,6 +63,8 @@ final class StreetMotion {
     private var pace = 0.0
     /// From an easy walk, 0, to the haste of who is caught by the rain, 1.
     var hurry = 0.0
+    /// Their bodies have a mass: nobody stands within one frame. Not in the web version.
+    var hasMass = false
     /// Half of the strip before him that people leave free, and where they go. A rider needs more than a walker.
     private var strip = 0.93, aside = 1.13, isRidden = false
 
@@ -479,11 +481,23 @@ final class StreetMotion {
 
         if walking {
             advance(r, dt, target: target, yaw: yaw, retreat: retreat, requested: reaction?.requested == true, d2: d2)
+        } else if hasMass, r.speed > 0.12, r.route.count > 1, !r.deck {
+            coast(r, dt)
         } else {
             r.speed = 0
         }
         r.gesture = gesture(r, focused: focused, answering: exchange != nil || notice?.spoken == true, talking: talking,
                             walking: walking, anchor: anchor, guest: guest)
+    }
+
+    /// The last step of somebody who stops, if the way is free.
+    private func coast(_ r: Resident, _ dt: Double) {
+        r.speed = max(0, r.speed - 2.3 * dt)
+        let way = r.speed * dt, q = Vec2(r.pos.x + sin(r.heading) * way, r.pos.z - cos(r.heading) * way)
+        guard way > 0, !collision(r, q), !space.blocked(q, q, vendor: true), space.clear(r.pos, q) else { r.speed = 0; return }
+        bodies.move(r, to: q)
+        r.y = space.height(r.pos)
+        r.stride += way * (.pi * 2) / (1.03 * r.height / 1.73)
     }
 
     private func advance(_ r: Resident, _ dt: Double, target: Vec2, yaw: Double, retreat: Bool, requested: Bool, d2: Double) {
@@ -493,7 +507,7 @@ final class StreetMotion {
         else if retreat { pace = d < 0.27 ? 0.79 : 1.26 }
         else if r.detour != nil && self.pace > 1 && d2 < 1.9 * 1.9 { pace = 1.57 }
         let desired = (r.loop && r.detour == nil ? pace : min(pace, (5.6 * d).squareRoot())) * max(0, cos(yaw - r.heading))
-        r.speed += clamp(desired - r.speed, -dt * 6, dt * 3.55)
+        r.speed += hasMass ? clamp(desired - r.speed, -dt * 3.2, dt * 1.7) : clamp(desired - r.speed, -dt * 6, dt * 3.55)
         let distance = min(d, r.speed * dt)
         if d < 0.0001 {
             r.speed = 0

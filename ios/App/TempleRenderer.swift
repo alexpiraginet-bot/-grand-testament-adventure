@@ -10,10 +10,10 @@ final class TempleAssets: @unchecked Sendable {
     let sky, around: MTLTexture
     let light: TempleLight
     let people: PeopleAssets
-    let hero: HeroAssets?
+    let hero: HeroAssets?, walks: WalkLibrary
 
     init(_ file: SceneryFile, _ galilee: SceneAssets) throws {
-        (device, queue, settings, people, hero) = (galilee.device, galilee.queue, galilee.settings, galilee.people, galilee.hero)
+        (device, queue, settings, people, hero, walks) = (galilee.device, galilee.queue, galilee.settings, galilee.people, galilee.hero, galilee.walks)
         let device = device, images = TextureLoader(device: device, queue: queue)
         court = try Village(file, images: images, halfTextures: settings.tier == .essencial) { bytes in
             guard let start = bytes.baseAddress, let b = device.makeBuffer(bytes: start, length: bytes.count, options: .storageModeShared)
@@ -82,6 +82,7 @@ struct TempleFrame {
         buffer.contents().storeBytes(of: u, as: FrameUniforms.self)
         state.pieces.instances.withUnsafeBytes { if $0.count > 0 { memcpy(buffer.contents() + Self.piecesOffset, $0.baseAddress!, $0.count) } }
         people.write(state.people, frame: screen.index, joints: state.joints)
+        scenery.sieve.begin(screen.index, hero: Vec2(state.place.x, state.place.z), detail: 1)
         living.write(state.hero, [], [], frame: screen.index)
         drawShadows(commands, buffer, u, state.pieces.runs)
         drawScene(commands, buffer, u, targets, state.pieces.runs)
@@ -102,15 +103,18 @@ struct TempleFrame {
     }
 
     private func drawShadows(_ commands: MTLCommandBuffer, _ buffer: MTLBuffer, _ u: FrameUniforms, _ runs: [LoosePieces.Run]) {
-        for (cascade, volume) in u.shadows.enumerated() {
+        // The court is flat, and its stairs go down less than this.
+        let shade = Shade(u, views: [u.view], low: -12)
+        for cascade in 0..<shade.count {
+            let reaches = shade.reaches(cascade)
             guard let e = Screen.shadowPass(commands, shadowMap, cascade: cascade) else { return }
             e.setDepthStencilState(shadowDepth)
             e.setVertexBuffer(buffer, offset: 0, index: 1)
-            scenery.cast(e, assets.court.draws, of: assets.court, into: volume, smallest: cascade == 0 ? 0 : 0.5)
+            scenery.cast(e, assets.court.draws, of: assets.court, smallest: cascade == 0 ? 0 : 0.5, reaches: reaches)
             scenery.draw(e, buffer, Self.piecesOffset, runs, of: assets.court, .shadow)
             if cascade == 0 {
-                people.draw(e, .shadow, in: volume)
-                living.draw(e, .shadow, visible: volume.shows)
+                people.draw(e, .shadow, visible: reaches)
+                living.draw(e, .shadow, visible: reaches)
             }
             e.endEncoding()
         }
@@ -124,19 +128,19 @@ struct TempleFrame {
         e.setFragmentBuffer(buffer, offset: 0, index: 1)
         e.setFragmentTexture(shadowMap, index: 2)
         e.setFragmentTexture(assets.around, index: 4)
-        let volume = u.view, shown = assets.court.draws.filter { volume.shows($0.chunk.center, $0.chunk.radius) }
+        let volume = u.view
         living.draw(e, .scene, visible: volume.shows)
-        scenery.draw(e, shown.lazy.filter { $0.pass.isSolid }, of: assets.court)
+        scenery.draw(e, assets.court.draws.lazy.filter { $0.pass.isSolid }, of: assets.court, visible: volume.shows)
         e.setDepthStencilState(scenery.writeDepth)
         scenery.draw(e, buffer, Self.piecesOffset, runs, of: assets.court)
-        people.draw(e, .scene, in: volume)
+        people.draw(e, .scene, visible: volume.shows)
 
         e.setCullMode(.none)
         e.setDepthStencilState(scenery.testDepth)
         e.setRenderPipelineState(sky)
         e.setFragmentTexture(assets.sky, index: 0)
         e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
-        scenery.draw(e, shown.lazy.filter { !$0.pass.isSolid }, of: assets.court)
+        scenery.draw(e, assets.court.draws.lazy.filter { !$0.pass.isSolid }, of: assets.court, visible: volume.shows)
         e.setDepthStencilState(scenery.testDepth)
         scenery.draw(e, buffer, Self.piecesOffset, runs, of: assets.court, .blended)
         e.endEncoding()

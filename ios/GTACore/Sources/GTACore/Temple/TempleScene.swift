@@ -61,7 +61,8 @@ public final class TempleCrowd {
     ]
 
     public init(_ g: TempleSimulation, catalog: PersonCatalog) {
-        let figures = catalog.people.mapValues(PersonFigure.init)
+        // Who sits is measured on the formulas; who stands or walks does it as recorded.
+        let figures = catalog.people.mapValues { PersonFigure($0) }, lively = catalog.people.mapValues { PersonFigure($0, walks: catalog.walks) }
         func body(_ id: Int, _ model: Int, _ palette: Int, _ height: Double, _ build: Double, at: Vec2, phase: Double) -> Resident {
             Resident(id: id, model: model, palette: palette % 8, occupation: 0, purpose: .neighbour, station: nil, watch: nil, deck: false, route: [],
                      pos: at, y: 0, heading: 0, height: height, build: build, stride: 0, phase: phase, pace: 0, wait: 0)
@@ -77,7 +78,8 @@ public final class TempleCrowd {
         let standing = zip(court, g.people.people).filter { !$1.spot.seated }.map(\.0) + outside
         let worn = StreetCasting.costumes(standing, catalog) ?? [:]
         costumes = worn
-        bodies = (court + outside).map { r in (r, PersonActor(figures[worn[r.id]?.figure ?? PersonCatalog.cast[r.model]]!)) }
+        let seated = Set(zip(court, g.people.people).filter { $1.spot.seated }.map(\.0.id))
+        bodies = (court + outside).map { r in (r, PersonActor((seated.contains(r.id) ? figures : lively)[worn[r.id]?.figure ?? PersonCatalog.cast[r.model]]!)) }
     }
 
     /// Once a frame, after the simulation. `eye` is the camera.

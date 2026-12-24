@@ -66,7 +66,11 @@ public final class HeroBody {
     /// Nil keeps the figure of the web version, which has no mass.
     private let balance: Balance?
     var showsWeight = true
-    private let posture: HeroPosture?, feet: FootPlacement?, hands: HandworkPose?
+    private let posture: HeroPosture?, hands: HandworkPose?
+    let feet: FootPlacement?
+    /// Nil walks with the clip of the web version.
+    let gait: RecordedGait?
+    private var heading: Double?
     private let motion: MotionPose?, skip: SkippingPose?, polite: PolitePose?, home: DomesticPose?
     private let saddle: RidingPose?, well: WellPose?, petting: PettingPose?, heave: HeavePose?, sleep: SleepPose?
     /// Only the bodies of the character workshop have joints in their clothes and in their face.
@@ -75,17 +79,18 @@ public final class HeroBody {
 
     /// Time in the walk clip and how much he walks, for the sound of his steps, his wake and his prints.
     public private(set) var walkTime = 0.0, walkWeight = 0.0
-    private var load = 0.0
+    private var load = 0.0, isGoing = false, going = 0.0
     public private(set) var points = HeroPoints()
 
     /// `ground` is the height under a foot; not a number where there is none. Nil for a skeleton without the joints of a person.
-    public convenience init?(_ model: SkinnedModel, bearing: Bearing = .recorded, hasWeight: Bool = false, ground: @escaping (_ x: Double, _ z: Double) -> Double) {
+    /// With `walks` he goes as people were recorded, in his own `manner`.
+    public convenience init?(_ model: SkinnedModel, bearing: Bearing = .recorded, hasWeight: Bool = false, walks: WalkLibrary? = nil, manner: Manner = .common, ground: @escaping (_ x: Double, _ z: Double) -> Double) {
         let rig = model.makeRig()
-        self.init(rig, model.clip, model: model, soles: model.soles(rig), standingOffset: Double(model.standingOffset), bearing: bearing, hasWeight: hasWeight, ground: ground)
+        self.init(rig, model.clip, model: model, soles: model.soles(rig), standingOffset: Double(model.standingOffset), bearing: bearing, hasWeight: hasWeight, walks: walks, manner: manner, ground: ground)
     }
 
     init?(_ rig: Rig, _ clip: WalkClip, model: SkinnedModel? = nil, soles: [SoleVertex], standingOffset: Double,
-          bearing: Bearing = .recorded, hasWeight: Bool = false, ground: @escaping (Double, Double) -> Double) {
+          bearing: Bearing = .recorded, hasWeight: Bool = false, walks: WalkLibrary? = nil, manner: Manner = .common, ground: @escaping (Double, Double) -> Double) {
         func pair(_ name: String) -> [Joint] { ["Left", "Right"].compactMap { rig[$0 + name] } }
         guard let head = rig["Head"], let neck = rig["Neck"], let hips = rig["Hips"] else { return nil }
         named = (pair("Foot"), pair("ToeBase"), pair("Hand"), pair("HandMiddle1"), head, neck, hips)
@@ -100,7 +105,7 @@ public final class HeroBody {
         clip.pose(rig, time: 0, walk: 0)
         rig.root.refresh()
         // Every layer measures the standing figure once.
-        balance = hasWeight ? Balance(bearing) : nil
+        balance = hasWeight ? Balance(bearing, walksCalmly: walks != nil) : nil
         posture = HeroPosture(rig, bearing)
         motion = MotionPose(rig)
         feet = FootPlacement(rig, soles: soles, bearing: bearing, ground: ground)
@@ -113,6 +118,14 @@ public final class HeroBody {
         petting = PettingPose(rig)
         heave = HeavePose(rig)
         sleep = SleepPose(rig)
+        // The recorded walk starts from how he stands in the end, with his posture.
+        if let walks, let posture {
+            var made: RecordedGait?
+            posture.apply(0, 0, walking: 0, isInviting: false, balance: nil, handsAreFree: false) { made = RecordedGait(rig, walks, manner, bearing) }
+            posture.restore()
+            rig.root.refresh()
+            gait = made
+        } else { gait = nil }
         let bind = model?.makeRig()
         cloth = bind.flatMap { ClothChains(rig, bind: $0) }
         face = bind.flatMap { Face(rig, bind: $0) }
@@ -190,14 +203,35 @@ public final class HeroBody {
         walkWeight.approach(speed > 0.06 ? 1 : 0, 12, dt)
         load.approach(m.isLoaded ? 1 : 0, 10, dt)
         rig.visual.position.y = standingOffset * (1 - walkWeight)
+        let isCarried = s.isClimbing || s.boarding != nil || s.rider != nil || m.climb > 0 || m.vault != nil || m.roof != nil || m.oars != nil
         if let balance, showsWeight {
-            let isCarried = s.isClimbing || s.boarding != nil || s.rider != nil || m.climb > 0 || m.vault != nil || m.roof != nil || m.oars != nil
             let weight = isCarried ? 0 : (1 - m.swim) * (1 - m.air) * (1 - (m.seat?.weight ?? 0))
             balance.update(dt / s.strideRate, Triple(s.position), heading: s.heading, speed: m.speed, weight: weight)
             let lean = balance.lean
             rig.visual.turn = lean * Rotation3(yaw: .pi)
             let base = lean.turning(Triple(balance.shift, rig.visual.position.y, 0))
             rig.visual.position = base
+        }
+        if let gait, let posture, let feet {
+            let turning = dt > 0 ? -turnBetween(heading ?? s.heading, s.heading) / dt : 0
+            heading = s.heading
+            if speed > 0.06, !isGoing { gait.begin(left: feet.leadsWithLeft) }
+            isGoing = speed > 0.06
+            // Trunk and arms start and come to rest more slowly than the feet.
+            going = clamp(going + (isGoing ? dt / 0.36 : -dt / 0.62))
+            let share = ease(going)
+            gait.advance(dt, speed: speed, turning: clamp(turning, -4, 4), grade: feet.grade, load: load)
+            walkTime = gait.clock
+            hands?.restore()
+            gait.restore()
+            posture.restore()
+            feet.restore()
+            clip.pose(rig, time: 0, walk: 0)
+            posture.apply(speed, dt, walking: share, isInviting: s.isInviting, balance: showsWeight ? balance : nil,
+                          handsAreFree: !s.handsAreTaken && s.held == nil && s.skipping == nil) { gait.apply(share) }
+            feet.apply(speed, dt, weight: walkWeight, clock: walkTime, load: load, boarding: s.boarding, gait: gait,
+                       isCarried: isCarried || m.swim > 0.3 || m.air > 0.3 || (m.seat?.weight ?? 0) > 0.05)
+            return
         }
         let rate = feet?.rate(speed, load: load) ?? clamp(speed / 2.5, 0.55, 2.1)
         walkTime = (walkTime + dt * rate).truncatingRemainder(dividingBy: clip.duration)

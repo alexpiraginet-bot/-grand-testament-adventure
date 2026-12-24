@@ -1686,3 +1686,87 @@ Pedido de Alex: Jesus ter a própria casa, com cama e uma estrutura completa, on
   `testHeRidesTheDonkeyThroughTheStreet`. Não foram tratadas aqui.
 
 As imagens são da prévia do PC, não de um iPhone. Em iPhone físico: **sem medição**. Horas e tokens: **sem medição**.
+## 23/12/2026 · iPhone em Swift: gente nova, o tamanho do mundo e sombras pela metade (Claude, ramo `claude/ios-nativo-swift-250a68`)
+
+- **Mac do GitHub:** `c61cc1a` passou inteiro ([execução](https://github.com/alexpiraginet-bot/-grand-testament-adventure/actions/runs/51359874983)) e
+  `99c29a1` também ([execução](https://github.com/alexpiraginet-bot/-grand-testament-adventure/actions/runs/51370403101)): 431 testes, 23 pulados por falta
+  das malhas, nenhuma falha; aplicativo de 156 MB sem o herói; três testes de toque aprovados no simulador.
+- **Gente nova:** Simão, André, Tiago e João ganharam corpos próprios, e a rua ganhou oito pessoas diferentes. Cada uma nasceu de três vistas geradas no
+  Higgsfield, virou malha no Rodin 2.5 e recebeu esqueleto e pano na oficina local. As malhas são privadas e não estão no repositório. A tinta da roupa
+  desce agora até a barra de uma túnica longa e reconhece a manga pelo osso do braço. Restam pequenas frestas em quem corre: na cava de Tiago, na borda
+  do manto de João e no braço direito de Simão.
+- **O tamanho do mundo**, contado pelo próprio jogo com o ramo do mundo maior, ainda não juntado: 61,44 × 61,44 km (3.775 km²), 12 cidades e vilas,
+  2.599 casas (130.650 m²), 17.174 pessoas, 1.137 bancas e poços, 412 km de estradas, 6.574 objetos soltos e cerca de 365 milhões de triângulos sem a
+  vegetação. A vila sozinha tem 434 casas e 1.395 pessoas; a região antiga, 1.679 e 8.677. O relevo fora do quadrado antigo é modelado, não medido.
+- **Sombras:** a prévia passou a contar triângulos e chamadas (`"contar": true`). As duas camadas de sombra custavam mais que a cena: 3,7 contra 1,7 milhão
+  de triângulos na rua da feira, no nível alto. Três cortes: o que cabe inteiro na camada próxima não entra na distante; o que joga a sombra onde a câmera e
+  o reflexo não olham não é desenhado; pessoas projetam sombra com uma malha um passo mais leve, e casas distantes, com a parede lisa.
+
+| Cena, nível alto | Sombra antes | Agora | Chamadas de sombra | Diferença média da foto, de 0 a 255 |
+| --- | --- | --- | --- | --- |
+| Rua da feira | 3,71 M | 1,80 M | 1.001 → 450 | 0,012 |
+| Margem | 3,25 M | 1,67 M | 885 → 428 | 0,005 |
+| Noite | 3,87 M | 1,90 M | 1.043 → 488 | 0,018 |
+| Tarde | 3,49 M | 1,65 M | 904 → 451 | 0,013 |
+| Chuva | 3,71 M | 1,85 M | 1.001 → 468 | 0,001 |
+| Templo | 0,35 M | 0,27 M | 57 → 45 | 0,000 |
+| Magdala | 3,31 M | 1,86 M | 836 → 530 | 0,021 |
+| Perto da casa | 3,32 M | 2,30 M | 888 → 619 | 0,003 |
+
+A cena da rua, no nível alto, tem 1,7 milhão de triângulos visíveis: acima da meta de 0,8 milhão da `ios/ARQUITETURA.md`. Com chuva, o reflexo soma mais
+1,2 milhão. São os próximos cortes. Em iPhone físico: **sem medição**. Horas e tokens: **sem medição**.
+
+### 23/12/2026, tarde: o crivo das peças repetidas, o Reels do mapa e a caminhada reprovada
+
+- **Mac do GitHub, commit `7d0b37d` (sombras):** execução 51380632142 aprovada; 431 testes, 23 pulados, nenhuma falha; app de 156 MB sem o herói.
+- **Crivo (`ios/App/Sieve.swift`):** vasos, bancas, panos e árvores são peças repetidas. A placa calculava todas as cópias e jogava fora as que não apareciam.
+  Agora cada passada recebe só as cópias que a câmera, a sombra ou o reflexo alcançam, por uma esfera em volta de cada uma, com folga para o vento mais forte.
+  As oito fotos de comparação saíram **idênticas, diferença zero em todos os pixels**.
+
+| Cena, nível alto | Sombra antes | Agora | Cena e reflexo antes | Agora |
+| --- | --- | --- | --- | --- |
+| Rua da feira | 1,80 M | 0,89 M | 1,66 M | 0,98 M |
+| Margem | 1,67 M | 0,83 M | 1,54 M | 1,05 M |
+| Noite | 1,90 M | 0,86 M | 1,51 M | 0,95 M |
+| Tarde | 1,65 M | 0,88 M | 1,74 M | 1,22 M |
+| Chuva | 1,85 M | 0,91 M | 2,91 M | 1,64 M |
+| Magdala | 1,86 M | 0,93 M | 1,63 M | 1,27 M |
+| Perto da casa | 2,30 M | 1,16 M | 1,70 M | 1,17 M |
+
+- **Reels do mapa:** 54 s, vertical, da vila ao mundo de 3.775 km², com making of. Cenas desenhadas no PC com o código do app. Não publicado.
+- **Reprovado por Alex no Reels:** a caminhada do herói e do povo, sem realismo nem naturalidade. Causas confirmadas no código em `ios/REVISAO-MOVIMENTO.md`.
+  Com autorização de Alex, foram baixados 30 arquivos (62 MB) da base de captura de movimento 100STYLE, CC BY 4.0, com CRC conferido.
+- Em iPhone físico: **sem medição**. Horas e tokens: **sem medição**.
+
+### 23/12/2026, noite: o povo anda como gente
+
+- **Corte:** o PC reiniciou por volta das 14:45 e o trabalho só recomeçou às 19:36. Nada gravado se perdeu; as frentes em paralelo continuaram do ponto salvo.
+- **Passos gravados (`ios/tools/andar`, `ios/GTACore/Sources/GTACore/Walk`):** 23 gravações da base 100STYLE (CC BY 4.0, Ian Mason, Sebastian Starke, Taku Komura) viraram
+  16 jeitos de andar e 7 de esperar, em 280 KB. Cada passada é descrita por harmônicos, com todas as passadas de cada gravação, e o efeito da curva e da
+  velocidade é separado. O corpo de cada figura recebe os ângulos nos próprios ossos, e as pernas alcançam o chão com o próprio comprimento.
+- **Povo da rua (`PersonPose.swift`, `StreetWalk.swift`):** cada pessoa tem sempre o mesmo jeito; idosos andam mais devagar. A planta do pé fica presa no chão até o
+  pé rolar. A perna empurra a frente e as costas da túnica, que voltam com atraso próprio. O som do passo acompanha o calcanhar desenhado. As fórmulas
+  da versão web continuam disponíveis, e os testes comparados com o TypeScript passam sem mudança.
+- **Medido nas 18 figuras:** o pé de apoio se move menos de 2 cm/s no meio da passada; antes da trava, 11 a 17 cm/s. Nenhuma junta salta ao começar, virar e parar.
+- **Rejeitado no caminho, visto em filme:** cabeça caída no peito de quem parava, mão cruzando a barriga, braços abertos do jeito "pesado", barra que só seguia a coxa.
+- **Tintas:** quatro cores de roupa eram quase a cor da pele, e uma mulher de túnica marrom parecia despida de longe. Foram trocadas, com teste.
+- **Falta:** o herói e os discípulos com passos gravados e a túnica do herói, em ramos próprios. Quem para ainda junta os pés deslizando por uma fração de segundo.
+- Filmes desenhados no PC com o código do app. Em iPhone físico: **sem medição**. Horas e tokens: **sem medição**.
+
+### 23/12/2026, fim da noite: Jesus e os discípulos andam com passos gravados, e a túnica cai reta
+
+- **Mac do GitHub, commit `decf5e8` (povo andando):** execução 51476936294 aprovada; 442 testes, 23 pulados, nenhuma falha; compilou para iPhone e passou nos testes de
+  toque do simulador. App de 156 MB sem o herói.
+- **Herói e discípulos (`RecordedGait.swift`, `FootPlacement.swift`):** bacia, tronco, braços e joelhos vêm das gravações da 100STYLE, um jeito para cada um dos cinco. O pé fica
+  onde pisou. Quem começa a andar sai com o pé de trás, e quem para pousa o pé que está no ar. Antes era um clipe só, acelerado para qualquer velocidade.
+- **Velocidades (`Game/Weight.swift`):** passo calmo de 1,45 m/s e passo firme de 1,9 m/s; antes, "andar" era 2,5 m/s com 173 passos por minuto. Agora são 100 a 125.
+- **Túnica (`Hero/ClothSheet.swift`):** as pregas abriam a cada passo e nada as fechava. Parada, a túnica tem 114 cm de volta no joelho; andando, ficava perto de 140 cm. Agora
+  a prega fecha devagar e o pano desce reto. O manto deixa a túnica aparecer menos: o ponto mais fundo caiu de cerca de 100 para 59 mm, e ainda não é zero.
+- **Povo:** quem para ou vira dá um passo pequeno em vez de juntar os pés deslizando. O primeiro teste disso passava mesmo sem a correção; foi refeito e agora falha sem ela.
+  Custo medido no PC, com otimização: 9 milionésimos de segundo por pessoa andando; a fórmula antiga custava 4.
+- **Golas e mangas:** a tinta da roupa seguia uma altura única. Nas dez figuras antigas sobrava uma faixa cor de pele nos ombros, e o ancião tinha uma mancha vermelha no
+  cotovelo. A tinta agora segue o contorno do pescoço, e cada figura tem o comprimento da própria manga, medido na textura (`ios/tools/oficina/mangas.py`).
+- **Verificado:** 451 testes no PC, nenhuma falha. Filmes de antes e agora, de lado, de frente, de costas, começando e parando, desenhados no PC com o código do app.
+- **Refeito:** a primeira filmagem "de frente" e "de costas" tinha a câmera no lugar errado, e numa delas dentro de uma parede.
+- **Falta:** a ponta de trás do manto abria em tiras num momento do passo; rever em filme. Alex ainda não avaliou o andar novo. Em iPhone físico: **sem medição**.
+  Horas e tokens: **sem medição**.

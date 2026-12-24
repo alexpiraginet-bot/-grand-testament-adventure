@@ -2,16 +2,24 @@ import Foundation
 import GTACore
 import Metal
 
-/// Changes that wait until no frame in flight reads the list. The scenery keeps them, because it outlives the renderer when he goes to the Temple.
+/// Changes that wait until no frame in flight reads the list, and the ball around each copy of the repeated pieces.
+/// The scenery keeps them, because it outlives the renderer when he goes to the Temple.
 private final class LateChanges {
     private var waiting: [(frame: Int, index: Int, instance: SceneryInstance)] = [], frame = 0
+    /// One after the other, piece by piece. `Draw.balls` is where those of a piece begin.
+    var balls: [SIMD4<Float>] = []
+    /// The pieces with things that can move, by the copies that they own.
+    var movable: [Village.Draw] = []
 
     func add(_ changes: [(Int, SceneryInstance)], to list: MTLBuffer) {
         frame += 1
         waiting += changes.map { (frame, $0.0, $0.1) }
         let baked = list.contents().bindMemory(to: SceneryInstance.self, capacity: list.length / SceneryFile.instanceStride)
         let ready = waiting.prefix { frame - $0.frame >= Screen.inFlight }
-        for c in ready { baked[c.index] = c.instance }
+        for c in ready {
+            baked[c.index] = c.instance
+            for d in movable where c.index >= d.baseInstance && c.index < d.baseInstance + d.instances { balls[d.balls + c.index - d.baseInstance] = d.chunk.ball(c.instance) }
+        }
         waiting.removeFirst(ready.count)
     }
 }
@@ -39,6 +47,8 @@ struct Village {
         let chunk: SceneryChunk
         let pass: Pass
         let baseInstance, instances: Int
+        /// Where the balls around its copies begin.
+        let balls: Int
     }
 
     let draws: [Draw]
@@ -107,11 +117,16 @@ struct Village {
                          range: Float4(c.near, c.far, c.instanceBrightness, measured ? 0 : 1), kind: [UInt32(c.material), c.hangs ? 1 : 0, UInt32(c.vertexStart), UInt32(c.glow)])
         }.withUnsafeBytes(buffer)
 
+        var balls: [SIMD4<Float>] = []
+        balls.reserveCapacity(alone)
+        let placed = instances.contents().bindMemory(to: Instance.self, capacity: instances.length / SceneryFile.instanceStride)
         let all = chunks.enumerated().map { i, c in
+            defer { for k in 0..<c.instanceCount { balls.append(c.ball(placed[c.instanceStart + k])) } }
             let m = file.materials[c.material]
             let pass: Pass = m.blend == "add" ? .added : m.blend == "alpha" ? .blended : m.alphaTest > 0 ? .cutout : m.twoSided ? .twoSided : .opaque
-            return Draw(piece: i, chunk: c, pass: pass, baseInstance: c.instanceCount > 0 ? c.instanceStart : alone, instances: max(1, c.instanceCount))
+            return Draw(piece: i, chunk: c, pass: pass, baseInstance: c.instanceCount > 0 ? c.instanceStart : alone, instances: max(1, c.instanceCount), balls: balls.count)
         }
+        (late.balls, late.movable) = (balls, all.filter { $0.chunk.isMovable && $0.chunk.instanceCount > 0 })
         door = all.first { $0.chunk.isDoor }
         movable = Dictionary(uniqueKeysWithValues: all.filter { $0.chunk.isMovable || $0.chunk.isPlaced }.map { ($0.piece, $0) })
         cover = CoverKind.allCases.compactMap { kind in all.first { $0.chunk.isCover && $0.chunk.name == "ground-cover-" + kind.name } }
@@ -129,14 +144,18 @@ struct Village {
         (self.all, self.order) = (all, order)
     }
 
+    /// The balls around the copies of a repeated piece.
+    func balls(of d: Draw) -> ArraySlice<SIMD4<Float>> { late.balls[d.balls..<d.balls + d.chunk.instanceCount] }
+
     /// Once a frame: what the baked list of instances has to learn.
     func rewrite(_ changes: [(Int, SceneryInstance)]) { late.add(changes, to: instances) }
 
-    func encode(_ d: Draw, _ e: MTLRenderCommandEncoder, instances count: Int? = nil) {
+    /// `count` copies from `first` on of the list that is bound, or else the piece as it was baked.
+    func encode(_ d: Draw, _ e: MTLRenderCommandEncoder, instances count: Int? = nil, first: Int = 0) {
         var piece = UInt32(d.piece)
         e.setVertexBytes(&piece, length: 4, index: 4)
         e.drawIndexedPrimitives(type: .triangle, indexCount: d.chunk.indexCount, indexType: .uint16, indexBuffer: indices,
                                 indexBufferOffset: d.chunk.indexStart * 2, instanceCount: count ?? d.instances,
-                                baseVertex: 0, baseInstance: count == nil ? d.baseInstance : 0)
+                                baseVertex: 0, baseInstance: count == nil ? d.baseInstance : first)
     }
 }

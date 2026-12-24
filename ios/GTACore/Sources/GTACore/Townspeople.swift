@@ -51,6 +51,8 @@ public final class Townspeople {
     public var portraits: Set<String> = []
     /// In the order of `crowd.near`, nearest first, without the ones hidden behind walls.
     public private(set) var drawn: [DrawnPerson] = []
+    /// Only this one is drawn: to film how somebody walks.
+    public var alone: Int?
 
     /// The hour that the people live by, and who was asked last. Nil: always the hours of the day.
     var hour: Double?, turn = 0
@@ -75,10 +77,15 @@ public final class Townspeople {
         tables = plan.work
         worktops = plan.worktops
         crowd = plan.region == nil ? StreetCrowd(plan, activity: activity) : StreetCrowd(region: plan, activity: activity)
-        figures = PersonCatalog.cast.indices.map { PersonFigure(catalog.person(model: $0)) }
-        later = Dictionary(uniqueKeysWithValues: catalog.later.compactMap { id in catalog.people[id].map { (id, PersonFigure($0)) } })
+        figures = PersonCatalog.cast.indices.map { PersonFigure(catalog.person(model: $0), walks: catalog.walks) }
+        later = Dictionary(uniqueKeysWithValues: catalog.later.compactMap { id in catalog.people[id].map { (id, PersonFigure($0, walks: catalog.walks)) } })
         costumes = StreetCasting.costumes(crowd.people, catalog)
         self.physics = physics
+        // Nobody is sent faster than his legs go.
+        if catalog.walks != nil {
+            crowd.hasMass = true
+            for r in crowd.people where !r.loop { r.pace = Manner.fitting(r).pace(r.pace) }
+        }
     }
 
     /// Once per frame, after the hero has moved. `eye` is the camera. With `dt` 0 nobody moves, as in a pause.
@@ -104,6 +111,7 @@ public final class Townspeople {
                 e.visible = sees(eye, r, r.height) || sees(eye, r, 0.79)
             }
             active[r.id] = e
+            if let alone, r.id != alone { continue }
             if e.visible {
                 drawn.append(pose(r, e.actor, dt, hypot(r.pos.x - eye.x, r.pos.z - eye.z)))
                 if let fade = wayHome.fade(r.id) { drawn[drawn.count - 1].fade = Float(fade) }
@@ -125,6 +133,8 @@ public final class Townspeople {
     private func pose(_ r: Resident, _ actor: PersonActor, _ dt: Double, _ distance: Double) -> DrawnPerson {
         let figure = actor.figure.spec.id
         actor.update(r, dt: dt, distance: distance, portrait: portraits.contains(figure))
+        // The ear hears the steps that the eye sees.
+        if let steps = actor.steps { r.stride = steps }
         var basket: DrawnBasket?
         if let frame = actor.basket, let kind = cargo(for: r) {
             let level = actor.level == 0 && crowd.activity != .light ? 0 : actor.level < 3 ? 1 : 2

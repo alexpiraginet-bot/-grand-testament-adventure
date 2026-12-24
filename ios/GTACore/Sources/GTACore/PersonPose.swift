@@ -233,13 +233,16 @@ public final class PersonFigure {
     fileprivate let fist: Mat4
     /// Each finger is moved by one joint, so in a fist they are drawn shorter: the rest is folded in.
     fileprivate let fold: Mat4
+    /// Recorded walks and how they fit these bones. Nil keeps the formulas.
+    fileprivate let walks: (library: WalkLibrary, fit: WalkFit)?
 
-    public init(_ spec: PersonSpec) {
+    public init(_ spec: PersonSpec, walks library: WalkLibrary? = nil) {
         self.spec = spec
         let joints = spec.rig.joints
         let points = joints.map { Triple($0.pivot[0], $0.pivot[1], $0.pivot[2]) }
         parents = joints.map(\.parent)
         pivots = points
+        walks = library.map { ($0, WalkFit($0) { points[StreetWalk.joints[$0.rawValue]] }) }
         offsets = joints.enumerated().map { $1.parent < 0 ? points[$0] : points[$0] - points[$1.parent] }
         grip = BasketGrip(spec)
         func single(_ v: Triple) -> Float3 { Float3(Float(v.x), Float(v.y), Float(v.z)) }
@@ -266,6 +269,7 @@ struct FigureState {
     var reaction: StreetReaction?
     var load = false
     var tool: Tool?
+    var manner = Manner.common
 }
 
 /// As three.js turns one rotation into another: the short way, at an even rate.
@@ -297,6 +301,15 @@ public final class PersonActor {
     private var skeleton = Skeleton()
     private var move = 0.0, hello = 0.0, serve = 0.0, work = 0.0, carry = 0.0, talk = 0.0, stoop = 0.0
     private var elapsed = 0.0
+    private var gait: StreetWalk?
+    /// Where the ball of each foot is held, and how far that is from where the recording has it.
+    /// `step` is 0…1 while somebody who stands puts it somewhere else, from `from`, and `lift` how far it is off the ground then, in metres.
+    private struct Grip { var anchor: Vec2?, off = Vec2(0, 0), step: Double?, from = Vec2(0, 0), lift = 0.0 }
+    private var grips = [Grip(), Grip()]
+    /// How far the hips come down so that both feet reach the ground, and how much is still missing.
+    private var sink = 0.0, short = -1.0
+    /// Angle and its rate of the cloth before and behind the left and the right leg.
+    private var hems = [(Double, Double)](repeating: (0, 0), count: 4)
     private var local = [Quat](repeating: still, count: 31)
     private var world = [Quat](repeating: still, count: 31)
     private var place = [Triple](repeating: Triple(), count: 31)
@@ -307,7 +320,7 @@ public final class PersonActor {
     public func update(_ p: Resident, dt: Double, distance: Double, portrait: Bool) {
         update(FigureState(at: Point3(p.pos, y: p.y), height: p.height, build: p.build, heading: p.heading, speed: p.speed, stride: p.stride, time: p.time,
                            phase: p.phase, look: p.look, gesture: p.gesture, attention: p.attention, isNear: p.lod == 0, reaction: p.reaction, load: cargo(for: p) != nil,
-                           tool: p.tool),
+                           tool: p.tool, manner: figure.walks == nil ? .common : Manner.fitting(p)),
                dt: dt, distance: distance, portrait: portrait)
     }
 
@@ -335,9 +348,20 @@ public final class PersonActor {
         damp(&talk, p.gesture == .greet ? 1 : 0)
         // Nobody waves with a sickle: he nods.
         damp(&hello, p.gesture == .greet && p.attention > 2.65 && p.tool == nil ? 1 : 0)
-        skeleton.pose(rig, BodyPose(stride: p.stride, move: move, time: p.time + p.phase, look: -p.look, greeting: hello, serve: serve,
-                                    work: work, carry: carry, talk: talk, stoop: stoop, tool: p.tool))
-        if let reaction = p.reaction { skeleton.acknowledge(reaction) }
+        var body = BodyPose(stride: p.stride, move: move, time: p.time + p.phase, look: -p.look, greeting: hello, serve: serve,
+                            work: work, carry: carry, talk: talk, stoop: stoop, tool: p.tool)
+        if let walks = figure.walks {
+            body.move = 0
+            var g = gait ?? StreetWalk(p.manner, seed: p.phase * 0.37)
+            g.become(p.manner)
+            g.update(elapsed, at: p.at, heading: p.heading, leg: walks.fit.leg * scale, in: walks.library)
+            gait = g
+            recorded(g, walks, body, reaction: p.reaction, dt: changed ? 0 : elapsed)
+        } else {
+            skeleton.pose(rig, body)
+            if let reaction = p.reaction { skeleton.acknowledge(reaction) }
+            for j in 0..<31 { local[j] = quaternion(skeleton.angle[j]) }
+        }
         elapsed = 0
         solve(load: p.load)
         tool = p.tool == nil ? nil : joints[26] * figure.fist
@@ -347,6 +371,166 @@ public final class PersonActor {
             joints[28] = joints[27]
         }
     }
+
+    // MARK: Recorded walks
+
+    /// The steps for the ear, as `Resident.stride` counts them. Nil for somebody who walks by the formulas.
+    var steps: Double? { gait?.sound }
+
+    /// The recorded body as he walks or waits, and on it what the formulas make of his hands, his back and his gaze.
+    private func recorded(_ g: StreetWalk, _ walks: (library: WalkLibrary, fit: WalkFit), _ body: BodyPose, reaction: StreetReaction?, dt: Double) {
+        let w = g.weight
+        var pelvis = Triple(), turns = [Quat](repeating: still, count: 31)
+        func take(_ pose: WalkPose, _ share: Double) {
+            let b = walks.fit.body(pose)
+            world.withUnsafeMutableBufferPointer { world in
+                for (part, j) in StreetWalk.joints.enumerated() { world[j] = b.turns[part] }
+                // The recordings have two joints where the back of the figures has three.
+                world[1] = slerp(world[0], world[2], 0.5)
+                for j in 0..<31 {
+                    let parent = figure.parents[j]
+                    guard Self.isRecorded[j] else { continue }
+                    let q = parent < 0 ? world[j] : multiply(inverse(world[parent]), world[j])
+                    turns[j] = share >= 1 ? q : slerp(turns[j], q, share)
+                }
+            }
+            pelvis = share >= 1 ? b.pelvis : pelvis + (b.pelvis - pelvis) * share
+        }
+        /// `share` 1 begins with this stride; less brings it over what is there already.
+        func add(_ stride: Stride, _ share: Double) {
+            let walking = w > 0.999 ? share : w < 0.001 ? 0 : share * w
+            if w <= 0.999 { take(walks.library.waiting(stride.manner.waiting, at: body.time * 0.93), share >= 1 ? 1 : 1 - (1 - share) / (1 - walking)) }
+            if walking > 0 { take(stride.pose(), walking) }
+        }
+        if let former = g.former, g.rest > 0 {
+            add(former, 1)
+            add(g.stride, 1 - ease(g.rest))
+        } else {
+            add(g.stride, 1)
+        }
+
+        // What the formulas do with somebody at rest, and what they add for his gestures.
+        skeleton.pose(figure.spec.rig, body)
+        let bent = body.stoop, hands = min(1, body.carry + body.serve + body.work + body.greeting)
+        // Most people only walk or wait, and then there is nothing to add.
+        let isIdle = reaction == nil && bent == 0 && hands < 0.002 && body.talk < 0.002 && abs(body.look) < 0.002
+        var calm = skeleton
+        if !isIdle {
+            calm.pose(figure.spec.rig, BodyPose(time: body.time))
+            if let reaction { skeleton.acknowledge(reaction) }
+        }
+        for j in 0..<31 {
+            guard Self.isRecorded[j] else { local[j] = quaternion(skeleton.angle[j]); continue }
+            if isIdle { local[j] = turns[j]; continue }
+            let goal = quaternion(skeleton.angle[j])
+            let from = quaternion(calm.angle[j]), share = Self.isArm[j] ? max(bent, hands) : bent
+            let base = share > 0 ? slerp(turns[j], from, share) : turns[j]
+            local[j] = multiply(base, multiply(inverse(from), goal))
+        }
+        skeleton.hips = pelvis + (skeleton.hips - pelvis) * bent
+        if dt <= 0 || bent > 0.05 { sink = 0 }
+        skeleton.hips.y -= sink
+        short = -1
+        for (i, j) in [7, 19].enumerated() {
+            plant(i, j, g, dt, isBent: bent > 0.05)
+            drape(i, j, dt)
+        }
+        sink.approach(clamp(sink + max(short, -sink), 0, 0.06), 16, dt)
+    }
+    /// Holds the ball of a foot where it came down until the foot rolls off, and bends the leg to it. What the recording and the way of the body differ by would slide.
+    private func plant(_ i: Int, _ j: Int, _ g: StreetWalk, _ dt: Double, isBent: Bool) {
+        let hip = skeleton.hips + turn(local[0], figure.offsets[j]), thigh = multiply(local[0], local[j]), shin = multiply(thigh, local[j + 1]), foot = multiply(shin, local[j + 2])
+        let a = turn(thigh, figure.offsets[j + 1]), b = turn(shin, figure.offsets[j + 2]), ankle = hip + a + b, ball = ankle + turn(foot, figure.offsets[j + 3])
+        let at = root.point(Float3(Float(ball.x), Float(ball.y), Float(ball.z))), here = Vec2(Double(at.x), Double(at.z))
+        let phase = g.stride.phase - (i == 0 ? 0 : g.stride.other), p = phase - floor(phase)
+        if dt <= 0 { grips[i] = Grip() }
+        let stands = g.weight <= 0.6 && !isBent && dt > 0
+        if !stands {
+            grips[i].step = nil
+            grips[i].lift *= exp(-14 * dt)
+        }
+        if stands {
+            stand(i, here, dt)
+        } else if g.weight > 0.6, !isBent, p > 0.07, p < 0.55 {
+            let anchor = grips[i].anchor ?? Vec2(here.x + grips[i].off.x, here.z + grips[i].off.z), off = Vec2(anchor.x - here.x, anchor.z - here.z)
+            // Pushed or put somewhere else: he takes a new hold.
+            if hypot(off.x, off.z) < 0.13 { (grips[i].anchor, grips[i].off) = (anchor, off) } else { grips[i].anchor = nil }
+        } else {
+            grips[i].anchor = nil
+        }
+        if grips[i].anchor == nil, !stands {
+            let fade = exp(-11 * dt)
+            grips[i].off = Vec2(grips[i].off.x * fade, grips[i].off.z * fade)
+        }
+        let off = grips[i].off, lift = grips[i].lift
+        guard abs(off.x) + abs(off.z) + lift + sink > 0.0004 else { return }
+        // The same way in the axes of the model.
+        let x = root.c0, z = root.c2, dx = Double(x.x * x.x + x.z * x.z), dz = Double(z.x * z.x + z.z * z.z)
+        let goal = ankle + Triple((Double(x.x) * off.x + Double(x.z) * off.z) / dx, lift / Double(root.c1.y) + sink, (Double(z.x) * off.x + Double(z.z) * off.z) / dz)
+        let l1 = (a * a).sum().squareRoot(), l2 = (b * b).sum().squareRoot(), way = goal - hip, long = (way * way).sum().squareRoot()
+        if g.weight < 0.95 || grips[i].anchor != nil { short = max(short, (long - 0.998 * (l1 + l2)) * long / max(0.3 * long, abs(way.y))) }
+        let d = min(long, 0.9993 * (l1 + l2)), axis = way / long, along = (l1 * l1 - l2 * l2 + d * d) / (2 * d), out = max(0, l1 * l1 - along * along).squareRoot()
+        let ahead = turn(foot, Triple(0, 0, 1)), side = a - axis * (a * axis).sum() + (ahead - axis * (ahead * axis).sum()) * 0.02
+        let knee = axis * along + side * (out / max(1e-9, (side * side).sum().squareRoot()))
+        let upper = multiply(shortest(from: a, to: knee), thigh), lower = multiply(shortest(from: b, to: axis * d - knee), shin)
+        local[j] = multiply(inverse(local[0]), upper)
+        local[j + 1] = multiply(inverse(upper), lower)
+        local[j + 2] = multiply(inverse(lower), foot)
+    }
+
+    /// The feet of somebody who comes to rest, turns on the spot or is moved a little: each stays where it is until it is too far from where it
+    /// belongs, and then it takes a small step, never both at once.
+    private func stand(_ i: Int, _ here: Vec2, _ dt: Double) {
+        var grip = grips[i]
+        let other = grips[1 - i], now = Vec2(here.x + grip.off.x, here.z + grip.off.z)
+        if grip.step == nil {
+            // One that was in the air as he stopped goes on to its place.
+            let anchor = grip.anchor ?? now, far = hypot(anchor.x - here.x, anchor.z - here.z)
+            if grip.anchor == nil || (far > 0.055 && (other.step == nil || far > 0.19)) {
+                (grip.step, grip.from, grip.anchor) = (0, anchor, anchor)
+            } else {
+                grip.off = Vec2(anchor.x - here.x, anchor.z - here.z)
+                grip.lift = 0
+            }
+        }
+        if let step = grip.step {
+            let far = hypot(grip.from.x - here.x, grip.from.z - here.z), t = min(1, step + dt / (0.24 + 0.5 * min(0.3, far))), k = ease(t)
+            // Put somewhere else, not stepped.
+            if far > 0.9 { grip = Grip(anchor: here) } else {
+                let at = Vec2(mix(grip.from.x, here.x, k), mix(grip.from.z, here.z, k))
+                (grip.step, grip.anchor, grip.off) = (t < 1 ? t : nil, at, Vec2(at.x - here.x, at.z - here.z))
+                grip.lift = t < 1 ? min(0.034, 0.012 + 0.12 * far) * sin(.pi * t) : 0
+            }
+        }
+        grips[i] = grip
+    }
+
+    /// The cloth before and behind a leg. The leg pushes it, never through it, and what is pushed swings back in its own time.
+    private func drape(_ i: Int, _ j: Int, _ dt: Double) {
+        // Angles against the pelvis, forward less than zero: of the thigh, and of the line from the hip to where the hem is on the leg.
+        let q = local[j], thigh = 2 * atan2(q.x, q.w), male = figure.spec.rig.male
+        let shin = turn(q, figure.offsets[j + 1] + turn(local[j + 1], figure.offsets[j + 2] * (male ? 0.35 : 0.95)))
+        let line = -atan2(shin.z, -shin.y), behind = smoothstep(line, -0.12, 0.12)
+        let before = min(thigh, line), after = max(line, min(thigh, 0.1))
+        // Where it hangs when nothing hurries, and how near the leg it can come.
+        let goals = [mix(0.8 * before, 0.42 * line, behind), mix(0.34 * line, 0.9 * after, behind)]
+        for (k, goal) in goals.enumerated() {
+            var (at, rate) = hems[2 * i + k]
+            if dt <= 0 || dt > 0.2 { (at, rate) = (goal, 0) } else {
+                let n = max(1, Int((dt * 90).rounded(.up))), h = dt / Double(n)
+                for _ in 0..<n {
+                    rate += ((goal - at) * 190 - rate * 13) * h
+                    at += rate * h
+                }
+            }
+            let near = k == 0 ? 0.74 * before : 0.8 * after
+            if k == 0 ? at > near && before < 0 : at < near && after > 0 { (at, rate) = (near, 0) }
+            hems[2 * i + k] = (at, rate)
+            local[j + 10 + k] = about(x: at - thigh)
+        }
+    }
+    private static let isRecorded = (0..<31).map { $0 == 1 || StreetWalk.joints.contains($0) }
+    private static let isArm = (0..<31).map { StreetWalk.arms.contains($0) }
 
     // MARK: An answer from the boat (src/harbor-ride-crew.ts)
 
@@ -377,7 +561,9 @@ public final class PersonActor {
         let a = dt > 0 ? 1 - exp(-17 * dt) * (1 - rise(FishingCrew.answer, FishingCrew.settle)) : 0
         let eased = zip(Self.upper, last).map { j, q in slerp(q, quaternion(skeleton.angle[j]), a) }
         settling = eased
-        solve(load: false, over: eased)
+        for j in 0..<31 { local[j] = quaternion(skeleton.angle[j]) }
+        for (j, q) in zip(Self.upper, eased) { local[j] = q }
+        solve(load: false)
     }
 
     /// Where a joint is, in the space of the root.
@@ -386,9 +572,8 @@ public final class PersonActor {
         return Point3(x: Double(p.x), y: Double(p.y), z: Double(p.z))
     }
 
-    private func solve(load: Bool, over eased: [Quat]? = nil) {
-        for j in 0..<31 { local[j] = quaternion(skeleton.angle[j]) }
-        if let eased { for (j, q) in zip(Self.upper, eased) { local[j] = q } }
+    /// From the turns against the joint above to the matrices of the skin.
+    private func solve(load: Bool) {
         var swing = still
         let grip = load ? figure.grip : nil
         if let grip {
