@@ -307,10 +307,48 @@ static float4x4 skin(SkinnedVertex v, const device float4x4 *joints) {
          + joints[v.joints[2]] * v.weights[2] + joints[v.joints[3]] * v.weights[3];
 }
 
+/// Who wears a robe has in the lowest row of his joints how high its hem is in the file, and how deep the wool lies in folds there, in metres.
+struct Worn {
+    float4x4 at;
+    float fold, hem;
+};
+static Worn worn(SkinnedVertex v, const device float4x4 *joints) {
+    Worn w;
+    w.at = skin(v, joints);
+    w.fold = w.at[0].w;
+    w.hem = w.at[2].w;
+    w.at[0].w = 0;
+    w.at[2].w = 0;
+    return w;
+}
+
+static float2 spun(float2 a, float2 b) { return float2(a.x * b.x - a.y * b.y, a.x * b.y + a.y * b.x); }
+
+/// The folds of a skirt between its few joints, nine and fourteen around him: two that do not go together, so that no fold is like the next.
+/// Returns how far the cloth stands out here, in metres, and gives back its normal turned with the fold and how deep between two folds this is.
+static float3 folded(SkinnedVertex v, Worn w, thread float3 &normal, thread float &valley) {
+    valley = 0;
+    if (w.fold < 0.0002) return 0;
+    float3 arm = (w.at * float4(v.position[0], 0, v.position[2], 0)).xyz, aside = (w.at * float4(-v.position[2], 0, v.position[0], 0)).xyz;
+    float wide = max(length(arm), 0.02f);
+    float2 a = normalize(float2(v.position[0], v.position[2]) + 1e-5f), b = spun(a, a), d = spun(b, b), h = spun(d, d);
+    float2 nine = spun(spun(h, a), float2(0.45, 0.893)), more = spun(spun(spun(h, d), b), float2(-0.6, 0.8));
+    float3 out = arm / wide, along = aside / wide;
+    float slope = -(5.4 * nine.y + 5.6 * more.y) * w.fold / wide;
+    normal -= along * (dot(normal, out) * slope);
+    float wave = 0.6 * nine.x + 0.4 * more.x;
+    valley = saturate(0.55 - 0.65 * wave) * saturate(w.fold / 0.018);
+    return out * (w.fold * (wave + 0.35));
+}
+
 vertex float4 skinnedShadow(uint id [[vertex_id]], const device SkinnedVertex *v [[buffer(0)]], constant Frame &f [[buffer(1)]],
                             const device float4x4 *model [[buffer(2)]], constant uint &cascade [[buffer(6)]],
                             const device float4x4 *joints [[buffer(4)]]) {
-    return sunSide((model[0] * (skin(v[id], joints) * float4(float3(v[id].position), 1))).xyz, cascade, f);
+    Worn w = worn(v[id], joints);
+    float3 normal = 0;
+    float valley;
+    float3 place = (w.at * float4(float3(v[id].position), 1)).xyz + folded(v[id], w, normal, valley);
+    return sunSide((model[0] * float4(place, 1)).xyz, cascade, f);
 }
 
 // MARK: Terrain, houses and doors
@@ -1361,13 +1399,16 @@ fragment float4 contactFragment(ContactVaryings in [[stage_in]]) {
 
 static Varyings skinned(const device SkinnedVertex &v, constant Frame &f, const device float4x4 *model, const device float4x4 *joints) {
     Varyings out;
-    float4x4 m = model[0] * skin(v, joints);
-    float4 world = m * float4(float3(v.position), 1);
+    Worn w = worn(v, joints);
+    float3 normal = (w.at * float4(float3(v.normal), 0)).xyz;
+    float valley;
+    float3 fold = folded(v, w, normal, valley);
+    float4 world = model[0] * float4((w.at * float4(float3(v.position), 1)).xyz + fold, 1);
     out.position = seen(world.xyz, f);
     out.world = world.xyz;
-    out.normal = (m * float4(float3(v.normal), 0)).xyz;
+    out.normal = (model[0] * float4(normal, 0)).xyz;
     out.uv = float2(v.uv);
-    out.color = 1;
+    out.color = float3(w.hem, valley, 0);
     out.surface = 0;
     return out;
 }
@@ -1375,10 +1416,11 @@ static Varyings skinned(const device SkinnedVertex &v, constant Frame &f, const 
 vertex Varyings skinnedVertex(uint id [[vertex_id]], const device SkinnedVertex *v [[buffer(0)]], constant Frame &f [[buffer(1)]],
                               const device float4x4 *model [[buffer(2)]], const device float4x4 *joints [[buffer(4)]]) {
     Varyings out = skinned(v[id], f, model, joints);
-    // Below the knees a face that looks to the middle of the body is the inner wall of the robe, or the leg in it.
+    // Over the hem a face that looks to the middle of the body is the inner wall of the robe, or the leg in it. Animals and bare shins have none.
     float2 around = float2(v[id].position[0], v[id].position[2]), facing = float2(v[id].normal[0], v[id].normal[2]);
-    float height = v[id].position[1];
-    out.color.x = smoothstep(0.1, 0.4, -dot(around, facing) / max(length(around), 0.02f)) * smoothstep(0.06, 0.08, height) * (1 - smoothstep(0.30, 0.36, height));
+    float height = v[id].position[1] - out.color.x;
+    float inner = smoothstep(0.1, 0.4, -dot(around, facing) / max(length(around), 0.02f)) * smoothstep(-0.024, -0.004, height) * (1 - smoothstep(0.216, 0.276, height));
+    out.color.x = out.color.x > 0 ? inner : 0;
     return out;
 }
 
@@ -1396,8 +1438,10 @@ fragment float4 heroFragment(Varyings in [[stage_in]], bool front [[front_facing
     float roughness = max(roughnessMap.sample(repeatSampler, in.uv).g, 0.35);
     // Wool and linen let some of the sun through: under a robe it is dim, never black. Whether he stands in the sun is asked beside him.
     float light = sunlight(in.world + f.sun.xyz * (0.8 * inside), n, f, shadowMap);
+    // Between two folds the sky is a narrow strip.
+    float open = 1 - 0.55 * in.color.y;
     float3 through = albedo / M_PI_F * f.sunColor.rgb * (0.32 * light * inside);
-    return float4(withFog(shade(albedo, roughness, bent, v, light * (1 - inside), f) + through + bounced(albedo, bent, f) + hearth(albedo, bent, in.world, f), in.world, f), 1);
+    return float4(withFog(shade(albedo, roughness, bent, v, light * (1 - inside), f, open) + through + bounced(albedo, bent, f) * open + hearth(albedo, bent, in.world, f), in.world, f), 1);
 }
 
 /// The blanket and the bridle of the donkey. `shade` darkens the picture in the folds.
