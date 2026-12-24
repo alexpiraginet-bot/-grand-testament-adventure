@@ -86,25 +86,33 @@ struct Volume {
         }
     }
 
-    /// How far inside each plane.
-    private func depth(_ center: Float3) -> SIMD8<Float> {
-        let c = center - origin
-        return x * c.x + y * c.y + z * c.z + w
+    /// How far inside each plane, and how far it reaches towards each of them.
+    private func depth(_ b: Bulk) -> (at: SIMD8<Float>, reach: SIMD8<Float>) {
+        let c = b.center - origin, box = x.magnitudes * b.half.x + y.magnitudes * b.half.y + z.magnitudes * b.half.z
+        return (x * c.x + y * c.y + z * c.z + w, pointwiseMin(box, SIMD8(repeating: b.radius)))
     }
 
-    /// Is any part of the sphere inside?
-    func shows(_ center: Float3, _ radius: Float) -> Bool { all(depth(center) .>= -radius) }
-
-    /// The same for a sphere that sweeps along `way`: only what stays outside of one plane all the way is left out.
-    func shows(_ center: Float3, _ radius: Float, along way: Float3) -> Bool {
-        let here = depth(center), there = here + x * way.x + y * way.y + z * way.z
-        return all(pointwiseMax(here, there) .>= -radius)
+    /// Is any part of it inside?
+    func shows(_ b: Bulk) -> Bool {
+        let (at, reach) = depth(b)
+        return all(at .>= -reach)
     }
 
-    /// Is the whole sphere inside this map of shadows, away from its rim? Nothing that reads the wider map needs it there:
+    /// The same for what sweeps along `way`: only what stays outside of one plane all the way is left out.
+    func shows(_ b: Bulk, along way: Float3) -> Bool {
+        let (here, reach) = depth(b), there = here + x * way.x + y * way.y + z * way.z
+        return all(pointwiseMax(here, there) .>= -reach)
+    }
+
+    /// Is all of it inside this map of shadows, away from its rim? Nothing that reads the wider map needs it there:
     /// a shadow has the same place in the map as what casts it, and `castLight` of Shaders.metal leaves this map only at 0.97 of the way to the rim.
-    func holds(_ center: Float3, _ radius: Float) -> Bool { all(depth(center) .>= rim + radius) }
+    func holds(_ b: Bulk) -> Bool {
+        let (at, reach) = depth(b)
+        return all(at .>= rim + reach)
+    }
 }
+
+private extension SIMD8 where Scalar == Float { var magnitudes: Self { pointwiseMax(self, -self) } }
 
 /// What has to be drawn into the maps of shadows: the wide one leaves out what the near one holds, and both what throws its shade where nobody looks.
 struct Shade {
@@ -121,11 +129,11 @@ struct Shade {
 
     var count: Int { maps.count }
 
-    func reaches(_ cascade: Int) -> (Float3, Float) -> Bool {
-        { center, radius in
-            guard maps[cascade].shows(center, radius), cascade == 0 || !maps[0].holds(center, radius) else { return false }
-            let way = fall * max(0, center.y + radius - low)
-            return views.contains { $0.shows(center, radius, along: way) } && !(cascade < veils.count && veils[cascade].hides(center, radius))
+    func reaches(_ cascade: Int) -> (Bulk) -> Bool {
+        { b in
+            guard maps[cascade].shows(b), cascade == 0 || !maps[0].holds(b) else { return false }
+            let way = fall * max(0, b.center.y + min(b.radius, b.half.y) - low)
+            return views.contains { $0.shows(b, along: way) } && !(cascade < veils.count && veils[cascade].hides(b))
         }
     }
 }

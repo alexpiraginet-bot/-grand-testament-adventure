@@ -75,7 +75,7 @@ final class SceneryTests: XCTestCase {
         var checked = 0, swaying = 0
         for c in file.chunks where c.instanceCount > 0 {
             for k in Swift.stride(from: 0, to: c.instanceCount, by: max(1, c.instanceCount / 5)) {
-                let i = copies[c.instanceStart + k], ball = c.ball(i)
+                let i = copies[c.instanceStart + k], ball = c.ball(i), room = c.room(i)
                 guard ball.w > 0 else { continue }
                 let l = (0..<4).reduce(Float(0)) { $0 + Float(i.rotation[$1]) * Float(i.rotation[$1]) }.squareRoot()
                 let q = Rotation3(x: Double(Float(i.rotation.x) / l), y: Double(Float(i.rotation.y) / l), z: Double(Float(i.rotation.z) / l), w: Double(Float(i.rotation.w) / l))
@@ -93,6 +93,7 @@ final class SceneryTests: XCTestCase {
                     }
                     let d = p - Float3(ball.x, ball.y, ball.z)
                     XCTAssertLessThanOrEqual((d.x * d.x + d.y * d.y + d.z * d.z).squareRoot(), ball.w + 0.001, "\(c.name), copy \(k), corner \(corner)")
+                    for axis in 0..<3 { XCTAssertLessThanOrEqual(abs((p - room.center)[axis]), room.half[axis] + 0.001, "\(c.name), box of copy \(k), corner \(corner)") }
                 }
                 checked += 1
             }

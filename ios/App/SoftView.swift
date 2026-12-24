@@ -60,10 +60,10 @@ final class SoftView {
     enum Stage { case scene, mirror, shadow }
 
     /// Leaves its own buffers in the slots 0, 2, 3, 7 and 8. `maps` binds the textures of a material.
-    func draw(_ e: MTLRenderCommandEncoder, _ stage: Stage, visible: (Float3, Float) -> Bool, maps: (Int) -> Void) {
+    func draw(_ e: MTLRenderCommandEncoder, _ stage: Stage, visible: (Bulk) -> Bool, maps: (Int) -> Void) {
         for isNet in [false, true] {
             var bound = false
-            for item in items where item.isNet == isNet && visible(item.center, item.radius) {
+            for item in items where item.isNet == isNet && visible(Bulk(item.center, item.radius)) {
                 if !bound {
                     bound = true
                     switch stage {

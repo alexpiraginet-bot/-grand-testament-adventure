@@ -15,8 +15,12 @@ struct DrawMesh {
     let vertices: MTLBuffer
     let indices: MTLBuffer
     let count: Int
-    let center: Float3
-    let radius: Float
+    let bulk: Bulk
+    var center: Float3 { bulk.center }
+    var radius: Float { bulk.radius }
+
+    init(vertices: MTLBuffer, indices: MTLBuffer, count: Int, bulk: Bulk) { (self.vertices, self.indices, self.count, self.bulk) = (vertices, indices, count, bulk) }
+    init(vertices: MTLBuffer, indices: MTLBuffer, count: Int, center: Float3, radius: Float) { self.init(vertices: vertices, indices: indices, count: count, bulk: Bulk(center, radius)) }
 }
 
 struct HeroAssets {
@@ -99,11 +103,11 @@ final class SceneAssets: @unchecked Sendable {
         }
         func buffer<T>(_ items: [T]) throws -> MTLBuffer { try items.withUnsafeBytes(copy) }
         func mesh(_ c: MeshChunk) throws -> DrawMesh {
-            DrawMesh(vertices: try buffer(c.vertices), indices: try buffer(c.indices), count: c.indices.count, center: c.center, radius: c.radius)
+            DrawMesh(vertices: try buffer(c.vertices), indices: try buffer(c.indices), count: c.indices.count, bulk: c.bulk)
         }
         let floor = WorldMeshes.ground(world.terrain)
         ground = try WorldMeshes.land(floor, world.terrain).map {
-            DrawMesh(vertices: try buffer($0.vertices), indices: try buffer($0.indices), count: $0.indices.count, center: $0.center, radius: $0.radius)
+            DrawMesh(vertices: try buffer($0.vertices), indices: try buffer($0.indices), count: $0.indices.count, bulk: $0.bulk)
         }
         if world.galilee == nil {
             let far = try JSONDecoder().decode(HeightsFile.self, from: Resource.data("far-heights.json"))

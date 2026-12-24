@@ -8,7 +8,7 @@ final class HouseAssets: @unchecked Sendable {
     typealias Piece = (low: Float4, size: Float4)
     struct Mesh {
         let vertices, indices: MTLBuffer
-        let count: Int, center: Float3, radius: Float
+        let count: Int, center: Float3, bulk: Bulk
         let piece: Piece
         /// What nothing shows through.
         var blinds: [Blind] = []
@@ -22,7 +22,7 @@ final class HouseAssets: @unchecked Sendable {
         init?(_ m: HouseMesh, _ device: MTLDevice) {
             guard !m.indices.isEmpty, let v = m.vertices.withUnsafeBytes({ device.makeBuffer(bytes: $0.baseAddress!, length: $0.count, options: .storageModeShared) }),
                   let i = m.indices.withUnsafeBytes({ device.makeBuffer(bytes: $0.baseAddress!, length: $0.count, options: .storageModeShared) }) else { return nil }
-            (vertices, indices, count, center, radius) = (v, i, m.indices.count, m.center, m.radius)
+            (vertices, indices, count, center, bulk) = (v, i, m.indices.count, m.center, Bulk(m.center, half: m.size / 2))
             piece = (Float4(m.low.x, m.low.y, m.low.z, 0), Float4(m.size.x, m.size.y, m.size.z, m.brightness))
         }
     }
@@ -128,20 +128,20 @@ final class HouseView {
     }
 
     /// The walls that stand up to `far` metres from him and that this pass shows, which hide what is behind them.
-    func fill(_ veil: Veil, within far: Double, shows: (Float3, Float) -> Bool) {
-        for m in assets.monuments where !m.plain.blinds.isEmpty && hypot(Double(m.plain.center.x) - hero.x, Double(m.plain.center.z) - hero.z) < far && shows(m.plain.center, m.plain.radius) {
+    func fill(_ veil: Veil, within far: Double, shows: (Bulk) -> Bool) {
+        for m in assets.monuments where !m.plain.blinds.isEmpty && hypot(Double(m.plain.center.x) - hero.x, Double(m.plain.center.z) - hero.z) < far && shows(m.plain.bulk) {
             for b in m.plain.blinds { veil.add(b) }
         }
         for (i, b) in assets.sectors.blocks.enumerated() where b.distance < far && b.detail != nil && b.detail != .far {
             // Where only the outlines are ready, nothing is hidden yet.
-            guard let mesh = walls[.init(block: i, detail: .plain)] ?? walls[.init(block: i, detail: .fine)], shows(mesh.center, mesh.radius) else { continue }
+            guard let mesh = walls[.init(block: i, detail: .plain)] ?? walls[.init(block: i, detail: .fine)], shows(mesh.bulk) else { continue }
             for b in mesh.blinds { veil.add(b) }
         }
         veil.close()
     }
 
     /// Outlines cast no shadow: they begin beyond the shadow map.
-    func draw(_ e: MTLRenderCommandEncoder, _ stage: Stage, visible: (Float3, Float) -> Bool) {
+    func draw(_ e: MTLRenderCommandEncoder, _ stage: Stage, visible: (Bulk) -> Bool) {
         e.setRenderPipelineState(stage == .scene ? look.scene : stage == .mirror ? look.mirror : look.shadow)
         if !stage.isShadow {
             e.setFragmentTexture(assets.colors, index: 0)
@@ -154,17 +154,17 @@ final class HouseView {
             e.setVertexBuffer(mesh.vertices, offset: 0, index: 0)
             e.drawIndexedPrimitives(type: .triangle, indexCount: mesh.count, indexType: .uint32, indexBuffer: mesh.indices, indexBufferOffset: 0, instanceCount: 1)
         }
-        for m in assets.monuments where visible(m.plain.center, m.plain.radius) {
+        for m in assets.monuments where visible(m.plain.bulk) {
             let away = hypot(Double(m.plain.center.x) - hero.x, Double(m.plain.center.z) - hero.z)
             if away < (stage.isShadow ? 150 : assets.sectors.reach) { put(away < 60 && !stage.isCoarse ? m.fine : m.plain, "muro") }
         }
-        if stage != .mirror, let blanket, hypot(Double(blanket.center.x) - hero.x, Double(blanket.center.z) - hero.z) < 24, visible(blanket.center, blanket.radius) { put(blanket, "manta") }
+        if stage != .mirror, let blanket, hypot(Double(blanket.center.x) - hero.x, Double(blanket.center.z) - hero.z) < 24, visible(blanket.bulk) { put(blanket, "manta") }
         for (i, b) in assets.sectors.blocks.enumerated() {
             guard let level = b.detail, !stage.isShadow || level != .far else { continue }
             func own(_ d: HouseDetail) -> HouseAssets.Mesh? { walls[.init(block: i, detail: d)] }
             // One of the two is always there; the other may still be in the making.
             let mesh = level == .far ? assets.outlines[i] : level == .fine && !stage.isCoarse ? own(.fine) ?? own(.plain) ?? assets.outlines[i] : own(.plain) ?? own(.fine) ?? assets.outlines[i]
-            guard let mesh, visible(mesh.center, mesh.radius) else { continue }
+            guard let mesh, visible(mesh.bulk) else { continue }
             put(mesh, "casa/\(level)")
         }
     }

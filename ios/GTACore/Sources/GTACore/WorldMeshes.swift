@@ -16,8 +16,9 @@ public struct StaticVertex: Equatable, Sendable {
 public struct MeshChunk: Sendable {
     public var vertices: [StaticVertex] = []
     public var indices: [UInt32] = []
-    public var center = Float3(0, 0, 0)
-    public var radius: Float = 0
+    public private(set) var bulk = Bulk(Float3(0, 0, 0), 0)
+    public var center: Float3 { bulk.center }
+    public var radius: Float { bulk.radius }
     public init() {}
 
     public mutating func updateBounds() {
@@ -28,9 +29,7 @@ public struct MeshChunk: Sendable {
             lo = lo.min(p)
             hi = hi.max(p)
         }
-        center = (lo + hi) / 2
-        let half = (hi - lo) / 2
-        radius = dot(half, half).squareRoot()
+        bulk = Bulk(low: lo, high: hi)
     }
 }
 

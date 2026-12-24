@@ -50,14 +50,14 @@ struct PlantView {
         }
     }
 
-    func draw(_ e: MTLRenderCommandEncoder, _ stage: Stage, eye: Float3, visible: (Float3, Float) -> Bool) {
+    func draw(_ e: MTLRenderCommandEncoder, _ stage: Stage, eye: Float3, visible: (Bulk) -> Bool) {
         guard let plants else { return }
         var isBound = false
         for bed in beds {
             let d = bed.center - eye, away = Double(GTACore.dot(d, d).squareRoot() - bed.radius), full = forms[bed.kind.rawValue], end = Double(full.body.w)
             // Low leaves throw no shadow that a texel could show.
             let limit = stage == .scene ? end : stage == .mirror ? min(end, 90) : bed.kind.isTall ? 46 * detail : 0
-            guard away < limit, visible(bed.center, bed.radius) else { continue }
+            guard away < limit, visible(Bulk(bed.center, bed.radius)) else { continue }
             if !isBound {
                 e.setRenderPipelineState(stage == .scene ? scene : stage == .mirror ? mirror : shadow)
                 e.setCullMode(.none)

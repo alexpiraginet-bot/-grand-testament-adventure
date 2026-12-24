@@ -3,8 +3,6 @@ import XCTest
 
 /// What the walls hide (View/Veil.swift): never something that a straight line can reach, and most of what stands behind a house.
 final class VeilTests: XCTestCase {
-    private struct Wall { let blind: Blind; let box: Obstacle }
-
     /// Does the line from `a` to `b` meet the box on its way?
     private func meets(_ a: Triple, _ b: Triple, _ o: Obstacle) -> Bool {
         let c = cos(o.rot), s = sin(o.rot)
@@ -28,7 +26,7 @@ final class VeilTests: XCTestCase {
 
     /// Walls and balls at random: no line from the eye, or from the sun, reaches a ball that is called hidden.
     func testNeverHidesWhatALineCanReach() {
-        var r = SeededRandom(2412), hidden = 0
+        var r = SeededRandom(2412), hidden = 0, boxes = 0
         for round in 0..<60 {
             let isSun = round % 2 == 1, origin = Float3(Float(round * 256 - 5000), 0, 3000)
             let eye = origin + Float3(Float(r.next() * 20 - 10), 1.4 + Float(r.next() * 3), Float(r.next() * 20 - 10))
@@ -49,12 +47,17 @@ final class VeilTests: XCTestCase {
                 walls.append(o); veil.add(Blind(o))
             }
             veil.close()
-            for _ in 0..<400 {
+            for thing in 0..<600 {
                 let c = eye + Float3(Float(r.next() * 44 - 22), Float(r.next() * 3) - eye.y, Float(r.next() * 44 - 22)), radius = Float(0.1 + r.next() * 1.3)
-                guard veil.hides(c, radius) else { continue }
+                // Every third is a box, long or tall like the ground and like people, and some of its points are its corners.
+                let isBox = thing % 3 == 0
+                let half = isBox ? Float3(Float(0.05 + r.next() * 1.4), Float(0.05 + r.next()), Float(0.05 + r.next() * 1.4)) : Float3(repeating: radius)
+                guard veil.hides(isBox ? Bulk(c, half: half) : Bulk(c, radius)) else { continue }
                 hidden += 1
-                for _ in 0..<24 {
-                    let p = c + ball(&r) * radius, from = isSun ? p + toSun * 200 : eye
+                boxes += isBox ? 1 : 0
+                for k in 0..<24 {
+                    func side() -> Float { k < 8 ? (r.next() < 0.5 ? -1 : 1) : Float(r.next() * 2 - 1) }
+                    let p = c + (isBox ? Float3(side(), side(), side()) * half : ball(&r) * radius), from = isSun ? p + toSun * 200 : eye
                     let q = p - origin, on = picture * Float4(q.x, q.y, q.z, 1)
                     // What lies beside the picture is left out by its edges, not by the walls.
                     if abs(on.x) > on.w || abs(on.y) > on.w { continue }
@@ -63,6 +66,7 @@ final class VeilTests: XCTestCase {
             }
         }
         XCTAssertGreaterThan(hidden, 600, "quase nada ficou escondido")
+        XCTAssertGreaterThan(boxes, 200, "quase nenhuma caixa ficou escondida")
     }
 
     /// A house of the village: whoever stands behind it is hidden, also behind its corners and behind the seams of its walls, and not behind its open door.

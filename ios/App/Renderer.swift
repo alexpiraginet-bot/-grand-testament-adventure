@@ -101,6 +101,8 @@ struct FrameState {
     private var hollow: (x: Float, z: Float, low: Float)?
     /// The things out of their place.
     private var moved: [LoosePieces.Run] = []
+    /// The room of each instance of `moved` and `landed`, and of each leaf of a door.
+    private var movedRooms: [Bulk] = [], doorRooms: [Bulk] = []
     private let cover: GroundCover
     /// Version of the ground cover in each buffer of the ring, and the pieces of each kind there.
     private var coverRuns: [(version: Int, runs: [Range<Int>])] = .init(repeating: (0, []), count: Screen.inFlight)
@@ -195,13 +197,14 @@ struct FrameState {
         let uniforms = write(state, doors: doors, aspect: Float(width) / Float(height), mirror: mirror, to: buffer)
 
         let x = Float(state.hero.position.x), z = Float(state.hero.position.z), detail = Float(settings.detail)
+        scenery.strainer.begin(index)
         scenery.sieve.begin(index, hero: Vec2(state.hero.position.x, state.hero.position.z), detail: settings.detail)
         let near = assets.village.near(x: x, z: z, detail: detail).filter { $0.chunk.glow == 0 || state.light.sky.x < 0.98 }
         raiseVeils(uniforms, width: width, height: height, mirrored: mirror != nil)
         let shade = Shade(uniforms, views: [uniforms.view] + (mirror == nil ? [] : [mirrored(uniforms).view]), low: lowest(x, z), veils: [veils.near, veils.wide])
-        drawShadows(commands, buffer, shade, uniforms, near, doors: doors)
-        if mirror != nil { drawMirror(commands, buffer, uniforms, targets, near, doors: doors) }
-        drawScene(commands, buffer, uniforms, targets, near, doors: doors)
+        drawShadows(commands, buffer, shade, uniforms, near)
+        if mirror != nil { drawMirror(commands, buffer, uniforms, targets, near) }
+        drawScene(commands, buffer, uniforms, targets, near)
         screen.finish(commands, targets, lens: uniforms.lens, film: SIMD3(state.light.sky.x + 0.55 * state.light.sky.y, state.light.sky.z, Float(state.haze)), in: view)
     }
 
@@ -304,6 +307,7 @@ struct FrameState {
             let d = s.doors[i]
             leaves[i] = Village.Instance(x: Float(d.x), y: Float(d.bottom), z: Float(d.z), turn: Float(remainder(d.rot, 2 * .pi)))
         }
+        doorRooms = assets.village.door.map { door in (0..<doors).map { door.chunk.room(leaves[$0]) } } ?? []
         return u
     }
 
@@ -337,7 +341,7 @@ struct FrameState {
     private func write(_ s: FrameState) {
         let street = s.people, crew = s.crew, yards = s.region?.yards
         let own = s.stage.people + (s.calling?.people ?? []) + (crew?.drawn ?? []) + (yards?.people ?? [])
-        people.write(own.clear(of: s.camera) + street.drawn.clear(of: s.camera, passes: true), bread: s.bread, frame: index) { id in
+        people.write(own.clear(of: s.camera) + street.drawn.clear(of: s.camera, passes: true), bread: s.bread, gust: s.air.chop, frame: index) { id in
             if let joints = s.stage.joints[id] ?? s.calling?.joints[id] { return joints }
             return (id < 0 ? crew?.joints(of: id) : id >= LakeQuays.firstPerson ? yards?.joints(of: id) : street.joints(of: id)) ?? []
         }
@@ -384,6 +388,10 @@ struct FrameState {
             }
         }
         all.withUnsafeBytes { if $0.count > 0 { memcpy(buffer.contents() + Self.movedOffset, $0.baseAddress!, $0.count) } }
+        movedRooms = all.map { Bulk(Float3($0.x, $0.y, $0.z), 0) }
+        for (runs, scene) in [(moved, assets.village), (landed, region?.assets.baked ?? assets.village)] {
+            for run in runs { if let chunk = scene.movable[run.chunk]?.chunk { for i in run.instances { movedRooms[i] = chunk.room(all[i]) } } }
+        }
         ripples = s.net?.ripples
         glooms = s.stage.glooms
         var lines = s.stage.cords
@@ -408,6 +416,13 @@ struct FrameState {
         e.setRenderPipelineState(pipeline)
         e.setVertexBuffer(buffer, offset: Self.cordOffset, index: 0)
         e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 18, instanceCount: cords)
+    }
+
+    /// Needs the buffers of the village and the pipeline.
+    private func drawDoors(_ e: MTLRenderCommandEncoder, _ buffer: MTLBuffer, _ door: Village.Draw, _ visible: (Bulk) -> Bool) {
+        let stride = SceneryFile.instanceStride
+        let count = scenery.strainer.bind(e, buffer, offset: Self.doorOffset, stride: stride, count: doorRooms.count) { visible(doorRooms[$0]) }
+        if count > 0 { assets.village.encode(door, e, instances: count) }
     }
 
     private func drawCover(_ e: MTLRenderCommandEncoder, _ buffer: MTLBuffer, shadow: Bool = false) {
@@ -463,7 +478,7 @@ struct FrameState {
         return hollow!.low
     }
 
-    private func drawShadows(_ commands: MTLCommandBuffer, _ buffer: MTLBuffer, _ shade: Shade, _ u: FrameUniforms, _ near: [Village.Draw], doors: Int) {
+    private func drawShadows(_ commands: MTLCommandBuffer, _ buffer: MTLBuffer, _ shade: Shade, _ u: FrameUniforms, _ near: [Village.Draw]) {
         for cascade in 0..<shade.count {
             let reaches = shade.reaches(cascade)
             guard let e = Screen.shadowPass(commands, shadowMap, cascade: cascade) else { return }
@@ -475,18 +490,17 @@ struct FrameState {
                 let scene = region.assets.baked
                 scenery.cast(e, region.draws, of: scene, smallest: smallest, reaches: reaches)
                 region.drawGrove(e, .shadow) { e.setFragmentTexture(scene.maps[$0].color, index: 0) }
-                scenery.draw(e, buffer, Self.movedOffset, landed, of: scene, .shadow)
+                scenery.draw(e, buffer, Self.movedOffset, landed, movedRooms, of: scene, .shadow, visible: reaches)
                 e.setRenderPipelineState(scenery.solidShadow)
                 if let sail { region.drawSail(e, buffer, cloth: Self.clothOffset, instance: Self.movedOffset + sail.instance * SceneryFile.instanceStride, sail.cloth) }
             }
             scenery.cast(e, near, of: assets.village, smallest: smallest, reaches: reaches)
-            if doors > 0, let door = assets.village.door {
+            if let door = assets.village.door {
                 e.setRenderPipelineState(scenery.solidShadow)
-                e.setVertexBuffer(buffer, offset: Self.doorOffset, index: 2)
-                assets.village.encode(door, e, instances: doors)
+                drawDoors(e, buffer, door, reaches)
             }
             if cascade == 0 {
-                scenery.draw(e, buffer, Self.movedOffset, moved, of: assets.village, .shadow)
+                scenery.draw(e, buffer, Self.movedOffset, moved, movedRooms, of: assets.village, .shadow, visible: reaches)
                 drawCords(e, buffer, cordShadow)
                 well.drawRopes(e, shadow: true) { _ in }
                 e.setRenderPipelineState(coverShadow)
@@ -504,7 +518,7 @@ struct FrameState {
     }
 
     /// What the lake or a wet street reflects: the shore within its range, the hero, the land and the sky.
-    private func drawMirror(_ commands: MTLCommandBuffer, _ buffer: MTLBuffer, _ u: FrameUniforms, _ t: Screen.Targets, _ near: [Village.Draw], doors: Int) {
+    private func drawMirror(_ commands: MTLCommandBuffer, _ buffer: MTLBuffer, _ u: FrameUniforms, _ t: Screen.Targets, _ near: [Village.Draw]) {
         guard let mirror = t.mirror else { return }
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = mirror.color
@@ -524,32 +538,31 @@ struct FrameState {
         e.setFragmentBuffer(buffer, offset: Self.mirrorOffset, index: 1)
         e.setFragmentTexture(shadowMap, index: 2)
         let volume = mirrored(u).view, veil = veils.water, eye = Float3(u.eye.x, u.eye.y, u.eye.z)
-        func shows(_ center: Float3, _ radius: Float) -> Bool { volume.shows(center, radius) && !veil.hides(center, radius) }
+        func shows(_ b: Bulk) -> Bool { volume.shows(b) && !veil.hides(b) }
         living.draw(e, .mirror, visible: shows)
         people.draw(e, .mirror, visible: shows)
         plants.draw(e, .mirror, eye: eye, visible: shows)
         func isWorthIt(_ d: Village.Draw) -> Bool { d.pass.isSolid && max(d.chunk.size.x, d.chunk.size.y, d.chunk.size.z) > 0.6 }
-        func reflected(_ center: Float3, _ radius: Float) -> Bool {
-            let away = center - eye, reach = Float(LakeShore.range) + radius
-            return GTACore.dot(away, away) < reach * reach && shows(center, radius)
+        func reflected(_ b: Bulk) -> Bool {
+            let away = b.center - eye, reach = Float(LakeShore.range) + b.radius
+            return GTACore.dot(away, away) < reach * reach && shows(b)
         }
         scenery.draw(e, near.lazy.filter(isWorthIt), of: assets.village, mirror: true, visible: reflected)
         scenery.bind(assets.village, e)
-        if doors > 0, let door = assets.village.door {
+        if let door = assets.village.door {
             e.setRenderPipelineState(scenery.mirrorSolid)
             e.setCullMode(.none)
             scenery.bindMaps(e, door.chunk.material, of: assets.village)
-            e.setVertexBuffer(buffer, offset: Self.doorOffset, index: 2)
-            assets.village.encode(door, e, instances: doors)
+            drawDoors(e, buffer, door, shows)
             e.setCullMode(.back)
         }
-        scenery.draw(e, buffer, Self.movedOffset, moved, of: assets.village, .mirror)
+        scenery.draw(e, buffer, Self.movedOffset, moved, movedRooms, of: assets.village, .mirror, visible: shows)
         if let region {
             let scene = region.assets.baked
             scenery.draw(e, region.draws.lazy.filter(isWorthIt), of: scene, mirror: true, visible: reflected)
             e.setDepthStencilState(scenery.writeDepth)
             region.drawGrove(e, .mirror) { [self] in scenery.bindMaps(e, $0, of: scene) }
-            scenery.draw(e, buffer, Self.movedOffset, landed, of: scene, .mirror)
+            scenery.draw(e, buffer, Self.movedOffset, landed, movedRooms, of: scene, .mirror, visible: shows)
             e.setRenderPipelineState(scenery.mirrorSolid)
             e.setCullMode(.none)
             if let sail {
@@ -559,10 +572,7 @@ struct FrameState {
             e.setCullMode(.back)
         }
         e.setDepthStencilState(scenery.writeDepth)
-        houses.draw(e, .mirror) { c, r in
-            let d = c - eye, reach = Float(LakeShore.range) + r
-            return GTACore.dot(d, d) < reach * reach && shows(c, r)
-        }
+        houses.draw(e, .mirror, visible: reflected)
         hulls.draw(e, .mirror, visible: shows)
         e.setFragmentBuffer(assets.village.materials, offset: 0, index: 5)
         soft.draw(e, .mirror, visible: shows) { [self] in scenery.bindMaps(e, $0, of: assets.village) }
@@ -570,7 +580,7 @@ struct FrameState {
         e.setDepthStencilState(scenery.writeDepth)
         e.setRenderPipelineState(mirrorLand)
         bindGround(e, mirror: nil)
-        for m in assets.ground where shows(m.center, m.radius) { draw(e, m) }
+        for m in assets.ground where shows(m.bulk) { draw(e, m) }
         region?.drawLand(e, near: eye, visible: shows)
         if let distant = assets.distant {
             e.setRenderPipelineState(mirrorDistant)
@@ -593,7 +603,7 @@ struct FrameState {
         e.setVertexBuffer(identity, offset: 0, index: 2)
     }
 
-    private func drawScene(_ commands: MTLCommandBuffer, _ buffer: MTLBuffer, _ u: FrameUniforms, _ t: Screen.Targets, _ near: [Village.Draw], doors: Int) {
+    private func drawScene(_ commands: MTLCommandBuffer, _ buffer: MTLBuffer, _ u: FrameUniforms, _ t: Screen.Targets, _ near: [Village.Draw]) {
         guard let e = screen.scenePass(commands, t) else { return }
         e.setCullMode(.back)
         e.setDepthStencilState(scenery.writeDepth)
@@ -602,25 +612,24 @@ struct FrameState {
         e.setFragmentTexture(shadowMap, index: 2)
 
         let volume = u.view, veil = veils.eye
-        func shows(_ center: Float3, _ radius: Float) -> Bool { volume.shows(center, radius) && !veil.hides(center, radius) }
+        func shows(_ b: Bulk) -> Bool { volume.shows(b) && !veil.hides(b) }
         living.draw(e, .scene, visible: shows)
         scenery.draw(e, near.lazy.filter { $0.pass.isSolid }, of: assets.village, visible: shows)
-        if doors > 0, let door = assets.village.door {
+        if let door = assets.village.door {
             e.setRenderPipelineState(scenery.solid)
             e.setCullMode(.none)
             scenery.bindMaps(e, door.chunk.material, of: assets.village)
-            e.setVertexBuffer(buffer, offset: Self.doorOffset, index: 2)
-            assets.village.encode(door, e, instances: doors)
+            drawDoors(e, buffer, door, shows)
         }
         e.setDepthStencilState(scenery.writeDepth)
-        scenery.draw(e, buffer, Self.movedOffset, moved, of: assets.village)
+        scenery.draw(e, buffer, Self.movedOffset, moved, movedRooms, of: assets.village, visible: shows)
         e.setCullMode(.back)
         well.drawRopes(e) { [self] in scenery.bindMaps(e, $0, of: assets.village) }
         if let region {
             let scene = region.assets.baked
             scenery.draw(e, region.draws.lazy.filter { $0.pass.isSolid }, of: scene, visible: shows)
             e.setDepthStencilState(scenery.writeDepth)
-            scenery.draw(e, buffer, Self.movedOffset, landed, of: scene)
+            scenery.draw(e, buffer, Self.movedOffset, landed, movedRooms, of: scene, visible: shows)
             e.setRenderPipelineState(scenery.solid)
             e.setCullMode(.none)
             if let sail {
@@ -649,7 +658,7 @@ struct FrameState {
         bindGround(e, mirror: t.mirror?.color)
         let eye = Float3(u.eye.x, u.eye.y, u.eye.z)
         func away(_ m: DrawMesh) -> Float { GTACore.dot(m.center - eye, m.center - eye) }
-        for m in assets.ground.filter({ shows($0.center, $0.radius) }).sorted(by: { away($0) < away($1) }) { draw(e, m) }
+        for m in assets.ground.filter({ shows($0.bulk) }).sorted(by: { away($0) < away($1) }) { draw(e, m) }
         region?.drawLand(e, near: eye, visible: shows)
         if let distant = assets.distant {
             e.setRenderPipelineState(distantPipeline)
@@ -678,10 +687,10 @@ struct FrameState {
             scenery.bind(scene, e)
             region.drawGrove(e, .blended) { [self] in scenery.bindMaps(e, $0, of: scene) }
             scenery.draw(e, region.draws.lazy.filter { !$0.pass.isSolid }, of: scene, visible: shows)
-            scenery.draw(e, buffer, Self.movedOffset, landed, of: scene, .blended)
+            scenery.draw(e, buffer, Self.movedOffset, landed, movedRooms, of: scene, .blended, visible: shows)
         }
         scenery.draw(e, near.lazy.filter { !$0.pass.isSolid }, of: assets.village, visible: shows)
-        scenery.draw(e, buffer, Self.movedOffset, moved, of: assets.village, .blended)
+        scenery.draw(e, buffer, Self.movedOffset, moved, movedRooms, of: assets.village, .blended, visible: shows)
         well.drawWater(e)
         if foam.contains(where: { $0.count > 0 }) {
             e.setCullMode(.none)

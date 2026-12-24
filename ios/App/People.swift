@@ -17,6 +17,7 @@ struct PeopleAssets {
         let levels: [(body: Surface, face: Surface)?]
         let body, face, normal, orm: MTLTexture
         let tones: PersonTones?
+        let room: BodyRoom
     }
 
     let catalog: PersonCatalog
@@ -57,9 +58,11 @@ struct PeopleAssets {
         }
         let each = fine ? 4 : 2
         figures = Dictionary(uniqueKeysWithValues: try cast.enumerated().map { i, spec in
-            let levels = try meshes[i]!.get().map { l in try l.map { (body: try upload($0.body.hemmed(spec.rig)), face: try upload($0.face)) } }
+            let shapes = try meshes[i]!.get().map { l in l.map { (body: $0.body.hemmed(spec.rig), face: $0.face) } }
+            let levels = try shapes.map { l in try l.map { (body: try upload($0.body), face: try upload($0.face)) } }
             return (spec.id, Figure(male: spec.rig.male, height: spec.rig.height, levels: levels, body: pictures[i * each], face: pictures[i * each + 1],
-                                    normal: fine ? pictures[i * each + 2] : flat, orm: fine ? pictures[i * each + 3] : blank, tones: spec.tones))
+                                    normal: fine ? pictures[i * each + 2] : flat, orm: fine ? pictures[i * each + 3] : blank, tones: spec.tones,
+                                    room: BodyRoom(shapes.compactMap { $0 }.flatMap { [$0.body.vertices, $0.face.vertices] })))
         })
         portraits = fine ? Set(figures.keys) : []
         (self.blank, self.flat) = (blank, flat)

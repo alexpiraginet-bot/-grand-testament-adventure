@@ -198,22 +198,36 @@ public final class Veil {
         }
     }
 
-    /// Is all of this ball behind walls?
-    public func hides(_ center: Float3, _ radius: Float) -> Bool {
+    public func hides(_ center: Float3, _ radius: Float) -> Bool { hides(Bulk(center, radius)) }
+
+    /// Is all of it behind walls?
+    public func hides(_ b: Bulk) -> Bool {
         if walls == 0 { return false }
-        let c = center - origin
-        var x = (Float(0), Float(0)), y = (Float(0), Float(0)), near = Float(0)
+        let c = b.center - origin
+        var x = (-Float.infinity, Float.infinity), y = x, near = Float.infinity
         if isFlat {
-            let u = dot(a, c) + offset.x, v = dot(b, c) + offset.y
-            (x, y, near) = ((u - radius * wide, u + radius * wide), (v - radius * high, v + radius * high), radius * deep - dot(d, c) - offset.z)
+            let u = dot(a, c) + offset.x, v = dot(self.b, c) + offset.y, du = b.reach(a, wide), dv = b.reach(self.b, high)
+            (x, y, near) = ((u - du, u + du), (v - dv, v + dv), b.reach(d, deep) - dot(d, c) - offset.z)
         } else {
-            let away = c - from, w = dot(d, away) / deep
-            guard w - radius > 0.1 else { return false }
-            func span(_ u: Float, _ lens: Float) -> (Float, Float) {
-                let q = 1 / (w * w - radius * radius), s = radius * (u * u + w * w - radius * radius).squareRoot()
-                return ((u * w - s) * q * lens, (u * w + s) * q * lens)
+            let away = c - from, radius = b.radius, w = dot(d, away) / deep
+            if w - radius > 0.1 {
+                func span(_ u: Float, _ lens: Float) -> (Float, Float) {
+                    let q = 1 / (w * w - radius * radius), s = radius * (u * u + w * w - radius * radius).squareRoot()
+                    return ((u * w - s) * q * lens, (u * w + s) * q * lens)
+                }
+                (x, y, near) = (span(dot(a, away) / wide, wide / deep), span(dot(self.b, away) / high, high / deep), 1 / ((w - radius) * deep))
             }
-            (x, y, near) = (span(dot(a, away) / wide, wide / deep), span(dot(b, away) / high, high / deep), 1 / ((w - radius) * deep))
+            if w * deep - (abs(d.x) * b.half.x + abs(d.y) * b.half.y + abs(d.z) * b.half.z) > 0.1 {
+                // What the eight corners of its box take in.
+                var p = (Float.infinity, -Float.infinity), q = p, first = Float.infinity
+                for i in 0..<8 {
+                    let k = away + Float3(i & 1 == 0 ? b.half.x : -b.half.x, i & 2 == 0 ? b.half.y : -b.half.y, i & 4 == 0 ? b.half.z : -b.half.z)
+                    let deep = dot(d, k), one = 1 / deep, u = dot(a, k) * one, v = dot(self.b, k) * one
+                    p = (min(p.0, u), max(p.1, u)); q = (min(q.0, v), max(q.1, v)); first = min(first, deep)
+                }
+                (x, y, near) = ((max(x.0, p.0), min(x.1, p.1)), (max(y.0, q.0), min(y.1, q.1)), min(near, 1 / first))
+            }
+            if near == .infinity { return false }
         }
         // What lies outside of the picture is not for the walls to say.
         guard x.1 > -1, x.0 < 1, y.1 > -1, y.0 < 1 else { return false }

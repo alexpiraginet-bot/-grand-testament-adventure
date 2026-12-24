@@ -413,7 +413,7 @@ public final class GalileeLand {
 /// A piece of ground ready for `landVertex` in Shaders.metal.
 public struct LandMesh: Sendable {
     public let vertices: [LandVertex], indices: [UInt32]
-    public let center: Float3, radius: Float
+    public let bulk: Bulk
 }
 
 extension WorldMeshes {
@@ -427,7 +427,7 @@ extension WorldMeshes {
                 return LandVertex(px: v.px, py: v.py, pz: v.pz, nx: v.nx, ny: v.ny, nz: v.nz, u: v.u, v: v.v, r: v.r, g: v.g, b: v.b,
                                   hillR: hill(0), hillG: hill(1), hillB: hill(2), hillA: hill(3), rise: 0, start: 0, end: 1)
             }
-            return LandMesh(vertices: vertices, indices: chunk.indices, center: chunk.center, radius: chunk.radius)
+            return LandMesh(vertices: vertices, indices: chunk.indices, bulk: chunk.bulk)
         }
     }
 }

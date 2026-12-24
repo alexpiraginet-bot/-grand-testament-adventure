@@ -43,7 +43,7 @@ final class MeadowView {
     }
 
     /// The first square of every bed between `start` and `end` that is in view and not under the lake, the nearest first.
-    private func beds(_ i: Int, _ eye: Vec2, _ terrain: Terrain, _ meadow: Meadow, _ visible: (Float3, Float) -> Bool) -> [SIMD2<Float>] {
+    private func beds(_ i: Int, _ eye: Vec2, _ terrain: Terrain, _ meadow: Meadow, _ visible: (Bulk) -> Bool) -> [SIMD2<Float>] {
         let k = kinds[i], long = k.step * Double(Self.side), half = long / 2, reach = Int((k.end / long).rounded(.up)), ball = half * 1.5
         let x = (eye.x / long).rounded(.down), z = (eye.z / long).rounded(.down)
         var found: [(Double, SIMD2<Float>)] = []
@@ -52,14 +52,14 @@ final class MeadowView {
                 let a = x + Double(h), b = z + Double(j), at = Vec2(a * long + half, b * long + half), far = distance(at, eye)
                 guard far - ball < k.end, far + ball > k.start else { continue }
                 let ground = terrain.heightAt(at.x, at.z)
-                guard ground > -0.4, visible(Float3(Float(at.x), Float(ground) + 0.3, Float(at.z)), Float(ball) + 0.8), grows(i, a, b, long, meadow) else { continue }
+                guard ground > -0.4, visible(Bulk(Float3(Float(at.x), Float(ground) + 0.3, Float(at.z)), Float(ball) + 0.8)), grows(i, a, b, long, meadow) else { continue }
                 found.append((far, SIMD2(Float(a), Float(b)) * Float(Self.side)))
             }
         }
         return found.sorted { $0.0 < $1.0 }.prefix(Self.most).map(\.1)
     }
 
-    func draw(_ e: MTLRenderCommandEncoder, _ assets: SceneAssets, eye: Float3, visible: (Float3, Float) -> Bool) {
+    func draw(_ e: MTLRenderCommandEncoder, _ assets: SceneAssets, eye: Float3, visible: (Bulk) -> Bool) {
         let high = Double(eye.y) - assets.terrain.heightAt(Double(eye.x), Double(eye.z))
         guard let end = kinds.map(\.end).max(), high < end else { return }
         e.setCullMode(.none)

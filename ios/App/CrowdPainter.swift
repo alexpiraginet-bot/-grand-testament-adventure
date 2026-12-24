@@ -12,6 +12,8 @@ final class CrowdPainter {
     private let whole, fading, basket, mirrorWhole, mirrorBasket, shadow, basketShadow: MTLRenderPipelineState
     private let ring: [MTLBuffer]
     private var crowd: [DrawnPerson] = []
+    /// The room that each of them takes up in the pose of this frame.
+    private var rooms: [BodyRoom.Pose] = []
     /// Where the matrices of each kind of basket and of tool start. Nobody has both.
     private var baskets: [(mesh: DrawMesh, start: Int, count: Int)] = []
     private var index = 0
@@ -30,8 +32,12 @@ final class CrowdPainter {
 
     /// `joints` gives the 31 matrices of each. Who kneels or sits in a scene has four more, for the lower edge of the tunic.
     /// `bread` places the halves of the loaf that he holds.
-    func write(_ people: [DrawnPerson], bread: [Mat4] = [], frame: Int, joints: (Int) -> [Mat4]) {
+    /// `gust` is `Air.chop`, which lifts the skirts.
+    func write(_ people: [DrawnPerson], bread: [Mat4] = [], gust: Double = 1, frame: Int, joints: (Int) -> [Mat4]) {
         index = frame
+        rooms.removeAll(keepingCapacity: true)
+        // `inTheWind` of Shaders.metal moves cloth by at most 1.24 times this.
+        let blown = 0.02 + 1.25 * min(0.0042 * pow(1.26 * Float(gust) * 1.09, 2), 0.11)
         crowd = Array(people.prefix(Self.most))
         let start = ring[frame].contents()
         var held: [Cargo: [[Mat4]]] = [:], tools: [Tool: [Mat4]] = [:]
@@ -44,7 +50,13 @@ final class CrowdPainter {
             }
             at.storeBytes(of: p.root, toByteOffset: Self.place, as: Mat4.self)
             // As `personVertex` of Shaders.metal reads them.
-            let figure = assets.figures[p.figure], c = clothLook(figure: p.figure, palette: p.palette, male: figure?.male ?? true, id: p.id, tones: figure?.tones)
+            let figure = assets.figures[p.figure]
+            if let figure, bones.count >= 31 {
+                rooms.append(figure.room.taken(root: p.root, more: blown) { k in
+                    k < 31 ? bones[k] : bones.count >= 35 ? bones[31 + k - PersonSurface.hem] : bones[Int(PersonSurface.skirt[k - PersonSurface.hem])]
+                })
+            } else { rooms.append(.init(Bulk(p.position.float3 + Float3(0, 0.9, 0), 1.3))) }
+            let c = clothLook(figure: p.figure, palette: p.palette, male: figure?.male ?? true, id: p.id, tones: figure?.tones)
             at.storeBytes(of: Float4(c.gain.x, c.gain.y, c.gain.z, p.fade), toByteOffset: Self.place + 64, as: Float4.self)
             at.storeBytes(of: Float4(c.band.x, c.band.y, c.band.z, c.hasBands ? 1 : 0), toByteOffset: Self.place + 80, as: Float4.self)
             at.storeBytes(of: Float4(c.hue.x, c.hue.y, c.hue.z, c.mean), toByteOffset: Self.place + 96, as: Float4.self)
@@ -73,7 +85,7 @@ final class CrowdPainter {
     }
 
     /// Changes the culling, except in the shadows.
-    func draw(_ e: MTLRenderCommandEncoder, _ stage: Stage, visible: (Float3, Float) -> Bool) {
+    func draw(_ e: MTLRenderCommandEncoder, _ stage: Stage, visible: (Bulk) -> Bool) {
         if stage != .shadow { e.setCullMode(.none) }
         e.setRenderPipelineState(stage == .shadow ? shadow : stage == .mirror ? mirrorWhole : whole)
         // Who comes into view and who wears torn clothes need the shader that can leave out a part of them.
@@ -95,13 +107,13 @@ final class CrowdPainter {
         }
     }
 
-    private func draw(_ e: MTLRenderCommandEncoder, _ list: [Int], _ stage: Stage, _ visible: (Float3, Float) -> Bool) {
+    private func draw(_ e: MTLRenderCommandEncoder, _ list: [Int], _ stage: Stage, _ visible: (Bulk) -> Bool) {
         let isShadow = stage == .shadow
         for i in list where !isShadow || crowd[i].castsShadow {
-            let p = crowd[i], c = p.position.float3 + Float3(0, 0.9, 0)
+            let p = crowd[i]
             // The map of shadows shows no fold of the cloth: one step coarser than what the eye sees, and never the portrait.
             let detail = isShadow ? min(3, max(p.level, 1) + 1) : p.level
-            guard visible(c, 1.3), let figure = assets.figures[p.figure], let level = figure.levels[detail] else { continue }
+            guard rooms[i].isSeen(visible), let figure = assets.figures[p.figure], let level = figure.levels[detail] else { continue }
             let at = i * Self.stride
             e.setVertexBuffer(ring[index], offset: at, index: 4)
             if isShadow { e.setVertexBuffer(ring[index], offset: at + Self.place, index: 2) }

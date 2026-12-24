@@ -208,6 +208,13 @@ public struct SceneryChunk: Sendable {
         return c
     }
 
+    /// What is built where it stands lies in its box; around the copies of a repeated shape there is only a ball.
+    public var bulk: Bulk {
+        var b = Bulk(center, radius)
+        if instanceCount == 0, !hangs { b = Bulk(low: low, high: low + size); b.half += Float3(repeating: sways ? wind * 9.2 + 0.02 : 0.02); b.radius = max(radius, dot(b.half, b.half).squareRoot()) }
+        return b
+    }
+
     /// The ball around one copy of the shape, wherever the strongest wind bends it: its centre, and its radius as the last number.
     /// The radius is 0 for a copy that is away, because its object moved.
     public func ball(_ i: SceneryInstance) -> SIMD4<Float> {
@@ -226,6 +233,22 @@ public struct SceneryChunk: Sendable {
         let at = turn.turning(Point3(x: Double(middle.x), y: Double(middle.y), z: Double(middle.z)))
         // `sceneryPlace` of Shaders.metal moves the tips by at most 9.1 times their wind, when `Air.sway` is at its most.
         return SIMD4(i.x + Float(at.x), i.y + Float(at.y), i.z + Float(at.z), length(half.x, half.y, half.z) + (sways ? wind * 9.2 : 0) + 0.02)
+    }
+
+    /// The same with the box around it as it stands, for the copies that are few and move.
+    public func room(_ i: SceneryInstance) -> Bulk {
+        let b = ball(i)
+        var room = Bulk(Float3(b.x, b.y, b.z), b.w)
+        if hangs || b.w == 0 { return room }
+        let q = i.rotation, turn = Rotation3(x: Double(q.x), y: Double(q.y), z: Double(q.z), w: Double(q.w)).normalized
+        func long(_ k: Int) -> Double { Double(size[k] / 2 * halfValue(i.scale[k])) }
+        var half = Float3(0, 0, 0)
+        for side in [Point3(x: long(0), y: 0, z: 0), Point3(x: 0, y: long(1), z: 0), Point3(x: 0, y: 0, z: long(2))] {
+            let v = turn.turning(side)
+            half += Float3(abs(Float(v.x)), abs(Float(v.y)), abs(Float(v.z)))
+        }
+        room.half = half + Float3(repeating: 0.02 + (sways ? wind * 9.2 : 0))
+        return room
     }
 
     /// Instances are tested one by one while drawing, so here only the ones that cannot appear are left out.
