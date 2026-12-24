@@ -1,0 +1,227 @@
+{
+  "id": "mc-sepulcros",
+  "titulo": "O homem que ninguém segurava",
+  "ref": "Marcos 5:1-20",
+  "lugar": "Margem leste do lago",
+  "resumo": "Do outro lado do mar, um homem vive entre sepulturas. Já tentaram prendê-lo com ferro. Ninguém tentou parar e esperar por ele.",
+  "ordem": 10,
+  "inicio": { "x": 6404.6, "z": 7237.4, "rumo": 84 },
+  "hora": "morning",
+  "tempo": "windy",
+  "lugares": {
+    "aviso": [6425.2, 7234.6],
+    "morro": [6462, 7196],
+    "ferros": [6446.4, 7236.2],
+    "jarro": [6461.5, 7230.1],
+    "espinheiro": [6474.8, 7246.4],
+    "clareira": [6484.2, 7239.4],
+    "sepulcro-1": [6501.3, 7227.0],
+    "sepulcro-2": [6501.2, 7239.9],
+    "sepulcro-3": [6501.3, 7252.8],
+    "chao": [6485.8, 7239.6],
+    "pedra": [6485, 7242],
+    "espera-1": [6463.4, 7237.4],
+    "espera-2": [6462.2, 7239.2],
+    "espera-3": [6464.4, 7240.6],
+    "espera-4": [6461.4, 7241.4],
+    "campo": [6452, 7203],
+    "povo": [6478, 7237.8],
+    "guardador": [6480.1, 7234.8],
+    "irma-1": [6476.2, 7234.4],
+    "barco": [6403.4, 7236.6],
+    "orla": [6413.4, 7230.6],
+    "irma-2": [6409.4, 7233.4],
+    "guardador-2": [6416.4, 7227.6],
+    "depois": [6409.2, 7228.4],
+    "ouve-1": [6407.2, 7226.8],
+    "ouve-2": [6407, 7229.4],
+    "irma-3": [6411, 7230]
+  },
+  "abertura": [
+    { "versiculo": "Mark.5.1" },
+    { "narrativa": "Amanhece cinzento. Não há cais nem casa nesta praia, só cascalho, espinho e um morro que cai quase reto. Na trilha, um homem faz sinal." }
+  ],
+  "passos": [
+    {
+      "id": "aviso",
+      "tipo": "procurar",
+      "quem": "guardador",
+      "ate": "aviso",
+      "raio": 8,
+      "botao": "Falar com ele",
+      "objetivo": "Fale com o homem que faz sinal na trilha",
+      "detalhe": "Ele não quer subir mais. Também não quer que você suba.",
+      "depois": [
+        { "narrativa": "Volte, senhor! Lá em cima só moram os mortos, e um homem que grita a noite inteira. Já o prendemos com ferro. Ele arrebenta.", "voz": "guardador" },
+        { "narrativa": "Os porcos que eu guardo pastam atrás do morro. Eu dou a volta por baixo. O senhor faça o mesmo.", "voz": "guardador" }
+      ],
+      "quadro": [
+        { "nome": "guardador", "rotulo": "Guardador de porcos", "figura": ["pastor", "cordoeiro"], "cor": 6, "em": "aviso", "rumo": 270, "bracos": "aponta", "olha": "ele" },
+        { "nome": "homem", "rotulo": "Homem das sepulturas", "figura": ["estivador", "cordoeiro"], "cor": 4, "em": "sepulcro-2", "rumo": 270, "postura": "agachado" }
+      ]
+    },
+    {
+      "id": "rastros",
+      "tipo": "cena",
+      "objetivo": "Suba e olhe o que ficou pelo caminho",
+      "detalhe": "Ferro na pedra, um jarro, um pano no espinheiro.",
+      "falas": [
+        { "versiculo": "Mark.5.2" }
+      ],
+      "quadro": [
+        { "nome": "guardador", "em": "morro", "sai": true, "bracos": "soltos", "olha": "ninguem", "passo": 1.5 }
+      ]
+    },
+    {
+      "id": "encontro",
+      "tipo": "cena",
+      "objetivo": "Vá até a clareira, diante das sepulturas",
+      "detalhe": "Quem correu atrás dele levava corrente. Ande devagar e pare.",
+      "quadro": [
+        { "nome": "simao", "em": "espera-1", "rumo": 90 },
+        { "nome": "andre", "em": "espera-2", "rumo": 90 },
+        { "nome": "tiago", "em": "espera-3", "rumo": 90 },
+        { "nome": "joao", "em": "espera-4", "rumo": 90 }
+      ]
+    },
+    {
+      "id": "ordem",
+      "tipo": "cena",
+      "objetivo": "Fique diante dele",
+      "detalhe": "Ele está no chão, e o corpo inteiro treme.",
+      "falas": [
+        { "versiculo": "Mark.5.7" }
+      ]
+    },
+    {
+      "id": "levanta",
+      "tipo": "levantar",
+      "quem": "homem",
+      "objetivo": "Dê a mão a ele",
+      "detalhe": "O vento parou. Ele olha para as próprias mãos.",
+      "tempo": "fair",
+      "fica": { "postura": "de-pe", "bracos": "soltos", "olha": "ele" },
+      "depois": [
+        { "narrativa": "Está quieto. Aqui dentro está quieto. Eu escuto o lago. Faz quanto tempo que eu não escutava o lago?", "voz": "homem" }
+      ]
+    },
+    {
+      "id": "agua",
+      "tipo": "levar",
+      "coisa": "jarro",
+      "de": "jarro",
+      "quem": "homem",
+      "botao": "Dar de beber",
+      "objetivo": "Traga para ele o jarro que deixaram no caminho",
+      "detalhe": "A trouxa está amarrada à asa.",
+      "depois": [
+        { "narrativa": "Esta água é do poço de casa. Minha irmã deixa o jarro na pedra e desce correndo. Eu a assustava. E ela voltava sempre.", "voz": "homem" }
+      ],
+      "quadro": [
+        { "nome": "homem", "em": "pedra", "rumo": 268, "postura": "sentado", "olha": "ele", "passo": 0.85 },
+        { "nome": "simao", "ordem": "segue" },
+        { "nome": "andre", "ordem": "segue" },
+        { "nome": "tiago", "ordem": "segue" },
+        { "nome": "joao", "ordem": "segue" }
+      ]
+    },
+    {
+      "id": "tunica",
+      "tipo": "cuidar",
+      "quem": "homem",
+      "gesto": "maos",
+      "parte": "ombro",
+      "botao": "Vestir a túnica nele",
+      "segundos": 3.4,
+      "objetivo": "Vista-o com a túnica da trouxa",
+      "detalhe": "Está dobrada e remendada. Alguém nunca desistiu de que ela servisse de novo.",
+      "fica": { "postura": "sentado", "olha": "ele" }
+    },
+    {
+      "id": "povo",
+      "tipo": "escutar",
+      "ate": "pedra",
+      "raio": 8,
+      "objetivo": "Fique ao lado dele",
+      "detalhe": "Vem gente pelo campo. Vem depressa, e para de longe.",
+      "falas": [
+        { "versiculo": "Mark.5.14" },
+        { "versiculo": "Mark.5.15" },
+        { "versiculo": "Mark.5.16" },
+        { "narrativa": "É ele. É o mesmo homem, eu juro. Eu o vi cair no chão diante deste aí, e depois vi a manada inteira correr.", "voz": "guardador" }
+      ],
+      "depois": [
+        { "versiculo": "Mark.5.17" }
+      ],
+      "quadro": [
+        { "grupo": "povo", "rotulo": "Morador", "quantos": 9, "elenco": 41, "de": "campo", "em": "povo", "ordem": "roda", "raio": 2.2, "aberto": 80, "olha": "homem", "bracos": "encolhido", "passo": 1.55 },
+        { "nome": "guardador", "rotulo": "Guardador de porcos", "figura": ["pastor", "cordoeiro"], "cor": 6, "de": "campo", "em": "guardador", "olha": "homem", "bracos": "aponta", "passo": 1.6 },
+        { "nome": "irma", "rotulo": "Mulher do jarro", "figura": ["moca", "tecela"], "cor": 1, "de": "campo", "em": "irma-1", "olha": "homem", "bracos": "encolhido", "passo": 1.5 }
+      ]
+    },
+    {
+      "id": "barco",
+      "tipo": "conduzir",
+      "quem": "homem",
+      "ate": "barco",
+      "raio": 3,
+      "passo": 1.4,
+      "objetivo": "Volte para o barco",
+      "detalhe": "Eles pediram que você fosse embora. Ele vai com você até a água.",
+      "falas": [
+        { "narrativa": "Eles têm medo, senhor. Ontem era de mim.", "voz": "homem" },
+        { "narrativa": "Este barco tem lugar para mais um? Eu remo. Eu durmo na proa. Não ocupo espaço.", "voz": "homem" }
+      ],
+      "depois": [
+        { "versiculo": "Mark.5.18" }
+      ],
+      "quadro": [
+        { "grupo": "povo", "em": "orla", "ordem": "roda", "raio": 2.3, "aberto": 300, "olha": "homem", "bracos": "soltos", "passo": 1.25 },
+        { "nome": "guardador", "em": "guardador-2", "olha": "homem", "bracos": "cruzados", "passo": 1.25 },
+        { "nome": "irma", "em": "irma-2", "olha": "homem", "bracos": "encolhido", "passo": 1.3 }
+      ]
+    },
+    {
+      "id": "casa",
+      "tipo": "cuidar",
+      "quem": "homem",
+      "gesto": "mao",
+      "parte": "ombro",
+      "botao": "Enviá-lo para casa",
+      "segundos": 3.2,
+      "objetivo": "Responda a ele",
+      "detalhe": "Ele segurou a borda do barco e não quer soltar.",
+      "fica": { "postura": "de-pe", "bracos": "soltos", "olha": "ele" },
+      "depois": [
+        { "versiculo": "Mark.5.19" }
+      ]
+    },
+    {
+      "id": "irma",
+      "tipo": "escutar",
+      "ate": "barco",
+      "raio": 11,
+      "objetivo": "Espere mais um instante",
+      "detalhe": "Alguém saiu do meio do povo.",
+      "falas": [
+        { "narrativa": "Esta túnica fui eu que remendei. Olhe para mim. Você sabe quem eu sou?", "voz": "irma" },
+        { "narrativa": "Você é a do jarro. Você é a que voltava.", "voz": "homem" }
+      ],
+      "depois": [
+        { "versiculo": "Mark.5.20" }
+      ]
+    }
+  ],
+  "fim": {
+    "texto": "Ele quis entrar no barco e foi mandado para casa, com o que contar. A irmã é do jogo. O lugar também é uma escolha: os manuscritos dizem Gadarenos, Gerasenos ou Gergesenos, e o jogo segue a tradição antiga de Kursi.",
+    "versiculo": "Mark.5.19",
+    "trecho": "Vai para a tua casa, aos teus, e anuncia-lhes quão grandes coisas o Senhor fez contigo, e como teve misericórdia de ti.",
+    "proxima": "mc-manto"
+  },
+  "permanece": [
+    { "nome": "homem", "rotulo": "Homem de Decápolis", "figura": ["estivador", "cordoeiro"], "cor": 0, "em": "depois", "rumo": 270, "bracos": "aponta", "fala": "Amanhã eu vou a Hipos, depois a Gádara. Eu conto o que ele fez comigo, e ninguém vai embora no meio." },
+    { "nome": "ouve-1", "rotulo": "Viajante", "figura": ["viajante"], "cor": 2, "em": "ouve-1", "olha": "homem", "fala": "Eu passei por aqui no outono e fugi dele. Hoje vim ouvi-lo falar." },
+    { "nome": "ouve-2", "rotulo": "Barqueiro", "figura": ["mercador", "pescador"], "cor": 7, "em": "ouve-2", "olha": "homem", "bracos": "cruzados", "fala": "Já ouvi três vezes. Cada vez trago mais alguém no barco." },
+    { "nome": "irma", "rotulo": "Mulher do jarro", "figura": ["moca", "tecela"], "cor": 1, "em": "irma-3", "olha": "homem", "fala": "O jarro agora fica em casa. Quem vai buscar água é ele." }
+  ]
+}

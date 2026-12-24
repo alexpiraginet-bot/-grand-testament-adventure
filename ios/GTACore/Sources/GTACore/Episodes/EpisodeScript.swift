@@ -80,9 +80,9 @@ public struct EpisodeStep: Decodable, Sendable {
         /// The scene code says when it is done.
         case cena
     }
-    /// `mao` and `maos` rest on `parte`; `erguer` takes a hand and raises whoever lies or sits; `ordem` is the arm that commands;
-    /// with `ensinar` his open hand goes with his words.
-    public enum Gesture: String, Decodable, Sendable { case mao, maos, erguer, ordem, bencao, partir, orar, ensinar }
+    /// `mao` and `maos` rest on `parte`; `erguer` takes a hand and raises whoever lies or sits; `ordem` is the arm that commands,
+    /// `convite` the open hand that calls somebody; with `ensinar` his open hand goes with his words.
+    public enum Gesture: String, Decodable, Sendable { case mao, maos, erguer, ordem, convite, bencao, partir, orar, ensinar }
     /// Somebody of `cada` or of `procurar`.
     public struct Target: Decodable, Sendable {
         public let quem: String
@@ -219,7 +219,8 @@ public extension Posture {
 public extension Bearings {
     init?(named name: String) {
         let all: [String: Bearings] = ["soltos": .rest, "braco-doente": .sickArm, "cobre-rosto": .coverFace, "cobre-ouvido": .coverEar, "dor": .pain, "suplica": .plead, "gratidao": .thanks,
-                                       "louvor": .praise, "encolhido": .wrapped, "cajado": .staff, "aponta": .point, "oferece": .offer, "cruzados": .folded]
+                                       "louvor": .praise, "encolhido": .wrapped, "cajado": .staff, "aponta": .point, "oferece": .offer, "cruzados": .folded,
+                                       "esconde-mao": .hiddenHand, "estende-mao": .stretch, "mostra-maos": .bothHands, "assenta": .lay, "baixa-olhos": .ashamed]
         guard let b = all[name] else { return nil }
         self = b
     }

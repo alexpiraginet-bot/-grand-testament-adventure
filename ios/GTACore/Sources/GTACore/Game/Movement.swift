@@ -21,7 +21,7 @@ extension GameSimulation {
 
     /// Lets go of whatever his hand on the stick or the jump ends. Returns whether he jumps.
     func prepare(_ dt: Double, _ input: GameInput) -> Bool {
-        if rest.isActive && !isIdle { rest.reset() }
+        if rest.isActive && !isIdle && !(rest.isOwn && care.isActive) { rest.reset() }
         let jump = input.jump && hasFreeHands && !motion.climbing && !roofs.ascent.isActive
         let manual = jump || hypot(input.moveX, input.moveY) > 0.08, street = isInStreet, bond = animals?.bond
         if input.lookX != 0 || input.lookY != 0 { bond?.dismiss() }
@@ -90,7 +90,7 @@ extension GameSimulation {
 
         // The real way of his feet: against a wall he does not walk in place.
         pace = distance(before, hero.pos) / dt
-        if let ride, ride.isActive, !ride.isCrossing { pace = ride.deck.isActive ? ride.deck.speed : 0 }
+        if let ride, ride.isActive, !ride.isCrossing { pace = ride.deck.isActive ? ride.deck.speed : ride.isPlaced ? ride.berth?.pace ?? 0 : 0 }
         if isSteppingOnRungs || (animals?.trip.mount ?? 0) > 0 { pace = 0 }
         care.update(dt, hero: hero, y: motion.y, pace: pace)
         if let bond, bond.waiting != nil, pace < 0.08, isInStreet, motion.standing { bond.look(hero, dt) }

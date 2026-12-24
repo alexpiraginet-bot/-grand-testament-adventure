@@ -31,4 +31,10 @@ public struct Gloom: Sendable {
         let east = (g.floor(x + d, z) - g.floor(x - d, z)) / (2 * d), south = (g.floor(x, z + d) - g.floor(x, z - d)) / (2 * d)
         ground = SIMD4(Float(clamp(east, -0.3, 0.3)), Float(clamp(south, -0.3, 0.3)), Float(abs(p.id) % 97), Float(p.height))
     }
+    /// The same without anybody in it: the dust that has left somebody and runs over the ground.
+    init(at p: Vec2, strength: Double, height: Double = 1.7, seed: Int = 0, _ floor: (Double, Double) -> Double) {
+        let d = 0.7, east = (floor(p.x + d, p.z) - floor(p.x - d, p.z)) / (2 * d), south = (floor(p.x, p.z + d) - floor(p.x, p.z - d)) / (2 * d)
+        at = SIMD4(Float(p.x), Float(floor(p.x, p.z)), Float(p.z), Float(strength))
+        ground = SIMD4(Float(clamp(east, -0.3, 0.3)), Float(clamp(south, -0.3, 0.3)), Float(seed % 97), Float(height))
+    }
 }

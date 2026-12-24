@@ -97,8 +97,8 @@ Todo passo tem `id`, `tipo`, `objetivo` (o que fazer) e pode ter `detalhe`, `fal
 | `cena` | o código da cena decide quando acabou | uma classe |
 
 `coisa`: `cesto`, `jarro`, `pao`, `peixe`, `frutas`, `graos`, `corda`, `saco`.
-`gesto`: `mao`, `maos`, `erguer`, `ordem`, `bencao`, `partir`, `orar`, `ensinar` (a mão aberta acompanha a palavra, sem luz).
-`parte`: `cabeca`, `testa`, `ombro`, `olhos`, `ouvido`, `boca`, `mao-esquerda`, `mao-direita`, `peito`.
+`gesto`: `mao`, `maos`, `erguer`, `ordem`, `convite` (chama com a mão aberta, de até 3 m), `bencao`, `partir`, `orar`, `ensinar` (a mão aberta acompanha
+a palavra, sem luz). `parte`: `cabeca`, `testa`, `ombro`, `olhos`, `ouvido`, `boca`, `mao-esquerda`, `mao-direita`, `peito`.
 `fica` diz como a pessoa fica depois do toque.
 
 Nenhum passo prende o jogador. Ele pode sair andando, abrir a Bíblia, voltar depois ou deixar a missão pelo menu.
@@ -125,7 +125,7 @@ Cada item muda só o que diz; o resto fica como estava.
 - **`postura`**: `de-pe`, `curvado`, `agachado`, `um-joelho`, `de-joelhos`, `sobre-calcanhares`, `prostrado`, `sentado`,
   `deitado`, `recostado`, `banco` (ou `banco:0.5`, a altura do assento).
 - **`bracos`**: `soltos`, `braco-doente`, `cobre-rosto`, `cobre-ouvido`, `dor`, `suplica`, `gratidao`, `louvor`,
-  `encolhido`, `cajado`, `aponta`, `oferece`, `cruzados`.
+  `encolhido`, `cajado`, `aponta`, `oferece`, `cruzados`, `esconde-mao`, `estende-mao`, `mostra-maos`, `assenta` (põe pedra), `baixa-olhos`.
 - **`tremor`** 0 a 1 e **`cajado`** para apoiar-se.
 - **`olha`**: `ele`, o nome de alguém ou de um lugar.
 - **Grupo**: `ordem` é `roda` (em volta de `em`, com a abertura no rumo `aberto`), `segue`, `fila` ou `livre`. Uma pessoa
@@ -237,6 +237,24 @@ um metro de uma lâmpada acesa. Não acrescente brilho, faísca ou raio.
   enquanto `care.isActive`, e há um pão em cada palma. Exemplo: `LoavesOnTheGrass.swift`; o desenho é de `Stage/BreadInHands.swift`.
 - **Animais de quem acampa**: `animals(.donkey, "lugar")`, longe das casas.
 - **Uma lâmpada de cena** aparece de longe à noite, ao ar livre.
+
+### Banco, barco, coisas e tempo
+
+- **Sentar num banco de verdade:** `Seating(stage)` leva alguém até um `SeatPlace(ponto, graus, height:, reach:)`, vira-o e o senta; `rise`
+  o levanta. Chame `seating.update(dt)` a cada quadro. `game.sit(SeatPlace)` senta Jesus. Exemplo: `WitheredHand.swift`.
+- **Coisas da cena:** `stage.place("mc-x/coisa") { [StageGood("Feira / saco", at: …, scale: …)] }` desenha uma forma do cenário onde a cena quiser;
+  `stage.put` faz o mesmo com fios finos (`CordSegment`, até 1 cm de raio: mais grosso parece fita). `nil` tira. `stage.drift` põe sombra e
+  poeira no chão sem ninguém nela.
+- **Marcas do sofrimento:** `who.marks = BodyMarks(gloom:dirt:sores:torn:)`. A sombra e o pó são tudo o que se vê de um espírito imundo.
+- **Correr:** acima de 1,75 m/s o passo de uma pessoa da cena vira corrida; `pace: 2.6` é gente fugindo.
+- **Jesus no barco:** `ride.berth = Berth(ahead:up:aside:)` com `sit`, `lie`, `sleeps` e `pace` o põe em qualquer ponto do casco; ele anda por
+  dentro do barco até lá. Outro rema enquanto `isRowedForHim`. `BoatCrew` cuida de quem está a bordo, com ou sem os quatro. `Care` também funciona a
+  bordo. `pilot.mooring` prende o barco num ponto do lago, e `pilot.waits` segura a partida até todos subirem.
+- **Mar alto:** `game.climate.swell` levanta as ondas para uma cena (`high` de `CrossingAtEvening.swift`). Acima do que o vento sozinho faz aparecem
+  ondas curtas, espuma arrastada e cristas quebradas, iguais no núcleo e no desenho. Volte a 1 em `closed()`.
+- **Cenário próprio:** móveis e construções da missão entram por `placesOfGroupB` (`GrupoB.swift`), chamado por último, para não mexer no resto
+  da vila. Use uma semente sua (`SeededRandom`), nunca a do `Furnisher`.
+- **Uma cena que vive entre missões** também pode ficar em `GrupoB.streets`; outra cena a acha com `game.episodes?.street(BoatCrew.self)`.
 
 ### Gente das ruas
 

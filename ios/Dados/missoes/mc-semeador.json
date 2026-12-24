@@ -1,0 +1,142 @@
+{
+  "id": "mc-semeador",
+  "titulo": "O semeador na praia",
+  "ref": "Marcos 4:1-20",
+  "lugar": "Cafarnaum",
+  "resumo": "A praia fica pequena para tanta gente. De um barco, com um campo semeado à vista de todos, uma história fala de quatro terras.",
+  "ordem": 8,
+  "inicio": { "x": 14, "z": 323, "rumo": 85 },
+  "hora": "morning",
+  "tempo": "fair",
+  "lugares": {
+    "rua": [6, 326],
+    "beco": [48.9, 292.2],
+    "estrada": [20.6, 321.4],
+    "semeador-1": [21.4, 320.7],
+    "beirada": [41.2, 319.4],
+    "margem": [42, 332.6],
+    "caminho": [39, 312.5],
+    "pedras": [45.2, 307.6],
+    "espinhos": [53.4, 309.6],
+    "boa": [48.6, 316.2],
+    "cais": [24.4, 353.4],
+    "tabuas": [24.7, 347.5],
+    "largo": [42, 359.5],
+    "espera-1": [30.2, 330.6],
+    "espera-2": [31.2, 331.5],
+    "campo": [47.8, 312.6],
+    "sombra": [35.6, 327.4]
+  },
+  "abertura": [
+    { "narrativa": "Manhã clara, sem vento. À beira da estrada, um homem descansa ao lado de um saco de sementes." }
+  ],
+  "passos": [
+    {
+      "id": "saco",
+      "tipo": "levar",
+      "coisa": "saco",
+      "de": "estrada",
+      "ate": "beirada",
+      "raio": 2.4,
+      "objetivo": "Leve o saco de sementes até o campo",
+      "detalhe": "O campo fica a leste, entre as casas e a praia.",
+      "falas": [
+        { "narrativa": "O senhor vai para aquele lado? Meu campo é logo ali, depois do posto de impostos. Este saco eu já não levo de uma vez só.", "voz": "semeador" }
+      ],
+      "depois": [
+        { "narrativa": "Deus lhe pague. Aí dentro está o pão do ano que vem. O que cair bem, dá. O que cair mal, os pardais agradecem.", "voz": "semeador" }
+      ],
+      "quadro": [
+        { "nome": "semeador", "rotulo": "Semeador", "figura": ["pastor", "anciao"], "cor": 3, "altura": 1.68, "em": "semeador-1", "rumo": 265, "olha": "ele" },
+        { "grupo": "povo", "rotulo": "Morador", "quantos": 14, "elenco": 5, "em": "rua", "ordem": "segue", "passo": 1.5 }
+      ]
+    },
+    {
+      "id": "margem",
+      "tipo": "ir",
+      "ate": "margem",
+      "raio": 2.2,
+      "objetivo": "Vá até a beira do lago",
+      "detalhe": "A notícia correu. Vem gente por todos os becos.",
+      "quadro": [
+        { "grupo": "mais", "rotulo": "Moradora", "quantos": 10, "elenco": 31, "em": "beco", "ordem": "segue", "passo": 1.7 },
+        { "nome": "barqueiro", "rotulo": "Barqueiro", "figura": ["estivador", "pescador"], "cor": 5, "em": "cais", "rumo": 200, "olha": "ele" }
+      ]
+    },
+    {
+      "id": "aperto",
+      "tipo": "cena",
+      "objetivo": "Embarque no segundo cais",
+      "detalhe": "Já não há onde pisar na praia. Do barco, todos vão ouvir.",
+      "falas": [
+        { "narrativa": "Quem está atrás não escuta e empurra. Quem está na frente já molhou as sandálias." },
+        { "narrativa": "Mais um passo para trás e o senhor ensina nadando! Tem um barco no segundo cais, com os remos dentro.", "voz": "moradora" }
+      ],
+      "depois": [
+        { "versiculo": "Mark.4.1" }
+      ],
+      "quadro": [
+        { "nome": "moradora", "rotulo": "Moradora", "figura": ["tintureira", "tecela"], "cor": 6, "em": "espera-1", "olha": "ele" },
+        { "nome": "cordoeiro", "rotulo": "Cordoeiro", "figura": ["cordoeiro"], "cor": 2, "em": "espera-2", "olha": "ele" }
+      ]
+    },
+    {
+      "id": "remar",
+      "tipo": "navegar",
+      "ate": "largo",
+      "raio": 6,
+      "objetivo": "Reme até ficar diante da multidão",
+      "detalhe": "Siga ao lado da praia, para leste."
+    },
+    {
+      "id": "parabola",
+      "tipo": "cena",
+      "objetivo": "Ensine do barco",
+      "detalhe": "O barco se aproxima devagar, até onde a água ainda o segura."
+    },
+    {
+      "id": "volta",
+      "tipo": "cena",
+      "objetivo": "Volte para a terra",
+      "detalhe": "Leve o barco ao cais e desembarque.",
+      "falas": [
+        { "narrativa": "O povo se levanta devagar. Alguns repetem baixo as palavras, para levar a história inteira para casa." }
+      ],
+      "depois": [
+        { "versiculo": "Mark.4.10" },
+        { "versiculo": "Mark.4.13" }
+      ]
+    },
+    {
+      "id": "terras",
+      "tipo": "cena",
+      "objetivo": "Mostre as quatro terras",
+      "detalhe": "Vá ao campo do semeador.",
+      "falas": [
+        { "narrativa": "Eu vi o homem semear a manhã toda, atrás de nós. É daquele campo que o senhor falava?", "voz": "moradora" }
+      ],
+      "depois": [
+        { "narrativa": "Ainda tenho uns punhados no saco. O senhor não quer lançar um?", "voz": "semeador" }
+      ]
+    },
+    {
+      "id": "punhado",
+      "tipo": "cena",
+      "objetivo": "Semeie um punhado",
+      "detalhe": "O semeador espera com o saco aberto.",
+      "depois": [
+        { "narrativa": "Ele cobre a semente com o pé, devagar, como quem agasalha alguém." },
+        { "narrativa": "Quarenta anos semeando, e só hoje percebi que a terra da história era eu.", "voz": "semeador" }
+      ]
+    }
+  ],
+  "fim": {
+    "texto": "O punhado ficou na terra boa. Volte daqui a uns dias e veja o que nasceu. O Evangelho diz apenas que foi junto ao mar: este campo e esta praia são escolhas do jogo.",
+    "versiculo": "Mark.4.14",
+    "proxima": "mc-tempestade"
+  },
+  "permanece": [
+    { "nome": "semeador", "rotulo": "Semeador", "figura": ["pastor", "anciao"], "cor": 3, "altura": 1.68, "em": "campo", "rumo": 190, "bracos": "oferece", "fala": "Nas pedras nasceu primeiro e já amarelou. Na terra boa demorou, e olhe como está. O seu punhado é aquele canto mais verde." },
+    { "nome": "moradora", "rotulo": "Moradora", "figura": ["tintureira", "tecela"], "cor": 6, "em": "sombra", "rumo": 150, "fala": "Contei a história em casa. Agora, quando alguém se zanga, minha mãe pergunta que terra é aquela." }
+  ]
+}

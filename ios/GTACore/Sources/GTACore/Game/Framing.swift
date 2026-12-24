@@ -41,12 +41,15 @@ extension GameSimulation {
         let fov = portrait ? 62.0 : 52.0
         let indoors = !isAboveStreet && physics.home(at: hero.pos) != nil
         let lift = trip?.cameraLift ?? 0
-        let range = missions.phase == .intro ? 7 : indoors ? min(2.48, base) : mix(base * (1 - 0.18 * motion.swim), portrait ? 13.6 : 11.75, afloat) + 1.65 * lift
+        // Where a scene has put him in the boat the camera comes near, and goes down with him.
+        let berth = ride.flatMap { $0.isPlaced ? $0.berth : nil }, drop = berth.map { 0.42 * $0.sit + 1.05 * $0.lie } ?? 0
+        let afar = (portrait ? 13.6 : 11.75) * (berth == nil ? 1 : 0.5)
+        let range = missions.phase == .intro ? 7 : indoors ? min(2.48, base) : mix(base * (1 - 0.18 * motion.swim), afar, afloat) + 1.65 * lift
         let angle = missions.phase == .intro ? 0.24 : indoors ? min(0.39, pitch) : pitch + 0.075 * (motion.swim + afloat)
         // On the waves the camera keeps the seat and only a part of the hop.
         let follow = ride.map { $0.isActive && !$0.isCrossing ? $0.seat.y + 0.36 * (motion.y - $0.seat.y) : motion.followY } ?? motion.followY
         let turn = missions.phase == .intro ? yaw + 0.12 * time : yaw
-        let head = Point3(x: hero.pos.x, y: max(0.54, follow + 1.55 + lift - rest.cameraDrop - (bed?.cameraDrop ?? 0)), z: hero.pos.z)
+        let head = Point3(x: hero.pos.x, y: max(0.54, follow + 1.55 + lift - rest.cameraDrop - (bed?.cameraDrop ?? 0) - drop), z: hero.pos.z)
         var eye = Point3(x: head.x - sin(turn) * cos(angle) * range, y: head.y + sin(angle) * range,
                          z: head.z + cos(turn) * cos(angle) * range)
         eye.y = max(eye.y, max(world.floor(eye.x, eye.z), 0) + 0.4)

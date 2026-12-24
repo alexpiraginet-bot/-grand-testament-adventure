@@ -1,0 +1,137 @@
+// Marcos 2:13-17 from the lake to the table of Levi, played with the stick and the button.
+import Foundation
+import XCTest
+@testable import GTACore
+
+final class TollByTheRoadTests: XCTestCase {
+    func testItIsPlayedFromTheLakeToTheTable() throws {
+        let p = try MissionPlayer("mc-levi")
+        if p.g.calling?[.simao] == nil { throw XCTSkip("sem os corpos privados dos quatro") }
+        try play(p)
+    }
+    func testItIsPlayedWithoutTheFour() throws { try play(MissionPlayer("mc-levi", isAlone: true)) }
+
+    /// He leaves the game when one of the three is still in the street.
+    func testItGoesOnWhereHeLeftIt() throws {
+        let memory = PhoneMemory(), first = try MissionPlayer("mc-levi", step: 6, memory: memory)
+        XCTAssertEqual(first.play.step.id, "lugares")
+        for name in ["carregador", "malvista"] { try invite(first, name) }
+        XCTAssertTrue(first.run(30) { first.who("malvista").posture.isLow }, first.where)
+
+        let p = try MissionPlayer("mc-levi", memory: memory, resumes: true)
+        XCTAssertEqual(p.play.step.id, "lugares")
+        p.run(0.5)
+        for name in ["carregador", "malvista"] {
+            XCTAssertTrue(p.who(name).posture.isLow, name)
+            XCTAssertLessThan(distance(p.who(name).pos, p.place(name == "carregador" ? "lugar-1" : "lugar-2")), 0.5, name)
+        }
+        XCTAssertGreaterThan(p.who("tropeiro").pos.z, 290)
+        XCTAssertLessThan(p.who("tropeiro").pos.z, 299)
+        try invite(p, "tropeiro")
+        try finish(p)
+    }
+
+    private func invite(_ p: MissionPlayer, _ name: String) throws {
+        XCTAssertTrue(p.go(to: p.who(name).pos, within: 1.9), "\(name) \(p.where)")
+        p.g.hero.heading = heading(from: p.g.hero.pos, to: p.who(name).pos)
+        p.press("Chamar para a mesa")
+        XCTAssertTrue(p.run(12) { p.play.fact("chamados")?.contains(name) == true }, "\(name) \(p.where)")
+        XCTAssertTrue(p.run(8) { !p.g.care.isActive }, p.where)
+    }
+
+    private func play(_ p: MissionPlayer) throws {
+        let g = p.g
+        XCTAssertEqual(p.play.step.id, "praia")
+        XCTAssertTrue(p.who("levi").posture.isLow, "ele está sentado no posto")
+
+        // To the lake, with the people behind him.
+        XCTAssertTrue(p.go(to: p.place("margem"), within: 1.2), p.where)
+        XCTAssertTrue(p.reach("ensino"), p.where)
+        let crowd = try XCTUnwrap(p.play.group("povo"))
+        XCTAssertGreaterThanOrEqual(crowd.members.count, 12)
+        p.run(10)
+        XCTAssertGreaterThan(crowd.count(within: 6.5, of: g.hero.pos), crowd.members.count * 2 / 3, p.where)
+        p.press("Ensinar a multidão")
+        XCTAssertTrue(p.run(14) { crowd.members.filter { $0.posture.isLow }.count > crowd.members.count / 2 }, "sentam na areia")
+        XCTAssertTrue(p.reach("cesto"), p.where)
+
+        // The basket of the old man. On the way he puts it down, and takes it up again.
+        XCTAssertTrue(p.go(to: p.place("cesto"), within: 1), p.where)
+        p.press("Pegar cesto")
+        p.run(1.5)
+        XCTAssertNotNil(g.objects?.hands.carried, p.where)
+        XCTAssertTrue(p.go(to: Vec2(10, 312.3), within: 1), p.where)
+        p.press("Pousar")
+        p.run(2)
+        XCTAssertNil(g.objects?.hands.carried)
+        XCTAssertEqual(p.play.step.id, "cesto", "pousou antes: nada se perde")
+        p.press("Pegar cesto")
+        p.run(1.5)
+        XCTAssertTrue(p.go(to: p.place("balcao"), within: 0.9), p.where)
+        p.press("Pousar")
+        XCTAssertTrue(p.reach("chamado"), p.where)
+
+        // Two words, and he leaves the table.
+        let levi = p.who("levi")
+        XCTAssertTrue(levi.posture.isLow)
+        XCTAssertTrue(p.go(to: p.place("diante"), within: 0.7), p.where)
+        g.hero.heading = heading(from: g.hero.pos, to: levi.pos)
+        p.press("Chamar Levi")
+        XCTAssertTrue(p.run(10) { g.care.plan?.act == .invite && g.care.phase == .hold }, p.where)
+        XCTAssertTrue(p.reach("casa"), p.where)
+        XCTAssertTrue(p.heard.contains { $0.text.contains("Segue-me") })
+        XCTAssertTrue(levi.isUp, p.where)
+        while p.play.step.id == "casa", p.play.phase == .play, g.time < 420 { p.go(to: levi.pos, within: 1.9, seconds: 2) { p.play.phase == .after }; p.run(0.2) }
+        XCTAssertTrue(p.reach("lugares"), p.where)
+        for name in ["carregador", "malvista", "tropeiro"] { try invite(p, name) }
+        try finish(p)
+    }
+
+    /// From the court with its places to the end, and what stays.
+    private func finish(_ p: MissionPlayer) throws {
+        let g = p.g
+        XCTAssertTrue(p.reach("mesa", seconds: 90), p.where)
+        XCTAssertTrue(p.run(25) { p.who("levi").posture.isLow }, "ele se senta no banco dele")
+        XCTAssertTrue(p.go(to: TollByTheRoad.his.front, within: 0.8), p.where)
+        p.press("Sentar-se à mesa")
+        XCTAssertTrue(p.run(8) { g.rest.stage == .sit }, p.where)
+        // He breaks the bread sitting, and still sits when it is broken.
+        p.press("Partir o pão")
+        XCTAssertTrue(p.run(8) { p.play.fact("pao") != nil }, p.where)
+        XCTAssertTrue(g.rest.isOwn, "ele continua sentado")
+        XCTAssertTrue(p.reach("escribas"), p.where)
+        XCTAssertTrue(p.heard.contains { $0.ref == "Marcos 2:15" })
+        let porter = p.who("carregador")
+        XCTAssertTrue(porter.posture.isLow)
+        XCTAssertTrue(p.reach("resposta"), p.where)
+        XCTAssertFalse(porter.posture.isLow, "ele se levanta e sai")
+
+        XCTAssertTrue(p.go(to: p.who("escriba").pos, within: 1.7), p.where)
+        XCTAssertFalse(g.rest.isActive)
+        p.press("Responder aos escribas")
+        XCTAssertTrue(p.reach("ausente"), p.where)
+        XCTAssertTrue(p.heard.contains { $0.ref == "Marcos 2:17" })
+
+        // The one who went away sits behind the house.
+        XCTAssertTrue(p.run(40) { porter.posture.isLow }, p.where)
+        XCTAssertTrue(p.go(to: porter.pos, within: 1.3), p.where)
+        g.hero.heading = heading(from: g.hero.pos, to: porter.pos)
+        p.press("Tomar pela mão")
+        XCTAssertTrue(p.reach("volta"), p.where)
+        XCTAssertTrue(porter.isUp)
+        XCTAssertTrue(p.go(to: p.place("mesa"), within: 1), p.where)
+        XCTAssertTrue(p.run(30) { p.play.phase == .after || p.play.phase == .done }, p.where)
+        XCTAssertTrue(p.finish(), p.where)
+        let end = try XCTUnwrap(g.episodes?.ending)
+        XCTAssertEqual(end.verse?.texto, "Eu não vim para chamar os justos, mas sim, os pecadores, ao arrependimento.")
+        p.check()
+
+        // The other man has the toll now, and Levi stands at his open door.
+        g.episodes?.closeEnd()
+        p.run(75)
+        XCTAssertEqual((g.stage?.people ?? []).map(\.name).filter { $0.hasPrefix("mc-") }.sorted(), ["mc-levi/carregador", "mc-levi/cobrador", "mc-levi/levi", "mc-levi/malvista"])
+        XCTAssertTrue(g.episodes!.isLived("mc-levi"))
+        XCTAssertEqual(g.save.progress("mc-levi").completions, 1)
+        print("RASTRO", p.where, "seconds", g.time, "lines", p.heard.count)
+    }
+}

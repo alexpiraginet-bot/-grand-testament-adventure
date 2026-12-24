@@ -151,19 +151,19 @@ public final class SkiffPilot: MovingHull {
         return true
     }
     func returnNow() -> Bool {
-        guard phase == .free || phase == .voyage else { return false }
+        guard phase == .free || phase == .voyage, !isMoored else { return false }
         (port, canvas) = (nil, false)
         change(.brake)
         return true
     }
     func head(to p: RegionalPort) -> Bool {
-        guard phase == .free || isAuto, p != port, chart.ports.contains(p) else { return false }
+        guard phase == .free || isAuto, !isMoored, p != port, chart.ports.contains(p) else { return false }
         (port, canvas) = (p, false)
         change(.brake)
         return true
     }
     func toggleSail() -> Bool {
-        guard phase == .free, canvas || canHoist else { return false }
+        guard phase == .free, !isMoored, canvas || canHoist else { return false }
         canvas.toggle()
         return true
     }
@@ -189,7 +189,7 @@ public final class SkiffPilot: MovingHull {
     /// Back on its ropes at once, at home or at a port: only for a new beginning.
     func secure(at id: String? = nil) {
         (speed, turn, sway, effort, stroke, time) = (0, 0, 0, 0, 0, 0)
-        (hoist, windHeel, pace, canvas) = (0, 0, 1, false)
+        (hoist, windHeel, pace, canvas, mooring, deep, waits) = (0, 0, 1, false, nil, nil, false)
         (x, z, heading, path, ahead, port) = (Self.berth.x, Self.berth.z, Self.tiedHeading, [Leg(Self.gate)], [], nil)
         change(.tied)
         if let id { _ = restore(at: id) }
@@ -237,9 +237,9 @@ public final class SkiffPilot: MovingHull {
             let before = pos
             var desired = 0.0
             switch phase {
-            case .board: if elapsed >= crossingSeconds { change(.launch) }
+            case .board: if elapsed >= crossingSeconds, !waits { change(.launch) }
             case .launch: desired = channel(outward: true, dt)
-            case .free, .brake: desired = manual(input, dt)
+            case .free, .brake: desired = moor(dt) ?? manual(input, dt)
             case .return, .voyage: desired = home(dt)
             case .anchor: desired = approach(outward: false, dt)
             case .quay: if elapsed >= crossingSeconds { landings += 1; change(.ashore) }
@@ -253,6 +253,37 @@ public final class SkiffPilot: MovingHull {
             effort = Self.near(effort, desired, 4.4, dt)
             stroke = (stroke + (0.37 + 0.28 * effort + 0.05 * abs(speed)) * 2 * .pi * dt).truncatingRemainder(dividingBy: 2 * .pi)
         }
+    }
+
+    /// Somebody else is still on his way into the boat: the ropes stay on until he is in it.
+    var waits = false
+    /// Where a scene wants the boat to lie, nearer to the land than he may row. Without it the boat goes back to deep water by itself.
+    var mooring: (at: Vec2, heading: Double)?
+    /// The last place in deep water on that way.
+    private var deep: Vec2?
+    /// It is on such a way, or lies there.
+    public var isMoored: Bool { deep != nil }
+    /// It lies still where it was meant to.
+    public var isThere: Bool { mooring.map { distance($0.at, pos) < 0.12 && abs(Self.angle($0.heading - heading)) < 0.04 } ?? false }
+
+    /// Slow strokes to the place of a scene or back from it; nil when he has the boat for himself.
+    private func moor(_ dt: Double) -> Double? {
+        guard phase == .free, mooring != nil || deep != nil else { return nil }
+        if deep == nil { deep = pos }
+        guard let goal = mooring?.at ?? deep else { return nil }
+        let left = distance(pos, goal), pace = min(0.85, 0.05 + left * 0.55), dx = goal.x - pos.x, dz = goal.z - pos.z
+        // Into the shallows over the bow, and out again astern.
+        let facing = mooring?.heading ?? heading, turned = Self.angle(facing - heading)
+        turn = clamp(turned * 0.8, -0.3, 0.3)
+        heading = Self.angle(heading + turn * dt)
+        canvas = false
+        let ready = abs(turned) < 0.5 ? 1.0 : 0.25, way = left > 0.02 ? min(left, pace * ready * dt) : 0
+        if left > 0.02 { x += dx / left * way; z += dz / left * way }
+        speed = Self.near(speed, left > 0.02 ? (dx * sin(heading) - dz * cos(heading)) / left * pace * ready : 0, 3, dt)
+        sway = 0
+        alert = nil
+        if mooring == nil, left <= 0.05 { deep = nil }
+        return left > 0.25 ? 0.42 : abs(turn) > 0.03 ? 0.25 : 0
     }
 
     /// Keeps only the corners of the way out that a straight way back would cut.

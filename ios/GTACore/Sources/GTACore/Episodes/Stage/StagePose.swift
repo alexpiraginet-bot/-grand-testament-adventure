@@ -277,6 +277,14 @@ public enum Bearings: Equatable, Sendable {
     case armful
     /// The right hand goes up with an open palm, to call or to greet somebody.
     case hail
+    /// The right hand is closed and sick, and the other one covers it so that nobody sees it.
+    case hiddenHand
+    /// The right arm stretched forward with an open hand. Both hands open before the eyes, one beside the other.
+    case stretch, bothHands
+    /// Both hands hold something low before the knees, such as a stone that is being laid.
+    case lay
+    /// The eyes on the ground, for shame.
+    case ashamed
 
     func dress(_ p: inout StagePose) {
         typealias Arm = StagePose.Arm
@@ -375,6 +383,26 @@ public enum Bearings: Equatable, Sendable {
         case .hail:
             p.rightArm = Arm(upper: V(-1.5, 0.05, 0.42), fore: V(-1.12, 0.2, 0), hand: V(-0.12, 0.1, 0), curl: -0.05)
             p.neck -= 0.05
+        case .hiddenHand:
+            p.rightArm = Arm(Spot(.chest, V(0.022, -0.118, 0.092), fingers: V(1, -0.35, 0.05), palm: V(0, -0.35, -1), pole: V(-0.5, -1, -0.1)), curl: -1.3)
+            p.leftArm = Arm(Spot(.chest, V(-0.03, -0.112, 0.12), fingers: V(-1, 0.05, -0.12), palm: V(0, 0.2, -1), pole: V(0.7, -1, 0)), curl: -0.5)
+            p.back += 0.14
+            p.neck += 0.2
+            p.lean -= 0.05
+        case .stretch:
+            p.rightArm = Arm(upper: V(-1.18, 0.02, 0.1), fore: V(-0.34, 0.2, 0), hand: V(-0.12, 0.25, 0), curl: 0.05)
+            p.neck += 0.14
+        case .bothHands:
+            both(Spot(.chest, V(0.058, -0.028, 0.19), fingers: V(-0.12, 0.6, 1), palm: V(-0.1, 1, -0.75), pole: V(0.55, -1, -0.15)), curl: 0.04)
+            p.neck += 0.3
+            p.back += 0.05
+        case .lay:
+            both(Spot(.ground, V(0.075, 0.33, 0.3), fingers: V(-0.12, -0.25, 1), palm: V(-1, -0.1, 0), pole: V(1, -0.2, -0.5)), curl: -0.3)
+            p.back += 0.26
+            p.neck += 0.22
+        case .ashamed:
+            p.neck += 0.46
+            p.back += 0.14
         }
     }
 }

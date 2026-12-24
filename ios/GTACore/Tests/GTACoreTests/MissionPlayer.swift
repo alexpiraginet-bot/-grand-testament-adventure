@@ -124,7 +124,7 @@ final class MissionPlayer {
     /// What every mission must keep, checked at the end of its test.
     func check(file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertEqual(faults, [], file: file, line: line)
-        XCTAssertTrue(g.canStand(g.hero.pos), self.where, file: file, line: line)
+        XCTAssertTrue(g.canStand(g.hero.pos) || g.ride?.isActive == true, self.where, file: file, line: line)
         // Every verse that was shown is the text of the Bible, whole or an unbroken part of it.
         let known = play.episode.passage.versiculos
         for l in heard where l.ref != nil { XCTAssertTrue(known.values.contains { $0.contains(l.text) }, l.text, file: file, line: line) }

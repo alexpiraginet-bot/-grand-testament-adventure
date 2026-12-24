@@ -5,7 +5,7 @@ import Foundation
 
 /// What his arms show now. Places are in the world.
 public struct CareHold: Equatable, Sendable {
-    public enum Gesture: Equatable, Sendable { case lay, lift, command, bless, breakBread, pray, teach }
+    public enum Gesture: Equatable, Sendable { case lay, lift, command, invite, bless, breakBread, pray, teach, look }
     public var gesture: Gesture
     /// 0 with the arms at his sides, 1 in the gesture.
     public var weight: Double
@@ -63,11 +63,14 @@ final class CarePose {
     private let spine, mid, chest, neck, head: Joint
     private let left, right: Side, front, rear: Leg
     private var below: KeptTurns, isActive = false
+    /// The breastbone when he stands, and how much lower and farther back it is now, on a seat.
+    private let upright: Triple
+    private var sunk = Triple(0, 0, 0)
 
     /// On the standing pose.
     init?(_ rig: Rig) {
         let figure = StandingFigure(rig)
-        guard let spine = rig["Spine"], let mid = rig["Spine1"], let chest = rig["Spine2"], let neck = rig["Neck", under: chest], let head = rig["Head", under: neck],
+        guard let spine = rig["Spine"], let mid = rig["Spine1"], let chest = rig["Spine2"], let neck = rig["Neck", under: chest], let head = rig["Head", under: neck], let breast = figure["Spine2"],
               let front = Leg(figure, "Left"), let rear = Leg(figure, "Right") else { return nil }
         func side(_ sign: Double) -> Side? {
             guard let arm = StandingArm(figure, side: sign) else { return nil }
@@ -77,6 +80,7 @@ final class CarePose {
         }
         guard let left = side(-1), let right = side(1) else { return nil }
         root = rig.root
+        upright = breast.point
         (self.spine, self.mid, self.chest, self.neck, self.head, self.left, self.right, self.front, self.rear) = (spine, mid, chest, neck, head, left, right, front, rear)
         below = KeptTurns([spine, mid, chest, neck, head] + left.arm.joints + right.arm.joints + front.joints + rear.joints)
     }
@@ -95,35 +99,42 @@ final class CarePose {
         below.keep()
         root.refresh()
         if care.knee > 0 { kneel(clamp(care.knee)) }
+        let now = root.world.inverse.point(chest.livePosition) - upright, isSeated = care.knee > 0 ? 0 : smoothstep(-now.y, 0.08, 0.3)
+        sunk = Triple(0, now.y, now.z) * isSeated
         let w = ease(clamp(care.weight))
         switch care.gesture {
         case .lay, .lift: touch(care, w)
         case .command:
             lift(gaze: care.gaze, up: 0, w)
             // The arm goes out from the shoulder with a soft elbow, and the open palm says enough.
-            hand(right, at: Triple(0.13, 1.355, -0.525), fingers: Triple(-0.04, 0.42, -0.9), palm: Triple(-0.05, -0.8, -0.45), pole: Triple(0.75, -0.75, 0.1), right.open, w)
+            hand(right, at: sunk + Triple(0.13, 1.355, -0.525), fingers: Triple(-0.04, 0.42, -0.9), palm: Triple(-0.05, -0.8, -0.45), pole: Triple(0.75, -0.75, 0.1), right.open, w)
+        case .invite:
+            lift(gaze: care.gaze, up: 0, w)
+            // The hand is open and lower than in a command: it asks, and the other is free to come.
+            hand(right, at: sunk + Triple(0.165, 1.14, -0.47), fingers: Triple(-0.03, 0.13, -1), palm: Triple(-0.38, 0.92, 0), pole: Triple(0.55, -1, 0.25), right.open, w)
         case .bless:
             lift(gaze: care.gaze, up: 0, w)
-            hand(right, at: Triple(0.225, 1.4, -0.3), fingers: Triple(-0.06, 1, -0.22), palm: Triple(-0.12, -0.1, -1), pole: Triple(0.6, -1, 0.15), right.open, w)
+            hand(right, at: sunk + Triple(0.225, 1.4, -0.3), fingers: Triple(-0.06, 1, -0.22), palm: Triple(-0.12, -0.1, -1), pole: Triple(0.6, -1, 0.15), right.open, w)
         case .breakBread:
             // First up to heaven, then to the bread between his hands.
             let p = clamp(care.progress), apart = 0.055 + 0.075 * smoothstep(p, 0.45, 0.75), high = 1.17 + 0.075 * (1 - smoothstep(p, 0.3, 0.5))
             lift(gaze: care.gaze, up: 0.3 * (1 - smoothstep(p, 0.28, 0.5)) - 0.26 * smoothstep(p, 0.3, 0.55), w)
             for s in [left, right] {
                 let k = s.arm.side
-                hand(s, at: Triple(k * apart, high, -0.33), fingers: Triple(-k * 0.62, 0.12, -0.72), palm: Triple(-k * 0.55, 0.85, 0), pole: Triple(k * 0.8, -1, 0.2), s.open, w)
+                hand(s, at: sunk + Triple(k * apart, high, -0.33), fingers: Triple(-k * 0.62, 0.12, -0.72), palm: Triple(-k * 0.55, 0.85, 0), pole: Triple(k * 0.8, -1, 0.2), s.open, w)
             }
         case .pray:
             lift(gaze: nil, up: 0.33, w)
             for s in [left, right] {
                 let k = s.arm.side
-                hand(s, at: Triple(k * 0.3, 1.2, -0.31), fingers: Triple(k * 0.22, 0.45, -0.85), palm: Triple(-k * 0.3, 0.85, -0.12), pole: Triple(k * 0.5, -1, 0.3), s.open, w)
+                hand(s, at: sunk + Triple(k * 0.3, 1.2, -0.31), fingers: Triple(k * 0.22, 0.45, -0.85), palm: Triple(-k * 0.3, 0.85, -0.12), pole: Triple(k * 0.5, -1, 0.3), s.open, w)
             }
+        case .look: lift(gaze: care.gaze, up: 0, w)
         case .teach:
             // The open hand goes with the words, never faster than they are said.
             let t = care.progress, up = 0.035 * sin(t * 1.9), out = 0.03 * sin(t * 1.1 + 0.6)
             lift(gaze: care.gaze, up: 0, w)
-            hand(right, at: Triple(0.235 + out, 1.17 + up, -0.33), fingers: Triple(0.05 + out, 0.36 + up * 2, -0.9), palm: Triple(-0.42, 0.8, -0.2), pole: Triple(0.55, -1, 0.3), right.open, w)
+            hand(right, at: sunk + Triple(0.235 + out, 1.17 + up, -0.33), fingers: Triple(0.05 + out, 0.36 + up * 2, -0.9), palm: Triple(-0.42, 0.8, -0.2), pole: Triple(0.55, -1, 0.3), right.open, w)
         }
         root.refresh()
     }

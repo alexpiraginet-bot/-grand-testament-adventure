@@ -44,6 +44,10 @@ public struct HeroPoseState {
     public var care: CareHold?
     /// How loud he is just now, 0…1, and the place in the world he looks at.
     public var speech = 0.0, gaze: Point3?
+    /// 0…1: how far he lies on his back, with his feet where he stands, and whether his eyes are closed.
+    public var repose = 0.0, isAsleep = false
+    /// How far what he lies on leans towards his head, in radians: a boat on the waves.
+    public var slope = 0.0
     /// The air around him, metres a second, for his clothes.
     public var wind = Point3(x: 0, y: 0, z: 0)
     public init() {}
@@ -151,7 +155,14 @@ public final class HeroBody {
     /// draw them with `translation(position) * rotationY(-heading)` and nothing else.
     public func pose(_ dt: Double, _ s: HeroPoseState) -> [Mat4] {
         update(dt, s)
-        return model?.jointMatrices(of: rig, seenFrom: Placement(position: Triple(s.position), turn: Rotation3(yaw: -s.heading))) ?? []
+        let joints = model?.jointMatrices(of: rig, seenFrom: Placement(position: Triple(s.position), turn: Rotation3(yaw: -s.heading))) ?? []
+        return s.repose > 0 ? joints.map { Self.lying(s.repose, slope: s.slope) * $0 } : joints
+    }
+
+    /// The whole figure goes back over its heels until it lies on a bed, the shoulder blades and not the spine on it.
+    private static func lying(_ k: Double, slope: Double) -> Mat4 {
+        let k = clamp(k), bed = 0.115
+        return Mat4(translation: Float3(0, Float(bed * smoothstep(k, 0.4, 1)), 0), rotation: Rotation3.aroundX(k * (1.5 + slope)).float4, scale: Float3(1, 1, 1))
     }
 
     func stand(_ s: HeroPoseState) {
@@ -197,7 +208,7 @@ public final class HeroBody {
         cloth?.update(dt, wind: s.wind)
         if let face {
             rig.root.refresh()
-            face.update(dt, speech: s.speech, closed: s.lying?.sleep ?? 0, gaze: s.gaze)
+            face.update(dt, speech: s.speech, closed: s.isAsleep ? 1 : s.lying?.sleep ?? 0, gaze: s.gaze)
         }
         mark()
     }

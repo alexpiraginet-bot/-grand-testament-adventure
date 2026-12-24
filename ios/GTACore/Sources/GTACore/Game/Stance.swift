@@ -35,7 +35,7 @@ extension GameSimulation {
         handwork?.update(dt, hero, feet: motion.y, palms: body?.points.grip)
     }
 
-    private func stance(_ dt: Double) -> HeroPoseState {
+    func stance(_ dt: Double) -> HeroPoseState {
         var s = HeroPoseState()
         let onBoard = ride?.isActive == true, isRiding = animals?.trip.isActive == true, wet = motion.inMotion
         s.position = Point3(hero.pos, y: motion.y)
@@ -76,6 +76,10 @@ extension GameSimulation {
         s.motion.seat = rest.pose.map { .init(weight: $0.weight, surface: $0.surface, inset: $0.inset, isPadded: $0.padded) }
         if let p = bed?.pose { s.motion.seat = .init(weight: p.weight, surface: p.surface, inset: p.inset, isPadded: p.padded) }
         s.lying = bed?.lying
+        if let ride, ride.isPlaced, let b = ride.berth {
+            if b.sit > 0 { s.motion.seat = .init(weight: b.sit, surface: b.seat, inset: 0.457) }
+            (s.repose, s.isAsleep, s.slope) = (b.lie, b.sleeps, ride.pose.pitch * cos(b.facing))
+        }
         s.motion.roof = roofs.ascent.pose.map(Self.rungs)
 
         let mayTurn = !isAboveStreet && !isRiding && !rest.isActive && bed?.isActive != true && !wet && !motion.wet && !onBoard

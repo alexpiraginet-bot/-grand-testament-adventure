@@ -127,6 +127,14 @@ final class PoseSheet: XCTestCase {
                 return (name, StageBody(pose: p))
             }
         }
+        if which == "maos" {
+            let list: [(Posture, Bearings)] = [(.seated(0.42), .hiddenHand), (.standing, .hiddenHand), (.standing, .stretch), (.standing, .bothHands), (.oneKnee, .lay), (.seated(0.42), .ashamed)]
+            return list.map { q, b in
+                var p = q.pose(height: height)
+                b.dress(&p)
+                return ("\(q) \(b)", StageBody(pose: p))
+            }
+        }
         if which == "doentes" {
             let list: [(Posture, Bearings)] = [(.bent, .staffBeside), (.bent, .staff), (.stooped, .staffBeside), (.standing, .staffBeside), (.standing, .grope), (.stooped, .crutch), (.stooped, .coverMouth), (.stooped, .clutchHead), (.crouching, .clutchHead), (.standing, .sickArm), (.standing, .showHand), (.standing, .armful), (.standing, .coverEar), (.lying, .rest)]
             return list.map { q, b in
@@ -224,7 +232,7 @@ final class PoseSheet: XCTestCase {
             try sheet.png().write(to: URL(fileURLWithPath: out))
             return
         }
-        if !["corpo", "bracos", "doentes"].contains(which) {
+        if !["corpo", "bracos", "doentes", "maos"].contains(which) {
             let cell = which == "maca" ? 420 : 230
             var sheet: Sketch?
             for (row, id) in who.enumerated() {

@@ -25,7 +25,9 @@ public final class EpisodeDirector {
     public var words: Passage?
 
     init(_ game: GameSimulation, book: [Episode], _ record: EpisodeRecord) { (self.game, self.book, self.record) = (game, book, record) }
-    func openStreets() { streets = Ruas.scenes.map { $0.init(game) } }
+    func openStreets() { streets = (Ruas.scenes + GrupoB.streets).map { $0.init(game) } }
+    /// The one of a kind.
+    func street<S: StreetScene>(_ kind: S.Type) -> S? { streets.lazy.compactMap { $0 as? S }.first }
 
     public subscript(_ id: String) -> Episode? { book.first { $0.id == id } }
     /// It was lived to the end at least once.
@@ -83,14 +85,20 @@ public final class EpisodeDirector {
     }
     private func rest() {
         game.climate.held = skyBefore
-        for d in game.calling?.friends ?? [] { d.errand = nil; if d.isAway { game.calling?.join(d, game.hero.pos) } }
+        for d in game.calling?.friends ?? [] {
+            if d.errand?.isAboard != true { d.errand = nil }
+            if d.isAway { game.calling?.join(d, game.hero.pos) }
+        }
     }
     private func clear(_ id: String) {
         for p in game.stage?.people ?? [] where p.name.hasPrefix(id + "/") { game.stage?.leave(p, isSudden: true) }
         darken(id)
     }
-    /// The lamps of its scene go with it.
-    private func darken(_ id: String) { for name in game.stage?.lamps.keys.filter({ $0.hasPrefix(id + "/") }) ?? [] { game.stage?.lamp(name, at: nil) } }
+    /// The lamps and the small things of its scene go with it.
+    private func darken(_ id: String) {
+        for name in game.stage?.lamps.keys.filter({ $0.hasPrefix(id + "/") }) ?? [] { game.stage?.lamp(name, at: nil) }
+        for name in game.stage?.props.keys.filter({ $0.hasPrefix(id + "/") }) ?? [] { game.stage?.prop(name, nil) }
+    }
 
     func finished(_ p: EpisodePlay) {
         let id = p.episode.id
@@ -296,7 +304,8 @@ extension GameSimulation {
     /// His hands go to somebody. False when he cannot come near enough from where he stands.
     @discardableResult
     public func care(_ plan: Care.Plan) -> Bool {
-        guard isIdle || care.isActive, motion.standing || ride?.isActive == true else { return false }
+        // On board only where the scene has given him a place: at the oars his hands are taken.
+        guard isIdle || care.isActive || (ride?.isPlaced == true && hasFreeHands), motion.standing || ride?.isActive == true else { return false }
         let who = plan.who
         let isDone = care.begin(plan, hero: hero.pos, .init(free: { [unowned self] p in
             self.canStand(p) && abs(self.world.floor(p.x, p.z) - self.motion.y) < 0.5 && self.stage?.isFixed(p.x, p.z, radius: 0.26, but: who) != true

@@ -162,7 +162,15 @@ public enum WorldMeshes {
 
 /// The surface that is drawn: the beach here falls one metre in sixty, so near it the swell is almost flat, or each wave would run for metres.
 public func lakeSurface(_ x: Double, _ z: Double, time t: Double, depth: Double, chop: Double = 1) -> Double {
-    chop * lakeElevation(x, z, time: t, depth: depth) * (0.3 + 0.7 * smoothstep(depth, 0.03, 1.1))
+    (chop * lakeElevation(x, z, time: t, depth: depth) + max(0, chop - 4.2) * shortSea(x, z, t)) * (0.3 + 0.7 * smoothstep(depth, 0.03, 1.1))
+}
+
+/// Short steep seas with narrow crests that run before the wind. Only a storm that a scene raises has them (`Climate.swell`): no wind of
+/// a common day takes the waves above 4.2. The same as `shortSea` of Shaders.metal.
+func shortSea(_ x: Double, _ z: Double, _ t: Double) -> Double {
+    let run = 0.894 * x + 0.447 * z, across = 0.894 * z - 0.447 * x
+    let rise = sin(0.98 * run + 0.9 * sin(0.23 * across + 0.11 * t) - 2.1 * t)
+    return 0.019 * (rise + 0.4 * rise * rise - 0.2) * (0.72 + 0.28 * sin(0.37 * across - 0.16 * run + 0.3 * t))
 }
 
 /// Analytic swell of src/lake-surface.ts, damped near the shore. Metres above the lake datum.

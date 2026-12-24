@@ -57,6 +57,9 @@ extension Furnisher {
         return true
     }
 
+    /// A small boat drawn up where a scene needs one, its bow up the beach.
+    mutating func ashore(_ p: Vec2, yaw: Double) { boat(.skiff, p, yaw: yaw, lean: 0.07) }
+
     mutating func small(_ shape: String, _ p: Vec2, _ yaw: Double, scale: Double = 1, tone: UInt32 = 0xffffff, lift: Double = 0, far: Double = 48, radius: Double = 0, top: Double = 0.4) -> Bool {
         if radius > 0 {
             guard plot.isFree(Footprint(x: p.x, z: p.z, hx: radius, hz: radius, rot: yaw), 0.05) else { return false }

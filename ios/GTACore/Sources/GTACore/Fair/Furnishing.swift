@@ -68,6 +68,7 @@ struct Furnishing {
         let hall = Hall.capernaum(t)
         for o in hall.footprint { f.plot.take(o) }
         f.dressing.found(hall)
+        f.placesOfGroupB(dwellings)
         // Fewer on the way of the fishermen than in the market.
         fairs = [Fairway(way: way, length: 320)] + towns + [Fairway(way: beyond, length: 440, gap: 5.5, clear: calls.map(\.at))]
         // Last, so that the numbers of all other loose things stay.

@@ -24,6 +24,15 @@ public struct StageGround {
         }
         return p
     }
+    /// A place with room around it, eight metres away and as much as possible in the direction of `goal`.
+    func open(from p: Vec2, toward goal: Vec2) -> Vec2? {
+        let ahead = atan2(goal.x - p.x, -(goal.z - p.z))
+        for turn in [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.3, -2.3, 3.1] {
+            let q = Vec2(p.x + sin(ahead + turn) * 8, p.z - cos(ahead + turn) * 8)
+            if isFree(q), (0..<8).allSatisfy({ isFree(Vec2(q.x + cos(Double($0) * .pi / 4), q.z + sin(Double($0) * .pi / 4))) }) { return q }
+        }
+        return nil
+    }
 }
 
 /// What the stage gives to the picture.
@@ -36,7 +45,20 @@ public struct StagePicture {
     public var glooms: [Gloom] = []
     /// The roof that is open now, or was mended.
     public var hatch: RoofHatch?
+    /// Things of the scenery that the scene has put somewhere: a sack, a bed mat, a heap of nets.
+    public var goods: [StageGood] = []
     public init() {}
+}
+
+/// A shape of the scenery in a place that a scene chooses, also on something that moves, such as a boat.
+public struct StageGood: Sendable {
+    public let shape: String
+    public let instance: SceneryInstance
+    public init(_ shape: String, at p: Point3, _ turn: Rotation3 = Rotation3(), scale: Float3 = Float3(1, 1, 1), tone: UInt32 = 0xffffff) {
+        (self.shape, instance) = (shape, SceneryInstance(at: p, turn, scale: scale, tone: tone))
+    }
+    /// What scenes put out of its place although the houses have it in fixed ones: the painter has to know it. Everything of the fair can be put anywhere.
+    public static let shapes: Set<String> = ["Casa / lamp", "Casa / mat", "Casa / grain", "Panos tingidos 1"]
 }
 
 /// A lamp on its stand that belongs to a scene: beside a bed, at a table, at a door in the evening. It burns as long as it is there.
@@ -87,6 +109,9 @@ public final class Stage {
     public var hatch: RoofHatch?
     /// Things of wood and reed that scenes leave on the ground or in the hands of somebody, made anew in every picture.
     private var things: [String: () -> [CordSegment]] = [:]
+    public private(set) var props: [String: Mat] = [:]
+    private var goods: [String: () -> [StageGood]] = [:]
+    private var drifts: [String: () -> [Gloom]] = [:]
     public private(set) var picture = StagePicture()
     /// The figures whose close-up is loaded.
     var portraits: Set<String> = []
@@ -121,7 +146,7 @@ public final class Stage {
         if isSudden { who.fade = 0 }
         if who.fade <= 0 { people.removeAll { $0 === who } }
     }
-    public func clear() { (people, gatherings, litters, mats, lamps, things, picture) = ([], [], [], [], [:], [:], StagePicture()) }
+    public func clear() { (people, gatherings, litters, mats, lamps, props, things, goods, drifts, picture) = ([], [], [], [], [:], [:], [:], [:], [:], StagePicture()) }
 
     public func gather(_ people: [StagedPerson]) -> Gathering {
         let g = Gathering(people, ground) { [unowned self] in
@@ -137,6 +162,8 @@ public final class Stage {
     }
     public func lay(_ mat: Mat) { mats.append(mat) }
     public func lift(_ mat: Mat) { mats.removeAll { $0 === mat } }
+    /// Small things of a scene that are drawn with cords: coins, a rope, a cushion. The same name is the same thing, and nil takes it away.
+    public func prop(_ name: String, _ thing: Mat?) { props[name] = thing }
     /// Puts a burning lamp there, or takes it away with nil. A name of a script that begins with “fogo” is a fire of wood.
     public func lamp(_ name: String, at p: Vec2?, y: Double? = nil, heading: Double = 0) {
         lamps[name] = p.map { StageLamp(at: Point3($0, y: y ?? ground.floor($0.x, $0.z)), heading: heading) }
@@ -146,6 +173,10 @@ public final class Stage {
     public func disturb(_ name: String, _ unrest: Double) { lamps[name]?.unrest = clamp(unrest) }
     /// A staff that was left, a mat under an arm. The closure is asked after the bodies of the picture stand; nil takes it away.
     func put(_ name: String, _ thing: (() -> [CordSegment])?) { things[name] = thing }
+    /// The same for shapes of the scenery.
+    func place(_ name: String, _ thing: (() -> [StageGood])?) { goods[name] = thing }
+    /// Dust and shade on the ground where nobody stands.
+    func drift(_ name: String, _ thing: (() -> [Gloom])?) { drifts[name] = thing }
     func has(_ name: String) -> Bool { things[name] != nil }
     /// A stretcher with the four who carry it and the one who lies on it.
     public func litter(_ bearers: [StagedPerson], with patient: StagedPerson?, at p: Vec2, heading: Double, isUp: Bool) -> Litter {
@@ -243,10 +274,11 @@ public final class Stage {
 
     /// Nobody is there: nothing is drawn.
     func rest() {
-        if !picture.people.isEmpty || !picture.cords.isEmpty || !things.isEmpty || picture.lamps.count != lamps.count { picture = StagePicture() }
+        if !picture.people.isEmpty || !picture.cords.isEmpty || !things.isEmpty || !picture.goods.isEmpty || picture.lamps.count != lamps.count { picture = StagePicture() }
         picture.lamps = Array(lamps.values)
         for l in lamps.values where l.isFire { picture.cords += l.hearth }
         picture.hatch = hatch
+        picture.goods = goods.values.flatMap { $0() }
         for t in things.values { picture.cords += t() }
     }
 
@@ -299,7 +331,9 @@ public final class Stage {
             if p.marks.gloom > 0.02 { picture.glooms.append(Gloom(of: p, ground)) }
         }
         for t in things.values { picture.cords += t() }
-        for m in mats where distance(m.at, seen) < 45 { picture.cords += m.cords }
+        picture.goods = goods.values.flatMap { $0() }
+        picture.glooms += drifts.values.flatMap { $0() }
+        for m in mats + Array(props.values) where distance(m.at, seen) < 45 { picture.cords += m.cords }
         picture.lamps = Array(lamps.values)
         for l in lamps.values where l.isFire { picture.cords += l.hearth }
         picture.hatch = hatch
@@ -322,6 +356,8 @@ public final class Mat {
         (self.at, self.y, self.heading) = (at, y, heading)
         cords = Self.reeds(Point3(at, y: y + 0.014), heading: heading, length: length, width: width)
     }
+    /// Another small thing, with cords of its own.
+    init(at p: Point3, heading: Double = 0, cords: [CordSegment]) { (at, y, self.heading, self.cords) = (Vec2(p.x, p.z), p.y, heading, cords) }
     static func reeds(_ c: Point3, heading: Double, length: Double, width: Double, sag: Double = 0) -> [CordSegment] {
         let f = Vec2(sin(heading), -cos(heading)), r = Vec2(cos(heading), sin(heading)), n = 27
         func p(_ u: Double, _ v: Double, _ up: Double) -> Point3 { Point3(x: c.x + f.x * v + r.x * u, y: c.y + up, z: c.z + f.z * v + r.z * u) }

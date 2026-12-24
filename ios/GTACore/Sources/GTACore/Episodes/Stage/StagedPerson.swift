@@ -51,7 +51,8 @@ public final class StagedPerson {
     public let name: String
     /// For the painter. Below −1000, so that it is never that of somebody of the streets, of the boats or of the quays.
     public let id: Int
-    public let look: StageLook
+    /// Somebody who is given other clothes changes the palette.
+    public internal(set) var look: StageLook
     public let figure: String
     public let isMale: Bool
     public let height: Double
@@ -184,17 +185,21 @@ public final class StagedPerson {
         goal = p
         isStuck = false
         (path, next, search) = ([], 0, nil)
+        (out, hasLeft) = (nil, false)
         turnGoal = nil
         if posture.isLow { take(upright) }
     }
     public func stop() {
         goal = nil
+        out = nil
         (path, next, search) = ([], 0, nil)
         slow = 0
     }
     /// He is on his way, or still has to rise for it.
     public var isGoing: Bool { goal != nil }
 
+    /// A place in the open from which a long way can be found, and whether he already went to one.
+    private var out: Vec2?, hasLeft = false
     private var turnGoal: Double?
     /// Turns on the spot.
     public func turn(to heading: Double) { (faces, turnGoal) = (.nobody, heading) }
@@ -277,12 +282,16 @@ public final class StagedPerson {
                 if isAloft || ground.mesh.canWalk(pos, goal) { path = [pos, goal]; next = 1 }
                 else if mayThink {
                     thought = true
-                    let s = search ?? FootpathSearch(ground.mesh, from: ground.standing(near: pos), to: goal)
+                    let s = search ?? FootpathSearch(ground.mesh, from: ground.standing(near: pos), to: out ?? goal)
                     search = s
                     for _ in 0..<10 where s.result == nil { s.advance() }
                     if let found = s.result {
                         search = nil
-                        if found.points.count > 1 { path = found.points; next = 1 } else { isStuck = true; stop() }
+                        if found.points.count > 1 { path = found.points; next = 1 } else if !hasLeft, distance(pos, goal) > 12 {
+                            // The wide steps of a long search do not fit between things that stand close together: first he gets out of there.
+                            (out, hasLeft) = (ground.open(from: pos, toward: goal), true)
+                            if out == nil { isStuck = true; stop() }
+                        } else { isStuck = true; stop() }
                     }
                 }
             }
@@ -290,7 +299,9 @@ public final class StagedPerson {
                 // A corner is rounded early only where nothing stands between him and the point behind it.
                 while next < path.count - 1, distance(pos, path[next]) < 0.42, isAloft || distance(pos, path[next]) < 0.1 || ground.mesh.canWalk(pos, path[next + 1]) { next += 1 }
                 let end = path[path.count - 1], left = distance(pos, end), aim = path[next], d = max(1e-6, distance(pos, aim))
-                if left <= arriveWithin {
+                if out != nil, left < 0.7 {
+                    (out, path, next, search) = (nil, [], 0, nil)
+                } else if left <= arriveWithin {
                     stop()
                     if let arrivalFacing { (faces, turnGoal) = (.nobody, arrivalFacing) }
                 } else {
@@ -334,7 +345,7 @@ public final class StagedPerson {
         let now = dt > 0 ? moved / dt : 0
         speed += (now - speed) * (1 - exp(-10 * dt))
         if speed < 0.02 { speed = 0 }
-        stride += moved * 2 * .pi / (1.03 * height / 1.73)
+        stride += moved * 2 * .pi / (1.03 * height / 1.73 * (1 + 0.6 * PersonActor.haste(speed)))
         // Something stands in his way: he looks for another way after a while.
         if isMoving && now < 0.18 * hypot(want.x, want.z) { slow += dt } else { slow = max(0, slow - dt * 2) }
         if slow > 1.6 {

@@ -1881,4 +1881,29 @@ e 1 reprovado: `MonumentTests.testRocksOfTheWorkshopReplaceTheBallsOfTheShore`, 
 **Limites:** cenas de chuva e de noite são escuras longe de uma lâmpada; no barco, algumas mãos seguram o remo com os dedos abertos; o pão nos cestos é o mesmo modelo
 em todos, e os doze cestos de sobras parecem iguais; menus e faixa de passo só tiveram os tipos conferidos.
 
+## 24/12/2026 · iPhone em Swift: cinco missões de Marcos, de Levi às sepulturas (Claude, ramo `claude/ios-fases-b`)
+
+Cinco missões inteiras sobre a base do dia 23. Cada uma começa no mundo aberto, é jogada por teste do começo ao fim e também retomada do meio, e deixa
+algo no lugar depois. Os versículos são os da Bíblia Livre, com referência; o resto leva a etiqueta "Narrativa do jogo".
+
+- **Marcos 2:13-17, "A mesa de Levi":** da praia ao posto de impostos na beira da estrada, e a refeição no pátio, com lugar para quem ninguém convidava.
+- **Marcos 3:1-6, "A mão que ele escondia":** sábado de chuva na sinagoga de pedra preta de Cafarnaum, um salão novo em que se entra. No outro dia o homem levanta
+  o muro com as duas mãos.
+- **Marcos 4:1-20, "O semeador na praia":** ele ensina sentado no barco, com o povo na margem e o campo à vista. As quatro terras podem ser pisadas, e o punhado
+  que o jogador lança brota depois.
+- **Marcos 4:35-41, "A travessia da tarde":** o barco enche, os companheiros remam e tiram água, ele dorme na popa sobre a almofada, é acordado, e a palavra dele
+  acalma o lago.
+- **Marcos 5:1-20, "O homem que ninguém segurava":** perto de Kursi, na margem leste. Quem corre ou chega perto demais o espanta; quem fica parado é procurado por
+  ele. O sofrimento aparece como inquietação, pano rasgado, sombra e poeira que saem dele, nunca como criatura. A manada é contada, não mostrada.
+- **O que é escolha do jogo:** o posto e a casa de Levi, o ofício do pedreiro, o campo do semeador, a praia da partida e a irmã do homem das sepulturas. O nome da
+  região varia nos manuscritos. A tela final de cada missão diz isso.
+- **O que foi refeito depois de ver as fotos:** as sepulturas eram três caixas de reboco soltas no capim, e viraram fachadas cortadas no pé da encosta, com rochas dos
+  lados e em cima; as ondas do temporal pareciam as de um dia de brisa; o discípulo ficava dentro da folha da porta; a lâmpada de pé flutuava sem o pé; o jarro
+  da irmã não estava lá, embora o botão mandasse olhar; o pano no espinheiro parecia um pente; o homem vestido continuava com a túnica velha; o jarro de tirar
+  água atravessava o casco.
+- **O que os testes e as fotos acharam:** a irmã parava a 70 cm e o abraço nunca vinha quando alguém estava no caminho; retomando no temporal, o botão de repreender o vento
+  aparecia antes de ele chegar à popa e não fazia nada.
+- **Limites:** à noite e no temporal a imagem é escura, e rostos longe da luz se leem mal. A bainha do homem das sepulturas é esfiapada na própria malha, mesmo com a túnica
+  nova. Menus e tela final só tiveram os tipos conferidos.
+
 Imagens desta etapa: prévia neste PC. Em iPhone físico: **sem medição**. Horas e tokens: **sem medição**.

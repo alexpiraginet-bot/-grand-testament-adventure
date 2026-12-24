@@ -4,7 +4,7 @@
 import Foundation
 
 public struct Monument: Sendable {
-    public enum Kind: Int, CaseIterable, Sendable { case gate, hall, vats, threshing, racks, watchtower, quay, tower, works, garden, vineyard, home }
+    public enum Kind: Int, CaseIterable, Sendable { case gate, hall, vats, threshing, racks, watchtower, quay, tower, works, garden, vineyard, home, tomb }
 
     public let kind: Kind
     /// Its middle, with the lowest ground in `y` and what the ground rises from there in `foundation`. The front looks to +z.
@@ -27,6 +27,7 @@ public struct Monument: Sendable {
         case .garden: return (5.3, 3.4, 0.9)
         case .vineyard: return (5.1, 3.1, 1.2)
         case .home: return (4.2, 3.1, 0)
+        case .tomb: return (3.1, 3.2, 1.6)
         }
     }
 
@@ -56,6 +57,7 @@ public struct Monument: Sendable {
         case .quay, .tower, .works: return Self.waterfrontSolids(kind, frame) { solid($0, $1, $2, $3, $4, from: $5) }
         case .garden, .home: return []
         case .vineyard: return Self.rows(.vineyard).map { solid(0, $0, 4.95, 0.1, 1.2) }
+        case .tomb: return Self.tombSolids(frame.foundation) { solid($0, $1, $2, $3, $4) }
         }
     }
 
@@ -76,6 +78,7 @@ public struct Monument: Sendable {
         case .garden: m.garden(tilt)
         case .vineyard: m.vineyard(tilt)
         case .home: m.home()
+        case .tomb: m.tomb(rise)
         }
         return m.packed()
     }
