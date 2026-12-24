@@ -268,23 +268,25 @@ public final class BoatRide {
     private func sail(to port: RegionalPort, first: Bool) -> (Action, String) {
         (first ? .bound(port.site.id) : .travel(port.site.id), "Navegar para " + port.site.label.dropFirst("Porto de ".count))
     }
+    /// What the button says when it brings the boat back to its pier. Where there are other ports it names the town.
+    public var homeward: String { hasPorts ? "Voltar a Cafarnaum" : "Voltar ao cais" }
     /// All that he can do at the oars on the open lake: what he most likely wants comes first.
     private var courses: [(Action, String)] {
-        guard hasPorts else { return [(.home, "Voltar ao cais")] }
+        guard hasPorts else { return [(.home, homeward)] }
         var first: [(Action, String)] = [], others: [(Action, String)] = []
         for p in ports {
             let isMeant = wanted == p || wanted == nil && !wantsHome && p != left && distance(pilot.pos, p.approach) < 85
             if isMeant { first.insert(sail(to: p, first: true), at: 0) } else { others.append(sail(to: p, first: false)) }
         }
         let lead = first.first.map { [$0] } ?? [], rest = Array(first.dropFirst()) + others
-        let home: [(Action, String)] = [(.home, "Voltar a Cafarnaum")], label = pilot.canvas ? "Recolher vela" : "Içar vela"
+        let home: [(Action, String)] = [(.home, homeward)], label = pilot.canvas ? "Recolher vela" : "Içar vela"
         guard pilot.canvas || pilot.canHoist else { return lead + home + rest }
         return lead + (wantsHome ? home + [(.sail, label)] : [(.canvas, label)] + home) + rest
     }
     private var passage: [(Action, String)] {
         let isAway = pilot.phase == .voyage
         var list: [(Action, String)] = [(.manual, isAway ? "Assumir o leme" : "Retomar remos")]
-        if isAway { if wantsHome { list.insert((.home, "Voltar a Cafarnaum"), at: 0) } else { list.append((.turnback, "Voltar a Cafarnaum")) } }
+        if isAway { if wantsHome { list.insert((.home, homeward), at: 0) } else { list.append((.turnback, homeward)) } }
         if let wanted, wanted != pilot.port { list.insert(sail(to: wanted, first: true), at: 0) }
         return list
     }

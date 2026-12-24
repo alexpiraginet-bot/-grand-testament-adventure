@@ -348,7 +348,7 @@ final class SowerOnTheShore: EpisodeScene {
             guard told < Self.parts.count, let soil = Self.parts[told].soil else { return "Todos olham para o barco." }
             let name = [Soil.path: "ao caminho", .stones: "às pedras", .thorns: "aos espinhos", .good: "à terra boa"][soil]!
             return isReady(told) ? "Atrás do povo, o semeador chegou \(name)." : "Espere. O semeador está indo \(name)."
-        case "volta": return isAfloat ? "Escolha Voltar ao cais." : nil
+        case "volta": return isAfloat ? game.ride.map { "Escolha \($0.homeward)." } : nil
         case "terras": return "Pare em cada terra e conte o que ela significa. \(seen.count) de 4."
         case "punhado": return hasSeed ? "Escolha a terra." : nil
         default: return nil
