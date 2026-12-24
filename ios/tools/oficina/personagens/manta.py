@@ -26,7 +26,7 @@ RIDGES = np.array([
     [.212, .040, .036, -.42, -.2, 2.0],
     [.326, .056, .044, -.40, -.2, 2.0],
     [.436, .028, .028,  .85,  .38, 2.0],
-    [.560, .064, .040, -.52, -.2, 2.0],
+    [.560, .060, .040, -.72, -.2, 2.0],
     [.655, .020, .024, -.9,  .45, 2.0],
     [.780, .052, .044,  .42, -.2, 2.0],
     [.950, .042, .036, -.5, -.2, 2.0]])
@@ -366,7 +366,10 @@ def weave(source, target, level, pictures, end='webp'):
     # Back to the bind pose, into the space of the file.
     full_ = figura.grown(body, extra); bones = full_.bones({**{i: (q['t'], q['r'], q['s']) for i, q in enumerate(full_.nodes)}, **stand}); m = np.linalg.inv(np.einsum('vk,vkij->vij', WN, bones[JN])); XX = XX - [0, lift, 0]; PN = np.einsum('vij,vj->vi', m[:, :3, :3], XX) + m[:, :3, 3]; NN = figura.unit(np.einsum('vij,vj->vi', m[:, :3, :3], NN))
     # What was pushed in of the old one goes the same way back.
-    old = figura.unit(fig.N); m = np.linalg.inv(np.einsum('vk,vkij->vij', WF[move], fig.bones(fig.standing('walk'))[JF[move]])); PO = fig.P.copy(); PO[move] = np.einsum('vij,vj->vi', m[:, :3, :3], P2[move] - [0, lift, 0]) + m[:, :3, 3]
+    # What was pushed in, and also what only got other weights: with those its old place in the cut is another place on him, up to 3 cm out through the mantle.
+    put = move.copy(); put[like] = True; old = figura.unit(fig.N); m = np.linalg.inv(np.einsum('vk,vkij->vij', WF[put], fig.bones(fig.standing('walk'))[JF[put]])); PO = fig.P.copy(); PO[put] = np.einsum('vij,vj->vi', m[:, :3, :3], P2[put] - [0, lift, 0]) + m[:, :3, 3]
+    old[put] = figura.unit(np.einsum('vij,vj->vi', m[:, :3, :3], N[put]))
+    m = np.einsum('vk,vkij->vij', WF, fig.bones(fig.standing('walk'))[JF]); slip = np.linalg.norm(np.einsum('vij,vj->vi', m[:, :3, :3], PO) + m[:, :3, 3] + [0, lift, 0] - P2, axis=1)[F[~gone]].max(); assert slip < .001, f'a corner of the tunic stands {slip * 1000:.1f} mm from its place'
     F1 = F[~gone]; used = np.unique(F1); to_ = np.full(len(P), -1); to_[used] = np.arange(len(used)); F1 = to_[F1]; J1 = slots[JF[used]]; J1 = np.where(J1 < 0, body.slot('Hips'), J1); UV1 = fig.UV[used]; skirt = UV1[:, 1] > 1 - linho.STRIP
 
     # Maps: the scraps of the old mantle that still show are linen like the tunic, the islands move together, and the strips go below them.
