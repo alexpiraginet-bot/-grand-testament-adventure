@@ -137,7 +137,7 @@ final class WitheredHandTests: XCTestCase {
         g.hero.heading = heading(from: g.hero.pos, to: man.pos)
         p.press("Entregar a água")
         try must(p.finish(), p.where)
-        let end = try XCTUnwrap(g.episodes?.ending)
+        let end = try XCTUnwrap(g.ending(temple: nil))
         XCTAssertEqual(end.verse?.ref, "Marcos 3:5")
         p.check()
 

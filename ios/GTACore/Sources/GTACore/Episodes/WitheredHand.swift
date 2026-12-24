@@ -52,7 +52,7 @@ final class WitheredHand: EpisodeScene {
             for p in [man, play["construtor"]] { p?.letGo() }
             if isSudden { goHome(Self.silent) }
             // They were together the whole afternoon: the sun is low when he comes out.
-            if !isSudden || game.life.period == .morning { game.life.show(.sunset) }
+            if !isSudden || game.life.period == .morning { play.ask(.sunset) }
         case "agua":
             seating.clear()
             clearBenches()

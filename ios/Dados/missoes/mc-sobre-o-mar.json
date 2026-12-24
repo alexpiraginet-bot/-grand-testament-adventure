@@ -169,8 +169,7 @@
   "fim": {
     "texto": "Eles remaram a noite inteira contra o vento, e ele foi até eles andando. O barco ficou na praia do oeste: você pode voltar a usá-lo quando quiser.",
     "versiculo": "Mark.6.50",
-    "trecho": "Tende coragem! Sou eu, não tenhais medo.",
-    "proxima": "mc-decapolis"
+    "trecho": "Tende coragem! Sou eu, não tenhais medo."
   },
   "permanece": [
     { "nome": "pescador-do-oeste", "rotulo": "Pescador da praia", "figura": ["pescador"], "cor": 3, "em": "rede", "rumo": 120, "fala": "Esse barco amanheceu aqui. Perguntei a eles como atravessaram com aquele vento, e cada um começou a contar por um pedaço diferente." }

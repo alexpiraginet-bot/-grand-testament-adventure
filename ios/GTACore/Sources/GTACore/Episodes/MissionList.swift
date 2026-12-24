@@ -17,8 +17,8 @@ public struct MissionCard: Equatable, Identifiable, Sendable {
 public struct EpisodeEnding: Equatable, Sendable {
     public let id, title, reference, text: String
     public let verse: Fala?
-    /// The mission that follows.
-    public let next: String?, nextTitle: String, nextReference: String
+    /// The next in the list that he has not lived yet, or one before it that he has passed over. nil when all are lived.
+    public let next: MissionCard?
 }
 
 extension GameSimulation {
@@ -42,19 +42,17 @@ extension GameSimulation {
         return list
     }
 
+    /// Shown once a mission is lived, until he goes on.
+    public func ending(temple: TempleData?) -> EpisodeEnding? {
+        guard let play = episodes?.play, play.phase == .done else { return nil }
+        let e = play.episode, end = e.script.fim, list = missionCards(temple: temple), i = list.firstIndex { $0.id == e.id } ?? 0
+        return EpisodeEnding(id: e.id, title: e.title, reference: e.reference, text: end.texto, verse: end.versiculo.flatMap { try? e.passage.line($0, part: end.trecho) },
+                             next: (list[(i + 1)...] + list[..<i]).first { !$0.isLived })
+    }
+
     /// Where the missions of the open world begin, and who needs him in the streets.
     public var missionMarks: [LakeMark] {
         (episodes?.starts ?? []).map { LakeMark(kind: .mission, pin: MapPin(at: $0.episode.script.inicio.at, label: $0.episode.title), note: "\($0.episode.reference)\($0.isLived ? " · vivida" : ""). Vá até lá e comece, ou escolha em Missões.") }
             + (episodes?.streetPins ?? []).map { LakeMark(kind: .need, pin: $0, note: "Alguém precisa de cuidado ali.") }
-    }
-}
-
-extension EpisodeDirector {
-    /// Shown once the mission is lived, until he goes on.
-    public var ending: EpisodeEnding? {
-        guard let play, play.phase == .done else { return nil }
-        let e = play.episode, end = e.script.fim, following = next(after: e.id)
-        return EpisodeEnding(id: e.id, title: e.title, reference: e.reference, text: end.texto, verse: end.versiculo.flatMap { try? e.passage.line($0, part: end.trecho) },
-                             next: following.flatMap { $0.id == e.id ? nil : $0.id }, nextTitle: following?.title ?? "", nextReference: following?.reference ?? "")
     }
 }

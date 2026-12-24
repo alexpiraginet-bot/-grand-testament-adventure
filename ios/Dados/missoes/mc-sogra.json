@@ -4,7 +4,7 @@
   "ref": "Marcos 1:29-34",
   "lugar": "Cafarnaum",
   "resumo": "Uma mulher arde em febre na casa de Simão. No fim da tarde, quem está doente vem bater à mesma porta.",
-  "ordem": 2,
+  "ordem": 2, "cura": true,
   "inicio": { "x": -9, "z": 184.5, "rumo": 170 },
   "hora": "morning",
   "tempo": "fair",
@@ -263,8 +263,7 @@
   "fim": {
     "texto": "A mulher que estava de cama voltou a servir a casa. À porta dela ficaram vizinhos que chegaram doentes e agora contam o que viveram.",
     "versiculo": "Mark.1.34",
-    "trecho": "Ele curou muitos que se achavam mal de diversas enfermidades, e expulsou muitos demônios.",
-    "proxima": "mc-deserto"
+    "trecho": "Ele curou muitos que se achavam mal de diversas enfermidades, e expulsou muitos demônios."
   },
   "permanece": [
     { "nome": "sogra", "rotulo": "Sogra de Simão", "figura": ["matriarca", "feirante"], "cor": 3, "altura": 1.56, "em": "soleira", "rumo": 80, "bracos": "oferece", "fala": "Entre quando quiser. Há pão no forno e água fresca no pátio." },

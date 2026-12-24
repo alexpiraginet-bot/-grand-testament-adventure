@@ -195,8 +195,7 @@
   ],
   "fim": {
     "texto": "A encosta demora a esvaziar. Quem veio correndo volta devagar, e doze cestos ficam na grama para contar o que houve.",
-    "versiculo": "Mark.6.42",
-    "proxima": "mc-sobre-o-mar"
+    "versiculo": "Mark.6.42"
   },
   "permanece": [
     { "nome": "homem", "rotulo": "Homem do embornal", "figura": ["oleiro"], "cor": 2, "em": "caminho", "rumo": 200, "fala": "Eram cinco. Eu mesmo contei antes de sair de casa. Hoje subo aqui com pão para quem chega cansado." },

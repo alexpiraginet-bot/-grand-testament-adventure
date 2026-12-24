@@ -36,6 +36,8 @@ public struct DayClock: Equatable, Sendable {
     /// What the houses, the stalls and the people go by.
     public var period: SunPeriod { Self.period(hour) }
     public static func period(_ hour: Double) -> SunPeriod { hour < 4.8 || hour >= 19.2 ? .night : hour < 17.2 ? .morning : .sunset }
+    /// The light is that of this time of day, and not already on its way to the next: a scene of the morning is not lived at five in the afternoon.
+    static func suits(_ hour: Double, _ p: SunPeriod) -> Bool { p == .morning ? hour >= 6.8 && hour < 16.4 : p == .sunset ? hour >= 17.2 && hour < 19 : hour >= 19.7 || hour < 4.4 }
 
     public var label: String {
         switch hour {

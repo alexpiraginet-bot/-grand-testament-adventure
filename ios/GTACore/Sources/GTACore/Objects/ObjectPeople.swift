@@ -32,7 +32,7 @@ public final class ObjectPeople {
     }
 
     public func add(_ id: String, at p: Vec2, ground: Double, radius: Double = 0.32, height: Double = 1.73) {
-        guard radius > 0, height > 0, (p.x + ground + p.z).isFinite, squaredDistance(center, p) <= Self.range * Self.range else { return }
+        guard radius > 0, height > 0, (p.x + ground + p.z).isFinite, squared(center, p) <= Self.range * Self.range else { return }
         let goal = Point3(p, y: ground + height / 2)
         guard let i = actors.firstIndex(where: { $0.id == id }) else {
             tags += 1
@@ -42,7 +42,7 @@ public final class ObjectPeople {
         }
         actors[i].frame = frame
         let a = actors[i].to
-        let d = squaredDistance(Vec2(x: a.x, z: a.z), p) + (a.y - goal.y) * (a.y - goal.y)
+        let d = squared(Vec2(x: a.x, z: a.z), p) + (a.y - goal.y) * (a.y - goal.y)
         if d < 1e-9 { return }
         actors[i].to = goal
         if d > 1.44 {

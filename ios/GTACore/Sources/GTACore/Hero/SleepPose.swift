@@ -39,12 +39,7 @@ final class SleepPose {
         below = KeptTurns(joints)
     }
 
-    func restore() {
-        guard isActive else { return }
-        below.giveBack()
-        root.refresh()
-        isActive = false
-    }
+    func restore() { below.giveBack(&isActive, under: root) }
 
     func apply(_ dt: Double, _ lying: Lying?) {
         guard let lying, lying.weight > 0 else { return }

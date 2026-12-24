@@ -246,7 +246,7 @@ final class FootPlacement {
     private let hipHeight: Double
     /// How far the hips may go above the clip, as long as both legs reach the ground: with it they carry him straight.
     private let rise: Double
-    private var saved: [(Joint, Rotation3)]
+    private var saved: KeptTurns
     private(set) var grade = 0.0
     private var pace = 0.0, pelvis = 0.0, braking = 1.0, restart = 1.0, isActive = false
     private var origin = Triple(), yaw = Rotation3(), right = Triple.right, rear = Triple.back
@@ -269,7 +269,7 @@ final class FootPlacement {
             for leg in legs { leg.base.z = mix(middle, leg.base.z, 0.3); leg.pose.z = leg.base.z; leg.brake = leg.pose }
         }
         hipHeight = home.point(l.hip.world.position.mixed(with: r.hip.world.position, 0.5)).y
-        saved = legs.flatMap { [$0.hip, $0.knee, $0.ankle, $0.toe] }.map { ($0, $0.turn) }
+        saved = KeptTurns(legs.flatMap { [$0.hip, $0.knee, $0.ankle, $0.toe] })
     }
 
     /// Playback rate of the walk, slower or faster with the slope under him.
@@ -280,11 +280,7 @@ final class FootPlacement {
     /// The foot that is in the air when somebody who stands sets off, and how far it is on its way. It goes on from there.
     var stepping: (isLeft: Bool, done: Double)? { legs.first { $0.step < 1 }.map { ($0.isLeft, $0.step) } }
 
-    func restore() {
-        guard isActive else { return }
-        for (joint, turn) in saved { joint.turn = turn }
-        isActive = false
-    }
+    func restore() { saved.giveBack(&isActive) }
 
     private func height(_ x: Double, _ z: Double, _ expected: Double, _ most: Double) -> Double {
         let h = ground(x, z)
@@ -548,7 +544,7 @@ final class FootPlacement {
     /// `weight` 1 walks, 0 stands. `clock` is the time in the clip.
     /// With `gait` the feet go as it was recorded. `isCarried` when something else than the ground moves him.
     func apply(_ speed: Double, _ dt: Double, weight: Double, clock: Double, load: Double, boarding: BoardingSteps?, gait: RecordedGait? = nil, isCarried: Bool = false) {
-        for i in saved.indices { saved[i].1 = saved[i].0.turn }
+        saved.keep()
         isActive = true
         rig.root.refresh()
         let isWalking = speed > 0.06, before = (origin, angle)

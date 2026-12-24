@@ -170,5 +170,4 @@ private let cane = shade(0xb38c58), willow = shade(0xc6a978), reed = shade(0x966
 private let madder = shade(0x713e30), lining = shade(0x754631)
 private func radius(_ t: Double) -> Double { 0.708 + 0.255 * t * (1.68 - 0.68 * t) }
 private func oval(_ a: Double, _ r: Double, _ y: Double) -> Triple { Triple(165 * r * cos(a), y, 126 * r * sin(a)) }
-private func cross(_ a: Triple, _ b: Triple) -> Triple { Triple(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x) }
 private func unit(_ v: Triple) -> Triple { v / (v.x * v.x + v.y * v.y + v.z * v.z).squareRoot() }

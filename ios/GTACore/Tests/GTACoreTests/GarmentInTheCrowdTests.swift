@@ -77,7 +77,7 @@ final class GarmentInTheCrowdTests: XCTestCase {
         XCTAssertTrue(p.run(40) { p.isOver }, p.where)
         p.check()
         XCTAssertLessThan(distance(her.pos, friend.pos), 0.7, "as duas se abraçam")
-        XCTAssertEqual(try XCTUnwrap(g.episodes?.ending).verse?.ref, "Marcos 5:34")
+        XCTAssertEqual(try XCTUnwrap(g.ending(temple: nil)).verse?.ref, "Marcos 5:34")
         p.note("mc-manto")
 
         // She stays at her door, and the crowd has gone.

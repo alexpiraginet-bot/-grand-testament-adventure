@@ -2,12 +2,18 @@
 import Foundation
 
 extension GameSimulation {
-    /// What every new day brings. Who slept finds everything done. Who stayed awake sees nothing move: only what is far from him changes.
+    /// What every new day brings. Who slept finds everything done. Who stayed awake sees nothing move: only what is far from him changes,
+    /// and nothing as long as a mission has things of its own there.
     func greetMorning() {
+        guard home.clock.day != home.greeted else { return }
+        home.greeted = home.clock.day
         let slept = bed?.isActive == true
         home.oil = 1
         market?.day = home.clock.day
-        if slept { objects?.reset() } else { objects?.tidy(awayFrom: hero.pos); climate.redraw(home.clock.day, slept: false) }
+        if slept { objects?.reset(); episodes?.sleptOver() } else {
+            if episodes?.isRunning != true { objects?.tidy(awayFrom: hero.pos) }
+            climate.redraw(home.clock.day, slept: false)
+        }
         home.persist()
         life.persist()
     }
@@ -36,8 +42,8 @@ extension ObjectPhysics {
     func tidy(awayFrom hero: Vec2, _ far: Double = 34) {
         for o in items where o.body == nil && !o.carried && !o.isBroken {
             let home = o.placement.center, goal = Rotation3(yaw: o.placement.angle)
-            guard o.position != home || o.rotation != goal, squaredDistance(hero, o.ground) > far * far,
-                  squaredDistance(hero, Vec2(home.x, home.z)) > far * far else { continue }
+            guard o.position != home || o.rotation != goal, squared(hero, o.ground) > far * far,
+                  squared(hero, Vec2(home.x, home.z)) > far * far else { continue }
             forget(o)
             bringBack(o)
         }

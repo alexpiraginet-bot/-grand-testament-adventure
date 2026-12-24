@@ -52,7 +52,7 @@ final class ObjectGround {
     func update(_ current: [LooseObject], ownBoxes: Set<ObjectIdentifier>) {
         let moving = current.filter { !$0.settled && !$0.anchored && !$0.carried }
         if moving.isEmpty { return }
-        if moving.contains(where: { o in !last.contains { squaredDistance($0, o.ground) < 2.25 } }) {
+        if moving.contains(where: { o in !last.contains { squared($0, o.ground) < 2.25 } }) {
             refresh(moving.map(\.ground), ownBoxes)
         }
         for k in walls.indices {

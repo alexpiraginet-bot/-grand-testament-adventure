@@ -28,6 +28,8 @@ enum StreetHours {
         if let kind = r.station?.kind, kind != .well, kind != .seat { return sells(r.id, hour) }
         return part(min(r.id, r.partner ?? r.id)) < share(hour)
     }
+    /// Those who have stayed in the streets after a mission or a healing: all of them by day, and none in the dark.
+    static func isOut(_ number: Int, _ hour: Double) -> Bool { 0.28 + 0.6 * part(number) < share(hour) }
 }
 
 extension StreetCrowd {

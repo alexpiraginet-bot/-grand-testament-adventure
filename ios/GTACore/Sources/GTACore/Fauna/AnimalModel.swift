@@ -27,13 +27,12 @@ struct FigureFile: Decodable {
     /// The bytes of the file, and where its binary part begins.
     struct Bytes {
         let b: [UInt8], base: Int
-        func number(_ o: Int) -> Int { Int(b[o]) | Int(b[o + 1]) << 8 | Int(b[o + 2]) << 16 | Int(b[o + 3]) << 24 }
     }
     static func open(_ glb: Data) throws -> (FigureFile, Bytes) {
         let head = Bytes(b: [UInt8](glb), base: 0), size = head.b.count
-        guard size > 28, head.number(0) == 0x4654_6C67, head.number(4) == 2, head.number(8) == size, head.number(16) == 0x4E4F_534A else { throw ModelError.invalid("GLB header") }
-        let base = 28 + head.number(12)
-        guard base <= size, head.number(base - 4) == 0x004E_4942 else { throw ModelError.invalid("GLB chunks") }
+        guard size > 28, head.b.word(0) == 0x4654_6C67, head.b.word(4) == 2, head.b.word(8) == size, head.b.word(16) == 0x4E4F_534A else { throw ModelError.invalid("GLB header") }
+        let base = 28 + head.b.word(12)
+        guard base <= size, head.b.word(base - 4) == 0x004E_4942 else { throw ModelError.invalid("GLB chunks") }
         do { return (try JSONDecoder().decode(FigureFile.self, from: Data(head.b[20..<(base - 8)])), Bytes(b: head.b, base: base)) } catch { throw ModelError.invalid("glTF JSON") }
     }
 
@@ -50,8 +49,8 @@ struct FigureFile: Decodable {
                 switch a.componentType {
                 case 5121: out.append(Float(b[o]))
                 case 5123: out.append(Float(Int(b[o]) | Int(b[o + 1]) << 8))
-                case 5125: out.append(Float(file.number(o)))
-                default: out.append(Float(bitPattern: UInt32(truncatingIfNeeded: file.number(o))))
+                case 5125: out.append(Float(file.b.word(o)))
+                default: out.append(Float(bitPattern: UInt32(truncatingIfNeeded: file.b.word(o))))
                 }
             }
         }
@@ -60,10 +59,7 @@ struct FigureFile: Decodable {
 
     func inverseBinds(_ file: Bytes) throws -> [Mat4] {
         let m = try read(file, skins[0].inverseBindMatrices, 16)
-        return (0..<(m.count / 16)).map { i in
-            func column(_ c: Int) -> Float4 { let o = i * 16 + c * 4; return Float4(m[o], m[o + 1], m[o + 2], m[o + 3]) }
-            return Mat4(column(0), column(1), column(2), column(3))
-        }
+        return Mat4.list(m)
     }
     /// No bone of these figures changes its size.
     func clip(_ file: Bytes, _ animation: Animation) throws -> AnimalRig.Clip {

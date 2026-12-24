@@ -35,6 +35,7 @@ final class BeforeDawn: EpisodeScene {
         default: break
         }
     }
+    override var darkHour: Double? { play.hour == .night ? DayClock.dark : nil }
     override func closed() {
         game.dayPace = 1
         game.people?.crowd.isAsleep = false
@@ -141,7 +142,7 @@ final class BeforeDawn: EpisodeScene {
     private func pray(_ dt: Double) {
         guard let t = prayed else { return }
         prayed = t + dt
-        if t < Self.darkness, t + dt >= Self.darkness { game.life.show(.morning) }
+        if t < Self.darkness, t + dt >= Self.darkness { play.ask(.morning) }
     }
 
     // MARK: They look for him

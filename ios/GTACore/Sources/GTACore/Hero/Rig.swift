@@ -106,6 +106,8 @@ public final class Joint {
     var position: Triple, turn: Rotation3, scale: Double
     /// Where it was at the last refresh.
     private(set) var world = Placement()
+    /// Of a joint of a robe: how deep the cloth lies in folds around it, metres.
+    var fold: Float = 0
 
     init(_ name: String, position: Triple = Triple(), turn: Rotation3 = Rotation3(), scale: Double = 1) {
         self.name = name; self.position = position; self.turn = turn; self.scale = scale
@@ -144,6 +146,13 @@ struct KeptTurns {
     mutating func keep() { for i in turns.indices { turns[i].turn = turns[i].joint.turn } }
     var kept: [Rotation3] { turns.map(\.turn) }
     func giveBack() { for (joint, turn) in turns { joint.turn = turn } }
+    /// For a pose that lies over another one: what was there before, if it is on.
+    func giveBack(_ isOn: inout Bool, under root: Joint? = nil) {
+        guard isOn else { return }
+        giveBack()
+        root?.refresh()
+        isOn = false
+    }
     /// Moves every joint back towards the kept turn: all the way with 1.
     func pull(_ amount: Double) { for (joint, turn) in turns { joint.turn = joint.turn.slerp(to: turn, amount) } }
 }
@@ -164,6 +173,8 @@ public final class Rig {
     /// In the order of the list that built it.
     public let joints: [Joint]
     private let names: [String: Joint]
+    /// Legs of the mesh that are not where the cloth expects them, for the robe.
+    var legs: [String: RobeLining.Limb] = [:]
 
     public init(_ nodes: [Node]) {
         joints = nodes.map { Joint($0.name, position: $0.position, turn: $0.turn, scale: $0.scale) }

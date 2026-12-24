@@ -32,7 +32,7 @@ final class HandworkPose {
     }
     private let root: Joint
     private var arms: [Arm] = []
-    private var saved: [(Joint, Rotation3)]
+    private var saved: KeptTurns
     private var home = Placement(), away = Rotation3()
     private var isActive = false, blend = 0.0, kind = WorkKind.jar
     private var isCasting = false, stretch = 0.0, lift = 0.0, follow = 0.0
@@ -51,14 +51,10 @@ final class HandworkPose {
             guard upper >= 0.14, lower >= 0.14 else { return nil }
             arms.append(Arm(arm: arm, fore: fore, hand: hand, thumb: rig[side + "HandThumb1", under: hand], sign: sign, upper: upper, lower: lower))
         }
-        saved = arms.flatMap(\.joints).map { ($0, $0.turn) }
+        saved = KeptTurns(arms.flatMap(\.joints))
     }
 
-    func restore() {
-        guard isActive else { return }
-        for (joint, turn) in saved { joint.turn = turn }
-        isActive = false
-    }
+    func restore() { saved.giveBack(&isActive) }
 
     private func local(_ joint: Joint) -> Triple { home.point(joint.world.position) }
     private func orient(_ joint: Joint, _ world: Rotation3) {
@@ -116,7 +112,7 @@ final class HandworkPose {
         root.refresh()
         away = root.world.turn
         home = root.world.inverse
-        for i in saved.indices { saved[i].1 = saved[i].0.turn }
+        saved.keep()
         for i in arms.indices { arms[i].start = local(arms[i].arm) }
         let l = arms[0].start, r = arms[1].start
         center = Triple((l.x + r.x) * 0.39, (l.y + r.y) * 0.5 - 0.302 - 0.048 * sin(.pi * blend),
@@ -130,7 +126,7 @@ final class HandworkPose {
             center.y += 0.302 - 0.321 * (1 - lift) * (1 - 0.38 * stretch) + 0.096 * lift
         }
         for arm in arms { solve(arm, radius) }
-        if blend < 1 { for (joint, turn) in saved { joint.turn = joint.turn.slerp(to: turn, 1 - ease(blend)) } }
+        if blend < 1 { saved.pull(1 - ease(blend)) }
         root.refresh()
         isActive = true
     }

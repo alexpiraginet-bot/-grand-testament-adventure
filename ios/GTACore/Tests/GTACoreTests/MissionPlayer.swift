@@ -41,7 +41,7 @@ final class MissionPlayer {
     }
     init(book: [Episode], _ id: String, step: Int = 1, memory: PhoneMemory = PhoneMemory(), resumes: Bool = false, region: Bool = false, isAlone: Bool = false) throws {
         self.memory = memory
-        g = try GameVillageTests.game(village: memory, region: region, missions: book)
+        g = try GameVillageTests.game(village: memory, region: region, wide: region, missions: book)
         g.bring([(AnimalKind.chicken, "galinha"), (.donkey, "jumento")].compactMap { kind, name in
             (try? Repo.data("ios/PrivateAssets/\(name)-512.glb")).flatMap { try? AnimalModel(kind, glb: $0) }
         })

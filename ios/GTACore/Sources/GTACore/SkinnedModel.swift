@@ -141,6 +141,8 @@ public final class SkinnedModel {
     public let baseColor, normalMap, roughness: Data?
     /// Vertices whose stray finger weights were redirected to the thigh (freeTunic of the original).
     public private(set) var repairedVertices = 0
+    /// Vertices of a lining that hung on the legs and now hangs with the robe.
+    public private(set) var linedVertices = 0
     /// Lifts the neutral pose until its lowest vertex touches the ground.
     public private(set) var standingOffset: Float = 0
     public private(set) var standingHeight: Float = 0
@@ -153,18 +155,20 @@ public final class SkinnedModel {
     var jointNames: [String] { joints.map { nodes[$0].name } }
     private let nodes: [Rig.Node]
     private let own: Rig
+    private(set) var legs: [String: RobeLining.Limb] = [:]
+    /// Where a woven robe ends, as high as the file has it, and 0 for who wears none.
+    private(set) var hem: Float = 0
 
     /// `walk` is the name of the walk clip. A skeleton without fingers gets joints for them, which move no vertex.
     public init(glb: Data, walk wanted: String = "walk") throws {
         let b = [UInt8](glb)
-        func u32(_ o: Int) -> Int { Int(b[o]) | Int(b[o + 1]) << 8 | Int(b[o + 2]) << 16 | Int(b[o + 3]) << 24 }
-        guard b.count > 28, u32(0) == 0x4654_6C67, u32(4) == 2, u32(8) == b.count else { throw ModelError.invalid("GLB header") }
-        let jsonLength = u32(12)
-        guard u32(16) == 0x4E4F_534A, 28 + jsonLength <= b.count, u32(24 + jsonLength) == 0x004E_4942 else { throw ModelError.invalid("GLB chunks") }
+        guard b.count > 28, b.word(0) == 0x4654_6C67, b.word(4) == 2, b.word(8) == b.count else { throw ModelError.invalid("GLB header") }
+        let jsonLength = b.word(12)
+        guard b.word(16) == 0x4E4F_534A, 28 + jsonLength <= b.count, b.word(24 + jsonLength) == 0x004E_4942 else { throw ModelError.invalid("GLB chunks") }
         let g: GLTF
         do { g = try JSONDecoder().decode(GLTF.self, from: Data(b[20..<(20 + jsonLength)])) } catch { throw ModelError.invalid("glTF JSON") }
         let base = 28 + jsonLength
-        guard base + u32(20 + jsonLength) <= b.count else { throw ModelError.invalid("GLB buffer") }
+        guard base + b.word(20 + jsonLength) <= b.count else { throw ModelError.invalid("GLB buffer") }
 
         func read(_ index: Int, _ width: Int) throws -> [Float] {
             guard g.accessors.indices.contains(index), let vi = g.accessors[index].bufferView, g.bufferViews.indices.contains(vi)
@@ -184,8 +188,8 @@ public final class SkinnedModel {
                     switch a.componentType {
                     case 5121: out.append(Float(b[o]))
                     case 5123: out.append(Float(Int(b[o]) | Int(b[o + 1]) << 8))
-                    case 5125: out.append(Float(u32(o)))
-                    default: out.append(Float(bitPattern: UInt32(u32(o))))
+                    case 5125: out.append(Float(b.word(o)))
+                    default: out.append(Float(bitPattern: UInt32(b.word(o))))
                     }
                 }
             }
@@ -216,10 +220,7 @@ public final class SkinnedModel {
         }
         let m = try read(g.skins[si].inverseBindMatrices, 16)
         guard m.count == jointCount * 16 else { throw ModelError.invalid("inverse binds") }
-        inverseBind = (0..<jointCount).map { i in
-            func column(_ c: Int) -> Float4 { let o = i * 16 + c * 4; return Float4(m[o], m[o + 1], m[o + 2], m[o + 3]) }
-            return Mat4(column(0), column(1), column(2), column(3))
-        }
+        inverseBind = Mat4.list(m)
         var parents = [Int](repeating: -2, count: g.nodes.count)
         let sceneIndex = g.scene ?? 0
         guard g.scenes.indices.contains(sceneIndex) else { throw ModelError.invalid("scene") }
@@ -282,6 +283,10 @@ public final class SkinnedModel {
         normalMap = image(material?.normalTexture)
 
         freeTunic(names: joints.map { g.nodes[$0].name ?? "" })
+        let lined = RobeLining.mended(vertices, names: joints.map { list[$0].name }, places: jointMatrices(of: own), bones: own)
+        (vertices, linedVertices) = (lined.vertices, lined.moved)
+        legs = RobeLining.legs(vertices, names: joints.map { list[$0].name }, places: jointMatrices(of: own), bones: own)
+        hem = RobeLining.hem(vertices, names: joints.map { list[$0].name })
         let standing = jointMatrices(time: 0, walk: 0)
         var low = Float.infinity, high = -Float.infinity
         for v in vertices { let y = Self.skin(v, standing).y; low = min(low, y); high = max(high, y) }
@@ -306,14 +311,24 @@ public final class SkinnedModel {
     }
 
     /// A skeleton of its own for one figure, in the pose of the file.
-    public func makeRig() -> Rig { Rig(nodes) }
+    public func makeRig() -> Rig {
+        let rig = Rig(nodes)
+        rig.legs = legs
+        return rig
+    }
 
     /// What the vertex shader needs for a posed rig. The figure stands at the origin and looks where its root looks at turn 0.
     public func jointMatrices(of rig: Rig) -> [Mat4] { jointMatrices(of: rig, seenFrom: rig.root.world) }
     /// The same for a layer that moved the root: `place` is where the caller draws the figure.
     func jointMatrices(of rig: Rig, seenFrom place: Placement) -> [Mat4] {
         let home = place.inverse
-        return zip(joints, inverseBind).map { (home * rig.joints[$0].world).matrix * $1 }
+        return zip(joints, inverseBind).map {
+            let joint = rig.joints[$0]
+            var m = (home * joint.world).matrix * $1
+            // The lowest row of such a matrix is always 0 0 0 1. For who wears a robe it takes along what the picture has to know of the cloth.
+            (m.c0.w, m.c2.w) = (joint.fold, hem)
+            return m
+        }
     }
 
     /// `walk` 0 stands, 1 walks. The model faces +Z; the caller turns it by π.

@@ -41,6 +41,7 @@ public struct RoadField: Sendable {
 
     private init?(_ lines: [(width: Double, points: [Vec2])], _ yards: [Obstacle], _ mobile: Bool, _ half: Double, page: Int) {
         let side = Double(page), count = Int(half * 2) / page
+        func cell(_ v: Double) -> Int { min(count - 1, max(0, Int(((v + half) / side).rounded(.down)))) }
         var order: [Int] = [], spans: [Int: [Span]] = [:], segments = 0
         for line in lines where line.width.isFinite && line.width > 0 {
             let r = min(32, line.width / 2)
@@ -59,7 +60,6 @@ public struct RoadField: Sendable {
                 for k in 0..<n {
                     let u = Double(k) / Double(n), v = Double(k + 1) / Double(n), pad = r + 8
                     let s = Span(ax: ax + dx * u, az: az + dz * u, bx: ax + dx * v, bz: az + dz * v, r: r)
-                    func cell(_ v: Double) -> Int { min(count - 1, max(0, Int(((v + half) / side).rounded(.down)))) }
                     for z in cell(min(s.az, s.bz) - pad)...cell(max(s.az, s.bz) + pad) { for x in cell(min(s.ax, s.bx) - pad)...cell(max(s.ax, s.bx) + pad) {
                         let key = x + z * count
                         if spans[key] == nil { order.append(key) }
@@ -72,7 +72,6 @@ public struct RoadField: Sendable {
         var around: [Int: [Obstacle]] = [:]
         for y in yards {
             let pad = hypot(y.hx, y.hz) + Self.yard.far + 4
-            func cell(_ v: Double) -> Int { min(count - 1, max(0, Int(((v + half) / side).rounded(.down)))) }
             for z in cell(y.z - pad)...cell(y.z + pad) { for x in cell(y.x - pad)...cell(y.x + pad) {
                 let key = x + z * count
                 if spans[key] == nil && around[key] == nil { order.append(key) }

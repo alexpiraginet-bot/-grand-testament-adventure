@@ -4,7 +4,7 @@
   "ref": "Marcos 8:22-26",
   "lugar": "Betsaida",
   "resumo": "Um cego espera sentado junto ao muro. Leve-o pela mão até o campo: a vista dele volta em dois tempos. O lugar exato de Betsaida ainda é discutido; o jogo a põe no monte acima do lago.",
-  "ordem": 15,
+  "ordem": 15, "cura": true,
   "inicio": { "x": 5222.6, "z": -3076, "rumo": 355 },
   "hora": "morning",
   "tempo": "fair",
@@ -158,8 +158,7 @@
   "fim": {
     "texto": "Ele foi para casa pelo campo, sem entrar na aldeia. Quando você passar por ali, vai encontrá-lo trabalhando, de olhos bem abertos.",
     "versiculo": "Mark.8.25",
-    "trecho": "Assim ele ficou restabelecido, e passou a ver todos claramente.",
-    "proxima": "mc-manto"
+    "trecho": "Assim ele ficou restabelecido, e passou a ver todos claramente."
   },
   "permanece": [
     { "nome": "cego", "rotulo": "Homem que voltou a ver", "figura": ["oleiro"], "cor": 6, "em": "campo", "rumo": 170, "fala": "Bom dia! Vi o senhor de longe, desde a curva do caminho. De longe!" },

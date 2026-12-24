@@ -96,7 +96,7 @@ Estado em 24/12/2026. "Escrito" quer dizer: código no repositório, com testes 
 | 7 | Templo | escrito | decisões de narrativa que são de Alex |
 | 7b | **Dezesseis missões novas de Marcos**, no mapa de hoje, com começo, meio jogável, virada e mudança que fica no mundo ([`MISSOES.md`](MISSOES.md)) | escrito; com a jornada original, são 17 | jogar cada uma com o dedo; discípulos sentados; cenas de noite e de temporal ainda escuras |
 | 7c | **Curas e libertações no dia a dia**, em qualquer rua ou estrada | escrito | jogar com o dedo; mais variedade de falas |
-| 7d | **Casa de Jesus**, dia que passa, cama e um novo dia | escrito | jogar com o dedo |
+| 7d | **Casa de Jesus**, dia que passa, cama e um novo dia; as missões guardam a sua hora e esperam por quem dorme | escrito | jogar com o dedo |
 | 7e | **Mundo maior e sem barreira invisível** | escrito, na linha 6b | relevo medido além dos 30 km depende de um arquivo que Alex autorize baixar |
 | 8 | Imagem máxima: Metal 4, MetalFX temporal, traçado de raios | não começou | um iPhone com A17 Pro ou mais novo para medir o ganho |
 | 9 | Distribuição: ícone, privacidade, acessibilidade, TestFlight | não começou | conta paga do Apple Developer, decisão de Alex |

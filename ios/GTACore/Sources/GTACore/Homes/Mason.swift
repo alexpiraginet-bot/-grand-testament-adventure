@@ -168,7 +168,6 @@ struct Mason {
     mutating func beam(_ path: [Triple], side: Triple, wide: Double, thick: Double, _ f: Finish, sky: (Double, Double) = (1, 1), size: (Double) -> (Double, Double) = { _ in (1, 1) }) {
         guard path.count > 1 else { return }
         func unit(_ t: Triple) -> Triple { t / max(1e-9, t.dot(t).squareRoot()) }
-        func cross(_ a: Triple, _ b: Triple) -> Triple { Triple(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x) }
         var length = [0.0], corners: [[Triple]] = []
         for i in 1..<path.count { let d = path[i] - path[i - 1]; length.append(length[i - 1] + d.dot(d).squareRoot()) }
         for (i, p) in path.enumerated() {
@@ -239,7 +238,6 @@ struct Mason {
 
     /// A trunk between two points, barked by hand: not quite round, not quite straight, with its cut ends.
     mutating func trunk(_ a: Triple, _ b: Triple, _ radius: Double, _ f: Finish, sides: Int, taper: Double = 0.9, sky: (Double, Double) = (1, 1)) {
-        func cross(_ a: Triple, _ b: Triple) -> Triple { Triple(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x) }
         let way = b - a, length = way.dot(way).squareRoot(), y = way / length
         var x = cross(y, abs(y.z) < 0.92 ? Triple(0, 0, 1) : Triple(1, 0, 0))
         x /= x.dot(x).squareRoot()

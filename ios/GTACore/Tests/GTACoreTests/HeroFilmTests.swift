@@ -124,6 +124,32 @@ final class HeroFilmTests: XCTestCase {
         XCTAssertGreaterThan(swing.reduce(0, +), 0)
     }
 
+    /// Whoever runs closes both hands, and the palms look at each other. The joints of the left hand are a mirror of those of the right one.
+    func testTheHandsOfARunnerClose() throws {
+        for man in HeroWalkTests.men {
+            let body = try HeroWalkTests.body(man.0, man.1, man.2)
+            var s = HeroPoseState(), inside = [0.0, 0.0]
+            for f in 0..<300 {
+                s.motion.speed = f < 60 ? 0 : 5.2
+                s.position.z -= s.motion.speed / 60
+                body.update(1.0 / 60, s)
+                guard f == 59 || (f > 240 && f % 5 == 0) else { continue }
+                body.rig.root.refresh()
+                for (i, side) in ["Left", "Right"].enumerated() {
+                    func at(_ joint: String) throws -> Triple { try XCTUnwrap(body.rig[side + "Hand" + joint]).world.position }
+                    let wrist = try at(""), across = (try at("Index1") - wrist).cross(try at("Pinky1") - wrist).unit
+                    let fingers = (try at("Middle3") - (try at("Middle1"))).unit, name = "\(man.0) \(side) \(f)"
+                    // The palm is where the fingers bend to when he stands: not every body has its fingers named in the same order.
+                    if f == 59 { inside[i] = fingers.dot(across) > 0 ? 1 : -1; continue }
+                    let palm = across * inside[i]
+                    XCTAssertGreaterThan(fingers.dot(palm), 0.6, name)
+                    XCTAssertGreaterThan(palm.x * (i == 0 ? 1 : -1), 0.6, name)
+                    XCTAssertLessThan(palm.y, 0.35, name)
+                }
+            }
+        }
+    }
+
     /// Out of the run he stops with short steps: he does not sit back, and his feet are together when he stands.
     func testHeStopsARunOnShortSteps() throws {
         let look = Look(try Self.film(HeroWalkTests.men[0], seconds: 6) { $0 < 3 ? (0, 1, true) : (0, 0, false) }), stop = look.part(3)

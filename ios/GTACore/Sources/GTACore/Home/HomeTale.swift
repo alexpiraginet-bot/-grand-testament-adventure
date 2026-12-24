@@ -1,9 +1,9 @@
-// What the game says about the house, and its place on the map. The Gospels tell that he lived in Capernaum and that he was at home
-// there. They do not tell which house it was, and the game says so once, in its own words.
+// What the game says about the house, and its place on the map. Matthew tells that he lived in Capernaum. Which house it was nobody
+// tells, and the game says so once, in its own words. The full house of Mark 2:1 is another one, with an owner of its own.
 import Foundation
 
 extension GameSimulation {
-    static let tale = "Mateus 4:13 conta que ele foi morar em Cafarnaum, e Marcos 2:1, que ali se soube que ele estava em casa. Qual era a casa, ninguém sabe: esta é uma escolha do jogo."
+    static let tale = "Mateus 4:13 conta que ele foi morar em Cafarnaum. Qual era a casa, ninguém sabe: esta é uma escolha do jogo."
 
     /// Label it "Narrativa do jogo": it is no quotation.
     public var homeTale: String? { home.taleLeft > 0 ? Self.tale : nil }

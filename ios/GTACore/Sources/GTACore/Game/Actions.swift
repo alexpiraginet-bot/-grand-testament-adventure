@@ -159,12 +159,12 @@ extension GameSimulation {
         return list
     }
 
+    /// Something that he does where he stands.
+    private func here(_ action: Action, _ label: String) -> ActionTarget { ActionTarget(action: action, kind: .act, label: label, anchor: hero.pos, height: motion.y, reached: true) }
+
     /// While he draws water, strokes or rides an animal, or is above the street, only what belongs to that. Nil when he is free.
     private func exclusive() -> [ActionTarget]? {
         let feet = motion.y, isListening = !hasFreeHands
-        func here(_ action: Action, _ label: String) -> ActionTarget {
-            ActionTarget(action: action, kind: .act, label: label, anchor: hero.pos, height: feet, reached: true)
-        }
         if draw.isActive || draw.hands != nil { return isListening ? [] : draw.actions.map { here(.rope($0.action), $0.label) } }
         if bed?.isActive == true { return isListening ? [] : bedTargets(alone: true) }
         if let list = animals?.only(hero.pos, feet) { return isListening ? [] : list.map(ActionTarget.init) }
@@ -175,9 +175,6 @@ extension GameSimulation {
     /// What is in his hands, then the mission, then things to do, then people.
     private func ashore() -> [ActionTarget] {
         let feet = motion.y
-        func here(_ action: Action, _ label: String) -> ActionTarget {
-            ActionTarget(action: action, kind: .act, label: label, anchor: hero.pos, height: feet, reached: true)
-        }
         if let ride, ride.isActive { return missions.phase == .line ? [] : ride.targets(hero.pos).map { here(.ride($0.action), $0.label) } }
         if let hands = objects?.hands, hands.carrying { return hands.prompts(hero, feet: feet).prefix(1).map { here(.object($0.action), $0.label) } }
         guard motion.standing, missions.phase != .line, story?.isSpeaking != true else { return [] }
