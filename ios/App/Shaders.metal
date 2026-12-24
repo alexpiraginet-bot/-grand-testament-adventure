@@ -54,7 +54,7 @@ struct SkinnedVertex {
     packed_float3 position;
     packed_float3 normal;
     packed_float2 uv;
-    packed_uchar4 joints;
+    packed_ushort4 joints;
     packed_float4 weights;
 };
 

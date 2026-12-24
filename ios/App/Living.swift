@@ -45,7 +45,7 @@ final class LivingBodies {
     enum Stage { case scene, shadow, mirror }
     private struct Drawn { let slot: Int; let kind: AnimalAssets.Kind; let center: Float3; let rope: Double? }
 
-    private static let most = 24, maxJoints = 256, placeOffset = maxJoints * 64, stride = placeOffset + 256
+    private static let most = 24, maxJoints = 512, placeOffset = maxJoints * 64, stride = placeOffset + 256
 
     private let device: MTLDevice, look: Look
     private let hero: HeroAssets?, friends: [Disciple.Name: HeroAssets], animals: AnimalAssets?

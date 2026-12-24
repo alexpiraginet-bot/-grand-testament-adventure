@@ -7,7 +7,7 @@ final class RobeLiningTests: XCTestCase {
     private let names = ["mixamorig:LeftUpLeg", "mixamorig:LeftLeg", "cloth_tunic_05_4", "cloth_tunic_05_5"]
 
     private func vertex(_ x: Double, _ y: Double, _ z: Double, on joint: UInt8) -> SkinnedVertex {
-        SkinnedVertex(px: Float(x), py: Float(y), pz: Float(z), nx: 1, ny: 0, nz: 0, u: 0, v: 0, joints: SIMD4(joint, 0, 0, 0), weights: Float4Packed(x: 1, y: 0, z: 0, w: 0))
+        SkinnedVertex(px: Float(x), py: Float(y), pz: Float(z), nx: 1, ny: 0, nz: 0, u: 0, v: 0, joints: SIMD4(UInt16(joint), 0, 0, 0), weights: Float4Packed(x: 1, y: 0, z: 0, w: 0))
     }
     private func bones() -> Rig {
         let rig = Rig(ClothSheetTests.nodes)

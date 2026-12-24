@@ -150,7 +150,7 @@ public enum PersonPart: Sendable { case body, face }
 
 public struct PersonSurface: Sendable {
     public let part: PersonPart
-    /// Same 52-byte layout as the hero, so the same vertex function skins both. The model faces +Z, feet at y = 0.
+    /// Same 56-byte layout as the hero, so the same vertex function skins both. The model faces +Z, feet at y = 0.
     public let vertices: [SkinnedVertex]
     public let indices: [UInt32]
     /// How much of the cloth dye each vertex takes, 0...1. Skin, hair and sleeves' ends stay 0. Empty for a face.
@@ -164,7 +164,7 @@ public extension PersonSurface {
     /// Where the four matrices of the cloth below the knees are in the shader's array, after the 31 joints and what `personVertex` reads.
     public static let hem = 36
     /// The joints of the long tunic whose lower half goes to them, in the same order.
-    static let skirt: [UInt8] = [17, 18, 29, 30]
+    static let skirt: [UInt16] = [17, 18, 29, 30]
 
     /// The same surface with a joint in the cloth at the height of the knees, so that a long tunic can fold when somebody kneels or
     /// sits. While the four matrices are those of `skirt`, nothing changes.
@@ -181,13 +181,13 @@ public extension PersonSurface {
                 var free = (0..<4).filter { w[$0] <= 0 }
                 for k in cloth {
                     let slot = free.removeFirst(), i = Self.skirt.firstIndex(of: v.joints[k])!
-                    out.joints[slot] = UInt8(Self.hem + i)
+                    out.joints[slot] = UInt16(Self.hem + i)
                     w[slot] = w[k] * below
                     w[k] -= w[slot]
                 }
                 out.weights = Float4Packed(x: w[0], y: w[1], z: w[2], w: w[3])
             } else if below >= 0.5 {
-                for k in cloth { out.joints[k] = UInt8(Self.hem + Self.skirt.firstIndex(of: v.joints[k])!) }
+                for k in cloth { out.joints[k] = UInt16(Self.hem + Self.skirt.firstIndex(of: v.joints[k])!) }
             }
             return out
         }, indices: indices, dye: dye, cover: cover)
@@ -226,7 +226,7 @@ public struct PersonMesh: Sendable {
             var vertices: [SkinnedVertex] = []
             vertices.reserveCapacity(n)
             for _ in 0..<n {
-                let j = SIMD4<UInt8>(b[at + 13], b[at + 14], b[at + 15], b[at + 16])
+                let j = SIMD4<UInt16>(UInt16(b[at + 13]), UInt16(b[at + 14]), UInt16(b[at + 15]), UInt16(b[at + 16]))
                 let w = SIMD4<UInt8>(b[at + 17], b[at + 18], b[at + 19], b[at + 20])
                 guard Int(j.max()) < joints, Int(w.x) + Int(w.y) + Int(w.z) + Int(w.w) == 255, Int(b[at + 21]) == part % 2
                 else { throw ModelError.invalid("skin of \(spec.id)") }

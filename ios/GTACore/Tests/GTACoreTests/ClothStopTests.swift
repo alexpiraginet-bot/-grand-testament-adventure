@@ -176,8 +176,8 @@ final class ClothStopTests: XCTestCase {
             g.bring([donkey])
             (g.hero.pos, g.hero.heading, g.yaw) = (at, heading, heading)
             g.motion.reset(at, floor: g.world.floor(at.x, at.z))
-            let rig = try XCTUnwrap(g.body?.rig), ring = (0..<20).compactMap { rig[String(format: "cloth_tunic_%02d_1", $0)] }, hips = try XCTUnwrap(rig["Hips"])
-            XCTAssertEqual(ring.count, 20)
+            let rig = try XCTUnwrap(g.body?.rig), ring = ClothGirthTests.pleats(rig).map { $0[0] }, hips = try XCTUnwrap(rig["Hips"])
+            XCTAssertGreaterThanOrEqual(ring.count, 20)
             var seated = 0
             for i in 0..<(wait + 330) where seated < 90 {
                 var input = GameInput()
@@ -191,6 +191,67 @@ final class ClothStopTests: XCTestCase {
             let high = ring.map { $0.world.position.y - hips.world.position.y }.max()!
             print("MEDIDA rider \(wait) \(heading): the first ring at most \(high) over the hips")
             XCTAssertLessThan(high, 0.09, "\(wait) \(heading)")
+            // Both legs are in the robe: seen from above, its threads go round the knee, and the shin as far down as there is cloth.
+            for side in ["Left", "Right"] {
+                let knee = rig[side + "Leg"]!.world.position, thigh = rig[side + "UpLeg"]!.world.position, foot = rig[side + "Foot"]!.world.position
+                for (part, p) in [("thigh", thigh.mixed(with: knee, 0.85)), ("shin", knee.mixed(with: foot, 0.2))] {
+                    let turns = Self.turns(of: ClothGirthTests.pleats(rig), around: p)
+                    print("MEDIDA rider \(wait) \(heading): \(side) \(part), \(turns) turns of the robe")
+                    XCTAssertEqual(abs(turns), 1, accuracy: 0.3, "\(wait) \(heading): \(side) \(part) is outside the robe")
+                }
+            }
         }
+    }
+
+    /// In bed the robe lies down with him. The belly that it hangs around on a donkey once went straight up from his hips, also when he lay on his back:
+    /// the skirt stood on him like a box, a hand over the belt.
+    func testTheRobeLiesDownWithHim() throws {
+        guard let data = try? Repo.data(ProcessInfo.processInfo.environment["HEROI"].map { "ios/PrivateAssets/\($0).glb" } ?? "ios/oficina-privada/novo/heroi-medio.glb") else { throw XCTSkip("no private model here") }
+        let g = try GameVillageTests.game(), home = try XCTUnwrap(g.world.home), bed = try XCTUnwrap(g.bed)
+        XCTAssertTrue(g.wear(try SkinnedModel(glb: data), walks: try Walks.library.get()))
+        g.home.set(20)
+        let at = buildingPoint(home.plan, 1.7, -1.1), way = heading(from: at, to: bed.edge)
+        (g.hero.pos, g.hero.heading, g.yaw) = (at, way, way)
+        g.motion.reset(at, floor: g.world.floor(at.x, at.z))
+        let rig = try XCTUnwrap(g.body?.rig), pleats = ClothGirthTests.pleats(rig), hips = try XCTUnwrap(rig["Hips"])
+        let legs = try ["Left", "Right"].map { side in try ["UpLeg", "Leg", "Foot"].map { try XCTUnwrap(rig[side + $0]) } }
+        XCTAssertGreaterThanOrEqual(pleats.count, 10)
+        var asleep = 0, waist = 0.0, hem = -Double.infinity, bare = Double.infinity
+        for i in 0..<(30 * 60) where asleep < 120 {
+            var input = GameInput()
+            if i > 30, !bed.isActive { if g.target?.label == "Deitar-se" { input.action = true } else { g.switchTarget() } }
+            g.update(1.0 / 60, input, now: 1)
+            _ = g.camera(portrait: false)
+            guard bed.isAsleep else { continue }
+            asleep += 1
+            let cloth = pleats.map { $0.map(\.world.position) }, knees = legs.map { $0[1].world.position.y }.max()!
+            waist = max(waist, cloth.map { $0[0].y }.max()! - hips.world.position.y)
+            hem = max(hem, cloth.map { $0[$0.count - 1].y }.max()! - knees)
+            // The middle of a thigh and of a shin, and the cloth right over them.
+            for leg in legs {
+                for (a, b) in zip(leg, leg.dropFirst()) {
+                    let p = a.world.position.mixed(with: b.world.position, 0.5)
+                    bare = min(bare, (cloth.joined().filter { ($0 - p).across(.up).length < 0.10 }.map(\.y).max() ?? -1) - p.y)
+                }
+            }
+        }
+        XCTAssertEqual(asleep, 120, "he never slept")
+        print("MEDIDA bed: the skirt \(waist) over the hips at the belt, its hem \(hem) over the knees, at least \(bare) over the bones of his legs")
+        XCTAssertLessThan(waist, 0.18, "it stands on his belly")
+        XCTAssertLessThan(hem, 0.06, "it stands over his shins like a hoop")
+        XCTAssertGreaterThan(bare, 0.04, "a leg shows")
+    }
+
+    /// How often the skirt goes round an upright line through `p`, at its height. A pleat that ends higher counts with its hem.
+    private static func turns(of pleats: [[Joint]], around p: Triple) -> Double {
+        let ring = pleats.map { pleat -> Triple in
+            let at = pleat.map(\.world.position)
+            for (a, b) in zip(at, at.dropFirst()) where (a.y - p.y) * (b.y - p.y) <= 0 && a.y != b.y { return a.mixed(with: b, (a.y - p.y) / (a.y - b.y)) - p }
+            return (at[0].y < p.y ? at[0] : at[at.count - 1]) - p
+        }
+        return ring.indices.reduce(0.0) { sum, i in
+            let a = ring[i], b = ring[(i + 1) % ring.count]
+            return sum + atan2(a.x * b.z - a.z * b.x, a.x * b.x + a.z * b.z)
+        } / (2 * .pi)
     }
 }

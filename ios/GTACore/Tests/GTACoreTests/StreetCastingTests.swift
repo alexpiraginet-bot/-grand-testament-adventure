@@ -95,7 +95,7 @@ final class StreetCastingTests: XCTestCase {
         let elbow = try XCTUnwrap(rig.joints.firstIndex { $0.name == "LeftForeArm" }), hand = try XCTUnwrap(rig.joints.first { $0.name == "LeftHand" }).pivot
         let from = rig.joints[elbow].pivot, length = zip(from, hand).map { ($0 - $1) * ($0 - $1) }.reduce(0, +).squareRoot()
         func strength(_ p: [Double], _ joint: Int) -> Float {
-            PersonMesh.dyeStrength(SkinnedVertex(px: Float(p[0]), py: Float(p[1]), pz: Float(p[2]), nx: 0, ny: 0, nz: 1, u: 0, v: 0, joints: .init(UInt8(joint), 0, 0, 0),
+            PersonMesh.dyeStrength(SkinnedVertex(px: Float(p[0]), py: Float(p[1]), pz: Float(p[2]), nx: 0, ny: 0, nz: 1, u: 0, v: 0, joints: .init(UInt16(joint), 0, 0, 0),
                                                  weights: Float4Packed(x: 1, y: 0, z: 0, w: 0)), rig, robe, sleeves)
         }
         func onForearm(_ up: Double) -> [Double] { zip(hand, from).map { $0 + ($1 - $0) * up / length } }
