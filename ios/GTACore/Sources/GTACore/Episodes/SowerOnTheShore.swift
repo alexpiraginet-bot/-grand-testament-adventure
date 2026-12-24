@@ -87,6 +87,7 @@ final class SowerOnTheShore: EpisodeScene {
             guard let self else { return [] }
             return (s?.cords ?? []) + (birds?.cords ?? []) + self.seed.cords
         }
+        stage.place(play.full("semente")) { [weak s, weak birds] in (s?.goods ?? []) + (birds?.goods ?? []) }
     }
     private func sow(_ soil: Soil, isSudden: Bool) {
         sowing?.isAtWork = true
@@ -189,6 +190,11 @@ final class SowerOnTheShore: EpisodeScene {
         if !isLeaving, ride.pilot.mooring == nil { ride.pilot.mooring = Self.mooring }
         let isDown = ride.pilot.isThere && !isLeaving
         if isDown { way = min(1, way + dt / 2.1) } else if sitting <= 0 { way = max(0, way - dt / 2.1) }
+        // The camera comes round to his side, so that he and those who listen are in one picture. The player may turn it back.
+        if isDown, told < 1, game.lookIdle > 0.6 {
+            game.yaw += turnBetween(game.yaw, 0.72) * (1 - exp(-1.6 * dt))
+            game.pitch += (0.1 - game.pitch) * (1 - exp(-1.6 * dt))
+        }
         if isDown, way >= 1 { sitting = min(1, sitting + dt / 1.3) } else if isLeaving { sitting = max(0, sitting - dt / 1.2) }
         if way > 0 {
             // Over the thwart, not through it.
@@ -352,6 +358,7 @@ final class SowerOnTheShore: EpisodeScene {
     override func closed() {
         if let ride = game.ride { (ride.berth, ride.pilot.mooring) = (nil, nil) }
         stage.put(play.full("semente"), nil)
+        stage.place(play.full("semente"), nil)
         stage.place(play.full("almofada"), nil)
         if let company { stage.dismiss(company) }
         company = nil
@@ -437,20 +444,22 @@ final class Sowing {
         }
     }
 
-    private static let linen = colorBytes(0xcdb78e), band = colorBytes(0xa88f66), grain = colorBytes(0xd2ab54)
-    /// The bag on its band over the right shoulder, and the seed in the air.
+    private static let band = colorBytes(0xa88f66)
+    /// Beside him, from the ground up, and before him.
+    private func at(_ aside: Double, _ up: Double, _ ahead: Double, _ who: StagedPerson) -> Point3 {
+        let k = who.height / 1.73, h = who.heading
+        return Point3(x: who.pos.x + (cos(h) * aside + sin(h) * ahead) * k, y: who.y + up * k, z: who.pos.z + (sin(h) * aside - cos(h) * ahead) * k)
+    }
+    /// An open sack of seed at his left hip.
+    var goods: [StageGood] {
+        guard let who, who.isVisible, !who.posture.isLow else { return [] }
+        return [StageGood("Feira / saco aberto", at: at(-0.235, 0.74, 0.05, who), Rotation3(yaw: -who.heading) * .aroundZ(0.12), scale: Float3(0.36, 0.44, 0.42))]
+    }
+    /// The band over the right shoulder that carries it, and the seed in the air.
     var cords: [CordSegment] {
         guard let who, who.isVisible, !who.posture.isLow else { return seed.cords }
-        let k = who.height / 1.73, h = who.heading, shoulder = who.point(.shoulder)
-        func at(_ aside: Double, _ up: Double, _ ahead: Double) -> Point3 {
-            Point3(x: who.pos.x + (cos(h) * aside + sin(h) * ahead) * k, y: who.y + up * k, z: who.pos.z + (sin(h) * aside - cos(h) * ahead) * k)
-        }
-        let top = Point3(x: mix(shoulder.x, who.pos.x, 0.35), y: shoulder.y + 0.055, z: mix(shoulder.z, who.pos.z, 0.35))
-        return seed.cords + [
-            CordSegment(at(-0.21, 0.79, -0.03), at(-0.2, 0.77, 0.13), 0.105 * k, color: Self.linen), CordSegment(at(-0.215, 0.88, 0), at(-0.205, 0.87, 0.12), 0.088 * k, color: Self.linen),
-            CordSegment(at(-0.21, 0.945, 0.02), at(-0.205, 0.945, 0.11), 0.066 * k, color: Self.grain),
-            CordSegment(at(-0.2, 0.95, 0.14), at(-0.04, 1.2, 0.17), 0.013, color: Self.band), CordSegment(at(-0.04, 1.2, 0.17), top, 0.013, color: Self.band),
-            CordSegment(top, at(0.02, 1.22, -0.15), 0.013, color: Self.band), CordSegment(at(0.02, 1.22, -0.15), at(-0.2, 0.93, -0.09), 0.013, color: Self.band),
-        ]
+        let shoulder = who.point(.shoulder), top = Point3(x: mix(shoulder.x, who.pos.x, 0.35), y: shoulder.y + 0.055, z: mix(shoulder.z, who.pos.z, 0.35))
+        let way = [at(-0.24, 0.93, 0.13, who), at(-0.17, 1.02, 0.17, who), at(-0.04, 1.2, 0.165, who), top, at(0.02, 1.22, -0.14, who), at(-0.14, 1.03, -0.13, who), at(-0.24, 0.93, -0.03, who)]
+        return seed.cords + zip(way, way.dropFirst()).map { CordSegment($0, $1, 0.011, color: Self.band) }
     }
 }

@@ -35,7 +35,7 @@ enum Soil: String, CaseIterable {
 }
 
 extension Furnisher {
-    private static let earth: [UInt32] = [0xffc894, 0xf2b680, 0xffd6a6, 0xe4a874]
+    private static let earth: [UInt32] = [0xe8b07a, 0xd9a06c, 0xf0bc88, 0xcc9462]
     mutating func fieldOfTheSower() {
         var dice = SeededRandom(40_304)
         func round(_ s: Soil, _ k: Double) -> Vec2 {
@@ -52,9 +52,9 @@ extension Furnisher {
             let z = Soil.furrow(i), bend = dice.next() * 6
             while x < good.at.x + good.half.x {
                 let s = 0.1 + 0.09 * dice.next(), p = Vec2(x, z + 0.05 * sin(x * 0.9 + bend) + (dice.next() - 0.5) * 0.12)
-                let size = Float3(Float(s * 1.25), Float(s * 0.72), Float(s))
-                rest("Feira / rocha \(1 + Int(dice.next() * 3.99))", p, dice.next() * 6.28, size, tone: Self.earth[Int(dice.next() * 3.99)], lift: -s * 0.1, far: 90)
-                x += s * (0.95 + 0.7 * dice.next())
+                let size = Float3(Float(s * 1.45), Float(s * 0.56), Float(s * 1.05))
+                rest("Feira / rocha \(1 + Int(dice.next() * 3.99))", p, dice.next() * 6.28, size, tone: Self.earth[Int(dice.next() * 3.99)], lift: -s * 0.2, far: 90)
+                x += s * (0.8 + 0.5 * dice.next())
             }
         }
         for _ in 0..<150 {
@@ -223,33 +223,44 @@ final class Sparrows {
         }
     }
 
-    private static let back = colorBytes(0x8c6a48), wing = colorBytes(0x5e4632), belly = colorBytes(0xc8b89c), crown = colorBytes(0x76604c), beak = colorBytes(0x3a3028)
-    var cords: [CordSegment] {
-        var out: [CordSegment] = []
+    /// Rounded pieces of cork, stretched into a body, a head, wings and a tail.
+    private static let round = "Pesca / Flutuadores de cortiça"
+    var goods: [StageGood] {
+        var out: [StageGood] = []
         for b in birds {
-            let f = Vec2(sin(b.heading), -cos(b.heading)), isFlying = b.way < 1
+            let isFlying = b.way < 1, t = b.peck.truncatingRemainder(dividingBy: 2.3)
             // Down to the seed and up again, twice in a row.
-            let t = b.peck.truncatingRemainder(dividingBy: 2.3), dip = isFlying || b.isAway || t > 0.9 ? 0 : max(0, sin(t / 0.9 * 4 * .pi)) * 0.9, stand = isFlying ? 0.0 : 0.032
-            func p(_ ahead: Double, _ up: Double, _ aside: Double = 0) -> Point3 {
-                let a = ahead * cos(dip) + (up - 0.02) * sin(dip), u = (up - 0.02) * cos(dip) - ahead * sin(dip) + 0.02
-                return Point3(x: b.at.x + f.x * a - f.z * aside, y: b.at.y + stand + u, z: b.at.z + f.z * a + f.x * aside)
+            let dip = isFlying || b.isAway || t > 0.9 ? 0 : max(0, sin(t / 0.9 * 4 * .pi)) * 0.85
+            let turn = Rotation3(yaw: -b.heading), tilt = turn * .aroundX(0.28 - dip), hip = Point3(x: b.at.x, y: b.at.y + (isFlying ? 0 : 0.034), z: b.at.z)
+            func put(_ aside: Double, _ up: Double, _ ahead: Double, _ size: (Double, Double, Double), _ tone: UInt32, _ more: Rotation3 = Rotation3()) {
+                let d = tilt.turning(Point3(x: aside, y: up, z: -ahead))
+                out.append(StageGood(Self.round, at: hip + d, tilt * more, scale: Float3(Float(size.0), Float(size.1), Float(size.2)), tone: tone))
             }
-            out.append(CordSegment(p(-0.03, 0.022), p(0.024, 0.036), 0.0235, color: Self.back))
-            out.append(CordSegment(p(-0.012, 0.012), p(0.026, 0.024), 0.0205, color: Self.belly))
-            out.append(CordSegment(p(0.044, 0.062), p(0.05, 0.063), 0.0155, color: Self.crown))
-            out.append(CordSegment(p(0.062, 0.06), p(0.073, 0.057), 0.0035, color: Self.beak))
-            out.append(CordSegment(p(-0.045, 0.024), p(-0.092, 0.018), 0.0075, color: Self.wing))
+            put(0, 0.008, 0, (0.026, 0.024, 0.044), 0xb0834f)
+            put(0, 0.0, 0.008, (0.0235, 0.0215, 0.037), 0xf2e2c4)
+            put(0, 0.03, 0.045, (0.0175, 0.017, 0.0195), 0xa07850)
+            put(0, 0.024, 0.052, (0.014, 0.0125, 0.0155), 0xe6d4b4)
+            put(0, 0.027, 0.068, (0.0042, 0.004, 0.0095), 0x4a3c30)
+            put(0, 0.004, -0.066, (0.0105, 0.0035, 0.036), 0x6e5236)
             for side in [-1.0, 1.0] {
                 if isFlying {
-                    let up = 0.055 * sin(b.flap)
-                    out.append(CordSegment(p(0.012, 0.045, side * 0.02), p(0, 0.045 + up, side * 0.075), 0.0095, color: Self.wing))
-                    out.append(CordSegment(p(0, 0.045 + up, side * 0.075), p(-0.03, 0.045 + up * 1.5, side * 0.115), 0.0065, color: Self.wing))
+                    let beat = 0.75 * sin(b.flap)
+                    put(side * 0.058 * cos(beat), 0.018 + 0.058 * sin(beat), -0.004, (0.05, 0.0032, 0.021), 0x7a5a3a, .aroundZ(side * beat))
                 } else {
-                    out.append(CordSegment(p(0.012, 0.036, side * 0.019), p(-0.052, 0.024, side * 0.01), 0.0105, color: Self.wing))
-                    out.append(CordSegment(Point3(x: b.at.x - f.z * side * 0.01, y: b.at.y, z: b.at.z + f.x * side * 0.01), Point3(x: b.at.x - f.z * side * 0.008, y: b.at.y + 0.04, z: b.at.z + f.x * side * 0.008), 0.0022, color: Self.beak))
+                    put(side * 0.0235, 0.012, -0.014, (0.006, 0.0165, 0.038), 0x7a5a3a)
                 }
             }
         }
         return out
     }
+    /// The thin legs of those who stand.
+    var cords: [CordSegment] {
+        birds.filter { $0.way >= 1 }.flatMap { b in
+            [-1.0, 1.0].map { side in
+                let x = b.at.x + cos(b.heading) * side * 0.01, z = b.at.z + sin(b.heading) * side * 0.01
+                return CordSegment(Point3(x: x, y: b.at.y, z: z), Point3(x: x, y: b.at.y + 0.03, z: z), 0.0018, color: Self.leg)
+            }
+        }
+    }
+    private static let leg = colorBytes(0x5a4030)
 }
