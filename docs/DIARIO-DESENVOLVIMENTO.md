@@ -2178,3 +2178,42 @@ no simulador; app para iPhone montado sem assinatura, 165 MB sem os personagens 
 **O que ela traz:** a primeira versão do andar de gravações contínuas, a saia de linho e as missões revisadas. **Não traz:** a segunda versão do andar, a corrida de gravações, o manto e o cabelo novos.
 
 **Limites:** o simulador público roda sem Jesus e sem os quatro, que são privados. Em iPhone físico, **sem medição**: ninguém instalou o jogo num aparelho ainda. Horas e tokens: **sem medição**.
+
+## 24/12/2026 · iPhone em Swift: o manto e o cabelo de Jesus (Claude, ramo `claude/ios-roupa`)
+
+Segunda etapa da roupa, medida pelo filme do Alex, visto de costas. A saia de linho já estava feita; faltavam o manto, que era uma faixa lisa, e o cabelo, que parecia feito de cordas.
+
+**O que mudou:**
+
+- **Manto:** um pano só, tecido, do ombro esquerdo ao quadril direito, em poucas pregas fundas e desiguais, cor de ferrugem. Cobre quase toda a frente do peito e a maior parte das costas. A parte que pende balança com 9 por 7 juntas próprias.
+- **Ponta da frente:** acompanha a saia. Antes, de costas, aparecia solta e escura ao lado da mão esquerda.
+- **Cabelo:** castanho-escuro fosco, em ondas desde o alto da cabeça, até os ombros, com pontas cheias. Move-se pouco e com atraso. Rosto, barba e a linha do cabelo na testa são os aprovados.
+- **Discípulos e multidão:** sem mudança.
+
+**Tentativas rejeitadas:**
+
+- Pregas iguais e paralelas no manto (viravam listras) e um tom marrom demais.
+- Cortar a saia sob o manto para economizar triângulos: abria um buraco quando o pano se movia. Ela agora é inteira, e um teste confere.
+- Cantos da túnica presos ao manto: retalhos saíam pela axila direita. A oficina agora recusa uma malha assim.
+- Cabelo com 64 fios soltos (pontas ralas), com topo liso (touca brilhante), com a risca funda (a cabeça parecia um coração) e com pontas enroladas (pareciam canos).
+- Prender mais o manto ao braço esquerdo: não tirou os retalhos do ombro. O que resolveu foi afundar a manga sob a beira.
+- Um ensaio meu mediu a fila errada da barra (a 8, e não a 9); os números dele foram descartados.
+- Juntei primeiro a ponta de `claude/ios-movimento`, com a corrida inacabada, em vez do andar pronto (`fd559d2`). Refeito.
+
+**Custo neste PC,** as três malhas medidas no mesmo momento, correndo: 0,20 ms por quadro antes da troca, 0,43 com a saia, 0,48 com o manto. O limite combinado é 0,60. O pano dos discípulos ficou em 0,17 ms.
+Perto da câmera ele tem 62.675 triângulos (limite 65 mil); no tamanho médio, 18.318; de longe, 5.364.
+
+**Verificação neste PC:** suíte completa, 123 classes, 660 aprovados, nenhum reprovado; 6 testes só rodam a pedido. Filmes de costas, de lado e de frente, andando e correndo, mais freio, meia volta, burrico e cama, vistos ao lado
+da referência. Testes novos: saia inteira sob o manto; ponta da frente que não aparece de costas ao andar e correr (na malha antiga aparecia em 133 de 240 quadros, agora em nenhum).
+Mudou a regra de um teste: `ClothStopTests` compara a altura do manto em cada ponta, e não só no ponto mais alto. Os limites da saia são os mesmos.
+
+**O que ainda não está bom:**
+
+- **Manga esquerda rasgada:** quando ele levanta o braço esquerdo (entrar na água, pular um muro, subir a escada), aparece por trás um furo de beira irregular na axila, que a faixa antiga escondia, e a túnica fura o manto no ombro. Andando,
+  correndo, montado e deitado não se vê. Some com as mangas novas, a próxima etapa.
+- **Joelho pela saia** em um momento, ao sair da escada. Não depende dos números do pano.
+- No mergulho de cabeça as pernas ficam nuas (já conhecido).
+- Correndo, a saia ainda faz um arco à frente dos joelhos e entra entre as pernas. As mangas continuam estreitas.
+- Na meia volta, a ponta da frente se solta por um instante, até 5 cm.
+
+**Limites:** visto na prévia deste PC; não foi aberto no Xcode, no Mac nem num iPhone. Horas e tokens: **sem medição**.
