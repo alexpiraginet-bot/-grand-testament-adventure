@@ -453,7 +453,7 @@ final class ClothSheetTests: XCTestCase {
         }
     }
     /// What that takes on the PC of the workshop when nobody else is at work, ms.
-    private static let yard = 0.100
+    private static let yard = 0.050
 
     /// All his own cloth and hair at a run, worked a second time on the body that has just moved: 0.6 ms of a frame is what he may take.
     /// Other programs slow the processor down, but the yardstick as much as the cloth, and the middle one of many runs counts.

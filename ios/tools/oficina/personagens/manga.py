@@ -127,9 +127,10 @@ def sew(source, target, level, pictures, end='webp'):
     def cell(X): t, y, r = cap(X); return np.clip(((H.hi - y) / (H.hi - H.lo) * H.H).astype(int), 0, H.H - 1), ((t + np.pi) / (2 * np.pi) * H.W).astype(int) % H.W, r
     depth = np.where(cover, 99, 0)
     for k in range(1, 14): edge = np.min([np.roll(depth, *a) for a in ((1, 0), (-1, 0), (1, 1), (-1, 1))], 0); depth = np.where((depth == 99) & (edge < 99), k, depth)
+    coarse = dict(perto=0, medio=.008, longe=.014)[level]                # the longer a face, the farther its middle is from the cloth that its corners follow
     def under(X, W, room, reach=.05):
         """Cloth under the mantle: below it by so much, and moved by what moves the mantle there."""
-        i, j, rr = cell(X); c, w = closest(X, PS[lies], 8, .02); gap = np.linalg.norm(X - (PS[lies][c] * w[..., None]).sum(1), axis=1); k = ease(depth[i, j], 1, 10) * (1 - ease(gap, reach, 2 * reach)); hit = cover[i, j] & (rr > least[i, j] - room) & (rr < least[i, j] + .06); t, y, _ = cap(X); Y = X.copy(); Y[hit] = place(t[hit], y[hit], (least[i, j] - room)[hit]); return Y, W * (1 - k[:, None]) + (old[lies][c] * w[..., None]).sum(1) @ np.eye(M, W.shape[1]) * k[:, None], k
+        i, j, rr = cell(X); c, w = closest(X, PS[lies], 8, .02); gap = np.linalg.norm(X - (PS[lies][c] * w[..., None]).sum(1), axis=1); room = room + coarse; k = ease(depth[i, j], 1, 10) * (1 - ease(gap, reach, 2 * reach)); hit = cover[i, j] & (rr > least[i, j] - room) & (rr < least[i, j] + .06); t, y, _ = cap(X); Y = X.copy(); Y[hit] = place(t[hit], y[hit], (least[i, j] - room)[hit]); return Y, W * (1 - k[:, None]) + (old[lies][c] * w[..., None]).sum(1) @ np.eye(M, W.shape[1]) * k[:, None], k
     shoulder = np.unique(F[trunk & (P[F][:, :, 1].min(1) > 1.12)])
 
     pieces = Pieces(); full = figura.grown(body, extra); bonesR = full.bones(full.rest()); bonesS = full.bones({**{i: (q['t'], q['r'], q['s']) for i, q in enumerate(full.nodes)}, **body.standing('walk')}); turn = np.einsum('kij,kjl->kil', bonesS, np.linalg.inv(bonesR))
@@ -154,7 +155,7 @@ def sew(source, target, level, pictures, end='webp'):
         # Its beginning goes with what lies there: on the left under the mantle, on the right on the old shoulder.
         far = Q.reshape(-1) < .10; ground = lies if n == 0 else shoulder; X_ = X.reshape(-1, 3); near, w = closest(X_[far], P[ground], 8, .03); held = (old[ground][near] * w[..., None]).sum(1); held = np.concatenate([held, np.zeros((len(held), len(extra)))], 1); held /= held.sum(1, keepdims=True); k = ease(Q.reshape(-1)[far], .050, .10)[:, None]; W[far] = W[far] * k + held * (1 - k)
         if n == 0:
-            Y, m = standing(X_, W); i, j, rr = cell(Y); room = .014 + .022 * ease(Q.reshape(-1), .03, .09); deep = far & (least[i, j] < 9) & (rr > least[i, j] - room); t, y, _ = cap(Y); Y[deep] = place(t[deep], y[deep], (least[i, j] - room)[deep]); X_ = backed(Y, m); X = X_.reshape(X.shape); print('  manga sob o manto', int(deep.sum()), 'cantos')
+            Y, m = standing(X_, W); i, j, rr = cell(Y); room = .014 + coarse + .022 * ease(Q.reshape(-1), .03, .09); deep = far & (least[i, j] < 9) & (rr > least[i, j] - room); t, y, _ = cap(Y); Y[deep] = place(t[deep], y[deep], (least[i, j] - room)[deep]); X_ = backed(Y, m); X = X_.reshape(X.shape); print('  manga sob o manto', int(deep.sum()), 'cantos')
         G = strip(around + 1, len(s)); uv = on(SLEEVE, (A / np.pi + 1) / 2, (Q + .03) / (END + .03), S); g = W.reshape(*A.shape, -1); pieces.add(X, normal, uv, W, G)
         # The cuff is turned in, and a hand's breadth of the inner side is lit: one looks into it.
         a, b = X[:, -1], normal[:, -1]; t = figura.unit(X[:, -1] - X[:, -2]); c = arm.axis(np.full(around + 1, END))[0]; rows = [(a, b), (a - b * .0030 + t * .0010, t - b * .2), (a - b * .0052 - t * .004, -b)] + ([(tube(aa, np.full(around + 1, END - .045)) - b * .0075, -b)] if level != 'longe' else [])
@@ -177,9 +178,17 @@ def sew(source, target, level, pictures, end='webp'):
     P1, N1, J1_, W1 = fig.P.copy(), fig.N.copy(), keptJ.copy(), fig.W.copy(); whole = great & (UV[F][:, :, 0].min(1) > manta.SASH[0] / 4096 - 1e-6) & (UV[F][:, :, 0].max(1) < manta.SASH[1] / 4096 + 1e-6) & (C[:, 1] > 1.12); own = np.unique(F[(~woven & ~gone & (hand[F].max(1) < .1) & (C[:, 1] > 1.0) & (C[:, 1] < 1.62)) | whole]); Y, W, k = under(PS[own], old[own], .014); own, Y, W = own[k > 0], Y[k > 0], W[k > 0]; J1_[own], W1[own] = four(W); m = np.linalg.inv(np.einsum('vk,vkij->vij', W1[own], bonesS[J1_[own]]))
     P1[own] = np.einsum('vij,vj->vi', m[:, :3, :3], Y - [0, lift, 0]) + m[:, :3, 3]; N1[own] = np.einsum('vij,vj->vi', m[:, :3, :3], NS[own]); print('  túnica velha sob o manto', len(own), 'cantos')
 
+    # What was sewn under the mantle with it is the same shirt, and gets the same linen.
+    shirt = whole.copy(); sash = great & ~wool & (UV[F][:, :, 0].min(1) > manta.SASH[0] / 4096 - 1e-6) & (UV[F][:, :, 0].max(1) < manta.SASH[1] / 4096 + 1e-6)
+    while True:
+        on_ = np.zeros(len(P), bool); on_[F[shirt]] = True; more = sash & on_[F].any(1)
+        if (more == shirt).all(): break
+        shirt = more
+    own = np.unique(F[shirt]); q = UV[own]; q = (q - q.min(0)) / np.ptp(q, axis=0); print('  camisa sob o manto', int(shirt.sum()), 'faces', C[shirt, 1].min().round(2), C[shirt, 1].max().round(2)); UV = UV.copy(); UV[own] = on(SHIRT, q[:, 1], 1 - q[:, 0], S); ours = np.zeros(len(P), bool); ours[own] = True
+
     # Into the space of the file.
     m = np.linalg.inv(np.einsum('vk,vkij->vij', WN, bonesR[JN])); PN = np.einsum('vij,vj->vi', m[:, :3, :3], XX) + m[:, :3, 3]; NN = figura.unit(np.einsum('vij,vj->vi', m[:, :3, :3], NN))
-    F1 = F[~gone]; used = np.unique(F1); to = np.full(len(P), -1); to[used] = np.arange(len(used)); F1 = to[F1]; J1 = J1_[used]; J1 = np.where(J1 < 0, body.slot('Spine2'), J1); UV1 = UV[used]; below = UV1[:, 1] > line - 1e-6
+    F1 = F[~gone]; used = np.unique(F1); to = np.full(len(P), -1); to[used] = np.arange(len(used)); F1 = to[F1]; J1 = J1_[used]; J1 = np.where(J1 < 0, body.slot('Spine2'), J1); UV1 = UV[used]; below = (UV1[:, 1] > line - 1e-6) | ours[used]
     own = ~below[F1].any(1); room = int(np.floor(512 * (1 - UNDER))) - 1; moved, copies = linho.packed(UV1, F1[own], room=room); UV2 = np.where(below[:, None], UV1, moved); out = []; low = int(round(S * linho.STRIP)) + int(round(S * manta.STRIP))
     for old_, new, fill, quality in zip(maps, painted(linen, flesh), ((200, 178, 150), (128, 128, 255), (255, 220, 0)), (95, 97, 92)):
         b = linho.moved(old_, copies, fill); b[S - low:] = old_[S - low:]; k = 4096 // S; tall = int(round(S * STRIP)); q = new if k == 1 else new[:tall * k].reshape(tall, k, S, k, 3).astype(float).mean((1, 3)).round().astype(np.uint8); b[S - low - tall:S - low] = q; out.append(pictures.webp(b, quality) if end == 'webp' else pictures.png(b))
