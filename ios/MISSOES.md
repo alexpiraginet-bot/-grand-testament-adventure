@@ -209,6 +209,8 @@ um metro de uma lâmpada acesa. Não acrescente brilho, faísca ou raio.
 - **Passo mais lento**: quem leva alguém pela mão anda devagar; se correr, solta.
 - **Água que sustenta**: `game.lakeHold = .yes` só enquanto o texto pede, e `.untilLand` no fim. **Barco da cena**: `game.ride?.others.put(id, at:heading:)`
   e a tripulação como `Errand` com `isAboard`. Exemplo: `WalkingOnTheLake.swift`. Os remos passam pela palma (`body.points.oars`), não pelo pulso.
+- **Pão nas mãos dele**: o gesto `partir` já traz o pão, inteiro e depois em duas metades. Numa oração, a cena põe `game.care.hasBread = true`
+  enquanto `care.isActive`, e há um pão em cada palma. Exemplo: `LoavesOnTheGrass.swift`; o desenho é de `Stage/BreadInHands.swift`.
 - **Animais de quem acampa**: `animals(.donkey, "lugar")`, longe das casas.
 - **Uma lâmpada de cena** aparece de longe à noite, ao ar livre.
 

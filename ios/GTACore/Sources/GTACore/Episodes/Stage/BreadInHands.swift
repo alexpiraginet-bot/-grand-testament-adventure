@@ -68,7 +68,7 @@ public struct LoafMesh: Sendable {
         let parts = 26
         func edge(_ i: Int, up: Float) -> Float3 {
             let z = (Float(i) / Float(parts) * 2 - 1) * Self.radius * 0.985, f = abs(z) / Self.radius, x = Self.tear(z)
-            return Float3(x - 0.0016 * sin(up * 3 + Float(i) * 2.4), Self.height(f, x, z) * up, z)
+            return Float3(x - 0.0016 * sin(up * 3 + Float(i) * 2.4), Self.height(f, x, z) * up * 0.93, z)
         }
         for i in 0..<parts {
             for (low, high) in [(Float(0), Float(0.55)), (0.55, 1)] {
@@ -91,15 +91,16 @@ extension GameSimulation {
     public var breadInHands: [Mat4] {
         guard care.hasBread, care.weight > 0.5, let b = body?.points, b.wrists.count == 2, b.knuckles.count == 2 else { return [] }
         let turn = Rotation3(yaw: -hero.heading), across = turn.turning(Triple(1, 0, 0))
-        // On the skin, a finger thick over the bones.
-        let palms = zip(b.wrists, b.knuckles).map { Triple($0).mixed(with: Triple($1), 0.86) + Triple(0, 0.03, 0) }
+        let open = care.plan?.act == .breakBread ? smoothstep(care.progress, 0.45, 0.75) : 0
+        // On the skin, a finger thick over the bones. A half lies deeper in its hand than a loaf that both hold.
+        let palms = zip(b.wrists, b.knuckles).map { Triple($0).mixed(with: Triple($1), 0.86) + Triple(0, 0.028 - 0.012 * open, 0) }
         func half(_ side: Double, _ at: Triple, tilt: Double = 0) -> Mat4 {
             let own = turn * Rotation3.aroundZ(side * tilt) * Rotation3(yaw: side > 0 ? 0 : .pi)
             return Mat4(translation: Float3(Float(at.x), Float(at.y), Float(at.z)), rotation: own.float4, scale: Float3(1, 1, 1))
         }
         guard care.plan?.act == .breakBread else { return palms.flatMap { [half(-1, $0), half(1, $0)] } }
         // The hands come from his sides and meet under the loaf.
-        let open = smoothstep(care.progress, 0.45, 0.75), middle = palms[0].mixed(with: palms[1], 0.5)
-        return [(-1.0, palms[0]), (1.0, palms[1])].map { side, palm in half(side, middle.mixed(with: palm - across * (side * 0.05), open), tilt: 0.3 * open) }
+        let middle = palms[0].mixed(with: palms[1], 0.5)
+        return [(-1.0, palms[0]), (1.0, palms[1])].map { side, palm in half(side, middle.mixed(with: palm - across * (side * 0.05), open), tilt: 0.46 * open) }
     }
 }
