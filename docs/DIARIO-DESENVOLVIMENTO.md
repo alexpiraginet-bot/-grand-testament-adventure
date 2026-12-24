@@ -2120,3 +2120,17 @@ frente do peito, o quadril balança menos que na gravação (2,5 contra 3,6 cm),
 **Teste no aparelho:** Alex quer testar no iPhone dele. Passo a passo em `ios/TESTE-NO-IPHONE.md`, com `ios/tools/preparar-mac.sh`; **nunca executado num Mac**.
 
 **Verificação neste PC:** 122 classes, 646 aprovados, nenhum reprovado; tipos do app sem erro. **Limites:** imagens da prévia neste PC. Em iPhone físico, **sem medição**. Horas e tokens: **sem medição**.
+
+## 24/12/2026, 14h00 · iPhone em Swift: nova versão estável `2d48795`, aprovada no Mac do GitHub (Claude, ramo `claude/ios-nativo-swift-250a68`)
+
+**Resultado:** execução 51624494262, concluída com sucesso (Xcode 26.6): 122 classes, 591 testes aprovados, nenhum reprovado, 71 pulados, quase todos por falta dos corpos privados; 4 testes de toque aprovados
+no simulador; app para iPhone montado sem assinatura, 165 MB sem os personagens privados. Substitui `a529ffb` como versão estável.
+
+**Tentativas antes dela, as duas por defeito nos testes e não no jogo:**
+
+- `f5e94a1`: o teste novo do canto da banca exigia o corpo privado do André e falharia sem a pasta privada. Visto na cópia limpa neste PC; agora é pulado quando o corpo não existe.
+- `8052782` (execução 51616812348, reprovada): o compilador do Mac desistiu de uma expressão longa em `StubbornPlayer.swift`, que passava no Linux. Virou um laço simples; a busca por outras lentas não achou nenhuma nova.
+
+**O que ela traz:** a primeira versão do andar de gravações contínuas, a saia de linho e as missões revisadas. **Não traz:** a segunda versão do andar, a corrida de gravações, o manto e o cabelo novos.
+
+**Limites:** o simulador público roda sem Jesus e sem os quatro, que são privados. Em iPhone físico, **sem medição**: ninguém instalou o jogo num aparelho ainda. Horas e tokens: **sem medição**.
