@@ -2032,3 +2032,6 @@ o trecho conforme o direcional (*motion matching*, escrito por nós), e refazer 
 
 **Verificação neste PC**, commit `5926f43`: 119 classes, 627 aprovados, nenhum reprovado. Cópia limpa, sem os modelos privados: 577 aprovados, nenhum reprovado, 61 pulados.
 Tipos do app sem erro; ficam os dois avisos antigos do Metal sobre concorrência. **Limites:** imagens da prévia neste PC; em iPhone físico, **sem medição**. Horas e tokens: **sem medição**.
+
+**Mac do GitHub, commit `a529ffb`** (execução 51582639227): aprovado, 578 testes, nenhuma falha, 61 pulados; app para iPhone montado, 163 MB sem o herói; os quatro testes de toque passaram.
+É o novo ponto estável, no lugar de `59c83f4`. Ainda **sem** o andar novo.
