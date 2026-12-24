@@ -109,6 +109,10 @@ public final class StagedPerson {
     var goesHome = false
     /// How often he looked for another way from the same place.
     private var tries = 0, triedAt = Vec2(0, 0)
+    /// How long he has been on the move since he was there.
+    private var astir = 0.0, stirredAt = Vec2(0, 0)
+    /// He stands in a bench or against a board, from where no step leads on: he climbs out of it first.
+    private var climbsOut = false
     /// He cannot reach the place where he was sent.
     public private(set) var isStuck = false
 
@@ -197,6 +201,7 @@ public final class StagedPerson {
         out = nil
         (path, next, search) = ([], 0, nil)
         slow = 0
+        (astir, stirredAt) = (0, pos)
     }
     /// He is on his way, or still has to rise for it.
     public var isGoing: Bool { goal != nil }
@@ -290,7 +295,7 @@ public final class StagedPerson {
                     for _ in 0..<10 where s.result == nil { s.advance() }
                     if let found = s.result {
                         search = nil
-                        if found.points.count > 1 { path = found.points; next = 1 } else if !hasLeft, distance(pos, goal) > 12 {
+                        if found.points.count > 1 { climbsOut = tries > 0 && !isAloft && !ground.isFree(pos); path = found.points; next = climbsOut ? 0 : 1 } else if !hasLeft, distance(pos, goal) > 12 {
                             // The wide steps of a long search do not fit between things that stand close together: first he gets out of there.
                             (out, hasLeft) = (ground.open(from: pos, toward: goal), true)
                             if out == nil { isStuck = true; stop() }
@@ -298,6 +303,7 @@ public final class StagedPerson {
                     }
                 }
             }
+            if climbsOut, path.isEmpty || distance(pos, path[0]) < 0.08 { climbsOut = false }
             if next < path.count {
                 // A corner is rounded early only where nothing stands between him and the point behind it.
                 while next < path.count - 1, distance(pos, path[next]) < 0.42, isAloft || distance(pos, path[next]) < 0.1 || ground.mesh.canWalk(pos, path[next + 1]) { next += 1 }
@@ -315,8 +321,10 @@ public final class StagedPerson {
         }
         // They make room for each other before they touch.
         var push = Vec2(0, 0)
+        // Whoever is shut in among them goes through sideways.
+        let squeeze = tries < 2 ? 1 : 0.55
         for o in others where !posture.isLow {
-            let dx = pos.x - o.pos.x, dz = pos.z - o.pos.z, d = hypot(dx, dz), room = o.radius + 0.36
+            let dx = pos.x - o.pos.x, dz = pos.z - o.pos.z, d = hypot(dx, dz), room = (o.radius + 0.36) * squeeze
             if d < room && d > 1e-6 {
                 let k = (room - d) / room * 1.6
                 push = Vec2(push.x + dx / d * k, push.z + dz / d * k)
@@ -337,7 +345,7 @@ public final class StagedPerson {
         if posture.isLow || (!isMoving && hypot(velocity.x, velocity.z) < 0.04) { velocity = Vec2(0, 0) }
         var moved = 0.0
         if velocity.x != 0 || velocity.z != 0 {
-            let p = ground.move(pos, velocity.x * dt, velocity.z * dt, y)
+            let p = climbsOut ? Vec2(pos.x + velocity.x * dt, pos.z + velocity.z * dt) : ground.move(pos, velocity.x * dt, velocity.z * dt, y)
             moved = distance(p, pos)
             pos = p
         }
@@ -351,6 +359,12 @@ public final class StagedPerson {
         stride += moved * 2 * .pi / (1.03 * height / 1.73 * (1 + 0.6 * PersonActor.haste(speed)))
         // Something stands in his way: he looks for another way after a while.
         if isMoving && now < 0.18 * hypot(want.x, want.z) { slow += dt } else { slow = max(0, slow - dt * 2) }
+        // Or they push him to and fro, and he gets nowhere with all his steps.
+        if isMoving { astir += dt }
+        if astir > 3.2 {
+            if distance(pos, stirredAt) < 0.45 { slow = .infinity } else { tries = max(0, tries - 1) }
+            (astir, stirredAt) = (0, pos)
+        }
         if slow > 1.6 {
             slow = 0
             (path, next, search) = ([], 0, nil)

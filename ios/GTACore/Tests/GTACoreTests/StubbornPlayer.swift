@@ -1,0 +1,134 @@
+// Somebody who knows nothing of a mission: he reads the button, goes to the mark and presses what is offered. With him every step can
+// be tried after somebody walked off, slept, closed the game or picked something up in the middle of it.
+import Foundation
+import XCTest
+@testable import GTACore
+
+/// What happens to him in the middle of a step.
+enum Trouble: String, CaseIterable {
+    case none, leave, reopen, faraway, night, storm, loaded, impatient, asleep, roof, donkey
+}
+
+extension MissionPlayer {
+    /// The mission is still at this step.
+    func isStill(_ id: String) -> Bool { stepID == id && g.episodes?.play?.phase == .play }
+
+    /// Presses whatever the mission offers here, each time the next one. False when it offers nothing but its words.
+    private func takeAnOffer(_ turn: Int) -> Bool {
+        func own() -> GameSimulation.Action? { if case .scene(let id)? = g.target?.action, id.hasPrefix("m:"), id != "m:seguir" { return g.target?.action } else { return nil } }
+        stand()
+        var seen: [GameSimulation.Action] = []
+        for _ in 0..<10 {
+            if let a = own(), !seen.contains(a) { seen.append(a) }
+            g.switchTarget()
+            run(1.0 / 30)
+        }
+        guard !seen.isEmpty else { return false }
+        let wish = seen[turn % seen.count]
+        for _ in 0..<12 where own() != wish { g.switchTarget(); run(1.0 / 30) }
+        guard own() == wish else { return false }
+        run(1.0 / 30, action: true)
+        run(0.5)
+        run(14) { self.g.care.isActive == false }
+        return true
+    }
+    /// Turns the button until it does this.
+    private func use(_ fits: (GameSimulation.Action) -> Bool) -> Bool {
+        for _ in 0..<12 {
+            if let a = g.target?.action, fits(a) { run(1.0 / 30, action: true); run(0.6); return true }
+            g.switchTarget()
+            run(1.0 / 30)
+        }
+        return false
+    }
+
+    /// Lives the open step as a stranger would. False when it is still open after that time.
+    func fumble(seconds: Double = 120) -> Bool {
+        let id = stepID, end = g.time + seconds
+        var turn = 0, stuck = 0
+        while isStill(id), g.time < end {
+            turn += 1
+            let p = play
+            if g.care.isActive { run(0.3); continue }
+            if g.bed?.isActive == true || g.rest.isActive && !g.rest.isOwn { run(0.5, stick: Vec2(0, 1)); continue }
+            if g.animals?.trip.isActive == true { _ = use { if case .animal = $0 { return true } else { return false } }; run(1); continue }
+            if g.isAboveStreet || g.roofs.isActive, p.step.tipo != .subir { _ = use { if case .roof = $0 { return true } else { return false } }; run(2); continue }
+            if !p.choices.isEmpty { g.choose(p.choices[turn % p.choices.count].id); run(0.8); continue }
+            if takeAnOffer(turn) { continue }
+            if let ride = g.ride, ride.isActive || p.step.tipo == .navegar || p.step.tipo == .cena && g.target.map({ $0.label == "Embarcar" }) == true {
+                if !ride.isActive { if use({ if case .ride = $0 { return true } else { return false } }) { run(12) { ride.pilot.phase == .free }; continue } }
+                else if let at = p.goal {
+                    for _ in 0..<90 where isStill(id) {
+                        let left = turnBetween(ride.pilot.heading, heading(from: ride.pilot.pos, to: at))
+                        run(1.0 / 30, stick: Vec2(max(-1, min(1, left * 1.6)), abs(left) < 0.9 ? 1 : 0.15))
+                    }
+                    continue
+                }
+            }
+            let hand = g.objects?.hands
+            if p.step.tipo == .levar {
+                if hand?.carrying != true, let at = p.goal, distance(at, g.hero.pos) < 1.45 {
+                    stand()
+                    g.hero.heading = heading(from: g.hero.pos, to: at)
+                    if use({ if case .object(.take) = $0 { return true } else { return false } }) { continue }
+                } else if hand?.carrying == true, p.step.quem == nil, let at = p.goal, distance(at, g.hero.pos) < 1.3 {
+                    if use({ $0 == .object(.place) }) { run(1.5); continue }
+                }
+            } else if p.step.tipo == .cena, hand?.carrying != true, use({ if case .object(.take(let i)) = $0 { return self.g.objects![i].kind != .stone } else { return false } }) {
+                continue
+            } else if hand?.carrying == true, turn % 3 == 0, use({ $0 == .object(.place) }) { run(1); continue }
+            let before = g.hero.pos
+            // Whom he looks for he sees, and asks one after the other.
+            let sought = p.step.tipo != .procurar ? [] : ([p.step.quem!] + p.step.alvos.map(\.quem)).compactMap { p[$0] }.filter { !p.state.done.contains(String($0.name.dropFirst(p.episode.id.count + 1))) }
+            if !sought.isEmpty { let who = sought[turn % sought.count]; go(to: who.pos, within: 1.3, seconds: 25) { !self.isStill(id) }; stand(); g.hero.heading = heading(from: g.hero.pos, to: who.pos); run(0.3); _ = takeAnOffer(0) }
+            else if let at = p.goal, distance(at, before) > 0.9 { go(to: self.g.episodes?.play?.goal ?? at, within: 0.9, seconds: 3) { !self.isStill(id) } } else { run(1) { !self.isStill(id) } }
+            stuck = distance(before, g.hero.pos) < 0.4 ? stuck + 1 : 0
+            // Perhaps he stands in the way himself.
+            if stuck % 6 == 5 { let k = Double(turn) * 2.4; go(to: g.stage!.ground.standing(near: Vec2(before.x + 4 * sin(k), before.z - 4 * cos(k))), within: 0.8, seconds: 4) { !self.isStill(id) }; run(5) { !self.isStill(id) } }
+            if stuck % 4 == 3 { _ = use { if case .openDoor = $0 { return true } else { return false } } }
+        }
+        return !isStill(id)
+    }
+
+    /// Puts him somewhere else for a while. Nobody is moved but him.
+    private func away(_ seconds: Double, dx: Double = 170, dz: Double = -90) {
+        let at = g.hero.pos
+        g.put(at: g.stage!.ground.standing(near: Vec2(at.x + dx, at.z + dz)), heading: 0)
+        run(seconds)
+    }
+
+    /// The same phone, opened again. Without the trouble that cannot happen here, false.
+    func meet(_ t: Trouble) throws -> MissionPlayer? {
+        let id = play.episode.id
+        let onFoot = g.ride?.isActive != true && g.motion.standing && !g.motion.onLake
+        switch t {
+        case .none: break
+        case .leave:
+            run(1.2)
+            g.leaveEpisode()
+            if onFoot { away(3, dx: 30, dz: 25) } else { run(3) }
+            XCTAssertTrue(g.playEpisode(id, resumes: true))
+        case .reopen:
+            run(1.2)
+            g.checkpoint(now: 2)
+            return try MissionPlayer(id, memory: memory, resumes: true, region: true, isAlone: true)
+        case .faraway: run(1.2); if onFoot { away(20) } else { return nil }
+        case .night: run(1.2); g.home.set(23.2)
+        case .storm: run(1.2); g.climate.held = .squall; g.climate.jump(to: .squall)
+        case .impatient:
+            for _ in 0..<60 where g.episodes?.play?.phase == .play { if case .scene("m:seguir")? = g.target?.action { run(1.0 / 30, action: true) }; g.switchTarget(); run(0.1) }
+        case .loaded:
+            guard onFoot, play.step.tipo != .levar, let objects = g.objects else { return nil }
+            let at = g.hero.pos, h = g.hero.heading
+            _ = objects.bring(.stone, to: Vec2(at.x + 0.6 * sin(h), at.z - 0.6 * cos(h)), y: g.motion.y, but: at)
+            run(0.6)
+            guard use({ if case .object(.take) = $0 { return true } else { return false } }) else { return nil }
+        case .asleep:
+            guard onFoot else { return nil }
+            run(1.2)
+            g.episodes?.sleptOver()
+        case .roof, .donkey: return nil
+        }
+        return self
+    }
+}

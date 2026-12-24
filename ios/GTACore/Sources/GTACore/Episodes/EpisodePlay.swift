@@ -391,7 +391,8 @@ public final class EpisodePlay {
         var out: [SceneOffer] = []
         if phase == .play {
             out = scene.offers(p)
-            switch p.tipo {
+            // What his hands have done is not asked of him again while the scene still shows what comes of it.
+            if !isMet { switch p.tipo {
             case .cuidar: if let who = within(p.quem!) { out.append(offer(p.quem!, p.botao ?? Self.verb(p.gesto, p.parte), who, p.gesto)) }
             case .levantar: if let who = within(p.quem!) { out.append(offer(p.quem!, p.botao ?? "Tomar pela mão", who, .mao)) }
             case .cada:
@@ -408,7 +409,7 @@ public final class EpisodePlay {
                 }
             case .levar: if let name = p.quem, let who = self[name], let thing, game.objects?.hands.carried == thing { out.append(SceneOffer("entregar", p.botao ?? "Entregar", who, reach: 1.8, symbol: "gift.fill")) }
             default: break
-            }
+            } }
         }
         if out.isEmpty, line != nil, lineAge > 1.1 { out.append(SceneOffer("seguir", "Continuar", symbol: "forward.fill")) }
         return out
