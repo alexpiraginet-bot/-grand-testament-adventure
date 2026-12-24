@@ -126,7 +126,7 @@ import SwiftUI
                 }
                 guard let r = chosen else { return nil }
                 let s = sin(heading), c = cos(heading), x = r.pos.x + c * side[0] + s * side[1], z = r.pos.z + s * side[0] - c * side[1]
-                return CameraPose(eye: Point3(x: x, y: r.y + 1.25, z: z), target: Point3(x: r.pos.x, y: r.y + 0.9, z: r.pos.z), fov: 34)
+                return CameraPose(eye: Point3(x: x, y: r.y + (side.count > 3 ? side[3] + 0.1 : 1.25), z: z), target: Point3(x: r.pos.x, y: r.y + (side.count > 3 ? side[3] : 0.9), z: r.pos.z), fov: 34)
             }
             _ = game
         }

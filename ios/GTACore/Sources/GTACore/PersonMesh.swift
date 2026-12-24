@@ -67,8 +67,15 @@ struct PersonSleeves {
     private let bones: [[Double3]]
     private let bare: [Double]
 
-    init?(_ rig: PersonRig, _ clothes: PersonClothes?) {
-        guard let bare = clothes?.sleeve, bare.count == 2 else { return nil }
+    /// Metres of bare arm of the ten figures of the web version, read off their textures along the bones of the arm (ios/tools/oficina/mangas.py).
+    static let measured: [String: Double] = [
+        "padeira": 0.179, "pescador": 0.309, "oleiro": 0.158, "feirante": 0.296, "cordoeiro": 0.356, "tecela": 0.142, "escriba": 0.163, "viajante": 0.307, "hortela": 0.0, "anciao": 0.148,
+    ]
+
+    init?(_ rig: PersonRig, _ clothes: PersonClothes?) { self.init(rig, bare: clothes?.sleeve) }
+
+    init?(_ rig: PersonRig, bare: [Double]?) {
+        guard let bare, bare.count == 2 else { return nil }
         var side: [Int: Int] = [:], bones: [[Double3]] = []
         for (i, name) in ["Left", "Right"].enumerated() {
             for (k, j) in rig.joints.enumerated() where j.name.hasPrefix(name + "Arm") || j.name.hasPrefix(name + "ForeArm") || j.name.hasPrefix(name + "Hand") { side[k] = i }
@@ -205,9 +212,11 @@ public struct PersonMesh: Sendable {
                 at += wide ? 4 : 2
             }
             let body = part % 2 == 0, sleeves = body ? PersonSleeves(spec.rig, spec.clothes) : nil
+            // The dye of the web version has one length for all; the painter knows better.
+            let own = sleeves ?? (body ? PersonSleeves(spec.rig, bare: PersonSleeves.measured[spec.id].map { [$0, $0] }) : nil)
             out.append(PersonSurface(part: body ? .body : .face, vertices: vertices, indices: indices,
                                      dye: body ? vertices.map { dyeStrength($0, spec.rig, spec.clothes, sleeves) } : [],
-                                     cover: body ? vertices.map { dyeStrength($0, spec.rig, spec.clothes, sleeves) - bareArm($0, spec.rig, sleeves) } : []))
+                                     cover: body ? vertices.map { max(dyeStrength($0, spec.rig, spec.clothes, own), shoulder($0, spec.rig, spec.clothes)) - bareArm($0, spec.rig, own) } : []))
         }
         guard at == b.count else { throw ModelError.invalid("length of \(spec.id)") }
         return out
@@ -221,6 +230,18 @@ public struct PersonMesh: Sendable {
         }
         let x = Double(abs(v.px)) / rig.height, y = Double(v.py) / rig.height, sleeve = rig.male ? 0.682 : 0.598
         return Float(smoothstep(x, 0.135, 0.155) * (1 - smoothstep(y, sleeve - 0.03, sleeve - 0.005)) * smoothstep(y, 0.36, 0.42))
+    }
+
+    /// The cloth on the shoulders goes up to the edge of the neckline, which lies around the neck and not at one height.
+    private static func shoulder(_ v: SkinnedVertex, _ rig: PersonRig, _ clothes: PersonClothes?) -> Float {
+        guard clothes == nil, let neck = rig.joints.count > 4 ? rig.joints[4].pivot : nil else { return 0 }
+        let h = rig.height, x = Double(v.px) / h, y = Double(v.py) / h, z = Double(v.pz - Float(neck[2])) / h
+        // In front the opening lies lower than behind.
+        let away = hypot(x, 0.9 * z) + 0.25 * max(0, neck[1] / h - 0.012 - y)
+        let place = smoothstep(away, 0.052, 0.064) * smoothstep(y, 0.77, 0.79) * (1 - smoothstep(y, 0.838, 0.85))
+        // Hair and veil lie on the shoulders of the women behind.
+        let veil = rig.male ? 1 : smoothstep(z, -0.03, -0.005)
+        return Float(place * veil)
     }
 
     static func dyeStrength(_ v: SkinnedVertex, _ rig: PersonRig, _ clothes: PersonClothes? = nil, _ own: PersonSleeves? = nil) -> Float {
