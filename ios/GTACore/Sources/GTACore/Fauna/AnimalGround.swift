@@ -58,7 +58,8 @@ public final class AnimalGround {
             let a = max(0, u), e = max(0, v)
             if a * a + e * e < r * r { return true }
         }
-        return false
+        // `obstacles` are those of the village; of the towns around the lake and beyond the walls themselves are asked.
+        return physics.terrain.region != nil && max(abs(x), abs(z)) > physics.terrain.size / 2 && physics.blocked(x, z, radius: min(1, r + Self.padding))
     }
 
     /// A trunk within `r` metres, however many they are.

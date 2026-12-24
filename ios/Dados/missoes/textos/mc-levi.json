@@ -1,0 +1,14 @@
+{
+ "id": "mc-levi",
+ "ref_pt": "Marcos 2:13–17",
+ "versiculos": {
+  "Mark.2.13": "Jesus voltou a sair para o mar; toda a multidão veio até ele, e ele os ensinava.",
+  "Mark.2.14": "E enquanto passava, ele viu Levi, filho de Alfeu, sentado no posto de coleta de impostos, e disse-lhe: Segue-me. Então Levi se levantou e o seguiu.",
+  "Mark.2.15": "E aconteceu que enquanto estava sentado à mesa na casa dele, muitos publicanos e pecadores também estavam assentados à mesa com Jesus e os seus discípulos; porque eram muitos, e o haviam seguido.",
+  "Mark.2.16": "Quando os escribas e os fariseus o viram comer com os publicanos e pecadores, disseram a seus discípulos: Por que é que ele come e bebe com os publicanos e os pecadores?",
+  "Mark.2.17": "Jesus ouviu e lhes respondeu: Os que têm saúde não precisam de médico, mas sim os que estão doentes. Eu não vim para chamar os justos, mas sim, os pecadores, ao arrependimento."
+ },
+ "fonte_texto": "Bíblia Livre (BLIVRE), CC BY 4.0 BR",
+ "texto_sha256": "99b62593c3cc6387bbd4aa6aff11103a5c3f5bda87d6257155bdb6576e3e1231",
+ "alteracao": "colchetes da BLIVRE retirados e espaços junto à pontuação acertados; as palavras ficam"
+}

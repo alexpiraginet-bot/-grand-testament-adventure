@@ -1,0 +1,16 @@
+{
+ "id": "mc-tempestade",
+ "ref_pt": "Marcos 4:35–41",
+ "versiculos": {
+  "Mark.4.35": "Naquele dia, chegando o entardecer, disse-lhes: Passemos para o outro lado.",
+  "Mark.4.36": "Então despediram a multidão, e o levaram consigo assim como estava no barco; mas havia também outros barquinhos com ele.",
+  "Mark.4.37": "E levantou-se uma grande tempestade de vento; as ondas atingiam por cima do barco, de maneira que já se enchia.",
+  "Mark.4.38": "Jesus estava na popa dormindo sobre uma almofada. Então despertaram-no, e disseram-lhe: Mestre, não te importas que pereçamos?",
+  "Mark.4.39": "Então ele se levantou, repreendeu o vento, e disse ao mar: Cala-te, aquieta-te! E o vento se aquietou, e fez-se grande bonança.",
+  "Mark.4.40": "E perguntou-lhes: Por que sois tão covardes? Como não tendes fé?",
+  "Mark.4.41": "E ficaram muito atemorizados, e diziam uns aos outros: Quem é este, que até o vento e o mar lhe obedecem?"
+ },
+ "fonte_texto": "Bíblia Livre (BLIVRE), CC BY 4.0 BR",
+ "texto_sha256": "99b62593c3cc6387bbd4aa6aff11103a5c3f5bda87d6257155bdb6576e3e1231",
+ "alteracao": "colchetes da BLIVRE retirados e espaços junto à pontuação acertados; as palavras ficam"
+}

@@ -12,6 +12,13 @@ struct HUDView: View {
 
     private func play(_ hud: HUDState, _ layout: PanelLayout) -> some View {
         ZStack {
+            if hud.isAsleep { NightView(veil: hud.veil, hour: hud.night, day: hud.day) } else { awake(hud, layout) }
+        }
+        .foregroundStyle(.white)
+    }
+
+    private func awake(_ hud: HUDState, _ layout: PanelLayout) -> some View {
+        ZStack {
             VStack(spacing: 8) {
                 if !hud.objective.isEmpty {
                     MissionBanner(hud: hud).frame(maxWidth: layout.bannerWidth(hasHaste: hud.canHaste), alignment: .leading)
@@ -20,7 +27,7 @@ struct HUDView: View {
                     // The first line belongs to the menu.
                     Spacer().frame(height: PanelLayout.small)
                 }
-                if hud.isOpening { OpeningTitle(title: model.episodeTitle, reference: model.episodeReference).padding(.top, 10).transition(.opacity) }
+                if hud.isOpening { OpeningTitle(title: hud.title, reference: hud.reference).padding(.top, 10).transition(.opacity) }
                 if !hud.found.isEmpty { found(hud.found) }
                 if !hud.narrative.isEmpty { Caption(hud.narrative, source: "Narrativa do jogo") }
                 if !hud.house.isEmpty { household(hud) }
@@ -52,7 +59,6 @@ struct HUDView: View {
             corner(hud).padding(PanelLayout.margin)
             buttons(hud).padding(PanelLayout.margin)
         }
-        .foregroundStyle(.white)
     }
 
     @ViewBuilder private func speech(_ hud: HUDState) -> some View {
@@ -124,6 +130,7 @@ struct HUDView: View {
     private func buttons(_ hud: HUDState) -> some View {
         VStack(alignment: .trailing, spacing: PanelLayout.gap) {
             Spacer()
+            if !hud.choices.isEmpty { ChoiceList(choices: hud.choices, choose: model.choose) }
             if let action = hud.action {
                 RoundButton(action, symbol: hud.actionSymbol, id: "acao", press: {})
                     .accessibilityAction { model.act() }

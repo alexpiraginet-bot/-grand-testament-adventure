@@ -20,6 +20,8 @@ struct FrameState {
     var roof: Dwelling?
     var isCovered = false
     var life: Household
+    /// His bed, when his house is there.
+    var bed: BedRest?
     var work: Handwork?
     var net: NetPicture?
     var boats: BoatPicture
@@ -28,6 +30,14 @@ struct FrameState {
     var animals: [AnimalPicture]
     /// Those who were called or are at their nets, and the nets, the boat and the water around them.
     var friends: [Disciple] = [], calling: Calling.Picture?
+    /// The people of a mission, with the cords of what they carry.
+    var stage = StagePicture()
+    /// The halves of the loaf in his hands.
+    var bread: [Mat4] = []
+    /// The light of the moment in which he heals: where, and how strong, 0...1.
+    var grace: (at: Point3, strength: Double)?
+    /// How little the eyes see through which the player looks, 0...1.
+    var haze = 0.0
     /// The winch of the well while he works there.
     var winch: WellDraw.Rig?
     /// The lever of the mill that he holds.
@@ -37,6 +47,12 @@ struct FrameState {
     var cargo: [(boat: CargoBoat, pose: BoatPose)] = []
     var ride: BoatRide?
     var sail: VoyageSail?
+
+    /// The middle of what is drawn finely: he, or what the camera shows while it looks at something far away from him.
+    var middle: Vec2 {
+        let at = Vec2(hero.position.x, hero.position.z)
+        return hypot(camera.eye.x - at.x, camera.eye.z - at.z) > 40 ? Vec2(camera.target.x, camera.target.z) : at
+    }
 }
 
 @MainActor final class Renderer: NSObject, MTKViewDelegate {
@@ -64,9 +80,11 @@ struct FrameState {
     private var foam: [(count: Int, light: SIMD4<Float>)] = []
     private let living: LivingBodies, well: WellView
     private let region: RegionView?
-    private let houses: HouseView
+    private let houses: HouseView, bed: BedView?
     private let meadow: MeadowView
     private let plants: PlantView
+    private let gloom: GloomView
+    private var glooms: [Gloom] = []
     private let soft: SoftView
     private var hulls: HullView
     /// The moving things of the piers, in the buffer of `moved`, and the sail with the place of its instance there.
@@ -107,7 +125,7 @@ struct FrameState {
         shore = LakeShore(assets.terrain)
         coverPipeline = try make.scene("coverVertex", "coverFragment")
         haloPipeline = try make.scene("haloVertex", "haloFragment", blend: true, add: true)
-        cordPipeline = try make.scene("cordVertex", "basketFragment")
+        cordPipeline = try make.scene("cordVertex", "cordFragment")
         cordShadow = try make.shadow("cordShadow")
         ripplePipeline = try make.scene("rippleVertex", "rippleFragment", blend: true)
         wakePipeline = try make.scene("wakeVertex", "wakeFragment", blend: true)
@@ -136,8 +154,10 @@ struct FrameState {
 
         meadow = try MeadowView(make, assets.settings)
         plants = try PlantView(make, assets.settings, assets.planted, device: assets.device)
+        gloom = try GloomView(make)
         houses = HouseView(assets.houses, device: device, look: .init(scene: try make.scene("houseVertex", "houseFragment"), mirror: try make.mirror("houseVertex", "houseFragment"),
                                                                       shadow: try make.shadow("houseShadow")), frames: Screen.inFlight)
+        bed = BedView(assets.home, hero: assets.hero?.model, device: device)
         hulls = try HullView(device: device, look: .init(scene: make.scene("hullVertex", "houseFragment"), mirror: make.mirror("hullVertex", "houseFragment"), shadow: make.shadow("hullShadow")))
         soft = SoftView(assets.soft, look: .init(
             cloth: try make.scene("softVertex", "sceneryFragment"), net: try make.scene("softVertex", "sceneryFragment", cutout: true),
@@ -164,7 +184,8 @@ struct FrameState {
         writeCover(to: buffer)
         write(state)
         writeMoved(state, to: buffer)
-        houses.follow(Vec2(state.hero.position.x, state.hero.position.z))
+        houses.follow(Vec2(state.hero.position.x, state.hero.position.z), hatch: state.stage.hatch)
+        if let made = bed?.update(state) { houses.blanket = made }
         hulls.follow(Shipwright.inSight(state.boats, landed: state.calling?.boat, cargo: state.cargo, beached: assets.beached, hero: Vec2(state.hero.position.x, state.hero.position.z), detail: settings.detail))
         soft.pose(Vec2(state.hero.position.x, state.hero.position.z), eye: state.camera.eye, detail: settings.detail, air: state.air, cast: state.calling?.cast)
         if let open = state.region { region?.follow(open, hero: Vec2(state.hero.position.x, state.hero.position.z), eye: state.camera.eye, detail: settings.detail, index: index) }
@@ -179,7 +200,7 @@ struct FrameState {
         drawShadows(commands, buffer, shade, uniforms, near, doors: doors)
         if mirror != nil { drawMirror(commands, buffer, uniforms, targets, near, doors: doors) }
         drawScene(commands, buffer, uniforms, targets, near, doors: doors)
-        screen.finish(commands, targets, lens: uniforms.lens, film: SIMD2(state.light.sky.x + 0.55 * state.light.sky.y, state.light.sky.z), in: view)
+        screen.finish(commands, targets, lens: uniforms.lens, film: SIMD3(state.light.sky.x + 0.55 * state.light.sky.y, state.light.sky.z, Float(state.haze)), in: view)
     }
 
     // MARK: Frame data
@@ -222,12 +243,30 @@ struct FrameState {
         u.fog = light(tinted(0x9daab9, day.haze, first.haze, 1), mirror.map { $0.street > 0 ? 2 + $0.street : 1 } ?? 0)
         u.sky = light(day.sky, Float(mirror?.height ?? 0))
         u.water = light(day.water, settings.mirrorScale > 0 ? 1 : 0)
+        (u.noon, u.dusk, u.moon) = (light(day.noon, 0), light(day.dusk, day.dawn), light(day.moon, 0))
         let place = Vec2(s.hero.position.x, s.hero.position.z), glow = Hearths.glow(day, time: s.time)
         u.glow = light(glow, 0)
-        halos = assets.hearths.pierHalos(glow.z, hero: place)
-        if let fire = assets.hearths.light(s.life, hero: place, time: s.time) {
+        halos = assets.hearths.pierHalos(glow.z, hero: place) + assets.hearths.farHalos(glow.z, s.stage.lamps, eye: Vec2(s.camera.eye.x, s.camera.eye.z))
+        let fire = assets.hearths.light(s.life, hero: s.middle, time: s.time, stands: s.stage.lamps)
+        if let fire {
             u.lamp = light(fire.at, fire.strength)
             halos.append(fire.halo)
+        }
+        let blaze = assets.hearths.blaze(s.life, s.stage.lamps, hero: place, time: s.time)
+        if let blaze {
+            u.blaze = light(blaze.at, blaze.strength)
+            halos.append(blaze.halo)
+        }
+        halos += assets.hearths.fires(s.stage.lamps, hero: place, time: s.time)
+        if let grace = s.grace, grace.strength > 0.004 {
+            // Soft, from above both of them, so that it lies on the faces as on the hands and burns on neither. By day it is hardly
+            // seen, and close to a lamp that burns there is no need of it.
+            let at: Float3 = grace.at.float3
+            var away = 9.0
+            for flame: Float3? in [fire?.at, blaze?.at] {
+                if let flame { away = min(away, hypot(Double(flame.x - at.x), Double(flame.z - at.z))) }
+            }
+            u.grace = light(at + Float3(0, 0.78, 0), Float(1.15 * grace.strength * smoothstep(away, 1.2, 2.8)))
         }
         let soil = assets.soil
         u.soil = Float4(Float(soil.x), Float(soil.z), Float(soil.width), Float(soil.depth))
@@ -240,6 +279,12 @@ struct FrameState {
             let plan = home.plan, slabs = home.roofs.map { solid(plan, $0) }
             u.yard = Float4(Float(plan.x), Float(plan.z), Float(plan.w / 2), Float(plan.d / 2))
             u.eaves.z = Float(plan.y)
+            if let door = home.doorway(for: place) {
+                // The sky over the yard, and its walls in the sun.
+                // The first sun comes in low and reaches the bed.
+                u.doorway = light(door.float3, 1.9 * (1 + 1.3 * day.dawn * day.sky.y))
+                u.daylight = (u.skyLight + u.groundLight) * 0.5 + u.sunColor * (0.12 * max(0.2, day.direction.y))
+            }
             if let o = slabs.first {
                 u.roof = Float4(Float(o.x), Float(o.z), Float(o.hx), Float(o.hz))
                 (u.eaves.x, u.eaves.w) = (Float(o.bottom), Float(o.top))
@@ -289,8 +334,9 @@ struct FrameState {
 
     private func write(_ s: FrameState) {
         let street = s.people, crew = s.crew, yards = s.region?.yards
-        people.write((s.calling?.people ?? []) + (crew?.drawn ?? []) + (yards?.people ?? []) + street.drawn, frame: index) { id in
-            if let joints = s.calling?.joints[id] { return joints }
+        let all = s.stage.people + (s.calling?.people ?? []) + (crew?.drawn ?? []) + (yards?.people ?? []) + street.drawn
+        people.write(all.clear(of: s.camera), bread: s.bread, frame: index) { id in
+            if let joints = s.stage.joints[id] ?? s.calling?.joints[id] { return joints }
             return (id < 0 ? crew?.joints(of: id) : id >= LakeQuays.firstPerson ? yards?.joints(of: id) : street.joints(of: id)) ?? []
         }
     }
@@ -299,7 +345,7 @@ struct FrameState {
         assets.village.rewrite((assets.loose.follow(s.objects.takeChanges(), s.objects) + well.follow(s, frame: index)).map { ($0.index, $0.instance) })
         let now = assets.loose.drawn(s.objects, hero: Vec2(s.hero.position.x, s.hero.position.z), detail: settings.detail, limit: Self.maxMoved)
         let hero = Vec2(s.hero.position.x, s.hero.position.z)
-        let homes = assets.hearths.drawn(s.life, hero: hero, time: s.time, range: 39 * settings.detail, limit: Self.maxMoved - now.instances.count, lever: s.lever)
+        let homes = assets.hearths.drawn(s.life, hero: s.middle, time: s.time, range: 39 * settings.detail, limit: Self.maxMoved - now.instances.count, lever: s.lever, stands: s.stage.lamps, goods: s.stage.goods)
         var all = now.instances + homes.instances
         moved = now.runs + homes.runs.map { $0.after(now.instances.count) }
         if let work = s.work, let shapes = assets.crafts {
@@ -307,7 +353,7 @@ struct FrameState {
             moved += crafts.runs.map { $0.after(all.count) }
             all += crafts.instances
         }
-        let boats = assets.boats.drawn(s.boats, landed: s.calling?.boat, hero: hero, detail: settings.detail, limit: Self.maxMoved - all.count)
+        let boats = assets.boats.drawn(s.boats, landed: s.calling?.boat, hero: s.middle, detail: settings.detail, limit: Self.maxMoved - all.count)
         moved += boats.runs.map { $0.after(all.count) }
         all += boats.instances
         var beach = s.shore
@@ -337,7 +383,10 @@ struct FrameState {
         }
         all.withUnsafeBytes { if $0.count > 0 { memcpy(buffer.contents() + Self.movedOffset, $0.baseAddress!, $0.count) } }
         ripples = s.net?.ripples
-        let net = ((s.net?.cords ?? []) + (s.calling?.nets ?? []) + s.boats.ropes + (s.sail?.sheets ?? [])).prefix(Self.maxCords)
+        glooms = s.stage.glooms
+        var lines = s.stage.cords
+        for more in [s.net?.cords, s.calling?.nets, s.boats.ropes, s.sail?.sheets] { lines += more ?? [] }
+        let net = lines.prefix(Self.maxCords)
         let light = SIMD4<Float>(repeating: Float(s.boats.light)), tint = s.shore.tint
         foam.removeAll(keepingCapacity: true)
         var room = Self.maxWake
@@ -631,6 +680,7 @@ struct FrameState {
             e.setVertexBytes(ripples, length: ripples.count * MemoryLayout<WaterRipple>.stride, index: 2)
             e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 54 * 6, instanceCount: ripples.count)
         }
+        gloom.draw(e, glooms, visible: volume.shows)
         if !halos.isEmpty {
             e.setCullMode(.none)
             e.setRenderPipelineState(haloPipeline)

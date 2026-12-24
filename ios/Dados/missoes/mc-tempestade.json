@@ -1,0 +1,135 @@
+{
+  "id": "mc-tempestade",
+  "titulo": "A travessia da tarde",
+  "ref": "Marcos 4:35-41",
+  "lugar": "Mar da Galileia",
+  "resumo": "No fim de um dia inteiro ensinando, um barco sai para a outra margem. O vento desce das colinas, e ele dorme na popa.",
+  "ordem": 9,
+  "inicio": { "x": 27.4, "z": 327.6, "rumo": 175 },
+  "hora": "sunset",
+  "tempo": "fair",
+  "lugares": {
+    "praia": [30.4, 330.2],
+    "jarro": [27.2, 332.4],
+    "remendo": [28.7, 332.7],
+    "tabuas": [24.6, 351.4],
+    "vigia": [24.95, 344.6],
+    "largo": [66, 462]
+  },
+  "abertura": [
+    { "narrativa": "O sol desce atrás do Arbel. Ele ensina na praia desde cedo, e ninguém quer ser o primeiro a ir embora." }
+  ],
+  "passos": [
+    {
+      "id": "convite",
+      "tipo": "gesto",
+      "gesto": "convite",
+      "botao": "Chamar para a outra margem",
+      "objetivo": "Chame os seus para atravessar o lago",
+      "detalhe": "O dia foi longo, e do outro lado também há gente.",
+      "segundos": 3.2,
+      "depois": [
+        { "versiculo": "Mark.4.35" }
+      ],
+      "quadro": [
+        { "grupo": "povo", "rotulo": "Morador", "quantos": 13, "elenco": 17, "em": "praia", "ordem": "roda", "raio": 2.9, "aberto": 270, "olha": "ele" },
+        { "nome": "pescador", "rotulo": "Pescador", "figura": ["estivador", "pescador"], "cor": 5, "em": "remendo", "rumo": 250, "olha": "ele" }
+      ]
+    },
+    {
+      "id": "jarro",
+      "tipo": "levar",
+      "coisa": "jarro",
+      "de": "jarro",
+      "ate": "tabuas",
+      "raio": 2.6,
+      "objetivo": "Leve o jarro vazio até o barco",
+      "detalhe": "O barco está amarrado no segundo cais.",
+      "falas": [
+        { "narrativa": "Vão sair a esta hora? Então levem este jarro. No lago, jarro não é para beber. É para tirar água de dentro do barco.", "voz": "pescador" }
+      ],
+      "depois": [
+        { "narrativa": "Sinta só: o vento parou. Quando o Arbel segura o ar assim, depois solta tudo de uma vez.", "voz": "vigia" }
+      ],
+      "quadro": [
+        { "nome": "vigia", "rotulo": "Velho pescador", "figura": ["anciao"], "cor": 1, "altura": 1.64, "em": "vigia", "rumo": 270, "olha": "ele" }
+      ]
+    },
+    {
+      "id": "embarcar",
+      "tipo": "cena",
+      "objetivo": "Embarque no segundo cais",
+      "detalhe": "Os outros entram com você.",
+      "depois": [
+        { "versiculo": "Mark.4.36" }
+      ]
+    },
+    {
+      "id": "largo",
+      "tipo": "navegar",
+      "ate": "largo",
+      "raio": 18,
+      "tempo": "windy",
+      "objetivo": "Reme para o lago aberto",
+      "detalhe": "A outra margem fica a leste, longe demais para se ver a esta luz.",
+      "depois": [
+        { "narrativa": "A praia fica pequena. Em Cafarnaum acendem-se as primeiras lamparinas, uma por uma." }
+      ]
+    },
+    {
+      "id": "popa",
+      "tipo": "cena",
+      "objetivo": "Entregue os remos e descanse na popa",
+      "falas": [
+        { "narrativa": "O senhor falou o dia inteiro e nem se sentou. Dê aqui os remos. Na popa há rede seca e uma almofada.", "voz": "simao" }
+      ],
+      "depois": [
+        { "narrativa": "Ele dorme antes que o remo bata na água dez vezes." }
+      ]
+    },
+    {
+      "id": "temporal",
+      "tipo": "cena",
+      "tempo": "squall",
+      "objetivo": "Mantenha a proa contra as ondas e tire a água",
+      "falas": [
+        { "narrativa": "As colinas somem. Primeiro vem o barulho, depois o vento." }
+      ],
+      "depois": [
+        { "narrativa": "Homens que nasceram neste lago já não sabem o que fazer. Na popa, ele dorme." }
+      ]
+    },
+    {
+      "id": "acordar",
+      "tipo": "cena",
+      "tempo": "squall",
+      "objetivo": "Acorde o Mestre"
+    },
+    {
+      "id": "ordem",
+      "tipo": "cena",
+      "tempo": "squall",
+      "objetivo": "De pé, fale ao vento e ao mar",
+      "depois": [
+        { "narrativa": "Ninguém diz nada. Escuta-se a água pingar dos remos." }
+      ]
+    },
+    {
+      "id": "palavra",
+      "tipo": "cena",
+      "objetivo": "Fale aos que estão no barco",
+      "depois": [
+        { "narrativa": "Ele volta aos remos. O lago está tão liso que o barco parece parado no céu." }
+      ]
+    }
+  ],
+  "fim": {
+    "texto": "O barco é seu: reme, ou volte ao cais. O Evangelho não diz de que praia saíram nem onde o vento os alcançou. O barco do jogo tem quase o tamanho do que foi achado na lama do lago, em Ginosar, em 1986.",
+    "versiculo": "Mark.4.41",
+    "proxima": "mc-sepulcros"
+  },
+  "permanece": [
+    { "nome": "vigia", "rotulo": "Velho pescador", "figura": ["anciao"], "cor": 1, "altura": 1.64, "em": "vigia", "rumo": 200, "olha": "ele", "fala": "Eu vi do cais. Vento de temporal vai cansando aos poucos. Aquele parou no meio, como quem ouve chamar o nome." },
+    { "nome": "pescador", "rotulo": "Pescador", "figura": ["estivador", "pescador"], "cor": 5, "em": "remendo", "rumo": 200, "olha": "ele", "fala": "Meu irmão ia num dos outros barquinhos. Diz que a onda baixou com ele em cima. Deixei a almofada na popa: é sua." }
+  ]
+}

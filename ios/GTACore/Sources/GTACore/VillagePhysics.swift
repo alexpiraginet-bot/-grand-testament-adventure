@@ -107,6 +107,8 @@ public final class VillagePhysics {
     public let terrain: Terrain
     public let segments: Int
     public let homes: [Dwelling]
+    /// Rooms for many people, with a floor and steps of their own.
+    public let halls: [Hall]
     public private(set) var doors: [Int: Door] = [:]
     /// Bodies that block walkers, sight lines and the full 3D volume of the player.
     private var bodies = Grid<Obstacle>()
@@ -119,9 +121,10 @@ public final class VillagePhysics {
     private let initialOpen: Set<Int>
     public private(set) var bodyCount = 0
 
-    public init(_ t: Terrain, homes: [Dwelling], extras: [Obstacle] = [], segments: Int? = nil) {
+    public init(_ t: Terrain, homes: [Dwelling], extras: [Obstacle] = [], halls: [Hall] = [], segments: Int? = nil) {
         terrain = t
         self.homes = homes
+        self.halls = halls
         self.segments = segments ?? t.n - 1
         initialOpen = Set(homes.filter { $0.id % 13 == 7 }.map(\.id))
         for o in extras { add(o) }
@@ -144,6 +147,11 @@ public final class VillagePhysics {
             let door = Door(home: h, open: initialOpen.contains(h.id))
             add(door.leaf, extra: 1.64)
             doors[h.id] = door
+        }
+        for h in halls {
+            for o in h.solids { add(o, walk: o.bottom < h.plan.y + 1.9) }
+            // The camera meets the floor and the steps, as in a house.
+            for o in h.ground { sight.put(o, o.x, o.z, hypot(o.hx, o.hz) + 2.5) }
         }
     }
 
@@ -221,8 +229,15 @@ public final class VillagePhysics {
         }
     }
 
+    public func hall(at p: Vec2) -> Hall? { halls.first { $0.contains(p) } }
+    /// In a house or in a hall.
+    public func isInside(_ p: Vec2) -> Bool { home(at: p) != nil || hall(at: p) != nil }
+    /// What keeps the rain off there, as the picture knows it.
+    public func shelter(at p: Vec2) -> Dwelling? { home(at: p) ?? hall(at: p)?.shelter }
+
     /// Under the slab of the rear rooms. The front of a house is an open court.
     public func isRoofed(_ p: Vec2, feet y: Double) -> Bool {
+        if let h = hall(at: p) { return y < h.plan.y + Hall.low }
         guard let h = home(at: p), let slab = h.roofs.first else { return false }
         let q = localPoint(h.plan, p.x, p.z)
         return y < h.plan.y + slab.bottom && abs(q.x - slab.x) < slab.w / 2 && abs(q.z - slab.z) < slab.d / 2
@@ -233,6 +248,7 @@ public final class VillagePhysics {
     public func heightAt(_ x: Double, _ z: Double) -> Double {
         let ground = ground(x, z)
         var y = ground
+        for h in halls { if let floor = h.floor(x, z, ground: ground) { return floor } }
         for h in nearby.at(x, z) {
             let b = h.plan
             let p = localPoint(b, x, z)
@@ -261,6 +277,7 @@ public final class VillagePhysics {
             let bottom = i + 1 < h.steps.count ? b.y + h.steps[i + 1].top : ground(x, z)
             if feetY <= top + 0.002 && feetY >= bottom - 0.002 { return top - bottom }
         }
+        for h in halls { if let rise = h.riser(x, z, feetY: feetY, ground: ground(x, z)) { return rise } }
         return 0
     }
 
@@ -407,6 +424,14 @@ public final class VillagePhysics {
     public var isMoving: Bool { !moving.isEmpty }
 
     public var openDoors: [Int] { homes.map(\.id).filter { doors[$0]?.open == true } }
+
+    /// The leaf stands open or shut at once, for a scene that begins there.
+    func set(_ id: Int, open: Bool) {
+        guard let door = doors[id] else { return }
+        moving.removeAll { $0 === door }
+        (door.open, door.moving, door.fraction) = (open, false, open ? 1 : 0)
+        door.leaf.assign(doorPose(door.home, door.fraction))
+    }
 
     public func restore(open: [Int]? = nil) {
         let state = open.map(Set.init) ?? initialOpen

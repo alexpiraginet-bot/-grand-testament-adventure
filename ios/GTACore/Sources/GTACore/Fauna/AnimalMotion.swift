@@ -3,6 +3,10 @@ import Foundation
 
 struct AnimalMotion {
     let ground: AnimalGround
+    /// Places from which every animal keeps away.
+    var frights: [Vec2] = []
+    /// Metres that they keep, and from where on they are uneasy.
+    static let dread = 6.5
     private var manners: AnimalManners { AnimalManners(ground: ground) }
 
     init(_ ground: AnimalGround) { self.ground = ground }
@@ -63,6 +67,12 @@ struct AnimalMotion {
                 let heading = turnBetween(0, a.heading + clamp(delta, -dt * 2.65, dt * 2.65))
                 a.heading = walker.map { manners.offerHeading(a, $0, heading, dt) } ?? heading
             }
+        } else if let f = frights.min(by: { squared($0, a.pos) < squared($1, a.pos) }), squared(f, a.pos) < Self.dread * Self.dread {
+            // Away from what frightens it, as far as its yard allows, and there it stays with its head up.
+            let d = max(0.01, distance(f, a.pos))
+            (dx, dz, length) = ((a.pos.x - f.x) / d, (a.pos.z - f.z) / d, Self.dread - d)
+            speed *= d < 3.5 ? 1.9 : 1.25
+            wants = length > 0.3
         } else if hero == nil && near < 1.5 {
             (dx, dz) = near > 0.001 ? (away.x / near, away.z / near) : (sin(Double(a.seed)), cos(Double(a.seed)))
             (length, wants) = (1, true)

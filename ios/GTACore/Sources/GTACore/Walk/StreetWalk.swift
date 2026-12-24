@@ -56,6 +56,18 @@ struct StreetWalk {
         former?.advance(dt, speed: speed, moved: moved, turning: clamp(turning, -2.5, 2.5), leg: leg, in: library)
     }
 
+    /// He stands, and what he stands on may move: a boat, a mat that others carry. Returns how far it took him.
+    mutating func shift(_ dt: Double, to p: Point3, heading h: Double) -> Vec2 {
+        defer { (last, heading) = (p, h) }
+        rest = max(0, rest - dt / 1.1)
+        if rest == 0 { former = nil }
+        speed.approach(0, 9, dt)
+        weight.approach(0, 4.5, dt)
+        turning.approach(0, 5, dt)
+        guard let last else { return Vec2(0, 0) }
+        return Vec2(p.x - last.x, p.z - last.z)
+    }
+
     /// As `Resident.stride` counts: half a turn for each step, and a sound at every strike of a heel.
     var sound: Double {
         let p = stride.phase, o = stride.other

@@ -82,6 +82,21 @@ public struct GalileeSite: Equatable, Sendable {
         GalileeSite(id: "magdala", name: "Magdala", place: Vec2(-5744.5, 6014.1), square: Vec2(-5744.5, 6014.1)),
         GalileeSite(id: "gennesaret", name: "Genesaré", place: Vec2(-6336.3, 2287.9), square: Vec2(-6324.3, 2287.9)),
     ]
+    /// The settlements of the wider land, as ios/Dados/mundo.json has them. LEIA-ME.md of ios/tools/mundo says how sure each place is.
+    public static let beyond = [
+        GalileeSite(id: "nazareth", name: "Nazaré", place: Vec2(-25970.4, 19929.6), square: Vec2(-25790, 20180)),
+        GalileeSite(id: "cana", name: "Caná", place: Vec2(-25428.2, 6633.6), square: Vec2(-25370, 6770)),
+        GalileeSite(id: "nain", name: "Naim", place: Vec2(-21165.2, 27780.9), square: Vec2(-21450, 27950)),
+        GalileeSite(id: "daberath", name: "Daberate", place: Vec2(-19117.9, 21084.9), square: Vec2(-19130, 20750)),
+        GalileeSite(id: "gadara", name: "Gadara", place: Vec2(9713.2, 25072), square: Vec2(9720, 25000)),
+        GalileeSite(id: "gergesa", name: "Gergesa", place: Vec2(7067.5, 6110.8), square: Vec2(6820, 6290)),
+    ]
+    public static let everywhere = all + beyond
+    /// Those that stand on this ground.
+    static func known(on terrain: Terrain) -> [GalileeSite] { terrain.wider != nil ? everywhere : all }
+    var isBeyond: Bool { Self.beyond.contains { $0.id == id } }
+    /// Fish and nets belong to the towns at the lake.
+    var isAtTheLake: Bool { !["chorazin", "nazareth", "cana", "nain", "daberath", "gadara"].contains(id) }
 }
 
 /// The junctions and arc lengths of a set of roads, measured once, and the shortest way along them.

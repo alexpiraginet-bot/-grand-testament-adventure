@@ -32,7 +32,10 @@ public final class AnimalLife {
     public private(set) var petting: PettingHand?
     public private(set) var rider: RiderState?
 
-    private let herd: AnimalHerd, motion: AnimalMotion, isPerson: AnimalGround.Occupied
+    private let herd: AnimalHerd, isPerson: AnimalGround.Occupied
+    private var motion: AnimalMotion
+    /// Where somebody is whom the animals fear.
+    var frights: [Vec2] = []
     private var shown: [Animal] = [], seen: Set<String> = [], met: Set<String> = []
     private var sound = AnimalSound()
     /// Where he left the street or comes back to it, and where that was beside the donkey when this way began. Nil in the saddle.
@@ -40,17 +43,17 @@ public final class AnimalLife {
 
     /// Without `models` there are no animals. `isPerson` answers for the people in the street, `isTaken` for what lies there now
     /// and is not in `ground`, and `isShore` for the planks, the moored boats and the quays, where no donkey goes.
-    public convenience init(_ models: [AnimalModel], _ life: Household, ground: AnimalGround, routes: [Segment], buildings: [Building], start: Vec2,
+    public convenience init(_ models: [AnimalModel], _ life: Household, ground: AnimalGround, routes: [Segment], buildings: [Building], start: Vec2, wells: [Station] = [],
                             isPerson: @escaping (Double, Double, Double) -> Bool, isTaken: @escaping (Double, Double, Double) -> Bool = { _, _, _ in false },
                             isShore: @escaping (Double, Double) -> Bool = { _, _ in false }) {
-        self.init(kinds: Set(models.map(\.kind)), AnimalFigures(models), life, ground: ground, routes: routes, buildings: buildings, start: start,
+        self.init(kinds: Set(models.map(\.kind)), AnimalFigures(models), life, ground: ground, routes: routes, buildings: buildings, start: start, wells: wells,
                   isPerson: isPerson, isTaken: isTaken, isShore: isShore)
     }
 
-    init(kinds: Set<AnimalKind>, _ figures: AnimalFigures, _ life: Household, ground: AnimalGround, routes: [Segment], buildings: [Building], start: Vec2,
+    init(kinds: Set<AnimalKind>, _ figures: AnimalFigures, _ life: Household, ground: AnimalGround, routes: [Segment], buildings: [Building], start: Vec2, wells: [Station] = [],
          isPerson: @escaping AnimalGround.Occupied, isTaken: @escaping AnimalGround.Occupied, isShore: @escaping (Double, Double) -> Bool) {
         let physics = ground.physics, care = AnimalCare(life), motion = AnimalMotion(ground)
-        let herd = AnimalHerd(ground, routes: routes, buildings: buildings, yards: AnimalHerd.yards(start: start), kinds: kinds)
+        let herd = AnimalHerd(ground, routes: routes, buildings: buildings, yards: AnimalHerd.yards(start: start) + AnimalHerd.yards(at: wells), kinds: kinds)
         (self.ground, self.care, self.figures, self.herd, self.motion, self.isPerson) = (ground, care, figures, herd, motion, isPerson)
         space = AnimalSpace { p in physics.blocked(p.x, p.z) || ground.isTree(p.x, p.z, bodyRadius) || isTaken(p.x, p.z, bodyRadius) || isPerson(p.x, p.z, bodyRadius) }
         var hasMet: (Animal) -> Bool = { _ in false }
@@ -61,7 +64,7 @@ public final class AnimalLife {
                 let u = Double(i), k = Double(n), x = p.x + (q.x - p.x) * u / k, z = p.z + (q.z - p.z) * u / k, y = physics.heightAt(x, z)
                 if y < 0.25 || abs(y - last) > 0.032 || abs(y - a.y) > 0.42 || physics.terrain.slopeAt(x, z) > 0.26 { return false }
                 if !physics.terrain.inside(x, z, margin: GameSimulation.margin) || physics.blocked(x, z) || ground.isTree(x, z, bodyRadius) || isTaken(x, z, bodyRadius) { return false }
-                if physics.home(at: Vec2(x, z)) != nil || isShore(x, z) || isPerson(x, z, 0.306) { return false }
+                if physics.isInside(Vec2(x, z)) || isShore(x, z) || isPerson(x, z, 0.306) { return false }
                 last = y
             }
             return herd.animals.allSatisfy { $0 === a || squared($0.pos, a.pos) >= 20 || AnimalBody($0).isClear(p, q) }
@@ -70,6 +73,9 @@ public final class AnimalLife {
         trip = RidingTrip(care, life, riding, isReady: { hasMet($0) && (figures.models[.donkey].map { $0.pad != nil } ?? true) })
         hasMet = { [unowned self] in self.hasMet($0) }
     }
+
+    /// Some more live here from now on, away from the houses.
+    func settle(_ kind: AnimalKind, at p: Vec2, radius: Double, facing: Double) { herd.add(.init(at: p, radius: radius, kind: kind, facing: facing)) }
 
     /// He has been near enough for this donkey to be touched and saddled.
     func hasMet(_ a: Animal) -> Bool { met.contains(a.id) && visible.contains { $0 === a } }
@@ -152,6 +158,7 @@ public final class AnimalLife {
         care.tick(delta, hero.pos)
         let walker = hero.isOnFoot && !trip.isActive ? Passerby(pos: hero.pos, y: hero.y, vx: hero.vx, vz: hero.vz, reserved: bond.reserved, called: care.calling ?? bond.waiting) : nil
         let discs = trip.bodies()
+        motion.frights = frights
         motion.step(animals, around: hero.pos, hero: walker, ridden: trip.animal, delta) { [isPerson] x, z, r in
             isPerson(x, z, r) || discs.contains { squared($0.pos, Vec2(x, z)) < (r + $0.radius) * (r + $0.radius) }
         }

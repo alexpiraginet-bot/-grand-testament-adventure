@@ -12,6 +12,7 @@ Versão nativa em Swift e Metal. O primeiro episódio e a Galileia aberta já es
 | Primeiro episódio | descer à praia, chamar Simão e André, chamar Tiago e João; os quatro seguem Jesus |
 | Mundo | Cafarnaum, Magdala, Tiberíades, Corazim, Betsaida e Genesaré com casas de pedra, praças, feira, praia, estradas, gente e relva de primavera |
 | Física | andar com peso e equilíbrio, objetos soltos no Jolt, vasos que quebram, tecido das roupas, panos, toldos, redes e barcos |
+| Casa e dia | casa de Jesus em Cafarnaum com cama, mesa, bacia e ferramentas; o dia corre de manhã a noite, as bancas fecham, as ruas esvaziam, ele dorme e a vila recomeça. Visto só em fotos da prévia do PC |
 | Tempo | bom, vento, nublado, chuva e temporal; um só vento move plantas, panos, lago, velas, objetos leves e som |
 | Imagem nova | casas, relva, praças, poço, Templo, mapa e as cores novas das roupas e o cais de Magdala e a cor de filme **vistos no Metal do simulador** (commit `a4efc25`); a noite com lua, os seixos até a água e a luz que o chão devolve aos rostos, por enquanto, só em fotos da prévia do PC |
 | Herói e discípulos no app | **não executados** num iPhone nem no simulador: as malhas são privadas e o runner é público |
@@ -68,6 +69,7 @@ wsl -d swift-gta -u root -- bash /mnt/d/BentoLabs/00-Ferramentas/swift-wsl/testa
 | `node ios/tools/gerar-referencias.mjs` | regrava os números do TypeScript original, usados nos testes |
 | `node ios/tools/assar-cenario.mjs` | monta a vila com os módulos originais e grava `ios/Assets/cenario.bin`, fora do Git |
 | `node ios/tools/gerar-objetos.mjs` | regrava onde ficam os objetos soltos e como o motor original os move |
+| `node ios/tools/mundo/gerar-mundo.mjs` | regrava povoados e estradas além dos 30 km ([`tools/mundo`](tools/mundo/LEIA-ME.md)) |
 | `node ios/tools/gerar-projeto.mjs` | regrava o projeto do Xcode depois de mudar recursos ou ajustes de compilação |
 | `node ios/tools/mapear-modulos.mjs` | regrava o mapa e aponta módulo novo sem destino |
 | `node ios/tools/importar-corpo.mjs` | copia o corpo novo de Jesus, privado, com bytes e SHA-256 conferidos |

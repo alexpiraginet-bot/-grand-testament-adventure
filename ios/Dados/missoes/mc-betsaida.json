@@ -1,0 +1,168 @@
+{
+  "id": "mc-betsaida",
+  "titulo": "Pela mão, para fora da aldeia",
+  "ref": "Marcos 8:22-26",
+  "lugar": "Betsaida",
+  "resumo": "Um cego espera sentado junto ao muro. Leve-o pela mão até o campo: a vista dele volta em dois tempos. O lugar exato de Betsaida ainda é discutido; o jogo a põe no monte acima do lago.",
+  "ordem": 15,
+  "inicio": { "x": 5222.6, "z": -3076, "rumo": 355 },
+  "hora": "morning",
+  "tempo": "fair",
+  "lugares": {
+    "amigo-chega": [5221.4, -3081.5],
+    "muro": [5224.8, -3149.7],
+    "junto-do-muro": [5223.4, -3147.6],
+    "amigo-ao-lado": [5226.4, -3148.9],
+    "irma-ao-lado": [5223.2, -3150.2],
+    "largo": [5222.4, -3146.2],
+    "vizinhos-vem": [5219.6, -3168],
+    "jarro": [5223.0, -3138.4],
+    "cesto": [5222.4, -3129.6],
+    "pedra": [5223.3, -3121.4],
+    "saco": [5222.3, -3112.2],
+    "corda": [5223.6, -3103.4],
+    "ultima-casa": [5223.4, -3108],
+    "fora": [5224.2, -3087.5],
+    "beira": [5223.6, -3099.5],
+    "volta": [5246, -3089],
+    "campo": [5262, -3095],
+    "campo-amigo": [5260.6, -3096.4],
+    "banco-da-rua": [5226.2, -3148.6]
+  },
+  "abertura": [
+    { "versiculo": "Mark.8.22", "trecho": "Então veio a Betsaida." }
+  ],
+  "passos": [
+    {
+      "id": "chamado",
+      "tipo": "acompanhar",
+      "quem": "amigo",
+      "ate": "junto-do-muro",
+      "raio": 3.4,
+      "passo": 1.45,
+      "objetivo": "Siga o homem que veio chamar você",
+      "detalhe": "Ele desceu correndo a rua. Repare no que há no chão: você vai voltar por aqui.",
+      "discipulos": ["simao", "andre", "tiago", "joao"],
+      "falas": [
+        { "narrativa": "Disseram que era o senhor, e eu desci correndo. Venha, é rua acima.", "voz": "amigo" },
+        { "narrativa": "É o meu irmão. Ele já enxergou um dia. Foi perdendo a vista aos poucos, até não achar mais a porta de casa.", "voz": "amigo" }
+      ],
+      "quadro": [
+        { "nome": "amigo", "rotulo": "Irmão do cego", "figura": ["pastor", "viajante"], "cor": 1, "em": "amigo-chega", "olha": "ele" },
+        { "nome": "cego", "rotulo": "Homem cego", "figura": ["oleiro"], "cor": 6, "em": "muro", "rumo": 178, "postura": "sentado" },
+        { "nome": "irma", "rotulo": "Vizinha", "figura": ["matriarca", "feirante"], "cor": 4, "altura": 1.55, "em": "irma-ao-lado", "olha": "cego", "bracos": "cruzados" },
+        { "grupo": "vizinhos", "rotulo": "Vizinho", "quantos": 13, "elenco": 21, "em": "vizinhos-vem", "raio": 2.6, "olha": "cego" }
+      ]
+    },
+    {
+      "id": "pedido",
+      "tipo": "escutar",
+      "ate": "junto-do-muro",
+      "raio": 5,
+      "objetivo": "Ouça o que eles pedem",
+      "falas": [
+        { "versiculo": "Mark.8.22", "trecho": "E trouxeram-lhe um cego, e rogaram-lhe que o tocasse." },
+        { "narrativa": "Todos se calaram de repente. Foi o senhor que chegou, não foi?", "voz": "cego" }
+      ],
+      "quadro": [
+        { "nome": "amigo", "em": "amigo-ao-lado", "olha": "ele", "bracos": "suplica" },
+        { "grupo": "vizinhos", "em": "largo", "raio": 2.6, "aberto": 130, "olha": "cego", "passo": 1.5 }
+      ]
+    },
+    {
+      "id": "mao",
+      "tipo": "levantar",
+      "quem": "cego",
+      "objetivo": "Tome o homem pela mão",
+      "detalhe": "Chegue à frente dele.",
+      "fica": { "postura": "de-pe", "bracos": "soltos" },
+      "depois": [
+        { "versiculo": "Mark.8.23", "trecho": "Ele tomou o cego pela mão e o tirou para fora da aldeia." }
+      ]
+    },
+    {
+      "id": "fora",
+      "tipo": "cena",
+      "objetivo": "Leve-o pela mão para fora da aldeia",
+      "detalhe": "Vá devagar. Ele anda à sua direita e não vê o que está no chão.",
+      "ate": "fora",
+      "raio": 3,
+      "quadro": [
+        { "nome": "amigo", "em": "beira", "olha": "cego", "bracos": "cruzados", "passo": 1.2 }
+      ]
+    },
+    {
+      "id": "primeira",
+      "tipo": "cuidar",
+      "quem": "cego",
+      "gesto": "maos",
+      "parte": "olhos",
+      "botao": "Pôr as mãos sobre os olhos dele",
+      "segundos": 3.4,
+      "objetivo": "Ponha as mãos sobre ele",
+      "detalhe": "Vocês estão a sós, fora da aldeia.",
+      "depois": [
+        { "versiculo": "Mark.8.23", "trecho": "Depois cuspiu nos olhos dele e, pondo as mãos encima dele, perguntou-lhe se via alguma coisa." }
+      ]
+    },
+    {
+      "id": "arvores",
+      "tipo": "cena",
+      "objetivo": "Veja com os olhos dele",
+      "detalhe": "Olhe em volta.",
+      "falas": [
+        { "versiculo": "Mark.8.24" }
+      ]
+    },
+    {
+      "id": "segunda",
+      "tipo": "cuidar",
+      "quem": "cego",
+      "gesto": "maos",
+      "parte": "olhos",
+      "botao": "Pôr as mãos de novo",
+      "segundos": 3.4,
+      "objetivo": "Ponha de novo as mãos sobre os olhos dele",
+      "depois": [
+        { "versiculo": "Mark.8.25", "trecho": "Então Jesus pôs de novo as mãos sobre os seus olhos, e o fez olhar para cima." }
+      ]
+    },
+    {
+      "id": "clareza",
+      "tipo": "cena",
+      "objetivo": "Veja com os olhos dele",
+      "detalhe": "Olhe em volta.",
+      "falas": [
+        { "versiculo": "Mark.8.25", "trecho": "Assim ele ficou restabelecido, e passou a ver todos claramente." }
+      ]
+    },
+    {
+      "id": "casa",
+      "tipo": "acompanhar",
+      "quem": "cego",
+      "ate": "volta",
+      "raio": 3.4,
+      "passo": 1.05,
+      "objetivo": "Ande com ele até o caminho de casa",
+      "detalhe": "Ele não vai passar pela aldeia.",
+      "falas": [
+        { "versiculo": "Mark.8.26" },
+        { "narrativa": "Aquilo é o lago. Eu lembrava dele menor.", "voz": "cego" },
+        { "narrativa": "E o senhor vinha o tempo todo do meu lado esquerdo. Agora sei de quem era a mão.", "voz": "cego" }
+      ],
+      "quadro": [
+        { "grupo": "vizinhos", "em": "vizinhos-vem", "ordem": "livre", "sai": true }
+      ]
+    }
+  ],
+  "fim": {
+    "texto": "Ele foi para casa pelo campo, sem entrar na aldeia. Quando você passar por ali, vai encontrá-lo trabalhando, de olhos bem abertos.",
+    "versiculo": "Mark.8.25",
+    "trecho": "Assim ele ficou restabelecido, e passou a ver todos claramente.",
+    "proxima": "mc-manto"
+  },
+  "permanece": [
+    { "nome": "cego", "rotulo": "Homem que voltou a ver", "figura": ["oleiro"], "cor": 6, "em": "campo", "rumo": 170, "fala": "Bom dia! Vi o senhor de longe, desde a curva do caminho. De longe!" },
+    { "nome": "amigo", "rotulo": "Irmão dele", "figura": ["pastor", "viajante"], "cor": 1, "em": "campo-amigo", "olha": "cego", "fala": "Ele me conta as cores das coisas o dia inteiro. Eu nunca tinha reparado em metade delas." }
+  ]
+}

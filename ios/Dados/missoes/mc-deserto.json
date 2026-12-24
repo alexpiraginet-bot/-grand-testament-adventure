@@ -1,0 +1,252 @@
+{
+  "id": "mc-deserto",
+  "titulo": "Ainda escuro",
+  "ref": "Marcos 1:35-39",
+  "lugar": "Cafarnaum e o monte acima do lago",
+  "resumo": "A casa dorme. Antes que alguém acorde, ele sai para um lugar onde não há ninguém.",
+  "ordem": 3,
+  "inicio": { "x": -16.35, "z": 244.3, "rumo": 32 },
+  "hora": "night",
+  "tempo": "fair",
+  "lugares": {
+    "esteira": [-15.66, 246.08, 1.835],
+    "porta": [-11.6, 242.57],
+    "passagem": [-15.4, 243.05],
+    "patio-norte": [-14.45, 241.05],
+    "patio-sul": [-14.3, 245.0],
+    "parede-da-rua": [-11.05, 238.9],
+    "meio-da-rua": [-8.55, 243.6],
+    "esquina-da-rua": [-10.1, 234.9],
+    "esquina": [-14.2, 227.5],
+    "forno-da-filha": [-107.6, 72.7],
+    "luz-da-filha": [-108.75, 71.75],
+    "cesto": [-106.7, 73.7],
+    "vigia": [-151.4, 36.2],
+    "luz-do-vigia": [-150.1, 34.9],
+    "diante-do-vigia": [-149.9, 36.9],
+    "deserto": [-205, -32],
+    "trilha-1": [-128, 52],
+    "trilha-2": [-130, 50],
+    "trilha-3": [-126, 54.5],
+    "trilha-4": [-132, 54],
+    "engano-1": [-163, -66],
+    "engano-2": [-159.5, -64],
+    "engano-3": [-152, -40],
+    "engano-4": [-150, -43],
+    "perto-1": [-203.2, -30.4],
+    "perto-2": [-206.9, -30.2],
+    "perto-3": [-202.4, -33.3],
+    "perto-4": [-207.6, -33],
+    "para-corazim": [-218, -84],
+    "para-betsaida": [-158, -62],
+    "para-magdala": [-256, -14],
+    "rua-dos-pescadores": [-51.5, 153.5],
+    "praia": [-15, 221]
+  },
+  "abertura": [
+    { "narrativa": "A cidade só foi para casa tarde da noite. Quem veio de longe dormiu onde pôde, no pátio e na rua." }
+  ],
+  "passos": [
+    {
+      "id": "sair",
+      "tipo": "cena",
+      "ate": "esquina",
+      "raio": 2.6,
+      "objetivo": "Saia sem acordar ninguém",
+      "detalhe": "Ande devagar perto de quem dorme.",
+      "quadro": [
+        { "nome": "simao", "sai": true },
+        { "nome": "andre", "sai": true },
+        { "nome": "tiago", "sai": true },
+        { "nome": "joao", "sai": true },
+        { "nome": "sogra", "rotulo": "Sogra de Simão", "figura": ["matriarca", "feirante"], "cor": 3, "altura": 1.56, "em": "esteira", "rumo": 79.7, "postura": "deitado" },
+        { "nome": "dorme-1", "rotulo": "Homem no pátio", "figura": ["estivador", "cordoeiro"], "cor": 2, "em": "patio-norte", "rumo": 170, "postura": "deitado" },
+        { "nome": "dorme-2", "rotulo": "Mulher no pátio", "figura": ["moca", "tecela"], "cor": 6, "altura": 1.6, "em": "patio-sul", "rumo": 8, "postura": "deitado" },
+        { "nome": "dorme-3", "rotulo": "Viajante", "figura": ["viajante"], "cor": 4, "em": "parede-da-rua", "rumo": 350, "postura": "deitado" },
+        { "nome": "dorme-4", "rotulo": "Velho de Magdala", "figura": ["anciao"], "cor": 1, "altura": 1.64, "em": "meio-da-rua", "rumo": 352, "postura": "deitado" },
+        { "nome": "dorme-5", "rotulo": "Mulher de Genesaré", "figura": ["hortela"], "cor": 5, "em": "esquina-da-rua", "rumo": 260, "postura": "deitado" }
+      ]
+    },
+    {
+      "id": "padeira",
+      "tipo": "ir",
+      "ate": "forno-da-filha",
+      "raio": 3,
+      "objetivo": "Suba até a última casa",
+      "detalhe": "Há uma luz acesa no alto da cidade.",
+      "quadro": [
+        { "nome": "filha", "rotulo": "Mulher da última casa", "figura": ["forneira", "padeira"], "cor": 2, "em": "forno-da-filha", "rumo": 120, "olha": "ele" },
+        { "nome": "vigia", "rotulo": "Vigia do campo", "figura": ["pastor", "anciao"], "cor": 6, "altura": 1.66, "em": "vigia", "rumo": 100, "postura": "sentado", "bracos": "encolhido", "tremor": 0.25 },
+        { "lampada": "filha", "em": "luz-da-filha" },
+        { "lampada": "vigia", "em": "luz-do-vigia" }
+      ],
+      "depois": [
+        { "narrativa": "O senhor também não dorme? Eu asso o pão antes do sol, para o meu pai comer quente.", "voz": "filha" },
+        { "narrativa": "Ele passa a noite lá em cima, vigiando o campo. Se vai subir, leve este cesto para ele.", "voz": "filha" }
+      ]
+    },
+    {
+      "id": "cesto",
+      "tipo": "levar",
+      "coisa": "pao",
+      "de": "cesto",
+      "quem": "vigia",
+      "botao": "Entregar o cesto",
+      "objetivo": "Leve o pão ao vigia",
+      "detalhe": "Ele está no campo, junto de uma lamparina, acima da última casa.",
+      "fica": { "bracos": "gratidao", "olha": "ele" },
+      "depois": [
+        { "narrativa": "Ainda está quente! Minha filha nunca se esquece do pai.", "voz": "vigia" },
+        { "narrativa": "Lá para cima não mora ninguém. Só capim, pedra e vento. É isso que o senhor procura?", "voz": "vigia" }
+      ]
+    },
+    {
+      "id": "subir",
+      "tipo": "ir",
+      "ate": "deserto",
+      "raio": 4,
+      "objetivo": "Suba até o lugar deserto",
+      "detalhe": "Acima do campo não há mais casas nem luzes.",
+      "quadro": [
+        { "nome": "vigia", "postura": "de-pe", "bracos": "aponta", "olha": "deserto" },
+        { "nome": "dorme-1", "sai": true },
+        { "nome": "dorme-2", "sai": true },
+        { "nome": "dorme-3", "sai": true },
+        { "nome": "dorme-4", "sai": true },
+        { "nome": "dorme-5", "sai": true },
+        { "nome": "sogra", "sai": true }
+      ],
+      "falas": [
+        { "narrativa": "A cidade vai ficando pequena atrás dele. Daqui se ouve a água." }
+      ]
+    },
+    {
+      "id": "orar",
+      "tipo": "gesto",
+      "gesto": "orar",
+      "ate": "deserto",
+      "raio": 7,
+      "segundos": 17,
+      "objetivo": "Ore",
+      "detalhe": "Ninguém sabe que ele está aqui.",
+      "quadro": [
+        { "nome": "vigia", "em": "vigia", "postura": "sentado", "bracos": "cajado", "olha": "deserto" }
+      ]
+    },
+    {
+      "id": "procuram",
+      "tipo": "cena",
+      "ate": "deserto",
+      "raio": 90,
+      "hora": "morning",
+      "objetivo": "Deixe que o encontrem",
+      "detalhe": "Simão e os outros sobem o monte, mas procuram do lado errado.",
+      "quadro": [
+        { "nome": "filha", "sai": true },
+        { "lampada": "filha", "sai": true },
+        { "lampada": "vigia", "sai": true },
+        { "nome": "simao", "de": "trilha-1", "em": "engano-1", "passo": 2.6 },
+        { "nome": "andre", "de": "trilha-2", "em": "engano-2", "passo": 2.6 },
+        { "nome": "tiago", "de": "trilha-3", "em": "engano-3", "passo": 2.4 },
+        { "nome": "joao", "de": "trilha-4", "em": "engano-4", "passo": 2.4 }
+      ],
+      "falas": [
+        { "narrativa": "A esteira dele está fria. Ele saiu faz tempo.", "voz": "andre" },
+        { "narrativa": "O vigia disse que alguém subiu por aqui, ainda no escuro. Procurem!", "voz": "simao" }
+      ]
+    },
+    {
+      "id": "acharam",
+      "tipo": "escutar",
+      "ate": "deserto",
+      "raio": 120,
+      "segundos": 8,
+      "objetivo": "Ouça Simão",
+      "detalhe": "Eles subiram correndo.",
+      "falas": [
+        { "versiculo": "Mark.1.36" },
+        { "versiculo": "Mark.1.37" }
+      ]
+    },
+    {
+      "id": "resposta",
+      "tipo": "escolher",
+      "objetivo": "Escolha para onde olhar",
+      "detalhe": "Daqui se avistam os caminhos das aldeias vizinhas.",
+      "falas": [
+        { "narrativa": "A cidade inteira está na rua, perguntando por você. O que eu digo a eles?", "voz": "simao" }
+      ],
+      "opcoes": [
+        {
+          "id": "corazim",
+          "botao": "Olhar para Corazim",
+          "falas": [
+            { "narrativa": "Corazim fica logo acima, atrás deste monte. Numa hora a gente chega.", "voz": "andre" }
+          ]
+        },
+        {
+          "id": "betsaida",
+          "botao": "Olhar para Betsaida",
+          "falas": [
+            { "narrativa": "Betsaida é a minha terra e a de André. Tenho parentes em cada rua.", "voz": "simao" }
+          ]
+        },
+        {
+          "id": "magdala",
+          "botao": "Olhar para Magdala",
+          "falas": [
+            { "narrativa": "Magdala fica na beira do lago, para aquele lado. É cidade grande, de gente que salga peixe.", "voz": "tiago" }
+          ]
+        }
+      ],
+      "depois": [
+        { "versiculo": "Mark.1.38" }
+      ]
+    },
+    {
+      "id": "caminho",
+      "tipo": "ir",
+      "ate": "deserto",
+      "raio": 6,
+      "objetivo": "Tome o caminho das aldeias",
+      "detalhe": "Os quatro vão com ele.",
+      "discipulos": ["simao", "andre", "tiago", "joao"],
+      "falas": [
+        { "narrativa": "Então não voltamos para a cidade. Está bem. A manhã ainda é comprida.", "voz": "tiago" }
+      ],
+      "depois": [
+        { "versiculo": "Mark.1.39" }
+      ]
+    }
+  ],
+  "fim": {
+    "texto": "Ele não voltou para onde já o esperavam. Foi para onde ainda não o conheciam.",
+    "versiculo": "Mark.1.38",
+    "trecho": "Vamos para as aldeias vizinhas, para que eu também pregue ali, pois vim para isso.",
+    "proxima": "mc-leproso"
+  },
+  "permanece": [
+    {
+      "nome": "vigia",
+      "rotulo": "Vigia do campo",
+      "figura": ["pastor", "anciao"],
+      "cor": 6,
+      "altura": 1.66,
+      "em": "vigia",
+      "rumo": 100,
+      "olha": "ele",
+      "cajado": true,
+      "fala": "Eu o vi subir quando ainda era noite, e vi os amigos correndo atrás dele. Agora, antes do sol, eu também paro um pouco e oro."
+    },
+    {
+      "nome": "filha",
+      "rotulo": "Filha do vigia",
+      "figura": ["forneira", "padeira"],
+      "cor": 2,
+      "em": "forno-da-filha",
+      "rumo": 120,
+      "olha": "ele",
+      "fala": "Meu pai desceu contando que o senhor levou o cesto até ele, no escuro. Hoje fiz pão a mais."
+    }
+  ]
+}

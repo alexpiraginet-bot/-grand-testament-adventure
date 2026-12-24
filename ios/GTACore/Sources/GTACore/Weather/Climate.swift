@@ -53,6 +53,8 @@ public struct Climate {
     public private(set) var weather = Weather.fair
     /// Chosen by the player: it stays until he lets it go.
     public var held: Weather? { didSet { if let held { weather = held } else { left = 60 } } }
+    /// Waves of a scene, 1 as the wind makes them.
+    public var swell: Double { get { air.swell } set { air.swell = newValue } }
     /// Thunder that is on its way: seconds until it is heard, and how near it was, from 0 to 1.
     public private(set) var thunder: (delay: Double, power: Double)?
 
@@ -93,6 +95,9 @@ public struct Climate {
         air.wet = w.sky.rain > 0 ? 1 : 0
         left = w.length.1
     }
+
+    /// It will change within these seconds.
+    mutating func hasten(_ seconds: Double) { left = min(left, seconds) }
 
     private mutating func turn() {
         var share = random.next()

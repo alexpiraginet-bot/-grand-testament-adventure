@@ -5,10 +5,15 @@ extension GameSimulation {
     /// True when it was the call of the mission.
     func use(_ target: ActionTarget?, _ input: GameInput, now: Double) -> Bool {
         guard let target else { return false }
-        if target.action != .standUp { rest.reset() }
+        // On a seat of a scene he goes on with what the scene offers.
+        if case .scene = target.action, rest.isOwn {} else if target.action != .standUp { rest.reset() }
+        if bed?.isActive == true, target.action.isBed != true { return false }
         if target.action.isAnimal != true { animals?.bond.dismiss() }
         switch target.action {
         case .call: return true
+        case .scene(let id):
+            episodes?.use(id)
+            focus = nil
         case .teach: teaching = true
         case .openDoor(let id), .closeDoor(let id):
             if life.toggleDoor(id, hero.pos) {
@@ -64,6 +69,7 @@ extension GameSimulation {
             did(Deed(id: "shore:fill"))
         case .skipStone: if skipping.start(hero.pos, feet: motion.y, yaw: yaw, pitch: pitch) { did(Deed(id: "shore:skip")) }
         case .standUp: rest.leave()
+        case .bed(let action): use(action)
         case .net:
             if carrying { life.say("Deixe sua carga antes de lançar a rede."); break }
             guard let result = fishing?.use(hero.pos) else { break }
@@ -98,7 +104,8 @@ extension GameSimulation {
                 did(Deed(id: "work:take-prop"))
             }
         case .talk(let id):
-            if let r = people?.crowd.greet(id) { talk.greet(r, label: StreetCrowd.label(r)) }
+            guard let r = people?.crowd.greet(id) else { break }
+            if let news = episodes?.hearsay(r) { talk.tell(SpokenLine(speaker: StreetCrowd.label(r), text: news), r, readingTime(news)) } else { talk.greet(r, label: StreetCrowd.label(r)) }
         case .gift(let id):
             if let r = people?.crowd.greet(id), let line = market?.offer(StreetCrowd.label(r)) {
                 talk.thank(line, r, 4.1)
@@ -131,7 +138,14 @@ extension GameSimulation {
     /// What he can do here, with the people of the lake. The basket within reach comes first, an offer of help comes last.
     func candidates() -> [ActionTarget] {
         neighbours?.look(waterContext, ride?.others, time: time)
-        if let list = exclusive() { return list }
+        if care.isActive { return episodes?.grips() ?? [] }
+        let scene: (first: [ActionTarget], last: [ActionTarget]) = hasFreeHands && !draw.isActive ? episodes?.targets() ?? ([], []) : ([], [])
+        if let list = exclusive() { return scene.first + list + scene.last }
+        return scene.first + around() + scene.last
+    }
+
+    /// Everything that is not of a mission.
+    private func around() -> [ActionTarget] {
         var list = ashore()
         guard let neighbours, list.first?.action != .call else { return list }
         func over(_ action: Action, _ label: String, _ at: Vec2, _ y: Double, _ kind: ActionTarget.Kind) -> ActionTarget {
@@ -152,6 +166,7 @@ extension GameSimulation {
             ActionTarget(action: action, kind: .act, label: label, anchor: hero.pos, height: feet, reached: true)
         }
         if draw.isActive || draw.hands != nil { return isListening ? [] : draw.actions.map { here(.rope($0.action), $0.label) } }
+        if bed?.isActive == true { return isListening ? [] : bedTargets(alone: true) }
         if let list = animals?.only(hero.pos, feet) { return isListening ? [] : list.map(ActionTarget.init) }
         if ride?.isActive == true { return nil }
         return roofs.targets(free: isIdle) { .roof($0) }
@@ -168,14 +183,19 @@ extension GameSimulation {
         guard motion.standing, missions.phase != .line, story?.isSpeaking != true else { return [] }
         if missions.phase == .play, case .call(let at, let radius, _) = world.goals[missions.mission], distance(hero.pos, at) <= radius { return [here(.call, "Chamar")] }
         let wet = motion.depth > 0
-        var targets = story?.offersTeaching == true ? [here(.teach, Teaching.action)] : []
+        var targets = story?.offersTeaching == true && episodes?.isRunning != true ? [here(.teach, Teaching.action)] : []
         if wet && motion.depth <= 0.82 && life.bag.water < Satchel.limit { targets.append(here(.fillAtShore, "Encher cantil")) }
         if pace < 0.16, talk.current == nil, !carrying, fishing?.isActive != true, skipping.canStart(hero.pos, feet: feet, yaw: yaw) {
             targets.append(here(.skipStone, StoneSkipping.action))
         }
         if world.floor(hero.pos.x, hero.pos.z) < -0.52 { return targets }
         if let label = rest.leaveLabel { targets.insert(here(.standUp, label), at: 0) }
+        targets += bedTargets(alone: false)
         targets += life.targets(hero.pos) + (market?.targets(hero.pos) ?? []).filter { t in rest.station.map { t.action != .station($0) } ?? true }
+        // Nobody sells while the street sleeps. The well and the benches are there all night.
+        if let market, people?.crowd.isAsleep == true {
+            targets.removeAll { if case .station(let id) = $0.action { return ![.well, .seat].contains(market.stations[id].kind) } else { return false } }
+        }
         targets += (handwork?.targets(hero, speed: pace) ?? []) + (fishing?.targets(hero.pos) ?? [])
         if fishing?.isActive != true { targets += (ride?.targets(hero.pos) ?? []).map { here(.ride($0.action), $0.label) } }
         targets += hoists.map { ActionTarget(action: .hoist($0.id), kind: .act, label: $0.label, anchor: Vec2($0.at.x, $0.at.z), height: feet, reached: true) }
@@ -223,4 +243,5 @@ extension ActionTarget: AnimalOffer {
 
 extension GameSimulation.Action {
     var isAnimal: Bool { if case .animal = self { return true } else { return false } }
+    var isBed: Bool { if case .bed = self { return true } else { return false } }
 }

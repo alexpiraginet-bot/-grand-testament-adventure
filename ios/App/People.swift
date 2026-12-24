@@ -24,6 +24,7 @@ struct PeopleAssets {
     /// By kind and level.
     let baskets: [Cargo: [DrawMesh]]
     let tools: [Tool: DrawMesh]
+    let loaf: DrawMesh
     let blank, flat: MTLTexture
     /// Figures whose nearest people are drawn with the portrait mesh.
     let portraits: Set<String>
@@ -56,7 +57,7 @@ struct PeopleAssets {
         }
         let each = fine ? 4 : 2
         figures = Dictionary(uniqueKeysWithValues: try cast.enumerated().map { i, spec in
-            let levels = try meshes[i]!.get().map { l in try l.map { (body: try upload($0.body), face: try upload($0.face)) } }
+            let levels = try meshes[i]!.get().map { l in try l.map { (body: try upload($0.body.hemmed(spec.rig)), face: try upload($0.face)) } }
             return (spec.id, Figure(male: spec.rig.male, height: spec.rig.height, levels: levels, body: pictures[i * each], face: pictures[i * each + 1],
                                     normal: fine ? pictures[i * each + 2] : flat, orm: fine ? pictures[i * each + 3] : blank, tones: spec.tones))
         })
@@ -72,14 +73,19 @@ struct PeopleAssets {
                                 center: Float3(0, 0, 0), radius: 1)
             })
         })
-        tools = Dictionary(uniqueKeysWithValues: try Tool.allCases.map { kind in
-            let t = ToolMesh(kind)
-            let vertices = t.positions.indices.map { i in
-                let p = t.positions[i], n = t.normals[i], c = t.colors[i]
+        func small(_ positions: [Float3], _ normals: [Float3], _ colors: [Float3], _ indices: [UInt32]) throws -> DrawMesh {
+            let vertices = positions.indices.map { i in
+                let p = positions[i], n = normals[i], c = colors[i]
                 return StaticVertex(px: p.x, py: p.y, pz: p.z, nx: n.x, ny: n.y, nz: n.z, u: 0, v: 0, r: c.x, g: c.y, b: c.z, surface: 0)
             }
-            return (kind, DrawMesh(vertices: try vertices.withUnsafeBytes(buffer), indices: try t.indices.withUnsafeBytes(buffer), count: t.indices.count,
-                                   center: Float3(0, 0, 0), radius: 0.4))
+            return DrawMesh(vertices: try vertices.withUnsafeBytes(buffer), indices: try indices.withUnsafeBytes(buffer), count: indices.count,
+                            center: Float3(0, 0, 0), radius: 0.4)
+        }
+        tools = Dictionary(uniqueKeysWithValues: try Tool.allCases.map { kind in
+            let t = ToolMesh(kind)
+            return (kind, try small(t.positions, t.normals, t.colors, t.indices))
         })
+        let half = LoafMesh()
+        loaf = try small(half.positions, half.normals, half.colors, half.indices)
     }
 }

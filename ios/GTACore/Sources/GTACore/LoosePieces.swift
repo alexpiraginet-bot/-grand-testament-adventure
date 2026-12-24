@@ -42,6 +42,26 @@ public struct SceneryInstance: Equatable, Sendable {
     }
 }
 
+extension SceneryFile {
+    /// Grass, bushes and stones that were baked where a synagogue stands now, as pieces of no size at their places in the list.
+    public func cleared(under halls: [Hall]) -> [(Int, SceneryInstance)] {
+        let grounds = halls.flatMap(\.footprint)
+        guard !grounds.isEmpty else { return [] }
+        return body.withUnsafeBytes { raw in
+            chunks.filter { !$0.isMovable && !$0.isCover && !$0.isPlaced }.flatMap { c in
+                (c.instanceStart..<c.instanceStart + c.instanceCount).compactMap { i in
+                    let own = raw.loadUnaligned(fromByteOffset: instances.lowerBound + i * Self.instanceStride, as: SceneryInstance.self)
+                    let isUnder = grounds.contains { b in
+                        let q = localPoint(b, Double(own.x), Double(own.z))
+                        return abs(q.x) < b.hx + 0.3 && abs(q.z) < b.hz + 0.3
+                    }
+                    return isUnder ? (i, own.hidden) : nil
+                }
+            }
+        }
+    }
+}
+
 /// A colour of the web, as four bytes whose squares are the linear channels.
 func colorBytes(_ hex: UInt32) -> UInt32 {
     let c = linearColor(hex)
@@ -64,6 +84,9 @@ public final class LoosePieces {
     private let rest: [ObjectView]
     private var moved: Set<Int> = []
 
+    /// The pieces of the wells of the dressing that give way to the moving ones (WellPicture.swift).
+    let wells: [(index: Int, rest: SceneryInstance)]
+
     /// Call it before anything moves: the places of the objects now are where the drawing was made. `dressing` is what the
     /// renderer draws after the instances of the file.
     public init(_ s: SceneryFile, _ dressing: Dressing = Dressing(), _ objects: ObjectPhysics) throws {
@@ -80,6 +103,11 @@ public final class LoosePieces {
             }
         }
         let first = s.instances.count / SceneryFile.instanceStride, laid = dressing.chunks(s, first: first)
+        var wells: [(index: Int, rest: SceneryInstance)] = []
+        for chunk in laid.chunks where WellPicture.still.contains(chunk.name) {
+            for i in chunk.instanceStart..<chunk.instanceStart + chunk.instanceCount { wells.append((i, laid.instances[i - first])) }
+        }
+        self.wells = wells
         for (c, chunk) in laid.chunks.enumerated() where chunk.isMovable {
             for i in chunk.instanceStart..<chunk.instanceStart + chunk.instanceCount {
                 let own = laid.instances[i - first], link = Int(own.scale.w)

@@ -4,13 +4,17 @@ import Foundation
 
 public final class Hearths {
     private enum Shape: String, CaseIterable { case rotor, lever, flame, embers, kernels }
-    private struct Mount { let house: Int, kind: Fixture.Kind, x, y, z, rot: Double }
+    /// The stand of a lamp, which the houses have in fixed places and a scene puts where it needs one.
+    private static let stand = "Casa / lamp"
+    private let shapes: [String: Int]
+    private let stand: Int?
+    private struct Mount { let house: Int, kind: Fixture.Kind; var x, y, z, rot: Double; var unrest = 0.0, isFire = false }
 
     /// A round glow that always faces the camera. Same layout as `Halo` in Shaders.metal.
     public struct Halo: Sendable {
         public var at: Float3
         public var size: Float
-        /// 0 for a room, 1 for a lamp of the piers; then its strength.
+        /// 0 for a room, 1 for a lamp of the piers, 2 for a fire of wood; then its strength; for the fire also the time and a number of its own.
         public var look: SIMD4<Float>
     }
 
@@ -25,6 +29,8 @@ public final class Hearths {
         }
         guard found.count == Shape.allCases.count else { throw SceneryError.damaged("fogo e moinho") }
         chunks = found
+        stand = s.chunks.firstIndex { $0.name == Self.stand }
+        shapes = Dictionary(s.chunks.enumerated().filter { $0.element.isPlaced || $0.element.isMovable || StageGood.shapes.contains($0.element.name) }.map { ($0.element.name, $0.offset) }) { a, _ in a }
         piers = s.quay.lamps.map { Float3(Float($0[0]), Float($0[1]), Float($0[2])) }
         mounts = homes.flatMap { h in
             h.fixtures.filter { [.mill, .oven, .lamp].contains($0.kind) }.map { f in
@@ -41,12 +47,15 @@ public final class Hearths {
     }
 
     private static func flicker(_ m: Mount, _ t: Double) -> Double {
-        let quick = 0.063 * sin(t * 24.63 + m.z)
-        return 0.96 + 0.055 * sin(t * 13 + m.x) + quick
+        let quick = 0.063 * sin(t * 24.63 + m.z), calm = 0.96 + 0.055 * sin(t * 13 + m.x) + quick
+        if m.unrest <= 0 { return calm }
+        // It ducks, leaps up again and never goes out.
+        let gust = 0.5 + 0.5 * sin(t * 7.1 + 2.4 * sin(t * 1.9 + m.z)), dip = gust * gust * gust
+        return max(0.18, calm * (1 - m.unrest * (0.72 * dip + 0.12)))
     }
 
     /// Everything within `range`, chunk by chunk, for the list that is written in every frame. `lever` is the one he holds, and where it points.
-    public func drawn(_ life: Household, hero: Vec2, time: Double, range: Double, limit: Int, lever held: (house: Int, axis: Point3)? = nil) -> (instances: [SceneryInstance], runs: [LoosePieces.Run]) {
+    public func drawn(_ life: Household, hero: Vec2, time: Double, range: Double, limit: Int, lever held: (house: Int, axis: Point3)? = nil, stands: [StageLamp] = [], goods: [StageGood] = []) -> (instances: [SceneryInstance], runs: [LoosePieces.Run]) {
         var lists: [Shape: [SceneryInstance]] = [:]
         func put(_ shape: Shape, _ m: Mount, up: Double, out: Double = 0, turn: Double, scale: Double = 1) {
             var i = SceneryInstance(x: Float(m.x + sin(m.rot) * out), y: Float(m.y + up), z: Float(m.z + cos(m.rot) * out), turn: Float(remainder(turn, 2 * .pi)))
@@ -75,6 +84,22 @@ public final class Hearths {
             }
         }
         var all: [SceneryInstance] = [], runs: [LoosePieces.Run] = []
+        let near = stands.filter { !$0.isFire && hypot($0.at.x - hero.x, $0.at.z - hero.z) < range }.map(Self.mount)
+        for m in near { put(.flame, m, up: 0.797, turn: m.rot, scale: Self.flicker(m, time)) }
+        // A fire of wood: the embers. Its flames are painted (`fires`).
+        for m in stands.filter({ $0.isFire && hypot($0.at.x - hero.x, $0.at.z - hero.z) < range * 3 }).map(Self.mount) {
+            put(.embers, m, up: 0.05, turn: m.rot, scale: 0.9 + 0.12 * Self.flicker(m, time))
+        }
+        if let stand, !near.isEmpty {
+            all = near.prefix(limit).map { SceneryInstance(x: Float($0.x), y: Float($0.y), z: Float($0.z), turn: Float(remainder($0.rot, 2 * .pi))) }
+            runs.append(LoosePieces.Run(chunk: stand, instances: 0..<all.count))
+        }
+        for (shape, list) in Dictionary(grouping: goods, by: \.shape).sorted(by: { $0.key < $1.key }) {
+            let near = list.filter { hypot(Double($0.instance.x) - hero.x, Double($0.instance.z) - hero.z) < 1.6 * range }.prefix(max(0, limit - all.count))
+            guard let chunk = shapes[shape], !near.isEmpty else { continue }
+            runs.append(LoosePieces.Run(chunk: chunk, instances: all.count..<all.count + near.count))
+            all += near.map(\.instance)
+        }
         for shape in Shape.allCases {
             let list = (lists[shape] ?? []).prefix(max(0, limit - all.count))
             if list.isEmpty { continue }
@@ -84,17 +109,44 @@ public final class Hearths {
         return (all, runs)
     }
 
-    /// The nearest fire of the house he is in. It never shines through the walls of another one.
-    public func light(_ life: Household, hero: Vec2, time: Double) -> (at: Float3, strength: Float, halo: Halo)? {
-        guard let here = life.physics.home(at: hero)?.id else { return nil }
+    private static func mount(_ l: StageLamp) -> Mount { Mount(house: -1, kind: .lamp, x: l.at.x, y: l.at.y, z: l.at.z, rot: .pi - l.heading, unrest: l.unrest, isFire: l.isFire) }
+
+    /// The flames of the fires of wood, which are seen from far away in the evening.
+    public func fires(_ stands: [StageLamp], hero: Vec2, time: Double) -> [Halo] {
+        stands.filter { $0.isFire && hypot($0.at.x - hero.x, $0.at.z - hero.z) < 160 }.map(Self.mount).map { m in
+            let own = Float(abs(m.x * 3.7 + m.z * 1.9).truncatingRemainder(dividingBy: 31)), t = Float(time.truncatingRemainder(dividingBy: 900))
+            return Halo(at: Float3(Float(m.x), Float(m.y + 0.04 + Self.fireSize / 2), Float(m.z)), size: Float(Self.fireSize), look: [2, Float(0.8 + 0.2 * Self.flicker(m, time)), t, own])
+        }
+    }
+    /// The square that a fire is painted on, in metres. The tongues take the lower half of it.
+    private static let fireSize = 1.5
+
+    /// The light of the nearest fire of wood. It reaches the faces of those who stand around it (13 m in the shader) and grows as he
+    /// comes near. Like a lamp it does not shine into the houses.
+    public func blaze(_ life: Household, _ stands: [StageLamp], hero: Vec2, time: Double) -> (at: Float3, strength: Float, halo: Halo)? {
+        func away(_ l: StageLamp) -> Double { hypot(l.at.x - hero.x, l.at.z - hero.z) }
+        let home = life.physics.home(at: hero)?.id
+        guard let l = stands.filter({ $0.isFire && away($0) < 30 && life.physics.home(at: Vec2($0.at.x, $0.at.z))?.id == home }).min(by: { away($0) < away($1) }) else { return nil }
+        let m = Self.mount(l), glow = Float3(Float(m.x), Float(m.y + 0.42), Float(m.z)), near = 1 - smoothstep(away(l), 18, 30)
+        let wave = near * (Self.flicker(m, time) + 0.09 * sin(time * 9.7) * sin(time * 3.1))
+        return (glow + Float3(0, 0.3, 0), Float(7.6 * wave), Halo(at: glow, size: 2.2, look: [0, Float(0.4 * near), 0, 0]))
+    }
+
+    /// The nearest lamp or oven of the house he is in. It never shines through the walls of another one. Outside only the lamps of a scene count.
+    public func light(_ life: Household, hero: Vec2, time: Double, stands: [StageLamp] = []) -> (at: Float3, strength: Float, halo: Halo)? {
+        let home = life.physics.home(at: hero)?.id
+        // Out in the open a lamp shows the faces around it from farther away.
+        let near = stands.filter { !$0.isFire && hypot($0.at.x - hero.x, $0.at.z - hero.z) < (home == nil ? 26 : 9) && life.physics.home(at: Vec2($0.at.x, $0.at.z))?.id == home }.map(Self.mount)
+        guard let here = home ?? (near.isEmpty ? nil : -1) else { return nil }
         let baking = life.job.map { $0.house == here && $0.kind == .oven } ?? false, burning = life.lamps.contains(here)
-        let lit = mounts.filter { $0.house == here && (($0.kind == .lamp && burning) || ($0.kind == .oven && baking)) }
+        let lit = mounts.filter { $0.house == here && (($0.kind == .lamp && burning) || ($0.kind == .oven && baking)) } + near
         func away(_ m: Mount) -> Double { hypot(m.x - hero.x, m.z - hero.z) }
         guard let m = lit.min(by: { away($0) < away($1) }) else { return nil }
         let wick = m.kind == .lamp, out = wick ? 0 : 0.48, up = (wick ? 0.797 : 0.21) + 0.08
         let halo = Float3(Float(m.x + sin(m.rot) * out), Float(m.y + up), Float(m.z + cos(m.rot) * out))
         let at = wick ? halo + Float3(0, 0.14, 0) : halo + Float3(Float(sin(m.rot) * 0.31), 0, Float(cos(m.rot) * 0.31))
-        return (at, Float((wick ? 3.4 : 1.8) * Self.flicker(m, time)), Halo(at: halo, size: 0.56, look: [0, 0.6, 0, 0]))
+        let height = wick ? life.flame : 1
+        return (at, Float((wick ? 3.4 : 1.8) * height * Self.flicker(m, time)), Halo(at: halo, size: Float(0.56 * (0.35 + 0.65 * height)), look: [0, 0.6, 0, 0]))
     }
 
     /// How strongly the lamps of the doors, their light on the walls and the lamps of the piers burn.
@@ -111,6 +163,16 @@ public final class Hearths {
     public func pierHalos(_ strength: Float, hero: Vec2) -> [Halo] {
         guard strength > 0.005, hypot(hero.x - 23, hero.z - 351) < 178 else { return [] }
         return piers.map { Halo(at: $0, size: 0.99, look: [1, min(1, 1.36 * strength), 0, 0]) }
+    }
+
+    /// The lamps of a scene from far away in the dark, when only their light is left to see, such as a boat out on the lake.
+    public func farHalos(_ strength: Float, _ stands: [StageLamp], eye: Vec2) -> [Halo] {
+        guard strength > 0.005 else { return [] }
+        return stands.compactMap { l in
+            let d = hypot(l.at.x - eye.x, l.at.z - eye.z), k = smoothstep(d, 16, 40) * (1 - smoothstep(d, 420, 620))
+            guard k > 0 else { return nil }
+            return Halo(at: Float3(Float(l.at.x), Float(l.at.y + 0.88), Float(l.at.z)), size: Float(0.6 + 0.017 * d), look: [1, min(1, 1.8 * strength) * Float(k), 0, 0])
+        }
     }
 }
 

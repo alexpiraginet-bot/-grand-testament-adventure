@@ -1,0 +1,15 @@
+{
+ "id": "mc-mao",
+ "ref_pt": "Marcos 3:1–6",
+ "versiculos": {
+  "Mark.3.1": "Jesus entrou outra vez na sinagoga; e estava ali um homem que tinha uma mão definhada.",
+  "Mark.3.2": "E prestavam atenção nele, se o curaria no sábado, para o acusarem.",
+  "Mark.3.3": "E Jesus disse ao homem que tinha a mão definhada: Levanta-te, e vem para o meio.",
+  "Mark.3.4": "E disse-lhes: É lícito no sábado fazer o bem, ou o mal? Salvar uma pessoa, ou matá-la? E mantiveram-se calados.",
+  "Mark.3.5": "E olhando ao redor para eles com indignação, sentindo pena da dureza dos seus corações, disse ao homem: Estende a tua mão. E ele estendeu; e sua mão foi restaurada, sã como a outra.",
+  "Mark.3.6": "Assim que os fariseus saíram, tiveram reunião com os herodianos contra ele, para combinarem sobre como o matariam."
+ },
+ "fonte_texto": "Bíblia Livre (BLIVRE), CC BY 4.0 BR",
+ "texto_sha256": "99b62593c3cc6387bbd4aa6aff11103a5c3f5bda87d6257155bdb6576e3e1231",
+ "alteracao": "colchetes da BLIVRE retirados e espaços junto à pontuação acertados; as palavras ficam"
+}

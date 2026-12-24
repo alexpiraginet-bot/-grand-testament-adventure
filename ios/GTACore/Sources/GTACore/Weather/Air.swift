@@ -14,6 +14,8 @@ public struct Air: Equatable, Sendable {
     public var flash = 0.0
     /// Seconds as the wind counts them. In a gale they pass faster, so that what sways never jumps when the weather turns.
     public var clock = 0.0
+    /// How much higher the waves are than the wind alone makes them: a scene on the open lake raises them, or lays them down.
+    public var swell = 1.0
 
     public init() {}
 
@@ -25,7 +27,7 @@ public struct Air: Equatable, Sendable {
     /// How far plants and cloth bend, 1 in the breeze. They give way less and less.
     public var sway: Double { min(2.8, pow(max(0, wind) / Self.breeze, 0.72)) }
     /// Height of the waves of the lake, 1 in the breeze.
-    public var chop: Double { clamp(wind / Self.breeze, 0.35, 4.2) }
+    public var chop: Double { clamp(wind / Self.breeze, 0.35, 4.2) * swell }
     /// What the sails get of it, 1 in the breeze. In a gale they are reefed.
     var onSails: Double { min(1.4, sqrt(max(0.7, wind / Self.breeze))) }
     /// How fast the clock of the wind runs.

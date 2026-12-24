@@ -3,7 +3,7 @@ import Foundation
 
 extension Furnisher {
     /// The free ground nearest to `r` metres from the middle of the square that takes it, with the front to the middle.
-    private mutating func raise(_ kind: Monument.Kind, around c: Vec2, from r: Double, to far: Double, first: Double = 0) -> Monument? {
+    mutating func raise(_ kind: Monument.Kind, around c: Vec2, from r: Double, to far: Double, first: Double = 0) -> Monument? {
         let room = Monument.room(kind)
         for away in stride(from: r, through: far, by: 2) {
             let n = max(16, Int(away * 1.4))
@@ -42,7 +42,7 @@ extension Furnisher {
     }
 
     /// Over a road that leaves the town, where its towers find room on both sides.
-    private mutating func gate(_ roads: [[Vec2]], from c: Vec2) -> Monument? {
+    mutating func gate(_ roads: [[Vec2]], from c: Vec2) -> Monument? {
         let room = Monument.room(.gate)
         var best: (cost: Double, f: Footprint)?
         for road in roads {
@@ -91,7 +91,7 @@ extension Furnisher {
             for i in 0..<3 { _ = raise(.watchtower, around: center, from: 58 + Double(i) * 9, to: 170, first: Double(i) * 2.1) }
             for i in 0..<26 { if let g = raise(i % 5 < 3 ? .garden : .vineyard, around: center, from: 26 + Double(i) * 3, to: 190, first: Double(i) * 2.4) { sow(g); hands(g) } }
             for i in 0..<5 { let a = Double(i) * 1.26 + 0.5; wheat(Vec2(center.x + cos(a) * 92, center.z + sin(a) * 92), 11) }
-        default: break
+        default: country(town, center, roads: roads)
         }
     }
 
@@ -166,7 +166,7 @@ extension Furnisher {
         ground("Feira / saco", m, -3.4, 3.0, yaw: 1.2)
     }
 
-    private mutating func sheaves(_ m: Monument) {
+    mutating func sheaves(_ m: Monument) {
         for k in 0..<7 {
             let a = 0.4 + Double(k) * 0.52 + random.next() * 0.2, r = 2.9 + random.next() * 0.9
             ground("Feira / feixe", m, cos(a) * r, sin(a) * r * 0.9, yaw: random.next() * 6, scale: 0.95 + 0.25 * random.next())

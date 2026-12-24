@@ -1,0 +1,205 @@
+{
+  "id": "mc-paes",
+  "titulo": "Grama verde",
+  "ref": "Marcos 6:30-44",
+  "lugar": "Encosta de Tabgha",
+  "resumo": "Eles procuravam descanso e acharam uma multidão com fome. A tradição guarda a memória dos pães em Tabgha desde o século IV; Lucas fala de Betsaida. O jogo mostra só algumas das rodas de gente.",
+  "ordem": 12,
+  "inicio": { "x": -2040, "z": 1064, "rumo": 0 },
+  "hora": "morning",
+  "tempo": "fair",
+  "lugares": {
+    "mesa": [-2040, 972.6],
+    "esteira": [-2040, 970.6],
+    "fileira": [-2043.4, 967.4],
+    "perto-1": [-2046.5, 962],
+    "perto-2": [-2040, 960.2],
+    "perto-3": [-2033.5, 962],
+    "perto-4": [-2043.5, 954.6],
+    "perto-5": [-2036.4, 954.6],
+    "perto-6": [-2051, 956],
+    "roda-1": [-2050.5, 955],
+    "roda-2": [-2039.5, 953.5],
+    "roda-3": [-2029, 956],
+    "roda-4": [-2046, 941.5],
+    "roda-5": [-2033.5, 942],
+    "roda-6": [-2062, 933],
+    "fila-1": [-2043.2, 971.4],
+    "fila-2": [-2036.8, 971.4],
+    "fila-3": [-2043.6, 973.4],
+    "fila-4": [-2036.4, 973.4],
+    "busca-1": [-2053.4, 961],
+    "busca-2": [-2039.6, 965.4],
+    "busca-3": [-2029.6, 966.4],
+    "busca-4": [-2031, 957],
+    "homem": [-2028.2, 965.6],
+    "busca": [-2041, 962],
+    "burros": [-2018, 962],
+    "caminho": [-2024, 975],
+    "caminho-mulher": [-2025.4, 973.6]
+  },
+  "abertura": [
+    { "versiculo": "Mark.6.32" },
+    { "versiculo": "Mark.6.33" }
+  ],
+  "passos": [
+    {
+      "id": "chegada",
+      "tipo": "ir",
+      "ate": "mesa",
+      "raio": 3.4,
+      "objetivo": "Suba até a multidão",
+      "detalhe": "Vocês vieram descansar. Eles chegaram antes, a pé.",
+      "discipulos": ["simao", "andre", "tiago", "joao"],
+      "falas": [
+        { "narrativa": "Contei gente de quatro aldeias. Correram pela margem enquanto a gente remava.", "voz": "simao" },
+        { "narrativa": "E nós nem comemos ainda.", "voz": "tiago" }
+      ],
+      "depois": [
+        { "versiculo": "Mark.6.34", "trecho": "Quando Jesus saiu do barco, viu uma grande multidão, e teve compaixão deles porque eram como ovelhas que não têm pastor." }
+      ],
+      "quadro": [
+        { "grupo": "grupo-1", "rotulo": "Gente da multidão", "quantos": 18, "elenco": 100, "em": "perto-1", "raio": 1.6, "olha": "ele" },
+        { "grupo": "grupo-2", "rotulo": "Gente da multidão", "quantos": 10, "elenco": 130, "em": "perto-2", "raio": 1.5, "olha": "ele" },
+        { "grupo": "grupo-3", "rotulo": "Gente da multidão", "quantos": 10, "elenco": 150, "em": "perto-3", "raio": 1.5, "olha": "ele" },
+        { "grupo": "grupo-4", "rotulo": "Gente da multidão", "quantos": 18, "elenco": 170, "em": "perto-4", "raio": 1.6, "olha": "ele" },
+        { "grupo": "grupo-5", "rotulo": "Gente da multidão", "quantos": 10, "elenco": 200, "em": "perto-5", "raio": 1.5, "olha": "ele" },
+        { "grupo": "grupo-6", "rotulo": "Gente da multidão", "quantos": 10, "elenco": 220, "em": "perto-6", "raio": 1.5, "olha": "ele" },
+        { "nome": "discipulo-1", "rotulo": "Discípulo", "figura": ["viajante"], "cor": 4, "em": "fila-1", "olha": "ele" },
+        { "nome": "discipulo-2", "rotulo": "Discípulo", "figura": ["cordoeiro"], "cor": 6, "em": "fila-2", "olha": "ele" },
+        { "nome": "discipulo-3", "rotulo": "Discípulo", "figura": ["escriba"], "cor": 1, "em": "fila-3", "olha": "ele" },
+        { "nome": "discipulo-4", "rotulo": "Discípulo", "figura": ["pescador"], "cor": 3, "em": "fila-4", "olha": "ele" }
+      ]
+    },
+    {
+      "id": "ensinar",
+      "tipo": "esperar",
+      "ate": "mesa",
+      "raio": 4,
+      "botao": "Ensinar",
+      "segundos": 7,
+      "objetivo": "Ensine a multidão",
+      "detalhe": "Ninguém tem pressa de ir embora.",
+      "falas": [
+        { "versiculo": "Mark.6.34", "trecho": "Assim, começou a lhes ensinar muitas coisas." }
+      ],
+      "depois": [
+        { "versiculo": "Mark.6.35" },
+        { "versiculo": "Mark.6.36" }
+      ]
+    },
+    {
+      "id": "conselho",
+      "tipo": "escutar",
+      "ate": "mesa",
+      "raio": 7,
+      "objetivo": "Responda aos discípulos",
+      "falas": [
+        { "versiculo": "Mark.6.37" },
+        { "narrativa": "Duzentos denários são mais de meio ano de trabalho. E de onde tirar tanto pão a esta hora?", "voz": "discipulo-1" },
+        { "versiculo": "Mark.6.38", "trecho": "E ele lhes disse: Quantos pães tendes? Ide ver." }
+      ]
+    },
+    {
+      "id": "ver",
+      "tipo": "procurar",
+      "quem": "discipulo-3",
+      "ate": "busca",
+      "raio": 16,
+      "botao": "Ouvir o que ele achou",
+      "objetivo": "Veja o que os discípulos acharam",
+      "detalhe": "Eles perguntam de roda em roda. Alguém vai levantar a mão.",
+      "alvos": [
+        { "quem": "discipulo-1", "depois": [{ "narrativa": "Nada. Saíram correndo de casa e ninguém pensou em comida.", "voz": "discipulo-1" }] },
+        { "quem": "discipulo-2", "depois": [{ "narrativa": "Uma mulher tinha figos. Já deu todos a quem estava perto dela.", "voz": "discipulo-2" }] }
+      ],
+      "depois": [
+        { "narrativa": "Estavam no embornal deste homem, embrulhados num pano. Ele quer que o Mestre fique com tudo.", "voz": "discipulo-3" },
+        { "versiculo": "Mark.6.38", "trecho": "Quando souberam, disseram: Cinco, e dois peixes." }
+      ],
+      "quadro": [
+        { "nome": "homem", "rotulo": "Homem do embornal", "figura": ["oleiro"], "cor": 2, "em": "homem", "olha": "discipulo-3" },
+        { "nome": "discipulo-1", "em": "busca-1", "olha": "grupo-1#2", "passo": 1.7 },
+        { "nome": "discipulo-2", "em": "busca-2", "olha": "grupo-2#2", "passo": 1.7 },
+        { "nome": "discipulo-3", "em": "busca-3", "olha": "ele", "bracos": "aponta", "passo": 1.7 },
+        { "nome": "discipulo-4", "em": "busca-4", "olha": "grupo-3#2", "passo": 1.7 }
+      ]
+    },
+    {
+      "id": "grama",
+      "tipo": "cena",
+      "ate": "perto-2",
+      "objetivo": "Faça sentar a todos em grupos",
+      "detalhe": "Vá até as pessoas e mostre a elas a grama.",
+      "falas": [
+        { "versiculo": "Mark.6.39" }
+      ],
+      "depois": [
+        { "versiculo": "Mark.6.40" }
+      ],
+      "quadro": [
+        { "nome": "discipulo-1", "em": "fila-1", "olha": "ele", "passo": 1.6 },
+        { "nome": "discipulo-2", "em": "fila-2", "olha": "ele", "passo": 1.6 },
+        { "nome": "discipulo-3", "em": "fila-3", "olha": "ele", "bracos": "soltos", "passo": 1.6 },
+        { "nome": "discipulo-4", "em": "fila-4", "olha": "ele", "passo": 1.6 }
+      ]
+    },
+    {
+      "id": "ceu",
+      "tipo": "gesto",
+      "gesto": "orar",
+      "ate": "mesa",
+      "raio": 2,
+      "botao": "Levantar os olhos e abençoar",
+      "segundos": 3.6,
+      "objetivo": "Tome os pães e abençoe",
+      "detalhe": "Cinco pães, dois peixes e cestos vazios sobre a esteira.",
+      "depois": [
+        { "versiculo": "Mark.6.41", "trecho": "Ele tomou os cinco pães e os dois peixes, levantou os olhos ao céu, abençoou," }
+      ]
+    },
+    {
+      "id": "partir",
+      "hora": "sunset",
+      "tipo": "gesto",
+      "gesto": "partir",
+      "ate": "mesa",
+      "raio": 2,
+      "botao": "Partir os pães",
+      "segundos": 7,
+      "objetivo": "Parta os pães",
+      "depois": [
+        { "versiculo": "Mark.6.41", "trecho": "e partiu os pães, e os deu aos seus discípulos, para que os pusessem diante deles. E os dois peixes repartiu com todos." }
+      ]
+    },
+    {
+      "id": "repartir",
+      "tipo": "cena",
+      "ate": "mesa",
+      "objetivo": "Dê os cestos aos discípulos",
+      "detalhe": "Eles esperam ao lado da esteira."
+    },
+    {
+      "id": "sobras",
+      "tipo": "cena",
+      "ate": "mesa",
+      "objetivo": "Recolham os pedaços que sobraram",
+      "falas": [
+        { "versiculo": "Mark.6.42" }
+      ],
+      "depois": [
+        { "versiculo": "Mark.6.43" },
+        { "versiculo": "Mark.6.44" }
+      ]
+    }
+  ],
+  "fim": {
+    "texto": "A encosta demora a esvaziar. Quem veio correndo volta devagar, e doze cestos ficam na grama para contar o que houve.",
+    "versiculo": "Mark.6.42",
+    "proxima": "mc-sobre-o-mar"
+  },
+  "permanece": [
+    { "nome": "homem", "rotulo": "Homem do embornal", "figura": ["oleiro"], "cor": 2, "em": "caminho", "rumo": 200, "fala": "Eram cinco. Eu mesmo contei antes de sair de casa. Hoje subo aqui com pão para quem chega cansado." },
+    { "nome": "mulher", "rotulo": "Mulher da encosta", "figura": ["padeira"], "cor": 4, "em": "caminho-mulher", "olha": "homem", "fala": "Sentei nesta grama com gente que eu nunca tinha visto. Agora sei o nome de cada um." }
+  ]
+}

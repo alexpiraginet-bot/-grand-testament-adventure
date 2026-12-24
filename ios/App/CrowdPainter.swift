@@ -4,7 +4,9 @@ import Metal
 /// Draws people and what they have in their hands.
 final class CrowdPainter {
     enum Stage { case scene, shadow, mirror }
-    private static let most = 256, stride = 2304, place = 31 * 64, basketOffset = most * stride
+    /// Two whole loaves in his hands are four halves.
+    private static let mostBread = 4
+    private static let most = 256, stride = 2560, place = 31 * 64, hem = PersonSurface.hem * 64, basketOffset = most * stride
 
     private let assets: PeopleAssets
     private let whole, fading, basket, mirrorWhole, mirrorBasket, shadow, basketShadow: MTLRenderPipelineState
@@ -23,18 +25,23 @@ final class CrowdPainter {
         mirrorBasket = try make.mirror("basketVertex", "basketFragment")
         shadow = try make.shadow("skinnedShadow")
         basketShadow = try make.shadow("staticShadow")
-        ring = try make.ring(Self.basketOffset + Self.most * 64)
+        ring = try make.ring(Self.basketOffset + (Self.most + Self.mostBread) * 64)
     }
 
-    /// `joints` gives the 31 matrices of each.
-    func write(_ people: [DrawnPerson], frame: Int, joints: (Int) -> [Mat4]) {
+    /// `joints` gives the 31 matrices of each. Who kneels or sits in a scene has four more, for the lower edge of the tunic.
+    /// `bread` places the halves of the loaf that he holds.
+    func write(_ people: [DrawnPerson], bread: [Mat4] = [], frame: Int, joints: (Int) -> [Mat4]) {
         index = frame
         crowd = Array(people.prefix(Self.most))
         let start = ring[frame].contents()
         var held: [Cargo: [[Mat4]]] = [:], tools: [Tool: [Mat4]] = [:]
         for (i, p) in crowd.enumerated() {
             let at = start + i * Self.stride
-            joints(p.id).withUnsafeBytes { if let from = $0.baseAddress { at.copyMemory(from: from, byteCount: min($0.count, Self.place)) } }
+            let bones = joints(p.id)
+            bones.withUnsafeBytes { if let from = $0.baseAddress { at.copyMemory(from: from, byteCount: min($0.count, Self.place)) } }
+            if bones.count >= 31 {
+                for (k, j) in PersonSurface.skirt.enumerated() { at.storeBytes(of: bones.count >= 35 ? bones[31 + k] : bones[Int(j)], toByteOffset: Self.hem + k * 64, as: Mat4.self) }
+            }
             at.storeBytes(of: p.root, toByteOffset: Self.place, as: Mat4.self)
             // As `personVertex` of Shaders.metal reads them.
             let figure = assets.figures[p.figure], c = clothLook(figure: p.figure, palette: p.palette, male: figure?.male ?? true, id: p.id, tones: figure?.tones)
@@ -44,12 +51,14 @@ final class CrowdPainter {
             at.storeBytes(of: Float4(c.scarf.x, c.scarf.y, c.scarf.z, c.scarfMean), toByteOffset: Self.place + 112, as: Float4.self)
             at.storeBytes(of: Float4(1 / Float(figure?.height ?? 1.7), 0, 0, 0), toByteOffset: Self.place + 128, as: Float4.self)
             at.storeBytes(of: Float4(c.skin, c.grey, c.limb, c.lift), toByteOffset: Self.place + 144, as: Float4.self)
+            at.storeBytes(of: p.marks.packed, toByteOffset: Self.place + 160, as: Float4.self)
+            if p.fade < 0.4 { continue }
             if let b = p.basket { held[b.kind, default: [[], [], []]][b.level].append(b.transform) }
             else if let t = p.tool { tools[t.kind, default: []].append(t.transform) }
         }
         baskets = []
         var count = 0
-        let all = (start + Self.basketOffset).bindMemory(to: Mat4.self, capacity: Self.most)
+        let all = (start + Self.basketOffset).bindMemory(to: Mat4.self, capacity: Self.most + Self.mostBread)
         func add(_ mesh: DrawMesh?, _ list: [Mat4]) {
             guard let mesh, !list.isEmpty else { return }
             for (i, m) in list.enumerated() { all[count + i] = m }
@@ -60,15 +69,18 @@ final class CrowdPainter {
             for (level, list) in (held[kind] ?? []).enumerated() { add(assets.baskets[kind]?[level], list) }
         }
         for kind in Tool.allCases { add(assets.tools[kind], tools[kind] ?? []) }
+        add(assets.loaf, Array(bread.prefix(Self.mostBread)))
     }
 
     /// Changes the culling, except in the shadows.
     func draw(_ e: MTLRenderCommandEncoder, _ stage: Stage, visible: (Float3, Float) -> Bool) {
         if stage != .shadow { e.setCullMode(.none) }
         e.setRenderPipelineState(stage == .shadow ? shadow : stage == .mirror ? mirrorWhole : whole)
-        draw(e, crowd.indices.filter { stage != .scene || crowd[$0].fade >= 1 }, stage, visible)
+        // Who comes into view and who wears torn clothes need the shader that can leave out a part of them.
+        func isWhole(_ p: DrawnPerson) -> Bool { p.fade >= 1 && p.marks.torn < 0.02 }
+        draw(e, crowd.indices.filter { stage != .scene || isWhole(crowd[$0]) }, stage, visible)
         if stage == .scene {
-            let coming = crowd.indices.filter { crowd[$0].fade < 1 }
+            let coming = crowd.indices.filter { !isWhole(crowd[$0]) && crowd[$0].fade > -0.1 }
             if !coming.isEmpty {
                 e.setRenderPipelineState(fading)
                 draw(e, coming, stage, visible)

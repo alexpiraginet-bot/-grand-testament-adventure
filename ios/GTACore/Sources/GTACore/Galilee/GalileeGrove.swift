@@ -107,7 +107,7 @@ public final class GroveField {
     }
     private struct House { let x, z, hx, hz, c, s: Double }
 
-    let terrain: Terrain, trails: TrailIndex, half: Double
+    let terrain: Terrain, trails: TrailIndex, half: Double, sites: [GalileeSite]
     let occupied: (Double, Double, Double) -> Bool
     private var houses: [Int: [House]] = [:]
     var active: [Int: Cell] = [:]
@@ -117,7 +117,9 @@ public final class GroveField {
     init(_ terrain: Terrain, lanes: [(width: Double, points: [Vec2])], obstacles: [Obstacle], occupied: @escaping (Double, Double, Double) -> Bool) {
         (self.terrain, self.occupied) = (terrain, occupied)
         trails = TrailIndex(lanes)
-        half = terrain.extent / 2
+        // A whole number of squares that nobody walks to the end of.
+        half = terrain.wider != nil ? 96 * 16384 : terrain.extent / 2
+        sites = GalileeSite.known(on: terrain)
         for b in obstacles {
             let house = House(x: b.x, z: b.z, hx: b.hx, hz: b.hz, c: cos(b.rot), s: sin(b.rot)), pad = hypot(b.hx + 13, b.hz + 13)
             for z in bin(b.z - pad, 48)...bin(b.z + pad, 48) { for x in bin(b.x - pad, 48)...bin(b.x + pad, 48) { houses[key(x, z), default: []].append(house) } }
@@ -125,7 +127,7 @@ public final class GroveField {
     }
 
     func isClear(_ x: Double, _ z: Double, road: Double, house: Double) -> Bool {
-        for site in GalileeSite.all {
+        for site in sites {
             let dx = site.square.x - x, dz = site.square.z - z
             if dx * dx + dz * dz < (14 + road) * (14 + road) { return false }
         }
@@ -257,20 +259,22 @@ struct FarmField {
     private struct Plot { let x, z, ax, az: Double, along, across: Int, hue: UInt32, rise, light: Double, seed: Int32 }
     private var around: [Int: [Plot]] = [:]
     private(set) var count = 0
+    private let sites: [GalileeSite]
 
     private static func seed(_ x: Double, _ z: Double) -> Int32 {
         func whole(_ v: Double) -> UInt32 { UInt32(truncatingIfNeeded: Int((v * 10 + 0.5).rounded(.down))) }
         return Int32(bitPattern: whole(x) &* 0x7feb_352d ^ whole(z) &* 0x846c_a68b)
     }
-    private static func isRural(_ x: Double, _ z: Double) -> Bool {
+    private static func isRural(_ x: Double, _ z: Double, _ sites: [GalileeSite]) -> Bool {
         if x * x + z * z < 538 * 538 { return false }
-        return !GalileeSite.all.contains { site in
-            let d = site.id == "tiberias" ? 247.0 : site.id == "chorazin" ? 213 : 190, dx = x - site.square.x, dz = z - site.square.z
+        return !sites.contains { site in
+            let d = site.id == "tiberias" || site.id == "gadara" ? 247.0 : site.id == "chorazin" ? 213 : 190, dx = x - site.square.x, dz = z - site.square.z
             return dx * dx + dz * dz < d * d
         }
     }
 
-    init(_ lines: [(width: Double, points: [Vec2])]) {
+    init(_ lines: [(width: Double, points: [Vec2])], sites: [GalileeSite] = GalileeSite.all) {
+        self.sites = sites
         for line in lines where line.width >= 3 && line.points.count >= 2 {
             let first = line.points.first!, last = line.points.last!
             var random = SeededRandom(UInt32(bitPattern: Self.seed(first.x, first.z) ^ Self.seed(last.z, last.x)) ^ 0xa52b_b316), next = 40 + random.next() * 49
@@ -280,7 +284,7 @@ struct FarmField {
                 let ax = dx / d, az = dz / d
                 while next < d {
                     let x = a.x + ax * next, z = a.z + az * next
-                    let approach = x * x + z * z < 1650 * 1650 || GalileeSite.all.contains { s in (s.square.x - x) * (s.square.x - x) + (s.square.z - z) * (s.square.z - z) < 1180 * 1180 }
+                    let approach = x * x + z * z < 1650 * 1650 || sites.contains { s in (s.square.x - x) * (s.square.x - x) + (s.square.z - z) * (s.square.z - z) < 1180 * 1180 }
                     let side = random.next() < 0.5 ? -1.0 : 1
                     if random.next() < (approach ? 0.94 : 0.39) { add(x, z, ax, az, side, &random) }
                     if approach && random.next() < 0.45 { add(x, z, ax, az, -side, &random) }
@@ -294,7 +298,7 @@ struct FarmField {
     private mutating func add(_ px: Double, _ pz: Double, _ ax: Double, _ az: Double, _ side: Double, _ random: inout SeededRandom) {
         let across = 5 + Int(random.next() * 4), along = 10 + Int(random.next() * 6), turn = (random.next() - 0.5) * 0.31, s = sin(turn), c = cos(turn)
         let distance = Double(across) * Self.width * 0.5 + 8.2 + random.next() * 5, x = px - az * side * distance, z = pz + ax * side * distance
-        if !Self.isRural(x, z) { return }
+        if !Self.isRural(x, z, sites) { return }
         func size(_ across: Int, _ along: Int) -> Double { hypot(Double(across) * Self.width, Double(along) * Self.length) * 0.5 }
         let extent = size(across, along), xs = bin(x - extent, 96)...bin(x + extent, 96), zs = bin(z - extent, 96)...bin(z + extent, 96)
         for j in zs { for i in xs { for p in around[key(i, j)] ?? [] {
@@ -339,7 +343,7 @@ struct FarmField {
             for i in 0..<plot.along {
                 let along = (Double(i) - Double(plot.along - 1) * 0.5) * Self.length + shift, x = plot.x + ax * along - az * side, z = plot.z + az * along + ax * side
                 if bin(x, 96) != c.ix || bin(z, 96) != c.iz { continue }
-                guard let p = soil.sample(x, z), p.y >= 2.1, p.y <= 480, p.slope <= 0.197, Self.isRural(x, z) else { continue }
+                guard let p = soil.sample(x, z), p.y >= 2.1, p.y <= 480, p.slope <= 0.197, Self.isRural(x, z, sites) else { continue }
                 if !field.isClear(x, z, road: 3.49, house: 13) || field.occupied(x, z, 1.88) { continue }
                 if c.roots.contains(where: { t in (t.x - x) * (t.x - x) + (t.z - z) * (t.z - z) < (t.radius + 1.6) * (t.radius + 1.6) }) { continue }
                 if !Self.isFlat(soil, p, ax, az, 2.34, 1.96, 0.119) { continue }
@@ -368,7 +372,7 @@ struct FarmField {
                 let coast = p.y < 1.66
                 if !coast && road > 6.8 { continue }
                 let band = 0.5 + 0.29 * sin(x * 0.171 + z * 0.35) + 0.21 * sin(z * 0.156 - x * 0.36)
-                if chance > (coast ? 0.16 + 0.88 * band : 0.42 + 0.58 * band) || !isRural(x, z) { continue }
+                if chance > (coast ? 0.16 + 0.88 * band : 0.42 + 0.58 * band) || !isRural(x, z, field.sites) { continue }
                 if !field.isClear(x, z, road: 1.32, house: 11) || field.occupied(x, z, 1.15) { continue }
                 if coast && PortSite.all.contains(where: { q in (q.at.x - x) * (q.at.x - x) + (q.at.z - z) * (q.at.z - z) < 3.6 * 3.6 }) { continue }
                 let pebble = random.next() < (coast ? 0.22 + 0.38 * (1 - band) : 0.32), size = pebble ? 0.48 + random.next() * 0.74 : 0.64 + random.next() * 0.62
@@ -416,7 +420,7 @@ public final class GalileeGrove {
     public init(_ galilee: Galilee, obstacles: [Obstacle], mobile: Bool, fields: Bool, occupied: @escaping (_ x: Double, _ z: Double, _ r: Double) -> Bool) {
         self.mobile = mobile
         field = GroveField(galilee.terrain, lanes: galilee.lanes, obstacles: obstacles, occupied: occupied)
-        farms = fields ? FarmField(galilee.lanes) : nil
+        farms = fields ? FarmField(galilee.lanes, sites: field.sites) : nil
         morph = LandBand.all(mobile: mobile)[0]
         radius = mobile ? 378 : 672
         let crops: [[Double]] = fields ? [[28, 78, FarmField.range], [63], [58], [39]] : [[], [], [], []]

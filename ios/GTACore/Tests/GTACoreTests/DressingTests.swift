@@ -22,7 +22,7 @@ final class DressingTests: XCTestCase {
         var lost: [String] = [], tops = dressing.solids.map { (id: "", solid: $0) }
         for t in dressing.loose { if let box = t.box { tops.append((id: t.id, solid: box)) } }
         for thing in dressing.loose {
-            let low = thing.center.y - thing.half.y, p = Vec2(thing.center.x, thing.center.z), gap = low - world.terrain.heightAt(p)
+            let low = thing.center.y - thing.half.y, p = Vec2(thing.center.x, thing.center.z), gap = low - max(world.terrain.heightAt(p), world.physics.heightAt(p.x, p.z))
             if gap < 0.16 { continue }
             // Something with a top right under it.
             var held = false
@@ -32,14 +32,15 @@ final class DressingTests: XCTestCase {
                 lost.append("\(thing.id) \(thing.kind) \(height) m, \(x) \(z)")
             }
         }
-        XCTAssertLessThan(lost.count, 1)
+        XCTAssertLessThan(lost.count, 1, lost.joined(separator: "; "))
         var baskets: [Vec2] = []
         for (shape, list) in dressing.lists where shape.name == "Feira / cesto" { baskets += list.map { Vec2(Double($0.x), Double($0.z)) } }
         for (shape, list) in dressing.lists where shape.name.hasPrefix("Mesa de pescados") && !shape.moves {
             for i in list {
                 let p = Vec2(Double(i.x), Double(i.z)), gap = Double(i.y) - world.terrain.heightAt(p)
-                let basket = baskets.contains { distance($0, p) < 0.05 }
-                XCTAssertTrue(gap < 0.1 || gap > 0.45 || basket, "peixe no ar em \(p.x), \(p.z): \(gap)")
+                // In a basket, or on a low table where people eat.
+                let basket = baskets.contains { distance($0, p) < 0.05 }, table = dressing.solids.contains { abs($0.top - Double(i.y)) < 0.03 && reaches($0, p) }
+                XCTAssertTrue(gap < 0.1 || gap > 0.45 || basket || table, "peixe no ar em \(p.x), \(p.z): \(gap)")
             }
         }
     }
@@ -60,9 +61,15 @@ final class MonumentTests: XCTestCase {
     func testEveryTownHasItsOwnAndNobodyIsShutIn() throws {
         let world = try GameVillageTests.game(region: true).world, all = world.dressing.monuments, towns = try XCTUnwrap(world.galilee).towns
         func home(_ m: Monument) -> String { abs(m.frame.x) < 430 && abs(m.frame.z) < 600 ? "capernaum" : towns.min { distance($0.center, Vec2(m.frame.x, m.frame.z)) < distance($1.center, Vec2(m.frame.x, m.frame.z)) }!.site.id }
-        let count = Dictionary(grouping: all, by: { "\(home($0)) \($0.kind)" }).mapValues(\.count)
+        let count = Dictionary(grouping: all.filter { $0.kind != .home && $0.kind != .tomb }, by: { "\(home($0)) \($0.kind)" }).mapValues(\.count)
         XCTAssertEqual(count, ["tiberias gate": 1, "tiberias hall": 1, "magdala hall": 1, "magdala vats": 3, "chorazin threshing": 2, "bethsaida racks": 4, "gennesaret watchtower": 3,
                                "magdala quay": 1, "magdala tower": 1, "tiberias works": 2, "gennesaret garden": 16, "gennesaret vineyard": 10, "capernaum racks": 2])
+        // The things of his house stand in Capernaum, which is not one of these towns.
+        XCTAssertEqual(all.filter { $0.kind == .home }.count, 1)
+        // The tombs of Mark 5 are cut into the bank of the eastern shore, far from every town.
+        let tombs = all.filter { $0.kind == .tomb }
+        XCTAssertEqual(tombs.count, 3)
+        for t in tombs { XCTAssertTrue(towns.allSatisfy { distance($0.center, Vec2(t.frame.x, t.frame.z)) > 1500 }) }
         for m in all {
             // The steps of a quay are walked on.
             for o in m.solids where o.top - o.bottom > 2.7 || m.kind != .quay { XCTAssertTrue(world.physics.blocked(o.x, o.z), "\(m.kind)") }

@@ -1,0 +1,277 @@
+{
+  "id": "mc-sogra",
+  "titulo": "A cidade à porta",
+  "ref": "Marcos 1:29-34",
+  "lugar": "Cafarnaum",
+  "resumo": "Uma mulher arde em febre na casa de Simão. No fim da tarde, quem está doente vem bater à mesma porta.",
+  "ordem": 2,
+  "inicio": { "x": -9, "z": 184.5, "rumo": 170 },
+  "hora": "morning",
+  "tempo": "fair",
+  "lugares": {
+    "porta": [-11.6, 242.57],
+    "esteira": [-15.66, 246.08, 1.835],
+    "luz-da-cama": [-17.02, 245.3],
+    "luz-do-patio": [-14.72, 244.15],
+    "luz-da-porta": [-12.03, 243.72],
+    "cabeceira": [-15.86, 244.71],
+    "jarros": [-14.86, 240.72],
+    "forno": [-13.6, 245.48],
+    "patio": [-13.93, 242.78],
+    "junto-da-mae": [-16.95, 244.3],
+    "diante-do-quarto": [-14.75, 242.4],
+    "canto-1": [-14.87, 241.79],
+    "canto-2": [-14.2, 240.75],
+    "canto-3": [-13.6, 241.3],
+    "canto-4": [-13.72, 244.72],
+    "praca": [-8.09, 241.92],
+    "fogo-da-rua": [-7.3, 246.9],
+    "diante": [-10.83, 243.03],
+    "maca-ao-chao": [-10.43, 241.33],
+    "fundo": [-11.4, 232.6],
+    "parede-1": [-11.14, 244.41],
+    "parede-2": [-11.99, 239.99],
+    "parede-3": [-10.71, 245.65],
+    "roda-1": [-9.15, 244.45],
+    "roda-2": [-8.61, 245.17],
+    "soleira": [-12.35, 241.65],
+    "rua-norte": [-10.2, 219.5],
+    "rua-sul": [-8.9, 262],
+    "banco": [-12.1, 239.9]
+  },
+  "abertura": [
+    { "versiculo": "Mark.1.29" }
+  ],
+  "passos": [
+    {
+      "id": "caminho",
+      "tipo": "acompanhar",
+      "quem": "simao",
+      "ate": "porta",
+      "raio": 3.2,
+      "passo": 1.35,
+      "objetivo": "Vá com Simão até a casa dele",
+      "detalhe": "Ande ao lado dele, no mesmo passo.",
+      "discipulos": ["simao", "andre", "tiago", "joao"],
+      "falas": [
+        { "narrativa": "É aqui perto. André e eu moramos na mesma casa, com a família da minha mulher.", "voz": "simao" },
+        { "narrativa": "Hoje ninguém veio nos esperar na rua. Isso não é costume.", "voz": "andre" }
+      ],
+      "quadro": [
+        { "nome": "sogra", "rotulo": "Sogra de Simão", "figura": ["matriarca", "feirante"], "cor": 3, "altura": 1.56, "em": "esteira", "rumo": 79.7, "postura": "deitado" },
+        { "lampada": "cama", "em": "luz-da-cama" },
+        { "nome": "filha", "rotulo": "Mulher da casa", "figura": ["tecela"], "cor": 5, "em": "junto-da-mae", "olha": "sogra", "bracos": "cruzados" }
+      ]
+    },
+    {
+      "id": "ouvir",
+      "tipo": "escutar",
+      "ate": "porta",
+      "raio": 5,
+      "objetivo": "Ouça a família",
+      "falas": [
+        { "versiculo": "Mark.1.30" },
+        { "narrativa": "Ela caiu de cama ontem. A febre não baixa, e ela não consegue ficar de pé.", "voz": "filha" }
+      ],
+      "quadro": [
+        { "nome": "filha", "em": "patio", "olha": "ele", "bracos": "suplica" }
+      ]
+    },
+    {
+      "id": "agua",
+      "tipo": "levar",
+      "coisa": "jarro",
+      "de": "jarros",
+      "ate": "cabeceira",
+      "raio": 1.3,
+      "objetivo": "Leve água até o quarto",
+      "detalhe": "Pegue o jarro no pátio e pouse-o perto da esteira.",
+      "falas": [
+        { "narrativa": "Ela pede água. O jarro está ali no pátio, e eu não quero deixá-la sozinha.", "voz": "filha" }
+      ],
+      "quadro": [
+        { "nome": "filha", "em": "junto-da-mae", "olha": "sogra", "bracos": "cruzados" },
+        { "nome": "simao", "em": "canto-1", "rumo": 200 },
+        { "nome": "andre", "em": "canto-3", "rumo": 230 },
+        { "nome": "tiago", "em": "canto-2", "rumo": 210 },
+        { "nome": "joao", "em": "canto-4", "rumo": 230 }
+      ]
+    },
+    {
+      "id": "levantar",
+      "tipo": "levantar",
+      "quem": "sogra",
+      "objetivo": "Tome a mulher pela mão",
+      "detalhe": "Chegue ao lado da esteira.",
+      "fica": { "postura": "de-pe", "bracos": "gratidao", "olha": "ele" },
+      "depois": [
+        { "versiculo": "Mark.1.31" }
+      ]
+    },
+    {
+      "id": "mesa",
+      "tipo": "esperar",
+      "botao": "Ficar com a família",
+      "segundos": 5,
+      "hora": "sunset",
+      "ate": "patio",
+      "raio": 4.5,
+      "objetivo": "Fique com a família",
+      "detalhe": "Ela já está de pé e serve a todos no pátio.",
+      "falas": [
+        { "narrativa": "Sentem. Há pão, e a água ainda está fresca.", "voz": "sogra" }
+      ],
+      "quadro": [
+        { "nome": "sogra", "em": "forno", "olha": "ele", "bracos": "oferece" },
+        { "nome": "filha", "em": "junto-da-mae", "olha": "sogra", "bracos": "gratidao" },
+        { "lampada": "patio", "em": "luz-do-patio" }
+      ]
+    },
+    {
+      "id": "porta",
+      "tipo": "ir",
+      "ate": "porta",
+      "raio": 1.7,
+      "hora": "sunset",
+      "objetivo": "Vá até a porta",
+      "detalhe": "Há muita gente na rua.",
+      "falas": [
+        { "versiculo": "Mark.1.32" }
+      ],
+      "depois": [
+        { "versiculo": "Mark.1.33" }
+      ],
+      "quadro": [
+        { "nome": "sogra", "em": "canto-4", "olha": "porta", "bracos": "soltos" },
+        { "lampada": "porta", "em": "luz-da-porta" },
+        { "lampada": "fogo-da-rua", "em": "fogo-da-rua" },
+        { "nome": "simao", "em": "canto-1", "rumo": 80 },
+        { "grupo": "cidade", "rotulo": "Vizinho", "quantos": 16, "elenco": 3, "de": "rua-norte", "em": "praca", "raio": 3.0, "aberto": 259.7, "olha": "ele", "passo": 1.5 },
+        { "nome": "idosa", "rotulo": "Idosa", "figura": ["matriarca", "feirante"], "cor": 6, "altura": 1.52, "de": "rua-sul", "em": "parede-1", "postura": "curvado", "cajado": true, "olha": "ele", "passo": 1.3 },
+        { "nome": "carregador", "rotulo": "Homem do braço ferido", "figura": ["estivador", "cordoeiro"], "cor": 2, "de": "rua-norte", "em": "parede-2", "bracos": "braco-doente", "olha": "ele", "passo": 1.5 },
+        { "nome": "moca", "rotulo": "Moça", "figura": ["moca", "padeira"], "cor": 4, "de": "rua-norte", "em": "parede-3", "bracos": "cobre-rosto", "passo": 1.3 },
+        { "nome": "atormentado", "rotulo": "Homem atormentado", "figura": ["viajante"], "cor": 1, "de": "rua-sul", "em": "roda-1", "bracos": "encolhido", "tremor": 0.8, "passo": 1.3 },
+        { "nome": "irmao", "rotulo": "Irmão dele", "figura": ["pescador"], "cor": 7, "de": "rua-sul", "em": "roda-2", "olha": "atormentado", "passo": 1.3 },
+        { "nome": "enfermo", "rotulo": "Homem na maca", "figura": ["oleiro"], "cor": 6, "em": "fundo", "rumo": 170, "postura": "deitado" },
+        { "maca": "padiola", "rotulo": "Vizinho que carrega a maca", "doente": "enfermo", "em": "fundo", "rumo": 170, "elenco": 11 }
+      ]
+    },
+    {
+      "id": "multidao",
+      "tipo": "abrir",
+      "quem": "cidade",
+      "ate": "fundo",
+      "raio": 2.6,
+      "objetivo": "Alcance quem ficou atrás da multidão",
+      "detalhe": "Peça passagem. A maca não consegue chegar até a porta.",
+      "falas": [
+        { "narrativa": "Deixem passar! Ele não tem força nem para se sentar!", "voz": "padiola#1" }
+      ]
+    },
+    {
+      "id": "maca",
+      "tipo": "conduzir",
+      "quem": "padiola",
+      "ate": "diante",
+      "raio": 1.8,
+      "passo": 1.0,
+      "objetivo": "Traga a maca até a porta",
+      "detalhe": "Vá na frente. Os quatro seguem os seus passos.",
+      "falas": [
+        { "narrativa": "Vamos atrás do senhor. Devagar, para ele não cair.", "voz": "padiola#2" }
+      ],
+      "quadro": [
+        { "grupo": "cidade", "em": "praca", "raio": 3.1, "aberto": 290 }
+      ]
+    },
+    {
+      "id": "doentes",
+      "tipo": "cada",
+      "objetivo": "Cure os que esperam à porta",
+      "detalhe": "Vá até cada um.",
+      "alvos": [
+        {
+          "quem": "enfermo",
+          "gesto": "erguer",
+          "fica": { "postura": "de-pe", "bracos": "gratidao", "olha": "ele" },
+          "depois": [ { "narrativa": "O homem fica de pé. Os quatro que o trouxeram olham para a maca vazia e começam a rir." } ]
+        },
+        {
+          "quem": "idosa",
+          "gesto": "maos",
+          "parte": "ombro",
+          "botao": "Pôr as mãos sobre ela",
+          "fica": { "postura": "de-pe", "bracos": "gratidao", "cajado": false, "olha": "ele" },
+          "depois": [ { "narrativa": "A idosa endireita as costas e deixa o cajado encostado na parede." } ]
+        },
+        {
+          "quem": "carregador",
+          "gesto": "mao",
+          "parte": "ombro",
+          "botao": "Tocar o ombro dele",
+          "fica": { "bracos": "louvor", "olha": "ele" },
+          "depois": [ { "narrativa": "Ele ergue o braço que havia dias não passava da cintura." } ]
+        },
+        {
+          "quem": "moca",
+          "gesto": "mao",
+          "parte": "cabeca",
+          "botao": "Pôr a mão sobre ela",
+          "fica": { "bracos": "soltos", "olha": "ele" },
+          "depois": [ { "narrativa": "A moça baixa as mãos. A dor que não a deixava abrir os olhos passou." } ]
+        },
+        {
+          "quem": "atormentado",
+          "gesto": "ordem",
+          "segundos": 3.2,
+          "fica": { "bracos": "soltos", "tremor": 0, "olha": "ele" },
+          "depois": [ { "narrativa": "O homem para de tremer. O irmão o abraça, e os dois ficam assim, sem dizer nada." } ]
+        }
+      ],
+      "depois": [
+        { "versiculo": "Mark.1.34" }
+      ],
+      "quadro": [
+        { "maca": "padiola", "ordem": "livre", "em": "maca-ao-chao", "rumo": 170 },
+        { "grupo": "cidade", "em": "praca", "raio": 3.1, "aberto": 275 }
+      ]
+    },
+    {
+      "id": "noite",
+      "tipo": "ir",
+      "ate": "patio",
+      "raio": 1.8,
+      "hora": "night",
+      "objetivo": "Entre na casa de Simão",
+      "detalhe": "A lâmpada do pátio ficou acesa.",
+      "falas": [
+        { "narrativa": "A rua se esvazia devagar. Quem chegou apoiado em alguém volta andando ao lado dele." }
+      ],
+      "quadro": [
+        { "grupo": "cidade", "sai": true, "em": "rua-norte" },
+        { "maca": "padiola", "sai": true, "em": "rua-norte" },
+        { "nome": "moca", "sai": true, "em": "rua-norte" },
+        { "nome": "carregador", "sai": true, "em": "rua-sul" },
+        { "nome": "sogra", "em": "diante-do-quarto", "olha": "ele", "bracos": "oferece" },
+        { "nome": "filha", "em": "canto-4", "olha": "ele", "bracos": "soltos" }
+      ],
+      "depois": [
+        { "narrativa": "Coma um pouco. A cidade inteira passou por esta porta hoje, e ainda sobrou pão.", "voz": "sogra" }
+      ]
+    }
+  ],
+  "fim": {
+    "texto": "A mulher que estava de cama voltou a servir a casa. À porta dela ficaram vizinhos que chegaram doentes e agora contam o que viveram.",
+    "versiculo": "Mark.1.34",
+    "trecho": "Ele curou muitos que se achavam mal de diversas enfermidades, e expulsou muitos demônios.",
+    "proxima": "mc-deserto"
+  },
+  "permanece": [
+    { "nome": "sogra", "rotulo": "Sogra de Simão", "figura": ["matriarca", "feirante"], "cor": 3, "altura": 1.56, "em": "soleira", "rumo": 80, "bracos": "oferece", "fala": "Entre quando quiser. Há pão no forno e água fresca no pátio." },
+    { "nome": "enfermo", "rotulo": "Homem que veio na maca", "figura": ["oleiro"], "cor": 6, "em": "banco", "rumo": 80, "fala": "Vieram quatro para me trazer. Para voltar, não precisei de nenhum." },
+    { "nome": "atormentado", "rotulo": "Homem que tremia", "figura": ["viajante"], "cor": 1, "em": "roda-1", "rumo": 300, "olha": "irmao", "fala": "Fazia muito tempo que eu não dormia uma noite inteira." },
+    { "nome": "irmao", "rotulo": "Irmão dele", "figura": ["pescador"], "cor": 7, "em": "roda-2", "olha": "atormentado", "fala": "Trouxe meu irmão pelo braço. Agora é ele que me espera na esquina." },
+    { "lampada": "cama", "em": "luz-da-cama" },
+    { "lampada": "patio", "em": "luz-do-patio" }
+  ]
+}

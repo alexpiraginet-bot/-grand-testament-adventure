@@ -152,6 +152,24 @@ public final class FreeBoats {
         water.track(id, HullPlace(x: q.x, z: q.z, heading: .pi / 2 - q.yaw))
     }
 
+    // MARK: A crew of a scene
+
+    /// Somebody else brings it there. Nobody is at its helm, and he can come aboard.
+    func put(_ id: Int, at p: Vec2, heading: Double) {
+        guard Fleet.loose.contains(id), active?.id != id else { return }
+        let boat = pool[id] ?? {
+            let new = FreeBoatPilot(id, water, at: p, yaw: .pi / 2 - heading, time: time, anchored: true)
+            pool.add(new)
+            return new
+        }()
+        if !boat.anchored { boat.anchor() }
+        (boat.x, boat.z, boat.heading) = (p.x, p.z, heading)
+        refresh(boat)
+        water.track(id, boat.place)
+    }
+    /// Where it was before anybody took it.
+    func putBack(_ id: Int) { if active?.id != id, pool[id] != nil { forget(id) } }
+
     // MARK: The pier
 
     func launch(_ id: Int) -> Bool {

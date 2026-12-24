@@ -48,6 +48,7 @@ struct RootView: View {
             }
             if model.stage == .start { start }
             if model.hud.finished && !model.endDismissed { MissionEnd(model: model) }
+            if let end = model.hud.ending, !model.menuOpen { EpisodeEnd(model: model, end: end) }
             if model.menuOpen { MenuView(model: model) }
         }
     }
@@ -62,7 +63,7 @@ struct RootView: View {
             if model.canResumeVisit { Button("Retomar exploração") { model.visit(resume: true) }.buttonStyle(SecondaryButton()).accessibilityIdentifier("retomar-visita") }
             Button(model.canResumeVisit ? "Explorar a partir da praça" : model.hasRegion ? "Explorar a Galileia" : "Explorar Cafarnaum") { model.visit(resume: false) }
                 .buttonStyle(SecondaryButton()).accessibilityIdentifier("explorar")
-            Button("Casa de oração · Jerusalém", action: model.enterTemple).buttonStyle(SecondaryButton()).accessibilityIdentifier("templo")
+            Button("Escolher uma missão", action: model.chooseMission).buttonStyle(SecondaryButton()).accessibilityIdentifier("missoes")
             Text("Texto bíblico: Bíblia Livre (BLIVRE), CC BY 4.0 BR.")
                 .font(.caption2).foregroundStyle(Theme.muted)
         }

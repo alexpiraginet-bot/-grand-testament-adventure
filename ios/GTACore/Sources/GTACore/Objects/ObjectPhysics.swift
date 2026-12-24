@@ -264,9 +264,46 @@ public final class ObjectPhysics {
     private static func key(_ i: Int, _ j: Int) -> Int { i + 65536 * j }
     private static func cell(_ v: Double) -> Int { Int(floor(v / enterRange)) }
 
-    private func store(_ o: LooseObject) {
+    func store(_ o: LooseObject) {
         cells[Self.key(Self.cell(o.position.x), Self.cell(o.position.z)), default: []].append(o)
         dirty = true
+    }
+
+    /// Takes it out of the list of its place, before it is put somewhere else.
+    func forget(_ o: LooseObject) { cells[Self.key(Self.cell(o.position.x), Self.cell(o.position.z))]?.removeAll { $0 === o } }
+    /// A thing of this kind from somewhere far from him stands at a place from now on. nil when the world has none to spare.
+    /// `known`: one that already lies so near the place is the one that was meant.
+    func bring(_ kind: ObjectKind, to p: Vec2, y: Double, but hero: Vec2, known: Double = 0) -> Int? {
+        let whole = items.filter { $0.kind == kind && !$0.carried && !$0.anchored && !$0.isBroken }
+        if known > 0, let there = whole.first(where: { distance($0.ground, p) < known && abs($0.position.y - y) < 1 }) { return there.index }
+        // One that stops nobody where it stands now, when there is one. Otherwise its obstacle moves with it.
+        let light = whole.filter { $0.box == nil }, spare = light.isEmpty ? whole : light
+        func farthest(_ all: [LooseObject]) -> LooseObject? { all.max { distance($0.ground, hero) < distance($1.ground, hero) } }
+        // By night the merchants have taken theirs in: one of those.
+        let taken = spare.isEmpty ? farthest(items.filter { $0.kind == kind && $0.isBroken && $0.box == nil }) : nil
+        if let taken { forget(taken); bringBack(taken) }
+        guard let o = taken ?? farthest(spare) else { return nil }
+        move(o, to: Point3(p, y: y + o.half.y + 0.01))
+        return o.index
+    }
+    /// Out of his hands and out of sight, back to where it belongs.
+    func putAway(_ i: Int) {
+        guard items.indices.contains(i) else { return }
+        if hands.carried == i { hands.forget() }
+        move(items[i], to: items[i].placement.center)
+    }
+    private func move(_ o: LooseObject, to p: Point3) {
+        if let body = o.body { world.remove(body); current.removeAll { $0 === o } } else {
+            let k = Self.key(Self.cell(o.position.x), Self.cell(o.position.z))
+            cells[k]?.removeAll { $0 === o }
+        }
+        o.body = nil
+        (o.primed, o.settled, o.carried, o.clearingHero) = (false, true, false, false)
+        (o.pending, o.water, o.sway) = (nil, nil, nil)
+        o.position = p
+        o.rotation = Rotation3(yaw: o.placement.angle)
+        moved(o)
+        store(o)
     }
 
     /// It broke: nothing of it is left in the engine, nor in the way of the hero.

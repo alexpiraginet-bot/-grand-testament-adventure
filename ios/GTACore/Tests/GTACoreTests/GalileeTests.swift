@@ -5,6 +5,9 @@ import XCTest
 /// The open region, put together as the game does it.
 enum Lake {
     static let files = try! RegionFiles(field: Repo.data("public/world/galilee-r17.bin"), roads: Repo.data("src/data/galilee-roads-r17.json"), places: Repo.data("ios/Dados/galileia.json"))
+    /// The same with the land around the region, as the app loads it. The tests against the web version keep to the region.
+    static let wideFiles = try! RegionFiles(field: files.field, roads: files.roads, places: files.places, relief: Repo.data("ios/Dados/mundo.bin"), beyond: Repo.data("ios/Dados/mundo.json"))
+    static let wide = try! Galilee(try! Shared.world().terrain, field: files.field, roads: files.roads, places: files.places, relief: wideFiles.relief, beyond: wideFiles.beyond)
     static let village = try! Shared.world()
     static let galilee = try! Galilee(village.terrain, field: Repo.data("public/world/galilee-r17.bin"), roads: Repo.data("src/data/galilee-roads-r17.json"),
                                       places: Repo.data("ios/Dados/galileia.json"))

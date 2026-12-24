@@ -33,16 +33,16 @@ private func matrix(_ q: Quat, _ t: Triple, _ s: Triple = Triple(1, 1, 1)) -> Ma
 }
 
 /// One leg in the sagittal plane, in units of body height. The planted foot does not slide.
-/// `ahead` is how far the feet stand before the hips.
-func solveStep(phase: Double, weight: Double, sink: Double, ahead: Double = 0) -> (thigh: Double, knee: Double, ankle: Double, toe: Double, offset: Double) {
+/// `ahead` is how far the feet stand before the hips; with `haste` the steps are those of a run, longer and higher.
+func solveStep(phase: Double, weight: Double, sink: Double, ahead: Double = 0, haste: Double = 0) -> (thigh: Double, knee: Double, ankle: Double, toe: Double, offset: Double) {
     let cycle = phase / (2 * .pi), u = cycle - floor(cycle)
     let swing = u > 0.5
     let t = swing ? (u - 0.5) * 2 : u * 2
     let rise = swing ? sin(t * .pi) : 0
     let push = max(0, (t - 0.7) / 0.3)
     let roll = weight * (swing ? 0.33 * sin(t * 2 * .pi) * rise : 0.215 * push * push)
-    let offset = weight * 0.149 * (swing ? 2 * (t * t * (3 - 2 * t)) - 1 : 1 - 2 * t)
-    let y = 0.471 - sink - weight * 0.047 * rise * rise - max(0, roll) * 0.061
+    let offset = weight * 0.149 * (1 + 0.6 * haste) * (swing ? 2 * (t * t * (3 - 2 * t)) - 1 : 1 - 2 * t)
+    let y = 0.471 - sink - weight * (0.047 + 0.1 * haste) * rise * rise - max(0, roll) * 0.061
     let z = offset - 0.002 + ahead
     let d = (y * y + z * z).squareRoot()
     let l1 = 0.23608, l2 = 0.23514
@@ -58,6 +58,8 @@ struct BodyPose {
     var greeting = 0.0, serve = 0.0, work = 0.0, carry = 0.0, talk = 0.0
     /// Bent over the ground, with the hands at the plants.
     var stoop = 0.0
+    /// 1 when he runs.
+    var haste = 0.0
     /// In the right hand.
     var tool: Tool?
 }
@@ -73,8 +75,8 @@ private struct Skeleton {
         let reach = p.serve + work, handling = carry + reach
         let wave = sin(time * 2 * .pi / 3.8), busy = 0.5 - 0.5 * cos(time * 2 * .pi / 2.8)
         // The seat goes back as the chest comes down, so that the weight stays over the feet.
-        let bent = p.stoop, seat = 0.112 * bent, tilt = 0.56 * bent
-        let sink = move * (0.005 + 0.0215 * pow(cos(stride), 2)) + 0.092 * bent
+        let bent = p.stoop, seat = 0.112 * bent, haste = p.haste * move, tilt = 0.56 * bent + 0.2 * haste
+        let sink = move * (0.005 + 0.0215 * pow(cos(stride), 2)) + 0.092 * bent + haste * (0.034 - 0.02 * pow(sin(stride), 2))
         hips = Triple(0.012 * h * sway, (0.525 - sink + 0.00094 * move) * h, -seat * h)
         angle[0] = Triple(tilt, -0.067 * fwd, -0.019 * sway)
         angle[1] = Triple(0.017 + 0.024 * move + reach * (0.024 + 0.09 * busy), 0.066 * fwd + 0.11 * look, 0.018 * sway)
@@ -91,11 +93,12 @@ private struct Skeleton {
             angle[4].x -= 0.13 * bent
             angle[5].x -= bent * (0.16 + give)
         }
+        angle[5].x -= 0.13 * haste
         angle[6] = Triple(talk * (0.014 + 0.018 * (1 + sin(time * 16.1) * sin(time * 5.71))), 0, 0)
         for side in [1.0, -1.0] {
             let j = side > 0 ? 7 : 19
             let phase = stride + (side < 0 ? .pi : 0)
-            let step = solveStep(phase: phase, weight: move, sink: sink, ahead: seat + 0.045 * side * bent)
+            let step = solveStep(phase: phase, weight: move, sink: sink, ahead: seat + 0.045 * side * bent, haste: haste)
             angle[j] = Triple(step.thigh - tilt, 0, -0.016 * side * move - 0.05 * side * bent)
             angle[j + 1] = Triple(step.knee, 0, 0)
             angle[j + 2] = Triple(step.ankle, 0, 0)
@@ -105,12 +108,12 @@ private struct Skeleton {
             let sweep = side * work * sin(time * 2 * .pi / 2.8)
             let natural = 1 - min(1, handling + hello)
             angle[j + 4] = Triple(-0.07 * reach - 0.071 * hello, side * (0.048 * handling + 0.027 * wave), side * 0.052 * hello)
-            let swing = 0.075 + 0.245 * turn * natural - 0.32 * carry
+            let swing = 0.075 + (0.245 + 0.36 * haste) * turn * natural - 0.32 * carry
             let ease = rig.armEase ?? (male ? 0.23 : 0.166)
             angle[j + 5] = Triple(swing - (0.36 + 0.07 * busy) * reach - 0.135 * sweep - 0.82 * hello,
                                   -side * (0.012 + 0.103 * handling + 0.11 * hello),
                                   side * (-ease + 0.014 * wave + 0.4 * hello + 0.045 * handling))
-            let elbow = -0.227 - 0.1 * move * (1 - turn) - 0.71 * carry - reach * (0.44 + 0.29 * busy) + 0.14 * sweep
+            let elbow = -0.227 - 0.1 * move * (1 - turn) - 0.95 * haste * natural - 0.71 * carry - reach * (0.44 + 0.29 * busy) + 0.14 * sweep
             angle[j + 6] = Triple(elbow - hello * (1.43 + 0.064 * sin(time * 5.2)),
                                   -side * (0.055 + 0.217 * handling + 0.23 * hello),
                                   side * ((male ? -0.126 : -0.086) - 0.14 * handling + 0.177 * hello * sin(time * 6.7)))
@@ -270,6 +273,8 @@ struct FigureState {
     var load = false
     var tool: Tool?
     var manner = Manner.common
+    /// What he lies on leans: how much lower his right side and his front are, for each metre.
+    var slant = (side: 0.0, end: 0.0)
 }
 
 /// As three.js turns one rotation into another: the short way, at an even rate.
@@ -378,7 +383,8 @@ public final class PersonActor {
     var steps: Double? { gait?.sound }
 
     /// The recorded body as he walks or waits, and on it what the formulas make of his hands, his back and his gaze.
-    private func recorded(_ g: StreetWalk, _ walks: (library: WalkLibrary, fit: WalkFit), _ body: BodyPose, reaction: StreetReaction?, dt: Double) {
+    /// `scene` is the pose of somebody in a scene, and `own` how much of his legs and trunk it has: 0 while he walks or merely stands.
+    private func recorded(_ g: StreetWalk, _ walks: (library: WalkLibrary, fit: WalkFit), _ body: BodyPose, reaction: StreetReaction?, scene: StageBody? = nil, own: Double = 0, dt: Double) {
         let w = g.weight
         var pelvis = Triple(), turns = [Quat](repeating: still, count: 31)
         func take(_ pose: WalkPose, _ share: Double) {
@@ -411,19 +417,24 @@ public final class PersonActor {
 
         // What the formulas do with somebody at rest, and what they add for his gestures.
         skeleton.pose(figure.spec.rig, body)
-        let bent = body.stoop, hands = min(1, body.carry + body.serve + body.work + body.greeting)
+        let bent = max(body.stoop, own), hands = min(1, body.carry + body.serve + body.work + body.greeting)
         // Most people only walk or wait, and then there is nothing to add.
-        let isIdle = reaction == nil && bent == 0 && hands < 0.002 && body.talk < 0.002 && abs(body.look) < 0.002
+        let isIdle = reaction == nil && scene == nil && bent == 0 && hands < 0.002 && body.talk < 0.002 && abs(body.look) < 0.002
         var calm = skeleton
         if !isIdle {
             calm.pose(figure.spec.rig, BodyPose(time: body.time))
             if let reaction { skeleton.acknowledge(reaction) }
+            if let scene {
+                skeleton.act(figure.spec.rig, scene.pose, still: own)
+                if scene.tremble > 0 { skeleton.shake(scene.tremble, body.time) }
+            }
         }
+        let left = scene?.pose.leftArm.hold ?? 0, right = scene?.pose.rightArm.hold ?? 0
         for j in 0..<31 {
             guard Self.isRecorded[j] else { local[j] = quaternion(skeleton.angle[j]); continue }
             if isIdle { local[j] = turns[j]; continue }
             let goal = quaternion(skeleton.angle[j])
-            let from = quaternion(calm.angle[j]), share = Self.isArm[j] ? max(bent, hands) : bent
+            let from = quaternion(calm.angle[j]), share = Self.isArm[j] ? max(bent, hands, j < 19 ? left : right) : bent
             let base = share > 0 ? slerp(turns[j], from, share) : turns[j]
             local[j] = multiply(base, multiply(inverse(from), goal))
         }
@@ -434,6 +445,8 @@ public final class PersonActor {
         for (i, j) in [7, 19].enumerated() {
             plant(i, j, g, dt, isBent: bent > 0.05)
             drape(i, j, dt)
+            // On the ground the cloth lies as the pose has it.
+            if own > 0 { for k in [j + 10, j + 11] { local[k] = slerp(local[k], quaternion(skeleton.angle[k]), own) } }
         }
         sink.approach(clamp(sink + max(short, -sink), 0, 0.06), 16, dt)
     }
@@ -476,6 +489,15 @@ public final class PersonActor {
         local[j] = multiply(inverse(local[0]), upper)
         local[j + 1] = multiply(inverse(upper), lower)
         local[j + 2] = multiply(inverse(lower), foot)
+    }
+
+    /// The ground under him went along.
+    private func shiftGrips(_ by: Vec2) {
+        guard abs(by.x) + abs(by.z) > 0 else { return }
+        for i in grips.indices {
+            grips[i].anchor = grips[i].anchor.map { Vec2($0.x + by.x, $0.z + by.z) }
+            grips[i].from = Vec2(grips[i].from.x + by.x, grips[i].from.z + by.z)
+        }
     }
 
     /// The feet of somebody who comes to rest, turns on the spot or is moved a little: each stays where it is until it is too far from where it
@@ -573,7 +595,7 @@ public final class PersonActor {
     }
 
     /// From the turns against the joint above to the matrices of the skin.
-    private func solve(load: Bool) {
+    private func solve(load: Bool, reach: [Reach] = []) {
         var swing = still
         let grip = load ? figure.grip : nil
         if let grip {
@@ -589,6 +611,7 @@ public final class PersonActor {
                 world[j] = local[j]
                 place[j] = skeleton.hips
             } else {
+                if j == 12 || j == 24, !reach.isEmpty { stretch(reach.filter { $0.joint == j }, from: parent) }
                 world[j] = multiply(world[parent], local[j])
                 place[j] = place[parent] + turn(world[parent], figure.offsets[j])
             }
@@ -599,4 +622,243 @@ public final class PersonActor {
         let hand = Triple(0, shoulder.y - pivot.y, shoulder.z - pivot.z) + turn(swing, grip.at)
         basket = matrix(multiply(world[3], swing), place[3] + turn(world[3], hand), grip.size)
     }
+
+    // MARK: A person of a scene (Episodes/Stage)
+
+    /// 31 matrices, and four for the cloth below the knees: left front and back, right front and back. See `PersonSurface.hemmed`.
+    var staged: [Mat4] { joints + folds }
+    private var folds: [Mat4] = []
+
+    /// One arm that goes to a place, in the space of the mesh. `hand` is the turn of the hand, when it matters.
+    private struct Reach { let joint: Int; let goal: Triple; let hand: Quat?; let weight: Double; let pole: Triple }
+
+    /// The turns of the upper arm, the forearm and the hand that bring the palm to the goal, or as near as the arm is long.
+    private func stretched(_ arm: Reach, from parent: Int) -> [Quat] {
+        let j = arm.joint, above = world[parent], start = place[parent] + turn(above, figure.offsets[j]), palm = figure.offsets[j + 3] * 0.62
+        let a = figure.offsets[j + 1], b = arm.hand == nil ? figure.offsets[j + 2] + palm : figure.offsets[j + 2]
+        let upper = a.length, lower = b.length, way = arm.goal - (arm.hand.map { turn($0, palm) } ?? Triple()) - start, axis = way.unit
+        let far = clamp(way.length, abs(upper - lower) + 0.03, upper + lower - 0.006)
+        let elbow = bentJoint(start, along: axis, far, upper, lower, pole: arm.pole)
+        let first = multiply(above, local[j]), raised = multiply(between(turn(first, a).unit, (elbow - start).unit), first)
+        let second = multiply(raised, local[j + 1]), bent = multiply(between(turn(second, b).unit, (start + axis * far - elbow).unit), second)
+        return [multiply(inverse(above), raised), multiply(inverse(raised), bent), arm.hand.map { multiply(inverse(bent), $0) } ?? local[j + 2]]
+    }
+
+    /// Several places share an arm by their weights, and what is left goes to the pose of the angles.
+    private func stretch(_ arms: [Reach], from parent: Int) {
+        guard let j = arms.first?.joint else { return }
+        var held = max(0, 1 - arms.reduce(0) { $0 + $1.weight })
+        let goals = arms.map { stretched($0, from: parent) }
+        for (arm, goal) in zip(arms, goals) where arm.weight > 0 {
+            held += arm.weight
+            for k in 0..<3 { local[j + k] = slerp(local[j + k], goal[k], min(1, arm.weight / held)) }
+        }
+    }
+
+    /// A place near a joint in the world: `up` and `ahead` are in units of the height, along the axes of the joint.
+    func part(_ j: Int, up: Double = 0, ahead: Double = 0) -> Point3 {
+        let h = figure.spec.rig.height, v = place[j] + turn(world[j], Triple(0, up * h, ahead * h))
+        let p = root.point(Float3(Float(v.x), Float(v.y), Float(v.z)))
+        return Point3(x: Double(p.x), y: Double(p.y), z: Double(p.z))
+    }
+
+    /// The arms of a pose, when chest, head and hips have their places.
+    private func reaches(_ s: StageBody, at p: FigureState, scale: Double) -> [Reach] {
+        let h = figure.spec.rig.height, away = about(y: p.heading - .pi)
+        var list: [Reach] = []
+        for (spots, j) in [(s.pose.leftArm.spots, 12), (s.pose.rightArm.spots, 24)] {
+            for spot in spots where spot.weight > 0.001 {
+                var goal = Triple(), lean = still
+                switch spot.base {
+                case .world:
+                    let d = turn(away, Triple(spot.at.x - p.at.x, spot.at.y - p.at.y, spot.at.z - p.at.z))
+                    goal = Triple(d.x / (scale * p.build), d.y / scale, d.z / (scale * p.build))
+                    lean = away
+                case .ground: goal = spot.at * h
+                case .hips, .chest, .head:
+                    let b = spot.base == .hips ? 0 : spot.base == .chest ? 3 : 5
+                    goal = place[b] + turn(world[b], spot.at * h)
+                    lean = world[b]
+                }
+                var hand: Quat?
+                if let palm = spot.palm {
+                    let side = j == 12 ? -1.0 : 1.0, along = figure.offsets[j + 3].unit, thumb = figure.offsets[j + 4].across(along).unit
+                    let normal = thumb.cross(along) * side, fingers = spot.fingers.across(palm.unit).unit
+                    let rest = Rotation3(right: along, up: normal, back: along.cross(normal)), want = Rotation3(right: fingers, up: palm.unit, back: fingers.cross(palm.unit))
+                    let r = want * rest.inverse
+                    hand = multiply(lean, Quat(r.x, r.y, r.z, r.w))
+                    goal -= turn(lean, palm.unit) * 0.014 * h
+                }
+                list.append(Reach(joint: j, goal: goal, hand: hand, weight: min(1, spot.weight), pole: turn(lean, spot.pole)))
+            }
+        }
+        return list
+    }
+
+    /// From a brisk walk to a run. A run of a scene takes steps that are up to 1.6 times as long.
+    static func haste(_ speed: Double) -> Double { smoothstep(speed, 1.75, 2.5) }
+    /// The pose of a scene over the walk: hips, legs, back and arms, resting on the ground with whatever is lowest.
+    func act(_ p: FigureState, _ s: StageBody, dt: Double, distance: Double, portrait: Bool) {
+        let rig = figure.spec.rig, h = rig.height
+        let close = portrait && distance < (level == 0 ? 5.4 : 4.7)
+        let next = close ? 0 : p.isNear ? 1 : distance < 17 ? 2 : 3
+        let changed = next != level || level < 0
+        level = next
+        let scale = p.height / h
+        let lean = p.slant.side == 0 && p.slant.end == 0 ? still : multiply(about(x: atan(p.slant.end)), about(z: atan(p.slant.side)))
+        root = matrix(multiply(about(y: .pi - p.heading), lean), Triple(p.at.x, p.at.y, p.at.z), Triple(scale * p.build, scale, scale * p.build))
+        elapsed += dt
+        if !changed && next == 3 && elapsed < 1.0 / 18 { return }
+        let blend = changed && move == 0 ? 1 : 1 - exp(-8 * elapsed)
+        let passed = elapsed
+        elapsed = 0
+        move += (min(1, p.speed / 0.73) - move) * blend
+        if move < 0.0005 { move = 0 }
+        serve += ((p.gesture == .serve ? 1 : 0) - serve) * blend
+        work += ((p.gesture == .work ? 1 : 0) - work) * blend
+        carry += ((p.gesture == .carry ? 1 : 0) - carry) * blend
+        talk += ((p.gesture == .greet ? 1 : 0) - talk) * blend
+        hello += ((p.gesture == .greet && p.attention > 0 ? 1 : 0) - hello) * blend
+        var firm = 1 - move
+        var body = BodyPose(stride: p.stride, move: move, time: p.time + p.phase, look: -p.look, greeting: hello, serve: serve, work: work, carry: carry, talk: talk)
+        if let walks = figure.walks {
+            // Whoever walks or merely stands does it as he was recorded. The pose has his legs when they carry him in another way.
+            body.move = 0
+            firm = s.pose.holds * (1 - smoothstep(move, 0.06, 0.42))
+            var g = gait ?? StreetWalk(p.manner, seed: p.phase * 0.37)
+            g.become(p.manner)
+            if p.speed > 0.02 {
+                g.update(passed, at: p.at, heading: p.heading, leg: walks.fit.leg * scale, in: walks.library)
+            } else {
+                // In a boat or on a mat that others carry he is moved without a step.
+                shiftGrips(g.shift(passed, to: p.at, heading: p.heading))
+            }
+            gait = g
+            // The recorded steps of an old or ailing person have their own bent back: the pose adds only a little to it.
+            var scene = s
+            if s.pose.tilt > 0.1, s.pose.hipsY > 0.45 {
+                let goes = smoothstep(move, 0.06, 0.42)
+                scene.pose.tilt *= 1 - goes
+                scene.pose.back *= 1 - 0.7 * goes
+                scene.pose.neck *= 1 - 0.7 * goes
+            }
+            recorded(g, walks, body, reaction: nil, scene: scene, own: firm, dt: changed ? 0 : passed)
+        } else {
+            skeleton.pose(rig, body)
+            skeleton.act(rig, s.pose, still: firm)
+            if s.tremble > 0 { skeleton.shake(s.tremble, p.time + p.phase) }
+            for j in 0..<31 { local[j] = quaternion(skeleton.angle[j]) }
+        }
+        let bare = local
+        solve(load: p.load)
+        // Whatever is lowest rests on the ground.
+        if firm > 0 {
+            let drop = lowest * firm
+            skeleton.hips.y -= drop
+            for j in 0..<31 { place[j].y -= drop }
+        }
+        // The arms are asked where hips, chest and head are now.
+        let arms = reaches(s, at: p, scale: scale)
+        local = bare
+        solve(load: p.load, reach: arms)
+        hang()
+        tool = nil
+    }
+
+    /// The cloth below a bent knee goes with the shin. On straight legs it stays one piece with the cloth above.
+    private func hang() {
+        folds = [(17, 8), (18, 8), (29, 20), (30, 20)].map { j, knee in
+            let bend = 2 * acos(min(1, abs(multiply(inverse(world[knee - 1]), world[knee]).w)))
+            let follow = smoothstep(bend, 0.35, 1.05)
+            if follow <= 0 { return joints[j] }
+            let k = figure.pivots[knee], fold = Triple(k.x, k.y, k.z + (j == 17 || j == 29 ? 0.036 : -0.045) * figure.spec.rig.height)
+            let held = place[j] + turn(world[j], fold - figure.pivots[j]), way = slerp(world[j], world[knee], follow)
+            return matrix(way, held - turn(way, fold))
+        }
+    }
+
+    /// How far the lowest part of the body is over the ground, negative below it. A joint lies inside the body by its own radius.
+    private var lowest: Double {
+        let h = figure.spec.rig.height
+        var low = Double.infinity
+        for (j, r) in [(0, 0.062), (3, 0.058), (5, 0.056), (8, 0.034), (20, 0.034)] { low = min(low, place[j].y - r * h) }
+        for j in [9, 10, 21, 22] {
+            // Flat, a foot is as high as at rest. On its toes or on its back the ankle comes nearer to the ground.
+            let up = turn(world[j], Triple(0, 1, 0)).y
+            low = min(low, place[j].y - figure.pivots[j].y * (0.72 + 0.28 * abs(up)))
+        }
+        return low
+    }
+}
+
+/// The shortest turn from one direction of length 1 to another.
+private func between(_ a: Triple, _ b: Triple) -> Quat {
+    let r = Rotation3(from: a, to: b)
+    return Quat(r.x, r.y, r.z, r.w)
+}
+
+/// What a person of a scene does on top of his walk.
+struct StageBody {
+    var pose = StagePose()
+    /// How much he shakes.
+    var tremble = 0.0
+}
+
+private extension Skeleton {
+    /// Hips, legs, back and arms of a pose. While he walks only the back and the arms follow it.
+    mutating func act(_ rig: PersonRig, _ p: StagePose, still: Double) {
+        let h = rig.height
+        hips.y = mix(hips.y, p.hipsY * h, still)
+        hips.z = mix(hips.z, p.hipsZ * h, still)
+        hips.x += p.hipsX * h * still
+        angle[0] += Triple(p.tilt, p.turn, p.roll) * still
+        for (j, share) in [(1, 0.42), (2, 0.33), (3, 0.25)] { angle[j] += Triple(p.back, p.twist, p.lean) * share }
+        angle[4] += Triple(p.neck * 0.45, 0, 0)
+        angle[5] += Triple(p.neck * 0.55, p.aside, p.headLean)
+        angle[6].x += p.jaw
+        for (leg, j, side) in [(p.left, 7, 1.0), (p.right, 19, -1.0)] {
+            let a = legAngles(up: p.hipsY - 0.054 - leg.y, ahead: leg.z - p.hipsZ)
+            angle[j] = angle[j] * (1 - still) + Triple(a.thigh - p.tilt, side * leg.turn, side * leg.out) * still
+            angle[j + 1] = angle[j + 1] * (1 - still) + Triple(a.knee, 0, 0) * still
+            angle[j + 2] = angle[j + 2] * (1 - still) + Triple(leg.sole - a.thigh - a.knee, 0, 0) * still
+            angle[j + 3] = angle[j + 3] * (1 - still) + Triple(leg.toe, 0, 0) * still
+            // The cloth hangs from a leg that is a little ahead, and lies on one that is bent.
+            let lift = -(a.thigh - p.tilt), lies = smoothstep(lift, 0.35, 1.1), open = (rig.male ? 0.29 : 0.43) * (1 - lies)
+            angle[j + 10] = angle[j + 10] * (1 - still) + Triple(lift * open + leg.cloth, 0, 0) * still
+            angle[j + 11] = angle[j + 11] * (1 - still) + Triple(lift * open * 0.7, 0, 0) * still
+        }
+        // Free arms hang down from a bent back.
+        let bowed = max(0, p.tilt + p.back) * 0.86
+        for (arm, j, side) in [(p.leftArm, 11, 1.0), (p.rightArm, 23, -1.0)] {
+            angle[j + 1].x -= bowed * (1 - arm.hold)
+            if arm.hold <= 0 { continue }
+            let k = arm.hold, ease = rig.armEase ?? (rig.male ? 0.23 : 0.166)
+            func set(_ i: Int, _ to: Triple) { angle[i] = angle[i] * (1 - k) + to * k }
+            set(j, Triple(arm.shrug.x, side * arm.shrug.y, side * arm.shrug.z))
+            set(j + 1, Triple(arm.upper.x, side * arm.upper.y, side * (arm.upper.z - ease)))
+            set(j + 2, Triple(arm.fore.x, side * arm.fore.y, side * arm.fore.z))
+            set(j + 3, Triple(arm.hand.x, side * arm.hand.y, side * arm.hand.z))
+            set(j + 4, Triple(-0.022, 0.032, side * (arm.curl - 0.113)))
+        }
+    }
+
+    /// The uneven shaking of somebody who is not master of his body.
+    mutating func shake(_ k: Double, _ t: Double) {
+        func n(_ f: Double, _ q: Double) -> Double { sin(t * f + q) * sin(t * f * 0.37 + q * 2.1) }
+        angle[1] += Triple(0.05 * n(9.1, 0.3), 0.07 * n(5.3, 1.7), 0.05 * n(7.7, 2.2)) * k
+        angle[3] += Triple(0.04 * n(11.3, 1.1), 0.05 * n(6.1, 0.4), 0.04 * n(8.9, 3.0)) * k
+        angle[5] += Triple(0.08 * n(12.7, 0.9), 0.16 * n(4.1, 2.6), 0.07 * n(10.3, 0.2)) * k
+        for (j, q) in [(12, 0.0), (24, 1.4)] {
+            angle[j] += Triple(0.06 * n(13.1, q), 0.03 * n(9.7, q + 1), 0.05 * n(8.3, q + 2)) * k
+            angle[j + 1] += Triple(0.09 * n(14.3, q + 0.6), 0, 0) * k
+        }
+    }
+}
+
+/// Thigh and knee that bring the ankle to a place `up` below the hips and `ahead` of them, in units of the height.
+private func legAngles(up: Double, ahead: Double) -> (thigh: Double, knee: Double) {
+    let l1 = 0.23608, l2 = 0.23514, d = max(0.03, min(l1 + l2 - 0.0002, (up * up + ahead * ahead).squareRoot()))
+    let upper = atan2(ahead, up) + acos(clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1))
+    let bend = acos(clamp((d * d - l1 * l1 - l2 * l2) / (2 * l1 * l2), -1, 1))
+    return (atan2(0.006, 0.236) - upper, bend - atan2(0.006, 0.236) - atan2(0.008, 0.235))
 }

@@ -12,36 +12,8 @@ public final class GalileeField {
     public let h: [Float]
 
     /// The relief for the map as rows of RGBA, one pixel for each square of the grid: `galileeRaster` of src/galilee-atlas.ts.
-    public func picture() -> (side: Int, rgba: [UInt8]) {
-        let n = Self.n, side = n - 1, step = Self.step
-        var out = [UInt8](repeating: 255, count: side * side * 4)
-        // The way a clamped array of the browser rounds: to the nearest, halves to even.
-        func byte(_ v: Double) -> UInt8 { UInt8(clamp(v, 0, 255).rounded(.toNearestOrEven)) }
-        for j in 0..<side {
-            for i in 0..<side {
-                let k = j * n + i, at = (j * side + i) * 4
-                let a = Double(h[k]), b = Double(h[k + 1]), c = Double(h[k + n]), d = Double(h[k + n + 1])
-                let y = 0.25 * (a + b + c + d)
-                let east = (b - a + d - c) / step * 0.5, south = (c - a + d - b) / step * 0.5
-                let sun = 134 * (0.59 * east + 0.65 * south) / (1 + east * east + south * south).squareRoot()
-                let shade = max(-67, min(42, sun)), low = min(a, b, c, d), high = max(a, b, c, d)
-                if y >= 0 {
-                    let slope = min(1, y / 560), line: Double = (low / 50).rounded(.down) != (high / 50).rounded(.down) ? 10 : 0
-                    let v = shade - line
-                    out[at] = byte(229 - 51 * slope + v)
-                    out[at + 1] = byte(207 - 53 * slope + v)
-                    out[at + 2] = byte(165 - 54 * slope + v)
-                } else {
-                    let shallows = max(0, 1 + y / 11), edge: Double = high >= 0 ? 26 : 0
-                    let u = shade * 0.35 + edge
-                    out[at] = byte(48 + 65 * shallows + u)
-                    out[at + 1] = byte(102 + 51 * shallows + u)
-                    out[at + 2] = byte(105 + 39 * shallows + u)
-                }
-            }
-        }
-        return (side, out)
-    }
+    public func picture() -> (side: Int, rgba: [UInt8]) { reliefPicture(h, side: Self.n, step: Self.step) }
+
     private unowned let core: Terrain
 
     /// The size of the file is the only check: the app ships it, so the digest of the web version is not repeated.
@@ -88,4 +60,36 @@ public final class GalileeField {
         let residual = core.heightAt(u, v) - sample(u, v)
         return value + residual * (1 - dx / step) * (1 - dz / step)
     }
+}
+
+/// One pixel for each square of a grid of `n` by `n` heights.
+func reliefPicture(_ h: [Float], side n: Int, step: Double) -> (side: Int, rgba: [UInt8]) {
+    let side = n - 1
+    var out = [UInt8](repeating: 255, count: side * side * 4)
+    // The way a clamped array of the browser rounds: to the nearest, halves to even.
+    func byte(_ v: Double) -> UInt8 { UInt8(clamp(v, 0, 255).rounded(.toNearestOrEven)) }
+    for j in 0..<side {
+        for i in 0..<side {
+            let k = j * n + i, at = (j * side + i) * 4
+            let a = Double(h[k]), b = Double(h[k + 1]), c = Double(h[k + n]), d = Double(h[k + n + 1])
+            let y = 0.25 * (a + b + c + d)
+            let east = (b - a + d - c) / step * 0.5, south = (c - a + d - b) / step * 0.5
+            let sun = 134 * (0.59 * east + 0.65 * south) / (1 + east * east + south * south).squareRoot()
+            let shade = max(-67, min(42, sun)), low = min(a, b, c, d), high = max(a, b, c, d)
+            if y >= 0 {
+                let slope = min(1, y / 560), line: Double = (low / 50).rounded(.down) != (high / 50).rounded(.down) ? 10 : 0
+                let v = shade - line
+                out[at] = byte(229 - 51 * slope + v)
+                out[at + 1] = byte(207 - 53 * slope + v)
+                out[at + 2] = byte(165 - 54 * slope + v)
+            } else {
+                let shallows = max(0, 1 + y / 11), edge: Double = high >= 0 ? 26 : 0
+                let u = shade * 0.35 + edge
+                out[at] = byte(48 + 65 * shallows + u)
+                out[at + 1] = byte(102 + 51 * shallows + u)
+                out[at + 2] = byte(105 + 39 * shallows + u)
+            }
+        }
+    }
+    return (side, out)
 }

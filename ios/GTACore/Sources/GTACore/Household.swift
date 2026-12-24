@@ -60,6 +60,8 @@ public final class Household {
     public internal(set) var bag = Satchel()
     public private(set) var lamps: Set<Int> = []
     public private(set) var job: HouseholdJob?
+    /// How high the flame of the lamp beside him stands: lower when the oil runs out and when he goes to sleep.
+    var flame = 1.0
     public private(set) var notice = ""
     private(set) var noticeLeft = 0.0
     /// The work that ended in this frame.
@@ -133,6 +135,12 @@ public final class Household {
         lamps = now == .morning ? [] : Set(physics.doors.values.filter { $0.home.fixtures.contains { $0.kind == .lamp } }.map(\.home.id))
     }
 
+    /// The hour of the village has gone on by itself.
+    func follow(_ now: SunPeriod) { period = now }
+
+    /// Somebody of a scene lights or puts out the lamp of a house.
+    func light(_ house: Int, _ isLit: Bool) { if isLit { lamps.insert(house) } else { lamps.remove(house) } }
+
     func rest() {
         period = period.next
         say(period.label + (isRegional ? " na Galileia" : " em Cafarnaum"))
@@ -174,7 +182,7 @@ public final class Household {
         case .mill: return "Moer grãos"
         case .oven: return "Assar pão"
         case .lamp: return lamps.contains(house) ? "Apagar luz" : "Acender luz"
-        case .mat: return period == .night ? "Amanhecer" : "Descansar"
+        case .mat: return physics.doors[house]?.home.isHis == true ? "Partir o pão" : period == .night ? "Amanhecer" : "Descansar"
         }
     }
 
@@ -251,6 +259,11 @@ public final class Household {
             let lit = lamps.remove(house) == nil
             if lit { lamps.insert(house) }
             say(lit ? "Lamparina acesa." : "Lamparina apagada.", 2)
+        case .mat where physics.doors[house]?.home.isHis == true:
+            // His own table is for the meal; he rests on the bed.
+            if bag.bread == 0 { return no("A mesa está sem pão. Asse um no forno do pátio ou traga da banca do padeiro.") }
+            bag.bread -= 1
+            say("Você partiu o pão à mesa.")
         case .mat:
             period = period.next
             let meal = bag.bread > 0

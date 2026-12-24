@@ -3,8 +3,8 @@ import Foundation
 
 public struct Meadow {
     private let terrain: Terrain
-    /// Metres to the water for every height of the square and of the region around it.
-    public let near: [Float], far: [Float]
+    /// Metres to the water for every height of the square, of the region around it and of the wider land.
+    public let near: [Float], far: [Float], farthest: [Float]
     /// How bare the ground is trodden at a place, from 0 to 1.
     private let trodden: (Vec2) -> Double
 
@@ -13,14 +13,16 @@ public struct Meadow {
         self.trodden = trodden
         near = metresInland(terrain.h, side: terrain.n, step: terrain.step)
         far = terrain.region.map { metresInland($0.h, side: GalileeField.n, step: GalileeField.size / Double(GalileeField.n - 1)) } ?? []
+        farthest = terrain.wider.map { metresInland($0.metres, side: WiderField.n, step: WiderField.step) } ?? []
     }
 
     /// Metres to the lake.
     public func inland(_ p: Vec2) -> Double {
-        let outside = max(abs(p.x), abs(p.z)) > terrain.size / 2 && !far.isEmpty
-        let list = outside ? far : near, n = outside ? GalileeField.n : terrain.n
-        let size = outside ? GalileeField.size : terrain.size, step = outside ? size / Double(n - 1) : terrain.step
-        let u = min(Double(n) - 1.0001, max(0, (p.x + size / 2) / step)), v = min(Double(n) - 1.0001, max(0, (p.z + size / 2) / step))
+        let r = max(abs(p.x), abs(p.z)), outside = r > terrain.size / 2 && !far.isEmpty, beyond = r > GalileeField.size / 2 && !farthest.isEmpty
+        let list = beyond ? farthest : outside ? far : near, n = outside ? GalileeField.n : terrain.n
+        let size = beyond ? WiderField.size : outside ? GalileeField.size : terrain.size, step = outside ? size / Double(n - 1) : terrain.step
+        let x = beyond ? WiderField.fold(p.x) : p.x, z = beyond ? WiderField.fold(p.z) : p.z
+        let u = min(Double(n) - 1.0001, max(0, (x + size / 2) / step)), v = min(Double(n) - 1.0001, max(0, (z + size / 2) / step))
         let i = Int(u), j = Int(v), k = j * n + i, fx = u - Double(i), fz = v - Double(j)
         let north = mix(Double(list[k]), Double(list[k + 1]), fx)
         let south = mix(Double(list[k + n]), Double(list[k + n + 1]), fx)

@@ -35,7 +35,7 @@ extension GameSimulation {
         handwork?.update(dt, hero, feet: motion.y, palms: body?.points.grip)
     }
 
-    private func stance(_ dt: Double) -> HeroPoseState {
+    func stance(_ dt: Double) -> HeroPoseState {
         var s = HeroPoseState()
         let onBoard = ride?.isActive == true, isRiding = animals?.trip.isActive == true, wet = motion.inMotion
         s.position = Point3(hero.pos, y: motion.y)
@@ -66,16 +66,25 @@ extension GameSimulation {
             } else if let net = fishing?.gesture { s.gesture = HandGesture(reach: net.reach, lift: net.lift) }
         }
 
+        if !wet && !s.isClimbing { s.care = care.pose(hero, y: motion.y) }
+        if let at = s.care?.gaze, s.gaze == nil { s.gaze = at }
+
         s.motion = motion.pose
         s.motion.speed = pace
         s.motion.isLoaded = carrying
         s.motion.bump = shove.power * max(0, 1 - shove.age / 0.5)
         s.motion.seat = rest.pose.map { .init(weight: $0.weight, surface: $0.surface, inset: $0.inset, isPadded: $0.padded) }
+        if let p = bed?.pose { s.motion.seat = .init(weight: p.weight, surface: p.surface, inset: p.inset, isPadded: p.padded) }
+        s.lying = bed?.lying
+        if let ride, ride.isPlaced, let b = ride.berth {
+            if b.sit > 0 { s.motion.seat = .init(weight: b.sit, surface: b.seat, inset: 0.457) }
+            (s.repose, s.isAsleep, s.slope) = (b.lie, b.sleeps, ride.pose.pitch * cos(b.facing))
+        }
         s.motion.roof = roofs.ascent.pose.map(Self.rungs)
 
-        let mayTurn = !isAboveStreet && !isRiding && !rest.isActive && !wet && !motion.wet && !onBoard
+        let mayTurn = !isAboveStreet && !isRiding && !rest.isActive && bed?.isActive != true && !wet && !motion.wet && !onBoard
         s.courtesy = mayTurn ? talk.courtesy : nil
-        s.handsAreTaken = s.held != nil || s.gesture != nil || animals?.care.isGesturing == true || animals?.petting != nil || draw.hands != nil
+        s.handsAreTaken = s.held != nil || s.care != nil || s.gesture != nil || animals?.care.isGesturing == true || animals?.petting != nil || draw.hands != nil
         s.skipping = skipping.armTime
         s.job = life.job
         s.isBusy = isRiding || missions.phase == .line || onBoard || wet || carrying || s.gesture != nil || animals?.care.isGesturing == true
@@ -122,6 +131,7 @@ extension GameSimulation {
     func shoeFloor(_ x: Double, _ z: Double) -> Double {
         let y = motion.y
         if motion.inMotion || roofs.ascent.isActive || animals?.trip.isActive == true || ride?.isActive == true { return y }
+        if motion.onLake { return waterHeight(x, z) }
         // Small patches on loose boulders, the whole foot at the masonry of a pier.
         let atPier = world.quay?.piers.contains { p in
             hero.pos.z > p.z - 1.2 && hero.pos.z < p.z + (p.masonry ?? 10) + 1.5 && abs(hero.pos.x - p.x) < p.half + 1.75

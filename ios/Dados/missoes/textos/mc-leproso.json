@@ -1,0 +1,15 @@
+{
+ "id": "mc-leproso",
+ "ref_pt": "Marcos 1:40–45",
+ "versiculos": {
+  "Mark.1.40": "Um leproso aproximou-se dele, rogando-lhe, pondo-se de joelhos diante dele, e dizendo-lhe: Se quiseres, tu podes limpar-me.",
+  "Mark.1.41": "E Jesus, movido de compaixão, estendeu a mão, tocou-o, e disse-lhe: Quero; sê limpo.",
+  "Mark.1.42": "Quando disse isso, logo a lepra saiu dele, e ficou limpo.",
+  "Mark.1.43": "Jesus advertiu-o, e logo o despediu,",
+  "Mark.1.44": "dizendo-lhe: Cuidado, não digas nada a ninguém. Mas vai, mostra-te ao Sacerdote, e oferece por teres ficado limpo o que Moisés mandou, para lhes servir de testemunho.",
+  "Mark.1.45": "Porém, quando ele saiu, começou a anunciar muitas coisas, e a divulgar a notícia, de maneira que Jesus já não podia entrar publicamente na cidade; em vez disso, ficava do lado de fora em lugares desertos, e pessoas de todas as partes vinham até ele."
+ },
+ "fonte_texto": "Bíblia Livre (BLIVRE), CC BY 4.0 BR",
+ "texto_sha256": "99b62593c3cc6387bbd4aa6aff11103a5c3f5bda87d6257155bdb6576e3e1231",
+ "alteracao": "colchetes da BLIVRE retirados e espaços junto à pontuação acertados; as palavras ficam"
+}

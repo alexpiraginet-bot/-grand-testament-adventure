@@ -36,6 +36,8 @@ final class SceneAssets: @unchecked Sendable {
     let village: Village
     let region: RegionAssets?
     let houses: HouseAssets
+    /// Where he lives.
+    let home: Dwelling?
     let soft: SoftAssets
     /// Pages and coverage of the roads, and the relief of the region. One pixel each while it is closed.
     let roadPages, roadMap, regionHeights: MTLTexture
@@ -84,10 +86,12 @@ final class SceneAssets: @unchecked Sendable {
         boats = try BoatShapes(scenery)
         shore = try ShoreShapes(scenery)
         food = try AnimalFoodShapes(scenery)
-        well = try WellPicture(scenery, wells: wells)
+        well = try WellPicture(scenery, wells: wells, loose: loose)
         guard let rope = scenery.chunks.first(where: { $0.name == "Poço / volta" }) else { throw LoadError("Falta a corda do poço no cenário.") }
         wellRope = rope.material
-        coverField = CoverField(world.terrain, scenery.solids.cover(world.routes), region: world.galilee)
+        var site = scenery.solids.cover(world.routes)
+        site.obstacles += world.physics.halls.flatMap(\.cover)
+        coverField = CoverField(world.terrain, site, region: world.galilee)
         func copy(_ bytes: UnsafeRawBufferPointer) throws -> MTLBuffer {
             guard let start = bytes.baseAddress, let b = device.makeBuffer(bytes: start, length: bytes.count, options: .storageModeShared)
             else { throw LoadError("Memória insuficiente para o cenário.") }
@@ -112,26 +116,27 @@ final class SceneAssets: @unchecked Sendable {
         let images = TextureLoader(device: device, queue: queue)
         (albedo, detail) = try images.surfaces(size: settings.textureSize)
         village = try Village(scenery, dressing: world.dressing, images: images, halfTextures: settings.tier == .essencial, buffer: copy)
+        village.rewrite(scenery.cleared(under: world.physics.halls))
         guard village.cover.count == CoverKind.allCases.count else { throw LoadError("Falta a cobertura do solo no cenário.") }
         beached = world.dressing.hulls
         planted = world.dressing.planted(scenery)
         soft = try SoftAssets(scenery, awnings: world.dressing.awnings, buffer: copy)
         let mobile = settings.tier < .maximo
-        let field = world.galilee.flatMap { RoadField($0.lanes, yards: $0.yards, mobile: mobile) }
+        let field = world.galilee.flatMap { RoadField($0.lanes, yards: $0.yards, mobile: mobile, half: $0.terrain.extent / 2) }
         roads = field
         roadPages = try field.map { try images.bytes($0.lookup, .rg8Unorm, side: $0.count) } ?? images.plain([0, 0, 0, 0])
         roadMap = try field.map { try images.bytes($0.picture, .rg8Unorm, side: $0.size) } ?? images.plain([0, 0, 0, 0])
         let ground = world.trodden(scenery)
         meadow = Meadow(world.terrain) { p in
             let worn = max(abs(p.x), abs(p.z)) < world.terrain.size / 2 ? ground.worn(p) : 0
-            return max(worn, field?.mask(p.x, p.z) ?? 0, 1.25 * (field?.yard(p.x, p.z) ?? 0))
+            return max(worn, world.physics.halls.reduce(0) { max($0, $1.worn(p)) }, field?.mask(p.x, p.z) ?? 0, 1.25 * (field?.yard(p.x, p.z) ?? 0))
         }
-        let far = meadow.far
-        regionHeights = try world.terrain.region.map { try images.heights($0.h, inland: far, side: GalileeField.n) } ?? images.plain([0, 0, 0, 0])
+        regionHeights = try ReliefTexels.all(world.terrain, meadow).map { try images.relief($0.texels, width: $0.side, height: $0.rows) } ?? images.plain([0, 0, 0, 0])
         region = try world.galilee.flatMap { galilee in
             try towns.map { try RegionAssets($0, galilee, floor: floor, device: device, images: images, halfTextures: settings.tier == .essencial, mobile: mobile, buffer: copy) }
         }
-        houses = try HouseAssets(world.dressing.dwellings(world.homes + (world.galilee?.homes ?? [])), monuments: world.dressing.monuments, device: device, images: images, size: settings.tier < .ultra ? 512 : 1024, mobile: mobile)
+        home = world.home
+        houses = try HouseAssets(world.dressing.dwellings(world.homes + (world.galilee?.homes ?? [])), monuments: world.dressing.monuments, halls: world.dressing.halls, device: device, images: images, size: settings.tier < .ultra ? 512 : 1024, mobile: mobile)
         people = try PeopleAssets(tier: settings.tier, catalog: catalog, images: images, buffer: copy)
         // From the top: morning, sunset and night.
         let wide = settings.tier >= .ultra
@@ -145,7 +150,7 @@ final class SceneAssets: @unchecked Sendable {
         swirl = try images.foam(Oars.texels(), width: 160, height: 160)
         strokes = try images.foam(SwimWake.texels(), width: 64, height: 128)
         soil = scenery.soil
-        soilMap = try images.soil(ground)
+        soilMap = try images.soil(ground, world.physics.halls)
         // The full photographs only for the two highest levels.
         let full = settings.tier.rawValue >= QualityTier.ultra.rawValue, folder = full ? "ground/" : "ground/mobile/"
         gravel = try images.texture(Resource.data(folder + "rocky-gravel-albedo.webp"), width: full ? 2048 : 1024, height: full ? 2048 : 1024, color: true)
@@ -182,13 +187,22 @@ enum Resource {
     static func region() -> (files: RegionFiles, towns: GalileeScenery)? {
         guard let field = try? data("galilee-r17.bin"), let roads = try? data("galilee-roads-r17.json"), let places = try? data("galileia.json"), let baked = try? data("galileia.bin"),
               let towns = try? GalileeScenery(baked, inflate: { packed, _ in try (packed as NSData).decompressed(using: .zlib) as Data }) else { return nil }
-        return (RegionFiles(field: field, roads: roads, places: places), towns)
+        // Without the wider land the region has its old edge.
+        return (RegionFiles(field: field, roads: roads, places: places, relief: try? data("mundo.bin"), beyond: try? data("mundo.json")), towns)
     }
 
     static func data(_ path: String) throws -> Data {
         do { return try Data(contentsOf: Bundle.main.bundleURL.appendingPathComponent(path)) }
         catch { throw LoadError("Falta um arquivo do jogo: \(path)") }
     }
+
+    /// The missions of the open world. One whose files break a rule is not in the list, and the rest of the game goes on.
+    static func missions() -> [Episode] {
+        Episode.all(in: Bundle.main.bundleURL.appendingPathComponent("missoes").resolvingSymlinksInPath()) { print("Missão fora do jogo: \($0)") }
+    }
+
+    /// The verses on which the healings of the streets rest. Without them the streets quote nothing, and everything else goes on.
+    static func streetWords() -> Passage? { try? JSONDecoder().decode(Passage.self, from: data("missoes/textos/ruas.json")) }
 
     /// The private hero, checked against a public list. No file means no hero, never another body. Who builds the app brings it with
     /// ios/tools/importar-corpo.mjs.
@@ -396,6 +410,13 @@ final class TextureLoader {
         return texture
     }
 
+    /// The region and the wider land, one number of 32 bits for each post. It is read without filtering.
+    func relief(_ list: [Float], width: Int, height: Int) throws -> MTLTexture {
+        let t = try make(.r32Float, width, height, mipmaps: false)
+        list.withUnsafeBytes { t.replace(region: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0, withBytes: $0.baseAddress!, bytesPerRow: width * 4) }
+        return t
+    }
+
     private func halves(_ list: [Float], side n: Int) throws -> [UInt16] {
         var source = list, half = [UInt16](repeating: 0, count: list.count)
         let status = source.withUnsafeMutableBytes { from in
@@ -422,9 +443,11 @@ final class TextureLoader {
         return t
     }
 
-    func soil(_ ground: TroddenGround) throws -> MTLTexture {
-        let (w, h) = (ground.area.columns, ground.area.rows), texture = try make(.rg8Unorm, w, h, mipmaps: true)
-        texture.replace(region: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0, withBytes: ground.texels, bytesPerRow: w * 2)
+    func soil(_ ground: TroddenGround, _ halls: [Hall]) throws -> MTLTexture {
+        let area = ground.area, (w, h) = (area.columns, area.rows), texture = try make(.rg8Unorm, w, h, mipmaps: true)
+        var texels = ground.texels
+        Hall.tread(halls, into: &texels, x: area.x, z: area.z, width: area.width, depth: area.depth, columns: w, rows: h)
+        texels.withUnsafeBytes { texture.replace(region: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0, withBytes: $0.baseAddress!, bytesPerRow: w * 2) }
         return texture
     }
 

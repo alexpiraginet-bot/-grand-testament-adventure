@@ -13,7 +13,9 @@ public struct ReliefMap: Sendable {
     public let metres: Double
     public let rgba: [UInt8]
 
-    public init(_ terrain: Terrain, lanes: [(width: Double, points: [Vec2])] = [], side: Int = 768) {
+    public init(_ terrain: Terrain, lanes: [(width: Double, points: [Vec2])] = [], side: Int? = nil) {
+        // As fine as the heights of the wider land.
+        let side = side ?? (terrain.wider != nil ? 1280 : 768)
         self.side = side
         metres = terrain.extent
         let sheet = Sheet(terrain, side: side, step: terrain.extent / Double(side))
@@ -152,8 +154,9 @@ public struct MapName: Equatable, Sendable {
     public let kind: Kind
 
     /// The village has its name only when he is away from it: until then his arrow stands there.
-    public static func all(near p: Vec2) -> [MapName] {
-        var names = GalileeSite.all.map { MapName(text: $0.name, at: $0.square, kind: $0.id == "gennesaret" ? .land : .town) }
+    /// `land` are the names of the wider land; with them come its towns.
+    public static func all(near p: Vec2, land: [MapName] = []) -> [MapName] {
+        var names = land + (land.isEmpty ? GalileeSite.all : GalileeSite.everywhere).map { MapName(text: $0.name, at: $0.square, kind: $0.id == "gennesaret" ? .land : .town) }
         names.append(MapName(text: "Mar da Galileia", at: Vec2(1405.4, 8150), kind: .water))
         if hypot(p.x, p.z) > 1600 { names.append(MapName(text: "Cafarnaum", at: Vec2(0, 0), kind: .town)) }
         return names

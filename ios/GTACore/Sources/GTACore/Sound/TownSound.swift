@@ -30,6 +30,8 @@ public struct TownMix {
         }
     }
     public struct Movement {
+        /// He walks on the water.
+        public var onLake = false
         public var wet = false, airborne = false, climbing = false, grabbed = false, stone = false, terrace = false, leap = false
         public var swim = 0.0, stroke = 0.0, depth = 0.0, land = 0.0, splash = 0.0
         /// Signed in the stereo field of the camera.
@@ -44,6 +46,8 @@ public struct TownMix {
     /// Where he is on the mat of the house.
     public var onMat = false
     public var people: [Passer] = []
+    /// The nearest fire of wood that a scene has lit.
+    public var fire: Vec2?
     /// The cast net: what it does, how many times it was thrown and the seconds since the last throw.
     public var net: (phase: Fishing.Phase, casts: Int, elapsed: Double)?
     public var movement = Movement()
@@ -53,7 +57,7 @@ public struct TownMix {
         if deck { return .deck }
         if movement.terrace { return .stone }
         if inside { return onMat ? .straw : .stone }
-        return movement.wet ? .wade : height < 0.2 ? .mud : height < 0.8 ? .shore : .dirt
+        return movement.wet || movement.onLake ? .wade : height < 0.2 ? .mud : height < 0.8 ? .shore : .dirt
     }
     func pan(_ q: Vec2) -> Double {
         let x = q.x - pos.x, z = q.z - pos.z
@@ -103,6 +107,20 @@ func deedCues(_ id: String, service: String = "", coins: Int = 0) -> [DeedCue] {
     case "lamp": add(.ember, 0.064)
     case "mat": add(.straw, 0.088)
     case "gift": add(.linen, 0.084)
+    // Feet, hands and a rope on the roof over him, and the dry mud that falls into the room.
+    case "roof":
+        if code == "knock" { add(.wood, 0.112, 0, 0.72); add(.dirt, 0.094, 0.31, 0.78) }
+        else if code == "clod" { add(.dirt, 0.131, 0, 0.82); add(.stone, 0.052, 0.05, 1.3); add(.grain, 0.071, 0.12, 0.9) }
+        else if code == "reeds" { add(.straw, 0.118, 0, 0.86); add(.straw, 0.081, 0.28, 1.12) }
+        else if code == "rope" { add(.pull, 0.047, 0, 0.8) }
+    // The sleeve and the cloth of who is touched, nothing more.
+    case "care": add(.linen, 0.071, 0, 0.88); add(.linen, 0.045, 0.34, 1.12)
+    // A hoarse breath, iron on stone, and the gust that goes away over dry grass.
+    case "tomb":
+        if code == "breath" { add(.inhale, 0.15, 0, 0.63); add(.inhale, 0.085, 0.74, 0.5) }
+        if code == "iron" { add(.coin, 0.05, 0, 0.55); add(.stone, 0.05, 0.03, 1.2); add(.coin, 0.036, 0.16, 0.47) }
+        if code == "gust" { add(.brush, 0.13, 0, 0.62); add(.linen, 0.09, 0.3, 0.6); add(.brush, 0.08, 0.8, 0.55) }
+    case "passage": add(.linen, 0.058, 0, 0.94); add(.dirt, 0.052, 0.2, 1.05)
     case "animal":
         if code == "0grain" || code == "0water" { add(.basket, 0.059) } else { add(.linen, 0.065, 0, code == "3release" ? 0.91 : 1.08) }
     case "stride": if code == "catch" { add(.dirt, 0.121, 0, 1.14); add(.settle, 0.102, 0.072, 0.94) }
@@ -155,7 +173,7 @@ public final class TownSound {
     private var clock = 0.0, time = 0.0, walk = 0.0
     private var standingOn: Foley?
     private var stroke: Double?
-    private var contactAt = 0.0, splashAt = 0.0, riseAt = 0.0, bladeAt = -1.0, streetAt = 0.0, marketAt = 1.1
+    private var contactAt = 0.0, splashAt = 0.0, riseAt = 0.0, bladeAt = -1.0, streetAt = 0.0, marketAt = 1.1, fireAt = 0.0
     private var residentStride: [Int: Int] = [:]
     private var strokes: [Int: Int] = [:]
     private var netPhase = Fishing.Phase.idle, casts = 0
@@ -362,7 +380,18 @@ public final class TownSound {
         play(sound.kind, sound.gain * level * near * near, pan: s.pan(p.pos), rate: sound.rate * (1 + 0.035 * turn), ambient: true)
     }
 
+    /// Wood that burns: a low hiss and, now and then, a crack. The night does not make it quieter.
+    private func burn(_ s: TownMix) {
+        guard let fire = s.fire, time >= fireAt else { return }
+        let near = 1 - distance(fire, s.pos) / 14, level = near * near * (s.inside ? 0.2 : 1) * (s.dialogue ? 0.6 : 1)
+        guard near > 0 else { return }
+        play(.ember, 0.062 * level, pan: s.pan(fire), rate: 0.78 + 0.3 * random(), ambient: true)
+        if random() < 0.42 { play(.wood, 0.034 * level, pan: s.pan(fire), after: 0.1 + 0.2 * random(), rate: 1.7 + 0.7 * random(), ambient: true) }
+        fireAt = time + 0.45 + 1.1 * random()
+    }
+
     private func street(_ s: TownMix) {
+        burn(s)
         let level = (s.inside ? 0.17 : 1) * (s.night ? 0.46 : 1) * (s.dialogue ? 0.34 : 1)
         var foot: TownMix.Passer?, stand: TownMix.Passer?
         var range = 64.0, marketRange = 196.0, walkers = 0

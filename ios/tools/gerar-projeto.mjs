@@ -20,14 +20,14 @@ const write = (v, d = 2) => {
 const resources = [
   ['../public/world/cafarnaum.json', 'text.json'], ['../public/world/cafarnaum-heights.json', 'text.json'],
   ['../public/world/far-heights.json', 'text.json'], ['../src/data/mc-pescadores.json', 'text.json'],
-  ['../src/data/tripo-assets.json', 'text.json'], ['../src/data/portraits.json', 'text.json'], ['Dados/ruas.json', 'text.json'], ['Dados/andares.json', 'text.json'], ['Dados/corpos.json', 'text.json'], ['Dados/animais.json', 'text.json'], ['Dados/discipulos.json', 'text.json'], ['Dados/pessoas.json', 'text.json'],
+  ['../src/data/tripo-assets.json', 'text.json'], ['../src/data/portraits.json', 'text.json'], ['Dados/ruas.json', 'text.json'], ['Dados/andares.json', 'text.json'], ['Dados/corpos.json', 'text.json'], ['Dados/animais.json', 'text.json'], ['Dados/discipulos.json', 'text.json'], ['Dados/pessoas.json', 'text.json'], ['Dados/missoes', 'folder'],
   ['../public/residents-hd', 'folder'],
   ['../public/textures/ground', 'folder'], ['../public/textures/dwellings', 'folder'],
   ['../public/textures/facade-r13', 'folder'], ['../public/grove', 'folder'], ['../public/harbor/sky', 'folder'], ['PrivateAssets', 'folder'], ['Materiais', 'folder'], ['Dados/oficina/sons.json', 'text.json'], ['Dados/oficina/sons.wav', 'audio.wav'], ['Dados/oficina/moveis.json', 'text.json'], ['Dados/oficina/moveis.bin', 'file'],
   ['../public/world/radar.png', 'image.png'], ['../public/inventory', 'folder'], ['../public/audio', 'folder'], ['Dados/efeitos.wav', 'audio.wav'],
   ['../src/data/biblia-cronologica.json', 'text.json'], ['../src/data/mc-ensino.json', 'text.json'], ['../src/data/attribution.json', 'text.json'],
   ['Dados/LICENSE-Jolt.txt', 'text'], ['Assets/cenario.bin', 'file'],
-  ['../public/world/galilee-r17.bin', 'file'], ['../src/data/galilee-roads-r17.json', 'text.json'], ['Dados/galileia.json', 'text.json'], ['Assets/galileia.bin', 'file'],
+  ['../public/world/galilee-r17.bin', 'file'], ['../src/data/galilee-roads-r17.json', 'text.json'], ['Dados/galileia.json', 'text.json'], ['Dados/mundo.bin', 'file'], ['Dados/mundo.json', 'text.json'], ['Assets/galileia.bin', 'file'],
   ['../src/data/templo.json', 'text.json'], ['../public/textures/templo', 'folder'], ['Assets/templo.bin', 'file'],
   ['../public/textures/sky/clouds-background.webp', 'file'], ['../public/textures/sky/clouds-environment.webp', 'file'],
 ];

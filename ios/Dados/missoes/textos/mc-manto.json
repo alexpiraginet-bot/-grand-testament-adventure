@@ -1,0 +1,20 @@
+{
+ "id": "mc-manto",
+ "ref_pt": "Marcos 5:24–34",
+ "versiculos": {
+  "Mark.5.24": "Jesus foi com ele. Uma grande multidão o seguia, e o apertavam.",
+  "Mark.5.25": "E havia uma certa mulher, que tinha um fluxo de sangue havia doze anos,",
+  "Mark.5.26": "que tinha sofrido muito por meio de muitos médicos, e gastado tudo quanto possuía, e nada havia lhe dado bom resultado; ao invés disso, piorava.",
+  "Mark.5.27": "Quando ela ouviu falar de Jesus, veio entre a multidão por detrás, e tocou a roupa dele.",
+  "Mark.5.28": "Pois dizia: Se tão somente tocar as suas roupas, serei curada.",
+  "Mark.5.29": "E imediatamente a fonte do seu sangue parou se secou; e sentiu no corpo que já havia sido curada daquele flagelo.",
+  "Mark.5.30": "Jesus logo notou em si o poder que dele havia saído. Então virou-se na multidão, e perguntou: Quem tocou as minhas roupas?",
+  "Mark.5.31": "E seus discípulos lhe disseram: Eis que a multidão te aperta, e perguntas: Quem me tocou?",
+  "Mark.5.32": "E ele olhava em redor, para ver quem havia lhe feito isso.",
+  "Mark.5.33": "Então a mulher temendo, e tremendo, sabendo o que havia sido feito em si, veio, prostrou-se diante dele, e disse-lhe toda a verdade.",
+  "Mark.5.34": "E ele lhe disse: Filha, a tua fé te salvou. Vai em paz, e estejas curada deste teu flagelo."
+ },
+ "fonte_texto": "Bíblia Livre (BLIVRE), CC BY 4.0 BR",
+ "texto_sha256": "99b62593c3cc6387bbd4aa6aff11103a5c3f5bda87d6257155bdb6576e3e1231",
+ "alteracao": "colchetes da BLIVRE retirados e espaços junto à pontuação acertados; as palavras ficam"
+}

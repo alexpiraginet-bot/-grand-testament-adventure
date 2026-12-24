@@ -4,11 +4,25 @@ import Foundation
 /// Where he is, without the houses.
 public func districtName(_ p: Vec2) -> String {
     if let port = PortSite.all.first(where: { squared($0.at, p) < 68 * 68 }) { return port.label }
-    if let site = GalileeSite.all.first(where: { squared($0.square, p) < 330 * 330 }) { return site.name }
+    if let site = GalileeSite.everywhere.first(where: { squared($0.square, p) < 330 * 330 }) { return site.name }
     if let yard = yards.first(where: { hypot($0.x - p.x, $0.z - p.z) < $0.radius * 1.5 }) { return yard.name }
     if abs(p.x) > 245 || p.z < -210 { return "Galileia" }
     if p.z > 311 { return "Mar da Galileia" }
     return p.z > 201 ? "Caminho da praia" : "Cafarnaum"
+}
+
+/// The land away from the towns: Galilee in the west, and beyond the Jordan and the lake the country of Philip in the north and the ten
+/// cities in the south. The border between the last two is only about where it was.
+public func landName(_ p: Vec2) -> String {
+    let river = p.z < 0 ? 4300.0 : p.z < 18900 ? 6200 : 1000
+    return p.x < river ? "Galileia" : p.z < 8500 ? "Gaulanítide" : "Decápole"
+}
+
+/// What the free visit tells of the country around him: the towns of the wider land by their name, and the open road beyond the lake.
+func countryTale(_ p: Vec2) -> String {
+    if let town = GalileeSite.beyond.first(where: { squared($0.square, p) < 330 * 330 }) { return "As bancas de \(town.name) recebem quem vem pela estrada." }
+    if max(abs(p.x), abs(p.z)) > WiderField.inner { return "A estrada segue entre campos, poços e aldeias." }
+    return "As bancas de Cafarnaum recebem viajantes de toda a região."
 }
 
 /// About how long it takes at the chosen pace.

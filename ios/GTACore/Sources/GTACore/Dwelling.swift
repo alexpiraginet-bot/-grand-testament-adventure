@@ -41,6 +41,11 @@ public struct Dwelling: Sendable {
     public let steps: [Block]
     /// Stairs outside, up to the terrace: given by `Dressing.dwellings`.
     public var stair: [Block] = []
+    /// The one where Jesus lives (Home/HomeHouse.swift).
+    public var isHis = false
+    public var name: String { isHis ? HomeHouse.name : "Casa \(id + 1)" }
+    /// A hole in the roof of the rear rooms, or the place where one was mended.
+    public var hatch: RoofHatch? = nil
 }
 
 public func solid(_ b: Building, _ p: Block) -> Obstacle {

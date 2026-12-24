@@ -89,6 +89,10 @@ struct Village {
         var list = file.body.subdata(in: file.instances)
         furniture.instances.withUnsafeBytes { list.append(contentsOf: $0) }
         withUnsafeBytes(of: Instance(x: 0, y: 0, z: 0, turn: 0)) { list.append(contentsOf: $0) }
+        // What his house replaces leaves the baked list.
+        for c in dressing.cleared(file) {
+            withUnsafeBytes(of: c.instance) { list.replaceSubrange(c.index * SceneryFile.instanceStride..<(c.index + 1) * SceneryFile.instanceStride, with: $0) }
+        }
         instances = try list.withUnsafeBytes(buffer)
 
         let blank = try images.plain([255, 255, 255, 255]), flat = try images.plain([128, 128, 255, 255])
@@ -124,7 +128,7 @@ struct Village {
         }
         (late.balls, late.movable) = (balls, all.filter { $0.chunk.isMovable && $0.chunk.instanceCount > 0 })
         door = all.first { $0.chunk.isDoor }
-        movable = Dictionary(uniqueKeysWithValues: all.filter { $0.chunk.isMovable || $0.chunk.isPlaced }.map { ($0.piece, $0) })
+        movable = Dictionary(uniqueKeysWithValues: all.filter { $0.chunk.isMovable || $0.chunk.isPlaced || StageGood.shapes.contains($0.chunk.name) }.map { ($0.piece, $0) })
         cover = CoverKind.allCases.compactMap { kind in all.first { $0.chunk.isCover && $0.chunk.name == "ground-cover-" + kind.name } }
         let sorted = all.sorted { ($0.pass.rawValue, $0.chunk.material, $0.piece) < ($1.pass.rawValue, $1.chunk.material, $1.piece) }
         draws = sorted.filter { !$0.chunk.isDoor && !$0.chunk.isCover && !$0.chunk.isPlaced && $0.piece < file.chunks.count && !Dressing.replaces($0.chunk) }

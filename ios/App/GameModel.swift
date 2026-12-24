@@ -37,6 +37,13 @@ struct HUDState: Equatable {
     var place = "", coordinates = "", reference = ""
     /// The title of the passage is on the screen.
     var isOpening = false
+    /// He sleeps: how dark it is between the room and the sky, the hour that goes by and the day it belongs to.
+    var isAsleep = false, veil = 0.0, night = "", day = ""
+    /// The passage that he lives now.
+    var title = ""
+    struct Choice: Equatable, Identifiable { let id, label: String }
+    var choices: [Choice] = []
+    var ending: EpisodeEnding?
 }
 
 /// What the pages of the menu show, read once when it opens and after each change.
@@ -90,19 +97,34 @@ struct Diagnostics {
     /// `-diagnostico-hora sunset` starts the world alone at that time of day, with the lamps of the houses lit.
     static let period: SunPeriod? = withoutHero ? arguments.firstIndex(of: "-diagnostico-hora")
         .flatMap { arguments.indices.contains($0 + 1) ? SunPeriod(rawValue: arguments[$0 + 1]) : nil } : nil
+    /// `-diagnostico-hora 13.5` starts at that hour and lets the day go on. Without a number the light stands still, for pictures that can be compared.
+    static let hour: Double? = withoutHero ? arguments.firstIndex(of: "-diagnostico-hora")
+        .flatMap { arguments.indices.contains($0 + 1) ? Double(arguments[$0 + 1]) : nil } : nil
     /// `-diagnostico-tempo squall` keeps this weather: fair, windy, overcast, rain or squall.
     static let weather: Weather? = withoutHero ? arguments.firstIndex(of: "-diagnostico-tempo")
         .flatMap { arguments.indices.contains($0 + 1) ? Weather(rawValue: arguments[$0 + 1]) : nil } : nil
     /// `-diagnostico-menu Mapa` opens a page of the menu.
     static let page: MenuPage? = withoutHero ? arguments.firstIndex(of: "-diagnostico-menu")
         .flatMap { arguments.indices.contains($0 + 1) ? MenuPage(rawValue: arguments[$0 + 1]) : nil } : nil
-    /// `-diagnostico-usar "Pegar jarro|Arremessar"` presses the button for these labels, one after the other. `Pousar+` holds it, which throws.
+    /// `-diagnostico-usar "Pegar jarro|Arremessar"` presses the button for these labels, one after the other. `Pousar+` holds it, which throws;
+    /// `Impor as mãos+7` holds it for seven seconds.
     static let uses: [String] = withoutHero ? arguments.firstIndex(of: "-diagnostico-usar")
         .flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1].split(separator: "|").map(String.init) : nil } ?? [] : []
     /// `-diagnostico-templo` opens the court of the Temple at once, at the place of `-diagnostico-em` when there is one.
     static let entersTemple = withoutHero && arguments.contains("-diagnostico-templo")
     /// `-diagnostico-passos-antigos` lets the people walk by the formulas of the web version, to compare.
     static let oldSteps = arguments.contains("-diagnostico-passos-antigos")
+    /// `-diagnostico-episodio mc-sogra:3` opens this mission at its third step.
+    static let episode: (id: String, step: Int)? = withoutHero ? arguments.firstIndex(of: "-diagnostico-episodio").flatMap {
+        let bits = arguments.indices.contains($0 + 1) ? arguments[$0 + 1].split(separator: ":").map(String.init) : []
+        return bits.isEmpty ? nil : (bits[0], bits.count > 1 ? Int(bits[1]) ?? 1 : 1)
+    } : nil
+    /// `-diagnostico-cura blind,2.5` puts him at that distance from somebody with this trouble, face to face. `porta` with the hour
+    /// `sunset` brings the town to the door of Simon.
+    static let healing: (ailment: String, far: Double)? = withoutHero ? arguments.firstIndex(of: "-diagnostico-cura").flatMap {
+        let bits = arguments.indices.contains($0 + 1) ? arguments[$0 + 1].split(separator: ",").map(String.init) : []
+        return bits.isEmpty ? nil : (bits[0], bits.count > 1 ? Double(bits[1]) ?? 2 : 2)
+    } : nil
     static let measures = arguments.contains("-medir")
     /// `-qualidade 0…3` forces a level.
     static let tier: QualityTier? = arguments.firstIndex(of: "-qualidade")
@@ -130,6 +152,10 @@ private enum Preferences {
     static var weather: String {
         get { store?.string(forKey: "gta:ios:tempo") ?? "" }
         set { store?.set(newValue, forKey: "gta:ios:tempo") }
+    }
+    static var dayPasses: Bool {
+        get { store?.object(forKey: "gta:ios:dia") as? Bool ?? (!Diagnostics.isActive || Diagnostics.hour != nil) }
+        set { store?.set(newValue, forKey: "gta:ios:dia") }
     }
     static var quality: Int {
         get { store?.object(forKey: "gta:ios:qualidade") as? Int ?? -1 }
@@ -159,6 +185,9 @@ final class GameModel: Thumbs {
     /// He has lived the passage of the Temple to the end.
     private(set) var isTempleDone = false
     private(set) var templePassage: TempleData?
+    /// The page of the missions, as it was when the menu opened.
+    private(set) var missions: [MissionCard] = []
+    private(set) var runningMission: MissionCard?
     private(set) var assets: SceneAssets?
 
     // The menu
@@ -185,6 +214,8 @@ final class GameModel: Thumbs {
     /// -1 lets the device decide.
     /// The weather that the player chose, or none: then it turns by itself.
     var weather = Preferences.weather { didSet { Preferences.weather = weather; game?.climate.held = Weather(rawValue: weather) } }
+    /// Off, only a rest leads from the morning to the sunset and the night.
+    var dayPasses = Preferences.dayPasses { didSet { Preferences.dayPasses = dayPasses; game?.home.isFixed = !dayPasses } }
     var quality = Preferences.quality { didSet { Preferences.quality = quality } }
 
     /// The camera of a film instead of the one that follows him.
@@ -203,6 +234,8 @@ final class GameModel: Thumbs {
     @ObservationIgnored private var narratedMission = -1
     @ObservationIgnored private var narratedView = ""
     @ObservationIgnored private var panel = MissionPanel()
+    /// The end of this mission is in the save.
+    @ObservationIgnored private var written: EpisodeEnding?
 
     private struct Loaded: @unchecked Sendable {
         let game: GameSimulation
@@ -248,12 +281,14 @@ final class GameModel: Thumbs {
                 let decoder = JSONDecoder()
                 let game = try GameSimulation(world, save: save, objects: objects, people: people, village: memory,
                                               bible: decoder.decode(BibleData.self, from: Resource.data("biblia-cronologica.json")),
-                                              lesson: decoder.decode(TeachingData.self, from: Resource.data("mc-ensino.json")), place: streets.teaching,
-                                              isDetailed: settings.tier == .maximo)
+                                              lesson: decoder.decode(TeachingData.self, from: Resource.data("mc-ensino.json")), place: world.physics.halls.first.map { hall in streets.teaching?.inside(hall) } ?? streets.teaching,
+                                              isDetailed: settings.tier == .maximo, missions: Resource.missions())
+                game.episodes?.words = Resource.streetWords()
                 if let model = assets.hero?.model, !game.wear(model, walks: assets.walks) { throw LoadError("O esqueleto do herói não é o que o jogo conhece.") }
                 game.bring(assets.animals.models)
                 game.gather(assets.friends.mapValues(\.model), walks: assets.walks)
                 if let period = Diagnostics.period { game.life.show(period) }
+                if let hour = Diagnostics.hour { game.home.set(hour) }
                 if let weather = Diagnostics.weather { game.climate.jump(to: weather); game.climate.held = weather }
                 struct Notices: Decodable { let blivre: String }
                 return try Loaded(game: game, assets: assets, writable: writable, habitats: scenery.habitats,
@@ -271,6 +306,7 @@ final class GameModel: Thumbs {
             canResumeVisit = loaded.game.canResumeVisit
             isTempleDone = loaded.game.save.progress(Self.templeEpisode).completions > 0
             loaded.game.sensitivity = sensitivity
+            loaded.game.home.isFixed = !dayPasses
             if Diagnostics.weather == nil, let weather = Weather(rawValue: weather) { loaded.game.climate.held = weather }
             sheet = MapSheet(loaded.game)
             let speaker = SoundOutput(habitats: loaded.habitats)
@@ -279,7 +315,17 @@ final class GameModel: Thumbs {
             speaker.scene.meadow = loaded.assets.meadow
             sound = speaker
             stage = .start
-            if Diagnostics.entersTemple { enterTemple() } else if Diagnostics.isActive { if Diagnostics.visits { visit(resume: false) } else { begin() } }
+            if Diagnostics.entersTemple { enterTemple() } else if Diagnostics.isActive { if Diagnostics.visits || Diagnostics.episode != nil { visit(resume: false) } else { begin() } }
+            if let e = Diagnostics.episode { loaded.game.rehearse(e.id, step: e.step, moves: Diagnostics.place == nil) }
+            if let wish = Diagnostics.healing, let place = loaded.game.rehearseHealing(wish.ailment) {
+                // On the side of the street, as near to that distance as the ground allows.
+                let way = heading(from: place.at, to: place.lane)
+                for turn in [0, 0.5, -0.5, 1, -1, 1.5, -1.5] {
+                    let at = Vec2(place.at.x + sin(way + turn) * wish.far, place.at.z - cos(way + turn) * wish.far)
+                    loaded.game.stand(at: at, heading: heading(from: at, to: place.at))
+                    if distance(loaded.game.hero.pos, at) < 0.01 { break }
+                }
+            }
             if let page = Diagnostics.page { openMenu(page) }
         } catch {
             stage = .failed(error.localizedDescription)
@@ -319,6 +365,48 @@ final class GameModel: Thumbs {
         game?.explore()
     }
 
+    // MARK: The missions
+
+    /// From the first page: the open world, with the list of the missions over it.
+    func chooseMission() {
+        visit(resume: canResumeVisit)
+        openMenu(.missions)
+    }
+
+    func showMissions() {
+        game?.episodes?.closeEnd()
+        openMenu(.missions)
+    }
+
+    func play(_ m: MissionCard, resumes: Bool) {
+        guard let game else { return }
+        switch m.kind {
+        case .temple:
+            enterTemple()
+            return
+        case .first:
+            if resumes || !m.isLived { game.returnToMissions(now: Self.now); if game.missions.phase == .intro { game.begin() }; panel.open() } else { startOver() }
+        case .episode:
+            guard game.playEpisode(m.id, resumes: resumes) else { return }
+        }
+        endDismissed = true
+        if m.kind == .first { endDismissed = false }
+        closeMenu()
+        writeSave()
+    }
+
+    func playNext() {
+        guard let next = game?.episodes?.ending?.next else { return }
+        game?.playEpisode(next)
+    }
+    func closeEnding() { game?.episodes?.closeEnd() }
+    /// It stays open where he left it.
+    func leaveMission() {
+        game?.leaveEpisode()
+        closeMenu()
+    }
+    func choose(_ id: String) { game?.choose(id) }
+
     func startOver() {
         game?.restart(now: Self.now)
         panel.open()
@@ -335,7 +423,7 @@ final class GameModel: Thumbs {
         guard !menuOpen, let game, let objects = game.objects, let people = game.people else { return nil }
         if stage == .playing || game.missions.phase == .intro {
             if Diagnostics.walksRoute { followRoute(game) }
-            if used < Diagnostics.uses.count, game.time > 1 + Double(used) * 0.8 { pressWanted(game) }
+            if used < Diagnostics.uses.count, release == nil, game.time > 1 + Double(used) * 0.8 { pressWanted(game) }
             if let end = release, game.time > end { input.actionHeld = false; release = nil }
             // Once on the open water, he rows straight ahead for the photograph.
             if !Diagnostics.uses.isEmpty, game.ride?.pilot.phase == .free { input.moveY = 1 }
@@ -347,6 +435,8 @@ final class GameModel: Thumbs {
             if stage == .playing, let sound, sound.isRunning { sound.scene.update(dt, game, events) }
             sinceSave += dt
             if events.contains(where: { if case .missionDone = $0 { return true } else { return false } }) || sinceSave > 10 { writeSave() }
+            let ending = game.episodes?.ending
+            if ending != written { written = ending; if ending != nil { keepLived(game) } }
             refresh(game, dt)
         }
         let village = game.world.homes, here = game.hero.pos
@@ -359,13 +449,15 @@ final class GameModel: Thumbs {
         }
         let fine = (assets?.settings.tier ?? .essencial) == .maximo
         let own = game.camera(portrait: aspect < 1, aspect: aspect)
+        let grace: (at: Point3, strength: Double)? = game.care.isActive ? (game.care.glowAt, game.care.glow) : nil
         return FrameState(camera: film?(game) ?? own, time: game.time,
                           hero: .init(position: Point3(x: game.hero.pos.x, y: game.motion.y, z: game.hero.pos.z), heading: game.hero.heading, walkTime: game.walkTime,
                                       walkWeight: game.walkWeight, joints: game.joints, folds: game.folds),
                           doors: doors, rings: game.contacts.rings, objects: objects, people: people,
-                          light: game.light.under(game.climate.air), air: game.climate.air, roof: game.world.physics.home(at: game.hero.pos), isCovered: game.world.physics.isRoofed(game.hero.pos, feet: game.motion.y), life: game.life, work: game.handwork, net: net(of: game), boats: game.boats, shore: game.shore, crew: game.neighbours?.crew,
-                          animals: game.animals?.figures.pictures ?? [], friends: game.calling?.friends ?? [],
-                          calling: game.shownEye.flatMap { eye in game.calling?.picture(eye: eye, fine: (assets?.settings.tier ?? .essencial) >= .alto, net: assets?.soft.net) }, winch: game.draw.rig, lever: game.body?.millLever,
+                          light: game.light.under(game.climate.air), air: game.climate.air, roof: game.world.physics.shelter(at: game.hero.pos), isCovered: game.world.physics.isRoofed(game.hero.pos, feet: game.motion.y), life: game.life, work: game.handwork, net: net(of: game), boats: game.boats, shore: game.shore, crew: game.neighbours?.crew,
+                          animals: game.animals?.figures.pictures ?? [], friends: game.calling?.present ?? [],
+                          calling: game.shownEye.flatMap { eye in game.calling?.picture(eye: eye, fine: (assets?.settings.tier ?? .essencial) >= .alto, net: assets?.soft.net) }, stage: game.stage?.picture ?? StagePicture(), bread: game.breadInHands,
+                          grace: grace, haze: game.senses.haze, winch: game.draw.rig, lever: game.body?.millLever,
                           region: game.region, cargo: game.cargoBoats, ride: game.ride, sail: game.ride?.sail(game.hero, time: game.time, mobile: !fine))
     }
 
@@ -378,10 +470,10 @@ final class GameModel: Thumbs {
     /// Chooses the next wanted label among what is within reach, then presses.
     private func pressWanted(_ game: GameSimulation) {
         guard let label = game.target?.label else { return }
-        let wanted = Diagnostics.uses[used], long = wanted.hasSuffix("+")
-        if label == (long ? String(wanted.dropLast()) : wanted) {
+        let wanted = Diagnostics.uses[used].split(separator: "+", omittingEmptySubsequences: false)
+        if label == wanted[0] {
             input.action = true
-            if long { input.actionHeld = true; release = game.time + 0.5 }
+            if wanted.count > 1 { input.actionHeld = true; release = game.time + (Double(wanted[1]) ?? 0.5) }
             used += 1
         } else if game.hasChoice { game.switchTarget() }
     }
@@ -419,8 +511,13 @@ final class GameModel: Thumbs {
             if let at = v.goal { h.bearing = degrees(game.bearing(at)) }
             h.line = v.line ?? v.announce
             if v.objective != narratedView { narratedView = v.objective; narrativeLeft = readingTime(v.narrative) } else { narrativeLeft = max(0, narrativeLeft - dt) }
-            if narrativeLeft > 0 && h.line == nil { h.narrative = PlayerText.settled(v.narrative) }
+            // The words of a mission come one after the other, each for as long as it takes to read them.
+            if game.episodes?.isRunning == true { h.narrative = v.narrative }
+            else if narrativeLeft > 0 && h.line == nil { h.narrative = PlayerText.settled(v.narrative) }
             (goal, route) = (v.goal, v.route)
+        }
+        if game.episodes?.isRunning != true, let words = game.episodes?.line {
+            if let ref = words.ref { h.line = Fala(texto: words.text, ref: ref) } else { h.narrative = words.speaker.map { "\($0): \(words.text)" } ?? words.text }
         }
         if let ride = game.ride, let hint = ride.hint {
             // On the lake the boat says where he is and how to go on; the way back is on the map.
@@ -440,8 +537,12 @@ final class GameModel: Thumbs {
             h.distance = nil
             (goal, route) = (nil, [])
         }
+        if let tale = game.homeTale, h.line == nil { h.narrative = tale }
+        if let bed = game.bed, bed.isAsleep {
+            (h.isAsleep, h.veil, h.night, h.day) = (true, (bed.veil * 40).rounded() / 40, game.home.clock.label, "\(game.home.clock.day)º dia em Cafarnaum")
+        }
         h.found = game.story?.found?.name ?? ""
-        if let p = game.pin {
+        if let p = game.pin, game.episodes?.play?.owns(p) != true {
             h.mark = p.label
             h.markDistance = Int(distance(p.at, game.hero.pos).rounded())
             h.markBearing = degrees(game.bearing(p.at))
@@ -455,7 +556,9 @@ final class GameModel: Thumbs {
         h.notice = !game.notice.isEmpty ? game.notice : game.isVisiting ? "" : PlayerText.settled(Journey.sceneNotice(s, distance: away, castComplete: game.calling?.friends.count == 4))
         if let line = s.line { h.line = line }
         h.finished = !game.isVisiting && s.phase == .done && game.story?.roam.phase == .off
-        h.talk = game.spoken
+        h.talk = game.episodes?.said ?? game.spoken
+        h.ending = game.episodes?.ending
+        h.choices = (game.episodes?.play?.choices ?? []).map { HUDState.Choice(id: $0.id, label: $0.label) }
         h.action = game.target?.label
         h.hasChoice = game.hasChoice
         showHousehold(game, &h)
@@ -479,7 +582,9 @@ final class GameModel: Thumbs {
         case .teach: "text.bubble.fill"
         case .net: "fish.fill"
         case .skipStone: "circle.dotted"
-        case .standUp: "figure.stand"
+        case .standUp, .bed(.leave): "figure.stand"
+        case .bed(.sit): "chair.fill"
+        case .bed(.lie): "bed.double.fill"
         case .work(let action):
             switch action {
             case .take, .sweep: "hand.tap.fill"
@@ -508,6 +613,7 @@ final class GameModel: Thumbs {
         case .animal(.call): "speaker.wave.2.fill"
         case .animal(.dismount): "arrow.down.to.line"
         case .animal: "hand.raised.fill"
+        case .scene: game.target?.symbol ?? "hand.raised.fill"
         case .object, nil: "hand.tap.fill"
         }
         h.jump = game.jumpLabel ?? ""
@@ -521,8 +627,9 @@ final class GameModel: Thumbs {
     private func showRadar(_ game: GameSimulation, _ goal: Vec2?, _ route: [Vec2]) {
         let turn = Double(degrees(game.hero.heading))
         // Half a metre is less than one point and a half of the round map.
-        guard distance(radar.at, game.hero.pos) > 0.5 || radar.heading != turn || radar.goal != goal || radar.pin != game.pin?.at else { return }
-        radar = RadarState(at: game.hero.pos, heading: turn, goal: goal, pin: game.pin?.at, route: route)
+        let own = game.episodes?.play, pin = own?.owns(game.pin) == true ? nil : game.pin?.at, zone = own?.zone, needs = game.episodes?.streetPins.map(\.at) ?? []
+        guard distance(radar.at, game.hero.pos) > 0.5 || radar.heading != turn || radar.goal != goal || radar.pin != pin || radar.zone != zone?.at || radar.needs != needs else { return }
+        radar = RadarState(at: game.hero.pos, heading: turn, goal: zone == nil ? goal : nil, pin: pin, route: route, zone: zone?.at, zoneRadius: zone?.radius ?? 0, needs: needs)
     }
 
     /// As src/village-hud.ts: in a house, at work, at something of the village or with a jar to deliver.
@@ -538,8 +645,8 @@ final class GameModel: Thumbs {
             h.deliveryBearing = degrees(game.bearing(to))
         }
         guard home != nil || life.job != nil || near || h.delivery != nil else { return }
-        let coins = life.trade.coins, place = home.map { "Casa \($0.id + 1)" } ?? "Cafarnaum"
-        h.house = "\(place) · \(life.period.label) · \(coins) \(coins == 1 ? "moeda" : "moedas")"
+        let coins = life.trade.coins, place = home?.name ?? "Cafarnaum"
+        h.house = "\(place) · \(game.hourLabel) · \(coins) \(coins == 1 ? "moeda" : "moedas")"
         h.bag = "Grãos \(life.bag.grain)   Água \(life.bag.water)   Farinha \(life.bag.flour)   Pão \(life.bag.bread)"
         if life.trade.figs > 0 { h.bag += "   Figos \(life.trade.figs)" }
         if let job = life.job {
@@ -582,7 +689,7 @@ final class GameModel: Thumbs {
     private func leaveTemple(_ way: TempleModel.Way) {
         temple = nil
         sound?.scene.leaveCourt()
-        if way == .episodes { openMenu(.journey) }
+        if way == .episodes { openMenu(.missions) }
     }
 
     // MARK: The menu
@@ -612,7 +719,7 @@ final class GameModel: Thumbs {
         j.guidance = PlayerText.settled(view?.guidance ?? Journey.hint(s, distance: away))
         j.places = story?.region.places.count ?? 0
         j.delivered = life.trade.delivered
-        j.period = life.period.label
+        j.period = game.home.isFixed ? life.period.label : "\(game.home.clock.day)º dia · \(game.hourLabel)"
         j.bag = [("coin", "Moedas", life.trade.coins), ("wheat", "Grãos", life.bag.grain), ("water", "Água", life.bag.water),
                  ("flour", "Farinha", life.bag.flour), ("bread", "Pão", life.bag.bread), ("figs", "Figos", life.trade.figs)].map { Journal.Item(id: $0.0, name: $0.1, count: $0.2) }
         j.errand = game.errands
@@ -623,7 +730,9 @@ final class GameModel: Thumbs {
         foundPlaces = story.map { t in t.region.places.filter { t.region.found.contains($0.id) } } ?? []
         readingStep = game.readingStep
         favour = game.favour
-        lakeMarks = game.lakeMarks + game.yardMarks + game.regionMarks
+        lakeMarks = game.lakeMarks + game.yardMarks + game.regionMarks + game.homeMarks + game.missionMarks
+        missions = game.missionCards(temple: templePassage)
+        runningMission = game.episodes?.isRunning == true ? missions.first { $0.id == game.episodes?.play?.episode.id } : nil
     }
 
     /// Marks what was tapped on the map. False when nobody can stand there.
@@ -710,11 +819,17 @@ final class GameModel: Thumbs {
 
     func returning() { if stage == .playing || temple != nil { sound?.start() } }
 
+    /// A mission of the open world was lived to the end. That belongs to the save, as in the first passage.
+    private func keepLived(_ game: GameSimulation) {
+        guard savingWorks, !Diagnostics.isActive else { return }
+        if !store.write(game.save) { savingWorks = false }
+    }
+
     private func writeSave() {
         sinceSave = 0
         guard let game, savingWorks, stage == .playing else { return }
         // A visit keeps its own place and leaves the mission as it was.
-        if game.isVisiting { game.keepPlace(); return }
+        if game.isVisiting { game.episodes?.play?.keep(); game.keepPlace(); return }
         if !store.write(game.checkpoint(now: Self.now)) { savingWorks = false }
     }
 

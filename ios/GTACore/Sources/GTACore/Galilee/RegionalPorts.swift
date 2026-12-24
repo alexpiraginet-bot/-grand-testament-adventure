@@ -39,7 +39,7 @@ public struct RegionalPort: Equatable, Sendable {
     }
     public func top(_ u: Double) -> Double { start + (0.60 - start) * min(1, max(0, u / 7)) }
 
-    private func isNear(_ x: Double, _ z: Double) -> Bool {
+    func isNear(_ x: Double, _ z: Double) -> Bool {
         let r = length + Self.end + 1
         return abs(x - site.at.x) <= r && abs(z - site.at.z) <= r
     }

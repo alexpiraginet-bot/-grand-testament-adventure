@@ -1665,6 +1665,27 @@ Em iPhone físico: **sem medição**. Horas e tokens: **sem medição**.
 
 Evidência local: `shots/ios-2026-12-23/margem-antes-e-agora.jpg`, da prévia neste PC. Em iPhone físico: **sem medição**. Horas e tokens: **sem medição**.
 
+## 23/12/2026 · iPhone em Swift: a casa de Jesus, o dia que passa e o sono (Claude, ramo `claude/ios-casa`)
+
+Pedido de Alex: Jesus ter a própria casa, com cama e uma estrutura completa, onde possa dormir à noite para o dia recomeçar.
+
+- **A casa:** uma das moradas de Cafarnaum perto do começo, sem outro morador, marcada no mapa. Tem cama de madeira com palha, manta de lã e manto
+  enrolado como travesseiro, lamparina, mesa baixa com pão, arca, prateleira, bacia, talhas e um canto com bancada e ferramentas. O jogo diz uma vez,
+  como "Narrativa do jogo", que Mateus 4:13 e Marcos 2:1 falam de Cafarnaum e que ninguém sabe qual era a casa. Os versículos não são citados, porque
+  o texto deles ainda não está nos dados do repositório.
+- **O dia passa:** cerca de 29 minutos de jogo por dia inteiro. Sol, sombra, céu, lua e lamparinas seguem a hora. As bancas fecham ao pôr do sol e
+  recolhem a mercadoria; quem o jogador vê anda até uma porta, e ninguém some à vista. "O dia passa enquanto você joga", em Ajustes, desliga isso.
+- **O sono:** à noite, "Deitar-se". Ele senta na borda, deita de costas e puxa a manta, que toma a forma do corpo. A chama baixa, o céu gira sobre os
+  telhados em poucos segundos e ele se levanta ao amanhecer. O dia novo repõe vasos quebrados, coisas espalhadas, mercadoria e azeite, sorteia o
+  tempo e conta os dias no progresso. Um progresso antigo abre sem esse registro.
+- **Tentativas corrigidas:** a sala estava preta de dia, porque nada levava a luz do pátio para dentro; agora a passagem ilumina o quarto. Moradores
+  parados na frente do jogador nunca iam embora, e um que não achava caminho sumia. O baú e um cesto fechavam dois cantos do quarto. A câmera da noite
+  ficava atrás de uma palmeira.
+- **O que falta:** só a cama desta casa serve para dormir. Com a manta ainda baixa, a ponta do manto pende sobre a borda da cama.
+- **Falhas que já existiam no commit de partida** (`5b2dbca`), conferidas numa cópia dele: `testRocksOfTheWorkshopReplaceTheBallsOfTheShore` e
+  `testHeRidesTheDonkeyThroughTheStreet`. Não foram tratadas aqui.
+
+As imagens são da prévia do PC, não de um iPhone. Em iPhone físico: **sem medição**. Horas e tokens: **sem medição**.
 ## 23/12/2026 · iPhone em Swift: gente nova, o tamanho do mundo e sombras pela metade (Claude, ramo `claude/ios-nativo-swift-250a68`)
 
 - **Mac do GitHub:** `c61cc1a` passou inteiro ([execução](https://github.com/alexpiraginet-bot/-grand-testament-adventure/actions/runs/51359874983)) e
@@ -1751,3 +1772,159 @@ A cena da rua, no nível alto, tem 1,7 milhão de triângulos visíveis: acima d
   testes de toque do simulador. Os testes pulados precisam de arquivos privados, que não vão para o Mac público. App de 156 MB sem o herói.
 - **Falta:** a ponta de trás do manto abria em tiras num momento do passo; rever em filme. Alex ainda não avaliou o andar novo. Em iPhone físico: **sem medição**.
   Horas e tokens: **sem medição**.
+## 23/12/2026 · iPhone em Swift: a base das missões e a primeira inteira (Claude, ramo `claude/ios-missoes`)
+
+Pedido de Alex: de 10 a 15 fases bem completas de Jesus, e poder curar doentes e libertar endemoniados também no dia a dia, no mundo aberto. Esta etapa
+fez a base e **uma** missão. As outras catorze e as curas nas ruas ainda não existem.
+
+- **Versículos:** `ios/tools/gerar-missoes.py` copia as quinze passagens de Marcos da Bíblia Livre, com o hash da fonte conferido. O jogo recusa um trecho
+  que não esteja no versículo, e recusa fala inventada com o nome de Jesus.
+- **Missões em dados:** cada uma é um JSON com lugares, passos, pessoas e textos. Há dezesseis tipos de passo, entre eles acompanhar, conduzir, abrir
+  caminho, cuidar, levantar, levar, navegar e escolher. O andamento fica salvo no meio. Quem escreve começa por `ios/MISSOES.md`.
+- **Gente de cena:** com os mesmos corpos da rua, posturas em código, multidão que se abre, maca com quatro carregadores e lâmpadas.
+- **As mãos de Jesus:** pôr a mão, tomar pela mão e erguer, ordenar, abençoar, partir o pão e orar, sempre ereto. Medido no corpo real, ao erguer a mulher:
+  os punhos ficam a no máximo 9,6 cm um do outro em 103 quadros. A câmera vai para o lado nesse momento e volta quando a pessoa mexe nela.
+- **Marcos 1:29-34, "A cidade à porta":** da rua de manhã à lâmpada da noite, jogada inteira por teste em cerca de quatro minutos de jogo.
+- **O que foi refeito:** ele se levantava antes da mão dela chegar; no aperto da multidão ficava preso ou tocava de longe, e agora contorna e as pessoas dão
+  passagem; a luz da cura queimava as mãos; para ordenar, ficava a dois metros e pequeno na tela, e agora chega frente a frente; uma lâmpada foi posta dentro
+  da parede, e o teste de todas as missões passou a recusar isso.
+- **Limites:** com a porta aberta para dentro, a câmera fica colada quando ele encosta na folha (o cálculo da câmera da casa não mudou nesta etapa). Os menus só tiveram os tipos conferidos.
+
+Imagens desta etapa: prévia neste PC. Em iPhone físico: **sem medição**. Horas e tokens: **sem medição**.
+
+## 23/12/2026 · iPhone em Swift: cinco missões de Marcos 1 a 3 (Claude, ramo `claude/ios-fases-a`)
+
+Pedido de Alex: fases completas, diferentes entre si, com gente, jogo no meio e uma mudança que fica. Esta etapa escreveu cinco e melhorou a que já existia.
+
+| Missão | Onde e quando | O que as mãos fazem | O que fica no mundo |
+| --- | --- | --- | --- |
+| 1:21-28, "O sábado na sinagoga" | sala de basalto, de manhã | ensinam, ordenam, levantam o homem do chão | ele abre a porta da sinagoga; o pai conta que o filho dormiu a noite inteira |
+| 1:35-39, "Ainda escuro" | casa que dorme, vila no escuro, morro ao amanhecer | carregam um cesto, oram | o vigia do campo e a filha dele |
+| 1:40-45, "Se quiseres" | estrada acima da última casa, na chuva | tocam primeiro, depois lhe entregam a comida que ninguém punha na mão dele | ele mora de novo na última casa, com a mulher que lhe levava o cesto |
+| 2:1-12, "Pelo telhado" | casa cheia, de manhã, com a lamparina acesa | ensinam, recebem a maca que desce, ordenam | o homem amassa o barro do remendo com os amigos que abriram o buraco |
+| 3:13-19, "Os doze" | encosta com vento, pôr do sol, fogueira à noite | chamam com a mão aberta, pousam no ombro de cada um, partem o pão | o fogo do monte e o do acampamento, com quem os guarda |
+
+- **Sinagoga:** o edifício novo tem bancos, colunas, mesa do rolo e janelas altas, e a palavra na sinagoga da jornada antiga (Marcos 1:21-22) agora acontece lá dentro.
+- **O homem do canto** é mostrado só pelo que sofre: fica longe, treme, a roupa está rasgada, uma sombra fria e poeira o cercam e depois vão embora.
+  Enquanto sofre, só diz o que está no versículo. Doença comum nunca recebe essa sombra.
+- **O telhado:** os quatro abrem o vão entre as vigas, o barro cai na sala, e o jogador firma o leito que desce. Se ele virar, puxam de volta e tentam outra vez.
+- **Quem fica para trás:** em cada missão algo pode dar errado sem castigo. Quem passa sem ver Tadeu parado na pedra ouve que falta um e volta.
+- **Fogueira:** a primeira versão usava cinco chamas de lamparina ampliadas e saía como dentes brancos. Agora é uma chama pintada, com línguas, fagulhas, pedras em volta e estalo da lenha.
+  Ela também foi para a rua de "A cidade à porta", onde os rostos ao anoitecer mal se viam.
+- **Corrigido no motor:** o que fica de uma missão só aparecia perto do primeiro lugar da lista; quem ficava longe dali, como no alto do monte, nunca era visto.
+  Quem retomava a oração de antes do sol via a cena em pleno dia, porque a luz ia devagar demais até a noite; agora a retomada já abre na hora certa.
+  E o dia clareava dois segundos depois de ele começar a orar; agora fica escuro enquanto o versículo é lido, porque o texto diz "ainda escuro", e só então amanhece devagar.
+  Na mesma missão, a rua de madrugada estava cheia de feirantes conversando ao lado de quem dormia no chão; agora ali só há quem dorme e dois pescadores a caminho dos barcos.
+  Moitas da vila antiga atravessavam o chão da sinagoga, construída depois; foram retiradas dali.
+- **Rejeitado:** quadros da sala com uma coluna na frente; luz da cura sobre quem só ensina.
+- **Limites:** o vão do telhado não existe para os pés nem para a chuva; os quatro discípulos ainda não sabem se sentar e ficam de pé na roda.
+  O que é incerto em cada lugar está em `ios/REFERENCIAS.md`.
+
+Testes: 471 passaram e 1 falhou. O que falhou é o das pedras da margem (`MonumentTests`), que já falhava no ramo de origem.
+Cada missão é jogada do começo ao fim pelos testes, também sem os corpos dos quatro discípulos, e retomada no meio.
+
+## 23/12/2026 · iPhone em Swift: os doentes e os atormentados do caminho (Claude, ramo `claude/ios-curas`)
+
+Pedido de Alex: ver na rua pessoas doentes e endemoniadas e poder curá-las no dia a dia, no mundo aberto. Base no texto: Mateus 4:23-24, Marcos 1:32-34,
+Mateus 8:16-17, Marcos 6:56 e Mateus 11:5. As pessoas e as falas são do jogo, com a etiqueta "Narrativa do jogo"; os versículos são literais.
+
+- **Quem se encontra:** cego com bastão, quem não anda (na esteira ou de muleta), febre no pátio com alguém da casa ao lado, mão ferida, costas
+  encurvadas, doença de pele, surdez e o tormento. São 34 vidas escritas, cada uma com nome, duas falas e o que diz nos dias seguintes. Só adultos.
+- **O tormento** aparece no que a pessoa sofre: anda de um lado para o outro, treme, leva as mãos à cabeça, tem a roupa rasgada, uma sombra fria no chão e
+  pó que gira aos pés. Os vizinhos passam longe, galinhas e burros se afastam e a chama da lâmpada não sossega. Não há criatura nem voz própria.
+- **O gesto** é outro para cada mal, e o botão fica apertado enquanto a mão repousa. Quem solta cedo ouve um pedido de calma. Ao atormentado, Jesus fala de
+  pé, frente a frente; a sombra resiste três vezes e depois deixa a pessoa em paz. Sem barra, pontos ou lista de troféus.
+- **Depois:** o corpo se endireita, a roupa e a pele ficam limpas, o bastão cai de lado, a esteira é enrolada, os parentes abraçam e quem passa para e olha.
+  A pessoa fica curada no save, mora ali, cumprimenta de dia, às vezes traz pão, conta de outros e uma em cada três o acompanha por um trecho.
+- **Ritmo:** até duas pessoas à espera por perto numa cidade e uma numa estrada, a mais de 55 m uma da outra e nunca com o mesmo mal. Num passeio de 330 s
+  pela vila, o teste encontrou sete. No mapa só entra quem alguém contou onde está. Depois de cinco curas, a cidade vem à porta de Simão ao pôr do sol.
+- **A câmera:** voltava para trás de Jesus logo depois do gesto, e as costas dele escondiam a pessoa no momento da mudança. Agora os dois ficam na imagem, de
+  lado e de corpo inteiro, até a mudança acabar; também quando ele ouve alguém de perto e quando para diante da cama num pátio. Quem anda ou gira a vista
+  recebe a câmera de volta na hora. Medido em quatro curas (tormento com o celular em pé e deitado, costas encurvadas, esteira): cabeça e joelhos na imagem em todos os quadros.
+- **Corrigido ao olhar as imagens:** o bastão do cego atravessava a túnica de Jesus durante a cura, e agora fica ao lado do corpo; a esteira parecia tábua escura,
+  porque todas as varas viravam o mesmo lado para longe do sol; o ancião tinha tinta de roupa nos antebraços; quem cobre a boca cobria os olhos.
+- **Corrigido pelos testes:** quem ele deixava para trás era o primeiro a aparecer de novo na cidade seguinte. Agora espera a vez depois dos outros.
+- **Tentativa rejeitada:** manchas da pele e do pó com contorno nítido, que pareciam mapa desenhado no corpo. Ficaram manchas de borda suave.
+
+- **No pátio da febre** a câmera olhava de dentro da casa, através da cortina da passagem, e a cortina tapava a cena. Agora ela fica do lado do pátio.
+- **Conferido no commit `d898248`:** 83 classes de teste, 465 testes passaram e 1 falhou (`MonumentTests`, pedras da margem, que já falhava na base deste ramo).
+- **Limites:** cenas na sombra e ao entardecer ficam escuras, com rostos difíceis de ler longe da lâmpada. Menus e avisos na tela não aparecem na prévia.
+
+## 23/12/2026 · iPhone em Swift: cinco missões de Marcos, da mão na roupa ao caminho sobre o lago (Claude, ramo `claude/ios-fases-c`)
+
+Um reinício do PC cortou a sessão no meio da primeira. O trabalho continuou da mesma cópia, sem refazer nada. As cinco são jogadas inteiras por teste, do começo
+ao fim, e outra vez a partir de um jogo salvo no meio. Todas falam por versículos literais da Bíblia Livre; o resto leva a etiqueta "Narrativa do jogo".
+
+- **"A mão na roupa", Marcos 5:24-34:** rua de Cafarnaum numa manhã de vento, no aperto da multidão. Uma mulher toca a roupa dele, e quem joga procura quem foi.
+  O cesto de um homem idoso está no meio do aperto, e alguém tem de tirá-lo dali. Ela conta a verdade, ele a levanta, e no fim ela mora na rua e cumprimenta. A filha de Jairo, na outra parte do relato, ficou de fora: o jogo só mostra adultos.
+- **"Grama verde", Marcos 6:30-44:** encosta de Tabgha, da manhã ao pôr do sol. A multidão se senta em rodas, os cinco pães são contados, partidos e levados
+  em cestos de verdade, de roda em roda, e as sobras enchem os doze cestos. O texto fala de cinco mil homens; o jogo mostra só algumas das rodas.
+- **"Contra o vento", Marcos 6:45-52:** ele manda os discípulos embarcarem, despede três casas, ora no monte, vê a luz do barco no lago e vai até eles andando sobre
+  a água. Quem corre os assusta: eles remam para longe, e basta voltar a andar com calma. Depois sobe, o vento para e o barco vai até a praia do oeste, onde fica.
+- **"Abre-te", Marcos 7:31-37:** chuva na margem abaixo de Hipos. O homem não ouve, então ele o chama por sinais, pede que os outros esperem e o leva para longe da
+  multidão. Os dedos nos ouvidos e na língua, os olhos no céu, e só então o som da chuva volta aos ouvidos de quem joga.
+- **"Pela mão, para fora da aldeia", Marcos 8:22-26:** ele conduz o cego pela mão. A vista volta em dois tempos, e a imagem mostra os dois pelos olhos dele:
+  primeiro vultos altos como árvores, depois tudo nítido.
+
+**O que é incerto, e a tela diz:** o lugar dos pães (Tabgha é memória do século IV; Lucas fala de Betsaida), o ponto da margem na Decápolis, que o texto não dá, e o
+lugar de Betsaida, ainda discutido. Marcos não diz de onde vinha o vento, e a chegada em Genesaré está em 6:53, fora da passagem: a praia do oeste é escolha do jogo.
+
+**O que foi refeito:** a mão nos lábios cobria o rosto do homem, e agora são as pontas dos dedos; ele se inclinava para alcançar os ouvidos, e a pessoa agora fica
+perto e ele, ereto; o cesto das sobras era posto debaixo dos pés dele; a oliveira da praça ficava no meio da cena da mulher; a multidão se sentava já ao pôr do sol, a grama saía parda e os rostos escuros, e agora senta de dia, na grama verde, e o sol se põe enquanto comem; ele abençoava e partia os pães de mãos vazias, e agora há um pão em cada palma e um que se abre em duas metades; os quatro discípulos seguiam os dois
+quando deviam ficar com a multidão; no primeiro teste do lago o barco partia antes de todos embarcarem, e eles o seguiam a pé pela água; do monte, a luz do barco
+não aparecia; os remos passavam ao lado da mão; a palavra dele aos discípulos saía sem gesto nenhum e antes do grito deles, e agora vem depois, frente a frente.
+
+**Mudanças na base:** ver e ouvir por outra pessoa (névoa, silêncio, câmera), conduzir pela mão, sinal a alguns passos, as duas mãos em volta de uma cabeça, animais de
+quem acampa, água que sustenta os passos só enquanto uma missão pede, gente que anda sobre as tábuas de um barco em movimento, e lâmpadas de cena vistas de longe.
+
+**Testes:** cada missão tem um teste que a joga inteira por `GameSimulation` e outro que salva e continua no meio. A bateria completa deu 86 classes, 462 testes aprovados
+e 1 reprovado: `MonumentTests.testRocksOfTheWorkshopReplaceTheBallsOfTheShore`, que já falhava em `claude/ios-missoes`, a base deste ramo, e não foi tocado aqui.
+
+**Limites:** cenas de chuva e de noite são escuras longe de uma lâmpada; no barco, algumas mãos seguram o remo com os dedos abertos; o pão nos cestos é o mesmo modelo
+em todos, e os doze cestos de sobras parecem iguais; menus e faixa de passo só tiveram os tipos conferidos.
+
+## 24/12/2026 · iPhone em Swift: cinco missões de Marcos, de Levi às sepulturas (Claude, ramo `claude/ios-fases-b`)
+
+Cinco missões inteiras sobre a base do dia 23. Cada uma começa no mundo aberto, é jogada por teste do começo ao fim e também retomada do meio, e deixa
+algo no lugar depois. Os versículos são os da Bíblia Livre, com referência; o resto leva a etiqueta "Narrativa do jogo".
+
+- **Marcos 2:13-17, "A mesa de Levi":** da praia ao posto de impostos na beira da estrada, e a refeição no pátio, com lugar para quem ninguém convidava.
+- **Marcos 3:1-6, "A mão que ele escondia":** sábado de chuva na sinagoga de pedra preta de Cafarnaum, um salão novo em que se entra. No outro dia o homem levanta
+  o muro com as duas mãos.
+- **Marcos 4:1-20, "O semeador na praia":** ele ensina sentado no barco, com o povo na margem e o campo à vista. As quatro terras podem ser pisadas, e o punhado
+  que o jogador lança brota depois.
+- **Marcos 4:35-41, "A travessia da tarde":** o barco enche, os companheiros remam e tiram água, ele dorme na popa sobre a almofada, é acordado, e a palavra dele
+  acalma o lago.
+- **Marcos 5:1-20, "O homem que ninguém segurava":** perto de Kursi, na margem leste. Quem corre ou chega perto demais o espanta; quem fica parado é procurado por
+  ele. O sofrimento aparece como inquietação, pano rasgado, sombra e poeira que saem dele, nunca como criatura. A manada é contada, não mostrada.
+- **O que é escolha do jogo:** o posto e a casa de Levi, o ofício do pedreiro, o campo do semeador, a praia da partida e a irmã do homem das sepulturas. O nome da
+  região varia nos manuscritos. A tela final de cada missão diz isso.
+- **O que foi refeito depois de ver as fotos:** as sepulturas eram três caixas de reboco soltas no capim, e viraram fachadas cortadas no pé da encosta, com rochas dos
+  lados e em cima; as ondas do temporal pareciam as de um dia de brisa; o discípulo ficava dentro da folha da porta; a lâmpada de pé flutuava sem o pé; o jarro
+  da irmã não estava lá, embora o botão mandasse olhar; o pano no espinheiro parecia um pente; o homem vestido continuava com a túnica velha; o jarro de tirar
+  água atravessava o casco.
+- **O que os testes e as fotos acharam:** a irmã parava a 70 cm e o abraço nunca vinha quando alguém estava no caminho; retomando no temporal, o botão de repreender o vento
+  aparecia antes de ele chegar à popa e não fazia nada.
+- **Limites:** à noite e no temporal a imagem é escura, e rostos longe da luz se leem mal. A bainha do homem das sepulturas é esfiapada na própria malha, mesmo com a túnica
+  nova. Menus e tela final só tiveram os tipos conferidos.
+
+Imagens desta etapa: prévia neste PC. Em iPhone físico: **sem medição**. Horas e tokens: **sem medição**.
+
+## 24/12/2026 · iPhone em Swift: as 17 missões num jogo só (Claude, ramo `claude/ios-missoes`)
+
+Os ramos da casa, do mundo maior, das curas e dos três grupos de missões foram juntados. A jornada original e as dezesseis missões de Marcos agora começam no mesmo mundo aberto.
+
+- **O que quebrou ao juntar e foi corrigido:** os doze cestos de sobras devolviam sempre o mesmo cesto; um vizinho de Betsaida ficava preso contra uma quina e a cena nunca
+  acabava; ele desistia do gesto a 3 cm do lugar, depois de dar a volta na maca; o relógio do dia corria durante cenas que seguram o pôr do sol; a borda antiga do lago ainda
+  parava o barco; gente das cenas nascia por cima de um animal.
+- **Quem para entre a câmera e Jesus sai da imagem:** na sinagoga cheia, a cabeça de um homem tapava a parte de baixo da tela. Agora ele some aos poucos e volta quando
+  sai da frente. A sombra dele fica. Os discípulos ainda não têm isso.
+- **Um defeito que só existe no código otimizado:** o casco do burro girava errado no começo de cada passo. O compilador (Swift 6.4.4, `-O`, x86) copiava só dois dos quatro
+  números da rotação. A compilação de depuração, a única que os testes usavam, nunca mostrou isso, e o app da loja é otimizado. Não sabemos se o mesmo erro existia no
+  ARM do iPhone. O giro agora é recalculado na cópia, e **os testes do pacote no Mac do GitHub passam a rodar otimizados** (`ios/tools/testar-pacote.sh`).
+- **Tentativas que não resolveram o casco:** ignorar giros menores que um bilionésimo e separar a cópia em duas linhas.
+- **Testes:** neste PC, em código otimizado, 114 classes. Na primeira passada, 589 aprovados e 1 reprovado: o teste que mede o tempo do pano, com 14 processos ao mesmo tempo
+  (0,51 ms contra o limite de 0,50). Ele agora usa o melhor segundo de dez e mediu 0,30 ms. O teste de duas horas seguidas de tecido passou em 274 s e, no dia a dia, roda dez minutos.
+- **Limites:** o interior da sinagoga é escuro longe das lâmpadas e da porta; ninguém jogou essas missões com o dedo; menus e tela final só tiveram os tipos conferidos.
+
+Imagens: prévia neste PC. Em iPhone físico: **sem medição**. Horas e tokens: **sem medição**.

@@ -7,8 +7,8 @@ struct MapSheet {
     let picture: Image?
     /// The village, and the whole square that can be walked.
     let size, extent: Double
-    /// Relief of the region, and its roads in runs of 24 points.
-    let relief: Image?
+    /// Relief of the region, that of the wider land around it, and the roads in runs of 24 points.
+    let relief, wider: Image?
     /// The whole region as old paper, for the small map of the play.
     let paper: Image?
     let roads: [(low: Vec2, high: Vec2, width: Double, path: [Vec2])]
@@ -16,6 +16,8 @@ struct MapSheet {
     let houses: [(at: Vec2, path: [Vec2])]
     let stalls: [(at: Vec2, path: [Vec2])]
     let routes: [Segment]
+    /// Mountains, valleys and rivers around the region.
+    let landNames: [MapName]
 
     init(_ game: GameSimulation) {
         let world = game.world
@@ -23,7 +25,9 @@ struct MapSheet {
         extent = world.terrain.extent
         let lanes = world.galilee?.lanes ?? [], drawn = ReliefMap(world.terrain, lanes: lanes)
         relief = world.terrain.region.flatMap { let p = $0.picture(); return Self.image(p.rgba, p.side) }
+        wider = world.terrain.wider.flatMap { let p = $0.picture(); return Self.image(p.rgba, p.side) }
         paper = Self.image(drawn.rgba, drawn.side)
+        landNames = world.galilee?.landNames ?? []
         roads = lanes.flatMap { lane in
             stride(from: 0, to: lane.points.count - 1, by: 24).map { i in
                 let run = Array(lane.points[i...min(i + 24, lane.points.count - 1)])
@@ -35,7 +39,7 @@ struct MapSheet {
         houses = world.physics.homes.map { h in
             let b = h.plan
             return (Vec2(b.x, b.z), Self.corners(b, b.w / 2, b.d / 2))
-        }
+        } + world.physics.halls.map { (Vec2($0.plan.x, $0.plan.z), Self.corners($0.plan, $0.plan.w / 2, $0.plan.d / 2)) }
         stalls = (game.market?.stations ?? []).filter { $0.kind != .seat }.map { s in (Vec2(s.x, s.z), Self.corners(s, 1.1, 0.8)) }
         routes = world.routes
     }
@@ -58,7 +62,10 @@ struct MapSheet {
         let near = f.world(0, 0), far = f.world(f.width, f.height)
         // The finer picture of the village only where nothing else is in sight, so that no seam shows.
         let isInside = max(abs(near.x), abs(near.z), abs(far.x), abs(far.z)) < size / 2
-        if let relief, !isInside { lay(relief, extent, c, f) } else if let picture { lay(picture, size, c, f) }
+        if let relief, !isInside {
+            if let wider { lay(wider, extent, c, f) }
+            lay(relief, min(extent, GalileeField.size), c, f)
+        } else if let picture { lay(picture, size, c, f) }
         let gap = 6 + 2 / ppm
         for border in [true, false] {
             let color = border ? Theme.ink.opacity(0.45) : Theme.onAction.opacity(ppm < 0.4 ? 1 : 0.8)
@@ -112,6 +119,9 @@ struct RadarState: Equatable {
     var goal: Vec2?
     var pin: Vec2?
     var route: [Vec2] = []
+    /// Where somebody has to be found, and who needs him in the streets.
+    var zone: Vec2?, zoneRadius = 0.0
+    var needs: [Vec2] = []
 }
 
 private func marks(_ c: GraphicsContext, _ f: MapFrame, _ r: RadarState, scale: Double) {
@@ -119,6 +129,12 @@ private func marks(_ c: GraphicsContext, _ f: MapFrame, _ r: RadarState, scale: 
         var way = Path()
         way.addLines(r.route.map { point(f, $0) })
         c.stroke(way, with: .color(Theme.action), style: StrokeStyle(lineWidth: 3 * scale, lineCap: .round, lineJoin: .round, dash: [1, 7 * scale]))
+    }
+    if let zone = r.zone {
+        let p = point(f, zone), size = max(9, r.zoneRadius * f.pointsPerMetre)
+        let ring = Path(ellipseIn: CGRect(x: p.x - size, y: p.y - size, width: 2 * size, height: 2 * size))
+        c.fill(ring, with: .color(Theme.gold.opacity(0.28)))
+        c.stroke(ring, with: .color(Theme.gold), lineWidth: 2)
     }
     for (place, color) in [(r.goal, Theme.gold), (r.pin, Theme.onAction)] {
         guard let place else { continue }
@@ -265,9 +281,18 @@ struct MapPage: View {
                 shape.addLines([CGPoint(x: p.x - 1, y: p.y - 3), CGPoint(x: p.x - 1, y: p.y - 11), CGPoint(x: p.x + 7, y: p.y - 3)])
                 shape.closeSubpath()
             case .board, .dock, .port: shape.addRoundedRect(in: CGRect(x: p.x - 6, y: p.y - 6, width: 12, height: 12), cornerSize: CGSize(width: 3, height: 3))
+            case .mission, .need:
+                let r = m.kind == .mission ? 8.0 : 6.5
+                shape.addLines([CGPoint(x: p.x, y: p.y - r), CGPoint(x: p.x + r, y: p.y), CGPoint(x: p.x, y: p.y + r), CGPoint(x: p.x - r, y: p.y)])
+                shape.closeSubpath()
             case .fisher, .mount, .town: shape.addEllipse(in: CGRect(x: p.x - 6, y: p.y - 6, width: 12, height: 12))
+            case .home:
+                // A house with its door.
+                shape.addLines([CGPoint(x: p.x - 9, y: p.y - 1), CGPoint(x: p.x, y: p.y - 10), CGPoint(x: p.x + 9, y: p.y - 1), CGPoint(x: p.x + 6, y: p.y - 1), CGPoint(x: p.x + 6, y: p.y + 8),
+                                CGPoint(x: p.x - 6, y: p.y + 8), CGPoint(x: p.x - 6, y: p.y - 1)])
+                shape.closeSubpath()
             }
-            c.fill(shape, with: .color(m.kind == .fisher ? Theme.gold : Theme.onAction))
+            c.fill(shape, with: .color(m.kind == .fisher || m.kind == .home || m.kind == .mission ? Theme.gold : Theme.onAction))
             c.stroke(shape, with: .color(Theme.action), lineWidth: 1.5)
         }
     }
@@ -289,7 +314,14 @@ struct MapPage: View {
             guard isSeen(p) else { continue }
             marks.append(p)
             // The names of the towns help from afar, where the streets are too small to be read.
+            if m.kind == .home || m.kind == .mission, f.pointsPerMetre > 0.3 { labels.append((m.pin.label, p)) }
             if m.kind == .town, f.pointsPerMetre < 0.55 { labels.append((m.pin.label.replacingOccurrences(of: "Praça de ", with: ""), p)) }
+        }
+        if f.pointsPerMetre < 0.2 {
+            for name in sheet.landNames {
+                let p = point(f, name.at)
+                if isSeen(p) { labels.append((name.text, p)) }
+            }
         }
         if f.pointsPerMetre > 0.3 {
             for p in model.foundPlaces {

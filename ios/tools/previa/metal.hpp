@@ -61,6 +61,7 @@ template<class V> float length(V a) { return sqrt(dot(a, a)); } template<class V
 inline float3 cross(float3 a, float3 b) { return a.yzx * b.zxy - a.zxy * b.yzx; } inline float3 reflect(float3 i, float3 n) { return i - 2 * dot(n, i) * n; }
 template<class V, class B> V select(V a, V b, B c) { V o; for (int i = 0; i < info<V>::n; i++) o[i] = c[i] ? b[i] : a[i]; return o; }
 template<class B> bool all(B b) { for (int i = 0; i < info<B>::n; i++) if (!b[i]) return false; return true; }
+template<class B> bool any(B b) { for (int i = 0; i < info<B>::n; i++) if (b[i]) return true; return false; }
 }
 using namespace m;
 namespace metal { using m::sin; }

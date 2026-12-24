@@ -1,0 +1,184 @@
+{
+  "id": "mc-decapolis",
+  "titulo": "Abre-te",
+  "ref": "Marcos 7:31-37",
+  "lugar": "Margem de Decápolis",
+  "resumo": "Do outro lado do lago, um homem que não ouve espera no meio de gente que fala por ele. O Evangelho não diz em que ponto da margem foi; o jogo o põe abaixo de Hipos.",
+  "ordem": 14,
+  "inicio": { "x": 5694, "z": 10898, "rumo": 247 },
+  "hora": "morning",
+  "tempo": "rain",
+  "lugares": {
+    "povo": [5627, 10928],
+    "homem": [5627.6, 10927.4],
+    "irmao": [5629.4, 10926.2],
+    "diante": [5630.4, 10925.4],
+    "burros": [5634.5, 10933.5],
+    "galinhas": [5621, 10934],
+    "fardo-1": [5632.6, 10931.6],
+    "fardo-2": [5633.2, 10930.8],
+    "fardo-3": [5623.6, 10931.8],
+    "fardo-4": [5622.8, 10931.2],
+    "apos-1": [5633.4, 10923.8],
+    "apos-2": [5634.6, 10924.9],
+    "apos-3": [5632.6, 10922.6],
+    "apos-4": [5634.2, 10923.0],
+    "sombra": [5591.6, 10955.4],
+    "sul": [5640, 10985],
+    "norte": [5648, 10880],
+    "leste": [5690, 10930],
+    "estrada": [5644, 10919],
+    "estrada-irmao": [5645.8, 10919.8]
+  },
+  "abertura": [
+    { "versiculo": "Mark.7.31" }
+  ],
+  "passos": [
+    {
+      "id": "caminho",
+      "tipo": "ir",
+      "ate": "diante",
+      "raio": 3.4,
+      "objetivo": "Desça até a margem do lago",
+      "detalhe": "Há gente esperando na chuva.",
+      "discipulos": ["simao", "andre", "tiago", "joao"],
+      "falas": [
+        { "narrativa": "Estas são as terras das dez cidades. Aqui quase ninguém reza como nós.", "voz": "simao" },
+        { "narrativa": "Mas vieram esperar por ele, e com esta chuva.", "voz": "joao" }
+      ],
+      "quadro": [
+        { "nome": "homem", "rotulo": "Homem surdo", "figura": ["cordoeiro"], "cor": 5, "em": "homem", "rumo": 200 },
+        { "nome": "irmao", "rotulo": "Irmão do homem", "figura": ["mercador", "viajante"], "cor": 2, "em": "irmao", "olha": "homem" },
+        { "grupo": "povo", "rotulo": "Gente da margem", "quantos": 18, "elenco": 40, "em": "povo", "raio": 2.7, "aberto": 45, "olha": "homem" }
+      ]
+    },
+    {
+      "id": "pedido",
+      "tipo": "escutar",
+      "ate": "diante",
+      "raio": 6,
+      "objetivo": "Ouça o que eles pedem",
+      "falas": [
+        { "versiculo": "Mark.7.32" },
+        { "narrativa": "Desde a doença ele não ouve nada. As palavras foram se desmanchando na boca dele. Entre nós dois, falamos com as mãos.", "voz": "irmao" },
+        { "narrativa": "Todos querem explicar ao mesmo tempo. Ele olha de uma boca para outra e não entende nenhuma.", "voz": "irmao" }
+      ],
+      "quadro": [
+        { "nome": "irmao", "olha": "ele", "bracos": "suplica" }
+      ]
+    },
+    {
+      "id": "chamar",
+      "tipo": "cena",
+      "quem": "homem",
+      "objetivo": "Chame o homem sem palavras",
+      "detalhe": "Ele não ouve você chegar. Fique diante dos olhos dele e acene.",
+      "quadro": [
+        { "nome": "irmao", "olha": "homem", "bracos": "soltos" }
+      ]
+    },
+    {
+      "id": "aparte",
+      "tipo": "cena",
+      "ate": "sombra",
+      "raio": 3.2,
+      "objetivo": "Leve-o à parte, até a árvore",
+      "detalhe": "Ele segue você com os olhos. Peça aos outros que esperem."
+    },
+    {
+      "id": "ouvidos",
+      "tipo": "cuidar",
+      "quem": "homem",
+      "gesto": "maos",
+      "parte": "ouvido",
+      "botao": "Tocar os ouvidos dele",
+      "segundos": 3.2,
+      "objetivo": "Toque os ouvidos dele",
+      "detalhe": "Vocês estão a sós. Para ele, até a chuva é silêncio.",
+      "depois": [
+        { "versiculo": "Mark.7.33", "trecho": "E tomando-o em separado da multidão, pôs os seus dedos nos ouvidos dele" }
+      ]
+    },
+    {
+      "id": "lingua",
+      "tipo": "cuidar",
+      "quem": "homem",
+      "gesto": "mao",
+      "parte": "boca",
+      "botao": "Tocar a língua dele",
+      "segundos": 2.6,
+      "objetivo": "Toque a língua dele",
+      "depois": [
+        { "versiculo": "Mark.7.33", "trecho": "cuspiu, e tocou-lhe a língua." }
+      ]
+    },
+    {
+      "id": "ceu",
+      "tipo": "gesto",
+      "gesto": "orar",
+      "botao": "Levantar os olhos ao céu",
+      "segundos": 4.2,
+      "objetivo": "Levante os olhos ao céu",
+      "depois": [
+        { "versiculo": "Mark.7.34" }
+      ]
+    },
+    {
+      "id": "ouvir",
+      "tipo": "cena",
+      "quem": "homem",
+      "tempo": "fair",
+      "objetivo": "Fique com ele",
+      "detalhe": "O som volta: primeiro a chuva, depois o lago.",
+      "falas": [
+        { "versiculo": "Mark.7.35" },
+        { "narrativa": "Este barulho… é a chuva? Ela faz barulho quando cai!", "voz": "homem" }
+      ]
+    },
+    {
+      "id": "volta",
+      "tipo": "acompanhar",
+      "quem": "homem",
+      "ate": "diante",
+      "raio": 4,
+      "passo": 1.7,
+      "objetivo": "Volte com ele até o povo",
+      "detalhe": "Ele fala sem parar, e com razão.",
+      "falas": [
+        { "narrativa": "Escute os burros! Escute a água! E isto é a minha voz. Eu tinha esquecido dela.", "voz": "homem" },
+        { "narrativa": "Vou chamar o meu irmão pelo nome. Faz muito tempo que ele não ouve isso de mim.", "voz": "homem" }
+      ]
+    },
+    {
+      "id": "silencio",
+      "tipo": "gesto",
+      "gesto": "ordem",
+      "ate": "diante",
+      "raio": 5,
+      "botao": "Pedir que não contem a ninguém",
+      "segundos": 2.2,
+      "objetivo": "Peça que não contem a ninguém",
+      "falas": [
+        { "narrativa": "Ele me chamou. Vocês ouviram? Ele me chamou pelo nome!", "voz": "irmao" }
+      ],
+      "depois": [
+        { "versiculo": "Mark.7.36" },
+        { "versiculo": "Mark.7.37" }
+      ],
+      "quadro": [
+        { "nome": "irmao", "olha": "homem", "bracos": "gratidao" },
+        { "grupo": "povo", "em": "povo", "raio": 2.7, "aberto": 45, "olha": "homem", "passo": 1.6 }
+      ]
+    }
+  ],
+  "fim": {
+    "texto": "Ele pediu silêncio, e a notícia correu a margem inteira. Quem passar por ali vai ouvir aquele homem de longe.",
+    "versiculo": "Mark.7.37",
+    "trecho": "Ele faz tudo bem! Aos surdos faz ouvir, e aos mudos falar.",
+    "proxima": "mc-betsaida"
+  },
+  "permanece": [
+    { "nome": "homem", "rotulo": "Homem que voltou a ouvir", "figura": ["cordoeiro"], "cor": 5, "em": "estrada", "rumo": 60, "fala": "Reconheci os seus passos antes de ver o senhor. Os seus passos! Eu nem sabia que passos tinham som." },
+    { "nome": "irmao", "rotulo": "Irmão dele", "figura": ["mercador", "viajante"], "cor": 2, "em": "estrada-irmao", "olha": "homem", "fala": "Ele fala o dia inteiro. Eu deixo. Esperei anos por isso." }
+  ]
+}

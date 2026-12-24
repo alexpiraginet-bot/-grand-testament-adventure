@@ -3,10 +3,9 @@
 import Foundation
 
 public final class Quay {
-    public struct Post: Sendable { let u, v, line, sag: Double }
     struct Hull { var x, z, yaw: Double; let half, beam: Double }
 
-    private struct Dock { let pier: ObjectPier; let posts: [[Post]] }
+    private struct Dock { let pier: ObjectPier; let edge: PierDock }
     /// A face of rock looking up, with the inverse of its two sides on the ground.
     private struct Face { let x, y, z, ux, uz, vx, vz, uy, vy: Double }
 
@@ -26,9 +25,9 @@ public final class Quay {
         piers = q.piers
         docks = q.piers.map { p in
             let pier = ObjectPier(x: p.x, z: p.z, length: p.length, half: p.half, top: p.top, base: p.base)
-            return Dock(pier: pier, posts: p.knots.map { row in
-                row.map { k in Post(u: k[2] - p.z, v: k[0] - p.x, line: k[1], sag: k[3]) }
-            })
+            let posts = p.knots.map { row in row.map { k in PierDock.Post(u: k[2] - p.z, v: k[0] - p.x, line: k[1], sag: k[3]) } }
+            return Dock(pier: pier, edge: PierDock(origin: Vec2(p.x, p.z), forward: Vec2(0, 1), right: Vec2(1, 0), end: p.length, half: p.half,
+                                                   lip: 0.153, curb: 0.088, lean: 0.095, posts: posts))
         }
         hulls = q.hulls.map { Hull(x: $0[0], z: $0[1], yaw: $0[2], half: $0[3], beam: $0[4]) }
         let posts = q.piers.flatMap { p in
@@ -153,65 +152,12 @@ public final class Quay {
         return grip
     }
 
-    /// Projection onto a swept capsule, in coordinates along and across the pier.
-    private static func crosses(_ u: Double, _ v: Double, _ f: Double, _ l: Double, _ x: Double, _ z: Double, _ r: Double) -> Bool {
-        let a = f - u, b = l - v, d = a * a + b * b
-        let k = clamp(((x - u) * a + (z - v) * b) / (d == 0 ? 1 : d))
-        return pow(u + k * a - x, 2) + pow(v + k * b - z, 2) < r * r
-    }
-
-    private static func lip(_ posts: [Post], _ u: Double, _ floor: Double) -> Double {
-        for i in 1..<max(1, posts.count) {
-            let a = posts[i - 1], b = posts[i]
-            if b.sag == 0 || u < a.u || u > b.u { continue }
-            let k = (u - a.u) / (b.u - a.u)
-            return a.line + (b.line - a.line) * k - 4 * k * (1 - k) * b.sag + 0.022
-        }
-        return floor + 0.088
-    }
-
     private func hold(_ d: Dock, _ p: Vec2, _ y: Double, _ heading: Double, _ limit: Double, _ busy: (Double, Double) -> Bool) -> (grip: Grip, score: Double)? {
-        let postMargin = 0.665, end = d.pier.length, half = d.pier.half
-        let u = p.z - d.pier.z, v = p.x - d.pier.x
-        if u < 2 || u > end + 1.25 || abs(v) > half + 1.25 { return nil }
-        let front = u >= end - 0.05 && u - end >= abs(v) - half
-        if !front && abs(v) < half - 0.055 { return nil }
-        let side: Double = v < 0 ? -1 : 1, posts = d.posts[side < 0 ? 0 : 1]
-        guard let first = posts.first, let last = posts.last else { return nil }
-        // Along the pier is +z, across it is +x.
-        let angle = front ? 0 : side < 0 ? Double.pi / 2 : -Double.pi / 2
-        let cost = 0.13 * (1 - cos(angle - heading))
-        var best = limit, grip: Grip?
-        func attempt(_ along: Double) {
-            let f = front ? end : clamp(along, 1.5, end - 0.62)
-            let rail = f < first.u - 0.13 ? side * half : last.v
-            let l = front ? clamp(along, -half + 0.72, half - 0.72) : rail
-            let gap = hypot(f - u, l - v), score = gap + cost
-            if score >= best || gap > 1.14 { return }
-            let reach = min(Motion.climbReach, gap), x = f + (front ? reach : 0), z = l + (front ? 0 : reach * side)
-            for (i, pole) in posts.enumerated() where abs(pole.u - f) <= 1.7 {
-                if front ? i == posts.count - 1 && abs(pole.v - l) < postMargin - 1e-5 : abs(pole.u - f) < postMargin - 1e-5 { return }
-                // The piles lean outwards below the water, so both ends are tested.
-                if Self.crosses(u, v, x, z, pole.u, pole.v, bodyRadius + 0.135) || Self.crosses(u, v, x, z, pole.u, pole.v + 0.095 * side, bodyRadius + 0.131) { return }
-            }
-            func point(_ u: Double, _ v: Double) -> Vec2 { Vec2(d.pier.x + v, d.pier.z + u) }
-            let q = point(front ? f - 0.69 : f, front ? l : side * (half - 0.67))
-            guard let floor = deck(q.x, q.z), floor - y >= 0.15, !busy(q.x, q.z), !occupied(q.x, q.z) else { return }
-            let top = front ? floor + 0.153 : Self.lip(posts, f, floor)
-            grip = Grip(point: q, edge: point(f, l), top: top, floor: floor, heading: angle, alignment: max(0, hypot(x - u, z - v) * 0.42 - 0.04))
-            best = score
-        }
-        let along = front ? v : u
-        attempt(along)
-        if grip == nil {
-            if !front { for pole in posts where abs(u - pole.u) < 1.66 { attempt(pole.u - postMargin); attempt(pole.u + postMargin) } }
-            for offset in [0.34, -0.34, 0.62, -0.62, 0.96, -0.96, 1.1, -1.1] { attempt(along + offset) }
-        }
-        guard var found = grip else { return nil }
+        guard var found = d.edge.hold(p, y, heading, limit, deck: { self.deck($0, $1) }, busy: { busy($0, $1) || self.occupied($0, $1) }) else { return nil }
         // Hands find the basalt cap, not the taller timber rail.
-        let cap = footing(found.edge.x, found.edge.z)
-        if cap > found.floor + 0.03 { found.top = cap }
-        return (found, best)
+        let cap = footing(found.grip.edge.x, found.grip.edge.z)
+        if cap > found.grip.floor + 0.03 { found.grip.top = cap }
+        return found
     }
 }
 

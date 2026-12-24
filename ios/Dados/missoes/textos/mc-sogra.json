@@ -1,0 +1,15 @@
+{
+ "id": "mc-sogra",
+ "ref_pt": "Marcos 1:29–34",
+ "versiculos": {
+  "Mark.1.29": "Logo depois de saírem da sinagoga, vieram à casa de Simão e de André, com Tiago e João.",
+  "Mark.1.30": "A sogra de Simão estava deitada com febre, e logo falaram dela a Jesus.",
+  "Mark.1.31": "Então ele aproximou-se dela, tomou-a pela mão, e a levantou; logo a febre a deixou, e ela começou a servi-los.",
+  "Mark.1.32": "Ao entardecer, quando o sol já se punha, trouxeram-lhe todos os doentes e endemoninhados;",
+  "Mark.1.33": "e toda a cidade se juntou à porta.",
+  "Mark.1.34": "Ele curou muitos que se achavam mal de diversas enfermidades, e expulsou muitos demônios. Ele não deixava os demônios falarem, porque o conheciam."
+ },
+ "fonte_texto": "Bíblia Livre (BLIVRE), CC BY 4.0 BR",
+ "texto_sha256": "99b62593c3cc6387bbd4aa6aff11103a5c3f5bda87d6257155bdb6576e3e1231",
+ "alteracao": "colchetes da BLIVRE retirados e espaços junto à pontuação acertados; as palavras ficam"
+}

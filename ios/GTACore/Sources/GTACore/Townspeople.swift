@@ -36,6 +36,8 @@ public struct DrawnPerson: Sendable {
     public var tool: DrawnTool?
     /// Below 1 while he comes into view from far away.
     public var fade: Float = 1
+    /// What suffering has left on the body and the clothes of somebody of a scene.
+    public var marks = BodyMarks()
     /// The original drops the shadow of the farthest level.
     public var castsShadow: Bool { level < 3 }
 }
@@ -53,6 +55,12 @@ public final class Townspeople {
     public private(set) var drawn: [DrawnPerson] = []
     /// Only this one is drawn: to film how somebody walks.
     public var alone: Int?
+
+    /// The hour that the people live by, and who was asked last. Nil: always the hours of the day.
+    var hour: Double?, turn = 0
+    /// False until everybody is where the hour wants him.
+    var isSettled = false
+    private(set) lazy var wayHome = WayHome(physics)
 
     private struct Entry { let actor: PersonActor; var visible = true; var next = 0.0 }
     private let physics: VillagePhysics
@@ -90,6 +98,7 @@ public final class Townspeople {
         let dx = eye.x - lastEye.x, dy = eye.y - lastEye.y, dz = eye.z - lastEye.z
         let cut = dx * dx + dy * dy + dz * dz > (dt == 0 ? 0.03 * 0.03 : 1)
         lastEye = eye
+        if let hour, dt > 0 { keepHours(hour, dt, player: player, eye: eye) }
         crowd.update(player: player, dt: dt, companions: companions, eye: Vec2(eye.x, eye.z), inLane: !crowd.isAbove(physics, player, feetY), way: way)
         let wanted = Set(crowd.near.map(\.id))
         for id in active.keys where !wanted.contains(id) { active[id] = nil }
@@ -105,7 +114,10 @@ public final class Townspeople {
             }
             active[r.id] = e
             if let alone, r.id != alone { continue }
-            if e.visible { drawn.append(pose(r, e.actor, dt, hypot(r.pos.x - eye.x, r.pos.z - eye.z))) }
+            if e.visible {
+                drawn.append(pose(r, e.actor, dt, hypot(r.pos.x - eye.x, r.pos.z - eye.z)))
+                if let fade = wayHome.fade(r.id) { drawn[drawn.count - 1].fade = Float(fade) }
+            }
         }
         return drawn
     }
@@ -118,7 +130,7 @@ public final class Townspeople {
         return later[id] ?? PersonCatalog.cast.firstIndex(of: id).map { figures[$0] } ?? figures[r.model]
     }
 
-    private func sees(_ eye: Point3, _ r: Resident, _ up: Double) -> Bool { physics.ray(eye, Point3(r.pos, y: r.y + up), radius: 0.015) == 1 }
+    func sees(_ eye: Point3, _ r: Resident, _ up: Double) -> Bool { physics.ray(eye, Point3(r.pos, y: r.y + up), radius: 0.015) == 1 }
 
     private func pose(_ r: Resident, _ actor: PersonActor, _ dt: Double, _ distance: Double) -> DrawnPerson {
         let figure = actor.figure.spec.id
@@ -136,5 +148,35 @@ public final class Townspeople {
         let palette = costumes?[r.id]?.isNatural == true ? -1 : r.station?.id == 0 ? 0 : r.palette
         return DrawnPerson(id: r.id, figure: figure, palette: palette, position: Point3(r.pos, y: r.y),
                            heading: r.heading, level: actor.level, root: actor.root, basket: basket, tool: tool)
+    }
+}
+
+extension CameraPose {
+    /// How much is seen of somebody with his feet there. Who comes between the eye and what it looks at leaves the picture, and at 0 nothing is left of him.
+    public func seen(_ feet: Point3, height: Double = 1.75) -> Double {
+        let dx = target.x - eye.x, dz = target.z - eye.z, far = hypot(dx, dz)
+        guard far > 0.6 else { return 1 }
+        let x = feet.x - eye.x, z = feet.z - eye.z, along = (x * dx + z * dz) / far, side = abs(x * dz - z * dx) / far
+        guard along > -0.5, along < 3.6, side < 1.2 else { return 1 }
+        let way = clamp(along / far), wide = 0.3 + 0.32 * way
+        // The eye looks down on who is short enough. A head at the lower edge of the picture, before his feet, is too much already.
+        let lowest = eye.y + (target.y - 1.6 - eye.y) * way - 0.25
+        let between = (1 - ease((side - wide) / 0.34)) * (1 - ease((along - 2.4) / 1.1)) * (1 - ease((along - far + 1.4) / 0.5)) * ease((feet.y + height - lowest) / 0.25)
+        let close = (1 - ease((hypot(x, z) - 0.5) / 0.4)) * ease((feet.y + height + 0.3 - eye.y) / 0.25)
+        return 1 - max(between * ease((along + 0.1) / 0.3), close)
+    }
+}
+
+extension [DrawnPerson] {
+    /// Without those who stand in front of the lens.
+    public func clear(of camera: CameraPose) -> [DrawnPerson] {
+        map { p in
+            let seen = camera.seen(p.position)
+            guard seen < 1 else { return p }
+            var q = p
+            // The grain of the shader reaches an eighth to both sides.
+            q.fade = Swift.min(p.fade, Float(1.13 * seen - 0.13))
+            return q
+        }
     }
 }

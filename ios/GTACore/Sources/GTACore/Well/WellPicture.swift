@@ -10,6 +10,8 @@ public final class WellPicture {
         case rivets = "ferragens", bow = "alça", grip = "punho", knot = "nó", jar = "cantil", back = "volta", drop = "gota"
     }
 
+    /// The baked shapes at rest, which the moving parts replace.
+    static let still: Set = ["Mercado / well", "Mercado / waiting"]
     private static let main = WellRope(sides: 9, segments: 80, eye: 20), loose = WellRope(sides: 9, segments: 80, eye: 27)
     private static let atRest = Winch.frame(0)
     /// The two fixed eyes, on the arms of the posts.
@@ -22,8 +24,8 @@ public final class WellPicture {
 
     private let shapes: [Part: Int]
     private let wells: [Station]
-    /// The baked pieces of each well that give way to the moving ones.
-    private let still: [Int: [(index: Int, rest: SceneryInstance)]]
+    /// The pieces at rest of each well that give way to the moving ones.
+    private let resting: [Int: [(index: Int, rest: SceneryInstance)]]
     private var last: Vec2?, side = 1.0, drawing = false, hidden: Int?
     /// The well with moving parts.
     public private(set) var well: Station?
@@ -31,12 +33,13 @@ public final class WellPicture {
     public private(set) var ropes = WellMesh(), water = WellMesh()
     private var frame = atRest
 
-    public init(_ s: SceneryFile, wells: [Station]) throws {
+    /// `loose` knows the wells that are not in the file.
+    public init(_ s: SceneryFile, wells: [Station], loose: LoosePieces? = nil) throws {
         var found: [Part: Int] = [:], pieces: [Int: [(Int, SceneryInstance)]] = [:]
         try s.body.withUnsafeBytes { raw in
             for (c, chunk) in s.chunks.enumerated() {
                 if chunk.isPlaced, chunk.name.hasPrefix("Poço / "), let part = Part(rawValue: String(chunk.name.dropFirst(7))) { found[part] = c }
-                guard chunk.name == "Mercado / well" || chunk.name == "Mercado / waiting" else { continue }
+                guard Self.still.contains(chunk.name) else { continue }
                 for i in chunk.instanceStart..<chunk.instanceStart + chunk.instanceCount {
                     let own = raw.loadUnaligned(fromByteOffset: s.instances.lowerBound + i * SceneryFile.instanceStride, as: SceneryInstance.self)
                     guard let w = wells.first(where: { hypot($0.x - Double(own.x), $0.z - Double(own.z)) < 0.05 }) else { throw SceneryError.damaged(chunk.name) }
@@ -45,7 +48,10 @@ public final class WellPicture {
             }
         }
         if let lost = Part.allCases.first(where: { found[$0] == nil }) { throw SceneryError.damaged("Poço / " + lost.rawValue) }
-        (shapes, still) = (found, pieces)
+        for piece in loose?.wells ?? [] {
+            if let w = wells.first(where: { $0.kind == .well && hypot($0.x - Double(piece.rest.x), $0.z - Double(piece.rest.z)) < 0.05 }) { pieces[w.id, default: []].append((piece.index, piece.rest)) }
+        }
+        (shapes, resting) = (found, pieces)
         self.wells = wells.filter { $0.kind == .well }
     }
 
@@ -68,7 +74,7 @@ public final class WellPicture {
         frame = rig?.frame ?? Self.atRest
         if changed { weave() }
         guard hidden != well?.id else { return [] }
-        let back = hidden.flatMap { still[$0] } ?? [], away = well.flatMap { still[$0.id] } ?? []
+        let back = hidden.flatMap { resting[$0] } ?? [], away = well.flatMap { resting[$0.id] } ?? []
         hidden = well?.id
         return back.map { ($0.index, $0.rest) } + away.map { ($0.index, $0.rest.hidden) }
     }

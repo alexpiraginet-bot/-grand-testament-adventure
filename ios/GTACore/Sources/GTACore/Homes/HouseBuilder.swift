@@ -30,9 +30,12 @@ public enum HouseDetail: Int, CaseIterable, Sendable {
 
 public enum HouseBuilder {
     /// Takes a few milliseconds a house: call it outside the frame.
-    public static func build(_ homes: [Dwelling], _ detail: HouseDetail) -> HouseMesh {
+    public static func build(_ homes: [Dwelling], _ detail: HouseDetail, hatch: RoofHatch? = nil) -> HouseMesh {
         var m = Mason(fine: detail == .fine)
-        for h in homes { detail == .far ? m.outline(h) : m.raise(h) }
+        for var h in homes {
+            if h.id == hatch?.home { h.hatch = hatch }
+            detail == .far ? m.outline(h) : m.raise(h)
+        }
         return m.packed()
     }
 }
@@ -101,7 +104,7 @@ extension Mason {
                 let away = Triple(p.x - o.x, p.y - 1.1, p.z - o.z)
                 best = max(best, exp(-away.dot(away).squareRoot() / 1.7))
             }
-            return 0.14 + 0.4 * best
+            return 0.14 + 0.4 * best + (h.hatch?.light(at: p, under: b.h) ?? 0)
         }
     }
 
@@ -280,15 +283,25 @@ extension Mason {
     private mutating func roof(_ r: Block, _ h: Dwelling, main: Bool, _ look: inout HouseLook) {
         let x = r.x - r.w / 2, X = x + r.w, z = r.z - r.d / 2, Z = z + r.d, bed = r.bottom + 0.075, bark = Finish(.wood, look.beam), reed = Finish(.reed, Triple(0.95, 0.93, 0.88) * (0.75 + look.random.next() * 0.35))
         // Beams stand out of the walls at both ends.
-        let count = max(3, Int((r.w / 0.74).rounded())), gap = r.w / Double(count)
+        let count = max(3, Int((r.w / 0.74).rounded())), span = r.w / Double(count), hole = main ? h.hatch : nil, gap = hole?.isMended == false ? hole : nil
         for j in 0..<count {
-            let at = x + gap * (Double(j) + 0.5) + (look.random.next() - 0.5) * 0.12, radius = (main ? 0.082 : 0.062) + look.random.next() * 0.022, y = r.bottom - radius * 0.72
-            trunk(Triple(at, y, z - 0.08 - look.random.next() * 0.1), Triple(at + (look.random.next() - 0.5) * 0.06, y, Z + 0.1 + look.random.next() * 0.16), radius, bark, sides: isFine ? 10 : 5,
-                  taper: 0.88 + look.random.next() * 0.1, sky: main ? (0.55, 0.7) : (0.4, 0.7))
+            let at = x + span * (Double(j) + 0.5) + (look.random.next() - 0.5) * 0.12, radius = (main ? 0.082 : 0.062) + look.random.next() * 0.022, y = r.bottom - radius * 0.72
+            let from = Triple(at, y, z - 0.08 - look.random.next() * 0.1), to = Triple(at + (look.random.next() - 0.5) * 0.06, y, Z + 0.1 + look.random.next() * 0.16), taper = 0.88 + look.random.next() * 0.1
+            let light: (Double, Double) = main ? (0.55, 0.7) : (0.4, 0.7)
+            if let gap, abs(at - gap.x) < gap.w / 2 {
+                // What is left of it in both walls.
+                let near = gap.z - gap.d / 2 - 0.02, far = gap.z + gap.d / 2 + 0.02
+                if near > z + 0.2 { trunk(from, Triple(at, y, near), radius, bark, sides: isFine ? 10 : 5, taper: 1, sky: light) }
+                if far < Z - 0.2 { trunk(Triple(at, y, far), to, radius, bark, sides: isFine ? 10 : 5, taper: taper, sky: light) }
+            } else { trunk(from, to, radius, bark, sides: isFine ? 10 : 5, taper: taper, sky: light) }
         }
         // The reeds lie across the beams, seen from below and along the edge.
         let under = main ? 0.2 : 0.42
-        quad([Triple(x, r.bottom, z), Triple(X, r.bottom, z), Triple(X, r.bottom, Z), Triple(x, r.bottom, Z)], uv: [(z, x), (z, X), (Z, X), (Z, x)], reed, sky: [under, under, under * 1.6, under * 1.6])
+        for (a, b, c, e) in gap?.around(x, X, z, Z) ?? [(x, X, z, Z)] {
+            func light(_ p: Double, _ q: Double) -> Double { under * (1 + 0.6 * (q - z) / (Z - z)) + 0.5 * (gap?.light(at: Triple(p, 0, q), under: r.bottom) ?? 0) }
+            quad([Triple(a, r.bottom, c), Triple(b, r.bottom, c), Triple(b, r.bottom, e), Triple(a, r.bottom, e)], uv: [(c, a), (c, b), (e, b), (e, a)], reed,
+                 sky: [light(a, c), light(b, c), light(b, e), light(a, e)])
+        }
         for (a, b, along) in [(Triple(x, 0, Z), Triple(X, 0, Z), true), (Triple(X, 0, z), Triple(x, 0, z), true), (Triple(X, 0, Z), Triple(X, 0, z), false), (Triple(x, 0, z), Triple(x, 0, Z), false)] {
             let low = r.bottom, s = along ? a.x : a.z, e = along ? b.x : b.z
             quad([Triple(a.x, low, a.z), Triple(b.x, low, b.z), Triple(b.x, bed + 0.02, b.z), Triple(a.x, bed + 0.02, a.z)],
@@ -303,11 +316,15 @@ extension Mason {
                 trunk(a, b, radius, reed, sides: 3, taper: 0.6, sky: (0.7, 0.9))
             }
         }
-        cap(x + 0.012, X - 0.012, z + 0.012, Z - 0.012, bed, r.top, rim: main ? 0.085 : 0.03, Finish(.roof, look.roof))
+        let mud = Finish(.roof, look.roof)
+        cap(x + 0.012, X - 0.012, z + 0.012, Z - 0.012, bed, r.top, rim: main ? 0.085 : 0.03, mud, hole: gap)
+        guard let hole else { return }
+        brokenEdge(hole, bottom: r.bottom, bed: bed, top: r.top, mud: mud, reed: reed)
+        patch(hole, top: r.top, mud: mud)
     }
 
     /// Mud over the reeds: a worn edge, a low rim and a floor that sheds the rain.
-    private mutating func cap(_ x: Double, _ X: Double, _ z: Double, _ Z: Double, _ low: Double, _ top: Double, rim: Double, _ f: Finish) {
+    private mutating func cap(_ x: Double, _ X: Double, _ z: Double, _ Z: Double, _ low: Double, _ top: Double, rim: Double, _ f: Finish, hole: RoofHatch? = nil) {
         // How far in from the edge, and how high.
         let profile: [(Double, Double)] = isFine
             ? [(0.012, low), (-0.008, low + (top - low) * 0.5), (0.03, top + rim * 0.3), (0.085, top + rim * 0.9), (0.16, top + rim), (0.25, top + rim * 0.5), (0.36, top)]
@@ -330,10 +347,12 @@ extension Mason {
         }
         weave(profile.enumerated().map { ring($1.0, $1.1, $0) }, f, uv: { ($0.x + $0.y * 0.8, -$0.z - $0.y * 0.8) }, light: { p in p.y < low + 0.03 ? 0.7 : 1 })
         let i = profile.last!.0
-        sheet(Triple(x + i, top, Z - i), Triple(X - x - 2 * i, 0, 0), Triple(0, 0, z - Z + 2 * i), f, uneven: 0, uv: { ($0.x + $0.y * 0.8, -$0.z - $0.y * 0.8) }, light: { p in
-            let near = min(p.x - x - i, X - i - p.x, p.z - z - i, Z - i - p.z)
-            return 0.86 + 0.14 * clamp(near / 0.5)
-        }, cover: { _ in 0 })
+        for (a, b, c, e) in hole?.around(x + i, X - i, z + i, Z - i) ?? [(x + i, X - i, z + i, Z - i)] {
+            sheet(Triple(a, top, e), Triple(b - a, 0, 0), Triple(0, 0, c - e), f, uneven: 0, uv: { ($0.x + $0.y * 0.8, -$0.z - $0.y * 0.8) }, light: { p in
+                let near = min(p.x - x - i, X - i - p.x, p.z - z - i, Z - i - p.z)
+                return 0.86 + 0.14 * clamp(near / 0.5)
+            }, cover: { _ in 0 })
+        }
     }
 
     // MARK: From afar

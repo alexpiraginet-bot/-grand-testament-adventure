@@ -1,0 +1,29 @@
+{
+ "id": "mc-semeador",
+ "ref_pt": "Marcos 4:1–20",
+ "versiculos": {
+  "Mark.4.1": "Jesus começou outra vez a ensinar junto ao mar, e uma grande multidão se ajuntou a ele, de maneira que ele entrou num barco e ficou sentado no mar; e toda a multidão estava em terra junto ao mar.",
+  "Mark.4.2": "E ensinava-lhes muitas coisas por parábolas; e dizia-lhes em seu ensinamento:",
+  "Mark.4.3": "Ouvi: eis que o semeador saiu a semear;",
+  "Mark.4.4": "E aconteceu que, enquanto semeava, uma parte das sementes caiu junto ao caminho, e os pássaros do céu vieram, e a comeram.",
+  "Mark.4.5": "E outra caiu em pedregulhos, onde não havia muita terra; e logo nasceu, porque não tinha terra profunda.",
+  "Mark.4.6": "Mas, quando saiu o sol, queimou-se; e porque não tinha raiz, secou-se.",
+  "Mark.4.7": "E outra caiu entre espinhos; e os espinhos cresceram e a sufocaram, e não deu fruto.",
+  "Mark.4.8": "Mas outra caiu em boa terra, e deu fruto, que subiu, e cresceu; e um deu trinta, outro sessenta, e outro cem.",
+  "Mark.4.9": "E disse-lhes: Quem tem ouvidos para ouvir, ouça.",
+  "Mark.4.10": "E quando Jesus esteve só, os que estavam junto dele, com os doze, perguntaram-lhe acerca da parábola.",
+  "Mark.4.11": "E respondeu-lhes: A vós é concedido saber o mistério do Reino de Deus; mas aos que são de fora, todas estas coisas se fazem por meio de parábolas;",
+  "Mark.4.12": "para que vendo, vejam, e não percebam; e ouvindo, ouçam, e não entendam; para não haver de se converterem, e lhes sejam perdoados os pecados.",
+  "Mark.4.13": "E disse-lhes: Não sabeis o significado desta parábola? Como, pois, entendereis todas as parábolas?",
+  "Mark.4.14": "O semeador semeia a palavra.",
+  "Mark.4.15": "E estes são os de junto ao caminho: nos quais a palavra é semeada; mas depois de a ouvirem, Satanás logo vem, e tira a palavra que foi semeada nos seus corações.",
+  "Mark.4.16": "E, semelhantemente, estes são os que se semeiam em pedregulhos: os que havendo ouvido a palavra, logo a recebem com alegria.",
+  "Mark.4.17": "Mas não têm raiz em si mesmos; em vez disso, são temporários. Depois, quando se levanta a tribulação ou a perseguição por causa da palavra, logo tropeçam na fé.",
+  "Mark.4.18": "E estes são os que se semeiam entre espinhos: os que ouvem a palavra;",
+  "Mark.4.19": "mas as preocupações deste mundo, a sedução das riquezas, e as cobiças por outras coisas, entram, sufocam a palavra, e ela fica sem gerar fruto.",
+  "Mark.4.20": "E estes são os que foram semeados em boa terra: os que ouvem a palavra, recebem-na, e dão fruto, um trinta, e outro sessenta, e outro cem."
+ },
+ "fonte_texto": "Bíblia Livre (BLIVRE), CC BY 4.0 BR",
+ "texto_sha256": "99b62593c3cc6387bbd4aa6aff11103a5c3f5bda87d6257155bdb6576e3e1231",
+ "alteracao": "colchetes da BLIVRE retirados e espaços junto à pontuação acertados; as palavras ficam"
+}

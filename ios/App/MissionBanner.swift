@@ -14,6 +14,15 @@ struct MissionPanel {
         h.coordinates = Geography(game.hero.pos).text
         h.place = Self.place(game)
         (opening, ticked) = (max(0, opening - dt), max(0, ticked - dt))
+        if let play = game.episodes?.play, play.phase != .done {
+            // The boat, the nets and what else he does by the way keep their own words.
+            guard h.objective == play.step.objetivo else { return }
+            (h.title, h.reference) = (play.episode.title, play.episode.reference)
+            (h.step, h.steps, h.isDone) = (play.number, play.count, play.phase == .after)
+            h.progress = Double(play.number - 1) + (play.progress * 50).rounded() / 50
+            if play.isOpening { (h.isOpening, h.narrative, h.line) = (true, "", nil) }
+            return
+        }
         guard !game.isVisiting, s.phase == .play || s.phase == .line else { return }
         let away = game.distanceToGoal ?? 0
         if mission != s.mission {
@@ -32,13 +41,13 @@ struct MissionPanel {
         h.step = s.mission + 1
         h.isDone = s.phase == .line
         if ticked > 0 { (h.step, h.isDone, h.objective) = (s.mission, true, episode.missoes[s.mission - 1].objetivo) }
-        if opening > 0 { (h.isOpening, h.narrative) = (true, "") }
+        if opening > 0 { (h.isOpening, h.narrative, h.title) = (true, "", episode.titulo) }
     }
 
     private static func place(_ game: GameSimulation) -> String {
         let p = game.hero.pos, lake = game.world.episode.lugar
         if hypot(p.x, p.z) < 1200 || game.world.terrain.heightAt(p) < -0.5 { return lake }
-        return GalileeSite.all.first { hypot($0.square.x - p.x, $0.square.z - p.z) < 900 }?.name ?? "Galileia"
+        return GalileeSite.everywhere.first { hypot($0.square.x - p.x, $0.square.z - p.z) < 900 }?.name ?? landName(p)
     }
 }
 
@@ -49,7 +58,7 @@ struct MissionBanner: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if hud.step > 0 { label("Missão \(hud.step) de \(hud.steps)") } else if !hud.activity.isEmpty { label(hud.activity) }
+            if hud.step > 0 { label(hud.title.isEmpty || hud.isOpening ? "Missão \(hud.step) de \(hud.steps)" : "\(hud.title) · \(hud.step) de \(hud.steps)") } else if !hud.activity.isEmpty { label(hud.activity) }
             objective
             if !hud.counter.isEmpty && !hud.disciples.isEmpty { disciples }
             if let metres = hud.distance {

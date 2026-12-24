@@ -5,6 +5,8 @@ import Foundation
 public struct RoadField: Sendable {
     /// Side of a square in metres, squares on each side of the map, texels of a page without and with its margin of two.
     public let page, count, resolution, stride: Int
+    /// Half the side of the map. Beyond it there is no road.
+    public let half: Double
     /// `count` x `count`, two bytes: column and row of the page. Zero has no road. Read it without filtering.
     public private(set) var lookup: [UInt8]
     /// `size` x `size`, one byte: how much road. Read it with linear filtering and without smaller levels.
@@ -29,16 +31,16 @@ public struct RoadField: Sendable {
 
     /// `lines` are the roads, the trails and the lanes of the towns; `yards` what people live around, which the web version does not
     /// have. Nil when there are no lines.
-    public init?(_ lines: [(width: Double, points: [Vec2])], yards: [Obstacle] = [], mobile: Bool) {
-        if let small = RoadField(lines, yards, mobile, page: 64) { self = small }
-        else if let large = RoadField(lines, yards, mobile, page: 192) { self = large }
+    public init?(_ lines: [(width: Double, points: [Vec2])], yards: [Obstacle] = [], mobile: Bool, half: Double = GalileeLand.half) {
+        if let small = RoadField(lines, yards, mobile, half, page: 64) { self = small }
+        else if let large = RoadField(lines, yards, mobile, half, page: 192) { self = large }
         else { return nil }
     }
 
     private struct Span { let ax, az, bx, bz, r: Double }
 
-    private init?(_ lines: [(width: Double, points: [Vec2])], _ yards: [Obstacle], _ mobile: Bool, page: Int) {
-        let half = GalileeLand.half, side = Double(page), count = Int(half * 2) / page
+    private init?(_ lines: [(width: Double, points: [Vec2])], _ yards: [Obstacle], _ mobile: Bool, _ half: Double, page: Int) {
+        let side = Double(page), count = Int(half * 2) / page
         var order: [Int] = [], spans: [Int: [Span]] = [:], segments = 0
         for line in lines where line.width.isFinite && line.width > 0 {
             let r = min(32, line.width / 2)
@@ -79,7 +81,7 @@ public struct RoadField: Sendable {
         }
         let across = Int(Double(order.count + 1).squareRoot().rounded(.up))
         if across > 240 { return nil }
-        let stride = min((mobile ? page / 2 : page) + 2 * Self.gutter, (mobile ? 2048 : 4096) / across), size = stride * across, res = stride - 2 * Self.gutter
+        let stride = min((mobile ? page / 2 : page) + 2 * Self.gutter, (half > GalileeLand.half ? (mobile ? 3072 : 5120) : (mobile ? 2048 : 4096)) / across), size = stride * across, res = stride - 2 * Self.gutter
         let step = side / Double(res)
         var lookup = [UInt8](repeating: 0, count: count * count * 2), coverage = [UInt8](repeating: 0, count: size * size), trodden = [UInt8](repeating: 0, count: yards.isEmpty ? 0 : size * size)
         for (i, key) in order.enumerated() {
@@ -111,7 +113,7 @@ public struct RoadField: Sendable {
                 } }
             }
         }
-        (self.page, self.count, resolution, self.stride, self.size) = (page, count, res, stride, size)
+        (self.page, self.count, self.half, resolution, self.stride, self.size) = (page, count, half, res, stride, size)
         (self.lookup, self.coverage, self.trodden, self.segments, pages) = (lookup, coverage, trodden, segments, order.count)
     }
 
@@ -121,7 +123,8 @@ public struct RoadField: Sendable {
     public func yard(_ x: Double, _ z: Double) -> Double { trodden.isEmpty ? 0 : read(trodden, x, z) }
 
     private func read(_ list: [UInt8], _ x: Double, _ z: Double) -> Double {
-        let limit = Double(count) - 0.0001, u = clamp((x + GalileeLand.half) / Double(page), 0, limit), v = clamp((z + GalileeLand.half) / Double(page), 0, limit)
+        if max(abs(x), abs(z)) > half { return 0 }
+        let limit = Double(count) - 0.0001, u = clamp((x + half) / Double(page), 0, limit), v = clamp((z + half) / Double(page), 0, limit)
         let key = (Int(u) + Int(v) * count) * 2, g = Double(Self.gutter)
         let s = Double(Int(lookup[key]) * stride) + (u - u.rounded(.down)) * Double(resolution) + g - 0.5
         let t = Double(Int(lookup[key + 1]) * stride) + (v - v.rounded(.down)) * Double(resolution) + g - 0.5
@@ -133,6 +136,18 @@ public struct RoadField: Sendable {
 }
 
 extension Galilee {
+    /// The same as segments, for the animals, without what lies inside the square of the village, which has its own list.
+    func waysOutside(_ half: Double) -> [Segment] {
+        var out: [Segment] = []
+        for l in lanes {
+            for (a, b) in zip(l.points, l.points.dropFirst()) {
+                let x = abs(a.x + b.x) / 2, z = abs(a.z + b.z) / 2
+                if max(x, z) > half { out.append(Segment(ax: a.x, az: a.z, bx: b.x, bz: b.z, r: l.width / 2)) }
+            }
+        }
+        return out
+    }
+
     /// Everything painted on the ground: roads, trails and the lanes of the towns.
     public var lanes: [(width: Double, points: [Vec2])] {
         (roads + GalileeRoad.access).map { ($0.width, $0.points) } + towns.flatMap(\.streets)

@@ -1,0 +1,24 @@
+{
+ "id": "mc-paes",
+ "ref_pt": "Marcos 6:30–44",
+ "versiculos": {
+  "Mark.6.30": "Os apóstolos juntaram-se de volta a Jesus, e contaram-lhe tudo, tanto o que haviam feito, como o que haviam ensinado.",
+  "Mark.6.31": "E ele lhes disse: Vinde vós à parte a um lugar deserto, e descansai um pouco; pois havia muitos que iam e vinham, e não tinham tempo para comer.",
+  "Mark.6.32": "E foram-se num barco a um lugar deserto à parte.",
+  "Mark.6.33": "Mas as multidões os viram ir, e muitos o reconheceram. Então correram para lá a pé de todas as cidades, chegaram antes deles, e vieram para perto dele.",
+  "Mark.6.34": "Quando Jesus saiu do barco, viu uma grande multidão, e teve compaixão deles porque eram como ovelhas que não têm pastor. Assim, começou a lhes ensinar muitas coisas.",
+  "Mark.6.35": "E quando já era tarde, os seus discípulos vieram a ele, e disseram: O lugar é deserto, e a hora já é tarde.",
+  "Mark.6.36": "Despede-os, para eles irem aos campos e aldeias circunvizinhos, e comprarem pão para si; pois não têm o que comer.",
+  "Mark.6.37": "Mas ele respondeu: Dai-lhes vós mesmos de comer. E eles lhe responderam: Iremos, e compraremos duzentos denários de pão, para lhes darmos de comer?",
+  "Mark.6.38": "E ele lhes disse: Quantos pães tendes? Ide ver. Quando souberam, disseram: Cinco, e dois peixes.",
+  "Mark.6.39": "E mandou-lhes que fizessem sentar a todos em grupos sobre a grama verde.",
+  "Mark.6.40": "E sentaram-se repartidos de cem em cem, e de cinquenta em cinquenta.",
+  "Mark.6.41": "Ele tomou os cinco pães e os dois peixes, levantou os olhos ao céu, abençoou, e partiu os pães, e os deu aos seus discípulos, para que os pusessem diante deles. E os dois peixes repartiu com todos.",
+  "Mark.6.42": "Todos comeram e se saciaram.",
+  "Mark.6.43": "E dos pedaços de pão e dos peixes levantaram doze cestos cheios.",
+  "Mark.6.44": "Os que comeram os pães eram quase cinco mil homens."
+ },
+ "fonte_texto": "Bíblia Livre (BLIVRE), CC BY 4.0 BR",
+ "texto_sha256": "99b62593c3cc6387bbd4aa6aff11103a5c3f5bda87d6257155bdb6576e3e1231",
+ "alteracao": "colchetes da BLIVRE retirados e espaços junto à pontuação acertados; as palavras ficam"
+}
