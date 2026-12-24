@@ -11,7 +11,7 @@ enum Credits {
             "A ordem das passagens é o roteiro editorial de leitura do Bíblia Conectada: uma ordem ampla, não uma cronologia histórica harmonizada.",
         ]),
         Section(id: "Narrativa do jogo", text: [
-            "Os textos com a etiqueta Narrativa do jogo são autorais, inspirados em Marcos 1:16–22. Não são citações bíblicas nem transcrições históricas.",
+            "Os textos com a etiqueta Narrativa do jogo são autorais, inspirados nas passagens dos Evangelhos que cada missão indica. Não são citações bíblicas nem transcrições históricas.",
         ]),
         Section(id: "Lugares e relevo", text: [
             "Geocodificação: OpenBible.info Bible Geocoding Data, CC BY 4.0.",
@@ -34,6 +34,7 @@ enum Credits {
         Section(id: "O que é recriação", text: [
             "Este jogo é uma recriação, não uma reconstituição histórica. O traçado das casas e dos caminhos é uma composição sobre o relevo medido em época moderna.",
             "A quantidade de moradores, as rotinas, os ofícios, as bancas e o porto são escolhas de cenário e jogabilidade.",
+            "Nas missões, o que dizem as pessoas sem nome no texto, as tarefas e a hora do dia são criação do jogo. As vidas dos doentes que ele encontra nas ruas também são.",
             "Onde ficam Simão e André na praia e a distância de “um pouco mais adiante” (Marcos 1:19) são escolhas do jogo.",
         ]),
     ]

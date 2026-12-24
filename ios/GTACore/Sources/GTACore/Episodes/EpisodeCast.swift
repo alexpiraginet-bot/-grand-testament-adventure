@@ -116,7 +116,7 @@ extension EpisodePlay {
             let from = (isSudden ? m.em ?? m.de : m.de ?? m.em).flatMap(place) ?? game.hero.pos
             for i in 0..<(m.quantos ?? 6) {
                 // They come one after the other, not as one.
-                let a = Double(i) * 2.4, r = 0.75 * Double(i).squareRoot() + (m.de == nil ? 0.8 : 0), at = stage.ground.standing(near: Vec2(from.x + sin(a) * r, from.z - cos(a) * r))
+                let a = Double(i) * 2.4, r = 0.75 * Double(i).squareRoot() + (m.de == nil ? 0.8 : 0), at = stage.ground.standing(near: Vec2(from.x + sin(a) * r, from.z - cos(a) * r), beside: from)
                 if let p = stage.enter(full("\(name)#\(i + 1)"), m.look(i), at: at, heading: heading(from: at, to: game.hero.pos), m.poses ?? .standing, m.arms ?? .rest, isSudden: isSudden) { people.append(p) }
             }
             let g = stage.gather(people)

@@ -24,6 +24,15 @@ public struct StageGround {
         }
         return p
     }
+    /// A free place near `p` in the same street or room as `other` and not in the lake: with him, and not behind a wall or a shut door.
+    func standing(near p: Vec2, beside other: Vec2) -> Vec2 {
+        let home = mesh.home(at: other)?.id, shore = min(-0.3, floor(other.x, other.z) + 0.02)
+        for i in 0..<8 {
+            let k = 1 - Double(i) * 0.125, q = standing(near: Vec2(mix(other.x, p.x, k), mix(other.z, p.z, k)))
+            if isFree(q), mesh.home(at: q)?.id == home, floor(q.x, q.z) > shore { return q }
+        }
+        return standing(near: other)
+    }
     /// A place with room around it, eight metres away and as much as possible in the direction of `goal`.
     func open(from p: Vec2, toward goal: Vec2) -> Vec2? {
         let ahead = atan2(goal.x - p.x, -(goal.z - p.z))
@@ -303,7 +312,8 @@ public final class Stage {
             // Whoever sits or lies makes room for nobody, and nobody pushes him out of the hands of Jesus.
             let isStill = p.isHeldClose || p.posture.isLow && !p.isGoing
             var around = isStill ? [] : near.filter { squared($0.pos, p.pos) < 2.6 }
-            if !isStill { for q in people where q !== p && q !== p.friend && q.isSolid && !q.isCarried && squared(q.pos, p.pos) < 1.7 { around.append(Companion(pos: q.pos, radius: 0.3)) } }
+            // Those with the poles of a stretcher on their shoulders stand there as well, although it moves them.
+            if !isStill { for q in people where q !== p && q !== p.friend && q.isSolid && (!q.isCarried || q.posture == .standing) && squared(q.pos, p.pos) < 1.7 { around.append(Companion(pos: q.pos, radius: 0.3)) } }
             if p.step(dt, ground, hero: at, others: around, mayThink: !isThinking) { isThinking = true }
         }
         for p in people where (p.leavesAtGoal || p.goesHome) && !p.isGoing { leave(p) }
@@ -417,8 +427,12 @@ public final class Litter {
     }
 
     /// Carries it there at a careful pace.
-    public func go(to p: Vec2, pace: Double = 0.9) { (goal, self.pace, path, search) = (p, pace, [], nil) }
-    public func stop() { (goal, path, search) = (nil, [], nil) }
+    public func go(to p: Vec2, pace: Double = 0.9) { (goal, self.pace, path, search, isTight) = (p, pace, [], nil, false) }
+    public func stop() { (goal, path, search, isTight) = (nil, [], nil, false) }
+    /// They look for the way there. Whoever asks for another goal every moment has to wait for this, or a long way is never found.
+    var isSeeking: Bool { goal != nil && search != nil }
+    /// There is no wide way from here: they take one on which a single man has room.
+    private var isTight = false
     public var isGoing: Bool { goal != nil }
     /// Carried there and set down.
     public func lower(at p: Vec2, pace: Double = 0.9) { raise(); go(to: p, pace: pace); lowersAtGoal = true }
@@ -435,7 +449,8 @@ public final class Litter {
     /// For a scene that lowers it by ropes, over a wall or through a roof: the bearers stay where they are.
     public func hang(at p: Vec2, y: Double, heading: Double) {
         if isHeld { isHeld = false; for b in bearers { b.isCarried = false } }
-        (goal, path, search, lowersAtGoal, speed) = (nil, [], nil, false, 0)
+        stop()
+        (lowersAtGoal, speed) = (false, 0)
         (pos, self.y, self.heading, lift, liftGoal) = (p, y, heading, 0, 0)
     }
     /// Who carried it is free again, and who lay on it lies on the ground.
@@ -462,10 +477,13 @@ public final class Litter {
                 let narrow = wide.blocked
                 wide.blocked = { x, z in narrow(x, z) || narrow(x + 0.5, z) || narrow(x - 0.5, z) || narrow(x, z + 0.5) || narrow(x, z - 0.5) }
                 if ground.mesh.canWalk(pos, goal) { path = [pos, goal]; next = 1 } else {
-                    let s = search ?? FootpathSearch(wide, from: pos, to: goal)
+                    let s = search ?? FootpathSearch(isTight ? ground.mesh : wide, from: isTight ? ground.standing(near: pos) : pos, to: goal)
                     search = s
                     for _ in 0..<10 where s.result == nil { s.advance() }
-                    if let found = s.result { search = nil; if found.points.count > 1 { (path, next) = (found.points, 1) } else { stop() } }
+                    if let found = s.result {
+                        search = nil
+                        if found.points.count > 1 { (path, next) = (found.points, 1) } else if isTight { stop() } else { isTight = true }
+                    }
                 }
             }
             if next < path.count {

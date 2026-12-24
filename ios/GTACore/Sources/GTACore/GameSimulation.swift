@@ -362,6 +362,7 @@ public final class GameSimulation {
             self.did(Deed(id: "work:crack", service: "jar", at: Vec2($0.place.x, $0.place.z)))
         }
         life.hasWater = { [unowned self] in self.objects?.stands("house:\($0)") ?? true }
+        objects?.hands.isTaken = { [unowned self] p, r in self.people?.crowd.occupied(p.x, p.z, radius: r) == true || self.stage?.occupied(p.x, p.z, radius: r) == true }
         objects?.hands.onRelease = { [unowned self] thrown in if thrown { self.did(Deed(id: "work:toss")) } }
         climbAndDraw()
         if world.quay != nil { setCalling() }

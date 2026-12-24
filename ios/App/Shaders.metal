@@ -2375,6 +2375,7 @@ struct GloomVaryings {
     float2 uv;
     float3 color;
     float4 look [[flat]];  // how much of it is seen, a number of its own, seconds
+    float3 sun, world;     // what the sun adds to the dust where it shines
 };
 
 constant float2 gloomCorners[6] = { float2(-1, -1), float2(1, -1), float2(-1, 1), float2(-1, 1), float2(1, -1), float2(1, 1) };
@@ -2391,6 +2392,8 @@ vertex GloomVaryings gloomVertex(uint id [[vertex_id]], uint instance [[instance
     out.uv = q;
     out.color = float3(0.016, 0.022, 0.033) * f.skyLight.rgb / M_PI_F;
     out.look = float4(g.at.w * (1 - smoothstep(55.0, 80.0, distance(world, f.eye.xyz))), g.ground.z, f.eye.w, 0);
+    out.sun = 0;
+    out.world = world;
     return out;
 }
 
@@ -2417,17 +2420,20 @@ vertex GloomVaryings swirlVertex(uint id [[vertex_id]], uint instance [[instance
     float range = distance(world, f.eye.xyz);
     out.position = seen(world, f);
     out.uv = q;
-    // Less of the sun than any other dust has.
-    out.color = float3(0.34, 0.30, 0.26) * (f.skyLight.rgb * 0.8 + f.sunColor.rgb * 0.2) / M_PI_F;
+    // Less of the sun than any other dust has, and in a room only what comes in by the windows.
+    float3 dust = float3(0.34, 0.30, 0.26) / M_PI_F;
+    out.color = dust * f.skyLight.rgb * 0.8;
+    out.sun = dust * f.sunColor.rgb * 0.2;
+    out.world = world;
     out.look = float4(g.at.w * 0.8 * sin(age * M_PI_F) * smoothstep(0.9, 2.2, range) * (1 - smoothstep(38.0, 60.0, range)), own, f.eye.w, 0);
     return out;
 }
 
-fragment float4 swirlFragment(GloomVaryings in [[stage_in]]) {
+fragment float4 swirlFragment(GloomVaryings in [[stage_in]], constant Frame &f [[buffer(1)]], depth2d_array<float> shadowMap [[texture(2)]]) {
     float2 p = in.uv;
     float torn = noise(p * float2(2.3, 3.6) + in.look.y * 5.3 + float2(in.look.z * 0.8, 0)) * 0.6 + noise(p * float2(5.9, 8.3) - in.look.y) * 0.4;
     float cloud = (1 - smoothstep(0.05, 1.0, length(p * float2(1.0, 1.12)) + (torn - 0.5) * 0.9)) * (0.4 + 0.9 * torn);
-    return float4(in.color, in.look.x * cloud);
+    return float4(in.color + in.sun * sunlight(in.world, f.sun.xyz, f, shadowMap, true), in.look.x * cloud);
 }
 
 // MARK: Contact shade

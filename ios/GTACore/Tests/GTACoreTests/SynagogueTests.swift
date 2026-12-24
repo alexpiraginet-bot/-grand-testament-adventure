@@ -30,7 +30,8 @@ final class SynagogueTests: XCTestCase {
             XCTAssertEqual(piece.scale, [0, 0, 0, piece.scale.w])
             XCTAssertLessThan(distance(Vec2(Double(piece.x), Double(piece.z)), Vec2(h.plan.x, h.plan.z)), 16)
         }
-        for p in world.dressing.planted().plants { XCTAssertFalse(h.contains(Vec2(Double(p.x), Double(p.z)))) }
+        // The burnet and the mustard that take the places of those bushes, too: their blossoms came through the stones.
+        for p in world.dressing.planted(s).plants { XCTAssertFalse(h.contains(Vec2(Double(p.x), Double(p.z))), "\(p)") }
         XCTAssertTrue(s.cleared(under: []).isEmpty)
     }
 
