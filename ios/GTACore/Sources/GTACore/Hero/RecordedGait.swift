@@ -19,12 +19,15 @@ final class RecordedGait {
 
     private let library: WalkLibrary, fit: WalkFit, bearing: Bearing
     /// Degrees that the arm under the mantle swings behind him, at most.
-    private let mantleArm = -6.0
+    private let mantleArm = -2.0
     private let rig: Rig, hips: Joint
     /// The joints from the pelvis outwards, with the turn that each has when he just stands, and the recorded part that moves it.
     /// The middle of the back lies between two recorded parts.
     private let moved: [(joint: Joint, rest: Rotation3, part: Int, next: Int)]
     private var kept: KeptTurns, seat: Triple
+    /// The links of the fingers without the thumbs, and how far each closes when he runs.
+    private let fingers: [(joint: Joint, curl: Double)]
+    private var open: KeptTurns
     /// From the ankle to the ball at rest.
     private let ball: [Triple]
 
@@ -93,6 +96,16 @@ final class RecordedGait {
         }
         moved = all
         kept = KeptTurns(all.map(\.0))
+        var links: [(Joint, Double)] = []
+        for side in ["Left", "Right"] {
+            for (i, finger) in ["Index", "Middle", "Ring", "Pinky"].enumerated() {
+                for (k, curl) in [30.0, 42, 26].enumerated() {
+                    if let j = rig["\(side)Hand\(finger)\(k + 1)"] { links.append((j, (curl + 4 * Double(i)).radians)) }
+                }
+            }
+        }
+        fingers = links
+        open = KeptTurns(links.map(\.0))
         seat = hips.position
         stride = Stride(manner)
         stride.easing = 5
@@ -131,8 +144,8 @@ final class RecordedGait {
         settle(speed)
     }
 
-    /// The first step from standing: one foot is about to pass the other, which carries him.
-    func begin(left: Bool) { (phase, fresh, brakes, pace) = (left ? 0.74 : 0.24, 1, 0, 0) }
+    /// The first step from standing: one foot is about to pass the other, which carries him. A step that he has already begun goes on.
+    func begin(left: Bool, done: Double) { (phase, fresh, brakes, pace) = ((left ? 0.5 : 0) + mix(0.24, 0.46, done), 1, 0, 0) }
 
     /// The recorded body at this moment on his bones, with his own way to hold himself.
     private func settle(_ speed: Double) {
@@ -191,6 +204,8 @@ final class RecordedGait {
             for (part, way) in [(arm, a), (fore, b)] {
                 turns[part.rawValue] = Rotation3(right: way * side, up: hinge, back: (way * side).cross(hinge)) * fit.atRest(part)
             }
+            // The palms face each other and the ground.
+            turns[fore.rawValue] = Rotation3(axis: b, 0.6 * side) * turns[fore.rawValue]
         }
     }
 
@@ -198,8 +213,8 @@ final class RecordedGait {
     /// would go through the cloth.
     private func holdMantle() {
         let arm = WalkPose.Part.leftArm.rawValue, line = (turns[arm] * fit.atRest(.leftArm).inverse).turning(.right), least = mantleArm.radians
-        let angle = atan2(line.z, -line.y), free = 0.5 * (angle + least + ((angle - least) * (angle - least) + 0.006).squareRoot())
-        let give = Rotation3.aroundX(-(free - angle))
+        let angle = atan2(line.z, -line.y) + 0.05, free = 0.5 * (angle + least + ((angle - least) * (angle - least) + 0.006).squareRoot())
+        let give = Rotation3.aroundZ(0.05 * (1 - smoothstep(angle, least, least + 0.3))) * .aroundX(-(free - angle + 0.05))
         turns[arm] = give * turns[arm]
         turns[arm + 1] = give * turns[arm + 1]
     }
@@ -303,7 +318,7 @@ final class RecordedGait {
         let path = FootPath(clock, isLeft: isLeft, frame, release: frame.duty), sign = isLeft ? -1.0 : 1
         // He lands with the foot nearly under him, which brakes him less than one far ahead, and it leaves before the leg behind him has no length left.
         let under = 0.045
-        s.duty = mix(s.duty, 0.95 * frame.duty, run)
+        s.duty = mix(s.duty, 0.95 * frame.duty, run) * (1 - 0.4 * run * (1 - run))
         s.side = mix(s.side, sign * 0.06, run)
         s.back = mix(s.back, ((path.isStance ? path.back : runBack(path.swing, frame)) + under) * short, run)
         // Between a walk and a run the steps are short, so that he does not sink into a long one.
@@ -331,12 +346,14 @@ final class RecordedGait {
 
     func restore() {
         kept.giveBack()
+        open.giveBack()
         hips.position = seat
     }
 
     /// Moves the body from how it is posed towards the walk, all the way with 1. The rig is refreshed on the way.
     func apply(_ weight: Double) {
         kept.keep()
+        open.keep()
         seat = hips.position
         guard weight > 0.0001 else { return }
         rig.root.refresh()
@@ -349,6 +366,7 @@ final class RecordedGait {
             bone.joint.turn = (bone.joint.parent!.world.turn.inverse * goal).normalized
             bone.joint.refreshAlone()
         }
+        for (joint, curl) in fingers where run > 0.001 { joint.turn = Rotation3.aroundX(curl * run * weight) * joint.turn }
         rig.root.refresh()
     }
 }

@@ -210,7 +210,7 @@ public final class HeroBody {
         if let gait, let posture, let feet {
             let turning = dt > 0 ? -turnBetween(heading ?? s.heading, s.heading) / dt : 0
             heading = s.heading
-            if speed > 0.06, !isGoing { gait.begin(left: feet.leadsWithLeft) }
+            if speed > 0.06, !isGoing { gait.begin(left: feet.stepping?.isLeft ?? feet.leadsWithLeft, done: feet.stepping?.done ?? 0) }
             isGoing = speed > 0.06
             // Trunk and arms start and come to rest more slowly than the feet.
             going = clamp(going + (isGoing ? dt / 0.36 : -dt / 0.62))
