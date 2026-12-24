@@ -145,8 +145,8 @@ struct MotionWalk: Sendable {
         let c = choices[choice]
         // Nobody pushes off like this who only wants to walk, and nobody who walks brakes like that.
         let hard = 5.1 - (v < 1.9 ? 1.2 * v : 1.4 * v - 0.38)
-        if c.kind == .start ? change > 0.9 && v < c.to : push > hard && v < c.to - 0.9, let i = choices.firstIndex(where: { $0.kind == .start }) { return i }
-        if c.kind == .stop ? push < -1 : push < -2.8 && v > 2.2, let i = choices.firstIndex(where: { $0.kind == .stop }) { return i }
+        if let i = choices.firstIndex(where: { $0.kind == .start }), i == choice ? change > 0.9 && v < c.to : push > hard && v < choices[i].to - 0.9 { return i }
+        if let i = choices.firstIndex(where: { $0.kind == .stop }), i == choice ? push < -1 : push < -2.8 && v > 2.2 { return i }
         if steady(choice), v > c.from - 0.08, v < c.to + 0.08 { return choice }
         return choices.firstIndex { ($0.kind == .walk || $0.kind == .run) && v < $0.to } ?? 0
     }

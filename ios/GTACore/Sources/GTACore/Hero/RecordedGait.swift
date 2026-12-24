@@ -31,7 +31,7 @@ final class RecordedGait {
     /// From the ankle to the ball at rest.
     private let ball: [Triple]
 
-    private var walk: MotionWalk
+    private(set) var walk: MotionWalk
     /// 0…1 since the left foot came down.
     var phase: Double { walk.phase }
     /// 0 walks, 1 runs.
@@ -42,8 +42,9 @@ final class RecordedGait {
     /// 1 right after he set off, and while he brakes: then the steps are shorter.
     private var fresh = 0.0, brakes = 0.0, pace = 0.0
     /// The turns of the parts, the pelvis and the ankles in the axes of the recordings: as they are shown, a moment ago, and those of the recording.
-    private struct Moment { var body: WalkFit.Body, feet: [Triple] }
-    private var shown, last, plain, soon: Moment, seconds = 1 / 60.0
+    struct Moment { var body: WalkFit.Body, feet: [Triple] }
+    private(set) var shown: Moment
+    private var last, plain, soon: Moment, seconds = 1 / 60.0
     /// What the seams between two recordings left over, on its way to nothing.
     private var turnsOff: [Settling], pelvisOff = Settling(), feetOff = [Settling(), Settling()]
     private var pose = WalkPose()
@@ -100,7 +101,7 @@ final class RecordedGait {
         for (arm, fore, side) in [(WalkPose.Part.leftArm, WalkPose.Part.leftFore, 1.0), (.rightArm, .rightFore, -1)] where isHis {
             let ahead = side > 0 ? -0.10 : 0.04
             ways[arm.rawValue].before = .aroundZ(0.12 * side) * .aroundX(ahead)
-            ways[fore.rawValue] = (.aroundX(side > 0 ? -0.10 : -0.04), .aroundX(0.45))
+            ways[fore.rawValue] = (.aroundX(side > 0 ? -0.13 : -0.12), .aroundX(0.45))
         }
         self.ways = ways
         self.rig = rig
@@ -176,11 +177,17 @@ final class RecordedGait {
         fit.put(pose, into: &moment.body)
         // A sole that carries has its ankle lower than the joint of who stands in the mesh. The hips come down with it, or both legs would be straight all the way.
         moment.body.pelvis.y -= max(0, fit.ankle - 0.103)
-        hold(&moment.body.turns, leaning: isRunning ? (bearing == .command ? 5 : 8) : 0.9 * min(speed, 2.2) + brakes + (bearing == .command ? 1.6 : 0) * smoothstep(speed, 0.2, 1.1))
+        hold(&moment.body.turns, leaning: isRunning ? runningLean(speed) : 0.9 * min(speed, 2.2) + brakes + (bearing == .command ? 1.6 : 0) * smoothstep(speed, 0.2, 1.1))
         for i in 0..<2 {
             let p = i == 0 ? pose.left : pose.right
             moment.feet[i] = Triple(p.x * fit.leg, fit.ankle + p.y * fit.leg - WalkPose.ankle / WalkPose.leg * fit.leg, p.z * fit.leg * walk.reach)
         }
+    }
+
+    /// Degrees. The recorded runners lean by 8 to 17 on the mean, and by 30 when they set off.
+    private func runningLean(_ speed: Double) -> Double {
+        let isHis = bearing == .command, steady = (isHis ? 5.0 : 9) * (0.35 + 0.65 * smoothstep(speed, 0.8, 3.4))
+        return steady + (walk.kind == .start ? (isHis ? 2 : 6) : walk.kind == .stop ? (isHis ? -1.5 : -3) : 0)
     }
 
     /// The recordings went on somewhere else. What that changes in his body settles within a moment, with the speed that it had, so that nobody sees the seam.
@@ -223,12 +230,18 @@ final class RecordedGait {
     /// The recorded person held himself in his way, and now and then as an actor does. Only this mean is changed, and all that moves around it stays.
     private func hold(_ turns: inout [SIMD4<Double>], leaning degrees: Double) {
         let mean = walk.mean
+        var chest = Rotation3()
         for (part, lean) in Self.trunk {
             let i = part.rawValue, rest = fit.atRest(part), m = Rotation3(part: mean[i]) * rest, goal = Rotation3.aroundX(lean * degrees.radians).slerp(to: Rotation3(part: held[i]) * rest, own.trunk)
             turns[i] = (Rotation3(part: turns[i]) * m.inverse * goal).normalized.part
+            if part == .chest { chest = goal * m.inverse }
         }
-        // The arms of who runs stay as they were recorded: bent at the elbow, each ahead with the other leg.
-        if isRunning { return }
+        // The arms of who runs stay as they were recorded, bent at the elbow, each ahead with the other leg. They hang from the ribs, and by as much as
+        // those are held more upright the arms come forward with them.
+        if isRunning {
+            for i in WalkPose.Part.leftCollar.rawValue..<WalkPose.Part.leftThigh.rawValue { turns[i] = (chest * Rotation3(part: turns[i])).normalized.part }
+            return
+        }
         for i in WalkPose.Part.leftCollar.rawValue..<WalkPose.Part.leftThigh.rawValue {
             let rest = fit.atRest(WalkPose.Part(rawValue: i)!), m = Rotation3(part: mean[i]), goal = ways[i].before * Rotation3(part: library.neutral[i]).slerp(to: Rotation3(part: held[i]), own.arms) * ways[i].after
             turns[i] = (Rotation3(part: turns[i]) * rest.inverse * m.inverse * goal * rest).normalized.part
@@ -236,13 +249,15 @@ final class RecordedGait {
     }
 
     /// The mantle hangs from his left shoulder down his back. The arm under it swings ahead as the other one does but hardly behind him, where it
-    /// would go through the cloth.
+    /// would go through the cloth. When he runs the cloth streams behind him and leaves more room: there it is the same swing, smaller and farther ahead.
     private func holdMantle() {
-        let arm = WalkPose.Part.leftArm.rawValue, line = (turns[arm] * fit.atRest(.leftArm).inverse).turning(.right), least = mantleArm.radians
-        let angle = atan2(line.z, -line.y) + 0.05, free = 0.5 * (angle + least + ((angle - least) * (angle - least) + 0.006).squareRoot())
-        let give = Rotation3.aroundZ(0.05 * (1 - smoothstep(angle, least, least + 0.3))) * .aroundX(-(free - angle + 0.05))
-        turns[arm] = give * turns[arm]
-        turns[arm + 1] = give * turns[arm + 1]
+        let arm = WalkPose.Part.leftArm.rawValue, line = (turns[arm] * fit.atRest(.leftArm).inverse).turning(.right), least = mix(mantleArm, -22, run).radians
+        let was = atan2(line.z, -line.y), angle = mix(was + 0.05, 0.62 * was + 0.28, run), free = 0.5 * (angle + least + ((angle - least) * (angle - least) + 0.006).squareRoot())
+        // Neither does it go ahead farther than the other one.
+        let most = mix(16, 34, run).radians, over = free - most, calm = free - 0.35 * (over + (over * over + 0.006).squareRoot())
+        let aside = Rotation3.aroundZ(0.05 * (1 - smoothstep(angle, least, least + 0.3))), give = calm - was
+        turns[arm] = aside * .aroundX(-give) * turns[arm]
+        turns[arm + 1] = aside * .aroundX(-give * mix(1, 0.45, run)) * turns[arm + 1]
     }
 
     /// One foot.
@@ -304,7 +319,7 @@ final class RecordedGait {
             bone.joint.refreshAlone()
         }
         // A hand that hangs is half closed; the flat one of the mesh looks as if it asked for something.
-        let grip = mix(bearing == .command ? 0.34 : 0.22, 1, run) * weight
+        let grip = mix(bearing == .command ? 0.34 : 0.22, 0.85, run) * weight
         for (joint, curl) in fingers { joint.turn = Rotation3.aroundX(curl * grip) * joint.turn }
         rig.root.refresh()
     }

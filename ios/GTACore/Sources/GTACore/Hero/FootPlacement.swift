@@ -327,7 +327,7 @@ final class FootPlacement {
             // A recorded leg asks for its room before it lands, so that the hips do not drop with the strike.
             let free = isRecorded ? 1 - ease((leg.swing - 0.35) / 0.5) : 1
             // Whoever runs flies over it: a leg in the air does not pull him down until it is about to land.
-            let flies = isRecorded && !leg.isStance ? 0.2 * run * (1 - ease((leg.swing - 0.4) / 0.5)) : 0
+            let flies = isRecorded && !leg.isStance ? run * (1 - ease((leg.swing - 0.7) / 0.3)) : 0
             offset = min(offset, g.y + drop - hip.y + min(0.10, leg.pose.lift * (3 - 1.9 * run)) * free + flies)
         }
         return offset
