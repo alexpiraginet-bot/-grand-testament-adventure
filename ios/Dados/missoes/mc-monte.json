@@ -1,0 +1,283 @@
+{
+  "id": "mc-monte",
+  "titulo": "Os doze",
+  "ref": "Marcos 3:13-19",
+  "lugar": "Um monte acima de Cafarnaum",
+  "resumo": "Muita gente o segue. No fim da tarde ele sobe o monte e chama alguns pelo nome.",
+  "ordem": 7.5,
+  "inicio": { "x": -211.5, "z": -108, "rumo": 328 },
+  "hora": "sunset",
+  "tempo": "windy",
+  "lugares": {
+    "chegada": [-211.5, -108],
+    "fogo": [-225, -130],
+    "f-1": [-230.6, -122.6],
+    "velha": [-231.6, -121.9],
+    "f-2": [-238.5, -134.5],
+    "f-3": [-219.2, -139.4],
+    "f-4": [-212.2, -126.6],
+    "f-5": [-230.8, -142.2],
+    "contas": [-219.0, -140.4],
+    "lenha": [-231.7, -142.9],
+    "roda-1": [-239, -122],
+    "roda-2": [-214.5, -134.5],
+    "burros": [-244, -128],
+    "galinhas": [-207, -134],
+    "homem": [-226.5, -147.5],
+    "t-1": [-246.5, -184],
+    "pastor": [-248.6, -182.8],
+    "t-2": [-271, -236],
+    "t-3": [-289, -268],
+    "paisagem": [-150, 60],
+    "pedra": [-299.5, -297],
+    "ombro": [-306.5, -314],
+    "alto": [-316, -338],
+    "meio": [-316, -338],
+    "fogueira": [-315.12, -335.71],
+    "lago": [-60, 335],
+    "longe-da-roda": [-330, -120],
+    "r-1": [-316.63, -335.32],
+    "r-2": [-317.76, -335.89],
+    "r-3": [-318.52, -336.89],
+    "r-4": [-318.75, -338.13],
+    "r-5": [-318.4, -339.34],
+    "r-6": [-317.55, -340.27],
+    "r-7": [-316.37, -340.72],
+    "r-8": [-315.12, -340.6],
+    "r-9": [-314.05, -339.94],
+    "r-10": [-313.39, -338.86],
+    "r-11": [-313.28, -337.61],
+    "r-12": [-313.74, -336.43],
+    "vila-1": [-128, 52],
+    "vila-2": [-126, 54.5],
+    "campo-1": [-203.2, -30.4],
+    "campo-2": [-206.9, -30.2]
+  },
+  "abertura": [
+    { "narrativa": "Eles vêm de longe e dormem onde ele para. Hoje pararam no pé do monte." }
+  ],
+  "passos": [
+    {
+      "id": "chamar",
+      "tipo": "cena",
+      "ate": "fogo",
+      "raio": 18,
+      "objetivo": "Chame os que você quer com você",
+      "detalhe": "Eles estão espalhados pelo acampamento.",
+      "discipulos": ["simao", "andre", "tiago", "joao"],
+      "quadro": [
+        { "nome": "simao", "ordem": "segue" },
+        { "nome": "andre", "ordem": "segue" },
+        { "nome": "tiago", "ordem": "segue" },
+        { "nome": "joao", "ordem": "segue" },
+        { "lampada": "fogo-do-acampamento", "em": "fogo" },
+        { "grupo": "roda-do-fogo", "quantos": 6, "elenco": 4, "rotulo": "Quem veio de longe", "em": "fogo", "raio": 2.3, "aberto": 148 },
+        { "grupo": "familia", "quantos": 5, "elenco": 31, "rotulo": "Quem veio da Judeia", "em": "roda-1", "raio": 1.5 },
+        { "grupo": "viajantes", "quantos": 5, "elenco": 17, "rotulo": "Quem veio de Tiro", "em": "roda-2", "raio": 1.5 },
+        { "nome": "velha", "rotulo": "Velha da Judeia", "figura": ["matriarca", "feirante"], "cor": 2, "altura": 1.52, "em": "velha", "rumo": 55, "postura": "sentado", "olha": "filipe" },
+        { "nome": "homem", "rotulo": "Homem da beira do Jordão", "figura": ["pastor", "oleiro"], "cor": 6, "altura": 1.73, "em": "homem", "rumo": 175, "olha": "ele" },
+        { "nome": "pastor", "rotulo": "Pastor", "figura": ["pastor", "anciao"], "cor": 3, "altura": 1.67, "em": "pastor", "rumo": 60, "cajado": true, "olha": "tadeu" },
+        { "nome": "filipe", "rotulo": "Filipe", "figura": ["estivador", "pescador"], "cor": 1, "altura": 1.75, "em": "f-1", "rumo": 235, "postura": "agachado", "olha": "velha" },
+        { "nome": "bartolomeu", "rotulo": "Bartolomeu", "figura": ["mestre", "oleiro"], "cor": 4, "altura": 1.72, "em": "f-2", "rumo": 140, "postura": "sentado" },
+        { "nome": "mateus", "rotulo": "Mateus", "figura": ["mercador", "escriba"], "cor": 4, "altura": 1.7, "em": "f-3", "rumo": 11, "postura": "sentado" },
+        { "nome": "tome", "rotulo": "Tomé", "figura": ["cordoeiro"], "cor": 2, "altura": 1.78, "em": "f-4", "rumo": 334, "bracos": "cruzados", "olha": "alto" },
+        { "nome": "tiago-de-alfeu", "rotulo": "Tiago, filho de Alfeu", "figura": ["pescador"], "cor": 6, "altura": 1.66, "em": "f-5", "rumo": 308, "postura": "agachado" },
+        { "nome": "tadeu", "rotulo": "Tadeu", "figura": ["estivador", "pescador"], "cor": 3, "altura": 1.71, "em": "t-1", "rumo": 240, "olha": "pastor" },
+        { "nome": "zelote", "rotulo": "Simão, o zelote", "figura": ["cordoeiro"], "cor": 7, "altura": 1.8, "em": "t-2", "rumo": 158, "bracos": "cruzados", "olha": "paisagem" },
+        { "nome": "judas", "rotulo": "Judas Iscariotes", "figura": ["viajante"], "cor": 5, "altura": 1.74, "em": "t-3", "rumo": 151, "postura": "sentado" }
+      ],
+      "depois": [
+        { "versiculo": "Mark.3.13", "trecho": "Ele subiu ao monte, e chamou para si os que quis;" }
+      ]
+    },
+    {
+      "id": "fica",
+      "tipo": "escolher",
+      "ate": "homem",
+      "raio": 4.5,
+      "objetivo": "Responda ao homem que se levantou",
+      "detalhe": "Nem todos sobem hoje. Ninguém fica sem lugar.",
+      "falas": [
+        { "narrativa": "E eu? Eu venho atrás de você desde o Jordão. Eu também deixei a minha casa.", "voz": "homem" }
+      ],
+      "opcoes": [
+        {
+          "id": "fogo",
+          "botao": "Confiar a ele o fogo",
+          "falas": [
+            { "narrativa": "O fogo... Está bem. Quando vocês descerem, ele ainda vai estar aceso.", "voz": "homem" }
+          ]
+        },
+        {
+          "id": "gente",
+          "botao": "Confiar a ele os que ficam",
+          "falas": [
+            { "narrativa": "Tem velho aqui, tem gente doente. Está bem. Eu cuido deles como se fossem meus.", "voz": "homem" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "subida",
+      "tipo": "cena",
+      "ate": "ombro",
+      "raio": 5,
+      "objetivo": "Suba o monte e chame quem falta",
+      "detalhe": "O vento desce contra eles.",
+      "quadro": [
+        { "nome": "homem", "em": "fogo", "olha": "alto" }
+      ]
+    },
+    {
+      "id": "falta",
+      "tipo": "levantar",
+      "quem": "tadeu",
+      "ate": "pedra",
+      "botao": "Tomar Tadeu pela mão",
+      "objetivo": "Volte e procure Tadeu",
+      "detalhe": "Um deles não chegou.",
+      "falas": [
+        { "narrativa": "Esperem. Falta um. Tadeu vinha logo atrás de mim.", "voz": "filipe" }
+      ],
+      "fica": { "postura": "de-pe", "bracos": "soltos" },
+      "depois": [
+        { "narrativa": "A tira da sandália arrebentou. Eu não gritei para ninguém ter de voltar.", "voz": "tadeu" },
+        { "narrativa": "E logo quem voltou foi o senhor.", "voz": "tadeu" }
+      ]
+    },
+    {
+      "id": "junto",
+      "tipo": "acompanhar",
+      "quem": "tadeu",
+      "ate": "alto",
+      "raio": 3.4,
+      "passo": 0.92,
+      "objetivo": "Suba com Tadeu",
+      "detalhe": "Ele vai com um pé descalço. Ande no passo dele.",
+      "quadro": [
+        { "nome": "simao", "em": "r-1", "rumo": 13 },
+        { "nome": "andre", "em": "r-4", "rumo": 93 },
+        { "nome": "tiago", "em": "r-2", "rumo": 40 },
+        { "nome": "joao", "em": "r-3", "rumo": 66 },
+        { "nome": "filipe", "em": "r-5", "rumo": 119, "olha": "ele" },
+        { "nome": "bartolomeu", "em": "r-6", "rumo": 146, "olha": "ele" },
+        { "nome": "mateus", "em": "r-7", "rumo": 172, "olha": "ele" },
+        { "nome": "tome", "em": "r-8", "rumo": 199, "olha": "ele" },
+        { "nome": "tiago-de-alfeu", "em": "r-9", "rumo": 225, "olha": "ele" },
+        { "nome": "zelote", "em": "r-11", "rumo": 278, "olha": "ele" },
+        { "nome": "judas", "em": "r-12", "rumo": 305, "olha": "ele" }
+      ],
+      "depois": [
+        { "versiculo": "Mark.3.13", "trecho": "então vieram a ele." }
+      ]
+    },
+    {
+      "id": "nomes",
+      "tipo": "cena",
+      "ate": "alto",
+      "raio": 4,
+      "tempo": "fair",
+      "objetivo": "Ponha a mão no ombro de cada um",
+      "detalhe": "O vento parou.",
+      "quadro": [
+        { "nome": "tadeu", "em": "r-10", "rumo": 252, "olha": "ele", "passo": 0.9 }
+      ],
+      "falas": [
+        { "versiculo": "Mark.3.14" },
+        { "versiculo": "Mark.3.15" }
+      ]
+    },
+    {
+      "id": "pao",
+      "tipo": "gesto",
+      "gesto": "partir",
+      "ate": "alto",
+      "raio": 2.2,
+      "segundos": 5.5,
+      "botao": "Partir o pão com eles",
+      "hora": "night",
+      "objetivo": "Fique com eles",
+      "detalhe": "Volte para o meio da roda.",
+      "quadro": [
+        { "lampada": "fogo-do-monte", "em": "fogueira" },
+        { "nome": "filipe", "postura": "sentado", "bracos": "soltos", "olha": "ele", "cajado": false },
+        { "nome": "bartolomeu", "postura": "sentado", "bracos": "soltos", "olha": "ele", "cajado": false },
+        { "nome": "mateus", "postura": "sentado", "bracos": "soltos", "olha": "ele", "cajado": false },
+        { "nome": "tome", "postura": "sentado", "bracos": "soltos", "olha": "ele", "cajado": false },
+        { "nome": "tiago-de-alfeu", "postura": "sentado", "bracos": "soltos", "olha": "ele", "cajado": false },
+        { "nome": "tadeu", "postura": "sentado", "bracos": "soltos", "olha": "ele", "cajado": false },
+        { "nome": "zelote", "postura": "sentado", "bracos": "soltos", "olha": "ele", "cajado": false },
+        { "nome": "judas", "postura": "sentado", "bracos": "soltos", "olha": "ele", "cajado": false }
+      ],
+      "falas": [
+        { "narrativa": "Judas ainda tem pão na bolsa. Sentem, sentem. Lá embaixo já acenderam as lamparinas.", "voz": "tome" }
+      ],
+      "depois": [
+        { "narrativa": "O pão deu a volta na roda. Ninguém perguntou quem era o maior." }
+      ]
+    }
+  ],
+  "fim": { "texto": "Ele podia ter mandado os doze para longe naquela mesma noite. Primeiro quis que ficassem com ele.", "versiculo": "Mark.3.14", "trecho": "E constituiu doze para que estivessem com ele,", "proxima": "mc-semeador" },
+  "permanece": [
+    { "lampada": "fogo-do-acampamento", "em": "fogo" },
+    {
+      "nome": "homem",
+      "rotulo": "Homem da beira do Jordão",
+      "figura": ["pastor", "oleiro"],
+      "cor": 6,
+      "altura": 1.73,
+      "em": "f-4",
+      "rumo": 285,
+      "olha": "ele",
+      "cajado": true,
+      "fala": "O fogo não apagou nenhuma noite. Quem chega de longe já vê a fumaça e sabe onde dormir."
+    },
+    {
+      "nome": "velha",
+      "rotulo": "Velha da Judeia",
+      "figura": ["matriarca", "feirante"],
+      "cor": 2,
+      "altura": 1.52,
+      "em": "velha",
+      "rumo": 39,
+      "postura": "sentado",
+      "olha": "ele",
+      "fala": "Filipe fez um nó tão bom na minha trouxa que até hoje eu não consegui abrir."
+    },
+    { "nome": "tadeu", "rotulo": "Tadeu", "figura": ["estivador", "pescador"], "cor": 3, "altura": 1.71, "em": "vila-1", "rumo": 141, "olha": "ele", "fala": "Tira nova, das boas. Tomé apostou que não dura até Betsaida." },
+    {
+      "nome": "tome",
+      "rotulo": "Tomé",
+      "figura": ["cordoeiro"],
+      "cor": 2,
+      "altura": 1.78,
+      "em": "vila-2",
+      "rumo": 321,
+      "olha": "ele",
+      "bracos": "cruzados",
+      "fala": "Eu pergunto muito, eu sei. Mas naquela noite, lá em cima, eu não perguntei nada."
+    },
+    {
+      "nome": "filipe",
+      "rotulo": "Filipe",
+      "figura": ["estivador", "pescador"],
+      "cor": 1,
+      "altura": 1.75,
+      "em": "campo-1",
+      "rumo": 267,
+      "olha": "ele",
+      "fala": "Eu pensei que ia aprender a falar às multidões. Por enquanto estou aprendendo a ficar perto."
+    },
+    {
+      "nome": "bartolomeu",
+      "rotulo": "Bartolomeu",
+      "figura": ["mestre", "oleiro"],
+      "cor": 4,
+      "altura": 1.72,
+      "em": "campo-2",
+      "rumo": 87,
+      "olha": "ele",
+      "fala": "Este é o lugar onde ele orou antes do sol. Filipe e eu viemos ver. Só tem capim e pedra. E mesmo assim."
+    }
+  ]
+}
