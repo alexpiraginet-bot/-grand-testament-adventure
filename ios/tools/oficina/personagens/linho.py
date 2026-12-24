@@ -266,6 +266,7 @@ def sew(source, target, level, pictures, end='webp'):
     # The hem is turned in: the edge has the thickness of two cloths.
     turned = [(.0030, .000, .3), (.0045, .016, -1.)][:1 if level == 'longe' else 2]; edge = grid[-1]
     for inn, over, face in turned: p = edge - normal[-1] * inn; p[:, 1] = edge[:, 1] + over; grid = np.concatenate([grid, p[None]]); normal = np.concatenate([normal, figura.unit(normal[len(v) - 1] * face - np.array([0, .8 if face > 0 else 0, 0]))[None]])
+    grid[:, -1], normal[:, -1] = grid[:, 0], normal[:, 0]   # to the last bit: a hair's breadth between the two sides of the seam is a dotted line in the picture
     vv = np.concatenate([v, [v[-1] + e[1] for e in turned]]); vt = np.concatenate([v, [v[-1] + max(e[1], .002) for e in turned]]); rowsN = len(vv); index = np.arange(rowsN * (C + 1)).reshape(rowsN, C + 1); a, b, c, d = index[:-1, :-1], index[:-1, 1:], index[1:, :-1], index[1:, 1:]
     faces = np.concatenate([np.stack([a, c, b], -1).reshape(-1, 3), np.stack([b, c, d], -1).reshape(-1, 3)]); g = grid.reshape(-1, 3); s = np.cross(g[faces[:, 1]] - g[faces[:, 0]], g[faces[:, 2]] - g[faces[:, 0]]); n0 = normal.reshape(-1, 3)[faces].mean(1); wrong = ((s * n0).sum(1) < 0)[:len(faces)]
     if wrong.mean() > .5: faces = faces[:, ::-1]

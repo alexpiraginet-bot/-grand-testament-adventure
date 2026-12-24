@@ -25,9 +25,9 @@ RIDGES = np.array([
     [.120, .026, .028, -.5, -.2, 2.0],
     [.212, .040, .036, -.42, -.2, 2.0],
     [.326, .056, .044, -.40, -.2, 2.0],
-    [.436, .026, .032,  .6,  .38, 2.0],
-    [.560, .064, .044, -.36, -.2, 2.0],
-    [.655, .016, .030, -.7,  .45, 2.0],
+    [.436, .028, .028,  .85,  .38, 2.0],
+    [.560, .064, .040, -.52, -.2, 2.0],
+    [.655, .020, .024, -.9,  .45, 2.0],
     [.780, .052, .044,  .42, -.2, 2.0],
     [.950, .042, .036, -.5, -.2, 2.0]])
 TURN = .38                                                              # the folds before it go round to the right hip, those after it hang free
@@ -271,6 +271,7 @@ def weave(source, target, level, pictures, end='webp'):
     gone |= trunk[F].all(1) & cover[i, j][F].all(1) & deep[i, j][F].any(1) & (th[F].min(1) > .45) & (th[F].max(1) < 1.25) & (h[F].min(1) > 1.19) & (upper[F].max(1) < .5)
     # At the neck there are scraps of it that go with his head, and would come up through the cloth when he looks round.
     side = (P[F][:, :, 0].min(1) > .03) & (P[F][:, :, 1].max(1) < 1.54); under = (cover[i, j] & ((r < least[i, j] + .002) | move))[F]; gone |= side & (under.all(1) & deep[i, j][F].all(1) | under.any(1) & (look[:, 0] > 1.5 * look[:, 1])); gone |= (look[:, 0] > 1.6 * look[:, 1]) & (robe[F].max(1) < .02) & (hands[F].max(1) < .02) & (share('hair_', 'face_')[F].max(1) < .3) & (P[F][:, :, 0].mean(1) > .02) & (P[F][:, :, 1].min(1) > 1.09) & (P[F][:, :, 1].max(1) < 1.56) & cover[i, j][F].any(1)
+    gone &= ~(fig.UV[F][:, :, 1] > 1 - linho.STRIP).all(1)   # the skirt stays whole: the mantle swings away from it when he turns
     gone |= scraps(P, F, gone) & (P[F][:, :, 0].mean(1) > .02) & (P[F][:, :, 1].min(1) > 1.09) & (P[F][:, :, 1].max(1) < 1.56); print('  velho manto fora', int((gone & red).sum()), 'de', int(red.sum()), 'faces; túnica coberta', int((gone & ~red).sum()), 'empurrados', int(move.sum()))
 
     # How ribs, shoulder and hips take the cloth along: as the clothes under it, evened out over the cloth.
@@ -298,7 +299,7 @@ def weave(source, target, level, pictures, end='webp'):
 
     linen = np.median(look[trunk[F].all(1) & ~red & (h[F].min(1) > 1.2)], 0); print('  linho', linen.round())
     ring = dict(perto=44, medio=24, longe=12)[level]; prof = np.array([[1.131, -.008], [1.127, .005], [1.117, .010], [1.107, .005], [1.097, .010], [1.086, .006], [1.081, -.008]])[slice(None) if level == 'perto' else [0, 1, 5, 6]]; ta, pk = np.meshgrid(np.linspace(-np.pi, np.pi, ring + 1), np.arange(len(prof)), indexing='ij'); tb = ta % (2 * np.pi) - np.pi; around = hull.soft(hull.D, 3, 6)
-    sash = lambda t: place(t, prof[pk, 0] + .004 * np.sin(2 * t + .6), hull.at(around, t, np.full_like(t, 1.106)) + prof[pk, 1]); XS = sash(tb); jj = ((tb + np.pi) / (2 * np.pi) * hull.W).astype(int) % hull.W; ii = np.clip(((hull.hi - prof[pk, 0]) / (hull.hi - hull.lo) * hull.H).astype(int), 0, hull.H - 1); XS = place(tb, XS[..., 1], np.where((np.abs(tb) < 2.0) & (least[ii, jj] < 9), np.minimum(cap(XS)[2], least[ii, jj] - .010), cap(XS)[2])); NS = XS - place(tb, np.full_like(tb, 1.106), np.full_like(tb, .02)); NS[..., 1] = (prof[pk, 0] - 1.106) * 3.; NS = figura.unit(NS)
+    sash = lambda t: place(t, prof[pk, 0] + .004 * np.sin(2 * t + .6), hull.at(around, t, np.full_like(t, 1.106)) + prof[pk, 1]); XS = sash(tb); jj = ((tb + np.pi) / (2 * np.pi) * hull.W).astype(int) % hull.W; ii = np.clip(((hull.hi - prof[pk, 0]) / (hull.hi - hull.lo) * hull.H).astype(int), 0, hull.H - 1); XS = place(tb, XS[..., 1], np.where((np.abs(tb) < 2.0) & (least[ii, jj] < 9), np.minimum(cap(XS)[2], least[ii, jj] - .010), cap(XS)[2])); NS = XS - place(tb, np.full_like(tb, 1.106), np.full_like(tb, .02)); NS[..., 1] = (prof[pk, 0] - 1.106) * 3.; NS = figura.unit(NS); XS[-1], NS[-1] = XS[0], NS[0]
 
     # The old figure is one skin over everything: where the old mantle lay there never was a tunic. This is the piece of it that one sees past his left arm.
     wide, tall = dict(perto=(26, 13), medio=(14, 8), longe=(8, 5))[level]; tp, hp = np.meshgrid(np.radians(np.linspace(-172, -8, wide)), np.linspace(1.095, 1.50, tall), indexing='ij'); ip, jp = np.clip(((hull.hi - hp) / (hull.hi - hull.lo) * hull.H).astype(int), 0, hull.H - 1), ((tp + np.pi) / (2 * np.pi) * hull.W).astype(int) % hull.W

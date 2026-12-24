@@ -104,7 +104,7 @@ final class ClothSheet {
         var fall = 0.0
         static let wool = Weave()
         /// Firm around him, so that a fold stays a fold when the knee pushes, and it clings to the heel a little before it falls. A variable only for the film of the workshop, which tries others.
-        static nonisolated(unsafe) var linen = Weave(pleatTop: 0.3, pleat: 0, open: 4, fold: 0.01, squeeze: 1e-2, shear: 1e-2, flute: 0.02, crimp: 0.1, loss: 4, own: 1.1, grip: 0.5, deep: 0, ripple: 0, belly: 4, heel: 4, toe: 1, astride: 0.6, limp: 40, sail: 0.45, sleeve: 0.030, lie: 0.05, fall: 0.3)
+        static nonisolated(unsafe) var linen = Weave(pleatTop: 0.3, pleat: 0, open: 4, fold: 0.01, squeeze: 1e-2, shear: 1e-2, flute: 0.02, crimp: 0.1, loss: 4, own: 1.1, grip: 0.5, deep: 0, ripple: 0, belly: 4, heel: 4, toe: 1, astride: 0.6, limp: 40, sail: 0.3, sleeve: 0.030, lie: 0.05, fall: 0.3)
     }
     /// Of twenty pleats, those that stand out, and how deep the fold after each is cut. Not even: no two folds of a robe are.
     private static let crests = [0, 4, 9, 13, 16, 20], folded = [1.0, 0.8, 1.1, 0.75, 0.9]
