@@ -67,13 +67,14 @@ const linked = add('build GTACore', { isa: 'PBXBuildFile', productRef: product }
 const phase = (isa, name, list) => add(name, { isa, buildActionMask: 2147483647, files: list, runOnlyForDeploymentPostprocessing: 0 });
 const project = id('project'), target = id('target app');
 // Git does not have the private models, and without them the game does not open. An archive is made to be sent, so it must have them all.
+// Xcode runs the script in a sandbox that reads nothing in this folder but the declared inputs: every model is one.
 const guard = add('app guard', {
-  isa: 'PBXShellScriptBuildPhase', name: 'Conferir modelos privados', buildActionMask: 2147483647, files: [], inputPaths: [], outputPaths: [],
+  isa: 'PBXShellScriptBuildPhase', name: 'Conferir modelos privados', buildActionMask: 2147483647, files: [],
+  inputPaths: Object.keys(models).map(f => '$(SRCROOT)/PrivateAssets/' + f), outputPaths: [],
   alwaysOutOfDate: 1, runOnlyForDeploymentPostprocessing: 0, shellPath: '/bin/sh',
   shellScript: `[ "$ACTION" = install ] || exit 0
-cd "$SRCROOT/PrivateAssets" || exit 1
-if shasum -a 256 -c - <<'LISTA'
-${Object.entries(models).map(([f, m]) => m.sha256 + '  ' + f).join('\n')}
+if shasum -a 256 -c - <<LISTA
+${Object.entries(models).map(([f, m]) => m.sha256 + '  $SRCROOT/PrivateAssets/' + f).join('\n')}
 LISTA
 then exit 0; fi
 echo 'error: Faltam modelos privados em ios/PrivateAssets, ou eles não são os registrados em ios/Dados. Sem eles o jogo não abre.'

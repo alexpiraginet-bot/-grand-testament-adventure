@@ -21,8 +21,10 @@ echo "== Cenários"
 for a in cenario galileia templo; do [ -s "ios/Assets/$a.bin" ] || node "ios/tools/assar-$a.mjs"; done
 node ios/tools/gerar-projeto.mjs --conferir
 
-# Cada envio pede um número maior que o anterior.
-numero=$(date -u +%Y%m%d%H%M) saida="ios/build/$(git rev-parse --short HEAD)"
+# Cada envio pede um número maior que o anterior: dia e minuto do dia, em UTC.
+numero=$(date -u +%Y%m%d).$((10#$(date -u +%H) * 60 + 10#$(date -u +%M))) saida="ios/build/$(git rev-parse --short HEAD)"
+# Um app de uma tentativa anterior nunca passa pelo desta.
+rm -rf "$saida"
 mkdir -p "$saida"
 echo "== App assinado, número $numero"
 xcodebuild archive -project ios/GrandTestament.xcodeproj -scheme GrandTestament -configuration Loja -destination 'generic/platform=iOS' \
