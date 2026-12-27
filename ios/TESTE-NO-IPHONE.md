@@ -16,7 +16,9 @@ Serve para testar no próprio aparelho. Para mandar a outras pessoas, use o [Tes
 ## No Mac
 
 Primeiro instale o Xcode, **abra uma vez** e aceite os termos dele. Se ele perguntar o que baixar, marque *iOS*: são vários GB. (Mais tarde isso fica em
-*Xcode › Settings › Components › iOS*.) O Xcode precisa ser tão novo quanto o iOS do aparelho: se o iPhone estiver mais novo, atualize o Xcode antes. Só depois abra o Terminal e cole, linha por linha:
+*Xcode › Settings › Components › iOS*.) O Xcode precisa ser tão novo quanto o iOS do aparelho: se o iPhone estiver mais novo, atualize o Xcode antes.
+
+Só depois abra o Terminal e cole, linha por linha:
 
 ```sh
 git clone https://github.com/alexpiraginet-bot/-grand-testament-adventure.git grand-testament
@@ -26,8 +28,9 @@ git checkout claude/ios-nativo-swift-250a68
 bash ios/tools/preparar-mac.sh
 ```
 
-Se o último comando parar, ele diz o que falta. Resolva e repita só essa linha. Ele confere os 79 modelos, um por um. Se ele parar e listar arquivos, a cópia veio incompleta ou da pasta errada: copie de novo a pasta inteira e
-repita o comando. Vale a pena esperar por "Tudo pronto": cada tipo de iPhone usa outro arquivo, e um modelo errado só apareceria com o jogo já no aparelho.
+Se o último comando parar, ele diz o que falta. Resolva e repita só essa linha. Se ele listar arquivos, a cópia dos modelos veio incompleta ou da pasta
+errada: copie de novo a pasta inteira. Espere pelo "Tudo pronto": cada tipo de iPhone usa outro arquivo, e um modelo errado só apareceria com o jogo já no
+aparelho.
 
 O projeto abre no Xcode. Então:
 
@@ -56,6 +59,15 @@ a pasta `PrivateAssets` do PC.
 
 Quando os 7 dias da conta gratuita acabarem, basta ligar o cabo, abrir o projeto e apertar ▶. **Não apague o app do iPhone antes:** apagar leva o progresso junto; instalar por
 cima, não.
+
+## Ver os números na tela
+
+Ajuda muito na primeira vez. No Xcode: *Product › Scheme › Edit Scheme…*, à esquerda *Run*, aba *Arguments*, marque `-medir`, feche e aperte ▶.
+Embaixo, na tela do jogo, aparecem duas linhas pequenas: quadros por segundo e tempo da placa; e quantos MB ainda estão livres para o jogo, com o calor do
+aparelho (frio, morno, quente, crítico). Tire uma foto da tela logo ao abrir e outra depois de dez minutos passeando por mais de uma cidade.
+Se os MB livres caírem para perto de zero, o iOS fecha o jogo sem aviso: é isso que ainda não sabemos.
+
+Aberto pelo ícone do iPhone, o jogo não mostra esses números.
 
 ## O que mais ajuda contar
 

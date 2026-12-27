@@ -90,7 +90,7 @@ usa o runner padrão, sem cobrança. O herói não está lá, então as fotos le
 
 | Argumento | Efeito |
 | --- | --- |
-| `-medir` | mostra FPS, tempo de GPU, resolução interna e nível |
+| `-medir` | mostra FPS, tempo de GPU, resolução interna, nível, memória ainda livre para o jogo e calor do aparelho |
 | `-qualidade 0…3` | força essencial, alto, ultra ou máximo |
 | `-diagnostico-sem-heroi` | abre só o cenário, com aviso na tela e sem gravar progresso |
 | `-diagnostico-rota` | anda sozinho pela trilha, junto do argumento anterior |
