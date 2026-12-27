@@ -103,58 +103,145 @@ final class SetOffTests: XCTestCase {
         }
     }
 
-    func testShowsWhatHeDoes() throws {
-        for knows in [false, true] {
-            var (body, s) = try Self.standing()
-            let name = knows ? "sabe" : "antes"
-            Self.table(name + " parte", Self.film(body, seconds: 1.6, state: &s, knows: knows) { _ in (0, -1, 1.45) })
-            Self.table(name + " para", Self.film(body, seconds: 1.6, state: &s, knows: knows) { _ in (0, -1, 0) })
-            Self.table(name + " gira", Self.film(body, seconds: 1.6, state: &s, knows: knows) { _ in (1, 0, 1.45) })
-            Self.table(name + " esquina", Self.film(body, seconds: 1.6, state: &s, knows: knows) { _ in (0, -1, 1.45) })
+    // MARK: Corners
+
+    struct Corner { let angle, pace: Double, k: Int, film: [Picture], still: Picture }
+
+    /// He walks ahead, and in one of eight moments of his stride the stick goes over to `angle` degrees to the right.
+    static func corner(_ angle: Double, _ pace: Double, _ k: Int, _ man: (String, Manner, Bearing) = HeroWalkTests.men[0], seconds: Double = 1.5, each: ((HeroBody, Picture) -> Void)? = nil) throws -> Corner {
+        var (body, s) = try standing(man, seconds: 0.1)
+        let still = film(body, seconds: 0.02, state: &s) { _ in (0, 0, 0) }[0], runs = pace > 2.5, a = angle * .pi / 180
+        _ = film(body, seconds: (runs ? 2.5 : 1.4) + 0.14 * Double(k), state: &s, runs: runs) { _ in (0, -1, pace) }
+        return Corner(angle: angle, pace: pace, k: k, film: film(body, seconds: seconds, state: &s, runs: runs, each: { each?(body, $0) }) { _ in (sin(a), -cos(a), pace) }, still: still)
+    }
+    static func corners(_ angles: [Double], _ paces: [Double], _ phases: [Int]) throws -> [Corner] {
+        try angles.flatMap { a in try paces.flatMap { p in try phases.map { try corner(a, p, $0) } } }
+    }
+    private static let walked = Result { try corners([45, -45, 90, -90, 135, -135, 180, -180], [1.45, 1.9], [0, 3, 5, 7]) }
+    private static let run = Result { try corners([45, -45, 90, -90, 180, -180], [4.6], [0, 3, 5]) }
+
+    /// Whoever walks has always one foot on the ground, also in the sharpest corner, and it neither slides nor draws him down on his knee.
+    func testWhoeverWalksRoundACornerNeverLeavesTheGround() throws {
+        for c in try Self.walked.get() {
+            let name = "\(c.angle) at \(c.pace), \(c.k)"
+            XCTAssertEqual(c.film.filter { !$0.down[0] && !$0.down[1] }.count, 0, "pictures without a foot that carries, " + name)
+            XCTAssertEqual(c.film.filter { min($0.air[0], $0.air[1]) > 0.012 }.count, 0, "pictures with both soles in the air, " + name)
+            XCTAssertLessThan(c.film.flatMap(\.slide).max()!, 0.010, "slide in a picture, " + name)
+            XCTAssertGreaterThan(c.film.map(\.high).min()!, 0.775, "height of the hips, " + name)
+            XCTAssertLessThan(c.film.map(\.jerk).max()!, 480, "jerk, " + name)
+        }
+    }
+    /// And not only he.
+    func testTheOthersNeitherLeaveTheGroundInACorner() throws {
+        for (i, man) in HeroWalkTests.men.enumerated().dropFirst() {
+            for angle in [90.0, -135] {
+                let c = try Self.corner(angle, 1.45, 2 * i, man)
+                XCTAssertEqual(c.film.filter { !$0.down[0] && !$0.down[1] }.count, 0, "\(man.0), \(angle)")
+                XCTAssertEqual(c.film.filter { min($0.air[0], $0.air[1]) > 0.012 }.count, 0, "\(man.0), \(angle)")
+            }
+        }
+    }
+
+    /// He is upright and in command, whatever the stick does: 3 degrees at a walk and 5 in the run is all that he leans.
+    func testHeStaysUprightInACorner() throws {
+        for (list, held, most) in [(try Self.walked.get(), 3.0, 3.5), (try Self.run.get(), 5.0, 5.0)] {
+            for c in list {
+                let ahead = c.film.map { $0.lean - c.still.lean }, side = c.film.map { $0.tilt - c.still.tilt }, name = "\(c.angle) at \(c.pace), \(c.k)"
+                XCTAssertLessThan(ahead.map(abs).max()!, held + 0.05, "forward, " + name)
+                // To the side his trunk also sways with every step, as it does straight ahead. What he keeps for a third of a second is a lean.
+                XCTAssertLessThan(side.map(abs).max()!, most, "to the side, " + name)
+                for i in 0..<side.count - 20 { XCTAssertLessThan(abs(side[i..<i + 20].reduce(0, +) / 20), held, "held to the side, " + name) }
+            }
+        }
+    }
+
+    /// Seconds until eyes, chest and hips have done a third of the turn.
+    private func order(_ film: [Picture], _ angle: Double) -> (eyes: Double, chest: Double, hips: Double) {
+        func when(_ part: (Picture) -> Double) -> Double {
+            film.first { let turned = $0.heading * 180 / .pi + part($0) - film[0].heading * 180 / .pi - part(film[0]); return turned * (angle < 0 ? -1 : 1) > abs(angle) / 3 }?.t ?? 9
+        }
+        return (when(\.head), when(\.chest), when(\.hips))
+    }
+    /// The turn is led by the eyes, then comes the chest, then the hips. Walking, chest and hips also turn against each other with every step,
+    /// so the order shows in the mean of the moments of a stride and not in each of them.
+    func testTheEyesGoFirstAndTheHipsLast() throws {
+        for angle in [90.0, -90, 180, -180] {
+            var (body, s) = try Self.standing(seconds: 0.5)
+            let a = angle * .pi / 180, turn = Self.film(body, seconds: 1.4, state: &s) { _ in (sin(a), -cos(a), 0.01) }
+            var all = [("on the spot", [order(turn, angle)])]
+            if abs(angle) == 90 { all.append(("walking", try (0..<8).map { order(try Self.corner(angle, 1.45, $0).film, angle) })) }
+            for (name, times) in all {
+                let n = Double(times.count), eyes = times.map(\.eyes).reduce(0, +) / n, chest = times.map(\.chest).reduce(0, +) / n, hips = times.map(\.hips).reduce(0, +) / n
+                if asks["NUMEROS"] != nil { print("NUMEROS ordem", angle, name, String(format: "%.3f %.3f %.3f", eyes, chest, hips), times.map { String(format: "%.2f/%.2f/%.2f", $0.eyes, $0.chest, $0.hips) }) }
+                XCTAssertLessThan(eyes, chest - 0.03, "eyes before the chest, \(angle) \(name)")
+                XCTAssertLessThan(chest, hips - 0.015, "chest before the hips, \(angle) \(name)")
+                XCTAssertLessThan(hips, 1, "and he does turn, \(angle) \(name)")
+            }
+        }
+    }
+
+    // MARK: On the spot
+
+    /// He turns with small steps under his body: one foot stands as still as a stone while the other one goes round, and both never turn on their soles.
+    func testHeTurnsOnTheSpotWithSmallSteps() throws {
+        for (angle, steps) in [(45.0, 2...3), (-45, 2...3), (90, 2...4), (-90, 2...4), (180, 4...6), (-180, 4...6)] {
+            var (body, s) = try Self.standing(seconds: 0.5)
+            let a = angle * .pi / 180
+            var toward: [[Double]] = [], gone = 0.0
+            let from = s.position, film = Self.film(body, seconds: 2, state: &s, each: { _ in toward.append(body.feet!.legs.map(\.toward)) }) { _ in (sin(a), -cos(a), 0.01) }
+            gone = hypot(s.position.x - from.x, s.position.z - from.z)
+            XCTAssertLessThan(gone, 0.03)
+            XCTAssertEqual(film.filter { !$0.down[0] && !$0.down[1] }.count, 0, "\(angle): both feet up")
+            XCTAssertLessThan(film.flatMap(\.slide).max()!, 0.002, "\(angle): slide")
+            XCTAssertLessThan(film.flatMap { $0.pivot.map(abs) }.max()! * 180 / .pi, 0.5, "\(angle): degrees that a foot turned on its sole in a picture")
+            let lifts = (0..<2).map { n in zip(film, film.dropFirst()).filter { $0.down[n] && !$1.down[n] }.count }
+            XCTAssertTrue(steps.contains(lifts[0] + lifts[1]), "\(angle): \(lifts) steps")
+            // The feet stay under him and come to rest side by side, where he looks.
+            XCTAssertLessThan(film.flatMap(\.ankles).map { hypot($0.x, $0.z) }.max()!, 0.17, "\(angle)")
+            for foot in toward.last! { XCTAssertEqual(abs(foot), abs(angle), accuracy: 6, "\(angle)") }
+            // The weight goes over the one that stays.
+            let least = film.filter { $0.down[0] != $0.down[1] }.map { $0.down[0] ? $0.aside : -$0.aside }
+            XCTAssertGreaterThan(least.max()!, 0.015, "\(angle)")
+            XCTAssertLessThan(film.map(\.jerk).max()!, 160, "\(angle): jerk")
         }
     }
 }
+
+// MARK: Numbers to look at
+
 extension SetOffTests {
-    /// `GIRO="angle speed seconds"`: from standing. Speed 0.01 turns him without going.
-    func testShowsOneTurn() throws {
-        let e = ProcessInfo.processInfo.environment, w = (e["GIRO"] ?? "90 0.01 1.5").split(separator: " ").map { Double($0)! }
-        var (body, s) = try Self.standing(seconds: 0.5)
-        let a = w[0] * .pi / 180
-        var i = 0
-        _ = Self.film(body, seconds: w[2], state: &s, each: { p in
-            print("NUMEROS g", String(format: "%2d %4.2f rumo %4.0f corpo %4.0f", i, p.speed, p.heading * 57.3, body.facing * 57.3), p.down[0] ? "E" : ".", p.down[1] ? "D" : ".",
-                  p.ankles.map { String(format: "%4.0f %4.0f %3.0f", $0.x * 100, $0.z * 100, $0.y * 100) }, String(format: "pe %4.0f %4.0f alto %.0f anca %3.0f %3.0f inclina %.0f %.0f gira %4.0f %4.0f %4.0f tranco %.0f %@ desliza %.1f %.1f volta %.1f %.1f", body.feet!.legs[0].toward, body.feet!.legs[1].toward, p.high * 100, p.aside * 100, p.ahead * 100, p.lean, p.tilt, p.hips, p.chest, p.head, p.jerk, p.who.replacingOccurrences(of: "mixamorig:", with: ""), p.slide[0] * 100, p.slide[1] * 100, p.pivot[0] * 57.3, p.pivot[1] * 57.3))
-            i += 1
-        }) { _ in (sin(a), -cos(a), w[1]) }
+    private var asks: [String: String] { ProcessInfo.processInfo.environment }
+    private func line(_ i: Int, _ body: HeroBody, _ p: Picture) {
+        let g = body.gait!.walk, legs = body.feet!.legs
+        print("NUMEROS q", String(format: "%2d %4.2f rumo %4.0f corpo %4.0f", i, p.speed, p.heading * 57.3, body.facing * 57.3), g.kind, g.at, String(format: "%.2f", g.rate), g.feet.map { ($0.isDown ? "X" : "-") + String(format: "%.2f", $0.done) },
+              p.down[0] ? "E" : ".", p.down[1] ? "D" : ".", p.ankles.map { String(format: "%4.0f %4.0f %3.0f", $0.x * 100, $0.z * 100, $0.y * 100) },
+              String(format: "pe %4.0f %4.0f alto %.0f anca %3.0f inclina %.0f %.0f gira %4.0f %4.0f %4.0f pressa %.0f tranco %.0f %@", legs[0].toward, legs[1].toward, p.high * 100, p.aside * 100, p.lean, p.tilt, p.hips, p.chest, p.head, body.feet!.hurry, p.jerk, p.who.replacingOccurrences(of: "mixamorig:", with: "")),
+              String(format: "desliza %.1f %.1f volta %.1f %.1f ar %.1f %.1f", p.slide[0] * 100, p.slide[1] * 100, p.pivot[0] * 57.3, p.pivot[1] * 57.3, p.air[0] * 100, p.air[1] * 100))
     }
+    /// `CANTO="angle speed phase seconds"`, picture by picture.
     func testShowsOneCorner() throws {
-        let e = ProcessInfo.processInfo.environment, w = (e["CANTO"] ?? "90 1.45 2").split(separator: " ").map { Double($0)! }
-        var (body, s) = try Self.standing(seconds: 0.1)
-        _ = Self.film(body, seconds: 1.4 + 0.14 * w[2], state: &s) { _ in (0, -1, w[1]) }
-        let a = w[0] * .pi / 180
+        let w = (asks["CANTO"] ?? "").split(separator: " ").compactMap { Double($0) }
+        guard w.count == 4 else { return }
         var i = 0
-        _ = Self.film(body, seconds: w.count > 3 ? w[3] : 0.9, state: &s, each: { p in
-            let g = body.gait!.walk
-            // Where he is in the world, and from there each ankle to the left and ahead of his body.
-            print("NUMEROS q", String(format: "%2d %4.2f rumo %4.0f corpo %4.0f", i, p.speed, p.heading * 57.3, body.facing * 57.3), g.kind, g.at, String(format: "%.2f", g.rate), g.feet.map { ($0.isDown ? "X" : "-") + String(format: "%.2f", $0.done) },
-                  p.down[0] ? "E" : ".", p.down[1] ? "D" : ".", p.ankles.map { String(format: "%4.0f %4.0f %3.0f", $0.x * 100, $0.z * 100, $0.y * 100) }, String(format: "pe %4.0f %4.0f alto %.0f inclina %.0f %.0f gira %4.0f %4.0f %4.0f pressa %.0f tranco %.0f %@ desliza %.1f %.1f", body.feet!.legs[0].toward, body.feet!.legs[1].toward, p.high * 100, p.lean, p.tilt, p.hips, p.chest, p.head, body.feet!.hurry, p.jerk, p.who.replacingOccurrences(of: "mixamorig:", with: ""), p.slip[0] * 100, p.slip[1] * 100) + String(format: " ar %.1f %.1f", p.air[0] * 100, p.air[1] * 100))
-            i += 1
-        }) { _ in (sin(a), -cos(a), w[1]) }
+        _ = try Self.corner(w[0], w[1], Int(w[2]), seconds: w[3]) { self.line(i, $0, $1); i += 1 }
     }
-    func testShowsCorners() throws { try corners([(0.0, 1.45), (0, 1.9), (45, 1.45), (90, 1.45), (135, 1.45), (180, 1.45), (90, 1.9), (180, 1.9)]) }
-    func testShowsRunningCorners() throws { try corners([(0.0, 4.6), (45, 4.6), (90, 4.6), (180, 4.6)]) }
-    private func corners(_ list: [(Double, Double)]) throws {
-        for (angle, pace) in list {
-            for side in [1.0, -1] {
-                var lines: [String] = []
-                for k in 0..<8 {
-                    var (body, s) = try Self.standing(seconds: 0.1)
-                    let still = Self.film(body, seconds: 0.02, state: &s) { _ in (0, 0, 0) }[0]
-                    _ = Self.film(body, seconds: (pace > 2.5 ? 2.5 : 1.4) + 0.14 * Double(k), state: &s, runs: pace > 2.5) { _ in (0, -1, pace) }
-                    let a = angle * side * .pi / 180, film = Self.film(body, seconds: 1.5, state: &s, runs: pace > 2.5) { _ in (sin(a), -cos(a), pace) }
-                    let flight = film.filter { !$0.down[0] && !$0.down[1] }.count, real = film.filter { $0.air[0] > 0.012 && $0.air[1] > 0.012 }.count
-                    let lean = film.map { $0.lean - still.lean }.max()!, back = film.map { $0.lean - still.lean }.min()!, tilt = film.map { abs($0.tilt - still.tilt) }.max()!
-                    lines.append(String(format: "%2d/%2d %4.1f %4.1f..%3.1f %3.1f %4.1f %3.0f", flight, real, film.map(\.high).min()! * 100, back, lean, tilt, film.flatMap(\.slide).max()! * 100, film.map(\.jerk).max()!))
+    /// `GIRO="angle speed seconds"` from standing. A speed of 0.01 turns him without going.
+    func testShowsOneTurn() throws {
+        let w = (asks["GIRO"] ?? "").split(separator: " ").compactMap { Double($0) }
+        guard w.count == 3 else { return }
+        var (body, s) = try Self.standing(seconds: 0.5), i = 0
+        let a = w[0] * .pi / 180
+        _ = Self.film(body, seconds: w[2], state: &s, each: { self.line(i, body, $0); i += 1 }) { _ in (sin(a), -cos(a), w[1]) }
+    }
+    /// `CANTOS="walk"` or `"run"`: the worst of every corner in all eight moments.
+    func testShowsCorners() throws {
+        guard let what = asks["CANTOS"] else { return }
+        for (angle, pace) in what == "run" ? [(0.0, 4.6), (45, 4.6), (90, 4.6), (180, 4.6)] : [(0.0, 1.45), (0, 1.9), (45, 1.45), (90, 1.45), (135, 1.45), (180, 1.45), (90, 1.9), (180, 1.9)] {
+            for side in angle == 0 ? [1.0] : [1.0, -1] {
+                let lines = try (0..<8).map { k in
+                    let c = try Self.corner(angle * side, pace, k), film = c.film, lean = film.map { $0.lean - c.still.lean }
+                    return String(format: "%2d/%2d %4.1f %4.1f..%3.1f %3.1f %4.1f %3.0f", film.filter { !$0.down[0] && !$0.down[1] }.count, film.filter { min($0.air[0], $0.air[1]) > 0.012 }.count,
+                                  film.map(\.high).min()! * 100, lean.min()!, lean.max()!, film.map { abs($0.tilt - c.still.tilt) }.max()!, film.flatMap(\.slide).max()! * 100, film.map(\.jerk).max()!)
                 }
                 print("NUMEROS canto", Int(angle * side), pace, lines.joined(separator: " | "))
             }
