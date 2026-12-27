@@ -221,9 +221,14 @@ final class GameModel: Thumbs {
     var quality = Preferences.quality {
         didSet {
             Preferences.quality = quality
-            if let assets { screen?.choose(QualityTier(rawValue: quality) ?? QualityTier(appleFamily: Self.family(of: assets.device))) }
+            guard let assets else { return }
+            let tier = QualityTier(rawValue: quality) ?? QualityTier(appleFamily: Self.family(of: assets.device))
+            chosen = tier
+            screen?.choose(tier)
         }
     }
+    /// What he chose since the game opened, also for a picture that is made anew, as after the Temple.
+    @ObservationIgnored private var chosen: QualityTier?
     /// Where Galilee is drawn. The view owns it.
     @ObservationIgnored private weak var screen: Screen?
 
@@ -668,6 +673,7 @@ final class GameModel: Thumbs {
         let renderer = try Renderer(view: view, assets: assets) { [weak self] dt, aspect in self?.frame(dt, aspect: aspect) }
         renderer.screen.report { [weak self] in self?.measure = $0 }
         screen = renderer.screen
+        if let chosen { renderer.screen.choose(chosen) }
         return renderer
     }
 
@@ -682,7 +688,7 @@ final class GameModel: Thumbs {
         writeSave()
         seeking?.cancel()
         menuOpen = false
-        temple = TempleModel(assets, save: game.save, isVisiting: game.isVisiting, sensitivity: sensitivity, sound: sound,
+        temple = TempleModel(assets, save: game.save, isVisiting: game.isVisiting, sensitivity: sensitivity, chosen: chosen, sound: sound,
                              keep: { [weak self] in self?.keepTemple($0) ?? false }, leave: { [weak self] in self?.leaveTemple($0) })
     }
 

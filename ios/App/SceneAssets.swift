@@ -138,9 +138,10 @@ final class SceneAssets: @unchecked Sendable {
         roadPages = try field.map { try images.bytes($0.lookup, .rg8Unorm, side: $0.count) } ?? images.plain([0, 0, 0, 0])
         roadMap = try field.map { try images.bytes($0.picture, .rg8Unorm, side: $0.size) } ?? images.plain([0, 0, 0, 0])
         let ground = world.trodden(scenery)
-        meadow = Meadow(world.terrain) { p in
-            let worn = max(abs(p.x), abs(p.z)) < world.terrain.size / 2 ? ground.worn(p) : 0
-            return max(worn, world.physics.halls.reduce(0) { max($0, $1.worn(p)) }, field?.mask(p.x, p.z) ?? 0, 1.25 * (field?.yard(p.x, p.z) ?? 0))
+        // The meadow keeps this rule: naming `world` in it would keep all its lists.
+        meadow = Meadow(world.terrain) { [half = world.terrain.size / 2, halls = world.physics.halls] p in
+            let worn = max(abs(p.x), abs(p.z)) < half ? ground.worn(p) : 0
+            return max(worn, halls.reduce(0) { max($0, $1.worn(p)) }, field?.mask(p.x, p.z) ?? 0, 1.25 * (field?.yard(p.x, p.z) ?? 0))
         }
         regionHeights = try ReliefTexels.all(world.terrain, meadow).map { try images.relief($0.texels, width: $0.side, height: $0.rows) } ?? images.plain([0, 0, 0, 0])
         region = try world.galilee.flatMap { galilee in
