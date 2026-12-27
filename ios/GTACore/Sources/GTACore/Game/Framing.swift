@@ -27,6 +27,8 @@ extension GameSimulation {
         var pose = episodes?.play?.sight(aspect: wide) ?? own
         if let eye = senses.eye { pose = eye }
         shown = pose
+        // Only the arm of the camera brings the eye so near by accident. Whatever a scene shows, it means.
+        heroSeen = (pose.eye - orbitEye).size < 0.02 && missions.phase != .intro ? smoothstep(boom.x, 0.62, 0.92) : 1
         return pose
     }
 
@@ -59,6 +61,11 @@ extension GameSimulation {
             let length = (eye - head).size, u = max(0.095, hit * length - 0.055) / max(length, 0.001)
             eye = head.toward(eye, u)
         }
+        let free = (eye - head).size, since = time - boomedAt
+        boomedAt = time
+        if missions.phase == .intro || since < 0 || since > 0.5 { boom = Spring1(x: free) } else { boom.boom(allowed: free, omega: CamSpring.outward, dt: since) }
+        if boom.x < free { eye = head.toward(eye, boom.x / free) }
+        orbitEye = eye
         // Sitting, the face stays above the buttons. Near a wall the arm of the camera is short, and so is the correction.
         let length = (eye - head).size, near = smoothstep(length, 0.65, 2.82)
         let side = (trip?.mount ?? 0) * 0.21 * smoothstep(length, 0.6, 2.6)

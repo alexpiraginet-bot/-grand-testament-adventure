@@ -38,9 +38,11 @@ final class SynagogueTests: XCTestCase {
     /// With the stick alone: from the square up the steps, through the door and between the columns to the scroll.
     func testHeGoesInByTheDoorOnly() throws {
         let g = try game(), h = try XCTUnwrap(g.world.physics.halls.first), mesh = { (p: Vec2) in !g.world.physics.blocked(p.x, p.z) }
+        var nearest = 9.0
         func walk(_ from: Vec2, _ to: Vec2, _ seconds: Double) -> Vec2 {
             g.put(at: from, heading: heading(from: from, to: to))
             for _ in 0..<Int(seconds * 30) where distance(g.hero.pos, to) > 0.3 {
+                nearest = min(nearest, distance(g.hero.pos, h.at(Hall.table.x, Hall.table.z)))
                 g.yaw = heading(from: g.hero.pos, to: to)
                 var i = GameInput()
                 i.moveY = 1
@@ -57,7 +59,9 @@ final class SynagogueTests: XCTestCase {
         for (a, b) in [(h.at(-10, 2), h.at(0, 2)), (h.at(10, -4), h.at(0, -4)), (h.at(0, -out - 3), h.at(0, 0)), (h.at(4.5, out + 3), h.at(4.5, 0))] {
             XCTAssertFalse(h.contains(walk(a, b, 9)), "\(a) \(b)")
         }
-        XCTAssertGreaterThan(distance(walk(h.at(0, -1.2), h.at(0, -5.5), 6), h.at(0, -5.5)), 0.5)
+        nearest = 9
+        XCTAssertLessThan(distance(walk(h.at(0, -1.2), h.at(0, -5.5), 9), h.at(0, -5.5)), 0.5, "he goes round the table")
+        XCTAssertGreaterThan(nearest, 0.6, "and never through it")
         // Out again and down the steps.
         XCTAssertLessThan(distance(walk(h.at(0, 3), h.at(0.4, out + 6), 15), h.at(0.4, out + 6)), 0.5)
         XCTAssertEqual(g.motion.y, g.world.floor(g.hero.pos.x, g.hero.pos.z), accuracy: 0.02)

@@ -2095,6 +2095,7 @@ static MeadowVaryings planted(uint id, float4 plant, constant Planted &m, consta
     at += (out3 * (lean * k + hang * k * k * 0.85) + float3(0, k - hang * k * k * 0.72, 0)) * tall;
     // The wind takes the whole plant by its height over the ground.
     float high = at.y - plant.y, whole = m.body.y * size + tall;
+    at += float3(wind.x, 0, wind.y) * high * high / max(whole, 0.05f);
     if (blooms) {
         // A blossom at the end of its stem: three petals around a point, some a little further down.
         float down = hash(seed + float(piece) * 1.37), angle = 6.2832 * hash(seed.yx + float(piece) * 2.11);
@@ -2281,6 +2282,9 @@ fragment float4 lakeFragment(LakeVaryings in [[stage_in]], constant Frame &f [[b
     float lace = smoothstep(-0.13, 0.94, sin(swash * 113 - t * 1.53 + cloud * 3));
     float foam = smoothstep(-0.006, 0.012, swash) * (1 - smoothstep(0.019, 0.087, swash)) * (lace + 0.26)
                * smoothstep(0.26, 0.66, detail.a + grain.y * 0.37 + b.x * 0.18);
+    // The beach falls one metre in sixty: foam that is white to the last drop would end on it in a straight line metres long. It thins out
+    // before that, in tongues as wide as a step.
+    if (foam > 0.001) foam *= smoothstep(0.0, 0.008, depth - 0.021 * (noise(p * 1.3 + 4.2) * 0.62 + noise(p * 4.7 - t * 0.06) * 0.38));
     float trail = saturate(froth * 0.31 * smoothstep(0.0, 0.054, depth) + foam * 0.58 + caps * 0.8);
     float lens = (1 - smoothstep(0.01, 0.13, abs(a.y + b.x + grain.y * 0.33))) * (1 - smoothstep(0.13, 1.4, depth)) * 0.28 * (1 - distant);
     float breeze = noise(p * float2(0.011, 0.023) + t * 0.021) * 0.6 + noise(p * 0.057 - t * 0.043) * 0.4 - 0.5;
@@ -2606,12 +2610,13 @@ fragment float4 meterFragment(ScreenVaryings in [[stage_in]], constant float4 &p
     float sum = 0, all = 0;
     for (int i = 0; i < 96; i++) {
         float r = sqrt((float(i) + 0.5f) / 96.0f), a = float(i) * 2.3999632f, w = 1.0f - 0.6f * r;
-        sum += log2(max(luminance(scene.sample(clampSampler, float2(0.5f) + float2(cos(a), sin(a)) * (0.48f * r)).rgb), 0.0005f)) * w;
+        sum += log2(clamp(luminance(scene.sample(clampSampler, float2(0.5f) + float2(cos(a), sin(a)) * (0.48f * r)).rgb), 0.0005f, 4096.0f)) * w;
         all += w;
     }
     float now = sum / all, was = before.sample(clampSampler, float2(0.5f)).x;
-    // Exactly 0 is an eye that has not seen anything yet.
-    return float4(was == 0 ? now : mix(was, now, now < was ? pace.x : pace.y), 0, 0, 1);
+    // An eye that has just opened knows nothing yet: what the memory held before may be no number at all, and that would stay for ever.
+    if (pace.x >= 1.0f) return float4(now, 0, 0, 1);
+    return float4(mix(was, now, now < was ? pace.x : pace.y), 0, 0, 1);
 }
 
 /// ACES fit used by three.js, then the sRGB curve: the targets here are plain 8-bit.

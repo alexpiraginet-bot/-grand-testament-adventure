@@ -30,11 +30,17 @@ import SwiftUI
         /// Films somebody who walks near by: how far to his right and before him the camera goes along, and which of them, the nearest being 0. `figura` takes only
         /// people of that figure.
         var gente: [Double]?
+        /// The number of the one that `gente` looks for.
+        var quem: Int?
         var figura: String?
         /// Films somebody of a mission who walks, with the places of `gente`: a part of his name, or "" for the nearest.
         var cena: String?
         /// Takes only people who walk in this manner.
         var jeito: String?
+        /// Only who carries a basket.
+        var cesto: Bool?
+        /// The camera of `gente` stands before him and comes nearer, from so many metres to so many within so many seconds, and he stays as large in the picture.
+        var chega: [Double]?
         /// Leaves the others in the picture.
         var multidao: Bool?
         /// With `presa`: in his own axes when the pictures begin, to his right and before him.
@@ -84,7 +90,7 @@ import SwiftUI
         let renderer: AnyObject = try model.temple != nil ? model.temple!.renderer(in: view) : model.renderer(in: view)
         if model.stage == .start { model.begin() }
         if shot.peso == false { model.game?.hasWeight = false }
-        var filmed = 0.0, pressed = -1
+        var filmed = 0.0, pressed = -1, seeks = false
         if let marks = shot.camera, let world = model.game?.world {
             // The heights are over the ground of the marks, so that the way between them stays smooth.
             let isHeld = shot.presa == true
@@ -123,38 +129,68 @@ import SwiftUI
                 return CameraPose(eye: Point3(x: x, y: r.y + 1.25, z: z), target: Point3(x: r.pos.x, y: r.y + 0.9, z: r.pos.z), fov: 34)
             }
         } else if let side = shot.gente, let game = model.game {
-            var chosen: Resident?, heading = 0.0
+            var chosen: Resident?, heading = 0.0, aside = side[0], refused = [0, 0]
+            let from = Preview.clock + (shot.segundos ?? 1) - 1
+            seeks = true
             model.film = { game in
-                if chosen == nil, let people = game.people {
+                // A second before the film begins, so that he goes on as whoever is seen from there.
+                if chosen == nil, Preview.clock > from, let people = game.people {
                     func range(_ a: Vec2, _ b: Vec2) -> Double { hypot(a.x - b.x, a.z - b.z) }
                     let drawn = Set(people.drawn.filter { shot.figura == nil || $0.figure == shot.figura }.map(\.id)), here = Vec2(game.hero.pos.x, game.hero.pos.z)
                     var walking = [(range: Double, who: Resident)]()
-                    for r in people.crowd.near where drawn.contains(r.id) && r.speed > (shot.jeito == "old" ? 0.2 : 0.4) && r.walks {
+                    for r in people.crowd.near where drawn.contains(r.id) && r.speed > (shot.jeito == "old" ? 0.3 : 0.7) && r.walks {
+                        if let id = shot.quem, id != r.id { continue }
                         if let kind = shot.jeito, kind != Manner.fitting(r).rawValue { continue }
+                        if shot.cesto == true, cargo(for: r) == nil { continue }
+                        if shot.chega != nil, range(r.pos, here) < 11.5 { continue }
                         // Nobody and no wall between the camera and him, now and for the next steps.
                         let s = sin(r.heading), c = cos(r.heading)
-                        func isClear(_ later: Double) -> Bool {
-                            let at = Vec2(r.pos.x + s * later, r.pos.z - c * later), eye = Vec2(at.x + c * side[0] + s * side[1], at.z + s * side[0] - c * side[1])
-                            let wall = game.world.physics.ray(Point3(eye, y: r.y + 1.25), Point3(at, y: r.y + 0.9), radius: 0.2) < 1
-                            if wall { return false }
+                        func isClear(_ later: Double, _ hand: Double) -> Bool {
+                            let at = Vec2(r.pos.x + s * later, r.pos.z - c * later), eye = Vec2(at.x + c * hand + s * side[1], at.z + s * hand - c * side[1])
+                            let a = Point3(eye, y: r.y + 1.25), b = Point3(at, y: r.y + 0.9)
+                            if min(game.world.physics.ray(a, b, radius: 0.12), game.world.physics.ray(b, a, radius: 0.12)) < 1 { return false }
                             for o in people.crowd.near where o.id != r.id && shot.multidao == true {
                                 let dx = at.x - eye.x, dz = at.z - eye.z, t = max(0, min(1.3, ((o.pos.x - eye.x) * dx + (o.pos.z - eye.z) * dz) / (dx * dx + dz * dz)))
                                 if hypot(o.pos.x - eye.x - dx * t, o.pos.z - eye.z - dz * t) < 1.1 { return false }
                             }
                             return true
                         }
-                        if isClear(0), isClear(0.7), isClear(1.4) { walking.append((range(r.pos, here), r)) }
+                        // His way goes straight on for as long as the film lasts.
+                        let long = r.speed * (Double((shot.quadros ?? 1) - 1) * (shot.intervalo ?? 0.5) + 1) + 1.2
+                        guard r.route.contains(where: { q in let d = range(q, r.pos); return d > long && ((q.x - r.pos.x) * s - (q.z - r.pos.z) * c) / d > 0.985 }) else { refused[0] += 1; continue }
+                        if let way = shot.chega {
+                            let sees = stride(from: 0.0, through: way[2], by: way[2] / 5).allSatisfy { t in
+                                let far = way[0] + (way[1] - way[0]) * t / way[2], g = r.speed * (t + 1), x = r.pos.x + s * (g + far) + c * 0.25 * far, z = r.pos.z - c * (g + far) + s * 0.25 * far
+                                let a = Point3(x: x, y: r.y + 1.3 + 0.12 * far, z: z), b = Point3(x: r.pos.x + s * g, y: r.y + 0.6, z: r.pos.z - c * g)
+                                return min(game.world.physics.ray(a, b, radius: 0.15), game.world.physics.ray(b, a, radius: 0.15)) >= 1
+                            }
+                            if !sees { refused[1] += 1; continue }
+                        }
+                        // From his other side, where a wall is on this one.
+                        guard let hand = [side[0], -side[0]].first(where: { hand in stride(from: 0, through: long, by: 0.35).allSatisfy { isClear($0, hand) } }) else { refused[1] += 1; continue }
+                        walking.append((range(r.pos, here) + (hand == side[0] ? 0 : 0.001), r))
+                        if walking.count == 1 || range(r.pos, here) < walking.dropLast().map(\.range).min()! { aside = hand }
                     }
                     walking.sort { $0.range < $1.range }
                     let index = side.count > 2 ? Int(side[2]) : 0
                     chosen = index < walking.count ? walking[index].who : nil
                     heading = chosen?.heading ?? 0
                     if shot.multidao != true { people.alone = chosen?.id }
-                    if Preview.draws { say(chosen.map { "gente: \($0.id), jeito \(Manner.fitting($0)), \(String(format: "%.2f m/s, em %.1f %.1f", $0.speed, $0.pos.x, $0.pos.z))" } ?? "ninguém anda aqui") }
+                    if chosen != nil { seeks = false }
+                    if Preview.draws || chosen != nil { say(chosen.map { "gente: \($0.id), jeito \(Manner.fitting($0)), \(String(format: "%.2f m/s, em %.1f %.1f", $0.speed, $0.pos.x, $0.pos.z))" } ?? "ninguém anda aqui: \(refused[0]) sem caminho reto, \(refused[1]) atrás de um muro") }
                 }
                 guard let r = chosen else { return nil }
-                let s = sin(heading), c = cos(heading), x = r.pos.x + c * side[0] + s * side[1], z = r.pos.z + s * side[0] - c * side[1]
-                return CameraPose(eye: Point3(x: x, y: r.y + (side.count > 3 ? side[3] + 0.1 : 1.25), z: z), target: Point3(x: r.pos.x, y: r.y + (side.count > 3 ? side[3] : 0.9), z: r.pos.z), fov: 34)
+                let s = sin(heading), c = cos(heading)
+                if let way = shot.chega {
+                    let far = way[0] + (way[1] - way[0]) * max(0, min(1, filmed / way[2])), x = r.pos.x + c * 0.25 * far + s * far, z = r.pos.z + s * 0.25 * far - c * far
+                    let pose = CameraPose(eye: Point3(x: x, y: r.y + 1.3 + 0.12 * far, z: z), target: Point3(x: r.pos.x, y: r.y + 0.9, z: r.pos.z), fov: 2 * atan(1.15 / (1.03 * far)) * 180 / .pi)
+                    game.filmed(from: pose)
+                    return pose
+                }
+                let x = r.pos.x + c * aside + s * side[1], z = r.pos.z + s * aside - c * side[1]
+                let pose = CameraPose(eye: Point3(x: x, y: r.y + (side.count > 3 ? side[3] + 0.1 : 1.25), z: z), target: Point3(x: r.pos.x, y: r.y + (side.count > 3 ? side[3] : 0.9), z: r.pos.z), fov: 34)
+                game.filmed(from: pose)
+                return pose
             }
             _ = game
         }
@@ -178,9 +214,16 @@ import SwiftUI
                 view.delegate?.draw(in: view)
             }
         }
+        // Nobody may go by just then: the street lives on, undrawn, until somebody does.
+        let sought = seeks
+        for _ in 0..<5400 where seeks {
+            Preview.clock += 1.0 / 30
+            Preview.draws = false
+            view.delegate?.draw(in: view)
+        }
         for k in 0..<frames {
             filmed = k == 0 ? 0 : Double(k - 1) * (shot.intervalo ?? 0.5)
-            run(k, k == 0 ? shot.segundos ?? 1 : shot.intervalo ?? 0.5)
+            run(k, k == 0 ? sought ? 1 : shot.segundos ?? 1 : shot.intervalo ?? 0.5)
             let picture = view.currentDrawable!.texture as! SoftPicture
             try picture.bytes.write(to: URL(fileURLWithPath: out + "/" + shot.nome + (frames > 1 ? "-\(k)" : "") + ".bgra"))
             if let game = model.game {

@@ -453,11 +453,16 @@ final class TextureLoader {
     }
 
     func finish() throws {
-        guard let commands = queue.makeCommandBuffer(), let blit = commands.makeBlitCommandEncoder() else { throw LoadError("O Metal não preparou as texturas.") }
-        for t in pending { blit.generateMipmaps(for: t) }
-        blit.endEncoding()
-        commands.commit()
-        commands.waitUntilCompleted()
-        if let error = commands.error { throw error }
+        // iOS refuses this work while the app is behind another one or the screen is locked. Then it is asked again, for as long as it takes.
+        for attempt in 0... {
+            guard let commands = queue.makeCommandBuffer(), let blit = commands.makeBlitCommandEncoder() else { throw LoadError("O Metal não preparou as texturas.") }
+            for t in pending { blit.generateMipmaps(for: t) }
+            blit.endEncoding()
+            commands.commit()
+            commands.waitUntilCompleted()
+            guard let error = commands.error else { return }
+            guard (error as? MTLCommandBufferError)?.code == .notPermitted, attempt < 1200 else { throw error }
+            Thread.sleep(forTimeInterval: 0.5)
+        }
     }
 }

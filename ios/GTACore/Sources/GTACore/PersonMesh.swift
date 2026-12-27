@@ -162,7 +162,7 @@ public struct PersonSurface: Sendable {
 
 public extension PersonSurface {
     /// Where the four matrices of the cloth below the knees are in the shader's array, after the 31 joints and what `personVertex` reads.
-    public static let hem = 36
+    static let hem = 36
     /// The joints of the long tunic whose lower half goes to them, in the same order.
     static let skirt: [UInt16] = [17, 18, 29, 30]
 

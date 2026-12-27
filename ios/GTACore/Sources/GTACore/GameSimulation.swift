@@ -151,6 +151,11 @@ public final class GameSimulation {
     var lookIdle = 9.0
     /// Metres that the camera stays farther behind him than on a quiet walk alone.
     var roomBehind = 0.0
+    /// The arm of the camera: in at once before a wall, out again without a jump. `orbitEye` is where it alone would have the eye.
+    var boom = Spring1(x: 0), boomedAt = -1.0, orbitEye = Point3(x: 0, y: 0, z: 0)
+    /// How much of him the picture shows. With a wall at his back the eye is so near that he would fill it, and then he leaves it.
+    public internal(set) var heroSeen = 1.0
+    var rounding = Rounding()
     /// The button of the jump offered the water on this side.
     var offeredSide = 0.0
     /// The region, the way back, the teaching and the reading. Tests of the bare world have none.
@@ -321,7 +326,9 @@ public final class GameSimulation {
         if resumed { missions = MissionState(restoring: world.episode, goals: world.goals, missionsDone: progress.missionsDone) }
         let start = WorldMeta.point(world.terrain.meta.points.start), beach = WorldMeta.point(world.terrain.meta.points.beach)
         hero.pos = start
-        hero.heading = heading(from: start, to: beach)
+        // He looks down the street that leads there. Straight towards the beach stands a house.
+        let ahead = Journey.route(world.routes, player: start, goal: world.goals.first?.at ?? beach).first { distance($0, start) > 12 }
+        hero.heading = heading(from: start, to: ahead ?? beach)
         if let place = save.current, place.episode == world.episode.id, place.mission == missions.mission, resumed || place.mission == 0,
            canStand(place.pos) {
             hero.pos = place.pos

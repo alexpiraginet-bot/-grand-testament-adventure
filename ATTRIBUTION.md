@@ -141,6 +141,8 @@ As gravações modernas ajudam a ambientar o jogo. Os manifestos documentam os r
 
 A abertura usa uma ilustração conceitual criada para Grand Testament Adventure com geração de
 imagens da OpenAI. O símbolo do barco e as seis imagens da bolsa são trabalhos do projeto.
+O ícone do app para iPhone foi gerado com IA no Higgsfield (geração `942d6f02-0dd6-4ca9-a2d2-c7e2acfef07e`), recortado e
+reduzido para 1024×1024 pelo projeto: `ios/App/Assets.xcassets/AppIcon.appiconset/icone-1024.png`.
 O [manifesto da interface](docs/ui-r16.json) identifica a origem, os arquivos e o método de renderização.
 Os [termos de uso da OpenAI](https://openai.com/policies/terms-of-use/) constam dos registros de
 produção das imagens de referência e da capa. Os [limites das licenças](LICENSE-DATA.md)

@@ -35,12 +35,14 @@ private let bare: [String: (limb: Float, face: Float)] = [
     "tecela": (0.13, 0.205), "escriba": (0.095, 0.197), "viajante": (0.065, 0.146), "hortela": (0.21, 0.256), "anciao": (0.036, 0.187),
 ]
 /// None of them near the colour of skin, which made somebody look undressed from afar.
-let forMen = [0xDDD0B4, 0x8C8071, 0x9AA388, 0xA8584A, 0x8797A3, 0xCDBF9F, 0x7D7A56, 0xC9AC58].map { linearColor(UInt32($0)) }
-let forWomen = [0xB5635C, 0xA0B5BD, 0xDCB75E, 0x9C8F7F, 0xAEBA95, 0xE0D2B4, 0xB08E9C, 0xA0A375].map { linearColor(UInt32($0)) }
+/// Mostly wool as the sheep gives it, greys and browns, worn and dusty: a dye cost more than the cloth. Of eight, one wears woad and
+/// one madder, both faded.
+let forMen = [0xB9AC93, 0x70675C, 0x7B7C6A, 0x7A464B, 0x51677A, 0x9D917B, 0x5E5748, 0x8E7D58].map { linearColor(UInt32($0)) }
+let forWomen = [0x8A5358, 0x6F8592, 0xA28C5E, 0x786F62, 0x7E8770, 0xBBAE93, 0x7F6A72, 0x77775E].map { linearColor(UInt32($0)) }
 /// The shepherd wears a sheepskin, and nobody dyes that: his wool has the colours of the flock.
 let fleeces = [0xDDD0B4, 0xA98F6E, 0x8A7660, 0xCDBF9F, 0xB9A58A, 0xE0D2B4, 0x9A8468, 0xC7B48F].map { linearColor(UInt32($0)) }
 /// No weld yellow here: over the head it looked like fair hair.
-private let scarves = [0xE2D5B8, 0x8F4C3E, 0x7F8C63, 0x7C93A6, 0xD9C6A0, 0x8E6F55].map { linearColor(UInt32($0)) }
+private let scarves = [0xCDC2A8, 0x7B473B, 0x6B755B, 0x647A8D, 0xBDAC8B, 0x78614E].map { linearColor(UInt32($0)) }
 /// Madder, woad and walnut, for the bands.
 private let bands = [0x6E2F2A, 0x34465E, 0x4E3524].map { linearColor(UInt32($0)) }
 

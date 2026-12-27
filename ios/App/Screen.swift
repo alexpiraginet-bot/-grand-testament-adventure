@@ -224,10 +224,13 @@ struct PipelineMaker {
 
     private final class Timing: @unchecked Sendable {
         private let lock = NSLock()
-        private var gpu = 0.0, frames = 0, since = CACurrentMediaTime()
-        func add(_ seconds: Double) -> (Double, Double)? {
+        private var gpu = 0.0, frames = 0, since = CACurrentMediaTime(), told: String?
+        /// The last fault that the graphics processor told, if it ever told one.
+        var fault: String? { lock.lock(); defer { lock.unlock() }; return told }
+        func add(_ seconds: Double, _ error: Error?) -> (Double, Double)? {
             lock.lock()
             defer { lock.unlock() }
+            if let error { told = error.localizedDescription }
             gpu += seconds
             frames += 1
             let now = CACurrentMediaTime()
@@ -301,12 +304,12 @@ struct PipelineMaker {
 
     func resized() { targets = nil }
 
-    /// With `-medir`, tells the pace of the last second.
+    /// Tells the pace of the last second, once a second.
     func report(_ show: @escaping (String) -> Void) {
-        guard Diagnostics.measures else { return }
         onMeasure = { [weak self] gpu, fps in
             guard let self else { return }
-            show(String(format: "%.0f FPS · GPU %.1f ms · %d×%d · %@", fps, gpu, self.renderSize.width, self.renderSize.height, String(describing: self.settings.tier)))
+            let line = String(format: "%.0f FPS · GPU %.1f ms · %d×%d · %@", fps, gpu, self.renderSize.width, self.renderSize.height, String(describing: self.settings.tier))
+            show([line, Phone.state, self.timing.fault.map { "GPU: " + $0 }].compactMap { $0 }.joined(separator: "\n"))
         }
     }
 
@@ -388,7 +391,7 @@ struct PipelineMaker {
         gate.wait()
         let measure = onMeasure
         commands.addCompletedHandler { [gate, timing] done in
-            if let (gpu, fps) = timing.add(done.gpuEndTime - done.gpuStartTime), let measure { DispatchQueue.main.async { measure(gpu, fps) } }
+            if let (gpu, fps) = timing.add(done.gpuEndTime - done.gpuStartTime, done.error), let measure { DispatchQueue.main.async { measure(gpu, fps) } }
             gate.signal()
         }
         index = (index + 1) % Self.inFlight

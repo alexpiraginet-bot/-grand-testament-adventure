@@ -1,4 +1,7 @@
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
 
 @main
 struct GrandTestamentApp: App {
@@ -9,7 +12,14 @@ struct GrandTestamentApp: App {
         WindowGroup {
             RootView(model: model)
                 .persistentSystemOverlays(.hidden)
+                // A thumb that starts at the rim walks or looks round. Leaving the game takes a second swipe.
+                .defersSystemGestures(on: .all)
                 .statusBarHidden()
+                .onChange(of: model.staysAwake, initial: true) { _, awake in
+                    #if canImport(UIKit)
+                    UIApplication.shared.isIdleTimerDisabled = awake
+                    #endif
+                }
                 .onChange(of: scenePhase) { _, phase in if phase == .active { model.returning() } else { model.leaving() } }
         }
     }

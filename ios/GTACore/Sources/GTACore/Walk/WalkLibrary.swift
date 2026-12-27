@@ -244,6 +244,9 @@ public struct Stride: Sendable {
         phase -= floor(phase)
     }
 
+    /// He goes on from another moment of his stride.
+    mutating func goOn(at p: Double) { phase = p - floor(p) }
+
     /// The body in the middle of all that moves: how somebody of that manner holds himself while he walks.
     public var middle: WalkPose { WalkPose { Double(curves[$0].mean) } }
 

@@ -60,7 +60,7 @@ struct MenuView: View {
                 Button { model.page = page } label: {
                     VStack(spacing: 3) {
                         Image(systemName: page.symbol).font(.body)
-                        Text(page.rawValue).font(.caption2.weight(.semibold))
+                        Text(page.rawValue).font(.caption2.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
                     }
                     .frame(maxWidth: .infinity, minHeight: 50)
                     .foregroundStyle(chosen ? Theme.onAction : Theme.secondary)
@@ -70,6 +70,8 @@ struct MenuView: View {
                 .accessibilityIdentifier("aba-\(page.rawValue)")
             }
         }
+        // Six names share one row. The pages above them scroll and keep the large text.
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .padding(6)
         .frame(maxWidth: 620)
         .background(Theme.raised, in: RoundedRectangle(cornerRadius: 16))
@@ -338,10 +340,22 @@ private struct SettingsPage: View {
                 .pickerStyle(.menu).tint(Theme.action)
                 Text("Vale na próxima vez que o jogo abrir. A automática escolhe pelo processador do aparelho.").font(.footnote).foregroundStyle(Theme.muted)
             }
+            #if !LOJA || TESTE
+            Panel {
+                Toggle("Mostrar medidas", isOn: $model.showsMeasures).tint(Theme.action).accessibilityIdentifier("medidas")
+                Text("Para testes: quadros por segundo, tempo da placa, memória livre e calor, no pé da tela do jogo.").font(.footnote).foregroundStyle(Theme.muted)
+            }
+            #endif
+            Panel {
+                Text("Ajuda e contato").font(.headline).foregroundStyle(Theme.ink)
+                Text("Dúvida, problema ou sugestão? Escreva para a gente.").font(.footnote)
+                if let url = URL(string: "mailto:" + Support.mail) { Link(Support.mail, destination: url).tint(Theme.action).accessibilityIdentifier("contato") }
+            }
             Panel {
                 Text("Privacidade").font(.headline).foregroundStyle(Theme.ink)
                 Text("O jogo não coleta dados, não usa a internet e não tem anúncios nem rastreadores. O progresso e os ajustes ficam neste aparelho e, se você faz backup do iPhone, também na sua cópia de segurança. Se você apagar o jogo, eles saem do aparelho junto.")
                     .font(.footnote).accessibilityIdentifier("privacidade")
+                if let url = Support.privacyPolicy { Link("Política de privacidade", destination: url).tint(Theme.action).accessibilityIdentifier("politica") }
             }
             Button(showsCredits ? "Fechar créditos" : "Créditos e licenças") { showsCredits.toggle() }
                 .buttonStyle(SecondaryButton()).accessibilityIdentifier("creditos")

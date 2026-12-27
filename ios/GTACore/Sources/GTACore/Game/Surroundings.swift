@@ -14,6 +14,9 @@ extension GameSimulation {
         return picture
     }
 
+    /// A film is seen by another camera than his: people are drawn, and walk, as is right for whoever sees them from there.
+    public func filmed(from pose: CameraPose) { shown = pose }
+
     /// People first, so that the objects meet them where they are now.
     func live(_ dt: Double, _ input: GameInput, _ playing: Bool) {
         let onBoard = ride?.isActive == true, isRiding = animals?.trip.isActive == true

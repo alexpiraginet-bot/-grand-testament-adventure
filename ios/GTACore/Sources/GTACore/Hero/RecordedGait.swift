@@ -46,11 +46,10 @@ final class RecordedGait {
     /// Water over his soles, and 0…1 how much it asks of his legs and arms.
     private var deep = 0.0, wade = 0.0
     /// The turns of the parts, the pelvis and the ankles in the axes of the recordings: as they are shown, a moment ago, and those of the recording.
-    struct Moment { var body: WalkFit.Body, feet: [Triple] }
-    private(set) var shown: Moment
-    private var last, plain, soon: Moment, seconds = 1 / 60.0
+    private(set) var shown: WalkMoment
+    private var last, plain, soon: WalkMoment, seconds = 1 / 60.0
     /// What the seams between two recordings left over, on its way to nothing.
-    private var turnsOff: [Settling], pelvisOff = Settling(), feetOff = [Settling(), Settling()]
+    private var seam: Seam
     private var pose = WalkPose()
     /// The turns with the run and all that is his own.
     private var turns: [Rotation3], pelvis = Triple()
@@ -142,9 +141,9 @@ final class RecordedGait {
         fingers = links
         open = KeptTurns(links.map(\.0))
         seat = hips.position
-        let still = Moment(body: fit.body(pose), feet: [Triple(), Triple()])
+        let still = WalkMoment(body: fit.body(pose), feet: [Triple(), Triple()])
         (shown, last, plain, soon) = (still, still, still, still)
-        turnsOff = [Settling](repeating: Settling(), count: pose.turns.count)
+        seam = Seam(parts: pose.turns.count)
         turns = still.body.turns.map { Rotation3(part: $0) }
     }
 
@@ -174,14 +173,13 @@ final class RecordedGait {
         walk.begin(left: left, done: done, speed: 0.8, leg: fit.leg)
         (fresh, brakes, pace) = (1, 0, 0)
         // Until now he stood, and what he wore of the walk before is gone.
-        for i in turnsOff.indices { turnsOff[i] = Settling() }
-        (pelvisOff, feetOff) = (Settling(), [Settling(), Settling()])
+        seam.clear()
         read(0, 0.8, into: &shown)
         last = shown
     }
 
     /// The recorded body `ahead` seconds from now on his bones, with his own way to hold himself.
-    private func read(_ ahead: Double, _ speed: Double, into moment: inout Moment) {
+    private func read(_ ahead: Double, _ speed: Double, into moment: inout WalkMoment) {
         walk.sample(ahead: ahead, into: &pose)
         fit.put(pose, into: &moment.body)
         // A sole that carries has its ankle lower than the joint of who stands in the mesh. The hips come down with it, or both legs would be straight all the way.
@@ -205,25 +203,13 @@ final class RecordedGait {
         let step = 1 / MotionLibrary.rate
         read(0, speed, into: &plain)
         read(step, speed, into: &soon)
-        for i in turnsOff.indices {
-            let now = Rotation3(part: shown.body.turns[i]), there = Rotation3(part: plain.body.turns[i])
-            let was = (now * Rotation3(part: last.body.turns[i]).inverse).spin / seconds, will = (Rotation3(part: soon.body.turns[i]) * there.inverse).spin / step * walk.rate
-            turnsOff[i] = Settling((now * there.inverse).spin, was - will)
-        }
-        pelvisOff = Settling(shown.body.pelvis - plain.body.pelvis, (shown.body.pelvis - last.body.pelvis) / seconds - (soon.body.pelvis - plain.body.pelvis) / step * walk.rate)
-        for i in 0..<2 { feetOff[i] = Settling(shown.feet[i] - plain.feet[i], (shown.feet[i] - last.feet[i]) / seconds - (soon.feet[i] - plain.feet[i]) / step * walk.rate) }
+        seam.hide(shown, last, seconds, plain, soon, step, rate: walk.rate)
     }
 
     private func settle(_ dt: Double, _ speed: Double) {
         if dt > 0 { swap(&shown, &last); seconds = dt }
         read(0, speed, into: &shown)
-        for i in turnsOff.indices {
-            turnsOff[i].fade(dt)
-            shown.body.turns[i] = times(Rotation3(spin: turnsOff[i].off).part, shown.body.turns[i])
-        }
-        pelvisOff.fade(dt)
-        shown.body.pelvis += pelvisOff.off
-        for i in 0..<2 { feetOff[i].fade(dt, half: 0.09); shown.feet[i] += feetOff[i].off }
+        seam.cover(&shown, dt)
         for i in turns.indices { turns[i] = Rotation3(part: shown.body.turns[i]) }
         pelvis = shown.body.pelvis
         // The toes that came down after the heel do not rise again, whatever the recording behind a seam does.
@@ -390,33 +376,6 @@ final class RecordedGait {
         let grip = mix(bearing == .command ? 0.34 : 0.22, 0.85, run) * weight
         for (joint, curl) in fingers { joint.turn = Rotation3.aroundX(curl * grip) * joint.turn }
         rig.root.refresh()
-    }
-}
-
-/// Something that is off by so much, with a speed, and comes to rest softly: a spring that never swings over.
-private struct Settling {
-    var off = Triple(), speed = Triple()
-    init() {}
-    init(_ off: Triple, _ speed: Triple) { (self.off, self.speed) = (off, speed) }
-    /// Half of it is gone after 0.13 s.
-    mutating func fade(_ dt: Double, half: Double = 0.13) {
-        let y = 2 * 0.6931 / half, j = speed + off * y, e = exp(-y * dt)
-        off = (off + j * dt) * e
-        speed = (speed - j * y * dt) * e
-    }
-}
-
-private extension Rotation3 {
-    init(part q: SIMD4<Double>) { self.init(x: q.x, y: q.y, z: q.z, w: q.w) }
-    var part: SIMD4<Double> { SIMD4(x, y, z, w) }
-    /// The axis times the angle.
-    init(spin v: Triple) {
-        let a = v.length, s = a > 1e-9 ? sin(a / 2) / a : 0.5
-        self.init(x: v.x * s, y: v.y * s, z: v.z * s, w: cos(a / 2))
-    }
-    var spin: Triple {
-        let v = w < 0 ? Triple(-x, -y, -z) : Triple(x, y, z), s = v.length
-        return v * (s > 1e-9 ? 2 * atan2(s, abs(w)) / s : 2)
     }
 }
 

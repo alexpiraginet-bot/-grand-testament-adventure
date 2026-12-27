@@ -2121,6 +2121,21 @@ frente do peito, o quadril balança menos que na gravação (2,5 contra 3,6 cm),
 
 **Verificação neste PC:** 122 classes, 646 aprovados, nenhum reprovado; tipos do app sem erro. **Limites:** imagens da prévia neste PC. Em iPhone físico, **sem medição**. Horas e tokens: **sem medição**.
 
+## 24/12/2026, 14h00 · iPhone em Swift: nova versão estável `2d48795`, aprovada no Mac do GitHub (Claude, ramo `claude/ios-nativo-swift-250a68`)
+
+**Resultado:** execução 51624494262, concluída com sucesso (Xcode 26.6): 122 classes, 591 testes aprovados, nenhum reprovado, 71 pulados, quase todos por falta dos corpos privados; 4 testes de toque aprovados
+no simulador; app para iPhone montado sem assinatura, 165 MB sem os personagens privados. Substitui `a529ffb` como versão estável.
+
+**Tentativas antes dela, as duas por defeito nos testes e não no jogo:**
+
+- `f5e94a1`: o teste novo do canto da banca exigia o corpo privado do André e falharia sem a pasta privada. Visto na cópia limpa neste PC; agora é pulado quando o corpo não existe.
+- `8052782` (execução 51616812348, reprovada): o compilador do Mac desistiu de uma expressão longa em `StubbornPlayer.swift`, que passava no Linux. Virou um laço simples; a busca por outras lentas não achou nenhuma nova.
+
+**O que ela traz:** a primeira versão do andar de gravações contínuas, a saia de linho e as missões revisadas. **Não traz:** a segunda versão do andar, a corrida de gravações, o manto e o cabelo novos.
+
+**Limites:** o simulador público roda sem Jesus e sem os quatro, que são privados. Em iPhone físico, **sem medição**: ninguém instalou o jogo num aparelho ainda. Horas e tokens: **sem medição**.
+
+
 ## 24/12/2026 · iPhone em Swift: andar como gente, parte 1, gravações contínuas no lugar da passada média (Claude, ramo `claude/ios-movimento`)
 
 **Por quê:** Alex reprovou três vezes o andar e o correr ("não tá muito natural"). A referência é um vídeo dele, de 22 segundos. A causa estava no código: as gravações viravam uma
@@ -2281,6 +2296,41 @@ costas e de frente, a parada, os quatro na rua e a saída da água ao lado do v�
 
 **Em iPhone físico:** sem medição, e o aplicativo ainda não foi compilado no Xcode com esta mudança. **Horas e tokens:** sem medição.
 
+## 27/12/2026 · iPhone em Swift: andar como gente, parte 5, as pessoas da rua (Claude, ramo `claude/ios-movimento`)
+
+**O que mudou:**
+
+- **Gente gravada na rua:** quem está a menos de 11 metros de Jesus anda agora com gravações contínuas de pessoas reais, como Jesus e os quatro. Antes todos repetiam uma média lisa do passo.
+- **Cada um do seu jeito:** a gravação muda com a idade, o ânimo e a carga. O velho arrasta passos curtos, o apressado pisa largo com os braços soltos, o homem pesado balança o corpo, e quem leva cesto quase não mexe as mãos.
+- **Ninguém marcha junto:** vizinhos que caem no mesmo passo mudam um pouco o ritmo até se desencontrarem. Dois vizinhos no mesmo passo eram 23,5 por cento dos momentos medidos sem esse ajuste, e agora são 9,2.
+- **O pé fica onde pisou:** metade dos passos escorrega menos de 1,6 centímetro. Antes eram 4,8.
+- **A troca aos 11 metros não aparece:** quem chega perto passa para a gravação aos poucos, com o mesmo pé no chão. Depois de 12,5 metros volta ao passo simples de antes.
+
+**Números, antes e depois (rua inteira, pessoas a menos de 11 m):**
+
+- Escorregão por passo: mediana de 4,77 para 1,60 cm; nove em cada dez passos abaixo de 8,95, agora 3,24; pior passo 16,3, agora 6,7.
+- Giro dos ombros contra o quadril: de 5 a 20 graus, agora de 20 a 26. Um passo passou a ser diferente do outro.
+- Custo por quadro neste PC, com cerca de 10 pessoas perto: média de 0,269 para 0,249 ms, pior quadro de 2,34 para 1,19 ms.
+
+**Tentativas rejeitadas:**
+
+- Algumas gravações tinham um pé que saltava de lugar perto dos cantos da sala. Esses momentos saíram do arquivo, e um teste agora procura saltos.
+- Na primeira versão do apressado a mão subia até a altura do peito. O braço ganhou um limite.
+- Dois pedidos de filme saíram vazios, porque a pessoa estava longe demais para ser desenhada. Foram refeitos em outro lugar da vila.
+
+**Como verifiquei:** bateria completa no Linux: 668 testes passaram e nenhum falhou. Vi falhar sem a mudança os testes da gravação na rua, do pé que gira com o corpo, da troca aos 11 metros, dos vizinhos no mesmo passo, das mãos com o cesto, da altura do braço e do pé que salta. Filmei o homem comum, o velho, o apressado, o que leva cesto, um grupo de frente e uma pessoa que cruza os 11 metros vindo para a câmera, sempre ao lado da versão antiga.
+
+**O que ainda não está bom:**
+
+- O manco, quem arrasta a perna, o cego e quem usa cajado continuam com o passo antigo: não há gravação deles.
+- Ninguém na vila carrega jarro ou saco enquanto anda, só cestos e ferramentas.
+- Em ladeira o pé das pessoas da rua ainda flutua até 1,6 centímetro ou afunda 0,9, como antes.
+- Longe, depois dos 12,5 metros, o passo antigo continua com os seus defeitos.
+- Um teste do tronco, em Tiago, passou de 6 para 6,5 graus de limite: com o arquivo novo ele balança 6,2.
+- Partir, parar e virar andando ainda não vêm de gravações. É a próxima parte.
+
+**Em iPhone físico:** sem medição, e o aplicativo ainda não foi compilado no Xcode com esta mudança. **Horas e tokens:** sem medição.
+
 ## 24/12/2026 · iPhone em Swift: as mangas de Jesus e a túnica inteira (Claude, ramo `claude/ios-roupa`)
 
 Terceira etapa da roupa, pontos 1 e 2. Quando ele levantava o braço esquerdo, abria um rasgo na axila e a túnica furava o manto.
@@ -2404,3 +2454,77 @@ A primeira versão não foi aceita. O arco à frente da canela tinha diminuído,
 - O teste da perna no nado está no limite: até o pano de antes mostra 5,9 cm² se o atrito cair de 0,50 para 0,49.
 
 **Limites:** os mesmos da entrada acima. Horas e tokens: sem medição.
+
+## 27/12/2026 · iPhone em Swift: corpo, água e roupa juntos, e a primeira abertura no aparelho (Claude, ramo local `claude/ios-missoes`)
+
+O PC reiniciou no dia 24, por volta das 18h07, e parou três frentes no meio. Nada se perdeu; hoje todas foram retomadas.
+
+**Pedido de Alex:** compilar no Mac dele, e não no GitHub, por causa da cobrança. O fluxo `ios.yml` ficou só manual (commit `5620874`). O envio desse commit não iniciou nenhuma execução: o total continuou em 46. As 46 somam 1.084 minutos de relógio. A documentação do GitHub diz que máquina padrão em repositório público é gratuita; a fatura não foi vista, então a origem da cobrança segue sem confirmação.
+
+**O que foi juntado:** o andar e a corrida de gravações, a saída da água (`c2f26e1`), o manto, o cabelo, a túnica e as mangas (`00abad0`). Oito modelos privados que o jogo não usa mais saíram da pasta do projeto e foram guardados fora dela.
+
+**O que mudou:**
+
+- **Beira da água:** a espuma acabava num corte reto sobre a areia, porque a malha do lago termina ali. Agora ela enfraquece com a profundidade e morre em línguas.
+- **Ligação ou outro aplicativo:** o mundo para enquanto algo cobre a tela. Depois de mais de cinco segundos fora, o jogo volta atrás do menu.
+- **Carregar em segundo plano:** o iOS recusa trabalho da placa a quem não está na frente. Antes, isso virava erro de carregamento; agora o jogo espera e pede de novo.
+- **Medidas:** Ajustes ganhou "Mostrar medidas", com quadros por segundo, tempo da placa, memória livre, calor, tempo de abertura e último erro da placa.
+- **Mapa:** os desenhos do mapa são feitos durante o carregamento, fora da linha principal.
+- **Menu:** as seis abas cabem numa linha com letra grande.
+
+**Como verifiquei:** 668 testes aprovados e nenhuma falha com os modelos privados, antes dos reparos da primeira abertura, que só mexem no aplicativo. Numa cópia limpa do ramo, já com os reparos e sem os modelos, 593 aprovados, nenhuma falha e 90 pulados. A conferência de tipos do aplicativo passou. A espuma foi vista em foto e em filme na prévia, no mesmo ponto de antes.
+
+**Tentativa que falhou:** a primeira cópia limpa deu 3 falhas e 4 classes com erro. Faltavam nela os cenários gerados, que não vão para o repositório; com eles, passou.
+
+**Limites:** os reparos da primeira abertura não rodaram em iPhone nem em simulador. A compilação no Xcode 27.3 do Mac de Alex ainda não foi feita. Faltam, da revisão da primeira abertura: conferir a soma dos modelos no script do Mac, defesa contra falta de memória, reação mais cedo ao calor, gestos de borda e a tela que apaga sozinha. Horas e tokens: sem medição.
+
+## 27/12/2026 · iPhone em Swift: primeira compilação no Mac de Alex e a versão para o TestFlight (Claude, ramo local `claude/ios-missoes`)
+
+**Pedido de Alex, hoje:** "manda para test flight".
+
+**No Mac dele** (Apple M5, macOS 27.3, Xcode 27.3), com a autorização dele naquela máquina, o commit `42ab215` compilou com 0 erros em 120 s. Os 4 testes de toque passaram no simulador do iPhone 17 Pro Max com iOS 27.3. Sem os modelos privados, sem aparelho físico e sem assinatura.
+
+**O que mudou depois disso:**
+
+- **Vento nas plantas:** o Xcode avisou de uma variável que ninguém usava, `wind`. Era a linha que curva trigo, junco, mostarda e moitas, apagada por engano no commit `46afe1a`, de 23/12. Ela voltou. No trigal, a mudança média entre quadros foi de 3,2 para 26,8 na mesma câmera; céu e casas ficaram iguais. A relva comum tem conta própria e nunca parou.
+- **Tela preta:** o medidor de luz lia a memória da placa antes da primeira escrita. Um valor inválido ali passaria de quadro em quadro. O primeiro quadro agora ignora o que havia antes.
+- **Roupa do povo:** as tintas eram vivas demais ao lado do vídeo de Alex. Agora são lãs cruas, cinza e marrom, com um azul e um vermelho gastos em cada oito. O teste das cores barrou duas tintas parecidas com pele, que foram trocadas. O limite mínimo de claridade do teste desceu de 0,13 para 0,07, porque lã escura é o que o vídeo mostra; preto continua reprovado.
+- **Durante o jogo:** a tela não apaga sozinha, e um gesto na borda pede um segundo toque para sair.
+- **Avisos do Xcode:** três dos cinco saíram, além do `wind`. Falta um em `ClothSheet.swift`, que outra frente está editando.
+
+**Como verifiquei:** suíte inteira com 668 testes aprovados e nenhuma falha; conferência de tipos do aplicativo; filmes na prévia deste PC. A caminhada foi filmada na rua e na descida à praia, ao lado do vídeo de Alex e da versão que ele reprovou.
+
+**Tentativas que falharam:** três enquadramentos do vento mostravam gente, barco ou relva, e a primeira medida misturava pessoas andando com plantas; foram descartados.
+
+**Limites:** esta versão ainda não foi compilada no Xcode. O jogo nunca rodou num iPhone. O manto de Jesus ainda é claro demais ao sol: 33% do brilho do linho ao lado, contra 8% a 14% no vídeo. Horas e tokens: sem medição.
+
+### 27/12/2026 · A ficha do jogo na Apple
+
+Com o sim de Alex, o identificador `app.grandtestament.adventure` foi registrado na conta de desenvolvedor dele e a ficha "Grand Testament Adventure" foi criada no App Store Connect: iOS, português do Brasil, SKU `grand-testament-adventure`, acesso só para ele e os administradores da conta. Estado visto na tela: "iOS 1.0 Preparar para envio". Nenhum app foi enviado. O commit escolhido para o primeiro envio é `0d97fac`. Faltam os modelos privados no Mac, a assinatura e o envio.
+
+**Os modelos a caminho do Mac.** Por pedido de Alex, os 81 modelos privados foram para uma pasta privada do Drive da conta Bentô, em sete partes, sem link público. As somas SHA-256 das partes, do arquivo juntado e dos 81 modelos foram conferidas num ensaio neste PC; no Mac, ainda sem conferência. A sessão do Mac relatou que `0d97fac` compila no Xcode 27.3 com 0 erros em 100 s e que os 4 testes de toque passam no simulador, ainda sem os modelos. Resta um aviso, em `ClothSheet.swift:799`. Nada foi assinado nem enviado à Apple.
+
+**Uma falha achada antes do envio.** A etapa do Xcode que confere os modelos privados só roda ao arquivar, e nenhum Mac a tinha executado. O Xcode deixa um script ler, dentro da pasta do projeto, apenas os arquivos declarados como entrada, e a lista estava vazia: o arquivamento pararia acusando modelos faltando, com todos no lugar. Agora os 79 modelos são entradas declaradas. O texto da etapa foi executado neste PC fora do Xcode: passa com todos, para com um danificado e para com um faltando. Dentro da área restrita do Xcode, ainda sem execução. O `testflight.sh` também passou a apagar o resultado de uma tentativa anterior do mesmo commit e a numerar os envios como dia e minuto do dia (`20261227.984`).
+
+### 27/12/2026 · O começo do jogo, a câmera na parede e a lista da revisão
+
+**O defeito.** A sessão do Mac jogou a primeira missão no simulador e segurou o analógico para a frente: Jesus parou a 287 m do alvo, e ao girar a câmera ela entrou no corpo dele. Refeito aqui por teste: ele parava em (-9,15, 53,07), num canto entre a parede de uma casa e um bloco baixo de pedra, 18 m depois do início. Na mesma posição, a câmera chegava a 0,10 m da cabeça.
+
+**O que mudou:**
+
+- **Primeiro olhar:** ele começa voltado para a rua que leva à praia. Antes olhava em linha reta para a praia, com uma casa no meio. Segurando só para a frente, anda 78 m em 40 s sem parar.
+- **Pedra no caminho:** quem segue empurrando reto e parado por 0,4 s contorna sozinho o que for menor que 1,15 m de lado. Parede continua parando. Quem gira o analógico ou a câmera manda, e o jogo não interfere.
+- **Câmera com parede nas costas:** entra de uma vez e volta com suavidade, sem salto. A menos de 0,78 m da cabeça, ele sai da imagem e fica na sombra e no reflexo. A regra existe na versão web (`src/main.ts`) e não tinha sido trazida.
+
+**Da lista de Alex, com o preço de R$ 9,90 para baixar e sem código de compra:**
+
+- **Ícone:** arte escolhida por ele, gerada no Higgsfield, no recorte que ele deu. PNG 1024×1024, sem transparência.
+- **Ajustes:** contato contato@wellproapp.com. O lugar do link da política de privacidade está pronto e não aparece enquanto não houver endereço.
+- **"Mostrar medidas":** o projeto ganhou a versão TestFlight, com o botão, e a versão Loja ficou sem o botão e sem o texto dele. A separação é na compilação porque a revisão da Apple roda num ambiente parecido com o do TestFlight.
+- **Créditos:** Tripo nos pescadores, animais e parte dos objetos; Rodin 2.5 no corpo de Jesus e de parte dos moradores, que é a origem real neste app; Higgsfield no ícone.
+
+**Como verifiquei:** suíte inteira com 671 testes aprovados e nenhuma falha. Três testes novos cobrem o começo, o bloco com a parede e a câmera. A conferência de tipos passou nas três versões do app. Fotos do mesmo lugar, antes e agora, na prévia deste PC.
+
+**Tentativas que falharam:** a primeira forma do desvio agia depois de 0,18 s e brigava com quem já estava virando. No teste que volta de longe na missão de Levi, ela o deixou 21 vezes no mesmo canto, e a volta foi de 315 s para 478 s. Limitar a duas tentativas por lugar piorou, com 685 s numa partida. Na forma final, cinco partidas levaram de 253 a 382 s; sem o desvio, de 282 a 315 s. O desvio não encurta esse caminho: serve a quem empurra reto.
+
+**Limites:** nada disto foi compilado no Xcode ainda, e as telas novas de Ajustes só foram conferidas por tipos, não vistas. O script de envio com `--loja` teve só a sintaxe conferida. Horas e tokens: sem medição.
