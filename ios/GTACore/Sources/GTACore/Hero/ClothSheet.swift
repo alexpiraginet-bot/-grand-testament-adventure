@@ -71,6 +71,8 @@ final class ClothSheet {
         static let passed = 0.05
         /// Metres that an end of the mantle is lifted off the skirt at once: with less, a knee that comes forward pokes the tunic through it.
         static let press = 0.012
+        /// Metres: so far behind the mantle the skirt is shown at least, so far beside its free edge that ends, and a skirt farther out than this is not under it.
+        static let under = 0.012, brim = 0.04, burst = 0.18
         /// The skirt is wider than the way around him, and the belt lays what is over in folds: so deep at the hem, metres, and nothing at the belt.
         /// A third of it stands out and the rest lies in: laid in alone, the hem hangs so near the shins that a quick foot steps through it.
         static let deep = 0.034, proud = 0.35, crimp = 0.02
@@ -117,9 +119,11 @@ final class ClothSheet {
         var windward = Wool.windward
         /// Columns to either side over which the mantle feels the skirt under it. With one, the wall of a fold turns it aside, its edge slips into the fold and the two never come apart again.
         var broad = 1
+        /// How far the skirt gives way where an end of the mantle presses on it: with much of it a pleat rolls over the edge of the mantle.
+        var yields = 0.5
         static let wool = Weave()
         /// It folds easily down its length, so that it lies on the thigh and falls from the knee, and it clings to the heel a little before it falls. A variable only for the film of the workshop, which tries others.
-        static nonisolated(unsafe) var linen = Weave(pleatTop: 0.3, pleat: 0, open: 4, fold: 0.015, squeeze: 1e-2, shear: 0.01, flute: 0.07, crimp: 0.3, loss: 4, own: 1.1, grip: 0.5, late: 1, deep: 0, ripple: 0, belly: 4, heel: 4, toe: 1, astride: 0.6, limp: 40, sail: 0.3, sleeve: 0.040, apron: 9, cling: 0.045, lie: 0.05, fall: 0.3, windward: 1, broad: 2)
+        static nonisolated(unsafe) var linen = Weave(pleatTop: 0.3, pleat: 0, open: 4, fold: 0.015, squeeze: 1e-2, shear: 0.01, flute: 0.07, crimp: 0.3, loss: 4, own: 1.1, grip: 0.5, late: 1, deep: 0, ripple: 0, belly: 4, heel: 4, toe: 1, astride: 0.6, limp: 40, sail: 0.3, sleeve: 0.040, apron: 9, cling: 0.045, lie: 0.05, fall: 0.3, windward: 1, broad: 2, yields: 0.15)
     }
     /// Of twenty pleats, those that stand out, and how deep the fold after each is cut. Not even: no two folds of a robe are.
     private static let crests = [0, 4, 9, 13, 16, 20], folded = [1.0, 0.8, 1.1, 0.75, 0.9]
@@ -515,18 +519,63 @@ final class ClothSheet {
     }
 
     private func write() {
+        let isUnder = tuck()
         for s in sheets.indices {
-            let e = sheets[s], first = e.first + e.columns
+            let e = sheets[s], first = e.first + e.columns, shown = s == 0 && isUnder ? old : x
             var holder = e.carrier, up0 = holder.world.inverse
             for j in joints where j.node >= first && j.node < e.first + e.columns * (e.rows + 1) {
                 if j.parent !== holder { holder = j.parent; up0 = holder.world.inverse }
                 let i = j.node, turn = Self.frame(x, up[i], down[i], left[i], right[i], sign[s]) * j.base
-                j.joint.position = up0.point(Self.get(x, i))
+                j.joint.position = up0.point(Self.get(shown, i))
                 j.joint.turn = (up0.turn * turn).normalized
                 j.joint.refreshAlone()
                 if s == 0 && weave.ripple > 0 { j.joint.fold = wrinkle(i) }
             }
         }
+    }
+
+    /// A fold of the skirt that a heel throws up can stand out through the end of the mantle until the threads have it back, some frames later.
+    /// Nobody sees what lies under red wool, so there the skirt is shown behind it. The next step knows nothing of this: pushed for good, the two
+    /// would hook into each other. The places go to `old`, which only a step uses.
+    private func tuck() -> Bool {
+        guard weave.heel >= 0, sheets.count > 1 else { return false }
+        let e = sheets[1], C = e.columns, R = e.rows, columns = sheets[0].columns
+        let inner = (e.first + C)..<(e.first + C * (R + 1))
+        old.update(from: x, count: 3 * skirt)
+        for j in columns..<skirt { calm[j] = 0 }
+        for i in inner {
+            let r0 = near[i] / columns, c0 = near[i] % columns
+            for r in max(1, r0 - 1)...min(sheets[0].rows, r0 + 1) { for c in (c0 + columns - 6)...(c0 + columns + 6) { calm[r * columns + c % columns] = 1 } }
+        }
+        for j in columns..<skirt where calm[j] > 0 {
+            let p = Self.get(x, j)
+            var n = Triple()
+            _ = gap(p, j, &n, broad: 9)
+            // Seen along the way out of the skirt: the nearest joint of the mantle, and of the faces around it the one before this place.
+            var best = 0.04, i = -1
+            for k in inner {
+                let dx = x[3 * k] - p.x, dy = x[3 * k + 1] - p.y, dz = x[3 * k + 2] - p.z, h = dx * n.x + dy * n.y + dz * n.z, l = dx * dx + dy * dy + dz * dz - 0.8 * h * h
+                if l < best { best = l; i = k }
+            }
+            guard i >= 0 else { continue }
+            let row = (i - e.first) / C, column = (i - e.first) % C, o = Self.get(x, i), q = p - o
+            func flat(_ a: Triple) -> Triple { a - n * a.dot(n) }
+            var beyond = Wool.brim, high = 0.0
+            for side in [-1, 1] where (0..<C).contains(column + side) {
+                for low in [-C, C] where low < 0 || row < R {
+                    let a = Self.get(x, i + side) - o, b = Self.get(x, i + low) - o, fa = flat(a), fb = flat(b), fq = flat(q)
+                    let aa = fa.dot(fa), ab = fa.dot(fb), bb = fb.dot(fb), qa = fq.dot(fa), qb = fq.dot(fb), m = 1 / (aa * bb - ab * ab + 1e-9)
+                    var u = max(0, (qa * bb - qb * ab) * m), w = max(0, (qb * aa - qa * ab) * m)
+                    if u + w > 1 { let k = 1 / (u + w); u *= k; w *= k }
+                    let off = q - a * u - b * w, h = off.dot(n), away = (off - n * h).length
+                    if away < beyond { (beyond, high) = (away, h) }
+                }
+            }
+            high += Wool.under
+            guard high > 0, high < Wool.burst else { continue }
+            Self.put(p - n * (high * (1 - beyond / Wool.brim) * clamp(3 - 3 * high / Wool.burst)), old, j)
+        }
+        return true
     }
 
     /// A robe has more folds than joints. What is over of the cloth lies in them, and an even fold of `Wool.wave` metres that takes up a share of it is so deep:
@@ -582,9 +631,9 @@ final class ClothSheet {
 
     /// How far a node of the mantle is outside the skirt, and which way out is.
     private func gap(_ i: Int, _ normal: inout Triple) -> Double { gap(Self.get(x, i), near[i], &normal) }
-    private func gap(_ p: Triple, _ k: Int, _ normal: inout Triple) -> Double {
+    private func gap(_ p: Triple, _ k: Int, _ normal: inout Triple, broad: Int = 0) -> Double {
         var l = left[k], r = right[k]
-        for _ in 1..<weave.broad { l = left[l]; r = right[r] }
+        for _ in 1..<max(weave.broad, broad) { l = left[l]; r = right[r] }
         l *= 3; r *= 3
         let u = 3 * up[k], d = 3 * down[k]
         let ax = x[d] - x[u], ay = x[d + 1] - x[u + 1], az = x[d + 2] - x[u + 2], bx = x[r] - x[l], by = x[r + 1] - x[l + 1], bz = x[r + 2] - x[l + 2]
@@ -774,7 +823,7 @@ final class ClothSheet {
             let j = near[i], k = deep / (light[i] + light[j])
             for a in 0..<3 {
                 x[3 * i + a] += n[a] * k * light[i]
-                x[3 * j + a] -= n[a] * k * light[j] * 0.5
+                x[3 * j + a] -= n[a] * k * light[j] * weave.yields
                 calm[3 * i + a] = n[a] * k * light[i] * 0.9
             }
         }

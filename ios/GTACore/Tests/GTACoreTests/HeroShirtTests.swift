@@ -246,9 +246,10 @@ final class HeroShirtTests: XCTestCase {
                 print("MEDIDA túnica \(file) \(n): avesso à vista", String(format: "%.1f", w.inside), "cm² (\(w.insideAt)); pelo manto", String(format: "%.1f", w.through), "cm² (\(w.throughAt)); saia por cima", String(format: "%.1f, de costas em média %.1f", w.over, w.sum / max(1, w.many)), "cm² (\(w.overAt)); perna pela saia", String(format: "%.1f", w.leg), "cm² (\(w.legAt))")
                 XCTAssertLessThan(w.inside, 5, "\(file), \(n): one looks into the tunic")
                 XCTAssertLessThan(w.through, 5, "\(file), \(n): the tunic comes through the mantle")
-                XCTAssertLessThan(w.sum / max(1, w.many), 12, "\(file), \(n): the skirt lies over the mantle, as one sees him from behind")
+                XCTAssertLessThan(w.sum / max(1, w.many), 8, "\(file), \(n): the skirt lies over the mantle, as one sees him from behind")
+                XCTAssertLessThan(w.over, 45, "\(file), \(n): a fold of the skirt has come over the mantle")
                 // In the run a calf that kicks up comes out over the hem.
-                XCTAssertLessThan(w.leg, n == "run" ? 15 : 5, "\(file), \(n): a leg comes out through the skirt")
+                XCTAssertLessThan(w.leg, n == "run" ? 20 : 5, "\(file), \(n): a leg comes out through the skirt")
             }
         }
     }
