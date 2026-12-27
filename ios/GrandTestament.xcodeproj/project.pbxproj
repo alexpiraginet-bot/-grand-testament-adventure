@@ -903,7 +903,7 @@
 				TARGETED_DEVICE_FAMILY = 1;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
-				PRODUCT_BUNDLE_IDENTIFIER = app.grandtestament.adventure;
+				PRODUCT_BUNDLE_IDENTIFIER = "app.grandtestament.adventure$(SUFIXO)";
 				INFOPLIST_KEY_CFBundleDisplayName = "Grand Testament";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
@@ -971,7 +971,7 @@
 				TARGETED_DEVICE_FAMILY = 1;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
-				PRODUCT_BUNDLE_IDENTIFIER = app.grandtestament.adventure;
+				PRODUCT_BUNDLE_IDENTIFIER = "app.grandtestament.adventure$(SUFIXO)";
 				INFOPLIST_KEY_CFBundleDisplayName = "Grand Testament";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;

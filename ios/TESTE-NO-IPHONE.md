@@ -30,13 +30,29 @@ O projeto abre no Xcode. Então:
 
 1. *Xcode › Settings › Accounts*: entre com o seu Apple ID.
 2. Clique em *GrandTestament* no alto da lista da esquerda, no alvo *GrandTestament*, aba *Signing & Capabilities*. Em *Team*, escolha o seu nome (*Personal Team*).
-   Em *Bundle Identifier*, acrescente `.teste` no fim: assim o nome definitivo fica livre para a loja.
+   O *Bundle Identifier* já termina em `.teste`, para o nome definitivo ficar livre para a loja. Não mexa nele. Se o Xcode disser que esse nome não está
+   disponível, troque `.teste` por outra palavra (por exemplo `.teste2`) no arquivo `ios/Equipe.xcconfig`.
 3. Ligue o iPhone no cabo e aceite *Confiar neste computador*.
 4. No iPhone, *Ajustes › Privacidade e Segurança › Modo do Desenvolvedor*: ligue. Ele reinicia.
 5. No alto do Xcode, escolha o seu iPhone e aperte ▶. A primeira vez demora.
 6. Se o iPhone disser que o desenvolvedor não é confiável: *Ajustes › Geral › VPN e Gerenciamento de Dispositivo*, toque no seu Apple ID e em *Confiar*. Aperte ▶ de novo.
 
 Depois da instalação o cabo não é mais preciso.
+
+## Atualizar ou instalar de novo
+
+Quando houver versão nova, na pasta `grand-testament`:
+
+```sh
+bash ios/tools/preparar-mac.sh --atualizar
+```
+
+Use esse comando no lugar de `git pull`: o Xcode grava a sua equipe dentro do projeto, e o `git pull` sozinho pode recusar a versão nova por causa disso. O comando
+guarda a equipe em `ios/Equipe.xcconfig`, que nunca vai para o GitHub, busca a versão nova e confere tudo outra vez. Depois, aperte ▶. Se ele listar modelos, copie de novo
+a pasta `PrivateAssets` do PC.
+
+Quando os 7 dias da conta gratuita acabarem, basta ligar o cabo, abrir o projeto e apertar ▶. **Não apague o app do iPhone antes:** apagar leva o progresso junto; instalar por
+cima, não.
 
 ## O que mais ajuda contar
 

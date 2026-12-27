@@ -106,8 +106,9 @@ const common = {
 };
 add('target app', {
   isa: 'PBXNativeTarget', name: 'GrandTestament', productName: 'GrandTestament', productType: 'com.apple.product-type.application', productReference: app,
-  buildConfigurationList: settings('app', () => ({
-    ...common, PRODUCT_BUNDLE_IDENTIFIER: 'app.grandtestament.adventure', INFOPLIST_KEY_CFBundleDisplayName: 'Grand Testament',
+  buildConfigurationList: settings('app', (debug, store) => ({
+    // Who plays on the own phone with a free account needs another name: SUFIXO in Equipe.xcconfig, never in what goes to the store.
+    ...common, PRODUCT_BUNDLE_IDENTIFIER: 'app.grandtestament.adventure' + (store ? '' : '$(SUFIXO)'), INFOPLIST_KEY_CFBundleDisplayName: 'Grand Testament',
     ASSETCATALOG_COMPILER_APPICON_NAME: 'AppIcon',
     // The check of the private models reads their folder.
     ENABLE_USER_SCRIPT_SANDBOXING: 'NO',
