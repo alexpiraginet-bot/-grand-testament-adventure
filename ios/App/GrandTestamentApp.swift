@@ -9,6 +9,8 @@ struct GrandTestamentApp: App {
         WindowGroup {
             RootView(model: model)
                 .persistentSystemOverlays(.hidden)
+                // A thumb that starts at the rim walks or looks round. Leaving the game takes a second swipe.
+                .defersSystemGestures(on: .all)
                 .statusBarHidden()
                 .onChange(of: scenePhase) { _, phase in if phase == .active { model.returning() } else { model.leaving() } }
         }
