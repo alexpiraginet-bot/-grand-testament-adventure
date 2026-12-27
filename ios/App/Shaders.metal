@@ -207,8 +207,8 @@ static bool isNumber(float x) { return (as_type<uint>(x) & 0x7f800000u) != 0x7f8
 
 /// Where a wall is seen exactly along its face, it runs beside the pixel to no place at all, and the product of two such steps is no number.
 /// One pixel of that kind can blacken the whole picture.
-static float3 near(float3 step) { return clamp(step, -100.0f, 100.0f); }
-static float2 near(float2 step) { return clamp(step, -100.0f, 100.0f); }
+static float3 near(float3 step) { return min(max(step, -100.0f), 100.0f); }
+static float2 near(float2 step) { return min(max(step, -100.0f), 100.0f); }
 
 /// Normal map frame from screen derivatives. The maps have green pointing to the top of the image.
 static float3 bend(float3 n, float3 world, float2 uv, float3 map) {
@@ -1747,7 +1747,7 @@ static float3 own(float3 texel, PersonVaryings in) {
         float place = max(smoothstep(0.1, 0.13, side) * step(0.3, up), smoothstep(0.03, 0.05, up) * (1 - smoothstep(0.26, 0.31, up))) * (1 - saturate(in.cloth.z));
         float limb = place * smoothstep(0.42, 0.47, hue.r) * smoothstep(0.004, 0.012, light);
         // The darkest parts rise more, so that no black patch stays.
-        texel *= mix(1.0f, in.body.w * pow(clamp(light / in.body.z, 0.15f, 3.0f), -0.38f), limb);
+        texel *= mix(1.0f, in.body.w * pow(clamp(light / max(in.body.z, 0.0001f), 0.15f, 3.0f), -0.38f), limb);
         skin = max(skin, limb);
     }
     float3 out = texel * mix(float3(1), pow(float3(in.body.x), float3(0.86, 1.0, 1.14)), skin);
@@ -1758,8 +1758,8 @@ static float3 own(float3 texel, PersonVaryings in) {
 
 /// The texture with the colour of his clothes. Cloth is told from leather, skin and hair by its place and by its colour in the texture.
 static float3 dressed(float3 texel, PersonVaryings in) {
-    // At his outline the step to the next pixel may be without end.
-    float width = clamp(fwidth(in.cloth.x), 0.00001f, 1.0f), sum = max(texel.r + texel.g + texel.b, 0.0008f), up = in.cloth.y;
+    // At his outline the step to the next pixel may be without end, or no number: min and max let neither through, clamp does.
+    float width = min(max(fwidth(in.cloth.x), 0.00001f), 1.0f), sum = max(texel.r + texel.g + texel.b, 0.0008f), up = in.cloth.y;
     if (in.mean.w <= 0) return own(texel, in);
     float light = dot(texel, float3(0.2126, 0.7152, 0.0722)), ratio = light / in.mean.w;
     float3 hue = texel / sum;
