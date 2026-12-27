@@ -85,15 +85,28 @@ final class BlockPackerTests: XCTestCase {
     func testAlphaTakesAQuarterToo() {
         let picture = leaves(), levels = BlockPacker.pack(picture, width: side, height: side, color: true, alpha: true), seen = read(levels[0])
         XCTAssertEqual(levels[0].blocks.count * 16 * 4, picture.count)
-        XCTAssertGreaterThan(Set(levels[0].blocks.map { $0.x & 0x7FF | ($0.x >> 13 & 15) << 11 }).count, 2, "the three kinds of block")
-        let off = (0..<picture.count).map { abs(Int(picture[$0]) - Int(seen[$0])) }
-        let alpha = stride(from: 3, to: off.count, by: 4).map { off[$0] }, colour = off.indices.filter { $0 % 4 != 3 }.map { off[$0] }
-        XCTAssertLessThan(Double(alpha.reduce(0, +)) / Double(alpha.count), 3)
-        XCTAssertLessThan(Double(colour.reduce(0, +)) / Double(colour.count), 2.5)
+        // In small steps: the compiler of the Mac gives up on what is long.
+        var kinds = Set<UInt64>()
+        for b in levels[0].blocks { let mode = b.x & 0x7FF, ends = (b.x >> 13) & 15; kinds.insert(mode | (ends << 11)) }
+        XCTAssertGreaterThan(kinds.count, 2, "the three kinds of block")
+        var off = [Int](repeating: 0, count: picture.count), alpha = 0, colour = 0
+        for i in picture.indices {
+            off[i] = abs(Int(picture[i]) - Int(seen[i]))
+            if i % 4 == 3 { alpha += off[i] } else { colour += off[i] }
+        }
+        let points = Double(picture.count / 4)
+        XCTAssertLessThan(Double(alpha) / points, 3)
+        XCTAssertLessThan(Double(colour) / (points * 3), 2.5)
         // What is whole stays whole, and nothing stays nothing.
         for i in stride(from: 3, to: picture.count, by: 4) where picture[i] == 0 || picture[i] == 255 { XCTAssertLessThan(off[i], 40) }
-        for i in 0..<side * side / 16 where (0..<16).allSatisfy({ picture[(i / 16 * 4 + $0 / 4) * side * 4 + (i % 16 * 4 + $0 % 4) * 4 + 3] == 0 }) {
-            for k in 0..<16 { XCTAssertEqual(seen[(i / 16 * 4 + k / 4) * side * 4 + (i % 16 * 4 + k % 4) * 4 + 3], 0) }
+        for i in 0..<side * side / 16 {
+            /// Where the alpha of the sixteen points of this block lies.
+            let places: [Int] = (0..<16).map { (k: Int) -> Int in
+                let row = i / 16 * 4 + k / 4, column = i % 16 * 4 + k % 4
+                return (row * side + column) * 4 + 3
+            }
+            if places.contains(where: { picture[$0] != 0 }) { continue }
+            for at in places { XCTAssertEqual(seen[at], 0) }
         }
     }
 
