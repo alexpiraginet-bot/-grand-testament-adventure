@@ -37,7 +37,7 @@ enum Count {
         case "discípulo": return "os quatro discípulos"
         case "animal": return "animais"
         case "vela": return "barcos e redes"
-        case "muro": return "muros e telhados"
+        case let s where s.hasPrefix("muro "): return "muros e telhados"
         case "": return functions[d.function] ?? "plantas e árvores"
         default: return "casas"
         }
@@ -46,20 +46,49 @@ enum Count {
     /// The passes that draw the world; the others lay one triangle over the screen.
     private static let passes = ["Cena", "Sombra 0", "Sombra 1", "Reflexo da água"]
 
-    /// Triangles of the scene, of the shadows and of the reflection, and all calls.
-    private static func sums(_ tally: [Preview.Drawer: (calls: Int, triangles: Int)]) -> [(name: String, count: Int)] {
+    /// So much of one thing, and in which direction of a turn, in degrees.
+    struct Sum { let name: String, count: Int; var at = 0 }
+
+    /// Triangles of the scene, of the shadows, of the reflection and of what is seen in all, and all calls.
+    static func sums(_ tally: [Preview.Drawer: (calls: Int, triangles: Int)], at degrees: Int = 0) -> [Sum] {
         var sums = [0, 0, 0], calls = 0
         for (d, n) in tally { sums[d.pass.hasPrefix("Sombra") ? 1 : d.pass.hasPrefix("Reflexo") ? 2 : 0] += n.triangles; calls += n.calls }
-        return [("cena", sums[0]), ("sombras", sums[1]), ("reflexo", sums[2]), ("chamadas", calls)]
+        return zip(["cena", "sombras", "reflexo", "soma", "chamadas"], [sums[0], sums[1], sums[2], sums[0] + sums[2], calls]).map { Sum(name: $0, count: $1, at: degrees) }
+    }
+
+    /// Of each the larger one.
+    static func dearest(_ a: [Sum], _ b: [Sum]) -> [Sum] { a.isEmpty ? b : zip(a, b).map { $0.count >= $1.count ? $0 : $1 } }
+
+    /// Looks at the houses and the monuments of one frame after another: what stands there with less than its distance asks for, what comes in finer, and what had already stood there with more.
+    struct Watch {
+        private(set) var late = 0, fallen = 0
+        private var told = Set<String>(), last: [String: Int] = [:]
+        private static let levels = ["contorno", "parede", "pedra"]
+
+        /// The notes of `HouseView`: "casa/fine 12", or "casa/fine 12, falta a pedra a 23 m" while something coarser stands there.
+        mutating func look(_ tally: [Preview.Drawer: (calls: Int, triangles: Int)], at clock: Double) -> [String] {
+            var said: [String] = [], now: [String: Int] = [:], lacks = Set<String>()
+            for note in tally.keys.filter({ $0.pass == "Cena" && ($0.shown.hasPrefix("casa/") || $0.shown.hasPrefix("muro ")) }).map(\.shown).sorted() {
+                let halves = note.components(separatedBy: ", falta a "), words = halves[0].split(separator: " "), who = (note.hasPrefix("muro") ? "muro " : "casa ") + words[1]
+                let wants = words[0] == "casa/far" ? 0 : words[0] == "casa/plain" ? 1 : 2, stands = halves.count == 1 ? wants : halves[1].hasPrefix("pedra") ? 1 : 0
+                now[who] = stands
+                if stands < wants, lacks.insert(who).inserted, !told.contains(who) { said.append(String(format: "falta em %.2f s: ", clock) + who + ", " + halves[1]) }
+                if let was = last[who], stands > was { said.append(String(format: "chegou em %.2f s: ", clock) + who + ", de \(Self.levels[was]) a \(Self.levels[stands])") }
+                if let was = last[who], stands < min(was, wants) { fallen += 1; said.append(String(format: "voltou em %.2f s: ", clock) + who + " de \(Self.levels[was]) a \(Self.levels[stands])") }
+            }
+            if !lacks.isEmpty { late += 1 }
+            (told, last) = (lacks, now)
+            return said
+        }
     }
 
     /// One line for a frame of a film.
     static func short(_ tally: [Preview.Drawer: (calls: Int, triangles: Int)]) -> String { sums(tally).map { "\($0.name) \($0.count)" }.joined(separator: " ") }
 
     /// Whether the picture stays in its budget. A limit that nobody knows is a mistake in the file, and fails.
-    static func verdict(_ tally: [Preview.Drawer: (calls: Int, triangles: Int)], _ limits: [String: Int]) -> (text: String, isOver: Bool) {
+    static func verdict(_ counted: [Sum], _ limits: [String: Int]) -> (text: String, isOver: Bool) {
         // Everything that the app holds on the card, in MB of a device.
-        let sums = sums(tally) + [("placa", Preview.living.values.reduce(0, +) / 1_000_000)], over = sums.filter { $0.count > limits[$0.name] ?? .max }.map(\.name)
+        let sums = counted + [Sum(name: "placa", count: Preview.living.values.reduce(0, +) / 1_000_000)], over = sums.filter { $0.count > limits[$0.name] ?? .max }.map(\.name)
         guard Set(limits.keys).isSubset(of: sums.map(\.name)) else { return ("orçamento: limite desconhecido", true) }
         let list = sums.map { s in "\(s.name) \(s.count)" + (limits[s.name].map { " de \($0)" } ?? "") }.joined(separator: ", ")
         return ("orçamento: " + list + (over.isEmpty ? " · cabe" : " · PASSA em " + over.joined(separator: ", ")), !over.isEmpty)

@@ -21,7 +21,7 @@ public enum Preview {
     static func born(_ o: AnyObject, _ bytes: Int) { let id = ObjectIdentifier(o); door.withLock { living[id] = bytes } }
     static func gone(_ id: ObjectIdentifier) { _ = door.withLock { living.removeValue(forKey: id) } }
     nonisolated(unsafe) public static var clock = 0.0
-    /// False while the game runs towards the wanted moment: nothing is drawn.
+    /// False while the game runs towards the wanted moment: nothing is drawn. With `counts` it is still counted.
     nonisolated(unsafe) public static var draws = true
     /// Pictures already decoded, by the hash of the file, and where to leave the ones that are missing.
     nonisolated(unsafe) public static var pictures = "", missing = 0
@@ -212,7 +212,7 @@ private final class Encoder: MTLRenderCommandEncoder {
     }
     // While nothing is drawn the encoder does nothing, so that the times are those of the app.
     func setRenderPipelineState(_ s: MTLRenderPipelineState) {
-        guard Preview.draws else { return }
+        guard Preview.draws || Preview.counts else { return }
         let p = s as! Pipeline
         drawer = p.vertex?.name ?? ""
         d.vertexFunction = p.vertex?.at ?? -1; d.fragmentFunction = p.fragment?.at ?? -1; d.constants = p.fragment?.bits ?? 0
@@ -235,13 +235,13 @@ private final class Encoder: MTLRenderCommandEncoder {
     func setFrontFacing(_ w: MTLWinding) { d.clockwise = w == .clockwise ? 1 : 0 }
     func setViewport(_ v: MTLViewport) {}
     private func draw(_ count: Int, _ start: Int, _ instances: Int, _ indices: UnsafeRawPointer? = nil, wide: Bool = false, _ baseVertex: Int = 0, _ baseInstance: Int = 0) {
-        guard Preview.draws else { return }
         if Preview.counts {
             let who = Preview.Drawer(pass: label ?? "", function: drawer, shown: Preview.shown), was = Preview.tally[who] ?? (0, 0)
             Preview.tally[who] = (was.calls + 1, was.triangles + count / 3 * instances)
-            if d.depth != nil { if made.isEmpty { soft_watch(d.depth.pointee.width, d.depth.pointee.height) }; made.append((who, count / 3 * instances, d.writesDepth == 1)) }
+            if Preview.draws, d.depth != nil { if made.isEmpty { soft_watch(d.depth.pointee.width, d.depth.pointee.height) }; made.append((who, count / 3 * instances, d.writesDepth == 1)) }
             Preview.shown = ""
         }
+        guard Preview.draws else { return }
         (d.count, d.start, d.instances, d.indices, d.wideIndices, d.baseVertex, d.baseInstance) = (Int32(count), Int32(start), Int32(instances), indices, wide ? 1 : 0, Int32(baseVertex), Int32(baseInstance))
         soft_draw(&d)
     }
