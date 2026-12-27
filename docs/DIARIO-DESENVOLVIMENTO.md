@@ -2293,3 +2293,41 @@ quadros perdidos e a placa ocupada encolhem a imagem 10%, até 70%. Ela volta de
 - Sair do jogo durante a abertura já está tratado no ramo `claude/ios-nativo-swift-250a68`, e não aqui. Dali copiei, com o mesmo texto, os consertos da beirada, da tela acesa e a linha do `-medir`, para a junção ser simples.
 
 Horas e tokens: **sem medição**.
+
+## 27/12/2026, 20h10 · iPhone em Swift: o que a última revisão deixou aberto (Claude, ramo `claude/ios-junto`)
+
+Sem publicação. Tudo abaixo foi visto na prévia deste PC, que roda os shaders reais no processador. **Nada foi medido num iPhone.**
+
+**O que mudou**
+
+- `82d6dc0` **As paredes não piscam mais depois do aviso de memória.** O aviso do iOS zerava a reserva de paredes para sempre, e daí em diante cada casa caía para o contorno, com janelas pretas e
+  sem vigas, até a parede nova ficar pronta. Agora a casa fica com a parede que mostra até a próxima existir, e a reserva volta depois de 30 segundos calmos com 200 MB livres. Numa caminhada de 24
+  segundos por Magdala com um aviso, 10 casas voltavam atrás; agora nenhuma. Com a regra antiga, 3 dos 5 testes novos reprovam.
+- `cdc455a` A lista de peças da região é refeita quando a qualidade muda com ele parado. Antes, a cobertura de um terraço em Magdala só aparecia depois de um passo.
+- `030a04c` O carimbo dos cenários conhece `gerar-galileia.mjs` e `gerar-ruas.mjs`, e o script para se um dos três `assar-*.mjs` ler um arquivo fora da lista.
+- `801ef80` **A prévia entrega as paredes montadas durante a caminhada.** Antes, o filme mostrava até o fim as paredes da primeira foto. Os filmes da rua do mercado e de Magdala foram refeitos e
+  olhados: as pedras chegam a 22 ou 24 metros, sem salto que se veja; na de Magdala, dois blocos a 82 metros ficam um décimo de segundo no contorno. Não achei parede errada nem pedra de monumento
+  faltando.
+- `aea4e25` **Sem espelho do lago onde não se vê o lago.** A sala de teto aberto (Mc 2) desenhava até 1,07 milhão de triângulos de reflexo sem uma gota à vista. Agora são zero, nas 16 direções. As
+  imagens da praia, dos pães e da sinagoga saem iguais, ponto por ponto; na sala, 14 de 20 iguais e as outras diferem no máximo 2,2 de 255 num quadrado de 16 pontos, na fresta da porta.
+- `e31180b` O orçamento conta também doze voltas inteiras. Com a regra antiga do espelho, a sala reprova.
+- `32c4ba5` O teste da cama olha o corpo que o jogo veste. Ele reprovava por causa de uma cópia velha na oficina, que lista nenhuma cita.
+
+**O que a volta inteira mostrou**
+
+Olhando para um lado só, tudo cabia. Girando, no alto, Magdala passa 11%, o terraço 7% e a praia da primeira missão 49% da meta de triângulos, e o aguaceiro e a praia passam da de chamadas. A
+tabela está na seção 6 de `ios/ARQUITETURA.md`. Os limites novos só impedem que piore.
+
+**Tentativa desfeita: os corpos novos de Jesus**
+
+Peguei do ramo `claude/ios-nativo-swift-250a68` a lista de corpos e os três modelos. A conferência passou, e dos 31 testes do pano e do andar que rodei com eles só um reprovou, por 0,15 mm, mas **a imagem ficou quebrada**: mangas abertas como cones duros,
+o manto esticado como uma vela vermelha e o cabelo solto da cabeça. Os corpos novos precisam do código novo do pano, que está só naquele ramo. Voltei ao par antigo, que combina. Na junção dos dois
+ramos a lista e o código chegam juntos, sem conflito nesse arquivo. Fica a lição: tamanho e SHA-256 certos não dizem que um corpo serve ao código, e aqueles testes não viram o defeito; a foto viu.
+
+**Limites**
+
+- O atraso de 0,1 segundo das paredes é uma conta deste PC, e os 30 segundos e 200 MB são escolha. O aviso de memória foi simulado; nenhum aparelho avisou nada.
+- O nível máximo não foi contado. A praia continua acima da meta.
+- O pacote e a prévia foram montados no Linux. O app deste ramo não foi compilado no Xcode depois destas mudanças.
+
+Horas e tokens: **sem medição**.
