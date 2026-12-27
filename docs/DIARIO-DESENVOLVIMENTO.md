@@ -2488,10 +2488,10 @@ Com o sim de Alex, o identificador `app.grandtestament.adventure` foi registrado
 | Imagens com os dois pés no ar, andando | até 18 seguidas | 0 |
 | Inclinação para a frente na curva, andando | até 9° | até 3,05° |
 | Inclinação para o lado na curva, andando | até 15° | até 3,5° no pico, 3° mantida |
-| Inclinação para a frente na curva, correndo a 4,6 m/s | sem medição | até 4,9° |
+| Inclinação para a frente na curva, correndo a 4,6 m/s | sem medição | até 4,7° |
 | Escorregão do pé apoiado por passo, em linha reta | limite 1,5 cm | até 0,40 cm nele e 0,86 cm nos outros |
 | Virar 45°, 90° e 180° parado | giro sobre as duas solas | 2, 3 e 4 passos, sola imóvel |
-| Olhos, peito e quadril numa volta de 90° | juntos | 0,18 s, 0,25 s e 0,29 s |
+| Olhos, peito e quadril numa volta de 90° | sem medição | 0,18 s, 0,25 s e 0,29 s |
 | Quadril abaixo da altura em pé, correndo 20 s (limite 10 cm) | 10,7 cm | 9,1 cm |
 | Túnica que atravessa o manto na corrida (limite 5 cm²) | 15,7 cm² | 1,9 cm² |
 | Túnica que atravessa o manto no salto sobre a pedra | 21,1 cm² | 1,9 cm² |
