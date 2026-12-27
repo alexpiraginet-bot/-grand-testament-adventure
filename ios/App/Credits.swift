@@ -1,3 +1,12 @@
+import Foundation
+
+/// Whom the player writes to, and where the privacy policy lies on the web.
+enum Support {
+    static let mail = "contato@wellproapp.com"
+    /// The settings show the link as soon as there is an address here, and nothing before.
+    static let privacyPolicy: URL? = nil
+}
+
 /// The credits of what this app really contains, from src/credits.ts. The notices of the Bible and of Jolt are read from their own files.
 enum Credits {
     struct Section: Identifiable {
@@ -19,6 +28,8 @@ enum Credits {
         ]),
         Section(id: "Moradores e vegetação", text: [
             "Os moradores são personagens adultos com esqueleto, criados para o jogo a partir de estudos de figura e rosto gerados com IA. Têm condições de uso separadas da licença MIT do código.",
+            "Os pescadores, os animais e parte dos objetos também foram gerados com IA, na Tripo. O corpo de Jesus e o de parte dos moradores, no Rodin 2.5. Esqueletos, roupas em movimento e acabamento são trabalho do projeto.",
+            "O ícone do aplicativo foi gerado com IA, no Higgsfield.",
             "Cascas das árvores: Bark Willow 02, de Charlotte Baglioni, e Palm Tree Bark, de Dimitrios Savva e Rico Cilliers. Poly Haven, CC0.",
         ]),
         Section(id: "Movimento", text: [

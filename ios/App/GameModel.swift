@@ -72,7 +72,7 @@ struct WayState: Equatable {
 }
 
 /// Launch arguments used by the workflow and for measuring. None of them changes what is saved in a normal launch.
-/// The build of the store hears none of them.
+/// The build of the store hears none of them, nor does the one for TestFlight.
 struct Diagnostics {
     #if LOJA
     private static let arguments: [String] = []
@@ -126,6 +126,12 @@ struct Diagnostics {
         return bits.isEmpty ? nil : (bits[0], bits.count > 1 ? Double(bits[1]) ?? 2 : 2)
     } : nil
     static let measures = arguments.contains("-medir")
+    /// The line of measures is for testing. The build of the App Store has neither the switch nor the line, also where TestFlight left it on.
+    #if LOJA && !TESTE
+    static let offersMeasures = false
+    #else
+    static let offersMeasures = true
+    #endif
     /// `-qualidade 0…3` forces a level.
     static let tier: QualityTier? = arguments.firstIndex(of: "-qualidade")
         .flatMap { arguments.indices.contains($0 + 1) ? Int(arguments[$0 + 1]) : nil }
@@ -158,7 +164,7 @@ private enum Preferences {
         set { store?.set(newValue, forKey: "gta:ios:dia") }
     }
     static var measures: Bool {
-        get { store?.bool(forKey: "gta:ios:medidas") ?? false }
+        get { Diagnostics.offersMeasures && store?.bool(forKey: "gta:ios:medidas") ?? false }
         set { store?.set(newValue, forKey: "gta:ios:medidas") }
     }
     static var quality: Int {
@@ -467,7 +473,7 @@ final class GameModel: Thumbs {
         let grace: (at: Point3, strength: Double)? = game.care.isActive ? (game.care.glowAt, game.care.glow) : nil
         return FrameState(camera: film?(game) ?? own, time: game.time,
                           hero: .init(position: Point3(x: game.hero.pos.x, y: game.motion.y, z: game.hero.pos.z), heading: game.hero.heading, walkTime: game.walkTime,
-                                      walkWeight: game.walkWeight, joints: game.joints, folds: game.folds),
+                                      walkWeight: game.walkWeight, joints: game.joints, folds: game.folds, seen: game.heroSeen),
                           doors: doors, rings: game.contacts.rings, objects: objects, people: people,
                           light: game.light.under(game.climate.air), air: game.climate.air, roof: game.world.physics.shelter(at: game.hero.pos), isCovered: game.world.physics.isRoofed(game.hero.pos, feet: game.motion.y), life: game.life, work: game.handwork, net: net(of: game), boats: game.boats, shore: game.shore, crew: game.neighbours?.crew,
                           animals: game.animals?.figures.pictures ?? [], friends: game.calling?.present ?? [],

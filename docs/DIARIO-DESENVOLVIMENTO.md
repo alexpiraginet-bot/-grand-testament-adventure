@@ -2387,3 +2387,26 @@ Com o sim de Alex, o identificador `app.grandtestament.adventure` foi registrado
 **Os modelos a caminho do Mac.** Por pedido de Alex, os 81 modelos privados foram para uma pasta privada do Drive da conta Bentô, em sete partes, sem link público. As somas SHA-256 das partes, do arquivo juntado e dos 81 modelos foram conferidas num ensaio neste PC; no Mac, ainda sem conferência. A sessão do Mac relatou que `0d97fac` compila no Xcode 27.3 com 0 erros em 100 s e que os 4 testes de toque passam no simulador, ainda sem os modelos. Resta um aviso, em `ClothSheet.swift:799`. Nada foi assinado nem enviado à Apple.
 
 **Uma falha achada antes do envio.** A etapa do Xcode que confere os modelos privados só roda ao arquivar, e nenhum Mac a tinha executado. O Xcode deixa um script ler, dentro da pasta do projeto, apenas os arquivos declarados como entrada, e a lista estava vazia: o arquivamento pararia acusando modelos faltando, com todos no lugar. Agora os 79 modelos são entradas declaradas. O texto da etapa foi executado neste PC fora do Xcode: passa com todos, para com um danificado e para com um faltando. Dentro da área restrita do Xcode, ainda sem execução. O `testflight.sh` também passou a apagar o resultado de uma tentativa anterior do mesmo commit e a numerar os envios como dia e minuto do dia (`20261227.984`).
+
+### 27/12/2026 · O começo do jogo, a câmera na parede e a lista da revisão
+
+**O defeito.** A sessão do Mac jogou a primeira missão no simulador e segurou o analógico para a frente: Jesus parou a 287 m do alvo, e ao girar a câmera ela entrou no corpo dele. Refeito aqui por teste: ele parava em (-9,15, 53,07), num canto entre a parede de uma casa e um bloco baixo de pedra, 18 m depois do início. Na mesma posição, a câmera chegava a 0,10 m da cabeça.
+
+**O que mudou:**
+
+- **Primeiro olhar:** ele começa voltado para a rua que leva à praia. Antes olhava em linha reta para a praia, com uma casa no meio. Segurando só para a frente, anda 78 m em 40 s sem parar.
+- **Pedra no caminho:** quem segue empurrando reto e parado por 0,4 s contorna sozinho o que for menor que 1,15 m de lado. Parede continua parando. Quem gira o analógico ou a câmera manda, e o jogo não interfere.
+- **Câmera com parede nas costas:** entra de uma vez e volta com suavidade, sem salto. A menos de 0,78 m da cabeça, ele sai da imagem e fica na sombra e no reflexo. A regra existe na versão web (`src/main.ts`) e não tinha sido trazida.
+
+**Da lista de Alex, com o preço de R$ 9,90 para baixar e sem código de compra:**
+
+- **Ícone:** arte escolhida por ele, gerada no Higgsfield, no recorte que ele deu. PNG 1024×1024, sem transparência.
+- **Ajustes:** contato contato@wellproapp.com. O lugar do link da política de privacidade está pronto e não aparece enquanto não houver endereço.
+- **"Mostrar medidas":** o projeto ganhou a versão TestFlight, com o botão, e a versão Loja ficou sem o botão e sem o texto dele. A separação é na compilação porque a revisão da Apple roda num ambiente parecido com o do TestFlight.
+- **Créditos:** Tripo nos pescadores, animais e parte dos objetos; Rodin 2.5 no corpo de Jesus e de parte dos moradores, que é a origem real neste app; Higgsfield no ícone.
+
+**Como verifiquei:** suíte inteira com 671 testes aprovados e nenhuma falha. Três testes novos cobrem o começo, o bloco com a parede e a câmera. A conferência de tipos passou nas três versões do app. Fotos do mesmo lugar, antes e agora, na prévia deste PC.
+
+**Tentativas que falharam:** a primeira forma do desvio agia depois de 0,18 s e brigava com quem já estava virando. No teste que volta de longe na missão de Levi, ela o deixou 21 vezes no mesmo canto, e a volta foi de 315 s para 478 s. Limitar a duas tentativas por lugar piorou, com 685 s numa partida. Na forma final, cinco partidas levaram de 253 a 382 s; sem o desvio, de 282 a 315 s. O desvio não encurta esse caminho: serve a quem empurra reto.
+
+**Limites:** nada disto foi compilado no Xcode ainda, e as telas novas de Ajustes só foram conferidas por tipos, não vistas. O script de envio com `--loja` teve só a sintaxe conferida. Horas e tokens: sem medição.

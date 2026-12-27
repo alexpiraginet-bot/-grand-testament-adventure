@@ -891,6 +891,35 @@
 			target = 9DD26579D354A6B98EA85C1F;
 			targetProxy = 4DBCB6CE16FEE5A87B52A7EC;
 		};
+		20A4ECBF0556C45D7E5ABDA4 = {
+			isa = XCBuildConfiguration;
+			name = TestFlight;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				MARKETING_VERSION = 0.1.0;
+				GENERATE_INFOPLIST_FILE = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				PRODUCT_BUNDLE_IDENTIFIER = app.grandtestament.adventure;
+				INFOPLIST_KEY_CFBundleDisplayName = "Grand Testament";
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.adventure-games";
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIStatusBarHidden = YES;
+				INFOPLIST_KEY_UIRequiresFullScreen = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+			};
+		};
 		25F2463D4B5396D7A063EA6D = {
 			isa = XCBuildConfiguration;
 			name = Debug;
@@ -937,6 +966,26 @@
 				MTL_ENABLE_DEBUG_INFO = NO;
 				SWIFT_COMPILATION_MODE = wholemodule;
 				VALIDATE_PRODUCT = YES;
+			};
+		};
+		35DF72D217C8636AC724E82B = {
+			isa = XCBuildConfiguration;
+			name = TestFlight;
+			baseConfigurationReference = 9813CDB660404FCB3AB68A3E;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				MTL_FAST_MATH = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				MTL_ENABLE_DEBUG_INFO = NO;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				VALIDATE_PRODUCT = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "LOJA TESTE";
 			};
 		};
 		35E90FB0074E6B989376EBFB = {
@@ -1065,6 +1114,22 @@
 				TEST_TARGET_NAME = GrandTestament;
 			};
 		};
+		B09FBBA589F04A615E168C94 = {
+			isa = XCBuildConfiguration;
+			name = TestFlight;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				MARKETING_VERSION = 0.1.0;
+				GENERATE_INFOPLIST_FILE = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				PRODUCT_BUNDLE_IDENTIFIER = app.grandtestament.adventure.uitests;
+				TEST_TARGET_NAME = GrandTestament;
+			};
+		};
 		E2D1AF631BF1E65D601271BC = {
 			isa = XCBuildConfiguration;
 			name = Debug;
@@ -1094,6 +1159,7 @@
 				E2D1AF631BF1E65D601271BC,
 				2E7F57215E6BF5C36DB23495,
 				35E90FB0074E6B989376EBFB,
+				35DF72D217C8636AC724E82B,
 			);
 		};
 		E3F93B05D238FFFC4B4AC647 = {
@@ -1104,6 +1170,7 @@
 				9AA22E162E67E7B57182C7B2,
 				7BD532B97E87046E1ED73072,
 				8BCFBF99077417D2DB607D8B,
+				B09FBBA589F04A615E168C94,
 			);
 		};
 		F6EE1A5D6144EE0F119395AF = {
@@ -1114,6 +1181,7 @@
 				25F2463D4B5396D7A063EA6D,
 				3DE0F40788FFFE3D3C00868C,
 				9613CB08FB2BEB6C83A5EB70,
+				20A4ECBF0556C45D7E5ABDA4,
 			);
 		};
 		9FC4A5A0B6B4C126D6699255 = {

@@ -7,7 +7,7 @@ Versão nativa em Swift e Metal. O primeiro episódio e a Galileia aberta já es
 
 | Item | Estado |
 | --- | --- |
-| Lógica em Swift | 628 testes em 117 classes no WSL, em código otimizado e com as malhas privadas, nenhuma falha. No macOS, a última execução registrada no diário é a do commit `b5df048`: 558 aprovados, 53 pulados por falta das malhas, nenhuma falha |
+| Lógica em Swift | 671 testes em 127 classes no WSL, em código otimizado e com as malhas privadas, nenhuma falha. No macOS, a última execução registrada no diário é a do commit `b5df048`: 558 aprovados, 53 pulados por falta das malhas, nenhuma falha |
 | Porte comparado com o TypeScript | vila, corpo, poço, telhados, animais, barcos, Templo e região conferem com os números do original |
 | Primeiro episódio | descer à praia, chamar Simão e André, chamar Tiago e João; os quatro seguem Jesus |
 | Missões | a jornada original e dezesseis de Marcos começam no mesmo mundo aberto, cada uma na sua hora; dormir no meio não as perde; os curados voltam para casa à noite. Jogadas por teste do começo ao fim; ninguém as jogou com o dedo |
@@ -16,12 +16,12 @@ Versão nativa em Swift e Metal. O primeiro episódio e a Galileia aberta já es
 | Casa e dia | casa de Jesus em Cafarnaum com cama, mesa, bacia e ferramentas; o dia corre de manhã a noite, as bancas fecham, as ruas esvaziam, ele dorme e a vila recomeça. Visto só em fotos da prévia do PC |
 | Tempo | bom, vento, nublado, chuva e temporal; um só vento move plantas, panos, lago, velas, objetos leves e som |
 | Imagem nova | casas, relva, praças, poço, Templo, mapa e as cores novas das roupas e o cais de Magdala e a cor de filme **vistos no Metal do simulador** (commit `a4efc25`); a noite com lua, os seixos até a água e a luz que o chão devolve aos rostos, por enquanto, só em fotos da prévia do PC |
-| Herói e discípulos no app | **não executados** num iPhone nem no simulador: as malhas são privadas e o runner é público |
+| Herói e discípulos no app | vistos no simulador do iPhone 17 Pro Max, no Mac de Alex, no commit `ad16385`, com os 79 modelos conferidos. **Nunca executados** num iPhone |
 | Ainda fora do app | mergulho livre, diário, modo foto, controle e as viagens regionais |
-| App para iPhone (arm64, sem assinatura) | compilou com o Xcode 26.6 no commit `99c29a1`, 156 MB sem o herói |
+| App para iPhone (arm64, sem assinatura) | compilou no Mac de Alex com o Xcode 27.3, sem erros, no commit `ad16385`. O arquivo da versão Loja, com os modelos, tem 287 MB |
 | MetalFX e memória de tile | **não executados**: compilam, mas o simulador não usa esse caminho |
 | FPS, calor, memória e bateria | **sem medição**: exigem um iPhone físico. O número de FPS do simulador não vale |
-| Assinatura, instalação e TestFlight | **não feitos**. Ícone, manifesto de privacidade e resposta sobre criptografia prontos; o que falta e o roteiro para o Mac estão em [`TESTFLIGHT.md`](TESTFLIGHT.md) |
+| Assinatura, instalação e TestFlight | identificador `app.grandtestament.adventure` registrado e ficha criada no App Store Connect. Ícone, manifesto de privacidade, resposta sobre criptografia, contato e créditos prontos. **Assinar e enviar ainda não foi feito.** Há uma versão para testadores e outra para a revisão da loja: [`TESTFLIGHT.md`](TESTFLIGHT.md) |
 
 Também nesta pasta: [`ARQUITETURA.md`](ARQUITETURA.md), [`REFERENCIAS.md`](REFERENCIAS.md) e o plano do filme,
 [`LANCAMENTO.md`](LANCAMENTO.md).
@@ -82,9 +82,9 @@ O motor de física vem de terceiros: [`TERCEIROS.md`](TERCEIROS.md).
 
 Arquivos novos em `App/` e `UITests/` entram sozinhos no projeto.
 
-O workflow [`ios.yml`](../.github/workflows/ios.yml) roda a cada envio que mexe nesta pasta: testa a lógica, compila
-para iPhone sem assinatura, compila para o simulador, toca no analógico e fotografa a tela. O repositório público
-usa o runner padrão, sem cobrança. O herói não está lá, então as fotos levam o aviso "Diagnóstico".
+O app é compilado no Mac de Alex, com o Xcode. O workflow [`ios.yml`](../.github/workflows/ios.yml) só roda quando alguém o aciona à mão:
+testa a lógica, compila para iPhone sem assinatura, compila para o simulador, toca no analógico e fotografa a tela. O herói não está lá,
+então as fotos levam o aviso "Diagnóstico".
 
 ## Argumentos de diagnóstico
 

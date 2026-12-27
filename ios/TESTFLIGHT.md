@@ -1,7 +1,22 @@
 # Do repositório ao TestFlight
 
-O projeto está preparado; o que falta depende da conta de Alex e de um Mac. **O script abaixo ainda não rodou em Mac nenhum**: aqui só a
-sintaxe foi conferida, porque assinar exige a conta.
+O projeto está preparado, o identificador `app.grandtestament.adventure` está registrado e a ficha do app existe no App Store Connect. Em
+27/12/2026 o Mac de Alex, com o Xcode 27.3, montou o arquivo da versão Loja sem assinatura, com os 79 modelos conferidos. **Assinar e enviar
+ainda não foi feito.**
+
+## Duas versões, e qual vai para onde
+
+| Versão | Comando | Para onde | Diferença |
+| --- | --- | --- | --- |
+| TestFlight | `testflight.sh` | testadores | Ajustes traz "Mostrar medidas" |
+| Loja | `testflight.sh --loja`, ou Product > Archive no Xcode | revisão da App Store | sem "Mostrar medidas", nem o texto dentro do app |
+
+As duas chegam à mesma lista no App Store Connect. **Só um número enviado com `--loja` pode ser escolhido para a revisão da App Store**, porque a
+regra 2.1 não aceita recurso de teste. Por isso a separação é feita na compilação: a revisão da Apple roda num ambiente parecido com o do
+TestFlight, e uma checagem ao abrir o jogo não saberia distinguir os dois.
+
+O jogo custará R$ 9,90 para baixar, com tudo incluído, por decisão de Alex. Não há compra dentro do app nem código para isso. O preço é
+escolhido na ficha do App Store Connect e exige o contrato de apps pagos aceito pelo dono da conta.
 
 ## O que Alex precisa ter
 
@@ -31,7 +46,9 @@ O código da equipe tem dez letras e números e está em developer.apple.com > M
 
 - **Testadores internos** (pessoas da equipe no App Store Connect) recebem o app assim que a Apple termina de processar, sem revisão.
 - **Testadores externos** só depois de uma revisão da Apple para o TestFlight. Ela pede uma descrição do teste e um contato.
-- A política de privacidade está dentro do app, em Ajustes. A loja pede também um endereço público; falta Alex escolher qual.
+- A política de privacidade está dentro do app, em Ajustes. A loja pede também um endereço público; falta Alex escolher qual. Quando houver um,
+  ele entra em `Support.privacyPolicy`, em [`App/Credits.swift`](App/Credits.swift), e o link aparece sozinho em Ajustes. Antes disso nada é mostrado.
+- O contato de suporte em Ajustes é contato@wellproapp.com, na mesma parte do código.
 
 ## O que ninguém mediu ainda
 

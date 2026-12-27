@@ -44,10 +44,11 @@ if (strange.length) throw new Error('PrivateAssets entra inteira no app e só po
 
 const objects = {};
 const add = (name, value) => { objects[id(name)] = value; return id(name); };
-// Loja is Release without the launch arguments of the tests. It is what Product > Archive builds.
+// Loja is Release without the launch arguments of the tests. It is what Product > Archive builds, and the only one for the review of the App Store.
+// TestFlight is Loja with the line of measures in the settings.
 const settings = (name, build, base) => add(`list ${name}`, {
   isa: 'XCConfigurationList', defaultConfigurationIsVisible: 0, defaultConfigurationName: 'Release',
-  buildConfigurations: ['Debug', 'Release', 'Loja'].map(c => add(`${name} ${c}`, { isa: 'XCBuildConfiguration', name: c, ...(base && { baseConfigurationReference: base }), buildSettings: build(c === 'Debug', c === 'Loja') })),
+  buildConfigurations: ['Debug', 'Release', 'Loja', 'TestFlight'].map(c => add(`${name} ${c}`, { isa: 'XCBuildConfiguration', name: c, ...(base && { baseConfigurationReference: base }), buildSettings: build(c === 'Debug', { Loja: 'LOJA', TestFlight: 'LOJA TESTE' }[c]) })),
 });
 
 // Shared settings. It reads the team of whoever signs from a file that Git ignores.
@@ -118,7 +119,7 @@ add('project', {
     SUPPORTED_PLATFORMS: 'iphoneos iphonesimulator', SUPPORTS_MACCATALYST: 'NO', MTL_FAST_MATH: 'YES',
     ...(debug
       ? { ENABLE_TESTABILITY: 'YES', ONLY_ACTIVE_ARCH: 'YES', DEBUG_INFORMATION_FORMAT: 'dwarf', MTL_ENABLE_DEBUG_INFO: 'INCLUDE_SOURCE', SWIFT_ACTIVE_COMPILATION_CONDITIONS: 'DEBUG', SWIFT_OPTIMIZATION_LEVEL: '-Onone' }
-      : { DEBUG_INFORMATION_FORMAT: 'dwarf-with-dsym', MTL_ENABLE_DEBUG_INFO: 'NO', SWIFT_COMPILATION_MODE: 'wholemodule', VALIDATE_PRODUCT: 'YES', ...(store && { SWIFT_ACTIVE_COMPILATION_CONDITIONS: 'LOJA' }) }),
+      : { DEBUG_INFORMATION_FORMAT: 'dwarf-with-dsym', MTL_ENABLE_DEBUG_INFO: 'NO', SWIFT_COMPILATION_MODE: 'wholemodule', VALIDATE_PRODUCT: 'YES', ...(store && { SWIFT_ACTIVE_COMPILATION_CONDITIONS: store }) }),
   }), config),
   developmentRegion: 'pt-BR', hasScannedForEncodings: 0, knownRegions: ['pt-BR', 'Base'], mainGroup: main, minimizedProjectReferenceProxies: 1,
   packageReferences: [core], preferredProjectObjectVersion: 77, productRefGroup: products, projectDirPath: '', projectRoot: '', targets: [target, testTarget],
