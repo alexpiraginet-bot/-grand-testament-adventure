@@ -46,11 +46,23 @@ enum Count {
     /// The passes that draw the world; the others lay one triangle over the screen.
     private static let passes = ["Cena", "Sombra 0", "Sombra 1", "Reflexo da água"]
 
-    /// One line for a frame of a film: triangles of the scene, of the shadows and of the reflection, and all calls.
-    static func short(_ tally: [Preview.Drawer: (calls: Int, triangles: Int)]) -> String {
+    /// Triangles of the scene, of the shadows and of the reflection, and all calls.
+    private static func sums(_ tally: [Preview.Drawer: (calls: Int, triangles: Int)]) -> [(name: String, count: Int)] {
         var sums = [0, 0, 0], calls = 0
         for (d, n) in tally { sums[d.pass.hasPrefix("Sombra") ? 1 : d.pass.hasPrefix("Reflexo") ? 2 : 0] += n.triangles; calls += n.calls }
-        return "cena \(sums[0]) sombras \(sums[1]) reflexo \(sums[2]) chamadas \(calls)"
+        return [("cena", sums[0]), ("sombras", sums[1]), ("reflexo", sums[2]), ("chamadas", calls)]
+    }
+
+    /// One line for a frame of a film.
+    static func short(_ tally: [Preview.Drawer: (calls: Int, triangles: Int)]) -> String { sums(tally).map { "\($0.name) \($0.count)" }.joined(separator: " ") }
+
+    /// Whether the picture stays in its budget. A limit that nobody knows is a mistake in the file, and fails.
+    static func verdict(_ tally: [Preview.Drawer: (calls: Int, triangles: Int)], _ limits: [String: Int]) -> (text: String, isOver: Bool) {
+        // Everything that the app holds on the card, in MB of a device.
+        let sums = sums(tally) + [("placa", Preview.living.values.reduce(0, +) / 1_000_000)], over = sums.filter { $0.count > limits[$0.name] ?? .max }.map(\.name)
+        guard Set(limits.keys).isSubset(of: sums.map(\.name)) else { return ("orçamento: limite desconhecido", true) }
+        let list = sums.map { s in "\(s.name) \(s.count)" + (limits[s.name].map { " de \($0)" } ?? "") }.joined(separator: ", ")
+        return ("orçamento: " + list + (over.isEmpty ? " · cabe" : " · PASSA em " + over.joined(separator: ", ")), !over.isEmpty)
     }
 
     static func lines(_ tally: [Preview.Drawer: (calls: Int, triangles: Int)], to file: String) -> [String] {

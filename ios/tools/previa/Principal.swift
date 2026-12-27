@@ -47,6 +47,8 @@ import SwiftUI
         var passo: Double?
         /// Says how many triangles and draw calls the last picture took, by pass and by what they show, and keeps the whole list in NAME.conta.json.
         var contar: Bool?
+        /// With `contar`: what the last picture may cost at most, by "cena", "sombras", "reflexo", "chamadas" and "placa" (memory of the card, MB). The program fails when it costs more.
+        var limites: [String: Int]?
         /// Says what is in the memory of the card and of the processor once the place is open. The size of the picture counts: take that of a phone.
         var memoria: Bool?
         /// Times so many frames on the processor, after `segundos` and with nothing drawn, before the pictures.
@@ -208,6 +210,11 @@ import SwiftUI
             say("\(shot.nome) \(k): \(picture.width)×\(picture.height) · \(model.hud.objective) · \(model.hud.action ?? "sem ação") · \(model.hud.line?.texto ?? model.hud.narrative)")
         }
         if shot.contar == true { for line in Count.lines(Preview.tally, to: out + "/" + shot.nome + ".conta.json") { say(line) } }
+        if let limits = shot.limites {
+            let verdict = Count.verdict(Preview.tally, limits)
+            say(verdict.text)
+            if verdict.isOver { exit(4) }
+        }
         if shot.memoria == true { for line in Ledger.lines(["modelo": model, "desenho": renderer], to: out + "/" + shot.nome + ".memoria.json") { say(line) } }
         _ = renderer
     }

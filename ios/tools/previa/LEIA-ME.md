@@ -19,7 +19,11 @@ mudança; o que falta no Linux é trocado por versões simples. É uma **prova d
 node ios/tools/previa/gerar.mjs ios/App/Shaders.metal PASTA     # grava functions.h
 FUNCOES=PASTA bash ios/tools/previa/previa.sh montar            # dentro do WSL, com Swift 6.4
 bash ios/tools/previa/previa.sh foto pedido.json SAIDA
+bash ios/tools/previa/previa.sh orcamento [LUGAR...]            # confere o custo de cada lugar de orcamento.json
 ```
+
+As imagens do app precisam estar decodificadas em `$PREVIA/imagens` (`.rgba`: largura, altura e os pontos). Faltando alguma, o programa grava
+ali o original (`.original`) e sai com erro 3.
 
 Exemplo de pedido:
 
@@ -38,8 +42,15 @@ Exemplo de pedido:
 | `dele` | com `presa`: as marcas são medidas à direita e à frente dele, no rumo em que estava na primeira foto |
 | `PREVIA_MAOS=3` | usa só três núcleos, para filmar várias tomadas ao mesmo tempo |
 | `contar` | triângulos e chamadas de cada passagem e de cada grupo (gente, casas, plantas...), e o que foi desenhado sem que um só ponto ficasse à vista, também em `NOME.conta.json`; num filme, uma linha por quadro |
+| `limites` | com `contar`: o máximo de `cena`, `sombras` e `reflexo` (triângulos), `chamadas` e `placa` (memória da placa, em MB); quem passa faz o programa sair com erro 4 |
 | `memoria` | cada buffer e textura que o app criou, com os bytes que teria no aparelho, em `NOME.memoria.json`; leva uns 3 minutos |
 | `medir` | tempo do processador em tantos quadros, sem desenhar: mediana, 95% e pior, em `NOME.tempos.json` |
+
+## Orçamento
+
+`orcamento.json` guarda catorze lugares com o que cada um pode custar: uns 8% acima do que custavam em 27/12/2026, e nunca acima das metas da
+seção 6 de [`ARQUITETURA.md`](../../ARQUITETURA.md). Rode depois de mexer em desenho, malhas ou lugares, com o app já montado (`VEZES=3` diz quantos
+ao mesmo tempo). Um lugar que passa do limite reprova o conjunto. Aumentar um limite é uma decisão, escrita no mesmo commit.
 
 ## O que ela não prova
 
