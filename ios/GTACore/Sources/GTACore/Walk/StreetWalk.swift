@@ -34,15 +34,17 @@ struct StreetWalk {
     private var last: Point3?, heading = 0.0, turning = 0.0
 
     private let seed: Double
+    /// He stood still since his last step.
+    private var isResting = false
 
     init(_ manner: Manner, seed: Double) { (stride, self.seed) = (Stride(manner, phase: seed), seed) }
 
     /// He takes another manner from this step on, as somebody does who is healed on the way.
     mutating func become(_ manner: Manner) {
         guard manner != stride.manner else { return }
-        if let near, near.leads { near.leave(to: &stride) }
-        near = nil
-        (former, rest) = (stride, 1)
+        near?.leave(to: &stride)
+        // As he walks by the recordings they bring him to the new manner. Otherwise both strides go on side by side for a moment.
+        if near != nil, weight > 0.97 { former = nil } else { (near, former, rest) = (nil, stride, 1) }
         stride = Stride(manner, phase: stride.phase)
     }
 
@@ -68,17 +70,23 @@ struct StreetWalk {
         let bend = clamp(turning, -2.5, 2.5), canFollow = moved >= 0 && speed < 2.3
         // The recordings only go ahead, and at the pace of somebody who walks.
         if let own, isClose, canFollow, former == nil {
-            if near == nil || near!.isLoaded != isLoaded, let one = NearWalk(library, own, stride.manner, seed: seed, isLoaded: isLoaded) {
-                if let near, near.leads { near.leave(to: &stride) }
-                near = one
-                if !stood { one.enter(stride, speed: speed, turning: bend, leg: leg, wide: wide) }
-            } else if let near, !near.leads, !stood {
-                near.enter(stride, speed: speed, turning: bend, leg: leg, wide: wide)
+            let starts = stood && way / dt > 0.05
+            if near?.leads != true || near?.isLoaded != isLoaded, starts || !stood {
+                let isHis = near?.isLoaded == isLoaded && near?.manner == stride.manner
+                if let one = isHis ? near : NearWalk(library, own, stride.manner, seed: seed, isLoaded: isLoaded) {
+                    near?.leave(to: &stride)
+                    if starts { one.begin(left: near.map { $0.phase >= 0.5 } ?? (stride.phase < 0.5), speed: speed, leg: leg, wide: wide) } else {
+                        one.enter(stride, after: near, speed: speed, turning: bend, leg: leg, wide: wide)
+                    }
+                    (near, isResting) = (one, false)
+                }
+            } else if let near, starts, isResting {
+                near.begin(left: near.phase >= 0.5, speed: speed, leg: leg, wide: wide)
+                isResting = false
             }
-            if let near {
-                if stood, way / dt > 0.05 { near.begin(left: near.phase >= 0.5, speed: speed, leg: leg, wide: wide) }
-                near.advance(dt, speed: speed, turning: bend, turned: turned, leg: leg, wide: wide, tempo: tempo)
-                return
+            if let near, near.leads {
+                if stood, way / dt < 0.03 { isResting = true }
+                return near.advance(dt, speed: speed, turning: bend, turned: turned, leg: leg, wide: wide, tempo: tempo)
             }
         } else if let near, near.leads {
             guard near.mayLeave || stood || !canFollow else { return near.advance(dt, speed: speed, turning: bend, turned: turned, leg: leg, wide: wide, tempo: tempo) }

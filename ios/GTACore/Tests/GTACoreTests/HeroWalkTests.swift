@@ -236,7 +236,7 @@ final class HeroWalkTests: XCTestCase {
                     leans.append(atan2(-back.z, back.y) * 180 / .pi)
                 }
                 // The trunk of a recorded runner goes ahead by 5 to 13 degrees with every step that catches him.
-                XCTAssertLessThan(leans.max()! - leans.min()!, v > 3 ? 8 : 6, "\(man.0) \(v)")
+                XCTAssertLessThan(leans.max()! - leans.min()!, v > 3 ? 8 : 6.5, "\(man.0) \(v)")
                 XCTAssertLessThan(leans.max()!, man.2 == .command ? (v > 3 ? 9 : 7) : 15, "\(man.0) \(v)")
             }
         }

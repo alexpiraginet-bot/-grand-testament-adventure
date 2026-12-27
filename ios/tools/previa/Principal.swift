@@ -141,8 +141,8 @@ import SwiftUI
                         let s = sin(r.heading), c = cos(r.heading)
                         func isClear(_ later: Double) -> Bool {
                             let at = Vec2(r.pos.x + s * later, r.pos.z - c * later), eye = Vec2(at.x + c * side[0] + s * side[1], at.z + s * side[0] - c * side[1])
-                            let wall = game.world.physics.ray(Point3(eye, y: r.y + 1.25), Point3(at, y: r.y + 0.9), radius: 0.2) < 1
-                            if wall { return false }
+                            let a = Point3(eye, y: r.y + 1.25), b = Point3(at, y: r.y + 0.9)
+                            if min(game.world.physics.ray(a, b, radius: 0.2), game.world.physics.ray(b, a, radius: 0.2)) < 1 { return false }
                             for o in people.crowd.near where o.id != r.id && shot.multidao == true {
                                 let dx = at.x - eye.x, dz = at.z - eye.z, t = max(0, min(1.3, ((o.pos.x - eye.x) * dx + (o.pos.z - eye.z) * dz) / (dx * dx + dz * dz)))
                                 if hypot(o.pos.x - eye.x - dx * t, o.pos.z - eye.z - dz * t) < 1.1 { return false }

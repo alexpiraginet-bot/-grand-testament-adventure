@@ -317,7 +317,7 @@ public final class PersonActor {
     }
     /// Where the ball of each foot is held, and how far that is from where the recording has it.
     /// `step` is 0…1 while somebody who stands puts it somewhere else, from `from`, and `lift` how far it is off the ground then, in metres.
-    fileprivate struct Grip { var anchor: Vec2?, off = Vec2(0, 0), step: Double?, from = Vec2(0, 0), lift = 0.0, pivot = 1 }
+    fileprivate struct Grip { var anchor: Vec2?, off = Vec2(0, 0), step: Double?, from = Vec2(0, 0), lift = 0.0, pivot = 3 }
     fileprivate var grips = [Grip(), Grip()]
     /// How far the hips come down so that both feet reach the ground, and how much is still missing.
     fileprivate var sink = 0.0, short = -1.0
@@ -464,16 +464,16 @@ public final class PersonActor {
     /// Holds the ball of a foot where it came down until the foot rolls off, and bends the leg to it. What the recording and the way of the body differ by would slide.
     private func plant(_ i: Int, _ j: Int, _ g: StreetWalk, _ dt: Double, isBent: Bool) {
         let hip = skeleton.hips + turn(local[0], figure.offsets[j]), thigh = multiply(local[0], local[j]), shin = multiply(thigh, local[j + 1]), foot = multiply(shin, local[j + 2])
-        let a = turn(thigh, figure.offsets[j + 1]), b = turn(shin, figure.offsets[j + 2]), ankle = hip + a + b, near = g.near?.leads == true ? g.near : nil, sole = near?.soles[i]
+        let a = turn(thigh, figure.offsets[j + 1]), b = turn(shin, figure.offsets[j + 2]), ankle = hip + a + b, near = g.near?.leads == true && g.weight > 0.6 ? g.near : nil, sole = near?.soles[i]
         var held = ankle + turn(foot, figure.offsets[j + 3])
         // The recordings tell which part of the sole carries. He rolls from the heel over the ball to the tip, and none of them slides.
         if let near, let sole {
             held = sole.pivot == 0 ? ankle + turn(foot, near.heel) : held + turn(multiply(foot, local[j + 3]), sole.pivot == 1 ? near.ball[i] : near.tip[i])
         }
-        let at = root.point(Float3(Float(held.x), Float(held.y), Float(held.z))), here = Vec2(Double(at.x), Double(at.z)), pivot = sole?.pivot ?? 1
+        let at = root.point(Float3(Float(held.x), Float(held.y), Float(held.z))), here = Vec2(Double(at.x), Double(at.z)), pivot = sole?.pivot ?? 3
         if grips[i].pivot != pivot {
             // Where the next part is now, it stays.
-            if grips[i].anchor != nil, g.weight > 0.6 { grips[i].anchor = Vec2(here.x + grips[i].off.x, here.z + grips[i].off.z) }
+            if grips[i].anchor != nil { grips[i].anchor = Vec2(here.x + grips[i].off.x, here.z + grips[i].off.z) }
             grips[i].pivot = pivot
         }
         let phase = g.stride.phase - (i == 0 ? 0 : g.stride.other), p = phase - floor(phase)

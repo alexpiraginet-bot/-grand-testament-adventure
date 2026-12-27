@@ -26,7 +26,7 @@ final class NearWalk {
 
     let manner: Manner, isLoaded: Bool
     /// The recordings lead. Otherwise the harmonics do again, and only what is left of the change to them is added here.
-    private(set) var leads = true
+    private(set) var leads = false
     private(set) var walk: MotionWalk
     /// The body as it is to be drawn, legs and soles on the ground.
     private(set) var body: WalkFit.Body
@@ -46,7 +46,7 @@ final class NearWalk {
     /// Where each foot points against where the recorded one does: on the ground it does not turn.
     private var askew = [0.0, 0.0]
     /// 1 right after he set off: then the steps are shorter.
-    private var fresh = 0.0, since = 0.0, long = 1.0
+    private var fresh = 0.0, since = 1.0, long = 1.0
     private var yaws = [0.0, 0.0]
     /// Metres that the body is ahead of its place in the street, and the same on his bones.
     private var ahead = 0.0, shift = 0.0
@@ -72,8 +72,10 @@ final class NearWalk {
 
     // MARK: From one to the other
 
-    /// He walks already, by the harmonics: the same feet go on from here. `leg` is his in metres, and `wide` how much broader than high he is drawn.
-    func enter(_ stride: Stride, speed: Double, turning: Double, leg: Double, wide: Double) {
+    /// He walks already, by the harmonics: the same feet go on from here. `leg` is his in metres, and `wide` how much broader than high he is drawn. `former`
+    /// are the recordings that led him in another manner until now.
+    func enter(_ stride: Stride, after former: NearWalk?, speed: Double, turning: Double, leg: Double, wide: Double) {
+        let isSeen = former.map { !$0.isOver } ?? false, seen = isSeen ? (former!.shown, former!.last, former!.seconds, former!.held) : nil
         hold(speed, 1)
         let step = 1 / 60.0
         read(stride, 0, into: &shown)
@@ -89,6 +91,9 @@ final class NearWalk {
         walk.join(phase: p < o ? p / o / 2 : 0.5 + (p - o) / (1 - o) / 2, feet: [p, p < o ? p - o + 1 : p - o].map { $0 < 0.62 ? MotionWalk.Foot(isDown: true, done: $0 / 0.62) : MotionWalk.Foot(isDown: false, done: ($0 - 0.62) / 0.38) },
                   look, speed: speed, turning: turning, leg: leg)
         (leads, seconds, long, ahead, shift) = (true, step, walk.reach / wide, 0, 0)
+        // His bearing changes within a second, as somebody rises who is healed on the way.
+        if let seen { (shown, last, seconds, held, way) = (seen.0, seen.1, seen.2, seen.3, 0) }
+        choose()
         hide(speed)
     }
 
@@ -104,6 +109,7 @@ final class NearWalk {
 
     /// The harmonics lead again, on the same feet. Nothing is seen of it.
     func leave(to stride: inout Stride) {
+        guard leads else { if !isOver { since = -1 }; return }
         let p = walk.phase, o = stride.other
         stride.goOn(at: p < 0.5 ? 2 * p * o : o + (2 * p - 1) * (1 - o))
         (leads, since) = (false, -1)

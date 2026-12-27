@@ -32,8 +32,7 @@ TAKES = {'largo': (['Heavyset_FW'], 0.55, dict(Arm=1.2, trunk=(0.6, 1, 1.4))), '
          'curvado': (['BentForward_FW'], 0.7, dict(seconds=30, trunk=(0.7, 1, 1), swing={('Arm', 0): 17, ('Fore', 0): 22, ('chest', 1): 9})),
          'alegre': (['Elated_FW'], 0.9, dict(seconds=32, trunk=(0.7, 1, 1), swing={('Arm', 0): 26, ('Fore', 0): 40, ('chest', 1): 14})),
          'ombros': (['SwingShoulders_FW'], 0.6, dict(seconds=36, trunk=(0.7, 1, 1), swing={('Arm', 0): 20, ('Fore', 0): 26, ('chest', 1): 14, ('chest', 2): 8})),
-         'cesto': (['GracefulArms_FW'], 0.7, dict(seconds=32, Arm=0.3, Fore=0.3, trunk=(0.7, 1, 1.2), swing={('Arm', 0): 0, ('Fore', 0): 0, ('hips', 1): 10, ('chest', 1): 4, ('Collar', 1): 4})),
-         'costas': (['ArmsBehindBack_FW'], 0.6, dict(seconds=26, Arm=0.4, Fore=0.4, trunk=(0.7, 1, 1.2), swing={('Arm', 0): 0, ('Fore', 0): 0, ('chest', 1): 8, ('Collar', 1): 5}))}
+         'cesto': (['GracefulArms_FW'], 0.7, dict(seconds=32, Arm=0.3, Fore=0.3, trunk=(0.7, 1, 1.2), swing={('Arm', 0): 0, ('Fore', 0): 0, ('hips', 1): 10, ('chest', 1): 4, ('Collar', 1): 4}))}
 # Whoever goes somewhere keeps his head calm; this actor swings his.
 HEAD = 0.5
 # How much of the difference between the places where his feet come down is kept.
@@ -324,6 +323,8 @@ class Take:
     def pieces(self, slowest, seconds=None):
         """What is of use: he goes ahead, and not round a corner. The rest of the hall is left out, and all but the longest stretches with `seconds`."""
         b = self.data; near = 0 if self.short else 0.12 * RATE; use = (np.abs(b['bend']) < 1.35) & (b['speed'] > slowest) & (self.span < 2) & ~self.jumps
+        # Right before and after a corner a foot beside the way has two places along it, and leaps from one to the other.
+        if not self.short: leap = np.linalg.norm(np.diff(b['feet'], 2, axis=0), axis=2).max(1) > 0.04; use[1:-1] &= ~(np.convolve(leap, np.ones(9), 'same') > 0)
         e = np.flatnonzero(np.diff(np.concatenate([[0], use.astype(int), [0]]))).reshape(-1, 2); out = [(int(a), int(c)) for a, c in e if c - a > 0.9 * RATE and a > near - 1]
         if seconds:
             best, left = [], seconds * RATE
