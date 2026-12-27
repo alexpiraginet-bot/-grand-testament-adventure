@@ -2335,7 +2335,7 @@ Terceira etapa da roupa, ponto 3. Na corrida, vista de lado, a saia ficava num a
 | Pano duas vezes mais pesado | 14,4 cm | |
 | Cápsula da coxa 15% mais fina | 15,1 cm | |
 | Pregas menos rígidas da cinta à barra | 12,4 cm | |
-| Como ficou | 12,8 cm | 22,7 cm |
+| Primeira versão (`3342a26`), não aceita | 12,8 cm | 22,7 cm |
 
 Não era o ar, nem o peso, nem a coxa larga demais. Era a rigidez das pregas no comprimento: cada prega se comportava como uma vara e só dobrava em arco.
 
@@ -2361,7 +2361,7 @@ Não era o ar, nem o peso, nem a coxa larga demais. Era a rigidez das pregas no 
 
 **O que ainda não está bom:**
 
-- Quando o calcanhar sobe muito, a barra junta num saco sobre a panturrilha, e a saia abre para os lados na altura do joelho por um ou dois quadros.
+- A saia abria para os lados na altura do joelho e juntava num saco sobre a panturrilha. Corrigido na seção seguinte.
 - Com a coxa no alto, ainda há um arco pequeno à frente do joelho.
 - Ao sair da escada, um canto da barra vira e mostra o avesso.
 - Cabelo em rolos, manto claro demais no sol, pregas iguais como canos e barra que esconde o calcanhar: são a próxima etapa.
@@ -2369,3 +2369,38 @@ Não era o ar, nem o peso, nem a coxa larga demais. Era a rigidez das pregas no 
 **Como verifiquei:** bateria inteira com 678 testes, nenhum reprovado. Seis tomadas novas na prévia do aplicativo (andar e correr de costas e de lado, parar, virar), vistas quadro a quadro ao lado das anteriores.
 
 **Limites:** só a prévia deste PC. Não foi aberto no Xcode, no Mac nem no iPhone; o custo no telefone não foi medido. Horas e tokens: sem medição.
+
+### Correção no mesmo dia: a saia vista de costas
+
+A primeira versão não foi aceita. O arco à frente da canela tinha diminuído, mas de costas, que é a câmera do jogo, a saia inchava para os dois lados como calça larga presa na barra. As pregas moles também atrás e dos lados: quando a panturrilha levanta a barra, a sobra de pano só tinha para onde ir para fora.
+
+**Medido na corrida a 4,6 m/s,** com 480 quadros por corrida, várias corridas ligeiramente diferentes e os dois tamanhos da malha. As três primeiras colunas são o pior quadro de cada passada, em média.
+
+| Pano | Joelho ÷ quadril | Sobra para fora da barra | Largura no joelho | Arco à frente da canela |
+| --- | --- | --- | --- | --- |
+| Antes da etapa (`00abad0`) | 1,14 a 1,15 | 22 a 23 cm | 53 a 54 cm | 28 a 29 cm |
+| Primeira versão (`3342a26`) | 1,15 a 1,18 | 28 a 29 cm | 54 a 55 cm | 22 a 23 cm |
+| Agora (`515d821`) | 1,13 | 22 cm | 51 cm | 24,4 cm |
+
+**O que mudou, só na corrida:** as pregas de trás e dos lados voltam a ser firmes no comprimento, e o pano escorrega mais na perna. As pregas sobre a coxa continuam moles. O preço foi 1 a 2 cm a mais de arco à frente da canela. A caminhada não mudou: os filmes de costas e de lado saíram idênticos, byte a byte.
+
+**Tentativas rejeitadas,** uma mudança de cada vez:
+
+- Pregas moles só perto do joelho, ou só perto da barra: a saia ficava mais larga no joelho.
+- Barra duas e quatro vezes mais pesada: mais larga, 55 a 57 cm.
+- Amortecer a dobra: sem ganho em valores baixos, e o cálculo estourava nos altos.
+- Pregas da frente ainda mais moles (`88da0e8`): estreitava igual, mas ao nadar a perna atravessava a saia (12,8 cm², limite 5). Trocado em `515d821`.
+- Dobras mais moles em volta do corpo: 1 a 2 centésimos mais estreita, mas a perna aparecia no salto em cinco das sete combinações, e o ganho não pagava o risco.
+
+**Testes:** `ClothRunTests` agora também mede de costas: joelho sobre quadril até 1,145 e sobra até 24,5 cm. Com o pano de `3342a26` reprovou nos dois tamanhos (1,155 e 1,173; 28,1 e 29,1 cm). Bateria inteira: 678 testes, nenhum reprovado.
+
+**Custo neste PC:** 0,54 a 0,55 ms por quadro em três medições de cada tamanho, com a máquina ocupada; limite de 0,60 (era 0,51 a 0,52 em `3342a26`). Os quatro discípulos: 0,15 a 0,22 ms, contra 0,16 a 0,25 antes da roupa nova.
+
+**O que ainda não está bom:**
+
+- Com o calcanhar no ponto mais alto, sobra um saco pequeno sobre a panturrilha, visto de lado.
+- De costas, a lateral esquerda abre por um ou dois quadros da passada. Não é mais larga do que antes da etapa, mas aparece mais quando o manto voa para a direita.
+- A caminhada vista de lado ainda parece um sino. Pregas mais moles não mudaram nada visível: com os dois pés no chão, a saia precisa cobrir os dois. Dobras desiguais e barra mais alta vêm na próxima etapa.
+- O teste da perna no nado está no limite: até o pano de antes mostra 5,9 cm² se o atrito cair de 0,50 para 0,49.
+
+**Limites:** os mesmos da entrada acima. Horas e tokens: sem medição.
