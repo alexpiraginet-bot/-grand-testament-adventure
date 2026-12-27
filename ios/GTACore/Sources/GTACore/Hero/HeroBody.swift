@@ -261,7 +261,7 @@ public final class HeroBody {
             balance.update(dt / s.strideRate, Triple(s.position), heading: facing, towards: m.goal ?? s.heading, speed: m.speed, weight: weight)
             let lean = balance.lean
             rig.visual.turn = lean * Rotation3(yaw: .pi)
-            let base = lean.turning(Triple(balance.shift, rig.visual.position.y, 0))
+            let base = lean.turning(Triple(balance.shift + (gait == nil ? 0 : feet?.sidestep ?? 0), rig.visual.position.y, 0))
             rig.visual.position = base
         }
         if let gait, let posture, let feet {

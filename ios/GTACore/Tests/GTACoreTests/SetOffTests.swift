@@ -115,6 +115,18 @@ final class SetOffTests: XCTestCase {
     }
 }
 extension SetOffTests {
+    /// `GIRO="angle speed seconds"`: from standing. Speed 0.01 turns him without going.
+    func testShowsOneTurn() throws {
+        let e = ProcessInfo.processInfo.environment, w = (e["GIRO"] ?? "90 0.01 1.5").split(separator: " ").map { Double($0)! }
+        var (body, s) = try Self.standing(seconds: 0.5)
+        let a = w[0] * .pi / 180
+        var i = 0
+        _ = Self.film(body, seconds: w[2], state: &s, each: { p in
+            print("NUMEROS g", String(format: "%2d %4.2f rumo %4.0f corpo %4.0f", i, p.speed, p.heading * 57.3, body.facing * 57.3), p.down[0] ? "E" : ".", p.down[1] ? "D" : ".",
+                  p.ankles.map { String(format: "%4.0f %4.0f %3.0f", $0.x * 100, $0.z * 100, $0.y * 100) }, String(format: "pe %4.0f %4.0f alto %.0f anca %3.0f %3.0f inclina %.0f %.0f gira %4.0f %4.0f %4.0f tranco %.0f %@ desliza %.1f %.1f volta %.1f %.1f", body.feet!.legs[0].toward, body.feet!.legs[1].toward, p.high * 100, p.aside * 100, p.ahead * 100, p.lean, p.tilt, p.hips, p.chest, p.head, p.jerk, p.who.replacingOccurrences(of: "mixamorig:", with: ""), p.slide[0] * 100, p.slide[1] * 100, p.pivot[0] * 57.3, p.pivot[1] * 57.3))
+            i += 1
+        }) { _ in (sin(a), -cos(a), w[1]) }
+    }
     func testShowsOneCorner() throws {
         let e = ProcessInfo.processInfo.environment, w = (e["CANTO"] ?? "90 1.45 2").split(separator: " ").map { Double($0)! }
         var (body, s) = try Self.standing(seconds: 0.1)

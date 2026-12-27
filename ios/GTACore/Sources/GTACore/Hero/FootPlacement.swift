@@ -193,6 +193,7 @@ final class FootPlacement {
         fileprivate var steer = Triple(), steerTurn = 0.0
         /// How far this leg alone drew the hips down in the picture before.
         fileprivate var short = 0.0
+        fileprivate var isStepping = false
         /// Where it stands, from the point under the body, and its turn in the world. A step to a better place goes from 0 to 1.
         fileprivate var spot = Triple(), spotTurn = 0.0, step = 1.0, seconds = 0.3, from = (Triple(), 0.0, Contact())
 
@@ -274,6 +275,8 @@ final class FootPlacement {
     private var course = 0.0, wanted = 0.0, off = 0.0
     /// And how far his way turned in this picture.
     private var bend = 0.0
+    /// Metres that the hips go to the right while he steps round on the spot.
+    private(set) var sidestep = 0.0
     /// 1 when the foot in the air should be down by now, because the other one cannot stay any longer.
     private(set) var hurry = 0.0
 
@@ -553,14 +556,20 @@ final class FootPlacement {
     }
 
     /// Nobody slides into his stance: one foot after the other steps to it, and also when he turns on the spot.
-    private func stand(_ dt: Double, isCarried: Bool) {
-        // A foot goes where the body will be when it carries it, so that he steps round instead of dragging both feet after him.
-        func lead(_ leg: Leg) -> Double { isCarried ? 0 : clamp(spin * (0.10 + (leg.step < 1 ? 1 - leg.step : 1) * leg.seconds), -0.75, 0.75) }
+    private func stand(_ dt: Double, isCarried: Bool, rest: Double) {
+        // A foot goes where the body will be when it carries it, so that he steps round instead of dragging both feet after him, and never past
+        // where he wants to look.
+        func lead(_ leg: Leg) -> Double {
+            let time = leg.isStepping ? (1 - leg.step) * leg.seconds : leg.step < 1 ? leg.seconds : 0.3, soon = clamp(spin * (0.10 + time), -0.75, 0.75)
+            return isCarried ? 0 : rest < 0 ? clamp(soon, max(rest, -0.75), 0) : clamp(soon, 0, min(rest, 0.75))
+        }
         func goal(_ leg: Leg) -> Triple { Rotation3(yaw: lead(leg)).turning(right * leg.base.x + rear * leg.base.z) }
         func need(_ leg: Leg) -> Double {
             // A foot that is still in the air comes down before the other one leaves the ground.
             if leg.pose.lift > 0.004 { return 1 + leg.pose.lift }
-            return leg.spot.distance(to: goal(leg)) + 0.16 * abs(turnBetween(angle, leg.spotTurn)) + (abs(leg.pose.pitch) > 0.12 ? 0.06 : 0)
+            // The foot on the side that he turns to opens the way, or the other one would come round with its toes inwards.
+            let opens = abs(spin) > 0.3 && abs(rest) > 0.25 && (spin < 0) == (leg.sign > 0)
+            return leg.spot.distance(to: goal(leg)) + 0.16 * abs(turnBetween(angle, leg.spotTurn)) + (abs(leg.pose.pitch) > 0.12 ? 0.06 : 0) + (opens ? 0.04 : 0)
         }
         for leg in legs {
             // What held the sole in its place goes with him into the stance.
@@ -585,12 +594,16 @@ final class FootPlacement {
             }
         }
         hasStood = true
-        // The next foot leaves when the first is almost down.
-        if !isCarried, legs.allSatisfy({ $0.step > 0.85 }), let leg = legs.filter({ $0.step >= 1 }).max(by: { need($0) < need($1) }), need(leg) > 0.055 {
+        for leg in legs where leg.step >= 1 { leg.isStepping = false }
+        // The next foot leaves when the first is down.
+        if !isCarried, legs.allSatisfy({ $0.step >= 1 }), let leg = legs.filter({ $0.step >= 1 }).max(by: { need($0) < need($1) }), need(leg) > 0.055 {
             leg.from = (leg.spot, leg.spotTurn, leg.pose)
             leg.seconds = clamp(0.22 + 0.4 * leg.spot.distance(to: goal(leg)), 0.24, 0.38)
             leg.step = 0
+            leg.isStepping = true
         }
+        // His weight goes over the foot that stays, or he would lift the other one like a doll.
+        sidestep.approach(legs.first { $0.step < 1 }.map { -0.034 * $0.sign } ?? 0, 13, dt)
         for leg in legs {
             // Never farther round than a hip turns.
             let round = turnBetween(angle, leg.spotTurn)
@@ -661,7 +674,7 @@ final class FootPlacement {
         let steps = gait.map { gait in legs.map { gait.step(isLeft: $0.isLeft) } }
         hurry = 0
         isRecorded = gait != nil
-        if gait != nil, !isWalking { stand(dt, isCarried: isCarried) }
+        if gait != nil, !isWalking { stand(dt, isCarried: isCarried, rest: rest) } else { sidestep.approach(0, 9, dt) }
         for (i, leg) in legs.enumerated() {
             if let step = steps?[i] {
                 if isWalking { follow(leg, step, dt, begins: !wasWalking, gait?.run ?? 0, halts: gait?.walk.kind == .halt) }
