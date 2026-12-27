@@ -9,13 +9,14 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import figura
 
 COLUMNS, FOLDS = 40, 10
-ROWS = np.array([1.068, .950, .832, .716, .602, .490, .380, .275, .176, .084])   # metres; the first is held by the hips
+ROWS = np.array([1.068, .950, .832, .716, .603, .494, .390, .292, .205, .125])   # metres; the first is held by the hips
 BELT = 1.083                                                                     # its lower edge
 TOP = 1.092                                                                      # under the belt
 # Half widths of the skirt to the side, ahead and behind, and metres of cloth around it.
 SHAPE = np.array([[1.068, .000, .000, .000, 1.06], [.90, .194, .150, .160, 1.22], [.60, .210, .163, .172, 1.52], [.30, .224, .176, .186, 1.78], [.084, .234, .186, .196, 1.90]])
 WIDE = np.array([1.00, .80, 1.22, .90, 1.16, .78, 1.10, .94, 1.20, .90]); WIDE = WIDE / WIDE.sum()
 DEEP = np.array([1.10, .80, 1.12, .88, 1.05, .74, 1.12, .86, 1.04, .82])
+LOW = np.array([1.30, .34, 1.10, .62, 1.22, .28, .92, 1.16, .40, .74])            # the same at the shins: some folds have run into their neighbours
 STARTS = np.array([1.02, .92, 1.00, .86, 1.02, .90, .98, 1.03, .88, .98])          # the height at which each fold comes out of the gathers
 SIZE = dict(perto=(4, 4), medio=(2, 2), longe=(1, 1))
 STRIP = 672 / 4096                                                               # share of the maps that the skirt gets
@@ -83,7 +84,7 @@ class Skirt:
         """How the cloth stands out at a place, from -1 in a valley to 1 on a crest, and how deep this fold is here."""
         k = np.floor(q + .5).astype(int) % FOLDS; f = q + .5 - np.floor(q + .5); n, p = (k + 1) % FOLDS, (k - 1) % FOLDS   # crests are at whole q
         def own(v): e = ease(f, .70, 1.) * .5; g = (1 - ease(f, 0., .30)) * .5; return v[k] * (1 - e - g) + v[n] * e + v[p] * g
-        w = 2 * np.pi * q; return .92 * np.cos(w) - .14 * np.cos(2 * w), own(DEEP) * ease(-y, -own(STARTS), -own(STARTS) + .34)
+        w = 2 * np.pi * q; return .92 * np.cos(w) - .14 * np.cos(2 * w), (own(DEEP) + (own(LOW) - own(DEEP)) * ease(-y, -.70, -.34)) * ease(-y, -own(STARTS), -own(STARTS) + .34)
 
     def at(self, q, y, only=None):
         """The place of the cloth in metres."""
@@ -131,7 +132,7 @@ def linen(skirt, colour, rough, w=4096, h=672):
         for lo, hi in ((-15, -4), (9, 13)): red = np.maximum(red, ease(x[None] + fray * .5, lo - .8, lo + .8) * (1 - ease(x[None] + fray * .5, hi - .8, hi + .8)))
         pale = ease(x, -3.5, -2) * (1 - ease(x, 7.5, 9)); c = c * (1 + .10 * pale[None, :, None])
     c = c * (1 - red[..., None]) + red[..., None] * np.array([150, 66, 42.]) * (1 + .08 * high + .05 * age)[..., None]
-    dust = (1 - ease(low, .01, .17 + .05 * age)) * .55; c = c * (1 - dust[..., None] * np.array([.16, .22, .30]))
+    dust = (1 - ease(low, .0, .20 + .07 * age)) * (.80 + .16 * age + .10 * crush) + .30 * (1 - ease(low, .10, .42 + .10 * age)); c = c * (1 - np.clip(dust, 0, 1.1)[..., None] * np.array([.30, .36, .43]))
     seam = np.exp(-((low - .021) / .0016) ** 2); c = c * (1 - .22 * seam)[..., None] * dusk[..., None] ** np.array([.92, 1., 1.08])
     # Slopes in metres a metre: threads of a tenth of a millimetre, and creases a hand long and two or three millimetres high.
     lie = high * .055e-3 + crush * 1.05e-3 * ease(low, .0, .10) * (1 - .4 * ease(Y, .9, 1.05)) + .5e-3 * ease(low, .019, .022); gx = (np.roll(lie, -1, 1) - np.roll(lie, 1, 1)) / (2e-3 * mm[0]); gy = np.gradient(lie, axis=0) / (1e-3 * mm[1])
