@@ -38,7 +38,10 @@ TAKES = {'largo': (['Heavyset_FW'], 0.55, dict(Arm=1.2, trunk=(0.6, 1, 1.4))), '
          'curvado': (['BentForward_FW'], 0.7, dict(seconds=30, trunk=(0.7, 1, 1), swing={('Arm', 0): 17, ('Fore', 0): 22, ('chest', 1): 9})),
          'alegre': (['Elated_FW'], 0.9, dict(seconds=32, trunk=(0.7, 1, 1), swing={('Arm', 0): 26, ('Fore', 0): 40, ('chest', 1): 14})),
          'ombros': (['SwingShoulders_FW'], 0.6, dict(seconds=36, trunk=(0.7, 1, 1), swing={('Arm', 0): 20, ('Fore', 0): 26, ('chest', 1): 14, ('chest', 2): 8})),
-         'cesto': (['GracefulArms_FW'], 0.7, dict(seconds=32, Arm=0.3, Fore=0.3, trunk=(0.7, 1, 1.2), swing={('Arm', 0): 0, ('Fore', 0): 0, ('hips', 1): 10, ('chest', 1): 4, ('Collar', 1): 4}))}
+         'cesto': (['GracefulArms_FW'], 0.7, dict(seconds=32, Arm=0.3, Fore=0.3, trunk=(0.7, 1, 1.2), swing={('Arm', 0): 0, ('Fore', 0): 0, ('hips', 1): 10, ('chest', 1): 4, ('Collar', 1): 4})),
+         # Round on one place, one foot after the other. He did it slowly and strayed by a step meanwhile: only how the body turns over its feet is taken.
+         'giro': (['StartStop_FW@253.9-256.5', 'StartStop_FW@29.2-32.75', 'StartStop_FW@189.95-193.5', 'StartStop_FW@13.55-15.75', 'StartStop_FW@290.4-293.35', 'StartStop_FW@287.2-290.3'], -1,
+                  dict(made=False, whole=True, trunk=(1, 1, 1), head=0.8, bend=6, plan='spot'))}
 # Whoever goes somewhere keeps his head calm; this actor swings his.
 HEAD = 0.5
 # How much of the difference between the places where his feet come down is kept.
@@ -78,7 +81,7 @@ class Take:
     def __init__(self, name, wild=2.5):
         # NAME@from-to: only those seconds of it.
         name, _, part = name.partition('@')
-        m = Motion(f'{CMU}/{name[4:]}.bvh' if name.startswith('cmu/') else name); kind = '100style' if 'Chest2' in m.joints else 'cmu'; names = SKELETONS[kind]; idx = [m.of(j) for j in names]
+        m = Motion(f'{CMU}/{name[4:]}.bvh' if name.startswith('cmu/') else name, cut=not part); kind = '100style' if 'Chest2' in m.joints else 'cmu'; names = SKELETONS[kind]; idx = [m.of(j) for j in names]
         rest = np.array([0, 0, 0, 1.0]) if kind == '100style' else self.standing(m, idx)
         # The units of that database: an inch by 0.45.
         if kind == 'cmu': m.place = m.place * 5.6444
@@ -179,6 +182,18 @@ class Take:
             if i < 5: out[:i, out[i] == 1] = 1
         return out
 
+    def shuffles(self):
+        """1 while a foot bears, of somebody who turns on one place: he hardly lifts them, but the one that goes round has no point that rests."""
+        out = np.ones((self.n, 2), int)
+        for i, s in enumerate(('left', 'right')):
+            p = self.points(s); v = np.linalg.norm(np.gradient(smooth(p, 0.05), axis=0), axis=2).min(1) * RATE * self.leg; side = turn(self.w[:, PARTS.index(s + 'Foot')], np.array([-1.0, 0, 0]))
+            round = np.abs(np.gradient(smooth(np.unwrap(np.arctan2(side[:, 2], -side[:, 0])), 0.1))) * RATE; up = np.convolve((v > 0.11) | (round > 0.66), np.ones(5), 'same') > 2.5
+            for a, b in np.flatnonzero(np.diff(np.concatenate([[0], up.astype(int), [0]]))).reshape(-1, 2):
+                if b - a > 0.3 * RATE: out[a:b, i] = 0
+        # One foot after the other, and both bear at the beginning and at the end.
+        for a, b in np.flatnonzero(np.diff(np.concatenate([[0], (out.sum(1) == 0).astype(int), [0]]))).reshape(-1, 2): out[a:b, int(out[a - 1, 0] == 1)] = 1
+        out[:4] = 1; out[-4:] = 1; return out
+
     def plant(self, down):
         """Markers and floor give, and a foot that bears seems to creep by some centimetres. It stands where it was for most of that time; only the
         ankle moves as the foot rolls over heel and ball. What is taken away here comes back while the foot is in the air."""
@@ -211,6 +226,9 @@ class Take:
 
     def path(self, down):
         """The way without the sway: the mean over exactly the stride of that moment, moved back out of the bends where a mean cuts them short."""
+        if self.plan == 'spot':
+            h = self.p['hips'][:, [0, 2]]; face = turn(self.w[:, 0], np.array([0, 0, 1.0])) + turn(self.w[:, 2], np.array([0, 0, 1.0])); self.span = np.ones(self.n)
+            self.yaw = smooth(np.unwrap(np.arctan2(face[:, 0], face[:, 2])), 0.3); return smooth(h, 0.9)
         strikes = [np.flatnonzero(np.diff(down[:, i]) == 1) + 1 for i in (0, 1)]; t = np.arange(self.n); spans = []
         for e in strikes:
             if len(e) > 1: d = np.diff(e); ok = (d > 0.45 * RATE) & (d < 2.2 * RATE); spans.append(np.interp(t, ((e[1:] + e[:-1]) / 2)[ok], d[ok]))
@@ -276,7 +294,7 @@ class Take:
 
     def bake(self, tone, slowest):
         if tone.get('changes'): self.cut(slowest)
-        down = self.contacts(); whole = tone.get('whole', False); self.most, self.plan = tone.get('bend', 1.35), tone.get('plan')
+        whole = tone.get('whole', False); self.most, self.plan = tone.get('bend', 1.35), tone.get('plan'); spot = self.plan == 'spot'; down = self.shuffles() if spot else self.contacts()
         if tone.get('springs'): self.settle(down)
         self.plant(down); s = self.path(down); v = smooth(np.gradient(s, axis=0) * RATE, 0.3); speed = np.linalg.norm(v, axis=1)
         face = turn(self.w[:, 0], np.array([0, 0, 1.0])) + turn(self.w[:, 2], np.array([0, 0, 1.0])); face = smooth(np.unwrap(np.arctan2(face[:, 0], face[:, 2])), 0.9)
@@ -287,13 +305,15 @@ class Take:
         bend = np.gradient(yaw) * RATE
         v = smooth(np.gradient(s, axis=0) * RATE, 0.2); back = quat_inv(about(1, yaw)); w = quat_mul(back[:, None], self.w)
         def over(p): d = p.copy(); d[:, [0, 2]] -= s; return turn(back, d)
-        hips, feet = over(self.p['hips']), np.stack([self.along(self.p[k], s, v) for k in ('leftFoot', 'rightFoot')], 1)
+        # Who turns on one place goes nowhere.
+        if spot: v = v * 0
+        hips, feet = over(self.p['hips']), np.stack([over(self.p[k]) if spot else self.along(self.p[k], s, v) for k in ('leftFoot', 'rightFoot')], 1)
         if 'springs' in tone: rise = self.slow(hips[:, 1]); hips[:, 1] = rise + tone['springs'] * (hips[:, 1] - rise)
         # In a bend a body leans inwards, its feet go outside of it and it looks ahead round the corner. On the straight ways of the game all this would be
         # a man who hangs to one side: what lasts longer than a stride goes back to the middle, what happens within one stays.
         if not whole: aside = self.slow(feet[:, :, 0].mean(1)); feet[:, :, 0] -= aside[:, None]; hips[:, 0] -= self.slow(hips[:, 0])
         speed = np.linalg.norm(v, axis=1); self.short or self.even(feet, down, speed, slowest)
-        trunk = [i for i, p in enumerate(PARTS) if not any(k in p for k in ('Thigh', 'Shin', 'Foot', 'Toes'))]; use = speed > 0.5; mean = middle(w[use])
+        trunk = [i for i, p in enumerate(PARTS) if not any(k in p for k in ('Thigh', 'Shin', 'Foot', 'Toes'))]; use = speed > (-1 if spot else 0.5); mean = middle(w[use])
         for i in trunk[:5]:
             q = w[:, i] * np.where((w[:, i] * mean[i]).sum(-1, keepdims=True) < 0, -1, 1); q = np.repeat(mean[i:i + 1], self.n, 0) if whole else self.slow(q); q /= np.linalg.norm(q, axis=1)[:, None]; to = quat_mul(mean[i], quat_inv(q)); w[:, i] = quat_mul(to, w[:, i])
             calm = quat_mul(quat_mul(scaled(quat_mul(w[:, i], quat_inv(mean[i])), tone.get('ribs' if i else 'trunk', tone.get('trunk', (1, 1, 1))) if i < 3 else (tone.get('head', HEAD),) * 3), mean[i]), quat_inv(w[:, i]))
@@ -365,9 +385,9 @@ class Take:
 
     def pieces(self, slowest, seconds=None):
         """What is of use: he goes ahead, and not round a corner. The rest of the hall is left out, and all but the longest stretches with `seconds`."""
-        b = self.data; near = 0 if self.short else 0.12 * RATE; use = (np.abs(b['bend']) < self.most) & (b['speed'] > slowest) & (self.span < 2) & ~self.jumps
+        b = self.data; near = 0 if self.short or self.plan else 0.12 * RATE; use = (np.abs(b['bend']) < self.most) & (b['speed'] > slowest) & (self.span < 2) & ~self.jumps
         # Right before and after a corner a foot beside the way has two places along it, and leaps from one to the other.
-        if not self.short: leap = np.linalg.norm(np.diff(b['feet'], 2, axis=0), axis=2).max(1) > 0.04; use[1:-1] &= ~(np.convolve(leap, np.ones(9), 'same') > 0)
+        if not self.short and not self.plan: leap = np.linalg.norm(np.diff(b['feet'], 2, axis=0), axis=2).max(1) > 0.04; use[1:-1] &= ~(np.convolve(leap, np.ones(9), 'same') > 0)
         e = np.flatnonzero(np.diff(np.concatenate([[0], use.astype(int), [0]]))).reshape(-1, 2); out = [(int(a), int(c)) for a, c in e if c - a > 0.9 * RATE and a > near - 1]
         if seconds:
             best, left = [], seconds * RATE
