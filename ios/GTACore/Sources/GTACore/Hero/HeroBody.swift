@@ -223,10 +223,13 @@ public final class HeroBody {
     /// Clip, posture and feet: `update` of src/animated-actor.ts.
     private func walk(_ dt: Double, _ s: HeroPoseState) {
         let m = s.motion, speed = s.isClimbing ? 0 : m.speed / s.strideRate * (1 - m.swim) * (1 - m.air)
-        walkWeight.approach(speed > 0.06 ? 1 : 0, 12, dt)
+        let isCarried = s.isClimbing || s.boarding != nil || s.rider != nil || m.climb > 0 || m.vault != nil || m.roof != nil || m.oars != nil
+        let isMoved = isCarried || m.swim > 0.3 || m.air > 0.3 || (m.seat?.weight ?? 0) > 0.05
+        // Whoever has just come to a stand still has a last step to do.
+        let settles = !isMoved && gait?.walk.isSettling == true
+        walkWeight.approach(speed > 0.06 || settles ? 1 : 0, 12, dt)
         load.approach(m.isLoaded ? 1 : 0, 10, dt)
         rig.visual.position.y = standingOffset * (1 - walkWeight)
-        let isCarried = s.isClimbing || s.boarding != nil || s.rider != nil || m.climb > 0 || m.vault != nil || m.roof != nil || m.oars != nil
         if let balance, showsWeight {
             let weight = isCarried ? 0 : (1 - m.swim) * (1 - m.air) * (1 - (m.seat?.weight ?? 0))
             balance.update(dt / s.strideRate, Triple(s.position), heading: s.heading, speed: m.speed, weight: weight)
@@ -239,10 +242,10 @@ public final class HeroBody {
             let turning = dt > 0 ? -turnBetween(heading ?? s.heading, s.heading) / dt : 0
             heading = s.heading
             let rest = m.goal.map { -turnBetween(s.heading, $0) } ?? 0
-            if speed > 0.06, !isGoing { gait.begin(left: feet.stepping?.isLeft ?? feet.leadsWithLeft, done: feet.stepping?.done ?? 0, aim: m.aim, rest: rest) }
+            if speed > 0.06, !isGoing, !settles { gait.begin(left: feet.stepping?.isLeft ?? feet.leadsWithLeft, done: feet.stepping?.done ?? 0, aim: m.aim, rest: rest) }
             isGoing = speed > 0.06
             // Trunk and arms start and come to rest more slowly than the feet.
-            going = clamp(going + (isGoing ? dt / 0.36 : -dt / (gait.walk.kind == .halt ? 0.9 : 0.62)))
+            going = clamp(going + (isGoing ? dt / 0.36 : settles ? 0 : -dt / 0.62))
             let share = ease(going)
             gait.advance(dt, speed: speed, turning: clamp(turning, -4, 4), grade: feet.grade, load: load, aim: m.aim, rest: rest, depth: m.depth)
             walkTime = gait.clock
@@ -256,8 +259,7 @@ public final class HeroBody {
             posture.apply(speed, dt, walking: share, isInviting: s.isInviting, balance: showsWeight ? balance : nil,
                           handsAreFree: !s.handsAreTaken && s.held == nil && s.skipping == nil) { gait.apply(share) }
             stoop?.apply(dt, to: isCarried ? 0 : m.stoop, isUp: m.looksUp || isGoing)
-            feet.apply(speed, dt, weight: walkWeight, clock: walkTime, load: load, boarding: s.boarding, gait: gait,
-                       isCarried: isCarried || m.swim > 0.3 || m.air > 0.3 || (m.seat?.weight ?? 0) > 0.05)
+            feet.apply(speed, dt, weight: walkWeight, clock: walkTime, load: load, boarding: s.boarding, gait: gait, isCarried: isMoved, settles: settles)
             if let resting {
                 let isTaken = s.handsAreTaken || s.isBusy || s.held != nil || s.gesture != nil || s.care != nil || s.courtesy != nil || s.skipping != nil || s.lying != nil || s.heave != nil
                 resting.apply(dt / s.strideRate, allowed: !isTaken && !isCarried && !isGoing && stoop?.bend ?? 0 < 0.05 && m.swim < 0.05 && m.air < 0.05 && (m.seat?.weight ?? 0) < 0.01 && s.repose == 0, free: 1 - share)

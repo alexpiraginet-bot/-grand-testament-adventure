@@ -64,7 +64,7 @@ struct MotionWalk: Sendable {
     private static func enter(_ kind: MotionChoice.Kind) -> Int { switch kind { case .walk: return 44; case .run: return 30; case .start, .stop, .setoff, .halt, .corner: return 36 } }
     /// Time and length that a person of the game asks of a recorded start or stop: he is quicker than they were.
     private static func bold(_ kind: MotionChoice.Kind) -> (rate: Double, reach: Double) {
-        switch kind { case .start: return (1.10, 1.05); case .stop: return (1.25, 1.10); case .setoff: return (1.35, 1.08); case .halt: return (1.45, 1.05); case .corner: return (1.10, 1); default: return (1, 1) }
+        switch kind { case .start: return (1.10, 1.05); case .stop: return (1.25, 1.10); case .setoff: return (1.35, 1.08); case .halt: return (1.45, 1.05); case .corner: return (1.25, 1); default: return (1, 1) }
     }
 
     var mean: [SIMD4<Double>] { library.takes[choices[choice].take].mean }
@@ -181,12 +181,11 @@ struct MotionWalk: Sendable {
     /// Seconds of the recording between that and the first foot in the air.
     private static let shift = 0.15
 
-    /// He stands, and what he did when he stopped comes to its end.
-    mutating func linger(_ dt: Double) {
-        guard kind == .halt else { return }
-        let p = library.pieces[piece]
-        rate.approach(1, 5, dt)
-        frame = min(frame + dt * rate * MotionLibrary.rate, Double(p.start + p.count - 1))
+    /// His place does not move any more, but the last step of who stops there is still to be done.
+    var isSettling: Bool {
+        guard kind == .halt else { return false }
+        let p = library.pieces[piece], last = p.start + p.count - 1, i = Int(frame)
+        return i < last && !(feet[0].isDown && feet[1].isDown && library.way(min(i, last)).speed < 0.12)
     }
 
     /// He walks already, and somebody else counted his steps: he goes on from that `phase` with those feet. `look` has their places, speeds and the time of a stride.
@@ -316,7 +315,7 @@ struct MotionWalk: Sendable {
         if !steady(choice) {
             // A start and a stop go as they were recorded, a little quicker. Where he is ahead of the recording or behind it in his speed, time makes good for it.
             let bold = Self.bold(kind), off = faster / (bold.rate * bold.reach)
-            rate.approach(clamp(bold.rate * (kind == .stop || kind == .halt ? 1 / max(0.3, off).squareRoot() : off.squareRoot()), 0.85, 1.6), 12, dt)
+            rate.approach(clamp(bold.rate * (kind == .corner ? max(1, off).squareRoot() * (1 + 0.15 * smoothstep(change, 1, 2.5)) : kind == .stop || kind == .halt ? 1 / max(0.3, off).squareRoot() : off.squareRoot()), 0.85, 1.6), 12, dt)
         } else {
         rate.approach(faster > 1.6 ? clamp(usual, 0.6, 2) : clamp(wanted, 0.6 + 0.4 * fresh, 1.4), 10, dt)
         }

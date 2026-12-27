@@ -357,6 +357,10 @@ class Take:
                 # Behind the end he goes on as he went.
                 t = np.append(at, max(self.n, at[-1] + self.span[at[-1]] * RATE) if self.short and len(at) else self.n + RATE)[k] - np.arange(self.n)
                 out.append(np.minimum(t / RATE, 3))
+            # Whoever stands at the end stays on that foot.
+            if self.plan:
+                never = np.arange(self.n) > np.flatnonzero(np.diff(down[:, i]))[-1]; k = -1 if down[-1, i] else -2
+                out[k][never], out[-3 - k][never] = 2, 3
         return np.stack(out, 1)
 
     def pieces(self, slowest, seconds=None):

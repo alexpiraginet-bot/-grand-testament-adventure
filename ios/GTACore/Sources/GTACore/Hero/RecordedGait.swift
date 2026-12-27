@@ -162,10 +162,10 @@ final class RecordedGait {
         brakes.approach((pace - speed) / dt > 1 ? 1 : 0, 16, dt)
         pace = speed
         let steep = 1 - 0.35 * smoothstep(abs(grade), 0.2, 0.48), calm = quick * MotionWalk.cadence(max(speed, 1.1 * fresh), leg: fit.leg, runs: isRunning) / steep / (1 - 0.24 * fresh)
-        if speed > 0.06 {
-            if walk.seek(dt, speed: speed, turning: turning, leg: fit.leg, aim: aim, rest: rest) { hide(speed) }
+        if speed > 0.06 || walk.isSettling {
+            if speed > 0.06, walk.seek(dt, speed: speed, turning: turning, leg: fit.leg, aim: aim, rest: rest) { hide(speed) }
             walk.advance(dt, speed: speed, strideRate: isRunning ? calm : mix(calm, max(calm, 1.2), brakes), leg: fit.leg, fresh: fresh)
-        } else { walk.linger(dt) }
+        }
         settle(dt, speed)
     }
 
@@ -252,9 +252,9 @@ final class RecordedGait {
             if isRunning, part == .waist || part == .chest { var spin = off.spin; spin.y *= 1.3; off = Rotation3(spin: spin) }
             if part == .head, isRunning { off = off.slerp(to: Rotation3(), bearing == .command ? 0.55 : 0.35) }
             var turn = off * goal
-            // The recorded men set off bent, and that is more than their mean. He stays upright also then.
-            if isRunning, bearing == .command, part != .neck, part != .head {
-                let up = turn.turning(.up), over = atan2(up.z, up.y) - (part == .hips ? 5 : 8.5).radians
+            // The recorded men set off bent and went round corners bent, and that is more than their mean. He stays upright also then.
+            if bearing == .command, part != .neck, part != .head {
+                let up = turn.turning(.up), over = atan2(up.z, up.y) - (isRunning ? part == .hips ? 5 : 8.5 : part == .hips ? 3 : 5.5).radians
                 turn = .aroundX(-0.4 * (over + (over * over + 0.0016).squareRoot())) * turn
             }
             turns[i] = turn.normalized.part
