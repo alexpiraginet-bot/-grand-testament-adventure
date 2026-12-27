@@ -63,28 +63,47 @@ public struct LakeContacts: Sendable {
     }
 }
 
-/// Is there water close enough for its reflection to be seen? Searched once per 12 m square, not per frame.
+/// Is there water close enough for its reflection to be seen, and does it show? Searched once per 12 m square, not per frame.
 public final class LakeShore {
     public static let range = 144.0
+    /// The sand shines up to this height over the water.
+    private static let damp: Float = 0.05
     private let terrain: Terrain
     private var cell: (Int, Int)?, wet = false
+    /// The squares that hold water, or would in a storm, each with its lowest ground. The nearest first, and cut into nine where a room may stand among them.
+    private var squares: [(at: Bulk, low: Float)] = []
 
     public init(_ terrain: Terrain) { self.terrain = terrain }
 
     public func near(_ x: Double, _ z: Double) -> Bool {
-        let step = terrain.step, margin = Self.range + 2.0.squareRoot() * step * 1.5, cells = Int((margin / step).rounded(.up))
+        search(x, z)
+        return wet
+    }
+
+    /// Whether any water or wet sand is in the picture and not behind walls. The waves leave the plane by `rough` metres.
+    public func shows(from x: Double, _ z: Double, rough: Float, _ isSeen: (Bulk) -> Bool) -> Bool {
+        let top = rough + Self.damp
+        return near(x, z) && squares.contains { $0.low <= top && isSeen(Bulk($0.at.center, half: $0.at.half + Float3(0, top, 0))) }
+    }
+
+    private func search(_ x: Double, _ z: Double) {
+        let step = terrain.step, margin = Self.range + 2.0.squareRoot() * step * 1.5, n = Int((margin / step).rounded(.up))
         let cx = Int((x / step).rounded()), cz = Int((z / step).rounded())
-        if let cell, cell == (cx, cz) { return wet }
-        cell = (cx, cz)
-        wet = false
-        search: for r in 0...cells {
-            for j in -r...r {
-                // Only the border of each square, from the middle outwards.
-                for i in stride(from: -r, through: r, by: abs(j) == r ? 1 : max(1, 2 * r)) where Double(i * i + j * j) * step * step <= margin * margin {
-                    if terrain.heightAt(Double(cx + i) * step, Double(cz + j) * step) <= 0 { wet = true; break search }
+        if let cell, cell == (cx, cz) { return }
+        (cell, wet, squares) = ((cx, cz), false, [])
+        func add(_ x: Double, _ z: Double, _ side: Double) -> Bool {
+            let low = [(0, 0), (side, 0), (0, side), (side, side)].map { terrain.heightAt(x + $0.0, z + $0.1) }.min()!, half = Float(side / 2)
+            guard low < 0.6 else { return false }
+            squares.append((Bulk(Float3(Float(x) + half, 0, Float(z) + half), half: Float3(half, 0, half)), Float(low)))
+            return low <= 0
+        }
+        for r in 0...n {
+            for j in -r - 1...r {
+                for i in stride(from: -r - 1, through: r, by: j == -r - 1 || j == r ? 1 : 2 * r + 1) where hypot(Double(i) + 0.5, Double(j) + 0.5) * step <= margin {
+                    let parts = r < 2 ? 3 : 1, side = step / Double(parts)
+                    for k in 0..<parts * parts where add(Double(cx + i) * step + Double(k % parts) * side, Double(cz + j) * step + Double(k / parts) * side, side) { wet = true }
                 }
             }
         }
-        return wet
     }
 }

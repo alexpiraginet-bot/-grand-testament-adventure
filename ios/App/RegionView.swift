@@ -21,6 +21,7 @@ final class RegionAssets: @unchecked Sendable {
         land = GalileeLand(galilee, village: floor, mobile: mobile)
         let faces = VoyageSail.indices(mobile: mobile)
         sail = (try faces.withUnsafeBytes(buffer), faces.count)
+        scenery.forgetBytes()
     }
 }
 
@@ -29,7 +30,7 @@ final class RegionView {
     struct Look {
         let grove, groveLeaf, groveBlend, groveShadow, groveLeafShadow, mirrorGrove, mirrorLeaf: MTLRenderPipelineState
     }
-    private struct Section { var vertices, indices: MTLBuffer?; var count = 0, center = Float3(0, 0, 0), radius: Float = 0 }
+    private struct Section { var vertices, indices: MTLBuffer?; var parts = MeshParts(), bulk = Bulk(Float3(0, 0, 0), 0) }
     private struct Growth { var buffer: MTLBuffer?; var version = -1; var runs: [Range<Int>] = [] }
 
     let assets: RegionAssets
@@ -40,7 +41,7 @@ final class RegionView {
     private var shapes: [[Int]] = []
     private var batches: [GalileeGrove.Batch] = []
     private var growth: [Growth]
-    private var asked: Vec2?, seen: [Village.Draw] = []
+    private var asked = Lookout(), seen: [Village.Draw] = []
     private var frame = 0, index = 0
     private let frames: Int
 
@@ -58,9 +59,8 @@ final class RegionView {
         retired.removeAll { frame - $0.frame > frames }
         for i in assets.land.update(Vec2(eye.x, eye.z)) { upload(i) }
         grow(region.grove)
-        if asked.map({ distance($0, hero) > 2 }) ?? true {
-            asked = hero
-            seen = assets.scenery.visible(x: Float(hero.x), z: Float(hero.z), detail: Float(detail)).map { assets.baked.all[$0] }
+        if asked.isOld(at: hero, detail: detail) {
+            seen = assets.scenery.visible(x: Float(hero.x), z: Float(hero.z), detail: Float(detail)).map { assets.baked.piece($0) }
                 .filter { !$0.chunk.isDoor && !$0.chunk.isCover && !$0.chunk.isPlaced }
                 .sorted { assets.baked.order[$0.piece] < assets.baked.order[$1.piece] }
         }
@@ -74,20 +74,19 @@ final class RegionView {
         if !old.isEmpty { retired.append((frame, old)) }
         guard !s.indices.isEmpty, let v = s.vertices.withUnsafeBytes({ device.makeBuffer(bytes: $0.baseAddress!, length: $0.count, options: .storageModeShared) }),
               let f = s.indices.withUnsafeBytes({ device.makeBuffer(bytes: $0.baseAddress!, length: $0.count, options: .storageModeShared) }) else { sections[i] = Section(); return }
-        let half = (s.high - s.low) / 2
-        sections[i] = Section(vertices: v, indices: f, count: s.indices.count, center: (s.low + s.high) / 2, radius: GTACore.dot(half, half).squareRoot())
+        sections[i] = Section(vertices: v, indices: f, parts: s.parts, bulk: Bulk(low: s.low, high: s.high))
     }
 
     /// Needs the pipeline and the maps of the ground.
-    func drawLand(_ e: MTLRenderCommandEncoder, near eye: Float3, within reach: Float = .infinity, visible: (Float3, Float) -> Bool) {
+    func drawLand(_ e: MTLRenderCommandEncoder, near eye: Float3, within reach: Float = .infinity, visible: (Bulk) -> Bool) {
         for s in sections {
-            guard s.count > 0, let v = s.vertices, let i = s.indices, visible(s.center, s.radius) else { continue }
+            guard let v = s.vertices, let i = s.indices, visible(s.bulk) else { continue }
             if reach < .infinity {
-                let d = s.center - eye
-                if GTACore.dot(d, d).squareRoot() > reach + s.radius { continue }
+                let d = s.bulk.center - eye
+                if GTACore.dot(d, d).squareRoot() > reach + s.bulk.radius { continue }
             }
             e.setVertexBuffer(v, offset: 0, index: 0)
-            e.drawIndexedPrimitives(type: .triangle, indexCount: s.count, indexType: .uint32, indexBuffer: i, indexBufferOffset: 0, instanceCount: 1)
+            s.parts.runs(gap: 6000, visible) { e.drawIndexedPrimitives(type: .triangle, indexCount: $0.count, indexType: .uint32, indexBuffer: i, indexBufferOffset: $0.lowerBound * 4, instanceCount: 1) }
         }
     }
 
@@ -119,7 +118,7 @@ final class RegionView {
             if batch.kind == .brush || batch.kind == .rush { continue }
             if stage == .shadow && !batch.castsShadow || stage == .mirror && !(batch.kind == .olive || batch.kind == .palm) { continue }
             for i in shapes[k] {
-                let d = assets.baked.all[i], leaf = d.pass == .cutout
+                let d = assets.baked.piece(i), leaf = d.pass == .cutout
                 if (d.pass.rawValue >= Village.Pass.blended.rawValue) != (stage == .blended) { continue }
                 switch stage {
                 case .solid: e.setRenderPipelineState(leaf ? look.groveLeaf : look.grove)
@@ -157,6 +156,7 @@ final class RegionView {
         e.setVertexBytes(&piece, length: MemoryLayout<Village.Piece>.stride, index: 3)
         e.setVertexBuffer(buffer, offset: cloth, index: 0)
         e.setVertexBuffer(buffer, offset: instance, index: 2)
+        e.note("vela")
         e.drawIndexedPrimitives(type: .triangle, indexCount: assets.sail.count, indexType: .uint16, indexBuffer: assets.sail.indices, indexBufferOffset: 0, instanceCount: 1)
     }
 }

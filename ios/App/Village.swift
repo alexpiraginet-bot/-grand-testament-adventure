@@ -27,7 +27,7 @@ private final class LateChanges {
 /// A baked scene on the GPU, the village or the region around it: one buffer of each kind and a list of draws ordered by pass and material.
 struct Village {
     /// Same layout as `SceneryPiece` in Shaders.metal.
-    struct Piece {
+    struct Piece: Hashable {
         var low, size, range: Float4
         var kind: SIMD4<UInt32>
     }
@@ -44,6 +44,8 @@ struct Village {
 
     struct Draw {
         let piece: Int
+        /// Its entry in `pieces`. The same shape in another place has the same one.
+        let look: Int
         let chunk: SceneryChunk
         let pass: Pass
         let baseInstance, instances: Int
@@ -51,32 +53,41 @@ struct Village {
         let balls: Int
     }
 
+    /// Those of the file that stand where they were baked.
     let draws: [Draw]
     let door: Draw?
     /// Pieces of the things that can be moved, by their index in the file.
     let movable: [Int: Draw]
+    /// What gives the shadow of a piece that is drawn with every straw.
+    let outlines: [Int: Draw]
     /// Shapes of the ground cover, in the order of `CoverKind`. Only the village has them.
     let cover: [Draw]
-    /// Every piece by its index in the file, and its place in the order of `draws`.
-    let all: [Draw], order: [Int]
+    /// Every piece in the order of drawing, by pass and material, and where the pieces of the file are in it.
+    private let sorted: [Draw]
+    let order: [Int]
     let vertices, indices, instances, pieces, materials: MTLBuffer
     let maps: [(color: MTLTexture, normal: MTLTexture, roughness: MTLTexture)]
     private let late = LateChanges()
 
     private static let side = 160.0
     private static func cell(_ x: Double, _ z: Double) -> Int { Int((x / side).rounded(.down)) + Int((z / side).rounded(.down)) * 65536 }
-    private let laid: [Int: [Draw]], laidReach: Double
+    /// The furniture of the region by place, and what is always asked, both as places in `sorted`.
+    private let laid: [Int: [Int32]], still: [Int32], laidReach: Double
+
+    /// A piece by its index in the file.
+    func piece(_ i: Int) -> Draw { sorted[order[i]] }
 
     /// The draws that exist from there, in the order of drawing.
     func near(x: Float, z: Float, detail: Float) -> [Draw] {
-        var out = draws.filter { $0.chunk.exists(x: x, z: z, detail: detail) }
-        guard !laid.isEmpty else { return out }
-        let n = Int((laidReach / Self.side).rounded(.up)), count = out.count
-        for j in -n...n { for i in -n...n {
-            for d in laid[Self.cell(Double(x) + Double(i) * Self.side, Double(z) + Double(j) * Self.side)] ?? [] where d.chunk.exists(x: x, z: z, detail: detail) { out.append(d) }
-        } }
-        if out.count > count { out.sort { order[$0.piece] < order[$1.piece] } }
-        return out
+        var seen: [Int32] = []
+        func ask(_ list: [Int32]) { for i in list where sorted[Int(i)].chunk.exists(x: x, z: z, detail: detail) { seen.append(i) } }
+        ask(still)
+        if !laid.isEmpty {
+            let n = Int((laidReach / Self.side).rounded(.up))
+            for j in -n...n { for i in -n...n { ask(laid[Self.cell(Double(x) + Double(i) * Self.side, Double(z) + Double(j) * Self.side)] ?? []) } }
+            seen.sort()
+        }
+        return seen.map { sorted[Int($0)] }
     }
 
     init(_ file: SceneryFile, dressing: Dressing = Dressing(), images: TextureLoader, halfTextures: Bool, buffer: (UnsafeRawBufferPointer) throws -> MTLBuffer) throws {
@@ -96,10 +107,10 @@ struct Village {
         instances = try list.withUnsafeBytes(buffer)
 
         let blank = try images.plain([255, 255, 255, 255]), flat = try images.plain([128, 128, 255, 255])
-        let textures = try images.many(file.textures.map { t -> (data: Data, width: Int, height: Int, color: Bool) in
+        let textures = try images.many(file.textures.map { t -> TextureLoader.Picture in
             guard let data = try t.file.map(Resource.data) ?? file.image(t) else { throw LoadError("Falta uma textura do cenário.") }
             let half = halfTextures && t.width > 256
-            return (data, half ? t.width / 2 : t.width, half ? t.height / 2 : t.height, t.srgb)
+            return .init(data: data, width: half ? t.width / 2 : t.width, height: half ? t.height / 2 : t.height, color: t.srgb)
         })
         maps = file.materials.map { m in
             (m.map < 0 ? blank : textures[m.map], m.normal < 0 ? flat : textures[m.normal], m.rough < 0 ? blank : textures[m.rough])
@@ -111,11 +122,20 @@ struct Village {
                             emissive: Float4(m.emissive[0], m.emissive[1], m.emissive[2], m.alphaTest),
                             surface: Float4(m.roughness, m.metalness, m.normalScale[0], m.normalScale[1]), flags: [flags, 0, 0, 0])
         }.withUnsafeBytes(buffer)
-        pieces = try chunks.map { c in
+        // The furniture of the region repeats a few hundred shapes in thousands of places.
+        struct Shape: Hashable { let piece: Piece, first, count: Int }
+        var known: [Shape: Int] = [:], own: [Piece] = []
+        let looks = chunks.map { c -> Int in
             let measured = c.area == nil && c.instanceCount > 0
-            return Piece(low: Float4(c.low.x, c.low.y, c.low.z, c.sways ? c.wind : 0), size: Float4(c.size.x, c.size.y, c.size.z, c.brightness),
+            let piece = Piece(low: Float4(c.low.x, c.low.y, c.low.z, c.sways ? c.wind : 0), size: Float4(c.size.x, c.size.y, c.size.z, c.brightness),
                          range: Float4(c.near, c.far, c.instanceBrightness, measured ? 0 : 1), kind: [UInt32(c.material), c.hangs ? 1 : 0, UInt32(c.vertexStart), UInt32(c.glow)])
-        }.withUnsafeBytes(buffer)
+            let shape = Shape(piece: piece, first: c.indexStart, count: c.indexCount)
+            if let look = known[shape] { return look }
+            known[shape] = own.count
+            own.append(piece)
+            return own.count - 1
+        }
+        pieces = try own.withUnsafeBytes(buffer)
 
         var balls: [SIMD4<Float>] = []
         balls.reserveCapacity(alone)
@@ -124,24 +144,27 @@ struct Village {
             defer { for k in 0..<c.instanceCount { balls.append(c.ball(placed[c.instanceStart + k])) } }
             let m = file.materials[c.material]
             let pass: Pass = m.blend == "add" ? .added : m.blend == "alpha" ? .blended : m.alphaTest > 0 ? .cutout : m.twoSided ? .twoSided : .opaque
-            return Draw(piece: i, chunk: c, pass: pass, baseInstance: c.instanceCount > 0 ? c.instanceStart : alone, instances: max(1, c.instanceCount), balls: balls.count)
+            return Draw(piece: i, look: looks[i], chunk: c, pass: pass, baseInstance: c.instanceCount > 0 ? c.instanceStart : alone, instances: max(1, c.instanceCount), balls: balls.count)
         }
         (late.balls, late.movable) = (balls, all.filter { $0.chunk.isMovable && $0.chunk.instanceCount > 0 })
         door = all.first { $0.chunk.isDoor }
         movable = Dictionary(uniqueKeysWithValues: all.filter { $0.chunk.isMovable || $0.chunk.isPlaced || StageGood.shapes.contains($0.chunk.name) }.map { ($0.piece, $0) })
+        outlines = file.outlines.mapValues { all[$0] }
         cover = CoverKind.allCases.compactMap { kind in all.first { $0.chunk.isCover && $0.chunk.name == "ground-cover-" + kind.name } }
         let sorted = all.sorted { ($0.pass.rawValue, $0.chunk.material, $0.piece) < ($1.pass.rawValue, $1.chunk.material, $1.piece) }
-        draws = sorted.filter { !$0.chunk.isDoor && !$0.chunk.isCover && !$0.chunk.isPlaced && $0.piece < file.chunks.count && !Dressing.replaces($0.chunk) }
+        let still = sorted.indices.filter { let d = sorted[$0]; return !d.chunk.isDoor && !d.chunk.isCover && !d.chunk.isPlaced && d.piece < file.chunks.count && !Dressing.replaces(d.chunk) }
+        draws = still.map { sorted[$0] }
+        self.still = still.map { Int32($0) }
+        var order = [Int](repeating: 0, count: all.count)
+        for (i, d) in sorted.enumerated() { order[d.piece] = i }
         // The furniture of the whole region is looked up by place.
-        var cells: [Int: [Draw]] = [:], reach = 0.0
+        var cells: [Int: [Int32]] = [:], reach = 0.0
         for d in all[file.chunks.count...] {
-            cells[Self.cell(Double(d.chunk.center.x), Double(d.chunk.center.z)), default: []].append(d)
+            cells[Self.cell(Double(d.chunk.center.x), Double(d.chunk.center.z)), default: []].append(Int32(order[d.piece]))
             reach = max(reach, Double(d.chunk.far + d.chunk.radius))
         }
         (laid, laidReach) = (cells, min(reach, 640))
-        var order = [Int](repeating: 0, count: all.count)
-        for (i, d) in sorted.enumerated() { order[d.piece] = i }
-        (self.all, self.order) = (all, order)
+        (self.sorted, self.order) = (sorted, order)
     }
 
     /// The balls around the copies of a repeated piece.
@@ -152,8 +175,9 @@ struct Village {
 
     /// `count` copies from `first` on of the list that is bound, or else the piece as it was baked.
     func encode(_ d: Draw, _ e: MTLRenderCommandEncoder, instances count: Int? = nil, first: Int = 0) {
-        var piece = UInt32(d.piece)
+        var piece = UInt32(d.look)
         e.setVertexBytes(&piece, length: 4, index: 4)
+        e.note("peça/" + (d.chunk.name.isEmpty ? "material \(d.chunk.material)" : d.chunk.name))
         e.drawIndexedPrimitives(type: .triangle, indexCount: d.chunk.indexCount, indexType: .uint16, indexBuffer: indices,
                                 indexBufferOffset: d.chunk.indexStart * 2, instanceCount: count ?? d.instances,
                                 baseVertex: 0, baseInstance: count == nil ? d.baseInstance : first)

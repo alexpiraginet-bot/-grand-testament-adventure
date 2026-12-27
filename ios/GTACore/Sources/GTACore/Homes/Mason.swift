@@ -20,7 +20,11 @@ public struct HouseMesh: Sendable {
     public let brightness: Float
     public let center: Float3
     public let radius: Float
+    /// The triangles of each few metres of wall lie together.
+    public let parts: MeshParts
     public var triangles: Int { indices.count / 3 }
+    /// The indices in half the room, or nil when there are too many vertices. The last number would begin a new strip in Metal.
+    public var shortIndices: [UInt16]? { vertices.count / SceneryFile.vertexStride <= 65535 ? indices.map { UInt16($0) } : nil }
 }
 
 /// How a surface looks: what it is, what lies over it, and its light.
@@ -282,7 +286,9 @@ struct Mason {
                 raw[at + 15] = UInt8(covers[i] * 255 + 0.5)
             }
         }
-        return HouseMesh(vertices: bytes, indices: indices, low: p.low, size: p.size, brightness: p.brightness, center: p.low + half, radius: dot(half, half).squareRoot())
+        var sorted = indices
+        let parts = MeshParts(cutting: &sorted, side: isFine ? 2.4 : 4.8) { positions[$0] }
+        return HouseMesh(vertices: bytes, indices: sorted, low: p.low, size: p.size, brightness: p.brightness, center: p.low + half, radius: dot(half, half).squareRoot(), parts: parts)
     }
 }
 

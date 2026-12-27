@@ -349,7 +349,7 @@ private struct SettingsPage: View {
                     ForEach(QualityTier.allCases, id: \.rawValue) { Text(Self.name($0)).tag($0.rawValue) }
                 }
                 .pickerStyle(.menu).tint(Theme.action)
-                Text("Vale na próxima vez que o jogo abrir. A automática escolhe pelo processador do aparelho.").font(.footnote).foregroundStyle(Theme.muted)
+                Text("A nitidez e a fluidez mudam na hora; as texturas, na próxima vez que o jogo abrir. A automática escolhe pelo processador do aparelho. Com o aparelho quente ou em Pouca Energia, o jogo desenha menos.").font(.footnote).foregroundStyle(Theme.muted)
             }
             #if !LOJA || TESTE
             Panel {

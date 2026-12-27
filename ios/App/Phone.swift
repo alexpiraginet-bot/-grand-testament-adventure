@@ -21,7 +21,7 @@ enum Phone {
     }
 
     /// How much more memory the game may take before iOS closes it. The simulator has no such limit.
-    private static var freeMegabytes: Int? {
+    static var freeMegabytes: Int? {
         #if os(iOS) && !targetEnvironment(simulator)
         return Int(os_proc_available_memory() / 1_048_576)
         #else

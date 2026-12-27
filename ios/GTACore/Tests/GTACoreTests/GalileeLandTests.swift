@@ -21,10 +21,27 @@ private struct LandReference: Decodable {
 /// The ground, the roads and the houses that the app builds around the player, against what the original draws.
 final class GalileeLandTests: XCTestCase {
     private static let reference = try! JSONDecoder().decode(LandReference.self, from: Repo.data("ios/GTACore/Tests/GTACoreTests/Fixtures/galilee-land.json"))
-    private static let village = WorldMeshes.ground(Lake.village.terrain)
+    static let village = WorldMeshes.ground(Lake.village.terrain)
 
     private func close(_ a: Double, _ b: Double, _ what: String, _ relative: Double = 1e-5) { near(a, b, max(0.02, abs(b) * relative), what) }
     private func sum(_ n: Int, _ value: (Int) -> Double) -> Double { (0..<n).reduce(0.0) { $0 + value($1) * Double($1 % 7 + 1) } }
+
+    /// The triangles of a section as the web version lists them: row after row of cells in each patch, and then the hills around the map.
+    /// Here those of each few cells lie together.
+    private func byRow(_ s: GalileeLand.Section, _ land: GalileeLand) -> [UInt32] {
+        var all: [UInt32] = [], before = 0
+        for t in s.tiles.compactMap({ land.grid[$0] }) {
+            let step = Float(GalileeLand.steps[t.level]), n = 768 / GalileeLand.steps[t.level], across = max(1, n / 16), inner = t.parts[across * across - 1].indices.upperBound
+            let faces = stride(from: before, to: before + inner, by: 3).map { i -> (cell: Int, at: Int) in
+                let mid = (0..<3).reduce(SIMD2<Float>(0, 0)) { let v = s.vertices[Int(s.indices[i + $1])]; return $0 + SIMD2(v.px, v.pz) / 3 } - SIMD2(Float(t.x), Float(t.z))
+                return (Int(mid.y / step) * n + Int(mid.x / step), i)
+            }
+            for f in faces.sorted(by: { ($0.cell, $0.at) < ($1.cell, $1.at) }) { all += s.indices[f.at..<f.at + 3] }
+            all += s.indices[before + inner..<before + t.indices.count]
+            before += t.indices.count
+        }
+        return all
+    }
 
     func testTheGroundAroundHimHasTheSameTriangles() {
         for (mobile, looks) in zip([true, false], Self.reference.lands) {
@@ -36,7 +53,7 @@ final class GalileeLandTests: XCTestCase {
                 XCTAssertEqual((0..<5).map { l in land.grid.filter { $0?.level == l }.count }, e.levels, what)
                 XCTAssertEqual([land.sections.reduce(0) { $0 + $1.indices.count } / 3, land.sections.reduce(0) { $0 + $1.vertices.count }], [e.triangles, e.vertices], what)
                 XCTAssertEqual([land.pending, land.sections.filter(\.castsShadow).count, land.sections.count], [e.pending, e.shadows, 100], what)
-                close(land.sections.reduce(0) { n, s in n + sum(s.indices.count) { Double(s.indices[$0]) } }, e.index, what)
+                close(land.sections.reduce(0) { n, s in let rows = byRow(s, land); return n + sum(rows.count) { Double(rows[$0]) } }, e.index, what)
                 if e.frames > 0 { XCTAssertFalse(changed.isEmpty, what) }
                 var sums = [Double](repeating: 0, count: 18)
                 for s in land.sections {
@@ -134,5 +151,27 @@ final class GalileeLandTests: XCTestCase {
             XCTAssertEqual(f.mask(12000, 12000), 0)
         }
         XCTAssertNil(RoadField([], mobile: true))
+    }
+
+    /// The picture for the card leaves out empty pages. It must say the same everywhere: on the roads, in the yards and where nothing is.
+    func testTheTrimmedPictureSaysTheSame() {
+        for (g, half) in [(Lake.galilee, GalileeLand.half), (Lake.wide, Lake.wide.terrain.extent / 2)] { for mobile in [true, false] {
+            let full = RoadField(g.lanes, yards: g.yards, mobile: mobile, half: half)!, trim = full.trimmed()
+            XCTAssertLessThan(trim.pages, full.pages)
+            XCTAssertLessThan(trim.size, full.size)
+            XCTAssertEqual(trim.coverage.count, trim.size * trim.size)
+            XCTAssertEqual(trim.trodden.count, trim.coverage.count)
+            var places: [Vec2] = [], painted = 0, most = 0.0
+            for l in g.lanes { for (a, b) in zip(l.points, l.points.dropFirst()) { for side in [-9.0, -1, 0, 2, 7] { places.append(Vec2((a.x + b.x) / 2 + side, (a.z + b.z) / 2 - side / 2)) } } }
+            for y in g.yards { for side in [0.0, 5, 11] { places.append(Vec2(y.x + y.hx + side, y.z - side)) } }
+            for i in 0..<4000 { places.append(Vec2(Double(i * 7919 % 30011) - 15005, Double(i * 6101 % 30013) - 15006)) }
+            for p in places {
+                let a = (full.mask(p.x, p.z), full.yard(p.x, p.z)), b = (trim.mask(p.x, p.z), trim.yard(p.x, p.z))
+                if a.0 > 0 || a.1 > 0 { painted += 1 }
+                most = max(most, abs(a.0 - b.0), abs(a.1 - b.1))
+            }
+            XCTAssertLessThan(most, 1e-9)
+            XCTAssertGreaterThan(painted, 1000)
+        } }
     }
 }

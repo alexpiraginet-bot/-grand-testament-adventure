@@ -54,8 +54,26 @@ import SwiftUI
         var peso: Bool?
         /// Seconds between two steps of the game, for slow motion.
         var passo: Double?
-        /// Says how many triangles and draw calls the last picture took, by pass and by the object that drew them.
+        /// Says how many triangles and draw calls the last picture took, by pass and by what they show, and keeps the whole list in NAME.conta.json.
         var contar: Bool?
+        /// Counts a whole turn of the camera where he stands after `segundos`, in so many directions and without drawing them. `limites` then holds for the dearest of each.
+        var volta: Int?
+        /// Seconds of the game between a wall or a stone being asked for and its being there: the phone builds them beside its frames, and so does the preview.
+        /// 0.1 when nothing is said: one house took 6.5 ms on this computer, and a block has five at most. No phone was measured. 0 has them in the next frame.
+        var atraso: Double?
+        /// iOS says that memory is short, so many seconds after the first picture.
+        var aviso: Double?
+        /// The player chooses another quality: time from the first picture on, and the level from 0 to 3.
+        var troca: [[Double]]?
+        /// Looks at every frame, also those that are not drawn, for houses and monuments that stand there with less than their distance asks for, and names them.
+        var vigiar: Bool?
+        /// With `contar`, `volta` or `vigiar`: what the last picture may cost at most, by "cena", "sombras", "reflexo", "soma" (scene and reflection), "chamadas" and "placa"
+        /// (memory of the card, MB), in how many frames something may be missing, "faltas", and how often a house may fall back, "voltas". The program fails when it is more.
+        var limites: [String: Int]?
+        /// Says what is in the memory of the card and of the processor once the place is open. The size of the picture counts: take that of a phone.
+        var memoria: Bool?
+        /// Times so many frames on the processor, after `segundos` and with nothing drawn, before the pictures.
+        var medir: Int?
     }
 
     /// Where the camera of the film is, on a smooth way through its marks.
@@ -202,12 +220,23 @@ import SwiftUI
             _ = game
         }
         let step = shot.passo ?? 1.0 / 30, frames = shot.quadros ?? 1
-        func run(_ k: Int, _ seconds: Double) {
+        // What the app sends to the main queue waits until this loop makes way. It does so at fixed moments of the game, and only when the builder of the app is done,
+        // so that the same film comes out the same twice, however busy the computer is.
+        var owed = 0.0, warned = false, changes = shot.troca ?? []
+        func makeWay(_ dt: Double) async {
+            owed += dt
+            if owed + 1e-9 < shot.atraso ?? 0.1 { return }
+            owed = 0
+            (renderer as? Renderer)?.finishWalls()
+            await Task.yield()
+        }
+        var watch = Count.Watch()
+        func run(_ k: Int, _ seconds: Double) async {
             let n = max(1, Int((seconds / step).rounded()))
             for i in 0..<n {
                 Preview.clock += step
                 Preview.draws = i == n - 1
-                if i == n - 1 { Preview.tally = [:] }
+                if i == n - 1 || shot.vigiar == true { (Preview.tally, Preview.vain) = ([:], [:]); Preview.counts = shot.vigiar == true || shot.contar == true }
                 if i == n - 1 && k > 0 { filmed = Double(k) * (shot.intervalo ?? 0.5) }
                 if let walk = shot.andar { model.input.moveX = walk[0]; model.input.moveY = walk[1] }
                 let clock = k == 0 ? Double(i - n) * step : Double(k - 1) * (shot.intervalo ?? 0.5) + Double(i) * step
@@ -218,7 +247,11 @@ import SwiftUI
                 if let turn = shot.olhar, i < 10 { model.input.lookX = turn[0] / 10; model.input.lookY = turn[1] / 10 }
                 // The court of the Temple has a stick of its own.
                 if let temple = model.temple { (temple.input.moveX, temple.input.moveY, temple.input.run) = (model.input.moveX, model.input.moveY, model.input.run) }
+                if let at = shot.aviso, clock >= at, !warned { warned = true; (renderer as? Renderer)?.memoryIsShort() }
+                if let next = changes.first, clock >= next[0], let tier = QualityTier(rawValue: Int(next[1])) { changes.removeFirst(); (renderer as? Renderer)?.screen.choose(tier) }
                 view.delegate?.draw(in: view)
+                if shot.vigiar == true { for line in watch.look(Preview.tally, at: clock) { say(line) } }
+                await makeWay(step)
             }
         }
         // Nobody may go by just then: the street lives on, undrawn, until somebody does.
@@ -227,19 +260,64 @@ import SwiftUI
             Preview.clock += 1.0 / 30
             Preview.draws = false
             view.delegate?.draw(in: view)
+            await makeWay(1.0 / 30)
+        }
+        if let many = shot.medir {
+            Preview.draws = false
+            let meter = Meter()
+            for i in 0..<many + max(1, Int((shot.segundos ?? 1) * 60)) {
+                Preview.clock += 1.0 / 60
+                if let walk = shot.andar { model.input.moveX = walk[0]; model.input.moveY = walk[1] }
+                if let turn = shot.olhar { model.input.lookX = turn[0] / 60; model.input.lookY = turn[1] / 60 }
+                if i == max(1, Int((shot.segundos ?? 1) * 60)) { meter.begin() }
+                meter.frame { view.delegate?.draw(in: view) }
+                await makeWay(1.0 / 60)
+            }
+            for line in meter.end(to: out + "/" + shot.nome + ".tempos.json") { say(line) }
+            say("gente na rua \(model.game?.people?.drawn.count ?? 0), na cena \(model.game?.stage?.people.count ?? 0)")
+        }
+        if let many = shot.volta {
+            Preview.draws = false
+            var most: [Count.Sum] = []
+            for i in 0..<Int((shot.segundos ?? 1) / step) + many * 12 {
+                let turn = i - Int((shot.segundos ?? 1) / step), isLast = turn >= 0 && turn % 12 == 11
+                Preview.clock += step
+                // By hand, as a player turns: the camera has the time to find its place between the walls.
+                if turn >= 0 { model.game?.yaw += 2 * .pi / Double(many * 12) }
+                (Preview.tally, Preview.vain, Preview.counts) = ([:], [:], isLast)
+                view.delegate?.draw(in: view)
+                await makeWay(step)
+                if isLast { most = Count.dearest(most, Count.sums(Preview.tally, at: 360 * (turn + 1) / (many * 12))) }
+            }
+            for s in most { say("volta: \(s.name) \(s.count) a \(s.at)°") }
+            if let limits = shot.limites {
+                let verdict = Count.verdict(most, limits)
+                say(verdict.text)
+                exit(verdict.isOver ? 4 : 0)
+            }
+            exit(0)
         }
         for k in 0..<frames {
             filmed = k == 0 ? 0 : Double(k - 1) * (shot.intervalo ?? 0.5)
-            run(k, k == 0 ? sought ? 1 : shot.segundos ?? 1 : shot.intervalo ?? 0.5)
+            await run(k, k == 0 ? sought ? 1 : shot.segundos ?? 1 : shot.intervalo ?? 0.5)
             let picture = view.currentDrawable!.texture as! SoftPicture
             try picture.bytes.write(to: URL(fileURLWithPath: out + "/" + shot.nome + (frames > 1 ? "-\(k)" : "") + ".bgra"))
+            if shot.contar == true, frames > 1 { say("conta \(k): " + Count.short(Preview.tally)) }
             if let game = model.game {
                 let hero = game.hero, aspect = Double(picture.width) / Double(picture.height), own = game.camera(portrait: aspect < 1, aspect: aspect)
                 say(String(format: "em %.2f, %.2f, rumo %.2f, olho %.2f, %.2f, %.2f para %.2f, %.2f, %.2f", hero.pos.x, hero.pos.z, hero.heading, own.eye.x, own.eye.y, own.eye.z, own.target.x, own.target.y, own.target.z))
             }
-            say("\(shot.nome) \(k): \(picture.width)×\(picture.height) · \(model.hud.objective) · \(model.hud.action ?? "sem ação") · \(model.hud.line?.texto ?? model.hud.narrative)")
+            let at = model.game?.hero.pos
+            say("\(shot.nome) \(k): \(picture.width)×\(picture.height) · em \(at.map { String(format: "%.1f, %.1f", $0.x, $0.z) } ?? "?") · \(model.hud.objective) · \(model.hud.action ?? "sem ação") · \(model.hud.line?.texto ?? model.hud.narrative)")
         }
-        if shot.contar == true { for (pass, sum) in Preview.tally.sorted(by: { $0.value.triangles > $1.value.triangles }) { say("quadro: \(pass.isEmpty ? "sem nome" : pass): \(sum.calls) chamadas, \(sum.triangles) triângulos") } }
+        if shot.vigiar == true { say("vigia: em \(watch.late) quadros faltou alguma coisa, \(watch.fallen) vezes uma casa voltou atrás") }
+        if shot.contar == true { for line in Count.lines(Preview.tally, to: out + "/" + shot.nome + ".conta.json") { say(line) } }
+        if let limits = shot.limites {
+            let verdict = Count.verdict(Count.sums(Preview.tally) + [.init(name: "faltas", count: watch.late), .init(name: "voltas", count: watch.fallen)], limits)
+            say(verdict.text)
+            if verdict.isOver { exit(4) }
+        }
+        if shot.memoria == true { for line in Ledger.lines(["modelo": model, "desenho": renderer], to: out + "/" + shot.nome + ".memoria.json") { say(line) } }
         _ = renderer
     }
 }

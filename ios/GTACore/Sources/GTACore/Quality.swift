@@ -76,3 +76,54 @@ public struct QualitySettings: Equatable, Sendable {
         return (max(16, Int(Double(width) * scale)), max(16, Int(Double(height) * scale)))
     }
 }
+
+/// What the phone allows at this moment: the chosen level, or less while it is hot, saves its battery or does not keep the pace.
+public struct QualityPace: Sendable {
+    /// In the order of `ProcessInfo.ThermalState`.
+    public enum Heat: Int, Sendable { case cool, warm, hot, critical }
+    public var heat = Heat.cool, savesPower = false
+    /// The level that the player wants now. Textures, shadows and samples stay those of `loaded`.
+    public var chosen: QualityTier { didSet { if chosen != oldValue { (share, slow, steady, patience, tried) = (1, 0, 0, 20, 0) } } }
+    private let loaded: QualitySettings
+    /// Fraction of the width and height that the GPU can draw in time, and the least of it.
+    private var share = 1.0
+    private static let least = 0.7
+    /// Seconds in a row that missed the pace, seconds that kept it, how many of these it takes to try a larger picture, and for how long
+    /// such a try may still fail.
+    private var slow = 0, steady = 0, patience = 20, tried = 0
+
+    public init(_ tier: QualityTier) { (chosen, loaded) = (tier, QualitySettings(tier)) }
+
+    public var settings: QualitySettings {
+        let eased = heat.rawValue >= Heat.hot.rawValue || savesPower
+        var now = QualitySettings(eased ? chosen.lower : chosen)
+        // Below the lowest level there is only a smaller picture with fewer things in it.
+        if eased && chosen == .essencial { (now.renderScale, now.maxPixels, now.detail) = (0.5, 0.75e6, 0.48) }
+        let part = heat == .warm ? share * 0.92 : share
+        var s = loaded
+        (s.tier, s.renderScale, s.maxPixels) = (now.tier, now.renderScale * part, now.maxPixels * part * part)
+        s.framesPerSecond = heat == .critical || savesPower ? 30 : now.framesPerSecond
+        s.detail = min(loaded.detail, now.detail)
+        return s
+    }
+
+    /// Once a second, with the mean time of the GPU and the pictures that came. True when the size of the picture changes.
+    public mutating func measured(gpu milliseconds: Double, fps: Double) -> Bool {
+        let goal = Double(settings.framesPerSecond)
+        tried = max(0, tried - 1)
+        // A GPU with time to spare lowers its own clock, so its milliseconds alone prove nothing: pictures have to be missing as well.
+        if fps < goal * 0.93 && milliseconds > 930 / goal {
+            slow += 1
+            guard slow >= 3, share > Self.least else { return false }
+            // Where the larger picture just failed, the next try waits longer.
+            patience = tried > 0 ? min(320, patience * 2) : 20
+            (share, slow, steady) = (max(Self.least, share * 0.9), 0, 0)
+            return true
+        }
+        slow = 0
+        if fps >= goal * 0.97 { steady += 1 }
+        guard steady >= patience, share < 1 else { return false }
+        (share, steady, tried) = (min(1, share / 0.9), 0, 30)
+        return true
+    }
+}

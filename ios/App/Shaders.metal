@@ -375,9 +375,14 @@ static float3 folded(SkinnedVertex v, Worn w, float3 normal, thread float2 &lie)
     return out * (w.fold * (waves(a).x + 0.35 - 0.35 * lining));
 }
 
-vertex float4 skinnedShadow(uint id [[vertex_id]], const device SkinnedVertex *v [[buffer(0)]], constant Frame &f [[buffer(1)]],
+/// Matrices from one person of a crowd to the next (App/CrowdPainter.swift).
+constant uint personStride = 40;
+
+vertex float4 skinnedShadow(uint id [[vertex_id]], uint instance [[instance_id]], const device SkinnedVertex *v [[buffer(0)]], constant Frame &f [[buffer(1)]],
                             const device float4x4 *model [[buffer(2)]], constant uint &cascade [[buffer(6)]],
                             const device float4x4 *joints [[buffer(4)]]) {
+    model += instance * personStride;
+    joints += instance * personStride;
     Worn w = worn(v[id], joints);
     float3 normal = (w.at * float4(float3(v[id].normal), 0)).xyz;
     float2 lie;
@@ -445,7 +450,7 @@ static float2 roadAt(float2 xz, constant Frame &f, texture2d<float> lookup, text
     if (f.roads.x <= 0 || !all(abs(xz) <= half_)) return 0;
     float2 square = clamp((xz + half_) / f.roads.x, 0.0, f.roads.y - 0.0001f);
     float2 page = round(lookup.read(uint2(square)).rg * 255);
-    float2 texel = page * f.roads.w + fract(square) * f.roads.z + 2;
+    float2 texel = page * f.roads.w + fract(square) * f.roads.z + (f.roads.w - f.roads.z) * 0.5f;
     return coverage.sample(clampSampler, texel / float(coverage.get_width()), level(0)).rg;
 }
 
@@ -1795,10 +1800,11 @@ static float3 inTheWind(float3 at, float3 normal, float up, float cloth, constan
     return at + float3(wind.x * away, abs(away) * 0.18, wind.y * away);
 }
 
-vertex PersonVaryings personVertex(uint id [[vertex_id]], const device SkinnedVertex *v [[buffer(0)]], constant Frame &f [[buffer(1)]],
+vertex PersonVaryings personVertex(uint id [[vertex_id]], uint instance [[instance_id]], const device SkinnedVertex *v [[buffer(0)]], constant Frame &f [[buffer(1)]],
                                    const device float4x4 *joints [[buffer(4)]], const device float *strength [[buffer(5)]],
                                    constant float2 &part [[buffer(6)]]) {
     PersonVaryings out;
+    joints += instance * personStride;
     float4x4 m = joints[31] * skin(v[id], joints);
     out.world = (m * float4(float3(v[id].position), 1)).xyz;
     out.normal = (m * float4(float3(v[id].normal), 0)).xyz;

@@ -49,7 +49,7 @@ Definidos em `GTACore/Quality.swift`. São **pontos de partida, sem medição**.
 | máximo | A19 (Apple10) | 17 em diante | 85%, até 3,0 MP | 4096, 16 | 1024 | 60 FPS |
 
 Com o aparelho quente (`serious`), a resolução desce um nível. Em `critical`, o alvo cai para 30 FPS.
-O `-qualidade 0…3` força um nível e o `-medir` mostra FPS, tempo de GPU e resolução.
+O `-qualidade 0…3` força um nível e o `-medir` mostra FPS, tempo de GPU, resolução, memória livre e calor.
 
 ## Arquitetura
 

@@ -86,33 +86,42 @@ struct Volume {
         }
     }
 
-    /// How far inside each plane.
-    private func depth(_ center: Float3) -> SIMD8<Float> {
-        let c = center - origin
-        return x * c.x + y * c.y + z * c.z + w
+    /// How far inside each plane, and how far it reaches towards each of them.
+    private func depth(_ b: Bulk) -> (at: SIMD8<Float>, reach: SIMD8<Float>) {
+        let c = b.center - origin, box = x.magnitudes * b.half.x + y.magnitudes * b.half.y + z.magnitudes * b.half.z
+        return (x * c.x + y * c.y + z * c.z + w, pointwiseMin(box, SIMD8(repeating: b.radius)))
     }
 
-    /// Is any part of the sphere inside?
-    func shows(_ center: Float3, _ radius: Float) -> Bool { all(depth(center) .>= -radius) }
-
-    /// The same for a sphere that sweeps along `way`: only what stays outside of one plane all the way is left out.
-    func shows(_ center: Float3, _ radius: Float, along way: Float3) -> Bool {
-        let here = depth(center), there = here + x * way.x + y * way.y + z * way.z
-        return all(pointwiseMax(here, there) .>= -radius)
+    /// Is any part of it inside?
+    func shows(_ b: Bulk) -> Bool {
+        let (at, reach) = depth(b)
+        return all(at .>= -reach)
     }
 
-    /// Is the whole sphere inside this map of shadows, away from its rim? Nothing that reads the wider map needs it there:
+    /// The same for what sweeps along `way`: only what stays outside of one plane all the way is left out.
+    func shows(_ b: Bulk, along way: Float3) -> Bool {
+        let (here, reach) = depth(b), there = here + x * way.x + y * way.y + z * way.z
+        return all(pointwiseMax(here, there) .>= -reach)
+    }
+
+    /// Is all of it inside this map of shadows, away from its rim? Nothing that reads the wider map needs it there:
     /// a shadow has the same place in the map as what casts it, and `castLight` of Shaders.metal leaves this map only at 0.97 of the way to the rim.
-    func holds(_ center: Float3, _ radius: Float) -> Bool { all(depth(center) .>= rim + radius) }
+    func holds(_ b: Bulk) -> Bool {
+        let (at, reach) = depth(b)
+        return all(at .>= rim + reach)
+    }
 }
+
+private extension SIMD8 where Scalar == Float { var magnitudes: Self { pointwiseMax(self, -self) } }
 
 /// What has to be drawn into the maps of shadows: the wide one leaves out what the near one holds, and both what throws its shade where nobody looks.
 struct Shade {
-    private let maps, views: [Volume], fall: Float3, low: Float
+    private let maps, views: [Volume], fall: Float3, low: Float, veils: [Veil]
 
-    /// `views` are the camera and, if there is one, its picture in the water. No ground around here lies below `low`.
-    init(_ u: FrameUniforms, views: [Volume], low: Float) {
-        (maps, self.views, self.low) = (u.shadows, views, low)
+    /// `views` are the camera and, if there is one, its picture in the water. No ground around here lies below `low`. `veils` tell for each map
+    /// what stands in the shadow of a wall and adds nothing to it.
+    init(_ u: FrameUniforms, views: [Volume], low: Float, veils: [Veil] = []) {
+        (maps, self.views, self.low, self.veils) = (u.shadows, views, low, veils)
         // For each metre down to the ground a shadow goes this far.
         let up = max(u.sun.y, 0.02)
         fall = Float3(-u.sun.x / up, -1, -u.sun.z / up)
@@ -120,12 +129,21 @@ struct Shade {
 
     var count: Int { maps.count }
 
-    func reaches(_ cascade: Int) -> (Float3, Float) -> Bool {
-        { center, radius in
-            guard maps[cascade].shows(center, radius), cascade == 0 || !maps[0].holds(center, radius) else { return false }
-            let way = fall * max(0, center.y + radius - low)
-            return views.contains { $0.shows(center, radius, along: way) }
+    func reaches(_ cascade: Int) -> (Bulk) -> Bool {
+        { b in
+            guard maps[cascade].shows(b), cascade == 0 || !maps[0].holds(b) else { return false }
+            let way = fall * max(0, b.center.y + min(b.radius, b.half.y) - low)
+            return views.contains { $0.shows(b, along: way) } && !(cascade < veils.count && veils[cascade].hides(b))
         }
+    }
+}
+
+extension MTLRenderCommandEncoder {
+    /// Says what the next draw shows, for the count of ios/tools/previa. The app itself is built without a word of it.
+    @inline(__always) func note(_ what: @autoclosure () -> String) {
+        #if PREVIA
+        if Preview.counts { Preview.shown = what() }
+        #endif
     }
 }
 
@@ -244,9 +262,10 @@ struct PipelineMaker {
     }
 
     private let device: MTLDevice, queue: MTLCommandQueue
-    /// As chosen, and lowered while the phone is hot. Textures and shadows stay as loaded.
+    /// As loaded, and what of it the phone can do now. Textures and shadows stay as loaded.
     private let own: QualitySettings
     private(set) var settings: QualitySettings
+    private var pace: QualityPace
     private let hasMirror: Bool
     private let tone, shadedTone, occlusion, gather, copy, metering: MTLRenderPipelineState
     /// How bright the place was to the eye in the frame before, and in this one.
@@ -263,9 +282,11 @@ struct PipelineMaker {
     private(set) var renderSize = (width: 0, height: 0)
     /// Mean GPU milliseconds and frames per second of the last second.
     private var onMeasure: ((_ gpu: Double, _ fps: Double) -> Void)?
+    private var onPace: ((_ gpu: Double, _ fps: Double) -> Void)?
 
     init(_ view: MTKView, make: PipelineMaker, queue: MTLCommandQueue, settings: QualitySettings, mirror: Bool) throws {
         (device, self.queue, own, self.settings, hasMirror) = (make.device, queue, settings, settings, mirror)
+        pace = QualityPace(settings.tier)
         tone = try make.make("screenVertex", "toneFragment", .bgra8Unorm)
         shadedTone = try make.make("screenVertex", "toneFragment", .bgra8Unorm, shaded: true)
         occlusion = try make.make("screenVertex", "occlusionFragment", .rg16Float)
@@ -285,26 +306,32 @@ struct PipelineMaker {
         view.depthStencilPixelFormat = .invalid
         view.framebufferOnly = true
         NotificationCenter.default.addObserver(self, selector: #selector(heatChanged), name: ProcessInfo.thermalStateDidChangeNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(heatChanged), name: .NSProcessInfoPowerStateDidChange, object: nil)
         self.view = view
-        cool()
+        onPace = { [weak self] gpu, fps in if let self, self.pace.measured(gpu: gpu, fps: fps) { self.adapt() } }
+        adapt()
     }
 
-    @objc nonisolated private func heatChanged() { Task { @MainActor in self.cool() } }
+    @objc nonisolated private func heatChanged() { Task { @MainActor in self.adapt() } }
 
-    private func cool() {
-        let heat = ProcessInfo.processInfo.thermalState
-        let hot = heat == .serious || heat == .critical
-        let next = QualitySettings(hot ? own.tier.lower : own.tier)
-        settings.tier = next.tier
-        settings.renderScale = next.renderScale
-        settings.maxPixels = next.maxPixels
-        view?.preferredFramesPerSecond = heat == .critical ? 30 : next.framesPerSecond
+    /// What the player chooses counts at once, except for what comes with the loading.
+    func choose(_ tier: QualityTier) {
+        pace.chosen = tier
+        adapt()
+    }
+
+    private func adapt() {
+        let phone = ProcessInfo.processInfo
+        pace.heat = QualityPace.Heat(rawValue: phone.thermalState.rawValue) ?? .critical
+        pace.savesPower = phone.isLowPowerModeEnabled
+        settings = pace.settings
+        view?.preferredFramesPerSecond = settings.framesPerSecond
         targets = nil
     }
 
     func resized() { targets = nil }
 
-    /// Tells the pace of the last second, once a second.
+    /// Tells the pace of the last second, the memory that is left and the heat, once a second.
     func report(_ show: @escaping (String) -> Void) {
         onMeasure = { [weak self] gpu, fps in
             guard let self else { return }
@@ -389,9 +416,9 @@ struct PipelineMaker {
         if targets?.output.width != width || targets?.output.height != height { targets = makeTargets(width, height) }
         guard let targets, let commands = queue.makeCommandBuffer() else { return nil }
         gate.wait()
-        let measure = onMeasure
+        let measure = onMeasure, keep = onPace
         commands.addCompletedHandler { [gate, timing] done in
-            if let (gpu, fps) = timing.add(done.gpuEndTime - done.gpuStartTime, done.error), let measure { DispatchQueue.main.async { measure(gpu, fps) } }
+            if let (gpu, fps) = timing.add(done.gpuEndTime - done.gpuStartTime, done.error) { DispatchQueue.main.async { keep?(gpu, fps); measure?(gpu, fps) } }
             gate.signal()
         }
         index = (index + 1) % Self.inFlight
@@ -452,6 +479,9 @@ struct PipelineMaker {
         e?.setFrontFacing(.counterClockwise)
         return e
     }
+
+    /// How much further than it stands `shadowPass` writes a wall into the map, for each unit of slope over the map, and the most of it.
+    static func shadowSlack(_ texels: Int) -> (slope: Float, most: Float) { (1.8 * 2 / Float(texels), 0.01) }
 
     static func shadowPass(_ commands: MTLCommandBuffer, _ map: MTLTexture, cascade: Int) -> MTLRenderCommandEncoder? {
         let pass = MTLRenderPassDescriptor()

@@ -24,8 +24,8 @@ struct HullView {
     mutating func follow(_ hulls: [Shipwright.Placed]) { self.hulls = hulls }
 
     /// Leaves its own buffers in the slots 0, 2 and 3.
-    func draw(_ e: MTLRenderCommandEncoder, _ stage: Stage, visible: (Float3, Float) -> Bool) {
-        let seen = hulls.filter { visible($0.center, Shipwright.Placed.radius) }
+    func draw(_ e: MTLRenderCommandEncoder, _ stage: Stage, visible: (Bulk) -> Bool) {
+        let seen = hulls.filter { visible(Bulk($0.center, Shipwright.Placed.radius)) }
         if seen.isEmpty { return }
         e.setRenderPipelineState(stage == .scene ? look.scene : stage == .mirror ? look.mirror : look.shadow)
         for kind in Shipwright.Kind.allCases {
@@ -37,7 +37,7 @@ struct HullView {
                 e.setVertexBuffer(mesh.vertices, offset: 0, index: 0)
                 own.withUnsafeBytes { e.setVertexBytes($0.baseAddress!, length: $0.count, index: 2) }
                 e.setVertexBytes(&piece, length: MemoryLayout<HouseAssets.Piece>.stride, index: 3)
-                e.drawIndexedPrimitives(type: .triangle, indexCount: mesh.count, indexType: .uint32, indexBuffer: mesh.indices, indexBufferOffset: 0, instanceCount: own.count)
+                mesh.draw(e, 0..<mesh.count, instances: own.count)
             }
         }
     }
