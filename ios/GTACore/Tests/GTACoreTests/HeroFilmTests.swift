@@ -94,6 +94,14 @@ final class HeroFilmTests: XCTestCase {
             }
             return (all.reduce(0, +) / Double(max(1, all.count)), skims.reduce(0, +) / Double(max(1, skims.count)))
         }
+        /// How far the hips go from one side to the other in every single stride, from one step of the left foot to its next one.
+        func sways(from: Double) -> [Double] {
+            let falls = (1..<film.count).filter { film[$0].time > from && film[$0].stands[0] && !film[$0 - 1].stands[0] }
+            return zip(falls, falls.dropFirst()).map { a, b in
+                let side = film[a..<b].map { m in (Look.local(m, Look.joint(m, "RightUpLeg")).x + Look.local(m, Look.joint(m, "LeftUpLeg")).x) / 2 }
+                return side.max()! - side.min()!
+            }
+        }
     }
 
     /// Nobody limps: over many strides both steps are as long, though no single step is quite like the next. The feet swing clear of the ground, and the
@@ -106,16 +114,18 @@ final class HeroFilmTests: XCTestCase {
             XCTAssertLessThan(max(left.skim, right.skim), 0.12, name)
             let tilt = walk.map { m in Look.degrees(Look.joint(m, "RightUpLeg").y - Look.joint(m, "LeftUpLeg").y, 0.2) }
             XCTAssertGreaterThan(tilt.max()! - tilt.min()!, 5, name)
-            let side = walk.map { m in (Look.local(m, Look.joint(m, "RightUpLeg")).x + Look.local(m, Look.joint(m, "LeftUpLeg")).x) / 2 }
-            XCTAssertGreaterThan(side.max()! - side.min()!, 0.03, name)
-            // The recorded people sway by 4 to 5.5 cm in a stride. Over 37 seconds the widest step to one side and the widest one to the other are not of the same stride.
-            XCTAssertLessThan(side.max()! - side.min()!, 0.08, name)
+            // The recorded people sway by 4 to 5.5 cm in most strides and by 7 in the widest. Two wide steps of different strides say nothing about it.
+            let sways = look.sways(from: 2.5).sorted()
+            XCTAssertGreaterThan(sways.count, 30, name)
+            XCTAssertGreaterThan(sways[sways.count / 2], 0.04, name)
+            XCTAssertLessThan(sways[sways.count / 2], 0.06, name)
+            XCTAssertLessThan(sways.last!, 0.075, name)
         }
     }
 
     /// He runs as upright as he walks: high on his legs, with an arm on each side of him and moments in the air.
     func testHeRunsHighAndUpright() throws {
-        let look = Look(try Self.film(HeroWalkTests.men[0], seconds: 5) { _ in (0, 1, true) }), run = look.part(3)
+        let look = Look(try Self.film(HeroWalkTests.men[0], seconds: 14) { _ in (0, 1, true) }), run = look.part(3)
         // The recorded runners come down by 9 to 10 centimetres of his size in the middle of a step, and rise again by 7 to 11.
         XCTAssertLessThan(run.map(look.drop).max()!, 0.10)
         XCTAssertLessThan(run.map { abs(look.lean($0)) }.max()!, 9)

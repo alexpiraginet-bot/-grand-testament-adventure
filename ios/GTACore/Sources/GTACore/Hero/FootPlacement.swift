@@ -761,8 +761,14 @@ final class FootPlacement {
             high = clamp(1.25 + pitch, 0, mix(0.42, 0.9, max(run, leg.twist)))
             for _ in 0..<7 { let m = (low + high) / 2; if ankle(m).distance(to: hip) > most { low = m } else { high = m } }
         }
-        // A heel that would have to shoot up within a picture has left the ground already.
-        if run > 0.5, leg.isStance, high > leg.push + 0.32 { leg.isReleased = true; leg.early = leg.phase; leg.isStance = false; high = leg.push }
+        // A heel that would have to shoot up within a picture has left the ground already, and so has a foot that he cannot reach on its tip: the hips
+        // would drop to it.
+        if run > 0.5, leg.isStance, high > leg.push + 0.32 || behind > 0.1 && ankle(high).distance(to: hip) > whole + 0.004 {
+            leg.isReleased = true
+            leg.early = leg.phase
+            leg.isStance = false
+            high = min(high, leg.push)
+        }
         // Off the ground nothing pushes any more.
         if run < 0.5, !leg.isStance { high = min(high, leg.push + 4 * dt) }
         leg.push = max(high * share * smoothstep(behind, 0.1, 0.2) * hold, leg.isStance ? min(0.18, max(0, 0.5 + pitch)) * leg.twist : leg.push * leg.gives)
