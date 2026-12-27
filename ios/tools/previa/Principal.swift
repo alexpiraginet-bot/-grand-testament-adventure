@@ -30,6 +30,8 @@ import SwiftUI
         /// Films somebody who walks near by: how far to his right and before him the camera goes along, and which of them, the nearest being 0. `figura` takes only
         /// people of that figure.
         var gente: [Double]?
+        /// The number of the one that `gente` looks for.
+        var quem: Int?
         var figura: String?
         /// Films somebody of a mission who walks, with the places of `gente`: a part of his name, or "" for the nearest.
         var cena: String?
@@ -136,7 +138,8 @@ import SwiftUI
                     func range(_ a: Vec2, _ b: Vec2) -> Double { hypot(a.x - b.x, a.z - b.z) }
                     let drawn = Set(people.drawn.filter { shot.figura == nil || $0.figure == shot.figura }.map(\.id)), here = Vec2(game.hero.pos.x, game.hero.pos.z)
                     var walking = [(range: Double, who: Resident)]()
-                    for r in people.crowd.near where drawn.contains(r.id) && r.speed > (shot.jeito == "old" ? 0.2 : 0.4) && r.walks {
+                    for r in people.crowd.near where drawn.contains(r.id) && r.speed > (shot.jeito == "old" ? 0.3 : 0.7) && r.walks {
+                        if let id = shot.quem, id != r.id { continue }
                         if let kind = shot.jeito, kind != Manner.fitting(r).rawValue { continue }
                         if shot.cesto == true, cargo(for: r) == nil { continue }
                         if shot.chega != nil, range(r.pos, here) < 11.5 { continue }
@@ -153,8 +156,16 @@ import SwiftUI
                             return true
                         }
                         // His way goes straight on for as long as the film lasts.
-                        let long = r.speed * (Double((shot.quadros ?? 1) - 1) * (shot.intervalo ?? 0.5) + 1) + 0.6
+                        let long = r.speed * (Double((shot.quadros ?? 1) - 1) * (shot.intervalo ?? 0.5) + 1) + 1.2
                         guard r.route.contains(where: { q in let d = range(q, r.pos); return d > long && ((q.x - r.pos.x) * s - (q.z - r.pos.z) * c) / d > 0.985 }) else { refused[0] += 1; continue }
+                        if let way = shot.chega {
+                            let sees = stride(from: 0.0, through: way[2], by: way[2] / 5).allSatisfy { t in
+                                let far = way[0] + (way[1] - way[0]) * t / way[2], g = r.speed * (t + 1), x = r.pos.x + s * (g + far) + c * 0.25 * far, z = r.pos.z - c * (g + far) + s * 0.25 * far
+                                let a = Point3(x: x, y: r.y + 1.3 + 0.12 * far, z: z), b = Point3(x: r.pos.x + s * g, y: r.y + 0.6, z: r.pos.z - c * g)
+                                return min(game.world.physics.ray(a, b, radius: 0.15), game.world.physics.ray(b, a, radius: 0.15)) >= 1
+                            }
+                            if !sees { refused[1] += 1; continue }
+                        }
                         // From his other side, where a wall is on this one.
                         guard let hand = [side[0], -side[0]].first(where: { hand in stride(from: 0, through: long, by: 0.35).allSatisfy { isClear($0, hand) } }) else { refused[1] += 1; continue }
                         walking.append((range(r.pos, here) + (hand == side[0] ? 0 : 0.001), r))
@@ -172,7 +183,7 @@ import SwiftUI
                 let s = sin(heading), c = cos(heading)
                 if let way = shot.chega {
                     let far = way[0] + (way[1] - way[0]) * max(0, min(1, filmed / way[2])), x = r.pos.x + c * 0.25 * far + s * far, z = r.pos.z + s * 0.25 * far - c * far
-                    let pose = CameraPose(eye: Point3(x: x, y: r.y + 1.3, z: z), target: Point3(x: r.pos.x, y: r.y + 0.9, z: r.pos.z), fov: 2 * atan(1.15 / (1.03 * far)) * 180 / .pi)
+                    let pose = CameraPose(eye: Point3(x: x, y: r.y + 1.3 + 0.12 * far, z: z), target: Point3(x: r.pos.x, y: r.y + 0.9, z: r.pos.z), fov: 2 * atan(1.15 / (1.03 * far)) * 180 / .pi)
                     game.filmed(from: pose)
                     return pose
                 }
