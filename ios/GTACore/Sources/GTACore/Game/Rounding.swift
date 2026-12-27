@@ -3,7 +3,7 @@ import Foundation
 
 struct Rounding {
     /// How far he goes aside for it. A wall is longer, and there he stops.
-    static let reach = 1.15
+    static let reach = 1.95
     /// What has to be free behind it.
     static let beyond = 0.75
 

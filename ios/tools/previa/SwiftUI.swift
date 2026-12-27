@@ -99,6 +99,7 @@ public struct GeometryProxy { public var size: CGSize { .zero } }
 public struct GeometryReader<C: View>: View { public init(@ViewBuilder content: @escaping (GeometryProxy) -> C) {}; public var body: Never { fatalError() } }
 public struct DisclosureGroup<L: View, C: View>: View { public init(@ViewBuilder content: @escaping () -> C, @ViewBuilder label: () -> L) {}; public var body: Never { fatalError() } }
 public struct Toggle: View { public init(_ s: String, isOn: Binding<Bool>) {}; public var body: Never { fatalError() } }
+public struct Link: View { public init(_ s: String, destination: URL) {}; public var body: Never { fatalError() } }
 public struct Slider: View { public init<V: BinaryFloatingPoint>(value: Binding<V>, in r: ClosedRange<V>, step: V.Stride = 1) {}; public var body: Never { fatalError() } }
 public struct Picker<T: Hashable, C: View>: View { public init(_ s: String, selection: Binding<T>, @ViewBuilder content: () -> C) {}; public var body: Never { fatalError() } }
 public struct ProgressView<L: View>: View { public var body: Never { fatalError() }; public init<V: BinaryFloatingPoint>(value: V?, total: V = 1, @ViewBuilder label: () -> L) {} }
