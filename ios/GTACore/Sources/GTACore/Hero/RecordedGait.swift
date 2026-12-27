@@ -171,13 +171,15 @@ final class RecordedGait {
         settle(dt, speed)
     }
 
-    /// The first step from standing: one foot is about to pass the other, which carries him. A step that he has already begun goes on.
-    func begin(left: Bool, done: Double, aim: Double? = nil, rest: Double = 0) {
-        walk.begin(left: left, done: done, speed: 0.8, leg: fit.leg, aim: aim, rest: rest)
-        (fresh, brakes, pace) = (1, 0, 0)
+    /// The first step from standing, or at the `speed` with which he comes down: one foot is about to pass the other, which carries him. A step that he
+    /// has already begun goes on.
+    func begin(left: Bool, done: Double, speed: Double, aim: Double? = nil, rest: Double = 0) {
+        let v = max(0.8, speed)
+        walk.begin(left: left, done: done, speed: v, leg: fit.leg, aim: aim, rest: rest)
+        (fresh, brakes, pace) = (1, 0, speed > 1 ? speed : 0)
         // Until now he stood, and what he wore of the walk before is gone.
         seam.clear()
-        read(0, 0.8, into: &shown)
+        read(0, v, into: &shown)
         last = shown
     }
 
@@ -301,7 +303,9 @@ final class RecordedGait {
     /// The mantle hangs from his left shoulder down his back. The arm under it swings ahead as the other one does but hardly behind him, where it
     /// would go through the cloth. When he runs the cloth streams behind him and leaves more room: there it is the same swing, smaller and farther ahead.
     private func holdMantle() {
-        let arm = WalkPose.Part.leftArm.rawValue, line = (turns[arm] * fit.atRest(.leftArm).inverse).turning(.right), least = mix(mantleArm, -22, run).radians
+        let arm = WalkPose.Part.leftArm.rawValue, line = (turns[arm] * fit.atRest(.leftArm).inverse).turning(.right)
+        // With the elbow near his side it stays farther ahead: there it would push the sleeve out through the back of the mantle.
+        let close = 0.40 - atan2(line.x, -line.y), least = mix(mantleArm.radians, -22.0.radians + 0.8 * (close + (close * close + 0.0004).squareRoot()), run)
         let was = atan2(line.z, -line.y), angle = mix(was + 0.05, 0.67 * was + 0.28, run), free = 0.5 * (angle + least + ((angle - least) * (angle - least) + 0.006).squareRoot())
         // Neither does it go ahead farther than the other one.
         let most = mix(16, 34, run).radians, over = free - most, calm = free - 0.35 * (over + (over * over + 0.006).squareRoot())

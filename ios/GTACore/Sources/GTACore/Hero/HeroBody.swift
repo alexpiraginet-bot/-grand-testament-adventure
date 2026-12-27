@@ -119,6 +119,7 @@ public final class HeroBody {
         balance = hasWeight ? Balance(bearing, walksCalmly: walks != nil) : nil
         posture = HeroPosture(rig, bearing)
         motion = MotionPose(rig)
+        motion?.wearsMantle = bearing == .command && walks != nil
         feet = FootPlacement(rig, soles: soles, bearing: bearing, ground: ground)
         hands = HandworkPose(rig)
         polite = PolitePose(rig)
@@ -248,7 +249,8 @@ public final class HeroBody {
 
     /// Clip, posture and feet: `update` of src/animated-actor.ts.
     private func walk(_ dt: Double, _ s: HeroPoseState) {
-        let m = s.motion, speed = s.isClimbing ? 0 : m.speed / s.strideRate * (1 - m.swim) * (1 - m.air)
+        // A recorded walk has its whole speed again with the first foot that comes down. One that grew with the end of the jump would look like a start.
+        let m = s.motion, flies = gait == nil ? m.air : m.air > 0.3 ? 1 : 0, speed = s.isClimbing ? 0 : m.speed / s.strideRate * (1 - m.swim) * (1 - flies)
         let isCarried = Self.isCarried(s), isMoved = Self.isMoved(s)
         // Whoever has just come to a stand still has a last step to do.
         // And whoever turns back does not stop in between, though for a moment he gets nowhere.
@@ -266,7 +268,7 @@ public final class HeroBody {
         }
         if let gait, let posture, let feet {
             let rest = -turnBetween(facing, m.goal ?? s.heading)
-            if speed > 0.06, !isGoing, !settles { gait.begin(left: feet.stepping?.isLeft ?? feet.leadsWithLeft, done: feet.stepping?.done ?? 0, aim: m.aim, rest: rest) }
+            if speed > 0.06, !isGoing, !settles { gait.begin(left: feet.stepping?.isLeft ?? feet.leadsWithLeft, done: feet.stepping?.done ?? 0, speed: speed, aim: m.aim, rest: rest) }
             isGoing = speed > 0.06 || isGoing && settles && (m.aim ?? 0) > 0.3
             // Trunk and arms start and come to rest more slowly than the feet.
             going = clamp(going + (isGoing ? dt / 0.36 : settles ? 0 : -dt / 0.62))

@@ -180,6 +180,29 @@ final class SetOffTests: XCTestCase {
         }
     }
 
+    /// Whoever lands from a jump at a run goes on running with the first step, and does not set off as from standing.
+    func testHeRunsOnWhereHeLands() throws {
+        for pace in [1.45, 4.6] {
+            let (body, start) = try Self.standing(seconds: 0.1)
+            var s = start
+            func go(_ seconds: Double, air: Double) {
+                for _ in 0..<Int(seconds * 60) {
+                    (s.motion.speed, s.motion.air) = (pace, air)
+                    s.position.z -= pace / 60
+                    body.update(1 / 60, s)
+                }
+            }
+            go(1.5, air: 0)
+            go(0.6, air: 1)
+            for i in 1...20 {
+                go(1.0 / 60, air: max(0, 1 - Double(i) * 0.16))
+                let walk = body.gait!.walk
+                XCTAssertFalse(walk.kind.isWhole, "\(pace), picture \(i): \(walk.kind)")
+                XCTAssertEqual(walk.kind.isRun, pace > 2, "\(pace), picture \(i): \(walk.kind)")
+            }
+        }
+    }
+
     // MARK: On the spot
 
     /// He turns with small steps under his body: one foot stands as still as a stone while the other one goes round, and both never turn on their soles.

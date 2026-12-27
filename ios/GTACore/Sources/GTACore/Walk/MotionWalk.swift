@@ -144,7 +144,8 @@ struct MotionWalk: Sendable {
         (pace, change, push, look, rhythm, walked) = (0, 0, 0, 0.3, 0, 0)
         (self.aim, self.rest) = (aim, rest)
         let v = speed / (leg / WalkPose.leg).squareRoot()
-        if done < 0.05, aim ?? 1 < 2.3, setOff(left: left, speed: (aim ?? 1.4) / leg) { return }
+        // Whoever comes down from a jump at a run never stood.
+        if speed > 1 { pace = speed } else if done < 0.05, aim ?? 1 < 2.3, setOff(left: left, speed: (aim ?? 1.4) / leg) { return }
         let next = suited(v)
         feet = [Foot(isDown: !left, done: left ? done : 0.3), Foot(isDown: left, done: left ? 0.3 : done)]
         // Both feet under him, and nothing that moves.

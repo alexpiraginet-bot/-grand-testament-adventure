@@ -90,6 +90,8 @@ final class MotionPose {
     var visual: Joint { body.rig.visual }
     var fingers: [Finger] = [], tieFingers: [Finger] = []
     var isSpreading = false, isTying = false
+    /// A great cloth hangs from his left shoulder.
+    var wearsMantle = false
     private var holds = [Hold(), Hold()]
     private var origin = Triple(), isActive = false
 
@@ -418,8 +420,10 @@ final class MotionPose {
                 side.shoulder.joint.refreshFromTop()
                 side.shoulder.goal = b.turn(side.shoulder)
                 let d = s * catchSide, pull = smoothstep(age, 0.018, 0.19), spread = smoothstep(power, 0.45, 0.87) * (1 - pull)
-                side.arm.aim(s * (1 - 0.39 * pull + 0.39 * spread), -0.82, 0.25 + 0.4 * d + 0.25 * pull)
-                side.fore.aim(s * (0.38 - 0.19 * pull + 0.13 * spread), -0.47 - 0.29 * pull, -0.71 + 0.36 * d + 0.19 * pull)
+                // Under a mantle the left one stays beside him: behind him its elbow would come out through the cloth.
+                let isHeld = wearsMantle && side === b.left
+                side.arm.aim(s * (1 - 0.39 * pull + 0.39 * spread), -0.82, isHeld ? 0.1 : 0.25 + 0.4 * d + 0.25 * pull)
+                side.fore.aim(s * (0.38 - 0.19 * pull + 0.13 * spread), -0.47 - 0.29 * pull, -0.71 + (isHeld ? 0 : 0.36 * d + 0.19 * pull))
                 side.hand.aim(s * (0.17 - 0.1 * pull), -0.53 - 0.19 * pull, -0.73 + 0.13 * d + 0.22 * pull)
                 b.setArm(side, min(1, air * smoothstep(power, 0.16, 0.36) + land * 1.61))
             }
