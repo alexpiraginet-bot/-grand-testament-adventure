@@ -209,6 +209,8 @@ final class GameModel: Thumbs {
     private(set) var bibleNotice = ""
     private(set) var joltNotice = ""
     var reading: BibleReading? { game?.story?.reading }
+    /// Whoever listens or looks round without touching keeps the screen lit. Behind the menu the phone may go to sleep.
+    var staysAwake: Bool { temple != nil || stage == .loading || (stage == .playing && !menuOpen) }
     var soundOn = Preferences.sound { didSet { Preferences.sound = soundOn; sound?.scene.muted = !soundOn } }
     var sensitivity = Preferences.sensitivity { didSet { Preferences.sensitivity = sensitivity; game?.sensitivity = sensitivity } }
     /// -1 lets the device decide.
