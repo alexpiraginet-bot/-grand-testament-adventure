@@ -82,6 +82,8 @@ public final class HeroBody {
     /// Where his body points and how fast that turns, clockwise. The heading of the simulation turns as fast as a thumb does, and no trunk on two feet can.
     private(set) var facing = 0.0
     private var heading: Double?, turning = 0.0
+    /// How fast the simulation turned him in the picture before, and for how long he has known that he has to turn on his place.
+    private var veer = 0.0, waits = 0.0
     private let motion: MotionPose?, skip: SkippingPose?, polite: PolitePose?, home: DomesticPose?
     private let saddle: RidingPose?, well: WellPose?, petting: PettingPose?, care: CarePose?, heave: HeavePose?, sleep: SleepPose?
     /// Only the bodies of the character workshop have joints in their clothes and in their face.
@@ -142,6 +144,7 @@ public final class HeroBody {
             posture.restore()
             rig.root.refresh()
             (gait, resting, stoop) = (made, waits, StoopPose(rig))
+            motion?.stepsDown = made != nil
         } else { (gait, resting, stoop) = (nil, nil, nil) }
         let bind = model?.makeRig()
         cloth = bind.flatMap { ClothChains(rig, bind: $0) }
@@ -194,7 +197,10 @@ public final class HeroBody {
         guard gait != nil, showsWeight, let before = heading, abs(turnBetween(before, s.heading)) < 0.35 else { (facing, turning) = (s.heading, 0); return }
         guard dt > 0 else { return }
         let isBusy = Self.isMoved(s) || s.gesture != nil || s.care != nil || s.well != nil || s.petting != nil || s.heave != nil || s.lying != nil || s.skipping != nil || s.job != nil
-        let own = isBusy ? 40 : mix(Self.calmTurn, 26, smoothstep(s.motion.speed, 2.2, 3.6)), n = max(1, Int((dt * 120).rounded(.up))), h = dt / Double(n)
+        if comesRound(dt, s, by: turnBetween(before, s.heading) / dt, isBusy) { return }
+        // Hands that begin their work while he still turns bring him round quicker, but not from one picture to the next.
+        firm = isBusy ? firm + (40 - firm) * (1 - exp(-9 * dt)) : mix(Self.calmTurn, 26, smoothstep(s.motion.speed, 2.2, 3.6))
+        let own = firm, n = max(1, Int((dt * 120).rounded(.up))), h = dt / Double(n)
         for _ in 0..<n {
             turning += (own * own * turnBetween(facing, s.heading) - 2 * own * turning) * h
             facing += turning * h
@@ -202,6 +208,27 @@ public final class HeroBody {
     }
     /// Radians a second of the spring that turns him when he walks or stands.
     private static let calmTurn = 12.0
+    private var firm = HeroBody.calmTurn
+
+    /// Whoever stands and turns to somebody does it as it was recorded. The simulation brings his heading there quicker, and he comes after it.
+    private func comesRound(_ dt: Double, _ s: HeroPoseState, by now: Double, _ isBusy: Bool) -> Bool {
+        defer { veer = now }
+        guard let gait, !isBusy, s.motion.speed <= 0.06, (s.motion.aim ?? 0) < 0.06, !isGoing, !gait.walk.isSettling else { waits = 0; gait?.stopTurning(); return false }
+        // A heading that comes to rest softly tells by how much slower it gets where that will be.
+        let k = abs(veer) > 0.02 ? now / veer : 1, soon = k > 0 && k < 0.99 ? now * dt * k / (1 - k) : 0, left = -clamp(turnBetween(facing, s.heading) + soon, -.pi, .pi)
+        if !gait.walk.isTurning {
+            guard abs(left) > 0.42, feet?.stepping == nil else { waits = 0; return false }
+            // He looks before he moves, for as long as nobody can tell how far it goes.
+            waits += dt
+            if waits < 0.15, soon == 0, abs(now) > 0.02 || waits < 0.03 { turning *= exp(-20 * dt); facing += turning * dt; return true }
+            guard gait.turnRound(left, shows: going) else { return false }
+            waits = 0
+        }
+        guard let step = gait.round(dt, left: left) else { return false }
+        facing -= step
+        turning = -step / dt
+        return true
+    }
 
     func update(_ dt: Double, _ s: HeroPoseState) {
         // From the last layer to the first, each gives back what it found. The rider and the heave also moved the root.
@@ -254,7 +281,7 @@ public final class HeroBody {
         let isCarried = Self.isCarried(s), isMoved = Self.isMoved(s)
         // Whoever has just come to a stand still has a last step to do.
         // And whoever turns back does not stop in between, though for a moment he gets nowhere.
-        let settles = !isMoved && (gait?.walk.isSettling == true || isGoing && (m.aim ?? 0) > 0.3)
+        let turns = gait?.walk.isTurning == true, settles = !isMoved && (turns || gait?.walk.isSettling == true || isGoing && (m.aim ?? 0) > 0.3)
         walkWeight.approach(speed > 0.06 || settles ? 1 : 0, 12, dt)
         load.approach(m.isLoaded ? 1 : 0, 10, dt)
         rig.visual.position.y = standingOffset * (1 - walkWeight)
@@ -268,10 +295,10 @@ public final class HeroBody {
         }
         if let gait, let posture, let feet {
             let rest = -turnBetween(facing, m.goal ?? s.heading)
-            if speed > 0.06, !isGoing, !settles { gait.begin(left: feet.stepping?.isLeft ?? feet.leadsWithLeft, done: feet.stepping?.done ?? 0, speed: speed, aim: m.aim, rest: rest) }
+            if speed > 0.06, !isGoing, !settles { gait.begin(left: feet.stepping?.isLeft ?? feet.leadsWithLeft, done: feet.stepping?.done ?? 0, speed: speed, aim: m.aim, rest: rest, shows: going) }
             isGoing = speed > 0.06 || isGoing && settles && (m.aim ?? 0) > 0.3
             // Trunk and arms start and come to rest more slowly than the feet.
-            going = clamp(going + (isGoing ? dt / 0.36 : settles ? 0 : -dt / 0.62))
+            going = clamp(going + (isGoing ? dt / 0.36 : turns ? dt / 0.24 : settles ? 0 : -dt / 0.62))
             let share = ease(going)
             gait.advance(dt, speed: speed, turning: clamp(-turning, -4, 4), grade: feet.grade, load: load, aim: m.aim, rest: rest, depth: m.depth, hurry: feet.hurry, isGoing: isGoing)
             walkTime = gait.clock
@@ -288,7 +315,7 @@ public final class HeroBody {
             feet.apply(speed, dt, weight: walkWeight, clock: walkTime, load: load, boarding: s.boarding, gait: gait, isCarried: isMoved, settles: settles, rest: rest, wanted: m.aim ?? speed)
             if let resting {
                 let isTaken = s.handsAreTaken || s.isBusy || s.held != nil || s.gesture != nil || s.care != nil || s.courtesy != nil || s.skipping != nil || s.lying != nil || s.heave != nil
-                resting.apply(dt / s.strideRate, allowed: !isTaken && !isCarried && !isGoing && stoop?.bend ?? 0 < 0.05 && m.swim < 0.05 && m.air < 0.05 && (m.seat?.weight ?? 0) < 0.01 && s.repose == 0, free: 1 - share)
+                resting.apply(dt / s.strideRate, allowed: !isTaken && !isCarried && !isGoing && !turns && stoop?.bend ?? 0 < 0.05 && m.swim < 0.05 && m.air < 0.05 && (m.seat?.weight ?? 0) < 0.01 && s.repose == 0, free: 1 - share)
             }
             return
         }

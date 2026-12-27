@@ -3,6 +3,7 @@ import XCTest
 
 /// The hero led by the stick, with the mass that he has in the game: starts, stops, turns and runs as a player sees them.
 final class HeroFilmTests: XCTestCase {
+    private let numbers = ProcessInfo.processInfo.environment["NUMEROS"] != nil
     /// One picture of a film.
     struct Moment {
         var time = 0.0, speed = 0.0, heading = 0.0, place = Vec2(0, 0), at: [Triple] = [], stands = [false, false], low = [Triple(), Triple()], balls = [Triple(), Triple()]
@@ -157,8 +158,54 @@ final class HeroFilmTests: XCTestCase {
                     if f == 59 { inside[i] = fingers.dot(across) > 0 ? 1 : -1; continue }
                     let palm = across * inside[i]
                     XCTAssertGreaterThan(fingers.dot(palm), 0.6, name)
-                    XCTAssertGreaterThan(palm.x * (i == 0 ? 1 : -1), 0.6, name)
+                    // Behind him the elbow stands off, and that turns the palm down a little.
+                    XCTAssertGreaterThan(palm.x * (i == 0 ? 1 : -1), 0.5, name)
                     XCTAssertLessThan(palm.y, 0.35, name)
+                }
+            }
+        }
+    }
+
+    /// The arms hang clear of the body, as in the film that all of this is measured by. In a run the one behind stands off more than the one ahead,
+    /// which comes round before the belly. Only the mantle holds his left arm there.
+    func testTheArmsStandOffFromTheBody() throws {
+        for man in HeroWalkTests.men {
+            for run in [false, true] {
+                let look = Look(try Self.film(man, seconds: 12) { _ in (0, run ? 1 : 0.8, run) }), all = look.part(3), isHis = man.0 == HeroWalkTests.men[0].0
+                for (side, sign) in [("Left", -1.0), ("Right", 1)] {
+                    let out = all.map { m -> (ahead: Bool, angle: Double) in
+                        let d = Look.local(m, Look.joint(m, side + "ForeArm")) - Look.local(m, Look.joint(m, side + "Arm"))
+                        return (d.z > 0, Look.degrees(d.x * sign, -d.y))
+                    }
+                    func mean(_ v: [(ahead: Bool, angle: Double)]) -> Double { v.map(\.angle).reduce(0, +) / Double(max(1, v.count)) }
+                    let name = "\(man.0) \(side) \(run ? "corre" : "anda")", back = mean(out.filter { !$0.ahead }), front = mean(out.filter(\.ahead))
+                    if numbers { print("NUMEROS \(name): \(mean(out)), atrás \(back), à frente \(front)") }
+                    if run, isHis, side == "Left" { continue }
+                    XCTAssertGreaterThan(mean(out), 16, name)
+                    XCTAssertLessThan(mean(out), 27, name)
+                    if run { XCTAssertGreaterThan(back, front + 2, name) }
+                }
+            }
+        }
+    }
+
+    /// With the last step the hands are down: none of them swings ahead once more after he stands.
+    func testTheHandsComeToRestWithTheLastStep() throws {
+        for (man, push) in [(0, 0.743), (0, 1), (1, 0.8), (3, 0.8)] {
+            // The step that he is in when the stick is let go is another one each time.
+            for start in [3.0, 3.15, 3.3, 3.45] {
+                let who = HeroWalkTests.men[man], look = Look(try Self.film(who, seconds: start + 2.6) { (0, $0 < start ? push : 0, false) }), name = "\(who.0) \(push) \(start)"
+                let stands = try XCTUnwrap(look.part(start).first { $0.speed < 0.06 }).time
+                for side in ["Left", "Right"] {
+                    func ahead(_ m: Moment) -> Double { Look.local(m, Look.joint(m, side + "Hand")).z - Look.local(m, Look.joint(m, side + "Arm")).z }
+                    // After that he may look for a stance to rest in.
+                    let after = look.part(stands, stands + 1.1).map(ahead), rest = after.last!
+                    var rise = 0.0, least = after[0]
+                    for z in after { least = min(least, z); rise = max(rise, z - max(least, rest)) }
+                    if numbers { print("NUMEROS para \(name) \(side): de pé \(after[0]), no máximo \(after.max()!), sobe \(rise), fica \(rest)") }
+                    XCTAssertLessThan(after.max()!, 0.15, name + side)
+                    XCTAssertLessThan(rise, man == 0 ? 0.03 : 0.05, name + side)
+                    for z in look.part(stands + 0.8, stands + 1.1).map(ahead) { XCTAssertEqual(z, rest, accuracy: 0.015, name + side) }
                 }
             }
         }

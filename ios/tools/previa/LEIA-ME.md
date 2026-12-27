@@ -32,6 +32,7 @@ Exemplo de pedido:
 | `quadros`, `intervalo` | várias fotos, com esse tempo entre elas |
 | `andar`, `olhar` | direção do analógico e arrasto da câmera |
 | `passos` | mudanças do analógico no tempo: `[[t, x, z, correr]]` |
+| `vira` | vira o corpo no lugar, como quem atende alguém: `[[t, graus, rapidez]]` |
 | `camera` | câmera de cinema em marcas: `[t, x, altura, z, alvo x, altura do alvo, alvo z, abertura]` |
 | `presa` | as marcas da câmera acompanham o personagem |
 | `dele` | com `presa`: as marcas são medidas à direita e à frente dele, no rumo em que estava na primeira foto |
