@@ -2,11 +2,8 @@
 # Standard runner of a public repository: no secrets, no signing, no publishing.
 name: iOS
 
+# Only by hand since 27/12/2026: Alex asked for Xcode on his own Mac instead (ios/TESTE-NO-IPHONE.md). No push starts a machine.
 on:
-  push:
-    paths: ['ios/**', '.github/workflows/ios.yml', 'public/world/**', 'src/**']
-  pull_request:
-    paths: ['ios/**', '.github/workflows/ios.yml', 'public/world/**', 'src/**']
   workflow_dispatch:
 
 permissions:
