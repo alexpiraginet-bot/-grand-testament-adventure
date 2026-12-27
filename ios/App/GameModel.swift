@@ -288,7 +288,7 @@ final class GameModel: Thumbs {
                 people.portraits = assets.people.portraits
                 let memory: KeyValueStore? = writable ? DefaultsStore() : nil
                 let decoder = JSONDecoder()
-                let game = try GameSimulation(world, save: save, objects: objects, people: people, village: memory,
+                let game = try GameSimulation(world.built, save: save, objects: objects, people: people, village: memory,
                                               bible: decoder.decode(BibleData.self, from: Resource.data("biblia-cronologica.json")),
                                               lesson: decoder.decode(TeachingData.self, from: Resource.data("mc-ensino.json")), place: world.physics.halls.first.map { hall in streets.teaching?.inside(hall) } ?? streets.teaching,
                                               isDetailed: settings.tier == .maximo, missions: Resource.missions())

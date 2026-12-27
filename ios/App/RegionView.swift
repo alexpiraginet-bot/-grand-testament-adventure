@@ -21,6 +21,7 @@ final class RegionAssets: @unchecked Sendable {
         land = GalileeLand(galilee, village: floor, mobile: mobile)
         let faces = VoyageSail.indices(mobile: mobile)
         sail = (try faces.withUnsafeBytes(buffer), faces.count)
+        scenery.forgetBytes()
     }
 }
 

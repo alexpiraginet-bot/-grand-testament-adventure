@@ -8,13 +8,13 @@ public final class GalileeScenery {
     private struct Area: Decodable { let first, count: Int; let box: [Float]; let far: Float }
     private struct Extra: Decodable { let areas: [Area]; let surfaces: [String: Int] }
 
-    public let file: SceneryFile
+    public private(set) var file: SceneryFile
     private let areas: [Area], shapes: [String: Int]
     /// Material of the sailcloth, for the sail that the app moves.
     public let linen: Int
 
     public init(_ data: Data, inflate: (Data, Int) throws -> Data) throws {
-        let data = Data(data), file = try SceneryFile(data, inflate: inflate)
+        let data = data.startIndex == 0 ? data : Data(data), file = try SceneryFile(data, inflate: inflate)
         let size = data.withUnsafeBytes { Int(UInt32(littleEndian: $0.loadUnaligned(fromByteOffset: 4, as: UInt32.self))) }
         let extra = try JSONDecoder().decode(Extra.self, from: data[16..<16 + size])
         guard extra.areas.allSatisfy({ $0.first >= 0 && $0.count > 0 && $0.first + $0.count <= file.chunks.count && $0.box.count == 4 }) else { throw SceneryError.damaged("lugares") }
@@ -23,6 +23,8 @@ public final class GalileeScenery {
         for (i, c) in file.chunks.enumerated() where c.isPlaced || c.isCover { named[c.name] = i }
         (self.file, areas, shapes, self.linen) = (file, extra.areas, named, linen)
     }
+
+    public func forgetBytes() { file.forgetBytes() }
 
     /// Chunks that can be seen from here, as `SceneryChunk.exists`. Only the squares around are asked, not all 25,000 chunks.
     public func visible(x: Float, z: Float, detail: Float) -> [Int] {

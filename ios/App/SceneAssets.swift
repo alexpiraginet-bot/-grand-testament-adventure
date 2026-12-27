@@ -203,7 +203,8 @@ enum Resource {
     }
 
     static func data(_ path: String) throws -> Data {
-        do { return try Data(contentsOf: Bundle.main.bundleURL.appendingPathComponent(path)) }
+        // Pages of a file that is only read do not count as memory of the game.
+        do { return try Data(contentsOf: Bundle.main.bundleURL.appendingPathComponent(path), options: .mappedIfSafe) }
         catch { throw LoadError("Falta um arquivo do jogo: \(path)") }
     }
 

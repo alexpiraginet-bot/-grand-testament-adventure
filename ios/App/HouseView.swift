@@ -117,6 +117,9 @@ final class HouseView {
         for need in missing { build(need) }
     }
 
+    /// iOS says that memory is short, and closes the game if that does not end. From here on walls are built when he sees them.
+    func economize() { assets.sectors.limit = 0 }
+
     private func carve() {
         let change = around.update(hero), device = device
         for i in change.old { if let old = carved.removeValue(forKey: i) { retired.append((frame, old)) } }

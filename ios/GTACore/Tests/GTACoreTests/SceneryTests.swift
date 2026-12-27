@@ -210,4 +210,29 @@ final class SceneryTests: XCTestCase {
         XCTAssertEqual(middle(walking), middle(arrived))
         near(walking.wake, p, 1e-6)
     }
+
+    /// A mapped file stays mapped: its pictures are read where they lie in it.
+    func testTheFileIsNotCopied() throws {
+        guard let bytes = Self.bytes, let file = try Self.file?.get() else { throw XCTSkip("run node ios/tools/assar-cenario.mjs first") }
+        let own = try XCTUnwrap(file.textures.lazy.compactMap(file.image).first)
+        bytes.withUnsafeBytes { whole in
+            own.withUnsafeBytes { part in
+                XCTAssertGreaterThanOrEqual(part.baseAddress!, whole.baseAddress!)
+                XCTAssertLessThanOrEqual(part.baseAddress! + part.count, whole.baseAddress! + whole.count)
+            }
+        }
+        // A piece of other data is read as well.
+        let piece = (Data([1, 2, 3]) + bytes).dropFirst(3)
+        XCTAssertNotEqual(piece.startIndex, 0)
+        XCTAssertEqual(try SceneryFile(piece, inflate: Self.inflate).chunks.count, file.chunks.count)
+    }
+
+    func testWhatIsWithTheGraphicsProcessorCanGo() throws {
+        guard var file = try Self.file?.get() else { throw XCTSkip("run node ios/tools/assar-cenario.mjs first") }
+        let count = file.chunks.count, picture = try XCTUnwrap(file.textures.first { file.image($0) != nil })
+        file.forgetBytes()
+        XCTAssertEqual(file.body.count, 0)
+        XCTAssertNil(file.image(picture))
+        XCTAssertEqual(file.chunks.count, count)
+    }
 }

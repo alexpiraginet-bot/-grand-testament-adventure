@@ -107,13 +107,17 @@ public struct SceneryFile {
         })
     }
     /// Chunks, instances, vertices, indices, the texels of the soil and the faces of rock on the shore, one after the other.
-    public let body: Data
+    public private(set) var body: Data
     public let instances, vertices, indices, soilTexels, rockFaces: Range<Int>
-    private let images: Data
+    private var images: Data
+
+    /// Once vertices and pictures are with the graphics processor, only the lists are needed.
+    public mutating func forgetBytes() { (body, images) = (Data(), Data()) }
 
     /// `inflate` receives a raw deflate stream and the size of its contents.
     public init(_ file: Data, inflate: (Data, Int) throws -> Data) throws {
-        let file = Data(file)
+        // A copy would undo that the file is mapped. Only a piece of other data needs one, to begin at 0.
+        let file = file.startIndex == 0 ? file : Data(file)
         guard file.count > 16, String(decoding: file.prefix(4), as: UTF8.self) == "GTAC" else { throw SceneryError.damaged("assinatura") }
         func size(_ at: Int) -> Int { file.withUnsafeBytes { Int(UInt32(littleEndian: $0.loadUnaligned(fromByteOffset: at, as: UInt32.self))) } }
         let (json, packed, full) = (size(4), size(8), size(12))

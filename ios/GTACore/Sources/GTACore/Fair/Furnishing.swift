@@ -3,7 +3,8 @@
 import Foundation
 
 struct Furnishing {
-    let stations: [Station], dressing: Dressing, boats: [Vec2], fairs: [Fairway]
+    let stations: [Station], boats: [Vec2], fairs: [Fairway]
+    var dressing: Dressing
 
     init(_ t: Terrain, _ s: SceneryFile.Solids, homes: [Building], routes: [Segment], free: [Segment] = [], dwellings: [Dwelling] = [], galilee: Galilee?, home: Dwelling? = nil) {
         var f = Furnisher(t, seed: 1163)

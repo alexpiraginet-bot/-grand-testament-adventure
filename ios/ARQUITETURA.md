@@ -102,6 +102,10 @@ Contado na prévia em 27/12/2026: os onze lugares fotografados no alto e os trê
 | Pessoas com corpo | 60 | 100 | 160 |
 | Memória do cenário | 250 MB | 350 MB | 450 MB |
 
+**Quando o aparelho não dá conta** (`QualityPace`, regras testadas no pacote, **sem medição** num iPhone): morno, a imagem encolhe 8%; quente ou em Pouca Energia, vale o nível de
+baixo, e o essencial tem um degrau próprio; crítico ou em Pouca Energia, 30 quadros. Três segundos seguidos com quadros perdidos e a placa ocupada encolhem a imagem 10%, até 70%, e ela volta
+devagar. Quando o iOS avisa que falta memória, ficam só as paredes que estão à vista. O que só serve para montar o cenário sai da memória depois da abertura.
+
 ## 7. Como uma mudança é aceita
 
 1. **Quinze lugares fixos** do mundo são fotografados antes e depois, com a mesma câmera e a mesma hora.

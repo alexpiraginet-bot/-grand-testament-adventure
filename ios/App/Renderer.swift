@@ -1,5 +1,6 @@
 import GTACore
 import MetalKit
+import UIKit
 struct FrameState {
     struct Hero {
         var position: Point3, heading, walkTime, walkWeight: Double
@@ -175,8 +176,11 @@ struct FrameState {
         guard let one = device.makeBuffer(bytes: &unit, length: 64, options: .storageModeShared) else { throw LoadError("Memória insuficiente para a imagem.") }
         identity = one
         super.init()
+        NotificationCenter.default.addObserver(self, selector: #selector(memoryIsShort), name: UIApplication.didReceiveMemoryWarningNotification, object: nil)
         view.delegate = self
     }
+
+    @objc nonisolated private func memoryIsShort() { Task { @MainActor in self.houses.economize() } }
 
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) { screen.resized() }
 
