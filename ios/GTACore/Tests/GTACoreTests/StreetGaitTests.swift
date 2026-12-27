@@ -25,8 +25,10 @@ final class StreetGaitTests: XCTestCase {
 
     /// Centimetres that a foot creeps in each step, from the strike of the heel until the tip leaves: the way of whichever point of the sole is lowest.
     struct Slip {
-        private var last: [[Float3]]?, open = [0.0, 0.0], frames = [0, 0], pause = [0, 0]
+        private var last: [[Float3]]?, open = [0.0, 0.0], firm = [0.0, 0.0], frames = [0, 0], pause = [0, 0]
         private(set) var steps: [Double] = []
+        /// The same, only while the sole touches the ground within four millimetres.
+        private(set) var touching: [Double] = []
         mutating func add(_ soles: [[Float3]], ground: Double, speed: Double, dt: Double) {
             defer { last = soles }
             guard let last else { return }
@@ -35,18 +37,19 @@ final class StreetGaitTests: XCTestCase {
                 // A foot that goes ahead is faster than the body.
                 if Double(b.y) - ground < 0.013, way / dt < 0.62 * speed {
                     (open[f], frames[f], pause[f]) = (open[f] + way * 100, frames[f] + 1, 0)
+                    if max(Double(a.y), Double(b.y)) - ground < 0.004 { firm[f] += way * 100 }
                 } else {
                     pause[f] += 1
                     if pause[f] == 5 {
-                        if Double(frames[f]) * dt > 0.2 { steps.append(open[f]) }
-                        (open[f], frames[f]) = (0, 0)
+                        if Double(frames[f]) * dt > 0.2 { steps.append(open[f]); touching.append(firm[f]) }
+                        (open[f], firm[f], frames[f]) = (0, 0, 0)
                     }
                 }
             }
         }
         var text: String {
-            let s = steps.sorted()
-            return s.isEmpty ? "nenhum passo" : String(format: "%d passos, mediana %.2f, 9 de 10 abaixo de %.2f, pior %.2f cm", s.count, s[s.count / 2], s[s.count * 9 / 10], s.last!)
+            let s = steps.sorted(), t = touching.sorted()
+            return s.isEmpty ? "nenhum passo" : String(format: "%d passos, mediana %.2f, 9 de 10 abaixo de %.2f, pior %.2f cm; tocando %.2f, %.2f, %.2f", s.count, s[s.count / 2], s[s.count * 9 / 10], s.last!, t[t.count / 2], t[t.count * 9 / 10], t.last!)
         }
     }
 
@@ -116,17 +119,17 @@ final class StreetGaitTests: XCTestCase {
     static let watched = [0, 7, 19, 12, 24, 13, 25, 14, 26, 4, 9, 21]
 
     func testEveryMannerInNumbers() throws {
-        for (n, m) in Manner.allCases.enumerated() {
+        for far in [true, false] { for (n, m) in Manner.allCases.enumerated() {
             let v = min(0.95, m.fastest * 0.75)
-            var w = try Walker(Self.specs[n % Self.specs.count], m), slip = Slip(), frames: [[Triple]] = []
+            var w = try Walker(Self.specs[n % Self.specs.count], m, distance: far ? 14 : 6), slip = Slip(), frames: [[Triple]] = []
             for i in 0..<1200 {
                 w.step(1 / 60, v * clamp(Double(i) / 30))
                 guard i > 120 else { continue }
                 slip.add(w.soles(w.actor.root, w.actor.joints), ground: 0, speed: v, dt: 1 / 60)
                 frames.append(Self.watched.map { w.own($0) })
             }
-            if numbers { print("NUMEROS \(m) \(w.spec.id) a \(String(format: "%.2f", v)): \(slip.text); \(Life(frames).text)") }
-        }
+            if numbers { print("NUMEROS \(far ? "longe" : "perto") \(m) \(w.spec.id) a \(String(format: "%.2f", v)): \(slip.text); \(Life(frames).text)") }
+        } }
     }
 
     func testNumbersOfTheStreet() throws {
@@ -149,14 +152,18 @@ final class StreetGaitTests: XCTestCase {
                     if i % 60 == 0 { manners[Manner.fitting(r), default: 0] += 1; speeds.append(r.speed); if cargo(for: r) != nil { loads += 1 } }
                     let s = soles[p.id] ?? Soles(catalog.people[p.figure]!)
                     soles[p.id] = s
-                    slips[p.id, default: Slip()].add(s(p.root, people.joints(of: p.id)), ground: p.position.y, speed: r.speed, dt: 1 / 60)
+                    // Those who are nearer to him than to the camera behind him may still walk by the harmonics.
+                    let key = p.id * 2 + (people.isLed(p.id) ? 1 : 0)
+                    slips[key, default: Slip()].add(s(p.root, people.joints(of: p.id)), ground: p.position.y, speed: r.speed, dt: 1 / 60)
                 }
             }
         }
         speeds.sort()
-        let steps = slips.values.flatMap(\.steps).sorted()
         if numbers {
-            print(String(format: "NUMEROS rua: %d passos, mediana %.2f, 9/10 %.2f, pior %.2f cm", steps.count, steps[steps.count / 2], steps[steps.count * 9 / 10], steps.last!))
+            for led in 0...1 {
+                let some = slips.filter { $0.key % 2 == led }.values, steps = some.flatMap(\.steps).sorted(), t = some.flatMap(\.touching).sorted()
+                if !steps.isEmpty { print(String(format: "NUMEROS rua \(led): %d passos, mediana %.2f, 9/10 %.2f, pior %.2f cm; tocando %.2f %.2f %.2f", steps.count, steps[steps.count / 2], steps[steps.count * 9 / 10], steps.last!, t[t.count / 2], t[t.count * 9 / 10], t.last!)) }
+            }
             print("NUMEROS perto: média \(Double(sum) / Double(frames)), no máximo \(most); atualizar todos \(spent / Double(frames)) ms por quadro; jeitos \(manners), com cesto \(loads); velocidades \(speeds[speeds.count / 10]) \(speeds[speeds.count / 2]) \(speeds[speeds.count * 9 / 10])")
         }
     }

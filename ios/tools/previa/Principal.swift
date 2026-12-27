@@ -35,6 +35,10 @@ import SwiftUI
         var cena: String?
         /// Takes only people who walk in this manner.
         var jeito: String?
+        /// Only who carries a basket.
+        var cesto: Bool?
+        /// The camera of `gente` stands before him and comes nearer, from so many metres to so many within so many seconds, and he stays as large in the picture.
+        var chega: [Double]?
         /// Leaves the others in the picture.
         var multidao: Bool?
         /// With `presa`: in his own axes when the pictures begin, to his right and before him.
@@ -131,6 +135,8 @@ import SwiftUI
                     var walking = [(range: Double, who: Resident)]()
                     for r in people.crowd.near where drawn.contains(r.id) && r.speed > (shot.jeito == "old" ? 0.2 : 0.4) && r.walks {
                         if let kind = shot.jeito, kind != Manner.fitting(r).rawValue { continue }
+                        if shot.cesto == true, cargo(for: r) == nil { continue }
+                        if shot.chega != nil, range(r.pos, here) < 11.5 { continue }
                         // Nobody and no wall between the camera and him, now and for the next steps.
                         let s = sin(r.heading), c = cos(r.heading)
                         func isClear(_ later: Double) -> Bool {
@@ -153,7 +159,12 @@ import SwiftUI
                     if Preview.draws { say(chosen.map { "gente: \($0.id), jeito \(Manner.fitting($0)), \(String(format: "%.2f m/s, em %.1f %.1f", $0.speed, $0.pos.x, $0.pos.z))" } ?? "ninguém anda aqui") }
                 }
                 guard let r = chosen else { return nil }
-                let s = sin(heading), c = cos(heading), x = r.pos.x + c * side[0] + s * side[1], z = r.pos.z + s * side[0] - c * side[1]
+                let s = sin(heading), c = cos(heading)
+                if let way = shot.chega {
+                    let far = way[0] + (way[1] - way[0]) * max(0, min(1, filmed / way[2])), x = r.pos.x + c * 0.25 * far + s * far, z = r.pos.z + s * 0.25 * far - c * far
+                    return CameraPose(eye: Point3(x: x, y: r.y + 1.3, z: z), target: Point3(x: r.pos.x, y: r.y + 0.9, z: r.pos.z), fov: 2 * atan(1.15 / (1.03 * far)) * 180 / .pi)
+                }
+                let x = r.pos.x + c * side[0] + s * side[1], z = r.pos.z + s * side[0] - c * side[1]
                 return CameraPose(eye: Point3(x: x, y: r.y + (side.count > 3 ? side[3] + 0.1 : 1.25), z: z), target: Point3(x: r.pos.x, y: r.y + (side.count > 3 ? side[3] : 0.9), z: r.pos.z), fov: 34)
             }
             _ = game

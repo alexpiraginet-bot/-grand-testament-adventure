@@ -24,6 +24,8 @@ struct StreetWalk {
     static let legs = [7, 8, 9, 10, 19, 20, 21, 22], arms = [11, 12, 13, 14, 23, 24, 25, 26]
 
     private(set) var stride: Stride
+    /// The recordings that lead his steps while he is near, and for a moment after.
+    private(set) var near: NearWalk?
     /// 0 for somebody who stands, 1 for somebody who walks.
     private(set) var weight = 0.0
     private(set) var speed = 0.0
@@ -31,16 +33,25 @@ struct StreetWalk {
     private(set) var former: Stride?, rest = 0.0
     private var last: Point3?, heading = 0.0, turning = 0.0
 
-    init(_ manner: Manner, seed: Double) { stride = Stride(manner, phase: seed) }
+    private let seed: Double
+
+    init(_ manner: Manner, seed: Double) { (stride, self.seed) = (Stride(manner, phase: seed), seed) }
 
     /// He takes another manner from this step on, as somebody does who is healed on the way.
     mutating func become(_ manner: Manner) {
         guard manner != stride.manner else { return }
+        if let near, near.leads { near.leave(to: &stride) }
+        near = nil
         (former, rest) = (stride, 1)
         stride = Stride(manner, phase: stride.phase)
     }
 
-    mutating func update(_ dt: Double, at p: Point3, heading h: Double, leg: Double, in library: WalkLibrary) {
+    /// Whether somebody so far from the camera walks by the recordings. Who has them keeps them a little longer.
+    func isClose(_ distance: Double, _ isNear: Bool) -> Bool { isNear || distance < (near?.leads == true ? 12.5 : 11) }
+
+    /// `own` are his bones and `wide` how much broader than high he is drawn. `tempo` keeps him out of step with who walks beside him.
+    mutating func update(_ dt: Double, at p: Point3, heading h: Double, leg: Double, in library: WalkLibrary,
+                         own: WalkFit? = nil, isClose: Bool = false, isLoaded: Bool = false, wide: Double = 1, tempo: Double = 1) {
         defer { (last, heading) = (p, h) }
         rest = max(0, rest - dt / 1.1)
         if rest == 0 { former = nil }
@@ -49,11 +60,33 @@ struct StreetWalk {
         // Put somewhere else, not walked.
         guard way < max(0.4, 5 * dt) else { return }
         let ahead = dx * sin(h) - dz * cos(h), moved = ahead < -0.5 * way ? -way : way
+        let stood = weight < 0.08
         speed.approach(way / dt, 9, dt)
         weight.approach(smoothstep(way / dt, 0.03, 0.28), way > 0 ? 9 : 4.5, dt)
         turning.approach(-remainder(h - heading, 2 * .pi) / dt, 5, dt)
-        stride.advance(dt, speed: speed, moved: moved, turning: clamp(turning, -2.5, 2.5), leg: leg, in: library)
-        former?.advance(dt, speed: speed, moved: moved, turning: clamp(turning, -2.5, 2.5), leg: leg, in: library)
+        let bend = clamp(turning, -2.5, 2.5), canFollow = moved >= 0 && speed < 2.3
+        // The recordings only go ahead, and at the pace of somebody who walks.
+        if let own, isClose, canFollow, former == nil {
+            if near == nil || near!.isLoaded != isLoaded, let one = NearWalk(library, own, stride.manner, seed: seed, isLoaded: isLoaded) {
+                if let near, near.leads { near.leave(to: &stride) }
+                near = one
+                if !stood { one.enter(stride, speed: speed, turning: bend, leg: leg, wide: wide) }
+            } else if let near, !near.leads, !stood {
+                near.enter(stride, speed: speed, turning: bend, leg: leg, wide: wide)
+            }
+            if let near {
+                if stood, way / dt > 0.05 { near.begin(left: near.phase >= 0.5, speed: speed, leg: leg, wide: wide) }
+                near.advance(dt, speed: speed, turning: bend, leg: leg, wide: wide, tempo: tempo)
+                return
+            }
+        } else if let near, near.leads {
+            guard near.mayLeave || stood || !canFollow else { return near.advance(dt, speed: speed, turning: bend, leg: leg, wide: wide, tempo: tempo) }
+            near.leave(to: &stride)
+        }
+        stride.advance(dt, speed: speed, moved: moved, turning: bend, leg: leg, in: library)
+        former?.advance(dt, speed: speed, moved: moved, turning: bend, leg: leg, in: library)
+        near?.follow(stride, dt)
+        if near?.isOver == true { near = nil }
     }
 
     /// He stands, and what he stands on may move: a boat, a mat that others carry. Returns how far it took him.
@@ -70,6 +103,7 @@ struct StreetWalk {
 
     /// As `Resident.stride` counts: half a turn for each step, and a sound at every strike of a heel.
     var sound: Double {
+        if let near, near.leads { return .pi / 2 + 2 * .pi * near.phase }
         let p = stride.phase, o = stride.other
         return .pi / 2 + (p < o ? p / o : 1 + (p - o) / (1 - o)) * .pi
     }

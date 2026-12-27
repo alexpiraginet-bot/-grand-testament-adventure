@@ -34,6 +34,9 @@ struct MotionWalk: Sendable {
     /// The frame of the file that is shown.
     var at: Int { Int(frame) }
 
+    /// How fast the feet on the ground go back under him, in lengths of the leg a second.
+    private(set) var going = 0.0
+
     /// What he played lately, so that he does not play it again.
     private var played: [(from: Int, to: Int, isMirrored: Bool, until: Double)] = []
     private var clock = 0.0, look = 0.0, since = 0.0, began = 0, noise: UInt32
@@ -142,6 +145,20 @@ struct MotionWalk: Sendable {
         if let best = search(query, next, below: .infinity) { jump(to: best.index, best.isMirrored, next) }
     }
 
+    /// He walks already, and somebody else counted his steps: he goes on from that `phase` with those feet. `look` has their places, speeds and the time of a stride.
+    mutating func join(phase now: Double, feet: [Foot], _ look: MotionLibrary.Feature, speed: Double, turning: Double, leg: Double) {
+        let v = speed / (leg / WalkPose.leg).squareRoot(), next = suited(v)
+        (phase, self.feet, asked, pace, change, push) = (now, feet, (v, turning), speed, 0, 0)
+        walked = now.truncatingRemainder(dividingBy: 0.5) * Double(look.body[15])
+        // The next look at another moment than those of the others who came near with him.
+        self.look = 0.15 + 0.15 * Double(noise >> 16) / 65536
+        var query = MotionLibrary.scaled(look)
+        query.way = way(v, turning, next)
+        if let best = search(query, next, below: .infinity) ?? search(query, next, below: .infinity, anyFeet: true) { jump(to: best.index, best.isMirrored, next) }
+        reach = clamp(speed / leg / max(0.3, library.way(Int(frame)).speed), 0.4, 1.3)
+        rate = 1
+    }
+
     private func steady(_ i: Int) -> Bool { choices[i].kind == .walk || choices[i].kind == .run }
     /// A run, if it is known what he wants.
     private func means(_ v: Double, _ looksLike: Bool) -> Bool { looksLike && aim.map { $0 > max(2.3, v + 0.3) } ?? true }
@@ -179,7 +196,7 @@ struct MotionWalk: Sendable {
         return sum
     }
 
-    private func search(_ query: MotionLibrary.Feature, _ next: Int, below limit: Float) -> (index: Int, isMirrored: Bool)? {
+    private func search(_ query: MotionLibrary.Feature, _ next: Int, below limit: Float, anyFeet: Bool = false) -> (index: Int, isMirrored: Bool)? {
         var best = limit, found: (index: Int, isMirrored: Bool)?
         let grain = library.takes[choices[next].take].grain, enter = Self.enter(choices[next].kind), other = query.mirrored, need: UInt8 = (feet[0].isDown ? 1 : 0) | (feet[1].isDown ? 2 : 0), swapped: UInt8 = (need & 1) << 1 | need >> 1
         library.features.withUnsafeBufferPointer { features in
@@ -189,11 +206,11 @@ struct MotionWalk: Sendable {
                     for i in (q.start + 1) / 2..<max((q.start + 1) / 2, (q.start + q.count - enter) / 2) {
                         let state = states[i]
                         if state & 4 != 0 { continue }
-                        if state == need {
+                        if state == need || anyFeet {
                             let d = MotionLibrary.distance(features[i], query)
                             if d < best { let c = d + (penalty(i, false) + chance(i) + haste(i, false)) * grain; if c < best { best = c; found = (i, false) } }
                         }
-                        if state == swapped {
+                        if state == swapped || anyFeet {
                             let d = MotionLibrary.distance(features[i], other)
                             if d < best { let c = d + (penalty(i, true) + chance(i &+ 77_777) + haste(i, true)) * grain; if c < best { best = c; found = (i, true) } }
                         }
@@ -256,6 +273,7 @@ struct MotionWalk: Sendable {
         let long = clamp(faster / max(0.3, rate), 0.3, 1.3)
         reach.approach(long, long < reach && isBraking || !steady(choice) ? 14 : 4, dt)
         let t = dt * rate
+        going = own * rate * reach
         frame = min(frame + t * MotionLibrary.rate, Double(p.start + p.count - 1))
         // The phase of the whole goes evenly from one strike to the next.
         let half = phase < 0.5 ? 1 : 0, begin = phase < 0.5 ? 0.0 : 0.5, rest = max(0.02, beat.strike[half])
