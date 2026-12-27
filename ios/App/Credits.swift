@@ -3,8 +3,8 @@ import Foundation
 /// Whom the player writes to, and where the privacy policy lies on the web.
 enum Support {
     static let mail = "contato@wellproapp.com"
-    /// The settings show the link as soon as there is an address here, and nothing before.
-    static let privacyPolicy: URL? = nil
+    /// The page that Alex put on the air on 27/12/2026. The settings show the link as long as there is an address here.
+    static let privacyPolicy = URL(string: "https://wellproapp.com/privacidade/jogo")
 }
 
 /// The credits of what this app really contains, from src/credits.ts. The notices of the Bible and of Jolt are read from their own files.

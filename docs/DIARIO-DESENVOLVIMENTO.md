@@ -2623,6 +2623,11 @@ Os menores, também corrigidos: as passagens são ditas em voz alta para quem us
 
 **A segunda auditoria do Mac, com o `b4712f1`:** 260 avisos, contra 438. Corrigido: o painel do jogo some de vez atrás do menu; ícones de enfeite e barras de progresso saem da leitura; o título da página encolhe em vez de partir a palavra; os botões param de crescer antes de cortar palavras ao meio. O nosso teste deixa de contar como sobreposição o que rola por baixo da fileira de páginas.
 
+**Política de privacidade:** a pedido de Alex, o link abre <https://wellproapp.com/privacidade/jogo> em Ajustes. Abri a página antes: está no ar e diz o que o
+jogo faz (sem cadastro, sem coleta, progresso guardado no aparelho).
+
+**A nuvem** se rasgava em manchas quadradas sobre a água, porque os três tamanhos de ruído estavam na mesma grade. Agora cada um é girado contra o anterior.
+
 **Pontos soltos em pessoas** tinham outra causa: triângulos que saem da oficina sem direção de superfície. São 12 cantos na tintureira, em cada nível de detalhe, e 6 no mestre, só de longe. Agora cada um recebe a direção dos triângulos à sua volta quando o modelo é lido, e um teste confere as 18 figuras, o herói, os discípulos e os animais. Antes de achar isso, limitei a largura das barras do tecido, que não era a causa; ficou, porque também podia estourar.
 
 **A túnica das gravações novas ficou de fora desta versão.** Sozinha (`99dd563`) ela passa em tudo. Junta ao movimento novo, 712 testes passaram e 1 falhou: no salto por cima de obstáculos, a perna de um dos corpos aparece 16,6 cm² fora da saia, com limite de 5. O limite não foi afrouxado. A junção está no ramo local `claude/ios-tunica-junta`, para corrigir.

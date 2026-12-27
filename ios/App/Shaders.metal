@@ -2631,10 +2631,15 @@ fragment float4 meterFragment(ScreenVaryings in [[stage_in]], constant float4 &p
     return float4(mix(was, now, now < was ? pace.x : pace.y), 0, 0, 1);
 }
 
+static float2 swirled(float2 p) { return float2(0.8f * p.x - 0.6f * p.y, 0.6f * p.x + 0.8f * p.y); }
+
 /// The last cloud of the film, which the game goes on with: the camera falls through it, and its wisps run past the edges. `cloud` is 1 inside and 0 below.
 static float3 throughCloud(float3 c, float2 uv, float wide, float cloud) {
     float2 q = (uv - 0.5f) * float2(wide, 1) * mix(0.8f, 3.4f, cloud);
-    float n = noise(q * 1.7f + 3.1f) * 0.52f + noise(q * 4.1f + 11.0f) * 0.3f + noise(q * 9.3f + 5.0f) * 0.18f;
+    // Each size is turned against the one before and pushed about by a wider one: laid on one square net, the tears showed its squares.
+    q = swirled(q) + float2(noise(q * 2.3f + 17.0f), noise(q * 2.3f + 41.0f)) * 0.55f;
+    float2 r = swirled(q), s = swirled(r), u = swirled(s);
+    float n = noise(q * 1.7f + 3.1f) * 0.46f + noise(r * 3.9f + 11.0f) * 0.27f + noise(s * 8.7f + 5.0f) * 0.16f + noise(u * 19.0f + 23.0f) * 0.11f;
     float3 vapour = mix(float3(0.86f, 0.855f, 0.86f), float3(0.74f, 0.75f, 0.77f), uv.y) * (0.94f + 0.1f * n);
     return mix(c, vapour, smoothstep(0.0f, 0.42f, cloud * 1.5f - n));
 }
