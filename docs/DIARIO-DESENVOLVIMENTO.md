@@ -2336,3 +2336,26 @@ Terceira etapa da roupa, pontos 1 e 2. Quando ele levantava o braço esquerdo, a
 - A manga vai quase até o punho. No vídeo, cerca de um terço do antebraço fica à mostra.
 
 **Limites:** só a prévia deste PC. Não foi aberto no Xcode, no Mac nem no iPhone; o custo no telefone não foi medido. Horas e tokens: sem medição.
+
+## 27/12/2026 · iPhone em Swift: corpo, água e roupa juntos, e a primeira abertura no aparelho (Claude, ramo local `claude/ios-missoes`)
+
+O PC reiniciou no dia 24, por volta das 18h07, e parou três frentes no meio. Nada se perdeu; hoje todas foram retomadas.
+
+**Pedido de Alex:** compilar no Mac dele, e não no GitHub, por causa da cobrança. O fluxo `ios.yml` ficou só manual (commit `5620874`). O envio desse commit não iniciou nenhuma execução: o total continuou em 46. As 46 somam 1.084 minutos de relógio. A documentação do GitHub diz que máquina padrão em repositório público é gratuita; a fatura não foi vista, então a origem da cobrança segue sem confirmação.
+
+**O que foi juntado:** o andar e a corrida de gravações, a saída da água (`c2f26e1`), o manto, o cabelo, a túnica e as mangas (`00abad0`). Oito modelos privados que o jogo não usa mais saíram da pasta do projeto e foram guardados fora dela.
+
+**O que mudou:**
+
+- **Beira da água:** a espuma acabava num corte reto sobre a areia, porque a malha do lago termina ali. Agora ela enfraquece com a profundidade e morre em línguas.
+- **Ligação ou outro aplicativo:** o mundo para enquanto algo cobre a tela. Depois de mais de cinco segundos fora, o jogo volta atrás do menu.
+- **Carregar em segundo plano:** o iOS recusa trabalho da placa a quem não está na frente. Antes, isso virava erro de carregamento; agora o jogo espera e pede de novo.
+- **Medidas:** Ajustes ganhou "Mostrar medidas", com quadros por segundo, tempo da placa, memória livre, calor, tempo de abertura e último erro da placa.
+- **Mapa:** os desenhos do mapa são feitos durante o carregamento, fora da linha principal.
+- **Menu:** as seis abas cabem numa linha com letra grande.
+
+**Como verifiquei:** 668 testes aprovados e nenhuma falha com os modelos privados, antes dos reparos da primeira abertura, que só mexem no aplicativo. Numa cópia limpa do ramo, já com os reparos e sem os modelos, 593 aprovados, nenhuma falha e 90 pulados. A conferência de tipos do aplicativo passou. A espuma foi vista em foto e em filme na prévia, no mesmo ponto de antes.
+
+**Tentativa que falhou:** a primeira cópia limpa deu 3 falhas e 4 classes com erro. Faltavam nela os cenários gerados, que não vão para o repositório; com eles, passou.
+
+**Limites:** os reparos da primeira abertura não rodaram em iPhone nem em simulador. A compilação no Xcode 27.3 do Mac de Alex ainda não foi feita. Faltam, da revisão da primeira abertura: conferir a soma dos modelos no script do Mac, defesa contra falta de memória, reação mais cedo ao calor, gestos de borda e a tela que apaga sozinha. Horas e tokens: sem medição.
