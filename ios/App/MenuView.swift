@@ -23,7 +23,7 @@ struct MenuView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text(model.page.rawValue).font(.system(.title, design: .serif).weight(.semibold)).foregroundStyle(Theme.ink)
+                Text(model.page.rawValue).font(.system(.title, design: .serif).weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.5)
                 Spacer()
                 Button("Voltar ao jogo", action: model.closeMenu)
                     .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onAction)
@@ -274,7 +274,7 @@ private struct CraftsPage: View {
                         if let picture = UIImage(contentsOfFile: Bundle.main.bundleURL.appendingPathComponent("inventory/\(item.id).webp").path) {
                             Image(uiImage: picture).resizable().scaledToFit().frame(height: 58)
                         }
-                        Text("\(item.name) × \(item.count)").font(.caption.weight(.semibold)).foregroundStyle(Theme.ink)
+                        Text("\(item.name) × \(item.count)").font(.caption.weight(.semibold)).foregroundStyle(Theme.ink).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                     }
                     .frame(maxWidth: .infinity).padding(8)
                     .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14))
@@ -291,12 +291,12 @@ private struct CraftsPage: View {
             ForEach(model.crafts, id: \.id) { craft in
                 Panel {
                     HStack {
-                        Image(systemName: craft.symbol).foregroundStyle(Theme.accent)
+                        Image(systemName: craft.symbol).foregroundStyle(Theme.accent).accessibilityHidden(true)
                         Text(craft.title).font(.headline).foregroundStyle(Theme.ink)
                         Spacer()
                         Text("\(craft.count) / \(craft.total)").font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.muted)
                     }
-                    ProgressView(value: Double(craft.count), total: Double(craft.total)).tint(Theme.action)
+                    ProgressView(value: Double(craft.count), total: Double(craft.total)).tint(Theme.action).accessibilityHidden(true)
                     Text(craft.next?.tip ?? craft.outcome).font(.callout).foregroundStyle(Theme.secondary)
                     if let place = craft.next?.place, model.canMark(place) {
                         Button("Marcar no mapa: \(place.label)") { model.mark(place) }.buttonStyle(SecondaryButton())

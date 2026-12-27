@@ -43,6 +43,7 @@ inline float3 operator*(const float3x3 &m, float3 v) { return m.c[0] * v.x + m.c
   inline float3 N(float3 a, float3 b) { return make<float3>(N((float)a.x, (float)b.x), N((float)a.y, (float)b.y), N((float)a.z, (float)b.z)); } \
   inline float4 N(float4 a, float4 b) { return make<float4>(N((float)a.x, (float)b.x), N((float)a.y, (float)b.y), N((float)a.z, (float)b.z), N((float)a.w, (float)b.w)); } \
   inline float2 N(float2 a, float b) { return N(a, make<float2>(b)); } inline float3 N(float3 a, float b) { return N(a, make<float3>(b)); } inline float4 N(float4 a, float b) { return N(a, make<float4>(b)); }
+template<class T, class S> inline T as_type(S s) { static_assert(sizeof(T) == sizeof(S)); return __builtin_bit_cast(T, s); }
 namespace m {
 inline float abs(double x) { return __builtin_fabs(x); }
 E1(round, __builtin_roundf(x)) E1(sin, __builtin_sinf(x)) E1(cos, __builtin_cosf(x)) E1(acos, __builtin_acosf(x)) E1(abs, __builtin_fabsf(x)) E1(floor, __builtin_floorf(x)) E1(sqrt, __builtin_sqrtf(x))

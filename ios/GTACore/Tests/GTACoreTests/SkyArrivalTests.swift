@@ -67,6 +67,26 @@ final class SkyArrivalTests: XCTestCase {
         XCTAssertGreaterThan(distance(start.hero.pos, game.hero.pos), 0.2)
     }
 
+    /// The film ends in white, and so the game begins. The town is clear before the eye is among the roofs.
+    func testItComesOutOfACloud() throws {
+        let game = try GameVillageTests.game(begins: false)
+        XCTAssertEqual(game.cloud, 0)
+        game.comeDown()
+        XCTAssertEqual(game.cloud, 1)
+        var last = 1.0, t = 0.0, cleared: Double?
+        while game.isArriving, t < 20 {
+            _ = game.update(1 / 60, GameInput(), now: t)
+            XCTAssertLessThanOrEqual(game.cloud, last)
+            XCTAssertLessThan(last - game.cloud, 0.02, "it goes softly")
+            if t < 0.6 { XCTAssertEqual(game.cloud, 1) }
+            if cleared == nil, game.cloud == 0 { cleared = game.arrived }
+            last = game.cloud
+            t += 1 / 60
+        }
+        XCTAssertLessThan(try XCTUnwrap(cleared), 0.3)
+        XCTAssertEqual(game.cloud, 0)
+    }
+
     func testANewStartForgetsIt() throws {
         let game = try GameVillageTests.game(begins: false)
         game.comeDown()

@@ -63,7 +63,7 @@ struct MissionBanner: View {
             if !hud.counter.isEmpty && !hud.disciples.isEmpty { disciples }
             if let metres = hud.distance {
                 HStack(spacing: 6) {
-                    Image(systemName: "location.north.fill").rotationEffect(.degrees(Double(hud.bearing)))
+                    Image(systemName: "location.north.fill").rotationEffect(.degrees(Double(hud.bearing))).accessibilityHidden(true)
                     Text("\(metres) m").accessibilityIdentifier("distancia")
                 }
                 .font(.system(.footnote, design: .monospaced).weight(.bold)).foregroundStyle(Theme.playGold).outlined()
@@ -71,8 +71,8 @@ struct MissionBanner: View {
             if !hud.hint.isEmpty { Text(hud.hint).font(.footnote.weight(.medium)).outlined() }
             if !hud.mark.isEmpty {
                 HStack(spacing: 6) {
-                    Image(systemName: "mappin")
-                    Image(systemName: "location.north.fill").rotationEffect(.degrees(Double(hud.markBearing)))
+                    Image(systemName: "mappin").accessibilityHidden(true)
+                    Image(systemName: "location.north.fill").rotationEffect(.degrees(Double(hud.markBearing))).accessibilityHidden(true)
                     Text("\(hud.mark) · \(hud.markDistance) m").monospacedDigit().lineLimit(1)
                 }
                 .font(.caption.weight(.semibold)).outlined()

@@ -2,7 +2,9 @@
 import Foundation
 
 struct SkyArrival {
-    static let seconds = 10.5
+    static let seconds = 11.6
+    /// So long he is inside the cloud, and only sinks.
+    static let hidden = 1.1
     /// Metres from the first picture to him.
     static let height = 380.0
 
@@ -13,7 +15,9 @@ struct SkyArrival {
     private var way: Way?, isShort = false
     var isActive: Bool { time != nil }
     /// 0 in the clouds, 1 behind him.
-    var progress: Double { time.map { Self.course($0 / Self.seconds) } ?? 1 }
+    var progress: Double { time.map { Self.course(($0 - Self.hidden) / (Self.seconds - Self.hidden)) } ?? 1 }
+    /// The film ends inside a white cloud, and the game begins inside one: 1 there, and 0 when the last wisps are gone.
+    var cloud: Double { time.map { 1 - smoothstep($0, 0.7, 2.7) } ?? 0 }
 
     mutating func start() { (time, way, isShort) = (0, nil, false) }
     mutating func stop() { time = nil }
@@ -71,6 +75,7 @@ extension GameSimulation {
     public var isArriving: Bool { arrival.isActive }
     /// 0 in the clouds, 1 at his shoulder.
     public var arrived: Double { arrival.progress }
+    public var cloud: Double { arrival.cloud }
     public func comeDown() { arrival.start() }
     public func hurryArrival() { arrival.hurry() }
 }

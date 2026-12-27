@@ -142,6 +142,15 @@ void soft_copy(const SoftTexture *from, SoftTexture *to) { crew().each(to->heigh
 
 int soft_function(const char *name) { for (int i = 0; i < functionCount; i++) if (!strcmp(functions[i].name, name)) return i; return -1; }
 
+// PREVIA_DEFEITOS=1 tells which functions put a value into the picture that is no number: one such pixel can blacken all of it.
+static const bool accuses = getenv("PREVIA_DEFEITOS") != nullptr;
+extern "C" int dprintf(int, const char *, ...);
+static void accuse(const SoftDraw &d, int x, int y, float z, float4 c) {
+    static std::mutex lock; static std::vector<int> times(functionCount * functionCount, 0); std::lock_guard<std::mutex> l(lock);
+    int &n = times[(size_t)d.vertexFunction * functionCount + d.fragmentFunction];
+    if (n++ < 12) dprintf(2, "defeito: %s + %s em %d,%d de %dx%d, fundura %g: %g %g %g\n", functions[d.vertexFunction].name, functions[d.fragmentFunction].name, x, y, d.color->width, d.color->height, z, (float)c.x, (float)c.y, (float)c.z);
+}
+
 struct Corner { float x, y, z, w; };
 struct Triangle { int v[3]; };
 static inline float factor(int kind, float alpha) { return kind == 0 ? 1 : kind == 1 ? 0 : kind == 2 ? alpha : 1 - alpha; }
@@ -224,6 +233,7 @@ static void drawBatch(const SoftDraw &d, const Function &vf, const Function *ff,
                     unsigned char *at = place(d.color, px, py, 0, 0); float4 c = out[lane];
                     if (d.blends) { float4 was = load(d.color, at); float a = c.w, s = factor(d.source, a), t = factor(d.target, a), sa = factor(d.sourceAlpha, a), ta = factor(d.targetAlpha, a);
                         c = (float4){ c.x * s + was.x * t, c.y * s + was.y * t, c.z * s + was.z * t, c.w * sa + was.w * ta }; }
+                    if (accuses && !(m::abs((float)c.x) < 1e30f && m::abs((float)c.y) < 1e30f && m::abs((float)c.z) < 1e30f)) accuse(d, px, py, z[lane], c);
                     store(d.color, at, c);
                 }
             }

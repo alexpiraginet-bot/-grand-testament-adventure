@@ -202,10 +202,18 @@ static float3 withFog(float3 color, float3 world, constant Frame &f) {
     return throughAir(color, world, smoothstep(400.0, 16000.0, distance(world, f.eye.xyz)), f);
 }
 
+/// Whether this is a number at all. The compiler may take that for granted, so the bits are asked.
+static bool isNumber(float x) { return (as_type<uint>(x) & 0x7f800000u) != 0x7f800000u; }
+
+/// Where a wall is seen exactly along its face, it runs beside the pixel to no place at all, and the product of two such steps is no number.
+/// One pixel of that kind can blacken the whole picture.
+static float3 near(float3 step) { return clamp(step, -100.0f, 100.0f); }
+static float2 near(float2 step) { return clamp(step, -100.0f, 100.0f); }
+
 /// Normal map frame from screen derivatives. The maps have green pointing to the top of the image.
 static float3 bend(float3 n, float3 world, float2 uv, float3 map) {
-    float3 dp1 = dfdx(world), dp2 = -dfdy(world);
-    float2 du1 = dfdx(uv), du2 = -dfdy(uv);
+    float3 dp1 = near(dfdx(world)), dp2 = -near(dfdy(world));
+    float2 du1 = near(dfdx(uv)), du2 = -near(dfdy(uv));
     float3 across = cross(dp2, n), along = cross(n, dp1);
     float3 t = across * du1.x + along * du2.x, b = across * du1.y + along * du2.y;
     float scale = rsqrt(max(max(dot(t, t), dot(b, b)), 1e-14));
@@ -533,10 +541,11 @@ static Matter matterAt(texture2d_array<float> colors, texture2d_array<float> for
 
 /// The normal of a surface that rises by `height` metres, whatever its place on a picture.
 static float3 raised(float3 n, float3 world, float height) {
-    float3 dx = dfdx(world), dy = dfdy(world), a = cross(dy, n), b = cross(n, dx);
+    float3 dx = near(dfdx(world)), dy = near(dfdy(world)), a = cross(dy, n), b = cross(n, dx);
     float turn = dot(dx, a);
-    float3 slope = (dfdx(height) * a + dfdy(height) * b) * (turn < 0 ? -1.0 : 1.0);
-    return normalize(abs(turn) * n - slope);
+    float2 rise = near(float2(dfdx(height), dfdy(height)));
+    float3 slope = (rise.x * a + rise.y * b) * (turn < 0 ? -1.0 : 1.0);
+    return normalize((abs(turn) + 1e-12f) * n - slope);
 }
 
 /// The ground under the feet, with its normal in the world. The picture is laid twice, turned, so that the square does not repeat in sight.
@@ -1130,7 +1139,7 @@ fragment float4 houseFragment(HouseVaryings in [[stage_in]], constant Frame &f [
     uint under = in.matter & 15, over = in.matter >> 4 & 15;
     float3 n = normalize(in.normal), v = normalize(f.eye.xyz - in.world);
     float away = distance(in.world, f.eye.xyz), upright = 1 - abs(n.y);
-    float2 dx = dfdx(in.uv), dy = dfdy(in.uv);
+    float2 dx = near(dfdx(in.uv)), dy = near(dfdy(in.uv));
     Matter m = matterAt(colors, forms, in.uv, under, dx, dy);
     // Broad patches, so that no two walls and no two courses weather alike.
     float broad = noise(in.uv * 0.43f + 7.3f), patch = noise(in.uv * 0.95f), fine = noise(in.uv * 3.1f + 3.7f);
@@ -2610,13 +2619,23 @@ fragment float4 meterFragment(ScreenVaryings in [[stage_in]], constant float4 &p
     float sum = 0, all = 0;
     for (int i = 0; i < 96; i++) {
         float r = sqrt((float(i) + 0.5f) / 96.0f), a = float(i) * 2.3999632f, w = 1.0f - 0.6f * r;
-        sum += log2(clamp(luminance(scene.sample(clampSampler, float2(0.5f) + float2(cos(a), sin(a)) * (0.48f * r)).rgb), 0.0005f, 4096.0f)) * w;
+        float bright = luminance(scene.sample(clampSampler, float2(0.5f) + float2(cos(a), sin(a)) * (0.48f * r)).rgb);
+        if (!isNumber(bright)) continue;
+        sum += log2(clamp(bright, 0.0005f, 4096.0f)) * w;
         all += w;
     }
-    float now = sum / all, was = before.sample(clampSampler, float2(0.5f)).x;
+    float now = sum / max(all, 0.0001f), was = before.sample(clampSampler, float2(0.5f)).x;
     // An eye that has just opened knows nothing yet: what the memory held before may be no number at all, and that would stay for ever.
-    if (pace.x >= 1.0f) return float4(now, 0, 0, 1);
+    if (pace.x >= 1.0f || !isNumber(was)) return float4(now, 0, 0, 1);
     return float4(mix(was, now, now < was ? pace.x : pace.y), 0, 0, 1);
+}
+
+/// The last cloud of the film, which the game goes on with: the camera falls through it, and its wisps run past the edges. `cloud` is 1 inside and 0 below.
+static float3 throughCloud(float3 c, float2 uv, float wide, float cloud) {
+    float2 q = (uv - 0.5f) * float2(wide, 1) * mix(0.8f, 3.4f, cloud);
+    float n = noise(q * 1.7f + 3.1f) * 0.52f + noise(q * 4.1f + 11.0f) * 0.3f + noise(q * 9.3f + 5.0f) * 0.18f;
+    float3 vapour = mix(float3(0.86f, 0.855f, 0.86f), float3(0.74f, 0.75f, 0.77f), uv.y) * (0.94f + 0.1f * n);
+    return mix(c, vapour, smoothstep(0.0f, 0.42f, cloud * 1.5f - n));
 }
 
 /// ACES fit used by three.js, then the sRGB curve: the targets here are plain 8-bit.
@@ -2626,6 +2645,7 @@ fragment float4 toneFragment(ScreenVaryings in [[stage_in]], constant float4 &le
     const float3x3 toFilm = float3x3(float3(0.59719, 0.07600, 0.02840), float3(0.35458, 0.90834, 0.13383), float3(0.04823, 0.01566, 0.83777));
     const float3x3 toScreen = float3x3(float3(1.60475, -0.10208, -0.00327), float3(-0.53108, 1.10813, -0.07276), float3(-0.07367, -0.00605, 1.07602));
     float3 light = scene.sample(clampSampler, in.uv).rgb;
+    if (!isNumber(light.r + light.g + light.b)) light = 0;
     float haze = grade.z;
     if (haze > 0.002f) light = veiled(scene, in.uv, haze, light);
     if (shaded && haze < 0.4f) {
@@ -2656,6 +2676,7 @@ fragment float4 toneFragment(ScreenVaryings in [[stage_in]], constant float4 &le
     c = mix(c, tone * float3(0.86, 0.99, 1.24), grade.y * 0.52f * (1 - flame));
     float2 corner = in.uv - 0.5;
     c *= 1 - 0.2 * smoothstep(0.2, 0.9, dot(corner, corner) * 1.7);
+    if (grade.w > 0) c = throughCloud(c, in.uv, float(scene.get_width()) / float(scene.get_height()), grade.w);
     return float4(saturate(c) + (hash(in.position.xy) - 0.5) / 255, 1);
 }
 
