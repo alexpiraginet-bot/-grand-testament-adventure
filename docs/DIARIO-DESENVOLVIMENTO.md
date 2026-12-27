@@ -2321,3 +2321,51 @@ Terceira etapa da roupa, pontos 1 e 2. Quando ele levantava o braço esquerdo, a
 - A manga vai quase até o punho. No vídeo, cerca de um terço do antebraço fica à mostra.
 
 **Limites:** só a prévia deste PC. Não foi aberto no Xcode, no Mac nem no iPhone; o custo no telefone não foi medido. Horas e tokens: sem medição.
+
+## 27/12/2026 · iPhone em Swift: a saia de Jesus na corrida (Claude, ramo `claude/ios-roupa`)
+
+Terceira etapa da roupa, ponto 3. Na corrida, vista de lado, a saia ficava num arco à frente do joelho e a túnica inteira inchava como um sino. Antes entrou o ramo do movimento (`c2f26e1`): agora ele corre a 4,6 m/s.
+
+**A causa, medida antes de mexer:** quantos centímetros o pano fica à frente da linha do joelho ao tornozelo, com a canela para trás.
+
+| Mudança, uma de cada vez | Corrida inteira | Canela para trás |
+| --- | --- | --- |
+| Como estava | 15,6 cm | 28,0 cm |
+| Sem vento | 16,1 cm | |
+| Pano duas vezes mais pesado | 14,4 cm | |
+| Cápsula da coxa 15% mais fina | 15,1 cm | |
+| Pregas menos rígidas da cinta à barra | 12,4 cm | |
+| Como ficou | 12,8 cm | 22,7 cm |
+
+Não era o ar, nem o peso, nem a coxa larga demais. Era a rigidez das pregas no comprimento: cada prega se comportava como uma vara e só dobrava em arco.
+
+**O que mudou:**
+
+- **Pregas:** dobram no joelho e caem dele. De lado, o pano desce mais reto, corre atrás da perna de trás e fecha entre os passos.
+- **Joelho na escada:** não atravessa mais a saia.
+- **Saia e manto:** no filme novo, uma dobra da saia passou por cima do manto durante cinco quadros. A saia agora cede menos ao manto e, embaixo dele, é desenhada atrás da lã. No pior momento da corrida eram 104 cm² de saia sobre o manto; agora são 16.
+
+**Tentativas rejeitadas:**
+
+- Rigidez graduada por fileira, cós mais baixo e pregas ainda mais moles: a saia estourava sobre o manto na corrida.
+- Empurrar a saia para trás do manto dentro do próprio cálculo: os dois panos ficavam presos em dois estados e pulavam de um para o outro.
+- Primeira versão do desenho atrás do manto: olhava pelo lado do manto, cheio de dobras, e piorou quase todos os movimentos.
+
+**Testes:**
+
+- `ClothRunTests`, novo: reprova acima de 25,5 cm com a canela para trás. Com os números antigos deu 28,4 e 28,6.
+- `HeroShirtTests` agora vê Jesus até os pés e procura a perna que sai pelo meio da saia, além do pior momento da saia sobre o manto. Antes a câmera do teste terminava no joelho, e por isso a falha da escada passava. Com o pano antigo reprovou na escada (21,9 cm²) e na corrida (104 cm²).
+- `ClothStopTests` compara a freada com a corrida. Como a túnica corre mais estreita, dois limites ganharam um piso. A freada em si não piorou: 31,2 cm agora, 31,0 antes.
+
+**Custo neste PC,** com ele ocupado: 0,51 a 0,55 ms por quadro em duas medições, contra 0,49 a 0,50 antes; limite de 0,60. Os quatro discípulos não ficaram mais caros.
+
+**O que ainda não está bom:**
+
+- Quando o calcanhar sobe muito, a barra junta num saco sobre a panturrilha, e a saia abre para os lados na altura do joelho por um ou dois quadros.
+- Com a coxa no alto, ainda há um arco pequeno à frente do joelho.
+- Ao sair da escada, um canto da barra vira e mostra o avesso.
+- Cabelo em rolos, manto claro demais no sol, pregas iguais como canos e barra que esconde o calcanhar: são a próxima etapa.
+
+**Como verifiquei:** bateria inteira com 678 testes, nenhum reprovado. Seis tomadas novas na prévia do aplicativo (andar e correr de costas e de lado, parar, virar), vistas quadro a quadro ao lado das anteriores.
+
+**Limites:** só a prévia deste PC. Não foi aberto no Xcode, no Mac nem no iPhone; o custo no telefone não foi medido. Horas e tokens: sem medição.
