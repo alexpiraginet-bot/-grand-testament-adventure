@@ -220,7 +220,7 @@ final class SetOffTests: XCTestCase {
             let lifts = (0..<2).map { n in zip(film, film.dropFirst()).filter { $0.down[n] && !$1.down[n] }.count }
             XCTAssertTrue(steps.contains(lifts[0] + lifts[1]), "\(angle): \(lifts) steps")
             // No foot turns farther than he wants to look and has to come back.
-            if abs(angle) < 180 { XCTAssertLessThan(toward.flatMap { $0 }.map { -$0 * (angle < 0 ? -1 : 1) - abs(angle) }.max()!, 6, "\(angle): degrees past where he looks") }
+            if abs(angle) < 180 { XCTAssertLessThan(toward.flatMap { $0 }.map { -$0 * (angle < 0 ? -1 : 1) - abs(angle) }.max()!, 0.5, "\(angle): degrees past where he looks") }
             // The feet stay under him and come to rest side by side, where he looks.
             XCTAssertLessThan(film.flatMap(\.ankles).map { hypot($0.x, $0.z) }.max()!, 0.17, "\(angle)")
             for foot in toward.last! { XCTAssertEqual(abs(foot), abs(angle), accuracy: 6, "\(angle)") }

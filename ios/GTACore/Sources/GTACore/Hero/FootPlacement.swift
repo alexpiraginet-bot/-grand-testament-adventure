@@ -798,8 +798,7 @@ final class FootPlacement {
             leg.drift = l * l > 0.0081 ? Triple() : l > 0.053 ? drift * (0.053 / l) : drift
         }
         let low = clearance(leg)
-        let center = leg.middle.place
-        leg.lowest = !isHeld ? nil : isRecorded && leg.isTwisted && center.y - leg.floor < low.gap + 0.015 ? leg.middle : low.vertex
+        leg.lowest = isHeld ? low.vertex : nil
         leg.goal.y = leg.ankle.world.position.y + clamp(leg.pose.lift + 0.001 - low.gap, isRecorded ? -0.10 : -0.065, leg.isRough ? 0.20 : 0.06)
         if leg.retain != 0 && held != 0 && !leg.isRough {
             let dx = leg.drift.x * leg.retain * held, dz = leg.drift.z * leg.retain * held
