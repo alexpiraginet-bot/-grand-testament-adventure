@@ -127,8 +127,8 @@ final class SetOffTests: XCTestCase {
             XCTAssertEqual(c.film.filter { !$0.down[0] && !$0.down[1] }.count, 0, "pictures without a foot that carries, " + name)
             XCTAssertEqual(c.film.filter { min($0.air[0], $0.air[1]) > 0.012 }.count, 0, "pictures with both soles in the air, " + name)
             XCTAssertLessThan(c.film.flatMap(\.slide).max()!, 0.010, "slide in a picture, " + name)
-            XCTAssertGreaterThan(c.film.map(\.high).min()!, 0.775, "height of the hips, " + name)
-            XCTAssertLessThan(c.film.map(\.jerk).max()!, 480, "jerk, " + name)
+            XCTAssertGreaterThan(c.film.map(\.high).min()!, 0.80, "height of the hips, " + name)
+            XCTAssertLessThan(c.film.map(\.jerk).max()!, 440, "jerk, " + name)
         }
     }
     /// And not only he.
@@ -196,6 +196,8 @@ final class SetOffTests: XCTestCase {
             XCTAssertLessThan(film.flatMap { $0.pivot.map(abs) }.max()! * 180 / .pi, 0.5, "\(angle): degrees that a foot turned on its sole in a picture")
             let lifts = (0..<2).map { n in zip(film, film.dropFirst()).filter { $0.down[n] && !$1.down[n] }.count }
             XCTAssertTrue(steps.contains(lifts[0] + lifts[1]), "\(angle): \(lifts) steps")
+            // No foot turns farther than he wants to look and has to come back.
+            if abs(angle) < 180 { XCTAssertLessThan(toward.flatMap { $0 }.map { -$0 * (angle < 0 ? -1 : 1) - abs(angle) }.max()!, 6, "\(angle): degrees past where he looks") }
             // The feet stay under him and come to rest side by side, where he looks.
             XCTAssertLessThan(film.flatMap(\.ankles).map { hypot($0.x, $0.z) }.max()!, 0.17, "\(angle)")
             for foot in toward.last! { XCTAssertEqual(abs(foot), abs(angle), accuracy: 6, "\(angle)") }
