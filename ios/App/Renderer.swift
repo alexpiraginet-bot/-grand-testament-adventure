@@ -544,7 +544,7 @@ struct FrameState {
             let away = b.center - eye, reach = Float(LakeShore.range) + b.radius
             return GTACore.dot(away, away) < reach * reach && shows(b)
         }
-        // In a wet street whoever stands before the houses ends where they end. Boats on the lake are seen from farther.
+        // In a wet street whoever stands before the houses ends where they end, and so do the boats behind them. On the lake they are seen from farther.
         let isStreet = seen.fog.w >= 2
         func stands(_ b: Bulk) -> Bool { isStreet ? reflected(b) : shows(b) }
         living.draw(e, .mirror, visible: stands)
@@ -577,7 +577,7 @@ struct FrameState {
         }
         e.setDepthStencilState(scenery.writeDepth)
         houses.draw(e, .mirror, visible: reflected)
-        hulls.draw(e, .mirror, visible: shows)
+        hulls.draw(e, .mirror, visible: stands)
         e.setFragmentBuffer(assets.village.materials, offset: 0, index: 5)
         soft.draw(e, .mirror, lists: scenery.strainer, visible: stands) { [self] in scenery.bindMaps(e, $0, of: assets.village) }
         e.setCullMode(.back)
