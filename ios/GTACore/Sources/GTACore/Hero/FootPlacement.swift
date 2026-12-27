@@ -476,7 +476,9 @@ final class FootPlacement {
         }
         leg.isStance = step.isDown && !leg.isReleased || isKept
         if isKept {
-            let stays = leg.kept ?? Contact(pitch: last.pitch + leg.push, toe: last.toe)
+            // Its heel goes on rising, or a leg that is stretched already would drag it along.
+            var stays = leg.kept ?? Contact(pitch: last.pitch + leg.push, toe: last.toe)
+            if stays.pitch > -1.1, leg.kept != nil { stays.pitch = max(-1.1, stays.pitch - 3 * dt) }
             leg.kept = stays
             (step.pitch, step.toes, step.lift, step.roll) = (stays.pitch, stays.toe, 0, heelRoll(stays.pitch))
         } else if let was = leg.kept {
@@ -490,7 +492,9 @@ final class FootPlacement {
             // He speeds up again towards where he wants to go.
             let then = leg.plant - Triple(hip.x, leg.plant.y, hip.z) - way * (went * time) - Rotation3(yaw: course).turning(way) * (max(0, min(2 * time, wanted - went)) * time)
             let turns = smoothstep(max(abs(course), abs(turnBetween(leg.plantTurn, angle + step.turn))), 0.15, 0.4)
-            hurry = max(hurry, smoothstep(hypot(then.x, then.z), far, far + 0.12) * turns)
+            // Straight ahead only when his step gets longer than the legs are: the hips would drop into it.
+            let l = hypot(then.x, then.z), long = smoothstep(l, 0.44, 0.55) * smoothstep(other.swing, 0.35, 0.6)
+            hurry = max(hurry, smoothstep(l, far, far + 0.12) * turns, long)
         }
         if leg.isStance {
             if !leg.isLocked {

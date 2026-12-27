@@ -170,6 +170,12 @@ final class MotionWalkTests: XCTestCase {
                     }
                 }
                 if numbers { print("NUMEROS \(man.0) \(name) joelho \(knees) corpo \(body)") }
+                if numbers, let t = ProcessInfo.processInfo.environment["EM"].flatMap(Double.init), man.0 == ProcessInfo.processInfo.environment["QUEM"], name == ProcessInfo.processInfo.environment["COMO"] {
+                    for m in film where abs(m.time - t) < 0.12 {
+                        func p(_ j: String) -> String { let v = HeroFilmTests.Look.local(m, HeroFilmTests.Look.joint(m, j)); return String(format: "%5.1f %5.1f %5.1f", v.x * 100, v.y * 100, v.z * 100) }
+                        print("NUMEROS z", String(format: "%.3f %.2f %.0f", m.time, m.speed, m.heading * 57.3), m.stands, "E", p("LeftLeg"), "/", p("LeftFoot"), "D", p("RightLeg"), "/", p("RightFoot"), "anca", p("Hips"), "mao", p("RightArm"), "/", p("RightForeArm"), "/", p("RightHand"), "/", p("RightHandIndex1"))
+                    }
+                }
                 XCTAssertLessThan(knees.0, 4.5, "\(man.0) \(name): \(knees.1)")
                 XCTAssertLessThan(body.0, 1.8, "\(man.0) \(name): \(body.1)")
             }
