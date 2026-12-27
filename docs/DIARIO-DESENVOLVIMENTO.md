@@ -2241,3 +2241,55 @@ isso, só um iPhone responde.
 
 **Limites:** números deste PC; em iPhone físico, **sem medição** de quadros, calor ou memória. A contagem vale para esses lugares: num canto molhado do pátio, fora da lista, cena e reflexo juntos ainda somam 965 mil triângulos e 715
 chamadas. Depois de um salto pelo mapa, os monumentos ficam lisos até as pedras serem feitas. A memória é estimada 3 a 5 segundos depois de chegar, e não numa caminhada longa. Horas e tokens: **sem medição**.
+
+## 27/12/2026, 16h40 · iPhone em Swift: o que podia estragar a primeira abertura num iPhone (Claude, ramo `claude/ios-junto`)
+
+Um colega leu o código e apontou nove riscos para o dia em que Alex instalar o jogo pelo Xcode. Cada um foi conferido antes de mexer. Oito valiam como descritos. O da memória valia em parte.
+**Nada disto rodou num Mac nem num iPhone.** Os scripts rodaram aqui, numa cópia descartável, com imitações das ferramentas da Apple. Os números são deste PC.
+
+| Risco | Conferi | Conserto |
+| --- | --- | --- |
+| Modelo privado velho, faltando ou cortado só aparecia no celular, e a mensagem culpava o celular | valia: um `jesus.glb` de um byte dava "Tudo pronto" | `2859c92` confere tamanho e SHA-256 dos 79 e diz o nome de cada um; o Xcode também avisa ao apertar ▶; a mensagem do jogo diz qual arquivo falta |
+| Depois de escolher a equipe, o script parava e o `git pull` podia recusar | valia | `38cdc49` `.teste` e a equipe moram em `ios/Equipe.xcconfig`, fora do Git; `preparar-mac.sh --atualizar` |
+| Sem o Xcode, ou com ele não escolhido, o pedido era o errado | valia | `267424f` diz qual dos três casos é, com a linha para colar |
+| A plataforma iOS do Xcode não era conferida | valia | `f2cdae9` baixa se faltar; o guia fala dela |
+| Memória sem nenhuma defesa | em parte, ver abaixo | `5a4dc3c`, `9eab7e1`, `bc36ba2` |
+| Calor e lentidão sem resposta | valia: o essencial não tinha para onde descer | `7abbc3a` |
+| Dedo na beirada saía do jogo | valia | `1ae6f00` a primeira passada só mostra a barra |
+| A tela apagava sozinha | valia | `3b9dc99` acesa ao carregar e ao jogar; no menu pode apagar |
+| O cenário não era assado de novo numa atualização | valia | `63afd93` carimbo das fontes; o que parou no meio recomeça |
+
+**Memória, neste PC, nível essencial, rua do mercado:**
+
+- O processo inteiro da prévia foi de 963 para 889 MB, três medidas de cada, com 2 MB de variação. Ele inclui a placa de vídeo em software, então não é o que um iPhone vai gastar; vale a diferença, 74 MB.
+- As listas no processador foram de 311 para 272 MB (no alto, de 315 para 276). A placa não mudou: 347 e 447 MB. Os números do apontamento (443 e 602) eram de antes dos cortes de hoje.
+- O que saiu só servia para montar o cenário: o arquivo da região aberto (34,5 MB) e fechado (16 MB), e as listas de peças e plantas. Quatro fotos nos dois níveis mais baixos, idênticas ponto a ponto.
+- Se o iOS avisa que falta memória, ficam só as paredes à vista: na rua do mercado, de 21,4 para 9,7 MB.
+- O `-medir` agora mostra os MB livres e o calor. É ele que vai dizer, no primeiro dia, se 3 ou 4 GB bastam. O guia ensina a ligar.
+
+**Calor e lentidão:** morno, a imagem encolhe 8%; quente, vale o nível de baixo, e o essencial ganhou um degrau próprio (metade da resolução, menos plantas); crítico ou em Pouca Energia, 30 quadros. Três segundos seguidos com
+quadros perdidos e a placa ocupada encolhem a imagem 10%, até 70%. Ela volta devagar, e espera mais onde já falhou. A qualidade escolhida em Ajustes muda nitidez e quadros na hora; as texturas, na próxima abertura.
+
+**Como verifiquei:**
+
+- Os defeitos dos scripts foram reproduzidos antes do conserto, com a saída errada na tela, e refeitos depois.
+- Onze testes novos. Com o comportamento antigo de volta, oito deles falham; os outros três guardam o que não devia mudar.
+- A suíte inteira rodou uma vez, em `bc36ba2`: 127 classes, 682 testes passaram e **1 falhou**, `ClothStopTests.testTheRobeLiesDownWithHim`, a mesma falha já registrada na entrada anterior (a malha da oficina desta pasta é antiga; é do ramo da roupa).
+- O roteiro do Mac, já pronto, rodou mais uma vez na cópia descartável: tudo certo; com um modelo cortado; e sem a plataforma iOS, com a equipe escolhida no projeto. Cada caso deu a mensagem certa.
+- Tipos do app sem erro, só os dois avisos já conhecidos, também na versão da loja. Conferidos no Linux e não no Mac.
+
+**Tentativas rejeitadas:**
+
+- Guardar menos paredes nos aparelhos de 3 e 4 GB. O apontamento falava em 144 MB; medi o depósito inteiro: de 20 a 28 MB. O ganho seria de até 13 MB, e as paredes chegariam atrasadas na frente de quem joga. Ficou só para o aviso do iOS.
+- A primeira versão desse aviso esquecia só o que ele deixou para trás. O teste mostrou que não liberava nada: a lista do que ele pode alcançar logo já enche o depósito sozinha.
+- Decidir só pelo tempo da placa: uma placa com folga baixa o próprio relógio e parece lenta. Agora precisa também faltar quadro.
+- Tirar as listas do jogo e parar aí: o processo só caiu 49 MB. A regra do capim guardava o mundo inteiro dentro dela, e a contagem de objetos não vê isso. Achei porque medi o processo.
+
+**Limites:**
+
+- Os arquivos agora são lidos mapeados, o que no iPhone não conta como memória do jogo, pelo que a Apple descreve. Neste Linux nenhum apareceu mapeado: o ganho **não foi visto**.
+- Se a menor imagem ainda perder quadros, o jogo não cai sozinho de 60 para 30. O alcance do capim e as sombras continuam os da abertura.
+- O pico durante a abertura não mudou de forma que eu possa afirmar. O maior bloco que sobra é a lista de peças da vila, 42 MB.
+- Sair do jogo durante a abertura já está tratado no ramo `claude/ios-nativo-swift-250a68`, e não aqui. Dali copiei, com o mesmo texto, os consertos da beirada, da tela acesa e a linha do `-medir`, para a junção ser simples.
+
+Horas e tokens: **sem medição**.
