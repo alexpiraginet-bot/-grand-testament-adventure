@@ -55,13 +55,33 @@ struct SceneryPainter {
         scene.encode(d, e, instances: copies?.count, first: copies?.lowerBound ?? 0)
     }
 
+    /// Hands over the pieces in their order with the copies that are seen, nil for all of a piece. The copies of one shape in several places
+    /// follow each other in `draws`, and go together.
+    private func gather(_ draws: some Sequence<Village.Draw>, of scene: Village, visible: (Bulk) -> Bool, send: (Village.Draw, Range<Int>?) -> Void) {
+        var held: (draw: Village.Draw, copies: Range<Int>, isWhole: Bool)?
+        func close() {
+            guard let h = held else { return }
+            held = nil
+            if h.isWhole { sieve.giveBack(h.copies) }
+            if !h.copies.isEmpty { send(h.draw, h.isWhole ? nil : h.copies) }
+        }
+        for d in draws where visible(d.chunk.bulk) {
+            guard d.chunk.instanceCount > 0 else { close(); send(d, nil); continue }
+            if let h = held, h.draw.look == d.look, let more = sieve.pick(d, of: scene, visible: visible) {
+                held = (h.draw, h.copies.lowerBound..<more.copies.upperBound, false)
+                continue
+            }
+            close()
+            if let own = sieve.pick(d, of: scene, visible: visible) { held = (d, own.copies, own.isWhole) } else { send(d, nil) }
+        }
+        close()
+    }
+
     /// What `visible` tells of a ball holds for the pieces and for each copy of the repeated ones.
     func draw(_ e: MTLRenderCommandEncoder, _ draws: some Sequence<Village.Draw>, of scene: Village, mirror: Bool = false, visible: (Bulk) -> Bool) {
         bind(scene, e)
         var pass: Village.Pass?, material = -1, sieved = false
-        for d in draws where visible(d.chunk.bulk) {
-            let copies = d.chunk.instanceCount > 0 ? sieve.pick(d, of: scene, visible: visible) : nil
-            if copies?.isEmpty == true { continue }
+        gather(draws, of: scene, visible: visible) { d, copies in
             if d.pass != pass {
                 pass = d.pass
                 switch d.pass {
@@ -84,10 +104,8 @@ struct SceneryPainter {
         bind(scene, e)
         e.setRenderPipelineState(solidShadow)
         var cutting = false, material = -1, sieved = false
-        for d in draws where d.chunk.castsShadow && d.pass.isSolid
-            && max(d.chunk.size.x, d.chunk.size.y, d.chunk.size.z) >= smallest && reaches(d.chunk.bulk) {
-            let copies = d.chunk.instanceCount > 0 ? sieve.pick(d, of: scene, visible: reaches) : nil
-            if copies?.isEmpty == true { continue }
+        let casting = draws.lazy.filter { $0.chunk.castsShadow && $0.pass.isSolid && max($0.chunk.size.x, $0.chunk.size.y, $0.chunk.size.z) >= smallest }
+        gather(casting, of: scene, visible: reaches) { d, copies in
             if d.pass == .cutout {
                 if !cutting { e.setRenderPipelineState(leafShadow); cutting = true }
                 if d.chunk.material != material { material = d.chunk.material; e.setFragmentTexture(scene.maps[material].color, index: 0) }

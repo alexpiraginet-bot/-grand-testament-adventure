@@ -431,7 +431,7 @@ struct FrameState {
         for (kind, run) in zip(CoverKind.allCases, coverRuns[index].runs) where !run.isEmpty {
             let shape = assets.village.cover[kind.rawValue]
             if shadow && !shape.chunk.castsShadow { continue }
-            var which = SIMD2<UInt32>(UInt32(shape.piece), kind.isPlant ? 1 : 0)
+            var which = SIMD2<UInt32>(UInt32(shape.look), kind.isPlant ? 1 : 0)
             e.setVertexBytes(&which, length: 8, index: 4)
             e.setVertexBuffer(buffer, offset: Self.coverOffset + run.lowerBound * MemoryLayout<CoverInstance>.stride, index: 2)
             e.drawIndexedPrimitives(type: .triangle, indexCount: shape.chunk.indexCount, indexType: .uint16, indexBuffer: assets.village.indices,

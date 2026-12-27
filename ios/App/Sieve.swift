@@ -18,8 +18,8 @@ final class Sieve {
     /// Once per frame, before anything is encoded.
     func begin(_ frame: Int, hero: Vec2, detail: Double) { (index, used, self.hero, self.detail) = (frame, 0, hero, Float(detail)) }
 
-    /// Where those copies are in `list`. Nil if all of them have to be drawn: when all are seen, or when there is no more room.
-    func pick(_ d: Village.Draw, of scene: Village, visible: (Bulk) -> Bool) -> Range<Int>? {
+    /// Where those copies are in `list`, right behind the ones before, and whether they are all that the piece has. Nil if there is no more room.
+    func pick(_ d: Village.Draw, of scene: Village, visible: (Bulk) -> Bool) -> (copies: Range<Int>, isWhole: Bool)? {
         let count = d.chunk.instanceCount
         guard used + count <= Self.most else { return nil }
         let from = scene.instances.contents().bindMemory(to: SceneryInstance.self, capacity: d.baseInstance + count) + d.baseInstance
@@ -38,12 +38,11 @@ final class Sieve {
                 used += 1
             }
         }
-        if used - start == count {
-            used = start
-            return nil
-        }
-        return start..<used
+        return (start..<used, used - start == count)
     }
+
+    /// The last ones are not needed: they are drawn from where they always are.
+    func giveBack(_ copies: Range<Int>) { if used == copies.upperBound { used = copies.lowerBound } }
 }
 
 /// The same for lists that change from frame to frame: doors, things in motion, awnings, plants. A list of which a pass sees everything is

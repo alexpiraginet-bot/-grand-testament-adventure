@@ -27,7 +27,7 @@ private final class LateChanges {
 /// A baked scene on the GPU, the village or the region around it: one buffer of each kind and a list of draws ordered by pass and material.
 struct Village {
     /// Same layout as `SceneryPiece` in Shaders.metal.
-    struct Piece {
+    struct Piece: Hashable {
         var low, size, range: Float4
         var kind: SIMD4<UInt32>
     }
@@ -44,6 +44,8 @@ struct Village {
 
     struct Draw {
         let piece: Int
+        /// Its entry in `pieces`. The same shape in another place has the same one.
+        let look: Int
         let chunk: SceneryChunk
         let pass: Pass
         let baseInstance, instances: Int
@@ -118,11 +120,20 @@ struct Village {
                             emissive: Float4(m.emissive[0], m.emissive[1], m.emissive[2], m.alphaTest),
                             surface: Float4(m.roughness, m.metalness, m.normalScale[0], m.normalScale[1]), flags: [flags, 0, 0, 0])
         }.withUnsafeBytes(buffer)
-        pieces = try chunks.map { c in
+        // The furniture of the region repeats a few hundred shapes in thousands of places.
+        struct Shape: Hashable { let piece: Piece, first, count: Int }
+        var known: [Shape: Int] = [:], own: [Piece] = []
+        let looks = chunks.map { c -> Int in
             let measured = c.area == nil && c.instanceCount > 0
-            return Piece(low: Float4(c.low.x, c.low.y, c.low.z, c.sways ? c.wind : 0), size: Float4(c.size.x, c.size.y, c.size.z, c.brightness),
+            let piece = Piece(low: Float4(c.low.x, c.low.y, c.low.z, c.sways ? c.wind : 0), size: Float4(c.size.x, c.size.y, c.size.z, c.brightness),
                          range: Float4(c.near, c.far, c.instanceBrightness, measured ? 0 : 1), kind: [UInt32(c.material), c.hangs ? 1 : 0, UInt32(c.vertexStart), UInt32(c.glow)])
-        }.withUnsafeBytes(buffer)
+            let shape = Shape(piece: piece, first: c.indexStart, count: c.indexCount)
+            if let look = known[shape] { return look }
+            known[shape] = own.count
+            own.append(piece)
+            return own.count - 1
+        }
+        pieces = try own.withUnsafeBytes(buffer)
 
         var balls: [SIMD4<Float>] = []
         balls.reserveCapacity(alone)
@@ -131,7 +142,7 @@ struct Village {
             defer { for k in 0..<c.instanceCount { balls.append(c.ball(placed[c.instanceStart + k])) } }
             let m = file.materials[c.material]
             let pass: Pass = m.blend == "add" ? .added : m.blend == "alpha" ? .blended : m.alphaTest > 0 ? .cutout : m.twoSided ? .twoSided : .opaque
-            return Draw(piece: i, chunk: c, pass: pass, baseInstance: c.instanceCount > 0 ? c.instanceStart : alone, instances: max(1, c.instanceCount), balls: balls.count)
+            return Draw(piece: i, look: looks[i], chunk: c, pass: pass, baseInstance: c.instanceCount > 0 ? c.instanceStart : alone, instances: max(1, c.instanceCount), balls: balls.count)
         }
         (late.balls, late.movable) = (balls, all.filter { $0.chunk.isMovable && $0.chunk.instanceCount > 0 })
         door = all.first { $0.chunk.isDoor }
@@ -161,7 +172,7 @@ struct Village {
 
     /// `count` copies from `first` on of the list that is bound, or else the piece as it was baked.
     func encode(_ d: Draw, _ e: MTLRenderCommandEncoder, instances count: Int? = nil, first: Int = 0) {
-        var piece = UInt32(d.piece)
+        var piece = UInt32(d.look)
         e.setVertexBytes(&piece, length: 4, index: 4)
         e.note("peça/" + (d.chunk.name.isEmpty ? "material \(d.chunk.material)" : d.chunk.name))
         e.drawIndexedPrimitives(type: .triangle, indexCount: d.chunk.indexCount, indexType: .uint16, indexBuffer: indices,
