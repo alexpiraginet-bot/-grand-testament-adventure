@@ -128,8 +128,10 @@ import SwiftUI
             }
         } else if let side = shot.gente, let game = model.game {
             var chosen: Resident?, heading = 0.0
+            let from = Preview.clock + (shot.segundos ?? 1) - 1
             model.film = { game in
-                if chosen == nil, let people = game.people {
+                // A second before the film begins, so that he goes on as whoever is seen from there.
+                if chosen == nil, Preview.clock > from, let people = game.people {
                     func range(_ a: Vec2, _ b: Vec2) -> Double { hypot(a.x - b.x, a.z - b.z) }
                     let drawn = Set(people.drawn.filter { shot.figura == nil || $0.figure == shot.figura }.map(\.id)), here = Vec2(game.hero.pos.x, game.hero.pos.z)
                     var walking = [(range: Double, who: Resident)]()
@@ -150,7 +152,7 @@ import SwiftUI
                             return true
                         }
                         // His way goes straight on for as long as the film lasts.
-                        let long = r.speed * Double((shot.quadros ?? 1) - 1) * (shot.intervalo ?? 0.5) + 0.6
+                        let long = r.speed * (Double((shot.quadros ?? 1) - 1) * (shot.intervalo ?? 0.5) + 1) + 0.6
                         guard r.route.contains(where: { q in let d = range(q, r.pos); return d > long && ((q.x - r.pos.x) * s - (q.z - r.pos.z) * c) / d > 0.996 }) else { continue }
                         if stride(from: 0, through: long, by: 0.35).allSatisfy(isClear) { walking.append((range(r.pos, here), r)) }
                     }
@@ -159,16 +161,20 @@ import SwiftUI
                     chosen = index < walking.count ? walking[index].who : nil
                     heading = chosen?.heading ?? 0
                     if shot.multidao != true { people.alone = chosen?.id }
-                    if Preview.draws { say(chosen.map { "gente: \($0.id), jeito \(Manner.fitting($0)), \(String(format: "%.2f m/s, em %.1f %.1f", $0.speed, $0.pos.x, $0.pos.z))" } ?? "ninguém anda aqui") }
+                    if Preview.draws || chosen != nil { say(chosen.map { "gente: \($0.id), jeito \(Manner.fitting($0)), \(String(format: "%.2f m/s, em %.1f %.1f", $0.speed, $0.pos.x, $0.pos.z))" } ?? "ninguém anda aqui") }
                 }
                 guard let r = chosen else { return nil }
                 let s = sin(heading), c = cos(heading)
                 if let way = shot.chega {
                     let far = way[0] + (way[1] - way[0]) * max(0, min(1, filmed / way[2])), x = r.pos.x + c * 0.25 * far + s * far, z = r.pos.z + s * 0.25 * far - c * far
-                    return CameraPose(eye: Point3(x: x, y: r.y + 1.3, z: z), target: Point3(x: r.pos.x, y: r.y + 0.9, z: r.pos.z), fov: 2 * atan(1.15 / (1.03 * far)) * 180 / .pi)
+                    let pose = CameraPose(eye: Point3(x: x, y: r.y + 1.3, z: z), target: Point3(x: r.pos.x, y: r.y + 0.9, z: r.pos.z), fov: 2 * atan(1.15 / (1.03 * far)) * 180 / .pi)
+                    game.filmed(from: pose)
+                    return pose
                 }
                 let x = r.pos.x + c * side[0] + s * side[1], z = r.pos.z + s * side[0] - c * side[1]
-                return CameraPose(eye: Point3(x: x, y: r.y + (side.count > 3 ? side[3] + 0.1 : 1.25), z: z), target: Point3(x: r.pos.x, y: r.y + (side.count > 3 ? side[3] : 0.9), z: r.pos.z), fov: 34)
+                let pose = CameraPose(eye: Point3(x: x, y: r.y + (side.count > 3 ? side[3] + 0.1 : 1.25), z: z), target: Point3(x: r.pos.x, y: r.y + (side.count > 3 ? side[3] : 0.9), z: r.pos.z), fov: 34)
+                game.filmed(from: pose)
+                return pose
             }
             _ = game
         }

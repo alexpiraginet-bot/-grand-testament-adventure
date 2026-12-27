@@ -125,6 +125,8 @@ public final class Townspeople {
 
     /// Whether recordings lead the steps of this one.
     func isLed(_ id: Int) -> Bool { active[id]?.actor.isLed ?? false }
+    /// 0…1 from one foot that comes down to the next one, while recordings lead his steps.
+    func beat(_ id: Int) -> Double? { active[id]?.actor.beat }
 
     /// Two who walk near each other never put their feet down together: each hurries or lingers a little until the steps of one fall between those of the other.
     private func keepOutOfStep() {
@@ -135,10 +137,13 @@ public final class Townspeople {
             if let beat = actor.beat { beats.append((actor, r.pos, beat)) }
         }
         for i in beats.indices {
-            for k in beats.indices.dropFirst(i + 1) where squared(beats[i].at, beats[k].at) < 4.5 * 4.5 {
-                let apart = beats[k].beat - beats[i].beat, push = 0.05 * cos(.pi * (apart - apart.rounded(.down)))
-                beats[k].actor.tempo = clamp(beats[k].actor.tempo + push, 0.92, 1.08)
-                beats[i].actor.tempo = clamp(beats[i].actor.tempo - push, 0.92, 1.08)
+            for k in beats.indices.dropFirst(i + 1) {
+                let far = squared(beats[i].at, beats[k].at)
+                guard far < 8 * 8 else { continue }
+                // Those who come towards each other pass within some seconds: it begins before they meet.
+                let apart = beats[k].beat - beats[i].beat, push = 0.1 * min(1, 9 / far) * clamp(2.5 * cos(.pi * (apart - apart.rounded(.down))), -1, 1)
+                beats[k].actor.tempo = clamp(beats[k].actor.tempo + push, 0.9, 1.1)
+                beats[i].actor.tempo = clamp(beats[i].actor.tempo - push, 0.9, 1.1)
             }
         }
     }

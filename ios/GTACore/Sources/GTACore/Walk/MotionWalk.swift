@@ -249,8 +249,9 @@ struct MotionWalk: Sendable {
     }
 
     /// The next moment. `strideRate` strides a second are wanted; time and length of the recorded ones give way for it, each by little.
-    /// `fresh` is 1 for who has just set off: his first steps are short.
-    mutating func advance(_ dt: Double, speed: Double, strideRate: Double, leg: Double, fresh: Double = 0) {
+    /// `fresh` is 1 for who has just set off: his first steps are short. With `tempo` he hurries or lingers for the sake of somebody beside him.
+    mutating func advance(_ dt: Double, speed: Double, strideRate: Double, leg: Double, fresh: Double = 0, tempo: Double = 1) {
+        let strideRate = strideRate * tempo
         let p = library.pieces[piece], i = min(Int(frame), p.start + p.count - 1), beat = library.beat(i, mirrored: isMirrored), own = library.way(i).speed
         // As many strides as a person of his size takes, as long as that does not stretch the recorded ones: a leg has no more length to give.
         let faster = max(0.3, speed / leg / max(0.3, own)), isBraking = change < -0.8
@@ -259,7 +260,7 @@ struct MotionWalk: Sendable {
         walked += dt
         rhythm = isBraking || !steady(choice) ? 0 : strideRate
         // Slower or faster than this a recorded body looks heavy or hasty, and the length of the steps gives way first.
-        let calm = isBraking || fresh > 0.3 ? usual : clamp(usual, 1 - Self.bend, 1 + Self.bend)
+        let calm = isBraking || fresh > 0.3 ? usual : clamp(usual / tempo, 1 - Self.bend, 1 + Self.bend) * tempo
         let wanted = clamp(mix(calm, clamp(even, 0.75 * calm, 1.3 * calm), isBraking ? 0 : Self.evens), faster / 1.10, faster / (isBraking ? 0.45 : 0.8 - 0.45 * fresh))
         // Much faster than anything that was recorded only the count of the steps is used, and that one follows what is asked for.
         if !steady(choice) {

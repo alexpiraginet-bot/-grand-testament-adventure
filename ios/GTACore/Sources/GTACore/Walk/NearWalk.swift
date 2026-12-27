@@ -48,6 +48,8 @@ final class NearWalk {
     /// 1 right after he set off: then the steps are shorter.
     private var fresh = 0.0, since = 1.0, long = 1.0
     private var yaws = [0.0, 0.0]
+    /// Where the ankles were drawn last, and what `stand` changed at once when the recordings took over or left him: it fades.
+    private var drawn = [Triple(), Triple()], gap = [Triple(), Triple()], opens = false
     /// Metres that the body is ahead of its place in the street, and the same on his bones.
     private var ahead = 0.0, shift = 0.0
 
@@ -90,7 +92,8 @@ final class NearWalk {
         let p = stride.phase, o = stride.other
         walk.join(phase: p < o ? p / o / 2 : 0.5 + (p - o) / (1 - o) / 2, feet: [p, p < o ? p - o + 1 : p - o].map { $0 < 0.62 ? MotionWalk.Foot(isDown: true, done: $0 / 0.62) : MotionWalk.Foot(isDown: false, done: ($0 - 0.62) / 0.38) },
                   look, speed: speed, turning: turning, leg: leg)
-        (leads, seconds, long, ahead, shift) = (true, step, walk.reach / wide, 0, 0)
+        (leads, seconds, long, ahead, shift, opens) = (true, step, walk.reach / wide, 0, 0, !isSeen)
+        if isSeen { (drawn, gap) = (former!.drawn, former!.gap) }
         // His bearing changes within a second, as somebody rises who is healed on the way.
         if let seen { (shown, last, seconds, held, way) = (seen.0, seen.1, seen.2, seen.3, 0) }
         choose()
@@ -101,7 +104,7 @@ final class NearWalk {
     func begin(left: Bool, speed: Double, leg: Double, wide: Double) {
         hold(max(speed, 0.6), 1)
         walk.begin(left: left, done: 0.15, speed: max(speed, 0.6), leg: leg)
-        (leads, fresh, long) = (true, 1, walk.reach / wide)
+        (leads, fresh, long, gap) = (true, 1, walk.reach / wide, [Triple(), Triple()])
         seam.clear()
         read(0, into: &shown)
         last = shown
@@ -124,9 +127,11 @@ final class NearWalk {
     func follow(_ stride: Stride, _ dt: Double) {
         guard dt > 0 else { return }
         if since < 0 {
-            read(stride, 0, into: &plain)
-            read(stride, 1 / 60.0 / max(0.3, stride.time), into: &soon)
-            seam.hide(shown, last, seconds, plain, soon, 1 / 60.0)
+            for i in 0..<2 { gap[i] = drawn[i] - shown.feet[i] }
+            // The stride has gone on already since what was drawn last.
+            read(stride, -dt / max(0.3, stride.time), into: &plain)
+            read(stride, 0, into: &soon)
+            seam.hide(shown, last, seconds, plain, soon, dt)
             since = 0
         }
         since += dt
@@ -134,7 +139,10 @@ final class NearWalk {
         seam.cover(&shown, dt)
         for i in body.turns.indices { body.turns[i] = shown.body.turns[i] }
         body.pelvis = shown.body.pelvis
-        for i in 0..<2 { fit.reach(&body.turns, i, from: fit.hip(i, of: body), to: shown.feet[i]) }
+        for i in 0..<2 {
+            gap[i] = gap[i] * exp(-7 * dt)
+            fit.reach(&body.turns, i, from: fit.hip(i, of: body), to: shown.feet[i] + gap[i])
+        }
     }
 
     // MARK: Every frame
@@ -146,11 +154,11 @@ final class NearWalk {
         hold(speed, dt)
         fresh.approach(0, 1.2 * min(1, speed / 0.9), dt)
         if speed > 0.05 {
-            let rate = manner.quickStep * me.quick * tempo * MotionWalk.cadence(max(speed, 0.8 * fresh), leg: leg) / (1 - 0.24 * fresh)
+            let rate = manner.quickStep * me.quick * MotionWalk.cadence(max(speed, 0.8 * fresh), leg: leg) / (1 - 0.24 * fresh)
             if walk.seek(dt, speed: speed, turning: turning, leg: leg) { hide(speed) }
             // Nobody goes as evenly as the point that the street moves: he hurries with every push and falls back a little before the next. The body does that
             // and not the foot on the ground, and the steps grow or shrink by what he is ahead or behind.
-            walk.advance(dt, speed: max(0.05, speed - 1.6 * ahead), strideRate: rate, leg: leg, fresh: fresh)
+            walk.advance(dt, speed: max(0.05, speed - 1.6 * ahead), strideRate: rate, leg: leg, fresh: fresh, tempo: tempo)
             ahead = clamp(ahead + (walk.going * leg - speed) * dt, -0.09, 0.09)
         } else {
             ahead *= exp(-3 * dt)
@@ -273,9 +281,14 @@ final class NearWalk {
             // Where the leg ahead of him ends he puts the foot down, and does not sink after it.
             let hip = fit.hip(i, of: body), high = hip.y - y, reach = 0.997 * fit.leg, room = hip.z + max(0.05, reach * reach - high * high).squareRoot()
             let far = 0.5 * (ankle.z + room - ((ankle.z - room) * (ankle.z - room) + 0.0002).squareRoot())
-            fit.reach(&body.turns, i, from: hip, to: Triple(ankle.x, y, far))
+            let to = Triple(ankle.x, y, far)
+            if opens { gap[i] = shown.feet[i] - to }
+            gap[i] = gap[i] * exp(-7 * dt)
+            drawn[i] = Triple(to.x + gap[i].x, max(-low, y + gap[i].y), far + gap[i].z)
+            fit.reach(&body.turns, i, from: hip, to: drawn[i])
             (body.turns[foot], body.turns[foot + 1]) = (turn.part, bent.part)
         }
+        opens = false
     }
 }
 
