@@ -442,24 +442,46 @@ final class ClothSheetTests: XCTestCase {
         }
     }
 
-    /// His own cloth alone, at a run: the sheet is worked a second time on the body that has just moved.
+    /// Pulls threads of a fixed net, the same kind of work as cloth and always the same amount: how fast the processor is just now.
+    private static func yardstick(_ x: UnsafeMutablePointer<Double>) {
+        for _ in 0..<20 {
+            for i in 0..<999 {
+                let a = 3 * i, b = 3 * ((i &* 7 &+ 1) % 1000), dx = x[b] - x[a], dy = x[b + 1] - x[a + 1], dz = x[b + 2] - x[a + 2]
+                let k = 0.25 * (1 - 1 / (dx * dx + dy * dy + dz * dz + 1e-6).squareRoot())
+                x[a] += dx * k; x[a + 1] += dy * k; x[a + 2] += dz * k; x[b] -= dx * k; x[b + 1] -= dy * k; x[b + 2] -= dz * k
+            }
+        }
+    }
+    /// What that takes on the PC of the workshop when nobody else is at work, ms.
+    private static let yard = 0.050
+
+    /// All his own cloth and hair at a run, worked a second time on the body that has just moved: 0.6 ms of a frame is what he may take.
+    /// Other programs slow the processor down, but the yardstick as much as the cloth, and the middle one of many runs counts.
     func testCostOfHisRobe() throws {
         let name = ProcessInfo.processInfo.environment["HEROI"] ?? "jesus-medio", body = try HeroWalkTests.body(name), still = try HeroWalkTests.body(name)
-        let cloth = try XCTUnwrap(ClothSheet(body.rig, bind: still.rig))
-        var best = Double.infinity, spent = 0.0, s = HeroPoseState()
+        let cloth = try XCTUnwrap(ClothChains(body.rig, bind: still.rig))
+        func clock() -> Double { var t = timespec(); clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t); return Double(t.tv_sec) * 1e3 + Double(t.tv_nsec) / 1e6 }
+        let net = UnsafeMutablePointer<Double>.allocate(capacity: 3000)
+        defer { net.deallocate() }
+        for i in 0..<3000 { net[i] = Double((i &* 7919) % 1000) / 500 }
+        var runs: [Double] = [], sticks: [Double] = [], spent = 0.0, stick = 0.0, s = HeroPoseState()
         for i in 0..<900 {
             s.motion.speed = 4.6
             s.position = Point3(x: 0, y: 0, z: -Double(i) / 60 * 4.6)
             body.update(1 / 60, s)
-            body.rig.root.refresh()
-            let began = DispatchTime.now().uptimeNanoseconds
-            cloth.update(1 / 60, wind: Triple(1, 0, 0))
-            spent += Double(DispatchTime.now().uptimeNanoseconds - began) / 1e6
-            if i % 60 == 59 { best = min(best, spent / 60); spent = 0 }
+            let began = clock()
+            cloth.update(1 / 60, wind: Point3(x: 1, y: 0, z: 0))
+            let middle = clock()
+            Self.yardstick(net)
+            (spent, stick) = (spent + middle - began, stick + clock() - middle)
+            if i % 30 == 29 { runs.append(spent / stick * Self.yard); sticks.append(stick / 30); (spent, stick) = (0, 0) }
         }
-        print("MEDIDA pano dele ms por quadro", best)
-#if !DEBUG
-        XCTAssertLessThan(best, 0.6)
-#endif
+        runs.sort(); sticks.sort()
+        let cost = runs[runs.count / 2]
+        print("MEDIDA pano dele ms por quadro", cost, "de", runs[0], "a", runs.last!, "vara", sticks[0], "a", sticks.last!, net[5])
+        // Built without -O the same work takes many times as long and says nothing about a phone.
+        var isPlain = false
+        assert({ isPlain = true; return true }())
+        if !isPlain { XCTAssertLessThan(cost, 0.6) }
     }
 }

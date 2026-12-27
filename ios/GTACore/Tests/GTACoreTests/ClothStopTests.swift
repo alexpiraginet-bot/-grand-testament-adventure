@@ -8,10 +8,10 @@ final class ClothStopTests: XCTestCase {
     /// Of the lowest row: how high above the floor, and how far from the middle of the hips, on the whole and at one place. Metres.
     private struct Hem {
         var high = 0.0, highest = 0.0, open = 0.0, widest = 0.0
-        /// The highest place of the lowest row of the mantle, where there is one.
-        var mantle = 0.0
-        mutating func take(_ h: Hem) { (high, highest, open, widest, mantle) = (max(high, h.high), max(highest, h.highest), max(open, h.open), max(widest, h.widest), max(mantle, h.mantle)) }
-        var text: String { String(format: "barra a %.1f cm (um ponto a %.1f), abertura %.1f cm (um ponto %.1f), manto a %.1f", high * 100, highest * 100, open * 100, widest * 100, mantle * 100) }
+        /// How high each end of a thread of the mantle comes, where there is one. One by one: those at his right hip are tucked in at the belt and would hide the others.
+        var mantle: [Double] = []
+        mutating func take(_ h: Hem) { (high, highest, open, widest, mantle) = (max(high, h.high), max(highest, h.highest), max(open, h.open), max(widest, h.widest), mantle.isEmpty ? h.mantle : zip(mantle, h.mantle).map { max($0, $1) }) }
+        var text: String { String(format: "barra a %.1f cm (um ponto a %.1f), abertura %.1f cm (um ponto %.1f), pontas do manto a ", high * 100, highest * 100, open * 100, widest * 100) + mantle.map { String(Int(($0 * 100).rounded())) }.joined(separator: " ") }
     }
     private enum End: String, CaseIterable {
         case wall = "parede em um passo", tenth = "parada em 0,1 s", about = "meia-volta em um passo", quarter = "meia-volta em 0,25 s"
@@ -39,7 +39,7 @@ final class ClothStopTests: XCTestCase {
     private func hem(_ rig: Rig, _ joints: [Joint]) -> Hem {
         rig.root.refresh()
         let middle = rig["Hips"]!.world.position, places = joints.map(\.world.position), n = Double(places.count), wide = places.map { hypot($0.x - middle.x, $0.z - middle.z) }
-        return Hem(high: places.reduce(0) { $0 + $1.y } / n, highest: places.map(\.y).max()!, open: wide.reduce(0, +) / n, widest: wide.max()!, mantle: mantles(rig).map(\.world.position.y).max() ?? 0)
+        return Hem(high: places.reduce(0) { $0 + $1.y } / n, highest: places.map(\.y).max()!, open: wide.reduce(0, +) / n, widest: wide.max()!, mantle: mantles(rig).map(\.world.position.y))
     }
 
     /// He runs at 4.6 m/s, `end` comes at one of the moments of his stride, and the robe is watched for 0.9 s.
@@ -61,7 +61,7 @@ final class ClothStopTests: XCTestCase {
         XCTAssertLessThan(after.high, run.high + rises, "\(what): the hem goes up")
         XCTAssertLessThan(after.highest, run.highest + rises + 0.01, "\(what): one place of the hem goes up")
         // Turning round in a quarter of a second is more than his steps allow; there the mantle may swing, but not to the breast.
-        XCTAssertLessThan(after.mantle, end == .quarter ? 1.10 : max(run.mantle, 0.80) + 0.08, "\(what): the mantle flies up")
+        for (was, now) in zip(run.mantle, after.mantle) { XCTAssertLessThan(now, end == .quarter ? max(1.10, was + 0.08) : max(was, 0.80) + 0.08, "\(what): the mantle flies up") }
         XCTAssertLessThan(after.open, run.open * 1.18, "\(what): the skirt opens")
         // In that same turn one place of the hem goes out to 64 cm, as it did when the hem of a run was as wide as 58.
         XCTAssertLessThan(after.widest, max(run.widest, end == .quarter ? 0.58 : 0.52) + 0.07, "\(what): one place of the skirt is thrown out")

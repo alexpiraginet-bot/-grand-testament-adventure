@@ -99,6 +99,7 @@ public struct GeometryProxy { public var size: CGSize { .zero } }
 public struct GeometryReader<C: View>: View { public init(@ViewBuilder content: @escaping (GeometryProxy) -> C) {}; public var body: Never { fatalError() } }
 public struct DisclosureGroup<L: View, C: View>: View { public init(@ViewBuilder content: @escaping () -> C, @ViewBuilder label: () -> L) {}; public var body: Never { fatalError() } }
 public struct Toggle: View { public init(_ s: String, isOn: Binding<Bool>) {}; public var body: Never { fatalError() } }
+public struct Link: View { public init(_ s: String, destination: URL) {}; public var body: Never { fatalError() } }
 public struct Slider: View { public init<V: BinaryFloatingPoint>(value: Binding<V>, in r: ClosedRange<V>, step: V.Stride = 1) {}; public var body: Never { fatalError() } }
 public struct Picker<T: Hashable, C: View>: View { public init(_ s: String, selection: Binding<T>, @ViewBuilder content: () -> C) {}; public var body: Never { fatalError() } }
 public struct ProgressView<L: View>: View { public var body: Never { fatalError() }; public init<V: BinaryFloatingPoint>(value: V?, total: V = 1, @ViewBuilder label: () -> L) {} }
@@ -127,9 +128,9 @@ extension View {
     public func fixedSize(horizontal: Bool, vertical: Bool) -> some View { self }; public func fixedSize() -> some View { self }; public func scaledToFit() -> some View { self }; public func shadow(radius: CGFloat) -> some View { self }
     public func buttonStyle<S: ButtonStyle>(_ s: S) -> some View { self }; public func pickerStyle(_ s: MenuPicker) -> some View { self }; public func disabled(_ b: Bool) -> some View { self }; public func tag<V: Hashable>(_ v: V) -> some View { self }
     public func gesture<G: Gesture>(_ g: G) -> some View { self }; public func simultaneousGesture<G: Gesture>(_ g: G) -> some View { self }; public func onTapGesture(perform: @escaping () -> Void) -> some View { self }
-    public func onChange<V: Equatable>(of v: V, _ f: @escaping (V, V) -> Void) -> some View { self }; public func onAppear(perform: @escaping () -> Void) -> some View { self }; public func onDisappear(perform: @escaping () -> Void) -> some View { self }
+    public func onChange<V: Equatable>(of v: V, initial: Bool = false, _ f: @escaping (V, V) -> Void) -> some View { self }; public func onAppear(perform: @escaping () -> Void) -> some View { self }; public func onDisappear(perform: @escaping () -> Void) -> some View { self }
     public func task(_ f: @escaping @MainActor () async -> Void) -> some View { self }; public func scrollBounceBehavior(_ b: Bounce) -> some View { self }
-    public func persistentSystemOverlays(_ v: Visibility) -> some View { self }; public func statusBarHidden(_ b: Bool = true) -> some View { self }; public func scrollContentBackground(_ v: Visibility) -> some View { self }
+    public func defersSystemGestures(on e: Edge.Set) -> some View { self }; public func persistentSystemOverlays(_ v: Visibility) -> some View { self }; public func statusBarHidden(_ b: Bool = true) -> some View { self }; public func scrollContentBackground(_ v: Visibility) -> some View { self }
     public func accessibilityLabel(_ s: String) -> some View { self }; public func accessibilityIdentifier(_ s: String) -> some View { self }; public func accessibilityHidden(_ b: Bool) -> some View { self }; public func accessibilityAction(_ f: @escaping () -> Void) -> some View { self }
     public func accessibilityHint(_ s: String) -> some View { self }
     public func accessibilityAddTraits(_ t: Traits) -> some View { self }; public func accessibilityElement(children: ChildBehavior = .ignore) -> some View { self }; public func accessibilityValue(_ s: String) -> some View { self }

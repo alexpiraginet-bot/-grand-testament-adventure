@@ -27,6 +27,8 @@ extension GameSimulation {
         var pose = episodes?.play?.sight(aspect: wide) ?? own
         if let eye = senses.eye { pose = eye }
         shown = pose
+        // Only the arm of the camera brings the eye so near by accident. Whatever a scene shows, it means.
+        heroSeen = (pose.eye - orbitEye).size < 0.02 && missions.phase != .intro ? smoothstep(boom.x, 0.62, 0.92) : 1
         return pose
     }
 
@@ -49,16 +51,41 @@ extension GameSimulation {
         let angle = missions.phase == .intro ? 0.24 : indoors ? min(0.39, pitch) : pitch + 0.075 * (motion.swim + afloat)
         // On the waves the camera keeps the seat and only a part of the hop.
         let follow = ride.map { $0.isActive && !$0.isCrossing ? $0.seat.y + 0.36 * (motion.y - $0.seat.y) : motion.followY } ?? motion.followY
-        let turn = missions.phase == .intro ? yaw + 0.12 * time : yaw
+        var turn = yaw
         let head = Point3(x: hero.pos.x, y: max(0.54, follow + 1.55 + lift - rest.cameraDrop - (bed?.cameraDrop ?? 0) - drop), z: hero.pos.z)
-        var eye = Point3(x: head.x - sin(turn) * cos(angle) * range, y: head.y + sin(angle) * range,
-                         z: head.z + cos(turn) * cos(angle) * range)
-        eye.y = max(eye.y, max(world.floor(eye.x, eye.z), 0) + 0.4)
-        let hit = min(physics.cameraRay(head, eye, radius: 0.16), handwork?.bench.ray(head, eye, 0.16) ?? 1, region?.yards?.ray(head, eye) ?? 1)
-        if hit < 1 {
+        /// Where the eye would be that much aside, as far as nothing stands in between.
+        func reach(_ aside: Double) -> Point3 {
+            let turn = turn + aside
+            var eye = Point3(x: head.x - sin(turn) * cos(angle) * range, y: head.y + sin(angle) * range,
+                             z: head.z + cos(turn) * cos(angle) * range)
+            eye.y = max(eye.y, max(world.floor(eye.x, eye.z), 0) + 0.4)
+            let hit = min(physics.cameraRay(head, eye, radius: 0.16), handwork?.bench.ray(head, eye, 0.16) ?? 1, region?.yards?.ray(head, eye) ?? 1)
+            guard hit < 1 else { return eye }
             let length = (eye - head).size, u = max(0.095, hit * length - 0.055) / max(length, 0.001)
-            eye = head.toward(eye, u)
+            return head.toward(eye, u)
         }
+        if missions.phase == .intro {
+            // Behind the first page the camera goes round him. Where a wall is in the way it swings to and fro in the widest gap.
+            if opening.map({ distance($0.at, hero.pos) > 0.01 }) ?? true {
+                turn = yaw
+                opening = (hero.pos, OpenArc(arms: (0..<24).map { (reach(Double($0) * .pi / 12) - head).size }))
+            }
+            turn = yaw + (opening?.arc?.turn(time) ?? 0.12 * time)
+        }
+        let since = time - boomedAt, isNew = missions.phase == .intro || since < 0 || since > 0.5
+        if missions.phase == .intro || afloat > 0.05 || trip?.isActive == true || rest.isActive { detour.reset() } else {
+            detour.update(isNew ? 0 : since, snaps: isNew, arm: { (reach($0) - head).size }) {
+                let far = Point3(x: head.x + sin(turn) * 5, y: head.y - 0.5, z: head.z - cos(turn) * 5)
+                return physics.cameraRay(head, far, radius: 0.1) * 5
+            }
+        }
+        var eye = reach(detour.aside.x)
+        turn += detour.aside.x
+        let free = (eye - head).size
+        boomedAt = time
+        if isNew { boom = Spring1(x: free) } else { boom.boom(allowed: free, omega: CamSpring.outward, dt: since) }
+        if boom.x < free { eye = head.toward(eye, boom.x / free) }
+        orbitEye = eye
         // Sitting, the face stays above the buttons. Near a wall the arm of the camera is short, and so is the correction.
         let length = (eye - head).size, near = smoothstep(length, 0.65, 2.82)
         let side = (trip?.mount ?? 0) * 0.21 * smoothstep(length, 0.6, 2.6)

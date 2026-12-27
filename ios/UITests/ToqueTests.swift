@@ -37,6 +37,7 @@ final class ToqueTests: XCTestCase {
             XCTAssert(tab.isSelected, page)
             // What the game keeps about the player can be read inside it.
             if page == "Ajustes" { XCTAssert(app.staticTexts["privacidade"].waitForExistence(timeout: 5)) }
+            if page == "Ajustes" { XCTAssert(app.descendants(matching: .any)["contato"].firstMatch.exists, "nobody to write to") }
         }
         app.buttons["Onde estou"].tap()
         app.descendants(matching: .any)["mapa"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
@@ -68,7 +69,8 @@ final class ToqueTests: XCTestCase {
     @MainActor func testMissingHeroIsAnErrorWithRetryAndNoSubstitute() throws {
         let app = XCUIApplication()
         app.launch()
-        let retry = app.buttons["Tentar novamente"], start = app.buttons["Começar"]
+        // With a saved game the first page says something else.
+        let retry = app.buttons["Tentar novamente"], start = app.buttons.matching(NSPredicate(format: "label IN %@", ["Começar", "Continuar", "Explorar a região"])).firstMatch
         let found = retry.waitForExistence(timeout: 90) || start.exists
         XCTAssert(found)
         try XCTSkipIf(start.exists, "this machine has the private hero")

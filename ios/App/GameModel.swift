@@ -72,7 +72,7 @@ struct WayState: Equatable {
 }
 
 /// Launch arguments used by the workflow and for measuring. None of them changes what is saved in a normal launch.
-/// The build of the store hears none of them.
+/// The build of the store hears none of them, nor does the one for TestFlight.
 struct Diagnostics {
     #if LOJA
     private static let arguments: [String] = []
@@ -126,6 +126,12 @@ struct Diagnostics {
         return bits.isEmpty ? nil : (bits[0], bits.count > 1 ? Double(bits[1]) ?? 2 : 2)
     } : nil
     static let measures = arguments.contains("-medir")
+    /// The line of measures is for testing. The build of the App Store has neither the switch nor the line, also where TestFlight left it on.
+    #if LOJA && !TESTE
+    static let offersMeasures = false
+    #else
+    static let offersMeasures = true
+    #endif
     /// `-qualidade 0…3` forces a level.
     static let tier: QualityTier? = arguments.firstIndex(of: "-qualidade")
         .flatMap { arguments.indices.contains($0 + 1) ? Int(arguments[$0 + 1]) : nil }
@@ -156,6 +162,10 @@ private enum Preferences {
     static var dayPasses: Bool {
         get { store?.object(forKey: "gta:ios:dia") as? Bool ?? (!Diagnostics.isActive || Diagnostics.hour != nil) }
         set { store?.set(newValue, forKey: "gta:ios:dia") }
+    }
+    static var measures: Bool {
+        get { Diagnostics.offersMeasures && store?.bool(forKey: "gta:ios:medidas") ?? false }
+        set { store?.set(newValue, forKey: "gta:ios:medidas") }
     }
     static var quality: Int {
         get { store?.object(forKey: "gta:ios:qualidade") as? Int ?? -1 }
@@ -209,6 +219,15 @@ final class GameModel: Thumbs {
     private(set) var bibleNotice = ""
     private(set) var joltNotice = ""
     var reading: BibleReading? { game?.story?.reading }
+    /// Whoever listens or looks round without touching keeps the screen lit. Behind the menu the phone may go to sleep.
+    var staysAwake: Bool { temple != nil || stage == .loading || (stage == .playing && !menuOpen) }
+    /// The line of measures at the foot of the screen, for whoever tests on a phone.
+    var showsMeasures = Preferences.measures { didSet { Preferences.measures = showsMeasures } }
+    static var tellsMeasures: Bool { Diagnostics.measures || Preferences.measures }
+    /// Seconds from the opening until the start card.
+    @ObservationIgnored private var opening = 0.0
+    /// Since when something else covers the screen: a call, the control centre, another app.
+    @ObservationIgnored private var away: Date?
     var soundOn = Preferences.sound { didSet { Preferences.sound = soundOn; sound?.scene.muted = !soundOn } }
     var sensitivity = Preferences.sensitivity { didSet { Preferences.sensitivity = sensitivity; game?.sensitivity = sensitivity } }
     /// -1 lets the device decide.
@@ -244,6 +263,7 @@ final class GameModel: Thumbs {
         let habitats: [NatureEmitter]
         let bibleNotice, joltNotice: String
         let templePassage: TempleData
+        let papers: MapPapers
     }
     private static var now: Double { (Date().timeIntervalSince1970 * 1000).rounded() }
 
@@ -252,6 +272,7 @@ final class GameModel: Thumbs {
 
     func load() async {
         stage = .loading
+        let start = Date()
         var save = store.load(now: Self.now)
         if let place = Diagnostics.place, !Diagnostics.entersTemple {
             save.current = SavedPlace(episode: "mc-pescadores", mission: Diagnostics.mission, pos: place.pos, heading: place.heading)
@@ -294,7 +315,7 @@ final class GameModel: Thumbs {
                 return try Loaded(game: game, assets: assets, writable: writable, habitats: scenery.habitats,
                                   bibleNotice: decoder.decode(Notices.self, from: Resource.data("attribution.json")).blivre,
                                   joltNotice: String(decoding: Resource.data("LICENSE-Jolt.txt"), as: UTF8.self),
-                                  templePassage: decoder.decode(TempleData.self, from: Resource.data("templo.json")))
+                                  templePassage: decoder.decode(TempleData.self, from: Resource.data("templo.json")), papers: MapPapers(world))
             }.value
             game = loaded.game
             assets = loaded.assets
@@ -308,12 +329,13 @@ final class GameModel: Thumbs {
             loaded.game.sensitivity = sensitivity
             loaded.game.home.isFixed = !dayPasses
             if Diagnostics.weather == nil, let weather = Weather(rawValue: weather) { loaded.game.climate.held = weather }
-            sheet = MapSheet(loaded.game)
+            sheet = MapSheet(loaded.game, loaded.papers)
             let speaker = SoundOutput(habitats: loaded.habitats)
             speaker.scene.muted = !soundOn
             // Where the grass stands high, the steps sound like grass.
             speaker.scene.meadow = loaded.assets.meadow
             sound = speaker
+            opening = Date().timeIntervalSince(start)
             stage = .start
             if Diagnostics.entersTemple { enterTemple() } else if Diagnostics.isActive { if Diagnostics.visits || Diagnostics.episode != nil { visit(resume: false) } else { begin() } }
             if let e = Diagnostics.episode { loaded.game.rehearse(e.id, step: e.step, moves: Diagnostics.place == nil) }
@@ -419,7 +441,7 @@ final class GameModel: Thumbs {
     /// The renderer asks for one frame at a time, on the main thread.
     func frame(_ dt: Double, aspect: Double) -> FrameState? {
         // The menu covers the screen: nothing is drawn behind it.
-        guard !menuOpen, let game, let objects = game.objects, let people = game.people else { return nil }
+        guard !menuOpen, away == nil, let game, let objects = game.objects, let people = game.people else { return nil }
         if stage == .playing || game.missions.phase == .intro {
             if Diagnostics.walksRoute { followRoute(game) }
             if used < Diagnostics.uses.count, release == nil, game.time > 1 + Double(used) * 0.8 { pressWanted(game) }
@@ -451,7 +473,7 @@ final class GameModel: Thumbs {
         let grace: (at: Point3, strength: Double)? = game.care.isActive ? (game.care.glowAt, game.care.glow) : nil
         return FrameState(camera: film?(game) ?? own, time: game.time,
                           hero: .init(position: Point3(x: game.hero.pos.x, y: game.motion.y, z: game.hero.pos.z), heading: game.hero.heading, walkTime: game.walkTime,
-                                      walkWeight: game.walkWeight, joints: game.joints, folds: game.folds),
+                                      walkWeight: game.walkWeight, joints: game.joints, folds: game.folds, seen: game.heroSeen),
                           doors: doors, rings: game.contacts.rings, objects: objects, people: people,
                           light: game.light.under(game.climate.air), air: game.climate.air, roof: game.world.physics.shelter(at: game.hero.pos), isCovered: game.world.physics.isRoofed(game.hero.pos, feet: game.motion.y), life: game.life, work: game.handwork, net: net(of: game), boats: game.boats, shore: game.shore, crew: game.neighbours?.crew,
                           animals: game.animals?.figures.pictures ?? [], friends: game.calling?.present ?? [],
@@ -657,7 +679,10 @@ final class GameModel: Thumbs {
     func renderer(in view: MTKView) throws -> AnyObject {
         guard let assets else { throw LoadError("Cafarnaum ainda não abriu.") }
         let renderer = try Renderer(view: view, assets: assets) { [weak self] dt, aspect in self?.frame(dt, aspect: aspect) }
-        renderer.screen.report { [weak self] in self?.measure = $0 }
+        renderer.screen.report { [weak self] in
+            guard let self else { return }
+            measure = Self.tellsMeasures ? $0 + String(format: " · abriu em %.0f s", opening) : ""
+        }
         return renderer
     }
 
@@ -809,14 +834,25 @@ final class GameModel: Thumbs {
         game?.objects?.hands.cancelPress()
     }
 
+    /// The world stands still from here on. iOS tells it twice when he goes to another app.
     func leaving() {
+        if away == nil { away = Date() }
         letGo()
         temple?.letGo()
+        temple?.isAway = true
         sound?.stop()
         writeSave()
     }
 
-    func returning() { if stage == .playing || temple != nil { sound?.start() } }
+    /// After a glance at something else the game goes on. After longer it waits behind the menu until his thumbs are back.
+    func returning() {
+        let gone = away.map { -$0.timeIntervalSinceNow } ?? 0
+        away = nil
+        temple?.isAway = false
+        guard stage == .playing || temple != nil else { return }
+        sound?.start()
+        if gone > 5, temple == nil { openMenu(.journey) }
+    }
 
     /// A mission of the open world was lived to the end. That belongs to the save, as in the first passage.
     private func keepLived(_ game: GameSimulation) {

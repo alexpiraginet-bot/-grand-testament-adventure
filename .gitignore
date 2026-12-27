@@ -24,3 +24,7 @@ export/
 *.gltf
 .claude.local/
 .vercel/
+
+# Xcode on the Mac
+ios/build/
+/build/

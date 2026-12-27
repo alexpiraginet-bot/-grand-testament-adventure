@@ -39,8 +39,10 @@ extension GameSimulation {
         let before = hero.pos, turned = hero.heading, bond = animals?.bond
         var drive = Drive()
         if missions.phase != .intro {
-            drive.x = sin(yaw) * input.moveY + cos(yaw) * input.moveX
-            drive.z = -cos(yaw) * input.moveY + sin(yaw) * input.moveX
+            // The stick goes by the picture, also where the camera has stepped aside.
+            let sight = yaw + detour.aside.x
+            drive.x = sin(sight) * input.moveY + cos(sight) * input.moveX
+            drive.z = -cos(sight) * input.moveY + sin(sight) * input.moveX
             drive.run = input.run
         }
         drive.jump = jump
@@ -78,6 +80,7 @@ extension GameSimulation {
             follow(visit.facing, dt)
         } else {
             drive.hasWeight = hasWeight && drive.walkSpeed == nil
+            round(&drive, dt)
             pilot(dt, rest.guide(hero, motion, drive, dt))
             press(dt, drive, from: before)
             bond?.releaseTurn(hero, from: turned, dt)
@@ -99,6 +102,15 @@ extension GameSimulation {
             if distance(goal, hero.pos) > 0.1 { hero.heading += turnBetween(hero.heading, heading(from: hero.pos, to: goal)) * min(1, dt * 7) }
         }
         if let heading = skipping.heading, pace < 0.16, motion.standing { hero.heading += turnBetween(hero.heading, heading) * (1 - exp(-14 * dt)) }
+    }
+
+    private func round(_ drive: inout Drive, _ dt: Double) {
+        guard motion.standing, !motion.wet, !motion.climbing, hasFreeHands, !isAboveStreet, !drive.jump, !rest.isActive else { rounding.reset(); return }
+        let physics = world.physics, y = motion.y, home = physics.home(at: hero.pos)?.id
+        let edge: (Double, Double) -> Bool = { [world] in !world.terrain.inside($0, $1, margin: Self.margin) || physics.home(at: Vec2($0, $1))?.id != home }
+        if let way = rounding.steer(Vec2(drive.x, drive.z), went: pace * dt, dt, from: hero.pos, walk: { p, v, far in
+            physics.moveBody(p, dx: v.x * far, dz: v.z * far, feetY: y, grounded: true, other: edge)
+        }) { (drive.x, drive.z) = (way.x, way.z) }
     }
 
     /// Nobody holds him between a wall and a shoulder: whoever stands there gives way.

@@ -1,6 +1,18 @@
 import GTACore
 import SwiftUI
 
+/// The painted papers of the map. They take the processor a while, so they are made while the game loads.
+struct MapPapers: Sendable {
+    let relief, wider: (side: Int, rgba: [UInt8])?
+    let paper: ReliefMap
+
+    init(_ world: Cafarnaum) {
+        relief = world.terrain.region?.picture()
+        wider = world.terrain.wider?.picture()
+        paper = ReliefMap(world.terrain, lanes: world.galilee?.lanes ?? [])
+    }
+}
+
 /// What does not change on the map, prepared once.
 @MainActor
 struct MapSheet {
@@ -19,14 +31,14 @@ struct MapSheet {
     /// Mountains, valleys and rivers around the region.
     let landNames: [MapName]
 
-    init(_ game: GameSimulation) {
+    init(_ game: GameSimulation, _ papers: MapPapers) {
         let world = game.world
         size = world.terrain.meta.size
         extent = world.terrain.extent
-        let lanes = world.galilee?.lanes ?? [], drawn = ReliefMap(world.terrain, lanes: lanes)
-        relief = world.terrain.region.flatMap { let p = $0.picture(); return Self.image(p.rgba, p.side) }
-        wider = world.terrain.wider.flatMap { let p = $0.picture(); return Self.image(p.rgba, p.side) }
-        paper = Self.image(drawn.rgba, drawn.side)
+        let lanes = world.galilee?.lanes ?? []
+        relief = papers.relief.flatMap { Self.image($0.rgba, $0.side) }
+        wider = papers.wider.flatMap { Self.image($0.rgba, $0.side) }
+        paper = Self.image(papers.paper.rgba, papers.paper.side)
         landNames = world.galilee?.landNames ?? []
         roads = lanes.flatMap { lane in
             stride(from: 0, to: lane.points.count - 1, by: 24).map { i in
