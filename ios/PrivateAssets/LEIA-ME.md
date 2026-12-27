@@ -8,4 +8,4 @@ A pasta entra inteira no aplicativo: só podem estar aqui os arquivos listados e
 
 Traga o herói para cá com `node ios/tools/importar-corpo.mjs`, os animais com `importar-animais.mjs`, os quatro discípulos com
 `importar-discipulos.mjs` e os moradores novos com `importar-pessoas.mjs`. Quem não estiver aqui fica ausente do jogo, sem substituto. Cada script confere bytes e SHA-256
-com a sua lista pública antes de copiar. Sem o arquivo, o app mostra o erro e "Tentar novamente".
+com a sua lista pública antes de copiar. `node ios/tools/gerar-projeto.mjs --modelos` diz o que falta, sobra ou é de outra versão. Sem o herói, o app não abre e diz qual arquivo faltou.

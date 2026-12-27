@@ -218,8 +218,10 @@ enum Resource {
     /// The private hero, checked against a public list. No file means no hero, never another body. Who builds the app brings it with
     /// ios/tools/importar-corpo.mjs.
     static func hero(_ tier: QualityTier) throws -> Data {
-        guard let own = try reviewed("corpos.json")(tier == .maximo ? "jesus-4096.glb" : tier == .essencial ? "jesus-medio.glb" : "jesus.glb")
-        else { throw LoadError("Não foi possível carregar o personagem principal. Feche o jogo e abra de novo. Se continuar, reinicie o iPhone ou veja se há uma atualização do jogo.") }
+        let file = tier == .maximo ? "jesus-4096.glb" : tier == .essencial ? "jesus-medio.glb" : "jesus.glb"
+        // The phone is not at fault, and opening again brings no file. Each kind of phone needs another one, so the name helps who built the app.
+        guard let own = try reviewed("corpos.json")(file)
+        else { throw LoadError("O personagem principal não veio inteiro nesta instalação (\(file)). Abrir de novo não resolve: instale o jogo outra vez, por cima deste, sem apagar. Assim o seu progresso fica.") }
         return own
     }
 
@@ -243,7 +245,11 @@ enum Resource {
     /// The private people of the streets. One comes with all the reviewed files or not at all, and the ten of the web version are always there.
     static func laterPeople() -> [PersonSpec] {
         guard let list = try? JSONDecoder().decode([PersonSpec].self, from: data("pessoas.json")) else { return [] }
-        return list.filter { $0.files.allSatisfy { f in (try? data(f.url)).map { $0.count == f.bytes && hash($0) == f.sha256 } ?? false } }
+        return list.filter {
+            let wrong = $0.files.first { f in (try? data(f.url)).map { $0.count != f.bytes || hash($0) != f.sha256 } ?? true }
+            if let wrong { print("Modelo fora do jogo: \(wrong.url)") }
+            return wrong == nil
+        }
     }
 
     private static func hash(_ bytes: Data) -> String { SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined() }
@@ -253,7 +259,7 @@ enum Resource {
         struct Asset: Decodable { let bytes: Int, sha256: String }
         let expected = try JSONDecoder().decode([String: Asset].self, from: data(list))
         return { file in
-            guard let own = expected[file], let bytes = try? data("PrivateAssets/" + file), bytes.count == own.bytes, hash(bytes) == own.sha256 else { return nil }
+            guard let own = expected[file], let bytes = try? data("PrivateAssets/" + file), bytes.count == own.bytes, hash(bytes) == own.sha256 else { print("Modelo fora do jogo: \(file)"); return nil }
             return bytes
         }
     }
