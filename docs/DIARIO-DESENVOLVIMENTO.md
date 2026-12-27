@@ -2465,3 +2465,49 @@ Com o sim de Alex, o identificador `app.grandtestament.adventure` foi registrado
 **Tentativa que falhou:** a primeira câmera subia e olhava para baixo, ou ia para o lado com o mesmo peso. Girando em volta dele no vão, ele ainda sumia em 92 de 180 quadros. Medir o espaço real em cada direção mostrou que subir quase nunca ajuda ali. O teste da tela inicial também nasceu errado: um parâmetro sem nome trocou o passo de tempo por "empurrar para a frente", e os 54 s viravam 9 s.
 
 **Limites:** ainda não compilado no Xcode. Empurrando sempre reto, sem virar, ele ainda para em paredes compridas de casas mais adiante na rua. O galho grosso da árvore do vão pode cobrir a cabeça dele. Os dois textos da pasta privada (`LEIA-ME.md` e `.gitignore`) continuam indo dentro do app; não mudam nada no jogo. Horas e tokens: sem medição.
+
+## 27/12/2026 · iPhone em Swift: andar como gente, parte 6, partir, parar e virar (Claude, ramo `claude/ios-movimento`)
+
+**O defeito.** Ao virar andando, Jesus ficava com os dois pés no ar em cerca de dois terços das curvas medidas, até 18 imagens seguidas (0,3 s). Isso é correr, não andar. Na mesma curva ele tombava até 15° para o lado e 9° para a frente, e ao virar parado girava sobre as duas solas.
+
+**O que mudou:**
+
+- **Curva andando:** a troca de gravação só acontece quando os dois trechos têm o mesmo pé no chão, e o pé de trás só sai depois que o da frente pousou.
+- **Partir e parar:** vêm de gravações de quem estava parado e andou, e de quem andava e parou. O peso passa para uma perna antes de o primeiro pé sair, e a parada termina com o último meio passo gravado.
+- **Virar parado:** passos pequenos embaixo do corpo. Um pé fica imóvel enquanto o outro dá a volta e para exatamente na direção do olhar.
+- **Quem conduz a volta:** primeiro os olhos e a cabeça, depois o peito, por último o quadril.
+- **Postura:** ele fica ereto na curva, andando e correndo.
+- **Pousar de um salto correndo:** ele continua a corrida. Antes, por uma imagem, voltava à pose de descanso e recomeçava como quem parte do repouso, a 4,6 m/s.
+- **Corrida sem tranco:** o pé de trás solta o chão na mesma imagem em que a perna deixa de alcançá-lo. Antes ficava preso por mais uma imagem e puxava o quadril 4 cm para baixo de uma vez.
+- **Braço esquerdo sob o manto:** na corrida e no pouso fica menos para trás quando o cotovelo está junto do corpo, para a túnica não atravessar o manto.
+
+**Números, medidos no corpo já posado, em 14 curvas andando e 8 repetições de cada:**
+
+| Medida | Antes | Agora |
+| --- | --- | --- |
+| Imagens com os dois pés no ar, andando | até 18 seguidas | 0 |
+| Inclinação para a frente na curva, andando | até 9° | até 3,05° |
+| Inclinação para o lado na curva, andando | até 15° | até 3,5° no pico, 3° mantida |
+| Inclinação para a frente na curva, correndo a 4,6 m/s | sem medição | até 4,9° |
+| Escorregão do pé apoiado por passo, em linha reta | limite 1,5 cm | até 0,40 cm nele e 0,86 cm nos outros |
+| Virar 45°, 90° e 180° parado | giro sobre as duas solas | 2, 3 e 4 passos, sola imóvel |
+| Olhos, peito e quadril numa volta de 90° | juntos | 0,18 s, 0,25 s e 0,29 s |
+| Quadril abaixo da altura em pé, correndo 20 s (limite 10 cm) | 10,7 cm | 9,1 cm |
+| Túnica que atravessa o manto na corrida (limite 5 cm²) | 15,7 cm² | 1,9 cm² |
+| Túnica que atravessa o manto no salto sobre a pedra | 21,1 cm² | 1,9 cm² |
+
+As três últimas linhas são de defeitos achados já nesta parte, ao juntar com `claude/ios-missoes` e rodar a suíte inteira: não comparam com a versão anterior publicada.
+
+**Tentativas rejeitadas:** para a túnica, inclinar mais o tronco na corrida (12,2 cm²), abrir o braço para o lado (44,8 cm²) e limitar o giro dos ombros (15,5 cm²). Uma regra que segurava a sola pela bola do pé nas curvas saiu do código: com e sem ela os números eram os mesmos.
+
+**Como verifiquei:** suíte inteira depois da junção com `c344076`, no commit `168dab3`: 699 testes aprovados, nenhuma falha. Antes disso ela acusou três falhas, corrigidas nesta parte. As regras novas foram retiradas uma a uma e o teste correspondente falhou em cada caso. O teste do escorregão agora mede a sola sob a bola do pé: a junta dos dedos rola 1,8 cm para a frente quando o pé passa por cima deles, e a sola não sai do lugar. Dois testes mudaram de medida. O balanço do quadril agora é medido dentro de cada passada, com mediana de 4 a 6 cm e máximo de 7,5 cm: antes somava o passo mais largo para cada lado, mesmo com 13 s entre eles. O dos discípulos aceita a partida gravada, que não existia. Os dois foram vistos falhando com o defeito de volta. Filmes na prévia deste PC com a câmera do jogo e de lado, vistos a 12 imagens por segundo, ao lado do vídeo de Alex no andar e na parada. O vídeo dele não tem volta parada nem meia-volta.
+
+**O que ainda não está bom:**
+
+- Ao parar, a mão esquerda ainda vai bem para a frente, de palma aberta, por cerca de 0,3 s. Parece um gesto.
+- Virar parado usa passos calculados, não gravados: não há gravação disso no material que temos.
+- Ao lado do vídeo de Alex, os braços dele balançam mais longe do corpo, e o calcanhar aparece por baixo da barra atrás. No jogo a barra cobre o pé.
+- Nas voltas mais fechadas o joelho ainda acelera de repente numa ou noutra passada, dentro do limite do teste.
+- A curva correndo e o salto sobre a pedra foram medidos, não filmados.
+
+**Em iPhone físico:** sem medição. Horas e tokens: sem medição.
