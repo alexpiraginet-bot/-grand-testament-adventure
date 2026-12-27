@@ -15,7 +15,8 @@ Serve para testar no próprio aparelho. Para mandar a outras pessoas, use o [Tes
 
 ## No Mac
 
-Primeiro instale o Xcode, **abra uma vez** e aceite os termos dele. Só depois abra o Terminal e cole, linha por linha:
+Primeiro instale o Xcode, **abra uma vez** e aceite os termos dele. Se ele perguntar o que baixar, marque *iOS*: são vários GB. (Mais tarde isso fica em
+*Xcode › Settings › Components › iOS*.) O Xcode precisa ser tão novo quanto o iOS do aparelho: se o iPhone estiver mais novo, atualize o Xcode antes. Só depois abra o Terminal e cole, linha por linha:
 
 ```sh
 git clone https://github.com/alexpiraginet-bot/-grand-testament-adventure.git grand-testament

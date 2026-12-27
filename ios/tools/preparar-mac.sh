@@ -38,6 +38,12 @@ command -v node > /dev/null || falta "o Node 24, de nodejs.org"
 echo "== Modelos privados"
 node ios/tools/gerar-projeto.mjs --modelos || falta "a pasta ios/PrivateAssets certa. Copie de novo a pasta inteira do PC de Alex, no lugar desta (o guia diz qual é). Sem ela o jogo não abre, ou abre sem gente."
 xcrun metal --version > /dev/null 2>&1 || xcodebuild -downloadComponent MetalToolchain
+# O Xcode baixa a plataforma do iPhone à parte. Sem ela o botão de tocar não compila, e só a lista de destinos conta isso: o SDK aparece mesmo assim.
+destinos=$(xcodebuild -project "$projeto" -scheme GrandTestament -showdestinations 2>&1 || true)
+case "$destinos" in *"is not installed"*)
+  echo "== Plataforma iOS do Xcode (vários GB, só na primeira vez)"
+  xcodebuild -downloadPlatform iOS || falta "a plataforma iOS. No Xcode: Settings, Components, iOS, Get." ;;
+esac
 echo "== Cenários (alguns minutos na primeira vez)"
 [ -d node_modules ] || npm ci --ignore-scripts --no-audit --no-fund
 for a in cenario galileia templo; do [ -s "ios/Assets/$a.bin" ] || node "ios/tools/assar-$a.mjs"; done
