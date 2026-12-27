@@ -74,7 +74,7 @@ extension GameSimulation {
         }
         let since = time - boomedAt, isNew = missions.phase == .intro || since < 0 || since > 0.5
         if missions.phase == .intro || afloat > 0.05 || trip?.isActive == true || rest.isActive { detour.reset() } else {
-            detour.update(isNew ? 0 : since, snaps: isNew, arm: { (reach($0) - head).size }) {
+            detour.update(isNew ? 0 : since, snaps: isNew, isTurning: lookIdle < 0.25, isMoving: hypot(motion.vx, motion.vz) > 0.6, arm: { (reach($0) - head).size }) {
                 let far = Point3(x: head.x + sin(turn) * 5, y: head.y - 0.5, z: head.z - cos(turn) * 5)
                 return physics.cameraRay(head, far, radius: 0.1) * 5
             }

@@ -2430,3 +2430,24 @@ Com o sim de Alex, o identificador `app.grandtestament.adventure` foi registrado
 **Tentativa que falhou:** a primeira câmera subia e olhava para baixo, ou ia para o lado com o mesmo peso. Girando em volta dele no vão, ele ainda sumia em 92 de 180 quadros. Medir o espaço real em cada direção mostrou que subir quase nunca ajuda ali. O teste da tela inicial também nasceu errado: um parâmetro sem nome trocou o passo de tempo por "empurrar para a frente", e os 54 s viravam 9 s.
 
 **Limites:** ainda não compilado no Xcode. Empurrando sempre reto, sem virar, ele ainda para em paredes compridas de casas mais adiante na rua. O galho grosso da árvore do vão pode cobrir a cabeça dele. Os dois textos da pasta privada (`LEIA-ME.md` e `.gitignore`) continuam indo dentro do app; não mudam nada no jogo. Horas e tokens: sem medição.
+
+### 27/12/2026 · A praia que acabava 200 m antes do lago
+
+**O que a sessão do Mac relatou do `25e4d80`:** compilou com 0 erros e, no simulador, "Começar do zero" segue pela rua sem parar a 287 m. "Continuar" de um canto mostra Jesus inteiro. Dos 4 testes de toque, 3 passaram e o do herói ausente foi pulado. Dois pontos novos:
+
+1. "Desça até a praia" foi dada por cumprida dentro da vila, a uns 200 m do lago, e o jogo passou para "Chame Simão e André".
+2. Num muro mais adiante, depois de girar a câmera, ele não aparecia na imagem, nem 3 s depois.
+
+**A causa do primeiro:** a regra, trazida do jogo original, aceita chegar a 18 m do ponto marcado ou pisar em chão com menos de 0,6 m de altura. Um leito seco de riacho corta a vila perto de (-2, 132), e o fundo dele tem 0,2 m. O original (`src/missions.ts`) tem a mesma regra e não foi alterado.
+
+**O que mudou:**
+
+- **Praia:** chão baixo só conta com o lago a 45 m ou menos. Quem chega à margem longe do ponto marcado continua cumprindo a missão.
+- **Câmera com a rua aberta à frente:** se ele fica fora da imagem por 0,7 s e o jogador não está girando a câmera, ela vai para o lado até mostrá-lo. Antes isso só acontecia com parede dos dois lados. Andando, ela não começa um desvio grande.
+- **Aviso do Xcode:** saiu a variável sem uso que ele apontou.
+
+**Como verifiquei:** suíte inteira com 676 testes aprovados e nenhuma falha, e tipos conferidos nas três versões do app. Os dois testes novos falham sem as correções. Parado junto a paredes, em 8 lugares e 24 direções, ele fica fora da imagem em 5 de 192 casos, todos no vão entre o tronco e a parede.
+
+**Tentativa que falhou:** deixar a câmera se desviar também com ele andando. O analógico segue a imagem, e num dos casos ela girou 10 rad em 14 s.
+
+**Limites:** ainda não compilado no Xcode. Objetos na frente da câmera (degrau, tronco, jarro) podem cobrir parte da tela. Horas e tokens: sem medição.

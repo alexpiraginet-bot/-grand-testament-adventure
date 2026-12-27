@@ -328,7 +328,7 @@ public final class GameSimulation {
         let progress = save.progress(world.episode.id)
         let resumed = progress.missionsDone > 0 && progress.missionsDone < world.episode.missoes.count
         if resumed { missions = MissionState(restoring: world.episode, goals: world.goals, missionsDone: progress.missionsDone) }
-        let start = WorldMeta.point(world.terrain.meta.points.start), beach = WorldMeta.point(world.terrain.meta.points.beach)
+        let start = WorldMeta.point(world.terrain.meta.points.start)
         hero.pos = start
         hero.heading = Self.firstLook(world, from: start)
         if let place = save.current, place.episode == world.episode.id, place.mission == missions.mission, resumed || place.mission == 0,
@@ -491,6 +491,14 @@ public final class GameSimulation {
     }
 
     /// A finished episode starts again; its record stays.
+    /// Low ground is the beach only with the lake beside it. The bed of the dry stream in the town lies as low, two hundred metres before.
+    func isShore(_ p: Vec2) -> Bool {
+        world.terrain.heightAt(p) > 0.6 || (0..<16).contains {
+            let a = Double($0) * .pi / 8
+            return world.terrain.heightAt(p.x + cos(a) * 45, p.z + sin(a) * 45) < 0
+        }
+    }
+
     /// Whoever begins, for the first time or again, looks down the street that leads to the first place. Straight towards it stands a house.
     static func firstLook(_ world: Cafarnaum, from start: Vec2) -> Double {
         let goal = world.goals.first?.at ?? WorldMeta.point(world.terrain.meta.points.beach)
@@ -576,7 +584,7 @@ public final class GameSimulation {
         // Decide on this frame's position, as the prompt is painted from the previous one.
         let call = input.action && playing ? use(availableTarget(), input, now: now) : false
         let events = missions.step(world.episode, world.goals, pos: hero.pos,
-                                   groundHeight: world.terrain.heightAt(hero.pos), action: call, dt: dt)
+                                   groundHeight: isShore(hero.pos) ? world.terrain.heightAt(hero.pos) : .infinity, action: call, dt: dt)
         for event in events {
             if case .missionDone(let k) = event {
                 save = save.recording(world.episode.id, mission: k, total: world.episode.missoes.count, now: now)
