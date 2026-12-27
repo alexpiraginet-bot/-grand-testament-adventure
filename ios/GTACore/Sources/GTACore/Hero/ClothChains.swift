@@ -1,7 +1,8 @@
 // The hanging parts of a figure: skirt, free end of the mantle, sleeves and hair. Each is a chain of joints `cloth_…` or
 // `hair_…` that the character workshop put below the old skeleton. They are the last layer: they read where the body is
 // after all the others, and lag, swing and lie on his legs. The same frames give the same cloth on every machine.
-// Models whose robe is a grid of joints get woven cloth for skirt and mantle instead (`ClothSheet`); sleeves and hair stay here.
+// Models whose robe is a grid of joints get woven cloth for skirt and mantle instead (`ClothSheet`), and wide sleeves that hang
+// from the arm (`SleeveCloth`); hair stays here.
 import Foundation
 
 public final class ClothChains {
@@ -21,7 +22,8 @@ public final class ClothChains {
     /// The place of the skirt on which the end of a piece of the mantle lies: between two chains, that far down one link of each, and the step from there to the end.
     private struct Bed { var a = -1, b = -1, ta = 0.0, tb = 0.0, share = 1.0, step = Triple() }
     /// How a piece hangs. `stiffness` pulls it back to its shape, `drag` ties it to the air.
-    private struct Feel { let stiffness, drag, weight: Double, touchesLegs: Bool, thickness: Double }
+    /// `calm` slows it against the body instead of against the air: long hair swings late, but not for long, and he may run.
+    private struct Feel { let stiffness, drag, weight: Double, touchesLegs: Bool, thickness: Double; var calm = 0.0 }
     /// A leg as the bind pose has it, in the axes of the hips. The heel is a step from the ankle, in the axes of the foot.
     private struct Leg { let hip, knee, ankle: Joint, side: Double, hip0, knee0, thigh, shin, heel: Triple }
     private struct Capsule { var a = Triple(), b = Triple(), ra = 0.0, rb = 0.0, turn = Rotation3() }
@@ -36,6 +38,7 @@ public final class ClothChains {
         if name.hasPrefix("cloth_tunic") { return Feel(stiffness: 26, drag: 1.5, weight: 1, touchesLegs: true, thickness: 0.028) }
         if name.hasPrefix("cloth_mantle") { return Feel(stiffness: 34, drag: 1.2, weight: 1, touchesLegs: true, thickness: 0.05) }
         if name.hasPrefix("cloth_sleeve") { return Feel(stiffness: 90, drag: 5, weight: 0.35, touchesLegs: false, thickness: 0) }
+        if name.hasPrefix("hair_lock") { return Feel(stiffness: 120, drag: 0.55, weight: 0.3, touchesLegs: false, thickness: 0, calm: 14) }
         if name.hasPrefix("hair_") { return Feel(stiffness: 190, drag: 7, weight: 0.12, touchesLegs: false, thickness: 0) }
         return nil
     }
@@ -43,6 +46,7 @@ public final class ClothChains {
     static let step = 1.0 / 60
     /// Skirt and mantle as woven cloth, when the model has the joints for it.
     private let sheet: ClothSheet?
+    private let sleeves: SleeveCloth?
     private let rig: Rig, links: [Link], legs: [Leg], hips: Joint?, middle: Double, half: Double
     /// How much the cloth lies on raised thighs instead of hanging from the belt, 0…1.
     private var lap = 0.0
@@ -51,6 +55,10 @@ public final class ClothChains {
     private let guards: [Guard]
     private var outs: [Triple], oldOuts: [Triple]
     private let beds: [Bed]
+    /// Hair to the shoulders lies on neck, back and shoulders: for each of these rounds, how near the end and the middle of a link were made to it.
+    private struct Round { let from, to: Joint, radius: Double }
+    private let rounds: [Round], rooms: [Double]
+    private var roundsNow: [(a: Triple, b: Triple)] = []
     private var rest = 0.0, isFresh = true
     /// The way of the hips, as the cloth feels it.
     private var carriage = Carriage(), oldHips = Triple(), yaw = 0.0
@@ -59,12 +67,12 @@ public final class ClothChains {
     public init?(_ rig: Rig, bind: Rig) {
         guard rig.joints.count == bind.joints.count else { return nil }
         bind.root.refresh()
-        let woven = ClothSheet(rig, bind: bind)
+        let woven = ClothSheet(rig, bind: bind), wide = SleeveCloth(rig, bind: bind)
         let own = rig.joints.indices.filter {
             let name = rig.joints[$0].name
-            return Self.feel(name) != nil && !(woven != nil && (name.hasPrefix("cloth_tunic") || name.hasPrefix("cloth_mantle")))
+            return Self.feel(name) != nil && !(woven != nil && (name.hasPrefix("cloth_tunic") || name.hasPrefix("cloth_mantle"))) && !(wide != nil && name.hasPrefix("cloth_sleeve"))
         }
-        guard !own.isEmpty || woven != nil else { return nil }
+        guard !own.isEmpty || woven != nil || wide != nil else { return nil }
         let level = bind["Hips"]?.world.turn.inverse ?? Rotation3(), floor = bind["Hips"]?.world.position ?? Triple()
         var made: [Link] = [], shown: [(Triple, Triple)] = [], place: [ObjectIdentifier: Int] = [:]
         func number(_ name: String) -> Int? {
@@ -118,7 +126,27 @@ public final class ClothChains {
             return Bed(a: a.link, b: b.link, ta: a.down, tb: b.down, share: share, step: level.turning(end - under))
         }
         self.rig = rig
+        let long = made.contains { $0.joint.name.hasPrefix("hair_lock") }
+        let trunk = [("Neck", "Head", 0.062), ("Spine2", "Neck", 0.105), ("LeftArm", "RightArm", 0.080)]
+        var around: [Round] = [], still0: [(a: Triple, b: Triple)] = []
+        if long {
+            for (f, t, r) in trunk {
+                guard let from = rig[f], let to = rig[t], let f0 = bind[f], let t0 = bind[t] else { continue }
+                around.append(Round(from: from, to: to, radius: r))
+                still0.append((f0.world.position, t0.world.position))
+            }
+        }
+        rounds = around
+        rooms = made.indices.flatMap { i -> [Double] in
+            zip(around, still0).flatMap { round, c -> [Double] in
+                [shown[i].1, shown[i].0.mixed(with: shown[i].1, 0.5)].map { p in
+                    let d = c.b - c.a, t = clamp((p - c.a).dot(d) / max(1e-9, d.dot(d)))
+                    return min(round.radius, (p - (c.a + d * t)).length - 0.004)
+                }
+            }
+        }
         sheet = woven
+        sleeves = wide
         links = made
         let base = bind["Hips"], unturn = base?.world.turn.inverse ?? Rotation3(), origin = base?.world.position ?? Triple()
         hips = rig["Hips"]
@@ -179,6 +207,7 @@ public final class ClothChains {
             }
         }
         for i in guards.indices { outs[i] = capsules[i / 4 % capsules.count].turn.turning(guards[i].out) }
+        roundsNow = rounds.map { ($0.from.world.position, $0.to.world.position) }
         measureLap()
         // Nobody turns so far within a frame: he was put there, and the robe with him.
         let facing = links.first?.carrier.world.turn ?? oldFacing
@@ -193,6 +222,7 @@ public final class ClothChains {
             states[i].anchor = l.above < 0 ? l.joint.world.position : Triple()
             if l.above < 0, states[i].anchor.distance(to: states[i].oldAnchor) > 0.9 { jumped = true }
         }
+        if sleeves?.look() == true { jumped = true }
         if jumped { settle() }
         rest = min(rest + max(0, dt), 6 * Self.step)
         let count = Int(rest / Self.step + 1e-9), place = hips?.world.position ?? Triple(), ahead = hips.map { Carriage.yaw($0.world.turn) } ?? 0
@@ -209,12 +239,14 @@ public final class ClothChains {
             for i in links.indices { (states[i].oldAnchor, states[i].oldGoal) = (states[i].anchor, states[i].goal) }
             for i in capsules.indices { oldCapsules[i] = capsules[i] }
             for i in outs.indices { oldOuts[i] = outs[i] }
+            sleeves?.keep()
         }
         // A frame shorter than a step still goes with the body: the cloth is shown there, and the next step finds the whole way.
         for i in links.indices { states[i].shift = links[i].above < 0 ? states[i].anchor - states[i].oldAnchor : states[links[i].above].shift }
         isFresh = false
         write()
         sheet?.update(dt, wind: Triple(wind))
+        sleeves?.write()
     }
 
     private func measureLap() {
@@ -253,6 +285,7 @@ public final class ClothChains {
         }
         for i in capsules.indices { oldCapsules[i] = capsules[i] }
             for i in outs.indices { oldOuts[i] = outs[i] }
+        sleeves?.settle()
         for _ in 0..<24 { advance(1, 1, Triple()) }
         for i in links.indices { states[i].before = states[i].end }
     }
@@ -266,10 +299,12 @@ public final class ClothChains {
             states[i].end = c + turn.turning(states[i].end - c)
             states[i].before = states[i].end - (g + turn.turning(v - g)) * h
         }
+        sleeves?.carry(push, turn, around: c, g, h)
     }
 
     private func advance(_ from: Double, _ to: Double, _ wind: Triple) {
         let h = Self.step, late = carriage.felt - carriage.way
+        sleeves?.advance(from, to, wind, late, h)
         for i in links.indices {
             let l = links[i], f = l.feel
             let a = l.above < 0 ? states[i].oldAnchor.mixed(with: states[i].anchor, to) : states[l.above].end
@@ -277,6 +312,12 @@ public final class ClothChains {
             let p = states[i].end, v = (p - states[i].before) / h
             var pull = (a + goal * l.length - p) * (f.stiffness + (f.touchesLegs ? 220 * lap : 0))
             pull += (wind - v - late) * f.drag
+            if f.calm > 0 {
+                // Against the place where it would hang now and hung a step ago: the way of the head, not of the world.
+                let b = l.above < 0 ? states[i].oldAnchor.mixed(with: states[i].anchor, from) : states[l.above].before
+                let old = states[i].oldGoal.mixed(with: states[i].goal, from).unit
+                pull += ((a + goal * l.length - b - old * l.length) / h - v) * f.calm
+            }
             pull.y -= 9.81 * f.weight
             var step = v * h + pull * (h * h)
             // Cloth does not outrun the body: at most 9 m/s.
@@ -313,6 +354,16 @@ public final class ClothChains {
                         let high = push(a.mixed(with: states[i].end, 0.5).mixed(with: b.mixed(with: states[l.beside].end, 0.5), 0.5), ca, cb, ra, rb, g + 3, to) * 2
                         states[i].end += low + high
                         states[l.beside].end += low + high
+                    }
+                }
+                if l.feel.calm > 0 {
+                    for k in roundsNow.indices {
+                        let c = roundsNow[k], d = c.b - c.a, g = (i * roundsNow.count + k) * 2
+                        for half in 0..<2 {
+                            let p = half == 0 ? states[i].end : a.mixed(with: states[i].end, 0.5)
+                            let q = p - (c.a + d * clamp((p - c.a).dot(d) / max(1e-9, d.dot(d)))), far = q.length, room = rooms[g + half]
+                            if far < room, far > 1e-6 { states[i].end += q * ((room - far) / far * (half == 0 ? 1 : 2)) }
+                        }
                     }
                 }
                 if beds[i].a >= 0 { states[i].end = states[i].end.mixed(with: place(beds[i], to), 0.6) }

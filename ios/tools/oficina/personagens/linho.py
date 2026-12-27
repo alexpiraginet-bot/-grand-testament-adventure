@@ -45,6 +45,12 @@ class Pictures:
         p = os.path.join(tempfile.mkdtemp(), 'out.webp'); h, w = a.shape[:2]; b = o.ImageBuf(o.ImageSpec(w, h, 3, o.UINT8)); b.set_pixels(o.ROI(0, w, 0, h, 0, 1, 0, 3), np.ascontiguousarray(a)); b.specmod().attribute('compression', f'webp:{quality}')
         if not b.write(p): raise SystemExit(b.geterror())
         d = open(p, 'rb').read(); os.remove(p); return d
+    def png(self, a):
+        """Without loss, for the steps in between."""
+        import OpenImageIO as o
+        p = os.path.join(tempfile.mkdtemp(), 'out.png'); h, w = a.shape[:2]; b = o.ImageBuf(o.ImageSpec(w, h, 3, o.UINT8)); b.set_pixels(o.ROI(0, w, 0, h, 0, 1, 0, 3), np.ascontiguousarray(a))
+        if not b.write(p): raise SystemExit(b.geterror())
+        d = open(p, 'rb').read(); os.remove(p); return d
 
 
 # ---- the form of the skirt
@@ -218,7 +224,7 @@ def scraps(P, F, use, least=60):
     size = np.bincount(p[H[:, 0]], minlength=len(p)); return use & (size[p[G[:, 0]]] < least)
 
 
-def sew(source, target, level, pictures):
+def sew(source, target, level, pictures, end='webp'):
     fig = figura.Figure(source); names = np.array([fig.name(j) for j in fig.skin]); rest = fig.rest(); P, N = fig.posed(rest); maps = [pictures.read(*fig.picture(k)) for k in ('colour', 'normal', 'orm')]; S = maps[0].shape[0]
     def classes():
         """Of each vertex the share of the mantle, of each face whether it is the old skirt, and the red ones."""
@@ -260,6 +266,7 @@ def sew(source, target, level, pictures):
     # The hem is turned in: the edge has the thickness of two cloths.
     turned = [(.0030, .000, .3), (.0045, .016, -1.)][:1 if level == 'longe' else 2]; edge = grid[-1]
     for inn, over, face in turned: p = edge - normal[-1] * inn; p[:, 1] = edge[:, 1] + over; grid = np.concatenate([grid, p[None]]); normal = np.concatenate([normal, figura.unit(normal[len(v) - 1] * face - np.array([0, .8 if face > 0 else 0, 0]))[None]])
+    grid[:, -1], normal[:, -1] = grid[:, 0], normal[:, 0]   # to the last bit: a hair's breadth between the two sides of the seam is a dotted line in the picture
     vv = np.concatenate([v, [v[-1] + e[1] for e in turned]]); vt = np.concatenate([v, [v[-1] + max(e[1], .002) for e in turned]]); rowsN = len(vv); index = np.arange(rowsN * (C + 1)).reshape(rowsN, C + 1); a, b, c, d = index[:-1, :-1], index[:-1, 1:], index[1:, :-1], index[1:, 1:]
     faces = np.concatenate([np.stack([a, c, b], -1).reshape(-1, 3), np.stack([b, c, d], -1).reshape(-1, 3)]); g = grid.reshape(-1, 3); s = np.cross(g[faces[:, 1]] - g[faces[:, 0]], g[faces[:, 2]] - g[faces[:, 0]]); n0 = normal.reshape(-1, 3)[faces].mean(1); wrong = ((s * n0).sum(1) < 0)[:len(faces)]
     if wrong.mean() > .5: faces = faces[:, ::-1]
@@ -305,7 +312,7 @@ def sew(source, target, level, pictures):
     UV2, copies = packed(UV1, F1); old_uv = mid[old & ~red & (tunic[F].min(1) > .5)]; tone = np.median(seen(old_uv), 0); orm = maps[2]; rough = float(np.median(orm[(old_uv[:, 1] * orm.shape[0]).astype(int), (old_uv[:, 0] * orm.shape[1]).astype(int), 1])); print('  cor', tone, 'aspereza', rough)
     strips = linen(skirt, tone, rough); out = []
     for m, strip, fill, quality in zip(maps, strips, (tone, (128, 128, 255), (255, rough, 0)), (95, 97, 92)):
-        s = m.shape[0]; m2 = moved(m, copies, fill); t = strips_to(strip, s, pictures); m2[s - t.shape[0]:] = t; out.append((pictures.webp(m2, quality), 'image/webp'))
+        s = m.shape[0]; m2 = moved(m, copies, fill); t = strips_to(strip, s, pictures); m2[s - t.shape[0]:] = t; out.append((pictures.webp(m2, quality) if end == 'webp' else pictures.png(m2), 'image/' + end))
     n1 = len(P1); info = figura.write(target, body, np.concatenate([P1, G]), np.concatenate([N1, GN]), np.concatenate([UV2, uv.reshape(-1, 2)]), np.concatenate([F1, faces + n1]), np.concatenate([J1, GJ.reshape(-1, 4)]), np.concatenate([W1, GW.reshape(-1, 4)]), out, extra=[(n, hips0, t, r) for n, t, r in extra], name='heroi')
     print(' ', os.path.basename(target), info)
 
@@ -316,4 +323,4 @@ def strips_to(strip, side, pictures):
 
 
 if __name__ == '__main__':
-    a = argparse.ArgumentParser(); a.add_argument('entrada'); a.add_argument('saida'); a.add_argument('nivel', choices=list(SIZE)); o = a.parse_args(); sew(o.entrada, o.saida, o.nivel, Pictures())
+    a = argparse.ArgumentParser(); a.add_argument('entrada'); a.add_argument('saida'); a.add_argument('nivel', choices=list(SIZE)); a.add_argument('--mapas', default='webp', choices=('webp', 'png')); o = a.parse_args(); sew(o.entrada, o.saida, o.nivel, Pictures(), o.mapas)

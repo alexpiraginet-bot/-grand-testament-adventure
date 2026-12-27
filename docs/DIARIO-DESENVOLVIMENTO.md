@@ -2135,6 +2135,7 @@ no simulador; app para iPhone montado sem assinatura, 165 MB sem os personagens 
 
 **Limites:** o simulador público roda sem Jesus e sem os quatro, que são privados. Em iPhone físico, **sem medição**: ninguém instalou o jogo num aparelho ainda. Horas e tokens: **sem medição**.
 
+
 ## 24/12/2026 · iPhone em Swift: andar como gente, parte 1, gravações contínuas no lugar da passada média (Claude, ramo `claude/ios-movimento`)
 
 **Por quê:** Alex reprovou três vezes o andar e o correr ("não tá muito natural"). A referência é um vídeo dele, de 22 segundos. A causa estava no código: as gravações viravam uma
@@ -2178,6 +2179,59 @@ difere do seguinte em 2,6 a 4 graus. A procura custa 0,001 ms por quadro neste P
 
 **O que ainda não está bom:** o andar segue mais contido que o do vídeo, e o manto ao vento esconde parte do movimento dos ombros. A corrida ainda é a construída. Começar, parar e virar ainda não têm
 gravação própria. O povo da rua continua com a passada média. Em iPhone físico: sem medição. Horas e tokens: sem medição.
+
+## 24/12/2026, 14h00 · iPhone em Swift: nova versão estável `2d48795`, aprovada no Mac do GitHub (Claude, ramo `claude/ios-nativo-swift-250a68`)
+
+**Resultado:** execução 51624494262, concluída com sucesso (Xcode 26.6): 122 classes, 591 testes aprovados, nenhum reprovado, 71 pulados, quase todos por falta dos corpos privados; 4 testes de toque aprovados
+no simulador; app para iPhone montado sem assinatura, 165 MB sem os personagens privados. Substitui `a529ffb` como versão estável.
+
+**Tentativas antes dela, as duas por defeito nos testes e não no jogo:**
+
+- `f5e94a1`: o teste novo do canto da banca exigia o corpo privado do André e falharia sem a pasta privada. Visto na cópia limpa neste PC; agora é pulado quando o corpo não existe.
+- `8052782` (execução 51616812348, reprovada): o compilador do Mac desistiu de uma expressão longa em `StubbornPlayer.swift`, que passava no Linux. Virou um laço simples; a busca por outras lentas não achou nenhuma nova.
+
+**O que ela traz:** a primeira versão do andar de gravações contínuas, a saia de linho e as missões revisadas. **Não traz:** a segunda versão do andar, a corrida de gravações, o manto e o cabelo novos.
+
+**Limites:** o simulador público roda sem Jesus e sem os quatro, que são privados. Em iPhone físico, **sem medição**: ninguém instalou o jogo num aparelho ainda. Horas e tokens: **sem medição**.
+
+## 24/12/2026 · iPhone em Swift: o manto e o cabelo de Jesus (Claude, ramo `claude/ios-roupa`)
+
+Segunda etapa da roupa, medida pelo filme do Alex, visto de costas. A saia de linho já estava feita; faltavam o manto, que era uma faixa lisa, e o cabelo, que parecia feito de cordas.
+
+**O que mudou:**
+
+- **Manto:** um pano só, tecido, do ombro esquerdo ao quadril direito, em poucas pregas fundas e desiguais, cor de ferrugem. Cobre quase toda a frente do peito e a maior parte das costas. A parte que pende balança com 9 por 7 juntas próprias.
+- **Ponta da frente:** acompanha a saia. Antes, de costas, aparecia solta e escura ao lado da mão esquerda.
+- **Cabelo:** castanho-escuro fosco, em ondas desde o alto da cabeça, até os ombros, com pontas cheias. Move-se pouco e com atraso. Rosto, barba e a linha do cabelo na testa são os aprovados.
+- **Discípulos e multidão:** sem mudança.
+
+**Tentativas rejeitadas:**
+
+- Pregas iguais e paralelas no manto (viravam listras) e um tom marrom demais.
+- Cortar a saia sob o manto para economizar triângulos: abria um buraco quando o pano se movia. Ela agora é inteira, e um teste confere.
+- Cantos da túnica presos ao manto: retalhos saíam pela axila direita. A oficina agora recusa uma malha assim.
+- Cabelo com 64 fios soltos (pontas ralas), com topo liso (touca brilhante), com a risca funda (a cabeça parecia um coração) e com pontas enroladas (pareciam canos).
+- Prender mais o manto ao braço esquerdo: não tirou os retalhos do ombro. O que resolveu foi afundar a manga sob a beira.
+- Um ensaio meu mediu a fila errada da barra (a 8, e não a 9); os números dele foram descartados.
+- Juntei primeiro a ponta de `claude/ios-movimento`, com a corrida inacabada, em vez do andar pronto (`fd559d2`). Refeito.
+
+**Custo neste PC,** as três malhas medidas no mesmo momento, correndo: 0,20 ms por quadro antes da troca, 0,43 com a saia, 0,48 com o manto. O limite combinado é 0,60. O pano dos discípulos ficou em 0,17 ms.
+Perto da câmera ele tem 62.675 triângulos (limite 65 mil); no tamanho médio, 18.318; de longe, 5.364.
+
+**Verificação neste PC:** suíte completa, 123 classes, 660 aprovados, nenhum reprovado; 6 testes só rodam a pedido. Filmes de costas, de lado e de frente, andando e correndo, mais freio, meia volta, burrico e cama, vistos ao lado
+da referência. Testes novos: saia inteira sob o manto; ponta da frente que não aparece de costas ao andar e correr (na malha antiga aparecia em 133 de 240 quadros, agora em nenhum).
+Mudou a regra de um teste: `ClothStopTests` compara a altura do manto em cada ponta, e não só no ponto mais alto. Os limites da saia são os mesmos.
+
+**O que ainda não está bom:**
+
+- **Manga esquerda rasgada:** quando ele levanta o braço esquerdo (entrar na água, pular um muro, subir a escada), aparece por trás um furo de beira irregular na axila, que a faixa antiga escondia, e a túnica fura o manto no ombro. Andando,
+  correndo, montado e deitado não se vê. Some com as mangas novas, a próxima etapa.
+- **Joelho pela saia** em um momento, ao sair da escada. Não depende dos números do pano.
+- No mergulho de cabeça as pernas ficam nuas (já conhecido).
+- Correndo, a saia ainda faz um arco à frente dos joelhos e entra entre as pernas. As mangas continuam estreitas.
+- Na meia volta, a ponta da frente se solta por um instante, até 5 cm.
+
+**Limites:** visto na prévia deste PC; não foi aberto no Xcode, no Mac nem num iPhone. Horas e tokens: **sem medição**.
 
 ## 24/12/2026 · iPhone em Swift: andar como gente, parte 3, a corrida de gravações (Claude, ramo `claude/ios-movimento`)
 
@@ -2241,3 +2295,44 @@ costas e de frente, a parada, os quatro na rua e a saída da água ao lado do v�
 - Partir, parar e virar andando ainda não vêm de gravações. As pessoas da rua também não.
 
 **Em iPhone físico:** sem medição, e o aplicativo ainda não foi compilado no Xcode com esta mudança. **Horas e tokens:** sem medição.
+
+## 24/12/2026 · iPhone em Swift: as mangas de Jesus e a túnica inteira (Claude, ramo `claude/ios-roupa`)
+
+Terceira etapa da roupa, pontos 1 e 2. Quando ele levantava o braço esquerdo, abria um rasgo na axila e a túnica furava o manto.
+
+**O que mudou:**
+
+- **Mangas:** duas mangas novas, largas, do ombro ao antebraço, abertas na ponta. As pregas descem ao longo do braço. Com o braço na horizontal, o pano pende numa prega funda; com o antebraço para cima, a manga escorrega até o cotovelo.
+- **Túnica:** inteira nas costelas, no flanco e sob o manto, no mesmo linho das mangas. O antebraço, que era oco, ganhou pele.
+- **Ombro esquerdo:** a manga nasce debaixo do manto. Ela é calculada depois dele e se recolhe onde ele está; o braço também empurra o manto mais cedo. Na corrida gravada o cotovelo vai mais para trás, e a manga ainda o furava.
+- **Punhos:** saíram os restos do punho antigo, que ficaram à mostra quando a manga encurtou.
+- **Custo:** o cálculo do pano foi reescrito e ficou mais leve, também para os quatro discípulos.
+
+**Tentativas rejeitadas:**
+
+- Pregas atravessadas no braço: no filme, de costas, a manga parecia um casaco acolchoado.
+- Pregas com alturas diferentes na frente e atrás: a manga ficava rasgada por baixo, da axila ao punho, em até 15 mm. O teste das oito vistas não via, porque só conta aberturas da largura de um dedo; o rasgo apareceu no filme ampliado.
+- Dobrar a manga para dentro abaixo do braço, sem olhar para o manto: não tirava o furo e abria a manga por baixo.
+- Engrossar só o braço que empurra o manto: resolvia o salto do muro, não a corrida.
+- Manga esquerda com pesos próprios sob o manto: um pano furava o outro quando o braço subia.
+- Remendo do ombro direito preso às costelas: fazia uma corcova na escada.
+- Contas em blocos de quatro números (SIMD): mais lentas que as simples neste compilador.
+
+**Custo neste PC,** correndo, por quadro: 0,49 a 0,50 ms agora, 0,54 na etapa anterior, 0,24 antes de toda a troca, com limite de 0,60. O pano de cada discípulo, no mesmo momento: André de 0,17 para 0,15; Simão de 0,16 para 0,14; Tiago de 0,16 para 0,15; João de 0,23 para 0,21. Perto da câmera, Jesus tem 64.370 triângulos (limite 65 mil); no tamanho médio, 18.994; de longe, 5.738.
+
+**Testes novos, todos vistos falhar antes:**
+
+- `HeroShirtTests` olha a túnica de oito lados em nove movimentos, no andar, na corrida gravada e em cinco gestos. A malha da etapa anterior mostrava até 106 cm² de avesso na escada; agora o pior momento tem 4,6 cm², no nado. A primeira versão só vigiava o manto no ombro, e o filme da corrida mostrou uma mancha de túnica do tamanho de uma mão no meio das costas. O teste passou a vigiar o manto inteiro e reprovou: 18,7 cm² na corrida, 21,8 no salto do muro, 6,2 no nado. Agora, 0,2, 1,9 e 3,8. O limite é 5.
+- `testHisSleevesAreSewnUpUnderTheArm` conta beiras abertas na manga: eram 30 em cada braço, agora nenhuma.
+- `testCostOfHisRobe` reprova acima de 0,60 ms: compara com uma conta de referência e usa a mediana de 30 medidas, para que um PC ocupado não o faça falhar. Com metade a mais de trabalho deu 0,65 e reprovou.
+
+**Como verifiquei:** suíte inteira com 671 testes aprovados e nenhuma falha (os que dependem de pedido próprio ficam de fora). Dez tomadas novas na prévia do aplicativo (andar e correr de costas, de lado e de frente, parar, virar, montar) e uma foto dele deitado, vistas quadro a quadro ao lado do vídeo do Alex.
+
+**O que ainda não está bom:**
+
+- Na corrida, a saia faz um arco à frente do joelho e o manto infla para a esquerda; ao sair da escada, o joelho atravessa a saia. No mergulho de cabeça, as pernas ficam nuas. São as próximas etapas.
+- O cabelo, de perto, parece feito de rolos grossos, com a ponta serrilhada.
+- No ombro esquerdo, correndo, aparece por instantes uma ponta de 2 a 3 cm do próprio manto; no salto do muro, uma fenda escura do tamanho de um dedo.
+- A manga vai quase até o punho. No vídeo, cerca de um terço do antebraço fica à mostra.
+
+**Limites:** só a prévia deste PC. Não foi aberto no Xcode, no Mac nem no iPhone; o custo no telefone não foi medido. Horas e tokens: sem medição.

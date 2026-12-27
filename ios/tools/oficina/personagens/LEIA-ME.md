@@ -28,6 +28,9 @@ de túnica com cinto, com um material de cor, normal e aspereza. Cerca de 40 min
 | montar | `esqueleto.py`, `pesos.py`, `pano.py`, `passos.py`, `andar.py`, `montar.py` | 65 juntas do `heroi.glb` nas proporções novas, postura lida de `HeroPosture.swift`, malha de pano, rosto, clipes, medidas |
 | axila | `axila.py` | muda só os pesos, nos arquivos prontos: onde um clipe estica ou vira o pano perto do ombro, a diferença é repartida com o tecido em volta |
 | linho | `linho.py` | só para Jesus, nos quatro arquivos prontos: troca a saia em tubo por linho largo em pregas (abaixo, "A saia de linho") |
+| manto | `manta.py` | só para Jesus, depois de `linho.py`: um manto tecido, do ombro esquerdo ao quadril direito (abaixo, "O manto e o cabelo") |
+| mangas | `manga.py` | só para Jesus, depois de `manta.py`: duas mangas largas até o antebraço e a túnica inteira sob os braços (abaixo, "As mangas") |
+| cabelo | `cabelo.py` | só para Jesus, depois de `manga.py`: ondas até os ombros no lugar das cordas |
 | rua | `rua.py` | no lugar de montar, com `--rua`: 31 juntas e o formato `.mesh` |
 
 Saem `heroi-4096.glb`, `heroi.glb`, `heroi-medio.glb`, `heroi-longe.glb` e, em `ios/oficina-privada/novo/oficina/`, `NOME-medidas.json` e `NOME-poses.glb`.
@@ -92,8 +95,35 @@ O motor reconhece a malha fina (mais de 24 colunas) e usa `Weave.linen`; as tún
 `pano.py` não conhece o linho: os clipes assados não têm faixas da saia, quem a move é só o motor.
 Para experimentar números sem tocar no jogo: `ClothFilm` (teste que só roda com `PANO=pasta`) lê `trama.json` e grava as matrizes de cada quadro.
 
+## O manto e o cabelo
+
+Sempre nesta ordem, a partir dos arquivos de antes da troca: `linho.py`, `manta.py`, `manga.py`, `cabelo.py`, cada um com `ENTRADA.glb SAIDA.glb perto|medio|longe`.
+Depois `node ios/tools/importar-corpo.mjs --registrar`, senão o aplicativo recusa a malha pela soma de conferência.
+
+**Manto:** a faixa esculpida sai. Entra um pano só, que cobre as costas em poucas pregas fundas e desiguais (`RIDGES`), abre do ombro para baixo e cede em curva até o quadril direito.
+O que encosta nas costelas e no ombro acompanha o corpo; o que pende tem malha de juntas própria, 9 por 7. A fila de cima é presa em parte pelo tronco e em parte pela bacia:
+presa num lado só, ela se solta da cintura quando o quadril gira sob o peito. A ponta da frente usa, sob o cinto, os pesos da saia que está embaixo dela; rígida com a bacia, abria um buraco ali.
+Ela tem uma face de dentro própria, porque o shader escurece o avesso de qualquer pano, e no motor não se afasta mais de 4,5 cm da saia (`cling`): solta, aparecia de costas ao lado da mão esquerda.
+Sob o manto, a manga e a túnica ficam afundadas (`swings`, 4 cm na axila esquerda); mais rasas, saem pela beira quando o braço vai à frente.
+**Cabelo:** o rosto, a barba e o cabelo da testa ficam os esculpidos. Atrás das orelhas entram uma touca escura e mechas em 15 madeixas, cada uma com a sua onda desde o alto da cabeça, pontas cheias e poucos fios soltos no contorno. A cor é fosca de propósito (`painted(205)` na aspereza).
+O shader do herói não tem recorte por transparência: cada fio é geometria. A impressão do jogo escurece muito os tons escuros, por isso o castanho é pintado bem mais claro do que se vê.
+
+As duas beiras de uma costura precisam ser iguais até o último bit. Com um fio de cabelo de distância, a emenda vira uma linha pontilhada na imagem.
+
+## As mangas
+
+As mangas esculpidas eram justas e rasgavam na axila. `manga.py` tira as duas, com o ombro esquerdo e o flanco direito da túnica, e tece um tubo largo do ombro ao antebraço, com a bainha virada para dentro.
+No ombro direito o tubo nasce por cima do pano velho e é costurado nele; no esquerdo nasce debaixo do manto e, ali, usa os pesos do manto (`under`): cada um com os seus, um furava o outro quando o braço subia.
+O que sobra da túnica velha sob o manto faz o mesmo. As costelas e o flanco ganham uma camisa inteira, que acompanha o tronco e não o braço, no mesmo linho. O antebraço, que era oco, ganha pele até o cotovelo.
+Nos tamanhos leves o pano fica mais fundo sob o manto (`coarse`): o meio de uma face comprida se afasta do pano que os cantos seguem.
+No motor quem move é `Hero/SleeveCloth.swift`: cinco anéis de dez juntas por braço. O anel deita sobre o braço, e o que sobra pende para onde um peso num fio curto penderia, com atraso e com ar. A manga esquerda é escrita depois do manto e se recolhe para baixo dele; mudou a trama do manto, confira `valley` e a parte presa ao ombro (`veil`).
+As pregas descem ao longo do braço (`FALLS`, `LONG`). Atravessadas, de costas pareciam um casaco acolchoado. A altura delas tem de ser a mesma em -pi e pi: enquanto não era, a manga ficava rasgada por baixo, até 15 mm (`HeroDressTests` confere a costura).
+Braço baixo, manga redonda; braço na horizontal, uma prega funda embaixo; antebraço para cima, a bainha escorrega até o cotovelo. O braço esquerdo, sob o manto, é achatado contra ele.
+`HeroShirtTests` olha a túnica de oito lados em nove movimentos, na corrida, no andar e em cinco gestos: nenhuma abertura com a largura de um dedo e nenhum pano da túnica na frente do manto.
+
 ## Juntas novas
 
-`cloth_tunic_CC_R` (20 colunas a partir da frente, para a esquerda dele; filas 1 a 6 do cinto à barra; em Jesus 40 por 9), `cloth_mantle_back_CC_R` (5 × 6), `cloth_mantle_front_CC_R` (4 × 5),
-`cloth_sleeve_L/R`, `hair_back/L/R`, `face_jaw`, `face_lid_L/R`, `face_eye_L/R`, `face_brow_L/R`, `face_mouth_L/R`.
-Movem-se em `Hero/ClothSheet.swift` (malha), `Hero/ClothChains.swift` (mangas, cabelo e os modelos antigos de 8 correntes) e `Hero/Face.swift`.
+
+`cloth_tunic_CC_R` (20 colunas a partir da frente, para a esquerda dele; filas 1 a 6 do cinto à barra; em Jesus 40 por 9), `cloth_mantle_back_CC_R` (5 × 6; em Jesus 9 × 7), `cloth_mantle_front_CC_R` (4 × 5),
+`cloth_sleeve_L/R` (em Jesus `cloth_sleeve_L/R_CC_R`, 10 × 5), `hair_back/L/R` (em Jesus `hair_lock_CC_R`, 5 × 2), `face_jaw`, `face_lid_L/R`, `face_eye_L/R`, `face_brow_L/R`, `face_mouth_L/R`.
+Movem-se em `Hero/ClothSheet.swift` (malha), `Hero/SleeveCloth.swift` (mangas largas), `Hero/ClothChains.swift` (mangas justas, cabelo e os modelos antigos de 8 correntes) e `Hero/Face.swift`.
