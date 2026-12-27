@@ -466,6 +466,8 @@ final class GameModel: Thumbs {
         sound?.stop()
         prologue = film
     }
+    /// A page or a card lies over the play.
+    var isCovered: Bool { menuOpen || prologue != nil || hud.ending != nil || (hud.finished && !endDismissed) }
     var hasOpening: Bool { story.map { FileManager.default.fileExists(atPath: Bundle.main.bundleURL.appendingPathComponent($0.film.url).path) } ?? false }
 
     private func leave(_ film: ProloguePlayer) {

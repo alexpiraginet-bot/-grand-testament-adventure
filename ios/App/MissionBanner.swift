@@ -99,7 +99,7 @@ struct MissionBanner: View {
         .clipShape(RoundedRectangle(cornerRadius: 5))
         .overlay(RoundedRectangle(cornerRadius: 5).stroke(Theme.playGold.opacity(hud.isDone ? 1 : 0), lineWidth: 1.5))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(hud.isDone ? "\(hud.objective), feito" : hud.objective)
+        .accessibilityLabel(hud.isDone ? "\(hud.objective), feito" : hud.objective).accessibilityAddTraits(.isStaticText)
     }
 
     private var disciples: some View {
@@ -118,7 +118,7 @@ struct MissionBanner: View {
         }
         .outlined()
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(hud.counter)
+        .accessibilityLabel(hud.counter).accessibilityAddTraits(.isStaticText)
     }
 }
 

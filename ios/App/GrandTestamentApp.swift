@@ -52,6 +52,7 @@ struct RootView: View {
     @ViewBuilder private var play: some View {
         if let assets = model.assets {
             WorldView(device: assets.device, label: "Cafarnaum", thumbs: model, renderer: model.renderer) { renderFailure = $0 }.ignoresSafeArea()
+                .accessibilityHidden(model.isCovered)
             if model.stage == .playing, model.prologue == nil {
                 ZStack {
                     if model.isArriving {
@@ -65,6 +66,8 @@ struct RootView: View {
                     }
                 }
                 .animation(.easeOut(duration: 0.6), value: model.isArriving)
+                // The play is still drawn behind a page, but whoever listens to the screen must not land on its buttons.
+                .accessibilityHidden(model.isCovered)
             }
             if model.stage == .start { start }
             if model.hud.finished && !model.endDismissed { MissionEnd(model: model) }

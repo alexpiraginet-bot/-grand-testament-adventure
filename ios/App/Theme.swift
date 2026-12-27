@@ -29,10 +29,15 @@ extension View {
     }
 }
 
+private extension View {
+    /// In the largest letters the words of a button take a second line instead of losing their end.
+    func wrapped() -> some View { multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 10).padding(.vertical, 6) }
+}
+
 struct PrimaryButton: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.headline)
+            .font(.headline).wrapped()
             .frame(maxWidth: .infinity, minHeight: 50)
             .foregroundStyle(Theme.onAction)
             .background(Theme.action.opacity(configuration.isPressed ? 0.82 : 1), in: RoundedRectangle(cornerRadius: 12))
@@ -42,7 +47,7 @@ struct PrimaryButton: ButtonStyle {
 struct SecondaryButton: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.subheadline.weight(.semibold))
+            .font(.subheadline.weight(.semibold)).wrapped()
             .frame(maxWidth: .infinity, minHeight: 44)
             .foregroundStyle(Theme.action)
             .background(Theme.raised.opacity(configuration.isPressed ? 0.6 : 1), in: RoundedRectangle(cornerRadius: 12))

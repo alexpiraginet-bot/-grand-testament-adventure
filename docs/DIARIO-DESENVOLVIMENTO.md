@@ -2582,3 +2582,16 @@ As três últimas linhas são de defeitos achados já nesta parte, ao juntar com
 **Medido, em pé e deitado:** nenhum dos 630 quadros atravessa parede, telhado, pano ou chão. O passo de um quadro nunca passa de 1,3% da distância que falta, e a visão gira no máximo 0,22° por quadro. A posição final difere da câmera do jogo em menos de 3 cm.
 
 **Limites:** eu não ouço a música, só medi o volume (−16,4 LUFS). O clipe é vertical: com o telefone deitado ele fica à esquerda, inteiro, com a passagem ao lado. As casas mais longe do centro formam uma grade regular vista de cima; a descida começa a 380 m para isso aparecer pouco. A tela do clipe foi conferida só pelos tipos neste PC, e o teste de tela foi escrito mas ainda não rodou em nenhum Mac. Em iPhone físico: sem medição.
+
+## 27/12/2026 · iPhone em Swift: o que a auditoria do Mac achou nas telas (Claude, ramo `claude/ios-missoes`)
+
+**A rodada no Mac de Alex, com o `2987b94`:** nenhum fechamento do jogo. As três configurações compilam no Xcode 27.3, e os arquivos sem assinatura de TestFlight e de Loja saem com 229 MB cada. Os testes de toque: três passaram e um foi pulado, porque o herói privado está lá. Oito cumprimentos com "Falar" funcionaram, da rua até o lago. O jogador automático fez 84 gestos em 3 minutos sem parar.
+
+**A auditoria do Xcode** listou 438 avisos em seis páginas, em pé e deitado, com a letra comum e a maior de todas.
+
+- **A causa de quase todos:** o painel do jogo continua desenhado atrás do menu e seguia ativo para o leitor de tela. Quem usa VoiceOver cairia em botões que não estão à vista. Agora ele some da leitura enquanto há uma página ou cartão por cima.
+- **Mapa com o telefone deitado:** o texto e os botões ficam ao lado do mapa, não embaixo. Quando não cabem em metade da página, rolam.
+- **Letra maior:** botões ganham segunda linha em vez de cortar o fim. Bolsa e fatos da Jornada passam a uma coluna.
+- **Contato:** área de toque de 44 pontos e um nome que se entende quando lido em voz alta.
+
+**Limites:** as páginas foram conferidas aqui só pelos tipos. Falta repetir a auditoria no Mac para saber quantos avisos sobram. Contraste sobre o mundo em movimento a auditoria não sabe medir.

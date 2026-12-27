@@ -27,8 +27,8 @@ extension State where T: ExpressibleByNilLiteral { public init() { self.init(wra
 @propertyWrapper @dynamicMemberLookup public struct Bindable<T: AnyObject> { public init(wrappedValue: T) { self.wrappedValue = wrappedValue }; public var wrappedValue: T; public var projectedValue: Bindable<T> { self }
     public subscript<U>(dynamicMember k: ReferenceWritableKeyPath<T, U>) -> Binding<U> { fatalError() } }
 @propertyWrapper public struct Environment<T> { public init(_ k: KeyPath<EnvironmentValues, T>) {}; public var wrappedValue: T { fatalError() } }
-public struct EnvironmentValues { public var scenePhase: ScenePhase { .active }; public var verticalSizeClass: UserInterfaceSizeClass? { nil }; public var accessibilityReduceMotion: Bool { false } }
-public enum DynamicTypeSize: Int, Comparable, Sendable { case xSmall, small, medium, large, xLarge, xxLarge, xxxLarge, accessibility1, accessibility2; public static func < (a: Self, b: Self) -> Bool { a.rawValue < b.rawValue } }
+public struct EnvironmentValues { public var scenePhase: ScenePhase { .active }; public var verticalSizeClass: UserInterfaceSizeClass? { nil }; public var dynamicTypeSize: DynamicTypeSize { .large }; public var accessibilityReduceMotion: Bool { false } }
+public enum DynamicTypeSize: Int, Comparable, Sendable { case xSmall, small, medium, large, xLarge, xxLarge, xxxLarge, accessibility1, accessibility2; public static func < (a: Self, b: Self) -> Bool { a.rawValue < b.rawValue }; public var isAccessibilitySize: Bool { false } }
 public struct Animation: Sendable { public static func easeInOut(duration: Double) -> Animation { Animation() }; public static func easeOut(duration: Double) -> Animation { Animation() }; public static func easeIn(duration: Double) -> Animation { Animation() } }
 public struct AnyTransition { @MainActor public static let opacity = AnyTransition() }
 public struct EquatableView<C: View & Equatable>: View { nonisolated init() {}; public var body: Never { fatalError() } }
@@ -100,7 +100,7 @@ public struct GeometryProxy { public var size: CGSize { .zero } }
 public struct GeometryReader<C: View>: View { public init(@ViewBuilder content: @escaping (GeometryProxy) -> C) {}; public var body: Never { fatalError() } }
 public struct DisclosureGroup<L: View, C: View>: View { public init(@ViewBuilder content: @escaping () -> C, @ViewBuilder label: () -> L) {}; public var body: Never { fatalError() } }
 public struct Toggle: View { public init(_ s: String, isOn: Binding<Bool>) {}; public var body: Never { fatalError() } }
-public struct Link: View { public init(_ s: String, destination: URL) {}; public var body: Never { fatalError() } }
+public struct Link: View { public init(_ s: String, destination: URL) {}; public init<L: View>(destination: URL, @ViewBuilder label: () -> L) {}; public var body: Never { fatalError() } }
 public struct Slider: View { public init<V: BinaryFloatingPoint>(value: Binding<V>, in r: ClosedRange<V>, step: V.Stride = 1) {}; public var body: Never { fatalError() } }
 public struct Picker<T: Hashable, C: View>: View { public init(_ s: String, selection: Binding<T>, @ViewBuilder content: () -> C) {}; public var body: Never { fatalError() } }
 public struct ProgressView<L: View>: View { public var body: Never { fatalError() }; public init<V: BinaryFloatingPoint>(value: V?, total: V = 1, @ViewBuilder label: () -> L) {} }
@@ -111,7 +111,7 @@ extension Button where L == Text { public init(_ s: String, action: @escaping @M
 public struct ButtonStyleConfiguration { public struct Label: View { public nonisolated init() {}; public var body: Never { fatalError() } }; public let label = Label(); public let isPressed = false }
 @MainActor public protocol ButtonStyle { associatedtype B: View; typealias Configuration = ButtonStyleConfiguration; @ViewBuilder func makeBody(configuration: Configuration) -> B }
 public struct MenuPicker { public static let menu = MenuPicker(), segmented = MenuPicker() }
-public struct Traits: OptionSet { public let rawValue: Int; public init(rawValue: Int) { self.rawValue = rawValue }; public static let isSelected = Traits(rawValue: 1), isHeader = Traits(rawValue: 2) }
+public struct Traits: OptionSet { public let rawValue: Int; public init(rawValue: Int) { self.rawValue = rawValue }; public static let isSelected = Traits(rawValue: 1), isHeader = Traits(rawValue: 2), isStaticText = Traits(rawValue: 4) }
 public enum Visibility { case hidden, visible, automatic }
 public enum ChildBehavior { case ignore, combine, contain }
 public struct Bounce { public static let basedOnSize = Bounce() }
