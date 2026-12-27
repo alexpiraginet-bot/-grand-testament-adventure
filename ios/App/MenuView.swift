@@ -60,7 +60,7 @@ struct MenuView: View {
                 Button { model.page = page } label: {
                     VStack(spacing: 3) {
                         Image(systemName: page.symbol).font(.body)
-                        Text(page.rawValue).font(.caption2.weight(.semibold))
+                        Text(page.rawValue).font(.caption2.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
                     }
                     .frame(maxWidth: .infinity, minHeight: 50)
                     .foregroundStyle(chosen ? Theme.onAction : Theme.secondary)
@@ -70,6 +70,8 @@ struct MenuView: View {
                 .accessibilityIdentifier("aba-\(page.rawValue)")
             }
         }
+        // Six names share one row. The pages above them scroll and keep the large text.
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .padding(6)
         .frame(maxWidth: 620)
         .background(Theme.raised, in: RoundedRectangle(cornerRadius: 16))
@@ -337,6 +339,10 @@ private struct SettingsPage: View {
                 }
                 .pickerStyle(.menu).tint(Theme.action)
                 Text("Vale na próxima vez que o jogo abrir. A automática escolhe pelo processador do aparelho.").font(.footnote).foregroundStyle(Theme.muted)
+            }
+            Panel {
+                Toggle("Mostrar medidas", isOn: $model.showsMeasures).tint(Theme.action).accessibilityIdentifier("medidas")
+                Text("Para testes: quadros por segundo, tempo da placa, memória livre e calor, no pé da tela do jogo.").font(.footnote).foregroundStyle(Theme.muted)
             }
             Panel {
                 Text("Privacidade").font(.headline).foregroundStyle(Theme.ink)

@@ -32,6 +32,8 @@ final class TempleModel: Thumbs {
     var stick: StickView?
     var stickRest = CGPoint(x: 88, y: 700)
     @ObservationIgnored var input = GameInput()
+    /// Something else covers the screen: a call, the control centre, another app.
+    @ObservationIgnored var isAway = false
 
     @ObservationIgnored private var game: TempleSimulation?
     @ObservationIgnored private var crowd: TempleCrowd?
@@ -88,7 +90,7 @@ final class TempleModel: Thumbs {
 
     /// The renderer asks for one frame at a time, on the main thread.
     func frame(_ dt: Double, aspect: Double) -> TempleFrame? {
-        guard let assets, let game, let crowd else { return nil }
+        guard !isAway, let assets, let game, let crowd else { return nil }
         let events = game.update(dt, stage == .playing ? input : GameInput(), now: (Date().timeIntervalSince1970 * 1000).rounded())
         (input.lookX, input.lookY, input.action) = (0, 0, false)
         sound?.scene.play(game.cues)
@@ -159,7 +161,7 @@ final class TempleModel: Thumbs {
     func renderer(in view: MTKView) throws -> AnyObject {
         guard let assets else { throw LoadError("O pátio do Templo ainda não abriu.") }
         let renderer = try TempleRenderer(view: view, assets: assets) { [weak self] dt, aspect in self?.frame(dt, aspect: aspect) }
-        renderer.screen.report { [weak self] in self?.measure = $0 }
+        renderer.screen.report { [weak self] in self?.measure = GameModel.tellsMeasures ? $0 : "" }
         return renderer
     }
 }
