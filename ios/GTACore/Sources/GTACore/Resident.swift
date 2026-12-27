@@ -91,6 +91,8 @@ public final class Resident {
     var detour: Detour?
     var retry = 0.0
     var stuck = 0.0
+    /// Radians a second that he turns at.
+    var swing = 0.0
 
     init(id: Int, model: Int, palette: Int, occupation: Int, purpose: Purpose, station: Station?, watch: Vec2?, deck: Bool, route: [Vec2],
          pos: Vec2, y: Double, heading: Double, height: Double, build: Double, stride: Double, phase: Double, pace: Double, wait: Double, loop: Bool = false) {

@@ -10,14 +10,14 @@ final class StreetGaitTests: XCTestCase {
         return (first + ((try? JSONDecoder().decode([PersonSpec].self, from: Repo.data("ios/Dados/pessoas.json"))) ?? [])).sorted { $0.id < $1.id }
     }()
 
-    /// The soles of somebody as they are drawn: heel, ball and tip of each foot in the world.
+    /// The soles of somebody as they are drawn: heel, ball and tip of each foot in the world. The skin under the ball goes with the foot and with the toes.
     struct Soles {
         private let points: [[(joint: Int, at: Float3)]]
         init(_ spec: PersonSpec) {
             let j = spec.rig.joints, k = spec.rig.height / 1.7
             points = [9, 21].map { a in
                 let ankle = j[a].pivot, ball = j[a + 1].pivot
-                return [(a, Float3(Float(ankle[0]), 0, Float(ankle[2] - 0.05 * k))), (a, Float3(Float(ball[0]), 0, Float(ball[2]))), (a + 1, Float3(Float(ball[0]), 0, Float(ball[2] + 0.06 * k)))]
+                return [(a, Float3(Float(ankle[0]), 0, Float(ankle[2] - 0.05 * k))), (a, Float3(Float(ball[0]), 0, Float(ball[2]))), (a + 1, Float3(Float(ball[0]), 0, Float(ball[2]))), (a + 1, Float3(Float(ball[0]), 0, Float(ball[2] + 0.06 * k)))]
             }
         }
         func callAsFunction(_ root: Mat4, _ joints: [Mat4]) -> [[Float3]] { points.map { $0.map { root.point(joints[$0.joint].point($0.at)) } } }

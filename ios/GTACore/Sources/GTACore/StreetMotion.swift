@@ -463,8 +463,16 @@ final class StreetMotion {
         // At rest, the neck and shoulders take the first part of the turn.
         if !walking && exchange != nil { yaw -= clamp(angle(yaw - r.heading), -0.64, 0.64) }
         let before = r.heading
-        let turn = dt * (notice != nil && !walking ? 1.72 : 3.86)
-        r.heading += clamp(angle(yaw - r.heading), -turn, turn)
+        if hasMass {
+            // Nobody whirls round: the turn begins and ends softly, and takes about a second for a quarter of the circle.
+            let left = angle(yaw - r.heading), most = notice != nil && !walking ? 1.72 : 2.5
+            let goal = clamp(4 * left, -min(most, (9 * abs(left)).squareRoot()), min(most, (9 * abs(left)).squareRoot()))
+            r.swing += clamp(goal - r.swing, -dt * 11, dt * 11)
+            r.heading += clamp(r.swing * dt, min(0, left), max(0, left))
+        } else {
+            let turn = dt * (notice != nil && !walking ? 1.72 : 3.86)
+            r.heading += clamp(angle(yaw - r.heading), -turn, turn)
+        }
         let bearing = d2 < 3.6 * 3.6 ? angle(heading(from: r.pos, to: player) - r.heading) : .pi
         var look = 0.0
         if exchange != nil {

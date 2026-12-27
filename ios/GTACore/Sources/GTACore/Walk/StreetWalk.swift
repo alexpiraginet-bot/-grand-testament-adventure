@@ -63,7 +63,8 @@ struct StreetWalk {
         let stood = weight < 0.08
         speed.approach(way / dt, 9, dt)
         weight.approach(smoothstep(way / dt, 0.03, 0.28), way > 0 ? 9 : 4.5, dt)
-        turning.approach(-remainder(h - heading, 2 * .pi) / dt, 5, dt)
+        let turned = -remainder(h - heading, 2 * .pi)
+        turning.approach(turned / dt, 5, dt)
         let bend = clamp(turning, -2.5, 2.5), canFollow = moved >= 0 && speed < 2.3
         // The recordings only go ahead, and at the pace of somebody who walks.
         if let own, isClose, canFollow, former == nil {
@@ -76,11 +77,11 @@ struct StreetWalk {
             }
             if let near {
                 if stood, way / dt > 0.05 { near.begin(left: near.phase >= 0.5, speed: speed, leg: leg, wide: wide) }
-                near.advance(dt, speed: speed, turning: bend, leg: leg, wide: wide, tempo: tempo)
+                near.advance(dt, speed: speed, turning: bend, turned: turned, leg: leg, wide: wide, tempo: tempo)
                 return
             }
         } else if let near, near.leads {
-            guard near.mayLeave || stood || !canFollow else { return near.advance(dt, speed: speed, turning: bend, leg: leg, wide: wide, tempo: tempo) }
+            guard near.mayLeave || stood || !canFollow else { return near.advance(dt, speed: speed, turning: bend, turned: turned, leg: leg, wide: wide, tempo: tempo) }
             near.leave(to: &stride)
         }
         stride.advance(dt, speed: speed, moved: moved, turning: bend, leg: leg, in: library)

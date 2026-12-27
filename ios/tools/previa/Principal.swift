@@ -149,7 +149,10 @@ import SwiftUI
                             }
                             return true
                         }
-                        if isClear(0), isClear(0.7), isClear(1.4) { walking.append((range(r.pos, here), r)) }
+                        // His way goes straight on for as long as the film lasts.
+                        let long = r.speed * Double((shot.quadros ?? 1) - 1) * (shot.intervalo ?? 0.5) + 0.6
+                        guard r.route.contains(where: { q in let d = range(q, r.pos); return d > long && ((q.x - r.pos.x) * s - (q.z - r.pos.z) * c) / d > 0.996 }) else { continue }
+                        if stride(from: 0, through: long, by: 0.35).allSatisfy(isClear) { walking.append((range(r.pos, here), r)) }
                     }
                     walking.sort { $0.range < $1.range }
                     let index = side.count > 2 ? Int(side[2]) : 0

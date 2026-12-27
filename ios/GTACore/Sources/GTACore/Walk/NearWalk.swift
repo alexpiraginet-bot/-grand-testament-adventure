@@ -133,8 +133,9 @@ final class NearWalk {
 
     // MARK: Every frame
 
-    /// `speed` in metres a second over the ground, `turning` in radians a second to the left. `tempo` keeps him out of step with who walks beside him.
-    func advance(_ dt: Double, speed: Double, turning: Double, leg: Double, wide: Double, tempo: Double) {
+    /// `speed` in metres a second over the ground, `turning` in radians a second to the left, `turned` the radians since the last time. `tempo` keeps him out of
+    /// step with who walks beside him.
+    func advance(_ dt: Double, speed: Double, turning: Double, turned: Double, leg: Double, wide: Double, tempo: Double) {
         guard dt > 0 else { return }
         hold(speed, dt)
         fresh.approach(0, 1.2 * min(1, speed / 0.9), dt)
@@ -154,7 +155,7 @@ final class NearWalk {
         seconds = dt
         read(0, into: &shown)
         seam.cover(&shown, dt)
-        stand(dt, turning * dt)
+        stand(dt, turned)
     }
 
     private func hide(_ speed: Double) {
@@ -236,7 +237,7 @@ final class NearWalk {
             let foot = WalkPose.Part.leftFoot.rawValue + 4 * i, own = walk.feet[i]
             let across = turned(shown.body.turns[foot], Triple.right), before = yaws[i], now = atan2(-across.z, across.x) + (i == 0 ? me.toes : -me.toes).radians * 0.5
             yaws[i] = now
-            askew[i] = own.isDown && soles[i].isDown ? clamp(askew[i] + before - now - bend, -0.6, 0.6) : askew[i] * exp(-9 * dt)
+            askew[i] = own.isDown && soles[i].isDown ? clamp(askew[i] + before - now - bend, -0.75, 0.75) : askew[i] * exp(-9 * dt)
             let yaw = now + askew[i], onward = Triple(sin(now), 0, cos(now))
             func steep(_ v: Triple) -> Double { atan2(v.y, v.dot(onward)) }
             let ahead = turned(shown.body.turns[foot], .back), front = turned(shown.body.turns[foot + 1], .back)
