@@ -31,8 +31,8 @@ final class HouseAssets: @unchecked Sendable {
 
     let sectors: HouseSectors
     let outlines: [Mesh?]
-    /// Each with its straight walls and with every stone.
-    let monuments: [(plain: Mesh, fine: Mesh)]
+    /// Each with its straight walls, and what makes the one with every stone.
+    let monuments: [(plain: Mesh, fine: @Sendable () -> HouseMesh)]
     /// One layer for each `Matter`: colour with the height of the grain, and normal with roughness and hollows.
     let colors, forms: MTLTexture
 
@@ -45,14 +45,10 @@ final class HouseAssets: @unchecked Sendable {
             lock.withLock { made[i] = mesh }
         }
         outlines = made
-        func pair(_ build: (Bool) -> HouseMesh) -> (plain: Mesh, fine: Mesh)? {
-            guard let plain = Mesh(build(false), device), let fine = Mesh(build(true), device) else { return nil }
-            return (plain, fine)
-        }
-        monuments = built.compactMap { m in pair { m.build(isFine: $0) } } + halls.compactMap { h in
-            guard var made = pair({ h.build(isFine: $0) }) else { return nil }
-            made.plain.blinds = h.blinds
-            return made
+        monuments = built.compactMap { m in Mesh(m.build(isFine: false), device).map { ($0, { m.build(isFine: true) }) } } + halls.compactMap { h in
+            guard var plain = Mesh(h.build(isFine: false), device) else { return nil }
+            plain.blinds = h.blinds
+            return (plain, { h.build(isFine: true) })
         }
         (colors, forms) = try images.layers(Matter.allCases.map(\.file), size: size)
     }
@@ -64,6 +60,8 @@ final class HouseView {
 
     private let assets: HouseAssets, device: MTLDevice, look: Look, frames: Int
     private var walls: [HouseSectors.Need: HouseAssets.Mesh] = [:], building = Set<HouseSectors.Need>()
+    /// The monuments with every stone, which are drawn up to 60 m from him.
+    private var carved: [Int: HouseAssets.Mesh] = [:], around: NearThings
     /// A buffer that a frame in flight may still read is kept until all of them are over.
     private var retired: [(frame: Int, mesh: HouseAssets.Mesh)] = []
     private let builder = DispatchQueue(label: "casas", qos: .userInitiated)
@@ -73,7 +71,10 @@ final class HouseView {
     /// A roof that a scene has opened, as it is drawn now.
     private var hatch: RoofHatch?
 
-    init(_ assets: HouseAssets, device: MTLDevice, look: Look, frames: Int) { (self.assets, self.device, self.look, self.frames) = (assets, device, look, frames) }
+    init(_ assets: HouseAssets, device: MTLDevice, look: Look, frames: Int) {
+        (self.assets, self.device, self.look, self.frames) = (assets, device, look, frames)
+        around = NearThings(assets.monuments.map { Vec2(Double($0.plain.center.x), Double($0.plain.center.z)) }, near: 90, far: 120)
+    }
 
     /// Once per frame, before anything is encoded. What he may reach soon is built outside the frame; until then the coarser walls stay.
     func follow(_ hero: Vec2, hatch: RoofHatch? = nil) {
@@ -86,6 +87,7 @@ final class HouseView {
             // The house as it was is drawn until the new one is ready.
             for need in walls.keys where !building.contains(need) && assets.sectors.blocks[need.block].homes.contains(where: { changed.contains($0.id) }) { build(need) }
         }
+        carve()
         guard let needs = assets.sectors.update(hero) else { return }
         let wanted = Set(needs), blocks = assets.sectors.blocks, device = device
         for need in Array(walls.keys) where !wanted.contains(need) && walls.count > assets.sectors.limit {
@@ -103,6 +105,21 @@ final class HouseView {
             return
         }
         for need in missing { build(need) }
+    }
+
+    private func carve() {
+        let change = around.update(hero), device = device
+        for i in change.old { if let old = carved.removeValue(forKey: i) { retired.append((frame, old)) } }
+        for i in change.new {
+            let make = assets.monuments[i].fine
+            // The first picture is complete.
+            if isFirst { carved[i] = HouseAssets.Mesh(make(), device); continue }
+            let settle = { [weak self] (made: HouseAssets.Mesh?) in if let self, around.held.contains(i), carved[i] == nil { carved[i] = made } }
+            builder.async {
+                let made = HouseAssets.Mesh(make(), device)
+                DispatchQueue.main.async { settle(made) }
+            }
+        }
     }
 
     /// Outside the frame. A roof that was opened meanwhile is built once more.
@@ -156,9 +173,9 @@ final class HouseView {
             e.setVertexBuffer(mesh.vertices, offset: 0, index: 0)
             mesh.parts.runs(visible) { e.drawIndexedPrimitives(type: .triangle, indexCount: $0.count, indexType: .uint32, indexBuffer: mesh.indices, indexBufferOffset: $0.lowerBound * 4, instanceCount: 1) }
         }
-        for m in assets.monuments where visible(m.plain.bulk) {
+        for (i, m) in assets.monuments.enumerated() where visible(m.plain.bulk) {
             let away = hypot(Double(m.plain.center.x) - hero.x, Double(m.plain.center.z) - hero.z)
-            if away < (stage.isShadow ? 150 : assets.sectors.reach) { put(away < 60 && !stage.isCoarse ? m.fine : m.plain, "muro") }
+            if away < (stage.isShadow ? 150 : assets.sectors.reach) { put(away < 60 && !stage.isCoarse ? carved[i] ?? m.plain : m.plain, "muro") }
         }
         if stage != .mirror, let blanket, hypot(Double(blanket.center.x) - hero.x, Double(blanket.center.z) - hero.z) < 24, visible(blanket.bulk) { put(blanket, "manta") }
         for (i, b) in assets.sectors.blocks.enumerated() {
