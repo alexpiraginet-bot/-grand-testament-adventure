@@ -233,6 +233,22 @@ extension SetOffTests {
         let a = w[0] * .pi / 180
         _ = Self.film(body, seconds: w[2], state: &s, each: { self.line(i, body, $0); i += 1 }) { _ in (sin(a), -cos(a), w[1]) }
     }
+    /// `CURVA="from to"`: he winds his way, and each foot on the ground against where it came down.
+    func testShowsAWindingWay() throws {
+        let w = (asks["CURVA"] ?? "").split(separator: " ").compactMap { Double($0) }
+        guard w.count == 2 else { return }
+        var (body, s) = try Self.standing(seconds: 0.3), from = [Triple(), Triple()], mid = [Triple(), Triple()], down = [false, false]
+        _ = Self.film(body, seconds: w[1], state: &s, each: { p in
+            var text = ""
+            for (n, leg) in body.feet!.legs.enumerated() {
+                let ball = body.rig[["Left", "Right"][n] + "ToeBase"]!.world.position, m = leg.middle.place
+                if p.down[n], !down[n] { (from[n], mid[n]) = (ball, m) }
+                down[n] = p.down[n]
+                text += p.down[n] ? String(format: " | junta %4.1f meio %4.1f alt %4.1f gira %4.0f", hypot(ball.x - from[n].x, ball.z - from[n].z) * 100, hypot(m.x - mid[n].x, m.z - mid[n].z) * 100, body.rig[["Left", "Right"][n] + "Foot"]!.world.position.y * 100, leg.toward) + (leg.isTwisted ? " T" : "  ") : " |" + String(repeating: " ", count: 55)
+            }
+            if p.t > w[0] { print("NUMEROS w", String(format: "%.2f %.2f rumo %.0f corpo %.0f desliza %.1f %.1f", p.t, p.speed, p.heading * 57.3, body.facing * 57.3, p.slide[0] * 100, p.slide[1] * 100), text) }
+        }) { t in let x = 0.6 * sin(t * 0.7), z = 0.7, l = hypot(x, z); return (x / l, -z / l, l * 1.9) }
+    }
     /// `CANTOS="walk"` or `"run"`: the worst of every corner in all eight moments.
     func testShowsCorners() throws {
         guard let what = asks["CANTOS"] else { return }

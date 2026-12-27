@@ -187,7 +187,7 @@ final class RecordedGait {
         fit.put(pose, into: &moment.body)
         // A sole that carries has its ankle lower than the joint of who stands in the mesh. The hips come down with it, or both legs would be straight all the way.
         moment.body.pelvis.y -= max(0, fit.ankle - 0.103) + (isRunning ? running.low * smoothstep(speed, 0.5, 3) : 0)
-        hold(&moment.body.turns, leaning: isRunning ? runningLean(speed) : bearing == .command ? 0.6 * min(speed, 2.2) + 0.5 * brakes : walk.kind.isWhole ? 1.2 : 0.9 * min(speed, 2.2) + brakes)
+        hold(&moment.body.turns, leaning: isRunning ? runningLean(speed) : bearing == .command ? min(speed, 2.2) + 0.5 * brakes : walk.kind.isWhole ? 1.2 : 0.9 * min(speed, 2.2) + brakes)
         for i in 0..<2 {
             let p = i == 0 ? pose.left : pose.right
             moment.feet[i] = Triple(p.x * fit.leg, fit.ankle + p.y * fit.leg - WalkPose.ankle / WalkPose.leg * fit.leg, p.z * fit.leg * walk.reach)
@@ -256,9 +256,12 @@ final class RecordedGait {
             var turn = off * goal
             // The recorded men set off bent and went round corners bent, and that is more than their mean. He stays upright also then.
             if bearing == .command, part != .neck, part != .head {
-                let up = turn.turning(.up), ahead = atan2(up.z, up.y), side = atan2(up.x, up.y), most = (part == .hips ? isRunning ? 2.5 : 0.5 : isRunning ? 3.6 : mix(walk.kind == .walk ? 1.4 : 0.9, 0.7, bends)).radians
-                let much = ahead - most, wide = abs(side) - mix(walk.kind == .walk ? 4.5 : 1.7, part == .hips ? 0.8 : 1.1, bends).radians
-                turn = .aroundX(-0.45 * (much + (much * much + 0.0004).squareRoot())) * .aroundZ((side < 0 ? -0.45 : 0.45) * (wide + (wide * wide + 0.0004).squareRoot())) * turn
+                let up = turn.turning(.up), ahead = atan2(up.z, up.y), side = atan2(up.x, up.y), most = (part == .hips ? isRunning ? 2.5 : 0.8 : isRunning ? 3.6 : mix(walk.kind == .walk ? 1.9 : 0.9, 0.5, bends)).radians
+                let much = ahead - most, less = (-0.4).radians - ahead
+                // The hips may tip from leg to leg with every step, as long as what is above them stays upright.
+                let wide = abs(side) - (part == .hips ? mix(6, 1.8, bends) : mix(walk.kind == .walk ? 4.5 : 2, 1.1, bends)).radians
+                func over(_ x: Double) -> Double { 0.45 * (x + (x * x + 0.0004).squareRoot()) }
+                turn = .aroundX(over(less) - over(much)) * .aroundZ((side < 0 ? -1 : 1) * over(wide)) * turn
             }
             turns[i] = turn.normalized.part
             if part == .chest { chest = goal * m.inverse }

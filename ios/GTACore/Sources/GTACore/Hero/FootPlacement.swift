@@ -186,9 +186,10 @@ final class FootPlacement {
         /// How it stands while it waits for the other one, although the recording has it in the air already.
         fileprivate var kept: Contact?
         /// 0…1 while it turns over its ball: the heel is light then.
-        fileprivate var twist = 0.0, isTwisted = false
+        fileprivate var twist = 0.0
+        fileprivate(set) var isTwisted = false
         /// The point of the sole under the ball of the foot. What turns over it holds this one in its place.
-        fileprivate let middle: SoleVertex
+        let middle: SoleVertex
         /// From where a recorded foot in the air goes to where it will stand, when he stops or goes round a corner, and how far it turns for it.
         fileprivate var steer = Triple(), steerTurn = 0.0
         /// How far this leg alone drew the hips down in the picture before.
@@ -501,7 +502,8 @@ final class FootPlacement {
             // Round a corner the heel that comes up takes the foot round over its ball, or it would stay behind across his way: with
             // the heel towards where he came from the leg reaches much farther.
             let from = leg.plant - origin, far = run < 0.5 ? smoothstep(hypot(from.x, from.z), 0.13, 0.27) * (1 - smoothstep(from.dot(way), -0.05, 0.12)) : 0
-            let ahead = far > 0 ? clamp(turnBetween(angle + step.turn, atan2(from.x, from.z)), -0.9, 0.9) * far : 0
+            // Straight ahead it lies where the recording has it, a hand to the side of him, and that turns nothing.
+            let ahead = far > 0 ? clamp(turnBetween(atan2(flat.x, flat.z), atan2(from.x, from.z)), -0.9, 0.9) * far * smoothstep(hypot(flat.x, flat.z), 0.06, 0.13) : 0
             let off = turnBetween(leg.plantTurn, angle + step.turn + ahead), wrung = run < 0.5 ? smoothstep(abs(turnBetween(leg.plantTurn, angle + step.turn)), 0.35, 0.7) : 0
             let up = max(far, wrung, smoothstep(-last.pitch, 0.03, 0.30)), isTurning = up > 0 && abs(off) > 0.2 && abs(off) < 2
             leg.isTwisted = run < 0.5 && abs(off) > 0.12
