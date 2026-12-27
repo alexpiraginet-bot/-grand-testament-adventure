@@ -69,7 +69,8 @@ final class ToqueTests: XCTestCase {
     @MainActor func testMissingHeroIsAnErrorWithRetryAndNoSubstitute() throws {
         let app = XCUIApplication()
         app.launch()
-        let retry = app.buttons["Tentar novamente"], start = app.buttons["Começar"]
+        // With a saved game the first page says something else.
+        let retry = app.buttons["Tentar novamente"], start = app.buttons.matching(NSPredicate(format: "label IN %@", ["Começar", "Continuar", "Explorar a região"])).firstMatch
         let found = retry.waitForExistence(timeout: 90) || start.exists
         XCTAssert(found)
         try XCTSkipIf(start.exists, "this machine has the private hero")

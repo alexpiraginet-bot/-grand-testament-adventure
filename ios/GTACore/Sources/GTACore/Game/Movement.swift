@@ -39,8 +39,10 @@ extension GameSimulation {
         let before = hero.pos, turned = hero.heading, bond = animals?.bond
         var drive = Drive()
         if missions.phase != .intro {
-            drive.x = sin(yaw) * input.moveY + cos(yaw) * input.moveX
-            drive.z = -cos(yaw) * input.moveY + sin(yaw) * input.moveX
+            // The stick goes by the picture, also where the camera has stepped aside.
+            let sight = yaw + detour.aside.x
+            drive.x = sin(sight) * input.moveY + cos(sight) * input.moveX
+            drive.z = -cos(sight) * input.moveY + sin(sight) * input.moveX
             drive.run = input.run
         }
         drive.jump = jump

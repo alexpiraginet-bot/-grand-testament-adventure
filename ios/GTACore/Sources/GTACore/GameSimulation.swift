@@ -153,6 +153,10 @@ public final class GameSimulation {
     var roomBehind = 0.0
     /// The arm of the camera: in at once before a wall, out again without a jump. `orbitEye` is where it alone would have the eye.
     var boom = Spring1(x: 0), boomedAt = -1.0, orbitEye = Point3(x: 0, y: 0, z: 0)
+    /// Where the eye has gone from its place behind him because there is no room for it.
+    var detour = CameraDetour()
+    /// Behind the first page: where he stands, and the part of the circle the camera has if it cannot go round him there.
+    var opening: (at: Vec2, arc: OpenArc?)?
     /// How much of him the picture shows. With a wall at his back the eye is so near that he would fill it, and then he leaves it.
     public internal(set) var heroSeen = 1.0
     var rounding = Rounding()
@@ -326,9 +330,7 @@ public final class GameSimulation {
         if resumed { missions = MissionState(restoring: world.episode, goals: world.goals, missionsDone: progress.missionsDone) }
         let start = WorldMeta.point(world.terrain.meta.points.start), beach = WorldMeta.point(world.terrain.meta.points.beach)
         hero.pos = start
-        // He looks down the street that leads there. Straight towards the beach stands a house.
-        let ahead = Journey.route(world.routes, player: start, goal: world.goals.first?.at ?? beach).first { distance($0, start) > 12 }
-        hero.heading = heading(from: start, to: ahead ?? beach)
+        hero.heading = Self.firstLook(world, from: start)
         if let place = save.current, place.episode == world.episode.id, place.mission == missions.mission, resumed || place.mission == 0,
            canStand(place.pos) {
             hero.pos = place.pos
@@ -489,6 +491,12 @@ public final class GameSimulation {
     }
 
     /// A finished episode starts again; its record stays.
+    /// Whoever begins, for the first time or again, looks down the street that leads to the first place. Straight towards it stands a house.
+    static func firstLook(_ world: Cafarnaum, from start: Vec2) -> Double {
+        let goal = world.goals.first?.at ?? WorldMeta.point(world.terrain.meta.points.beach)
+        return heading(from: start, to: Journey.route(world.routes, player: start, goal: goal).first { distance($0, start) > 12 } ?? goal)
+    }
+
     public func restart(now: Double) {
         leaveEpisode()
         episodes?.closeEnd()
@@ -497,7 +505,7 @@ public final class GameSimulation {
         missions = MissionState()
         _ = missions.start()
         hero.pos = WorldMeta.point(world.terrain.meta.points.start)
-        hero.heading = heading(from: hero.pos, to: world.goals[0].at)
+        hero.heading = Self.firstLook(world, from: hero.pos)
         yaw = hero.heading
         pitch = Self.restingPitch
         ride?.secure()
