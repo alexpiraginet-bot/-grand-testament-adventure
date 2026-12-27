@@ -13,8 +13,9 @@ final class SetOffTests: XCTestCase {
         var arms = [0.0, 0.0], down = [true, true], slip = [0.0, 0.0]
         /// Where the ankles are from the point under him: to the left, ahead and up.
         var ankles = [Triple(), Triple()]
-        /// Metres that the lowest point of each sole is above the ground, and radians that a foot on the ground turned over it.
-        var air = [0.0, 0.0], pivot = [0.0, 0.0]
+        /// Metres that the lowest point of each sole is above the ground, radians that a foot on the ground turned to the left, and metres that all of it slid:
+        /// what turns over its ball has a point that stays.
+        var air = [0.0, 0.0], pivot = [0.0, 0.0], slide = [0.0, 0.0]
         /// Degrees that the back leans to the right.
         var tilt = 0.0
         /// Metres a second squared of the worst joint.
@@ -25,7 +26,7 @@ final class SetOffTests: XCTestCase {
     static func film(_ body: HeroBody, seconds: Double, state s: inout HeroPoseState, knows: Bool = true, each: ((Picture) -> Void)? = nil, _ stick: (Double) -> (x: Double, z: Double, speed: Double)) -> [Picture] {
         let rig = body.rig, legs = body.feet!.legs, weight = Weight(), h = 1.0 / 60
         var out: [Picture] = [], vx = sin(s.heading) * s.motion.speed, vz = -cos(s.heading) * s.motion.speed, spin = 0.0
-        var held = [(SoleVertex, Triple)?](repeating: nil, count: 2), last: [Triple]?, step: [Triple]?
+        var held = [(SoleVertex, Triple)?](repeating: nil, count: 2), last: [Triple]?, step: [Triple]?, soles = [[Triple]](repeating: [], count: 2), sense = [0.0, 0.0]
         let watched = rig.joints.indices.filter { i in HeroWalkTests.watched.contains { rig.joints[i].name.hasSuffix($0) } }
         for i in 0..<Int(seconds * 60) {
             let k = stick(Double(i) * h), moving = k.speed > 0
@@ -60,6 +61,12 @@ final class SetOffTests: XCTestCase {
                 p.air[n] = low.place.y
                 if p.down[n], let (v, was) = held[n], out.last?.down[n] == true { p.slip[n] = hypot(v.place.x - was.x, v.place.z - was.z) }
                 held[n] = (low, low.place)
+                let now = legs[n].fine.map(\.place), toward = legs[n].toward * .pi / 180
+                if p.down[n], out.last?.down[n] == true {
+                    p.pivot[n] = turnBetween(sense[n], toward)
+                    p.slide[n] = zip(now, soles[n]).filter { $0.0.y < p.air[n] + 0.015 && $0.1.y < out.last!.air[n] + 0.015 }.map { hypot($0.x - $1.x, $0.z - $1.z) }.min() ?? 0
+                }
+                (soles[n], sense[n]) = (now, toward)
             }
             // In the world, where a turn of the whole body counts as well.
             let now = watched.map { rig.joints[$0].world.position }
@@ -118,7 +125,7 @@ extension SetOffTests {
             let g = body.gait!.walk
             // Where he is in the world, and from there each ankle to the left and ahead of his body.
             print("NUMEROS q", String(format: "%2d %4.2f rumo %4.0f corpo %4.0f", i, p.speed, p.heading * 57.3, body.facing * 57.3), g.kind, g.at, String(format: "%.2f", g.rate), g.feet.map { ($0.isDown ? "X" : "-") + String(format: "%.2f", $0.done) },
-                  p.down[0] ? "E" : ".", p.down[1] ? "D" : ".", p.ankles.map { String(format: "%4.0f %4.0f %3.0f", $0.x * 100, $0.z * 100, $0.y * 100) }, String(format: "pe %4.0f %4.0f alto %.0f inclina %.0f %.0f gira %4.0f %4.0f %4.0f pressa %.0f tranco %.0f %@", body.feet!.legs[0].toward, body.feet!.legs[1].toward, p.high * 100, p.lean, p.tilt, p.hips, p.chest, p.head, body.feet!.hurry, p.jerk, p.who))
+                  p.down[0] ? "E" : ".", p.down[1] ? "D" : ".", p.ankles.map { String(format: "%4.0f %4.0f %3.0f", $0.x * 100, $0.z * 100, $0.y * 100) }, String(format: "pe %4.0f %4.0f alto %.0f inclina %.0f %.0f gira %4.0f %4.0f %4.0f pressa %.0f tranco %.0f %@ desliza %.1f %.1f", body.feet!.legs[0].toward, body.feet!.legs[1].toward, p.high * 100, p.lean, p.tilt, p.hips, p.chest, p.head, body.feet!.hurry, p.jerk, p.who.replacingOccurrences(of: "mixamorig:", with: ""), p.slip[0] * 100, p.slip[1] * 100) + String(format: " ar %.1f %.1f", p.air[0] * 100, p.air[1] * 100))
             i += 1
         }) { _ in (sin(a), -cos(a), w[1]) }
     }
@@ -133,7 +140,7 @@ extension SetOffTests {
                     let a = angle * side * .pi / 180, film = Self.film(body, seconds: 1.5, state: &s) { _ in (sin(a), -cos(a), pace) }
                     let flight = film.filter { !$0.down[0] && !$0.down[1] }.count, real = film.filter { $0.air[0] > 0.012 && $0.air[1] > 0.012 }.count
                     let lean = film.map { $0.lean - still.lean }.max()!, back = film.map { $0.lean - still.lean }.min()!, tilt = film.map { abs($0.tilt - still.tilt) }.max()!
-                    lines.append(String(format: "%2d/%2d %4.1f %4.1f..%3.1f %3.1f %4.1f %3.0f", flight, real, film.map(\.high).min()! * 100, back, lean, tilt, film.flatMap(\.slip).max()! * 100, film.map(\.jerk).max()!))
+                    lines.append(String(format: "%2d/%2d %4.1f %4.1f..%3.1f %3.1f %4.1f %3.0f", flight, real, film.map(\.high).min()! * 100, back, lean, tilt, film.flatMap(\.slide).max()! * 100, film.map(\.jerk).max()!))
                 }
                 print("NUMEROS canto", Int(angle * side), pace, lines.joined(separator: " | "))
             }

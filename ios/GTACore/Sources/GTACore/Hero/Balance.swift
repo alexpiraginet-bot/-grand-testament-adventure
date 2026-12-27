@@ -21,7 +21,7 @@ final class Balance {
 
     /// `walksCalmly` for the recorded walk: at 1.5 m/s nobody braces himself against a stop, and his hands do not fly ahead of him.
     init(_ bearing: Bearing, walksCalmly: Bool = false) {
-        most = bearing == .command ? (walksCalmly ? 0.022 : 0.10, walksCalmly ? 0.035 : 0.22) : (walksCalmly ? 0.07 : 0.14, walksCalmly ? 0.18 : 0.27)
+        most = bearing == .command ? (walksCalmly ? 0.015 : 0.10, walksCalmly ? 0.030 : 0.22) : (walksCalmly ? 0.07 : 0.14, walksCalmly ? 0.18 : 0.27)
         // Quick steps take the way out of him who stops. He need not lean back and stretch out his hands.
         back = walksCalmly ? 0.3 : 1
         sideStep = walksCalmly && bearing == .recorded ? 0.030 : 0.017

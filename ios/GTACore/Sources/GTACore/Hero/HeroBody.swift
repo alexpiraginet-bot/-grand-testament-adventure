@@ -283,7 +283,7 @@ public final class HeroBody {
             posture.apply(speed, dt, walking: share, isInviting: s.isInviting, balance: showsWeight ? balance : nil,
                           handsAreFree: !s.handsAreTaken && s.held == nil && s.skipping == nil) { gait.apply(share) }
             stoop?.apply(dt, to: isCarried ? 0 : m.stoop, isUp: m.looksUp || isGoing)
-            feet.apply(speed, dt, weight: walkWeight, clock: walkTime, load: load, boarding: s.boarding, gait: gait, isCarried: isMoved, settles: settles, rest: rest)
+            feet.apply(speed, dt, weight: walkWeight, clock: walkTime, load: load, boarding: s.boarding, gait: gait, isCarried: isMoved, settles: settles, rest: rest, wanted: m.aim ?? speed)
             if let resting {
                 let isTaken = s.handsAreTaken || s.isBusy || s.held != nil || s.gesture != nil || s.care != nil || s.courtesy != nil || s.skipping != nil || s.lying != nil || s.heave != nil
                 resting.apply(dt / s.strideRate, allowed: !isTaken && !isCarried && !isGoing && stoop?.bend ?? 0 < 0.05 && m.swim < 0.05 && m.air < 0.05 && (m.seat?.weight ?? 0) < 0.01 && s.repose == 0, free: 1 - share)
