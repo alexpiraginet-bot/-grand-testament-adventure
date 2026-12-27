@@ -82,6 +82,8 @@ struct FrameState {
     private let region: RegionView?
     private let houses: HouseView, bed: BedView?
     private let veils = (eye: Veil(), water: Veil(), near: Veil(), wide: Veil())
+    /// For which sun, walls and place the pictures of the walls from the sun were made.
+    private var sunlit: [(sun: Float3, walls: Int, x: Float, z: Float)?] = [nil, nil]
     private let meadow: MeadowView
     private let plants: PlantView
     private let gloom: GloomView
@@ -462,9 +464,14 @@ struct FrameState {
             veils.water.begin(m.viewProjection, origin: start, columns: wide, rows: high, over: m.sky.w)
             houses.fill(veils.water, within: 50, shows: m.view.shows)
         }
-        for (veil, map, volume, far) in [(veils.near, u.shadow.0, u.shadows[0], 34.0), (veils.wide, u.shadow.1, u.shadows[1], 70)] {
+        // Seen from the sun, which turns in steps, the walls stay as they are. Each picture brings its own place along and answers the same
+        // until the sun or the walls change; what he has come nearer to since then is only not hidden yet.
+        let sun = Float3(u.sun.x, u.sun.y, u.sun.z), x = u.right.w, z = u.up.w
+        for (k, veil, map, far, walk) in [(0, veils.near, u.shadow.0, 34.0, Float(1.5)), (1, veils.wide, u.shadow.1, 70, 5)] {
+            if let s = sunlit[k], s.sun == sun, s.walls == houses.changes, hypot(s.x - x, s.z - z) < walk { continue }
+            sunlit[k] = (sun, houses.changes, x, z)
             veil.begin(map, origin: start, columns: 384, rows: 384, slack: Screen.shadowSlack(settings.shadowMapSize))
-            houses.fill(veil, within: far, shows: volume.shows)
+            houses.fill(veil, within: far, shows: u.shadows[k].shows)
         }
     }
 

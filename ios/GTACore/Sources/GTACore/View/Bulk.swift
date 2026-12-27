@@ -97,18 +97,22 @@ public struct BodyRoom: Sendable {
         var all = (Float3(repeating: .infinity), Float3(repeating: -.infinity)), made: [Bulk] = []
         made.reserveCapacity(parts.count)
         for part in parts {
-            var low = Float3(repeating: .infinity), high = Float3(repeating: -.infinity)
+            var low = Float4(repeating: .infinity), high = Float4(repeating: -.infinity)
             for p in part {
                 // The last row of a joint is free for other numbers, as those of the folds.
                 var joint = joints(p.joint)
                 (joint.c0.w, joint.c1.w, joint.c2.w, joint.c3.w) = (0, 0, 0, 1)
-                let b = Bulk(p.middle, half: p.half).moved(by: root * joint)
-                low = pointwiseMin(low, b.center - b.half)
-                high = pointwiseMax(high, b.center + b.half)
+                // As `Bulk.moved`, without the ball: this runs for every joint of everybody in every frame.
+                let m = root * joint, zero = Float4(repeating: 0)
+                func size(_ v: Float4) -> Float4 { v.replacing(with: zero - v, where: v .< zero) }
+                let at = m.c0 * p.middle.x + m.c1 * p.middle.y + m.c2 * p.middle.z + m.c3, half = size(m.c0) * p.half.x + size(m.c1) * p.half.y + size(m.c2) * p.half.z
+                let from = at - half, to = at + half
+                low.replace(with: from, where: from .< low)
+                high.replace(with: to, where: to .> high)
             }
-            (low, high) = (low - Float3(repeating: more), high + Float3(repeating: more))
-            made.append(Bulk(low: low, high: high))
-            all = (pointwiseMin(all.0, low), pointwiseMax(all.1, high))
+            let least = Float3(low.x - more, low.y - more, low.z - more), most = Float3(high.x + more, high.y + more, high.z + more)
+            made.append(Bulk(low: least, high: most))
+            all = (pointwiseMin(all.0, least), pointwiseMax(all.1, most))
         }
         return Pose(Bulk(low: all.0, high: all.1), made)
     }

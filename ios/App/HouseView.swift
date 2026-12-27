@@ -6,7 +6,8 @@ import Metal
 final class HouseAssets: @unchecked Sendable {
     /// Corner of the box, and its size with the brightest tint: `HousePiece` of Shaders.metal.
     typealias Piece = (low: Float4, size: Float4)
-    struct Mesh {
+    /// A class: handing it round in every frame costs one count and not five.
+    final class Mesh: @unchecked Sendable {
         let vertices, indices: MTLBuffer
         let parts: MeshParts, center: Float3, bulk: Bulk
         /// Two bytes for each index where they reach all the vertices.
@@ -15,19 +16,19 @@ final class HouseAssets: @unchecked Sendable {
         /// Indices of all of it.
         var count: Int { parts.parts.last?.indices.upperBound ?? 0 }
         /// What nothing shows through.
-        var blinds: [Blind] = []
+        let blinds: [Blind]
 
         /// The walls of a block of houses, as `detail` shows them.
-        init?(_ homes: [Dwelling], _ detail: HouseDetail, hatch: RoofHatch? = nil, _ device: MTLDevice) {
-            self.init(HouseBuilder.build(homes, detail, hatch: hatch), device)
-            blinds = homes.flatMap { Blind.of($0.walls, in: $0.plan) }
+        convenience init?(_ homes: [Dwelling], _ detail: HouseDetail, hatch: RoofHatch? = nil, _ device: MTLDevice) {
+            self.init(HouseBuilder.build(homes, detail, hatch: hatch), blinds: homes.flatMap { Blind.of($0.walls, in: $0.plan) }, device)
         }
 
-        init?(_ m: HouseMesh, _ device: MTLDevice) {
+        init?(_ m: HouseMesh, blinds: [Blind] = [], _ device: MTLDevice) {
             func buffer(_ raw: UnsafeRawBufferPointer) -> MTLBuffer? { device.makeBuffer(bytes: raw.baseAddress!, length: raw.count, options: .storageModeShared) }
             let short = m.shortIndices
             guard !m.indices.isEmpty, let v = m.vertices.withUnsafeBytes(buffer), let i = short?.withUnsafeBytes(buffer) ?? m.indices.withUnsafeBytes(buffer) else { return nil }
             (vertices, indices, parts, center, bulk, type) = (v, i, m.parts, m.center, Bulk(m.center, half: m.size / 2), short == nil ? .uint32 : .uint16)
+            self.blinds = blinds
             piece = (Float4(m.low.x, m.low.y, m.low.z, 0), Float4(m.size.x, m.size.y, m.size.z, m.brightness))
         }
 
@@ -53,9 +54,7 @@ final class HouseAssets: @unchecked Sendable {
         }
         outlines = made
         monuments = built.compactMap { m in Mesh(m.build(isFine: false), device).map { ($0, { m.build(isFine: true) }) } } + halls.compactMap { h in
-            guard var plain = Mesh(h.build(isFine: false), device) else { return nil }
-            plain.blinds = h.blinds
-            return (plain, { h.build(isFine: true) })
+            Mesh(h.build(isFine: false), blinds: h.blinds, device).map { ($0, { h.build(isFine: true) }) }
         }
         (colors, forms) = try images.layers(Matter.allCases.map(\.file), size: size)
     }
@@ -66,7 +65,10 @@ final class HouseView {
     struct Look { let scene, mirror, shadow: MTLRenderPipelineState }
 
     private let assets: HouseAssets, device: MTLDevice, look: Look, frames: Int
-    private var walls: [HouseSectors.Need: HouseAssets.Mesh] = [:], building = Set<HouseSectors.Need>()
+    private var walls: [HouseSectors.Need: HouseAssets.Mesh] = [:] { didSet { changes &+= 1 } }
+    private var building = Set<HouseSectors.Need>()
+    /// Goes on whenever `fill` may give other walls for the same place.
+    private(set) var changes = 0
     /// The monuments with every stone, which are drawn up to 60 m from him.
     private var carved: [Int: HouseAssets.Mesh] = [:], around: NearThings
     /// A buffer that a frame in flight may still read is kept until all of them are over.
@@ -96,6 +98,7 @@ final class HouseView {
         }
         carve()
         guard let needs = assets.sectors.update(hero) else { return }
+        changes &+= 1
         let wanted = Set(needs), blocks = assets.sectors.blocks, device = device
         for need in Array(walls.keys) where !wanted.contains(need) && walls.count > assets.sectors.limit {
             if let old = walls.removeValue(forKey: need) { retired.append((frame, old)) }

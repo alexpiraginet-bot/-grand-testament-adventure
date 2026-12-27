@@ -54,8 +54,10 @@ public struct Blind: Sendable {
 /// `hides` answers is never too much.
 public final class Veil {
     public private(set) var columns = 0, rows = 0
-    /// The squares, and the least of each eight by eight of them. A larger number is nearer; nothing is there at `none`.
-    private var cells: [Float] = [], tiles: [Float] = []
+    /// The squares, eight side by side, and the least of each eight by eight of them. A larger number is nearer; nothing is there at `none`.
+    private var cells: [SIMD8<Float>] = [], tiles: [Float] = []
+    /// Where the middles of the squares of a row are, from -1 to 1, and where eight rows and more begin and end.
+    private var middles: [SIMD8<Float>] = [], starts: [SIMD8<Float>] = [], ends: [SIMD8<Float>] = []
     private static let tile = 8, none = -Float.infinity
     private var across = 0
 
@@ -76,9 +78,16 @@ public final class Veil {
     public func begin(_ m: Mat4, origin: Float3, columns: Int, rows: Int, slack: (slope: Float, most: Float)? = nil, over: Float = -.infinity) {
         let t = Self.tile
         (self.columns, self.rows, across) = ((columns + t - 1) / t * t, (rows + t - 1) / t * t, (columns + t - 1) / t)
-        let n = self.columns * self.rows
-        if cells.count != n { cells = [Float](repeating: Self.none, count: n); tiles = [Float](repeating: Self.none, count: n / (t * t)) } else {
-            cells.withUnsafeMutableBufferPointer { $0.update(repeating: Self.none) }
+        let n = across * self.rows, empty = SIMD8<Float>(repeating: Self.none)
+        if cells.count != n { cells = [SIMD8<Float>](repeating: empty, count: n); tiles = [Float](repeating: Self.none, count: n / t) } else {
+            cells.withUnsafeMutableBufferPointer { $0.update(repeating: empty) }
+        }
+        if middles.count != across || starts.count != self.rows / t {
+            let dx = 1 / Float(self.columns), dy = 1 / Float(self.rows)
+            func eights(_ n: Int, _ at: (Float) -> Float) -> [SIMD8<Float>] { (0..<n / t).map { q in SIMD8<Float>((0..<t).map { at(Float(q * t + $0)) }) } }
+            middles = eights(self.columns) { ($0 + 0.5) * 2 * dx - 1 }
+            starts = eights(self.rows) { $0 * 2 * dy - 1 }
+            ends = eights(self.rows) { ($0 + 1) * 2 * dy - 1 }
         }
         walls = 0
         self.origin = origin
@@ -127,8 +136,9 @@ public final class Veil {
         // The outline: the edges between a side that looks here and one that does not. Each keeps what lies on its inner side.
         var edges = (SIMD8<Float>(repeating: 0), SIMD8<Float>(repeating: 0), SIMD8<Float>(repeating: 1)), count = 0
         func outline(_ along: Float3, _ p: Float3, _ q: Float3, _ sp: Float, _ sq: Float) {
-            for i: Float in [-1, 1] {
-                for j: Float in [-1, 1] where (sp == i) != (sq == j) && count < 8 {
+            for corner in 0..<4 {
+                let i: Float = corner & 1 == 0 ? -1 : 1, j: Float = corner & 2 == 0 ? -1 : 1
+                if (sp == i) != (sq == j) && count < 8 {
                     let at = c + p * i + q * j
                     var n = isFlat ? cross(along, ahead) : cross(at - from, along)
                     if dot(n, isFlat ? c - at : c - from) < 0 { n = n * -1 }
@@ -144,8 +154,8 @@ public final class Veil {
         // How near each side that looks here is over the picture, less what one square and the slack take away.
         let dx = 1 / Float(columns), dy = 1 / Float(rows)
         var near = (Float4(repeating: 0), Float4(repeating: 0), Float4(repeating: .infinity)), faces = 0
-        for (axis, s, reach) in [(axes.0, side.x, h.x), (axes.1, side.y, h.y), (axes.2, side.z, h.z)] where s != 0 {
-            let n = axis * s, wall = dot(n, c) + reach
+        for k in 0..<3 where side[k] != 0 {
+            let n = (k == 0 ? axes.0 : k == 1 ? axes.1 : axes.2) * side[k], wall = dot(n, c) + h[k]
             var x = dot(n, right), y = dot(n, up), z = dot(n, base)
             if isFlat {
                 let one = 1 / dot(n, ahead)
@@ -159,25 +169,38 @@ public final class Veil {
             faces += 1
         }
         walls += 1
-        let columns = columns, wideHalf = Float(columns) * 0.5
-        cells.withUnsafeMutableBufferPointer { cells in
-            for j in first..<last {
-                let y0 = Float(j) * 2 * dy - 1, y1 = Float(j + 1) * 2 * dy - 1
-                let least = pointwiseMin(edges.1 * y0, edges.1 * y1) + edges.2
-                var from = Float(-1), to = Float(1)
+        let wideHalf = Float(columns) * 0.5, columns = columns, slopes = near.0, tile = Self.tile, one = SIMD8<Float>(repeating: 1)
+        let starts = starts, ends = ends, middles = middles
+        cells.withUnsafeMutableBytes { raw in
+            let cells = raw.bindMemory(to: Float.self).baseAddress!
+            for eight in first / tile...(last - 1) / tile {
+                // Where these rows begin and end, eight at once.
+                let y0 = starts[eight], y1 = ends[eight]
+                var from = one * -1, to = one
                 for k in 0..<count {
-                    let x = edges.0[k], r = least[k]
-                    if x > 0 { from = max(from, -r / x) } else if x < 0 { to = min(to, -r / x) } else if r < 0 { to = -1; from = 1 }
+                    let x = edges.0[k], r0 = y0 * edges.1[k], r1 = y1 * edges.1[k], r = r0.replacing(with: r1, where: r1 .< r0) + edges.2[k]
+                    if x > 0 { let at = r / -x; from.replace(with: at, where: at .> from) } else if x < 0 { let at = r / -x; to.replace(with: at, where: at .< to) } else { to.replace(with: -2, where: r .< 0) }
                 }
-                if to <= from { continue }
-                let i0 = Int(((from + 1) * wideHalf).rounded(.up)), i1 = Int(((to + 1) * wideHalf).rounded(.down))
-                if i0 >= i1 { continue }
-                let y = (y0 + y1) * 0.5, start = near.1 * y + near.2
-                var p = j * columns + i0
-                for i in i0..<i1 {
-                    let g = (start + near.0 * ((Float(i) + 0.5) * 2 * dx - 1)).min()
-                    if g > cells[p] { cells[p] = g }
-                    p += 1
+                let begins = (from + 1) * wideHalf, stops = (to + 1) * wideHalf
+                for row in max(first - eight * tile, 0)..<min(last - eight * tile, tile) where to[row] > from[row] {
+                    var i = Int(begins[row].rounded(.up))
+                    let end = Int(stops[row])
+                    if i >= end { continue }
+                    let start = near.1 * ((y0[row] + y1[row]) * 0.5) + near.2, line = cells + (eight * tile + row) * columns
+                    while i < end {
+                        if i % tile == 0 && i + tile <= end {
+                            let x = middles[i / tile], place = UnsafeMutableRawPointer(line + i), old = place.load(as: SIMD8<Float>.self)
+                            var g = start.x + x * slopes.x
+                            if faces > 1 { let h = start.y + x * slopes.y; g.replace(with: h, where: h .< g) }
+                            if faces > 2 { let h = start.z + x * slopes.z; g.replace(with: h, where: h .< g) }
+                            place.storeBytes(of: old.replacing(with: g, where: g .> old), as: SIMD8<Float>.self)
+                            i += tile
+                        } else {
+                            let g = (start + slopes * middles[i / tile][i % tile]).min()
+                            if g > line[i] { line[i] = g }
+                            i += 1
+                        }
+                    }
                 }
             }
         }
@@ -185,14 +208,14 @@ public final class Veil {
 
     /// Call it when all walls are there.
     public func close() {
-        let t = Self.tile, columns = columns, across = across
+        let t = Self.tile, across = across
         cells.withUnsafeBufferPointer { cells in
             tiles.withUnsafeMutableBufferPointer { tiles in
                 for k in tiles.indices {
-                    let start = k / across * t * columns + k % across * t
-                    var least = Float.infinity
-                    for j in 0..<t { for i in 0..<t { least = min(least, cells[start + j * columns + i]) } }
-                    tiles[k] = least
+                    let start = k / across * t * across + k % across
+                    var least = cells[start]
+                    for j in 1..<t { let row = cells[start + j * across]; least.replace(with: row, where: row .< least) }
+                    tiles[k] = least.min()
                 }
             }
         }
@@ -238,7 +261,7 @@ public final class Veil {
                 for tj in j0 / t...j1 / t {
                     for ti in i0 / t...i1 / t where !(tiles[tj * across + ti] > near) {
                         for j in max(j0, tj * t)...min(j1, tj * t + t - 1) {
-                            for i in max(i0, ti * t)...min(i1, ti * t + t - 1) where !(cells[j * columns + i] > near) { return false }
+                            for i in max(i0, ti * t)...min(i1, ti * t + t - 1) where !(cells[j * across + ti][i - ti * t] > near) { return false }
                         }
                     }
                 }
