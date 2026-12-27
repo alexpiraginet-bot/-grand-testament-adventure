@@ -5,6 +5,8 @@ import Foundation
 public let bodyRadius = 0.30
 public let bodyHeight = 1.78
 public let bodyStep = 0.26
+/// He steps over a coil of rope that lies there. A basket is no stair: his shins push it, or he goes round.
+let looseStep = 0.12
 public let doorSeconds = 0.69
 private let bodySlice = 0.06
 private let eps = 1e-5
@@ -120,8 +122,11 @@ public final class VillagePhysics {
     private var moving: [Door] = []
     private let initialOpen: Set<Int>
     public private(set) var bodyCount = 0
+    /// He has leaned on something light for a moment: his legs go on through it, and it goes out of his way.
+    var shoves = false
 
-    public init(_ t: Terrain, homes: [Dwelling], extras: [Obstacle] = [], halls: [Hall] = [], segments: Int? = nil) {
+    /// `isHollow`: the houses stand on nothing, as in the web version, for whoever compares with it.
+    public init(_ t: Terrain, homes: [Dwelling], extras: [Obstacle] = [], halls: [Hall] = [], segments: Int? = nil, isHollow: Bool = false) {
         terrain = t
         self.homes = homes
         self.halls = halls
@@ -132,7 +137,13 @@ public final class VillagePhysics {
             let b = h.plan
             let radius = hypot(b.w, b.d) * 0.5
             nearby.put(h, b.x, b.z, radius + 3)
-            for part in h.walls + h.roofs + h.posts { add(solid(b, part), walk: part.bottom < 1.9) }
+            for part in h.walls {
+                let wall = solid(b, part)
+                // On a slope the floor lies higher than a man over the street below. The stone goes down to the ground there, and nobody walks into it.
+                if part.bottom <= 0, !isHollow { wall.bottom -= b.foundation }
+                add(wall, walk: part.bottom < 1.9)
+            }
+            for part in h.roofs + h.posts { add(solid(b, part), walk: part.bottom < 1.9) }
             for f in h.fixtures where f.radius != 0 {
                 let c = buildingPoint(b, f.x, f.z)
                 add(Obstacle(x: c.x, z: c.z, hx: f.radius, hz: f.radius, rot: b.rot, bottom: b.y, top: b.y + f.h))
@@ -290,13 +301,26 @@ public final class VillagePhysics {
         sight.at(x, z).contains { y >= $0.bottom - r && y <= $0.top + r && contact(x, z, $0, max(0.00001, r)) != nil }
     }
 
+    /// Something that stops the camera is that near this point already, so that no way out of it is free.
+    func cameraIsShut(_ p: Point3, radius r: Double) -> Bool {
+        let shuts: (Obstacle) -> Bool = { p.y >= $0.bottom - r && p.y <= $0.top + r && !$0.isPole && contact(p.x, p.z, $0, r) != nil }
+        return sight.at(p.x, p.z).contains(where: shuts) || rails.at(p.x, p.z).contains(where: shuts)
+    }
+
     /// Fraction of the segment that is free, 1 when nothing is hit.
     public func ray(_ a: Point3, _ b: Point3, radius r: Double = 0.12) -> Double { ray(a, b, r, sight) }
 
     /// What stops the camera on its way from the hero: the village and the piers.
     public func cameraRay(_ a: Point3, _ b: Point3, radius r: Double) -> Double { min(ray(a, b, r, sight), ray(a, b, r, rails)) }
 
-    private func ray(_ a: Point3, _ b: Point3, _ r: Double, _ sight: Grid<Obstacle>) -> Double {
+    /// The arm of the camera behind him. A thin pole hides nothing and does not stop it. With `firm` it also goes past what it is behind only for
+    /// a moment: a trunk, or the cloth of an awning that he walks under.
+    func armRay(_ a: Point3, _ b: Point3, radius r: Double, firm: Bool = false) -> Double {
+        let skip: (Obstacle) -> Bool = firm ? { $0.isSlight || $0.isPole } : { $0.isPole }
+        return min(ray(a, b, r, sight, skip), ray(a, b, r, rails, skip))
+    }
+
+    private func ray(_ a: Point3, _ b: Point3, _ r: Double, _ sight: Grid<Obstacle>, _ skip: ((Obstacle) -> Bool)? = nil) -> Double {
         var u = 1.0
         let dx = b.x - a.x, dz = b.z - a.z
         let n = max(1, Int(ceil(hypot(dx, dz) / 3.5)))
@@ -315,7 +339,7 @@ public final class VillagePhysics {
                 let side = dx * z - dz * x, along = dx * x + dz * z
                 let beyond = max(0, -along, along - u * d2)
                 let hx = box.hx + pad, hz = box.hz + pad
-                if side * side + beyond * beyond > d2 * (hx * hx + hz * hz) { continue }
+                if side * side + beyond * beyond > d2 * (hx * hx + hz * hz) || skip?(box) == true { continue }
                 u = min(u, impact(a, b, box, r))
             }
         }
@@ -330,7 +354,7 @@ public final class VillagePhysics {
     public func supportAt(_ x: Double, _ z: Double, feetY: Double, grounded: Bool) -> Double {
         var floor = heightAt(x, z)
         let limit = feetY + (grounded ? bodyStep : 0) + eps
-        for o in volumes.at(x, z) where o.top > floor && o.top <= limit && o.top.isFinite {
+        for o in volumes.at(x, z) where o.top > floor && o.top <= limit && o.top.isFinite && !(o.isLoose && grounded && o.top > feetY + looseStep) {
             if contact(x, z, o, bodyRadius) != nil { floor = o.top }
         }
         return floor
@@ -371,7 +395,7 @@ public final class VillagePhysics {
             for _ in 0..<4 {
                 var changed = false
                 for box in volumes.at(x, z) {
-                    if box.top <= low || box.bottom >= high { continue }
+                    if box.top <= (box.isLoose && standing ? feet + looseStep : low) || box.bottom >= high || shoves && box.isLight { continue }
                     guard let push = contact(x, z, box, bodyRadius), !leaving(box, push) else { continue }
                     x += push.x
                     z += push.z
@@ -388,7 +412,7 @@ public final class VillagePhysics {
             }
             let head = max(feet, floor) + bodyHeight - eps
             for box in volumes.at(x, z) {
-                if box.top <= low || box.bottom >= head { continue }
+                if box.top <= (box.isLoose && standing ? feet + looseStep : low) || box.bottom >= head || shoves && box.isLight { continue }
                 guard let push = contact(x, z, box, bodyRadius) else { continue }
                 if box.bottom >= high || !leaving(box, push) { return false }
             }

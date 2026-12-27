@@ -48,7 +48,7 @@ public final class Quay {
     /// Height of the boards, nil outside of them.
     public func deck(_ x: Double, _ z: Double) -> Double? {
         guard z >= 330, z <= 361 else { return nil }
-        return docks.lazy.compactMap { $0.pier.deck(x, z) }.first
+        return docks.firstResult { $0.pier.deck(x, z) }
     }
 
     /// The floor of the pier or the top of a stone under the feet, −∞ where there is neither.

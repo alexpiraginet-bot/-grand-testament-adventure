@@ -231,7 +231,7 @@ public final class RoadOfMercy: StreetScene {
         guard bits.count == 2, let n = Int(bits[0]) else { return }
         if let e = everybody.first(where: { $0.n == n && ($0.phase == .waiting || $0.phase == .caring) }) { e.took(bits[1]) } else { life.took(n, bits[1]) }
     }
-    public override var grip: SceneOffer? { everybody.lazy.compactMap(\.grip).first }
+    public override var grip: SceneOffer? { everybody.firstResult(\.grip) }
     public override var beheld: [StagedPerson] { everybody.lazy.map(\.beheld).first { !$0.isEmpty } ?? [] }
 
     // MARK: Tests and pictures
@@ -274,7 +274,7 @@ public final class RoadOfMercy: StreetScene {
 
 extension GameSimulation {
     /// The healings of the streets. nil while the app has no bodies for people.
-    var mercy: RoadOfMercy? { episodes?.streets.lazy.compactMap { $0 as? RoadOfMercy }.first }
+    var mercy: RoadOfMercy? { episodes?.streets.firstResult { $0 as? RoadOfMercy } }
     /// Only for pictures: somebody with this trouble is near him now. `ailment` as in `Ailment`. Gives the places of the two.
     /// With "porta" so many have been healed before that the town comes to the door of Simon at sunset, and there is no place to give.
     @discardableResult
@@ -282,7 +282,7 @@ extension GameSimulation {
         if ailment == "porta" { mercy?.spreadRumour(); return nil }
         guard let kind = Ailment(rawValue: ailment) else { return nil }
         // Who needs much room may be farther away.
-        guard let e = [far, 2 * far, 4 * far].lazy.compactMap({ self.mercy?.bring(kind, within: $0) }).first else { return nil }
+        guard let e = [far, 2 * far, 4 * far].firstResult({ self.mercy?.bring(kind, within: $0) }) else { return nil }
         return (e.spot.at, e.spot.lane)
     }
 }

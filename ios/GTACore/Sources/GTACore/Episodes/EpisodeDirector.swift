@@ -30,7 +30,7 @@ public final class EpisodeDirector {
     init(_ game: GameSimulation, book: [Episode], _ record: EpisodeRecord) { (self.game, self.book, self.record) = (game, book, record) }
     func openStreets() { streets = (Ruas.scenes + GrupoB.streets).map { $0.init(game) } }
     /// The one of a kind.
-    func street<S: StreetScene>(_ kind: S.Type) -> S? { streets.lazy.compactMap { $0 as? S }.first }
+    func street<S: StreetScene>(_ kind: S.Type) -> S? { streets.firstResult { $0 as? S } }
 
     /// So many missions in which somebody was healed have been lived.
     var healings: Int { book.filter { $0.script.cura && isLived($0.id) }.count }
@@ -265,9 +265,9 @@ public final class EpisodeDirector {
     /// Those of the streets whom the picture shows now.
     var beheld: [StagedPerson] { play == nil ? streets.lazy.map(\.beheld).first { !$0.isEmpty } ?? [] : [] }
     /// The words of the moment, of the mission or of the streets.
-    public var line: SpokenWords? { play?.line ?? streets.lazy.compactMap(\.line).first }
+    public var line: SpokenWords? { play?.line ?? streets.firstResult(\.line) }
     /// What somebody of the streets has heard, for him who greets him.
-    func hearsay(_ r: Resident) -> String? { streets.lazy.compactMap { $0.hearsay(r) }.first }
+    func hearsay(_ r: Resident) -> String? { streets.firstResult { $0.hearsay(r) } }
     /// Where missions begin, for the map.
     public var starts: [(episode: Episode, isLived: Bool)] { book.map { ($0, isLived($0.id)) } }
     /// Marks of the people of the streets.

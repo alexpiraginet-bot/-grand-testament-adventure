@@ -152,7 +152,7 @@ final class ReferenceTests: XCTestCase {
     }
 
     func testCollision() {
-        let world = Self.world.physics
+        let world = VillagePhysics(Self.world.terrain, homes: Self.world.homes, isHollow: true)
         for (i, m) in ref.moves.enumerated() {
             let to = world.moveBody(Vec2(m[0], m[1]), dx: m[2], dz: m[3], feetY: m[4], grounded: m[5] == 1)
             near(to, Vec2(m[6], m[7]), 1e-8, "move \(i)")
