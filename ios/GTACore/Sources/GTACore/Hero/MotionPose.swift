@@ -92,6 +92,8 @@ final class MotionPose {
     var isSpreading = false, isTying = false
     /// A great cloth hangs from his left shoulder.
     var wearsMantle = false
+    /// People who go as they were recorded do not throw their arms out for a mere step down, as the original does.
+    var stepsDown = false
     private var holds = [Hold(), Hold()]
     private var origin = Triple(), isActive = false
 
@@ -280,7 +282,7 @@ final class MotionPose {
             if step > 0 { meetGround(side, step, low, travel) }
             let out: Double = 0.32 + 0.38 * tuck + 0.74 * drop + 0.15 * run - 0.1 * enter + 0.24 * brace
             let armZ: Double = 0.64 * split - 0.05 + 0.14 * drop + brace * (0.22 + 0.38 * first)
-            side.arm.aim(s * out, -0.82 + 0.26 * max(0, -split), armZ)
+            side.arm.aim(s * out * (stepsDown ? 1 - 0.5 * low : 1), -0.82 + 0.26 * max(0, -split), armZ)
             let foreY: Double = -0.32 - 0.66 * split - 0.21 * enter - 0.15 * brace
             side.fore.aim(s * (0.14 + 0.22 * tuck + 0.37 * drop), foreY, -0.71 + 0.54 * split + 0.35 * first * brace)
             side.hand.aim(s * (0.04 + 0.23 * drop), -0.53 - 0.61 * split - 0.14 * enter, -0.73 + 0.57 * split)

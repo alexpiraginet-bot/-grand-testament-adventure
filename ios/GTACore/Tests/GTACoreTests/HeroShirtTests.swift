@@ -17,7 +17,7 @@ final class HeroShirtTests: XCTestCase {
     private func play(_ model: SkinnedModel, _ look: (String, Int, [Mat4], Rig, Placement) -> Void) throws {
         let only = ProcessInfo.processInfo.environment["GESTO"]
         for (name, speed, every) in [("walk", 1.4, 13), ("run", 5.2, 6)] where only == nil || only == name {
-            let body = try XCTUnwrap(HeroBody(model, bearing: .command, hasWeight: true, walks: Walks.library.get(), ground: { _, _ in 0 }))
+            let body = try XCTUnwrap(HeroBody(model, bearing: .command, hasWeight: true, walks: Walks.library.get(), manner: .upright, ground: { _, _ in 0 }))
             var s = HeroPoseState()
             for f in 1...300 {
                 s.motion.speed = min(speed, Double(f) / 60 * 4)
@@ -32,7 +32,7 @@ final class HeroShirtTests: XCTestCase {
         }
         let scripts = try ["body", "body-deeds", "body-company"].flatMap { try BodyFile.load($0).scripts }
         for name in Self.movements where only == nil || only == name {
-            let script = try XCTUnwrap(scripts.first { $0.name == name }, name), body = try XCTUnwrap(HeroBody(model, bearing: .command, hasWeight: true, walks: Walks.library.get(), ground: BodyFile.Figure.grounds[script.ground]!))
+            let script = try XCTUnwrap(scripts.first { $0.name == name }, name), body = try XCTUnwrap(HeroBody(model, bearing: .command, hasWeight: true, walks: Walks.library.get(), manner: .upright, ground: BodyFile.Figure.grounds[script.ground]!))
             for f in 0...script.frames {
                 let s = script.state(f)
                 body.update(script.value("dt", f)!, s)
@@ -48,7 +48,7 @@ final class HeroShirtTests: XCTestCase {
             ("both hands", CareHold(.lay, weight: 1, point: ahead(1.62, 0.5), normal: Point3(x: 0, y: 1, z: 0.12), fingers: Point3(x: 0, y: 0.05, z: -1), isBoth: true)),
             ("blessing", CareHold(.bless, weight: 1, gaze: ahead(1.5, 3))), ("command", CareHold(.command, weight: 1, gaze: ahead(1.5, 3))), ("prayer", CareHold(.pray, weight: 1))]
         for (name, hold) in gestures where only == nil || only == name {
-            let body = try XCTUnwrap(HeroBody(model, bearing: .command, hasWeight: true, walks: Walks.library.get(), ground: { _, _ in 0 }))
+            let body = try XCTUnwrap(HeroBody(model, bearing: .command, hasWeight: true, walks: Walks.library.get(), manner: .upright, ground: { _, _ in 0 }))
             for f in 0...140 {
                 var s = HeroPoseState()
                 if f > 40 { var h = hold; h.weight = smoothstep(Double(f - 40), 0, 45); s.care = h }
@@ -62,7 +62,7 @@ final class HeroShirtTests: XCTestCase {
 
     /// Which triangles of the tunic lie wholly under the mantle while he stands: a line from his spine outwards through every corner meets it.
     private func covered(_ model: SkinnedModel, _ of: [Kind]) throws -> [Bool] {
-        let body = try XCTUnwrap(HeroBody(model, bearing: .command, hasWeight: true, walks: Walks.library.get(), ground: { _, _ in 0 }))
+        let body = try XCTUnwrap(HeroBody(model, bearing: .command, hasWeight: true, walks: Walks.library.get(), manner: .upright, ground: { _, _ in 0 }))
         for _ in 0..<60 { body.update(1 / 60, HeroPoseState()) }
         body.rig.root.refresh()
         let bones = model.jointMatrices(of: body.rig, seenFrom: Placement()), low = body.rig["Hips"]!.world.position, high = body.rig["Neck"]!.world.position
