@@ -23,22 +23,24 @@ if [ "$1" = orcamento ]; then
   # Counts what each place of orcamento.json costs, and fails if one costs more than it may. VEZES places at a time.
   shift; o=$at/orcamento; rm -rf $o; mkdir -p $o
   python3 - $here/orcamento.json $o "$@" > $o/lista <<'P' || exit 1
-import json, sys
+import json, shlex, sys
 places = json.load(open(sys.argv[1], encoding='utf8'))
 unknown = set(sys.argv[3:]) - {p['nome'] for p in places}
 if unknown: sys.exit('lugar desconhecido: ' + ', '.join(sorted(unknown)))
 for p in places:
     if sys.argv[3:] and p['nome'] not in sys.argv[3:]: continue
     json.dump({**p['pedido'], 'nome': p['nome'], 'limites': p['limites'], 'contar': True}, open(f"{sys.argv[2]}/{p['nome']}.json", 'w'))
-    print(p['nome'], p['argumentos'])
+    open(f"{sys.argv[2]}/{p['nome']}.args", 'w', encoding='utf8').write(''.join(a + '\n' for a in shlex.split(p['argumentos'])))
+    print(p['nome'])
 P
   cd $at/app || exit 1
-  while read -r n args; do
+  while read -r n; do
     while [ $(jobs -rp | wc -l) -ge ${VEZES:-3} ]; do wait -n; done
-    (./Previa -imagens $at/imagens -foto $o/$n.json -saida $o $args > $o/$n.log 2>&1 < /dev/null; echo $? > $o/$n.fim) &
+    mapfile -t args < $o/$n.args
+    (./Previa -imagens $at/imagens -foto $o/$n.json -saida $o "${args[@]}" > $o/$n.log 2>&1 < /dev/null; echo $? > $o/$n.fim) &
   done < $o/lista; wait
   bad=0
-  while read -r n args; do
+  while read -r n; do
     grep -q 'orçamento.* cabe' $o/$n.log && echo "$n $(grep -ho 'orçamento.*' $o/$n.log)"
     [ "$(cat $o/$n.fim)" = 0 ] && grep -q 'orçamento.* cabe' $o/$n.log || { echo "$n REPROVADO, saída $(cat $o/$n.fim): $(tail -1 $o/$n.log)"; bad=1; }
   done < $o/lista

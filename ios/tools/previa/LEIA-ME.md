@@ -42,15 +42,26 @@ Exemplo de pedido:
 | `dele` | com `presa`: as marcas são medidas à direita e à frente dele, no rumo em que estava na primeira foto |
 | `PREVIA_MAOS=3` | usa só três núcleos, para filmar várias tomadas ao mesmo tempo |
 | `contar` | triângulos e chamadas de cada passagem e de cada grupo (gente, casas, plantas...), e o que foi desenhado sem que um só ponto ficasse à vista, também em `NOME.conta.json`; num filme, uma linha por quadro |
-| `limites` | com `contar`: o máximo de `cena`, `sombras` e `reflexo` (triângulos), `chamadas` e `placa` (memória da placa, em MB); quem passa faz o programa sair com erro 4 |
+| `volta` | gira a câmera uma volta inteira em tantas direções, só contando, sem desenhar, e diz o mais caro de cada coisa e em que direção |
+| `limites` | com `contar`, `volta` ou `vigiar`: o máximo de `cena`, `sombras`, `reflexo` e `soma` (cena e reflexo juntos), em triângulos, de `chamadas` e de `placa` (memória da placa, em MB); de `faltas` e `voltas`, o que `vigiar` conta. Quem passa faz o programa sair com erro 4 |
+| `vigiar` | olha todos os quadros e diz que casa ou monumento está com menos do que a distância pede, o que chegou e o que voltou atrás |
+| `atraso` | segundos de jogo entre pedir uma parede e ela existir; 0,1 sem dizer nada |
+| `aviso` | o iOS avisa que falta memória, tantos segundos depois da primeira foto |
+| `troca` | outra qualidade durante o jogo: `[[t, nível]]`. Só vai até o detalhe com que o app abriu |
 | `memoria` | cada buffer e textura que o app criou, com os bytes que teria no aparelho, em `NOME.memoria.json`; leva uns 3 minutos |
 | `medir` | tempo do processador em tantos quadros, sem desenhar: mediana, 95% e pior, em `NOME.tempos.json` |
 
 ## Orçamento
 
-`orcamento.json` guarda catorze lugares com o que cada um pode custar: uns 8% acima do que custavam em 27/12/2026, e nunca acima das metas da
-seção 6 de [`ARQUITETURA.md`](../../ARQUITETURA.md). Rode depois de mexer em desenho, malhas ou lugares, com o app já montado (`VEZES=3` diz quantos
-ao mesmo tempo). Um lugar que passa do limite reprova o conjunto. Aumentar um limite é uma decisão, escrita no mesmo commit.
+`orcamento.json` guarda catorze lugares vistos de um lado só e doze voltas inteiras, com o que cada um pode custar: uns 8% acima do que custavam em
+27/12/2026. Os catorze nunca passam das metas da seção 6 de [`ARQUITETURA.md`](../../ARQUITETURA.md); **quatro voltas passam**, todas no alto, e a tabela de lá diz quais e quanto. Rode depois
+de mexer em desenho, malhas ou lugares, com o app já montado (`VEZES=3` diz quantos ao mesmo tempo). Um lugar que passa do limite reprova o conjunto. Aumentar um limite é uma decisão, escrita no mesmo commit.
+
+## Paredes que chegam durante um filme
+
+O app monta paredes ao lado dos quadros e as entrega na fila principal. A prévia passa por essa fila a cada 0,1 segundo de jogo, espera o construtor terminar e só então
+entrega, para o mesmo filme sair igual duas vezes. Até 27/12/2026 ela nunca passava: um filme mostrava até o fim as paredes da primeira foto.
+O atraso é uma conta deste computador (6,5 ms por casa, cinco casas no máximo), não de um iPhone.
 
 ## O que ela não prova
 
