@@ -235,8 +235,8 @@ final class WitheredHand: EpisodeScene {
             seating.rise(old)
         }
         old.hasStaff = false
-        old.after(isSudden ? 0.2 : 3.6) { [weak self, weak old, weak man] in
-            guard let self, let old, let man else { return }
+        old.after(isSudden ? 0.2 : 3.6) { [weak old, weak man] in
+            guard let old, let man else { return }
             man.faces = .person(old)
             old.go(to: Vec2(man.pos.x - 0.8, man.pos.z + 0.1), pace: 0.85, within: 0.25)
         }

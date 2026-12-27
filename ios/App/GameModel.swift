@@ -213,6 +213,8 @@ final class GameModel: Thumbs {
     private(set) var bibleNotice = ""
     private(set) var joltNotice = ""
     var reading: BibleReading? { game?.story?.reading }
+    /// Whoever listens or looks round without touching keeps the screen lit. Behind the menu the phone may go to sleep.
+    var staysAwake: Bool { temple != nil || stage == .loading || (stage == .playing && !menuOpen) }
     /// The line of measures at the foot of the screen, for whoever tests on a phone.
     var showsMeasures = Preferences.measures { didSet { Preferences.measures = showsMeasures } }
     static var tellsMeasures: Bool { Diagnostics.measures || Preferences.measures }

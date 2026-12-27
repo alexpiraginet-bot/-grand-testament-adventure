@@ -2359,3 +2359,23 @@ O PC reiniciou no dia 24, por volta das 18h07, e parou três frentes no meio. Na
 **Tentativa que falhou:** a primeira cópia limpa deu 3 falhas e 4 classes com erro. Faltavam nela os cenários gerados, que não vão para o repositório; com eles, passou.
 
 **Limites:** os reparos da primeira abertura não rodaram em iPhone nem em simulador. A compilação no Xcode 27.3 do Mac de Alex ainda não foi feita. Faltam, da revisão da primeira abertura: conferir a soma dos modelos no script do Mac, defesa contra falta de memória, reação mais cedo ao calor, gestos de borda e a tela que apaga sozinha. Horas e tokens: sem medição.
+
+## 27/12/2026 · iPhone em Swift: primeira compilação no Mac de Alex e a versão para o TestFlight (Claude, ramo local `claude/ios-missoes`)
+
+**Pedido de Alex, hoje:** "manda para test flight".
+
+**No Mac dele** (Apple M5, macOS 27.3, Xcode 27.3), com a autorização dele naquela máquina, o commit `42ab215` compilou com 0 erros em 120 s. Os 4 testes de toque passaram no simulador do iPhone 17 Pro Max com iOS 27.3. Sem os modelos privados, sem aparelho físico e sem assinatura.
+
+**O que mudou depois disso:**
+
+- **Vento nas plantas:** o Xcode avisou de uma variável que ninguém usava, `wind`. Era a linha que curva trigo, junco, mostarda e moitas, apagada por engano no commit `46afe1a`, de 23/12. Ela voltou. No trigal, a mudança média entre quadros foi de 3,2 para 26,8 na mesma câmera; céu e casas ficaram iguais. A relva comum tem conta própria e nunca parou.
+- **Tela preta:** o medidor de luz lia a memória da placa antes da primeira escrita. Um valor inválido ali passaria de quadro em quadro. O primeiro quadro agora ignora o que havia antes.
+- **Roupa do povo:** as tintas eram vivas demais ao lado do vídeo de Alex. Agora são lãs cruas, cinza e marrom, com um azul e um vermelho gastos em cada oito. O teste das cores barrou duas tintas parecidas com pele, que foram trocadas. O limite mínimo de claridade do teste desceu de 0,13 para 0,07, porque lã escura é o que o vídeo mostra; preto continua reprovado.
+- **Durante o jogo:** a tela não apaga sozinha, e um gesto na borda pede um segundo toque para sair.
+- **Avisos do Xcode:** três dos cinco saíram, além do `wind`. Falta um em `ClothSheet.swift`, que outra frente está editando.
+
+**Como verifiquei:** suíte inteira com 668 testes aprovados e nenhuma falha; conferência de tipos do aplicativo; filmes na prévia deste PC. A caminhada foi filmada na rua e na descida à praia, ao lado do vídeo de Alex e da versão que ele reprovou.
+
+**Tentativas que falharam:** três enquadramentos do vento mostravam gente, barco ou relva, e a primeira medida misturava pessoas andando com plantas; foram descartados.
+
+**Limites:** esta versão ainda não foi compilada no Xcode. O jogo nunca rodou num iPhone. O manto de Jesus ainda é claro demais ao sol: 33% do brilho do linho ao lado, contra 8% a 14% no vídeo. Horas e tokens: sem medição.

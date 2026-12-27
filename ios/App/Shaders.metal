@@ -2095,6 +2095,7 @@ static MeadowVaryings planted(uint id, float4 plant, constant Planted &m, consta
     at += (out3 * (lean * k + hang * k * k * 0.85) + float3(0, k - hang * k * k * 0.72, 0)) * tall;
     // The wind takes the whole plant by its height over the ground.
     float high = at.y - plant.y, whole = m.body.y * size + tall;
+    at += float3(wind.x, 0, wind.y) * high * high / max(whole, 0.05f);
     if (blooms) {
         // A blossom at the end of its stem: three petals around a point, some a little further down.
         float down = hash(seed + float(piece) * 1.37), angle = 6.2832 * hash(seed.yx + float(piece) * 2.11);
@@ -2609,12 +2610,13 @@ fragment float4 meterFragment(ScreenVaryings in [[stage_in]], constant float4 &p
     float sum = 0, all = 0;
     for (int i = 0; i < 96; i++) {
         float r = sqrt((float(i) + 0.5f) / 96.0f), a = float(i) * 2.3999632f, w = 1.0f - 0.6f * r;
-        sum += log2(max(luminance(scene.sample(clampSampler, float2(0.5f) + float2(cos(a), sin(a)) * (0.48f * r)).rgb), 0.0005f)) * w;
+        sum += log2(clamp(luminance(scene.sample(clampSampler, float2(0.5f) + float2(cos(a), sin(a)) * (0.48f * r)).rgb), 0.0005f, 4096.0f)) * w;
         all += w;
     }
     float now = sum / all, was = before.sample(clampSampler, float2(0.5f)).x;
-    // Exactly 0 is an eye that has not seen anything yet.
-    return float4(was == 0 ? now : mix(was, now, now < was ? pace.x : pace.y), 0, 0, 1);
+    // An eye that has just opened knows nothing yet: what the memory held before may be no number at all, and that would stay for ever.
+    if (pace.x >= 1.0f) return float4(now, 0, 0, 1);
+    return float4(mix(was, now, now < was ? pace.x : pace.y), 0, 0, 1);
 }
 
 /// ACES fit used by three.js, then the sRGB curve: the targets here are plain 8-bit.
