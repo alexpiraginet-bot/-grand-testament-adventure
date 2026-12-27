@@ -540,14 +540,17 @@ struct FrameState {
         let seen = mirrored(u), volume = seen.view, veil = veils.water, eye = Float3(u.eye.x, u.eye.y, u.eye.z)
         // The shaders leave out what lies more than 1 cm under the water.
         func shows(_ b: Bulk) -> Bool { b.top > seen.sky.w - 0.02 && volume.shows(b) && !veil.hides(b) }
-        living.draw(e, .mirror, visible: shows)
-        people.draw(e, .mirror, visible: shows)
-        plants.draw(e, .mirror, eye: eye, lists: scenery.strainer, visible: shows)
-        func isWorthIt(_ d: Village.Draw) -> Bool { d.pass.isSolid && max(d.chunk.size.x, d.chunk.size.y, d.chunk.size.z) > 0.6 }
         func reflected(_ b: Bulk) -> Bool {
             let away = b.center - eye, reach = Float(LakeShore.range) + b.radius
             return GTACore.dot(away, away) < reach * reach && shows(b)
         }
+        // In a wet street whoever stands before the houses ends where they end. Boats on the lake are seen from farther.
+        let isStreet = seen.fog.w >= 2
+        func stands(_ b: Bulk) -> Bool { isStreet ? reflected(b) : shows(b) }
+        living.draw(e, .mirror, visible: stands)
+        people.draw(e, .mirror, visible: stands)
+        plants.draw(e, .mirror, eye: eye, lists: scenery.strainer, visible: shows)
+        func isWorthIt(_ d: Village.Draw) -> Bool { d.pass.isSolid && max(d.chunk.size.x, d.chunk.size.y, d.chunk.size.z) > 0.6 }
         scenery.draw(e, near.lazy.filter(isWorthIt), of: assets.village, mirror: true, visible: reflected)
         scenery.bind(assets.village, e)
         if let door = assets.village.door {
@@ -557,7 +560,7 @@ struct FrameState {
             drawDoors(e, buffer, door, shows)
             e.setCullMode(.back)
         }
-        scenery.draw(e, buffer, Self.movedOffset, moved, movedRooms, of: assets.village, .mirror, visible: shows)
+        scenery.draw(e, buffer, Self.movedOffset, moved, movedRooms, of: assets.village, .mirror, visible: stands)
         if let region {
             let scene = region.assets.baked
             scenery.draw(e, region.draws.lazy.filter(isWorthIt), of: scene, mirror: true, visible: reflected)
@@ -576,7 +579,7 @@ struct FrameState {
         houses.draw(e, .mirror, visible: reflected)
         hulls.draw(e, .mirror, visible: shows)
         e.setFragmentBuffer(assets.village.materials, offset: 0, index: 5)
-        soft.draw(e, .mirror, lists: scenery.strainer, visible: shows) { [self] in scenery.bindMaps(e, $0, of: assets.village) }
+        soft.draw(e, .mirror, lists: scenery.strainer, visible: stands) { [self] in scenery.bindMaps(e, $0, of: assets.village) }
         e.setCullMode(.back)
         e.setDepthStencilState(scenery.writeDepth)
         e.setRenderPipelineState(mirrorLand)
