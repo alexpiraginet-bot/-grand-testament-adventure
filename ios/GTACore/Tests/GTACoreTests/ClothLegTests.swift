@@ -20,37 +20,61 @@ final class ClothLegTests: XCTestCase {
         return abs(sum) / (4 * .pi)
     }
 
-    /// The two vaults are not among them: there the robe is gathered before his chest and his knee sits in its open hem. `HeroShirtTests` looks at those.
+    /// The two vaults are not among them: there the robe is gathered before his chest and his knee sits in its open hem.
     private static let movements = ["swim", "knot", "pier", "stone", "stairs", "wading", "boarding", "tall and downhill", "jumps back at the end"]
 
-    func testHisKneesStayInTheRobe() throws {
+    /// Every frame of these movements on every clock, in both of his figures.
+    private func play(_ names: [String], _ see: (HeroBody, [[Triple]], String) -> Void, end: (String) -> Void) throws {
         let environment = ProcessInfo.processInfo.environment, clocks = environment["RELOGIOS"].map { $0.split(separator: ",").map { Double($0)! } } ?? [0, -3, 3]
         for file in ["jesus", "jesus-medio"] {
             guard let data = try? Repo.data("ios/PrivateAssets/\(file).glb") else { throw XCTSkip("no private model here") }
             let model = try SkinnedModel(glb: data, walk: "walk"), scripts = try ["body", "body-deeds", "body-company"].flatMap { try BodyFile.load($0).scripts }
             guard model.jointNames.contains("cloth_tunic_39_8") else { throw XCTSkip("his robe is not the fine linen in this file") }
-            for name in environment["TODAS"] == nil ? Self.movements : scripts.map(\.name) {
+            for name in environment["TODAS"] == nil ? names : scripts.map(\.name) {
                 let script = try XCTUnwrap(scripts.first { $0.name == name }, name)
-                var least = 1.0, at = "", out = 0, all = 0
                 for clock in clocks {
                     let body = try XCTUnwrap(HeroBody(model, bearing: .command, hasWeight: true, walks: Walks.library.get(), ground: BodyFile.Figure.grounds[script.ground]!)), pleats = ClothGirthTests.pleats(body.rig)
                     for f in 0...script.frames {
                         body.update(script.value("dt", f)! * (1 + clock / 1000), script.state(f))
                         body.rig.root.refresh()
-                        let skirt = pleats.map { $0.map(\.world.position) }
-                        for side in ["Left", "Right"] {
-                            let share = Self.covered(body.rig[side + "Leg"]!.world.position, by: skirt)
-                            if share < least { (least, at) = (share, "quadro \(f) de \(script.frames), \(side), relógio \(clock)") }
-                            if share < 0.5 { out += 1 }
-                            all += 1
-                        }
+                        see(body, pleats.map { $0.map(\.world.position) }, "quadro \(f) de \(script.frames), relógio \(clock)")
                     }
                 }
-                let much = Double(out) / Double(all)
-                print("MEDIDA joelho \(file) \(name):", String(format: "fora do pano em %.1f%% dos quadros (%d de %d); no pior, coberto por %.2f", much * 100, out, all, least), "(\(at))")
-                // With one way for the whole skirt, and the ground taken from his feet: 40 % in the dive, 94 % at the knot under water, 14 % off the pier, 12 % off the stone.
-                XCTAssertLessThan(much, 0.02, "\(file), \(name): a knee has come through the skirt, \(at)")
+                end("\(file), \(name)")
             }
         }
+    }
+
+    func testHisKneesStayInTheRobe() throws {
+        var least = 1.0, at = "", out = 0, all = 0
+        try play(Self.movements, { body, skirt, when in
+            for side in ["Left", "Right"] {
+                let share = Self.covered(body.rig[side + "Leg"]!.world.position, by: skirt)
+                if share < least { (least, at) = (share, "\(when), \(side)") }
+                if share < 0.5 { out += 1 }
+                all += 1
+            }
+        }, end: { name in
+            let much = Double(out) / Double(all)
+            print("MEDIDA joelho \(name):", String(format: "fora do pano em %.1f%% dos quadros (%d de %d); no pior, coberto por %.2f", much * 100, out, all, least), "(\(at))")
+            // With one way for the whole skirt, and the ground taken from his feet: 40 % in the dive, 94 % at the knot under water, 14 % off the pier, 12 % off the stone.
+            XCTAssertLessThan(much, 0.02, "\(name): a knee has come through the skirt, \(at)")
+            (least, at, out, all) = (1, "", 0, 0)
+        })
+    }
+
+    /// In a vault his knees come up to his chest. A robe that has turned over stands round his belt with its hem up and his legs bare, and no camera counts that as a leg through the cloth.
+    func testHisRobeDoesNotTurnOver() throws {
+        var most = 0.0, at = ""
+        try play(["vault", "left vault"], { body, skirt, when in
+            let feet = ["LeftFoot", "RightFoot"].map { body.rig[$0]!.world.position }
+            let far = skirt.reduce(0) { $0 + min(($1.last! - feet[0]).length, ($1.last! - feet[1]).length) } / Double(skirt.count)
+            if far > most { (most, at) = (far, when) }
+        }, end: { name in
+            print("MEDIDA barra \(name):", String(format: "a %.0f cm dos tornozelos no pior quadro", most * 100), "(\(at))")
+            // Turned over it is 0.70 to 0.95 away, and gathered on his thighs up to 0.50.
+            XCTAssertLessThan(most, 0.6, "\(name): the robe has turned over, \(at)")
+            (most, at) = (0, "")
+        })
     }
 }
