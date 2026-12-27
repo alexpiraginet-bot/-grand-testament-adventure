@@ -1758,7 +1758,8 @@ static float3 own(float3 texel, PersonVaryings in) {
 
 /// The texture with the colour of his clothes. Cloth is told from leather, skin and hair by its place and by its colour in the texture.
 static float3 dressed(float3 texel, PersonVaryings in) {
-    float width = fwidth(in.cloth.x), sum = max(texel.r + texel.g + texel.b, 0.0008f), up = in.cloth.y;
+    // At his outline the step to the next pixel may be without end.
+    float width = clamp(fwidth(in.cloth.x), 0.00001f, 1.0f), sum = max(texel.r + texel.g + texel.b, 0.0008f), up = in.cloth.y;
     if (in.mean.w <= 0) return own(texel, in);
     float light = dot(texel, float3(0.2126, 0.7152, 0.0722)), ratio = light / in.mean.w;
     float3 hue = texel / sum;

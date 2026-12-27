@@ -2608,3 +2608,21 @@ O vídeo não compila neste PC, então dois leitores independentes leram o commi
 Os menores, também corrigidos: as passagens são ditas em voz alta para quem usa o leitor de tela; o som da vila não volta sob o filme; virar o telefone não troca mais a camada do vídeo; "Pular" não cresce por cima do versículo; o menu não abre no meio da descida; outra missão encerra o voo; a primeira passagem escolhida na lista também tem a abertura; e uma história nova começa de dia, porque o filme termina em nuvens claras.
 
 **Verificação:** a suíte da versão `0c6c63d` passou com 707 testes em 133 classes. Dois testes novos (recomeço à noite, missão escolhida durante a descida) passam. O comportamento do vídeo só pode ser visto no Mac: **sem medição** aqui.
+
+## 27/12/2026 · iPhone em Swift: a tela que ficava preta, a nuvem que emenda o filme no jogo e a segunda auditoria (Claude, ramo `claude/ios-missoes`)
+
+**Como apareceu:** no filme da descida, feito quadro a quadro neste PC, dois dos 270 quadros saíram inteiramente pretos. No mesmo dia, o trabalho da roupa viu a mesma coisa numa corrida de lado, em outra câmera, onde a tela ficava preta e não voltava.
+
+**A causa:** uma parede vista exatamente de perfil. Ao lado do ponto pintado, a parede corre para longe sem fim, e as diferenças usadas para o relevo ficavam grandes demais para serem multiplicadas. O ponto saía sem número. O medidor de luz lê 96 pontos da imagem; quando um deles era esse, guardava o valor e escurecia tudo, para sempre. A blindagem antiga do medidor caiu sem querer em `0d97fac`, na troca de `max` por `clamp`.
+
+**O conserto:** as diferenças têm limite; o medidor pula o que não é número e se recupera sozinho; o acabamento da imagem também recusa esses pontos. A prévia ganhou `PREVIA_DEFEITOS=1`, que diz qual função pintou cada ponto ruim.
+
+**No iPhone:** ninguém viu a tela preta lá, nem no simulador do Mac, em 133 fotos da abertura. Pode ser que a placa da Apple tolere. O conserto entra antes do primeiro envio mesmo assim.
+
+**A emenda do filme com o jogo:** o Mac fotografou a abertura inteira e viu um corte seco do branco da última nuvem para a vila. Agora o próprio jogo começa dentro dessa nuvem, que se desfaz em fiapos enquanto a câmera cai. A emenda não depende mais de quando o vídeo some. A chegada dura 11,6 s, um segundo a mais que antes.
+
+**A segunda auditoria do Mac, com o `b4712f1`:** 260 avisos, contra 438. Corrigido: o painel do jogo some de vez atrás do menu; ícones de enfeite e barras de progresso saem da leitura; o título da página encolhe em vez de partir a palavra; os botões param de crescer antes de cortar palavras ao meio. O nosso teste deixa de contar como sobreposição o que rola por baixo da fileira de páginas.
+
+**O contorno das pessoas** tinha o mesmo defeito por outro caminho, na largura das barras do tecido. Também tem limite agora.
+
+**A túnica das gravações novas ficou de fora desta versão.** Sozinha (`99dd563`) ela passa em tudo. Junta ao movimento novo, 712 testes passaram e 1 falhou: no salto por cima de obstáculos, a perna de um dos corpos aparece 16,6 cm² fora da saia, com limite de 5. O limite não foi afrouxado. A junção está no ramo local `claude/ios-tunica-junta`, para corrigir.

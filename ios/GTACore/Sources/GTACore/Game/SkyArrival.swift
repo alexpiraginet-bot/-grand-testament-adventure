@@ -26,7 +26,7 @@ struct SkyArrival {
 
     mutating func update(_ dt: Double) {
         guard let t = time else { return }
-        let next = t + dt * (isShort ? 7 : 1)
+        let next = t + dt * (isShort ? 8 : 1)
         time = next < Self.seconds ? next : nil
     }
 
