@@ -162,7 +162,7 @@ final class RecordedGait {
         // Whoever stops or has to become much slower does it with quick steps that grow shorter, so that his feet are together when he stands.
         brakes.approach((pace - speed) / dt > 1 ? 1 : 0, 16, dt)
         pace = speed
-        bends.approach(smoothstep(max(abs(turning), 2 * abs(rest)), 0.4, 1.2), 9, dt)
+        bends.approach(smoothstep(max(abs(turning), 2 * abs(rest)), 0.3, 0.9), 14, dt)
         let steep = 1 - 0.35 * smoothstep(abs(grade), 0.2, 0.48), calm = quick * MotionWalk.cadence(max(speed, 1.1 * fresh), leg: fit.leg, runs: isRunning) / steep / (1 - 0.24 * fresh)
         if speed > 0.06 || walk.isSettling || isGoing {
             if speed > 0.06 || isGoing, walk.seek(dt, speed: speed, turning: turning, leg: fit.leg, aim: aim, rest: rest) { hide(speed) }
@@ -256,8 +256,8 @@ final class RecordedGait {
             var turn = off * goal
             // The recorded men set off bent and went round corners bent, and that is more than their mean. He stays upright also then.
             if bearing == .command, part != .neck, part != .head {
-                let up = turn.turning(.up), ahead = atan2(up.z, up.y), side = atan2(up.x, up.y), most = (part == .hips ? isRunning ? 2.5 : 0.5 : isRunning ? 3.6 : walk.kind == .walk ? 1.4 : 0.9).radians
-                let much = ahead - most, wide = abs(side) - mix(walk.kind == .walk ? 4.5 : 1.7, part == .hips ? 1.0 : 1.5, bends).radians
+                let up = turn.turning(.up), ahead = atan2(up.z, up.y), side = atan2(up.x, up.y), most = (part == .hips ? isRunning ? 2.5 : 0.5 : isRunning ? 3.6 : mix(walk.kind == .walk ? 1.4 : 0.9, 0.7, bends)).radians
+                let much = ahead - most, wide = abs(side) - mix(walk.kind == .walk ? 4.5 : 1.7, part == .hips ? 0.8 : 1.1, bends).radians
                 turn = .aroundX(-0.45 * (much + (much * much + 0.0004).squareRoot())) * .aroundZ((side < 0 ? -0.45 : 0.45) * (wide + (wide * wide + 0.0004).squareRoot())) * turn
             }
             turns[i] = turn.normalized.part

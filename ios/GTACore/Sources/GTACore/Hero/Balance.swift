@@ -15,13 +15,14 @@ final class Balance {
     private var last: Triple?, heading = 0.0, vx = 0.0, vz = 0.0, ax = 0.0, az = 0.0
     private var forwardRate = 0.0, sideRate = 0.0, armRate = 0.0, turning = 0.0
     private var clock = 0.0, air = 0.0, standing = 0.0, leg = 1.0, change = 6.0
-    private let most: (walk: Double, run: Double), back, fling: Double, swing: Double
+    private let most: (walk: Double, run: Double), aside: Double, back, fling: Double, swing: Double
     /// How far the hips go over the leg that carries him while he waits. Jesus stands on both.
     let sideStep: Double
 
     /// `walksCalmly` for the recorded walk: at 1.5 m/s nobody braces himself against a stop, and his hands do not fly ahead of him.
     init(_ bearing: Bearing, walksCalmly: Bool = false) {
-        most = bearing == .command ? (walksCalmly ? 0.015 : 0.10, walksCalmly ? 0.030 : 0.22) : (walksCalmly ? 0.07 : 0.14, walksCalmly ? 0.18 : 0.27)
+        most = bearing == .command ? (walksCalmly ? 0.015 : 0.10, walksCalmly ? 0.025 : 0.22) : (walksCalmly ? 0.07 : 0.14, walksCalmly ? 0.18 : 0.27)
+        aside = bearing == .command && walksCalmly ? 0.4 : 0.6
         // Quick steps take the way out of him who stops. He need not lean back and stretch out his hands.
         back = walksCalmly ? 0.3 : 1
         sideStep = walksCalmly && bearing == .recorded ? 0.030 : 0.017
@@ -56,7 +57,7 @@ final class Balance {
         for _ in 0..<steps {
             forwardRate += ((soft(along, along < 0 ? limit * back : limit) - forward) * 92 - forwardRate * 13.5) * h
             forward += forwardRate * h
-            sideRate += ((soft(across, limit * 0.6) - sideways) * 92 - sideRate * 14.5) * h
+            sideRate += ((soft(across, limit * aside) - sideways) * 92 - sideRate * 14.5) * h
             sideways += sideRate * h
             // An arm of 0.6 m swings with 4 radians a second; the elbow and the sleeve take the swing away.
             armRate += (-arms * 16.4 - armRate * 4.6 + clamp(along, -0.6, 0.6) * 16.4 * hang * weight) * h

@@ -23,14 +23,14 @@ final class SetOffTests: XCTestCase {
     }
 
     /// `stick` gives the direction, the speed that it asks for and whether he runs.
-    static func film(_ body: HeroBody, seconds: Double, state s: inout HeroPoseState, knows: Bool = true, each: ((Picture) -> Void)? = nil, _ stick: (Double) -> (x: Double, z: Double, speed: Double)) -> [Picture] {
+    static func film(_ body: HeroBody, seconds: Double, state s: inout HeroPoseState, knows: Bool = true, runs: Bool = false, each: ((Picture) -> Void)? = nil, _ stick: (Double) -> (x: Double, z: Double, speed: Double)) -> [Picture] {
         let rig = body.rig, legs = body.feet!.legs, weight = Weight(), h = 1.0 / 60
         var out: [Picture] = [], vx = sin(s.heading) * s.motion.speed, vz = -cos(s.heading) * s.motion.speed, spin = 0.0
         var held = [(SoleVertex, Triple)?](repeating: nil, count: 2), last: [Triple]?, step: [Triple]?, soles = [[Triple]](repeating: [], count: 2), sense = [0.0, 0.0]
         let watched = rig.joints.indices.filter { i in HeroWalkTests.watched.contains { rig.joints[i].name.hasSuffix($0) } }
         for i in 0..<Int(seconds * 60) {
             let k = stick(Double(i) * h), moving = k.speed > 0
-            (vx, vz) = weight.step(vx, vz, to: k.x * k.speed, k.z * k.speed, heading: s.heading, runs: false, h)
+            (vx, vz) = weight.step(vx, vz, to: k.x * k.speed, k.z * k.speed, heading: s.heading, runs: runs, h)
             let speed = hypot(vx, vz), share = 0.7 * smoothstep(speed, 0.6, 3)
             let goal = moving ? atan2(mix(k.x, speed > 0 ? vx / speed : k.x, share), -mix(k.z, speed > 0 ? vz / speed : k.z, share)) : nil
             (s.heading, spin) = weight.turn(s.heading, spin, towards: goal, speed: speed, h)
@@ -129,15 +129,17 @@ extension SetOffTests {
             i += 1
         }) { _ in (sin(a), -cos(a), w[1]) }
     }
-    func testShowsCorners() throws {
-        for (angle, pace) in [(0.0, 1.45), (0, 1.9), (45, 1.45), (90, 1.45), (135, 1.45), (180, 1.45), (90, 1.9), (180, 1.9)] {
+    func testShowsCorners() throws { try corners([(0.0, 1.45), (0, 1.9), (45, 1.45), (90, 1.45), (135, 1.45), (180, 1.45), (90, 1.9), (180, 1.9)]) }
+    func testShowsRunningCorners() throws { try corners([(0.0, 4.6), (45, 4.6), (90, 4.6), (180, 4.6)]) }
+    private func corners(_ list: [(Double, Double)]) throws {
+        for (angle, pace) in list {
             for side in [1.0, -1] {
                 var lines: [String] = []
                 for k in 0..<8 {
                     var (body, s) = try Self.standing(seconds: 0.1)
                     let still = Self.film(body, seconds: 0.02, state: &s) { _ in (0, 0, 0) }[0]
-                    _ = Self.film(body, seconds: 1.4 + 0.14 * Double(k), state: &s) { _ in (0, -1, pace) }
-                    let a = angle * side * .pi / 180, film = Self.film(body, seconds: 1.5, state: &s) { _ in (sin(a), -cos(a), pace) }
+                    _ = Self.film(body, seconds: (pace > 2.5 ? 2.5 : 1.4) + 0.14 * Double(k), state: &s, runs: pace > 2.5) { _ in (0, -1, pace) }
+                    let a = angle * side * .pi / 180, film = Self.film(body, seconds: 1.5, state: &s, runs: pace > 2.5) { _ in (sin(a), -cos(a), pace) }
                     let flight = film.filter { !$0.down[0] && !$0.down[1] }.count, real = film.filter { $0.air[0] > 0.012 && $0.air[1] > 0.012 }.count
                     let lean = film.map { $0.lean - still.lean }.max()!, back = film.map { $0.lean - still.lean }.min()!, tilt = film.map { abs($0.tilt - still.tilt) }.max()!
                     lines.append(String(format: "%2d/%2d %4.1f %4.1f..%3.1f %3.1f %4.1f %3.0f", flight, real, film.map(\.high).min()! * 100, back, lean, tilt, film.flatMap(\.slide).max()! * 100, film.map(\.jerk).max()!))
