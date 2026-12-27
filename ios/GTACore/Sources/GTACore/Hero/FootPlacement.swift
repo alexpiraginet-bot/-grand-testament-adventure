@@ -271,7 +271,9 @@ final class FootPlacement {
     /// For a recorded walk: how fast he turns, to the left, and the way that he really goes, which in a turn is not the one that he faces.
     private var spin = 0.0, way = Triple.ahead, went = 0.0
     /// Radians to the left from the way that he goes to the one that he wants.
-    private var course = 0.0, wanted = 0.0
+    private var course = 0.0, wanted = 0.0, off = 0.0
+    /// And how far his way turned in this picture.
+    private var bend = 0.0
     /// 1 when the foot in the air should be down by now, because the other one cannot stay any longer.
     private(set) var hurry = 0.0
 
@@ -480,7 +482,7 @@ final class FootPlacement {
         }
         // The other one hurries before this one is far away.
         if leg.isStance, leg.isLocked, !other.isStance, run < 0.5, !halts {
-            let hip = leg.hip.world.position, time = 0.4 * (1 - other.swing), far = 0.36 + 0.06 * went
+            let hip = leg.hip.world.position, time = 0.4 * (1 - other.swing), far = 0.29 + 0.05 * went
             // He speeds up again towards where he wants to go.
             let then = leg.plant - Triple(hip.x, leg.plant.y, hip.z) - way * (went * time) - Rotation3(yaw: course).turning(way) * (max(0, min(2 * time, wanted - went)) * time)
             let turns = smoothstep(max(abs(course), abs(turnBetween(leg.plantTurn, angle + step.turn))), 0.15, 0.4)
@@ -522,7 +524,8 @@ final class FootPlacement {
             leg.isLocked = false
             (leg.twist, leg.isTwisted) = (0, false)
             let share = ease(leg.swing / 0.85), rest = leg.given < 1 ? clamp((1 - share) / (1 - leg.given)) : 0
-            leg.away *= rest
+            // It goes round with him: what it has left from where it stood is behind him and not in the same place of the world.
+            leg.away = Rotation3(yaw: bend).turning(leg.away) * rest
             leg.awayTurn *= rest
             leg.given = max(leg.given, share)
             var there = flat, round = 0.0
@@ -647,7 +650,11 @@ final class FootPlacement {
             went = moved.length / dt
             spin.approach(hasStood && went < 9 ? clamp(turnBetween(before.1, angle) / dt, -6, 6) : 0, 14, dt)
             // He steps along his real way as soon as it is one.
-            let off = went > 0.1 && went < 9 ? turnBetween(atan2(rear.x, rear.z), atan2(-moved.x, -moved.z)) * smoothstep(went, 0.1, 0.5) : 0
+            let real = went > 0.1 && went < 9 ? turnBetween(angle, atan2(-moved.x, -moved.z)) * smoothstep(went, 0.1, 0.5) : 0
+            // Who turns back has his way behind him at one moment and ahead of him at the next. No foot jumps after it.
+            let old = before.1 + off
+            if hasStood { off += clamp(real - off, -8 * dt, 8 * dt) } else { off = real }
+            bend = hasStood && wasWalking ? clamp(turnBetween(old, angle + off), -0.3, 0.3) : 0
             way = Rotation3(yaw: off).turning(-rear)
             (course, self.wanted) = (turnBetween(off, rest), wanted)
         }
