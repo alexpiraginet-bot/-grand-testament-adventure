@@ -369,7 +369,10 @@ private struct SettingsPage: View {
                 Text("Privacidade").font(.headline).foregroundStyle(Theme.ink)
                 Text("O jogo não coleta dados, não usa a internet e não tem anúncios nem rastreadores. O progresso e os ajustes ficam neste aparelho e, se você faz backup do iPhone, também na sua cópia de segurança. Se você apagar o jogo, eles saem do aparelho junto.")
                     .font(.footnote).accessibilityIdentifier("privacidade")
-                if let url = Support.privacyPolicy { Link("Política de privacidade", destination: url).tint(Theme.action).accessibilityIdentifier("politica") }
+                if let url = Support.privacyPolicy {
+                    Link(destination: url) { Text("Política de privacidade").frame(maxWidth: .infinity, minHeight: 44, alignment: .leading) }
+                        .tint(Theme.action).accessibilityHint("Abre a página no navegador").accessibilityIdentifier("politica")
+                }
             }
             Button(showsCredits ? "Fechar créditos" : "Créditos e licenças") { showsCredits.toggle() }
                 .buttonStyle(SecondaryButton()).accessibilityIdentifier("creditos")

@@ -182,12 +182,12 @@ public final class AnimalModel {
         let limit = Float(joints.count)
         guard n.count == p.count, uv.count == count * 2, j.count == count * 4, w.count == count * 4, j.allSatisfy({ $0 < limit }), indices.allSatisfy({ Int($0) < count })
         else { throw ModelError.invalid("attributes") }
-        vertices = (0..<count).map { i in
+        vertices = SurfaceNormals.mended((0..<count).map { i in
             let a = 3 * i, c = 4 * i
             return SkinnedVertex(px: p[a], py: p[a + 1], pz: p[a + 2], nx: n[a], ny: n[a + 1], nz: n[a + 2], u: uv[2 * i], v: uv[2 * i + 1],
                                  joints: SIMD4(UInt16(j[c]), UInt16(j[c + 1]), UInt16(j[c + 2]), UInt16(j[c + 3])),
                                  weights: Float4Packed(x: w[c], y: w[c + 1], z: w[c + 2], w: w[c + 3]))
-        }
+        }, indices)
         inverseBind = try g.inverseBinds(file)
         let rest = g.nodes.map { node -> Frame3 in
             let t = node.translation ?? [0, 0, 0], r = node.rotation ?? [0, 0, 0, 1]

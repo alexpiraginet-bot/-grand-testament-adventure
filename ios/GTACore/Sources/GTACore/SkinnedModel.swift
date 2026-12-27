@@ -219,6 +219,7 @@ public final class SkinnedModel {
             vertices.append(SkinnedVertex(px: p[3 * i], py: p[3 * i + 1], pz: p[3 * i + 2], nx: n[3 * i], ny: n[3 * i + 1], nz: n[3 * i + 2],
                                           u: uv[2 * i], v: uv[2 * i + 1], joints: bones, weights: weights))
         }
+        vertices = SurfaceNormals.mended(vertices, indices)
         let m = try read(g.skins[si].inverseBindMatrices, 16)
         guard m.count == jointCount * 16 else { throw ModelError.invalid("inverse binds") }
         inverseBind = Mat4.list(m)

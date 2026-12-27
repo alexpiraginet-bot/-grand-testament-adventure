@@ -145,10 +145,12 @@ int soft_function(const char *name) { for (int i = 0; i < functionCount; i++) if
 // PREVIA_DEFEITOS=1 tells which functions put a value into the picture that is no number: one such pixel can blacken all of it.
 static const bool accuses = getenv("PREVIA_DEFEITOS") != nullptr;
 extern "C" int dprintf(int, const char *, ...);
-static void accuse(const SoftDraw &d, int x, int y, float z, float4 c) {
+static void accuse(const SoftDraw &d, int x, int y, float z, float4 c, const float *in, int words) {
     static std::mutex lock; static std::vector<int> times(functionCount * functionCount, 0); std::lock_guard<std::mutex> l(lock);
     int &n = times[(size_t)d.vertexFunction * functionCount + d.fragmentFunction];
     if (n++ < 12) dprintf(2, "defeito: %s + %s em %d,%d de %dx%d, fundura %g: %g %g %g\n", functions[d.vertexFunction].name, functions[d.fragmentFunction].name, x, y, d.color->width, d.color->height, z, (float)c.x, (float)c.y, (float)c.z);
+    // PREVIA_DEFEITOS=2 adds what the vertices handed to that pixel.
+    if (n <= 12 && getenv("PREVIA_DEFEITOS")[0] == '2') { for (int i = 0; i < words; i++) dprintf(2, "%d:%g ", i, in[i]); dprintf(2, "\n"); }
 }
 
 struct Corner { float x, y, z, w; };
@@ -208,9 +210,8 @@ static void drawBatch(const SoftDraw &d, const Function &vf, const Function *ff,
                     covered |= 1 << lane;
                 }
                 if (!covered) continue;
-                float4 out[4];
+                float4 out[4]; alignas(16) float in[4][words];
                 if (ff) {
-                    alignas(16) float in[4][words];
                     for (int lane = 0; lane < 4; lane++) {
                         double r0 = b[lane][0] * k[0]->w, r1 = b[lane][1] * k[1]->w, r2 = b[lane][2] * k[2]->w, r = 1 / (r0 + r1 + r2);
                         float f0 = (float)(r0 * r), f1 = (float)(r1 * r), f2 = (float)(r2 * r);
@@ -233,7 +234,7 @@ static void drawBatch(const SoftDraw &d, const Function &vf, const Function *ff,
                     unsigned char *at = place(d.color, px, py, 0, 0); float4 c = out[lane];
                     if (d.blends) { float4 was = load(d.color, at); float a = c.w, s = factor(d.source, a), t = factor(d.target, a), sa = factor(d.sourceAlpha, a), ta = factor(d.targetAlpha, a);
                         c = (float4){ c.x * s + was.x * t, c.y * s + was.y * t, c.z * s + was.z * t, c.w * sa + was.w * ta }; }
-                    if (accuses && !(m::abs((float)c.x) < 1e30f && m::abs((float)c.y) < 1e30f && m::abs((float)c.z) < 1e30f)) accuse(d, px, py, z[lane], c);
+                    if (accuses && !(m::abs((float)c.x) < 1e30f && m::abs((float)c.y) < 1e30f && m::abs((float)c.z) < 1e30f)) accuse(d, px, py, z[lane], c, in[lane], vf.words);
                     store(d.color, at, c);
                 }
             }

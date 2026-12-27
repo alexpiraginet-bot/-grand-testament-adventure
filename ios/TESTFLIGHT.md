@@ -46,8 +46,8 @@ O código da equipe tem dez letras e números e está em developer.apple.com > M
 
 - **Testadores internos** (pessoas da equipe no App Store Connect) recebem o app assim que a Apple termina de processar, sem revisão.
 - **Testadores externos** só depois de uma revisão da Apple para o TestFlight. Ela pede uma descrição do teste e um contato.
-- A política de privacidade está dentro do app, em Ajustes. A loja pede também um endereço público; falta Alex escolher qual. Quando houver um,
-  ele entra em `Support.privacyPolicy`, em [`App/Credits.swift`](App/Credits.swift), e o link aparece sozinho em Ajustes. Antes disso nada é mostrado.
+- A política de privacidade está em <https://wellproapp.com/privacidade/jogo>, com link em Ajustes. O endereço fica em `Support.privacyPolicy`, em
+  [`App/Credits.swift`](App/Credits.swift). A mesma página vai no campo de privacidade da ficha, e a de ajuda, <https://wellproapp.com/suporte/jogo>, no de suporte.
 - O contato de suporte em Ajustes é contato@wellproapp.com, na mesma parte do código.
 
 ## O que ninguém mediu ainda

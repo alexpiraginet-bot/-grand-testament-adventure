@@ -207,8 +207,8 @@ static bool isNumber(float x) { return (as_type<uint>(x) & 0x7f800000u) != 0x7f8
 
 /// Where a wall is seen exactly along its face, it runs beside the pixel to no place at all, and the product of two such steps is no number.
 /// One pixel of that kind can blacken the whole picture.
-static float3 near(float3 step) { return clamp(step, -100.0f, 100.0f); }
-static float2 near(float2 step) { return clamp(step, -100.0f, 100.0f); }
+static float3 near(float3 step) { return min(max(step, -100.0f), 100.0f); }
+static float2 near(float2 step) { return min(max(step, -100.0f), 100.0f); }
 
 /// Normal map frame from screen derivatives. The maps have green pointing to the top of the image.
 static float3 bend(float3 n, float3 world, float2 uv, float3 map) {
@@ -1747,7 +1747,7 @@ static float3 own(float3 texel, PersonVaryings in) {
         float place = max(smoothstep(0.1, 0.13, side) * step(0.3, up), smoothstep(0.03, 0.05, up) * (1 - smoothstep(0.26, 0.31, up))) * (1 - saturate(in.cloth.z));
         float limb = place * smoothstep(0.42, 0.47, hue.r) * smoothstep(0.004, 0.012, light);
         // The darkest parts rise more, so that no black patch stays.
-        texel *= mix(1.0f, in.body.w * pow(clamp(light / in.body.z, 0.15f, 3.0f), -0.38f), limb);
+        texel *= mix(1.0f, in.body.w * pow(clamp(light / max(in.body.z, 0.0001f), 0.15f, 3.0f), -0.38f), limb);
         skin = max(skin, limb);
     }
     float3 out = texel * mix(float3(1), pow(float3(in.body.x), float3(0.86, 1.0, 1.14)), skin);
@@ -1758,7 +1758,8 @@ static float3 own(float3 texel, PersonVaryings in) {
 
 /// The texture with the colour of his clothes. Cloth is told from leather, skin and hair by its place and by its colour in the texture.
 static float3 dressed(float3 texel, PersonVaryings in) {
-    float width = fwidth(in.cloth.x), sum = max(texel.r + texel.g + texel.b, 0.0008f), up = in.cloth.y;
+    // At his outline the step to the next pixel may be without end, or no number: min and max let neither through, clamp does.
+    float width = min(max(fwidth(in.cloth.x), 0.00001f), 1.0f), sum = max(texel.r + texel.g + texel.b, 0.0008f), up = in.cloth.y;
     if (in.mean.w <= 0) return own(texel, in);
     float light = dot(texel, float3(0.2126, 0.7152, 0.0722)), ratio = light / in.mean.w;
     float3 hue = texel / sum;
@@ -2630,10 +2631,15 @@ fragment float4 meterFragment(ScreenVaryings in [[stage_in]], constant float4 &p
     return float4(mix(was, now, now < was ? pace.x : pace.y), 0, 0, 1);
 }
 
+static float2 swirled(float2 p) { return float2(0.8f * p.x - 0.6f * p.y, 0.6f * p.x + 0.8f * p.y); }
+
 /// The last cloud of the film, which the game goes on with: the camera falls through it, and its wisps run past the edges. `cloud` is 1 inside and 0 below.
 static float3 throughCloud(float3 c, float2 uv, float wide, float cloud) {
     float2 q = (uv - 0.5f) * float2(wide, 1) * mix(0.8f, 3.4f, cloud);
-    float n = noise(q * 1.7f + 3.1f) * 0.52f + noise(q * 4.1f + 11.0f) * 0.3f + noise(q * 9.3f + 5.0f) * 0.18f;
+    // Each size is turned against the one before and pushed about by a wider one: laid on one square net, the tears showed its squares.
+    q = swirled(q) + float2(noise(q * 2.3f + 17.0f), noise(q * 2.3f + 41.0f)) * 0.55f;
+    float2 r = swirled(q), s = swirled(r), u = swirled(s);
+    float n = noise(q * 1.7f + 3.1f) * 0.46f + noise(r * 3.9f + 11.0f) * 0.27f + noise(s * 8.7f + 5.0f) * 0.16f + noise(u * 19.0f + 23.0f) * 0.11f;
     float3 vapour = mix(float3(0.86f, 0.855f, 0.86f), float3(0.74f, 0.75f, 0.77f), uv.y) * (0.94f + 0.1f * n);
     return mix(c, vapour, smoothstep(0.0f, 0.42f, cloud * 1.5f - n));
 }
