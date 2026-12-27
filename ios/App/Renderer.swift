@@ -202,14 +202,21 @@ struct FrameState {
         soft.pose(Vec2(state.hero.position.x, state.hero.position.z), eye: state.camera.eye, detail: settings.detail, air: state.air, cast: state.calling?.cast)
         if let open = state.region { region?.follow(open, hero: Vec2(state.hero.position.x, state.hero.position.z), eye: state.camera.eye, detail: settings.detail, index: index) }
         living.write(state.hero, state.friends, state.animals, camera: state.camera, frame: index)
-        let mirror = targets.mirror == nil ? nil : water(state, dt)
-        let uniforms = write(state, doors: doors, aspect: Float(width) / Float(height), mirror: mirror, to: buffer)
+        var mirror = targets.mirror == nil ? nil : water(state, dt)
+        var uniforms = write(state, doors: doors, aspect: Float(width) / Float(height), mirror: mirror, to: buffer)
 
         let x = Float(state.hero.position.x), z = Float(state.hero.position.z), detail = Float(settings.detail)
         scenery.strainer.begin(index)
         scenery.sieve.begin(index, hero: Vec2(state.hero.position.x, state.hero.position.z), detail: settings.detail)
         let near = assets.village.near(x: x, z: z, detail: detail).filter { $0.chunk.glow == 0 || state.light.sky.x < 0.98 }
-        raiseVeils(uniforms, width: width, height: height, mirrored: mirror != nil)
+        raiseVeils(uniforms, width: width, height: height) { shows in
+            guard let m = mirror else { return false }
+            // In a room, behind houses and with the back to the lake nobody sees what it mirrors.
+            if m.street > 0 || shore.shows(from: state.camera.eye.x, state.camera.eye.z, rough: WorldMeshes.lakeReach(uniforms.air.z), shows) { return true }
+            (mirror, uniforms.fog.w) = (nil, 0)
+            buffer.contents().storeBytes(of: uniforms, as: FrameUniforms.self)
+            return false
+        }
         let shade = Shade(uniforms, views: [uniforms.view] + (mirror == nil ? [] : [mirrored(uniforms).view]), low: lowest(x, z), veils: [veils.near, veils.wide])
         drawShadows(commands, buffer, shade, uniforms, near)
         if mirror != nil { drawMirror(commands, buffer, uniforms, targets, near) }
@@ -235,7 +242,8 @@ struct FrameState {
         }
         puddles = min(1, max(0, puddles + (isStreet ? dt : -dt) / 0.5))
         if puddles > 0 { return (ground, Float(puddles)) }
-        return eye.y > 0.05 && eye.y < LakeShore.range && shore.near(eye.x, eye.z) ? (0, 0) : nil
+        // Under a roof the lake is at most a strip in the doorway, which shows the sky as well as its mirror would.
+        return !s.isCovered && eye.y > 0.05 && eye.y < LakeShore.range && shore.near(eye.x, eye.z) ? (0, 0) : nil
     }
 
     private func write(_ s: FrameState, doors: Int, aspect: Float, mirror: (height: Double, street: Float)?, to buffer: MTLBuffer) -> FrameUniforms {
@@ -460,12 +468,14 @@ struct FrameState {
     // MARK: Passes
 
     /// What the walls hide from the eye, from its picture in the water and from the sun.
-    private func raiseVeils(_ u: FrameUniforms, width: Int, height: Int, mirrored isMirrored: Bool) {
+    /// `isMirrored` learns what the eye sees before anything is done for the mirror.
+    private func raiseVeils(_ u: FrameUniforms, width: Int, height: Int, isMirrored: ((Bulk) -> Bool) -> Bool) {
         let long = 256, wide = width >= height ? long : max(64, long * width / height), high = width >= height ? max(64, long * height / width) : long
         let start = Float3(u.origin.x, u.origin.y, u.origin.z)
         veils.eye.begin(u.viewProjection, origin: start, columns: wide, rows: high)
-        houses.fill(veils.eye, within: 70, shows: u.view.shows)
-        if isMirrored {
+        let volume = u.view
+        houses.fill(veils.eye, within: 70, shows: volume.shows)
+        if isMirrored({ volume.shows($0) && !veils.eye.hides($0) }) {
             let m = mirrored(u)
             // Of a wall that stands in the water only what is over it shows there.
             veils.water.begin(m.viewProjection, origin: start, columns: wide, rows: high, over: m.sky.w)
