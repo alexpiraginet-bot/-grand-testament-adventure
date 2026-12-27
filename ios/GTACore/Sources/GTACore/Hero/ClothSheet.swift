@@ -121,9 +121,14 @@ final class ClothSheet {
         var broad = 1
         /// How far the skirt gives way where an end of the mantle presses on it: with much of it a pleat rolls over the edge of the mantle.
         var yields = 0.5
+        /// The pleats over the thigh, when they are softer than the others (0 when not): they lie on it and fall from the knee.
+        var front = 0.0
+        /// `flute` and `grip` in a run. There the calf throws the hem up faster than it can fall. A soft pleat then buckles, and what is slack goes out to both sides
+        /// like wide trousers: so the pleats behind and beside him are held, and the hem slides off the calf.
+        var held = Wool.flute, slip = Wool.grip
         static let wool = Weave()
         /// It folds easily down its length, so that it lies on the thigh and falls from the knee, and it clings to the heel a little before it falls. A variable only for the film of the workshop, which tries others.
-        static nonisolated(unsafe) var linen = Weave(pleatTop: 0.3, pleat: 0, open: 4, fold: 0.015, squeeze: 1e-2, shear: 0.01, flute: 0.07, crimp: 0.3, loss: 4, own: 1.1, grip: 0.5, late: 1, deep: 0, ripple: 0, belly: 4, heel: 4, toe: 1, astride: 0.6, limp: 40, sail: 0.3, sleeve: 0.040, apron: 9, cling: 0.045, lie: 0.05, fall: 0.3, windward: 1, broad: 2, yields: 0.15)
+        static nonisolated(unsafe) var linen = Weave(pleatTop: 0.3, pleat: 0, open: 4, fold: 0.015, squeeze: 1e-2, shear: 0.005, flute: 0.07, crimp: 0.3, loss: 4, own: 1.1, grip: 0.5, late: 1, deep: 0, ripple: 0, belly: 4, heel: 4, toe: 1, astride: 0.6, limp: 40, sail: 0.3, sleeve: 0.040, apron: 9, cling: 0.045, lie: 0.05, fall: 0.3, windward: 1, broad: 2, yields: 0.15, front: 0.3, held: 0.005, slip: 0.2)
     }
     /// Of twenty pleats, those that stand out, and how deep the fold after each is cut. Not even: no two folds of a robe are.
     private static let crests = [0, 4, 9, 13, 16, 20], folded = [1.0, 0.8, 1.1, 0.75, 0.9]
@@ -149,6 +154,8 @@ final class ClothSheet {
     private let girth: Reals
     /// How long a leg has been under each place, from 0 to 1.
     private let smooth: Reals
+    /// How much of each pleat lies before him, from 0 to 1.
+    private let fore: Reals
     // Threads.
     private let threads: Int, folds: Range<Int>, net: UnsafeMutablePointer<Thread>
     // Middles of threads, those of the skirt first.
@@ -173,6 +180,8 @@ final class ClothSheet {
     private var opened = 1.0
     /// How many times easier than while it hangs the folds give way.
     private var soft = 1.0
+    /// From 0 at a walk to 1 in a run.
+    private var haste = 0.0
     /// The skirt feels more of his way than the ends of the mantle do.
     private var carriage = Carriage(), tails = ClothSheet.loose(), yaw = 0.0
     private static func loose(_ way: Triple = Triple()) -> Carriage { Carriage(way, push: Wool.tailPush, late: Wool.tailLate) }
@@ -301,7 +310,7 @@ final class ClothSheet {
 
         // One block for all numbers.
         let m = pairs.count + tailPairs.count, k = n + m, parts = body.count, tn = list.count
-        let sizes = [3 * n, 3 * n, 3 * n, 3 * n, 3 * n, 3 * n, 3 * n, 3 * n, n, n, n, 3 * n, 3 * n, 3 * n, made.count, n, k * parts, 3 * k * parts, 17 * parts, 17 * parts, 24 * parts, 3 * n, 3 * n, 3 * n, 3 * n, n, n, parts, k, k, k, k, k * parts, 6 * ((k + Self.batch - 1) / Self.batch)]
+        let sizes = [3 * n, 3 * n, 3 * n, 3 * n, 3 * n, 3 * n, 3 * n, 3 * n, n, n, n, 3 * n, 3 * n, 3 * n, made.count, n, k * parts, 3 * k * parts, 17 * parts, 17 * parts, 24 * parts, 3 * n, 3 * n, 3 * n, 3 * n, n, n, parts, k, k, k, k, k * parts, 6 * ((k + Self.batch - 1) / Self.batch), n]
         block = .allocate(capacity: sizes.reduce(0, +))
         block.initialize(repeating: 0, count: sizes.reduce(0, +))
         var at = block, piece: [Reals] = []
@@ -311,6 +320,7 @@ final class ClothSheet {
         (room, out, was, now, cap) = (piece[16], piece[17], piece[18], piece[19], piece[20])
         (cutBend, bend, cutBow, bow, girth, smooth, grasp) = (piece[21], piece[22], piece[23], piece[24], piece[25], piece[26], piece[27])
         (qx, qy, qz, over, felt, boxes) = (piece[28], piece[29], piece[30], piece[31], piece[32], piece[33])
+        fore = piece[34]
         net = .allocate(capacity: tn)
         whole = .allocate(capacity: 6 * n + 2 * m)
         whole.initialize(repeating: 0, count: 6 * n + 2 * m)
@@ -342,6 +352,10 @@ final class ClothSheet {
                 light[i] = i < s.first + s.columns ? 0 : 1 / mass[i]
             }
             sign[q] = outwards > 0 ? 1 : -1
+        }
+        for i in 0..<skirt {
+            let ring = i / robe.columns * robe.columns, middle = (ring..<(ring + robe.columns)).reduce(Triple()) { $0 + place[$1] } * (1 / Double(robe.columns))
+            fore[i] = smoothstep((place[i] - middle).across(.up).unit.dot(ahead), 0.1, 0.6)
         }
         for (e, t) in list.enumerated() {
             (net + e).initialize(to: Thread(i: Int32(3 * t.0), j: Int32(3 * t.1), far: Float(t.3), low: Float(t.2), wide: Float(t.4), short: Float(t.5), loose: pleated.contains(e) ? Float(weave.fold) : .infinity, wi: Float(light[t.0]), wj: Float(light[t.1])))
@@ -647,6 +661,7 @@ final class ClothSheet {
     /// The part of a frame between two shares of it, in `many` small steps: air and weight, threads, mantle on skirt, body, ground.
     private func advance(_ from: Double, _ to: Double, _ dt: Double, _ many: Int, _ wind: Triple, spin: (robe: Double, ends: Double) = (0, 0), to place: Triple = Triple()) {
         let h = dt / Double(many), hh = 1 / (h * h), slow = 1 - Wool.loss * h, robe = 1 - weave.loss * h, parts = body.count
+        haste = smoothstep(carriage.felt.across(.up).length, 2.2, 4.0)
         if weave.heel >= 0 && !isFresh { for i in skirt..<max(skirt, nodes) { near[i] = nearby(i) } } else { for i in skirt..<max(skirt, nodes) { near[i] = nearest(i) } }
         for s in 0..<many {
             let t0 = from + (to - from) * Double(s) / Double(many), t1 = from + (to - from) * Double(s + 1) / Double(many)
@@ -773,12 +788,13 @@ final class ClothSheet {
 
     /// The pleats of the skirt hang as straight as they were cut, each place between the one above and the one below.
     private func hang(_ hh: Double) {
-        let columns = sheets[0].columns, give = 1 / (Wool.crease * Wool.crease), stiff = weave.flute * soft * hh, (x, light, bend, skirt) = (self.x, self.light, self.bend, self.skirt)
+        let columns = sheets[0].columns, give = 1 / (Wool.crease * Wool.crease), (x, light, bend, fore, skirt) = (self.x, self.light, self.bend, self.fore, self.skirt)
+        let rest = (weave.flute + (weave.held - weave.flute) * haste) * soft * hh, softer = weave.front > 0 ? weave.front * soft * hh - rest : 0
         var i = columns
         while i < skirt - columns {
             let u = 3 * (i - columns), m = 3 * i, d = 3 * (i + columns), wu = light[i - columns], wm = 2 * light[i], wd = light[i + columns]
             let ex = x[u] + x[d] - 2 * x[m] - bend[m], ey = x[u + 1] + x[d + 1] - 2 * x[m + 1] - bend[m + 1], ez = x[u + 2] + x[d + 2] - 2 * x[m + 2] - bend[m + 2]
-            let k = 1 / ((wu + wd + 2 * wm + stiff) * (1 + (ex * ex + ey * ey + ez * ez) * give))
+            let k = 1 / ((wu + wd + 2 * wm + rest + softer * fore[i]) * (1 + (ex * ex + ey * ey + ez * ez) * give))
             x[u] -= ex * k * wu; x[u + 1] -= ey * k * wu; x[u + 2] -= ez * k * wu
             x[m] += ex * k * wm; x[m + 1] += ey * k * wm; x[m + 2] += ez * k * wm
             x[d] -= ex * k * wd; x[d + 1] -= ey * k * wd; x[d + 2] -= ez * k * wd
@@ -986,7 +1002,7 @@ final class ClothSheet {
         var gz = qz - (old[a + 2] + old[b + 2]) * 0.5 - (p[19] + (p[22] - p[19]) * t)
         let n = gx * dx + gy * dy + gz * dz
         gx -= n * dx; gy -= n * dy; gz -= n * dz
-        let g = (gx * gx + gy * gy + gz * gz).squareRoot() + 1e-12, f = min((isSkirt ? weave.grip : Wool.grip) * deep / g, 1)
+        let g = (gx * gx + gy * gy + gz * gz).squareRoot() + 1e-12, f = min((isSkirt ? weave.grip + (weave.slip - weave.grip) * haste : Wool.grip) * deep / g, 1)
         // An arm moves the cloth aside, it does not throw it; and what comes back to its side comes without a jerk.
         if isNode, isLost || c >= Self.trunkParts { calm[a] += dx * deep * 0.9; calm[a + 1] += dy * deep * 0.9; calm[a + 2] += dz * deep * 0.9 }
         self.qx[sample] = qx - gx * f; self.qy[sample] = qy - gy * f; self.qz[sample] = qz - gz * f
