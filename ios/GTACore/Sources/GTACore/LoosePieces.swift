@@ -24,6 +24,12 @@ public struct SceneryInstance: Equatable, Sendable {
         color = tone == 0xffffff ? tone : colorBytes(tone)
     }
 
+    /// Where it stands, as the vertex function reads it.
+    public var matrix: Mat4 {
+        let turn = Rotation3(x: Double(rotation.x), y: Double(rotation.y), z: Double(rotation.z), w: Double(rotation.w)).normalized
+        return Mat4(translation: Float3(x, y, z), rotation: turn.float4, scale: Float3(halfValue(scale.x), halfValue(scale.y), halfValue(scale.z)))
+    }
+
     var hidden: SceneryInstance {
         var i = self
         i.scale = [0, 0, 0, scale.w]

@@ -46,9 +46,12 @@ final class BulkTests: XCTestCase {
             for clip in piece.clips.indices {
                 for k in 0..<5 {
                     body.pose(SoftPlay(clip, piece.clips[clip].duration * Double(k) / 4))
-                    let pose = room.taken(root: .identity, more: 0) { body.joints[$0] }
+                    // As an awning stands: turned, taller than made, and far from the middle of the world.
+                    let turn = Rotation3(yaw: 0.9 + Double(k)), at = SceneryInstance(at: Point3(x: -140.5, y: 3, z: 77), turn, scale: Float3(1.25, 1.5, 0.75))
+                    let pose = room.taken(root: at.matrix, more: 0) { body.joints[$0] }
                     for i in stride(from: 0, to: piece.near.vertices.count, by: 3) {
-                        let p = body.place(i, of: piece.near)
+                        let own = body.place(i, of: piece.near), way = turn.turning(Point3(x: Double(own.x) * 1.25, y: Double(own.y) * 1.5, z: Double(own.z) * 0.75))
+                        let p = Float3(at.x + Float(way.x), at.y + Float(way.y), at.z + Float(way.z))
                         XCTAssertTrue(holds(pose.whole, p) && pose.parts.contains { holds($0, p) }, "\(piece.name) \(piece.clips[clip].name): \(p)")
                     }
                 }

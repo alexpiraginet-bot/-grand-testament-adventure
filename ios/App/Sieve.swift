@@ -46,8 +46,8 @@ final class Sieve {
     }
 }
 
-/// The same for lists that change from frame to frame: doors, things in motion, baskets, and what grows around him. A list of which a pass
-/// sees everything is drawn from where it is.
+/// The same for lists that change from frame to frame: doors, things in motion, awnings, plants. A list of which a pass sees everything is
+/// drawn from where it is.
 final class Strainer {
     /// Bytes for all the passes of a frame.
     static let room = 1 << 20
@@ -76,5 +76,12 @@ final class Strainer {
         // The next list may have another stride.
         used = (used + 15) & ~15
         return kept
+    }
+
+    /// Room for `bytes` in this frame, if `rest` more stay for others.
+    func take(_ bytes: Int, leaving rest: Int = 0) -> (to: UnsafeMutableRawPointer, buffer: MTLBuffer, offset: Int)? {
+        guard used + bytes + rest <= Self.room else { return nil }
+        defer { used = (used + bytes + 15) & ~15 }
+        return (lists[index].contents() + used, lists[index], used)
     }
 }

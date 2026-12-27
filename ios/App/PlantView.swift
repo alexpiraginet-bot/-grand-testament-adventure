@@ -1,3 +1,4 @@
+import Foundation
 import GTACore
 import Metal
 
@@ -50,27 +51,42 @@ struct PlantView {
         }
     }
 
-    func draw(_ e: MTLRenderCommandEncoder, _ stage: Stage, eye: Float3, visible: (Bulk) -> Bool) {
+    /// One call for each kind and each step of the distance: the places of the beds in view are written one after the other into `lists`.
+    func draw(_ e: MTLRenderCommandEncoder, _ stage: Stage, eye: Float3, lists: Strainer, visible: (Bulk) -> Bool) {
         guard let plants else { return }
-        var isBound = false
+        var seen = [[Range<Int>]](repeating: [], count: forms.count * 3)
         for bed in beds {
-            let d = bed.center - eye, away = Double(GTACore.dot(d, d).squareRoot() - bed.radius), full = forms[bed.kind.rawValue], end = Double(full.body.w)
+            let d = bed.center - eye, away = Double(GTACore.dot(d, d).squareRoot() - bed.radius), end = Double(forms[bed.kind.rawValue].body.w)
             // Low leaves throw no shadow that a texel could show.
             let limit = stage == .scene ? end : stage == .mirror ? min(end, 90) : bed.kind.isTall ? 46 * detail : 0
             guard away < limit, visible(Bulk(bed.center, bed.radius)) else { continue }
-            if !isBound {
-                e.setRenderPipelineState(stage == .scene ? scene : stage == .mirror ? mirror : shadow)
-                e.setCullMode(.none)
-                isBound = true
-            }
             // Fewer and broader leaves with the distance, and then fewer plants.
             let step = stage == .shadow ? max(1, away < 14 * detail ? 0 : 1) : away < 13 * detail ? 0 : away < 38 * detail ? 1 : 2
-            var own = thinned(full, step)
-            e.setVertexBytes(&own, length: MemoryLayout<Form>.stride, index: 0)
-            e.setVertexBuffer(plants, offset: bed.first * MemoryLayout<SIMD4<Float>>.stride, index: 2)
-            e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: Int(own.form.x) * Self.blade, instanceCount: step == 2 ? (bed.count * 6 + 9) / 10 : bed.count)
+            let k = bed.kind.rawValue * 3 + step, run = bed.first..<bed.first + (step == 2 ? (bed.count * 6 + 9) / 10 : bed.count)
+            if let last = seen[k].last, last.upperBound == run.lowerBound { seen[k][seen[k].count - 1] = last.lowerBound..<run.upperBound } else { seen[k].append(run) }
         }
-        if isBound { e.setCullMode(.back) }
+        if seen.allSatisfy(\.isEmpty) { return }
+        e.setRenderPipelineState(stage == .scene ? scene : stage == .mirror ? mirror : shadow)
+        e.setCullMode(.none)
+        let stride = MemoryLayout<SIMD4<Float>>.stride
+        for (k, runs) in seen.enumerated() where !runs.isEmpty {
+            var own = thinned(forms[k / 3], k % 3)
+            e.setVertexBytes(&own, length: MemoryLayout<Form>.stride, index: 0)
+            func send(_ buffer: MTLBuffer, _ offset: Int, _ count: Int) {
+                e.setVertexBuffer(buffer, offset: offset, index: 2)
+                e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: Int(own.form.x) * Self.blade, instanceCount: count)
+            }
+            let count = runs.reduce(0) { $0 + $1.count }
+            if runs.count > 1, let room = lists.take(count * stride, leaving: Strainer.room / 2) {
+                var at = room.to
+                for r in runs {
+                    memcpy(at, plants.contents() + r.lowerBound * stride, r.count * stride)
+                    at += r.count * stride
+                }
+                send(room.buffer, room.offset, count)
+            } else { for r in runs { send(plants, r.lowerBound * stride, r.count) } }
+        }
+        e.setCullMode(.back)
     }
 
     /// Fewer and broader leaves with the distance.

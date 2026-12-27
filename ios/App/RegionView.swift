@@ -86,7 +86,7 @@ final class RegionView {
                 if GTACore.dot(d, d).squareRoot() > reach + s.bulk.radius { continue }
             }
             e.setVertexBuffer(v, offset: 0, index: 0)
-            s.parts.runs(visible) { e.drawIndexedPrimitives(type: .triangle, indexCount: $0.count, indexType: .uint32, indexBuffer: i, indexBufferOffset: $0.lowerBound * 4, instanceCount: 1) }
+            s.parts.runs(gap: 6000, visible) { e.drawIndexedPrimitives(type: .triangle, indexCount: $0.count, indexType: .uint32, indexBuffer: i, indexBufferOffset: $0.lowerBound * 4, instanceCount: 1) }
         }
     }
 

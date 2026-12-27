@@ -6,7 +6,8 @@ final class CrowdPainter {
     enum Stage { case scene, shadow, mirror }
     /// Two whole loaves in his hands are four halves.
     private static let mostBread = 4
-    private static let most = 256, stride = 2560, place = 31 * 64, hem = PersonSurface.hem * 64, basketOffset = most * stride
+    /// The stride is `personStride` of Shaders.metal in matrices.
+    private static let most = 256, stride = 40 * 64, place = 31 * 64, hem = PersonSurface.hem * 64, basketOffset = most * stride
 
     private let assets: PeopleAssets
     private let whole, fading, basket, mirrorWhole, mirrorBasket, shadow, basketShadow: MTLRenderPipelineState
@@ -38,7 +39,11 @@ final class CrowdPainter {
         rooms.removeAll(keepingCapacity: true)
         // `inTheWind` of Shaders.metal moves cloth by at most 1.24 times this.
         let blown = 0.02 + 1.25 * min(0.0042 * pow(1.26 * Float(gust) * 1.09, 2), 0.11)
-        crowd = Array(people.prefix(Self.most))
+        // Those of one mesh stand side by side, the near ones first: one call draws them all.
+        crowd = people.prefix(Self.most).sorted { a, b in
+            if a.level != b.level { return a.level < b.level }
+            return a.figure != b.figure ? a.figure < b.figure : Self.isWhole(a) && !Self.isWhole(b)
+        }
         let start = ring[frame].contents()
         var held: [Cargo: [[Mat4]]] = [:], tools: [Tool: [Mat4]] = [:]
         for (i, p) in crowd.enumerated() {
@@ -88,11 +93,9 @@ final class CrowdPainter {
     func draw(_ e: MTLRenderCommandEncoder, _ stage: Stage, visible: (Bulk) -> Bool) {
         if stage != .shadow { e.setCullMode(.none) }
         e.setRenderPipelineState(stage == .shadow ? shadow : stage == .mirror ? mirrorWhole : whole)
-        // Who comes into view and who wears torn clothes need the shader that can leave out a part of them.
-        func isWhole(_ p: DrawnPerson) -> Bool { p.fade >= 1 && p.marks.torn < 0.02 }
-        draw(e, crowd.indices.filter { stage != .scene || isWhole(crowd[$0]) }, stage, visible)
+        draw(e, crowd.indices.filter { stage != .scene || Self.isWhole(crowd[$0]) }, stage, visible)
         if stage == .scene {
-            let coming = crowd.indices.filter { !isWhole(crowd[$0]) && crowd[$0].fade > -0.1 }
+            let coming = crowd.indices.filter { !Self.isWhole(crowd[$0]) && crowd[$0].fade > -0.1 }
             if !coming.isEmpty {
                 e.setRenderPipelineState(fading)
                 draw(e, coming, stage, visible)
@@ -107,13 +110,20 @@ final class CrowdPainter {
         }
     }
 
+    /// Who comes into view and who wears torn clothes need the shader that can leave out a part of them.
+    private static func isWhole(_ p: DrawnPerson) -> Bool { p.fade >= 1 && p.marks.torn < 0.02 }
+
     private func draw(_ e: MTLRenderCommandEncoder, _ list: [Int], _ stage: Stage, _ visible: (Bulk) -> Bool) {
-        let isShadow = stage == .shadow
-        for i in list where !isShadow || crowd[i].castsShadow {
-            let p = crowd[i]
+        let isShadow = stage == .shadow, seen = list.filter { (!isShadow || crowd[$0].castsShadow) && rooms[$0].isSeen(visible) }
+        var next = 0
+        while next < seen.count {
+            let i = seen[next], p = crowd[i]
+            var count = 1
+            while next + count < seen.count, seen[next + count] == i + count, crowd[i + count].figure == p.figure, crowd[i + count].level == p.level { count += 1 }
+            next += count
             // The map of shadows shows no fold of the cloth: one step coarser than what the eye sees, and never the portrait.
             let detail = isShadow ? min(3, max(p.level, 1) + 1) : p.level
-            guard rooms[i].isSeen(visible), let figure = assets.figures[p.figure], let level = figure.levels[detail] else { continue }
+            guard let figure = assets.figures[p.figure], let level = figure.levels[detail] else { continue }
             let at = i * Self.stride
             e.setVertexBuffer(ring[index], offset: at, index: 4)
             if isShadow { e.setVertexBuffer(ring[index], offset: at + Self.place, index: 2) }
@@ -129,7 +139,7 @@ final class CrowdPainter {
                 e.setVertexBuffer(surface.vertices, offset: 0, index: 0)
                 e.note("gente/\(p.level)")
                 e.drawIndexedPrimitives(type: .triangle, indexCount: surface.count, indexType: .uint32, indexBuffer: surface.indices,
-                                        indexBufferOffset: 0, instanceCount: 1)
+                                        indexBufferOffset: 0, instanceCount: count)
             }
         }
     }

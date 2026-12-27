@@ -510,9 +510,9 @@ struct FrameState {
             }
             houses.draw(e, cascade == 0 ? .shadow : .wideShadow, visible: reaches)
             hulls.draw(e, .shadow, visible: reaches)
-            plants.draw(e, .shadow, eye: Float3(u.eye.x, u.eye.y, u.eye.z), visible: reaches)
+            plants.draw(e, .shadow, eye: Float3(u.eye.x, u.eye.y, u.eye.z), lists: scenery.strainer, visible: reaches)
             if cascade == 0 { plants.drawWild(e, .shadow, region?.shrubs) }
-            soft.draw(e, .shadow, visible: reaches) { [self] in e.setFragmentTexture(assets.village.maps[$0].color, index: 0) }
+            soft.draw(e, .shadow, lists: scenery.strainer, visible: reaches) { [self] in e.setFragmentTexture(assets.village.maps[$0].color, index: 0) }
             e.endEncoding()
         }
     }
@@ -541,7 +541,7 @@ struct FrameState {
         func shows(_ b: Bulk) -> Bool { volume.shows(b) && !veil.hides(b) }
         living.draw(e, .mirror, visible: shows)
         people.draw(e, .mirror, visible: shows)
-        plants.draw(e, .mirror, eye: eye, visible: shows)
+        plants.draw(e, .mirror, eye: eye, lists: scenery.strainer, visible: shows)
         func isWorthIt(_ d: Village.Draw) -> Bool { d.pass.isSolid && max(d.chunk.size.x, d.chunk.size.y, d.chunk.size.z) > 0.6 }
         func reflected(_ b: Bulk) -> Bool {
             let away = b.center - eye, reach = Float(LakeShore.range) + b.radius
@@ -575,7 +575,7 @@ struct FrameState {
         houses.draw(e, .mirror, visible: reflected)
         hulls.draw(e, .mirror, visible: shows)
         e.setFragmentBuffer(assets.village.materials, offset: 0, index: 5)
-        soft.draw(e, .mirror, visible: shows) { [self] in scenery.bindMaps(e, $0, of: assets.village) }
+        soft.draw(e, .mirror, lists: scenery.strainer, visible: shows) { [self] in scenery.bindMaps(e, $0, of: assets.village) }
         e.setCullMode(.back)
         e.setDepthStencilState(scenery.writeDepth)
         e.setRenderPipelineState(mirrorLand)
@@ -644,14 +644,14 @@ struct FrameState {
         houses.draw(e, .scene, visible: shows)
         hulls.draw(e, .scene, visible: shows)
         e.setFragmentBuffer(assets.village.materials, offset: 0, index: 5)
-        soft.draw(e, .scene, visible: shows) { [self] in scenery.bindMaps(e, $0, of: assets.village) }
+        soft.draw(e, .scene, lists: scenery.strainer, visible: shows) { [self] in scenery.bindMaps(e, $0, of: assets.village) }
         e.setCullMode(.back)
         people.draw(e, .scene, visible: shows)
         drawCords(e, buffer, cordPipeline)
         e.setRenderPipelineState(coverPipeline)
         drawCover(e, buffer)
         meadow.draw(e, assets, eye: Float3(u.eye.x, u.eye.y, u.eye.z), visible: shows)
-        plants.draw(e, .scene, eye: Float3(u.eye.x, u.eye.y, u.eye.z), visible: shows)
+        plants.draw(e, .scene, eye: Float3(u.eye.x, u.eye.y, u.eye.z), lists: scenery.strainer, visible: shows)
         plants.drawWild(e, .scene, region?.shrubs)
         e.setCullMode(.back)
         e.setRenderPipelineState(landPipeline)
@@ -746,7 +746,8 @@ struct FrameState {
 
     private func draw(_ e: MTLRenderCommandEncoder, _ m: DrawMesh, _ parts: MeshParts, visible: (Bulk) -> Bool) {
         e.setVertexBuffer(m.vertices, offset: 0, index: 0)
-        parts.runs(visible) { e.drawIndexedPrimitives(type: .triangle, indexCount: $0.count, indexType: .uint32, indexBuffer: m.indices, indexBufferOffset: $0.lowerBound * 4, instanceCount: 1) }
+        // The ground is cheap to work out.
+        parts.runs(gap: 6000, visible) { e.drawIndexedPrimitives(type: .triangle, indexCount: $0.count, indexType: .uint32, indexBuffer: m.indices, indexBufferOffset: $0.lowerBound * 4, instanceCount: 1) }
     }
 
     private func draw(_ e: MTLRenderCommandEncoder, _ m: DrawMesh, instances: Int = 1) {
