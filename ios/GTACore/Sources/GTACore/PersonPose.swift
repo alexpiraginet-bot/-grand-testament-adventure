@@ -306,7 +306,7 @@ public final class PersonActor {
     private var skeleton = Skeleton()
     private var move = 0.0, hello = 0.0, serve = 0.0, work = 0.0, carry = 0.0, talk = 0.0, stoop = 0.0
     private var elapsed = 0.0
-    fileprivate var gait: StreetWalk?
+    private var gait: StreetWalk?
     /// How much faster than by himself he steps, so that he does not walk in step with the next one, and 0…1 since his last step while others see him walk.
     var tempo = 1.0
     /// Recordings lead his steps.
@@ -317,10 +317,10 @@ public final class PersonActor {
     }
     /// Where the ball of each foot is held, and how far that is from where the recording has it.
     /// `step` is 0…1 while somebody who stands puts it somewhere else, from `from`, and `lift` how far it is off the ground then, in metres.
-    fileprivate struct Grip { var anchor: Vec2?, off = Vec2(0, 0), step: Double?, from = Vec2(0, 0), lift = 0.0, pivot = 3 }
-    fileprivate var grips = [Grip(), Grip()]
+    private struct Grip { var anchor: Vec2?, off = Vec2(0, 0), step: Double?, from = Vec2(0, 0), lift = 0.0, pivot = 3 }
+    private var grips = [Grip(), Grip()]
     /// How far the hips come down so that both feet reach the ground, and how much is still missing.
-    fileprivate var sink = 0.0, short = -1.0
+    private var sink = 0.0, short = -1.0
     /// Angle and its rate of the cloth before and behind the left and the right leg.
     private var hems = [(Double, Double)](repeating: (0, 0), count: 4)
     private var local = [Quat](repeating: still, count: 31)

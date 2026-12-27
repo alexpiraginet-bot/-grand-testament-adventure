@@ -161,6 +161,8 @@ final class StreetGaitTests: XCTestCase {
             if numbers { print("NUMEROS cesto \(m) \(id): \(w.slip.text); \(w.life.text)") }
             XCTAssert(w.isLed)
             XCTAssertLessThan(w.life.arm, 9, "\(m) swings the basket")
+            // His shoulders go with what he holds, and not against his hips.
+            if m == .common || m == .quiet { XCTAssertLessThan(w.life.twist, 19, "\(m) turns against the basket") }
             XCTAssertLessThan(middle(w.slip.touching), 1.7, "\(m)")
         }
     }
