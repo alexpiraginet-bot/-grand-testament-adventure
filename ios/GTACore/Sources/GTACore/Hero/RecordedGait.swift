@@ -256,11 +256,11 @@ final class RecordedGait {
             var turn = off * goal
             // The recorded men set off bent and went round corners bent, and that is more than their mean. He stays upright also then.
             if bearing == .command, part != .neck, part != .head {
-                let up = turn.turning(.up), ahead = atan2(up.z, up.y), side = atan2(up.x, up.y), most = (part == .hips ? isRunning ? 2.5 : 0.8 : isRunning ? 3.6 : mix(walk.kind == .walk ? 1.9 : 0.9, 0.5, bends)).radians
+                let up = turn.turning(.up), ahead = atan2(up.z, up.y), side = atan2(up.x, up.y), most = (part == .hips ? isRunning ? 2.5 : 0.8 : isRunning ? 3.6 : mix(walk.kind == .walk ? 1.9 : 0.9, 0.35, bends)).radians
                 let much = ahead - most, less = (-0.4).radians - ahead
                 // The hips may tip from leg to leg with every step, as long as what is above them stays upright.
-                let wide = abs(side) - (part == .hips ? mix(6, 1.8, bends) : mix(walk.kind == .walk ? 4.5 : 2, 1.1, bends)).radians
-                func over(_ x: Double) -> Double { 0.45 * (x + (x * x + 0.0004).squareRoot()) }
+                let wide = abs(side) - (part == .hips ? mix(6, 1.4, bends) : mix(walk.kind == .walk ? 4.5 : 2, 0.8, bends)).radians
+                func over(_ x: Double) -> Double { 0.48 * (x + (x * x + 0.0004).squareRoot()) }
                 turn = .aroundX(over(less) - over(much)) * .aroundZ((side < 0 ? -1 : 1) * over(wide)) * turn
             }
             turns[i] = turn.normalized.part

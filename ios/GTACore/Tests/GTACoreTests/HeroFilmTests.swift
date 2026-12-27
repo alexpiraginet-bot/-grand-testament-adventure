@@ -5,7 +5,7 @@ import XCTest
 final class HeroFilmTests: XCTestCase {
     /// One picture of a film.
     struct Moment {
-        var time = 0.0, speed = 0.0, heading = 0.0, place = Vec2(0, 0), at: [Triple] = [], stands = [false, false], low = [Triple(), Triple()]
+        var time = 0.0, speed = 0.0, heading = 0.0, place = Vec2(0, 0), at: [Triple] = [], stands = [false, false], low = [Triple(), Triple()], balls = [Triple(), Triple()]
     }
     static let watched = ["Hips", "Spine2", "Neck", "Head", "HeadTop_End"] + ["Left", "Right"].flatMap { s in ["Arm", "ForeArm", "Hand", "HandMiddle1", "HandIndex1", "HandPinky1", "HandThumb1", "UpLeg", "Leg", "Foot", "ToeBase"].map { s + $0 } }
     static let stillFor = 1.0
@@ -36,6 +36,7 @@ final class HeroFilmTests: XCTestCase {
             var m = Moment(time: t, speed: s.motion.speed, heading: walker.heading, place: walker.pos, at: joints.map(\.world.position))
             for (i, leg) in body.feet!.legs.enumerated() {
                 m.stands[i] = leg.isStance
+                m.balls[i] = leg.middle.place
                 m.low[i] = leg.fine.map(\.place).min { $0.y < $1.y }!
             }
             out.append(m)

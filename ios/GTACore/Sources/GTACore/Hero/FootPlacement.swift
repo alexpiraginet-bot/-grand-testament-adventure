@@ -188,6 +188,8 @@ final class FootPlacement {
         /// 0…1 while it turns over its ball: the heel is light then.
         fileprivate var twist = 0.0
         fileprivate(set) var isTwisted = false
+        /// Seconds since it left the ground, and how much of the last push it keeps from one picture to the next.
+        fileprivate var loose = 0.0, gives = 0.0
         /// The point of the sole under the ball of the foot. What turns over it holds this one in its place.
         let middle: SoleVertex
         /// From where a recorded foot in the air goes to where it will stand, when he stops or goes round a corner, and how far it turns for it.
@@ -551,7 +553,10 @@ final class FootPlacement {
             leg.steer = leg.steer.mixed(with: (there - flat) * near, soon)
             leg.steerTurn += (round * near - leg.steerTurn) * soon
         }
-        let fade = exp(-11 * dt)
+        // What it has left goes softly and not at once, or the knee would snap in the first picture off the ground.
+        let fade = Self.rest(leg.loose + dt, 26) / Self.rest(leg.loose, 26)
+        leg.gives = Self.rest(leg.loose + dt, 30) / Self.rest(leg.loose, 30)
+        leg.loose = leg.isStance ? 0 : leg.loose + dt
         leg.left = Contact(pitch: leg.left.pitch * fade, toe: leg.left.toe * fade, lift: leg.left.lift * fade)
         leg.spotTurn = angle + step.turn + leg.awayTurn + leg.steerTurn
         // It rolls the way that it points, which in a bend is not where he goes.
@@ -560,6 +565,9 @@ final class FootPlacement {
                            lift: max(0, step.lift + leg.left.lift, leg.early == nil ? 0 : 0.05 * sin(.pi * leg.swing)))
         leg.step = 1
     }
+
+    /// What is left after `t` seconds of something that comes to rest softly.
+    private static func rest(_ t: Double, _ y: Double) -> Double { (1 + y * t) * exp(-y * t) }
 
     /// Nobody slides into his stance: one foot after the other steps to it, and also when he turns on the spot.
     private func stand(_ dt: Double, isCarried: Bool, rest: Double) {
@@ -755,7 +763,9 @@ final class FootPlacement {
         }
         // A heel that would have to shoot up within a picture has left the ground already.
         if run > 0.5, leg.isStance, high > leg.push + 0.32 { leg.isReleased = true; leg.early = leg.phase; leg.isStance = false; high = leg.push }
-        leg.push = max(high * share * smoothstep(behind, 0.1, 0.2) * hold, leg.isStance ? min(0.18, max(0, 0.5 + pitch)) * leg.twist : leg.push * exp(-13 * dt))
+        // Off the ground nothing pushes any more.
+        if run < 0.5, !leg.isStance { high = min(high, leg.push + 4 * dt) }
+        leg.push = max(high * share * smoothstep(behind, 0.1, 0.2) * hold, leg.isStance ? min(0.18, max(0, 0.5 + pitch)) * leg.twist : leg.push * leg.gives)
         guard leg.push > 0.0005 else { return }
         let goal = ankle(leg.push)
         leg.pose.pitch -= leg.push
