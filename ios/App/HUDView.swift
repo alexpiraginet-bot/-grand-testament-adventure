@@ -113,7 +113,7 @@ struct HUDView: View {
             Text(hud.bag).font(.caption).monospacedDigit().accessibilityIdentifier("bolsa")
             if let metres = hud.delivery {
                 HStack(spacing: 6) {
-                    Image(systemName: "location.north.fill").rotationEffect(.degrees(Double(hud.deliveryBearing)))
+                    Image(systemName: "location.north.fill").rotationEffect(.degrees(Double(hud.deliveryBearing))).accessibilityHidden(true)
                     Text("Entrega do jarro · \(metres) m").monospacedDigit()
                 }
                 .font(.caption.weight(.semibold)).foregroundStyle(Theme.onAction)

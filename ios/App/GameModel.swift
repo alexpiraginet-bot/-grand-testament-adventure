@@ -242,7 +242,19 @@ final class GameModel: Thumbs {
     var weather = Preferences.weather { didSet { Preferences.weather = weather; game?.climate.held = Weather(rawValue: weather) } }
     /// Off, only a rest leads from the morning to the sunset and the night.
     var dayPasses = Preferences.dayPasses { didSet { Preferences.dayPasses = dayPasses; game?.home.isFixed = !dayPasses } }
-    var quality = Preferences.quality { didSet { Preferences.quality = quality } }
+    var quality = Preferences.quality {
+        didSet {
+            Preferences.quality = quality
+            guard let assets else { return }
+            let tier = QualityTier(rawValue: quality) ?? QualityTier(appleFamily: Self.family(of: assets.device))
+            chosen = tier
+            screen?.choose(tier)
+        }
+    }
+    /// What he chose since the game opened, also for a picture that is made anew, as after the Temple.
+    @ObservationIgnored private var chosen: QualityTier?
+    /// Where Galilee is drawn. The view owns it.
+    @ObservationIgnored private weak var screen: Screen?
 
     /// The camera of a film instead of the one that follows him.
     @ObservationIgnored var film: ((GameSimulation) -> CameraPose?)?
@@ -307,7 +319,7 @@ final class GameModel: Thumbs {
                 people.portraits = assets.people.portraits
                 let memory: KeyValueStore? = writable ? DefaultsStore() : nil
                 let decoder = JSONDecoder()
-                let game = try GameSimulation(world, save: save, objects: objects, people: people, village: memory,
+                let game = try GameSimulation(world.built, save: save, objects: objects, people: people, village: memory,
                                               bible: decoder.decode(BibleData.self, from: Resource.data("biblia-cronologica.json")),
                                               lesson: decoder.decode(TeachingData.self, from: Resource.data("mc-ensino.json")), place: world.physics.halls.first.map { hall in streets.teaching?.inside(hall) } ?? streets.teaching,
                                               isDetailed: settings.tier == .maximo, missions: Resource.missions())
@@ -475,7 +487,7 @@ final class GameModel: Thumbs {
     private func leave(_ film: ProloguePlayer) {
         sound?.start()
         Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 1_800_000_000)
+            try? await Task.sleep(nanoseconds: 1_200_000_000)
             film.close()
             if self?.prologue === film { self?.prologue = nil }
         }
@@ -527,7 +539,7 @@ final class GameModel: Thumbs {
                           light: game.light.under(game.climate.air), air: game.climate.air, roof: game.world.physics.shelter(at: game.hero.pos), isCovered: game.world.physics.isRoofed(game.hero.pos, feet: game.motion.y), life: game.life, work: game.handwork, net: net(of: game), boats: game.boats, shore: game.shore, crew: game.neighbours?.crew,
                           animals: game.animals?.figures.pictures ?? [], friends: game.calling?.present ?? [],
                           calling: game.shownEye.flatMap { eye in game.calling?.picture(eye: eye, fine: (assets?.settings.tier ?? .essencial) >= .alto, net: assets?.soft.net) }, stage: game.stage?.picture ?? StagePicture(), bread: game.breadInHands,
-                          grace: grace, haze: game.senses.haze, winch: game.draw.rig, lever: game.body?.millLever,
+                          grace: grace, haze: game.senses.haze, cloud: game.cloud, winch: game.draw.rig, lever: game.body?.millLever,
                           region: game.region, cargo: game.cargoBoats, ride: game.ride, sail: game.ride?.sail(game.hero, time: game.time, mobile: !fine))
     }
 
@@ -732,6 +744,8 @@ final class GameModel: Thumbs {
             guard let self else { return }
             measure = Self.tellsMeasures ? $0 + String(format: " · abriu em %.0f s", opening) : ""
         }
+        screen = renderer.screen
+        if let chosen { renderer.screen.choose(chosen) }
         return renderer
     }
 
@@ -746,7 +760,7 @@ final class GameModel: Thumbs {
         writeSave()
         seeking?.cancel()
         menuOpen = false
-        temple = TempleModel(assets, save: game.save, isVisiting: game.isVisiting, sensitivity: sensitivity, sound: sound,
+        temple = TempleModel(assets, save: game.save, isVisiting: game.isVisiting, sensitivity: sensitivity, chosen: chosen, sound: sound,
                              keep: { [weak self] in self?.keepTemple($0) ?? false }, leave: { [weak self] in self?.leaveTemple($0) })
     }
 

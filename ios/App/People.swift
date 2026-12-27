@@ -17,6 +17,7 @@ struct PeopleAssets {
         let levels: [(body: Surface, face: Surface)?]
         let body, face, normal, orm: MTLTexture
         let tones: PersonTones?
+        let room: BodyRoom
     }
 
     let catalog: PersonCatalog
@@ -41,8 +42,8 @@ struct PeopleAssets {
             }
             lock.withLock { meshes[i] = r }
         }
-        func map(_ p: PersonPicture, _ size: Int, color: Bool) throws -> (data: Data, width: Int, height: Int, color: Bool) {
-            (try Resource.data(p.url), min(size, p.size), min(size, p.size), color)
+        func map(_ p: PersonPicture, _ size: Int, color: Bool) throws -> TextureLoader.Picture {
+            .init(data: try Resource.data(p.url), width: min(size, p.size), height: min(size, p.size), color: color)
         }
         let blank = try images.plain([255, 255, 255, 255]), flat = try images.plain([128, 128, 255, 255])
         let pictures = try images.many(cast.flatMap { s in
@@ -52,14 +53,16 @@ struct PeopleAssets {
         func upload(_ s: PersonSurface) throws -> Surface {
             // A face has no cloth. It still needs a buffer to bind.
             let dye = s.cover.isEmpty ? [Float(0)] : s.cover
-            return Surface(vertices: try s.vertices.withUnsafeBytes(buffer), indices: try s.indices.withUnsafeBytes(buffer),
+            return Surface(vertices: try SurfaceNormals.mended(s.vertices, s.indices).withUnsafeBytes(buffer), indices: try s.indices.withUnsafeBytes(buffer),
                            dye: try dye.withUnsafeBytes(buffer), count: s.indices.count)
         }
         let each = fine ? 4 : 2
         figures = Dictionary(uniqueKeysWithValues: try cast.enumerated().map { i, spec in
-            let levels = try meshes[i]!.get().map { l in try l.map { (body: try upload($0.body.hemmed(spec.rig)), face: try upload($0.face)) } }
+            let shapes = try meshes[i]!.get().map { l in l.map { (body: $0.body.hemmed(spec.rig), face: $0.face) } }
+            let levels = try shapes.map { l in try l.map { (body: try upload($0.body), face: try upload($0.face)) } }
             return (spec.id, Figure(male: spec.rig.male, height: spec.rig.height, levels: levels, body: pictures[i * each], face: pictures[i * each + 1],
-                                    normal: fine ? pictures[i * each + 2] : flat, orm: fine ? pictures[i * each + 3] : blank, tones: spec.tones))
+                                    normal: fine ? pictures[i * each + 2] : flat, orm: fine ? pictures[i * each + 3] : blank, tones: spec.tones,
+                                    room: BodyRoom(shapes.compactMap { $0 }.flatMap { [$0.body.vertices, $0.face.vertices] })))
         })
         portraits = fine ? Set(figures.keys) : []
         (self.blank, self.flat) = (blank, flat)

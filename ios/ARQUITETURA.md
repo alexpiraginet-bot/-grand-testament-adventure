@@ -91,8 +91,8 @@ sombra de contato, e só com medição num iPhone.
 
 São **metas de projeto, sem medição** em aparelho. Um iPhone físico decide.
 
-Contado na prévia em 23/12/2026, na rua da feira, no nível alto: 1,0 milhão de triângulos na cena e 0,9 milhão nas sombras. Na chuva, o reflexo leva a
-cena a 1,6 milhão. A meta ainda não foi alcançada. `"contar": true` num pedido da prévia mostra os números de cada passe.
+`bash ios/tools/previa/previa.sh orcamento` conta 26 vistas na prévia e reprova a que passar do limite escrito em `ios/tools/previa/orcamento.json`. Rodar antes de
+entregar qualquer mudança que ponha algo na cena. `"contar": true` num pedido da prévia mostra os números de cada passe.
 
 | | alto | ultra | máximo |
 | --- | --- | --- | --- |
@@ -100,6 +100,34 @@ cena a 1,6 milhão. A meta ainda não foi alcançada. `"contar": true` num pedid
 | Chamadas de desenho | 700 | 1.000 | 1.400 |
 | Pessoas com corpo | 60 | 100 | 160 |
 | Memória do cenário | 250 MB | 350 MB | 450 MB |
+
+Contado em 27/12/2026. **Olhando para um lado só**, os onze lugares fotografados no alto e os três no ultra estão dentro das metas de triângulos e de chamadas. Quem joga gira a câmera, e **numa volta
+inteira nem todos cabem**. O pior de 16 direções em cada coluna, com o aparelho deitado; a cena e as chamadas são as que têm meta:
+
+| Volta inteira | Cena, alto | Reflexo, alto | Chamadas, alto | Cena, ultra | Reflexo, ultra | Chamadas, ultra |
+| --- | --- | --- | --- | --- | --- | --- |
+| Magdala, rua | **885 mil** | 0 | 517 | 1,37 milhão | 0 | 556 |
+| Cafarnaum, aguaceiro | 798 mil | 626 mil | **825** | 1,03 milhão | 749 mil | 895 |
+| Terraço | **860 mil** | 0 | 592 | 1,10 milhão | 0 | 655 |
+| Sala de teto aberto (Mc 2) | 556 mil | 0 | 497 | 1,31 milhão | 0 | 522 |
+| Praia da primeira missão | **1,19 milhão** | 1,09 milhão | **920** | 1,40 milhão | 1,21 milhão | 991 |
+
+Em **negrito**, o que passa da meta. O que isso quer dizer, sem enfeite:
+
+- No alto, Magdala passa 11%, o terraço 7% e a praia 49% da meta de triângulos; o aguaceiro e a praia passam da meta de chamadas. No ultra tudo cabe, com a praia encostada no limite.
+- O limite dessas voltas em `orcamento.json` é o custo de hoje mais 8%, e não a meta. Ele impede que piore; não diz que está bom.
+- A meta não conta o reflexo nem as sombras. Na praia, cena e reflexo somam na mesma direção 2,27 milhões de triângulos no alto e 2,60 no ultra, a conta mais alta das voltas.
+- O **máximo não foi contado**, em direção nenhuma. Dezesseis direções também não são todas: em Magdala, vinte acharam 932 mil.
+- São triângulos e chamadas, não tempo. Quantos quadros isso dá num iPhone, ninguém mediu.
+
+O espelho do lago só é desenhado quando há água ou areia molhada na imagem e nenhuma parede a esconde inteira, e **nunca debaixo de um teto**: a sala de teto aberto gastava nele mais de um milhão
+de triângulos sem mostrar uma gota.
+
+**Quando o aparelho não dá conta** (`QualityPace`, regras testadas no pacote, **sem medição** num iPhone): morno, a imagem encolhe 8%; quente ou em Pouca Energia, vale o nível de
+baixo, e o essencial tem um degrau próprio; crítico ou em Pouca Energia, 30 quadros. Três segundos seguidos com quadros perdidos e a placa ocupada encolhem a imagem 10%, até 70%, e ela volta
+devagar. Quando o iOS avisa que falta memória, ficam só as paredes que estão à vista, e a reserva
+de paredes volta depois de 30 segundos calmos com 200 MB livres (o dobro da espera, até 8 minutos, se o aviso se repetir logo). Os dois números são escolha, sem medição. Uma casa fica
+com a parede que mostra até a próxima existir. O que só serve para montar o cenário sai da memória depois da abertura.
 
 ## 7. Como uma mudança é aceita
 

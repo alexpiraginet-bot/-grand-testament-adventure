@@ -34,6 +34,8 @@ final class AuditoriaTests: XCTestCase {
         for (i, a) in buttons.enumerated() {
             if a.1.minX < window.minX - 1 || a.1.maxX > window.maxX + 1 { count += 1; found.append("AUDITORIA | \(page) | botão fora da tela | \(a.0) | \(a.1)") }
             for b in buttons[(i + 1)...] {
+                // What scrolls goes under the row of pages and the head of the page.
+                if [a.0, b.0].contains(where: { $0.hasPrefix("aba-") || $0 == "fechar" }) { continue }
                 let both = a.1.intersection(b.1)
                 if !both.isNull, both.width > 4, both.height > 4, !a.1.contains(b.1), !b.1.contains(a.1) { count += 1; found.append("AUDITORIA | \(page) | botões um sobre o outro | \(a.0) e \(b.0) | \(both)") }
             }

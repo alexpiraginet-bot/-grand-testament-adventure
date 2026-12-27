@@ -142,11 +142,27 @@ void soft_copy(const SoftTexture *from, SoftTexture *to) { crew().each(to->heigh
 
 int soft_function(const char *name) { for (int i = 0; i < functionCount; i++) if (!strcmp(functions[i].name, name)) return i; return -1; }
 
+// PREVIA_DEFEITOS=1 tells which functions put a value into the picture that is no number: one such pixel can blacken all of it.
+static const bool accuses = getenv("PREVIA_DEFEITOS") != nullptr;
+extern "C" int dprintf(int, const char *, ...);
+static void accuse(const SoftDraw &d, int x, int y, float z, float4 c, const float *in, int words) {
+    static std::mutex lock; static std::vector<int> times(functionCount * functionCount, 0); std::lock_guard<std::mutex> l(lock);
+    int &n = times[(size_t)d.vertexFunction * functionCount + d.fragmentFunction];
+    if (n++ < 12) dprintf(2, "defeito: %s + %s em %d,%d de %dx%d, fundura %g: %g %g %g\n", functions[d.vertexFunction].name, functions[d.fragmentFunction].name, x, y, d.color->width, d.color->height, z, (float)c.x, (float)c.y, (float)c.z);
+    // PREVIA_DEFEITOS=2 adds what the vertices handed to that pixel.
+    if (n <= 12 && getenv("PREVIA_DEFEITOS")[0] == '2') { for (int i = 0; i < words; i++) dprintf(2, "%d:%g ", i, in[i]); dprintf(2, "\n"); }
+}
+
 struct Corner { float x, y, z, w; };
 struct Triangle { int v[3]; };
 static inline float factor(int kind, float alpha) { return kind == 0 ? 1 : kind == 1 ? 0 : kind == 2 ? alpha : 1 - alpha; }
 static inline bool passes(int compare, float z, float was) { switch (compare) { case 0: return z < was; case 1: return z <= was; case 2: return z > was; case 3: return z >= was; case 5: return z == was; default: return true; } }
 enum { tile = 64, words = mostWords };
+
+// The drawing whose depth stands at each point, for the count of what is drawn in vain.
+static std::vector<int> owners; static int ownersWide = 0, drawing = -1;
+void soft_watch(int w, int h) { owners.assign((size_t)w * h, -1); ownersWide = w; drawing = -1; }
+void soft_shown(int *points, int draws) { for (int o : owners) if (o >= 0 && o < draws) points[o]++; }
 
 static void drawBatch(const SoftDraw &d, const Function &vf, const Function *ff, const std::vector<float> &points, int stride, const std::vector<Triangle> &triangles) {
     const SoftTexture *size = d.color ? d.color : d.depth; const int width = size->width, height = size->height;
@@ -199,9 +215,8 @@ static void drawBatch(const SoftDraw &d, const Function &vf, const Function *ff,
                     covered |= 1 << lane;
                 }
                 if (!covered) continue;
-                float4 out[4];
+                float4 out[4]; alignas(16) float in[4][words];
                 if (ff) {
-                    alignas(16) float in[4][words];
                     for (int lane = 0; lane < 4; lane++) {
                         double r0 = b[lane][0] * k[0]->w, r1 = b[lane][1] * k[1]->w, r2 = b[lane][2] * k[2]->w, r = 1 / (r0 + r1 + r2);
                         float f0 = (float)(r0 * r), f1 = (float)(r1 * r), f2 = (float)(r2 * r);
@@ -219,11 +234,12 @@ static void drawBatch(const SoftDraw &d, const Function &vf, const Function *ff,
                 }
                 for (int lane = 0; lane < 4; lane++) if (covered >> lane & 1) {
                     int px = x + (lane & 1), py = y + (lane >> 1);
-                    if (d.depth && d.writesDepth) memcpy(place(d.depth, px, py, d.depthSlice, 0), &z[lane], 4);
+                    if (d.depth && d.writesDepth) { memcpy(place(d.depth, px, py, d.depthSlice, 0), &z[lane], 4); if (ownersWide) owners[(size_t)py * ownersWide + px] = drawing; }
                     if (!d.color || !ff) continue;
                     unsigned char *at = place(d.color, px, py, 0, 0); float4 c = out[lane];
                     if (d.blends) { float4 was = load(d.color, at); float a = c.w, s = factor(d.source, a), t = factor(d.target, a), sa = factor(d.sourceAlpha, a), ta = factor(d.targetAlpha, a);
                         c = (float4){ c.x * s + was.x * t, c.y * s + was.y * t, c.z * s + was.z * t, c.w * sa + was.w * ta }; }
+                    if (accuses && !(m::abs((float)c.x) < 1e30f && m::abs((float)c.y) < 1e30f && m::abs((float)c.z) < 1e30f)) accuse(d, px, py, z[lane], c, in[lane], vf.words);
                     store(d.color, at, c);
                 }
             }
@@ -232,7 +248,7 @@ static void drawBatch(const SoftDraw &d, const Function &vf, const Function *ff,
 }
 
 void soft_draw(const SoftDraw *draw) {
-    const SoftDraw &d = *draw; if (d.vertexFunction < 0 || d.count < 3 || d.instances < 1) return;
+    const SoftDraw &d = *draw; drawing++; if (d.vertexFunction < 0 || d.count < 3 || d.instances < 1) return;
     const Function &vf = functions[d.vertexFunction]; const Function *ff = d.fragmentFunction >= 0 ? &functions[d.fragmentFunction] : nullptr;
     setConstants(d.constants);
     auto index = [&](int i) { return !d.indices ? d.start + i : d.wideIndices ? (int)((const uint32_t *)d.indices)[i] : (int)((const uint16_t *)d.indices)[i]; };

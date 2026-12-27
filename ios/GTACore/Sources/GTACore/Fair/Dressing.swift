@@ -38,6 +38,7 @@ public struct Dressing {
     /// What was planted: x, y, z and size (Plantings.swift).
     private(set) var plants: [PlantBed.Kind: [SIMD4<Float>]] = [:]
     mutating func grow(_ kind: PlantBed.Kind, _ p: SIMD4<Float>) { plants[kind, default: []].append(p) }
+    mutating func forgetShapes() { (lists, plants) = ([:], [:]) }
 
     public private(set) var monuments: [Monument] = []
     mutating func raise(_ m: Monument) { monuments.append(m) }
@@ -105,14 +106,30 @@ public struct Dressing {
         struct Cell: Hashable { let x, z: Int }
         let lists = lists.merging(Self.boulders(file, known)) { $0 + $1 }
         func order(_ s: Shape) -> (String, Float, Float, Float, Int) { (s.name, s.near, s.far, s.light, s.moves ? 1 : 0) }
-        for (shape, list) in lists.sorted(by: { order($0.key) < order($1.key) }) {
+        func side(_ s: Shape) -> Double { min(120, max(26, Double(s.far) * 0.8)) }
+        let shapes = lists.sorted { order($0.key) < order($1.key) }
+        // A shape and its plainer copy for the distance often stand in the same places. Those are kept once: every cell of the copy
+        // is a square of cells of the shape.
+        var kept: [Shape: [Cell: Range<Int>]] = [:]
+        for (shape, list) in shapes {
             guard let model = known[shape.name] else { continue }
-            let size = min(120, max(26, Double(shape.far) * 0.8))
-            let cells = Dictionary(grouping: list) { Cell(x: Int((Double($0.x) / size).rounded(.down)), z: Int((Double($0.z) / size).rounded(.down))) }
-            for cell in cells.keys.sorted(by: { ($0.x, $0.z) < ($1.x, $1.z) }) {
-                let own = cells[cell]!
-                chunks.append(model.laid(own, start: first + all.count, near: shape.near, far: shape.far, moves: shape.moves, light: shape.light))
-                all += own
+            var places = kept[shape] ?? [:]
+            if places.isEmpty {
+                let copy = shapes.first { $0.key.name == shape.name + " longe" && $0.key.far > shape.far && $0.value == list }?.key
+                let across = copy.map { max(1, Int((side($0) / side(shape)).rounded())) } ?? 1, size = copy.map { side($0) / Double(across) } ?? side(shape)
+                func large(_ c: Cell) -> Cell { Cell(x: Int((Double(c.x) / Double(across)).rounded(.down)), z: Int((Double(c.z) / Double(across)).rounded(.down))) }
+                let cells = Dictionary(grouping: list) { Cell(x: Int((Double($0.x) / size).rounded(.down)), z: Int((Double($0.z) / size).rounded(.down))) }
+                var wide: [Cell: Range<Int>] = [:]
+                for (cell, whole) in cells.keys.map({ ($0, large($0)) }).sorted(by: { ($0.1.x, $0.1.z, $0.0.x, $0.0.z) < ($1.1.x, $1.1.z, $1.0.x, $1.0.z) }) {
+                    let start = all.count
+                    all += cells[cell]!
+                    places[cell] = start..<all.count
+                    wide[whole] = (wide[whole]?.lowerBound ?? start)..<all.count
+                }
+                if let copy { kept[copy] = wide }
+            }
+            for (_, own) in places.sorted(by: { ($0.key.x, $0.key.z) < ($1.key.x, $1.key.z) }) {
+                chunks.append(model.laid(Array(all[own]), start: first + own.lowerBound, near: shape.near, far: shape.far, moves: shape.moves, light: shape.light))
             }
         }
         return (chunks, all)

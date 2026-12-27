@@ -123,4 +123,23 @@ final class HouseTests: XCTestCase {
             }
         }
     }
+
+    /// The answer to a phone that is short of memory. The walls for later weigh as much as those that are drawn.
+    func testWithoutRoomOnlyTheWallsThatAreDrawnStay() throws {
+        let s = HouseSectors(Self.homes, mobile: true), p = Vec2(-3.6, 77)
+        let before = try XCTUnwrap(s.update(p))
+        XCTAssertNil(s.update(p))
+        s.limit = 0
+        // He need not take a step first.
+        let after = try XCTUnwrap(s.update(p))
+        let drawn = s.blocks.enumerated().compactMap { i, b in b.detail.flatMap { $0 == .far ? nil : HouseSectors.Need(block: i, detail: $0) } }
+        XCTAssertEqual(Set(after), Set(drawn))
+        XCTAssertTrue(Set(after).isSubset(of: before))
+        func weight(_ needs: [HouseSectors.Need]) -> Int {
+            needs.reduce(0) { sum, n in let m = HouseBuilder.build(s.blocks[n.block].homes, n.detail); return sum + m.vertices.count + m.indices.count * (m.shortIndices == nil ? 4 : 2) }
+        }
+        let all = weight(before), few = weight(after)
+        print("paredes: \(before.count) malhas com \(all / 1000) kB; sem espaço, \(after.count) com \(few / 1000) kB")
+        XCTAssertLessThan(few, all * 6 / 10)
+    }
 }

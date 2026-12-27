@@ -24,6 +24,23 @@ final class GameVillageTests: XCTestCase {
         return g
     }
 
+    /// The lists of shapes are read once, for the scenery. What the game goes on asking for stays.
+    func testTheGameKeepsNoListsOfShapes() throws {
+        guard let file = try SceneryTests.file?.get() else { throw XCTSkip("run node ios/tools/assar-cenario.mjs first") }
+        let world = try Self.game(region: true).world, built = world.built
+        let before = world.dressing, after = built.dressing
+        XCTAssertGreaterThan(before.chunks(file, first: 0).instances.count, 100_000)
+        XCTAssertGreaterThan(before.plants.values.reduce(0) { $0 + $1.count }, 10_000)
+        XCTAssertTrue(after.lists.isEmpty && after.plants.isEmpty)
+        XCTAssertEqual(after.solids.count, before.solids.count)
+        XCTAssertEqual(after.floors.count, before.floors.count)
+        XCTAssertEqual(after.footing.count, before.footing.count)
+        XCTAssertEqual(after.labours.count, before.labours.count)
+        XCTAssertEqual(after.monuments.count, before.monuments.count)
+        XCTAssertEqual(built.stalls.count, world.stalls.count)
+        print("listas do cenário:", before.lists.values.reduce(0) { $0 + $1.count }, "peças,", before.plants.values.reduce(0) { $0 + $1.count }, "plantas")
+    }
+
     private func put(_ g: GameSimulation, _ p: Vec2, _ heading: Double) {
         g.hero.pos = p
         g.hero.heading = heading

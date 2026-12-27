@@ -43,15 +43,20 @@ final class LivingBodies {
     /// `leaving` is `scene` for who stands in front of the lens.
     struct Look { let scene, leaving, shadow, mirror, pad, padMirror: MTLRenderPipelineState }
     enum Stage { case scene, shadow, mirror }
-    private struct Drawn { let slot: Int; let kind: AnimalAssets.Kind; let center: Float3; let rope: Double? }
+    private struct Drawn { let slot: Int; let kind: AnimalAssets.Kind; let room: BodyRoom.Pose; let rope: Double? }
 
+    /// The most that the folds of wool stand out from the skin of a robe (`folded` of Shaders.metal).
+    private static let fold: Float = 0.12
     private static let most = 24, maxJoints = 640, placeOffset = maxJoints * 64, stride = placeOffset + 256
 
     private let device: MTLDevice, look: Look
     private let hero: HeroAssets?, friends: [Disciple.Name: HeroAssets], animals: AnimalAssets?
     /// Which of the four this frame shows, and in which slot.
-    private var called: [(slot: Int, body: HeroAssets, center: Float3, seen: Float)] = []
+    private var called: [(slot: Int, body: HeroAssets, room: BodyRoom.Pose, seen: Float)] = []
     private var showsHero = true, heroSeen = Float(1)
+    /// How far each body reaches from its joints, and the room that he takes up in this frame.
+    private let rooms: (friends: [Disciple.Name: BodyRoom], animals: [AnimalKind: BodyRoom], hero: BodyRoom?)
+    private var own = BodyRoom.Pose(Bulk(Float3(0, 0, 0), .infinity))
     private let ring: [MTLBuffer]
     /// Copies of the hero's vertices for the folds over the saddle, made when he first rides, and which vertices are out of their place there.
     private var cloth: [(buffer: MTLBuffer, moved: [Int])?]
@@ -63,6 +68,7 @@ final class LivingBodies {
     init(_ device: MTLDevice, hero: HeroAssets?, friends: [Disciple.Name: HeroAssets] = [:], animals: AnimalAssets?, look: Look, frames: Int) throws {
         (self.device, self.look, self.hero, self.friends, self.animals) = (device, look, hero, friends, animals)
         ring = (0..<frames).compactMap { _ in device.makeBuffer(length: Self.most * Self.stride, options: .storageModeShared) }
+        rooms = (friends.mapValues { BodyRoom([$0.model.vertices]) }, (animals?.kinds ?? [:]).mapValues { BodyRoom([$0.model.vertices, $0.pad?.source.vertices ?? []]) }, hero.map { BodyRoom([$0.model.vertices]) })
         guard ring.count == frames else { throw LoadError("Memória insuficiente para o herói e os animais.") }
         cloth = .init(repeating: nil, count: frames)
         pads = .init(repeating: nil, count: frames)
@@ -82,23 +88,28 @@ final class LivingBodies {
                 put(model.jointMatrices(time: Float(hero.walkTime.truncatingRemainder(dividingBy: Double(model.duration))), walk: Float(hero.walkWeight)),
                     Mat4.translation(at + Float3(0, model.standingOffset, 0)) * Mat4.rotationY(.pi - Float(hero.heading)), slot: 0)
             } else {
-                put(hero.joints, Mat4.translation(at) * Mat4.rotationY(-Float(hero.heading)), slot: 0)
+                let place = Mat4.translation(at) * Mat4.rotationY(-Float(hero.heading)), joints = hero.joints
+                put(joints, place, slot: 0)
                 drape(model, hero.folds)
+                // The folds over the saddle go their own way.
+                own = hero.folds.isEmpty ? rooms.hero?.taken(root: place, more: Self.fold) { joints[$0] } ?? own : .init(Bulk(at + Float3(0, 1, 0), 2.5))
             }
         }
         called.removeAll(keepingCapacity: true)
         for d in friends {
             guard let body = self.friends[d.name], !d.joints.isEmpty else { continue }
             let slot = called.count + 1, at = Point3(d.pos, y: d.y).float3
-            put(d.joints, Mat4.translation(at) * Mat4.rotationY(-Float(d.heading)), slot: slot)
-            called.append((slot, body, at + Float3(0, 0.9, 0), camera.map { Float(1.13 * $0.seen(Point3(d.pos, y: d.y)) - 0.13) } ?? 1))
+            let place = Mat4.translation(at) * Mat4.rotationY(-Float(d.heading)), joints = d.joints
+            put(joints, place, slot: slot)
+            called.append((slot, body, rooms.friends[d.name]?.taken(root: place, more: Self.fold) { joints[$0] } ?? .init(Bulk(at + Float3(0, 0.9, 0), 1.3)), camera.map { Float(1.13 * $0.seen(Point3(d.pos, y: d.y)) - 0.13) } ?? 1))
         }
         for a in others.prefix(Self.most - 1 - called.count) {
             guard let kind = animals?.kinds[a.kind] else { continue }
-            let slot = drawn.count + called.count + 1, c = kind.mesh.center
-            put(a.joints, a.place, slot: slot)
-            let middle = a.place * Float4(c.x, c.y, c.z, 1)
-            drawn.append(Drawn(slot: slot, kind: kind, center: Float3(middle.x, middle.y, middle.z), rope: a.rope))
+            let slot = drawn.count + called.count + 1, joints = a.joints
+            put(joints, a.place, slot: slot)
+            // The rope of the bridle rises to the hands of the rider.
+            let room = rooms.animals[a.kind]!.taken(root: a.place, more: a.rope ?? 0 > 0 ? 0.8 : 0.03) { joints[$0] }
+            drawn.append(Drawn(slot: slot, kind: kind, room: room, rope: a.rope))
             if let lift = a.rope, lift > 0, let pad = kind.pad { raise(pad, lift) }
         }
     }
@@ -136,12 +147,12 @@ final class LivingBodies {
     }
 
     /// Leaves the culling as it found it only for `scene` and `mirror`, which draw them first.
-    func draw(_ e: MTLRenderCommandEncoder, _ stage: Stage, visible: (Float3, Float) -> Bool) {
+    func draw(_ e: MTLRenderCommandEncoder, _ stage: Stage, visible: (Bulk) -> Bool) {
         let shadow = stage == .shadow
         e.setRenderPipelineState(shadow ? look.shadow : stage == .mirror ? look.mirror : look.scene)
         // Hanging cloth has two sides, and their mantle was made with hardly any lining: a swing or a turn shows the inside.
         if !shadow { e.setCullMode(.none) }
-        if let hero, showsHero, stage != .scene || heroSeen > -0.1 {
+        if let hero, showsHero, own.isSeen(visible), stage != .scene || heroSeen > -0.1 {
             let leaves = stage == .scene && heroSeen < 1
             if leaves {
                 e.setRenderPipelineState(look.leaving)
@@ -149,10 +160,11 @@ final class LivingBodies {
             }
             bind(e, slot: 0)
             if !shadow { textures(e, hero.baseColor, hero.normalMap, hero.roughness) }
+            e.note("Jesus")
             draw(e, isDraped ? cloth[index]?.buffer ?? hero.mesh.vertices : hero.mesh.vertices, hero.mesh.indices, hero.mesh.count)
             if leaves { e.setRenderPipelineState(look.scene) }
         }
-        for d in called where visible(d.center, 1.3) && (stage != .scene || d.seen > -0.1) {
+        for d in called where d.room.isSeen(visible) && (stage != .scene || d.seen > -0.1) {
             if stage == .scene, d.seen < 1 {
                 var seen = d.seen
                 e.setRenderPipelineState(look.leaving)
@@ -160,14 +172,16 @@ final class LivingBodies {
             }
             bind(e, slot: d.slot)
             if !shadow { textures(e, d.body.baseColor, d.body.normalMap, d.body.roughness) }
+            e.note("discípulo")
             draw(e, d.body.mesh.vertices, d.body.mesh.indices, d.body.mesh.count)
             if stage == .scene, d.seen < 1 { e.setRenderPipelineState(look.scene) }
         }
         if !shadow { e.setCullMode(.back) }
-        let shown = drawn.filter { visible($0.center, $0.kind.mesh.radius) }
+        let shown = drawn.filter { $0.room.isSeen(visible) }
         for a in shown {
             bind(e, slot: a.slot)
             if !shadow { textures(e, a.kind.baseColor, a.kind.normalMap, a.kind.roughness) }
+            e.note("animal")
             draw(e, a.kind.mesh.vertices, a.kind.mesh.indices, a.kind.mesh.count)
         }
         let padded = shown.filter { $0.rope != nil && $0.kind.pad != nil }
@@ -183,6 +197,7 @@ final class LivingBodies {
                 e.setVertexBuffer(pad.shades, offset: 0, index: 5)
                 e.setFragmentTexture(pad.picture, index: 0)
             }
+            e.note("animal")
             draw(e, a.rope ?? 0 > 0 ? pads[index]?.buffer ?? pad.vertices : pad.vertices, pad.indices, pad.source.indices.count)
         }
         if !shadow { e.setCullMode(.back) }

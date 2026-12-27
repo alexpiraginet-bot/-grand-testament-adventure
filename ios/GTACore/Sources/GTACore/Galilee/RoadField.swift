@@ -3,7 +3,7 @@
 import Foundation
 
 public struct RoadField: Sendable {
-    /// Side of a square in metres, squares on each side of the map, texels of a page without and with its margin of two.
+    /// Side of a square in metres, squares on each side of the map, texels of a page without and with its margin.
     public let page, count, resolution, stride: Int
     /// Half the side of the map. Beyond it there is no road.
     public let half: Double
@@ -14,6 +14,8 @@ public struct RoadField: Sendable {
     public private(set) var coverage: [UInt8]
     public let segments, pages: Int
     static let gutter = 2
+    /// The margin that this picture has.
+    private var margin: Int { (stride - resolution) / 2 }
     /// Trodden bare up to `near` metres from a wall, and no more at `far`.
     private static let yard = (near: 3.5, far: 13.0)
 
@@ -116,6 +118,39 @@ public struct RoadField: Sendable {
         (self.lookup, self.coverage, self.trodden, self.segments, pages) = (lookup, coverage, trodden, segments, order.count)
     }
 
+    private init(_ f: RoadField, stride: Int, size: Int, pages: Int, lookup: [UInt8], coverage: [UInt8], trodden: [UInt8]) {
+        (page, count, half, resolution, segments) = (f.page, f.count, f.half, f.resolution, f.segments)
+        (self.stride, self.size, self.pages, self.lookup, self.coverage, self.trodden) = (stride, size, pages, lookup, coverage, trodden)
+    }
+
+    /// The same roads in less room. A square gets its page 8 m before a road reaches it: those without paint share the first page, as all
+    /// the squares without a road do. And of the margin of two texels linear filtering reads only the inner one.
+    public func trimmed() -> RoadField {
+        let cut = margin - 1, thin = stride - 2 * cut
+        func row(_ from: Int, _ j: Int) -> Range<Int> { let at = from + (j + cut) * size + cut; return at..<at + thin }
+        var painted: [(key: Int, from: Int)] = []
+        for key in 0..<count * count where lookup[key * 2] != 0 || lookup[key * 2 + 1] != 0 {
+            let from = (Int(lookup[key * 2]) + Int(lookup[key * 2 + 1]) * size) * stride
+            let isPainted = (0..<thin).contains { j in
+                coverage[row(from, j)].contains { $0 != 0 } || (!trodden.isEmpty && trodden[row(from, j)].contains { $0 != 0 })
+            }
+            if isPainted { painted.append((key, from)) }
+        }
+        let across = Int(Double(painted.count + 1).squareRoot().rounded(.up)), side = thin * across
+        var lookup = [UInt8](repeating: 0, count: lookup.count)
+        var lists = [coverage, trodden].map { [UInt8](repeating: 0, count: $0.isEmpty ? 0 : side * side) }
+        for (i, own) in painted.enumerated() {
+            let (down, right) = (i + 1).quotientAndRemainder(dividingBy: across)
+            (lookup[own.key * 2], lookup[own.key * 2 + 1]) = (UInt8(right), UInt8(down))
+            for j in 0..<thin {
+                let to = right * thin + (down * thin + j) * side
+                lists[0].replaceSubrange(to..<to + thin, with: coverage[row(own.from, j)])
+                if !trodden.isEmpty { lists[1].replaceSubrange(to..<to + thin, with: trodden[row(own.from, j)]) }
+            }
+        }
+        return RoadField(self, stride: thin, size: side, pages: painted.count, lookup: lookup, coverage: lists[0], trodden: lists[1])
+    }
+
     /// What the shader reads at a place, from 0 to 1. The same steps as `roadMask` in the original.
     public func mask(_ x: Double, _ z: Double) -> Double { read(coverage, x, z) }
     /// The same for the ground trodden around the houses.
@@ -124,7 +159,7 @@ public struct RoadField: Sendable {
     private func read(_ list: [UInt8], _ x: Double, _ z: Double) -> Double {
         if max(abs(x), abs(z)) > half { return 0 }
         let limit = Double(count) - 0.0001, u = clamp((x + half) / Double(page), 0, limit), v = clamp((z + half) / Double(page), 0, limit)
-        let key = (Int(u) + Int(v) * count) * 2, g = Double(Self.gutter)
+        let key = (Int(u) + Int(v) * count) * 2, g = Double(margin)
         let s = Double(Int(lookup[key]) * stride) + (u - u.rounded(.down)) * Double(resolution) + g - 0.5
         let t = Double(Int(lookup[key + 1]) * stride) + (v - v.rounded(.down)) * Double(resolution) + g - 0.5
         let i = Int(s.rounded(.down)), j = Int(t.rounded(.down))

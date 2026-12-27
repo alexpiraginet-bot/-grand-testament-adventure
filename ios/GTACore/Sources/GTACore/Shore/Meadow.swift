@@ -40,6 +40,13 @@ public struct Meadow {
         return rich * shore * (1 - smooth(0.05, 0.24, steep)) * (1 - smooth(0.03, 0.5, trodden(p)))
     }
 
+    /// Does anything grow in the square of `side` metres that starts at `corner`? The shader wants at least 0.12 for a blade.
+    public func grows(_ corner: Vec2, _ side: Double) -> Bool {
+        let n = 6
+        for j in 0...n { for i in 0...n where grown(Vec2(corner.x + side * Double(i) / Double(n), corner.z + side * Double(j) / Double(n))) > 0.08 { return true } }
+        return false
+    }
+
     private func smooth(_ lo: Double, _ hi: Double, _ t: Double) -> Double { ease((t - lo) / (hi - lo)) }
 
     /// The noise of the shader, with its numbers of 32 bits.

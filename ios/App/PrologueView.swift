@@ -121,7 +121,7 @@ struct PrologueView: View {
             }
             .ignoresSafeArea()
         }
-        .animation(.easeIn(duration: isStill ? 0.6 : 1.6), value: show.isLeaving)
+        .animation(.easeIn(duration: isStill ? 0.6 : 1), value: show.isLeaving)
         .overlay(alignment: .topTrailing) { if !show.isLeaving { SkipButton(label: "Pular a abertura", action: show.finish) } }
         .allowsHitTesting(!show.isLeaving)
         .accessibilityElement(children: .contain).accessibilityIdentifier("abertura")

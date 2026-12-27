@@ -23,9 +23,9 @@ equipe=$(sed -n 's/^ *DEVELOPMENT_TEAM *= *\([A-Z0-9]\{10\}\).*/\1/p' ios/Equipe
 [ -n "$equipe" ] || falta "ios/Equipe.xcconfig com a linha DEVELOPMENT_TEAM = código de dez letras e números da sua equipe"
 [ -z "$(git status --porcelain --untracked-files=no)" ] || falta "gravar as mudanças: o app enviado tem de ser o de um commit"
 
+node ios/tools/gerar-projeto.mjs --modelos || falta "a pasta ios/PrivateAssets certa, inteira, do PC de Alex"
 echo "== Cenários"
-[ -d node_modules ] || npm ci --ignore-scripts --no-audit --no-fund
-for a in cenario galileia templo; do [ -s "ios/Assets/$a.bin" ] || node "ios/tools/assar-$a.mjs"; done
+bash ios/tools/cenarios.sh
 node ios/tools/gerar-projeto.mjs --conferir
 
 # Cada envio pede um número maior que o anterior: dia e minuto do dia, em UTC.

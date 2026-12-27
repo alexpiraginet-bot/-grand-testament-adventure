@@ -1,5 +1,6 @@
 // Writes ios/GrandTestament.xcodeproj. Run it again after changing resources or build settings here.
 //   node ios/tools/gerar-projeto.mjs [--conferir]
+//   node ios/tools/gerar-projeto.mjs --modelos    only says which private models are missing, wrong or too many
 // Swift and Metal files need nothing: Xcode 16 or later follows the folders App and UITests.
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -31,7 +32,6 @@ const resources = [
   ['../src/data/templo.json', 'text.json'], ['../public/textures/templo', 'folder'], ['Assets/templo.bin', 'file'],
   ['../public/textures/sky/clouds-background.webp', 'file'], ['../public/textures/sky/clouds-environment.webp', 'file'],
 ];
-for (const [path] of resources) if (!existsSync(join(ios, path))) throw new Error('Falta ' + path);
 
 // The whole folder goes into the app, so nothing else may be there.
 const read = f => JSON.parse(readFileSync(join(ios, `Dados/${f}.json`), 'utf8'));
@@ -42,7 +42,20 @@ models[read('abertura').filme.url.replace('PrivateAssets/', '')] = read('abertur
 const listed = new Set(Object.keys(models)), own = join(ios, 'PrivateAssets');
 const strange = readdirSync(own, { recursive: true, withFileTypes: true }).filter(e => !e.isDirectory()).map(e => join(e.parentPath, e.name).slice(own.length + 1).replaceAll('\\', '/'))
   .filter(f => !listed.has(f) && !['.gitignore', 'LEIA-ME.md'].includes(f) && !f.endsWith('.DS_Store'));
+// Whoever copies the folder by hand hears it here, and not first from the phone.
+if (process.argv.includes('--modelos')) {
+  const wrong = Object.entries(models).flatMap(([f, m]) => {
+    const at = join(own, f);
+    if (!existsSync(at)) return ['falta: ' + f];
+    const data = readFileSync(at);
+    return data.length === m.bytes && createHash('sha256').update(data).digest('hex') === m.sha256 ? [] : ['é de outra versão ou veio incompleto: ' + f];
+  }).concat(strange.map(f => 'sobra, tire dali: ' + f));
+  for (const w of wrong) console.error('  ' + w);
+  if (!wrong.length) console.log(listed.size + ' modelos conferem.');
+  process.exit(wrong.length ? 1 : 0);
+}
 if (strange.length) throw new Error('PrivateAssets entra inteira no app e só pode ter os arquivos das listas de Dados. Tire dali: ' + strange.join(', '));
+for (const [path] of resources) if (!existsSync(join(ios, path))) throw new Error('Falta ' + path);
 
 const objects = {};
 const add = (name, value) => { objects[id(name)] = value; return id(name); };
@@ -70,16 +83,21 @@ const linked = add('build GTACore', { isa: 'PBXBuildFile', productRef: product }
 const phase = (isa, name, list) => add(name, { isa, buildActionMask: 2147483647, files: list, runOnlyForDeploymentPostprocessing: 0 });
 const project = id('project'), target = id('target app');
 // Git does not have the private models, and without them the game does not open. An archive is made to be sent, so it must have them all.
+// The play button with an iPhone only warns: the world without the hero still opens for who has no models (-diagnostico-sem-heroi).
 // Xcode runs the script in a sandbox that reads nothing in this folder but the declared inputs: every model is one.
 const guard = add('app guard', {
   isa: 'PBXShellScriptBuildPhase', name: 'Conferir modelos privados', buildActionMask: 2147483647, files: [],
   inputPaths: Object.keys(models).map(f => '$(SRCROOT)/PrivateAssets/' + f), outputPaths: [],
   alwaysOutOfDate: 1, runOnlyForDeploymentPostprocessing: 0, shellPath: '/bin/sh',
-  shellScript: `[ "$ACTION" = install ] || exit 0
+  shellScript: `[ "$ACTION" = install ] || { [ "$PLATFORM_NAME" = iphoneos ] && [ "$CODE_SIGNING_ALLOWED" != NO ]; } || exit 0
 if shasum -a 256 -c - <<LISTA
 ${Object.entries(models).map(([f, m]) => m.sha256 + '  $SRCROOT/PrivateAssets/' + f).join('\n')}
 LISTA
 then exit 0; fi
+if [ "$ACTION" != install ]; then
+  echo 'warning: Falta um modelo privado em ios/PrivateAssets, ou ele é de outra versão. O jogo pode não abrir no iPhone. Rode ios/tools/preparar-mac.sh, que diz qual é.'
+  exit 0
+fi
 echo 'error: Faltam modelos privados em ios/PrivateAssets, ou eles não são os registrados em ios/Dados. Sem eles o jogo não abre.'
 exit 1
 `,
@@ -91,8 +109,9 @@ const common = {
 };
 add('target app', {
   isa: 'PBXNativeTarget', name: 'GrandTestament', productName: 'GrandTestament', productType: 'com.apple.product-type.application', productReference: app,
-  buildConfigurationList: settings('app', () => ({
-    ...common, PRODUCT_BUNDLE_IDENTIFIER: 'app.grandtestament.adventure', INFOPLIST_KEY_CFBundleDisplayName: 'Grand Testament',
+  buildConfigurationList: settings('app', (debug, store) => ({
+    // Who plays on the own phone with a free account needs another name: SUFIXO in Equipe.xcconfig, never in what goes to the store.
+    ...common, PRODUCT_BUNDLE_IDENTIFIER: 'app.grandtestament.adventure' + (store ? '' : '$(SUFIXO)'), INFOPLIST_KEY_CFBundleDisplayName: 'Grand Testament',
     ASSETCATALOG_COMPILER_APPICON_NAME: 'AppIcon',
     // The check of the private models reads their folder.
     ENABLE_USER_SCRIPT_SANDBOXING: 'NO',

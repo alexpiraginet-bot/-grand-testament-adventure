@@ -7,5 +7,5 @@ let package = Package(name: "previa", dependencies: [.package(path: core)], targ
     .target(name: "SoftCard", cxxSettings: [.unsafeFlags(["-O3", "-march=native", "-fno-math-errno", "-fno-trapping-math", "-w"])], linkerSettings: [.linkedLibrary("z")]),
     .target(name: "Metal", dependencies: ["SoftCard", .product(name: "GTACore", package: "GTACore")], swiftSettings: old),
     .target(name: "SwiftUI", swiftSettings: old),
-    .executableTarget(name: "Previa", dependencies: ["Metal", "SwiftUI", .product(name: "GTACore", package: "GTACore")]),
+    .executableTarget(name: "Previa", dependencies: ["Metal", "SwiftUI", .product(name: "GTACore", package: "GTACore")], swiftSettings: [.define("PREVIA")]),
 ], cxxLanguageStandard: .cxx20)

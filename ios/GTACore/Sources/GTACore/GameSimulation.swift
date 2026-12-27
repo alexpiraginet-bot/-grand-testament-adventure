@@ -17,7 +17,7 @@ public struct Cafarnaum {
     /// The region around the village and the piers of its towns. The village alone has neither.
     public let galilee: Galilee?
     /// The market of the street and the gear on the beach, with the baked village only.
-    let furnishing: Furnishing?
+    private(set) var furnishing: Furnishing?
     /// Where he lives, with the baked village only.
     public let home: Dwelling?
     public let ports: [RegionalPort]
@@ -63,6 +63,12 @@ public struct Cafarnaum {
 
     /// What the app lays in the baked village.
     public var dressing: Dressing { furnishing?.dressing ?? Dressing() }
+    /// The same world without the lists of shapes to draw, from which only the scenery is built. The game keeps this one.
+    public var built: Cafarnaum {
+        var world = self
+        world.furnishing?.dressing.forgetShapes()
+        return world
+    }
     /// The stalls of the fairs, numbered from 0.
     public var stalls: [Station] { furnishing?.stations ?? [] }
 

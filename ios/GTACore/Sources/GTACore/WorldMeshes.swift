@@ -16,8 +16,9 @@ public struct StaticVertex: Equatable, Sendable {
 public struct MeshChunk: Sendable {
     public var vertices: [StaticVertex] = []
     public var indices: [UInt32] = []
-    public var center = Float3(0, 0, 0)
-    public var radius: Float = 0
+    public private(set) var bulk = Bulk(Float3(0, 0, 0), 0)
+    public var center: Float3 { bulk.center }
+    public var radius: Float { bulk.radius }
     public init() {}
 
     public mutating func updateBounds() {
@@ -28,9 +29,7 @@ public struct MeshChunk: Sendable {
             lo = lo.min(p)
             hi = hi.max(p)
         }
-        center = (lo + hi) / 2
-        let half = (hi - lo) / 2
-        radius = dot(half, half).squareRoot()
+        bulk = Bulk(low: lo, high: hi)
     }
 }
 
@@ -136,7 +135,8 @@ public enum WorldMeshes {
     }
 
     /// Rings around the viewer, dense nearby and 16 km wide. x and z only; the shader adds the waves.
-    public static func lake(rings: Int = 88, sides: Int = 128) -> (points: [SIMD2<Float>], indices: [UInt32]) {
+    /// The parts are flat, and lie round the eye as the points do; `lakeReach` tells how far the waves leave the plane.
+    public static func lake(rings: Int = 88, sides: Int = 128) -> (points: [SIMD2<Float>], indices: [UInt32], parts: MeshParts) {
         var points = [SIMD2<Float>(0, 0)]
         for k in 1...rings {
             let u = Double(k) / Double(rings)
@@ -149,15 +149,32 @@ public enum WorldMeshes {
         var indices: [UInt32] = []
         let s = UInt32(sides)
         for i in 0..<s { indices += [0, 1 + (i + 1) % s, 1 + i] }
-        for k in 0..<UInt32(rings - 1) {
-            for i in 0..<s {
-                let j = (i + 1) % s
-                let a = 1 + k * s + i, b = 1 + k * s + j, c = a + s, d = b + s
-                indices += [a, b, c, b, d, c]
+        var parts: [MeshParts.Part] = []
+        func close(_ start: Int) {
+            var low = SIMD2<Float>(repeating: .infinity), high = SIMD2<Float>(repeating: -.infinity)
+            for i in indices[start...] { low = pointwiseMin(low, points[Int(i)]); high = pointwiseMax(high, points[Int(i)]) }
+            parts.append(.init(start..<indices.count, Bulk(low: Float3(low.x, 0, low.y), high: Float3(high.x, 0, high.y))))
+        }
+        close(0)
+        // Twelve rings at a time from the eye outwards, each in slices of four sides.
+        for near in stride(from: 0, to: rings - 1, by: 12) {
+            for slice in stride(from: 0, to: sides, by: 4) {
+                let start = indices.count
+                for k in UInt32(near)..<UInt32(min(near + 12, rings - 1)) {
+                    for i in UInt32(slice)..<UInt32(min(slice + 4, sides)) {
+                        let j = (i + 1) % s
+                        let a = 1 + k * s + i, b = 1 + k * s + j, c = a + s, d = b + s
+                        indices += [a, b, c, b, d, c]
+                    }
+                }
+                close(start)
             }
         }
-        return (points, indices)
+        return (points, indices, MeshParts(parts))
     }
+
+    /// The most that `lakeSurface` rises or falls while the water is as rough as `chop`.
+    public static func lakeReach(_ chop: Float) -> Float { 0.045 * chop + 0.031 * max(0, chop - 4.2) + 0.01 }
 }
 
 /// The surface that is drawn: the beach here falls one metre in sixty, so near it the swell is almost flat, or each wave would run for metres.
