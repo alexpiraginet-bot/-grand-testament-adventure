@@ -352,8 +352,19 @@ final class TextureLoader {
 
     private enum Loaded { case ready(MTLTexture), bitmap(Bitmap) }
 
+    struct Picture: Hashable { let data: Data, width, height: Int, color: Bool }
+    private var known: [Picture: MTLTexture] = [:]
+
+    /// The village and the region share their pictures: each is loaded once.
+    func many(_ pictures: [Picture]) throws -> [MTLTexture] {
+        var new: [Picture] = [], asked: Set<Picture> = []
+        for p in pictures where known[p] == nil && asked.insert(p).inserted { new.append(p) }
+        for (p, t) in zip(new, try load(new)) { known[p] = t }
+        return pictures.map { known[$0]! }
+    }
+
     /// Decodes and packs on every core: the village has dozens of pictures. Each bitmap leaves the memory as soon as it is packed.
-    func many(_ items: [(data: Data, width: Int, height: Int, color: Bool)]) throws -> [MTLTexture] {
+    private func load(_ items: [Picture]) throws -> [MTLTexture] {
         let lock = NSLock()
         var results = [Result<Loaded, Error>?](repeating: nil, count: items.count)
         DispatchQueue.concurrentPerform(iterations: items.count) { i in

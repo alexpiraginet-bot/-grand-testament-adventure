@@ -60,7 +60,7 @@ final class RegionView {
         grow(region.grove)
         if asked.map({ distance($0, hero) > 2 }) ?? true {
             asked = hero
-            seen = assets.scenery.visible(x: Float(hero.x), z: Float(hero.z), detail: Float(detail)).map { assets.baked.all[$0] }
+            seen = assets.scenery.visible(x: Float(hero.x), z: Float(hero.z), detail: Float(detail)).map { assets.baked.piece($0) }
                 .filter { !$0.chunk.isDoor && !$0.chunk.isCover && !$0.chunk.isPlaced }
                 .sorted { assets.baked.order[$0.piece] < assets.baked.order[$1.piece] }
         }
@@ -118,7 +118,7 @@ final class RegionView {
             if batch.kind == .brush || batch.kind == .rush { continue }
             if stage == .shadow && !batch.castsShadow || stage == .mirror && !(batch.kind == .olive || batch.kind == .palm) { continue }
             for i in shapes[k] {
-                let d = assets.baked.all[i], leaf = d.pass == .cutout
+                let d = assets.baked.piece(i), leaf = d.pass == .cutout
                 if (d.pass.rawValue >= Village.Pass.blended.rawValue) != (stage == .blended) { continue }
                 switch stage {
                 case .solid: e.setRenderPipelineState(leaf ? look.groveLeaf : look.grove)

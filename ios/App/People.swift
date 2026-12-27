@@ -42,8 +42,8 @@ struct PeopleAssets {
             }
             lock.withLock { meshes[i] = r }
         }
-        func map(_ p: PersonPicture, _ size: Int, color: Bool) throws -> (data: Data, width: Int, height: Int, color: Bool) {
-            (try Resource.data(p.url), min(size, p.size), min(size, p.size), color)
+        func map(_ p: PersonPicture, _ size: Int, color: Bool) throws -> TextureLoader.Picture {
+            .init(data: try Resource.data(p.url), width: min(size, p.size), height: min(size, p.size), color: color)
         }
         let blank = try images.plain([255, 255, 255, 255]), flat = try images.plain([128, 128, 255, 255])
         let pictures = try images.many(cast.flatMap { s in
