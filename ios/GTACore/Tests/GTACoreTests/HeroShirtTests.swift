@@ -5,18 +5,20 @@ import XCTest
 /// His tunic from shoulder to cuff, looked at from all around while he runs, rows, swims, wades, climbs and lays a hand on somebody.
 /// The game shows the inner side of cloth dark: where one sees it from outside, there is a hole. A small camera of its own finds that.
 final class HeroShirtTests: XCTestCase {
-    private enum Kind { case tunic, mantle, other }
-    /// What one camera saw, in square centimetres: the inner side of the tunic, and tunic that has come out through the mantle.
-    private struct Look { var inside = 0.0, through = 0.0, insideAt = Triple(), throughAt = Triple() }
+    private enum Kind { case tunic, skirt, mantle, leg, other }
+    /// What one camera saw, in square centimetres: the inner side of the tunic, tunic that has come out through the mantle, skirt that lies over the mantle instead of under it, and leg that has come out through the skirt.
+    private struct Look { var inside = 0.0, through = 0.0, over = 0.0, leg = 0.0, insideAt = Triple(), throughAt = Triple(), overAt = Triple() }
 
     /// Share of the maps in which the workshop paints the great cloth of the mantle (`STRIP` of linho.py and manta.py, `GREAT`).
     private static let skirt = 672 / 4096.0, mantle = 704 / 4096.0, great = 3128 / 4096.0
-    private static let movements = ["oars", "swim", "wading", "jumps", "drop", "bench", "vault", "ladder", "boarding"]
+    private static let movements = ["oars", "swim", "wading", "jumps", "drop", "bench", "vault", "ladder", "boarding"], touchy = ["swim", "wading", "vault"]
 
     /// Eight moments of each movement, sixteen of the walk, forty-five of the run from its first steps on, four of each gesture: joint matrices, and the rig as it stood then.
-    private func play(_ model: SkinnedModel, _ look: (String, Int, [Mat4], Rig, Placement) -> Void) throws {
-        let only = ProcessInfo.processInfo.environment["GESTO"]
-        for (name, speed, every) in [("walk", 1.4, 13), ("run", 5.2, 6)] where only == nil || only == name {
+    /// On a clock that goes a few thousandths wrong only what `Self.touchy` names: there one frame decides the next second.
+    private func play(_ model: SkinnedModel, clock: Double = 0, _ look: (String, Int, [Mat4], Rig, Placement) -> Void) throws {
+        let only = ProcessInfo.processInfo.environment["GESTO"], beat = 1 + clock / 1000
+        func isPlayed(_ name: String) -> Bool { (only == nil || only == name) && (clock == 0 || Self.touchy.contains(name)) }
+        for (name, speed, every) in [("walk", 1.4, 13), ("run", 4.6, 6)] where isPlayed(name) {
             let body = try XCTUnwrap(HeroBody(model, bearing: .command, hasWeight: true, walks: Walks.library.get(), ground: { _, _ in 0 }))
             var s = HeroPoseState()
             for f in 1...300 {
@@ -31,11 +33,11 @@ final class HeroShirtTests: XCTestCase {
             }
         }
         let scripts = try ["body", "body-deeds", "body-company"].flatMap { try BodyFile.load($0).scripts }
-        for name in Self.movements where only == nil || only == name {
+        for name in Self.movements where isPlayed(name) {
             let script = try XCTUnwrap(scripts.first { $0.name == name }, name), body = try XCTUnwrap(HeroBody(model, bearing: .command, hasWeight: true, walks: Walks.library.get(), ground: BodyFile.Figure.grounds[script.ground]!))
             for f in 0...script.frames {
                 let s = script.state(f)
-                body.update(script.value("dt", f)!, s)
+                body.update(script.value("dt", f)! * beat, s)
                 guard let k = (1...8).first(where: { script.frames * $0 / 8 == f }) else { continue }
                 body.rig.root.refresh()
                 let home = Placement(position: Triple(s.position), turn: Rotation3(yaw: -s.heading))
@@ -47,7 +49,7 @@ final class HeroShirtTests: XCTestCase {
             ("hand on the shoulder", CareHold(.lay, weight: 1, point: ahead(1.46, 0.52), normal: Point3(x: 0, y: 1, z: 0.3), fingers: Point3(x: 0, y: 0.1, z: -1))),
             ("both hands", CareHold(.lay, weight: 1, point: ahead(1.62, 0.5), normal: Point3(x: 0, y: 1, z: 0.12), fingers: Point3(x: 0, y: 0.05, z: -1), isBoth: true)),
             ("blessing", CareHold(.bless, weight: 1, gaze: ahead(1.5, 3))), ("command", CareHold(.command, weight: 1, gaze: ahead(1.5, 3))), ("prayer", CareHold(.pray, weight: 1))]
-        for (name, hold) in gestures where only == nil || only == name {
+        for (name, hold) in gestures where isPlayed(name) {
             let body = try XCTUnwrap(HeroBody(model, bearing: .command, hasWeight: true, walks: Walks.library.get(), ground: { _, _ in 0 }))
             for f in 0...140 {
                 var s = HeroPoseState()
@@ -72,7 +74,7 @@ final class HeroShirtTests: XCTestCase {
         var known: [Int: Bool] = [:]
         func isUnder(_ v: Int) -> Bool {
             if let k = known[v] { return k }
-            let p = at[v], d = high - low, c = low + d * min(0.8, max(0, (p - low).dot(d) / d.dot(d))), way = (p - c).unit
+            let p = at[v], d = high - low, c = p.y < low.y ? Triple(low.x, p.y, low.z) : low + d * min(0.8, max(0, (p - low).dot(d) / d.dot(d))), way = (p - c).unit
             let hit = over.contains { o, a, b in
                 let n = way.cross(b), det = a.dot(n)
                 guard abs(det) > 1e-12 else { return false }
@@ -84,13 +86,13 @@ final class HeroShirtTests: XCTestCase {
             known[v] = hit
             return hit
         }
-        return of.indices.map { t in of[t] == .tunic && (0..<3).allSatisfy { isUnder(corner(t, $0)) } }
+        return of.indices.map { t in (of[t] == .tunic || of[t] == .skirt) && (0..<3).allSatisfy { isUnder(corner(t, $0)) } }
     }
 
     private func kinds(_ model: SkinnedModel) -> [Kind] {
         // In a wide sleeve the forearm is skin.
         let isWide = model.jointNames.contains { $0.hasPrefix("cloth_sleeve_L_") }, cloth = ["Spine", "Shoulder", "LeftArm", "RightArm", "cloth_sleeve"] + (isWide ? [] : ["ForeArm"])
-        let upper = model.jointNames.map { n in cloth.contains { n.contains($0) } }
+        let upper = model.jointNames.map { n in cloth.contains { n.contains($0) } }, lower = model.jointNames.map { $0.hasPrefix("cloth_tunic") }, legs = model.jointNames.map { n in ["UpLeg", "LeftLeg", "RightLeg"].contains { n.hasSuffix($0) } }
         var kinds: [Kind] = []
         for t in stride(from: 0, to: model.indices.count, by: 3) {
             let v = (0..<3).map { model.vertices[Int(model.indices[t + $0])] }
@@ -104,19 +106,19 @@ final class HeroShirtTests: XCTestCase {
             }
             let low = v.map { Double($0.v) }.min()!, high = v.map { Double($0.v) }.max()!, across = v.map { Double($0.u) }.max()!
             let isGreat = low > 1 - Self.skirt - Self.mantle - 1e-4 && high < 1 - Self.skirt + 1e-4 && across < Self.great
-            kinds.append(isGreat ? .mantle : share(upper) > 0.75 ? .tunic : .other)
+            kinds.append(isGreat ? .mantle : share(upper) > 0.75 ? .tunic : share(lower) > 0.75 ? .skirt : share(legs) > 0.75 ? .leg : .other)
         }
         return kinds
     }
 
-    /// The figure from eight sides, a little from above as the player has him, in pixels of 4 mm.
+    /// The figure from eight sides, a little from above as the player has him, in pixels of 4 mm: 60 cm above his chest and 120 below it.
     private func looks(_ model: SkinnedModel, _ kinds: [Kind], _ under: [Bool], _ places: [Triple], ways: [[Triple]], middle: Triple) -> [Look] {
-        let cell = 0.004, wide = 300, tall = 300, high = 0.20
+        let cell = 0.004, wide = 300, tall = 450, high = 0.20
         var out: [Look] = []
         for d in 0..<8 {
             let a = Double(d) * .pi / 4, away = Triple(sin(a) * cos(high), sin(high), cos(a) * cos(high)), right = Triple.up.cross(away).unit, up = away.cross(right)
             var front = [Double](repeating: -.infinity, count: wide * tall), who = [Int](repeating: -1, count: wide * tall), cover = front
-            func seen(_ p: Triple) -> Triple { let q = p - middle; return Triple(q.dot(right) / cell + Double(wide) / 2, q.dot(up) / cell + Double(tall) / 2, q.dot(away)) }
+            func seen(_ p: Triple) -> Triple { let q = p - middle; return Triple(q.dot(right) / cell + Double(wide) / 2, q.dot(up) / cell + 300, q.dot(away)) }
             let flat = places.map(seen)
             func draw(_ p: Triple, _ q: Triple, _ r: Triple, _ put: (Int, Double) -> Void) {
                 let area = (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x)
@@ -139,7 +141,7 @@ final class HeroShirtTests: XCTestCase {
                 draw(p, q, r) { i, z in if z > front[i] { front[i] = z; who[i] = t } }
                 if kinds[t] == .mantle, !isBack(t) { draw(p, q, r) { i, z in cover[i] = max(cover[i], z) } }
             }
-            // Neck and cuffs are open by right: what one sees through them counts nothing.
+            // Neck, cuffs and hem are open by right: what one sees through them counts nothing.
             for w in ways {
                 let f = w.map(seen), c = f.reduce(Triple()) { $0 + $1 } * (1 / Double(f.count))
                 for k in f.indices { draw(c, f[k], f[(k + 1) % f.count]) { i, z in if z > front[i] { who[i] = -1 } } }
@@ -157,6 +159,18 @@ final class HeroShirtTests: XCTestCase {
                 }
                 return sides == 8
             }
+            // A leg may come out at the hem. What has the outside of the skirt all around it has come through the cloth.
+            func isPiercing(_ i: Int) -> Bool {
+                [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)].allSatisfy { dx, dy in
+                    var x = i % wide, y = i / wide
+                    while true {
+                        (x, y) = (x + dx, y + dy)
+                        guard x >= 0, x < wide, y >= 0, y < tall, who[y * wide + x] >= 0 else { return false }
+                        let t = who[y * wide + x]
+                        if kinds[t] != .leg { return kinds[t] == .skirt && !isBack(t) }
+                    }
+                }
+            }
             // A line of pixels is the edge of a fold. What is as wide as a finger is a hole.
             func isInner(_ i: Int) -> Bool { who[i] >= 0 && kinds[who[i]] == .tunic && isBack(who[i]) }
             func isWide(_ i: Int) -> Bool {
@@ -169,6 +183,14 @@ final class HeroShirtTests: XCTestCase {
                 let v = model.vertices[Int(model.indices[3 * who[i]])], at = Triple(Double(v.px), Double(v.py), Double(v.pz))
                 if isBack(who[i]) { if isWide(i) { look.insideAt += at; one += 1 } } else if under[who[i]], front[i] - cover[i] < 0.03, isEnclosed(i) { look.throughAt += at; two += 1 }
             }
+            // A fold of the linen that has come out over the red cloth: the mantle is close behind it.
+            var three = 0.0
+            for i in who.indices where who[i] >= 0 && kinds[who[i]] == .skirt && under[who[i]] && front[i] - cover[i] < 0.12 {
+                let v = model.vertices[Int(model.indices[3 * who[i]])]
+                look.overAt += Triple(Double(v.px), Double(v.py), Double(v.pz)); three += 1
+            }
+            look.leg = Double(who.indices.filter { who[$0] >= 0 && kinds[who[$0]] == .leg && isPiercing($0) }.count) * area
+            look.over = three * area; look.overAt = look.overAt * (1 / max(1, three))
             look.inside = one * area; look.through = two * area
             look.insideAt = look.insideAt * (1 / max(1, one)); look.throughAt = look.throughAt * (1 / max(1, two))
             out.append(look)
@@ -176,7 +198,7 @@ final class HeroShirtTests: XCTestCase {
         return out
     }
 
-    /// Neck and cuffs, as rings of places. A sleeve that is not woven ends at the wrist.
+    /// Neck, cuffs and hem, as rings of places. A sleeve that is not woven ends at the wrist. Who looks from straight behind along a man who swims looks up his robe to the belt.
     private func openings(_ rig: Rig, _ home: Placement) -> [[Triple]] {
         func ring(_ c: Triple, _ n: Triple, _ r: Double) -> [Triple] {
             let a = n.cross(abs(n.x) < 0.8 ? Triple(1, 0, 0) : Triple(0, 0, 1)).unit, b = n.cross(a)
@@ -198,6 +220,7 @@ final class HeroShirtTests: XCTestCase {
                 out.append(ring(at(hand + "Hand") - way * 0.03, way, 0.075))
             }
         }
+        out.append(ClothGirthTests.pleats(rig).map { back.point($0.last!.world.position) })
         return out
     }
 
@@ -206,23 +229,32 @@ final class HeroShirtTests: XCTestCase {
             guard let data = try? Repo.data("ios/PrivateAssets/\(file).glb") else { throw XCTSkip("no private model here") }
             let model = try SkinnedModel(glb: data, walk: "walk"), kinds = kinds(model), under = try covered(model, kinds)
             guard model.jointNames.contains("cloth_mantle_back_08_1") else { throw XCTSkip("his mantle is not woven in this file") }
-            struct Worst { var inside = 0.0, through = 0.0, insideAt = "", throughAt = "" }
-            var worst: [String: Worst] = [:], order: [String] = []
-            try play(model) { name, k, bones, rig, home in
-                let places = model.vertices.map { v -> Triple in let p = SkinnedModel.skin(v, bones); return Triple(Double(p.x), Double(p.y), Double(p.z)) }
-                let chest = home.inverse.point(rig["Spine2"]!.world.position)
-                if worst[name] == nil { worst[name] = Worst(); order.append(name) }
-                for (d, l) in looks(model, kinds, under, places, ways: openings(rig, home), middle: chest).enumerated() {
-                    func at(_ p: Triple) -> String { String(format: "momento %d, lado %d, corte %.2f %.2f %.2f", k, d, p.x, p.y, p.z) }
-                    if l.inside > worst[name]!.inside { worst[name]!.inside = l.inside; worst[name]!.insideAt = at(l.insideAt) }
-                    if l.through > worst[name]!.through { worst[name]!.through = l.through; worst[name]!.throughAt = at(l.throughAt) }
+            for clock in [0.0, -4, 4] {
+                struct Worst { var inside = 0.0, through = 0.0, over = 0.0, sum = 0.0, many = 0.0, leg = 0.0, legAt = "", insideAt = "", throughAt = "", overAt = "" }
+                var worst: [String: Worst] = [:], order: [String] = []
+                try play(model, clock: clock) { name, k, bones, rig, home in
+                    let places = model.vertices.map { v -> Triple in let p = SkinnedModel.skin(v, bones); return Triple(Double(p.x), Double(p.y), Double(p.z)) }
+                    let chest = home.inverse.point(rig["Spine2"]!.world.position)
+                    if worst[name] == nil { worst[name] = Worst(); order.append(name) }
+                    for (d, l) in looks(model, kinds, under, places, ways: openings(rig, home), middle: chest).enumerated() {
+                        func at(_ p: Triple) -> String { String(format: "momento %d, lado %d, corte %.2f %.2f %.2f", k, d, p.x, p.y, p.z) }
+                        if l.inside > worst[name]!.inside { worst[name]!.inside = l.inside; worst[name]!.insideAt = at(l.insideAt) }
+                        if [0, 1, 7].contains(d) { worst[name]!.sum += l.over; worst[name]!.many += 1 }
+                        if l.leg > worst[name]!.leg { worst[name]!.leg = l.leg; worst[name]!.legAt = "momento \(k), lado \(d)" }
+                        if l.over > worst[name]!.over { worst[name]!.over = l.over; worst[name]!.overAt = at(l.overAt) }
+                        if l.through > worst[name]!.through { worst[name]!.through = l.through; worst[name]!.throughAt = at(l.throughAt) }
+                    }
                 }
-            }
-            for n in order {
-                let w = worst[n]!
-                print("MEDIDA túnica \(file) \(n): avesso à vista", String(format: "%.1f", w.inside), "cm² (\(w.insideAt)); pelo manto", String(format: "%.1f", w.through), "cm² (\(w.throughAt))")
-                XCTAssertLessThan(w.inside, 5, "\(file), \(n): one looks into the tunic")
-                XCTAssertLessThan(w.through, 5, "\(file), \(n): the tunic comes through the mantle")
+                for n in order {
+                    let w = worst[n]!
+                    print("MEDIDA túnica \(file) \(n)\(clock == 0 ? "" : ", relógio \(clock)"): avesso à vista", String(format: "%.1f", w.inside), "cm² (\(w.insideAt)); pelo manto", String(format: "%.1f", w.through), "cm² (\(w.throughAt)); saia por cima", String(format: "%.1f, de costas em média %.1f", w.over, w.sum / max(1, w.many)), "cm² (\(w.overAt)); perna pela saia", String(format: "%.1f", w.leg), "cm² (\(w.legAt))")
+                    XCTAssertLessThan(w.inside, 5, "\(file), \(n): one looks into the tunic")
+                    XCTAssertLessThan(w.through, 5, "\(file), \(n): the tunic comes through the mantle")
+                    XCTAssertLessThan(w.sum / max(1, w.many), 8, "\(file), \(n): the skirt lies over the mantle, as one sees him from behind")
+                    XCTAssertLessThan(w.over, 45, "\(file), \(n): a fold of the skirt has come over the mantle")
+                    // In the run a calf that kicks up comes out over the hem.
+                    XCTAssertLessThan(w.leg, n == "run" ? 20 : 5, "\(file), \(n): a leg comes out through the skirt")
+                }
             }
         }
     }

@@ -29,7 +29,7 @@ final class SleeveCloth {
     private struct Veil { let columns: Int, joints: [Joint], carriers: [(joint: Joint, share: Double, lying: [Triple])] }
 
     /// Between its joints the mantle falls in folds, and their valleys lie this far within the plane through the joints.
-    private static let steps = 48, bend = 0.06, valley = 0.055
+    private static let steps = 48, bend = 0.06, valley = 0.065
     private let arms: [Arm], rings: [Ring], chest: Joint?, veil: Veil?
     /// Side, height and depth of the corners of the veil, seen from behind him.
     private var seen: [Triple] = []
@@ -220,7 +220,7 @@ final class SleeveCloth {
                     let s = ((p.x - o.x) * vy - (p.y - o.y) * vx) / area, t = (ux * (p.y - o.y) - uy * (p.x - o.x)) / area
                     guard s >= 0, t >= 0, s + t <= 1 else { continue }
                     let deep = p.z + Self.valley - (o.z + (u.z - o.z) * s + (v.z - o.z) * t)
-                    if deep > 0 { most = max(most, deep * (1 - smoothstep(deep, 0.07, 0.11))) }
+                    if deep > 0 { most = max(most, deep * (1 - smoothstep(deep, 0.09, 0.13))) }
                 }
             }
         }
