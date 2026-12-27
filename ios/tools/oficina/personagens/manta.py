@@ -172,7 +172,7 @@ class Pieces:
 
 # ---- maps
 
-RUST, WORN = np.array([112, 64, 46.]), np.array([142, 88, 66.])                # a dark brick red: a seventh of the light of the linen beside it
+RUST, WORN = np.array([172, 86, 57.]), np.array([202, 128, 94.])
 
 
 def wool(seed, high, mm, edge):
