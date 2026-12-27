@@ -2281,6 +2281,9 @@ fragment float4 lakeFragment(LakeVaryings in [[stage_in]], constant Frame &f [[b
     float lace = smoothstep(-0.13, 0.94, sin(swash * 113 - t * 1.53 + cloud * 3));
     float foam = smoothstep(-0.006, 0.012, swash) * (1 - smoothstep(0.019, 0.087, swash)) * (lace + 0.26)
                * smoothstep(0.26, 0.66, detail.a + grain.y * 0.37 + b.x * 0.18);
+    // The beach falls one metre in sixty: foam that is white to the last drop would end on it in a straight line metres long. It thins out
+    // before that, in tongues as wide as a step.
+    if (foam > 0.001) foam *= smoothstep(0.0, 0.008, depth - 0.021 * (noise(p * 1.3 + 4.2) * 0.62 + noise(p * 4.7 - t * 0.06) * 0.38));
     float trail = saturate(froth * 0.31 * smoothstep(0.0, 0.054, depth) + foam * 0.58 + caps * 0.8);
     float lens = (1 - smoothstep(0.01, 0.13, abs(a.y + b.x + grain.y * 0.33))) * (1 - smoothstep(0.13, 1.4, depth)) * 0.28 * (1 - distant);
     float breeze = noise(p * float2(0.011, 0.023) + t * 0.021) * 0.6 + noise(p * 0.057 - t * 0.043) * 0.4 - 0.5;
