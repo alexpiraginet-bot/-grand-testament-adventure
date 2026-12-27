@@ -43,6 +43,20 @@ public final class GalileeScenery {
     public func shapes(of b: GalileeGrove.Batch) throws -> [Int] { try [shape(b.name)] + (b.kind.isTree ? [shape(b.name + " copa")] : []) }
 }
 
+/// From where, and with how much detail, a list of what is near was made.
+public struct Lookout: Sendable {
+    private var place: Vec2?, detail = 0.0
+
+    public init() {}
+
+    /// True when the list has to be made again: he has gone more than two metres, or the phone shows more or less than before. Then this is the new place.
+    public mutating func isOld(at p: Vec2, detail now: Double) -> Bool {
+        if let place, distance(place, p) <= 2, detail == now { return false }
+        (place, detail) = (p, now)
+        return true
+    }
+}
+
 /// The moving things of the landings: windlass, load and cargo boats, and what belongs to the skiff there: plank, ropes, mast and yard.
 public final class LandingShapes {
     private let cord, wheel, plank, mast, yard: Int

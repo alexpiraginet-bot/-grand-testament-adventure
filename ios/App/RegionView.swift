@@ -41,7 +41,7 @@ final class RegionView {
     private var shapes: [[Int]] = []
     private var batches: [GalileeGrove.Batch] = []
     private var growth: [Growth]
-    private var asked: Vec2?, seen: [Village.Draw] = []
+    private var asked = Lookout(), seen: [Village.Draw] = []
     private var frame = 0, index = 0
     private let frames: Int
 
@@ -59,8 +59,7 @@ final class RegionView {
         retired.removeAll { frame - $0.frame > frames }
         for i in assets.land.update(Vec2(eye.x, eye.z)) { upload(i) }
         grow(region.grove)
-        if asked.map({ distance($0, hero) > 2 }) ?? true {
-            asked = hero
+        if asked.isOld(at: hero, detail: detail) {
             seen = assets.scenery.visible(x: Float(hero.x), z: Float(hero.z), detail: Float(detail)).map { assets.baked.piece($0) }
                 .filter { !$0.chunk.isDoor && !$0.chunk.isCover && !$0.chunk.isPlaced }
                 .sorted { assets.baked.order[$0.piece] < assets.baked.order[$1.piece] }
