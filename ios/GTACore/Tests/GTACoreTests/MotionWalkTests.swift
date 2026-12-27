@@ -145,15 +145,14 @@ final class MotionWalkTests: XCTestCase {
                 let film = try HeroFilmTests.film(man, seconds: 12, stick), joints = HeroFilmTests.watched
                 var worst = 0.0, when = 0.0
                 for i in 0..<2 {
-                    let ball = joints.firstIndex(of: ["Left", "Right"][i] + "ToeBase")!, ankle = joints.firstIndex(of: ["Left", "Right"][i] + "Foot")!
+                    let ankle = joints.firstIndex(of: ["Left", "Right"][i] + "Foot")!
                     var from: Triple?, low = 0.0
                     for (a, b) in zip(film, film.dropFirst()) where b.time > 0.5 {
                         guard a.stands[i], b.stands[i] else { from = nil; continue }
-                        // From where the ball lies still until the heel is up. Then the foot rolls over the sole of its toes, which carries this joint on
-                        // without a slide: what the sole itself does is measured in HeroWalkTests.
-                        if from == nil, abs(b.at[ball].y - a.at[ball].y) < 0.0005 { (from, low) = (b.at[ball], b.at[ankle].y) }
+                        // The point of the sole under the ball, from where it lies still until the heel is up. Then the foot rolls on over its toes.
+                        if from == nil, abs(b.balls[i].y - a.balls[i].y) < 0.0005 { (from, low) = (b.balls[i], b.at[ankle].y) }
                         guard let f = from, b.at[ankle].y < low + 0.045 else { continue }
-                        let slid = hypot(b.at[ball].x - f.x, b.at[ball].z - f.z)
+                        let slid = hypot(b.balls[i].x - f.x, b.balls[i].z - f.z)
                         if slid > worst { (worst, when) = (slid, b.time) }
                     }
                 }
@@ -170,6 +169,12 @@ final class MotionWalkTests: XCTestCase {
                     }
                 }
                 if numbers { print("NUMEROS \(man.0) \(name) joelho \(knees) corpo \(body)") }
+                if numbers, let t = ProcessInfo.processInfo.environment["EM"].flatMap(Double.init), man.0 == ProcessInfo.processInfo.environment["QUEM"], name == ProcessInfo.processInfo.environment["COMO"] {
+                    for m in film where abs(m.time - t) < 0.12 {
+                        func p(_ j: String) -> String { let v = HeroFilmTests.Look.local(m, HeroFilmTests.Look.joint(m, j)); return String(format: "%5.1f %5.1f %5.1f", v.x * 100, v.y * 100, v.z * 100) }
+                        print("NUMEROS z", String(format: "%.3f %.2f %.0f", m.time, m.speed, m.heading * 57.3), m.stands, "E", p("LeftLeg"), "/", p("LeftFoot"), "D", p("RightLeg"), "/", p("RightFoot"), "anca", p("Hips"), "mao", p("RightArm"), "/", p("RightForeArm"), "/", p("RightHand"), "/", p("RightHandIndex1"))
+                    }
+                }
                 XCTAssertLessThan(knees.0, 4.5, "\(man.0) \(name): \(knees.1)")
                 XCTAssertLessThan(body.0, 1.8, "\(man.0) \(name): \(body.1)")
             }

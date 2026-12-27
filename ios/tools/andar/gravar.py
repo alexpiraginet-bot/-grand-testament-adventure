@@ -14,6 +14,7 @@ RATE = 60
 # `trunk` does the same with how pelvis and back nod, turn and tip to the sides, `ribs` with the back alone: people in a laboratory walk with less of it than
 # somebody in a film, whom one sees from behind and from afar. `high` lifts the hips of whoever ran with bent knees to that mean height, in lengths of the leg.
 def cmu(person, a, b): return [f'cmu/{person}{i:02}' for i in range(a, b)]
+CHANGE = dict(Arm=1.25, Fore=1.35, trunk=(1, 1.2, 1), ribs=(1, 1.35, 1.7), made=False, head=0.6, whole=True, wild=4)
 TAKES = {'largo': (['Heavyset_FW'], 0.55, dict(Arm=1.2, trunk=(0.6, 1, 1.4))), 'firme': (['Proud_FW'], 0.6, dict(Arm=1.7, Fore=0.45, trunk=(0.6, 1, 1.2))),
          # People who just walk, three seconds at a time, from one end of a hall to the other: nothing of them is `made`.
          'passeio': (cmu('35_', 1, 17) + cmu('35_', 28, 35) + cmu('16_', 11, 17) + ['cmu/16_47', 'cmu/16_58', 'cmu/16_31', 'cmu/16_32'], 0.95, dict(Arm=1.35, Fore=1.5, trunk=(1, 1.3, 1), ribs=(1, 1.45, 2.1), made=False, head=0.6)),
@@ -24,6 +25,11 @@ TAKES = {'largo': (['Heavyset_FW'], 0.55, dict(Arm=1.2, trunk=(0.6, 1, 1.4))), '
          # From standing into a run, and from a run until he stands.
          'partida': (['cmu/104_53', 'cmu/127_03', 'cmu/127_04', 'cmu/16_55', 'cmu/16_56'], 0.35, dict(made=False, head=0.6, trunk=(0.7, 1, 1), high=1.055, changes=True, wild=4)),
          'parada': (['cmu/16_08', 'cmu/16_57', 'cmu/104_56', 'cmu/104_57', 'cmu/104_09', 'cmu/104_10', 'cmu/127_16'], 0.35, dict(made=False, head=0.6, trunk=(0.7, 1, 1), high=1.08, changes=True, wild=4)),
+         # How somebody who stands sets off to walk, two of them while they turn, how he stops and how he goes round a corner: with all that his trunk does
+         # then (`whole`), and not only what comes back with every stride.
+         'saida': (['cmu/16_31', 'cmu/16_32', 'cmu/104_19@0-3.3', 'cmu/104_35@0-4', 'cmu/104_27@0.4-2.6', 'cmu/104_39@0.4-2.6'], 0.1, dict(CHANGE, changes=True, plan=True, bend=6)),
+         'chegada': (['cmu/16_33', 'cmu/16_34', 'cmu/104_19@4-7.6', 'cmu/104_35@4.6-8.8'], -1, dict(CHANGE, changes=True, plan=True)),
+         'esquina': (cmu('16_', 27, 31) + cmu('16_', 23, 27) + cmu('16_', 17, 21), 0.6, dict(CHANGE, bend=6, plan=True)),
          # The people of the street, slower than the ones above, each manner by somebody who played it. `seconds`: only the longest stretches, that much in all.
          # `swing` is WALKERS for these: who walks slowly swings and turns by less, and nothing swings that holds a basket or lies on the back.
          'calmo': (['Neutral_FW'], 0.6, dict(seconds=40, Arm=1.4, trunk=(0.7, 1, 1.2), swing={('Arm', 0): 18, ('Fore', 0): 26, ('chest', 1): 10})),
@@ -70,11 +76,14 @@ class Take:
     """A recording on the 21 parts: `w` their turns against how the person stands in a T, in the world; places in lengths of the leg."""
 
     def __init__(self, name, wild=2.5):
+        # NAME@from-to: only those seconds of it.
+        name, _, part = name.partition('@')
         m = Motion(f'{CMU}/{name[4:]}.bvh' if name.startswith('cmu/') else name); kind = '100style' if 'Chest2' in m.joints else 'cmu'; names = SKELETONS[kind]; idx = [m.of(j) for j in names]
         rest = np.array([0, 0, 0, 1.0]) if kind == '100style' else self.standing(m, idx)
         # The units of that database: an inch by 0.45.
         if kind == 'cmu': m.place = m.place * 5.6444
         skip = 0 if kind == '100style' else 1; hop = max(1, round(1 / m.step / RATE)); at = slice(skip, None, hop)
+        if part: a, b = (int(float(x) / m.step) for x in part.split('-')); at = slice(skip + a, skip + b, hop)
         self.short = kind == 'cmu'; self.name = name.split('/')[-1]; self.w = quat_mul(m.world[at][:, idx], quat_inv(rest)); p = {q: m.place[at][:, i] for q, i in zip(PARTS, idx)}
         def bone(a, b): return np.median(np.linalg.norm(p[a] - p[b], axis=1))
         self.leg = np.mean([bone(s + 'Thigh', s + 'Shin') + bone(s + 'Shin', s + 'Foot') for s in ('left', 'right')])
@@ -205,6 +214,9 @@ class Take:
         strikes = [np.flatnonzero(np.diff(down[:, i]) == 1) + 1 for i in (0, 1)]; t = np.arange(self.n); spans = []
         for e in strikes:
             if len(e) > 1: d = np.diff(e); ok = (d > 0.45 * RATE) & (d < 2.2 * RATE); spans.append(np.interp(t, ((e[1:] + e[:-1]) / 2)[ok], d[ok]))
+
+        # Who takes two steps has no stride that could be counted.
+        if self.plan: self.span = np.ones(self.n); return self.planned()
         if self.short: return self.way_of_short(strikes)
         span = smooth(np.median(spans, 0) if len(spans) == 1 else np.mean(spans, 0), 0.8); self.span = span / RATE; mean = self.slow(self.p['hips'][:, [0, 2]])
         bent = smooth(np.gradient(np.gradient(mean, axis=0), axis=0), 0.5); return mean - bent * (span ** 2 / 24)[:, None]
@@ -222,6 +234,30 @@ class Take:
         self.phase = smooth(self.phase, 0.35); self.span = 1 / np.maximum(0.2, smooth(np.gradient(self.phase), 0.4) * RATE)
         return self.slow(self.p['hips'][:, [0, 2]])
 
+    def planned(self):
+        """Who sets off, stops or goes round one corner: a straight line, or two with one soft bend between them. His speed is a soft mean of what the hips did
+        along it, so that it is nothing while he stands, and what they do beside the line stays his. `yaw` is where he faces: in a corner before he goes there."""
+        h = self.p['hips'][:, [0, 2]]; t = np.arange(self.n) / RATE; face = turn(self.w[:, 0], np.array([0, 0, 1.0])) + turn(self.w[:, 2], np.array([0, 0, 1.0])); face = smooth(np.unwrap(np.arctan2(face[:, 0], face[:, 2])), 0.4)
+        def way(yaw):
+            d = np.stack([np.sin(yaw), np.cos(yaw)], 1); u = np.linspace(-1, 1, self.n); steps = np.stack([np.concatenate([[[0, 0]], np.cumsum((d * u[:, None] ** k)[1:], 0) / RATE]) for k in range(4)], 2)
+            a = np.concatenate([steps, np.repeat(np.eye(2)[None], self.n, 0)], 2).reshape(-1, 6); x, _, _, _ = np.linalg.lstsq(a, h.reshape(-1), rcond=None); s = (a @ x).reshape(-1, 2); return s, ((s - h) ** 2).sum()
+        if np.ptp(face) < 0.5:
+            a, b = h[0], h[-1]; d = (b - a) / np.linalg.norm(b - a); far = smooth(h @ d, 0.6); side = np.array([d[1], -d[0]]); u = np.linspace(-1, 1, self.n)[:, None] ** np.arange(3)
+            use = np.linalg.norm(np.gradient(smooth(h, 0.4), axis=0), axis=1) * RATE > 0.35; beside = h @ side; beside = u @ np.linalg.lstsq(u[use], beside[use], rcond=None)[0]
+            self.yaw = np.full(self.n, np.arctan2(d[0], d[1])); return far[:, None] * d + np.clip(beside, beside[use].min(), beside[use].max())[:, None] * side
+        def yaw(x): return x[0] + x[1] * ease((t - x[2]) / max(0.25, x[3]))
+        n = RATE // 2; a, b = h[n] - h[0], h[-1] - h[-1 - n]; first = np.arctan2(a[0], a[1]); all = (np.arctan2(b[0], b[1]) - first + np.pi) % (2 * np.pi) - np.pi
+        x = min(([first, all, m, w] for m in np.arange(0, t[-1] - 0.3, 0.1) for w in (0.4, 0.7, 1.0)), key=lambda x: way(yaw(x))[1]); step = [0.1, 0.15, 0.1, 0.15]; least = way(yaw(x))[1]
+        for _ in range(60):
+            better = False
+            for i in range(4):
+                for sign in (1, -1):
+                    y = list(x); y[i] += sign * step[i]; q = way(yaw(y))[1]
+                    if q < least: x, least, better = y, q, True
+            if not better: step = [s / 2 for s in step]
+        s = way(yaw(x))[0]; d = np.stack([np.sin(yaw(x)), np.cos(yaw(x))], 1); self.yaw = face; self.corner = np.round(np.degrees(x[1]))
+        return s + d * smooth(((h - s) * d).sum(1), 0.6)[:, None]
+
     def along(self, p, s, v):
         """A place as somebody on the way counts it: metres ahead of him along the bend, and beside it. The outer foot of a bend goes farther than the inner
         one; counted like this both go as far, and a foot that bears goes back exactly as fast as he goes ahead."""
@@ -235,17 +271,19 @@ class Take:
 
     def cut(self, slowest):
         """Of who sets off or stops only the part in which he moves: his way is no soft curve while he just stands there."""
-        pace = np.linalg.norm(np.gradient(smooth(self.p['hips'][:, [0, 2]], 0.3), axis=0), axis=1) * RATE; use = np.flatnonzero(pace > slowest); a, b = max(0, use[0] - 9), min(self.n, use[-1] + 10)
+        pace = np.linalg.norm(np.gradient(smooth(self.p['hips'][:, [0, 2]], 0.3), axis=0), axis=1) * RATE; use = np.flatnonzero(pace > max(0.1, slowest)); a, b = max(0, use[0] - 9), min(self.n, use[-1] + (10 if slowest > 0 else 24))
         self.w = self.w[a:b]; self.p = {k: v[a:b] for k, v in self.p.items()}; self.jumps = self.jumps[a:b]; self.n = b - a; self.bends = 6
 
     def bake(self, tone, slowest):
         if tone.get('changes'): self.cut(slowest)
-        down = self.contacts()
+        down = self.contacts(); whole = tone.get('whole', False); self.most, self.plan = tone.get('bend', 1.35), tone.get('plan')
         if tone.get('springs'): self.settle(down)
         self.plant(down); s = self.path(down); v = smooth(np.gradient(s, axis=0) * RATE, 0.3); speed = np.linalg.norm(v, axis=1)
         face = turn(self.w[:, 0], np.array([0, 0, 1.0])) + turn(self.w[:, 2], np.array([0, 0, 1.0])); face = smooth(np.unwrap(np.arctan2(face[:, 0], face[:, 2])), 0.9)
         # Who hardly moves goes where he looks.
         k = np.clip((speed - 0.25) / 0.35, 0, 1); off = np.arctan2(v[:, 0], v[:, 1]) - face; off = (off + np.pi) % (2 * np.pi) - np.pi; yaw = smooth(face + off * k * (np.abs(off) < 1.2), 0.25)
+        if self.plan: yaw = self.yaw
+
         bend = np.gradient(yaw) * RATE
         v = smooth(np.gradient(s, axis=0) * RATE, 0.2); back = quat_inv(about(1, yaw)); w = quat_mul(back[:, None], self.w)
         def over(p): d = p.copy(); d[:, [0, 2]] -= s; return turn(back, d)
@@ -253,10 +291,11 @@ class Take:
         if 'springs' in tone: rise = self.slow(hips[:, 1]); hips[:, 1] = rise + tone['springs'] * (hips[:, 1] - rise)
         # In a bend a body leans inwards, its feet go outside of it and it looks ahead round the corner. On the straight ways of the game all this would be
         # a man who hangs to one side: what lasts longer than a stride goes back to the middle, what happens within one stays.
-        aside = self.slow(feet[:, :, 0].mean(1)); feet[:, :, 0] -= aside[:, None]; hips[:, 0] -= self.slow(hips[:, 0]); speed = np.linalg.norm(v, axis=1); self.short or self.even(feet, down, speed, slowest)
+        if not whole: aside = self.slow(feet[:, :, 0].mean(1)); feet[:, :, 0] -= aside[:, None]; hips[:, 0] -= self.slow(hips[:, 0])
+        speed = np.linalg.norm(v, axis=1); self.short or self.even(feet, down, speed, slowest)
         trunk = [i for i, p in enumerate(PARTS) if not any(k in p for k in ('Thigh', 'Shin', 'Foot', 'Toes'))]; use = speed > 0.5; mean = middle(w[use])
         for i in trunk[:5]:
-            q = w[:, i] * np.where((w[:, i] * mean[i]).sum(-1, keepdims=True) < 0, -1, 1); q = self.slow(q); q /= np.linalg.norm(q, axis=1)[:, None]; to = quat_mul(mean[i], quat_inv(q)); w[:, i] = quat_mul(to, w[:, i])
+            q = w[:, i] * np.where((w[:, i] * mean[i]).sum(-1, keepdims=True) < 0, -1, 1); q = np.repeat(mean[i:i + 1], self.n, 0) if whole else self.slow(q); q /= np.linalg.norm(q, axis=1)[:, None]; to = quat_mul(mean[i], quat_inv(q)); w[:, i] = quat_mul(to, w[:, i])
             calm = quat_mul(quat_mul(scaled(quat_mul(w[:, i], quat_inv(mean[i])), tone.get('ribs' if i else 'trunk', tone.get('trunk', (1, 1, 1))) if i < 3 else (tone.get('head', HEAD),) * 3), mean[i]), quat_inv(w[:, i]))
             to = quat_mul(calm, to); w[:, i] = quat_mul(calm, w[:, i])
             if i == 2: arms = to
@@ -318,11 +357,15 @@ class Take:
                 # Behind the end he goes on as he went.
                 t = np.append(at, max(self.n, at[-1] + self.span[at[-1]] * RATE) if self.short and len(at) else self.n + RATE)[k] - np.arange(self.n)
                 out.append(np.minimum(t / RATE, 3))
+            # Whoever stands at the end stays on that foot.
+            if self.plan:
+                never = np.arange(self.n) > np.flatnonzero(np.diff(down[:, i]))[-1]; k = -1 if down[-1, i] else -2
+                out[k][never], out[-3 - k][never] = 2, 3
         return np.stack(out, 1)
 
     def pieces(self, slowest, seconds=None):
         """What is of use: he goes ahead, and not round a corner. The rest of the hall is left out, and all but the longest stretches with `seconds`."""
-        b = self.data; near = 0 if self.short else 0.12 * RATE; use = (np.abs(b['bend']) < 1.35) & (b['speed'] > slowest) & (self.span < 2) & ~self.jumps
+        b = self.data; near = 0 if self.short else 0.12 * RATE; use = (np.abs(b['bend']) < self.most) & (b['speed'] > slowest) & (self.span < 2) & ~self.jumps
         # Right before and after a corner a foot beside the way has two places along it, and leaps from one to the other.
         if not self.short: leap = np.linalg.norm(np.diff(b['feet'], 2, axis=0), axis=2).max(1) > 0.04; use[1:-1] &= ~(np.convolve(leap, np.ones(9), 'same') > 0)
         e = np.flatnonzero(np.diff(np.concatenate([[0], use.astype(int), [0]]))).reshape(-1, 2); out = [(int(a), int(c)) for a, c in e if c - a > 0.9 * RATE and a > near - 1]
@@ -332,6 +375,9 @@ class Take:
                 if left > 1.5 * RATE: best.append((a, min(c, a + int(left)))); left -= best[-1][1] - a
             out = sorted(best)
         return out
+
+
+def ease(u): u = np.clip(u, 0, 1); return u * u * (3 - 2 * u)
 
 
 def scaled(q, k):
