@@ -8,8 +8,10 @@ final class HouseAssets: @unchecked Sendable {
     typealias Piece = (low: Float4, size: Float4)
     struct Mesh {
         let vertices, indices: MTLBuffer
-        let count: Int, center: Float3, bulk: Bulk
+        let parts: MeshParts, center: Float3, bulk: Bulk
         let piece: Piece
+        /// Indices of all of it.
+        var count: Int { parts.parts.last?.indices.upperBound ?? 0 }
         /// What nothing shows through.
         var blinds: [Blind] = []
 
@@ -22,7 +24,7 @@ final class HouseAssets: @unchecked Sendable {
         init?(_ m: HouseMesh, _ device: MTLDevice) {
             guard !m.indices.isEmpty, let v = m.vertices.withUnsafeBytes({ device.makeBuffer(bytes: $0.baseAddress!, length: $0.count, options: .storageModeShared) }),
                   let i = m.indices.withUnsafeBytes({ device.makeBuffer(bytes: $0.baseAddress!, length: $0.count, options: .storageModeShared) }) else { return nil }
-            (vertices, indices, count, center, bulk) = (v, i, m.indices.count, m.center, Bulk(m.center, half: m.size / 2))
+            (vertices, indices, parts, center, bulk) = (v, i, m.parts, m.center, Bulk(m.center, half: m.size / 2))
             piece = (Float4(m.low.x, m.low.y, m.low.z, 0), Float4(m.size.x, m.size.y, m.size.z, m.brightness))
         }
     }
@@ -152,7 +154,7 @@ final class HouseView {
             e.note(what())
             e.setVertexBytes(&piece, length: MemoryLayout<HouseAssets.Piece>.stride, index: 3)
             e.setVertexBuffer(mesh.vertices, offset: 0, index: 0)
-            e.drawIndexedPrimitives(type: .triangle, indexCount: mesh.count, indexType: .uint32, indexBuffer: mesh.indices, indexBufferOffset: 0, instanceCount: 1)
+            mesh.parts.runs(visible) { e.drawIndexedPrimitives(type: .triangle, indexCount: $0.count, indexType: .uint32, indexBuffer: mesh.indices, indexBufferOffset: $0.lowerBound * 4, instanceCount: 1) }
         }
         for m in assets.monuments where visible(m.plain.bulk) {
             let away = hypot(Double(m.plain.center.x) - hero.x, Double(m.plain.center.z) - hero.z)

@@ -34,7 +34,8 @@ final class SceneAssets: @unchecked Sendable {
     let device: MTLDevice
     let queue: MTLCommandQueue
     let settings: QualitySettings
-    let ground: [DrawMesh]
+    /// The village, all of it in one list.
+    let ground: (mesh: DrawMesh, parts: MeshParts)
     /// The hills around the village while the region is closed.
     let distant: DrawMesh?
     let village: Village
@@ -46,7 +47,8 @@ final class SceneAssets: @unchecked Sendable {
     /// Pages and coverage of the roads, and the relief of the region. One pixel each while it is closed.
     let roadPages, roadMap, regionHeights: MTLTexture
     let roads: RoadField?
-    let lake: DrawMesh
+    /// Round the eye.
+    let lake: (mesh: DrawMesh, parts: MeshParts)
     let albedo, detail, gravel, gravelNormal, gravelRoughness, stones, stoneRelief, soilMap, heights, sky, waves: MTLTexture
     let soil: SceneryFile.Soil
     let terrain: Terrain
@@ -106,16 +108,21 @@ final class SceneAssets: @unchecked Sendable {
             DrawMesh(vertices: try buffer(c.vertices), indices: try buffer(c.indices), count: c.indices.count, bulk: c.bulk)
         }
         let floor = WorldMeshes.ground(world.terrain)
-        ground = try WorldMeshes.land(floor, world.terrain).map {
-            DrawMesh(vertices: try buffer($0.vertices), indices: try buffer($0.indices), count: $0.indices.count, bulk: $0.bulk)
+        let land = WorldMeshes.land(floor, world.terrain).reduce(into: (vertices: [LandVertex](), indices: [UInt32]())) { all, piece in
+            let first = UInt32(all.vertices.count)
+            all.vertices += piece.vertices
+            all.indices += piece.indices.map { $0 + first }
         }
+        var faces = land.indices
+        let squares = MeshParts(cutting: &faces, side: Float(world.terrain.step) * 16) { let v = land.vertices[$0]; return Float3(v.px, v.py, v.pz) }
+        ground = (DrawMesh(vertices: try buffer(land.vertices), indices: try buffer(faces), count: faces.count, center: Float3(0, 0, 0), radius: .infinity), squares)
         if world.galilee == nil {
             let far = try JSONDecoder().decode(HeightsFile.self, from: Resource.data("far-heights.json"))
             distant = try mesh(WorldMeshes.distant(decodeHeights(far), n: far.n, size: 30000))
         } else { distant = nil }
         let surface = WorldMeshes.lake()
-        lake = DrawMesh(vertices: try buffer(surface.points), indices: try buffer(surface.indices), count: surface.indices.count,
-                        center: Float3(0, 0, 0), radius: .infinity)
+        lake = (DrawMesh(vertices: try buffer(surface.points), indices: try buffer(surface.indices), count: surface.indices.count,
+                         center: Float3(0, 0, 0), radius: .infinity), surface.parts)
 
         let images = TextureLoader(device: device, queue: queue)
         (albedo, detail) = try images.surfaces(size: settings.textureSize)

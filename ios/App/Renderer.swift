@@ -580,7 +580,7 @@ struct FrameState {
         e.setDepthStencilState(scenery.writeDepth)
         e.setRenderPipelineState(mirrorLand)
         bindGround(e, mirror: nil)
-        for m in assets.ground where shows(m.bulk) { draw(e, m) }
+        draw(e, assets.ground.mesh, assets.ground.parts, visible: shows)
         region?.drawLand(e, near: eye, visible: shows)
         if let distant = assets.distant {
             e.setRenderPipelineState(mirrorDistant)
@@ -657,8 +657,7 @@ struct FrameState {
         e.setRenderPipelineState(landPipeline)
         bindGround(e, mirror: t.mirror?.color)
         let eye = Float3(u.eye.x, u.eye.y, u.eye.z)
-        func away(_ m: DrawMesh) -> Float { GTACore.dot(m.center - eye, m.center - eye) }
-        for m in assets.ground.filter({ shows($0.bulk) }).sorted(by: { away($0) < away($1) }) { draw(e, m) }
+        draw(e, assets.ground.mesh, assets.ground.parts, visible: shows)
         region?.drawLand(e, near: eye, visible: shows)
         if let distant = assets.distant {
             e.setRenderPipelineState(distantPipeline)
@@ -678,7 +677,9 @@ struct FrameState {
         e.setFragmentTexture(assets.sky, index: 4)
         e.setVertexTexture(assets.regionHeights, index: 5)
         e.setFragmentTexture(assets.regionHeights, index: 5)
-        draw(e, assets.lake)
+        // `lakeVertex` lays the points round the whole metre under the eye.
+        let rough = WorldMeshes.lakeReach(u.air.z), under = Float3(eye.x.rounded(.down), 0, eye.z.rounded(.down))
+        draw(e, assets.lake.mesh, assets.lake.parts.moved(by: under, thicker: Float3(0, rough, 0)), visible: shows)
         e.setRenderPipelineState(contactPipeline)
         drawContacts(e, buffer)
         // Stains, contact shadows and lights, also the ones of the hulls on the water.
@@ -741,6 +742,11 @@ struct FrameState {
         e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6, instanceCount: Int(most * 0.16 * rain) + 1)
         e.setRenderPipelineState(rainPipeline)
         e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6, instanceCount: Int(most * rain) + 1)
+    }
+
+    private func draw(_ e: MTLRenderCommandEncoder, _ m: DrawMesh, _ parts: MeshParts, visible: (Bulk) -> Bool) {
+        e.setVertexBuffer(m.vertices, offset: 0, index: 0)
+        parts.runs(visible) { e.drawIndexedPrimitives(type: .triangle, indexCount: $0.count, indexType: .uint32, indexBuffer: m.indices, indexBufferOffset: $0.lowerBound * 4, instanceCount: 1) }
     }
 
     private func draw(_ e: MTLRenderCommandEncoder, _ m: DrawMesh, instances: Int = 1) {

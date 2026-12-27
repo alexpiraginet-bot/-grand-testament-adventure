@@ -38,10 +38,12 @@ public final class GalileeLand {
         public fileprivate(set) var vertices: [LandVertex] = []
         public fileprivate(set) var indices: [UInt32] = []
         public fileprivate(set) var low = Float3(0, 0, 0), high = Float3(0, 0, 0)
+        /// The ground of each few cells, wherever it slides.
+        public fileprivate(set) var parts = MeshParts()
         /// Only the near sections cast shadows.
         public fileprivate(set) var castsShadow = false
         public fileprivate(set) var revision = 0
-        fileprivate var tiles: [Int] = []
+        var tiles: [Int] = []
     }
 
     struct Patch {
@@ -49,6 +51,7 @@ public final class GalileeLand {
         var x, z: Int
         var level = 4, next = 4, sides = -1
         var vertices: [LandVertex] = [], indices: [UInt32] = []
+        var parts: [MeshParts.Part] = []
         var bottom = Double.infinity, top = -Double.infinity
     }
 
@@ -248,8 +251,12 @@ public final class GalileeLand {
         } else {
             t.vertices.removeSubrange((row * row)...)
         }
+        // Sixteen cells on a side go together, and the hills around the map by themselves.
+        let across = max(1, n / 16)
+        var squares = [[UInt32]](repeating: [], count: across * across + 1), square = 0
+        for i in squares.indices.dropLast() { squares[i].reserveCapacity(6 * 16 * 16) }
         func add(_ a: Int, _ b: Int, _ c: Int) {
-            t.indices.append(UInt32(a)); t.indices.append(UInt32(b)); t.indices.append(UInt32(c))
+            squares[square].append(UInt32(a)); squares[square].append(UInt32(b)); squares[square].append(UInt32(c))
         }
         func fan(_ mid: Int, _ a: Int, _ b: Int, _ count: Int, _ dx: Int, _ dz: Int) {
             var last = a
@@ -262,6 +269,7 @@ public final class GalileeLand {
         }
         for z in 0..<n { for x in 0..<n {
             let a = z * row + x, b = a + 1, c = a + row, d = c + 1
+            square = z * across / n * across + x * across / n
             let west = x == 0 ? split[0] : 1, south = z == n - 1 ? split[1] : 1, east = x == n - 1 ? split[2] : 1, north = z == 0 ? split[3] : 1
             if west + south + east + north == 4 {
                 add(a, c, b)
@@ -275,6 +283,7 @@ public final class GalileeLand {
             fan(mid, b, a, north, -step, 0)
         } }
         // Beyond the surveyed square: eight rings of hills, only seen.
+        square = across * across
         let border = [t.x == -15360, t.z + 768 == 15360, t.x + 768 == 15360, t.z == -15360]
         for side in 0..<4 where border[side] && !isEndless {
             let start = [0, n * row, row * row - 1, n][side], delta = [row, 1, -row, -1][side]
@@ -292,6 +301,17 @@ public final class GalileeLand {
                 (inner, stride) = (next, 1)
             }
         }
+        t.parts.removeAll(keepingCapacity: true)
+        for s in squares where !s.isEmpty {
+            var low = Float3(repeating: .infinity), high = Float3(repeating: -.infinity)
+            for i in s {
+                let v = t.vertices[Int(i)]
+                low = pointwiseMin(low, Float3(v.px, min(v.py, v.py + v.rise), v.pz))
+                high = pointwiseMax(high, Float3(v.px, max(v.py, v.py + v.rise), v.pz))
+            }
+            t.parts.append(.init(t.indices.count..<t.indices.count + s.count, Bulk(low: low - Float3(repeating: 0.02), high: high + Float3(repeating: 0.02))))
+            t.indices += s
+        }
         grid[id] = t
     }
 
@@ -301,9 +321,11 @@ public final class GalileeLand {
         s.vertices.removeAll(keepingCapacity: true)
         s.indices.removeAll(keepingCapacity: true)
         s.castsShadow = false
+        var parts: [MeshParts.Part] = []
         for id in s.tiles {
             guard let t = grid[id] else { continue }
-            let first = UInt32(s.vertices.count)
+            let first = UInt32(s.vertices.count), before = s.indices.count
+            for p in t.parts { parts.append(.init(p.indices.lowerBound + before..<p.indices.upperBound + before, p.bulk)) }
             s.vertices += t.vertices
             for k in t.indices { s.indices.append(k + first) }
             (bottom, top) = (min(bottom, t.bottom), max(top, t.top))
@@ -317,6 +339,7 @@ public final class GalileeLand {
         }
         s.low = Float3(Float(x0), Float(bottom - 0.02), Float(z0))
         s.high = Float3(Float(x1), Float(top + 0.02), Float(z1))
+        s.parts = MeshParts(parts)
         s.revision += 1
         sections[i] = s
     }
