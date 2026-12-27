@@ -324,7 +324,7 @@ struct MotionWalk: Sendable {
         // Whoever slows down makes his steps shorter at once, so that his feet are together when he stands.
         let long = clamp(faster / max(0.3, rate), 0.3, 1.3)
         reach.approach(long, long < reach && isBraking || !steady(choice) ? 14 : 4, dt)
-        let t = dt * rate * (1 + 0.7 * haste)
+        let t = dt * rate * (1 + 0.9 * haste)
         going = own * rate * reach
         frame = min(frame + t * MotionLibrary.rate, Double(p.start + p.count - 1))
         // The phase of the whole goes evenly from one strike to the next.

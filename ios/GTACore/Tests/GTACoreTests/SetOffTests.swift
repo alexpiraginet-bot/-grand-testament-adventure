@@ -118,12 +118,12 @@ extension SetOffTests {
             let g = body.gait!.walk
             // Where he is in the world, and from there each ankle to the left and ahead of his body.
             print("NUMEROS q", String(format: "%2d %4.2f rumo %4.0f corpo %4.0f", i, p.speed, p.heading * 57.3, body.facing * 57.3), g.kind, g.at, String(format: "%.2f", g.rate), g.feet.map { ($0.isDown ? "X" : "-") + String(format: "%.2f", $0.done) },
-                  p.down[0] ? "E" : ".", p.down[1] ? "D" : ".", p.ankles.map { String(format: "%4.0f %4.0f %3.0f", $0.x * 100, $0.z * 100, $0.y * 100) }, String(format: "alto %.0f inclina %.0f %.0f gira %4.0f %4.0f %4.0f pressa %.0f tranco %.0f %@", p.high * 100, p.lean, p.tilt, p.hips, p.chest, p.head, body.feet!.hurry, p.jerk, p.who))
+                  p.down[0] ? "E" : ".", p.down[1] ? "D" : ".", p.ankles.map { String(format: "%4.0f %4.0f %3.0f", $0.x * 100, $0.z * 100, $0.y * 100) }, String(format: "pe %4.0f %4.0f alto %.0f inclina %.0f %.0f gira %4.0f %4.0f %4.0f pressa %.0f tranco %.0f %@", body.feet!.legs[0].toward, body.feet!.legs[1].toward, p.high * 100, p.lean, p.tilt, p.hips, p.chest, p.head, body.feet!.hurry, p.jerk, p.who))
             i += 1
         }) { _ in (sin(a), -cos(a), w[1]) }
     }
     func testShowsCorners() throws {
-        for (angle, pace) in [(45.0, 1.45), (90, 1.45), (135, 1.45), (180, 1.45), (90, 1.9), (180, 1.9)] {
+        for (angle, pace) in [(0.0, 1.45), (0, 1.9), (45, 1.45), (90, 1.45), (135, 1.45), (180, 1.45), (90, 1.9), (180, 1.9)] {
             for side in [1.0, -1] {
                 var lines: [String] = []
                 for k in 0..<8 {
@@ -133,7 +133,7 @@ extension SetOffTests {
                     let a = angle * side * .pi / 180, film = Self.film(body, seconds: 1.5, state: &s) { _ in (sin(a), -cos(a), pace) }
                     let flight = film.filter { !$0.down[0] && !$0.down[1] }.count, real = film.filter { $0.air[0] > 0.012 && $0.air[1] > 0.012 }.count
                     let lean = film.map { $0.lean - still.lean }.max()!, back = film.map { $0.lean - still.lean }.min()!, tilt = film.map { abs($0.tilt - still.tilt) }.max()!
-                    lines.append(String(format: "%2d/%2d %4.1f %3.0f..%3.0f %3.0f %4.1f %3.0f", flight, real, film.map(\.high).min()! * 100, back, lean, tilt, film.flatMap(\.slip).max()! * 100, film.map(\.jerk).max()!))
+                    lines.append(String(format: "%2d/%2d %4.1f %4.1f..%3.1f %3.1f %4.1f %3.0f", flight, real, film.map(\.high).min()! * 100, back, lean, tilt, film.flatMap(\.slip).max()! * 100, film.map(\.jerk).max()!))
                 }
                 print("NUMEROS canto", Int(angle * side), pace, lines.joined(separator: " | "))
             }

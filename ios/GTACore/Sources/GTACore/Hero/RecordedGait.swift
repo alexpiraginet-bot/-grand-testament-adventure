@@ -150,7 +150,7 @@ final class RecordedGait {
     /// The next moment, `speed` over the ground and `turning` to the left in radians a second.
     /// `rest` radians to the left of him lies where he wants to go.
     /// `hurry` 1 brings the foot in the air down sooner.
-    func advance(_ dt: Double, speed: Double, turning: Double, grade: Double, load: Double, aim: Double? = nil, rest: Double = 0, depth: Double = 0, hurry: Double = 0) {
+    func advance(_ dt: Double, speed: Double, turning: Double, grade: Double, load: Double, aim: Double? = nil, rest: Double = 0, depth: Double = 0, hurry: Double = 0, isGoing: Bool = false) {
         guard dt > 0 else { return settle(0, speed) }
         run.approach(isRunning ? 1 : 0, 10, dt)
         burst.approach(walk.kind == .start ? 1 : 0, walk.kind == .start ? 12 : 1.6, dt)
@@ -163,8 +163,8 @@ final class RecordedGait {
         brakes.approach((pace - speed) / dt > 1 ? 1 : 0, 16, dt)
         pace = speed
         let steep = 1 - 0.35 * smoothstep(abs(grade), 0.2, 0.48), calm = quick * MotionWalk.cadence(max(speed, 1.1 * fresh), leg: fit.leg, runs: isRunning) / steep / (1 - 0.24 * fresh)
-        if speed > 0.06 || walk.isSettling {
-            if speed > 0.06, walk.seek(dt, speed: speed, turning: turning, leg: fit.leg, aim: aim, rest: rest) { hide(speed) }
+        if speed > 0.06 || walk.isSettling || isGoing {
+            if speed > 0.06 || isGoing, walk.seek(dt, speed: speed, turning: turning, leg: fit.leg, aim: aim, rest: rest) { hide(speed) }
             walk.advance(dt, speed: speed, strideRate: isRunning ? calm : mix(calm, max(calm, 1.2), brakes), leg: fit.leg, fresh: fresh, hurry: hurry)
         }
         settle(dt, speed)
@@ -186,7 +186,7 @@ final class RecordedGait {
         fit.put(pose, into: &moment.body)
         // A sole that carries has its ankle lower than the joint of who stands in the mesh. The hips come down with it, or both legs would be straight all the way.
         moment.body.pelvis.y -= max(0, fit.ankle - 0.103) + (isRunning ? running.low * smoothstep(speed, 0.5, 3) : 0)
-        hold(&moment.body.turns, leaning: isRunning ? runningLean(speed) : walk.kind.isWhole ? 1.2 + (bearing == .command ? 1.6 : 0) : 0.9 * min(speed, 2.2) + brakes + (bearing == .command ? 1.6 : 0) * smoothstep(speed, 0.2, 1.1))
+        hold(&moment.body.turns, leaning: isRunning ? runningLean(speed) : bearing == .command ? 0.6 * min(speed, 2.2) + 0.5 * brakes : walk.kind.isWhole ? 1.2 : 0.9 * min(speed, 2.2) + brakes)
         for i in 0..<2 {
             let p = i == 0 ? pose.left : pose.right
             moment.feet[i] = Triple(p.x * fit.leg, fit.ankle + p.y * fit.leg - WalkPose.ankle / WalkPose.leg * fit.leg, p.z * fit.leg * walk.reach)
@@ -195,9 +195,9 @@ final class RecordedGait {
 
     /// Degrees. The recorded runners lean by 8 to 17 on the mean, and by 30 when they set off.
     private func runningLean(_ speed: Double) -> Double {
-        let isHis = bearing == .command, steady = (isHis ? 5.8 : running.lean) * (0.35 + 0.65 * smoothstep(speed, 0.8, 3.4))
+        let isHis = bearing == .command, steady = (isHis ? 3.4 : running.lean) * (0.35 + 0.65 * smoothstep(speed, 0.8, 3.4))
         // The others throw themselves ahead, the more so where the water holds their feet back. He stays upright.
-        return steady + (isHis ? 2 * burst : 5 * burst + 3 * wade) - (walk.kind == .stop ? (isHis ? 1.5 : 3) : 0)
+        return steady + (isHis ? 0.8 * burst : 5 * burst + 3 * wade) - (walk.kind == .stop ? (isHis ? 1.5 : 3) : 0)
     }
 
     /// The recordings went on somewhere else. What that changes in his body settles within a moment, with the speed that it had, so that nobody sees the seam.
@@ -255,8 +255,9 @@ final class RecordedGait {
             var turn = off * goal
             // The recorded men set off bent and went round corners bent, and that is more than their mean. He stays upright also then.
             if bearing == .command, part != .neck, part != .head {
-                let up = turn.turning(.up), over = atan2(up.z, up.y) - (isRunning ? part == .hips ? 5 : 8.5 : part == .hips ? 3 : 5.5).radians
-                turn = .aroundX(-0.4 * (over + (over * over + 0.0016).squareRoot())) * turn
+                let up = turn.turning(.up), ahead = atan2(up.z, up.y), side = atan2(up.x, up.y), most = (part == .hips ? isRunning ? 2.5 : 0.8 : isRunning ? 3.6 : 1.5).radians
+                let much = ahead - most, wide = abs(side) - (walk.kind == .walk ? 4.5 : part == .hips ? 1.5 : 2.2).radians
+                turn = .aroundX(-0.45 * (much + (much * much + 0.0004).squareRoot())) * .aroundZ((side < 0 ? -0.45 : 0.45) * (wide + (wide * wide + 0.0004).squareRoot())) * turn
             }
             turns[i] = turn.normalized.part
             if part == .chest { chest = goal * m.inverse }

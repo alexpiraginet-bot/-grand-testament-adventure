@@ -251,7 +251,8 @@ public final class HeroBody {
         let m = s.motion, speed = s.isClimbing ? 0 : m.speed / s.strideRate * (1 - m.swim) * (1 - m.air)
         let isCarried = Self.isCarried(s), isMoved = Self.isMoved(s)
         // Whoever has just come to a stand still has a last step to do.
-        let settles = !isMoved && gait?.walk.isSettling == true
+        // And whoever turns back does not stop in between, though for a moment he gets nowhere.
+        let settles = !isMoved && (gait?.walk.isSettling == true || isGoing && (m.aim ?? 0) > 0.3)
         walkWeight.approach(speed > 0.06 || settles ? 1 : 0, 12, dt)
         load.approach(m.isLoaded ? 1 : 0, 10, dt)
         rig.visual.position.y = standingOffset * (1 - walkWeight)
@@ -266,11 +267,11 @@ public final class HeroBody {
         if let gait, let posture, let feet {
             let rest = -turnBetween(facing, m.goal ?? s.heading)
             if speed > 0.06, !isGoing, !settles { gait.begin(left: feet.stepping?.isLeft ?? feet.leadsWithLeft, done: feet.stepping?.done ?? 0, aim: m.aim, rest: rest) }
-            isGoing = speed > 0.06
+            isGoing = speed > 0.06 || isGoing && settles && (m.aim ?? 0) > 0.3
             // Trunk and arms start and come to rest more slowly than the feet.
             going = clamp(going + (isGoing ? dt / 0.36 : settles ? 0 : -dt / 0.62))
             let share = ease(going)
-            gait.advance(dt, speed: speed, turning: clamp(-turning, -4, 4), grade: feet.grade, load: load, aim: m.aim, rest: rest, depth: m.depth, hurry: feet.hurry)
+            gait.advance(dt, speed: speed, turning: clamp(-turning, -4, 4), grade: feet.grade, load: load, aim: m.aim, rest: rest, depth: m.depth, hurry: feet.hurry, isGoing: isGoing)
             walkTime = gait.clock
             hands?.restore()
             resting?.restore()
