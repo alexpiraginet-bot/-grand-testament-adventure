@@ -307,9 +307,17 @@ public final class PersonActor {
     private var move = 0.0, hello = 0.0, serve = 0.0, work = 0.0, carry = 0.0, talk = 0.0, stoop = 0.0
     private var elapsed = 0.0
     private var gait: StreetWalk?
+    /// How much faster than by himself he steps, so that he does not walk in step with the next one, and 0…1 since his last step while others see him walk.
+    var tempo = 1.0
+    /// Recordings lead his steps.
+    var isLed: Bool { gait?.near?.leads == true }
+    var beat: Double? {
+        guard let g = gait, g.weight > 0.9, let near = g.near, near.leads else { return nil }
+        return (near.phase * 2).truncatingRemainder(dividingBy: 1)
+    }
     /// Where the ball of each foot is held, and how far that is from where the recording has it.
     /// `step` is 0…1 while somebody who stands puts it somewhere else, from `from`, and `lift` how far it is off the ground then, in metres.
-    private struct Grip { var anchor: Vec2?, off = Vec2(0, 0), step: Double?, from = Vec2(0, 0), lift = 0.0 }
+    private struct Grip { var anchor: Vec2?, off = Vec2(0, 0), step: Double?, from = Vec2(0, 0), lift = 0.0, pivot = 3 }
     private var grips = [Grip(), Grip()]
     /// How far the hips come down so that both feet reach the ground, and how much is still missing.
     private var sink = 0.0, short = -1.0
@@ -333,7 +341,7 @@ public final class PersonActor {
         let rig = figure.spec.rig
         let close = portrait && distance < (level == 0 ? 5.4 : 4.7)
         let next = close ? 0 : p.isNear ? 1 : distance < 17 ? 2 : 3
-        let changed = next != level
+        let changed = next != level, isNew = level < 0
         level = next
         let scale = p.height / rig.height
         root = matrix(about(y: .pi - p.heading), Triple(p.at.x, p.at.y, p.at.z), Triple(scale * p.build, scale, scale * p.build))
@@ -358,10 +366,14 @@ public final class PersonActor {
         if let walks = figure.walks {
             body.move = 0
             var g = gait ?? StreetWalk(p.manner, seed: p.phase * 0.37)
+            // Its numbers are not copied while there is only one of it.
+            gait = nil
             g.become(p.manner)
-            g.update(elapsed, at: p.at, heading: p.heading, leg: walks.fit.leg * scale, in: walks.library)
+            g.update(elapsed, at: p.at, heading: p.heading, leg: walks.fit.leg * scale, in: walks.library,
+                     own: walks.fit, isClose: g.isClose(distance, p.isNear), isLoaded: p.load, wide: p.build, tempo: tempo)
             gait = g
-            recorded(g, walks, body, reaction: p.reaction, dt: changed ? 0 : elapsed)
+            // Another mesh is no reason to let go of the ground.
+            recorded(g, walks, body, reaction: p.reaction, dt: isNew ? 0 : elapsed)
         } else {
             skeleton.pose(rig, body)
             if let reaction = p.reaction { skeleton.acknowledge(reaction) }
@@ -387,8 +399,7 @@ public final class PersonActor {
     private func recorded(_ g: StreetWalk, _ walks: (library: WalkLibrary, fit: WalkFit), _ body: BodyPose, reaction: StreetReaction?, scene: StageBody? = nil, own: Double = 0, dt: Double) {
         let w = g.weight
         var pelvis = Triple(), turns = [Quat](repeating: still, count: 31)
-        func take(_ pose: WalkPose, _ share: Double) {
-            let b = walks.fit.body(pose)
+        func take(_ b: WalkFit.Body, _ share: Double) {
             world.withUnsafeMutableBufferPointer { world in
                 for (part, j) in StreetWalk.joints.enumerated() { world[j] = b.turns[part] }
                 // The recordings have two joints where the back of the figures has three.
@@ -405,8 +416,8 @@ public final class PersonActor {
         /// `share` 1 begins with this stride; less brings it over what is there already.
         func add(_ stride: Stride, _ share: Double) {
             let walking = w > 0.999 ? share : w < 0.001 ? 0 : share * w
-            if w <= 0.999 { take(walks.library.waiting(stride.manner.waiting, at: body.time * 0.93), share >= 1 ? 1 : 1 - (1 - share) / (1 - walking)) }
-            if walking > 0 { take(stride.pose(), walking) }
+            if w <= 0.999 { take(walks.fit.body(walks.library.waiting(stride.manner.waiting, at: body.time * 0.93)), share >= 1 ? 1 : 1 - (1 - share) / (1 - walking)) }
+            if walking > 0 { take(g.near?.body ?? walks.fit.body(stride.pose()), walking) }
         }
         if let former = g.former, g.rest > 0 {
             add(former, 1)
@@ -453,8 +464,18 @@ public final class PersonActor {
     /// Holds the ball of a foot where it came down until the foot rolls off, and bends the leg to it. What the recording and the way of the body differ by would slide.
     private func plant(_ i: Int, _ j: Int, _ g: StreetWalk, _ dt: Double, isBent: Bool) {
         let hip = skeleton.hips + turn(local[0], figure.offsets[j]), thigh = multiply(local[0], local[j]), shin = multiply(thigh, local[j + 1]), foot = multiply(shin, local[j + 2])
-        let a = turn(thigh, figure.offsets[j + 1]), b = turn(shin, figure.offsets[j + 2]), ankle = hip + a + b, ball = ankle + turn(foot, figure.offsets[j + 3])
-        let at = root.point(Float3(Float(ball.x), Float(ball.y), Float(ball.z))), here = Vec2(Double(at.x), Double(at.z))
+        let a = turn(thigh, figure.offsets[j + 1]), b = turn(shin, figure.offsets[j + 2]), ankle = hip + a + b, near = g.near?.leads == true && g.weight > 0.6 ? g.near : nil, sole = near?.soles[i]
+        var held = ankle + turn(foot, figure.offsets[j + 3])
+        // The recordings tell which part of the sole carries. He rolls from the heel over the ball to the tip, and none of them slides.
+        if let near, let sole {
+            held = sole.pivot == 0 ? ankle + turn(foot, near.heel) : held + turn(multiply(foot, local[j + 3]), sole.pivot == 1 ? near.ball[i] : near.tip[i])
+        }
+        let at = root.point(Float3(Float(held.x), Float(held.y), Float(held.z))), here = Vec2(Double(at.x), Double(at.z)), pivot = sole?.pivot ?? 3
+        if grips[i].pivot != pivot {
+            // Where the next part is now, it stays.
+            if grips[i].anchor != nil { grips[i].anchor = Vec2(here.x + grips[i].off.x, here.z + grips[i].off.z) }
+            grips[i].pivot = pivot
+        }
         let phase = g.stride.phase - (i == 0 ? 0 : g.stride.other), p = phase - floor(phase)
         if dt <= 0 { grips[i] = Grip() }
         let stands = g.weight <= 0.6 && !isBent && dt > 0
@@ -464,7 +485,7 @@ public final class PersonActor {
         }
         if stands {
             stand(i, here, dt)
-        } else if g.weight > 0.6, !isBent, p > 0.07, p < 0.55 {
+        } else if g.weight > 0.6, !isBent, sole?.isDown ?? (p > 0.07 && p < 0.55) {
             let anchor = grips[i].anchor ?? Vec2(here.x + grips[i].off.x, here.z + grips[i].off.z), off = Vec2(anchor.x - here.x, anchor.z - here.z)
             // Pushed or put somewhere else: he takes a new hold.
             if hypot(off.x, off.z) < 0.13 { (grips[i].anchor, grips[i].off) = (anchor, off) } else { grips[i].anchor = nil }
@@ -702,7 +723,7 @@ public final class PersonActor {
         let rig = figure.spec.rig, h = rig.height
         let close = portrait && distance < (level == 0 ? 5.4 : 4.7)
         let next = close ? 0 : p.isNear ? 1 : distance < 17 ? 2 : 3
-        let changed = next != level || level < 0
+        let changed = next != level || level < 0, isNew = level < 0
         level = next
         let scale = p.height / h
         let lean = p.slant.side == 0 && p.slant.end == 0 ? still : multiply(about(x: atan(p.slant.end)), about(z: atan(p.slant.side)))
@@ -726,9 +747,11 @@ public final class PersonActor {
             body.move = 0
             firm = s.pose.holds * (1 - smoothstep(move, 0.06, 0.42))
             var g = gait ?? StreetWalk(p.manner, seed: p.phase * 0.37)
+            gait = nil
             g.become(p.manner)
             if p.speed > 0.02 {
-                g.update(passed, at: p.at, heading: p.heading, leg: walks.fit.leg * scale, in: walks.library)
+                g.update(passed, at: p.at, heading: p.heading, leg: walks.fit.leg * scale, in: walks.library,
+                         own: walks.fit, isClose: g.isClose(distance, p.isNear), isLoaded: p.load, wide: p.build, tempo: tempo)
             } else {
                 // In a boat or on a mat that others carry he is moved without a step.
                 shiftGrips(g.shift(passed, to: p.at, heading: p.heading))
@@ -742,7 +765,7 @@ public final class PersonActor {
                 scene.pose.back *= 1 - 0.7 * goes
                 scene.pose.neck *= 1 - 0.7 * goes
             }
-            recorded(g, walks, body, reaction: nil, scene: scene, own: firm, dt: changed ? 0 : passed)
+            recorded(g, walks, body, reaction: nil, scene: scene, own: firm, dt: isNew ? 0 : passed)
         } else {
             skeleton.pose(rig, body)
             skeleton.act(rig, s.pose, still: firm)

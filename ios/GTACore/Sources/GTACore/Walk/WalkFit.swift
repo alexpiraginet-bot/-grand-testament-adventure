@@ -12,6 +12,8 @@ public struct WalkFit: Sendable {
     /// The ankle over the ground, and hip to ankle.
     let ankle: Double
     public let leg: Double
+    /// From the ankle to the joint of the toes, at rest.
+    let ball: [SIMD3<Double>]
 
     /// Places and turns for one moment, against the way that is walked and the ground under it.
     public struct Body {
@@ -47,6 +49,7 @@ public struct WalkFit: Sendable {
         side = [at(.leftThigh) - at(.hips), at(.rightThigh) - at(.hips)]
         seat = (side[0] + side[1]) / 2
         ankle = (at(.leftFoot).y + at(.rightFoot).y) / 2
+        ball = [at(.leftToes) - at(.leftFoot), at(.rightToes) - at(.rightFoot)]
         leg = (length(thigh[0]) + length(thigh[1]) + length(shin[0]) + length(shin[1])) / 2
     }
 
@@ -78,6 +81,16 @@ public struct WalkFit: Sendable {
             reach(&body.turns, i, from: pelvis + turned(body.turns[0], side[i]), to: goal)
         }
         body.pelvis = pelvis
+    }
+
+    /// The same with other turns at rest for each part, steps that are `long` times as long, and the legs not yet put to the ankles.
+    func put(_ pose: WalkPose, _ held: [SIMD4<Double>], long: Double, into m: inout WalkMoment) {
+        for j in pose.turns.indices { m.body.turns[j] = WalkPose.above[j] < 0 ? pose.turns[j] : times(m.body.turns[WalkPose.above[j]], pose.turns[j]) }
+        for j in pose.turns.indices { m.body.turns[j] = times(m.body.turns[j], held[j]) }
+        let source = WalkPose.ankle / WalkPose.leg
+        func place(_ p: SIMD3<Double>, _ stretch: Double) -> SIMD3<Double> { SIMD3(p.x * leg, ankle + (p.y - source) * leg, p.z * leg * stretch) }
+        m.body.pelvis = place(pose.hips, 1) - turned(m.body.turns[0], seat)
+        (m.feet[0], m.feet[1]) = (place(pose.left, long), place(pose.right, long))
     }
 
     /// Bends one leg so that its ankle comes to `goal`, with the knee on the side where it is.

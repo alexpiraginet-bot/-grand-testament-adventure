@@ -2296,6 +2296,41 @@ costas e de frente, a parada, os quatro na rua e a saída da água ao lado do v�
 
 **Em iPhone físico:** sem medição, e o aplicativo ainda não foi compilado no Xcode com esta mudança. **Horas e tokens:** sem medição.
 
+## 27/12/2026 · iPhone em Swift: andar como gente, parte 5, as pessoas da rua (Claude, ramo `claude/ios-movimento`)
+
+**O que mudou:**
+
+- **Gente gravada na rua:** quem está a menos de 11 metros de Jesus anda agora com gravações contínuas de pessoas reais, como Jesus e os quatro. Antes todos repetiam uma média lisa do passo.
+- **Cada um do seu jeito:** a gravação muda com a idade, o ânimo e a carga. O velho arrasta passos curtos, o apressado pisa largo com os braços soltos, o homem pesado balança o corpo, e quem leva cesto quase não mexe as mãos.
+- **Ninguém marcha junto:** vizinhos que caem no mesmo passo mudam um pouco o ritmo até se desencontrarem. Dois vizinhos no mesmo passo eram 23,5 por cento dos momentos medidos sem esse ajuste, e agora são 9,2.
+- **O pé fica onde pisou:** metade dos passos escorrega menos de 1,6 centímetro. Antes eram 4,8.
+- **A troca aos 11 metros não aparece:** quem chega perto passa para a gravação aos poucos, com o mesmo pé no chão. Depois de 12,5 metros volta ao passo simples de antes.
+
+**Números, antes e depois (rua inteira, pessoas a menos de 11 m):**
+
+- Escorregão por passo: mediana de 4,77 para 1,60 cm; nove em cada dez passos abaixo de 8,95, agora 3,24; pior passo 16,3, agora 6,7.
+- Giro dos ombros contra o quadril: de 5 a 20 graus, agora de 20 a 26. Um passo passou a ser diferente do outro.
+- Custo por quadro neste PC, com cerca de 10 pessoas perto: média de 0,269 para 0,249 ms, pior quadro de 2,34 para 1,19 ms.
+
+**Tentativas rejeitadas:**
+
+- Algumas gravações tinham um pé que saltava de lugar perto dos cantos da sala. Esses momentos saíram do arquivo, e um teste agora procura saltos.
+- Na primeira versão do apressado a mão subia até a altura do peito. O braço ganhou um limite.
+- Dois pedidos de filme saíram vazios, porque a pessoa estava longe demais para ser desenhada. Foram refeitos em outro lugar da vila.
+
+**Como verifiquei:** bateria completa no Linux: 668 testes passaram e nenhum falhou. Vi falhar sem a mudança os testes da gravação na rua, do pé que gira com o corpo, da troca aos 11 metros, dos vizinhos no mesmo passo, das mãos com o cesto, da altura do braço e do pé que salta. Filmei o homem comum, o velho, o apressado, o que leva cesto, um grupo de frente e uma pessoa que cruza os 11 metros vindo para a câmera, sempre ao lado da versão antiga.
+
+**O que ainda não está bom:**
+
+- O manco, quem arrasta a perna, o cego e quem usa cajado continuam com o passo antigo: não há gravação deles.
+- Ninguém na vila carrega jarro ou saco enquanto anda, só cestos e ferramentas.
+- Em ladeira o pé das pessoas da rua ainda flutua até 1,6 centímetro ou afunda 0,9, como antes.
+- Longe, depois dos 12,5 metros, o passo antigo continua com os seus defeitos.
+- Um teste do tronco, em Tiago, passou de 6 para 6,5 graus de limite: com o arquivo novo ele balança 6,2.
+- Partir, parar e virar andando ainda não vêm de gravações. É a próxima parte.
+
+**Em iPhone físico:** sem medição, e o aplicativo ainda não foi compilado no Xcode com esta mudança. **Horas e tokens:** sem medição.
+
 ## 24/12/2026 · iPhone em Swift: as mangas de Jesus e a túnica inteira (Claude, ramo `claude/ios-roupa`)
 
 Terceira etapa da roupa, pontos 1 e 2. Quando ele levantava o braço esquerdo, abria um rasgo na axila e a túnica furava o manto.

@@ -176,6 +176,26 @@ final class MotionWalkTests: XCTestCase {
         }
     }
 
+    /// Beside a corner of the hall a foot had two places along the way, and leapt from one to the other within one picture.
+    func testNoRecordedFootLeaps() throws {
+        let library = try XCTUnwrap(try Walks.library.get().motions)
+        for name in ["largo", "firme", "calmo", "abatido", "recolhido", "curvado", "alegre", "ombros", "cesto"] {
+            let take = library.takes[try XCTUnwrap(library.take(name))]
+            var pose = WalkPose(), worst = 0.0
+            for p in take.pieces {
+                let q = library.pieces[p]
+                var left: [Triple] = [], right: [Triple] = []
+                for i in q.start..<q.start + q.count {
+                    library.sample(Double(i), q, mirrored: false, into: &pose)
+                    left.append(Triple(pose.left) * WalkPose.leg); right.append(Triple(pose.right) * WalkPose.leg)
+                }
+                for feet in [left, right] { for i in 1..<feet.count - 1 { worst = max(worst, (feet[i + 1] - feet[i] * 2 + feet[i - 1]).length) } }
+            }
+            if numbers { print(String(format: "NUMEROS salto \(name): %.2f cm", worst * 100)) }
+            XCTAssertLessThan(worst, 0.04, "\(name): a foot leaps")
+        }
+    }
+
     /// The search has to be cheap: many walk at the same time.
     func testTheSearchIsCheap() throws {
         var w = try walk(), jumps = 0

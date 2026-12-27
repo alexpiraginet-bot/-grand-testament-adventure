@@ -103,6 +103,7 @@ public final class Townspeople {
         let wanted = Set(crowd.near.map(\.id))
         for id in active.keys where !wanted.contains(id) { active[id] = nil }
         drawn.removeAll(keepingCapacity: true)
+        keepOutOfStep()
         for r in crowd.near {
             var e = active[r.id] ?? Entry(actor: PersonActor(figure(r)))
             // People within 8 m are always drawn: nobody may become an invisible obstacle.
@@ -121,6 +122,32 @@ public final class Townspeople {
         }
         return drawn
     }
+
+    /// Whether recordings lead the steps of this one.
+    func isLed(_ id: Int) -> Bool { active[id]?.actor.isLed ?? false }
+    /// 0…1 from one foot that comes down to the next one, while recordings lead his steps.
+    func beat(_ id: Int) -> Double? { active[id]?.actor.beat }
+
+    /// Two who walk near each other never put their feet down together: each hurries or lingers a little until the steps of one fall between those of the other.
+    private func keepOutOfStep() {
+        beats.removeAll(keepingCapacity: true)
+        for r in crowd.near {
+            guard let actor = active[r.id]?.actor else { continue }
+            actor.tempo = 1
+            if let beat = actor.beat { beats.append((actor, r.pos, beat)) }
+        }
+        for i in beats.indices {
+            for k in beats.indices.dropFirst(i + 1) {
+                let far = squared(beats[i].at, beats[k].at)
+                guard far < 8 * 8 else { continue }
+                // Those who come towards each other pass within some seconds: it begins before they meet.
+                let apart = beats[k].beat - beats[i].beat, push = 0.1 * min(1, 9 / far) * clamp(2.5 * cos(.pi * (apart - apart.rounded(.down))), -1, 1)
+                beats[k].actor.tempo = clamp(beats[k].actor.tempo + push, 0.9, 1.1)
+                beats[i].actor.tempo = clamp(beats[i].actor.tempo - push, 0.9, 1.1)
+            }
+        }
+    }
+    private var beats: [(actor: PersonActor, at: Vec2, beat: Double)] = []
 
     /// 31 skinning matrices in the space of the mesh: world = root × Σ weight × joints[joint] × vertex.
     public func joints(of id: Int) -> [Mat4] { active[id]?.actor.joints ?? [] }
