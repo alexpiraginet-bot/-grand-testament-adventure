@@ -2379,3 +2379,7 @@ O PC reiniciou no dia 24, por volta das 18h07, e parou três frentes no meio. Na
 **Tentativas que falharam:** três enquadramentos do vento mostravam gente, barco ou relva, e a primeira medida misturava pessoas andando com plantas; foram descartados.
 
 **Limites:** esta versão ainda não foi compilada no Xcode. O jogo nunca rodou num iPhone. O manto de Jesus ainda é claro demais ao sol: 33% do brilho do linho ao lado, contra 8% a 14% no vídeo. Horas e tokens: sem medição.
+
+### 27/12/2026 · A ficha do jogo na Apple
+
+Com o sim de Alex, o identificador `app.grandtestament.adventure` foi registrado na conta de desenvolvedor dele e a ficha "Grand Testament Adventure" foi criada no App Store Connect: iOS, português do Brasil, SKU `grand-testament-adventure`, acesso só para ele e os administradores da conta. Estado visto na tela: "iOS 1.0 Preparar para envio". Nenhum app foi enviado. O commit escolhido para o primeiro envio é `0d97fac`. Faltam os modelos privados no Mac, a assinatura e o envio.
