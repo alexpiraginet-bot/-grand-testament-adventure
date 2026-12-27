@@ -307,8 +307,8 @@ extension GameSimulation {
         pin = nil
         ride?.secure()
         let place = save.current.flatMap { $0.episode == world.episode.id && canStand($0.pos) ? $0 : nil }
-        let start = WorldMeta.point(world.terrain.meta.points.start), beach = WorldMeta.point(world.terrain.meta.points.beach)
-        put(at: place?.pos ?? start, heading: place?.heading ?? heading(from: start, to: beach))
+        let start = WorldMeta.point(world.terrain.meta.points.start)
+        put(at: place?.pos ?? start, heading: place?.heading ?? Self.firstLook(world, from: start))
         if missions.phase == .intro { _ = missions.start() }
         calling?.regroup()
     }

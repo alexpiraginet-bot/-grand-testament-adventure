@@ -2528,3 +2528,23 @@ Com o sim de Alex, o identificador `app.grandtestament.adventure` foi registrado
 **Tentativas que falharam:** a primeira forma do desvio agia depois de 0,18 s e brigava com quem já estava virando. No teste que volta de longe na missão de Levi, ela o deixou 21 vezes no mesmo canto, e a volta foi de 315 s para 478 s. Limitar a duas tentativas por lugar piorou, com 685 s numa partida. Na forma final, cinco partidas levaram de 253 a 382 s; sem o desvio, de 282 a 315 s. O desvio não encurta esse caminho: serve a quem empurra reto.
 
 **Limites:** nada disto foi compilado no Xcode ainda, e as telas novas de Ajustes só foram conferidas por tipos, não vistas. O script de envio com `--loja` teve só a sintaxe conferida. Horas e tokens: sem medição.
+
+### 27/12/2026 · Correção: o começo ainda travava em "Começar do zero"
+
+**A entrada anterior dizia que o começo estava corrigido, e não estava por inteiro.** O primeiro olhar só tinha mudado ao abrir o jogo. "Começar do zero" e a volta à missão ainda usavam a linha reta até a praia, e o teste não passava por eles. A sessão do Mac achou o erro no simulador, no commit `2cdc8f3`: segurando para a frente, ele parava a 287 m do alvo, no vão entre o tronco de uma árvore e a parede de uma casa, e a câmera mostrava só pedra por vários segundos.
+
+**Refeito aqui:** varrendo 45 chegadas com o dedo um pouco para os lados, várias terminavam em (-11,03, 48,02), paradas por 25 s ou mais. O toque do Mac caía nesse caso porque o dedo pousava cerca de 9 pontos à direita do centro.
+
+**O que mudou:**
+
+- **Uma regra só para o primeiro olhar:** abrir o jogo, começar do zero e voltar à missão usam a mesma função.
+- **Desvio mais longo:** quem empurra reto e está parado contorna o que tiver até 1,95 m de lado. Eram 1,15 m, menos que a parede desse vão.
+- **Câmera entre duas paredes:** com parede nas costas e outra a menos de 3 m à frente, a câmera vai para o lado onde há espaço, e ele continua na imagem. O analógico acompanha a imagem. Com a rua aberta à frente, a câmera só se desloca pouco.
+- **Tela inicial com jogo salvo num canto:** a câmera dava a volta por dentro do corpo dele, a 9 cm da cabeça. Agora balança só no arco em que há espaço, sempre a mais de 1,35 m. Na rua aberta continua dando a volta.
+- **Teste de toque:** aceita "Continuar" e "Explorar a região", que aparecem quando há jogo salvo.
+
+**Como verifiquei:** suíte inteira com 674 testes aprovados e nenhuma falha, e tipos conferidos nas três versões do app. São 6 os testes do começo. Cinco deles foram vistos falhando sem as correções e passam com elas; o sexto, da parede nas costas, já existia e continua passando. Fotos na prévia deste PC de "Começar do zero" e de cinco lugares apertados.
+
+**Tentativa que falhou:** a primeira câmera subia e olhava para baixo, ou ia para o lado com o mesmo peso. Girando em volta dele no vão, ele ainda sumia em 92 de 180 quadros. Medir o espaço real em cada direção mostrou que subir quase nunca ajuda ali. O teste da tela inicial também nasceu errado: um parâmetro sem nome trocou o passo de tempo por "empurrar para a frente", e os 54 s viravam 9 s.
+
+**Limites:** ainda não compilado no Xcode. Empurrando sempre reto, sem virar, ele ainda para em paredes compridas de casas mais adiante na rua. O galho grosso da árvore do vão pode cobrir a cabeça dele. Os dois textos da pasta privada (`LEIA-ME.md` e `.gitignore`) continuam indo dentro do app; não mudam nada no jogo. Horas e tokens: sem medição.

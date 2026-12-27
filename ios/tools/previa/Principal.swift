@@ -16,6 +16,7 @@ import SwiftUI
         /// Stick to the right and forward, and how far the camera turns in all, in points.
         var andar: [Double]?
         var olhar: [Double]?
+        var zero: Bool?
         /// More pictures with this many seconds between them.
         var quadros: Int?
         var intervalo: Double?
@@ -89,6 +90,8 @@ import SwiftUI
         soft_bias(Float(supersample).logarithm)
         let renderer: AnyObject = try model.temple != nil ? model.temple!.renderer(in: view) : model.renderer(in: view)
         if model.stage == .start { model.begin() }
+        // "zero" begins again, as the second button of the first page does.
+        if shot.zero == true { model.startOver() }
         if shot.peso == false { model.game?.hasWeight = false }
         var filmed = 0.0, pressed = -1, seeks = false
         if let marks = shot.camera, let world = model.game?.world {
