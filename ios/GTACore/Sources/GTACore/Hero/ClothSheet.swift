@@ -111,8 +111,8 @@ final class ClothSheet {
         var apron = Wool.loss
         /// How far that end may stand off the skirt before the cloth clings to it again. Without this it swings out beside him, and one sees it from behind.
         var cling = Double.infinity
-        /// Metres that a joint of the mantle may lie above the skirt. Folds that are in the mesh go down as far as that between two joints.
-        var lie = 0.03
+        /// Metres that a joint of the mantle may lie above the skirt. Folds that are in the mesh go down as far as that between two joints. `close` is the same for the end in front, which one sees beside him from behind as soon as it stands off.
+        var lie = 0.03, close = 0.03
         /// Metres that a place of the skirt may lie above the one it hangs from, seen along the leg under it. A crease does. Farther up the robe turns over: in a vault all of it stood round his belt, inside out.
         var turn = Double.infinity
         /// How hard the wind of his own way presses the cloth on him.
@@ -126,7 +126,7 @@ final class ClothSheet {
         var held = Wool.flute, slip = Wool.grip
         static let wool = Weave()
         /// It folds easily down its length, so that it lies on the thigh and falls from the knee, and it clings to the heel a little before it falls. A variable only for the film of the workshop, which tries others.
-        static nonisolated(unsafe) var linen = Weave(pleatTop: 0.3, pleat: 0, open: 4, fold: 0.015, squeeze: 1e-2, shear: 0.01, flute: 0.07, crimp: 0.3, loss: 4, own: 1.1, grip: 0.5, late: 1, deep: 0, ripple: 0, belly: 4, heel: 4, toe: 1, astride: 0.6, limp: 40, sail: 0.3, sleeve: 0.040, apron: 9, cling: 0.045, lie: 0.09, turn: 0.04, windward: 1, broad: 2, yields: 0.15, held: 0.007, slip: 0.05)
+        static nonisolated(unsafe) var linen = Weave(pleatTop: 0.3, pleat: 0, open: 4, fold: 0.015, squeeze: 1e-2, shear: 0.01, flute: 0.07, crimp: 0.3, loss: 4, own: 1.1, grip: 0.5, late: 1, deep: 0, ripple: 0, belly: 4, heel: 4, toe: 1, astride: 0.6, limp: 40, sail: 0.3, sleeve: 0.040, apron: 15, cling: 0.045, lie: 0.09, close: 0.05, turn: 0.04, windward: 1, broad: 2, yields: 0.3, held: 0.007, slip: 0.2)
     }
     /// Of twenty pleats, those that stand out, and how deep the fold after each is cut. Not even: no two folds of a robe are.
     private static let crests = [0, 4, 9, 13, 16, 20], folded = [1.0, 0.8, 1.1, 0.75, 0.9]
@@ -389,7 +389,7 @@ final class ClothSheet {
             var normal = Triple()
             // The end in front of his thigh keeps off it: his knee comes up under it with every step.
             let row = weave.heel >= 0 && i >= apron ? (i - apron) / made[2].columns : 0
-            lie[i] = min(weave.lie, max(row > 0 ? min(0.024, 0.014 + 0.005 * Double(row - 1)) : 0.006, gap(i, &normal)))
+            lie[i] = min(i < apron ? weave.lie : weave.close, max(row > 0 ? min(0.024, 0.014 + 0.005 * Double(row - 1)) : 0.006, gap(i, &normal)))
         }
     }
 
