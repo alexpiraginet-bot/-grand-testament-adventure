@@ -238,7 +238,7 @@ public final class GameSimulation {
     /// The push of a person he brushed in this frame, to the right of the picture when positive.
     public internal(set) var brushed = 0.0
     /// Seconds that he has walked against something without getting on.
-    var pressing = 0.0
+    var pressing = 0.0, leaning = 0.0, shoving = 0.0
     /// Short editorial message, such as asking for room for the door.
     public var notice: String { life.notice }
     /// The same button could also do something else here.

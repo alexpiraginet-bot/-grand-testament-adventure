@@ -61,6 +61,9 @@ public final class StreetCrowd {
     private(set) lazy var keepers = Dictionary(people.prefix(residents).compactMap { r in r.station.map { ($0.id, r.id) } }) { a, _ in a }
     var villagers: Int { residents }
     private var last = Vec2(.infinity, .infinity)
+    /// Who turns his shoulder to him in a narrow gap, and for how long still.
+    private var squeezed: Resident? { get { contact.squeezed } set { contact.squeezed = newValue } }
+    private var squeezing = 0.0
     private var neighbours: [Resident] = [], ranked: [Resident] = []
     private var distances: [Double]
 
@@ -120,6 +123,8 @@ public final class StreetCrowd {
         }
         let step = dt.isFinite ? max(0, min(dt, 0.105)) : 0
         contact.tick(player, step)
+        squeezing = max(0, squeezing - step)
+        if squeezing == 0 { squeezed = nil }
         let guided = guide.actor
         guide.tick(player, step, others: companions, inLane: inLane)
         if let travellers {
@@ -172,10 +177,18 @@ public final class StreetCrowd {
     /// The hero's intended step, bent around the shoulders in the way.
     public func pass(_ p: Vec2, dx: Double, dz: Double) -> Vec2 { contact.pass(p, dx, dz) }
 
+    /// Whoever stands in a gap so narrow that neither can step aside: they turn their shoulders, and he passes.
+    func squeeze(_ p: Vec2, _ dx: Double, _ dz: Double) {
+        let reach = residentRadius + heroRadius + 0.12
+        squeezed = near.filter { distance($0.pos, p) < reach && ($0.pos.x - p.x) * dx + ($0.pos.z - p.z) * dz > 0 }.min { distance($0.pos, p) < distance($1.pos, p) }
+        squeezing = squeezed == nil ? 0 : 1.6
+    }
+
     /// Whether somebody stands at (x, z). Moving away from them is always allowed.
     public func blocks(_ x: Double, _ z: Double, from p: Vec2) -> Bool {
         let q = Vec2(x, z), radius = residentRadius + heroRadius
         return near.contains {
+            if $0 === squeezed { return false }
             let d = squared($0.pos, q)
             return d < radius * radius && d < squared($0.pos, p)
         }

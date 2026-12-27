@@ -53,16 +53,20 @@ extension GameSimulation {
         let follow = ride.map { $0.isActive && !$0.isCrossing ? $0.seat.y + 0.36 * (motion.y - $0.seat.y) : motion.followY } ?? motion.followY
         var turn = yaw
         let head = Point3(x: hero.pos.x, y: max(0.54, follow + 1.55 + lift - rest.cameraDrop - (bed?.cameraDrop ?? 0) - drop), z: hero.pos.z)
-        /// Where the eye would be that much aside, as far as nothing stands in between.
-        func reach(_ aside: Double) -> Point3 {
-            let turn = turn + aside
+        // Under a low awning his head touches the cloth, and from there no way would be free: the arm begins at his shoulders.
+        var root = head
+        while root.y > head.y - 0.55, physics.cameraIsShut(root, radius: 0.165) { root.y -= 0.11 }
+        if root.y <= head.y - 0.55 { root = head }
+        /// Where the eye would be that much aside and lower, as far as nothing stands in between.
+        func reach(_ aside: Double, _ dip: Double = 0, firm: Bool = false) -> Point3 {
+            let turn = turn + aside, angle = angle - dip
             var eye = Point3(x: head.x - sin(turn) * cos(angle) * range, y: head.y + sin(angle) * range,
                              z: head.z + cos(turn) * cos(angle) * range)
             eye.y = max(eye.y, max(world.floor(eye.x, eye.z), 0) + 0.4)
-            let hit = min(physics.cameraRay(head, eye, radius: 0.16), handwork?.bench.ray(head, eye, 0.16) ?? 1, region?.yards?.ray(head, eye) ?? 1)
+            let hit = min(physics.armRay(root, eye, radius: 0.16, firm: firm), handwork?.bench.ray(root, eye, 0.16) ?? 1, region?.yards?.ray(root, eye) ?? 1)
             guard hit < 1 else { return eye }
-            let length = (eye - head).size, u = max(0.095, hit * length - 0.055) / max(length, 0.001)
-            return head.toward(eye, u)
+            let length = (eye - root).size, u = max(0.095, hit * length - 0.055) / max(length, 0.001)
+            return root.toward(eye, u)
         }
         if missions.phase == .intro {
             // Behind the first page the camera goes round him. Where a wall is in the way it swings to and fro in the widest gap.
@@ -74,16 +78,20 @@ extension GameSimulation {
         }
         let since = time - boomedAt, isNew = missions.phase == .intro || since < 0 || since > 0.5
         if missions.phase == .intro || afloat > 0.05 || trip?.isActive == true || rest.isActive { detour.reset() } else {
-            detour.update(isNew ? 0 : since, snaps: isNew, isTurning: lookIdle < 0.25, isMoving: hypot(motion.vx, motion.vz) > 0.6, arm: { (reach($0) - head).size }) {
+            detour.update(isNew ? 0 : since, snaps: isNew, isTurning: lookIdle < 0.25, isMoving: hypot(motion.vx, motion.vz) > 0.6, low: angle + 0.08, arm: { (reach($0, $1) - head).size }) {
                 let far = Point3(x: head.x + sin(turn) * 5, y: head.y - 0.5, z: head.z - cos(turn) * 5)
                 return physics.cameraRay(head, far, radius: 0.1) * 5
             }
         }
-        var eye = reach(detour.aside.x)
+        var eye = reach(detour.aside.x, detour.dip.x), free = (eye - head).size, allowed = free
+        if !isNew, free < boom.x {
+            // Behind a trunk or the edge of an awning the arm is not cut off at once. Before it is short, the eye is under the cloth or beside the trunk.
+            let past = reach(detour.aside.x, detour.dip.x, firm: true), long = (past - head).size
+            if long > free { (eye, free, allowed) = (past, long, max(free, min(long, boom.x * exp(-7 * since)))) }
+        }
         turn += detour.aside.x
-        let free = (eye - head).size
         boomedAt = time
-        if isNew { boom = Spring1(x: free) } else { boom.boom(allowed: free, omega: CamSpring.outward, dt: since) }
+        if isNew { boom = Spring1(x: free) } else { boom.boom(allowed: allowed, omega: CamSpring.outward, dt: since) }
         if boom.x < free { eye = head.toward(eye, boom.x / free) }
         orbitEye = eye
         // Sitting, the face stays above the buttons. Near a wall the arm of the camera is short, and so is the correction.

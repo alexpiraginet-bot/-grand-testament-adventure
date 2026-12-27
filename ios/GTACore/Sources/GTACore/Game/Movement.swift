@@ -108,23 +108,60 @@ extension GameSimulation {
         guard motion.standing, !motion.wet, !motion.climbing, hasFreeHands, !isAboveStreet, !drive.jump, !rest.isActive else { rounding.reset(); return }
         let physics = world.physics, y = motion.y, home = physics.home(at: hero.pos)?.id
         let edge: (Double, Double) -> Bool = { [world] in !world.terrain.inside($0, $1, margin: Self.margin) || physics.home(at: Vec2($0, $1))?.id != home }
+        // A basket in the gap is no reason to stand before the stall: his legs push it out of the way.
+        let shoved = physics.shoves
+        physics.shoves = true
+        defer { physics.shoves = shoved }
         if let way = rounding.steer(Vec2(drive.x, drive.z), went: pace * dt, dt, from: hero.pos, walk: { p, v, far in
             physics.moveBody(p, dx: v.x * far, dz: v.z * far, feetY: y, grounded: true, other: edge)
         }) { (drive.x, drive.z) = (way.x, way.z) }
     }
 
-    /// Nobody holds him between a wall and a shoulder: whoever stands there gives way.
+    /// A basket or a tray lies against his legs.
+    private var isAmongBaskets: Bool {
+        let p = hero.pos, y = motion.y
+        return world.physics.solids(at: p.x, p.z).contains { $0.isLight && $0.top > y + looseStep && $0.bottom < y + bodyHeight && contact(p.x, p.z, $0, bodyRadius + 0.03) != nil }
+    }
+
+    /// Behind the baskets there is room for him. Between a stall and a wall he would only come to stand in them.
+    private func leadsOn(_ way: Vec2) -> Bool {
+        let physics = world.physics, was = physics.shoves
+        physics.shoves = true
+        defer { physics.shoves = was }
+        var p = hero.pos
+        for _ in 0..<6 { p = physics.moveBody(p, dx: way.x * 0.2, dz: way.z * 0.2, feetY: motion.y, grounded: true) }
+        return (p.x - hero.pos.x) * way.x + (p.z - hero.pos.z) * way.z > 0.85
+    }
+
+    /// Nobody holds him between a wall and a shoulder: whoever stands there gives way. Nor does a tray that came to lie in a corner: held, he has
+    /// no speed left for `touch`, so he leans on it, harder every time, and on light things his legs go on.
     private func press(_ dt: Double, _ drive: Drive, from p: Vec2) {
         let wish = hypot(drive.x, drive.z)
-        guard wish > 0.35, motion.standing, !motion.wet, hasFreeHands, !isAboveStreet, distance(p, hero.pos) < 0.5 * dt, let crowd = people?.crowd else {
-            pressing = 0
+        if shoving > 0 {
+            shoving -= dt
+            if shoving <= 0 { shoving = wish > 0.35 && isAmongBaskets && leadsOn(Vec2(drive.x / wish, drive.z / wish)) ? 0.1 : 0 }
+            world.physics.shoves = shoving > 0
+        }
+        guard wish > 0.35, motion.standing, !motion.wet, hasFreeHands, !isAboveStreet, distance(p, hero.pos) < 0.5 * dt else {
+            (pressing, leaning) = (0, 0)
             return
         }
         pressing += dt
+        if shoving == 0, pressing > 0.13, isAmongBaskets, leadsOn(Vec2(drive.x / wish, drive.z / wish)) {
+            shoving = 0.6
+            world.physics.shoves = true
+            objects?.touch(hero.pos, feet: motion.y, vx: drive.x / wish * 2, vz: drive.z / wish * 2)
+        }
         if pressing < 0.4 { return }
         pressing = 0
+        leaning = min(3.6, leaning + 1.2)
+        objects?.touch(hero.pos, feet: motion.y, vx: drive.x / wish * leaning, vz: drive.z / wish * leaning)
+        if leaning >= 3.6 { animals?.space.stepOver(hero.pos, drive.x / wish, drive.z / wish) }
+        guard let crowd = people?.crowd else { return }
         if stage?.press(hero.pos, Vec2(drive.x / wish, drive.z / wish)) == true { return }
         if let bump = crowd.press(hero.pos, drive.x / wish, drive.z / wish, height: motion.y) { meet(bump) }
+        // Nobody can step aside in a gap between two stalls. After three tries they turn their shoulders and he passes.
+        if leaning >= 3.6 { crowd.squeeze(hero.pos, drive.x / wish, drive.z / wish) }
     }
 
     /// Behind the neighbour who shows him the way the camera turns by itself.

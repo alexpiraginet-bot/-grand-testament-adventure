@@ -2451,3 +2451,28 @@ Com o sim de Alex, o identificador `app.grandtestament.adventure` foi registrado
 **Tentativa que falhou:** deixar a câmera se desviar também com ele andando. O analógico segue a imagem, e num dos casos ela girou 10 rad em 14 s.
 
 **Limites:** ainda não compilado no Xcode. Objetos na frente da câmera (degrau, tronco, jarro) podem cobrir parte da tela. Horas e tokens: sem medição.
+
+### 27/12/2026 · Jogadores automáticos, e a queda ao cumprimentar um vizinho
+
+**O pedido de Alex:** usar os `mobile-agent-testers` nos emuladores para achar erros, "se não tiver uma ideia melhor". O repositório foi lido e não usado: ele foi feito para rodar nos computadores do GitHub, que Alex mandou parar, e o app precisa dos modelos privados, que nunca vão para lá.
+
+**No lugar dele:** jogadores automáticos que jogam a versão do iPhone por dentro do motor, neste PC. Não conhecem o jogo. Um só empurra o analógico, outro corre, outro aperta e pula o que aparecer, outro começa numa das cidades. A cada quadro o teste confere se ele está preso, dentro de algo sólido, abaixo do chão, fora da imagem, se saltou de lugar, se a câmera pulou ou entrou no chão, e se uma missão foi cumprida longe do lugar dela. O mesmo número de semente repete o mesmo jogador.
+
+**O que eles acharam e foi corrigido:**
+
+1. **O jogo fechava sozinho ao cumprimentar alguém na rua** que soubesse de um doente. Uma busca pedia a mesma resposta duas vezes, e a segunda vinha vazia. Valia também para o iPhone, inclusive no commit `bca9124`, que estava pronto para o TestFlight. A sessão do Mac foi avisada e segurou o envio. As outras sete buscas do mesmo tipo foram trocadas.
+2. **Ele entrava no alicerce das casas da encosta** e sumia da imagem. A parede só barrava quem estivesse a menos de 1,78 m abaixo do piso.
+3. **Uma bandeja de peixe prendia Jesus num canto para sempre.** Encostado, ele não tinha velocidade, e só velocidade movia objetos. Agora, insistindo, ele empurra com força crescente.
+4. **Correndo reto do começo, ele subia na banca da feira** usando os cestos como degraus. Coisa solta deixou de ser degrau.
+5. **A câmera saltava para dentro da cabeça dele** quando um poste fino ou a borda de um toldo passava atrás. Poste fino não a detém mais, e sob o toldo ela desce com ele.
+6. **Sob um toldo baixo ou num canto com porta aberta** a câmera ficava a 9 cm da cabeça em todas as direções.
+7. **Entre duas bancas, um vizinho sem para onde ir segurava Jesus.** Depois de três tentativas o vizinho vira o ombro e ele passa. O mesmo valeu para uma galinha num corredor entre dois muros: ele passa por cima dela. Jumento continua barrando.
+8. **Na missão de Levi, "Sentar-se à mesa" só aparecia na ponta leste do banco.** Quem chegava pelo oeste não alcançava o botão. Agora vale no banco inteiro.
+
+**O que mudou de lugar:** sem os cestos como degraus, a primeira correção o deixava parado diante deles. Agora ele os empurra com as pernas quando há caminho atrás. Medida: 17 rumos a partir do começo, 18 s só empurrando para a frente. Correndo, 53,3 m contra 52,4 m antes, preso 2,8 s contra 3,2 s, em cima de banca 0 vezes contra 4. Andando, 28,4 m contra 26,8 m.
+
+**O salto de 275 m para 514 m** que o Mac viu na tela não era salto de posição: por alguns segundos o título ainda mostra a missão cumprida, com o visto, e o número já é o da missão seguinte. É dedução da sessão do Mac, a partir de uma foto do mesmo estado em outra rodada.
+
+**Limites:** quando uma quina de casa passa entre ele e a câmera, ela ainda corta de uma vez: 6 casos em 320 minutos de jogo, na última caçada. Nela houve também 5 vezes em que ele ficou de 8 a 11 cm dentro de um cesto preso entre a banca e a parede, e 3 em que a câmera ficou sem espaço. Nenhuma queda e ninguém preso. Os jogadores automáticos não veem a imagem, só as medidas; defeito de desenho continua sendo trabalho de foto e de gente. Há também dois testes novos para o Mac, em `ios/UITests/AuditoriaTests.swift`: a auditoria de telas da Apple em todas as páginas, e alguém que toca ao acaso no app de verdade. Eles ainda não rodaram. Horas e tokens: sem medição.
+
+**Testes:** 685 aprovados em 130 classes, 0 falhas, sobre este código. As classes novas são `HearsayTests`, `SolidStreetTests` e `RoamingPlayersTests`; os testes das correções 1 a 5 foram vistos falhando sem elas. Os tipos do app conferem nas três versões (desenvolvimento, loja, TestFlight). O commit `bca9124` compilou no Mac com 0 erros e passou nos testes de tela, mas não foi enviado, por causa da queda.
