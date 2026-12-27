@@ -108,6 +108,19 @@ final class ClothStopTests: XCTestCase {
         }
     }
 
+    /// Over a wall his hips go up at 4 m/s and are at rest four frames later, seven times as fast as a man falls. The robe keeps only what a fall would leave it; a jump is a fall, and there it is not touched.
+    func testTheRobeIsNotThrownUpByHipsThatStopShort() {
+        func left(_ hips: [Double]) -> Double {
+            var way = Carriage(fall: 12), robe = 0.0
+            for (i, y) in hips.enumerated() { robe += way.step(Triple(0, y, -4), 1.0 / 60).y; if i == 0 { robe = y } }
+            return robe - hips.last!
+        }
+        XCTAssertEqual(left([4.2, 3.0, 1.5, 0.5, 0, 0, 0]), 4 * 12.0 / 60, accuracy: 1e-9)
+        let jump = (0..<30).map { 3 - 9.81 * Double($0) / 60 }
+        XCTAssertEqual(left(jump), jump[0] - jump.last!, accuracy: 1e-9)
+        XCTAssertEqual(left([0, 5, 5]), -5, accuracy: 1e-9)
+    }
+
     /// He turns a quarter in a third of a second at a walk. The front end of the mantle swings, and once it whipped up to the height of his hand and hung there like a ribbon.
     func testAQuarterTurnAtAWalkLeavesTheMantleHanging() throws {
         guard let data = try? Repo.data("ios/oficina-privada/novo/heroi-medio.glb") else { throw XCTSkip("no private model here") }

@@ -16,17 +16,19 @@ struct Carriage {
     static let late = 2.0
     /// Metres a second: how he goes, and how the cloth believes that he goes.
     private(set) var way = Triple(), felt = Triple()
-    private let most, over: Double
-    init(_ way: Triple = Triple(), push: Double = Self.push, late: Double = Self.late) { (self.way, felt, most, over) = (way, way, push, late) }
+    private let most, over, fall: Double
+    init(_ way: Triple = Triple(), push: Double = Self.push, late: Double = Self.late, fall: Double = .infinity) { (self.way, felt, most, over, self.fall) = (way, way, push, late, fall) }
 
     /// One step in which he goes as fast as `now`. Returns what the cloth is given in addition to its own speed.
     mutating func step(_ now: Triple, _ h: Double) -> Triple {
         let jump = now - way, x = now.x - felt.x, z = now.z - felt.z, long = (x * x + z * z).squareRoot(), room = most * h
+        // Upwards he may take it along as hard as he likes. Downwards he only falls: hips that stop faster than that at the top of a vault would throw the robe over his knees.
+        let y = min(0, jump.y + fall * h)
         way = now
-        if long <= room { felt = now; return Triple(jump.x - x, 0, jump.z - z) }
+        if long <= room { felt = now; return Triple(jump.x - x, y, jump.z - z) }
         let k = room / long, left = min(long - room, over) / long
         felt = Triple(now.x - x * left, now.y, now.z - z * left)
-        return Triple(jump.x - x * k, 0, jump.z - z * k)
+        return Triple(jump.x - x * k, y, jump.z - z * k)
     }
 
     /// Of a turn of the hips in radians a second, the part that the cloth does not feel and simply goes along with.
@@ -98,6 +100,8 @@ final class ClothSheet {
         var loss = Wool.loss, own = Wool.own, grip = Wool.grip
         /// How much of a jolt the skirt has still to feel when it is over (`Carriage.late`). All of its cloth swings ahead of him at a wall, and wide as it is it then stands open.
         var late = Carriage.late
+        /// Metres a second squared at which he may drop away from under the skirt (`Carriage`): a little more than a man falls, so that no jump is touched.
+        var fall = 1e9
         /// Folds that the cut gets beside those of the mesh, metres at the hem, and how deep the ones are that only the picture has.
         var deep = Wool.deep, ripple = Wool.ripple
         /// Rows from the belt that lie on his belly. Rows from the hem up whose threads are felt in the middle too, down the cloth and around it, since a heel is small enough to come out between two joints. In a coarse grid (-1) all of them are.
@@ -128,7 +132,7 @@ final class ClothSheet {
         var held = Wool.flute, slip = Wool.grip
         static let wool = Weave()
         /// It folds easily down its length, so that it lies on the thigh and falls from the knee, and it clings to the heel a little before it falls. A variable only for the film of the workshop, which tries others.
-        static nonisolated(unsafe) var linen = Weave(pleatTop: 0.3, pleat: 0, open: 4, fold: 0.015, squeeze: 1e-2, shear: 0.01, flute: 0.07, crimp: 0.3, loss: 4, own: 1.1, grip: 0.5, late: 1, deep: 0, ripple: 0, belly: 4, heel: 4, toe: 1, astride: 0.6, limp: 40, sail: 0.3, sleeve: 0.040, apron: 15, cling: 0.045, lie: 0.09, close: 0.05, turn: 0.04, windward: 1, broad: 2, yields: 0.15, held: 0.007, slip: 0.2)
+        static nonisolated(unsafe) var linen = Weave(pleatTop: 0.3, pleat: 0, open: 4, fold: 0.015, squeeze: 1e-2, shear: 0.01, flute: 0.07, crimp: 0.3, loss: 4, own: 1.1, grip: 0.5, late: 1, fall: 12, deep: 0, ripple: 0, belly: 4, heel: 4, toe: 4, astride: 0.6, limp: 40, sail: 0.3, sleeve: 0.040, apron: 15, cling: 0.045, lie: 0.09, close: 0.05, turn: 0.04, windward: 1, broad: 2, yields: 0.15, held: 0.007, slip: 0.2)
     }
     /// Of twenty pleats, those that stand out, and how deep the fold after each is cut. Not even: no two folds of a robe are.
     private static let crests = [0, 4, 9, 13, 16, 20], folded = [1.0, 0.8, 1.1, 0.75, 0.9]
@@ -456,8 +460,8 @@ final class ClothSheet {
 
     /// What he did more suddenly than the cloth may feel, it does with him.
     private func carry(_ push: Triple, _ own: Range<Int>) {
-        if push.x == 0 && push.z == 0 { return }
-        for i in own where light[i] > 0 { v[3 * i] += push.x; v[3 * i + 2] += push.z }
+        if push.x == 0 && push.y == 0 && push.z == 0 { return }
+        for i in own where light[i] > 0 { v[3 * i] += push.x; v[3 * i + 1] += push.y; v[3 * i + 2] += push.z }
     }
     private func carry(turning angle: Double, around c: Triple, _ own: Range<Int>) {
         if angle == 0 { return }
@@ -530,12 +534,12 @@ final class ClothSheet {
             Self.put(to.turn.turning(.right), p, 2); Self.put(to.turn.turning(.up), p, 3); Self.put(to.turn.turning(.back), p, 4)
             (p[15], p[16]) = (e.ra, e.rb)
         }
-        (carriage, tails) = (Carriage(late: weave.late), Self.loose())
+        (carriage, tails) = (Carriage(late: weave.late, fall: weave.fall), Self.loose())
         rest = 0
         for s in 0..<48 { advance(min(1, Double(s) / 24), min(1, Double(s + 1) / 24), Self.step, 4, Triple()) }
         // Turned round in one frame he goes on, and the robe with him.
         for i in 0..<nodes where light[i] > 0 { v[3 * i] += way.x; v[3 * i + 1] += way.y; v[3 * i + 2] += way.z }
-        (carriage, tails) = (Carriage(way, late: weave.late), Self.loose(way))
+        (carriage, tails) = (Carriage(way, late: weave.late, fall: weave.fall), Self.loose(way))
         yaw = Carriage.yaw(robe.carrier.world.turn)
         was.update(from: now, count: 17 * body.count)
         hips = robe.carrier.world.position

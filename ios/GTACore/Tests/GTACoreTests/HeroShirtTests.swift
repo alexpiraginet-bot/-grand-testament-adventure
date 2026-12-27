@@ -258,4 +258,61 @@ final class HeroShirtTests: XCTestCase {
             }
         }
     }
+
+    /// The vaults of the game itself: he runs at the low walls of the streets from another distance for each size of him, so that he comes there on any part of his stride, and is looked at every third frame until he stands on the other side.
+    /// The recorded vault above is one of them, and whether a leg came through there was chance.
+    func testNoLegComesOutInTheVaultsOfTheStreets() throws {
+        struct Runs: Decodable { struct Run: Decodable { let start, stick: [Double] }; let walls: [[Double]], runs: [Run] }
+        let e = try JSONDecoder().decode(Runs.self, from: Repo.data("ios/GTACore/Tests/GTACoreTests/Fixtures/vault.json"))
+        let physics = VillagePhysics(Street.village.terrain, homes: Street.village.homes, extras: Street.complete.exterior), stones = StoneWalls(e.walls.map(Obstacle.init(baked:)), in: physics)
+        for (file, back) in [("jesus-medio", 1.8), ("jesus", 1.4)] {
+            guard let data = try? Repo.data("ios/PrivateAssets/\(file).glb") else { throw XCTSkip("no private model here") }
+            let model = try SkinnedModel(glb: data, walk: "walk"), kinds = kinds(model), under = try covered(model, kinds)
+            guard model.jointNames.contains("cloth_mantle_back_08_1") else { throw XCTSkip("his mantle is not woven in this file") }
+            var vaults = 0, bare = 0, sum = 0.0, worst = (leg: 0.0, at: "")
+            var starts = Set<String>()
+            for (n, r) in e.runs.enumerated() where starts.insert("\(r.start)").inserted {
+                let hero = Walker(pos: Vec2(r.start[0] - sin(r.start[2]) * back, r.start[1] + cos(r.start[2]) * back), heading: r.start[2]), motion = Traversal(), dt = 1.0 / 60
+                var space = TravelSpace { physics.supportAt($0, $1, feetY: $2, grounded: $3) }
+                space.ceiling = { physics.ceilingAt($0, $1, feetY: $2) }
+                space.riser = { physics.riserAt($0, $1, feetY: $2) }
+                space.move = { physics.moveBody($0, dx: $1, dz: $2, feetY: $3, grounded: $4, other: { _, _ in false }) }
+                space.vault = { stones.vault(physics, $0, $1, $2, $3, vx: $4, vz: $5, busy: { _, _ in false }) }
+                motion.reset(hero.pos, floor: physics.heightAt(hero.pos.x, hero.pos.z))
+                let body = try XCTUnwrap(HeroBody(model, bearing: .command, hasWeight: true, walks: Walks.library.get(), ground: { physics.heightAt($0, $1) }))
+                var s = HeroPoseState(), began: Int?, leg = 0.0, at = ""
+                for f in 0..<240 {
+                    var drive = Drive(x: r.stick[0], z: r.stick[1], run: true)
+                    drive.hasWeight = true
+                    // He jumps as soon as a jump there is a vault.
+                    var jump = drive
+                    jump.jump = true
+                    drive.jump = began == nil && space.vault!(hero.pos, motion.y, hero.heading, jump, motion.vx, motion.vz) != nil
+                    motion.update(dt, hero, drive, space)
+                    if motion.vaulting && began == nil { began = f }
+                    (s.position, s.heading) = (Point3(hero.pos, y: motion.y), hero.heading)
+                    s.motion = motion.pose
+                    s.motion.speed = hypot(motion.vx, motion.vz)
+                    body.update(dt, s)
+                    guard let began, (f - began) % 3 == 1 else { continue }
+                    // After that he runs on, and there a calf comes out over the hem.
+                    if f - began > 40 { break }
+                    body.rig.root.refresh()
+                    let home = Placement(position: Triple(s.position), turn: Rotation3(yaw: -s.heading)), bones = model.jointMatrices(of: body.rig, seenFrom: home)
+                    let places = model.vertices.map { v -> Triple in let p = SkinnedModel.skin(v, bones); return Triple(Double(p.x), Double(p.y), Double(p.z)) }
+                    for (d, l) in looks(model, kinds, under, places, ways: openings(body.rig, home), middle: home.inverse.point(body.rig["Spine2"]!.world.position)).enumerated() where l.leg > leg {
+                        (leg, at) = (l.leg, "muro \(n), quadro \(f - began), lado \(d)")
+                    }
+                }
+                guard began != nil else { continue }
+                vaults += 1; sum += leg
+                if leg > 5 { bare += 1 }
+                if leg > worst.leg { worst = (leg, at) }
+            }
+            print("MEDIDA muros \(file):", String(format: "%d saltos, perna à vista em %d, em média %.1f cm², a maior %.1f cm²", vaults, bare, sum / Double(max(1, vaults)), worst.leg), "(\(worst.at))")
+            XCTAssertGreaterThan(vaults, 15)
+            // With a robe that hips which stop short throw up, and that is felt around him in the last row only: 2 of 24 for either size of him, up to 27 cm².
+            XCTAssertLessThan(worst.leg, 5, "\(file): a leg comes out through the skirt in a vault, \(worst.at)")
+        }
+    }
 }
