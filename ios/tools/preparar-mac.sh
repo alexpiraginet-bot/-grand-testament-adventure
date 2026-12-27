@@ -44,9 +44,8 @@ case "$destinos" in *"is not installed"*)
   echo "== Plataforma iOS do Xcode (vários GB, só na primeira vez)"
   xcodebuild -downloadPlatform iOS || falta "a plataforma iOS. No Xcode: Settings, Components, iOS, Get." ;;
 esac
-echo "== Cenários (alguns minutos na primeira vez)"
-[ -d node_modules ] || npm ci --ignore-scripts --no-audit --no-fund
-for a in cenario galileia templo; do [ -s "ios/Assets/$a.bin" ] || node "ios/tools/assar-$a.mjs"; done
+echo "== Cenários (alguns minutos na primeira vez e quando eles mudam)"
+bash ios/tools/cenarios.sh
 echo "== Conferência do projeto"
 node ios/tools/gerar-projeto.mjs --conferir > /dev/null 2>&1 || { guardar_equipe; node ios/tools/gerar-projeto.mjs; }
 if grep -q '^ *DEVELOPMENT_TEAM *= *[A-Z0-9]' "$equipe"; then echo "Tudo pronto. No Xcode, escolha o iPhone e aperte o botão de tocar."

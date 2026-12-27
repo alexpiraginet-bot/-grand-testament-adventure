@@ -13,3 +13,4 @@ oficina-privada/
 
 # Written by tools/assar-*.mjs from src and public
 Assets/*.bin
+Assets/.fontes
