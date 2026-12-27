@@ -54,7 +54,7 @@ struct MotionWalk: Sendable {
     /// Seconds since a foot came down.
     private var walked = 0.0
     /// Strides a second that were wanted last.
-    private var rhythm = 0.0
+    private var rhythm = 0.0, haste = 0.0
     private static let evens = 0.85
     /// How much time may give way on a steady walk.
     private static let bend = 0.13
@@ -131,7 +131,7 @@ struct MotionWalk: Sendable {
         if steady(next) { query.body[15] = Float(1 / max(0.5, Self.cadence(v, leg: WalkPose.leg, runs: choices[next].kind == .run))) * MotionLibrary.bodyScale[15] }
         // To go on is worth something, because every seam costs a little life, and right after one most of all. Before a piece ends he looks for the best way out.
         let grain = library.takes[choices[next].take].grain, ends = kind == .stop || kind == .halt ? 0 : Float(max(0, 1 - (left - Self.leave(kind)) / 24)) * 6 * grain, worth = (steady(next) ? 2 + 8 * Float(max(0, 1 - since)) : 14) * grain
-        let stay = isOver || next != choice ? Float.infinity : MotionLibrary.distance(here, query) + ends + (penalty(now, isMirrored) * 0.5 + haste(now, isMirrored)) * grain - (isNew && steady(next) ? grain : worth)
+        let stay = isOver || next != choice ? Float.infinity : MotionLibrary.distance(here, query) + ends + (penalty(now, isMirrored) * 0.5 + delay(now, isMirrored)) * grain - (isNew && steady(next) ? grain : worth)
         guard let best = search(query, next, below: stay) else { return false }
         jump(to: best.index, best.isMirrored, next)
         return true
@@ -257,11 +257,11 @@ struct MotionWalk: Sendable {
                         if state & 4 != 0 { continue }
                         if state == need || anyFeet {
                             let d = MotionLibrary.distance(features[i], query)
-                            if d < best { let c = d + (penalty(i, false) + chance(i) + haste(i, false)) * grain; if c < best { best = c; found = (i, false) } }
+                            if d < best { let c = d + (penalty(i, false) + chance(i) + delay(i, false)) * grain; if c < best { best = c; found = (i, false) } }
                         }
                         if state == swapped || anyFeet {
                             let d = MotionLibrary.distance(features[i], other)
-                            if d < best { let c = d + (penalty(i, true) + chance(i &+ 77_777) + haste(i, true)) * grain; if c < best { best = c; found = (i, true) } }
+                            if d < best { let c = d + (penalty(i, true) + chance(i &+ 77_777) + delay(i, true)) * grain; if c < best { best = c; found = (i, true) } }
                         }
                     }
                 }
@@ -270,7 +270,7 @@ struct MotionWalk: Sendable {
         return found
     }
     /// The next foot should come down when it is time for it.
-    private func haste(_ i: Int, _ mirrored: Bool) -> Float {
+    private func delay(_ i: Int, _ mirrored: Bool) -> Float {
         guard rhythm > 0 else { return 0 }
         let rest = library.beat(i * MotionLibrary.hop, mirrored: mirrored).strike[phase < 0.5 ? 1 : 0], off = rest - max(0.02, 0.5 / rhythm - walked) * rate
         return Float(min(6, 400 * off * off))
@@ -299,8 +299,10 @@ struct MotionWalk: Sendable {
 
     /// The next moment. `strideRate` strides a second are wanted; time and length of the recorded ones give way for it, each by little.
     /// `fresh` is 1 for who has just set off: his first steps are short. With `tempo` he hurries or lingers for the sake of somebody beside him.
-    mutating func advance(_ dt: Double, speed: Double, strideRate: Double, leg: Double, fresh: Double = 0, tempo: Double = 1) {
+    /// `hurry` is 1 while the foot in the air has to come down sooner than recorded.
+    mutating func advance(_ dt: Double, speed: Double, strideRate: Double, leg: Double, fresh: Double = 0, tempo: Double = 1, hurry: Double = 0) {
         let strideRate = strideRate * tempo
+        haste.approach(hurry, hurry > haste ? 30 : 8, dt)
         let p = library.pieces[piece], i = min(Int(frame), p.start + p.count - 1), beat = library.beat(i, mirrored: isMirrored), own = library.way(i).speed
         // As many strides as a person of his size takes, as long as that does not stretch the recorded ones: a leg has no more length to give.
         let faster = max(0.3, speed / leg / max(0.3, own)), isBraking = change < -0.8
@@ -322,7 +324,7 @@ struct MotionWalk: Sendable {
         // Whoever slows down makes his steps shorter at once, so that his feet are together when he stands.
         let long = clamp(faster / max(0.3, rate), 0.3, 1.3)
         reach.approach(long, long < reach && isBraking || !steady(choice) ? 14 : 4, dt)
-        let t = dt * rate
+        let t = dt * rate * (1 + 0.7 * haste)
         going = own * rate * reach
         frame = min(frame + t * MotionLibrary.rate, Double(p.start + p.count - 1))
         // The phase of the whole goes evenly from one strike to the next.

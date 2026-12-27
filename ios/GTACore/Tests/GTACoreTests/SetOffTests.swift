@@ -13,12 +13,16 @@ final class SetOffTests: XCTestCase {
         var arms = [0.0, 0.0], down = [true, true], slip = [0.0, 0.0]
         /// Where the ankles are from the point under him: to the left, ahead and up.
         var ankles = [Triple(), Triple()]
+        /// Metres that the lowest point of each sole is above the ground, and radians that a foot on the ground turned over it.
+        var air = [0.0, 0.0], pivot = [0.0, 0.0]
+        /// Degrees that the back leans to the right.
+        var tilt = 0.0
         /// Metres a second squared of the worst joint.
         var jerk = 0.0, who = ""
     }
 
     /// `stick` gives the direction, the speed that it asks for and whether he runs.
-    static func film(_ body: HeroBody, seconds: Double, state s: inout HeroPoseState, knows: Bool = true, _ stick: (Double) -> (x: Double, z: Double, speed: Double)) -> [Picture] {
+    static func film(_ body: HeroBody, seconds: Double, state s: inout HeroPoseState, knows: Bool = true, each: ((Picture) -> Void)? = nil, _ stick: (Double) -> (x: Double, z: Double, speed: Double)) -> [Picture] {
         let rig = body.rig, legs = body.feet!.legs, weight = Weight(), h = 1.0 / 60
         var out: [Picture] = [], vx = sin(s.heading) * s.motion.speed, vz = -cos(s.heading) * s.motion.speed, spin = 0.0
         var held = [(SoleVertex, Triple)?](repeating: nil, count: 2), last: [Triple]?, step: [Triple]?
@@ -42,6 +46,7 @@ final class SetOffTests: XCTestCase {
             let hips = local(rig["Hips"]!), neck = local(rig["Neck"]!)
             (p.aside, p.ahead, p.high) = (-hips.x, -hips.z, hips.y)
             p.lean = atan2(-(neck.z - hips.z), neck.y - hips.y) * 180 / .pi
+            p.tilt = atan2(neck.x - hips.x, neck.y - hips.y) * 180 / .pi
             (p.hips, p.chest) = (points("LeftUpLeg", "RightUpLeg"), points("LeftArm", "RightArm"))
             let eyes = away * rig["Head"]!.world.turn * Self.straight(body).inverse, front = eyes.turning(.ahead)
             p.head = atan2(front.x, -front.z) * 180 / .pi
@@ -52,6 +57,7 @@ final class SetOffTests: XCTestCase {
                 p.arms[n] = atan2(-a.z, -a.y) * 180 / .pi
                 let low = legs[n].fine.min { $0.place.y < $1.place.y }!
                 p.down[n] = legs[n].isStance
+                p.air[n] = low.place.y
                 if p.down[n], let (v, was) = held[n], out.last?.down[n] == true { p.slip[n] = hypot(v.place.x - was.x, v.place.z - was.z) }
                 held[n] = (low, low.place)
             }
@@ -64,6 +70,7 @@ final class SetOffTests: XCTestCase {
             }
             last = now
             out.append(p)
+            each?(p)
         }
         return out
     }
@@ -101,14 +108,35 @@ final class SetOffTests: XCTestCase {
     }
 }
 extension SetOffTests {
-    func testShowsTheStop() throws {
-        var (body, s) = try Self.standing()
-        _ = Self.film(body, seconds: 1.6, state: &s) { _ in (0, -1, 1.45) }
-        _ = Self.film(body, seconds: 1.6, state: &s) { _ in (0, -1, 0) }
-        for (i, p) in Self.film(body, seconds: 0.5, state: &s, { _ in (1, 0, 1.45) }).enumerated() { print("NUMEROS g", i, String(format: "%.2f %4.0f", p.speed, p.heading * 57.3), p.kind, p.down, p.ankles.map { String(format: "%5.1f %5.1f %5.1f", $0.x * 100, $0.y * 100, $0.z * 100) }, String(format: "%.0f", p.jerk), p.who) }
-        for i in 0..<60 {
-            let p = Self.film(body, seconds: 1.01 / 60, state: &s) { _ in (1, 0, 0) }[0], w = body.gait!.walk
-            print("NUMEROS q", i, String(format: "%.2f", p.speed), w.take, w.at, w.isMirrored, w.isSettling, String(format: "%.2f %.2f", w.rate, w.reach), w.feet.map { ($0.isDown ? "X" : "-") + String(format: "%.2f", $0.done) }, p.down, p.ankles.map { String(format: "%5.1f %5.1f %5.1f", $0.x * 100, $0.y * 100, $0.z * 100) })
+    func testShowsOneCorner() throws {
+        let e = ProcessInfo.processInfo.environment, w = (e["CANTO"] ?? "90 1.45 2").split(separator: " ").map { Double($0)! }
+        var (body, s) = try Self.standing(seconds: 0.1)
+        _ = Self.film(body, seconds: 1.4 + 0.14 * w[2], state: &s) { _ in (0, -1, w[1]) }
+        let a = w[0] * .pi / 180
+        var i = 0
+        _ = Self.film(body, seconds: w.count > 3 ? w[3] : 0.9, state: &s, each: { p in
+            let g = body.gait!.walk
+            // Where he is in the world, and from there each ankle to the left and ahead of his body.
+            print("NUMEROS q", String(format: "%2d %4.2f rumo %4.0f corpo %4.0f", i, p.speed, p.heading * 57.3, body.facing * 57.3), g.kind, g.at, String(format: "%.2f", g.rate), g.feet.map { ($0.isDown ? "X" : "-") + String(format: "%.2f", $0.done) },
+                  p.down[0] ? "E" : ".", p.down[1] ? "D" : ".", p.ankles.map { String(format: "%4.0f %4.0f %3.0f", $0.x * 100, $0.z * 100, $0.y * 100) }, String(format: "alto %.0f inclina %.0f %.0f gira %4.0f %4.0f %4.0f pressa %.0f tranco %.0f %@", p.high * 100, p.lean, p.tilt, p.hips, p.chest, p.head, body.feet!.hurry, p.jerk, p.who))
+            i += 1
+        }) { _ in (sin(a), -cos(a), w[1]) }
+    }
+    func testShowsCorners() throws {
+        for (angle, pace) in [(45.0, 1.45), (90, 1.45), (135, 1.45), (180, 1.45), (90, 1.9), (180, 1.9)] {
+            for side in [1.0, -1] {
+                var lines: [String] = []
+                for k in 0..<8 {
+                    var (body, s) = try Self.standing(seconds: 0.1)
+                    let still = Self.film(body, seconds: 0.02, state: &s) { _ in (0, 0, 0) }[0]
+                    _ = Self.film(body, seconds: 1.4 + 0.14 * Double(k), state: &s) { _ in (0, -1, pace) }
+                    let a = angle * side * .pi / 180, film = Self.film(body, seconds: 1.5, state: &s) { _ in (sin(a), -cos(a), pace) }
+                    let flight = film.filter { !$0.down[0] && !$0.down[1] }.count, real = film.filter { $0.air[0] > 0.012 && $0.air[1] > 0.012 }.count
+                    let lean = film.map { $0.lean - still.lean }.max()!, back = film.map { $0.lean - still.lean }.min()!, tilt = film.map { abs($0.tilt - still.tilt) }.max()!
+                    lines.append(String(format: "%2d/%2d %4.1f %3.0f..%3.0f %3.0f %4.1f %3.0f", flight, real, film.map(\.high).min()! * 100, back, lean, tilt, film.flatMap(\.slip).max()! * 100, film.map(\.jerk).max()!))
+                }
+                print("NUMEROS canto", Int(angle * side), pace, lines.joined(separator: " | "))
+            }
         }
     }
 }

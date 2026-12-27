@@ -149,7 +149,8 @@ final class RecordedGait {
 
     /// The next moment, `speed` over the ground and `turning` to the left in radians a second.
     /// `rest` radians to the left of him lies where he wants to go.
-    func advance(_ dt: Double, speed: Double, turning: Double, grade: Double, load: Double, aim: Double? = nil, rest: Double = 0, depth: Double = 0) {
+    /// `hurry` 1 brings the foot in the air down sooner.
+    func advance(_ dt: Double, speed: Double, turning: Double, grade: Double, load: Double, aim: Double? = nil, rest: Double = 0, depth: Double = 0, hurry: Double = 0) {
         guard dt > 0 else { return settle(0, speed) }
         run.approach(isRunning ? 1 : 0, 10, dt)
         burst.approach(walk.kind == .start ? 1 : 0, walk.kind == .start ? 12 : 1.6, dt)
@@ -164,7 +165,7 @@ final class RecordedGait {
         let steep = 1 - 0.35 * smoothstep(abs(grade), 0.2, 0.48), calm = quick * MotionWalk.cadence(max(speed, 1.1 * fresh), leg: fit.leg, runs: isRunning) / steep / (1 - 0.24 * fresh)
         if speed > 0.06 || walk.isSettling {
             if speed > 0.06, walk.seek(dt, speed: speed, turning: turning, leg: fit.leg, aim: aim, rest: rest) { hide(speed) }
-            walk.advance(dt, speed: speed, strideRate: isRunning ? calm : mix(calm, max(calm, 1.2), brakes), leg: fit.leg, fresh: fresh)
+            walk.advance(dt, speed: speed, strideRate: isRunning ? calm : mix(calm, max(calm, 1.2), brakes), leg: fit.leg, fresh: fresh, hurry: hurry)
         }
         settle(dt, speed)
     }

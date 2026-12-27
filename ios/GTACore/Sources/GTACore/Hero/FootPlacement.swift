@@ -181,8 +181,8 @@ final class FootPlacement {
         fileprivate var early: Double?, swing = 0.0
         /// Radians that the heel behind him goes up further than in the recording, because his step is longer.
         fileprivate var push = 0.0
-        /// From where a recorded foot in the air goes to where it will stand, when he stops.
-        fileprivate var steer = Triple()
+        /// From where a recorded foot in the air goes to where it will stand, when he stops or goes round a corner, and how far it turns for it.
+        fileprivate var steer = Triple(), steerTurn = 0.0
         /// How far this leg alone drew the hips down in the picture before.
         fileprivate var short = 0.0
         /// Where it stands, from the point under the body, and its turn in the world. A step to a better place goes from 0 to 1.
@@ -260,6 +260,10 @@ final class FootPlacement {
     private var angle = 0.0, wasWalking = false, hasStood = false, isRecorded = false
     /// For a recorded walk: how fast he turns, to the left, and the way that he really goes, which in a turn is not the one that he faces.
     private var spin = 0.0, way = Triple.ahead, went = 0.0
+    /// Radians to the left from the way that he goes to the one that he wants.
+    private var course = 0.0
+    /// 1 when the foot in the air should be down by now, because the other one cannot stay any longer.
+    private(set) var hurry = 0.0
 
     /// On the standing pose, with a refreshed rig.
     init?(_ rig: Rig, soles: [SoleVertex], bearing: Bearing = .recorded, ground: @escaping Ground) {
@@ -422,17 +426,26 @@ final class FootPlacement {
     private func follow(_ leg: Leg, _ step: RecordedGait.Step, _ dt: Double, begins: Bool, _ run: Double, halts: Bool) {
         let flat = right * step.side - way * step.back + rear * clamp(grade * 0.29, -0.074, 0.074), last = leg.pose
         if step.phase < leg.phase - 0.5 || begins { leg.isReleased = false; leg.early = nil }
+        // Whoever walks always has one foot on the ground: this one stays until the other has come down, and that one hurries.
+        let other = leg === legs[0] ? legs[1] : legs[0], mayLeave = run >= 0.5 || begins || other.isStance
+        var isKept = false
         // The body slows down or speeds up while he stands on it: the leg only reaches so far.
         if leg.isLocked, step.isDown, !leg.isReleased {
             var place = leg.plant - origin
             place.y = 0
             // And a foot that stands as steep as this on its toes has nothing left to push with.
-            if place.length < 1, place.dot(rear) > 0.1, place.length > mix(0.49, 0.66, run) || last.pitch < mix(-0.9, -1.25, run) { leg.isReleased = true; leg.early = step.phase }
+            var ends = place.length < 1 && place.dot(rear) > 0.1 && (place.length > mix(0.49, 0.66, run) || last.pitch < mix(-0.9, -1.25, run))
             // Nor does he go down on his knee to leave a foot behind in a sharp turn.
-            if run < 0.5, leg.short > 0.035, place.length > 0.25, place.dot(way) < 0.05 { leg.isReleased = true; leg.early = step.phase }
+            if run < 0.5, leg.short > 0.035, place.length > 0.25, place.dot(way) < 0.05 { ends = true }
             // Who runs leaves the ground when his leg is stretched up to the tip of the foot, and does not go down after it.
             let hip = leg.hip.world.position, back = place.dot(rear) + heelRoll(-1.25)
-            if run > 0.5, back > 0.1, hypot(back, hip.y - leg.floor - 0.146) > leg.thigh + leg.shin { leg.isReleased = true; leg.early = step.phase }
+            if run > 0.5, back > 0.1, hypot(back, hip.y - leg.floor - 0.146) > leg.thigh + leg.shin { ends = true }
+            if ends, mayLeave { leg.isReleased = true; leg.early = step.phase } else if ends { hurry = 1 }
+        } else if leg.isLocked, leg.isStance, !mayLeave {
+            isKept = true
+            leg.isReleased = true
+            leg.early = step.phase
+            hurry = 1
         }
         leg.swing = leg.early.map { clamp((step.phase - $0) / max(0.05, 1 - $0)) } ?? step.swing
         if begins {
@@ -444,16 +457,19 @@ final class FootPlacement {
             leg.isLocked = false
             if !hasStood { (leg.away, leg.awayTurn, leg.left) = (Triple(), 0, Contact()) }
         }
-        leg.isStance = step.isDown && !leg.isReleased
+        leg.isStance = step.isDown && !leg.isReleased || isKept
         if leg.isStance {
             if !leg.isLocked {
                 leg.plant = origin + flat + leg.away + leg.steer
-                leg.steer = Triple()
-                leg.plantTurn = angle + step.turn + leg.awayTurn
+                leg.plantTurn = angle + step.turn + leg.awayTurn + leg.steerTurn
+                (leg.steer, leg.steerTurn) = (Triple(), 0)
                 leg.isLocked = true
             }
-            // Round a corner the heel that comes up takes the foot round over its ball, or it would stay behind across his way.
-            let off = turnBetween(leg.plantTurn, angle + step.turn), up = smoothstep(-last.pitch, 0.03, 0.30)
+            // Round a corner the heel that comes up takes the foot round over its ball, or it would stay behind across his way: with
+            // the heel towards where he came from the leg reaches much farther.
+            let from = leg.plant - origin, far = run < 0.5 ? smoothstep(hypot(from.x, from.z), 0.20, 0.36) * (1 - smoothstep(from.dot(way), -0.05, 0.12)) : 0
+            let ahead = far > 0 ? clamp(turnBetween(angle + step.turn, atan2(from.x, from.z)), -0.7, 0.7) * far : 0
+            let off = turnBetween(leg.plantTurn, angle + step.turn + ahead), up = max(far, smoothstep(-last.pitch, 0.03, 0.30))
             if up > 0, abs(off) > 0.2, abs(off) < 2 {
                 let ball = Triple.ahead * 0.145, new = leg.plantTurn + (off < 0 ? -1 : 1) * min(abs(off) - 0.2, 9 * up * dt)
                 leg.plant += Rotation3(yaw: leg.plantTurn).turning(ball) - Rotation3(yaw: new).turning(ball)
@@ -475,13 +491,23 @@ final class FootPlacement {
             leg.away *= rest
             leg.awayTurn *= rest
             leg.given = max(leg.given, share)
-            // Whoever stops puts each foot down where he is going to stand, a little ahead as long as he still moves.
-            let there = right * leg.base.x + rear * leg.base.z + way * min(0.3, went * went / 7.4 + 0.02), near = halts ? ease((leg.swing - 0.1) / 0.75) : 0
-            leg.steer = leg.steer.mixed(with: (there - flat) * near, 1 - exp(-30 * dt))
+            var there = flat, round = 0.0
+            if halts {
+                // Whoever stops puts each foot down where he is going to stand, a little ahead as long as he still moves.
+                there = right * leg.base.x + rear * leg.base.z + way * min(0.3, went * went / 7.4 + 0.02)
+            } else if run < 0.5 {
+                // Whoever goes round a corner puts it down where he will be over it, and not on the way that he is about to leave.
+                let bend = min(5.6 / max(went, 0.8), 4.5) * (0.22 + 0.35 * (1 - leg.swing)), ahead = clamp(course, -bend, bend)
+                there = Rotation3(yaw: ahead).turning(Triple(-way.z, 0, way.x) * step.side - way * step.back)
+                round = clamp(turnBetween(angle, atan2(-way.x, -way.z)) + 0.8 * ahead, -0.6, 0.6)
+            }
+            let near = ease((leg.swing - 0.1) / 0.75), soon = 1 - exp(-30 * dt)
+            leg.steer = leg.steer.mixed(with: (there - flat) * near, soon)
+            leg.steerTurn += (round * near - leg.steerTurn) * soon
         }
         let fade = exp(-11 * dt)
         leg.left = Contact(pitch: leg.left.pitch * fade, toe: leg.left.toe * fade, lift: leg.left.lift * fade)
-        leg.spotTurn = angle + step.turn + leg.awayTurn
+        leg.spotTurn = angle + step.turn + leg.awayTurn + leg.steerTurn
         // It rolls the way that it points, which in a bend is not where he goes.
         leg.spot = flat + leg.away + leg.steer + Rotation3(yaw: leg.spotTurn).turning(.back) * step.roll
         leg.pose = Contact(x: leg.spot.dot(right), z: leg.spot.dot(rear), pitch: step.pitch + leg.left.pitch, toe: step.toes + leg.left.toe,
@@ -567,8 +593,9 @@ final class FootPlacement {
     private var middleOfHips: Double { (legs[0].hip.world.position.y + legs[1].hip.world.position.y) * 0.5 - origin.y }
 
     /// `weight` 1 walks, 0 stands. `clock` is the time in the clip.
+    /// `rest` radians to the left of him lies where he wants to go.
     /// With `gait` the feet go as it was recorded. `isCarried` when something else than the ground moves him. He `settles` with the last step of a recorded stop.
-    func apply(_ speed: Double, _ dt: Double, weight: Double, clock: Double, load: Double, boarding: BoardingSteps?, gait: RecordedGait? = nil, isCarried: Bool = false, settles: Bool = false) {
+    func apply(_ speed: Double, _ dt: Double, weight: Double, clock: Double, load: Double, boarding: BoardingSteps?, gait: RecordedGait? = nil, isCarried: Bool = false, settles: Bool = false, rest: Double = 0) {
         saved.keep()
         isActive = true
         rig.root.refresh()
@@ -588,8 +615,10 @@ final class FootPlacement {
             // He steps along his real way as soon as it is one.
             let off = went > 0.1 && went < 9 ? turnBetween(atan2(rear.x, rear.z), atan2(-moved.x, -moved.z)) * smoothstep(went, 0.1, 0.5) : 0
             way = Rotation3(yaw: off).turning(-rear)
+            course = turnBetween(off, rest)
         }
         let steps = gait.map { gait in legs.map { gait.step(isLeft: $0.isLeft) } }
+        hurry = 0
         isRecorded = gait != nil
         if gait != nil, !isWalking { stand(dt, isCarried: isCarried) }
         for (i, leg) in legs.enumerated() {

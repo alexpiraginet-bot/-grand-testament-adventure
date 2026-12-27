@@ -7,8 +7,8 @@ final class Balance {
     private(set) var forward = 0.0, sideways = 0.0
     /// Radians that the arms are behind the body, positive to the rear.
     private(set) var arms = 0.0
-    /// How far the gaze is ahead of a turn, clockwise.
-    private(set) var lead = 0.0
+    /// How far the gaze is ahead of a turn, clockwise, and the chest, which goes after it.
+    private(set) var lead = 0.0, chestLead = 0.0
     /// Metres that the hips are over one leg, to the right, and how full the lungs are, -1…1, with the strength of the breath.
     private(set) var shift = 0.0, breath = 0.0, effort = 0.0
 
@@ -30,7 +30,8 @@ final class Balance {
     }
 
     /// `weight` is how much his feet carry him: 0 in the water, in the air, on a seat, a ladder or a boat.
-    func update(_ dt: Double, _ place: Triple, heading now: Double, speed: Double, weight: Double) {
+    /// Whoever knows where he turns to looks there before the rest of him comes round.
+    func update(_ dt: Double, _ place: Triple, heading now: Double, towards goal: Double? = nil, speed: Double, weight: Double) {
         guard dt > 0 else { return }
         defer { (last, heading) = (place, now) }
         clock += dt
@@ -61,7 +62,8 @@ final class Balance {
             armRate += (-arms * 16.4 - armRate * 4.6 + clamp(along, -0.6, 0.6) * 16.4 * hang * weight) * h
             arms += armRate * h
         }
-        lead.approach(clamp(turning * 0.13, -0.5, 0.5) * weight, 9, dt)
+        lead.approach(clamp(goal.map { 0.65 * turnBetween(now, $0) } ?? turning * 0.13, -0.5, 0.5) * weight, goal == nil ? 9 : 13, dt)
+        chestLead.approach(lead, 7, dt)
 
         // Work makes the breath deep and fast, and it takes a while to come back.
         let work = clamp((pace - 1.6) / 3.4)
@@ -85,6 +87,7 @@ final class Balance {
     private func rest() {
         (vx, vz, ax, az, forwardRate, sideRate, armRate, turning) = (0, 0, 0, 0, 0, 0, 0, 0)
         (forward, sideways, arms, lead, shift) = (0, 0, 0, 0, 0)
+        chestLead = 0
     }
 
     /// Of the whole figure around the ground between his feet.
