@@ -2383,3 +2383,5 @@ O PC reiniciou no dia 24, por volta das 18h07, e parou três frentes no meio. Na
 ### 27/12/2026 · A ficha do jogo na Apple
 
 Com o sim de Alex, o identificador `app.grandtestament.adventure` foi registrado na conta de desenvolvedor dele e a ficha "Grand Testament Adventure" foi criada no App Store Connect: iOS, português do Brasil, SKU `grand-testament-adventure`, acesso só para ele e os administradores da conta. Estado visto na tela: "iOS 1.0 Preparar para envio". Nenhum app foi enviado. O commit escolhido para o primeiro envio é `0d97fac`. Faltam os modelos privados no Mac, a assinatura e o envio.
+
+**Os modelos a caminho do Mac.** Por pedido de Alex, os 81 modelos privados foram para uma pasta privada do Drive da conta Bentô, em sete partes, sem link público. As somas SHA-256 das partes, do arquivo juntado e dos 81 modelos foram conferidas num ensaio neste PC; no Mac, ainda sem conferência. A sessão do Mac relatou que `0d97fac` compila no Xcode 27.3 com 0 erros em 100 s e que os 4 testes de toque passam no simulador, ainda sem os modelos. Resta um aviso, em `ClothSheet.swift:799`. Nada foi assinado nem enviado à Apple.
