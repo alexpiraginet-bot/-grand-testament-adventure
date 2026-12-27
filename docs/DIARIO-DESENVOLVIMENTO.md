@@ -2608,4 +2608,6 @@ Suíte inteira: 693 testes aprovados, nenhuma falha.
 - No nado, um joelho ainda escapa por poucos quadros ao virar o corpo.
 - A caminhada vista de lado continua um sino. É a próxima etapa.
 
+**Achado fora do pano, sem correção aqui:** na prévia, a corrida vista de lado ficou toda preta a partir do quarto quadro, numa posição exata de câmera, nas qualidades 1 e 2. A quina de uma casa de pedra ao fundo, vista bem de canto, produz 51 pontos sem valor numérico. O medidor de luz (`meterFragment`) deixa um deles passar desde `0d97fac`, que trocou `max` por `clamp`, e guarda esse valor para sempre. Três centímetros ao lado, a imagem é normal. Não foi verificado se acontece no iPhone.
+
 **Limites:** malhas particulares sem mudança. Nada compilado no Xcode nesta etapa. Horas e tokens: sem medição.
