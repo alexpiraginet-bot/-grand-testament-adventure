@@ -117,6 +117,8 @@ public final class Traversal {
     /// How he starts, brakes and turns when his steps have weight, and the turn of his body now in radians a second.
     public var weight = Weight()
     public private(set) var turnRate = 0.0
+    /// The speed and the heading that the stick asks for, while he is on his own feet.
+    private var aim: Double?, goal: Double?
     private var grade = 0.0
     /// What pulls him down in this flight, the same from the ground to the ground.
     public private(set) var gravity = Motion.gravity
@@ -153,6 +155,7 @@ public final class Traversal {
         var m = HeroMotion()
         (m.swim, m.stroke, m.depth) = (swim, stroke, depth)
         (m.air, m.vy, m.land, m.stumble) = (air, vy, land, stumble)
+        (m.aim, m.goal) = (aim, goal)
         m.gravity = gravity
         if let vault { m.vault = vault.pose; return m }
         if let c = climb {
@@ -414,6 +417,7 @@ public final class Traversal {
 
     private func steer(_ body: Walker, _ drive: Drive, _ ux: Double, _ uz: Double, _ intent: Double,
                        _ moving: Bool, _ push: Double, _ h: Double) {
+        (aim, goal) = (nil, nil)
         if drive.hasWeight && !swimming && !airborne && dismount <= 0 { return stepWithWeight(body, drive, ux, uz, intent, moving, h) }
         let slow = drive.walkSpeed ?? (drive.hasWeight ? weight.walk : Motion.walkSpeed)
         let lost = running && vx * ux + vz * uz > 0 ? stumble : 0
@@ -454,6 +458,7 @@ public final class Traversal {
             goal = hypot(ax, az) > 0.05 ? atan2(ax, -az) : atan2(ux, -uz)
         }
         (body.heading, turnRate) = weight.turn(body.heading, turnRate, towards: goal, speed: speed, h)
+        (aim, self.goal) = (moving ? top : 0, goal)
     }
 
     private func trip(_ world: TravelSpace, _ p: Vec2, _ beforeY: Double) {

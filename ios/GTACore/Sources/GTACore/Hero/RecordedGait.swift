@@ -36,7 +36,7 @@ final class RecordedGait {
     var phase: Double { walk.phase }
     /// 0 walks, 1 runs.
     private(set) var run = 0.0
-    private var isRunning: Bool { walk.kind != .walk }
+    private var isRunning: Bool { walk.kind.isRun }
     /// How far the toes of each foot on the ground may still be up.
     private var toesUp = [1.0, 1.0]
     /// 1 right after he set off, and while he brakes: then the steps are shorter.
@@ -148,7 +148,8 @@ final class RecordedGait {
     }
 
     /// The next moment, `speed` over the ground and `turning` to the left in radians a second.
-    func advance(_ dt: Double, speed: Double, turning: Double, grade: Double, load: Double, aim: Double? = nil, depth: Double = 0) {
+    /// `rest` radians to the left of him lies where he wants to go.
+    func advance(_ dt: Double, speed: Double, turning: Double, grade: Double, load: Double, aim: Double? = nil, rest: Double = 0, depth: Double = 0) {
         guard dt > 0 else { return settle(0, speed) }
         run.approach(isRunning ? 1 : 0, 10, dt)
         burst.approach(walk.kind == .start ? 1 : 0, walk.kind == .start ? 12 : 1.6, dt)
@@ -162,15 +163,15 @@ final class RecordedGait {
         pace = speed
         let steep = 1 - 0.35 * smoothstep(abs(grade), 0.2, 0.48), calm = quick * MotionWalk.cadence(max(speed, 1.1 * fresh), leg: fit.leg, runs: isRunning) / steep / (1 - 0.24 * fresh)
         if speed > 0.06 {
-            if walk.seek(dt, speed: speed, turning: turning, leg: fit.leg, aim: aim) { hide(speed) }
+            if walk.seek(dt, speed: speed, turning: turning, leg: fit.leg, aim: aim, rest: rest) { hide(speed) }
             walk.advance(dt, speed: speed, strideRate: isRunning ? calm : mix(calm, max(calm, 1.2), brakes), leg: fit.leg, fresh: fresh)
-        }
+        } else { walk.linger(dt) }
         settle(dt, speed)
     }
 
     /// The first step from standing: one foot is about to pass the other, which carries him. A step that he has already begun goes on.
-    func begin(left: Bool, done: Double) {
-        walk.begin(left: left, done: done, speed: 0.8, leg: fit.leg)
+    func begin(left: Bool, done: Double, aim: Double? = nil, rest: Double = 0) {
+        walk.begin(left: left, done: done, speed: 0.8, leg: fit.leg, aim: aim, rest: rest)
         (fresh, brakes, pace) = (1, 0, 0)
         // Until now he stood, and what he wore of the walk before is gone.
         seam.clear()
@@ -184,7 +185,7 @@ final class RecordedGait {
         fit.put(pose, into: &moment.body)
         // A sole that carries has its ankle lower than the joint of who stands in the mesh. The hips come down with it, or both legs would be straight all the way.
         moment.body.pelvis.y -= max(0, fit.ankle - 0.103) + (isRunning ? running.low * smoothstep(speed, 0.5, 3) : 0)
-        hold(&moment.body.turns, leaning: isRunning ? runningLean(speed) : 0.9 * min(speed, 2.2) + brakes + (bearing == .command ? 1.6 : 0) * smoothstep(speed, 0.2, 1.1))
+        hold(&moment.body.turns, leaning: isRunning ? runningLean(speed) : walk.kind.isWhole ? 1.2 + (bearing == .command ? 1.6 : 0) : 0.9 * min(speed, 2.2) + brakes + (bearing == .command ? 1.6 : 0) * smoothstep(speed, 0.2, 1.1))
         for i in 0..<2 {
             let p = i == 0 ? pose.left : pose.right
             moment.feet[i] = Triple(p.x * fit.leg, fit.ankle + p.y * fit.leg - WalkPose.ankle / WalkPose.leg * fit.leg, p.z * fit.leg * walk.reach)
@@ -385,7 +386,8 @@ extension Manner {
         let slow = self == .heavy || self == .broad ? "largo" : "firme"
         return [MotionChoice(take: slow, from: 0, to: 0.92), MotionChoice(take: "passeio", from: 0.92, to: 1.56), MotionChoice(take: "ligeiro", from: 1.56, to: 2.12),
                 MotionChoice(take: "trote", from: 2.12, to: 3.9, kind: .run), MotionChoice(take: "corrida", from: 3.9, to: 9, kind: .run),
-                MotionChoice(take: "partida", from: 0, to: 4.3, kind: .start), MotionChoice(take: "parada", from: 0, to: 6, kind: .stop)]
+                MotionChoice(take: "partida", from: 0, to: 4.3, kind: .start), MotionChoice(take: "parada", from: 0, to: 6, kind: .stop),
+                MotionChoice(take: "saida", from: 0, to: 2, kind: .setoff), MotionChoice(take: "chegada", from: 0, to: 2.2, kind: .halt), MotionChoice(take: "esquina", from: 0.6, to: 2.4, kind: .corner)]
     }
     /// The recording whose person holds himself as he does.
     var bearing: String {

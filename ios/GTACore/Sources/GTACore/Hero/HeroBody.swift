@@ -238,12 +238,13 @@ public final class HeroBody {
         if let gait, let posture, let feet {
             let turning = dt > 0 ? -turnBetween(heading ?? s.heading, s.heading) / dt : 0
             heading = s.heading
-            if speed > 0.06, !isGoing { gait.begin(left: feet.stepping?.isLeft ?? feet.leadsWithLeft, done: feet.stepping?.done ?? 0) }
+            let rest = m.goal.map { -turnBetween(s.heading, $0) } ?? 0
+            if speed > 0.06, !isGoing { gait.begin(left: feet.stepping?.isLeft ?? feet.leadsWithLeft, done: feet.stepping?.done ?? 0, aim: m.aim, rest: rest) }
             isGoing = speed > 0.06
             // Trunk and arms start and come to rest more slowly than the feet.
-            going = clamp(going + (isGoing ? dt / 0.36 : -dt / 0.62))
+            going = clamp(going + (isGoing ? dt / 0.36 : -dt / (gait.walk.kind == .halt ? 0.9 : 0.62)))
             let share = ease(going)
-            gait.advance(dt, speed: speed, turning: clamp(turning, -4, 4), grade: feet.grade, load: load, aim: m.aim, depth: m.depth)
+            gait.advance(dt, speed: speed, turning: clamp(turning, -4, 4), grade: feet.grade, load: load, aim: m.aim, rest: rest, depth: m.depth)
             walkTime = gait.clock
             hands?.restore()
             resting?.restore()
