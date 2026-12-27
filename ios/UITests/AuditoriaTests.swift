@@ -92,6 +92,8 @@ final class AuditoriaTests: XCTestCase {
         XCUIDevice.shared.orientation = .portrait
         // The real hero where this machine has him.
         let app = XCUIApplication()
+        // His story opens with a film of a minute, and here the minutes belong to the play.
+        app.launchArguments = ["-diagnostico-sem-abertura"]
         app.launch()
         let start = app.buttons.matching(NSPredicate(format: "label IN %@", ["Começar", "Continuar", "Explorar a região"])).firstMatch
         try XCTSkipUnless(start.waitForExistence(timeout: 120), "this machine has no private hero")

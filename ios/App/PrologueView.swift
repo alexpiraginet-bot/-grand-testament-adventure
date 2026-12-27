@@ -2,6 +2,9 @@ import AVFoundation
 import GTACore
 import Observation
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
 
 /// Plays the film once. Whatever goes wrong with it, the game begins.
 @MainActor
@@ -40,14 +43,18 @@ final class ProloguePlayer {
         }
         try? AVAudioSession.sharedInstance().setCategory(.ambient, mode: .default)
         player.play()
-        // A film that does not start must not hold the game.
+        // The system stops a film when headphones leave or an alarm rings, and does not start it again. One that stands for six seconds must not hold the game.
         Task { [weak self] in
-            var waited = 0
-            while waited < 3 {
+            var last = 0.0, still = 0
+            while still < 3 {
                 try? await Task.sleep(nanoseconds: 2_000_000_000)
-                guard let self, !self.isLeaving, self.second < 0.05 else { return }
+                guard let self, !self.isLeaving else { return }
                 // Behind a call it only waits.
-                if !self.isAway { waited += 1 }
+                if self.isAway { continue }
+                if self.second > last + 0.05 { (last, still) = (self.second, 0) } else {
+                    still += 1
+                    self.player.play()
+                }
             }
             self?.finish()
         }
@@ -58,7 +65,12 @@ final class ProloguePlayer {
         second = now
         isNearEnd = now > story.seconds - 2.5
         let next = story.line(at: now)
-        if next != line { line = next }
+        guard next != line else { return }
+        line = next
+        #if canImport(UIKit)
+        // Whoever listens to the screen hears each passage when it comes.
+        if let next { UIAccessibility.post(notification: .announcement, argument: "\(next.text) \(next.reference)") }
+        #endif
     }
 
     /// At its end, or when he has seen enough.
@@ -93,19 +105,21 @@ struct PrologueView: View {
     var body: some View {
         ZStack {
             if !show.isLeaving { Color.black.ignoresSafeArea() }
-            if height == .compact {
-                HStack(spacing: 24) {
-                    FilmLayer(player: show.player, fills: false).aspectRatio(9.0 / 16, contentMode: .fit).ignoresSafeArea(edges: .vertical)
-                    passage.frame(maxWidth: .infinity)
-                }
-                .opacity(show.isLeaving ? 0 : 1)
-            } else {
-                FilmLayer(player: show.player, fills: true).ignoresSafeArea()
+            // One film view for both ways of holding the phone, so that turning it does not blink.
+            GeometryReader { box in
+                let isWide = height == .compact, rim = isWide ? 62.0 : 0, film = isWide ? box.size.height * 9 / 16 : box.size.width
+                FilmLayer(player: show.player, fills: !isWide)
+                    .frame(width: film, height: box.size.height)
                     // Through the last cloud, as if one fell through it.
-                    .scaleEffect(show.isLeaving && !isStill ? 1.7 : 1)
+                    .scaleEffect(show.isLeaving && !isStill && !isWide ? 1.7 : 1)
                     .opacity(show.isLeaving ? 0 : 1)
-                VStack { Spacer(); passage.padding(.bottom, 84) }
+                    .offset(x: rim)
+                passage
+                    .padding(.horizontal, isWide ? 24 : 0).padding(.bottom, isWide ? 0 : 118)
+                    .frame(width: max(0, box.size.width - (isWide ? film + 2 * rim : 0)), height: box.size.height, alignment: isWide ? .center : .bottom)
+                    .offset(x: isWide ? rim + film : 0)
             }
+            .ignoresSafeArea()
         }
         .animation(.easeIn(duration: isStill ? 0.6 : 1.6), value: show.isLeaving)
         .overlay(alignment: .topTrailing) { if !show.isLeaving { SkipButton(label: "Pular a abertura", action: show.finish) } }
@@ -144,6 +158,7 @@ struct SkipButton: View {
                 .padding(.horizontal, 16).frame(minHeight: 44)
                 .background(.black.opacity(0.42), in: Capsule())
         }
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .padding(.top, 8).padding(.trailing, 14)
         .accessibilityLabel(label).accessibilityIdentifier("saltar-abertura")
     }

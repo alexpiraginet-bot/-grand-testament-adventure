@@ -221,12 +221,12 @@ final class GameModel: Thumbs {
     private(set) var bibleNotice = ""
     private(set) var joltNotice = ""
     var reading: BibleReading? { game?.story?.reading }
-    /// Whoever listens or looks round without touching keeps the screen lit. Behind the menu the phone may go to sleep.
     /// The film before a new story, while it is on the screen.
     private(set) var prologue: ProloguePlayer?
     /// The camera comes down from the clouds. Nothing of the game is over the picture yet.
     private(set) var isArriving = false
     @ObservationIgnored private lazy var story = (try? Resource.data("abertura.json")).flatMap { try? Prologue(data: $0) }
+    /// Whoever listens or looks round without touching keeps the screen lit. Behind the menu the phone may go to sleep.
     var staysAwake: Bool { temple != nil || stage == .loading || (stage == .playing && !menuOpen) }
     /// The line of measures at the foot of the screen, for whoever tests on a phone.
     var showsMeasures = Preferences.measures { didSet { Preferences.measures = showsMeasures } }
@@ -415,7 +415,7 @@ final class GameModel: Thumbs {
             enterTemple()
             return
         case .first:
-            if resumes || !m.isLived { game.returnToMissions(now: Self.now); if game.missions.phase == .intro { game.begin() }; panel.open() } else { startOver() }
+            if resumes { game.returnToMissions(now: Self.now); if game.missions.phase == .intro { game.begin() }; panel.open() } else { startOver() }
         case .episode:
             guard game.playEpisode(m.id, resumes: resumes) else { return }
         }
@@ -450,6 +450,8 @@ final class GameModel: Thumbs {
 
     /// A new story begins with the film, and then the camera comes down to him from its last cloud.
     private func tell() {
+        // What the panel said of the story before, such as its end page, must not lie over the new one.
+        hud = HUDState()
         guard Diagnostics.opens else { sound?.start(); return }
         // The eye is in the clouds before the film ends, so that the town is there when they open.
         if !Phone.isStill { game?.comeDown(); isArriving = game?.isArriving ?? false }
@@ -900,7 +902,7 @@ final class GameModel: Thumbs {
         guard stage == .playing || temple != nil else { return }
         if let prologue { prologue.hold(false); if !prologue.isLeaving { return } }
         sound?.start()
-        if gone > 5, temple == nil { openMenu(.journey) }
+        if gone > 5, temple == nil, !isArriving { openMenu(.journey) }
     }
 
     /// A mission of the open world was lived to the end. That belongs to the save, as in the first passage.
@@ -914,7 +916,10 @@ final class GameModel: Thumbs {
         guard let game, savingWorks, stage == .playing else { return }
         // A visit keeps its own place and leaves the mission as it was.
         if game.isVisiting { game.episodes?.play?.keep(); game.keepPlace(); return }
-        if !store.write(game.checkpoint(now: Self.now)) { savingWorks = false }
+        var save = game.checkpoint(now: Self.now)
+        // Whoever leaves in the middle of the opening has not begun yet, and sees it from its start the next time.
+        if isArriving || prologue?.isRepeat == false { save.current = nil }
+        if !store.write(save) { savingWorks = false }
     }
 
     // MARK: Touch

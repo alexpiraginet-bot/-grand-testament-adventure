@@ -2595,3 +2595,16 @@ As três últimas linhas são de defeitos achados já nesta parte, ao juntar com
 - **Contato:** área de toque de 44 pontos e um nome que se entende quando lido em voz alta.
 
 **Limites:** as páginas foram conferidas aqui só pelos tipos. Falta repetir a auditoria no Mac para saber quantos avisos sobram. Contraste sobre o mundo em movimento a auditoria não sabe medir.
+
+### O que duas revisões acharam na abertura antes de ela ir ao Mac
+
+O vídeo não compila neste PC, então dois leitores independentes leram o commit `0c6c63d` procurando defeitos. Acharam quatro defeitos sérios (dois deles apontados pelos dois), todos corrigidos:
+
+- **"Jogar de novo" trazia de volta o cartão "Missão concluída"** por cima da descida inteira e tapava o "Pular". O painel agora é limpo quando a história recomeça.
+- **O filme podia parar no meio e ficar parado** se o fone saísse ou tocasse um alarme. Agora ele é retomado a cada dois segundos e, se ficar seis segundos sem andar, o jogo começa.
+- **Quem saísse do jogo durante a abertura e o fechasse perdia a abertura para sempre**, porque o lugar já ficava gravado. Agora só fica gravado depois da chegada.
+- **O teste que aperta botões ao acaso no Mac** esperaria pelo jogo atrás de um minuto de filme. Agora começa sem a abertura.
+
+Os menores, também corrigidos: as passagens são ditas em voz alta para quem usa o leitor de tela; o som da vila não volta sob o filme; virar o telefone não troca mais a camada do vídeo; "Pular" não cresce por cima do versículo; o menu não abre no meio da descida; outra missão encerra o voo; a primeira passagem escolhida na lista também tem a abertura; e uma história nova começa de dia, porque o filme termina em nuvens claras.
+
+**Verificação:** a suíte da versão `0c6c63d` passou com 707 testes em 133 classes. Dois testes novos (recomeço à noite, missão escolhida durante a descida) passam. O comportamento do vídeo só pode ser visto no Mac: **sem medição** aqui.

@@ -76,14 +76,14 @@ final class ToqueTests: XCTestCase {
         XCTAssertFalse(menu.exists, "the game shows its buttons over the opening")
         // The film is private: without it the camera comes down at once.
         if app.descendants(matching: .any)["abertura"].firstMatch.exists {
-            let verse = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Isaías 9:2")).firstMatch
-            XCTAssert(verse.waitForExistence(timeout: 10), "the first passage did not appear")
+            let verse = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Bíblia Livre ·")).firstMatch
+            XCTAssert(verse.waitForExistence(timeout: 10), "no passage appeared")
             leave.tap()
             XCTAssert(app.buttons["Pular a chegada"].waitForExistence(timeout: 6))
         }
         if leave.exists { leave.tap() }
         XCTAssert(menu.waitForExistence(timeout: 15), "the game did not begin")
-        XCTAssertFalse(leave.exists)
+        XCTAssert(leave.waitForNonExistence(timeout: 3))
     }
 
     @MainActor func testMissingHeroIsAnErrorWithRetryAndNoSubstitute() throws {

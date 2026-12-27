@@ -76,6 +76,30 @@ final class SkyArrivalTests: XCTestCase {
         XCTAssertEqual(game.arrived, 1)
     }
 
+    /// The film ends in bright clouds, so the town under them is not a dark one.
+    func testANewStartIsByDay() throws {
+        let game = try GameVillageTests.game(begins: false)
+        game.home.isFixed = false
+        game.home.set(22)
+        for i in 0..<5 { _ = game.update(1 / 60, GameInput(), now: Double(i) / 60) }
+        XCTAssertEqual(game.life.period, .night)
+        game.restart(now: 1)
+        XCTAssertEqual(game.life.period, .morning)
+        XCTAssertEqual(game.home.clock.period, .morning)
+        XCTAssertFalse(game.home.clock.isRunning)
+        for i in 0..<5 { _ = game.update(1 / 60, GameInput(), now: 2 + Double(i) / 60) }
+        XCTAssertEqual(game.life.period, .morning)
+    }
+
+    /// Another mission begins at its own place, and not under the rest of the flight.
+    func testAnotherMissionEndsTheFlight() throws {
+        let game = try GameVillageTests.game(begins: false, missions: MissionPlayer.book())
+        game.comeDown()
+        XCTAssertTrue(game.isArriving)
+        XCTAssertTrue(game.playEpisode("mc-telhado"))
+        XCTAssertFalse(game.isArriving)
+    }
+
     /// The film tells it by the passages, word for word from the Bíblia Livre, one after the other.
     func testThePassagesOfTheFilm() throws {
         let story = try Prologue(data: Data(contentsOf: Repo.root.appendingPathComponent("ios/Dados/abertura.json")))

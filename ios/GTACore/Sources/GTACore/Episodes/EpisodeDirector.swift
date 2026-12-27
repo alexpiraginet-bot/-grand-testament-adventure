@@ -279,6 +279,7 @@ extension GameSimulation {
     @discardableResult
     public func playEpisode(_ id: String, resumes: Bool = false, moves: Bool = true) -> Bool {
         guard let episodes, episodes[id] != nil, stage != nil else { return false }
+        arrival.stop()
         if !isVisiting {
             shelved = missions
             isVisiting = true

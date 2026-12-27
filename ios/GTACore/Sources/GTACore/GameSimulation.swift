@@ -527,6 +527,8 @@ public final class GameSimulation {
         let chosen = climate.held
         climate = Climate()
         if let chosen { climate.held = chosen }
+        // And by day, unless he keeps the light standing still.
+        if !home.isFixed { turn(to: .morning, isCut: true) }
         talk.clear()
         neighbours?.clear()
         pin = nil
