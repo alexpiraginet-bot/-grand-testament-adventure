@@ -29,21 +29,21 @@ public enum Shipwright {
     /// A boat that was pulled up on the sand and stays there.
     public struct Beached: Sendable { let kind: Kind, instance: SceneryInstance }
 
-    /// Every hull in sight. `landed` is the boat of Zebedee, which is not of the fleet, and `cargo` has the ones of the other landings.
-    public static func inSight(_ b: BoatPicture, landed: BoatPose?, cargo: [(boat: CargoBoat, pose: BoatPose)], beached: [Beached], hero: Vec2, detail: Double) -> [Placed] {
+    /// Every hull in sight. `landed` are the boats of the four, which are not of the fleet, and `cargo` has the ones of the other landings.
+    public static func inSight(_ b: BoatPicture, landed: [BoatPose], cargo: [(boat: CargoBoat, pose: BoatPose)], beached: [Beached], hero: Vec2, detail: Double) -> [Placed] {
         func placed(_ p: BoatPose, _ scale: Double, _ kind: Kind, _ wood: Int, within: Double, fine: Double) -> Placed? {
             let away = hypot(p.x - hero.x, p.z - hero.z), s = Float(scale)
             if away > within { return nil }
             return Placed(kind: kind, isFine: away < fine, instance: SceneryInstance(at: p.at, p.rotation, scale: Float3(s, s, s), tone: woods[wood % woods.count]), center: Float3(Float(p.x), Float(p.y) + 0.7, Float(p.z)))
         }
         let own = b.poses.enumerated().compactMap { i, p in placed(p, Fleet.plans[i].scale, i == Fleet.skiff ? .skiff : .working, i, within: 286 * max(1, detail), fine: 40 * detail) }
-        let family = landed.flatMap { placed($0, ZebedeeBoat.scale, .working, 3, within: 286 * max(1, detail), fine: 40 * detail) }
+        let family = landed.enumerated().compactMap { i, p in placed(p, ZebedeeBoat.scale, .working, 3 + i, within: 286 * max(1, detail), fine: 40 * detail) }
         let dry = beached.compactMap { b -> Placed? in
             let away = hypot(Double(b.instance.x) - hero.x, Double(b.instance.z) - hero.z)
             if away > 300 * detail { return nil }
             return Placed(kind: b.kind, isFine: away < 40 * detail, instance: b.instance, center: Float3(b.instance.x, b.instance.y + 0.7, b.instance.z))
         }
-        return own + dry + [family].compactMap { $0 } + cargo.compactMap { placed($0.pose, $0.boat.plan.scale, .working, $0.boat.id, within: 318 * detail, fine: 40 * detail) }
+        return own + dry + family + cargo.compactMap { placed($0.pose, $0.boat.plan.scale, .working, $0.boat.id, within: 318 * detail, fine: 40 * detail) }
     }
 
     static func breadth(_ x: Double) -> Double { Fleet.beam * 0.5 * pow(max(0, 1 - pow(x / (Fleet.length / 2), 2)), 0.66) }

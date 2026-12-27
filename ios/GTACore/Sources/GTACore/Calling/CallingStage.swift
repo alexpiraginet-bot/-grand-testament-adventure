@@ -27,7 +27,8 @@ struct CallingStage {
     }
 }
 
-/// The boat of Zebedee, aground in the shallows with its side to the beach. Nobody rows it.
+/// The boat of Zebedee, aground in the shallows with its side to the beach. Nobody rows it. Simon has one like it (Luke 5:3), which lies beside the
+/// place where he and Andrew throw their net.
 public struct ZebedeeBoat {
     static let scale = 0.94, planks = 0.174
     /// Which hull of the fleet draws it: the bare one.
@@ -35,10 +36,9 @@ public struct ZebedeeBoat {
     public let pose: BoatPose
     let solid: Obstacle
 
-    init(_ terrain: Terrain, _ stage: CallingStage) {
-        let center = stage.place(stage.reach(terrain, depth: 0.19) + 0.4)
-        // The bow comes a little towards the sand.
-        let turn = 0.2, bow = Vec2(stage.along.x * cos(turn) - stage.out.x * sin(turn), stage.along.z * cos(turn) - stage.out.z * sin(turn))
+    /// `aside` metres along the shore. `turn` brings the bow towards the sand, or out into the lake when it is less than nothing.
+    init(_ terrain: Terrain, _ stage: CallingStage, aside: Double = 0, turn: Double = 0.2) {
+        let center = stage.place(stage.reach(terrain, depth: 0.19) + 0.4, aside), bow = Vec2(stage.along.x * cos(turn) - stage.out.x * sin(turn), stage.along.z * cos(turn) - stage.out.z * sin(turn))
         let yaw = atan2(-bow.z, bow.x)
         var y = -Double.infinity
         for i in -8...8 {

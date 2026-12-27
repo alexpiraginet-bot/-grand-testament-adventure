@@ -168,8 +168,8 @@ public final class BoatShapes {
         (creel, plainCreel, straps) = (try find("cesto"), try find("cesto ao longe"), try find("alças"))
     }
 
-    /// `landed` is the boat of Zebedee, which is not of the fleet.
-    public func drawn(_ b: BoatPicture, landed: BoatPose? = nil, hero: Vec2, detail: Double, limit: Int) -> (instances: [SceneryInstance], runs: [LoosePieces.Run]) {
+    /// `landed` are the boats of the four, which are not of the fleet.
+    public func drawn(_ b: BoatPicture, landed: [BoatPose] = [], hero: Vec2, detail: Double, limit: Int) -> (instances: [SceneryInstance], runs: [LoosePieces.Run]) {
         var lists: [Int: [SceneryInstance]] = [:]
         let bright = UInt32((min(1, 0.018 + 1.23 * pow(b.light, 1.49)).squareRoot() * 255).rounded()), foam = bright | bright << 8 | bright << 16
         for (i, p) in b.poses.enumerated() {
@@ -182,7 +182,7 @@ public final class BoatShapes {
                 lists[water, default: []].append(wash)
             }
         }
-        if let p = landed {
+        for p in landed {
             let s = Float(ZebedeeBoat.scale), near = hypot(p.x - hero.x, p.z - hero.z) < 34 * detail
             for shape in near ? self.near[ZebedeeBoat.plan] : far[ZebedeeBoat.plan] { lists[shape, default: []].append(SceneryInstance(at: p.at, p.rotation, scale: Float3(s, s, s))) }
         }

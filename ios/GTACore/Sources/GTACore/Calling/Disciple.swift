@@ -36,6 +36,8 @@ public final class Disciple {
     var speed: Double { hypot(velocity.x, velocity.z) }
     var duty = Duty.working
     var gesture: HandGesture?
+    /// 0…1 how far he bends over his work, and whether he looks up from it.
+    var stoop = 0.0, looksUp = false
     /// Something that a scene has him do instead of following.
     public internal(set) var errand: Errand?
     /// His way out of a corner where he could not follow any more, the point of the trail where it ends, and how long he has pressed on there.
@@ -88,6 +90,7 @@ public final class Disciple {
         s.motion.speed = air.weight > 0 ? 0 : speed
         s.motion.aim = after
         s.motion.depth = depth
+        (s.motion.stoop, s.motion.looksUp) = (duty == .following || duty == .coming ? 0 : stoop, looksUp)
         (s.motion.air, s.motion.vy, s.motion.land) = (air.weight, air.vy, air.land)
         if air.weight > 0 { s.motion.clearance = 0.4 }
         s.gesture = speed < 0.2 ? errand?.gesture ?? gesture : nil

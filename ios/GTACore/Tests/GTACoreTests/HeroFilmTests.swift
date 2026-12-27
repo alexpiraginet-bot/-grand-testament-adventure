@@ -133,7 +133,7 @@ final class HeroFilmTests: XCTestCase {
             let body = try HeroWalkTests.body(man.0, man.1, man.2)
             var s = HeroPoseState(), inside = [0.0, 0.0]
             for f in 0..<300 {
-                s.motion.speed = f < 60 ? 0 : 5.2
+                s.motion.speed = f < 60 ? 0 : Motion.runSpeed
                 s.position.z -= s.motion.speed / 60
                 body.update(1.0 / 60, s)
                 guard f == 59 || (f > 240 && f % 5 == 0) else { continue }

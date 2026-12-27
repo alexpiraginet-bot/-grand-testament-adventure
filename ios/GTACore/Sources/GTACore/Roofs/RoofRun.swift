@@ -71,11 +71,11 @@ public final class RoofRun {
     }
 
     /// The whole way of the body from `d` to the braking on the other side, through the air over the alley.
-    private func open(_ r: Route, _ d: Double, lift: Double? = nil) -> Bool {
+    private func open(_ r: Route, _ d: Double, lift: Double? = nil, _ speed: Double) -> Bool {
         let lift = lift ?? r.curb + Self.onStone, end = lift + 6.65, n = max(1, Int(((end - d) / 0.25).rounded(.up)))
         let floor = r.lane.from.end.y, top = floor + RoofLadder.parapet
         return (0...n).allSatisfy { i in
-            let k = d + (end - d) * Double(i) / Double(n), t = max(0, (k - lift) / Motion.runSpeed)
+            let k = d + (end - d) * Double(i) / Double(n), t = max(0, (k - lift) / speed)
             let flight = top + Motion.launch * t - 0.5 * Motion.gravity * t * t
             return passes(r, k, k < r.curb ? floor : t < 0.45 ? flight : max(r.lane.to.end.y, flight))
         }
@@ -90,7 +90,7 @@ public final class RoofRun {
             let ahead = x * lane.from.dx + z * lane.from.dz
             if ahead < -0.13 { continue }
             let r = Route(lane, from: p, ahead: ahead)
-            if open(r, 0) { return r }
+            if open(r, 0, m.runSpeed) { return r }
         }
         return nil
     }
@@ -140,13 +140,13 @@ public final class RoofRun {
         guard (start + m.y + m.vx + m.vz).isFinite, abs(r.side(hero.pos)) <= 0.055, abs(start - r.previous) <= 0.02,
               start <= r.curb + 7.1 else { return abort(.lost) }
         if r.phase == .retreat { return retreat() }
-        if r.phase == .run, !open(r, start) { return blocked() }
+        if r.phase == .run, !open(r, start, m.runSpeed) { return blocked() }
 
         // The take-off is decided at the rate of the physics. From the jump on, the rest of the frame goes in a single call.
         while r.phase == .run && left > 1e-9 {
             let d = r.along(hero.pos), rise = m.y - floor, onCurb = abs(rise - RoofLadder.parapet) < 0.01
             if !m.standing || m.wet || abs(r.side(hero.pos)) > 0.055 || abs(m.ground - m.y) > 0.01 { return abort(.lost) }
-            if d > 0.92, abs(m.vx * r.dx + m.vz * r.dz - Motion.runSpeed) > 0.08 { return abort(.lost) }
+            if d > 0.92, abs(m.vx * r.dx + m.vz * r.dz - m.runSpeed) > 0.08 { return abort(.lost) }
             if !onCurb, abs(rise) > 0.01 || r.onCurb != nil || d > r.curb + 0.07 { return abort(.lost) }
             if onCurb {
                 if r.onCurb == nil {
@@ -155,7 +155,7 @@ public final class RoofRun {
                 }
                 // He can still brake on the stone.
                 let lift = r.onCurb! + Self.onStone
-                if !open(r, d, lift: max(d, lift)) { return blocked() }
+                if !open(r, d, lift: max(d, lift), m.runSpeed) { return blocked() }
                 if d - r.onCurb! >= Self.onStone {
                     r.phase = .cross; r.takeoff = d
                     drive.jump = true

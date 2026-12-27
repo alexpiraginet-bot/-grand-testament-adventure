@@ -4,7 +4,7 @@ import Foundation
 
 public struct Weight: Equatable, Sendable {
     /// Metres a second: the calm walk that most of the stick gives, the quick one of a stick pushed all the way, and with the run button.
-    public var calm = 1.45, walk = 1.9, run = 5.2
+    public var calm = 1.45, walk = 1.9, run = Motion.runSpeed
     /// Metres a second squared. A push grows weaker the faster he already is, because the foot has less time on the ground.
     public var start = 4.4, sprint = 6.2, brake = 5.4, side = 5.6
     /// Radians a second, standing and at a run, and how fast that builds up.
