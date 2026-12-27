@@ -6,7 +6,7 @@ Serve para testar no próprio aparelho. Para mandar a outras pessoas, use o [Tes
 ## O que é preciso
 
 - iPhone com iOS 17 ou mais novo (XR, XS ou posterior) e o cabo.
-- Mac com o Xcode 26 (App Store) e o Node 24 (nodejs.org), e uns 30 GB livres.
+- Mac com o Xcode 26 ou mais novo (App Store) e o Node 24 (nodejs.org), e uns 30 GB livres.
 - Um Apple ID comum. A Apple deixa [testar no próprio aparelho sem pagar](https://developer.apple.com/support/compare-memberships); o app deixa de abrir depois de
   7 dias, e basta instalar de novo.
 - A pasta dos modelos privados, levada do PC de Alex por pendrive ou nuvem particular. Ela não está no GitHub e não deve ir para lá.
@@ -14,6 +14,8 @@ Serve para testar no próprio aparelho. Para mandar a outras pessoas, use o [Tes
   `D:\BentoLabs\01-Projetos\grand-testament-adventure\.claude\worktrees\ios-nativo-swift-250a68\ios\PrivateAssets`
 
 ## No Mac
+
+Primeiro instale o Xcode, **abra uma vez** e aceite os termos dele. Só depois abra o Terminal e cole, linha por linha:
 
 ```sh
 git clone https://github.com/alexpiraginet-bot/-grand-testament-adventure.git grand-testament
@@ -23,7 +25,7 @@ git checkout claude/ios-nativo-swift-250a68
 bash ios/tools/preparar-mac.sh
 ```
 
-O último comando confere os 79 modelos, um por um. Se ele parar e listar arquivos, a cópia veio incompleta ou da pasta errada: copie de novo a pasta inteira e
+Se o último comando parar, ele diz o que falta. Resolva e repita só essa linha. Ele confere os 79 modelos, um por um. Se ele parar e listar arquivos, a cópia veio incompleta ou da pasta errada: copie de novo a pasta inteira e
 repita o comando. Vale a pena esperar por "Tudo pronto": cada tipo de iPhone usa outro arquivo, e um modelo errado só apareceria com o jogo já no aparelho.
 
 O projeto abre no Xcode. Então:

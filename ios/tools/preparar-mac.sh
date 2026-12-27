@@ -24,8 +24,16 @@ if [ "${1:-}" = --atualizar ]; then
   git pull --ff-only || falta "resolver o que o Git disse acima. Nada foi perdido: mande essa mensagem ao Claude."
   exec bash ios/tools/preparar-mac.sh
 fi
-command -v xcodebuild > /dev/null || falta "o Xcode 26, da App Store"
-xcodebuild -version > /dev/null 2>&1 || falta "abrir o Xcode uma vez e aceitar os termos dele"
+# O macOS tem sempre um xcodebuild de enfeite, mesmo sem o Xcode, e o primeiro uso do git pode deixar escolhidas só as ferramentas de linha de comando.
+if ! resposta=$(xcodebuild -version 2>&1); then
+  echo "$resposta" >&2
+  xcode=$(ls -d /Applications/Xcode*.app 2> /dev/null | head -1 || true)
+  [ -n "$xcode" ] || falta "o Xcode 26 ou mais novo, da App Store. Instale, abra uma vez, aceite os termos e rode este comando de novo."
+  case "$(xcode-select -p 2> /dev/null || true)" in
+    *.app/*) falta "abrir o Xcode uma vez e aceitar os termos dele. Se já fez isso, a mensagem acima diz o que ele quer." ;;
+    *) falta "dizer ao Mac que use o Xcode. Cole esta linha, dê a senha do Mac e rode este comando de novo: sudo xcode-select -s '$xcode'" ;;
+  esac
+fi
 command -v node > /dev/null || falta "o Node 24, de nodejs.org"
 echo "== Modelos privados"
 node ios/tools/gerar-projeto.mjs --modelos || falta "a pasta ios/PrivateAssets certa. Copie de novo a pasta inteira do PC de Alex, no lugar desta (o guia diz qual é). Sem ela o jogo não abre, ou abre sem gente."
