@@ -63,7 +63,7 @@ struct MissionBanner: View {
             if !hud.counter.isEmpty && !hud.disciples.isEmpty { disciples }
             if let metres = hud.distance {
                 HStack(spacing: 6) {
-                    Image(systemName: "location.north.fill").rotationEffect(.degrees(Double(hud.bearing)))
+                    Image(systemName: "location.north.fill").rotationEffect(.degrees(Double(hud.bearing))).accessibilityHidden(true)
                     Text("\(metres) m").accessibilityIdentifier("distancia")
                 }
                 .font(.system(.footnote, design: .monospaced).weight(.bold)).foregroundStyle(Theme.playGold).outlined()
@@ -71,8 +71,8 @@ struct MissionBanner: View {
             if !hud.hint.isEmpty { Text(hud.hint).font(.footnote.weight(.medium)).outlined() }
             if !hud.mark.isEmpty {
                 HStack(spacing: 6) {
-                    Image(systemName: "mappin")
-                    Image(systemName: "location.north.fill").rotationEffect(.degrees(Double(hud.markBearing)))
+                    Image(systemName: "mappin").accessibilityHidden(true)
+                    Image(systemName: "location.north.fill").rotationEffect(.degrees(Double(hud.markBearing))).accessibilityHidden(true)
                     Text("\(hud.mark) · \(hud.markDistance) m").monospacedDigit().lineLimit(1)
                 }
                 .font(.caption.weight(.semibold)).outlined()
@@ -99,7 +99,7 @@ struct MissionBanner: View {
         .clipShape(RoundedRectangle(cornerRadius: 5))
         .overlay(RoundedRectangle(cornerRadius: 5).stroke(Theme.playGold.opacity(hud.isDone ? 1 : 0), lineWidth: 1.5))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(hud.isDone ? "\(hud.objective), feito" : hud.objective)
+        .accessibilityLabel(hud.isDone ? "\(hud.objective), feito" : hud.objective).accessibilityAddTraits(.isStaticText)
     }
 
     private var disciples: some View {
@@ -118,7 +118,7 @@ struct MissionBanner: View {
         }
         .outlined()
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(hud.counter)
+        .accessibilityLabel(hud.counter).accessibilityAddTraits(.isStaticText)
     }
 }
 

@@ -399,8 +399,8 @@ struct PipelineMaker {
     }
 
     /// The shade between things that touch, the colours of film, the full size of the screen, and out. `lens` is that of the camera, and
-    /// `film` how much the picture takes of the deep print of the day, of what the eye sees by the moon, and of the veil before eyes that hardly see.
-    func finish(_ commands: MTLCommandBuffer, _ targets: Targets, lens: Float4, film: SIMD3<Float>, in view: MTKView) {
+    /// `film` how much the picture takes of the deep print of the day, of what the eye sees by the moon, of the veil before eyes that hardly see, and of a cloud that the camera falls through.
+    func finish(_ commands: MTLCommandBuffer, _ targets: Targets, lens: Float4, film: Float4, in view: MTKView) {
         // The eye takes a second to open for the dark, and closes faster. The first picture finds it ready.
         let pace = isDazzled ? Float4(1, 1, 0, 0) : Float4(Float(1 - exp(-step / 0.8)), Float(1 - exp(-step / 0.35)), 0, 0)
         isDazzled = false
@@ -482,7 +482,7 @@ struct PipelineMaker {
         e.endEncoding()
     }
 
-    private func fullScreen(_ commands: MTLCommandBuffer, _ pipeline: MTLRenderPipelineState, from: [MTLTexture], to: MTLTexture, lens: Float4? = nil, film: SIMD3<Float>? = nil, meter: MTLTexture? = nil, label: String) {
+    private func fullScreen(_ commands: MTLCommandBuffer, _ pipeline: MTLRenderPipelineState, from: [MTLTexture], to: MTLTexture, lens: Float4? = nil, film: Float4? = nil, meter: MTLTexture? = nil, label: String) {
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = to
         pass.colorAttachments[0].loadAction = .dontCare
@@ -493,7 +493,7 @@ struct PipelineMaker {
         for (i, t) in from.enumerated() { e.setFragmentTexture(t, index: i) }
         if let meter { e.setFragmentTexture(meter, index: 3) }
         if var lens { e.setFragmentBytes(&lens, length: 16, index: 0) }
-        if let film { var grade = Float4(film.x, film.y, film.z, 0); e.setFragmentBytes(&grade, length: 16, index: 1) }
+        if var grade = film { e.setFragmentBytes(&grade, length: 16, index: 1) }
         e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         e.endEncoding()
     }

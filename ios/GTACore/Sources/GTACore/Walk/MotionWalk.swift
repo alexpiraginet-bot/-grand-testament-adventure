@@ -3,9 +3,15 @@
 import Foundation
 
 /// The recordings that somebody walks with, and from which to which speed, in metres per second of a leg as long as the recorded one. Those of a start and
-/// of a stop are for who becomes much faster or slower just now.
+/// of a stop are for who becomes much faster or slower just now: into a run and out of it, or into a walk (`setoff`) and out of it (`halt`). `corner` is for
+/// who goes round one.
 struct MotionChoice: Sendable {
-    enum Kind: Sendable { case walk, run, start, stop }
+    enum Kind: Sendable {
+        case walk, run, start, stop, setoff, halt, corner
+        var isRun: Bool { self == .run || self == .start || self == .stop }
+        /// How he leans as he sets off or straightens as he stands is in the recording.
+        var isWhole: Bool { self == .setoff || self == .halt }
+    }
     let take: String, from, to: Double
     var kind = Kind.walk
 }
@@ -43,19 +49,23 @@ struct MotionWalk: Sendable {
     private var asked = (speed: 0.0, turning: 0.0)
     /// `push` is `change` as it is right now.
     private var pace = 0.0, change = 0.0, push = 0.0, aim: Double?
+    /// Radians to the left until he faces where he wants to go.
+    private var rest = 0.0
     /// Seconds since a foot came down.
     private var walked = 0.0
     /// Strides a second that were wanted last.
-    private var rhythm = 0.0
+    private var rhythm = 0.0, haste = 0.0
     private static let evens = 0.85
     /// How much time may give way on a steady walk.
     private static let bend = 0.13
     /// Frames before the end of a piece from which on he looks for a way out, and into which nobody comes in any more. The steps of a runner are shorter in time,
     /// and who stops stays until he stands.
-    private static func leave(_ kind: MotionChoice.Kind) -> Double { switch kind { case .walk: return 24; case .run, .start: return 12; case .stop: return 0 } }
-    private static func enter(_ kind: MotionChoice.Kind) -> Int { switch kind { case .walk: return 44; case .run: return 30; case .start, .stop: return 36 } }
+    private static func leave(_ kind: MotionChoice.Kind) -> Double { switch kind { case .walk: return 24; case .run, .start, .setoff, .corner: return 12; case .stop, .halt: return 0 } }
+    private static func enter(_ kind: MotionChoice.Kind) -> Int { switch kind { case .walk: return 44; case .run: return 30; case .start, .stop, .setoff, .halt, .corner: return 36 } }
     /// Time and length that a person of the game asks of a recorded start or stop: he is quicker than they were.
-    private static func bold(_ kind: MotionChoice.Kind) -> (rate: Double, reach: Double) { switch kind { case .start: return (1.10, 1.05); case .stop: return (1.25, 1.10); default: return (1, 1) } }
+    private static func bold(_ kind: MotionChoice.Kind) -> (rate: Double, reach: Double) {
+        switch kind { case .start: return (1.10, 1.05); case .stop: return (1.25, 1.10); case .setoff: return (1.35, 1.08); case .halt: return (1.45, 1.05); case .corner: return (1.25, 1); default: return (1, 1) }
+    }
 
     var mean: [SIMD4<Double>] { library.takes[choices[choice].take].mean }
     var take: String { library.takes[choices[choice].take].name }
@@ -92,9 +102,9 @@ struct MotionWalk: Sendable {
 
     /// Decides whether another moment of the recordings fits better from here on, `speed` in metres per second and `turning` in radians per second to the left.
     /// True when the body jumped there, which the caller hides.
-    mutating func seek(_ dt: Double, speed: Double, turning: Double, leg: Double, aim: Double? = nil) -> Bool {
+    mutating func seek(_ dt: Double, speed: Double, turning: Double, leg: Double, aim: Double? = nil, rest: Double = 0) -> Bool {
         clock += dt
-        self.aim = aim
+        (self.aim, self.rest) = (aim, rest)
         look -= dt
         if dt > 0 { let now = clamp((speed - pace) / dt, -8, 8); change.approach(now, 9, dt); push.approach(now, 22, dt) }
         pace = speed
@@ -105,8 +115,8 @@ struct MotionWalk: Sendable {
         since += dt
         // Near the end of a piece he leaves at the first moment that allows it: right before a foot comes down nothing else looks like him.
         let isOver = left < Self.leave(kind), next = suited(v)
-        // Who breaks into a run does it with the first step.
-        let breaksOut = choices[next].kind == .start && kind != .start
+        // Who breaks into a run does it with the first step, and so does who stops or turns off.
+        let breaksOut = next != choice && (choices[next].kind == .start || choices[next].kind == .halt || choices[next].kind == .corner)
         guard look <= 0 || isOver || isNew && look < 0.10 || breaksOut else { return false }
         // Not while a foot is about to come down or to leave: that moment belongs to the recording that led to it.
         guard left < 3 || feet.allSatisfy({ $0.done > ($0.isDown ? 0.04 : 0.02) && $0.done < ($0.isDown ? 0.86 : 0.80) }) else { return false }
@@ -120,19 +130,23 @@ struct MotionWalk: Sendable {
         query.way = goal
         if steady(next) { query.body[15] = Float(1 / max(0.5, Self.cadence(v, leg: WalkPose.leg, runs: choices[next].kind == .run))) * MotionLibrary.bodyScale[15] }
         // To go on is worth something, because every seam costs a little life, and right after one most of all. Before a piece ends he looks for the best way out.
-        let grain = library.takes[choices[next].take].grain, ends = kind == .stop ? 0 : Float(max(0, 1 - (left - Self.leave(kind)) / 24)) * 6 * grain, worth = (steady(next) ? 2 + 8 * Float(max(0, 1 - since)) : 14) * grain
-        let stay = isOver || next != choice ? Float.infinity : MotionLibrary.distance(here, query) + ends + (penalty(now, isMirrored) * 0.5 + haste(now, isMirrored)) * grain - (isNew && steady(next) ? grain : worth)
+        let grain = library.takes[choices[next].take].grain, ends = kind == .stop || kind == .halt ? 0 : Float(max(0, 1 - (left - Self.leave(kind)) / 24)) * 6 * grain, worth = (steady(next) ? 2 + 8 * Float(max(0, 1 - since)) : 14) * grain
+        let stay = isOver || next != choice ? Float.infinity : MotionLibrary.distance(here, query) + ends + (penalty(now, isMirrored) * 0.5 + delay(now, isMirrored)) * grain - (isNew && steady(next) ? grain : worth)
         guard let best = search(query, next, below: stay) else { return false }
         jump(to: best.index, best.isMirrored, next)
         return true
     }
 
     /// The first step from standing: that foot is in the air already.
-    mutating func begin(left: Bool, done: Double, speed: Double, leg: Double) {
+    mutating func begin(left: Bool, done: Double, speed: Double, leg: Double, aim: Double? = nil, rest: Double = 0) {
         // How he stopped before is over.
         choice = choice < choices.count && kind == .walk ? choice : 0
         (pace, change, push, look, rhythm, walked) = (0, 0, 0, 0.3, 0, 0)
-        let v = speed / (leg / WalkPose.leg).squareRoot(), next = suited(v)
+        (self.aim, self.rest) = (aim, rest)
+        let v = speed / (leg / WalkPose.leg).squareRoot()
+        // Whoever comes down from a jump at a run never stood.
+        if speed > 1 { pace = speed } else if done < 0.05, aim ?? 1 < 2.3, setOff(left: left, speed: (aim ?? 1.4) / leg) { return }
+        let next = suited(v)
         feet = [Foot(isDown: !left, done: left ? done : 0.3), Foot(isDown: left, done: left ? 0.3 : done)]
         // Both feet under him, and nothing that moves.
         var query = MotionLibrary.Feature()
@@ -143,6 +157,36 @@ struct MotionWalk: Sendable {
         query.way = way(max(v, 0.8), 0, next)
         phase = left ? 0.5 + 0.25 : 0.25
         if let best = search(query, next, below: .infinity) { jump(to: best.index, best.isMirrored, next) }
+    }
+
+    /// From standing as somebody was recorded who stood: his weight goes over to the other leg before the first foot leaves the ground.
+    private mutating func setOff(left: Bool, speed: Double) -> Bool {
+        guard let c = choices.firstIndex(where: { $0.kind == .setoff }) else { return false }
+        var best = Double.infinity, found: (frame: Int, isMirrored: Bool)?
+        for p in library.takes[choices[c].take].pieces {
+            let q = library.pieces[p], b = library.beat(q.start, mirrored: false), isMirrored = (b.lift[0] < b.lift[1]) != left, up = min(b.lift[0], b.lift[1])
+            var turned = 0.0, fast = 0.0
+            for i in q.start..<q.start + q.count { let w = library.way(i); if i < q.start + 60 { turned += w.bend / MotionLibrary.rate }; fast = max(fast, w.speed) }
+            let frame = q.start + max(0, Int((up - Self.shift) * MotionLibrary.rate)), off = clamp(rest, -1.5, 1.5) - (isMirrored ? -turned : turned)
+            let used = 0.25 * Double(penalty(frame / MotionLibrary.hop, isMirrored)) + 0.1 * Double(chance(frame / MotionLibrary.hop))
+            let cost = 2 * abs(off) + 0.7 * abs(fast - 1.12 * speed) + used
+            if cost < best { best = cost; found = (frame, isMirrored) }
+        }
+        guard let found else { return false }
+        feet = [Foot(done: 0.5), Foot(done: 0.5)]
+        phase = left ? 0.75 : 0.25
+        jump(to: found.frame / MotionLibrary.hop, found.isMirrored, c)
+        (rate, reach) = (Self.bold(.setoff).rate, 1)
+        return true
+    }
+    /// Seconds of the recording between that and the first foot in the air.
+    private static let shift = 0.15
+
+    /// His place does not move any more, but the last step of who stops there is still to be done.
+    var isSettling: Bool {
+        guard kind == .halt else { return false }
+        let p = library.pieces[piece], last = p.start + p.count - 1, i = Int(frame)
+        return i < last && !(feet[0].isDown && feet[1].isDown && library.way(min(i, last)).speed < 0.12)
     }
 
     /// He walks already, and somebody else counted his steps: he goes on from that `phase` with those feet. `look` has their places, speeds and the time of a stride.
@@ -169,6 +213,10 @@ struct MotionWalk: Sendable {
         let hard = 5.1 - (v < 1.9 ? 1.2 * v : 1.4 * v - 0.38)
         if let i = choices.firstIndex(where: { $0.kind == .start }), means(v, i == choice ? change > 0.9 && v < c.to : push > (aim == nil ? hard : 1.5) && v < choices[i].to - 0.9) { return i }
         if let i = choices.firstIndex(where: { $0.kind == .stop }), i == choice ? push < -1 : push < -2.8 && v > 2.2 { return i }
+        if let aim, aim < 0.2, let i = choices.firstIndex(where: { $0.kind == .halt }), i == choice || v > 0.3 && v < 2.2 { return i }
+        // As he was recorded until he goes as fast as he wants, and round the corner until he faces the way.
+        if kind == .setoff, since < 1.1, v < 2.2 { return choice }
+        if let i = choices.firstIndex(where: { $0.kind == .corner }), v < 2.4, i == choice ? abs(rest) > 0.12 || since < 0.4 : abs(rest) > 0.6 && v > 0.6 { return i }
         if steady(choice), v > c.from - 0.08, v < c.to + 0.08 { return choice }
         return choices.firstIndex { ($0.kind == .walk || $0.kind == .run) && v < $0.to } ?? 0
     }
@@ -178,9 +226,11 @@ struct MotionWalk: Sendable {
         var f = MotionLibrary.Feature(), k = 0
         // A turn of the stick is over after a moment.
         for t in MotionLibrary.times {
-            let fade = 0.3 * (1 - exp(-t / 0.3)), yaw = clamp(turning, -2.5, 2.5) * fade / max(0.6, rate), isSteady = steady(next)
+            let fade = 0.3 * (1 - exp(-t / 0.3)), isSteady = steady(next)
+            // Whoever knows where he wants to go turns until he faces it.
+            let yaw = c.kind == .corner ? min(abs(rest), 4.0 * t / bold.rate) * (rest < 0 ? -1 : 1) : clamp(turning, -2.5, 2.5) * fade / max(0.6, rate)
             // Who sets off or stops goes on doing it.
-            let far = isSteady ? own * t + gain * (t - fade) : max(0, own * t + push / WalkPose.leg / (bold.rate * bold.rate * bold.reach) * t * t / 2)
+            let far = isSteady || c.kind == .corner ? own * t + gain * (t - fade) : max(0, own * t + push / WalkPose.leg / (bold.rate * bold.rate * bold.reach) * t * t / 2)
             f.way[2 * k] = Float(far * sin(yaw * 0.6))
             f.way[2 * k + 1] = Float(far * cos(yaw * 0.6))
             if k > 0 { f.way[5 + k] = Float(yaw) }
@@ -208,11 +258,11 @@ struct MotionWalk: Sendable {
                         if state & 4 != 0 { continue }
                         if state == need || anyFeet {
                             let d = MotionLibrary.distance(features[i], query)
-                            if d < best { let c = d + (penalty(i, false) + chance(i) + haste(i, false)) * grain; if c < best { best = c; found = (i, false) } }
+                            if d < best { let c = d + (penalty(i, false) + chance(i) + delay(i, false)) * grain; if c < best { best = c; found = (i, false) } }
                         }
                         if state == swapped || anyFeet {
                             let d = MotionLibrary.distance(features[i], other)
-                            if d < best { let c = d + (penalty(i, true) + chance(i &+ 77_777) + haste(i, true)) * grain; if c < best { best = c; found = (i, true) } }
+                            if d < best { let c = d + (penalty(i, true) + chance(i &+ 77_777) + delay(i, true)) * grain; if c < best { best = c; found = (i, true) } }
                         }
                     }
                 }
@@ -221,7 +271,7 @@ struct MotionWalk: Sendable {
         return found
     }
     /// The next foot should come down when it is time for it.
-    private func haste(_ i: Int, _ mirrored: Bool) -> Float {
+    private func delay(_ i: Int, _ mirrored: Bool) -> Float {
         guard rhythm > 0 else { return 0 }
         let rest = library.beat(i * MotionLibrary.hop, mirrored: mirrored).strike[phase < 0.5 ? 1 : 0], off = rest - max(0.02, 0.5 / rhythm - walked) * rate
         return Float(min(6, 400 * off * off))
@@ -250,8 +300,10 @@ struct MotionWalk: Sendable {
 
     /// The next moment. `strideRate` strides a second are wanted; time and length of the recorded ones give way for it, each by little.
     /// `fresh` is 1 for who has just set off: his first steps are short. With `tempo` he hurries or lingers for the sake of somebody beside him.
-    mutating func advance(_ dt: Double, speed: Double, strideRate: Double, leg: Double, fresh: Double = 0, tempo: Double = 1) {
+    /// `hurry` is 1 while the foot in the air has to come down sooner than recorded.
+    mutating func advance(_ dt: Double, speed: Double, strideRate: Double, leg: Double, fresh: Double = 0, tempo: Double = 1, hurry: Double = 0) {
         let strideRate = strideRate * tempo
+        haste.approach(hurry, hurry > haste ? 30 : 8, dt)
         let p = library.pieces[piece], i = min(Int(frame), p.start + p.count - 1), beat = library.beat(i, mirrored: isMirrored), own = library.way(i).speed
         // As many strides as a person of his size takes, as long as that does not stretch the recorded ones: a leg has no more length to give.
         let faster = max(0.3, speed / leg / max(0.3, own)), isBraking = change < -0.8
@@ -266,14 +318,14 @@ struct MotionWalk: Sendable {
         if !steady(choice) {
             // A start and a stop go as they were recorded, a little quicker. Where he is ahead of the recording or behind it in his speed, time makes good for it.
             let bold = Self.bold(kind), off = faster / (bold.rate * bold.reach)
-            rate.approach(clamp(bold.rate * (kind == .start ? off.squareRoot() : 1 / max(0.3, off).squareRoot()), 0.85, 1.6), 12, dt)
+            rate.approach(clamp(bold.rate * (kind == .corner ? max(1, off).squareRoot() * (1 + 0.15 * smoothstep(change, 1, 2.5)) : kind == .stop || kind == .halt ? 1 / max(0.3, off).squareRoot() : off.squareRoot()), 0.85, 1.6), 12, dt)
         } else {
         rate.approach(faster > 1.6 ? clamp(usual, 0.6, 2) : clamp(wanted, 0.6 + 0.4 * fresh, 1.4), 10, dt)
         }
         // Whoever slows down makes his steps shorter at once, so that his feet are together when he stands.
         let long = clamp(faster / max(0.3, rate), 0.3, 1.3)
         reach.approach(long, long < reach && isBraking || !steady(choice) ? 14 : 4, dt)
-        let t = dt * rate
+        let t = dt * rate * (1 + 0.9 * haste)
         going = own * rate * reach
         frame = min(frame + t * MotionLibrary.rate, Double(p.start + p.count - 1))
         // The phase of the whole goes evenly from one strike to the next.

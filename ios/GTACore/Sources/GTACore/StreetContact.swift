@@ -94,9 +94,11 @@ final class StreetContact {
 
     private func nearby(_ p: Vec2, _ radius: Double) -> [Resident] {
         bodies.collect(p, radius, into: &close)
-        close.removeAll { !isNear($0) }
+        close.removeAll { !isNear($0) || $0 === squeezed }
         return close
     }
+    /// Who turns his shoulder to the hero in a narrow gap. He is no body in the way for that moment.
+    var squeezed: Resident?
     private func met(_ r: Resident) -> Bool { recent.contains { $0.who === r } }
 
     func tick(_ p: Vec2, _ dt: Double) {

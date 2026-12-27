@@ -92,7 +92,7 @@ final class FirstWalkTests: XCTestCase {
             for d in stride(from: 0.0, to: 360, by: 15) {
                 put(g, p, d * .pi / 180)
                 var pose = step(g)
-                for _ in 0..<20 { pose = step(g) }
+                for _ in 0..<40 { pose = step(g) }
                 let head = Point3(g.hero.pos, y: g.motion.followY + 1.55), way = atan2(pose.target.x - pose.eye.x, -(pose.target.z - pose.eye.z))
                 let far = Point3(x: head.x + sin(way) * 5, y: head.y - 0.5, z: head.z - cos(way) * 5), ahead = 5 * g.world.physics.cameraRay(head, far, radius: 0.1)
                 if ahead < 2 { closed += 1 }
@@ -100,6 +100,38 @@ final class FirstWalkTests: XCTestCase {
             }
         }
         XCTAssertGreaterThan(closed, 30, "nowhere a wall ahead: the test shows nothing")
+    }
+
+    /// The street may lie open ahead: two seconds after the player has let go he is in the picture all the same.
+    func testNobodyWaitsLongToSeeHim() throws {
+        let g = try GameVillageTests.game(region: true, wide: true)
+        for p in [Vec2(-9.15, 53.05), Vec2(-5.82, 80.56), Vec2(-11.31, 70.44), Vec2(-3.59, 36.10), Vec2(-24.07, 43.02)] {
+            for d in stride(from: 0.0, to: 360, by: 15) {
+                put(g, p, d * .pi / 180)
+                for _ in 0..<60 { _ = step(g, dt: 1 / 30.0) }
+                XCTAssertGreaterThan(g.heroSeen, 0.9, "\(p) \(d)°: \(g.boom.x) m")
+            }
+        }
+    }
+
+    /// "Desça até a praia" was done in the bed of the dry stream, two hundred metres before the lake.
+    func testTheBeachIsBesideTheLake() throws {
+        let g = try GameVillageTests.game(region: true, wide: true), land = g.world.terrain, bed = Vec2(-2, 132)
+        XCTAssertLessThan(land.heightAt(bed), 0.6, "no low ground here: the test shows nothing")
+        put(g, bed, 0)
+        for _ in 0..<30 { _ = step(g) }
+        XCTAssertEqual(g.missions.mission, 0)
+        for x in stride(from: -60.0, through: 60, by: 2) { for z in stride(from: 40.0, through: 280, by: 2) where land.heightAt(x, z) <= 0.6 {
+            XCTAssertFalse(g.isShore(Vec2(x, z)), "\(x), \(z)")
+        } }
+        // Whoever comes down to the lake far from the marked place has come to the beach too.
+        for x in [-150.0, -90, -40, 40] {
+            let edge = try XCTUnwrap(stride(from: 250.0, through: 400, by: 0.5).first { land.heightAt(x, $0) < 0.2 })
+            XCTAssertTrue(g.isShore(Vec2(x, edge)), "\(x)")
+        }
+        put(g, Vec2(-90, 328), 0)
+        for _ in 0..<30 { _ = step(g) }
+        XCTAssertEqual(g.missions.mission, 1)
     }
 
     /// Behind the first page the camera goes round him. Whoever has saved in a corner must not look out from inside his body.

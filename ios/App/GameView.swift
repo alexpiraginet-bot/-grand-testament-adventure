@@ -1,3 +1,4 @@
+import AVFoundation
 import GTACore
 import MetalKit
 import SwiftUI
@@ -87,4 +88,24 @@ final class TouchView: MTKView {
             if looking?.touch === t { looking = nil }
         }
     }
+}
+
+/// The picture of a film.
+struct FilmLayer: UIViewRepresentable {
+    let player: AVPlayer
+    let fills: Bool
+
+    func makeUIView(context: Context) -> FilmView {
+        let view = FilmView()
+        view.isUserInteractionEnabled = false
+        view.film?.player = player
+        return view
+    }
+
+    func updateUIView(_ view: FilmView, context: Context) { view.film?.videoGravity = fills ? .resizeAspectFill : .resizeAspect }
+}
+
+final class FilmView: UIView {
+    override class var layerClass: AnyClass { AVPlayerLayer.self }
+    var film: AVPlayerLayer? { layer as? AVPlayerLayer }
 }

@@ -22,9 +22,21 @@ public final class AnimalSpace {
 
     func sync(_ visible: [Animal]) {
         self.visible = visible
+        if let hen = under {
+            if distance(hen.pos, here) > 1.1 { under = nil } else { self.visible.removeAll { $0 === hen } }
+        }
         if let a = avoiding, !visible.contains(where: { $0 === a }) { avoiding = nil }
         if let l = lane, !visible.contains(where: { $0 === l.animal }) { lane = nil }
     }
+
+    /// A hen in a passage with walls on both sides has nowhere to go either. Whoever keeps walking steps over it; over a donkey nobody does.
+    func stepOver(_ p: Vec2, _ dx: Double, _ dz: Double) {
+        let hen = visible.filter { $0.kind == .chicken && distance($0.pos, p) < 0.9 && ($0.pos.x - p.x) * dx + ($0.pos.z - p.z) * dz > 0 }
+            .min { distance($0.pos, p) < distance($1.pos, p) }
+        here = p
+        if let hen { (under, visible) = (hen, visible.filter { $0 !== hen }); (avoiding, lane) = (nil, nil) }
+    }
+    private var under: Animal?, here = Vec2(0, 0)
 
     private static func isNear(_ a: Animal, _ p: Vec2, _ span: Double) -> Bool {
         let range = span + 0.3 + a.scale * (a.kind == .donkey ? 1.56 : 0.52)
@@ -75,6 +87,7 @@ public final class AnimalSpace {
 
     /// A short look ahead. Returns nil when the step (dx, dz) needs no change; the answer is never longer than the step.
     public func pass(_ p: Vec2, dx: Double, dz: Double, _ feet: Feet) -> Vec2? {
+        here = p
         let d = (dx * dx + dz * dz).squareRoot()
         guard d > 1e-10, !visible.isEmpty else { return nil }
         let x = dx / d, z = dz / d, pace = feet.speed > 0 ? feet.speed : min(5.2, d * 120)

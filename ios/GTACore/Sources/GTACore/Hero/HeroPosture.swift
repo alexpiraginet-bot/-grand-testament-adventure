@@ -136,9 +136,9 @@ final class HeroPosture {
         rotate(.neck, .back, 0.5 * side)
         rotate(.head, .back, 0.55 * side)
         if leaning > 0 { rotate(.neck, .right, 0.6 * forward) }
-        let lead = b.lead * toDegrees
-        rotate(.spine, .up, -0.22 * lead)
-        rotate(.chest, .up, -0.24 * lead)
+        let lead = b.lead * toDegrees, behind = b.chestLead * toDegrees
+        rotate(.spine, .up, -0.22 * behind)
+        rotate(.chest, .up, -0.24 * behind)
         rotate(.neck, .up, -0.30 * lead)
         rotate(.head, .up, -0.36 * lead)
         // Ribs up and out, the head gives it back. The shoulders ride on the breath.

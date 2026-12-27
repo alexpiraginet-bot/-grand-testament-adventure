@@ -17,6 +17,8 @@ import SwiftUI
         var andar: [Double]?
         var olhar: [Double]?
         var zero: Bool?
+        /// The way down from the clouds at the beginning. Without it the pictures begin at his shoulder.
+        var abertura: Bool?
         /// More pictures with this many seconds between them.
         var quadros: Int?
         var intervalo: Double?
@@ -92,6 +94,8 @@ import SwiftUI
         if model.stage == .start { model.begin() }
         // "zero" begins again, as the second button of the first page does.
         if shot.zero == true { model.startOver() }
+        // There is no film on this PC.
+        if shot.abertura == true { model.prologue?.finish() }
         if shot.peso == false { model.game?.hasWeight = false }
         var filmed = 0.0, pressed = -1, seeks = false
         if let marks = shot.camera, let world = model.game?.world {

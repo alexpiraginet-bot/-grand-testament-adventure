@@ -127,7 +127,7 @@ public final class ObjectPhysics {
         limit = budget.rawValue
         ground = ObjectGround(world: world, land: land, piers: layout.piers)
         hands = ObjectHands(self)
-        hands.deck = { x, z in layout.piers.lazy.compactMap { $0.deck(x, z) }.first }
+        hands.deck = { x, z in layout.piers.firstResult { $0.deck(x, z) } }
         people = ObjectPeople(world)
         for p in layout.placements { add(p) }
     }
@@ -225,6 +225,7 @@ public final class ObjectPhysics {
     private func keep(_ o: LooseObject, _ box: Obstacle) {
         ownBoxes.insert(ObjectIdentifier(box))
         box.isLoose = true
+        box.isLight = !o.anchored && o.kind.goods.mass < 6
         homes.append((o, Obstacle(x: box.x, z: box.z, hx: box.hx, hz: box.hz, rot: box.rot, bottom: box.bottom, top: box.top)))
     }
     /// The boxes as they were placed.

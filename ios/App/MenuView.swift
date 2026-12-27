@@ -23,7 +23,7 @@ struct MenuView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text(model.page.rawValue).font(.system(.title, design: .serif).weight(.semibold)).foregroundStyle(Theme.ink)
+                Text(model.page.rawValue).font(.system(.title, design: .serif).weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.5)
                 Spacer()
                 Button("Voltar ao jogo", action: model.closeMenu)
                     .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onAction)
@@ -99,6 +99,7 @@ private struct Eyebrow: View {
 
 private struct JourneyPage: View {
     let model: GameModel
+    @Environment(\.dynamicTypeSize) private var letters
 
     var body: some View {
         let j = model.journal
@@ -119,11 +120,7 @@ private struct JourneyPage: View {
                 if let next = model.missions.first(where: { !$0.isLived }) { Text("Ainda por viver: \(next.title) · \(next.reference)").font(.callout).foregroundStyle(Theme.secondary) }
                 Button("Ver todas as missões") { model.page = .missions }.buttonStyle(SecondaryButton()).accessibilityIdentifier("ver-missoes")
             }
-            HStack(spacing: 10) {
-                fact("\(model.foundPlaces.count) de \(j.places)", "Lugares encontrados")
-                fact("\(j.delivered)", j.delivered == 1 ? "Jarro entregue" : "Jarros entregues")
-                fact(j.period, "Cafarnaum")
-            }
+            if letters.isAccessibilitySize { VStack(spacing: 10) { facts(j) } } else { HStack(spacing: 10) { facts(j) } }
             if !model.foundPlaces.isEmpty {
                 Panel {
                     Eyebrow("Lugares da região")
@@ -158,11 +155,18 @@ private struct JourneyPage: View {
         }
     }
 
+    @ViewBuilder private func facts(_ j: Journal) -> some View {
+        fact("\(model.foundPlaces.count) de \(j.places)", "Lugares encontrados")
+        fact("\(j.delivered)", j.delivered == 1 ? "Jarro entregue" : "Jarros entregues")
+        fact(j.period, "Cafarnaum")
+    }
+
     private func fact(_ value: String, _ name: String) -> some View {
         VStack(spacing: 2) {
             Text(value).font(.headline).foregroundStyle(Theme.ink)
             Text(name).font(.caption2).foregroundStyle(Theme.muted)
         }
+        .padding(.vertical, 6)
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity, minHeight: 58)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14))
@@ -258,18 +262,19 @@ private struct BiblePage: View {
 
 private struct CraftsPage: View {
     let model: GameModel
+    @Environment(\.dynamicTypeSize) private var letters
 
     var body: some View {
         let done = model.crafts.filter { $0.next == nil }.count
         VStack(alignment: .leading, spacing: 14) {
             Eyebrow("Bolsa")
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: letters.isAccessibilitySize ? 1 : 3), spacing: 10) {
                 ForEach(model.journal.bag) { item in
                     VStack(spacing: 4) {
                         if let picture = UIImage(contentsOfFile: Bundle.main.bundleURL.appendingPathComponent("inventory/\(item.id).webp").path) {
                             Image(uiImage: picture).resizable().scaledToFit().frame(height: 58)
                         }
-                        Text("\(item.name) × \(item.count)").font(.caption.weight(.semibold)).foregroundStyle(Theme.ink)
+                        Text("\(item.name) × \(item.count)").font(.caption.weight(.semibold)).foregroundStyle(Theme.ink).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                     }
                     .frame(maxWidth: .infinity).padding(8)
                     .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14))
@@ -286,12 +291,12 @@ private struct CraftsPage: View {
             ForEach(model.crafts, id: \.id) { craft in
                 Panel {
                     HStack {
-                        Image(systemName: craft.symbol).foregroundStyle(Theme.accent)
+                        Image(systemName: craft.symbol).foregroundStyle(Theme.accent).accessibilityHidden(true)
                         Text(craft.title).font(.headline).foregroundStyle(Theme.ink)
                         Spacer()
                         Text("\(craft.count) / \(craft.total)").font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.muted)
                     }
-                    ProgressView(value: Double(craft.count), total: Double(craft.total)).tint(Theme.action)
+                    ProgressView(value: Double(craft.count), total: Double(craft.total)).tint(Theme.action).accessibilityHidden(true)
                     Text(craft.next?.tip ?? craft.outcome).font(.callout).foregroundStyle(Theme.secondary)
                     if let place = craft.next?.place, model.canMark(place) {
                         Button("Marcar no mapa: \(place.label)") { model.mark(place) }.buttonStyle(SecondaryButton())
@@ -313,6 +318,12 @@ private struct SettingsPage: View {
             Panel {
                 Toggle("Som do jogo", isOn: $model.soundOn).tint(Theme.action).accessibilityIdentifier("som")
                 Text("O jogo respeita a chave de silêncio do iPhone e não interrompe a sua música.").font(.footnote).foregroundStyle(Theme.muted)
+            }
+            if model.hasOpening {
+                Panel {
+                    Button("Ver a abertura", action: model.watchOpening).buttonStyle(SecondaryButton()).accessibilityIdentifier("ver-abertura")
+                    Text("Do nascimento até a manhã junto ao lago, pelas passagens. Dura menos de um minuto.").font(.footnote).foregroundStyle(Theme.muted)
+                }
             }
             Panel {
                 Text("Sensibilidade da câmera: \(Int(model.sensitivity))%").monospacedDigit()
@@ -349,7 +360,10 @@ private struct SettingsPage: View {
             Panel {
                 Text("Ajuda e contato").font(.headline).foregroundStyle(Theme.ink)
                 Text("Dúvida, problema ou sugestão? Escreva para a gente.").font(.footnote)
-                if let url = URL(string: "mailto:" + Support.mail) { Link(Support.mail, destination: url).tint(Theme.action).accessibilityIdentifier("contato") }
+                if let url = URL(string: "mailto:" + Support.mail) {
+                    Link(destination: url) { Text(Support.mail).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading) }
+                        .tint(Theme.action).accessibilityLabel("Escrever para a equipe do jogo").accessibilityIdentifier("contato")
+                }
             }
             Panel {
                 Text("Privacidade").font(.headline).foregroundStyle(Theme.ink)

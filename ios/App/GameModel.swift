@@ -112,6 +112,8 @@ struct Diagnostics {
         .flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1].split(separator: "|").map(String.init) : nil } ?? [] : []
     /// `-diagnostico-templo` opens the court of the Temple at once, at the place of `-diagnostico-em` when there is one.
     static let entersTemple = withoutHero && arguments.contains("-diagnostico-templo")
+    /// The film and the way down from the clouds. The world alone has them with `-diagnostico-abertura`; `-diagnostico-sem-abertura` begins at once.
+    static let opens = !arguments.contains("-diagnostico-sem-abertura") && (!withoutHero || arguments.contains("-diagnostico-abertura"))
     /// `-diagnostico-passos-antigos` lets the people walk by the formulas of the web version, to compare.
     static let oldSteps = arguments.contains("-diagnostico-passos-antigos")
     /// `-diagnostico-episodio mc-sogra:3` opens this mission at its third step.
@@ -219,6 +221,11 @@ final class GameModel: Thumbs {
     private(set) var bibleNotice = ""
     private(set) var joltNotice = ""
     var reading: BibleReading? { game?.story?.reading }
+    /// The film before a new story, while it is on the screen.
+    private(set) var prologue: ProloguePlayer?
+    /// The camera comes down from the clouds. Nothing of the game is over the picture yet.
+    private(set) var isArriving = false
+    @ObservationIgnored private lazy var story = (try? Resource.data("abertura.json")).flatMap { try? Prologue(data: $0) }
     /// Whoever listens or looks round without touching keeps the screen lit. Behind the menu the phone may go to sleep.
     var staysAwake: Bool { temple != nil || stage == .loading || (stage == .playing && !menuOpen) }
     /// The line of measures at the foot of the screen, for whoever tests on a phone.
@@ -366,9 +373,10 @@ final class GameModel: Thumbs {
 
     func begin() {
         guard let game else { return }
+        let isNew = !game.isFinished && !resumable
         if game.isFinished { endDismissed = true; game.explore() } else { game.begin(); panel.open() }
         stage = .playing
-        sound?.start()
+        if isNew { tell() } else { sound?.start() }
     }
 
     /// Free exploration of the village and of the towns around the lake. The mission stays as it was saved.
@@ -407,7 +415,7 @@ final class GameModel: Thumbs {
             enterTemple()
             return
         case .first:
-            if resumes || !m.isLived { game.returnToMissions(now: Self.now); if game.missions.phase == .intro { game.begin() }; panel.open() } else { startOver() }
+            if resumes { game.returnToMissions(now: Self.now); if game.missions.phase == .intro { game.begin() }; panel.open() } else { startOver() }
         case .episode:
             guard game.playEpisode(m.id, resumes: resumes) else { return }
         }
@@ -434,13 +442,52 @@ final class GameModel: Thumbs {
         narratedMission = -1
         endDismissed = false
         stage = .playing
-        sound?.start()
+        tell()
         writeSave()
     }
+
+    // MARK: The opening
+
+    /// A new story begins with the film, and then the camera comes down to him from its last cloud.
+    private func tell() {
+        // What the panel said of the story before, such as its end page, must not lie over the new one.
+        hud = HUDState()
+        guard Diagnostics.opens else { sound?.start(); return }
+        // The eye is in the clouds before the film ends, so that the town is there when they open.
+        if !Phone.isStill { game?.comeDown(); isArriving = game?.isArriving ?? false }
+        guard let story, let film = ProloguePlayer(story, isRepeat: false, isMuted: !soundOn, done: { [weak self] in self?.leave($0) }) else { sound?.start(); return }
+        sound?.stop()
+        prologue = film
+    }
+
+    /// From the settings, as often as somebody wants.
+    func watchOpening() {
+        guard prologue == nil, let story, let film = ProloguePlayer(story, isRepeat: true, isMuted: !soundOn, done: { [weak self] in self?.leave($0) }) else { return }
+        letGo()
+        closeMenu()
+        sound?.stop()
+        prologue = film
+    }
+    /// A page or a card lies over the play.
+    var isCovered: Bool { menuOpen || prologue != nil || hud.ending != nil || (hud.finished && !endDismissed) }
+    var hasOpening: Bool { story.map { FileManager.default.fileExists(atPath: Bundle.main.bundleURL.appendingPathComponent($0.film.url).path) } ?? false }
+
+    private func leave(_ film: ProloguePlayer) {
+        sound?.start()
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 1_200_000_000)
+            film.close()
+            if self?.prologue === film { self?.prologue = nil }
+        }
+    }
+
+    func hurryArrival() { game?.hurryArrival() }
 
     /// The renderer asks for one frame at a time, on the main thread.
     func frame(_ dt: Double, aspect: Double) -> FrameState? {
         // The menu covers the screen: nothing is drawn behind it.
+        // Nor behind the film, until its last clouds.
+        if let prologue, !prologue.isLeaving, !prologue.isNearEnd { return nil }
         guard !menuOpen, away == nil, let game, let objects = game.objects, let people = game.people else { return nil }
         if stage == .playing || game.missions.phase == .intro {
             if Diagnostics.walksRoute { followRoute(game) }
@@ -448,7 +495,9 @@ final class GameModel: Thumbs {
             if let end = release, game.time > end { input.actionHeld = false; release = nil }
             // Once on the open water, he rows straight ahead for the photograph.
             if !Diagnostics.uses.isEmpty, game.ride?.pilot.phase == .free { input.moveY = 1 }
-            let events = game.update(dt, stage == .playing ? input : GameInput(), now: Self.now)
+            // The story waits for the film.
+            let events = prologue.map { !$0.isLeaving } ?? false ? [] : game.update(dt, stage == .playing ? input : GameInput(), now: Self.now)
+            if isArriving != game.isArriving { isArriving = game.isArriving }
             input.lookX = 0
             input.lookY = 0
             input.jump = false
@@ -458,7 +507,7 @@ final class GameModel: Thumbs {
             if events.contains(where: { if case .missionDone = $0 { return true } else { return false } }) || sinceSave > 10 { writeSave() }
             let ending = game.ending(temple: templePassage)
             if ending != written { written = ending; if ending != nil { keepLived(game) } }
-            refresh(game, dt)
+            if !isArriving, prologue == nil { refresh(game, dt) }
         }
         let village = game.world.homes, here = game.hero.pos
         var doors = village.compactMap { h -> Obstacle? in
@@ -478,7 +527,7 @@ final class GameModel: Thumbs {
                           light: game.light.under(game.climate.air), air: game.climate.air, roof: game.world.physics.shelter(at: game.hero.pos), isCovered: game.world.physics.isRoofed(game.hero.pos, feet: game.motion.y), life: game.life, work: game.handwork, net: net(of: game), boats: game.boats, shore: game.shore, crew: game.neighbours?.crew,
                           animals: game.animals?.figures.pictures ?? [], friends: game.calling?.present ?? [],
                           calling: game.shownEye.flatMap { eye in game.calling?.picture(eye: eye, fine: (assets?.settings.tier ?? .essencial) >= .alto, net: assets?.soft.net) }, stage: game.stage?.picture ?? StagePicture(), bread: game.breadInHands,
-                          grace: grace, haze: game.senses.haze, winch: game.draw.rig, lever: game.body?.millLever,
+                          grace: grace, haze: game.senses.haze, cloud: game.cloud, winch: game.draw.rig, lever: game.body?.millLever,
                           region: game.region, cargo: game.cargoBoats, ride: game.ride, sail: game.ride?.sail(game.hero, time: game.time, mobile: !fine))
     }
 
@@ -841,6 +890,7 @@ final class GameModel: Thumbs {
         temple?.letGo()
         temple?.isAway = true
         sound?.stop()
+        prologue?.hold(true)
         writeSave()
     }
 
@@ -850,8 +900,9 @@ final class GameModel: Thumbs {
         away = nil
         temple?.isAway = false
         guard stage == .playing || temple != nil else { return }
+        if let prologue { prologue.hold(false); if !prologue.isLeaving { return } }
         sound?.start()
-        if gone > 5, temple == nil { openMenu(.journey) }
+        if gone > 5, temple == nil, !isArriving { openMenu(.journey) }
     }
 
     /// A mission of the open world was lived to the end. That belongs to the save, as in the first passage.
@@ -865,7 +916,10 @@ final class GameModel: Thumbs {
         guard let game, savingWorks, stage == .playing else { return }
         // A visit keeps its own place and leaves the mission as it was.
         if game.isVisiting { game.episodes?.play?.keep(); game.keepPlace(); return }
-        if !store.write(game.checkpoint(now: Self.now)) { savingWorks = false }
+        var save = game.checkpoint(now: Self.now)
+        // Whoever leaves in the middle of the opening has not begun yet, and sees it from its start the next time.
+        if isArriving || prologue?.isRepeat == false { save.current = nil }
+        if !store.write(save) { savingWorks = false }
     }
 
     // MARK: Touch

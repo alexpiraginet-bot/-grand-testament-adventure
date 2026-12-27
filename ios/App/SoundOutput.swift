@@ -8,6 +8,8 @@ final class SoundOutput {
     let scene: Soundscape
     private let engine = AVAudioEngine()
     private var connected = false
+    /// Somebody wants to hear the game now, and not a film or nothing.
+    private var isWanted = false
     private var watching: [NSObjectProtocol] = []
     private static let rate = 48000.0
 
@@ -17,7 +19,7 @@ final class SoundOutput {
         // Headphones that leave, and calls that end.
         for name in [Notification.Name.AVAudioEngineConfigurationChange, AVAudioSession.interruptionNotification] {
             watching.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.start() }
+                MainActor.assumeIsolated { if self?.isWanted == true { self?.start() } }
             })
         }
         Task { await load() }
@@ -27,6 +29,7 @@ final class SoundOutput {
 
     /// Safe to call again. The silent switch of the iPhone is respected and other music goes on.
     func start() {
+        isWanted = true
         let session = AVAudioSession.sharedInstance()
         try? session.setCategory(.ambient, mode: .default)
         try? session.setActive(true)
@@ -40,7 +43,10 @@ final class SoundOutput {
         if !engine.isRunning { try? engine.start() }
     }
 
-    func stop() { engine.pause() }
+    func stop() {
+        isWanted = false
+        engine.pause()
+    }
 
     /// During a call nothing is played, and what would be heard then must not wait for its end.
     var isRunning: Bool { engine.isRunning }

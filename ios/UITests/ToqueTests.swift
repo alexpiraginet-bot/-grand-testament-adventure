@@ -66,6 +66,26 @@ final class ToqueTests: XCTestCase {
         XCTAssertFalse(leave.waitForExistence(timeout: 2))
     }
 
+    /// A new story opens with the film and the way down from the clouds, both can be left, and then he walks.
+    @MainActor func testTheOpeningCanBeLeftAndTheGameBegins() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-diagnostico-sem-heroi", "-diagnostico-abertura", "-qualidade", "0"]
+        app.launch()
+        let leave = app.buttons["saltar-abertura"], menu = app.buttons["menu"]
+        XCTAssert(leave.waitForExistence(timeout: 120), "no opening")
+        XCTAssertFalse(menu.exists, "the game shows its buttons over the opening")
+        // The film is private: without it the camera comes down at once.
+        if app.descendants(matching: .any)["abertura"].firstMatch.exists {
+            let verse = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Bíblia Livre ·")).firstMatch
+            XCTAssert(verse.waitForExistence(timeout: 10), "no passage appeared")
+            leave.tap()
+            XCTAssert(app.buttons["Pular a chegada"].waitForExistence(timeout: 6))
+        }
+        if leave.exists { leave.tap() }
+        XCTAssert(menu.waitForExistence(timeout: 15), "the game did not begin")
+        XCTAssert(leave.waitForNonExistence(timeout: 3))
+    }
+
     @MainActor func testMissingHeroIsAnErrorWithRetryAndNoSubstitute() throws {
         let app = XCUIApplication()
         app.launch()

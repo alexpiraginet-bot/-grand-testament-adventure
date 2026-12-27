@@ -2611,3 +2611,162 @@ Suíte inteira: 693 testes aprovados, nenhuma falha.
 **Achado fora do pano, sem correção aqui:** na prévia, a corrida vista de lado ficou toda preta a partir do quarto quadro, numa posição exata de câmera, nas qualidades 1 e 2. A quina de uma casa de pedra ao fundo, vista bem de canto, produz 51 pontos sem valor numérico. O medidor de luz (`meterFragment`) deixa um deles passar desde `0d97fac`, que trocou `max` por `clamp`, e guarda esse valor para sempre. Três centímetros ao lado, a imagem é normal. Não foi verificado se acontece no iPhone.
 
 **Limites:** malhas particulares sem mudança. Nada compilado no Xcode nesta etapa. Horas e tokens: sem medição.
+
+### 27/12/2026 · A praia que acabava 200 m antes do lago
+
+**O que a sessão do Mac relatou do `25e4d80`:** compilou com 0 erros e, no simulador, "Começar do zero" segue pela rua sem parar a 287 m. "Continuar" de um canto mostra Jesus inteiro. Dos 4 testes de toque, 3 passaram e o do herói ausente foi pulado. Dois pontos novos:
+
+1. "Desça até a praia" foi dada por cumprida dentro da vila, a uns 200 m do lago, e o jogo passou para "Chame Simão e André".
+2. Num muro mais adiante, depois de girar a câmera, ele não aparecia na imagem, nem 3 s depois.
+
+**A causa do primeiro:** a regra, trazida do jogo original, aceita chegar a 18 m do ponto marcado ou pisar em chão com menos de 0,6 m de altura. Um leito seco de riacho corta a vila perto de (-2, 132), e o fundo dele tem 0,2 m. O original (`src/missions.ts`) tem a mesma regra e não foi alterado.
+
+**O que mudou:**
+
+- **Praia:** chão baixo só conta com o lago a 45 m ou menos. Quem chega à margem longe do ponto marcado continua cumprindo a missão.
+- **Câmera com a rua aberta à frente:** se ele fica fora da imagem por 0,7 s e o jogador não está girando a câmera, ela vai para o lado até mostrá-lo. Antes isso só acontecia com parede dos dois lados. Andando, ela não começa um desvio grande.
+- **Aviso do Xcode:** saiu a variável sem uso que ele apontou.
+
+**Como verifiquei:** suíte inteira com 676 testes aprovados e nenhuma falha, e tipos conferidos nas três versões do app. Os dois testes novos falham sem as correções. Parado junto a paredes, em 8 lugares e 24 direções, ele fica fora da imagem em 5 de 192 casos, todos no vão entre o tronco e a parede.
+
+**Tentativa que falhou:** deixar a câmera se desviar também com ele andando. O analógico segue a imagem, e num dos casos ela girou 10 rad em 14 s.
+
+**Limites:** ainda não compilado no Xcode. Objetos na frente da câmera (degrau, tronco, jarro) podem cobrir parte da tela. Horas e tokens: sem medição.
+
+### 27/12/2026 · Jogadores automáticos, e a queda ao cumprimentar um vizinho
+
+**O pedido de Alex:** usar os `mobile-agent-testers` nos emuladores para achar erros, "se não tiver uma ideia melhor". O repositório foi lido e não usado: ele foi feito para rodar nos computadores do GitHub, que Alex mandou parar, e o app precisa dos modelos privados, que nunca vão para lá.
+
+**No lugar dele:** jogadores automáticos que jogam a versão do iPhone por dentro do motor, neste PC. Não conhecem o jogo. Um só empurra o analógico, outro corre, outro aperta e pula o que aparecer, outro começa numa das cidades. A cada quadro o teste confere se ele está preso, dentro de algo sólido, abaixo do chão, fora da imagem, se saltou de lugar, se a câmera pulou ou entrou no chão, e se uma missão foi cumprida longe do lugar dela. O mesmo número de semente repete o mesmo jogador.
+
+**O que eles acharam e foi corrigido:**
+
+1. **O jogo fechava sozinho ao cumprimentar alguém na rua** que soubesse de um doente. Uma busca pedia a mesma resposta duas vezes, e a segunda vinha vazia. Valia também para o iPhone, inclusive no commit `bca9124`, que estava pronto para o TestFlight. A sessão do Mac foi avisada e segurou o envio. As outras sete buscas do mesmo tipo foram trocadas.
+2. **Ele entrava no alicerce das casas da encosta** e sumia da imagem. A parede só barrava quem estivesse a menos de 1,78 m abaixo do piso.
+3. **Uma bandeja de peixe prendia Jesus num canto para sempre.** Encostado, ele não tinha velocidade, e só velocidade movia objetos. Agora, insistindo, ele empurra com força crescente.
+4. **Correndo reto do começo, ele subia na banca da feira** usando os cestos como degraus. Coisa solta deixou de ser degrau.
+5. **A câmera saltava para dentro da cabeça dele** quando um poste fino ou a borda de um toldo passava atrás. Poste fino não a detém mais, e sob o toldo ela desce com ele.
+6. **Sob um toldo baixo ou num canto com porta aberta** a câmera ficava a 9 cm da cabeça em todas as direções.
+7. **Entre duas bancas, um vizinho sem para onde ir segurava Jesus.** Depois de três tentativas o vizinho vira o ombro e ele passa. O mesmo valeu para uma galinha num corredor entre dois muros: ele passa por cima dela. Jumento continua barrando.
+8. **Na missão de Levi, "Sentar-se à mesa" só aparecia na ponta leste do banco.** Quem chegava pelo oeste não alcançava o botão. Agora vale no banco inteiro.
+
+**O que mudou de lugar:** sem os cestos como degraus, a primeira correção o deixava parado diante deles. Agora ele os empurra com as pernas quando há caminho atrás. Medida: 17 rumos a partir do começo, 18 s só empurrando para a frente. Correndo, 53,3 m contra 52,4 m antes, preso 2,8 s contra 3,2 s, em cima de banca 0 vezes contra 4. Andando, 28,4 m contra 26,8 m.
+
+**O salto de 275 m para 514 m** que o Mac viu na tela não era salto de posição: por alguns segundos o título ainda mostra a missão cumprida, com o visto, e o número já é o da missão seguinte. É dedução da sessão do Mac, a partir de uma foto do mesmo estado em outra rodada.
+
+**Limites:** quando uma quina de casa passa entre ele e a câmera, ela ainda corta de uma vez: 6 casos em 320 minutos de jogo, na última caçada. Nela houve também 5 vezes em que ele ficou de 8 a 11 cm dentro de um cesto preso entre a banca e a parede, e 3 em que a câmera ficou sem espaço. Nenhuma queda e ninguém preso. Os jogadores automáticos não veem a imagem, só as medidas; defeito de desenho continua sendo trabalho de foto e de gente. Há também dois testes novos para o Mac, em `ios/UITests/AuditoriaTests.swift`: a auditoria de telas da Apple em todas as páginas, e alguém que toca ao acaso no app de verdade. Eles ainda não rodaram. Horas e tokens: sem medição.
+
+**Testes:** 685 aprovados em 130 classes, 0 falhas, sobre este código. As classes novas são `HearsayTests`, `SolidStreetTests` e `RoamingPlayersTests`; os testes das correções 1 a 5 foram vistos falhando sem elas. Os tipos do app conferem nas três versões (desenvolvimento, loja, TestFlight). O commit `bca9124` compilou no Mac com 0 erros e passou nos testes de tela, mas não foi enviado, por causa da queda.
+
+## 27/12/2026 · iPhone em Swift: andar como gente, parte 6, partir, parar e virar (Claude, ramo `claude/ios-movimento`)
+
+**O defeito.** Ao virar andando, Jesus ficava com os dois pés no ar em cerca de dois terços das curvas medidas, até 18 imagens seguidas (0,3 s). Isso é correr, não andar. Na mesma curva ele tombava até 15° para o lado e 9° para a frente, e ao virar parado girava sobre as duas solas.
+
+**O que mudou:**
+
+- **Curva andando:** a troca de gravação só acontece quando os dois trechos têm o mesmo pé no chão, e o pé de trás só sai depois que o da frente pousou.
+- **Partir e parar:** vêm de gravações de quem estava parado e andou, e de quem andava e parou. O peso passa para uma perna antes de o primeiro pé sair, e a parada termina com o último meio passo gravado.
+- **Virar parado:** passos pequenos embaixo do corpo. Um pé fica imóvel enquanto o outro dá a volta e para exatamente na direção do olhar.
+- **Quem conduz a volta:** primeiro os olhos e a cabeça, depois o peito, por último o quadril.
+- **Postura:** ele fica ereto na curva, andando e correndo.
+- **Pousar de um salto correndo:** ele continua a corrida. Antes, por uma imagem, voltava à pose de descanso e recomeçava como quem parte do repouso, a 4,6 m/s.
+- **Corrida sem tranco:** o pé de trás solta o chão na mesma imagem em que a perna deixa de alcançá-lo. Antes ficava preso por mais uma imagem e puxava o quadril 4 cm para baixo de uma vez.
+- **Braço esquerdo sob o manto:** na corrida e no pouso fica menos para trás quando o cotovelo está junto do corpo, para a túnica não atravessar o manto.
+
+**Números, medidos no corpo já posado, em 14 curvas andando e 8 repetições de cada:**
+
+| Medida | Antes | Agora |
+| --- | --- | --- |
+| Imagens com os dois pés no ar, andando | até 18 seguidas | 0 |
+| Inclinação para a frente na curva, andando | até 9° | até 3,05° |
+| Inclinação para o lado na curva, andando | até 15° | até 3,5° no pico, 3° mantida |
+| Inclinação para a frente na curva, correndo a 4,6 m/s | sem medição | até 4,7° |
+| Escorregão do pé apoiado por passo, em linha reta | limite 1,5 cm | até 0,40 cm nele e 0,86 cm nos outros |
+| Virar 45°, 90° e 180° parado | giro sobre as duas solas | 2, 3 e 4 passos, sola imóvel |
+| Olhos, peito e quadril numa volta de 90° | sem medição | 0,18 s, 0,25 s e 0,29 s |
+| Quadril abaixo da altura em pé, correndo 20 s (limite 10 cm) | 10,7 cm | 9,1 cm |
+| Túnica que atravessa o manto na corrida (limite 5 cm²) | 15,7 cm² | 1,9 cm² |
+| Túnica que atravessa o manto no salto sobre a pedra | 21,1 cm² | 1,9 cm² |
+
+As três últimas linhas são de defeitos achados já nesta parte, ao juntar com `claude/ios-missoes` e rodar a suíte inteira: não comparam com a versão anterior publicada.
+
+**Tentativas rejeitadas:** para a túnica, inclinar mais o tronco na corrida (12,2 cm²), abrir o braço para o lado (44,8 cm²) e limitar o giro dos ombros (15,5 cm²). Uma regra que segurava a sola pela bola do pé nas curvas saiu do código: com e sem ela os números eram os mesmos.
+
+**Como verifiquei:** suíte inteira depois da junção com `c344076`, no commit `168dab3`: 699 testes aprovados, nenhuma falha. Antes disso ela acusou três falhas, corrigidas nesta parte. As regras novas foram retiradas uma a uma e o teste correspondente falhou em cada caso. O teste do escorregão agora mede a sola sob a bola do pé: a junta dos dedos rola 1,8 cm para a frente quando o pé passa por cima deles, e a sola não sai do lugar. Dois testes mudaram de medida. O balanço do quadril agora é medido dentro de cada passada, com mediana de 4 a 6 cm e máximo de 7,5 cm: antes somava o passo mais largo para cada lado, mesmo com 13 s entre eles. O dos discípulos aceita a partida gravada, que não existia. Os dois foram vistos falhando com o defeito de volta. Filmes na prévia deste PC com a câmera do jogo e de lado, vistos a 12 imagens por segundo, ao lado do vídeo de Alex no andar e na parada. O vídeo dele não tem volta parada nem meia-volta.
+
+**O que ainda não está bom:**
+
+- Ao parar, a mão esquerda ainda vai bem para a frente, de palma aberta, por cerca de 0,3 s. Parece um gesto.
+- Virar parado usa passos calculados, não gravados: não há gravação disso no material que temos.
+- Ao lado do vídeo de Alex, os braços dele balançam mais longe do corpo, e o calcanhar aparece por baixo da barra atrás. No jogo a barra cobre o pé.
+- Nas voltas mais fechadas o joelho ainda acelera de repente numa ou noutra passada, dentro do limite do teste.
+- A curva correndo, o salto sobre a pedra e a volta inteiramente parada foram medidos, não filmados. No filme ele vira a partir do repouso e já sai andando.
+
+**Em iPhone físico:** sem medição. Horas e tokens: sem medição.
+
+## 27/12/2026 · iPhone em Swift: a abertura, do nascimento até ele (Claude, ramo `claude/ios-missoes`)
+
+**O pedido de Alex:** "Quero uma abertura que venha câmera do céu, até chegar e posicionar em terceira pessoa em Jesus!", com um clipe antes, de até um minuto, contando a história pelas passagens, no Muse Video 2 ou em outro de custo melhor, e com o vídeo de referência dele como parâmetro dos gráficos.
+
+**O clipe:** 55,7 s em seis cenas: a noite e a luz, a manjedoura, a oficina de Nazaré, o Jordão, o deserto e o caminho até o lago, que termina dentro de uma nuvem. Nove passagens da Bíblia Livre (Isaías 9:2; Lucas 2:7 e 2:52; Marcos 1:9, 1:10, 1:13, 1:14, 1:15 e 1:16), todas conferidas palavra por palavra com o arquivo de origem. A música foi sintetizada por programa nosso.
+
+- **Modelos comparados:** os quadros de referência foram feitos no Nano Banana 3 e no GPT Image 2.6, lado a lado. O vídeo é do Muse Video 2.0.
+- **Custo real:** 69 créditos do Higgsfield (saldo de 513,29 para 444,29), dentro do que Alex aprovou.
+- **O recém-nascido** aparece só envolto em panos.
+
+**No jogo:**
+
+- História nova, e "Começar do zero", abrem com o clipe. No último instante a câmera já está nas nuvens sobre o lago, atravessa a nuvem do clipe e desce por cima da cidade até o ombro dele, em 10,5 s.
+- A câmera escolhe entre vinte caminhos o que não passa por dentro de telhado, toldo, árvore ou varal. O último quadro da descida é o primeiro da câmera do jogo.
+- "Pular" existe no clipe e na descida. Quem já começou a história não vê a abertura de novo; ela está em Ajustes, "Ver a abertura".
+- As passagens são texto do aplicativo: o VoiceOver lê e o tamanho da letra acompanha o aparelho.
+- Com "Reduzir movimento" ligado no iPhone não há voo: o clipe acaba e o jogo aparece. O som respeita a chave de silêncio.
+- Se o clipe faltar ou não tocar, o jogo começa mesmo assim.
+
+**O que os testes pegaram:** na primeira versão, uma conta passava um milésimo do fim da descida e o jogo fecharia logo ao começar, em qualquer aparelho. O teste da descida parou por isso antes de qualquer foto.
+
+**Medido, em pé e deitado:** nenhum dos 630 quadros atravessa parede, telhado, pano ou chão. O passo de um quadro nunca passa de 1,3% da distância que falta, e a visão gira no máximo 0,22° por quadro. A posição final difere da câmera do jogo em menos de 3 cm.
+
+**Limites:** eu não ouço a música, só medi o volume (−16,4 LUFS). O clipe é vertical: com o telefone deitado ele fica à esquerda, inteiro, com a passagem ao lado. As casas mais longe do centro formam uma grade regular vista de cima; a descida começa a 380 m para isso aparecer pouco. A tela do clipe foi conferida só pelos tipos neste PC, e o teste de tela foi escrito mas ainda não rodou em nenhum Mac. Em iPhone físico: sem medição.
+
+## 27/12/2026 · iPhone em Swift: o que a auditoria do Mac achou nas telas (Claude, ramo `claude/ios-missoes`)
+
+**A rodada no Mac de Alex, com o `2987b94`:** nenhum fechamento do jogo. As três configurações compilam no Xcode 27.3, e os arquivos sem assinatura de TestFlight e de Loja saem com 229 MB cada. Os testes de toque: três passaram e um foi pulado, porque o herói privado está lá. Oito cumprimentos com "Falar" funcionaram, da rua até o lago. O jogador automático fez 84 gestos em 3 minutos sem parar.
+
+**A auditoria do Xcode** listou 438 avisos em seis páginas, em pé e deitado, com a letra comum e a maior de todas.
+
+- **A causa de quase todos:** o painel do jogo continua desenhado atrás do menu e seguia ativo para o leitor de tela. Quem usa VoiceOver cairia em botões que não estão à vista. Agora ele some da leitura enquanto há uma página ou cartão por cima.
+- **Mapa com o telefone deitado:** o texto e os botões ficam ao lado do mapa, não embaixo. Quando não cabem em metade da página, rolam.
+- **Letra maior:** botões ganham segunda linha em vez de cortar o fim. Bolsa e fatos da Jornada passam a uma coluna.
+- **Contato:** área de toque de 44 pontos e um nome que se entende quando lido em voz alta.
+
+**Limites:** as páginas foram conferidas aqui só pelos tipos. Falta repetir a auditoria no Mac para saber quantos avisos sobram. Contraste sobre o mundo em movimento a auditoria não sabe medir.
+
+### O que duas revisões acharam na abertura antes de ela ir ao Mac
+
+O vídeo não compila neste PC, então dois leitores independentes leram o commit `0c6c63d` procurando defeitos. Acharam quatro defeitos sérios (dois deles apontados pelos dois), todos corrigidos:
+
+- **"Jogar de novo" trazia de volta o cartão "Missão concluída"** por cima da descida inteira e tapava o "Pular". O painel agora é limpo quando a história recomeça.
+- **O filme podia parar no meio e ficar parado** se o fone saísse ou tocasse um alarme. Agora ele é retomado a cada dois segundos e, se ficar seis segundos sem andar, o jogo começa.
+- **Quem saísse do jogo durante a abertura e o fechasse perdia a abertura para sempre**, porque o lugar já ficava gravado. Agora só fica gravado depois da chegada.
+- **O teste que aperta botões ao acaso no Mac** esperaria pelo jogo atrás de um minuto de filme. Agora começa sem a abertura.
+
+Os menores, também corrigidos: as passagens são ditas em voz alta para quem usa o leitor de tela; o som da vila não volta sob o filme; virar o telefone não troca mais a camada do vídeo; "Pular" não cresce por cima do versículo; o menu não abre no meio da descida; outra missão encerra o voo; a primeira passagem escolhida na lista também tem a abertura; e uma história nova começa de dia, porque o filme termina em nuvens claras.
+
+**Verificação:** a suíte da versão `0c6c63d` passou com 707 testes em 133 classes. Dois testes novos (recomeço à noite, missão escolhida durante a descida) passam. O comportamento do vídeo só pode ser visto no Mac: **sem medição** aqui.
+
+## 27/12/2026 · iPhone em Swift: a tela que ficava preta, a nuvem que emenda o filme no jogo e a segunda auditoria (Claude, ramo `claude/ios-missoes`)
+
+**Como apareceu:** no filme da descida, feito quadro a quadro neste PC, dois dos 270 quadros saíram inteiramente pretos. No mesmo dia, o trabalho da roupa viu a mesma coisa numa corrida de lado, em outra câmera, onde a tela ficava preta e não voltava.
+
+**A causa:** uma parede vista exatamente de perfil. Ao lado do ponto pintado, a parede corre para longe sem fim, e as diferenças usadas para o relevo ficavam grandes demais para serem multiplicadas. O ponto saía sem número. O medidor de luz lê 96 pontos da imagem; quando um deles era esse, guardava o valor e escurecia tudo, para sempre. A blindagem antiga do medidor caiu sem querer em `0d97fac`, na troca de `max` por `clamp`.
+
+**O conserto:** as diferenças têm limite; o medidor pula o que não é número e se recupera sozinho; o acabamento da imagem também recusa esses pontos. A prévia ganhou `PREVIA_DEFEITOS=1`, que diz qual função pintou cada ponto ruim.
+
+**No iPhone:** ninguém viu a tela preta lá, nem no simulador do Mac, em 133 fotos da abertura. Pode ser que a placa da Apple tolere. O conserto entra antes do primeiro envio mesmo assim.
+
+**A emenda do filme com o jogo:** o Mac fotografou a abertura inteira e viu um corte seco do branco da última nuvem para a vila. Agora o próprio jogo começa dentro dessa nuvem, que se desfaz em fiapos enquanto a câmera cai. A emenda não depende mais de quando o vídeo some. A chegada dura 11,6 s, um segundo a mais que antes.
+
+**A segunda auditoria do Mac, com o `b4712f1`:** 260 avisos, contra 438. Corrigido: o painel do jogo some de vez atrás do menu; ícones de enfeite e barras de progresso saem da leitura; o título da página encolhe em vez de partir a palavra; os botões param de crescer antes de cortar palavras ao meio. O nosso teste deixa de contar como sobreposição o que rola por baixo da fileira de páginas.
+
+**Junta a túnica das gravações novas** (`99dd563`): as pernas não saem mais do pano no mergulho, no salto e ao descer do cais.

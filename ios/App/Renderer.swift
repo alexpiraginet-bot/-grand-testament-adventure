@@ -40,6 +40,8 @@ struct FrameState {
     var grace: (at: Point3, strength: Double)?
     /// How little the eyes see through which the player looks, 0...1.
     var haze = 0.0
+    /// 1 inside the cloud from which the camera comes down.
+    var cloud = 0.0
     /// The winch of the well while he works there.
     var winch: WellDraw.Rig?
     /// The lever of the mill that he holds.
@@ -205,7 +207,7 @@ struct FrameState {
         drawShadows(commands, buffer, shade, uniforms, near, doors: doors)
         if mirror != nil { drawMirror(commands, buffer, uniforms, targets, near, doors: doors) }
         drawScene(commands, buffer, uniforms, targets, near, doors: doors)
-        screen.finish(commands, targets, lens: uniforms.lens, film: SIMD3(state.light.sky.x + 0.55 * state.light.sky.y, state.light.sky.z, Float(state.haze)), in: view)
+        screen.finish(commands, targets, lens: uniforms.lens, film: Float4(state.light.sky.x + 0.55 * state.light.sky.y, state.light.sky.z, Float(state.haze), Float(state.cloud)), in: view)
     }
 
     // MARK: Frame data

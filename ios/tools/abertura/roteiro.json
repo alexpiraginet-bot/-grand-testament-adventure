@@ -1,0 +1,18 @@
+{"cenas":[
+{"arquivo":"c1","fim":8.0,"som":0.55},
+{"arquivo":"c2","fim":7.2,"som":3.0},
+{"arquivo":"c3","fim":8.0,"som":1.3},
+{"arquivo":"c4","fim":10.0,"som":0.75},
+{"arquivo":"c5","fim":9.0,"som":2.6},
+{"arquivo":"c6","fim":16.0,"som":1.1}],
+"passagem":0.5,
+"textos":[
+{"cena":0,"de":2.0,"ate":7.3,"ref":"Isaías 9:2","chave":"ISA 9:2","texto":"O povo que andava em trevas viu uma grande luz;"},
+{"cena":1,"de":0.9,"ate":6.7,"ref":"Lucas 2:7","chave":"LUK 2:7","texto":"E deu à luz seu filho primogênito, e o envolveu em panos, e o deitou numa manjedoura;"},
+{"cena":2,"de":1.0,"ate":7.3,"ref":"Lucas 2:52","chave":"LUK 2:52","texto":"Jesus crescia em sabedoria, em estatura, e em graça para com Deus e as pessoas."},
+{"cena":3,"de":0.6,"ate":5.2,"ref":"Marcos 1:9","chave":"MAR 1:9","texto":"Jesus de Nazaré da Galileia veio, e foi batizado por João no Jordão."},
+{"cena":3,"de":5.6,"ate":9.4,"ref":"Marcos 1:10","chave":"MAR 1:10","texto":"E assim que saiu da água, viu os céus se abrirem,"},
+{"cena":4,"de":1.0,"ate":7.6,"ref":"Marcos 1:13","chave":"MAR 1:13","texto":"Ele esteve ali no deserto quarenta dias, tentado por Satanás."},
+{"cena":5,"de":0.8,"ate":5.0,"ref":"Marcos 1:14","chave":"MAR 1:14","texto":"Jesus veio para a Galileia, pregando o Evangelho do Reino de Deus,"},
+{"cena":5,"de":5.6,"ate":9.4,"ref":"Marcos 1:15","chave":"MAR 1:15","texto":"O tempo se cumpriu, e o Reino de Deus está perto;"},
+{"cena":5,"de":10.4,"ate":14.4,"ref":"Marcos 1:16","chave":"MAR 1:16","texto":"E enquanto andava junto ao mar da Galileia,"}]}

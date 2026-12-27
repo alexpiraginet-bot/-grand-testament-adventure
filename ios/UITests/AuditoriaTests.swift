@@ -1,0 +1,136 @@
+import XCTest
+
+/// Looks for what a person with other eyes, other hands or another iPhone would stumble over, with the audit that Xcode brings along, on every page
+/// and in the game, upright and on its side, in the usual size of text and in the largest. And somebody plays who presses whatever is there.
+/// `TEST_RUNNER_MINUTOS=10 xcodebuild test …` lets him play longer, `TEST_RUNNER_SEMENTE=7` makes him another one.
+final class AuditoriaTests: XCTestCase {
+    private static let giant = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+    private var found: [String] = []
+
+    override func setUp() { continueAfterFailure = true; found = [] }
+
+    @MainActor private func open(_ more: [String] = []) throws -> XCUIApplication {
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication()
+        app.launchArguments = ["-diagnostico-sem-heroi", "-qualidade", "0"] + more
+        app.launch()
+        XCTAssert(app.buttons["menu"].waitForExistence(timeout: 120), "the world did not load")
+        return app
+    }
+
+    /// Writes down what the audit finds and goes on, so that one run shows everything.
+    @MainActor private func audit(_ app: XCUIApplication, _ page: String, _ kinds: XCUIAccessibilityAuditType) throws {
+        var count = 0
+        try app.performAccessibilityAudit(for: kinds) { issue in
+            let e = issue.element, f = e?.frame ?? .zero
+            // The world behind the buttons is a picture that moves.
+            if e?.identifier == "mundo" { return true }
+            count += 1
+            self.found.append("AUDITORIA | \(page) | \(issue.compactDescription) | \(e?.identifier ?? "-") | \(e?.label.prefix(60) ?? "-") | \(Int(f.minX)),\(Int(f.minY)) \(Int(f.width))x\(Int(f.height))")
+            return true
+        }
+        // Two buttons on top of each other, or one that leaves the screen.
+        let window = app.windows.firstMatch.frame, buttons = app.buttons.allElementsBoundByIndex.filter(\.isHittable).map { ($0.identifier.isEmpty ? $0.label : $0.identifier, $0.frame) }
+        for (i, a) in buttons.enumerated() {
+            if a.1.minX < window.minX - 1 || a.1.maxX > window.maxX + 1 { count += 1; found.append("AUDITORIA | \(page) | botão fora da tela | \(a.0) | \(a.1)") }
+            for b in buttons[(i + 1)...] {
+                // What scrolls goes under the row of pages and the head of the page.
+                if [a.0, b.0].contains(where: { $0.hasPrefix("aba-") || $0 == "fechar" }) { continue }
+                let both = a.1.intersection(b.1)
+                if !both.isNull, both.width > 4, both.height > 4, !a.1.contains(b.1), !b.1.contains(a.1) { count += 1; found.append("AUDITORIA | \(page) | botões um sobre o outro | \(a.0) e \(b.0) | \(both)") }
+            }
+        }
+        if count > 0 {
+            let picture = XCTAttachment(screenshot: app.screenshot())
+            (picture.name, picture.lifetime) = ("auditoria-\(page)", .keepAlways)
+            add(picture)
+        }
+    }
+
+    private func report() {
+        for line in found { print(line) }
+        XCTAssert(found.isEmpty, "\(found.count) findings\n" + found.joined(separator: "\n"))
+    }
+
+    @MainActor private func everyPage(_ app: XCUIApplication, _ name: String) throws {
+        let pages: XCUIAccessibilityAuditType = [.contrast, .hitRegion, .sufficientElementDescription, .textClipped, .trait]
+        try audit(app, name + " jogo", [.hitRegion, .sufficientElementDescription, .textClipped, .trait])
+        app.buttons["menu"].tap()
+        for page in ["Mapa", "Jornada", "Missões", "Bíblia", "Ofícios", "Ajustes"] {
+            let tab = app.buttons["aba-\(page)"]
+            guard tab.waitForExistence(timeout: 10), tab.isHittable else { found.append("AUDITORIA | \(name) | a aba \(page) não pode ser tocada"); continue }
+            tab.tap()
+            try audit(app, "\(name) \(page)", pages)
+            app.swipeUp()
+            try audit(app, "\(name) \(page) mais abaixo", pages)
+        }
+        let close = app.buttons["fechar"]
+        if close.isHittable { close.tap() } else { found.append("AUDITORIA | \(name) | o botão de fechar não pode ser tocado") }
+        if !app.buttons["pular"].waitForExistence(timeout: 10) { found.append("AUDITORIA | \(name) | não se volta ao jogo") }
+    }
+
+    @MainActor func testEveryPageInTheUsualText() throws {
+        let app = try open()
+        try everyPage(app, "normal em pé")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        try everyPage(app, "normal deitado")
+        report()
+    }
+
+    @MainActor func testEveryPageInTheLargestText() throws {
+        let app = try open(Self.giant)
+        try everyPage(app, "gigante em pé")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        try everyPage(app, "gigante deitado")
+        report()
+    }
+
+    /// He holds the stick this way and that, turns the picture, jumps, and presses whatever the game offers him: greeting, helping, riding, sitting.
+    /// Nothing is right or wrong for him. The app must still be there at the end, and he must have come away from where he began.
+    @MainActor func testSomebodyPressesWhateverIsThere() throws {
+        let words = ProcessInfo.processInfo.environment, minutes = Double(words["MINUTOS"] ?? "") ?? 2
+        var seed = UInt64(words["SEMENTE"] ?? "") ?? 1
+        func dice(_ n: Int) -> Int { seed = seed &* 6364136223846793005 &+ 1442695040888963407; return Int((seed >> 33) % UInt64(n)) }
+        XCUIDevice.shared.orientation = .portrait
+        // The real hero where this machine has him.
+        let app = XCUIApplication()
+        // His story opens with a film of a minute, and here the minutes belong to the play.
+        app.launchArguments = ["-diagnostico-sem-abertura"]
+        app.launch()
+        let start = app.buttons.matching(NSPredicate(format: "label IN %@", ["Começar", "Continuar", "Explorar a região"])).firstMatch
+        try XCTSkipUnless(start.waitForExistence(timeout: 120), "this machine has no private hero")
+        start.tap()
+        XCTAssert(app.buttons["pular"].waitForExistence(timeout: 30))
+        let quiet: Set = ["menu", "pular", "ritmo", "radar", "trocar"], end = Date().addingTimeInterval(minutes * 60)
+        var pressed: [String: Int] = [:], steps: [String] = []
+        while Date() < end {
+            guard app.state == .runningForeground else { break }
+            let stick = app.coordinate(withNormalizedOffset: CGVector(dx: 0.22, dy: 0.86))
+            switch dice(10) {
+            case 0...4:
+                // Mostly ahead, hard enough to run.
+                let a = dice(3) == 0 ? Double(dice(628)) / 100 : Double(dice(120) - 60) / 100
+                steps.append(String(format: "anda %.1f", a))
+                stick.press(forDuration: 0.05, thenDragTo: stick.withOffset(CGVector(dx: 62 * sin(a), dy: -62 * cos(a))), withVelocity: .fast, thenHoldForDuration: Double(1 + dice(4)))
+            case 5, 6:
+                let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.45))
+                steps.append("vira")
+                from.press(forDuration: 0.02, thenDragTo: from.withOffset(CGVector(dx: CGFloat(dice(260) - 130), dy: CGFloat(dice(60) - 30))))
+            case 7: if app.buttons["pular"].isHittable { steps.append("pula"); app.buttons["pular"].tap() }
+            default:
+                // Whatever stands there now: "Falar", "Ajudar", "Montar", "Sentar", "Começar: …".
+                let offers = app.buttons.allElementsBoundByIndex.filter { $0.isHittable && !quiet.contains($0.identifier) }
+                guard !offers.isEmpty else { continue }
+                let b = offers[dice(offers.count)], name = b.label
+                steps.append("aperta \(name)")
+                pressed[name, default: 0] += 1
+                if dice(3) == 0 { b.press(forDuration: 1.6) } else { b.tap() }
+            }
+        }
+        print("JOGADOR | \(steps.count) gestos | " + pressed.sorted { $0.key < $1.key }.map { "\($0.key) ×\($0.value)" }.joined(separator: " · "))
+        XCTAssertEqual(app.state, .runningForeground, "the app is gone after: " + steps.suffix(12).joined(separator: ", "))
+        let picture = XCTAttachment(screenshot: app.screenshot())
+        (picture.name, picture.lifetime) = ("jogador-no-fim", .keepAlways)
+        add(picture)
+    }
+}

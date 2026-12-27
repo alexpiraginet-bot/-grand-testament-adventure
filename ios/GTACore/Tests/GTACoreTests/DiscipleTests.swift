@@ -138,7 +138,8 @@ final class DiscipleTests: XCTestCase {
         XCTAssertLessThan(speed(in: 0.9), 2.2)
     }
 
-    /// Called, they break into a run with the first step. Having stopped, they set off again as walkers, not with the recording of the stop.
+    /// Called, they break into a run with the first step. Having stopped, they set off again as somebody who stood and then walks, not with the
+    /// recording of the stop or of a run.
     func testTheySetOffAsTheyMean() throws {
         let g = try Self.game(mission: 1, at: Vec2(-204.5, 433.8), looking: 1.67, walks: try Walks.library.get()), calling = try XCTUnwrap(g.calling), two = [calling[.simao]!, calling[.andre]!]
         run(g, 1)
@@ -158,8 +159,9 @@ final class DiscipleTests: XCTestCase {
         XCTAssertEqual(ran, [true, true])
         // They came up to him, and he waits until they stand.
         run(g, 4)
-        run(g, 3, walk) { each { _, d, kind in if d.speed > 0.1 { XCTAssertEqual(kind, .walk, "\(d.name) \(d.speed)") } } }
+        run(g, 3, walk) { each { _, d, kind in if d.speed > 0.1 { XCTAssertTrue([.setoff, .walk, .corner].contains(kind), "\(d.name) \(d.speed) \(kind)") } } }
         XCTAssertGreaterThan(two[0].speed, 1)
+        each { _, d, kind in if d.speed > 1 { XCTAssertEqual(kind, .walk, "\(d.name)") } }
     }
 
     /// Mark 1:20: over the rail of the boat, while their father and the hired men stay.

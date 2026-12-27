@@ -113,7 +113,9 @@ final class TollByTheRoad: EpisodeScene {
             return Self.shy.filter { !called.contains($0.name) }.compactMap { s in play[s.name].map { SceneOffer("chamar:" + s.name, "Chamar para a mesa", $0, reach: 2.6, symbol: "hand.wave.fill") } }
         case "mesa":
             if game.rest.isOwn { return game.rest.stage == .sit ? [SceneOffer("partir", "Partir o pão", symbol: "takeoutbag.and.cup.and.straw.fill")] : [] }
-            return [SceneOffer("sentar", "Sentar-se à mesa", at: Self.end, height: game.world.floor(Self.end.x, Self.end.z), reach: 1.2, symbol: "chair.fill")]
+            // From whichever side he comes along the bench.
+            let at = Vec2(clamp(game.hero.pos.x, Self.his.front.x, Self.end.x), Self.end.z)
+            return [SceneOffer("sentar", "Sentar-se à mesa", at: at, height: game.world.floor(at.x, at.z), reach: 1.2, symbol: "chair.fill")]
         default: return []
         }
     }

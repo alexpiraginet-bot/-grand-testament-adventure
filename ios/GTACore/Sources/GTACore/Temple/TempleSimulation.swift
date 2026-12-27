@@ -169,14 +169,17 @@ public final class TempleSimulation {
         }
     }
 
-    /// The velocity that his mass allows him on the way to what the stick asks.
+    /// What the stick asks for, and the velocity that his mass allows him on the way to it.
+    private var wanted: Vec2?
     private func driven(_ input: GameInput, _ dt: Double) -> Vec2 {
+        wanted = nil
         guard let weight, state.phase != .windup, state.phase != .intro else { velocity = Vec2(0, 0); return velocity }
         let push = min(1, hypot(input.moveX, input.moveY)), top = input.run ? weight.run * push : weight.walking(push)
         let k = push > 0.001 ? top / hypot(input.moveX, input.moveY) : 0
         let to = Vec2((cos(yaw) * input.moveX + sin(yaw) * input.moveY) * k, (sin(yaw) * input.moveX - cos(yaw) * input.moveY) * k)
         let next = weight.step(velocity.x, velocity.z, to: to.x, to.z, heading: hero.heading, runs: input.run, dt)
         velocity = Vec2(next.vx, next.vz)
+        wanted = to
         return velocity
     }
 
@@ -282,6 +285,7 @@ public final class TempleSimulation {
             s.isInviting = isSpeaking
             s.speech = isSpeaking ? Face.murmur(time) : 0
             s.motion.speed = pace
+            if let wanted { s.motion.aim = hypot(wanted.x, wanted.z); s.motion.goal = s.motion.aim! > 0.05 ? atan2(wanted.x, -wanted.z) : nil }
             s.heave = heave
             joints = body.pose(dt, s)
             (walkTime, walkWeight) = (body.walkTime, body.walkWeight)

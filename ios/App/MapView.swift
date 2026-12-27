@@ -173,36 +173,61 @@ struct MapPage: View {
     @State private var dragged = CGSize.zero
     @State private var pinched = 1.0
     @State private var refusal = ""
+    @Environment(\.verticalSizeClass) private var height
 
     var body: some View {
-        VStack(spacing: 10) {
-            GeometryReader { box in
-                let f = frame ?? start(box.size)
-                Canvas { c, _ in
-                    sheet.draw(c, f)
-                    places(c, f)
-                    boats(c, f)
-                    names(c, f)
-                    way(c, f)
-                    marks(c, f, model.radar, scale: 1.2)
-                }
-                .background(Theme.raised)
-                .clipShape(RoundedRectangle(cornerRadius: 16))
-                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.gold.opacity(0.7)))
-                .contentShape(Rectangle())
-                .gesture(SimultaneousGesture(pan(f), pinch(f)))
-                .simultaneousGesture(SpatialTapGesture().onEnded { mark($0.location, f) })
-                .accessibilityLabel("Mapa da região. Toque para marcar um destino.")
-                .accessibilityIdentifier("mapa")
-                .onAppear { if frame == nil { frame = f } }
-                .onChange(of: box.size) { _, size in
-                    var turned = start(size)
-                    if let frame { (turned.zoom, turned.center) = (frame.zoom, frame.center) }
-                    turned.constrain()
-                    frame = turned
-                }
+        // On its side the phone has no height to give away: the words and buttons stand beside the map.
+        Group {
+            if height == .compact {
+                HStack(spacing: 14) { chart; controls.frame(width: 270) }
+            } else {
+                VStack(spacing: 10) { chart; controls }
             }
-            Text(caption).font(.footnote).foregroundStyle(Theme.secondary).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .onChange(of: model.pin) { _, pin in if let pin { frame?.fit(model.radar.at, pin.at) } }
+        .onChange(of: model.way.points) { _, line in if let pin = model.pin, line.count > 1 { frame?.fit(model.radar.at, pin.at, line) } }
+    }
+
+    private var chart: some View {
+        GeometryReader { box in
+            let f = frame ?? start(box.size)
+            Canvas { c, _ in
+                sheet.draw(c, f)
+                places(c, f)
+                boats(c, f)
+                names(c, f)
+                way(c, f)
+                marks(c, f, model.radar, scale: 1.2)
+            }
+            .background(Theme.raised)
+            .clipShape(RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.gold.opacity(0.7)))
+            .contentShape(Rectangle())
+            .gesture(SimultaneousGesture(pan(f), pinch(f)))
+            .simultaneousGesture(SpatialTapGesture().onEnded { mark($0.location, f) })
+            .accessibilityLabel("Mapa da região. Toque para marcar um destino.")
+            .accessibilityIdentifier("mapa")
+            .onAppear { if frame == nil { frame = f } }
+            .onChange(of: box.size) { _, size in
+                var turned = start(size)
+                if let frame { (turned.zoom, turned.center) = (frame.zoom, frame.center) }
+                turned.constrain()
+                frame = turned
+            }
+        }
+    }
+
+    /// They scroll only where they need more than half of the page.
+    private var controls: some View {
+        ViewThatFits(in: .vertical) {
+            commands
+            ScrollView { commands }
+        }
+    }
+
+    private var commands: some View {
+        VStack(spacing: 10) {
+            Text(caption).font(.footnote).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 10) {
                 Button("Onde estou") { frame?.street(model.radar.at) }.buttonStyle(SecondaryButton())
                 Button("Região") { frame?.zoom = 1; frame?.center = Vec2(0, 0) }.buttonStyle(SecondaryButton())
@@ -219,8 +244,6 @@ struct MapPage: View {
                     .accessibilityHint(favour.guidance)
             }
         }
-        .onChange(of: model.pin) { _, pin in if let pin { frame?.fit(model.radar.at, pin.at) } }
-        .onChange(of: model.way.points) { _, line in if let pin = model.pin, line.count > 1 { frame?.fit(model.radar.at, pin.at, line) } }
     }
 
     private var caption: String {
