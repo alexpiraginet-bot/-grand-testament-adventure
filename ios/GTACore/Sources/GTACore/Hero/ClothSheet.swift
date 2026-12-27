@@ -64,7 +64,7 @@ final class ClothSheet {
         static let warp = 2e-6, weft = 2e-5, squeeze = 1e-2, shear = 1e-2, drape = 2e-1, bend = 0.3, round = 0.15
         /// A pleat of the skirt that a stride has opened closes again: without this the robe stays as wide as the longest step, a balloon around legs that pass each other.
         static let fold = 0.02
-        /// A pleat is a small beam from belt to hem, as straight as it was cut: below the knee that pushes it, it falls and takes the hem along. Bent by `crease` metres more it gives way. A softer hem swings no later and only lets the heels through.
+        /// A pleat is a small beam from belt to hem, as straight as it was cut: below the knee that pushes it, it falls and takes the hem along. Bent by `crease` metres more it gives way. Too stiff, it spreads the bend of the knee over the whole robe, which then stands in a bow ahead of the shin.
         static let flute = 0.03, crease = 0.12
         static let loss = 4.4, margin = 0.012, tether = 1.03, pleatTop = 0.06, pleat = 0.60, half = 0.6, back = 0.003
         /// Metres beyond its reach at which a leg that has passed through the skirt is still felt.
@@ -113,9 +113,13 @@ final class ClothSheet {
         var lie = 0.03
         /// The share of its length that every place keeps from the belt towards his feet; 0 is no such rule.
         var fall = 0.0
+        /// How hard the wind of his own way presses the cloth on him.
+        var windward = Wool.windward
+        /// Columns to either side over which the mantle feels the skirt under it. With one, the wall of a fold turns it aside, its edge slips into the fold and the two never come apart again.
+        var broad = 1
         static let wool = Weave()
-        /// Firm around him, so that a fold stays a fold when the knee pushes, and it clings to the heel a little before it falls. A variable only for the film of the workshop, which tries others.
-        static nonisolated(unsafe) var linen = Weave(pleatTop: 0.3, pleat: 0, open: 4, fold: 0.015, squeeze: 1e-2, shear: 5e-3, flute: 0.02, crimp: 0.1, loss: 4, own: 1.1, grip: 0.5, late: 1, deep: 0, ripple: 0, belly: 4, heel: 4, toe: 1, astride: 0.6, limp: 40, sail: 0.3, sleeve: 0.040, apron: 9, cling: 0.045, lie: 0.05, fall: 0.3)
+        /// It folds easily down its length, so that it lies on the thigh and falls from the knee, and it clings to the heel a little before it falls. A variable only for the film of the workshop, which tries others.
+        static nonisolated(unsafe) var linen = Weave(pleatTop: 0.3, pleat: 0, open: 4, fold: 0.015, squeeze: 1e-2, shear: 0.01, flute: 0.07, crimp: 0.3, loss: 4, own: 1.1, grip: 0.5, late: 1, deep: 0, ripple: 0, belly: 4, heel: 4, toe: 1, astride: 0.6, limp: 40, sail: 0.3, sleeve: 0.040, apron: 9, cling: 0.045, lie: 0.05, fall: 0.3, windward: 1, broad: 2)
     }
     /// Of twenty pleats, those that stand out, and how deep the fold after each is cut. Not even: no two folds of a robe are.
     private static let crests = [0, 4, 9, 13, 16, 20], folded = [1.0, 0.8, 1.1, 0.75, 0.9]
@@ -579,7 +583,10 @@ final class ClothSheet {
     /// How far a node of the mantle is outside the skirt, and which way out is.
     private func gap(_ i: Int, _ normal: inout Triple) -> Double { gap(Self.get(x, i), near[i], &normal) }
     private func gap(_ p: Triple, _ k: Int, _ normal: inout Triple) -> Double {
-        let u = 3 * up[k], d = 3 * down[k], l = 3 * left[k], r = 3 * right[k]
+        var l = left[k], r = right[k]
+        for _ in 1..<weave.broad { l = left[l]; r = right[r] }
+        l *= 3; r *= 3
+        let u = 3 * up[k], d = 3 * down[k]
         let ax = x[d] - x[u], ay = x[d + 1] - x[u + 1], az = x[d + 2] - x[u + 2], bx = x[r] - x[l], by = x[r + 1] - x[l + 1], bz = x[r + 2] - x[l + 2]
         var nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx
         let m = sign[0] / ((nx * nx + ny * ny + nz * nz).squareRoot() + 1e-12)
@@ -651,7 +658,7 @@ final class ClothSheet {
                 let low = 0.25 + 0.35 * clamp((x[k + 1] - floor) / 1.5)
                 let ox = wind.x * low - felt.x, oy = wind.y * low - felt.y, oz = wind.z * low - felt.z
                 let flow = ox * nx + oy * ny + oz * nz, own = -((v[k] - gx) * nx + (v[k + 1] - gy) * ny + (v[k + 2] - gz) * nz)
-                var force = own * abs(own) * weave.own + flow * abs(flow) * (flow < 0 ? Wool.windward : Wool.lee)
+                var force = own * abs(own) * weave.own + flow * abs(flow) * (flow < 0 ? weave.windward : Wool.lee)
                 if free {   // an end of the mantle meets the air of his way and of its own swing at once, and less of it behind the body
                     let met = own + flow * (flow < 0 ? Wool.bow : Wool.wake)
                     force = met * abs(met) * Wool.own * weave.sail
