@@ -70,38 +70,75 @@ final class BlockPackerTests: XCTestCase {
         XCTAssertFalse(BlockPacker.isOpaque(Array(sky.dropLast()) + [254]))
     }
 
+    /// Leaves: soft edges, and nothing between them.
+    private func leaves() -> [UInt8] {
+        var out: [UInt8] = []
+        for y in 0..<side {
+            for x in 0..<side {
+                let d = sin(Double(x) * 0.31 + Double(y) * 0.12) + cos(Double(y) * 0.27), edge = max(0, min(1, d * 3 + 0.5)), vein = 12 * cos(Double(x + y) * 0.9)
+                out += [70 + vein + 40 * edge, 96 + vein, 34 + 20 * edge, 255 * edge].map { UInt8(max(0, min(255, $0))) }
+            }
+        }
+        return out
+    }
+
+    func testAlphaTakesAQuarterToo() {
+        let picture = leaves(), levels = BlockPacker.pack(picture, width: side, height: side, color: true, alpha: true), seen = read(levels[0])
+        XCTAssertEqual(levels[0].blocks.count * 16 * 4, picture.count)
+        XCTAssertGreaterThan(Set(levels[0].blocks.map { $0.x & 0x7FF | ($0.x >> 13 & 15) << 11 }).count, 2, "the three kinds of block")
+        let off = (0..<picture.count).map { abs(Int(picture[$0]) - Int(seen[$0])) }
+        let alpha = stride(from: 3, to: off.count, by: 4).map { off[$0] }, colour = off.indices.filter { $0 % 4 != 3 }.map { off[$0] }
+        XCTAssertLessThan(Double(alpha.reduce(0, +)) / Double(alpha.count), 3)
+        XCTAssertLessThan(Double(colour.reduce(0, +)) / Double(colour.count), 2.5)
+        // What is whole stays whole, and nothing stays nothing.
+        for i in stride(from: 3, to: picture.count, by: 4) where picture[i] == 0 || picture[i] == 255 { XCTAssertLessThan(off[i], 40) }
+        for i in 0..<side * side / 16 where (0..<16).allSatisfy({ picture[(i / 16 * 4 + $0 / 4) * side * 4 + (i % 16 * 4 + $0 % 4) * 4 + 3] == 0 }) {
+            for k in 0..<16 { XCTAssertEqual(seen[(i / 16 * 4 + k / 4) * side * 4 + (i % 16 * 4 + k % 4) * 4 + 3], 0) }
+        }
+    }
+
+    func testAlphaIsHalvedToo() {
+        var picture: [UInt8] = []
+        for i in 0..<16 { picture += [100, 100, 100, i % 4 < 2 ? 0 : 255] }
+        let levels = BlockPacker.pack(picture, width: 4, height: 4, color: true, alpha: true)
+        XCTAssertEqual([3, 7, 11, 15].map { read(levels[1])[$0] }, [0, 255, 0, 255])
+        XCTAssertLessThan(abs(Int(read(levels[2])[3]) - 128), 4)
+    }
+
     #if canImport(Metal)
     /// The chip itself must read what `unpack` reads: this is what proves the shape of the blocks.
     func testTheGraphicsChipReadsTheSameColours() throws {
         guard let device = MTLCreateSystemDefaultDevice(), device.supportsFamily(.apple2), let queue = device.makeCommandQueue()
         else { throw XCTSkip("no Apple graphics chip here") }
-        let level = BlockPacker.pack(cloth(), width: side, height: side, color: false)[0], expected = read(level)
-        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .astc_4x4_ldr, width: side, height: side, mipmapped: false)
-        d.usage = .shaderRead
-        d.storageMode = .shared
-        let packed = try XCTUnwrap(device.makeTexture(descriptor: d))
-        level.blocks.withUnsafeBytes { packed.replace(region: MTLRegionMake2D(0, 0, side, side), mipmapLevel: 0, withBytes: $0.baseAddress!, bytesPerRow: level.bytesPerRow) }
-        let source = """
-        #include <metal_stdlib>
-        using namespace metal;
-        kernel void read(texture2d<float> from [[texture(0)]], device uchar4 *to [[buffer(0)]], uint2 at [[thread_position_in_grid]]) {
-            to[at.y * from.get_width() + at.x] = uchar4(round(from.read(at) * 255));
+        for level in [BlockPacker.pack(cloth(), width: side, height: side, color: false)[0], BlockPacker.pack(leaves(), width: side, height: side, color: false, alpha: true)[0]] {
+            let expected = read(level)
+            let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .astc_4x4_ldr, width: side, height: side, mipmapped: false)
+            d.usage = .shaderRead
+            d.storageMode = .shared
+            let packed = try XCTUnwrap(device.makeTexture(descriptor: d))
+            level.blocks.withUnsafeBytes { packed.replace(region: MTLRegionMake2D(0, 0, side, side), mipmapLevel: 0, withBytes: $0.baseAddress!, bytesPerRow: level.bytesPerRow) }
+            let source = """
+            #include <metal_stdlib>
+            using namespace metal;
+            kernel void read(texture2d<float> from [[texture(0)]], device uchar4 *to [[buffer(0)]], uint2 at [[thread_position_in_grid]]) {
+                to[at.y * from.get_width() + at.x] = uchar4(round(from.read(at) * 255));
+            }
+            """
+            let library = try device.makeLibrary(source: source, options: nil)
+            let state = try device.makeComputePipelineState(function: XCTUnwrap(library.makeFunction(name: "read")))
+            let out = try XCTUnwrap(device.makeBuffer(length: side * side * 4, options: .storageModeShared))
+            let commands = try XCTUnwrap(queue.makeCommandBuffer()), e = try XCTUnwrap(commands.makeComputeCommandEncoder())
+            e.setComputePipelineState(state)
+            e.setTexture(packed, index: 0)
+            e.setBuffer(out, offset: 0, index: 0)
+            e.dispatchThreadgroups(MTLSize(width: side / 8, height: side / 8, depth: 1), threadsPerThreadgroup: MTLSize(width: 8, height: 8, depth: 1))
+            e.endEncoding()
+            commands.commit()
+            commands.waitUntilCompleted()
+            XCTAssertNil(commands.error)
+            let seen = Array(UnsafeBufferPointer(start: out.contents().assumingMemoryBound(to: UInt8.self), count: side * side * 4))
+            XCTAssertLessThanOrEqual(error(seen, expected).most, 1)
         }
-        """
-        let library = try device.makeLibrary(source: source, options: nil)
-        let state = try device.makeComputePipelineState(function: XCTUnwrap(library.makeFunction(name: "read")))
-        let out = try XCTUnwrap(device.makeBuffer(length: side * side * 4, options: .storageModeShared))
-        let commands = try XCTUnwrap(queue.makeCommandBuffer()), e = try XCTUnwrap(commands.makeComputeCommandEncoder())
-        e.setComputePipelineState(state)
-        e.setTexture(packed, index: 0)
-        e.setBuffer(out, offset: 0, index: 0)
-        e.dispatchThreadgroups(MTLSize(width: side / 8, height: side / 8, depth: 1), threadsPerThreadgroup: MTLSize(width: 8, height: 8, depth: 1))
-        e.endEncoding()
-        commands.commit()
-        commands.waitUntilCompleted()
-        XCTAssertNil(commands.error)
-        let seen = Array(UnsafeBufferPointer(start: out.contents().assumingMemoryBound(to: UInt8.self), count: side * side * 4))
-        XCTAssertLessThanOrEqual(error(seen, expected).most, 1)
     }
     #endif
 }

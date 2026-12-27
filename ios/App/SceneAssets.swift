@@ -151,7 +151,7 @@ final class SceneAssets: @unchecked Sendable {
         people = try PeopleAssets(tier: settings.tier, catalog: catalog, images: images, buffer: copy)
         // From the top: morning, sunset and night.
         let wide = settings.tier >= .ultra
-        sky = try images.texture(Resource.data(wide ? "sky/galilee-desktop.webp" : "sky/galilee-mobile.webp"), width: wide ? 4096 : 2048, height: wide ? 3072 : 1536, color: true, smooth: true)
+        sky = try images.texture(Resource.data(wide ? "sky/galilee-desktop.webp" : "sky/galilee-mobile.webp"), width: wide ? 4096 : 2048, height: wide ? 3072 : 1536, color: true)
         heights = try images.heights(world.terrain.h, inland: meadow.near, side: world.terrain.n)
         waves = try images.waves()
         let laid = settings.tier == .essencial ? 512 : 1024, shingle = PebbleTile.texels(laid)
@@ -309,22 +309,48 @@ final class TextureLoader {
         }
     }
 
-    /// A picture without transparency in blocks, with all its smaller sizes. nil if it has to stay in RGBA8.
-    private func packed(_ b: Bitmap, color: Bool) throws -> MTLTexture? {
-        guard packs, BlockPacker.isOpaque(b.pixels) else { return nil }
-        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: color ? .astc_4x4_srgb : .astc_4x4_ldr, width: b.width, height: b.height, mipmapped: true)
+    /// A picture in blocks, with all its smaller sizes. nil if it has to stay in RGBA8.
+    private func packed(_ b: Bitmap, color: Bool) throws -> MTLTexture? { packs ? try blocks([pack(b, color)], color: color) : nil }
+
+    private func pack(_ b: Bitmap, _ color: Bool) -> [BlockPacker.Level] {
+        BlockPacker.pack(b.pixels, width: b.width, height: b.height, color: color, alpha: !BlockPacker.isOpaque(b.pixels))
+    }
+
+    /// One layer for each list of levels.
+    private func blocks(_ layers: [[BlockPacker.Level]], color: Bool) throws -> MTLTexture {
+        let first = layers[0][0]
+        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: color ? .astc_4x4_srgb : .astc_4x4_ldr, width: first.width, height: first.height, mipmapped: true)
+        if layers.count > 1 { d.textureType = .type2DArray; d.arrayLength = layers.count }
         d.usage = .shaderRead
         d.storageMode = .shared
         guard let t = device.makeTexture(descriptor: d) else { throw LoadError("Memória insuficiente para as texturas.") }
-        for (i, l) in BlockPacker.pack(b.pixels, width: b.width, height: b.height, color: color).enumerated() {
-            l.blocks.withUnsafeBytes {
-                t.replace(region: MTLRegionMake2D(0, 0, l.width, l.height), mipmapLevel: i, withBytes: $0.baseAddress!, bytesPerRow: l.bytesPerRow)
+        for (k, levels) in layers.enumerated() {
+            for (i, l) in levels.enumerated() {
+                l.blocks.withUnsafeBytes {
+                    t.replace(region: MTLRegionMake2D(0, 0, l.width, l.height), mipmapLevel: i, slice: k, withBytes: $0.baseAddress!, bytesPerRow: l.bytesPerRow, bytesPerImage: 0)
+                }
             }
         }
         return t
     }
 
-    /// `smooth` is for skies: their slow changes of colour would show the blocks.
+    /// Pictures of one size as the layers of one texture. `apart`: the four channels have nothing to do with each other, and a block would mix them.
+    private func layered(_ pictures: [Bitmap], color: Bool, apart: Bool = false) throws -> MTLTexture {
+        if packs && !apart {
+            let lock = NSLock()
+            var levels = [[BlockPacker.Level]](repeating: [], count: pictures.count)
+            DispatchQueue.concurrentPerform(iterations: pictures.count) { i in
+                let made = pack(pictures[i], color)
+                lock.withLock { levels[i] = made }
+            }
+            return try blocks(levels, color: color)
+        }
+        let t = try make(color ? .rgba8Unorm_srgb : .rgba8Unorm, pictures[0].width, pictures[0].height, layers: pictures.count, mipmaps: true)
+        for (i, b) in pictures.enumerated() { fill(t, layer: i, b) }
+        return t
+    }
+
+    /// `smooth` is for pictures whose slow changes of colour would show the blocks.
     func texture(_ data: Data, width: Int, height: Int, color: Bool, mipmaps: Bool = true, smooth: Bool = false) throws -> MTLTexture {
         let picture = try decode(data, width: width, height: height)
         if mipmaps, !smooth, let t = try packed(picture, color: color) { return t }
@@ -387,7 +413,6 @@ final class TextureLoader {
 
     /// The materials of ios/Materiais, one layer each: colour with height in alpha; slope of the relief, roughness and hollows.
     func layers(_ names: [String], size: Int) throws -> (MTLTexture, MTLTexture) {
-        let colors = try make(.rgba8Unorm_srgb, size, size, layers: names.count, mipmaps: true), forms = try make(.rgba8Unorm, size, size, layers: names.count, mipmaps: true)
         let lock = NSLock()
         var results = [Result<(Bitmap, Bitmap), Error>?](repeating: nil, count: names.count)
         DispatchQueue.concurrentPerform(iterations: names.count) { i in
@@ -404,23 +429,16 @@ final class TextureLoader {
             }
             lock.withLock { results[i] = made }
         }
-        for (i, result) in results.enumerated() {
-            let (color, form) = try result!.get()
-            fill(colors, layer: i, color)
-            fill(forms, layer: i, form)
-        }
-        return (colors, forms)
+        let made = try results.map { try $0!.get() }
+        return (try layered(made.map(\.0), color: true), try layered(made.map(\.1), color: false, apart: true))
     }
 
     /// Colour, and normal with roughness in alpha, of the soil and the sand.
     func surfaces(size: Int) throws -> (MTLTexture, MTLTexture) {
-        let albedo = try make(.rgba8Unorm_srgb, size, size, layers: 2, mipmaps: true)
-        let detail = try make(.rgba8Unorm, size, size, layers: 2, mipmaps: true)
-        for (layer, name) in ["dirt", "sand"].enumerated() {
-            fill(albedo, layer: layer, try decode(Resource.data("ground/r13/\(name)-\(size)-albedo.webp"), width: size, height: size))
-            fill(detail, layer: layer, try decode(Resource.data("ground/r13/\(name)-\(size)-normal-roughness.webp"), width: size, height: size))
+        func read(_ part: String) throws -> [Bitmap] {
+            try ["dirt", "sand"].map { try decode(Resource.data("ground/r13/\($0)-\(size)-\(part).webp"), width: size, height: size) }
         }
-        return (albedo, detail)
+        return (try layered(read("albedo"), color: true), try layered(read("normal-roughness"), color: false))
     }
 
     /// Metres above the lake and, beside them, to its water, row by row from the north.
