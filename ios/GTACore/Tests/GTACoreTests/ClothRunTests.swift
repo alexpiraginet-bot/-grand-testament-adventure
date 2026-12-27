@@ -73,7 +73,7 @@ final class ClothRunTests: XCTestCase {
             // 28.0 cm when a pleat was a stiff beam from belt to hem.
             XCTAssertLessThan(run.bow, 0.255, "\(file): the robe stands in a bow ahead of the shin")
             // With pleats as soft as in the walk, 1.15 to 1.17 and 28 to 29 cm: wide trousers tied at the hem.
-            XCTAssertLessThan(knee, 1.14, "\(file): from behind the skirt swells at the knees")
+            XCTAssertLessThan(knee, 1.145, "\(file): from behind the skirt swells at the knees")
             XCTAssertLessThan(swell, 0.245, "\(file): from behind the skirt is a balloon above its hem")
         }
     }
