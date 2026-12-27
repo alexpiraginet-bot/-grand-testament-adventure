@@ -133,7 +133,7 @@ final class SceneAssets: @unchecked Sendable {
         planted = world.dressing.planted(scenery)
         soft = try SoftAssets(scenery, awnings: world.dressing.awnings, buffer: copy)
         let mobile = settings.tier < .maximo
-        let field = world.galilee.flatMap { RoadField($0.lanes, yards: $0.yards, mobile: mobile, half: $0.terrain.extent / 2) }
+        let field = world.galilee.flatMap { RoadField($0.lanes, yards: $0.yards, mobile: mobile, half: $0.terrain.extent / 2)?.trimmed() }
         roads = field
         roadPages = try field.map { try images.bytes($0.lookup, .rg8Unorm, side: $0.count) } ?? images.plain([0, 0, 0, 0])
         roadMap = try field.map { try images.bytes($0.picture, .rg8Unorm, side: $0.size) } ?? images.plain([0, 0, 0, 0])

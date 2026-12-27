@@ -442,7 +442,7 @@ static float2 roadAt(float2 xz, constant Frame &f, texture2d<float> lookup, text
     if (f.roads.x <= 0 || !all(abs(xz) <= half_)) return 0;
     float2 square = clamp((xz + half_) / f.roads.x, 0.0, f.roads.y - 0.0001f);
     float2 page = round(lookup.read(uint2(square)).rg * 255);
-    float2 texel = page * f.roads.w + fract(square) * f.roads.z + 2;
+    float2 texel = page * f.roads.w + fract(square) * f.roads.z + (f.roads.w - f.roads.z) * 0.5f;
     return coverage.sample(clampSampler, texel / float(coverage.get_width()), level(0)).rg;
 }
 

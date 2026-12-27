@@ -152,4 +152,26 @@ final class GalileeLandTests: XCTestCase {
         }
         XCTAssertNil(RoadField([], mobile: true))
     }
+
+    /// The picture for the card leaves out empty pages. It must say the same everywhere: on the roads, in the yards and where nothing is.
+    func testTheTrimmedPictureSaysTheSame() {
+        for (g, half) in [(Lake.galilee, GalileeLand.half), (Lake.wide, Lake.wide.terrain.extent / 2)] { for mobile in [true, false] {
+            let full = RoadField(g.lanes, yards: g.yards, mobile: mobile, half: half)!, trim = full.trimmed()
+            XCTAssertLessThan(trim.pages, full.pages)
+            XCTAssertLessThan(trim.size, full.size)
+            XCTAssertEqual(trim.coverage.count, trim.size * trim.size)
+            XCTAssertEqual(trim.trodden.count, trim.coverage.count)
+            var places: [Vec2] = [], painted = 0, most = 0.0
+            for l in g.lanes { for (a, b) in zip(l.points, l.points.dropFirst()) { for side in [-9.0, -1, 0, 2, 7] { places.append(Vec2((a.x + b.x) / 2 + side, (a.z + b.z) / 2 - side / 2)) } } }
+            for y in g.yards { for side in [0.0, 5, 11] { places.append(Vec2(y.x + y.hx + side, y.z - side)) } }
+            for i in 0..<4000 { places.append(Vec2(Double(i * 7919 % 30011) - 15005, Double(i * 6101 % 30013) - 15006)) }
+            for p in places {
+                let a = (full.mask(p.x, p.z), full.yard(p.x, p.z)), b = (trim.mask(p.x, p.z), trim.yard(p.x, p.z))
+                if a.0 > 0 || a.1 > 0 { painted += 1 }
+                most = max(most, abs(a.0 - b.0), abs(a.1 - b.1))
+            }
+            XCTAssertLessThan(most, 1e-9)
+            XCTAssertGreaterThan(painted, 1000)
+        } }
+    }
 }
