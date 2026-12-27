@@ -106,6 +106,8 @@ final class ClothSheet {
         var deep = Wool.deep, ripple = Wool.ripple
         /// Rows from the belt that lie on his belly. Rows from the hem up whose threads are felt in the middle too, down the cloth and around it, since a heel is small enough to come out between two joints. In a coarse grid (-1) all of them are.
         var belly = 3, heel = -1, toe = 0
+        /// The rows around him that are felt in a run. A calf that shoots up at 12 m/s passes between two joints; one that he lifts slowly would carry the skirt up through the mantle.
+        var fast = 0
         /// How much wider the cloth may get around him when his knees are far apart to the sides. He sits astride with more way around his knees than
         /// the robe has there; in life it is hitched up first, here a leg would step out through it and stay outside.
         var astride = 0.0
@@ -132,7 +134,7 @@ final class ClothSheet {
         var held = Wool.flute, slip = Wool.grip
         static let wool = Weave()
         /// It folds easily down its length, so that it lies on the thigh and falls from the knee, and it clings to the heel a little before it falls. A variable only for the film of the workshop, which tries others.
-        static nonisolated(unsafe) var linen = Weave(pleatTop: 0.3, pleat: 0, open: 4, fold: 0.015, squeeze: 1e-2, shear: 0.01, flute: 0.07, crimp: 0.3, loss: 4, own: 1.1, grip: 0.5, late: 1, fall: 12, deep: 0, ripple: 0, belly: 4, heel: 4, toe: 4, astride: 0.6, limp: 40, sail: 0.3, sleeve: 0.040, apron: 15, cling: 0.045, lie: 0.09, close: 0.05, turn: 0.04, windward: 1, broad: 2, yields: 0.15, held: 0.007, slip: 0.2)
+        static nonisolated(unsafe) var linen = Weave(pleatTop: 0.3, pleat: 0, open: 4, fold: 0.015, squeeze: 1e-2, shear: 0.01, flute: 0.07, crimp: 0.3, loss: 4, own: 1.1, grip: 0.5, late: 1, fall: 12, deep: 0, ripple: 0, belly: 4, heel: 4, toe: 1, fast: 4, astride: 0.6, limp: 40, sail: 0.3, sleeve: 0.040, apron: 15, cling: 0.045, lie: 0.09, close: 0.05, turn: 0.04, windward: 1, broad: 2, yields: 0.15, held: 0.007, slip: 0.2)
     }
     /// Of twenty pleats, those that stand out, and how deep the fold after each is cut. Not even: no two folds of a robe are.
     private static let crests = [0, 4, 9, 13, 16, 20], folded = [1.0, 0.8, 1.1, 0.75, 0.9]
@@ -163,7 +165,7 @@ final class ClothSheet {
     // Threads.
     private let threads: Int, folds: Range<Int>, net: UnsafeMutablePointer<Thread>
     // Middles of threads, those of the skirt first.
-    private let middles, skirtMiddles: Int, mi, mj: Places
+    private let middles, skirtMiddles, steady: Int, mi, mj: Places
     // For each sample and each part of the body: how near it was cut, and on which side.
     private let samples: Int, room, out: Reals
     // Where the samples are while the parts push them one after the other, and the square of the distance at which each part (first) feels each sample.
@@ -252,7 +254,7 @@ final class ClothSheet {
         let n = place.count
         var above = Array(0..<n), below = above, before = above, after = above, tops = above, reach = Array(repeating: 0.0, count: n)
         var pleated = 0..<0, arcs = 0..<0
-        var list: [(Int, Int, Double, Double, Double, Double)] = [], pairs: [(Int, Int)] = [], tailPairs: [(Int, Int)] = []
+        var list: [(Int, Int, Double, Double, Double, Double)] = [], pairs: [(Int, Int)] = [], tailPairs: [(Int, Int)] = [], always = 0
         // The cut: the robe of the bind pose with its folds laid between the pleats that stand out.
         var cut = place
         for r in 1...robe.rows {
@@ -309,6 +311,8 @@ final class ClothSheet {
             let fine = s.closed && weave.heel >= 0
             for r in 0..<R where !fine || r >= R - weave.heel { for c in 0..<C { own.append((at(r, c), at(r + 1, c))) } }
             for r in 1...R where !fine || r > R - weave.toe { for c in 0..<last { own.append((at(r, c), at(r, c + 1))) } }
+            if s.closed { always = own.count }
+            if fine { for r in max(1, R - weave.fast + 1)..<max(1, R - weave.toe + 1) { for c in 0..<last { own.append((at(r, c), at(r, c + 1))) } } }
             if s.closed { pairs += own } else { tailPairs += own }
         }
 
@@ -331,7 +335,7 @@ final class ClothSheet {
         (up, down, left, right, top, near) = (whole, whole + n, whole + 2 * n, whole + 3 * n, whole + 4 * n, whole + 5 * n)
         (mi, mj) = (whole + 6 * n, whole + 6 * n + m)
         apron = made.count > 2 ? made[2].first : n
-        (nodes, skirt, threads, middles, skirtMiddles, samples) = (n, robe.columns * (robe.rows + 1), tn, m, pairs.count, k)
+        (nodes, skirt, threads, middles, skirtMiddles, steady, samples) = (n, robe.columns * (robe.rows + 1), tn, m, pairs.count, always, k)
         (sheets, self.body, scale, folds, self.weave) = (made, body, size, pleated, weave)
         (around, cutFar, knees) = ([pleated, arcs], list.map { $0.3 }, (rigKneeL, rigKneeR))
         for i in 0..<n {
@@ -904,11 +908,11 @@ final class ClothSheet {
             if c < Self.legParts {
                 // Between the hips and the belt is his belly. Without it the upper rings, dragged over the hips by a leg, would lie down on them and stay there.
                 if c == Self.legParts - 1 { for s in sheets[0].columns..<belly { reach(s, c, true) } }
-                reach(c == Self.legParts - 1 ? belly : sheets[0].columns, nodes + middles, c)
+                reach(c == Self.legParts - 1 ? belly : sheets[0].columns, nodes + (haste > 0 ? skirtMiddles : steady), c)
             } else {
                 reach(skirt, nodes, c)
-                reach(nodes + skirtMiddles, nodes + middles, c)
             }
+            reach(nodes + skirtMiddles, nodes + middles, c)
         }
         i = 0
         while i < nodes { push[3 * i] = qx[i] - x[3 * i]; push[3 * i + 1] = qy[i] - x[3 * i + 1]; push[3 * i + 2] = qz[i] - x[3 * i + 2]; i += 1 }
@@ -920,8 +924,9 @@ final class ClothSheet {
             if hx != 0 || hy != 0 || hz != 0 {
                 let nx = hx - (push[a] + push[b]) * 0.5, ny = hy - (push[a + 1] + push[b + 1]) * 0.5, nz = hz - (push[a + 2] + push[b + 2]) * 0.5
                 if nx * hx + ny * hy + nz * hz > 0 {
-                    if light[mi[i]] > 0 { more[a] += nx * Wool.half; more[a + 1] += ny * Wool.half; more[a + 2] += nz * Wool.half }
-                    if light[mj[i]] > 0 { more[b] += nx * Wool.half; more[b + 1] += ny * Wool.half; more[b + 2] += nz * Wool.half }
+                    let half = i >= steady && i < skirtMiddles ? Wool.half * haste : Wool.half
+                    if light[mi[i]] > 0 { more[a] += nx * half; more[a + 1] += ny * half; more[a + 2] += nz * half }
+                    if light[mj[i]] > 0 { more[b] += nx * half; more[b + 1] += ny * half; more[b + 2] += nz * half }
                 }
             }
             i += 1
