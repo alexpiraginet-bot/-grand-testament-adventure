@@ -91,8 +91,9 @@ sombra de contato, e só com medição num iPhone.
 
 São **metas de projeto, sem medição** em aparelho. Um iPhone físico decide.
 
-Contado na prévia em 23/12/2026, na rua da feira, no nível alto: 1,0 milhão de triângulos na cena e 0,9 milhão nas sombras. Na chuva, o reflexo leva a
-cena a 1,6 milhão. A meta ainda não foi alcançada. `"contar": true` num pedido da prévia mostra os números de cada passe.
+Contado na prévia em 27/12/2026: os onze lugares fotografados no alto e os três no ultra estão dentro das metas de triângulos e de chamadas, e a memória do cenário, estimada em doze deles, também. O máximo não foi contado.
+`bash ios/tools/previa/previa.sh orcamento` conta catorze lugares e reprova o que passar do limite escrito em `ios/tools/previa/orcamento.json`. Rodar antes de entregar qualquer mudança que ponha algo na cena.
+`"contar": true` num pedido da prévia mostra os números de cada passe.
 
 | | alto | ultra | máximo |
 | --- | --- | --- | --- |

@@ -2162,3 +2162,82 @@ discípulos, a mais de 55 m, movem o corpo todos no mesmo quadro.
 um cesto de perto tem 32.590 triângulos; as casas com todas as pedras entram também na sombra, com 12,7 vezes os triângulos das paredes lisas.
 
 **Verificação:** 16 fotos com e sem a contagem, idênticas byte a byte; a da praia só foi tirada com ela. Tipos do app sem erro na montagem final. **Limites:** números deste PC; em iPhone físico, **sem medição**. Horas e tokens: **sem medição**.
+
+## 27/12/2026, 15h20 · iPhone em Swift: a cena dentro das metas de projeto (Claude, ramo `claude/ios-junto`)
+
+As metas da seção 6 de `ios/ARQUITETURA.md` (alto: 800 mil triângulos na cena, 700 chamadas, 250 MB de cenário) foram alcançadas nos dezessete lugares fixos, **contadas na prévia deste PC**. São metas de projeto: ninguém mediu
+um iPhone. Três dos dezessete são do nível essencial, que não tem meta própria; a memória do alto e do ultra foi estimada em doze.
+
+| Lugar | Cena | Sombras | Reflexo | Chamadas | Diferença média / maior local (de 255) |
+| --- | --- | --- | --- | --- | --- |
+| rua do mercado, alto | 985 → 482 mil | 889 → 620 mil | 0 | 679 → 439 | 0,62 / 8,2 |
+| perto da casa, alto | 1.260 → 542 mil | 1.228 → 834 mil | 0 | 935 → 496 | 0,83 / 6,1 |
+| tarde, alto | 1.298 → 669 mil | 944 → 577 mil | 0 | 864 → 430 | 0,54 / 10,0 |
+| Magdala, alto | 1.198 → 783 mil | 909 → 679 mil | 0 | 775 → 491 | 0,78 / 5,2 |
+| rua alta, alto | 880 → 504 mil | 797 → 523 mil | 0 | 579 → 394 | 0,74 / 5,2 |
+| noite, alto | 701 → 328 mil | 673 → 435 mil | 0 | 499 → 320 | 0,57 / 14,4 |
+| praia, alto | 506 → 263 mil | 445 → 305 mil | 332 → 135 mil | 308 → 221 | 0,13 / 1,8 |
+| rua do mercado, chuva, alto | 957 → 485 mil | 918 → 653 mil | 661 → 307 mil | 985 → 613 | 0,49 / 6,6 |
+| rua do mercado, temporal, alto | 959 → 489 mil | 918 → 653 mil | 661 → 307 mil | 985 → 613 | 0,48 / 6,6 |
+| pães, alto | 524 → 454 mil | 227 → 211 mil | 259 → 152 mil | 320 → 251 | 0,20 / 4,5 |
+| sinagoga, alto | 1.042 → 585 mil | 478 → 253 mil | 325 → 141 mil | 696 → 272 | 0,50 / 4,3 |
+| rua do mercado, essencial | 768 → 365 mil | 740 → 478 mil | 0 | 539 → 379 | 0,62 / 6,1 |
+| rua do mercado, chuva, essencial | 736 → 365 mil | 732 → 478 mil | 0 | 535 → 379 | 0,43 / 5,7 |
+| pães, essencial | 405 → 335 mil | 160 → 145 mil | 0 | 180 → 154 | 0,21 / 4,7 |
+| rua do mercado, ultra | 1.303 → 630 mil | 1.011 → 728 mil | 0 | 793 → 481 | 0,59 / 6,2 |
+| rua do mercado, chuva, ultra | 1.196 → 634 mil | 1.056 → 776 mil | 823 → 364 mil | 1.143 → 674 | 0,51 / 5,1 |
+| pães, ultra | 719 → 618 mil | 386 → 339 mil | 259 → 152 mil | 320 → 251 | 0,18 / 4,5 |
+
+**Memória da placa, estimada** (bytes de cada buffer e textura, em MB; "cenário" é tudo menos corpos e alvos de tela):
+
+| Rua do mercado | Cenário, antes → agora | Meta | Tudo, antes → agora | Listas no processador |
+| --- | --- | --- | --- | --- |
+| essencial | 307 → 208 | | 443 → 344 | 372 → 311 |
+| alto | 400 → 241 | 250 | 602 → 444 | 375 → 315 |
+| ultra | 560 → 326 | 350 | 1.062 → 828 | 384 → 324 |
+
+Em nove outros lugares, no alto, o cenário fica entre 224 MB (pães) e 248 MB (Magdala).
+
+**O que mudou, um commit por corte:**
+
+- `fa6a38f` Paredes, chão e lago divididos em partes, cada uma só onde a passagem a vê. Capim só onde cresce. Na sombra, a casa de paredes lisas no lugar de cada pedra.
+- `ffa07af`, `e2aebbb` Pessoas da mesma forma, plantas do mesmo tipo, toldos e peças repetidas numa chamada só.
+- `e9b8dfe`, `c1e459d` Vila e região dividem as mesmas imagens; as pedras dos monumentos são feitas quando ele chega perto.
+- `e0d60a1`, `6db0495`, `d016ec0` A água desenha as pessoas um degrau mais simples, nada do que fica debaixo dela, e na rua molhada nada além das casas que ela já mostrava.
+- `70f99a5`, `8fcb6b5`, `e116c1c` Vértices repetidos guardados uma vez, folhas, chão, cores das casas e céu em blocos ASTC, e o mapa das estradas sem o que nunca é lido.
+- `fb4e232` O orçamento por lugar. `13cd13f` O que as paredes escondem é decidido com um terço do trabalho.
+
+**Como verifiquei, neste PC:**
+
+- Os dezessete lugares fotografados antes e depois. Os cortes de malha e de chamadas (os cinco primeiros) dão fotos idênticas byte a byte; a diferença da tabela vem quase toda das imagens em blocos. Olhei os pares e não vi diferença.
+  Folhas lado a lado em `D:/BentoLabs/90-Trabalho-temporario/gta-ramos/junto/folhas-corte/`.
+- Onze caminhadas de dez segundos (671 quadros). Média de 0,16 a 0,71; um quadradinho de 16 × 16 chega a variar 20 de um quadro para o outro, nas manchas de sol entre as folhas: a borda da mancha muda de forma.
+  Olhei os piores trechos quadro a quadro: nada aparece nem some de repente.
+- O orçamento virou conferência: `bash ios/tools/previa/previa.sh orcamento` conta catorze lugares e reprova o que passar. Vi cada um reprovar uma vez em cada quantidade, com o limite logo abaixo do que ele gasta.
+- A suíte inteira rodou uma vez, em `13cd13f`: 126 classes, 671 testes passaram e **1 falhou**, `ClothStopTests.testTheRobeLiesDownWithHim` (a túnica na cama). Ele lê a malha privada da oficina, que nesta pasta é a de 23/12,
+  anterior à saia nova que o teste espera. Com a malha que o jogo usa (`HEROI=jesus-medio`), as classes que leem esse arquivo passam: 20 testes, nenhuma falha. Não troquei o arquivo: é do ramo da roupa. Depois disso só mudou um
+  teste, dividido em contas curtas para o compilador do Mac (`b098b51`), e a classe dele passou. Tipos do app sem erro, só os dois avisos já conhecidos, conferidos no Linux e não no Mac.
+
+**Tempo do processador, neste PC** (i7-13700F, com outros programas rodando; mediana de três rodadas de 600 quadros, em ms, antes → agora):
+
+| Lugar | Preparar o quadro | Montar os passes |
+| --- | --- | --- |
+| perto da casa | 1,0 → 1,4 | 0,4 → 1,5 |
+| sinagoga | 1,1 → 1,2 | 0,4 → 1,1 |
+| Magdala | 1,3 → 1,3 | 0,5 → 1,0 |
+| rua na chuva | 1,3 → 1,0 | 0,6 → 1,0 |
+
+Medir mostrou um custo que eu não tinha visto: desenhar as paredes no quadro que esconde levava a preparação a 2,7–3,5 ms. Agora os quadradinhos são preenchidos oito de cada vez, e as paredes vistas do sol só são refeitas quando o
+sol dá um passo, uma parede muda ou ele anda. Dezessete fotos e cinco caminhadas iguais byte a byte. Montar os passes ainda custa de 0,4 a 1,1 ms a mais do que antes: é a conferência do que se vê. Se num iPhone a placa ganha mais do que
+isso, só um iPhone responde.
+
+**Tentativas rejeitadas:**
+
+- As imagens de relevo das casas em blocos: a parede da rua alta perdia juntas entre as pedras (15 de 255 num ponto). Ficaram inteiras, e o céu foi comprimido no lugar delas.
+- Encurtar o alcance do reflexo também no lago: um barco distante perdia parte do reflexo. Vale só para a rua molhada.
+- A malha simples de Jesus na sombra e no reflexo: o pano dele é escrito na malha fina, que é do ramo `claude/ios-roupa`.
+- Espalhar os quatro discípulos por quadros diferentes (o pico de 5 ms de um quadro em sete): mexe no corpo e no pano deles, dos outros dois ramos. **Continua aberto.**
+- Reduzir o raio das casas com todas as pedras: não foi preciso, e a pedra apareceria na frente de quem joga.
+
+**Limites:** números deste PC; em iPhone físico, **sem medição** de quadros, calor ou memória. A contagem vale para esses lugares: num canto molhado do pátio, fora da lista, cena e reflexo juntos ainda somam 965 mil triângulos e 715
+chamadas. Depois de um salto pelo mapa, os monumentos ficam lisos até as pedras serem feitas. A memória é estimada 3 a 5 segundos depois de chegar, e não numa caminhada longa. Horas e tokens: **sem medição**.
