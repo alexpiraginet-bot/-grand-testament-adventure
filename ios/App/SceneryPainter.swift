@@ -121,7 +121,7 @@ struct SceneryPainter {
     func draw(_ e: MTLRenderCommandEncoder, _ buffer: MTLBuffer, _ offset: Int, _ runs: [LoosePieces.Run], _ rooms: [Bulk], of scene: Village, _ stage: Stage = .scene, visible: (Bulk) -> Bool) {
         let shadow = stage == .shadow
         for run in runs {
-            guard let d = scene.movable[run.chunk], !shadow || d.chunk.castsShadow, (d.pass == .blended) == (stage == .blended) else { continue }
+            guard let d = (shadow ? scene.outlines[run.chunk] : nil) ?? scene.movable[run.chunk], !shadow || d.chunk.castsShadow, (d.pass == .blended) == (stage == .blended) else { continue }
             // Small things are not worth a second drawing.
             if stage == .mirror, max(d.chunk.size.x, d.chunk.size.y, d.chunk.size.z) < 0.6 { continue }
             let first = run.instances.lowerBound

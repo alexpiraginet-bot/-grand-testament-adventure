@@ -99,6 +99,13 @@ public struct SceneryFile {
         }
     }
     public let chunks: [SceneryChunk]
+    /// For the shapes of a craft that are drawn with every straw the plain ones, which give their shadow.
+    public var outlines: [Int: Int] {
+        let plain = Dictionary(chunks.enumerated().filter { $1.isPlaced && $1.name.hasSuffix(" distante") }.map { ($1.name.dropLast(9), $0) }) { a, _ in a }
+        return Dictionary(uniqueKeysWithValues: chunks.enumerated().compactMap { i, c in
+            c.isPlaced && c.name.hasSuffix(" próximo") ? plain[c.name.dropLast(8)].map { (i, $0) } : nil
+        })
+    }
     /// Chunks, instances, vertices, indices, the texels of the soil and the faces of rock on the shore, one after the other.
     public let body: Data
     public let instances, vertices, indices, soilTexels, rockFaces: Range<Int>

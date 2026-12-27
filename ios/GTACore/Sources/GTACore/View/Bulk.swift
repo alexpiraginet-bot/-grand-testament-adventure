@@ -11,6 +11,9 @@ public struct Bulk: Sendable {
 
     public init(low: Float3, high: Float3) { self.init((low + high) / 2, half: (high - low) / 2) }
 
+    /// The height that no part of it exceeds.
+    public var top: Float { center.y + min(half.y, radius) }
+
     /// How far it reaches from the centre along a way that is `long` long.
     @inline(__always) public func reach(_ way: Float3, _ long: Float) -> Float {
         min(radius * long, abs(way.x) * half.x + abs(way.y) * half.y + abs(way.z) * half.z)

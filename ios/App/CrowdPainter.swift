@@ -122,7 +122,8 @@ final class CrowdPainter {
             while next + count < seen.count, seen[next + count] == i + count, crowd[i + count].figure == p.figure, crowd[i + count].level == p.level { count += 1 }
             next += count
             // The map of shadows shows no fold of the cloth: one step coarser than what the eye sees, and never the portrait.
-            let detail = isShadow ? min(3, max(p.level, 1) + 1) : p.level
+            // Water neither: whoever stands in it is twice as far from the eye, and it moves.
+            let detail = stage == .scene ? p.level : min(3, max(p.level, 1) + 1)
             guard let figure = assets.figures[p.figure], let level = figure.levels[detail] else { continue }
             let at = i * Self.stride
             e.setVertexBuffer(ring[index], offset: at, index: 4)

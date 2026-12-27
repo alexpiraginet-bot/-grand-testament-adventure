@@ -58,6 +58,8 @@ struct Village {
     let door: Draw?
     /// Pieces of the things that can be moved, by their index in the file.
     let movable: [Int: Draw]
+    /// What gives the shadow of a piece that is drawn with every straw.
+    let outlines: [Int: Draw]
     /// Shapes of the ground cover, in the order of `CoverKind`. Only the village has them.
     let cover: [Draw]
     /// Every piece in the order of drawing, by pass and material, and where the pieces of the file are in it.
@@ -147,6 +149,7 @@ struct Village {
         (late.balls, late.movable) = (balls, all.filter { $0.chunk.isMovable && $0.chunk.instanceCount > 0 })
         door = all.first { $0.chunk.isDoor }
         movable = Dictionary(uniqueKeysWithValues: all.filter { $0.chunk.isMovable || $0.chunk.isPlaced || StageGood.shapes.contains($0.chunk.name) }.map { ($0.piece, $0) })
+        outlines = file.outlines.mapValues { all[$0] }
         cover = CoverKind.allCases.compactMap { kind in all.first { $0.chunk.isCover && $0.chunk.name == "ground-cover-" + kind.name } }
         let sorted = all.sorted { ($0.pass.rawValue, $0.chunk.material, $0.piece) < ($1.pass.rawValue, $1.chunk.material, $1.piece) }
         let still = sorted.indices.filter { let d = sorted[$0]; return !d.chunk.isDoor && !d.chunk.isCover && !d.chunk.isPlaced && d.piece < file.chunks.count && !Dressing.replaces(d.chunk) }

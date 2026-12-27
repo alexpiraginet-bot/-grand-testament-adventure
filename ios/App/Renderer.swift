@@ -537,8 +537,9 @@ struct FrameState {
         e.setVertexBuffer(buffer, offset: Self.mirrorOffset, index: 1)
         e.setFragmentBuffer(buffer, offset: Self.mirrorOffset, index: 1)
         e.setFragmentTexture(shadowMap, index: 2)
-        let volume = mirrored(u).view, veil = veils.water, eye = Float3(u.eye.x, u.eye.y, u.eye.z)
-        func shows(_ b: Bulk) -> Bool { volume.shows(b) && !veil.hides(b) }
+        let seen = mirrored(u), volume = seen.view, veil = veils.water, eye = Float3(u.eye.x, u.eye.y, u.eye.z)
+        // The shaders leave out what lies more than 1 cm under the water.
+        func shows(_ b: Bulk) -> Bool { b.top > seen.sky.w - 0.02 && volume.shows(b) && !veil.hides(b) }
         living.draw(e, .mirror, visible: shows)
         people.draw(e, .mirror, visible: shows)
         plants.draw(e, .mirror, eye: eye, lists: scenery.strainer, visible: shows)
