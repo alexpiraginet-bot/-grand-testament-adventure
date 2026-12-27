@@ -227,8 +227,10 @@ final class NearWalk {
         // One lets his arms hang, the other one swings them.
         for part in Self.arms {
             let i = part.rawValue, home = times(held[i], fit.atRest(part).part)
-            let off = Rotation3(part: times(m.body.turns[i], SIMD4(-home.x, -home.y, -home.z, home.w))).spin
-            m.body.turns[i] = times(Rotation3(spin: off * me.arms).part, home)
+            let off = Rotation3(part: times(m.body.turns[i], SIMD4(-home.x, -home.y, -home.z, home.w))).spin * me.arms
+            // Now and then the recorded person threw an arm up before him, as nobody does who only goes to the well.
+            let far = off.length, (usual, more) = part == .leftArm || part == .rightArm ? (0.36, 0.20) : (0.44, 0.22)
+            m.body.turns[i] = times(Rotation3(spin: far > usual ? off * ((usual + more * tanh((far - usual) / more)) / far) : off).part, home)
         }
         m.body.pelvis += Triple(0, -low, shift)
         for i in 0..<2 { m.feet[i].z += shift }

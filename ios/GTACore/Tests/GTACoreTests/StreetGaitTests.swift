@@ -78,7 +78,7 @@ final class StreetGaitTests: XCTestCase {
 
     /// What an eye sees, in degrees and centimetres: each the range within a stride, the median of all strides.
     struct Life {
-        var strides = 0, twist = 0.0, shoulderRoll = 0.0, sway = 0.0, bob = 0.0, heel = 0.0, arm = 0.0, elbow = 0.0, lean = 0.0, differs = 0.0
+        var strides = 0, twist = 0.0, shoulderRoll = 0.0, sway = 0.0, bob = 0.0, heel = 0.0, arm = 0.0, elbow = 0.0, lean = 0.0, differs = 0.0, raised = 0.0
         init(_ frames: [[Triple]]) {
             func degrees(_ a: Double, _ b: Double) -> Double { atan2(a, b) * 180 / .pi }
             // 0 hips, 1 2 thighs, 3 4 arms, 5 6 fore, 7 8 hands, 9 neck, 10 11 ankles
@@ -103,6 +103,8 @@ final class StreetGaitTests: XCTestCase {
             arm = (range(turns[4]) + range(turns[5])) / 2
             elbow = (turns[6] + turns[7]).reduce(0, +) / Double(2 * frames.count)
             lean = frames.reduce(0) { let d = $1[9] - $1[0]; return $0 + degrees(d.z, d.y) } / Double(frames.count)
+            // How far a forearm ever goes up before him.
+            raised = frames.map { f in (0..<2).map { let d = f[7 + $0] - f[5 + $0]; return degrees(d.z, -d.y) }.max()! }.max()!
             var sum = 0.0, count = 0.0
             for (a, b) in zip(whole, whole.dropFirst()) {
                 for k in 0..<40 {
@@ -113,7 +115,7 @@ final class StreetGaitTests: XCTestCase {
             differs = (sum / count).squareRoot()
         }
         var text: String {
-            String(format: "%d passadas, torção %.1f, ombros %.1f, balanço %.1f, sobe %.1f, calcanhar %.1f, braço %.1f, cotovelo %.0f, inclina %.1f, difere %.2f", strides, twist, shoulderRoll, sway, bob, heel, arm, elbow, lean, differs)
+            String(format: "%d passadas, torção %.1f, ombros %.1f, balanço %.1f, sobe %.1f, calcanhar %.1f, braço %.1f, cotovelo %.0f, inclina %.1f, difere %.2f, ergue %.0f", strides, twist, shoulderRoll, sway, bob, heel, arm, elbow, lean, differs, raised)
         }
     }
     static let watched = [0, 7, 19, 12, 24, 13, 25, 14, 26, 4, 9, 21]
@@ -150,6 +152,7 @@ final class StreetGaitTests: XCTestCase {
             XCTAssertGreaterThan(near.life.twist, 14, "\(m): a stiff trunk")
             XCTAssertGreaterThan(near.life.heel, 9.5, "\(m): he does not lift his heels")
             XCTAssert(2.5...13 ~= near.life.sway, "\(m) sways by \(near.life.sway) cm")
+            XCTAssertLessThan(near.life.raised, 72, "\(m) throws a hand up before him")
         }
     }
 
