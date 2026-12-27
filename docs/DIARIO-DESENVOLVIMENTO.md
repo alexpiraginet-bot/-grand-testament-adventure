@@ -2508,6 +2508,6 @@ As três últimas linhas são de defeitos achados já nesta parte, ao juntar com
 - Virar parado usa passos calculados, não gravados: não há gravação disso no material que temos.
 - Ao lado do vídeo de Alex, os braços dele balançam mais longe do corpo, e o calcanhar aparece por baixo da barra atrás. No jogo a barra cobre o pé.
 - Nas voltas mais fechadas o joelho ainda acelera de repente numa ou noutra passada, dentro do limite do teste.
-- A curva correndo e o salto sobre a pedra foram medidos, não filmados.
+- A curva correndo, o salto sobre a pedra e a volta inteiramente parada foram medidos, não filmados. No filme ele vira a partir do repouso e já sai andando.
 
 **Em iPhone físico:** sem medição. Horas e tokens: sem medição.
