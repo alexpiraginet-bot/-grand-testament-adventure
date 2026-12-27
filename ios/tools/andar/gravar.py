@@ -23,7 +23,17 @@ TAKES = {'largo': (['Heavyset_FW'], 0.55, dict(Arm=1.2, trunk=(0.6, 1, 1.4))), '
          'corrida': (['cmu/16_45', 'cmu/16_46', 'cmu/104_37', 'cmu/104_48', 'cmu/127_06', 'cmu/127_07', 'cmu/127_08'], 4.1, dict(made=False, head=0.6, trunk=(0.7, 1, 1), high=1.09, wild=4)),
          # From standing into a run, and from a run until he stands.
          'partida': (['cmu/104_53', 'cmu/127_03', 'cmu/127_04', 'cmu/16_55', 'cmu/16_56'], 0.35, dict(made=False, head=0.6, trunk=(0.7, 1, 1), high=1.055, changes=True, wild=4)),
-         'parada': (['cmu/16_08', 'cmu/16_57', 'cmu/104_56', 'cmu/104_57', 'cmu/104_09', 'cmu/104_10', 'cmu/127_16'], 0.35, dict(made=False, head=0.6, trunk=(0.7, 1, 1), high=1.08, changes=True, wild=4))}
+         'parada': (['cmu/16_08', 'cmu/16_57', 'cmu/104_56', 'cmu/104_57', 'cmu/104_09', 'cmu/104_10', 'cmu/127_16'], 0.35, dict(made=False, head=0.6, trunk=(0.7, 1, 1), high=1.08, changes=True, wild=4)),
+         # The people of the street, slower than the ones above, each manner by somebody who played it. `seconds`: only the longest stretches, that much in all.
+         # `swing` is WALKERS for these: who walks slowly swings and turns by less, and nothing swings that holds a basket or lies on the back.
+         'calmo': (['Neutral_FW'], 0.6, dict(seconds=40, Arm=1.4, trunk=(0.7, 1, 1.2), swing={('Arm', 0): 18, ('Fore', 0): 26, ('chest', 1): 10})),
+         'abatido': (['Depressed_FW'], 0.55, dict(seconds=30, Arm=1.2, trunk=(0.6, 1, 1.2), swing={('Arm', 0): 11, ('Fore', 0): 14, ('chest', 1): 7, ('Collar', 1): 7})),
+         'recolhido': (['Monk_FW'], 0.45, dict(seconds=26, trunk=(0.6, 1, 1.2), swing={('Arm', 0): 8, ('Fore', 0): 10, ('chest', 1): 6, ('Collar', 1): 6})),
+         'curvado': (['BentForward_FW'], 0.7, dict(seconds=30, trunk=(0.7, 1, 1), swing={('Arm', 0): 17, ('Fore', 0): 22, ('chest', 1): 9})),
+         'alegre': (['Elated_FW'], 0.9, dict(seconds=32, trunk=(0.7, 1, 1), swing={('Arm', 0): 26, ('Fore', 0): 40, ('chest', 1): 14})),
+         'ombros': (['SwingShoulders_FW'], 0.6, dict(seconds=36, trunk=(0.7, 1, 1), swing={('Arm', 0): 20, ('Fore', 0): 26, ('chest', 1): 14, ('chest', 2): 8})),
+         'cesto': (['GracefulArms_FW'], 0.7, dict(seconds=32, Arm=0.3, Fore=0.3, trunk=(0.7, 1, 1.2), swing={('Arm', 0): 0, ('Fore', 0): 0, ('hips', 1): 10, ('chest', 1): 4, ('Collar', 1): 4})),
+         'costas': (['ArmsBehindBack_FW'], 0.6, dict(seconds=26, Arm=0.4, Fore=0.4, trunk=(0.7, 1, 1.2), swing={('Arm', 0): 0, ('Fore', 0): 0, ('chest', 1): 8, ('Collar', 1): 5}))}
 # Whoever goes somewhere keeps his head calm; this actor swings his.
 HEAD = 0.5
 # How much of the difference between the places where his feet come down is kept.
@@ -311,10 +321,16 @@ class Take:
                 out.append(np.minimum(t / RATE, 3))
         return np.stack(out, 1)
 
-    def pieces(self, slowest):
-        """What is of use: he goes ahead, and not round a corner. The rest of the hall is left out."""
+    def pieces(self, slowest, seconds=None):
+        """What is of use: he goes ahead, and not round a corner. The rest of the hall is left out, and all but the longest stretches with `seconds`."""
         b = self.data; near = 0 if self.short else 0.12 * RATE; use = (np.abs(b['bend']) < 1.35) & (b['speed'] > slowest) & (self.span < 2) & ~self.jumps
-        e = np.flatnonzero(np.diff(np.concatenate([[0], use.astype(int), [0]]))).reshape(-1, 2); return [(int(a), int(c)) for a, c in e if c - a > 0.9 * RATE and a > near - 1]
+        e = np.flatnonzero(np.diff(np.concatenate([[0], use.astype(int), [0]]))).reshape(-1, 2); out = [(int(a), int(c)) for a, c in e if c - a > 0.9 * RATE and a > near - 1]
+        if seconds:
+            best, left = [], seconds * RATE
+            for a, c in sorted(out, key=lambda p: (p[0] - p[1], p[0])):
+                if left > 1.5 * RATE: best.append((a, min(c, a + int(left)))); left -= best[-1][1] - a
+            out = sorted(best)
+        return out
 
 
 def scaled(q, k):
@@ -362,7 +378,7 @@ def make():
         if len(files) > 1: alike(takes, slowest, tone.get('high'))
         for t in takes:
             b = t.data
-            for a, c in t.pieces(slowest):
+            for a, c in t.pieces(slowest, tone.get('seconds')):
                 q = b['turns'][a:c][:, KEPT]
                 rows = [q[..., :3].reshape(c - a, -1) * 32767, b['hips'][a:c] * 10000, b['feet'][a:c].reshape(c - a, -1) * 10000, b['speed'][a:c, None] * 4096, b['bend'][a:c, None] * 4096, t.span[a:c, None] * 4096,
                         t.events(b['down'])[a:c] * 1000]
