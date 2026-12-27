@@ -259,9 +259,10 @@ struct PipelineMaker {
     }
 
     private let device: MTLDevice, queue: MTLCommandQueue
-    /// As chosen, and lowered while the phone is hot. Textures and shadows stay as loaded.
+    /// As loaded, and what of it the phone can do now. Textures and shadows stay as loaded.
     private let own: QualitySettings
     private(set) var settings: QualitySettings
+    private var pace: QualityPace
     private let hasMirror: Bool
     private let tone, shadedTone, occlusion, gather, copy, metering: MTLRenderPipelineState
     /// How bright the place was to the eye in the frame before, and in this one.
@@ -278,9 +279,11 @@ struct PipelineMaker {
     private(set) var renderSize = (width: 0, height: 0)
     /// Mean GPU milliseconds and frames per second of the last second.
     private var onMeasure: ((_ gpu: Double, _ fps: Double) -> Void)?
+    private var onPace: ((_ gpu: Double, _ fps: Double) -> Void)?
 
     init(_ view: MTKView, make: PipelineMaker, queue: MTLCommandQueue, settings: QualitySettings, mirror: Bool) throws {
         (device, self.queue, own, self.settings, hasMirror) = (make.device, queue, settings, settings, mirror)
+        pace = QualityPace(settings.tier)
         tone = try make.make("screenVertex", "toneFragment", .bgra8Unorm)
         shadedTone = try make.make("screenVertex", "toneFragment", .bgra8Unorm, shaded: true)
         occlusion = try make.make("screenVertex", "occlusionFragment", .rg16Float)
@@ -300,20 +303,26 @@ struct PipelineMaker {
         view.depthStencilPixelFormat = .invalid
         view.framebufferOnly = true
         NotificationCenter.default.addObserver(self, selector: #selector(heatChanged), name: ProcessInfo.thermalStateDidChangeNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(heatChanged), name: .NSProcessInfoPowerStateDidChange, object: nil)
         self.view = view
-        cool()
+        onPace = { [weak self] gpu, fps in if let self, self.pace.measured(gpu: gpu, fps: fps) { self.adapt() } }
+        adapt()
     }
 
-    @objc nonisolated private func heatChanged() { Task { @MainActor in self.cool() } }
+    @objc nonisolated private func heatChanged() { Task { @MainActor in self.adapt() } }
 
-    private func cool() {
-        let heat = ProcessInfo.processInfo.thermalState
-        let hot = heat == .serious || heat == .critical
-        let next = QualitySettings(hot ? own.tier.lower : own.tier)
-        settings.tier = next.tier
-        settings.renderScale = next.renderScale
-        settings.maxPixels = next.maxPixels
-        view?.preferredFramesPerSecond = heat == .critical ? 30 : next.framesPerSecond
+    /// What the player chooses counts at once, except for what comes with the loading.
+    func choose(_ tier: QualityTier) {
+        pace.chosen = tier
+        adapt()
+    }
+
+    private func adapt() {
+        let phone = ProcessInfo.processInfo
+        pace.heat = QualityPace.Heat(rawValue: phone.thermalState.rawValue) ?? .critical
+        pace.savesPower = phone.isLowPowerModeEnabled
+        settings = pace.settings
+        view?.preferredFramesPerSecond = settings.framesPerSecond
         targets = nil
     }
 
@@ -404,9 +413,9 @@ struct PipelineMaker {
         if targets?.output.width != width || targets?.output.height != height { targets = makeTargets(width, height) }
         guard let targets, let commands = queue.makeCommandBuffer() else { return nil }
         gate.wait()
-        let measure = onMeasure
+        let measure = onMeasure, keep = onPace
         commands.addCompletedHandler { [gate, timing] done in
-            if let (gpu, fps) = timing.add(done.gpuEndTime - done.gpuStartTime), let measure { DispatchQueue.main.async { measure(gpu, fps) } }
+            if let (gpu, fps) = timing.add(done.gpuEndTime - done.gpuStartTime) { DispatchQueue.main.async { keep?(gpu, fps); measure?(gpu, fps) } }
             gate.signal()
         }
         index = (index + 1) % Self.inFlight

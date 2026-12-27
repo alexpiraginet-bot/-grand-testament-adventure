@@ -233,7 +233,7 @@ struct FrameState {
 
     private func write(_ s: FrameState, doors: Int, aspect: Float, mirror: (height: Double, street: Float)?, to buffer: MTLBuffer) -> FrameUniforms {
         let settings = assets.settings, day = s.light, first = DayLight(.morning, asWeb: true)
-        var u = FrameUniforms(s.camera, aspect: aspect, hero: s.hero.position, toSun: day.direction, shadowMap: settings.shadowMapSize, time: s.time, detail: settings.detail)
+        var u = FrameUniforms(s.camera, aspect: aspect, hero: s.hero.position, toSun: day.direction, shadowMap: settings.shadowMapSize, time: s.time, detail: screen.settings.detail)
         u.origin.w = s.region == nil ? 0 : 1
         if let roads = assets.roads { u.roads = Float4(Float(roads.page), Float(roads.count), Float(roads.resolution), Float(roads.stride)) }
         func light(_ c: Float3, _ w: Float) -> Float4 { Float4(c.x, c.y, c.z, w) }

@@ -218,7 +218,14 @@ final class GameModel: Thumbs {
     var weather = Preferences.weather { didSet { Preferences.weather = weather; game?.climate.held = Weather(rawValue: weather) } }
     /// Off, only a rest leads from the morning to the sunset and the night.
     var dayPasses = Preferences.dayPasses { didSet { Preferences.dayPasses = dayPasses; game?.home.isFixed = !dayPasses } }
-    var quality = Preferences.quality { didSet { Preferences.quality = quality } }
+    var quality = Preferences.quality {
+        didSet {
+            Preferences.quality = quality
+            if let assets { screen?.choose(QualityTier(rawValue: quality) ?? QualityTier(appleFamily: Self.family(of: assets.device))) }
+        }
+    }
+    /// Where Galilee is drawn. The view owns it.
+    @ObservationIgnored private weak var screen: Screen?
 
     /// The camera of a film instead of the one that follows him.
     @ObservationIgnored var film: ((GameSimulation) -> CameraPose?)?
@@ -660,6 +667,7 @@ final class GameModel: Thumbs {
         guard let assets else { throw LoadError("Cafarnaum ainda não abriu.") }
         let renderer = try Renderer(view: view, assets: assets) { [weak self] dt, aspect in self?.frame(dt, aspect: aspect) }
         renderer.screen.report { [weak self] in self?.measure = $0 }
+        screen = renderer.screen
         return renderer
     }
 

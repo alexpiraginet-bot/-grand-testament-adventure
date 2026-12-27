@@ -375,4 +375,4 @@ public extension NSData { enum CompressionAlgorithm { case zlib }
             room *= 2
         }
     } }
-public extension ProcessInfo { enum ThermalState { case nominal, fair, serious, critical }; var thermalState: ThermalState { .nominal }; static let thermalStateDidChangeNotification = Notification.Name("t") }
+public extension ProcessInfo { enum ThermalState: Int { case nominal, fair, serious, critical }; var thermalState: ThermalState { .nominal }; var isLowPowerModeEnabled: Bool { false }; static let thermalStateDidChangeNotification = Notification.Name("t") }
