@@ -52,14 +52,25 @@ struct RootView: View {
     @ViewBuilder private var play: some View {
         if let assets = model.assets {
             WorldView(device: assets.device, label: "Cafarnaum", thumbs: model, renderer: model.renderer) { renderFailure = $0 }.ignoresSafeArea()
-            if model.stage == .playing {
-                StickOverlay(model: model)
-                HUDView(model: model)
+            if model.stage == .playing, model.prologue == nil {
+                ZStack {
+                    if model.isArriving {
+                        SkipButton(label: "Pular a chegada", action: model.hurryArrival).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    } else {
+                        ZStack {
+                            StickOverlay(model: model)
+                            HUDView(model: model)
+                        }
+                        .transition(.opacity)
+                    }
+                }
+                .animation(.easeOut(duration: 0.6), value: model.isArriving)
             }
             if model.stage == .start { start }
             if model.hud.finished && !model.endDismissed { MissionEnd(model: model) }
             if let end = model.hud.ending, !model.menuOpen { EpisodeEnd(model: model, end: end) }
             if model.menuOpen { MenuView(model: model) }
+            if let show = model.prologue { PrologueView(show: show).id(ObjectIdentifier(show)) }
         }
     }
 

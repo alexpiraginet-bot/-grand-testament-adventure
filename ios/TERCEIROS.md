@@ -35,6 +35,11 @@ funding from NSF EIA-0196217.* Os arquivos BVH ficam fora do repositório.
 As doze matérias de [`Materiais/`](Materiais) partem de imagens geradas no Higgsfield com a conta de Alex. O pedido, o hash de
 cada imagem e a conversão estão em [`REFERENCIAS.md`](REFERENCIAS.md) e [`tools/materiais/fontes.json`](tools/materiais/fontes.json).
 
+## Clipe de abertura
+
+As seis cenas foram geradas no Muse Video 2.0, pelo Higgsfield, com a conta de Alex. A música foi sintetizada por [`tools/abertura/trilha.py`](tools/abertura/trilha.py).
+As passagens são da Bíblia Livre (BLIVRE), CC BY 4.0 BR. O clipe fica fora do repositório.
+
 ## Só na produção, fora do app
 
 O filme de lançamento segue regras de montagem do Lemo-Opuscar e usa instrumentos do Earshot. Nenhum dos dois acompanha o app.

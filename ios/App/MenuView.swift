@@ -314,6 +314,12 @@ private struct SettingsPage: View {
                 Toggle("Som do jogo", isOn: $model.soundOn).tint(Theme.action).accessibilityIdentifier("som")
                 Text("O jogo respeita a chave de silêncio do iPhone e não interrompe a sua música.").font(.footnote).foregroundStyle(Theme.muted)
             }
+            if model.hasOpening {
+                Panel {
+                    Button("Ver a abertura", action: model.watchOpening).buttonStyle(SecondaryButton()).accessibilityIdentifier("ver-abertura")
+                    Text("Do nascimento até a manhã junto ao lago, pelas passagens. Dura menos de um minuto.").font(.footnote).foregroundStyle(Theme.muted)
+                }
+            }
             Panel {
                 Text("Sensibilidade da câmera: \(Int(model.sensitivity))%").monospacedDigit()
                 Slider(value: $model.sensitivity, in: 40...200, step: 5).tint(Theme.action)

@@ -1,0 +1,65 @@
+{
+ "filme": {
+  "url": "PrivateAssets/abertura.mp4",
+  "bytes": 19079832,
+  "sha256": "a69c94bea1c77a6adfce8f45083d95c7246329cd9fa58f2ba4a42144943d3968"
+ },
+ "segundos": 55.7,
+ "fonte": "Bíblia Livre (BLIVRE), CC BY 4.0 BR",
+ "textos": [
+  {
+   "de": 2,
+   "ate": 7.3,
+   "texto": "O povo que andava em trevas viu uma grande luz;",
+   "ref": "Isaías 9:2"
+  },
+  {
+   "de": 8.4,
+   "ate": 14.2,
+   "texto": "E deu à luz seu filho primogênito, e o envolveu em panos, e o deitou numa manjedoura;",
+   "ref": "Lucas 2:7"
+  },
+  {
+   "de": 15.2,
+   "ate": 21.5,
+   "texto": "Jesus crescia em sabedoria, em estatura, e em graça para com Deus e as pessoas.",
+   "ref": "Lucas 2:52"
+  },
+  {
+   "de": 22.3,
+   "ate": 26.9,
+   "texto": "Jesus de Nazaré da Galileia veio, e foi batizado por João no Jordão.",
+   "ref": "Marcos 1:9"
+  },
+  {
+   "de": 27.3,
+   "ate": 31.1,
+   "texto": "E assim que saiu da água, viu os céus se abrirem,",
+   "ref": "Marcos 1:10"
+  },
+  {
+   "de": 32.2,
+   "ate": 38.8,
+   "texto": "Ele esteve ali no deserto quarenta dias, tentado por Satanás.",
+   "ref": "Marcos 1:13"
+  },
+  {
+   "de": 40.5,
+   "ate": 44.7,
+   "texto": "Jesus veio para a Galileia, pregando o Evangelho do Reino de Deus,",
+   "ref": "Marcos 1:14"
+  },
+  {
+   "de": 45.3,
+   "ate": 49.1,
+   "texto": "O tempo se cumpriu, e o Reino de Deus está perto;",
+   "ref": "Marcos 1:15"
+  },
+  {
+   "de": 50.1,
+   "ate": 54.1,
+   "texto": "E enquanto andava junto ao mar da Galileia,",
+   "ref": "Marcos 1:16"
+  }
+ ]
+}

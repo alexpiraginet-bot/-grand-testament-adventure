@@ -237,6 +237,8 @@ public final class GameSimulation {
     public internal(set) var deeds: [Deed] = []
     /// The push of a person he brushed in this frame, to the right of the picture when positive.
     public internal(set) var brushed = 0.0
+    /// The camera on its way from the clouds to his shoulder, when a new story begins.
+    var arrival = SkyArrival()
     /// Seconds that he has walked against something without getting on.
     var pressing = 0.0, leaning = 0.0, shoving = 0.0
     /// Short editorial message, such as asking for room for the door.
@@ -510,6 +512,7 @@ public final class GameSimulation {
         episodes?.closeEnd()
         save = save.restarting(world.episode.id, now: now)
         (isVisiting, shelved) = (false, nil)
+        arrival.stop()
         missions = MissionState()
         _ = missions.start()
         hero.pos = WorldMeta.point(world.terrain.meta.points.start)
@@ -550,8 +553,11 @@ public final class GameSimulation {
     }
 
     @discardableResult
-    public func update(_ dt: Double, _ input: GameInput, now: Double) -> [MissionEvent] {
+    public func update(_ dt: Double, _ given: GameInput, now: Double) -> [MissionEvent] {
         guard dt > 0, dt.isFinite else { return [] }
+        // As long as the picture comes down to him, nobody walks him out of it.
+        let input = arrival.isActive ? GameInput() : given
+        arrival.update(dt)
         time += dt
         self.now = now
         deeds.removeAll(keepingCapacity: true)

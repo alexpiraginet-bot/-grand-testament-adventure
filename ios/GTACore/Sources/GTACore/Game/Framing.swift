@@ -26,6 +26,7 @@ extension GameSimulation {
         let wide = aspect ?? (portrait ? 0.46 : 2.17), own = bedside(orbit(portrait: portrait, aspect: wide))
         var pose = episodes?.play?.sight(aspect: wide) ?? own
         if let eye = senses.eye { pose = eye }
+        if arrival.isActive { pose = arrival.pose(own) { world.physics.cameraRay($0, $1, radius: 0.35) } }
         shown = pose
         // Only the arm of the camera brings the eye so near by accident. Whatever a scene shows, it means.
         heroSeen = (pose.eye - orbitEye).size < 0.02 && missions.phase != .intro ? smoothstep(boom.x, 0.62, 0.92) : 1

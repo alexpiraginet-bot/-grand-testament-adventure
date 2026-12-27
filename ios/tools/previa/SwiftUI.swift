@@ -28,13 +28,14 @@ extension State where T: ExpressibleByNilLiteral { public init() { self.init(wra
     public subscript<U>(dynamicMember k: ReferenceWritableKeyPath<T, U>) -> Binding<U> { fatalError() } }
 @propertyWrapper public struct Environment<T> { public init(_ k: KeyPath<EnvironmentValues, T>) {}; public var wrappedValue: T { fatalError() } }
 public struct EnvironmentValues { public var scenePhase: ScenePhase { .active }; public var verticalSizeClass: UserInterfaceSizeClass? { nil }; public var accessibilityReduceMotion: Bool { false } }
-public enum DynamicTypeSize: Int, Comparable, Sendable { case xSmall, small, medium, large, xLarge, xxLarge, xxxLarge; public static func < (a: Self, b: Self) -> Bool { a.rawValue < b.rawValue } }
-public struct Animation: Sendable { public static func easeInOut(duration: Double) -> Animation { Animation() }; public static func easeOut(duration: Double) -> Animation { Animation() } }
+public enum DynamicTypeSize: Int, Comparable, Sendable { case xSmall, small, medium, large, xLarge, xxLarge, xxxLarge, accessibility1, accessibility2; public static func < (a: Self, b: Self) -> Bool { a.rawValue < b.rawValue } }
+public struct Animation: Sendable { public static func easeInOut(duration: Double) -> Animation { Animation() }; public static func easeOut(duration: Double) -> Animation { Animation() }; public static func easeIn(duration: Double) -> Animation { Animation() } }
 public struct AnyTransition { @MainActor public static let opacity = AnyTransition() }
 public struct EquatableView<C: View & Equatable>: View { nonisolated init() {}; public var body: Never { fatalError() } }
 extension View where Self: Equatable { public func equatable() -> EquatableView<Self> { EquatableView() } }
 extension View {
     public func dynamicTypeSize(_ r: PartialRangeThrough<DynamicTypeSize>) -> some View { self }; public func dynamicTypeSize(_ s: DynamicTypeSize) -> some View { self }
+    public func scaleEffect(_ s: CGFloat) -> some View { self }; public func id<I: Hashable>(_ i: I) -> some View { self }; public func aspectRatio(_ r: CGFloat?, contentMode: ContentMode) -> some View { self }
     public func animation<V: Equatable>(_ a: Animation?, value: V) -> some View { self }; public func transition(_ t: AnyTransition) -> some View { self }
     public func shadow(color: Color, radius: CGFloat, x: CGFloat = 0, y: CGFloat = 0) -> some View { self }
 }
@@ -123,7 +124,7 @@ extension View {
     public func frame(width: CGFloat? = nil, height: CGFloat? = nil, alignment: Alignment = .center) -> some View { self }
     public func frame(minWidth: CGFloat? = nil, idealWidth: CGFloat? = nil, maxWidth: CGFloat? = nil, minHeight: CGFloat? = nil, idealHeight: CGFloat? = nil, maxHeight: CGFloat? = nil, alignment: Alignment = .center) -> some View { self }
     public func opacity(_ o: Double) -> some View { self }; public func offset(_ s: CGSize) -> some View { self }; public func offset(x: CGFloat = 0, y: CGFloat = 0) -> some View { self }; public func position(_ p: CGPoint) -> some View { self }
-    public func clipShape<S: Shape>(_ s: S) -> some View { self }; public func contentShape<S: Shape>(_ s: S) -> some View { self }; public func ignoresSafeArea() -> some View { self }; public func allowsHitTesting(_ b: Bool) -> some View { self }
+    public func clipShape<S: Shape>(_ s: S) -> some View { self }; public func contentShape<S: Shape>(_ s: S) -> some View { self }; public func ignoresSafeArea() -> some View { self }; public func ignoresSafeArea(edges: Edge.Set) -> some View { self }; public func allowsHitTesting(_ b: Bool) -> some View { self }
     public func rotationEffect(_ a: Angle) -> some View { self }; public func tint(_ c: Color?) -> some View { self }; public func multilineTextAlignment(_ a: TextAlignment) -> some View { self }; public func minimumScaleFactor(_ n: CGFloat) -> some View { self }
     public func fixedSize(horizontal: Bool, vertical: Bool) -> some View { self }; public func fixedSize() -> some View { self }; public func scaledToFit() -> some View { self }; public func shadow(radius: CGFloat) -> some View { self }
     public func buttonStyle<S: ButtonStyle>(_ s: S) -> some View { self }; public func pickerStyle(_ s: MenuPicker) -> some View { self }; public func disabled(_ b: Bool) -> some View { self }; public func tag<V: Hashable>(_ v: V) -> some View { self }
@@ -182,3 +183,11 @@ public struct ViewThatFits<C: View>: View { public init(in a: Axis.Set = .vertic
 @MainActor public enum UIAccessibility { public static var isReduceMotionEnabled: Bool { false } }
 public struct Gradient { public struct Stop { public init(color: Color, location: CGFloat) {} } }
 public struct EllipticalGradient: ShapeStyle, View { public init(stops: [Gradient.Stop]) {}; public var body: Never { fatalError() } }
+
+public struct CMTime: Sendable { public init(value: Int64, timescale: Int32) {}; public var seconds: Double { 0 } }
+public final class AVPlayerItem {}
+public final class AVPlayer: @unchecked Sendable { public init(url: URL) {}; public var isMuted = false; public enum ActionAtItemEnd { case advance, pause, none }; public var actionAtItemEnd = ActionAtItemEnd.pause; public var preventsDisplaySleepDuringVideoPlayback = true; public var currentItem: AVPlayerItem? { nil }; public func play() {}; public func pause() {}
+    public func addPeriodicTimeObserver(forInterval: CMTime, queue: DispatchQueue?, using block: @escaping @Sendable (CMTime) -> Void) -> Any { 0 }; public func removeTimeObserver(_ o: Any) {} }
+extension Notification.Name { public static let AVPlayerItemDidPlayToEndTime = Notification.Name("e"), AVPlayerItemFailedToPlayToEndTime = Notification.Name("f") }
+public struct FilmLayer: View { public init(player: AVPlayer, fills: Bool) {}; public var body: Never { fatalError() } }
+public enum ContentMode: Sendable { case fit, fill }

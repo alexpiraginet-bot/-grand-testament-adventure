@@ -2557,3 +2557,28 @@ As três últimas linhas são de defeitos achados já nesta parte, ao juntar com
 - A curva correndo, o salto sobre a pedra e a volta inteiramente parada foram medidos, não filmados. No filme ele vira a partir do repouso e já sai andando.
 
 **Em iPhone físico:** sem medição. Horas e tokens: sem medição.
+
+## 27/12/2026 · iPhone em Swift: a abertura, do nascimento até ele (Claude, ramo `claude/ios-missoes`)
+
+**O pedido de Alex:** "Quero uma abertura que venha câmera do céu, até chegar e posicionar em terceira pessoa em Jesus!", com um clipe antes, de até um minuto, contando a história pelas passagens, no Muse Video 2 ou em outro de custo melhor, e com o vídeo de referência dele como parâmetro dos gráficos.
+
+**O clipe:** 55,7 s em seis cenas: a noite e a luz, a manjedoura, a oficina de Nazaré, o Jordão, o deserto e o caminho até o lago, que termina dentro de uma nuvem. Nove passagens da Bíblia Livre (Isaías 9:2; Lucas 2:7 e 2:52; Marcos 1:9, 1:10, 1:13, 1:14, 1:15 e 1:16), todas conferidas palavra por palavra com o arquivo de origem. A música foi sintetizada por programa nosso.
+
+- **Modelos comparados:** os quadros de referência foram feitos no Nano Banana 3 e no GPT Image 2.6, lado a lado. O vídeo é do Muse Video 2.0.
+- **Custo real:** 69 créditos do Higgsfield (saldo de 513,29 para 444,29), dentro do que Alex aprovou.
+- **O recém-nascido** aparece só envolto em panos.
+
+**No jogo:**
+
+- História nova, e "Começar do zero", abrem com o clipe. No último instante a câmera já está nas nuvens sobre o lago, atravessa a nuvem do clipe e desce por cima da cidade até o ombro dele, em 10,5 s.
+- A câmera escolhe entre vinte caminhos o que não passa por dentro de telhado, toldo, árvore ou varal. O último quadro da descida é o primeiro da câmera do jogo.
+- "Pular" existe no clipe e na descida. Quem já começou a história não vê a abertura de novo; ela está em Ajustes, "Ver a abertura".
+- As passagens são texto do aplicativo: o VoiceOver lê e o tamanho da letra acompanha o aparelho.
+- Com "Reduzir movimento" ligado no iPhone não há voo: o clipe acaba e o jogo aparece. O som respeita a chave de silêncio.
+- Se o clipe faltar ou não tocar, o jogo começa mesmo assim.
+
+**O que os testes pegaram:** na primeira versão, uma conta passava um milésimo do fim da descida e o jogo fecharia logo ao começar, em qualquer aparelho. O teste da descida parou por isso antes de qualquer foto.
+
+**Medido, em pé e deitado:** nenhum dos 630 quadros atravessa parede, telhado, pano ou chão. O passo de um quadro nunca passa de 1,3% da distância que falta, e a visão gira no máximo 0,22° por quadro. A posição final difere da câmera do jogo em menos de 3 cm.
+
+**Limites:** eu não ouço a música, só medi o volume (−16,4 LUFS). O clipe é vertical: com o telefone deitado ele fica à esquerda, inteiro, com a passagem ao lado. As casas mais longe do centro formam uma grade regular vista de cima; a descida começa a 380 m para isso aparecer pouco. A tela do clipe foi conferida só pelos tipos neste PC, e o teste de tela foi escrito mas ainda não rodou em nenhum Mac. Em iPhone físico: sem medição.
