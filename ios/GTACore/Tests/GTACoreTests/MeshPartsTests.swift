@@ -36,6 +36,14 @@ final class MeshPartsTests: XCTestCase {
         }
     }
 
+    /// Half the room for the same triangles, and never a number that cannot be told.
+    func testShortIndicesSayTheSame() {
+        let homes = try! GameVillageTests.game().world.homes, few = HouseBuilder.build(Array(homes.prefix(4)), .fine), many = HouseBuilder.build(Array(homes.prefix(24)), .fine)
+        XCTAssertTrue(few.shortIndices?.map { UInt32($0) } == few.indices)
+        XCTAssertGreaterThan(many.vertices.count / SceneryFile.vertexStride, 65535)
+        XCTAssertNil(many.shortIndices)
+    }
+
     func testARunHoldsAllThatIsSeen() {
         let m = HouseBuilder.build(Array(try! GameVillageTests.game().world.homes.prefix(4)), .fine)
         var runs: [Range<Int>] = []

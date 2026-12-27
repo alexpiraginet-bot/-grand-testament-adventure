@@ -92,6 +92,29 @@ final class DressingTests: XCTestCase {
         XCTAssertEqual(ghosts.map { "\($0.key): \($0.value.count), \($0.value.prefix(4).joined(separator: ", "))" }.sorted(), [], "of \(seen)")
     }
 
+    /// Some 200,000 lengths of dry-stone wall stand in the region, each with a plainer copy for the distance: 32 bytes for each place.
+    func testAShapeAndItsCopyShareTheirPlaces() throws {
+        guard let file = try SceneryTests.file?.get() else { throw XCTSkip("run node ios/tools/assar-cenario.mjs first") }
+        let world = try GameVillageTests.game(region: true, wide: true).world, drawn = world.dressing.chunks(file, first: 0), known = Set(file.chunks.map(\.name))
+        func key(_ i: SceneryInstance) -> [Float] { [i.x, i.y, i.z, Float(i.rotation.y), Float(i.scale.x), Float(i.scale.w)] }
+        var found: [Dressing.Shape: [SceneryInstance]] = [:]
+        for c in drawn.chunks {
+            let own = drawn.instances[c.instanceStart..<c.instanceStart + c.instanceCount]
+            found[.init(name: c.name, near: c.near, far: c.far, moves: c.isMovable, light: c.instanceBrightness), default: []] += own
+            // No list reaches across more than one square, or far places would be asked with near ones.
+            let side = Float(min(120, max(26, Double(c.far) * 0.8))) * 1.2
+            for v in [own.map(\.x), own.map(\.z)] { XCTAssertLessThan(v.max()! - v.min()!, side, c.name) }
+        }
+        for (shape, list) in world.dressing.lists where known.contains(shape.name) && !shape.moves && !shape.name.hasPrefix("Feira / rocha") {
+            let own = found[shape] ?? []
+            XCTAssertEqual(own.count, list.count, shape.name)
+            XCTAssertTrue(own.map(key).sorted { $0.lexicographicallyPrecedes($1) } == list.map(key).sorted { $0.lexicographicallyPrecedes($1) }, shape.name)
+        }
+        let asked = drawn.chunks.reduce(0) { $0 + $1.instanceCount }
+        XCTAssertGreaterThan(asked, 300_000)
+        XCTAssertLessThan(Double(drawn.instances.count), Double(asked) * 0.7)
+    }
+
     func testBeachedBoatsLieInTheSandAndApart() throws {
         let world = try GameVillageTests.game().world, hulls = world.dressing.hulls
         XCTAssertGreaterThan(hulls.count, 6)

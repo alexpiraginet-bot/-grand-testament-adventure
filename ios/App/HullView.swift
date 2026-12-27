@@ -37,7 +37,7 @@ struct HullView {
                 e.setVertexBuffer(mesh.vertices, offset: 0, index: 0)
                 own.withUnsafeBytes { e.setVertexBytes($0.baseAddress!, length: $0.count, index: 2) }
                 e.setVertexBytes(&piece, length: MemoryLayout<HouseAssets.Piece>.stride, index: 3)
-                e.drawIndexedPrimitives(type: .triangle, indexCount: mesh.count, indexType: .uint32, indexBuffer: mesh.indices, indexBufferOffset: 0, instanceCount: own.count)
+                mesh.draw(e, 0..<mesh.count, instances: own.count)
             }
         }
     }

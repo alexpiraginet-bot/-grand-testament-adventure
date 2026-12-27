@@ -9,6 +9,8 @@ final class HouseAssets: @unchecked Sendable {
     struct Mesh {
         let vertices, indices: MTLBuffer
         let parts: MeshParts, center: Float3, bulk: Bulk
+        /// Two bytes for each index where they reach all the vertices.
+        let type: MTLIndexType
         let piece: Piece
         /// Indices of all of it.
         var count: Int { parts.parts.last?.indices.upperBound ?? 0 }
@@ -22,10 +24,15 @@ final class HouseAssets: @unchecked Sendable {
         }
 
         init?(_ m: HouseMesh, _ device: MTLDevice) {
-            guard !m.indices.isEmpty, let v = m.vertices.withUnsafeBytes({ device.makeBuffer(bytes: $0.baseAddress!, length: $0.count, options: .storageModeShared) }),
-                  let i = m.indices.withUnsafeBytes({ device.makeBuffer(bytes: $0.baseAddress!, length: $0.count, options: .storageModeShared) }) else { return nil }
-            (vertices, indices, parts, center, bulk) = (v, i, m.parts, m.center, Bulk(m.center, half: m.size / 2))
+            func buffer(_ raw: UnsafeRawBufferPointer) -> MTLBuffer? { device.makeBuffer(bytes: raw.baseAddress!, length: raw.count, options: .storageModeShared) }
+            let short = m.shortIndices
+            guard !m.indices.isEmpty, let v = m.vertices.withUnsafeBytes(buffer), let i = short?.withUnsafeBytes(buffer) ?? m.indices.withUnsafeBytes(buffer) else { return nil }
+            (vertices, indices, parts, center, bulk, type) = (v, i, m.parts, m.center, Bulk(m.center, half: m.size / 2), short == nil ? .uint32 : .uint16)
             piece = (Float4(m.low.x, m.low.y, m.low.z, 0), Float4(m.size.x, m.size.y, m.size.z, m.brightness))
+        }
+
+        func draw(_ e: MTLRenderCommandEncoder, _ run: Range<Int>, instances: Int = 1) {
+            e.drawIndexedPrimitives(type: .triangle, indexCount: run.count, indexType: type, indexBuffer: indices, indexBufferOffset: run.lowerBound * (type == .uint16 ? 2 : 4), instanceCount: instances)
         }
     }
 
@@ -171,7 +178,7 @@ final class HouseView {
             e.note(what())
             e.setVertexBytes(&piece, length: MemoryLayout<HouseAssets.Piece>.stride, index: 3)
             e.setVertexBuffer(mesh.vertices, offset: 0, index: 0)
-            mesh.parts.runs(visible) { e.drawIndexedPrimitives(type: .triangle, indexCount: $0.count, indexType: .uint32, indexBuffer: mesh.indices, indexBufferOffset: $0.lowerBound * 4, instanceCount: 1) }
+            mesh.parts.runs(visible) { mesh.draw(e, $0) }
         }
         for (i, m) in assets.monuments.enumerated() where visible(m.plain.bulk) {
             let away = hypot(Double(m.plain.center.x) - hero.x, Double(m.plain.center.z) - hero.z)
