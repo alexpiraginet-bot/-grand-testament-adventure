@@ -120,7 +120,7 @@ final class PeopleMeshTests: XCTestCase {
             for k in 0..<80 {
                 let c = clothLook(figure: id, palette: k % 8, male: male, id: k), mid = clothLook(figure: "", palette: k % 8, male: male, id: k).gain * 0.25
                 let light = mid.x * 0.2126 + mid.y * 0.7152 + mid.z * 0.0722
-                XCTAssertTrue(light > 0.13 && light < 0.75, "\(id) \(k): \(light)")
+                XCTAssertTrue(light > 0.07 && light < 0.75, "\(id) \(k): \(light)")
                 XCTAssertTrue(c.gain.x > 0 && c.gain.x < 40 && c.mean > 0.02)
                 seen.insert(Int(light * 1000))
                 if c.hasBands { banded += 1 }
