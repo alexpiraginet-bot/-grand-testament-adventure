@@ -180,7 +180,10 @@ struct FrameState {
         view.delegate = self
     }
 
-    @objc nonisolated private func memoryIsShort() { Task { @MainActor in self.houses.economize() } }
+    @objc nonisolated func memoryIsShort() { Task { @MainActor in self.houses.economize() } }
+    #if PREVIA
+    func finishWalls() { houses.finish() }
+    #endif
 
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) { screen.resized() }
 
@@ -193,7 +196,7 @@ struct FrameState {
         writeCover(to: buffer)
         write(state)
         writeMoved(state, to: buffer)
-        houses.follow(Vec2(state.hero.position.x, state.hero.position.z), hatch: state.stage.hatch)
+        houses.follow(Vec2(state.hero.position.x, state.hero.position.z), hatch: state.stage.hatch, dt)
         if let made = bed?.update(state) { houses.blanket = made }
         hulls.follow(Shipwright.inSight(state.boats, landed: state.calling?.boat, cargo: state.cargo, beached: assets.beached, hero: Vec2(state.hero.position.x, state.hero.position.z), detail: settings.detail))
         soft.pose(Vec2(state.hero.position.x, state.hero.position.z), eye: state.camera.eye, detail: settings.detail, air: state.air, cast: state.calling?.cast)
