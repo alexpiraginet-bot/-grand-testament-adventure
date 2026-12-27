@@ -2451,7 +2451,7 @@ A primeira versão não foi aceita. O arco à frente da canela tinha diminuído,
 - Com o calcanhar no ponto mais alto, sobra um saco pequeno sobre a panturrilha, visto de lado.
 - De costas, a lateral esquerda abre por um ou dois quadros da passada. Não é mais larga do que antes da etapa, mas aparece mais quando o manto voa para a direita.
 - A caminhada vista de lado ainda parece um sino. Pregas mais moles não mudaram nada visível: com os dois pés no chão, a saia precisa cobrir os dois. Dobras desiguais e barra mais alta vêm na próxima etapa.
-- O teste da perna no nado está no limite: até o pano de antes mostra 5,9 cm² se o atrito cair de 0,50 para 0,49.
+- O teste da perna no nado está no limite: até o pano de antes mostra 5,9 cm² se o atrito cair de 0,50 para 0,49. (Conclusão errada: era um defeito de verdade, corrigido na entrada "o pano fica nas pernas", mais abaixo.)
 
 **Limites:** os mesmos da entrada acima. Horas e tokens: sem medição.
 
@@ -2548,3 +2548,64 @@ Com o sim de Alex, o identificador `app.grandtestament.adventure` foi registrado
 **Tentativa que falhou:** a primeira câmera subia e olhava para baixo, ou ia para o lado com o mesmo peso. Girando em volta dele no vão, ele ainda sumia em 92 de 180 quadros. Medir o espaço real em cada direção mostrou que subir quase nunca ajuda ali. O teste da tela inicial também nasceu errado: um parâmetro sem nome trocou o passo de tempo por "empurrar para a frente", e os 54 s viravam 9 s.
 
 **Limites:** ainda não compilado no Xcode. Empurrando sempre reto, sem virar, ele ainda para em paredes compridas de casas mais adiante na rua. O galho grosso da árvore do vão pode cobrir a cabeça dele. Os dois textos da pasta privada (`LEIA-ME.md` e `.gitignore`) continuam indo dentro do app; não mudam nada no jogo. Horas e tokens: sem medição.
+
+## 27/12/2026 · iPhone em Swift: o pano fica nas pernas em todos os movimentos
+
+A etapa da saia na corrida não se sustentou com as gravações novas de caminhada: três testes reprovavam (corrida de costas, salto e nado). A suspeita era o acaso das gravações. Era só metade da história.
+
+**Primeiro, a causa.** O programa antigo e o novo foram rodados com os dois arquivos de gravação, em 71 cenas e nos dois tamanhos dele. Com a mesma gravação, as juntas saem idênticas, bit a bit. A mudança no código era mesmo só de lugar, e o que muda é o arquivo de gravações. Mas o pano só reprovava porque já tinha quatro defeitos, e a passada nova caiu em cima deles:
+
+| Defeito | O que se via | Correção |
+| --- | --- | --- |
+| O chão era tirado só dos pés | No mergulho, de cabeça para baixo, o "chão" levantava a túnica das pernas | O chão não fica acima de nenhuma parte do corpo |
+| Uma direção só para a saia inteira | Ao descer do cais e da pedra, a coxa da frente saía do pano | Cada lado da saia segue a perna que está embaixo dele |
+| A regra que impede a túnica de virar do avesso também alisava vincos | O joelho atravessava o pano na pedra | Vinco de até 4 cm fica em paz |
+| O manto era apertado contra a túnica mais do que no corte da oficina | Manchas brancas nas costas, no nado e no cais | A distância segue o corte, até 9 cm. A ponta solta e a parte da frente ficam mais perto, até 5 cm |
+| Escondida sob o manto, a saia era desenhada só 12 mm atrás das juntas dele | Tiras de linho sobre o manto no salto (até 52 cm²) | 45 mm, a fundura das dobras do próprio manto |
+
+Na corrida, o pano de trás também escorrega mais na panturrilha.
+
+**Medido com relógios ligeiramente diferentes,** e não numa corrida só:
+
+| | Antes (`edae6c2`) | Agora | Limite |
+| --- | --- | --- | --- |
+| Corrida de costas, joelho ÷ quadril | até 1,170 | 1,111 a 1,129 | 1,145 |
+| Perna pela saia: nado, vau e salto | até 51,2 cm² | até 1,8 cm² | 5 |
+| Túnica pelo manto: nado, vau e salto | até 19 cm² | até 2,6 cm² | 5 |
+| Dobra da saia por cima do manto: corrida e saltos | até 49 cm² | até 16 cm² | 45 |
+| Joelho fora da túnica: nado | 40 % dos quadros | até 1,7 % | 4 % |
+| Joelho fora da túnica: nó debaixo da água | 94 % | 0 | 4 % |
+| Joelho fora da túnica: cais e pedra | 14 % e 12 % | 0 | 4 % |
+
+Nenhum limite que já existia foi afrouxado. O dos joelhos é do teste novo.
+
+**Testes novos ou mais duros:**
+
+- `ClothLegTests` (novo) segue os joelhos em todos os quadros de nove movimentos e confere, nos dois saltos, que a túnica não vira do avesso.
+- `ClothRunTests` roda em três relógios. `HeroShirtTests` faz o mesmo no nado, no vau e no salto.
+- `HeroShirtTests` passou a tratar a barra como abertura, igual à gola e aos punhos: visto exatamente por trás, quem nada mostra a barra aberta. Com um furo de 6 cm cortado de propósito no peito, o teste reprovou em doze cenas, inclusive no nado. A barra não o deixou cego.
+- Vistos reprovando: com o pano de `edae6c2`, a perna, a corrida e os joelhos; sem a regra do avesso, os dois testes de `ClothLegTests`.
+
+Suíte inteira: 693 testes aprovados, nenhuma falha.
+
+**Custo neste PC:** ele, 0,53 a 0,55 ms por quadro (limite 0,60). Os discípulos, 0,14 a 0,22 ms (na mesma medição, o pano de referência deu 0,16 a 0,25). Sem medição em iPhone.
+
+**Tentativas rejeitadas:**
+
+- Tirar a regra do avesso: a perna aparente caiu a zero em quase tudo, e parecia a solução. Na imagem, a túnica inteira ficava em volta da cintura no salto, com as pernas de fora, e nenhum teste via. Daí o teste novo.
+- Atrito menor em toda a saia: limpava a subida no barco e abria a pedra (47 cm²). Só na frente da perna: o salto ia a 165 cm².
+- Pano sentindo a perna em sete fileiras, e não em quatro: limpava a pedra e abria o nado em alguns relógios (até 37 cm²).
+- Regra do avesso sem o limite de 3 mm por passo: atravessava o joelho na pedra (270 cm²).
+- A primeira versão desta correção (`0368a85`) passou nos testes do pano e reprovou em dois outros na suíte inteira: a barra subia 3 mm além do limite na meia-volta, e a parte da frente do manto aparecia por trás. O motivo era a distância maior também na frente e o atrito baixo demais na corrida.
+- A segunda (`8386935`) passou em todos os testes do pano, mas numa varredura de nove relógios a ponta do manto sumiu sob a saia uma vez: uma mancha branca de 10 × 12 cm nas costas, que o pano anterior não tinha. O teste não caía nesse instante. Resolvido com a distância por fileira.
+- Empurrar no desenho a saia para dentro, ou levantar a ponta do manto por cima da dobra: tirava a mancha de um instante e punha outras menores nos instantes calmos.
+
+**O que ainda não está bom:**
+
+- No passo grande para dentro do barco, a canela da frente aparece por uma fresta durante cerca de 0,1 s: de 0 a 56 cm² conforme o relógio (82 no pior de todos os ensaios). Tudo o que cobria a canela jogava a saia por cima do manto.
+- No salto para a esquerda, a túnica se junta sobre as coxas e a barra dobra; a perna conta até 31 cm² em alguns relógios. De costas, que é a câmera do jogo, vê-se o avesso da barra, sem furo.
+- No salto comum, olhando 50 instantes em vez dos 8 do teste, a perna chegou uma vez a 6 cm².
+- No nado, um joelho ainda escapa por poucos quadros ao virar o corpo.
+- A caminhada vista de lado continua um sino. É a próxima etapa.
+
+**Limites:** malhas particulares sem mudança. Nada compilado no Xcode nesta etapa. Horas e tokens: sem medição.
