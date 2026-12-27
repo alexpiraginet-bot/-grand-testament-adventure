@@ -16,7 +16,7 @@ final class ClothRunTests: XCTestCase {
         }
     }
 
-    private func run(_ model: SkinnedModel) throws -> Run {
+    private func run(_ model: SkinnedModel, clock: Double) throws -> Run {
         let body = try XCTUnwrap(HeroBody(model, bearing: .command, hasWeight: true, walks: Walks.library.get(), ground: { _, _ in 0 }))
         let walker = Walker(), motion = Traversal(), space = TravelSpace { _, _, _, _ in 0 }, dt = 1.0 / 60
         motion.reset(walker.pos, floor: 0)
@@ -28,7 +28,7 @@ final class ClothRunTests: XCTestCase {
             (s.position, s.heading) = (Point3(walker.pos, y: 0), walker.heading)
             s.motion = motion.pose
             s.motion.speed = hypot(motion.vx, motion.vz)
-            body.update(dt, s)
+            body.update(dt * (1 + clock / 1000), s)
             guard f >= 180 else { continue }
             body.rig.root.refresh()
             // He runs towards -z.
@@ -66,15 +66,18 @@ final class ClothRunTests: XCTestCase {
             guard let data = try? Repo.data("ios/PrivateAssets/\(file).glb") else { throw XCTSkip("no private model here") }
             let model = try SkinnedModel(glb: data, walk: "walk")
             guard model.jointNames.contains("cloth_tunic_39_8") else { throw XCTSkip("his robe is not the fine linen in this file") }
-            let run = try run(model), knee = Run.worst(run.knee), swell = Run.worst(run.swell)
-            print("MEDIDA corrida \(file):", String(format: "saia %.1f cm à frente da linha do joelho ao tornozelo, em %d quadros a %.2f m/s; de costas, no pior quadro de cada passada, %.3f do quadril no joelho e %.1f cm mais larga que a barra", run.bow * 100, run.trailing, run.speed, knee, swell * 100))
-            XCTAssertGreaterThan(run.speed, 4)
-            XCTAssertGreaterThan(run.trailing, 100)
-            // 28.0 cm when a pleat was a stiff beam from belt to hem.
-            XCTAssertLessThan(run.bow, 0.255, "\(file): the robe stands in a bow ahead of the shin")
-            // With pleats as soft as in the walk, 1.15 to 1.17 and 28 to 29 cm: wide trousers tied at the hem.
-            XCTAssertLessThan(knee, 1.145, "\(file): from behind the skirt swells at the knees")
-            XCTAssertLessThan(swell, 0.245, "\(file): from behind the skirt is a balloon above its hem")
+            // One frame more or less is another run: what holds on one clock only is luck.
+            for clock in [0.0, -4, 4] {
+                let run = try run(model, clock: clock), knee = Run.worst(run.knee), swell = Run.worst(run.swell)
+                print("MEDIDA corrida \(file), relógio \(clock):", String(format: "saia %.1f cm à frente da linha do joelho ao tornozelo, em %d quadros a %.2f m/s; de costas, no pior quadro de cada passada, %.3f do quadril no joelho e %.1f cm mais larga que a barra", run.bow * 100, run.trailing, run.speed, knee, swell * 100))
+                XCTAssertGreaterThan(run.speed, 4)
+                XCTAssertGreaterThan(run.trailing, 100)
+                // 28.0 cm when a pleat was a stiff beam from belt to hem.
+                XCTAssertLessThan(run.bow, 0.255, "\(file): the robe stands in a bow ahead of the shin")
+                // With pleats as soft as in the walk, 1.15 to 1.17 and 28 to 29 cm: wide trousers tied at the hem.
+                XCTAssertLessThan(knee, 1.145, "\(file): from behind the skirt swells at the knees")
+                XCTAssertLessThan(swell, 0.245, "\(file): from behind the skirt is a balloon above its hem")
+            }
         }
     }
 }
