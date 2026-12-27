@@ -242,6 +242,7 @@ struct FrameState {
         if let roads = assets.roads { u.roads = Float4(Float(roads.page), Float(roads.count), Float(roads.resolution), Float(roads.stride)) }
         func light(_ c: Float3, _ w: Float) -> Float4 { Float4(c.x, c.y, c.z, w) }
         u.sunColor = light(day.sun * day.power, Float(settings.shadowSamples).squareRoot())
+        u.edge = FrameUniforms.edge(screen.settings)
         // The sky light of the morning was matched by eye with the web version. The other hours change it by the same
         // proportion as the ambient light and the photographed surroundings of the original.
         let fill = (day.ambient + day.environment) / (first.ambient + first.environment)

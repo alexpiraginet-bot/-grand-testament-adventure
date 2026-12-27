@@ -78,15 +78,17 @@ struct sampler {
 struct level { float v; level(float v) : v(v) {} }; struct bias { float v; bias(float v) : v(v) {} }; struct gradient2d { float2 dx, dy; gradient2d(float2 dx, float2 dy) : dx(dx), dy(dy) {} };
 
 // Four neighbours of a square run twice: the first time each writes down what it wants the derivative of, the second time it reads the others.
-struct Square { int lane = 0, mode = 0, at = 0; int count[4]; float notes[4][256]; bool discarded = false; };
+// Where the derivative of a derivative is asked for they run three times: in between, with mode 3, each reads what was written and writes it down anew.
+struct Square { int lane = 0, mode = 0, at = 0; int count[4], had[4]; float notes[4][256], before[4][256]; bool discarded = false; };
 extern thread_local Square square;
 inline void derive(const float *v, int n, float *dx, float *dy) {
     Square &q = square;
     if (q.mode == 1) { for (int i = 0; i < n; i++) { if (q.at < 256) q.notes[q.lane][q.at++] = v[i]; dx[i] = dy[i] = 0; } q.count[q.lane] = q.at; return; }
     if (q.mode == 0) { for (int i = 0; i < n; i++) dx[i] = dy[i] = 0; return; }
-    int row = q.lane & 2, column = q.lane & 1;
+    int row = q.lane & 2, column = q.lane & 1; const bool again = q.mode == 3; const int *count = again ? q.had : q.count; const auto &notes = again ? q.before : q.notes;
     for (int i = 0; i < n; i++, q.at++) {
-        auto apart = [&](int a, int b) { return q.at < q.count[a] && q.at < q.count[b] ? q.notes[b][q.at] - q.notes[a][q.at] : 0.f; };
+        auto apart = [&](int a, int b) { return q.at < count[a] && q.at < count[b] ? notes[b][q.at] - notes[a][q.at] : 0.f; };
+        if (again && q.at < 256) q.notes[q.lane][q.at] = v[i];
         dx[i] = apart(row, row + 1); dy[i] = apart(column, column + 2);
     }
 }
@@ -124,7 +126,7 @@ template<class T> struct texture2d_array : Picture { float4 sample(sampler s, fl
 float depthCompare(const SoftTexture *t, float2 uv, uint layer, float z);
 template<class T> struct depth2d : Picture { float read(uint2 p) const { return t ? textureTexel(t, (int)p.x, (int)p.y, 0, 0).x : 0.f; } float sample_compare(sampler, float2 uv, float z) const { return depthCompare(t, uv, 0, z); } };
 template<class T> struct depth2d_ms : Picture { float read(uint2 p, uint) const { return t ? textureTexel(t, (int)p.x, (int)p.y, 0, 0).x : 0.f; } };
-template<class T> struct depth2d_array : Picture { float sample_compare(sampler, float2 uv, uint i, float z) const { return depthCompare(t, uv, i, z); } };
+template<class T> struct depth2d_array : Picture { float sample(sampler, float2 uv, uint i, level) const { return t ? textureTexel(t, (int)m::floor((float)uv.x * t->width), (int)m::floor((float)uv.y * t->height), i, 0).x : 1.f; } float sample_compare(sampler, float2 uv, uint i, float z) const { return depthCompare(t, uv, i, z); } };
 float4 textureTexel(const SoftTexture *t, int x, int y, uint layer, int level);
 template<class T> float4 texture2d<T>::read(uint2 p) const { return t ? textureTexel(t, (int)p.x, (int)p.y, 0, 0) : float4(0.f); }
 #define constant const

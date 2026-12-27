@@ -2293,3 +2293,48 @@ quadros perdidos e a placa ocupada encolhem a imagem 10%, até 70%. Ela volta de
 - Sair do jogo durante a abertura já está tratado no ramo `claude/ios-nativo-swift-250a68`, e não aqui. Dali copiei, com o mesmo texto, os consertos da beirada, da tela acesa e a linha do `-medir`, para a junção ser simples.
 
 Horas e tokens: **sem medição**.
+
+## 27/12/2026, 19h30 · iPhone em Swift: a borda da sombra abre com a distância (Claude, ramo `claude/ios-luz`)
+
+Das doze técnicas de imagem que Alex mandou adaptar, esta é a das sombras suaves. Toda sombra tinha a borda da mesma largura. Agora ela é nítida no pé e na base da parede, e macia sob toldo, varal, oliveira e palmeira.
+
+**Como ficou** (`nearLight` e `evened` em `Shaders.metal`, números em `QualitySettings`):
+
+- No mapa de perto, até 24 m do herói, cada ponto procura primeiro quem faz a sombra e mede a distância. A borda abre 2 cm por metro, até 25 cm do meio dela.
+- Depois lê a sombra em pontos espalhados num disco desse tamanho. O chão inclinado entra na conta, para a parede não sujar nem vazar luz.
+- Quatro pontos vizinhos da tela dividem o trabalho e juntam o que viram. Não sobra grão fixo na tela que pudesse nadar quando ele anda.
+- Fora dos 24 m, no reflexo da água e no nível essencial, tudo continua como era.
+
+| Nível | Leituras do mapa por ponto ao sol, antes | Agora (procura + borda) |
+| --- | --- | --- |
+| essencial | 4 | 4 |
+| alto | 9 | 6 + 8 = 14 |
+| ultra | 9 | 8 + 12 = 20 |
+| máximo | 16 | 12 + 16 = 28 |
+
+Nenhum passe novo e nenhuma textura nova. No calor e em Pouca Energia, valem as contas do nível de baixo.
+
+**Como verifiquei:**
+
+- Folha antes e depois em sete pares, mesmo lugar, hora e quadro: rua do mercado às 9 h e perto do pôr do sol, mureta, árvore, sala com a porta aberta e praça da praia. Fica fora do Git: `gta-ramos/luz/folhas/sombras.jpg`. O claro médio da rua às 9 h foi de 83,3 para 82,9 em 255.
+- Dezesseis quadros seguidos com a câmera parada e ele passando, no nível alto: o tremor nas bordas não aumentou. Na área do toldo, o 1% pior foi de 6,5 para 4,3 em 255; na borda mais marcada, de 8,7 para 5,5.
+- Seis quadros seguidos com a câmera do jogo, sob a oliveira, vistos lado a lado: sem grão.
+- Também vistos: sol a 7 graus, pátio do Templo e nado no lago.
+- Um teste novo prende os números por nível, e outro mudou para cobrar a economia no calor. O novo falhou quando dei leituras ao essencial.
+- Tipos do app conferidos no Linux, só com os avisos antigos.
+
+**Tentativas rejeitadas:**
+
+- Borda de 3 cm por metro, até 32 cm: a sombra dos postes finos sumia do chão.
+- 1,2 cm por metro, até 16 cm: quase igual a antes numa tela de celular.
+- Juntar os vizinhos com as funções de quadra da placa: daria no mesmo, com mais risco em aparelho e simulador. Ficaram as derivadas.
+
+**Limites:**
+
+- Tempo de placa: **sem medição**. Só a prévia neste PC rodou; nenhum iPhone e nenhum Xcode viu este código.
+- A prévia não tem MSAA de verdade. Precisei ensinar a ela a derivada de uma derivada. No essencial, com isso, as paredes mudaram 0,1 em 255 em média, sem diferença que eu veja. Acredito que seja da prévia, e não provei.
+- A borda é muito mais larga que a do sol de verdade (perto de 1 cm por metro), para aparecer no celular.
+- As manchinhas de sol entre as folhas da oliveira ficaram menos recortadas.
+- O recorte em serra na lateral dos degraus das casas já existia e continua.
+
+Horas e tokens: **sem medição**.

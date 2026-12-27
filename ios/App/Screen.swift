@@ -20,9 +20,14 @@ struct FrameUniforms {
     var porch = Float4(0, 0, 0, 0), yard = Float4(0, 0, 0, 0), eaves = Float4(0, 0, 0, 0)
     var noon = Float4(-0.7869, 0.5798, -0.2112, 0), dusk = Float4(-0.9094, 0.2387, 0.3410, 0), moon = Float4(0.6130, 0.2473, 0.7504, 0)
     var doorway = Float4(0, 0, 0, 0), daylight = Float4(0, 0, 0, 0), grace = Float4(0, 0, 0, 0), blaze = Float4(0, 0, 0, 0)
+    var edge = Float4(0, 0, 0, 0)
 
     /// Metres from the hero to the edge of each map of shadows, as in `sunlight` of Shaders.metal.
     static let halves: [Float] = [24, 110]
+
+    /// The edge of a shadow widens by this much for each metre from what casts it, many times more than under the real sun, and never beyond this many metres
+    /// from its middle: it has to be seen on a phone.
+    static func edge(_ s: QualitySettings) -> Float4 { Float4(Float(s.edgeLooks), Float(s.edgeSamples), 0.02, 0.25) }
 
     /// Camera, sun and time. `detail` stretches the distances at which the scenery changes.
     init(_ c: CameraPose, aspect: Float, hero at: Point3, toSun: Float3, shadowMap: Int, time: Double, detail: Double) {

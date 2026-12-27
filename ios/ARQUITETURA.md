@@ -76,7 +76,7 @@ A GPU da Apple trabalha por blocos da tela em memória interna. Cada troca de pa
 o desenho usa poucos passes grandes, e o que não sai do passe fica sem memória (`memoryless`).
 
 ```
-1  sombra do sol       2 cascatas                                      pronto
+1  sombra do sol       2 cascatas; perto, a borda abre com a distância   pronto
 2  reflexo do lago     metade da resolução, só quando há água à vista   pronto
 3  cena                HDR, MSAA 4× na memória do bloco                 pronto
 4  sombra de contato   profundidade → oclusão em meia resolução         a fazer

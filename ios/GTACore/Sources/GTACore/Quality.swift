@@ -46,6 +46,9 @@ public struct QualitySettings: Equatable, Sendable {
     public let mirrorScale: Double
     /// Shade between things that stand close to each other, from the depth of the picture.
     public let contactShade: Bool
+    /// For each pixel near him: looks for what casts the shadow, and samples of its edge, which widens with the way from there. Zero keeps one width
+    /// everywhere. Four neighbours share what they see, so the edge has four times as many.
+    public var edgeLooks, edgeSamples: Int
     /// Drops in the air around the eye in a downpour.
     public let raindrops: Int
 
@@ -56,6 +59,8 @@ public struct QualitySettings: Equatable, Sendable {
         dryRange = [.essencial: 6.5, .alto: 10, .ultra: 12.5, .maximo: 18][tier]!
         mirrorScale = [.essencial: 0, .alto: 0.35, .ultra: 0.45, .maximo: 0.5][tier]!
         contactShade = tier > .essencial
+        edgeLooks = [.essencial: 0, .alto: 6, .ultra: 8, .maximo: 12][tier]!
+        edgeSamples = [.essencial: 0, .alto: 8, .ultra: 12, .maximo: 16][tier]!
         raindrops = [.essencial: 1100, .alto: 2200, .ultra: 3400, .maximo: 5200][tier]!
         switch tier {
         case .essencial:
@@ -82,7 +87,7 @@ public struct QualityPace: Sendable {
     /// In the order of `ProcessInfo.ThermalState`.
     public enum Heat: Int, Sendable { case cool, warm, hot, critical }
     public var heat = Heat.cool, savesPower = false
-    /// The level that the player wants now. Textures, shadows and samples stay those of `loaded`.
+    /// The level that the player wants now. Textures, maps of shadows and MSAA stay those of `loaded`.
     public var chosen: QualityTier { didSet { if chosen != oldValue { (share, slow, steady, patience, tried) = (1, 0, 0, 20, 0) } } }
     private let loaded: QualitySettings
     /// Fraction of the width and height that the GPU can draw in time, and the least of it.
@@ -104,6 +109,8 @@ public struct QualityPace: Sendable {
         (s.tier, s.renderScale, s.maxPixels) = (now.tier, now.renderScale * part, now.maxPixels * part * part)
         s.framesPerSecond = heat == .critical || savesPower ? 30 : now.framesPerSecond
         s.detail = min(loaded.detail, now.detail)
+        // What each pixel costs gives way at once, and never goes beyond what was loaded.
+        (s.edgeLooks, s.edgeSamples) = (min(loaded.edgeLooks, now.edgeLooks), min(loaded.edgeSamples, now.edgeSamples))
         return s
     }
 
