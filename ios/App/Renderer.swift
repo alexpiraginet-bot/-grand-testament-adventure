@@ -5,6 +5,8 @@ struct FrameState {
         var position: Point3, heading, walkTime, walkWeight: Double
         /// The bones of this frame, from his place in the street, and the vertices of the tunic that the saddle moves.
         var joints: [Mat4], folds: [HeroTunic.Fold]
+        /// 1 is all of him. With the eye too near he leaves the picture, but not the shadows and the water.
+        var seen = 1.0
     }
     var camera: CameraPose
     var time: Double

@@ -51,7 +51,7 @@ final class LivingBodies {
     private let hero: HeroAssets?, friends: [Disciple.Name: HeroAssets], animals: AnimalAssets?
     /// Which of the four this frame shows, and in which slot.
     private var called: [(slot: Int, body: HeroAssets, center: Float3, seen: Float)] = []
-    private var showsHero = true
+    private var showsHero = true, heroSeen = Float(1)
     private let ring: [MTLBuffer]
     /// Copies of the hero's vertices for the folds over the saddle, made when he first rides, and which vertices are out of their place there.
     private var cloth: [(buffer: MTLBuffer, moved: [Int])?]
@@ -74,6 +74,7 @@ final class LivingBodies {
         drawn.removeAll(keepingCapacity: true)
         isDraped = false
         showsHero = hero != nil
+        heroSeen = Float(1.13 * (hero?.seen ?? 1) - 0.13)
         if let model = self.hero?.model, let hero {
             let at = hero.position.float3
             if hero.joints.isEmpty {
@@ -140,10 +141,16 @@ final class LivingBodies {
         e.setRenderPipelineState(shadow ? look.shadow : stage == .mirror ? look.mirror : look.scene)
         // Hanging cloth has two sides, and their mantle was made with hardly any lining: a swing or a turn shows the inside.
         if !shadow { e.setCullMode(.none) }
-        if let hero, showsHero {
+        if let hero, showsHero, stage != .scene || heroSeen > -0.1 {
+            let leaves = stage == .scene && heroSeen < 1
+            if leaves {
+                e.setRenderPipelineState(look.leaving)
+                e.setFragmentBytes(&heroSeen, length: 4, index: 6)
+            }
             bind(e, slot: 0)
             if !shadow { textures(e, hero.baseColor, hero.normalMap, hero.roughness) }
             draw(e, isDraped ? cloth[index]?.buffer ?? hero.mesh.vertices : hero.mesh.vertices, hero.mesh.indices, hero.mesh.count)
+            if leaves { e.setRenderPipelineState(look.scene) }
         }
         for d in called where visible(d.center, 1.3) && (stage != .scene || d.seen > -0.1) {
             if stage == .scene, d.seen < 1 {
