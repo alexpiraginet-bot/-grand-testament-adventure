@@ -67,7 +67,7 @@ Embaixo, na tela do jogo, aparecem duas linhas pequenas: quadros por segundo e t
 aparelho (frio, morno, quente, crítico). Tire uma foto da tela logo ao abrir e outra depois de dez minutos passeando por mais de uma cidade.
 Se os MB livres caírem para perto de zero, o iOS fecha o jogo sem aviso: é isso que ainda não sabemos.
 
-Aberto pelo ícone do iPhone, o jogo não mostra esses números.
+Sem o Xcode, e também na versão do TestFlight: no jogo, abra *Ajustes* e ligue *Mostrar medidas*. São as mesmas duas linhas.
 
 ## O que mais ajuda contar
 
