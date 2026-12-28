@@ -153,8 +153,8 @@ public final class Townspeople {
     /// 31 skinning matrices in the space of the mesh: world = root × Σ weight × joints[joint] × vertex.
     /// Whoever sits has four more for the cloth over his knees.
     public func joints(of id: Int) -> [Mat4] { active[id].map { crowd.people[id].seat > 0 ? $0.actor.staged : $0.actor.joints } ?? [] }
-    /// The palm of his right hand, and how he is turned. Nil when he is not drawn.
-    func hand(of id: Int) -> Point3? { active[id].flatMap { $0.actor.level < 0 ? nil : $0.actor.part(27) } }
+    /// His closed right hand in the world, with the axes of `PersonActor.fist`. Nil when he is not drawn.
+    func fist(of id: Int) -> Mat4? { active[id].flatMap { $0.actor.level < 0 ? nil : $0.actor.fist } }
 
     private func figure(_ r: Resident) -> PersonFigure {
         guard let id = costumes?[r.id]?.figure else { return figures[r.model] }

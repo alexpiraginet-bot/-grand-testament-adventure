@@ -23,6 +23,9 @@ public struct CareHold: Equatable, Sendable {
     public var progress = 0.0
     /// Bread: how far his right hand goes out with a piece to the one before him.
     public var give = 0.0
+    /// Bread: 0 with his hand in the fold of his mantle, where the loaf is, 1 with the loaf between both hands. And how far the two hands
+    /// come together again, so that the right one takes from the other half.
+    public var fetch = 1.0, near = 0.0
     public var gaze: Point3?
     public init(_ gesture: Gesture, weight: Double, knee: Double = 0, point: Point3 = Point3(x: 0, y: 0, z: 0), normal: Point3 = Point3(x: 0, y: 1, z: 0),
                 fingers: Point3? = nil, isBoth: Bool = false, gaze: Point3? = nil) {
@@ -30,7 +33,14 @@ public struct CareHold: Equatable, Sendable {
     }
 }
 
+extension CareHold {
+    /// How far the two halves of the loaf are apart.
+    var open: Double { smoothstep(clamp(progress), 0.45, 0.75) * smoothstep(fetch, 0.5, 1) * (1 - ease(clamp(near))) }
+}
+
 final class CarePose {
+    /// The hand on the breast, where the mantle blouses over the belt.
+    static let fold = Triple(0.03, 1.13, -0.175)
     private struct Side {
         let arm: StandingArm, palm: Rotation3
         /// The open hand, and the hand that holds another.
@@ -114,11 +124,14 @@ final class CarePose {
             hand(right, at: sunk + Triple(0.225, 1.4, -0.3), fingers: Triple(-0.06, 1, -0.22), palm: Triple(-0.12, -0.1, -1), pole: Triple(0.6, -1, 0.15), right.open, w)
         case .breakBread:
             // First up to heaven, then to the bread between his hands.
-            let p = clamp(care.progress), apart = 0.055 + 0.075 * smoothstep(p, 0.45, 0.75), high = 1.17 + 0.075 * (1 - smoothstep(p, 0.3, 0.5))
-            lift(gaze: care.gaze, up: 0.3 * (1 - smoothstep(p, 0.28, 0.5)) - 0.26 * smoothstep(p, 0.3, 0.55), w)
+            let p = clamp(care.progress), apart = 0.055 + 0.075 * care.open, high = 1.17 + 0.075 * (1 - smoothstep(p, 0.3, 0.5)), f = ease(clamp(care.fetch))
+            lift(gaze: care.gaze, up: f * (0.3 * (1 - smoothstep(p, 0.28, 0.5)) - 0.26 * smoothstep(p, 0.3, 0.55)) - 0.16 * (1 - f), w)
             for s in [left, right] {
-                let k = s.arm.side, out = k > 0 ? ease(clamp(care.give)) : 0
-                hand(s, at: sunk + Triple(k * apart - 0.03 * out, high + 0.02 * out, -0.33 - 0.19 * out), fingers: Triple(-k * 0.62, 0.12, -0.72), palm: Triple(-k * 0.55, 0.85, 0), pole: Triple(k * 0.8, -1, 0.2), s.open, w)
+                let k = s.arm.side, out = k > 0 ? ease(clamp(care.give)) : 0, bread = Triple(k * apart - 0.03 * out, high + 0.02 * out, -0.33 - 0.19 * out)
+                // The right hand comes with the loaf out of the mantle, and the left one is there to take it.
+                let from = k > 0 ? Self.fold : Triple(-0.13, 1.06, -0.28), fingers = Triple(-k * 0.62, 0.12, -0.72), palm = Triple(-k * 0.55, 0.85, 0)
+                hand(s, at: sunk + from.mixed(with: bread, f), fingers: k > 0 ? Triple(-1, -0.18, -0.1).mixed(with: fingers, f) : fingers, palm: k > 0 ? Triple(0.1, 0.12, 1).mixed(with: palm, f) : palm,
+                     pole: k > 0 ? Triple(0.9, -0.7, 0.4).mixed(with: Triple(0.8, -1, 0.2), f) : Triple(-0.8, -1, 0.2), s.open, w)
             }
         case .pray:
             lift(gaze: nil, up: 0.33, w)

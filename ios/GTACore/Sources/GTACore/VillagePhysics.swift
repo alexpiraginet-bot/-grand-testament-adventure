@@ -231,6 +231,8 @@ public final class VillagePhysics {
     }
 
     public func homesNear(_ p: Vec2) -> [Dwelling] { nearby.at(p.x, p.z) }
+    /// What stands upright and thin within some metres.
+    func poles(near p: Vec2) -> [Obstacle] { sight.at(p.x, p.z).filter { $0.isPole && $0.top - $0.bottom > 1 } }
 
     /// The house whose floor contains the point.
     public func home(at p: Vec2) -> Dwelling? {

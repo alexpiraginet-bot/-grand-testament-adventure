@@ -86,30 +86,40 @@ public struct LoafMesh: Sendable {
 }
 
 extension GameSimulation {
-    /// From `LoafMesh` to the world, for each half that he has in his hands. While he prays a whole loaf lies on each palm; to break
-    /// one he holds it with both, and afterwards half of it is in each.
+    /// From `LoafMesh` to the world, for each half that he has in his hands. It comes out of the fold of his mantle with his right hand, and
+    /// both hold it. When he has broken it half of it is in each. The pieces of the others lie in their own hands.
     public var breadInHands: [Mat4] {
-        if let loaf = gestures.loafInHands { return halves(isBroken: true, loaf.progress, left: loaf.left, right: loaf.right) + gestures.pieces }
-        guard care.hasBread, care.weight > 0.5 else { return gestures.pieces }
-        return halves(isBroken: care.plan?.act == .breakBread, care.progress)
+        if let loaf = gestures.loafInHands { return halves(loaf.hold, left: loaf.left, right: loaf.right) + gestures.pieces }
+        guard care.hasBread, let hold = care.pose(hero, y: motion.y), hold.gesture == .breakBread else { return gestures.pieces }
+        return halves(hold)
     }
 
-    /// `isBroken`: he breaks one loaf, instead of holding two. `left` and `right` are what is left of each half, in the size of a whole one.
-    private func halves(isBroken: Bool, _ progress: Double, left: Double = 1, right: Double = 1) -> [Mat4] {
-        guard let b = body?.points, b.wrists.count == 2, b.knuckles.count == 2 else { return [] }
-        let turn = Rotation3(yaw: -hero.heading), across = turn.turning(Triple(1, 0, 0))
-        let open = isBroken ? smoothstep(progress, 0.45, 0.75) : 0
+    /// `left` and `right`: how much of each half is left.
+    private func halves(_ hold: CareHold, left: Double = 1, right: Double = 1) -> [Mat4] {
+        // Before the hand is there, nothing is seen of it.
+        guard hold.fetch > 0, hold.weight > 0.98, let b = body?.points, b.wrists.count == 2, b.knuckles.count == 2 else { return [] }
+        let turn = Rotation3(yaw: -hero.heading), across = turn.turning(Triple(1, 0, 0)), open = hold.open, lies = smoothstep(hold.fetch, 0.3, 1), upright = Rotation3.aroundX((1 - lies) * .pi / 2)
+        let hands = zip(b.wrists, b.knuckles).map { Triple($0).mixed(with: Triple($1), 0.86) }
         // On the skin, a finger thick over the bones. A half lies deeper in its hand than a loaf that both hold.
-        let palms = zip(b.wrists, b.knuckles).map { Triple($0).mixed(with: Triple($1), 0.86) + Triple(0, 0.028 - 0.012 * open, 0) }
-        func half(_ side: Double, _ at: Triple, tilt: Double = 0, size: Double = 1) -> Mat4 {
-            let own = turn * Rotation3.aroundZ(side * tilt) * Rotation3(yaw: side > 0 ? 0 : .pi)
+        let palms = hands.map { $0 + Triple(0, 0.028 - 0.012 * open, 0) }
+        func half(_ side: Double, _ at: Triple, tilt: Double, _ share: Double) -> Mat4 {
+            let own = turn * upright * Rotation3.aroundZ(side * tilt) * Rotation3(yaw: side > 0 ? 0 : .pi), size = share.squareRoot()
             return Mat4(translation: Float3(Float(at.x), Float(at.y), Float(at.z)), rotation: own.float4, scale: Float3(Float(size), Float(0.55 + 0.45 * size), Float(size)))
         }
-        guard isBroken else { return palms.flatMap { [half(-1, $0), half(1, $0)] } }
-        // The hands come from his sides and meet under the loaf.
-        let middle = palms[0].mixed(with: palms[1], 0.5)
-        return [(-1.0, palms[0], left), (1.0, palms[1], right)].compactMap { side, palm, size in
-            size > 0.05 ? half(side, middle.mixed(with: palm - across * (side * 0.05), open), tilt: 0.46 * open, size: size) : nil
+        // In the mantle it lies upright behind the palm, and it turns with the hand until the other one is under it.
+        let kept = hands[1] + (turn * upright).turning(Triple(0, 0.028 + 0.1 * (1 - smoothstep(hold.fetch, 0, 0.5)), 0))
+        let middle = kept.mixed(with: palms[0].mixed(with: palms[1], 0.5), lies)
+        return [(-1.0, palms[0], left), (1.0, palms[1], right)].compactMap { side, palm, share in
+            share > 0.02 ? half(side, middle.mixed(with: palm - across * (side * 0.05), open), tilt: 0.46 * open, share) : nil
         }
+    }
+    /// Where his right hand offers the piece: the outer edge of it.
+    var offered: Point3 {
+        let ahead = Vec2(sin(hero.heading), -cos(hero.heading))
+        guard let b = body?.points, b.wrists.count == 2, b.knuckles.count == 2 else {
+            return Point3(x: hero.pos.x + ahead.x * 0.56 + 0.05 * cos(hero.heading), y: motion.y + 1.22, z: hero.pos.z + ahead.z * 0.56 + 0.05 * sin(hero.heading))
+        }
+        let palm = Triple(b.wrists[1]).mixed(with: Triple(b.knuckles[1]), 0.86)
+        return Point3(x: palm.x + ahead.x * 0.05 - 0.05 * cos(hero.heading), y: palm.y + 0.03, z: palm.z + ahead.z * 0.05 - 0.05 * sin(hero.heading))
     }
 }

@@ -36,6 +36,7 @@ extension GameSimulation {
     /// `aspect` is width by height of the picture.
     public func camera(portrait: Bool, aspect: Double? = nil) -> CameraPose {
         let wide = aspect ?? (portrait ? 0.46 : 2.17), own = bedside(orbit(portrait: portrait, aspect: wide))
+        pictured = wide
         var pose = episodes?.play?.sight(aspect: wide) ?? own
         if let eye = senses.eye { pose = eye }
         if arrival.isActive { pose = arrival.pose(own) { world.physics.cameraRay($0, $1, radius: 0.35) } }

@@ -86,6 +86,10 @@ public final class Resident {
     /// 0 on his feet, 1 on the ground among those who listen to the hero.
     public internal(set) var seat = 0.0
 
+    /// The bread in his right hand, 1 the whole piece. How far that hand goes to the place where he takes it, and to his mouth.
+    public internal(set) var piece = 0.0
+    var takes = 0.0, takesAt = Point3(x: 0, y: 0, z: 0), bites = 0.0
+
     /// Works bent over the ground.
     var isLow = false
     /// In the right hand for the whole day.

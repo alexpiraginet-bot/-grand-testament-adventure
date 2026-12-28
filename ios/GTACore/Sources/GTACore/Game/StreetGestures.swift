@@ -12,13 +12,19 @@ extension FreeGestures {
         var isOpen = false, keys: [String] = [], said = 0, isTold = false, pause = 0.0
         /// Where he looks, the places that are still free, and who was asked already.
         var facing: Double?, places: [Vec2] = [], asked: Set<Int> = [], asks = 0.0
+        /// The places that somebody did not find.
+        var again: [Vec2] = []
         /// Those who have lifted their heads from their work.
         var heads: Set<Int> = [], sinceHeads = 0.0
     }
     struct Loaf {
         /// Who gets a piece, the weary first, and who stands before him with an open hand now.
         var isOpen = false, takers: [Int] = [], served: Set<Int> = [], now: Int?
-        var facing: Double?, progress = 0.0, give = 0.0, sinceBroken = 0.0
+        /// How far it is out of his mantle, broken and held out to somebody, and how far his hands have come together again.
+        var facing: Double?, fetch = 0.0, progress = 0.0, give = 0.0, near = 0.0, sinceBroken = 0.0
+        /// What there is of each half, and how much of a half the next one gets.
+        var left = 1.0, right = 1.0
+        var part: Double { takers.count > 3 || takers.count == 3 && !served.isEmpty ? 0.5 : 1 }
     }
 
     /// Written for the game, as everything that the people of the street say.
@@ -104,7 +110,9 @@ extension FreeGestures {
         let list = crowd.near.prefix(30).filter { r in
             distance(r.pos, game.hero.pos) < 9 && cargo(for: r) == nil && (isFree(r) || circle[r.id].map { $0.phase == .following || $0.phase == .staying } == true) && sees(r, 9)
         }
-        return Array((list.filter(isWeary) + list.filter { !isWeary($0) }).prefix(4))
+        // Whoever would have to go round a house or a stall comes only when the others are few, and not from afar.
+        let comes = list.map { circle.isNear($0, game.hero.pos) }, four = (zip(list, comes).filter(\.1) + zip(list, comes).filter { !$0.1 && distance($0.0.pos, game.hero.pos) < 8.2 }).prefix(4).map(\.0)
+        return four.filter(isWeary) + four.filter { !isWeary($0) }
     }
 
     // MARK: The beginning
@@ -116,15 +124,22 @@ extension FreeGestures {
         case .teach:
             let all = companions, most = crowd.activity.listeners
             lesson = Lesson()
+            circle.free.removeAll()
             (lesson.isOpen, lesson.pause) = (true, 0.4)
-            // He turns to where there is room for them, and far round only for much more of it.
-            var best = 0.0
+            // He turns to where there is room for them and where the player sees them, and far round only for much more of it.
+            var best = -Double.infinity
             for turn in isSeated ? [0] : [0, 0.45, -0.45, 0.9, -0.9, 1.5, -1.5, 2.2, -2.2, .pi] {
-                let list = circle.places(hero.pos, y: y, heading: hero.heading + turn, all, most: most), worth = Double(list.count) * (1 - 0.17 * abs(turn))
-                if worth > best { (lesson.places, lesson.facing, best) = (list, hero.heading + turn, worth) }
-                if list.count >= most { break }
+                var list = circle.places(hero.pos, y: y, heading: hero.heading + turn, all, most: most), yaw = hero.heading + turn
+                if !isSeated, !list.isEmpty {
+                    // Towards the middle of them, for a wall may take away one end.
+                    yaw += list.reduce(0) { $0 + turnBetween(yaw, heading(from: hero.pos, to: $1)) } / Double(list.count)
+                    list.removeAll { abs(turnBetween(yaw, heading(from: hero.pos, to: $0))) > 1.6 }
+                }
+                let sight = game.outlook(from: hero.pos, facing: yaw, Self.eyes(Array(list.prefix(8)), y: y), asides: Self.beside)
+                // The first five make a circle, and the player should see them. More than that only fill it.
+                let worth = 1.2 * Double(min(list.count, 5)) + 0.12 * Double(list.count) + sight.worth - 0.3 * abs(turn)
+                if worth > best { (lesson.places, lesson.facing, view, best) = (list, yaw, sight.yaw, worth) }
             }
-            frame(lesson.facing, aside: 0.62)
             if lesson.places.count < 3 { game.life.say("A rua aqui é estreita. Num lugar aberto, mais gente se junta.", 3.4) }
             lesson.keys = Self.lessons[(memory.lessons ?? 0) % Self.lessons.count].filter { words(of: $0) != nil }
         case .breakBread:
@@ -132,22 +147,31 @@ extension FreeGestures {
             loaf.isOpen = true
             let list = hungry()
             guard let first = list.first else { return }
-            let yaw = heading(from: hero.pos, to: first.pos)
-            loaf.facing = yaw
-            // From the side, where the loaf and both faces are seen.
-            frame(yaw, aside: 1.3)
-            var spots = [0.36, -0.36, 1.12, -1.12].map { Vec2(hero.pos.x + sin(yaw + $0) * 1.04, hero.pos.z - cos(yaw + $0) * 1.04) }
-                .filter { !game.world.physics.blocked($0.x, $0.z) && abs(crowd.ground($0) - y) < 0.25 }
-            for (i, r) in list.enumerated() where !spots.isEmpty {
-                circle.ask(r, .bread, to: spots.removeFirst(), wait: 0.5 + 0.45 * Double(i))
-                loaf.takers.append(r.id)
+            // Towards the weary one, or beside it where there is more room for them.
+            var yaw = heading(from: hero.pos, to: first.pos), spots: [Double] = []
+            for turn in [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2] where spots.count < list.count {
+                let more = circle.table(hero.pos, y: y, heading: yaw + turn, companions, list.count)
+                if more.count > spots.count { (spots, loaf.facing) = (more, yaw + turn) }
+            }
+            yaw = loaf.facing ?? yaw
+            let takers = list.prefix(spots.count)
+            // From the side, where the loaf and the faces are seen.
+            view = game.outlook(from: hero.pos, facing: yaw, spots.map { Point3(circle.seat(at: hero.pos, yaw + $0, first), y: y + 1.45) }, asides: Self.across).yaw
+            loaf.takers = takers.map(\.id)
+            // They stand before him in the order in which they come, so that nobody crosses the way of another.
+            func side(_ r: Resident) -> Double { turnBetween(yaw, heading(from: hero.pos, to: r.pos)) }
+            for (r, a) in zip(takers.sorted { side($0) < side($1) }, spots) {
+                circle.ask(r, .bread, to: circle.seat(at: hero.pos, yaw + a, r), wait: 0.5 + 0.45 * Double(loaf.takers.firstIndex(of: r.id) ?? 0))
             }
         case .call:
             called = inFront()?.id
-            frame(gatheringHeading(.call), aside: 0.5)
+            if let id = called, let yaw = gatheringHeading(.call) { view = game.outlook(from: hero.pos, facing: yaw, Self.eyes([crowd.people[id].pos], y: y), asides: Self.beside).yaw }
         default: break
         }
     }
+
+    /// Radians that the camera stands beside the line over his shoulder while he speaks to them, and while the bread is seen in his hands.
+    static let beside = [0.34, 0.48, 0.62, 0.76, 0.9], across = [0.9, 1.2, 1.5, 1.8, 2.1]
 
     func gatheringHeading(_ g: FreeGesture) -> Double? {
         switch g {
@@ -198,7 +222,6 @@ extension FreeGestures {
                     circle.release(g, after: 0.8, forGood: true)
                 }
             }
-            for g in circle.guests where g.bread > 0 && !loaf.isOpen { g.bread = max(0, g.bread - dt / 11) }
         }
         circle.update(dt, .init(pos: hero.pos, y: game.motion.y, heading: hero.heading, pace: game.pace, isAround: isAround), circle.guests.isEmpty ? [] : companions) { [game] in game.isUnseen($0) }
         speak(dt)
@@ -250,12 +273,20 @@ extension FreeGestures {
 
     private func teach(_ dt: Double) {
         guard weight > 0.6, let circle, let crowd else { return }
+        reframe(.lesson, asides: Self.beside)
         if shown == nil, !isSpokenOver {
             lesson.pause -= dt
             // Without the text of the mission he teaches with his hands alone.
             if lesson.pause <= (lesson.keys.isEmpty ? -30 : 0) { sayNext() }
         }
         lesson.asks -= dt
+        // Where one found no way another may find one, from the other side. Nobody is sent there a third time.
+        if !circle.free.isEmpty {
+            let new = circle.free.filter { !lesson.again.contains($0) }
+            lesson.places += new
+            lesson.again += new
+            circle.free.removeAll()
+        }
         if lesson.asks <= 0, !lesson.places.isEmpty, circle.of(.lesson).count < crowd.activity.listeners {
             lesson.asks = 0.5
             let hero = game.hero.pos, reach = min(StreetCircle.hearing, 9 + age * 0.8)
@@ -327,14 +358,26 @@ extension FreeGestures {
     // MARK: Repartir o pão
 
     private func share(_ dt: Double) {
-        guard let circle, let crowd else { return }
-        loaf.progress = clamp((age - 0.7) / 3.3)
-        guard loaf.progress >= 0.95, !isLeaving else { return }
+        guard let circle, let crowd, weight == 1 else { return }
+        // Out of the fold of his mantle, where he had it, and then he breaks it.
+        loaf.fetch = min(1, loaf.fetch + dt / Care.fetching)
+        guard loaf.fetch == 1 else { return }
+        loaf.progress = min(1, loaf.progress + dt / 3.3)
+        guard loaf.progress >= 0.95 else { return }
+        reframe(.bread, asides: Self.across)
         loaf.sinceBroken += dt
         if let id = loaf.now, let g = circle[id], g.phase == .staying {
-            loaf.give = min(1, loaf.give + dt / 0.6)
+            // First he turns to him, and his hand goes out when they stand face to face.
+            let hero = game.hero, off = turnBetween(hero.heading, heading(from: hero.pos, to: g.r.pos))
+            if abs(off) > 0.1 { game.hero.heading += clamp(off * 4, -1.7, 1.7) * dt }
             g.does = .serve
-            guard loaf.give == 1 else { return }
+            guard loaf.give > 0 || abs(off) < 0.3 else { return }
+            loaf.give = min(1, loaf.give + dt / 0.7)
+            // He takes hold of it before it is let go.
+            if loaf.give > 0.2 { g.takesAt = game.offered }
+            guard loaf.give == 1, g.takes == 1 else { return }
+            let part = min(loaf.part, loaf.right)
+            loaf.right -= part
             // The loaf leaves his bag with the first piece that somebody has in his hand.
             if loaf.served.isEmpty {
                 game.life.bag.bread -= 1
@@ -343,7 +386,7 @@ extension FreeGestures {
             }
             loaf.served.insert(id)
             loaf.now = nil
-            g.bread = 1
+            g.take(part)
             memory.keep(id, day: day, isBlessed: true, .bread)
             keep()
             if loaf.served.count == 1 || loaf.served.count == loaf.takers.count {
@@ -356,9 +399,36 @@ extension FreeGestures {
         loaf.give = max(0, loaf.give - dt / 0.45)
         guard loaf.give == 0 else { return }
         let left = loaf.takers.filter { id in !loaf.served.contains(id) && circle[id].map { $0.why == .bread && $0.phase != .leaving } == true }
-        if left.isEmpty || loaf.sinceBroken > 16 { isLeaving = true; return }
+        if left.isEmpty || loaf.sinceBroken > 24 {
+            isLeaving = true
+            if loaf.served.isEmpty { game.life.say("Ninguém conseguiu chegar até aqui. O pão voltou para a bolsa.", 3.4) }
+            return
+        }
+        if halve(isLast: left.count == 1, dt) { return }
         // The weary one is served first, also when others were quicker.
         loaf.now = (loaf.sinceBroken < 6 ? Array(left.prefix(1)) : left).first { id in circle[id].map { $0.phase == .staying && $0.age > 0.4 } == true }
+    }
+
+    /// His right hand is empty: it comes to the left one and takes of the other half. True as long as he does that.
+    private func halve(isLast: Bool, _ dt: Double) -> Bool {
+        guard loaf.right < loaf.part - 0.01, loaf.left > 0.01 else {
+            loaf.near = max(0, loaf.near - dt / 0.4)
+            return loaf.near > 0
+        }
+        loaf.near = min(1, loaf.near + dt / 0.4)
+        if loaf.near == 1 {
+            let part = isLast ? loaf.left : min(loaf.part, loaf.left)
+            (loaf.left, loaf.right) = (loaf.left - part, loaf.right + part)
+        }
+        return true
+    }
+
+    /// What is left goes back into the mantle before his hands come down. True as long as that lasts.
+    func stow(_ dt: Double, isNeeded: Bool) -> Bool {
+        loaf.give = max(0, loaf.give - dt / 0.3)
+        guard loaf.fetch > 0, loaf.left + loaf.right > 0.02 else { return false }
+        loaf.fetch = max(0, loaf.fetch - dt / (isNeeded ? 0.2 : Care.stowing))
+        return loaf.fetch > 0
     }
 
     private func endBread() {
@@ -368,20 +438,23 @@ extension FreeGestures {
         for (i, g) in circle.of(.bread).enumerated() { circle.release(g, after: g.bread > 0 ? 1.6 + 0.7 * Double(i) : 0.2) }
     }
 
-    /// The loaf between his hands: how far it is broken, and what is left of each half.
-    var loafInHands: (progress: Double, left: Double, right: Double)? {
-        guard act == .breakBread, weight > 0.5 else { return nil }
-        let used = 2 * Double(loaf.served.count) / Double(max(1, loaf.takers.count))
-        return (loaf.progress, 1 - clamp(used - 1), 1 - clamp(used))
+    /// The loaf between his hands, and what is left of each half.
+    var loafInHands: (hold: CareHold, left: Double, right: Double)? {
+        guard act == .breakBread, loaf.fetch > 0 else { return nil }
+        return (gatheringHold(.breakBread, game.hero, y: game.motion.y), loaf.left, loaf.right)
     }
-    /// The pieces in the hands of the others.
+    /// The pieces of the others, each in his closed right hand.
     var pieces: [Mat4] {
         guard let people = game.people, !people.crowd.guests.isEmpty else { return [] }
-        return people.circle.guests.compactMap { g in
-            guard g.bread > 0.12, let at = people.hand(of: g.r.id) else { return nil }
-            let size = Float(0.68 * g.bread.squareRoot()), ahead = 0.05
-            return Mat4(translation: Float3(Float(at.x + sin(g.r.heading) * ahead), Float(at.y + 0.012), Float(at.z - cos(g.r.heading) * ahead)), rotation: Rotation3(yaw: -g.r.heading + 1.2).float4, scale: Float3(size, size, size))
-        }
+        return people.circle.guests.compactMap { g in g.bread > 0 ? people.fist(of: g.r.id).map { Self.piece(in: $0, g.bread) } : nil }
+    }
+    /// `size`: 1 is half a loaf. It lies flat on the palm under the fingers, and most of it shows on the side of the thumb.
+    static func piece(in fist: Mat4, _ size: Double) -> Mat4 {
+        let s = Float(min(0.84, size.squareRoot()))
+        // The person is taller or broader than his mesh, and the bread is not.
+        func axis(_ v: Float4) -> Float3 { normalized(Float3(v.x, v.y, v.z)) }
+        let palm = axis(fist.c0), back = axis(fist.c1), thumb = axis(fist.c2), at = Float3(fist.c3.x, fist.c3.y, fist.c3.z) - back * (0.034 * s) - palm * 0.012 + thumb * (0.05 * s)
+        return Mat4(Float4(back * s, 0), Float4(palm * (0.4 + 0.6 * s), 0), Float4(thumb * -s, 0), Float4(at, 1))
     }
 
     // MARK: Chamar
@@ -439,13 +512,6 @@ extension FreeGestures {
 
     // MARK: For the picture
 
-    /// `aside` of the line behind him, so that those before him are seen too. A camera that sees them already stays where it is.
-    private func frame(_ facing: Double?, aside: Double) {
-        guard let facing else { return }
-        let off = turnBetween(facing, game.yaw)
-        view = abs(abs(off) - aside) < 0.33 ? nil : facing + (off < 0 ? -aside : aside)
-    }
-
     /// The one to whom he turns his eyes now.
     private var sought: Point3? {
         guard let circle, let crowd else { return nil }
@@ -472,7 +538,7 @@ extension FreeGestures {
         let f = Vec2(sin(hero.heading), -cos(hero.heading)), ahead = Point3(x: hero.pos.x + f.x * 6, y: y + 1.45, z: hero.pos.z + f.z * 6)
         var h = CareHold(act == .teach ? .teach : act == .call ? .invite : .breakBread, weight: weight, gaze: gaze ?? ahead)
         if act == .teach { h.progress = age }
-        if act == .breakBread { (h.progress, h.give) = (loaf.progress, loaf.give) }
+        if act == .breakBread { (h.progress, h.give, h.fetch, h.near) = (loaf.progress, loaf.give, loaf.fetch, loaf.near) }
         return h
     }
 }

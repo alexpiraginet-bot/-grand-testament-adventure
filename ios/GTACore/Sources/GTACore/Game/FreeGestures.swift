@@ -34,7 +34,8 @@ public enum FreeGesture: String, CaseIterable, Sendable {
     var course: (into: Double, held: Double, out: Double) {
         switch self {
         case .pray: return (1.3, .infinity, 0.9)
-        case .teach, .breakBread: return (0.85, .infinity, 0.9)
+        case .teach: return (0.85, .infinity, 0.9)
+        case .breakBread: return (0.85, .infinity, 0.8)
         case .call: return (0.7, 1.9, 0.8)
         default: return (0.75, 2.9, 0.9)
         }
@@ -132,8 +133,8 @@ public final class FreeGestures {
     lazy var memory = recalled()
     /// What goes on among those who have come to him.
     var lesson = Lesson(), loaf = Loaf(), called: Int?, words: [Word] = [], gaze: Point3?, away = 0.0, ridden = 0.0
-    /// Where the camera goes round to, so that they are in the picture.
-    var view: Double?
+    /// Where the camera goes round to, so that they are in the picture, and how often it was looked at again.
+    var view: Double?, views = 0
 
     init(_ game: GameSimulation) {
         self.game = game
@@ -249,7 +250,7 @@ public final class FreeGestures {
     private func begin(_ g: FreeGesture) {
         dismiss()
         (act, age, isLeaving, turned, next) = (g, 0, false, 0, nil)
-        (hasAnswered, hasShown, looked, view) = (false, false, 0, nil)
+        (hasAnswered, hasShown, looked, view, views) = (false, false, 0, nil, 0)
         gather(g)
     }
 
@@ -328,6 +329,7 @@ public final class FreeGestures {
         guard let g = act else { return }
         let c = g.course
         if isLeaving {
+            if g == .breakBread, stow(dt, isNeeded: isNeeded) { return }
             weight -= dt / (isNeeded ? 0.35 : next == nil ? c.out : 0.6)
             guard weight <= 0 else { return }
             dismiss()
@@ -335,10 +337,10 @@ public final class FreeGestures {
             if let next { begin(next) }
             return
         }
-        if !isSeated, age == 0, turned < 1.3, let yaw = facing(g) {
+        if !isSeated, age == 0, turned < 1.7, let yaw = facing(g) {
             // He never blesses anybody over his shoulder.
             let off = turnBetween(game.hero.heading, yaw)
-            if abs(off) > 0.3, game.rest.isActive != true {
+            if abs(off) > (turned > 0 && g != .bless ? 0.05 : 0.3), game.rest.isActive != true {
                 turned += dt
                 game.hero.heading += clamp(off * 5, -2.9, 2.9) * dt
                 return
