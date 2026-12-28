@@ -194,6 +194,10 @@ final class FootPlacement {
         let middle: SoleVertex
         /// From where a recorded foot in the air goes to where it will stand, when he stops or goes round a corner, and how far it turns for it.
         fileprivate var steer = Triple(), steerTurn = 0.0
+        /// Where that is, from the point under the body.
+        fileprivate var lands: Triple?
+        /// What the real sole changed of the place of the ankle in the picture before, on the ground.
+        fileprivate var settled = Triple()
         /// How far this leg alone drew the hips down in the picture before.
         fileprivate var short = 0.0
         fileprivate var isStepping = false
@@ -268,6 +272,13 @@ final class FootPlacement {
     private let rise: Double
     private var saved: KeptTurns
     private(set) var grade = 0.0
+    /// How fast the hips go down to where the legs let them be, and what they still have to make good for since the ground under him was a step higher
+    /// or lower from one picture to the next.
+    private var sinking = 0.0, jolt = 0.0, jolting = 0.0
+    /// Whether the hips go softly: on foot in a recorded walk, and neither on a gangway nor carried.
+    private var bears = false
+    /// Metres that a leg which carries keeps until it is straight. With less of it a knee snaps, with more the hips lie lower than they were recorded.
+    private static let spare = 0.0075
     private var pace = 0.0, pelvis = 0.0, braking = 1.0, restart = 1.0, isActive = false
     private var origin = Triple(), yaw = Rotation3(), right = Triple.right, rear = Triple.back
     /// To the left, and whether he went on foot in the frame before.
@@ -373,6 +384,52 @@ final class FootPlacement {
             offset = min(offset, own)
         }
         return offset
+    }
+
+    /// How far the hips may be above where they are for a leg that is shorter than it could be by `slack`. Before the real sole has been put down (`settled`) the
+    /// few millimetres count by which it moved the ankle in the picture before.
+    private func need(_ leg: Leg, _ slack: Double, settled: Triple = Triple()) -> Double {
+        let hip = leg.hip.world.position, g = leg.goal + settled, whole = leg.thigh + leg.shin - slack, dx = hip.x - g.x, dz = hip.z - g.z
+        return g.y + max(0, whole * whole - dx * dx - dz * dz).squareRoot() - hip.y
+    }
+
+    /// The same for one in the air at the moment when it comes down: the place is known by then, and also how high the hips will be.
+    private func due(_ leg: Leg, _ l: RecordedGait.Landing, _ slack: Double) -> Double {
+        let hip = leg.hip.world.position, whole = leg.thigh + leg.shin - slack, on = way * (went * l.time)
+        let foot = leg.lands ?? way * l.ahead - Triple(-way.z, 0, way.x) * l.left, there = origin + on + foot, away = hip - origin + way * l.gain - foot
+        let floor = height(there.x, there.z, origin.y, 0.41)
+        // On a slope the ground takes him along. A tread that he is about to step on does not.
+        let here = height(origin.x, origin.z, origin.y, 0.41), half = height(origin.x + on.x / 2, origin.z + on.z / 2, here, 0.41), then = height(origin.x + on.x, origin.z + on.z, here, 0.41)
+        let slope = abs(half - (here + then) / 2) < 0.006 ? then - here : 0
+        return floor - slope + 0.103 + max(0, whole * whole - away.x * away.x - away.z * away.z).squareRoot() - (hip.y + l.rise)
+    }
+
+    /// The hips of a recorded walk are where the recording has them, a little lower where his own legs do not reach that far. They go there softly: a leg in the
+    /// air asks for its room in time before it lands, not for where it is just now, and one on the ground has a few millimetres left until it is straight.
+    private func bear(_ gait: RecordedGait, _ dt: Double, up: Double, soft: Double, hard: Double, isWalking: Bool, required: Double) {
+        var goal = isWalking ? up : required, most = Double.infinity
+        for leg in legs {
+            if leg.isStance {
+                if isWalking { goal = min(goal, need(leg, soft, settled: leg.settled)) }
+                most = min(most, need(leg, hard, settled: leg.settled))
+            } else if isWalking, let l = gait.landing(isLeft: leg.isLeft), l.time < 0.22 {
+                goal = min(goal, due(leg, l, min(soft, 0.0115)))
+            }
+        }
+        let low = -0.16 - max(0, jolt), was = pelvis
+        Self.settle(&pelvis, &sinking, to: clamp(goal, low, up), 20, dt)
+        // The end of a leg that carries is the end. The hips keep a part of the speed that it gave them, or they would stop as hard as they went.
+        if pelvis > max(low, most) {
+            pelvis = max(low, most)
+            if dt > 0 { sinking = min(sinking, max(-0.5, (pelvis - was) / dt)) }
+        }
+    }
+
+    /// Towards `goal` without a jolt and without going past it, the same at any number of pictures a second.
+    private static func settle(_ x: inout Double, _ v: inout Double, to goal: Double, _ y: Double, _ dt: Double) {
+        let off = x - goal, c = (v + y * off) * dt, fade = exp(-y * dt)
+        (x, v) = (goal + (off + c) * fade, (v - y * c) * fade)
+        if abs(x - goal) < 1e-6, abs(v) < 1e-5 { (x, v) = (goal, 0) }
     }
 
     /// A stop in two short steps. Both feet at once would drag the one that carries.
@@ -517,6 +574,12 @@ final class FootPlacement {
                 leg.plant = origin + flat + leg.away + leg.steer
                 leg.plantTurn = angle + step.turn + leg.awayTurn + leg.steerTurn
                 (leg.steer, leg.steerTurn) = (Triple(), 0)
+                // Where the leg does not reach from hips that go on as they do he puts it down a little shorter, and does not drop to it.
+                if hasStood, !halts, lands == nil {
+                    let hip = leg.hip.world.position, back = Rotation3(yaw: leg.plantTurn).turning(.back) * step.roll, away = leg.plant + back - hip, long = leg.thigh + leg.shin - Self.spare
+                    let high = hip.y + pelvis + sinking * dt - origin.y - 0.103, side = away - way * away.dot(way), room = max(0, long * long - high * high - side.x * side.x - side.z * side.z).squareRoot()
+                    leg.plant -= way * clamp(away.dot(way) - room, 0, 0.05)
+                }
                 leg.isLocked = true
             }
             // Round a corner the heel that comes up takes the foot round over its ball, or it would stay behind across his way: with
@@ -554,13 +617,16 @@ final class FootPlacement {
             leg.awayTurn *= rest
             leg.given = max(leg.given, share)
             var there = flat, round = 0.0
+            leg.lands = nil
             if let lands {
                 // Who turns on his place puts it down where it belongs when he faces there.
                 there = Rotation3(yaw: lands).turning(right * leg.base.x + rear * leg.base.z)
                 round = lands - step.turn
+                leg.lands = there
             } else if halts {
                 // Whoever stops puts each foot down where he is going to stand, a little ahead as long as he still moves.
                 there = right * leg.base.x + rear * leg.base.z + way * min(0.3, went * went / 7.4 + 0.02)
+                leg.lands = there
             } else if run < 0.5 {
                 // Whoever goes round a corner puts it down where he will be over it, and not on the way that he is about to leave.
                 let bend = min(5.6 / max(went, 0.8), 4.5) * (0.22 + 0.35 * (1 - leg.swing)), ahead = clamp(course, -bend, bend)
@@ -684,6 +750,7 @@ final class FootPlacement {
         isActive = true
         rig.root.refresh()
         let isWalking = speed > 0.06 || settles, before = (origin, angle)
+        bears = gait != nil && boarding == nil && !isCarried
         origin = rig.root.world.position
         yaw = rig.root.world.turn
         right = yaw.turning(.right)
@@ -695,6 +762,12 @@ final class FootPlacement {
             var moved = origin - before.0
             moved.y = 0
             went = moved.length / dt
+            // A kerb lifts the point under him at once, and on the steps of a house it goes over one steep slope after the other. His hips take the way in the
+            // middle, that of the ground ahead of and behind him, and are where they belong again within a quarter of a second.
+            let step = origin.y - before.0.y, apart = step - grade * moved.dot(rear)
+            if hasStood, !isCarried, !isOverStone, abs(apart) > 0.001 + 0.2 * moved.length, abs(step) < 0.3 { jolt -= apart }
+            Self.settle(&jolt, &jolting, to: 0, 10, dt)
+            if jolt != 0 { sink(jolt) }
             spin.approach(hasStood && went < 9 ? clamp(turnBetween(before.1, angle) / dt, -6, 6) : 0, 14, dt)
             // He steps along his real way as soon as it is one.
             let real = went > 0.1 && went < 9 ? turnBetween(angle, atan2(-moved.x, -moved.z)) * smoothstep(went, 0.1, 0.5) : 0
@@ -716,7 +789,13 @@ final class FootPlacement {
                 if step.phase < leg.phase || !isWalking { leg.lowest = nil; leg.drift = Triple() }
                 leg.retain = 1 - ease((isWalking ? leg.swing : step.swing) / 0.16)
                 leg.phase = step.phase
+                let floor = leg.floor, stood = leg.isStance && leg.isLocked
                 aim(leg, boarding, tread, facing: Rotation3(yaw: leg.spotTurn))
+                // The foot that alone carries him stays on the edge it stands on. When the ankle goes over it the ground below is a whole step lower.
+                if bears, isWalking, stood, leg.isStance, floor - leg.floor > 0.03, !legs[1 - i].isStance {
+                    leg.goal.y += floor - leg.floor
+                    leg.floor = floor
+                }
                 leg.pole = yaw.turning(isWalking ? step.knee : Triple(leg.sign * 0.16, 0, -1))
                 continue
             }
@@ -742,11 +821,15 @@ final class FootPlacement {
         let up = rise * (1 - tread) * (gait == nil ? 1 : 1 - weight), slack = isRecorded && isWalking ? mix(0.004, 0.0105, weight * (1 - run)) : rise > 0 ? 0.0012 + 0.0022 * weight : 0.004
         let flex = gait != nil ? up : up - (0.023 * (1 - run) + 0.12 * abs(grade)) * weight * ease((pace - 0.55) / 1.7)
         let required = clamp(requiredOffset(run, most: up, slack: slack, tells: true), -0.16, up)
-        pelvis.approach(min(required, flex), 13, dt)
-        pelvis = min(required, pelvis)
+        let hard = mix(rise > 0 ? 0.0012 : 0.004, Self.spare, weight)
+        if bears, let gait { bear(gait, dt, up: up, soft: slack + 0.013 * run, hard: hard, isWalking: isWalking, required: min(required, flex)) } else {
+            pelvis.approach(min(required, flex), 13, dt)
+            pelvis = min(required, pelvis)
+            sinking = 0
+        }
         sink(pelvis)
         for leg in legs { plant(leg, gait == nil ? run : 1) }
-        let extra = clamp(requiredOffset(run, slack: slack), min(0, -0.16 - pelvis), 0)
+        let extra = clamp(bears ? legs.reduce(0) { $1.isStance ? min($0, need($1, hard)) : $0 } : requiredOffset(run, slack: slack), min(0, -0.16 - max(0, jolt) - pelvis), 0)
         if extra < -0.0001 { pelvis += extra; sink(extra) }
         for leg in legs {
             if gait != nil, isWalking, !leg.isStance {
@@ -790,6 +873,13 @@ final class FootPlacement {
             leg.isStance = false
             high = min(high, leg.push)
         }
+        // The foot behind him leaves when its leg is stretched, and does not draw the hips down to it. Whoever walks has his other one down by then.
+        let other = leg === legs[0] ? legs[1] : legs[0]
+        if bears, leg.isStance, run >= 0.5 || other.isStance, behind > 0.2, (ankle(high) + leg.settled).distance(to: hip + Triple(0, pelvis, 0)) > leg.thigh + leg.shin - Self.spare + 0.001 {
+            leg.isReleased = true
+            leg.early = leg.phase
+            leg.isStance = false
+        }
         // Off the ground nothing pushes any more.
         if run < 0.5, !leg.isStance { high = min(high, leg.push + 4 * dt) }
         leg.push = max(high * share * smoothstep(behind, 0.1, 0.2) * hold, leg.isStance ? min(0.18, max(0, 0.5 + pitch)) * leg.twist : leg.push * leg.gives)
@@ -817,6 +907,8 @@ final class FootPlacement {
     /// First solution, then what the real sole says about it: its gap to the ground, and how far its lowest point has slid.
     private func plant(_ leg: Leg, _ held: Double) {
         leg.solve()
+        let aimed = leg.goal
+        leg.settled = Triple()
         let isHeld = leg.isStance && leg.isLocked && held > 0.001 && !leg.isRough
         if isHeld, let v = leg.lowest {
             var drift = leg.anchor - (isRecorded ? leg.grip(v) : v.place)
@@ -830,6 +922,11 @@ final class FootPlacement {
         if leg.retain != 0 && held != 0 && !leg.isRough {
             let dx = leg.drift.x * leg.retain * held, dz = leg.drift.z * leg.retain * held
             leg.goal += Triple(dx, dx * leg.gx + dz * leg.gz, dz)
+        }
+        if bears, leg.isStance {
+            leg.settled = leg.goal - aimed
+            // At an edge the lowest point of the sole changes from the heel to the toes and back, by a whole step.
+            if leg.isRough { leg.settled = Triple(0, clamp(leg.settled.y, -0.03, 0.03), 0) }
         }
     }
 }

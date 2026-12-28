@@ -3908,4 +3908,81 @@ Nada foi assinado nem enviado à Apple.
 
 **Conferido aqui:** 28 testes das classes tocadas, tipos do app, 26 lugares do orçamento de triângulos e 15 lugares sem imagem preta nem ponto sem número (dois deles na segunda tentativa: um arquivo não abriu com o disco ocupado). A suíte inteira fica com o Mac do GitHub. **Fica à vista:** de muito perto e de frente, a manga dele mostra uma emenda de pano no peito. O resto da frente da luz (desfoque, ar próximo) está sendo juntado em ramo separado. Nada foi assinado nem enviado à Apple.
 
+## 28/12/2026, 10h20 · iPhone em Swift: o quadril não despenca mais quando o pé pousa (Claude, ramo `claude/ios-movimento`)
+
+**A falha.** A sessão do Unreal mediu: correndo, o quadril dele caía até 5 cm de uma imagem para a outra no instante em que o pé tocava o chão. Medi antes de mexer e era assim mesmo, em todos os cinco corpos:
+até 6 cm na corrida e 12 cm ao descer uma guia. A corrida gravada que ele segue nunca faz isso.
+
+**A causa.** A perna que ainda estava no ar só pedia espaço ao quadril nas duas ou três últimas imagens antes de pousar, e recebia tudo de uma vez. A linha apontada pelo Unreal era o lugar onde isso acontecia, mas havia mais
+cinco motivos por baixo: o pé pousava até 6 cm além do que a perna dele alcança, porque o corredor gravado usa tênis e tem o tornozelo mais alto; a perna de trás, já esticada, puxava o quadril para si; guia e degrau
+levantavam o corpo inteiro numa imagem só; a emenda entre duas gravações não entrava na conta; e a sola real corrigia o tornozelo tarde demais.
+
+**O que mudou**
+
+- A gravação já sabe onde e quando o pé vai pousar. O quadril começa a descer até 0,22 s antes e chega macio.
+- O passo da corrida termina onde a perna dele alcança. Se ainda faltar, ele pousa até 5 cm mais curto em vez de cair até o pé.
+- A perna de trás solta o chão quando está esticada.
+- Guia e degrau são absorvidos em cerca de um quarto de segundo.
+- O pé que sozinho carrega o corpo fica na borda em que pisou, mesmo quando o calcanhar já passou dela.
+
+**Medidas antes e depois** (Jesus; maior descida entre duas imagens, e maior mudança de velocidade do quadril, a 60 imagens por segundo)
+
+| | antes | depois |
+|---|---|---|
+| anda | 0,9 cm · 0,80 m/s | 0,5 cm · 0,15 m/s |
+| corre a 3,1 m/s | 3,6 cm · 1,91 | 1,4 cm · 0,23 |
+| corre a 4,6 m/s | 4,9 cm · 2,62 | 1,6 cm · 0,38 |
+| parte correndo | 2,0 cm · 1,12 | 1,0 cm · 0,14 |
+| para de correr | 2,8 cm · 1,66 | 2,3 cm · 0,46 |
+| meia-volta correndo | 6,0 cm · 3,30 | 1,2 cm · 0,22 |
+| desce 12% correndo | 8,7 cm · 4,17 | 2,4 cm · 0,36 |
+| desce a escada de casa andando | 9,1 cm · 5,40 | 2,4 cm · 0,63 |
+| guias de 12 cm andando | 12,2 cm · 7,26 | 2,1 cm · 0,74 |
+
+A corrida gravada, tocada na velocidade dele, tem 1,6 cm e 0,34 m/s. Também medi a 30 e a 120 imagens por segundo, e os quatro discípulos.
+
+**Conferência**
+
+- Filme de lado, a 60 imagens por segundo, antes e depois, e uma folha ao lado do filme do Alex. Medido no próprio filme, pelo peito dele: na corrida a maior queda foi de 4,9 para 2,1 cm; no andar a maior mudança foi
+  de 0,90 para 0,27 cm. No filme do Alex os pescadores correm de frente para a câmera, então ali só dá para comparar o ritmo e o sobe e desce.
+- `HeroHipsTests` é novo e tem cinco testes, com os limites tirados das gravações. No código de antes, os cinco reprovam.
+- As solas no plano não pagaram por isso: o escorregão de um pé no chão mudou no máximo 1,5 mm. A túnica na corrida ficou igual. O custo de cálculo também.
+- Suíte inteira: 876 testes passam e 1 reprova, o mesmo que já reprovava antes (ver Limites). Os filmes foram feitos antes do último ajuste, o do pé na borda, que só age em guia e degrau.
+
+**Tentativas desfeitas**
+
+- Deixar só 4 mm de folga na perna que carrega: o joelho estalava (4,70, limite 4,5). Ficaram 7,5 mm.
+- Usar o caminho novo também com ele parado e carregado: num salto de muro a perna aparecia 8 cm² pela saia. Quem é carregado, sobe em barco ou nada continua como antes.
+- Soltar mais cedo o pé que passa da borda: não ajudou ninguém e piorou o Jesus.
+- Na limpeza do código de medição eu contei duas vezes a correção da sola. 39 reprovações mostraram o erro antes de qualquer registro; depois do conserto as 104 corridas deram os mesmos números.
+
+**Limites**
+
+- Correndo numa guia, a 120 imagens por segundo, ainda há uma queda de 2,7 cm numa imagem (eram 12). O Simão tem uma de 2,3 cm andando (eram 11).
+- Descer a escada de casa correndo continua duro: 7 cm por imagem a 60 por segundo, quase tudo do próprio chão, que ali desce a 4 m/s. A mudança brusca caiu de 3,3 para 1,0 m/s.
+- Subindo a escada de casa, uma sola chega a ficar 15 mm acima do degrau (eram 10), e numa guia a do Simão 13 mm (eram 6). Correndo ladeira abaixo, o quadril vai de 1 a 2 cm mais baixo.
+- Continua reprovado `ClothGirthTests` (1,1302 para um limite de 1,13, numa roupa da oficina). Reprova igual na `b6f3773`, sem esta mudança.
+- Nada disso foi visto num iPhone.
+
 Horas e tokens: **sem medição**.
+
+## 28/12/2026, 10h45 · iPhone em Swift: a versão `1303234` está no TestFlight, e a planta para Unreal está no repositório (Claude, ramo `claude/ios-missoes`)
+
+**TestFlight.** Depois que Alex entrou na conta da Apple no Mac e deu a ordem de enviar, a sessão do Mac assinou e enviou a
+versão `1303234`. Número da compilação: 20261228.806. O envio terminou às 10h30 ("Upload succeeded"), e a Apple acabou de
+processar antes das 10h40. O grupo interno de testadores foi criado a pedido de Alex, com ele como único tester.
+
+- A informação vem do Mac. Neste PC a página da Apple pede login, e eu não a vi.
+- Nada foi enviado à revisão da loja, e a ficha da loja continua vazia.
+- O jogo ainda não rodou num iPhone físico. Quadros por segundo, calor, memória e bateria seguem **sem medição**.
+- O que ficou de fora desta versão: o rosto sereno, o quadril firme na corrida, a luz junta, os gestos novos e o tecido novo.
+
+**Planta para Unreal.** Alex pediu a planta num repositório público, bem organizada e com imagens. Ela entrou no repositório do
+jogo, no ramo `claude/blueprint-unreal` (`d44f1e7`, `6a7dcd3`, `6926fd0`), com o PR nº 21 em rascunho para a `main`.
+
+- São a página de entrada, sete partes, 14 fotografias, 20 pranchas e 23 tabelas com exemplos.
+- Todas as fotografias foram refeitas com o programa sem a mancha laranja. A da sinagoga levou seis enquadramentos: nos
+  primeiros, uma coluna tapava a cena.
+- Conferi no GitHub a página de entrada (18 imagens) e a planta geral (4): nenhuma quebrada, e o diagrama aparece.
+- Ficou de fora o anexo com a lista de mudanças de cada arquivo, que só serve à sessão que constrói no Unreal.
+- Comecei um repositório novo por engano. Alex corrigiu: já existe o do jogo.

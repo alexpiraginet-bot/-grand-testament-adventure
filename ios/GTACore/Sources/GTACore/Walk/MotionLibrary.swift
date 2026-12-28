@@ -141,6 +141,13 @@ public struct MotionLibrary: Sendable {
     }
     static func scaled(_ f: Feature) -> Feature { Feature(body: f.body * bodyScale, way: f.way * wayScale) }
 
+    /// Only the place of the hips, of the left ankle or of the right one, 0 to 2.
+    func place(_ at: Double, _ p: Piece, _ j: Int, mirrored: Bool) -> SIMD3<Double> {
+        let x = clamp(at, Double(p.start), Double(p.start + p.count - 1)), i = min(p.start + p.count - 2, Int(x)), k = x - Double(i)
+        let n = mirrored && j > 0 ? 3 - j : j, v = place(i, n) * (1 - k) + place(i + 1, n) * k
+        return mirrored ? v * SIMD3(-1.0, 1, 1) : v
+    }
+
     /// The body between two frames, into a pose that is there already.
     func sample(_ at: Double, _ p: Piece, mirrored: Bool, into pose: inout WalkPose) {
         let x = clamp(at, Double(p.start), Double(p.start + p.count - 1)), i = min(p.start + p.count - 2, Int(x)), k = x - Double(i), low = 1 / 32767.0

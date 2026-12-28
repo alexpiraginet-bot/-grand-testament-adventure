@@ -405,7 +405,9 @@ final class RecordedGait {
         if s.isDown { pitch = min(pitch * smoothstep(abs(pitch), 0.01, 0.13), toesUp[i]) }
         s.pitch = pitch
         // Where the leg ahead of him ends: he puts the foot down there and does not sink after it.
-        let hip = fit.hip(i, of: shown.body), high = hip.y - ankle.y - 0.010, long = 0.987 * fit.leg, room = hip.z + max(0.05, long * long - high * high).squareRoot()
+        // The ankle of a runner is a few centimetres higher in the recording when he comes down, in his shoes: this one would land too far ahead and drop.
+        let hip = fit.hip(i, of: shown.body), high = mix(ankle.y, landed(max(0, pitch)), run * (s.isDown ? 1 : smoothstep(s.swing, 0.5, 1)))
+        let room = hip.z + room(hip.y - high, ankle.x - hip.x)
         let far = 0.5 * (ankle.z + room - ((ankle.z - room) * (ankle.z - room) + 0.0002).squareRoot())
         s.side = -ankle.x
         s.roll = heelRoll(pitch)
@@ -425,6 +427,25 @@ final class RecordedGait {
         let knee = Rotation3(part: shown.body.turns[foot - 2]).turning(.back)
         s.knee = Triple(-knee.x, 0, -knee.z).unit
         return s
+    }
+
+    /// The height of his ankle when the foot has come down, and how far ahead his leg reaches from hips that are so high above it. They may give by a little:
+    /// 1 cm in the walk and 2.5 in the run, where the recorded ones sink as fast as that anyway.
+    private func landed(_ pitch: Double) -> Double { fit.ankle + 0.05 * pitch }
+    private func room(_ high: Double, _ side: Double) -> Double {
+        let long = 0.987 * fit.leg, h = high - mix(0.010, 0.025, run)
+        return max(0.05, long * long - h * h - run * side * side).squareRoot()
+    }
+
+    /// For a foot in the air: the seconds until it comes down, how far his hips rise and go ahead of him until then, and how far ahead of him and to his
+    /// left its ankle is by then.
+    typealias Landing = (time: Double, rise: Double, gain: Double, ahead: Double, left: Double)
+    func landing(isLeft: Bool) -> Landing? {
+        let i = isLeft ? 0 : 1
+        guard let l = walk.landing(i) else { return nil }
+        let hip = fit.hip(i, of: shown.body), rest = seam.left(in: l.time, foot: i), hips = l.hips * fit.leg + rest.pelvis - seam.pelvisNow
+        let ankle = SIMD3(l.ankle.x * fit.leg, 0, l.ankle.z * fit.leg * walk.reach) + rest.foot, room = room(hip.y + hips.y - landed(0), ankle.x - hip.x)
+        return (l.time, hips.y, hips.z, min(ankle.z, hip.z + hips.z + room), ankle.x)
     }
 
     /// The parts from the collar bones to the hands.

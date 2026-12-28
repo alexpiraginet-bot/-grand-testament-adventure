@@ -42,6 +42,17 @@ struct Seam {
         for i in 0..<2 { feet[i] = Settling(shown.feet[i] - plain.feet[i], (shown.feet[i] - last.feet[i]) / seconds - (soon.feet[i] - plain.feet[i]) / step * rate) }
     }
 
+    /// What will be left of the pelvis and of an ankle in `t` seconds.
+    func left(in t: Double, foot i: Int) -> (pelvis: Triple, foot: Triple) {
+        var (p, f) = (pelvis, feet[i])
+        p.fade(t)
+        f.fade(t, half: Self.soon)
+        return (p.off, f.off)
+    }
+    var pelvisNow: Triple { pelvis.off }
+    /// The ankles settle sooner than the body.
+    private static let soon = 0.09
+
     /// The next moment, with what is left.
     mutating func cover(_ m: inout WalkMoment, _ dt: Double) {
         for i in turns.indices {
@@ -50,7 +61,7 @@ struct Seam {
         }
         pelvis.fade(dt)
         m.body.pelvis += pelvis.off
-        for i in 0..<2 { feet[i].fade(dt, half: 0.09); m.feet[i] += feet[i].off }
+        for i in 0..<2 { feet[i].fade(dt, half: Self.soon); m.feet[i] += feet[i].off }
     }
 }
 
