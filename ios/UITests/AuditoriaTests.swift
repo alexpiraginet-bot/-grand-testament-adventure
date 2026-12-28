@@ -21,12 +21,20 @@ final class AuditoriaTests: XCTestCase {
     /// Writes down what the audit finds and goes on, so that one run shows everything.
     @MainActor private func audit(_ app: XCUIApplication, _ page: String, _ kinds: XCUIAccessibilityAuditType) throws {
         var count = 0
+        // The page stands still, so that one picture serves all its words.
+        let picture = kinds.contains(.contrast) ? Picture(app.screenshot()) : nil
         try app.performAccessibilityAudit(for: kinds) { issue in
             let e = issue.element, f = e?.frame ?? .zero
             // The world behind the buttons is a picture that moves.
             if e?.identifier == "mundo" { return true }
+            // On 27/12/2026 the audit complained of words of 15 to 1. What counts is what the eye gets, so it is measured in the picture.
+            var seen = ""
+            if issue.auditType == .contrast, e != nil, let ratio = picture?.contrast(in: f) {
+                if ratio >= 4.5 { return true }
+                seen = String(format: " %.1f:1", ratio)
+            }
             count += 1
-            self.found.append("AUDITORIA | \(page) | \(issue.compactDescription) | \(e?.identifier ?? "-") | \(e?.label.prefix(60) ?? "-") | \(Int(f.minX)),\(Int(f.minY)) \(Int(f.width))x\(Int(f.height))")
+            self.found.append("AUDITORIA | \(page) | \(issue.compactDescription)\(seen) | \(e?.identifier ?? "-") | \(e?.label.prefix(60) ?? "-") | \(Int(f.minX)),\(Int(f.minY)) \(Int(f.width))x\(Int(f.height))")
             return true
         }
         // Two buttons on top of each other, or one that leaves the screen.
@@ -132,5 +140,48 @@ final class AuditoriaTests: XCTestCase {
         let picture = XCTAttachment(screenshot: app.screenshot())
         (picture.name, picture.lifetime) = ("jogador-no-fim", .keepAlways)
         add(picture)
+    }
+}
+
+/// The colours that are really on the screen.
+private struct Picture {
+    private let bytes: [UInt8], width: Int, height: Int
+    /// Points to pixels.
+    private static let scale = 2.0
+
+    init?(_ shot: XCUIScreenshot) {
+        let image = shot.image, format = UIGraphicsImageRendererFormat()
+        format.scale = Self.scale
+        // Drawn once more, because the picture of a phone on its side comes turned.
+        guard let upright = UIGraphicsImageRenderer(size: image.size, format: format).image(actions: { _ in image.draw(at: .zero) }).cgImage else { return nil }
+        (width, height) = (upright.width, upright.height)
+        var data = [UInt8](repeating: 0, count: width * height * 4)
+        let (w, h) = (width, height)
+        let isDrawn = data.withUnsafeMutableBytes { p in
+            guard let c = CGContext(data: p.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            c.draw(upright, in: CGRect(x: 0, y: 0, width: w, height: h))
+            return true
+        }
+        guard isDrawn else { return nil }
+        bytes = data
+    }
+
+    /// Between the most frequent colour, the ground, and the one that stands out most from it, the heart of the letters. Nothing for an empty box.
+    func contrast(in box: CGRect) -> Double? {
+        let x = max(0, Int(box.minX * Self.scale))..<max(0, min(width, Int(box.maxX * Self.scale))), y = max(0, Int(box.minY * Self.scale))..<max(0, min(height, Int(box.maxY * Self.scale)))
+        guard x.count > 4, y.count > 4 else { return nil }
+        var often: [Int: Int] = [:]
+        for j in y { for i in x { let k = (j * width + i) * 4; often[Int(bytes[k] >> 3) << 10 | Int(bytes[k + 1] >> 3) << 5 | Int(bytes[k + 2] >> 3), default: 0] += 1 } }
+        guard let ground = often.max(by: { $0.value < $1.value })?.key else { return nil }
+        let least = max(4, x.count * y.count / 500), g = Self.light(ground)
+        return often.filter { $0.value >= least }.map { (max(Self.light($0.key), g) + 0.05) / (min(Self.light($0.key), g) + 0.05) }.max()
+    }
+
+    private static func light(_ key: Int) -> Double {
+        zip([10, 5, 0], [0.2126, 0.7152, 0.0722]).reduce(0) { sum, part in
+            let v = Double((key >> part.0 & 31) << 3 | 4) / 255
+            return sum + part.1 * (v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4))
+        }
     }
 }

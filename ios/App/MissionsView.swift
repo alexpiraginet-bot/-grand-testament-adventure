@@ -4,6 +4,8 @@ import SwiftUI
 /// Every passage that can be played, in the order of the Gospel. All of them are open from the first day.
 struct MissionsPage: View {
     let model: GameModel
+    /// In the largest letters what stood side by side stands in a column: a title of its own width was cut into syllables.
+    @Environment(\.dynamicTypeSize) private var letters
 
     var body: some View {
         let list = model.missions, lived = list.filter(\.isLived).count
@@ -25,7 +27,7 @@ struct MissionsPage: View {
             Text("AGORA").font(.caption2.weight(.bold)).kerning(0.8).foregroundStyle(Theme.onAction)
             Text(m.title).font(.system(.title3, design: .serif).weight(.semibold)).foregroundStyle(.white)
             Text(model.journal.objective).font(.callout).foregroundStyle(Theme.onAction)
-            HStack(spacing: 10) {
+            row {
                 Button("Continuar", action: model.closeMenu).buttonStyle(SecondaryButton()).accessibilityIdentifier("continuar-missao")
                 Button("Deixar para depois", action: model.leaveMission).buttonStyle(SecondaryButton()).accessibilityIdentifier("deixar-missao")
             }
@@ -35,20 +37,37 @@ struct MissionsPage: View {
         .background(Theme.action, in: RoundedRectangle(cornerRadius: 16))
     }
 
+    @ViewBuilder private func row<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        if letters.isAccessibilitySize { VStack(spacing: 10) { content() } } else { HStack(spacing: 10) { content() } }
+    }
+
+    private func names(_ m: MissionCard) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(m.title).font(.system(.headline, design: .serif)).foregroundStyle(Theme.ink)
+            Text("\(m.place) · \(m.reference)").font(.caption).foregroundStyle(Theme.muted)
+        }
+    }
+
+    @ViewBuilder private func state(_ m: MissionCard) -> some View {
+        if m.isLived { Text("Vivida").font(.caption.weight(.bold)).foregroundStyle(Theme.accent) }
+        else if m.isOpen { Text("\(m.step) de \(m.steps)").font(.caption.weight(.bold)).monospacedDigit().foregroundStyle(Theme.action) }
+    }
+
     private func card(_ m: MissionCard) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Image(systemName: m.isLived ? "checkmark.circle.fill" : "circle").foregroundStyle(m.isLived ? Theme.accent : Theme.line).accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(m.title).font(.system(.headline, design: .serif)).foregroundStyle(Theme.ink)
-                    Text("\(m.place) · \(m.reference)").font(.caption).foregroundStyle(Theme.muted)
+            if letters.isAccessibilitySize {
+                names(m)
+                state(m)
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Image(systemName: m.isLived ? "checkmark.circle.fill" : "circle").foregroundStyle(m.isLived ? Theme.accent : Theme.line).accessibilityHidden(true)
+                    names(m)
+                    Spacer(minLength: 0)
+                    state(m)
                 }
-                Spacer(minLength: 0)
-                if m.isLived { Text("Vivida").font(.caption.weight(.bold)).foregroundStyle(Theme.accent) }
-                else if m.isOpen { Text("\(m.step) de \(m.steps)").font(.caption.weight(.bold)).monospacedDigit().foregroundStyle(Theme.action) }
             }
             Text(m.summary).font(.callout).foregroundStyle(Theme.secondary)
-            HStack(spacing: 10) {
+            row {
                 if m.isOpen { Button("Continuar") { model.play(m, resumes: true) }.buttonStyle(PrimaryButton()).accessibilityIdentifier("continuar-\(m.id)") }
                 let again = m.isLived ? "Viver de novo" : m.isOpen ? "Do começo" : "Jogar"
                 if m.isLived || m.isOpen { Button(again) { model.play(m, resumes: false) }.buttonStyle(SecondaryButton()).accessibilityIdentifier("jogar-\(m.id)") }

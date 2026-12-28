@@ -796,7 +796,7 @@ final class ClothSheet {
 
     /// Nodes and middles of threads stay outside the body and slide on it with friction. Skirt: legs and hips; mantle: the arms too.
     private func touch() {
-        let (x, push, more, calm, light, mi, mj, qx, qy, qz) = (self.x, self.push, self.more, self.calm, self.light, self.mi, self.mj, self.qx, self.qy, self.qz), (nodes, skirt, middles) = (self.nodes, self.skirt, self.middles)
+        let (x, push, more, light, mi, mj, qx, qy, qz) = (self.x, self.push, self.more, self.light, self.mi, self.mj, self.qx, self.qy, self.qz), (nodes, skirt, middles) = (self.nodes, self.skirt, self.middles)
         var i = 0
         while i < 3 * nodes { more[i] = 0; i += 1 }
         i = 0

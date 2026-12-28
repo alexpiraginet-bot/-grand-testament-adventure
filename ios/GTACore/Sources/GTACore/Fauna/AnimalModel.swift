@@ -160,6 +160,8 @@ public final class AnimalModel {
     /// The same vertex as the hero. The images are WebP.
     public let vertices: [SkinnedVertex]
     public let indices: [UInt32]
+    /// The same vertices, for the shadow only. The files are about one metre tall, whatever the animal: these cells are one to three centimetres of it.
+    public private(set) lazy var shadowIndices = ShadowMesh.indices(vertices, indices, cell: kind == .donkey ? 0.02 : 0.03)
     public let baseColor, normalMap, roughness: Data
     public var jointCount: Int { joints.count }
     let rig: AnimalRig
