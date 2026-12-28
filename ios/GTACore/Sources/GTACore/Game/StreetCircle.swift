@@ -445,7 +445,7 @@ final class StreetCircle {
         let r = g.r, at = freed(r.pos), way = Vec2(sin(hero.heading), -cos(hero.heading)), x = r.pos.x - hero.pos.x, z = r.pos.z - hero.pos.z, along = x * way.x + z * way.z
         let off = z * way.x - x * way.z
         g.isAhead = false
-        if along > 0.7, along < 5, hero.pace > 0.3 {
+        if along > 0.35, along < 5, hero.pace > 0.3 {
             for side in off < 0 ? [-1.0, 1] : [1.0, -1] {
                 let to = Vec2(hero.pos.x - way.z * Self.apart * side + way.x * (along + 0.7), hero.pos.z + way.x * Self.apart * side + way.z * (along + 0.7))
                 if isOpen(at, to) { (g.side, g.points, g.isAhead, g.goesRound, g.search, g.isShut) = (0, [to], true, false, nil, false); return }
