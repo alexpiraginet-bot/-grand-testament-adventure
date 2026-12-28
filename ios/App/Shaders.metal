@@ -2831,8 +2831,9 @@ static float litAir(float2 pixel, float2 uv, float z, constant Frame &f, depth2d
         sum += map.sample_compare(shadowSampler, float2(p.x * 0.5f + 0.5f, 0.5f - p.y * 0.5f), c, p.z - 0.0002f) * thick * s;
         all += thick * s;
     }
-    // Air that lies in the sun from end to end is the haze of `throughAir` already. Shafts need shade around them.
-    sum *= 1 - 0.7f * sum / max(all, 0.0001f);
+    // Air that lies in the sun from end to end is the haze of `throughAir` already: the first tenth of lit air shows most, and all of it hardly more. It never
+    // gets less with more sun, or a column of shade would shine in bright air.
+    sum /= 0.43f + 5.2f * sum / max(all, 0.0001f);
     // Dust throws the light mostly onwards, so against the sun it shows most.
     float far = length(way), back = 1.25f - dot(way, f.sun.xyz) / far;
     return sum * 2 / float(looks) * end * far * mix(1.0f, 0.75f / (back * sqrt(back)), 0.65f);
@@ -3058,6 +3059,10 @@ fragment float4 toneFragment(ScreenVaryings in [[stage_in]], constant float4 &le
     c = mix(c, tone * float3(0.86, 0.99, 1.24), grade.y * 0.52f * (1 - flame));
     float2 corner = in.uv - 0.5;
     c *= 1 - 0.2 * smoothstep(0.2, 0.9, dot(corner, corner) * 1.7);
+    // The black of a print is never empty: the darkest twentieth of the model film lies at 23 to 27 of 255. What is dark keeps its colour, and by the moon the night stays black.
+    tone = max(luminance(c), 0.0f);
+    float low = min(1.0f - grade.x, 0.46f), lift = (11.0f + 26.0f * low * low) * (1.0f - grade.y) / 255.0f;
+    c += lift * exp(-tone * 10.6f) * (max(c, 0.0f) + 0.03f) / (tone + 0.03f);
     if (grade.w > 0) c = throughCloud(c, in.uv, float(scene.get_width()) / float(scene.get_height()), grade.w);
     return float4(saturate(c) + (hash(in.position.xy) - 0.5) / 255, 1);
 }

@@ -27,9 +27,9 @@ struct FrameUniforms {
     static let halves: [Float] = [24, 110]
 
     /// How much of the sun a metre of air throws towards the eye at the ground, when the dust shows most.
-    static let dustiness: Float = 0.0045
+    static let dustiness: Float = 0.0031
     /// So much more a metre of the air of a room throws, whatever the hour: against its dark walls a shaft shows at noon too.
-    static let roomDust: Float = 4
+    static let roomDust: Float = 5.8
 
     /// The sun is half a degree wide. So the edge of a shadow is 0.93 cm wide for each metre from what casts it, half of that to each side of its middle.
     /// Four times as much made blots of the leaves of a palm and of an olive tree, and wiped out a rope and the strips of sun in a room.
