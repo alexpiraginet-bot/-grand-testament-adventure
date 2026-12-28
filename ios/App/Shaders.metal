@@ -115,7 +115,9 @@ static float nearLight(float3 world, float3 normal, float2 pixel, constant Frame
         float over = (p.z - map.sample(casterSampler, uv + o / side, 0, level(0))) * reach + dot(lean, o) - 0.03f - 0.1f * f.edge.w * steep;
         if (over > 0) { found += 1; far += over; }
     }
-    float wide = clamp(found > 0 ? far / found * f.edge.z : 0.0f, texel * 1.3f, f.edge.w), sum = 0;
+    // A pole or a rope fills little of the disc. A wide edge would wash its shadow off the ground.
+    float thin = mix(0.3f, 1.0f, smoothstep(0.08f, 0.42f, found / float(looks)));
+    float wide = clamp(found > 0 ? far / found * f.edge.z * thin : 0.0f, texel * 1.3f, f.edge.w), sum = 0;
     float z = p.z - (0.02f + 0.06f * wide * (1 + steep)) / reach;
     way = first;
     for (int i = 0; i < samples; i++, way = turned(way)) {
@@ -2740,7 +2742,7 @@ static float3 beforeCamera(float2 pixel, float2 size, constant float4 &lens, dep
 }
 
 /// So far the sun is looked for in the dust of the air, and so far off a shaft is half as strong, in metres.
-constant float airReach = 38, airFade = 8;
+constant float airReach = 38, airFade = 12;
 
 /// The sun in the dust of the air on the way to a place, in metres of lit air: between houses, under awnings and through an open door it draws shafts.
 /// Every square of four by four sets out at sixteen depths, which `gatherFragment` brings together.
@@ -2762,10 +2764,11 @@ static float litAir(float2 pixel, float2 uv, float z, constant Frame &f, depth2d
         float thick = exp(-max(at.y - f.dust.w, 0.0f) * 0.2f) * (0.5f + noise((at.xz + at.y * float2(0.6f, -0.4f)) * 0.55f - drift));
         // Beyond the farther map nobody knows what stands before the sun.
         if (c == 1) thick *= 1 - smoothstep(0.82f, 0.97f, max(abs(p.x), abs(p.y)));
+        // Under a roof no wind clears the air. Outside, what is close to the eye keeps its black: a veil over it would only wash it out.
+        float d = s * s * end;
+        thick *= f.roof.z > 0 && at.y < f.eaves.x && within(at.xz, f.roof, f) ? f.dust.y : mix(0.35f, 1.0f, smoothstep(2.0f, 10.0f, d));
         // Farther off the shafts run into each other and are only haze.
-        thick /= 1 + s * s * end * s * s * end / (airFade * airFade);
-        // Under a roof no wind clears the air.
-        if (f.roof.z > 0 && at.y < f.eaves.x && within(at.xz, f.roof, f)) thick *= f.dust.y;
+        thick /= 1 + d * d / (airFade * airFade);
         sum += map.sample_compare(shadowSampler, float2(p.x * 0.5f + 0.5f, 0.5f - p.y * 0.5f), c, p.z - 0.0002f) * thick * s;
         all += thick * s;
     }

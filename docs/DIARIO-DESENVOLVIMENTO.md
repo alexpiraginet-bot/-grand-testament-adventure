@@ -2577,3 +2577,48 @@ Custo: nenhum passe e nenhuma textura; vai junto no passe de tons. Ponto que nã
 - Quem passa muito perto dele também fica nítido, porque cai na mesma caixa.
 
 Horas e tokens: **sem medição**.
+
+## 28/12/2026, 06h50 · iPhone em Swift: último olhar nas doze técnicas juntas (Claude, ramo `claude/ios-luz`)
+
+Com tudo ligado ao mesmo tempo, duas coisas tinham passado do ponto. A poeira ao sol cobria também o que está perto da câmera, e os pretos da rua ficavam lavados. E a sombra fina dos postes e das cordas sumia do chão, porque a borda larga a dissolvia. Corrigi as duas. O resto ficou como estava.
+
+**Como olhei:** rua da feira, praia, toldos e quarto, perto do pôr do sol e às 9 h, mais a oliveira, a fresta entre casas e o campo com palmeiras, ao lado de três quadros do filme. Medi também os tons. O número é o brilho, de 0 a 255, abaixo do qual ficam os 5% mais escuros da imagem:
+
+| Lugar | antes do ramo | com as técnicas | agora |
+| --- | --- | --- | --- |
+| Rua, 17h12 | 10 | 26 | 18 |
+| Rua, 9 h | 8 | 16 | 13 |
+| Toldos, 17h12 | 12 | 23 | 18 |
+| Toldos, 9 h | 13 | 28 | 19 |
+| Praia, 17h12 | 17 | 24 | 20 |
+| Oliveira, 17h12 | 9 | 30 | 21 |
+| Campo com palmeiras, 17h12 | 13 | 36 | 27 |
+
+Nos três quadros do filme esse número fica entre 23 e 27. Na rua fiquei um pouco abaixo de propósito: ali o véu caía em cima dele e das pessoas da frente, e no filme a névoa só aparece no fundo da rua.
+
+**O que mudou** (`Shaders.metal`):
+
+- `litAir`: ao ar livre, a poeira até 2 m da câmera conta 35%, e chega ao valor inteiro aos 10 m. No fundo da rua ela dura um pouco mais. Dentro de casa quase nada mudou: no máximo 4 em 255.
+- `nearLight`: quando pouca coisa tapa o sol em volta do ponto, como um poste ou uma corda, a borda da sombra fica até 70% mais estreita. Toldo, casa e copa de árvore continuam com a borda larga.
+- Custo: nenhuma leitura a mais e nenhuma textura. No essencial nada muda.
+
+**Como verifiquei:**
+
+- Folhas, fora do Git: `gta-ramos/luz/folhas/ultimo-olhar.jpg` (antes e depois desta etapa) e `gta-ramos/luz/folhas/antes-e-agora.jpg` (o ramo inteiro, oito pares, fotos de 1080 de largura).
+- Essencial igual ponto a ponto ao de antes. O quarto às 9 h também quase não mudou: diferença média de 0,001 em 255.
+- Dezesseis quadros seguidos no alto, câmera parada. O tremor ficou em 0,08 nos toldos e 0,03 no quarto, como antes, e foi de 0,099 para 0,104 junto da oliveira.
+- Doze quadros andando na rua às 9 h: 6,20 antes do ramo, 5,89 agora. Ampliei quatro quadros seguidos e as sombras não formigam.
+
+**Tentativas rejeitadas:**
+
+- Poeira perto da câmera a 20%: a rua ficava mais escura que o filme, 15 contra 23 a 27.
+- Estreitar todas as bordas de sombra em 20%: os postes continuavam sem sombra. Voltei à largura de antes.
+
+**Limites:**
+
+- Nos toldos às 17h12 três sombras finas no chão continuam quase invisíveis. Acho que é porque o poste está longe delas com o sol baixo, mas não medi essa distância.
+- Contra o sol, junto da oliveira, a parede da direita ainda perde contraste.
+- No quarto às 9 h quase nenhuma das técnicas novas aparece: no quadro fotografado o sol não entra.
+- A comparação com o filme é de tons, com enquadramentos diferentes. O gosto final é do Alex, na tela do telefone.
+
+Horas e tokens: **sem medição**.
