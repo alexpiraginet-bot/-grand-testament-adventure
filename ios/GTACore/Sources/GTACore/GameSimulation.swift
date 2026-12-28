@@ -58,6 +58,7 @@ public struct Cafarnaum {
         for box in (solids?.bodies ?? []).map(Obstacle.init(baked:)) + (quay?.bodies ?? []) + ports.flatMap(\.bodies) { physics.addBody(box) }
         for box in (solids?.screens ?? []).map(Obstacle.init(baked:)) + dressing.screens { box.isCloth = true; physics.addScreen(box) }
         for box in quay?.sight ?? [] { physics.addRail(box) }
+        for f in scenery.map({ Foliage.all($0, dressing) }) ?? [] { physics.addFoliage(f) }
     }
 
     /// What the app lays in the baked village.

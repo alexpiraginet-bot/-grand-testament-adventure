@@ -118,6 +118,7 @@ public final class VillagePhysics {
     /// The rails and boards of the piers. A hand reaches over them, so they stop the camera and nothing else.
     private var rails = Grid<Obstacle>()
     private var volumes = Grid<Obstacle>()
+    private var crowns = Grid<Foliage>()
     private var nearby = Grid<Dwelling>()
     private var moving: [Door] = []
     private let initialOpen: Set<Int>
@@ -181,6 +182,12 @@ public final class VillagePhysics {
 
     /// Only the camera meets it.
     public func addRail(_ o: Obstacle) { rails.put(o, o.x, o.z, hypot(o.hx, o.hz) + 2.5) }
+
+    /// The camera goes round leaves, and nothing else meets them.
+    func addFoliage(_ f: Foliage) { crowns.put(f, f.x, f.z, f.radius + Self.armReach) }
+    /// The farthest that the arm of the camera reaches on land.
+    static let armReach = 3.6
+    func foliage(at p: Vec2) -> [Foliage] { crowns.at(p.x, p.z).filter { hypot($0.x - p.x, $0.z - p.z) < $0.radius + Self.armReach } }
 
     /// A thing outside the houses: it blocks feet, sight lines and the camera.
     public func addObstacle(_ o: Obstacle) { add(o) }

@@ -6,21 +6,35 @@ import XCTest
 @testable import GTACore
 
 final class SeenEverywhereTests: XCTestCase {
-    struct Place { let at: Vec2, looks: [Double], group: String }
+    struct Place { let at: Vec2, group: String }
 
-    static let toTheLake = [(-19, 67, 90), (-19, 68, 90), (-19, 69, 90), (3, 80, 0), (4, 80, 0), (-20, 209, 0), (-10, 272, 0), (-9, 272, 0)]
-        .map { Place(at: Vec2(Double($0.0), Double($0.1)), looks: [Double($0.2)], group: "caminho") }
-    static let beach = [(-87, 293, 270), (-86, 293, 180), (-85, 294, 180), (-76, 294, 270), (-73, 295, 180), (-50, 300, 0), (-49, 300, 0)]
-        .map { Place(at: Vec2(Double($0.0), Double($0.1)), looks: [Double($0.2)], group: "praia") }
-    static let north = [(24, -89, 0), (24, -88, 0), (25, -88, 90), (26, -88, 90), (35, -87, 0), (36, -87, 0), (37, -87, 90), (47, -87, 0), (48, -87, 90), (71, -85, 0), (72, -85, 0), (73, -85, 90)]
-        .map { Place(at: Vec2(Double($0.0), Double($0.1)), looks: [Double($0.2)], group: "norte") }
-    static let towns = [(-5716.5, 5956.1, 180.0), (-5734.5, 6086.1, 180), (-2736.5, 11929.6, 90), (-6250.3, 2203.9, 270)]
-        .map { Place(at: Vec2($0.0, $0.1), looks: [$0.2], group: "cidades") }
+    static let toTheLake = [(-19, 67), (-19, 68), (-19, 69), (3, 80), (4, 80), (-20, 209), (-10, 272), (-9, 272)]
+        .map { Place(at: Vec2(Double($0.0), Double($0.1)), group: "caminho") }
+    static let beach = [(-87, 293), (-86, 293), (-85, 294), (-76, 294), (-73, 295), (-50, 300), (-49, 300)]
+        .map { Place(at: Vec2(Double($0.0), Double($0.1)), group: "praia") }
+    static let north = [(24, -89), (24, -88), (25, -88), (26, -88), (35, -87), (36, -87), (37, -87), (47, -87), (48, -87), (71, -85), (72, -85), (73, -85)]
+        .map { Place(at: Vec2(Double($0.0), Double($0.1)), group: "norte") }
+    static let towns = [(-5716.5, 5956.1), (-5734.5, 6086.1), (-2736.5, 11929.6), (-6250.3, 2203.9)]
+        .map { Place(at: Vec2($0.0, $0.1), group: "cidades") }
 
     /// Found by the hunt over the ground of the village with the old camera, and not on the list of the Mac.
-    static let hunted = [(-74, 294), (-73, 294), (-50, 301), (-19, 209)].map { Place(at: Vec2(Double($0.0), Double($0.1)), looks: [], group: "varredura") }
+    static let hunted = [(-74, 294), (-73, 294), (-50, 301), (-19, 209)].map { Place(at: Vec2(Double($0.0), Double($0.1)), group: "varredura") }
+    /// The same in the markets of the towns, where the Mac has given only the four worst.
+    static let markets = ([
+        // Gennesaret
+        (-6388.3, 2303.9), (-6356.3, 2329.9), (-6317.3, 2273.9), (-6310.3, 2260.9), (-6307.3, 2327.9), (-6304.3, 2212.9), (-6291.3, 2262.9),
+        (-6291.3, 2263.9), (-6291.3, 2264.9), (-6288.3, 2257.9), (-6287.3, 2266.9), (-6286.3, 2274.9), (-6285.3, 2284.9), (-6238.3, 2242.9),
+        // Magdala
+        (-5716.5, 5960.1), (-5715.5, 5959.1), (-5715.5, 5960.1), (-5713.5, 5960.1), (-5709.5, 5982.1), (-5679.5, 5977.1),
+        // Tiberias
+        (-2739.5, 11944.6), (-2739.5, 11945.6), (-2735.5, 11921.6), (-2735.5, 11922.6), (-2705.5, 11988.6), (-2678.5, 12004.6), (-2678.5, 12005.6),
+        (-2678.5, 12006.6), (-2660.5, 12000.6), (-2659.5, 11998.6), (-2659.5, 11999.6), (-2659.5, 12000.6), (-2658.5, 11992.6), (-2657.5, 11991.6),
+        (-2657.5, 11992.6), (-2647.5, 11936.6), (-2647.5, 11937.6), (-2646.5, 11935.6), (-2646.5, 11936.6),
+        // Chorazin
+        (-1036.7, -3288.1), (-1007.7, -3284.1), (-948.7, -3402.1), (-944.7, -3423.1), (-932.7, -3319.1),
+    ] as [(Double, Double)]).map { Place(at: Vec2($0.0, $0.1), group: "mercados") }
     /// Those besides the way to the lake at which the old camera lost him most often, one or two of every kind.
-    static let worst = hunted + [beach[1], north[1], north[9], north[10], towns[0], towns[1], towns[2], towns[3]]
+    static let worst = hunted + [beach[1], north[1], north[9], north[10], towns[0], towns[1], towns[2], towns[3], markets[3]]
 
     /// Where the automatic players of the Mac lost him, or saw the picture leap, on 4746547: he stands on the very spot.
     static let players = [Vec2(-15.47, 160.77), Vec2(9735.52, 25049.36), Vec2(-19141, 20711)]
@@ -160,8 +174,8 @@ final class SeenEverywhereTests: XCTestCase {
     func testTheCameraShowsHimWhereItLostHim() throws {
         let asked = ProcessInfo.processInfo.environment["LUGARES"] ?? "", words = asked.split(separator: ",").compactMap { Double($0) }
         let g = try GameVillageTests.game(region: true, wide: true)
-        let places = words.count == 2 ? [Place(at: Vec2(words[0], words[1]), looks: [], group: "um")]
-            : asked == "todos" ? Self.toTheLake + Self.beach + Self.north + Self.towns + Self.hunted : Self.toTheLake + Self.worst
+        let places = words.count == 2 ? [Place(at: Vec2(words[0], words[1]), group: "um")]
+            : asked == "todos" ? Self.toTheLake + Self.beach + Self.north + Self.towns + Self.hunted + Self.markets : Self.toTheLake + Self.worst
         var all = Count()
         for p in places {
             let began = Date(), n = visit(g, p.at, turned: !asked.isEmpty), text = String(format: "(%.1f, %.1f)", p.at.x, p.at.z)
@@ -200,6 +214,51 @@ final class SeenEverywhereTests: XCTestCase {
             XCTAssertEqual(n.lost, 0, "\(p): \(n.faults)")
             XCTAssertEqual(n.shut, 0, "\(p): a picture from inside a wall or the ground")
         }
+    }
+
+    /// He passes under and beside olive trees, on the way to the lake, in the village and in the open country, and stops there.
+    func testNoLeavesCoverThePicture() throws {
+        let g = try GameVillageTests.game(region: true, wide: true)
+        // The one between the street and the lake that everybody passes, and one of every hundred and forty that the app has planted.
+        var trees = [Vec2(-15.69, 193.67)]
+        let planted = g.world.dressing.lists.filter { $0.key.name == "olive-buds-detail" }.flatMap(\.value).map { Vec2(Double($0.x), Double($0.z)) }.sorted { ($0.x, $0.z) < ($1.x, $1.z) }
+        trees += stride(from: 0, to: planted.count, by: 140).map { planted[$0] }
+        let field = try XCTUnwrap(g.region?.grove.field), wild = (-12..<12).flatMap { field.cell($0, -8).roots.filter { $0.kind == .olive }.prefix(1).map(\.at) }
+        trees += wild.prefix(4)
+        XCTAssertGreaterThan(trees.count, 8)
+        XCTAssertFalse(wild.isEmpty, "no olive tree in the open country: the test shows only half")
+        var frames = 0, covered = 0, near = 0, cuts = 0, inwards = 0.0, spent = 0.0, slowest = 0.0
+        for tree in trees {
+            for k in 0..<4 {
+                let way = Double(k) * .pi / 2 + 0.3, side = k % 2 == 0 ? 1.1 : 2.0
+                let from = Vec2(tree.x - sin(way) * 7 - cos(way) * side, tree.z + cos(way) * 7 - sin(way) * side)
+                guard g.canStand(from) else { continue }
+                g.put(at: from, heading: way)
+                var last: Point3?
+                for f in 0..<(9 * 30) {
+                    var i = GameInput()
+                    i.moveY = f < 7 * 30 ? 0.97 : 0
+                    _ = g.update(dt, i, now: 1)
+                    let began = Date(), pose = g.camera(portrait: true, aspect: 0.46), took = Date().timeIntervalSince(began), at = self.from(g, pose)
+                    (spent, slowest) = (spent + took, max(slowest, took))
+                    let leaves = g.world.physics.foliage(at: g.hero.pos) + field.crowns(near: g.hero.pos, within: VillagePhysics.armReach)
+                    frames += 1
+                    if !leaves.isEmpty { near += 1 }
+                    if leaves.contains(where: { $0.holds(pose.eye) }) { covered += 1 }
+                    // As in `stand`: round him or outwards it is a cut. Inwards the arm comes quickly before a wall or a trunk.
+                    if let last { if at.size > last.size - 0.3 { cuts += (at - last).size > 0.9 ? 1 : 0 } else { inwards = max(inwards, (at - last).size) } }
+                    last = at
+                }
+            }
+        }
+        print("LUGAR folhas", trees.count, "árvores,", frames, "quadros,", near, "com folhas perto, lente nas folhas em", covered, "saltos", cuts,
+              String(format: "para dentro no máximo %.2f m num quadro,", inwards),
+              String(format: "câmera %.3f ms por quadro, o pior %.1f ms", 1000 * spent / Double(max(1, frames)), 1000 * slowest))
+        XCTAssertGreaterThan(near, 5000, "he hardly comes near a tree: the test shows nothing")
+        // Before the arm knew of them it was six pictures in a hundred, now it is less than one. The eye still glides past the first leaves instead of leaping before them.
+        XCTAssertLessThan(Double(covered), 0.008 * Double(frames))
+        XCTAssertEqual(cuts, 0, "the picture leaps")
+        XCTAssertLessThan(inwards, 1.5, "the leaves cut the arm off at once")
     }
 
     /// VARRE=<town or 0 for the village>,<metres from its middle>,<step>: stands on every point of the ground there, first without the streets
