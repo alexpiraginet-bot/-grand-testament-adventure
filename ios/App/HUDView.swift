@@ -4,6 +4,8 @@ import SwiftUI
 struct HUDView: View {
     let model: GameModel
     @Environment(\.verticalSizeClass) private var height
+    /// As large as the letters are in the settings of the phone. The controls stop at `xxLarge`, the words of the passage do not.
+    @Environment(\.dynamicTypeSize) private var wished
 
     var body: some View {
         GeometryReader { box in play(model.hud, PanelLayout(width: box.size.width, height: box.size.height, isWide: height == .compact)) }
@@ -51,7 +53,7 @@ struct HUDView: View {
                 Spacer(minLength: 0)
                 // On its side, the words stand between the stick and the buttons.
                 let sides = layout.captionSides(isChoosing: model.isChoosingGesture)
-                speech(hud).padding(.leading, sides.left).padding(.trailing, sides.right)
+                speech(hud, layout).padding(.leading, sides.left).padding(.trailing, sides.right)
                     .layoutPriority(1)
                 if !model.measure.isEmpty { Text(model.measure).font(.caption2.monospaced()).background(.black.opacity(0.5)) }
             }
@@ -68,20 +70,36 @@ struct HUDView: View {
     }
 
     /// The largest letters that fit. What fits in none of them shrinks, and the line that says where it is written keeps its size.
-    @ViewBuilder private func speech(_ hud: HUDState) -> some View {
+    @ViewBuilder private func speech(_ hud: HUDState, _ layout: PanelLayout) -> some View {
+        // Upright and with the largest letters it may grow up to the task at the top, and leaves that its place.
+        let isLarge = wished > .xxLarge && !layout.isWide
         if let line = hud.line {
             ViewThatFits(in: .vertical) {
+                if isLarge {
+                    Verse(line: line).dynamicTypeSize(min(wished, .accessibility2))
+                    Verse(line: line).dynamicTypeSize(min(wished, .accessibility1))
+                    Verse(line: line).dynamicTypeSize(.xxxLarge)
+                }
                 Verse(line: line)
                 Verse(line: line, letters: .callout)
                 Verse(line: line, letters: .footnote)
             }
+            .frame(maxHeight: isLarge ? speechRoom(layout) : nil, alignment: .bottom)
         } else if let said = hud.talk {
             ViewThatFits(in: .vertical) {
+                if isLarge {
+                    Caption("\(said.speaker): \(said.text)", source: "Narrativa do jogo").dynamicTypeSize(min(wished, .accessibility2))
+                    Caption("\(said.speaker): \(said.text)", source: "Narrativa do jogo").dynamicTypeSize(min(wished, .accessibility1))
+                    Caption("\(said.speaker): \(said.text)", source: "Narrativa do jogo").dynamicTypeSize(.xxxLarge)
+                }
                 Caption("\(said.speaker): \(said.text)", source: "Narrativa do jogo")
                 Caption("\(said.speaker): \(said.text)", source: "Narrativa do jogo", letters: .footnote)
             }
+            .frame(maxHeight: isLarge ? speechRoom(layout) : nil, alignment: .bottom)
         }
     }
+    /// What is left between the task at the top and the map.
+    private func speechRoom(_ layout: PanelLayout) -> Double { max(120, layout.height - layout.captionFoot(isChoosing: model.isChoosingGesture) - 2 * PanelLayout.margin - 200) }
 
     /// Above the stick, or at the top when the phone lies on its side.
     @ViewBuilder private func map(_ hud: HUDState, _ layout: PanelLayout) -> some View {
