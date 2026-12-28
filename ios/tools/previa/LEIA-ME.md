@@ -67,6 +67,12 @@ O app monta paredes ao lado dos quadros e as entrega na fila principal. A prévi
 entrega, para o mesmo filme sair igual duas vezes. Até 27/12/2026 ela nunca passava: um filme mostrava até o fim as paredes da primeira foto.
 O atraso é uma conta deste computador (6,5 ms por casa, cinco casas no máximo), não de um iPhone.
 
+## O olho que se acostuma
+
+O jogo abre o olho aos poucos em lugar escuro, um tanto a cada quadro. A prévia só desenha o último quadro antes da foto. Até 28/12/2026 os quadros não desenhados não contavam:
+**toda foto de lugar escuro saía mais escura do que o telefone mostra**, até 2,55 vezes em luz. Agora eles contam, como se tivessem visto o mesmo que a foto. Lugares com medida acima de -3, como uma rua
+ao sol, saem iguais. Não compare o escuro de uma foto anterior a essa data com o de uma nova.
+
 ## O que ela não prova
 
 - FPS, calor, memória e bateria: nada aqui vale para um iPhone.

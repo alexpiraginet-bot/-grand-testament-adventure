@@ -26,6 +26,9 @@ public enum Preview {
     /// Pictures already decoded, by the hash of the file, and where to leave the ones that are missing.
     nonisolated(unsafe) public static var pictures = "", missing = 0
     nonisolated(unsafe) public static var pass = (name: "", path: "")
+    /// How much of what the eye remembered is left after the frames that were not drawn. The app opens the eye a little in every frame, and only the last frame of
+    /// a run is drawn: without this the photo of a dark place showed it with an eye that had just begun to open.
+    nonisolated(unsafe) static var remembered = (dark: Float(1), bright: Float(1))
 }
 public func CACurrentMediaTime() -> Double { Preview.clock }
 public enum MTLPixelFormat: Int32 { case invalid, rgba16Float, depth32Float, bgra8Unorm, rgba8Unorm, rgba8Unorm_srgb, r16Float, r8Unorm, rg8Unorm, rg16Float, r32Float, bgra8Unorm_srgb, rgba32Float, astc_4x4_srgb, astc_4x4_ldr }
@@ -228,9 +231,26 @@ private final class Encoder: MTLRenderCommandEncoder {
     func setVertexBuffer(_ b: MTLBuffer?, offset: Int, index: Int) { if Preview.draws { put(b.map { UnsafeRawPointer($0.contents() + offset) }, index, &d.vertexBuffers) } }
     func setFragmentBuffer(_ b: MTLBuffer?, offset: Int, index: Int) { if Preview.draws { put(b.map { UnsafeRawPointer($0.contents() + offset) }, index, &d.fragmentBuffers) } }
     func setVertexBytes(_ b: UnsafeRawPointer, length: Int, index: Int) { if Preview.draws { put(copy(b, length), index, &d.vertexBuffers) } }
-    func setFragmentBytes(_ b: UnsafeRawPointer, length: Int, index: Int) { if Preview.draws { put(copy(b, length), index, &d.fragmentBuffers) } }
+    func setFragmentBytes(_ b: UnsafeRawPointer, length: Int, index: Int) {
+        if label == "Olho", length == 16 { return adapt(b.loadUnaligned(as: SIMD4<Float>.self), index) }
+        if Preview.draws { put(copy(b, length), index, &d.fragmentBuffers) }
+    }
+    /// The frames that were not drawn count too, as if they had seen what this one sees.
+    private func adapt(_ pace: SIMD4<Float>, _ index: Int) {
+        let left = (dark: Preview.remembered.dark * (1 - pace.x), bright: Preview.remembered.bright * (1 - pace.y))
+        Preview.remembered = Preview.draws ? (1, 1) : left
+        guard Preview.draws else { return }
+        var whole = SIMD4<Float>(1 - left.dark, 1 - left.bright, pace.z, pace.w)
+        put(copy(&whole, 16), index, &d.fragmentBuffers)
+    }
     func setVertexTexture(_ t: MTLTexture?, index: Int) { guard Preview.draws else { return }; let card = (t as? SoftPicture)?.card; withUnsafeMutableBytes(of: &d.vertexTextures) { $0.bindMemory(to: UnsafePointer<SoftTexture>?.self)[index] = card.map { UnsafePointer($0) } } }
-    func setFragmentTexture(_ t: MTLTexture?, index: Int) { guard Preview.draws else { return }; let card = (t as? SoftPicture)?.card; withUnsafeMutableBytes(of: &d.fragmentTextures) { $0.bindMemory(to: UnsafePointer<SoftTexture>?.self)[index] = card.map { UnsafePointer($0) } } }
+    func setFragmentTexture(_ t: MTLTexture?, index: Int) {
+        // The app swaps the two memories of the eye in every frame, drawn or not: the last one that was seen goes along.
+        if label == "Olho", index == 1, !Preview.draws, Preview.lap == nil, let was = t as? SoftPicture, let to = d.color { soft_copy(was.card, to) }
+        guard Preview.draws else { return }
+        let card = (t as? SoftPicture)?.card
+        withUnsafeMutableBytes(of: &d.fragmentTextures) { $0.bindMemory(to: UnsafePointer<SoftTexture>?.self)[index] = card.map { UnsafePointer($0) } }
+    }
     func setCullMode(_ m: MTLCullMode) { d.cull = m.rawValue }
     func setFrontFacing(_ w: MTLWinding) { d.clockwise = w == .clockwise ? 1 : 0 }
     func setViewport(_ v: MTLViewport) {}
