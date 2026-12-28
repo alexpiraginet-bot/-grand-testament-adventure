@@ -4022,3 +4022,20 @@ consertado antes de qualquer publicação. E um teste contava canela à mostra p
 deles está na entrada seguinte.
 
 **Não conferido:** iPhone, e as letras grandes numa tela. Horas e tokens: **sem medição**.
+
+## 28/12/2026, 12h35 · iPhone em Swift: a `5c2adbf6` passa neste PC e no Mac do GitHub, menos os toques (Claude, ramo `claude/ios-missoes`)
+
+**Neste PC, com os modelos privados:** 160 classes, 879 testes passaram e 1 falhou, a mesma cintura de sempre (1,1302 contra 1,13).
+
+**No Mac do GitHub, sem os modelos privados** (rodada 52317462011, gratuita, 45 minutos):
+
+- **Lógica em Swift:** passou inteira. É a primeira vez sem falhas desde que a máquina passou a ser a `xcode-27`.
+- **App para iPhone:** compila no Xcode 27.3.
+- **App no simulador:** abriu em 13 a 15 segundos, e as fotos da rua, de Betsaida, de Magdala e do Templo mostram o mundo certo. A foto do mapa saiu cedo demais, ainda
+  em "Preparando Cafarnaum…".
+- **Toques: não rodaram.** A etapa deu erro, mas não por causa do jogo: a auditoria das telas, acrescentada no dia 27, vem antes deles na ordem alfabética e gastou os
+  nove minutos sozinha. Agora são duas etapas, cada uma com o seu tempo, e a foto do mapa espera 18 segundos.
+
+A versão foi passada à sessão do Mac para compilar, repetir os toques e ver as letras grandes numa tela. O envio à Apple depende do sim do Alex lá.
+
+**Não conferido:** iPhone. Horas e tokens: **sem medição**.
