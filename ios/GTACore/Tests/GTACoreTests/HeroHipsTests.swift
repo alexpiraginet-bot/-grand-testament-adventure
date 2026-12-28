@@ -83,10 +83,19 @@ final class HeroHipsTests: XCTestCase {
         } }
         let slope: (Double) -> Double = { w in floor(w) + clamp((w - floor(w) - 0.33) / 0.67) }
         let tread: (Double) -> Double = { w in let i = max(1, floor(w)); return w < 1 ? 0 : i - 1 + smoothstep(w - i, 0, edge) }
-        let kerb: Ground = { _, z in z < -3 && Int(((-z - 3) / 1.7).rounded(.down)) & 1 == 0 ? 9.12 : 9 }
         let walk: (Double) -> (Double, Double, Bool) = { _ in (0, 0.8, false) }
         try check([HeroWalkTests.men[0]], [Ride(name: "sobe a escada", seconds: 5, from: 1, ground: steps(true, tread), body: steps(true, slope), stick: walk),
                                            Ride(name: "desce a escada", seconds: 5, from: 1, ground: steps(false, tread), body: steps(false, slope), stick: walk),
-                                           Ride(name: "guias", seconds: 9, from: 1.2, ground: kerb, stick: walk)], down: 1.7, kick: 1)
+                                           Ride(name: "guias", seconds: 9, from: 1.2, ground: Self.kerbs, stick: walk)], down: 1.7, kick: 1)
+    }
+    private static let kerbs: Ground = { _, z in z < -3 && Int(((-z - 3) / 1.7).rounded(.down)) & 1 == 0 ? 9.12 : 9 }
+
+    /// Simon comes to stand with the ankle over the edge of a kerb, and when his heel went up its ground was 12 cm lower at once: the hips fell by 9 cm in a
+    /// picture. With the foot that stays on the edge it is 2.3.
+    func testAFootOnAnEdgeCarriesHim() throws {
+        for rate in [60.0, 120] {
+            let w = try ride(HeroWalkTests.men[1], Ride(name: "guias", seconds: 9, from: 1.2, ground: Self.kerbs) { _ in (0, 0.8, false) }, rate)
+            XCTAssertGreaterThan(w.down / rate, -0.03, "\(rate) quadros/s, aos \(w.at) s")
+        }
     }
 }

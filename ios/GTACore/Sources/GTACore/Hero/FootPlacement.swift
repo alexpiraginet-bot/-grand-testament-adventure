@@ -789,7 +789,13 @@ final class FootPlacement {
                 if step.phase < leg.phase || !isWalking { leg.lowest = nil; leg.drift = Triple() }
                 leg.retain = 1 - ease((isWalking ? leg.swing : step.swing) / 0.16)
                 leg.phase = step.phase
+                let floor = leg.floor, stood = leg.isStance && leg.isLocked
                 aim(leg, boarding, tread, facing: Rotation3(yaw: leg.spotTurn))
+                // The foot that alone carries him stays on the edge it stands on. When the ankle goes over it the ground below is a whole step lower.
+                if bears, isWalking, stood, leg.isStance, floor - leg.floor > 0.03, !legs[1 - i].isStance {
+                    leg.goal.y += floor - leg.floor
+                    leg.floor = floor
+                }
                 leg.pole = yaw.turning(isWalking ? step.knee : Triple(leg.sign * 0.16, 0, -1))
                 continue
             }
