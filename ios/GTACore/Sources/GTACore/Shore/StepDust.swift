@@ -26,11 +26,12 @@ public struct StepDust {
         add(f.at, f.heading, away: (-1.7 * run, 0.30 * side), size * 0.65, much: 0.45 * run, run: run, time)
     }
 
-    /// He stops out of a run: what he slid over goes on before him. No speed where he is not on bare ground.
-    mutating func brake(at p: Point3, heading: Double, speed: Double?, dt: Double, time: Double) {
+    /// He stops out of a run: what he slid over goes on before him. No speed where he is not on bare ground. `wanted` is how fast he would go on: somebody in his way does not make him slide.
+    mutating func brake(at p: Point3, heading: Double, speed: Double?, wanted: Double = 0, dt: Double, time: Double) {
         guard let speed else { fast = 0; return }
-        fast = max(speed, fast - 4.5 * dt)
-        guard fast > 2.4, speed < 0.45 * fast else { return }
+        // He comes to a stand in three quarters of a second, and what he slid over rises while he still slides.
+        fast = max(speed, fast - 1.2 * dt)
+        guard fast > 2.4, max(speed, wanted) < 0.55 * fast else { return }
         for k in 0..<5 { add(p, heading, away: (0.9 + 0.3 * Double(k % 3), 0.45 * (Double(k) - 2)), 1.15, much: 0.6, run: 1, time) }
         fast = 0
     }

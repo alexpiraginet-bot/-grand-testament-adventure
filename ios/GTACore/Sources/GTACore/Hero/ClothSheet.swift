@@ -113,6 +113,8 @@ final class ClothSheet {
         var astride = 0.0
         /// How much easier its folds give way on a man who lies.
         var limp = 0.0
+        /// How much of its softness it loses on a man who sits down on the ground: what lies well on the thigh of a walker slips between the knees of one who draws them up.
+        var brace = 0.0
         /// How much of the air the mantle feels, and how much thicker his arms are under it: a sleeve is wider than an arm.
         var sail = 1.0, sleeve = 0.0
         /// The same as `loss` for the end in front of his thigh: it hangs free from the belt, and at a run or at a wall it would fly out level.
@@ -134,7 +136,7 @@ final class ClothSheet {
         var held = Wool.flute, slip = Wool.grip
         static let wool = Weave()
         /// It folds easily down its length, so that it lies on the thigh and falls from the knee, and it clings to the heel a little before it falls. A variable only for the film of the workshop, which tries others.
-        static nonisolated(unsafe) var linen = Weave(pleatTop: 0.3, pleat: 0, open: 4, fold: 0.015, squeeze: 1e-2, shear: 0.01, flute: 0.07, crimp: 0.3, loss: 4, own: 1.1, grip: 0.5, late: 1, fall: 12, deep: 0, ripple: 0, belly: 4, heel: 4, toe: 1, fast: 4, astride: 0.6, limp: 40, sail: 0.3, sleeve: 0.040, apron: 15, cling: 0.045, lie: 0.09, close: 0.05, turn: 0.04, windward: 1, broad: 2, yields: 0.15, held: 0.007, slip: 0.2)
+        static nonisolated(unsafe) var linen = Weave(pleatTop: 0.3, pleat: 0, open: 4, fold: 0.015, squeeze: 1e-2, shear: 0.01, flute: 0.07, crimp: 0.3, loss: 4, own: 1.1, grip: 0.5, late: 1, fall: 12, deep: 0, ripple: 0, belly: 4, heel: 4, toe: 1, fast: 4, astride: 0.6, limp: 40, brace: 0.7, sail: 0.3, sleeve: 0.040, apron: 15, cling: 0.045, lie: 0.09, close: 0.05, turn: 0.04, windward: 1, broad: 2, yields: 0.15, held: 0.007, slip: 0.2)
     }
     /// Of twenty pleats, those that stand out, and how deep the fold after each is cut. Not even: no two folds of a robe are.
     private static let crests = [0, 4, 9, 13, 16, 20], folded = [1.0, 0.8, 1.1, 0.75, 0.9]
@@ -504,7 +506,7 @@ final class ClothSheet {
         // Folds stand by themselves only because they hang. On a man who lies on his back the same firmness holds the skirt up over his shins like a hoop.
         // It gives way only when he is nearly down: limp any sooner, it slips between his knees while they are still on their way.
         let lain = smoothstep(seated, 0.6, 1)
-        if weave.limp > 0 { soft = 1 + weave.limp * max(lain, smoothstep((belt.turn * sheets[0].back.turn).turning(.back).y, 0.5, 0.85)) }
+        if weave.limp > 0 { soft = (1 - weave.brace * smoothstep(seated, 0, 0.15)) * (1 + weave.limp * max(lain, smoothstep((belt.turn * sheets[0].back.turn).turning(.back).y, 0.5, 0.85))) }
         if weave.astride > 0 {
             // A stride has them 25 cm apart to the sides at most, a saddle 60.
             let apart = abs((knees.left.world.position - knees.right.world.position).dot((belt.turn * sheets[0].back.turn).turning(.right))) / scale

@@ -384,8 +384,7 @@ public final class WalkingGuide {
     @discardableResult
     public func advance(seconds: Double = 0.003) -> Bool {
         guard let search else { return false }
-        // Not by the clock on the wall: when the phone sets that one back, the search would not stop.
-        let until = ContinuousClock.now.advanced(by: .seconds(seconds))
+        let until = Uptime.now + seconds
         repeat {
             search.advance()
             if let result = search.result {
@@ -393,7 +392,7 @@ public final class WalkingGuide {
                 self.search = nil
                 return true
             }
-        } while ContinuousClock.now < until
+        } while Uptime.now < until
         return false
     }
 

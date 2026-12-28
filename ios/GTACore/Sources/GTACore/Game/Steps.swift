@@ -38,7 +38,7 @@ extension GameSimulation {
         for a in animals?.visible ?? [] where a.kind == .donkey && isNear(a.pos) {
             if a.speed > 0.15, a.id != animals?.trip.animal?.id { dust.trample(a.id, at: Point3(a.pos, y: a.y), heading: a.heading, size: a.scale, time: time) }
         }
-        dust.brake(at: Point3(hero.pos, y: motion.y), heading: hero.heading, speed: onFoot && isOnEarth(hero.pos, motion.y) ? pace : nil, dt: dt, time: time)
+        dust.brake(at: Point3(hero.pos, y: motion.y), heading: hero.heading, speed: onFoot && isOnEarth(hero.pos, motion.y) ? pace : nil, wanted: motion.aim ?? 0, dt: dt, time: time)
         dust.update(time: time)
         prints.update(dt, time: time, rain: climate.air.rain) { [unowned self] p in
             // The film of a wave runs up the sand as `swash` in `lakeFragment` has it.

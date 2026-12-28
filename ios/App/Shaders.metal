@@ -730,8 +730,10 @@ static Trodden troddenAt(float2 xz, float soft, float pixel, float2 to, const de
     if (field.window.w < 1 || min(square.x, square.y) < 0 || max(square.x, square.y) >= printSquares) return o;
     packed_uchar4 here = field.squares[int(square.y * printSquares + square.x)];
     const float e = 0.003f;
-    // No edge in loose ground is a clean line.
-    xz += (noise(xz * 43) - 0.5f) * 0.32f * soft;
+    // No edge in loose ground is a clean line, and nowhere is as much thrown up as beside it: the rim comes and goes, and grains slide back in.
+    float2 grain = float2(noise(xz * 43), noise(xz * 43 + 17.3f)) - 0.5f, clod = float2(noise(xz * 19 + 5.1f), noise(xz * 19 + 31.7f)) - 0.5f;
+    xz += (0.45f * grain + 0.7f * clod) * soft;
+    float thrown = smoothstep(0.34f, 0.78f, noise(xz * 27 + 11.9f)), slid = noise(xz * 61 + 3.3f);
     float4 east = xz.x + float4(0, e, 0, to.x * 0.017f), south = xz.y + float4(0, 0, e, to.y * 0.017f), pressed = 0, risen = 0;
     for (int k = 0; k < 4; k++) {
         int number = here[k];
@@ -741,7 +743,7 @@ static Trodden troddenAt(float2 xz, float soft, float pixel, float2 to, const de
         // To the outside of the foot and to its toes.
         float side = p.form.z, size = max(p.form.x, 0.4f);
         float4 out = (dx * p.at.w + dz * p.at.z) / size, ahead = (dx * p.at.z - dz * p.at.w) / size, d;
-        float w = max(soft * (1 + 1.6f * p.form.w), pixel);
+        float w = max(soft * (1.35f + 1.6f * p.form.w), pixel);
         if (side == 0) {
             // A small hoof, open behind.
             d = sqrt(out * out + ahead * ahead * 0.78f) - 0.037f + 0.016f * saturate(-ahead * 40) * (1 - ramp(abs(out), 0, 0.016f));
@@ -750,13 +752,14 @@ static Trodden troddenAt(float2 xz, float soft, float pixel, float2 to, const de
             // The sandal: narrow at the heel, wide at the ball, hollow at the inside of the arch.
             float4 along = saturate((ahead + 0.098f) / 0.186f), bow = 4 * along * (1 - along);
             out += 0.010f * bow - 0.004f;
-            d = sqrt(out * out + (ahead + 0.098f - 0.186f * along) * (ahead + 0.098f - 0.186f * along)) - 0.036f - 0.014f * along + 0.011f * bow * saturate(0.5f - out * 40);
+            d = sqrt(out * out + (ahead + 0.098f - 0.186f * along) * (ahead + 0.098f - 0.186f * along)) - 0.034f - 0.015f * along + 0.017f * bow * saturate(0.5f - out * 40);
         }
         float4 in = (1 - ramp(d, -w, 0.35f * w)) * p.form.y;
         // Heel and ball carry him.
-        if (side != 0) in *= 0.72f + 0.28f * ramp(abs(ahead + 0.012f), 0.03f, 0.10f);
+        if (side != 0) in *= 0.52f + 0.48f * ramp(abs(ahead + 0.022f), 0.02f, 0.085f);
+        in *= 1 - 0.3f * slid;
         float4 rim = saturate(1 - abs(d - 0.8f * w) / (1.1f * w));
-        rim = rim * rim * (3 - 2 * rim) * p.form.y;
+        rim = rim * rim * (3 - 2 * rim) * p.form.y * (0.12f + 0.88f * thrown);
         risen = max(risen * (1 - in), rim * (1 - pressed));
         pressed = max(pressed, in);
     }

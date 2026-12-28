@@ -67,7 +67,8 @@ enum RobeLining {
         always.reserveCapacity(indices.count)
         for t in stride(from: 0, to: indices.count, by: 3) {
             let own = indices[t..<(t + 3)]
-            if own.filter({ isShin[Int($0)] }).count > 1 { shins += own } else if own.filter({ isBare[Int($0)] }).count > 1 { feet += own } else { always += own }
+            // One corner is enough: here and there the workshop's mesh has grown from the shin into the robe, and such a web is drawn long when he sits.
+            if own.contains(where: { isShin[Int($0)] }) { shins += own } else if own.contains(where: { isBare[Int($0)] }) { feet += own } else { always += own }
         }
         return (always + feet + shins, always.count, always.count + feet.count)
     }

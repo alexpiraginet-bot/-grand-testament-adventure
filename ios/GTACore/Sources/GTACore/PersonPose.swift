@@ -526,10 +526,12 @@ public final class PersonActor {
     /// The two soles, the left one first. Empty for somebody far away, and for who does not walk as recorded.
     var soles: [Sole] {
         guard let g = gait, level >= 0, level < 3 else { return [] }
+        // Near the eye a recording leads his steps, and it knows itself when a sole carries.
+        let near = g.near?.leads == true ? g.near : nil
         return [(9, 0.0), (21, g.stride.other)].enumerated().map { i, foot in
             let a = joint(foot.0), b = joint(foot.0 + 1), p = g.stride.phase - foot.1, phase = p - floor(p)
             return Sole(at: Point3(x: mix(a.x, b.x, 0.6), y: Double(root.c3.y), z: mix(a.z, b.z, 0.6)), heading: atan2(b.x - a.x, a.z - b.z),
-                        isDown: g.weight > 0.6 ? phase > 0.07 && phase < 0.55 : grips[i].step == nil)
+                        isDown: g.weight > 0.6 ? near?.soles[i].isDown ?? (phase > 0.07 && phase < 0.55) : grips[i].step == nil)
         }
     }
 

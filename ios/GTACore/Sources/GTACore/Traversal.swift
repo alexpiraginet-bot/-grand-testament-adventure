@@ -120,7 +120,9 @@ public final class Traversal {
     public var weight = Weight()
     public private(set) var turnRate = 0.0
     /// The speed and the heading that the stick asks for, while he is on his own feet.
-    private var aim: Double?, goal: Double?
+    /// How fast the stick wants him to go, 0 when it is let go.
+    private(set) var aim: Double?
+    private var goal: Double?
     private var grade = 0.0
     /// What pulls him down in this flight, the same from the ground to the ground.
     public private(set) var gravity = Motion.gravity
