@@ -6,7 +6,7 @@ extension GameSimulation {
     func use(_ target: ActionTarget?, _ input: GameInput, now: Double) -> Bool {
         guard let target else { return false }
         switch target.action {
-        case .talk, .gift: break
+        case .talk, .gift, .gesture: break
         default: gestures.stop()
         }
         // On a seat of a scene he goes on with what the scene offers.
@@ -18,6 +18,7 @@ extension GameSimulation {
         case .scene(let id):
             episodes?.use(id)
             focus = nil
+        case .gesture(let step): gestures.use(step)
         case .teach: teaching = true
         case .openDoor(let id), .closeDoor(let id):
             if life.toggleDoor(id, hero.pos) {
@@ -146,8 +147,9 @@ extension GameSimulation {
         neighbours?.look(waterContext, ride?.others, time: time)
         if care.isActive { return episodes?.grips() ?? [] }
         let scene: (first: [ActionTarget], last: [ActionTarget]) = hasFreeHands && !draw.isActive && !gestures.isSeated ? episodes?.targets() ?? ([], []) : ([], [])
+        let own = gestures.targets()
         if let list = exclusive() { return scene.first + list + scene.last }
-        return scene.first + around() + scene.last
+        return scene.first + own.first + around() + scene.last + own.last
     }
 
     /// Everything that is not of a mission.
@@ -166,7 +168,7 @@ extension GameSimulation {
     }
 
     /// Something that he does where he stands.
-    private func here(_ action: Action, _ label: String) -> ActionTarget { ActionTarget(action: action, kind: .act, label: label, anchor: hero.pos, height: motion.y, reached: true) }
+    func here(_ action: Action, _ label: String) -> ActionTarget { ActionTarget(action: action, kind: .act, label: label, anchor: hero.pos, height: motion.y, reached: true) }
 
     /// While he draws water, strokes or rides an animal, or is above the street, only what belongs to that. Nil when he is free.
     private func exclusive() -> [ActionTarget]? {

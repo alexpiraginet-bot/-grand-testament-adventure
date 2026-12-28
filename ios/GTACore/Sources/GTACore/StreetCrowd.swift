@@ -55,6 +55,8 @@ public final class StreetCrowd {
     private var atHome: Set<Int> = []
     /// Who walks home or comes from there (Home/WayHome.swift).
     var onTheWay: Set<Int> = []
+    /// Who has come to the hero (Game/StreetCircle.swift).
+    var guests: Set<Int> = []
     /// The hour that the streets live by.
     var hour: Double?
     /// Who sells at each stall.
@@ -104,6 +106,7 @@ public final class StreetCrowd {
             let h = Vec2(r.pos.x - dz * side * gap, r.pos.z + dx * side * gap)
             return !space.blocked(h, h, vendor: true) && space.clear(r.pos, q) && space.clear(q, r.route[r.next])
         }
+        guide.isLed = { [unowned self] in isLed($0) }
     }
 
     /// Advances everybody near the hero. `eye` is the camera on the ground plane; people avoid standing between it and
@@ -154,13 +157,15 @@ public final class StreetCrowd {
             near.append(r)
             selection.on[r.id] = true
             r.lod = d2 < 100 && i < 12 ? 0 : d2 < 23 * 23 && i < 40 ? 1 : 2
-            if step > 0 && r !== guided && !onTheWay.contains(r.id) { motion.update(r, step, distance2: d2) }
+            if step > 0 && r !== guided && !isLed(r) { motion.update(r, step, distance2: d2) }
         }
         // The travellers just outside the visible range walk on.
         if step > 0, let travellers { for r in travellers.active where !selection.on[r.id] { motion.update(r, step, distance2: distances[r.id]) } }
     }
 
     public func isHome(_ id: Int) -> Bool { atHome.contains(id) }
+    /// Something else than his errand moves him now.
+    func isLed(_ r: Resident) -> Bool { onTheWay.contains(r.id) || guests.contains(r.id) }
 
     /// Home for the night, or out again. It waits while somebody stands where he would come out.
     func send(_ r: Resident, home: Bool) {
@@ -170,7 +175,12 @@ public final class StreetCrowd {
 
     func place(_ r: Resident, at p: Vec2) { if atHome.contains(r.id) { r.pos = p } else { bodies.move(r, to: p) } }
     func isTaken(_ p: Vec2) -> Bool { bodies.blocked(p.x, p.z, 0) }
-    func around(_ p: Vec2, _ range: Double, except r: Resident, into list: inout [Resident]) { bodies.collect(p, range, except: r, into: &list) }
+    func around(_ p: Vec2, _ range: Double, except r: Resident?, into list: inout [Resident]) { bodies.collect(p, range, except: r, into: &list) }
+    /// Somebody may stand there: not before a door or a stall, nor where people walk by.
+    func isRoom(_ p: Vec2) -> Bool { space.clear(p, p) }
+    func ground(_ p: Vec2) -> Double { space.height(p) }
+    /// He could go on from there with what he was doing.
+    func goesOn(_ r: Resident, from p: Vec2) -> Bool { r.route.indices.contains(r.next) && space.clear(p, r.route[r.next]) }
 
     // MARK: Contact with the hero
 
@@ -266,7 +276,7 @@ public final class StreetCrowd {
             let until = along - (radius * radius - cross * cross).squareRoot()
             if until < first { first = until; found = a }
         }
-        guard let r = found, r !== guide.actor, first >= 0.075, r.station == nil, !r.deck, !r.loop, r.detour == nil, r.y > 0.06, abs(r.y - height) <= 0.31,
+        guard let r = found, r !== guide.actor, !isLed(r), first >= 0.075, r.station == nil, !r.deck, !r.loop, r.detour == nil, r.y > 0.06, abs(r.y - height) <= 0.31,
               cargo(for: r) == nil, contact.canAsk(r) else { return nil }
         // A traveller already clearing the line needs no intervention.
         if r.route.count > 1 && r.wait < 0.52 {
@@ -294,7 +304,7 @@ public final class StreetCrowd {
     func press(_ p: Vec2, _ dx: Double, _ dz: Double, height: Double) -> StreetBump? {
         guard (p.x + p.z + dx + dz + height).isFinite, height > 0.06 else { return nil }
         var found: Resident?, first = 1.05
-        for a in near where a !== guide.actor && a.station == nil && !a.deck && !a.loop && a.detour == nil && abs(a.y - height) <= 0.31 {
+        for a in near where a !== guide.actor && !isLed(a) && a.station == nil && !a.deck && !a.loop && a.detour == nil && abs(a.y - height) <= 0.31 {
             let d = distance(a.pos, p)
             if d < first, (a.pos.x - p.x) * dx + (a.pos.z - p.z) * dz > 0.15 * d { first = d; found = a }
         }

@@ -89,18 +89,27 @@ extension GameSimulation {
     /// From `LoafMesh` to the world, for each half that he has in his hands. While he prays a whole loaf lies on each palm; to break
     /// one he holds it with both, and afterwards half of it is in each.
     public var breadInHands: [Mat4] {
-        guard care.hasBread, care.weight > 0.5, let b = body?.points, b.wrists.count == 2, b.knuckles.count == 2 else { return [] }
+        if let loaf = gestures.loafInHands { return halves(isBroken: true, loaf.progress, left: loaf.left, right: loaf.right) + gestures.pieces }
+        guard care.hasBread, care.weight > 0.5 else { return gestures.pieces }
+        return halves(isBroken: care.plan?.act == .breakBread, care.progress)
+    }
+
+    /// `isBroken`: he breaks one loaf, instead of holding two. `left` and `right` are what is left of each half, in the size of a whole one.
+    private func halves(isBroken: Bool, _ progress: Double, left: Double = 1, right: Double = 1) -> [Mat4] {
+        guard let b = body?.points, b.wrists.count == 2, b.knuckles.count == 2 else { return [] }
         let turn = Rotation3(yaw: -hero.heading), across = turn.turning(Triple(1, 0, 0))
-        let open = care.plan?.act == .breakBread ? smoothstep(care.progress, 0.45, 0.75) : 0
+        let open = isBroken ? smoothstep(progress, 0.45, 0.75) : 0
         // On the skin, a finger thick over the bones. A half lies deeper in its hand than a loaf that both hold.
         let palms = zip(b.wrists, b.knuckles).map { Triple($0).mixed(with: Triple($1), 0.86) + Triple(0, 0.028 - 0.012 * open, 0) }
-        func half(_ side: Double, _ at: Triple, tilt: Double = 0) -> Mat4 {
+        func half(_ side: Double, _ at: Triple, tilt: Double = 0, size: Double = 1) -> Mat4 {
             let own = turn * Rotation3.aroundZ(side * tilt) * Rotation3(yaw: side > 0 ? 0 : .pi)
-            return Mat4(translation: Float3(Float(at.x), Float(at.y), Float(at.z)), rotation: own.float4, scale: Float3(1, 1, 1))
+            return Mat4(translation: Float3(Float(at.x), Float(at.y), Float(at.z)), rotation: own.float4, scale: Float3(Float(size), Float(0.55 + 0.45 * size), Float(size)))
         }
-        guard care.plan?.act == .breakBread else { return palms.flatMap { [half(-1, $0), half(1, $0)] } }
+        guard isBroken else { return palms.flatMap { [half(-1, $0), half(1, $0)] } }
         // The hands come from his sides and meet under the loaf.
         let middle = palms[0].mixed(with: palms[1], 0.5)
-        return [(-1.0, palms[0]), (1.0, palms[1])].map { side, palm in half(side, middle.mixed(with: palm - across * (side * 0.05), open), tilt: 0.46 * open) }
+        return [(-1.0, palms[0], left), (1.0, palms[1], right)].compactMap { side, palm, size in
+            size > 0.05 ? half(side, middle.mixed(with: palm - across * (side * 0.05), open), tilt: 0.46 * open, size: size) : nil
+        }
     }
 }

@@ -30,6 +30,19 @@ final class FreeGesturesTests: XCTestCase {
         throw XCTSkip("nobody comes by here")
     }
 
+    /// Before somebody who can take the bread or come along.
+    private func toSomebodyFree(_ p: WayPlayer, _ what: FreeGesture) throws {
+        let g = p.g, people = try XCTUnwrap(g.people)
+        for _ in 0..<120 {
+            for r in people.crowd.near.prefix(30) where people.circle.isFree(r, hour: people.hour) && distance(r.pos, g.hero.pos) < 6 {
+                g.put(at: g.hero.pos, heading: heading(from: g.hero.pos, to: r.pos))
+                if g.gestures.refusal(what) == nil { return }
+            }
+            p.run(0.5)
+        }
+        throw XCTSkip("nobody comes by here")
+    }
+
     // MARK: The posture
 
     private struct Posture { var lean = 0.0, back = 0.0, hips = 0.0, feet = 0.0 }
@@ -45,8 +58,10 @@ final class FreeGesturesTests: XCTestCase {
 
     /// From the first to the last frame of each gesture his back is long and upright.
     func testHeIsUprightAllTheWay() throws {
-        for list: [FreeGesture] in [[.pray], [.bless], [.sit], [.sit, .pray], [.sit, .bless]] {
+        for list: [FreeGesture] in [[.pray], [.bless], [.sit], [.sit, .pray], [.sit, .bless], [.teach], [.sit, .teach], [.breakBread], [.call]] {
             let p = try player()
+            p.g.life.bag.bread = 1
+            if let last = list.last, last == .breakBread || last == .call { try toSomebodyFree(p, last) }
             var worst = Posture()
             p.each = { [unowned p] in
                 guard let now = try? self.posture(p.g) else { return }
@@ -55,6 +70,7 @@ final class FreeGesturesTests: XCTestCase {
             _ = try posture(p.g)
             for g in list { p.run(2.6, gesture: g) }
             XCTAssertTrue(p.g.gestures.isActive, "\(list)")
+            if list == [.breakBread] { p.run(7) }
             p.run(1.4, stick: Vec2(0, 1))
             XCTAssertLessThan(worst.lean, 0.16, "\(list): his head is not over his hips")
             XCTAssertLessThan(worst.back, 0.09, "\(list): his back is bent")
@@ -406,6 +422,6 @@ final class FreeGesturesTests: XCTestCase {
 
     func testEveryGestureHasItsNameAndNobodyPromisesAnything() {
         XCTAssertEqual(Set(FreeGesture.allCases.map(\.label)).count, FreeGesture.allCases.count)
-        XCTAssertEqual(FreeGesture.known, [.pray, .bless, .sit])
+        XCTAssertEqual(FreeGesture.known, [.pray, .bless, .sit, .teach, .breakBread, .call])
     }
 }

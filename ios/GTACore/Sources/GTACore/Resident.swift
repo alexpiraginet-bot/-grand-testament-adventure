@@ -83,6 +83,8 @@ public final class Resident {
     /// His head is inclined that far now.
     public internal(set) var bow = 0.0
     public internal(set) var reaction: StreetReaction?
+    /// 0 on his feet, 1 on the ground among those who listen to the hero.
+    public internal(set) var seat = 0.0
 
     /// Works bent over the ground.
     var isLow = false

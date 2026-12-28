@@ -1,12 +1,13 @@
-// What he can do with his own body wherever he stands: pray, bless and sit down on the ground. Nothing of it heals or gives
-// anything. The street sees it: people fall silent, turn to him, incline their heads, and those whom he blessed remember it.
+// What he can do with his own body wherever he stands: pray, bless and sit down on the ground, and with those of the street teach, share
+// his bread and walk (StreetGestures.swift). Nothing of it heals or gives what he does not have. The street sees it: people fall silent, turn to
+// him, come to him, and remember it.
 import Foundation
 
 public enum FreeGesture: String, CaseIterable, Sendable {
     case pray = "orar", bless = "abencoar", sit = "sentar", teach = "ensinar", breakBread = "repartir", call = "chamar"
 
-    /// Those that he can make. The others have their place in the fan, and it stays free.
-    public static let known: [FreeGesture] = [.pray, .bless, .sit]
+    /// Those that he can make, in the order of the fan.
+    public static let known = allCases
 
     public var label: String {
         switch self {
@@ -28,10 +29,13 @@ public enum FreeGesture: String, CaseIterable, Sendable {
         case .call: return "hand.wave.fill"
         }
     }
-    /// Seconds until his arms are there, how long they stay and how long they take back. A prayer lasts until he does something else.
+    /// Seconds until his arms are there, how long they stay and how long they take back. A prayer lasts until he does something else, a
+    /// lesson until its last verse, and the bread until everybody has got some.
     var course: (into: Double, held: Double, out: Double) {
         switch self {
         case .pray: return (1.3, .infinity, 0.9)
+        case .teach, .breakBread: return (0.85, .infinity, 0.9)
+        case .call: return (0.7, 1.9, 0.8)
         default: return (0.75, 2.9, 0.9)
         }
     }
@@ -44,17 +48,20 @@ extension StreetActivity {
 
 /// Whom he blessed and who saw him pray. The ids are those of the street, as long as the street is the same.
 struct GestureMemory: Codable, Equatable {
+    /// What else they had of him than a blessing.
+    enum Deed: String, Codable { case lesson, bread, road }
     struct Friend: Codable, Equatable {
         let id: Int
+        /// Blessed, or one of the deeds: they greet him first.
         var day: Int, isBlessed: Bool
         /// How often they have spoken of it, and the last day on which the greeting came from them.
-        var said = 0, greeted = -1
+        var said = 0, greeted = -1, deed: Deed?
     }
     static let key = "FreeGestures"
     /// The one who has not met him for longest is forgotten first.
     static let most = 48
 
-    var v = 1, street = 0, prayers = 0
+    var v = 1, street = 0, prayers = 0, lessons: Int?
     private(set) var friends: [Friend] = []
 
     init(street: Int) { self.street = street }
@@ -66,12 +73,13 @@ struct GestureMemory: Codable, Equatable {
     var text: String? { (try? JSONEncoder().encode(self)).map { String(decoding: $0, as: UTF8.self) } }
 
     subscript(_ id: Int) -> Friend? { friends.first { $0.id == id } }
-    mutating func keep(_ id: Int, day: Int, isBlessed: Bool) {
+    mutating func keep(_ id: Int, day: Int, isBlessed: Bool, _ deed: Deed? = nil) {
         let old = self[id]
         // Whoever was blessed speaks of that, also after he saw him pray.
         if let old, old.isBlessed, !isBlessed { return }
         friends.removeAll { $0.id == id }
-        friends.append(Friend(id: id, day: day, isBlessed: isBlessed, said: old?.isBlessed == isBlessed ? old?.said ?? 0 : 0, greeted: isBlessed ? -1 : old?.greeted ?? -1))
+        let isSame = old?.isBlessed == isBlessed && old?.deed == deed
+        friends.append(Friend(id: id, day: day, isBlessed: isBlessed, said: isSame ? old?.said ?? 0 : 0, greeted: isBlessed ? -1 : old?.greeted ?? -1, deed: deed))
         if friends.count > Self.most { friends.removeFirst(friends.count - Self.most) }
     }
     mutating func spoke(_ id: Int, day: Int, greets: Bool) {
@@ -94,10 +102,12 @@ public final class FreeGestures {
     /// How far away people notice it.
     static let hearing = 7.0, blessing = 4.4
 
-    private unowned let game: GameSimulation
+    unowned let game: GameSimulation
     /// What his arms do now.
     public private(set) var act: FreeGesture?
-    private var age = 0.0, weight = 0.0, isLeaving = false, turned = 0.0, next: FreeGesture?
+    private(set) var age = 0.0, weight = 0.0
+    var isLeaving = false
+    private var turned = 0.0, next: FreeGesture?
     /// His hands have got something else to do, and are down at once.
     private var isNeeded = false
     /// 0 on his feet, 1 on the ground.
@@ -108,12 +118,16 @@ public final class FreeGestures {
     /// Goes up slowly while he prays: the street sinks away and the camera comes near.
     private(set) var stillness = 0.0
     /// The words of the Gospel about his prayer, while they are shown.
-    public private(set) var verse: Fala?
-    private var verseLeft = 0.0, hasShown = false
+    public var verse: Fala?
+    var verseLeft = 0.0
+    private var hasShown = false
     /// Who has noticed the gesture that he makes now, nearest first, and whether one of them has answered.
     private(set) var witnesses: [Int] = []
-    private var looked = 0.0, hasAnswered = false, greetAt = 0.0
-    private lazy var memory = recalled()
+    var looked = 0.0, greetAt = 0.0
+    private var hasAnswered = false
+    lazy var memory = recalled()
+    /// What goes on among those who have come to him.
+    var lesson = Lesson(), loaf = Loaf(), called: Int?, words: [Word] = [], gaze: Point3?, away = 0.0
 
     init(_ game: GameSimulation) {
         self.game = game
@@ -132,13 +146,14 @@ public final class FreeGestures {
     /// Why he cannot do it now, in the words of the interface. Nil when he can.
     public func refusal(_ g: FreeGesture) -> String? {
         if let why = hindrance { return why }
+        if let why = gatheringRefusal(g) { return why }
         guard g == .sit, !isSeated else { return nil }
         if game.rest.isActive { return "Você já está sentado." }
         return ground
     }
 
     /// What has his body or his hands, whatever he wants to do.
-    private var hindrance: String? {
+    var hindrance: String? {
         let motion = game.motion
         if game.missions.phase == .intro || game.arrival.isActive { return "Espere a chegada." }
         if game.bed?.isActive == true { return "Levante-se da cama primeiro." }
@@ -155,7 +170,7 @@ public final class FreeGestures {
     }
 
     /// The step of the mission needs his hands or shows a scene. On the way to somewhere he is free.
-    private var sceneHasHim: Bool {
+    var sceneHasHim: Bool {
         if game.episodes?.beheld.isEmpty == false { return true }
         guard let play = game.episodes?.play, play.phase != .done else { return game.rest.isOwn }
         guard play.phase == .play, !game.rest.isOwn else { return true }
@@ -184,18 +199,19 @@ public final class FreeGestures {
     /// He has asked for it. Asked for again, it ends.
     func ask(_ g: FreeGesture) {
         guard FreeGesture.known.contains(g) else { return }
-        if isOn(g) { if g == .sit { isDown = false } else { isLeaving = true }; return }
-        if let why = refusal(g) { game.life.say(why, 2.6); return }
+        if isOn(g), g == .sit || !isLeaving { if g == .sit { isDown = false } else { isLeaving = true }; return }
+        if let why = refusal(g) { game.life.say(why, max(2.6, readingTime(why) * 0.8)); return }
         if game.cruise.isActive { game.cruise.cancel(); game.walk = nil }
         if g == .sit { (isDown, waits) = (true, 0); return }
         // His arms come down before they do something else.
-        if weight > 0, act != g { (next, isLeaving) = (g, true) } else { begin(g) }
+        if weight > 0 { (next, isLeaving) = (g, true) } else { begin(g) }
     }
 
     private func begin(_ g: FreeGesture) {
         dismiss()
         (act, age, isLeaving, turned, next) = (g, 0, false, 0, nil)
         (hasAnswered, hasShown, looked) = (false, false, 0)
+        gather(g)
     }
 
     /// He walks on, or something else needs him.
@@ -208,6 +224,7 @@ public final class FreeGestures {
         dismiss()
         (act, next, age, weight, isLeaving, seat, isDown, stillness) = (nil, nil, 0, 0, false, 0, false, 0)
         (verse, verseLeft) = (nil, 0)
+        scatter()
     }
 
     /// Those who stood still for him go on.
@@ -238,6 +255,7 @@ public final class FreeGestures {
             if verseLeft <= 0 || game.missions.phase == .line || game.episodes?.line != nil { (verse, verseLeft) = (nil, 0) }
         }
         meet(dt)
+        accompany(dt)
     }
 
     private func settle(_ dt: Double) {
@@ -267,9 +285,9 @@ public final class FreeGestures {
             if let next { begin(next) }
             return
         }
-        if g == .bless, !isSeated, age == 0, turned < 1.1, let to = nearest(Self.blessing) {
+        if !isSeated, age == 0, turned < 1.3, let yaw = facing(g) {
             // He never blesses anybody over his shoulder.
-            let off = turnBetween(game.hero.heading, heading(from: game.hero.pos, to: to.pos))
+            let off = turnBetween(game.hero.heading, yaw)
             if abs(off) > 0.3, game.rest.isActive != true {
                 turned += dt
                 game.hero.heading += clamp(off * 5, -2.9, 2.9) * dt
@@ -279,24 +297,30 @@ public final class FreeGestures {
         if age == 0 { sound(g) }
         age += dt
         weight = min(1, weight + dt / c.into)
-        if weight > 0.45 { notice(g, dt) }
+        if weight > 0.45, g == .pray || g == .bless { notice(g, dt) }
+        goOn(g, dt)
         if g == .pray, !hasShown, age > 3.6 { hasShown = true; quote() }
         if age > c.into + c.held { isLeaving = true }
     }
 
-    private func sound(_ g: FreeGesture) { game.did(.init(id: "gesture:" + g.rawValue)) }
+    /// Where he turns before he begins. Nil: he stays as he stands.
+    private func facing(_ g: FreeGesture) -> Double? {
+        g == .bless ? nearest(Self.blessing).map { heading(from: game.hero.pos, to: $0.pos) } : gatheringHeading(g)
+    }
+
+    func sound(_ g: FreeGesture) { game.did(.init(id: "gesture:" + g.rawValue)) }
 
     // MARK: The street
 
-    private var day: Int { game.home.clock.day }
+    var day: Int { game.home.clock.day }
     private func recalled() -> GestureMemory {
         let n = game.people?.crowd.people.count ?? 0
         return GestureMemory(game.episodes?.record[GestureMemory.key], street: n) ?? GestureMemory(street: n)
     }
-    private func keep() { game.episodes?.record[GestureMemory.key] = memory.text }
+    func keep() { game.episodes?.record[GestureMemory.key] = memory.text }
 
     /// Somebody who can see him from the street on which he is.
-    private func sees(_ r: Resident, _ reach: Double) -> Bool {
+    func sees(_ r: Resident, _ reach: Double) -> Bool {
         guard let crowd = game.people?.crowd, distance(r.pos, game.hero.pos) < reach, abs(r.y - game.motion.y) < 1.3, r !== crowd.guide.actor, !crowd.onTheWay.contains(r.id) else { return false }
         return game.world.physics.clearLine(r.pos, game.hero.pos)
     }
@@ -342,7 +366,7 @@ public final class FreeGestures {
             if memory[r.id]?.isBlessed == true { memory.spoke(r.id, day: day, greets: false); keep() }
             return nil
         }
-        let list = !f.isBlessed ? Words.prayer : f.day == day ? Words.today : Words.later
+        let list = f.deed.map(Self.recalls) ?? (!f.isBlessed ? Words.prayer : f.day == day ? Words.today : Words.later)
         memory.spoke(r.id, day: day, greets: true)
         keep()
         return list[(r.id + f.said / 2) % list.count]
@@ -354,7 +378,7 @@ public final class FreeGestures {
         greetAt = game.time + 0.5
         guard game.isInStreet, game.talk.current == nil, game.episodes?.line == nil, game.episodes?.said == nil, hindrance == nil, let crowd = game.people?.crowd else { return }
         for r in crowd.near.prefix(12) {
-            guard r.attention == 0, r.reaction == nil, let f = memory[r.id], f.isBlessed, f.greeted != day, distance(r.pos, game.hero.pos) < 2.6, sees(r, 2.6), let text = greeting(r, comesFromThem: true) else { continue }
+            guard r.attention == 0, r.reaction == nil, !crowd.guests.contains(r.id), let f = memory[r.id], f.isBlessed, f.greeted != day, distance(r.pos, game.hero.pos) < 2.6, sees(r, 2.6), let text = greeting(r, comesFromThem: true) else { continue }
             _ = crowd.greet(r.id)
             game.talk.tell(SpokenLine(speaker: StreetCrowd.label(r), text: text), r, readingTime(text))
             greetAt = game.time + 20
@@ -385,6 +409,7 @@ public final class FreeGestures {
         case .bless:
             let to = witnesses.first.flatMap { id in game.people?.crowd.people[id] }
             return CareHold(.bless, weight: weight, gaze: to.map { Point3($0.pos, y: $0.y + $0.height * 0.92) } ?? Point3(x: hero.pos.x + f.x * 6, y: y + 1.5, z: hero.pos.z + f.z * 6))
+        case .teach, .breakBread, .call: return gatheringHold(act, hero, y: y)
         default: return nil
         }
     }

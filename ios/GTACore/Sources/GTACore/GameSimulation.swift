@@ -121,6 +121,8 @@ public final class GameSimulation {
         case bed(BedAction)
         /// Something of a mission or of somebody whom he meets in the streets, by the name that its scene gave it.
         case scene(String)
+        /// Goes on with what he teaches, ends it, or lets those who walk with him go.
+        case gesture(GestureStep)
     }
 
     public let world: Cafarnaum

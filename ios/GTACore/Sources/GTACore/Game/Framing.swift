@@ -13,7 +13,9 @@ extension GameSimulation {
         // Close behind him while he walks. It draws back a little when he runs, and for those who follow him: their heads and shoulders are in
         // the lower corners of the picture, as in the reference film, and he stays the largest in it.
         let followers = Double(calling?.friends.filter { $0.duty == .following }.count ?? 0)
-        let wanted = 0.5 * smoothstep(hypot(motion.vx, motion.vz), 2.2, 5) + 0.12 * followers
+        // And for those who listen to him or walk with him.
+        let circle = min(0.75, 0.09 * Double(people?.crowd.guests.count ?? 0))
+        let wanted = 0.5 * smoothstep(hypot(motion.vx, motion.vz), 2.2, 5) + 0.12 * followers + circle
         roomBehind += (wanted - roomBehind) * (1 - exp(-1.6 * dt))
         pitch = clamp(pitch + input.lookY * gain * 0.003, -0.25, 0.85)
     }
