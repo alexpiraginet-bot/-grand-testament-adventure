@@ -180,7 +180,8 @@ final class HeroDressTests: XCTestCase {
         let bounds = line.components(separatedBy: ",").compactMap { Float($0.trimmingCharacters(in: CharacterSet(charactersIn: " f"))) }
         XCTAssertEqual(bounds.count, 2, line)
         for name in ["jesus-4096", "jesus", "jesus-medio"] {
-            let m = try SkinnedModel(glb: Repo.data("ios/PrivateAssets/\(name).glb"), walk: "walk"), rig = m.makeRig()
+            guard let data = try? Repo.data("ios/PrivateAssets/\(name).glb") else { throw XCTSkip("no private model here") }
+            let m = try SkinnedModel(glb: data, walk: "walk"), rig = m.makeRig()
             XCTAssertLessThan(m.hair, m.indices.count, name)
             let strip = (bounds[0] - 0.0008)...(bounds[1] + 0.0008), names = m.joints.map { rig.joints[$0].name }
             func corners(_ from: Int) -> [SkinnedVertex] { (from..<from + 3).map { m.vertices[Int(m.indices[$0])] } }

@@ -283,10 +283,12 @@ final class FreeGesturesTests: XCTestCase {
         let n = 300, points = model.vertices.map { SkinnedModel.skin($0, m) }
         let parts = model.vertices.map { v in let w = [v.weights.x, v.weights.y, v.weights.z, v.weights.w]; return isPart[Int(v.joints[w.indices.max { w[$0] < w[$1] }!])] }
         let views: [(Float3) -> (Float, Float, Float)] = [{ ($0.x + 0.75, $0.y + 0.1, -$0.z) }, { (0.9 - $0.z, $0.y + 0.1, $0.x) }, { (0.9 - $0.z, $0.y + 0.1, -$0.x) }, { ($0.x + 0.75, 0.9 - $0.z, $0.y) }]
+        // As the game draws him: what his robe leaves of the body, and all of his hair, which is the lid of his head for who looks from above.
+        let drawn = Array(stride(from: 0, to: model.count(seated: seated), by: 3)) + Array(stride(from: model.hair, to: model.indices.count, by: 3))
         var seen = 0
-        for view in views {
+        for (which, view) in views.enumerated() {
             var depth = [Float](repeating: -.infinity, count: n * n), isShown = [Bool](repeating: false, count: n * n)
-            for f in stride(from: 0, to: model.count(seated: seated), by: 3) {
+            for f in drawn {
                 let k = (0..<3).map { Int(model.indices[f + $0]) }, c = k.map { view(points[$0]) }, x = c.map { $0.0 * 200 }, y = c.map { $0.1 * 200 }
                 let area = (y[1] - y[2]) * (x[0] - x[2]) + (x[2] - x[1]) * (y[0] - y[2])
                 guard abs(area) > 1e-6, x.min()! > 0, y.min()! > 0, x.max()! < Float(n - 1), y.max()! < Float(n - 1) else { continue }
@@ -300,7 +302,9 @@ final class FreeGesturesTests: XCTestCase {
                     }
                 }
             }
-            seen += isShown.filter { $0 }.count
+            let now = isShown.filter { $0 }.count
+            if now > 0, ProcessInfo.processInfo.environment["NUMEROS"] != nil { print("NUMEROS vista", which, now) }
+            seen += now
         }
         return seen
     }
