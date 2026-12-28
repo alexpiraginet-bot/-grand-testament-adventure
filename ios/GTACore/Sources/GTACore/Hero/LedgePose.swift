@@ -106,7 +106,9 @@ extension MotionPose {
         var rise = mix(v.hip - 0.925, crest - root.position.y - hips, load)
         if swings {
             // His hips go over the stone in one arc, from where he stood to where he lands, and are highest a little after the middle.
-            let isRising = t < 0.55, left = isRising ? 1 - t / 0.55 : (t - 0.55) / 0.45, ground = isRising ? footing : v.landing ?? footing
+            // He pushes off for a moment: at their full speed in one picture, they would leave the robe behind.
+            let up = t / 0.55, soft = 0.1, isRising = t < 0.55, left = isRising ? 1 - (up - soft * (1 - exp(-up / soft))) / (1 - soft) : (t - 0.55) / 0.45
+            let ground = isRising ? footing : v.landing ?? footing
             rise = mix(v.point.y + 0.55, ground + hips, left * left) - root.position.y - hips
         }
         visual.position += Triple(-s * 0.071 * load, rise, 0.045 * load)

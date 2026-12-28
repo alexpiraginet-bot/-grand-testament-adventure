@@ -19,8 +19,8 @@ public struct StageGround {
     func standing(near p: Vec2, beside other: Vec2) -> Vec2 {
         let home = mesh.home(at: other)?.id, shore = min(-0.3, floor(other.x, other.z) + 0.02)
         for i in 0..<8 {
-            let k = 1 - Double(i) * 0.125, q = standing(near: Vec2(mix(other.x, p.x, k), mix(other.z, p.z, k)))
-            if isFree(q), mesh.home(at: q)?.id == home, floor(q.x, q.z) > shore { return q }
+            let k = 1 - Double(i) * 0.125
+            if let q = mesh.free(near: Vec2(mix(other.x, p.x, k), mix(other.z, p.z, k))), mesh.home(at: q)?.id == home, floor(q.x, q.z) > shore { return q }
         }
         return standing(near: other)
     }
@@ -29,7 +29,19 @@ public struct StageGround {
 
 extension WalkMesh {
     /// The place itself, or a free one beside it: whoever leans on something stands in no free place, and no search starts there.
+    /// In the middle of a large building the nearest street is farther than a step: nobody is left inside of the stone.
     func standing(near p: Vec2) -> Vec2 {
+        if let q = free(near: p) { return q }
+        for r in stride(from: 1.7, through: 16, by: 0.6) {
+            for i in 0..<24 {
+                let a = Double(i) * .pi / 12, q = Vec2(p.x + cos(a) * r, p.z + sin(a) * r)
+                if !blocked(q.x, q.z) { return q }
+            }
+        }
+        return p
+    }
+    /// The same within a step or two, nil when there is none.
+    func free(near p: Vec2) -> Vec2? {
         if !blocked(p.x, p.z) { return p }
         for r in [0.15, 0.3, 0.5, 0.8, 1.2] {
             for i in 0..<12 {
@@ -37,7 +49,7 @@ extension WalkMesh {
                 if !blocked(q.x, q.z) { return q }
             }
         }
-        return p
+        return nil
     }
     /// A place with room around it, eight metres away and as much as possible in the direction of `goal`. The wide steps of a long
     /// search do not fit between things that stand close together: who is shut in there goes to such a place first.

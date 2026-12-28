@@ -99,8 +99,9 @@ final class MotionWalkTests: XCTestCase {
             XCTAssertGreaterThan(life.heel, 11, "calcanhar atrás, " + name)
             for i in 0..<2 {
                 XCTAssertGreaterThan(life.arm[i], 13, name)
-                XCTAssertGreaterThan(life.elbow[i], 27, "cotovelos dobrados, " + name)
-                XCTAssertLessThan(life.elbow[i], 42, name)
+                // As the arm hangs in the film that all of this is measured by. It was 27 to 42 until the forearm was seen to go before the belly.
+                XCTAssertGreaterThan(life.elbow[i], 10, "braços esticados, " + name)
+                XCTAssertLessThan(life.elbow[i], 25, "antebraços à frente da barriga, " + name)
                 XCTAssertGreaterThan(life.elbowMoves[i], 12, name)
                 // The thumb ahead and the palm to the thigh: 0 is straight ahead, more turns the back of the hand ahead, less opens the palm that way.
                 XCTAssertGreaterThan(life.thumb[i], 0, "palma aberta para a frente, " + name)
@@ -117,6 +118,51 @@ final class MotionWalkTests: XCTestCase {
         }
     }
 
+    /// Who walks calmly with empty hands lets them hang beside his thighs. From behind they are seen there: outside the outline of trunk and skirt and below
+    /// the hips in six of eight moments of every stride, his right one and both of the others. His left one is under the mantle.
+    func testTheHandsAreSeenFromBehindBesideTheThighs() throws {
+        typealias Look = HeroFilmTests.Look
+        for (n, man) in HeroWalkTests.men.enumerated() {
+            let model = try SkinnedModel(glb: Repo.data("ios/PrivateAssets/\(man.0).glb"), walk: "walk")
+            let ofArms = model.jointNames.map { name in ["LeftArm", "RightArm", "ForeArm", "Hand", "sleeve"].contains { name.contains($0) } }
+            let trunk = model.vertices.indices.filter { i in
+                let v = model.vertices[i], w = [v.weights.x, v.weights.y, v.weights.z, v.weights.w]
+                return (0..<4).reduce(Float(0)) { $0 + (ofArms[Int(v.joints[$1])] ? w[$1] : 0) } < 0.3
+            }
+            for push in n == 0 ? [0.743, 1] : [0.743] {
+                /// To his right and up, metres.
+                var skins: [[SIMD2<Float>]] = []
+                let film = try HeroFilmTests.film(man, seconds: 9, skin: { t, v in skins.append(t > 3 ? trunk.map { SIMD2(v[$0].x, v[$0].y) } : []) }) { _ in (0, push, false) }
+                let falls = film.indices.dropFirst().filter { film[$0].time > 3 && film[$0].stands[0] && !film[$0 - 1].stands[0] }
+                XCTAssertGreaterThan(falls.count, 4)
+                for (side, sign) in [("Left", -1.0), ("Right", 1)] where n > 0 || side == "Right" {
+                    var seen: [Int] = [], bends: [Double] = [], folds = 0.0, eighths = [Double](repeating: 0, count: 8)
+                    for (a, b) in zip(falls, falls.dropFirst()) {
+                        seen.append((0..<8).filter { k in
+                            let i = a + (b - a) * k / 8, m = film[i], hand = (Look.local(m, Look.joint(m, side + "Hand")) + Look.local(m, Look.joint(m, side + "HandMiddle1"))) * 0.5
+                            let edge = skins[i].filter { abs(Double($0.y) - hand.y) < 0.05 }.map { Double($0.x) * sign }.max() ?? 0
+                            return hand.x * sign > edge && hand.y < Look.hips(m)
+                        }.count)
+                        for i in a..<b {
+                            func at(_ j: String) -> Triple { Look.joint(film[i], side + j) }
+                            func turn(_ a: String, _ b: String, _ c: String) -> Double { acos(clamp((at(b) - at(a)).unit.dot((at(c) - at(b)).unit), -1, 1)) * 180 / .pi }
+                            bends.append(turn("Arm", "ForeArm", "Hand"))
+                            for k in 0..<8 where i == a + (b - a) * k / 8 { eighths[k] += bends.last! / Double(falls.count - 1) }
+                            folds += turn("Hand", "HandMiddle1", "HandMiddle3")
+                        }
+                    }
+                    bends.sort()
+                    let name = "\(man.0) \(push) \(side): \(seen) de 8, cotovelo \(Int(bends[bends.count / 20])) a \(Int(bends[bends.count * 19 / 20]))°, média \(Int(bends.reduce(0, +) / Double(bends.count)))°, dedos \(Int(folds / Double(bends.count)))°"
+                    if numbers { print("NUMEROS mão \(name); pela passada \(eighths.map { Int($0.rounded()) })") }
+                    XCTAssertGreaterThanOrEqual(seen.min()!, 6, name)
+                    XCTAssertGreaterThan(bends[bends.count / 20], 8, name)
+                    XCTAssertLessThan(bends[bends.count * 19 / 20], 29, name)
+                    XCTAssert(24...50 ~= folds / Double(bends.count), "neither a board nor a claw, " + name)
+                }
+            }
+        }
+    }
+
     /// The four walk each in his own manner, and nobody in step with the next one.
     func testTheFourWalkEachInHisOwnWay() throws {
         var films: [(String, [HeroFilmTests.Moment], Life)] = []
@@ -127,6 +173,7 @@ final class MotionWalkTests: XCTestCase {
             XCTAssertGreaterThan(life.twist, 12, "\(man.0) \(life.text)")
             XCTAssertGreaterThan(max(life.arm[0], life.arm[1]), 12, "\(man.0) \(life.text)")
             XCTAssertLessThan(life.bob, 7.5, "\(man.0) \(life.text)")
+            for i in 0..<2 { XCTAssert(10...25 ~= life.elbow[i], "\(man.0) \(life.text)") }
             films.append((man.0, film, life))
         }
         for i in films.indices {

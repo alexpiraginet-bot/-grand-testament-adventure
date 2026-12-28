@@ -3220,13 +3220,15 @@ pernas dobrando em um décimo de segundo. O limite ficou onde estava e o gesto f
 **Provas no PC, no conjunto**
 
 - 802 testes escritos, 794 aprovados, nenhuma falha. Oito só rodam a pedido ou no Mac.
+- **Correção, 01h50:** um desses testes leu um corpo inacabado que estava na pasta da oficina. Com o corpo que o jogo mostra, a volta da saia nos joelhos, andando a 1,1 m/s, dá 1,1302 para um limite
+  de 1,13. Não se vê, mas a conta certa é 793 aprovados e 1 reprovado. O limite fica; o conserto está com a frente da roupa.
 - `previa.sh pontos`: 57 imagens sem ponto sem número nem imagem escura. `previa.sh orcamento`: 26 de 26 lugares cabem.
 - Tipos do app limpos nas três versões e projeto conferido.
 
 **Dois alarmes falsos, para ninguém os procurar de novo**
 
 - Na primeira contagem, dez testes da roupa tinham sido pulados sem aviso, porque a cópia não tinha os modelos privados da oficina. Agora comparo sempre os testes escritos com os que passaram.
-- Com seis frentes no mesmo disco, o Linux deixou de ler alguns arquivos do D: por instantes: seis testes e sete imagens falharam e passaram ao repetir. A prévia agora tenta de novo quando o arquivo existe.
+- Com seis frentes no mesmo disco, o Linux deixou de ler alguns arquivos do D: por instantes: seis testes e dez fotos falharam e passaram ao repetir. A prévia agora tenta de novo quando o arquivo existe.
 
 **O que o Mac viu nas versões anteriores (`8ac2256` e `4746547`, no simulador)**
 
@@ -3288,3 +3290,101 @@ A última linha é o preço de ver através. As contas de pontos são de um prog
 **Para a roupa costurada (`claude/ios-tecido`):** o arquivo dela troca a superfície inteira do corpo, com o cabelo dentro. Assim as cartelas sairiam como chapas cheias, e um décimo delas se perderia. O cabelo precisa ficar fora desse arquivo e continuar sendo desenhado do GLB. Sem ele, o corpo que o alfaiate obtém dos arquivos novos é o mesmo de antes nos três tamanhos, fora os rolos e os poucos triângulos da risca.
 
 Horas e tokens: **sem medição**.
+
+## 28/12/2026, 02h10 · iPhone em Swift: os braços do andar pendem, como no filme do Alex (Claude, ramo `claude/ios-movimento`)
+
+Sem publicação. A régua é o filme de 22 segundos do Alex, na mesma escala, oito momentos por passada. **Nada foi visto num iPhone.**
+
+**O que mudou**
+
+- **No andar o braço pende do ombro** (`387f692`). O cotovelo quase não dobra, a mão fica aberta e solta ao lado da coxa e aparece de costas em quase toda a passada. A dobra de antes vinha de três lugares:
+  o ator da gravação já andava de antebraço dobrado, e o código somava outra dobra na ida e trazia a mão para a frente da barriga. O balanço continua o da gravação. A corrida ficou como estava.
+- **Discípulos e gente da rua seguem a mesma regra** quando andam com calma e de mãos vazias (`387f692`, `ebd667c`). Quem leva cesto ou cajado continua com o braço de antes.
+- **No salto sobre o muro ele toma impulso** (`31193fe`). O quadril saía do chão já na velocidade máxima e a perna de trás subia junto com ele. O pano ficava para trás e a perna aparecia.
+- **Dentro da água os braços dos quatro voltaram a abrir como antes** (`0851bf8`), porque agora partem de um braço que pende.
+
+**Antes e depois**
+
+| | antes (`d4d5455`) | agora |
+|---|---|---|
+| Jesus, cotovelo no andar, média (esq./dir.) | 36° / 40° | 18° / 18° |
+| Jesus, cotovelo direito ao longo da passada | 32 a 48° | 12 a 27° |
+| mão direita vista de costas, momentos em 8, passo calmo | 5, 5, 5, 5, 5 | 7, 7, 8, 8, 8 |
+| o mesmo, passo mais rápido | 4, 5, 6, 6, 6, 5 | 7, 8, 8, 8, 8, 8 |
+| dedos dobrados no andar | 59° | 34° |
+| discípulos, cotovelo, média | 30 a 43° | 14 a 18° |
+| rua perto dele: gente ereta e velhos, cotovelo | 41° | 21 e 22° |
+| salto: arranque do quadril, média | 9,7 g | 4,2 a 4,4 g |
+| salto: tornozelo mais rápido, pior muro | 11,4 m/s | 9,8 m/s |
+| salto: menor folga do pé sobre a pedra | 8,0 cm | 8,0 cm |
+
+Cotovelo direito dele em oito pontos da passada, no passo calmo: 27, 24, 16, 14, 13, 14, 16 e 23°. A folga do pé foi medida aqui nas juntas do pé, e na entrada do salto de 27/12 na sola, por isso o número é outro.
+
+**Requisito trocado, e não teste afrouxado.** O teste do andar pedia cotovelo de 27 a 42°, de um pedido anterior. Agora pede de 10 a 25°, pelo filme do Alex. A corrida guarda o limite antigo.
+
+**Testes novos.** `testTheHandsAreSeenFromBehindBesideTheThighs` olha de costas e pede a mão fora do contorno do tronco e da saia, abaixo do quadril, em pelo menos 6 de 8 momentos. Com os braços antigos, os testes
+do andar dão 32 reprovações e os da rua, 2. O teste dos saltos das ruas mede também o arranque do quadril (até 7 g em média) e o tornozelo (até 10,2 m/s). Com o salto antigo ele reprova em cinco pontos.
+
+**O teste do salto passava por sorte.** Com os braços novos ele reprovou: 6,4 cm² de perna, para um limite de 5. Medi os mesmos muros partindo de seis distâncias: com os braços antigos eram 6 de 288 saltos acima
+do limite, e com os novos também 6, com o pior em 9,9. O teste olha uma distância só, e nela os antigos passavam. Com o impulso ficam 2 de 288, e o limite continua 5.
+
+**Conferência**, já com `claude/ios-missoes` em `1b15db1` dentro: 803 testes escritos, 794 aprovados,
+**1 reprovado** e 8 que só rodam a pedido ou no Mac. O reprovado é o da volta da saia, explicado abaixo. Tipos do app sem erro e projeto conferido. O app não foi compilado no Xcode por mim.
+
+**Tentativas desfeitas**
+
+- **Troquei o corpo que um teste lê e escondi uma reprovação.** `ClothGirthTests` reprovou por 0,02% (1,1302 para 1,13, na volta da saia a 1,1 m/s). Achei que as malhas da minha oficina estavam velhas e copiei
+  outras. Era o contrário: as minhas eram as do jogo e as copiadas, um corpo inacabado. As certas voltaram, e a reprovação está de pé. Ela já existe em `claude/ios-missoes`, e o conserto está com a roupa.
+- Só amaciar a saída do quadril, sem segurar a perna: num dos muros a perna ainda aparecia, até 11,7 cm².
+- Impulso mais curto (0,06 em vez de 0,10): 4 de 288 saltos acima do limite.
+- Culpar o giro de 0,45 no antebraço pela dobra: ele só rolava o antebraço sobre si mesmo. A dobra vinha da gravação e do que era somado a ela.
+
+**Limites**
+
+- **Dois saltos em 288 ainda mostram a perna**, os dois no muro 20 com `jesus`: 5,8 e 9,8 cm². O teste não olha essas distâncias.
+- O cotovelo fica a uns 20° do tronco, porque a manga é larga. Ela faz um pouco mais de volume que no filme do Alex.
+- A barra ainda esconde metade do pé erguido atrás. É o pano.
+- O braço esquerdo de Jesus na corrida continua a 14° do corpo. No giro de 180° o pé ainda escorrega até 1,8 cm.
+- Os filmes são de antes do conserto do salto e da água; o andar neles é o mesmo.
+- A espuma nos pés e o chamado no fim do lance da rede continuam para a próxima etapa.
+
+Horas e tokens: **sem medição**.
+
+## 28/12/2026, madrugada — O exame dos consertos, ramo `claude/ios-quedas`
+
+Um segundo olhar sobre a caça às quedas. Ele tentou as dúvidas que tinham sobrado, procurou quem ficou pior com os consertos e repetiu quatro lugares em que os jogadores automáticos do Mac apareciam
+dentro de algo sólido.
+
+**O que um jogador podia encontrar, e foi consertado**
+
+- **De volta ao barco, em `mc-sobre-o-mar`.** Ninguém ficava preso: nadando ao longo do casco, 72 de 72 partidas subiam a bordo, e o passo "margem" terminava. Mas o botão "Subir" só vinha no meio da
+  lateral. Nadando reto para o barco ele apareceu em 38 de 72; na proa e na popa a dica mandava tocar num botão que não estava lá. Agora ele vem onde se encosta no casco, 72 de 72, e o herói segue pela
+  lateral até a borda baixa. As dicas dizem isso.
+- **O retorno pelo menu, em Tiberíades.** De um ponto do lago a 62 m ele levava para baixo da prancha erguida na ponta do cais, e de lá não se saía. A prancha agora deixa sair quem está sob ela, e o retorno
+  só escolhe lugar de onde as pernas seguem.
+- **A espera desse retorno.** O pior caso caiu de 48 para 8 ms no PC. Longe de qualquer margem, o aviso dizia que o ponto estava ocupado; agora diz que não há terra firme por perto.
+- **Dentro do prédio de Gadara.** O mapa sabia que ali havia pedra, mas a busca por lugar livre olhava só 1,2 m em volta e devolvia o próprio ponto. O jogo não leva o jogador até lá: a visita guardada, o
+  menu e os 148 começos de passo ficaram fora da pedra. A busca agora vai até 16 m, porque as pessoas das cenas também a usam.
+
+**O que foi tentado e estava certo**
+
+- **Da água para a terra.** 407 partidas ao lado dos lugares de cada passo, com a missão em curso: 353 em terra, 54 num barco, todas com caminho até o lugar do passo. Missões: `mc-telhado` (com o ponto exato da
+  dúvida), `mc-levi`, `mc-semeador`, `mc-tempestade`, `mc-sepulcros`, `mc-manto` e `mc-sobre-o-mar`. As outras nove não têm água a menos de 60 m dos seus passos.
+- **Contatos recusados com o chão.** 1.800 objetos em rampas de até 42 graus, na emenda, virados, chutados e atirados: nenhum afunda nem salta. Com a regra antiga, 22 falhas nos mesmos lances.
+- **A ordem da árvore de corpos.** No máximo 1,8 ms, sempre entre dois passos. Correndo pela vila houve até 95 corpos.
+- **O jarro.** Entrar e sair da missão duas vezes devolve a mesma encomenda, paga uma vez só.
+- **Passos que acabam cedo.** Nenhum dos 148. Os seis com várias pessoas, retomados com uma por fazer, esperam por ela.
+- **Gravar durante a visita.** A primeira história fica no lugar e no passo; a hora da casa é guardada.
+
+**O que fica como está**
+
+No canto perto do começo da rua, (-9,27; 55,63), ele nunca entra em parede: 0,000 m em 78 corridas contra os quatro cantos apontados. O que se via eram um saco e um cesto soltos entre as pernas dele, até 15 cm
+além do costume e por até 2,1 s, enquanto o jogador empurra contra a banca. Sai sozinho.
+
+**Limites**
+
+- Nada disto rodou em iPhone nem em simulador. Os tempos são do PC.
+- A semente 9069 ainda mostra 6 cm num jarro solto aos pés dele. As outras três do começo da rua (9117, 9301 e 9165) não acusaram nada; a 9265 só acusou um pulo de 2,7 m da câmera, que não foi tratado aqui.
+- A primeira versão da prova da água acusou 40 falhas que eram dela mesma: contava como erro subir num barco e dava 90 s para nadar 250 m.
+
+Testes novos: `OutOfTheWaterTests`, `AfterTheRepairsTests` e `InsideTheStoneTests`. Horas e tokens: **sem medição**.

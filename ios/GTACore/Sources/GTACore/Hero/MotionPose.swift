@@ -316,7 +316,12 @@ final class MotionPose {
             side.fore.aim(s * (0.14 + 0.22 * tuck + 0.37 * drop), foreY, -0.71 + 0.54 * split + 0.35 * first * brace)
             side.hand.aim(s * (0.04 + 0.23 * drop), -0.53 - 0.61 * split - 0.14 * enter, -0.73 + 0.57 * split)
         }
-        if vaults { body.blend { j in body.sides.contains { $0.leg.contains { $0 === j } } ? 0 : air } } else { body.blend(air) }
+        guard vaults else { return body.blend(air) }
+        let hips = body.hips.joint.turn
+        body.blend { j in body.sides.contains { $0.leg.contains { $0 === j } } ? 0 : air }
+        // His hips tilt with the trunk. The legs keep the swing they had: with the hips they would be thrown up behind him, twice as fast as in the run.
+        let back = body.hips.joint.turn.inverse * hips
+        for side in body.sides { side.thigh.joint.turn = (back * side.thigh.joint.turn).normalized }
     }
 
     /// The soles go to where foot placement put them before the upper body has finished.

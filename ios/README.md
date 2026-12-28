@@ -7,7 +7,7 @@ Versão nativa em Swift e Metal. O primeiro episódio e a Galileia aberta já es
 
 | Item | Estado |
 | --- | --- |
-| Lógica em Swift | 794 testes aprovados em 149 classes (28/12/2026, roupa, movimento, salto e consertos de quedas juntos) no WSL, em código otimizado e com as malhas privadas, nenhuma falha. No macOS, a última execução registrada no diário é a do commit `b5df048`: 558 aprovados, 53 pulados por falta das malhas, nenhuma falha |
+| Lógica em Swift | 793 testes aprovados e 1 reprovado por 0,02% (volta da saia), em 149 classes (28/12/2026, roupa, movimento, salto e consertos de quedas juntos) no WSL, em código otimizado e com as malhas privadas. No macOS, a última execução registrada no diário é a do commit `b5df048`: 558 aprovados, 53 pulados por falta das malhas, nenhuma falha |
 | Porte comparado com o TypeScript | vila, corpo, poço, telhados, animais, barcos, Templo e região conferem com os números do original |
 | Abertura | um filme de 55,7 s conta Lucas, Mateus e Marcos do nascimento ao lago, com versículos da Bíblia Livre; a câmera desce das nuvens até as costas de Jesus. Vista no simulador, sem quadro preto. O filme é privado e não está no Git |
 | Primeiro episódio | descer à praia, chamar Simão e André, chamar Tiago e João; os quatro seguem Jesus |

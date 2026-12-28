@@ -269,7 +269,7 @@ final class HeroShirtTests: XCTestCase {
             guard let data = try? Repo.data("ios/PrivateAssets/\(file).glb") else { throw XCTSkip("no private model here") }
             let model = try SkinnedModel(glb: data, walk: "walk"), kinds = kinds(model), under = try covered(model, kinds)
             guard model.jointNames.contains("cloth_mantle_back_08_1") else { throw XCTSkip("his mantle is not woven in this file") }
-            var vaults = 0, bare = 0, sum = 0.0, worst = (leg: 0.0, at: "")
+            var vaults = 0, bare = 0, sum = 0.0, worst = (leg: 0.0, at: ""), fastest = 0.0, heaves = 0.0
             var starts = Set<String>()
             for (n, r) in e.runs.enumerated() where starts.insert("\(r.start)").inserted {
                 let hero = Walker(pos: Vec2(r.start[0] - sin(r.start[2]) * back, r.start[1] + cos(r.start[2]) * back), heading: r.start[2]), motion = Traversal(), dt = 1.0 / 60
@@ -281,6 +281,7 @@ final class HeroShirtTests: XCTestCase {
                 motion.reset(hero.pos, floor: physics.heightAt(hero.pos.x, hero.pos.z))
                 let body = try XCTUnwrap(HeroBody(model, bearing: .command, hasWeight: true, walks: Walks.library.get(), manner: .upright, ground: { physics.heightAt($0, $1) }))
                 var s = HeroPoseState(), began: Int?, leg = 0.0, at = ""
+                var last = (hips: Triple(), rise: 0.0, feet: [Triple(), Triple()]), heave = 0.0
                 for f in 0..<240 {
                     var drive = Drive(x: r.stick[0], z: r.stick[1], run: true)
                     drive.hasWeight = true
@@ -294,10 +295,17 @@ final class HeroShirtTests: XCTestCase {
                     s.motion = motion.pose
                     s.motion.speed = hypot(motion.vx, motion.vz)
                     body.update(dt, s)
+                    body.rig.root.refresh()
+                    // How hard his hips start upwards, in g, and how fast his ankles fold under them.
+                    let hips = body.rig["Hips"]!.world.position, rise = (hips.y - last.hips.y) / dt, feet = ["LeftFoot", "RightFoot"].map { body.rig[$0]!.world.position - hips }
+                    if let began, motion.vaulting {
+                        if f - began < 12 { heave = max(heave, (rise - last.rise) / dt / 9.81) }
+                        for (a, b) in zip(feet, last.feet) { fastest = max(fastest, (a - b).length / dt) }
+                    }
+                    last = (hips, rise, feet)
                     guard let began, (f - began) % 3 == 1 else { continue }
                     // After that he runs on, and there a calf comes out over the hem.
                     if f - began > 40 { break }
-                    body.rig.root.refresh()
                     let home = Placement(position: Triple(s.position), turn: Rotation3(yaw: -s.heading)), bones = model.jointMatrices(of: body.rig, seenFrom: home)
                     let places = model.vertices.map { v -> Triple in let p = SkinnedModel.skin(v, bones); return Triple(Double(p.x), Double(p.y), Double(p.z)) }
                     for (d, l) in looks(model, kinds, under, places, ways: openings(body.rig, home), middle: home.inverse.point(body.rig["Spine2"]!.world.position)).enumerated() where l.leg > leg {
@@ -305,7 +313,7 @@ final class HeroShirtTests: XCTestCase {
                     }
                 }
                 guard began != nil else { continue }
-                vaults += 1; sum += leg
+                vaults += 1; sum += leg; heaves += heave
                 if leg > 5 { bare += 1 }
                 if leg > worst.leg { worst = (leg, at) }
             }
@@ -313,6 +321,10 @@ final class HeroShirtTests: XCTestCase {
             XCTAssertGreaterThan(vaults, 15)
             // With a robe that hips which stop short throw up, and that is felt around him in the last row only: 2 of 24 for either size of him, up to 27 cm².
             XCTAssertLessThan(worst.leg, 5, "\(file): a leg comes out through the skirt in a vault, \(worst.at)")
+            // The cause of it: hips that left at full speed in one picture, 10 g on average, and threw the leg behind them up, with ankles at up to 11.4 m/s.
+            print("MEDIDA muros \(file)", String(format: "quadril arranca com %.1f g em média, tornozelo até %.1f m/s", heaves / Double(max(1, vaults)), fastest))
+            XCTAssertLessThan(heaves / Double(max(1, vaults)), 7, "\(file): he does not push off, he is lifted")
+            XCTAssertLessThan(fastest, 10.2, "\(file): his legs snap up")
         }
     }
 }

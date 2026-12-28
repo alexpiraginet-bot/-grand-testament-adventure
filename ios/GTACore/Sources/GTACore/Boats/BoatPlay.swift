@@ -35,7 +35,7 @@ extension GameSimulation {
         guard let ride, let id = world.quay?.nearestHull(hero.pos) else { return nil }
         if id == Fleet.skiff || Fleet.loose.contains(id) || ride.others.isSwimmable(id) {
             if carrying { return ("Embarque indisponível", "Deixe a carga em terra antes de embarcar.") }
-            return (id == Fleet.skiff ? "Barco de pesca" : "Embarcação livre", "Aproxime-se do meio da lateral e use Subir para assumir o leme.")
+            return (id == Fleet.skiff ? "Barco de pesca" : "Embarcação livre", "Encoste no barco e use Subir para assumir o leme.")
         }
         return Fleet.tied.contains(id) ? ("Barco amarrado", "Embarque pelo primeiro cais para soltar as amarras.")
             : ("Pescadores a bordo", "A tripulação está trabalhando. Dê passagem à embarcação.")

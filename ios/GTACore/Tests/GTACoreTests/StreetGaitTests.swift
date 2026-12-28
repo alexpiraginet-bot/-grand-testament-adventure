@@ -153,6 +153,8 @@ final class StreetGaitTests: XCTestCase {
             XCTAssertGreaterThan(near.life.heel, 9.5, "\(m): he does not lift his heels")
             XCTAssert(2.5...13 ~= near.life.sway, "\(m) sways by \(near.life.sway) cm")
             XCTAssertLessThan(near.life.raised, 72, "\(m) throws a hand up before him")
+            // With empty hands he lets his arms hang.
+            XCTAssert(10...25 ~= near.life.elbow, "\(m) bends his elbows by \(near.life.elbow) degrees")
         }
     }
 

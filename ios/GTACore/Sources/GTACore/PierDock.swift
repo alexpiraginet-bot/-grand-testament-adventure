@@ -127,10 +127,15 @@ extension RegionalPort {
         return d.0 > 0 && d.u > 0 && y + bodyStep < top(d.u) && depth(p.x, p.z).0 <= d.0
     }
 
-    /// The boarding plank stands upright until the boat lies here.
-    func plankHolds(_ x: Double, _ z: Double, feet y: Double) -> Bool {
+    /// The boarding plank stands upright until the boat lies here. Whoever stands where it rises comes out from under it.
+    func plankHolds(_ x: Double, _ z: Double, from p: Vec2, feet y: Double) -> Bool {
         guard isNear(x, z), y < 1.258 - 1e-5, y + bodyHeight > 0.53 else { return false }
-        let (u, v) = coords(x, z), board = coords(gate.x, gate.z)
-        return hypot(max(0, abs(u - board.u) - 0.413), max(0, abs(v - 0.83) - 0.057)) < bodyRadius
+        let board = coords(gate.x, gate.z)
+        func away(_ x: Double, _ z: Double) -> Double {
+            let (u, v) = coords(x, z), a = abs(u - board.u) - 0.413, b = abs(v - 0.83) - 0.057
+            return hypot(max(0, a), max(0, b)) + min(0, max(a, b))
+        }
+        let d = away(x, z)
+        return d < bodyRadius && d < away(p.x, p.z) - 1e-9
     }
 }

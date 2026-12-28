@@ -421,7 +421,7 @@ final class WalkingOnTheLake: EpisodeScene {
     override func hint(_ step: EpisodeStep) -> String? {
         switch step.id {
         case "andar": return trouble
-        case "margem": return isSteering ? nil : "Volte para o barco e toque em Subir."
+        case "margem": return isSteering ? nil : "Volte para o barco, encoste nele e toque em Subir."
         default: return nil
         }
     }
