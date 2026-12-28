@@ -2862,4 +2862,11 @@ a nuvem; o PC não passa pela tela do app, então a prova final é do Mac.
 Dez lugares e 43 imagens da descida, desenhados pela reserva e pela versão junta, sem nenhum quadrado diferente. Um dos 26 lugares do orçamento passava do limite: sombras da margem, 580.419 triângulos
 para 570.000. As galinhas e o jumento projetavam sombra com a malha inteira; agora com metade, e a mancha no chão muda no máximo 3,5%.
 
+**Provas desta base, no PC (`ba5e5f8`)**
+
+- 753 testes aprovados em 142 classes, nenhuma falha. Tipos do app limpos nas três versões, shaders e projeto conferidos.
+- `previa.sh pontos`: 57 imagens, da descida e de 14 cenas, sem ponto sem número nem imagem escura.
+- `previa.sh orcamento`: 26 de 26 lugares cabem. As sombras da margem caíram de 580.419 para 559.567 triângulos, com o limite em 570.000.
+- A primeira página de um jogo salvo no cais, fotografada na hora e 3 segundos depois: lago, barco e vila no lugar. O fechar e reabrir no app de verdade fica para o Mac.
+
 As provas que nenhuma versão pula estão em `ios/TESTFLIGHT.md`. Horas e tokens: **sem medição**.
