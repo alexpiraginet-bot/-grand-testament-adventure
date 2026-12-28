@@ -161,6 +161,24 @@ public final class SkinnedModel {
     /// Where a woven robe ends, as high as the file has it, and 0 for who wears none.
     private(set) var hem: Float = 0
 
+    /// How much of the skin around his eyes goes with the neck and not with the head. The balls have to go along: they hang from the head alone, and come out of the
+    /// face as soon as it turns. Nil where the eyes are painted on the skin, as on the bodies for the distance, which have the joints too.
+    var neckAtEyes: Double? {
+        let names = jointNames, neck = names.firstIndex { $0.hasSuffix("Neck") }
+        var sum = 0.0, count = 0.0
+        for (eye, name) in names.enumerated() where name.hasPrefix("face_eye_") {
+            func away(_ v: SkinnedVertex) -> Float { let p = inverseBind[eye].point(Float3(v.px, v.py, v.pz)); return (p.x * p.x + p.y * p.y + p.z * p.z).squareRoot() }
+            func isBall(_ v: SkinnedVertex) -> Bool { Int(v.joints.x) == eye && v.weights.x > 0.5 }
+            guard let ball = vertices.lazy.filter(isBall).map(away).max() else { continue }
+            for v in vertices where away(v) < ball * 1.4 && !isBall(v) {
+                let parts = [v.weights.x, v.weights.y, v.weights.z, v.weights.w]
+                for k in 0..<4 where Int(v.joints[k]) == neck { sum += Double(parts[k]) }
+                count += 1
+            }
+        }
+        return count > 0 ? sum / count : nil
+    }
+
     /// `walk` is the name of the walk clip. A skeleton without fingers gets joints for them, which move no vertex.
     public init(glb: Data, walk wanted: String = "walk") throws {
         let b = [UInt8](glb)

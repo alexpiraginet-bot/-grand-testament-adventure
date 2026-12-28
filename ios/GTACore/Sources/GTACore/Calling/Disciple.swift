@@ -17,6 +17,15 @@ public final class Disciple {
             case .joao: return .cheerful
             }
         }
+        /// His face while nothing moves it, each his own: Simon rough, his brother mild, James with the scowl of his file let go, John open.
+        var rest: Face.Rest {
+            switch self {
+            case .simao: return Face.Rest(lids: 3, follow: 1, brows: 1.5, turn: 4, corners: 1)
+            case .andre: return Face.Rest(lids: 4, follow: 1, brows: 1.5, turn: 3, corners: 2)
+            case .tiago: return Face.Rest(lids: 4, follow: 1, brows: 4, turn: 12, corners: 1)
+            case .joao: return Face.Rest(lids: 3, follow: 1)
+            }
+        }
     }
     enum Duty: Equatable {
         /// At his work, before he is called.
@@ -59,7 +68,7 @@ public final class Disciple {
     private var sinceDrawn = 0.0
 
     init?(_ name: Name, _ model: SkinnedModel, walks: WalkLibrary? = nil, wake: SwimWake, ground: @escaping (Double, Double) -> Double) {
-        guard let body = HeroBody(model, hasWeight: true, walks: walks, manner: name.manner, ground: ground) else { return nil }
+        guard let body = HeroBody(model, hasWeight: true, walks: walks, manner: name.manner, rest: name.rest, ground: ground) else { return nil }
         (self.name, self.body, self.wake) = (name, body, wake)
         beat = [0.0, 0.41, 0.77, 0.19][Name.allCases.firstIndex(of: name)!]
     }

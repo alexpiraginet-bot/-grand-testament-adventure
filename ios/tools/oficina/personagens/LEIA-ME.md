@@ -127,3 +127,7 @@ Braço baixo, manga redonda; braço na horizontal, uma prega funda embaixo; ante
 `cloth_tunic_CC_R` (20 colunas a partir da frente, para a esquerda dele; filas 1 a 6 do cinto à barra; em Jesus 40 por 9), `cloth_mantle_back_CC_R` (5 × 6; em Jesus 9 × 7), `cloth_mantle_front_CC_R` (4 × 5),
 `cloth_sleeve_L/R` (em Jesus `cloth_sleeve_L/R_CC_R`, 10 × 5), `hair_back/L/R` (em Jesus `hair_lock_CC_R`, 5 × 2), `face_jaw`, `face_lid_L/R`, `face_eye_L/R`, `face_brow_L/R`, `face_mouth_L/R`.
 Movem-se em `Hero/ClothSheet.swift` (malha), `Hero/SleeveCloth.swift` (mangas largas), `Hero/ClothChains.swift` (mangas justas, cabelo e os modelos antigos de 8 correntes) e `Hero/Face.swift`.
+
+O rosto em repouso não é o da pose do arquivo: `Face.Rest` baixa as pálpebras, solta as sobrancelhas e levanta os cantos da boca, um valor por pessoa
+(`Face.Rest.calm` para Jesus, `Disciple.Name.rest` para os quatro). Corpo com olhos pintados na pele recebe só sobrancelhas e boca. A pele em volta dos
+olhos vai em parte com o pescoço (0,15 a 0,24 do peso); os globos pendem só da cabeça, e `SkinnedModel.neckAtEyes` mede essa parte para que fiquem no rosto.
