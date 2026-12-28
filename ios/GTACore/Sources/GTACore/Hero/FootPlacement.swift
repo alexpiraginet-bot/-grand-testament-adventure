@@ -763,9 +763,9 @@ final class FootPlacement {
             moved.y = 0
             went = moved.length / dt
             // A kerb lifts the point under him at once, and on the steps of a house it goes over one steep slope after the other. His hips take the way in the
-            // middle, that of the ground ahead of and behind him, and are where they belong again within a quarter of a second.
+            // middle, that of the ground ahead of and behind him, and are where they belong again within a quarter of a second. Who is set down elsewhere climbed nothing.
             let step = origin.y - before.0.y, apart = step - grade * moved.dot(rear)
-            if hasStood, !isCarried, !isOverStone, abs(apart) > 0.001 + 0.2 * moved.length, abs(step) < 0.3 { jolt -= apart }
+            if hasStood, !isCarried, !isOverStone, went < 9, abs(apart) > 0.001 + 0.2 * moved.length, abs(step) < 0.3 { jolt -= apart }
             Self.settle(&jolt, &jolting, to: 0, 10, dt)
             if jolt != 0 { sink(jolt) }
             spin.approach(hasStood && went < 9 ? clamp(turnBetween(before.1, angle) / dt, -6, 6) : 0, 14, dt)
