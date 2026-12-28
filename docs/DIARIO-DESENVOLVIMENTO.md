@@ -3775,6 +3775,53 @@ PC, que roda os shaders reais no processador. **Nada foi medido num iPhone, e o 
 
 Horas e tokens: **sem medição**.
 
+## 28/12/2026, 05h30 · iPhone em Swift: ensinar, repartir o pão e chamar, com a rua em volta dele (Claude, ramo `claude/ios-gestos`)
+
+Sem publicação. Parte 2 de 2 dos gestos que Alex pediu. Os três entraram. Tudo foi visto na prévia deste PC, que roda os shaders reais no processador. **Nada foi medido num iPhone, e o app não foi compilado no
+Xcode.** O resumo do que cada gesto faz está em `ios/GESTOS.md`.
+
+**O que mudou**
+
+- `c310bb6` **Ensinar**, de pé ou sentado. Quem passa e está livre vem andando, um de cada vez, e forma um meio círculo com a passagem aberta. Parte da primeira fila se senta. Ele diz Mc 4:3-9 e, na vez
+  seguinte, 4:14-20, literal, da Bíblia Livre, lido dos dados do repositório. O botão oferece "Próximo versículo" e "Encerrar o ensino". No fim vão embora aos poucos, alguns contam o que ouviram e um ou dois podem seguir com ele.
+- **Repartir o pão.** Gasta um pão da bolsa quando o primeiro pedaço é entregue. Até quatro pessoas recebem, a mais cansada primeiro, e agradecem. Sem pão, o botão diz onde assar ou comprar.
+- **Chamar.** Até três pessoas andam com ele, esperam quando ele para e se despedem com "Seguir seu caminho" ou depois de algumas ruas.
+- `6f305f7` A câmera dá uma volta, uma vez, para mostrar quem chegou. Ninguém parado numa porta é chamado.
+- `dc9fd84` Na rua estreita não se forma círculo: quem passa para um pouco e segue, e o jogo avisa.
+- `f9e3da2` Quem caminha com ele anda **ao lado**, onde o jogador vê. `12ea3b8` Quem é chamado vem até ele, mesmo dando a volta numa parede.
+- `fc7c3a1` A prévia ganhou o campo `pao` e diz quem está com ele.
+
+**Como verifiquei**
+
+- Suíte inteira sobre `12ea3b8`: 142 classes, 784 testes passaram, nenhum falhou. Os mesmos 12 da parte 1 são pulados aqui.
+- `StreetGesturesTests` tem 17 testes. Um vigia olha todos os convidados em cada quadro: parede, casa, porta, chão, distância e salto. Há testes de missão que começa, noite, jogo salvo e fechado, bolsa e limite de gente.
+- Filmes de cada gesto, com a câmera do jogo; os de ensinar também de lado, de frente e do alto. Ele está ereto em todos.
+- Custo da simulação neste PC, com 14 e com 16 pessoas em volta: nenhuma diferença medida.
+- Os tipos do app só dão os avisos de sempre, e `gerar-projeto.mjs --conferir` confere.
+
+**O que só o filme mostrou**
+
+- Ele se virava para a câmera, e os ouvintes ficavam atrás dela.
+- Quem andava com ele ia atrás da câmera. Com o celular deitado, a pessoa aparecia em 17% do caminho; ao lado dele, aparece em 82%.
+- A pessoa chamada a 6 metros ficava parada até ele andar.
+
+**Erros meus no caminho**
+
+- O Linux deste PC guardava versões velhas dos arquivos que eu editava, e por algumas rodadas os testes passaram **sobre código antigo**. Agora os arquivos mudados são renovados antes de cada montagem. Os números acima são todos de depois disso.
+- Testei e filmei num ponto que ficava dentro de um obstáculo. A prévia levava o personagem para outro lugar, o teste não, e os dois discordavam. Agora o teste recusa um ponto onde não se pode ficar.
+- O primeiro teste de "quem é chamado vem até ele" foi pulado em silêncio, porque ninguém passava à distância certa. Agora ele monta a cena e sempre roda. Sem a mudança, falha.
+
+**Limites**
+
+- Com o celular em pé a imagem é estreita, e quem anda ao lado aparece em só 11% do caminho. **Ficou aberto.**
+- Em pontos apertados do mercado cabe pouca gente. Dos 732 pontos medidos na vila, 651 têm lugar para doze ouvintes.
+- Correndo, ele deixa os acompanhantes para trás. O círculo não é salvo: ao reabrir, a rua está nas suas coisas, e fica só a lembrança de cada um.
+- O botão "Seguir seu caminho" e a despedida foram conferidos por teste, não em filme.
+- O leque e os botões novos ainda não foram vistos numa tela, porque a prévia não desenha SwiftUI.
+- Continua aberta a lasca de pano no colo quando ele está sentado, da parte 1.
+
+Horas e tokens: **sem medição**.
+
 ## 28/12/2026, 05h20 · iPhone em Swift: luz e gestos na mesma versão, e o que só a junção mostrou (Claude, ramo `claude/ios-missoes`)
 
 **O que entrou sobre a `6b9ddd9`:** bordas de sombra que se abrem com a distância, fachos de sol na poeira, pegadas, poeira dos passos e luz através de toldos, velas e folhas (`d3e27a9`); os seis gestos
