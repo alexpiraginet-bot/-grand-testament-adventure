@@ -41,6 +41,8 @@ public struct MotionLibrary: Sendable {
     private let numbers: [Int16], columns: Int, column: [Int]
     /// Every second frame of the file, and its feet: 1 left down, 2 right down, 4 too near the end of its piece to begin there.
     private(set) var features: [Feature] = [], states: [UInt8] = []
+    /// Radians to the left that he has gone round since the start of his piece, for every frame.
+    private(set) var around: [Float] = []
 
     private struct Head: Decodable {
         struct Take: Decodable { let name: String, pieces: [[Int]], mean: [[Double]] }
@@ -79,6 +81,9 @@ public struct MotionLibrary: Sendable {
             }
         }
         (self.features, self.states) = (features, states)
+        var around = [Float](repeating: 0, count: count)
+        for p in pieces { for i in p.start + 1..<p.start + p.count { around[i] = around[i - 1] + Float((way(i - 1).bend + way(i).bend) / 2 / Self.rate) } }
+        self.around = around
         for k in self.takes.indices { self.takes[k].grain = grain(self.takes[k]) }
     }
 

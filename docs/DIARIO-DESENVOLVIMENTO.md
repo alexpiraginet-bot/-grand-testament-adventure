@@ -3008,6 +3008,13 @@ a nuvem; o PC não passa pela tela do app, então a prova final é do Mac.
 Dez lugares e 43 imagens da descida, desenhados pela reserva e pela versão junta, sem nenhum quadrado diferente. Um dos 26 lugares do orçamento passava do limite: sombras da margem, 580.419 triângulos
 para 570.000. As galinhas e o jumento projetavam sombra com a malha inteira; agora com metade, e a mancha no chão muda no máximo 3,5%.
 
+**Provas desta base, no PC (`ba5e5f8`)**
+
+- 753 testes aprovados em 142 classes, nenhuma falha. Tipos do app limpos nas três versões, shaders e projeto conferidos.
+- `previa.sh pontos`: 57 imagens, da descida e de 14 cenas, sem ponto sem número nem imagem escura.
+- `previa.sh orcamento`: 26 de 26 lugares cabem. As sombras da margem caíram de 580.419 para 559.567 triângulos, com o limite em 570.000.
+- A primeira página de um jogo salvo no cais, fotografada na hora e 3 segundos depois: lago, barco e vila no lugar. O fechar e reabrir no app de verdade fica para o Mac.
+
 As provas que nenhuma versão pula estão em `ios/TESTFLIGHT.md`. Horas e tokens: **sem medição**.
 
 ## 27/12/2026 · iPhone em Swift: a túnica não voa mais por cima dos joelhos no salto
@@ -3063,3 +3070,110 @@ Custo do pano neste PC, medido sozinho quatro vezes com a máquina ocupada: 0,50
 Suíte inteira sobre `ba5e5f8`: 765 testes passaram; o do custo, como dito, passou depois, sozinho.
 
 Horas e tokens desta etapa: sem medição.
+
+## 27/12/2026, 21h20 · iPhone em Swift: o giro gravado, os braços soltos do corpo e a mão que para com o passo (Claude, ramo `claude/ios-movimento`)
+
+Sem publicação. A régua é o filme de 22 segundos do Alex. Medido nos corpos posados e visto em filme na prévia deste PC. **Nada foi visto num iPhone.**
+
+**O que mudou**
+
+- **O giro no lugar é gravado** (`5bb73fd`, `195a9b2`). Seis giros de gente de verdade, tirados de `StartStop_FW` do conjunto 100STYLE (CC BY 4.0), entraram em `ios/Dados/movimento.bin`, que
+  passou de 5,24 para 5,39 MB. O jogo escolhe o trecho pelo ângulo que falta e o toca até o corpo chegar.
+- **Os braços ficam mais longe do corpo**, andando e correndo. A mão vem para a frente da barriga na ida, e o cotovelo de trás abre na corrida.
+- **As mãos descansam com o último passo.** Antes, a esquerda ainda ia à frente depois que ele parava.
+- **Num degrau baixo ninguém mais abre os braços como num salto** (`fd78ae2`). Isso também acabou com um buraco na manga na chegada ao chão.
+
+**Antes e depois**
+
+| | antes (`b4712f1`) | agora | filme do Alex |
+|---|---|---|---|
+| Jesus andando, braço fora do prumo (esq./dir.) | 16° / 13° | 21° / 22° | cerca de 24° (21 a 29) |
+| Jesus correndo (esq./dir.) | 14° / 15° | 14° / 21° | pescadores: 20 a 31° na frente, 25 a 55° atrás |
+| discípulos andando | 1 a 20° | 16 a 21° | não medido |
+| discípulos correndo | 14 a 19° | 20 a 25° | como acima |
+| mão esquerda à frente depois de parar | até 31 cm | até 8 cm | não medido |
+| giro de 90° | 0,4 a 0,5 s, até 235°/s | cerca de 1,35 s, até 120°/s | não há giro no filme |
+| giro de 180° | até 470°/s | cerca de 2 s em 3 passos, até 196°/s | não há giro no filme |
+| dentro da manga à vista ao descer 19 cm, pior quadro | 16,8 cm² | 1,1 cm² | não medido |
+
+Os ângulos do filme do Alex foram tirados a olho, com uns 3° de erro.
+
+**Testes novos.** `testHeTurnsOnHisPlaceStepByStep`, `testTheArmsStandOffFromTheBody` e `testTheHandsComeToRestWithTheLastStep`. Cada um reprovou uma vez sem a sua mudança.
+Dois limites antigos ficaram como estavam (ver abaixo). `HeroShirtTests` olhava um corpo com o jeito padrão, que o jogo nunca dá a Jesus; agora olha o do jogo, com o mesmo limite de 5 cm².
+
+**Conferência**, já com `claude/ios-missoes` em `ba5e5f8` dentro (`e53bd4c`): bateria inteira com 142 classes, 763 testes aprovados e nenhum reprovado; tipos do app sem erro; projeto e 80 modelos conferem;
+`gravar.py --conferir` refaz o mesmo `movimento.bin`. O app não foi compilado no Xcode por mim.
+
+**Tentativas desfeitas**
+
+- **Dois limites que eu tinha afrouxado voltaram ao valor antigo.** Com os braços mais abertos, dois testes reprovaram, e no `195a9b2` eu mudei o teste: o braço que baixa depois da corrida passou de 18° para
+  25° enquanto ele freia, e a palma de quem corre de 0,6 para 0,5. Isso é proibido aqui. Com os limites antigos de volta, eram 5 reprovações em cada um, e o defeito era do movimento: o cotovelo abria
+  também no braço já esticado, e a palma virava para baixo. Agora só abre o braço dobrado, o antebraço gira de volta sobre si mesmo e os braços descem ao lado do corpo enquanto ele freia. Passam os dois.
+- Mãos muito para dentro sob o cotovelo: o cotovelo ficava dobrado 45° e quase não mexia. Voltou para 36 a 41°, mexendo 17 a 28°.
+- Culpar o quadro sem impacto do roteiro antigo pelo buraco na manga: com o impacto no quadro certo ele cresceu para 25 cm². A causa era a manga, que sobe quando os braços abrem.
+- Abrir mais o braço esquerdo na corrida: 1,7° a mais e vê-se dentro da manga (11 cm² contra o limite de 5).
+
+**Limites**
+
+- **No andar, os braços ainda não são os do filme do Alex.** Lado a lado e na mesma escala vê-se na hora: no dele o braço direito pende quase reto, com a mão solta ao lado da coxa, visível por trás em todos os
+  momentos. No nosso o cotovelo fica dobrado uns 40°, o antebraço vai à frente da barriga e a mão some atrás do corpo. Os graus da tabela medem só o braço de cima e não mostravam isso. É a próxima etapa.
+- No giro de 180° o pé que apoia ainda escorrega até 1,8 cm; nos outros, 0,7 a 1,4 cm. A meta do andar é 1,5.
+- O braço esquerdo de Jesus na corrida continua a 14° do corpo, por causa do manto e da manga larga.
+- **A barra ainda esconde o calcanhar.** Medi: é o pano. O pé sobe e aponta como nas gravações, mas a barra fica a 5 cm do chão atrás, e no filme do Alex a uns 10 a 14. Com 6 cm a menos se veria
+  93% do pé erguido em vez de 50%. Ficou escrito para quem faz a roupa.
+- Quem começa a usar as mãos enquanto ainda gira volta ao giro calculado.
+- A espuma nos pés e o chamado no fim do lance da rede ficaram para a próxima etapa.
+
+Horas e tokens: **sem medição**.
+
+## 27/12/2026, 23h50 · iPhone em Swift: no salto sobre o muro, uma perna segue a outra (Claude, ramo `claude/ios-missoes`)
+
+**O que estava errado.** Com o conserto da túnica e o movimento novo juntos, um salto do roteiro mostrava 16,16 cm² de perna nua (limite 5): `jesus-medio`, `vault`, relógio -4. A causa não era o pano.
+As duas pernas dobravam juntas em um décimo de segundo, passando antes pela pose do pulo comum. Medido nos 24 muros das ruas: tornozelos a 13,7 m/s contra o quadril no pior caso (11,7 em média na perna
+da frente), quadril subindo a até 6,1 m/s. Apareceu ainda um segundo defeito: perto do fim de cada salto o quadril caía 16 cm em **um** quadro, porque o cálculo dos pés já sentia o chão atrás do muro.
+
+**O que mudou**, só no corpo do jogo do iPhone; o corpo simples continua igual ao original em TypeScript:
+
+- as pernas guardam por um instante o balanço da corrida, em vez de passar pela pose do pulo;
+- a perna livre vai primeiro e a do lado da mão vem um pouco depois; em cada uma a canela dobra por mais tempo que a coxa, em velocidade quase constante;
+- o quadril passa por cima da pedra num arco só, de onde ele estava até onde pousa;
+- sobre o muro, o chão não puxa mais o quadril para baixo.
+
+O teste dos muros das ruas montava um corpo sem `manner: .upright`, que o jogo não mostra. Agora olha o do jogo, com o mesmo limite. Nenhum limite, relógio ou movimento foi afrouxado.
+
+**Medidas** (24 muros, corrida de 1,8 m, `jesus-medio`; entre parênteses `jesus`, 1,4 m)
+
+| | antes | depois |
+|---|---|---|
+| tornozelo da perna da frente, pior e média | 13,7 e 11,7 m/s (13,3 e 11,3) | 11,4 e 8,3 (10,6 e 7,8) |
+| tornozelo da perna de trás, pior e média | 11,1 e 9,6 m/s (10,8 e 9,4) | 6,7 e 5,0 (7,0 e 4,9) |
+| quadril subindo, pior | 6,1 m/s (5,9) | 2,5 (2,3) |
+| pior freada do quadril | 71 g (71) | 12,8 g, no quadro em que pousa (12,5) |
+| menor folga do pé sobre a pedra | 7,1 cm (7,2) | 4,3 cm (2,8) |
+| pulso até o ponto de apoio, pior | 6,8 cm (6,8) | 6,9 cm (6,9) |
+
+Perna nua, medida em todos os quadros do salto do roteiro, com o código final e nove relógios (-4 a 4): 0,0 cm² nas duas figuras para o lado direito; para o esquerdo, no pior caso, 2,1 (`jesus-medio`) e 1,6 (`jesus`).
+Antes, no direito, `jesus-medio` chegava a 16,2. Nos 48 saltos das ruas, com estas constantes ainda na versão de oficina, nenhum passa de 5 (piores: 4,2 e 3,0); no código final quem confere as ruas é o teste
+do repositório, que passou.
+
+**Conferência** no código final: HeroShirtTests, ClothLegTests, ClothRunTests, ClothStopTests, ClothSheetTests, HeroWalkTests, HeroFilmTests, HeroBodyTests e VaultTests (as medidas do original em TypeScript), TraversalTests,
+MotionWalkTests, MotionRunTests, SolidStreetTests, RoamingPlayersTests e WholeGameTests, sem reprovação. Não rodei a bateria inteira nem compilei o app.
+
+Folha de antes e depois, vista de lado: `missoes/noite/salto-antes-e-depois.jpg`, na pasta de trabalho local.
+
+**Tentativas desfeitas**
+
+- Deixar as pernas na corrida gravada enquanto dobram: a corrida some no quinto quadro e o tornozelo pulava a 16 a 20 m/s.
+- Começar pela perna que já ia à frente no passo, qualquer que fosse o lado: mais lento (9,2 m/s no pior), mas 6 de 24 ruas mostravam a perna na descida, até 27,5 cm².
+- Esticar as pernas mais cedo ou mais devagar na descida, ainda com essa ordem: até 45 cm².
+- Dobrar a perna da frente mais devagar (9,7 m/s no pior caso): dois saltos passavam do limite, 8,6 e 5,9 cm².
+
+**Limites**
+
+- **A meta de 6 a 8 m/s só foi cumprida pela perna de trás.** A da frente fica em 8 na média e chega a 11,4 no pior muro. Mais devagar que isso, o pano de juntas de hoje mostra a perna no primeiro quadro
+  do salto. Com o pano novo vale tentar de novo: a constante é o fim da dobra da perna livre em `LedgePose.vault`.
+- O pior salto das ruas fica a 0,8 cm² do limite, e o pé passa mais perto da pedra que antes.
+- No roteiro de testes o chão do outro lado fica 41 cm abaixo de onde ele pousa. Ali o quadril ainda desce 20 cm no quadro seguinte ao salto; nas ruas isso não acontece.
+- Olhei quadros parados, não um filme ao lado do vídeo do Alex, e não vi o jogo no aparelho.
+
+Horas e tokens: **sem medição**.

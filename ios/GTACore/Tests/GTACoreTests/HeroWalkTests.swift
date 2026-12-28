@@ -3,6 +3,7 @@ import XCTest
 
 /// The bodies of the characters on flat ground, walked with a given speed.
 final class HeroWalkTests: XCTestCase {
+    private let numbers = ProcessInfo.processInfo.environment["NUMEROS"] != nil
     /// What a film of the walk would show, in numbers.
     struct Film {
         var slip: [Double] = [], gap: [Double] = [], strikes: [Double] = [], jump = 0.0, jumpOf = "", turn = 0.0, turnOf = "", hips: [Double] = []
@@ -135,6 +136,45 @@ final class HeroWalkTests: XCTestCase {
         XCTAssertLessThan(bend.worstGap, 0.015)
         XCTAssertLessThan(spot.worstSlip, 0.03)
         XCTAssertLessThan(spot.jump, 4, spot.jumpOf)
+    }
+
+    /// Somebody speaks to him and the simulation looks there within half a second. His body comes after it as a man was recorded: a step for the foot that
+    /// opens the way, one for the other, and none of the speed of a figure on a turntable.
+    func testHeTurnsOnHisPlaceStepByStep() throws {
+        for (man, goal) in [(0, 45.0), (0, 90), (0, -90), (0, 180), (0, -135), (1, 90), (3, 180)] {
+            var (body, s) = try standing(Self.men[man]), was = body.facing, fastest = 0.0, farthest = 0.0, lifted = [0, 0], stood = [true, true], wrung = 0.0, jump = 0.0, places: [Triple] = [], speeds: [Triple] = []
+            let name = "\(Self.men[man].0) \(goal)", from = body.facing, legs = body.feet!.legs, joints = Self.watched.compactMap { body.rig[$0] }
+            func toes(_ side: String) -> Double {
+                let d = body.rig[side + "ToeBase"]!.world.position - body.rig[side + "Foot"]!.world.position
+                return turnBetween(body.facing, atan2(d.x, -d.z))
+            }
+            let rest = [toes("Left"), toes("Right")]
+            let f = Self.film(body, seconds: 3, state: &s) { t in
+                fastest = max(fastest, abs(turnBetween(was, body.facing)) * 60 * 180 / .pi)
+                was = body.facing
+                farthest = max(farthest, abs(turnBetween(from, was)) * 180 / .pi)
+                XCTAssertTrue(legs.contains(where: \.isStance), name)
+                for (i, side) in ["Left", "Right"].enumerated() {
+                    if stood[i], !legs[i].isStance { lifted[i] += 1 }
+                    stood[i] = legs[i].isStance
+                    if stood[i] { wrung = max(wrung, abs(turnBetween(rest[i], toes(side))) * 180 / .pi) }
+                }
+                let now = joints.map { $0.world.position }, went = zip(now, places).map { ($0 - $1) * 60 }
+                for (a, b) in zip(went, speeds) { jump = max(jump, (a - b).length) }
+                (places, speeds) = (now, went)
+                return (0, from + goal.radians * (1 - exp(-7 * t)))
+            }
+            if numbers { print("NUMEROS gira \(name): \(Int(fastest))°/s, ergue \(lifted), pé torcido \(Int(wrung))°, escorrega \(f.worstSlip), salto \(jump)") }
+            XCTAssertLessThan(fastest, 230, name)
+            XCTAssertLessThan(abs(turnBetween(from + goal.radians, body.facing)), 0.05, name)
+            XCTAssertLessThan(farthest, abs(goal) + 6, name)
+            XCTAssertGreaterThan(lifted.min()!, 0, name)
+            XCTAssertLessThan(lifted.max()!, 4, name)
+            // The man who was recorded had gone round by 70 degrees over the foot that stays before he lifted it.
+            XCTAssertLessThan(wrung, 72, name)
+            XCTAssertLessThan(f.worstSlip, 0.02, name)
+            XCTAssertLessThan(jump, 3, name)
+        }
     }
 
     /// Uphill, downhill and over treads the soles stay on what is there.

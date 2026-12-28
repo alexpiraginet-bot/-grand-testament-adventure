@@ -317,6 +317,10 @@ final class FootPlacement {
 
     /// Slope below a whole footprint. Ledges without support and short steep gradients at a wall do not count.
     private func feel(_ leg: Leg) -> Rotation3 {
+        if isOverStone {
+            (leg.gx, leg.gz, leg.floor, leg.isRough) = (0, 0, origin.y, false)
+            return Self.tilt(leg)
+        }
         let x = leg.goal.x, z = leg.goal.z, mid = height(x, z, origin.y, 0.41)
         let fore = height(x - rear.x * 0.244, z - rear.z * 0.244, mid, 0.25), heel = height(x + rear.x * 0.089, z + rear.z * 0.089, mid, 0.2)
         let outer = height(x + right.x * 0.083, z + right.z * 0.083, mid, 0.2), inner = height(x - right.x * 0.083, z - right.z * 0.083, mid, 0.2)
@@ -441,7 +445,7 @@ final class FootPlacement {
     // MARK: The feet of a recorded walk
 
     /// A foot that carries stays where it came down. In the air it goes back to where the recording has it.
-    private func follow(_ leg: Leg, _ recorded: RecordedGait.Step, _ dt: Double, begins: Bool, _ run: Double, halts: Bool) {
+    private func follow(_ leg: Leg, _ recorded: RecordedGait.Step, _ dt: Double, begins: Bool, _ run: Double, halts: Bool, lands: Double? = nil) {
         var step = recorded
         let flat = right * step.side - way * step.back + rear * clamp(grade * 0.29, -0.074, 0.074), last = leg.pose
         if step.phase < leg.phase - 0.5 || begins { leg.isReleased = false; leg.early = nil }
@@ -489,7 +493,7 @@ final class FootPlacement {
             leg.away += Rotation3(yaw: leg.spotTurn).turning(.back) * (heelRoll(was.pitch) - step.roll)
         }
         // The other one hurries before this one is far away.
-        if leg.isStance, leg.isLocked, !other.isStance, run < 0.5, !halts {
+        if leg.isStance, leg.isLocked, !other.isStance, run < 0.5, !halts, lands == nil {
             let hip = leg.hip.world.position, time = 0.4 * (1 - other.swing), far = 0.29 + 0.05 * went
             // He speeds up again towards where he wants to go.
             let then = leg.plant - Triple(hip.x, leg.plant.y, hip.z) - way * (went * time) - Rotation3(yaw: course).turning(way) * (max(0, min(2 * time, wanted - went)) * time)
@@ -540,7 +544,11 @@ final class FootPlacement {
             leg.awayTurn *= rest
             leg.given = max(leg.given, share)
             var there = flat, round = 0.0
-            if halts {
+            if let lands {
+                // Who turns on his place puts it down where it belongs when he faces there.
+                there = Rotation3(yaw: lands).turning(right * leg.base.x + rear * leg.base.z)
+                round = lands - step.turn
+            } else if halts {
                 // Whoever stops puts each foot down where he is going to stand, a little ahead as long as he still moves.
                 there = right * leg.base.x + rear * leg.base.z + way * min(0.3, went * went / 7.4 + 0.02)
             } else if run < 0.5 {
@@ -650,6 +658,8 @@ final class FootPlacement {
         leg.isRough = false
     }
 
+    /// He passes over a wall, and the ground is not to draw his hips down as soon as it is near enough.
+    var isOverStone = false
     private func sink(_ dy: Double) {
         rig.visual.position.y += dy
         rig.visual.refresh()
@@ -688,10 +698,11 @@ final class FootPlacement {
         let steps = gait.map { gait in legs.map { gait.step(isLeft: $0.isLeft) } }
         hurry = 0
         isRecorded = gait != nil
-        if gait != nil, !isWalking { stand(dt, isCarried: isCarried, rest: rest) } else { sidestep.approach(0, 9, dt) }
+        let turns = gait?.walk.isTurning == true
+        if gait != nil, !isWalking { stand(dt, isCarried: isCarried, rest: rest) } else { sidestep.approach(turns ? legs.first { !$0.isStance }.map { -0.034 * $0.sign } ?? 0 : 0, 9, dt) }
         for (i, leg) in legs.enumerated() {
             if let step = steps?[i] {
-                if isWalking { follow(leg, step, dt, begins: !wasWalking, gait?.run ?? 0, halts: gait?.walk.kind == .halt) }
+                if isWalking { follow(leg, step, dt, begins: !wasWalking, gait?.run ?? 0, halts: gait?.walk.kind == .halt, lands: turns ? gait?.walk.landing(leg.isLeft ? 0 : 1, left: rest) : nil) }
                 if step.phase < leg.phase || !isWalking { leg.lowest = nil; leg.drift = Triple() }
                 leg.retain = 1 - ease((isWalking ? leg.swing : step.swing) / 0.16)
                 leg.phase = step.phase

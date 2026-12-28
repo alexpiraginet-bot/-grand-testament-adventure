@@ -97,32 +97,43 @@ extension MotionPose {
 
     /// Both legs fold away from the arm that carries him, and that wrist stays in one place.
     func vault(_ v: HeroMotion.Vault) {
-        let s = v.side, t = v.phase
-        let load = smoothstep(t, 0, 0.185) * (1 - smoothstep(t, 0.54, 0.925)), tuck = smoothstep(t, 0, 0.245) * (1 - smoothstep(t, 0.64, 0.945))
+        let s = v.side, t = v.phase, swings = stepsDown
+        let load = (swings ? glide(t, 0, 0.25) : smoothstep(t, 0, 0.185)) * (1 - smoothstep(t, 0.54, 0.925)), tuck = smoothstep(t, 0, 0.245) * (1 - smoothstep(t, 0.64, 0.945))
         let turn = smoothstep(t, 0.24, 0.68)
         root.refresh()
         let hips = body.point(body.hips).y
         let crest = v.point.y + 0.44 + 0.041 * smoothstep(v.offset, -0.55, -0.175) + 0.15 * smoothstep(v.offset, -0.24, 0.39)
-        visual.position += Triple(-s * 0.071 * load, mix(v.hip - 0.925, crest - root.position.y - hips, load), 0.045 * load)
+        var rise = mix(v.hip - 0.925, crest - root.position.y - hips, load)
+        if swings {
+            // His hips go over the stone in one arc, from where he stood to where he lands, and are highest a little after the middle.
+            let isRising = t < 0.55, left = isRising ? 1 - t / 0.55 : (t - 0.55) / 0.45, ground = isRising ? footing : v.landing ?? footing
+            rise = mix(v.point.y + 0.55, ground + hips, left * left) - root.position.y - hips
+        }
+        visual.position += Triple(-s * 0.071 * load, rise, 0.045 * load)
         body.hips.pitch(-25, yaw: -s * 7, roll: -s * 33)
         body.spine.pitch(-47, yaw: -s * 7, roll: -s * 49)
         body.mid.pitch(-67, yaw: -s * 4, roll: -s * 58)
         body.chest.pitch(-72, yaw: s * 4, roll: -s * 66)
         body.neck.pitch(-37, yaw: s * 4, roll: -s * 32)
         body.head.pitch(-12, yaw: s * 2, roll: -s * 17)
+        var shares: [ObjectIdentifier: Double] = [:]
         for side in body.sides {
             let h = side.sign, brace = h == s, first: Double = brace ? 0 : 1
             side.shoulder.pitch(-73, roll: -s * 66)
             side.arm.aim(h * (brace ? 0.53 : 0.76), brace ? -0.81 : 0.08, brace ? -0.33 : -0.39)
             side.fore.aim(h * 0.24, brace ? 0.26 : -0.22, -0.78)
             side.hand.aim(h * 0.09, brace ? 0.25 : -0.45, -0.67)
-            let hip = (49 + first * 26 + tuck * 17 - turn * 10).radians, knee = (88 - first * 20 + tuck * 12 - turn * 15).radians
+            // The free leg goes first, the one beside the arm follows, and each shin folds for longer than its thigh.
+            let late = 0.03 * (1 - first), opens = 1 - smoothstep(t, 0.66 - first * 0.04, 0.96 - first * 0.04)
+            let thigh = swings ? glide(t, late, 0.36 - first * 0.08) * opens : tuck, shin = swings ? glide(t, late, 0.42 - first * 0.1) * opens : tuck
+            let hip = (49 + first * 26 + thigh * 17 - turn * 10).radians, knee = (88 - first * 20 + shin * 12 - turn * 15).radians
             side.thigh.aim(-s * (0.35 + first * 0.24), -cos(hip), -sin(hip))
             side.calf.aim(-s * (0.32 + first * 0.16), -cos(knee), sin(knee))
             side.foot.pitch(-25 + first * 14, yaw: -s * 12)
             side.toe.pitch(-21 + first * 14, yaw: -s * 12)
+            for j in side.leg { shares[ObjectIdentifier(j)] = j === side.thigh ? thigh : shin }
         }
-        body.blend(max(tuck, load))
+        if swings { body.blend { shares[ObjectIdentifier($0)] ?? load } } else { body.blend(max(tuck, load)) }
         guard v.weight > 0 else { return }
         let side = s == 1 ? body.right : body.left
         root.refresh()
@@ -139,5 +150,12 @@ extension MotionPose {
         side.hand.aim(s * 0.04, -0.035, -1)
         side.hand.goal = .aroundZ(s * 1.42) * side.hand.goal
         body.setArm(side, v.weight)
+    }
+
+    /// From 0 to 1 at an even speed between a soft beginning and a soft end. A smoothstep is half as fast again in its middle.
+    private func glide(_ t: Double, _ from: Double, _ to: Double) -> Double {
+        let u = clamp((t - from) / (to - from)), soft = 0.3, speed = 1 / (1 - soft)
+        if u < soft { return speed * u * u / (2 * soft) }
+        return u > 1 - soft ? 1 - speed * (1 - u) * (1 - u) / (2 * soft) : speed * (u - soft / 2)
     }
 }

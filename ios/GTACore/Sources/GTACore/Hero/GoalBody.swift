@@ -119,6 +119,8 @@ final class GoalBody {
     /// Goals from what is there now, so that a blend of 1 keeps the pose apart from what changes afterwards.
     func holdAll() { for j in joints { j.goal = turn(j) } }
     func blend(_ weight: Double) { for j in joints { j.apply(weight, base: j.parent?.goal.inverse ?? base) } }
+    /// Every joint as far towards its goal as `weight` says for it.
+    func blend(_ weight: (GoalJoint) -> Double) { for j in joints { j.apply(weight(j), base: j.parent?.goal.inverse ?? base) } }
     func setArm(_ side: Limb, _ weight: Double) { for j in side.brace { j.apply(weight, base: j.parent!.goal.inverse) } }
 
     /// Adds degrees around an axis of the figure to what the joint does now.

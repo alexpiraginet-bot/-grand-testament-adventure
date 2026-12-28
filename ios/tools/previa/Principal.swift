@@ -50,6 +50,8 @@ import SwiftUI
         var dele: Bool?
         /// What the player does: time from the first picture on, less than zero before it, stick to the right and forward, 1 to run, and 1 to press the other button once or 2 for the action.
         var passos: [[Double]]?
+        /// Where he turns to on his place, as he does for somebody who speaks to him: time from the first picture on, degrees, and how fast.
+        var vira: [[Double]]?
         /// False shows the steps of the web version, without mass.
         var peso: Bool?
         /// Seconds between two steps of the game, for slow motion.
@@ -247,6 +249,10 @@ import SwiftUI
                 if let turn = shot.olhar, i < 10 { model.input.lookX = turn[0] / 10; model.input.lookY = turn[1] / 10 }
                 // The court of the Temple has a stick of its own.
                 if let temple = model.temple { (temple.input.moveX, temple.input.moveY, temple.input.run) = (model.input.moveX, model.input.moveY, model.input.run) }
+                if let turn = shot.vira?.last(where: { $0[0] <= clock }), let hero = model.game?.hero {
+                    let left = turn[1] * .pi / 180 - hero.heading
+                    hero.heading += atan2(sin(left), cos(left)) * (1 - exp(-(turn.count > 2 ? turn[2] : 7) * step))
+                }
                 if let at = shot.aviso, clock >= at, !warned { warned = true; (renderer as? Renderer)?.memoryIsShort() }
                 if let next = changes.first, clock >= next[0], let tier = QualityTier(rawValue: Int(next[1])) { changes.removeFirst(); (renderer as? Renderer)?.screen.choose(tier) }
                 view.delegate?.draw(in: view)
