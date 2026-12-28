@@ -134,8 +134,8 @@ final class ClothSheet {
         var held = Wool.flute, slip = Wool.grip
         static let wool = Weave()
         /// It folds easily down its length, so that it lies on the thigh and falls from the knee, and it clings to the heel a little before it falls.
-        /// Between a knee in front and a heel behind it is drawn on the bias. With less against that (0.01) it stood out too wide once in every stride, as the legs passed each other. A variable only for the film of the workshop, which tries others.
-        static nonisolated(unsafe) var linen = Weave(pleatTop: 0.3, pleat: 0, open: 4, fold: 0.015, squeeze: 1e-2, shear: 0.015, flute: 0.07, crimp: 0.3, loss: 4, own: 1.1, grip: 0.5, late: 1, fall: 12, deep: 0, ripple: 0, belly: 4, heel: 4, toe: 1, fast: 4, astride: 0.6, limp: 40, sail: 0.3, sleeve: 0.040, apron: 15, cling: 0.045, lie: 0.09, close: 0.05, turn: 0.04, windward: 1, broad: 2, yields: 0.15, held: 0.007, slip: 0.2)
+        /// Between a knee in front and a heel behind it is drawn on the bias, and gives way there: twice as firm (0.01) it stood out too wide once in every stride, as the legs passed each other. A variable only for the film of the workshop, which tries others.
+        static nonisolated(unsafe) var linen = Weave(pleatTop: 0.3, pleat: 0, open: 4, fold: 0.015, squeeze: 1e-2, shear: 0.020, flute: 0.07, crimp: 0.3, loss: 4, own: 1.1, grip: 0.5, late: 1, fall: 12, deep: 0, ripple: 0, belly: 4, heel: 4, toe: 1, fast: 4, astride: 0.6, limp: 40, sail: 0.3, sleeve: 0.040, apron: 15, cling: 0.045, lie: 0.09, close: 0.05, turn: 0.04, windward: 1, broad: 2, yields: 0.15, held: 0.007, slip: 0.2)
     }
     /// Of twenty pleats, those that stand out, and how deep the fold after each is cut. Not even: no two folds of a robe are.
     private static let crests = [0, 4, 9, 13, 16, 20], folded = [1.0, 0.8, 1.1, 0.75, 0.9]
@@ -189,6 +189,9 @@ final class ClothSheet {
     private var soft = 1.0
     /// From 0 at a walk to 1 in a run.
     private var haste = 0.0
+    /// The threads on the bias of the skirt, and how much they give now.
+    private let askew: Range<Int>
+    private var bias: Float
     /// 1 when his hips have just gone up as only a jump or a vault takes them, and 0 half a second later (`Weave.fast`).
     private var leap = 0.0
     /// The skirt feels more of his way than the ends of the mantle do.
@@ -256,7 +259,7 @@ final class ClothSheet {
         // Neighbours, lengths, threads: groups in which no node comes twice, so that the order within a group says nothing.
         let n = place.count
         var above = Array(0..<n), below = above, before = above, after = above, tops = above, reach = Array(repeating: 0.0, count: n)
-        var pleated = 0..<0, arcs = 0..<0
+        var pleated = 0..<0, arcs = 0..<0, slanted = 0..<0
         var list: [(Int, Int, Double, Double, Double, Double)] = [], pairs: [(Int, Int)] = [], tailPairs: [(Int, Int)] = [], always = 0
         // The cut: the robe of the bind pose with its folds laid between the pleats that stand out.
         var cut = place
@@ -298,8 +301,9 @@ final class ClothSheet {
             let across = list.count
             for p in 0..<2 { for r in 1...R { for c in stride(from: p, to: last, by: 2) { thread(at(r, c), at(r, c + 1), open: pleat(r), Wool.weft, s.closed ? weave.squeeze : Wool.squeeze) } } }
             if s.closed { pleated = across..<list.count }
-            let askew = s.closed ? weave.shear : Wool.drape   // the narrow ends of the mantle are looser on the bias: as firm as the robe they fly up like a board at a run
-            for (a, b) in [(0, 1), (1, 0)] { for p in 0..<2 { for r in stride(from: p, to: R, by: 2) { for c in 0..<last { thread(at(r, c + a), at(r + 1, c + b), askew, askew) } } } }
+            let skew = s.closed ? weave.shear : Wool.drape, slant = list.count   // the narrow ends of the mantle are looser on the bias: as firm as the robe they fly up like a board at a run
+            for (a, b) in [(0, 1), (1, 0)] { for p in 0..<2 { for r in stride(from: p, to: R, by: 2) { for c in 0..<last { thread(at(r, c + a), at(r + 1, c + b), skew, skew) } } } }
+            if s.closed { slanted = slant..<list.count }
             // The pleats of the skirt are beams, see `hang`; the ends of the mantle are soft.
             if !s.closed { for p in 0..<2 { for r in 0..<(R - 1) where r / 2 % 2 == p { for c in 0..<C { thread(at(r, c), at(r + 2, c), Wool.bend, Wool.bend) } } } }
             if !s.closed { for p in 0..<2 { for r in 1...R { for c in 0..<(C - 2) where c / 2 % 2 == p { thread(at(r, c), at(r, c + 2), open: pleat(r), Wool.round * 4, Wool.round) } } } }
@@ -340,7 +344,7 @@ final class ClothSheet {
         apron = made.count > 2 ? made[2].first : n
         (nodes, skirt, threads, middles, skirtMiddles, steady, samples) = (n, robe.columns * (robe.rows + 1), tn, m, pairs.count, always, k)
         (sheets, self.body, scale, folds, self.weave) = (made, body, size, pleated, weave)
-        (around, cutFar, knees) = ([pleated, arcs], list.map { $0.3 }, (rigKneeL, rigKneeR))
+        (around, cutFar, knees, askew, bias) = ([pleated, arcs], list.map { $0.3 }, (rigKneeL, rigKneeR), slanted, Float(weave.shear))
         for i in 0..<n {
             (up[i], down[i], left[i], right[i], top[i], long[i]) = (above[i], below[i], before[i], after[i], tops[i], reach[i])
             Self.put(place[i], still, i); Self.put(place[i], x, i)
@@ -501,7 +505,13 @@ final class ClothSheet {
             Self.put(way * (1 / max(0.01, way.length)), falls + c, c)
         }
         // Folds stand by themselves only because they hang. On a man who lies on his back the same firmness holds the skirt up over his shins like a hoop.
-        if weave.limp > 0 { soft = 1 + weave.limp * smoothstep((belt.turn * sheets[0].back.turn).turning(.back).y, 0.5, 0.85) }
+        if weave.limp > 0 {
+            let tipped = (belt.turn * sheets[0].back.turn).turning(.back).y
+            soft = 1 + weave.limp * smoothstep(tipped, 0.5, 0.85)
+            // As he swims nothing hangs, and with as much give on the bias as in a walk a leg slips out between the folds.
+            let gives = Float(weave.shear + (Wool.shear - weave.shear) * smoothstep(abs(tipped), 0.5, 0.85))
+            if gives != bias { bias = gives; for e in askew { net[e].wide = gives; net[e].short = gives } }
+        }
         if weave.astride > 0 {
             // A stride has them 25 cm apart to the sides at most, a saddle 60.
             let apart = abs((knees.left.world.position - knees.right.world.position).dot((belt.turn * sheets[0].back.turn).turning(.right))) / scale
