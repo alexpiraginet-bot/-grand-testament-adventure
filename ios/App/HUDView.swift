@@ -20,12 +20,12 @@ struct HUDView: View {
     private func awake(_ hud: HUDState, _ layout: PanelLayout) -> some View {
         ZStack {
             VStack(spacing: 8) {
-                if !hud.objective.isEmpty {
+                if !hud.objective.isEmpty, !model.isChoosingGesture || !layout.isWide && hud.line == nil {
                     MissionBanner(hud: hud).frame(maxWidth: layout.bannerWidth(hasHaste: hud.canHaste), alignment: .leading)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 } else {
-                    // The first line belongs to the menu.
-                    Spacer().frame(height: PanelLayout.small)
+                    // The first line belongs to the menu, or to the fan. The mission steps back so that the words have room below it.
+                    Spacer().frame(height: layout.firstLine(isChoosing: model.isChoosingGesture))
                 }
                 if hud.isOpening { OpeningTitle(title: hud.title, reference: hud.reference).padding(.top, 10).transition(.opacity) }
                 if !hud.found.isEmpty { found(hud.found) }
@@ -48,11 +48,11 @@ struct HUDView: View {
                 }
                 Spacer(minLength: 0)
                 // On its side, the words stand between the stick and the buttons.
-                speech(hud).padding(.leading, layout.isWide ? 134 : 0).padding(.trailing, layout.isWide ? layout.speechEnd : 0)
-                    .padding(.bottom, layout.isWide && model.isChoosingGesture ? layout.fanHeight : 0)
+                speech(hud).padding(.leading, layout.isWide ? PanelLayout.speechStart : 0).padding(.trailing, layout.isWide ? layout.speechEnd : 0)
+                    .layoutPriority(1)
                 if !model.measure.isEmpty { Text(model.measure).font(.caption2.monospaced()).background(.black.opacity(0.5)) }
             }
-            .padding(.bottom, layout.reserve)
+            .padding(.bottom, layout.reserve(isChoosing: model.isChoosingGesture))
             .animation(.easeInOut(duration: 0.5), value: hud.isOpening)
             .allowsHitTesting(false)
             .padding(PanelLayout.margin)
@@ -65,14 +65,14 @@ struct HUDView: View {
     }
 
     @ViewBuilder private func speech(_ hud: HUDState) -> some View {
-        if let line = hud.line { Verse(line: line) }
+        if let line = hud.line { Verse(line: line, isTight: model.isChoosingGesture) }
         else if let said = hud.talk { Caption("\(said.speaker): \(said.text)", source: "Narrativa do jogo") }
     }
 
     /// Above the stick, or at the top when the phone lies on its side.
     @ViewBuilder private func map(_ hud: HUDState, _ layout: PanelLayout) -> some View {
         if let sheet = model.sheet {
-            MiniMap(sheet: sheet, state: model.radar, hud: hud, layout: layout) { model.openMenu(.map) }
+            MiniMap(sheet: sheet, state: model.radar, hud: hud, layout: layout, open: model.openMap)
                 .padding(.leading, layout.isWide ? 0 : PanelLayout.margin).padding(.bottom, layout.isWide ? 0 : layout.below)
                 .padding(.trailing, layout.isWide ? layout.beside : 0).padding(.top, layout.isWide ? PanelLayout.margin : 0)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: layout.isWide ? .topTrailing : .bottomLeading)

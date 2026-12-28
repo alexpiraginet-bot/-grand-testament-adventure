@@ -214,6 +214,13 @@ public struct PanelLayout: Equatable, Sendable {
     public var wordsLift: Double { isWide ? 0 : 28 }
     /// What the captions leave free at the bottom.
     public var reserve: Double { isWide ? 0 : below + Self.bar.height + Self.bar.space + side + 10 - Self.margin }
+    public func reserve(isChoosing: Bool) -> Double { isChoosing && !isWide ? max(reserve, height - Self.margin - fan[5].y + Self.near) : reserve }
+    /// Where the captions are read, under the first line: the menu or, on its side, the open fan.
+    public func captions(isChoosing: Bool) -> Box {
+        let x = Self.margin + (isWide ? Self.speechStart : 0), y = Self.margin + firstLine(isChoosing: isChoosing) + Self.near
+        return Box(x: x, y: y, width: width - Self.margin - (isWide ? speechEnd : 0) - x, height: height - Self.margin - reserve(isChoosing: isChoosing) - y)
+    }
+    public func firstLine(isChoosing: Bool) -> Double { isChoosing && isWide ? fan[0].height : Self.small }
     public func bannerWidth(hasHaste: Bool) -> Double {
         if isWide { return min(330, width - Self.margin - beside - side - 10 - Self.wordsWidth - 12) }
         return width - Self.margin * 2 - Self.small - Self.near - (hasHaste ? Self.haste + Self.near : 0)
@@ -244,19 +251,34 @@ public struct PanelLayout: Equatable, Sendable {
         let size = 60.0
         return Box(x: width - Self.margin - Self.button - Self.gap - size, y: height - Self.margin - Self.lift - size, width: size, height: size)
     }
-    /// Its fan, one place for each gesture: two rows, the first three nearest to the thumb. Upright it takes the place of the map, on its side it stands beside the button.
+    /// Its fan, one place for each gesture. Upright it takes the place of the map in two rows, the first three nearest to the thumb. On its side
+    /// it is one row at the top, up to the pace of the journey, and leaves the whole height below to the words.
     public var fan: [Box] {
-        let left = isWide ? Self.stick.x + Joystick.radius + Self.near : Self.margin
-        let end = (isWide ? gesture.x : width - Self.margin - 118) - Self.near
-        let size = min(76, ((end - left - Self.near * 2) / 3).rounded(.down)), foot = isWide ? gesture.y + gesture.height : height - Self.stick.y - Joystick.radius - Self.near
-        let start = isWide ? end - size * 3 - Self.near * 2 : left
+        if isWide {
+            let end = width - beside, size = min(72, ((end - Self.margin - Self.near * 5) / 6).rounded(.down)), start = end - size * 6 - Self.near * 5
+            return (0..<6).map { Box(x: start + Double($0) * (size + Self.near), y: Self.margin, width: size, height: size) }
+        }
+        let end = width - Self.margin - 118 - Self.near, size = min(76, ((end - Self.margin - Self.near * 2) / 3).rounded(.down)), foot = height - Self.stick.y - Joystick.radius - Self.near
         return (0..<6).map { i in
-            Box(x: start + Double(i % 3) * (size + Self.near), y: foot - size - Double(i / 3) * (size + Self.near), width: size, height: size)
+            Box(x: Self.margin + Double(i % 3) * (size + Self.near), y: foot - size - Double(i / 3) * (size + Self.near), width: size, height: size)
         }
     }
-    /// On its side: how high the fan stands over the foot of the captions, and how far before the right edge they end.
-    public var fanHeight: Double { height - Self.margin - fan[5].y + Self.near }
+    /// On its side the words stand between the stick and the buttons.
+    public static let speechStart = 134.0
     public var speechEnd: Double { width - gesture.x - Self.margin + Self.near }
+}
+
+/// Open or shut. The map comes back where the fan was, under the finger that has just chosen: for a moment it takes the touch and does nothing.
+public struct GestureFan: Equatable, Sendable {
+    public static let pause = 0.6
+    public private(set) var isOpen = false
+    private var shutAt = -Double.infinity
+
+    public init() {}
+    /// Seconds on any clock that goes on.
+    public mutating func toggle(at now: Double) { if isOpen { close(at: now) } else { isOpen = true } }
+    public mutating func close(at now: Double) { if isOpen { (isOpen, shutAt) = (false, now) } }
+    public func mapListens(at now: Double) -> Bool { !isOpen && now - shutAt >= Self.pause }
 }
 
 extension GameSimulation {

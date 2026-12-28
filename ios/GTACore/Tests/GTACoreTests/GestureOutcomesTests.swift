@@ -183,6 +183,46 @@ final class GestureOutcomesTests: XCTestCase {
         XCTAssertTrue(later.contains { isOld($0) }, "\(later)")
     }
 
+    // MARK: The fan on the screen
+
+    func testTheWordsKeepClearOfTheOpenFan() {
+        // The widths and the heights without the safe areas, upright and on their side.
+        let upright = [(320.0, 548.0), (375, 647), (375, 734), (390, 763), (402, 778), (430, 839), (440, 860)], wide = [(667.0, 375.0), (712, 354), (750, 369), (750, 382), (832, 420)]
+        for ((w, h), isWide) in upright.map({ ($0, false) }) + wide.map({ ($0, true) }) {
+            let l = PanelLayout(width: w, height: h, isWide: isWide), name = "\(w)×\(h)", words = l.captions(isChoosing: true)
+            for f in l.fan { XCTAssertFalse(words.meets(f), "\(name) \(words) \(f)") }
+            // No phone that runs the game is as narrow as the first one.
+            if w > 320 { for c in l.controls { XCTAssertFalse(words.meets(c), "\(name) \(words) \(c)") } }
+            // The longest verse of the two lessons at the largest letters takes 229 points on its side, where the lines are shorter than here.
+            XCTAssertGreaterThanOrEqual(words.height, isWide ? 229 : w < 375 ? 150 : 229, name)
+            XCTAssertGreaterThan(words.width, 280, name)
+            // Shut, nothing is where it was not before.
+            XCTAssertEqual(l.reserve(isChoosing: false), l.reserve)
+        }
+    }
+
+    /// The first tap shuts the fan, and the map is back under the finger.
+    func testASecondTapInTheFanDoesNotOpenTheMap() {
+        for w in [320.0, 375, 390, 402, 430, 440] {
+            let l = PanelLayout(width: w, height: w * 1.9, isWide: false)
+            XCTAssertTrue(l.fan.contains { $0.meets(l.map) }, "they share the place, so the map must wait")
+        }
+        var fan = GestureFan()
+        XCTAssertTrue(fan.mapListens(at: 10))
+        fan.toggle(at: 10)
+        XCTAssertTrue(fan.isOpen)
+        XCTAssertFalse(fan.mapListens(at: 20))
+        fan.close(at: 20)
+        for t in [20, 20.1, 20.35, 20.5] { XCTAssertFalse(fan.mapListens(at: t), "\(t)") }
+        XCTAssertTrue(fan.mapListens(at: 20.7))
+        // Whoever shuts what is shut already does not make the map wait again.
+        fan.close(at: 30)
+        XCTAssertTrue(fan.mapListens(at: 30))
+        fan.toggle(at: 40)
+        fan.toggle(at: 41)
+        XCTAssertFalse(fan.mapListens(at: 41.2))
+    }
+
     // MARK: Room for his knees
 
     func testHeDoesNotSitDownWithAPostInHisLap() throws {

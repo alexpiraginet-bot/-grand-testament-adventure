@@ -144,14 +144,16 @@ struct OpeningTitle: View {
 /// The literal words of the passage, over the world itself.
 struct Verse: View {
     let line: Fala
+    /// With the fan open there is less room: the letters become smaller rather than leave it.
+    var isTight = false
 
     var body: some View {
         VStack(spacing: 6) {
-            Text("“\(line.texto)”").font(.title3.weight(.medium))
+            Text("“\(line.texto)”").font(.title3.weight(.medium)).minimumScaleFactor(isTight ? 0.6 : 1)
             Text("Bíblia Livre · \(line.ref)").font(.system(.caption, design: .monospaced).weight(.bold)).foregroundStyle(Theme.playGold)
         }
         .multilineTextAlignment(.center)
-        .fixedSize(horizontal: false, vertical: true)
+        .fixedSize(horizontal: false, vertical: !isTight)
         .outlined()
         .frame(maxWidth: 520)
         .padding(.horizontal, 6)

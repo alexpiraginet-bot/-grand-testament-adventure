@@ -211,7 +211,8 @@ final class GameModel: Thumbs {
     private(set) var assets: SceneAssets?
 
     /// The fan of the gestures is open.
-    private(set) var isChoosingGesture = false
+    private var fan = GestureFan()
+    var isChoosingGesture: Bool { fan.isOpen }
 
     // The menu
     private(set) var menuOpen = false
@@ -964,14 +965,16 @@ final class GameModel: Thumbs {
     func act() { closeGestures(); input.action = true }
     func switchAction() { closeGestures(); game?.switchTarget() }
     /// Opens the fan of the gestures, or closes it.
-    func toggleGestures() { isChoosingGesture.toggle() }
+    func toggleGestures() { fan.toggle(at: CACurrentMediaTime()) }
     /// What he cannot do now says why, and the fan stays for something else.
     func choose(_ g: HUDState.Gesture) {
         input.gesture = g.id
         if g.refusal.isEmpty { closeGestures() }
     }
     func touchedWorld() { closeGestures() }
-    private func closeGestures() { if isChoosingGesture { isChoosingGesture = false } }
+    private func closeGestures() { if fan.isOpen { fan.close(at: CACurrentMediaTime()) } }
+    /// The second tap of a quick finger in the fan does not open it.
+    func openMap() { if fan.mapListens(at: CACurrentMediaTime()) { openMenu(.map) } }
     /// The finger is on the action button. Holding it throws what he carries.
     func holdAction(_ down: Bool) { input.actionHeld = down }
 
