@@ -2529,3 +2529,51 @@ Custo: nenhum passe e nenhuma textura. O pano fino visto do lado da sombra passa
 - No quarto fotografado não há pano contra o sol, então ali só mudou a beira da mão.
 
 Horas e tokens: **sem medição**.
+
+## 28/12/2026, 05h45 · iPhone em Swift: o que passa depressa pela câmera se borra (Claude, ramo `claude/ios-luz`)
+
+Sexta técnica da lista neste ramo, o desfoque de movimento. Na corrida, no jumento, no barco à vela e nas viradas rápidas, a borda da imagem corre um pouco, como no cinema. Ele, o jumento, o barco e quem o segue ficam nítidos. Andando quase nada muda; parado, nada.
+
+**Como ficou** (`OpenShutter.swift` no núcleo, `drawnOut` em `Shaders.metal`):
+
+- Só conta o movimento da câmera. O cálculo parte da profundidade da cena e das duas câmeras, a deste quadro e a do anterior, medidas a partir do olho. Por isso a origem das matrizes, que anda de 256 em 256 m, não entra na conta.
+- O obturador fica aberto 1/240 de segundo, um quarto de quadro a 60 por segundo, também quando o aparelho cai para 30. Com a câmera longe, como no barco, fica até o dobro: sem isso a água parecia parada. Nos cantos da tela, também o dobro do meio.
+- Ele e o que vai com ele têm uma caixa invisível em volta. Dentro dela nada se borra, e o que está atrás não recebe a cor dele. Assim não aparece halo no contorno.
+- Na água vale a superfície do lago, porque a profundidade ali é a do fundo.
+- Não há desfoque no primeiro quadro, depois de uma pausa, quando a tela gira, quando a lente muda de repente nem quando a câmera corta de lugar.
+- Ajustes ganhou a chave "Desfoque de movimento", ligada de início. Com Reduzir Movimento ligado no iPhone, o desfoque some.
+
+| Nível | Leituras da imagem por ponto |
+| --- | --- |
+| essencial | 0 |
+| alto | 5 |
+| ultra | 6 |
+| máximo | 8 |
+
+Custo: nenhum passe e nenhuma textura; vai junto no passe de tons. Ponto que não se move paga uma leitura da profundidade. Ponto que se move paga as da tabela e, só na área da tela em volta dele, mais uma de profundidade para cada uma. São 416 bytes por quadro. No calor e em Pouca Energia vale o nível de baixo.
+
+**Como verifiquei:**
+
+- Folha com oito pares, mesmo lugar, hora e quadro, fora do Git: `gta-ramos/luz/folhas/desfoque.jpg`.
+- Iguais ponto a ponto às imagens de antes: essencial, chave desligada, Reduzir Movimento ligado e ele parado. Andando, a diferença média foi de 0,007 em 255, no máximo 2.
+- Dezesseis quadros seguidos de corrida na feira. O tremor caiu de 9,81 para 9,63 em 255, e no chão perto da câmera de 12,75 para 12,32.
+- Nove testes novos do obturador, um do nível essencial e o do calor ampliado. Quebrei as regras de propósito e cada um deles falhou; com as regras de volta, passam.
+- A conferência de tipos do app só mostra os dois avisos antigos.
+
+**Tentativas rejeitadas:**
+
+- Um quarto de quadro igual na tela toda: na corrida quase não se via. Agora a borda conta mais que o meio.
+- Leituras mais separadas, para um rastro mais longo: na virada a palmeira aparecia repetida. Encurtei o rastro.
+- Borda dura da caixa em volta dele: no chão se via a linha entre o nítido e o borrado. Agora passa aos poucos.
+- Corte de câmera medido só pela velocidade do olho: uma virada rápida em volta dele parecia corte e perdia o desfoque.
+
+**Limites:**
+
+- Tempo de placa: **sem medição**. Nenhum iPhone e nenhum Xcode viu este código. Com o MetalFX só os tipos foram conferidos.
+- Gente, animais e folhas não se borram pelo movimento próprio, só pelo da câmera.
+- O caminho do simulador foi rodado depois, com a versão final do ramo: ver a próxima entrada.
+- Ampliando quatro vezes a virada mais rápida, ainda se veem listras finas na folha da palmeira.
+- No barco o efeito é discreto e aparece na esteira.
+- Quem passa muito perto dele também fica nítido, porque cai na mesma caixa.
+
+Horas e tokens: **sem medição**.

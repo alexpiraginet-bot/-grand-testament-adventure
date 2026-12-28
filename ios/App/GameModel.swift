@@ -157,6 +157,10 @@ private enum Preferences {
         get { store?.object(forKey: "gta:ios:dia") as? Bool ?? (!Diagnostics.isActive || Diagnostics.hour != nil) }
         set { store?.set(newValue, forKey: "gta:ios:dia") }
     }
+    static var drawsOut: Bool {
+        get { store?.object(forKey: "gta:ios:desfoque") as? Bool ?? true }
+        set { store?.set(newValue, forKey: "gta:ios:desfoque") }
+    }
     static var quality: Int {
         get { store?.object(forKey: "gta:ios:qualidade") as? Int ?? -1 }
         set { store?.set(newValue, forKey: "gta:ios:qualidade") }
@@ -218,6 +222,8 @@ final class GameModel: Thumbs {
     var weather = Preferences.weather { didSet { Preferences.weather = weather; game?.climate.held = Weather(rawValue: weather) } }
     /// Off, only a rest leads from the morning to the sunset and the night.
     var dayPasses = Preferences.dayPasses { didSet { Preferences.dayPasses = dayPasses; game?.home.isFixed = !dayPasses } }
+    /// What runs past the camera is drawn out, unless the phone itself asks for less movement.
+    var drawsOut = Preferences.drawsOut { didSet { Preferences.drawsOut = drawsOut; screen?.drawsOut = drawsOut } }
     var quality = Preferences.quality {
         didSet {
             Preferences.quality = quality
@@ -470,7 +476,7 @@ final class GameModel: Thumbs {
                           light: game.light.under(game.climate.air), air: game.climate.air, roof: game.world.physics.shelter(at: game.hero.pos), isCovered: game.world.physics.isRoofed(game.hero.pos, feet: game.motion.y), life: game.life, work: game.handwork, net: net(of: game), boats: game.boats, shore: game.shore, crew: game.neighbours?.crew,
                           animals: game.animals?.figures.pictures ?? [], friends: game.calling?.present ?? [],
                           calling: game.shownEye.flatMap { eye in game.calling?.picture(eye: eye, fine: (assets?.settings.tier ?? .essencial) >= .alto, net: assets?.soft.net) }, stage: game.stage?.picture ?? StagePicture(), bread: game.breadInHands,
-                          grace: grace, prints: game.prints, dust: game.dust.picture(time: game.time, wind: game.climate.air.wind), haze: game.senses.haze, winch: game.draw.rig, lever: game.body?.millLever,
+                          grace: grace, prints: game.prints, dust: game.dust.picture(time: game.time, wind: game.climate.air.wind), haze: game.senses.haze, along: game.goingAlong, winch: game.draw.rig, lever: game.body?.millLever,
                           region: game.region, cargo: game.cargoBoats, ride: game.ride, sail: game.ride?.sail(game.hero, time: game.time, mobile: !fine))
     }
 
@@ -674,6 +680,7 @@ final class GameModel: Thumbs {
         renderer.screen.report { [weak self] in self?.measure = $0 }
         screen = renderer.screen
         if let chosen { renderer.screen.choose(chosen) }
+        renderer.screen.drawsOut = drawsOut
         return renderer
     }
 
@@ -688,7 +695,7 @@ final class GameModel: Thumbs {
         writeSave()
         seeking?.cancel()
         menuOpen = false
-        temple = TempleModel(assets, save: game.save, isVisiting: game.isVisiting, sensitivity: sensitivity, chosen: chosen, sound: sound,
+        temple = TempleModel(assets, save: game.save, isVisiting: game.isVisiting, sensitivity: sensitivity, chosen: chosen, drawsOut: drawsOut, sound: sound,
                              keep: { [weak self] in self?.keepTemple($0) ?? false }, leave: { [weak self] in self?.leaveTemple($0) })
     }
 

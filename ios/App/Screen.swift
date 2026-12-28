@@ -1,5 +1,6 @@
 import GTACore
 import MetalKit
+import UIKit
 #if canImport(MetalFX) && !targetEnvironment(simulator)
 import MetalFX
 #endif
@@ -285,6 +286,9 @@ struct PipelineMaker {
     private let always: MTLDepthStencilState
     private let gate = DispatchSemaphore(value: Screen.inFlight), timing = Timing()
     private var last: CFTimeInterval?
+    private var shutter = OpenShutter()
+    /// The player wants what runs past the camera drawn out.
+    var drawsOut = true
     private var targets: Targets?
     private weak var view: MTKView?
     /// Which buffer of each ring belongs to this frame.
@@ -438,18 +442,23 @@ struct PipelineMaker {
 
     /// The shade between things that touch, the colours of film, the full size of the screen, and out. `lens` is that of the camera, and
     /// `film` how much the picture takes of the deep print of the day, of what the eye sees by the moon, and of the veil before eyes that hardly see.
-    /// `air` holds the numbers of the frame, its shadows, and the colour of a metre of dust in the sun.
-    func finish(_ commands: MTLCommandBuffer, _ targets: Targets, lens: Float4, film: SIMD3<Float>, air: (frame: MTLBuffer, shadows: MTLTexture, light: Float3), in view: MTKView) {
+    /// `air` holds the numbers of the frame, its shadows, and the colour of a metre of dust in the sun. `moving` is what the shutter needs: the camera, what
+    /// goes along with it, and the height of the lake where there is one.
+    func finish(_ commands: MTLCommandBuffer, _ targets: Targets, lens: Float4, film: SIMD3<Float>, air: (frame: MTLBuffer, shadows: MTLTexture, light: Float3),
+                moving: (camera: CameraPose, along: [SharpRoom], lake: Double?), in view: MTKView) {
         // The eye takes a second to open for the dark, and closes faster. The first picture finds it ready.
         let pace = isDazzled ? Float4(1, 1, 0, 0) : Float4(Float(1 - exp(-step / 0.8)), Float(1 - exp(-step / 0.35)), 0, 0)
         isDazzled = false
         fullScreen(commands, metering, from: [targets.resolved, meters[0]], to: meters[1], lens: pace, label: "Olho")
         meters.swapAt(0, 1)
+        let samples = drawsOut && !UIAccessibility.isReduceMotionEnabled ? settings.blurSamples : 0
+        let drawn = shutter.follow(moving.camera, aspect: Double(targets.output.width) / Double(targets.output.height), step: step, samples: samples, rooms: moving.along, lake: moving.lake)
         if let shade = targets.shade {
             if let settle { settleDepth(commands, settle, from: targets.depth, to: shade.depth) }
             fullScreen(commands, occlusion, from: [shade.depth, air.shadows], to: shade.raw, lens: lens, frame: air.frame, label: "Contato")
             fullScreen(commands, gather, from: [shade.raw], to: shade.soft, label: "Contato suave")
-            fullScreen(commands, shadedTone, from: [targets.resolved, shade.soft, shade.depth], to: targets.screen, lens: lens, film: film, dust: Float4(air.light.x, air.light.y, air.light.z, 0), meter: meters[0], label: "Tons")
+            fullScreen(commands, shadedTone, from: [targets.resolved, shade.soft, shade.depth], to: targets.screen, lens: lens, film: film, dust: Float4(air.light.x, air.light.y, air.light.z, 0),
+                       shutter: drawn ?? OpenShutter.shut, meter: meters[0], label: "Tons")
         } else {
             fullScreen(commands, tone, from: [targets.resolved], to: targets.screen, film: film, meter: meters[0], label: "Tons")
         }
@@ -525,7 +534,7 @@ struct PipelineMaker {
     }
 
     private func fullScreen(_ commands: MTLCommandBuffer, _ pipeline: MTLRenderPipelineState, from: [MTLTexture], to: MTLTexture, lens: Float4? = nil, film: SIMD3<Float>? = nil,
-                            frame: MTLBuffer? = nil, dust: Float4? = nil, meter: MTLTexture? = nil, label: String) {
+                            frame: MTLBuffer? = nil, dust: Float4? = nil, shutter: [Float4]? = nil, meter: MTLTexture? = nil, label: String) {
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = to
         pass.colorAttachments[0].loadAction = .dontCare
@@ -539,6 +548,7 @@ struct PipelineMaker {
         if let film { var grade = Float4(film.x, film.y, film.z, 0); e.setFragmentBytes(&grade, length: 16, index: 1) }
         if let frame { e.setFragmentBuffer(frame, offset: 0, index: 1) }
         if var dust { e.setFragmentBytes(&dust, length: 16, index: 2) }
+        if let shutter { e.setFragmentBytes(shutter, length: 16 * shutter.count, index: 3) }
         e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         e.endEncoding()
     }
