@@ -33,6 +33,7 @@ de túnica com cinto, com um material de cor, normal e aspereza. Cerca de 40 min
 | cabelo | `cabelo.py` | só para Jesus, depois de `manga.py`: ondas até os ombros em cartelas transparentes, com shader próprio |
 | boca | `boca.py` | só para Jesus, depois de `cabelo.py`: os dois lábios e o bigode sobem juntos, 5 mm nos cantos e nada no meio; antes a boca caía e ele parecia aflito |
 | barra | `barra.py` | só para Jesus, depois de `boca.py`: a saia da túnica 4 cm mais curta, juntas do pano e pele juntas; antes ela escondia o calcanhar e ele parecia deslizar. Mais de 4 cm, o pano fica leve demais: abre na parede e mostra a perna no salto de muro |
+| emenda | `emenda.py` | só para Jesus, por último: a camisa que aparece no ombro e no peito direitos recebe a luz do linho ao lado (era um retalho cinza com a beira em serra), as riscas vermelhas continuam por cima dela e as nervuras do linho antigo ficam pela metade. A dobra de trás da beira do manto, que furava uma prega no peito como um fio laranja, fica 5 mm atrás do pano. Muda normais, duas figuras e 20 pontos escondidos |
 | rua | `rua.py` | no lugar de montar, com `--rua`: 31 juntas e o formato `.mesh` |
 
 Saem `heroi-4096.glb`, `heroi.glb`, `heroi-medio.glb`, `heroi-longe.glb` e, em `ios/oficina-privada/novo/oficina/`, `NOME-medidas.json` e `NOME-poses.glb`.
@@ -99,7 +100,7 @@ Para experimentar números sem tocar no jogo: `ClothFilm` (teste que só roda co
 
 ## O manto e o cabelo
 
-Sempre nesta ordem, a partir dos arquivos de antes da troca: `linho.py`, `manta.py`, `manga.py`, `cabelo.py` e, por último, `boca.py` e `barra.py`, os dois com `ENTRADA.glb SAIDA.glb`. Os quatro primeiros, cada um com `ENTRADA.glb SAIDA.glb perto|medio|longe`.
+Sempre nesta ordem, a partir dos arquivos de antes da troca: `linho.py`, `manta.py`, `manga.py`, `cabelo.py` e, por último, `boca.py`, `barra.py` e `emenda.py`, os três com `ENTRADA.glb SAIDA.glb`. Os quatro primeiros, cada um com `ENTRADA.glb SAIDA.glb perto|medio|longe`.
 Depois `node ios/tools/importar-corpo.mjs --registrar`, senão o aplicativo recusa a malha pela soma de conferência.
 
 **Manto:** a faixa esculpida sai. Entra um pano só, que cobre as costas em poucas pregas fundas e desiguais (`RIDGES`), abre do ombro para baixo e cede em curva até o quadril direito.

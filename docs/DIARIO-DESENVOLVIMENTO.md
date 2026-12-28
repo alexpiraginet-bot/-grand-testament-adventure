@@ -4475,3 +4475,26 @@ Filmes no programa de prévia: andando de costas, antes e depois, no mesmo camin
 A bolsa em lista para letra gigante também precisou de um tipo a mais no programa de prévia (`ios/tools/previa/SwiftUI.swift`), senão ele não compilava.
 
 Horas e tokens: **sem medição**.
+
+## 28/12/2026, 16h50 · iPhone em Swift: a túnica de Jesus sem remendo no ombro e sem fio no manto (Claude, ramo `claude/ios-salto`)
+
+**O defeito.** De costas, que é a vista de quem joga, o ombro direito de Jesus tinha um retalho cinza com a beira em serra. No peito, as duas riscas vermelhas da túnica se interrompiam por um palmo. E com o sol por trás dele corria um fio laranja aceso junto da beira do manto.
+
+**A causa.** O retalho é a camisa que a oficina pôs sob a manga nova: a cor é a do outro linho, mas a luz dela era calculada como se o pano estivesse embaixo do braço. As riscas eram pintura do corpo antigo, que ali foi cortado. O fio era a dobra de 14 mm atrás da beira do manto: ela seguia reta, o pano ao lado faz uma prega, e as costas da dobra furavam a prega.
+
+**O que mudou.** Passo novo da oficina, `emenda.py`, o último de Jesus. A camisa recebe a luz da própria forma e, perto do linho de onde sai, a luz desse linho. As riscas são pintadas por cima da falha, com largura, cor e lugar medidos nelas mesmas acima e abaixo. As nervuras do linho antigo ficam com 45% da fundura, porque ao lado da manga tecida pareciam tricô. A dobra do manto fica 5 mm atrás do pano que a cobre.
+Conferido ponto a ponto contra os corpos anteriores: 874 normais e 20 pontos escondidos mudaram no corpo de perto (292 e 7 no médio); triângulos, pesos, juntas e lugares nas figuras são os mesmos.
+
+**Tentativas rejeitadas**
+
+- Riscas com largura e cor estimadas: ficavam mais escuras, com um degrau. Agora são medidas.
+- Guardar as figuras com qualidade 90: o rosto perderia detalhe, embora nada ali tenha mudado. Com 98 o erro médio no rosto é de 0,3 em 255 na cor do corpo de 4096.
+- Fio laranja, três vezes: virar a luz da beira não mudou nada no jogo; empurrar a dobra pela própria normal também não; recolher todos os pontos próximos tirava o fio, mas fazia uma covinha no manto junto do ombro. A foto do outro lado mostrou, e a versão foi descartada.
+
+**Continua visível:** de perto, a camisa e o linho antigo ainda têm tramas diferentes, e as duas riscas têm um pequeno degrau onde se encontram.
+
+**Conferido:** bateria inteira com 167 classes, 934 testes aprovados e nenhum reprovado, com os três corpos finais. Fotos no programa de prévia, antes e depois, de costas, de frente e pela esquerda. **Não conferido:** iPhone e simulador da Apple.
+
+**Corpos novos (SHA-256):** 4096 `06310563…4426`, perto `01d674b6…4966`, médio `d79c28d7…484c`. Privados, fora do Git e ainda fora do Drive.
+
+Horas e tokens: **sem medição**.
