@@ -123,14 +123,15 @@ public final class RegionalGuide {
     public func advance(seconds: Double = 0.003) -> Bool {
         if isNear { return local.advance(seconds: seconds) }
         guard let job else { return false }
-        let until = Date().addingTimeInterval(seconds)
+        // Not by the clock on the wall: when the phone sets that one back, the search would not stop.
+        let until = ContinuousClock.now.advanced(by: .seconds(seconds))
         repeat {
             job.advance()
             if let result = job.result {
                 (way, self.job) = (result, nil)
                 return true
             }
-        } while Date() < until
+        } while ContinuousClock.now < until
         return false
     }
 

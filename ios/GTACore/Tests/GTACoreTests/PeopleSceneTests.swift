@@ -111,12 +111,12 @@ final class PeopleSceneTests: XCTestCase {
         for activity in [StreetActivity.light, .high] {
             let people = town(activity), a = Street.complete.market[2].approach, y = Street.physics.heightAt(a.x, a.z)
             people.update(player: a, feetY: y, dt: 0, eye: Point3(x: a.x, y: y + 2, z: a.z + 4))
-            let begin = Date(), frames = 300
+            let begin = uptime(), frames = 300
             for i in 0..<frames {
                 let turn = Double(i) * 0.01
                 people.update(player: a, feetY: y, dt: 1 / 60, eye: Point3(x: a.x - sin(turn) * 4, y: y + 2, z: a.z + cos(turn) * 4))
             }
-            let ms = Date().timeIntervalSince(begin) * 1000 / Double(frames)
+            let ms = (uptime() - begin) * 1000 / Double(frames)
             print("\(activity): \(people.crowd.near.count) near, \(people.drawn.count) drawn, \(ms) ms a frame")
             XCTAssertLessThan(ms, 60)
         }

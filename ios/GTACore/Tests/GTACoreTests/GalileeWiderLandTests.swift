@@ -64,8 +64,8 @@ final class GalileeWiderLandTests: XCTestCase {
         var most = 0, slowest = 0.0, at = Vec2(-14000, 9000)
         while at.x > -21000 {
             at.x -= 0.25 * 8
-            let begin = Date(), changed = land.update(at)
-            slowest = max(slowest, Date().timeIntervalSince(begin))
+            let begin = uptime(), changed = land.update(at)
+            slowest = max(slowest, (uptime() - begin))
             most = max(most, changed.count)
         }
         print("RASTRO maior número de seções num quadro", most, "tempo", slowest)

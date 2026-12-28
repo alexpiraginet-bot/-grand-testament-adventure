@@ -1,5 +1,6 @@
 // People who play without knowing the game: they push the stick, turn the picture, press what is offered and jump. Nothing tells them the way.
 // In the suite two of them play for a short time. For a long hunt: JOGADORES=<first seed>,<players>,<seconds of play each>.
+// JOGADORES_EM=<x>,<z> begins each of them within five metres of a place.
 import Foundation
 import XCTest
 @testable import GTACore
@@ -75,10 +76,10 @@ final class RoamingPlayer {
                 if let t = g.target, random.next(in: 0...1) < 0.03 { i.action = true; (pressed, pressedAt) = (t.label, clock) }
                 i.actionHeld = clock - pressedAt < 4 && random.next(in: 0...1) < 0.98
             }
-            let t0 = Date()
+            let t0 = uptime()
             _ = g.update(dt, i, now: 1)
             let pose = g.camera(portrait: true, aspect: 0.46)
-            worst = max(worst, Date().timeIntervalSince(t0))
+            worst = max(worst, (uptime() - t0))
             clock += dt
             let moved = distance(last, g.hero.pos)
             stood = hypot(stick.x, stick.z) > 0.5 && moved < 0.3 * dt ? stood + dt : 0
@@ -87,22 +88,27 @@ final class RoamingPlayer {
         }
     }
 
-    /// Whether he is held for good: straight on, a second and a half in each of twelve directions, also over what he can jump.
+    /// Whether he is held for good. As people try it: the stick to each of eight sides, then the picture turned with a finger to each of twelve and
+    /// straight on, two and a half seconds each, and all of it again with a jump. In a corner the camera stands on the open side, and straight on is
+    /// always the wall: nobody is held there who can pull the stick back.
     private func probe() {
         let from = g.hero.pos
         var best = 0.0
-        for k in 0..<24 where best < 1 {
-            g.yaw = Double(k) * .pi / 6
-            for f in 0..<45 {
+        for k in 0..<40 where best < 1 {
+            let way = k % 20, a = Double(way) * .pi / 4
+            var left = way < 8 ? 0 : Double(way - 8) * .pi / 6 - .pi
+            for f in 0..<75 where best < 1 {
                 var i = GameInput()
-                (i.moveY, i.run, i.jump) = (1, true, k >= 12 && f == 3)
+                (i.moveX, i.moveY) = way < 8 ? (sin(a), cos(a)) : (0, 1)
+                (i.run, i.jump) = (true, k >= 20 && f == 3)
+                if abs(left) > 0.01 { let step = clamp(left, -0.09, 0.09); left -= step; i.lookX = step / (1.6 * g.sensitivity / 100 * 0.0042) }
                 _ = g.update(1.0 / 30, i, now: 1)
                 _ = g.camera(portrait: true, aspect: 0.46)
                 best = max(best, distance(from, g.hero.pos))
             }
-            clock += 1.5
+            clock += 2.5
         }
-        if best < 1 { note("PRESO", String(format: "nenhuma de 12 direções, andando ou pulando, sai de %.1f m", best)) }
+        if best < 1 { note("PRESO", String(format: "nem o direcional nem o dedo, andando ou pulando, sai de %.1f m", best)) }
         (last, eye, tried) = (g.hero.pos, nil, [])
     }
 
@@ -164,7 +170,11 @@ final class RoamingPlayersTests: XCTestCase {
             let habit = RoamingPlayer.Habit(rawValue: seed % 4)!
             g.restart(now: 1)
             var from = "início"
-            if habit == .travels, let towns = g.world.galilee?.towns, !towns.isEmpty {
+            let near = (ProcessInfo.processInfo.environment["JOGADORES_EM"] ?? "").split(separator: ",").compactMap { Double($0) }
+            if near.count == 2, let ground = g.stage?.ground {
+                let a = random.next(in: 0...6.28), r = random.next(in: 0.5...5)
+                g.put(at: ground.standing(near: Vec2(near[0] + sin(a) * r, near[1] + cos(a) * r)), heading: random.next(in: 0...6.28)); from = "perto"
+            } else if habit == .travels, let towns = g.world.galilee?.towns, !towns.isEmpty {
                 // Somewhere in one of the towns, or on the way between two of them.
                 let a = towns[Int(random.next(in: 0...(Double(towns.count) - 0.01)))]
                 let p = Vec2(a.center.x + random.next(in: -90...90), a.center.z + random.next(in: -90...90))

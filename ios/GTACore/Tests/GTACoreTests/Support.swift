@@ -54,3 +54,6 @@ enum Cell: Decodable {
     var text: String { if case .text(let s) = self { return s }; return "" }
     var int: Int { Int(number) }
 }
+
+/// Seconds on a clock that nobody sets. The one on the wall jumped by minutes in the machine where the tests run.
+func uptime() -> Double { ProcessInfo.processInfo.systemUptime }

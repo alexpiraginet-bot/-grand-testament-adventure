@@ -322,9 +322,9 @@ final class SoftBodyTests: XCTestCase {
     func testOneBodyIsCheap() throws {
         let p = try piece("rede")
         var b = SoftBody(p)
-        let start = Date()
+        let start = uptime()
         for i in 0..<2000 { b.pose(SoftPlay(3, Double(i) / 60), SoftPlay(0, 1), share: 0.5) }
-        print("MOVEIS one blended pose of 48 joints:", Date().timeIntervalSince(start) / 2000 * 1e6, "µs")
+        print("MOVEIS one blended pose of 48 joints:", (uptime() - start) / 2000 * 1e6, "µs")
     }
 }
 

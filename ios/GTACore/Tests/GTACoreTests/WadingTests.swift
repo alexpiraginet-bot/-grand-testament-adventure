@@ -135,9 +135,9 @@ final class WadingTests: XCTestCase {
         let walk = run(1.2, rate: 60), fast = run(4, rate: 60), slow = run(4, rate: 30), dry = run(4, rate: 60, deep: 0)
         if numbers {
             print("NUMEROS pe", walk, fast, slow, dry)
-            let from = Date()
+            let from = uptime()
             for _ in 0..<50 { _ = run(4, rate: 60) }
-            print("NUMEROS custo", String(format: "%.4f ms por quadro", Date().timeIntervalSince(from) * 1000 / (50 * 2.6 * 60)))
+            print("NUMEROS custo", String(format: "%.4f ms por quadro", (uptime() - from) * 1000 / (50 * 2.6 * 60)))
         }
         XCTAssertGreaterThan(fast.most, 1.5 * walk.most)
         XCTAssertGreaterThan(fast.high, walk.high)

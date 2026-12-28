@@ -347,7 +347,7 @@ final class GameVillageTests: XCTestCase {
     func testTheFirstMissionWithEverythingInPlace() throws {
         let g = try game(), goal = g.world.goals[0].at, route = Journey.route(g.world.routes, player: g.hero.pos, goal: goal)
         var next = 1, done: [MissionEvent] = [], frames = 0
-        let start = Date()
+        let start = uptime()
         while frames < 200 * 60 && done.isEmpty {
             if distance(g.hero.pos, route[next]) < 1.5 && next < route.count - 1 { next += 1 }
             g.yaw = heading(from: g.hero.pos, to: route[next])
@@ -359,7 +359,7 @@ final class GameVillageTests: XCTestCase {
             frames += 1
         }
         XCTAssertEqual(done, [.missionDone(0), .missionStart(1)], "stopped at \(g.hero.pos)")
-        print("\(frames) frames, \(1000 * Date().timeIntervalSince(start) / Double(frames)) ms each in a debug build")
+        print("\(frames) frames, \(1000 * (uptime() - start) / Double(frames)) ms each in a debug build")
     }
 }
 

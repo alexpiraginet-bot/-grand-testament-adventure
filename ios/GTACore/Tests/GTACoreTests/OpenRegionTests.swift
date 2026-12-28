@@ -160,11 +160,11 @@ final class OpenRegionTests: XCTestCase {
         run(g, 20) { g.canFollow }
         XCTAssertTrue(g.followPath())
         var worst = 0.0
-        let start = Date()
+        let start = uptime()
         for _ in 0..<1200 {
-            let t = Date()
+            let t = uptime()
             run(g, 1.0 / 60)
-            worst = max(worst, Date().timeIntervalSince(t))
+            worst = max(worst, (uptime() - t))
         }
     }
 }

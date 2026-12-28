@@ -3479,3 +3479,21 @@ de testes agora recusa rodar quando algum arquivo é mais novo que o programa. A
 
 **Limites.** Andando colado a uma parede ou girando a imagem ele ainda pode sair do quadro por instantes; um jogador automático em 240 ainda vê um corte de 2,8 m. A oliveira que cobriu a tela no filme do
 Mac não foi reproduzida aqui. Nada disto foi visto ainda no Metal da Apple. Evidência privada: `gta-ramos/missoes/noite/camera/antes-agora.jpg`. Horas e tokens: **sem medição**.
+
+## 28/12/2026, 04h30 · iPhone em Swift: dois alarmes falsos e um conserto que saiu deles (Claude, ramo `claude/ios-missoes`)
+
+**"Presos perto do começo."** O Mac achou cinco lugares em que jogadores automáticos não saíam. As paredes os deixavam sair. Num canto a câmera fica do lado livre, e "para a frente" é sempre a parede; o
+detector girava a imagem por fora do jogo e só empurrava para a frente. Agora ele joga como gente: direcional para oito lados e dedo na câmera para doze. Num desses cantos, metade dos lados leva para fora em
+1 a 3 segundos. Com o detector novo: nenhum preso em 332 partidas de dois minutos, inclusive nos blocos do Mac. Num deles (-2,02, 44,51), o mais teimoso, saem 6 de 12 giros de dedo e 4 de 8 lados do direcional.
+
+**"Um quadro de 2,95 segundos."** Aparecia sem explicação desde a noite anterior. O relógio de parede do Linux deste PC pula: 155 segundos em menos de um minuto, medido contra um relógio que ninguém acerta. Os
+testes passaram a medir com esse outro. Pior quadro repetível da lógica: cerca de 100 ms, sempre o primeiro da partida.
+
+**O conserto.** A busca de caminho do jogo parava pelo relógio de parede. Se o telefone acertasse a hora para trás no meio dela, ela seguiria pelo tempo do acerto. Agora usa um relógio que nunca volta. Não
+houve caso real disso; é prevenção.
+
+**Fica como estava:** sacos e cestos soltos se encaixam nas pernas dele entre a banca e o muro, até 15 cm, em (-9,27, 55,63) e (3,44, 68,98). Ele sai andando. Horas e tokens: **sem medição**.
+
+**A `6b9ddd9` passou no Mac** (simulador do iPhone 17 Pro Max): Release sem erros, arquivo de testadores de 250 MB com os 80 privados, lago com três reaberturas, cinco gravações abertas, toques. Nos 48 lugares em
+que a câmera perdia Jesus, nenhum o perde; em 17.177 pontos sorteados, nenhum. A oliveira não cobriu a tela perto de (-3,35, 211,3) em quatro rumos, com ele parado; a corrida em que ela cobriu não foi repetida.
+Não vistos: o salto com dois dedos e sair do app no meio de uma visita.

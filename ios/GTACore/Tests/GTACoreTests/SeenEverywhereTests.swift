@@ -178,8 +178,8 @@ final class SeenEverywhereTests: XCTestCase {
             : asked == "todos" ? Self.toTheLake + Self.beach + Self.north + Self.towns + Self.hunted + Self.markets : Self.toTheLake + Self.worst
         var all = Count()
         for p in places {
-            let began = Date(), n = visit(g, p.at, turned: !asked.isEmpty), text = String(format: "(%.1f, %.1f)", p.at.x, p.at.z)
-            print("LUGAR", p.group, text, n.words, String(format: "%.1f s", Date().timeIntervalSince(began)))
+            let began = uptime(), n = visit(g, p.at, turned: !asked.isEmpty), text = String(format: "(%.1f, %.1f)", p.at.x, p.at.z)
+            print("LUGAR", p.group, text, n.words, String(format: "%.1f s", (uptime() - began)))
             check(n, text)
             all += n
         }
@@ -239,7 +239,7 @@ final class SeenEverywhereTests: XCTestCase {
                     var i = GameInput()
                     i.moveY = f < 7 * 30 ? 0.97 : 0
                     _ = g.update(dt, i, now: 1)
-                    let began = Date(), pose = g.camera(portrait: true, aspect: 0.46), took = Date().timeIntervalSince(began), at = self.from(g, pose)
+                    let began = uptime(), pose = g.camera(portrait: true, aspect: 0.46), took = (uptime() - began), at = self.from(g, pose)
                     (spent, slowest) = (spent + took, max(slowest, took))
                     let leaves = g.world.physics.foliage(at: g.hero.pos) + field.crowns(near: g.hero.pos, within: VillagePhysics.armReach)
                     frames += 1

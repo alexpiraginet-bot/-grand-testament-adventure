@@ -88,7 +88,7 @@ final class HouseTests: XCTestCase {
 
     func testAPhoneCanAffordTheStreet() {
         let homes = Array(Self.homes.prefix(40)), n = homes.count
-        let start = Date(), fine = HouseBuilder.build(homes, .fine), took = Date().timeIntervalSince(start)
+        let start = uptime(), fine = HouseBuilder.build(homes, .fine), took = (uptime() - start)
         let plain = HouseBuilder.build(homes, .plain), far = HouseBuilder.build(homes, .far)
         print("casas: \(fine.triangles / n) triângulos de perto, \(plain.triangles / n) no meio, \(far.triangles / n) de longe; \(fine.vertices.count / n / 1024) kB; \(took / Double(n) * 1000) ms cada")
         XCTAssertLessThan(fine.triangles / n, 14000)

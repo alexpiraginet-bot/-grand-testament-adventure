@@ -501,9 +501,9 @@ final class RandomPlayTests: XCTestCase {
         var all: [String] = []
         let book = try MissionPlayer.book()
         for seed in first..<(first + players) {
-            let memory = PhoneMemory(), began = Date()
+            let memory = PhoneMemory(), began = uptime()
             let g = try FreePlayer.open(memory, book: book)
-            let opened = Date().timeIntervalSince(began)
+            let opened = (uptime() - began)
             if seed % 3 == 0 { g.begin() } else { g.visit(resume: false, now: 1) }
             let p = FreePlayer(g, memory: memory, seed: seed)
             var left = seconds
@@ -514,7 +514,7 @@ final class RandomPlayTests: XCTestCase {
             }
             try p.reopen(book)
             all += p.found
-            print("JOGOU \(seed)", String(format: "%.0f s de jogo em %.0f s, abrir %.1f s, %d passos, andou %.0f m, %d quadras, passo mais lento %.0f ms", p.clock, Date().timeIntervalSince(began), opened, p.steps, p.walked, p.places.count,
+            print("JOGOU \(seed)", String(format: "%.0f s de jogo em %.0f s, abrir %.1f s, %d passos, andou %.0f m, %d quadras, passo mais lento %.0f ms", p.clock, (uptime() - began), opened, p.steps, p.walked, p.places.count,
                                           p.slowest.time * 1000), "(\(p.slowest.what)) reabriu \(p.reopened)", p.done.sorted { $0.value > $1.value }.map { "\($0.key) \($0.value)" }.joined(separator: ", "))
         }
         if hunt == nil { XCTAssertEqual(all.filter { !$0.hasPrefix("LENTO") }, []) }
