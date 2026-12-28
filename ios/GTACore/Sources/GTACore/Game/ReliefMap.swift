@@ -276,3 +276,16 @@ extension GameSimulation {
         }
     }
 }
+
+/// Open or shut. The map comes back where the fan was, under the finger that has just chosen: for a moment it takes the touch and does nothing.
+public struct GestureFan: Equatable, Sendable {
+    public static let pause = 0.6
+    public private(set) var isOpen = false
+    private var shutAt = -Double.infinity
+
+    public init() {}
+    /// Seconds on any clock that goes on.
+    public mutating func toggle(at now: Double) { if isOpen { close(at: now) } else { isOpen = true } }
+    public mutating func close(at now: Double) { if isOpen { (isOpen, shutAt) = (false, now) } }
+    public func mapListens(at now: Double) -> Bool { !isOpen && now - shutAt >= Self.pause }
+}
