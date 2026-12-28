@@ -228,7 +228,7 @@ public struct PanelLayout: Equatable, Sendable {
         let x = isWide ? map.x - 10 - Self.wordsWidth : map.x + side + 10
         return Box(x: x, y: map.y + side - wordsLift - Self.wordsHeight, width: Self.wordsWidth, height: Self.wordsHeight)
     }
-    /// The ring of the stick, the two round buttons, the one between them, the menu and the pace.
+    /// The ring of the stick, the two round buttons, the one between them, the menu, the pace and the gestures.
     public var controls: [Box] {
         let right = width - Self.margin, foot = height - Self.margin - Self.lift, r = Joystick.radius
         let jump = Box(x: right - Self.button, y: foot - Self.button, width: Self.button, height: Self.button)
@@ -236,8 +236,27 @@ public struct PanelLayout: Equatable, Sendable {
         let action = Box(x: jump.x, y: other.y - Self.gap - Self.button, width: Self.button, height: Self.button)
         let menu = Box(x: right - Self.small, y: Self.margin, width: Self.small, height: Self.small)
         return [Box(x: Self.stick.x - r, y: height - Self.stick.y - r, width: 2 * r, height: 2 * r), jump, other, action, menu,
-                Box(x: menu.x - Self.near - Self.haste, y: Self.margin, width: Self.haste, height: Self.small)]
+                Box(x: menu.x - Self.near - Self.haste, y: Self.margin, width: Self.haste, height: Self.small), gesture]
     }
+
+    /// The button of the gestures, beside the one that jumps.
+    public var gesture: Box {
+        let size = 60.0
+        return Box(x: width - Self.margin - Self.button - Self.gap - size, y: height - Self.margin - Self.lift - size, width: size, height: size)
+    }
+    /// Its fan, one place for each gesture: two rows, the first three nearest to the thumb. Upright it takes the place of the map, on its side it stands beside the button.
+    public var fan: [Box] {
+        let left = isWide ? Self.stick.x + Joystick.radius + Self.near : Self.margin
+        let end = (isWide ? gesture.x : width - Self.margin - 118) - Self.near
+        let size = min(76, ((end - left - Self.near * 2) / 3).rounded(.down)), foot = isWide ? gesture.y + gesture.height : height - Self.stick.y - Joystick.radius - Self.near
+        let start = isWide ? end - size * 3 - Self.near * 2 : left
+        return (0..<6).map { i in
+            Box(x: start + Double(i % 3) * (size + Self.near), y: foot - size - Double(i / 3) * (size + Self.near), width: size, height: size)
+        }
+    }
+    /// On its side: how high the fan stands over the foot of the captions, and how far before the right edge they end.
+    public var fanHeight: Double { height - Self.margin - fan[5].y + Self.near }
+    public var speechEnd: Double { width - gesture.x - Self.margin + Self.near }
 }
 
 extension GameSimulation {

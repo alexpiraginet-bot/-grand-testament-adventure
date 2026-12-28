@@ -92,6 +92,8 @@ public struct GameInput: Sendable {
     public var jump = false, action = false
     /// The finger is still on the action button: holding it throws what he carries.
     public var actionHeld = false
+    /// What he asked for in the fan of gestures since the last frame.
+    public var gesture: FreeGesture?
     public init() {}
 }
 
@@ -197,6 +199,8 @@ public final class GameSimulation {
     /// The people of scenes, what his hands do for them, and the missions of the open world. Nil in tests of the bare world.
     public private(set) var stage: Stage?
     public let care = Care()
+    /// What he does of himself, anywhere.
+    public private(set) lazy var gestures = FreeGestures(self)
     public private(set) var episodes: EpisodeDirector?
     /// The clock of the save, as it was given with the last frame.
     var now = 0.0
@@ -464,6 +468,7 @@ public final class GameSimulation {
     /// Whatever he was in the middle of ends at once, because he is somewhere else now.
     func letGo() {
         care.reset()
+        gestures.reset()
         careCamera.reset()
         cruise.cancel()
         walk = nil
@@ -587,6 +592,7 @@ public final class GameSimulation {
         if hasWeather { climate.update(dt, mayTurn: hasFreeHands) }
         ride?.blow = climate.air.onSails
         people?.crowd.hurry = smoothstep(climate.air.rain, 0.1, 0.6)
+        if playing { gestures.update(dt) }
         live(dt, input, playing)
         fishing?.update(time, hero.pos)
         animate(dt)

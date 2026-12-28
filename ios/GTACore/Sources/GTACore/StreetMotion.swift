@@ -388,7 +388,8 @@ final class StreetMotion {
         r.wait = max(0, r.wait - dt)
         r.attention = max(0, r.attention - dt)
         r.retry = max(0, r.retry - dt)
-        let focused = r.attention > 0 && d2 < 4.5 * 4.5
+        r.heed = max(0, r.heed - dt)
+        let focused = r.attention > 0 && d2 < 4.5 * 4.5, heeds = r.heed > 0 && d2 < 9 * 9
         let anchor = squared(r.pos, r.route[0]) < 0.22 * 0.22
         let guest = r.partner.map { people[$0] }
         var talking = false
@@ -418,7 +419,7 @@ final class StreetMotion {
                 }
             }
             yielding = reaction.motion == .wait || reaction.motion == .step && r.detour == nil
-        } else if r.station == nil && !focused && (r.detour != nil || walker && r.wait == 0 || d2 < 81) {
+        } else if r.station == nil && !focused && !(heeds && r.detour == nil) && (r.detour != nil || walker && r.wait == 0 || d2 < 81) {
             // A stop of a through road is no destination. If the hero stands on it, aim at the next leg that can be seen.
             if r.loop && r.detour == nil && d2 < 9 && squared(player, r.route[r.next]) < 0.96 * 0.96 {
                 let next = following(r)
@@ -447,10 +448,10 @@ final class StreetMotion {
                 }
             }
         }
-        let walking = (!focused || r.passing != nil) && !yielding && r.station == nil && (r.detour != nil || walker && r.wait == 0)
+        let walking = (!focused && !(heeds && r.detour == nil) || r.passing != nil) && !yielding && r.station == nil && (r.detour != nil || walker && r.wait == 0)
         let target = r.detour?.at ?? r.route[r.next]
         var face: Vec2?
-        if (focused || exchange != nil) && !walking { face = player }
+        if (focused || exchange != nil || heeds && r.heedsHim) && !walking { face = player }
         else if walking || yielding { face = target }
         else if talking { face = guest!.pos }
         else if r.purpose == .labour { face = r.watch.map { Vec2(r.pos.x + $0.x - r.route[0].x, r.pos.z + $0.z - r.route[0].z) } }
@@ -478,7 +479,7 @@ final class StreetMotion {
         if exchange != nil {
             look = abs(bearing) > 2.68 && abs(r.look) > 0.18 ? (r.look < 0 ? -1.06 : 1.06) : clamp(bearing, -1.06, 1.06)
         } else if notice?.spoken == true { look = 0 }
-        else if focused || abs(bearing) < 1.26 && !talking { look = clamp(bearing, -0.76, 0.76) }
+        else if focused || heeds && r.heedsHim || abs(bearing) < 1.26 && !talking { look = clamp(bearing, -0.76, 0.76) }
         else if r.wait > 0 || r.station != nil { look = 0.23 * sin(r.phase + r.time * 0.79) }
         // A glance trails the passer-by briefly. The combined turn is bounded in world space.
         var ease = 6.0
@@ -494,8 +495,11 @@ final class StreetMotion {
         } else {
             r.speed = 0
         }
-        r.gesture = gesture(r, focused: focused, answering: exchange != nil || notice?.spoken == true, talking: talking,
-                            walking: walking, anchor: anchor, guest: guest)
+        // First he turns, then he inclines his head, and he looks up again before he goes on.
+        let isTurned = !r.heedsHim || abs(angle(heading(from: r.pos, to: player) - r.heading)) < 0.5
+        r.bow = heeds && !walking && isTurned && r.heed > 0.8 ? r.reverence : 0
+        r.gesture = heeds && !focused && !walking && exchange == nil ? .idle
+            : gesture(r, focused: focused, answering: exchange != nil || notice?.spoken == true, talking: talking, walking: walking, anchor: anchor, guest: guest)
     }
 
     /// The last step of somebody who stops, if the way is free.

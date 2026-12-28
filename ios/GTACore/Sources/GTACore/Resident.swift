@@ -78,6 +78,10 @@ public final class Resident {
     /// Seconds of conversation left with the hero.
     public internal(set) var attention = 0.0
     public internal(set) var greeted = false
+    /// Seconds that he stands still for what the hero does, whether he turns to him, and how far he inclines his head for it, 0...1.
+    var heed = 0.0, heedsHim = true, reverence = 0.0
+    /// His head is inclined that far now.
+    public internal(set) var bow = 0.0
     public internal(set) var reaction: StreetReaction?
 
     /// Works bent over the ground.

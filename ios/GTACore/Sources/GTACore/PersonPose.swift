@@ -60,6 +60,8 @@ struct BodyPose {
     var stoop = 0.0
     /// 1 when he runs.
     var haste = 0.0
+    /// The head inclined before somebody.
+    var bow = 0.0
     /// In the right hand.
     var tool: Tool?
 }
@@ -94,6 +96,11 @@ private struct Skeleton {
             angle[5].x -= bent * (0.16 + give)
         }
         angle[5].x -= 0.13 * haste
+        if p.bow > 0 {
+            angle[3].x += 0.05 * p.bow
+            angle[4].x += 0.14 * p.bow
+            angle[5].x += 0.26 * p.bow
+        }
         angle[6] = Triple(talk * (0.014 + 0.018 * (1 + sin(time * 16.1) * sin(time * 5.71))), 0, 0)
         for side in [1.0, -1.0] {
             let j = side > 0 ? 7 : 19
@@ -266,7 +273,7 @@ struct FigureState {
     var at: Point3
     var height, build, heading: Double
     var speed = 0.0, stride = 0.0, time = 0.0, phase = 0.0, look = 0.0
-    var gesture = Gesture.idle, attention = 0.0
+    var gesture = Gesture.idle, attention = 0.0, bow = 0.0
     /// Wants the finest street mesh.
     var isNear = false
     var reaction: StreetReaction?
@@ -304,7 +311,7 @@ public final class PersonActor {
     public let figure: PersonFigure
 
     private var skeleton = Skeleton()
-    private var move = 0.0, hello = 0.0, serve = 0.0, work = 0.0, carry = 0.0, talk = 0.0, stoop = 0.0
+    private var move = 0.0, hello = 0.0, serve = 0.0, work = 0.0, carry = 0.0, talk = 0.0, stoop = 0.0, bow = 0.0
     private var elapsed = 0.0
     private var gait: StreetWalk?
     /// How much faster than by himself he steps, so that he does not walk in step with the next one, and 0…1 since his last step while others see him walk.
@@ -332,7 +339,7 @@ public final class PersonActor {
     /// `distance` is from the camera, on the ground plane. `portrait` says that the close-up mesh is loaded.
     public func update(_ p: Resident, dt: Double, distance: Double, portrait: Bool) {
         update(FigureState(at: Point3(p.pos, y: p.y), height: p.height, build: p.build, heading: p.heading, speed: p.speed, stride: p.stride, time: p.time,
-                           phase: p.phase, look: p.look, gesture: p.gesture, attention: p.attention, isNear: p.lod == 0, reaction: p.reaction, load: cargo(for: p) != nil,
+                           phase: p.phase, look: p.look, gesture: p.gesture, attention: p.attention, bow: p.bow, isNear: p.lod == 0, reaction: p.reaction, load: cargo(for: p) != nil,
                            tool: p.tool, manner: figure.walks == nil ? .common : Manner.fitting(p)),
                dt: dt, distance: distance, portrait: portrait)
     }
@@ -357,12 +364,14 @@ public final class PersonActor {
         let low = p.gesture == .tend ? 1.0 : 0
         stoop = changed ? low : low + (stoop - low) * exp(-3.4 * elapsed)
         if stoop < 0.0005 { stoop = 0 }
+        bow = changed ? p.bow : p.bow + (bow - p.bow) * exp(-3 * elapsed)
+        if bow < 0.0005 { bow = 0 }
         damp(&carry, p.gesture == .carry ? 1 : 0)
         damp(&talk, p.gesture == .greet ? 1 : 0)
         // Nobody waves with a sickle: he nods.
         damp(&hello, p.gesture == .greet && p.attention > 2.65 && p.tool == nil ? 1 : 0)
         var body = BodyPose(stride: p.stride, move: move, time: p.time + p.phase, look: -p.look, greeting: hello, serve: serve,
-                            work: work, carry: carry, talk: talk, stoop: stoop, tool: p.tool)
+                            work: work, carry: carry, talk: talk, stoop: stoop, bow: bow, tool: p.tool)
         if let walks = figure.walks {
             body.move = 0
             var g = gait ?? StreetWalk(p.manner, seed: p.phase * 0.37)
@@ -430,7 +439,7 @@ public final class PersonActor {
         skeleton.pose(figure.spec.rig, body)
         let bent = max(body.stoop, own), hands = min(1, body.carry + body.serve + body.work + body.greeting)
         // Most people only walk or wait, and then there is nothing to add.
-        let isIdle = reaction == nil && scene == nil && bent == 0 && hands < 0.002 && body.talk < 0.002 && abs(body.look) < 0.002
+        let isIdle = reaction == nil && scene == nil && bent == 0 && hands < 0.002 && body.talk < 0.002 && body.bow == 0 && abs(body.look) < 0.002
         var calm = skeleton
         if !isIdle {
             calm.pose(figure.spec.rig, BodyPose(time: body.time))

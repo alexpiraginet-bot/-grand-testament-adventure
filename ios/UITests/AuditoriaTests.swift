@@ -101,7 +101,7 @@ final class AuditoriaTests: XCTestCase {
         try XCTSkipUnless(start.waitForExistence(timeout: 120), "this machine has no private hero")
         start.tap()
         XCTAssert(app.buttons["pular"].waitForExistence(timeout: 30))
-        let quiet: Set = ["menu", "pular", "ritmo", "radar", "trocar"], end = Date().addingTimeInterval(minutes * 60)
+        let quiet: Set = ["menu", "pular", "ritmo", "radar", "trocar", "gestos"], end = Date().addingTimeInterval(minutes * 60)
         var pressed: [String: Int] = [:], steps: [String] = []
         while Date() < end {
             guard app.state == .runningForeground else { break }

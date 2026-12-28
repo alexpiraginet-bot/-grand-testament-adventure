@@ -115,6 +115,10 @@ func deedCues(_ id: String, service: String = "", coins: Int = 0) -> [DeedCue] {
         else if code == "rope" { add(.pull, 0.047, 0, 0.8) }
     // The sleeve and the cloth of who is touched, nothing more.
     case "care": add(.linen, 0.071, 0, 0.88); add(.linen, 0.045, 0.34, 1.12)
+    // The same cloth, and when he sits down the ground under it.
+    case "gesture":
+        add(.linen, 0.062, 0, 0.92)
+        if code == FreeGesture.sit.rawValue { add(.linen, 0.055, 0.5, 0.84); add(.settle, 0.075, 1.05, 0.9) }
     // A hoarse breath, iron on stone, and the gust that goes away over dry grass.
     case "tomb":
         if code == "breath" { add(.inhale, 0.15, 0, 0.63); add(.inhale, 0.085, 0.74, 0.5) }
