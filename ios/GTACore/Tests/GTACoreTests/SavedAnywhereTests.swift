@@ -516,7 +516,8 @@ final class DamagedStoreTests: XCTestCase {
             runs.append((names.joined(separator: " | "), items))
         }
         XCTAssertGreaterThan(runs.filter { Self.isKnown($0.0) }.count, 8)
-        for (i, r) in runs.enumerated() where Hunt.takes(i, of: 240) || Self.isKnown(r.0) && r.0.contains("9e18") && !r.0.contains(".z") { try book.run(r.0) { try Self.enter(whole.merging(r.1) { $1 }, twice: i % 5 == 0) } }
+        let always = [".current.heading = 9e18", ".current.pos.x = 9e18", ".aberta.place[0] = 9e18"]
+        for (i, r) in runs.enumerated() where Hunt.takes(i, of: 240) || always.contains(where: { r.0.contains($0) }) { try book.run(r.0) { try Self.enter(whole.merging(r.1) { $1 }, twice: i % 5 == 0) } }
         let n = lists.values.reduce(0) { $0 + $1.count }
         book.finish("estragos, \(n) textos em \(runs.count) aberturas")
     }

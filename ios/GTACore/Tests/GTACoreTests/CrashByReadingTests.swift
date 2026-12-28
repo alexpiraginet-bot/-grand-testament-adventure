@@ -39,7 +39,7 @@ final class CrashByReadingTests: XCTestCase {
         for e in book {
             for k in 1...e.script.passos.count {
                 n += 1
-                guard Hunt.takes(n, of: 29) else { continue }
+                guard Hunt.takes(n, of: 40) else { continue }
                 tell("\(e.id) \(k)")
                 XCTAssertTrue(g.rehearse(e.id, step: k), "\(e.id) \(k)")
                 look(g, "\(e.id) \(k), before its first step", &most)

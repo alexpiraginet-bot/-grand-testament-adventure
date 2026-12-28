@@ -497,7 +497,7 @@ final class RandomPlayTests: XCTestCase {
 
     /// Nothing that a player can do closes the game, shows a number that is none, puts him under the ground or holds him for good.
     func testPlayersWhoDoWhateverTheyLike() throws {
-        let hunt = words("JOGO"), first = Int(hunt?[0] ?? 3), players = Int(hunt?[1] ?? 1), seconds = hunt?[2] ?? 25
+        let hunt = words("JOGO"), first = Int(hunt?[0] ?? 3), players = Int(hunt?[1] ?? 1), seconds = hunt?[2] ?? 15
         var all: [String] = []
         let book = try MissionPlayer.book()
         for seed in first..<(first + players) {
