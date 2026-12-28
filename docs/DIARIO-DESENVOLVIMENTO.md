@@ -2894,6 +2894,9 @@ Os ângulos do filme do Alex foram tirados a olho, com uns 3° de erro.
 **Testes novos.** `testHeTurnsOnHisPlaceStepByStep`, `testTheArmsStandOffFromTheBody` e `testTheHandsComeToRestWithTheLastStep`. Cada um reprovou uma vez sem a sua mudança.
 Dois limites antigos ficaram como estavam (ver abaixo). `HeroShirtTests` olhava um corpo com o jeito padrão, que o jogo nunca dá a Jesus; agora olha o do jogo, com o mesmo limite de 5 cm².
 
+**Conferência**, já com `claude/ios-missoes` em `ba5e5f8` dentro (`e53bd4c`): bateria inteira com 142 classes, 763 testes aprovados e nenhum reprovado; tipos do app sem erro; projeto e 80 modelos conferem;
+`gravar.py --conferir` refaz o mesmo `movimento.bin`. O app não foi compilado no Xcode por mim.
+
 **Tentativas desfeitas**
 
 - **Dois limites que eu tinha afrouxado voltaram ao valor antigo.** Com os braços mais abertos, dois testes reprovaram, e no `195a9b2` eu mudei o teste: o braço que baixa depois da corrida passou de 18° para
@@ -2905,6 +2908,9 @@ Dois limites antigos ficaram como estavam (ver abaixo). `HeroShirtTests` olhava 
 
 **Limites**
 
+- **No andar, os braços ainda não são os do filme do Alex.** Lado a lado e na mesma escala vê-se na hora: no dele o braço direito pende quase reto, com a mão solta ao lado da coxa, visível por trás em todos os
+  momentos. No nosso o cotovelo fica dobrado uns 40°, o antebraço vai à frente da barriga e a mão some atrás do corpo. Os graus da tabela medem só o braço de cima e não mostravam isso. É a próxima etapa.
+- No giro de 180° o pé que apoia ainda escorrega até 1,8 cm; nos outros, 0,7 a 1,4 cm. A meta do andar é 1,5.
 - O braço esquerdo de Jesus na corrida continua a 14° do corpo, por causa do manto e da manga larga.
 - **A barra ainda esconde o calcanhar.** Medi: é o pano. O pé sobe e aponta como nas gravações, mas a barra fica a 5 cm do chão atrás, e no filme do Alex a uns 10 a 14. Com 6 cm a menos se veria
   93% do pé erguido em vez de 50%. Ficou escrito para quem faz a roupa.
