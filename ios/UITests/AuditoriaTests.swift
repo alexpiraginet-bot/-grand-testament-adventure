@@ -66,7 +66,7 @@ final class AuditoriaTests: XCTestCase {
 
     private func report() {
         for line in found { print(line) }
-        XCTAssert(found.isEmpty, "\(found.count) findings\n" + found.joined(separator: "\n"))
+        XCTAssert(found.isEmpty, "\(found.count) findings: " + found.joined(separator: " ;; "))
     }
 
     @MainActor private func everyPage(_ app: XCUIApplication, _ name: String) throws {
