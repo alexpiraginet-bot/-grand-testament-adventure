@@ -3849,3 +3849,26 @@ livres: orar, abençoar, sentar-se, ensinar, repartir o pão e chamar (`510138f`
 
 **A roupa costurada não entrou.** Dois examinadores a compararam com o filme do Alex e com a túnica de hoje. No andar ela é melhor. Sentado, deitado, no jumento e no salto da corrida a perna atravessa o pano, onde a de
 hoje cobre. A causa do sentado e do deitado foi achada, e o conserto está em andamento no ramo `claude/ios-tecido`.
+
+## 28/12/2026, 06h50 · iPhone em Swift: "Sentar-se" sai do leque, e os dados do jogo vão para o Unreal (Claude, ramo `claude/ios-missoes`)
+
+**Um erro que publiquei.** Na versão `b6f3773`, Jesus sentado no chão e visto de frente tem a túnica aberta em buracos sobre as canelas, com pedaços de pano soltos em volta. Nas qualidades 1 a 3 aparece em quase
+todo lugar; na 0, quase não.
+
+- **De onde veio:** do conserto das 05h20. Para sumir com um triângulo esticado ao lado do joelho, deixei de desenhar no chão tudo o que tinha uma ponta na perna. Parte disso era pano.
+- **Por que passou:** o teste conta perna à vista, e deu zero. Ele não conta buraco. As fotos que olhei antes de publicar eram dele em pé.
+- **Quem achou:** o examinador de imagem da frente dos gestos, girando a câmera em volta dele em quatro lugares.
+- **O que fiz:** o gesto saiu do leque (`237ef7f`), que ficou com cinco. O motor continua sabendo sentar, e um teste guarda a lista com o motivo escrito. O gesto volta quando uma foto de frente mostrar a túnica
+  fechada. O Mac foi avisado para não assinar a `b6f3773`.
+
+**Do mesmo laudo, ainda em aberto nesta versão:** o pedaço de pão flutua ao lado da mão de algumas mulheres; na praia, de dia, quem vem buscar pão fica encostado demais nele; o pão surge no ar em vez de sair da bolsa; na
+aula do mercado os ouvintes ficam fora da imagem. O conserto está no ramo `claude/ios-gestos`.
+
+**Para o Unreal,** a pedido do Alex, dois gravadores novos rodam o jogo e escrevem o que a ponte não levava (`6e0b022`): 92.633 obstáculos, 2.599 portas, 6.584 objetos soltos, 1.460 bancas, 17.261 moradores com rota e
+horário, e os seis gestos em ossos. Só rodam quando pedidos (`MUNDO=PASTA`, `GESTOS=PASTA`). As tabelas, o guia e a planta de construção ficam no ramo `claude/unreal-ajustes`.
+
+- **Conferido:** a ponte inteira roda com o motor novo, e os 51 movimentos passam; 7.587 moradores saem iguais pelos dois caminhos; a conta dos eixos difere em zero.
+- **Dois erros meus que a conferência pegou:** os moradores saíram sem figura na primeira gravação, e as bancas com números repetidos.
+- **Limite:** nada disso foi importado no Unreal.
+
+Horas e tokens: **sem medição**.
