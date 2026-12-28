@@ -14,7 +14,8 @@ private struct GLTF: Decodable {
         let translation: [Float]?; let rotation: [Float]?; let scale: [Float]?; let matrix: [Float]?
     }
     struct Skin: Decodable { let joints: [Int]; let inverseBindMatrices: Int }
-    struct Primitive: Decodable { let attributes: [String: Int]; let indices: Int; let material: Int? }
+    struct Extras: Decodable { let hair: Int? }
+    struct Primitive: Decodable { let attributes: [String: Int]; let indices: Int; let material: Int?; let extras: Extras? }
     struct Mesh: Decodable { let primitives: [Primitive] }
     struct Sampler: Decodable { let input: Int; let output: Int; let interpolation: String? }
     struct Target: Decodable { let node: Int?; let path: String }
@@ -137,6 +138,8 @@ private extension Rotation3 { init(_ v: SIMD4<Double>) { self.init(x: v.x, y: v.
 public final class SkinnedModel {
     public private(set) var vertices: [SkinnedVertex] = []
     public let indices: [UInt32]
+    /// From here on the indices are hair on cards, which has a shader of its own. The end of them for who has none.
+    public let hair: Int
     public let jointCount: Int
     public let duration: Float
     public let baseColor, normalMap, roughness: Data?
@@ -207,6 +210,8 @@ public final class SkinnedModel {
         let count = p.count / 3
         guard n.count == p.count, uv.count == count * 2, j.count == count * 4, w.count == count * 4 else { throw ModelError.invalid("attribute counts") }
         indices = try read(part.indices, 1).map { UInt32($0) }
+        hair = part.extras?.hair ?? indices.count
+        guard hair % 3 == 0, (0...indices.count).contains(hair) else { throw ModelError.invalid("hair") }
         joints = g.skins[si].joints
         jointCount = joints.count
         let limit = Float(jointCount)

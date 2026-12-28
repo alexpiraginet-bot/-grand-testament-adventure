@@ -1612,6 +1612,46 @@ fragment float4 heroFragment(Varyings in [[stage_in]], bool front [[front_facing
     return float4(withFog(shade(albedo, roughness, bent, v, light * (1 - inside), f, open) + through + bounced(albedo, bent, f) * open + hearth(albedo, bent, in.world, f), in.world, f), left);
 }
 
+/// Where the hair lies in the maps of his body, from above (cabelo.py).
+constant float2 hairStrip = float2(0.3672f, 0.5547f);
+
+/// His hair, on cards: how much of a place it covers stands where the roughness does, and the normal map says which way it runs.
+fragment float4 hairFragment(Varyings in [[stage_in]], constant Frame &f [[buffer(1)]], constant float &shown [[buffer(6)]], texture2d<float> baseColor [[texture(0)]],
+                             texture2d<float> normalMap [[texture(1)]], depth2d_array<float> shadowMap [[texture(2)]],
+                             texture2d<float> roughnessMap [[texture(3)]]) {
+    if (mirrored && in.world.y < f.sky.w - 0.01) discard_fragment();
+    // A single hair is thinner than a pixel, and its place in the maps is then guessed far beside the card. The smallest pictures are all skin and
+    // linen: neither they nor the clothes beside the strip may give it their colour.
+    float2 size = float2(roughnessMap.get_width(), roughnessMap.get_height());
+    float2 dx = dfdx(in.uv) * size, dy = dfdy(in.uv) * size;
+    float smaller = clamp(0.5f * log2(max(max(dot(dx, dx), dot(dy, dy)), 1e-6f)), 0.0f, 4.0f), rim = 0.5f * exp2(smaller) / size.y;
+    float2 uv = float2(in.uv.x, clamp(in.uv.y, hairStrip.x + rim, hairStrip.y - rim));
+    // From far away one pixel holds many hairs: there it stays soft, and the small pictures get back what they lost.
+    float there = roughnessMap.sample(repeatSampler, uv, level(smaller)).g * (1 + 0.18f * smaller);
+    float left = mix(saturate((there - 0.5f) / max(fwidth(there), 0.02f) + 0.5f), saturate(there), saturate(smaller));
+    left *= saturate(shown + (hash(floor(in.position.xy)) - 0.5f) * 0.25f * step(shown, 0.999f));
+    if (left < 0.03f) discard_fragment();
+
+    float3 n = normalize(in.normal), v = normalize(f.eye.xyz - in.world), l = f.sun.xyz;
+    float2 way = normalMap.sample(repeatSampler, uv, level(smaller)).xy * 2 - 1;
+    // The piece of card alone would shine in patches: the way hair falls is even, and only the single hair leans out of it.
+    float3 falls = normalize(n * n.y - float3(1e-4f, 1, 0)), card = bend(n, in.world, in.uv, float3(1, 0, 0.01f));
+    float3 strand = normalize(mix(card, falls, 0.85f * saturate(dot(card, falls) * 2)) + bend(n, in.world, in.uv, float3(0, -way.x, 0.01f)) * abs(way.x) + falls * 0.02f);
+    float3 albedo = baseColor.sample(repeatSampler, uv, level(smaller)).rgb;
+    // What the next strand does to this one is painted: the sun is asked a little way out.
+    float light = sunlight(in.world + l * 0.05f, n, f, shadowMap);
+    // Two bands across the strands: a sharp one towards the roots, and a wide one that has gone through them and took their colour.
+    float3 h = normalize(l + v);
+    float a = dot(normalize(strand - n * (0.12f - 0.10f * way.y)), h), b = dot(normalize(strand + n * (0.10f + 0.14f * way.y)), h);
+    float facing = saturate(dot(n, l) * 2 + 0.3f) * light;
+    // Each hair has its own share of it, or the smooth crown would shine like a cap.
+    float own = 0.35f + 0.65f * saturate(0.5f + 0.5f * way.y);
+    float3 shine = f.sunColor.rgb * facing * own * (0.0022f * pow(max(1 - a * a, 1e-4f), 45.0f) + albedo * 0.11f * pow(max(1 - b * b, 1e-4f), 8.0f));
+    // Light goes on a little way into it where a solid ball would already be dark.
+    float3 round = normalize(n + l * 0.25f);
+    return float4(withFog(shade(albedo, 0.85f, round, v, light, f, 1, float2(0.008f, 0.25f)) + shine + bounced(albedo, n, f) + hearth(albedo, n, in.world, f), in.world, f), left);
+}
+
 /// The blanket and the bridle of the donkey. `shade` darkens the picture in the folds.
 vertex Varyings padVertex(uint id [[vertex_id]], const device SkinnedVertex *v [[buffer(0)]], constant Frame &f [[buffer(1)]],
                           const device float4x4 *model [[buffer(2)]], const device float4x4 *joints [[buffer(4)]], const device float *shade [[buffer(5)]]) {
