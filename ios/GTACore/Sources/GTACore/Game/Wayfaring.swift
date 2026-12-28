@@ -268,11 +268,25 @@ extension GameSimulation {
         footing.remember(hero.pos, heading: hero.heading, port: ride?.landed?.site.id) { [unowned self] in self.isFirm($0) }
     }
 
+    /// Without a step of his own to go back to, as after a swim from a boat: the nearest firm place with room to walk on, but none behind a door.
+    private func nearestStop() -> Foothold? {
+        let from = hero.pos, home = world.physics.home(at: from)?.id
+        for r in Swift.stride(from: 0.9, through: 90, by: 1.2) {
+            let n = max(12, Int(r * 2.4))
+            for i in 0..<n {
+                let a = hero.heading + 2 * .pi * Double(i) / Double(n), p = Vec2(from.x + sin(a) * r, from.z - cos(a) * r), house = world.physics.home(at: p)?.id
+                guard house == nil || house == home, isFirm(p), (0..<8).filter({ isFirm(Vec2(p.x + cos(Double($0) * .pi / 4) * 0.8, p.z + sin(Double($0) * .pi / 4) * 0.8)) }).count > 3 else { continue }
+                return Foothold(pos: p, heading: hero.heading, port: nil)
+            }
+        }
+        return nil
+    }
+
     /// Back to the last firm ground, without losing anything of the journey.
     @discardableResult
     public func recover() -> Bool {
         guard missions.phase != .intro else { return false }
-        guard let stop = footing.retreat(from: hero.pos, clear: { [unowned self] in self.isFirm($0) }, connected: { [physics = world.physics] in physics.clearLine($0, $1) }) else {
+        guard let stop = footing.retreat(from: hero.pos, clear: { [unowned self] in self.isFirm($0) }, connected: { [physics = world.physics] in physics.clearLine($0, $1) }) ?? nearestStop() else {
             life.say("O ponto de volta está ocupado. Espere a passagem liberar e tente de novo.")
             return false
         }
