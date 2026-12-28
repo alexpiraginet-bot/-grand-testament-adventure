@@ -56,9 +56,9 @@ public struct Cafarnaum {
         walls = StoneWalls((solids?.stones ?? []).map(Obstacle.init(baked:)), in: physics)
         quay = scenery.map { Quay($0.quay, rock: $0.rock) }
         for box in (solids?.bodies ?? []).map(Obstacle.init(baked:)) + (quay?.bodies ?? []) + ports.flatMap(\.bodies) { physics.addBody(box) }
-        for box in (solids?.screens ?? []).map(Obstacle.init(baked:)) { physics.addScreen(box) }
+        for box in (solids?.screens ?? []).map(Obstacle.init(baked:)) + dressing.screens { box.isCloth = true; physics.addScreen(box) }
         for box in quay?.sight ?? [] { physics.addRail(box) }
-        for box in dressing.screens { physics.addScreen(box) }
+        for f in scenery.map({ Foliage.all($0, dressing) }) ?? [] { physics.addFoliage(f) }
     }
 
     /// What the app lays in the baked village.

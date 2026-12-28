@@ -3364,3 +3364,97 @@ No simulador do iPhone 17 Pro Max (iOS 27.3), num MacBook Air M5 de 16 GB. Não 
 - Não vistos: o salto, a missão fechada no último toque de uma etapa e sair do app no meio de uma visita.
 
 Horas e tokens: **sem medição**.
+
+## 28/12/2026, 02h · iPhone em Swift: a câmera mostra Jesus em todo lugar em que ele para (Claude, ramo `claude/ios-olhar`)
+
+**O que estava errado.** Em 48 lugares a que se chega a pé, oito deles no caminho do começo ao lago, ele parava três segundos e não aparecia. As fotos do Mac mostravam a cena vazia: ele não estava atrás de nada,
+**não era desenhado**. Conferi no código: o aplicativo o tira da imagem quando a lente chega a menos de uns 0,77 m da cabeça, e nesses lugares ela ficava a 0,09 a 0,73 m. Três causas:
+
+1. **Debaixo de um toldo, na frente de uma parede ou de um balcão** (a maioria). O pano ocupa o espaço acima dos ombros e a parede, o de trás. A câmera procurava lugar *ou* mais baixo *ou* mais para o lado, nunca os
+   dois juntos. Só de lado, batia no pano; só mais baixo, batia na parede. Então não fazia nada, embora houvesse de 1,1 a 2,5 m livres um pouco abaixo **e** um pouco ao lado.
+2. **Uma espera que se renovava sozinha.** Depois de ir para o lado e em seguida abaixar, ela nunca mais desfazia o desvio e ficava encostada numa parede.
+3. Recusava braços de 1,1 a 1,3 m, em que ele aparece inteiro, e nunca procurava além de 95° para cada lado.
+
+**O que mudou** (`CameraDetour.swift`, uma linha em `Framing.swift`). O desvio agora é **um lugar em volta dele**, com lado e altura escolhidos juntos:
+
+- primeiro até 29° para o lado, em todas as alturas, o que mal se nota; vale a qualquer momento;
+- só com ele parado e a câmera solta, e depois de 0,7 s sem vê-lo (na hora, se há uma parede logo à frente), vai mais longe, até dar a volta se for preciso, sempre pelo caminho mais curto;
+- de um lugar bom só volta para um mais próximo da escolha do jogador depois de 0,35 s de espaço ali; o lugar em que está leva 20 cm de vantagem, para não tremer entre dois;
+- quando ele volta a andar ou o jogador gira a imagem, o que está na tela passa a ser a imagem do jogador: nada a puxa de volta.
+
+**As folhas também contam.** O Mac filmou a copa de uma oliveira cobrindo a imagem inteira a caminho do lago. Nada esbarra em folha, por isso a câmera não sabia delas e atravessava a copa. Agora ela conhece as copas
+(as da vila, as que o aplicativo planta e as do bosque do campo aberto, com os troncos) e para antes delas, ou procura um lugar ao lado ou abaixo (`Foliage.swift`).
+
+**Dois cortes de 2,7 m em um quadro.** Na barraca de (-18, 67) a câmera ia de 2,7 m a 0,2 m **em um quadro** quando ele entrava debaixo do toldo. A regra que deixa a lente passar por um pano fino não valia ali, porque o pano
+inclinado está guardado numa caixa de 0,8 m de altura. Os toldos agora estão marcados como pano. O outro, em (-26, 78), era uma tábua fina de meio metro pendurada na altura da cabeça, que passou a contar como a borda
+de um toldo. Paredes, vergas e andares de cima continuam barrando.
+
+**Medidas**, o mesmo teste nas duas câmeras (anda até o lugar de oito lados, olha para quatro, dá uma volta com o dedo)
+
+| | antes | depois |
+|---|---|---|
+| chegadas em que ele some, 35 lugares | 79 de 157 | **0 de 156** |
+| caminho do começo ao lago (8 lugares) | 10 de 24 | **0 de 24** |
+| praia (7 lugares) | 10 de 35 | **0 de 34** |
+| lente mais perto da cabeça ao fim dos 3 s | 0,09 m | 1,02 m |
+| fora da imagem enquanto anda; enquanto o dedo gira | 1,7%; 16,6% | 1,3%; 12,7% |
+| câmera que não sossega; dentro da parede ou do chão | 1; 0 | 0; 0 |
+
+Com a versão final, a lista inteira, que cresceu para 74 lugares: **0 de 327** chegadas em que ele some, nenhum salto, lente a 1,00 m ou mais.
+
+| Passando por baixo e ao lado de oliveiras, lente no meio das folhas | sem conhecer as copas | conhecendo |
+|---|---|---|
+| vila e cidades, andando; parado (212 passagens) | 2,70%; 4,72% dos quadros | 0,02%; 0% |
+| bosque do campo aberto, andando; parado (220 passagens) | 6,75%; 4,55% | 0,73%; 0,06% |
+| do começo ao lago e à missão seguinte, andando; correndo | 0,60%; 0,63% | 0%; 0% |
+
+| 240 jogadores automáticos de 120 s, as mesmas sementes | antes | depois |
+|---|---|---|
+| somem da imagem por 1,5 s | 2 | **0** |
+| a câmera pula mais de 2,6 m em um quadro | 5 | 4 |
+
+Dois dos quatro cortes que restam são no mesmo canto, (11,6; 114,3), que também cortava com a câmera antiga. Das quatro sementes que o Mac mandou (9069, 9117, 9129 e 9265), só a 9129 ainda corta: ele corre rente a algo maciço
+em (-16,8; 48,8).
+
+Varredura do chão de metro em metro, parado, olhando para quatro lados, e depois a pé até cada suspeito:
+
+| | pontos | antes: suspeitos, lugares | depois |
+|---|---|---|---|
+| vila | 92.030 | 134, 20 | 0 |
+| Genesaré | 28.009 | 128, 15 | 0 |
+| Magdala | 26.389 | 71, 7 | 0 |
+| Tiberíades | 27.228 | 88, 20 | 0 |
+| Corazim | 29.013 | 88, 5 | 0 |
+| Betsaida | 29.663 | 56, 0 | 0 |
+| Daberate e Gadara | 55.042 | não medi | 0 |
+
+A vila e as cinco cidades foram varridas de novo com a versão final; Daberate e Gadara, só antes da mudança das folhas. A lista do Mac dá só quatro dos 21 lugares das cidades com as coordenadas; os que a varredura achou com a câmera antiga entraram na lista do teste, mas não conferi um a um se
+são os mesmos do Mac.
+
+**Custo**: 0,03 a 0,10 ms por quadro em média neste PC; o pior quadro, com a máquina cheia de outros trabalhos, 10 ms. No iPhone não medi.
+
+**Conferência.** `SeenEverywhereTests` é novo: na bateria, os oito do caminho e os doze piores, com limites (ninguém some, lente a mais de 0,92 m, nenhum salto, nenhum tremor, nunca de dentro da parede), olhando para cima
+e para baixo, nos três pontos dos jogadores do Mac e passando por doze oliveiras. Leva 67 s; com o PC lotado por outros trabalhos já levou 119 s, antes de eu tirar metade das oliveiras. Com `LUGARES=todos` vai a todos; com `VARRE` procura novos. A bateria inteira passou na versão final: 145 classes, 772 testes, nenhuma falha.
+
+**Tentativas desfeitas e um engano meu**
+
+- Limitar a velocidade do giro sempre: entre duas paredes ele demorava a aparecer (`testBetweenTwoWallsHeStaysInThePicture` reprovou). Agora só vai devagar quando há o que ver à frente.
+- Já de lado e sem lugar, esperar outra vez os 0,7 s e voltar pelo caminho longo: o mesmo teste reprovou.
+- Levantar a câmera: debaixo de um pano nunca ajuda.
+- Conhecer só as copas no campo aberto não bastou: ali nem os troncos paravam a câmera, só os pés.
+- **As primeiras contas de "antes" dos jogadores e das cidades estavam erradas e foram refeitas.** Guardei só o executável da câmera antiga, e ele carregava a biblioteca da última compilação, isto é, a câmera nova. Agora
+  cada versão fica com a sua, e conferi num lugar conhecido que as duas dão resultados diferentes. Os números acima são todos da segunda vez.
+
+**Limites**
+
+- Nos cinco lugares fotografados pelo Mac, a prévia deste PC agora mostra Jesus nas cinco imagens (posto ali e parado 3,2 s). O resto é conta. **Não vi no simulador nem no aparelho**; falta o Mac fotografar de novo.
+- Enquanto ele anda ou o dedo gira, a câmera não vai longe para o lado, de propósito, porque o controle segue a imagem. Encostado numa parede ele ainda pode sumir nesse tempo.
+- Ao passar a quina de uma parede maciça a câmera ainda entra de uma vez, como antes. Suavizar mostraria o interior da parede.
+- Dois dos três pontos dos jogadores do Mac ficam onde ele não deveria poder estar (dentro de algo sólido). Ali ele aparece, mas o lugar em si é de outra frente.
+- **A oliveira do filme, em (-3,35; 211,3), não achei**: na conta não há nenhuma ali. A copa mais próxima está em (-10,8; 204,2), a uns dez metros. O que mudei vale para todas as copas que o jogo conhece; o Mac precisa filmar esse trecho de novo.
+- As copas são elipsoides um pouco menores que as folhas. A lente ainda desliza por uma ponta delas por um instante, em vez de saltar: no bosque, 7 quadros em mil.
+- Arbustos, mostarda e trigo não entram nessa conta.
+- Os jogadores também acharam o que não é da câmera: ele um pouco dentro de algo sólido (3 vezes antes, 7 agora, em (-9,27; 55,63), (3,44; 68,98), (-7,33; 92,30) e (-6,75; 101,96)) e, uma vez, preso em (-1,07; 27,76). O código do
+  andar não mudou neste ramo; os caminhos mudam porque o controle segue a imagem. Sozinha, a semente do preso não repete a falha.
+
+Horas e tokens: **sem medição**.

@@ -239,6 +239,20 @@ public final class GroveField {
         return c.low!
     }
 
+    /// The trees whose leaves or trunks are less than `r` metres away, as large as the baked shapes are. A palm has its leaves high above everybody.
+    func crowns(near p: Vec2, within r: Double) -> [Foliage] {
+        if terrain.region == nil || hypot(p.x, p.z) < 500 { return [] }
+        let reach = r + 4.5
+        var out: [Foliage] = []
+        for j in bin(p.z - reach, Self.cell)...bin(p.z + reach, Self.cell) { for i in bin(p.x - reach, Self.cell)...bin(p.x + reach, Self.cell) {
+            for t in cell(i, j).roots where t.kind.isTree && hypot(t.x - p.x, t.z - p.z) < reach {
+                out.append(Foliage(x: t.x, y: t.y + 1.4 * t.tall, z: t.z, wide: 1.6 * t.radius, tall: 4 * t.tall, deep: 1.6 * t.radius, yaw: 0))
+                if t.kind == .olive { out.append(Foliage(x: t.x, y: t.y + 3.14 * t.tall, z: t.z, wide: 5.29 * t.wide, tall: 3.26 * t.tall, deep: 6.21 * t.deep, yaw: t.yaw)) }
+            }
+        } }
+        return out
+    }
+
     /// A trunk or a rock within `r` metres. The same far from the player as beside him.
     public func blocked(_ x: Double, _ z: Double, _ r: Double = 0) -> Bool {
         if terrain.region == nil || !(x + z + r).isFinite || r < 0 || abs(x) > half + r || abs(z) > half + r { return false }

@@ -7,6 +7,7 @@ extension GameSimulation {
 
     func look(_ input: GameInput, _ dt: Double) {
         lookIdle = input.lookX != 0 || input.lookY != 0 ? 0 : lookIdle + dt
+        if input.lookX != 0 || hypot(motion.vx, motion.vz) > 0.6 { yaw += detour.yield() }
         // Touch gain 1.6 of input.ts, then the orbit rates of main.ts.
         let gain = 1.6 * sensitivity / 100
         yaw += input.lookX * gain * 0.0042
@@ -58,6 +59,9 @@ extension GameSimulation {
         var root = head
         while root.y > head.y - 0.55, physics.cameraIsShut(root, radius: 0.165) { root.y -= 0.11 }
         if root.y <= head.y - 0.55 { root = head }
+        let crowns = indoors || afloat > 0.05 || missions.phase == .intro ? [] : physics.foliage(at: hero.pos) + (region?.grove.field.crowns(near: hero.pos, within: VillagePhysics.armReach) ?? [])
+        /// The part of the way to there before the first leaves.
+        func before(_ eye: Point3) -> Double { crowns.reduce(1) { min($0, $1.ray(root, eye, 0.16)) } }
         /// Where the eye would be that much aside and lower, as far as nothing stands in between.
         func reach(_ aside: Double, _ dip: Double = 0, firm: Bool = false) -> Point3 {
             let turn = turn + aside, angle = angle - dip
@@ -65,9 +69,16 @@ extension GameSimulation {
                              z: head.z + cos(turn) * cos(angle) * range)
             eye.y = max(eye.y, max(world.floor(eye.x, eye.z), 0) + 0.4)
             let hit = min(physics.armRay(root, eye, radius: 0.16, firm: firm), handwork?.bench.ray(root, eye, 0.16) ?? 1, region?.yards?.ray(root, eye) ?? 1)
-            guard hit < 1 else { return eye }
-            let length = (eye - root).size, u = max(0.095, hit * length - 0.055) / max(length, 0.001)
-            return root.toward(eye, u)
+            let length = (eye - root).size, u = hit < 1 ? max(0.095, hit * length - 0.055) / max(length, 0.001) : 1
+            let leaves = firm ? 1 : before(eye), open = leaves * length - 0.055
+            // Leaves nearer behind him than that hide him from everywhere on this side.
+            if leaves < 1, open < u * length, open >= CameraDetour.tight { return root.toward(eye, open / length) }
+            return hit < 1 ? root.toward(eye, u) : eye
+        }
+        /// How long the arm is there. A place where leaves are between him and the eye is no better than one with a wall behind him.
+        func arm(_ aside: Double, _ dip: Double) -> Double {
+            let eye = reach(aside, dip), long = (eye - head).size
+            return before(eye) < 0.999 ? min(long, CameraDetour.tight - 0.05) : long
         }
         if missions.phase == .intro {
             // Behind the first page the camera goes round him. Where a wall is in the way it swings to and fro in the widest gap.
@@ -78,8 +89,10 @@ extension GameSimulation {
             turn = yaw + (opening?.arc?.turn(time) ?? 0.12 * time)
         }
         let since = time - boomedAt, isNew = missions.phase == .intro || since < 0 || since > 0.5
+        // With the cloth on his head the arm begins at his shoulders, and the eye has to come down below them as well.
+        let low = angle + 0.08 + 1.2 * (head.y - root.y)
         if missions.phase == .intro || afloat > 0.05 || trip?.isActive == true || rest.isActive { detour.reset() } else {
-            detour.update(isNew ? 0 : since, snaps: isNew, isTurning: lookIdle < 0.25, isMoving: hypot(motion.vx, motion.vz) > 0.6, low: angle + 0.08, arm: { (reach($0, $1) - head).size }) {
+            detour.update(isNew ? 0 : since, snaps: isNew, isTurning: lookIdle < 0.25, isMoving: hypot(motion.vx, motion.vz) > 0.6, low: low, arm: arm) {
                 let far = Point3(x: head.x + sin(turn) * 5, y: head.y - 0.5, z: head.z - cos(turn) * 5)
                 return physics.cameraRay(head, far, radius: 0.1) * 5
             }
