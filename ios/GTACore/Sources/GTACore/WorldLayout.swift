@@ -50,8 +50,8 @@ public final class Obstacle: Placed {
     }
     /// The pole of an awning, a stake.
     var isPole: Bool { max(hx, hz) <= 0.13 }
-    /// A trunk or a pillar, or cloth and boards lying flat over somebody.
-    var isSlight: Bool { isCloth || max(hx, hz) <= 0.36 || top - bottom < 0.2 && min(hx, hz) > 0.3 }
+    /// A trunk or a pillar, cloth and boards lying flat over somebody, or a small board that hangs beside his head.
+    var isSlight: Bool { isCloth || max(hx, hz) <= 0.36 || top - bottom < 0.2 && min(hx, hz) > 0.3 || top - bottom < 0.7 && min(hx, hz) < 0.16 && max(hx, hz) < 0.6 }
     func assign(_ o: Obstacle) {
         x = o.x; z = o.z; hx = o.hx; hz = o.hz; rot = o.rot; bottom = o.bottom; top = o.top
     }

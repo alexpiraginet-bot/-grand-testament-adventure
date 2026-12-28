@@ -79,8 +79,10 @@ extension GameSimulation {
             turn = yaw + (opening?.arc?.turn(time) ?? 0.12 * time)
         }
         let since = time - boomedAt, isNew = missions.phase == .intro || since < 0 || since > 0.5
+        // With the cloth on his head the arm begins at his shoulders, and the eye has to come down below them as well.
+        let low = angle + 0.08 + 1.2 * (head.y - root.y)
         if missions.phase == .intro || afloat > 0.05 || trip?.isActive == true || rest.isActive { detour.reset() } else {
-            detour.update(isNew ? 0 : since, snaps: isNew, isTurning: lookIdle < 0.25, isMoving: hypot(motion.vx, motion.vz) > 0.6, low: angle + 0.08, arm: { (reach($0, $1) - head).size }) {
+            detour.update(isNew ? 0 : since, snaps: isNew, isTurning: lookIdle < 0.25, isMoving: hypot(motion.vx, motion.vz) > 0.6, low: low, arm: { (reach($0, $1) - head).size }) {
                 let far = Point3(x: head.x + sin(turn) * 5, y: head.y - 0.5, z: head.z - cos(turn) * 5)
                 return physics.cameraRay(head, far, radius: 0.1) * 5
             }
