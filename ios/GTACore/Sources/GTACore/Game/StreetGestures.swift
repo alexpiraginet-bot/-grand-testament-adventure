@@ -100,12 +100,14 @@ extension FreeGestures {
             let all = companions, most = crowd.activity.listeners
             lesson = Lesson()
             (lesson.isOpen, lesson.pause) = (true, 0.4)
-            // He turns to where there is room for them, as little as he has to.
+            // He turns to where there is room for them, and far round only for much more of it.
+            var best = 0.0
             for turn in isSeated ? [0] : [0, 0.45, -0.45, 0.9, -0.9, 1.5, -1.5, 2.2, -2.2, .pi] {
-                let list = circle.places(hero.pos, y: y, heading: hero.heading + turn, all, most: most)
-                if list.count > lesson.places.count { (lesson.places, lesson.facing) = (list, hero.heading + turn) }
+                let list = circle.places(hero.pos, y: y, heading: hero.heading + turn, all, most: most), worth = Double(list.count) * (1 - 0.17 * abs(turn))
+                if worth > best { (lesson.places, lesson.facing, best) = (list, hero.heading + turn, worth) }
                 if list.count >= most { break }
             }
+            frame(lesson.facing, aside: 0.62)
             let number = memory.lessons ?? 0
             lesson.keys = Self.lessons[number % Self.lessons.count].filter { words(of: $0) != nil }
             memory.lessons = number + 1
@@ -116,13 +118,16 @@ extension FreeGestures {
             guard let first = list.first else { return }
             let yaw = heading(from: hero.pos, to: first.pos)
             loaf.facing = yaw
+            frame(yaw, aside: 0.85)
             var spots = [0.36, -0.36, 1.12, -1.12].map { Vec2(hero.pos.x + sin(yaw + $0) * 1.04, hero.pos.z - cos(yaw + $0) * 1.04) }
                 .filter { !game.world.physics.blocked($0.x, $0.z) && abs(crowd.ground($0) - y) < 0.25 }
             for (i, r) in list.enumerated() where !spots.isEmpty {
                 circle.ask(r, .bread, to: spots.removeFirst(), wait: 0.5 + 0.45 * Double(i))
                 loaf.takers.append(r.id)
             }
-        case .call: called = inFront()?.id
+        case .call:
+            called = inFront()?.id
+            frame(gatheringHeading(.call), aside: 0.5)
         default: break
         }
     }
@@ -386,6 +391,13 @@ extension FreeGestures {
     }
 
     // MARK: For the picture
+
+    /// From behind him and a little aside, so that those before him are seen too. A camera that sees them already stays where it is.
+    private func frame(_ facing: Double?, aside: Double) {
+        guard let facing else { return }
+        let off = turnBetween(facing, game.yaw)
+        view = abs(off) < aside + 0.3 ? nil : facing + (off < 0 ? -aside : aside)
+    }
 
     /// The one to whom he turns his eyes now.
     private var sought: Point3? {

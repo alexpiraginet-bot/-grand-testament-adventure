@@ -103,6 +103,22 @@ final class StreetGesturesTests: XCTestCase {
         }
     }
 
+    /// He turns to them, and the picture follows him once. Whoever turns the camera himself keeps it.
+    func testThePictureShowsThoseWhoCome() throws {
+        for (from, touches) in [(0.0, false), (1.6, false), (.pi, false), (1.6, true)] {
+            let (p, w) = try player(), g = p.g
+            g.yaw = g.hero.heading + from
+            p.run(1.2, gesture: .teach)
+            var input = GameInput()
+            input.lookX = touches ? 4 : 0
+            g.update(1.0 / 30, input, now: 1)
+            let yaw = g.yaw
+            p.run(5)
+            if touches { XCTAssertEqual(g.yaw, yaw, accuracy: 1e-9) } else { XCTAssertLessThan(abs(turnBetween(g.hero.heading, g.yaw)), 0.95, "\(from)") }
+            XCTAssertEqual(w.faults, [])
+        }
+    }
+
     func testTheNumberFollowsTheQuality() throws {
         let levels: [StreetActivity] = [.light, .high, .ultra, .max]
         XCTAssertEqual(levels.map(\.listeners), levels.map(\.listeners).sorted())

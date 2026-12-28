@@ -29,15 +29,11 @@ final class StreetCircle {
         fileprivate var search: FootpathSearch?, points: [Vec2] = [], stuck = 0.0, tries = 0, crumb = 0, look = 0.0, rest: Vec2?, isLost = false, isShut = false, isOver = false
         /// What his hands do while he stands there, and the bread that he has got: 1 is the whole piece.
         var does = Gesture.idle, bread = 0.0
-        /// What he says when he goes.
-        var word: String?
 
         fileprivate init(_ r: Resident, _ why: Why, _ place: Vec2, wait: Double) {
             (self.r, self.why, self.place, self.wait) = (r, why, place, wait)
             (post, y, heading, isLow, wasGoing) = (r.pos, r.y, r.heading, r.isLow, r.speed > 0.2)
         }
-        var next: Vec2? { points.first }
-        var trace: String { "(\(points.count) \(Int(stuck * 10)) \(tries)\(isShut ? "s" : "")\(isLost ? "L" : "")\(search == nil ? "" : "S") v\(Int(r.speed * 10)))" }
         fileprivate func become(_ p: Phase) { (phase, age, stuck, tries, points, search, rest) = (p, 0, 0, 0, [], nil, nil) }
     }
 
@@ -80,7 +76,7 @@ final class StreetCircle {
     func isFree(_ r: Resident, hour: Double?) -> Bool {
         r.station == nil && !r.deck && !r.loop && r.partner == nil && r.tool == nil && r.purpose != .labour && r.purpose != .vendor && r !== crowd.guide.actor
             && r.reaction == nil && r.passing == nil && !crowd.onTheWay.contains(r.id) && !crowd.guests.contains(r.id) && !crowd.isHome(r.id)
-            && (hour.map { StreetHours.isOut(r, $0) } ?? true) && physics.home(at: r.pos) == nil
+            && (hour.map { StreetHours.isOut(r, $0) } ?? true) && !mesh.blocked(r.pos.x, r.pos.z)
     }
 
     /// Somebody can stand there without being in the way of a door, a stall or those who walk by.
@@ -261,7 +257,6 @@ final class StreetCircle {
     /// The way to a place: straight on, or around the houses.
     private func lead(_ g: Guest, to q: Vec2) {
         g.stuck = 0
-        
         let from = g.r.pos, street = g.isShut ? mesh : among(from)
         if distance(from, q) < 16, street.canWalk(from, q) { (g.points, g.search) = ([q], nil) } else { (g.points, g.search) = ([], FootpathSearch(street, from: from, to: q)) }
     }

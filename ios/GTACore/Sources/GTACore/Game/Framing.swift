@@ -10,6 +10,11 @@ extension GameSimulation {
         // Touch gain 1.6 of input.ts, then the orbit rates of main.ts.
         let gain = 1.6 * sensitivity / 100
         yaw += input.lookX * gain * 0.0042
+        // Where people gather before him the camera goes round to them once, unless he looks about himself.
+        if let view = gestures.view {
+            let left = turnBetween(yaw, view)
+            if lookIdle == 0 || !gestures.isActive || abs(left) < 0.02 { gestures.view = nil } else { yaw += clamp(1.7 * left, -1.15, 1.15) * dt }
+        }
         // Close behind him while he walks. It draws back a little when he runs, and for those who follow him: their heads and shoulders are in
         // the lower corners of the picture, as in the reference film, and he stays the largest in it.
         let followers = Double(calling?.friends.filter { $0.duty == .following }.count ?? 0)

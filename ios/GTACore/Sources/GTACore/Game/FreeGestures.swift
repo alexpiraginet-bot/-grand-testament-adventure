@@ -128,6 +128,8 @@ public final class FreeGestures {
     lazy var memory = recalled()
     /// What goes on among those who have come to him.
     var lesson = Lesson(), loaf = Loaf(), called: Int?, words: [Word] = [], gaze: Point3?, away = 0.0
+    /// Where the camera goes round to, so that they are in the picture.
+    var view: Double?
 
     init(_ game: GameSimulation) {
         self.game = game
@@ -210,7 +212,7 @@ public final class FreeGestures {
     private func begin(_ g: FreeGesture) {
         dismiss()
         (act, age, isLeaving, turned, next) = (g, 0, false, 0, nil)
-        (hasAnswered, hasShown, looked) = (false, false, 0)
+        (hasAnswered, hasShown, looked, view) = (false, false, 0, nil)
         gather(g)
     }
 
@@ -223,7 +225,7 @@ public final class FreeGestures {
     func reset() {
         dismiss()
         (act, next, age, weight, isLeaving, seat, isDown, stillness) = (nil, nil, 0, 0, false, 0, false, 0)
-        (verse, verseLeft) = (nil, 0)
+        (verse, verseLeft, view) = (nil, 0, nil)
         scatter()
     }
 
