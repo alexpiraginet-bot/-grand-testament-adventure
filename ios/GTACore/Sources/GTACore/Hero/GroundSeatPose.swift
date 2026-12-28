@@ -47,9 +47,6 @@ final class GroundSeatPose {
 
     func restore() { below.giveBack(&isActive, under: root) }
 
-    /// From here on the hem is on the ground, and his shins are under the robe to the ankles.
-    static func coversShins(_ u: Double) -> Bool { u > 0.03 }
-
     /// `u`: 0 on his feet, 1 on the ground.
     func apply(_ u: Double) {
         restore()

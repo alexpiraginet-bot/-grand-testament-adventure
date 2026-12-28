@@ -53,7 +53,7 @@ final class LivingBodies {
     private let hero: HeroAssets?, friends: [Disciple.Name: HeroAssets], animals: AnimalAssets?
     /// Which of the four this frame shows, and in which slot.
     private var called: [(slot: Int, body: HeroAssets, room: BodyRoom.Pose, seen: Float)] = []
-    private var showsHero = true, coversShins = false, heroSeen = Float(1)
+    private var showsHero = true, seated = 0.0, heroSeen = Float(1)
     /// How far each body reaches from its joints, and the room that he takes up in this frame.
     private let rooms: (friends: [Disciple.Name: BodyRoom], animals: [AnimalKind: BodyRoom], hero: BodyRoom?)
     private var own = BodyRoom.Pose(Bulk(Float3(0, 0, 0), .infinity))
@@ -79,7 +79,7 @@ final class LivingBodies {
         index = frame
         drawn.removeAll(keepingCapacity: true)
         isDraped = false
-        (showsHero, coversShins) = (hero != nil, hero?.coversShins == true)
+        (showsHero, seated) = (hero != nil, hero?.seated ?? 0)
         heroSeen = Float(1.13 * (hero?.seen ?? 1) - 0.13)
         if let model = self.hero?.model, let hero {
             let at = hero.position.float3
@@ -161,7 +161,7 @@ final class LivingBodies {
             bind(e, slot: 0)
             if !shadow { textures(e, hero.baseColor, hero.normalMap, hero.roughness) }
             e.note("Jesus")
-            draw(e, isDraped ? cloth[index]?.buffer ?? hero.mesh.vertices : hero.mesh.vertices, hero.mesh.indices, coversShins ? hero.model.seatedCount : hero.mesh.count)
+            draw(e, isDraped ? cloth[index]?.buffer ?? hero.mesh.vertices : hero.mesh.vertices, hero.mesh.indices, hero.model.count(seated: seated))
             if leaves { e.setRenderPipelineState(look.scene) }
         }
         for d in called where d.room.isSeen(visible) && (stage != .scene || d.seen > -0.1) {

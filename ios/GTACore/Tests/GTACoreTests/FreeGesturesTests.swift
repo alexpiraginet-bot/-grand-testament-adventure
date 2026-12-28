@@ -152,13 +152,13 @@ final class FreeGesturesTests: XCTestCase {
     func testHeSitsOnTheGroundAndGetsUpByWalking() throws {
         let p = try player(), g = p.g
         XCTAssertNil(g.gestures.refusal(.sit))
-        XCTAssertFalse(g.heroCoversShins)
+        XCTAssertEqual(g.heroSeated, 0)
         let at = g.hero.pos, high = g.camera(portrait: true).eye.y
         var told: [String] = []
         p.each = { [unowned p] in told += p.g.deeds.map(\.id) }
         p.run(3, gesture: .sit)
         XCTAssertEqual(told, ["gesture:sentar"], "heard once")
-        XCTAssertTrue(g.heroCoversShins)
+        XCTAssertEqual(g.heroSeated, 1)
         XCTAssertFalse(deedCues("gesture:sentar").isEmpty)
         XCTAssertEqual(g.gestures.seat, 1)
         XCTAssertLessThan(distance(g.hero.pos, at), 0.02)
@@ -178,14 +178,14 @@ final class FreeGesturesTests: XCTestCase {
         p.run(0.3, stick: Vec2(0, 1))
         XCTAssertLessThan(distance(g.hero.pos, at), 0.03)
         XCTAssertTrue(p.run(2, stick: Vec2(0, 1)) { g.gestures.seat == 0 && distance(g.hero.pos, at) > 0.4 })
-        XCTAssertFalse(g.heroCoversShins, "at a walk his calves are seen")
+        XCTAssertEqual(g.heroSeated, 0, "at a walk his calves are seen")
         XCTAssertFalse(g.gestures.isActive)
     }
 
     /// Firm and wide as in the saddle the robe stood over his knees like a cushion and hid his hands. As narrow as on his feet, a bare knee came through it.
     func testTheRobeLiesOnHisKneesAndHangsAgain() throws {
         guard let glb = try? Repo.data("ios/PrivateAssets/jesus-medio.glb") else { throw XCTSkip("no private model here") }
-        let model = try SkinnedModel(glb: glb, walk: "walk"), names = model.makeRig().joints.map(\.name), legs = model.joints.map { names[$0].hasSuffix("Leg") }, hands = model.joints.map { names[$0].contains("Hand") }
+        let model = try SkinnedModel(glb: glb, walk: "walk"), names = model.makeRig().joints.map(\.name), legs = model.joints.map { names[$0].hasSuffix("Leg") || names[$0].hasSuffix("Foot") || names[$0].contains("Toe") }, hands = model.joints.map { names[$0].contains("Hand") }
         for turned in [0, 2.9, 4.4] {
             let body = try XCTUnwrap(HeroBody(model, bearing: .command, hasWeight: true, walks: Walks.library.get(), ground: { _, _ in 0 })), rig = body.rig
             let skirt = rig.joints.filter { $0.name.hasPrefix("cloth_tunic") }, row = try XCTUnwrap(skirt.compactMap { Int($0.name.split(separator: "_").last!) }.max()), hem = skirt.filter { $0.name.hasSuffix("_\(row)") }
@@ -208,8 +208,8 @@ final class FreeGesturesTests: XCTestCase {
                 XCTAssertLessThan(hypot(hand.x - knee.x, hand.z - knee.z), 0.22, "his palm is on the thigh")
             }
             let shown = model.jointMatrices(of: rig, seenFrom: Placement(position: Triple(), turn: Rotation3(yaw: -turned)))
-            print("MEDIDA sentado pernas", inSight(model, legs, shown), "maos", inSight(model, hands, shown))
-            XCTAssertLessThan(inSight(model, legs, shown), 40, "a leg comes through the robe, he looks to \(turned)")
+            print("MEDIDA sentado pernas", inSight(model, legs, shown), "sem esconder", inSight(model, legs, shown, seated: 0), "maos", inSight(model, hands, shown))
+            XCTAssertLessThan(inSight(model, legs, shown), 40, "a leg or a foot comes through the robe, he looks to \(turned)")
             XCTAssertGreaterThan(inSight(model, hands, shown), 1600, "the robe hides his hands, he looks to \(turned)")
             run(2.5, to: 0)
             XCTAssertEqual(high(), before, accuracy: 0.03, "the hem hangs as it did")
@@ -224,8 +224,10 @@ final class FreeGesturesTests: XCTestCase {
         // His ankles may be seen when the hem lifts, as at a walk.
         let knee = try XCTUnwrap(bind["LeftLeg"]).world.position.y, foot = try XCTUnwrap(bind["LeftFoot"]).world.position.y, places = model.jointMatrices(of: bind)
         let isHigh = model.vertices.map { Double(SkinnedModel.skin($0, places).y) > foot + (knee - foot) * 0.3 }
-        XCTAssertLessThan(model.seatedCount, model.indices.count, "his shins are not known")
-        XCTAssertGreaterThan(model.seatedCount, model.indices.count * 9 / 10, "more than his shins would be missing")
+        XCTAssertEqual(model.count(seated: 0), model.indices.count)
+        XCTAssertLessThan(model.count(seated: 0.5), model.indices.count, "his shins are not known")
+        XCTAssertLessThan(model.count(seated: 1), model.count(seated: 0.5), "his feet are not known")
+        XCTAssertGreaterThan(model.count(seated: 1), model.indices.count * 3 / 4, "more than his legs would be missing")
         var shown = 0
         for (hz, turned) in [(60.0, 0.0), (60, 2.9), (30, 0), (30, 2.9), (30, 4.4), (120, 1.3)] {
             let body = try XCTUnwrap(HeroBody(model, bearing: .command, hasWeight: true, walks: Walks.library.get(), ground: { _, _ in 0 }))
@@ -239,8 +241,8 @@ final class FreeGesturesTests: XCTestCase {
                 guard f % Int(hz / 15) == 0, t > 1 else { continue }
                 body.rig.root.refresh()
                 let now = model.jointMatrices(of: body.rig, seenFrom: Placement(position: Triple(), turn: Rotation3(yaw: -turned)))
-                most = max(most, inSight(model, legs, now, only: isHigh, seated: GroundSeatPose.coversShins(s.grounded)))
-                whole = max(whole, inSight(model, legs, now, only: isHigh, seated: false))
+                most = max(most, inSight(model, legs, now, only: isHigh, seated: s.grounded))
+                whole = max(whole, inSight(model, legs, now, only: isHigh, seated: 0))
             }
             print("MEDIDA pernas no caminho", hz, turned, most, "sem esconder", whole)
             shown = max(shown, whole)
@@ -249,15 +251,26 @@ final class FreeGesturesTests: XCTestCase {
         XCTAssertGreaterThan(shown, 100, "the cloth covers them by itself now, and nothing has to be left out")
     }
 
+    /// Every body that the levels of quality give him, or his legs would come through on some iPhones only.
+    func testEveryBodyOfHisKnowsWhatHisRobeCovers() throws {
+        for file in ["jesus", "jesus-medio", "jesus-4096"] {
+            guard let glb = try? Repo.data("ios/PrivateAssets/\(file).glb") else { throw XCTSkip("no private model here") }
+            let model = try SkinnedModel(glb: glb, walk: "walk"), all = model.count(seated: 0), way = model.count(seated: 0.5), down = model.count(seated: 1)
+            print("MEDIDA corpo", file, all / 3, way / 3, down / 3, "triangulos")
+            XCTAssertLessThan(way, all, file)
+            XCTAssertLessThan(down, way, file)
+        }
+    }
+
     /// So many squares of 5 mm of these parts of him, as he is drawn, are seen from the front, from both sides and from above.
-    private func inSight(_ model: SkinnedModel, _ isPart: [Bool], _ m: [Mat4], only: [Bool]? = nil, seated: Bool = true) -> Int {
+    private func inSight(_ model: SkinnedModel, _ isPart: [Bool], _ m: [Mat4], only: [Bool]? = nil, seated: Double = 1) -> Int {
         let n = 300, points = model.vertices.map { SkinnedModel.skin($0, m) }
         let parts = model.vertices.map { v in let w = [v.weights.x, v.weights.y, v.weights.z, v.weights.w]; return isPart[Int(v.joints[w.indices.max { w[$0] < w[$1] }!])] }
         let views: [(Float3) -> (Float, Float, Float)] = [{ ($0.x + 0.75, $0.y + 0.1, -$0.z) }, { (0.9 - $0.z, $0.y + 0.1, $0.x) }, { (0.9 - $0.z, $0.y + 0.1, -$0.x) }, { ($0.x + 0.75, 0.9 - $0.z, $0.y) }]
         var seen = 0
         for view in views {
             var depth = [Float](repeating: -.infinity, count: n * n), isShown = [Bool](repeating: false, count: n * n)
-            for f in stride(from: 0, to: seated ? model.seatedCount : model.indices.count, by: 3) {
+            for f in stride(from: 0, to: model.count(seated: seated), by: 3) {
                 let k = (0..<3).map { Int(model.indices[f + $0]) }, c = k.map { view(points[$0]) }, x = c.map { $0.0 * 200 }, y = c.map { $0.1 * 200 }
                 let area = (y[1] - y[2]) * (x[0] - x[2]) + (x[2] - x[1]) * (y[0] - y[2])
                 guard abs(area) > 1e-6, x.min()! > 0, y.min()! > 0, x.max()! < Float(n - 1), y.max()! < Float(n - 1) else { continue }

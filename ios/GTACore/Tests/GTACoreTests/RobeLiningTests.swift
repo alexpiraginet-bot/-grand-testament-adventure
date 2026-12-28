@@ -37,17 +37,19 @@ final class RobeLiningTests: XCTestCase {
         XCTAssertTrue(RobeLining.legs(out.vertices, names: plain, places: still, bones: bones()).isEmpty)
     }
 
-    /// On the ground the shins are left out from the ankle up, and nothing else. A tunic that ends at the knee covers nobody's shins.
-    func testOnlyALongRobeCoversTheShins() {
+    /// On the ground first the shins are left out from the ankle up, then the feet, and nothing else. A tunic that ends at the knee covers nobody's shins.
+    func testOnlyALongRobeCoversTheLegs() {
         let foot = [vertex(0.09, 0.05, 0, on: 1), vertex(0.12, 0.05, 0, on: 1), vertex(0.09, 0.09, 0, on: 1)], shin = [vertex(0.09, 0.30, 0, on: 1), vertex(0.12, 0.30, 0, on: 1), vertex(0.09, 0.34, 0, on: 1)]
         func robe(_ hem: Double) -> [SkinnedVertex] { [vertex(0.20, hem, 0, on: 3), vertex(0.24, hem, 0, on: 3), vertex(0.20, 0.60, 0, on: 3)] }
         let order: [UInt32] = [3, 4, 5, 0, 1, 2, 6, 7, 8]
         let long = RobeLining.inOrder(order, foot + shin + robe(0.04), names: names, places: still, bones: bones())
-        XCTAssertEqual(long.indices, [0, 1, 2, 6, 7, 8, 3, 4, 5])
-        XCTAssertEqual(long.always, 6)
+        XCTAssertEqual(long.indices, [6, 7, 8, 0, 1, 2, 3, 4, 5])
+        XCTAssertEqual(long.down, 3)
+        XCTAssertEqual(long.shins, 6)
         let short = RobeLining.inOrder(order, foot + shin + robe(0.45), names: names, places: still, bones: bones())
         XCTAssertEqual(short.indices, order)
-        XCTAssertEqual(short.always, 9)
+        XCTAssertEqual(short.down, 9)
+        XCTAssertEqual(short.shins, 9)
     }
 
     /// A calf that lies three centimetres behind its bone is found there, and one that lies around it keeps the shape of every man.
