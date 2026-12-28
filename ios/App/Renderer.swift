@@ -8,6 +8,8 @@ struct FrameState {
         var joints: [Mat4], folds: [HeroTunic.Fold]
         /// 1 is all of him. With the eye too near he leaves the picture, but not the shadows and the water.
         var seen = 1.0
+        /// On the ground his robe covers his shins, and they are not drawn.
+        var coversShins = false
     }
     var camera: CameraPose
     var time: Double

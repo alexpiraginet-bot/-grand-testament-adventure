@@ -66,6 +66,7 @@ mapa de passagem da multidão. Não existe objeto só pintado.
   Num passo de missão que só pede para andar, ele continua livre.
 - O jogo pede com `GameInput.gesture`; o resto é da simulação. O analógico, uma ação, uma cena ou a caminhada automática encerram o gesto. Sentado, ele primeiro se levanta.
 - O corpo é o de `CarePose` (`hold`) e o de `GroundSeatPose` (`seat`). Sentado, `ClothSheet.seated` solta as dobras da túnica: firme como na sela, ela ficava de pé sobre os joelhos.
+  Enquanto ele está no chão, as canelas não são desenhadas (`SkinnedModel.seatedCount`): o pano nunca cai igual duas vezes, e uma dobra que escorregasse as mostraria.
 - `Resident.heed` faz quem está perto parar e olhar; `StreetActivity.witnesses` limita quantos. Quem foi abençoado fica em `GestureMemory`, no registro das missões, e o cumprimenta por isso.
 - Fala de Jesus não existe aqui. O versículo sobre a oração (Mc 1:35 ou 6:46) vem de `Dados/missoes/textos`, e a resposta de quem foi abençoado leva o rótulo "Narrativa do jogo".
 

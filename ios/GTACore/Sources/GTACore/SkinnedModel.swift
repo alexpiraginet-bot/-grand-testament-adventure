@@ -136,7 +136,9 @@ private extension Rotation3 { init(_ v: SIMD4<Double>) { self.init(x: v.x, y: v.
 
 public final class SkinnedModel {
     public private(set) var vertices: [SkinnedVertex] = []
-    public let indices: [UInt32]
+    public private(set) var indices: [UInt32]
+    /// So many of them, from the first on, are drawn of him while his robe covers his shins on the ground.
+    public private(set) var seatedCount = 0
     public let jointCount: Int
     public let duration: Float
     public let baseColor, normalMap, roughness: Data?
@@ -289,6 +291,7 @@ public final class SkinnedModel {
         (vertices, linedVertices) = (lined.vertices, lined.moved)
         legs = RobeLining.legs(vertices, names: joints.map { list[$0].name }, places: jointMatrices(of: own), bones: own)
         hem = RobeLining.hem(vertices, names: joints.map { list[$0].name })
+        (indices, seatedCount) = RobeLining.inOrder(indices, vertices, names: joints.map { list[$0].name }, places: jointMatrices(of: own), bones: own)
         let standing = jointMatrices(time: 0, walk: 0)
         var low = Float.infinity, high = -Float.infinity
         for v in vertices { let y = Self.skin(v, standing).y; low = min(low, y); high = max(high, y) }

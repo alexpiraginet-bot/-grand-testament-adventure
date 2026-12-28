@@ -167,6 +167,8 @@ public final class GameSimulation {
     var opening: (at: Vec2, arc: OpenArc?)?
     /// How much of him the picture shows. With a wall at his back the eye is so near that he would fill it, and then he leaves it.
     public internal(set) var heroSeen = 1.0
+    /// He sits on the ground, and his shins are not drawn.
+    public var heroCoversShins: Bool { GroundSeatPose.coversShins(ease(gestures.seat)) }
     var rounding = Rounding()
     /// The button of the jump offered the water on this side.
     var offeredSide = 0.0

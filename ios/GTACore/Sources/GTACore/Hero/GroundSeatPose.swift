@@ -47,6 +47,9 @@ final class GroundSeatPose {
 
     func restore() { below.giveBack(&isActive, under: root) }
 
+    /// From here on the hem is on the ground, and his shins are under the robe to the ankles.
+    static func coversShins(_ u: Double) -> Bool { u > 0.03 }
+
     /// `u`: 0 on his feet, 1 on the ground.
     func apply(_ u: Double) {
         restore()
@@ -54,7 +57,7 @@ final class GroundSeatPose {
         isActive = true
         below.keep()
         root.refresh()
-        let u = clamp(u), cross = smoothstep(u, 0, 0.4), down = smoothstep(u, 0.1, 1), rest = smoothstep(u, 0.4, 1)
+        let u = clamp(u), cross = smoothstep(u, 0, 0.7), down = smoothstep(u, 0.1, 1), rest = smoothstep(u, 0.4, 1)
         for (joint, turn) in trunk { joint.turn = joint.turn.slerp(to: turn, min(1, u * 5)) }
         root.refresh()
         let away = root.world.inverse, floor = away.point(Triple(root.world.position)).y, hip = away.point(hips.livePosition)
@@ -67,7 +70,7 @@ final class GroundSeatPose {
         for (leg, start) in zip(legs, before) {
             // The right shin lies in front of the left one.
             let ankle = Triple(-leg.side * 0.075, floor + 0.072, leg.side > 0 ? -0.36 : -0.25)
-            var at = start.mixed(with: ankle, leg.side > 0 ? smoothstep(u, 0, 0.42) : smoothstep(u, 0.06, 0.5))
+            var at = start.mixed(with: ankle, leg.side > 0 ? smoothstep(u, 0, 0.7) : smoothstep(u, 0.06, 0.78))
             at.y += 0.035 * sin(.pi * cross)
             place(leg, at + moved, open: down, hold)
         }

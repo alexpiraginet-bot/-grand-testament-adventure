@@ -102,6 +102,8 @@ public final class FreeGestures {
     private var isNeeded = false
     /// 0 on his feet, 1 on the ground.
     private(set) var seat = 0.0
+    /// Seconds from his feet to the ground, and back.
+    static let down = 1.5, up = 1.2
     private var isDown = false, waits = 0.0
     /// Goes up slowly while he prays: the street sinks away and the camera comes near.
     private(set) var stillness = 0.0
@@ -248,9 +250,9 @@ public final class FreeGestures {
             }
             if seat == 0, let why = ground { isDown = false; game.life.say(why, 2.6); return }
             if seat == 0 { sound(.sit) }
-            seat = min(1, seat + dt / 1.5)
+            seat = min(1, seat + dt / Self.down)
         } else if seat > 0 {
-            seat = max(0, seat - dt / 0.8)
+            seat = max(0, seat - dt / Self.up)
         }
     }
 

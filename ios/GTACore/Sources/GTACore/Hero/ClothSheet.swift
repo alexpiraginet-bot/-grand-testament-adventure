@@ -461,12 +461,14 @@ final class ClothSheet {
         let way = (many > 0 ? feet * (1 / many) - belt.position : Triple()) - (belt.turn * sheets[0].back.turn).turning(.up) * 0.4
         fall = way * (1 / max(0.01, way.length))
         // Folds stand by themselves only because they hang. On a man who lies on his back the same firmness holds the skirt up over his shins like a hoop.
-        if weave.limp > 0 { soft = 1 + weave.limp * max(seated, smoothstep((belt.turn * sheets[0].back.turn).turning(.back).y, 0.5, 0.85)) }
+        // It gives way only when he is nearly down: limp any sooner, it slips between his knees while they are still on their way.
+        let lain = smoothstep(seated, 0.6, 1)
+        if weave.limp > 0 { soft = 1 + weave.limp * max(lain, smoothstep((belt.turn * sheets[0].back.turn).turning(.back).y, 0.5, 0.85)) }
         if weave.astride > 0 {
             // A stride has them 25 cm apart to the sides at most, a saddle 60.
             let apart = abs((knees.left.world.position - knees.right.world.position).dot((belt.turn * sheets[0].back.turn).turning(.right))) / scale
             // It closes slowly: drawn in as fast as he gets off, it would slip to the inner side of the leg.
-            let more = max(1 + weave.astride * (1 - 0.5 * seated) * clamp((apart - 0.30) / 0.25), min(opened, isFresh ? 1 : opened - 0.4 * dt))
+            let more = max(1 + weave.astride * (1 - 0.5 * lain) * clamp((apart - 0.30) / 0.25), min(opened, isFresh ? 1 : opened - 0.4 * dt))
             if abs(more - opened) > 0.004 || (more == 1 && opened != 1) {
                 opened = more
                 for own in around { for e in own { net[e].far = Float(cutFar[e] * more) } }

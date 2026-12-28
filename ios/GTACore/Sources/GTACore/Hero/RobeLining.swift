@@ -55,6 +55,22 @@ enum RobeLining {
         return vertices.filter { v in pairs(v).reduce(Float(0)) { $0 + (robe[$1.0] ? $1.1 : 0) } > 0.5 }.map(\.py).min() ?? 0
     }
 
+    /// The triangles in two parts: what is always drawn, and then the shins above the ankle. Who sits on the ground has them wholly under his robe,
+    /// and with the knees so high one fold that slips off would show them. Only under a robe that reaches the ankles; `always` is where they begin.
+    static func inOrder(_ indices: [UInt32], _ vertices: [SkinnedVertex], names: [String], places: [Mat4], bones: Rig) -> (indices: [UInt32], always: Int) {
+        let leg = names.map { $0.hasSuffix("Leg") }
+        guard names.contains(where: { $0.hasPrefix("cloth_tunic") }), let knee = bones["LeftLeg"]?.world.position.y, let foot = bones["LeftFoot"]?.world.position.y, Double(hem(vertices, names: names)) < foot else { return (indices, indices.count) }
+        let from = Float(foot + (knee - foot) * 0.25)
+        let isShin = vertices.map { v in pairs(v).reduce(Float(0)) { $0 + (leg[$1.0] ? $1.1 : 0) } > 0.5 && SkinnedModel.skin(v, places).y > from }
+        var always: [UInt32] = [], shins: [UInt32] = []
+        always.reserveCapacity(indices.count)
+        for t in stride(from: 0, to: indices.count, by: 3) {
+            let own = indices[t..<(t + 3)]
+            if own.filter({ isShin[Int($0)] }).count > 1 { shins += own } else { always += own }
+        }
+        return (always + shins, always.count)
+    }
+
     /// How a leg of this mesh lies around its bone: `aside` in metres where the bones stand, `upper` and `lower` in thicknesses of the shape above, at both ends.
     struct Limb { let aside: Triple, upper, lower: Double }
 
