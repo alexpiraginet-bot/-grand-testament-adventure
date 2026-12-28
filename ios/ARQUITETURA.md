@@ -76,16 +76,23 @@ A GPU da Apple trabalha por blocos da tela em memória interna. Cada troca de pa
 o desenho usa poucos passes grandes, e o que não sai do passe fica sem memória (`memoryless`).
 
 ```
-1  sombra do sol       2 cascatas                                      pronto
+1  sombra do sol       2 cascatas; perto, a borda abre com a distância   pronto
 2  reflexo do lago     metade da resolução, só quando há água à vista   pronto
 3  cena                HDR, MSAA 4× na memória do bloco                 pronto
-4  sombra de contato   profundidade → oclusão em meia resolução         a fazer
+4  sombra de contato   profundidade → oclusão e sol na poeira, a 1/2    pronto
 5  tons e película     ACES, exposição, névoa, brilho                   pronto, brilho a fazer
 6  ampliação           MetalFX espacial hoje; temporal depois           temporal a fazer
 ```
 
 O MetalFX temporal pede o deslocamento de cada ponto entre dois quadros, também para corpos animados. Entra depois da
 sombra de contato, e só com medição num iPhone.
+
+As pegadas não têm passe nem malha: `Footprints` guarda onde cada sola apoiou, e o chão lê as que estão perto numa tabela
+do quadro (`PrintField`, o mesmo desenho nos dois lados).
+
+A poeira dos passos (`StepDust`) e os ciscos que brilham nos feixes de sol são quadrados desenhados no fim da cena, sem passe
+e sem textura. O sol é lido por vértice; perto do chão a nuvem some aos poucos pela altura dele, porque a profundidade da cena
+não pode ser lida ali.
 
 ## 6. Orçamento por quadro
 

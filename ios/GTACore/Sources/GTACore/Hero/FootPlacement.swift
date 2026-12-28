@@ -308,6 +308,16 @@ final class FootPlacement {
     /// The foot that is in the air when somebody who stands sets off, and how far it is on its way. It goes on from there.
     var stepping: (isLeft: Bool, done: Double)? { legs.first { $0.step < 1 }.map { ($0.isLeft, $0.step) } }
 
+    /// Where the two sandals are, the left one first.
+    var soles: [Sole] {
+        legs.map { leg in
+            let turn = Rotation3(yaw: isRecorded ? leg.spotTurn : angle), toes = -turn.turning(.back)
+            // The middle of the sandal is 66 mm ahead of the ankle and 19 mm outside of it.
+            let at = (leg.isLocked ? leg.plant : Triple(leg.goal.x, 0, leg.goal.z)) + toes * 0.066 + turn.turning(.right) * (0.019 * leg.sign)
+            return Sole(at: Point3(x: at.x, y: leg.floor, z: at.z), heading: atan2(toes.x, -toes.z), isDown: leg.isStance)
+        }
+    }
+
     func restore() { saved.giveBack(&isActive) }
 
     private func height(_ x: Double, _ z: Double, _ expected: Double, _ most: Double) -> Double {

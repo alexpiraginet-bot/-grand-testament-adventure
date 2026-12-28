@@ -36,6 +36,8 @@ struct Frame {
     float4 daylight;     // its colour
     float4 grace;        // the soft light over an act of care, and its strength
     float4 blaze;        // the nearest fire of wood of a scene, and its strength
+    float4 edge;         // looks for what casts a shadow and samples of its edge, or 0 for one width everywhere; how much it widens per metre, the widest in metres
+    float4 dust;         // looks for the sun on the way to each place, or 0 where the air shows none of it; how much thicker the air of a room is; 1 where light goes through cloth, leaves and hands; the height of the ground under him in w
 };
 
 /// At ten kilometres from the village a float has steps of one millimetre. Both matrices start at `origin`, near the eye.
@@ -71,6 +73,7 @@ constexpr sampler repeatSampler(filter::linear, mip_filter::linear, address::rep
 constexpr sampler clampSampler(filter::linear, address::clamp_to_edge);
 constexpr sampler smoothClampSampler(filter::linear, mip_filter::linear, address::clamp_to_edge, max_anisotropy(4));
 constexpr sampler shadowSampler(filter::linear, address::clamp_to_edge, compare_func::less_equal);
+constexpr sampler casterSampler(filter::nearest, address::clamp_to_edge);
 
 constant bool cutout [[function_constant(0)]];
 /// The scene seen from under the lake, for its reflection: nothing below the water, and simpler light.
@@ -87,13 +90,57 @@ static float luminance(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722))
 static float hash(float2 p);
 static float noise(float2 p);
 
-static float castLight(float3 world, float3 normal, constant Frame &f, depth2d_array<float> map, bool simple) {
+/// The next of the points that fill a disc evenly from its middle: a turn by the golden angle.
+static float2 turned(float2 way) { return float2(-0.7373688f * way.x - 0.6754903f * way.y, 0.6754903f * way.x - 0.7373688f * way.y); }
+
+/// The shade in the near map. Its edge widens with the way from what casts it: sharp at the feet and at the foot of a wall, soft under palms and awnings.
+/// Four neighbours look at four quarters of the same discs, and `evened` brings them together.
+static float nearLight(float3 world, float3 normal, float2 pixel, constant Frame &f, depth2d_array<float> map) {
+    const float side = 48, reach = 299;
+    constant float4x4 &m = f.shadow[0];
+    float texel = side / f.sun.w;
+    float4 p = sunSide(world + normal * texel * 1.2f, 0, f);
+    float2 uv = float2(p.x * 0.5f + 0.5f, 0.5f - p.y * 0.5f);
+    // What it falls on is a plane, whose depth in the map changes along the discs.
+    float facing = -reach * (m[0].z * normal.x + m[1].z * normal.y + m[2].z * normal.z);
+    float2 lean = 0.5f * side * float2(m[0].x * normal.x + m[1].x * normal.y + m[2].x * normal.z, -(m[0].y * normal.x + m[1].y * normal.y + m[2].y * normal.z));
+    lean *= smoothstep(0.02f, 0.12f, facing) / max(facing, 0.12f);
+    float steep = length(lean);
+    uint quarter = (uint(pixel.x) & 1) | (uint(pixel.y) & 1) << 1;
+    float2 way = quarter == 0 ? float2(1, 0) : quarter == 1 ? float2(0, 1) : quarter == 2 ? float2(-1, 0) : float2(0, -1), first = way;
+    float share = (float(quarter) + 0.5f) * 0.25f, found = 0, far = 0;
+    int looks = int(f.edge.x), samples = int(f.edge.y);
+    for (int i = 0; i < looks; i++, way = turned(way)) {
+        float2 o = way * (sqrt((float(i) + share) / float(looks)) * f.edge.w);
+        float over = (p.z - map.sample(casterSampler, uv + o / side, 0, level(0))) * reach + dot(lean, o) - 0.03f - 0.1f * f.edge.w * steep;
+        if (over > 0) { found += 1; far += over; }
+    }
+    float wide = clamp(found > 0 ? far / found * f.edge.z : 0.0f, texel * 1.3f, f.edge.w), sum = 0;
+    float z = p.z - (0.02f + 0.06f * wide * (1 + steep)) / reach;
+    way = first;
+    for (int i = 0; i < samples; i++, way = turned(way)) {
+        float2 o = way * (sqrt((float(i) + share) / float(samples)) * wide);
+        sum += map.sample_compare(shadowSampler, uv + o / side, 0, z + dot(lean, o) / reach);
+    }
+    return sum / float(samples);
+}
+
+/// The mean of four neighbours, each of which saw a quarter of the edge: no grain is left that could crawl when he walks. What is sharp stays sharp.
+static float evened(float light, float2 pixel, constant Frame &f) {
+    if (mirrored || f.edge.y < 1) return light;
+    float2 other = 0.5f - 2 * fract(floor(pixel) * 0.5f);
+    float across = dfdx(light), mean = light + across * other.x, down = dfdy(mean);
+    return mix(mean + down * other.y, light, smoothstep(0.35f, 0.7f, abs(across) + abs(down)));
+}
+
+static float castLight(float3 world, float3 normal, float2 pixel, constant Frame &f, depth2d_array<float> map, bool simple) {
     const float halves[2] = { 24.0, 110.0 };
     for (uint c = 0; c < 2; c++) {
         float texel = 2 * halves[c] / f.sun.w;
         float4 p = sunSide(world + normal * texel * 1.8, c, f);
         float edge = max(abs(p.x), abs(p.y));
         if (edge > 0.97 || p.z <= 0 || p.z >= 1) continue;
+        if (c == 0 && !simple && f.edge.y > 0) return nearLight(world, normal, pixel, f, map);
         float2 uv = float2(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5);
         int taps = simple ? 1 : int(f.sunColor.w);
         float sum = 0, start = -0.5 * float(taps - 1);
@@ -107,13 +154,27 @@ static float castLight(float3 world, float3 normal, constant Frame &f, depth2d_a
 }
 
 /// The sun that reaches a place: between broken clouds their shades cross the land with the wind.
-static float sunlight(float3 world, float3 normal, constant Frame &f, depth2d_array<float> map, bool simple = false) {
-    float light = castLight(world, normal, f, map, simple);
+static float sunlight(float3 world, float3 normal, float2 pixel, constant Frame &f, depth2d_array<float> map, bool simple = false) {
+    float light = castLight(world, normal, pixel, f, map, simple);
     float broken = 4 * f.weather.x * (1 - f.weather.x);
     if (broken < 0.02 || light <= 0) return light;
     float2 p = world.xz - float2(0.894, 0.447) * f.air.y * 5.5;
     float shade = smoothstep(0.42, 0.62, noise(p * 0.0115) * 0.66 + noise(p * 0.031 + 7.3) * 0.34);
     return light * (1 - 0.78 * broken * shade);
+}
+
+/// Thin flesh with the sun behind it: his fingers, the edge of his hand. The map of the shadows says through how much of it the light has come.
+static float3 fleshGlow(float3 world, float3 n, float3 v, constant Frame &f, depth2d_array<float> map) {
+    float4 p = sunSide(world, 0, f);
+    float back = smoothstep(0.1f, -0.25f, dot(n, f.sun.xyz));
+    if (f.dust.z <= 0 || back <= 0 || max(abs(p.x), abs(p.y)) > 0.97f) return float3(0);
+    float2 at = float2(p.x * 0.5f + 0.5f, 0.5f - p.y * 0.5f) * f.sun.w - 0.5f, cell = floor(at), k = at - cell;
+    float4 way;
+    for (int i = 0; i < 4; i++) way[i] = p.z - map.sample(casterSampler, (cell + 0.5f + float2(float(i & 1), float(i >> 1))) / f.sun.w, 0, level(0));
+    // 299 m from one end of the map to the other. Half of the light is lost in 6 mm.
+    float4 left = exp(-max(way, 0.0f) * (299 / 0.009f));
+    float on = saturate(dot(-v, f.sun.xyz));
+    return f.sunColor.rgb * float3(0.23f, 0.05f, 0.02f) * (mix(mix(left.x, left.y, k.x), mix(left.z, left.w, k.x), k.y) * back * (0.35f + 0.65f * on * on) * f.dust.z);
 }
 
 /// Highlight of the sun: the part that comes back whatever the colour of the surface, and in y how much of it glances off.
@@ -639,9 +700,77 @@ static float3 grassTone(float2 xz) {
     return mix(mix(float3(0.058, 0.092, 0.020), float3(0.128, 0.152, 0.040), noise(xz * 0.19 + 3)), float3(0.292, 0.248, 0.104), dry * 0.8);
 }
 
+/// The prints of feet near the eye: `PrintField` of GTACore/Shore/Footprints.swift.
+struct Print {
+    float4 at;      // x, z, sine and cosine of the heading
+    float4 form;    // length beside a man's, depth, side (-1 left, 1 right, 0 a hoof), how far the edges have crumbled
+};
+constant float printSquares = 48;
+struct PrintField {
+    float4 window;  // corner, squares per metre, how many prints
+    packed_uchar4 squares[2304];
+    Print prints[255];
+};
+
+/// What the feet did to the ground here.
+struct Trodden {
+    float2 slope;   // how the ground rises to the east and to the south, for a print one metre deep
+    float in, rim, shade;
+};
+
+static float4 ramp(float4 x, float a, float b) { float4 t = saturate((x - a) / (b - a)); return t * t * (3 - 2 * t); }
+
+/// At four places at once, so that the slope needs no neighbours in the picture and stays the same while the eye moves. `soft` is how wide the wall of a print
+/// is, in metres, and `to` where the sun stands: the wall on that side throws its shadow into the print.
+static Trodden troddenAt(float2 xz, float soft, float pixel, float2 to, const device PrintField &field) {
+    Trodden o;
+    o.slope = 0;
+    o.in = o.rim = o.shade = 0;
+    float2 square = floor((xz - field.window.xy) * field.window.z);
+    if (field.window.w < 1 || min(square.x, square.y) < 0 || max(square.x, square.y) >= printSquares) return o;
+    packed_uchar4 here = field.squares[int(square.y * printSquares + square.x)];
+    const float e = 0.003f;
+    // No edge in loose ground is a clean line.
+    xz += (noise(xz * 43) - 0.5f) * 0.32f * soft;
+    float4 east = xz.x + float4(0, e, 0, to.x * 0.017f), south = xz.y + float4(0, 0, e, to.y * 0.017f), pressed = 0, risen = 0;
+    for (int k = 0; k < 4; k++) {
+        int number = here[k];
+        if (number == 0) break;
+        Print p = field.prints[number - 1];
+        float4 dx = east - p.at.x, dz = south - p.at.y;
+        // To the outside of the foot and to its toes.
+        float side = p.form.z, size = max(p.form.x, 0.4f);
+        float4 out = (dx * p.at.w + dz * p.at.z) / size, ahead = (dx * p.at.z - dz * p.at.w) / size, d;
+        float w = max(soft * (1 + 1.6f * p.form.w), pixel);
+        if (side == 0) {
+            // A small hoof, open behind.
+            d = sqrt(out * out + ahead * ahead * 0.78f) - 0.037f + 0.016f * saturate(-ahead * 40) * (1 - ramp(abs(out), 0, 0.016f));
+        } else {
+            out *= side;
+            // The sandal: narrow at the heel, wide at the ball, hollow at the inside of the arch.
+            float4 along = saturate((ahead + 0.098f) / 0.186f), bow = 4 * along * (1 - along);
+            out += 0.010f * bow - 0.004f;
+            d = sqrt(out * out + (ahead + 0.098f - 0.186f * along) * (ahead + 0.098f - 0.186f * along)) - 0.036f - 0.014f * along + 0.011f * bow * saturate(0.5f - out * 40);
+        }
+        float4 in = (1 - ramp(d, -w, 0.35f * w)) * p.form.y;
+        // Heel and ball carry him.
+        if (side != 0) in *= 0.72f + 0.28f * ramp(abs(ahead + 0.012f), 0.03f, 0.10f);
+        float4 rim = saturate(1 - abs(d - 0.8f * w) / (1.1f * w));
+        rim = rim * rim * (3 - 2 * rim) * p.form.y;
+        risen = max(risen * (1 - in), rim * (1 - pressed));
+        pressed = max(pressed, in);
+    }
+    float4 high = 0.34f * risen - pressed;
+    o.slope = float2(high.y - high.x, high.z - high.x) / e;
+    o.in = pressed.x;
+    o.rim = risen.x;
+    o.shade = saturate(high.w - high.x);
+    return o;
+}
+
 /// The materials `ground-r16` of src/ground-surface.ts and `galilee-land-r17` of src/galilee-land-surface.ts: gravel far away, worn
 /// soil in the village, sand at the lake, fields and rock on the hills, and the same roads over all of it.
-fragment float4 landFragment(LandVaryings in [[stage_in]], constant Frame &f [[buffer(1)]],
+fragment float4 landFragment(LandVaryings in [[stage_in]], constant Frame &f [[buffer(1)]], const device PrintField &prints [[buffer(2)]],
                              texture2d_array<float> albedoMap [[texture(0)]], texture2d_array<float> detailMap [[texture(1)]],
                              depth2d_array<float> shadowMap [[texture(2)]], texture2d<float> soilMap [[texture(3)]],
                              texture2d<float> gravelMap [[texture(4)]], texture2d<float> gravelNormalMap [[texture(5)]],
@@ -698,7 +827,7 @@ fragment float4 landFragment(LandVaryings in [[stage_in]], constant Frame &f [[b
 
     float away = distance(in.world, f.eye.xyz), bar = in.world.y, open = 1, lit = 1, gloss = 0;
     // The street: earth that feet have packed, with the rubble swept to the walls. Only the richest towns paved theirs.
-    float street = soil * (1 - sand);
+    float street = soil * (1 - sand), bare = 1;
     // Thousands of steps leave it uneven.
     float trampled = (noise(xz * 2.3) * 0.6 + noise(xz * 5.1 + 3) * 0.4) * 0.03 * (1 - smoothstep(12.0, 30.0, away));
     float3 trodden = raised(n, in.world, trampled) - n;
@@ -716,6 +845,7 @@ fragment float4 landFragment(LandVaryings in [[stage_in]], constant Frame &f [[b
             m.relief = mix(m.relief, p.relief, k);
             m.roughness = mix(m.roughness, p.roughness, k);
             m.open = min(mix(m.open, p.open, k), 1 - 0.4 * smoothstep(-0.22, -0.03, p.height - (0.98 - 0.62 * loose)) * (1 - k));
+            bare -= 0.8 * k * street;
         }
         for (int i = 0; i < 2; i++) {
             float laid = town * path * (1 - smoothstep(pavedTowns[i].z * 0.9, pavedTowns[i].z, distance(xz, pavedTowns[i].xy)));
@@ -726,6 +856,7 @@ fragment float4 landFragment(LandVaryings in [[stage_in]], constant Frame &f [[b
             m.relief = mix(m.relief, p.relief, k);
             m.roughness = mix(m.roughness, p.roughness, k);
             m.open = mix(m.open, p.open, k);
+            bare *= 1 - k;
         }
         albedo = mix(albedo, m.color * (1 - contact * 0.2), street);
         bent = normalize(mix(bent, normalize(m.relief + float3(n.x, 0, n.z)) + trodden, street));
@@ -734,6 +865,7 @@ fragment float4 landFragment(LandVaryings in [[stage_in]], constant Frame &f [[b
     }
 
     // The beach: shingle above the swash, single stones in the wet sand, more of them under the water.
+    float moist = 0;
     if (sand > 0.02 && away < 260) {
         float drift = noise(xz * 0.17) * 0.62 + noise(xz * 0.53 + 19) * 0.38;
         float amount = mix(0.74, 1.12, smoothstep(0.022, 0.06, bar + (drift - 0.5) * 0.05)) - 0.8 * smoothstep(0.58, 0.8, drift);
@@ -749,6 +881,8 @@ fragment float4 landFragment(LandVaryings in [[stage_in]], constant Frame &f [[b
         open = mix(open, s.open, part);
         lit = mix(lit, s.lit, part);
         gloss = damp * part * (1 - s.cover * 0.65) * smoothstep(-0.03, -0.004, bar);
+        bare *= 1 - s.cover * part;
+        moist = damp * part;
     }
     float below = max(-bar, 0.0);
     if (below > 0) {
@@ -796,6 +930,28 @@ fragment float4 landFragment(LandVaryings in [[stage_in]], constant Frame &f [[b
     float worn_ = saturate(covered + (mottling - 0.89) * covered * (1 - covered) * 1.8) * (1 - smoothstep(450.0, 990.0, range)) * smoothstep(0.25, 1.15, in.world.y);
     albedo = mix(albedo, earth * float3(2.5, 2.4, 2.22) * (mottling * 0.52 + 0.48), worn_ * 0.92);
     roughness = mix(roughness, 0.86, worn_);
+    if (!mirrored && away < 14 && below <= 0.02) {
+        // Feet sink into the sand and leave the dust of the street smooth. Under the dry sand it is damp, and near the swash water stays in the print.
+        float pixel = 0.6 * max(length(dx), length(dy)), loose = bare * (1 - smoothstep(0.15, 0.5, meadow)) * (1 - smoothstep(0.0, 0.02, below)) * (1 - smoothstep(0.02, 0.05, pixel));
+        if (loose > 0.01) {
+            float3 l = f.sun.xyz;
+            float firm = max(moist, 0.7 * f.weather.y * (1 - sand));
+            Trodden t = troddenAt(xz, mix(mix(0.012, 0.017, sand), 0.009, firm), pixel, normalize(l.xz + 1e-4), prints);
+            float some = max(t.in, t.rim);
+            if (some > 0.002) {
+                float deep = loose * mix(0.014, mix(0.018, 0.012, moist), sand) * (1 + 0.6 * firm * (1 - sand));
+                bent = normalize(mix(bent, n, 0.8 * t.in * loose) - float3(t.slope.x, 0, t.slope.y) * deep);
+                lit *= 1 - 0.75 * loose * t.shade * saturate(deep * 60 * length(l.xz) / max(l.y, 0.15));
+                open *= 1 - loose * t.in * saturate(deep * 30);
+                float under = sand * (1 - smoothstep(0.05, 0.24, bar));
+                albedo *= 1 - loose * t.in * mix(0.21, 0.46 - 0.2 * moist, under);
+                albedo *= 1 + 0.13 * loose * t.rim * (1 - moist);
+                float full = loose * t.in * sand * (1 - smoothstep(0.004, 0.02, bar));
+                roughness = mix(roughness, 0.16, full);
+                gloss = max(gloss, 0.9 * full);
+            }
+        }
+    }
     // The air between the hills. The haze of the village would hide them.
     float air = smoothstep(1100.0, 10800.0, range) * outside * 0.72 * f.origin.w;
     albedo = mix(albedo, float3(0.075, 0.124, 0.168) * wide, air);
@@ -814,7 +970,7 @@ fragment float4 landFragment(LandVaryings in [[stage_in]], constant Frame &f [[b
         gloss = max(gloss, pools);
     }
 
-    float light = dot(n, f.sun.xyz) > 0 ? sunlight(in.world, n, f, shadowMap, mirrored) * lit : 0;
+    float light = evened(dot(n, f.sun.xyz) > 0 ? sunlight(in.world, n, in.position.xy, f, shadowMap, mirrored) : 0, in.position.xy, f) * lit;
     float3 color = shade(albedo, roughness, bent, v, light, f, (1 - contact * 0.78) * open) + hearth(albedo, bent, in.world, f);
     if (sand > 0.02) {
         // The low sun gilds the wet sand without burning a hole in the picture.
@@ -864,7 +1020,7 @@ struct SceneryPiece {
     float4 low;              // corner of the box, strongest wind
     float4 size;             // size of the box, brightest colour
     float4 range;            // nearest and farthest distance, brightest instance colour
-    uint4 kind;              // material, 1 for a cloth on a rope, first vertex (the simulator leaves the base vertex out of `vertex_id`), hours in which it burns
+    uint4 kind;              // material, 1 for a cloth on a rope and 2 for one that lets light through, first vertex (the simulator leaves the base vertex out of `vertex_id`), hours in which it burns
 };
 
 struct SceneryMaterial {
@@ -880,7 +1036,7 @@ struct SceneryVaryings {
     float3 normal;
     float2 uv;
     float3 color;
-    uint material [[flat]];
+    uint material [[flat]];  // the highest bit says that light goes through it
 };
 
 static float3 octahedral(float2 e) {
@@ -913,7 +1069,7 @@ static float3 sceneryPlace(SceneryVertex v, SceneryInstance i, SceneryPiece piec
         // A strong wind also holds them bent to its side.
         p += float3(gust + 0.8 * max(f.air.x - 1, 0.0f), wave * 0.13, gust * 0.5 + wave * 0.25 + 0.4 * max(f.air.x - 1, 0.0f)) * place.w * piece.low.w * f.air.x;
     }
-    if (piece.kind.y == 1) {
+    if (piece.kind.y & 1) {
         // A cloth on its rope: the push of the air on its face against its weight, about 250 g a square metre. The lower half is freer.
         float3 along = turned(float3(1, 0, 0), q), face = turned(float3(0, 0, 1), q), from = p - at;
         float side = dot(from, along), drop = from.y - along.y * side, hang = max(-drop, 0.0f), thick = dot(from, face), into = dot(float2(0.894, 0.447), face.xz);
@@ -938,7 +1094,7 @@ vertex SceneryVaryings sceneryVertex(uint id [[vertex_id]], uint instance [[inst
     out.position = exists ? seen(out.world, f) : float4(0, 0, -1, 1);
     out.uv = float2(v[id + piece.kind.z].uv);
     out.color = decoded(v[id + piece.kind.z].color) * piece.size.w * decoded(instances[instance].color) * piece.range.z;
-    out.material = piece.kind.x;
+    out.material = piece.kind.x | (piece.kind.y & 2) << 30;
     if (piece.kind.w > 0) {
         float burning = piece.kind.w == 1 ? f.glow.x : piece.kind.w == 2 ? f.glow.y : f.glow.z;
         out.color *= burning;
@@ -953,13 +1109,22 @@ static float4 surfaceSample(texture2d<float> map, float2 uv, uint flags) {
     return flags & 4 ? map.sample(repeatSampler, uv) : map.sample(smoothClampSampler, uv);
 }
 
+/// What a thin cloth or a leaf lets through when the sun is on its other side: its own colour, deeper, for the light has gone all the way through the dye.
+/// Part of it goes straight on, so towards the sun it glows most. `behind` is how squarely the sun meets it.
+static float3 sunThrough(float3 albedo, float behind, float3 v, constant Frame &f) {
+    float on = saturate(dot(-v, f.sun.xyz));
+    float3 dye = mix(albedo, albedo * albedo / max(luminance(albedo), 0.03f), 0.6f);
+    return dye * f.sunColor.rgb / M_PI_F * (behind * (0.4f + 0.5f * on * on * on)) * f.dust.z;
+}
+
 fragment float4 sceneryFragment(SceneryVaryings in [[stage_in]], bool front [[front_facing]], constant Frame &f [[buffer(1)]],
                                 const device SceneryMaterial *materials [[buffer(5)]], texture2d<float> colorMap [[texture(0)]],
                                 texture2d<float> normalMap [[texture(1)]], depth2d_array<float> shadowMap [[texture(2)]],
                                 texture2d<float> roughnessMap [[texture(3)]], texture2d<float> around [[texture(4), function_constant(reflecting)]]) {
     if (mirrored && in.world.y < f.sky.w - 0.01) discard_fragment();
-    SceneryMaterial m = materials[in.material];
+    SceneryMaterial m = materials[in.material & 0xffff];
     uint flags = m.flags.x;
+    bool thin = in.material >> 31 != 0 && f.dust.z > 0;
     float4 texel = surfaceSample(colorMap, in.uv, flags);
     float alpha = texel.a * m.color.a;
     if (cutout) {
@@ -976,20 +1141,25 @@ fragment float4 sceneryFragment(SceneryVaryings in [[stage_in]], bool front [[fr
     }
     float3 n = normalize(in.normal) * (front ? 1.0 : -1.0), v = normalize(f.eye.xyz - in.world);
     if (mirrored) {
-        float light = dot(n, f.sun.xyz) > 0 ? sunlight(in.world, n, f, shadowMap, true) : 0;
+        float light = dot(n, f.sun.xyz) > 0 ? sunlight(in.world, n, in.position.xy, f, shadowMap, true) : 0;
         return float4(withFog(shadeIn(in.world, albedo * (1 - m.surface.y), m.surface.x, n, v, light, f) + m.emissive.rgb, in.world, f), alpha);
     }
     float3 relief = (surfaceSample(normalMap, in.uv, flags).xyz * 2 - 1) * float3(m.surface.z, -m.surface.w, 1);
     float3 bent = bend(n, in.world, in.uv, relief);
     float roughness = clamp(surfaceSample(roughnessMap, in.uv, flags).g * m.surface.x, 0.05, 1.0);
     float facing = dot(n, f.sun.xyz);
-    float light = facing > 0 ? sunlight(in.world, n, f, shadowMap) : 0;
+    // A leaf with the sun behind it asks for its light from that side.
+    float sunny = evened(facing > 0 || flags & 2 || thin ? sunlight(in.world, facing > 0 ? n : -n, in.position.xy, f, shadowMap) : 0, in.position.xy, f), light = facing > 0 ? sunny : 0;
     if (reflecting) return float4(withFog(shadeCourt(albedo, m.surface.y, roughness, bent, v, light, f, around) + m.emissive.rgb, in.world, f), alpha);
     float3 color = shadeIn(in.world, albedo * (1 - m.surface.y), roughness, bent, v, light, f) + m.emissive.rgb + hearth(albedo, bent, in.world, f);
     if (flags & 2) {
         // Daylight through the leaves.
         color += albedo * (max(-n.y, 0.0) * 0.17 + 0.045);
-        if (facing <= 0) color += albedo * f.sunColor.rgb * 0.07 * -facing * sunlight(in.world, -n, f, shadowMap);
+        if (facing <= 0) color += albedo * f.sunColor.rgb * 0.07 * -facing * sunny;
+        // Against the sun a leaf is a lamp: what comes through it is yellower than what it throws back.
+        if (facing <= 0) color += sunThrough(albedo * float3(1.25f, 1.2f, 0.5f), 0.3f - 0.7f * facing, v, f) * (0.7f * sunny);
+    } else if (thin && facing <= 0) {
+        color += sunThrough(albedo, -facing, v, f) * sunny;
     }
     return float4(withFog(color, in.world, f), alpha);
 }
@@ -1049,7 +1219,7 @@ vertex SceneryVaryings softVertex(uint id [[vertex_id]], uint instance [[instanc
     out.position = seen(out.world, f);
     out.uv = float2(v[id].skin.uv);
     out.color = decoded(v[id].skin.color) * piece.size.w * decoded(instances[instance].color) * piece.range.z;
-    out.material = piece.kind.x;
+    out.material = piece.kind.x | (piece.kind.y & 2) << 30;
     return out;
 }
 
@@ -1177,12 +1347,12 @@ fragment float4 houseFragment(HouseVaryings in [[stage_in]], constant Frame &f [
         albedo = mix(albedo, float3(0.36f, 0.255f, 0.165f), dust);
     }
     if (mirrored) {
-        float light = dot(n, f.sun.xyz) > 0 ? sunlight(in.world, n, f, shadowMap, true) : 0;
+        float light = dot(n, f.sun.xyz) > 0 ? sunlight(in.world, n, in.position.xy, f, shadowMap, true) : 0;
         return float4(withFog(shade(albedo, m.roughness, n, v, light, f, in.open.x), in.world, f), 1);
     }
     bent = bend(n, in.world, float2(in.uv.x, -in.uv.y), m.relief);
     if (over != under && away < 40) bent = normalize(bent + raised(n, in.world, lip) - n);
-    float light = dot(n, f.sun.xyz) > 0 ? sunlight(in.world, n, f, shadowMap) : 0;
+    float light = evened(dot(n, f.sun.xyz) > 0 ? sunlight(in.world, n, in.position.xy, f, shadowMap) : 0, in.position.xy, f);
     // Beyond the shadow map the sun does not enter closed places either.
     light *= mix(1.0f, saturate(in.open.x * 1.7f - 0.15f), smoothstep(85.0f, 110.0f, away));
     float open = in.open.x * mix(1.0f, m.open, 0.85f);
@@ -1510,7 +1680,7 @@ vertex SceneryShadow groveShadow(uint id [[vertex_id]], uint instance [[instance
 fragment float4 coverFragment(CoverVaryings in [[stage_in]], bool front [[front_facing]], constant Frame &f [[buffer(1)]],
                               depth2d_array<float> shadowMap [[texture(2)]]) {
     float3 n = normalize(in.normal) * (front ? 1.0 : -1.0), v = normalize(f.eye.xyz - in.world);
-    float light = dot(n, f.sun.xyz) > 0 ? sunlight(in.world, n, f, shadowMap) : 0;
+    float light = evened(dot(n, f.sun.xyz) > 0 ? sunlight(in.world, n, in.position.xy, f, shadowMap) : 0, in.position.xy, f);
     return float4(withFog(shade(in.color, in.roughness, n, v, light, f), in.world, f), 1);
 }
 
@@ -1607,8 +1777,11 @@ fragment float4 heroFragment(Varyings in [[stage_in]], bool front [[front_facing
     float3 bent = bend(n, in.world, in.uv, normalMap.sample(repeatSampler, in.uv).xyz * 2 - 1);
     float roughness = max(roughnessMap.sample(repeatSampler, in.uv).g, 0.35);
     // Wool and linen let some of the sun through: under a robe it is dim, never black. Whether he stands in the sun is asked beside him.
-    float light = sunlight(in.world + f.sun.xyz * (0.8 * inside), n, f, shadowMap);
+    float light = evened(sunlight(in.world + f.sun.xyz * (0.8 * inside), n, in.position.xy, f, shadowMap), in.position.xy, f);
     float3 through = albedo / M_PI_F * f.sunColor.rgb * (0.32 * light * inside);
+    // Skin is redder than the linen, less red than the mantle, and lighter than the hair.
+    float red = albedo.r / max(albedo.r + albedo.g + albedo.b, 0.001f), skin = smoothstep(0.48f, 0.52f, red) * (1 - smoothstep(0.64f, 0.70f, red)) * smoothstep(0.05f, 0.10f, luminance(albedo)) * (1 - inside);
+    if (skin > 0.01f && !mirrored) through += fleshGlow(in.world, n, v, f, shadowMap) * skin;
     return float4(withFog(shade(albedo, roughness, bent, v, light * (1 - inside), f, open) + through + bounced(albedo, bent, f) * open + hearth(albedo, bent, in.world, f), in.world, f), left);
 }
 
@@ -1625,7 +1798,7 @@ fragment float4 padFragment(Varyings in [[stage_in]], bool front [[front_facing]
     if (mirrored && in.world.y < f.sky.w - 0.01) discard_fragment();
     float3 n = normalize(in.normal) * (front ? 1.0 : -1.0), v = normalize(f.eye.xyz - in.world);
     float3 albedo = picture.sample(repeatSampler, in.uv).rgb * in.color;
-    float light = dot(n, f.sun.xyz) > 0 ? sunlight(in.world, n, f, shadowMap, mirrored) : 0;
+    float light = evened(dot(n, f.sun.xyz) > 0 ? sunlight(in.world, n, in.position.xy, f, shadowMap, mirrored) : 0, in.position.xy, f);
     return float4(withFog(shade(albedo, 0.91, n, v, light, f) + hearth(albedo, n, in.world, f), in.world, f), 1);
 }
 
@@ -1675,7 +1848,7 @@ vertex WellWaterVaryings wellWaterVertex(uint id [[vertex_id]], const device Wel
 /// Fresh water in the pail, in the flask and between them. The sky above gives its shine, since no mirror is drawn for it.
 fragment float4 wellWaterFragment(WellWaterVaryings in [[stage_in]], bool front [[front_facing]], constant Frame &f [[buffer(1)]], depth2d_array<float> shadowMap [[texture(2)]]) {
     float3 n = normalize(in.normal) * (front ? 1.0 : -1.0), v = normalize(f.eye.xyz - in.world);
-    float light = dot(n, f.sun.xyz) > 0 ? sunlight(in.world, n, f, shadowMap) : 0;
+    float light = evened(dot(n, f.sun.xyz) > 0 ? sunlight(in.world, n, in.position.xy, f, shadowMap) : 0, in.position.xy, f);
     float fresnel = 0.04 + 0.96 * pow(1 - saturate(dot(n, v)), 5), up = saturate(reflect(-v, n).y);
     float3 color = shade(in.color.rgb * 0.88, 0.13, n, v, light, f, 1, float2(0.05, 1)) + f.skyLight.rgb / M_PI_F * fresnel * up;
     return float4(withFog(color, in.world, f), saturate(in.color.a + fresnel * 0.3));
@@ -1837,7 +2010,7 @@ fragment float4 personFragment(PersonVaryings in [[stage_in]], bool front [[fron
     }
     float3 n = normalize(in.normal) * (front ? 1.0 : -1.0), v = normalize(f.eye.xyz - in.world);
     float3 texel = colorMap.sample(repeatSampler, in.uv).rgb, albedo = dressed(texel, in);
-    float light = dot(n, f.sun.xyz) > 0 ? sunlight(in.world, n, f, shadowMap, mirrored) : 0;
+    float light = evened(dot(n, f.sun.xyz) > 0 ? sunlight(in.world, n, in.position.xy, f, shadowMap, mirrored) : 0, in.position.xy, f);
     if (dot(in.marks, float4(1)) > 0) {
         albedo = worn(albedo, texel, in);
         // The shade goes over him like that of a cloud which no wind drives away.
@@ -1869,7 +2042,7 @@ fragment float4 basketFragment(Varyings in [[stage_in]], bool front [[front_faci
                                depth2d_array<float> shadowMap [[texture(2)]]) {
     if (mirrored && in.world.y < f.sky.w - 0.01) discard_fragment();
     float3 n = normalize(in.normal) * (front ? 1.0 : -1.0), v = normalize(f.eye.xyz - in.world);
-    float light = dot(n, f.sun.xyz) > 0 ? sunlight(in.world, n, f, shadowMap, mirrored) : 0;
+    float light = evened(dot(n, f.sun.xyz) > 0 ? sunlight(in.world, n, in.position.xy, f, shadowMap, mirrored) : 0, in.position.xy, f);
     return float4(withFog(shadeIn(in.world, in.color, 0.91, n, v, light, f), in.world, f), 1);
 }
 
@@ -1879,7 +2052,7 @@ fragment float4 cordFragment(Varyings in [[stage_in]], bool front [[front_facing
                              depth2d_array<float> shadowMap [[texture(2)]]) {
     if (mirrored && in.world.y < f.sky.w - 0.01) discard_fragment();
     float3 n = normalize(in.normal) * (front ? 1.0 : -1.0), v = normalize(f.eye.xyz - in.world);
-    float light = dot(n, f.sun.xyz) > 0 ? sunlight(in.world + f.sun.xyz * 0.045f, float3(0, 1, 0), f, shadowMap, mirrored) : 0;
+    float light = evened(dot(n, f.sun.xyz) > 0 ? sunlight(in.world + f.sun.xyz * 0.045f, float3(0, 1, 0), in.position.xy, f, shadowMap, mirrored) : 0, in.position.xy, f);
     return float4(withFog(shadeIn(in.world, in.color, 0.91, n, v, light, f), in.world, f), 1);
 }
 
@@ -2182,7 +2355,7 @@ vertex float4 wildShadow(uint id [[vertex_id]], uint plant [[instance_id]], cons
 fragment float4 meadowFragment(MeadowVaryings in [[stage_in]], constant Frame &f [[buffer(1)]], depth2d_array<float> shadowMap [[texture(2)]]) {
     if (mirrored && in.world.y < f.sky.w) discard_fragment();
     float3 n = normalize(in.normal), v = normalize(f.eye.xyz - in.world);
-    float light = sunlight(in.world + float3(0, 0.04, 0), float3(0, 1, 0), f, shadowMap);
+    float light = evened(sunlight(in.world + float3(0, 0.04, 0), float3(0, 1, 0), in.position.xy, f, shadowMap), in.position.xy, f);
     // Thin blades let the sun through: against the light the field glows.
     float through = pow(saturate(dot(-v, f.sun.xyz)), 3.0) * 0.9 + 0.16;
     // The grains of an ear lie in two rows, one above the other, and end in thin bristles.
@@ -2321,7 +2494,7 @@ fragment float4 lakeFragment(LakeVaryings in [[stage_in]], constant Frame &f [[b
     }
     // Far away the mirror gives way to the colour that the lake has at this hour.
     reflected = mix(reflected * float3(0.53, 0.65, 0.76), f.water.rgb, f.water.w * smoothstep(47.0, 144.0, range));
-    float light = sunlight(in.world, float3(0, 1, 0), f, shadowMap);
+    float light = evened(sunlight(in.world, float3(0, 1, 0), in.position.xy, f, shadowMap), in.position.xy, f);
     float3 color = shadeDry(albedo * (1 - amount), roughness, n, v, light, f, 1, float2(0.0204 * 0.64, 0.64)) + reflected * amount;
     return float4(withFog(color, in.world, f), opacity);
 }
@@ -2442,6 +2615,112 @@ fragment float4 dustFragment(RainVaryings in [[stage_in]]) {
     return float4(in.color, in.alpha * cloud * smoothstep(0.0, 0.3, in.uv.y));
 }
 
+// MARK: The dust of steps, and motes in the sun
+
+struct Puff {
+    float4 at;     // its middle, half its width
+    float4 look;   // how thick it is, a number of its own, the height of its ground, how old it is from 0 to 1
+};
+
+/// Whether the sun reaches a place, in the near map. For a vertex, which has no neighbours.
+static float sunAt(float3 at, constant Frame &f, depth2d_array<float> map) {
+    float4 p = sunSide(at, 0, f);
+    if (max(abs(p.x), abs(p.y)) > 0.97f) return 0;
+    return map.sample_compare(shadowSampler, float2(p.x * 0.5f + 0.5f, 0.5f - p.y * 0.5f), 0, p.z - 0.0003f, level(0));
+}
+
+struct PuffVaryings {
+    float4 position [[position]];
+    float2 uv;
+    float3 shade, sun;       // what it has of the light around, and what the sun adds
+    float high;              // over its ground
+    float4 look [[flat]];
+};
+
+constant float2 puffCorners[6] = { float2(-1, -1), float2(1, -1), float2(-1, 1), float2(-1, 1), float2(1, -1), float2(1, 1) };
+
+/// Dust that a foot lifted (GTACore/Shore/StepDust.swift). The map of the worn soil says where there is any: not in the grass, on the stones of the
+/// beach or on the paving of a rich town, and nowhere as long as the ground is wet.
+vertex PuffVaryings puffVertex(uint id [[vertex_id]], uint instance [[instance_id]], constant Frame &f [[buffer(1)]], constant Puff *puffs [[buffer(2)]],
+                               depth2d_array<float> shadowMap [[texture(2)]], texture2d<float> soilMap [[texture(3)]]) {
+    PuffVaryings out;
+    Puff p = puffs[instance];
+    float2 q = puffCorners[id], map = (p.at.xz - f.soil.xy) / f.soil.zw;
+    float worn = soilMap.sample(smoothClampSampler, map, level(0)).r;
+    // Outside of the village the ways between the towns are of earth as well.
+    float dry = max(abs(map.x - 0.5f), abs(map.y - 0.5f)) > 0.5f ? 0.7f : smoothstep(0.24f, 0.45f, worn);
+    dry *= smoothstep(0.7f, 2.0f, p.look.z) * saturate(1 - f.weather.y * 4);
+    for (int i = 0; i < 2; i++) dry *= smoothstep(pavedTowns[i].z * 0.8f, pavedTowns[i].z, distance(p.at.xz, pavedTowns[i].xy));
+    float3 away = p.at.xyz - f.eye.xyz;
+    float range = max(length(away), 0.01f);
+    float3 ahead = away / range, across = normalize(cross(ahead, float3(0.001f, 1, 0))), high = cross(across, ahead);
+    float3 world = p.at.xyz + (across * q.x + high * q.y * 0.8f) * p.at.w;
+    float thick = p.look.x * dry * smoothstep(0.7f, 1.8f, range) * (1 - smoothstep(10.0f, 14.0f, range));
+    bool hidden = thick < 0.004f || underRoof(p.at.xyz, f);
+    out.position = hidden ? float4(0, 0, -1, 1) : seen(world, f);
+    out.uv = q;
+    out.high = world.y - p.look.z;
+    // The light changes slowly through it: cut sharply, the shadow of a pole would stand in the air like a board.
+    float lit = hidden ? 0.0f : 0.5f * sunAt(p.at.xyz, f, shadowMap) + 0.5f * sunAt(p.at.xyz + (across * q.x + high * abs(q.y)) * (0.7f * p.at.w), f, shadowMap);
+    lit *= max(1 + 0.4f * dot(q, float2(dot(across, f.sun.xyz), dot(high, f.sun.xyz))), 0.0f);
+    float3 dust = float3(0.60f, 0.49f, 0.36f) / M_PI_F;
+    out.shade = dust * mix(f.groundLight.rgb, f.skyLight.rgb, 0.7f);
+    // Fine dust throws the light onwards: against the sun it is brightest.
+    out.sun = dust * f.sunColor.rgb * lit * (0.5f + 0.9f * pow(saturate(dot(ahead, f.sun.xyz)), 4.0f));
+    out.look = float4(thick, p.look.yzw);
+    return out;
+}
+
+fragment float4 puffFragment(PuffVaryings in [[stage_in]]) {
+    // It opens as it spreads: the same cloud, seen larger, until only shreds of it are left.
+    float2 at = in.uv * (1.0f + 0.5f * in.look.w) + in.look.y;
+    float torn = noise(at * 2.3f) * 0.5f + noise(at * 5.3f + 7) * 0.32f + noise(at * 11.7f + 3) * 0.18f;
+    float r = length(in.uv), cloud = smoothstep(0.04f + 0.2f * in.look.w, 0.8f, 1 - r + (torn - 0.5f) * 1.1f) * (1 - smoothstep(0.7f, 1.0f, r));
+    // Where it meets the ground there is no edge.
+    cloud *= smoothstep(0.0f, 0.08f, in.high);
+    if (cloud < 0.004f) discard_fragment();
+    return float4(in.shade + in.sun * (0.45f + 1.1f * torn), saturate(in.look.x * cloud));
+}
+
+/// Motes that hang in the air around the eye. Only those that the sun reaches while the air beside them is in the shade are seen: they show the shafts of
+/// light between houses, under awnings and through a door, and nothing on an open square.
+vertex PuffVaryings moteVertex(uint id [[vertex_id]], uint instance [[instance_id]], constant Frame &f [[buffer(1)]], constant float &much [[buffer(2)]], depth2d_array<float> shadowMap [[texture(2)]]) {
+    PuffVaryings out;
+    float2 seed = float2(float(instance % 19), float(instance / 19));
+    float a = hash(seed + 0.71f), b = hash(seed + 3.13f), c = hash(seed + 8.97f), t = f.eye.w;
+    float3 ahead = normalize(f.forward.xyz), box = float3(4.4f, 2.6f, 4.4f), middle = f.eye.xyz + ahead * 2.3f;
+    // They sink and rise and go with what is left of the wind.
+    float3 own = float3(a, b, c) * box + float3(0.05f * t + 0.22f * sin(t * 0.23f + a * 40), 0.16f * sin(t * 0.17f + b * 50) + 0.03f * sin(t * 0.9f + c * 60), 0.025f * t + 0.22f * sin(t * 0.19f + c * 40));
+    float3 o = fract((own - middle) / box + 0.5f) - 0.5f, at = middle + o * box;
+    float edge = max(max(abs(o.x), abs(o.y)), abs(o.z)), range = distance(at, f.eye.xyz);
+    float shown = (1 - smoothstep(0.36f, 0.5f, edge)) * smoothstep(0.6f, 1.3f, range);
+    if (shown > 0.01f) shown *= sunAt(at, f, shadowMap);
+    if (shown > 0.01f) {
+        float3 side = normalize(cross(ahead, float3(0.001f, 1, 0))) * 0.8f;
+        float around = sunAt(at + side, f, shadowMap) + sunAt(at - side, f, shadowMap) + sunAt(at + float3(0, 0.8f, 0), f, shadowMap);
+        shown *= smoothstep(0.2f, 1.4f, 3 - around);
+    }
+    // One smaller than a point of the picture would flicker: it stays that size and is fainter instead.
+    // In a room the dust shows at any hour, as its shafts do.
+    bool inside = underRoof(at, f);
+    float wide = (0.0013f + 0.0022f * a * c) * (inside ? 1.4f : 1.0f) * (1 + 0.3f * sin(t * (0.6f + b) + c * 30)), least = range * 0.00125f, half_ = max(wide, least);
+    float2 q = puffCorners[id];
+    float3 across = normalize(cross(at - f.eye.xyz, float3(0.001f, 1, 0))), high = normalize(cross(across, at - f.eye.xyz));
+    out.high = 0;
+    out.position = shown < 0.01f ? float4(0, 0, -1, 1) : seen(at + (across * q.x + high * q.y) * half_ * 1.6f, f);
+    out.uv = q;
+    out.shade = 0;
+    float back = 1.25f - dot(normalize(at - f.eye.xyz), f.sun.xyz);
+    out.sun = f.sunColor.rgb * (mix(0.13f, 0.11f / (back * sqrt(back)), 0.7f) * (inside ? 3.0f : 1.0f));
+    out.look = float4(shown * min(much * (inside ? f.dust.y : 1.0f), 1.0f) * (wide * wide) / (half_ * half_), 0, 0, 0);
+    return out;
+}
+
+fragment float4 moteFragment(PuffVaryings in [[stage_in]]) {
+    float r = length(in.uv);
+    return float4(in.sun, in.look.x * (1 - smoothstep(0.15f, 1.0f, r)));
+}
+
 // MARK: The shade around who is tormented (GTACore/Episodes/Stage/BodyMarks.swift)
 
 struct Gloom {
@@ -2512,7 +2791,7 @@ fragment float4 swirlFragment(GloomVaryings in [[stage_in]], constant Frame &f [
     float2 p = in.uv;
     float torn = noise(p * float2(2.3, 3.6) + in.look.y * 5.3 + float2(in.look.z * 0.8, 0)) * 0.6 + noise(p * float2(5.9, 8.3) - in.look.y) * 0.4;
     float cloud = (1 - smoothstep(0.05, 1.0, length(p * float2(1.0, 1.12)) + (torn - 0.5) * 0.9)) * (0.4 + 0.9 * torn);
-    return float4(in.color + in.sun * sunlight(in.world, f.sun.xyz, f, shadowMap, true), in.look.x * cloud);
+    return float4(in.color + in.sun * sunlight(in.world, f.sun.xyz, in.position.xy, f, shadowMap, true), in.look.x * cloud);
 }
 
 // MARK: Contact shade
@@ -2533,13 +2812,53 @@ static float3 beforeCamera(float2 pixel, float2 size, constant float4 &lens, dep
     return float3(at.x * lens.x * z, -at.y * lens.y * z, -z);
 }
 
+/// So far the sun is looked for in the dust of the air, and so far off a shaft is half as strong, in metres.
+constant float airReach = 38, airFade = 8;
+
+/// The sun in the dust of the air on the way to a place, in metres of lit air: between houses, under awnings and through an open door it draws shafts.
+/// Every square of four by four sets out at sixteen depths, which `gatherFragment` brings together.
+static float litAir(float2 pixel, float2 uv, float z, constant Frame &f, depth2d_array<float> map) {
+    int looks = int(f.dust.x);
+    if (looks < 1) return 0;
+    float3 way = f.forward.xyz + f.right.xyz * (uv.x * 2 - 1) + f.up.xyz * (1 - uv.y * 2);
+    uint x = uint(pixel.x) & 3, y = uint(pixel.y) & 3, turn = x ^ y;
+    float start = (float((turn & 1) << 3 | (y & 1) << 2 | (turn & 2) | y >> 1) + 0.5f) / 16, end = min(z, airReach), sum = 0, all = 0;
+    float2 drift = float2(0.894f, 0.447f) * f.air.y * 0.22f;
+    for (int i = 0; i < looks; i++) {
+        // Close to the eye a shaft is wide in the picture, so most looks are there.
+        float s = (float(i) + start) / float(looks);
+        float3 at = f.eye.xyz + way * (s * s * end);
+        float4 p = sunSide(at, 0, f);
+        uint c = max(abs(p.x), abs(p.y)) < 0.97f ? 0 : 1;
+        if (c == 1) p = sunSide(at, 1, f);
+        // Thick at the ground, thin over the roofs, and nowhere quite even.
+        float thick = exp(-max(at.y - f.dust.w, 0.0f) * 0.2f) * (0.5f + noise((at.xz + at.y * float2(0.6f, -0.4f)) * 0.55f - drift));
+        // Beyond the farther map nobody knows what stands before the sun.
+        if (c == 1) thick *= 1 - smoothstep(0.82f, 0.97f, max(abs(p.x), abs(p.y)));
+        // Farther off the shafts run into each other and are only haze.
+        thick /= 1 + s * s * end * s * s * end / (airFade * airFade);
+        // Under a roof no wind clears the air.
+        if (f.roof.z > 0 && at.y < f.eaves.x && within(at.xz, f.roof, f)) thick *= f.dust.y;
+        sum += map.sample_compare(shadowSampler, float2(p.x * 0.5f + 0.5f, 0.5f - p.y * 0.5f), c, p.z - 0.0002f) * thick * s;
+        all += thick * s;
+    }
+    // Air that lies in the sun from end to end is the haze of `throughAir` already. Shafts need shade around them.
+    sum *= 1 - 0.7f * sum / max(all, 0.0001f);
+    // Dust throws the light mostly onwards, so against the sun it shows most.
+    float far = length(way), back = 1.25f - dot(way, f.sun.xyz) / far;
+    return sum * 2 / float(looks) * end * far * mix(1.0f, 0.75f / (back * sqrt(back)), 0.65f);
+}
+
 /// How much of the light from around reaches each place, seen from the depth alone: the horizons to both sides along two lines
-/// (Jimenez and others, "Practical Realtime Strategies for Accurate Indirect Occlusion"). Half the size of the picture; metres in y.
-fragment float4 occlusionFragment(ScreenVaryings in [[stage_in]], constant float4 &lens [[buffer(0)]], depth2d<float> depth [[texture(0)]]) {
+/// (Jimenez and others, "Practical Realtime Strategies for Accurate Indirect Occlusion"). Half the size of the picture; metres in y, and
+/// in z the sun in the air before it.
+fragment float4 occlusionFragment(ScreenVaryings in [[stage_in]], constant float4 &lens [[buffer(0)]], constant Frame &f [[buffer(1)]], depth2d<float> depth [[texture(0)]],
+                                  depth2d_array<float> shadowMap [[texture(1)]]) {
     float2 size = float2(float(depth.get_width()), float(depth.get_height())), pixel = clamp(floor(in.position.xy) * 2 + 1, float2(1.0), size - 2);
     float3 p = beforeCamera(pixel, size, lens, depth);
     float z = -p.z;
-    if (z > 90) return float4(1, min(z, 60000.0f), 0, 1);
+    float air = litAir(in.position.xy, pixel / size, z, f, shadowMap);
+    if (z > 90) return float4(1, min(z, 60000.0f), air, 1);
     float3 left = p - beforeCamera(pixel - float2(1, 0), size, lens, depth), right = beforeCamera(pixel + float2(1, 0), size, lens, depth) - p;
     float3 above = p - beforeCamera(pixel - float2(0, 1), size, lens, depth), below = beforeCamera(pixel + float2(0, 1), size, lens, depth) - p;
     float3 across = abs(left.z) < abs(right.z) ? left : right, down = abs(above.z) < abs(below.z) ? above : below;
@@ -2549,7 +2868,7 @@ fragment float4 occlusionFragment(ScreenVaryings in [[stage_in]], constant float
     float turn = fmod(cell.x * 5 + cell.y * 9 + fmod(cell.x * cell.y, 2.0f) * 3, 16.0f) / 16, start = fmod(cell.x * 3 + cell.y * 2, 4.0f) / 4;
     const float reach = 0.95;
     float wide = min(reach / (z * lens.y) * size.y * 0.5, size.y * 0.09), sum = 0;
-    if (wide < 2) return float4(1, z, 0, 1);
+    if (wide < 2) return float4(1, z, air, 1);
     for (int k = 0; k < 2; k++) {
         float a = (float(k) + turn) * M_PI_F / 2;
         float2 way = float2(cos(a), sin(a));
@@ -2567,37 +2886,45 @@ fragment float4 occlusionFragment(ScreenVaryings in [[stage_in]], constant float
         sum += whole * 0.25 * ((c - cos(2 * h1 - bend) + 2 * h1 * sin(bend)) + (c - cos(2 * h2 - bend) + 2 * h2 * sin(bend)));
     }
     float open = saturate(sum / 2);
-    return float4(mix(open, 1.0f, smoothstep(45.0, 90.0, z)), z, 0, 1);
+    return float4(mix(open, 1.0f, smoothstep(45.0, 90.0, z)), z, air, 1);
 }
+
+/// How much of the air before a place at `there` metres is also the air before one at `here`.
+static float sameAir(float here, float there) { return saturate(1.05f - abs(min(there, airReach) - min(here, airReach)) / (0.12f * min(here, airReach) + 0.15f)) + 0.0002f; }
 
 /// Brings the sixteen turns together, without crossing from one thing to another behind it.
 fragment float4 gatherFragment(ScreenVaryings in [[stage_in]], texture2d<float> open [[texture(0)]]) {
     float2 at = floor(in.position.xy), last = float2(float(open.get_width()), float(open.get_height())) - 1;
-    float z = open.read(uint2(at)).y, sum = 0, all = 0;
+    float z = open.read(uint2(at)).y, sum = 0, all = 0, air = 0, whole = 0;
     for (int j = -2; j < 2; j++) {
         for (int i = -2; i < 2; i++) {
-            float2 q = open.read(uint2(clamp(at + float2(float(i), float(j)), float2(0.0), last))).xy;
-            float w = saturate(1.04 - abs(q.y - z) / (0.03 * z + 0.04)) + 0.0001;
+            float3 q = open.read(uint2(clamp(at + float2(float(i), float(j)), float2(0.0), last))).xyz;
+            float w = saturate(1.04 - abs(q.y - z) / (0.03 * z + 0.04)) + 0.0001, same = sameAir(z, q.y);
             sum += q.x * w;
             all += w;
+            air += q.z * same;
+            whole += same;
         }
     }
-    return float4(sum / all, z, 0, 1);
+    return float4(sum / all, z, air / whole, 1);
 }
 
-/// The four nearest values of the small picture that belong to the thing in this pixel.
-static float openAt(float2 uv, float2 pixel, constant float4 &lens, texture2d<float> open, depth2d<float> depth) {
+/// The four nearest values of the small picture that belong to the thing in this pixel: the light from around, and the sun in the air before it.
+static float2 openAt(float2 uv, float2 pixel, constant float4 &lens, texture2d<float> open, depth2d<float> depth) {
     float2 size = float2(float(open.get_width()), float(open.get_height())), at = uv * size - 0.5, low = floor(at), part = at - low;
-    float z = lens.z / max(depth.read(uint2(pixel)), 0.000004f), sum = 0, all = 0;
+    float z = lens.z / max(depth.read(uint2(pixel)), 0.000004f), sum = 0, all = 0, air = 0, whole = 0;
     for (int j = 0; j < 2; j++) {
         for (int i = 0; i < 2; i++) {
-            float2 o = float2(float(i), float(j)), q = open.read(uint2(clamp(low + o, float2(0.0), size - 1))).xy;
-            float w = (abs(1 - o.x - part.x) + 0.02) * (abs(1 - o.y - part.y) + 0.02) * (saturate(1.02 - abs(q.y - z) / (0.04 * z + 0.05)) + 0.0002);
+            float2 o = float2(float(i), float(j));
+            float3 q = open.read(uint2(clamp(low + o, float2(0.0), size - 1))).xyz;
+            float near = (abs(1 - o.x - part.x) + 0.02) * (abs(1 - o.y - part.y) + 0.02), w = near * (saturate(1.02 - abs(q.y - z) / (0.04 * z + 0.05)) + 0.0002), same = near * sameAir(z, q.y);
             sum += q.x * w;
             all += w;
+            air += q.z * same;
+            whole += same;
         }
     }
-    return sum / all;
+    return float2(sum / all, air / whole);
 }
 
 // MARK: Screen
@@ -2651,7 +2978,8 @@ static float3 throughCloud(float3 c, float2 uv, float wide, float cloud) {
 }
 
 /// ACES fit used by three.js, then the sRGB curve: the targets here are plain 8-bit.
-fragment float4 toneFragment(ScreenVaryings in [[stage_in]], constant float4 &lens [[buffer(0), function_constant(shaded)]], constant float4 &grade [[buffer(1)]], texture2d<float> scene [[texture(0)]],
+fragment float4 toneFragment(ScreenVaryings in [[stage_in]], constant float4 &lens [[buffer(0), function_constant(shaded)]], constant float4 &grade [[buffer(1)]],
+                             constant float4 &dust [[buffer(2), function_constant(shaded)]], texture2d<float> scene [[texture(0)]],
                              texture2d<float> open [[texture(1), function_constant(shaded)]], depth2d<float> depth [[texture(2), function_constant(shaded)]],
                              texture2d<float> meter [[texture(3)]]) {
     const float3x3 toFilm = float3x3(float3(0.59719, 0.07600, 0.02840), float3(0.35458, 0.90834, 0.13383), float3(0.04823, 0.01566, 0.83777));
@@ -2662,8 +2990,10 @@ fragment float4 toneFragment(ScreenVaryings in [[stage_in]], constant float4 &le
     if (haze > 0.002f) light = veiled(scene, in.uv, haze, light);
     if (shaded && haze < 0.4f) {
         // The sun is not held back by what stands close, so bright places keep most of theirs.
-        float o = openAt(in.uv, in.position.xy, lens, open, depth);
-        light *= pow(float3(mix(o, 1.0f, 0.42 * saturate(luminance(light) * 1.5))), float3(1.22, 1.3, 1.36));
+        float2 o = openAt(in.uv, in.position.xy, lens, open, depth);
+        light *= pow(float3(mix(o.x, 1.0f, 0.42 * saturate(luminance(light) * 1.5))), float3(1.22, 1.3, 1.36));
+        // Dust in the sun, which never shines like a lamp: the more of it, the less each metre adds.
+        light += dust.rgb * (o.y / (1 + o.y * 0.2f)) * (1 - haze * 2.5f);
     }
     // A street by day measures -2.5, the lake in a storm -3.8, the hall of the synagogue -4.4 and a room at night -5.9.
     // In a dark place the eye opens. By the moon it opens less, so that the night stays night.

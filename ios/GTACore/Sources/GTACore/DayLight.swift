@@ -92,6 +92,20 @@ public struct DayLight: Sendable {
         return d
     }
 
+    /// How much the sun shows in the dust of the air, for its height over the horizon: most in the morning and near sunset, when its way through the dust
+    /// is long and houses cut it into shafts, and hardly any at noon. On the horizon the eye has opened for the dusk, and the same dust would be a red fog.
+    public static func dust(sunAt height: Float) -> Float {
+        let up = Double(height)
+        return Float(mix(1, 0.1, smoothstep(up, 0.2, 0.95)) * mix(0.1, 1, smoothstep(up, 0.02, 0.32)))
+    }
+
+    /// The same for this hour and weather. The moon is too weak for it, clouds take the sun away, and rain washes the air: the dust rises again only
+    /// as the ground dries.
+    public func dust(_ air: Air) -> Float {
+        let clear = (1 - clamp(air.cloud)) * (1 - clamp(air.rain * 4)) * (1 - 0.8 * clamp(air.wet))
+        return Self.dust(sunAt: direction.y) * (1 - min(1, sky.z)) * Float(clear)
+    }
+
     /// Turns each photographed sky so that its bright spot stands where the light comes from.
     public static func phase(_ p: SunPeriod, asWeb: Bool = false) -> Double {
         let d = hour(p, asWeb: asWeb).toSun

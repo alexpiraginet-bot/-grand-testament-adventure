@@ -152,6 +152,9 @@ public final class Townspeople {
     /// 31 skinning matrices in the space of the mesh: world = root × Σ weight × joints[joint] × vertex.
     public func joints(of id: Int) -> [Mat4] { active[id]?.actor.joints ?? [] }
 
+    /// His two soles, the left one first. Empty for who is far away or hidden.
+    func soles(of id: Int) -> [Sole] { active[id].flatMap { $0.visible ? $0.actor.soles : nil } ?? [] }
+
     private func figure(_ r: Resident) -> PersonFigure {
         guard let id = costumes?[r.id]?.figure else { return figures[r.model] }
         return later[id] ?? PersonCatalog.cast.firstIndex(of: id).map { figures[$0] } ?? figures[r.model]

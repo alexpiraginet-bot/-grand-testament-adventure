@@ -54,6 +54,33 @@ final class WeatherTests: XCTestCase {
         XCTAssertLessThan(jumps, 0.15)
     }
 
+    /// The shafts of light: the low sun shows the dust, the high one hardly, and neither the moon nor a wet day does.
+    func testTheDustShowsInTheLowSunAndNeverInTheRain() {
+        let fair = Air()
+        func shown(_ hour: Double, _ air: Air = Air()) -> Float { DayCourse.light(at: hour).under(air).dust(air) }
+        let noon = shown(12)
+        XCTAssertGreaterThan(noon, 0)
+        for hour in [6.5, 7.5, 17, 17.95] { XCTAssertGreaterThan(shown(hour), noon * 4, "\(hour) h") }
+        XCTAssertGreaterThan(shown(9), noon * 1.5)
+        XCTAssertLessThan(shown(18.5), shown(17.3) * 0.4)
+        for hour in [0.0, 3, 21, 23] { XCTAssertEqual(shown(hour), 0, accuracy: 0.001, "\(hour) h") }
+        var rain = fair, covered = fair, wet = fair
+        rain.rain = 0.25
+        covered.cloud = 1
+        wet.wet = 1
+        XCTAssertEqual(shown(17, rain), 0)
+        XCTAssertEqual(shown(17, covered), 0)
+        XCTAssertLessThan(shown(17, wet), shown(17) * 0.3)
+        // What is seen of it never jumps while the day passes, nor when the moon takes the place of the sun.
+        func seen(_ hour: Double) -> Float { shown(hour) * DayCourse.light(at: hour).power }
+        var before = seen(0)
+        for minute in stride(from: 0.0, through: 24, by: 1.0 / 60) {
+            let now = seen(minute)
+            XCTAssertLessThan(abs(now - before), 0.1, "\(minute) h")
+            before = now
+        }
+    }
+
     /// A walk without missions has its own weather, and a new game opens under a fair sky unless he chose another.
     func testAVisitHasWeatherAndANewGameOpensFair() throws {
         let game = GameSimulation(try Shared.world(), save: Save(now: 0, id: "teste"))

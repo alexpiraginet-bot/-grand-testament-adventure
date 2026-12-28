@@ -39,6 +39,10 @@ struct FrameState {
     var bread: [Mat4] = []
     /// The light of the moment in which he heals: where, and how strong, 0...1.
     var grace: (at: Point3, strength: Double)?
+    /// What the feet left in sand and dust.
+    var prints = Footprints()
+    /// The dust that steps have just lifted, for `puffVertex`.
+    var dust: [SIMD8<Float>] = []
     /// How little the eyes see through which the player looks, 0...1.
     var haze = 0.0
     /// 1 inside the cloud from which the camera comes down.
@@ -70,6 +74,7 @@ struct FrameState {
     private static let maxSpray = 5 * FootSplash.mostSpray, sprayOffset = (wakeOffset + maxWake * MemoryLayout<BoatWake.Vertex>.stride + 255) & ~255
     private static let mirrorOffset = (sprayOffset + maxSpray * MemoryLayout<WaterPuff>.stride + 255) & ~255
     private static let clothOffset = mirrorOffset + 1024, clothRoom = 16384
+    private static let printOffset = (clothOffset + clothRoom + 255) & ~255
 
     private let assets: SceneAssets
     let screen: Screen
@@ -81,6 +86,7 @@ struct FrameState {
     private let haloPipeline, cordPipeline, cordShadow, ripplePipeline, wakePipeline, lacePipeline, sprayPipeline: MTLRenderPipelineState
     private var cords = 0
     private var halos: [Hearths.Halo] = []
+    private var dusts: [SIMD8<Float>] = [], sunDust: Float = 0
     private var ripples: [WaterRipple]?
     /// Foam on the lake: vertices of the bow, of the oars and of the swimmer, and the light on each.
     private var foam: [(count: Int, light: SIMD4<Float>)] = [], puffs = 0
@@ -101,7 +107,7 @@ struct FrameState {
     private var sail: (cloth: SailCloth, instance: Int)?
     private let landPipeline, mirrorLand, distantPipeline, mirrorDistant: MTLRenderPipelineState
     private let lakePipeline, skyPipeline, mirrorSky, coverPipeline, contactPipeline, coverShadow: MTLRenderPipelineState
-    private let rainPipeline, splashPipeline, dustPipeline: MTLRenderPipelineState
+    private let rainPipeline, splashPipeline, dustPipeline, puffPipeline, motePipeline: MTLRenderPipelineState
     private let shore: LakeShore
     /// How much of the street shows in its puddles.
     private var puddles = 0.0
@@ -145,6 +151,8 @@ struct FrameState {
         rainPipeline = try make.scene("rainVertex", "rainFragment", blend: true)
         splashPipeline = try make.scene("splashVertex", "splashFragment", blend: true)
         dustPipeline = try make.scene("dustVertex", "dustFragment", blend: true)
+        puffPipeline = try make.scene("puffVertex", "puffFragment", blend: true)
+        motePipeline = try make.scene("moteVertex", "moteFragment", blend: true, add: true)
         contactPipeline = try make.scene("contactVertex", "contactFragment", blend: true)
         coverShadow = try make.shadow("coverShadow")
         cover = GroundCover(assets.coverField, plantRange: assets.settings.plantRange, dryRange: assets.settings.dryRange)
@@ -178,7 +186,7 @@ struct FrameState {
             clothShadow: try make.shadow("softShadow"), netShadow: try make.shadow("softShadow", "sceneryShadowCutout")))
         shadowDepth = try make.depth(.less, write: true)
         shadowMap = try make.shadowMap(assets.settings.shadowMapSize)
-        ring = try make.ring(Self.clothOffset + Self.clothRoom)
+        ring = try make.ring(Self.printOffset + PrintField.stride)
         var unit = Mat4.identity
         guard let one = device.makeBuffer(bytes: &unit, length: 64, options: .storageModeShared) else { throw LoadError("Memória insuficiente para a imagem.") }
         identity = one
@@ -228,7 +236,8 @@ struct FrameState {
         drawShadows(commands, buffer, shade, uniforms, near)
         if mirror != nil { drawMirror(commands, buffer, uniforms, targets, near) }
         drawScene(commands, buffer, uniforms, targets, near)
-        screen.finish(commands, targets, lens: uniforms.lens, film: Float4(state.light.sky.x + 0.55 * state.light.sky.y, state.light.sky.z, Float(state.haze), Float(state.cloud)), in: view)
+        screen.finish(commands, targets, lens: uniforms.lens, film: Float4(state.light.sky.x + 0.55 * state.light.sky.y, state.light.sky.z, Float(state.haze), Float(state.cloud)),
+                      air: (buffer, shadowMap, state.light.sun * (state.light.power * FrameUniforms.dustiness * state.light.dust(state.air))), in: view)
     }
 
     // MARK: Frame data
@@ -260,6 +269,8 @@ struct FrameState {
         if let roads = assets.roads { u.roads = Float4(Float(roads.page), Float(roads.count), Float(roads.resolution), Float(roads.stride)) }
         func light(_ c: Float3, _ w: Float) -> Float4 { Float4(c.x, c.y, c.z, w) }
         u.sunColor = light(day.sun * day.power, Float(settings.shadowSamples).squareRoot())
+        u.edge = FrameUniforms.edge(screen.settings)
+        u.dust = Float4(day.dust(s.air) > 0.01 ? Float(screen.settings.airLooks) : 0, FrameUniforms.roomDust / DayLight.dust(sunAt: day.direction.y), screen.settings.lightThrough ? 1 : 0, Float(s.hero.position.y))
         // The sky light of the morning was matched by eye with the web version. The other hours change it by the same
         // proportion as the ambient light and the photographed surroundings of the original.
         let fill = (day.ambient + day.environment) / (first.ambient + first.environment)
@@ -324,6 +335,10 @@ struct FrameState {
             }
         }
         buffer.contents().storeBytes(of: u, as: FrameUniforms.self)
+        let ahead = s.camera.target, eye = s.camera.eye, far = max(0.01, hypot(ahead.x - eye.x, ahead.z - eye.z))
+        (dusts, sunDust) = (StepDust.newest(s.dust, most: screen.settings.stepDust), day.dust(s.air))
+        s.prints.field(eye: Vec2(eye.x, eye.z), toward: Vec2((ahead.x - eye.x) / far, (ahead.z - eye.z) / far), time: s.time, most: screen.settings.footprints)
+            .write(to: buffer.contents() + Self.printOffset)
         if mirror != nil { buffer.contents().storeBytes(of: mirrored(u), toByteOffset: Self.mirrorOffset, as: FrameUniforms.self) }
 
         let leaves = (buffer.contents() + Self.doorOffset).bindMemory(to: Village.Instance.self, capacity: Self.maxDoors)
@@ -617,7 +632,7 @@ struct FrameState {
         e.setCullMode(.back)
         e.setDepthStencilState(scenery.writeDepth)
         e.setRenderPipelineState(mirrorLand)
-        bindGround(e, mirror: nil)
+        bindGround(e, buffer, mirror: nil)
         draw(e, assets.ground.mesh, assets.ground.parts, visible: shows)
         region?.drawLand(e, near: eye, visible: shows)
         if let distant = assets.distant {
@@ -632,13 +647,14 @@ struct FrameState {
         e.endEncoding()
     }
 
-    private func bindGround(_ e: MTLRenderCommandEncoder, mirror: MTLTexture?) {
+    private func bindGround(_ e: MTLRenderCommandEncoder, _ buffer: MTLBuffer, mirror: MTLTexture?) {
         for (i, map) in [assets.albedo, assets.detail, shadowMap, assets.soilMap, assets.gravel, assets.gravelNormal, assets.gravelRoughness,
                          assets.roadPages, assets.roadMap, assets.stones, assets.stoneRelief, assets.waves, assets.sky, mirror ?? assets.waves,
                          assets.houses.colors, assets.houses.forms, assets.heights, assets.regionHeights].enumerated() {
             e.setFragmentTexture(map, index: i)
         }
         e.setVertexBuffer(identity, offset: 0, index: 2)
+        e.setFragmentBuffer(buffer, offset: Self.printOffset, index: 2)
     }
 
     private func drawScene(_ commands: MTLCommandBuffer, _ buffer: MTLBuffer, _ u: FrameUniforms, _ t: Screen.Targets, _ near: [Village.Draw]) {
@@ -693,7 +709,7 @@ struct FrameState {
         plants.drawWild(e, .scene, region?.shrubs)
         e.setCullMode(.back)
         e.setRenderPipelineState(landPipeline)
-        bindGround(e, mirror: t.mirror?.color)
+        bindGround(e, buffer, mirror: t.mirror?.color)
         let eye = Float3(u.eye.x, u.eye.y, u.eye.z)
         draw(e, assets.ground.mesh, assets.ground.parts, visible: shows)
         region?.drawLand(e, near: eye, visible: shows)
@@ -768,7 +784,26 @@ struct FrameState {
             e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6, instanceCount: n)
         }
         if u.air.w > 0.01 { drawRain(e, u.air.w) } else if u.air.z > 1.35, u.weather.y < 0.25 { drawDust(e) }
+        drawPuffs(e)
         e.endEncoding()
+    }
+
+    /// What steps lift from dry ground, and motes where the sun comes in between shades. Both read only the map of the shadows.
+    private func drawPuffs(_ e: MTLRenderCommandEncoder) {
+        e.setCullMode(.none)
+        if !dusts.isEmpty {
+            e.setRenderPipelineState(puffPipeline)
+            e.setVertexBytes(dusts, length: dusts.count * MemoryLayout<SIMD8<Float>>.stride, index: 2)
+            e.setVertexTexture(shadowMap, index: 2)
+            e.setVertexTexture(assets.soilMap, index: 3)
+            e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6, instanceCount: dusts.count)
+        }
+        if sunDust > 0.02, screen.settings.motes > 0 {
+            e.setRenderPipelineState(motePipeline)
+            e.setVertexBytes(&sunDust, length: 4, index: 2)
+            e.setVertexTexture(shadowMap, index: 2)
+            e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6, instanceCount: screen.settings.motes)
+        }
     }
 
     private func drawDust(_ e: MTLRenderCommandEncoder) {

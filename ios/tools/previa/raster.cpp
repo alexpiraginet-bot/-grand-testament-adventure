@@ -225,6 +225,10 @@ static void drawBatch(const SoftDraw &d, const Function &vf, const Function *ff,
                         in[lane][0] = x + (lane & 1) + 0.5f; in[lane][1] = y + (lane >> 1) + 0.5f; in[lane][2] = z[lane]; in[lane][3] = (float)(r0 + r1 + r2);
                     }
                     if (ff->derives) for (int lane = 0; lane < 4; lane++) { square.lane = lane; square.mode = 1; square.at = 0; square.count[lane] = 0; ff->shade(d, in[lane], front, &out[lane]); }
+                    if (ff->derives > 1) {
+                        memcpy(square.before, square.notes, sizeof square.notes); memcpy(square.had, square.count, sizeof square.count);
+                        for (int lane = 0; lane < 4; lane++) { square.lane = lane; square.mode = 3; square.at = 0; ff->shade(d, in[lane], front, &out[lane]); }
+                    }
                     for (int lane = 0; lane < 4; lane++) if (covered >> lane & 1) {
                         square.lane = lane; square.mode = ff->derives ? 2 : 0; square.at = 0; square.discarded = false;
                         ff->shade(d, in[lane], front, &out[lane]);

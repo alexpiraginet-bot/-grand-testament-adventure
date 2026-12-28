@@ -151,7 +151,7 @@ final class RegionView {
     /// Needs the buffers of `baked`, and the vertices of the cloth and its instance at these places of `buffer`.
     func drawSail(_ e: MTLRenderCommandEncoder, _ buffer: MTLBuffer, cloth: Int, instance: Int, _ s: SailCloth) {
         var first = UInt32(0), piece = Village.Piece(low: Float4(s.low.x, s.low.y, s.low.z, 0), size: Float4(s.size.x, s.size.y, s.size.z, s.brightness), range: Float4(0, 0, 1, 1),
-                                                     kind: [UInt32(assets.scenery.linen), 0, 0, 0])
+                                                     kind: [UInt32(assets.scenery.linen), 2, 0, 0])
         e.setVertexBytes(&first, length: 4, index: 4)
         e.setVertexBytes(&piece, length: MemoryLayout<Village.Piece>.stride, index: 3)
         e.setVertexBuffer(buffer, offset: cloth, index: 0)

@@ -30,15 +30,63 @@ final class QualityPaceTests: XCTestCase {
             XCTAssertLessThan(pixels[2], pixels[1], "\(tier)")
             XCTAssertLessThanOrEqual(pixels[3], pixels[2], "\(tier)")
             XCTAssertEqual(rates[3], 30)
-            // Textures, shadows and samples are those that were loaded.
+            // Textures, maps of shadows and MSAA are those that were loaded. What each pixel costs gives way.
             var s = p.settings
-            let own = QualitySettings(tier)
+            let own = QualitySettings(tier), lower = QualitySettings(tier.lower)
             XCTAssertLessThan(s.detail, own.detail, "\(tier)")
+            XCTAssertEqual([s.edgeLooks, s.edgeSamples, s.airLooks, s.footprints, s.stepDust, s.motes],
+                           [lower.edgeLooks, lower.edgeSamples, lower.airLooks, lower.footprints, lower.stepDust, lower.motes], "\(tier)")
+            (s.edgeLooks, s.edgeSamples, s.airLooks, s.footprints, s.stepDust, s.motes) = (own.edgeLooks, own.edgeSamples, own.airLooks, own.footprints, own.stepDust, own.motes)
+            XCTAssertEqual(s.lightThrough, lower.lightThrough, "\(tier)")
+            s.lightThrough = own.lightThrough
             (s.tier, s.renderScale, s.maxPixels, s.framesPerSecond, s.detail) = (own.tier, own.renderScale, own.maxPixels, own.framesPerSecond, own.detail)
             XCTAssertEqual(s, own)
             p.heat = .cool
             XCTAssertEqual(p.settings, own)
         }
+    }
+
+    /// The softer edge of a shadow is paid for in each pixel: the weakest level has none of it, and no level more than the one above it.
+    func testTheEdgeOfAShadowIsPaidForByLevel() {
+        let all = QualityTier.allCases.map { QualitySettings($0) }
+        XCTAssertEqual(all[0].edgeLooks, 0)
+        XCTAssertEqual(all[0].edgeSamples, 0)
+        for (less, more) in zip(all.dropFirst(), all.dropFirst(2)) {
+            XCTAssertLessThan(less.edgeLooks, more.edgeLooks)
+            XCTAssertLessThan(less.edgeSamples, more.edgeSamples)
+        }
+        for s in all.dropFirst() {
+            // Four neighbours share them: with fewer than 32 between them the wide edge shows steps.
+            XCTAssertGreaterThanOrEqual(s.edgeSamples * 4, 32, "\(s.tier)")
+            XCTAssertLessThanOrEqual(s.edgeLooks + s.edgeSamples, 28, "\(s.tier)")
+        }
+    }
+
+    func testTheWeakestLevelHasNoShaftsOfLight() {
+        let looks = QualityTier.allCases.map { QualitySettings($0).airLooks }
+        XCTAssertEqual(looks[0], 0)
+        XCTAssertEqual(looks, looks.sorted())
+        XCTAssertGreaterThan(looks[1], 0)
+        // They are read at a quarter of the pixels, from the depth that the contact shade needs as well.
+        for tier in QualityTier.allCases { XCTAssertTrue(QualitySettings(tier).contactShade || QualitySettings(tier).airLooks == 0, "\(tier)") }
+    }
+
+    func testTheWeakestLevelKeepsNoPrints() {
+        let most = QualityTier.allCases.map { QualitySettings($0).footprints }
+        XCTAssertEqual(most[0], 0)
+        XCTAssertEqual(most, Array(Set(most)).sorted())
+        XCTAssertLessThanOrEqual(most.last!, PrintField.most)
+    }
+
+    func testTheWeakestLevelHasNoDustOfStepsAndNoMotes() {
+        for most in [QualityTier.allCases.map { QualitySettings($0).stepDust }, QualityTier.allCases.map { QualitySettings($0).motes }] {
+            XCTAssertEqual(most[0], 0)
+            XCTAssertEqual(most, Array(Set(most)).sorted())
+        }
+    }
+
+    func testTheWeakestLevelHasNoLightThroughThings() {
+        XCTAssertEqual(QualityTier.allCases.map { QualitySettings($0).lightThrough }, [false, true, true, true])
     }
 
     func testLowPowerIsOneLevelLessAtHalfThePace() {

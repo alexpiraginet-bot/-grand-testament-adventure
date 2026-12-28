@@ -46,6 +46,17 @@ public struct QualitySettings: Equatable, Sendable {
     public let mirrorScale: Double
     /// Shade between things that stand close to each other, from the depth of the picture.
     public let contactShade: Bool
+    /// For each pixel near him: looks for what casts the shadow, and samples of its edge, which widens with the way from there. Zero keeps one width
+    /// everywhere. Four neighbours share what they see, so the edge has four times as many.
+    public var edgeLooks, edgeSamples: Int
+    /// Looks for the sun in the dust of the air on the way to each place, at half the width and height of the picture. Zero shows no shafts of light.
+    public var airLooks: Int
+    /// Prints of feet in the sand and dust near the eye, at most.
+    public var footprints: Int
+    /// The sun behind a cloth, a leaf or a hand shows through.
+    public var lightThrough: Bool
+    /// Clouds of dust from the steps near the eye, and motes in the shafts of light, at most.
+    public var stepDust, motes: Int
     /// Drops in the air around the eye in a downpour.
     public let raindrops: Int
 
@@ -56,6 +67,13 @@ public struct QualitySettings: Equatable, Sendable {
         dryRange = [.essencial: 6.5, .alto: 10, .ultra: 12.5, .maximo: 18][tier]!
         mirrorScale = [.essencial: 0, .alto: 0.35, .ultra: 0.45, .maximo: 0.5][tier]!
         contactShade = tier > .essencial
+        edgeLooks = [.essencial: 0, .alto: 6, .ultra: 8, .maximo: 12][tier]!
+        edgeSamples = [.essencial: 0, .alto: 8, .ultra: 12, .maximo: 16][tier]!
+        airLooks = [.essencial: 0, .alto: 10, .ultra: 14, .maximo: 20][tier]!
+        footprints = [.essencial: 0, .alto: 96, .ultra: 160, .maximo: 240][tier]!
+        lightThrough = tier > .essencial
+        stepDust = [.essencial: 0, .alto: 30, .ultra: 48, .maximo: 64][tier]!
+        motes = [.essencial: 0, .alto: 300, .ultra: 500, .maximo: 900][tier]!
         raindrops = [.essencial: 1100, .alto: 2200, .ultra: 3400, .maximo: 5200][tier]!
         switch tier {
         case .essencial:
@@ -82,7 +100,7 @@ public struct QualityPace: Sendable {
     /// In the order of `ProcessInfo.ThermalState`.
     public enum Heat: Int, Sendable { case cool, warm, hot, critical }
     public var heat = Heat.cool, savesPower = false
-    /// The level that the player wants now. Textures, shadows and samples stay those of `loaded`.
+    /// The level that the player wants now. Textures, maps of shadows and MSAA stay those of `loaded`.
     public var chosen: QualityTier { didSet { if chosen != oldValue { (share, slow, steady, patience, tried) = (1, 0, 0, 20, 0) } } }
     private let loaded: QualitySettings
     /// Fraction of the width and height that the GPU can draw in time, and the least of it.
@@ -104,6 +122,13 @@ public struct QualityPace: Sendable {
         (s.tier, s.renderScale, s.maxPixels) = (now.tier, now.renderScale * part, now.maxPixels * part * part)
         s.framesPerSecond = heat == .critical || savesPower ? 30 : now.framesPerSecond
         s.detail = min(loaded.detail, now.detail)
+        // What each pixel costs gives way at once, and never goes beyond what was loaded.
+        (s.edgeLooks, s.edgeSamples) = (min(loaded.edgeLooks, now.edgeLooks), min(loaded.edgeSamples, now.edgeSamples))
+        s.airLooks = min(loaded.airLooks, now.airLooks)
+        s.footprints = min(loaded.footprints, now.footprints)
+        s.lightThrough = loaded.lightThrough && now.lightThrough
+        s.stepDust = min(loaded.stepDust, now.stepDust)
+        s.motes = min(loaded.motes, now.motes)
         return s
     }
 

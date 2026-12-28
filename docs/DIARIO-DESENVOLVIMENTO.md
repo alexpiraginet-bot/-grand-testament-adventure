@@ -3484,7 +3484,7 @@ Mac não foi reproduzida aqui. Nada disto foi visto ainda no Metal da Apple. Evi
 
 **"Presos perto do começo."** O Mac achou cinco lugares em que jogadores automáticos não saíam. As paredes os deixavam sair. Num canto a câmera fica do lado livre, e "para a frente" é sempre a parede; o
 detector girava a imagem por fora do jogo e só empurrava para a frente. Agora ele joga como gente: direcional para oito lados e dedo na câmera para doze. Num desses cantos, metade dos lados leva para fora em
-1 a 3 segundos. Com o detector novo: nenhum preso em 332 partidas de dois minutos, inclusive nos blocos do Mac. Num deles (-2,02, 44,51), o mais teimoso, saem 6 de 12 giros de dedo e 4 de 8 lados do direcional.
+1 a 3 segundos. Com o detector novo: nenhum preso em 332 partidas de dois minutos, inclusive nos blocos do Mac, nem em 720 de um minuto começadas a menos de cinco metros dos cinco lugares e de um sexto, (-1,07, 27,76). Num deles (-2,02, 44,51), o mais teimoso, saem 6 de 12 giros de dedo e 4 de 8 lados do direcional.
 
 **"Um quadro de 2,95 segundos."** Aparecia sem explicação desde a noite anterior. O relógio de parede do Linux deste PC pula: 155 segundos em menos de um minuto, medido contra um relógio que ninguém acerta. Os
 testes passaram a medir com esse outro. Pior quadro repetível da lógica: cerca de 100 ms, sempre o primeiro da partida.
@@ -3497,3 +3497,239 @@ houve caso real disso; é prevenção.
 **A `6b9ddd9` passou no Mac** (simulador do iPhone 17 Pro Max): Release sem erros, arquivo de testadores de 250 MB com os 80 privados, lago com três reaberturas, cinco gravações abertas, toques. Nos 48 lugares em
 que a câmera perdia Jesus, nenhum o perde; em 17.177 pontos sorteados, nenhum. A oliveira não cobriu a tela perto de (-3,35, 211,3) em quatro rumos, com ele parado; a corrida em que ela cobriu não foi repetida.
 Não vistos: o salto com dois dedos e sair do app no meio de uma visita.
+
+## 27/12/2026, 19h30 · iPhone em Swift: a borda da sombra abre com a distância (Claude, ramo `claude/ios-luz`)
+
+Das doze técnicas de imagem que Alex mandou adaptar, esta é a das sombras suaves. Toda sombra tinha a borda da mesma largura. Agora ela é nítida no pé e na base da parede, e macia sob toldo, varal, oliveira e palmeira.
+
+**Como ficou** (`nearLight` e `evened` em `Shaders.metal`, números em `QualitySettings`):
+
+- No mapa de perto, até 24 m do herói, cada ponto procura primeiro quem faz a sombra e mede a distância. A borda abre 2 cm por metro, até 25 cm do meio dela.
+- Depois lê a sombra em pontos espalhados num disco desse tamanho. O chão inclinado entra na conta, para a parede não sujar nem vazar luz.
+- Quatro pontos vizinhos da tela dividem o trabalho e juntam o que viram. Não sobra grão fixo na tela que pudesse nadar quando ele anda.
+- Fora dos 24 m, no reflexo da água e no nível essencial, tudo continua como era.
+
+| Nível | Leituras do mapa por ponto ao sol, antes | Agora (procura + borda) |
+| --- | --- | --- |
+| essencial | 4 | 4 |
+| alto | 9 | 6 + 8 = 14 |
+| ultra | 9 | 8 + 12 = 20 |
+| máximo | 16 | 12 + 16 = 28 |
+
+Nenhum passe novo e nenhuma textura nova. No calor e em Pouca Energia, valem as contas do nível de baixo.
+
+**Como verifiquei:**
+
+- Folha antes e depois em sete pares, mesmo lugar, hora e quadro: rua do mercado às 9 h e perto do pôr do sol, mureta, árvore, sala com a porta aberta e praça da praia. Fica fora do Git: `gta-ramos/luz/folhas/sombras.jpg`. O claro médio da rua às 9 h foi de 83,3 para 82,9 em 255.
+- Dezesseis quadros seguidos com a câmera parada e ele passando, no nível alto: o tremor nas bordas não aumentou. Na área do toldo, o 1% pior foi de 6,5 para 4,3 em 255; na borda mais marcada, de 8,7 para 5,5.
+- Seis quadros seguidos com a câmera do jogo, sob a oliveira, vistos lado a lado: sem grão.
+- Também vistos: sol a 7 graus, pátio do Templo e nado no lago.
+- Um teste novo prende os números por nível, e outro mudou para cobrar a economia no calor. O novo falhou quando dei leituras ao essencial.
+- Tipos do app conferidos no Linux, só com os avisos antigos.
+
+**Tentativas rejeitadas:**
+
+- Borda de 3 cm por metro, até 32 cm: a sombra dos postes finos sumia do chão.
+- 1,2 cm por metro, até 16 cm: quase igual a antes numa tela de celular.
+- Juntar os vizinhos com as funções de quadra da placa: daria no mesmo, com mais risco em aparelho e simulador. Ficaram as derivadas.
+
+**Limites:**
+
+- Tempo de placa: **sem medição**. Só a prévia neste PC rodou; nenhum iPhone e nenhum Xcode viu este código.
+- A prévia não tem MSAA de verdade. Precisei ensinar a ela a derivada de uma derivada. No essencial, com isso, as paredes mudaram 0,1 em 255 em média, sem diferença que eu veja. Acredito que seja da prévia, e não provei.
+- A borda é muito mais larga que a do sol de verdade (perto de 1 cm por metro), para aparecer no celular.
+- As manchinhas de sol entre as folhas da oliveira ficaram menos recortadas.
+- O recorte em serra na lateral dos degraus das casas já existia e continua.
+
+Horas e tokens: **sem medição**.
+
+## 27/12/2026, 21h05 · iPhone em Swift: o sol aparece na poeira do ar (Claude, ramo `claude/ios-luz`)
+
+Segunda técnica da lista neste ramo, a luz volumétrica. O sol baixo agora mostra a poeira entre as casas, sob o toldo e a oliveira, e no quarto com a porta aberta. Ao meio-dia quase some. Com chuva, nuvem fechada ou lua não existe.
+
+**Como ficou** (`litAir` em `Shaders.metal`, `airLooks` em `QualitySettings`, `dust` em `DayLight`):
+
+- Do olho até cada ponto, por no máximo 38 m, o jogo pergunta várias vezes ao mapa de sombras se ali bate sol. A soma entra na imagem antes da curva de tons.
+- A conta roda no passe da sombra de contato, que já usa metade da largura e da altura. Dezesseis pontos vizinhos começam em distâncias diferentes, e o passe seguinte junta os dezesseis sem misturar o que está perto com o que está longe.
+- O ar é mais grosso junto ao chão, desigual, e anda com o vento. Contra o sol ele brilha mais. Quanto mais poeira na frente, menos cada metro soma, para não virar farol.
+- Um raio inteiro ao sol conta pouco: isso já é a névoa que existia. O que aparece é a diferença entre sol e sombra.
+- Dentro do quarto o ar conta mais, em qualquer hora com sol.
+
+| Nível | Leituras do mapa por ponto da meia imagem | Por ponto da imagem |
+| --- | --- | --- |
+| essencial | 0 | 0 |
+| alto | 10 | 2,5 |
+| ultra | 14 | 3,5 |
+| máximo | 20 | 5 |
+
+Cada leitura leva junto um cálculo de ruído. Nenhum passe novo. As duas imagens de meia resolução passaram de 4 para 8 bytes por ponto: pela conta, até 3,2 MB a mais no alto, 4,6 no ultra e 6 no máximo. No calor e em Pouca Energia valem os números do nível de baixo.
+
+**Como verifiquei:**
+
+- Folha com dez pares, mesmo lugar, hora e quadro, fora do Git: `gta-ramos/luz/folhas/luz-na-poeira.jpg`. Outra, `as-duas-tecnicas.jpg`, vai da versão sem mexer até o fim das duas técnicas.
+- Contra os quadros `look-f`, `g` e `h` do filme de Alex, medidos do mesmo jeito: lá os 5% mais escuros ficam entre 24 e 28 em 255, e o contraste entre 40 e 48. Na rua às 17h18 fomos de 11 para 24, e de 50 para 47. São cenas diferentes, então isso é só um rumo.
+- Igual à versão anterior, ponto a ponto, no essencial e à noite. Na chuva, diferença máxima de 1 em 255.
+- Dezesseis quadros seguidos no nível alto. Com a câmera parada, a luz nova treme 0,01 em 255 no quarto e 0,23 na rua com gente passando. Com a câmera do jogo andando, o tremor da imagem inteira não aumentou. Recortes ampliados: sem grão, sem halo em volta de gente e postes.
+- O caminho do simulador rodou numa cópia da prévia fora do repositório. A imagem saiu igual, menos em pontos soltos nas beiradas. A prévia não sabia gravar profundidade por ponto; ensinei só à cópia.
+- Dois testes novos e um ampliado. Quebrei as regras de propósito e os três falharam. Depois, a bateria inteira: 666 passaram, nenhum falhou.
+- `previa.sh orcamento`: os catorze lugares cabem, sem mexer em limite.
+
+**Tentativas rejeitadas:**
+
+- A primeira versão somava todo o ar ao sol: um véu cinza na rua às 9 h e um clarão de farol contra o sol.
+- Engrossar o ar também sob a varanda: parecia fumaça.
+- Força total com o sol no horizonte: às 18h30 a vila ficava dentro de uma névoa vermelha. Agora a poeira cede quando o sol está quase deitado.
+- Sem cuidado fora do mapa de sombras: com a câmera a 273 m dele, aparecia luz falsa. Agora ali não há poeira, e a imagem é a de antes.
+
+**Limites:**
+
+- Tempo de placa: **sem medição**. Nenhum iPhone e nenhum Xcode viu este código. O MetalFX não roda na prévia; só conferi os tipos.
+- Na maior parte da rua o efeito se lê como ar quente e empoeirado. Raios separados aparecem sob a oliveira e no quarto, e são discretos.
+- Olhando contra o sol às 17h12, a parede da direita ainda perde contraste. No campo das palmeiras os 5% mais escuros foram a 36, mais claros que os do filme.
+- A luz não atravessa folha nem pano: ou passa ou não passa, como no mapa de sombras. Sombra de nuvem quebrada não corta a poeira.
+- Os quadros seguidos foram feitos antes dos dois últimos ajustes, o do horizonte e o de fora do mapa. Conferi que nenhum dos dois muda a imagem no lugar do toldo; nos outros não repeti.
+
+Horas e tokens: **sem medição**.
+
+## 27/12/2026, 23h20 · iPhone em Swift: as pegadas afundam no chão (Claude, ramo `claude/ios-luz`)
+
+Terceira técnica da lista neste ramo. O pé dele agora deixa marca na areia, na poeira da rua e na beira molhada do lago, no lugar e no momento em que a sola apoia de verdade. Os passantes, os discípulos, as pessoas das cenas e o burro montado também deixam, perto da câmera.
+
+**Como ficou** (`Footprints` e `Steps` em GTACore, `troddenAt` em `Shaders.metal`, `footprints` em `QualitySettings`):
+
+- O andar gravado já sabe quando cada sola está plantada. Na hora em que ela desce, fica uma marca do pé esquerdo ou do direito, com o rumo do pé. Quem está parado não deixa nada.
+- A marca é um relevo: fundo chato, parede, e uma borda baixa de areia empurrada. A sombra da parede cai para dentro. São 14 mm na rua, 18 mm na areia seca e 12 mm na areia úmida.
+- Na poeira o fundo escurece 21%. Na areia úmida, até 46%, e bem junto da água ele brilha.
+- Some com o tempo: 170 s na praia, 75 s na poeira. A lâmina da onda e a chuva apagam antes. Nenhuma some de um golpe.
+- Só terra nua guarda marca. Telhado, cais, degrau, quarto e sala não guardam. Pedra, calçamento e seixo cortam a marca no próprio desenho do chão.
+- O casco do burro montado deixa uma marca redonda.
+
+| Nível | Marcas ao mesmo tempo |
+| --- | --- |
+| essencial | 0 |
+| alto | 96 |
+| ultra | 160 |
+| máximo | 240 |
+
+Custo: nenhum passe novo e nenhuma textura nova. O chão lê uma tabela de 48 por 48 quadrados de meio metro, e no máximo quatro marcas por ponto, só onde há marca. A tabela ocupa 17 KB por quadro. No calor e em Pouca Energia valem os números do nível de baixo.
+
+**Como verifiquei:**
+
+- Folha com cinco pares, mesmo lugar, hora e quadro, fora do Git: `gta-ramos/luz/folhas/pegadas.jpg`.
+- No essencial, duas imagens iguais às de antes, ponto a ponto.
+- Dezesseis quadros seguidos no nível alto, na praia e na rua. As marcas ficam presas ao chão enquanto a câmera anda. O tremor da imagem inteira foi de 8,09 para 8,22 na praia e de 9,92 para 9,97 na rua (de 255). Quase todo ele é a própria câmera andando.
+- Oito testes novos de pegadas, um novo de nível e o do calor ampliado. Quebrei as regras de propósito e sete deles falharam. Com as regras de volta, todos passaram.
+- O teste do jogo inteiro anda na rua, sobe num telhado e entra num quarto. Ele mostrou que na rua a sola fica até 6 cm fora do mapa do terreno; a primeira tolerância, de 4,5 cm, perdia passos.
+
+**Tentativas rejeitadas:**
+
+- Marca de 5,5 mm e 13% mais escura na rua: não se via.
+- Parede larga, de 2,2 cm, na areia: parecia um sulco, não uma sola.
+- Contorno muito irregular: o calcanhar saía em bloco. Ficou com pouco mais da metade daquilo.
+- Apagar as marcas mais velhas pela conta de quantas havia: elas sumiam cedo. Agora só começam a ceder depois de 55% do limite.
+
+**Limites:**
+
+- Tempo de placa: **sem medição**. Nenhum iPhone e nenhum Xcode viu este código.
+- A câmera do jogo corta o chão logo atrás dele. Andando para a frente, quem joga quase não vê as próprias pegadas: elas aparecem quando ele volta, vira ou para, e nas marcas dos outros.
+- Na sombra da rua às 9 h a marca é discreta. Ao sol baixo e na areia ela é clara.
+- Galinhas e burros soltos não deixam marca. A marca não muda a silhueta do chão, só a luz.
+- Na beira molhada, a espuma acaba numa linha reta e dura sobre a areia. Já era assim antes; não mexi.
+
+Horas e tokens: **sem medição**.
+
+## 28/12/2026, 02h20 · iPhone em Swift: poeira nos passos e ciscos no feixe de sol (Claude, ramo `claude/ios-luz`)
+
+Quarta técnica da lista neste ramo, as partículas. Cada passo em terra batida e seca levanta um pouco de pó. Quando ele corre ou para de repente, levanta mais. E no feixe de sol, na rua ou no quarto, agora flutuam ciscos.
+
+**Como ficou** (`StepDust.swift`, `Steps.swift`, `puffVertex` e `moteVertex` em `Shaders.metal`):
+
+- O pó nasce onde a sola apoia, no mesmo instante da pegada. Andando é uma nuvem pequena. Correndo são três, jogadas para trás e para os lados. Parando de uma corrida são cinco, jogadas para a frente.
+- Vale também para quem anda perto da câmera, para o burro montado, casco por casco, e para os burros soltos, a cada meio metro.
+- Só terra seca e nua dá pó. Molhado, mato, telhado, píer e piso de casa não dão. O mapa do solo decide.
+- A nuvem é rasgada por ruído, cresce, sobe pouco, anda com o vento e some sem salto. Perto do chão ela se desfaz aos poucos, sem linha de corte.
+- Os ciscos só aparecem onde bate sol e o ar ao lado está na sombra. Numa praça aberta não aparece nenhum. No quarto brilham mais.
+
+| Nível | Nuvens, no máximo | Ciscos em volta da câmera |
+| --- | --- | --- |
+| essencial | 0 | 0 |
+| alto | 30 | 300 |
+| ultra | 48 | 500 |
+| máximo | 64 | 900 |
+
+Custo: nenhum passe e nenhuma textura. A nuvem calcula três ruídos por ponto coberto e nenhuma leitura de sombra por ponto; o sol é lido nos vértices, três vezes por vértice da nuvem e até quatro por vértice do cisco. São 2 KB por quadro. No calor e em Pouca Energia valem os números do nível de baixo.
+
+**Como verifiquei:**
+
+- Folha com oito pares, mesmo lugar, hora e quadro, fora do Git: `gta-ramos/luz/folhas/poeira.jpg`.
+- No essencial, duas imagens iguais às de antes, ponto a ponto. Na chuva nenhuma nuvem subiu.
+- Dezesseis quadros seguidos no nível alto, com a câmera parada. No recorte do chão com as nuvens, o tremor foi de 0,532 para 0,535 em 255. No quarto e sob o toldo não mudou até a segunda casa.
+- Sete testes novos da poeira, um novo de nível, e os do calor e das pegadas ampliados. Quebrei seis regras de propósito e sete testes falharam. Com as regras de volta, todos passaram.
+- A conferência de tipos do app só mostra os dois avisos antigos.
+
+**Tentativas rejeitadas:**
+
+- Nuvens largas desde o começo: parecia neblina, e a sombra dos postes virava listra no ar.
+- Nuvens densas na corrida: pareciam algodão, com um corte reto na beira do quadrado. Agora são mais finas e chegam a zero antes da beira.
+- Andando, a primeira medida era tão fina que não se via.
+- Ciscos grandes e poucos: pareciam neve. Agora são muitos e pequenos.
+
+**Limites:**
+
+- Tempo de placa: **sem medição**. Nenhum iPhone e nenhum Xcode viu este código.
+- As carroças do jogo ficam paradas, então não levantam pó. Galinhas também não, nem a queda de um pulo.
+- A nuvem se desfaz no chão, mas não em volta de um móvel ou de uma perna: ali ela é cortada pela forma do objeto.
+- Os ciscos são pontos de um a dois pixels. Numa tela pequena, na rua, são discretos.
+- Na praia, no lugar fotografado, a corrida não levantou pó nem na areia entre as pedras.
+- O pátio do Templo tem outro desenho de cena e ficou sem poeira de passos.
+
+Horas e tokens: **sem medição**.
+
+## 28/12/2026, 04h05 · iPhone em Swift: a luz atravessa pano, folha e dedo (Claude, ramo `claude/ios-luz`)
+
+Quinta técnica da lista neste ramo, o espalhamento da luz. Com o sol por trás, o toldo acende na cor dele, e a sombra das folhas aparece no pano. O mesmo vale para a vela do barco, o pano no varal, a ponta da toalha da banca, a oliveira, a palmeira e o junco. Os dedos dele ganham uma beira quente.
+
+**O que já existia:** a luz fraca dentro da túnica dele, um brilho pequeno nas folhas da vila e a luz atravessando o capim e as plantas da campina. Toldo e vela não tinham nada: por baixo eram pano escuro.
+
+**Como ficou** (`sunThrough` e `fleshGlow` em `Shaders.metal`, `isThin` em `Scenery.swift`, `lightThrough` em `QualitySettings`):
+
+- `isThin` diz quais peças são pano fino com ar dos dois lados. O material não serve para isso, porque o mesmo pano cobre a cama e enche o saco. Rede, saco, cama e mesa ficaram de fora.
+- O pano pergunta ao mapa de sombras pelo lado do sol. Por isso a sombra de uma folha ou de um poste cai certo no toldo visto por baixo.
+- A cor que atravessa é mais funda que a do pano iluminado de frente, e cresce quando se olha contra o sol. Na folha ela puxa para o amarelo.
+- Na mão, o mapa de sombras diz quanto de carne a luz atravessou. Em 6 mm perde metade. Um braço não acende; a ponta do dedo sim.
+
+| Nível | Luz através |
+| --- | --- |
+| essencial | não |
+| alto, ultra e máximo | sim |
+
+Custo: nenhum passe e nenhuma textura. O pano fino visto do lado da sombra passa a ler o mapa de sombras como qualquer lugar ao sol; antes ali não lia. A pele dele no lado da sombra faz quatro leituras. A folha não lê nada a mais. No calor e em Pouca Energia vale o nível de baixo.
+
+**Como verifiquei:**
+
+- Folha com nove pares, mesmo lugar, hora e quadro, fora do Git: `gta-ramos/luz/folhas/luz-atraves.jpg`.
+- O lado da sombra continuou escuro. Na rua às 17h18, os 5% mais escuros foram de 22,9 para 22,6 em 255, e o contraste de 48,1 para 49,3.
+- No essencial, duas imagens iguais às de antes, ponto a ponto.
+- Dezesseis quadros seguidos no nível alto, câmera parada. O tremor foi de 0,502 para 0,507 em 255 na praia com as velas, de 0,343 para 0,356 embaixo da oliveira e de 0,232 para 0,229 sob o toldo.
+- Dois testes novos e o do calor ampliado. Quebrei as três regras de propósito e os três falharam. Com as regras de volta, a bateria inteira: 685 passaram, nenhum falhou.
+- A conferência de tipos do app só mostra os dois avisos antigos.
+- `previa.sh orcamento`: os catorze lugares cabem, sem mexer em limite. Vale para as pegadas, a poeira e a luz através juntas.
+- O caminho do simulador rodou numa cópia da prévia fora do repositório, já apagada: rua com poeira, toldo, quarto e praia com pegadas. Tudo aparece. A diferença média para o caminho normal foi de 0,25 a 0,76 em 255.
+
+**Tentativas rejeitadas:**
+
+- Orelha, pescoço e mão de quem passa: acendiam também a touca, o cabelo e a barba. A sombra dessas pessoas no mapa é mais simples que o corpo, então a espessura medida não vale. Tirei.
+- A primeira cor de pele aceitava o linho da túnica dele, que ficou com riscas laranja. A faixa agora é mais estreita.
+- Dedos inteiros laranja: a luz atravessava 9 mm. Baixei para 6 mm e três quartos da força.
+
+**Limites:**
+
+- Tempo de placa: **sem medição**. Nenhum iPhone e nenhum Xcode viu este código.
+- A orelha dele fica embaixo do cabelo, e a orelha de quem passa não acende. O pedido falava em orelhas: isso não está feito.
+- A roupa de quem passa também não deixa a luz atravessar.
+- O pátio do Templo não usa isso.
+- O pano aceso não joga luz colorida no chão nem em quem está embaixo.
+- Às 9 h quase não muda: o sol está alto e a câmera olha com ele.
+- No quarto fotografado não há pano contra o sol, então ali só mudou a beira da mão.
+
+Horas e tokens: **sem medição**.

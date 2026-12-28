@@ -91,13 +91,15 @@ struct TempleFrame {
         living.write(state.hero, [], [], frame: screen.index)
         drawShadows(commands, buffer, u, state.pieces.runs)
         drawScene(commands, buffer, u, targets, state.pieces.runs)
-        screen.finish(commands, targets, lens: u.lens, film: Float4(0.45, 0, 0, 0), in: view)
+        screen.finish(commands, targets, lens: u.lens, film: Float4(0.45, 0, 0, 0), air: (buffer, shadowMap, TempleLight.sun * (FrameUniforms.dustiness * DayLight.dust(sunAt: TempleLight.toSun.y))), in: view)
     }
 
     private func uniforms(_ s: TempleFrame, aspect: Float) -> FrameUniforms {
         let settings = assets.settings, light = assets.light, sun = TempleLight.sun
         var u = FrameUniforms(s.camera, aspect: aspect, hero: s.place, toSun: TempleLight.toSun, shadowMap: settings.shadowMapSize, time: s.time, detail: 1)
         u.sunColor = Float4(sun.x, sun.y, sun.z, Float(settings.shadowSamples).squareRoot())
+        u.edge = FrameUniforms.edge(screen.settings)
+        u.dust = Float4(Float(screen.settings.airLooks), 1, 0, Float(s.place.y))
         u.skyLight = Float4(light.sky.x, light.sky.y, light.sky.z, 0)
         u.groundLight = Float4(light.ground.x, light.ground.y, light.ground.z, 0)
         // The haze of the hills, far beyond the walls.
