@@ -68,7 +68,7 @@ struct MissionBanner: View {
                 }
                 .font(.system(.footnote, design: .monospaced).weight(.bold)).foregroundStyle(Theme.playGold).outlined()
             }
-            if !hud.hint.isEmpty { Text(hud.hint).font(.footnote.weight(.medium)).outlined() }
+            if !hud.hint.isEmpty { Text(hud.hint).font(.footnote.weight(.medium)).outlined().fixedSize(horizontal: false, vertical: true) }
             if !hud.mark.isEmpty {
                 HStack(spacing: 6) {
                     Image(systemName: "mappin").accessibilityHidden(true)

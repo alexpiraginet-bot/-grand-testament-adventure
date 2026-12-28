@@ -71,7 +71,7 @@ struct HUDView: View {
 
     /// The largest letters that fit. What fits in none of them shrinks, and the line that says where it is written keeps its size.
     @ViewBuilder private func speech(_ hud: HUDState, _ layout: PanelLayout) -> some View {
-        // Upright and with the largest letters it may grow up to the task at the top, and leaves that its place.
+        // Upright and with the largest letters it may grow up to the task at the top, which is never smaller than its words.
         let isLarge = wished > .xxLarge && !layout.isWide
         if let line = hud.line {
             ViewThatFits(in: .vertical) {
@@ -84,7 +84,6 @@ struct HUDView: View {
                 Verse(line: line, letters: .callout)
                 Verse(line: line, letters: .footnote)
             }
-            .frame(maxHeight: isLarge ? speechRoom(layout) : nil, alignment: .bottom)
         } else if let said = hud.talk {
             ViewThatFits(in: .vertical) {
                 if isLarge {
@@ -95,11 +94,8 @@ struct HUDView: View {
                 Caption("\(said.speaker): \(said.text)", source: "Narrativa do jogo")
                 Caption("\(said.speaker): \(said.text)", source: "Narrativa do jogo", letters: .footnote)
             }
-            .frame(maxHeight: isLarge ? speechRoom(layout) : nil, alignment: .bottom)
         }
     }
-    /// What is left between the task at the top and the map.
-    private func speechRoom(_ layout: PanelLayout) -> Double { max(120, layout.height - layout.captionFoot(isChoosing: model.isChoosingGesture) - 2 * PanelLayout.margin - 200) }
 
     /// Above the stick, or at the top when the phone lies on its side.
     @ViewBuilder private func map(_ hud: HUDState, _ layout: PanelLayout) -> some View {
