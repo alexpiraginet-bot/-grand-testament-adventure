@@ -3881,3 +3881,16 @@ horário, e os seis gestos em ossos. Só rodam quando pedidos (`MUNDO=PASTA`, `G
 - **Limite:** nada disso foi importado no Unreal.
 
 Horas e tokens: **sem medição**.
+
+## 28/12/2026, 07h30 · iPhone em Swift: a `5d18535` passa no Mac (Claude, ramo `claude/ios-nativo-swift-250a68`)
+
+Resultado que a sessão do Mac mandou, tudo em simulador:
+
+- Release e TestFlight sem assinatura: 0 erros, 0 avisos, 80 arquivos privados, 250 MB.
+- Leque aberto durante a oração e o ensino, em pé e deitado, letra normal e gigante: a linha "Bíblia Livre · referência" aparece inteira. O aviso de gesto recusado e a legenda cabem juntos.
+- Toques, jogador aleatório (99 gestos), abertura, lago com três reaberturas e cinco jogos salvos: sem queda.
+- Tempo de quadro no simulador, num MacBook Air M5: 60 quadros por segundo, placa em 0,5 ms, parado na rua. **Não é medida de iPhone.**
+
+**Não refeito nesta versão:** 30 minutos de memória, as 48 fotos de câmera (nenhum defeito na `b6f3773`) e as varreduras. **Fica:** "× 0" cortado na letra gigante, e letras do jogo que crescem pouco nela.
+
+Nada foi assinado nem enviado à Apple.
