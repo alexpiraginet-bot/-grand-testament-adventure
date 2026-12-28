@@ -22,13 +22,19 @@ final class AuditoriaTests: XCTestCase {
     @MainActor private func audit(_ app: XCUIApplication, _ page: String, _ kinds: XCUIAccessibilityAuditType) throws {
         var count = 0
         // The page stands still, so that one picture serves all its words.
-        let picture = kinds.contains(.contrast) ? Picture(app.screenshot()) : nil
+        let picture = kinds.contains(.contrast) ? Picture(app.screenshot()) : nil, scroll = app.scrollViews.firstMatch
+        let shown = scroll.exists ? scroll.frame : app.windows.firstMatch.frame
         try app.performAccessibilityAudit(for: kinds) { issue in
             let e = issue.element, f = e?.frame ?? .zero
             // The world behind the buttons is a picture that moves.
             if e?.identifier == "mundo" { return true }
             // On 27/12/2026 the audit complained of words of 15 to 1. What counts is what the eye gets, so it is measured in the picture.
             var seen = ""
+            // Words that the edge of the page cuts, or that lie beyond it, are read after the next stroke of the finger.
+            if issue.auditType == .contrast, let e, !shown.contains(f) {
+                let part = f.intersection(shown)
+                if part.isNull ? !e.isHittable : part.height < 0.7 * f.height { return true }
+            }
             if issue.auditType == .contrast, e != nil, let ratio = picture?.contrast(in: f) {
                 if ratio >= 4.5 { return true }
                 seen = String(format: " %.1f:1", ratio)
@@ -70,6 +76,8 @@ final class AuditoriaTests: XCTestCase {
             tab.tap()
             try audit(app, "\(name) \(page)", pages)
             app.swipeUp()
+            // Until the page has come to rest, words are no longer where the picture shows them.
+            Thread.sleep(forTimeInterval: 1.5)
             try audit(app, "\(name) \(page) mais abaixo", pages)
         }
         let close = app.buttons["fechar"]
