@@ -3986,3 +3986,39 @@ jogo, no ramo `claude/blueprint-unreal` (`d44f1e7`, `6a7dcd3`, `6926fd0`), com o
 - Conferi no GitHub a página de entrada (18 imagens) e a planta geral (4): nenhuma quebrada, e o diagrama aparece.
 - Ficou de fora o anexo com a lista de mudanças de cada arquivo, que só serve à sessão que constrói no Unreal.
 - Comecei um repositório novo por engano. Alex corrigiu: já existe o do jogo.
+
+## 28/12/2026, 11h40 · iPhone em Swift: a próxima versão passa por revisão, e o cabelo novo espera (Claude, ramo `claude/ios-missoes`)
+
+Alex pediu: "Prepara a última atualização para a outra sessão no Mac enviar" e "Joga o que falta no drive e passe para ela".
+
+**O que muda desde a `1303234`, que está no TestFlight:**
+
+- O quadril não cai mais quando o pé pousa (entrada das 10h20).
+- As palavras da passagem e as falas crescem com o tamanho de texto do iPhone, com o aparelho em pé. A dica da missão não é mais cortada com reticências.
+- Na bolsa, a quantidade de cada coisa fica numa linha própria.
+- O jogador dos testes contorna a nado um barco atravessado no caminho, e dois testes se afastam onde faltam os modelos privados.
+
+**Revisão antes de enviar.** Dois revisores automáticos (agentes do Claude, nenhuma pessoa) leram a diferença inteira, e outros dois tentaram derrubar cada achado.
+Seis achados: um caiu, cinco ficaram de pé. Três valem para esta versão e foram consertados:
+
+- **As letras grandes saíam menores.** Eu tinha reservado 200 pontos fixos para a tarefa. Num iPhone de 375 × 647, pela conta do revisor, 56 dos 105 versículos das
+  missões ficariam menores do que na `1303234`, justo para quem pede letra maior. Agora a tarefa guarda só a altura que o texto dela precisa. Nenhuma tela foi vista.
+- **Uma fala curta tomava o lugar da dica**, que terminava em reticências com espaço vazio embaixo. É o mesmo conserto, e a dica agora mantém a altura dela.
+- **Quem era posto em outro lugar a partir de uma ladeira afundava** até meio segundo no chão, num caso raro. O passo que não foi andado não conta mais.
+
+Os outros dois são do cabelo novo e foram consertados no ramo dele, `claude/ios-envio`.
+
+**O cabelo em mechas ficou de fora.** Ele chegou a ser juntado, compilado e fotografado neste PC. De lado e por trás é melhor que o de hoje. De frente e de perto, forma
+um segundo degrau atrás da franja, com uma fenda preta na risca e pontas pretas no alto. O conserto fica para a mesma leva da túnica, que tem um remendo rasgado no peito.
+O remendo **continua nesta versão**: aparece de frente e de perto.
+
+**O que só a junção mostrou:** o desenho do cabelo pedia o sol do jeito antigo e não compilaria no Mac. A conferência do sombreado neste PC acusou o erro, e ele foi
+consertado antes de qualquer publicação. E um teste contava canela à mostra porque não desenhava o cabelo, que é a tampa da cabeça para quem olha de cima.
+
+**No Drive:** os três corpos com o cabelo em mechas foram para a pasta privada da conta Bentô, sem link público. A sessão do Mac baixou e conferiu as somas. Esta versão
+**não** usa esses arquivos; ficam guardados, e a leva da túnica trará outros.
+
+**Testes:** antes dos dois consertos, 879 passaram e 1 falhou, a cintura do corpo da oficina (1,1302 contra 1,13), que já falhava na `b6f3773`. O resultado depois
+deles está na entrada seguinte.
+
+**Não conferido:** iPhone, e as letras grandes numa tela. Horas e tokens: **sem medição**.
