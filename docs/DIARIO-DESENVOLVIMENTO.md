@@ -3209,3 +3209,55 @@ reprovou. O chão voltou ao que era.
 - O cesto que uma busca viu a 1.084 m de altura não se repetiu.
 
 Horas e tokens: **sem medição**.
+
+## 28/12/2026, 01h40 · iPhone em Swift: o cabelo de Jesus deixa de ser corda (Claude, ramo `claude/ios-roupa`)
+
+**O que Alex e a revisão viam:** de costas, como o jogador o vê, o cabelo parecia cordas grossas penduradas. No filme de referência ele é uma massa só, solta, com ondas macias e pontas finas.
+
+**O que mudou:**
+
+- Os rolos inteiros saíram. No lugar há 212 cartelas de dois a cinco centímetros de largura, em três camadas sobre uma touca escura, e 46 fios soltos no contorno. Os fios estão no desenho, e entre eles se vê através.
+- O alto da cabeça quase não ondula, e as ondas começam abaixo das orelhas, como no filme. As pontas viram um pouco para o lado.
+- O contorno do alto, visto por trás, é um arco. Antes era chato.
+- O cabelo tem um sombreado próprio (`hairFragment`): o brilho corre atravessado aos fios, fraco, e não ao longo de cada rolo.
+- O balanço é o mesmo de antes: cinco correntes de duas juntas presas à cabeça.
+- O arquivo do corpo diz onde o cabelo começa (`extras.hair`). Um corpo sem esse número continua sendo desenhado como antes; os quatro discípulos e o povo não mudam.
+
+**O rosto não mudou.** Todos os triângulos fora do cabelo foram comparados um a um com os de antes, nos três tamanhos: mesmo lugar, mesma normal, mesmos pesos, mesma cor e mesmo relevo. Saíram só 17 triângulos do cabelo velho na risca (1 no tamanho médio), que ficariam por baixo das cartelas.
+
+**Custo:**
+
+| | antes | agora |
+|---|---|---|
+| triângulos perto (4096) | 64.369 | 64.932 |
+| triângulos médio | 18.994 | 16.849 |
+| arquivo 4096 | 6,58 MB | 7,79 MB |
+| vezes que um ponto da cabeça recebe luz, visto de costas | 3,9 | 2,5 |
+| vezes que um ponto é tocado, com os que só leem uma imagem e param | 3,9 | 14,1 |
+
+A última linha é o preço de ver através. As contas de pontos são de um programa neste PC, com a cabeça a 170 pontos de largura. Nada disto foi medido em um iPhone.
+
+**Tentativas rejeitadas, cada uma vista em filme ao lado da referência:**
+
+- 1ª: preto demais, com uma faixa clara no alto ao correr com sol de lado e pontos brilhantes nas beiras. Os pontos vinham da cor do linho, ao lado do cabelo na mesma imagem.
+- 3ª: o alto da cabeça baixo demais. A testa esculpida ficava de fora como uma tiara.
+- 5ª: fios menos juntos dentro da cartela. As ondas sumiram e o cabelo virou palha, com as pontas em franja de vassoura.
+- 6ª: ondas boas, mas o alto subiu demais. De lado parecia um chapéu.
+- Ficou a 7ª, com o alto da 4ª, um pouco mais arredondado, e as ondas da 6ª.
+
+**O que ainda não está bom:**
+
+- As curvas do filme são maiores e têm luz macia na beira. As nossas são mais miúdas e mais secas.
+- As pontas na nuca ainda são espetadas quando se olha de perto contra a túnica clara.
+- Bem no alto resta um trecho curto quase reto, e de perto a parte lisa do alto mostra listras.
+- De lado, a mecha esculpida da testa é mais escura que o cabelo novo e tem brilhos dourados. Já era assim; ela não foi tocada porque faz parte do rosto aprovado.
+
+**Testes:** suíte inteira na árvore juntada: 794 passaram, 1 falhou.
+
+- Teste novo: o cabelo são os últimos triângulos dos três tamanhos, mora na faixa que o sombreador lê e só segue a cabeça e as mechas. Com os arquivos de antes ele falha; com os novos passa.
+- O que falhou é `testTheRobesOfTheWorkshopWalkWithoutABalloon`: a 1,1 m/s a túnica dá 1,1302 da volta das pernas, e o limite é 1,13. **Não vem do cabelo.** O código de antes desta etapa (4342a4f), com o corpo que estava registrado, dá o mesmo número. A falha estava escondida: na pasta da oficina havia ficado um corpo inacabado, e era ele que o teste lia. O limite não foi afrouxado e a túnica não foi mexida.
+- Custo do pano dele neste PC: 0,53 ms por quadro, como antes, contra 0,60 de limite.
+
+**Para a roupa costurada (`claude/ios-tecido`):** o arquivo dela troca a superfície inteira do corpo, com o cabelo dentro. Assim as cartelas sairiam como chapas cheias, e um décimo delas se perderia. O cabelo precisa ficar fora desse arquivo e continuar sendo desenhado do GLB. Sem ele, o corpo que o alfaiate obtém dos arquivos novos é o mesmo de antes nos três tamanhos, fora os rolos e os poucos triângulos da risca.
+
+Horas e tokens: **sem medição**.
