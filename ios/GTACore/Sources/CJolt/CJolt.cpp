@@ -38,7 +38,10 @@ constexpr float kMinBounceSpeed = 0.3f;
 constexpr float kHeroMaxDepth = 0.08f;
 // Speculative contacts are reported before the shapes meet.
 constexpr float kTouchGap = 0.004f;
+// A world of 4096 bodies has room for 5400 nodes, and each body that enters alone takes one or two.
+constexpr uint32_t kEntriesBeforeOrder = 1024;
 constexpr uint64 kIgnoreHero = uint64(1) << 32;
+constexpr uint64 kGround = uint64(1) << 33;
 
 constexpr BroadPhaseLayer kStill(0);
 constexpr BroadPhaseLayer kMoving(1);
@@ -95,6 +98,13 @@ public:
     std::vector<cj_touch> touches;
 
     ValidateResult OnContactValidate(const Body &a, const Body &b, RVec3Arg, const CollideShapeResult &result) override {
+        // Between a triangle of twelve metres and a thing of twenty centimetres that has just touched it the shortest way out comes out wrong now
+        // and then, in one throw of four hundred: downwards. The thing was pushed through the ground and fell for ever. Nothing leaves the ground
+        // that way; in the next step, a little deeper in it, the way is found.
+        // The axis is the way of the second body.
+        const float up = result.mPenetrationAxis.GetY();
+        if (a.GetUserData() & kGround) return up < 0 ? ValidateResult::RejectContact : ValidateResult::AcceptContact;
+        if (b.GetUserData() & kGround) return up > 0 ? ValidateResult::RejectContact : ValidateResult::AcceptContact;
         const Body *hero = a.GetObjectLayer() == CJ_HERO ? &a : b.GetObjectLayer() == CJ_HERO ? &b : nullptr;
         if (!hero) return ValidateResult::AcceptAllContactsForThisBodyPair;
         const Body &object = hero == &a ? b : a;
@@ -145,7 +155,19 @@ struct cj_world {
     BodyInterface &bodies() { return system.GetBodyInterfaceNoLock(); }
     const BodyInterface &bodies() const { return system.GetBodyInterfaceNoLock(); }
 
+    /// Bodies that came in since the tree was in order, and the steps since the last of them. The tree gives the room of its old nodes back
+    /// only in a step, and where nothing is loose there is none: whoever walked on for long enough closed the game, because the engine aborts
+    /// when it has no node left.
+    uint32_t entered = 0, steps = 0;
+    void enter() {
+        steps = 0;
+        if (++entered < kEntriesBeforeOrder) return;
+        entered = 0;
+        system.OptimizeBroadPhase();
+    }
+
     cj_body add(const BodyCreationSettings &settings) {
+        enter();
         const BodyID id = bodies().CreateAndAddBody(settings, EActivation::DontActivate);
         return id.IsInvalid() ? CJ_NO_BODY : id.GetIndexAndSequenceNumber();
     }
@@ -192,6 +214,7 @@ void cj_world_destroy(cj_world *w) {
 
 bool cj_world_step(cj_world *w, float dt) {
     w->listener.touches.clear();
+    if (++w->steps > 3) w->entered = 0;
     return w->system.Update(dt, 1, &w->scratch, &w->jobs) == EPhysicsUpdateError::None;
 }
 
@@ -245,6 +268,7 @@ cj_body cj_add_ground(cj_world *w, const cj_vec3 *vertices, uint32_t vertex_coun
     BodyCreationSettings s(shape.Get(), point(origin), Quat::sIdentity(), EMotionType::Static, CJ_SOLID);
     s.mFriction = friction;
     s.mRestitution = restitution;
+    s.mUserData = kGround;
     return w->add(s);
 }
 
@@ -345,7 +369,7 @@ void cj_loosen(cj_world *w, cj_body body) {
 void cj_set_enabled(cj_world *w, cj_body body, bool enabled) {
     const BodyID id(body);
     if (w->bodies().IsAdded(id) == enabled) return;
-    if (enabled) w->bodies().AddBody(id, EActivation::DontActivate);
+    if (enabled) w->enter(), w->bodies().AddBody(id, EActivation::DontActivate);
     else w->bodies().RemoveBody(id);
 }
 

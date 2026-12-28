@@ -23,7 +23,7 @@ final class LoavesOnTheGrass: EpisodeScene {
     private func note(_ name: String, _ n: Int) { play.set(name, rounds(name).union([n]).sorted().map(String.init).joined(separator: ",")) }
     private var seated: Set<Int> { rounds("sentados") }
     private var served: Set<Int> { rounds("servidos") }
-    private var gathered: Int { Int(play.fact("cestos") ?? "0") ?? 0 }
+    private var gathered: Int { min(Self.baskets, max(0, Int(play.fact("cestos") ?? "") ?? 0)) }
 
     private func round(_ n: Int) -> Gathering? { play.group("grupo-\(n)") }
     private func place(_ n: Int) -> Vec2 { play.place("roda-\(n)") ?? Vec2(0, 0) }

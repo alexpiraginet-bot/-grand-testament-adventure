@@ -36,7 +36,7 @@ final class SowerOnTheShore: EpisodeScene {
     private var way = 0.0, sitting = 0.0, isLeaving = false, looked = 0.0
     private var sowing: Sowing?, seed = ThrownSeed(), dice = SeededRandom(77), sparrows: Sparrows?
     private var isScattered = false, company: Gathering?
-    private var told: Int { Int(play.fact("partes") ?? "") ?? 0 }
+    private var told: Int { min(Self.parts.count, max(0, Int(play.fact("partes") ?? "") ?? 0)) }
     private var seen: [String] { (play.fact("terras") ?? "").split(separator: " ").map(String.init) }
     private var hasSeed: Bool { play.fact("punhado") == "sim" }
     private var sower: StagedPerson? { play["semeador"] }

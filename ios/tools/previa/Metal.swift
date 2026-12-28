@@ -317,7 +317,10 @@ public final class CGImage { let width, height: Int, pixels: Data; init(_ w: Int
 public func CGImageSourceCreateWithData(_ d: CFData, _ o: [String: Any]?) -> CGImageSource? { CGImageSource(d as Data) }
 public func CGImageSourceCreateImageAtIndex(_ s: CGImageSource, _ i: Int, _ o: [String: Any]?) -> CGImage? {
     let name = Preview.pictures + "/" + SHA256.hash(data: s.data).prefix(8).map { String(format: "%02x", $0) }.joined()
-    guard let file = try? Data(contentsOf: URL(fileURLWithPath: name + ".rgba")) else {
+    // A disk that others keep busy may refuse a file that is there. Only one that is not there has to be decoded.
+    var read = try? Data(contentsOf: URL(fileURLWithPath: name + ".rgba"))
+    for _ in 0..<5 where read == nil && FileManager.default.fileExists(atPath: name + ".rgba") { usleep(400_000); read = try? Data(contentsOf: URL(fileURLWithPath: name + ".rgba")) }
+    guard let file = read else {
         try? s.data.write(to: URL(fileURLWithPath: name + ".original"))
         Preview.missing += 1
         return CGImage(1, 1, Data([200, 0, 200, 255]))
