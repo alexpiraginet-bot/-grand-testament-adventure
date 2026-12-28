@@ -2571,7 +2571,7 @@ Custo: nenhum passe e nenhuma textura; vai junto no passe de tons. Ponto que nã
 
 - Tempo de placa: **sem medição**. Nenhum iPhone e nenhum Xcode viu este código. Com o MetalFX só os tipos foram conferidos.
 - Gente, animais e folhas não se borram pelo movimento próprio, só pelo da câmera.
-- O caminho do simulador foi rodado depois, com a versão final do ramo: ver a próxima entrada.
+- O caminho do simulador foi rodado depois, com a versão final do ramo: ver a entrada das 07h20.
 - Ampliando quatro vezes a virada mais rápida, ainda se veem listras finas na folha da palmeira.
 - No barco o efeito é discreto e aparece na esteira.
 - Quem passa muito perto dele também fica nítido, porque cai na mesma caixa.
@@ -2620,5 +2620,33 @@ Nos três quadros do filme esse número fica entre 23 e 27. Na rua fiquei um pou
 - Contra o sol, junto da oliveira, a parede da direita ainda perde contraste.
 - No quarto às 9 h quase nenhuma das técnicas novas aparece: no quadro fotografado o sol não entra.
 - A comparação com o filme é de tons, com enquadramentos diferentes. O gosto final é do Alex, na tela do telefone.
+
+Horas e tokens: **sem medição**.
+
+## 28/12/2026, 07h20 · iPhone em Swift: custo de cada técnica, folha e filme de antes e agora (Claude, ramo `claude/ios-luz`)
+
+Fechamento da lista de doze técnicas neste ramo. Nada mudou na imagem aqui: são as contas, as provas e o material para o Alex ver.
+
+- **Tabela de custo** na seção 6 de `ios/ARQUITETURA.md`: leituras por ponto, passes e memória, técnica por técnica e nível por nível. É contagem no código. Tempo de placa: **sem medição**.
+- **Folha** `gta-ramos/luz/folhas/antes-e-agora.jpg`: rua, praia, toldos e quarto, oito pares, fotos de 1080 de largura. O quarto entrou às 16h18 e às 15 h, porque às 9 h ele quase não muda.
+- **Filme** `gta-ramos/luz/folhas/corrida-na-feira-antes-e-agora.mp4`: dez segundos de corrida pela rua da feira, 17h18, lado a lado, no nível máximo, 24 quadros por segundo. É a prévia deste PC, não um iPhone.
+
+**Como verifiquei:**
+
+- Suíte inteira no Linux: 130 classes, 695 testes passaram, nenhum falhou.
+- Conferência de tipos do app: só os dois avisos antigos, nenhum erro.
+- `previa.sh orcamento`: os catorze lugares cabem, e nenhum limite foi aumentado.
+- Caminho do simulador, que grava a profundidade de outro jeito: rodei numa cópia temporária da prévia, já apagada. Corrida na rua e quarto ficaram iguais ao caminho normal, menos pontos soltos nas beiradas (diferença média de 0,9 e 0,7 em 255).
+
+**Tentativas rejeitadas:**
+
+- Primeira montagem do filme: os pretos saíram mais fechados do que nas imagens, porque a conversão perdia a faixa de cor. Refiz e comparei um quadro com a origem.
+- Primeira filmagem do "agora": parei no meio, porque a sombra dos postes mudou depois dela. O filme entregue é da versão final.
+
+**Limites:**
+
+- Nenhum iPhone, Xcode ou simulador da Apple rodou este ramo. A prévia não tem o MSAA nem o MetalFX de verdade. Para o MetalFX só os tipos foram conferidos.
+- Gente, bichos e folhas não se borram pelo próprio movimento, só pelo da câmera.
+- A câmera de abertura, que desce do céu, está em outro ramo. Não foi vista junto com a poeira nem com o borrão.
 
 Horas e tokens: **sem medição**.
