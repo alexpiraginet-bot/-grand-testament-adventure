@@ -202,6 +202,13 @@ final class RecordedGait {
         (fresh, brakes, pace) = (1, 0, speed > 1 ? speed : 0)
         take(over: shows, v)
     }
+    /// He comes down from a jump at a run, with that foot first, in `time` seconds. Until then his body flies, and nothing of the last step is left.
+    func comeDown(left: Bool, in time: Double, speed: Double) {
+        walk.comeDown(left: left, in: time, speed: speed, leg: fit.leg)
+        (fresh, brakes, pace) = (0, 0, speed)
+        run = isRunning ? 1 : 0
+        take(over: 0, speed)
+    }
     /// Whoever stood has nothing any more of what he did before.
     private func take(over shows: Double, _ speed: Double) {
         if shows > 0.02 { return hide(speed) }

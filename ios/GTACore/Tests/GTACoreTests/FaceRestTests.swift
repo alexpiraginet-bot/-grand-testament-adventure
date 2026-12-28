@@ -157,7 +157,8 @@ final class FaceRestTests: XCTestCase {
 
     /// A quarter of the skin of a face goes with the neck. Eyes that go with the head alone stood out of it like white balls when he bent over somebody or prayed.
     func testTheEyesStayInTheFaceWhenTheHeadTurns() throws {
-        XCTAssertNil(try model("jesus-medio").neckAtEyes, "its eyes are painted")
+        let painted = try model("jesus-medio")
+        XCTAssertNil(painted.neckAtEyes, "its eyes are painted")
         for file in ["jesus-4096", "jesus", "simao", "andre", "tiago", "joao"] {
             guard let data = try? Repo.data("ios/PrivateAssets/\(file).glb") else { throw XCTSkip("no private model here") }
             let m = try SkinnedModel(glb: data, walk: file == "simao" ? "simao-walk-r11" : "walk"), rig = m.makeRig(), bind = m.makeRig(), neck = try XCTUnwrap(m.neckAtEyes)
@@ -188,7 +189,9 @@ final class FaceRestTests: XCTestCase {
 
     func testTheBodiesGetTheirOwnFaces() throws {
         for (file, bearing, rest) in [("jesus-4096", Bearing.command, Face.Rest.calm), ("jesus", .command, .calm), ("jesus-medio", .command, Face.Rest.calm.painted), ("jesus", .recorded, .sculpted)] {
-            XCTAssertEqual(try XCTUnwrap(HeroBody(try model(file), bearing: bearing, ground: { _, _ in 0 })?.face).rest, rest, file)
+            // Outside of the assertion: there a skip for want of the private model would count as a failure.
+            let m = try model(file)
+            XCTAssertEqual(try XCTUnwrap(HeroBody(m, bearing: bearing, ground: { _, _ in 0 })?.face).rest, rest, file)
         }
         XCTAssertEqual(Face.Rest.calm.painted.lids, 0, "painted eyes are half closed already")
         for name in Disciple.Name.allCases {

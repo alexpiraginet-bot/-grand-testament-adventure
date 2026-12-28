@@ -71,6 +71,11 @@ public struct HeroMotion {
     public var oars: [Point3]?
     /// Height above what is below the feet.
     public var clearance: Double?
+    /// Seconds until the feet reach what is really below them.
+    func timeToGround(_ vy: Double) -> Double {
+        guard let h = clearance, h.isFinite, vy < 0 else { return .infinity }
+        return 2 * h / ((vy * vy + 2 * gravity * h).squareRoot() - vy)
+    }
     public var impact: Impact?
     public var vault: Vault?
     public var roof: Roof?
@@ -275,9 +280,7 @@ final class MotionPose {
         catchSide = lead
         let lands = s.impact != nil, down = lands ? 1.2 + 6.6 * power : 5
         let vy = isPlunging ? min(s.vy, -5 * smoothstep(-root.position.y, 0.015, 0.52)) : isDescending ? -down : s.vy
-        // Time left until the feet reach what is really below them.
-        var time = Double.infinity
-        if let h = s.clearance, h.isFinite, vy < 0 { time = 2 * h / ((vy * vy + 2 * s.gravity * h).squareRoot() - vy) }
+        let time = s.timeToGround(vy)
         let brace = lands ? 1 : (1 - smoothstep(depth, 0.3, 0.61)) * (1 - smoothstep(time, 0.009, 0.148))
         let rise = vy * vy / (2 * s.gravity)
         let low = s.clearance == nil && !lands ? 1 : 1 - smoothstep((s.clearance ?? 0) + rise, 0.23, 0.55)
@@ -344,6 +347,9 @@ final class MotionPose {
         body.mid.pitch(-tilt, yaw: -turn * 0.5)
         body.chest.pitch(-tilt + 3, yaw: -turn)
     }
+
+    /// The leg that is ahead while he flies comes down first.
+    var landsWithLeft: Bool { (lead == 0 ? leadingLeg() : lead) == body.left.sign }
 
     func soleClearance() -> Double {
         var gap = Double.infinity

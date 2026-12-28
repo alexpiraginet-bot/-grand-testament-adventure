@@ -315,6 +315,8 @@ final class FootPlacement {
     func rate(_ speed: Double, load: Double) -> Double { cadence(speed, grade: grade, load: load) }
 
     /// The foot that is farther back, or has less to do, takes the first step.
+    /// Whoever flew has no place on the ground any more from which a foot would come.
+    func leaveGround() { hasStood = false }
     var leadsWithLeft: Bool { legs[0].pose.z + 6 * legs[0].pose.lift >= legs[1].pose.z + 6 * legs[1].pose.lift }
     /// The foot that is in the air when somebody who stands sets off, and how far it is on its way. It goes on from there.
     var stepping: (isLeft: Bool, done: Double)? { legs.first { $0.step < 1 }.map { ($0.isLeft, $0.step) } }
@@ -750,7 +752,11 @@ final class FootPlacement {
         isActive = true
         rig.root.refresh()
         let isWalking = speed > 0.06 || settles, before = (origin, angle)
+        let flew = !bears
         bears = gait != nil && boarding == nil && !isCarried
+        // A foot that was down a moment before he touched the ground stood on nothing: it finds its place now.
+        let touches = bears && flew
+        if touches { for leg in legs { leg.isLocked = false } }
         origin = rig.root.world.position
         yaw = rig.root.world.turn
         right = yaw.turning(.right)
@@ -792,7 +798,7 @@ final class FootPlacement {
                 let floor = leg.floor, stood = leg.isStance && leg.isLocked
                 aim(leg, boarding, tread, facing: Rotation3(yaw: leg.spotTurn))
                 // The foot that alone carries him stays on the edge it stands on. When the ankle goes over it the ground below is a whole step lower.
-                if bears, isWalking, stood, leg.isStance, floor - leg.floor > 0.03, !legs[1 - i].isStance {
+                if bears, !touches, isWalking, stood, leg.isStance, floor - leg.floor > 0.03, !legs[1 - i].isStance {
                     leg.goal.y += floor - leg.floor
                     leg.floor = floor
                 }

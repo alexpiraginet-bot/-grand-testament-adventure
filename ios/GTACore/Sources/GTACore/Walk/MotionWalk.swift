@@ -168,6 +168,37 @@ struct MotionWalk: Sendable {
         if let best = search(query, next, below: .infinity) { jump(to: best.index, best.isMirrored, next) }
     }
 
+    /// Whoever comes down at a run has both feet in the air, and that one touches the ground in `time` seconds: a moment of the recorded run between two steps.
+    mutating func comeDown(left: Bool, in time: Double, speed: Double, leg: Double) {
+        choice = choice < choices.count && steady(choice) ? choice : 0
+        (pace, change, push, look, rhythm, walked) = (speed, 0, 0, 0.3, 0, 0)
+        (aim, rest) = (nil, 0)
+        let v = speed / (leg / WalkPose.leg).squareRoot(), next = suited(v), first = left ? 0 : 1
+        var best = Double.infinity, found: (index: Int, isMirrored: Bool)?
+        for p in library.takes[choices[next].take].pieces {
+            let q = library.pieces[p]
+            for i in (q.start + 1) / 2..<max((q.start + 1) / 2, (q.start + q.count) / 2 - 30) {
+                let f = i * MotionLibrary.hop, way = library.way(f)
+                for isMirrored in [false, true] {
+                    let b = library.beat(f, mirrored: isMirrored)
+                    guard !b.isDown(first), b.strike[first] < b.strike[1 - first] || b.isDown(1 - first) else { continue }
+                    // He comes down with his whole weight: a foot that hardly touches does not carry him.
+                    let then = f + Int(b.strike[first] * MotionLibrary.rate) + 1, stays = library.beat(min(then, q.start + q.count - 1), mirrored: isMirrored).lift[first]
+                    let off = b.strike[first] - time, cost = 12 * abs(off) + 10 * max(0, 0.15 - stays) + abs(way.speed - speed / leg) + 0.5 * abs(way.bend) + 0.25 * Double(penalty(i, isMirrored)) + 0.1 * Double(chance(i))
+                    if cost < best { best = cost; found = (i, isMirrored) }
+                }
+            }
+        }
+        guard let found else { return begin(left: left, done: 0, speed: speed, leg: leg) }
+        jump(to: found.index, found.isMirrored, next)
+        let b = library.beat(Int(frame), mirrored: isMirrored)
+        // The other one left the ground when he jumped, whatever the recorded foot does.
+        for k in 0..<2 { feet[k] = Foot(isDown: false, done: clamp(1 - (b.isDown(k) ? 0.6 * b.stride : b.strike[k]) / (0.65 * b.stride), 0.05, 0.95)) }
+        phase = (left ? 1 : 0.5) - clamp(b.strike[first] / b.stride, 0.0001, 0.49)
+        reach = clamp(speed / leg / max(0.3, library.way(Int(frame)).speed), 0.4, 1.3)
+        rate = clamp(b.strike[first] / max(0.02, time), 0.75, 1.3)
+    }
+
     /// From standing as somebody was recorded who stood: his weight goes over to the other leg before the first foot leaves the ground.
     private mutating func setOff(left: Bool, speed: Double) -> Bool {
         guard let c = choices.firstIndex(where: { $0.kind == .setoff }) else { return false }
