@@ -1,0 +1,237 @@
+[
+ {
+  "Name": "morador_0",
+  "Id": 0,
+  "Rotulo": "Padeira",
+  "Figura": "forneira",
+  "bSemTingir": true,
+  "Cor": 0,
+  "bIdoso": false,
+  "bMulher": true,
+  "Altura": 1.5509,
+  "Corpulencia": 0.9458,
+  "Maneira": "cheerful",
+  "Motivo": "vendor",
+  "Oficio": 1,
+  "Passo": 1.0753,
+  "MaisDepressa": 2.4,
+  "Banca": 0,
+  "ConversaCom": -1,
+  "ViajaCom": -1,
+  "bPier": false,
+  "bVolta": false,
+  "Ferramenta": "None",
+  "Carga": "None",
+  "Local": {
+   "X": -383.59,
+   "Y": 4004.54,
+   "Z": 733.83
+  },
+  "Rumo": 263.079,
+  "bOlha": true,
+  "OlhaPara": {
+   "X": -599.11,
+   "Y": 4030.7,
+   "Z": 733.83
+  },
+  "Rota": [
+   {
+    "X": -383.59,
+    "Y": 4004.54,
+    "Z": 0
+   }
+  ],
+  "NaRua": [
+   6.2,
+   18.2
+  ]
+ },
+ {
+  "Name": "morador_1",
+  "Id": 1,
+  "Rotulo": "Oleiro",
+  "Figura": "mestre",
+  "bSemTingir": true,
+  "Cor": 4,
+  "bIdoso": true,
+  "bMulher": false,
+  "Altura": 1.8122,
+  "Corpulencia": 0.9622,
+  "Maneira": "old",
+  "Motivo": "vendor",
+  "Oficio": 7,
+  "Passo": 0.7278,
+  "MaisDepressa": 0.75,
+  "Banca": 2,
+  "ConversaCom": -1,
+  "ViajaCom": -1,
+  "bPier": false,
+  "bVolta": false,
+  "Ferramenta": "None",
+  "Carga": "None",
+  "Local": {
+   "X": -9275.05,
+   "Y": 2612.66,
+   "Z": 662.21
+  },
+  "Rumo": -2.005,
+  "bOlha": true,
+  "OlhaPara": {
+   "X": -9282.64,
+   "Y": 2395.7,
+   "Z": 662.21
+  },
+  "Rota": [
+   {
+    "X": -9275.05,
+    "Y": 2612.66,
+    "Z": 0
+   }
+  ],
+  "NaRua": [
+   6.4,
+   18.5
+  ]
+ },
+ {
+  "Name": "morador_2",
+  "Id": 2,
+  "Rotulo": "Pescador",
+  "Figura": "estivador",
+  "bSemTingir": true,
+  "Cor": 3,
+  "bIdoso": false,
+  "bMulher": false,
+  "Altura": 1.6676,
+  "Corpulencia": 1.0899,
+  "Maneira": "quiet",
+  "Motivo": "vendor",
+  "Oficio": 2,
+  "Passo": 1.1186,
+  "MaisDepressa": 2.4,
+  "Banca": 3,
+  "ConversaCom": -1,
+  "ViajaCom": -1,
+  "bPier": false,
+  "bVolta": false,
+  "Ferramenta": "None",
+  "Carga": "None",
+  "Local": {
+   "X": -8778.43,
+   "Y": 2386.28,
+   "Z": 669.31
+  },
+  "Rumo": -47.005,
+  "bOlha": true,
+  "OlhaPara": {
+   "X": -8937.22,
+   "Y": 2238.24,
+   "Z": 669.31
+  },
+  "Rota": [
+   {
+    "X": -8778.43,
+    "Y": 2386.28,
+    "Z": 0
+   }
+  ],
+  "NaRua": [
+   6.2,
+   18.3
+  ]
+ },
+ {
+  "Name": "morador_3",
+  "Id": 3,
+  "Rotulo": "Mercador",
+  "Figura": "cordoeiro",
+  "bSemTingir": false,
+  "Cor": 0,
+  "bIdoso": false,
+  "bMulher": false,
+  "Altura": 1.6644,
+  "Corpulencia": 1.0449,
+  "Maneira": "broad",
+  "Motivo": "vendor",
+  "Oficio": 6,
+  "Passo": 1.0825,
+  "MaisDepressa": 2.4,
+  "Banca": 4,
+  "ConversaCom": -1,
+  "ViajaCom": -1,
+  "bPier": false,
+  "bVolta": false,
+  "Ferramenta": "None",
+  "Carga": "None",
+  "Local": {
+   "X": -8587.34,
+   "Y": 1875.05,
+   "Z": 699.09
+  },
+  "Rumo": -92.006,
+  "bOlha": true,
+  "OlhaPara": {
+   "X": -8804.3,
+   "Y": 1882.64,
+   "Z": 699.09
+  },
+  "Rota": [
+   {
+    "X": -8587.34,
+    "Y": 1875.05,
+    "Z": 0
+   }
+  ],
+  "NaRua": [
+   6.5,
+   18.6
+  ]
+ },
+ {
+  "Name": "morador_4",
+  "Id": 4,
+  "Rotulo": "Padeira",
+  "Figura": "padeira",
+  "bSemTingir": false,
+  "Cor": 5,
+  "bIdoso": false,
+  "bMulher": true,
+  "Altura": 1.5641,
+  "Corpulencia": 0.9922,
+  "Maneira": "quiet",
+  "Motivo": "vendor",
+  "Oficio": 1,
+  "Passo": 0.9729,
+  "MaisDepressa": 2.4,
+  "Banca": 6,
+  "ConversaCom": -1,
+  "ViajaCom": -1,
+  "bPier": false,
+  "bVolta": false,
+  "Ferramenta": "None",
+  "Carga": "None",
+  "Local": {
+   "X": -9324.95,
+   "Y": 1187.34,
+   "Z": 745.13
+  },
+  "Rumo": -182.006,
+  "bOlha": true,
+  "OlhaPara": {
+   "X": -9317.36,
+   "Y": 1404.3,
+   "Z": 745.13
+  },
+  "Rota": [
+   {
+    "X": -9324.95,
+    "Y": 1187.34,
+    "Z": 0
+   }
+  ],
+  "NaRua": [
+   6.3,
+   18.4
+  ]
+ }
+]

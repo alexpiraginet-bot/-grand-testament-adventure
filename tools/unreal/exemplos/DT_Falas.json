@@ -1,0 +1,67 @@
+[
+ {
+  "Name": "mc-betsaida__inicio__abertura__0",
+  "Missao": "mc-betsaida",
+  "Passo": "None",
+  "Momento": "abertura",
+  "De": "None",
+  "Ordem": 0,
+  "Voz": "None",
+  "Texto": "Então veio a Betsaida.",
+  "bBiblia": true,
+  "Rotulo": "Bíblia Livre · Marcos 8:22",
+  "Versiculo": "Mark_8_22"
+ },
+ {
+  "Name": "mc-betsaida__chamado__falas__0",
+  "Missao": "mc-betsaida",
+  "Passo": "chamado",
+  "Momento": "falas",
+  "De": "None",
+  "Ordem": 0,
+  "Voz": "amigo",
+  "Texto": "Disseram que era o senhor, e eu desci correndo. Venha, é rua acima.",
+  "bBiblia": false,
+  "Rotulo": "Narrativa do jogo",
+  "Versiculo": "None"
+ },
+ {
+  "Name": "mc-betsaida__chamado__falas__1",
+  "Missao": "mc-betsaida",
+  "Passo": "chamado",
+  "Momento": "falas",
+  "De": "None",
+  "Ordem": 1,
+  "Voz": "amigo",
+  "Texto": "É o meu irmão. Ele já enxergou um dia. Foi perdendo a vista aos poucos, até não achar mais a porta de casa.",
+  "bBiblia": false,
+  "Rotulo": "Narrativa do jogo",
+  "Versiculo": "None"
+ },
+ {
+  "Name": "mc-betsaida__pedido__falas__0",
+  "Missao": "mc-betsaida",
+  "Passo": "pedido",
+  "Momento": "falas",
+  "De": "None",
+  "Ordem": 0,
+  "Voz": "None",
+  "Texto": "E trouxeram-lhe um cego, e rogaram-lhe que o tocasse.",
+  "bBiblia": true,
+  "Rotulo": "Bíblia Livre · Marcos 8:22",
+  "Versiculo": "Mark_8_22"
+ },
+ {
+  "Name": "mc-betsaida__pedido__falas__1",
+  "Missao": "mc-betsaida",
+  "Passo": "pedido",
+  "Momento": "falas",
+  "De": "None",
+  "Ordem": 1,
+  "Voz": "cego",
+  "Texto": "Todos se calaram de repente. Foi o senhor que chegou, não foi?",
+  "bBiblia": false,
+  "Rotulo": "Narrativa do jogo",
+  "Versiculo": "None"
+ }
+]

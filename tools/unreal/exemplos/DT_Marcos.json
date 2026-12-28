@@ -1,0 +1,47 @@
+[
+ {
+  "Name": "tabor",
+  "Titulo": "Monte Tabor",
+  "Local": {
+   "X": -1724800,
+   "Y": 2164000,
+   "Z": 0
+  }
+ },
+ {
+  "Name": "sepphoris",
+  "Titulo": "Séforis",
+  "Local": {
+   "X": -2757800,
+   "Y": 1419500,
+   "Z": 0
+  }
+ },
+ {
+  "Name": "more",
+  "Titulo": "Colina de Moré",
+  "Local": {
+   "X": -2009900,
+   "Y": 2941300,
+   "Z": 0
+  }
+ },
+ {
+  "Name": "hippos",
+  "Titulo": "Hipos",
+  "Local": {
+   "X": 791800,
+   "Y": 1138300,
+   "Z": 0
+  }
+ },
+ {
+  "Name": "jezreel",
+  "Titulo": "Vale de Jezreel",
+  "Local": {
+   "X": -2711100,
+   "Y": 2735900,
+   "Z": 0
+  }
+ }
+]

@@ -1,0 +1,115 @@
+[
+ {
+  "Name": "mc-betsaida__0",
+  "Missao": "mc-betsaida",
+  "Ordem": 0,
+  "Nome": "cego",
+  "Rotulo": "Homem que voltou a ver",
+  "Figura": [
+   "oleiro"
+  ],
+  "Cor": 6,
+  "Em": "campo",
+  "bTemRumo": true,
+  "Rumo": 170,
+  "Olha": "None",
+  "Fala": "Bom dia! Vi o senhor de longe, desde a curva do caminho. De longe!",
+  "bNoite": false,
+  "Altura": 0,
+  "bCajado": false,
+  "Bracos": "None",
+  "Postura": "",
+  "Lampada": "None"
+ },
+ {
+  "Name": "mc-betsaida__1",
+  "Missao": "mc-betsaida",
+  "Ordem": 1,
+  "Nome": "amigo",
+  "Rotulo": "Irmão dele",
+  "Figura": [
+   "pastor",
+   "viajante"
+  ],
+  "Cor": 1,
+  "Em": "campo-amigo",
+  "bTemRumo": false,
+  "Rumo": 0,
+  "Olha": "cego",
+  "Fala": "Ele me conta as cores das coisas o dia inteiro. Eu nunca tinha reparado em metade delas.",
+  "bNoite": false,
+  "Altura": 0,
+  "bCajado": false,
+  "Bracos": "None",
+  "Postura": "",
+  "Lampada": "None"
+ },
+ {
+  "Name": "mc-decapolis__0",
+  "Missao": "mc-decapolis",
+  "Ordem": 0,
+  "Nome": "homem",
+  "Rotulo": "Homem que voltou a ouvir",
+  "Figura": [
+   "cordoeiro"
+  ],
+  "Cor": 5,
+  "Em": "estrada",
+  "bTemRumo": true,
+  "Rumo": 60,
+  "Olha": "None",
+  "Fala": "Reconheci os seus passos antes de ver o senhor. Os seus passos! Eu nem sabia que passos tinham som.",
+  "bNoite": false,
+  "Altura": 0,
+  "bCajado": false,
+  "Bracos": "None",
+  "Postura": "",
+  "Lampada": "None"
+ },
+ {
+  "Name": "mc-decapolis__1",
+  "Missao": "mc-decapolis",
+  "Ordem": 1,
+  "Nome": "irmao",
+  "Rotulo": "Irmão dele",
+  "Figura": [
+   "mercador",
+   "viajante"
+  ],
+  "Cor": 2,
+  "Em": "estrada-irmao",
+  "bTemRumo": false,
+  "Rumo": 0,
+  "Olha": "homem",
+  "Fala": "Ele fala o dia inteiro. Eu deixo. Esperei anos por isso.",
+  "bNoite": false,
+  "Altura": 0,
+  "bCajado": false,
+  "Bracos": "None",
+  "Postura": "",
+  "Lampada": "None"
+ },
+ {
+  "Name": "mc-deserto__0",
+  "Missao": "mc-deserto",
+  "Ordem": 0,
+  "Nome": "vigia",
+  "Rotulo": "Vigia do campo",
+  "Figura": [
+   "pastor",
+   "anciao"
+  ],
+  "Cor": 6,
+  "Em": "vigia",
+  "bTemRumo": true,
+  "Rumo": 100,
+  "Olha": "ele",
+  "Fala": "Eu o vi subir quando ainda era noite, e vi os amigos correndo atrás dele. Agora, antes do sol, eu também paro um pouco e oro.",
+  "bNoite": true,
+  "Altura": 1.66,
+  "bCajado": true,
+  "Bracos": "None",
+  "Postura": "",
+  "Lampada": "None"
+ }
+]

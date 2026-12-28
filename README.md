@@ -51,6 +51,16 @@ Diário do processo e material para os Reels: [DIARIO-DESENVOLVIMENTO](docs/DIAR
 A distinção entre citações e narrativa autoral está em [NARRATIVA](docs/NARRATIVA.md).
 Comparação documental de motores, ainda sem benchmark de migração: [MOTORES-GRAFICOS](docs/MOTORES-GRAFICOS.md).
 
+## Planta para Unreal Engine
+
+[![Capa da planta: Jesus, de costas, em pé sobre um terraço, olha as casas de Cafarnaum, a rua com gente e os barcos no lago, no fim da tarde.](docs/unreal/imagens/capa.jpg)](docs/unreal/README.md)
+
+O jogo tem também uma versão para iPhone, em Swift, no ramo [`claude/ios-nativo-swift-250a68`](https://github.com/alexpiraginet-bot/-grand-testament-adventure/tree/claude/ios-nativo-swift-250a68/ios). Ela roda no simulador e ainda não rodou num iPhone físico.
+
+Essa versão tem uma planta para o Unreal Engine 5.9. A planta explica, peça por peça, o que construir, em que ordem e com que prova. Traz mapas, medidas, as dezoito missões e as ferramentas que passam os dados do jogo para tabelas. É um plano: nenhuma das onze etapas foi cumprida no Unreal ainda.
+
+**[Abrir a planta para Unreal Engine](docs/unreal/README.md)**
+
 ## Rodar
 
 Precisa de Node 24 (e Python 3 com numpy, scipy, opencv, scikit-image e Pillow só para refazer o mundo).

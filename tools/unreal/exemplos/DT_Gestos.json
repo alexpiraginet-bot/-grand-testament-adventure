@@ -1,0 +1,52 @@
+[
+ {
+  "Name": "orar",
+  "Botao": "Orar",
+  "Clipe": "heroi_orar.glb",
+  "Quadros": 419,
+  "Comeca": 0,
+  "Pleno": 1.267,
+  "Solta": 12.033,
+  "Fim": 12.933
+ },
+ {
+  "Name": "abencoar",
+  "Botao": "Abençoar",
+  "Clipe": "heroi_abencoar.glb",
+  "Quadros": 186,
+  "Comeca": 0.6,
+  "Pleno": 1.333,
+  "Solta": 4.267,
+  "Fim": 5.167
+ },
+ {
+  "Name": "sentar",
+  "Botao": "Sentar-se",
+  "Clipe": "heroi_sentar.glb",
+  "Quadros": 307,
+  "Comeca": 0,
+  "Pleno": 1.467,
+  "Solta": 8.033,
+  "Fim": 9.2
+ },
+ {
+  "Name": "ensinar",
+  "Botao": "Ensinar",
+  "Clipe": "heroi_ensinar.glb",
+  "Quadros": 1619,
+  "Comeca": 0.467,
+  "Pleno": 1.3,
+  "Solta": 45.033,
+  "Fim": 45.933
+ },
+ {
+  "Name": "repartir",
+  "Botao": "Repartir o pão",
+  "Clipe": "heroi_repartir.glb",
+  "Quadros": 822,
+  "Comeca": 0.6,
+  "Pleno": 1.433,
+  "Solta": 18.467,
+  "Fim": 19.367
+ }
+]

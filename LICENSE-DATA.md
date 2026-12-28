@@ -15,6 +15,10 @@ pontos das missões) sai sob a **Creative Commons Atribuição 4.0 Internacional
 | [Manifesto da Galileia](public/world/galilee-r17.json) e coordenadas de referência em [galilee-sites.ts](src/galilee-sites.ts) | Geocodificação por OpenBible.info, nomes da BLIVRE e projeção local do projeto | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) e CC BY 4.0 Brasil |
 | [Alturas](public/world/galilee-r17.bin), [hashes dos ladrilhos](data/galilee-tiles.sha256) e perfis de altura em [galilee-land-scenery.ts](src/galilee-land-scenery.ts) | AWS Terrain Tiles, Terrarium z13 e recorte central de Cafarnaum | [Atribuição das fontes de elevação](https://github.com/tilezen/joerd/blob/master/docs/attribution.md) |
 | [Estradas da Galileia](src/data/galilee-roads-r17.json) | Traçados do projeto calculados sobre o relevo e as referências geográficas acima | CC BY 4.0 para os traçados, com crédito às fontes do mapa |
+| Textos da [planta para Unreal Engine](docs/unreal/README.md) (`docs/unreal/**/*.md`) | Projeto; os versículos citados vêm da Bíblia Livre | CC BY 4.0; CC BY 4.0 Brasil (o texto bíblico) |
+| [Mapas da planta](docs/unreal/imagens/pranchas) (`mapa-*.png`) e [extratos que os desenham](tools/unreal/pranchas/dados) | Dados do jogo, lugares da OpenBible.info e relevo da AWS Terrain Tiles | CC BY 4.0 para o desenho, com os créditos dos lugares e do relevo |
+| [Pranchas técnicas e diagramas](docs/unreal/imagens/pranchas) (`tec-*.png`, `diagrama-*.png`) | Código e dados do jogo | CC BY 4.0 |
+| [Exemplos das 23 tabelas](tools/unreal/exemplos) (`DT_*.json`) | Dados do jogo; versículos da Bíblia Livre; coordenadas sobre as referências geográficas acima | CC BY 4.0; CC BY 4.0 Brasil (os versículos); créditos dos lugares e do relevo |
 
 Nos módulos TypeScript citados, estas condições abrangem os dados geográficos.
 O código que os processa segue a licença MIT. O [mapa regional](src/galilee-atlas.ts)
@@ -31,6 +35,12 @@ O aviso literal e a descrição da retirada dos colchetes estão em [ATTRIBUTION
 
 A licença das contribuições de dados da tabela se limita aos arquivos indicados. Para os
 recursos visuais, sonoros e tipográficos, consulte as fontes e os avisos de cada conjunto.
+
+### Fotografias da planta para Unreal Engine
+
+A [capa](docs/unreal/imagens/capa.jpg) e as [fotografias do jogo](docs/unreal/imagens/jogo) mostram personagens cujos
+modelos têm licença à parte e não estão neste repositório. As imagens ficam aqui para documentar o projeto. Este documento
+não concede licença sobre esses personagens nem sobre os seus modelos, mapas e animações.
 
 ### Fontes sob CC0 1.0
 
