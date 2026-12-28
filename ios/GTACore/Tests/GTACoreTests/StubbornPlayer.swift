@@ -104,14 +104,19 @@ extension MissionPlayer {
         for i in 0..<400 where !g.motion.swimming { input.jump = i % 20 == 5 && g.jumpLabel == "Nadar"; g.update(1.0 / 30, input, now: 1) }
         return g.motion.swimming
     }
-    /// Straight on in the water, and over the rail of a boat where he can.
+    /// Straight on in the water, and over the rail of a boat where he can. What lies across his way he swims around, left and right in turn and
+    /// farther each time: a boat of eight metres that he moored there himself is not passed in one second.
     func swim(to at: Vec2, seconds: Double) {
-        var before = g.hero.pos, turn = 0.0
+        var before = g.hero.pos
         for i in 0..<Int(seconds * 30) where g.ride?.isActive != true {
             var input = GameInput()
-            // Against the bow he does not get on. He swims around it to the side.
-            if i % 30 == 29 { (turn, before) = (distance(before, g.hero.pos) < 0.3 ? 1.4 : 0, g.hero.pos) }
-            g.yaw = heading(from: g.hero.pos, to: at) + turn
+            let left = distance(g.hero.pos, at)
+            if left < detour.nearest - 1 || left > detour.nearest + 40 { detour = (left, 0, 0, 0) }
+            if i % 30 == 29 {
+                if distance(before, g.hero.pos) < 0.3 { detour.tries += 1; (detour.turn, detour.until) = (detour.tries % 2 == 1 ? 1.4 : -1.4, g.time + min(12, 3 * Double(detour.tries)) - 2) }
+                before = g.hero.pos
+            }
+            g.yaw = heading(from: g.hero.pos, to: at) + (g.time < detour.until ? detour.turn : 0)
             (input.moveY, input.jump) = (1, i % 15 == 0 && (g.jumpLabel == "Subir" && distance(at, g.hero.pos) < 2.4 || g.jumpLabel == "Nadar"))
             g.update(1.0 / 30, input, now: 1)
         }

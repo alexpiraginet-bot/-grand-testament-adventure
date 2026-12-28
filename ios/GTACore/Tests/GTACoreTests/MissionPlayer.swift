@@ -23,6 +23,8 @@ final class MissionPlayer {
     private(set) var faults: [String] = []
     /// Called after each step of the game.
     var each: (() -> Void)?
+    /// The way around something that lies between him and where he swims to: the nearest he has come, how often he was held, and how he goes until when.
+    var detour = (nearest: Double.infinity, tries: 0, turn: 0.0, until: 0.0)
     private var clock = 0.0
 
     static let folder = Repo.root.appendingPathComponent("ios/Dados/missoes")
