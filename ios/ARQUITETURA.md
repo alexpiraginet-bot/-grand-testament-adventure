@@ -68,7 +68,11 @@ mapa de passagem da multidão. Não existe objeto só pintado.
 - O corpo é o de `CarePose` (`hold`) e o de `GroundSeatPose` (`seat`). Sentado, `ClothSheet.seated` solta as dobras da túnica: firme como na sela, ela ficava de pé sobre os joelhos.
   Enquanto ele está no chão, as canelas não são desenhadas, e sentado também os pés não (`SkinnedModel.count(seated:)`): o pano nunca cai igual duas vezes, e uma dobra que escorregasse os mostraria.
 - `Resident.heed` faz quem está perto parar e olhar; `StreetActivity.witnesses` limita quantos. Quem foi abençoado fica em `GestureMemory`, no registro das missões, e o cumprimenta por isso.
-- Fala de Jesus não existe aqui. O versículo sobre a oração (Mc 1:35 ou 6:46) vem de `Dados/missoes/textos`, e a resposta de quem foi abençoado leva o rótulo "Narrativa do jogo".
+- Ensinar, Repartir o pão e Chamar estão em `StreetGestures.swift`, e quem vem até ele é movido por `StreetCircle.swift`, não por `StreetMotion`: `crowd.guests` diz quem são.
+  Cada um passa por `asked`, `coming`, `staying`, `following` e `leaving`, e no fim está de novo no que fazia. `places` só devolve lugares com chão livre e olhar livre até ele.
+- `FreeGestures.view` pede à câmera uma volta para mostrar quem chegou, uma vez por gesto. Se o jogador mexer nela, o pedido cai.
+- O que cada gesto faz e os limites de cada um estão em `GESTOS.md`.
+- Fala inventada de Jesus não existe aqui. O que ele ensina vem de `Dados/missoes/textos/mc-semeador.json`. O versículo sobre a oração (Mc 1:35 ou 6:46) vem de `Dados/missoes/textos`, e a resposta de quem foi abençoado leva o rótulo "Narrativa do jogo".
 
 ## 4. Física
 

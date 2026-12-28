@@ -324,6 +324,33 @@ final class StreetGesturesTests: XCTestCase {
         return ahead > 0.6 && abs(side) < ahead * tan(c.fov * .pi / 360) * aspect
     }
 
+    /// He need not go and fetch whom he called.
+    func testWhoeverIsCalledFromAfarComesToHim() throws {
+        let (p, w) = try player(), g = p.g
+        var asked: Resident?
+        for _ in 0..<60 where asked == nil {
+            search: for r in w.crowd.near where w.circle.isFree(r, hour: g.people?.hour) && Manner.fitting(r).fastest > 1.5 && !Wardrobe.all[r.model].senior {
+                for k in 0..<8 {
+                    let a = Double(k) * .pi / 4, at = Vec2(r.pos.x + sin(a) * 5.5, r.pos.z - cos(a) * 5.5)
+                    guard g.canStand(at), !g.world.physics.blocked(at.x, at.z), g.world.physics.home(at: at) == nil,
+                          !w.crowd.near.contains(where: { $0 !== r && distance($0.pos, at) < 7 }) else { continue }
+                    g.put(at: at, heading: heading(from: at, to: r.pos))
+                    if g.gestures.refusal(.call) == nil { asked = r; break search }
+                }
+            }
+            if asked == nil { p.run(0.5) }
+        }
+        let r = try XCTUnwrap(asked)
+        p.run(4.2, gesture: .call)
+        XCTAssertEqual(w.circle[r.id]?.phase, .following, w.state)
+        p.run(9)
+        XCTAssertLessThan(distance(r.pos, p.g.hero.pos), 2.6, w.state)
+        let at = r.pos
+        p.run(2)
+        XCTAssertLessThan(distance(at, r.pos), 0.05, "and then he waits")
+        XCTAssertEqual(w.faults, [])
+    }
+
     func testAfterSomeStreetsHeTakesHisLeave() throws {
         let (p, w) = try player(), r = try inFront(p, w)
         p.run(4.2, gesture: .call)
