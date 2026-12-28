@@ -443,11 +443,7 @@ extension FreeGestures {
         guard act == .breakBread, loaf.fetch > 0 else { return nil }
         return (gatheringHold(.breakBread, game.hero, y: game.motion.y), loaf.left, loaf.right)
     }
-    /// The pieces of the others, each in his closed right hand.
-    var pieces: [Mat4] {
-        guard let people = game.people, !people.crowd.guests.isEmpty else { return [] }
-        return people.circle.guests.compactMap { g in g.bread > 0 ? people.fist(of: g.r.id).map { Self.piece(in: $0, g.bread) } : nil }
-    }
+    /// The piece of somebody else, in his closed right hand.
     /// `size`: 1 is half a loaf. It lies flat on the palm under the fingers, and most of it shows on the side of the thumb.
     static func piece(in fist: Mat4, _ size: Double) -> Mat4 {
         let s = Float(min(0.84, size.squareRoot()))

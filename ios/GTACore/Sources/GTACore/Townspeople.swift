@@ -34,6 +34,8 @@ public struct DrawnPerson: Sendable {
     public let root: Mat4
     public let basket: DrawnBasket?
     public var tool: DrawnTool?
+    /// From `LoafMesh` to the world, for the piece of bread in his right hand. It leaves the picture with him.
+    public var bread: Mat4?
     /// Below 1 while he comes into view from far away.
     public var fade: Float = 1
     /// What suffering has left on the body and the clothes of somebody of a scene.
@@ -182,7 +184,8 @@ public final class Townspeople {
         // The first merchant of the opening scene keeps the undyed cloth.
         let palette = costumes?[r.id]?.isNatural == true ? -1 : r.station?.id == 0 ? 0 : r.palette
         return DrawnPerson(id: r.id, figure: figure, palette: palette, position: Point3(r.pos, y: r.y),
-                           heading: r.heading, level: actor.level, root: actor.root, basket: basket, tool: tool)
+                           heading: r.heading, level: actor.level, root: actor.root, basket: basket, tool: tool,
+                           bread: r.piece > 0 && r.tool == nil && basket == nil ? FreeGestures.piece(in: actor.fist, r.piece) : nil)
     }
 }
 

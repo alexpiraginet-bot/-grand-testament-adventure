@@ -87,10 +87,10 @@ public struct LoafMesh: Sendable {
 
 extension GameSimulation {
     /// From `LoafMesh` to the world, for each half that he has in his hands. It comes out of the fold of his mantle with his right hand, and
-    /// both hold it. When he has broken it half of it is in each. The pieces of the others lie in their own hands.
+    /// both hold it. When he has broken it half of it is in each. The pieces of the others are drawn with them.
     public var breadInHands: [Mat4] {
-        if let loaf = gestures.loafInHands { return halves(loaf.hold, left: loaf.left, right: loaf.right) + gestures.pieces }
-        guard care.hasBread, let hold = care.pose(hero, y: motion.y), hold.gesture == .breakBread else { return gestures.pieces }
+        if let loaf = gestures.loafInHands { return halves(loaf.hold, left: loaf.left, right: loaf.right) }
+        guard care.hasBread, let hold = care.pose(hero, y: motion.y), hold.gesture == .breakBread else { return [] }
         return halves(hold)
     }
 

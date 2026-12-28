@@ -27,9 +27,10 @@ final class BreadInTheStreetTests: XCTestCase {
             let p = try player(at, h, after: 1), g = p.g, people = g.people!
             var seen = 0, far = 0.0, had: Set<Int> = []
             p.each = {
-                let hands = people.circle.guests.filter { $0.bread > 0 }.compactMap { a in people.fist(of: a.r.id).map { (a, $0) } }, pieces = g.gestures.pieces
-                XCTAssertEqual(pieces.count, hands.count)
-                for ((_, fist), piece) in zip(hands, pieces) {
+                let hands = people.circle.guests.filter { $0.bread > 0 }.compactMap { a in people.fist(of: a.r.id).map { (a.r.id, $0) } }
+                XCTAssertEqual(people.drawn.filter { $0.bread != nil }.count, hands.count)
+                for (id, fist) in hands {
+                    guard let piece = people.drawn.first(where: { $0.id == id })?.bread else { XCTFail("\(at): \(id) has none"); continue }
                     seen += 1
                     // The nearest edge of the bread, from the middle of the closed hand.
                     let grip = self.place(fist), points = [Float3(0, 0.01, 0), Float3(0.04, 0.01, 0), Float3(0.09, 0.01, 0), Float3(0, 0.01, 0.06), Float3(0, 0.01, -0.06)]
@@ -45,6 +46,21 @@ final class BreadInTheStreetTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(had.count, 2, "\(at)")
             for id in had { XCTAssertEqual(people.crowd.people[id].piece, 0, "\(at): \(id) keeps it in his hand for ever") }
         }
+    }
+
+    /// Whoever stands between the camera and him is taken out of the picture, and his bread with him: it used to hang there alone.
+    func testTheBreadOfSomebodyWhoIsNotSeenIsNotSeenEither() throws {
+        let p = try player(Vec2(-12, 325), .pi, after: 1), g = p.g, people = g.people!
+        p.run(0.2, gesture: .breakBread)
+        XCTAssertTrue(p.run(30) { people.circle.guests.contains { $0.bread > 0 } })
+        let a = try XCTUnwrap(people.circle.guests.first { $0.bread > 0 }), way = heading(from: a.r.pos, to: g.hero.pos)
+        let eye = Point3(x: a.r.pos.x - sin(way) * 0.7, y: a.r.y + 1.7, z: a.r.pos.z + cos(way) * 0.7)
+        let shown = people.drawn.clear(of: CameraPose(eye: eye, target: Point3(g.hero.pos, y: g.motion.y + 1.4), fov: 52), passes: true)
+        let own = try XCTUnwrap(shown.first { $0.id == a.r.id })
+        XCTAssertLessThan(own.fade, 0.4)
+        // The painter leaves out what is in the hands of whoever is hardly there, so the bread has to be his.
+        XCTAssertNotNil(own.bread)
+        XCTAssertLessThanOrEqual(g.breadInHands.count, 2, "only what he himself holds is drawn without a person")
     }
 
     /// He gives it out of his hand into another one.
