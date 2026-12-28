@@ -93,6 +93,15 @@ struct MotionWalk: Sendable {
     /// The body at this moment, and `ahead` seconds of the recording later.
     func sample(ahead: Double = 0, into pose: inout WalkPose) { library.sample(frame + ahead * MotionLibrary.rate, library.pieces[piece], mirrored: isMirrored, into: &pose) }
 
+    /// For a foot in the air: the seconds until it comes down, how far the hips go until then, and where the ankle is by then, in lengths of the leg.
+    func landing(_ k: Int) -> (time: Double, hips: SIMD3<Double>, ankle: SIMD3<Double>)? {
+        guard !feet[k].isDown else { return nil }
+        let p = library.pieces[piece], beat = library.beat(min(Int(frame), p.start + p.count - 1), mirrored: isMirrored)
+        let rest = beat.isDown(k) ? max(0, 0.07 - feet[k].late) : beat.strike[k], then = frame + rest * MotionLibrary.rate
+        func place(_ at: Double, _ j: Int) -> SIMD3<Double> { library.place(at, p, j, mirrored: isMirrored) }
+        return (rest / max(0.1, rate * (1 + 0.9 * haste)), place(then, 0) - place(frame, 0), place(then, k + 1))
+    }
+
     /// How a person of this size goes at that speed: strides per second. Fast walkers take longer steps and more of them, in the same measure.
     /// Runners take hardly more steps when they are faster: 146 a minute at 2.6 m/s and 185 at 5, as measured on the recorded ones.
     static func cadence(_ speed: Double, leg: Double, runs: Bool = false) -> Double {
