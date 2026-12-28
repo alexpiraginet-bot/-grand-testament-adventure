@@ -55,6 +55,26 @@ final class FaceRestTests: XCTestCase {
         }
     }
 
+    /// Seen from the front the shade of his nose lies on the inner whites, and straight eyes looked crossed and lowered.
+    func testLookingAtNobodyHisEyesRestOnTheHorizonAndWithSomebodyBothGoToHim() throws {
+        let (rig, bind, face) = try still(.calm), ahead = Triple(0, 0, 1)
+        /// Degrees that the eye of a side looks outwards and up, over the small steps that eyes always make.
+        func looks(_ s: String, _ side: Double, at gaze: Point3?) -> (out: Double, up: Double) {
+            var sum = Triple(0, 0, 0)
+            for i in 0..<1200 {
+                rig.root.refresh(); face.update(1 / 60, speech: 0, gaze: gaze); rig.root.refresh()
+                if i > 60 { sum = sum + (rig["face_eye_\(s)"]!.world.turn * bind["face_eye_\(s)"]!.world.turn.inverse).turning(ahead) }
+            }
+            return (atan2(sum.x * side, sum.z) * 180 / .pi, atan2(sum.y, hypot(sum.x, sum.z)) * 180 / .pi)
+        }
+        for (s, side) in [("L", 1.0), ("R", -1.0)] {
+            let far = looks(s, side, at: nil), near = looks(s, side, at: Point3(Triple(0, 1.68, 3)))
+            print("\(s): \(far.out) degrees outwards and \(far.up) up at rest, \(near.out) and \(near.up) with somebody")
+            XCTAssertGreaterThan(far.out, 1.5); XCTAssertLessThan(far.out, 5, "not wall-eyed"); XCTAssertGreaterThan(far.up, 1.5); XCTAssertLessThan(far.up, 5)
+            XCTAssertLessThan(abs(near.out), 1.5, "he looks at him with both eyes"); XCTAssertLessThan(abs(near.up), 1.5)
+        }
+    }
+
     func testABlinkClosesFullyFromTheRestAndNoFurtherThanBefore() throws {
         for (name, rest) in Self.faces {
             let (rig, bind, face) = try still(rest)

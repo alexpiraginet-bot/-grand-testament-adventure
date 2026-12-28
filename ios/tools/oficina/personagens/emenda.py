@@ -20,6 +20,10 @@ QUALITY = 98    # of the pictures, which are stored a second time here
 RIBS = .45      # of the depth of the old linen is left
 LOCKS = .078, .4        # the sculpted locks beside his face: farther out than this, metres from the middle, only so much of the way is left
 CALM = .30, .50         # of the relief of his skin is left on the forehead, and around the eyes and on the cheeks: a low sun made a frown and bruises of it
+FROWN = (0, 1.682, .100), .020, .008   # the two folds at the root of his nose: place, reach and how wide their form is evened, metres
+SINGLE = .5078, .5547   # rows of the picture with single hairs: at the edge of his hair they were loose black scratches
+ALONE = .012, 4, .105   # a lock is loose when so great a share of it has fewer than so many pieces of other locks within so many metres
+TIPS = 1.545, 9         # below this height, metres above his feet, tips with fewer pieces of others beside them are cut: they hung like drips
 IRIS = 2.1, 1.8, 1.45   # his irises, in linear light, times this: they were so dark that they ran together with the pupils
 DYE = (.60, .78, 1.35)    # the red of the mantle, in linear light, times this: old madder instead of fresh brick
 MANTLE = (.665, .836)   # its rows in the picture, and in them the columns of the linen girdle, which keeps its colour
@@ -57,8 +61,17 @@ def main(source, target):
         share[k] = 1 - linho.ease(e.min(), .015, NEAR); new[k] = unit(form * (1 - share[k]) + near * share[k])
     turned = np.degrees(np.arccos(np.clip((new * N[own]).sum(1), -1, 1))); store[own] = new * most if most == 1 else np.round(new * most)
     print(f'{target}: {len(own)} places of the shirt, turned by {turned.mean():.0f} degrees on average, {turned.max():.0f} at most')
-    # A corner that only one face has, and that hangs loose under the edge of the neck: it goes there. The far body never had the hole.
     foot = np.array([0, P[:, 1].min(), 0]); raw_place = lay(at['POSITION']); lifted = 0
+    # The folds of a frown: the light goes over them more softly, their form stays.
+    brow = P - foot; off = np.linalg.norm(brow - FROWN[0], axis=1); skin = np.flatnonzero((uv[:, 1] < .3) & (off < 2 * FROWN[1])); lies = np.flatnonzero((uv[:, 1] < .3) & (off < 3 * FROWN[1])); w = np.exp(-(np.linalg.norm(P[skin, None] - P[lies][None], axis=-1) / FROWN[2]) ** 2) * ((N[skin] @ N[lies].T) > .2)
+    much = (1 - linho.ease(off[skin], FROWN[1] * .8, FROWN[1] * 1.8))[:, None]; even = unit(N[skin] * (1 - much) + unit(w @ N[lies]) * much); bent = np.degrees(np.arccos(np.clip((even * N[skin]).sum(1), -1, 1))); store[skin] = even * most if most == 1 else np.round(even * most)
+    print(f'  {len(skin)} places at the root of his nose, light turned by up to {bent.max():.0f} degrees')
+    # Without the single hairs. They stand behind the first index of the hair, so its beginning stays where it was.
+    row = mid_of(uv, F)[:, 1]; lone = (row > SINGLE[0]) & (row < SINGLE[1]); loose = stray(P, F, np.flatnonzero((row > .3672) & (row < SINGLE[0]))); lone[loose] = True; print(f'  {len(loose)} faces of locks that hung alone')
+    if lone.any():
+        index = lay(part['indices']); index[:3 * (~lone).sum(), 0] = F[~lone].reshape(-1); g['accessors'][part['indices']]['count'] = int(3 * (~lone).sum()); F = F[~lone]; mid = mid[~lone]; first = first[~lone]; shirt = shirt[~lone]
+    print(f'  {int(lone.sum())} faces of single hairs taken out')
+    # A corner that only one face has, and that hangs loose under the edge of the neck: it goes there. The far body never had the hole.
     # The tips of the sculpted locks stood out of the new strands, black from behind and like little horns at the temples.
     high = P[:, 1] - P[:, 1].min(); tips = np.flatnonzero((uv[:, 1] < .3) & (high > 1.58) & (np.abs(P[:, 0]) > LOCKS[0])); P[tips, 0] = np.sign(P[tips, 0]) * (LOCKS[0] + (np.abs(P[tips, 0]) - LOCKS[0]) * LOCKS[1]); raw_place[tips] = P[tips] / scale
     print(f'  {len(tips)} places of the old locks lie closer')
@@ -74,6 +87,21 @@ def main(source, target):
     hem(P, N, F, uv, mid, lay(at['POSITION']), scale)
     balls = np.flatnonzero((W * np.isin(names, ['face_eye_L', 'face_eye_R'])[J]).sum(1)[F].min(1) > .9)
     paint(b, g, start, target, P, uv, F, first, shirt, trunk, balls)
+
+
+def stray(P, F, hair):
+    """Faces of the locks that hang apart from all others: dark strokes beside his face. Only near bodies have hair dense enough to tell."""
+    if len(hair) < 10000: return hair[:0]
+    up = np.arange(len(P))
+    while True:                                          # every lock is a grid of its own: its lowest index is its name
+        low = up[F[hair]].min(1); old = up.copy(); np.minimum.at(up, F[hair].reshape(-1), np.repeat(low, 3))
+        if (up == old).all(): break
+    lock = up[F[hair, 0]]; c = P[F[hair]].mean(1); beside = np.zeros(len(hair), int)
+    for k in range(0, len(hair), 400): beside[k:k + 400] = ((((c[k:k + 400, None] - c[None]) ** 2).sum(-1) < ALONE[0] ** 2) & (lock[k:k + 400, None] != lock[None])).sum(1)
+    few = beside < ALONE[1]; drips = (beside < TIPS[1]) & (c[:, 1] - P[:, 1].min() < TIPS[0])
+    names, at, many = np.unique(lock, return_inverse=True, return_counts=True); share = np.bincount(at, few) / many; print('  loose locks:', [(int(n), int(m), round(float(s), 2)) for n, m, s in zip(names, many, share) if s > .06])
+    print(f'  {int(drips.sum())} faces of tips below, in {len(np.unique(lock[drips]))} locks')
+    return hair[(share >= ALONE[2])[at] | drips]
 
 
 def hem(P, N, F, uv, mid, store, scale, size=700):

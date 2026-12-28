@@ -10,15 +10,18 @@ public final class Face {
         public var lids = 0.0, follow = 0.5
         /// Millimetres that the brows go up, degrees that their inner ends turn up, and millimetres that the corners of the mouth go up. The skin takes only a part of it.
         public var brows = 0.0, turn = 0.0, corners = 0.0
-        public init(lids: Double = 0, follow: Double = 0.5, brows: Double = 0, turn: Double = 0, corners: Double = 0) {
-            (self.lids, self.follow, self.brows, self.turn, self.corners) = (lids, follow, brows, turn, corners)
+        /// Degrees that each eye stands farther out and that both look higher while he looks at nothing near: towards the horizon. With the whites
+        /// bright outside and in the shade of the nose inside, straight eyes look crossed.
+        public var wide = 0.0, high = 0.0
+        public init(lids: Double = 0, follow: Double = 0.5, brows: Double = 0, turn: Double = 0, corners: Double = 0, wide: Double = 0, high: Double = 0) {
+            (self.lids, self.follow, self.brows, self.turn, self.corners, self.wide, self.high) = (lids, follow, brows, turn, corners, wide, high)
         }
         /// The same on a body for the distance, whose eyes are painted on the skin: they are half closed already, and lower lids make them squint.
         var painted: Rest { Rest(brows: brows, turn: turn, corners: corners) }
         /// As it was sculpted.
         public static let sculpted = Rest()
         /// Jesus: calm, kind and awake.
-        public static let calm = Rest(lids: 7, follow: 1, brows: 3.5, turn: 10, corners: 3)
+        public static let calm = Rest(lids: 7, follow: 1, brows: 3.5, turn: 10, corners: 3, wide: 3, high: 2)
     }
     private struct Part { let joint: Joint, position: Triple, turn: Rotation3, axis: Triple, ahead: Triple, up: Triple, side: Double }
     private let jaw: Part?, lids: [Part], brows: [Part], corners: [Part], eyes: [Part]
@@ -27,7 +30,7 @@ public final class Face {
     private let head: (joint: Joint, position: Triple, turn: Rotation3), neck: Double
     /// How far the skin around the eyes stays behind the head, as the head sees it.
     private var lag = Rotation3()
-    private var clock = 0.0, nextBlink: Double, blinks = 0, open = 0.0, lift = 0.0, spoken = 0.0, yaw = 0.0, pitch = 0.0
+    private var clock = 0.0, nextBlink: Double, blinks = 0, open = 0.0, lift = 0.0, spoken = 0.0, yaw = 0.0, pitch = 0.0, wide = 0.0
 
     /// Nil when the model has no face joints. `bind` is a rig of the same model that no clip has touched. `neck` is how much of the skin around the eyes goes with
     /// the neck (`SkinnedModel.neckAtEyes`).
@@ -98,7 +101,7 @@ public final class Face {
             // Where the ball would be if the head had not turned on the neck: the skin around it stays behind by a part of that way.
             let unmoved = head.joint.turn.inverse.turning(head.position + head.turn.turning(e.position) - head.joint.position)
             e.joint.position = e.position.mixed(with: unmoved, neck)
-            let turn = Rotation3(axis: e.up, yaw.radians) * Rotation3(axis: e.axis, -pitch.radians)
+            let turn = Rotation3(axis: e.up, (yaw + e.side * wide).radians) * Rotation3(axis: e.axis, -pitch.radians)
             e.joint.turn = (lag * turn * e.turn).normalized
         }
         for b in brows {
@@ -112,13 +115,14 @@ public final class Face {
     /// they never stand quite still.
     private func look(at gaze: Point3?, _ step: Double) {
         guard let eye = eyes.first, let head = eye.joint.parent else { return }
-        var left = 0.0, high = 0.0
+        var left = 0.0, high = rest.high, apart = rest.wide
         if let gaze, eyes.count == 2 {
             let middle = (eyes[0].joint.world.position + eyes[1].joint.world.position) * 0.5
             let way = lag.inverse.turning(head.world.turn.inverse.turning(Triple(gaze) - middle))
             let ahead = way.dot(eye.ahead), side = way.dot(eye.axis), up = way.dot(eye.up)
             // What is behind him he does not follow with his eyes.
             if way.length > 0.05, ahead > 0 {
+                apart = 0
                 left = min(24, max(-24, atan2(side, ahead) * 180 / .pi))
                 high = min(14, max(-14, atan2(up, (ahead * ahead + side * side).squareRoot()) * 180 / .pi))
             }
@@ -128,5 +132,6 @@ public final class Face {
         high += 0.7 * sin(beat * 78.233 + seed * 3)
         yaw.approach(left, 26, step)
         pitch.approach(high, 26, step)
+        wide.approach(apart, 26, step)
     }
 }

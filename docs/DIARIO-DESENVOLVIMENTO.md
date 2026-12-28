@@ -4585,3 +4585,28 @@ Horas e tokens: **sem medição**.
 **Conferido:** tipos do teste, neste PC. **Não conferido:** a execução, que só acontece no Mac do GitHub, na próxima rodada.
 
 Horas e tokens: **sem medição**.
+
+## 28/12/2026, 19h15 · O olhar dele visto de cima, e o cabelo sem riscos
+
+**No Mac do Alex, a `811bffc4`** compilou sem erro nem aviso (253 MB, 80 modelos); toques, abertura, lago, reaberturas e gravações passaram, e a gravação da versão do TestFlight abre no mesmo lugar. A auditoria em letra normal passou. A de letra gigante aponta de novo o nome "Figos" como cortado; na foto feita lá ele aparece inteiro. Nada foi assinado nem enviado.
+
+**O que a sessão do Mac ainda viu no simulador:** riscos pretos na beira do cabelo, olhar que parece vesgo e baixo, testa um pouco franzida. A pista era a câmera, **acima da cabeça**. As minhas fotos estavam na altura dos olhos.
+
+**O que era**
+
+- **Vesgo:** não de verdade. As pupilas estão no centro de cada olho, com erro menor que meio milímetro. O branco de fora pega sol, o de dentro fica na sombra do nariz, e o olho reto parece virado para dentro. Agora, quando ele não olha ninguém, cada olho abre 3° para fora e os dois sobem 2°, como quem olha o horizonte. Com alguém na frente os dois vão retos até a pessoa (teste novo: erro de 0,03°).
+- **Testa:** faltavam dois vincos na raiz do nariz, que são forma e não relevo pintado. A forma ficou; a luz passa por eles mais macia.
+- **Riscos no cabelo:** eram tiras de fios soltos, seis mechas da camada de fora que ficavam longe das outras e pontas penduradas abaixo do volume. Saíram 1.516 faces de cabelo de cada corpo de perto e 160 do médio.
+
+**Tentativas rejeitadas**
+
+- Tirar só os fios soltos: o risco maior, ao lado do rosto, continuou. Era uma mecha inteira.
+- Erguer o olhar 3°: a pálpebra sobe junto e o teste acusou olhos abertos demais. O limite ficou, o olhar baixou para 2°.
+
+**Conferido:** antes e depois na altura dos olhos, de cima em duas alturas, de frente, dos dois lados, de costas, à noite e correndo, no programa de prévia. Bateria inteira: 167 classes, 936 testes aprovados, nenhum reprovado.
+**Não conferido:** iPhone e simulador da Apple com esta mudança.
+**Continua:** visto bem de cima, uma mecha à esquerda dele ainda fica escura contra o chão claro.
+
+**Corpos novos (SHA-256):** 4096 `46e19b51…d753`, perto `5305ed71…3f7c`, médio `86fc338e…b276`. Privados, fora do Git.
+
+Horas e tokens: **sem medição**.
