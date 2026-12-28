@@ -3458,3 +3458,49 @@ As duas últimas linhas são de um programa neste PC, com a cabeça a 170 pontos
 **Não conferido:** iPhone, Metal, e o cabelo novo nadando, escalando, sentado e no reflexo do lago.
 
 Horas e tokens: **sem medição**.
+
+## 28/12/2026, 04h30 · iPhone em Swift: o cabelo sem a fileira de pétalas na altura das orelhas (Claude, ramo `claude/ios-roupa`)
+
+A revisão aceitou o cabelo em mechas, mas viu um defeito de costas, na distância do jogo: o alto parecia uma touca lisa com a beira em curvas iguais, e embaixo dela começava um segundo andar mais escuro. No filme do Alex a parte de trás é uma massa só.
+
+**A causa eram quatro coisas na mesma altura:** todas as mechas começavam a ondular nas orelhas; mechas vizinhas ondulavam juntas; a direção da luz virava de repente nesse ponto; e as barrigas das mechas ficavam em fila.
+
+**O que mudou, só no cabelo:**
+
+- Cada mecha começa a ondular numa altura própria, e as vizinhas não ondulam mais juntas.
+- Parte das mechas de cima acaba no caminho entre o alto e o queixo, fina e deitada sobre as de baixo. As outras seguem até os ombros.
+- A luz passa do alto para os lados aos poucos, e a diferença entre o claro e o escuro de cada mecha ficou menor.
+- A nuca ficou mais larga, e o cabelo encosta no manto do lado esquerdo dele.
+
+**O rosto não mudou.** Os triângulos fora do cabelo foram comparados de novo com os do corpo de rolos, nos três tamanhos: nenhuma diferença de normal, peso, cor ou relevo acima do limite do exame. O sombreador não foi tocado.
+
+| | antes | agora |
+|---|---|---|
+| triângulos perto (4096) | 64.676 | 64.676 |
+| triângulos médio | 17.690 | 17.689 |
+| arquivo 4096 | 7.604.456 bytes | 7.601.880 bytes |
+| vezes que um ponto da cabeça é tocado, visto de costas | 3,9 | 3,6 |
+| vezes que recebe luz | 2,3 | 2,2 |
+
+As duas últimas linhas são de um programa neste PC, com a cabeça a 170 pontos de largura.
+
+**Visto em filme neste PC:** andando e correndo de costas, ao lado do filme do Alex; de lado, de frente, sentado na cama de casa, nadando, montado no jumento (uma tentativa antes, quase igual) e pulando. O corpo do tamanho médio foi visto andando de costas. **Escalando não foi visto:** em cinco tentativas junto ao muro baixo da rua ele só pulou, sem subir nem passar por cima.
+
+**Tentativas recusadas:**
+
+- A primeira tinha pontas largas e cortadas, como remos, e a cabeça em forma de pera.
+- Um fio solto caía no meio do alto e aparecia como uma linha clara pontilhada. Os fios soltos agora só ficam dos lados, e começam nas orelhas.
+- A touca de baixo aparecia como um canto escuro sobre o manto. Ela ficou mais curta ali.
+
+**O que ainda não está bom:**
+
+- O alto continua mais liso que as ondas de baixo.
+- De perto, as pontas na nuca ainda lembram folhas arredondadas, e às vezes aparece uma tira de pescoço entre o cabelo e o manto.
+- O degrau pequeno da risca, visto de frente, ficou como estava.
+- Ao cair de um pulo, o calcanhar levantado atravessa a saia por trás. É da saia, não do cabelo, e não foi mexido.
+
+**Testes:** 11 classes que vestem a túnica ou leem o corpo dele: 75 testes passaram, nenhum falhou. A suíte inteira não foi repetida.
+
+**Não conferido:** iPhone, Metal e o reflexo no lago.
+
+Horas e tokens: **sem medição**.

@@ -4,8 +4,9 @@ hair that frames the forehead stay as they are; behind the ears a dark cap follo
 on it lie some hundred locks, most of them three to five centimetres wide, in four layers. Each is a rounded band with two or three waves in its
 shape, and its picture has light on the crest of those same waves: both are counted from the tip. Hairs differ little within a lock, or the crown
 looks combed like corduroy. The ends roll in towards the neck, so that against the tunic one sees round bellies and no spikes; a few locks stand
-off at the sides. It is laid on him as he stands and taken back to
-the bind pose. Five chains of two joints (`hair_lock_CC_R`, ClothChains.swift) let the lower half swing. Its triangles are the last ones of the
+off at the sides. No line goes round the head: each lock begins to wave at a height of its own, some of the topmost end on the way between crown
+and jaw, thin and flat on those below, and the light turns from up to outwards over a hand's breadth (`outward`). It is laid on him as he stands
+and taken back to the bind pose. Five chains of two joints (`hair_lock_CC_R`, ClothChains.swift) let the lower half swing. Its triangles are the last ones of the
 figure, from the outermost to the innermost, and `hair` in the file says where they begin: they have a shader of their own. In its strip of
 the maps the roughness is how much of a place is covered, and the normal says which way the hairs run. Run it with the Python of Blender."""
 import argparse, os, sys
@@ -73,11 +74,11 @@ class Head:
         low = figura.unit(way(a) + [0, -.08, 0]); w = np.arccos(np.clip((root * low).sum(-1), -1, 1)); over = w * .118; down = np.maximum(EAR - long, .02); way_ = t[:, None] * (over + down); k = np.clip(way_ / over, 0, 1)
         # On the skull it goes first aside and then down: the crown is full, and the hair of the temples is swept back over the ears.
         k = k + .10 * np.sin(np.pi * k) * side; d = (root * np.sin((1 - k) * w)[..., None] + low * np.sin(k * w)[..., None]) / np.sin(w)[:, None]; d = figura.unit(d + way(a) * 0); rise = np.maximum(.50 + .50 * ease(way_, 0, .035), 1 - ease(side, .35, .75)); X = CORE + d * (self.radius(d) - .003 * (1 - rise) - .005 + lift * rise + ridge * ease(way_, .015, .08) + .0085 * rise * (1 - ease(way_, .01, .10)) * (1 - side ** 2))[..., None]   # from behind the crown hides the furrow of the parting
-        fall = np.maximum(way_ - over, 0); hang = CORE + low * (self.radius(low) - .005 + lift + ridge)[:, None]; flat = hang * [1, 0, 1]; size = np.linalg.norm(flat, axis=-1, keepdims=True); shrink = 1 + (.115 * ease(side, .15, .65) - .01) * ease(way_, .06, .16); Y = flat * shrink[..., None]; Y[..., 1] = hang[:, 1] - fall
+        fall = np.maximum(way_ - over, 0); hang = CORE + low * (self.radius(low) - .005 + lift + ridge)[:, None]; flat = hang * [1, 0, 1]; size = np.linalg.norm(flat, axis=-1, keepdims=True); shrink = 1 + (.065 * ease(side, .15, .65) - .01) * ease(way_, .06, .16); Y = flat * shrink[..., None]; Y[..., 0] *= 1 + .13 * ease(side, .08, .45) * (1 - .6 * ease(side, .75, 1.)) * ease(fall, .03, .12); Y[..., 1] = hang[:, 1] - fall
         X = np.where((fall > 0)[..., None], Y, X)
         out = figura.unit(np.where((X[..., 1] > EAR)[..., None], X - CORE, X * [1, 0, 1] + [0, 0, .01])); T = figura.unit(np.gradient(X, axis=0)); B = figura.unit(np.cross(T, out))
         if wave is not None:
-            phase, much, long_, aside, bend = wave; grow = swell(way_); turn = phase - (over + down - way_) / long_ * 2 * np.pi; X = X + B * (much * grow * np.sin(turn) + aside * .115 * .30 * ease(way_, .06, .28))[..., None] + out * (.55 * much * grow * np.cos(turn))[..., None]
+            phase, much, long_, aside, bend, late = wave; grow = swell(way_ - late); turn = phase - (over + down - way_) / long_ * 2 * np.pi; X = X + B * (much * grow * np.sin(turn) + aside * .115 * .30 * ease(way_, .06, .28))[..., None] + out * (.55 * much * np.minimum(grow, swell(way_)) * np.cos(turn))[..., None]
             # The last inches turn aside and up a little: a curl, not a spike.
             end = ease(t, .62, 1.)[:, None] ** 1.6; X = X + B * (bend * .016 * end)[..., None]
         return X + out * (np.maximum(tip, 0) * ease(t, .80, 1.)[:, None])[..., None]
@@ -99,7 +100,8 @@ def rolled(X, deep):
 
 def outward(X):
     """Where light comes from on hair: the way out of head and neck, not of the single lock."""
-    k = ease(X[..., 1], EAR - .03, EAR + .03)[..., None]; return figura.unit(figura.unit(X - CORE) * k + figura.unit(X * [1, 0, 1] + [0, 0, .015]) * (1 - k))
+    flat = X * [1, 0, 1] + [0, 0, .015]; size = np.linalg.norm(flat, axis=-1, keepdims=True); el = np.arctan2(X[..., 1:2] - CORE[1], size); up = .10 + .38 * np.log1p(np.exp(el / .38)); up = np.minimum(up, np.pi / 2)
+    return flat / np.maximum(size, 1e-6) * np.cos(up) + np.array([0, 1., 0]) * np.sin(up)
 
 
 # ---- maps
@@ -125,7 +127,7 @@ def hairs(rng, kind, phase, wide=1024, high=192, fine=2):
     around = soft(total) / np.maximum(soft(seen), 1e-3); around = np.where(soft(seen) > .02, around, tone.mean()); value = value * cover + around * (1 - cover)
     value = value - .30 * (1 - ease(u, 0, .16)) + .24 * ease(u, .55, 1.)
     if 0 < kind < 3:   # round across, and along it light on the crest of each wave
-        turn = phase - (1 - u) * WAVES * 2 * np.pi; value = value - .44 * np.abs(2 * y - 1) ** 2.4 * (.15 + .85 * ease(u, .30, .62))[None] + .56 * (np.cos(turn) - .12)[None] * ease(u, .10, .55)[None]
+        turn = phase - (1 - u) * WAVES * 2 * np.pi; value = value - .34 * np.abs(2 * y - 1) ** 2.4 * (.15 + .85 * ease(u, .30, .62))[None] + .46 * (np.cos(turn) - .08)[None] * ease(u, .20, .62)[None]
     return [a.reshape(high, fine, wide).mean(1) for a in (value, cover, lean, shift)]
 
 
@@ -168,7 +170,8 @@ def grow(source, target, level, pictures, end='webp'):
     def strands(n, spread): a = (np.arange(n) + .5) / n * 2 - 1; a = a + rng.uniform(-.9, .9, n) / n; return np.clip(a, -1, 1) * OUT * spread
     # Where he has a shoulder under them they end just over it.
     under = P[near][N[near][:, 1] > .35]; seat = np.array([max([1.40] + under[np.hypot(under[:, 0] - x, under[:, 2] - z) < .024, 1].tolist()) for x, _, z in head.fall(grid * OUT, np.array([0, 1.]), np.full(25, 1.50))[1]]); seat = np.maximum(seat, np.maximum(np.roll(seat, 1), np.roll(seat, -1)) - .012)
-    def ends(a): back = 1.476 + .010 * np.interp(a / OUT, grid, reach); return back + np.maximum(0, np.interp(a / OUT, grid, seat) + .014 - back) * ease(np.abs(a) / OUT, .45, .80)
+    def collar(a): return ease(a / OUT, .20, .38) * (1 - ease(a / OUT, .52, .72))      # on his left the mantle stands off the neck: there the locks reach over its edge
+    def ends(a): back = 1.476 + .010 * np.interp(a / OUT, grid, reach); return back + np.maximum(0, np.interp(a / OUT, grid, seat) - .002 - back) * ease(np.abs(a) / OUT, .45, .80) - .014 * ease(np.abs(a) / OUT, .28, .50) - .024 * collar(a)
     pieces = Pieces(); holds = []
     def hold(X, a):
         """The joints of rows of places: his head above, then two links of the nearest chains."""
@@ -178,36 +181,38 @@ def grow(source, target, level, pictures, end='webp'):
         return full
 
     # The cap: dark and closed down to the shoulders, in panels that take the closed picture in turn.
-    a = (np.arange(around)[:, None] + np.linspace(0, 1, 3)) / around * 2 - 1; a = (a * OUT * .985).reshape(-1); t = np.linspace(0, 1, downC + 1); X = head.rest(head.fall(a, t, ends(a) + .040, -.014 if level == 'longe' else -.004), .005); X = rolled(X, np.full(X.shape[1], .022)); m = outward(X)
+    a = (np.arange(around)[:, None] + np.linspace(0, 1, 3)) / around * 2 - 1; a = (a * OUT * .985).reshape(-1); t = np.linspace(0, 1, downC + 1); X = head.rest(head.fall(a, t, ends(a) + .042 + .026 * collar(a) - .010 * ease(np.abs(a) / OUT, .3, .7), -.014 if level == 'longe' else -.004), .005); X = rolled(X, .022 * (1 - .75 * ease(np.abs(a) / OUT, .25, .65))); m = outward(X)
     caps = Pieces()
     for i in range(around): k = slice(3 * i, 3 * i + 3); v = np.linspace(0, 1, 3)[::1 if i % 2 else -1]; caps.add(X[:, k], m[:, k], cell(0, i, t[:, None] * np.ones(3), v[None] * np.ones((len(t), 1)), S), hold(X[:, k], np.broadcast_to(a[k], X[:, k].shape[:2])), strip(len(t), 3))
     # Locks three to five centimetres wide, each a rounded band with two or three waves in its shape. The lowest close the gaps, the next two are what one sees, the last stand off at the sides.
     side_ = lambda n: np.where(np.arange(n) % 2, 1, -1); share = np.array([1., .95, .95, 1.])
     def locks(l, n, along, across):
         t = stops(along); a = strands(n, share[l]) if l < 3 else side_(n) * OUT * rng.uniform(.50, 1., n); far = np.abs(a) / OUT; rim = ease(far, .45, .9)
-        phase = np.interp(a / OUT, grid, turn) * 1.1 + rng.normal(0, (.4, .8, 1.3, 1.6)[l], n); pic = np.round(phase / (np.pi / 2)).astype(int); phase = pic * np.pi / 2
+        phase = np.interp(a / OUT, grid, turn) * 1.6 + rng.normal(0, (.4, 1.3, 2.4, 1.6)[l], n); late = rng.uniform(*((-.03, .03), (-.04, .07), (-.04, .09), (-.04, .04))[l], n); pic = np.round(phase / (np.pi / 2)).astype(int); phase = pic * np.pi / 2
         much = rng.uniform(*((.006, .009), (.0095, .0135), (.0110, .0155), (.0130, .0190))[l], n); period = rng.uniform(.088, .140, n) * (1, 1, 1, .85)[l]; bend = rng.choice([-1, 1], n) * rng.uniform(.4, 1.3, n)
-        long = ends(a) - .012 + (.004, .006, .030, .040)[l] + .012 * np.interp(a / OUT, grid, group) + rng.uniform(*((-.004, .008), (-.008, .018), (-.015, .045), (-.020, .050))[l], n); long = np.maximum(long, ends(a) - .022)
+        long = ends(a) - .012 + (.004, .006, .030, .040)[l] + .012 * np.interp(a / OUT, grid, group) + rng.uniform(*((-.004, .008), (-.008, .018), (-.015, .045), (-.010, .085))[l], n); long = np.maximum(long, ends(a) - .022)
+        # Some of the topmost end on the way, thin and flat on those below: the crown runs into the waves at many heights and has no rim.
+        brief = (rng.random(n) < (.42 if l == 2 else 0)) & (far < .8); long = np.where(brief, rng.uniform(1.545, 1.690, n), long)
         up = np.array([.001, .0055, .0095, .0110])[l] + rng.uniform(0, .003, n); half = np.where(rng.random(n) < (0, .30, .45, 0)[l], rng.uniform(.016, .026, n), rng.uniform(*((.034, .044), (.036, .050), (.030, .044), (.013, .021))[l], n)) / 2 * dict(perto=1., medio=1.12, longe=1.7)[level]
         # The ends turn in towards the neck; those that stand off turn out.
-        tips = (-.022, -.024, -.020, .010)[l] * rng.uniform(.7, 1.3, n) * (1 - .55 * (rim if l < 3 else 0)); wave = (phase, much, period, rng.normal(0, .10, n), bend)
+        tips = (-.022, -.024, -.020, .010)[l] * rng.uniform(.7, 1.3, n) * (1 - .75 * (ease(far, .25, .65) if l < 3 else 0)) * np.where(brief, .35, 1); wave = (phase, much * np.where(brief, .5, 1), period, rng.normal(0, .10, n), bend, late)
         for _ in range(3): hang = head.fall(a, t, long, up, wave, tips); X = head.rest(hang, .006 + up); bent = np.linalg.norm(X[-1] - hang[-1], axis=-1); long = long + .8 * np.where(bent > .010, np.minimum(bent, .04), 0)
         X = head.fall(a, t, long, up, wave, tips); T = figura.unit(np.gradient(X, axis=0)); m = outward(X)
-        if l == 3: X = X + m * (rng.uniform(.004, .014, n) * ease(t, .35, .8)[:, None])[..., None]; T = figura.unit(np.gradient(X, axis=0))
+        if l == 3: X = X + m * (rng.uniform(.002, .009, n) * ease(t, .35, .8)[:, None])[..., None]; T = figura.unit(np.gradient(X, axis=0))
         flat = figura.unit(m - (m * T).sum(-1, keepdims=True) * T); B = np.cross(T, flat); tilt = np.radians(rng.normal(0, 11, n))[None, :, None]; B, flat = B * np.cos(tilt) + flat * np.sin(tilt), flat * np.cos(tilt) - B * np.sin(tilt)
-        q = np.linspace(-1, 1, across)[None, None, :, None]; wide = (half * (.55 + .45 * ease(t, 0, .22))[:, None] * (1 - .42 * ease(t, .66, 1.))[:, None])[..., None, None]
+        q = np.linspace(-1, 1, across)[None, None, :, None]; wide = (half * (.55 + .45 * ease(t, 0, .22))[:, None] * (1 - np.where(brief, .80 * ease(t, .45, 1.)[:, None], .42 * ease(t, .66, 1.)[:, None])))[..., None, None]
         X = X[:, :, None] + B[:, :, None] * wide * q - flat[:, :, None] * wide * .34 * q ** 2; X = head.rest(X.reshape(along, -1, 3), np.repeat(.006 + up, across)).reshape(X.shape); X = rolled(X, np.maximum(-tips, 0))
         # Light follows the wave more than the band does, and goes round it.
-        T = figura.unit(np.gradient(X[:, :, across // 2], axis=0)); m = outward(X[:, :, across // 2]); lean = m - 1.5 * (m * T).sum(-1, keepdims=True) * T; N_ = figura.unit(figura.unit(lean)[:, :, None] + (.75 * (.35 + .65 * ease(t, .20, .50)))[:, None, None, None] * B[:, :, None] * q)
-        way_ = np.linalg.norm(np.diff(X[:, :, across // 2], axis=0), axis=-1).sum(0); u = np.clip(1 - (1 - t[:, None]) * way_ / (period * WAVES), 0, 1); v = np.linspace(0, 1, across); made = Pieces()
+        T = figura.unit(np.gradient(X[:, :, across // 2], axis=0)); m = outward(X[:, :, across // 2]); lean = m - 1.5 * (m * T).sum(-1, keepdims=True) * T; N_ = figura.unit(figura.unit(lean)[:, :, None] + ((.75, .65, .50, .75)[l] * (.35 + .65 * ease(t, .20, .50)))[:, None, None, None] * B[:, :, None] * q)
+        way_ = np.linalg.norm(np.diff(X[:, :, across // 2], axis=0), axis=-1).sum(0); u = np.clip(1 - (1 - t[:, None]) * np.where(brief, .94, way_ / (period * WAVES)), 0, 1); v = np.linspace(0, 1, across); made = Pieces()
         for i in np.argsort(-up): kind = 1 if l < 2 else 2; made.add(X[:, i], N_[:, i], cell(kind, pic[i] % 4, u[:, i, None] * np.ones(across), (v if rng.random() < .5 else v[::-1])[None] * np.ones((along, 1)), S), hold(X[:, i], np.full((along, across), a[i])), strip(along, across))
         return made
     cards = [locks(l, *x) for l, x in enumerate(layers) if x[0]]
     # Wisps, most of them where one sees the outline.
     wisps = Pieces()
     if single:
-        t = stops(alongS); a = strands(single, 1.); a = np.where(rng.random(single) < .60, np.sign(a) * OUT * rng.uniform(.66, 1.0, single), a); long = ends(a) + rng.uniform(.004, .10, single); wave = (rng.uniform(0, 6.3, single), rng.uniform(.012, .020, single), rng.uniform(.075, .105, single), rng.normal(0, .2, single), rng.choice([-1, 1], single) * rng.uniform(.6, 1.6, single))
-        X = head.rest(head.fall(a, t, long, rng.uniform(.010, .016, single), wave, rng.uniform(-.015, .012, single)), .014); m = outward(X); T = figura.unit(np.gradient(X, axis=0)); B = figura.unit(np.cross(T, m)); half = (rng.uniform(.012, .022, single) / 2 * (1 + .3 * t[:, None]))[..., None]
+        t = stops(alongS); a = strands(single, 1.); a = np.where((rng.random(single) < .60) | (np.abs(a) < .5 * OUT), np.sign(a) * OUT * rng.uniform(.60, 1.0, single), a); long = ends(a) + rng.uniform(.012, .12, single); wave = (rng.uniform(0, 6.3, single), rng.uniform(.012, .020, single), rng.uniform(.075, .105, single), rng.normal(0, .2, single), rng.choice([-1, 1], single) * rng.uniform(.6, 1.6, single), 0.)
+        X = head.rest(head.fall(a, t, long, rng.uniform(.010, .016, single), wave, rng.uniform(-.015, .012, single)), .014); m = outward(X); T = figura.unit(np.gradient(X, axis=0)); B = figura.unit(np.cross(T, m)); half = (rng.uniform(.012, .022, single) / 2 * (1 + .3 * t[:, None]) * ease(t, .15, .45)[:, None])[..., None]      # on the crown a single hair is a dotted line: they begin at the ears
         for i in range(single): x = np.stack([X[:, i] - B[:, i] * half[:, i], X[:, i] + B[:, i] * half[:, i]], 1); wisps.add(x, np.stack([m[:, i]] * 2, 1), cell(3, rng.integers(4), t[:, None] * np.ones(2), np.array([[0., 1.]]) * np.ones((alongS, 1)), S), hold(x, np.full(x.shape[:2], a[i])), strip(alongS, 2))
     # The cap first: what lies behind it on the far side is not worth a look. Then from the outermost to the innermost.
     for e in [caps, wisps] + cards[::-1]:
