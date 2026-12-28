@@ -106,8 +106,8 @@ final class ClothSheet {
         var deep = Wool.deep, ripple = Wool.ripple
         /// Rows from the belt that lie on his belly. Rows from the hem up whose threads are felt in the middle too, down the cloth and around it, since a heel is small enough to come out between two joints. In a coarse grid (-1) all of them are.
         var belly = 3, heel = -1, toe = 0
-        /// The rows around him that are felt in a run. A calf that shoots up at 12 m/s passes between two joints; one that he lifts slowly would carry the skirt up through the mantle.
-        var fast = 0, brisk = 1.8
+        /// The rows around him that are felt when he leaps, and how fast his hips go up then, metres a second. A calf that shoots up at 12 m/s passes between two joints; one that he lifts slowly would carry the skirt up through the mantle.
+        var fast = 0, rise = 1.5
         /// How much wider the cloth may get around him when his knees are far apart to the sides. He sits astride with more way around his knees than
         /// the robe has there; in life it is hitched up first, here a leg would step out through it and stay outside.
         var astride = 0.0
@@ -188,8 +188,8 @@ final class ClothSheet {
     private var soft = 1.0
     /// From 0 at a walk to 1 in a run.
     private var haste = 0.0
-    /// The same for the rows that are felt around him only then (`Weave.fast`): over a wall he is slower than in the run before it.
-    private var quick = 0.0
+    /// 1 when his hips have just gone up as only a jump or a vault takes them, and 0 half a second later (`Weave.fast`).
+    private var leap = 0.0
     /// The skirt feels more of his way than the ends of the mantle do.
     private var carriage = Carriage(), tails = ClothSheet.loose(), yaw = 0.0
     private static func loose(_ way: Triple = Triple()) -> Carriage { Carriage(way, push: Wool.tailPush, late: Wool.tailLate) }
@@ -453,10 +453,10 @@ final class ClothSheet {
         // A frame is seldom shown at the end of a step. What is left of the time is shown and then forgotten.
         if rest > 1e-6 {
             keepX.update(from: x, count: 3 * nodes); keepV.update(from: v, count: 3 * nodes)
-            let kept = (carriage, tails)
+            let kept = (carriage, tails, leap)
             carry(carriage.step(way, rest), 0..<skirt); carry(tails.step(way, rest), skirt..<nodes)
             advance(0, 1, rest, max(1, Int(rest / Self.step * Double(Self.parts) + 0.999)), wind, spin: spin, to: place)
-            (carriage, tails) = kept
+            (carriage, tails, leap) = kept
             write()
             x.update(from: keepX, count: 3 * nodes); v.update(from: keepV, count: 3 * nodes)
         } else {
@@ -541,7 +541,7 @@ final class ClothSheet {
             (p[15], p[16]) = (e.ra, e.rb)
         }
         (carriage, tails) = (Carriage(late: weave.late, fall: weave.fall), Self.loose())
-        rest = 0
+        (rest, leap) = (0, 0)
         for s in 0..<48 { advance(min(1, Double(s) / 24), min(1, Double(s + 1) / 24), Self.step, 4, Triple()) }
         // Turned round in one frame he goes on, and the robe with him.
         for i in 0..<nodes where light[i] > 0 { v[3 * i] += way.x; v[3 * i + 1] += way.y; v[3 * i + 2] += way.z }
@@ -680,9 +680,8 @@ final class ClothSheet {
     /// The part of a frame between two shares of it, in `many` small steps: air and weight, threads, mantle on skirt, body, ground.
     private func advance(_ from: Double, _ to: Double, _ dt: Double, _ many: Int, _ wind: Triple, spin: (robe: Double, ends: Double) = (0, 0), to place: Triple = Triple()) {
         let h = dt / Double(many), hh = 1 / (h * h), slow = 1 - Wool.loss * h, robe = 1 - weave.loss * h, parts = body.count
-        let fast = carriage.felt.across(.up).length
-        haste = smoothstep(fast, 2.2, 4.0)
-        quick = smoothstep(fast, weave.brisk, weave.brisk + 0.8)
+        haste = smoothstep(carriage.felt.across(.up).length, 2.2, 4.0)
+        leap = max(smoothstep(carriage.way.y, weave.rise, 2 * weave.rise), leap - dt / 0.5)
         if weave.heel >= 0 && !isFresh { for i in skirt..<max(skirt, nodes) { near[i] = nearby(i) } } else { for i in skirt..<max(skirt, nodes) { near[i] = nearest(i) } }
         for s in 0..<many {
             let t0 = from + (to - from) * Double(s) / Double(many), t1 = from + (to - from) * Double(s + 1) / Double(many)
@@ -912,7 +911,7 @@ final class ClothSheet {
             if c < Self.legParts {
                 // Between the hips and the belt is his belly. Without it the upper rings, dragged over the hips by a leg, would lie down on them and stay there.
                 if c == Self.legParts - 1 { for s in sheets[0].columns..<belly { reach(s, c, true) } }
-                reach(c == Self.legParts - 1 ? belly : sheets[0].columns, nodes + (quick > 0 ? skirtMiddles : steady), c)
+                reach(c == Self.legParts - 1 ? belly : sheets[0].columns, nodes + (leap > 0 ? skirtMiddles : steady), c)
             } else {
                 reach(skirt, nodes, c)
             }
@@ -928,7 +927,7 @@ final class ClothSheet {
             if hx != 0 || hy != 0 || hz != 0 {
                 let nx = hx - (push[a] + push[b]) * 0.5, ny = hy - (push[a + 1] + push[b + 1]) * 0.5, nz = hz - (push[a + 2] + push[b + 2]) * 0.5
                 if nx * hx + ny * hy + nz * hz > 0 {
-                    let half = i >= steady && i < skirtMiddles ? Wool.half * quick : Wool.half
+                    let half = i >= steady && i < skirtMiddles ? Wool.half * leap : Wool.half
                     if light[mi[i]] > 0 { more[a] += nx * half; more[a + 1] += ny * half; more[a + 2] += nz * half }
                     if light[mj[i]] > 0 { more[b] += nx * half; more[b + 1] += ny * half; more[b + 2] += nz * half }
                 }
