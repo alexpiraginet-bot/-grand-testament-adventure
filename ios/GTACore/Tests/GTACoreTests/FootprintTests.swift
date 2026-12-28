@@ -188,6 +188,75 @@ final class FootprintTests: XCTestCase {
         XCTAssertEqual(g.dust.puffs.filter { $0.birth > g.time - 1.2 }.count, 0)
     }
 
+    /// Places indoors with a floor as high as the land under it, where only the walls tell the game that this is no earth: one in a house, with a metre and
+    /// a half of the same around it, and one in the hall, where the land comes that near only in one corner.
+    private func level(_ g: GameSimulation) throws -> (home: Vec2, hall: Vec2) {
+        let solid = g.world.physics
+        func isLevel(_ p: Vec2) -> Bool { abs(solid.heightAt(p.x, p.z) - g.world.terrain.heightAt(p)) < 0.068 && !solid.blocked(p.x, p.z) }
+        func search(_ b: Building, around r: Double, _ inside: (Vec2) -> Bool) -> Vec2? {
+            for i in -36...36 {
+                for j in -36...36 {
+                    let p = buildingPoint(b, Double(i) / 72 * b.w, Double(j) / 72 * b.d)
+                    if inside(p), isLevel(p), (0..<24).allSatisfy({ k in
+                        let a = Double(k) * .pi / 4, d = r * Double(1 + k / 8) / 3, q = Vec2(p.x + d * cos(a), p.z + d * sin(a))
+                        return inside(q) && isLevel(q)
+                    }) { return p }
+                }
+            }
+            return nil
+        }
+        let home = solid.homes.lazy.compactMap { h in search(h.plan, around: 1.5) { solid.home(at: $0)?.id == h.id } }.first
+        let hall = solid.halls.lazy.compactMap { h in search(h.plan, around: 0.05, h.contains) }.first
+        return (try XCTUnwrap(home, "no house with a floor level with the land"), try XCTUnwrap(hall, "no hall with a floor level with the land"))
+    }
+
+    /// The height alone does not tell a floor from the street: 154 of the 434 houses and a corner of the hall lie within 7 cm of the land.
+    func testAFloorLevelWithTheLandIsNoEarth() throws {
+        let g = try GameVillageTests.game(), land = g.world.terrain, places = try level(g), street = Vec2(-4.4, 54)
+        XCTAssertTrue(g.isOnEarth(street, land.heightAt(street)))
+        XCTAssertFalse(g.isOnEarth(street, land.heightAt(street) + 0.3), "a roof or a pier")
+        XCTAssertFalse(g.isOnEarth(places.home, g.world.floor(places.home.x, places.home.z)), "the floor of a house")
+        XCTAssertFalse(g.isOnEarth(places.hall, g.world.floor(places.hall.x, places.hall.z)), "the floor of the hall")
+        // He runs there and stops: no dust is thrown forward. In the street it is.
+        func stops(at p: Vec2) -> Int {
+            g.hero.pos = p
+            g.motion.reset(p, floor: g.world.floor(p.x, p.z))
+            let before = g.dust.puffs.count
+            for i in 0..<40 {
+                g.pace = i < 20 ? 4 : 0.2
+                g.step(1.0 / 60)
+            }
+            return g.dust.puffs.count - before
+        }
+        XCTAssertGreaterThan(stops(at: street), 0)
+        XCTAssertEqual(stops(at: places.home), 0)
+        XCTAssertEqual(stops(at: places.hall), 0)
+    }
+
+    /// And with his own feet: he walks to and fro in such a house and leaves neither a print nor dust.
+    func testHeWalksOverALevelFloorAndLeavesNothing() throws {
+        let g = try GameVillageTests.game()
+        guard let glb = try? Repo.data("ios/PrivateAssets/jesus-medio.glb") else { throw XCTSkip("Corpo privado ausente") }
+        XCTAssertTrue(g.wear(try SkinnedModel(glb: glb, walk: "walk"), walks: try Walks.library.get()))
+        g.hero.pos = try level(g).home
+        g.motion.reset(g.hero.pos, floor: g.world.floor(g.hero.pos.x, g.hero.pos.z))
+        var length = 0.0, at = g.hero.pos, strikes = 0, down = [true, true]
+        for i in 0..<240 {
+            (g.hero.heading, g.yaw) = i / 60 % 2 == 0 ? (0, 0) : (.pi, .pi)
+            var input = GameInput()
+            input.moveY = 0.6
+            g.update(1.0 / 60, input, now: 1)
+            length += hypot(g.hero.pos.x - at.x, g.hero.pos.z - at.z)
+            at = g.hero.pos
+            XCTAssertEqual(g.motion.y, g.world.terrain.heightAt(at), accuracy: 0.07, "the floor is not level with the land here")
+            for (k, s) in (g.body?.soles ?? []).enumerated() { if s.isDown, !down[k] { strikes += 1 }; down[k] = s.isDown }
+        }
+        XCTAssertGreaterThan(length, 2)
+        XCTAssertGreaterThan(strikes, 3)
+        XCTAssertEqual(g.prints.own.count, 0)
+        XCTAssertEqual(g.dust.puffs.count, 0)
+    }
+
     /// The people of the street on their recorded walks: left after right, under the foot, a step apart.
     func testThePassersByLeaveTheirOwnWay() throws {
         var catalog = People.catalog

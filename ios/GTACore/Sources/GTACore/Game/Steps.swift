@@ -6,7 +6,7 @@ extension GameSimulation {
     static let stepRange = 13.0
 
     /// Roofs, piers and steps lie over the land, and the floors of the rooms on it. What feet stand on in a street is up to 6 cm off the map.
-    private func isOnEarth(_ p: Vec2, _ y: Double) -> Bool { abs(y - world.terrain.heightAt(p)) < 0.07 && world.physics.home(at: p) == nil && world.physics.hall(at: p) == nil }
+    func isOnEarth(_ p: Vec2, _ y: Double) -> Bool { abs(y - world.terrain.heightAt(p)) < 0.07 && world.physics.home(at: p) == nil && world.physics.hall(at: p) == nil }
 
     /// After he and everybody around him has moved.
     func step(_ dt: Double) {
