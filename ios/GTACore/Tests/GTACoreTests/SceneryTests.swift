@@ -57,6 +57,18 @@ final class SceneryTests: XCTestCase {
         }
     }
 
+    /// The plain shape of a craft gives the shadow of the full one: it stands in the same room and costs far less.
+    func testTheShadowOfACraftHasItsShape() throws {
+        let s = try scenery(), outlines = s.outlines
+        XCTAssertEqual(outlines.count, WorkKind.allCases.count)
+        for (full, plain) in outlines.map({ (s.chunks[$0], s.chunks[$1]) }) {
+            XCTAssertEqual(full.castsShadow, plain.castsShadow, full.name)
+            XCTAssertLessThanOrEqual(plain.indexCount, full.indexCount, full.name)
+            for (a, b) in [(full.low, plain.low), (full.low + full.size, plain.low + plain.size)] { XCTAssertLessThan(max(abs(a.x - b.x), abs(a.y - b.y), abs(a.z - b.z)), 0.03, full.name) }
+        }
+        XCTAssertLessThan(outlines.values.reduce(0) { $0 + s.chunks[$1].indexCount } / 3, 6000)
+    }
+
     func testDamagedFilesAreRefused() throws {
         guard let bytes = Self.bytes else { throw XCTSkip("run node ios/tools/assar-cenario.mjs first") }
         XCTAssertThrowsError(try SceneryFile(Data("GTAX".utf8) + bytes.dropFirst(4), inflate: Self.inflate))
@@ -75,7 +87,7 @@ final class SceneryTests: XCTestCase {
         var checked = 0, swaying = 0
         for c in file.chunks where c.instanceCount > 0 {
             for k in Swift.stride(from: 0, to: c.instanceCount, by: max(1, c.instanceCount / 5)) {
-                let i = copies[c.instanceStart + k], ball = c.ball(i)
+                let i = copies[c.instanceStart + k], ball = c.ball(i), room = c.room(i)
                 guard ball.w > 0 else { continue }
                 let l = (0..<4).reduce(Float(0)) { $0 + Float(i.rotation[$1]) * Float(i.rotation[$1]) }.squareRoot()
                 let q = Rotation3(x: Double(Float(i.rotation.x) / l), y: Double(Float(i.rotation.y) / l), z: Double(Float(i.rotation.z) / l), w: Double(Float(i.rotation.w) / l))
@@ -93,6 +105,7 @@ final class SceneryTests: XCTestCase {
                     }
                     let d = p - Float3(ball.x, ball.y, ball.z)
                     XCTAssertLessThanOrEqual((d.x * d.x + d.y * d.y + d.z * d.z).squareRoot(), ball.w + 0.001, "\(c.name), copy \(k), corner \(corner)")
+                    for axis in 0..<3 { XCTAssertLessThanOrEqual(abs((p - room.center)[axis]), room.half[axis] + 0.001, "\(c.name), box of copy \(k), corner \(corner)") }
                 }
                 checked += 1
             }
@@ -196,5 +209,30 @@ final class SceneryTests: XCTestCase {
         }
         XCTAssertEqual(middle(walking), middle(arrived))
         near(walking.wake, p, 1e-6)
+    }
+
+    /// A mapped file stays mapped: its pictures are read where they lie in it.
+    func testTheFileIsNotCopied() throws {
+        guard let bytes = Self.bytes, let file = try Self.file?.get() else { throw XCTSkip("run node ios/tools/assar-cenario.mjs first") }
+        let own = try XCTUnwrap(file.textures.lazy.compactMap(file.image).first)
+        bytes.withUnsafeBytes { whole in
+            own.withUnsafeBytes { part in
+                XCTAssertGreaterThanOrEqual(part.baseAddress!, whole.baseAddress!)
+                XCTAssertLessThanOrEqual(part.baseAddress! + part.count, whole.baseAddress! + whole.count)
+            }
+        }
+        // A piece of other data is read as well.
+        let piece = (Data([1, 2, 3]) + bytes).dropFirst(3)
+        XCTAssertNotEqual(piece.startIndex, 0)
+        XCTAssertEqual(try SceneryFile(piece, inflate: Self.inflate).chunks.count, file.chunks.count)
+    }
+
+    func testWhatIsWithTheGraphicsProcessorCanGo() throws {
+        guard var file = try Self.file?.get() else { throw XCTSkip("run node ios/tools/assar-cenario.mjs first") }
+        let count = file.chunks.count, picture = try XCTUnwrap(file.textures.first { file.image($0) != nil })
+        file.forgetBytes()
+        XCTAssertEqual(file.body.count, 0)
+        XCTAssertNil(file.image(picture))
+        XCTAssertEqual(file.chunks.count, count)
     }
 }

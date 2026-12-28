@@ -3,22 +3,23 @@
 Versão nativa em Swift e Metal. O primeiro episódio e a Galileia aberta já estão no código. Decisões e etapas em
 [`PLANO.md`](PLANO.md); destino de cada módulo da web em [`MAPA-MODULOS.md`](MAPA-MODULOS.md).
 
-## Situação em 24/12/2026
+## Situação em 27/12/2026
 
 | Item | Estado |
 | --- | --- |
-| Lógica em Swift | 671 testes em 127 classes no WSL, em código otimizado e com as malhas privadas, nenhuma falha. No macOS, a última execução registrada no diário é a do commit `b5df048`: 558 aprovados, 53 pulados por falta das malhas, nenhuma falha |
+| Lógica em Swift | SUITE_AQUI no WSL, em código otimizado e com as malhas privadas, nenhuma falha. No macOS, a última execução registrada no diário é a do commit `b5df048`: 558 aprovados, 53 pulados por falta das malhas, nenhuma falha |
 | Porte comparado com o TypeScript | vila, corpo, poço, telhados, animais, barcos, Templo e região conferem com os números do original |
+| Abertura | um filme de 55,7 s conta Lucas, Mateus e Marcos do nascimento ao lago, com versículos da Bíblia Livre; a câmera desce das nuvens até as costas de Jesus. Vista no simulador, sem quadro preto. O filme é privado e não está no Git |
 | Primeiro episódio | descer à praia, chamar Simão e André, chamar Tiago e João; os quatro seguem Jesus |
-| Missões | a jornada original e dezesseis de Marcos começam no mesmo mundo aberto, cada uma na sua hora; dormir no meio não as perde; os curados voltam para casa à noite. Jogadas por teste do começo ao fim; ninguém as jogou com o dedo |
+| Missões | dezoito na lista: a jornada original, dezesseis de Marcos e o Templo. As de Marcos começam no mesmo mundo aberto, cada uma na sua hora; dormir no meio não as perde; os curados voltam para casa à noite. Jogadas por teste do começo ao fim; ninguém as jogou inteiras com o dedo |
 | Mundo | Cafarnaum, Magdala, Tiberíades, Corazim, Betsaida e Genesaré com casas de pedra, praças, feira, praia, estradas, gente e relva de primavera |
 | Física | andar com peso e equilíbrio, objetos soltos no Jolt, vasos que quebram, tecido das roupas, panos, toldos, redes e barcos |
 | Casa e dia | casa de Jesus em Cafarnaum com cama, mesa, bacia e ferramentas; o dia corre de manhã a noite, as bancas fecham, as ruas esvaziam, ele dorme e a vila recomeça. Visto só em fotos da prévia do PC |
 | Tempo | bom, vento, nublado, chuva e temporal; um só vento move plantas, panos, lago, velas, objetos leves e som |
 | Imagem nova | casas, relva, praças, poço, Templo, mapa e as cores novas das roupas e o cais de Magdala e a cor de filme **vistos no Metal do simulador** (commit `a4efc25`); a noite com lua, os seixos até a água e a luz que o chão devolve aos rostos, por enquanto, só em fotos da prévia do PC |
-| Herói e discípulos no app | vistos no simulador do iPhone 17 Pro Max, no Mac de Alex, no commit `ad16385`, com os 79 modelos conferidos. **Nunca executados** num iPhone |
+| Herói e discípulos no app | vistos no simulador, no Mac de Alex, com os 79 modelos e o filme conferidos. **Nunca executados** num iPhone |
 | Ainda fora do app | mergulho livre, diário, modo foto, controle e as viagens regionais |
-| App para iPhone (arm64, sem assinatura) | compilou no Mac de Alex com o Xcode 27.3, sem erros, no commit `ad16385`. O arquivo da versão Loja, com os modelos, tem 287 MB |
+| App para iPhone (arm64, sem assinatura) | compilou no Mac de Alex com o Xcode 27.3, sem erros, no commit `0deb91e`. O arquivo da versão de testadores, com os modelos, tem 250 MB |
 | MetalFX e memória de tile | **não executados**: compilam, mas o simulador não usa esse caminho |
 | FPS, calor, memória e bateria | **sem medição**: exigem um iPhone físico. O número de FPS do simulador não vale |
 | Assinatura, instalação e TestFlight | identificador `app.grandtestament.adventure` registrado e ficha criada no App Store Connect. Ícone, manifesto de privacidade, resposta sobre criptografia, contato e créditos prontos. **Assinar e enviar ainda não foi feito.** Há uma versão para testadores e outra para a revisão da loja: [`TESTFLIGHT.md`](TESTFLIGHT.md) |
@@ -90,7 +91,7 @@ então as fotos levam o aviso "Diagnóstico".
 
 | Argumento | Efeito |
 | --- | --- |
-| `-medir` | mostra FPS, tempo de GPU, resolução interna e nível |
+| `-medir` | mostra FPS, tempo de GPU, resolução interna, nível, memória ainda livre para o jogo e calor do aparelho |
 | `-qualidade 0…3` | força essencial, alto, ultra ou máximo |
 | `-diagnostico-sem-heroi` | abre só o cenário, com aviso na tela e sem gravar progresso |
 | `-diagnostico-rota` | anda sozinho pela trilha, junto do argumento anterior |

@@ -5,7 +5,7 @@ import Metal
 struct SceneryPainter {
     let solid, leaf, blend, add, mirrorSolid, mirrorLeaf, solidShadow, leafShadow: MTLRenderPipelineState
     let writeDepth, testDepth: MTLDepthStencilState
-    let sieve: Sieve
+    let sieve: Sieve, strainer: Strainer
 
     /// `reflecting` lets the photographed sky shine on stone and metal.
     init(_ make: PipelineMaker, reflecting: Bool = false) throws {
@@ -23,6 +23,7 @@ struct SceneryPainter {
         writeDepth = try make.depth(.greater, write: true)
         testDepth = try make.depth(.greaterEqual, write: false)
         sieve = Sieve(try make.ring(Sieve.most * SceneryFile.instanceStride))
+        strainer = Strainer(try make.ring(Strainer.room))
     }
 
     func bind(_ v: Village, _ e: MTLRenderCommandEncoder) {
@@ -54,13 +55,33 @@ struct SceneryPainter {
         scene.encode(d, e, instances: copies?.count, first: copies?.lowerBound ?? 0)
     }
 
+    /// Hands over the pieces in their order with the copies that are seen, nil for all of a piece. The copies of one shape in several places
+    /// follow each other in `draws`, and go together.
+    private func gather(_ draws: some Sequence<Village.Draw>, of scene: Village, visible: (Bulk) -> Bool, send: (Village.Draw, Range<Int>?) -> Void) {
+        var held: (draw: Village.Draw, copies: Range<Int>, isWhole: Bool)?
+        func close() {
+            guard let h = held else { return }
+            held = nil
+            if h.isWhole { sieve.giveBack(h.copies) }
+            if !h.copies.isEmpty { send(h.draw, h.isWhole ? nil : h.copies) }
+        }
+        for d in draws where visible(d.chunk.bulk) {
+            guard d.chunk.instanceCount > 0 else { close(); send(d, nil); continue }
+            if let h = held, h.draw.look == d.look, let more = sieve.pick(d, of: scene, visible: visible) {
+                held = (h.draw, h.copies.lowerBound..<more.copies.upperBound, false)
+                continue
+            }
+            close()
+            if let own = sieve.pick(d, of: scene, visible: visible) { held = (d, own.copies, own.isWhole) } else { send(d, nil) }
+        }
+        close()
+    }
+
     /// What `visible` tells of a ball holds for the pieces and for each copy of the repeated ones.
-    func draw(_ e: MTLRenderCommandEncoder, _ draws: some Sequence<Village.Draw>, of scene: Village, mirror: Bool = false, visible: (Float3, Float) -> Bool) {
+    func draw(_ e: MTLRenderCommandEncoder, _ draws: some Sequence<Village.Draw>, of scene: Village, mirror: Bool = false, visible: (Bulk) -> Bool) {
         bind(scene, e)
         var pass: Village.Pass?, material = -1, sieved = false
-        for d in draws where visible(d.chunk.center, d.chunk.radius) {
-            let copies = d.chunk.instanceCount > 0 ? sieve.pick(d, of: scene, visible: visible) : nil
-            if copies?.isEmpty == true { continue }
+        gather(draws, of: scene, visible: visible) { d, copies in
             if d.pass != pass {
                 pass = d.pass
                 switch d.pass {
@@ -79,14 +100,12 @@ struct SceneryPainter {
     }
 
     /// The pieces that keep the sun from others, as far as `reaches` the map of shadows.
-    func cast(_ e: MTLRenderCommandEncoder, _ draws: [Village.Draw], of scene: Village, smallest: Float, reaches: (Float3, Float) -> Bool) {
+    func cast(_ e: MTLRenderCommandEncoder, _ draws: [Village.Draw], of scene: Village, smallest: Float, reaches: (Bulk) -> Bool) {
         bind(scene, e)
         e.setRenderPipelineState(solidShadow)
         var cutting = false, material = -1, sieved = false
-        for d in draws where d.chunk.castsShadow && d.pass.isSolid
-            && max(d.chunk.size.x, d.chunk.size.y, d.chunk.size.z) >= smallest && reaches(d.chunk.center, d.chunk.radius) {
-            let copies = d.chunk.instanceCount > 0 ? sieve.pick(d, of: scene, visible: reaches) : nil
-            if copies?.isEmpty == true { continue }
+        let casting = draws.lazy.filter { $0.chunk.castsShadow && $0.pass.isSolid && max($0.chunk.size.x, $0.chunk.size.y, $0.chunk.size.z) >= smallest }
+        gather(casting, of: scene, visible: reaches) { d, copies in
             if d.pass == .cutout {
                 if !cutting { e.setRenderPipelineState(leafShadow); cutting = true }
                 if d.chunk.material != material { material = d.chunk.material; e.setFragmentTexture(scene.maps[material].color, index: 0) }
@@ -98,24 +117,25 @@ struct SceneryPainter {
 
     enum Stage { case scene, blended, shadow, mirror }
 
-    /// Pieces out of their place, whose instances start at `offset` of `buffer`. Needs `bind` of the same scene before.
-    func draw(_ e: MTLRenderCommandEncoder, _ buffer: MTLBuffer, _ offset: Int, _ runs: [LoosePieces.Run], of scene: Village, _ stage: Stage = .scene) {
+    /// Pieces out of their place, whose instances start at `offset` of `buffer` and take up `rooms`. Needs `bind` of the same scene before.
+    func draw(_ e: MTLRenderCommandEncoder, _ buffer: MTLBuffer, _ offset: Int, _ runs: [LoosePieces.Run], _ rooms: [Bulk], of scene: Village, _ stage: Stage = .scene, visible: (Bulk) -> Bool) {
         let shadow = stage == .shadow
         for run in runs {
-            guard let d = scene.movable[run.chunk], !shadow || d.chunk.castsShadow, (d.pass == .blended) == (stage == .blended) else { continue }
+            guard let d = (shadow ? scene.outlines[run.chunk] : nil) ?? scene.movable[run.chunk], !shadow || d.chunk.castsShadow, (d.pass == .blended) == (stage == .blended) else { continue }
+            // Small things are not worth a second drawing.
+            if stage == .mirror, max(d.chunk.size.x, d.chunk.size.y, d.chunk.size.z) < 0.6 { continue }
+            let first = run.instances.lowerBound
+            let count = strainer.bind(e, buffer, offset: offset + first * SceneryFile.instanceStride, stride: SceneryFile.instanceStride, count: run.instances.count) { visible(rooms[first + $0]) }
+            if count == 0 { continue }
             switch stage {
-            case .mirror:
-                // Small things are not worth a second drawing.
-                if max(d.chunk.size.x, d.chunk.size.y, d.chunk.size.z) < 0.6 { continue }
-                e.setRenderPipelineState(d.pass == .cutout ? mirrorLeaf : mirrorSolid)
+            case .mirror: e.setRenderPipelineState(d.pass == .cutout ? mirrorLeaf : mirrorSolid)
             case .shadow: e.setRenderPipelineState(d.pass == .cutout ? leafShadow : solidShadow)
             case .blended: e.setRenderPipelineState(blend)
             case .scene: e.setRenderPipelineState(d.pass == .cutout ? leaf : solid)
             }
             if !shadow { e.setCullMode(d.pass == .opaque ? .back : .none) }
             if !shadow { bindMaps(e, d.chunk.material, of: scene) } else if d.pass == .cutout { e.setFragmentTexture(scene.maps[d.chunk.material].color, index: 0) }
-            e.setVertexBuffer(buffer, offset: offset + run.instances.lowerBound * SceneryFile.instanceStride, index: 2)
-            scene.encode(d, e, instances: run.instances.count)
+            scene.encode(d, e, instances: count)
         }
     }
 }

@@ -14,8 +14,8 @@ struct GloomView {
     }
 
     /// Changes the culling. After the ground, and without writing the depth.
-    func draw(_ e: MTLRenderCommandEncoder, _ glooms: [Gloom], visible: (Float3, Float) -> Bool) {
-        let seen = Array(glooms.filter { visible(Float3($0.at.x, $0.at.y + 0.5, $0.at.z), 2.2) }.prefix(Self.most))
+    func draw(_ e: MTLRenderCommandEncoder, _ glooms: [Gloom], visible: (Bulk) -> Bool) {
+        let seen = Array(glooms.filter { visible(Bulk(Float3($0.at.x, $0.at.y + 0.5, $0.at.z), 2.2)) }.prefix(Self.most))
         if seen.isEmpty { return }
         e.setCullMode(.none)
         e.setVertexBytes(seen, length: seen.count * MemoryLayout<Gloom>.stride, index: 2)

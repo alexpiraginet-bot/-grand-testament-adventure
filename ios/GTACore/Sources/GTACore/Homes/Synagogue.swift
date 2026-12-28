@@ -164,6 +164,8 @@ public struct Hall: Sendable {
     /// Where no blade grows: middle, half sizes, turn, bottom and top.
     public var cover: [[Double]] { footprint.map { [$0.x, $0.z, $0.hx, $0.hz, $0.rot, plan.y - plan.foundation, plan.y + 3] } }
 
+    /// Its walls as they hide what is behind them.
+    public var blinds: [Blind] { Blind.of(walls, in: plan) }
     var solids: [Obstacle] { (walls + columns + benches + things + leaves + roofs).map { solid(plan, $0) } }
     /// The two leaves of its door, open into the room. Nobody goes through them, and the camera does not look at their planks.
     var leaves: [Block] {

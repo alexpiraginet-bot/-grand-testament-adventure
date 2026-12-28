@@ -2777,3 +2777,235 @@ jogo faz (sem cadastro, sem coleta, progresso guardado no aparelho).
 **Pontos soltos em pessoas** tinham outra causa: triângulos que saem da oficina sem direção de superfície. São 12 cantos na tintureira, em cada nível de detalhe, e 6 no mestre, só de longe. Agora cada um recebe a direção dos triângulos à sua volta quando o modelo é lido, e um teste confere as 18 figuras, o herói, os discípulos e os animais. Antes de achar isso, limitei a largura das barras do tecido, que não era a causa; ficou, porque também podia estourar.
 
 **A túnica das gravações novas ficou de fora desta versão.** Sozinha (`99dd563`) ela passa em tudo. Junta ao movimento novo, 712 testes passaram e 1 falhou: no salto por cima de obstáculos, a perna de um dos corpos aparece 16,6 cm² fora da saia, com limite de 5. O limite não foi afrouxado. A junção está no ramo local `claude/ios-tunica-junta`, para corrigir.
+
+## 24/12/2026, 16h20 · iPhone em Swift: contagem por grupo, memória e tempo do processador (Claude, ramo `claude/ios-junto`)
+
+Só medição: nada muda para quem joga. A prévia agora diz **quem** gasta os triângulos, e não só em que passagem. O aviso de cada desenho (`note`) só existe na prévia; o app é montado sem ele.
+
+| Lugar, nível alto | Cena | Sombras | Reflexo | Chamadas |
+| --- | --- | --- | --- | --- |
+| rua do mercado | 985 mil | 889 mil | 0 | 679 |
+| a mesma, na chuva | 957 mil | 918 mil | 661 mil | 985 |
+| praia | 506 mil | 445 mil | 332 mil | 308 |
+| noite | 701 mil | 673 mil | 0 | 499 |
+| tarde | 1.298 mil | 944 mil | 0 | 864 |
+| Magdala | 1.198 mil | 909 mil | 0 | 775 |
+| perto da casa | 1.260 mil | 1.228 mil | 0 | 935 |
+| pães | 524 mil | 227 mil | 259 mil | 320 |
+| sinagoga | 1.042 mil | 478 mil | 325 mil | 696 |
+
+A meta do nível alto é 800 mil na cena, 700 chamadas e 250 MB. Seis destes nove lugares passam dos 800 mil, e quatro passam das 700 chamadas.
+
+**Memória, estimada na rua do mercado:** 443 MB no essencial, 602 no alto e 1.062 no ultra, mais uns 375 MB de listas no processador. São os bytes de cada buffer e textura que o app criou, contados como no aparelho (ASTC 4×4).
+
+**Processador deste PC, nível alto, 600 quadros, com outras tarefas rodando:** mediana de 4,1 a 5,6 ms por quadro e 95% entre 7,8 e 9,8 ms, em quatro lugares. Na rua, um quadro em cada sete custa uns 5 ms a mais: os quatro
+discípulos, a mais de 55 m, movem o corpo todos no mesmo quadro.
+
+**Achados:** o capim manda de 43 a 106 mil triângulos por quadro e, nos cinco lugares conferidos (rua, casa, tarde, Magdala e praia), nenhum aparece, porque ali não cresce nada; as folhas das portas são desenhadas todas, vistas ou não;
+um cesto de perto tem 32.590 triângulos; as casas com todas as pedras entram também na sombra, com 12,7 vezes os triângulos das paredes lisas.
+
+**Verificação:** 16 fotos com e sem a contagem, idênticas byte a byte; a da praia só foi tirada com ela. Tipos do app sem erro na montagem final. **Limites:** números deste PC; em iPhone físico, **sem medição**. Horas e tokens: **sem medição**.
+
+## 27/12/2026, 15h20 · iPhone em Swift: a cena dentro das metas de projeto (Claude, ramo `claude/ios-junto`)
+
+As metas da seção 6 de `ios/ARQUITETURA.md` (alto: 800 mil triângulos na cena, 700 chamadas, 250 MB de cenário) foram alcançadas nos dezessete lugares fixos, **contadas na prévia deste PC**. São metas de projeto: ninguém mediu
+um iPhone. Três dos dezessete são do nível essencial, que não tem meta própria; a memória do alto e do ultra foi estimada em doze.
+
+| Lugar | Cena | Sombras | Reflexo | Chamadas | Diferença média / maior local (de 255) |
+| --- | --- | --- | --- | --- | --- |
+| rua do mercado, alto | 985 → 482 mil | 889 → 620 mil | 0 | 679 → 439 | 0,62 / 8,2 |
+| perto da casa, alto | 1.260 → 542 mil | 1.228 → 834 mil | 0 | 935 → 496 | 0,83 / 6,1 |
+| tarde, alto | 1.298 → 669 mil | 944 → 577 mil | 0 | 864 → 430 | 0,54 / 10,0 |
+| Magdala, alto | 1.198 → 783 mil | 909 → 679 mil | 0 | 775 → 491 | 0,78 / 5,2 |
+| rua alta, alto | 880 → 504 mil | 797 → 523 mil | 0 | 579 → 394 | 0,74 / 5,2 |
+| noite, alto | 701 → 328 mil | 673 → 435 mil | 0 | 499 → 320 | 0,57 / 14,4 |
+| praia, alto | 506 → 263 mil | 445 → 305 mil | 332 → 135 mil | 308 → 221 | 0,13 / 1,8 |
+| rua do mercado, chuva, alto | 957 → 485 mil | 918 → 653 mil | 661 → 307 mil | 985 → 613 | 0,49 / 6,6 |
+| rua do mercado, temporal, alto | 959 → 489 mil | 918 → 653 mil | 661 → 307 mil | 985 → 613 | 0,48 / 6,6 |
+| pães, alto | 524 → 454 mil | 227 → 211 mil | 259 → 152 mil | 320 → 251 | 0,20 / 4,5 |
+| sinagoga, alto | 1.042 → 585 mil | 478 → 253 mil | 325 → 141 mil | 696 → 272 | 0,50 / 4,3 |
+| rua do mercado, essencial | 768 → 365 mil | 740 → 478 mil | 0 | 539 → 379 | 0,62 / 6,1 |
+| rua do mercado, chuva, essencial | 736 → 365 mil | 732 → 478 mil | 0 | 535 → 379 | 0,43 / 5,7 |
+| pães, essencial | 405 → 335 mil | 160 → 145 mil | 0 | 180 → 154 | 0,21 / 4,7 |
+| rua do mercado, ultra | 1.303 → 630 mil | 1.011 → 728 mil | 0 | 793 → 481 | 0,59 / 6,2 |
+| rua do mercado, chuva, ultra | 1.196 → 634 mil | 1.056 → 776 mil | 823 → 364 mil | 1.143 → 674 | 0,51 / 5,1 |
+| pães, ultra | 719 → 618 mil | 386 → 339 mil | 259 → 152 mil | 320 → 251 | 0,18 / 4,5 |
+
+**Memória da placa, estimada** (bytes de cada buffer e textura, em MB; "cenário" é tudo menos corpos e alvos de tela):
+
+| Rua do mercado | Cenário, antes → agora | Meta | Tudo, antes → agora | Listas no processador |
+| --- | --- | --- | --- | --- |
+| essencial | 307 → 208 | | 443 → 344 | 372 → 311 |
+| alto | 400 → 241 | 250 | 602 → 444 | 375 → 315 |
+| ultra | 560 → 326 | 350 | 1.062 → 828 | 384 → 324 |
+
+Em nove outros lugares, no alto, o cenário fica entre 224 MB (pães) e 248 MB (Magdala).
+
+**O que mudou, um commit por corte:**
+
+- `fa6a38f` Paredes, chão e lago divididos em partes, cada uma só onde a passagem a vê. Capim só onde cresce. Na sombra, a casa de paredes lisas no lugar de cada pedra.
+- `ffa07af`, `e2aebbb` Pessoas da mesma forma, plantas do mesmo tipo, toldos e peças repetidas numa chamada só.
+- `e9b8dfe`, `c1e459d` Vila e região dividem as mesmas imagens; as pedras dos monumentos são feitas quando ele chega perto.
+- `e0d60a1`, `6db0495`, `d016ec0` A água desenha as pessoas um degrau mais simples, nada do que fica debaixo dela, e na rua molhada nada além das casas que ela já mostrava.
+- `70f99a5`, `8fcb6b5`, `e116c1c` Vértices repetidos guardados uma vez, folhas, chão, cores das casas e céu em blocos ASTC, e o mapa das estradas sem o que nunca é lido.
+- `fb4e232` O orçamento por lugar. `13cd13f` O que as paredes escondem é decidido com um terço do trabalho.
+
+**Como verifiquei, neste PC:**
+
+- Os dezessete lugares fotografados antes e depois. Os cortes de malha e de chamadas (os cinco primeiros) dão fotos idênticas byte a byte; a diferença da tabela vem quase toda das imagens em blocos. Olhei os pares e não vi diferença.
+  Folhas lado a lado em `D:/BentoLabs/90-Trabalho-temporario/gta-ramos/junto/folhas-corte/`.
+- Onze caminhadas de dez segundos (671 quadros). Média de 0,16 a 0,71; um quadradinho de 16 × 16 chega a variar 20 de um quadro para o outro, nas manchas de sol entre as folhas: a borda da mancha muda de forma.
+  Olhei os piores trechos quadro a quadro: nada aparece nem some de repente.
+- O orçamento virou conferência: `bash ios/tools/previa/previa.sh orcamento` conta catorze lugares e reprova o que passar. Vi cada um reprovar uma vez em cada quantidade, com o limite logo abaixo do que ele gasta.
+- A suíte inteira rodou uma vez, em `13cd13f`: 126 classes, 671 testes passaram e **1 falhou**, `ClothStopTests.testTheRobeLiesDownWithHim` (a túnica na cama). Ele lê a malha privada da oficina, que nesta pasta é a de 23/12,
+  anterior à saia nova que o teste espera. Com a malha que o jogo usa (`HEROI=jesus-medio`), as classes que leem esse arquivo passam: 20 testes, nenhuma falha. Não troquei o arquivo: é do ramo da roupa. Depois disso só mudou um
+  teste, dividido em contas curtas para o compilador do Mac (`b098b51`), e a classe dele passou. Tipos do app sem erro, só os dois avisos já conhecidos, conferidos no Linux e não no Mac.
+
+**Tempo do processador, neste PC** (i7-13700F, com outros programas rodando; mediana de três rodadas de 600 quadros, em ms, antes → agora):
+
+| Lugar | Preparar o quadro | Montar os passes |
+| --- | --- | --- |
+| perto da casa | 1,0 → 1,4 | 0,4 → 1,5 |
+| sinagoga | 1,1 → 1,2 | 0,4 → 1,1 |
+| Magdala | 1,3 → 1,3 | 0,5 → 1,0 |
+| rua na chuva | 1,3 → 1,0 | 0,6 → 1,0 |
+
+Medir mostrou um custo que eu não tinha visto: desenhar as paredes no quadro que esconde levava a preparação a 2,7–3,5 ms. Agora os quadradinhos são preenchidos oito de cada vez, e as paredes vistas do sol só são refeitas quando o
+sol dá um passo, uma parede muda ou ele anda. Dezessete fotos e cinco caminhadas iguais byte a byte. Montar os passes ainda custa de 0,4 a 1,1 ms a mais do que antes: é a conferência do que se vê. Se num iPhone a placa ganha mais do que
+isso, só um iPhone responde.
+
+**Tentativas rejeitadas:**
+
+- As imagens de relevo das casas em blocos: a parede da rua alta perdia juntas entre as pedras (15 de 255 num ponto). Ficaram inteiras, e o céu foi comprimido no lugar delas.
+- Encurtar o alcance do reflexo também no lago: um barco distante perdia parte do reflexo. Vale só para a rua molhada.
+- A malha simples de Jesus na sombra e no reflexo: o pano dele é escrito na malha fina, que é do ramo `claude/ios-roupa`.
+- Espalhar os quatro discípulos por quadros diferentes (o pico de 5 ms de um quadro em sete): mexe no corpo e no pano deles, dos outros dois ramos. **Continua aberto.**
+- Reduzir o raio das casas com todas as pedras: não foi preciso, e a pedra apareceria na frente de quem joga.
+
+**Limites:** números deste PC; em iPhone físico, **sem medição** de quadros, calor ou memória. A contagem vale para esses lugares: num canto molhado do pátio, fora da lista, cena e reflexo juntos ainda somam 965 mil triângulos e 715
+chamadas. Depois de um salto pelo mapa, os monumentos ficam lisos até as pedras serem feitas. A memória é estimada 3 a 5 segundos depois de chegar, e não numa caminhada longa. Horas e tokens: **sem medição**.
+
+## 27/12/2026, 16h40 · iPhone em Swift: o que podia estragar a primeira abertura num iPhone (Claude, ramo `claude/ios-junto`)
+
+Um colega leu o código e apontou nove riscos para o dia em que Alex instalar o jogo pelo Xcode. Cada um foi conferido antes de mexer. Oito valiam como descritos. O da memória valia em parte.
+**Nada disto rodou num Mac nem num iPhone.** Os scripts rodaram aqui, numa cópia descartável, com imitações das ferramentas da Apple. Os números são deste PC.
+
+| Risco | Conferi | Conserto |
+| --- | --- | --- |
+| Modelo privado velho, faltando ou cortado só aparecia no celular, e a mensagem culpava o celular | valia: um `jesus.glb` de um byte dava "Tudo pronto" | `2859c92` confere tamanho e SHA-256 dos 79 e diz o nome de cada um; o Xcode também avisa ao apertar ▶; a mensagem do jogo diz qual arquivo falta |
+| Depois de escolher a equipe, o script parava e o `git pull` podia recusar | valia | `38cdc49` `.teste` e a equipe moram em `ios/Equipe.xcconfig`, fora do Git; `preparar-mac.sh --atualizar` |
+| Sem o Xcode, ou com ele não escolhido, o pedido era o errado | valia | `267424f` diz qual dos três casos é, com a linha para colar |
+| A plataforma iOS do Xcode não era conferida | valia | `f2cdae9` baixa se faltar; o guia fala dela |
+| Memória sem nenhuma defesa | em parte, ver abaixo | `5a4dc3c`, `9eab7e1`, `bc36ba2` |
+| Calor e lentidão sem resposta | valia: o essencial não tinha para onde descer | `7abbc3a` |
+| Dedo na beirada saía do jogo | valia | `1ae6f00` a primeira passada só mostra a barra |
+| A tela apagava sozinha | valia | `3b9dc99` acesa ao carregar e ao jogar; no menu pode apagar |
+| O cenário não era assado de novo numa atualização | valia | `63afd93` carimbo das fontes; o que parou no meio recomeça |
+
+**Memória, neste PC, nível essencial, rua do mercado:**
+
+- O processo inteiro da prévia foi de 963 para 889 MB, três medidas de cada, com 2 MB de variação. Ele inclui a placa de vídeo em software, então não é o que um iPhone vai gastar; vale a diferença, 74 MB.
+- As listas no processador foram de 311 para 272 MB (no alto, de 315 para 276). A placa não mudou: 347 e 447 MB. Os números do apontamento (443 e 602) eram de antes dos cortes de hoje.
+- O que saiu só servia para montar o cenário: o arquivo da região aberto (34,5 MB) e fechado (16 MB), e as listas de peças e plantas. Quatro fotos nos dois níveis mais baixos, idênticas ponto a ponto.
+- Se o iOS avisa que falta memória, ficam só as paredes à vista: na rua do mercado, de 21,4 para 9,7 MB.
+- O `-medir` agora mostra os MB livres e o calor. É ele que vai dizer, no primeiro dia, se 3 ou 4 GB bastam. O guia ensina a ligar.
+
+**Calor e lentidão:** morno, a imagem encolhe 8%; quente, vale o nível de baixo, e o essencial ganhou um degrau próprio (metade da resolução, menos plantas); crítico ou em Pouca Energia, 30 quadros. Três segundos seguidos com
+quadros perdidos e a placa ocupada encolhem a imagem 10%, até 70%. Ela volta devagar, e espera mais onde já falhou. A qualidade escolhida em Ajustes muda nitidez e quadros na hora; as texturas, na próxima abertura.
+
+**Como verifiquei:**
+
+- Os defeitos dos scripts foram reproduzidos antes do conserto, com a saída errada na tela, e refeitos depois.
+- Onze testes novos. Com o comportamento antigo de volta, oito deles falham; os outros três guardam o que não devia mudar.
+- A suíte inteira rodou uma vez, em `bc36ba2`: 127 classes, 682 testes passaram e **1 falhou**, `ClothStopTests.testTheRobeLiesDownWithHim`, a mesma falha já registrada na entrada anterior (a malha da oficina desta pasta é antiga; é do ramo da roupa).
+- O roteiro do Mac, já pronto, rodou mais uma vez na cópia descartável: tudo certo; com um modelo cortado; e sem a plataforma iOS, com a equipe escolhida no projeto. Cada caso deu a mensagem certa.
+- Tipos do app sem erro, só os dois avisos já conhecidos, também na versão da loja. Conferidos no Linux e não no Mac.
+
+**Tentativas rejeitadas:**
+
+- Guardar menos paredes nos aparelhos de 3 e 4 GB. O apontamento falava em 144 MB; medi o depósito inteiro: de 20 a 28 MB. O ganho seria de até 13 MB, e as paredes chegariam atrasadas na frente de quem joga. Ficou só para o aviso do iOS.
+- A primeira versão desse aviso esquecia só o que ele deixou para trás. O teste mostrou que não liberava nada: a lista do que ele pode alcançar logo já enche o depósito sozinha.
+- Decidir só pelo tempo da placa: uma placa com folga baixa o próprio relógio e parece lenta. Agora precisa também faltar quadro.
+- Tirar as listas do jogo e parar aí: o processo só caiu 49 MB. A regra do capim guardava o mundo inteiro dentro dela, e a contagem de objetos não vê isso. Achei porque medi o processo.
+
+**Limites:**
+
+- Os arquivos agora são lidos mapeados, o que no iPhone não conta como memória do jogo, pelo que a Apple descreve. Neste Linux nenhum apareceu mapeado: o ganho **não foi visto**.
+- Se a menor imagem ainda perder quadros, o jogo não cai sozinho de 60 para 30. O alcance do capim e as sombras continuam os da abertura.
+- O pico durante a abertura não mudou de forma que eu possa afirmar. O maior bloco que sobra é a lista de peças da vila, 42 MB.
+- Sair do jogo durante a abertura já está tratado no ramo `claude/ios-nativo-swift-250a68`, e não aqui. Dali copiei, com o mesmo texto, os consertos da beirada, da tela acesa e a linha do `-medir`, para a junção ser simples.
+
+Horas e tokens: **sem medição**.
+
+## 27/12/2026, 20h10 · iPhone em Swift: o que a última revisão deixou aberto (Claude, ramo `claude/ios-junto`)
+
+Sem publicação. Tudo abaixo foi visto na prévia deste PC, que roda os shaders reais no processador. **Nada foi medido num iPhone.**
+
+**O que mudou**
+
+- `82d6dc0` **As paredes não piscam mais depois do aviso de memória.** O aviso do iOS zerava a reserva de paredes para sempre, e daí em diante cada casa caía para o contorno, com janelas pretas e
+  sem vigas, até a parede nova ficar pronta. Agora a casa fica com a parede que mostra até a próxima existir, e a reserva volta depois de 30 segundos calmos com 200 MB livres. Numa caminhada de 24
+  segundos por Magdala com um aviso, 10 casas voltavam atrás; agora nenhuma. Com a regra antiga, 3 dos 5 testes novos reprovam.
+- `cdc455a` A lista de peças da região é refeita quando a qualidade muda com ele parado. Antes, a cobertura de um terraço em Magdala só aparecia depois de um passo.
+- `030a04c` O carimbo dos cenários conhece `gerar-galileia.mjs` e `gerar-ruas.mjs`, e o script para se um dos três `assar-*.mjs` ler um arquivo fora da lista.
+- `801ef80` **A prévia entrega as paredes montadas durante a caminhada.** Antes, o filme mostrava até o fim as paredes da primeira foto. Os filmes da rua do mercado e de Magdala foram refeitos e
+  olhados: as pedras chegam a 22 ou 24 metros, sem salto que se veja; na de Magdala, dois blocos a 82 metros ficam um décimo de segundo no contorno. Não achei parede errada nem pedra de monumento
+  faltando.
+- `aea4e25` **Sem espelho do lago onde não se vê o lago.** A sala de teto aberto (Mc 2) desenhava até 1,07 milhão de triângulos de reflexo sem uma gota à vista. Agora são zero, nas 16 direções. As
+  imagens da praia, dos pães e da sinagoga saem iguais, ponto por ponto; na sala, 14 de 20 iguais e as outras diferem no máximo 2,2 de 255 num quadrado de 16 pontos, na fresta da porta.
+- `e31180b` O orçamento conta também doze voltas inteiras. Com a regra antiga do espelho, a sala reprova.
+- `32c4ba5` O teste da cama olha o corpo que o jogo veste. Ele reprovava por causa de uma cópia velha na oficina, que lista nenhuma cita.
+
+**O que a volta inteira mostrou**
+
+Olhando para um lado só, tudo cabia. Girando, no alto, Magdala passa 11%, o terraço 7% e a praia da primeira missão 49% da meta de triângulos, e o aguaceiro e a praia passam da de chamadas. A
+tabela está na seção 6 de `ios/ARQUITETURA.md`. Os limites novos só impedem que piore.
+
+**Tentativa desfeita: os corpos novos de Jesus**
+
+Peguei do ramo `claude/ios-nativo-swift-250a68` a lista de corpos e os três modelos. A conferência passou, e dos 31 testes do pano e do andar que rodei com eles só um reprovou, por 0,15 mm, mas **a imagem ficou quebrada**: mangas abertas como cones duros,
+o manto esticado como uma vela vermelha e o cabelo solto da cabeça. Os corpos novos precisam do código novo do pano, que está só naquele ramo. Voltei ao par antigo, que combina. Na junção dos dois
+ramos a lista e o código chegam juntos, sem conflito nesse arquivo. Fica a lição: tamanho e SHA-256 certos não dizem que um corpo serve ao código, e aqueles testes não viram o defeito; a foto viu.
+
+**Limites**
+
+- O atraso de 0,1 segundo das paredes é uma conta deste PC, e os 30 segundos e 200 MB são escolha. O aviso de memória foi simulado; nenhum aparelho avisou nada.
+- O nível máximo não foi contado. A praia continua acima da meta.
+- O pacote e a prévia foram montados no Linux. O app deste ramo não foi compilado no Xcode depois destas mudanças.
+
+Horas e tokens: **sem medição**.
+
+## 27/12/2026, noite — O que o Mac encontrou na 0deb91e, e a queda ao reabrir o jogo
+
+A sessão do Mac examinou o commit `0deb91e` no simulador: 0 erros na Release, arquivo de testadores montado sem assinatura (250 MB, 80 arquivos privados conferidos), 4 testes de toque aprovados,
+2 minutos de jogador aleatório sem queda e 5.404 quadros gravados sem preto na descida nem no jogo. Achou também o que segue.
+
+**A queda mais grave até aqui**
+
+Quem cumpria o primeiro objetivo na praia, fechava o app e voltava não conseguia mais abrir o jogo, nunca. A primeira imagem de um jogo salvo é desenhada antes do primeiro passo da simulação, e as
+amarras pediam barcos que ainda não estavam em lugar nenhum. O defeito é de 23/12. Nenhum teste reabria uma gravação perto do cais e olhava antes de andar.
+
+- Os barcos têm posição desde que o jogo é criado, e o índice é conferido.
+- Atrás da primeira página a vila vive também num jogo salvo; antes ela ficava parada e sem gente. A missão espera.
+- `FirstFrameTests` abre gravações em 14 lugares, inclusive o ponto exato da queda, e pede tudo o que a imagem usa antes do primeiro passo.
+- `-diagnostico-espera` fica na primeira página, para repetir o caso sem mexer em gravação nenhuma.
+
+**A auditoria do Xcode: 211 achados**
+
+- 106 eram textos do jogo atrás do menu, só transparentes. A tela do jogo agora sai quando uma página abre.
+- 16 eram quatro enfeites sem nome, em quatro telas. Deixaram de ser expostos; as barrinhas da missão passaram a fazer parte do botão do mapa.
+- Dos sete textos de menu que o Mac mediu, seis tinham de 7 a 15 para 1, e a auditoria os reprovava mesmo assim. Ela agora mede o contraste na foto e só acusa abaixo de 4,5. O que estava fraco de
+  verdade, os itens "× 0" da bolsa com 4,2, ficou com letra cheia.
+- Nas letras gigantes, os cartões de missão ficam em coluna, sem quebrar o título em sílabas. **O efeito de tudo isto ainda não foi visto no Mac.**
+
+**A emenda do filme com o jogo**
+
+O brilho caía de 185 para 149 em meio segundo e voltava: o fundo preto do filme sumia aos poucos junto com ele. Agora ele sai de uma vez. No filme emendado no PC, o brilho fica entre 186 e 194 durante
+a nuvem; o PC não passa pela tela do app, então a prova final é do Mac.
+
+**A versão com menos memória**
+
+Dez lugares e 43 imagens da descida, desenhados pela reserva e pela versão junta, sem nenhum quadrado diferente. Um dos 26 lugares do orçamento passava do limite: sombras da margem, 580.419 triângulos
+para 570.000. As galinhas e o jumento projetavam sombra com a malha inteira; agora com metade, e a mancha no chão muda no máximo 3,5%.
+
+As provas que nenhuma versão pula estão em `ios/TESTFLIGHT.md`. Horas e tokens: **sem medição**.

@@ -17,7 +17,7 @@ public struct Cafarnaum {
     /// The region around the village and the piers of its towns. The village alone has neither.
     public let galilee: Galilee?
     /// The market of the street and the gear on the beach, with the baked village only.
-    let furnishing: Furnishing?
+    private(set) var furnishing: Furnishing?
     /// Where he lives, with the baked village only.
     public let home: Dwelling?
     public let ports: [RegionalPort]
@@ -63,6 +63,12 @@ public struct Cafarnaum {
 
     /// What the app lays in the baked village.
     public var dressing: Dressing { furnishing?.dressing ?? Dressing() }
+    /// The same world without the lists of shapes to draw, from which only the scenery is built. The game keeps this one.
+    public var built: Cafarnaum {
+        var world = self
+        world.furnishing?.dressing.forgetShapes()
+        return world
+    }
     /// The stalls of the fairs, numbered from 0.
     public var stalls: [Station] { furnishing?.stations ?? [] }
 
@@ -256,6 +262,8 @@ public final class GameSimulation {
     /// Oars in the hands of a crew that a scene leads.
     var crewGear: [HelmRig.Piece] = []
     var teaching = false
+    /// The first page is still open: the village lives behind it, but no mission goes on.
+    public var isWaiting = false
     public private(set) var time = 0.0
     public var yaw = 0.0, pitch = GameSimulation.restingPitch
     public internal(set) var walkTime = 0.0, walkWeight = 0.0
@@ -378,6 +386,8 @@ public final class GameSimulation {
         climbAndDraw()
         if world.quay != nil { setCalling() }
         setStage(book, village)
+        // A saved game is looked at before its first step: on 27/12/2026 the ropes of boats that lay nowhere yet closed it for good.
+        if let quay = world.quay { moor(quay) { [unowned self] in self.waterHeight($0, $1) } }
     }
 
     /// Ground, ways and sight for the people of scenes. They walk where he can be led, but not through other people.
@@ -558,14 +568,14 @@ public final class GameSimulation {
     public func update(_ dt: Double, _ given: GameInput, now: Double) -> [MissionEvent] {
         guard dt > 0, dt.isFinite else { return [] }
         // As long as the picture comes down to him, nobody walks him out of it.
-        let input = arrival.isActive ? GameInput() : given
+        let input = arrival.isActive || isWaiting ? GameInput() : given
         arrival.update(dt)
         time += dt
         self.now = now
         deeds.removeAll(keepingCapacity: true)
         brushed = 0
         look(input, dt)
-        let playing = missions.phase != .intro
+        let playing = missions.phase != .intro && !isWaiting
         isHolding = playing && input.actionHeld
         let jump = prepare(dt, input), space = travel(playing)
         seekPath()
@@ -591,7 +601,7 @@ public final class GameSimulation {
 
         // Decide on this frame's position, as the prompt is painted from the previous one.
         let call = input.action && playing ? use(availableTarget(), input, now: now) : false
-        let events = missions.step(world.episode, world.goals, pos: hero.pos,
+        let events = isWaiting ? [] : missions.step(world.episode, world.goals, pos: hero.pos,
                                    groundHeight: isShore(hero.pos) ? world.terrain.heightAt(hero.pos) : .infinity, action: call, dt: dt)
         for event in events {
             if case .missionDone(let k) = event {

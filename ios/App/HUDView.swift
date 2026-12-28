@@ -234,6 +234,5 @@ struct StickOverlay: View {
         .position(model.stick?.origin ?? model.stickRest)
         .ignoresSafeArea()
         .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
 }

@@ -15,8 +15,12 @@ struct DrawMesh {
     let vertices: MTLBuffer
     let indices: MTLBuffer
     let count: Int
-    let center: Float3
-    let radius: Float
+    let bulk: Bulk
+    var center: Float3 { bulk.center }
+    var radius: Float { bulk.radius }
+
+    init(vertices: MTLBuffer, indices: MTLBuffer, count: Int, bulk: Bulk) { (self.vertices, self.indices, self.count, self.bulk) = (vertices, indices, count, bulk) }
+    init(vertices: MTLBuffer, indices: MTLBuffer, count: Int, center: Float3, radius: Float) { self.init(vertices: vertices, indices: indices, count: count, bulk: Bulk(center, radius)) }
 }
 
 struct HeroAssets {
@@ -30,7 +34,8 @@ final class SceneAssets: @unchecked Sendable {
     let device: MTLDevice
     let queue: MTLCommandQueue
     let settings: QualitySettings
-    let ground: [DrawMesh]
+    /// The village, all of it in one list.
+    let ground: (mesh: DrawMesh, parts: MeshParts)
     /// The hills around the village while the region is closed.
     let distant: DrawMesh?
     let village: Village
@@ -42,7 +47,8 @@ final class SceneAssets: @unchecked Sendable {
     /// Pages and coverage of the roads, and the relief of the region. One pixel each while it is closed.
     let roadPages, roadMap, regionHeights: MTLTexture
     let roads: RoadField?
-    let lake: DrawMesh
+    /// Round the eye.
+    let lake: (mesh: DrawMesh, parts: MeshParts)
     let albedo, detail, gravel, gravelNormal, gravelRoughness, stones, stoneRelief, soilMap, heights, sky, waves: MTLTexture
     let soil: SceneryFile.Soil
     let terrain: Terrain
@@ -99,19 +105,24 @@ final class SceneAssets: @unchecked Sendable {
         }
         func buffer<T>(_ items: [T]) throws -> MTLBuffer { try items.withUnsafeBytes(copy) }
         func mesh(_ c: MeshChunk) throws -> DrawMesh {
-            DrawMesh(vertices: try buffer(c.vertices), indices: try buffer(c.indices), count: c.indices.count, center: c.center, radius: c.radius)
+            DrawMesh(vertices: try buffer(c.vertices), indices: try buffer(c.indices), count: c.indices.count, bulk: c.bulk)
         }
         let floor = WorldMeshes.ground(world.terrain)
-        ground = try WorldMeshes.land(floor, world.terrain).map {
-            DrawMesh(vertices: try buffer($0.vertices), indices: try buffer($0.indices), count: $0.indices.count, center: $0.center, radius: $0.radius)
+        let land = WorldMeshes.land(floor, world.terrain).reduce(into: (vertices: [LandVertex](), indices: [UInt32]())) { all, piece in
+            let first = UInt32(all.vertices.count)
+            all.vertices += piece.vertices
+            all.indices += piece.indices.map { $0 + first }
         }
+        var faces = land.indices
+        let squares = MeshParts(cutting: &faces, side: Float(world.terrain.step) * 16) { let v = land.vertices[$0]; return Float3(v.px, v.py, v.pz) }
+        ground = (DrawMesh(vertices: try buffer(land.vertices), indices: try buffer(faces), count: faces.count, center: Float3(0, 0, 0), radius: .infinity), squares)
         if world.galilee == nil {
             let far = try JSONDecoder().decode(HeightsFile.self, from: Resource.data("far-heights.json"))
             distant = try mesh(WorldMeshes.distant(decodeHeights(far), n: far.n, size: 30000))
         } else { distant = nil }
         let surface = WorldMeshes.lake()
-        lake = DrawMesh(vertices: try buffer(surface.points), indices: try buffer(surface.indices), count: surface.indices.count,
-                        center: Float3(0, 0, 0), radius: .infinity)
+        lake = (DrawMesh(vertices: try buffer(surface.points), indices: try buffer(surface.indices), count: surface.indices.count,
+                         center: Float3(0, 0, 0), radius: .infinity), surface.parts)
 
         let images = TextureLoader(device: device, queue: queue)
         (albedo, detail) = try images.surfaces(size: settings.textureSize)
@@ -122,14 +133,15 @@ final class SceneAssets: @unchecked Sendable {
         planted = world.dressing.planted(scenery)
         soft = try SoftAssets(scenery, awnings: world.dressing.awnings, buffer: copy)
         let mobile = settings.tier < .maximo
-        let field = world.galilee.flatMap { RoadField($0.lanes, yards: $0.yards, mobile: mobile, half: $0.terrain.extent / 2) }
+        let field = world.galilee.flatMap { RoadField($0.lanes, yards: $0.yards, mobile: mobile, half: $0.terrain.extent / 2)?.trimmed() }
         roads = field
         roadPages = try field.map { try images.bytes($0.lookup, .rg8Unorm, side: $0.count) } ?? images.plain([0, 0, 0, 0])
         roadMap = try field.map { try images.bytes($0.picture, .rg8Unorm, side: $0.size) } ?? images.plain([0, 0, 0, 0])
         let ground = world.trodden(scenery)
-        meadow = Meadow(world.terrain) { p in
-            let worn = max(abs(p.x), abs(p.z)) < world.terrain.size / 2 ? ground.worn(p) : 0
-            return max(worn, world.physics.halls.reduce(0) { max($0, $1.worn(p)) }, field?.mask(p.x, p.z) ?? 0, 1.25 * (field?.yard(p.x, p.z) ?? 0))
+        // The meadow keeps this rule: naming `world` in it would keep all its lists.
+        meadow = Meadow(world.terrain) { [half = world.terrain.size / 2, halls = world.physics.halls] p in
+            let worn = max(abs(p.x), abs(p.z)) < half ? ground.worn(p) : 0
+            return max(worn, halls.reduce(0) { max($0, $1.worn(p)) }, field?.mask(p.x, p.z) ?? 0, 1.25 * (field?.yard(p.x, p.z) ?? 0))
         }
         regionHeights = try ReliefTexels.all(world.terrain, meadow).map { try images.relief($0.texels, width: $0.side, height: $0.rows) } ?? images.plain([0, 0, 0, 0])
         region = try world.galilee.flatMap { galilee in
@@ -140,7 +152,7 @@ final class SceneAssets: @unchecked Sendable {
         people = try PeopleAssets(tier: settings.tier, catalog: catalog, images: images, buffer: copy)
         // From the top: morning, sunset and night.
         let wide = settings.tier >= .ultra
-        sky = try images.texture(Resource.data(wide ? "sky/galilee-desktop.webp" : "sky/galilee-mobile.webp"), width: wide ? 4096 : 2048, height: wide ? 3072 : 1536, color: true, smooth: true)
+        sky = try images.texture(Resource.data(wide ? "sky/galilee-desktop.webp" : "sky/galilee-mobile.webp"), width: wide ? 4096 : 2048, height: wide ? 3072 : 1536, color: true)
         heights = try images.heights(world.terrain.h, inland: meadow.near, side: world.terrain.n)
         waves = try images.waves()
         let laid = settings.tier == .essencial ? 512 : 1024, shingle = PebbleTile.texels(laid)
@@ -193,7 +205,8 @@ enum Resource {
     }
 
     static func data(_ path: String) throws -> Data {
-        do { return try Data(contentsOf: Bundle.main.bundleURL.appendingPathComponent(path)) }
+        // Pages of a file that is only read do not count as memory of the game.
+        do { return try Data(contentsOf: Bundle.main.bundleURL.appendingPathComponent(path), options: .mappedIfSafe) }
         catch { throw LoadError("Falta um arquivo do jogo: \(path)") }
     }
 
@@ -208,8 +221,10 @@ enum Resource {
     /// The private hero, checked against a public list. No file means no hero, never another body. Who builds the app brings it with
     /// ios/tools/importar-corpo.mjs.
     static func hero(_ tier: QualityTier) throws -> Data {
-        guard let own = try reviewed("corpos.json")(tier == .maximo ? "jesus-4096.glb" : tier == .essencial ? "jesus-medio.glb" : "jesus.glb")
-        else { throw LoadError("Não foi possível carregar o personagem principal. Feche o jogo e abra de novo. Se continuar, reinicie o iPhone ou veja se há uma atualização do jogo.") }
+        let file = tier == .maximo ? "jesus-4096.glb" : tier == .essencial ? "jesus-medio.glb" : "jesus.glb"
+        // The phone is not at fault, and opening again brings no file. Each kind of phone needs another one, so the name helps who built the app.
+        guard let own = try reviewed("corpos.json")(file)
+        else { throw LoadError("O personagem principal não veio inteiro nesta instalação (\(file)). Abrir de novo não resolve: instale o jogo outra vez, por cima deste, sem apagar. Assim o seu progresso fica.") }
         return own
     }
 
@@ -233,7 +248,11 @@ enum Resource {
     /// The private people of the streets. One comes with all the reviewed files or not at all, and the ten of the web version are always there.
     static func laterPeople() -> [PersonSpec] {
         guard let list = try? JSONDecoder().decode([PersonSpec].self, from: data("pessoas.json")) else { return [] }
-        return list.filter { $0.files.allSatisfy { f in (try? data(f.url)).map { $0.count == f.bytes && hash($0) == f.sha256 } ?? false } }
+        return list.filter {
+            let wrong = $0.files.first { f in (try? data(f.url)).map { $0.count != f.bytes || hash($0) != f.sha256 } ?? true }
+            if let wrong { print("Modelo fora do jogo: \(wrong.url)") }
+            return wrong == nil
+        }
     }
 
     private static func hash(_ bytes: Data) -> String { SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined() }
@@ -243,7 +262,7 @@ enum Resource {
         struct Asset: Decodable { let bytes: Int, sha256: String }
         let expected = try JSONDecoder().decode([String: Asset].self, from: data(list))
         return { file in
-            guard let own = expected[file], let bytes = try? data("PrivateAssets/" + file), bytes.count == own.bytes, hash(bytes) == own.sha256 else { return nil }
+            guard let own = expected[file], let bytes = try? data("PrivateAssets/" + file), bytes.count == own.bytes, hash(bytes) == own.sha256 else { print("Modelo fora do jogo: \(file)"); return nil }
             return bytes
         }
     }
@@ -299,22 +318,48 @@ final class TextureLoader {
         }
     }
 
-    /// A picture without transparency in blocks, with all its smaller sizes. nil if it has to stay in RGBA8.
-    private func packed(_ b: Bitmap, color: Bool) throws -> MTLTexture? {
-        guard packs, BlockPacker.isOpaque(b.pixels) else { return nil }
-        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: color ? .astc_4x4_srgb : .astc_4x4_ldr, width: b.width, height: b.height, mipmapped: true)
+    /// A picture in blocks, with all its smaller sizes. nil if it has to stay in RGBA8.
+    private func packed(_ b: Bitmap, color: Bool) throws -> MTLTexture? { packs ? try blocks([pack(b, color)], color: color) : nil }
+
+    private func pack(_ b: Bitmap, _ color: Bool) -> [BlockPacker.Level] {
+        BlockPacker.pack(b.pixels, width: b.width, height: b.height, color: color, alpha: !BlockPacker.isOpaque(b.pixels))
+    }
+
+    /// One layer for each list of levels.
+    private func blocks(_ layers: [[BlockPacker.Level]], color: Bool) throws -> MTLTexture {
+        let first = layers[0][0]
+        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: color ? .astc_4x4_srgb : .astc_4x4_ldr, width: first.width, height: first.height, mipmapped: true)
+        if layers.count > 1 { d.textureType = .type2DArray; d.arrayLength = layers.count }
         d.usage = .shaderRead
         d.storageMode = .shared
         guard let t = device.makeTexture(descriptor: d) else { throw LoadError("Memória insuficiente para as texturas.") }
-        for (i, l) in BlockPacker.pack(b.pixels, width: b.width, height: b.height, color: color).enumerated() {
-            l.blocks.withUnsafeBytes {
-                t.replace(region: MTLRegionMake2D(0, 0, l.width, l.height), mipmapLevel: i, withBytes: $0.baseAddress!, bytesPerRow: l.bytesPerRow)
+        for (k, levels) in layers.enumerated() {
+            for (i, l) in levels.enumerated() {
+                l.blocks.withUnsafeBytes {
+                    t.replace(region: MTLRegionMake2D(0, 0, l.width, l.height), mipmapLevel: i, slice: k, withBytes: $0.baseAddress!, bytesPerRow: l.bytesPerRow, bytesPerImage: 0)
+                }
             }
         }
         return t
     }
 
-    /// `smooth` is for skies: their slow changes of colour would show the blocks.
+    /// Pictures of one size as the layers of one texture. `apart`: the four channels have nothing to do with each other, and a block would mix them.
+    private func layered(_ pictures: [Bitmap], color: Bool, apart: Bool = false) throws -> MTLTexture {
+        if packs && !apart {
+            let lock = NSLock()
+            var levels = [[BlockPacker.Level]](repeating: [], count: pictures.count)
+            DispatchQueue.concurrentPerform(iterations: pictures.count) { i in
+                let made = pack(pictures[i], color)
+                lock.withLock { levels[i] = made }
+            }
+            return try blocks(levels, color: color)
+        }
+        let t = try make(color ? .rgba8Unorm_srgb : .rgba8Unorm, pictures[0].width, pictures[0].height, layers: pictures.count, mipmaps: true)
+        for (i, b) in pictures.enumerated() { fill(t, layer: i, b) }
+        return t
+    }
+
+    /// `smooth` is for pictures whose slow changes of colour would show the blocks.
     func texture(_ data: Data, width: Int, height: Int, color: Bool, mipmaps: Bool = true, smooth: Bool = false) throws -> MTLTexture {
         let picture = try decode(data, width: width, height: height)
         if mipmaps, !smooth, let t = try packed(picture, color: color) { return t }
@@ -342,8 +387,19 @@ final class TextureLoader {
 
     private enum Loaded { case ready(MTLTexture), bitmap(Bitmap) }
 
+    struct Picture: Hashable { let data: Data, width, height: Int, color: Bool }
+    private var known: [Picture: MTLTexture] = [:]
+
+    /// The village and the region share their pictures: each is loaded once.
+    func many(_ pictures: [Picture]) throws -> [MTLTexture] {
+        var new: [Picture] = [], asked: Set<Picture> = []
+        for p in pictures where known[p] == nil && asked.insert(p).inserted { new.append(p) }
+        for (p, t) in zip(new, try load(new)) { known[p] = t }
+        return pictures.map { known[$0]! }
+    }
+
     /// Decodes and packs on every core: the village has dozens of pictures. Each bitmap leaves the memory as soon as it is packed.
-    func many(_ items: [(data: Data, width: Int, height: Int, color: Bool)]) throws -> [MTLTexture] {
+    private func load(_ items: [Picture]) throws -> [MTLTexture] {
         let lock = NSLock()
         var results = [Result<Loaded, Error>?](repeating: nil, count: items.count)
         DispatchQueue.concurrentPerform(iterations: items.count) { i in
@@ -366,7 +422,6 @@ final class TextureLoader {
 
     /// The materials of ios/Materiais, one layer each: colour with height in alpha; slope of the relief, roughness and hollows.
     func layers(_ names: [String], size: Int) throws -> (MTLTexture, MTLTexture) {
-        let colors = try make(.rgba8Unorm_srgb, size, size, layers: names.count, mipmaps: true), forms = try make(.rgba8Unorm, size, size, layers: names.count, mipmaps: true)
         let lock = NSLock()
         var results = [Result<(Bitmap, Bitmap), Error>?](repeating: nil, count: names.count)
         DispatchQueue.concurrentPerform(iterations: names.count) { i in
@@ -383,23 +438,16 @@ final class TextureLoader {
             }
             lock.withLock { results[i] = made }
         }
-        for (i, result) in results.enumerated() {
-            let (color, form) = try result!.get()
-            fill(colors, layer: i, color)
-            fill(forms, layer: i, form)
-        }
-        return (colors, forms)
+        let made = try results.map { try $0!.get() }
+        return (try layered(made.map(\.0), color: true), try layered(made.map(\.1), color: false, apart: true))
     }
 
     /// Colour, and normal with roughness in alpha, of the soil and the sand.
     func surfaces(size: Int) throws -> (MTLTexture, MTLTexture) {
-        let albedo = try make(.rgba8Unorm_srgb, size, size, layers: 2, mipmaps: true)
-        let detail = try make(.rgba8Unorm, size, size, layers: 2, mipmaps: true)
-        for (layer, name) in ["dirt", "sand"].enumerated() {
-            fill(albedo, layer: layer, try decode(Resource.data("ground/r13/\(name)-\(size)-albedo.webp"), width: size, height: size))
-            fill(detail, layer: layer, try decode(Resource.data("ground/r13/\(name)-\(size)-normal-roughness.webp"), width: size, height: size))
+        func read(_ part: String) throws -> [Bitmap] {
+            try ["dirt", "sand"].map { try decode(Resource.data("ground/r13/\($0)-\(size)-\(part).webp"), width: size, height: size) }
         }
-        return (albedo, detail)
+        return (try layered(read("albedo"), color: true), try layered(read("normal-roughness"), color: false))
     }
 
     /// Metres above the lake and, beside them, to its water, row by row from the north.

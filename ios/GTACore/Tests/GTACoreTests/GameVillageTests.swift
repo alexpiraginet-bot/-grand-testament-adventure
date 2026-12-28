@@ -6,7 +6,7 @@ import XCTest
 final class GameVillageTests: XCTestCase {
     private func game() throws -> GameSimulation { try Self.game() }
     /// `region` opens the towns around the lake. `begins` starts the first mission.
-    static func game(village: KeyValueStore? = nil, region: Bool = false, wide: Bool = false, begins: Bool = true, missions: [Episode] = []) throws -> GameSimulation {
+    static func game(village: KeyValueStore? = nil, region: Bool = false, wide: Bool = false, begins: Bool = true, missions: [Episode] = [], save: Save = Save(now: 0, id: "teste")) throws -> GameSimulation {
         guard let file = SceneryTests.file else { throw XCTSkip("run node ios/tools/assar-cenario.mjs first") }
         let world = try Cafarnaum(meta: Repo.data("public/world/cafarnaum.json"), heights: Repo.data("public/world/cafarnaum-heights.json"),
                                   episode: Repo.data("src/data/mc-pescadores.json"), scenery: file.get(), region: wide ? Lake.wideFiles : region ? Lake.files : nil)
@@ -17,11 +17,28 @@ final class GameVillageTests: XCTestCase {
         people.portraits = Set(PersonCatalog.cast)
         let objects = ObjectPhysics(land: world.physics, layout: try ObjectLayout.everywhere(world))
         let decoder = JSONDecoder()
-        let g = GameSimulation(world, save: Save(now: 0, id: "teste"), objects: objects, people: people, village: village,
+        let g = GameSimulation(world, save: save, objects: objects, people: people, village: village,
                                bible: try decoder.decode(BibleData.self, from: Repo.data("src/data/biblia-cronologica.json")),
                                lesson: try decoder.decode(TeachingData.self, from: Repo.data("src/data/mc-ensino.json")), place: plan.teaching, missions: missions)
         if begins { g.begin() }
         return g
+    }
+
+    /// The lists of shapes are read once, for the scenery. What the game goes on asking for stays.
+    func testTheGameKeepsNoListsOfShapes() throws {
+        guard let file = try SceneryTests.file?.get() else { throw XCTSkip("run node ios/tools/assar-cenario.mjs first") }
+        let world = try Self.game(region: true).world, built = world.built
+        let before = world.dressing, after = built.dressing
+        XCTAssertGreaterThan(before.chunks(file, first: 0).instances.count, 100_000)
+        XCTAssertGreaterThan(before.plants.values.reduce(0) { $0 + $1.count }, 10_000)
+        XCTAssertTrue(after.lists.isEmpty && after.plants.isEmpty)
+        XCTAssertEqual(after.solids.count, before.solids.count)
+        XCTAssertEqual(after.floors.count, before.floors.count)
+        XCTAssertEqual(after.footing.count, before.footing.count)
+        XCTAssertEqual(after.labours.count, before.labours.count)
+        XCTAssertEqual(after.monuments.count, before.monuments.count)
+        XCTAssertEqual(built.stalls.count, world.stalls.count)
+        print("listas do cenário:", before.lists.values.reduce(0) { $0 + $1.count }, "peças,", before.plants.values.reduce(0) { $0 + $1.count }, "plantas")
     }
 
     private func put(_ g: GameSimulation, _ p: Vec2, _ heading: Double) {

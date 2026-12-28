@@ -218,9 +218,9 @@ final class ClothStopTests: XCTestCase {
     }
 
     /// In bed the robe lies down with him. The belly that it hangs around on a donkey once went straight up from his hips, also when he lay on his back:
-    /// the skirt stood on him like a box, a hand over the belt.
+    /// the skirt stood on him like a box, a hand over the belt. The body is the one that the game wears, so that an old copy in the workshop decides nothing.
     func testTheRobeLiesDownWithHim() throws {
-        guard let data = try? Repo.data(ProcessInfo.processInfo.environment["HEROI"].map { "ios/PrivateAssets/\($0).glb" } ?? "ios/oficina-privada/novo/heroi-medio.glb") else { throw XCTSkip("no private model here") }
+        guard let data = try? Repo.data(ProcessInfo.processInfo.environment["HEROI"].map { "ios/PrivateAssets/\($0).glb" } ?? "ios/PrivateAssets/jesus-medio.glb") else { throw XCTSkip("no private model here") }
         let g = try GameVillageTests.game(), home = try XCTUnwrap(g.world.home), bed = try XCTUnwrap(g.bed)
         XCTAssertTrue(g.wear(try SkinnedModel(glb: data), walks: try Walks.library.get()))
         g.home.set(20)

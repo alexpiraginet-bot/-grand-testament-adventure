@@ -8,13 +8,13 @@ public final class GalileeScenery {
     private struct Area: Decodable { let first, count: Int; let box: [Float]; let far: Float }
     private struct Extra: Decodable { let areas: [Area]; let surfaces: [String: Int] }
 
-    public let file: SceneryFile
+    public private(set) var file: SceneryFile
     private let areas: [Area], shapes: [String: Int]
     /// Material of the sailcloth, for the sail that the app moves.
     public let linen: Int
 
     public init(_ data: Data, inflate: (Data, Int) throws -> Data) throws {
-        let data = Data(data), file = try SceneryFile(data, inflate: inflate)
+        let data = data.startIndex == 0 ? data : Data(data), file = try SceneryFile(data, inflate: inflate)
         let size = data.withUnsafeBytes { Int(UInt32(littleEndian: $0.loadUnaligned(fromByteOffset: 4, as: UInt32.self))) }
         let extra = try JSONDecoder().decode(Extra.self, from: data[16..<16 + size])
         guard extra.areas.allSatisfy({ $0.first >= 0 && $0.count > 0 && $0.first + $0.count <= file.chunks.count && $0.box.count == 4 }) else { throw SceneryError.damaged("lugares") }
@@ -23,6 +23,8 @@ public final class GalileeScenery {
         for (i, c) in file.chunks.enumerated() where c.isPlaced || c.isCover { named[c.name] = i }
         (self.file, areas, shapes, self.linen) = (file, extra.areas, named, linen)
     }
+
+    public func forgetBytes() { file.forgetBytes() }
 
     /// Chunks that can be seen from here, as `SceneryChunk.exists`. Only the squares around are asked, not all 25,000 chunks.
     public func visible(x: Float, z: Float, detail: Float) -> [Int] {
@@ -39,6 +41,20 @@ public final class GalileeScenery {
     }
     /// The chunks that draw a batch of `GalileeGrove`, each with all its pieces: the wood or the stone, and the crown of a tree.
     public func shapes(of b: GalileeGrove.Batch) throws -> [Int] { try [shape(b.name)] + (b.kind.isTree ? [shape(b.name + " copa")] : []) }
+}
+
+/// From where, and with how much detail, a list of what is near was made.
+public struct Lookout: Sendable {
+    private var place: Vec2?, detail = 0.0
+
+    public init() {}
+
+    /// True when the list has to be made again: he has gone more than two metres, or the phone shows more or less than before. Then this is the new place.
+    public mutating func isOld(at p: Vec2, detail now: Double) -> Bool {
+        if let place, distance(place, p) <= 2, detail == now { return false }
+        (place, detail) = (p, now)
+        return true
+    }
 }
 
 /// The moving things of the landings: windlass, load and cargo boats, and what belongs to the skiff there: plank, ropes, mast and yard.

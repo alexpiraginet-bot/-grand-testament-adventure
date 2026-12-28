@@ -26,9 +26,9 @@ struct MenuView: View {
                 Text(model.page.rawValue).font(.system(.title, design: .serif).weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.5)
                 Spacer()
                 Button("Voltar ao jogo", action: model.closeMenu)
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onAction)
-                    .padding(.horizontal, 16).frame(minHeight: 44)
-                    .background(Theme.action, in: Capsule())
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onAction).multilineTextAlignment(.center)
+                    .padding(.horizontal, 18).padding(.vertical, 6).frame(minHeight: 44)
+                    .background(Theme.action, in: RoundedRectangle(cornerRadius: 22))
                     .accessibilityIdentifier("fechar")
             }
             .padding(.horizontal, 20).padding(.vertical, 10)
@@ -272,14 +272,13 @@ private struct CraftsPage: View {
                 ForEach(model.journal.bag) { item in
                     VStack(spacing: 4) {
                         if let picture = UIImage(contentsOfFile: Bundle.main.bundleURL.appendingPathComponent("inventory/\(item.id).webp").path) {
-                            Image(uiImage: picture).resizable().scaledToFit().frame(height: 58)
+                            Image(uiImage: picture).resizable().scaledToFit().frame(height: 58).opacity(item.count == 0 ? 0.5 : 1)
                         }
                         Text("\(item.name) × \(item.count)").font(.caption.weight(.semibold)).foregroundStyle(Theme.ink).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                     }
                     .frame(maxWidth: .infinity).padding(8)
                     .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14))
                     .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.line))
-                    .opacity(item.count == 0 ? 0.6 : 1)
                     .accessibilityElement(children: .ignore).accessibilityLabel("\(item.name), \(item.count)")
                 }
             }
@@ -349,7 +348,7 @@ private struct SettingsPage: View {
                     ForEach(QualityTier.allCases, id: \.rawValue) { Text(Self.name($0)).tag($0.rawValue) }
                 }
                 .pickerStyle(.menu).tint(Theme.action)
-                Text("Vale na próxima vez que o jogo abrir. A automática escolhe pelo processador do aparelho.").font(.footnote).foregroundStyle(Theme.muted)
+                Text("A nitidez e a fluidez mudam na hora; as texturas, na próxima vez que o jogo abrir. A automática escolhe pelo processador do aparelho. Com o aparelho quente ou em Pouca Energia, o jogo desenha menos.").font(.footnote).foregroundStyle(Theme.muted)
             }
             #if !LOJA || TESTE
             Panel {

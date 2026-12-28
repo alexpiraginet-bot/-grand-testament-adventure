@@ -79,6 +79,25 @@ final class GalileeSceneryTests: XCTestCase {
         XCTAssertEqual(g.visible(x: 0, z: 0, detail: 1.25), [])
     }
 
+    /// The phone gets hot or cools down while he stands in the market: what is drawn is what that detail asks for, without a step.
+    func testTheListFollowsTheDetailWhileHeStands() throws {
+        let g = try Self.scenery(), t = try XCTUnwrap(Lake.galilee.towns.first { $0.site.id == "magdala" }), at = Vec2(t.center.x, t.center.z)
+        var asked = Lookout(), list: [Int] = []
+        func stand(_ detail: Double, _ x: Double = 0) -> Bool {
+            let isNew = asked.isOld(at: Vec2(at.x + x, at.z), detail: detail)
+            if isNew { list = g.visible(x: Float(at.x + x), z: Float(at.z), detail: Float(detail)) }
+            return isNew
+        }
+        for detail in [0.6, 1, 0.6] {
+            XCTAssertTrue(stand(detail))
+            XCTAssertFalse(stand(detail))
+            XCTAssertEqual(list, g.visible(x: Float(at.x), z: Float(at.z), detail: Float(detail)))
+        }
+        XCTAssertGreaterThan(g.visible(x: Float(at.x), z: Float(at.z), detail: 1).count, list.count)
+        XCTAssertFalse(stand(0.6, 1.9))
+        XCTAssertTrue(stand(0.6, 2.1))
+    }
+
     /// Every room, stall and yard of the towns has something in it.
     func testTheTownsAreFurnished() throws {
         let g = try Self.scenery()

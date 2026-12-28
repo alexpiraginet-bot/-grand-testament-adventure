@@ -83,6 +83,8 @@ struct Diagnostics {
     static let withoutHero = arguments.contains("-diagnostico-sem-heroi")
     /// Starts at once and saves nothing, so a test never touches the player's journey.
     static let isActive = withoutHero
+    /// `-diagnostico-espera` stays on the first page, with the world behind it as it is for a saved game.
+    static let waits = withoutHero && arguments.contains("-diagnostico-espera")
     /// Walks the mission route by itself, only together with the argument above.
     static let walksRoute = withoutHero && arguments.contains("-diagnostico-rota")
     /// `-diagnostico-visita` opens the free exploration of the region instead of the mission.
@@ -242,7 +244,19 @@ final class GameModel: Thumbs {
     var weather = Preferences.weather { didSet { Preferences.weather = weather; game?.climate.held = Weather(rawValue: weather) } }
     /// Off, only a rest leads from the morning to the sunset and the night.
     var dayPasses = Preferences.dayPasses { didSet { Preferences.dayPasses = dayPasses; game?.home.isFixed = !dayPasses } }
-    var quality = Preferences.quality { didSet { Preferences.quality = quality } }
+    var quality = Preferences.quality {
+        didSet {
+            Preferences.quality = quality
+            guard let assets else { return }
+            let tier = QualityTier(rawValue: quality) ?? QualityTier(appleFamily: Self.family(of: assets.device))
+            chosen = tier
+            screen?.choose(tier)
+        }
+    }
+    /// What he chose since the game opened, also for a picture that is made anew, as after the Temple.
+    @ObservationIgnored private var chosen: QualityTier?
+    /// Where Galilee is drawn. The view owns it.
+    @ObservationIgnored private weak var screen: Screen?
 
     /// The camera of a film instead of the one that follows him.
     @ObservationIgnored var film: ((GameSimulation) -> CameraPose?)?
@@ -307,7 +321,7 @@ final class GameModel: Thumbs {
                 people.portraits = assets.people.portraits
                 let memory: KeyValueStore? = writable ? DefaultsStore() : nil
                 let decoder = JSONDecoder()
-                let game = try GameSimulation(world, save: save, objects: objects, people: people, village: memory,
+                let game = try GameSimulation(world.built, save: save, objects: objects, people: people, village: memory,
                                               bible: decoder.decode(BibleData.self, from: Resource.data("biblia-cronologica.json")),
                                               lesson: decoder.decode(TeachingData.self, from: Resource.data("mc-ensino.json")), place: world.physics.halls.first.map { hall in streets.teaching?.inside(hall) } ?? streets.teaching,
                                               isDetailed: settings.tier == .maximo, missions: Resource.missions())
@@ -344,7 +358,7 @@ final class GameModel: Thumbs {
             sound = speaker
             opening = Date().timeIntervalSince(start)
             stage = .start
-            if Diagnostics.entersTemple { enterTemple() } else if Diagnostics.isActive { if Diagnostics.visits || Diagnostics.episode != nil { visit(resume: false) } else { begin() } }
+            if Diagnostics.entersTemple { enterTemple() } else if Diagnostics.isActive && !Diagnostics.waits { if Diagnostics.visits || Diagnostics.episode != nil { visit(resume: false) } else { begin() } }
             if let e = Diagnostics.episode { loaded.game.rehearse(e.id, step: e.step, moves: Diagnostics.place == nil) }
             if let wish = Diagnostics.healing, let place = loaded.game.rehearseHealing(wish.ailment) {
                 // On the side of the street, as near to that distance as the ground allows.
@@ -489,6 +503,8 @@ final class GameModel: Thumbs {
         // Nor behind the film, until its last clouds.
         if let prologue, !prologue.isLeaving, !prologue.isNearEnd { return nil }
         guard !menuOpen, away == nil, let game, let objects = game.objects, let people = game.people else { return nil }
+        // Behind the first page the village lives too, also that of a saved game, but its mission waits.
+        game.isWaiting = stage != .playing
         if stage == .playing || game.missions.phase == .intro {
             if Diagnostics.walksRoute { followRoute(game) }
             if used < Diagnostics.uses.count, release == nil, game.time > 1 + Double(used) * 0.8 { pressWanted(game) }
@@ -508,7 +524,7 @@ final class GameModel: Thumbs {
             let ending = game.ending(temple: templePassage)
             if ending != written { written = ending; if ending != nil { keepLived(game) } }
             if !isArriving, prologue == nil { refresh(game, dt) }
-        }
+        } else { game.update(dt, GameInput(), now: Self.now) }
         let village = game.world.homes, here = game.hero.pos
         var doors = village.compactMap { h -> Obstacle? in
             distance(Vec2(h.plan.x, h.plan.z), here) < 70 ? game.world.physics.doors[h.id]?.leaf : nil
@@ -732,6 +748,8 @@ final class GameModel: Thumbs {
             guard let self else { return }
             measure = Self.tellsMeasures ? $0 + String(format: " · abriu em %.0f s", opening) : ""
         }
+        screen = renderer.screen
+        if let chosen { renderer.screen.choose(chosen) }
         return renderer
     }
 
@@ -746,7 +764,7 @@ final class GameModel: Thumbs {
         writeSave()
         seeking?.cancel()
         menuOpen = false
-        temple = TempleModel(assets, save: game.save, isVisiting: game.isVisiting, sensitivity: sensitivity, sound: sound,
+        temple = TempleModel(assets, save: game.save, isVisiting: game.isVisiting, sensitivity: sensitivity, chosen: chosen, sound: sound,
                              keep: { [weak self] in self?.keepTemple($0) ?? false }, leave: { [weak self] in self?.leaveTemple($0) })
     }
 

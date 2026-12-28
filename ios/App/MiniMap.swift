@@ -12,11 +12,14 @@ struct MiniMap: View {
     var body: some View {
         HStack(alignment: .bottom, spacing: 10) {
             if layout.isWide { words(.trailing) }
-            VStack(spacing: PanelLayout.bar.space) {
-                Button(action: open) { map }
-                    .accessibilityLabel("Abrir o mapa").accessibilityValue("\(hud.place), \(hud.coordinates)").accessibilityIdentifier("radar")
-                MissionProgress(done: hud.progress, steps: hud.steps, width: layout.side)
+            // The bar is too thin for a finger and says nothing by itself: it belongs to the button.
+            Button(action: open) {
+                VStack(spacing: PanelLayout.bar.space) {
+                    map
+                    MissionProgress(done: hud.progress, steps: hud.steps, width: layout.side)
+                }
             }
+            .accessibilityLabel("Abrir o mapa").accessibilityValue("\(hud.place), \(hud.coordinates)").accessibilityIdentifier("radar")
             if !layout.isWide { words(.leading) }
         }
         // The names are part of a picture of a fixed size; VoiceOver reads them from the button.
@@ -162,6 +165,5 @@ struct MissionProgress: View {
             }
         }
         .frame(width: width, height: PanelLayout.bar.height)
-        .accessibilityHidden(true)
     }
 }

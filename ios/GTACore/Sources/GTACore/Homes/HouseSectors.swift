@@ -18,8 +18,8 @@ public final class HouseSectors {
     }
 
     public private(set) var blocks: [Block] = []
-    /// How many meshes with walls to keep in memory.
-    public let limit: Int
+    /// How many meshes with walls to keep in memory. With 0 there are only those that are drawn. A new limit counts at the next `update`.
+    public var limit: Int { didSet { last = Vec2(.infinity, .infinity) } }
     /// Where the stones end, where the walls end and where the outlines end.
     public let fine, plain, reach: Double
     private var last = Vec2(.infinity, .infinity)
