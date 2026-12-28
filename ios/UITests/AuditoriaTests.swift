@@ -136,12 +136,15 @@ final class AuditoriaTests: XCTestCase {
             case 7: if app.buttons["pular"].isHittable { steps.append("pula"); app.buttons["pular"].tap() }
             default:
                 // Whatever stands there now: "Falar", "Ajudar", "Montar", "Sentar", "Começar: …".
-                let offers = app.buttons.allElementsBoundByIndex.filter { $0.isHittable && !quiet.contains($0.identifier) }
+                // They come and go while he looks, so he reads the screen once and presses the place that he saw, as a finger does.
+                guard let seen = try? app.snapshot() else { continue }
+                let offers = Self.buttons(seen).filter { !quiet.contains($0.identifier) && $0.isEnabled && seen.frame.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }
                 guard !offers.isEmpty else { continue }
                 let b = offers[dice(offers.count)], name = b.label
+                let spot = app.coordinate(withNormalizedOffset: CGVector(dx: 0.0, dy: 0.0)).withOffset(CGVector(dx: b.frame.midX - seen.frame.minX, dy: b.frame.midY - seen.frame.minY))
                 steps.append("aperta \(name)")
                 pressed[name, default: 0] += 1
-                if dice(3) == 0 { b.press(forDuration: 1.6) } else { b.tap() }
+                if dice(3) == 0 { spot.press(forDuration: 1.6) } else { spot.tap() }
             }
         }
         print("JOGADOR | \(steps.count) gestos | " + pressed.sorted { $0.key < $1.key }.map { "\($0.key) ×\($0.value)" }.joined(separator: " · "))
@@ -149,6 +152,10 @@ final class AuditoriaTests: XCTestCase {
         let picture = XCTAttachment(screenshot: app.screenshot())
         (picture.name, picture.lifetime) = ("jogador-no-fim", .keepAlways)
         add(picture)
+    }
+
+    @MainActor private static func buttons(_ e: XCUIElementSnapshot) -> [XCUIElementSnapshot] {
+        (e.elementType == .button ? [e] : []) + e.children.flatMap { buttons($0) }
     }
 }
 
