@@ -29,6 +29,8 @@ final class StreetCircle {
         fileprivate var search: FootpathSearch?, points: [Vec2] = [], stuck = 0.0, tries = 0, crumb = 0, look = 0.0, rest: Vec2?, isLost = false, isShut = false, isOver = false
         /// On his right 1, on his left -1, behind him 0.
         fileprivate(set) var side = 0.0
+        /// Whoever was called comes up to him first, before he ever waits.
+        fileprivate var hasCome = false
         /// What his hands do while he stands there, and the bread that he has got: 1 is the whole piece.
         var does = Gesture.idle, bread = 0.0
 
@@ -304,9 +306,17 @@ final class StreetCircle {
     private func follow(_ g: Guest, _ row: Int, _ dt: Double) {
         let r = g.r, gap = distance(r.pos, hero.pos)
         if r.attention > 1.2 || r.seat > 0 { stand(g, facing: hero.pos, dt); return }
+        if g.isLost { (g.isLost, g.isShut, g.hasCome) = (false, false, true) }
+        // While he stands there, whoever was called comes up to him, also around a corner.
+        if !g.hasCome, stood > 0.45, gap > 2.4, hero.isAround {
+            if g.search == nil, g.points.isEmpty || g.stuck > 2.4 { if let q = place(near: r.pos) { lead(g, to: q) } else { g.hasCome = true } }
+            if g.points.isEmpty || g.search != nil { stand(g, facing: hero.pos, dt) } else { walk(g, pace(r, max(1.18, r.pace)), dt) }
+            return
+        }
+        g.search = nil
         // He waits when he stops or goes where nobody can follow, out of the way of doors and of those who walk by.
-        if stood > 0.45 || !hero.isAround, gap < 3.4 + 1.1 * Double(row) || g.rest != nil || !hero.isAround {
-            if g.rest == nil { g.rest = rest(near: r.pos) }
+        if stood > 0.45 || !hero.isAround, gap < (g.hasCome ? 3.4 + 1.1 * Double(row) : 2.4) || g.rest != nil || !hero.isAround {
+            if g.rest == nil { (g.rest, g.hasCome) = (rest(near: r.pos), g.hasCome || gap < 3.4) }
             if let p = g.rest, distance(p, r.pos) > 0.25, g.stuck < 2 { g.points = [p]; walk(g, pace(r, 1), dt) } else { stand(g, facing: hero.pos, dt) }
             return
         }
@@ -337,6 +347,12 @@ final class StreetCircle {
         guard let spot = trail.behind(back) else { g.points = []; return }
         let beside = Vec2(spot.at.x - spot.way.z * side, spot.at.z + spot.way.x * side)
         if let q = [beside, spot.at].first(where: { mesh.canWalk(r.pos, $0) }) { (g.points, g.crumb) = ([q], max(g.crumb, trail.last - Int(back / HeroTrail.step) - 2)) } else { g.points = [trail[min(g.crumb + 1, trail.last)]] }
+    }
+
+    /// Where somebody who comes from there stands before him.
+    private func place(near p: Vec2) -> Vec2? {
+        let list = (0..<12).map { k in let a = Double(k) * .pi / 6; return Vec2(hero.pos.x + sin(a) * 1.7, hero.pos.z - cos(a) * 1.7) }.filter { !crowd.isTaken($0) && mesh.canWalk(hero.pos, $0) }
+        return list.min { distance($0, p) + (isRoom($0) ? 0 : 2) < distance($1, p) + (isRoom($1) ? 0 : 2) }
     }
 
     /// The nearest place where he may wait.

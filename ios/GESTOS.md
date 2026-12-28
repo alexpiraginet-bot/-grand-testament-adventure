@@ -31,7 +31,9 @@ escolhe. O que não dá para fazer agora aparece apagado, e tocar nele diz o mot
 
 ## Chamar
 
-- Até três pessoas. Elas andam no próprio passo, a uns três metros, sem empurrar, e esperam olhando para ele quando ele para.
+- Quem é chamado vem até ele, mesmo dando a volta numa parede.
+- Até três pessoas, no próprio passo e sem empurrar. Duas andam ao lado dele, onde o jogador as vê, e a terceira atrás. Onde a rua aperta, todas
+  vão atrás. Quando ele para, elas esperam olhando para ele.
 - Quem anda devagar demais agradece e fica.
 - "Seguir seu caminho", com ele parado ao lado delas, despede todas. Sozinhas, elas voltam depois de 95 segundos de companhia, a 75 metros de
   onde estavam, se ficarem 17 metros para trás ou se ele entrar numa casa, num barco ou montar por mais de 14 segundos.
@@ -51,4 +53,6 @@ escolhe. O que não dá para fazer agora aparece apagado, e tocar nele diz o mot
 - Crianças não aparecem no jogo, então não aparecem aqui.
 - Quem carrega cesto ouve de pé e não recebe pão.
 - Correndo, ele deixa os acompanhantes para trás.
+- Com o celular em pé a imagem é estreita, e quem anda ao lado dele quase sempre fica fora dela. Com o celular deitado, aparece em cerca de quatro
+  quintos do caminho.
 - `StreetGesturesTests` olha todos, em cada quadro: parede, casa, porta, chão, distância e salto.
