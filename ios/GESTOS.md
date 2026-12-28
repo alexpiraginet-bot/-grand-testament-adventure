@@ -1,13 +1,13 @@
 # Os gestos livres
 
-Seis coisas que ele pode fazer em qualquer lugar, com as mãos livres. Ficam no botão **Gestos**: um toque abre o leque, um toque
+Cinco coisas que ele pode fazer em qualquer lugar, com as mãos livres. Ficam no botão **Gestos**: um toque abre o leque, um toque
 escolhe. O que não dá para fazer agora aparece apagado, e tocar nele diz o motivo. Nenhum gesto cura, multiplica ou pede leitura antes.
 
 | Gesto | O que ele faz | Como a rua responde |
 | --- | --- | --- |
 | Orar | Fica ereto, abre as mãos e levanta os olhos. Aparece Marcos 1:35 ou 6:46 | O som baixa, quem está perto para com respeito |
 | Abençoar | Vira-se para quem está mais perto e estende a mão | Alguns inclinam a cabeça, um responde e se lembra depois |
-| Sentar-se | Senta-se em chão firme e plano, com as costas retas. Andar ou pular levanta | — |
+| Sentar-se (ainda fora do leque) | Senta-se em chão firme e plano, com as costas retas. Andar ou pular levanta. Espera a túnica fechar sobre as canelas, que hoje abre em buracos vista de frente | — |
 | Ensinar | Diz Marcos 4:3-9, e na vez seguinte 4:14-20, versículo por versículo | Quem está livre vem andando, um de cada vez, e forma um meio círculo |
 | Repartir o pão | Parte um pão da bolsa e entrega os pedaços | Até quatro pessoas recebem, a mais cansada primeiro, e agradecem |
 | Chamar | Estende a mão a quem está à frente dele | A pessoa caminha com ele e depois se despede |

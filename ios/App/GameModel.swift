@@ -725,7 +725,7 @@ final class GameModel: Thumbs {
         h.canGesture = s.phase != .intro && !h.isAsleep && !h.finished && h.choices.isEmpty
         if !h.canGesture { closeGestures() }
         if isChoosingGesture {
-            h.gestures = FreeGesture.known.map { HUDState.Gesture(id: $0, refusal: game.gestures.refusal($0) ?? "", isOn: game.gestures.isOn($0)) }
+            h.gestures = FreeGesture.offered.map { HUDState.Gesture(id: $0, refusal: game.gestures.refusal($0) ?? "", isOn: game.gestures.isOn($0)) }
         }
         panel.fill(&h, game, dt)
         if h != hud { hud = h }

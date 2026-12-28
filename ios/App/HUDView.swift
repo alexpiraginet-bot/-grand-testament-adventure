@@ -135,7 +135,7 @@ struct HUDView: View {
         ZStack {
             if model.isChoosingGesture {
                 ForEach(hud.gestures) { g in
-                    let box = layout.fan[FreeGesture.allCases.firstIndex(of: g.id) ?? 0]
+                    let box = layout.fan[FreeGesture.offered.firstIndex(of: g.id) ?? 0]
                     GestureButton(gesture: g, size: box.width) { model.choose(g) }
                         .position(box.middle)
                 }

@@ -8,6 +8,8 @@ public enum FreeGesture: String, CaseIterable, Sendable {
 
     /// Those that he can make, in the order of the fan.
     public static let known = allCases
+    /// Those that the player finds. When he sits on the ground his robe has holes over the shins that are not drawn, so this one waits until the robe is closed there.
+    public static let offered = known.filter { $0 != .sit }
 
     public var label: String {
         switch self {

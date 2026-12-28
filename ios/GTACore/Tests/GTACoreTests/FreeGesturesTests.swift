@@ -423,5 +423,7 @@ final class FreeGesturesTests: XCTestCase {
     func testEveryGestureHasItsNameAndNobodyPromisesAnything() {
         XCTAssertEqual(Set(FreeGesture.allCases.map(\.label)).count, FreeGesture.allCases.count)
         XCTAssertEqual(FreeGesture.known, [.pray, .bless, .sit, .teach, .breakBread, .call])
+        // His robe is torn open over the shins when he sits on the ground. This line changes on the day when a picture from the front shows it closed.
+        XCTAssertEqual(FreeGesture.offered, [.pray, .bless, .teach, .breakBread, .call])
     }
 }
