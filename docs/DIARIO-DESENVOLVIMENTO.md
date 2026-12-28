@@ -3864,6 +3864,15 @@ todo lugar; na 0, quase não.
 **Do mesmo laudo, ainda em aberto nesta versão:** o pedaço de pão flutua ao lado da mão de algumas mulheres; na praia, de dia, quem vem buscar pão fica encostado demais nele; o pão surge no ar em vez de sair da bolsa; na
 aula do mercado os ouvintes ficam fora da imagem. O conserto está no ramo `claude/ios-gestos`.
 
+**O que o Mac viu na `b6f3773`:** o leque aberto cobria a linha "Bíblia Livre · Marcos 1:35", com o celular em pé e deitado, e "Abençoar" quebrava em "Abenço-ar" na letra maior. Uma citação sem a fonte à vista
+fere uma regra do projeto. O mesmo laudo não achou erro nem aviso na montagem, e o jogador aleatório passou com 91 gestos.
+
+- **Conserto (`7736122`):** com o leque aberto a legenda termina acima dele, nas duas posições. Deitado, ela usa a largura até o menu e a tarefa sai enquanto se escolhe. O que não couber usa letra menor, e a linha da
+  fonte nunca encolhe. Os nomes só quebram entre palavras.
+- **Como conferi:** um teste compara as caixas em nove telas, e uma conta com a letra Arial alargada em 7% passou os 154 versículos e as 276 falas por seis telas em dois tamanhos. No pior caso, deitado e na letra
+  maior, 1 versículo e 6 falas ainda precisam encolher um pouco além da menor letra.
+- **Limite:** a prévia deste PC não desenha SwiftUI. Quem confirma na tela é o Mac.
+
 **Para o Unreal,** a pedido do Alex, dois gravadores novos rodam o jogo e escrevem o que a ponte não levava (`6e0b022`): 92.633 obstáculos, 2.599 portas, 6.584 objetos soltos, 1.460 bancas, 17.261 moradores com rota e
 horário, e os seis gestos em ossos. Só rodam quando pedidos (`MUNDO=PASTA`, `GESTOS=PASTA`). As tabelas, o guia e a planta de construção ficam no ramo `claude/unreal-ajustes`.
 
