@@ -4442,3 +4442,10 @@ texturas, pesos e esqueleto são os mesmos bytes. Com 7 mm já sorri. As juntas 
 **Fim da rodada 52345553588 no Mac do GitHub** (`b0cad3c5`): os toques passaram de novo. A auditoria das telas, agora com a linha inteira, acusou em letra gigante só a bolsa da página Ofícios (Pão, Água, Farinha cortados,
 e pouco contraste medido na imagem em dois deles). Em letra gigante a bolsa passou de cartões para uma lista: figura, nome e quantidade na mesma linha. A letra normal também falhou lá, e o registro
 não coube a razão, embora no Mac do Alex ela tenha passado; agora o que o teste diz sai antes das outras linhas. **Não conferido em tela.**
+
+**Bateria completa deste PC com a queda e a boca novas** (`331a835b`, 15h26): 167 classes, 933 testes passam e 1 falha, a mesma de antes (`ClothGirthTests`, cintura da túnica 1,1302 contra o limite de 1,13; o limite não mudou).
+
+**Mac do Alex com a `b0cad3c5`** (relato da sessão do Mac): somas certas, 80 modelos conferem, pacote de testadores sem assinatura com 0 erros e 0 avisos, 252 MB; toques 4 passam e 1 pulado; jogador aleatório por 3 minutos,
+abertura e atualização por cima da 958 com jogo salvo, sem problema. Memória e quadros por segundo: **sem medição**. Nada foi assinado nem enviado: isso depende do "sim" de Alex.
+
+**Clipes para o Unreal:** os 14 foram regravados com a queda nova; no salto correndo ele toca o chão num pé e segue a passada, conferido fora do código do jogo.
