@@ -124,7 +124,7 @@ Na versão `0deb91e`, em 27/12/2026, com o Xcode 27.3 e o simulador do iPhone 17
 | Jogador automático, que aperta o que aparece | 2 minutos, sem fechar |
 | Fechar e abrir de novo com o jogo salvo | **falhou** perto do primeiro cais; abriu nos outros lugares testados |
 | Abertura, caminhada e câmera junto a paredes, medidas quadro a quadro | nenhum quadro preto depois do começo do filme |
-| Cada missão de Marcos aberta, fechada e reaberta no simulador | 12 das 16 conferidas até a publicação desta página, sem queda |
+| Cada missão de Marcos aberta, fechada e reaberta no simulador | as 16 sem queda |
 | Pacote para testadores, sem assinatura | montado, 250 MB |
 | Auditoria de acessibilidade do Xcode | 211 avisos, contra 438 na primeira. Nem todos são defeitos; a correção continua |
 
