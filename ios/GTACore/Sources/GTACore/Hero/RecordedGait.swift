@@ -171,7 +171,7 @@ final class RecordedGait {
         pace = speed
         // The recorded men let their arms swing on after they stood. In the game he stands within half a second, and a hand that comes ahead then looks as if
         // it asked for something: the arms come down while he brakes and hang when his last foot is down.
-        let calms = (aim ?? (speed > 0.06 ? 1 : 0)) < 0.2 ? 1 - smoothstep(speed, 0.9, 2.6) : 0, k = calms > hush ? 9.0 : 7
+        let calms = (aim ?? (speed > 0.06 ? 1 : 0)) < 0.2 ? 1 - smoothstep(speed, 1.1, 3.0) : 0, k = calms > hush ? 12.0 : 7
         let n = max(1, Int((dt * 60).rounded(.up))), h = dt / Double(n)
         for _ in 0..<n { hushing += (k * k * (calms - hush) - 2 * k * hushing) * h; hush = clamp(hush + hushing * h) }
         bends.approach(smoothstep(max(abs(turning), 2 * abs(rest)), 0.3, 0.9), 14, dt)
@@ -276,12 +276,19 @@ final class RecordedGait {
         let isHis = bearing == .command
         for (arm, side) in [(WalkPose.Part.leftArm, 1.0), (.rightArm, -1)] {
             let i = arm.rawValue, line = (turns[i] * fit.atRest(arm).inverse).turning(.right * side), ahead = atan2(line.z, -line.y)
-            let front = smoothstep(ahead, mix(-0.12, -0.52, run), mix(0.24, 0.02, run)), under = isHis && side > 0
-            let out = Rotation3.aroundZ(side * (1 - front) * mix(under ? 0.03 : 0.08, under ? -0.03 : isHis ? 0.24 : 0.28, run)), round = Rotation3(yaw: -side * front * mix(0.45, isHis ? 0.30 : 0.36, run))
+            let front = smoothstep(ahead, mix(-0.12, -0.52, run), mix(0.24, 0.02, run))
+            // Only the bent arm of a runner goes out. One that he lets down while he brakes hangs at his side.
+            let under = isHis && side > 0, lower = (turns[i + 1] * fit.atRest(WalkPose.Part(rawValue: i + 1)!).inverse).turning(.right * side)
+            let bent = run > 0 ? smoothstep(acos(clamp(line.dot(lower), -1, 1)), 0.45, 1.25) : 0
+            let wide = side * (1 - front) * mix(under ? 0.03 : 0.08, under ? -0.03 : (isHis ? 0.24 : 0.28) * bent, run), out = Rotation3.aroundZ(wide), round = Rotation3(yaw: -side * front * mix(0.45, isHis ? 0.30 : 0.36, run))
             // The elbow closes on the way ahead and opens on the way back.
             let folds = Rotation3.aroundX((0.4 - front) * (isHis ? 0.2 : 0) * (1 - run))
             turns[i] = out * turns[i]
             for k in i + 1...i + 2 { turns[k] = out * round * folds * turns[k] }
+            // Where the elbow of a runner goes out, the forearm turns back in itself, so that the palm goes on looking at him.
+            guard run > 0, !isHis else { continue }
+            let fore = (turns[i + 1] * fit.atRest(WalkPose.Part(rawValue: i + 1)!).inverse).turning(.right * side), roll = Rotation3(spin: fore * (-0.75 * wide * fore.z * run))
+            for k in i + 1...i + 2 { turns[k] = roll * turns[k] }
         }
     }
 
@@ -424,9 +431,20 @@ final class RecordedGait {
         let frame = rig.visual.world.turn, before = moved.map { $0.joint.world.turn }
         let there = rig.visual.world.point(Triple(pelvis.x, pelvis.y - rig.visual.position.y, pelvis.z))
         hips.position = hips.position.mixed(with: hips.parent!.world.inverse.point(there), weight)
+        let hangs = smoothstep(hush, 0, 0.8) * smoothstep(weight, 0, 0.5)
+        var near = 0.0
         for (i, bone) in moved.enumerated() {
             let turn = bone.part == bone.next ? turns[bone.part] : turns[bone.part].slerp(to: turns[bone.next], 0.5)
-            let goal = before[i].slerp(to: frame * turn * bone.rest, Self.arms.contains(bone.part) ? weight * (1 - hush) : weight)
+            var goal = before[i].slerp(to: frame * turn * bone.rest, Self.arms.contains(bone.part) ? weight * (1 - hush) : weight)
+            // The bodies stand with their arms far off until they rest. Who has just stopped lets them down to his sides at once.
+            if hangs > 0, Self.arms.contains(bone.part), bone.part != WalkPose.Part.leftCollar.rawValue, bone.part != WalkPose.Part.rightCollar.rawValue {
+                let side = bone.part < WalkPose.Part.rightCollar.rawValue ? 1.0 : -1, plain = frame.inverse * goal
+                if bone.part == bone.next, bone.part == WalkPose.Part.leftArm.rawValue || bone.part == WalkPose.Part.rightArm.rawValue {
+                    let line = (plain * bone.rest.inverse * fit.atRest(WalkPose.Part(rawValue: bone.part)!).inverse).turning(.right * side)
+                    near = side * hangs * max(0, atan2(line.x * side, hypot(line.y, line.z)) - 0.2)
+                }
+                goal = frame * .aroundZ(-near) * plain
+            }
             bone.joint.turn = (bone.joint.parent!.world.turn.inverse * goal).normalized
             bone.joint.refreshAlone()
         }

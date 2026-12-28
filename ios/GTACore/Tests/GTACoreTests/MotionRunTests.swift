@@ -95,17 +95,15 @@ final class MotionRunTests: XCTestCase {
     func testTheArmsComeDownWhenHeStops() throws {
         for man in HeroWalkTests.men {
             let film = try HeroFilmTests.film(man, seconds: 6) { $0 < 3 ? (0, 1, true) : (0, 0, false) }
-            let stands = try XCTUnwrap(film.first { $0.time > 3 && $0.speed < 0.06 }).time
             // Hanging: the elbow is nearly straight.
             for (i, (side, sign)) in [("Left", -1.0), ("Right", 1)].enumerated() {
-                let hangs: [(still: Bool, out: Double)] = film.filter { $0.time > 3 }.compactMap { m in
+                let hangs: [Double] = film.filter { $0.time > 3 }.compactMap { m in
                     let a = Look.local(m, Look.joint(m, side + "Arm")), b = Look.local(m, Look.joint(m, side + "ForeArm")), c = Look.local(m, Look.joint(m, side + "Hand"))
-                    return (b - a).unit.dot((c - b).unit) > 0.77 ? (m.time > stands + 0.4, Look.degrees((c.x - a.x) * sign, hypot(c.y - a.y, c.z - a.z))) : nil
+                    return (b - a).unit.dot((c - b).unit) > 0.77 ? Look.degrees((c.x - a.x) * sign, hypot(c.y - a.y, c.z - a.z)) : nil
                 }
-                if numbers { print("NUMEROS braço ao lado \(man.0) \(side): \(hangs.map(\.out).max() ?? 0), de pé \(hangs.filter(\.still).map(\.out).max() ?? 0) em \(hangs.count) quadros") }
+                if numbers { print("NUMEROS braço ao lado \(man.0) \(side): \(hangs.max() ?? 0) em \(hangs.count) quadros") }
                 XCTAssertGreaterThan(hangs.count, 10)
-                XCTAssertLessThan(hangs.map(\.out).max() ?? 90, 25, "\(man.0) \(side)")
-                XCTAssertLessThan(hangs.filter(\.still).map(\.out).max() ?? 90, 18, "\(man.0) \(side)")
+                XCTAssertLessThan(hangs.max() ?? 90, 18, "\(man.0) \(side)")
             }
         }
     }

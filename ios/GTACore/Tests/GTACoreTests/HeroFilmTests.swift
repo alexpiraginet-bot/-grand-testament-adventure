@@ -158,8 +158,8 @@ final class HeroFilmTests: XCTestCase {
                     if f == 59 { inside[i] = fingers.dot(across) > 0 ? 1 : -1; continue }
                     let palm = across * inside[i]
                     XCTAssertGreaterThan(fingers.dot(palm), 0.6, name)
-                    // Behind him the elbow stands off, and that turns the palm down a little.
-                    XCTAssertGreaterThan(palm.x * (i == 0 ? 1 : -1), 0.5, name)
+                    if numbers { print("NUMEROS palma \(name) \(palm.x * (i == 0 ? 1 : -1))") }
+                    XCTAssertGreaterThan(palm.x * (i == 0 ? 1 : -1), 0.6, name)
                     XCTAssertLessThan(palm.y, 0.35, name)
                 }
             }
