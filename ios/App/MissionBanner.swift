@@ -144,14 +144,17 @@ struct OpeningTitle: View {
 /// The literal words of the passage, over the world itself.
 struct Verse: View {
     let line: Fala
+    /// Smaller where the space is short.
+    var letters = Font.TextStyle.title3
 
     var body: some View {
         VStack(spacing: 6) {
-            Text("“\(line.texto)”").font(.title3.weight(.medium))
+            Text("“\(line.texto)”").font(.system(letters).weight(.medium)).minimumScaleFactor(letters == .footnote ? 0.6 : 1)
             Text("Bíblia Livre · \(line.ref)").font(.system(.caption, design: .monospaced).weight(.bold)).foregroundStyle(Theme.playGold)
+                .fixedSize(horizontal: false, vertical: true).layoutPriority(1)
         }
         .multilineTextAlignment(.center)
-        .fixedSize(horizontal: false, vertical: true)
+        .fixedSize(horizontal: false, vertical: letters != .footnote)
         .outlined()
         .frame(maxWidth: 520)
         .padding(.horizontal, 6)

@@ -21,6 +21,8 @@ public enum FreeGesture: String, CaseIterable, Sendable {
         case .call: return "Chamar"
         }
     }
+    /// The name as it stands on its button, broken between words and never inside one.
+    public var lines: [String] { label.split(separator: " ", maxSplits: 1).map(String.init) }
     public var symbol: String {
         switch self {
         case .pray: return "hands.sparkles.fill"

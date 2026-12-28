@@ -254,8 +254,15 @@ public struct PanelLayout: Equatable, Sendable {
             Box(x: start + Double(i % 3) * (size + Self.near), y: foot - size - Double(i / 3) * (size + Self.near), width: size, height: size)
         }
     }
-    /// On its side: how high the fan stands over the foot of the captions, and how far before the right edge they end.
-    public var fanHeight: Double { height - Self.margin - fan[5].y + Self.near }
+    /// What the captions leave free at the bottom, inside the margin. With the fan open they end above it, on its side and upright: a verse is never seen without where it is written.
+    public func captionFoot(isChoosing: Bool) -> Double {
+        isChoosing ? max(reserve, height - Self.margin - (fan.map(\.y).min() ?? height) + Self.near) : reserve
+    }
+    /// What they leave free on the left and on the right. On its side they stand between the stick and the buttons, and above the open fan they go over the stick, up to the menu.
+    public func captionSides(isChoosing: Bool) -> (left: Double, right: Double) {
+        if !isWide { return (0, 0) }
+        return isChoosing ? (0, beside - Self.margin) : (134, speechEnd)
+    }
     public var speechEnd: Double { width - gesture.x - Self.margin + Self.near }
 }
 

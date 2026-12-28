@@ -420,6 +420,31 @@ final class FreeGesturesTests: XCTestCase {
         }
     }
 
+    /// The Mac photographed the open fan over "Bíblia Livre · Marcos 1:35". A verse is never seen without where it is written.
+    func testTheOpenFanNeverCoversTheWords() {
+        for (w, h, wide) in [(375.0, 647.0, false), (375, 667, false), (393, 759, false), (402, 778, false), (440, 860, false), (667, 375, true), (734, 372, true), (750, 382, true), (832, 419, true)] {
+            let l = PanelLayout(width: w, height: h, isWide: wide), name = "\(w)×\(h)"
+            for isChoosing in [false, true] {
+                let side = l.captionSides(isChoosing: isChoosing), foot = l.captionFoot(isChoosing: isChoosing)
+                // Upright the first lines belong to the task and the menu.
+                let top = wide ? 16.0 : 106
+                let words = PanelLayout.Box(x: 16 + side.left, y: top, width: w - 32 - side.left - side.right, height: h - 16 - foot - top)
+                XCTAssertGreaterThan(words.height, wide ? 120 : 200, "\(name) \(isChoosing)")
+                guard isChoosing else { if !wide { XCTAssertFalse(words.meets(l.map), name) }; continue }
+                for f in l.fan { XCTAssertFalse(words.meets(f), "\(name): \(words) \(f)") }
+                if wide {
+                    XCTAssertGreaterThan(words.width, 500, name)
+                    for c in l.controls { XCTAssertFalse(words.meets(c), "\(name): \(words) \(c)") }
+                }
+            }
+        }
+    }
+
+    func testTheNameOfAGestureNeverBreaksInsideAWord() {
+        XCTAssertEqual(FreeGesture.breakBread.lines, ["Repartir", "o pão"])
+        for g in FreeGesture.allCases where g != .breakBread { XCTAssertEqual(g.lines, [g.label]) }
+    }
+
     func testEveryGestureHasItsNameAndNobodyPromisesAnything() {
         XCTAssertEqual(Set(FreeGesture.allCases.map(\.label)).count, FreeGesture.allCases.count)
         XCTAssertEqual(FreeGesture.known, [.pray, .bless, .sit, .teach, .breakBread, .call])
