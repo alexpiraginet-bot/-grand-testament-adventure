@@ -172,6 +172,31 @@ final class HeroDressTests: XCTestCase {
         XCTAssertGreaterThan(least.0, 0.055, least.1)
     }
 
+    /// His hair is cards that one sees through, and `hairFragment` draws them: they are the last triangles of him, hang on his head alone, and lie where
+    /// that shader looks for them in the maps. A triangle of the body there would be full of holes.
+    func testTheLastTrianglesOfHimAreHairAndLieWhereTheShaderLooks() throws {
+        let shaders = try XCTUnwrap(String(data: Repo.data("ios/App/Shaders.metal"), encoding: .utf8))
+        let line = try XCTUnwrap(shaders.components(separatedBy: "hairStrip = float2(").last?.components(separatedBy: ")").first)
+        let bounds = line.components(separatedBy: ",").compactMap { Float($0.trimmingCharacters(in: CharacterSet(charactersIn: " f"))) }
+        XCTAssertEqual(bounds.count, 2, line)
+        for name in ["jesus-4096", "jesus", "jesus-medio"] {
+            guard let data = try? Repo.data("ios/PrivateAssets/\(name).glb") else { throw XCTSkip("no private model here") }
+            let m = try SkinnedModel(glb: data, walk: "walk"), rig = m.makeRig()
+            XCTAssertLessThan(m.hair, m.indices.count, name)
+            let strip = (bounds[0] - 0.0008)...(bounds[1] + 0.0008), names = m.joints.map { rig.joints[$0].name }
+            func corners(_ from: Int) -> [SkinnedVertex] { (from..<from + 3).map { m.vertices[Int(m.indices[$0])] } }
+            for i in stride(from: m.hair, to: m.indices.count, by: 3) {
+                for c in corners(i) {
+                    guard strip.contains(c.v) else { return XCTFail("\(name): hair at \(c.v) of the maps") }
+                    let on = zip([c.joints.x, c.joints.y, c.joints.z, c.joints.w], [c.weights.x, c.weights.y, c.weights.z, c.weights.w]).filter { $0.1 > 0 }.map { names[Int($0.0)] }
+                    guard on.allSatisfy({ $0.hasPrefix("hair_") || $0.hasSuffix("Head") }) else { return XCTFail("\(name): hair on \(on)") }
+                }
+            }
+            let holes = stride(from: 0, to: m.hair, by: 3).filter { corners($0).allSatisfy { strip.contains($0.v) } }.count
+            XCTAssertEqual(holes, 0, "\(name): the body lies in the strip of the hair")
+        }
+    }
+
     /// Soft hair moves a little and late, lies on neck and shoulders instead of inside them, and is still again soon after he is.
     func testHisHairSwingsALittleAndComesToRest() throws {
         let (body, cut) = try him(), rig = body.rig

@@ -3239,6 +3239,58 @@ pernas dobrando em um décimo de segundo. O limite ficou onde estava e o gesto f
 
 **Limites:** nada disto rodou num iPhone físico, e esta junção ainda não foi compilada no Mac. Horas e tokens: **sem medição**.
 
+## 28/12/2026, 01h40 · iPhone em Swift: o cabelo de Jesus deixa de ser corda (Claude, ramo `claude/ios-roupa`)
+
+**O que Alex e a revisão viam:** de costas, como o jogador o vê, o cabelo parecia cordas grossas penduradas. No filme de referência ele é uma massa só, solta, com ondas macias e pontas finas.
+
+**O que mudou:**
+
+- Os rolos inteiros saíram. No lugar há 212 cartelas de dois a cinco centímetros de largura, em três camadas sobre uma touca escura, e 46 fios soltos no contorno. Os fios estão no desenho, e entre eles se vê através.
+- O alto da cabeça quase não ondula, e as ondas começam abaixo das orelhas, como no filme. As pontas viram um pouco para o lado.
+- O contorno do alto, visto por trás, é um arco. Antes era chato.
+- O cabelo tem um sombreado próprio (`hairFragment`): o brilho corre atravessado aos fios, fraco, e não ao longo de cada rolo.
+- O balanço é o mesmo de antes: cinco correntes de duas juntas presas à cabeça.
+- O arquivo do corpo diz onde o cabelo começa (`extras.hair`). Um corpo sem esse número continua sendo desenhado como antes; os quatro discípulos e o povo não mudam.
+
+**O rosto não mudou.** Todos os triângulos fora do cabelo foram comparados um a um com os de antes, nos três tamanhos: mesmo lugar, mesma normal, mesmos pesos, mesma cor e mesmo relevo. Saíram só 17 triângulos do cabelo velho na risca (1 no tamanho médio), que ficariam por baixo das cartelas.
+
+**Custo:**
+
+| | antes | agora |
+|---|---|---|
+| triângulos perto (4096) | 64.369 | 64.932 |
+| triângulos médio | 18.994 | 16.849 |
+| arquivo 4096 | 6,58 MB | 7,79 MB |
+| vezes que um ponto da cabeça recebe luz, visto de costas | 3,9 | 2,5 |
+| vezes que um ponto é tocado, com os que só leem uma imagem e param | 3,9 | 14,1 |
+
+A última linha é o preço de ver através. As contas de pontos são de um programa neste PC, com a cabeça a 170 pontos de largura. Nada disto foi medido em um iPhone.
+
+**Tentativas rejeitadas, cada uma vista em filme ao lado da referência:**
+
+- 1ª: preto demais, com uma faixa clara no alto ao correr com sol de lado e pontos brilhantes nas beiras. Os pontos vinham da cor do linho, ao lado do cabelo na mesma imagem.
+- 3ª: o alto da cabeça baixo demais. A testa esculpida ficava de fora como uma tiara.
+- 5ª: fios menos juntos dentro da cartela. As ondas sumiram e o cabelo virou palha, com as pontas em franja de vassoura.
+- 6ª: ondas boas, mas o alto subiu demais. De lado parecia um chapéu.
+- Ficou a 7ª, com o alto da 4ª, um pouco mais arredondado, e as ondas da 6ª.
+
+**O que ainda não está bom:**
+
+- As curvas do filme são maiores e têm luz macia na beira. As nossas são mais miúdas e mais secas.
+- As pontas na nuca ainda são espetadas quando se olha de perto contra a túnica clara.
+- Bem no alto resta um trecho curto quase reto, e de perto a parte lisa do alto mostra listras.
+- De lado, a mecha esculpida da testa é mais escura que o cabelo novo e tem brilhos dourados. Já era assim; ela não foi tocada porque faz parte do rosto aprovado.
+
+**Testes:** suíte inteira na árvore juntada: 794 passaram, 1 falhou.
+
+- Teste novo: o cabelo são os últimos triângulos dos três tamanhos, mora na faixa que o sombreador lê e só segue a cabeça e as mechas. Com os arquivos de antes ele falha; com os novos passa.
+- O que falhou é `testTheRobesOfTheWorkshopWalkWithoutABalloon`: a 1,1 m/s a túnica dá 1,1302 da volta das pernas, e o limite é 1,13. **Não vem do cabelo.** O código de antes desta etapa (4342a4f), com o corpo que estava registrado, dá o mesmo número. A falha estava escondida: na pasta da oficina havia ficado um corpo inacabado, e era ele que o teste lia. O limite não foi afrouxado e a túnica não foi mexida.
+- Custo do pano dele neste PC: 0,53 ms por quadro, como antes, contra 0,60 de limite.
+
+**Para a roupa costurada (`claude/ios-tecido`):** o arquivo dela troca a superfície inteira do corpo, com o cabelo dentro. Assim as cartelas sairiam como chapas cheias, e um décimo delas se perderia. O cabelo precisa ficar fora desse arquivo e continuar sendo desenhado do GLB. Sem ele, o corpo que o alfaiate obtém dos arquivos novos é o mesmo de antes nos três tamanhos, fora os rolos e os poucos triângulos da risca.
+
+Horas e tokens: **sem medição**.
+
 ## 28/12/2026, 02h10 · iPhone em Swift: os braços do andar pendem, como no filme do Alex (Claude, ramo `claude/ios-movimento`)
 
 Sem publicação. A régua é o filme de 22 segundos do Alex, na mesma escala, oito momentos por passada. **Nada foi visto num iPhone.**
@@ -4149,6 +4201,122 @@ jogo, no ramo `claude/blueprint-unreal` (`d44f1e7`, `6a7dcd3`, `6926fd0`), com o
 - Conferi no GitHub a página de entrada (18 imagens) e a planta geral (4): nenhuma quebrada, e o diagrama aparece.
 - Ficou de fora o anexo com a lista de mudanças de cada arquivo, que só serve à sessão que constrói no Unreal.
 - Comecei um repositório novo por engano. Alex corrigiu: já existe o do jogo.
+
+## 28/12/2026, 03h30 · iPhone em Swift: a saia que abria demais uma vez por passada, e o cabelo em mechas (Claude, ramo `claude/ios-roupa`)
+
+**A saia (separada do cabelo, em commits próprios)**
+
+O teste da volta da saia reprovava por 0,02%: 1,1302 para um limite de 1,13, andando a 1,1 m/s com o corpo que o jogo mostra.
+
+- **Não era um pico só.** A razão entre a volta da saia e a volta das pernas sobe uma vez em cada passada, por umas dez imagens, quando o joelho que sobe passa pela perna de apoio. Metade das imagens fica abaixo de 1,05. Em 1.200 imagens, 8 passavam do limite.
+- **O andar gravado não é a causa.** A saia de hoje sobre o andar de antes da virada (`99dd563`) dá os mesmos números até a quarta casa. O salto também não é: sem ele, 1,1307.
+- **O que mudou:** um número. O linho cede mais quando é puxado de viés (`shear` de 0,010 para 0,020). Firme como antes, ele ficava armado entre o joelho da frente e o calcanhar de trás.
+
+| velocidade | antes, pior de 1.200 imagens | agora, pior de 1.200 imagens |
+|---|---|---|
+| 0,9 m/s | 1,1268 | 1,1333 |
+| 1,0 m/s | 1,1290 | 1,1238 |
+| 1,1 m/s | 1,1310 | 1,1227 |
+| 1,2 m/s | 1,1288 | 1,1192 |
+
+- **Limite honesto:** a 0,9 m/s ela ficou um pouco pior, e 3 de 1.200 imagens passam de 1,13. O teste não mede essa velocidade.
+- **Deitado, o pano continua firme como antes.** Com 0,020 também na água, uma perna saía pela saia ao nadar (8,2 cm² no corpo médio, limite de 5). Por isso o número volta aos poucos a 0,010 quando o corpo deita, de costas ou de bruços.
+- **Correção:** o commit `b03db4a` levou 0,015, e a mensagem dele diz que o linho "resiste mais". É o contrário: o número é quanto o pano cede. E 0,015 não bastava: a suíte inteira mostrou uma perna saindo pela saia em 1 de 24 saltos de muro (6,2 cm² no corpo médio, limite de 5). Com 0,020 nenhum dos 48 saltos passa do limite; o maior tem 3,8 cm².
+- **O que esses números não dizem:** quantos pontos da perna atravessam o pano na corrida muda muito com qualquer mudança pequena. A 4,6 m/s, com limite de 52 em 5.280: 51 antes, 66 com 0,013, 25 com 0,015, 27 com 0,017 e 42 agora. Uma parte é acaso, e ninguém deve ler 42 contra 51 como melhora.
+- **Recusadas:** a saia que gruda menos na perna passa a 1,1 m/s só porque empurra o defeito para 0,9 m/s (1,1354). A que perde o balanço mais depressa passa no andar e faz a perna atravessar o pano na corrida (59 pontos ou mais). A que cede no andar e volta a ser firme na corrida reprova nos dois: 88 pontos na corrida e 5,9 cm² no salto.
+
+**O cabelo**
+
+A revisão recusou a versão de 01h40, e com razão: o alto da cabeça parecia veludo cotelê, o contorno era um ovo liso com pontas pretas espetadas na nuca, e a metade de baixo era quase preta.
+
+- **Agora são mechas, não fios.** 98 mechas em quatro camadas, a maioria de três a cinco centímetros de largura. Cada uma é uma faixa arredondada com duas ou três ondas na própria forma. Antes a onda estava só no desenho.
+- **A luz acompanha a onda.** O desenho clareia a crista e escurece o vale das mesmas ondas da forma, porque os dois contam a onda a partir da ponta.
+- **As pontas enrolam para dentro**, para o pescoço, e terminam em alturas diferentes. Contra a túnica se vê a curva da mecha, e não um pente de pontas.
+- **O contorno é irregular:** há mais volume dos lados e na metade de baixo, e algumas mechas se soltam na altura das orelhas.
+- **O tom é castanho escuro com faixas mais claras**, também na metade de baixo.
+
+**O rosto não mudou.** Os triângulos fora do cabelo foram comparados um a um com os do corpo de rolos, nos três tamanhos: mesma normal, mesmos pesos, mesma cor e mesmo relevo. Saíram 21 triângulos do cabelo velho na risca (1 no tamanho médio).
+
+| | rolos | versão recusada | agora |
+|---|---|---|---|
+| triângulos perto (4096) | 64.369 | 64.932 | 64.676 |
+| triângulos médio | 18.994 | 16.849 | 17.690 |
+| arquivo 4096 | 6,58 MB | 7,79 MB | 7,60 MB |
+| vezes que um ponto da cabeça é tocado, visto de costas | 3,9 | 14,1 | 3,9 |
+| vezes que recebe luz | 3,9 | 2,5 | 2,3 |
+
+As duas últimas linhas são de um programa neste PC, com a cabeça a 170 pontos de largura. Nada disto foi medido em um iPhone.
+
+**Tentativas recusadas, vistas ao lado do filme do Alex:**
+
+- 1ª: o alto chato e uma franja reta na nuca.
+- 2ª: o alto pontudo, que de lado parecia um chapéu. O pescoço empurrava as pontas de volta para retas; por isso elas passaram a enrolar depois de assentadas.
+- 3ª e 4ª: franja preta na nuca, primeiro porque o desenho desfiava antes da curva, depois porque a touca de baixo era mais comprida que as mechas.
+- 5ª e 6ª: as ondas de baixo pareciam escamas, e os lados eram estreitos e escuros demais.
+- 7ª a 9ª: linha preta na beira das mechas, pontas claras em forma de pétala no alto, e a nuca estreita demais para a largura das orelhas, como um cogumelo. Ficou a 10ª.
+
+**O que ainda não está bom no cabelo:**
+
+- Na altura das orelhas a luz do alto acaba numa fileira de curvas, porque é ali que as mechas deixam a cabeça. No filme essa passagem é mais solta.
+- A nuca ainda é mais estreita que a do filme, onde o cabelo desce quase reto até os ombros.
+- As ondas do filme são mais desiguais. As nossas se repetem um pouco na metade de baixo.
+- De frente, a risca faz um degrau pequeno no contorno do alto. A mecha esculpida da testa continua mais escura e com brilhos dourados; ela é do rosto aprovado e não foi tocada.
+
+**Testes:**
+
+- Suíte inteira às 03h15, na árvore juntada com `claude/ios-missoes` (`423386b`): 152 classes, 811 passaram, 1 falhou. A que falhou foi a dos saltos de muro, por causa do 0,015.
+- Depois da troca para 0,020 e do ajuste do cabelo, a suíte inteira **não foi repetida**. Foram repetidas as 21 classes que vestem a túnica ou leem o corpo dele: 130 testes passaram, nenhum falhou.
+- O custo do pano não foi medido de novo. A conta por quadro é a mesma, com outro número; a última medida, neste PC, foi de 0,53 a 0,55 ms.
+
+**Não conferido:** iPhone, Metal, e o cabelo novo nadando, escalando, sentado e no reflexo do lago.
+
+Horas e tokens: **sem medição**.
+
+## 28/12/2026, 04h30 · iPhone em Swift: o cabelo sem a fileira de pétalas na altura das orelhas (Claude, ramo `claude/ios-roupa`)
+
+A revisão aceitou o cabelo em mechas, mas viu um defeito de costas, na distância do jogo: o alto parecia uma touca lisa com a beira em curvas iguais, e embaixo dela começava um segundo andar mais escuro. No filme do Alex a parte de trás é uma massa só.
+
+**A causa eram quatro coisas na mesma altura:** todas as mechas começavam a ondular nas orelhas; mechas vizinhas ondulavam juntas; a direção da luz virava de repente nesse ponto; e as barrigas das mechas ficavam em fila.
+
+**O que mudou, só no cabelo:**
+
+- Cada mecha começa a ondular numa altura própria, e as vizinhas não ondulam mais juntas.
+- Parte das mechas de cima acaba no caminho entre o alto e o queixo, fina e deitada sobre as de baixo. As outras seguem até os ombros.
+- A luz passa do alto para os lados aos poucos, e a diferença entre o claro e o escuro de cada mecha ficou menor.
+- A nuca ficou mais larga, e o cabelo encosta no manto do lado esquerdo dele.
+
+**O rosto não mudou.** Os triângulos fora do cabelo foram comparados de novo com os do corpo de rolos, nos três tamanhos: nenhuma diferença de normal, peso, cor ou relevo acima do limite do exame. O sombreador não foi tocado.
+
+| | antes | agora |
+|---|---|---|
+| triângulos perto (4096) | 64.676 | 64.676 |
+| triângulos médio | 17.690 | 17.689 |
+| arquivo 4096 | 7.604.456 bytes | 7.601.880 bytes |
+| vezes que um ponto da cabeça é tocado, visto de costas | 3,9 | 3,6 |
+| vezes que recebe luz | 2,3 | 2,2 |
+
+As duas últimas linhas são de um programa neste PC, com a cabeça a 170 pontos de largura.
+
+**Visto em filme neste PC:** andando e correndo de costas, ao lado do filme do Alex; de lado, de frente, sentado na cama de casa, nadando, montado no jumento (uma tentativa antes, quase igual) e pulando. O corpo do tamanho médio foi visto andando de costas. **Escalando não foi visto:** em cinco tentativas junto ao muro baixo da rua ele só pulou, sem subir nem passar por cima.
+
+**Tentativas recusadas:**
+
+- A primeira tinha pontas largas e cortadas, como remos, e a cabeça em forma de pera.
+- Um fio solto caía no meio do alto e aparecia como uma linha clara pontilhada. Os fios soltos agora só ficam dos lados, e começam nas orelhas.
+- A touca de baixo aparecia como um canto escuro sobre o manto. Ela ficou mais curta ali.
+
+**O que ainda não está bom:**
+
+- O alto continua mais liso que as ondas de baixo.
+- De perto, as pontas na nuca ainda lembram folhas arredondadas, e às vezes aparece uma tira de pescoço entre o cabelo e o manto.
+- O degrau pequeno da risca, visto de frente, ficou como estava.
+- Ao cair de um pulo, o calcanhar levantado atravessa a saia por trás. É da saia, não do cabelo, e não foi mexido.
+
+**Testes:** 11 classes que vestem a túnica ou leem o corpo dele: 75 testes passaram, nenhum falhou. A suíte inteira não foi repetida.
+
+**Não conferido:** iPhone, Metal e o reflexo no lago.
+
+Horas e tokens: **sem medição**.
 
 ## 28/12/2026, 11h40 · iPhone em Swift: a próxima versão passa por revisão, e o cabelo novo espera (Claude, ramo `claude/ios-missoes`)
 

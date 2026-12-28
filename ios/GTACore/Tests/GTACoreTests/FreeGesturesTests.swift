@@ -240,10 +240,10 @@ final class FreeGesturesTests: XCTestCase {
         // His ankles may be seen when the hem lifts, as at a walk.
         let knee = try XCTUnwrap(bind["LeftLeg"]).world.position.y, foot = try XCTUnwrap(bind["LeftFoot"]).world.position.y, places = model.jointMatrices(of: bind)
         let isHigh = model.vertices.map { Double(SkinnedModel.skin($0, places).y) > foot + (knee - foot) * 0.3 }
-        XCTAssertEqual(model.count(seated: 0), model.indices.count)
-        XCTAssertLessThan(model.count(seated: 0.5), model.indices.count, "his shins are not known")
+        XCTAssertEqual(model.count(seated: 0), model.hair)
+        XCTAssertLessThan(model.count(seated: 0.5), model.hair, "his shins are not known")
         XCTAssertLessThan(model.count(seated: 1), model.count(seated: 0.5), "his feet are not known")
-        XCTAssertGreaterThan(model.count(seated: 1), model.indices.count * 3 / 4, "more than his legs would be missing")
+        XCTAssertGreaterThan(model.count(seated: 1), model.hair * 3 / 4, "more than his legs would be missing")
         var shown = 0
         for (hz, turned) in [(60.0, 0.0), (60, 2.9), (30, 0), (30, 2.9), (30, 4.4), (120, 1.3)] {
             let body = try XCTUnwrap(HeroBody(model, bearing: .command, hasWeight: true, walks: Walks.library.get(), ground: { _, _ in 0 }))
@@ -439,7 +439,8 @@ func inSight(_ model: SkinnedModel, _ isPart: [Bool], _ m: [Mat4], only: [Bool]?
     var seen = 0
     for view in from.map({ views[$0] }) {
         var depth = [Float](repeating: -.infinity, count: n * n), isShown = [Bool](repeating: false, count: n * n)
-        for f in stride(from: 0, to: model.count(seated: seated), by: 3) {
+        // As the game draws him: what his robe leaves of the body, and all of his hair, which is the lid of his head for who looks from above.
+        for f in Array(stride(from: 0, to: model.count(seated: seated), by: 3)) + Array(stride(from: model.hair, to: model.indices.count, by: 3)) {
             let k = (0..<3).map { Int(model.indices[f + $0]) }, c = k.map { view(points[$0]) }, x = c.map { $0.0 * 200 }, y = c.map { $0.1 * 200 }
             let area = (y[1] - y[2]) * (x[0] - x[2]) + (x[2] - x[1]) * (y[0] - y[2])
             if let gone, k.filter({ gone[$0] }).count >= 2 { continue }

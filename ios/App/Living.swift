@@ -45,7 +45,7 @@ struct AnimalAssets {
 /// The meshes that bones move and only this app may carry: the hero and the animals. All use the shader of the hero.
 final class LivingBodies {
     /// `leaving` is `scene` for who stands in front of the lens.
-    struct Look { let scene, leaving, shadow, mirror, pad, padMirror: MTLRenderPipelineState }
+    struct Look { let scene, leaving, shadow, mirror, hair, hairMirror, pad, padMirror: MTLRenderPipelineState }
     enum Stage { case scene, shadow, mirror }
     private struct Drawn { let slot: Int; let kind: AnimalAssets.Kind; let room: BodyRoom.Pose; let rope: Double? }
 
@@ -165,8 +165,21 @@ final class LivingBodies {
             bind(e, slot: 0)
             if !shadow { textures(e, hero.baseColor, hero.normalMap, hero.roughness) }
             e.note("Jesus")
-            draw(e, isDraped ? cloth[index]?.buffer ?? hero.mesh.vertices : hero.mesh.vertices, hero.mesh.indices, hero.model.count(seated: seated))
-            if leaves { e.setRenderPipelineState(look.scene) }
+            // His hair is cards that one sees through, the last triangles of the mesh. A shadow does not show the gaps, and is one piece unless he sits.
+            let body = isDraped ? cloth[index]?.buffer ?? hero.mesh.vertices : hero.mesh.vertices
+            let shown = hero.model.count(seated: seated), hair = hero.model.hair, isWhole = shadow && shown == hair
+            draw(e, body, hero.mesh.indices, isWhole ? hero.mesh.count : shown)
+            if hair < hero.mesh.count, !isWhole {
+                if !shadow {
+                    var seen = stage == .scene ? heroSeen : 1
+                    e.setRenderPipelineState(stage == .mirror ? look.hairMirror : look.hair)
+                    e.setFragmentBytes(&seen, length: 4, index: 6)
+                }
+                draw(e, body, hero.mesh.indices, hero.mesh.count - hair, from: hair)
+                if !shadow { e.setRenderPipelineState(stage == .mirror ? look.mirror : look.scene) }
+            } else if leaves {
+                e.setRenderPipelineState(look.scene)
+            }
         }
         for d in called where d.room.isSeen(visible) && (stage != .scene || d.seen > -0.1) {
             if stage == .scene, d.seen < 1 {
@@ -218,8 +231,8 @@ final class LivingBodies {
         e.setFragmentTexture(roughness, index: 3)
     }
 
-    private func draw(_ e: MTLRenderCommandEncoder, _ vertices: MTLBuffer, _ indices: MTLBuffer, _ count: Int) {
+    private func draw(_ e: MTLRenderCommandEncoder, _ vertices: MTLBuffer, _ indices: MTLBuffer, _ count: Int, from first: Int = 0) {
         e.setVertexBuffer(vertices, offset: 0, index: 0)
-        e.drawIndexedPrimitives(type: .triangle, indexCount: count, indexType: .uint32, indexBuffer: indices, indexBufferOffset: 0, instanceCount: 1)
+        e.drawIndexedPrimitives(type: .triangle, indexCount: count, indexType: .uint32, indexBuffer: indices, indexBufferOffset: first * 4, instanceCount: 1)
     }
 }

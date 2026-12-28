@@ -14,7 +14,8 @@ private struct GLTF: Decodable {
         let translation: [Float]?; let rotation: [Float]?; let scale: [Float]?; let matrix: [Float]?
     }
     struct Skin: Decodable { let joints: [Int]; let inverseBindMatrices: Int }
-    struct Primitive: Decodable { let attributes: [String: Int]; let indices: Int; let material: Int? }
+    struct Extras: Decodable { let hair: Int? }
+    struct Primitive: Decodable { let attributes: [String: Int]; let indices: Int; let material: Int?; let extras: Extras? }
     struct Mesh: Decodable { let primitives: [Primitive] }
     struct Sampler: Decodable { let input: Int; let output: Int; let interpolation: String? }
     struct Target: Decodable { let node: Int?; let path: String }
@@ -137,7 +138,10 @@ private extension Rotation3 { init(_ v: SIMD4<Double>) { self.init(x: v.x, y: v.
 public final class SkinnedModel {
     public private(set) var vertices: [SkinnedVertex] = []
     public private(set) var indices: [UInt32]
+    /// How many of his triangles are drawn as he sits on the ground, without his hair.
     private var covered = (down: 0, shins: 0)
+    /// From here on the indices are hair on cards, which has a shader of its own. The end of them for who has none.
+    public let hair: Int
     public let jointCount: Int
     public let duration: Float
     public let baseColor, normalMap, roughness: Data?
@@ -226,6 +230,8 @@ public final class SkinnedModel {
         let count = p.count / 3
         guard n.count == p.count, uv.count == count * 2, j.count == count * 4, w.count == count * 4 else { throw ModelError.invalid("attribute counts") }
         indices = try read(part.indices, 1).map { UInt32($0) }
+        hair = part.extras?.hair ?? indices.count
+        guard hair % 3 == 0, (0...indices.count).contains(hair) else { throw ModelError.invalid("hair") }
         joints = g.skins[si].joints
         jointCount = joints.count
         let limit = Float(jointCount)
@@ -308,8 +314,8 @@ public final class SkinnedModel {
         (vertices, linedVertices) = (lined.vertices, lined.moved)
         legs = RobeLining.legs(vertices, names: joints.map { list[$0].name }, places: jointMatrices(of: own), bones: own)
         hem = RobeLining.hem(vertices, names: joints.map { list[$0].name })
-        let order = RobeLining.inOrder(indices, vertices, names: joints.map { list[$0].name }, places: jointMatrices(of: own), bones: own)
-        (indices, covered) = (order.indices, (order.down, order.shins))
+        let order = RobeLining.inOrder(Array(indices[..<hair]), vertices, names: joints.map { list[$0].name }, places: jointMatrices(of: own), bones: own)
+        (indices, covered) = (order.indices + indices[hair...], (order.down, order.shins))
         let standing = jointMatrices(time: 0, walk: 0)
         var low = Float.infinity, high = -Float.infinity
         for v in vertices { let y = Self.skin(v, standing).y; low = min(low, y); high = max(high, y) }
@@ -333,8 +339,8 @@ public final class SkinnedModel {
         repairedVertices = panel.count
     }
 
-    /// So many of the indices are drawn, from the first on, when he is so far down on the ground: 0 on his feet, 1 seated. The rest is under his robe.
-    public func count(seated u: Double) -> Int { u > 0.9 ? covered.down : u > 0.03 ? covered.shins : indices.count }
+    /// So many of the indices are drawn, from the first on, when he is so far down on the ground: 0 on his feet, 1 seated. The rest up to `hair` is under his robe.
+    public func count(seated u: Double) -> Int { u > 0.9 ? covered.down : u > 0.03 ? covered.shins : hair }
 
     /// A skeleton of its own for one figure, in the pose of the file.
     public func makeRig() -> Rig {

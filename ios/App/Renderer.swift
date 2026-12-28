@@ -162,6 +162,7 @@ struct FrameState {
         cover = GroundCover(assets.coverField, plantRange: assets.settings.plantRange, dryRange: assets.settings.dryRange)
         living = try LivingBodies(device, hero: assets.hero, friends: assets.friends, animals: assets.animals, look: .init(
             scene: make.scene("skinnedVertex", "heroFragment"), leaving: make.scene("skinnedVertex", "heroFragment", cutout: true), shadow: make.shadow("skinnedShadow"), mirror: make.mirror("skinnedVertex", "heroFragment"),
+            hair: make.scene("skinnedVertex", "hairFragment", cutout: true), hairMirror: make.mirror("skinnedVertex", "hairFragment", cutout: true),
             pad: make.scene("padVertex", "padFragment"), padMirror: make.mirror("padVertex", "padFragment")), frames: Screen.inFlight)
         well = try WellView(assets, look: .init(
             rope: make.scene("wellRopeVertex", "sceneryFragment"),

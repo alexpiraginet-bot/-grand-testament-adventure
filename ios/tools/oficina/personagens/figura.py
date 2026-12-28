@@ -124,8 +124,8 @@ def grown(fig, extra):
     w = g.world(g.rest()); g.IB = np.concatenate([fig.IB, np.stack([np.linalg.inv(w[i]) @ space for i in g.skin[len(fig.skin):]])]) if extra else fig.IB; return g
 
 
-def write(path, figure, P, N, UV, F, J, W, pictures, clips=None, extra=(), name='figura'):
-    """`extra` are new joints: (name, parent node, t, r). `pictures` are (bytes, mime) for colour, normal, orm. Gives what the list needs."""
+def write(path, figure, P, N, UV, F, J, W, pictures, clips=None, extra=(), name='figura', hair=None):
+    """`extra` are new joints: (name, parent node, t, r). `pictures` are (bytes, mime) for colour, normal, orm. `hair` is the first index of what is drawn as hair. Gives what the list needs."""
     g0 = figure.g; nodes = json.loads(json.dumps(g0['nodes'])); joints = list(figure.skin); IB = list(figure.IB); chunks, views, accs = [], [], []; size = 0
     base = len(nodes)
     for n, parent, t, r in extra:
@@ -159,7 +159,7 @@ def write(path, figure, P, N, UV, F, J, W, pictures, clips=None, extra=(), name=
             if key not in times: times[key] = acc(np.asarray(T, np.float32), 5126, 'SCALAR', None, True)
             samplers.append(dict(input=times[key], output=acc(np.asarray(V, np.float32), 5126, 'VEC4' if what == 'rotation' else 'VEC3'), interpolation=how)); channels.append(dict(sampler=len(samplers) - 1, target=dict(node=int(node), path=what)))
         anims.append(dict(name=cname, samplers=samplers, channels=channels))
-    g = dict(asset=dict(version='2.0', generator='Grand Testament character workshop'), scene=0, scenes=[dict(nodes=figure.top)], nodes=nodes, meshes=[dict(name=name, primitives=[dict(attributes=at, indices=index, material=0)])], skins=[dict(joints=joints, inverseBindMatrices=binds)],
+    g = dict(asset=dict(version='2.0', generator='Grand Testament character workshop'), scene=0, scenes=[dict(nodes=figure.top)], nodes=nodes, meshes=[dict(name=name, primitives=[dict(attributes=at, indices=index, material=0) | (dict(extras=dict(hair=int(hair))) if hair is not None else {})])], skins=[dict(joints=joints, inverseBindMatrices=binds)],
              materials=[dict(name=name, pbrMetallicRoughness=dict(baseColorTexture=dict(index=0), metallicRoughnessTexture=dict(index=2), metallicFactor=0.0), normalTexture=dict(index=1), occlusionTexture=dict(index=2))], textures=textures, samplers=[dict(magFilter=9729, minFilter=9987, wrapS=10497, wrapT=10497)], images=images, animations=anims, accessors=accs, bufferViews=views, buffers=[dict(byteLength=size + (-size % 4))])
     if webp: g['extensionsUsed'] = g['extensionsRequired'] = ['EXT_texture_webp']
     for q in nodes: q.pop('extras', None)
