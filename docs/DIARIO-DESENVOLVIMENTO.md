@@ -3458,3 +3458,24 @@ e para baixo, nos três pontos dos jogadores do Mac e passando por doze oliveira
   andar não mudou neste ramo; os caminhos mudam porque o controle segue a imagem. Sozinha, a semente do preso não repete a falha.
 
 Horas e tokens: **sem medição**.
+
+## 28/12/2026, 04h00 · Versão unida com a câmera, os braços e a saída da água (Claude, ramo `claude/ios-missoes`)
+
+Entram sobre a `c502a94`, cada um do seu ramo e com o seu próprio exame:
+
+- **Braços** (`claude/ios-movimento`): caem ao lado do corpo no andar e na corrida; o impulso do salto sobre o muro é mais macio.
+- **Saída da água** (`claude/ios-quedas`): sobe-se no barco por qualquer lado do casco; voltar ao chão firme não leva para baixo da prancha; dentro de prédio grande a busca acha a rua.
+- **Câmera** (`claude/ios-olhar`): procura lugar mais baixo e de lado ao mesmo tempo e conhece as copas das árvores. Nos 35 lugares da lista ele sumia em 79 de 157 chegadas; agora em nenhuma de 156.
+
+| Prova | Resultado |
+| --- | --- |
+| Suíte inteira, código otimizado, WSL | 153 classes, 824 testes escritos: 814 aprovados, 1 reprovado por 0,02% (volta da saia), 9 só sob pedido ou só no macOS |
+| Imagens com ponto inválido ou escuras (`previa.sh pontos`) | nenhuma |
+| Orçamento de triângulos (`previa.sh orcamento`) | 26 de 26 lugares cabem; o mais justo é Magdala, 796.494 de 800.000 |
+| Tipos do app em três sabores | sem erro |
+
+**Tentativa descartada.** A primeira suíte desta versão rodou num programa compilado antes da câmera. O erro apareceu porque duas falhas tinham os números exatos de um linho já descartado. O comando
+de testes agora recusa rodar quando algum arquivo é mais novo que o programa. As provas de imagem foram conferidas do mesmo modo: a prévia é posterior a todas as fontes.
+
+**Limites.** Andando colado a uma parede ou girando a imagem ele ainda pode sair do quadro por instantes; um jogador automático em 240 ainda vê um corte de 2,8 m. A oliveira que cobriu a tela no filme do
+Mac não foi reproduzida aqui. Nada disto foi visto ainda no Metal da Apple. Evidência privada: `gta-ramos/missoes/noite/camera/antes-agora.jpg`. Horas e tokens: **sem medição**.
