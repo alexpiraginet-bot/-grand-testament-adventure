@@ -129,6 +129,10 @@ public final class Quay {
         return found
     }
 
+    /// Whether another boat than this one is there.
+    func hull(_ x: Double, _ z: Double, but own: Int) -> Bool {
+        hulls.indices.contains { $0 != own && abs(x - hulls[$0].x) <= 5.5 && abs(z - hulls[$0].z) <= 5.5 && inset(hulls[$0], x, z) > 0 }
+    }
     /// Moving away from a hull is always allowed.
     func hull(_ x: Double, _ z: Double, from p: Vec2) -> Bool {
         hulls.contains {

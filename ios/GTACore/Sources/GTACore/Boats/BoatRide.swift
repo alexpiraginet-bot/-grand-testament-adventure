@@ -190,7 +190,7 @@ public final class BoatRide {
     public var isAnchored: Bool { pilot.phase == .floating }
     /// Where the skiff is when he has left it somewhere else than on its ropes at home, and how he gets on board there.
     public var strayed: (at: Vec2, hint: String)? {
-        if isAnchored { return (Vec2(pose.x, pose.z), "O barco ficou no lago. Nade até o meio da lateral dele e toque em Subir.") }
+        if isAnchored { return (Vec2(pose.x, pose.z), "O barco ficou no lago. Nade até ele, encoste e toque em Subir.") }
         return landed.map { ($0.site.at, "O barco ficou no \($0.site.label). Embarque lá.") }
     }
     public var isCrossing: Bool { pilot.isCrossing || helm.isBoarding }
@@ -398,6 +398,39 @@ public final class BoatRide {
                         boat: true, vessel: id, helm: .pi / 2 - pose.yaw)
         return (grip, gap + 0.22 * (1 - cos(grip.heading - heading)))
     }
+
+    /// Whoever touches the hull anywhere else goes along its side to the rail: on his own side, and round the end where that one is closed.
+    func wayAboard(_ p: Vec2, clear: (Vec2, Int) -> Bool) -> Grip? {
+        if isActive { return nil }
+        for (id, plan) in Fleet.plans.enumerated() {
+            let own = id == Fleet.skiff
+            guard own || others.isSwimmable(id) else { continue }
+            let pose = own ? self.pose : others.pose(id), dx = p.x - pose.x, dz = p.z - pose.z
+            guard abs(dx) <= 5.5, abs(dz) <= 5.5 else { continue }
+            let c = cos(pose.yaw), s = sin(pose.yaw), u = dx * c - dz * s, v = dx * s + dz * c, half = Fleet.length / 2 * plan.scale
+            /// As far from the middle line as a swimmer is stopped.
+            func breadth(_ u: Double) -> Double { Fleet.beam / 2 * plan.scale * pow(max(0, 1 - u * u / (half * half)), 0.66) + 0.34 }
+            guard min(half + 0.31 - abs(u), breadth(u) - abs(v)) > -Self.touch else { continue }
+            let near = v < 0 ? -1.0 : 1, end = u < 0 ? -1.0 : 1, rail = own ? clamp(u, -0.62, 1.24) : clamp(u, -1.28, 0.12)
+            func along(_ side: Double, from a: Double, to b: Double) -> [(Double, Double)] {
+                let n = max(1, Int(abs(a - b) / 0.5))
+                return (0...n).map { let u = mix(a, b, Double($0) / Double(n)); return (u, side * (breadth(u) + 0.06)) }
+            }
+            func corner(_ side: Double) -> (Double, Double) { (end * (half + 0.37), side * 0.4) }
+            let from = clamp(u, -half, half), tip = end * half
+            let ways = [(near, (abs(u) > half - 0.1 && abs(v) < 0.4 ? [corner(near)] : []) + along(near, from: from, to: rail)),
+                        (-near, along(near, from: from, to: tip) + [corner(near), corner(-near)] + along(-near, from: tip, to: rail))]
+            for (side, way) in ways {
+                let path = way.map { Vec2(pose.x + $0.0 * c + $0.1 * s, pose.z - $0.0 * s + $0.1 * c) }
+                guard path.allSatisfy({ clear($0, id) }), var grip = ledge(id, path[path.count - 1], atan2(-s * side, c * side))?.grip else { continue }
+                grip.way = path
+                return grip
+            }
+        }
+        return nil
+    }
+    /// How far from the hull he still touches it with his hand.
+    private static let touch = 0.35
 
     /// Back on its ropes at once, at home or at a port.
     func secure(at port: String? = nil) {

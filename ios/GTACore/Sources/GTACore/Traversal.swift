@@ -52,6 +52,8 @@ public struct Grip: Equatable, Sendable {
     public var edge: Vec2
     public var top, floor, heading: Double
     public var alignment: Double?
+    /// Where he goes first, along the side of the hull, when what he touches is not the rail.
+    public var way: [Vec2] = []
     public var boat = false
     /// Which boat of the fleet.
     public var vessel: Int?
@@ -93,7 +95,7 @@ public final class Traversal {
         public var jumps = 0, falls = 0, landings = 0, entries = 0, climbs = 0, kicks = 0, vaults = 0
         public var swum = 0.0
     }
-    private struct Climb { var grip: Grip; var start: Vec2; var fromY, fromHeading, time: Double }
+    private struct Climb { var grip: Grip; var start: Vec2; var fromY, fromHeading, time: Double; var patience = 0.0 }
 
     public private(set) var y = 0.0, vy = 0.0, vx = 0.0, vz = 0.0
     public private(set) var ground = 0.0, depth = 0.0
@@ -158,7 +160,7 @@ public final class Traversal {
         (m.aim, m.goal) = (aim, goal)
         m.gravity = gravity
         if let vault { m.vault = vault.pose; return m }
-        if let c = climb {
+        if let c = climb, c.grip.way.isEmpty {
             m.climb = max(0, c.time) / Motion.climbSeconds
             m.isAtPier = c.grip.alignment != nil
             m.stone = c.grip.rise
@@ -174,7 +176,7 @@ public final class Traversal {
     }
     public var button: Button { grip != nil ? .climb : swimming ? .swim : .jump }
     public var mode: Mode {
-        if climb != nil { return .climb }
+        if let climb, climb.grip.way.isEmpty { return .climb }
         if airborne { return vy > 0 ? .jump : .fall }
         return swimming ? .swim : wet ? .wade : .ground
     }
@@ -315,6 +317,7 @@ public final class Traversal {
         for i in 0..<n {
             clock += h
             if let c = climb {
+                if !c.grip.way.isEmpty { goAlong(body, world, h); continue }
                 rise(body, world, h)
                 // Ownership has just changed to a moving platform: end the shore update on the seat.
                 if c.grip.boat && climb == nil {
@@ -363,7 +366,13 @@ public final class Traversal {
         if !airborne, let ledge = world.ledge?(body.pos, y, body.heading, drive, hypot(vx, vz)) {
             grip = nil
             climb = Climb(grip: ledge, start: body.pos, fromY: y, fromHeading: body.heading, time: -(ledge.alignment ?? 0))
-            vx = 0; vy = 0; vz = 0; buffer = 0; grace = 0; boost = 0
+            buffer = 0; grace = 0; boost = 0
+            if !ledge.way.isEmpty {
+                let length = zip([body.pos] + ledge.way, ledge.way).reduce(0) { $0 + distance($1.0, $1.1) }
+                climb!.patience = 1.5 + length / 1.1
+                return
+            }
+            vx = 0; vy = 0; vz = 0
             swimming = false
             grabbed = true
         } else if swimming {
@@ -375,6 +384,32 @@ public final class Traversal {
                 totals.kicks += 1
             }
         } else { buffer = Motion.buffer }
+    }
+
+    /// With a hand on the hull, along its side to where the rail is low enough. Whoever finds the way closed is free again.
+    private func goAlong(_ body: Walker, _ world: TravelSpace, _ h: Double) {
+        guard var c = climb, let next = c.grip.way.first else { return }
+        let from = body.pos, d = distance(from, next), pace = min(Motion.swimSpeed, hypot(vx, vz) + 2.6 * h), k = d > 1e-6 ? min(pace * h, d) / d : 0
+        if d > 0.1 { body.heading = lerpAngle(body.heading, heading(from: from, to: next), 1 - exp(-6 * h)) }
+        body.pos = world.move(from, (next.x - from.x) * k, (next.z - from.z) * k, y, !swimming)
+        let moved = distance(from, body.pos)
+        (vx, vz) = ((body.pos.x - from.x) / h, (body.pos.z - from.z) / h)
+        vertical(world, body.pos, h)
+        if swimming { totals.swum += moved }
+        stroke += 2 * Double.pi * (swimming ? 0.29 * h + 0.326 * moved : 0)
+        swim = towards(swim, swimming ? 1 : 0, h * (swimming ? 3.9 : 4.6))
+        c.patience -= h
+        if airborne || c.patience <= 0 { climb = nil; return }
+        if distance(body.pos, next) < 0.05 {
+            c.grip.way.removeFirst()
+            if c.grip.way.isEmpty {
+                (c.start, c.fromY, c.fromHeading, c.time) = (body.pos, y, body.heading, 0)
+                vx = 0; vy = 0; vz = 0
+                swimming = false
+                grabbed = true
+            }
+        }
+        climb = c
     }
 
     /// One step over the wall. False when the way closed: he falls from where he is, never through it.
