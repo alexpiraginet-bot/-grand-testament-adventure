@@ -4522,3 +4522,34 @@ Horas e tokens: **sem medição**.
 Os corpos da entrada das 16h50 já estão na pasta privada do Drive, com o prefixo `b4812756-`.
 
 Horas e tokens: **sem medição**.
+
+## 28/12/2026, 17h50 · iPhone em Swift: o manto de Jesus na cor do filme de referência, e o peito sem furos (Claude, ramo `claude/ios-salto`)
+
+**Como apareceu.** Pus o andar do jogo embaixo do filme que o Alex deu como referência, na mesma escala. O passo está próximo. O que destoava era o manto: vinho-tijolo e gasto no filme, laranja vivo no jogo.
+
+**A medida.** Manto ao sol dividido pelo linho ao sol, em luz linear, para a exposição de cada filme não contar (vermelho, verde, azul): no filme 0,53 · 0,29 · 0,24; no jogo, na praia, 0,66 · 0,23 · 0,10. O manto tinha vermelho demais e menos da metade do azul.
+
+**O que mudou**, tudo no último passo da oficina, `emenda.py`:
+
+- **Manto** tingido por 0,60 · 0,78 · 1,35 em luz linear. O cinto de linho, que mora na mesma faixa da figura, ficou como era.
+- **Triângulo preto no pescoço**, junto do manto, conhecido desde a manhã: não era sujeira, era um triângulo de pele que faltava, e via-se o escuro de dentro. O ponto solto foi levado à beira do pescoço.
+- **Peito:** acima da camisa nova o linho antigo tem um recorte, e ali também se via por dentro dele. A beira da camisa subiu 1,3 cm por trás. A risca pintada tinha largura e cor únicas; agora repete o perfil da risca antiga, de um lado ao outro, e a largura de cada altura.
+
+**Como achei.** Um corpo de prova com uma cor chapada para cada parte da figura, fotografado no próprio jogo. Mostra em um minuto a que peça pertence uma mancha.
+
+**Tentativas rejeitadas**
+
+- Igualar os números do filme ao pé da letra (0,64 · 1,04 · 2,1): a razão batia, mas ao olho o manto ficava malva, porque o resto da nossa imagem é mais amarelo.
+- 0,60 · 0,88 · 1,15: marrom de barro, sem o vinho.
+- Subir a beira da camisa 1,8 cm: uma ponta branca furava a risca.
+
+**Conferido:** parte por parte do arquivo, contra os corpos da `b4812756`: mudaram só a figura de cor e os pontos (três nos corpos de perto, dois no médio); a figura de relevo, os triângulos e a animação são idênticos. Fotos no programa de prévia de costas, de frente, de dia, às 17h36 e à noite. Bateria inteira com os três corpos finais: 167 classes, 935 testes aprovados, nenhum reprovado.
+**Não conferido:** iPhone e simulador da Apple.
+
+**A versão anterior no Mac do Alex** (`1a1659a7`, sem estas mudanças): compilou sem erro nem aviso, 253 MB, 80 modelos; toques, abertura, lago, três reaberturas e cinco gravações passaram; a gravação da versão do TestFlight abre no mesmo lugar. Nada foi assinado nem enviado. A letra normal passou na auditoria. Ele apontou os olhos de Jesus, que de frente parecem vesgos, a testa franzida e pontinhos pretos na beira do cabelo.
+
+**Continua visível de muito perto:** o contorno em bico onde o linho antigo encontra a camisa nova.
+
+**Corpos novos (SHA-256):** 4096 `3fc84a7a…28c6`, perto `550ad1d6…201b`, médio `cd9f927e…16fe`. Privados, fora do Git.
+
+Horas e tokens: **sem medição**.
