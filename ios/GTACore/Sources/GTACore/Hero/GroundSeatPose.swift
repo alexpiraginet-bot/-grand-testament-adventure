@@ -80,7 +80,7 @@ final class GroundSeatPose {
     private func place(_ leg: Leg, _ ankle: Triple, open: Double, _ w: Double) {
         let away = root.world.inverse, start = away.point(leg.thigh.joint.livePosition), way = ankle - start, axis = way.unit
         let d = clamp(way.length, abs(leg.upper - leg.lower) + 0.01, leg.upper + leg.lower - 0.002)
-        let pole = Triple(0, 0.25, -1).mixed(with: Triple(leg.side, 0.16, -0.55), open)
+        let pole = Triple(0, 0.25, -1).mixed(with: Triple(leg.side * 0.75, 0.16, -0.55), open)
         let knee = bentJoint(start, along: axis, d, leg.upper, leg.lower, pole: pole)
         let a = (knee - start).unit, b = (start + axis * d - knee).unit
         let raised = Rotation3(from: leg.upperAxis, to: a), shin = Rotation3(from: raised.turning(leg.lowerAxis), to: b) * raised

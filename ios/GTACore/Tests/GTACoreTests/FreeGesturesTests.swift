@@ -179,28 +179,62 @@ final class FreeGesturesTests: XCTestCase {
         XCTAssertFalse(g.gestures.isActive)
     }
 
-    /// Stiff as in the saddle the robe stood over his knees like a cushion, went far ahead of his feet and hid his hands.
+    /// Firm and wide as in the saddle the robe stood over his knees like a cushion and hid his hands. As narrow as on his feet, a bare knee came through it.
     func testTheRobeLiesOnHisKneesAndHangsAgain() throws {
-        let p = try player(), g = p.g
-        guard let rig = g.body?.rig else { throw XCTSkip("the private hero was not imported") }
-        let skirt = rig.joints.filter { $0.name.hasPrefix("cloth_tunic") }
-        guard !skirt.isEmpty, let row = skirt.compactMap({ Int($0.name.split(separator: "_").last!) }).max() else { throw XCTSkip("no woven robe") }
-        let hem = skirt.filter { $0.name.hasSuffix("_\(row)") }
-        func high() -> Double { hem.map { $0.livePosition.y - g.motion.y }.reduce(0, +) / Double(hem.count) }
-        let before = high()
-        p.run(4, gesture: .sit)
-        let feet = try ["LeftFoot", "RightFoot"].map { try XCTUnwrap(rig[$0]).livePosition }, hips = try XCTUnwrap(rig["Hips"]).livePosition
-        let out = hem.map { hypot($0.livePosition.x - hips.x, $0.livePosition.z - hips.z) }.max()!, reach = feet.map { hypot($0.x - hips.x, $0.z - hips.z) }.max()!
-        XCTAssertLessThan(out, reach + 0.27, "the hem goes far ahead of his feet")
-        for side in ["Left", "Right"] {
-            let knee = try XCTUnwrap(rig[side + "Leg"]).livePosition, hand = try XCTUnwrap(rig[side + "Hand"]).livePosition
-            XCTAssertLessThan(distance(Vec2(hand.x, hand.z), Vec2(knee.x, knee.z)), 0.22, "his palm is on the thigh")
-            let over = skirt.map(\.livePosition).filter { hypot($0.x - hand.x, $0.z - hand.z) < 0.09 }.map { $0.y - hand.y }.max() ?? -1
-            XCTAssertLessThan(over, 0.035, "the robe hides his hand")
+        guard let glb = try? Repo.data("ios/PrivateAssets/jesus-medio.glb") else { throw XCTSkip("no private model here") }
+        let model = try SkinnedModel(glb: glb, walk: "walk"), names = model.makeRig().joints.map(\.name), legs = model.joints.map { names[$0].hasSuffix("Leg") }, hands = model.joints.map { names[$0].contains("Hand") }
+        for turned in [0, 2.9, 4.4] {
+            let body = try XCTUnwrap(HeroBody(model, bearing: .command, hasWeight: true, walks: Walks.library.get(), ground: { _, _ in 0 })), rig = body.rig
+            let skirt = rig.joints.filter { $0.name.hasPrefix("cloth_tunic") }, row = try XCTUnwrap(skirt.compactMap { Int($0.name.split(separator: "_").last!) }.max()), hem = skirt.filter { $0.name.hasSuffix("_\(row)") }
+            var s = HeroPoseState()
+            s.heading = turned
+            func run(_ seconds: Double, to goal: Double) {
+                for _ in 0..<Int(seconds * 30) {
+                    s.grounded = goal > s.grounded ? min(goal, s.grounded + 1.0 / 45) : max(goal, s.grounded - 1.0 / 24)
+                    body.update(1.0 / 30, s)
+                    rig.root.refresh()
+                }
+            }
+            func high() -> Double { hem.map(\.livePosition.y).reduce(0, +) / Double(hem.count) }
+            run(1, to: 0)
+            let before = high()
+            run(4, to: 1)
+            for side in ["Left", "Right"] {
+                let knee = try XCTUnwrap(rig[side + "Leg"]).livePosition, hand = try XCTUnwrap(rig[side + "Hand"]).livePosition
+                XCTAssertLessThan(hypot(hand.x - knee.x, hand.z - knee.z), 0.22, "his palm is on the thigh")
+            }
+            let shown = model.jointMatrices(of: rig, seenFrom: Placement(position: Triple(), turn: Rotation3(yaw: -turned)))
+            XCTAssertLessThan(inSight(model, legs, shown), 40, "a leg comes through the robe, he looks to \(turned)")
+            XCTAssertGreaterThan(inSight(model, hands, shown), 1600, "the robe hides his hands, he looks to \(turned)")
+            run(2.5, to: 0)
+            XCTAssertEqual(high(), before, accuracy: 0.03, "the hem hangs as it did")
         }
-        p.run(4, stick: Vec2(0, 1))
-        p.run(3)
-        XCTAssertEqual(high(), before, accuracy: 0.05, "the hem hangs as it did")
+    }
+    /// So many squares of 5 mm of these parts of him are seen from the front, from both sides and from above.
+    private func inSight(_ model: SkinnedModel, _ isPart: [Bool], _ m: [Mat4]) -> Int {
+        let n = 300, points = model.vertices.map { SkinnedModel.skin($0, m) }
+        let parts = model.vertices.map { v in let w = [v.weights.x, v.weights.y, v.weights.z, v.weights.w]; return isPart[Int(v.joints[w.indices.max { w[$0] < w[$1] }!])] }
+        let views: [(Float3) -> (Float, Float, Float)] = [{ ($0.x + 0.75, $0.y + 0.1, -$0.z) }, { (0.9 - $0.z, $0.y + 0.1, $0.x) }, { (0.9 - $0.z, $0.y + 0.1, -$0.x) }, { ($0.x + 0.75, 0.9 - $0.z, $0.y) }]
+        var seen = 0
+        for view in views {
+            var depth = [Float](repeating: -.infinity, count: n * n), isShown = [Bool](repeating: false, count: n * n)
+            for f in stride(from: 0, to: model.indices.count, by: 3) {
+                let k = (0..<3).map { Int(model.indices[f + $0]) }, c = k.map { view(points[$0]) }, x = c.map { $0.0 * 200 }, y = c.map { $0.1 * 200 }
+                let area = (y[1] - y[2]) * (x[0] - x[2]) + (x[2] - x[1]) * (y[0] - y[2])
+                guard abs(area) > 1e-6, x.min()! > 0, y.min()! > 0, x.max()! < Float(n - 1), y.max()! < Float(n - 1) else { continue }
+                let isOne = k.filter { parts[$0] }.count >= 2
+                for v in Int(y.min()!)...Int(y.max()! + 1) {
+                    for u in Int(x.min()!)...Int(x.max()! + 1) {
+                        let a = ((y[1] - y[2]) * (Float(u) - x[2]) + (x[2] - x[1]) * (Float(v) - y[2])) / area, b = ((y[2] - y[0]) * (Float(u) - x[2]) + (x[0] - x[2]) * (Float(v) - y[2])) / area
+                        guard a >= -0.01, b >= -0.01, a + b <= 1.01 else { continue }
+                        let d = a * c[0].2 + b * c[1].2 + (1 - a - b) * c[2].2, i = v * n + u
+                        if d > depth[i] { (depth[i], isShown[i]) = (d, isOne) }
+                    }
+                }
+            }
+            seen += isShown.filter { $0 }.count
+        }
+        return seen
     }
 
     func testHeSitsOnlyOnFirmAndEvenGround() throws {
