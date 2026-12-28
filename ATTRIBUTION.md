@@ -145,3 +145,20 @@ O [manifesto da interface](docs/ui-r16.json) identifica a origem, os arquivos e 
 Os [termos de uso da OpenAI](https://openai.com/policies/terms-of-use/) constam dos registros de
 produção das imagens de referência e da capa. Os [limites das licenças](LICENSE-DATA.md)
 distinguem a arte dos dados da Bíblia e do relevo.
+
+## Planta para Unreal Engine
+
+A [planta](docs/unreal/README.md) e os [exemplos de tabelas](tools/unreal/exemplos) usam as fontes já creditadas acima:
+Bíblia Livre, OpenBible.info e AWS Terrain Tiles. Falta aqui o que vem da versão para iPhone.
+
+- **Texto bíblico.** Nos versículos das tabelas, os colchetes da BLIVRE foram retirados e as
+  palavras ficaram. Em 13 dos 154 foram acertados também os espaços, quase sempre junto da pontuação ("Jesus ." virou "Jesus."). Nenhuma letra mudou.
+- **Movimento.** O andar descrito na planta e visto nas fotografias parte de gravações do
+  [100STYLE Dataset](https://zenodo.org/records/8127870), sob [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), e do
+  [CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu). Elas foram cortadas, espelhadas e adaptadas aos corpos
+  do jogo. As gravações não estão na planta nem nos exemplos.
+  Agradecimento pedido pela Carnegie Mellon University: *The data used in this project was obtained from mocap.cs.cmu.edu.
+  The database was created with funding from NSF EIA-0196217.*
+- **Autores e mudanças, por inteiro:** [`ios/TERCEIROS.md`](https://github.com/alexpiraginet-bot/-grand-testament-adventure/blob/b6f3773/ios/TERCEIROS.md),
+  na versão para iPhone.
+- **Fotografias do jogo.** Os personagens têm licença à parte. Os [limites das licenças](LICENSE-DATA.md#fotografias-da-planta-para-unreal-engine) explicam.
