@@ -30,7 +30,7 @@ de túnica com cinto, com um material de cor, normal e aspereza. Cerca de 40 min
 | linho | `linho.py` | só para Jesus, nos quatro arquivos prontos: troca a saia em tubo por linho largo em pregas (abaixo, "A saia de linho") |
 | manto | `manta.py` | só para Jesus, depois de `linho.py`: um manto tecido, do ombro esquerdo ao quadril direito (abaixo, "O manto e o cabelo") |
 | mangas | `manga.py` | só para Jesus, depois de `manta.py`: duas mangas largas até o antebraço e a túnica inteira sob os braços (abaixo, "As mangas") |
-| cabelo | `cabelo.py` | só para Jesus, depois de `manga.py`: ondas até os ombros no lugar das cordas |
+| cabelo | `cabelo.py` | só para Jesus, depois de `manga.py`: ondas até os ombros em cartelas transparentes, com shader próprio |
 | rua | `rua.py` | no lugar de montar, com `--rua`: 31 juntas e o formato `.mesh` |
 
 Saem `heroi-4096.glb`, `heroi.glb`, `heroi-medio.glb`, `heroi-longe.glb` e, em `ios/oficina-privada/novo/oficina/`, `NOME-medidas.json` e `NOME-poses.glb`.
@@ -105,8 +105,10 @@ O que encosta nas costelas e no ombro acompanha o corpo; o que pende tem malha d
 presa num lado só, ela se solta da cintura quando o quadril gira sob o peito. A ponta da frente usa, sob o cinto, os pesos da saia que está embaixo dela; rígida com a bacia, abria um buraco ali.
 Ela tem uma face de dentro própria, porque o shader escurece o avesso de qualquer pano, e no motor não se afasta mais de 4,5 cm da saia (`cling`): solta, aparecia de costas ao lado da mão esquerda.
 Sob o manto, a manga e a túnica ficam afundadas (`swings`, 4 cm na axila esquerda); mais rasas, saem pela beira quando o braço vai à frente.
-**Cabelo:** o rosto, a barba e o cabelo da testa ficam os esculpidos. Atrás das orelhas entram uma touca escura e mechas em 15 madeixas, cada uma com a sua onda desde o alto da cabeça, pontas cheias e poucos fios soltos no contorno. A cor é fosca de propósito (`painted(205)` na aspereza).
-O shader do herói não tem recorte por transparência: cada fio é geometria. A impressão do jogo escurece muito os tons escuros, por isso o castanho é pintado bem mais claro do que se vê.
+**Cabelo:** o rosto, a barba e o cabelo da testa ficam os esculpidos. Atrás das orelhas entram uma touca escura e umas duzentas cartelas de três dedos de largura, em três camadas, com fios soltos no contorno. Os fios estão no desenho da cartela e, entre eles, se vê através: as pontas terminam finas e cruzam as da cartela vizinha, e por isso nenhuma mecha tem beira. Rolos inteiros, como antes, pareciam cordas de costas.
+São os últimos triângulos do corpo, de fora para dentro. `meshes[0].primitives[0].extras.hair` no GLB diz o primeiro índice deles, e `hairFragment` (Shaders.metal) só desenha dali em diante. Na faixa do cabelo nos mapas (`v` de 0,3672 a 0,5547, logo acima da faixa tecida) a aspereza é quanto o fio cobre e o relevo diz para onde ele corre. Quem mexer na faixa muda `hairStrip` no shader; `HeroDressTests` compara os dois.
+**Para pôr este cabelo em outro corpo:** `cabelo.py CORPO.glb SAIDA.glb perto|medio|longe`. O corpo precisa ter a junta `Head`, um cabelo escuro de onde tirar a forma da cabeça, e a faixa tecida de `manga.py` no pé dos mapas. As juntas `hair_*` antigas saem, entram `hair_lock_CC_R` (5 × 2), presas à cabeça. Quem reescrever o arquivo depois precisa deixar o cabelo no fim e passar `hair=` a `figura.write`; sem isso ele é desenhado como pano, com cartelas inteiras à vista.
+O contorno do alto, visto por trás, é um arco (`ARCH`): mais alto, a cabeça vira um chapéu de lado; mais baixo, a testa esculpida fica de fora como uma tiara. A impressão do jogo escurece muito os tons escuros, por isso o castanho é pintado bem mais claro do que se vê.
 
 As duas beiras de uma costura precisam ser iguais até o último bit. Com um fio de cabelo de distância, a emenda vira uma linha pontilhada na imagem.
 
