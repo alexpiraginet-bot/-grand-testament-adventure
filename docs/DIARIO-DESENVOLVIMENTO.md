@@ -3840,6 +3840,8 @@ livres: orar, abençoar, sentar-se, ensinar, repartir o pão e chamar (`510138f`
   escolher por onde andar, e não por quem está parado; quando o lugar ao lado sumia por um instante, dava meia-volta para entrar atrás e depois outra; e só conhecia uma distância ao lado de Jesus. Agora conta as
   pessoas, entra nos passos dele sem voltar, e abre 60 cm para passar por alguém e retorna. No mesmo teste ficou à vista em 74% dos quadros (99 de 134 amostras). Quando Jesus dá meia-volta entre pessoas, ele ainda
   perde cerca de um segundo e meio.
+- **Um alarme falso:** no teste da despedida ele aparecia "dentro de uma parede". Era um cesto leve que Jesus tinha chutado, rolando, e que encostou 4 cm nele parado. O teste passou a separar coisa solta de
+  parede, com a mesma medida que outros dois já usavam. Para parede a tolerância continua zero.
 
 **Tentativas desfeitas:** acertar a perna sentada só pelo pano. Com firmeza 0,7 dava zero, e com 0,6 ou 0,8 não: era sorte. E fazer a saia cair pelos pés em vez dos joelhos, que não mudou número nenhum.
 

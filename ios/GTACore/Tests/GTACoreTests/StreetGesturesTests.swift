@@ -31,7 +31,9 @@ private final class CircleWatch {
             came.insert(r.id)
             if a.phase == .coming, a.age < 0.5 / 30 { starts.append(p.clock) }
             if let old = last[r.id], distance(old, at) > 2.6 / 30 + 0.03 { fault("\(r.id) jumps \(distance(old, at)) m, \(a.phase)") }
-            if physics.blocked(at.x, at.z) { fault("\(r.id) is in a wall at \(at), \(a.phase)") }
+            // A basket that somebody kicked may roll against him, as `InsideTheStoneTests` allows it to all. A wall may not touch him at all.
+            let isInside = physics.walkSolids(at.x, at.z).contains { o in contact(at.x, at.z, o, bodyRadius).map { hypot($0.x, $0.z) > (o.isLoose ? 0.45 : 0) } ?? false }
+            if isInside { fault("\(r.id) is in a wall at \(at), \(a.phase)") }
             if physics.home(at: at) != nil { fault("\(r.id) is in a house") }
             if abs(r.y - crowd.ground(at)) > 0.02 { fault("\(r.id) is \(r.y - crowd.ground(at)) m off the ground") }
             if distance(at, g.hero.pos) < 0.42 { fault("\(r.id) stands in him, \(a.phase), \(distance(at, g.hero.pos))") }
