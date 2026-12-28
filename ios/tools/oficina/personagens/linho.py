@@ -9,15 +9,17 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import figura
 
 COLUMNS, FOLDS = 40, 10
-ROWS = np.array([1.068, .950, .832, .716, .602, .490, .380, .275, .176, .084])   # metres; the first is held by the hips
+ROWS = np.array([1.068, .950, .832, .716, .605, .497, .395, .299, .213, .135])   # metres; the first is held by the hips
 BELT = 1.083                                                                     # its lower edge
 TOP = 1.092                                                                      # under the belt
 # Half widths of the skirt to the side, ahead and behind, and metres of cloth around it.
-SHAPE = np.array([[1.068, .000, .000, .000, 1.06], [.90, .194, .150, .160, 1.22], [.60, .210, .163, .172, 1.52], [.30, .224, .176, .186, 1.78], [.084, .234, .186, .196, 1.90]])
-WIDE = np.array([1.00, .80, 1.22, .90, 1.16, .78, 1.10, .94, 1.20, .90]); WIDE = WIDE / WIDE.sum()
-DEEP = np.array([1.10, .80, 1.12, .88, 1.05, .74, 1.12, .86, 1.04, .82])
-STARTS = np.array([1.02, .92, 1.00, .86, 1.02, .90, .98, 1.03, .88, .98])          # the height at which each fold comes out of the gathers
+SHAPE = np.array([[1.068, .000, .000, .000, 1.06], [.90, .190, .144, .154, 1.19], [.60, .196, .138, .150, 1.40], [.30, .192, .116, .128, 1.51], [.135, .187, .098, .108, 1.56]])
+WIDE = np.array([1.50, .55, 1.35, .70, 1.60, .50, 1.10, .80, 1.45, .60]); WIDE = WIDE / WIDE.sum()
+DEEP = np.array([1.30, .50, 1.15, .60, 1.35, .40, .95, .70, 1.20, .50])
+LOW = np.array([1.50, .15, 1.20, .35, 1.45, .10, .90, .45, 1.30, .25])            # the same at the shins: some folds have run into their neighbours
+STARTS = np.array([1.03, .80, .98, .72, 1.02, .78, .94, 1.00, .86, .70])          # the height at which each fold comes out of the gathers
 SIZE = dict(perto=(4, 4), medio=(2, 2), longe=(1, 1))
+HEM = .008                                                                       # metres by which its line goes up and down
 STRIP = 672 / 4096                                                               # share of the maps that the skirt gets
 
 
@@ -83,7 +85,7 @@ class Skirt:
         """How the cloth stands out at a place, from -1 in a valley to 1 on a crest, and how deep this fold is here."""
         k = np.floor(q + .5).astype(int) % FOLDS; f = q + .5 - np.floor(q + .5); n, p = (k + 1) % FOLDS, (k - 1) % FOLDS   # crests are at whole q
         def own(v): e = ease(f, .70, 1.) * .5; g = (1 - ease(f, 0., .30)) * .5; return v[k] * (1 - e - g) + v[n] * e + v[p] * g
-        w = 2 * np.pi * q; return .92 * np.cos(w) - .14 * np.cos(2 * w), own(DEEP) * ease(-y, -own(STARTS), -own(STARTS) + .34)
+        w = 2 * np.pi * q; return .92 * np.cos(w) - .14 * np.cos(2 * w), (own(DEEP) + (own(LOW) - own(DEEP)) * ease(-y, -.70, -.34)) * ease(-y, -own(STARTS), -own(STARTS) + .34)
 
     def at(self, q, y, only=None):
         """The place of the cloth in metres."""
@@ -101,9 +103,9 @@ class Skirt:
         return np.stack([r * np.sin(theta), y, r * np.cos(theta)], -1)
 
 
-def lift(y, z):
-    """The hem is a little higher over the feet than at the heels."""
-    return y + .034 * ease(-y, -.45, ROWS[-1] * -1) * ease(z, -.04, .13)
+def lift(y, x, z):
+    """The hem is a little higher over the feet than at the heels, and nobody has cut it by a ruler."""
+    a = np.arctan2(x, z); return y + (.020 * ease(z, -.04, .13) + HEM * (.6 * np.sin(2 * a + 1.1) + .5 * np.sin(5 * a + 2.4) + .35 * np.sin(9 * a + .3))) * ease(-y, -.45, -ROWS[-1])
 
 
 # ---- maps
@@ -116,7 +118,7 @@ def noise(rng, h, w, tall, wide):
 
 def linen(skirt, colour, rough, w=4096, h=672):
     """Colour, normal and roughness of the unrolled skirt: threads with slubs, crumpled a little, the four stripes, dust at the hem and dusk in the valleys."""
-    rng = np.random.default_rng(1610); y = TOP + (ROWS[-1] - TOP) * (np.arange(h) + .5) / h; q = (np.arange(w) + .5) / w * FOLDS; mm = 1900 / w, (TOP - ROWS[-1]) * 1000 / h   # millimetres a pixel
+    rng = np.random.default_rng(1610); y = TOP + (ROWS[-1] - TOP) * (np.arange(h) + .5) / h; q = (np.arange(w) + .5) / w * FOLDS; mm = 1000 * SHAPE[-1, -1] / w, (TOP - ROWS[-1]) * 1000 / h   # millimetres a pixel
     warp = noise(rng, h, w, 46 / mm[1], 1.5 / mm[0]) + .7 * noise(rng, h, w, 160 / mm[1], 2.6 / mm[0]); weft = noise(rng, h, w, 1.7 / mm[1], 40 / mm[0]) + .6 * noise(rng, h, w, 3 / mm[1], 130 / mm[0])
     slub = np.maximum(0, noise(rng, h, w, 30 / mm[1], 2.4 / mm[0]) - 1.7) + np.maximum(0, noise(rng, h, w, 2.6 / mm[1], 28 / mm[0]) - 1.7); high = .55 * warp + .5 * weft + 1.2 * slub
     crush = noise(rng, h, w, 75 / mm[1], 26 / mm[0]) + .7 * noise(rng, h, w, 32 / mm[1], 34 / mm[0]) + .8 * noise(rng, h, w, 190 / mm[1], 40 / mm[0])
@@ -131,7 +133,7 @@ def linen(skirt, colour, rough, w=4096, h=672):
         for lo, hi in ((-15, -4), (9, 13)): red = np.maximum(red, ease(x[None] + fray * .5, lo - .8, lo + .8) * (1 - ease(x[None] + fray * .5, hi - .8, hi + .8)))
         pale = ease(x, -3.5, -2) * (1 - ease(x, 7.5, 9)); c = c * (1 + .10 * pale[None, :, None])
     c = c * (1 - red[..., None]) + red[..., None] * np.array([150, 66, 42.]) * (1 + .08 * high + .05 * age)[..., None]
-    dust = (1 - ease(low, .01, .17 + .05 * age)) * .55; c = c * (1 - dust[..., None] * np.array([.16, .22, .30]))
+    dust = (1 - ease(low, .0, .20 + .07 * age)) * (.80 + .16 * age + .10 * crush) + .30 * (1 - ease(low, .10, .42 + .10 * age)); c = c * (1 - np.clip(dust, 0, 1.1)[..., None] * np.array([.30, .36, .43]))
     seam = np.exp(-((low - .021) / .0016) ** 2); c = c * (1 - .22 * seam)[..., None] * dusk[..., None] ** np.array([.92, 1., 1.08])
     # Slopes in metres a metre: threads of a tenth of a millimetre, and creases a hand long and two or three millimetres high.
     lie = high * .055e-3 + crush * 1.05e-3 * ease(low, .0, .10) * (1 - .4 * ease(Y, .9, 1.05)) + .5e-3 * ease(low, .019, .022); gx = (np.roll(lie, -1, 1) - np.roll(lie, 1, 1)) / (2e-3 * mm[0]); gy = np.gradient(lie, axis=0) / (1e-3 * mm[1])
@@ -260,7 +262,7 @@ def sew(source, target, level, pictures, end='webp'):
 
     # The new surface.
     across, along = SIZE[level]; C = COLUMNS * across; q = np.arange(C + 1) / across / (COLUMNS // FOLDS); v = np.concatenate([[TOP]] + [ROWS[r] + (ROWS[r + 1] - ROWS[r]) * np.arange(along) / along for r in range(9)] + [ROWS[-1:]])
-    def rows(q, y): p = skirt.at(q, y); p[..., 1] = lift(p[..., 1], p[..., 2]); return p
+    def rows(q, y): p = skirt.at(q, y); p[..., 1] = lift(p[..., 1], p[..., 0], p[..., 2]); return p
     grid = np.stack([rows(q, np.full(C + 1, y)) for y in v]); fine = np.stack([[rows(q + dq, np.full(C + 1, y + dy)) for dq, dy in ((.02, 0), (-.02, 0), (0, .004), (0, -.004))] for y in v])
     normal = figura.unit(np.cross(fine[:, 0] - fine[:, 1], fine[:, 2] - fine[:, 3])); normal *= np.sign((normal[:, :, [0, 2]] * grid[:, :, [0, 2]]).sum(-1).mean())
     # The hem is turned in: the edge has the thickness of two cloths.
