@@ -240,10 +240,10 @@ final class FreeGesturesTests: XCTestCase {
         // His ankles may be seen when the hem lifts, as at a walk.
         let knee = try XCTUnwrap(bind["LeftLeg"]).world.position.y, foot = try XCTUnwrap(bind["LeftFoot"]).world.position.y, places = model.jointMatrices(of: bind)
         let isHigh = model.vertices.map { Double(SkinnedModel.skin($0, places).y) > foot + (knee - foot) * 0.3 }
-        XCTAssertEqual(model.count(seated: 0), model.indices.count)
-        XCTAssertLessThan(model.count(seated: 0.5), model.indices.count, "his shins are not known")
+        XCTAssertEqual(model.count(seated: 0), model.hair)
+        XCTAssertLessThan(model.count(seated: 0.5), model.hair, "his shins are not known")
         XCTAssertLessThan(model.count(seated: 1), model.count(seated: 0.5), "his feet are not known")
-        XCTAssertGreaterThan(model.count(seated: 1), model.indices.count * 3 / 4, "more than his legs would be missing")
+        XCTAssertGreaterThan(model.count(seated: 1), model.hair * 3 / 4, "more than his legs would be missing")
         var shown = 0
         for (hz, turned) in [(60.0, 0.0), (60, 2.9), (30, 0), (30, 2.9), (30, 4.4), (120, 1.3)] {
             let body = try XCTUnwrap(HeroBody(model, bearing: .command, hasWeight: true, walks: Walks.library.get(), ground: { _, _ in 0 }))
