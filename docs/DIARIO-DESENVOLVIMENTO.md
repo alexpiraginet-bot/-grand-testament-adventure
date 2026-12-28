@@ -4370,3 +4370,34 @@ deles está na entrada seguinte.
 A versão foi passada à sessão do Mac para compilar, repetir os toques e ver as letras grandes numa tela. O envio à Apple depende do sim do Alex lá.
 
 **Não conferido:** iPhone. Horas e tokens: **sem medição**.
+
+## 28/12/2026, 14h15 · iPhone em Swift: a versão com cabelo novo, luz mais limpa e gestos revistos (Claude, ramo `claude/ios-entrega`)
+
+A `5c2adbf6` chegou ao TestFlight às 12h58, como 0.1.0 (20261228.958), enviada pela sessão do Mac com o sim do Alex lá. O Alex cobrou que o trabalho andava em círculos. A causa era
+minha: sete frentes ao mesmo tempo, disputando a memória da máquina. Todas pararam, e só uma versão foi fechada, com o que passou no olho e nos testes.
+
+**O que entrou:**
+
+- **Cabelo de Jesus em mechas**, por onde a luz passa, com a risca fechada. Fotografado no jogo às 8h, 12h e 17h, ao lado do anterior. De perfil ainda se veem faixas.
+- **Rosto em repouso:** pálpebras e sobrancelhas soltas, e os olhos ficam no lugar quando a cabeça vira. A boca continua séria.
+- **Luz:** borrão leve de movimento da câmera, ar próximo que não clareia o preto, e sombras tão macias quanto o sol as faz.
+- **Gestos:** a lição e a oração esperam as falas da missão, o pão da rua está sempre numa mão, e quem é chamado desvia das pessoas.
+- **Quem caminha com ele não fica para trás.** Quando o herói dava meia-volta, a pessoa quase parava, seguia 2,5 m atrás e sumia da imagem. Agora aparece em 89 de cada
+  100 quadros da prova; antes, em 70.
+- **Letras grandes:** as quatro ressalvas do Mac. A referência bíblica não se parte, um botão de uma palavra não é cortado, e o título da missão e as falas são lidos até o fim.
+
+**O que ficou de fora:** a túnica nova, sem o remendo rasgado do peito. Parado ela é melhor, mas correndo abre um buraco escuro debaixo do braço direito, com linho rasgado
+à vista. O teste acusou (11,2 cm² de avesso à mostra, limite de 5) e a foto confirmou. Uma tentativa de subir a tira de linho por trás do buraco piorou: a tira apareceu por
+cima do peito. O remendo **continua nesta versão**, visível de frente e de perto. "Sentar-se" também continua fora do leque.
+
+**O que só a junção mostrou:** a guarda do leque contra um segundo toque tinha se perdido, e o programa não compilava; a saia de quem está sentado era empurrada até 2 cm
+para dentro do chão por baixo do manto. Os dois foram consertados.
+
+**No Mac do GitHub** (rodada 52326750677, da `12151232`): os **toques passaram pela primeira vez lá**, em cinco minutos.
+A auditoria das telas ainda falha, com três achados em letra gigante. O registro público corta a linha que diria quais são; a partir desta versão ela sai inteira. A sessão do
+Mac tinha apontado quatro ressalvas de letra grande, consertadas aqui, e pode ser que sejam as mesmas: a próxima rodada dirá.
+
+**Testes neste PC, com os modelos privados:** 166 classes, 932 testes passaram e 1 falhou, a mesma cintura do corpo da oficina (1,1302 contra 1,13). Tipos do aplicativo e
+shaders conferidos sem erro. A medida de custo da roupa passou do limite uma vez, com nove classes ao mesmo tempo; sozinha e na bateria final, passou.
+
+**Não conferido:** iPhone. Horas e tokens: **sem medição**.
