@@ -1789,7 +1789,8 @@ fragment float4 hairFragment(Varyings in [[stage_in]], constant Frame &f [[buffe
     float there = roughnessMap.sample(repeatSampler, uv, level(smaller)).g * (1 + 0.18f * smaller);
     float left = mix(saturate((there - 0.5f) / max(fwidth(there), 0.02f) + 0.5f), saturate(there), saturate(smaller));
     left *= saturate(shown + (hash(floor(in.position.xy)) - 0.5f) * 0.25f * step(shown, 0.999f));
-    if (left < 0.03f) discard_fragment();
+    // The picture in the water has one sample for a pixel and cannot be half hair: there it is hair or it is not.
+    if (left < (mirrored ? 0.5f : 0.03f)) discard_fragment();
 
     float3 n = normalize(in.normal), v = normalize(f.eye.xyz - in.world), l = f.sun.xyz;
     float2 way = normalMap.sample(repeatSampler, uv, level(smaller)).xy * 2 - 1;
