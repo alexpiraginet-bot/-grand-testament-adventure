@@ -2,12 +2,20 @@
 # Standard runner of a public repository: no secrets, no signing, no publishing.
 name: iOS
 
-# Only by hand since 27/12/2026: Alex asked for Xcode on his own Mac instead (ios/TESTE-NO-IPHONE.md). No push starts a machine.
+# Standard machines are free in a public repository.
+# Never use a -large or -xlarge machine here: those are always charged.
 on:
+  push:
+    branches: ['claude/ios-nativo-swift-250a68']
+    paths: ['ios/**', '.github/workflows/ios.yml', 'public/world/**', 'src/**']
   workflow_dispatch:
 
 permissions:
   contents: read
+
+env:
+  # The same Xcode as the Mac that signs the app. The machine opens 27.1 when nothing is said.
+  DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
 
 concurrency:
   group: ios-${{ github.ref }}
@@ -18,7 +26,7 @@ jobs:
     name: Lógica em Swift
     # A branch of this repository already ran on push.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
@@ -62,7 +70,7 @@ jobs:
   iphone:
     name: App para iPhone
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 20
     env:
       PROJETO: ios/GrandTestament.xcodeproj
@@ -105,7 +113,7 @@ jobs:
   app:
     name: App no simulador
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 45
     env:
       PROJETO: ios/GrandTestament.xcodeproj
@@ -230,7 +238,7 @@ jobs:
         if: always()
         with:
           name: ios-simulador
-          retention-days: 14
+          retention-days: 3
           if-no-files-found: ignore
           path: |
             fotos/
