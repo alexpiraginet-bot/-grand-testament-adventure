@@ -2863,3 +2863,37 @@ Dez lugares e 43 imagens da descida, desenhados pela reserva e pela versão junt
 para 570.000. As galinhas e o jumento projetavam sombra com a malha inteira; agora com metade, e a mancha no chão muda no máximo 3,5%.
 
 As provas que nenhuma versão pula estão em `ios/TESTFLIGHT.md`. Horas e tokens: **sem medição**.
+
+## 27/12/2026, noite — A caça às próximas quedas, ramo `claude/ios-quedas`
+
+Depois da queda ao reabrir o jogo, três buscas procuraram as seguintes: lendo o código, salvando e reabrindo em todo lugar, e jogando ao acaso por cerca de 10 horas simuladas. Este é o conserto do que
+elas acharam.
+
+**O que um jogador normal podia encontrar**
+
+- **O jogo fechava depois de uns 20 km de rua sem tocar em nada.** O motor de física só devolvia espaço ao dar um passo, e sem objeto solto não havia passo. Reproduzido: queda aos 23,4 km. Depois do
+  conserto, 40 km sem queda.
+- **A última pessoa atendida e o app fechado nos segundos seguintes: a missão não terminava mais.** Valia para os oito passos com várias pessoas. O passo agora se reconhece cumprido ao reabrir.
+- **O jarro da encomenda ocupava as mãos na missão.** Não havia como soltá-lo, e os passos que pedem as mãos não andavam. Ele volta para a oficina quando a missão começa, com aviso, e espera lá.
+- **Um objeto arremessado atravessava o chão**, 9 vezes em 3.600. O motor às vezes achava a saída errada, para baixo. Esse contato agora é recusado: 0 em 3.600. E o que a missão pede volta ao lugar se
+  ficar abaixo do chão ou sob as tábuas de um cais.
+- **No cais de Tiberíades ele saía da água dentro de uma parede e ficava preso.** Os cais distantes não perguntavam se havia lugar. O retorno pelo menu também leva ao ponto firme mais próximo.
+
+**O que só um registro estragado causava**
+
+Lugares a bilhões de metros, giros enormes e contagens negativas fechavam o jogo, um deles a cada abertura. Agora são recusados na leitura. Uma gravação que falhou uma vez volta a ser tentada, e a visita
+guarda a casa e a oficina quando o app sai.
+
+**Tentativa desfeita**
+
+O primeiro conserto do chão dividia cada pedaço de 12 metros em 128 triângulos. Nada atravessava, mas um jarro chutado passou a ir 4,0 m em vez de 2,9 m, e o teste que compara com o jogo da web
+reprovou. O chão voltou ao que era.
+
+**Limites**
+
+- Nada disto rodou em iPhone, em simulador nem no Metal. As mudanças no app passaram só na conferência de tipos.
+- Nos cais distantes as tábuas não existem para os objetos: o que cai ali vai para o lago. O herói anda nelas normalmente.
+- Um registro da vila que esta versão não entende continua intocado, de propósito, e o jogo não avisa. Tirar casas numa versão nova faria o jogador perder moedas e lâmpadas.
+- O cesto que uma busca viu a 1.084 m de altura não se repetiu.
+
+Horas e tokens: **sem medição**.
