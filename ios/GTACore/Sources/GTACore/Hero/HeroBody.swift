@@ -244,6 +244,7 @@ public final class HeroBody {
         heave?.apply(s.heave)
         sleep?.apply(dt, s.lying)
         // The clothes follow what the body did, the eyes where the head came to.
+        cloth?.seated = s.grounded
         cloth?.update(dt, wind: s.wind)
         if let face {
             rig.root.refresh()

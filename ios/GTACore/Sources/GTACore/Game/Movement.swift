@@ -59,6 +59,11 @@ extension GameSimulation {
         } else if ride?.isActive == true {
             sail(dt, input, jump: jump, space)
         } else if roofs.drive(dt, pilot) {
+        } else if gestures.holdsFeet {
+            // From the ground he rises first, whoever wants to lead him on.
+            drive = Drive()
+            drive.hasWeight = hasWeight
+            pilot(dt, drive)
         } else if draw.isActive {
             pilot(dt, draw.advance(hero, y: motion.y, dt))
         } else if let bond, bond.isActive {
@@ -81,7 +86,6 @@ extension GameSimulation {
             pilot(dt, visit.drive(dt))
             follow(visit.facing, dt)
         } else {
-            if gestures.holdsFeet { drive = Drive() }
             drive.hasWeight = hasWeight && drive.walkSpeed == nil
             round(&drive, dt)
             pilot(dt, rest.guide(hero, motion, drive, dt))

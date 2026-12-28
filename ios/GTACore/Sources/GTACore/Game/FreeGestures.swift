@@ -98,6 +98,8 @@ public final class FreeGestures {
     /// What his arms do now.
     public private(set) var act: FreeGesture?
     private var age = 0.0, weight = 0.0, isLeaving = false, turned = 0.0, next: FreeGesture?
+    /// His hands have got something else to do, and are down at once.
+    private var isNeeded = false
     /// 0 on his feet, 1 on the ground.
     private(set) var seat = 0.0
     private var isDown = false, waits = 0.0
@@ -217,7 +219,8 @@ public final class FreeGestures {
 
     /// After his feet have moved and before the street does.
     func update(_ dt: Double) {
-        if isActive, hindrance != nil {
+        isNeeded = isActive && hindrance != nil
+        if isNeeded {
             // In the saddle or in the boat there is no ground to rise from.
             if game.ride?.isActive == true || game.animals?.trip.isActive == true || game.bed?.isActive == true || game.motion.wet { reset() } else { stop() }
         }
@@ -255,7 +258,7 @@ public final class FreeGestures {
         guard let g = act else { return }
         let c = g.course
         if isLeaving {
-            weight -= dt / (next == nil ? c.out : 0.6)
+            weight -= dt / (isNeeded ? 0.35 : next == nil ? c.out : 0.6)
             guard weight <= 0 else { return }
             dismiss()
             (act, weight, isLeaving) = (nil, 0, false)

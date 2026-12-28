@@ -179,6 +179,30 @@ final class FreeGesturesTests: XCTestCase {
         XCTAssertFalse(g.gestures.isActive)
     }
 
+    /// Stiff as in the saddle the robe stood over his knees like a cushion, went far ahead of his feet and hid his hands.
+    func testTheRobeLiesOnHisKneesAndHangsAgain() throws {
+        let p = try player(), g = p.g
+        guard let rig = g.body?.rig else { throw XCTSkip("the private hero was not imported") }
+        let skirt = rig.joints.filter { $0.name.hasPrefix("cloth_tunic") }
+        guard !skirt.isEmpty, let row = skirt.compactMap({ Int($0.name.split(separator: "_").last!) }).max() else { throw XCTSkip("no woven robe") }
+        let hem = skirt.filter { $0.name.hasSuffix("_\(row)") }
+        func high() -> Double { hem.map { $0.livePosition.y - g.motion.y }.reduce(0, +) / Double(hem.count) }
+        let before = high()
+        p.run(4, gesture: .sit)
+        let feet = try ["LeftFoot", "RightFoot"].map { try XCTUnwrap(rig[$0]).livePosition }, hips = try XCTUnwrap(rig["Hips"]).livePosition
+        let out = hem.map { hypot($0.livePosition.x - hips.x, $0.livePosition.z - hips.z) }.max()!, reach = feet.map { hypot($0.x - hips.x, $0.z - hips.z) }.max()!
+        XCTAssertLessThan(out, reach + 0.27, "the hem goes far ahead of his feet")
+        for side in ["Left", "Right"] {
+            let knee = try XCTUnwrap(rig[side + "Leg"]).livePosition, hand = try XCTUnwrap(rig[side + "Hand"]).livePosition
+            XCTAssertLessThan(distance(Vec2(hand.x, hand.z), Vec2(knee.x, knee.z)), 0.22, "his palm is on the thigh")
+            let over = skirt.map(\.livePosition).filter { hypot($0.x - hand.x, $0.z - hand.z) < 0.09 }.map { $0.y - hand.y }.max() ?? -1
+            XCTAssertLessThan(over, 0.035, "the robe hides his hand")
+        }
+        p.run(4, stick: Vec2(0, 1))
+        p.run(3)
+        XCTAssertEqual(high(), before, accuracy: 0.05, "the hem hangs as it did")
+    }
+
     func testHeSitsOnlyOnFirmAndEvenGround() throws {
         let p = try player(), g = p.g
         var why: Set<String> = []
@@ -218,8 +242,8 @@ final class FreeGesturesTests: XCTestCase {
         XCTAssertEqual(g.gestures.stillness, 0)
     }
 
-    /// With something in his arms, on the donkey or in the water there is no gesture, and one that goes on is over.
-    func testHisHandsHaveToBeFree() throws {
+    /// In the water there is no gesture, and one that goes on is over.
+    func testNotInTheWater() throws {
         let p = try player(at: Vec2(-3.6, 77)), g = p.g
         p.run(2, gesture: .pray)
         XCTAssertTrue(g.gestures.isOn(.pray))
@@ -229,6 +253,48 @@ final class FreeGesturesTests: XCTestCase {
         XCTAssertFalse(g.gestures.isActive)
         XCTAssertEqual(g.gestures.refusal(.pray), "Saia da água primeiro.", "at \(g.hero.pos) of \(lake), floor \(g.world.floor(lake.x, lake.z)), y \(g.motion.y), depth \(g.motion.depth)")
         p.run(0.5, gesture: .sit)
+        XCTAssertFalse(g.gestures.isActive)
+    }
+
+    func testWithAJarInHisArmsOrOnTheDonkeyHeCannot() throws {
+        let p = try player(), g = p.g, work = try XCTUnwrap(g.handwork), table = work.bench.tables[0]
+        let jar = try XCTUnwrap(work.bench.items.first { $0.kind == .jar && $0.table == 0 })
+        g.put(at: table.approach, heading: heading(from: table.approach, to: jar.place))
+        p.run(1.5, gesture: .bless)
+        XCTAssertTrue(g.gestures.isActive)
+        XCTAssertTrue(p.press("Pegar jarro"))
+        p.run(0.8)
+        XCTAssertTrue(g.carrying)
+        XCTAssertFalse(g.gestures.isActive, "he blesses with a jar in his arms")
+        for f in FreeGesture.known { XCTAssertEqual(g.gestures.refusal(f), "Suas mãos estão ocupadas.") }
+        p.run(0.3, gesture: .pray)
+        XCTAssertFalse(g.gestures.isActive)
+        XCTAssertTrue(p.notices.contains("Suas mãos estão ocupadas."), "\(p.notices)")
+        g.hero.heading += .pi
+        XCTAssertTrue(p.press("Pôr no chão"))
+        p.run(1)
+        XCTAssertNil(g.gestures.refusal(.pray))
+
+        let animals = try XCTUnwrap(g.animals), donkey = try XCTUnwrap(animals.visible.first { $0.kind == .donkey }), side = Vec2(cos(donkey.heading), sin(donkey.heading))
+        let beside = try XCTUnwrap([1.0, -1.0].map { Vec2(donkey.pos.x + side.x * 1.15 * $0, donkey.pos.z + side.z * 1.15 * $0) }.first { g.canStand($0) })
+        g.put(at: beside, heading: heading(from: beside, to: donkey.pos))
+        p.run(0.1)
+        XCTAssertTrue(p.press("Montar jumento"))
+        p.run(4)
+        XCTAssertTrue(animals.trip.isActive)
+        for f in FreeGesture.known { XCTAssertEqual(g.gestures.refusal(f), "Desça do jumento primeiro.") }
+    }
+
+    /// Who is led on along the way gets up first, and the way goes on.
+    func testTheWayTakesHimFromTheGround() throws {
+        let p = try player(), g = p.g
+        p.run(3, gesture: .sit)
+        g.pin = MapPin(at: try XCTUnwrap(g.world.homes.map(\.plan).map { Vec2($0.x, $0.z) }.max { distance($0, g.hero.pos) < distance($1, g.hero.pos) }), label: "Longe daqui")
+        XCTAssertTrue(p.run(20) { g.canFollow }, "\(g.walkBlock ?? "no way")")
+        XCTAssertTrue(g.followPath())
+        let at = g.hero.pos
+        p.each = { [unowned p] in if p.g.gestures.seat > 0.1 { XCTAssertLessThan(distance(p.g.hero.pos, at), 0.02, "he slides along the ground") } }
+        XCTAssertTrue(p.run(12) { g.gestures.seat == 0 && distance(g.hero.pos, at) > 2 }, "\(g.gestures.seat), \(distance(g.hero.pos, at)) m, \(g.cruise.status)")
         XCTAssertFalse(g.gestures.isActive)
     }
 

@@ -193,6 +193,8 @@ public final class ClothChains {
 
     /// Forget what moved before: after a jump to another place.
     public func reset() { isFresh = true; sheet?.reset() }
+    /// How far he has sat down on the ground, 0...1.
+    var seated = 0.0 { didSet { sheet?.seated = seated } }
 
     /// After every other layer has posed the body. `wind` in the world, metres a second. The caller refreshes the rig.
     public func update(_ dt: Double, wind: Point3 = Point3(x: 0, y: 0, z: 0)) {
