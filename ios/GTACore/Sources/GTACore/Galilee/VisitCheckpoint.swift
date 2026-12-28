@@ -24,10 +24,10 @@ public final class VisitCheckpoint {
     private var key = "", written = ""
     public private(set) var current: VisitPoint?
 
-    /// `extent` is the side of the map (`Terrain.extent`), `margin` the strip at its edge where nobody walks. An endless world has no strip.
+    /// `extent` is the side of the map (`Terrain.extent`), `margin` the strip at its edge where nobody walks. An endless world has no strip, only its last number.
     public init(extent: Double, margin: Double, isEndless: Bool = false) {
         self.extent = extent
-        limit = isEndless ? .infinity : extent / 2 - margin
+        limit = isEndless ? Terrain.farthest : extent / 2 - margin
     }
 
     private func within(_ p: Vec2) -> Bool { p.isFinite && max(abs(p.x), abs(p.z)) <= limit }

@@ -117,9 +117,14 @@ public final class Terrain {
         return hypot(dx, dz) / (2 * e)
     }
 
+    /// The wider land goes on without an edge, but nobody is farther out than this, a thousand kilometres: his way there on foot
+    /// would take weeks. Numbers beyond it come from a damaged save or from a finger beside the map, and no grid can hold them.
+    public static let farthest = 1e6
+    static func holds(_ p: Vec2) -> Bool { abs(p.x) <= farthest && abs(p.z) <= farthest }
+
     /// Whether there is ground to go on. Only a map without the wider land has an edge.
     public func inside(_ x: Double, _ z: Double, margin: Double = 0) -> Bool {
-        if wider != nil { return x.isFinite && z.isFinite }
+        if wider != nil { return Self.holds(Vec2(x, z)) }
         let r = extent / 2 - margin
         return abs(x) <= r && abs(z) <= r
     }
