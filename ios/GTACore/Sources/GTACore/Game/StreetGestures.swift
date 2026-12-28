@@ -6,19 +6,25 @@ public enum GestureStep: Equatable, Sendable { case next, finish, farewell }
 
 extension FreeGestures {
     /// Somebody of the circle wants to say this, so many seconds from now.
-    struct Word { let id: Int, text: String; var after: Double }
+    struct Word { let id: Int, text: String; var after: Double, reach = 8.0 }
 
     struct Lesson {
-        var isOpen = false, keys: [String] = [], said = 0, pause = 0.0
+        var isOpen = false, keys: [String] = [], said = 0, isTold = false, pause = 0.0
         /// Where he looks, the places that are still free, and who was asked already.
         var facing: Double?, places: [Vec2] = [], asked: Set<Int> = [], asks = 0.0
+        /// The places that somebody did not find.
+        var again: [Vec2] = []
         /// Those who have lifted their heads from their work.
         var heads: Set<Int> = [], sinceHeads = 0.0
     }
     struct Loaf {
         /// Who gets a piece, the weary first, and who stands before him with an open hand now.
         var isOpen = false, takers: [Int] = [], served: Set<Int> = [], now: Int?
-        var facing: Double?, progress = 0.0, give = 0.0, sinceBroken = 0.0
+        /// How far it is out of his mantle, broken and held out to somebody, and how far his hands have come together again.
+        var facing: Double?, fetch = 0.0, progress = 0.0, give = 0.0, near = 0.0, sinceBroken = 0.0
+        /// What there is of each half, and how much of a half the next one gets.
+        var left = 1.0, right = 1.0
+        var part: Double { takers.count > 3 || takers.count == 3 && !served.isEmpty ? 0.5 : 1 }
     }
 
     /// Written for the game, as everything that the people of the street say.
@@ -33,15 +39,32 @@ extension FreeGestures {
         static let stays = ["Eu iria, mas as minhas pernas já não acompanham você.", "Vá na paz. Eu ando devagar demais para ir junto."]
         static let comes = ["Vou com você.", "Vou, sim. Hoje não me esperam cedo.", "Eu acompanho você até ali."]
         static let parts = ["Daqui eu volto. A paz esteja com você.", "Foi bom andar com você. O meu caminho é por ali.", "Preciso voltar. Até outro dia!"]
+        static let stay = ["Vá na paz. A pé eu não acompanho você.", "Daqui você segue sem mim. A paz esteja com você."]
         static let night = "Está escurecendo. Vou para casa. A paz esteja com você."
         static let weary = ["Eu ainda não tinha comido hoje. A paz esteja com você.", "Você me serviu primeiro. Não vou esquecer."]
         static let bread = ["Que pão bom! A paz esteja com a sua casa.", "Um pedaço para mim e um pouco para quem ficou em casa.", "Pão repartido tem outro gosto."]
-        static let knowsLesson = ["Ainda penso no que você ensinou.", "Contei em casa o que ouvi de você na rua.", "Quando você ensinar outra vez, eu paro para ouvir."]
-        static let knowsBread = ["Você repartiu o seu pão comigo. Eu me lembro.", "Desde aquele pão, também reparto o meu."]
-        static let knowsRoad = ["Foi bom andar com você naquele dia.", "Se precisar de companhia no caminho, me chame."]
+        static let hears = ["Fale mais. Estou ouvindo.", "Quero ouvir até o fim."], eats = ["A paz esteja com a sua casa.", "É bom comer junto."]
+        static let goes = ["Vá na frente. Eu acompanho.", "Andando junto, o caminho fica curto."]
+        /// On the same day, and on another one.
+        static let lessonToday = ["Ainda penso no que você ensinou hoje.", "Quando você ensinar outra vez, eu paro para ouvir."]
+        static let lessonLater = ["Contei em casa o que ouvi de você na rua.", "Eu me lembro do que você ensinou.", "Quando você ensinar outra vez, eu paro para ouvir."]
+        static let breadToday = ["Aquele pedaço de pão me fez bem.", "Hoje você repartiu o seu pão comigo. A paz esteja com você."]
+        static let breadLater = ["Você repartiu o seu pão comigo. Eu me lembro.", "Desde aquele pão, também reparto o meu."]
+        static let roadToday = ["Foi bom andar com você.", "Já descansei. O caminho com você foi bom."]
+        static let roadLater = ["Foi bom andar com você naquele dia.", "Se precisar de companhia no caminho, me chame."]
     }
-    static func recalls(_ d: GestureMemory.Deed) -> [String] {
-        switch d { case .lesson: return Said.knowsLesson; case .bread: return Said.knowsBread; case .road: return Said.knowsRoad }
+    static func recalls(_ d: GestureMemory.Deed, isToday: Bool) -> [String] {
+        switch d {
+        case .lesson: return isToday ? Said.lessonToday : Said.lessonLater
+        case .bread: return isToday ? Said.breadToday : Said.breadLater
+        case .road: return isToday ? Said.roadToday : Said.roadLater
+        }
+    }
+    /// What somebody says who has come to him and is still there.
+    func presence(_ r: Resident) -> String? {
+        guard let g = circle?[r.id] else { return nil }
+        let list = g.phase == .leaving ? Self.recalls(g.why == .bread ? .bread : g.why == .road ? .road : .lesson, isToday: true) : g.why == .bread ? Said.eats : g.why == .road ? Said.goes : Said.hears
+        return list[(r.id + Int(game.time / 20)) % list.count]
     }
 
     private var circle: StreetCircle? { game.people?.circle }
@@ -87,7 +110,9 @@ extension FreeGestures {
         let list = crowd.near.prefix(30).filter { r in
             distance(r.pos, game.hero.pos) < 9 && cargo(for: r) == nil && (isFree(r) || circle[r.id].map { $0.phase == .following || $0.phase == .staying } == true) && sees(r, 9)
         }
-        return Array((list.filter(isWeary) + list.filter { !isWeary($0) }).prefix(4))
+        // Whoever would have to go round a house or a stall comes only when the others are few, and not from afar.
+        let comes = list.map { circle.isNear($0, game.hero.pos) }, four = (zip(list, comes).filter(\.1) + zip(list, comes).filter { !$0.1 && distance($0.0.pos, game.hero.pos) < 8.2 }).prefix(4).map(\.0)
+        return four.filter(isWeary) + four.filter { !isWeary($0) }
     }
 
     // MARK: The beginning
@@ -99,40 +124,54 @@ extension FreeGestures {
         case .teach:
             let all = companions, most = crowd.activity.listeners
             lesson = Lesson()
+            circle.free.removeAll()
             (lesson.isOpen, lesson.pause) = (true, 0.4)
-            // He turns to where there is room for them, and far round only for much more of it.
-            var best = 0.0
+            // He turns to where there is room for them and where the player sees them, and far round only for much more of it.
+            var best = -Double.infinity
             for turn in isSeated ? [0] : [0, 0.45, -0.45, 0.9, -0.9, 1.5, -1.5, 2.2, -2.2, .pi] {
-                let list = circle.places(hero.pos, y: y, heading: hero.heading + turn, all, most: most), worth = Double(list.count) * (1 - 0.17 * abs(turn))
-                if worth > best { (lesson.places, lesson.facing, best) = (list, hero.heading + turn, worth) }
-                if list.count >= most { break }
+                var list = circle.places(hero.pos, y: y, heading: hero.heading + turn, all, most: most), yaw = hero.heading + turn
+                if !isSeated, !list.isEmpty {
+                    // Towards the middle of them, for a wall may take away one end.
+                    yaw += list.reduce(0) { $0 + turnBetween(yaw, heading(from: hero.pos, to: $1)) } / Double(list.count)
+                    list.removeAll { abs(turnBetween(yaw, heading(from: hero.pos, to: $0))) > 1.6 }
+                }
+                let sight = game.outlook(from: hero.pos, facing: yaw, Self.eyes(Array(list.prefix(8)), y: y), asides: Self.beside)
+                // The first five make a circle, and the player should see them. More than that only fill it.
+                let worth = 1.2 * Double(min(list.count, 5)) + 0.12 * Double(list.count) + sight.worth - 0.3 * abs(turn)
+                if worth > best { (lesson.places, lesson.facing, view, best) = (list, yaw, sight.yaw, worth) }
             }
-            frame(lesson.facing, aside: 0.62)
             if lesson.places.count < 3 { game.life.say("A rua aqui é estreita. Num lugar aberto, mais gente se junta.", 3.4) }
-            let number = memory.lessons ?? 0
-            lesson.keys = Self.lessons[number % Self.lessons.count].filter { words(of: $0) != nil }
-            memory.lessons = number + 1
+            lesson.keys = Self.lessons[(memory.lessons ?? 0) % Self.lessons.count].filter { words(of: $0) != nil }
         case .breakBread:
             loaf = Loaf()
             loaf.isOpen = true
             let list = hungry()
             guard let first = list.first else { return }
-            let yaw = heading(from: hero.pos, to: first.pos)
-            loaf.facing = yaw
-            // From the side, where the loaf and both faces are seen.
-            frame(yaw, aside: 1.3)
-            var spots = [0.36, -0.36, 1.12, -1.12].map { Vec2(hero.pos.x + sin(yaw + $0) * 1.04, hero.pos.z - cos(yaw + $0) * 1.04) }
-                .filter { !game.world.physics.blocked($0.x, $0.z) && abs(crowd.ground($0) - y) < 0.25 }
-            for (i, r) in list.enumerated() where !spots.isEmpty {
-                circle.ask(r, .bread, to: spots.removeFirst(), wait: 0.5 + 0.45 * Double(i))
-                loaf.takers.append(r.id)
+            // Towards the weary one, or beside it where there is more room for them.
+            var yaw = heading(from: hero.pos, to: first.pos), spots: [Double] = []
+            for turn in [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2] where spots.count < list.count {
+                let more = circle.table(hero.pos, y: y, heading: yaw + turn, companions, list.count)
+                if more.count > spots.count { (spots, loaf.facing) = (more, yaw + turn) }
+            }
+            yaw = loaf.facing ?? yaw
+            let takers = list.prefix(spots.count)
+            // From the side, where the loaf and the faces are seen.
+            view = game.outlook(from: hero.pos, facing: yaw, spots.map { Point3(circle.seat(at: hero.pos, yaw + $0, first), y: y + 1.45) }, asides: Self.across).yaw
+            loaf.takers = takers.map(\.id)
+            // They stand before him in the order in which they come, so that nobody crosses the way of another.
+            func side(_ r: Resident) -> Double { turnBetween(yaw, heading(from: hero.pos, to: r.pos)) }
+            for (r, a) in zip(takers.sorted { side($0) < side($1) }, spots) {
+                circle.ask(r, .bread, to: circle.seat(at: hero.pos, yaw + a, r), wait: 0.5 + 0.45 * Double(loaf.takers.firstIndex(of: r.id) ?? 0))
             }
         case .call:
             called = inFront()?.id
-            frame(gatheringHeading(.call), aside: 0.5)
+            if let id = called, let yaw = gatheringHeading(.call) { view = game.outlook(from: hero.pos, facing: yaw, Self.eyes([crowd.people[id].pos], y: y), asides: Self.beside).yaw }
         default: break
         }
     }
+
+    /// Radians that the camera stands beside the line over his shoulder while he speaks to them, and while the bread is seen in his hands.
+    static let beside = [0.34, 0.48, 0.62, 0.76, 0.9], across = [0.9, 1.2, 1.5, 1.8, 2.1]
 
     func gatheringHeading(_ g: FreeGesture) -> Double? {
         switch g {
@@ -145,7 +184,7 @@ extension FreeGestures {
 
     /// The hero is somewhere else now: they go home on foot, or are there at once if nobody can see it.
     func scatter() {
-        (lesson, loaf, called, gaze, away) = (Lesson(), Loaf(), nil, nil, 0)
+        (lesson, loaf, called, gaze, away, ridden) = (Lesson(), Loaf(), nil, nil, 0, 0)
         words.removeAll()
         // The street may not be there yet.
         if game.people?.crowd.guests.isEmpty == false, let circle { for g in circle.guests { circle.release(g, forGood: true) } }
@@ -167,18 +206,22 @@ extension FreeGestures {
         if lesson.isOpen, act != .teach || isLeaving { endLesson() }
         if loaf.isOpen, act != .breakBread || isLeaving { endBread() }
         guard let circle else { return }
-        let hero = game.hero, isAround = isAmongThem
+        let hero = game.hero, isAround = isAmongThem, rides = game.ride?.isActive == true || game.animals?.trip.isActive == true
         if !circle.guests.isEmpty {
-            away = isAround ? 0 : away + dt
+            // Whoever came to hear him or for his bread stays as long as he goes on, also at the foot of a pier.
+            let isBusy = lesson.isOpen || loaf.isOpen
+            away = isAround || isBusy ? 0 : away + dt
+            ridden = rides ? ridden + dt : 0
             let isNeeded = sceneHasHim, hour = game.people?.hour
-            for g in circle.guests where g.phase != .leaving {
+            for (i, g) in circle.guests.enumerated() where g.phase != .leaving {
                 let isLate = hour.map { !StreetHours.isOut(g.r, $0) } ?? false, gap = distance(g.r.pos, hero.pos)
-                if isNeeded || isLate || away > 14 || g.phase == .following && (g.walked > StreetCircle.longest || gap > 17 || distance(g.post, hero.pos) > StreetCircle.farthest) {
-                    if g.phase == .following, gap < 7, !isNeeded, isAround { words.append(Word(id: g.r.id, text: isLate ? Said.night : Said.parts[g.r.id % Said.parts.count], after: 0)) }
+                // In the saddle and in the boat nobody goes along on foot: they say so while he is still near.
+                let isLeft = ridden > 0.6 + 0.8 * Double(i)
+                if isNeeded || isLate || isLeft || away > 40 || g.phase == .following && (g.walked > StreetCircle.longest || gap > 17 || distance(g.post, hero.pos) > StreetCircle.farthest) {
+                    if g.phase == .following, gap < 14, !isNeeded, words.count < 3 { words.append(Word(id: g.r.id, text: isLate ? Said.night : isLeft ? Said.stay[g.r.id % Said.stay.count] : Said.parts[g.r.id % Said.parts.count], after: 0, reach: 20)) }
                     circle.release(g, after: 0.8, forGood: true)
                 }
             }
-            for g in circle.guests where g.bread > 0 && !loaf.isOpen { g.bread = max(0, g.bread - dt / 11) }
         }
         circle.update(dt, .init(pos: hero.pos, y: game.motion.y, heading: hero.heading, pace: game.pace, isAround: isAround), circle.guests.isEmpty ? [] : companions) { [game] in game.isUnseen($0) }
         speak(dt)
@@ -196,9 +239,9 @@ extension FreeGestures {
     private func speak(_ dt: Double) {
         guard !words.isEmpty else { return }
         for i in words.indices { words[i].after -= dt }
-        guard let crowd, verse == nil, game.talk.current == nil, game.episodes?.line == nil, game.episodes?.said == nil, let i = words.firstIndex(where: { $0.after <= 0 }) else { return }
+        guard let crowd, shown == nil, game.talk.current == nil, game.episodes?.line == nil, game.episodes?.said == nil, let i = words.firstIndex(where: { $0.after <= 0 }) else { return }
         let w = words.remove(at: i), r = crowd.people[w.id]
-        guard distance(r.pos, game.hero.pos) < 8, w.after > -14 else { return }
+        guard distance(r.pos, game.hero.pos) < w.reach, w.after > -14 else { return }
         game.talk.tell(SpokenLine(speaker: StreetCrowd.label(r), text: w.text), r, readingTime(w.text))
     }
 
@@ -216,17 +259,34 @@ extension FreeGestures {
     private func sayNext() {
         guard lesson.said < lesson.keys.count, let line = words(of: lesson.keys[lesson.said]) else { isLeaving = true; return }
         lesson.said += 1
-        (verse, verseLeft, lesson.pause) = (line, readingTime(line.texto) * 1.15, 1.3)
+        lesson.pause = 1.3
+        show(line)
+        // Told is what was heard for the most part. Broken off before, it is told again the next time.
+        if lesson.said * 2 > lesson.keys.count { told() }
+    }
+    private func told() {
+        guard !lesson.isTold else { return }
+        lesson.isTold = true
+        memory.lessons = (memory.lessons ?? 0) + 1
+        keep()
     }
 
     private func teach(_ dt: Double) {
         guard weight > 0.6, let circle, let crowd else { return }
-        if verse == nil {
+        reframe(.lesson, asides: Self.beside)
+        if shown == nil, !isSpokenOver {
             lesson.pause -= dt
             // Without the text of the mission he teaches with his hands alone.
             if lesson.pause <= (lesson.keys.isEmpty ? -30 : 0) { sayNext() }
         }
         lesson.asks -= dt
+        // Where one found no way another may find one, from the other side. Nobody is sent there a third time.
+        if !circle.free.isEmpty {
+            let new = circle.free.filter { !lesson.again.contains($0) }
+            lesson.places += new
+            lesson.again += new
+            circle.free.removeAll()
+        }
         if lesson.asks <= 0, !lesson.places.isEmpty, circle.of(.lesson).count < crowd.activity.listeners {
             lesson.asks = 0.5
             let hero = game.hero.pos, reach = min(StreetCircle.hearing, 9 + age * 0.8)
@@ -257,19 +317,21 @@ extension FreeGestures {
                 lesson.asked.insert(r.id)
                 (r.heed, r.heedsHim, r.reverence) = (5 + 4 * r.phase.truncatingRemainder(dividingBy: 1), true, 0.2)
                 memory.keep(r.id, day: day, isBlessed: true, .lesson)
+                keep()
             }
         }
-        for g in circle.guests where g.why == .lesson && g.phase == .staying && g.age < dt * 1.5 { memory.keep(g.r.id, day: day, isBlessed: true, .lesson) }
+        for g in circle.guests where g.why == .lesson && g.phase == .staying && g.age < dt * 1.5 { memory.keep(g.r.id, day: day, isBlessed: true, .lesson); keep() }
     }
 
     private func isBeforeHim(_ r: Resident) -> Bool { abs(turnBetween(game.hero.heading, heading(from: game.hero.pos, to: r.pos))) < 1.75 }
 
     private func endLesson() {
         lesson.isOpen = false
-        (verse, verseLeft) = (nil, 0)
+        (shown, verseLeft) = (nil, 0)
         lesson.places.removeAll()
         guard let circle else { return }
-        keep()
+        defer { keep() }
+        greetAt = max(greetAt, game.time + 45)
         let heard = Set(lesson.keys.prefix(lesson.said)), mayFollow = !sceneHasHim && hindrance == nil && !isLate
         var room = min(StreetCircle.companions - circle.followers.count, mayFollow ? circle.of(.lesson).filter { $0.phase == .staying }.count / 3 : 0, 2)
         var wait = 0.6, told = 0, lines = Said.lesson.filter { l in l.needs.map { heard.contains($0) } ?? true }
@@ -296,14 +358,26 @@ extension FreeGestures {
     // MARK: Repartir o pão
 
     private func share(_ dt: Double) {
-        guard let circle, let crowd else { return }
-        loaf.progress = clamp((age - 0.7) / 3.3)
-        guard loaf.progress >= 0.95, !isLeaving else { return }
+        guard let circle, let crowd, weight == 1 else { return }
+        // Out of the fold of his mantle, where he had it, and then he breaks it.
+        loaf.fetch = min(1, loaf.fetch + dt / Care.fetching)
+        guard loaf.fetch == 1 else { return }
+        loaf.progress = min(1, loaf.progress + dt / 3.3)
+        guard loaf.progress >= 0.95 else { return }
+        reframe(.bread, asides: Self.across)
         loaf.sinceBroken += dt
         if let id = loaf.now, let g = circle[id], g.phase == .staying {
-            loaf.give = min(1, loaf.give + dt / 0.6)
+            // First he turns to him, and his hand goes out when they stand face to face.
+            let hero = game.hero, off = turnBetween(hero.heading, heading(from: hero.pos, to: g.r.pos))
+            if abs(off) > 0.1 { game.hero.heading += clamp(off * 4, -1.7, 1.7) * dt }
             g.does = .serve
-            guard loaf.give == 1 else { return }
+            guard loaf.give > 0 || abs(off) < 0.3 else { return }
+            loaf.give = min(1, loaf.give + dt / 0.7)
+            // He takes hold of it before it is let go.
+            if loaf.give > 0.2 { g.takesAt = game.offered }
+            guard loaf.give == 1, g.takes == 1 else { return }
+            let part = min(loaf.part, loaf.right)
+            loaf.right -= part
             // The loaf leaves his bag with the first piece that somebody has in his hand.
             if loaf.served.isEmpty {
                 game.life.bag.bread -= 1
@@ -312,8 +386,9 @@ extension FreeGestures {
             }
             loaf.served.insert(id)
             loaf.now = nil
-            g.bread = 1
+            g.take(part)
             memory.keep(id, day: day, isBlessed: true, .bread)
+            keep()
             if loaf.served.count == 1 || loaf.served.count == loaf.takers.count {
                 let list = isWeary(crowd.people[id]) && loaf.served.count == 1 ? Said.weary : Said.bread
                 words.append(Word(id: id, text: list[id % list.count], after: 0.2))
@@ -324,32 +399,58 @@ extension FreeGestures {
         loaf.give = max(0, loaf.give - dt / 0.45)
         guard loaf.give == 0 else { return }
         let left = loaf.takers.filter { id in !loaf.served.contains(id) && circle[id].map { $0.why == .bread && $0.phase != .leaving } == true }
-        if left.isEmpty || loaf.sinceBroken > 16 { isLeaving = true; return }
+        if left.isEmpty || loaf.sinceBroken > 24 {
+            isLeaving = true
+            if loaf.served.isEmpty { game.life.say("Ninguém conseguiu chegar até aqui. O pão voltou para a bolsa.", 3.4) }
+            return
+        }
+        if halve(isLast: left.count == 1, dt) { return }
         // The weary one is served first, also when others were quicker.
         loaf.now = (loaf.sinceBroken < 6 ? Array(left.prefix(1)) : left).first { id in circle[id].map { $0.phase == .staying && $0.age > 0.4 } == true }
+    }
+
+    /// His right hand is empty: it comes to the left one and takes of the other half. True as long as he does that.
+    private func halve(isLast: Bool, _ dt: Double) -> Bool {
+        guard loaf.right < loaf.part - 0.01, loaf.left > 0.01 else {
+            loaf.near = max(0, loaf.near - dt / 0.4)
+            return loaf.near > 0
+        }
+        loaf.near = min(1, loaf.near + dt / 0.4)
+        if loaf.near == 1 {
+            let part = isLast ? loaf.left : min(loaf.part, loaf.left)
+            (loaf.left, loaf.right) = (loaf.left - part, loaf.right + part)
+        }
+        return true
+    }
+
+    /// What is left goes back into the mantle before his hands come down. True as long as that lasts.
+    func stow(_ dt: Double, isNeeded: Bool) -> Bool {
+        loaf.give = max(0, loaf.give - dt / 0.3)
+        guard loaf.fetch > 0, loaf.left + loaf.right > 0.02 else { return false }
+        loaf.fetch = max(0, loaf.fetch - dt / (isNeeded ? 0.2 : Care.stowing))
+        return loaf.fetch > 0
     }
 
     private func endBread() {
         loaf.isOpen = false
         guard let circle else { return }
-        keep()
+        greetAt = max(greetAt, game.time + 45)
         for (i, g) in circle.of(.bread).enumerated() { circle.release(g, after: g.bread > 0 ? 1.6 + 0.7 * Double(i) : 0.2) }
     }
 
-    /// The loaf between his hands: how far it is broken, and what is left of each half.
-    var loafInHands: (progress: Double, left: Double, right: Double)? {
-        guard act == .breakBread, weight > 0.5 else { return nil }
-        let used = 2 * Double(loaf.served.count) / Double(max(1, loaf.takers.count))
-        return (loaf.progress, 1 - clamp(used - 1), 1 - clamp(used))
+    /// The loaf between his hands, and what is left of each half.
+    var loafInHands: (hold: CareHold, left: Double, right: Double)? {
+        guard act == .breakBread, loaf.fetch > 0 else { return nil }
+        return (gatheringHold(.breakBread, game.hero, y: game.motion.y), loaf.left, loaf.right)
     }
-    /// The pieces in the hands of the others.
-    var pieces: [Mat4] {
-        guard let people = game.people, !people.crowd.guests.isEmpty else { return [] }
-        return people.circle.guests.compactMap { g in
-            guard g.bread > 0.12, let at = people.hand(of: g.r.id) else { return nil }
-            let size = Float(0.68 * g.bread.squareRoot()), ahead = 0.05
-            return Mat4(translation: Float3(Float(at.x + sin(g.r.heading) * ahead), Float(at.y + 0.012), Float(at.z - cos(g.r.heading) * ahead)), rotation: Rotation3(yaw: -g.r.heading + 1.2).float4, scale: Float3(size, size, size))
-        }
+    /// The piece of somebody else, in his closed right hand.
+    /// `size`: 1 is half a loaf. It lies flat on the palm under the fingers, and most of it shows on the side of the thumb.
+    static func piece(in fist: Mat4, _ size: Double) -> Mat4 {
+        let s = Float(min(0.84, size.squareRoot()))
+        // The person is taller or broader than his mesh, and the bread is not.
+        func axis(_ v: Float4) -> Float3 { normalized(Float3(v.x, v.y, v.z)) }
+        let palm = axis(fist.c0), back = axis(fist.c1), thumb = axis(fist.c2), at = Float3(fist.c3.x, fist.c3.y, fist.c3.z) - back * (0.034 * s) - palm * 0.012 + thumb * (0.05 * s)
+        return Mat4(Float4(back * s, 0), Float4(palm * (0.4 + 0.6 * s), 0), Float4(thumb * -s, 0), Float4(at, 1))
     }
 
     // MARK: Chamar
@@ -382,7 +483,7 @@ extension FreeGestures {
         if act == .teach {
             guard !isLeaving, weight > 0.5 else { return ([], []) }
             let end = game.here(.gesture(.finish), "Encerrar o ensino")
-            return (lesson.said < lesson.keys.count ? [game.here(.gesture(.next), "Próximo versículo"), end] : [end], [])
+            return (lesson.said < lesson.keys.count && !isSpokenOver ? [game.here(.gesture(.next), "Próximo versículo"), end] : [end], [])
         }
         guard act == nil, !isSeated, game.pace < 0.3, circle.followers.contains(where: { $0.walked > 3 && distance($0.r.pos, game.hero.pos) < 4.5 }) else { return ([], []) }
         return ([], [game.here(.gesture(.farewell), "Seguir seu caminho")])
@@ -390,8 +491,12 @@ extension FreeGestures {
 
     func use(_ step: GestureStep) {
         switch step {
-        case .next: if act == .teach { sayNext() }
-        case .finish: if act == .teach { isLeaving = true }
+        case .next: if act == .teach, !isSpokenOver { sayNext() }
+        case .finish:
+            guard act == .teach else { return }
+            // He closes it himself, and somebody has heard more than its beginning.
+            if lesson.said > 2 { told() }
+            isLeaving = true
         case .farewell:
             guard let circle else { return }
             for (i, g) in circle.followers.enumerated() {
@@ -402,13 +507,6 @@ extension FreeGestures {
     }
 
     // MARK: For the picture
-
-    /// `aside` of the line behind him, so that those before him are seen too. A camera that sees them already stays where it is.
-    private func frame(_ facing: Double?, aside: Double) {
-        guard let facing else { return }
-        let off = turnBetween(facing, game.yaw)
-        view = abs(abs(off) - aside) < 0.33 ? nil : facing + (off < 0 ? -aside : aside)
-    }
 
     /// The one to whom he turns his eyes now.
     private var sought: Point3? {
@@ -436,7 +534,7 @@ extension FreeGestures {
         let f = Vec2(sin(hero.heading), -cos(hero.heading)), ahead = Point3(x: hero.pos.x + f.x * 6, y: y + 1.45, z: hero.pos.z + f.z * 6)
         var h = CareHold(act == .teach ? .teach : act == .call ? .invite : .breakBread, weight: weight, gaze: gaze ?? ahead)
         if act == .teach { h.progress = age }
-        if act == .breakBread { (h.progress, h.give) = (loaf.progress, loaf.give) }
+        if act == .breakBread { (h.progress, h.give, h.fetch, h.near) = (loaf.progress, loaf.give, loaf.fetch, loaf.near) }
         return h
     }
 }

@@ -26,7 +26,7 @@ extension GameSimulation {
         let manual = jump || hypot(input.moveX, input.moveY) > 0.08, street = isInStreet, bond = animals?.bond
         if input.lookX != 0 || input.lookY != 0 { bond?.dismiss() }
         if manual && care.isActive { care.interrupt() }
-        if manual { gestures.stop() } else if let g = input.gesture { gestures.ask(g) }
+        gestures.heed(input.gesture, isWalking: manual, jump: jump)
         draw.prepare(dt, allowed: street && motion.standing, manual: manual, jump: jump)
         bond?.prepare(dt, allowed: street && motion.standing && visit?.isActive != true && !draw.isBusy, manual: manual)
         visit?.prepare(dt, allowed: street && bond?.isActive != true, manual: manual)

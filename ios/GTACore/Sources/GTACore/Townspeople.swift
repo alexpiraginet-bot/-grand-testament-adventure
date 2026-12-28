@@ -34,6 +34,8 @@ public struct DrawnPerson: Sendable {
     public let root: Mat4
     public let basket: DrawnBasket?
     public var tool: DrawnTool?
+    /// From `LoafMesh` to the world, for the piece of bread in his right hand. It leaves the picture with him.
+    public var bread: Mat4?
     /// Below 1 while he comes into view from far away.
     public var fade: Float = 1
     /// What suffering has left on the body and the clothes of somebody of a scene.
@@ -153,8 +155,8 @@ public final class Townspeople {
     /// 31 skinning matrices in the space of the mesh: world = root × Σ weight × joints[joint] × vertex.
     /// Whoever sits has four more for the cloth over his knees.
     public func joints(of id: Int) -> [Mat4] { active[id].map { crowd.people[id].seat > 0 ? $0.actor.staged : $0.actor.joints } ?? [] }
-    /// The palm of his right hand, and how he is turned. Nil when he is not drawn.
-    func hand(of id: Int) -> Point3? { active[id].flatMap { $0.actor.level < 0 ? nil : $0.actor.part(27) } }
+    /// His closed right hand in the world, with the axes of `PersonActor.fist`. Nil when he is not drawn.
+    func fist(of id: Int) -> Mat4? { active[id].flatMap { $0.actor.level < 0 ? nil : $0.actor.fist } }
 
     /// His two soles, the left one first. Empty for who is far away or hidden.
     func soles(of id: Int) -> [Sole] { active[id].flatMap { $0.visible ? $0.actor.soles : nil } ?? [] }
@@ -185,7 +187,8 @@ public final class Townspeople {
         // The first merchant of the opening scene keeps the undyed cloth.
         let palette = costumes?[r.id]?.isNatural == true ? -1 : r.station?.id == 0 ? 0 : r.palette
         return DrawnPerson(id: r.id, figure: figure, palette: palette, position: Point3(r.pos, y: r.y),
-                           heading: r.heading, level: actor.level, root: actor.root, basket: basket, tool: tool)
+                           heading: r.heading, level: actor.level, root: actor.root, basket: basket, tool: tool,
+                           bread: r.piece > 0 && r.tool == nil && basket == nil ? FreeGestures.piece(in: actor.fist, r.piece) : nil)
     }
 }
 

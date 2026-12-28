@@ -4,8 +4,8 @@ import Metal
 /// Draws people and what they have in their hands.
 final class CrowdPainter {
     enum Stage { case scene, shadow, mirror }
-    /// Two whole loaves in his hands are four halves, and four people take a piece from him.
-    private static let mostBread = 8
+    /// Two whole loaves in his hands are four halves.
+    private static let mostBread = 4
     /// The stride is `personStride` of Shaders.metal in matrices.
     private static let most = 256, stride = 40 * 64, place = 31 * 64, hem = PersonSurface.hem * 64, basketOffset = most * stride
 
@@ -15,7 +15,7 @@ final class CrowdPainter {
     private var crowd: [DrawnPerson] = []
     /// The room that each of them takes up in the pose of this frame.
     private var rooms: [BodyRoom.Pose] = []
-    /// Where the matrices of each kind of basket and of tool start. Nobody has both.
+    /// Where the matrices of each kind of basket and of tool start, and those of the bread. Nobody has two of them.
     private var baskets: [(mesh: DrawMesh, start: Int, count: Int)] = []
     private var index = 0
 
@@ -45,7 +45,7 @@ final class CrowdPainter {
             return a.figure != b.figure ? a.figure < b.figure : Self.isWhole(a) && !Self.isWhole(b)
         }
         let start = ring[frame].contents()
-        var held: [Cargo: [[Mat4]]] = [:], tools: [Tool: [Mat4]] = [:]
+        var held: [Cargo: [[Mat4]]] = [:], tools: [Tool: [Mat4]] = [:], loaves = Array(bread.prefix(Self.mostBread))
         for (i, p) in crowd.enumerated() {
             let at = start + i * Self.stride
             let bones = joints(p.id)
@@ -72,6 +72,7 @@ final class CrowdPainter {
             if p.fade < 0.4 { continue }
             if let b = p.basket { held[b.kind, default: [[], [], []]][b.level].append(b.transform) }
             else if let t = p.tool { tools[t.kind, default: []].append(t.transform) }
+            else if let b = p.bread { loaves.append(b) }
         }
         baskets = []
         var count = 0
@@ -86,7 +87,7 @@ final class CrowdPainter {
             for (level, list) in (held[kind] ?? []).enumerated() { add(assets.baskets[kind]?[level], list) }
         }
         for kind in Tool.allCases { add(assets.tools[kind], tools[kind] ?? []) }
-        add(assets.loaf, Array(bread.prefix(Self.mostBread)))
+        add(assets.loaf, loaves)
     }
 
     /// Changes the culling, except in the shadows.

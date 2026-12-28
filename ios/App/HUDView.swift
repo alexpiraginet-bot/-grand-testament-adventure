@@ -100,7 +100,7 @@ struct HUDView: View {
     /// Above the stick, or at the top when the phone lies on its side.
     @ViewBuilder private func map(_ hud: HUDState, _ layout: PanelLayout) -> some View {
         if let sheet = model.sheet {
-            MiniMap(sheet: sheet, state: model.radar, hud: hud, layout: layout) { model.openMenu(.map) }
+            MiniMap(sheet: sheet, state: model.radar, hud: hud, layout: layout, open: model.openMap)
                 .padding(.leading, layout.isWide ? 0 : PanelLayout.margin).padding(.bottom, layout.isWide ? 0 : layout.below)
                 .padding(.trailing, layout.isWide ? layout.beside : 0).padding(.top, layout.isWide ? PanelLayout.margin : 0)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: layout.isWide ? .topTrailing : .bottomLeading)

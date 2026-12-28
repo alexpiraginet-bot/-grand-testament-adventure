@@ -48,6 +48,8 @@ public final class Care {
     private var spot = Vec2(0, 0), age = 0.0, kneeGoal = 0.0
     /// How far his arms are in the gesture, 0...1.
     private(set) var weight = 0.0
+    /// How far he has taken the bread out of the fold of his mantle, 0...1.
+    private(set) var fetch = 0.0
     /// How far he is down on one knee, 0...1, and the point that his hand goes to.
     private(set) var knee = 0.0
     var aim: Point3 { point }
@@ -62,6 +64,8 @@ public final class Care {
         return Point3(x: hero.pos.x + r.x * 0.33 - f.x * 0.1, y: y + 0.88, z: hero.pos.z + r.z * 0.33 - f.z * 0.1)
     }
 
+    /// Seconds to take the loaf out of the mantle, and to put it back.
+    static let fetching = 0.9, stowing = 0.55
     /// He is busy with it.
     public var isActive: Bool { phase != .off }
     /// How far the gesture itself has gone on.
@@ -81,7 +85,7 @@ public final class Care {
         guard phase == .off else { return false }
         self.plan = plan
         hasBread = plan.act == .breakBread
-        (age, kneeGoal, tries, nearest, still, ask, calls) = (0, 0, 0, 99, 0, street, plan.act == .command || plan.act == .invite || plan.isFromAfar)
+        (age, fetch, kneeGoal, tries, nearest, still, ask, calls) = (0, 0, 0, 0, 99, 0, street, plan.act == .command || plan.act == .invite || plan.isFromAfar)
         route = []
         guard let who = plan.who, plan.act != .teach, plan.act != .look else { spot = hero; phase = .reach; return true }
         who.isHeldClose = plan.isBoth && plan.act == .lay(.ear)
@@ -208,7 +212,7 @@ public final class Care {
     func interrupt() {
         if phase == .approach { end() } else if phase == .hold, age > 0.8, plan?.act != .raise { (phase, age) = (.release, 0) }
     }
-    func reset() { plan?.who?.isHeldClose = false; plan?.who?.awaitsHand = false; plan = nil; led = nil; grip = 0; (phase, weight, knee, glow) = (.off, 0, 0, 0) }
+    func reset() { plan?.who?.isHeldClose = false; plan?.who?.awaitsHand = false; plan = nil; led = nil; grip = 0; (phase, weight, fetch, knee, glow) = (.off, 0, 0, 0, 0) }
     /// The gesture ends now, for a scene that holds it as long as the player does (`Plan.hold` without end).
     public func finish() { if phase == .hold, plan?.act != .raise { (phase, age) = (.release, 0) } }
     /// He touches him, or his word is heard: the gesture is there and stays.
@@ -289,7 +293,8 @@ public final class Care {
         case .reach:
             weight = clamp(age / (kneeGoal > 0 ? 1.15 : 0.85))
             knee = kneeGoal * clamp(age / 1.05)
-            if weight >= 1 {
+            if hasBread { fetch = clamp((age - 0.85) / Self.fetching) }
+            if weight >= 1, !hasBread || fetch >= 1 {
                 (phase, age) = (.hold, 0)
                 plan.onTouch?()
                 if let who, let b = plan.becomes { who.watches = .hero; who.take(b.posture, plan.act == .raise ? .rest : b.bearings) }
@@ -305,6 +310,8 @@ public final class Care {
                 }
             } else if age > plan.hold { (phase, age) = (.release, 0) }
         case .release:
+            // The bread goes back where it was, and then the hands come down.
+            if fetch > 0 { fetch = max(0, fetch - dt / Self.stowing); age = 0; break }
             weight = 1 - clamp(age / 0.8)
             knee = max(0, min(knee - 0.9 * dt, kneeGoal * (1 - clamp(age / 1.0))))
             if weight <= 0 && knee <= 0 { end() }
@@ -372,8 +379,11 @@ public final class Care {
         case .bless: c = CareHold(.bless, weight: weight, gaze: who?.point(.eyes) ?? plan.gaze)
         case .breakBread:
             c = CareHold(.breakBread, weight: weight, gaze: nil)
-            c.progress = progress
-        case .pray: c = CareHold(.pray, weight: weight)
+            (c.progress, c.fetch) = (progress, fetch)
+        case .pray:
+            // Over the bread he prays with the loaf in both hands, and his eyes are lifted up.
+            c = CareHold(hasBread ? .breakBread : .pray, weight: weight)
+            c.fetch = fetch
         case .teach:
             c = CareHold(.teach, weight: weight, gaze: who?.point(.eyes) ?? plan.gaze)
             c.progress = phase == .hold ? age : phase == .release ? plan.hold : 0

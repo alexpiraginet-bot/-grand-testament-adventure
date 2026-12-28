@@ -281,6 +281,8 @@ struct FigureState {
     var reaction: StreetReaction?
     var load = false
     var tool: Tool?
+    /// A piece of bread is in his right hand. Where he takes it and how far his hand has gone there, and how far it is at his mouth.
+    var hasBread = false, takes: (at: Point3, share: Double)?, bites = 0.0
     var manner = Manner.common
     /// What he lies on leans: how much lower his right side and his front are, for each metre.
     var slant = (side: 0.0, end: 0.0)
@@ -310,6 +312,8 @@ public final class PersonActor {
     public private(set) var basket: Mat4?
     /// Places the mesh of what he holds in model space.
     public private(set) var tool: Mat4?
+    /// The closed right hand in the world: the palm looks to +x, the wrist is at +y and the thumb at +z.
+    var fist: Mat4 { root * joints[26] * figure.fist }
     public let figure: PersonFigure
 
     private var skeleton = Skeleton()
@@ -342,7 +346,7 @@ public final class PersonActor {
     public func update(_ p: Resident, dt: Double, distance: Double, portrait: Bool) {
         update(FigureState(at: Point3(p.pos, y: p.y), height: p.height, build: p.build, heading: p.heading, speed: p.speed, stride: p.stride, time: p.time,
                            phase: p.phase, look: p.look, gesture: p.gesture, attention: p.attention, bow: p.bow, isNear: p.lod == 0, reaction: p.reaction, load: cargo(for: p) != nil,
-                           tool: p.tool, manner: figure.walks == nil ? .common : Manner.fitting(p)),
+                           tool: p.tool, hasBread: p.piece > 0, takes: p.takes > 0 ? (p.takesAt, p.takes) : nil, bites: p.bites, manner: figure.walks == nil ? .common : Manner.fitting(p)),
                dt: dt, distance: distance, portrait: portrait)
     }
 
@@ -370,8 +374,8 @@ public final class PersonActor {
         if bow < 0.0005 { bow = 0 }
         damp(&carry, p.gesture == .carry ? 1 : 0)
         damp(&talk, p.gesture == .greet ? 1 : 0)
-        // Nobody waves with a sickle: he nods.
-        damp(&hello, p.gesture == .greet && p.attention > 2.65 && p.tool == nil ? 1 : 0)
+        // Nobody waves with a sickle or with his bread: he nods.
+        damp(&hello, p.gesture == .greet && p.attention > 2.65 && p.tool == nil && !p.hasBread ? 1 : 0)
         var body = BodyPose(stride: p.stride, move: move, time: p.time + p.phase, look: -p.look, greeting: hello, serve: serve,
                             work: work, carry: carry, talk: talk, stoop: stoop, bow: bow, tool: p.tool)
         if let walks = figure.walks {
@@ -392,12 +396,20 @@ public final class PersonActor {
         }
         elapsed = 0
         solve(load: p.load)
+        // To the bread and to his mouth the hand goes from where shoulder and head are now.
+        if let takes = p.takes { solve(load: p.load, reach: [reach(.init(.world, SIMD3(takes.at.x, takes.at.y, takes.at.z), pole: SIMD3(-0.5, -1, -0.2), weight: ease(takes.share)), 24, at: p, scale: scale)]) }
+        else if p.bites > 0 { solve(load: p.load, reach: [reach(Self.bite(ease(p.bites)), 24, at: p, scale: scale)]) }
         tool = p.tool == nil ? nil : joints[26] * figure.fist
-        if tool != nil {
+        if tool != nil || p.hasBread {
             // In eight of the ten figures the joint of the thumb holds some of the fingers too, so the two close as one.
             joints[27] = joints[27] * figure.fold
             joints[28] = joints[27]
         }
+    }
+
+    /// The bread at his lips.
+    private static func bite(_ share: Double) -> StagePose.Spot {
+        .init(.head, SIMD3(-0.028, -0.012, 0.088), fingers: SIMD3(0.75, 0.62, -0.1), palm: SIMD3(0.35, 0.1, -1), pole: SIMD3(-0.8, -1, 0.1), weight: share)
     }
 
     // MARK: Recorded walks
@@ -708,35 +720,36 @@ public final class PersonActor {
 
     /// The arms of a pose, when chest, head and hips have their places.
     private func reaches(_ s: StageBody, at p: FigureState, scale: Double) -> [Reach] {
-        let h = figure.spec.rig.height, away = about(y: p.heading - .pi)
         var list: [Reach] = []
         for (spots, j) in [(s.pose.leftArm.spots, 12), (s.pose.rightArm.spots, 24)] {
-            for spot in spots where spot.weight > 0.001 {
-                var goal = Triple(), lean = still
-                switch spot.base {
-                case .world:
-                    let d = turn(away, Triple(spot.at.x - p.at.x, spot.at.y - p.at.y, spot.at.z - p.at.z))
-                    goal = Triple(d.x / (scale * p.build), d.y / scale, d.z / (scale * p.build))
-                    lean = away
-                case .ground: goal = spot.at * h
-                case .hips, .chest, .head:
-                    let b = spot.base == .hips ? 0 : spot.base == .chest ? 3 : 5
-                    goal = place[b] + turn(world[b], spot.at * h)
-                    lean = world[b]
-                }
-                var hand: Quat?
-                if let palm = spot.palm {
-                    let side = j == 12 ? -1.0 : 1.0, along = figure.offsets[j + 3].unit, thumb = figure.offsets[j + 4].across(along).unit
-                    let normal = thumb.cross(along) * side, fingers = spot.fingers.across(palm.unit).unit
-                    let rest = Rotation3(right: along, up: normal, back: along.cross(normal)), want = Rotation3(right: fingers, up: palm.unit, back: fingers.cross(palm.unit))
-                    let r = want * rest.inverse
-                    hand = multiply(lean, Quat(r.x, r.y, r.z, r.w))
-                    goal -= turn(lean, palm.unit) * 0.014 * h
-                }
-                list.append(Reach(joint: j, goal: goal, hand: hand, weight: min(1, spot.weight), pole: turn(lean, spot.pole)))
-            }
+            for spot in spots where spot.weight > 0.001 { list.append(reach(spot, j, at: p, scale: scale)) }
         }
         return list
+    }
+    private func reach(_ spot: StagePose.Spot, _ j: Int, at p: FigureState, scale: Double) -> Reach {
+        let h = figure.spec.rig.height, away = about(y: p.heading - .pi)
+        var goal = Triple(), lean = still
+        switch spot.base {
+        case .world:
+            let d = turn(away, Triple(spot.at.x - p.at.x, spot.at.y - p.at.y, spot.at.z - p.at.z))
+            goal = Triple(d.x / (scale * p.build), d.y / scale, d.z / (scale * p.build))
+            lean = away
+        case .ground: goal = spot.at * h
+        case .hips, .chest, .head:
+            let b = spot.base == .hips ? 0 : spot.base == .chest ? 3 : 5
+            goal = place[b] + turn(world[b], spot.at * h)
+            lean = world[b]
+        }
+        var hand: Quat?
+        if let palm = spot.palm {
+            let side = j == 12 ? -1.0 : 1.0, along = figure.offsets[j + 3].unit, thumb = figure.offsets[j + 4].across(along).unit
+            let normal = thumb.cross(along) * side, fingers = spot.fingers.across(palm.unit).unit
+            let rest = Rotation3(right: along, up: normal, back: along.cross(normal)), want = Rotation3(right: fingers, up: palm.unit, back: fingers.cross(palm.unit))
+            let r = want * rest.inverse
+            hand = multiply(lean, Quat(r.x, r.y, r.z, r.w))
+            goal -= turn(lean, palm.unit) * 0.014 * h
+        }
+        return Reach(joint: j, goal: goal, hand: hand, weight: min(1, spot.weight), pole: turn(lean, spot.pole))
     }
 
     /// From a brisk walk to a run. A run of a scene takes steps that are up to 1.6 times as long.

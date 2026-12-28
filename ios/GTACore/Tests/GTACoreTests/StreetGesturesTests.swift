@@ -233,7 +233,7 @@ final class StreetGesturesTests: XCTestCase {
             var order: [Int] = [], pieces = 0
             w.each = { [unowned p] in
                 for id in p.g.gestures.loaf.served where !order.contains(id) { order.append(id) }
-                pieces = max(pieces, p.g.gestures.pieces.count)
+                pieces = max(pieces, p.g.people!.drawn.filter { $0.bread != nil }.count)
             }
             p.run(0.2, gesture: .breakBread)
             let takers = g.gestures.loaf.takers

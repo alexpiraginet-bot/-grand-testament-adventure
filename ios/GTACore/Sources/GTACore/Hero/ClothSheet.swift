@@ -141,7 +141,7 @@ final class ClothSheet {
     /// Of twenty pleats, those that stand out, and how deep the fold after each is cut. Not even: no two folds of a robe are.
     private static let crests = [0, 4, 9, 13, 16, 20], folded = [1.0, 0.8, 1.1, 0.75, 0.9]
     static let step = 1.0 / 60, parts = 8, batch = 10
-    private static let legParts = 9, trunkParts = 10
+    private static let legParts = 9, trunkParts = 10, balls = [3, 7]
 
     private let weave: Weave
     private let sheets: [Sheet], nodes: Int, skirt: Int, body: [Part], scale: Double
@@ -194,6 +194,13 @@ final class ClothSheet {
     private var leap = 0.0
     /// How far he sits on the ground, 0...1. The skirt then has nothing to hang from: as firm and as wide as in the saddle it stood over his knees like a cushion and hid his hands. No wider than on his feet, a knee came through it.
     var seated = 0.0
+    /// The ground under him then: its height where he sits, and how it falls away to both sides.
+    var ground = (at: Triple(), x: 0.0, z: 0.0)
+    /// Then the skirt is laid over his legs, see `SeatedRobe`, and the threads only say how it comes there.
+    private let lap: SeatedRobe, laid: Reals, ahead: Triple
+    private var cover = 0.0
+    /// Where the end of the mantle in front of his thigh lies on the skirt: over which place, and how far from it in the frame of the cloth there.
+    private let pins: [(node: Int, over: Int, off: Triple)]
     /// The skirt feels more of his way than the ends of the mantle do.
     private var carriage = Carriage(), tails = ClothSheet.loose(), yaw = 0.0
     private static func loose(_ way: Triple = Triple()) -> Carriage { Carriage(way, push: Wool.tailPush, late: Wool.tailLate) }
@@ -324,7 +331,7 @@ final class ClothSheet {
 
         // One block for all numbers.
         let m = pairs.count + tailPairs.count, k = n + m, parts = body.count, tn = list.count
-        let sizes = [3 * n, 3 * n, 3 * n, 3 * n, 3 * n, 3 * n, 3 * n, 3 * n, n, n, n, 3 * n, 3 * n, 3 * n, made.count, n, k * parts, 3 * k * parts, 17 * parts, 17 * parts, 24 * parts, 3 * n, 3 * n, 3 * n, 3 * n, n, n, parts, k, k, k, k, k * parts, 6 * ((k + Self.batch - 1) / Self.batch), n, 4 * robe.columns]
+        let sizes = [3 * n, 3 * n, 3 * n, 3 * n, 3 * n, 3 * n, 3 * n, 3 * n, n, n, n, 3 * n, 3 * n, 3 * n, made.count, n, k * parts, 3 * k * parts, 17 * parts, 17 * parts, 24 * parts, 3 * n, 3 * n, 3 * n, 3 * n, n, n, parts, k, k, k, k, k * parts, 6 * ((k + Self.batch - 1) / Self.batch), n, 4 * robe.columns, 3 * robe.columns * (robe.rows + 1)]
         block = .allocate(capacity: sizes.reduce(0, +))
         block.initialize(repeating: 0, count: sizes.reduce(0, +))
         var at = block, piece: [Reals] = []
@@ -334,7 +341,7 @@ final class ClothSheet {
         (room, out, was, now, cap) = (piece[16], piece[17], piece[18], piece[19], piece[20])
         (cutBend, bend, cutBow, bow, girth, smooth, grasp) = (piece[21], piece[22], piece[23], piece[24], piece[25], piece[26], piece[27])
         (qx, qy, qz, over, felt, boxes) = (piece[28], piece[29], piece[30], piece[31], piece[32], piece[33])
-        (hind, falls) = (piece[34], piece[35])
+        (hind, falls, laid) = (piece[34], piece[35], piece[36])
         net = .allocate(capacity: tn)
         whole = .allocate(capacity: 6 * n + 2 * m)
         whole.initialize(repeating: 0, count: 6 * n + 2 * m)
@@ -348,6 +355,7 @@ final class ClothSheet {
             (up[i], down[i], left[i], right[i], top[i], long[i]) = (above[i], below[i], before[i], after[i], tops[i], reach[i])
             Self.put(place[i], still, i); Self.put(place[i], x, i)
         }
+        (lap, self.ahead) = (SeatedRobe(still, columns: robe.columns, rows: robe.rows, parts: Self.legParts, ahead: ahead, scale: size), ahead)
         for i in robe.columns..<(skirt - robe.columns) { Self.put(cut[i - robe.columns] + cut[i + robe.columns] - cut[i] * 2, cutBend, i) }
         for i in robe.columns..<skirt {
             Self.put(cut[before[i]] + cut[after[i]] - cut[i] * 2, cutBow, i)
@@ -371,6 +379,15 @@ final class ClothSheet {
             let ring = i / robe.columns * robe.columns, middle = (ring..<(ring + robe.columns)).reduce(Triple()) { $0 + place[$1] } * (1 / Double(robe.columns))
             hind[i] = 1 - smoothstep((place[i] - middle).across(.up).unit.dot(ahead), 0.1, 0.6)
         }
+        var laps: [(node: Int, over: Int, off: Triple)] = []
+        if made.count > 2 {
+            for i in (made[2].first + made[2].columns)..<n {
+                let k = (0..<(robe.columns * (robe.rows + 1))).min { place[$0].distance(to: place[i]) < place[$1].distance(to: place[i]) }!
+                let off = Self.frame(still, above[k], below[k], before[k], after[k], sign[0]).inverse.turning(place[i] - place[k])
+                laps.append((i, k, Triple(off.x, off.y, -max(0.026, min(0.05, -off.z)))))
+            }
+        }
+        pins = laps
         for (e, t) in list.enumerated() {
             (net + e).initialize(to: Thread(i: Int32(3 * t.0), j: Int32(3 * t.1), far: Float(t.3), low: Float(t.2), wide: Float(t.4), short: Float(t.5), loose: pleated.contains(e) ? Float(weave.fold) : .infinity, wi: Float(light[t.0]), wj: Float(light[t.1])))
         }
@@ -432,9 +449,10 @@ final class ClothSheet {
         let alike = abs(turn.x * facing.x + turn.y * facing.y + turn.z * facing.z + turn.w * facing.w)
         let isFar = isFresh || place.distance(to: hips) > 0.9
         defer { (facing, isFresh) = (turn, false) }
-        if isFar { settle(going: Triple()) } else if alike < 0.82 {
+        if isFar { settle(going: Triple()); lay(over: 1) } else if alike < 0.82 {
             // Turned round within a frame: he is shown so, and goes on from the next.
             settle(going: dt > 0 ? (place - hips) * (1 / (rest + dt)) : Triple())
+            lay(over: 1)
             return write()
         }
         rest = min(rest + max(0, dt), 6 * Self.step)
@@ -445,6 +463,7 @@ final class ClothSheet {
             for s in 0..<count {
                 carry(carriage.step(way, Self.step), 0..<skirt); carry(tails.step(way, Self.step), skirt..<nodes)
                 advance(Double(s) * Self.step / whole, min(1, Double(s + 1) * Self.step / whole), Self.step, Self.parts, wind, spin: spin, to: place)
+                lay(over: 1)
                 iron()
             }
             let gone = min(1, Double(count) * Self.step / whole)
@@ -461,6 +480,7 @@ final class ClothSheet {
             carry(carriage.step(way, rest), 0..<skirt); carry(tails.step(way, rest), skirt..<nodes)
             advance(0, 1, rest, max(1, Int(rest / Self.step * Double(Self.parts) + 0.999)), wind, spin: spin, to: place)
             (carriage, tails, leap) = kept
+            lay(over: rest / Self.step)
             write()
             x.update(from: keepX, count: 3 * nodes); v.update(from: keepV, count: 3 * nodes)
         } else {
@@ -527,6 +547,21 @@ final class ClothSheet {
         let robe = sheets[0], level = Rotation3(yaw: Carriage.yaw(robe.carrier.world.turn * robe.back.turn))
         for i in robe.columns..<(skirt - robe.columns) { Self.put(level.turning(Self.get(cutBend, i)), bend, i) }
         for i in robe.columns..<skirt { Self.put(level.turning(Self.get(cutBow, i)), bow, i) }
+        // He stands on one knee when it lies: from there on nothing of his legs may be left to a thread.
+        cover = smoothstep(seated, 0.02, 0.16)
+        if cover > 0 { lap.lay(belt: heldNow, parts: now, soles: Self.balls, ground: { [ground] in ground.at.y + ($0 - ground.at.x) * ground.x + ($1 - ground.at.z) * ground.z }, ahead: level.turning(ahead), to: laid); laid.update(from: heldNow, count: 3 * robe.columns) }
+    }
+
+    /// Brings the skirt to where it lies on his legs, by a share of the way.
+    private func lay(over much: Double) {
+        guard cover > 0 else { return }
+        let much = cover < 1 ? cover * much : 1
+        for i in (3 * sheets[0].columns)..<(3 * skirt) { x[i] += (laid[i] - x[i]) * much; v[i] *= 1 - much }
+        for p in pins {
+            let to = Self.get(laid, p.over) + Self.frame(laid, up[p.over], down[p.over], left[p.over], right[p.over], sign[0]).turning(p.off), i = 3 * p.node
+            (x[i], x[i + 1], x[i + 2]) = (mix(x[i], to.x, much), mix(x[i + 1], to.y, much), mix(x[i + 2], to.z, much))
+            for k in i..<(i + 3) { v[k] *= 1 - much }
+        }
     }
 
     /// The robe as it was cut, on legs that go from there to where they are, until it hangs.

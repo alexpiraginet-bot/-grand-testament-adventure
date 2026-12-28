@@ -159,6 +159,8 @@ public final class GameSimulation {
     public internal(set) var afloat = 0.0
     /// Seconds since he last turned the camera.
     var lookIdle = 9.0
+    /// Width by height of the picture that he sees.
+    var pictured = 2.17
     /// Metres that the camera stays farther behind him than on a quiet walk alone.
     var roomBehind = 0.0
     /// The arm of the camera: in at once before a wall, out again without a jump. `orbitEye` is where it alone would have the eye.
@@ -646,6 +648,7 @@ public final class GameSimulation {
         save.updatedAt = now
         handwork?.persist()
         home.persist()
+        gestures.persist()
         // A visit has a place of its own. That of the mission waits for him.
         if isVisiting { episodes?.play?.keep(); keepPlace(); return save }
         let open = missions.phase == .play || missions.phase == .line
