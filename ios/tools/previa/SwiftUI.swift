@@ -88,6 +88,10 @@ public struct Spacer: View { public init(minLength: CGFloat? = nil) {}; public v
 public struct Divider: View { public init() {}; public var body: Never { fatalError() } }
 public struct VStack<C: View>: View { public init(alignment: HorizontalAlignment = .center, spacing: CGFloat? = nil, @ViewBuilder content: () -> C) {}; public var body: Never { fatalError() } }
 public struct HStack<C: View>: View { public init(alignment: VerticalAlignment = .center, spacing: CGFloat? = nil, @ViewBuilder content: () -> C) {}; public var body: Never { fatalError() } }
+public protocol Layout {}
+public struct HStackLayout: Layout { public init(alignment: VerticalAlignment = .center, spacing: CGFloat? = nil) {} }
+public struct VStackLayout: Layout { public init(alignment: HorizontalAlignment = .center, spacing: CGFloat? = nil) {} }
+@MainActor public struct AnyLayout: Layout { public init<L: Layout>(_ layout: L) {}; public func callAsFunction<V: View>(@ViewBuilder _ content: () -> V) -> some View { VStack(content: content) } }
 public struct ZStack<C: View>: View { public init(alignment: Alignment = .center, @ViewBuilder content: () -> C) {}; public var body: Never { fatalError() } }
 public struct Group<C: View>: View { public init(@ViewBuilder content: () -> C) {}; public var body: Never { fatalError() } }
 public struct ScrollView<C: View>: View { public init(_ a: Axis.Set = .vertical, showsIndicators: Bool = true, @ViewBuilder content: () -> C) {}; public var body: Never { fatalError() } }

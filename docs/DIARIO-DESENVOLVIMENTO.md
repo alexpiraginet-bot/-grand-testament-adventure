@@ -4449,3 +4449,29 @@ não coube a razão, embora no Mac do Alex ela tenha passado; agora o que o test
 abertura e atualização por cima da 958 com jogo salvo, sem problema. Memória e quadros por segundo: **sem medição**. Nada foi assinado nem enviado: isso depende do "sim" de Alex.
 
 **Clipes para o Unreal:** os 14 foram regravados com a queda nova; no salto correndo ele toca o chão num pé e segue a passada, conferido fora do código do jogo.
+
+## 28/12/2026, 16h · iPhone em Swift: a túnica deixa ver os pés de quem anda (Claude, ramo `claude/ios-salto`)
+
+Estava anotado desde 27/12 e era do pano, não do movimento: a barra ficava a 8 cm do chão e cobria metade do pé que se ergue atrás. Quem joga vê Jesus de costas, e ele parecia um sino que desliza. No filme de
+referência do Alex a barra fica de 10 a 14 cm.
+
+**O que mudou.** Passo novo da oficina, `barra.py`: a saia 4 cm mais curta, a barra a 12,4 cm. As juntas do pano e a pele que vai com elas sobem juntas, da coxa para baixo; manto, texturas, pesos e triângulos são os mesmos.
+E no pano do jogo (`ClothSheet`): quem está montado tem as pregas de trás e dos lados firmes, como na corrida.
+
+**Tentativas rejeitadas**
+
+- 5,5 cm, apertando o pano para cima: a saia guardava a boca larga da antiga e abria 32,3 cm quando ele batia numa parede correndo (limite 31,9), e na escada 16 cm² de linho passavam pelo manto (limite 5). Agora cada
+  junta vai para onde a coluna dela já estava naquela altura, como num corte de verdade.
+- 4,5 cm: passava na parede, mas num de 24 saltos de muro a perna aparecia 5,8 cm² (limite 5). Com 4 cm são 2,7. Foram provados sete cortes lado a lado; nenhum limite de teste mudou.
+- Ao montar no jumento a barra curta enrolava atrás da canela por uns três segundos e um pedaço da perna aparecia. **A túnica comprida também fazia isso**, em 1 de 6 montadas, e nenhum teste via. Com as pregas firmes a
+  barra desce certa nas 12 montadas medidas (dois corpos, seis chegadas). O teste do cavaleiro agora cobra isso.
+
+**Um erro meu no caminho.** O registro de corpos do programa de prévia é um atalho para o arquivo do projeto, e o meu teste escreveu por cima dele em duas cópias de trabalho. Vi antes de qualquer commit e desfiz; o programa de teste tem agora um registro só dele.
+
+**Conferido:** bateria inteira com 167 classes, 934 testes aprovados e **nenhum reprovado**, pela primeira vez desde 27/12: a cintura da túnica (`ClothGirthTests`), que reprovava por 0,0002, passou com a túnica nova, com o mesmo limite.
+Filmes no programa de prévia: andando de costas, antes e depois, no mesmo caminho; montado, antes e depois. Correndo de costas e andando de lado foram vistos com o primeiro corte, de 5,5 cm. **Não conferido:** iPhone e simulador da Apple.
+
+**Corpos novos (SHA-256):** 4096 `8b81edc3…3641`, perto `2afa729b…16e0`, médio `2a523247…4d14`. Privados, fora do Git; ainda não estão no Drive. Os da `b0cad3c5` estão guardados neste PC.
+A bolsa em lista para letra gigante também precisou de um tipo a mais no programa de prévia (`ios/tools/previa/SwiftUI.swift`), senão ele não compilava.
+
+Horas e tokens: **sem medição**.

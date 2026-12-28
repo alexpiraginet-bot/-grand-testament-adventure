@@ -265,7 +265,9 @@ final class HeroShirtTests: XCTestCase {
         struct Runs: Decodable { struct Run: Decodable { let start, stick: [Double] }; let walls: [[Double]], runs: [Run] }
         let e = try JSONDecoder().decode(Runs.self, from: Repo.data("ios/GTACore/Tests/GTACoreTests/Fixtures/vault.json"))
         let physics = VillagePhysics(Street.village.terrain, homes: Street.village.homes, extras: Street.complete.exterior), stones = StoneWalls(e.walls.map(Obstacle.init(baked:)), in: physics)
-        for (file, back) in [("jesus-medio", 1.8), ("jesus", 1.4)] {
+        // PROVA=x tries another cut of the workshop, ios/PrivateAssets/x-jesus.glb and x-jesus-medio.glb.
+        let cut = ProcessInfo.processInfo.environment["PROVA"].map { $0 + "-" } ?? ""
+        for (file, back) in [(cut + "jesus-medio", 1.8), (cut + "jesus", 1.4)] {
             guard let data = try? Repo.data("ios/PrivateAssets/\(file).glb") else { throw XCTSkip("no private model here") }
             let model = try SkinnedModel(glb: data, walk: "walk"), kinds = kinds(model), under = try covered(model, kinds)
             guard model.jointNames.contains("cloth_mantle_back_08_1") else { throw XCTSkip("his mantle is not woven in this file") }

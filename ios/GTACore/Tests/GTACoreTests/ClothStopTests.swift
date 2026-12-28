@@ -91,7 +91,7 @@ final class ClothStopTests: XCTestCase {
     }
 
     func testAWallDoesNotBlowUpTheRobeOfTheWorkshop() throws {
-        guard let data = try? Repo.data("ios/oficina-privada/novo/heroi-medio.glb") else { throw XCTSkip("no private model here") }
+        guard let data = try? Repo.data(ProcessInfo.processInfo.environment["HEROI"].map { "ios/PrivateAssets/\($0).glb" } ?? "ios/oficina-privada/novo/heroi-medio.glb") else { throw XCTSkip("no private model here") }
         let model = try SkinnedModel(glb: data)
         for end in End.allCases {
             try measure(end, "heroi") {
@@ -123,7 +123,7 @@ final class ClothStopTests: XCTestCase {
 
     /// He turns a quarter in a third of a second at a walk. The front end of the mantle swings, and once it whipped up to the height of his hand and hung there like a ribbon.
     func testAQuarterTurnAtAWalkLeavesTheMantleHanging() throws {
-        guard let data = try? Repo.data("ios/oficina-privada/novo/heroi-medio.glb") else { throw XCTSkip("no private model here") }
+        guard let data = try? Repo.data(ProcessInfo.processInfo.environment["HEROI"].map { "ios/PrivateAssets/\($0).glb" } ?? "ios/oficina-privada/novo/heroi-medio.glb") else { throw XCTSkip("no private model here") }
         let model = try SkinnedModel(glb: data)
         for speed in [0.86, 1.95] {
             for way in [1.0, -1.0] {
@@ -154,7 +154,7 @@ final class ClothStopTests: XCTestCase {
 
     /// The front end of the mantle is kicked up by the knee. Against the wind of his own run it falls back on the thigh and does not fly ahead of him.
     func testTheMantleDoesNotFlyAheadOfHim() throws {
-        guard let data = try? Repo.data("ios/oficina-privada/novo/heroi-medio.glb") else { throw XCTSkip("no private model here") }
+        guard let data = try? Repo.data(ProcessInfo.processInfo.environment["HEROI"].map { "ios/PrivateAssets/\($0).glb" } ?? "ios/oficina-privada/novo/heroi-medio.glb") else { throw XCTSkip("no private model here") }
         let model = try SkinnedModel(glb: data)
         for top in [4.6, 5.2] {
             let body = try XCTUnwrap(HeroBody(model, bearing: .command, hasWeight: true, ground: { _, _ in 0 })), rig = body.rig
@@ -182,7 +182,7 @@ final class ClothStopTests: XCTestCase {
     /// The leg that swings over the donkey takes the skirt along. In one mount of three it was dragged over his hips, lay down on them under the belt,
     /// and he rode with the whole robe a hand too high and bare legs.
     func testTheRobeOfARiderHangsFromTheBelt() throws {
-        guard let data = try? Repo.data("ios/oficina-privada/novo/heroi-medio.glb"), let beast = try? Repo.data("ios/PrivateAssets/jumento-512.glb") else { throw XCTSkip("no private model here") }
+        guard let data = try? Repo.data(ProcessInfo.processInfo.environment["HEROI"].map { "ios/PrivateAssets/\($0).glb" } ?? "ios/oficina-privada/novo/heroi-medio.glb"), let beast = try? Repo.data("ios/PrivateAssets/jumento-512.glb") else { throw XCTSkip("no private model here") }
         let model = try SkinnedModel(glb: data), donkey = try AnimalModel(.donkey, glb: beast), walks = try Walks.library.get()
         for (wait, heading, back) in [(60, 2.71, 0.0), (66, 2.71, 0), (78, 2.71, 0), (84, 2.71, 1), (90, -0.43, 0), (102, 2.71, 1)] {
             let g = try GameVillageTests.game(), at = Vec2(-13.4 - sin(heading) * 1.15, 45 + cos(heading) * 1.15)
@@ -205,6 +205,13 @@ final class ClothStopTests: XCTestCase {
             let high = ring.map { $0.world.position.y - hips.world.position.y }.max()!
             print("MEDIDA rider \(wait) \(heading): the first ring at most \(high) over the hips")
             XCTAssertLessThan(high, 0.09, "\(wait) \(heading)")
+            // The hem has come down over the shins. A robe that was cut shorter once stayed rolled up behind the calf for three seconds, with the leg looking out of the roll.
+            let pleats = ClothGirthTests.pleats(rig), ankles = ["Left", "Right"].map { rig[$0 + "Foot"]!.world.position }
+            let hem = pleats.map(\.last!.world.position), up = hem.map { p in p.y - ankles.min { $0.distance(to: p) < $1.distance(to: p) }!.y }
+            let rolled = pleats.reduce(0) { n, p in n + zip(p.dropFirst(4), p.dropFirst(5)).filter { $1.world.position.y > $0.world.position.y - 0.02 }.count }
+            print("MEDIDA rider \(wait) \(heading): hem over the ankles at most \(up.max()!), on average \(up.reduce(0, +) / Double(up.count)); \(rolled) places of the pleats rolled up")
+            XCTAssertLessThan(up.max()!, 0.03, "\(wait) \(heading): the hem hangs above the ankle")
+            XCTAssertEqual(rolled, 0, "\(wait) \(heading): the robe is rolled up on the shin")
             // Both legs are in the robe: seen from above, its threads go round the knee, and the shin as far down as there is cloth.
             for side in ["Left", "Right"] {
                 let knee = rig[side + "Leg"]!.world.position, thigh = rig[side + "UpLeg"]!.world.position, foot = rig[side + "Foot"]!.world.position

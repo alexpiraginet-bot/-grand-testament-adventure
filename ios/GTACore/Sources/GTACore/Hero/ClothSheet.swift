@@ -188,7 +188,7 @@ final class ClothSheet {
     private var opened = 1.0
     /// How many times easier than while it hangs the folds give way.
     private var soft = 1.0
-    /// From 0 at a walk to 1 in a run.
+    /// From 0 at a walk to 1 in a run, and 1 in the saddle.
     private var haste = 0.0
     /// 1 when his hips have just gone up as only a jump or a vault takes them, and 0 half a second later (`Weave.fast`).
     private var leap = 0.0
@@ -749,7 +749,8 @@ final class ClothSheet {
     /// The part of a frame between two shares of it, in `many` small steps: air and weight, threads, mantle on skirt, body, ground.
     private func advance(_ from: Double, _ to: Double, _ dt: Double, _ many: Int, _ wind: Triple, spin: (robe: Double, ends: Double) = (0, 0), to place: Triple = Triple()) {
         let h = dt / Double(many), hh = 1 / (h * h), slow = 1 - Wool.loss * h, robe = 1 - weave.loss * h, parts = body.count
-        haste = smoothstep(carriage.felt.across(.up).length, 2.2, 4.0)
+        // So they are on a man astride: the leg that he has just swung over the saddle would keep a hem that is as short as his rolled up behind the calf.
+        haste = max(smoothstep(carriage.felt.across(.up).length, 2.2, 4.0), smoothstep(opened, 1.1, 1.4))
         leap = max(smoothstep(carriage.way.y, weave.rise, 2 * weave.rise), leap - dt / 0.5)
         if weave.heel >= 0 && !isFresh { for i in skirt..<max(skirt, nodes) { near[i] = nearby(i) } } else { for i in skirt..<max(skirt, nodes) { near[i] = nearest(i) } }
         for s in 0..<many {
