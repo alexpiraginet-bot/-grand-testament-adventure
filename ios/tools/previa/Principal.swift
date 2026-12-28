@@ -58,6 +58,8 @@ import SwiftUI
         var pao: Int?
         /// False shows the steps of the web version, without mass.
         var peso: Bool?
+        /// The switch of the blur in the settings, and Reduce Motion of the phone.
+        var desfoque, calma: Bool?
         /// Seconds between two steps of the game, for slow motion.
         var passo: Double?
         /// Says how many triangles and draw calls the last picture took, by pass and by what they show, and keeps the whole list in NAME.conta.json.
@@ -115,6 +117,8 @@ import SwiftUI
         view.drawableSize = CGSize(width: (shot.largura ?? 402) * supersample, height: (shot.altura ?? 874) * supersample)
         soft_bias(Float(supersample).logarithm)
         let renderer: AnyObject = try model.temple != nil ? model.temple!.renderer(in: view) : model.renderer(in: view)
+        UIAccessibility.isReduceMotionEnabled = shot.calma == true
+        if let on = shot.desfoque { model.drawsOut = on }
         if model.stage == .start, !Diagnostics.waits { model.begin() }
         // "zero" begins again, as the second button of the first page does.
         if shot.zero == true { model.startOver() }

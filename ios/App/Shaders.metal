@@ -115,7 +115,9 @@ static float nearLight(float3 world, float3 normal, float2 pixel, constant Frame
         float over = (p.z - map.sample(casterSampler, uv + o / side, 0, level(0))) * reach + dot(lean, o) - 0.03f - 0.1f * f.edge.w * steep;
         if (over > 0) { found += 1; far += over; }
     }
-    float wide = clamp(found > 0 ? far / found * f.edge.z : 0.0f, texel * 1.3f, f.edge.w), sum = 0;
+    // A pole or a rope fills little of the disc. A wide edge would wash its shadow off the ground.
+    float thin = mix(0.3f, 1.0f, smoothstep(0.08f, 0.42f, found / float(looks)));
+    float wide = clamp(found > 0 ? far / found * f.edge.z * thin : 0.0f, texel * 1.3f, f.edge.w), sum = 0;
     float z = p.z - (0.02f + 0.06f * wide * (1 + steep)) / reach;
     way = first;
     for (int i = 0; i < samples; i++, way = turned(way)) {
@@ -2799,7 +2801,7 @@ static float3 beforeCamera(float2 pixel, float2 size, constant float4 &lens, dep
 }
 
 /// So far the sun is looked for in the dust of the air, and so far off a shaft is half as strong, in metres.
-constant float airReach = 38, airFade = 8;
+constant float airReach = 38, airFade = 12;
 
 /// The sun in the dust of the air on the way to a place, in metres of lit air: between houses, under awnings and through an open door it draws shafts.
 /// Every square of four by four sets out at sixteen depths, which `gatherFragment` brings together.
@@ -2821,10 +2823,11 @@ static float litAir(float2 pixel, float2 uv, float z, constant Frame &f, depth2d
         float thick = exp(-max(at.y - f.dust.w, 0.0f) * 0.2f) * (0.5f + noise((at.xz + at.y * float2(0.6f, -0.4f)) * 0.55f - drift));
         // Beyond the farther map nobody knows what stands before the sun.
         if (c == 1) thick *= 1 - smoothstep(0.82f, 0.97f, max(abs(p.x), abs(p.y)));
+        // Under a roof no wind clears the air. Outside, what is close to the eye keeps its black: a veil over it would only wash it out.
+        float d = s * s * end;
+        thick *= f.roof.z > 0 && at.y < f.eaves.x && within(at.xz, f.roof, f) ? f.dust.y : mix(0.35f, 1.0f, smoothstep(2.0f, 10.0f, d));
         // Farther off the shafts run into each other and are only haze.
-        thick /= 1 + s * s * end * s * s * end / (airFade * airFade);
-        // Under a roof no wind clears the air.
-        if (f.roof.z > 0 && at.y < f.eaves.x && within(at.xz, f.roof, f)) thick *= f.dust.y;
+        thick /= 1 + d * d / (airFade * airFade);
         sum += map.sample_compare(shadowSampler, float2(p.x * 0.5f + 0.5f, 0.5f - p.y * 0.5f), c, p.z - 0.0002f) * thick * s;
         all += thick * s;
     }
@@ -2963,9 +2966,57 @@ static float3 throughCloud(float3 c, float2 uv, float wide, float cloud) {
     return mix(c, vapour, smoothstep(0.0f, 0.42f, cloud * 1.5f - n));
 }
 
+/// The movement of the camera between two pictures (`OpenShutter` of the core). `before` takes a place, as its point in the picture times how far it is, and
+/// how far it is, into the picture before; `lake` gives its height over the water. `amount`: how much of the way the shutter is open, the longest way
+/// as a share of the height, samples, rooms. `least`: so short a way is nothing; how much longer the shutter is open at the rim; how many times its size a
+/// room fades out. `frame` holds all rooms. A room has three rows, each 1 at its walls: what is in there goes along with the camera.
+struct Shutter {
+    float4x4 before;
+    float4 lake, amount, least, frame, rooms[18];
+};
+
+/// 1 at the walls of the nearest room, less inside.
+static float roomAround(float4 at, constant Shutter &s) {
+    float least = 9;
+    for (int i = 0; i < int(s.amount.w); i++) {
+        float3 q = abs(float3(dot(s.rooms[i * 3], at), dot(s.rooms[i * 3 + 1], at), dot(s.rooms[i * 3 + 2], at)));
+        least = min(least, max(q.x, max(q.y, q.z)));
+    }
+    return least;
+}
+
+/// What runs past the camera is drawn out along its way. He and what goes with him are not, and never give their colour to what is behind them.
+static float3 drawnOut(texture2d<float> scene, depth2d<float> depth, float2 uv, float2 pixel, constant float4 &lens, constant Shutter &s, float3 clear) {
+    if (s.amount.x <= 0) return clear;
+    float2 size = float2(float(scene.get_width()), float(scene.get_height())), p = float2(uv.x * 2 - 1, 1 - uv.y * 2);
+    float z = lens.z / max(depth.read(uint2(pixel)), 0.000004f), high = dot(s.lake, float4(p * z, z, 1));
+    // Under water the depth is that of the bottom. What runs past there is the face of the lake.
+    if (high < 0 && s.lake.w > 0) z *= s.lake.w / (s.lake.w - high);
+    float4 at = float4(p * z, z, 1), was = s.before * at;
+    float2 way = (p - was.xy / max(was.w, 0.05f)) * float2(0.5f, -0.5f) * s.amount.x * (1 + s.least.y * dot(p, p)) * smoothstep(1.0f, s.least.z, roomAround(at, s));
+    float far = length(way * size) / size.y, drawn = min(max(far - s.least.x, 0.0f), s.amount.y);
+    if (drawn <= 0) return clear;
+    way *= drawn / far;
+    bool isNear = abs(p.x - s.frame.x) < s.frame.z && abs(p.y - s.frame.y) < s.frame.w;
+    int samples = int(s.amount.z);
+    float3 sum = 0;
+    for (int i = 0; i < samples; i++) {
+        float2 q = uv + way * ((float(i) + 0.5f) / float(samples) - 0.5f);
+        float3 c = scene.sample(clampSampler, q).rgb;
+        if (isNear) {
+            float2 there = clamp(floor(q * size), float2(0.0), size - 1), n = float2(q.x * 2 - 1, 1 - q.y * 2);
+            float d = lens.z / max(depth.read(uint2(there)), 0.000004f);
+            if (d < z && roomAround(float4(n * d, d, 1), s) < 1.1f) c = clear;
+        }
+        sum += c;
+    }
+    return sum / float(samples);
+}
+
 /// ACES fit used by three.js, then the sRGB curve: the targets here are plain 8-bit.
 fragment float4 toneFragment(ScreenVaryings in [[stage_in]], constant float4 &lens [[buffer(0), function_constant(shaded)]], constant float4 &grade [[buffer(1)]],
-                             constant float4 &dust [[buffer(2), function_constant(shaded)]], texture2d<float> scene [[texture(0)]],
+                             constant float4 &dust [[buffer(2), function_constant(shaded)]], constant Shutter &shutter [[buffer(3), function_constant(shaded)]],
+                             texture2d<float> scene [[texture(0)]],
                              texture2d<float> open [[texture(1), function_constant(shaded)]], depth2d<float> depth [[texture(2), function_constant(shaded)]],
                              texture2d<float> meter [[texture(3)]]) {
     const float3x3 toFilm = float3x3(float3(0.59719, 0.07600, 0.02840), float3(0.35458, 0.90834, 0.13383), float3(0.04823, 0.01566, 0.83777));
@@ -2974,6 +3025,7 @@ fragment float4 toneFragment(ScreenVaryings in [[stage_in]], constant float4 &le
     if (!isNumber(light.r + light.g + light.b)) light = 0;
     float haze = grade.z;
     if (haze > 0.002f) light = veiled(scene, in.uv, haze, light);
+    else if (shaded) light = drawnOut(scene, depth, in.uv, in.position.xy, lens, shutter, light);
     if (shaded && haze < 0.4f) {
         // The sun is not held back by what stands close, so bright places keep most of theirs.
         float2 o = openAt(in.uv, in.position.xy, lens, open, depth);

@@ -37,7 +37,7 @@ final class TempleModel: Thumbs {
 
     @ObservationIgnored private var game: TempleSimulation?
     @ObservationIgnored private var crowd: TempleCrowd?
-    private let galilee: SceneAssets, save: Save, sensitivity: Double, chosen: QualityTier?, sound: SoundOutput?
+    private let galilee: SceneAssets, save: Save, sensitivity: Double, chosen: QualityTier?, drawsOut: Bool, sound: SoundOutput?
     /// Writes the save when the passage ends. False when the phone could not.
     private let keep: (Save) -> Bool
     private let leave: (Way) -> Void
@@ -47,9 +47,9 @@ final class TempleModel: Thumbs {
         let tones: [TempleCue.Tone: SoundSamples]
     }
 
-    init(_ galilee: SceneAssets, save: Save, isVisiting: Bool, sensitivity: Double, chosen: QualityTier?, sound: SoundOutput?, keep: @escaping (Save) -> Bool, leave: @escaping (Way) -> Void) {
+    init(_ galilee: SceneAssets, save: Save, isVisiting: Bool, sensitivity: Double, chosen: QualityTier?, drawsOut: Bool, sound: SoundOutput?, keep: @escaping (Save) -> Bool, leave: @escaping (Way) -> Void) {
         (self.galilee, self.save, self.isVisiting, self.sensitivity) = (galilee, save, isVisiting, sensitivity)
-        (self.chosen, self.sound, self.keep, self.leave) = (chosen, sound, keep, leave)
+        (self.chosen, self.drawsOut, self.sound, self.keep, self.leave) = (chosen, drawsOut, sound, keep, leave)
     }
 
     func load() async {
@@ -163,6 +163,7 @@ final class TempleModel: Thumbs {
         let renderer = try TempleRenderer(view: view, assets: assets) { [weak self] dt, aspect in self?.frame(dt, aspect: aspect) }
         renderer.screen.report { [weak self] in self?.measure = GameModel.tellsMeasures ? $0 : "" }
         if let chosen { renderer.screen.choose(chosen) }
+        renderer.screen.drawsOut = drawsOut
         return renderer
     }
 }

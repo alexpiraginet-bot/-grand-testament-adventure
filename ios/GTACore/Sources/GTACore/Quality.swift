@@ -57,6 +57,8 @@ public struct QualitySettings: Equatable, Sendable {
     public var lightThrough: Bool
     /// Clouds of dust from the steps near the eye, and motes in the shafts of light, at most.
     public var stepDust, motes: Int
+    /// Looks along the way that a place went in the picture while the shutter was open, at most eight. Zero draws nothing out.
+    public var blurSamples: Int
     /// Drops in the air around the eye in a downpour.
     public let raindrops: Int
 
@@ -74,6 +76,7 @@ public struct QualitySettings: Equatable, Sendable {
         lightThrough = tier > .essencial
         stepDust = [.essencial: 0, .alto: 30, .ultra: 48, .maximo: 64][tier]!
         motes = [.essencial: 0, .alto: 300, .ultra: 500, .maximo: 900][tier]!
+        blurSamples = [.essencial: 0, .alto: 5, .ultra: 6, .maximo: 8][tier]!
         raindrops = [.essencial: 1100, .alto: 2200, .ultra: 3400, .maximo: 5200][tier]!
         switch tier {
         case .essencial:
@@ -129,6 +132,7 @@ public struct QualityPace: Sendable {
         s.lightThrough = loaded.lightThrough && now.lightThrough
         s.stepDust = min(loaded.stepDust, now.stepDust)
         s.motes = min(loaded.motes, now.motes)
+        s.blurSamples = min(loaded.blurSamples, now.blurSamples)
         return s
     }
 

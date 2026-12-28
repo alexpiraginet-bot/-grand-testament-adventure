@@ -180,7 +180,7 @@ public final class CGImage {
 extension UIImage { public convenience init(cgImage: CGImage) { self.init() } }
 
 public struct ViewThatFits<C: View>: View { public init(in a: Axis.Set = .vertical, @ViewBuilder content: () -> C) {}; public var body: Never { fatalError() } }
-@MainActor public enum UIAccessibility { public static var isReduceMotionEnabled: Bool { false } }
+@MainActor public enum UIAccessibility { public static var isReduceMotionEnabled = false }
 public struct Gradient { public struct Stop { public init(color: Color, location: CGFloat) {} } }
 public struct EllipticalGradient: ShapeStyle, View { public init(stops: [Gradient.Stop]) {}; public var body: Never { fatalError() } }
 

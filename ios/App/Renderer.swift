@@ -49,6 +49,8 @@ struct FrameState {
     var haze = 0.0
     /// 1 inside the cloud from which the camera comes down.
     var cloud = 0.0
+    /// What keeps its place before the camera while it moves.
+    var along: [SharpRoom] = []
     /// The winch of the well while he works there.
     var winch: WellDraw.Rig?
     /// The lever of the mill that he holds.
@@ -239,7 +241,8 @@ struct FrameState {
         if mirror != nil { drawMirror(commands, buffer, uniforms, targets, near) }
         drawScene(commands, buffer, uniforms, targets, near)
         screen.finish(commands, targets, lens: uniforms.lens, film: Float4(state.light.sky.x + 0.55 * state.light.sky.y, state.light.sky.z, Float(state.haze), Float(state.cloud)),
-                      air: (buffer, shadowMap, state.light.sun * (state.light.power * FrameUniforms.dustiness * state.light.dust(state.air))), in: view)
+                      air: (buffer, shadowMap, state.light.sun * (state.light.power * FrameUniforms.dustiness * state.light.dust(state.air))),
+                      moving: (state.camera, state.along, 0), in: view)
     }
 
     // MARK: Frame data

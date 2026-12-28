@@ -333,6 +333,10 @@ private struct SettingsPage: View {
                 Text("Manhã, tarde e noite se sucedem, e a vila acompanha a hora. Desligado, a luz fica parada e só muda quando você descansa.").font(.footnote).foregroundStyle(Theme.muted)
             }
             Panel {
+                Toggle("Desfoque de movimento", isOn: $model.drawsOut).tint(Theme.action).accessibilityIdentifier("desfoque")
+                Text("Na corrida e nas viradas, o que passa depressa pela câmera se borra um pouco, como no cinema. Ele não existe na qualidade Essencial nem com Reduzir Movimento ligado no aparelho.").font(.footnote).foregroundStyle(Theme.muted)
+            }
+            Panel {
                 Text("Tempo em Cafarnaum")
                 Picker("Tempo em Cafarnaum", selection: $model.weather) {
                     Text("Muda sozinho").tag("")

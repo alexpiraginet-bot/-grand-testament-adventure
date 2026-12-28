@@ -36,6 +36,7 @@ Exemplo de pedido:
 | `segundos` | tempo de jogo antes da primeira foto |
 | `quadros`, `intervalo` | várias fotos, com esse tempo entre elas |
 | `andar`, `olhar` | direção do analógico e arrasto da câmera |
+| `desfoque`, `calma` | a chave "Desfoque de movimento" dos Ajustes, e o Reduzir Movimento do aparelho. Com câmera de cinema, use `passo` igual a `intervalo`, senão o borrão sai errado |
 | `passos` | mudanças do analógico no tempo: `[[t, x, z, correr]]` |
 | `vira` | vira o corpo no lugar, como quem atende alguém: `[[t, graus, rapidez]]` |
 | `camera` | câmera de cinema em marcas: `[t, x, altura, z, alvo x, altura do alvo, alvo z, abertura]` |
