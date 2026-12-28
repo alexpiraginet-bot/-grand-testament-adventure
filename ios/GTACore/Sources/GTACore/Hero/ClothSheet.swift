@@ -639,7 +639,8 @@ final class ClothSheet {
     /// Nobody sees what lies under red wool, so there the skirt is shown behind it. The next step knows nothing of this: pushed for good, the two
     /// would hook into each other. The places go to `old`, which only a step uses.
     private func tuck() -> Bool {
-        guard weave.heel >= 0, sheets.count > 1 else { return false }
+        // Where he sits on the ground the end of the mantle lies on the skirt already (`lay`), and what went in there would go into the ground.
+        guard weave.heel >= 0, sheets.count > 1, cover < 1 else { return false }
         let e = sheets[1], C = e.columns, R = e.rows, columns = sheets[0].columns
         let inner = (e.first + C)..<(e.first + C * (R + 1))
         old.update(from: x, count: 3 * skirt)
@@ -674,7 +675,7 @@ final class ClothSheet {
             }
             high += Wool.under
             guard high > 0, high < Wool.burst else { continue }
-            Self.put(p - n * (high * (1 - beyond / Wool.brim) * clamp(3 - 3 * high / Wool.burst)), old, j)
+            Self.put(p - n * (high * (1 - beyond / Wool.brim) * clamp(3 - 3 * high / Wool.burst) * (1 - cover)), old, j)
         }
         return true
     }

@@ -100,7 +100,7 @@ final class HeroDressTests: XCTestCase {
         // Corners at one place are one, on both sides of a seam.
         struct Place: Hashable { let x, y, z: Int }
         struct Edge: Hashable { let a, b: Int }
-        var place: [Place: Int] = [:], uses: [Edge: Int] = [:], row: [Int: Double] = [:]
+        var place: [Place: Int] = [:], uses: [Edge: Int] = [:], every: [Edge: Int] = [:], row: [Int: Double] = [:]
         let one = model.vertices.map { v -> Int in
             let x: Float = v.px * 1e5, y: Float = v.py * 1e5, z: Float = v.pz * 1e5
             let k = Place(x: Int(x.rounded()), y: Int(y.rounded()), z: Int(z.rounded()))
@@ -110,6 +110,8 @@ final class HeroDressTests: XCTestCase {
         }
         for t in stride(from: 0, to: model.indices.count, by: 3) {
             let c = (0..<3).map { Int(model.indices[t + $0]) }
+            // Where the sleeve is sewn to the linen of the chest, the face on the other side hangs from his body.
+            for i in 0..<3 { let p = one[c[i]], q = one[c[(i + 1) % 3]]; every[Edge(a: min(p, q), b: max(p, q)), default: 0] += 1 }
             guard c.allSatisfy({ hangs[$0] != nil }) else { continue }
             for i in c { row[one[i]] = hangs[i]! }
             for i in 0..<3 {
@@ -118,7 +120,7 @@ final class HeroDressTests: XCTestCase {
             }
         }
         var open = 0
-        for (edge, faces) in uses where faces == 1 {
+        for (edge, faces) in uses where faces == 1 && every[edge] == 1 {
             let p = row[edge.a]!, q = row[edge.b]!
             if min(p, q) > 1.5 && min(p, q) < last - 0.5 { open += 1 }
         }
