@@ -94,7 +94,9 @@ final class GroundSeatPose {
             place(leg, ankle + moved, pole: pole, open: open, pitch: pitch, hold)
         }
         root.refresh()
-        lay(arms[0], on: legs[0], smoothstep(u, 0.18, Self.kneels))
+        // The left hand comes down on the knee from above: the end of the mantle lies there.
+        let down = smoothstep(u, 0.18, Self.kneels)
+        lay(arms[0], on: legs[0], down, above: 0.1 * (1 - down) + 0.022 * (1 - open))
         // The fingers of the right hand find the ground and bear him until he sits. Then the hand goes to its knee.
         lean(arms[1], away: moved, floor, smoothstep(u, 0.44, 0.64) * (1 - smoothstep(u, 0.9, 0.99)))
         lay(arms[1], on: legs[1], smoothstep(u, 0.87, 1))
@@ -147,13 +149,13 @@ final class GroundSeatPose {
     }
 
     /// The palm comes to rest on the thigh, just above the knee.
-    private func lay(_ s: Side, on leg: Leg, _ w: Double) {
+    private func lay(_ s: Side, on leg: Leg, _ w: Double, above: Double = 0) {
         guard w > 0 else { return }
         root.refresh()
         let away = root.world.inverse, k = s.arm.side
         let hip = away.point(leg.thigh.joint.livePosition), knee = away.point(leg.calf.joint.livePosition), along = (knee - hip).unit
         let palm = Triple(k * -0.1, -1, 0.05).unit, out = palm * -1, f = (along + Triple(-k * 0.35, 0, -0.3)).across(out).unit, over = f.cross(out).unit
-        let grip = Rotation3(right: over, up: f, back: out) * s.palm, wrist = hip.mixed(with: knee, 0.86) + Triple(0, 0.135, 0) - f * 0.07
+        let grip = Rotation3(right: over, up: f, back: out) * s.palm, wrist = hip.mixed(with: knee, 0.86) + Triple(0, 0.135 + above, 0) - f * 0.07
         s.arm.place(wrist, grip: grip, pole: Triple(k * 0.9, -0.5, 0.5), slack: (0.01, 0.004), .init(upper: 0.42, lower: 0.76, haste: 0.2), w, in: root)
         for link in s.links { link.joint.blend(link.turn, w) }
     }

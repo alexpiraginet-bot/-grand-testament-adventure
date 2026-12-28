@@ -128,6 +128,25 @@ final class SeatedRobeTests: XCTestCase {
         }
     }
 
+    /// His knee and the robe over it came out through the end of the mantle that lies there.
+    func testNoRobeComesThroughTheMantle() throws {
+        for (hz, turned) in [(30.0, 0.0), (60, 2.9), (30, 4.4)] {
+            var worst = 0.0, n = 0
+            try way(hz: hz, turned: turned) { now, model in
+                n += 1
+                // As long as he kneels nothing of him stands before it. On the ground his other knee does, a little.
+                guard ease(now.seat) > 0.1, n % Int(hz / 15) == 0 else { return }
+                let names = now.body.rig.joints.map(\.name), front = model.joints.map { names[$0].hasPrefix("cloth_mantle_front") }, robe = model.joints.map { names[$0].hasPrefix("cloth_tunic") }
+                guard front.contains(true) else { throw XCTSkip("no joints of the mantle") }
+                let shown = model.jointMatrices(of: now.body.rig, seenFrom: Placement(position: Triple(), turn: Rotation3(yaw: -turned)))
+                let all = inSight(model, front, shown, without: robe, from: [0, 3], seated: ease(now.seat)), seen = inSight(model, front, shown, from: [0, 3], seated: ease(now.seat))
+                worst = max(worst, Double(all - seen) / Double(all) * (ease(now.seat) < 0.66 ? 1 : 0.3))
+            }
+            print("MEDIDA furo", hz, turned, worst)
+            XCTAssertLessThan(worst, 0.03, "he looks to \(turned)")
+        }
+    }
+
     /// The end of his mantle lies on his lap, not under the robe.
     func testHisMantleLiesOnTheRobe() throws {
         try way(turned: 1) { now, model in
