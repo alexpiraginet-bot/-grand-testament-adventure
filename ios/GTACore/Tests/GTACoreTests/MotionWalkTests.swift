@@ -123,7 +123,8 @@ final class MotionWalkTests: XCTestCase {
     func testTheHandsAreSeenFromBehindBesideTheThighs() throws {
         typealias Look = HeroFilmTests.Look
         for (n, man) in HeroWalkTests.men.enumerated() {
-            let model = try SkinnedModel(glb: Repo.data("ios/PrivateAssets/\(man.0).glb"), walk: "walk")
+            guard let body = try? Repo.data("ios/PrivateAssets/\(man.0).glb") else { throw XCTSkip("no private model here") }
+            let model = try SkinnedModel(glb: body, walk: "walk")
             let ofArms = model.jointNames.map { name in ["LeftArm", "RightArm", "ForeArm", "Hand", "sleeve"].contains { name.contains($0) } }
             let trunk = model.vertices.indices.filter { i in
                 let v = model.vertices[i], w = [v.weights.x, v.weights.y, v.weights.z, v.weights.w]

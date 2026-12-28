@@ -358,7 +358,7 @@ final class FreeGesturesTests: XCTestCase {
         XCTAssertFalse(g.gestures.isActive)
     }
 
-    func testWithAJarInHisArmsOrOnTheDonkeyHeCannot() throws {
+    func testWithAJarInHisArmsHeCannot() throws {
         let p = try player(), g = p.g, work = try XCTUnwrap(g.handwork), table = work.bench.tables[0]
         let jar = try XCTUnwrap(work.bench.items.first { $0.kind == .jar && $0.table == 0 })
         g.put(at: table.approach, heading: heading(from: table.approach, to: jar.place))
@@ -376,8 +376,12 @@ final class FreeGesturesTests: XCTestCase {
         XCTAssertTrue(p.press("Pôr no chão"))
         p.run(1)
         XCTAssertNil(g.gestures.refusal(.pray))
+    }
 
-        let animals = try XCTUnwrap(g.animals), donkey = try XCTUnwrap(animals.visible.first { $0.kind == .donkey }), side = Vec2(cos(donkey.heading), sin(donkey.heading))
+    func testOnTheDonkeyHeCannot() throws {
+        let p = try player(), g = p.g
+        guard let animals = g.animals else { throw XCTSkip("no private donkey here") }
+        let donkey = try XCTUnwrap(animals.visible.first { $0.kind == .donkey }), side = Vec2(cos(donkey.heading), sin(donkey.heading))
         let beside = try XCTUnwrap([1.0, -1.0].map { Vec2(donkey.pos.x + side.x * 1.15 * $0, donkey.pos.z + side.z * 1.15 * $0) }.first { g.canStand($0) })
         g.put(at: beside, heading: heading(from: beside, to: donkey.pos))
         p.run(0.1)
