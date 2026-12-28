@@ -3388,3 +3388,73 @@ além do costume e por até 2,1 s, enquanto o jogador empurra contra a banca. Sa
 - A primeira versão da prova da água acusou 40 falhas que eram dela mesma: contava como erro subir num barco e dava 90 s para nadar 250 m.
 
 Testes novos: `OutOfTheWaterTests`, `AfterTheRepairsTests` e `InsideTheStoneTests`. Horas e tokens: **sem medição**.
+
+## 28/12/2026, 03h30 · iPhone em Swift: a saia que abria demais uma vez por passada, e o cabelo em mechas (Claude, ramo `claude/ios-roupa`)
+
+**A saia (separada do cabelo, em commits próprios)**
+
+O teste da volta da saia reprovava por 0,02%: 1,1302 para um limite de 1,13, andando a 1,1 m/s com o corpo que o jogo mostra.
+
+- **Não era um pico só.** A razão entre a volta da saia e a volta das pernas sobe uma vez em cada passada, por umas dez imagens, quando o joelho que sobe passa pela perna de apoio. Metade das imagens fica abaixo de 1,05. Em 1.200 imagens, 8 passavam do limite.
+- **O andar gravado não é a causa.** A saia de hoje sobre o andar de antes da virada (`99dd563`) dá os mesmos números até a quarta casa. O salto também não é: sem ele, 1,1307.
+- **O que mudou:** um número. O linho cede mais quando é puxado de viés (`shear` de 0,010 para 0,020). Firme como antes, ele ficava armado entre o joelho da frente e o calcanhar de trás.
+
+| velocidade | antes, pior de 1.200 imagens | agora, pior de 1.200 imagens |
+|---|---|---|
+| 0,9 m/s | 1,1268 | 1,1333 |
+| 1,0 m/s | 1,1290 | 1,1238 |
+| 1,1 m/s | 1,1310 | 1,1227 |
+| 1,2 m/s | 1,1288 | 1,1192 |
+
+- **Limite honesto:** a 0,9 m/s ela ficou um pouco pior, e 3 de 1.200 imagens passam de 1,13. O teste não mede essa velocidade.
+- **Deitado, o pano continua firme como antes.** Com 0,020 também na água, uma perna saía pela saia ao nadar (8,2 cm² no corpo médio, limite de 5). Por isso o número volta aos poucos a 0,010 quando o corpo deita, de costas ou de bruços.
+- **Correção:** o commit `b03db4a` levou 0,015, e a mensagem dele diz que o linho "resiste mais". É o contrário: o número é quanto o pano cede. E 0,015 não bastava: a suíte inteira mostrou uma perna saindo pela saia em 1 de 24 saltos de muro (6,2 cm² no corpo médio, limite de 5). Com 0,020 nenhum dos 48 saltos passa do limite; o maior tem 3,8 cm².
+- **O que esses números não dizem:** quantos pontos da perna atravessam o pano na corrida muda muito com qualquer mudança pequena. A 4,6 m/s, com limite de 52 em 5.280: 51 antes, 66 com 0,013, 25 com 0,015, 27 com 0,017 e 42 agora. Uma parte é acaso, e ninguém deve ler 42 contra 51 como melhora.
+- **Recusadas:** a saia que gruda menos na perna passa a 1,1 m/s só porque empurra o defeito para 0,9 m/s (1,1354). A que perde o balanço mais depressa passa no andar e faz a perna atravessar o pano na corrida (59 pontos ou mais). A que cede no andar e volta a ser firme na corrida reprova nos dois: 88 pontos na corrida e 5,9 cm² no salto.
+
+**O cabelo**
+
+A revisão recusou a versão de 01h40, e com razão: o alto da cabeça parecia veludo cotelê, o contorno era um ovo liso com pontas pretas espetadas na nuca, e a metade de baixo era quase preta.
+
+- **Agora são mechas, não fios.** 98 mechas em quatro camadas, a maioria de três a cinco centímetros de largura. Cada uma é uma faixa arredondada com duas ou três ondas na própria forma. Antes a onda estava só no desenho.
+- **A luz acompanha a onda.** O desenho clareia a crista e escurece o vale das mesmas ondas da forma, porque os dois contam a onda a partir da ponta.
+- **As pontas enrolam para dentro**, para o pescoço, e terminam em alturas diferentes. Contra a túnica se vê a curva da mecha, e não um pente de pontas.
+- **O contorno é irregular:** há mais volume dos lados e na metade de baixo, e algumas mechas se soltam na altura das orelhas.
+- **O tom é castanho escuro com faixas mais claras**, também na metade de baixo.
+
+**O rosto não mudou.** Os triângulos fora do cabelo foram comparados um a um com os do corpo de rolos, nos três tamanhos: mesma normal, mesmos pesos, mesma cor e mesmo relevo. Saíram 21 triângulos do cabelo velho na risca (1 no tamanho médio).
+
+| | rolos | versão recusada | agora |
+|---|---|---|---|
+| triângulos perto (4096) | 64.369 | 64.932 | 64.676 |
+| triângulos médio | 18.994 | 16.849 | 17.690 |
+| arquivo 4096 | 6,58 MB | 7,79 MB | 7,60 MB |
+| vezes que um ponto da cabeça é tocado, visto de costas | 3,9 | 14,1 | 3,9 |
+| vezes que recebe luz | 3,9 | 2,5 | 2,3 |
+
+As duas últimas linhas são de um programa neste PC, com a cabeça a 170 pontos de largura. Nada disto foi medido em um iPhone.
+
+**Tentativas recusadas, vistas ao lado do filme do Alex:**
+
+- 1ª: o alto chato e uma franja reta na nuca.
+- 2ª: o alto pontudo, que de lado parecia um chapéu. O pescoço empurrava as pontas de volta para retas; por isso elas passaram a enrolar depois de assentadas.
+- 3ª e 4ª: franja preta na nuca, primeiro porque o desenho desfiava antes da curva, depois porque a touca de baixo era mais comprida que as mechas.
+- 5ª e 6ª: as ondas de baixo pareciam escamas, e os lados eram estreitos e escuros demais.
+- 7ª a 9ª: linha preta na beira das mechas, pontas claras em forma de pétala no alto, e a nuca estreita demais para a largura das orelhas, como um cogumelo. Ficou a 10ª.
+
+**O que ainda não está bom no cabelo:**
+
+- Na altura das orelhas a luz do alto acaba numa fileira de curvas, porque é ali que as mechas deixam a cabeça. No filme essa passagem é mais solta.
+- A nuca ainda é mais estreita que a do filme, onde o cabelo desce quase reto até os ombros.
+- As ondas do filme são mais desiguais. As nossas se repetem um pouco na metade de baixo.
+- De frente, a risca faz um degrau pequeno no contorno do alto. A mecha esculpida da testa continua mais escura e com brilhos dourados; ela é do rosto aprovado e não foi tocada.
+
+**Testes:**
+
+- Suíte inteira às 03h15, na árvore juntada com `claude/ios-missoes` (`423386b`): 152 classes, 811 passaram, 1 falhou. A que falhou foi a dos saltos de muro, por causa do 0,015.
+- Depois da troca para 0,020 e do ajuste do cabelo, a suíte inteira **não foi repetida**. Foram repetidas as 21 classes que vestem a túnica ou leem o corpo dele: 130 testes passaram, nenhum falhou.
+- O custo do pano não foi medido de novo. A conta por quadro é a mesma, com outro número; a última medida, neste PC, foi de 0,53 a 0,55 ms.
+
+**Não conferido:** iPhone, Metal, e o cabelo novo nadando, escalando, sentado e no reflexo do lago.
+
+Horas e tokens: **sem medição**.
