@@ -68,6 +68,7 @@ extension Furnisher {
             let q = buildingPoint(frame, piece.u, piece.v), tall = piece.shape.hasPrefix("Pano") || piece.shape.hasPrefix("Coberta") || piece.shape.hasPrefix("Madeira") || piece.shape.hasPrefix("Estacas")
             let y = (thing.stands && tall ? (g.min + g.max) / 2 : terrain.heightAt(q)) + piece.h
             let turn = Rotation3(yaw: rot + piece.yaw)
+            if piece.shape == "Madeiramento" { dressing.posts(q, rot + piece.yaw) }
             // The bench under a roof of reeds: the roof is open, and the bench is not.
             if thing.top == 0, piece.shape == "Mercado / seat" { dressing.stop(Obstacle(x: q.x, z: q.z, hx: 0.8, hz: 0.2, rot: rot + piece.yaw, bottom: y - 0.3, top: y + 0.48)) }
             dressing.lay(piece.shape, at: Point3(q, y: y), isFlat ? plot.slope(q, 0.5) * turn : turn, scale: piece.scale, tone: piece.tone, far: piece.far)

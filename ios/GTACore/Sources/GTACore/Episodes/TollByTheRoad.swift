@@ -240,6 +240,7 @@ extension Furnisher {
         // The roof, and posts that nobody walks through.
         let roof = at(0, -0.75), under = Point3(roof, y: terrain.heightAt(roof))
         dressing.lay("Madeiramento", at: under, turn, far: 110)
+        dressing.posts(roof, rot)
         dressing.lay("Coberta de caniço", at: under, turn, far: 120)
         func put(_ kind: ObjectKind, _ u: Double, _ v: Double, _ half: Point3, _ parts: [Dressing.Part]) {
             let q = at(u, v)

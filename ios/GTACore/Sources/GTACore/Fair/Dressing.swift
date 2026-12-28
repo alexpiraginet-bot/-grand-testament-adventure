@@ -95,6 +95,11 @@ public struct Dressing {
     var footing: [Obstacle] { solids + loose.compactMap(\.box) }
 
     mutating func stop(_ o: Obstacle) { solids.append(o) }
+    /// The posts of the roofs of timber (`Madeiramento`, src/roof-life-art.ts). They stop nobody, but nobody sits down among them.
+    private(set) var posts: [Vec2] = []
+    mutating func posts(_ p: Vec2, _ rot: Double) {
+        for u in [-1.306, 1.306] { for v in [-0.762, 0.762] { posts.append(buildingPoint(Frame(x: p.x, z: p.z, rot: rot), u, v)) } }
+    }
     mutating func screen(_ o: Obstacle) { screens.append(o) }
 
     /// The draws to add to those of the file, with their instances after `first`. Neighbours are drawn together. A shape that an

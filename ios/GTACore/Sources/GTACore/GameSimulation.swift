@@ -635,6 +635,7 @@ public final class GameSimulation {
         save.updatedAt = now
         handwork?.persist()
         home.persist()
+        gestures.persist()
         // A visit has a place of its own. That of the mission waits for him.
         if isVisiting { episodes?.play?.keep(); keepPlace(); return save }
         let open = missions.phase == .play || missions.phase == .line

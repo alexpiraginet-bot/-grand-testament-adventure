@@ -117,9 +117,13 @@ public final class FreeGestures {
     private var isDown = false, waits = 0.0
     /// Goes up slowly while he prays: the street sinks away and the camera comes near.
     private(set) var stillness = 0.0
-    /// The words of the Gospel about his prayer, while they are shown.
-    public var verse: Fala?
-    var verseLeft = 0.0
+    /// The words of the Gospel that he says, or about his prayer. While somebody of the story speaks they wait.
+    public var verse: Fala? { isSpokenOver ? nil : shown }
+    var shown: Fala?, verseLeft = 0.0
+    /// Somebody of the mission has the word.
+    var isSpokenOver: Bool { game.missions.phase == .line || game.episodes?.line != nil || game.episodes?.said != nil }
+    /// What he wanted to do while the stick was still held, and for how long that is remembered.
+    private var wish: FreeGesture?, wished = 0.0
     private var hasShown = false
     /// Who has noticed the gesture that he makes now, nearest first, and whether one of them has answered.
     private(set) var witnesses: [Int] = []
@@ -127,7 +131,7 @@ public final class FreeGestures {
     private var hasAnswered = false
     lazy var memory = recalled()
     /// What goes on among those who have come to him.
-    var lesson = Lesson(), loaf = Loaf(), called: Int?, words: [Word] = [], gaze: Point3?, away = 0.0
+    var lesson = Lesson(), loaf = Loaf(), called: Int?, words: [Word] = [], gaze: Point3?, away = 0.0, ridden = 0.0
     /// Where the camera goes round to, so that they are in the picture.
     var view: Double?
 
@@ -182,6 +186,8 @@ public final class FreeGestures {
         }
     }
 
+    /// Metres around him that his knees, his feet and the hem of his robe take on the ground.
+    static let lap = 0.62
     /// Why nobody would sit down here. He needs room for his knees on firm, dry and even ground.
     private var ground: String? {
         let world = game.world, p = game.hero.pos, y = game.motion.y
@@ -190,13 +196,43 @@ public final class FreeGestures {
         for k in 0..<8 {
             let a = Double(k) * .pi / 4, x = p.x + cos(a) * 0.42, z = p.z + sin(a) * 0.42
             if abs(floor(x, z) - y) > 0.085 { return "O chão aqui não é plano." }
-            if world.physics.blocked(x, z, radius: 0.08) { return "Aqui não há espaço para se sentar." }
         }
-        if game.people?.crowd.near.prefix(12).contains(where: { distance($0.pos, p) < 0.72 }) == true { return "Aqui não há espaço para se sentar." }
+        // The whole round of it, or the post of an awning would stand between two points.
+        if world.physics.blocked(p.x, p.z, radius: Self.lap) || isAtCounter(p) || world.dressing.posts.contains(where: { abs($0.x - p.x) < 1 && distance($0, p) < Self.lap + 0.08 })
+            || game.people?.crowd.near.prefix(12).contains(where: { distance($0.pos, p) < 0.72 }) == true {
+            return "Aqui não há espaço para se sentar."
+        }
         return nil
+    }
+    /// Under the awning or before the table, where others buy and sell.
+    func isAtCounter(_ p: Vec2, _ margin: Double = 0.45) -> Bool {
+        func isAt(_ s: Station) -> Bool {
+            guard s.merchant != nil, abs(p.x - s.x) + abs(p.z - s.z) < 6 else { return false }
+            let q = localPoint(s, p.x, p.z)
+            return abs(q.x) < 1.24 + margin && abs(q.z) < 0.95 + margin
+        }
+        return game.world.stalls.contains(where: isAt) || game.market?.stations.contains(where: isAt) == true
     }
 
     // MARK: Beginning and end
+
+    /// What the fan and the stick say in this frame. With the stick held a gesture waits until it is let go, and the player is told.
+    func heed(_ g: FreeGesture?, isWalking: Bool, jump: Bool) {
+        let goesOn = g.map(isOn) ?? false
+        if isWalking { stop() }
+        if jump { wish = nil }
+        guard let g else {
+            if !isWalking, let w = wish { wish = nil; ask(w) }
+            return
+        }
+        wish = nil
+        if !isWalking { ask(g) } else if !goesOn, !jump {
+            // What will not change on the way he hears at once.
+            if let why = hindrance ?? (g == .breakBread && game.life.bag.bread == 0 ? gatheringRefusal(g) : nil) { game.life.say(why, max(2.6, readingTime(why) * 0.8)); return }
+            (wish, wished) = (g, 5)
+            game.life.say("Solte o direcional, e o gesto começa.", 2.8)
+        }
+    }
 
     /// He has asked for it. Asked for again, it ends.
     func ask(_ g: FreeGesture) {
@@ -224,8 +260,8 @@ public final class FreeGestures {
     /// He is somewhere else now.
     func reset() {
         dismiss()
-        (act, next, age, weight, isLeaving, seat, isDown, stillness) = (nil, nil, 0, 0, false, 0, false, 0)
-        (verse, verseLeft, view) = (nil, 0, nil)
+        (act, next, wish, age, weight, isLeaving, seat, isDown, stillness) = (nil, nil, nil, 0, 0, false, 0, false, 0)
+        (shown, verseLeft, view) = (nil, 0, nil)
         scatter()
     }
 
@@ -251,14 +287,25 @@ public final class FreeGestures {
         gesture(dt)
         let prays = act == .pray && !isLeaving && weight > 0.35
         stillness = prays ? min(1, stillness + dt / 2.2) : max(0, stillness - dt / 1.3)
-        if verseLeft > 0 {
-            verseLeft -= dt
-            // He may walk on: whoever has begun to read it finds the end.
-            if verseLeft <= 0 || game.missions.phase == .line || game.episodes?.line != nil { (verse, verseLeft) = (nil, 0) }
-        }
+        read(dt)
+        if wish != nil { wished -= dt; if wished <= 0 { wish = nil } }
         meet(dt)
         accompany(dt)
     }
+
+    /// He may walk on: whoever has begun to read the verse finds the end. One that somebody spoke into is there again afterwards, from its beginning.
+    private func read(_ dt: Double) {
+        guard let line = shown else { return }
+        let whole = Self.reading(line)
+        if isSpokenOver {
+            if verseLeft < whole * 0.25 || act == nil || isLeaving { (shown, verseLeft) = (nil, 0) } else { verseLeft = whole }
+            return
+        }
+        verseLeft -= dt
+        if verseLeft <= 0 { (shown, verseLeft) = (nil, 0) }
+    }
+    static func reading(_ line: Fala) -> Double { readingTime(line.texto) * 1.15 }
+    func show(_ line: Fala) { (shown, verseLeft) = (line, Self.reading(line)) }
 
     private func settle(_ dt: Double) {
         if isDown {
@@ -301,7 +348,7 @@ public final class FreeGestures {
         weight = min(1, weight + dt / c.into)
         if weight > 0.45, g == .pray || g == .bless { notice(g, dt) }
         goOn(g, dt)
-        if g == .pray, !hasShown, age > 3.6 { hasShown = true; quote() }
+        if g == .pray, !hasShown, age > 3.6, !isSpokenOver { hasShown = true; quote() }
         if age > c.into + c.held { isLeaving = true }
     }
 
@@ -320,6 +367,8 @@ public final class FreeGestures {
         return GestureMemory(game.episodes?.record[GestureMemory.key], street: n) ?? GestureMemory(street: n)
     }
     func keep() { game.episodes?.record[GestureMemory.key] = memory.text }
+    /// The phone may take the game away in the middle of a gesture.
+    func persist() { if isActive || !words.isEmpty { keep() } }
 
     /// Somebody who can see him from the street on which he is.
     func sees(_ r: Resident, _ reach: Double) -> Bool {
@@ -363,12 +412,14 @@ public final class FreeGestures {
     }
 
     /// What somebody who remembers him says when he speaks to him, instead of the usual words. Nil for all others, and every second time.
+    /// Whoever is with him just now speaks of that, and not of what was.
     func greeting(_ r: Resident, comesFromThem: Bool = false) -> String? {
+        if let now = presence(r) { return comesFromThem ? nil : now }
         guard let f = memory[r.id], f.isBlessed || f.said == 0, comesFromThem || f.said % 2 == 0 else {
             if memory[r.id]?.isBlessed == true { memory.spoke(r.id, day: day, greets: false); keep() }
             return nil
         }
-        let list = f.deed.map(Self.recalls) ?? (!f.isBlessed ? Words.prayer : f.day == day ? Words.today : Words.later)
+        let list = f.deed.map { Self.recalls($0, isToday: f.day == day) } ?? (!f.isBlessed ? Words.prayer : f.day == day ? Words.today : Words.later)
         memory.spoke(r.id, day: day, greets: true)
         keep()
         return list[(r.id + f.said / 2) % list.count]
@@ -397,7 +448,7 @@ public final class FreeGestures {
         memory.prayers += 1
         keep()
         guard let text = game.episodes?.book.first(where: { $0.passage.versiculos[key] != nil })?.passage, let line = try? text.line(key) else { return }
-        (verse, verseLeft) = (line, readingTime(line.texto) * 1.15)
+        show(line)
     }
 
     // MARK: For the picture
