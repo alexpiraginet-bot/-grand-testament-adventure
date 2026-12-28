@@ -140,6 +140,9 @@ def grow(source, target, level, pictures, end='webp'):
     # Old hair goes where the new lies well over it: behind the foremost strand, by a thumb's breadth.
     layers, along, across, single, alongS, around, downC = SIZE[level]; edge = head.fall(np.array([OUT]), np.linspace(0, 1, 60), np.array([1.50]))[:, 0]
     d = np.abs(C) * [1, 0, 0] + C * [0, 1, 1]; line = np.interp(-C[:, 1], -edge[:, 1], edge[:, 2]); top = C[:, 1] > EAR; behind = np.where(top, line - C[:, 2] > .016, (C[:, 2] < .012)); gone = hair & behind | top & behind & (skull[F].min(1) > .5); gone |= linho.scraps(P, F, ~gone, 40) & hair & (C[:, 2] < .03)
+    # On a finished body: whatever an earlier run laid on goes as a whole, cards by the number in the file, solid rolls by their strip of the maps.
+    first = fig.g['meshes'][0]['primitives'][0].get('extras', {}).get('hair'); rolls = fig.UV[F][..., 1] - (1 - manga.UNDER)
+    gone |= np.arange(len(F)) * 3 >= first if first is not None else ((rolls > -448 / 4096) & (rolls < 0)).all(1) & any(n.startswith('hair_lock_') for n in names)
     print('  cabelo velho', int(hair.sum()), 'fora', int(gone.sum()), 'raio', head.D[:, ::45].round(3)[[8, 25, 45]].tolist())
 
     rng = np.random.default_rng(77); grid = np.linspace(-1.2, 1.2, 25)
