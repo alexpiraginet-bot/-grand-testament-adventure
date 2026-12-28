@@ -11,7 +11,8 @@ private func rigid(_ m: Mat4) -> Mat4 {
     return Mat4(unit(m.c0), unit(m.c1), unit(m.c2), Float4(m.c3.x, m.c3.y, m.c3.z, 1))
 }
 /// Inverse of a matrix with turn, one scale and place.
-private func inverse(_ m: Mat4) -> Mat4 {
+/// The inverse. Not called that: on a Mac every test case already has an `inverse` from NSObject.
+private func unturned(_ m: Mat4) -> Mat4 {
     let i = 1 / (m.c0.x * m.c0.x + m.c0.y * m.c0.y + m.c0.z * m.c0.z)
     let r0 = Float4(m.c0.x, m.c1.x, m.c2.x, 0) * i, r1 = Float4(m.c0.y, m.c1.y, m.c2.y, 0) * i, r2 = Float4(m.c0.z, m.c1.z, m.c2.z, 0) * i
     let t = r0 * m.c3.x + r1 * m.c3.y + r2 * m.c3.z
@@ -116,7 +117,7 @@ final class GesturesForUnrealTests: XCTestCase {
                 up = p.parent
             }
             let name = m.jointNames[i], plain = name.hasPrefix("mixamorig:") ? String(name.dropFirst(10)) : name
-            return Bone(name: String(format: "j%03d_", i) + String(plain.unicodeScalars.map { CharacterSet.alphanumerics.contains($0) && $0.isASCII ? Character($0) : "_" }), parent: parent, bind: rigid(inverse(m.inverseBind[i])))
+            return Bone(name: String(format: "j%03d_", i) + String(plain.unicodeScalars.map { CharacterSet.alphanumerics.contains($0) && $0.isASCII ? Character($0) : "_" }), parent: parent, bind: rigid(unturned(m.inverseBind[i])))
         }
     }
     private static func order(_ bones: [Bone]) -> [Int] {
@@ -171,12 +172,12 @@ final class GesturesForUnrealTests: XCTestCase {
         // One tiny triangle, because an importer finds the skeleton through a skin.
         let attributes = ["POSITION": add([0, 0, 0, 0.01, 0, 0, 0, 0.01, 0] as [Float], 5126, "VEC3", 3, target: 34962, low: [0, 0, 0], high: [0.01, 0.01, 0]), "NORMAL": add([0, 0, 1, 0, 0, 1, 0, 0, 1] as [Float], 5126, "VEC3", 3, target: 34962),
                           "JOINTS_0": add([UInt16](repeating: 0, count: 12), 5123, "VEC4", 3, target: 34962), "WEIGHTS_0": add([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0] as [Float], 5126, "VEC4", 3, target: 34962)]
-        let corners = add([0, 1, 2] as [UInt32], 5125, "SCALAR", 3, target: 34963), binds = add(flat(.identity) + bones.flatMap { flat(inverse($0.bind)) }, 5126, "MAT4", bones.count + 1)
+        let corners = add([0, 1, 2] as [UInt32], 5125, "SCALAR", 3, target: 34963), binds = add(flat(.identity) + bones.flatMap { flat(unturned($0.bind)) }, 5126, "MAT4", bones.count + 1)
         var nodes: [[String: Any]] = [["name": name, "mesh": 0, "skin": 0], ["name": "raiz"]], children = [[Int]](repeating: [], count: bones.count), top: [Int] = []
         for (i, b) in bones.enumerated() { if b.parent < 0 { top.append(i + 2) } else { children[b.parent].append(i + 2) } }
         nodes[1]["children"] = top
         for (i, b) in bones.enumerated() {
-            let m = b.parent < 0 ? b.bind : inverse(bones[b.parent].bind) * b.bind, q = turn(m)
+            let m = b.parent < 0 ? b.bind : unturned(bones[b.parent].bind) * b.bind, q = turn(m)
             var n: [String: Any] = ["name": b.name, "translation": [m.c3.x, m.c3.y, m.c3.z].map(Double.init), "rotation": [q.x, q.y, q.z, q.w].map(Double.init)]
             if !children[i].isEmpty { n["children"] = children[i] }
             nodes.append(n)
