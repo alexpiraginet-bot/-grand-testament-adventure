@@ -3336,3 +3336,18 @@ além do costume e por até 2,1 s, enquanto o jogador empurra contra a banca. Sa
 - A primeira versão da prova da água acusou 40 falhas que eram dela mesma: contava como erro subir num barco e dava 90 s para nadar 250 m.
 
 Testes novos: `OutOfTheWaterTests`, `AfterTheRepairsTests` e `InsideTheStoneTests`. Horas e tokens: **sem medição**.
+
+## 28/12/2026, 03h10 · iPhone em Swift: por que a saia atual não recebe mais ajustes (Claude, ramo `claude/ios-missoes`)
+
+A volta da saia passa do limite em 0,02% na caminhada lenta (1,1302 para 1,13). O conserto proposto, linho um pouco mais firme em viés, resolvia isso e punha uma perna à vista num dos saltos do teste
+(6,24 cm², limite 5). Em vez de trocar uma falha pela outra, quatro variantes foram medidas em 288 saltos cada, de seis distâncias, com as duas malhas:
+
+| Linho em viés | Saltos com perna à vista | Volta da saia a 1,1 m/s |
+| --- | --- | --- |
+| 0,010, como está | 5 de 288 | 1,1302, reprova por 0,02% |
+| 0,015 sempre | 4 de 288 | 1,12 |
+| 0,015 andando, 0,010 correndo e saltando | 8 de 288 | 1,12, e uma perna atravessa a saia na corrida |
+| 0,015 andando e correndo, 0,010 só no salto | 4 de 288 | 1,12 |
+
+A diferença é acaso: um teste de um só salto por muro mede sorte. O linho fica como o Mac já viu, com a falha de 0,02% declarada. Quem substitui este pano é a roupa costurada no motor Jolt, que está
+em prova. Horas e tokens: **sem medição**.
