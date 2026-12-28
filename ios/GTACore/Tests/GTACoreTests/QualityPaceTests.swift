@@ -34,8 +34,8 @@ final class QualityPaceTests: XCTestCase {
             var s = p.settings
             let own = QualitySettings(tier), lower = QualitySettings(tier.lower)
             XCTAssertLessThan(s.detail, own.detail, "\(tier)")
-            XCTAssertEqual([s.edgeLooks, s.edgeSamples], [lower.edgeLooks, lower.edgeSamples], "\(tier)")
-            (s.edgeLooks, s.edgeSamples) = (own.edgeLooks, own.edgeSamples)
+            XCTAssertEqual([s.edgeLooks, s.edgeSamples, s.airLooks], [lower.edgeLooks, lower.edgeSamples, lower.airLooks], "\(tier)")
+            (s.edgeLooks, s.edgeSamples, s.airLooks) = (own.edgeLooks, own.edgeSamples, own.airLooks)
             (s.tier, s.renderScale, s.maxPixels, s.framesPerSecond, s.detail) = (own.tier, own.renderScale, own.maxPixels, own.framesPerSecond, own.detail)
             XCTAssertEqual(s, own)
             p.heat = .cool
@@ -57,6 +57,15 @@ final class QualityPaceTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(s.edgeSamples * 4, 32, "\(s.tier)")
             XCTAssertLessThanOrEqual(s.edgeLooks + s.edgeSamples, 28, "\(s.tier)")
         }
+    }
+
+    func testTheWeakestLevelHasNoShaftsOfLight() {
+        let looks = QualityTier.allCases.map { QualitySettings($0).airLooks }
+        XCTAssertEqual(looks[0], 0)
+        XCTAssertEqual(looks, looks.sorted())
+        XCTAssertGreaterThan(looks[1], 0)
+        // They are read at a quarter of the pixels, from the depth that the contact shade needs as well.
+        for tier in QualityTier.allCases { XCTAssertTrue(QualitySettings(tier).contactShade || QualitySettings(tier).airLooks == 0, "\(tier)") }
     }
 
     func testLowPowerIsOneLevelLessAtHalfThePace() {

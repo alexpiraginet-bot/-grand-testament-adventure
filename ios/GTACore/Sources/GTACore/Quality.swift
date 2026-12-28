@@ -49,6 +49,8 @@ public struct QualitySettings: Equatable, Sendable {
     /// For each pixel near him: looks for what casts the shadow, and samples of its edge, which widens with the way from there. Zero keeps one width
     /// everywhere. Four neighbours share what they see, so the edge has four times as many.
     public var edgeLooks, edgeSamples: Int
+    /// Looks for the sun in the dust of the air on the way to each place, at half the width and height of the picture. Zero shows no shafts of light.
+    public var airLooks: Int
     /// Drops in the air around the eye in a downpour.
     public let raindrops: Int
 
@@ -61,6 +63,7 @@ public struct QualitySettings: Equatable, Sendable {
         contactShade = tier > .essencial
         edgeLooks = [.essencial: 0, .alto: 6, .ultra: 8, .maximo: 12][tier]!
         edgeSamples = [.essencial: 0, .alto: 8, .ultra: 12, .maximo: 16][tier]!
+        airLooks = [.essencial: 0, .alto: 10, .ultra: 14, .maximo: 20][tier]!
         raindrops = [.essencial: 1100, .alto: 2200, .ultra: 3400, .maximo: 5200][tier]!
         switch tier {
         case .essencial:
@@ -111,6 +114,7 @@ public struct QualityPace: Sendable {
         s.detail = min(loaded.detail, now.detail)
         // What each pixel costs gives way at once, and never goes beyond what was loaded.
         (s.edgeLooks, s.edgeSamples) = (min(loaded.edgeLooks, now.edgeLooks), min(loaded.edgeSamples, now.edgeSamples))
+        s.airLooks = min(loaded.airLooks, now.airLooks)
         return s
     }
 

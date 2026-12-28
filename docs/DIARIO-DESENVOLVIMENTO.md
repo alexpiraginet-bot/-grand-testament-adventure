@@ -2338,3 +2338,51 @@ Nenhum passe novo e nenhuma textura nova. No calor e em Pouca Energia, valem as 
 - O recorte em serra na lateral dos degraus das casas já existia e continua.
 
 Horas e tokens: **sem medição**.
+
+## 27/12/2026, 21h05 · iPhone em Swift: o sol aparece na poeira do ar (Claude, ramo `claude/ios-luz`)
+
+Segunda técnica da lista neste ramo, a luz volumétrica. O sol baixo agora mostra a poeira entre as casas, sob o toldo e a oliveira, e no quarto com a porta aberta. Ao meio-dia quase some. Com chuva, nuvem fechada ou lua não existe.
+
+**Como ficou** (`litAir` em `Shaders.metal`, `airLooks` em `QualitySettings`, `dust` em `DayLight`):
+
+- Do olho até cada ponto, por no máximo 38 m, o jogo pergunta várias vezes ao mapa de sombras se ali bate sol. A soma entra na imagem antes da curva de tons.
+- A conta roda no passe da sombra de contato, que já usa metade da largura e da altura. Dezesseis pontos vizinhos começam em distâncias diferentes, e o passe seguinte junta os dezesseis sem misturar o que está perto com o que está longe.
+- O ar é mais grosso junto ao chão, desigual, e anda com o vento. Contra o sol ele brilha mais. Quanto mais poeira na frente, menos cada metro soma, para não virar farol.
+- Um raio inteiro ao sol conta pouco: isso já é a névoa que existia. O que aparece é a diferença entre sol e sombra.
+- Dentro do quarto o ar conta mais, em qualquer hora com sol.
+
+| Nível | Leituras do mapa por ponto da meia imagem | Por ponto da imagem |
+| --- | --- | --- |
+| essencial | 0 | 0 |
+| alto | 10 | 2,5 |
+| ultra | 14 | 3,5 |
+| máximo | 20 | 5 |
+
+Cada leitura leva junto um cálculo de ruído. Nenhum passe novo. As duas imagens de meia resolução passaram de 4 para 8 bytes por ponto: pela conta, até 3,2 MB a mais no alto, 4,6 no ultra e 6 no máximo. No calor e em Pouca Energia valem os números do nível de baixo.
+
+**Como verifiquei:**
+
+- Folha com dez pares, mesmo lugar, hora e quadro, fora do Git: `gta-ramos/luz/folhas/luz-na-poeira.jpg`. Outra, `as-duas-tecnicas.jpg`, vai da versão sem mexer até o fim das duas técnicas.
+- Contra os quadros `look-f`, `g` e `h` do filme de Alex, medidos do mesmo jeito: lá os 5% mais escuros ficam entre 24 e 28 em 255, e o contraste entre 40 e 48. Na rua às 17h18 fomos de 11 para 24, e de 50 para 47. São cenas diferentes, então isso é só um rumo.
+- Igual à versão anterior, ponto a ponto, no essencial e à noite. Na chuva, diferença máxima de 1 em 255.
+- Dezesseis quadros seguidos no nível alto. Com a câmera parada, a luz nova treme 0,01 em 255 no quarto e 0,23 na rua com gente passando. Com a câmera do jogo andando, o tremor da imagem inteira não aumentou. Recortes ampliados: sem grão, sem halo em volta de gente e postes.
+- O caminho do simulador rodou numa cópia da prévia fora do repositório. A imagem saiu igual, menos em pontos soltos nas beiradas. A prévia não sabia gravar profundidade por ponto; ensinei só à cópia.
+- Dois testes novos e um ampliado. Quebrei as regras de propósito e os três falharam. Depois, a bateria inteira: 666 passaram, nenhum falhou.
+- `previa.sh orcamento`: os catorze lugares cabem, sem mexer em limite.
+
+**Tentativas rejeitadas:**
+
+- A primeira versão somava todo o ar ao sol: um véu cinza na rua às 9 h e um clarão de farol contra o sol.
+- Engrossar o ar também sob a varanda: parecia fumaça.
+- Força total com o sol no horizonte: às 18h30 a vila ficava dentro de uma névoa vermelha. Agora a poeira cede quando o sol está quase deitado.
+- Sem cuidado fora do mapa de sombras: com a câmera a 273 m dele, aparecia luz falsa. Agora ali não há poeira, e a imagem é a de antes.
+
+**Limites:**
+
+- Tempo de placa: **sem medição**. Nenhum iPhone e nenhum Xcode viu este código. O MetalFX não roda na prévia; só conferi os tipos.
+- Na maior parte da rua o efeito se lê como ar quente e empoeirado. Raios separados aparecem sob a oliveira e no quarto, e são discretos.
+- Olhando contra o sol às 17h12, a parede da direita ainda perde contraste. No campo das palmeiras os 5% mais escuros foram a 36, mais claros que os do filme.
+- A luz não atravessa folha nem pano: ou passa ou não passa, como no mapa de sombras. Sombra de nuvem quebrada não corta a poeira.
+- Os quadros seguidos foram feitos antes dos dois últimos ajustes, o do horizonte e o de fora do mapa. Conferi que nenhum dos dois muda a imagem no lugar do toldo; nos outros não repeti.
+
+Horas e tokens: **sem medição**.

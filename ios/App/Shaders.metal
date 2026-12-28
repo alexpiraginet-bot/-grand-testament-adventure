@@ -37,6 +37,7 @@ struct Frame {
     float4 grace;        // the soft light over an act of care, and its strength
     float4 blaze;        // the nearest fire of wood of a scene, and its strength
     float4 edge;         // looks for what casts a shadow and samples of its edge, or 0 for one width everywhere; how much it widens per metre, the widest in metres
+    float4 dust;         // looks for the sun on the way to each place, or 0 where the air shows none of it; how much thicker the air of a room is; the height of the ground under him in w
 };
 
 /// At ten kilometres from the village a float has steps of one millimetre. Both matrices start at `origin`, near the eye.
@@ -2507,13 +2508,53 @@ static float3 beforeCamera(float2 pixel, float2 size, constant float4 &lens, dep
     return float3(at.x * lens.x * z, -at.y * lens.y * z, -z);
 }
 
+/// So far the sun is looked for in the dust of the air, and so far off a shaft is half as strong, in metres.
+constant float airReach = 38, airFade = 8;
+
+/// The sun in the dust of the air on the way to a place, in metres of lit air: between houses, under awnings and through an open door it draws shafts.
+/// Every square of four by four sets out at sixteen depths, which `gatherFragment` brings together.
+static float litAir(float2 pixel, float2 uv, float z, constant Frame &f, depth2d_array<float> map) {
+    int looks = int(f.dust.x);
+    if (looks < 1) return 0;
+    float3 way = f.forward.xyz + f.right.xyz * (uv.x * 2 - 1) + f.up.xyz * (1 - uv.y * 2);
+    uint x = uint(pixel.x) & 3, y = uint(pixel.y) & 3, turn = x ^ y;
+    float start = (float((turn & 1) << 3 | (y & 1) << 2 | (turn & 2) | y >> 1) + 0.5f) / 16, end = min(z, airReach), sum = 0, all = 0;
+    float2 drift = float2(0.894f, 0.447f) * f.air.y * 0.22f;
+    for (int i = 0; i < looks; i++) {
+        // Close to the eye a shaft is wide in the picture, so most looks are there.
+        float s = (float(i) + start) / float(looks);
+        float3 at = f.eye.xyz + way * (s * s * end);
+        float4 p = sunSide(at, 0, f);
+        uint c = max(abs(p.x), abs(p.y)) < 0.97f ? 0 : 1;
+        if (c == 1) p = sunSide(at, 1, f);
+        // Thick at the ground, thin over the roofs, and nowhere quite even.
+        float thick = exp(-max(at.y - f.dust.w, 0.0f) * 0.2f) * (0.5f + noise((at.xz + at.y * float2(0.6f, -0.4f)) * 0.55f - drift));
+        // Beyond the farther map nobody knows what stands before the sun.
+        if (c == 1) thick *= 1 - smoothstep(0.82f, 0.97f, max(abs(p.x), abs(p.y)));
+        // Farther off the shafts run into each other and are only haze.
+        thick /= 1 + s * s * end * s * s * end / (airFade * airFade);
+        // Under a roof no wind clears the air.
+        if (f.roof.z > 0 && at.y < f.eaves.x && within(at.xz, f.roof, f)) thick *= f.dust.y;
+        sum += map.sample_compare(shadowSampler, float2(p.x * 0.5f + 0.5f, 0.5f - p.y * 0.5f), c, p.z - 0.0002f) * thick * s;
+        all += thick * s;
+    }
+    // Air that lies in the sun from end to end is the haze of `throughAir` already. Shafts need shade around them.
+    sum *= 1 - 0.7f * sum / max(all, 0.0001f);
+    // Dust throws the light mostly onwards, so against the sun it shows most.
+    float far = length(way), back = 1.25f - dot(way, f.sun.xyz) / far;
+    return sum * 2 / float(looks) * end * far * mix(1.0f, 0.75f / (back * sqrt(back)), 0.65f);
+}
+
 /// How much of the light from around reaches each place, seen from the depth alone: the horizons to both sides along two lines
-/// (Jimenez and others, "Practical Realtime Strategies for Accurate Indirect Occlusion"). Half the size of the picture; metres in y.
-fragment float4 occlusionFragment(ScreenVaryings in [[stage_in]], constant float4 &lens [[buffer(0)]], depth2d<float> depth [[texture(0)]]) {
+/// (Jimenez and others, "Practical Realtime Strategies for Accurate Indirect Occlusion"). Half the size of the picture; metres in y, and
+/// in z the sun in the air before it.
+fragment float4 occlusionFragment(ScreenVaryings in [[stage_in]], constant float4 &lens [[buffer(0)]], constant Frame &f [[buffer(1)]], depth2d<float> depth [[texture(0)]],
+                                  depth2d_array<float> shadowMap [[texture(1)]]) {
     float2 size = float2(float(depth.get_width()), float(depth.get_height())), pixel = clamp(floor(in.position.xy) * 2 + 1, float2(1.0), size - 2);
     float3 p = beforeCamera(pixel, size, lens, depth);
     float z = -p.z;
-    if (z > 90) return float4(1, min(z, 60000.0f), 0, 1);
+    float air = litAir(in.position.xy, pixel / size, z, f, shadowMap);
+    if (z > 90) return float4(1, min(z, 60000.0f), air, 1);
     float3 left = p - beforeCamera(pixel - float2(1, 0), size, lens, depth), right = beforeCamera(pixel + float2(1, 0), size, lens, depth) - p;
     float3 above = p - beforeCamera(pixel - float2(0, 1), size, lens, depth), below = beforeCamera(pixel + float2(0, 1), size, lens, depth) - p;
     float3 across = abs(left.z) < abs(right.z) ? left : right, down = abs(above.z) < abs(below.z) ? above : below;
@@ -2523,7 +2564,7 @@ fragment float4 occlusionFragment(ScreenVaryings in [[stage_in]], constant float
     float turn = fmod(cell.x * 5 + cell.y * 9 + fmod(cell.x * cell.y, 2.0f) * 3, 16.0f) / 16, start = fmod(cell.x * 3 + cell.y * 2, 4.0f) / 4;
     const float reach = 0.95;
     float wide = min(reach / (z * lens.y) * size.y * 0.5, size.y * 0.09), sum = 0;
-    if (wide < 2) return float4(1, z, 0, 1);
+    if (wide < 2) return float4(1, z, air, 1);
     for (int k = 0; k < 2; k++) {
         float a = (float(k) + turn) * M_PI_F / 2;
         float2 way = float2(cos(a), sin(a));
@@ -2541,37 +2582,45 @@ fragment float4 occlusionFragment(ScreenVaryings in [[stage_in]], constant float
         sum += whole * 0.25 * ((c - cos(2 * h1 - bend) + 2 * h1 * sin(bend)) + (c - cos(2 * h2 - bend) + 2 * h2 * sin(bend)));
     }
     float open = saturate(sum / 2);
-    return float4(mix(open, 1.0f, smoothstep(45.0, 90.0, z)), z, 0, 1);
+    return float4(mix(open, 1.0f, smoothstep(45.0, 90.0, z)), z, air, 1);
 }
+
+/// How much of the air before a place at `there` metres is also the air before one at `here`.
+static float sameAir(float here, float there) { return saturate(1.05f - abs(min(there, airReach) - min(here, airReach)) / (0.12f * min(here, airReach) + 0.15f)) + 0.0002f; }
 
 /// Brings the sixteen turns together, without crossing from one thing to another behind it.
 fragment float4 gatherFragment(ScreenVaryings in [[stage_in]], texture2d<float> open [[texture(0)]]) {
     float2 at = floor(in.position.xy), last = float2(float(open.get_width()), float(open.get_height())) - 1;
-    float z = open.read(uint2(at)).y, sum = 0, all = 0;
+    float z = open.read(uint2(at)).y, sum = 0, all = 0, air = 0, whole = 0;
     for (int j = -2; j < 2; j++) {
         for (int i = -2; i < 2; i++) {
-            float2 q = open.read(uint2(clamp(at + float2(float(i), float(j)), float2(0.0), last))).xy;
-            float w = saturate(1.04 - abs(q.y - z) / (0.03 * z + 0.04)) + 0.0001;
+            float3 q = open.read(uint2(clamp(at + float2(float(i), float(j)), float2(0.0), last))).xyz;
+            float w = saturate(1.04 - abs(q.y - z) / (0.03 * z + 0.04)) + 0.0001, same = sameAir(z, q.y);
             sum += q.x * w;
             all += w;
+            air += q.z * same;
+            whole += same;
         }
     }
-    return float4(sum / all, z, 0, 1);
+    return float4(sum / all, z, air / whole, 1);
 }
 
-/// The four nearest values of the small picture that belong to the thing in this pixel.
-static float openAt(float2 uv, float2 pixel, constant float4 &lens, texture2d<float> open, depth2d<float> depth) {
+/// The four nearest values of the small picture that belong to the thing in this pixel: the light from around, and the sun in the air before it.
+static float2 openAt(float2 uv, float2 pixel, constant float4 &lens, texture2d<float> open, depth2d<float> depth) {
     float2 size = float2(float(open.get_width()), float(open.get_height())), at = uv * size - 0.5, low = floor(at), part = at - low;
-    float z = lens.z / max(depth.read(uint2(pixel)), 0.000004f), sum = 0, all = 0;
+    float z = lens.z / max(depth.read(uint2(pixel)), 0.000004f), sum = 0, all = 0, air = 0, whole = 0;
     for (int j = 0; j < 2; j++) {
         for (int i = 0; i < 2; i++) {
-            float2 o = float2(float(i), float(j)), q = open.read(uint2(clamp(low + o, float2(0.0), size - 1))).xy;
-            float w = (abs(1 - o.x - part.x) + 0.02) * (abs(1 - o.y - part.y) + 0.02) * (saturate(1.02 - abs(q.y - z) / (0.04 * z + 0.05)) + 0.0002);
+            float2 o = float2(float(i), float(j));
+            float3 q = open.read(uint2(clamp(low + o, float2(0.0), size - 1))).xyz;
+            float near = (abs(1 - o.x - part.x) + 0.02) * (abs(1 - o.y - part.y) + 0.02), w = near * (saturate(1.02 - abs(q.y - z) / (0.04 * z + 0.05)) + 0.0002), same = near * sameAir(z, q.y);
             sum += q.x * w;
             all += w;
+            air += q.z * same;
+            whole += same;
         }
     }
-    return sum / all;
+    return float2(sum / all, air / whole);
 }
 
 // MARK: Screen
@@ -2609,7 +2658,8 @@ fragment float4 meterFragment(ScreenVaryings in [[stage_in]], constant float4 &p
 }
 
 /// ACES fit used by three.js, then the sRGB curve: the targets here are plain 8-bit.
-fragment float4 toneFragment(ScreenVaryings in [[stage_in]], constant float4 &lens [[buffer(0), function_constant(shaded)]], constant float4 &grade [[buffer(1)]], texture2d<float> scene [[texture(0)]],
+fragment float4 toneFragment(ScreenVaryings in [[stage_in]], constant float4 &lens [[buffer(0), function_constant(shaded)]], constant float4 &grade [[buffer(1)]],
+                             constant float4 &dust [[buffer(2), function_constant(shaded)]], texture2d<float> scene [[texture(0)]],
                              texture2d<float> open [[texture(1), function_constant(shaded)]], depth2d<float> depth [[texture(2), function_constant(shaded)]],
                              texture2d<float> meter [[texture(3)]]) {
     const float3x3 toFilm = float3x3(float3(0.59719, 0.07600, 0.02840), float3(0.35458, 0.90834, 0.13383), float3(0.04823, 0.01566, 0.83777));
@@ -2619,8 +2669,10 @@ fragment float4 toneFragment(ScreenVaryings in [[stage_in]], constant float4 &le
     if (haze > 0.002f) light = veiled(scene, in.uv, haze, light);
     if (shaded && haze < 0.4f) {
         // The sun is not held back by what stands close, so bright places keep most of theirs.
-        float o = openAt(in.uv, in.position.xy, lens, open, depth);
-        light *= pow(float3(mix(o, 1.0f, 0.42 * saturate(luminance(light) * 1.5))), float3(1.22, 1.3, 1.36));
+        float2 o = openAt(in.uv, in.position.xy, lens, open, depth);
+        light *= pow(float3(mix(o.x, 1.0f, 0.42 * saturate(luminance(light) * 1.5))), float3(1.22, 1.3, 1.36));
+        // Dust in the sun, which never shines like a lamp: the more of it, the less each metre adds.
+        light += dust.rgb * (o.y / (1 + o.y * 0.2f)) * (1 - haze * 2.5f);
     }
     // A street by day measures -2.5, the lake in a storm -3.8, the hall of the synagogue -4.4 and a room at night -5.9.
     // In a dark place the eye opens. By the moon it opens less, so that the night stays night.

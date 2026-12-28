@@ -79,7 +79,7 @@ o desenho usa poucos passes grandes, e o que não sai do passe fica sem memória
 1  sombra do sol       2 cascatas; perto, a borda abre com a distância   pronto
 2  reflexo do lago     metade da resolução, só quando há água à vista   pronto
 3  cena                HDR, MSAA 4× na memória do bloco                 pronto
-4  sombra de contato   profundidade → oclusão em meia resolução         a fazer
+4  sombra de contato   profundidade → oclusão e sol na poeira, a 1/2    pronto
 5  tons e película     ACES, exposição, névoa, brilho                   pronto, brilho a fazer
 6  ampliação           MetalFX espacial hoje; temporal depois           temporal a fazer
 ```

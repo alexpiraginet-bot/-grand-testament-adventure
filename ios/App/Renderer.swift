@@ -211,7 +211,8 @@ struct FrameState {
         drawShadows(commands, buffer, shade, uniforms, near)
         if mirror != nil { drawMirror(commands, buffer, uniforms, targets, near) }
         drawScene(commands, buffer, uniforms, targets, near)
-        screen.finish(commands, targets, lens: uniforms.lens, film: SIMD3(state.light.sky.x + 0.55 * state.light.sky.y, state.light.sky.z, Float(state.haze)), in: view)
+        screen.finish(commands, targets, lens: uniforms.lens, film: SIMD3(state.light.sky.x + 0.55 * state.light.sky.y, state.light.sky.z, Float(state.haze)),
+                      air: (buffer, shadowMap, state.light.sun * (state.light.power * FrameUniforms.dustiness * state.light.dust(state.air))), in: view)
     }
 
     // MARK: Frame data
@@ -243,6 +244,7 @@ struct FrameState {
         func light(_ c: Float3, _ w: Float) -> Float4 { Float4(c.x, c.y, c.z, w) }
         u.sunColor = light(day.sun * day.power, Float(settings.shadowSamples).squareRoot())
         u.edge = FrameUniforms.edge(screen.settings)
+        u.dust = Float4(day.dust(s.air) > 0.01 ? Float(screen.settings.airLooks) : 0, FrameUniforms.roomDust / DayLight.dust(sunAt: day.direction.y), 0, Float(s.hero.position.y))
         // The sky light of the morning was matched by eye with the web version. The other hours change it by the same
         // proportion as the ambient light and the photographed surroundings of the original.
         let fill = (day.ambient + day.environment) / (first.ambient + first.environment)

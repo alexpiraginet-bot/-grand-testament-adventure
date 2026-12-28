@@ -20,10 +20,15 @@ struct FrameUniforms {
     var porch = Float4(0, 0, 0, 0), yard = Float4(0, 0, 0, 0), eaves = Float4(0, 0, 0, 0)
     var noon = Float4(-0.7869, 0.5798, -0.2112, 0), dusk = Float4(-0.9094, 0.2387, 0.3410, 0), moon = Float4(0.6130, 0.2473, 0.7504, 0)
     var doorway = Float4(0, 0, 0, 0), daylight = Float4(0, 0, 0, 0), grace = Float4(0, 0, 0, 0), blaze = Float4(0, 0, 0, 0)
-    var edge = Float4(0, 0, 0, 0)
+    var edge = Float4(0, 0, 0, 0), dust = Float4(0, 0, 0, 0)
 
     /// Metres from the hero to the edge of each map of shadows, as in `sunlight` of Shaders.metal.
     static let halves: [Float] = [24, 110]
+
+    /// How much of the sun a metre of air throws towards the eye at the ground, when the dust shows most.
+    static let dustiness: Float = 0.008
+    /// So much more a metre of the air of a room throws, whatever the hour: against its dark walls a shaft shows at noon too.
+    static let roomDust: Float = 4
 
     /// The edge of a shadow widens by this much for each metre from what casts it, many times more than under the real sun, and never beyond this many metres
     /// from its middle: it has to be seen on a phone.
@@ -242,7 +247,7 @@ struct PipelineMaker {
         #endif
     }
 
-    /// The depth of one sample and the light that reaches each place, before and after `gather`.
+    /// The depth of one sample, and the light that reaches each place with the sun in the air before it, before and after `gather`.
     fileprivate struct Shade { let depth, raw, soft: MTLTexture }
 
     private final class Timing: @unchecked Sendable {
@@ -294,8 +299,8 @@ struct PipelineMaker {
         pace = QualityPace(settings.tier)
         tone = try make.make("screenVertex", "toneFragment", .bgra8Unorm)
         shadedTone = try make.make("screenVertex", "toneFragment", .bgra8Unorm, shaded: true)
-        occlusion = try make.make("screenVertex", "occlusionFragment", .rg16Float)
-        gather = try make.make("screenVertex", "gatherFragment", .rg16Float)
+        occlusion = try make.make("screenVertex", "occlusionFragment", .rgba16Float)
+        gather = try make.make("screenVertex", "gatherFragment", .rgba16Float)
         copy = try make.make("screenVertex", "copyFragment", .bgra8Unorm)
         metering = try make.make("screenVertex", "meterFragment", .r16Float)
         let one = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .r16Float, width: 1, height: 1, mipmapped: false)
@@ -375,7 +380,7 @@ struct PipelineMaker {
         var shade: Shade?
         if own.contactShade {
             let w = (size.width + 1) / 2, h = (size.height + 1) / 2
-            guard let depth = texture(.depth32Float, size.width, size.height), let raw = texture(.rg16Float, w, h), let soft = texture(.rg16Float, w, h) else { return nil }
+            guard let depth = texture(.depth32Float, size.width, size.height), let raw = texture(.rgba16Float, w, h), let soft = texture(.rgba16Float, w, h) else { return nil }
             shade = Shade(depth: depth, raw: raw, soft: soft)
         }
         renderSize = size
@@ -433,7 +438,8 @@ struct PipelineMaker {
 
     /// The shade between things that touch, the colours of film, the full size of the screen, and out. `lens` is that of the camera, and
     /// `film` how much the picture takes of the deep print of the day, of what the eye sees by the moon, and of the veil before eyes that hardly see.
-    func finish(_ commands: MTLCommandBuffer, _ targets: Targets, lens: Float4, film: SIMD3<Float>, in view: MTKView) {
+    /// `air` holds the numbers of the frame, its shadows, and the colour of a metre of dust in the sun.
+    func finish(_ commands: MTLCommandBuffer, _ targets: Targets, lens: Float4, film: SIMD3<Float>, air: (frame: MTLBuffer, shadows: MTLTexture, light: Float3), in view: MTKView) {
         // The eye takes a second to open for the dark, and closes faster. The first picture finds it ready.
         let pace = isDazzled ? Float4(1, 1, 0, 0) : Float4(Float(1 - exp(-step / 0.8)), Float(1 - exp(-step / 0.35)), 0, 0)
         isDazzled = false
@@ -441,9 +447,9 @@ struct PipelineMaker {
         meters.swapAt(0, 1)
         if let shade = targets.shade {
             if let settle { settleDepth(commands, settle, from: targets.depth, to: shade.depth) }
-            fullScreen(commands, occlusion, from: [shade.depth], to: shade.raw, lens: lens, label: "Contato")
+            fullScreen(commands, occlusion, from: [shade.depth, air.shadows], to: shade.raw, lens: lens, frame: air.frame, label: "Contato")
             fullScreen(commands, gather, from: [shade.raw], to: shade.soft, label: "Contato suave")
-            fullScreen(commands, shadedTone, from: [targets.resolved, shade.soft, shade.depth], to: targets.screen, lens: lens, film: film, meter: meters[0], label: "Tons")
+            fullScreen(commands, shadedTone, from: [targets.resolved, shade.soft, shade.depth], to: targets.screen, lens: lens, film: film, dust: Float4(air.light.x, air.light.y, air.light.z, 0), meter: meters[0], label: "Tons")
         } else {
             fullScreen(commands, tone, from: [targets.resolved], to: targets.screen, film: film, meter: meters[0], label: "Tons")
         }
@@ -518,7 +524,8 @@ struct PipelineMaker {
         e.endEncoding()
     }
 
-    private func fullScreen(_ commands: MTLCommandBuffer, _ pipeline: MTLRenderPipelineState, from: [MTLTexture], to: MTLTexture, lens: Float4? = nil, film: SIMD3<Float>? = nil, meter: MTLTexture? = nil, label: String) {
+    private func fullScreen(_ commands: MTLCommandBuffer, _ pipeline: MTLRenderPipelineState, from: [MTLTexture], to: MTLTexture, lens: Float4? = nil, film: SIMD3<Float>? = nil,
+                            frame: MTLBuffer? = nil, dust: Float4? = nil, meter: MTLTexture? = nil, label: String) {
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = to
         pass.colorAttachments[0].loadAction = .dontCare
@@ -530,6 +537,8 @@ struct PipelineMaker {
         if let meter { e.setFragmentTexture(meter, index: 3) }
         if var lens { e.setFragmentBytes(&lens, length: 16, index: 0) }
         if let film { var grade = Float4(film.x, film.y, film.z, 0); e.setFragmentBytes(&grade, length: 16, index: 1) }
+        if let frame { e.setFragmentBuffer(frame, offset: 0, index: 1) }
+        if var dust { e.setFragmentBytes(&dust, length: 16, index: 2) }
         e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         e.endEncoding()
     }
