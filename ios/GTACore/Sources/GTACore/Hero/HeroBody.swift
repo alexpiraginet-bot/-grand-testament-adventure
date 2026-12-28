@@ -197,15 +197,17 @@ public final class HeroBody {
         let m = s.motion
         return s.isClimbing || s.boarding != nil || s.rider != nil || m.climb > 0 || m.vault != nil || m.roof != nil || m.oars != nil
     }
+    /// The recorded run has taken over for the landing. After a leap over a wall nothing did, and there the pose of the flight fades first.
+    private var isLanding = false
     /// Off the ground. Whoever comes down at a run has a foot that carries him from the moment it touches, although the pose of the flight still fades.
-    private static func flies(_ m: HeroMotion) -> Bool { m.air > 0.3 && (m.impact == nil || m.speed < 1) }
+    private func flies(_ m: HeroMotion) -> Bool { m.air > 0.3 && !(isLanding && m.impact != nil) }
     /// Seconds until whoever leaps at a run touches the ground, when that is soon. The foot that comes down first is on its way by then.
     private static func comesDown(_ m: HeroMotion) -> Double? {
         guard m.air > 0.3, m.impact == nil, m.speed > 1, m.depth < 0.3 else { return nil }
         let time = m.timeToGround(m.vy)
         return time < 0.148 ? time : nil
     }
-    private static func isMoved(_ s: HeroPoseState) -> Bool { isCarried(s) || s.motion.swim > 0.3 || flies(s.motion) || (s.motion.seat?.weight ?? 0) > 0.05 || s.grounded > 0.05 }
+    private func isMoved(_ s: HeroPoseState) -> Bool { Self.isCarried(s) || s.motion.swim > 0.3 || flies(s.motion) || (s.motion.seat?.weight ?? 0) > 0.05 || s.grounded > 0.05 }
 
     /// His body turns after his eyes, within about half a second, so that his feet can come round one after the other. Hands at work and
     /// whatever carries him need it to be where the simulation has it.
@@ -213,7 +215,7 @@ public final class HeroBody {
         defer { heading = s.heading }
         guard gait != nil, showsWeight, let before = heading, abs(turnBetween(before, s.heading)) < 0.35 else { (facing, turning) = (s.heading, 0); return }
         guard dt > 0 else { return }
-        let isBusy = Self.isMoved(s) || s.gesture != nil || s.care != nil || s.well != nil || s.petting != nil || s.heave != nil || s.lying != nil || s.skipping != nil || s.job != nil
+        let isBusy = isMoved(s) || s.gesture != nil || s.care != nil || s.well != nil || s.petting != nil || s.heave != nil || s.lying != nil || s.skipping != nil || s.job != nil
         if comesRound(dt, s, by: turnBetween(before, s.heading) / dt, isBusy) { return }
         // Hands that begin their work while he still turns bring him round quicker, but not from one picture to the next.
         firm = isBusy ? firm + (40 - firm) * (1 - exp(-9 * dt)) : mix(Self.calmTurn, 26, smoothstep(s.motion.speed, 2.2, 3.6))
@@ -306,13 +308,14 @@ public final class HeroBody {
     /// Clip, posture and feet: `update` of src/animated-actor.ts.
     private func walk(_ dt: Double, _ s: HeroPoseState) {
         // A recorded walk has its whole speed again with the first foot that comes down. One that grew with the end of the jump would look like a start.
-        let m = s.motion, soon = Self.comesDown(m), flies = gait == nil ? m.air : Self.flies(m) && soon == nil ? 1 : 0, speed = s.isClimbing ? 0 : m.speed / s.strideRate * (1 - m.swim) * (1 - flies)
-        let isCarried = Self.isCarried(s), isMoved = Self.isMoved(s)
+        let m = s.motion, soon = Self.comesDown(m), isUp = flies(m), up = gait == nil ? m.air : isUp && soon == nil ? 1 : 0, speed = s.isClimbing ? 0 : m.speed / s.strideRate * (1 - m.swim) * (1 - up)
+        let isCarried = Self.isCarried(s), isMoved = isMoved(s)
         // Whoever has just come to a stand still has a last step to do.
         // And whoever turns back does not stop in between, though for a moment he gets nowhere.
         let turns = gait?.walk.isTurning == true, settles = !isMoved && (turns || gait?.walk.isSettling == true || isGoing && (m.aim ?? 0) > 0.3)
         // A runner who jumps goes on running.
-        let leaps = gait != nil && Self.flies(m) && m.speed > 1
+        if m.air <= 0.3 { isLanding = false }
+        let leaps = gait != nil && isUp && m.speed > 1 && m.vault == nil
         if !leaps { walkWeight.approach(speed > 0.06 || settles ? 1 : 0, 12, dt) }
         load.approach(m.isLoaded ? 1 : 0, 10, dt)
         rig.visual.position.y = standingOffset * (1 - walkWeight)
@@ -329,6 +332,7 @@ public final class HeroBody {
             if speed > 0.06, !isGoing, let soon, let motion {
                 gait.comeDown(left: motion.landsWithLeft, in: soon + dt, speed: speed)
                 feet.leaveGround()
+                isLanding = true
             } else if speed > 0.06, !isGoing, !settles { gait.begin(left: feet.stepping?.isLeft ?? feet.leadsWithLeft, done: feet.stepping?.done ?? 0, speed: speed, aim: m.aim, rest: rest, shows: going) }
             isGoing = speed > 0.06 || isGoing && settles && (m.aim ?? 0) > 0.3
             // Trunk and arms start and come to rest more slowly than the feet.

@@ -4401,3 +4401,26 @@ Mac tinha apontado quatro ressalvas de letra grande, consertadas aqui, e pode se
 shaders conferidos sem erro. A medida de custo da roupa passou do limite uma vez, com nove classes ao mesmo tempo; sozinha e na bateria final, passou.
 
 **Não conferido:** iPhone. Horas e tokens: **sem medição**.
+
+## 28/12/2026, 15h · iPhone em Swift: quem salta correndo volta a pisar (Claude, ramo `claude/ios-salto`)
+
+O defeito apareceu ao gravar os movimentos do herói para o projeto no Unreal: na queda do salto correndo, o clipe dizia "pé no chão" enquanto o pé andava a 4,6 m/s.
+
+**Medida antes** (oito saltos, em momentos diferentes do passo): a cada queda os **dois pés patinavam 27 a 32 cm**, de 8 a 9 vezes acima de 0,8 m/s. O jogo dava por "no ar" quem já
+tinha tocado o chão, e no fim do salto as pernas voltavam à pose de parado: retas, juntas, debaixo dele.
+
+**Tentativa rejeitada:** religar a corrida no quadro do toque. O contador de patinadas foi a zero, mas olhando quadro a quadro era falso: os pés passavam uns centímetros acima do
+chão e ninguém o sustentava por nove quadros. O teste passou a exigir um pé que carrega, e não só pés que não escorregam.
+
+**O que ficou:** a 0,15 s do chão entra a corrida gravada, no momento em que o pé da frente pousa junto com o toque. Esse pé se prende onde pisou, fica oito quadros parado enquanto o
+corpo passa por cima, e a outra perna vem para o passo seguinte. No caminho caíram dois enganos: o pé se prendia um quadro antes, ainda no ar, e a regra que segura o pé na beira de um
+degrau tomava os 3 cm do último quadro de queda por um degrau.
+
+**Medida depois:** nenhum ou um pé acima de 0,8 m/s por queda (1 a 2 cm, no passo seguinte), apoio desde o toque nos oito saltos, joelho girando até 0,34 rad por quadro (a corrida gravada chega
+a 0,31; antes eram 0,40). A escolha do momento gravado custa 0,4 a 0,7 ms, uma vez por queda, neste PC.
+
+**O que o teste da roupa pegou:** na primeira versão a perna aparecia pela saia ao descer de um muro (13 cm², limite 5), porque a corrida entrava de repente ali. O pulo de muro voltou a ser
+o que era: lá os pés **ainda não** pousam assim, e isso fica para depois.
+
+**No Mac do GitHub** (rodada 52345553588, da `b0cad3c5`): o app para iPhone compila. A lógica acusou três testes, todos por falta dos modelos privados que não existem lá: dentro de uma
+comparação, o "pulado" conta como falha. Não é defeito do jogo; os três foram corrigidos aqui.
