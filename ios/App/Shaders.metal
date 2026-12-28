@@ -1798,7 +1798,7 @@ fragment float4 hairFragment(Varyings in [[stage_in]], constant Frame &f [[buffe
     float3 strand = normalize(mix(card, falls, 0.85f * saturate(dot(card, falls) * 2)) + bend(n, in.world, in.uv, float3(0, -way.x, 0.01f)) * abs(way.x) + falls * 0.02f);
     float3 albedo = baseColor.sample(repeatSampler, uv, level(smaller)).rgb;
     // What the next strand does to this one is painted: the sun is asked a little way out.
-    float light = sunlight(in.world + l * 0.05f, n, f, shadowMap);
+    float light = evened(sunlight(in.world + l * 0.05f, n, in.position.xy, f, shadowMap), in.position.xy, f);
     // Two bands across the strands: a sharp one towards the roots, and a wide one that has gone through them and took their colour.
     float3 h = normalize(l + v);
     float a = dot(normalize(strand - n * (0.12f - 0.10f * way.y)), h), b = dot(normalize(strand + n * (0.10f + 0.14f * way.y)), h);
