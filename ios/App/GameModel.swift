@@ -186,7 +186,10 @@ final class GameModel: Thumbs {
     var stick: StickView?
     var stickRest = CGPoint(x: 88, y: 700)
     private(set) var measure = ""
+    /// The last write went well.
     private(set) var savingWorks = true
+    /// No newer version and no other profile owns the save, so that it may be written.
+    private var maySave = true
     private(set) var resumable = false
     /// The episode was lived to the end: he comes back to walk in the region.
     private(set) var finishedBefore = false
@@ -340,7 +343,7 @@ final class GameModel: Thumbs {
             }.value
             game = loaded.game
             assets = loaded.assets
-            savingWorks = loaded.writable
+            (maySave, savingWorks) = (loaded.writable, loaded.writable)
             (bibleNotice, joltNotice, templePassage) = (loaded.bibleNotice, loaded.joltNotice, loaded.templePassage)
             finishedBefore = loaded.game.isFinished
             resumable = loaded.game.missions.phase != .intro || save.current != nil || finishedBefore
@@ -772,7 +775,7 @@ final class GameModel: Thumbs {
         guard let game else { return false }
         game.adopt(Self.templeEpisode, from: save)
         isTempleDone = true
-        guard savingWorks else { return false }
+        guard maySave else { return false }
         savingWorks = store.write(game.save)
         return savingWorks
     }
@@ -925,19 +928,20 @@ final class GameModel: Thumbs {
 
     /// A mission of the open world was lived to the end. That belongs to the save, as in the first passage.
     private func keepLived(_ game: GameSimulation) {
-        guard savingWorks, !Diagnostics.isActive else { return }
-        if !store.write(game.save) { savingWorks = false }
+        guard maySave, !Diagnostics.isActive else { return }
+        savingWorks = store.write(game.save)
     }
 
     private func writeSave() {
         sinceSave = 0
-        guard let game, savingWorks, stage == .playing else { return }
-        // A visit keeps its own place and leaves the mission as it was.
-        if game.isVisiting { game.episodes?.play?.keep(); game.keepPlace(); return }
+        guard let game, maySave, stage == .playing else { return }
         var save = game.checkpoint(now: Self.now)
+        // A visit has kept its own place now, with the house and the workshops, and leaves the mission as it was.
+        if game.isVisiting { return }
         // Whoever leaves in the middle of the opening has not begun yet, and sees it from its start the next time.
         if isArriving || prologue?.isRepeat == false { save.current = nil }
-        if !store.write(save) { savingWorks = false }
+        // One that failed, for want of room for a moment, is tried again the next time.
+        savingWorks = store.write(save)
     }
 
     // MARK: Touch

@@ -130,6 +130,8 @@ public final class EpisodePlay {
             if let t = p.tempo, let w = Weather(rawValue: t) { game.climate.held = w }
         }
         if let hour = p.hora, p.tipo != .esperar { ask(hour) }
+        // Closed while the last of them was still being cared for: nobody is left whom he could touch, and the step is over.
+        isMet = hasEverybody(p)
         if let names = p.discipulos { game.calling?.keep(names, isSudden: isSudden) }
         say(p.falas)
         switch p.tipo {
@@ -141,6 +143,15 @@ public final class EpisodePlay {
         scene.began(p, isSudden: isSudden)
         point()
         keep()
+    }
+
+    /// Everybody of a step with several people is done, or the one whom he looks for is found.
+    private func hasEverybody(_ p: EpisodeStep) -> Bool {
+        switch p.tipo {
+        case .cada: return p.alvos.allSatisfy { state.done.contains($0.quem) }
+        case .procurar: return state.done.contains(p.quem!)
+        default: return false
+        }
     }
 
     /// The mark on the ground and on the map goes to where the step leads.
@@ -277,7 +288,7 @@ public final class EpisodePlay {
         if let caring, !game.care.isActive {
             // The touch happened and his hand is at his side again, or he walked away before it.
             self.caring = nil
-            if caring.isTouched { isMet = p.tipo != .cada || state.done.count >= p.alvos.count }
+            if caring.isTouched { isMet = p.tipo != .cada || hasEverybody(p) }
         }
     }
 
@@ -583,9 +594,14 @@ public final class EpisodePlay {
         thing = objects.bring(kind, to: at, y: episode.height(name) ?? game.world.floor(at.x, at.z), but: game.hero.pos, known: 2.5)
     }
     private func recover(_ p: EpisodeStep) {
-        guard let thing, let o = game.objects?[thing], !o.carried else { return }
-        // Broken, or in the lake: another one waits at the place.
-        if o.isBroken || game.world.floor(o.position.x, o.position.z) < -0.6 { bring(p, to: p.de!) }
+        if isMet { return }
+        // None was free when the step began.
+        guard let thing else { bring(p, to: p.de!); return }
+        guard let o = game.objects?[thing], !o.carried else { return }
+        // Broken, in the lake, also under the boards of a pier, or below the ground: another one waits at the place.
+        let ground = game.world.terrain.heightAt(o.position.x, o.position.z), boards = game.world.deck(o.position.x, o.position.z)
+        let isInLake = ground < -0.6 && boards.map { o.position.y < $0 - 0.1 } ?? true
+        if o.isBroken || isInLake || o.position.y < ground - 0.9 { bring(p, to: p.de!) }
     }
     private func give(_ p: EpisodeStep) {
         guard let who = self[p.quem!], let thing, game.objects?.hands.carried == thing else { return }

@@ -186,6 +186,8 @@ public final class LocalSaveStore {
     public private(set) var status = Status.ok
     private let kv: KeyValueStore?
     private var preservedText: String?
+    /// What lies in the storage could not even be read, so nothing is written over it.
+    private var isUnread = false
 
     public init(_ kv: KeyValueStore?) {
         self.kv = kv
@@ -196,7 +198,7 @@ public final class LocalSaveStore {
     public func load(now: Double) -> Save {
         guard let kv else { return Save(now: now) }
         let text: String?
-        do { text = try kv.getItem(saveKey) } catch { status = .unavailable; return Save(now: now) }
+        do { text = try kv.getItem(saveKey) } catch { (status, isUnread) = (.unavailable, true); return Save(now: now) }
         switch parseSave(text) {
         case .ok(let s): return s
         case .newer: status = .newer
@@ -227,13 +229,14 @@ public final class LocalSaveStore {
         } catch { status = .unavailable; return false }
     }
 
-    /// Keeps the last good copy aside.
+    /// Keeps the last good copy aside. A write that failed may be tried again.
     @discardableResult
     public func write(_ s: Save) -> Bool {
-        guard let kv, status == .ok else { return false }
+        guard let kv, status != .newer, !isUnread else { return false }
         do {
             if let old = try kv.getItem(saveKey), case .ok = parseSave(old) { try kv.setItem(previousSaveKey, old) }
             try kv.setItem(saveKey, try s.text())
+            status = .ok
             return true
         } catch { status = .unavailable; return false }
     }
