@@ -274,7 +274,9 @@ private struct CraftsPage: View {
                         if let picture = UIImage(contentsOfFile: Bundle.main.bundleURL.appendingPathComponent("inventory/\(item.id).webp").path) {
                             Image(uiImage: picture).resizable().scaledToFit().frame(height: 58).opacity(item.count == 0 ? 0.5 : 1)
                         }
-                        Text("\(item.name) × \(item.count)").font(.caption.weight(.semibold)).foregroundStyle(Theme.ink).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                        Text(item.name).font(.caption.weight(.semibold)).foregroundStyle(Theme.ink).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                        // A line of its own: in the largest letters the number was cut off behind the name.
+                        Text("× \(item.count)").font(.caption.weight(.semibold).monospacedDigit()).foregroundStyle(Theme.ink).fixedSize()
                     }
                     .frame(maxWidth: .infinity).padding(8)
                     .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14))
