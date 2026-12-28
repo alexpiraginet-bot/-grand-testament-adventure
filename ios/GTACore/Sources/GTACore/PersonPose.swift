@@ -97,9 +97,11 @@ private struct Skeleton {
         }
         angle[5].x -= 0.13 * haste
         if p.bow > 0 {
-            angle[3].x += 0.05 * p.bow
-            angle[4].x += 0.14 * p.bow
-            angle[5].x += 0.26 * p.bow
+            // Whoever is bent already has less left to bow.
+            let bow = p.bow * (1 - 0.7 * bent)
+            angle[3].x += 0.05 * bow
+            angle[4].x += 0.14 * bow
+            angle[5].x += 0.26 * bow
         }
         angle[6] = Triple(talk * (0.014 + 0.018 * (1 + sin(time * 16.1) * sin(time * 5.71))), 0, 0)
         for side in [1.0, -1.0] {

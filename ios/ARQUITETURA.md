@@ -59,6 +59,16 @@ mapa de passagem da multidão. Não existe objeto só pintado.
 - `BedRest` leva o corpo até a cama, `SleepPose` o deita e `BedCover` dá à manta a forma do que está embaixo dela. `greetMorning` traz o dia novo.
 - O registro da casa tem chave própria ao lado do da vila, e um progresso antigo abre sem ele.
 
+### Os gestos livres (`GTACore/Game/FreeGestures.swift`)
+
+- `FreeGesture` lista o que ele pode fazer em qualquer lugar. `known` diz quais já existem e aparecem no leque de botões; os outros têm o lugar guardado.
+- `refusal(gesto)` responde nulo, ou o motivo em português, que o leitor de tela fala. Mãos ocupadas, água, barco, jumento, cama e cena passam na frente.
+  Num passo de missão que só pede para andar, ele continua livre.
+- O jogo pede com `GameInput.gesture`; o resto é da simulação. O analógico, uma ação, uma cena ou a caminhada automática encerram o gesto. Sentado, ele primeiro se levanta.
+- O corpo é o de `CarePose` (`hold`) e o de `GroundSeatPose` (`seat`). Sentado, `ClothSheet.seated` solta as dobras da túnica: firme como na sela, ela ficava de pé sobre os joelhos.
+- `Resident.heed` faz quem está perto parar e olhar; `StreetActivity.witnesses` limita quantos. Quem foi abençoado fica em `GestureMemory`, no registro das missões, e o cumprimenta por isso.
+- Fala de Jesus não existe aqui. O versículo sobre a oração (Mc 1:35 ou 6:46) vem de `Dados/missoes/textos`, e a resposta de quem foi abençoado leva o rótulo "Narrativa do jogo".
+
 ## 4. Física
 
 | Sistema | Motor | Estado |
