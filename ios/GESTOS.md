@@ -1,0 +1,54 @@
+# Os gestos livres
+
+Seis coisas que ele pode fazer em qualquer lugar, com as mãos livres. Ficam no botão **Gestos**: um toque abre o leque, um toque
+escolhe. O que não dá para fazer agora aparece apagado, e tocar nele diz o motivo. Nenhum gesto cura, multiplica ou pede leitura antes.
+
+| Gesto | O que ele faz | Como a rua responde |
+| --- | --- | --- |
+| Orar | Fica ereto, abre as mãos e levanta os olhos. Aparece Marcos 1:35 ou 6:46 | O som baixa, quem está perto para com respeito |
+| Abençoar | Vira-se para quem está mais perto e estende a mão | Alguns inclinam a cabeça, um responde e se lembra depois |
+| Sentar-se | Senta-se em chão firme e plano, com as costas retas. Andar ou pular levanta | — |
+| Ensinar | Diz Marcos 4:3-9, e na vez seguinte 4:14-20, versículo por versículo | Quem está livre vem andando, um de cada vez, e forma um meio círculo |
+| Repartir o pão | Parte um pão da bolsa e entrega os pedaços | Até quatro pessoas recebem, a mais cansada primeiro, e agradecem |
+| Chamar | Estende a mão a quem está à frente dele | A pessoa caminha com ele e depois se despede |
+
+## Ensinar
+
+- Serve de pé ou sentado. De pé, ele primeiro se vira para o lado que tem lugar.
+- "Próximo versículo" adianta. Sem tocar em nada, o ensino segue sozinho e termina depois do último versículo. "Encerrar o ensino", o
+  próprio gesto ou andar terminam antes.
+- O limite de ouvintes segue a qualidade: 6, 9, 12 ou 16 (`StreetActivity.listeners`). Parte da primeira fila se senta no chão.
+- Só há lugar onde ninguém atrapalha: longe de porta, banca e passagem, com o olhar livre até ele. Em 651 de 732 pontos da vila cabem doze.
+- Onde a rua é estreita o jogo avisa, e quem passa só para um pouco, olha e segue.
+- A câmera dá a volta uma vez, para mostrar quem chegou. Se o jogador mexer nela, ela fica onde ele a pôs.
+- Quem trabalha ou vende levanta a cabeça por um momento e continua.
+- No fim vão embora aos poucos. Alguns contam o que ouviram, e só do que foi dito mesmo. Um ou dois podem seguir com ele.
+
+## Repartir o pão
+
+- Gasta **um** pão, no momento em que o primeiro pedaço é entregue. Quem sai andando antes disso continua com o pão na bolsa.
+- Sem pão, o botão diz onde assar ou comprar. Sentado, ele precisa se levantar.
+
+## Chamar
+
+- Até três pessoas. Elas andam no próprio passo, a uns três metros, sem empurrar, e esperam olhando para ele quando ele para.
+- Quem anda devagar demais agradece e fica.
+- "Seguir seu caminho", com ele parado ao lado delas, despede todas. Sozinhas, elas voltam depois de 95 segundos de companhia, a 75 metros de
+  onde estavam, se ficarem 17 metros para trás ou se ele entrar numa casa, num barco ou montar por mais de 14 segundos.
+- Os discípulos continuam com o caminho deles (`Calling`) e não contam nessas três.
+
+## As regras por baixo
+
+- `GTACore/Game/FreeGestures.swift` é o corpo e o tempo dos gestos. `StreetGestures.swift` diz o que acontece nos três da rua.
+  `StreetCircle.swift` move a gente: cada um deixa o que fazia, anda com os próprios pés e volta. Ninguém pula de lugar à vista.
+- Missão que precisa das mãos dele, cena, noite e viagem vencem: todos são soltos e voltam andando. Só quem está fora da vista já aparece de
+  volta no lugar, como o resto da rua. Depois de uma noite dormida, todos estão nas suas coisas.
+- O círculo não é salvo. O que fica salvo é a lembrança de quem ouviu, comeu ou caminhou com ele, e a pessoa o cumprimenta por isso.
+- Versículos vêm de `Dados/missoes/textos/mc-semeador.json`. O resto é "Narrativa do jogo".
+
+## Limites
+
+- Crianças não aparecem no jogo, então não aparecem aqui.
+- Quem carrega cesto ouve de pé e não recebe pão.
+- Correndo, ele deixa os acompanhantes para trás.
+- `StreetGesturesTests` olha todos, em cada quadro: parede, casa, porta, chão, distância e salto.

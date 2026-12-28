@@ -41,6 +41,7 @@ Exemplo de pedido:
 | `presa` | as marcas da câmera acompanham o personagem |
 | `dele` | com `presa`: as marcas são medidas à direita e à frente dele, no rumo em que estava na primeira foto |
 | `gesto` | gestos livres no tempo, contado da primeira foto: `"sentar:-3 orar:0.5"`. Tempo negativo é antes dela |
+| `pao` | quantos pães há na bolsa, para `repartir` |
 | `PREVIA_MAOS=3` | usa só três núcleos, para filmar várias tomadas ao mesmo tempo |
 | `contar` | triângulos e chamadas de cada passagem e de cada grupo (gente, casas, plantas...), e o que foi desenhado sem que um só ponto ficasse à vista, também em `NOME.conta.json`; num filme, uma linha por quadro |
 | `volta` | gira a câmera uma volta inteira em tantas direções, só contando, sem desenhar, e diz o mais caro de cada coisa e em que direção |

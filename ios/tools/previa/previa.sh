@@ -13,7 +13,7 @@ if [ "$1" = montar ]; then
   echo 'import Metal
 import SwiftUI
 struct WorldView: View { init(device: MTLDevice, label: String, thumbs: any Thumbs, renderer: @escaping @MainActor (MTKView) throws -> AnyObject, failed: @escaping (String) -> Void) {}; var body: some View { Spacer() } }' > /tmp/cola.swift; put /tmp/cola.swift $at/pkg/Sources/Previa/Cola.swift
-  cd $at/pkg && swift build -c release 2>&1 | grep -E "error|Compiling|Complete" | sed "s#$at/pkg/Sources/##" | tail -${LINHAS:-30}
+  cd $at/pkg && swift build -c release -Xswiftc -enable-testing 2>&1 | grep -E "error|Compiling|Complete" | sed "s#$at/pkg/Sources/##" | tail -${LINHAS:-30}
   # The folder of the app: the same files, in the same places, as gerar-projeto.mjs puts in it.
   bin=$at/pkg/.build/release; app=$at/app; mkdir -p $app; cp -f $bin/Previa $app/ 2>/dev/null; cp -rf $bin/*.bundle $bin/*.resources $app/ 2>/dev/null
   grep -oE "\['[^']+', '(folder|file|text|text.json|image.png|audio.wav)'\]" $ios/tools/gerar-projeto.mjs | cut -d"'" -f2 | while read -r f; do ln -sfn "$(realpath $ios/$f)" $app/$(basename $f); done
