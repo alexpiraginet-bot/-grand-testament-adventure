@@ -174,6 +174,7 @@ final class ClothSheet {
     private var cover = 0.0
     /// Where the end of the mantle in front of his thigh lies on the skirt: over which place, and how far from it in the frame of the cloth there.
     private let pins: [(node: Int, over: Int, off: Triple)]
+    private var pinned: [Triple]
     /// The skirt feels more of his way than the ends of the mantle do.
     private var carriage = Carriage(), tails = ClothSheet.loose(), yaw = 0.0
     private static func loose(_ way: Triple = Triple()) -> Carriage { Carriage(way, push: Wool.tailPush, late: Wool.tailLate) }
@@ -353,7 +354,7 @@ final class ClothSheet {
                 laps.append((i, k, Triple(off.x, off.y, -max(0.026, min(0.05, -off.z)))))
             }
         }
-        pins = laps
+        (pins, pinned) = (laps, laps.map { _ in Triple() })
         for (e, t) in list.enumerated() {
             (net + e).initialize(to: Thread(i: Int32(3 * t.0), j: Int32(3 * t.1), far: Float(t.3), low: Float(t.2), wide: Float(t.4), short: Float(t.5), loose: pleated.contains(e) ? Float(weave.fold) : .infinity, wi: Float(light[t.0]), wj: Float(light[t.1])))
         }
@@ -514,11 +515,37 @@ final class ClothSheet {
         guard cover > 0 else { return }
         let much = cover < 1 ? cover * much : 1
         for i in (3 * sheets[0].columns)..<(3 * skirt) { x[i] += (laid[i] - x[i]) * much; v[i] *= 1 - much }
-        for p in pins {
-            let to = Self.get(laid, p.over) + Self.frame(laid, up[p.over], down[p.over], left[p.over], right[p.over], sign[0]).turning(p.off), i = 3 * p.node
+        pinMantle()
+        for (p, to) in zip(pins, pinned) {
+            let i = 3 * p.node
             (x[i], x[i + 1], x[i + 2]) = (mix(x[i], to.x, much), mix(x[i + 1], to.y, much), mix(x[i + 2], to.z, much))
             for k in i..<(i + 3) { v[k] *= 1 - much }
         }
+    }
+
+    /// Where the end of the mantle lies on the skirt that was laid. A knee stands out between its few joints: there both are lifted, or the robe comes through it.
+    private func pinMantle() {
+        guard let s = sheets.last, !pins.isEmpty else { return }
+        for (q, p) in pins.enumerated() { pinned[q] = Self.get(laid, p.over) + Self.frame(laid, up[p.over], down[p.over], left[p.over], right[p.over], sign[0]).turning(p.off) }
+        for _ in 0..<2 { for a in pins.indices {
+            let isEnd = (a + 1) % s.columns == 0, isLast = a + s.columns >= pins.count
+            if !isEnd { lift(a, a + 1) }
+            if !isLast { lift(a, a + s.columns) }
+            if !isEnd && !isLast { lift(a, a + s.columns + 1); lift(a + 1, a + s.columns) }
+        } }
+    }
+    private func lift(_ a: Int, _ b: Int) {
+        let C = sheets[0].columns, q = (pinned[a] + pinned[b]) * 0.5, from = pins[a].over, r0 = from / C, r1 = pins[b].over / C, c0 = from % C
+        let across = (pins[b].over % C - c0 + C + C / 2) % C - C / 2
+        var best = Double.infinity, k = from
+        for r in max(1, min(r0, r1) - 1)...min(sheets[0].rows, max(r0, r1) + 1) {
+            for c in (min(0, across) - 1)...(max(0, across) + 1) {
+                let j = r * C + (c0 + c + C) % C, l = Self.get(laid, j).distance(to: q)
+                if l < best { (best, k) = (l, j) }
+            }
+        }
+        let n = Self.frame(laid, up[k], down[k], left[k], right[k], sign[0]).turning(.back) * -1, more = 0.012 * scale - (q - Self.get(laid, k)).dot(n)
+        if more > 0 { pinned[a] = pinned[a] + n * more; pinned[b] = pinned[b] + n * more }
     }
 
     /// The robe as it was cut, on legs that go from there to where they are, until it hangs.

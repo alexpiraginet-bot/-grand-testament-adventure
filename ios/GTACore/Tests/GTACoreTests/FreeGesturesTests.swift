@@ -399,17 +399,19 @@ final class FreeGesturesTests: XCTestCase {
     }
 }
 
-/// So many squares of 5 mm of these parts of him, as he is drawn, are seen from the front, from both sides and from above. `above` leaves out what is lower.
-func inSight(_ model: SkinnedModel, _ isPart: [Bool], _ m: [Mat4], only: [Bool]? = nil, above: Float = -.infinity, seated: Double = 1) -> Int {
+/// So many squares of 5 mm of these parts of him, as he is drawn, are seen from the front, from both sides and from above. `above` leaves out what is lower, `without` takes other parts of him away.
+func inSight(_ model: SkinnedModel, _ isPart: [Bool], _ m: [Mat4], only: [Bool]? = nil, above: Float = -.infinity, without: [Bool]? = nil, from: [Int] = [0, 1, 2, 3], seated: Double = 1) -> Int {
     let n = 460, points = model.vertices.map { SkinnedModel.skin($0, m) }
-    let parts = model.vertices.map { v in let w = [v.weights.x, v.weights.y, v.weights.z, v.weights.w]; return isPart[Int(v.joints[w.indices.max { w[$0] < w[$1] }!])] }
+    let first = model.vertices.map { v in let w = [v.weights.x, v.weights.y, v.weights.z, v.weights.w]; return Int(v.joints[w.indices.max { w[$0] < w[$1] }!]) }
+    let parts = first.map { isPart[$0] }, gone = without.map { w in first.map { w[$0] } }
     let views: [(Float3) -> (Float, Float, Float)] = [{ ($0.x + 1.15, $0.y + 0.1, -$0.z) }, { (1.1 - $0.z, $0.y + 0.1, $0.x) }, { (1.1 - $0.z, $0.y + 0.1, -$0.x) }, { ($0.x + 1.15, 1.1 - $0.z, $0.y) }]
     var seen = 0
-    for view in views {
+    for view in from.map({ views[$0] }) {
         var depth = [Float](repeating: -.infinity, count: n * n), isShown = [Bool](repeating: false, count: n * n)
         for f in stride(from: 0, to: model.count(seated: seated), by: 3) {
             let k = (0..<3).map { Int(model.indices[f + $0]) }, c = k.map { view(points[$0]) }, x = c.map { $0.0 * 200 }, y = c.map { $0.1 * 200 }
             let area = (y[1] - y[2]) * (x[0] - x[2]) + (x[2] - x[1]) * (y[0] - y[2])
+            if let gone, k.filter({ gone[$0] }).count >= 2 { continue }
             guard abs(area) > 1e-6, x.min()! > 0, y.min()! > 0, x.max()! < Float(n - 1), y.max()! < Float(n - 1) else { continue }
             let isOne = k.filter { parts[$0] && only?[$0] != false && points[$0].y > above }.count >= 2
             for v in Int(y.min()!)...Int(y.max()! + 1) {
