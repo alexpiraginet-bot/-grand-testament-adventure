@@ -93,7 +93,7 @@ final class FaceRestTests: XCTestCase {
             let loud = Face.murmur(Double(i) / 60)
             face.update(1 / 60, speech: loud); old.update(1 / 60, speech: loud)
             XCTAssertEqual(turned(rig, "face_jaw", bind), turned(plain, "face_jaw", bind), accuracy: 1e-9)
-            for (part, base) in [("face_brow_L", 3.5), ("face_mouth_R", 5.0)] {
+            for (part, base) in [("face_brow_L", Face.Rest.calm.brows), ("face_mouth_R", Face.Rest.calm.corners)] {
                 let now = rig[part]!.position, was = plain[part]!.position
                 XCTAssertEqual((now.y - was.y) * 1000, base, accuracy: 1e-6, "the same way, from the rest on")
                 XCTAssertEqual(now.z, was.z, accuracy: 1e-9)

@@ -4424,3 +4424,17 @@ o que era: lá os pés **ainda não** pousam assim, e isso fica para depois.
 
 **No Mac do GitHub** (rodada 52345553588, da `b0cad3c5`): o app para iPhone compila. A lógica acusou três testes, todos por falta dos modelos privados que não existem lá: dentro de uma
 comparação, o "pulado" conta como falha. Não é defeito do jogo; os três foram corrigidos aqui.
+
+## 28/12/2026, 15h30 · iPhone em Swift: a boca de Jesus deixa de cair (Claude, ramo `claude/ios-salto`)
+
+A sessão do Mac fotografou a `b0cad3c5` de frente e achou o rosto "preocupado ou triste". Era verdade, e aparecia igual nas fotos deste PC: ele foi esculpido com os dois lábios em arco para baixo.
+
+**Tentativa rejeitada:** puxar mais os cantos com as juntas do rosto (de 5 para 11, 12, 15 e 18 mm), com menos inclinação nas sobrancelhas. A boca abre nos cantos numa careta, porque as juntas movem a pele
+do lado dos lábios e o vinco fica onde está.
+
+**O que ficou:** um passo novo na oficina, `boca.py`. Os lábios, o bigode e a pele em volta sobem juntos: nada no meio e 5 mm nos cantos, sumindo em três centímetres. Mudam 353 dos 40 mil pontos;
+texturas, pesos e esqueleto são os mesmos bytes. Com 7 mm já sorri. As juntas dos cantos descansam agora em 3 mm.
+
+**Conferido:** fotos no programa de prévia às 8h, 12h e 17h, de frente, dos dois lados, de perfil e falando, ao lado da de antes. Testes do rosto e do corpo passam. **Não conferido:** iPhone e simulador da Apple.
+
+**Corpos novos (SHA-256):** 4096 `f615cb77…51f8`, perto `b5d0e688…4a2f`, médio `9c4f9318…2ea6`. Privados, fora do Git; ainda não estão no Drive.

@@ -31,6 +31,7 @@ de túnica com cinto, com um material de cor, normal e aspereza. Cerca de 40 min
 | manto | `manta.py` | só para Jesus, depois de `linho.py`: um manto tecido, do ombro esquerdo ao quadril direito (abaixo, "O manto e o cabelo") |
 | mangas | `manga.py` | só para Jesus, depois de `manta.py`: duas mangas largas até o antebraço e a túnica inteira sob os braços (abaixo, "As mangas") |
 | cabelo | `cabelo.py` | só para Jesus, depois de `manga.py`: ondas até os ombros em cartelas transparentes, com shader próprio |
+| boca | `boca.py` | só para Jesus, depois de `cabelo.py`: os dois lábios e o bigode sobem juntos, 5 mm nos cantos e nada no meio; antes a boca caía e ele parecia aflito |
 | rua | `rua.py` | no lugar de montar, com `--rua`: 31 juntas e o formato `.mesh` |
 
 Saem `heroi-4096.glb`, `heroi.glb`, `heroi-medio.glb`, `heroi-longe.glb` e, em `ios/oficina-privada/novo/oficina/`, `NOME-medidas.json` e `NOME-poses.glb`.
@@ -97,7 +98,7 @@ Para experimentar números sem tocar no jogo: `ClothFilm` (teste que só roda co
 
 ## O manto e o cabelo
 
-Sempre nesta ordem, a partir dos arquivos de antes da troca: `linho.py`, `manta.py`, `manga.py`, `cabelo.py`, cada um com `ENTRADA.glb SAIDA.glb perto|medio|longe`.
+Sempre nesta ordem, a partir dos arquivos de antes da troca: `linho.py`, `manta.py`, `manga.py`, `cabelo.py` e, por último, `boca.py ENTRADA.glb SAIDA.glb`. Os quatro primeiros, cada um com `ENTRADA.glb SAIDA.glb perto|medio|longe`.
 Depois `node ios/tools/importar-corpo.mjs --registrar`, senão o aplicativo recusa a malha pela soma de conferência.
 
 **Manto:** a faixa esculpida sai. Entra um pano só, que cobre as costas em poucas pregas fundas e desiguais (`RIDGES`), abre do ombro para baixo e cede em curva até o quadril direito.

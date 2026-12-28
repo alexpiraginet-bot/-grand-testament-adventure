@@ -18,7 +18,7 @@ public final class Face {
         /// As it was sculpted.
         public static let sculpted = Rest()
         /// Jesus: calm, kind and awake.
-        public static let calm = Rest(lids: 7, follow: 1, brows: 3.5, turn: 10, corners: 5)
+        public static let calm = Rest(lids: 7, follow: 1, brows: 3.5, turn: 10, corners: 3)
     }
     private struct Part { let joint: Joint, position: Triple, turn: Rotation3, axis: Triple, ahead: Triple, up: Triple, side: Double }
     private let jaw: Part?, lids: [Part], brows: [Part], corners: [Part], eyes: [Part]
