@@ -83,6 +83,7 @@ struct MissionBanner: View {
 
     private func label(_ text: String) -> some View {
         Text(text.uppercased()).font(.system(.caption, design: .monospaced).weight(.bold)).kerning(1).foregroundStyle(Theme.playGold).outlined()
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private var objective: some View {
@@ -130,7 +131,7 @@ struct OpeningTitle: View {
         VStack(spacing: 10) {
             Text(title.uppercased()).font(.system(.largeTitle).weight(.heavy)).lineLimit(2).minimumScaleFactor(0.6)
             Rectangle().fill(Theme.playGold).frame(width: 48, height: 3)
-            Text(reference.uppercased()).font(.system(.callout, design: .monospaced).weight(.bold)).kerning(1.4).foregroundStyle(Theme.playGold)
+            Text(reference.uppercased().unbroken).font(.system(.callout, design: .monospaced).weight(.bold)).kerning(1.4).foregroundStyle(Theme.playGold)
         }
         .multilineTextAlignment(.center)
         .outlined()
@@ -150,7 +151,7 @@ struct Verse: View {
     var body: some View {
         VStack(spacing: 6) {
             Text("“\(line.texto)”").font(.system(letters).weight(.medium)).minimumScaleFactor(letters == .footnote ? 0.6 : 1)
-            Text("Bíblia Livre · \(line.ref)").font(.system(.caption, design: .monospaced).weight(.bold)).foregroundStyle(Theme.playGold)
+            Text("Bíblia Livre · \(line.ref.unbroken)").font(.system(.caption, design: .monospaced).weight(.bold)).foregroundStyle(Theme.playGold)
                 .fixedSize(horizontal: false, vertical: true).layoutPriority(1)
         }
         .multilineTextAlignment(.center)

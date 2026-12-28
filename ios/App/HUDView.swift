@@ -33,7 +33,7 @@ struct HUDView: View {
                 }
                 if hud.isOpening { OpeningTitle(title: hud.title, reference: hud.reference).padding(.top, 10).transition(.opacity) }
                 if !hud.found.isEmpty { found(hud.found) }
-                if !hud.narrative.isEmpty { Caption(hud.narrative, source: "Narrativa do jogo") }
+                if !hud.narrative.isEmpty { told(hud.narrative, isLarge: false).layoutPriority(0.5) }
                 if !hud.house.isEmpty { household(hud) }
                 if !hud.notice.isEmpty {
                     Text(hud.notice).font(.footnote)
@@ -85,15 +85,21 @@ struct HUDView: View {
                 Verse(line: line, letters: .footnote)
             }
         } else if let said = hud.talk {
-            ViewThatFits(in: .vertical) {
-                if isLarge {
-                    Caption("\(said.speaker): \(said.text)", source: "Narrativa do jogo").dynamicTypeSize(min(wished, .accessibility2))
-                    Caption("\(said.speaker): \(said.text)", source: "Narrativa do jogo").dynamicTypeSize(min(wished, .accessibility1))
-                    Caption("\(said.speaker): \(said.text)", source: "Narrativa do jogo").dynamicTypeSize(.xxxLarge)
-                }
-                Caption("\(said.speaker): \(said.text)", source: "Narrativa do jogo")
-                Caption("\(said.speaker): \(said.text)", source: "Narrativa do jogo", letters: .footnote)
+            told("\(said.speaker): \(said.text)", isLarge: isLarge)
+        }
+    }
+
+    /// Words of the game itself, in the largest letters whose lines are all seen.
+    private func told(_ text: String, isLarge: Bool) -> some View {
+        ViewThatFits(in: .vertical) {
+            if isLarge {
+                Caption(text, source: "Narrativa do jogo").dynamicTypeSize(min(wished, .accessibility2))
+                Caption(text, source: "Narrativa do jogo").dynamicTypeSize(min(wished, .accessibility1))
+                Caption(text, source: "Narrativa do jogo").dynamicTypeSize(.xxxLarge)
             }
+            Caption(text, source: "Narrativa do jogo")
+            Caption(text, source: "Narrativa do jogo", letters: .callout)
+            Caption(text, source: "Narrativa do jogo", letters: .footnote)
         }
     }
 

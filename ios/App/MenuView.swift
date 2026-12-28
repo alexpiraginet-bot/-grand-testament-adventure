@@ -243,7 +243,7 @@ private struct BiblePage: View {
             Text(passage.titulo).font(.headline).foregroundStyle(Theme.ink)
             Text("Jerusalém · \(passage.ref_pt)").font(.caption).foregroundStyle(Theme.muted)
             ForEach([12, 13], id: \.self) { n in if let text = passage.versiculos["Matt.21.\(n)"] { verse(n, text) } }
-            Text("Bíblia Livre · \(passage.ref_pt)").font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
+            Text("Bíblia Livre · \(passage.ref_pt.unbroken)").font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
             if model.isTempleDone { Text("Esta passagem foi vivida até o fim.").font(.callout).foregroundStyle(Theme.secondary) }
             Button("Jogar episódio", action: model.enterTemple).buttonStyle(SecondaryButton())
         }

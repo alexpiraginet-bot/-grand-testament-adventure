@@ -42,4 +42,10 @@ final class PlayerTextTests: XCTestCase {
             }
         }
     }
+
+    /// On the Mac, in large letters, "Bíblia Livre · Marcos" stood on one line and "5:7" on the next.
+    func testAReferenceIsNotBrokenAtTheEndOfALine() {
+        XCTAssertEqual("Marcos 5:7".unbroken, "Marcos\u{00A0}5:7")
+        XCTAssertFalse("MATEUS 21:12–13".unbroken.contains(" "))
+    }
 }

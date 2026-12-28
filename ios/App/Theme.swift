@@ -32,6 +32,8 @@ extension View {
 private extension View {
     /// In the largest letters the words of a button take a second line instead of losing their end.
     func wrapped() -> some View { dynamicTypeSize(...DynamicTypeSize.accessibility2).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 10).padding(.vertical, 6) }
+    /// A button of one word becomes smaller before it is broken inside the word.
+    func inOneLine() -> some View { lineLimit(1).minimumScaleFactor(0.6) }
 }
 
 struct PrimaryButton: ButtonStyle {

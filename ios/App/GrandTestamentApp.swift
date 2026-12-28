@@ -83,7 +83,7 @@ struct RootView: View {
             Text(model.finishedBefore ? "Você já viveu este episódio. A vila, os ofícios e os lugares da região continuam abertos."
                  : "Desça até o lago, em Cafarnaum. O lado esquerdo da tela anda; o direito olha em volta.")
                 .font(.callout).foregroundStyle(Theme.secondary)
-            Button(model.finishedBefore ? "Explorar a região" : model.resumable ? "Continuar" : "Começar", action: model.begin).buttonStyle(PrimaryButton())
+            Button(model.finishedBefore ? "Explorar a região" : model.resumable ? "Continuar" : "Começar", action: model.begin).buttonStyle(PrimaryButton()).inOneLine()
             if model.resumable { Button(model.finishedBefore ? "Jogar de novo" : "Começar do zero", action: model.startOver).buttonStyle(SecondaryButton()) }
             if model.canResumeVisit { Button("Retomar exploração") { model.visit(resume: true) }.buttonStyle(SecondaryButton()).accessibilityIdentifier("retomar-visita") }
             Button(model.canResumeVisit ? "Explorar a partir da praça" : model.hasRegion ? "Explorar a Galileia" : "Explorar Cafarnaum") { model.visit(resume: false) }

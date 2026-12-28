@@ -28,7 +28,7 @@ struct MissionsPage: View {
             Text(m.title).font(.system(.title3, design: .serif).weight(.semibold)).foregroundStyle(.white)
             Text(model.journal.objective).font(.callout).foregroundStyle(Theme.onAction)
             row {
-                Button("Continuar", action: model.closeMenu).buttonStyle(SecondaryButton()).accessibilityIdentifier("continuar-missao")
+                Button("Continuar", action: model.closeMenu).buttonStyle(SecondaryButton()).inOneLine().accessibilityIdentifier("continuar-missao")
                 Button("Deixar para depois", action: model.leaveMission).buttonStyle(SecondaryButton()).accessibilityIdentifier("deixar-missao")
             }
         }
@@ -68,7 +68,7 @@ struct MissionsPage: View {
             }
             Text(m.summary).font(.callout).foregroundStyle(Theme.secondary)
             row {
-                if m.isOpen { Button("Continuar") { model.play(m, resumes: true) }.buttonStyle(PrimaryButton()).accessibilityIdentifier("continuar-\(m.id)") }
+                if m.isOpen { Button("Continuar") { model.play(m, resumes: true) }.buttonStyle(PrimaryButton()).inOneLine().accessibilityIdentifier("continuar-\(m.id)") }
                 let again = m.isLived ? "Viver de novo" : m.isOpen ? "Do começo" : "Jogar"
                 if m.isLived || m.isOpen { Button(again) { model.play(m, resumes: false) }.buttonStyle(SecondaryButton()).accessibilityIdentifier("jogar-\(m.id)") }
                 else { Button(again) { model.play(m, resumes: false) }.buttonStyle(PrimaryButton()).accessibilityIdentifier("jogar-\(m.id)") }

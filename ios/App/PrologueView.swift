@@ -136,7 +136,7 @@ struct PrologueView: View {
                     Text(line.text).font(.system(.title3, design: .serif)).foregroundStyle(.white)
                         .fixedSize(horizontal: false, vertical: true)
                     Rectangle().fill(Theme.playGold).frame(width: 34, height: 1.5).accessibilityHidden(true)
-                    Text("Bíblia Livre · \(line.reference)").font(.footnote.weight(.semibold)).foregroundStyle(Theme.playGold)
+                    Text("Bíblia Livre · \(line.reference.unbroken)").font(.footnote.weight(.semibold)).foregroundStyle(Theme.playGold)
                 }
                 .multilineTextAlignment(.center).outlined().veiled(0.55)
                 .padding(.horizontal, 28)

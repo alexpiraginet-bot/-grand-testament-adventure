@@ -23,3 +23,8 @@ public enum PlayerText {
 
     public static func settled(_ text: String) -> String { changes.reduce(text) { $0.replacingOccurrences(of: $1.from, with: $1.to) } }
 }
+
+public extension String {
+    /// "Marcos 5:7" stays in one piece at the end of a line.
+    var unbroken: String { replacingOccurrences(of: " ", with: "\u{00A0}") }
+}
