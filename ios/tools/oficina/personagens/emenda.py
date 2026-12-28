@@ -18,6 +18,9 @@ NEAR = .10      # metres from the other linen at which the shirt is all by itsel
 SMOOTH = .018   # metres: over how much of it a normal is taken
 QUALITY = 98    # of the pictures, which are stored a second time here
 RIBS = .45      # of the depth of the old linen is left
+LOCKS = .078, .4        # the sculpted locks beside his face: farther out than this, metres from the middle, only so much of the way is left
+CALM = .30, .50         # of the relief of his skin is left on the forehead, and around the eyes and on the cheeks: a low sun made a frown and bruises of it
+IRIS = 2.1, 1.8, 1.45   # his irises, in linear light, times this: they were so dark that they ran together with the pupils
 DYE = (.60, .78, 1.35)    # the red of the mantle, in linear light, times this: old madder instead of fresh brick
 MANTLE = (.665, .836)   # its rows in the picture, and in them the columns of the linen girdle, which keeps its colour
 GIRDLE = (.8995, .9575)
@@ -27,6 +30,7 @@ DEEPER = .005   # metres: how far the turned-in edge of the mantle lies behind i
 STRIPES = [(-.142, -.105), (-.105, -.075)]     # on the right breast: between which x each runs at the breastbone's height, metres
 
 
+def mid_of(uv, F): return uv[F].mean(1)
 def unit(v): return v / (np.linalg.norm(v, axis=-1, keepdims=True) + 1e-12)
 
 
@@ -55,6 +59,9 @@ def main(source, target):
     print(f'{target}: {len(own)} places of the shirt, turned by {turned.mean():.0f} degrees on average, {turned.max():.0f} at most')
     # A corner that only one face has, and that hangs loose under the edge of the neck: it goes there. The far body never had the hole.
     foot = np.array([0, P[:, 1].min(), 0]); raw_place = lay(at['POSITION']); lifted = 0
+    # The tips of the sculpted locks stood out of the new strands, black from behind and like little horns at the temples.
+    high = P[:, 1] - P[:, 1].min(); tips = np.flatnonzero((uv[:, 1] < .3) & (high > 1.58) & (np.abs(P[:, 0]) > LOCKS[0])); P[tips, 0] = np.sign(P[tips, 0]) * (LOCKS[0] + (np.abs(P[tips, 0]) - LOCKS[0]) * LOCKS[1]); raw_place[tips] = P[tips] / scale
+    print(f'  {len(tips)} places of the old locks lie closer')
     # Above the shirt the old linen has a notch, and there one saw into him: the shirt reaches higher behind it.
     for was, now in NOTCH:
         d = np.linalg.norm(P - foot - was, axis=1); here = np.flatnonzero((d < max(.004, d[own].min() + 1e-5)) & np.isin(np.arange(len(P)), own))
@@ -65,7 +72,8 @@ def main(source, target):
         for name in ('POSITION', 'NORMAL', 'JOINTS_0', 'WEIGHTS_0'): part_of = lay(at[name]); part_of[loose.argmin()] = part_of[firm.argmin()]
         P[loose.argmin()] = P[firm.argmin()]; print('  the hole beside his neck is closed')
     hem(P, N, F, uv, mid, lay(at['POSITION']), scale)
-    paint(b, g, start, target, P, uv, F, first, shirt, trunk)
+    balls = np.flatnonzero((W * np.isin(names, ['face_eye_L', 'face_eye_R'])[J]).sum(1)[F].min(1) > .9)
+    paint(b, g, start, target, P, uv, F, first, shirt, trunk, balls)
 
 
 def hem(P, N, F, uv, mid, store, scale, size=700):
@@ -102,7 +110,7 @@ def hem(P, N, F, uv, mid, store, scale, size=700):
     print(f'  edge of the mantle: {int(bad.sum())} triangles showed their backs ({int(before.sum())} dots); {int((moved > .1).sum())} places laid deeper, by {moved.max():.0f} mm at most; now {int(after.sum())} dots')
 
 
-def paint(b, g, start, target, P, uv, F, first, shirt, trunk):
+def paint(b, g, start, target, P, uv, F, first, shirt, trunk, balls):
     pictures = linho.Pictures(); views = g['bufferViews']; slot = [g['images'][g['textures'][k]['source']]['bufferView'] if 'source' in g['textures'][k] else g['images'][g['textures'][k]['extensions']['EXT_texture_webp']['source']]['bufferView']
                                                              for k in (g['materials'][0]['pbrMetallicRoughness']['baseColorTexture']['index'], g['materials'][0]['normalTexture']['index'])]
     raw = lambda i: bytes(b[start + views[i].get('byteOffset', 0):][:views[i]['byteLength']])
@@ -119,6 +127,14 @@ def paint(b, g, start, target, P, uv, F, first, shirt, trunk):
     for axis in (0, 1): soft = (soft + np.roll(soft, 1, axis) + np.roll(soft, -1, axis)) / 3
     keep = 1 - (1 - RIBS) * soft[..., None]; n = normal / 127.5 - 1; n[..., :2] *= keep; n = unit(np.concatenate([n[..., :2], np.sqrt(np.clip(1 - (n[..., :2] ** 2).sum(-1, keepdims=True), 0, 1))], -1)); touched = linen | (soft > 0)
     normal[touched] = (n[touched] + 1) * 127.5
+    # The face without its beard, by where each dot of the picture lies on him: from the hair down to the upper lip, in front.
+    foot = P[:, 1].min(); c = P[F].mean(1); way = np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]]); face = np.flatnonzero((mid_of(uv, F)[:, 1] < .3) & (c[:, 1] > 1.62 + foot) & (c[:, 1] < 1.75 + foot) & (c[:, 2] > .03) & (np.abs(c[:, 0]) < .075) & (way[:, 2] > 0)); left = np.ones((S, S)); skins = 0
+
+    def smooth(k, r, c, w):
+        nonlocal skins
+        q = w @ P[F[face[k]]]; y = q[:, 1] - foot; v = colour[r, c]; bare = linho.ease(v.max(1), 85, 120); high = linho.ease(y, 1.682, 1.692); side = 1 - linho.ease(np.abs(q[:, 0]), .055, .070)
+        less = (CALM[1] + (CALM[0] - CALM[1]) * high); left[r, c] = np.minimum(left[r, c], 1 - (1 - less) * bare * side * linho.ease(y, 1.632, 1.645)); skins += len(r)
+    linho.raster(*at(face), S, S, smooth); n = normal / 127.5 - 1; n[..., :2] *= left[..., None]; n = unit(np.concatenate([n[..., :2], np.sqrt(np.clip(1 - (n[..., :2] ** 2).sum(-1, keepdims=True), 0, 1))], -1)); some = left < 1; normal[some] = (n[some] + 1) * 127.5; print(f'  skin of the face: {int(some.sum())} dots smoother')
     # Where each stripe runs, how wide it is and its colour, every centimetre above and below the gap. Between them it runs straight.
     runs = []; bins = np.linspace(-2, 2, 33)
     for lo, hi in STRIPES:
@@ -148,6 +164,14 @@ def paint(b, g, start, target, P, uv, F, first, shirt, trunk):
     # The mantle: against the linen in the same sun it was a quarter brighter than in the film that Alex gave as the measure, and had half its blue.
     rows = slice(int(np.ceil(MANTLE[0] * S)), int(MANTLE[1] * S)); lit = lambda c: np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4); eye = lambda c: np.where(c <= .0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - .055)
     for some in (slice(0, int(GIRDLE[0] * S)), slice(int(np.ceil(GIRDLE[1] * S)), S)): colour[rows, some] = 255 * eye(np.clip(lit(np.clip(colour[rows, some], 0, 255) / 255) * DYE, 0, 1))
+    seen = np.zeros((S, S), bool); irises = 0
+
+    def eyes(k, r, c, w):
+        nonlocal irises
+        new = ~seen[r, c]; r, c = r[new], c[new]; seen[r, c] = True; v = colour[r, c]; m = v.max(1); much = (linho.ease(m, 34, 60) * (1 - linho.ease(m, 135, 165)))[:, None]
+        colour[r, c] = v * (1 - much) + much * 255 * eye(np.clip(lit(v / 255) * IRIS, 0, .30)); irises += int((much > .5).sum())
+    if len(balls): linho.raster(*at(balls), S, S, eyes)
+    print(f'  irises: {irises} dots lighter on {len(balls)} faces')
     before = [len(raw(i)) // 1024 for i in slot]
     new = {slot[0]: pictures.webp(np.clip(np.round(colour), 0, 255).astype(np.uint8), QUALITY), slot[1]: pictures.webp(np.clip(np.round(normal), 0, 255).astype(np.uint8), QUALITY)}
     # The pictures have another length now: the rest of the file is laid out again behind them, in the same order.

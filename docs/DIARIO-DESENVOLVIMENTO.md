@@ -4553,3 +4553,23 @@ Horas e tokens: **sem medição**.
 **Corpos novos (SHA-256):** 4096 `3fc84a7a…28c6`, perto `550ad1d6…201b`, médio `cd9f927e…16fe`. Privados, fora do Git.
 
 Horas e tokens: **sem medição**.
+
+## 28/12/2026, 18h15 · O rosto dele descansa: a testa franzida era relevo pintado, e a íris sumia na pupila
+
+**O que se via.** A sessão do Mac fotografou a `1a1659a7` no simulador e apontou três coisas: de frente os olhos pareciam vesgos, a testa seguia franzida e havia pontinhos pretos na beira do cabelo, à direita de quem olha de costas.
+
+**O que era**
+
+- **Testa:** a cor do rosto, vista sem luz nenhuma, está limpa. As rugas vinham só da figura de relevo, que o sol baixo exagera. O relevo da pele ficou em 30% na testa e em 50% em volta dos olhos e nas maçãs, com passagem suave; barba, sobrancelhas, nariz e boca ficaram como eram.
+- **Olhos:** os globos apontam certo para a frente. A íris era tão escura que se juntava à pupila, e de longe cada olho virava um borrão sem direção. Clareada em luz linear por 2,1 · 1,8 · 1,45, ela é castanha e a pupila aparece.
+- **Pontinhos pretos:** eram as pontas do cabelo antigo, da escultura, que furavam as mechas novas. De frente pareciam chifrinhos nas têmporas. Além de 7,8 cm do meio do rosto, só 40% do caminho ficou (611 pontos no corpo de perto, 182 no médio).
+
+**Tentativa rejeitada.** Uma pinta clara no pescoço parecia defeito da pele, e uma etapa a cobria com o tom em volta. O lugar estava errado e ela manchou o linho. Fotografada em outros dois instantes, a pinta andou e sumiu: é um grão de poeira ao sol, que o jogo desenha perto da câmera. A etapa saiu do código.
+
+**Conferido:** de perto, de frente, de meio perfil, de costas, às 17h36, à noite e de corpo inteiro, no programa de prévia. Bateria inteira com os três corpos: 167 classes, 935 testes aprovados, nenhum reprovado.
+**Não conferido:** iPhone e simulador da Apple.
+**Continua:** algumas mechas finas da beira ainda terminam em degraus de perto, e o contorno em bico onde o linho antigo encontra a camisa nova.
+
+**Corpos novos (SHA-256):** 4096 `aeb3060b…d0ec`, perto `3117c1f0…0dd3`, médio `b86882c8…25ee`. Privados, fora do Git; substituem os da entrada anterior, que não chegaram a ser publicados.
+
+Horas e tokens: **sem medição**.
