@@ -93,7 +93,8 @@ static float noise(float2 p);
 /// The next of the points that fill a disc evenly from its middle: a turn by the golden angle.
 static float2 turned(float2 way) { return float2(-0.7373688f * way.x - 0.6754903f * way.y, 0.6754903f * way.x - 0.7373688f * way.y); }
 
-/// The shade in the near map. Its edge widens with the way from what casts it: sharp at the feet and at the foot of a wall, soft under palms and awnings.
+/// The shade in the near map. Its edge widens with the way from what casts it: sharp at the feet and at the foot of a wall, soft under palms and awnings,
+/// and never so wide that a leaflet, a rope or a strip of sun loses its shape: as wide as the sun makes it.
 /// Four neighbours look at four quarters of the same discs, and `evened` brings them together.
 static float nearLight(float3 world, float3 normal, float2 pixel, constant Frame &f, depth2d_array<float> map) {
     const float side = 48, reach = 299;
@@ -115,9 +116,7 @@ static float nearLight(float3 world, float3 normal, float2 pixel, constant Frame
         float over = (p.z - map.sample(casterSampler, uv + o / side, 0, level(0))) * reach + dot(lean, o) - 0.03f - 0.1f * f.edge.w * steep;
         if (over > 0) { found += 1; far += over; }
     }
-    // A pole or a rope fills little of the disc. A wide edge would wash its shadow off the ground.
-    float thin = mix(0.3f, 1.0f, smoothstep(0.08f, 0.42f, found / float(looks)));
-    float wide = clamp(found > 0 ? far / found * f.edge.z * thin : 0.0f, texel * 1.3f, f.edge.w), sum = 0;
+    float wide = clamp(found > 0 ? far / found * f.edge.z : 0.0f, texel * 1.3f, f.edge.w), sum = 0;
     float z = p.z - (0.02f + 0.06f * wide * (1 + steep)) / reach;
     way = first;
     for (int i = 0; i < samples; i++, way = turned(way)) {

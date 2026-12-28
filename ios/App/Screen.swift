@@ -31,9 +31,12 @@ struct FrameUniforms {
     /// So much more a metre of the air of a room throws, whatever the hour: against its dark walls a shaft shows at noon too.
     static let roomDust: Float = 4
 
-    /// The edge of a shadow widens by this much for each metre from what casts it, many times more than under the real sun, and never beyond this many metres
-    /// from its middle: it has to be seen on a phone.
-    static func edge(_ s: QualitySettings) -> Float4 { Float4(Float(s.edgeLooks), Float(s.edgeSamples), 0.02, 0.25) }
+    /// The sun is half a degree wide. So the edge of a shadow is 0.93 cm wide for each metre from what casts it, half of that to each side of its middle.
+    /// Four times as much made blots of the leaves of a palm and of an olive tree, and wiped out a rope and the strips of sun in a room.
+    static let sunHalf: Float = 0.0047
+    /// The widest edge to each side of its middle in metres, and how far around a place what casts its shadow is looked for.
+    static let widestEdge: Float = 0.12
+    static func edge(_ s: QualitySettings) -> Float4 { Float4(Float(s.edgeLooks), Float(s.edgeSamples), sunHalf, widestEdge) }
 
     /// Camera, sun and time. `detail` stretches the distances at which the scenery changes.
     init(_ c: CameraPose, aspect: Float, hero at: Point3, toSun: Float3, shadowMap: Int, time: Double, detail: Double) {
