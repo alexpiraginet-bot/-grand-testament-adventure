@@ -1,19 +1,16 @@
 """manga.py ENTRADA.glb SAIDA.glb perto|medio|longe
 Wide sleeves for the finished hero, after `manta.py` and before `cabelo.py`. The figure he was sculpted with is one skin over everything: its
-narrow sleeves are torn from the body in both armpits. Here each sleeve is a woven tube, wide to the middle of the forearm and open there.
-On the right the tunic of the sculpture is good cloth up to the shoulder seam: all of it stays, neckline and both stripes, up to one smooth line around the
-arm (`cava.py`), and the sleeve is sewn to the very corners of that line and is painted from the same linen. On the left, where the old mantle lay and a tunic
-never was made, it begins under the mantle and goes with it. A woven flank hangs behind the torn end of the old tunic under the mantle, so that a raised arm
-shows no hole, and his forearm, which was hollow, gets a skin up to the elbow. Rings of joints (`cloth_sleeve_L_CC_R`, SleeveCloth.swift) hang the cloth from the
-arm. Run it with the Python of Blender."""
+narrow sleeves are torn from the body in both armpits, on the left because the old mantle lay there and a tunic never was made. Here each sleeve is a
+woven tube, wide to the middle of the forearm and open there. It begins inside the shoulder and goes over it a hand under its top, so that a raised arm
+opens nothing. Ribs and flank under the arms get a whole shirt that goes with the ribs and not with the arm, and his forearm, which was hollow, a
+skin up to the elbow. Rings of joints (`cloth_sleeve_L_CC_R`, SleeveCloth.swift) hang the cloth from the arm. Run it with the Python of Blender."""
 import argparse, os, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import cava, figura, linho, manta
+import figura, linho, manta
 from linho import ease, noise, raster
 from manta import Pieces, cap, closest, four, place, strip
 
-CRINKLE = .42                                         # of the crinkle of his sculpted linen in the rest of the sleeve, under the threads: all of it looks like plaster
 STRIP = 448 / 4096                                    # of the maps: the sleeve, the shirt under it, the forearm
 SLEEVE, SHIRT, SKIN = (0, 2304), (2320, 3568), (3584, 4096)
 SIZE = dict(perto=(40, 26), medio=(24, 15), longe=(12, 8))          # faces around, faces along
@@ -56,24 +53,19 @@ def folds(a, s):
 
 # ---- maps
 
-def painted(linen, skin, his):
-    """Colour, normal and roughness of the strip. The linen is his own: `his` is what he was sculpted with (cava.py), which goes on into the sleeve at the armhole."""
-    tall = int(round(STRIP * 4096)); out = [np.zeros((tall, 4096, 3), np.uint8) for _ in range(3)]; long = END + .03
-    def cloth(at, detail, mean, stand, mm, more=0.):
-        high, full = stand; valley = ease(-(high / np.maximum(full, .002)), -.12, .30); w = at[1] - at[0]; c = (mean[..., :3] + detail[..., :3]) * (1 - .05 * valley)[..., None] ** np.array([.85, 1., 1.2]); g = detail[..., 3:5]
-        c = c * (1 - .30 * more)[..., None] if np.ndim(more) else c; dip = np.gradient(-.0009 * more, axis=0) / (1e-3 * mm[1]) if np.ndim(more) else 0; n = np.stack([g[..., 0], g[..., 1] + dip, np.ones(g.shape[:2])], -1); n /= np.linalg.norm(n, axis=-1, keepdims=True)
-        orm = np.stack([255 * (1 - .20 * valley), np.clip(mean[..., 3] + detail[..., 5], 0, 255), 0 * valley], -1)
-        for o, v in zip(out, (c, n * 127.5 + 127.5, orm)): o[:, at[0]:at[1]] = np.clip(v, 0, 255).round().astype(np.uint8)
-    def threads(seed, w, mm, plain):
-        """Warp and weft as in the skirt (linho.py), in his own colour: colour, slopes and roughness of a strip."""
-        rng = np.random.default_rng(seed); g = lambda a, b: noise(rng, tall, w, max(1.2, a / mm[1]), max(1.2, b / mm[0])); high = .55 * (g(46, 1.3) + .7 * g(150, 2.4)) + .5 * (g(1.6, 40) + .6 * g(2.6, 130)) + 1.1 * (np.maximum(0, g(28, 2.2) - 1.7) + np.maximum(0, g(2.4, 26) - 1.7))
-        lie = high * .070e-3 + g(30, 26) * .22e-3; return np.concatenate([plain[None, None, :3] * (.026 * high)[..., None], np.stack([-np.gradient(lie, axis=1) / (1e-3 * mm[0]), np.gradient(lie, axis=0) / (1e-3 * mm[1]), 5 * high], -1)], -1)
-    w = SLEEVE[1] - SLEEVE[0]; a, s = np.meshgrid(((np.arange(w) + .5) / w * 2 - 1) * np.pi, (np.arange(tall) + .5) / tall * long - .03); mm = 500 / w, long * 1000 / tall; detail, low, k = his.on(w, tall); plain = np.array([*linen, his.rough]); old = low[..., [0, 1, 2, 5]]
-    # Near the armhole also the broad shades of the old cloth and its broad slopes; the seam itself is a fine line where the thread draws the cloth in.
-    begin = his.begin(a[0]); seam = np.exp(-((s - begin - .0022) / .0011) ** 2); detail = detail * (k + CRINKLE * (1 - k)) + threads(71, w, mm, plain) * (1 - k); detail[..., 3:5] += low[..., 3:5] * k; cloth(SLEEVE, detail, plain * (1 - k) + old * k, folds(a, s), mm, seam)
+def painted(linen, skin):
+    """Colour, normal and roughness of the strip."""
+    tall = int(round(STRIP * 4096)); out = [np.zeros((tall, 4096, 3), np.uint8) for _ in range(3)]
+    def cloth(at, seed, mm, stand):
+        w = at[1] - at[0]; rng = np.random.default_rng(seed); g = lambda a, b: noise(rng, tall, w, max(1.2, a / mm[1]), max(1.2, b / mm[0])); warp, weft = g(60, 1.3) + .6 * g(150, 2.4), g(1.6, 46) + .6 * g(2.6, 130); slub = np.maximum(0, g(28, 2.2) - 1.7) + np.maximum(0, g(2.4, 26) - 1.7); thread = .55 * warp + .5 * weft + 1.1 * slub
+        crush = g(30, 26) + .8 * g(18, 60) + .7 * g(70, 22); age = .6 * g(150, 170) + .4 * g(60, 50); high, full = stand; valley = ease(-(high / np.maximum(full, .002)), -.12, .30)
+        c = np.array(linen)[None, None] * (1 + .030 * thread + .012 * age - .008 * crush)[..., None]; c = c * (1 - .10 * valley)[..., None] ** np.array([.85, 1., 1.2]); lie = thread * .085e-3 + crush * .60e-3; gx = np.gradient(lie, axis=1) / (1e-3 * mm[0]); gy = np.gradient(lie, axis=0) / (1e-3 * mm[1]); n = np.stack([-gx, gy, np.ones_like(gx)], -1); n /= np.linalg.norm(n, axis=-1, keepdims=True)
+        orm = np.stack([255 * (1 - .30 * valley), np.clip(214 + 5 * thread + 4 * age, 0, 255), 0 * valley], -1)
+        for o, v in zip(out, (c, n * 127.5 + 127.5, orm)): o[:, at[0]:at[1]] = np.clip(v, 0, 255).astype(np.uint8)
+    w = SLEEVE[1] - SLEEVE[0]; a, s = np.meshgrid(((np.arange(w) + .5) / w * 2 - 1) * np.pi, (np.arange(tall) + .5) / tall * (END + .03) - .03); cloth(SLEEVE, 71, (500 / w, (END + .03) * 1000 / tall), folds(a, s))
     # The seam of the cuff: turned in by a finger and held with threads.
-    i = int(tall * .955); out[0][i:i + 3, :w] = (out[0][i:i + 3, :w] * .90).astype(np.uint8)
-    w = SHIRT[1] - SHIRT[0]; mm = 420 / w, 400 / tall; cloth(SHIRT, threads(73, w, mm, plain), np.broadcast_to(plain, (tall, w, 4)), (np.zeros((tall, w)), .006), mm)
+    k = int(tall * .955); out[0][k:k + 3, :w] = (out[0][k:k + 3, :w] * .90).astype(np.uint8)
+    w = SHIRT[1] - SHIRT[0]; x, y = np.meshgrid(np.linspace(0, 1, w), np.linspace(0, 1, tall)); f = .5 + .5 * np.sin(2 * np.pi * (7 * x + .35 * np.sin(5 * y + 3 * x))) * np.sin(3 * x + 2 * y + 1); cloth(SHIRT, 73, (420 / w, 400 / tall), ((f - .45) * .006, np.full_like(f, .006)))
     w = SKIN[1] - SKIN[0]; rng = np.random.default_rng(75); n = noise(rng, tall, w, 3, 3) * .5 + noise(rng, tall, w, 40, 30); y = (np.arange(tall) + .5)[:, None] / tall
     c = np.array(skin)[None, None] * (1 + .022 * n)[..., None]; m = np.stack([0 * n, 0 * n, 0 * n + 1], -1)
     for o, v in zip(out, (c, m * 127.5 + 127.5, np.stack([np.broadcast_to(255 * (.45 + .55 * y), n.shape), np.full_like(n, 150), 0 * n], -1))): o[:, SKIN[0]:SKIN[1]] = np.clip(v, 0, 255).astype(np.uint8)
@@ -88,16 +80,19 @@ def on(at, x, y, S):
 # ---- the figure
 
 def sew(source, target, level, pictures, end='webp'):
-    fig = figura.Figure(source); names = np.array([fig.name(j) for j in fig.skin]); rest = fig.rest(); P, N = fig.posed(rest); maps = [pictures.read(*fig.picture(k)) for k in ('colour', 'normal', 'orm')]; S = maps[0].shape[0]; arms = [Arm(fig, 'Left'), Arm(fig, 'Right')]; line = 1 - linho.STRIP - manta.STRIP
-    # The right sleeve goes along one line around the arm, before anything else is asked of the faces. All that lies above it is good cloth and stays.
-    of = np.array([any(n.startswith(x) for x in ('Head', 'Neck', 'hair_', 'face_')) for n in names]); use = (fig.UV[fig.F][:, :, 1].min(1) <= line - 1e-6) & (P[fig.F][:, :, 0].mean(1) < -.06) & ((of[fig.J] * fig.W).sum(1)[fig.F].max(1) < .3)
-    maps = cava.lit(maps, fig, arms[1], P, use); his = cava.Linen(fig, arms[1], P, N, use, maps, -.03, END + .03); edge_ = cava.opened(fig, arms[1], P, use); P, N = fig.posed(rest); F, UV = fig.F, fig.UV
+    fig = figura.Figure(source); names = np.array([fig.name(j) for j in fig.skin]); rest = fig.rest(); P, N = fig.posed(rest); F, UV = fig.F, fig.UV; maps = [pictures.read(*fig.picture(k)) for k in ('colour', 'normal', 'orm')]; S = maps[0].shape[0]
     stand = fig.standing('walk'); PS, NS = fig.posed(stand); hips = fig.find('Hips'); lift = fig.world(rest)[hips][1, 3] - fig.world(stand)[hips][1, 3]; PS[:, 1] += lift
     def share(*a): m = np.array([any(n.startswith(x) for x in a) for n in names]); return (m[fig.J] * fig.W).sum(1)
     upper = share('LeftArm', 'RightArm'); limb = share('LeftForeArm', 'RightForeArm', 'cloth_sleeve'); hand = share('LeftHand', 'RightHand'); head = share('Head', 'Neck', 'hair_', 'face_'); hangs = share('cloth_mantle'); C = P[F].mean(1)
     mid = UV[F].mean(1) % 1; look = np.mean([maps[0][(q[:, 1] * S).astype(int) % S, (q[:, 0] * S).astype(int) % S].astype(float) for q in [mid] + [mid * .6 + (UV[F[:, k]] % 1) * .4 for k in range(3)]], 0)
-    great = (UV[F][:, :, 1].min(1) > line - 1e-6) & (UV[F][:, :, 1].max(1) < 1 - linho.STRIP + 1e-6); woven = UV[F][:, :, 1].min(1) > line - 1e-6; wool = great & (UV[F][:, :, 0].max(1) < manta.GREAT[1] / 4096)
-    around, along = SIZE[level]
+    line = 1 - linho.STRIP - manta.STRIP; great = (UV[F][:, :, 1].min(1) > line - 1e-6) & (UV[F][:, :, 1].max(1) < 1 - linho.STRIP + 1e-6); woven = UV[F][:, :, 1].min(1) > line - 1e-6; wool = great & (UV[F][:, :, 0].max(1) < manta.GREAT[1] / 4096)
+    arms = [Arm(fig, 'Left'), Arm(fig, 'Right')]; around, along = SIZE[level]
+
+    # How far the old shoulder stands from the arm on the right, by angle and way along it: there the new sleeve is sewn on it.
+    arm = arms[1]; near = ~woven & (C[:, 0] < -.09) & (C[:, 1] > 1.25) & (head[F].max(1) < .3); G = F[near]; t = (P[G] - arm.S) @ arm.a; q = P[G] - arm.S - t[..., None] * arm.a; _, _, e, f, _, _ = arm.ring(np.array(.06)); ang = np.arctan2(q @ f, q @ e); ang = np.where(ang - ang[:, :1] > np.pi, ang - 2 * np.pi, np.where(ang - ang[:, :1] < -np.pi, ang + 2 * np.pi, ang)); far = np.linalg.norm(q, axis=-1); old_ = np.zeros((60, 180))
+    x, y = (ang + np.pi) / (2 * np.pi) * 180, (t + .05) / .20 * 60; raster(np.concatenate([x, x + 180, x - 180]), np.concatenate([y] * 3), 180, 60, lambda i, rr, c, w: np.maximum.at(old_, (rr, c % 180), np.minimum(w @ far[i % len(G)], .10)))
+    for _ in range(3): old_ = np.max([old_] + [np.roll(old_, k, 1) for k in (1, -1)] + [np.pad(old_, ((1, 0), (0, 0)))[:-1], np.pad(old_, ((0, 1), (0, 0)))[1:]], 0)
+    def shoulder_at(a, s): return old_[np.clip(((s + .05) / .20 * 60).astype(int), 0, 59), ((a + np.pi) / (2 * np.pi) * 180).astype(int) % 180]
 
     # The old sleeves go, down to the skin of the wrist.
     skin = (look[:, 0] > 1.25 * look[:, 2]) & (look[:, 0] > 1.17 * look[:, 1]); gone = np.zeros(len(F), bool); reach = np.zeros(len(F)); off = np.zeros(len(F))
@@ -106,14 +101,13 @@ def sew(source, target, level, pictures, end='webp'):
         own = C[:, 0] * arm.s > .06; d = C - arm.S; u = d @ arm.a; v = (C - arm.E) @ arm.b; s = np.where(v > 0, arm.L + v, np.minimum(u, arm.L)); r = np.where(v > 0, np.linalg.norm(C - arm.E - np.outer(v, arm.b), axis=1), np.linalg.norm(d - np.outer(u, arm.a), axis=1)); reach = np.where(own, s, reach); off = np.where(own, r, off)
         far = own & ~woven & (np.maximum(np.maximum(upper, limb), hand)[F].max(1) > .1)
         gone |= far & (s > arm.L) & (v < .30) & ~(skin & (r < .046) & (((P[F] - arm.E) @ arm.b).min(1) > .226)) & ((v < .235) | ~skin)
-        if side == 'Left': gone |= far & (s <= arm.L) & (s > .052)
+        gone |= far & (s <= arm.L) & (s > .052)
     left = (C[:, 0] > .085) & (C[:, 1] > 1.09) & (C[:, 1] < 1.56) & ~woven & (hand[F].max(1) < .3) & (limb[F].max(1) < .3) & (head[F].max(1) < .5); gone |= left
-    # And what is left of them loose. A light body has whole pieces of a dozen faces, but one or two alone on the right are bits of the old sleeve: they stood out at the hip when he raised the arm.
-    side_ = np.abs(C[:, 0]) > .06 if level == 'perto' else C[:, 0] < -.06
-    gone |= linho.scraps(P, F, ~gone & ~woven, 30 if level == 'perto' else 4) & ~woven & side_ & (C[:, 1] > 1.09) & (C[:, 1] < 1.56) & (hand[F].max(1) < .3)
+    right = (C[:, 0] < -.06) & ~woven & (C[:, 1] < 1.42) & (C[:, 1] > 1.10) & (upper[F].max(1) > .05); gone |= right
+    if level == 'perto': gone |= linho.scraps(P, F, ~gone & ~woven, 30) & ~woven & (np.abs(C[:, 0]) > .06) & (C[:, 1] > 1.09) & (C[:, 1] < 1.56) & (hand[F].max(1) < .3)
     print('  velhas mangas fora', int(gone.sum()), 'faces')
 
-    trunk = ~woven & ~gone & (head[F].max(1) < .3) & (hand[F].max(1) < .1) & (C[:, 1] > 1.0) & (C[:, 1] < 1.56); linen = np.median(look[trunk & (look[:, 0] < 1.3 * look[:, 1]) & (C[:, 1] > 1.36) & (C[:, 0] < -.05)], 0); flesh = np.median(look[skin & (hand[F].max(1) > .3) & (reach > arms[0].L + .235) & (reach < arms[0].L + .27)], 0); his.rough = np.median(maps[2][(q := mid[trunk & (C[:, 1] > 1.36) & (C[:, 0] < -.05)])[:, 1].__mul__(S).astype(int) % S, (q[:, 0] * S).astype(int) % S, 1]); print('  linho', linen.round(), his.rough, 'pele', flesh.round())
+    trunk = ~woven & ~gone & (head[F].max(1) < .3) & (hand[F].max(1) < .1) & (C[:, 1] > 1.0) & (C[:, 1] < 1.56); linen = np.median(look[trunk & (look[:, 0] < 1.3 * look[:, 1]) & (C[:, 1] > 1.36) & (C[:, 0] < -.05)], 0); flesh = np.median(look[skin & (hand[F].max(1) > .3) & (reach > arms[0].L + .235) & (reach < arms[0].L + .27)], 0); print('  linho', linen.round(), 'pele', flesh.round())
 
     # Joints: rings around the arm, each place a child of the bone that it hangs from.
     body, slots = linho.without(fig, {n for n in (fig.nodes[j]['name'] for j in fig.skin) if n.startswith('cloth_sleeve')}); world = body.world(body.rest()); extra = []; grids = []
@@ -127,10 +121,9 @@ def sew(source, target, level, pictures, end='webp'):
     M = len(body.skin); every = M + len(extra); R_ = len(ROWS)
     old = np.zeros((len(P), M)); keptJ = slots[fig.J]
     for k in range(4): j = np.where(keptJ[:, k] < 0, body.slot('Spine2'), keptJ[:, k]); np.add.at(old, (np.arange(len(P)), j), fig.W[:, k])
-    lies = np.unique(F[wool & (hangs[F].max(1) < .02)]); hem = cava.rim(F, edge_, P, arms[1]); old, loose_ = cava.held(arms[1], P, PS, F[trunk], hem, old, body.slot, (PS[lies], old[lies])); J_, W_ = four(old[loose_]); keptJ, fig.W = keptJ.copy(), fig.W.copy(); keptJ[loose_], fig.W[loose_] = J_, W_; old[loose_] = 0; np.add.at(old, (np.repeat(loose_, 4), J_.reshape(-1)), W_.reshape(-1)); print('  peito com o peito', len(loose_), 'cantos')
 
     # What of the mantle lies on him and does not hang: under it the tunic does as the mantle does.
-    th, h, r = cap(PS); H = manta.Hull.__new__(manta.Hull); least = np.full((H.H, H.W), 9.); G = F[wool]; t = th[G]; t = np.where(t - t[:, :1] > np.pi, t - 2 * np.pi, np.where(t - t[:, :1] < -np.pi, t + 2 * np.pi, t)); x = (t + np.pi) / (2 * np.pi) * H.W; y = (H.hi - h[G]) / (H.hi - H.lo) * H.H
+    lies = np.unique(F[wool & (hangs[F].max(1) < .02)]); th, h, r = cap(PS); H = manta.Hull.__new__(manta.Hull); least = np.full((H.H, H.W), 9.); G = F[wool]; t = th[G]; t = np.where(t - t[:, :1] > np.pi, t - 2 * np.pi, np.where(t - t[:, :1] < -np.pi, t + 2 * np.pi, t)); x = (t + np.pi) / (2 * np.pi) * H.W; y = (H.hi - h[G]) / (H.hi - H.lo) * H.H
     raster(np.concatenate([x, x + H.W, x - H.W]), np.concatenate([y] * 3), H.W, H.H, lambda i, rr, c, w: np.minimum.at(least, (rr, c % H.W), w @ r[G[i % len(G)]])); cover = least < 9
     for _ in range(2): least = np.min([least] + [np.roll(least, a, b) for a, b in ((1, 0), (-1, 0), (1, 1), (-1, 1))], 0)
     def cell(X): t, y, r = cap(X); return np.clip(((H.hi - y) / (H.hi - H.lo) * H.H).astype(int), 0, H.H - 1), ((t + np.pi) / (2 * np.pi) * H.W).astype(int) % H.W, r
@@ -140,6 +133,7 @@ def sew(source, target, level, pictures, end='webp'):
     def under(X, W, room, reach=.05):
         """Cloth under the mantle: below it by so much, and moved by what moves the mantle there."""
         i, j, rr = cell(X); c, w = closest(X, PS[lies], 8, .02); gap = np.linalg.norm(X - (PS[lies][c] * w[..., None]).sum(1), axis=1); room = room + coarse; k = ease(depth[i, j], 1, 10) * (1 - ease(gap, reach, 2 * reach)); hit = cover[i, j] & (rr > least[i, j] - room) & (rr < least[i, j] + .06); t, y, _ = cap(X); Y = X.copy(); Y[hit] = place(t[hit], y[hit], (least[i, j] - room)[hit]); return Y, W * (1 - k[:, None]) + (old[lies][c] * w[..., None]).sum(1) @ np.eye(M, W.shape[1]) * k[:, None], k
+    shoulder = np.unique(F[trunk & (P[F][:, :, 1].min(1) > 1.12)])
 
     pieces = Pieces(); full = figura.grown(body, extra); bonesR = full.bones(full.rest()); bonesS = full.bones({**{i: (q['t'], q['r'], q['s']) for i, q in enumerate(full.nodes)}, **body.standing('walk')}); turn = np.einsum('kij,kjl->kil', bonesS, np.linalg.inv(bonesR))
     def standing(X, W): j, w = four(W); m = np.einsum('vk,vkij->vij', w, turn[j]); return np.einsum('vij,vj->vi', m[:, :3, :3], X) + m[:, :3, 3] + [0, lift, 0], m
@@ -147,16 +141,12 @@ def sew(source, target, level, pictures, end='webp'):
 
     s = np.concatenate([np.linspace(-.03, .10, along // 4 + 1)[:-1], np.linspace(.10, END, along - along // 4 + 1)]); aa = np.linspace(-np.pi, np.pi, around + 1); A, Q0 = np.meshgrid(aa, s, indexing='ij')
     for n, (arm, side) in enumerate(zip(arms, ('Left', 'Right'))):
-        if n == 0:
-            Q = Q0
-            def tube(a, q): return arm.at(a, q, folds(a, q)[0])
-        else:
-            # Sewn to the armhole: it starts at the corners of that line and has become the round sleeve a hand farther down.
-            ha, hs, hr = cava.tube(arm, P[hem]); i = np.argsort(ha); hem, ha, hs, hr = hem[i], ha[i], hs[i], hr[i]
-            if np.pi - ha[-1] < np.pi + ha[0]: hem, ha, hs, hr = [np.concatenate([v[-1:], v]) for v in (hem, ha, hs, hr)]
-            else: hem, ha, hs, hr = [np.concatenate([v, v[:1]]) for v in (hem, ha, hs, hr)]
-            ha[0], ha[-1] = -np.pi, np.pi; first_ = lambda a, v: np.interp(a, ha, v); hR = np.interp(hs, WIDE[:, 0], WIDE[:, 1]); Q = first_(A, hs) + .012 + (END - .012 - first_(A, hs)) * (Q0 - Q0.min()) / np.ptp(Q0); print('  cava', len(hem) - 1, 'cantos, da manga', hs.min().round(3), 'a', hs.max().round(3), 'raio', hr.min().round(3), hr.max().round(3))
-            def tube(a, q): b = q - first_(a, hs); return arm.at(a, q, folds(a, q)[0] * ease(b, .0, .07) + first_(a, hr - hR) * (1 - ease(b, .0, .09)) + .0022 * ease(b, .0, .012) * (1 - ease(b, .012, .05)))
+        begin = np.where(n == 1, .030 - .060 * ease(np.degrees(np.abs(A)), 80, 130), -.03); Q = np.where(Q0 < .10, .10 - (.10 - Q0) * (.10 - begin) / .13, Q0)
+        def tube(a, q):
+            X = arm.at(a, q, folds(a, q)[0])
+            if n == 0: return X
+            # Over the shoulder it lies on the old cloth, and its edge is sewn into it.
+            p = arm.axis(q)[0]; d = X - p; r = np.linalg.norm(d, axis=-1); on_ = (1 - ease(np.degrees(np.abs(a)), 95, 130)) * (1 - ease(q, .10, .145)); return p + d * (1 + on_ * (np.maximum(0, shoulder_at(a, q) + .0035 - r) - .008 * (1 - ease(q, .030, .040))) / r)[..., None]
         X = tube(A, Q); d = .004; T = tube((A + d + np.pi) % (2 * np.pi) - np.pi, Q) - tube((A - d + np.pi) % (2 * np.pi) - np.pi, Q); B = tube(A, Q + d) - tube(A, Q - d); normal = figura.unit(np.cross(T, B)); out = X - arm.axis(Q)[0]; normal = normal * np.sign((normal * out).sum(-1).mean())
         X[-1] = X[0]; normal[-1] = normal[0]                                        # one seam, to the last bit
         first = M + n * COLUMNS * R_
@@ -165,18 +155,11 @@ def sew(source, target, level, pictures, end='webp'):
             for dc, dr, w in ((0, 0, (1 - cf) * (1 - rf)), (1, 0, cf * (1 - rf)), (0, 1, (1 - cf) * rf), (1, 1, cf * rf)): np.add.at(W, (i, first + (c0 + dc) % COLUMNS * R_ + r0 + dr), w)
             return W
         W = hung(A, Q)
-        X_ = X.reshape(-1, 3)
+        # Its beginning goes with what lies there: on the left under the mantle, on the right on the old shoulder.
+        far = Q.reshape(-1) < .10; ground = lies if n == 0 else shoulder; X_ = X.reshape(-1, 3); near, w = closest(X_[far], P[ground], 8, .03); held = (old[ground][near] * w[..., None]).sum(1); held = np.concatenate([held, np.zeros((len(held), len(extra)))], 1); held /= held.sum(1, keepdims=True); k = ease(Q.reshape(-1)[far], .050, .10)[:, None]; W[far] = W[far] * k + held * (1 - k)
         if n == 0:
-            # Its beginning goes with the mantle that lies there.
-            far = Q.reshape(-1) < .10; near, w = closest(X_[far], P[lies], 8, .03); held = (old[lies][near] * w[..., None]).sum(1); held = np.concatenate([held, np.zeros((len(held), len(extra)))], 1); held /= held.sum(1, keepdims=True); k = ease(Q.reshape(-1)[far], .050, .10)[:, None]; W[far] = W[far] * k + held * (1 - k)
             Y, m = standing(X_, W); i, j, rr = cell(Y); room = .014 + coarse + .022 * ease(Q.reshape(-1), .03, .09); deep = far & (least[i, j] < 9) & (rr > least[i, j] - room); t, y, _ = cap(Y); Y[deep] = place(t[deep], y[deep], (least[i, j] - room)[deep]); X_ = backed(Y, m); X = X_.reshape(X.shape); print('  manga sob o manto', int(deep.sum()), 'cantos')
-        uv = on(SLEEVE, (A / np.pi + 1) / 2, (Q + .03) / (END + .03), S)
-        if n == 1:
-            # What holds the cloth at the armhole holds the sleeve there too, to the last bit, and lets go of it over a hand's width. Under the arm it lets go at once, so that
-            # a raised arm draws the cloth straight and it does not hang below its own seam.
-            held = np.concatenate([old[hem], np.zeros((len(hem), len(extra)))], 1); b = (Q - first_(A, hs)).reshape(-1); low = ease(np.abs(A.reshape(-1)), 1.4, 2.2); k = (ease(b, .004, .085) * (1 - low) + (1 - np.clip(1 - (b - .002) / .10, 0, 1) ** 2) * low)[:, None]; i = np.clip(np.searchsorted(ha, A.reshape(-1), 'right') - 1, 0, len(ha) - 2); t = ((A.reshape(-1) - ha[i]) / np.maximum(ha[i + 1] - ha[i], 1e-9))[:, None]; W = W * k + (held[i] * (1 - t) + held[i + 1] * t) * (1 - k)
-            pieces.add(np.concatenate([P[hem], X[:, 0]]), np.concatenate([N[hem], normal[:, 0]]), np.concatenate([on(SLEEVE, (ha / np.pi + 1) / 2, (hs + .03) / (END + .03), S), uv[:, 0]]), np.concatenate([held, W.reshape(*A.shape, -1)[:, 0]]), cava.zipped(ha, aa))
-        G = strip(around + 1, len(s)); g = W.reshape(*A.shape, -1); pieces.add(X, normal, uv, W, G)
+        G = strip(around + 1, len(s)); uv = on(SLEEVE, (A / np.pi + 1) / 2, (Q + .03) / (END + .03), S); g = W.reshape(*A.shape, -1); pieces.add(X, normal, uv, W, G)
         # The cuff is turned in, and a hand's breadth of the inner side is lit: one looks into it.
         a, b = X[:, -1], normal[:, -1]; t = figura.unit(X[:, -1] - X[:, -2]); c = arm.axis(np.full(around + 1, END))[0]; rows = [(a, b), (a - b * .0030 + t * .0010, t - b * .2), (a - b * .0052 - t * .004, -b)] + ([(tube(aa, np.full(around + 1, END - .045)) - b * .0075, -b)] if level != 'longe' else [])
         for (p0, n0), (p1, n1) in zip(rows[:-1], rows[1:]): deep = p1 is rows[-1][0] and level != 'longe'; pieces.add(np.stack([p0, p1]), np.stack([n1, n1]), np.stack([uv[:, -1], uv[:, -1] - [0, .035 if deep else .004]]), np.stack([g[:, -1], hung(aa, np.full(around + 1, END - .045)) if deep else g[:, -1]]), strip(2, around + 1))
@@ -190,9 +173,12 @@ def sew(source, target, level, pictures, end='webp'):
         wx = wy = .037 * (1 - g_) + (edge[:, None] - .0004) * g_ - .0045 * ease(z, .242, .254); Y = p + e * (cx * g_ + wx * np.cos(a))[..., None] + ff * (cy * g_ + wy * np.sin(a))[..., None]; NY = figura.unit(e * (np.cos(a) / wx)[..., None] + ff * (np.sin(a) / wy)[..., None])
         W = np.zeros((a.size, every)); w = .5 * ease(z.reshape(-1), .17, .25); W[:, body.slot(side + 'ForeArm')] = 1 - w; W[:, body.slot(side + 'Hand')] = w; pieces.add(Y, NY, on(SKIN, a / (2 * np.pi), z / .254, S), W, strip(*a.shape))
 
-    # Below, where the sculpted tunic ends torn under the mantle, a piece of the same linen lies behind its border: he who raises an arm shows no hole there.
-    ribs = trunk & (C[:, 0] < .02); D = manta.Hull(PS, F[ribs]); D0 = D.soft(D.D, 4, 6); wide, tall = dict(perto=(14, 7), medio=(6, 4), longe=(6, 4))[level]; tp, hp = np.meshgrid(np.radians(np.linspace(26, 160, wide)), np.linspace(1.095, 1.262, tall), indexing='ij'); Y = place(tp, hp, D.at(D0, tp, hp) - .012); i, j, rr = cell(Y); rr = np.where(least[i, j] < 9, np.minimum(rr, least[i, j] - .012), rr); Y = place(tp, hp, rr); NY = figura.unit(Y - place(tp, hp, np.full_like(tp, .02)))
-    chest = np.unique(F[ribs & (P[F][:, :, 1].min(1) > 1.09)]); near, w = closest(Y.reshape(-1, 3), PS[chest], 8, .03); W = (old[chest][near] * w[..., None]).sum(1); limbs = [body.slot('Right' + n) for n in ('Shoulder', 'Arm', 'ForeArm', 'Hand')]; W[:, body.slot('Spine2')] += W[:, limbs].sum(1); W[:, limbs] = 0; Y_, W, _ = under(Y.reshape(-1, 3), W, .016); W = np.concatenate([W, np.zeros((len(W), len(extra)))], 1); _, m = standing(Y_, W); Xs = backed(Y_, m); Ns = np.einsum('vij,vj->vi', np.linalg.inv(m)[:, :3, :3], NY.reshape(-1, 3)); pieces.add(Xs, Ns, on(SHIRT, np.linspace(0, 1, wide)[:, None] * np.ones(tall), 1 - .55 * np.linspace(0, 1, tall)[None] * np.ones((wide, 1)), S), W, strip(wide, tall))
+    # A whole shirt on ribs and flank of his right side, just under what is left of the old one.
+    ribs = trunk & (upper[F].max(1) < .5); D = manta.Hull(PS, F[ribs]); D0 = D.soft(D.D, 4, 6); wide, tall = dict(perto=(17, 13), medio=(10, 8), longe=(6, 5))[level]; tp, hp = np.meshgrid(np.radians(np.linspace(30, 158, wide)), np.linspace(1.095, 1.46, tall), indexing='ij'); Y = place(tp, hp, D.at(D0, tp, hp) - .004 - .008 * np.maximum(ease(hp, 1.32, 1.40), 1 - ease(np.degrees(tp), 40, 56))); i, j, rr = cell(Y); rr = np.where(least[i, j] < 9, np.minimum(rr, least[i, j] - .012), rr); Y = place(tp, hp, rr); NY = figura.unit(Y - place(tp, hp, np.full_like(tp, .02)))
+    chest = np.unique(F[ribs & (P[F][:, :, 1].min(1) > 1.09)]); near, w = closest(Y.reshape(-1, 3), PS[chest], 8, .03); W = (old[chest][near] * w[..., None]).sum(1); spine = body.slot('Spine2')
+    up = ease(hp.reshape(-1), 1.30, 1.42)
+    for n in ('RightArm', 'LeftArm', 'RightShoulder', 'LeftShoulder', 'Neck', 'Head'): q = body.slot(n); keep = up if 'Shoulder' in n else 0 * up; W[:, spine] += W[:, q] * (1 - keep); W[:, q] *= keep
+    W /= W.sum(1, keepdims=True); Y_, W, _ = under(Y.reshape(-1, 3), W, .016); W = np.concatenate([W, np.zeros((len(W), len(extra)))], 1); _, m = standing(Y_, W); Xs = backed(Y_, m); Ns = np.einsum('vij,vj->vi', np.linalg.inv(m)[:, :3, :3], NY.reshape(-1, 3)); pieces.add(Xs, Ns, on(SHIRT, np.linspace(0, 1, wide)[:, None] * np.ones(tall), 1 - np.linspace(0, 1, tall)[None] * np.ones((wide, 1)), S), W, strip(wide, tall))
     XX, NN, UVN, WW, FN = pieces.all(); JN, WN = four(WW)
 
     # The old tunic under the mantle does what the mantle does, or it comes through where he raises an arm.
@@ -211,7 +197,7 @@ def sew(source, target, level, pictures, end='webp'):
     m = np.linalg.inv(np.einsum('vk,vkij->vij', WN, bonesR[JN])); PN = np.einsum('vij,vj->vi', m[:, :3, :3], XX) + m[:, :3, 3]; NN = figura.unit(np.einsum('vij,vj->vi', m[:, :3, :3], NN))
     F1 = F[~gone]; used = np.unique(F1); to = np.full(len(P), -1); to[used] = np.arange(len(used)); F1 = to[F1]; J1 = J1_[used]; J1 = np.where(J1 < 0, body.slot('Spine2'), J1); UV1 = UV[used]; below = (UV1[:, 1] > line - 1e-6) | ours[used]
     own = ~below[F1].any(1); room = int(np.floor(512 * (1 - UNDER))) - 1; moved, copies = linho.packed(UV1, F1[own], room=room); UV2 = np.where(below[:, None], UV1, moved); out = []; low = int(round(S * linho.STRIP)) + int(round(S * manta.STRIP))
-    for old_, new, fill, quality in zip(maps, painted(linen, flesh, his), ((200, 178, 150), (128, 128, 255), (255, 220, 0)), (95, 97, 92)):
+    for old_, new, fill, quality in zip(maps, painted(linen, flesh), ((200, 178, 150), (128, 128, 255), (255, 220, 0)), (95, 97, 92)):
         b = linho.moved(old_, copies, fill); b[S - low:] = old_[S - low:]; k = 4096 // S; tall = int(round(S * STRIP)); q = new if k == 1 else new[:tall * k].reshape(tall, k, S, k, 3).astype(float).mean((1, 3)).round().astype(np.uint8); b[S - low - tall:S - low] = q; out.append(pictures.webp(b, quality) if end == 'webp' else pictures.png(b))
     info = figura.write(target, body, np.concatenate([P1[used], PN]), np.concatenate([N1[used], NN]), np.concatenate([UV2, UVN]), np.concatenate([F1, FN + len(used)]), np.concatenate([J1, JN]), np.concatenate([W1[used], WN]), [(d, 'image/' + end) for d in out], extra=extra, name='heroi'); print(' ', os.path.basename(target), info, 'mangas', len(FN), 'triângulos')
 
