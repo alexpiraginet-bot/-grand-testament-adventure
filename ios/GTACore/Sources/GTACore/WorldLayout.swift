@@ -41,6 +41,8 @@ public final class Obstacle: Placed {
     var isLoose = false
     /// A basket or a tray. It stops nobody who goes on walking.
     var isLight = false
+    /// The cloth of an awning, which hangs aslant in this box. Only the camera meets it.
+    var isCloth = false
     public init(x: Double, z: Double, hx: Double, hz: Double, rot: Double,
                 bottom: Double = -.infinity, top: Double = .infinity) {
         self.x = x; self.z = z; self.hx = hx; self.hz = hz; self.rot = rot
@@ -49,7 +51,7 @@ public final class Obstacle: Placed {
     /// The pole of an awning, a stake.
     var isPole: Bool { max(hx, hz) <= 0.13 }
     /// A trunk or a pillar, or cloth and boards lying flat over somebody.
-    var isSlight: Bool { max(hx, hz) <= 0.36 || top - bottom < 0.2 && min(hx, hz) > 0.3 }
+    var isSlight: Bool { isCloth || max(hx, hz) <= 0.36 || top - bottom < 0.2 && min(hx, hz) > 0.3 }
     func assign(_ o: Obstacle) {
         x = o.x; z = o.z; hx = o.hx; hz = o.hz; rot = o.rot; bottom = o.bottom; top = o.top
     }
