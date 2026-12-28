@@ -136,7 +136,8 @@ private extension Rotation3 { init(_ v: SIMD4<Double>) { self.init(x: v.x, y: v.
 
 public final class SkinnedModel {
     public private(set) var vertices: [SkinnedVertex] = []
-    public let indices: [UInt32]
+    public private(set) var indices: [UInt32]
+    private var covered = (down: 0, shins: 0)
     public let jointCount: Int
     public let duration: Float
     public let baseColor, normalMap, roughness: Data?
@@ -289,6 +290,8 @@ public final class SkinnedModel {
         (vertices, linedVertices) = (lined.vertices, lined.moved)
         legs = RobeLining.legs(vertices, names: joints.map { list[$0].name }, places: jointMatrices(of: own), bones: own)
         hem = RobeLining.hem(vertices, names: joints.map { list[$0].name })
+        let order = RobeLining.inOrder(indices, vertices, names: joints.map { list[$0].name }, places: jointMatrices(of: own), bones: own)
+        (indices, covered) = (order.indices, (order.down, order.shins))
         let standing = jointMatrices(time: 0, walk: 0)
         var low = Float.infinity, high = -Float.infinity
         for v in vertices { let y = Self.skin(v, standing).y; low = min(low, y); high = max(high, y) }
@@ -311,6 +314,9 @@ public final class SkinnedModel {
         for i in panel { for k in 1..<4 where hand[Int(vertices[i].joints[k])] { vertices[i].joints[k] = UInt16(thigh) } }
         repairedVertices = panel.count
     }
+
+    /// So many of the indices are drawn, from the first on, when he is so far down on the ground: 0 on his feet, 1 seated. The rest is under his robe.
+    public func count(seated u: Double) -> Int { u > 0.9 ? covered.down : u > 0.03 ? covered.shins : indices.count }
 
     /// A skeleton of its own for one figure, in the pose of the file.
     public func makeRig() -> Rig {

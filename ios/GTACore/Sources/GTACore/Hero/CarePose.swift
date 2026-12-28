@@ -21,6 +21,8 @@ public struct CareHold: Equatable, Sendable {
     public var spread = 0.05
     /// How far a gesture of its own has gone on, such as the two halves of the bread.
     public var progress = 0.0
+    /// Bread: how far his right hand goes out with a piece to the one before him.
+    public var give = 0.0
     public var gaze: Point3?
     public init(_ gesture: Gesture, weight: Double, knee: Double = 0, point: Point3 = Point3(x: 0, y: 0, z: 0), normal: Point3 = Point3(x: 0, y: 1, z: 0),
                 fingers: Point3? = nil, isBoth: Bool = false, gaze: Point3? = nil) {
@@ -115,8 +117,8 @@ final class CarePose {
             let p = clamp(care.progress), apart = 0.055 + 0.075 * smoothstep(p, 0.45, 0.75), high = 1.17 + 0.075 * (1 - smoothstep(p, 0.3, 0.5))
             lift(gaze: care.gaze, up: 0.3 * (1 - smoothstep(p, 0.28, 0.5)) - 0.26 * smoothstep(p, 0.3, 0.55), w)
             for s in [left, right] {
-                let k = s.arm.side
-                hand(s, at: sunk + Triple(k * apart, high, -0.33), fingers: Triple(-k * 0.62, 0.12, -0.72), palm: Triple(-k * 0.55, 0.85, 0), pole: Triple(k * 0.8, -1, 0.2), s.open, w)
+                let k = s.arm.side, out = k > 0 ? ease(clamp(care.give)) : 0
+                hand(s, at: sunk + Triple(k * apart - 0.03 * out, high + 0.02 * out, -0.33 - 0.19 * out), fingers: Triple(-k * 0.62, 0.12, -0.72), palm: Triple(-k * 0.55, 0.85, 0), pole: Triple(k * 0.8, -1, 0.2), s.open, w)
             }
         case .pray:
             lift(gaze: nil, up: 0.33, w)

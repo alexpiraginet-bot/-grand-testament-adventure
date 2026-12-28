@@ -26,12 +26,14 @@ extension GameSimulation {
         let manual = jump || hypot(input.moveX, input.moveY) > 0.08, street = isInStreet, bond = animals?.bond
         if input.lookX != 0 || input.lookY != 0 { bond?.dismiss() }
         if manual && care.isActive { care.interrupt() }
+        if manual { gestures.stop() } else if let g = input.gesture { gestures.ask(g) }
         draw.prepare(dt, allowed: street && motion.standing, manual: manual, jump: jump)
         bond?.prepare(dt, allowed: street && motion.standing && visit?.isActive != true && !draw.isBusy, manual: manual)
         visit?.prepare(dt, allowed: street && bond?.isActive != true, manual: manual)
         roofs.prepare(manual: manual, free: isIdle)
         reviewWalk(manual: manual, dt, looks: input.lookX != 0 || input.lookY != 0)
-        return jump
+        // From the ground he stands up, and nothing more.
+        return jump && !gestures.isSeated
     }
 
     /// One frame of his way. The first thing that holds him decides who moves him.
@@ -57,6 +59,11 @@ extension GameSimulation {
         } else if ride?.isActive == true {
             sail(dt, input, jump: jump, space)
         } else if roofs.drive(dt, pilot) {
+        } else if gestures.holdsFeet {
+            // From the ground he rises first, whoever wants to lead him on.
+            drive = Drive()
+            drive.hasWeight = hasWeight
+            pilot(dt, drive)
         } else if draw.isActive {
             pilot(dt, draw.advance(hero, y: motion.y, dt))
         } else if let bond, bond.isActive {
@@ -297,6 +304,7 @@ extension GameSimulation {
     public var jumpLabel: String? {
         if missions.phase == .intro || !hasFreeHands || motion.climbing || roofs.ascent.isActive { return nil }
         if let trip = animals?.trip, trip.isActive { return trip.isSeated ? "Frear" : nil }
+        if gestures.isSeated { return gestures.isOn(.sit) ? "Levantar" : nil }
         if let ride, ride.isActive { return ride.canHop ? offeredSide != 0 ? "Nadar" : "Pular" : nil }
         switch motion.button {
         case .jump: return "Pular"

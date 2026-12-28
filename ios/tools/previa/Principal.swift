@@ -1,5 +1,5 @@
 // Opens the game of the app without a phone, runs it for some seconds and saves what the renderer draws.
-import GTACore
+@testable import GTACore
 import Metal
 import SwiftUI
 
@@ -52,6 +52,10 @@ import SwiftUI
         var passos: [[Double]]?
         /// Where he turns to on his place, as he does for somebody who speaks to him: time from the first picture on, degrees, and how fast.
         var vira: [[Double]]?
+        /// Gestures out of the fan, each with its time from the first picture on, less than zero before it: "sentar:-3 orar:0.5".
+        var gesto: String?
+        /// So many loaves in his bag.
+        var pao: Int?
         /// False shows the steps of the web version, without mass.
         var peso: Bool?
         /// Seconds between two steps of the game, for slow motion.
@@ -225,6 +229,10 @@ import SwiftUI
         // What the app sends to the main queue waits until this loop makes way. It does so at fixed moments of the game, and only when the builder of the app is done,
         // so that the same film comes out the same twice, however busy the computer is.
         var owed = 0.0, warned = false, changes = shot.troca ?? []
+        var asked = (shot.gesto ?? "").split(separator: " ").compactMap { word -> (at: Double, what: FreeGesture)? in
+            let part = word.split(separator: ":").map(String.init)
+            return part.count == 2 ? Double(part[1]).flatMap { at in FreeGesture(rawValue: part[0]).map { (at, $0) } } : nil
+        }
         func makeWay(_ dt: Double) async {
             owed += dt
             if owed + 1e-9 < shot.atraso ?? 0.1 { return }
@@ -246,6 +254,8 @@ import SwiftUI
                     model.input.moveX = now[1]; model.input.moveY = now[2]; model.input.run = now[3] > 0
                     if now.count > 4, now[4] > 0, pressed != i { if now[4] > 1 { model.input.action = true } else { model.input.jump = true }; pressed = i }
                 }
+                if let n = shot.pao, k == 0, i == 0 { model.game?.life.bag.bread = n }
+                if let g = asked.first, clock >= g.at { asked.removeFirst(); model.input.gesture = g.what }
                 if let turn = shot.olhar, i < 10 { model.input.lookX = turn[0] / 10; model.input.lookY = turn[1] / 10 }
                 // The court of the Temple has a stick of its own.
                 if let temple = model.temple { (temple.input.moveX, temple.input.moveY, temple.input.run) = (model.input.moveX, model.input.moveY, model.input.run) }
@@ -312,6 +322,9 @@ import SwiftUI
             if let game = model.game {
                 let hero = game.hero, aspect = Double(picture.width) / Double(picture.height), own = game.camera(portrait: aspect < 1, aspect: aspect)
                 say(String(format: "em %.2f, %.2f, rumo %.2f, olho %.2f, %.2f, %.2f para %.2f, %.2f, %.2f", hero.pos.x, hero.pos.z, hero.heading, own.eye.x, own.eye.y, own.eye.z, own.target.x, own.target.y, own.target.z))
+            }
+            if shot.gesto != nil, let game = model.game, let circle = game.people?.circle, !circle.guests.isEmpty {
+                say("com ele: " + circle.guests.map { "\($0.r.id) \($0.phase) \(String(format: "%.1f", distance($0.r.pos, game.hero.pos)))" }.joined(separator: ", "))
             }
             let at = model.game?.hero.pos
             say("\(shot.nome) \(k): \(picture.width)×\(picture.height) · em \(at.map { String(format: "%.1f, %.1f", $0.x, $0.z) } ?? "?") · \(model.hud.objective) · \(model.hud.action ?? "sem ação") · \(model.hud.line?.texto ?? model.hud.narrative)")

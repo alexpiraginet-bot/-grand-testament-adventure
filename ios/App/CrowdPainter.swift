@@ -4,8 +4,8 @@ import Metal
 /// Draws people and what they have in their hands.
 final class CrowdPainter {
     enum Stage { case scene, shadow, mirror }
-    /// Two whole loaves in his hands are four halves.
-    private static let mostBread = 4
+    /// Two whole loaves in his hands are four halves, and four people take a piece from him.
+    private static let mostBread = 8
     /// The stride is `personStride` of Shaders.metal in matrices.
     private static let most = 256, stride = 40 * 64, place = 31 * 64, hem = PersonSurface.hem * 64, basketOffset = most * stride
 

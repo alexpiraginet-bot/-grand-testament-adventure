@@ -21,6 +21,8 @@ public final class WellGuide {
     let space: StreetSpace, market: [Station]
     private let bodies: StreetNeighbours, isNear: (Resident) -> Bool
     private var nearby: [Resident] = []
+    /// Whom something else leads already.
+    var isLed: (Resident) -> Bool = { _ in false }
     public private(set) var actor: Resident?
     private(set) var path: WellPath?
     public private(set) var phase = Phase.idle
@@ -43,7 +45,7 @@ public final class WellGuide {
 
     /// Whether this person could show the way: on foot, with empty hands and nobody waiting for them.
     public func canGuide(_ r: Resident) -> Bool {
-        actor == nil && r.station == nil && !r.deck && r.partner == nil && r.purpose != .vendor && r.y > 0.06 && cargo(for: r) == nil && market.contains {
+        actor == nil && !isLed(r) && r.station == nil && !r.deck && r.partner == nil && r.purpose != .vendor && r.y > 0.06 && cargo(for: r) == nil && market.contains {
             let d = squared(Vec2($0.x, $0.z), r.pos)
             return $0.kind == .well && d >= 16 && d <= 65 * 65
         }

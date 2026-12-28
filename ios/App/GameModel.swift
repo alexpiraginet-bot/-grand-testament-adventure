@@ -43,6 +43,14 @@ struct HUDState: Equatable {
     var title = ""
     struct Choice: Equatable, Identifiable { let id, label: String }
     var choices: [Choice] = []
+    /// The button of the gestures is there. What stands in its fan is known while that is open.
+    var canGesture = false
+    struct Gesture: Equatable, Identifiable {
+        let id: FreeGesture
+        /// Why he cannot do it now, or nothing.
+        let refusal: String, isOn: Bool
+    }
+    var gestures: [Gesture] = []
     var ending: EpisodeEnding?
 }
 
@@ -206,6 +214,9 @@ final class GameModel: Thumbs {
     private(set) var missions: [MissionCard] = []
     private(set) var runningMission: MissionCard?
     private(set) var assets: SceneAssets?
+
+    /// The fan of the gestures is open.
+    private(set) var isChoosingGesture = false
 
     // The menu
     private(set) var menuOpen = false
@@ -521,6 +532,7 @@ final class GameModel: Thumbs {
             input.lookY = 0
             input.jump = false
             input.action = false
+            input.gesture = nil
             if stage == .playing, let sound, sound.isRunning { sound.scene.update(dt, game, events) }
             sinceSave += dt
             if events.contains(where: { if case .missionDone = $0 { return true } else { return false } }) || sinceSave > 10 { writeSave() }
@@ -541,7 +553,7 @@ final class GameModel: Thumbs {
         let grace: (at: Point3, strength: Double)? = game.care.isActive ? (game.care.glowAt, game.care.glow) : nil
         return FrameState(camera: film?(game) ?? own, time: game.time,
                           hero: .init(position: Point3(x: game.hero.pos.x, y: game.motion.y, z: game.hero.pos.z), heading: game.hero.heading, walkTime: game.walkTime,
-                                      walkWeight: game.walkWeight, joints: game.joints, folds: game.folds, seen: game.heroSeen),
+                                      walkWeight: game.walkWeight, joints: game.joints, folds: game.folds, seen: game.heroSeen, seated: game.heroSeated),
                           doors: doors, rings: game.contacts.rings, objects: objects, people: people,
                           light: game.light.under(game.climate.air), air: game.climate.air, roof: game.world.physics.shelter(at: game.hero.pos), isCovered: game.world.physics.isRoofed(game.hero.pos, feet: game.motion.y), life: game.life, work: game.handwork, net: net(of: game), boats: game.boats, shore: game.shore, crew: game.neighbours?.crew,
                           animals: game.animals?.figures.pictures ?? [], friends: game.calling?.present ?? [],
@@ -643,6 +655,7 @@ final class GameModel: Thumbs {
         showRadar(game, goal, route)
         h.counter = game.isVisiting ? "" : "\(episode.contador.rotulo) \(s.filled)/\(episode.counterTotal)"
         h.notice = !game.notice.isEmpty ? game.notice : game.isVisiting ? "" : PlayerText.settled(Journey.sceneNotice(s, distance: away, castComplete: game.calling?.friends.count == 4))
+        if h.line == nil { h.line = game.gestures.verse }
         if let line = s.line { h.line = line }
         h.finished = !game.isVisiting && s.phase == .done && game.story?.roam.phase == .off
         h.talk = game.episodes?.said ?? game.spoken
@@ -669,6 +682,9 @@ final class GameModel: Thumbs {
         case .station, .journey: "basket.fill"
         case .hoist: "arrow.up.arrow.down"
         case .teach: "text.bubble.fill"
+        case .gesture(.next): "forward.fill"
+        case .gesture(.finish): "stop.fill"
+        case .gesture(.farewell): "hand.wave.fill"
         case .net: "fish.fill"
         case .skipStone: "circle.dotted"
         case .standUp, .bed(.leave): "figure.stand"
@@ -706,6 +722,11 @@ final class GameModel: Thumbs {
         case .object, nil: "hand.tap.fill"
         }
         h.jump = game.jumpLabel ?? ""
+        h.canGesture = s.phase != .intro && !h.isAsleep && !h.finished && h.choices.isEmpty
+        if !h.canGesture { closeGestures() }
+        if isChoosingGesture {
+            h.gestures = FreeGesture.known.map { HUDState.Gesture(id: $0, refusal: game.gestures.refusal($0) ?? "", isOn: game.gestures.isOn($0)) }
+        }
         panel.fill(&h, game, dt)
         if h != hud { hud = h }
     }
@@ -791,6 +812,7 @@ final class GameModel: Thumbs {
     func openMenu(_ page: MenuPage) {
         guard stage == .playing, !menuOpen, let game else { return }
         letGo()
+        closeGestures()
         self.page = page
         readJournal(game)
         menuOpen = true
@@ -946,9 +968,18 @@ final class GameModel: Thumbs {
 
     // MARK: Touch
 
-    func jump() { input.jump = true }
-    func act() { input.action = true }
-    func switchAction() { game?.switchTarget() }
+    func jump() { closeGestures(); input.jump = true }
+    func act() { closeGestures(); input.action = true }
+    func switchAction() { closeGestures(); game?.switchTarget() }
+    /// Opens the fan of the gestures, or closes it.
+    func toggleGestures() { isChoosingGesture.toggle() }
+    /// What he cannot do now says why, and the fan stays for something else.
+    func choose(_ g: HUDState.Gesture) {
+        input.gesture = g.id
+        if g.refusal.isEmpty { closeGestures() }
+    }
+    func touchedWorld() { closeGestures() }
+    private func closeGestures() { if isChoosingGesture { isChoosingGesture = false } }
     /// The finger is on the action button. Holding it throws what he carries.
     func holdAction(_ down: Bool) { input.actionHeld = down }
 

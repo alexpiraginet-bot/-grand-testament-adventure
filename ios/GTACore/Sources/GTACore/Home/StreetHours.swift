@@ -50,11 +50,11 @@ extension Townspeople {
         guard all > 0 else { return }
         let isFirst = !isSettled, share = isFirst ? all : min(all, 48)
         isSettled = true
-        if isFirst { wayHome.settle(crowd) }
+        if isFirst { wayHome.settle(crowd); circle.settle() }
         for _ in 0..<share {
             turn = (turn + 1) % all
             let r = crowd.people[turn], out = StreetHours.isOut(r, hour)
-            if out != crowd.isHome(r.id) || r === crowd.guide.actor || wayHome.isWalking(r.id) { continue }
+            if out != crowd.isHome(r.id) || r === crowd.guide.actor || wayHome.isWalking(r.id) || crowd.guests.contains(r.id) { continue }
             if !isFirst && isSeen(r, player: player, eye: eye) { _ = wayHome.begin(r, goesHome: !out); continue }
             crowd.send(r, home: !out)
         }

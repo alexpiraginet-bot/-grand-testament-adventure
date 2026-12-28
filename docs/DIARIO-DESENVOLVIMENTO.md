@@ -3732,4 +3732,45 @@ Custo: nenhum passe e nenhuma textura. O pano fino visto do lado da sombra passa
 - Às 9 h quase não muda: o sol está alto e a câmera olha com ele.
 - No quarto fotografado não há pano contra o sol, então ali só mudou a beira da mão.
 
+## 28/12/2026, 01h38 · iPhone em Swift: orar, abençoar e sentar-se em qualquer lugar (Claude, ramo `claude/ios-gestos`)
+
+Sem publicação. Alex pediu mais funções para o herói, porque só pular e falar com as pessoas tira a graça. Esta é a parte 1 de 2: o chão comum dos gestos e três deles. Tudo foi visto na prévia deste
+PC, que roda os shaders reais no processador. **Nada foi medido num iPhone, e o app não foi compilado no Xcode.**
+
+**O que mudou**
+
+- `9fb727c` **Botão "Gestos" com um leque.** Um toque abre, um toque escolhe, um toque fora ou andar fecha. O que não dá para fazer agora aparece apagado, e o leitor de tela fala o motivo. Os
+  lugares de Ensinar, Repartir o pão e Chamar estão guardados para a parte 2 e ainda não aparecem.
+- **Orar.** Ele fica ereto, abre as mãos e levanta os olhos. O som da rua baixa, quem está perto para com respeito e a câmera chega um pouco. Depois de alguns segundos aparece Mc 1:35 ou 6:46, literal, da Bíblia
+  Livre, lido dos dados do repositório.
+- **Abençoar.** Quem está a poucos passos se vira, alguns inclinam a cabeça e um responde, com o rótulo "Narrativa do jogo". A pessoa guarda isso, também no jogo salvo, e o cumprimenta depois.
+- **Sentar-se** em chão firme e plano, com as costas retas. Para levantar, basta andar. Sentado ele também pode orar e abençoar.
+- `d2bbba7` Uma missão, um jarro ou as rédeas tiram as mãos do gesto na hora. Se algo o leva a caminhar, ele primeiro se levanta. Antes, sentado, ele deslizava pelo chão.
+- `43c0cac` Quem já anda curvado inclina menos a cabeça.
+- `7b0717b`, `5bcffcb`, `3965a96` **Nenhuma perna nem pé atravessa a túnica quando ele se senta.** As canelas e os pés vão para o fim da lista de triângulos, e no chão essa parte não é desenhada. De
+  pé, andando e correndo, tudo continua desenhado.
+
+**Como verifiquei**
+
+- Suíte inteira sobre `3965a96`: 141 classes, 767 testes passaram, nenhum falhou. Outros 12 são pulados aqui, quase todos por pedirem modelos da oficina que não estão nesta cópia.
+- `FreeGesturesTests` tem 17 testes. O do caminho até o chão olha seis casos, a 30, 60 e 120 quadros por segundo e em rumos diferentes: 0 quadradinhos de 5 mm de perna à vista. Sem a medida nova
+  seriam de 70 a 195 no caminho e de 323 a 532 sentado, contando os pés.
+- Os tipos do app só dão os avisos de sempre, e `gerar-projeto.mjs --conferir` confere.
+- Fotos de cada gesto de frente e de lado, e um filme da descida e da subida, olhados um a um: ereto em todos.
+
+**Tentativas rejeitadas**
+
+- Túnica firme como na sela: ficava de pé sobre os joelhos como uma almofada e escondia as mãos.
+- Túnica estreita como de pé: um joelho nu saía por ela.
+- Acertar isso só pelo pano: testei mais de sessenta combinações de folga, distância e tempo. Cada um resolvia um caso e piorava outro, porque com outro rumo ou outra taxa de quadros escorrega outra dobra.
+- O primeiro teste da túnica foi **pulado em silêncio**, porque o corpo que ele abria não tem pano. Agora usa o corpo que o jogo veste. E a primeira conta não olhava os pés: quem viu foi a foto.
+
+**Limites**
+
+- Sentado, visto de muito perto e de frente, ainda aparece no colo uma lasca de uns 3 cm. Não é pele: pela cor é o avesso da própria túnica, que atravessa o pano de cima, porque o pano não
+  se choca consigo mesmo. A causa não foi confirmada, e isso **ficou aberto**.
+- A prévia não desenha SwiftUI. O leque foi conferido pelo teste de lugares e pelos tipos, e ninguém o viu numa tela ainda.
+- Pedir um gesto com o analógico empurrado não faz nada: o analógico vence.
+- O teste de tempo do pano (`testCostOfHisRobe`, meta de 0,6 ms) passou e falhou por centésimos com este PC cheio (0,621 e 0,626 ms). A conta do pano quase não mudou, mas o iPhone precisa ser medido.
+
 Horas e tokens: **sem medição**.

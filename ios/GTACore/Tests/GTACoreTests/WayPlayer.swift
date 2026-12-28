@@ -34,11 +34,12 @@ final class WayPlayer {
     }
 
     @discardableResult
-    func run(_ seconds: Double, stick: Vec2 = Vec2(0, 0), runs: Bool = false, action: Bool = false, until: () -> Bool = { false }) -> Bool {
+    func run(_ seconds: Double, stick: Vec2 = Vec2(0, 0), runs: Bool = false, action: Bool = false, gesture: FreeGesture? = nil, until: () -> Bool = { false }) -> Bool {
         for i in 0..<max(1, Int(seconds * 30)) {
             if until() { return true }
             var input = GameInput()
             (input.moveX, input.moveY, input.run, input.action, input.actionHeld) = (stick.x, stick.z, runs, action && i == 0, isDown)
+            if i == 0 { input.gesture = gesture }
             g.update(1.0 / 30, input, now: 1)
             _ = g.camera(portrait: true)
             clock += 1.0 / 30

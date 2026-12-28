@@ -8,6 +8,8 @@ import GTACore
     var stick: StickView? { get set }
     var input: GameInput { get set }
     func look(_ dx: Double, _ dy: Double)
+    /// A finger came down on the world, beside every button.
+    func touchedWorld()
 }
 
 struct StickView: Equatable {
@@ -16,6 +18,8 @@ struct StickView: Equatable {
 }
 
 extension Thumbs {
+    func touchedWorld() {}
+
     func moveStick(origin: ScreenPoint, touch: ScreenPoint) {
         let s = Joystick.vector(origin: origin, touch: touch)
         input.moveX = s.x

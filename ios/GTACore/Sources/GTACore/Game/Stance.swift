@@ -66,7 +66,10 @@ extension GameSimulation {
             } else if let net = fishing?.gesture { s.gesture = HandGesture(reach: net.reach, lift: net.lift) }
         }
 
-        if !wet && !s.isClimbing { s.care = care.pose(hero, y: motion.y) }
+        if !wet && !s.isClimbing {
+            s.care = care.pose(hero, y: motion.y) ?? gestures.hold(hero, y: motion.y)
+            s.grounded = ease(gestures.seat)
+        }
         if let at = s.care?.gaze, s.gaze == nil { s.gaze = at }
 
         s.motion = motion.pose
@@ -82,12 +85,12 @@ extension GameSimulation {
         }
         s.motion.roof = roofs.ascent.pose.map(Self.rungs)
 
-        let mayTurn = !isAboveStreet && !isRiding && !rest.isActive && bed?.isActive != true && !wet && !motion.wet && !onBoard
+        let mayTurn = !isAboveStreet && !isRiding && !rest.isActive && !gestures.isSeated && bed?.isActive != true && !wet && !motion.wet && !onBoard
         s.courtesy = mayTurn ? talk.courtesy : nil
-        s.handsAreTaken = s.held != nil || s.care != nil || s.gesture != nil || animals?.care.isGesturing == true || animals?.petting != nil || draw.hands != nil
+        s.handsAreTaken = s.held != nil || s.care != nil || s.grounded > 0 || s.gesture != nil || animals?.care.isGesturing == true || animals?.petting != nil || draw.hands != nil
         s.skipping = skipping.armTime
         s.job = life.job
-        s.isBusy = isRiding || missions.phase == .line || onBoard || wet || carrying || s.gesture != nil || animals?.care.isGesturing == true
+        s.isBusy = isRiding || s.grounded > 0 || missions.phase == .line || onBoard || wet || carrying || s.gesture != nil || animals?.care.isGesturing == true
         s.rider = animals?.rider
         s.petting = carrying || wet || motion.wet ? nil : animals?.petting
         if let (rig, weight) = draw.hands { s.well = Self.hold(rig, weight, isWalking: draw.guarding?.walking ?? false) }

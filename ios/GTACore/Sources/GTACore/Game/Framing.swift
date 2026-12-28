@@ -11,16 +11,28 @@ extension GameSimulation {
         // Touch gain 1.6 of input.ts, then the orbit rates of main.ts.
         let gain = 1.6 * sensitivity / 100
         yaw += input.lookX * gain * 0.0042
+        // Where people gather before him the camera goes round to them once, unless he looks about himself.
+        if let view = gestures.view {
+            let left = turnBetween(yaw, view)
+            if lookIdle == 0 || !gestures.isActive || abs(left) < 0.02 { gestures.view = nil } else { yaw += clamp(1.7 * left, -1.15, 1.15) * dt }
+        }
         // Close behind him while he walks. It draws back a little when he runs, and for those who follow him: their heads and shoulders are in
         // the lower corners of the picture, as in the reference film, and he stays the largest in it.
         let followers = Double(calling?.friends.filter { $0.duty == .following }.count ?? 0)
-        let wanted = 0.5 * smoothstep(hypot(motion.vx, motion.vz), 2.2, 5) + 0.12 * followers
+        // And for those who listen to him or walk with him.
+        let circle = min(0.75, 0.09 * Double(people?.crowd.guests.count ?? 0))
+        let wanted = 0.5 * smoothstep(hypot(motion.vx, motion.vz), 2.2, 5) + 0.12 * followers + circle
         roomBehind += (wanted - roomBehind) * (1 - exp(-1.6 * dt))
         pitch = clamp(pitch + input.lookY * gain * 0.003, -0.25, 0.85)
     }
 
     /// What he sees and hears with the eyes and ears of somebody else, while a mission wants it.
-    public var senses: SceneSenses { episodes?.play?.scene?.senses ?? SceneSenses() }
+    public var senses: SceneSenses {
+        var s = episodes?.play?.scene?.senses ?? SceneSenses()
+        // Where he prays the street is far away.
+        s.hush = max(s.hush, 0.75 * ease(gestures.stillness))
+        return s
+    }
 
     /// `aspect` is width by height of the picture.
     public func camera(portrait: Bool, aspect: Double? = nil) -> CameraPose {
@@ -49,12 +61,13 @@ extension GameSimulation {
         // Where a scene has put him in the boat the camera comes near, and goes down with him.
         let berth = ride.flatMap { $0.isPlaced ? $0.berth : nil }, drop = berth.map { 0.42 * $0.sit + 1.05 * $0.lie } ?? 0
         let afar = (portrait ? 13.6 : 11.75) * (berth == nil ? 1 : 0.5)
-        let range = missions.phase == .intro ? 7 : indoors ? min(2.48, base) : mix(base * (1 - 0.18 * motion.swim), afar, afloat) + 1.65 * lift
-        let angle = missions.phase == .intro ? 0.24 : indoors ? min(0.39, pitch) : pitch + 0.075 * (motion.swim + afloat)
+        let still = ease(gestures.stillness)
+        let range = missions.phase == .intro ? 7 : indoors ? min(2.48, base) : mix(base * (1 - 0.18 * motion.swim - 0.17 * still), afar, afloat) + 1.65 * lift
+        let angle = missions.phase == .intro ? 0.24 : indoors ? min(0.39, pitch) : pitch + 0.075 * (motion.swim + afloat) - 0.15 * still
         // On the waves the camera keeps the seat and only a part of the hop.
         let follow = ride.map { $0.isActive && !$0.isCrossing ? $0.seat.y + 0.36 * (motion.y - $0.seat.y) : motion.followY } ?? motion.followY
         var turn = yaw
-        let head = Point3(x: hero.pos.x, y: max(0.54, follow + 1.55 + lift - rest.cameraDrop - (bed?.cameraDrop ?? 0) - drop), z: hero.pos.z)
+        let head = Point3(x: hero.pos.x, y: max(0.54, follow + 1.55 + lift - rest.cameraDrop - (bed?.cameraDrop ?? 0) - gestures.cameraDrop - drop), z: hero.pos.z)
         // Under a low awning his head touches the cloth, and from there no way would be free: the arm begins at his shoulders.
         var root = head
         while root.y > head.y - 0.55, physics.cameraIsShut(root, radius: 0.165) { root.y -= 0.11 }
@@ -111,7 +124,7 @@ extension GameSimulation {
         // Sitting, the face stays above the buttons. Near a wall the arm of the camera is short, and so is the correction.
         let length = (eye - head).size, near = smoothstep(length, 0.65, 2.82)
         let side = (trip?.mount ?? 0) * 0.21 * smoothstep(length, 0.6, 2.6)
-        let aim = Point3(x: head.x + cos(turn) * side, y: head.y - (rest.cameraTilt + (bed?.cameraTilt ?? 0) + saddleTilt) * near - abs(side) * 0.38, z: head.z + sin(turn) * side)
+        let aim = Point3(x: head.x + cos(turn) * side, y: head.y - (rest.cameraTilt + (bed?.cameraTilt ?? 0) + gestures.cameraTilt + saddleTilt) * near - abs(side) * 0.38, z: head.z + sin(turn) * side)
         return showing(CameraPose(eye: eye, target: aim, fov: fov), head: head, aspect: aspect)
     }
 

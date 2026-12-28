@@ -48,16 +48,19 @@ struct HUDView: View {
                 }
                 Spacer(minLength: 0)
                 // On its side, the words stand between the stick and the buttons.
-                speech(hud).padding(.horizontal, layout.isWide ? 150 : 0)
+                speech(hud).padding(.leading, layout.isWide ? 134 : 0).padding(.trailing, layout.isWide ? layout.speechEnd : 0)
+                    .padding(.bottom, layout.isWide && model.isChoosingGesture ? layout.fanHeight : 0)
                 if !model.measure.isEmpty { Text(model.measure).font(.caption2.monospaced()).background(.black.opacity(0.5)) }
             }
             .padding(.bottom, layout.reserve)
             .animation(.easeInOut(duration: 0.5), value: hud.isOpening)
             .allowsHitTesting(false)
             .padding(PanelLayout.margin)
-            map(hud, layout)
+            // The fan opens where the map is.
+            if !model.isChoosingGesture { map(hud, layout) }
             corner(hud).padding(PanelLayout.margin)
             buttons(hud).padding(PanelLayout.margin)
+            if hud.canGesture { gestures(hud, layout) }
         }
     }
 
@@ -127,6 +130,33 @@ struct HUDView: View {
         .background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 14))
     }
 
+    /// What he can do anywhere: one button, and beside it the fan with the names.
+    private func gestures(_ hud: HUDState, _ layout: PanelLayout) -> some View {
+        ZStack {
+            if model.isChoosingGesture {
+                ForEach(hud.gestures) { g in
+                    let box = layout.fan[FreeGesture.allCases.firstIndex(of: g.id) ?? 0]
+                    GestureButton(gesture: g, size: box.width) { model.choose(g) }
+                        .position(box.middle)
+                }
+            }
+            let box = layout.gesture
+            Button(action: model.toggleGestures) {
+                VStack(spacing: 1) {
+                    Image(systemName: model.isChoosingGesture ? "xmark" : "figure.arms.open").font(.body)
+                    Text(model.isChoosingGesture ? "Fechar" : "Gestos").font(.caption2.weight(.semibold)).minimumScaleFactor(0.7).lineLimit(1)
+                }
+                .padding(.horizontal, 6)
+                .frame(width: box.width, height: box.height)
+                .background(Theme.action.opacity(0.78), in: Circle())
+                .overlay(Circle().stroke(Theme.gold.opacity(0.8)))
+            }
+            .accessibilityLabel(model.isChoosingGesture ? "Fechar os gestos" : "Gestos")
+            .accessibilityIdentifier("gestos")
+            .position(box.middle)
+        }
+    }
+
     private func buttons(_ hud: HUDState) -> some View {
         VStack(alignment: .trailing, spacing: PanelLayout.gap) {
             Spacer()
@@ -192,6 +222,33 @@ struct RoundButton: View {
         .accessibilityLabel(label)
         .accessibilityIdentifier(id)
     }
+}
+
+/// One gesture in the fan. What he cannot do now is pale, and says why.
+private struct GestureButton: View {
+    let gesture: HUDState.Gesture, size: Double, press: @MainActor () -> Void
+
+    var body: some View {
+        let isFree = gesture.refusal.isEmpty
+        Button(action: press) {
+            VStack(spacing: 2) {
+                Image(systemName: gesture.isOn ? "xmark" : gesture.id.symbol).font(.body)
+                Text(gesture.id.label).font(.caption2.weight(.semibold)).multilineTextAlignment(.center).minimumScaleFactor(0.7).lineLimit(2)
+            }
+            .padding(.horizontal, 4)
+            .frame(width: size, height: size)
+            .opacity(isFree ? 1 : 0.55)
+            .background(Theme.action.opacity(isFree ? 0.88 : 0.42), in: RoundedRectangle(cornerRadius: 18))
+            .overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.gold.opacity(isFree ? 0.9 : 0.35)))
+        }
+        .accessibilityLabel(gesture.isOn ? "Terminar: \(gesture.id.label)" : gesture.id.label)
+        .accessibilityValue(isFree ? "" : "Agora não. \(gesture.refusal)")
+        .accessibilityIdentifier("gesto-\(gesture.id.rawValue)")
+    }
+}
+
+private extension PanelLayout.Box {
+    var middle: CGPoint { CGPoint(x: x + width / 2, y: y + height / 2) }
 }
 
 struct MenuSymbol: View {

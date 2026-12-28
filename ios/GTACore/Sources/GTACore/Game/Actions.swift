@@ -5,6 +5,10 @@ extension GameSimulation {
     /// True when it was the call of the mission.
     func use(_ target: ActionTarget?, _ input: GameInput, now: Double) -> Bool {
         guard let target else { return false }
+        switch target.action {
+        case .talk, .gift, .gesture: break
+        default: gestures.stop()
+        }
         // On a seat of a scene he goes on with what the scene offers.
         if case .scene = target.action, rest.isOwn {} else if target.action != .standUp { rest.reset() }
         if bed?.isActive == true, target.action.isBed != true { return false }
@@ -14,6 +18,7 @@ extension GameSimulation {
         case .scene(let id):
             episodes?.use(id)
             focus = nil
+        case .gesture(let step): gestures.use(step)
         case .teach: teaching = true
         case .openDoor(let id), .closeDoor(let id):
             if life.toggleDoor(id, hero.pos) {
@@ -105,7 +110,9 @@ extension GameSimulation {
             }
         case .talk(let id):
             guard let r = people?.crowd.greet(id) else { break }
-            if let news = episodes?.hearsay(r) { talk.tell(SpokenLine(speaker: StreetCrowd.label(r), text: news), r, readingTime(news)) } else { talk.greet(r, label: StreetCrowd.label(r)) }
+            if let known = gestures.greeting(r) {
+                talk.tell(SpokenLine(speaker: StreetCrowd.label(r), text: known), r, readingTime(known))
+            } else if let news = episodes?.hearsay(r) { talk.tell(SpokenLine(speaker: StreetCrowd.label(r), text: news), r, readingTime(news)) } else { talk.greet(r, label: StreetCrowd.label(r)) }
         case .gift(let id):
             if let r = people?.crowd.greet(id), let line = market?.offer(StreetCrowd.label(r)) {
                 talk.thank(line, r, 4.1)
@@ -139,9 +146,10 @@ extension GameSimulation {
     func candidates() -> [ActionTarget] {
         neighbours?.look(waterContext, ride?.others, time: time)
         if care.isActive { return episodes?.grips() ?? [] }
-        let scene: (first: [ActionTarget], last: [ActionTarget]) = hasFreeHands && !draw.isActive ? episodes?.targets() ?? ([], []) : ([], [])
+        let scene: (first: [ActionTarget], last: [ActionTarget]) = hasFreeHands && !draw.isActive && !gestures.isSeated ? episodes?.targets() ?? ([], []) : ([], [])
+        let own = gestures.targets()
         if let list = exclusive() { return scene.first + list + scene.last }
-        return scene.first + around() + scene.last
+        return scene.first + own.first + around() + scene.last + own.last
     }
 
     /// Everything that is not of a mission.
@@ -160,7 +168,7 @@ extension GameSimulation {
     }
 
     /// Something that he does where he stands.
-    private func here(_ action: Action, _ label: String) -> ActionTarget { ActionTarget(action: action, kind: .act, label: label, anchor: hero.pos, height: motion.y, reached: true) }
+    func here(_ action: Action, _ label: String) -> ActionTarget { ActionTarget(action: action, kind: .act, label: label, anchor: hero.pos, height: motion.y, reached: true) }
 
     /// While he draws water, strokes or rides an animal, or is above the street, only what belongs to that. Nil when he is free.
     private func exclusive() -> [ActionTarget]? {
@@ -178,6 +186,13 @@ extension GameSimulation {
         if let ride, ride.isActive { return missions.phase == .line ? [] : ride.targets(hero.pos).map { here(.ride($0.action), $0.label) } }
         if let hands = objects?.hands, hands.carrying { return hands.prompts(hero, feet: feet).prefix(1).map { here(.object($0.action), $0.label) } }
         guard motion.standing, missions.phase != .line, story?.isSpeaking != true else { return [] }
+        let list = standing()
+        // From the ground he reaches nothing, but whoever stands by him can speak with him.
+        return gestures.isSeated ? list.filter { $0.kind == .talk } : list
+    }
+
+    private func standing() -> [ActionTarget] {
+        let feet = motion.y
         if missions.phase == .play, case .call(let at, let radius, _) = world.goals[missions.mission], distance(hero.pos, at) <= radius { return [here(.call, "Chamar")] }
         let wet = motion.depth > 0
         var targets = story?.offersTeaching == true && episodes?.isRunning != true ? [here(.teach, Teaching.action)] : []

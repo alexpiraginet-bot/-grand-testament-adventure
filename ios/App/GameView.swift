@@ -54,6 +54,7 @@ final class TouchView: MTKView {
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        model?.touchedWorld()
         for t in touches {
             let p = t.location(in: self)
             if walking == nil && p.x < bounds.width * 0.45 && p.y > bounds.height * 0.35 {

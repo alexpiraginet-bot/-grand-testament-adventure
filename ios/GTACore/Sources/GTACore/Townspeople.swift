@@ -61,6 +61,7 @@ public final class Townspeople {
     /// False until everybody is where the hour wants him.
     var isSettled = false
     private(set) lazy var wayHome = WayHome(physics)
+    private(set) lazy var circle = StreetCircle(physics, crowd)
 
     private struct Entry { let actor: PersonActor; var visible = true; var next = 0.0 }
     private let physics: VillagePhysics
@@ -150,7 +151,10 @@ public final class Townspeople {
     private var beats: [(actor: PersonActor, at: Vec2, beat: Double)] = []
 
     /// 31 skinning matrices in the space of the mesh: world = root × Σ weight × joints[joint] × vertex.
-    public func joints(of id: Int) -> [Mat4] { active[id]?.actor.joints ?? [] }
+    /// Whoever sits has four more for the cloth over his knees.
+    public func joints(of id: Int) -> [Mat4] { active[id].map { crowd.people[id].seat > 0 ? $0.actor.staged : $0.actor.joints } ?? [] }
+    /// The palm of his right hand, and how he is turned. Nil when he is not drawn.
+    func hand(of id: Int) -> Point3? { active[id].flatMap { $0.actor.level < 0 ? nil : $0.actor.part(27) } }
 
     /// His two soles, the left one first. Empty for who is far away or hidden.
     func soles(of id: Int) -> [Sole] { active[id].flatMap { $0.visible ? $0.actor.soles : nil } ?? [] }
@@ -164,7 +168,11 @@ public final class Townspeople {
 
     private func pose(_ r: Resident, _ actor: PersonActor, _ dt: Double, _ distance: Double) -> DrawnPerson {
         let figure = actor.figure.spec.id
-        actor.update(r, dt: dt, distance: distance, portrait: portraits.contains(figure))
+        if r.seat > 0 {
+            let f = FigureState(at: Point3(r.pos, y: r.y), height: r.height, build: r.build, heading: r.heading, speed: r.speed, stride: r.stride, time: r.time, phase: r.phase, look: r.look,
+                                gesture: r.gesture, isNear: r.lod == 0, manner: Manner.fitting(r))
+            actor.act(f, StageBody(pose: .seat(r.seat, height: r.height)), dt: dt, distance: distance, portrait: portraits.contains(figure))
+        } else { actor.update(r, dt: dt, distance: distance, portrait: portraits.contains(figure)) }
         // The ear hears the steps that the eye sees.
         if let steps = actor.steps { r.stride = steps }
         var basket: DrawnBasket?

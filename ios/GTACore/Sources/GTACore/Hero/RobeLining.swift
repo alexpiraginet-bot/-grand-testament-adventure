@@ -55,6 +55,23 @@ enum RobeLining {
         return vertices.filter { v in pairs(v).reduce(Float(0)) { $0 + (robe[$1.0] ? $1.1 : 0) } > 0.5 }.map(\.py).min() ?? 0
     }
 
+    /// The triangles in three parts: the feet and the shins come last. Who sits on the ground has them wholly under his robe, and with the knees so high
+    /// one fold that slips off would show them. `down` is where the feet begin and `shins` where the shins do. Only under a robe that reaches the ankles.
+    static func inOrder(_ indices: [UInt32], _ vertices: [SkinnedVertex], names: [String], places: [Mat4], bones: Rig) -> (indices: [UInt32], down: Int, shins: Int) {
+        let leg = names.map { $0.hasSuffix("Leg") }, whole = names.map { $0.hasSuffix("Leg") || $0.hasSuffix("Foot") || $0.contains("Toe") }
+        guard names.contains(where: { $0.hasPrefix("cloth_tunic") }), let knee = bones["LeftLeg"]?.world.position.y, let foot = bones["LeftFoot"]?.world.position.y, Double(hem(vertices, names: names)) < foot else { return (indices, indices.count, indices.count) }
+        func share(_ v: SkinnedVertex, _ of: [Bool]) -> Float { pairs(v).reduce(0) { $0 + (of[$1.0] ? $1.1 : 0) } }
+        let from = Float(foot + (knee - foot) * 0.25), isBare = vertices.map { share($0, whole) > 0.5 }
+        let isShin = vertices.map { share($0, leg) > 0.5 && SkinnedModel.skin($0, places).y > from }
+        var always: [UInt32] = [], feet: [UInt32] = [], shins: [UInt32] = []
+        always.reserveCapacity(indices.count)
+        for t in stride(from: 0, to: indices.count, by: 3) {
+            let own = indices[t..<(t + 3)]
+            if own.filter({ isShin[Int($0)] }).count > 1 { shins += own } else if own.filter({ isBare[Int($0)] }).count > 1 { feet += own } else { always += own }
+        }
+        return (always + feet + shins, always.count, always.count + feet.count)
+    }
+
     /// How a leg of this mesh lies around its bone: `aside` in metres where the bones stand, `upper` and `lower` in thicknesses of the shape above, at both ends.
     struct Limb { let aside: Triple, upper, lower: Double }
 

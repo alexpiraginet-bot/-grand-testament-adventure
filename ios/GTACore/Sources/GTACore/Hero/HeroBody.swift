@@ -40,6 +40,8 @@ public struct HeroPoseState {
     public var heave: Heave?
     /// On the bed of his house.
     public var lying: Lying?
+    /// How far he has sat down on the ground, 0…1.
+    public var grounded = 0.0
     /// His hand on somebody, or a gesture of his arms.
     public var care: CareHold?
     /// How loud he is just now, 0…1, and the place in the world he looks at.
@@ -85,7 +87,7 @@ public final class HeroBody {
     /// How fast the simulation turned him in the picture before, and for how long he has known that he has to turn on his place.
     private var veer = 0.0, waits = 0.0
     private let motion: MotionPose?, skip: SkippingPose?, polite: PolitePose?, home: DomesticPose?
-    private let saddle: RidingPose?, well: WellPose?, petting: PettingPose?, care: CarePose?, heave: HeavePose?, sleep: SleepPose?
+    private let saddle: RidingPose?, well: WellPose?, petting: PettingPose?, care: CarePose?, heave: HeavePose?, sleep: SleepPose?, seat: GroundSeatPose?
     /// Only the bodies of the character workshop have joints in their clothes and in their face.
     private let cloth: ClothChains?, face: Face?
     private let named: (ankles: [Joint], balls: [Joint], wrists: [Joint], knuckles: [Joint], head: Joint, neck: Joint, hips: Joint)
@@ -133,6 +135,7 @@ public final class HeroBody {
         care = CarePose(rig)
         heave = HeavePose(rig)
         sleep = SleepPose(rig)
+        seat = GroundSeatPose(rig)
         // The recorded walk starts from how he stands in the end, with his posture.
         if let walks, let posture {
             var made: RecordedGait?
@@ -188,7 +191,7 @@ public final class HeroBody {
         let m = s.motion
         return s.isClimbing || s.boarding != nil || s.rider != nil || m.climb > 0 || m.vault != nil || m.roof != nil || m.oars != nil
     }
-    private static func isMoved(_ s: HeroPoseState) -> Bool { isCarried(s) || s.motion.swim > 0.3 || s.motion.air > 0.3 || (s.motion.seat?.weight ?? 0) > 0.05 }
+    private static func isMoved(_ s: HeroPoseState) -> Bool { isCarried(s) || s.motion.swim > 0.3 || s.motion.air > 0.3 || (s.motion.seat?.weight ?? 0) > 0.05 || s.grounded > 0.05 }
 
     /// His body turns after his eyes, within about half a second, so that his feet can come round one after the other. Hands at work and
     /// whatever carries him need it to be where the simulation has it.
@@ -235,6 +238,7 @@ public final class HeroBody {
         sleep?.restore()
         heave?.restore()
         care?.restore()
+        seat?.restore()
         well?.restore()
         petting?.restore()
         saddle?.restore()
@@ -262,10 +266,12 @@ public final class HeroBody {
         well?.apply(s.well)
         well?.brace(s.kerb)
         petting?.apply(s.petting)
+        seat?.apply(s.grounded)
         care?.apply(s.care)
         heave?.apply(s.heave)
         sleep?.apply(dt, s.lying)
         // The clothes follow what the body did, the eyes where the head came to.
+        cloth?.seated = s.grounded
         cloth?.update(dt, wind: s.wind)
         if let face {
             rig.root.refresh()
@@ -286,7 +292,7 @@ public final class HeroBody {
         load.approach(m.isLoaded ? 1 : 0, 10, dt)
         rig.visual.position.y = standingOffset * (1 - walkWeight)
         if let balance, showsWeight {
-            let weight = isCarried ? 0 : (1 - m.swim) * (1 - m.air) * (1 - (m.seat?.weight ?? 0))
+            let weight = isCarried ? 0 : (1 - m.swim) * (1 - m.air) * (1 - (m.seat?.weight ?? 0)) * (1 - s.grounded)
             balance.update(dt / s.strideRate, Triple(s.position), heading: facing, towards: m.goal ?? s.heading, speed: m.speed, weight: weight)
             let lean = balance.lean
             rig.visual.turn = lean * Rotation3(yaw: .pi)
@@ -315,7 +321,7 @@ public final class HeroBody {
             feet.isOverStone = m.vault != nil && motion?.stepsDown == true
             feet.apply(speed, dt, weight: walkWeight, clock: walkTime, load: load, boarding: s.boarding, gait: gait, isCarried: isMoved, settles: settles, rest: rest, wanted: m.aim ?? speed)
             if let resting {
-                let isTaken = s.handsAreTaken || s.isBusy || s.held != nil || s.gesture != nil || s.care != nil || s.courtesy != nil || s.skipping != nil || s.lying != nil || s.heave != nil
+                let isTaken = s.handsAreTaken || s.isBusy || s.held != nil || s.gesture != nil || s.care != nil || s.courtesy != nil || s.skipping != nil || s.lying != nil || s.heave != nil || s.grounded > 0
                 resting.apply(dt / s.strideRate, allowed: !isTaken && !isCarried && !isGoing && !turns && stoop?.bend ?? 0 < 0.05 && m.swim < 0.05 && m.air < 0.05 && (m.seat?.weight ?? 0) < 0.01 && s.repose == 0, free: 1 - share)
             }
             return
