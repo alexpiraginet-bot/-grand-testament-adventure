@@ -3125,3 +3125,55 @@ Dois limites antigos ficaram como estavam (ver abaixo). `HeroShirtTests` olhava 
 - A espuma nos pés e o chamado no fim do lance da rede ficaram para a próxima etapa.
 
 Horas e tokens: **sem medição**.
+
+## 27/12/2026, 23h50 · iPhone em Swift: no salto sobre o muro, uma perna segue a outra (Claude, ramo `claude/ios-missoes`)
+
+**O que estava errado.** Com o conserto da túnica e o movimento novo juntos, um salto do roteiro mostrava 16,16 cm² de perna nua (limite 5): `jesus-medio`, `vault`, relógio -4. A causa não era o pano.
+As duas pernas dobravam juntas em um décimo de segundo, passando antes pela pose do pulo comum. Medido nos 24 muros das ruas: tornozelos a 13,7 m/s contra o quadril no pior caso (11,7 em média na perna
+da frente), quadril subindo a até 6,1 m/s. Apareceu ainda um segundo defeito: perto do fim de cada salto o quadril caía 16 cm em **um** quadro, porque o cálculo dos pés já sentia o chão atrás do muro.
+
+**O que mudou**, só no corpo do jogo do iPhone; o corpo simples continua igual ao original em TypeScript:
+
+- as pernas guardam por um instante o balanço da corrida, em vez de passar pela pose do pulo;
+- a perna livre vai primeiro e a do lado da mão vem um pouco depois; em cada uma a canela dobra por mais tempo que a coxa, em velocidade quase constante;
+- o quadril passa por cima da pedra num arco só, de onde ele estava até onde pousa;
+- sobre o muro, o chão não puxa mais o quadril para baixo.
+
+O teste dos muros das ruas montava um corpo sem `manner: .upright`, que o jogo não mostra. Agora olha o do jogo, com o mesmo limite. Nenhum limite, relógio ou movimento foi afrouxado.
+
+**Medidas** (24 muros, corrida de 1,8 m, `jesus-medio`; entre parênteses `jesus`, 1,4 m)
+
+| | antes | depois |
+|---|---|---|
+| tornozelo da perna da frente, pior e média | 13,7 e 11,7 m/s (13,3 e 11,3) | 11,4 e 8,3 (10,6 e 7,8) |
+| tornozelo da perna de trás, pior e média | 11,1 e 9,6 m/s (10,8 e 9,4) | 6,7 e 5,0 (7,0 e 4,9) |
+| quadril subindo, pior | 6,1 m/s (5,9) | 2,5 (2,3) |
+| pior freada do quadril | 71 g (71) | 12,8 g, no quadro em que pousa (12,5) |
+| menor folga do pé sobre a pedra | 7,1 cm (7,2) | 4,3 cm (2,8) |
+| pulso até o ponto de apoio, pior | 6,8 cm (6,8) | 6,9 cm (6,9) |
+
+Perna nua, medida em todos os quadros do salto do roteiro, com o código final e nove relógios (-4 a 4): 0,0 cm² nas duas figuras para o lado direito; para o esquerdo, no pior caso, 2,1 (`jesus-medio`) e 1,6 (`jesus`).
+Antes, no direito, `jesus-medio` chegava a 16,2. Nos 48 saltos das ruas, com estas constantes ainda na versão de oficina, nenhum passa de 5 (piores: 4,2 e 3,0); no código final quem confere as ruas é o teste
+do repositório, que passou.
+
+**Conferência** no código final: HeroShirtTests, ClothLegTests, ClothRunTests, ClothStopTests, ClothSheetTests, HeroWalkTests, HeroFilmTests, HeroBodyTests e VaultTests (as medidas do original em TypeScript), TraversalTests,
+MotionWalkTests, MotionRunTests, SolidStreetTests, RoamingPlayersTests e WholeGameTests, sem reprovação. Não rodei a bateria inteira nem compilei o app.
+
+Folha de antes e depois, vista de lado: `missoes/noite/salto-antes-e-depois.jpg`, na pasta de trabalho local.
+
+**Tentativas desfeitas**
+
+- Deixar as pernas na corrida gravada enquanto dobram: a corrida some no quinto quadro e o tornozelo pulava a 16 a 20 m/s.
+- Começar pela perna que já ia à frente no passo, qualquer que fosse o lado: mais lento (9,2 m/s no pior), mas 6 de 24 ruas mostravam a perna na descida, até 27,5 cm².
+- Esticar as pernas mais cedo ou mais devagar na descida, ainda com essa ordem: até 45 cm².
+- Dobrar a perna da frente mais devagar (9,7 m/s no pior caso): dois saltos passavam do limite, 8,6 e 5,9 cm².
+
+**Limites**
+
+- **A meta de 6 a 8 m/s só foi cumprida pela perna de trás.** A da frente fica em 8 na média e chega a 11,4 no pior muro. Mais devagar que isso, o pano de juntas de hoje mostra a perna no primeiro quadro
+  do salto. Com o pano novo vale tentar de novo: a constante é o fim da dobra da perna livre em `LedgePose.vault`.
+- O pior salto das ruas fica a 0,8 cm² do limite, e o pé passa mais perto da pedra que antes.
+- No roteiro de testes o chão do outro lado fica 41 cm abaixo de onde ele pousa. Ali o quadril ainda desce 20 cm no quadro seguinte ao salto; nas ruas isso não acontece.
+- Olhei quadros parados, não um filme ao lado do vídeo do Alex, e não vi o jogo no aparelho.
+
+Horas e tokens: **sem medição**.
