@@ -136,7 +136,7 @@ final class MotionWalkTests: XCTestCase {
                 let falls = film.indices.dropFirst().filter { film[$0].time > 3 && film[$0].stands[0] && !film[$0 - 1].stands[0] }
                 XCTAssertGreaterThan(falls.count, 4)
                 for (side, sign) in [("Left", -1.0), ("Right", 1)] where n > 0 || side == "Right" {
-                    var seen: [Int] = [], bends: [Double] = [], folds = 0.0
+                    var seen: [Int] = [], bends: [Double] = [], folds = 0.0, eighths = [Double](repeating: 0, count: 8)
                     for (a, b) in zip(falls, falls.dropFirst()) {
                         seen.append((0..<8).filter { k in
                             let i = a + (b - a) * k / 8, m = film[i], hand = (Look.local(m, Look.joint(m, side + "Hand")) + Look.local(m, Look.joint(m, side + "HandMiddle1"))) * 0.5
@@ -147,12 +147,13 @@ final class MotionWalkTests: XCTestCase {
                             func at(_ j: String) -> Triple { Look.joint(film[i], side + j) }
                             func turn(_ a: String, _ b: String, _ c: String) -> Double { acos(clamp((at(b) - at(a)).unit.dot((at(c) - at(b)).unit), -1, 1)) * 180 / .pi }
                             bends.append(turn("Arm", "ForeArm", "Hand"))
+                            for k in 0..<8 where i == a + (b - a) * k / 8 { eighths[k] += bends.last! / Double(falls.count - 1) }
                             folds += turn("Hand", "HandMiddle1", "HandMiddle3")
                         }
                     }
                     bends.sort()
                     let name = "\(man.0) \(push) \(side): \(seen) de 8, cotovelo \(Int(bends[bends.count / 20])) a \(Int(bends[bends.count * 19 / 20]))°, média \(Int(bends.reduce(0, +) / Double(bends.count)))°, dedos \(Int(folds / Double(bends.count)))°"
-                    if numbers { print("NUMEROS mão \(name)") }
+                    if numbers { print("NUMEROS mão \(name); pela passada \(eighths.map { Int($0.rounded()) })") }
                     XCTAssertGreaterThanOrEqual(seen.min()!, 6, name)
                     XCTAssertGreaterThan(bends[bends.count / 20], 8, name)
                     XCTAssertLessThan(bends[bends.count * 19 / 20], 29, name)
