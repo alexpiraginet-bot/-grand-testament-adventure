@@ -179,6 +179,8 @@ public final class GameSimulation {
     public internal(set) var pace = 0.0
     /// What the feet near the eye left in sand and dust.
     public internal(set) var prints = Footprints()
+    /// The dust they lifted.
+    public internal(set) var dust = StepDust()
     var treads = Treads()
     /// The shoulder of a passer-by against his: how hard, to the right when positive, and how long ago.
     var shove = (power: 0.0, age: 9.0)

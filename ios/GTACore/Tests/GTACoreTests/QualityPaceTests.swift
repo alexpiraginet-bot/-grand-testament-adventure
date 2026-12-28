@@ -34,8 +34,9 @@ final class QualityPaceTests: XCTestCase {
             var s = p.settings
             let own = QualitySettings(tier), lower = QualitySettings(tier.lower)
             XCTAssertLessThan(s.detail, own.detail, "\(tier)")
-            XCTAssertEqual([s.edgeLooks, s.edgeSamples, s.airLooks, s.footprints], [lower.edgeLooks, lower.edgeSamples, lower.airLooks, lower.footprints], "\(tier)")
-            (s.edgeLooks, s.edgeSamples, s.airLooks, s.footprints) = (own.edgeLooks, own.edgeSamples, own.airLooks, own.footprints)
+            XCTAssertEqual([s.edgeLooks, s.edgeSamples, s.airLooks, s.footprints, s.stepDust, s.motes],
+                           [lower.edgeLooks, lower.edgeSamples, lower.airLooks, lower.footprints, lower.stepDust, lower.motes], "\(tier)")
+            (s.edgeLooks, s.edgeSamples, s.airLooks, s.footprints, s.stepDust, s.motes) = (own.edgeLooks, own.edgeSamples, own.airLooks, own.footprints, own.stepDust, own.motes)
             (s.tier, s.renderScale, s.maxPixels, s.framesPerSecond, s.detail) = (own.tier, own.renderScale, own.maxPixels, own.framesPerSecond, own.detail)
             XCTAssertEqual(s, own)
             p.heat = .cool
@@ -73,6 +74,13 @@ final class QualityPaceTests: XCTestCase {
         XCTAssertEqual(most[0], 0)
         XCTAssertEqual(most, Array(Set(most)).sorted())
         XCTAssertLessThanOrEqual(most.last!, PrintField.most)
+    }
+
+    func testTheWeakestLevelHasNoDustOfStepsAndNoMotes() {
+        for most in [QualityTier.allCases.map { QualitySettings($0).stepDust }, QualityTier.allCases.map { QualitySettings($0).motes }] {
+            XCTAssertEqual(most[0], 0)
+            XCTAssertEqual(most, Array(Set(most)).sorted())
+        }
     }
 
     func testLowPowerIsOneLevelLessAtHalfThePace() {

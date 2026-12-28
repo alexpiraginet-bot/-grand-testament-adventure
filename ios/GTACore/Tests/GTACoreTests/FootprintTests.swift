@@ -172,6 +172,7 @@ final class FootprintTests: XCTestCase {
         let start = Vec2(-4.4, 54), street = way(from: start, 3.1, y: g.world.floor(start.x, start.z), seconds: 8)
         XCTAssertGreaterThan(street.length, 6)
         XCTAssertEqual(Double(street.prints), street.length / 0.72, accuracy: 3)
+        XCTAssertGreaterThan(g.dust.puffs.count, 0)
         for p in g.prints.own { XCTAssertEqual(p.y, g.world.terrain.heightAt(p.at), accuracy: 0.07) }
         // The widest roof and the widest room of the village.
         let home = try XCTUnwrap(g.world.physics.homes.max { min($0.plan.w, $0.plan.d) < min($1.plan.w, $1.plan.d) }), slab = try XCTUnwrap(home.roofs.first)
@@ -180,9 +181,11 @@ final class FootprintTests: XCTestCase {
         XCTAssertEqual(roof.y, top, accuracy: 0.3)
         XCTAssertGreaterThan(roof.length, 0.5)
         XCTAssertEqual(roof.prints, 0)
+        XCTAssertEqual(g.dust.puffs.filter { $0.birth > g.time - 1.2 }.count, 0)
         let room = way(from: up, home.plan.rot, y: g.world.terrain.heightAt(up), seconds: 1.6)
         XCTAssertGreaterThan(room.length, 0.5)
         XCTAssertEqual(room.prints, 0)
+        XCTAssertEqual(g.dust.puffs.filter { $0.birth > g.time - 1.2 }.count, 0)
     }
 
     /// The people of the street on their recorded walks: left after right, under the foot, a step apart.

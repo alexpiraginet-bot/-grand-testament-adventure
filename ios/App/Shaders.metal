@@ -2512,6 +2512,112 @@ fragment float4 dustFragment(RainVaryings in [[stage_in]]) {
     return float4(in.color, in.alpha * cloud * smoothstep(0.0, 0.3, in.uv.y));
 }
 
+// MARK: The dust of steps, and motes in the sun
+
+struct Puff {
+    float4 at;     // its middle, half its width
+    float4 look;   // how thick it is, a number of its own, the height of its ground, how old it is from 0 to 1
+};
+
+/// Whether the sun reaches a place, in the near map. For a vertex, which has no neighbours.
+static float sunAt(float3 at, constant Frame &f, depth2d_array<float> map) {
+    float4 p = sunSide(at, 0, f);
+    if (max(abs(p.x), abs(p.y)) > 0.97f) return 0;
+    return map.sample_compare(shadowSampler, float2(p.x * 0.5f + 0.5f, 0.5f - p.y * 0.5f), 0, p.z - 0.0003f, level(0));
+}
+
+struct PuffVaryings {
+    float4 position [[position]];
+    float2 uv;
+    float3 shade, sun;       // what it has of the light around, and what the sun adds
+    float high;              // over its ground
+    float4 look [[flat]];
+};
+
+constant float2 puffCorners[6] = { float2(-1, -1), float2(1, -1), float2(-1, 1), float2(-1, 1), float2(1, -1), float2(1, 1) };
+
+/// Dust that a foot lifted (GTACore/Shore/StepDust.swift). The map of the worn soil says where there is any: not in the grass, on the stones of the
+/// beach or on the paving of a rich town, and nowhere as long as the ground is wet.
+vertex PuffVaryings puffVertex(uint id [[vertex_id]], uint instance [[instance_id]], constant Frame &f [[buffer(1)]], constant Puff *puffs [[buffer(2)]],
+                               depth2d_array<float> shadowMap [[texture(2)]], texture2d<float> soilMap [[texture(3)]]) {
+    PuffVaryings out;
+    Puff p = puffs[instance];
+    float2 q = puffCorners[id], map = (p.at.xz - f.soil.xy) / f.soil.zw;
+    float worn = soilMap.sample(smoothClampSampler, map, level(0)).r;
+    // Outside of the village the ways between the towns are of earth as well.
+    float dry = max(abs(map.x - 0.5f), abs(map.y - 0.5f)) > 0.5f ? 0.7f : smoothstep(0.24f, 0.45f, worn);
+    dry *= smoothstep(0.7f, 2.0f, p.look.z) * saturate(1 - f.weather.y * 4);
+    for (int i = 0; i < 2; i++) dry *= smoothstep(pavedTowns[i].z * 0.8f, pavedTowns[i].z, distance(p.at.xz, pavedTowns[i].xy));
+    float3 away = p.at.xyz - f.eye.xyz;
+    float range = max(length(away), 0.01f);
+    float3 ahead = away / range, across = normalize(cross(ahead, float3(0.001f, 1, 0))), high = cross(across, ahead);
+    float3 world = p.at.xyz + (across * q.x + high * q.y * 0.8f) * p.at.w;
+    float thick = p.look.x * dry * smoothstep(0.7f, 1.8f, range) * (1 - smoothstep(10.0f, 14.0f, range));
+    bool hidden = thick < 0.004f || underRoof(p.at.xyz, f);
+    out.position = hidden ? float4(0, 0, -1, 1) : seen(world, f);
+    out.uv = q;
+    out.high = world.y - p.look.z;
+    // The light changes slowly through it: cut sharply, the shadow of a pole would stand in the air like a board.
+    float lit = hidden ? 0.0f : 0.5f * sunAt(p.at.xyz, f, shadowMap) + 0.5f * sunAt(p.at.xyz + (across * q.x + high * abs(q.y)) * (0.7f * p.at.w), f, shadowMap);
+    lit *= max(1 + 0.4f * dot(q, float2(dot(across, f.sun.xyz), dot(high, f.sun.xyz))), 0.0f);
+    float3 dust = float3(0.60f, 0.49f, 0.36f) / M_PI_F;
+    out.shade = dust * mix(f.groundLight.rgb, f.skyLight.rgb, 0.7f);
+    // Fine dust throws the light onwards: against the sun it is brightest.
+    out.sun = dust * f.sunColor.rgb * lit * (0.5f + 0.9f * pow(saturate(dot(ahead, f.sun.xyz)), 4.0f));
+    out.look = float4(thick, p.look.yzw);
+    return out;
+}
+
+fragment float4 puffFragment(PuffVaryings in [[stage_in]]) {
+    // It opens as it spreads: the same cloud, seen larger, until only shreds of it are left.
+    float2 at = in.uv * (1.0f + 0.5f * in.look.w) + in.look.y;
+    float torn = noise(at * 2.3f) * 0.5f + noise(at * 5.3f + 7) * 0.32f + noise(at * 11.7f + 3) * 0.18f;
+    float r = length(in.uv), cloud = smoothstep(0.04f + 0.2f * in.look.w, 0.8f, 1 - r + (torn - 0.5f) * 1.1f) * (1 - smoothstep(0.7f, 1.0f, r));
+    // Where it meets the ground there is no edge.
+    cloud *= smoothstep(0.0f, 0.08f, in.high);
+    if (cloud < 0.004f) discard_fragment();
+    return float4(in.shade + in.sun * (0.45f + 1.1f * torn), saturate(in.look.x * cloud));
+}
+
+/// Motes that hang in the air around the eye. Only those that the sun reaches while the air beside them is in the shade are seen: they show the shafts of
+/// light between houses, under awnings and through a door, and nothing on an open square.
+vertex PuffVaryings moteVertex(uint id [[vertex_id]], uint instance [[instance_id]], constant Frame &f [[buffer(1)]], constant float &much [[buffer(2)]], depth2d_array<float> shadowMap [[texture(2)]]) {
+    PuffVaryings out;
+    float2 seed = float2(float(instance % 19), float(instance / 19));
+    float a = hash(seed + 0.71f), b = hash(seed + 3.13f), c = hash(seed + 8.97f), t = f.eye.w;
+    float3 ahead = normalize(f.forward.xyz), box = float3(4.4f, 2.6f, 4.4f), middle = f.eye.xyz + ahead * 2.3f;
+    // They sink and rise and go with what is left of the wind.
+    float3 own = float3(a, b, c) * box + float3(0.05f * t + 0.22f * sin(t * 0.23f + a * 40), 0.16f * sin(t * 0.17f + b * 50) + 0.03f * sin(t * 0.9f + c * 60), 0.025f * t + 0.22f * sin(t * 0.19f + c * 40));
+    float3 o = fract((own - middle) / box + 0.5f) - 0.5f, at = middle + o * box;
+    float edge = max(max(abs(o.x), abs(o.y)), abs(o.z)), range = distance(at, f.eye.xyz);
+    float shown = (1 - smoothstep(0.36f, 0.5f, edge)) * smoothstep(0.6f, 1.3f, range);
+    if (shown > 0.01f) shown *= sunAt(at, f, shadowMap);
+    if (shown > 0.01f) {
+        float3 side = normalize(cross(ahead, float3(0.001f, 1, 0))) * 0.8f;
+        float around = sunAt(at + side, f, shadowMap) + sunAt(at - side, f, shadowMap) + sunAt(at + float3(0, 0.8f, 0), f, shadowMap);
+        shown *= smoothstep(0.2f, 1.4f, 3 - around);
+    }
+    // One smaller than a point of the picture would flicker: it stays that size and is fainter instead.
+    // In a room the dust shows at any hour, as its shafts do.
+    bool inside = underRoof(at, f);
+    float wide = (0.0013f + 0.0022f * a * c) * (inside ? 1.4f : 1.0f) * (1 + 0.3f * sin(t * (0.6f + b) + c * 30)), least = range * 0.00125f, half_ = max(wide, least);
+    float2 q = puffCorners[id];
+    float3 across = normalize(cross(at - f.eye.xyz, float3(0.001f, 1, 0))), high = normalize(cross(across, at - f.eye.xyz));
+    out.high = 0;
+    out.position = shown < 0.01f ? float4(0, 0, -1, 1) : seen(at + (across * q.x + high * q.y) * half_ * 1.6f, f);
+    out.uv = q;
+    out.shade = 0;
+    float back = 1.25f - dot(normalize(at - f.eye.xyz), f.sun.xyz);
+    out.sun = f.sunColor.rgb * (mix(0.13f, 0.11f / (back * sqrt(back)), 0.7f) * (inside ? 3.0f : 1.0f));
+    out.look = float4(shown * min(much * (inside ? f.dust.y : 1.0f), 1.0f) * (wide * wide) / (half_ * half_), 0, 0, 0);
+    return out;
+}
+
+fragment float4 moteFragment(PuffVaryings in [[stage_in]]) {
+    float r = length(in.uv);
+    return float4(in.sun, in.look.x * (1 - smoothstep(0.15f, 1.0f, r)));
+}
+
 // MARK: The shade around who is tormented (GTACore/Episodes/Stage/BodyMarks.swift)
 
 struct Gloom {

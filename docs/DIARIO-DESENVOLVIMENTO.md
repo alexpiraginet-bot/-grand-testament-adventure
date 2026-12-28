@@ -2433,3 +2433,50 @@ Custo: nenhum passe novo e nenhuma textura nova. O chão lê uma tabela de 48 po
 - Na beira molhada, a espuma acaba numa linha reta e dura sobre a areia. Já era assim antes; não mexi.
 
 Horas e tokens: **sem medição**.
+
+## 28/12/2026, 02h20 · iPhone em Swift: poeira nos passos e ciscos no feixe de sol (Claude, ramo `claude/ios-luz`)
+
+Quarta técnica da lista neste ramo, as partículas. Cada passo em terra batida e seca levanta um pouco de pó. Quando ele corre ou para de repente, levanta mais. E no feixe de sol, na rua ou no quarto, agora flutuam ciscos.
+
+**Como ficou** (`StepDust.swift`, `Steps.swift`, `puffVertex` e `moteVertex` em `Shaders.metal`):
+
+- O pó nasce onde a sola apoia, no mesmo instante da pegada. Andando é uma nuvem pequena. Correndo são três, jogadas para trás e para os lados. Parando de uma corrida são cinco, jogadas para a frente.
+- Vale também para quem anda perto da câmera, para o burro montado, casco por casco, e para os burros soltos, a cada meio metro.
+- Só terra seca e nua dá pó. Molhado, mato, telhado, píer e piso de casa não dão. O mapa do solo decide.
+- A nuvem é rasgada por ruído, cresce, sobe pouco, anda com o vento e some sem salto. Perto do chão ela se desfaz aos poucos, sem linha de corte.
+- Os ciscos só aparecem onde bate sol e o ar ao lado está na sombra. Numa praça aberta não aparece nenhum. No quarto brilham mais.
+
+| Nível | Nuvens, no máximo | Ciscos em volta da câmera |
+| --- | --- | --- |
+| essencial | 0 | 0 |
+| alto | 30 | 300 |
+| ultra | 48 | 500 |
+| máximo | 64 | 900 |
+
+Custo: nenhum passe e nenhuma textura. A nuvem calcula três ruídos por ponto coberto e nenhuma leitura de sombra por ponto; o sol é lido nos vértices, três vezes por vértice da nuvem e até quatro por vértice do cisco. São 2 KB por quadro. No calor e em Pouca Energia valem os números do nível de baixo.
+
+**Como verifiquei:**
+
+- Folha com oito pares, mesmo lugar, hora e quadro, fora do Git: `gta-ramos/luz/folhas/poeira.jpg`.
+- No essencial, duas imagens iguais às de antes, ponto a ponto. Na chuva nenhuma nuvem subiu.
+- Dezesseis quadros seguidos no nível alto, com a câmera parada. No recorte do chão com as nuvens, o tremor foi de 0,532 para 0,535 em 255. No quarto e sob o toldo não mudou até a segunda casa.
+- Sete testes novos da poeira, um novo de nível, e os do calor e das pegadas ampliados. Quebrei seis regras de propósito e sete testes falharam. Com as regras de volta, todos passaram.
+- A conferência de tipos do app só mostra os dois avisos antigos.
+
+**Tentativas rejeitadas:**
+
+- Nuvens largas desde o começo: parecia neblina, e a sombra dos postes virava listra no ar.
+- Nuvens densas na corrida: pareciam algodão, com um corte reto na beira do quadrado. Agora são mais finas e chegam a zero antes da beira.
+- Andando, a primeira medida era tão fina que não se via.
+- Ciscos grandes e poucos: pareciam neve. Agora são muitos e pequenos.
+
+**Limites:**
+
+- Tempo de placa: **sem medição**. Nenhum iPhone e nenhum Xcode viu este código.
+- As carroças do jogo ficam paradas, então não levantam pó. Galinhas também não, nem a queda de um pulo.
+- A nuvem se desfaz no chão, mas não em volta de um móvel ou de uma perna: ali ela é cortada pela forma do objeto.
+- Os ciscos são pontos de um a dois pixels. Numa tela pequena, na rua, são discretos.
+- Na praia, no lugar fotografado, a corrida não levantou pó nem na areia entre as pedras.
+- O pátio do Templo tem outro desenho de cena e ficou sem poeira de passos.
+
+Horas e tokens: **sem medição**.

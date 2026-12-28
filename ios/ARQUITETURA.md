@@ -90,6 +90,10 @@ sombra de contato, e só com medição num iPhone.
 As pegadas não têm passe nem malha: `Footprints` guarda onde cada sola apoiou, e o chão lê as que estão perto numa tabela
 do quadro (`PrintField`, o mesmo desenho nos dois lados).
 
+A poeira dos passos (`StepDust`) e os ciscos que brilham nos feixes de sol são quadrados desenhados no fim da cena, sem passe
+e sem textura. O sol é lido por vértice; perto do chão a nuvem some aos poucos pela altura dele, porque a profundidade da cena
+não pode ser lida ali.
+
 ## 6. Orçamento por quadro
 
 São **metas de projeto, sem medição** em aparelho. Um iPhone físico decide.

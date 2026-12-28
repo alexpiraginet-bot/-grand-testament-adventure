@@ -53,6 +53,8 @@ public struct QualitySettings: Equatable, Sendable {
     public var airLooks: Int
     /// Prints of feet in the sand and dust near the eye, at most.
     public var footprints: Int
+    /// Clouds of dust from the steps near the eye, and motes in the shafts of light, at most.
+    public var stepDust, motes: Int
     /// Drops in the air around the eye in a downpour.
     public let raindrops: Int
 
@@ -67,6 +69,8 @@ public struct QualitySettings: Equatable, Sendable {
         edgeSamples = [.essencial: 0, .alto: 8, .ultra: 12, .maximo: 16][tier]!
         airLooks = [.essencial: 0, .alto: 10, .ultra: 14, .maximo: 20][tier]!
         footprints = [.essencial: 0, .alto: 96, .ultra: 160, .maximo: 240][tier]!
+        stepDust = [.essencial: 0, .alto: 30, .ultra: 48, .maximo: 64][tier]!
+        motes = [.essencial: 0, .alto: 300, .ultra: 500, .maximo: 900][tier]!
         raindrops = [.essencial: 1100, .alto: 2200, .ultra: 3400, .maximo: 5200][tier]!
         switch tier {
         case .essencial:
@@ -119,6 +123,8 @@ public struct QualityPace: Sendable {
         (s.edgeLooks, s.edgeSamples) = (min(loaded.edgeLooks, now.edgeLooks), min(loaded.edgeSamples, now.edgeSamples))
         s.airLooks = min(loaded.airLooks, now.airLooks)
         s.footprints = min(loaded.footprints, now.footprints)
+        s.stepDust = min(loaded.stepDust, now.stepDust)
+        s.motes = min(loaded.motes, now.motes)
         return s
     }
 

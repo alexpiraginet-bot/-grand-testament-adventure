@@ -126,7 +126,7 @@ template<class T> struct texture2d_array : Picture { float4 sample(sampler s, fl
 float depthCompare(const SoftTexture *t, float2 uv, uint layer, float z);
 template<class T> struct depth2d : Picture { float read(uint2 p) const { return t ? textureTexel(t, (int)p.x, (int)p.y, 0, 0).x : 0.f; } float sample_compare(sampler, float2 uv, float z) const { return depthCompare(t, uv, 0, z); } };
 template<class T> struct depth2d_ms : Picture { float read(uint2 p, uint) const { return t ? textureTexel(t, (int)p.x, (int)p.y, 0, 0).x : 0.f; } };
-template<class T> struct depth2d_array : Picture { float sample(sampler, float2 uv, uint i, level) const { return t ? textureTexel(t, (int)m::floor((float)uv.x * t->width), (int)m::floor((float)uv.y * t->height), i, 0).x : 1.f; } float sample_compare(sampler, float2 uv, uint i, float z) const { return depthCompare(t, uv, i, z); } };
+template<class T> struct depth2d_array : Picture { float sample(sampler, float2 uv, uint i, level) const { return t ? textureTexel(t, (int)m::floor((float)uv.x * t->width), (int)m::floor((float)uv.y * t->height), i, 0).x : 1.f; } float sample_compare(sampler, float2 uv, uint i, float z) const { return depthCompare(t, uv, i, z); } float sample_compare(sampler s, float2 uv, uint i, float z, level) const { return sample_compare(s, uv, i, z); } };
 float4 textureTexel(const SoftTexture *t, int x, int y, uint layer, int level);
 template<class T> float4 texture2d<T>::read(uint2 p) const { return t ? textureTexel(t, (int)p.x, (int)p.y, 0, 0) : float4(0.f); }
 #define constant const

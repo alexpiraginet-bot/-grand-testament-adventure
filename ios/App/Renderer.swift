@@ -39,6 +39,8 @@ struct FrameState {
     var grace: (at: Point3, strength: Double)?
     /// What the feet left in sand and dust.
     var prints = Footprints()
+    /// The dust that steps have just lifted, for `puffVertex`.
+    var dust: [SIMD8<Float>] = []
     /// How little the eyes see through which the player looks, 0...1.
     var haze = 0.0
     /// The winch of the well while he works there.
@@ -79,6 +81,7 @@ struct FrameState {
     private let haloPipeline, cordPipeline, cordShadow, ripplePipeline, wakePipeline: MTLRenderPipelineState
     private var cords = 0
     private var halos: [Hearths.Halo] = []
+    private var puffs: [SIMD8<Float>] = [], sunDust: Float = 0
     private var ripples: [WaterRipple]?
     /// Foam on the lake: vertices of the bow, of the oars and of the swimmer, and the light on each.
     private var foam: [(count: Int, light: SIMD4<Float>)] = []
@@ -99,7 +102,7 @@ struct FrameState {
     private var sail: (cloth: SailCloth, instance: Int)?
     private let landPipeline, mirrorLand, distantPipeline, mirrorDistant: MTLRenderPipelineState
     private let lakePipeline, skyPipeline, mirrorSky, coverPipeline, contactPipeline, coverShadow: MTLRenderPipelineState
-    private let rainPipeline, splashPipeline, dustPipeline: MTLRenderPipelineState
+    private let rainPipeline, splashPipeline, dustPipeline, puffPipeline, motePipeline: MTLRenderPipelineState
     private let shore: LakeShore
     /// How much of the street shows in its puddles.
     private var puddles = 0.0
@@ -141,6 +144,8 @@ struct FrameState {
         rainPipeline = try make.scene("rainVertex", "rainFragment", blend: true)
         splashPipeline = try make.scene("splashVertex", "splashFragment", blend: true)
         dustPipeline = try make.scene("dustVertex", "dustFragment", blend: true)
+        puffPipeline = try make.scene("puffVertex", "puffFragment", blend: true)
+        motePipeline = try make.scene("moteVertex", "moteFragment", blend: true, add: true)
         contactPipeline = try make.scene("contactVertex", "contactFragment", blend: true)
         coverShadow = try make.shadow("coverShadow")
         cover = GroundCover(assets.coverField, plantRange: assets.settings.plantRange, dryRange: assets.settings.dryRange)
@@ -313,6 +318,7 @@ struct FrameState {
         }
         buffer.contents().storeBytes(of: u, as: FrameUniforms.self)
         let ahead = s.camera.target, eye = s.camera.eye, far = max(0.01, hypot(ahead.x - eye.x, ahead.z - eye.z))
+        (puffs, sunDust) = (StepDust.newest(s.dust, most: screen.settings.stepDust), day.dust(s.air))
         s.prints.field(eye: Vec2(eye.x, eye.z), toward: Vec2((ahead.x - eye.x) / far, (ahead.z - eye.z) / far), time: s.time, most: screen.settings.footprints)
             .write(to: buffer.contents() + Self.printOffset)
         if mirror != nil { buffer.contents().storeBytes(of: mirrored(u), toByteOffset: Self.mirrorOffset, as: FrameUniforms.self) }
@@ -745,7 +751,26 @@ struct FrameState {
             e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6, instanceCount: min(halos.count, 100))
         }
         if u.air.w > 0.01 { drawRain(e, u.air.w) } else if u.air.z > 1.35, u.weather.y < 0.25 { drawDust(e) }
+        drawPuffs(e)
         e.endEncoding()
+    }
+
+    /// What steps lift from dry ground, and motes where the sun comes in between shades. Both read only the map of the shadows.
+    private func drawPuffs(_ e: MTLRenderCommandEncoder) {
+        e.setCullMode(.none)
+        if !puffs.isEmpty {
+            e.setRenderPipelineState(puffPipeline)
+            e.setVertexBytes(puffs, length: puffs.count * MemoryLayout<SIMD8<Float>>.stride, index: 2)
+            e.setVertexTexture(shadowMap, index: 2)
+            e.setVertexTexture(assets.soilMap, index: 3)
+            e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6, instanceCount: puffs.count)
+        }
+        if sunDust > 0.02, screen.settings.motes > 0 {
+            e.setRenderPipelineState(motePipeline)
+            e.setVertexBytes(&sunDust, length: 4, index: 2)
+            e.setVertexTexture(shadowMap, index: 2)
+            e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6, instanceCount: screen.settings.motes)
+        }
     }
 
     private func drawDust(_ e: MTLRenderCommandEncoder) {
