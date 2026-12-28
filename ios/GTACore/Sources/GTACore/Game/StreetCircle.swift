@@ -436,7 +436,7 @@ final class StreetCircle {
         let way = g.points[0], isSecond = guests.contains { o in
             o !== g && o.phase == .following && distance(o.r.pos, r.pos) < 0.95 && distance(o.r.pos, way) < distance(r.pos, way) - 0.03 && distance(o.r.pos, hero.pos) < gap
         }
-        walk(g, pace(r, g.isAhead ? max(0.9, 0.55 * hero.pace) : isSecond ? 0.6 * hero.pace : clamp(hero.pace * 0.95 + late * 0.7, 0.55, 2.35), 0.95), dt)
+        walk(g, pace(r, g.isAhead ? max(0.9, 0.7 * hero.pace) : isSecond ? 0.6 * hero.pace : clamp(hero.pace * 0.95 + late * 0.7, 0.55, 2.35), 0.95), dt)
     }
 
     /// Where he goes next. Two walk beside him, where the player sees them, as long as the street has room there; the others go in his steps.
@@ -445,7 +445,7 @@ final class StreetCircle {
         let r = g.r, at = freed(r.pos), way = Vec2(sin(hero.heading), -cos(hero.heading)), x = r.pos.x - hero.pos.x, z = r.pos.z - hero.pos.z, along = x * way.x + z * way.z
         let off = z * way.x - x * way.z
         g.isAhead = false
-        if along > 0.35, along < 5, hero.pace > 0.3 {
+        if along > 0.7, along < 5, hero.pace > 0.3 {
             for side in off < 0 ? [-1.0, 1] : [1.0, -1] {
                 let to = Vec2(hero.pos.x - way.z * Self.apart * side + way.x * (along + 0.7), hero.pos.z + way.x * Self.apart * side + way.z * (along + 0.7))
                 if isOpen(at, to) { (g.side, g.points, g.isAhead, g.goesRound, g.search, g.isShut) = (0, [to], true, false, nil, false); return }
@@ -455,7 +455,7 @@ final class StreetCircle {
         let first = g.side != 0 && off * g.side > -0.4 ? g.side : off < 0 ? -1.0 : 1
         for side in row > 1 || distance(r.pos, hero.pos) > 5 || g.stuck > 0.7 ? [] : [first, -first] where !guests.contains(where: { $0 !== g && $0.phase == .following && $0.side == side }) {
             // A little ahead of that place, for he goes on meanwhile.
-            let q = Vec2(hero.pos.x - way.z * Self.apart * side, hero.pos.z + way.x * Self.apart * side), ahead = hero.pace * 0.45 - 0.1, to = Vec2(q.x + way.x * ahead, q.z + way.z * ahead)
+            let q = Vec2(hero.pos.x - way.z * Self.apart * side, hero.pos.z + way.x * Self.apart * side), ahead = hero.pace * 0.45 + 0.05, to = Vec2(q.x + way.x * ahead, q.z + way.z * ahead)
             guard mesh.canWalk(hero.pos, q), isOpen(q, Vec2(to.x + way.x * 1.2, to.z + way.z * 1.2)), isOpen(at, to) else { continue }
             (g.side, g.points, g.goesRound, g.search, g.isShut) = (side, [to], false, nil, false)
             return

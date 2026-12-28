@@ -311,6 +311,7 @@ final class StreetGesturesTests: XCTestCase {
             XCTAssertLessThan(distance(at, g.hero.pos), 5)
             XCTAssertLessThan(abs(turnBetween(r.heading, heading(from: at, to: g.hero.pos))), 0.6, "he looks at him")
         }
+        print("MEDIDA acompanhante: \(wide) de \(onWay) quadros deitado, \(tall) em pé, o mais perto \(near) m")
         XCTAssertGreaterThan(near, 0.55, "he does not push")
         XCTAssertGreaterThan(Double(wide), Double(onWay) * 0.7, "the player sees who walks with him")
         XCTAssertTrue(p.press("Seguir seu caminho"))
