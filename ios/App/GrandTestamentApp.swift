@@ -53,7 +53,8 @@ struct RootView: View {
         if let assets = model.assets {
             WorldView(device: assets.device, label: "Cafarnaum", thumbs: model, renderer: model.renderer) { renderFailure = $0 }.ignoresSafeArea()
                 .accessibilityHidden(model.isCovered)
-            if model.stage == .playing, model.prologue == nil {
+            // Behind a page there is nothing of the play: words that were only transparent were still found by whoever searches the screen.
+            if model.stage == .playing, model.prologue == nil, !model.menuOpen {
                 ZStack {
                     if model.isArriving {
                         SkipButton(label: "Pular a chegada", action: model.hurryArrival).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
@@ -66,9 +67,8 @@ struct RootView: View {
                     }
                 }
                 .animation(.easeOut(duration: 0.6), value: model.isArriving)
-                // The play is still drawn behind a page, but whoever listens to the screen must not land on its buttons.
+                // At the end of a mission it is still drawn, but whoever listens to the screen must not land on its buttons.
                 .accessibilityHidden(model.isCovered)
-                .opacity(model.menuOpen ? 0 : 1)
             }
             if model.stage == .start { start }
             if model.hud.finished && !model.endDismissed { MissionEnd(model: model) }

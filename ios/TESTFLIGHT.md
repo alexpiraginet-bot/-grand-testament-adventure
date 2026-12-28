@@ -2,7 +2,7 @@
 
 O projeto está preparado, o identificador `app.grandtestament.adventure` está registrado e a ficha do app existe no App Store Connect. Em
 27/12/2026 o Mac de Alex, com o Xcode 27.3, montou o arquivo da versão Loja sem assinatura, com os 79 modelos conferidos. **Assinar e enviar
-ainda não foi feito.**
+ainda não foi feito.** O commit `0deb91e` não pode ser enviado: fecha ao reabrir um jogo salvo no cais.
 
 ## Duas versões, e qual vai para onde
 
@@ -27,6 +27,22 @@ escolhido na ficha do App Store Connect e exige o contrato de apps pagos aceito 
 4. **A pasta `ios/PrivateAssets`** deste PC, levada por pendrive ou nuvem particular. São os corpos de Jesus, dos discípulos, do povo e dos animais:
    15 arquivos `.glb` na raiz (54 MB) e 8 pastas em `pessoas/`, com 64 arquivos (22 MB). Copie a pasta inteira.
    Eles não vão para o GitHub. O projeto confere o SHA-256 de cada um e recusa a compilação se algum faltar ou sobrar.
+
+## Provas que nenhuma versão pula
+
+Cada linha nasceu de uma falha real de 27/12/2026. Uma versão só recebe assinatura quando todas passam no mesmo commit.
+
+| Falha que aconteceu | Prova | Onde |
+| --- | --- | --- |
+| Jogo salvo no cais fechava ao abrir, para sempre | `FirstFrameTests`: abre gravações em 14 lugares e pede a imagem antes do primeiro passo | testes do pacote |
+| O mesmo, no app de verdade | chegar ao lago, fechar o app e abrir de novo; repetir com `-diagnostico-espera -diagnostico-em 32.9,320,2.4 -diagnostico-missao 1` | Mac |
+| Tela preta em paredes vistas de quina e pontos sem número nas pessoas | `previa.sh pontos`: a descida e os lugares de `orcamento.json`, sem imagem escura nem ponto sem número | PC |
+| A nuvem entre o filme e o jogo escurecia por 0,8 s | brilho médio da gravação: do fim do filme à nuvem do jogo, queda de no máximo 10 pontos em 255 | Mac |
+| Cumprimentar um vizinho fechava o jogo; ele ficava preso em cantos | jogadores automáticos: as 18 missões até o fim, com interrupções, e `testSomebodyPressesWhateverIsThere` | testes e Mac |
+| Botões sobrepostos, letras cortadas, textos sem contraste, elementos sem nome | `AuditoriaTests`, nas letras normal e gigante, em pé e deitado. O contraste é medido na foto: abaixo de 4,5 para 1 reprova | Mac |
+| Memória e triângulos que crescem sem ninguém notar | `previa.sh orcamento`, sem aumentar os limites para caber | PC |
+
+Nenhuma delas substitui jogar num iPhone de verdade. Isso ainda não aconteceu.
 
 ## No Mac
 

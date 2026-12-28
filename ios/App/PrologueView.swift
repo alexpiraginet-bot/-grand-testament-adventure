@@ -104,7 +104,9 @@ struct PrologueView: View {
 
     var body: some View {
         ZStack {
-            if !show.isLeaving { Color.black.ignoresSafeArea() }
+            // Upright the film covers all of it, so it goes at once: fading along with the film it darkened the cloud of the game.
+            Color.black.ignoresSafeArea().opacity(show.isLeaving ? 0 : 1)
+                .animation(height == .compact ? .easeOut(duration: 0.3) : nil, value: show.isLeaving)
             // One film view for both ways of holding the phone, so that turning it does not blink.
             GeometryReader { box in
                 let isWide = height == .compact, rim = isWide ? 62.0 : 0, film = isWide ? box.size.height * 9 / 16 : box.size.width

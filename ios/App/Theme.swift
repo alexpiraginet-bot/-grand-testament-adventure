@@ -24,7 +24,7 @@ extension View {
     func veiled(_ strength: Double = 0.5, reach: CGFloat = 26) -> some View {
         background {
             EllipticalGradient(stops: [.init(color: .black.opacity(strength), location: 0), .init(color: .black.opacity(strength * 0.62), location: 0.55), .init(color: .clear, location: 1)])
-                .padding(-reach).allowsHitTesting(false).accessibilityHidden(true)
+                .padding(-reach).allowsHitTesting(false)
         }
     }
 }

@@ -2829,6 +2829,41 @@ ramos a lista e o código chegam juntos, sem conflito nesse arquivo. Fica a liç
 
 Horas e tokens: **sem medição**.
 
+## 27/12/2026, noite — O que o Mac encontrou na 0deb91e, e a queda ao reabrir o jogo
+
+A sessão do Mac examinou o commit `0deb91e` no simulador: 0 erros na Release, arquivo de testadores montado sem assinatura (250 MB, 80 arquivos privados conferidos), 4 testes de toque aprovados,
+2 minutos de jogador aleatório sem queda e 5.404 quadros gravados sem preto na descida nem no jogo. Achou também o que segue.
+
+**A queda mais grave até aqui**
+
+Quem cumpria o primeiro objetivo na praia, fechava o app e voltava não conseguia mais abrir o jogo, nunca. A primeira imagem de um jogo salvo é desenhada antes do primeiro passo da simulação, e as
+amarras pediam barcos que ainda não estavam em lugar nenhum. O defeito é de 23/12. Nenhum teste reabria uma gravação perto do cais e olhava antes de andar.
+
+- Os barcos têm posição desde que o jogo é criado, e o índice é conferido.
+- Atrás da primeira página a vila vive também num jogo salvo; antes ela ficava parada e sem gente. A missão espera.
+- `FirstFrameTests` abre gravações em 14 lugares, inclusive o ponto exato da queda, e pede tudo o que a imagem usa antes do primeiro passo.
+- `-diagnostico-espera` fica na primeira página, para repetir o caso sem mexer em gravação nenhuma.
+
+**A auditoria do Xcode: 211 achados**
+
+- 106 eram textos do jogo atrás do menu, só transparentes. A tela do jogo agora sai quando uma página abre.
+- 16 eram quatro enfeites sem nome, em quatro telas. Deixaram de ser expostos; as barrinhas da missão passaram a fazer parte do botão do mapa.
+- Dos sete textos de menu que o Mac mediu, seis tinham de 7 a 15 para 1, e a auditoria os reprovava mesmo assim. Ela agora mede o contraste na foto e só acusa abaixo de 4,5. O que estava fraco de
+  verdade, os itens "× 0" da bolsa com 4,2, ficou com letra cheia.
+- Nas letras gigantes, os cartões de missão ficam em coluna, sem quebrar o título em sílabas. **O efeito de tudo isto ainda não foi visto no Mac.**
+
+**A emenda do filme com o jogo**
+
+O brilho caía de 185 para 149 em meio segundo e voltava: o fundo preto do filme sumia aos poucos junto com ele. Agora ele sai de uma vez. No filme emendado no PC, o brilho fica entre 186 e 194 durante
+a nuvem; o PC não passa pela tela do app, então a prova final é do Mac.
+
+**A versão com menos memória**
+
+Dez lugares e 43 imagens da descida, desenhados pela reserva e pela versão junta, sem nenhum quadrado diferente. Um dos 26 lugares do orçamento passava do limite: sombras da margem, 580.419 triângulos
+para 570.000. As galinhas e o jumento projetavam sombra com a malha inteira; agora com metade, e a mancha no chão muda no máximo 3,5%.
+
+As provas que nenhuma versão pula estão em `ios/TESTFLIGHT.md`. Horas e tokens: **sem medição**.
+
 ## 27/12/2026, 21h20 · iPhone em Swift: o giro gravado, os braços soltos do corpo e a mão que para com o passo (Claude, ramo `claude/ios-movimento`)
 
 Sem publicação. A régua é o filme de 22 segundos do Alex. Medido nos corpos posados e visto em filme na prévia deste PC. **Nada foi visto num iPhone.**

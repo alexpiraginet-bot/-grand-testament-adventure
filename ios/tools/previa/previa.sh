@@ -1,5 +1,5 @@
 #!/bin/bash
-# Linux: builds the app with the software card and takes one picture.   previa.sh montar | previa.sh foto PEDIDO.json PASTA | previa.sh orcamento [LUGAR...]
+# Linux: builds the app with the software card and takes one picture.   previa.sh montar | previa.sh foto PEDIDO.json PASTA | previa.sh orcamento [LUGAR...] | previa.sh pontos
 export PATH=/opt/swift/usr/bin:/usr/bin:/bin LANG=C.UTF-8
 here=$(cd "$(dirname "$0")" && pwd); ios=$(cd "$here/../.." && pwd); root=$(cd "$ios/.." && pwd); at=${PREVIA:-/root/build/previa}; export GTACORE=$ios/GTACore
 if [ "$1" = montar ]; then
@@ -45,5 +45,40 @@ P
     [ "$(cat $o/$n.fim)" = 0 ] && grep -q 'orçamento.* cabe' $o/$n.log || { echo "$n REPROVADO, saída $(cat $o/$n.fim): $(tail -1 $o/$n.log)"; bad=1; }
   done < $o/lista
   exit $bad
+fi
+if [ "$1" = pontos ]; then
+  # No version goes out without this: the camera comes down from the clouds and stands at each place of orcamento.json, and no pixel may be without a number
+  # and no picture black. Both happened on 27/12/2026 at walls seen edge-on.
+  o=$at/pontos; rm -rf $o; mkdir -p $o
+  python3 - $here/orcamento.json $o > $o/lista <<'P' || exit 1
+import json, shlex, sys
+shots = [('descida', '-qualidade 2', {'segundos': 0, 'largura': 360, 'altura': 640, 'passo': 0.0208333, 'intervalo': 0.2708333, 'quadros': 43, 'zero': True, 'abertura': True})]
+shots += [(p['nome'], '-diagnostico-sem-abertura ' + p['argumentos'], p['pedido']) for p in json.load(open(sys.argv[1], encoding='utf8')) if 'volta' not in p['pedido']]
+for name, args, shot in shots:
+    json.dump({**shot, 'nome': name}, open(f'{sys.argv[2]}/{name}.json', 'w'))
+    open(f'{sys.argv[2]}/{name}.args', 'w', encoding='utf8').write(''.join(a + '\n' for a in shlex.split(args)))
+    print(name)
+P
+  cd $at/app || exit 1
+  while read -r n; do
+    while [ $(jobs -rp | wc -l) -ge ${VEZES:-3} ]; do wait -n; done
+    mapfile -t args < $o/$n.args; mkdir -p $o/$n
+    (PREVIA_DEFEITOS=1 ./Previa -imagens $at/imagens -foto $o/$n.json -saida $o/$n "${args[@]}" > $o/$n.log 2>&1 < /dev/null; echo $? > $o/$n.fim) &
+  done < $o/lista; wait
+  python3 - $o <<'P'
+import glob, sys
+bad = 0
+for name in open(sys.argv[1] + '/lista').read().split():
+    log, end = open(f'{sys.argv[1]}/{name}.log', errors='replace').read(), open(f'{sys.argv[1]}/{name}.fim').read().strip()
+    pictures = glob.glob(f'{sys.argv[1]}/{name}/*.bgra')
+    # A night measures 9 and more of 255; a black picture 0.
+    dark = [p for p in pictures if (lambda b: sum(b[1::4]) / max(1, len(b) // 4) < 2)(open(p, 'rb').read())]
+    spoilt = log.count('defeito:')
+    fine = end == '0' and pictures and not dark and not spoilt
+    bad += not fine
+    print(f"{name}: {len(pictures)} imagens, {spoilt} pontos sem número, {len(dark)} escuras" + ('' if fine else f' REPROVADO, saída {end}'))
+sys.exit(1 if bad else 0)
+P
+  exit $?
 fi
 cd $at/app && ./Previa -imagens $at/imagens -foto "$2" -saida "$3"

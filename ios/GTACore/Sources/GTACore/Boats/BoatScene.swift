@@ -23,7 +23,7 @@ public struct BoatPicture {
         self.poses = poses
         self.light = light
         if distance(hero, Vec2(7, 354)) < 78 {
-            for m in moorings where m.boat != Fleet.skiff || ride?.isAway != true {
+            for m in moorings where poses.indices.contains(m.boat) && (m.boat != Fleet.skiff || ride?.isAway != true) {
                 let hold = ride?.others.fastness(m.boat, m.section) ?? 1
                 if hold >= 0.01 { ropes += m.segments(poses[m.boat], hold: hold) }
             }

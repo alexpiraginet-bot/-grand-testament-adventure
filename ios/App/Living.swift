@@ -13,6 +13,8 @@ struct AnimalAssets {
     struct Kind {
         let model: AnimalModel
         let mesh: DrawMesh
+        /// Fewer triangles over the same vertices.
+        let shadow: (indices: MTLBuffer, count: Int)
         let baseColor, normalMap, roughness: MTLTexture
         let pad: Pad?
     }
@@ -28,8 +30,10 @@ struct AnimalAssets {
                 Pad(source: p, vertices: try p.vertices.withUnsafeBytes(buffer), indices: try p.indices.withUnsafeBytes(buffer), shades: try p.shades.withUnsafeBytes(buffer),
                     picture: try images.foam(DonkeyPad.image(), width: DonkeyPad.imageSize.width, height: DonkeyPad.imageSize.height))
             }
+            let few = model.shadowIndices
             found[kind] = Kind(model: model, mesh: DrawMesh(vertices: try model.vertices.withUnsafeBytes(buffer), indices: try model.indices.withUnsafeBytes(buffer),
                                                             count: model.indices.count, center: Float3(0, tall / 2, 0), radius: tall),
+                               shadow: (try few.withUnsafeBytes(buffer), few.count),
                                baseColor: try images.texture(model.baseColor, width: size, height: size, color: true),
                                normalMap: try images.texture(model.normalMap, width: size, height: size, color: false),
                                roughness: try images.texture(model.roughness, width: size, height: size, color: false), pad: pad)
@@ -182,7 +186,7 @@ final class LivingBodies {
             bind(e, slot: a.slot)
             if !shadow { textures(e, a.kind.baseColor, a.kind.normalMap, a.kind.roughness) }
             e.note("animal")
-            draw(e, a.kind.mesh.vertices, a.kind.mesh.indices, a.kind.mesh.count)
+            if shadow { draw(e, a.kind.mesh.vertices, a.kind.shadow.indices, a.kind.shadow.count) } else { draw(e, a.kind.mesh.vertices, a.kind.mesh.indices, a.kind.mesh.count) }
         }
         let padded = shown.filter { $0.rope != nil && $0.kind.pad != nil }
         if padded.isEmpty { return }
