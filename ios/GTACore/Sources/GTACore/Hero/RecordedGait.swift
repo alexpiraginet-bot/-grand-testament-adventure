@@ -363,7 +363,7 @@ final class RecordedGait {
     /// leg of its own side ahead; the other one comes round in front of him.
     private func balance(_ side: Double) -> Double {
         let behind = 0.5 + 0.5 * side * cos(2 * .pi * phase)
-        return (0.12 * burst + (0.2 * burst + 0.32 * wade) * behind + 0.2 * wade) * (bearing == .command ? 0.35 : 1)
+        return (0.12 * burst + (0.2 * burst + 0.44 * wade) * behind + 0.2 * wade) * (bearing == .command ? 0.35 : 1)
     }
 
     /// The mantle hangs from his left shoulder down his back. The arm under it swings ahead as the other one does but hardly behind him, where it
