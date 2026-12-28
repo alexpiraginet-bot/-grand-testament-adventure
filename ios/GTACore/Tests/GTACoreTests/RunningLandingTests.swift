@@ -79,4 +79,51 @@ final class RunningLandingTests: XCTestCase {
         // A knee of the recorded run turns by up to 0.31 in one picture. It was 0.40 when both feet came down together under him.
         XCTAssertLessThan(jerks.max()!, 0.38, "a leg jumps to another pose as he comes down")
     }
+
+    /// Over the low walls of the streets, from two distances, so that he comes there on any part of his stride: the foot that comes down first stands still at once.
+    func testWhoPassesAWallComesDownOnOneFootAndRunsOn() throws {
+        struct Runs: Decodable { struct Run: Decodable { let start, stick: [Double] }; let walls: [[Double]], runs: [Run] }
+        let e = try JSONDecoder().decode(Runs.self, from: Repo.data("ios/GTACore/Tests/GTACoreTests/Fixtures/vault.json"))
+        let physics = VillagePhysics(Street.village.terrain, homes: Street.village.homes, extras: Street.complete.exterior), stones = StoneWalls(e.walls.map(Obstacle.init(baked:)), in: physics)
+        guard let glb = try? Repo.data("ios/PrivateAssets/jesus-medio.glb") else { throw XCTSkip("no private model here") }
+        let model = try SkinnedModel(glb: glb, walk: "walk")
+        var starts = Set<String>(), total = 0.0, most = 0.0, count = 0, knees: [Double] = []
+        for back in [1.4, 1.8] { starts = []; for (n, r) in e.runs.enumerated() where starts.insert("\(r.start)").inserted {
+            let hero = Walker(pos: Vec2(r.start[0] - sin(r.start[2]) * back, r.start[1] + cos(r.start[2]) * back), heading: r.start[2]), motion = Traversal(), dt = 1.0 / 60
+            var space = TravelSpace { physics.supportAt($0, $1, feetY: $2, grounded: $3) }
+            space.ceiling = { physics.ceilingAt($0, $1, feetY: $2) }
+            space.riser = { physics.riserAt($0, $1, feetY: $2) }
+            space.move = { physics.moveBody($0, dx: $1, dz: $2, feetY: $3, grounded: $4, other: { _, _ in false }) }
+            space.vault = { stones.vault(physics, $0, $1, $2, $3, vx: $4, vz: $5, busy: { _, _ in false }) }
+            motion.reset(hero.pos, floor: physics.heightAt(hero.pos.x, hero.pos.z))
+            let body = try XCTUnwrap(HeroBody(model, bearing: .command, hasWeight: true, walks: Walks.library.get(), manner: .upright, ground: { physics.heightAt($0, $1) }))
+            var s = HeroPoseState(), began = false, ended: Int?, last: [Triple] = [], bends = [0.0, 0.0], low = 9.0, way = 0.0, worst = 0.0, knee = 0.0
+            for f in 0..<260 {
+                var drive = Drive(x: r.stick[0], z: r.stick[1], run: true); drive.hasWeight = true
+                var jump = drive; jump.jump = true
+                drive.jump = !began && space.vault!(hero.pos, motion.y, hero.heading, jump, motion.vx, motion.vz) != nil
+                motion.update(dt, hero, drive, space)
+                if motion.vaulting { began = true } else if began, ended == nil { ended = f }
+                (s.position, s.heading) = (Point3(hero.pos, y: motion.y), hero.heading); s.motion = motion.pose; s.motion.speed = hypot(motion.vx, motion.vz)
+                body.update(dt, s); body.rig.root.refresh()
+                let feet = ["LeftToeBase", "RightToeBase"].map { body.rig[$0]!.world.position }, ground = physics.heightAt(hero.pos.x, hero.pos.z)
+                let b = ["Left", "Right"].map { q -> Double in let a = body.rig[q + "UpLeg"]!.world.position, b = body.rig[q + "Leg"]!.world.position, c = body.rig[q + "Foot"]!.world.position; return acos(clamp((b - a).unit.dot((c - b).unit), -1, 1)) }
+                if !began, f > 20 { low = min(low, feet.map { $0.y - ground }.min()!) }
+                if let ended, f - ended < 34, !last.isEmpty {
+                    for k in 0..<2 {
+                        knee = max(knee, abs(b[k] - bends[k]))
+                        if max(feet[k].y, last[k].y) - ground < low + 0.02 { let v = (feet[k] - last[k]).across(.up).length * 60; if v > 0.8 { way += v / 60; worst = max(worst, v) } }
+                    }
+                }
+                last = feet; bends = b
+            }
+            guard ended != nil else { continue }
+            count += 1; total += way; most = max(most, worst); knees.append(knee)
+        } }
+        print("MEDIDA pouso ao todo:", count, String(format: "patina %.0f cm em média, até %.1f m/s; joelho até %.2f, em média %.2f rad por quadro", total / Double(count) * 100, most, knees.max() ?? 0, knees.reduce(0, +) / Double(count)))
+        XCTAssertGreaterThan(count, 40)
+        // Before the run took over in the air both feet slid along together, 38 cm on average.
+        XCTAssertLessThan(total / Double(count), 0.08, "his feet slide when he has passed a wall")
+        XCTAssertLessThan(knees.reduce(0, +) / Double(count), 0.46, "his knee snaps shut after a wall")
+    }
 }

@@ -26,7 +26,7 @@ public struct RunningVault {
         let weight = ease((offset + 0.965) / 0.45) * (1 - ease((offset + 0.206) / 0.395))
         // A ballistic middle of the body with folded legs, which unfold for braking on the other side.
         let pelvis = start.y + 0.925 + (finish.y - start.y) * phase + 0.5 * Motion.gravity * duration * duration * phase * (1 - phase)
-        return .init(phase: phase, weight: weight, side: side, point: point, hip: pelvis - floor(phase * distance), offset: offset, landing: finish.y)
+        return .init(phase: phase, weight: weight, side: side, point: point, hip: pelvis - floor(phase * distance), offset: offset, landing: finish.y, left: duration - elapsed)
     }
 
     private func floor(_ d: Double) -> Double {

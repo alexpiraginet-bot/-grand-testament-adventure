@@ -22,8 +22,10 @@ public struct HeroMotion {
         public var hip, offset: Double
         /// Height of the ground on the other side. Nil: as high as where he jumped.
         public var landing: Double?
-        public init(phase: Double, weight: Double, side: Double, point: Point3, hip: Double, offset: Double, landing: Double? = nil) {
-            self.phase = phase; self.weight = weight; self.side = side; self.point = point; self.hip = hip; self.offset = offset; self.landing = landing
+        /// Seconds until he stands there.
+        public var left: Double
+        public init(phase: Double, weight: Double, side: Double, point: Point3, hip: Double, offset: Double, landing: Double? = nil, left: Double = .infinity) {
+            self.phase = phase; self.weight = weight; self.side = side; self.point = point; self.hip = hip; self.offset = offset; self.landing = landing; self.left = left
         }
     }
 
@@ -106,6 +108,8 @@ final class MotionPose {
     private var stride: [(before: Rotation3, now: Rotation3)] = [], strideTime = 0.0, flown = 0.0
     /// His legs go from the stride into the vault, and not by way of a leap.
     private var vaults = false
+    /// How much of his legs is the run again before he has come down from a stone.
+    private var runsOn = 0.0
     private var holds = [Hold(), Hold()]
     private var origin = Triple(), isActive = false
 
@@ -277,6 +281,9 @@ final class MotionPose {
 
     private func fall(_ s: HeroMotion, _ depth: Double, _ age: Double, _ power: Double) {
         if lead == 0 { lead = leadingLeg() }
+        // Over a stone the leg beside the free arm goes first, and he comes down on it. The other one is still folded then and goes on into the stride.
+        if stepsDown, let v = s.vault, v.phase > 0.3 { lead = -v.side }
+        runsOn = stepsDown && s.speed > 1 ? 1 - smoothstep(s.vault?.left ?? .infinity, 0.09, 0.148) : 0
         catchSide = lead
         let lands = s.impact != nil, down = lands ? 1.2 + 6.6 * power : 5
         let vy = isPlunging ? min(s.vy, -5 * smoothstep(-root.position.y, 0.015, 0.52)) : isDescending ? -down : s.vy
@@ -312,6 +319,7 @@ final class MotionPose {
             side.toe.pitch(ankle + 3)
             side.shoulder.pitch(4 - 0.67 * tilt, yaw: -s * split * 10, roll: s * (4 + 4 * drop))
             if step > 0 { meetGround(side, step, low, travel) }
+            if runsOn > 0 { for j in side.leg { j.goal = j.goal.slerp(to: body.turn(j), runsOn) } }
             let out: Double = 0.32 + 0.38 * tuck + 0.74 * drop + 0.15 * run - 0.1 * enter + 0.24 * brace
             let armZ: Double = 0.64 * split - 0.05 + 0.14 * drop + brace * (0.22 + 0.38 * first)
             side.arm.aim(s * out * (stepsDown ? 1 - 0.5 * low : 1), -0.82 + 0.26 * max(0, -split), armZ)

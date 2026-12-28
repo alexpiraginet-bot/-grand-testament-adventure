@@ -197,14 +197,14 @@ public final class HeroBody {
         let m = s.motion
         return s.isClimbing || s.boarding != nil || s.rider != nil || m.climb > 0 || m.vault != nil || m.roof != nil || m.oars != nil
     }
-    /// The recorded run has taken over for the landing. After a leap over a wall nothing did, and there the pose of the flight fades first.
+    /// The recorded run has taken over for the landing, of a jump or of a leap over a wall.
     private var isLanding = false
     /// Off the ground. Whoever comes down at a run has a foot that carries him from the moment it touches, although the pose of the flight still fades.
     private func flies(_ m: HeroMotion) -> Bool { m.air > 0.3 && !(isLanding && m.impact != nil) }
-    /// Seconds until whoever leaps at a run touches the ground, when that is soon. The foot that comes down first is on its way by then.
+    /// Seconds until whoever leaps at a run touches the ground, when that is soon, also behind a wall. The foot that comes down first is on its way by then.
     private static func comesDown(_ m: HeroMotion) -> Double? {
         guard m.air > 0.3, m.impact == nil, m.speed > 1, m.depth < 0.3 else { return nil }
-        let time = m.timeToGround(m.vy)
+        let time = m.vault?.left ?? m.timeToGround(m.vy)
         return time < 0.148 ? time : nil
     }
     private func isMoved(_ s: HeroPoseState) -> Bool { Self.isCarried(s) || s.motion.swim > 0.3 || flies(s.motion) || (s.motion.seat?.weight ?? 0) > 0.05 || s.grounded > 0.05 }

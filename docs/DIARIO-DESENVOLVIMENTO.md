@@ -4498,3 +4498,27 @@ Conferido ponto a ponto contra os corpos anteriores: 874 normais e 20 pontos esc
 **Corpos novos (SHA-256):** 4096 `06310563…4426`, perto `01d674b6…4966`, médio `d79c28d7…484c`. Privados, fora do Git e ainda fora do Drive.
 
 Horas e tokens: **sem medição**.
+
+## 28/12/2026, 17h15 · iPhone em Swift: quem passa um muro correndo desce num pé e segue (Claude, ramo `claude/ios-salto`)
+
+**O defeito.** Depois de passar um muro baixo com a mão na pedra, Jesus descia de pé, com os dois pés juntos, e deslizava assim por uns quadros até a corrida voltar. O salto comum já tinha sido corrigido hoje às 15h; este ficou de fora.
+
+**A causa.** A corrida gravada volta 0,148 s antes de tocar o chão, e esse tempo era calculado pela queda. Ao passar o muro não há queda: o corpo segue um caminho pronto sobre a pedra, e a conta nunca dava "logo".
+
+**O que mudou.** O caminho sobre o muro agora diz quanto falta para o fim (`HeroMotion.Vault.left`), e a corrida entra nesse tempo. A perna do lado do braço livre vai à frente e pisa; a outra, ainda dobrada, continua direto na passada.
+
+| 48 saltos sobre os muros das ruas, no motor do jogo | antes | agora |
+| --- | --- | --- |
+| pés que deslizam depois do muro, em média | 38 cm | 3 cm |
+| joelho mais brusco, por quadro | 0,65 rad | 0,62 rad |
+| saltos com a perna à vista por cima da barra (24 em cada corpo) | 0 | 0 |
+
+**Tentativa rejeitada.** Só ligar o tempo do muro à corrida já baixava o deslize para 4 cm, mas a perna de trás esticava e dobrava de novo, e a panturrilha furava a barra em 3 de 24 saltos no corpo médio (até 13,6 cm²) e em 1 de 24 no de perto. O limite do teste ficou em 5 cm²; mudou o movimento.
+
+**Teste novo:** `RunningLandingTests/testWhoPassesAWallComesDownOnOneFootAndRunsOn`. Bateria inteira neste PC: 167 classes, 935 testes aprovados, nenhum reprovado. Filmado no programa de prévia em três muros, antes e depois. **Não conferido:** iPhone e simulador da Apple.
+
+**A auditoria das telas no Mac do GitHub** (rodada 52366264352, commit `f5e7f0eb`): lógica e aplicativo passaram; no simulador passaram os toques e as páginas em letra gigante, onde a bolsa em lista resolveu os cortes. A letra normal foi reprovada por três textos da página Ofícios, com contraste de 1,0 e 1,2 para 1. Um deles estava 64 pontos **acima** da tela: a página andou entre a fotografia e a leitura do lugar da palavra. O teste agora mede de novo, com foto e lugar do mesmo instante, qualquer texto que pareça apagado; o limite de 4,5 para 1 é o mesmo. **Ainda não rodou no Mac**; aqui só os tipos foram conferidos. Se um texto estiver mesmo apagado, continua reprovado.
+
+Os corpos da entrada das 16h50 já estão na pasta privada do Drive, com o prefixo `b4812756-`.
+
+Horas e tokens: **sem medição**.
