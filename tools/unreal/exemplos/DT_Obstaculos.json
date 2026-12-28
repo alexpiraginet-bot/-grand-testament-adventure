@@ -1,0 +1,102 @@
+[
+ {
+  "Name": "o0",
+  "Vila": "cafarnaum",
+  "Local": {
+   "X": -6852.87,
+   "Y": -41593.07,
+   "Z": 3574.06
+  },
+  "Meio": {
+   "X": 100,
+   "Y": 27,
+   "Z": 65
+  },
+  "Yaw": 135,
+  "bPes": true,
+  "bCorpo": true,
+  "bPano": false,
+  "bPoste": false,
+  "bSemLimite": false
+ },
+ {
+  "Name": "o1",
+  "Vila": "cafarnaum",
+  "Local": {
+   "X": -6428.6,
+   "Y": -42017.33,
+   "Z": 3596.48
+  },
+  "Meio": {
+   "X": 100,
+   "Y": 27,
+   "Z": 83
+  },
+  "Yaw": 135,
+  "bPes": true,
+  "bCorpo": true,
+  "bPano": false,
+  "bPoste": false,
+  "bSemLimite": false
+ },
+ {
+  "Name": "o2",
+  "Vila": "cafarnaum",
+  "Local": {
+   "X": -6570.02,
+   "Y": -41875.91,
+   "Z": 3594.28
+  },
+  "Meio": {
+   "X": 100,
+   "Y": 27,
+   "Z": 83
+  },
+  "Yaw": 135,
+  "bPes": true,
+  "bCorpo": true,
+  "bPano": false,
+  "bPoste": false,
+  "bSemLimite": false
+ },
+ {
+  "Name": "o3",
+  "Vila": "cafarnaum",
+  "Local": {
+   "X": -6711.45,
+   "Y": -41734.49,
+   "Z": 3592.77
+  },
+  "Meio": {
+   "X": 100,
+   "Y": 27,
+   "Z": 83
+  },
+  "Yaw": 135,
+  "bPes": true,
+  "bCorpo": true,
+  "bPano": false,
+  "bPoste": false,
+  "bSemLimite": false
+ },
+ {
+  "Name": "o4",
+  "Vila": "cafarnaum",
+  "Local": {
+   "X": 37531.18,
+   "Y": -41836.65,
+   "Z": 2386.77
+  },
+  "Meio": {
+   "X": 44.31,
+   "Y": 44.31,
+   "Z": 108.6
+  },
+  "Yaw": 0,
+  "bPes": true,
+  "bCorpo": true,
+  "bPano": false,
+  "bPoste": false,
+  "bSemLimite": false
+ }
+]

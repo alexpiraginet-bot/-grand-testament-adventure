@@ -1,0 +1,32 @@
+[
+ {
+  "Name": "estivador",
+  "Altura": 1.76,
+  "bHomem": true,
+  "Ossos": 31
+ },
+ {
+  "Name": "forneira",
+  "Altura": 1.61,
+  "bHomem": false,
+  "Ossos": 31
+ },
+ {
+  "Name": "matriarca",
+  "Altura": 1.56,
+  "bHomem": false,
+  "Ossos": 31
+ },
+ {
+  "Name": "mercador",
+  "Altura": 1.68,
+  "bHomem": true,
+  "Ossos": 31
+ },
+ {
+  "Name": "mestre",
+  "Altura": 1.7,
+  "bHomem": true,
+  "Ossos": 31
+ }
+]

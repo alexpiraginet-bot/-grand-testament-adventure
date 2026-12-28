@@ -1,0 +1,37 @@
+[
+ {
+  "Name": "texto_0",
+  "De": 2,
+  "Ate": 7.3,
+  "Texto": "O povo que andava em trevas viu uma grande luz;",
+  "Referencia": "Isaías 9:2"
+ },
+ {
+  "Name": "texto_1",
+  "De": 8.4,
+  "Ate": 14.2,
+  "Texto": "E deu à luz seu filho primogênito, e o envolveu em panos, e o deitou numa manjedoura;",
+  "Referencia": "Lucas 2:7"
+ },
+ {
+  "Name": "texto_2",
+  "De": 15.2,
+  "Ate": 21.5,
+  "Texto": "Jesus crescia em sabedoria, em estatura, e em graça para com Deus e as pessoas.",
+  "Referencia": "Lucas 2:52"
+ },
+ {
+  "Name": "texto_3",
+  "De": 22.3,
+  "Ate": 26.9,
+  "Texto": "Jesus de Nazaré da Galileia veio, e foi batizado por João no Jordão.",
+  "Referencia": "Marcos 1:9"
+ },
+ {
+  "Name": "texto_4",
+  "De": 27.3,
+  "Ate": 31.1,
+  "Texto": "E assim que saiu da água, viu os céus se abrirem,",
+  "Referencia": "Marcos 1:10"
+ }
+]

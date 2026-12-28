@@ -1,0 +1,122 @@
+[
+ {
+  "Name": "casa_0",
+  "Casa": 0,
+  "Nome": "Casa 1",
+  "bDele": false,
+  "Fechada": {
+   "X": -1638.43,
+   "Y": 178.3,
+   "Z": 1101.9
+  },
+  "YawFechada": -96.498,
+  "Aberta": {
+   "X": -1704.25,
+   "Y": 261.03,
+   "Z": 1101.9
+  },
+  "YawAberta": -186.498,
+  "Meio": {
+   "X": 74.75,
+   "Y": 4.25,
+   "Z": 107.3
+  },
+  "bComecaAberta": false
+ },
+ {
+  "Name": "casa_1",
+  "Casa": 1,
+  "Nome": "Casa 2",
+  "bDele": false,
+  "Fechada": {
+   "X": -2790.23,
+   "Y": 668.3,
+   "Z": 1064.89
+  },
+  "YawFechada": -94.83,
+  "Aberta": {
+   "X": -2858.42,
+   "Y": 749.08,
+   "Z": 1064.89
+  },
+  "YawAberta": -184.83,
+  "Meio": {
+   "X": 74.75,
+   "Y": 4.25,
+   "Z": 107.3
+  },
+  "bComecaAberta": false
+ },
+ {
+  "Name": "casa_2",
+  "Casa": 2,
+  "Nome": "Casa 3",
+  "bDele": false,
+  "Fechada": {
+   "X": -1560.79,
+   "Y": 1143.84,
+   "Z": 1047.47
+  },
+  "YawFechada": -99.844,
+  "Aberta": {
+   "X": -1621.67,
+   "Y": 1230.27,
+   "Z": 1047.47
+  },
+  "YawAberta": -189.844,
+  "Meio": {
+   "X": 74.75,
+   "Y": 4.25,
+   "Z": 107.3
+  },
+  "bComecaAberta": false
+ },
+ {
+  "Name": "casa_3",
+  "Casa": 3,
+  "Nome": "Casa 4",
+  "bDele": false,
+  "Fechada": {
+   "X": -1412.12,
+   "Y": 2370.73,
+   "Z": 974.23
+  },
+  "YawFechada": -95.134,
+  "Aberta": {
+   "X": -1479.88,
+   "Y": 2451.87,
+   "Z": 974.23
+  },
+  "YawAberta": -185.134,
+  "Meio": {
+   "X": 74.75,
+   "Y": 4.25,
+   "Z": 107.3
+  },
+  "bComecaAberta": false
+ },
+ {
+  "Name": "casa_4",
+  "Casa": 4,
+  "Nome": "Casa 5",
+  "bDele": false,
+  "Fechada": {
+   "X": -2636.91,
+   "Y": 3085.88,
+   "Z": 887.17
+  },
+  "YawFechada": -95.695,
+  "Aberta": {
+   "X": -2703.87,
+   "Y": 3167.68,
+   "Z": 887.17
+  },
+  "YawAberta": -185.696,
+  "Meio": {
+   "X": 74.75,
+   "Y": 4.25,
+   "Z": 107.3
+  },
+  "bComecaAberta": false
+ }
+]

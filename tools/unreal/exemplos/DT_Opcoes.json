@@ -1,0 +1,47 @@
+[
+ {
+  "Name": "mc-deserto__resposta__corazim",
+  "Missao": "mc-deserto",
+  "Passo": "resposta",
+  "Ordem": 0,
+  "Id": "corazim",
+  "Botao": "Olhar para Corazim",
+  "bSegue": true
+ },
+ {
+  "Name": "mc-deserto__resposta__betsaida",
+  "Missao": "mc-deserto",
+  "Passo": "resposta",
+  "Ordem": 1,
+  "Id": "betsaida",
+  "Botao": "Olhar para Betsaida",
+  "bSegue": true
+ },
+ {
+  "Name": "mc-deserto__resposta__magdala",
+  "Missao": "mc-deserto",
+  "Passo": "resposta",
+  "Ordem": 2,
+  "Id": "magdala",
+  "Botao": "Olhar para Magdala",
+  "bSegue": true
+ },
+ {
+  "Name": "mc-leproso__medo__todos",
+  "Missao": "mc-leproso",
+  "Passo": "medo",
+  "Ordem": 0,
+  "Id": "todos",
+  "Botao": "Ir com todos até ele",
+  "bSegue": false
+ },
+ {
+  "Name": "mc-leproso__medo__chamar",
+  "Missao": "mc-leproso",
+  "Passo": "medo",
+  "Ordem": 1,
+  "Id": "chamar",
+  "Botao": "Chamar o homem para descer",
+  "bSegue": false
+ }
+]

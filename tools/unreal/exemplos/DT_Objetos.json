@@ -1,0 +1,127 @@
+[
+ {
+  "Name": "objeto_1",
+  "Id": "yard:0",
+  "Tipo": "jar",
+  "Nome": "jarro",
+  "Local": {
+   "X": -1529.22,
+   "Y": 368.44,
+   "Z": 991.88
+  },
+  "Meio": {
+   "X": 29.16,
+   "Y": 29.16,
+   "Z": 41.26
+  },
+  "Yaw": -111.761,
+  "Massa": 4.1,
+  "Atrito": 0.48,
+  "Quique": 0.24,
+  "Densidade": 1680,
+  "Empurrao": 0.69,
+  "bPreso": false,
+  "bCarrega": true,
+  "bCaixa": false
+ },
+ {
+  "Name": "objeto_2",
+  "Id": "yard:1",
+  "Tipo": "jar",
+  "Nome": "jarro",
+  "Local": {
+   "X": -1441.51,
+   "Y": 1322.45,
+   "Z": 944.71
+  },
+  "Meio": {
+   "X": 23.44,
+   "Y": 23.44,
+   "Z": 33.17
+  },
+  "Yaw": -122.338,
+  "Massa": 4.1,
+  "Atrito": 0.48,
+  "Quique": 0.24,
+  "Densidade": 1680,
+  "Empurrao": 0.69,
+  "bPreso": false,
+  "bCarrega": true,
+  "bCaixa": false
+ },
+ {
+  "Name": "objeto_3",
+  "Id": "yard:2",
+  "Tipo": "jar",
+  "Nome": "jarro",
+  "Local": {
+   "X": -1388.4,
+   "Y": 1347.75,
+   "Z": 943.02
+  },
+  "Meio": {
+   "X": 23.29,
+   "Y": 23.29,
+   "Z": 32.95
+  },
+  "Yaw": -103.894,
+  "Massa": 4.1,
+  "Atrito": 0.48,
+  "Quique": 0.24,
+  "Densidade": 1680,
+  "Empurrao": 0.69,
+  "bPreso": false,
+  "bCarrega": true,
+  "bCaixa": false
+ },
+ {
+  "Name": "objeto_4",
+  "Id": "yard:3",
+  "Tipo": "jar",
+  "Nome": "jarro",
+  "Local": {
+   "X": -1346.41,
+   "Y": 2129.87,
+   "Z": 895.74
+  },
+  "Meio": {
+   "X": 31.27,
+   "Y": 31.27,
+   "Z": 44.26
+  },
+  "Yaw": -132.273,
+  "Massa": 4.1,
+  "Atrito": 0.48,
+  "Quique": 0.24,
+  "Densidade": 1680,
+  "Empurrao": 0.69,
+  "bPreso": false,
+  "bCarrega": true,
+  "bCaixa": false
+ },
+ {
+  "Name": "objeto_5",
+  "Id": "yard:4",
+  "Tipo": "jar",
+  "Nome": "jarro",
+  "Local": {
+   "X": -1352.5,
+   "Y": 2062.14,
+   "Z": 898.99
+  },
+  "Meio": {
+   "X": 30.09,
+   "Y": 30.09,
+   "Z": 42.58
+  },
+  "Yaw": -138.404,
+  "Massa": 4.1,
+  "Atrito": 0.48,
+  "Quique": 0.24,
+  "Densidade": 1680,
+  "Empurrao": 0.69,
+  "bPreso": false,
+  "bCarrega": true,
+  "bCaixa": false
+ }
+]

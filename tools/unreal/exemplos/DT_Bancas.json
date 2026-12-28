@@ -1,0 +1,122 @@
+[
+ {
+  "Name": "banca_0",
+  "Id": 0,
+  "Servico": "bakery",
+  "Local": {
+   "X": -478,
+   "Y": 4016,
+   "Z": 744.05
+  },
+  "Yaw": 83.079,
+  "bTemVendedor": true,
+  "Vendedor": {
+   "X": -383.59,
+   "Y": 4004.54,
+   "Z": 744.05
+  },
+  "Fregues": {
+   "X": -599.11,
+   "Y": 4030.7,
+   "Z": 744.05
+  },
+  "bToldo": true,
+  "Bairro": "Rua do lago"
+ },
+ {
+  "Name": "banca_1",
+  "Id": 1,
+  "Servico": "well",
+  "Local": {
+   "X": -9300,
+   "Y": 1900,
+   "Z": 710.38
+  },
+  "Yaw": -6.875,
+  "bTemVendedor": false,
+  "Vendedor": {
+   "X": 0,
+   "Y": 0,
+   "Z": 0
+  },
+  "Fregues": {
+   "X": -9281.56,
+   "Y": 2052.89,
+   "Z": 710.38
+  },
+  "bToldo": false,
+  "Bairro": "Mercado das oliveiras"
+ },
+ {
+  "Name": "banca_2",
+  "Id": 2,
+  "Servico": "potter",
+  "Local": {
+   "X": -9278.37,
+   "Y": 2517.62,
+   "Z": 675.48
+  },
+  "Yaw": -182.006,
+  "bTemVendedor": true,
+  "Vendedor": {
+   "X": -9275.05,
+   "Y": 2612.66,
+   "Z": 675.48
+  },
+  "Fregues": {
+   "X": -9282.64,
+   "Y": 2395.7,
+   "Z": 675.48
+  },
+  "bToldo": true,
+  "Bairro": "Mercado das oliveiras"
+ },
+ {
+  "Name": "banca_3",
+  "Id": 3,
+  "Servico": "fish",
+  "Local": {
+   "X": -8847.98,
+   "Y": 2321.43,
+   "Z": 686.46
+  },
+  "Yaw": -227.006,
+  "bTemVendedor": true,
+  "Vendedor": {
+   "X": -8778.43,
+   "Y": 2386.28,
+   "Z": 686.46
+  },
+  "Fregues": {
+   "X": -8937.22,
+   "Y": 2238.24,
+   "Z": 686.46
+  },
+  "bToldo": true,
+  "Bairro": "Mercado das oliveiras"
+ },
+ {
+  "Name": "banca_4",
+  "Id": 4,
+  "Servico": "grains",
+  "Local": {
+   "X": -8682.38,
+   "Y": 1878.37,
+   "Z": 710.59
+  },
+  "Yaw": -272.006,
+  "bTemVendedor": true,
+  "Vendedor": {
+   "X": -8587.34,
+   "Y": 1875.05,
+   "Z": 710.59
+  },
+  "Fregues": {
+   "X": -8804.3,
+   "Y": 1882.64,
+   "Z": 710.59
+  },
+  "bToldo": false,
+  "Bairro": "Mercado das oliveiras"
+ }
+]

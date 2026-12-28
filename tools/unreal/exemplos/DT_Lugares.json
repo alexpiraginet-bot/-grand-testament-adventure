@@ -1,0 +1,57 @@
+[
+ {
+  "Name": "mc-betsaida__amigo-chega",
+  "Missao": "mc-betsaida",
+  "Lugar": "amigo-chega",
+  "Local": {
+   "X": 522140,
+   "Y": -308150,
+   "Z": 0
+  },
+  "bTemAltura": false
+ },
+ {
+  "Name": "mc-betsaida__muro",
+  "Missao": "mc-betsaida",
+  "Lugar": "muro",
+  "Local": {
+   "X": 522480,
+   "Y": -314970,
+   "Z": 0
+  },
+  "bTemAltura": false
+ },
+ {
+  "Name": "mc-betsaida__junto-do-muro",
+  "Missao": "mc-betsaida",
+  "Lugar": "junto-do-muro",
+  "Local": {
+   "X": 522340,
+   "Y": -314760,
+   "Z": 0
+  },
+  "bTemAltura": false
+ },
+ {
+  "Name": "mc-betsaida__amigo-ao-lado",
+  "Missao": "mc-betsaida",
+  "Lugar": "amigo-ao-lado",
+  "Local": {
+   "X": 522640,
+   "Y": -314890,
+   "Z": 0
+  },
+  "bTemAltura": false
+ },
+ {
+  "Name": "mc-betsaida__irma-ao-lado",
+  "Missao": "mc-betsaida",
+  "Lugar": "irma-ao-lado",
+  "Local": {
+   "X": 522320,
+   "Y": -315020,
+   "Z": 0
+  },
+  "bTemAltura": false
+ }
+]

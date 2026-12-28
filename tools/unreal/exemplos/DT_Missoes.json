@@ -1,0 +1,107 @@
+[
+ {
+  "Name": "mc-betsaida",
+  "Ordem": 15,
+  "Titulo": "Pela mão, para fora da aldeia",
+  "Passagem": "Marcos 8:22-26",
+  "Lugar": "Betsaida",
+  "Resumo": "Um cego espera sentado junto ao muro. Leve-o pela mão até o campo: a vista dele volta em dois tempos. O lugar exato de Betsaida ainda é discutido; o jogo a põe no monte acima do lago.",
+  "bCura": true,
+  "Hora": "morning",
+  "Tempo": "fair",
+  "Inicio": {
+   "X": 522260,
+   "Y": -307600,
+   "Z": 0
+  },
+  "Rumo": 355,
+  "FimTexto": "Ele foi para casa pelo campo, sem entrar na aldeia. Quando você passar por ali, vai encontrá-lo trabalhando, de olhos bem abertos.",
+  "FimVersiculo": "Mark_8_25",
+  "FimTrecho": "Assim ele ficou restabelecido, e passou a ver todos claramente.",
+  "Passos": 9
+ },
+ {
+  "Name": "mc-decapolis",
+  "Ordem": 14,
+  "Titulo": "Abre-te",
+  "Passagem": "Marcos 7:31-37",
+  "Lugar": "Margem de Decápolis",
+  "Resumo": "Do outro lado do lago, um homem que não ouve espera no meio de gente que fala por ele. O Evangelho não diz em que ponto da margem foi; o jogo o põe abaixo de Hipos.",
+  "bCura": true,
+  "Hora": "morning",
+  "Tempo": "rain",
+  "Inicio": {
+   "X": 569400,
+   "Y": 1089800,
+   "Z": 0
+  },
+  "Rumo": 247,
+  "FimTexto": "Ele pediu silêncio, e a notícia correu a margem inteira. Quem passar por ali vai ouvir aquele homem de longe.",
+  "FimVersiculo": "Mark_7_37",
+  "FimTrecho": "Ele faz tudo bem! Aos surdos faz ouvir, e aos mudos falar.",
+  "Passos": 10
+ },
+ {
+  "Name": "mc-deserto",
+  "Ordem": 3,
+  "Titulo": "Ainda escuro",
+  "Passagem": "Marcos 1:35-39",
+  "Lugar": "Cafarnaum e o monte acima do lago",
+  "Resumo": "A casa dorme. Antes que alguém acorde, ele sai para um lugar onde não há ninguém.",
+  "bCura": false,
+  "Hora": "night",
+  "Tempo": "fair",
+  "Inicio": {
+   "X": -1635,
+   "Y": 24430,
+   "Z": 0
+  },
+  "Rumo": 32,
+  "FimTexto": "Ele não voltou para onde já o esperavam. Foi para onde ainda não o conheciam.",
+  "FimVersiculo": "Mark_1_38",
+  "FimTrecho": "Vamos para as aldeias vizinhas, para que eu também pregue ali, pois vim para isso.",
+  "Passos": 9
+ },
+ {
+  "Name": "mc-leproso",
+  "Ordem": 4,
+  "Titulo": "Se quiseres",
+  "Passagem": "Marcos 1:40-45",
+  "Lugar": "Estrada ao norte de Cafarnaum",
+  "Resumo": "Chove na estrada das aldeias. Fora da cidade vive um homem de quem ninguém pode chegar perto.",
+  "bCura": true,
+  "Hora": "morning",
+  "Tempo": "rain",
+  "Inicio": {
+   "X": -1620,
+   "Y": -14150,
+   "Z": 0
+  },
+  "Rumo": 20,
+  "FimTexto": "O homem que vivia fora voltou para casa. Quem o tocou é que ficou do lado de fora da cidade.",
+  "FimVersiculo": "Mark_1_41",
+  "FimTrecho": "",
+  "Passos": 8
+ },
+ {
+  "Name": "mc-levi",
+  "Ordem": 6,
+  "Titulo": "A mesa de Levi",
+  "Passagem": "Marcos 2:13-17",
+  "Lugar": "Cafarnaum",
+  "Resumo": "No caminho do cais, todos passam longe do homem que cobra os impostos. Hoje alguém para diante da mesa dele.",
+  "bCura": false,
+  "Hora": "morning",
+  "Tempo": "fair",
+  "Inicio": {
+   "X": -780,
+   "Y": 29200,
+   "Z": 0
+  },
+  "Rumo": 185,
+  "FimTexto": "Levi deixou a mesa dos impostos e abriu a mesa de casa. Gente que ninguém convidava tem agora um lugar nela. O Evangelho não diz onde ficavam o posto e a casa: esses lugares são do jogo.",
+  "FimVersiculo": "Mark_2_17",
+  "FimTrecho": "Eu não vim para chamar os justos, mas sim, os pecadores, ao arrependimento.",
+  "Passos": 11
+ }
+]
