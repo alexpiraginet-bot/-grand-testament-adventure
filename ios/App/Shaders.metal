@@ -163,20 +163,6 @@ static float sunlight(float3 world, float3 normal, float2 pixel, constant Frame 
     return light * (1 - 0.78 * broken * shade);
 }
 
-/// Thin flesh with the sun behind it: his fingers, the edge of his hand. The map of the shadows says through how much of it the light has come.
-static float3 fleshGlow(float3 world, float3 n, float3 v, constant Frame &f, depth2d_array<float> map) {
-    float4 p = sunSide(world, 0, f);
-    float back = smoothstep(0.1f, -0.25f, dot(n, f.sun.xyz));
-    if (f.dust.z <= 0 || back <= 0 || max(abs(p.x), abs(p.y)) > 0.97f) return float3(0);
-    float2 at = float2(p.x * 0.5f + 0.5f, 0.5f - p.y * 0.5f) * f.sun.w - 0.5f, cell = floor(at), k = at - cell;
-    float4 way;
-    for (int i = 0; i < 4; i++) way[i] = p.z - map.sample(casterSampler, (cell + 0.5f + float2(float(i & 1), float(i >> 1))) / f.sun.w, 0, level(0));
-    // 299 m from one end of the map to the other. Half of the light is lost in 6 mm.
-    float4 left = exp(-max(way, 0.0f) * (299 / 0.009f));
-    float on = saturate(dot(-v, f.sun.xyz));
-    return f.sunColor.rgb * float3(0.23f, 0.05f, 0.02f) * (mix(mix(left.x, left.y, k.x), mix(left.z, left.w, k.x), k.y) * back * (0.35f + 0.65f * on * on) * f.dust.z);
-}
-
 /// Highlight of the sun: the part that comes back whatever the colour of the surface, and in y how much of it glances off.
 static float2 highlight(float roughness, float3 n, float3 v, constant Frame &f) {
     float3 l = f.sun.xyz, h = normalize(l + v);
@@ -872,7 +858,7 @@ fragment float4 landFragment(LandVaryings in [[stage_in]], constant Frame &f [[b
     if (sand > 0.02 && away < 260) {
         float drift = noise(xz * 0.17) * 0.62 + noise(xz * 0.53 + 19) * 0.38;
         float amount = mix(0.74, 1.12, smoothstep(0.022, 0.06, bar + (drift - 0.5) * 0.05)) - 0.8 * smoothstep(0.58, 0.8, drift);
-        amount = mix(amount, 0.9 - 0.6 * smoothstep(0.56, 0.78, drift), smoothstep(0.0, -0.07, bar));
+        amount = mix(amount, 0.9 - 0.6 * smoothstep(0.56, 0.78, drift), 1 - smoothstep(-0.07, 0.0, bar));
         amount *= (1 - 0.72 * path * soil) * (1 - smoothstep(0.55, 1.1, bar + uneven * 0.3));
         Shingle s = shingle(xz, amount, v, away, f, stones, stoneRelief, float2(2.6, 0.1));
         float damp = 1 - smoothstep(0.006, 0.034, bar + (drift - 0.5) * 0.018), part = smoothstep(0.02, 0.3, sand);
@@ -1519,7 +1505,7 @@ fragment float4 sprayFragment(SprayVaryings in [[stage_in]], constant Frame &f [
     float torn = noise(p) * 0.5f + noise(p * 3.1f + 5.7f) * 0.3f + noise(p * 8.3f + 1.9f) * 0.2f;
     float mist = smoothstep(0.42f, 1.15f, torn + 0.45f * body - 0.4f * (1 - in.thick)) * body;
     float2 cell = float2(in.uv.x * 9 + in.seed, in.uv.y * 6), middle = floor(cell) + 0.5f;
-    float pick = hash(middle + in.seed), drop = pick > 0.72f ? smoothstep(0.32f, 0.1f, length(cell - middle)) * body : 0.0f;
+    float pick = hash(middle + in.seed), drop = pick > 0.72f ? (1 - smoothstep(0.1f, 0.32f, length(cell - middle))) * body : 0.0f;
     // It has no edge where it goes under the lake, whose level is 0.
     float alpha = saturate(mist * 0.62f + drop * 0.5f) * saturate(in.thick * 1.6f) * smoothstep(-0.02f, 0.07f, in.world.y);
     if (alpha < 0.0039f) discard_fragment();
@@ -1782,9 +1768,6 @@ fragment float4 heroFragment(Varyings in [[stage_in]], bool front [[front_facing
     // Wool and linen let some of the sun through: under a robe it is dim, never black. Whether he stands in the sun is asked beside him.
     float light = evened(sunlight(in.world + f.sun.xyz * (0.8 * inside), n, in.position.xy, f, shadowMap), in.position.xy, f);
     float3 through = albedo / M_PI_F * f.sunColor.rgb * (0.32 * light * inside);
-    // Skin is redder than the linen, less red than the mantle, and lighter than the hair.
-    float red = albedo.r / max(albedo.r + albedo.g + albedo.b, 0.001f), skin = smoothstep(0.48f, 0.52f, red) * (1 - smoothstep(0.64f, 0.70f, red)) * smoothstep(0.05f, 0.10f, luminance(albedo)) * (1 - inside);
-    if (skin > 0.01f && !mirrored) through += fleshGlow(in.world, n, v, f, shadowMap) * skin;
     return float4(withFog(shade(albedo, roughness, bent, v, light * (1 - inside), f, open) + through + bounced(albedo, bent, f) * open + hearth(albedo, bent, in.world, f), in.world, f), left);
 }
 

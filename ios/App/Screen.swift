@@ -26,7 +26,7 @@ struct FrameUniforms {
     static let halves: [Float] = [24, 110]
 
     /// How much of the sun a metre of air throws towards the eye at the ground, when the dust shows most.
-    static let dustiness: Float = 0.008
+    static let dustiness: Float = 0.0045
     /// So much more a metre of the air of a room throws, whatever the hour: against its dark walls a shaft shows at noon too.
     static let roomDust: Float = 4
 
