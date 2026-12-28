@@ -48,22 +48,25 @@ final class AuditoriaTests: XCTestCase {
             self.found.append("AUDITORIA | \(page) | \(issue.compactDescription) | \(e?.identifier ?? "-") | \(e?.label.prefix(60) ?? "-") | \(Int(f.minX)),\(Int(f.minY)) \(Int(f.width))x\(Int(f.height))")
             return true
         }
-        // The audit moves the page while it works. On 28/12/2026 a dark red word on ivory came out as 1.0 to 1, the ground alone: picture and place were
-        // not of the same moment. So whatever looked pale is measured when the audit is over and the page stands still, up to three times.
+        // Whatever looked pale is measured when the audit is over and the page stands still, up to three times. On 28/12/2026 a dark red word on ivory
+        // still came out as 1.0 to 1 on GitHub's Mac, the ground alone, where the same button drawn by hand has 11 to 1. Nobody sees that screen, so
+        // the test tells what is on it: the colours of the box, and the whole screen in letters, the darker the heavier.
         for (e, label, what) in pale {
-            var best: Double?, place = CGRect.zero, isAway = false
+            var best: Double?, place = CGRect.zero, isAway = false, last: Picture?
             for _ in 0..<3 where best ?? 0 < 4.5 && !isAway {
                 Thread.sleep(forTimeInterval: 0.7)
                 guard e.exists else { continue }
                 let before = e.frame, now = Picture(app.screenshot())
                 guard e.exists, e.frame == before else { continue }
+                last = now
                 (place, isAway) = (before, isBeyond(e, before) || before.intersection(app.windows.firstMatch.frame).isNull)
                 if !isAway, let ratio = now?.contrast(in: before) { best = max(best ?? 0, ratio) }
             }
             if isAway || best ?? 0 >= 4.5 { continue }
             count += 1
             let seen = best.map { String(format: "%.1f:1", $0) } ?? "sem medida"
-            found.append("AUDITORIA | \(page) | \(what) \(seen) | \(label) | \(Int(place.minX)),\(Int(place.minY)) \(Int(place.width))x\(Int(place.height))")
+            found.append("AUDITORIA | \(page) | \(what) \(seen) | \(label) | \(Int(place.minX)),\(Int(place.minY)) \(Int(place.width))x\(Int(place.height))"
+                         + " | cores \(last?.colours(in: place) ?? "-") | tela \(last?.sketch() ?? "-")")
         }
         // Two buttons on top of each other, or one that leaves the screen.
         let window = app.windows.firstMatch.frame, buttons = app.buttons.allElementsBoundByIndex.filter(\.isHittable).map { ($0.identifier.isEmpty ? $0.label : $0.identifier, $0.frame) }
@@ -211,6 +214,28 @@ private struct Picture {
         guard let ground = often.max(by: { $0.value < $1.value })?.key else { return nil }
         let least = max(4, x.count * y.count / 500), g = Self.light(ground)
         return often.filter { $0.value >= least }.map { (max(Self.light($0.key), g) + 0.05) / (min(Self.light($0.key), g) + 0.05) }.max()
+    }
+
+    /// The five most frequent colours of a box, each with its share of a hundred.
+    func colours(in box: CGRect) -> String {
+        let x = max(0, Int(box.minX * Self.scale))..<max(0, min(width, Int(box.maxX * Self.scale))), y = max(0, Int(box.minY * Self.scale))..<max(0, min(height, Int(box.maxY * Self.scale)))
+        guard !x.isEmpty, !y.isEmpty else { return "fora da foto de \(width)x\(height)" }
+        var often: [Int: Int] = [:]
+        for j in y { for i in x { let k = (j * width + i) * 4; often[Int(bytes[k]) << 16 | Int(bytes[k + 1]) << 8 | Int(bytes[k + 2]), default: 0] += 1 } }
+        let all = Double(x.count * y.count)
+        return often.sorted { $0.value > $1.value }.prefix(5).map { String(format: "%06x %.2f", $0.key, 100 * Double($0.value) / all) }.joined(separator: ", ")
+    }
+
+    /// The screen in letters, one for every 10 by 20 points, by the darkest place in each: words, buttons and what covers them can be told apart.
+    func sketch() -> String {
+        let marks = Array(" .,-=+*#&@"), w = Int(10 * Self.scale), h = Int(20 * Self.scale)
+        return stride(from: 0, to: height, by: h).map { top in
+            String(stride(from: 0, to: width, by: w).map { left -> Character in
+                var least = 255
+                for j in top..<min(height, top + h) { for i in left..<min(width, left + w) { let k = (j * width + i) * 4; least = min(least, (Int(bytes[k]) * 2 + Int(bytes[k + 1]) * 7 + Int(bytes[k + 2])) / 10) } }
+                return marks[min(marks.count - 1, (255 - least) * marks.count / 256)]
+            })
+        }.joined(separator: "/")
     }
 
     private static func light(_ key: Int) -> Double {

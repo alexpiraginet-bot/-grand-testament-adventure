@@ -4610,3 +4610,13 @@ Horas e tokens: **sem medição**.
 **Corpos novos (SHA-256):** 4096 `46e19b51…d753`, perto `5305ed71…3f7c`, médio `86fc338e…b276`. Privados, fora do Git.
 
 Horas e tokens: **sem medição**.
+
+## 28/12/2026, 19h30 · A hipótese da auditoria estava errada
+
+**Mac do GitHub, `811bffc4`** (rodada 52388102451): lógica, app para iPhone, toques e auditoria em letra gigante aprovados. A de letra normal reprovou outra vez por um botão da página Ofícios, com o aparelho deitado: "Marcar no mapa: Mesa de artesanato", 1,0:1.
+
+A entrada das 18h30 supunha foto e lugar de instantes diferentes. Agora a medida foi feita com a página parada e o resultado é o mesmo: **a hipótese caiu**. Também conferi a fórmula, desenhando o botão nas cores e nos tamanhos do jogo: dá entre 10,9 e 12:1. Logo, na foto do GitHub, o texto do botão não está lá. No Mac do Alex a mesma auditoria passa, na `1a1659a7` e na `811bffc4`.
+
+**Causa: ainda não sei.** Pode ser defeito do aplicativo ou do simulador lento do GitHub. Em vez de supor de novo, o teste agora descreve o que vê quando reprova: as cinco cores mais comuns da área e a tela inteira desenhada em letras, que chegam no aviso do GitHub. O limite continua 4,5:1.
+
+**Conferido:** tipos do teste, neste PC. Horas e tokens: **sem medição**.
