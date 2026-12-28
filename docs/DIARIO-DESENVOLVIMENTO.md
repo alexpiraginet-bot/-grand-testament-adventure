@@ -4438,3 +4438,7 @@ texturas, pesos e esqueleto são os mesmos bytes. Com 7 mm já sorri. As juntas 
 **Conferido:** fotos no programa de prévia às 8h, 12h e 17h, de frente, dos dois lados, de perfil e falando, ao lado da de antes. Testes do rosto e do corpo passam. **Não conferido:** iPhone e simulador da Apple.
 
 **Corpos novos (SHA-256):** 4096 `f615cb77…51f8`, perto `b5d0e688…4a2f`, médio `9c4f9318…2ea6`. Privados, fora do Git; ainda não estão no Drive.
+
+**Fim da rodada 52345553588 no Mac do GitHub** (`b0cad3c5`): os toques passaram de novo. A auditoria das telas, agora com a linha inteira, acusou em letra gigante só a bolsa da página Ofícios (Pão, Água, Farinha cortados,
+e pouco contraste medido na imagem em dois deles). Em letra gigante a bolsa passou de cartões para uma lista: figura, nome e quantidade na mesma linha. A letra normal também falhou lá, e o registro
+não coube a razão, embora no Mac do Alex ela tenha passado; agora o que o teste diz sai antes das outras linhas. **Não conferido em tela.**

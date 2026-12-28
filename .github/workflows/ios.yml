@@ -243,7 +243,9 @@ jobs:
             -resultBundlePath auditoria.xcresult > auditoria.log 2>&1 || true
           grep -E "Test Case .*(passed|failed|skipped)" auditoria.log | awk '!s[$0]++' | head -8 | cut -c1-300 | sed 's/^/::notice title=Auditoria::/'
           grep -q "TEST EXECUTE SUCCEEDED" auditoria.log || {
-            grep -E "error|rror:|failed" auditoria.log | awk '!s[$0]++' | head -6 | cut -c1-900 | sed 's/^/::error::/'
+            # Ten lines of a step are shown: what each test says itself comes first, then what else went wrong.
+            grep -E "Tests\.swift:[0-9]+: error:" auditoria.log | sed 's#.*/UITests/##' | awk '!s[$0]++' | head -6 | cut -c1-1500 | sed 's/^/::error::/'
+            grep -E "rror:|crashed|timed out|exceeded" auditoria.log | grep -vE "Tests\.swift:[0-9]+: error:|debugger version" | awk '!s[$0]++' | head -2 | cut -c1-600 | sed 's/^/::error::/'
             tail -12 auditoria.log | tr '\n' '|' | cut -c1-1800 | sed 's/^/::error title=fim do log::/'
             exit 1
           }

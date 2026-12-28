@@ -270,11 +270,14 @@ private struct CraftsPage: View {
             Eyebrow("Bolsa")
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: letters.isAccessibilitySize ? 1 : 3), spacing: 10) {
                 ForEach(model.journal.bag) { item in
-                    VStack(spacing: 4) {
+                    // In the largest letters a row: the name has the whole width beside the picture, and the six things fit on one page and a half.
+                    let place = letters.isAccessibilitySize ? AnyLayout(HStackLayout(spacing: 14)) : AnyLayout(VStackLayout(spacing: 4))
+                    place {
                         if let picture = UIImage(contentsOfFile: Bundle.main.bundleURL.appendingPathComponent("inventory/\(item.id).webp").path) {
                             Image(uiImage: picture).resizable().scaledToFit().frame(height: 58).opacity(item.count == 0 ? 0.5 : 1)
                         }
-                        Text(item.name).font(.caption.weight(.semibold)).foregroundStyle(Theme.ink).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                        Text(item.name).font(.caption.weight(.semibold)).foregroundStyle(Theme.ink).multilineTextAlignment(letters.isAccessibilitySize ? .leading : .center)
+                            .fixedSize(horizontal: false, vertical: true).frame(maxWidth: letters.isAccessibilitySize ? .infinity : nil, alignment: .leading)
                         // A line of its own: in the largest letters the number was cut off behind the name.
                         Text("× \(item.count)").font(.caption.weight(.semibold).monospacedDigit()).foregroundStyle(Theme.ink).fixedSize()
                     }
