@@ -1,61 +1,98 @@
-// With a wall at his back there is no room for the eye behind him, and it comes so near that he leaves the picture. While the street lies open ahead that
-// is what the player wants to see, for a moment. With another wall right ahead he would see nothing but stone: then the eye steps aside at once to where
-// there is room, and in the open street a little later, for nobody plays long without seeing him.
+// With a wall at his back there is no room for the eye behind him, and it comes so near that he leaves the picture. Under an awning the cloth takes the room
+// above his shoulders as well. Then the eye looks for another place round him: first lower, which nobody notices, then a little aside, both at once where
+// it needs to be, and only when he stands there unseen, far aside. Nobody plays long without seeing him.
 import Foundation
 
 struct CameraDetour {
     /// So long the arm has to be for him to be seen from the shoulders down, and nearer than `tight` he begins to leave the picture.
     static let room = 1.35, tight = 1.0
+    /// Enough to see him well without turning the picture far.
+    private static let enough = 1.1
     /// Nearer than this ahead there is nothing to look at.
     static let blind = 3.0
-    /// How far aside, in radians: with the street open only so far that nobody notices.
+    /// How far aside, in radians: at any time only so far that nobody notices, then to the side of him, and where that does not help all the way round.
     static let little = 0.5, most = 1.66
-    private static let step = 0.15
+    private static let step = 0.15, drop = 0.1
     /// So long he may be out of the picture while the street is open.
     static let patience = 0.7
 
+    struct Place: Equatable {
+        var aside = 0.0, dip = 0.0
+        /// How much of the picture that the player has chosen it costs. Going lower is next to nothing.
+        var cost: Double { abs(aside) + 0.02 * dip }
+    }
+
     private(set) var aside = Spring1(x: 0), dip = Spring1(x: 0)
-    private var goal = 0.0, under = 0.0, holds = 0.0, missed = 0.0
+    private var goal = Place(), missed = 0.0, nearer = 0.0, asked = 0.0, pace = 9.0
 
     mutating func reset() { self = CameraDetour() }
 
-    /// `arm` is how far the eye can go behind him when it stands that much aside and lower, and `ahead` how far one sees from there. Under an awning it
-    /// goes down with him, at most by `low`.
-    /// While the player turns the picture himself (`isTurning`) only a wall right ahead moves it. While he walks it does not begin to go far aside:
-    /// the stick goes by the picture, and he would walk in circles.
+    /// The player walks on or turns the picture himself: what he sees now is his picture, and nothing pulls it back while he goes by it.
+    mutating func yield() -> Double {
+        guard max(abs(goal.aside), abs(aside.x)) > Self.little else { return 0 }
+        let turn = aside.x
+        (aside, goal.aside, nearer) = (Spring1(x: 0), 0, 0)
+        return turn
+    }
+
+    /// `arm` is how far the eye can go behind him when it stands that much aside and lower, and `ahead` how far one sees from there. It goes lower at
+    /// most by `low`.
+    /// While he walks or the player turns the picture (`isTurning`) it does not begin to go far aside: the stick goes by the picture, and he would
+    /// walk in circles.
     mutating func update(_ dt: Double, snaps: Bool, isTurning: Bool, isMoving: Bool, low: Double, arm: (Double, Double) -> Double, ahead: () -> Double) {
-        holds = max(0, holds - dt)
         missed = isTurning || arm(aside.x, dip.x) >= Self.tight ? 0 : missed + dt
-        let usual = arm(0, 0), isUsual = usual >= (goal == 0 && under == 0 ? Self.tight : Self.room)
-        let down = isUsual ? 0 : lower(low, arm)
-        if under == 0 || down != 0 || holds == 0 || snaps { if down != 0 { holds = 0.35 }; under = down }
-        if snaps { dip = Spring1(x: under) } else { dip.step(to: under, omega: under == 0 ? 5 : 11, dt: dt) }
-        let next = isUsual || down != 0 ? 0 : choose(isMoving, { arm($0, 0) }, ahead)
-        // Not to and fro: once aside it stays there for a moment.
-        if goal == 0 || next != 0 || holds == 0 || snaps { if next != 0 { holds = 0.35 }; goal = next }
-        if snaps { aside = Spring1(x: goal) } else { aside.step(to: goal, omega: goal == 0 ? 6 : ahead() < Self.blind * 1.3 ? 28 : 9, dt: dt) }
-    }
-
-    private func lower(_ most: Double, _ arm: (Double, Double) -> Double) -> Double {
-        if under != 0, under <= most, arm(0, under) >= Self.room, arm(0, under - 0.1) < Self.room { return under }
-        return stride(from: 0.1, through: min(0.55, most), by: 0.1).first { arm(0, $0) >= Self.room } ?? 0
-    }
-
-    private func choose(_ isMoving: Bool, _ arm: (Double) -> Double, _ ahead: () -> Double) -> Double {
-        // Where it is now is as good as ever.
-        if goal != 0, arm(goal) >= Self.room, arm(goal - Self.step * (goal > 0 ? 1 : -1)) < Self.room { return goal }
-        let isWide = abs(goal) > Self.little || !isMoving && (missed > Self.patience || ahead() < Self.blind * (goal == 0 ? 1 : 1.3))
-        let far = isWide ? Self.most : Self.little, first = goal < 0 ? -1.0 : 1
-        var best = (aside: 0.0, long: 0.0)
-        for a in stride(from: Self.step, through: far, by: Self.step) {
-            for side in [first, -first] {
-                let long = arm(side * a)
-                if long >= Self.room { return side * a }
-                if long > best.long + 0.05 { best = (side * a, long) }
-            }
+        asked += dt
+        let before = goal, isGood = arm(goal.aside, goal.dip) >= Self.tight
+        if snaps || !(isGood && goal == Place()) && asked > (isGood ? 0.1 : 0.05) {
+            let next = choose(isUnseen: snaps || missed > Self.patience, isFree: snaps || !isTurning && !isMoving, low: low, arm, ahead)
+            // Not to and fro: from a good place it goes back only to where there has been room for a moment.
+            if snaps || !isGood {
+                // Where nothing shows him the player has at least his own picture back.
+                if let next { goal = next } else if abs(goal.aside) > Self.little { goal = Place() }
+            } else if let next, next.cost < goal.cost {
+                nearer += asked
+                if nearer > 0.35 { goal = next }
+            } else { nearer = 0 }
+            asked = 0
         }
-        // In a corner between a wall and an open door there is room nowhere. Then the longest arm there is, when it shows him at all.
-        return missed > Self.patience && best.long > 0.7 ? best.aside : 0
+        if goal != before { nearer = 0 }
+        // Always the shorter way round him.
+        if abs(goal.aside - aside.x) > .pi { aside.x += goal.aside > aside.x ? 2 * .pi : -2 * .pi }
+        if goal.aside != before.aside {
+            // Half round him takes longer than a step aside. With a wall right ahead there is nothing to look at meanwhile.
+            let far = abs(goal.aside - aside.x)
+            pace = goal.aside == 0 ? 6 : ahead() < Self.blind * 1.3 ? min(28, 46 / max(0.1, far)) : min(9, 15 / max(0.1, far))
+        }
+        if snaps { (aside, dip) = (Spring1(x: goal.aside), Spring1(x: goal.dip)); return }
+        dip.step(to: goal.dip, omega: goal.dip == 0 ? 5 : 11, dt: dt)
+        aside.step(to: goal.aside, omega: pace, dt: dt)
+    }
+
+    /// The place with room that is nearest to the one behind him. Where there is room nowhere it is the longest arm there is, if that shows him at
+    /// all, and nil when nothing does.
+    private func choose(isUnseen: Bool, isFree: Bool, low: Double, _ arm: (Double, Double) -> Double, _ ahead: () -> Double) -> Place? {
+        let dips = Array(stride(from: 0, through: max(0, low), by: Self.drop)), first = goal.aside < 0 ? -1.0 : 1, now = arm(goal.aside, goal.dip)
+        // Where it is now is better than somewhere else a hand longer.
+        var best = (place: goal, long: now, least: now + 0.2)
+        func look(_ a: Double) -> Place? {
+            for d in dips {
+                let long = arm(a, d)
+                if long >= Self.room { return Place(aside: a, dip: d) }
+                if long > best.least { best = (Place(aside: a, dip: d), long, long + 0.05) }
+            }
+            return nil
+        }
+        for a in stride(from: 0, through: Self.little, by: Self.step) {
+            for side in a == 0 ? [1] : [first, -first] { if let near = look(side * a) { return near } }
+        }
+        // Once far aside it is no longer the picture of the player, and it may look all the way round for the nearest place.
+        let isWide = abs(goal.aside) > Self.little
+        if best.long < Self.enough, isFree, isUnseen || isWide || ahead() < Self.blind {
+            let sides = stride(from: Self.step * 4, through: isUnseen || isWide ? .pi : Self.most, by: Self.step).flatMap { [first * $0, -first * $0] }
+            func way(_ a: Double) -> Double { abs(a) + abs(remainder(a - aside.x, 2 * .pi)) }
+            for a in sides.sorted(by: { way($0) < way($1) }) { if let far = look(a) { return far } }
+        }
+        return best.long > 0.7 ? best.place : nil
     }
 }
 

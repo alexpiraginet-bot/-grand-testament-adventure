@@ -7,6 +7,7 @@ extension GameSimulation {
 
     func look(_ input: GameInput, _ dt: Double) {
         lookIdle = input.lookX != 0 || input.lookY != 0 ? 0 : lookIdle + dt
+        if input.lookX != 0 || hypot(motion.vx, motion.vz) > 0.6 { yaw += detour.yield() }
         // Touch gain 1.6 of input.ts, then the orbit rates of main.ts.
         let gain = 1.6 * sensitivity / 100
         yaw += input.lookX * gain * 0.0042
