@@ -113,7 +113,7 @@ public final class FreeGestures {
     /// 0 on his feet, 1 on the ground.
     private(set) var seat = 0.0
     /// Seconds from his feet to the ground, and back.
-    static let down = 1.5, up = 1.2
+    static let down = 2.2, up = 1.5
     private var isDown = false, waits = 0.0
     /// Goes up slowly while he prays: the street sinks away and the camera comes near.
     private(set) var stillness = 0.0
@@ -186,11 +186,11 @@ public final class FreeGestures {
         }
     }
 
-    /// Metres around him that his knees, his feet and the hem of his robe take on the ground.
-    static let lap = 0.62
+    /// Metres that his knees, his feet and the hem of his robe take on the ground, around a place a little before him.
+    static let lap = 0.62, before = 0.12
     /// Why nobody would sit down here. He needs room for his knees on firm, dry and even ground.
     private var ground: String? {
-        let world = game.world, p = game.hero.pos, y = game.motion.y
+        let world = game.world, p = game.hero.pos, y = game.motion.y, ahead = game.hero.heading
         func floor(_ x: Double, _ z: Double) -> Double { max(world.physics.supportAt(x, z, feetY: y, grounded: true), world.deck(x, z) ?? -.infinity) }
         if game.motion.depth > 0 || y < 0.1 && world.deck(p.x, p.z) == nil && world.terrain.heightAt(p) < 0.1 { return "O chão aqui está molhado." }
         for k in 0..<8 {
@@ -198,7 +198,8 @@ public final class FreeGestures {
             if abs(floor(x, z) - y) > 0.085 { return "O chão aqui não é plano." }
         }
         // The whole round of it, or the post of an awning would stand between two points.
-        if world.physics.blocked(p.x, p.z, radius: Self.lap) || isAtCounter(p) || world.dressing.posts.contains(where: { abs($0.x - p.x) < 1 && distance($0, p) < Self.lap + 0.08 })
+        let lap = Vec2(p.x + sin(ahead) * Self.before, p.z - cos(ahead) * Self.before)
+        if world.physics.blocked(p.x, p.z, radius: 0.55) || world.physics.blocked(lap.x, lap.z, radius: Self.lap) || isAtCounter(p) || world.dressing.posts.contains(where: { abs($0.x - p.x) < 1 && distance($0, lap) < Self.lap + 0.08 })
             || game.people?.crowd.near.prefix(12).contains(where: { distance($0.pos, p) < 0.72 }) == true {
             return "Aqui não há espaço para se sentar."
         }

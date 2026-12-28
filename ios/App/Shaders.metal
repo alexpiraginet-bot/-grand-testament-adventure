@@ -29,7 +29,7 @@ struct Frame {
     float4 porch;        // the same for its porch
     float4 yard;         // the same for the whole house
     float4 eaves;        // height of the underside of both slabs, of the floor, and of the terrace
-    float4 noon;         // where the bright spot of the day's sky stands
+    float4 noon;         // where the bright spot of the day's sky stands; how far the hero sits on the ground
     float4 dusk;         // the same for the low sun; 1 when it is that of the morning
     float4 moon;         // the same for the night
     float4 doorway;      // where the light of the day enters the room he is in, and its strength
@@ -1442,10 +1442,10 @@ static float3 coverPlace(SceneryVertex v, CoverInstance i, SceneryPiece piece, b
     float2 swath = hero - f.cover.xy;
     float along = saturate(-dot(delta, swath) / (dot(swath, swath) + 0.018));
     float2 side = delta + swath * along;
-    float pressure = (1 - smoothstep(0.061, 0.36, length(side))) * (1 - along * 0.68);
-    float2 brush = side * 7.4 + swath * 0.94;
+    float pressure = (1 - smoothstep(0.061 + 0.6 * f.noon.w, 0.36 + 0.6 * f.noon.w, length(side))) * (1 - along * 0.68);
+    float2 brush = (side * 7.4 + swath * 0.94) * (1 - f.noon.w);
     world += (wind * (1 - pressure * 0.72) + float3(brush.x, 0, brush.y) * pressure) * place.w * piece.low.w;
-    world.y -= max(p.y, 0.0) * 0.157 * pressure;
+    world.y -= max(p.y, 0.0) * mix(0.157, 0.96, f.noon.w) * pressure;
     return world;
 }
 
@@ -1981,12 +1981,12 @@ static Tuft tuftAt(uint tuft, constant Meadow &m, constant float2 *beds, constan
     return o;
 }
 
-/// The wind comes over the field in waves; who walks through it bends the plants away.
+/// The wind comes over the field in waves; who walks through it bends the plants away, and who sits on it has it flat under his robe.
 static float2 leaning(float2 root, float a, constant Frame &f, thread float &pressed) {
     float t = f.air.y, gust = noise(root * 0.13 - float2(t * 0.62, t * 0.27)), quiver = sin(t * 3.1 + root.x * 2.3 + root.y * 1.7 + a * 6);
     float2 from = root - float2(f.right.w, f.up.w);
     float near = length(from);
-    pressed = 1 - smoothstep(0.16, 0.62, near);
+    pressed = 1 - smoothstep(0.16 + 0.5 * f.noon.w, 0.62 + 0.42 * f.noon.w, near);
     return float2(0.84, 0.36) * (gust * 0.44 + quiver * 0.055) * min(f.air.x, 2.2f) + from / max(near, 0.05f) * pressed * 1.5;
 }
 
@@ -2008,7 +2008,7 @@ vertex MeadowVaryings meadowVertex(uint id [[vertex_id]], uint tuft [[instance_i
     float fade = (1 - smoothstep(0.7, 1.0, o.range / m.field.z)) * smoothstep(0.1, 0.5, o.green), pressed = 0;
     float2 root = o.at + float2(cos(turn), sin(turn)) * m.field.x * 0.42 * b;
     float2 lean = float2(cos(turn * 1.9), sin(turn * 1.9)) * (0.2 + 0.62 * b) + leaning(root, a, f, pressed);
-    float tall = (m.shape.y + m.shape.z * a * a) * fade * (0.7 + 0.6 * noise(o.at * 0.23 + 60)) * (1 - 0.55 * pressed);
+    float tall = (m.shape.y + m.shape.z * a * a) * fade * (0.7 + 0.6 * noise(o.at * 0.23 + 60)) * (1 - mix(0.55, 0.98, f.noon.w) * pressed);
 
     // Three triangles: two for the lower half and one for the tip.
     const float rise[9] = { 0, 0, 0.55, 0, 0.55, 0.55, 0.55, 0.55, 1 }, wide[9] = { -1, 1, -0.78, 1, 0.78, -0.78, -0.78, 0.78, 0 };
@@ -2038,7 +2038,7 @@ vertex MeadowVaryings flowerVertex(uint id [[vertex_id]], uint tuft [[instance_i
     float a = hash(o.seed + 2.3), b = hash(o.seed.yx + 8.1), turn = 6.2832 * hash(o.seed + 0.77), pressed = 0;
     float fade = 1 - smoothstep(0.75, 1.0, o.range / m.field.z);
     float2 lean = leaning(o.at, a, f, pressed) + float2(cos(turn), sin(turn)) * 0.2;
-    float tall = (m.shape.y + m.shape.z * a) * (1 - 0.6 * pressed);
+    float tall = (m.shape.y + m.shape.z * a) * (1 - mix(0.6, 0.98, f.noon.w) * pressed);
     float3 root = float3(o.at.x, o.height, o.at.y), top = root + o.up * tall + float3(lean.x, 0, lean.y) * tall * 0.4;
     bool red = kind < 0.62 * drift;
     float3 petal = red ? float3(0.56, 0.017, 0.010) : a > 0.45 ? float3(0.74, 0.47, 0.030) : float3(0.66, 0.62, 0.54);
@@ -2103,7 +2103,7 @@ static MeadowVaryings planted(uint id, float4 plant, constant Planted &m, consta
     // Beside the flowering stems the leaves at the foot are short and broad.
     bool foliage = m.crown.w > 0 && !stem;
     if (foliage && m.bloom.w < 1) wide *= 1.6f + 2 * k;
-    float tall = (ear ? (m.form.y + m.form.z) * (0.94f + 0.16f * a) : m.form.y + m.form.z * (stem ? 0.5f + 0.5f * a : a)) * size * (foliage ? m.bloom.w : 1.0f) * (1 - 0.6 * pressed);
+    float tall = (ear ? (m.form.y + m.form.z) * (0.94f + 0.16f * a) : m.form.y + m.form.z * (stem ? 0.5f + 0.5f * a : a)) * size * (foliage ? m.bloom.w : 1.0f) * (1 - mix(0.6, 0.98, f.noon.w) * pressed);
     // The cushion of a shrub is lower towards its edge.
     float dome = sqrt(max(0.0f, 1 - m.crown.x * a));
     float start = mix(m.body.z, m.body.y, c * 0.93 + 0.07 * a) * size * dome, lean = m.bend.x * (ear ? 0.35 : 0.55 + 0.9 * b), hang = m.bend.y * (ear ? 0.4 : 0.6 + 0.8 * a);

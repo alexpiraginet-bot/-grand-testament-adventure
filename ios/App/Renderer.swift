@@ -274,7 +274,7 @@ struct FrameState {
         u.fog = light(tinted(0x9daab9, day.haze, first.haze, 1), mirror.map { $0.street > 0 ? 2 + $0.street : 1 } ?? 0)
         u.sky = light(day.sky, Float(mirror?.height ?? 0))
         u.water = light(day.water, settings.mirrorScale > 0 ? 1 : 0)
-        (u.noon, u.dusk, u.moon) = (light(day.noon, 0), light(day.dusk, day.dawn), light(day.moon, 0))
+        (u.noon, u.dusk, u.moon) = (light(day.noon, Float(s.hero.seated)), light(day.dusk, day.dawn), light(day.moon, 0))
         let place = Vec2(s.hero.position.x, s.hero.position.z), glow = Hearths.glow(day, time: s.time)
         u.glow = light(glow, 0)
         halos = assets.hearths.pierHalos(glow.z, hero: place) + assets.hearths.farHalos(glow.z, s.stage.lamps, eye: Vec2(s.camera.eye.x, s.camera.eye.z))

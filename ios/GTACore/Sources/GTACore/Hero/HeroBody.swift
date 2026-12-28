@@ -71,6 +71,8 @@ public final class HeroBody {
     let rig: Rig
     private let clip: WalkClip, model: SkinnedModel?
     private let standingOffset: Double
+    private let ground: (Double, Double) -> Double
+    private var lap = Point3(x: 0, y: 0, z: 0)
     /// Nil keeps the figure of the web version, which has no mass.
     private let balance: Balance?
     var showsWeight = true
@@ -112,6 +114,7 @@ public final class HeroBody {
         self.clip = clip
         self.model = model
         self.standingOffset = standingOffset
+        self.ground = ground
         // The asset faces south and the game north.
         rig.visual.turn = Rotation3(yaw: .pi)
         rig.visual.position.y = standingOffset
@@ -244,6 +247,7 @@ public final class HeroBody {
         heave?.apply(s.heave)
         sleep?.apply(dt, s.lying)
         // The clothes follow what the body did, the eyes where the head came to.
+        if s.grounded > 0, lap != s.position || cloth?.seated == 0 { lie(at: s.position) }
         cloth?.seated = s.grounded
         cloth?.update(dt, wind: s.wind)
         if let face {
@@ -251,6 +255,14 @@ public final class HeroBody {
             face.update(dt, speech: s.speech, closed: s.isAsleep ? 1 : s.lying?.sleep ?? 0, gaze: s.gaze)
         }
         mark()
+    }
+
+    /// How the ground lies on which he sits, so far as his robe reaches.
+    private func lie(at p: Point3) {
+        lap = p
+        func high(_ x: Double, _ z: Double) -> Double { let y = ground(p.x + x, p.z + z); return y.isFinite && abs(y - p.y) < 0.3 ? y : p.y }
+        let far = 0.45, a = high(far, 0), b = high(-far, 0), c = high(0, far), d = high(0, -far)
+        cloth?.ground = (Triple(p.x, max(high(0, 0), (a + b + c + d) / 4), p.z), (a - b) / (2 * far), (c - d) / (2 * far))
     }
 
     /// Clip, posture and feet: `update` of src/animated-actor.ts.
