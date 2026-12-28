@@ -25,8 +25,8 @@ final class RecordedGait {
     /// The middle of the back lies between two recorded parts.
     private let moved: [(joint: Joint, rest: Rotation3, part: Int, next: Int)]
     private var kept: KeptTurns, seat: Triple
-    /// The links of the fingers without the thumbs, and how far each closes when he runs.
-    private let fingers: [(joint: Joint, curl: Double)]
+    /// The links of the fingers without the thumbs, how far each closes, and by how much of it when the hand hangs.
+    private let fingers: [(joint: Joint, curl: Double, loose: Double)]
     private var open: KeptTurns
     /// From the ankle to the ball at rest.
     private let ball: [Triple]
@@ -101,19 +101,25 @@ final class RecordedGait {
         held = motions.takes[motions.take(manner.bearing) ?? 0].mean
         quick = manner.quick
         running = manner.running
-        // Elbows are soft and stand off the ribs, and the hands come in again under them: an arm hangs in a bow and not like a stick. The arm that carries the
-        // mantle is held ahead, so that it has room to swing. The bodies stand in a T with the palms down, and a turn around that line brings the thumb ahead
-        // and the palm to the thigh.
-        let isHis = bearing == .command, bow = manner.bow
+        // Who walks with empty hands lets his arms hang: the elbow stands off the ribs and is hardly bent, the hand goes beside the thigh. The recorded people
+        // held their forearms before them. The arm that carries the mantle is held ahead, so that it has room to swing. The bodies stand in a T with the palms
+        // down, and a turn around that line brings the thumb ahead and the palm to the thigh.
+        let isHis = bearing == .command, bow = manner.bow, held = held, share = own.arms
         var ways = [(before: Rotation3, after: Rotation3)](repeating: (Rotation3(), Rotation3()), count: WalkPose.Part.allCases.count)
         for (arm, fore, side) in [(WalkPose.Part.leftArm, WalkPose.Part.leftFore, 1.0), (.rightArm, .rightFore, -1)] {
-            /// Where the recorded person held it on the mean, and from there to where this one does.
-            func bring(_ part: WalkPose.Part, _ first: Rotation3, to out: Double) -> Rotation3 {
-                let line = (first * Rotation3(part: library.neutral[part.rawValue]).slerp(to: Rotation3(part: motions.takes[motions.take(manner.bearing) ?? 0].mean[part.rawValue]), 0.8)).turning(.right * side)
-                return .aroundZ(side * (out.radians - atan2(line.x * side, -line.y))) * first
+            /// Where the recorded person held it on the mean: radians ahead of straight down, and out from his side.
+            func mean(_ part: WalkPose.Part) -> (ahead: Double, out: Double) {
+                let line = Rotation3(part: library.neutral[part.rawValue]).slerp(to: Rotation3(part: held[part.rawValue]), share).turning(.right * side)
+                return (atan2(line.z, -line.y), atan2(line.x * side, -line.y))
             }
-            ways[arm.rawValue].before = bring(arm, isHis ? .aroundX(side > 0 ? -0.10 : 0.04) : Rotation3(), to: isHis && side > 0 ? bow.under : bow.elbow)
-            ways[fore.rawValue] = (bring(fore, isHis ? .aroundX(side > 0 ? -0.08 : -0.03) : Rotation3(), to: bow.hand), isHis ? .aroundX(0.45) : Rotation3())
+            /// From there to where this one does.
+            func bring(_ part: WalkPose.Part, ahead: Double, out: Double) -> Rotation3 {
+                let was = mean(part)
+                return .aroundZ(side * (out.radians - was.out)) * .aroundX(was.ahead - ahead)
+            }
+            let ahead = mean(arm).ahead + (isHis ? side > 0 ? 0.10 : -0.04 : 0)
+            ways[arm.rawValue].before = bring(arm, ahead: ahead, out: bow.elbow)
+            ways[fore.rawValue] = (bring(fore, ahead: ahead + bow.bend.radians, out: bow.hand), isHis ? .aroundX(0.45) : Rotation3())
         }
         self.ways = ways
         self.rig = rig
@@ -136,12 +142,17 @@ final class RecordedGait {
         }
         moved = all
         kept = KeptTurns(all.map(\.0))
-        var links: [(Joint, Double)] = []
+        var links: [(Joint, Double, Double)] = []
         // The two hands are mirrored: what closes the right one bends the fingers of the left one backwards.
         for (side, sign) in [("Left", -1.0), ("Right", 1.0)] {
+            // Some bodies were made with flat hands, some with half closed ones. All of them hang alike, open and loose.
+            var loose = 0.0
+            if let wrist = rig[side + "Hand"]?.world.position, let knuckle = rig[side + "HandMiddle1"]?.world.position, let last = rig[side + "HandMiddle3"]?.world.position {
+                loose = clamp((0.6 - acos(clamp((knuckle - wrist).unit.dot((last - knuckle).unit), -1, 1))) / 1.3, 0, 0.4)
+            }
             for (i, finger) in ["Index", "Middle", "Ring", "Pinky"].enumerated() {
                 for (k, curl) in [46.0, 60, 38].enumerated() {
-                    if let j = rig["\(side)Hand\(finger)\(k + 1)"] { links.append((j, sign * (curl + 4 * Double(i)).radians)) }
+                    if let j = rig["\(side)Hand\(finger)\(k + 1)"] { links.append((j, sign * (curl + 4 * Double(i)).radians, loose)) }
                 }
             }
         }
@@ -269,9 +280,9 @@ final class RecordedGait {
         }
     }
 
-    /// No arm swings in one plane. Ahead of him the hand comes round before the belly, and behind him the elbow goes out from the ribs, much more so when he
-    /// runs. The recorded people wore tight suits and did little of it, or it was lost with the markers. Under the mantle there is less room: farther out, one looks into
-    /// the wide sleeve when he runs.
+    /// No arm swings in one plane. Ahead of him the hand comes round, before the belly when he runs, and behind him the elbow goes out from the ribs, much
+    /// more so then. The recorded people wore tight suits and did little of it, or it was lost with the markers. Under the mantle there is less room: farther
+    /// out, one looks into the wide sleeve when he runs.
     private func comeRound() {
         let isHis = bearing == .command
         for (arm, side) in [(WalkPose.Part.leftArm, 1.0), (.rightArm, -1)] {
@@ -280,9 +291,13 @@ final class RecordedGait {
             // Only the bent arm of a runner goes out. One that he lets down while he brakes hangs at his side.
             let under = isHis && side > 0, lower = (turns[i + 1] * fit.atRest(WalkPose.Part(rawValue: i + 1)!).inverse).turning(.right * side)
             let bent = run > 0 ? smoothstep(acos(clamp(line.dot(lower), -1, 1)), 0.45, 1.25) : 0
-            let wide = side * (1 - front) * mix(under ? 0.03 : 0.08, under ? -0.03 : (isHis ? 0.24 : 0.28) * bent, run), out = Rotation3.aroundZ(wide), round = Rotation3(yaw: -side * front * mix(0.45, isHis ? 0.30 : 0.36, run))
-            // The elbow closes on the way ahead and opens on the way back.
-            let folds = Rotation3.aroundX((0.4 - front) * (isHis ? 0.2 : 0) * (1 - run))
+            let wide = side * (1 - front) * mix(under ? 0.03 : 0.08, under ? -0.03 : (isHis ? 0.24 : 0.28) * bent, run), out = Rotation3.aroundZ(wide), round = Rotation3(yaw: -side * front * mix(0.15, isHis ? 0.30 : 0.36, run))
+            // In a walk the elbow closes on the way ahead and opens on the way back. It never locks, though, and does not bring the hand up before him.
+            let bend = atan2(lower.z, -lower.y) - ahead, folded = bend + (front - 0.4) * 0.22, open = folded - 0.05, over = folded - 0.28
+            func soft(_ x: Double) -> Double { 0.5 * (x + (x * x + 0.004).squareRoot()) }
+            // Where the water comes up to his hands he holds them out of it.
+            let wet = 0.5 * smoothstep(deep, 0.35, 0.7)
+            let folds = Rotation3.aroundX((bend - (0.05 + soft(open) - soft(over) + wet)) * (1 - run))
             turns[i] = out * turns[i]
             for k in i + 1...i + 2 { turns[k] = out * round * folds * turns[k] }
             // Where the elbow of a runner goes out, the forearm turns back in itself, so that the palm goes on looking at him.
@@ -448,9 +463,8 @@ final class RecordedGait {
             bone.joint.turn = (bone.joint.parent!.world.turn.inverse * goal).normalized
             bone.joint.refreshAlone()
         }
-        // A hand that hangs is half closed; the flat one of the mesh looks as if it asked for something.
-        let grip = mix(bearing == .command ? 0.34 : 0.22, 0.85, run) * weight
-        for (joint, curl) in fingers { joint.turn = Rotation3.aroundX(curl * grip) * joint.turn }
+        // Who runs closes his hands.
+        for (joint, curl, loose) in fingers { joint.turn = Rotation3.aroundX(curl * mix(loose, 0.85, run) * weight) * joint.turn }
         rig.root.refresh()
     }
 }
@@ -482,15 +496,14 @@ extension Manner {
         default: return (9, 0.19, 0)
         }
     }
-    /// Degrees that the upper arms stand off the body on the mean of a walk, the one `under` a mantle too, and that the forearms do: less than nothing comes
-    /// in under the elbow.
-    var bow: (elbow: Double, under: Double, hand: Double) {
+    /// Degrees that the upper arms stand off the body on the mean of a walk, that the forearms do, and that the elbows are bent, seen from the side.
+    var bow: (elbow: Double, hand: Double, bend: Double) {
         switch self {
-        case .heavy, .broad: return (24, 24, -6)
-        case .common: return (21, 21, -7)
-        case .hurried: return (18, 18, -6)
-        case .cheerful: return (22, 22, -6)
-        default: return (31, 27, -5)
+        case .heavy, .broad: return (24, 6, 13)
+        case .common: return (21, 6, 9)
+        case .hurried: return (18, 3, 12)
+        case .cheerful: return (22, 6, 10)
+        default: return (22, 6, 11)
         }
     }
     /// Heavy men take fewer and longer steps than others at the same speed, lively ones more.
