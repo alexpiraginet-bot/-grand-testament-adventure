@@ -3351,3 +3351,16 @@ A volta da saia passa do limite em 0,02% na caminhada lenta (1,1302 para 1,13). 
 
 A diferença é acaso: um teste de um só salto por muro mede sorte. O linho fica como o Mac já viu, com a falha de 0,02% declarada. Quem substitui este pano é a roupa costurada no motor Jolt, que está
 em prova. Horas e tokens: **sem medição**.
+
+## 28/12/2026, 03h20 · O que o Mac provou na `c502a94`
+
+No simulador do iPhone 17 Pro Max (iOS 27.3), num MacBook Air M5 de 16 GB. Não é medida de iPhone.
+
+- Release sem erros e arquivo de testadores montado sem assinatura, 250 MB, 80 arquivos privados conferidos.
+- Reabertura em 115 pontos, 108 da grade da vila e os demais no cais e sobre a água: todos abriram com o mundo desenhado, cada um conferido por foto. As duas contagens anteriores não valem: a primeira gravava
+  fora da pasta do app, a segunda confundia o texto do cartão com o mundo.
+- 30 minutos de jogador aleatório em qualidade alta, 557 gestos: memória entre 779 e 781 MB, sem crescer.
+- Ida ao lago com três reaberturas; toques; andar e correr vistos no Metal sem rasgo na roupa.
+- Não vistos: o salto, a missão fechada no último toque de uma etapa e sair do app no meio de uma visita.
+
+Horas e tokens: **sem medição**.
