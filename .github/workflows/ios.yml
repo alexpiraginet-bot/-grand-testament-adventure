@@ -114,7 +114,7 @@ jobs:
     name: App no simulador
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork
     runs-on: xcode-27
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
       PROJETO: ios/GrandTestament.xcodeproj
     steps:
@@ -136,15 +136,6 @@ jobs:
           xcodebuild -version
           xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
           echo "::notice title=Xcode::$(xcodebuild -version | tr '\n' ' ') · $(xcrun metal --version 2>&1 | head -1)"
-      - name: Ligar um iPhone simulado enquanto compila
-        run: |
-          id=$(xcrun simctl list devices available -j | node -e '
-            const d=JSON.parse(require("fs").readFileSync(0)).devices;
-            const all=Object.entries(d).filter(([k])=>k.includes("iOS")).sort(([a],[b])=>a<b?1:-1).flatMap(([k,v])=>v.map(x=>({...x,k})));
-            const x=all.find(x=>x.name==="iPhone 17")??all.find(x=>x.name.startsWith("iPhone"));
-            console.error(x.name,x.k);console.log(x.udid)')
-          echo "SIMULADOR=$id" >> "$GITHUB_ENV"
-          xcrun simctl boot "$id"
       - name: Compilar para o simulador
         run: |
           set -o pipefail
@@ -154,6 +145,16 @@ jobs:
             grep -E "(^|[ :])error: |rror: |failed:|Undefined symbol" simulador.log | grep -v "/clang " | awk '!s[$0]++' | head -9 | cut -c1-900 | sed 's/^/::error::/'
             exit 1
           }
+      - name: Ligar um iPhone simulado
+        # Only now: the first start of a simulator takes the processors that the compiler needs, and both together took 26 minutes.
+        run: |
+          id=$(xcrun simctl list devices available -j | node -e '
+            const d=JSON.parse(require("fs").readFileSync(0)).devices;
+            const all=Object.entries(d).filter(([k])=>k.includes("iOS")).sort(([a],[b])=>a<b?1:-1).flatMap(([k,v])=>v.map(x=>({...x,k})));
+            const x=all.find(x=>x.name==="iPhone 17")??all.find(x=>x.name.startsWith("iPhone"));
+            console.error(x.name,x.k);console.log(x.udid)')
+          echo "SIMULADOR=$id" >> "$GITHUB_ENV"
+          xcrun simctl boot "$id"
       - name: Esperar o iPhone simulado
         run: xcrun simctl bootstatus "$SIMULADOR" -b > /dev/null
       - name: Fotos do mundo sem o herói
