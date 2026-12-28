@@ -10,6 +10,8 @@ public final class MarketPlay {
     private var sold: [Int: Double] = [:]
     /// The merchant is at home.
     var isClosed: (Station) -> Bool = { _ in false }
+    /// A mission needs his hands. While one is lived the jar of an order stays with the potter.
+    var needsHands: () -> Bool = { false }
     /// Every day the potter thinks of other customers.
     var day = 1
     private var time = 0.0
@@ -17,10 +19,20 @@ public final class MarketPlay {
     init(_ stations: [Station], _ life: Household) {
         self.stations = stations
         self.life = life
+        // An order for a table that this version does not have: nobody would ever take the jar from his hands.
+        if !stations.indices.contains(life.trade.destination) { life.trade.destination = -1 }
     }
 
     /// Where the jar he took at the potter's has to go.
     public var destination: Station? { stations.indices.contains(life.trade.destination) ? stations[life.trade.destination] : nil }
+
+    /// The jar goes back to the potter, who gives him the same order again when he asks.
+    func giveBack() {
+        guard life.trade.destination >= 0 else { return }
+        life.trade.destination = -1
+        life.persist()
+        life.say("O jarro da encomenda voltou para a oficina e espera por você lá.", 5)
+    }
 
     func tick(_ dt: Double) {
         time += dt
@@ -104,6 +116,7 @@ public final class MarketPlay {
             life.say("Grãos para levar ao moinho ou à banca de peixes.")
         case .potter:
             if destination != nil { return no("Entregue o jarro na banca indicada no mapa.") }
+            if needsHands() { return no("O jarro ocupa as duas mãos. Volte quando a missão terminar.") }
             func away(_ p: Station) -> Double { pow(s.x - p.x, 2) + pow(s.z - p.z, 2) }
             let choices = stations.filter { $0.merchant != nil && $0.kind != .potter && away($0) > 16 }.enumerated()
                 .sorted { (away($0.element), $0.offset) < (away($1.element), $1.offset) }.map(\.element)

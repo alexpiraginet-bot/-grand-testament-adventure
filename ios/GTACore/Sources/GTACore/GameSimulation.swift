@@ -344,11 +344,12 @@ public final class GameSimulation {
         if let place = save.current, place.episode == world.episode.id, place.mission == missions.mission, resumed || place.mission == 0,
            canStand(place.pos) {
             hero.pos = place.pos
-            hero.heading = place.heading
+            hero.heading = withoutTurns(place.heading)
         }
         yaw = hero.heading
         isOffRoad = { [unowned self] in self.isOffRoad($0, $1, people: false) }
         tasks.carrying = { [unowned self] in self.carrying }
+        market?.needsHands = { [unowned self] in self.episodes?.isRunning == true }
         handwork?.bench.otherwiseBlocked = { [quay = world.quay] x, z, _ in quay?.occupied(x, z) == true }
         handwork?.bench.bystander = { [weak people] in people?.crowd.occupied($0, $1, radius: $2) == true }
         handwork?.bench.onImpact = { [unowned self] hit in

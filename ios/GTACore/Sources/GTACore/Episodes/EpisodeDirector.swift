@@ -55,6 +55,7 @@ public final class EpisodeDirector {
         guard let e = self[id], let stage = game.stage else { return false }
         leave()
         game.care.reset()
+        game.market?.giveBack()
         dismiss(id)
         var state = EpisodeState(id: id)
         if resumes, let old = record.open(id), e.script.passos.indices.contains(old.step) { state = old }
@@ -63,7 +64,7 @@ public final class EpisodeDirector {
         skyBefore = game.climate.held
         if moves {
             let last = state.place.count == 3 ? Vec2(state.place[0], state.place[1]) : nil
-            if !isNew, let last, game.canStand(last) { game.put(at: last, heading: state.place[2]) } else {
+            if !isNew, let last, game.canStand(last) { game.put(at: last, heading: withoutTurns(state.place[2])) } else {
                 game.put(at: stage.ground.standing(near: e.script.inicio.at), heading: e.script.inicio.rumo * .pi / 180)
             }
             game.calling?.regroup()
@@ -370,7 +371,10 @@ extension GameSimulation {
     /// True when his hands are full. He sets down beside him what he carries, and then does what he was asked for.
     func freesHands() -> Bool {
         guard carrying else { return false }
-        guard let hands = objects?.hands, hands.carrying else { life.say("Deixe antes o que leva nas mãos.", 2.6); return true }
+        guard let hands = objects?.hands, hands.carrying else {
+            life.say(market?.destination != nil ? "Entregue antes o jarro da encomenda." : "Deixe antes o que leva nas mãos.", 2.6)
+            return true
+        }
         hands.use(.place, hero, feet: motion.y)
         episodes?.again()
         return true
