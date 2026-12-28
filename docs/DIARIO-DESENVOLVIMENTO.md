@@ -4573,3 +4573,15 @@ Horas e tokens: **sem medição**.
 **Corpos novos (SHA-256):** 4096 `aeb3060b…d0ec`, perto `3117c1f0…0dd3`, médio `b86882c8…25ee`. Privados, fora do Git; substituem os da entrada anterior, que não chegaram a ser publicados.
 
 Horas e tokens: **sem medição**.
+
+## 28/12/2026, 18h30 · A auditoria das telas mede depois de parar
+
+**Mac do GitHub, `1a1659a7`** (rodada 52378150005): lógica e app para iPhone aprovados; todos os toques aprovados; auditoria em letra gigante aprovada. A de letra normal reprovou por um único apontamento, contra três na rodada anterior: o botão "Marcar no mapa: Olaria", com o aparelho deitado, medido em 1,0:1.
+
+**O que o número diz.** O botão tem letra bordô sobre marfim. 1,0:1 é o fundo sozinho, sem letra nenhuma na área medida. **Hipótese:** a auditoria da Apple mexe na página enquanto trabalha, e a segunda medida era feita no meio dela, com foto e lugar de instantes diferentes.
+
+**Mudança, só no teste.** As palavras suspeitas são anotadas e medidas quando a auditoria termina, com a página parada: o lugar tem de ser o mesmo antes e depois da foto, em até três tentativas. O limite continua 4,5:1. O que não puder ser medido conta como falha.
+
+**Conferido:** tipos do teste, neste PC. **Não conferido:** a execução, que só acontece no Mac do GitHub, na próxima rodada.
+
+Horas e tokens: **sem medição**.

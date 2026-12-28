@@ -25,6 +25,13 @@ final class AuditoriaTests: XCTestCase {
         Thread.sleep(forTimeInterval: 1.5)
         let picture = kinds.contains(.contrast) ? Picture(app.screenshot()) : nil, scroll = app.scrollViews.firstMatch
         let shown = scroll.exists ? scroll.frame : app.windows.firstMatch.frame
+        var pale: [(XCUIElement, String, String)] = []
+        /// Words that the edge of the page cuts, or that lie beyond it, are read after the next stroke of the finger.
+        @MainActor func isBeyond(_ e: XCUIElement, _ f: CGRect) -> Bool {
+            if shown.contains(f) { return false }
+            let part = f.intersection(shown)
+            return part.isNull ? !e.isHittable : part.height < 0.7 * f.height
+        }
         try app.performAccessibilityAudit(for: kinds) { issue in
             let e = issue.element, f = e?.frame ?? .zero
             // The world behind the buttons is a picture that moves.
@@ -32,31 +39,31 @@ final class AuditoriaTests: XCTestCase {
             // Without an element and a place nobody can look at it: it is told and not counted.
             if e == nil { print("AUDITORIA | \(page) | \(issue.compactDescription) | sem elemento nem lugar"); return true }
             // On 27/12/2026 the audit complained of words of 15 to 1. What counts is what the eye gets, so it is measured in the picture.
-            var seen = ""
             if issue.auditType == .contrast, let e {
-                // Words that the edge of the page cuts, or that lie beyond it, are read after the next stroke of the finger.
-                @MainActor func isBeyond(_ f: CGRect) -> Bool {
-                    if shown.contains(f) { return false }
-                    let part = f.intersection(shown)
-                    return part.isNull ? !e.isHittable : part.height < 0.7 * f.height
-                }
-                if isBeyond(f) { return true }
-                var ratio = picture?.contrast(in: f)
-                // On 28/12/2026 GitHub's Mac had moved the page between the picture and the place of the word: one of them stood above the screen.
-                // Whatever looks pale is measured once more, with a picture and a place of the same moment.
-                if ratio ?? 0 < 4.5 {
-                    let now = e.frame
-                    if isBeyond(now) || now.intersection(app.windows.firstMatch.frame).isNull { return true }
-                    ratio = Picture(app.screenshot())?.contrast(in: now) ?? ratio
-                }
-                if let ratio {
-                    if ratio >= 4.5 { return true }
-                    seen = String(format: " %.1f:1", ratio)
-                }
+                if isBeyond(e, f) || picture?.contrast(in: f) ?? 0 >= 4.5 { return true }
+                pale.append((e, String(e.label.prefix(60)), issue.compactDescription))
+                return true
             }
             count += 1
-            self.found.append("AUDITORIA | \(page) | \(issue.compactDescription)\(seen) | \(e?.identifier ?? "-") | \(e?.label.prefix(60) ?? "-") | \(Int(f.minX)),\(Int(f.minY)) \(Int(f.width))x\(Int(f.height))")
+            self.found.append("AUDITORIA | \(page) | \(issue.compactDescription) | \(e?.identifier ?? "-") | \(e?.label.prefix(60) ?? "-") | \(Int(f.minX)),\(Int(f.minY)) \(Int(f.width))x\(Int(f.height))")
             return true
+        }
+        // The audit moves the page while it works. On 28/12/2026 a dark red word on ivory came out as 1.0 to 1, the ground alone: picture and place were
+        // not of the same moment. So whatever looked pale is measured when the audit is over and the page stands still, up to three times.
+        for (e, label, what) in pale {
+            var best: Double?, place = CGRect.zero, isAway = false
+            for _ in 0..<3 where best ?? 0 < 4.5 && !isAway {
+                Thread.sleep(forTimeInterval: 0.7)
+                guard e.exists else { continue }
+                let before = e.frame, now = Picture(app.screenshot())
+                guard e.exists, e.frame == before else { continue }
+                (place, isAway) = (before, isBeyond(e, before) || before.intersection(app.windows.firstMatch.frame).isNull)
+                if !isAway, let ratio = now?.contrast(in: before) { best = max(best ?? 0, ratio) }
+            }
+            if isAway || best ?? 0 >= 4.5 { continue }
+            count += 1
+            let seen = best.map { String(format: "%.1f:1", $0) } ?? "sem medida"
+            found.append("AUDITORIA | \(page) | \(what) \(seen) | \(label) | \(Int(place.minX)),\(Int(place.minY)) \(Int(place.width))x\(Int(place.height))")
         }
         // Two buttons on top of each other, or one that leaves the screen.
         let window = app.windows.firstMatch.frame, buttons = app.buttons.allElementsBoundByIndex.filter(\.isHittable).map { ($0.identifier.isEmpty ? $0.label : $0.identifier, $0.frame) }
