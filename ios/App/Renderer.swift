@@ -762,8 +762,10 @@ struct FrameState {
         if !halos.isEmpty {
             e.setCullMode(.none)
             e.setRenderPipelineState(haloPipeline)
-            e.setVertexBytes(halos, length: min(halos.count, 100) * MemoryLayout<Hearths.Halo>.stride, index: 2)
-            e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6, instanceCount: min(halos.count, 100))
+            // Metal takes 4096 bytes in this way.
+            let n = min(halos.count, 4096 / MemoryLayout<Hearths.Halo>.stride)
+            e.setVertexBytes(halos, length: n * MemoryLayout<Hearths.Halo>.stride, index: 2)
+            e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6, instanceCount: n)
         }
         if u.air.w > 0.01 { drawRain(e, u.air.w) } else if u.air.z > 1.35, u.weather.y < 0.25 { drawDust(e) }
         e.endEncoding()

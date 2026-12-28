@@ -19,7 +19,7 @@ final class AmongTheTombs: EpisodeScene {
     private var man: StagedPerson? { play["homem"] }
     private var seen: [String] { (play.fact("viu") ?? "").split(separator: " ").map(String.init) }
     /// How many of the three words have been spoken.
-    private var words: Int { play.fact("ordem").flatMap(Int.init) ?? 0 }
+    private var words: Int { max(0, play.fact("ordem").flatMap(Int.init) ?? 0) }
     private var isFree: Bool { words >= 3 || ["levanta", "agua", "tunica", "povo", "barco", "casa", "irma"].contains(play.step.id) }
 
     private var tomb = 1, still = 0.0, rest = 0.0, breath = 2.0, isComing = false, order = 0.0, quiet = 0.0, held = 0.0, since = 0.0, goal = AmongTheTombs.bound
@@ -83,7 +83,7 @@ final class AmongTheTombs: EpisodeScene {
     /// Where he fell down before Jesus.
     private var ground: Vec2 {
         let bits = (play.fact("chao") ?? "").split(separator: " ").compactMap { Double($0) }
-        return bits.count == 2 ? Vec2(bits[0], bits[1]) : play.place("chao") ?? game.hero.pos
+        return bits.count == 2 && Terrain.holds(Vec2(bits[0], bits[1])) ? Vec2(bits[0], bits[1]) : play.place("chao") ?? game.hero.pos
     }
     private func lay() {
         guard let man else { return }

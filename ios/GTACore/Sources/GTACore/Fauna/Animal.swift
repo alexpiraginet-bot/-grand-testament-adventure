@@ -81,3 +81,5 @@ public final class Animal {
 
 /// The short way round.
 func turnBetween(_ a: Double, _ b: Double) -> Double { atan2(sin(b - a), cos(b - a)) }
+/// The same direction without the whole turns: a heading that was kept as a number may be of any size.
+func withoutTurns(_ a: Double) -> Double { a.isFinite ? a.truncatingRemainder(dividingBy: 2 * .pi) : 0 }

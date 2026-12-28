@@ -35,6 +35,10 @@ struct MercyMemory: Codable, Equatable {
     init?(_ text: String?) {
         guard let text, let old = try? JSONDecoder().decode(MercyMemory.self, from: Data(text.utf8)), old.v == 1, old.next >= 0, old.next < 1_000_000,
               old.healed.count <= Self.most, old.waiting.count <= 12, (old.pending + old.healed.map(\.n) + old.waiting.map(\.n)).allSatisfy({ (0..<1_000_000).contains($0) }) else { return nil }
+        // Numbers that no game writes: the places are looked up in grids and the counts go on from here.
+        guard ([old.count, old.evening] + old.healed.map(\.talks)).allSatisfy({ (0..<1_000_000_000).contains($0) }),
+              (old.healed.map(\.at) + old.waiting.flatMap { [$0.spot.at, $0.spot.lane, $0.spot.beside ?? $0.spot.at] }).allSatisfy(Terrain.holds),
+              old.waiting.allSatisfy({ abs($0.spot.heading) < 1000 }) else { return nil }
         self = old
     }
     var text: String? { (try? JSONEncoder().encode(self)).map { String(decoding: $0, as: UTF8.self) } }
