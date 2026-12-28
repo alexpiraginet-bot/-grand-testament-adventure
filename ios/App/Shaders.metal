@@ -708,8 +708,9 @@ struct Trodden {
 static float4 ramp(float4 x, float a, float b) { float4 t = saturate((x - a) / (b - a)); return t * t * (3 - 2 * t); }
 
 /// At four places at once, so that the slope needs no neighbours in the picture and stays the same while the eye moves. `soft` is how wide the wall of a print
-/// is, in metres, and `to` where the sun stands: the wall on that side throws its shadow into the print.
-static Trodden troddenAt(float2 xz, float soft, float pixel, float2 to, const device PrintField &field) {
+/// is, in metres, and `to` where the sun stands: the wall on that side throws its shadow into the print. In `dry` hard
+/// earth a foot leaves two shallow hollows, of heel and ball: a wall all around with a line of shade beside it looks like the drawing of a sole.
+static Trodden troddenAt(float2 xz, float soft, float dry, float pixel, float2 to, const device PrintField &field) {
     Trodden o;
     o.slope = 0;
     o.in = o.rim = o.shade = 0;
@@ -743,18 +744,18 @@ static Trodden troddenAt(float2 xz, float soft, float pixel, float2 to, const de
         }
         float4 in = (1 - ramp(d, -w, 0.35f * w)) * p.form.y;
         // Heel and ball carry him.
-        if (side != 0) in *= 0.52f + 0.48f * ramp(abs(ahead + 0.022f), 0.02f, 0.085f);
+        if (side != 0) in *= mix(0.52f, 0.4f, dry) + mix(0.48f, 0.6f, dry) * ramp(abs(ahead + 0.022f), 0.02f, 0.085f);
         in *= 1 - 0.3f * slid;
         float4 rim = saturate(1 - abs(d - 0.8f * w) / (1.1f * w));
         rim = rim * rim * (3 - 2 * rim) * p.form.y * (0.12f + 0.88f * thrown);
         risen = max(risen * (1 - in), rim * (1 - pressed));
         pressed = max(pressed, in);
     }
-    float4 high = 0.34f * risen - pressed;
+    float4 high = mix(0.34f, 0.3f, dry) * risen - pressed;
     o.slope = float2(high.y - high.x, high.z - high.x) / e;
     o.in = pressed.x;
     o.rim = risen.x;
-    o.shade = saturate(high.w - high.x);
+    o.shade = saturate(high.w - high.x) * (1 - dry * (1 - smoothstep(0.3f, 0.7f, noise(xz * 31 + 7.7f))));
     return o;
 }
 
@@ -925,16 +926,16 @@ fragment float4 landFragment(LandVaryings in [[stage_in]], constant Frame &f [[b
         float pixel = 0.6 * max(length(dx), length(dy)), loose = bare * (1 - smoothstep(0.15, 0.5, meadow)) * (1 - smoothstep(0.0, 0.02, below)) * (1 - smoothstep(0.02, 0.05, pixel));
         if (loose > 0.01) {
             float3 l = f.sun.xyz;
-            float firm = max(moist, 0.7 * f.weather.y * (1 - sand));
-            Trodden t = troddenAt(xz, mix(mix(0.012, 0.017, sand), 0.009, firm), pixel, normalize(l.xz + 1e-4), prints);
+            float firm = max(moist, 0.7 * f.weather.y * (1 - sand)), dry = (1 - sand) * (1 - firm);
+            Trodden t = troddenAt(xz, mix(0.017f, 0.009f, firm), dry, pixel, normalize(l.xz + 1e-4), prints);
             float some = max(t.in, t.rim);
             if (some > 0.002) {
-                float deep = loose * mix(0.014, mix(0.018, 0.012, moist), sand) * (1 + 0.6 * firm * (1 - sand));
-                bent = normalize(mix(bent, n, 0.8 * t.in * loose) - float3(t.slope.x, 0, t.slope.y) * deep);
-                lit *= 1 - 0.75 * loose * t.shade * saturate(deep * 60 * length(l.xz) / max(l.y, 0.15));
+                float deep = loose * mix(0.017f, mix(0.018f, 0.012f, moist), sand) * (1 + 0.25f * firm * (1 - sand));
+                bent = normalize(mix(bent, n, mix(0.8f, 1.0f, dry) * t.in * loose) - float3(t.slope.x, 0, t.slope.y) * deep);
+                lit *= 1 - mix(0.75f, 0.4f, dry) * loose * t.shade * saturate(deep * 60 * length(l.xz) / max(l.y, 0.15));
                 open *= 1 - loose * t.in * saturate(deep * 30);
                 float under = sand * (1 - smoothstep(0.05, 0.24, bar));
-                albedo *= 1 - loose * t.in * mix(0.21, 0.46 - 0.2 * moist, under);
+                albedo *= 1 - loose * t.in * mix(mix(0.21f, 0.38f, dry), 0.46f - 0.2f * moist, under);
                 albedo *= 1 + 0.13 * loose * t.rim * (1 - moist);
                 float full = loose * t.in * sand * (1 - smoothstep(0.004, 0.02, bar));
                 roughness = mix(roughness, 0.16, full);
