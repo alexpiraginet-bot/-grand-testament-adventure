@@ -3209,3 +3209,30 @@ reprovou. O chão voltou ao que era.
 - O cesto que uma busca viu a 1.084 m de altura não se repetiu.
 
 Horas e tokens: **sem medição**.
+
+## 28/12/2026, 01h30 · iPhone em Swift: roupa, movimento, salto e consertos de quedas na mesma versão (Claude, ramo `claude/ios-missoes`)
+
+**O que entrou:** a túnica que não voa no salto, o giro gravado com os braços soltos do corpo, o salto em que uma perna segue a outra e os consertos da caça às quedas. Cada parte tem a sua entrada acima.
+
+**O que apareceu só na junção:** com a roupa e o movimento juntos, um dos saltos do teste mostrava 16,2 cm² de perna, com limite de 5. Cada ramo passava sozinho. A causa era o próprio gesto, com as duas
+pernas dobrando em um décimo de segundo. O limite ficou onde estava e o gesto foi refeito.
+
+**Provas no PC, no conjunto**
+
+- 802 testes escritos, 794 aprovados, nenhuma falha. Oito só rodam a pedido ou no Mac.
+- `previa.sh pontos`: 57 imagens sem ponto sem número nem imagem escura. `previa.sh orcamento`: 26 de 26 lugares cabem.
+- Tipos do app limpos nas três versões e projeto conferido.
+
+**Dois alarmes falsos, para ninguém os procurar de novo**
+
+- Na primeira contagem, dez testes da roupa tinham sido pulados sem aviso, porque a cópia não tinha os modelos privados da oficina. Agora comparo sempre os testes escritos com os que passaram.
+- Com seis frentes no mesmo disco, o Linux deixou de ler alguns arquivos do D: por instantes: seis testes e sete imagens falharam e passaram ao repetir. A prévia agora tenta de novo quando o arquivo existe.
+
+**O que o Mac viu nas versões anteriores (`8ac2256` e `4746547`, no simulador)**
+
+- Em 232.075 pontos da vila, da praia e das cinco cidades, nenhum prende o jogador. Cerca de 400 partidas automáticas de 120 segundos, sem queda.
+- Em 48 lugares alcançados a pé a câmera perde Jesus. Nas cinco fotos ele não está encoberto: não é desenhado. Conserto em andamento.
+- A prova de reabrir em 108 pontos, anunciada primeiro como boa, não valeu: gravava fora da pasta do app. Está sendo refeita com foto de cada ponto.
+- Memória em qualidade alta: 773 MB na vila e 762 MB na praia, num MacBook Air M5. Não é medida de iPhone.
+
+**Limites:** nada disto rodou num iPhone físico, e esta junção ainda não foi compilada no Mac. Horas e tokens: **sem medição**.

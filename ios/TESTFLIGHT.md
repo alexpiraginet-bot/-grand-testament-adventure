@@ -39,6 +39,10 @@ Cada linha nasceu de uma falha real de 27/12/2026. Uma versão só recebe assina
 | Tela preta em paredes vistas de quina e pontos sem número nas pessoas | `previa.sh pontos`: a descida e os lugares de `orcamento.json`, sem imagem escura nem ponto sem número | PC |
 | A nuvem entre o filme e o jogo escurecia por 0,8 s | brilho médio da gravação: do fim do filme à nuvem do jogo, queda de no máximo 10 pontos em 255 | Mac |
 | Cumprimentar um vizinho fechava o jogo; ele ficava preso em cantos | jogadores automáticos: as 18 missões até o fim, com interrupções, e `testSomebodyPressesWhateverIsThere` | testes e Mac |
+| Uns 23 km de caminhada sem tocar em nada fechavam o jogo | `testBodiesComeAndGoWithoutAStep` | testes do pacote |
+| Fechar o app logo depois da última pessoa de uma etapa deixava a missão sem fim; o jarro de uma encomenda travava etapas | `SavedAnywhereTests` | testes do pacote |
+| Coisas arremessadas atravessavam o chão | `testThrownThingsStayAboveTheGround` | testes do pacote |
+| Um teste "passou" sem o app ler a gravação | toda reabertura é provada com foto ou posição lida, na pasta do próprio app | Mac |
 | Botões sobrepostos, letras cortadas, textos sem contraste, elementos sem nome | `AuditoriaTests`, nas letras normal e gigante, em pé e deitado. O contraste é medido na foto: abaixo de 4,5 para 1 reprova | Mac |
 | Memória e triângulos que crescem sem ninguém notar | `previa.sh orcamento`, sem aumentar os limites para caber | PC |
 

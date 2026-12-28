@@ -1,5 +1,5 @@
 #!/bin/bash
-# Linux: builds the app with the software card and takes one picture.   previa.sh montar | previa.sh foto PEDIDO.json PASTA | previa.sh orcamento [LUGAR...] | previa.sh pontos
+# Linux: builds the app with the software card and takes one picture.   previa.sh montar | previa.sh foto PEDIDO.json PASTA | previa.sh orcamento [LUGAR...] | previa.sh pontos [LUGAR...]
 export PATH=/opt/swift/usr/bin:/usr/bin:/bin LANG=C.UTF-8
 here=$(cd "$(dirname "$0")" && pwd); ios=$(cd "$here/../.." && pwd); root=$(cd "$ios/.." && pwd); at=${PREVIA:-/root/build/previa}; export GTACORE=$ios/GTACore
 if [ "$1" = montar ]; then
@@ -49,12 +49,15 @@ fi
 if [ "$1" = pontos ]; then
   # No version goes out without this: the camera comes down from the clouds and stands at each place of orcamento.json, and no pixel may be without a number
   # and no picture black. Both happened on 27/12/2026 at walls seen edge-on.
-  o=$at/pontos; rm -rf $o; mkdir -p $o
-  python3 - $here/orcamento.json $o > $o/lista <<'P' || exit 1
+  shift; o=$at/pontos; rm -rf $o; mkdir -p $o
+  python3 - $here/orcamento.json $o "$@" > $o/lista <<'P' || exit 1
 import json, shlex, sys
 shots = [('descida', '-qualidade 2', {'segundos': 0, 'largura': 360, 'altura': 640, 'passo': 0.0208333, 'intervalo': 0.2708333, 'quadros': 43, 'zero': True, 'abertura': True})]
 shots += [(p['nome'], '-diagnostico-sem-abertura ' + p['argumentos'], p['pedido']) for p in json.load(open(sys.argv[1], encoding='utf8')) if 'volta' not in p['pedido']]
+unknown = set(sys.argv[3:]) - {s[0] for s in shots}
+if unknown: sys.exit('lugar desconhecido: ' + ', '.join(sorted(unknown)))
 for name, args, shot in shots:
+    if sys.argv[3:] and name not in sys.argv[3:]: continue
     json.dump({**shot, 'nome': name}, open(f'{sys.argv[2]}/{name}.json', 'w'))
     open(f'{sys.argv[2]}/{name}.args', 'w', encoding='utf8').write(''.join(a + '\n' for a in shlex.split(args)))
     print(name)
