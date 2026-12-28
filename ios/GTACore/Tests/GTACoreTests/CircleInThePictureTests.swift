@@ -47,9 +47,17 @@ final class CircleInThePictureTests: XCTestCase {
 
     /// Whoever lives there can go in and out.
     func testNobodyListensBeforeADoor() throws {
-        for (at, h) in Self.lessons + [(Vec2(-3.6, 77), 0), (Vec2(-3.6, 66), 3), (Vec2(-6, 40), 3.7)] {
-            let p = try player(at, h), g = p.g
+        var before: [(Vec2, Double)] = []
+        // He stands before a house and speaks towards its door.
+        for home in try WayPlayer(at: Vec2(-3.6, 77), missions: MissionPlayer.book()).g.world.physics.homes.prefix(16) {
+            let at = buildingPoint(home.plan, home.gate.x, home.plan.d / 2 + 3.4)
+            before.append((at, heading(from: at, to: home.doorstep)))
+        }
+        var asked = 0
+        for (at, h) in Self.lessons + before {
+            let p = try player(at, h, after: 0.2), g = p.g
             p.run(0.1, gesture: .teach)
+            asked += g.gestures.lesson.places.count
             for q in g.gestures.lesson.places {
                 for home in g.world.physics.homes where distance(home.doorstep, q) < 3 {
                     let own = localPoint(home.plan, q.x, q.z)
@@ -57,6 +65,7 @@ final class CircleInThePictureTests: XCTestCase {
                 }
             }
         }
+        XCTAssertGreaterThan(asked, 30)
     }
 
     /// Somebody was asked who finds no way: he goes on with what he did, and another one gets his place.

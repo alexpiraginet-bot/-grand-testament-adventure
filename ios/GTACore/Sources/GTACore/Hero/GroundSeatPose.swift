@@ -63,7 +63,14 @@ final class GroundSeatPose {
         root.refresh()
         let away = root.world.inverse, floor = away.point(Triple(root.world.position)).y, hip = away.point(hips.livePosition)
         let before = legs.map { away.point($0.foot.joint.livePosition) }
-        let now = Self.course(u, [(0, hip), (Self.kneels, Triple(0, floor + legs[1].upper * 0.995 + 0.105, -0.28)), (Self.heels, Triple(0.02, floor + 0.3, 0.055)), (1, Triple(0, floor + Self.deep, 0))])
+        // Where his right foot stands behind him and its knee on the ground. Over that knee he sinks back until he sits on the heel.
+        let behind = Triple(0.1, floor + 0.155, 0.145), low = 0.085
+        let knee = Triple(0.1, behind.y - low, behind.z - (legs[1].lower * legs[1].lower - low * low).squareRoot())
+        let joint = away.point(legs[1].thigh.joint.livePosition) - hip
+        let over = [0, 0.34, 0.68, 1].enumerated().map { i, a in
+            (at: Self.kneels + (Self.heels - Self.kneels) * Double(i) / 3, place: Triple(0, knee.y + cos(a) * legs[1].upper * 0.995 - joint.y, knee.z + sin(a) * legs[1].upper - joint.z))
+        }
+        let now = Self.course(u, [(0, hip)] + over + [(1, Triple(0, floor + Self.deep, 0))])
         root.position = root.position + root.world.turn.turning(now - hip)
         root.refresh()
         let moved = hip - now, hold = min(1, u * 6)
@@ -75,14 +82,16 @@ final class GroundSeatPose {
                 ankle.y += 0.055 * sin(.pi * step)
                 pitch = 0.16 * sin(.pi * step)
             } else {
-                // The right one rises on its toes behind him, is sat upon, and comes round beside him to lie in front of the left.
-                let behind = Triple(0.1, floor + 0.155, 0.145)
+                // The right one rises on its toes behind him, is sat upon, and comes forward under him to lie in front of the left.
                 ankle = start.mixed(with: behind, smoothstep(u, 0.03, Self.kneels))
-                if u > Self.heels { ankle = Self.course(u, [(Self.heels, behind), (0.76, Triple(0.27, floor + 0.13, -0.06)), (0.87, Triple(0.13, floor + 0.1, -0.33)), (0.97, Triple(-0.075, floor + 0.08, -0.45))]) }
+                if u > Self.heels { ankle = Self.course(u, [(Self.heels, behind), (0.7, Triple(0.09, floor + 0.085, 0.06)), (0.8, Triple(0.06, floor + 0.075, -0.16)), (0.89, Triple(0.01, floor + 0.08, -0.34)), (0.97, Triple(-0.075, floor + 0.08, -0.45))]) }
                 pitch = -1.12 * smoothstep(u, 0.08, Self.kneels)
             }
-            // The right knee swings out low to its side, and does not come up before his breast.
-            place(leg, ankle + moved, open: open, out: leg.side < 0 ? open : smoothstep(u, Self.kneels + 0.1, 0.74), pitch: pitch, hold)
+            // The right knee opens low to its side and does not come up before his breast.
+            var pole = Triple(0, 0.25, -1)
+            if leg.side > 0 { pole = pole.mixed(with: Triple(0.8, -0.28, -0.75), smoothstep(u, Self.heels - 0.07, 0.83)) }
+            pole = pole.mixed(with: Triple(leg.side * 0.75, 0.16, -0.55), leg.side < 0 ? open : smoothstep(u, 0.82, 0.98))
+            place(leg, ankle + moved, pole: pole, open: open, pitch: pitch, hold)
         }
         root.refresh()
         lay(arms[0], on: legs[0], smoothstep(u, 0.18, Self.kneels))
@@ -109,11 +118,10 @@ final class GroundSeatPose {
         return Triple(along(\.x), along(\.y), along(\.z))
     }
 
-    /// The ankle at a place in the frame of `root`. The knee goes forward while he comes down, then out to its side.
-    private func place(_ leg: Leg, _ ankle: Triple, open: Double, out: Double, pitch: Double, _ w: Double) {
+    /// The ankle at a place in the frame of `root`, and the knee on the side of `pole`: forward while he comes down, then out to its side.
+    private func place(_ leg: Leg, _ ankle: Triple, pole: Triple, open: Double, pitch: Double, _ w: Double) {
         let away = root.world.inverse, start = away.point(leg.thigh.joint.livePosition), way = ankle - start, axis = way.unit
         let d = clamp(way.length, abs(leg.upper - leg.lower) + 0.01, leg.upper + leg.lower - 0.002)
-        let pole = Triple(0, 0.25, -1).mixed(with: Triple(leg.side * 0.75, 0.16, -0.55), out)
         let knee = bentJoint(start, along: axis, d, leg.upper, leg.lower, pole: pole)
         let a = (knee - start).unit, b = (start + axis * d - knee).unit
         let raised = Rotation3(from: leg.upperAxis, to: a), shin = Rotation3(from: raised.turning(leg.lowerAxis), to: b) * raised

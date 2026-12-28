@@ -91,6 +91,24 @@ final class SeatedRobeTests: XCTestCase {
         }
     }
 
+    /// The right knee stood up like a column before his breast while the foot came round.
+    func testHisKneeStaysLowWhileTheFootComesRound() throws {
+        var high = 0.0, low = 1.0, last: Triple?, jump = 0.0, log = ""
+        try way { now, _ in
+            guard now.seat > 0, now.seat < 1 else { return }
+            let hips = try now.place("Hips"), knee = try now.place("RightLeg"), foot = try now.place("RightFoot")
+            log += String(format: "\n   %.2f %.2f quadril %.2f joelho %.2f %.2f %.2f pe %.2f %.2f %.2f", now.time, ease(now.seat), hips.y, knee.x - hips.x, knee.y, knee.z - hips.z, foot.x - hips.x, foot.y, foot.z - hips.z)
+            if let last { jump = max(jump, (knee - last).length) }
+            last = knee
+            guard hips.y < 0.32 else { return }
+            (high, low) = (max(high, knee.y), min(low, knee.y))
+        }
+        print("MEDIDA joelho", high, low, jump, log)
+        XCTAssertLessThan(jump, 0.12, "it leaps")
+        XCTAssertLessThan(high, 0.3)
+        XCTAssertGreaterThan(low, 0.04, "it is in the ground")
+    }
+
     /// The soles of his sandals came through the front of the robe on the way, and a hand sank into the cloth over the thigh.
     func testNoSoleComesThroughTheRobeAndHisHandsStayOnIt() throws {
         for (hz, turned) in [(30.0, 0.0), (60, 2.9), (30, 4.4)] {
