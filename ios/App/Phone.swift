@@ -1,6 +1,8 @@
 import Foundation
 #if os(iOS)
 import os
+#endif
+#if os(iOS) || PREVIA
 import UIKit
 #endif
 
@@ -8,7 +10,7 @@ import UIKit
 enum Phone {
     /// Whoever asked the phone for less motion is not flown down from the clouds.
     @MainActor static var isStill: Bool {
-        #if os(iOS)
+        #if os(iOS) || PREVIA
         return UIAccessibility.isReduceMotionEnabled
         #else
         return false

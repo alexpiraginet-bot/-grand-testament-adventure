@@ -3850,6 +3850,54 @@ livres: orar, abençoar, sentar-se, ensinar, repartir o pão e chamar (`510138f`
 **A roupa costurada não entrou.** Dois examinadores a compararam com o filme do Alex e com a túnica de hoje. No andar ela é melhor. Sentado, deitado, no jumento e no salto da corrida a perna atravessa o pano, onde a de
 hoje cobre. A causa do sentado e do deitado foi achada, e o conserto está em andamento no ramo `claude/ios-tecido`.
 
+## 28/12/2026, 05h45 · iPhone em Swift: o que passa depressa pela câmera se borra (Claude, ramo `claude/ios-luz`)
+
+Sexta técnica da lista neste ramo, o desfoque de movimento. Na corrida, no jumento, no barco à vela e nas viradas rápidas, a borda da imagem corre um pouco, como no cinema. Ele, o jumento, o barco e quem o segue ficam nítidos. Andando quase nada muda; parado, nada.
+
+**Como ficou** (`OpenShutter.swift` no núcleo, `drawnOut` em `Shaders.metal`):
+
+- Só conta o movimento da câmera. O cálculo parte da profundidade da cena e das duas câmeras, a deste quadro e a do anterior, medidas a partir do olho. Por isso a origem das matrizes, que anda de 256 em 256 m, não entra na conta.
+- O obturador fica aberto 1/240 de segundo, um quarto de quadro a 60 por segundo, também quando o aparelho cai para 30. Com a câmera longe, como no barco, fica até o dobro: sem isso a água parecia parada. Nos cantos da tela, também o dobro do meio.
+- Ele e o que vai com ele têm uma caixa invisível em volta. Dentro dela nada se borra, e o que está atrás não recebe a cor dele. Assim não aparece halo no contorno.
+- Na água vale a superfície do lago, porque a profundidade ali é a do fundo.
+- Não há desfoque no primeiro quadro, depois de uma pausa, quando a tela gira, quando a lente muda de repente nem quando a câmera corta de lugar.
+- Ajustes ganhou a chave "Desfoque de movimento", ligada de início. Com Reduzir Movimento ligado no iPhone, o desfoque some.
+
+| Nível | Leituras da imagem por ponto |
+| --- | --- |
+| essencial | 0 |
+| alto | 5 |
+| ultra | 6 |
+| máximo | 8 |
+
+Custo: nenhum passe e nenhuma textura; vai junto no passe de tons. Ponto que não se move paga uma leitura da profundidade. Ponto que se move paga as da tabela e, só na área da tela em volta dele, mais uma de profundidade para cada uma. São 416 bytes por quadro. No calor e em Pouca Energia vale o nível de baixo.
+
+**Como verifiquei:**
+
+- Folha com oito pares, mesmo lugar, hora e quadro, fora do Git: `gta-ramos/luz/folhas/desfoque.jpg`.
+- Iguais ponto a ponto às imagens de antes: essencial, chave desligada, Reduzir Movimento ligado e ele parado. Andando, a diferença média foi de 0,007 em 255, no máximo 2.
+- Dezesseis quadros seguidos de corrida na feira. O tremor caiu de 9,81 para 9,63 em 255, e no chão perto da câmera de 12,75 para 12,32.
+- Nove testes novos do obturador, um do nível essencial e o do calor ampliado. Quebrei as regras de propósito e cada um deles falhou; com as regras de volta, passam.
+- A conferência de tipos do app só mostra os dois avisos antigos.
+
+**Tentativas rejeitadas:**
+
+- Um quarto de quadro igual na tela toda: na corrida quase não se via. Agora a borda conta mais que o meio.
+- Leituras mais separadas, para um rastro mais longo: na virada a palmeira aparecia repetida. Encurtei o rastro.
+- Borda dura da caixa em volta dele: no chão se via a linha entre o nítido e o borrado. Agora passa aos poucos.
+- Corte de câmera medido só pela velocidade do olho: uma virada rápida em volta dele parecia corte e perdia o desfoque.
+
+**Limites:**
+
+- Tempo de placa: **sem medição**. Nenhum iPhone e nenhum Xcode viu este código. Com o MetalFX só os tipos foram conferidos.
+- Gente, animais e folhas não se borram pelo movimento próprio, só pelo da câmera.
+- O caminho do simulador foi rodado depois, com a versão final do ramo: ver a entrada das 07h20.
+- Ampliando quatro vezes a virada mais rápida, ainda se veem listras finas na folha da palmeira.
+- No barco o efeito é discreto e aparece na esteira.
+- Quem passa muito perto dele também fica nítido, porque cai na mesma caixa.
+
+Horas e tokens: **sem medição**.
+
 ## 28/12/2026, 06h50 · iPhone em Swift: "Sentar-se" sai do leque, e os dados do jogo vão para o Unreal (Claude, ramo `claude/ios-missoes`)
 
 **Um erro que publiquei.** Na versão `b6f3773`, Jesus sentado no chão e visto de frente tem a túnica aberta em buracos sobre as canelas, com pedaços de pano soltos em volta. Nas qualidades 1 a 3 aparece em quase
@@ -3882,6 +3930,79 @@ horário, e os seis gestos em ossos. Só rodam quando pedidos (`MUNDO=PASTA`, `G
 
 Horas e tokens: **sem medição**.
 
+## 28/12/2026, 06h50 · iPhone em Swift: último olhar nas doze técnicas juntas (Claude, ramo `claude/ios-luz`)
+
+Com tudo ligado ao mesmo tempo, duas coisas tinham passado do ponto. A poeira ao sol cobria também o que está perto da câmera, e os pretos da rua ficavam lavados. E a sombra fina dos postes e das cordas sumia do chão, porque a borda larga a dissolvia. Corrigi as duas. O resto ficou como estava.
+
+**Como olhei:** rua da feira, praia, toldos e quarto, perto do pôr do sol e às 9 h, mais a oliveira, a fresta entre casas e o campo com palmeiras, ao lado de três quadros do filme. Medi também os tons. O número é o brilho, de 0 a 255, abaixo do qual ficam os 5% mais escuros da imagem:
+
+| Lugar | antes do ramo | com as técnicas | agora |
+| --- | --- | --- | --- |
+| Rua, 17h12 | 10 | 26 | 18 |
+| Rua, 9 h | 8 | 16 | 13 |
+| Toldos, 17h12 | 12 | 23 | 18 |
+| Toldos, 9 h | 13 | 28 | 19 |
+| Praia, 17h12 | 17 | 24 | 20 |
+| Oliveira, 17h12 | 9 | 30 | 21 |
+| Campo com palmeiras, 17h12 | 13 | 36 | 27 |
+
+Nos três quadros do filme esse número fica entre 23 e 27. Na rua fiquei um pouco abaixo de propósito: ali o véu caía em cima dele e das pessoas da frente, e no filme a névoa só aparece no fundo da rua.
+
+**O que mudou** (`Shaders.metal`):
+
+- `litAir`: ao ar livre, a poeira até 2 m da câmera conta 35%, e chega ao valor inteiro aos 10 m. No fundo da rua ela dura um pouco mais. Dentro de casa quase nada mudou: no máximo 4 em 255.
+- `nearLight`: quando pouca coisa tapa o sol em volta do ponto, como um poste ou uma corda, a borda da sombra fica até 70% mais estreita. Toldo, casa e copa de árvore continuam com a borda larga.
+- Custo: nenhuma leitura a mais e nenhuma textura. No essencial nada muda.
+
+**Como verifiquei:**
+
+- Folhas, fora do Git: `gta-ramos/luz/folhas/ultimo-olhar.jpg` (antes e depois desta etapa) e `gta-ramos/luz/folhas/antes-e-agora.jpg` (o ramo inteiro, oito pares, fotos de 1080 de largura).
+- Essencial igual ponto a ponto ao de antes. O quarto às 9 h também quase não mudou: diferença média de 0,001 em 255.
+- Dezesseis quadros seguidos no alto, câmera parada. O tremor ficou em 0,08 nos toldos e 0,03 no quarto, como antes, e foi de 0,099 para 0,104 junto da oliveira.
+- Doze quadros andando na rua às 9 h: 6,20 antes do ramo, 5,89 agora. Ampliei quatro quadros seguidos e as sombras não formigam.
+
+**Tentativas rejeitadas:**
+
+- Poeira perto da câmera a 20%: a rua ficava mais escura que o filme, 15 contra 23 a 27.
+- Estreitar todas as bordas de sombra em 20%: os postes continuavam sem sombra. Voltei à largura de antes.
+
+**Limites:**
+
+- Nos toldos às 17h12 três sombras finas no chão continuam quase invisíveis. Acho que é porque o poste está longe delas com o sol baixo, mas não medi essa distância.
+- Contra o sol, junto da oliveira, a parede da direita ainda perde contraste.
+- No quarto às 9 h quase nenhuma das técnicas novas aparece: no quadro fotografado o sol não entra.
+- A comparação com o filme é de tons, com enquadramentos diferentes. O gosto final é do Alex, na tela do telefone.
+
+Horas e tokens: **sem medição**.
+
+## 28/12/2026, 07h20 · iPhone em Swift: custo de cada técnica, folha e filme de antes e agora (Claude, ramo `claude/ios-luz`)
+
+Fechamento da lista de doze técnicas neste ramo. Nada mudou na imagem aqui: são as contas, as provas e o material para o Alex ver.
+
+- **Tabela de custo** na seção 6 de `ios/ARQUITETURA.md`: leituras por ponto, passes e memória, técnica por técnica e nível por nível. É contagem no código. Tempo de placa: **sem medição**.
+- **Folha** `gta-ramos/luz/folhas/antes-e-agora.jpg`: rua, praia, toldos e quarto, oito pares, fotos de 1080 de largura. O quarto entrou às 16h18 e às 15 h, porque às 9 h ele quase não muda.
+- **Filme** `gta-ramos/luz/folhas/corrida-na-feira-antes-e-agora.mp4`: dez segundos de corrida pela rua da feira, 17h18, lado a lado, no nível máximo, 24 quadros por segundo. É a prévia deste PC, não um iPhone.
+
+**Como verifiquei:**
+
+- Suíte inteira no Linux: 130 classes, 695 testes passaram, nenhum falhou.
+- Conferência de tipos do app: só os dois avisos antigos, nenhum erro.
+- `previa.sh orcamento`: os catorze lugares cabem, e nenhum limite foi aumentado.
+- Caminho do simulador, que grava a profundidade de outro jeito: rodei numa cópia temporária da prévia, já apagada. Corrida na rua e quarto ficaram iguais ao caminho normal, menos pontos soltos nas beiradas (diferença média de 0,9 e 0,7 em 255).
+
+**Tentativas rejeitadas:**
+
+- Primeira montagem do filme: os pretos saíram mais fechados do que nas imagens, porque a conversão perdia a faixa de cor. Refiz e comparei um quadro com a origem.
+- Primeira filmagem do "agora": parei no meio, porque a sombra dos postes mudou depois dela. O filme entregue é da versão final.
+
+**Limites:**
+
+- Nenhum iPhone, Xcode ou simulador da Apple rodou este ramo. A prévia não tem o MSAA nem o MetalFX de verdade. Para o MetalFX só os tipos foram conferidos.
+- Gente, bichos e folhas não se borram pelo próprio movimento, só pelo da câmera.
+- A câmera de abertura, que desce do céu, está em outro ramo. Não foi vista junto com a poeira nem com o borrão.
+
+Horas e tokens: **sem medição**.
+
 ## 28/12/2026, 07h30 · iPhone em Swift: a `5d18535` passa no Mac (Claude, ramo `claude/ios-nativo-swift-250a68`)
 
 Resultado que a sessão do Mac mandou, tudo em simulador:
@@ -3907,6 +4028,48 @@ Nada foi assinado nem enviado à Apple.
 **Mac gratuito do GitHub ligado de novo**, com o Xcode 27.3 e só na máquina padrão. Na primeira execução o app compilou para iPhone, e os testes não compilaram: uma função minha tinha o mesmo nome de uma que todo teste já tem no macOS. No Linux isso não aparece. Corrigido em `23f8f34`.
 
 **Conferido aqui:** 28 testes das classes tocadas, tipos do app, 26 lugares do orçamento de triângulos e 15 lugares sem imagem preta nem ponto sem número (dois deles na segunda tentativa: um arquivo não abriu com o disco ocupado). A suíte inteira fica com o Mac do GitHub. **Fica à vista:** de muito perto e de frente, a manga dele mostra uma emenda de pano no peito. O resto da frente da luz (desfoque, ar próximo) está sendo juntado em ramo separado. Nada foi assinado nem enviado à Apple.
+
+## 28/12/2026, 09h58 · iPhone em Swift: a luz entra na linha do TestFlight (Claude, ramo `claude/ios-luz-junta`)
+
+Juntei `claude/ios-luz` (`a20563c`) à linha que vai para o TestFlight (`23f8f34`). Entram o borrão da câmera, o ar de perto com o preto inteiro, as sombras finas e a tabela de custos. Continuam fora a luz que atravessa a pele e a poeira grossa: ela segue em 0,0045.
+
+**O que a junção pediu além de somar os dois lados:**
+
+- **A descida do céu não borra.** A câmera chega a 160 metros por segundo. Com o borrão como estava, ele ficava parado até 5,6 s e aí começava de um quadro para o outro, em cima dos telhados. Quem apressa a descida veria até 1,4% da altura esticada. Agora não há borrão enquanto ela desce, e ele volta com o jogo.
+- **Quem caminha com ele fica nítido também se for gente da rua**, não só discípulo.
+- **Um ponto sem número não se espalha** pelo borrão dos vizinhos.
+- Na prévia, "Reduzir movimento" agora pula a descida, como no telefone.
+
+**Como verifiquei:**
+
+- Suíte inteira no Linux: 160 classes, 864 testes passaram, nenhum falhou. Tirei a regra da descida e o teste novo falhou; devolvi e passou.
+- Tipos do app nos três sabores: só os dois avisos antigos. Sombreamento sem erro.
+- `previa.sh pontos`: nenhum ponto sem número nos 43 quadros da abertura e em mais 14 lugares.
+- `previa.sh orcamento`: os 26 lugares cabem. Triângulos, chamadas e memória ficaram iguais aos da `23f8f34`. O borrão custa só leituras no passe dos tons.
+- Abertura em filme, com e sem borrão: iguais ponto a ponto nos 43 quadros espaçados e em 24 seguidos no meio da queda. Em 40 seguidos na chegada, os 32 primeiros são iguais e a diferença cresce aos poucos quando ele corre.
+- Olhei ampliados o rosto dele às 8 h e às 17 h, Simão ao meio-dia, Magdala às 17h12 e a corrida na rua da feira às 9 h e às 17h18: nenhuma mancha laranja na pele, corpo e mãos nítidos na corrida.
+
+**Os 5% mais escuros, de 0 a 255, antes e agora** (no filme de referência são 23 a 27):
+
+| Vista | Antes | Agora |
+|---|---:|---:|
+| Magdala, 17h12 | 24,7 | 20,6 |
+| Chegada da abertura | 26,7 | 25,0 |
+| Corrida na feira, 9 h | 20,3 | 19,2 |
+| Corrida na feira, 17h18 | 10,6 | 9,9 |
+| Rosto, 8 h | 10,0 | 7,4 |
+| Rosto, 17 h | 9,6 | 6,9 |
+| Simão, meio-dia | 11,9 | 11,1 |
+
+O ar de perto ficou mais fino, e Magdala saiu da faixa do filme. **A decidir:** a quantidade de poeira. Não mexi nela aqui.
+
+**Limites:**
+
+- Na corrida, os dedos dele aparecem quase pretos na sombra, ao lado do cotovelo, e às 8 h há um remendo de pano no peito da túnica. Os dois já estavam na `23f8f34`.
+- Tempo de placa, iPhone, Xcode e simulador: **sem medição** nesta junção.
+- A descida apressada foi conferida em teste, não em filme.
+
+Horas e tokens: **sem medição**.
 
 ## 28/12/2026, 10h20 · iPhone em Swift: o quadril não despenca mais quando o pé pousa (Claude, ramo `claude/ios-movimento`)
 

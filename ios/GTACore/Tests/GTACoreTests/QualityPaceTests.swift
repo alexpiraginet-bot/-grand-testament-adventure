@@ -34,9 +34,9 @@ final class QualityPaceTests: XCTestCase {
             var s = p.settings
             let own = QualitySettings(tier), lower = QualitySettings(tier.lower)
             XCTAssertLessThan(s.detail, own.detail, "\(tier)")
-            XCTAssertEqual([s.edgeLooks, s.edgeSamples, s.airLooks, s.footprints, s.stepDust, s.motes],
-                           [lower.edgeLooks, lower.edgeSamples, lower.airLooks, lower.footprints, lower.stepDust, lower.motes], "\(tier)")
-            (s.edgeLooks, s.edgeSamples, s.airLooks, s.footprints, s.stepDust, s.motes) = (own.edgeLooks, own.edgeSamples, own.airLooks, own.footprints, own.stepDust, own.motes)
+            XCTAssertEqual([s.edgeLooks, s.edgeSamples, s.airLooks, s.footprints, s.stepDust, s.motes, s.blurSamples],
+                           [lower.edgeLooks, lower.edgeSamples, lower.airLooks, lower.footprints, lower.stepDust, lower.motes, lower.blurSamples], "\(tier)")
+            (s.edgeLooks, s.edgeSamples, s.airLooks, s.footprints, s.stepDust, s.motes, s.blurSamples) = (own.edgeLooks, own.edgeSamples, own.airLooks, own.footprints, own.stepDust, own.motes, own.blurSamples)
             XCTAssertEqual(s.lightThrough, lower.lightThrough, "\(tier)")
             s.lightThrough = own.lightThrough
             (s.tier, s.renderScale, s.maxPixels, s.framesPerSecond, s.detail) = (own.tier, own.renderScale, own.maxPixels, own.framesPerSecond, own.detail)
@@ -87,6 +87,15 @@ final class QualityPaceTests: XCTestCase {
 
     func testTheWeakestLevelHasNoLightThroughThings() {
         XCTAssertEqual(QualityTier.allCases.map { QualitySettings($0).lightThrough }, [false, true, true, true])
+    }
+
+    func testTheWeakestLevelDrawsNothingOut() {
+        let samples = QualityTier.allCases.map { QualitySettings($0).blurSamples }
+        XCTAssertEqual(samples[0], 0)
+        XCTAssertEqual(samples, Array(Set(samples)).sorted())
+        XCTAssertLessThanOrEqual(samples.last!, 8)
+        // How far away a place is comes from the depth that the contact shade keeps.
+        for tier in QualityTier.allCases { XCTAssertTrue(QualitySettings(tier).contactShade || QualitySettings(tier).blurSamples == 0, "\(tier)") }
     }
 
     func testLowPowerIsOneLevelLessAtHalfThePace() {

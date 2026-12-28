@@ -287,6 +287,8 @@ final class StreetGesturesTests: XCTestCase {
         p.run(4.2, gesture: .call)
         let guest = try XCTUnwrap(w.circle[r.id])
         XCTAssertEqual(guest.phase, .following)
+        // Beside him before the camera, he is as sharp as he is.
+        XCTAssertTrue(p.g.goingAlong?.contains { distance(Vec2($0.at.x, $0.at.z), guest.r.pos) < 0.01 } == true)
         XCTAssertTrue(p.run(3) { !w.words.isEmpty })
         var near = 9.0, onWay = 0, tall = 0, wide = 0, last = g.hero.pos
         w.each = {

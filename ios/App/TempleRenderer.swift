@@ -91,7 +91,8 @@ struct TempleFrame {
         living.write(state.hero, [], [], frame: screen.index)
         drawShadows(commands, buffer, u, state.pieces.runs)
         drawScene(commands, buffer, u, targets, state.pieces.runs)
-        screen.finish(commands, targets, lens: u.lens, film: Float4(0.45, 0, 0, 0), air: (buffer, shadowMap, TempleLight.sun * (FrameUniforms.dustiness * DayLight.dust(sunAt: TempleLight.toSun.y))), in: view)
+        screen.finish(commands, targets, lens: u.lens, film: Float4(0.45, 0, 0, 0), air: (buffer, shadowMap, TempleLight.sun * (FrameUniforms.dustiness * DayLight.dust(sunAt: TempleLight.toSun.y))),
+                      moving: (state.camera, state.hero.map { [SharpRoom.of(Vec2($0.position.x, $0.position.z), feet: $0.position.y, heading: $0.heading)] } ?? [], nil), in: view)
     }
 
     private func uniforms(_ s: TempleFrame, aspect: Float) -> FrameUniforms {
