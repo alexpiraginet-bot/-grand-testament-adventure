@@ -444,7 +444,7 @@ struct PipelineMaker {
     /// `air` holds the numbers of the frame, its shadows, and the colour of a metre of dust in the sun. `moving` is what the shutter needs: the camera, what
     /// goes along with it, and the height of the lake where there is one.
     func finish(_ commands: MTLCommandBuffer, _ targets: Targets, lens: Float4, film: Float4, air: (frame: MTLBuffer, shadows: MTLTexture, light: Float3),
-                moving: (camera: CameraPose, along: [SharpRoom], lake: Double?), in view: MTKView) {
+                moving: (camera: CameraPose, along: [SharpRoom]?, lake: Double?), in view: MTKView) {
         // The eye takes a second to open for the dark, and closes faster. The first picture finds it ready.
         let pace = isDazzled ? Float4(1, 1, 0, 0) : Float4(Float(1 - exp(-step / 0.8)), Float(1 - exp(-step / 0.35)), 0, 0)
         isDazzled = false

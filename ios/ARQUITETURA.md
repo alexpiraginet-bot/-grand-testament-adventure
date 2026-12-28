@@ -110,8 +110,8 @@ e sem textura. O sol é lido por vértice; perto do chão a nuvem some aos pouco
 não pode ser lida ali.
 
 O borrão do movimento da câmera (`OpenShutter`) mora no passe dos tons. O caminho de cada ponto sai da profundidade e das câmeras
-deste quadro e do anterior, medidas a partir do olho: a origem que anda de 256 em 256 m não entra na conta. Corte de câmera, pausa e
-giro do aparelho não borram.
+deste quadro e do anterior, medidas a partir do olho: a origem que anda de 256 em 256 m não entra na conta. Corte de câmera, pausa,
+giro do aparelho e a descida do céu (`goingAlong` nulo) não borram. Quem caminha com ele, discípulo ou gente da rua, fica nítido.
 
 ## 6. Orçamento por quadro
 
@@ -170,7 +170,7 @@ sombra, a luz do ar, a luz que atravessa, as pegadas, a poeira e o borrão usam 
 | Céu fotografado | 1, com 1 a mais em cada troca de céu e 1 nas estrelas | igual | igual | igual | sem passe |
 | Sombra suave | 4, borda de uma largura só | 14 perto dele, 9 longe | 20 perto, 9 longe | 28 perto, 16 longe | os 2 passes que já existiam; mapas de 8, 34, 75 e 134 MB |
 | Reflexo plano | só o céu | cena de novo a 35% do lado | a 45% | a 50% | 1 passe quando há água à vista; 2, 6 e 9 MB; 1 leitura na água |
-| Luz que atravessa | não tem | pano fino lê a sombra também do lado escuro; mão dele, mais 4; folha, nada a mais | igual | igual | sem passe |
+| Luz que atravessa | não tem | pano fino lê a sombra também do lado escuro; folha, nada a mais; na pele, nada | igual | igual | sem passe |
 | Partículas | chuva 1.100 | poeira 30, ciscos 300, chuva 2.200 | 48, 500, 3.400 | 64, 900, 5.200 | sem passe e sem textura; sombra lida por vértice, até 4 |
 | Luz volumétrica | não tem | 10 por ponto da meia imagem: 2,5 | 14: 3,5 | 20: 5 | nos passes da sombra de contato; dos MB dela, 3, 5 e 6 |
 | Borrão de movimento | não tem | 0 parado, 1 quando a câmera anda, 6 onde algo passa depressa | 0, 1, 7 | 0, 1, 9 | no passe dos tons; 416 bytes por quadro. Em volta dele, mais 1 por amostra |

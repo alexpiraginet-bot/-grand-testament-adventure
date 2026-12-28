@@ -49,8 +49,8 @@ struct FrameState {
     var haze = 0.0
     /// 1 inside the cloud from which the camera comes down.
     var cloud = 0.0
-    /// What keeps its place before the camera while it moves.
-    var along: [SharpRoom] = []
+    /// What keeps its place before the camera while it moves. Nil draws nothing out, however it moves.
+    var along: [SharpRoom]? = []
     /// The winch of the well while he works there.
     var winch: WellDraw.Rig?
     /// The lever of the mill that he holds.

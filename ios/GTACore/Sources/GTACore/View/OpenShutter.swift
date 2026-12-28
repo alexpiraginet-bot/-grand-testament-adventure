@@ -42,10 +42,10 @@ public struct OpenShutter: Sendable {
     /// Forgets the picture before, as when nothing was drawn for a while.
     public mutating func forget() { last = nil }
 
-    /// `step` is the time since the picture before. Nil where nothing is to be drawn out: a still camera, a cut, the first picture.
-    public mutating func follow(_ c: CameraPose, aspect: Double, step: Double, samples: Int, rooms: [SharpRoom], lake: Double?) -> [Float4]? {
+    /// `step` is the time since the picture before. Nil where nothing is to be drawn out: a still camera, a cut, the first picture, and as long as `rooms` is nil.
+    public mutating func follow(_ c: CameraPose, aspect: Double, step: Double, samples: Int, rooms: [SharpRoom]?, lake: Double?) -> [Float4]? {
         defer { last = (c, aspect) }
-        guard samples > 1, step > 0, step < 0.1, let was = last, was.aspect == aspect, was.camera != c else { return nil }
+        guard samples > 1, step > 0, step < 0.1, let rooms, let was = last, was.aspect == aspect, was.camera != c else { return nil }
         // Measured from the eye of now and not from the point where the matrices start, which may have moved 256 m since the picture before.
         let eye = c.eye, gone = eye - was.camera.eye
         let ahead = Self.unit(c.target - eye), before = Self.unit(was.camera.target - was.camera.eye)
@@ -96,7 +96,9 @@ public struct OpenShutter: Sendable {
 
 extension GameSimulation {
     /// Who keeps his place before the camera while it goes along: he, the donkey or the boat under him, and those who follow him.
-    public var goingAlong: [SharpRoom] {
+    /// Nil while it comes down from the sky, up to 160 m in a second: there everything runs past, and a picture drawn out from end to end is only a smear.
+    public var goingAlong: [SharpRoom]? {
+        if isArriving { return nil }
         var rooms = [SharpRoom.of(hero.pos, feet: motion.y, heading: hero.heading)]
         if let trip = animals?.trip, trip.isActive, let donkey = trip.animal {
             rooms.append(SharpRoom(at: Point3(donkey.pos, y: donkey.y + 1.15), half: Point3(x: 0.55, y: 1.25, z: 1.25 * donkey.scale), heading: donkey.heading))
@@ -107,8 +109,11 @@ extension GameSimulation {
             // The yard, the sail and the ropes that hold them.
             rooms.append(SharpRoom(at: Point3(x: p.x, y: p.y + 3.4 * s, z: p.z), half: Point3(x: 2.5 * s, y: 2.2 * s, z: 3.4 * s), heading: ahead))
         }
-        let friends = (calling?.present ?? []).filter { $0.duty == .following && distance($0.pos, hero.pos) < 9 }.sorted { distance($0.pos, hero.pos) < distance($1.pos, hero.pos) }
-        rooms += friends.map { .of($0.pos, feet: $0.y, heading: $0.heading, width: 0.5) }
+        var others = (calling?.present ?? []).filter { $0.duty == .following }.map { (at: $0.pos, y: $0.y, heading: $0.heading) }
+        // And those of the street who walk with him for a while.
+        if let people, !people.crowd.guests.isEmpty { others += people.circle.followers.map { ($0.r.pos, $0.r.y, $0.r.heading) } }
+        others = others.filter { distance($0.at, hero.pos) < 9 }.sorted { distance($0.at, hero.pos) < distance($1.at, hero.pos) }
+        rooms += others.map { .of($0.at, feet: $0.y, heading: $0.heading, width: 0.5) }
         return Array(rooms.prefix(OpenShutter.rooms))
     }
 }

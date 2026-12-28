@@ -3003,8 +3003,10 @@ static float3 drawnOut(texture2d<float> scene, depth2d<float> depth, float2 uv, 
     for (int i = 0; i < samples; i++) {
         float2 q = uv + way * ((float(i) + 0.5f) / float(samples) - 0.5f);
         float3 c = scene.sample(clampSampler, q).rgb;
+        // One point without a number would go over into every line that passes it.
+        if (!isNumber(c.r + c.g + c.b)) c = clear;
         if (isNear) {
-            float2 there = clamp(floor(q * size), float2(0.0), size - 1), n = float2(q.x * 2 - 1, 1 - q.y * 2);
+            float2 there = clamp(floor(q * size), float2(0.0f), size - 1), n = float2(q.x * 2 - 1, 1 - q.y * 2);
             float d = lens.z / max(depth.read(uint2(there)), 0.000004f);
             if (d < z && roomAround(float4(n * d, d, 1), s) < 1.1f) c = clear;
         }

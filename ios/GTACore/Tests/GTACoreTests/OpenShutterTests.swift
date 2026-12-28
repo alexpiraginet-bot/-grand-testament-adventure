@@ -9,7 +9,7 @@ final class OpenShutterTests: XCTestCase {
         CameraPose(eye: at, target: Point3(x: at.x + 3 * sin(heading), y: at.y - 0.4, z: at.z - 3 * cos(heading)), fov: fov)
     }
     /// The numbers after a step from `a` to `b`.
-    private func numbers(_ a: CameraPose, _ b: CameraPose, step: Double? = nil, samples: Int = 8, rooms: [SharpRoom] = [], lake: Double? = nil) -> [Float4]? {
+    private func numbers(_ a: CameraPose, _ b: CameraPose, step: Double? = nil, samples: Int = 8, rooms: [SharpRoom]? = [], lake: Double? = nil) -> [Float4]? {
         var s = OpenShutter()
         XCTAssertNil(s.follow(a, aspect: wide, step: 1.0 / 60, samples: samples, rooms: rooms, lake: lake), "o primeiro quadro não tem de onde vir")
         return s.follow(b, aspect: wide, step: step ?? self.step, samples: samples, rooms: rooms, lake: lake)
@@ -91,6 +91,35 @@ final class OpenShutterTests: XCTestCase {
         XCTAssertNil(s.follow(camera(near), aspect: 1 / wide, step: step, samples: 8, rooms: [], lake: nil), "o aparelho girou")
         // The picture after a cut goes on as usual, and switching the blur on again does not reach back.
         XCTAssertNotNil(s.follow(camera(Point3(x: 4, y: 2.4, z: 79.9)), aspect: 1 / wide, step: step, samples: 8, rooms: [], lake: nil))
+    }
+
+    /// Out of the clouds the eye falls too fast for a shutter. Left to the rule for cuts, the smear began from one picture to the next, over the roofs.
+    func testNothingIsDrawnOutWhileTheCameraComesDownFromTheSky() throws {
+        for hurry in [99.0, 2] {
+            let g = try GameVillageTests.game(begins: false)
+            g.begin()
+            var run = GameInput()
+            (run.moveY, run.run) = (1, true)
+            var s = OpenShutter(), t = 0.0, after = 0, ran = 0.0
+            func next(_ input: GameInput) -> [Float4]? {
+                _ = g.update(step, input, now: t)
+                t += step
+                return s.follow(g.camera(portrait: true, aspect: wide), aspect: wide, step: step, samples: 8, rooms: g.goingAlong, lake: 0)
+            }
+            _ = next(GameInput())
+            g.comeDown()
+            while t < 14 {
+                if t >= hurry { g.hurryArrival() }
+                let isFalling = g.isArriving, n = next(run)
+                if isFalling, g.isArriving { XCTAssertNil(n, "\(t)"); continue }
+                // The first picture of the game itself goes on where the way down ended.
+                if after < 3, let n { XCTAssertEqual([drawn(n, 0.95, 0, far: 3), drawn(n, 0, -0.95, far: 2.4)].max()!, 0, "\(t)") }
+                after += 1
+                if let n { ran = max(ran, drawn(n, 0, -0.95, far: 2.4)) }
+            }
+            XCTAssertGreaterThan(after, 60)
+            XCTAssertGreaterThan(ran, 0.002, "e na corrida logo depois ele volta")
+        }
     }
 
     func testTheShutterIsOpenForTheSameTimeAtEveryPace() {
