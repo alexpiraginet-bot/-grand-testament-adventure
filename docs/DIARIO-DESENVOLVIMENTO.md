@@ -3238,3 +3238,62 @@ pernas dobrando em um décimo de segundo. O limite ficou onde estava e o gesto f
 - Memória em qualidade alta: 773 MB na vila e 762 MB na praia, num MacBook Air M5. Não é medida de iPhone.
 
 **Limites:** nada disto rodou num iPhone físico, e esta junção ainda não foi compilada no Mac. Horas e tokens: **sem medição**.
+
+## 28/12/2026, 02h10 · iPhone em Swift: os braços do andar pendem, como no filme do Alex (Claude, ramo `claude/ios-movimento`)
+
+Sem publicação. A régua é o filme de 22 segundos do Alex, na mesma escala, oito momentos por passada. **Nada foi visto num iPhone.**
+
+**O que mudou**
+
+- **No andar o braço pende do ombro** (`387f692`). O cotovelo quase não dobra, a mão fica aberta e solta ao lado da coxa e aparece de costas em quase toda a passada. A dobra de antes vinha de três lugares:
+  o ator da gravação já andava de antebraço dobrado, e o código somava outra dobra na ida e trazia a mão para a frente da barriga. O balanço continua o da gravação. A corrida ficou como estava.
+- **Discípulos e gente da rua seguem a mesma regra** quando andam com calma e de mãos vazias (`387f692`, `ebd667c`). Quem leva cesto ou cajado continua com o braço de antes.
+- **No salto sobre o muro ele toma impulso** (`31193fe`). O quadril saía do chão já na velocidade máxima e a perna de trás subia junto com ele. O pano ficava para trás e a perna aparecia.
+- **Dentro da água os braços dos quatro voltaram a abrir como antes** (`0851bf8`), porque agora partem de um braço que pende.
+
+**Antes e depois**
+
+| | antes (`d4d5455`) | agora |
+|---|---|---|
+| Jesus, cotovelo no andar, média (esq./dir.) | 36° / 40° | 18° / 18° |
+| Jesus, cotovelo direito ao longo da passada | 32 a 48° | 12 a 27° |
+| mão direita vista de costas, momentos em 8, passo calmo | 5, 5, 5, 5, 5 | 7, 7, 8, 8, 8 |
+| o mesmo, passo mais rápido | 4, 5, 6, 6, 6, 5 | 7, 8, 8, 8, 8, 8 |
+| dedos dobrados no andar | 59° | 34° |
+| discípulos, cotovelo, média | 30 a 43° | 14 a 18° |
+| rua perto dele: gente ereta e velhos, cotovelo | 41° | 21 e 22° |
+| salto: arranque do quadril, média | 9,7 g | 4,2 a 4,4 g |
+| salto: tornozelo mais rápido, pior muro | 11,4 m/s | 9,8 m/s |
+| salto: menor folga do pé sobre a pedra | 8,0 cm | 8,0 cm |
+
+Cotovelo direito dele em oito pontos da passada, no passo calmo: 27, 24, 16, 14, 13, 14, 16 e 23°. A folga do pé foi medida aqui nas juntas do pé, e na entrada do salto de 27/12 na sola, por isso o número é outro.
+
+**Requisito trocado, e não teste afrouxado.** O teste do andar pedia cotovelo de 27 a 42°, de um pedido anterior. Agora pede de 10 a 25°, pelo filme do Alex. A corrida guarda o limite antigo.
+
+**Testes novos.** `testTheHandsAreSeenFromBehindBesideTheThighs` olha de costas e pede a mão fora do contorno do tronco e da saia, abaixo do quadril, em pelo menos 6 de 8 momentos. Com os braços antigos, os testes
+do andar dão 32 reprovações e os da rua, 2. O teste dos saltos das ruas mede também o arranque do quadril (até 7 g em média) e o tornozelo (até 10,2 m/s). Com o salto antigo ele reprova em cinco pontos.
+
+**O teste do salto passava por sorte.** Com os braços novos ele reprovou: 6,4 cm² de perna, para um limite de 5. Medi os mesmos muros partindo de seis distâncias: com os braços antigos eram 6 de 288 saltos acima
+do limite, e com os novos também 6, com o pior em 9,9. O teste olha uma distância só, e nela os antigos passavam. Com o impulso ficam 2 de 288, e o limite continua 5.
+
+**Conferência**, já com `claude/ios-missoes` em `1b15db1` dentro: 803 testes escritos, 794 aprovados,
+**1 reprovado** e 8 que só rodam a pedido ou no Mac. O reprovado é o da volta da saia, explicado abaixo. Tipos do app sem erro e projeto conferido. O app não foi compilado no Xcode por mim.
+
+**Tentativas desfeitas**
+
+- **Troquei o corpo que um teste lê e escondi uma reprovação.** `ClothGirthTests` reprovou por 0,02% (1,1302 para 1,13, na volta da saia a 1,1 m/s). Achei que as malhas da minha oficina estavam velhas e copiei
+  outras. Era o contrário: as minhas eram as do jogo e as copiadas, um corpo inacabado. As certas voltaram, e a reprovação está de pé. Ela já existe em `claude/ios-missoes`, e o conserto está com a roupa.
+- Só amaciar a saída do quadril, sem segurar a perna: num dos muros a perna ainda aparecia, até 11,7 cm².
+- Impulso mais curto (0,06 em vez de 0,10): 4 de 288 saltos acima do limite.
+- Culpar o giro de 0,45 no antebraço pela dobra: ele só rolava o antebraço sobre si mesmo. A dobra vinha da gravação e do que era somado a ela.
+
+**Limites**
+
+- **Dois saltos em 288 ainda mostram a perna**, os dois no muro 20 com `jesus`: 5,8 e 9,8 cm². O teste não olha essas distâncias.
+- O cotovelo fica a uns 20° do tronco, porque a manga é larga. Ela faz um pouco mais de volume que no filme do Alex.
+- A barra ainda esconde metade do pé erguido atrás. É o pano.
+- O braço esquerdo de Jesus na corrida continua a 14° do corpo. No giro de 180° o pé ainda escorrega até 1,8 cm.
+- Os filmes são de antes do conserto do salto e da água; o andar neles é o mesmo.
+- A espuma nos pés e o chamado no fim do lance da rede continuam para a próxima etapa.
+
+Horas e tokens: **sem medição**.
